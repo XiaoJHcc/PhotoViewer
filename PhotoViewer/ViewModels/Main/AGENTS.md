@@ -1,20 +1,39 @@
-# ViewModels/Main — 主窗口 VM
+# ViewModels/Main — 主屏视图模型
 
-> 模块内手册。VM 间联动(MainViewModel 怎么组合子 VM、文件源事件如何驱动文件栏)见[架构文档](../../../Design/architecture.md)；共享几何与命令表见 [PhotoViewer.Shared](../../../PhotoViewer.Shared/AGENTS.md)。
+## 1. 定位与上游链接
 
-`namespace PhotoViewer.ViewModels.Main`
+本目录是四端原生壳共享的主屏视图模型：主图加载编排在 `Core/Image/PhotoLoadSession`，视口缩放与平移由原生壳持有，分析栏编排在 `Core/AI/AnalysisPresenter`。
 
-共享 VM 只做业务状态，不持有任何 UI 框架类型：主图加载由 `Core/Image/PhotoLoadSession` 编排，视口缩放/平移由各端原生层持有；分析栏编排在 `Core/AI/AnalysisPresenter`，四个原生壳共用。原 Avalonia 壳的 `ImageViewModel`、`AnalysisViewModel`、`Views/Main/*.axaml` 已随 6D 退役删除，`UsesNativePresentation` / `nativePresentation` 开关也不存在。显式打开（文件/文件夹/外部打开/拖入）由 `MainViewModel.RequestFitToView()` 触发 `FitToViewRequested`，平台壳订阅后把主图切回适应态（OPEN-05）。控制栏命令统一为 `ReactiveCommand<Unit, Unit>`（打开/上一张/下一张/交换/评分 0–5/分析栏），不再有视口命令与 `PointerContext`。跨模块链路见[架构文档](../../../Design/architecture.md) §5.6–§5.9。
+上游与相关文档：[架构 §5.2–§5.3 打开与评分](../../../Design/architecture.md#52-外部文件打开) · [架构 §5.6–§5.9 原生看图链路](../../../Design/architecture.md#56-macos-原生看图链路) · [OPEN](../../../Design/spec/open.md) · [FILM](../../../Design/spec/film.md) · [FILTER](../../../Design/spec/filter.md) · [SIM](../../../Design/spec/similarity.md) · [RATING](../../../Design/spec/rating.md) · [MENU](../../../Design/spec/menu.md) · [TOOLBAR](../../../Design/spec/toolbar.md) · [PhotoViewer.Shared](../../../PhotoViewer.Shared/AGENTS.md)
 
-| 模块 | ViewModel | 职责 |
-|---|---|---|
-| **主窗口 / Main shell** | [MainViewModel.cs](MainViewModel.cs) | 组合文件源、文件栏、控制栏、设置与工具 VM；维护 `CurrentFile` / `LastFile` / 锚点高亮（`IsCurrent` 与 `IsCurrentImage` 双身份，`SetCurrentImageKeepAnchor` 供相似聚类保留锚点）；`RatingWriteFailed` 事件供各端提示条（FILM-06），`OpenFailed` 事件承载共享层统一给出的打开失败文案（STATE-02，壳以 STATE-03 提示条显示），`FitToViewRequested` 供显式打开回适应态（OPEN-05）。构造时创建实例级 `OpenCoordinator` 并暴露为 `OpenCoordinator`；`Dispose` 取消外部打开消费者与会话、释放评分来源浮窗状态（退订全部来源）与设置，并在文件源释放之前先释放相似面板（AI 版：取消在途统计、相似计算与批量提取，不阻塞等待）。`OpenToolsWindow` 仅在 `Tools.IsPresented == false` 时回工具首页，已打开只前置并保留当前页（TOOLS-01）；`OpenExifToolsWindow` 供控制栏 EXIF 整组入口，同一单例内明确选择 EXIF 详情（已展示其他工具页也切页），无可用 EXIF 时回退（TOOLBAR-06 / TOOLS-02）。成功（含同值）直接使用事务最终校验的来源快照回填（每个成员都得到所属 sidecar），失败使用 `RatingSourceReader` 重读实际来源；存储不可用时保留整组旧快照和事务原始失败结果。被同组后发请求取代时不额外读盘。不清空 EXIF；整组先更新字段后通知，避免观察到假冲突。请求代际按文件身份登记，同文件旧请求不得覆盖新状态，不同组互不作废。失败沿用 `RatingWriteFailed`（FILE，rating）兼容四端，并新增 `RatingWriteFailedDetailed` 携带 `RatingWriteFailure`（结果/原因/是否 Partial），避免共享 `LastRatingWriteError` 被后发请求清空串台。`SetRatingAsync` 保持原签名，另提供 `SetRatingWithResultAsync` 返回本次 `RatingWriteOutcome?` 供调用方决定后续处理。主屏栏位显隐由 `IsThumbnailViewVisible` / `IsAnalysisViewVisible` / `IsControlViewVisible` 与手机形态的 `IsExifViewVisible`（默认开，宽形态不读取，写平台偏好 `PhotoViewer.Native.ShowExif`）承载，切换入口为对应 `Toggle*View` 命令与主图菜单（SHELL-04、MENU-01）。 |
-| **外部打开协调器** | [OpenCoordinator.cs](OpenCoordinator.cs) | 消费 `Main.OpenRequests` 的唯一消费者（启动即跑，界面就绪前的请求已在通道排队），按投递顺序逐个 await，状态改动一律回到 UI 线程；`PublishAndWaitAsync` 供验收等待本批处理完成。一批只取首个可打开项（文件夹或受支持图片），其余忽略；文件目标一律 `OpenImageAsync(..., refresh: true)` 重新枚举父目录并刷新元数据，重复激活当前照片或同组伴侣时先发 `RepeatActivation`（壳负责前置窗口）并保留滚动与视口，新目标按 OPEN-05 回到适应态并定位；重复激活当前目录先发 `RepeatActivation`，再 `OpenFolderAsync(scrollToCurrent: false, resetView: false)` 原地重枚举（OPEN-06/08）。异常统一经 `Main.ReportOpenFailure`（STATE-02），不静默、不产生未观察 Task。无静态队列或静态处理器。 |
-| **文件源** | [FolderViewModel.cs](FolderViewModel.cs) | 负责打开文件/文件夹与维护 `AllFiles`；`IsStartScreen` 区分未打开文件源的首屏与在途打开、已打开空目录，`OpenStateChanged` 通知选择器或文件源打开的起止；通过 `AllFilesChanged` / `ScrollToCurrentRequested` / `PriorityThumbnailRequested` 事件通知文件栏。已提交目录在前台单飞检查可达性；确认不可用时保留快照并取消目录 I/O，重新选择并成功打开才恢复（STATE-05）。每次打开交给一个 [FolderLoadSession.cs](FolderLoadSession.cs)：持有 `Main.StorageAccess` 访问租约、取消源与工作列表，后发打开取消先发的枚举/属性/星级任务，旧结果不发布；枚举成功后才一次提交新列表（失败保留旧快照）；新快照提交成功时释放被取代会话的租约，当前快照保留到下一次提交或文件源释放，不同目录提交时才清 Thumb 缓存（OPEN-08）。打开文件夹且未指定目标时首张取 `PhotoListProjection.Project` 的结果首项（同名合并下即代表文件），筛选为空时回退枚举首项所属合并组的代表文件（OPEN-04）。指定目标优先，父目录不可读/枚举被拒时回退单图模式（OPEN-03）；目标已在当前目录模型只切换、不重建，文件身份只比 `StorageId`，被合并的伴侣文件经组映射到代表文件。显式打开新目标默认 fit（OPEN-05），`resetView:false` 供重复外部激活。同目录刷新复用 `LoadFolderAsync` 的刷新路径：按 `StorageId` 复用仍存在的 `ImageFile` 并换成本次枚举的 sidecar 索引（保持旧顺序后追加新文件，缩略图/EXIF/卡片身份与同名组代表都不变），删除的文件退出列表，当前照片对象不变；**复用对象在后台调用 `ImageFile.RefreshMetadataAsync`** 重读基本属性、完整 EXIF 与全部评分来源，新出现的文件走阶段 3 的属性、拍摄时间与星级首读（排序数据就绪后批量重排，不切图）；不重新 fit、不滚动、不整批清缩略图。`OpenImageAsync` 的 `refresh` 参数同时服务单图模式（重读 EXIF/星级而不换对象）与父目录重枚举。每次打开由 [FolderLoadSession.cs](FolderLoadSession.cs) 承担；其 `EnumerateAsync` 在同一次枚举内建立 `RatingSidecarIndex`（`<stem>.xmp` 索引），但**枚举成功完成前 `SidecarIndex` 返回 null**，阶段 1 目标与未枚举的新增目标都回退逐文件查找，不会把尚未建好的空索引当作“目录没有 sidecar”；枚举完成后才暴露真实（可能为空）索引并回填到所有工作文件。单图模式索引恒为 null。 |
-| **评分来源浮窗 / 星级弹窗** | [RatingSourcesViewModel.cs](RatingSourcesViewModel.cs) | 来源浮窗（Mac / Windows / Android）与 iOS 星级弹窗（RATING-07，非冲突单条目与冲突来源条目都由它驱动打开、写入与关闭）的共享状态：`Show(target, group)` 按 `PhotoGroup.RatingSources` 生成来源条目（类型、文件名、状态），`Items` / `IsOpen` 供原生宿主绑定。打开期间订阅 `Target` 与组内全部文件的 `RatingSources` / `Group` 变化，按共享真值 `Refresh`；`Group=null` 是 `PhotoGroupMap.Build` 先清空再回填的过渡态，忽略到新组回填。`Close` 退订，`Dispose` 退订并释放（`MainViewModel.Dispose` 已接入）。状态文案区分 Rated 0（无星级）、Missing（未设置）、Invalid（无效）、Unreadable（无法读取），不合并。`SetRatingAsync` 走 `MainViewModel.SetRatingWithResultAsync` 整组统一写，刷新后只有 `Applied` / `NoChange` 且目标组冲突解除才关闭，其余情况保留并按最新来源刷新（RATING-04）。`MainViewModel.RatingSources` 暴露单例，`ShowRatingSources` 为入口；浮窗宿主由各端原生壳接入，本 VM 不依赖 UI 框架。 |
-| **主图菜单目录** | [PhotoMenuCatalog.cs](PhotoMenuCatalog.cs) | MENU-01/02/06/07 主图上下文菜单的唯一目录：`Build(PhotoMenuState, includeOpenFile, includeExif)` 按「打开 / 栏位 / 预览 / 窗口」四组固定顺序给出 `PhotoMenuItem`（`Id`、固定文案、分组、是否勾选项、勾选态、可用性），触屏不含「打开文件…」，无当前照片时雾天增强置灰；`includeExif` 只有手机形态为 true，在栏位组末尾多一项「EXIF」勾选（`ExifVisible` 取 `MainViewModel.IsExifViewVisible`，宽形态不出现）。各端只把 `Id` 映射为原生图标与执行入口、在组间插入原生分隔；macOS 系统「显示」菜单复用栏位与预览两组。 |
-| **文件栏-容器** | [File/FileViewModel.cs](File/FileViewModel.cs) | 组合筛选条、主缩略图列表与 AI 版相似聚类面板；`IsRowLayout` / `IsSimilarityPanelOpen` 供各端原生文件栏决定分区与让位。标准版不创建相似面板 VM，展开状态恒为 false，已存视图状态不改写。 |
-| **文件栏-筛选** | [File/FilterBarViewModel.cs](File/FilterBarViewModel.cs) | 排序方式 / 方向 / 星级筛选 + AI 版相似聚类 toggle。星级筛选提供 9 项：「全部」对应空条件集，其余条件按并集投影；数字档按代表文件内嵌值精确命中，`Rejected` 命中代表内嵌 Rating=-1，`Conflict` 可与数字档同时命中（`PhotoListProjection`）。变化通过 `FilterChanged` / `SortChanged` / `SimilarityPanelToggled` 事件通知下游；AI 版 `IsSimilarityPanelOpen` 直通 `SettingsViewModel.SimilarityPanelExpanded`（经 `IViewStateStore` 跨会话保留，不进入设置文档），标准版忽略读写并恒为 false；默认拍摄时间升序；`FilteredCount` 与列表快照同步，供 Windows/macOS 星级入口的次级小字与验收使用（FILTER-04）。 |
-| **文件栏-主缩略图列表** | [File/ThumbnailListViewModel.cs](File/ThumbnailListViewModel.cs) | 维护 `FilteredFiles`、缩略图加载（投递 `DecodeScheduler`：可见/当前 → P1，普通排队 → P2）、可见区域与定位请求；位图预取由 `BitmapPrefetcher` 调度，并在当前图变更时向 `BitmapLoader.SetRetentionRanking` 上报**有序淘汰排名**（① 当前图 ② 上一张浏览过的图 ③ 翻页方向 +1 ④ 反方向 −1 ⑤ 第二张最近浏览 ⑥ 其余邻居按"方向上距离 d 计 d、反方向 2d" ⑦ 其余最近浏览）。翻页方向 = 最近一次 `CurrentFile` 变化的列表索引差符号（无历史时正向），`FlipDirection` 供预取按方向优先排序。翻页经共享 `MoveCurrent`（FILTER-05：当前照片被筛掉时按重算前索引定位最近邻项）；文件名排序 `OrdinalIgnoreCase`（FILTER-02），评分筛选暂留与计数同帧（FILM-06 / FILTER-04）。卡片绘制由各端原生卡片承担。 |
-| **文件栏-相似聚类列表** | [File/SimilarityPanelViewModel.cs](File/SimilarityPanelViewModel.cs) | 基于 DINOv3 CLS 的真实相似聚类(`Core/AI/SimilarityService`)。**触发门控(SCOPE-01)**:仅当面板展开且文件栏可见(`IsSimilarityPanelOpen && IsThumbnailViewVisible`)时,才随 `CurrentFile` / 筛选投影 / 阈值变化重算（仅重排不触发）;收起即取消在途计算,切图不隐式推理;重新展开时 `OnPanelOpened` 按当前图重算并统计覆盖度。三态 UI(Empty / Partial / Full)由 `ShowFullPlaceholder` / `ShowUnindexedPlaceholder` / `IsStateIndexing` 等布尔量给出，"提取全部/补齐全部"按钮原地换进度条;`FolderFeatureIndexer` 一轮扫描同时落 DINO CLS+patch+CV 三类原始数据,`EvaluateMissingPartsAsync` 三路齐备才算已提取。点击相似项通过 `SetCurrentImageKeepAnchor` 切主图但保留原锚点。分数 75%~100% → 柱状条的映射由各端卡片按同一口径实现。提取错误 `IndexError`/`HasIndexError` 在列表态与空态共用;`ShowActionAreaError` 供列表态动作区绑定(SIM-10)。**并发口径**：未提取统计与相似计算都是单飞。统计以完成句柄表示在途一轮，`(代际, 文件快照)` 在 UI 线程捕获、统计纯后台并透传生命周期取消，计数落字段与单飞收口在同一段 UI 提交内完成，旧代际（目录变化、提取落库后的失效）一律不落字段；面板重新展开时使覆盖统计失效（兼容关闭期间清库），在途请求合并为单飞扫描。相似计算只在 UI 线程发起，且要求面板可见与应用在前台。批量提取每轮用局部 `FolderFeatureIndexer`、自己的取消源（链接 `BatchAnalysisContext.ApplicationToken` 与本 VM 生命周期）和自己的根存储访问租约（入口 UI 线程 `Main.StorageAccess.Create`，后台逐个 `Attach`，未附加成功的文件不进本轮、首个原因如实上报），进度以"最新一条 + 一次合并投递"进 UI，批次代际丢弃迟到回调；结束动作、抖动徽标与按 `_anchorFile` 的面板重算在同一次 UI 回合完成。关闭面板、换目录与桌面窗口失焦都不中断提取，只有应用进入后台（系统后台限制）或宿主释放才终止，已入库部分保留，回前台不隐式续跑。`Dispose` 只取消在途计算与提取。 |
-| **控制栏** | [ControlViewModel.cs](ControlViewModel.cs) | 控制栏 EXIF 摘要项与命令集合；按钮按 `Settings.Hotkeys` 的主/次绑定与显隐顺序生成，命令统一为 `ReactiveCommand<Unit, Unit>`（`OnOpen` / `OnPrevious` / `OnNext` / `OnExchange` / `OnSetRating0..5` / `OnToggleAnalysisView`），EXIF 文本由 `Core/Exif/ExifDisplayConverters.cs` 的 `ExifDisplayFormat` 按 TOOLBAR-05 格式化（四端同源）。`EnabledExifItems` 仅在 `PropertyName` / `DisplayName` / `DisplayValue` 的有序内容变化时替换列表（设置空回填不触发控制栏重建）；`EnabledControls` 仍跟随 `Settings.Hotkeys` 的集合增删/替换与子项 `IsDisplay` 通知。 |
+## 2. 代码索引
+
+| 文件 | 职责 |
+|---|---|
+| [MainViewModel.cs](MainViewModel.cs) | 组合文件源、文件栏、控制栏、设置与工具 VM；维护当前/上一张、锚点高亮与整组评分写回（SHELL-04、FILM-06、RATING-04）。 |
+| [OpenCoordinator.cs](OpenCoordinator.cs) | 外部打开的唯一消费者：按投递顺序串行打开，重复激活与失败上报各走固定入口（OPEN-06、STATE-02）。 |
+| [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与 `AllFiles` 维护；首屏、空目录与目录不可用状态，事件驱动文件栏（OPEN-02–OPEN-04、STATE-05）。 |
+| [FolderLoadSession.cs](FolderLoadSession.cs) | 单次打开的会话：租约、取消源与工作列表；枚举成功后一次提交快照并建立 sidecar 索引（OPEN-08）。 |
+| [RatingSourcesViewModel.cs](RatingSourcesViewModel.cs) | 评分来源浮窗与星级弹窗的共享状态：按组内真实来源生成条目，写入后按结果关闭（RATING-04、RATING-07）。 |
+| [PhotoMenuCatalog.cs](PhotoMenuCatalog.cs) | 主图上下文菜单唯一目录：给出项、分组与勾选态，各端只映射 `Id` 与分隔（MENU-01、MENU-02）。 |
+| [ControlViewModel.cs](ControlViewModel.cs) | 控制栏命令集合与 EXIF 摘要项：按快捷键绑定与显隐顺序生成，文本走共享格式化（TOOLBAR-04、TOOLBAR-05）。 |
+| [File/FileViewModel.cs](File/FileViewModel.cs) | 文件栏容器：组合筛选条、缩略图列表与 AI 版相似面板，暴露分区与让位状态（FILTER-01、SIM-07）。 |
+| [File/FilterBarViewModel.cs](File/FilterBarViewModel.cs) | 排序方式/方向与星级筛选、相似面板开关；变化经事件通知下游（FILTER-02–FILTER-06）。 |
+| [File/ThumbnailListViewModel.cs](File/ThumbnailListViewModel.cs) | 缩略图列表、可见区域与定位；上报有序淘汰排名，翻页方向驱动预取（FILM-01、FILTER-05）。 |
+| [File/SimilarityPanelViewModel.cs](File/SimilarityPanelViewModel.cs) | 相似面板三态、覆盖统计与批量提取；仅面板展开且文件栏可见时随锚点重算（SIM-01、SIM-06、SCOPE-01）。 |
+| [File/PhotoListProjection.cs](File/PhotoListProjection.cs) | 格式过滤、同名合并、代表选择、星级筛选与排序的唯一实现，供列表与首图共用（FILTER-03、OPEN-04）。 |
+
+## 3. 本模块硬约束
+
+- 只持业务状态与命令；UI 类型与平台位图留在原生壳。
+- 文件身份只比 `StorageId`，被合并的伴侣文件经组映射到代表文件。
+- 打开只经 `OpenCoordinator` 与 `FolderLoadSession`：后发请求作废旧结果，成功后一次提交快照。
+- 筛选、排序、星级与同名合并只在 `PhotoListProjection` 收口，视图模型不各自重算。
+- 整组评分写回先更新成员字段再统一通知；失败保留旧快照并报 `RatingWriteFailed`。
+- 相似聚类只在面板展开且文件栏可见时触发，收起即取消在途计算。
+- 栏位显隐与命令由 VM 暴露，原生壳只做绑定与落位。
+
+## 4. 延伸文档
+
+- [Tools/CoreContractCheck](../../../Tools/AGENTS.md)：评分来源、文件投影与布局契约自检。
+- [PhotoViewer.Web/AGENTS.md](../../../PhotoViewer.Web/AGENTS.md)：只依据 `Design/` 实现的浏览器参考壳。

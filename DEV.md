@@ -67,6 +67,8 @@ dotnet build PhotoViewer.Windows -c Release -p:PhotoViewerEdition=standard
 
 两个产品各自使用 `PhotoViewer.Android/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或传入非法值时报错。ApplicationId 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两版可并存安装且沙盒各自独立；显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；APK 文件名仍用 `PhotoViewer-AI`），只构建 `android-arm64`。
 
+原生库产物在 `PhotoViewer.Android/NativeLibs/arm64-v8a/`：`PhotoViewer.Android/build-native-android-raw.sh` 生成 `libpvraw.so`（LibRaw 静态编入，附 `pvraw.txt` 与 LibRaw 许可证），`PhotoViewer.Android/build-native-android-hevc.sh` 生成 `libpvhevc.so`（仅 HEVC 解码的静态 FFmpeg，附 `pvhevc.txt` 与 FFmpeg 许可证），`PhotoViewer.Android/build-native-android-libheif.ps1` 生成 `libheif.so`（静态 `libde265` + 共享 `libheif`）；均已随仓入库。缺 `.so` 时对应路径自动回退（RAW 停用、HEIF 回落共享 libheif），不阻塞构建。
+
 运行 `storage` / `rating-perf` 时，构建 Debug 包需额外传 `-p:PhotoViewerAndroidStorageChecks=true`，以注册验收专用 Provider。产物和中间文件分别位于 `bin/<edition>/checks/`、`obj/<edition>/checks/`；该参数仅支持 Debug。
 
 原生验收夹具先推到 `/data/local/tmp`，再用 `run-as <实际ApplicationId>` 复制到对应应用的 `files/pv-fixtures`。启动组件的前半段是实际 ApplicationId，后半段 Java 类名固定为 `cc.xiaojh.PhotoViewer.AndroidBootstrapActivity`：
@@ -78,7 +80,31 @@ adb shell am start -n cc.xiaojh.PhotoViewer/cc.xiaojh.PhotoViewer.AndroidBootstr
 adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity --es pv-open @files/pv-fixtures --es pv-check main
 ```
 
-`pv-check` 支持 `main|analysis|similarity|settings|tools` 基线模式，以及 `edition|faults|layout|input|storage|filter|zoom|color` 独立模式；`similarity` 仅属于 AI 版，`edition` 核对当前实际构建的编译能力、筛选/分析/诊断入口和独立即时计算设置。`filter` 覆盖下拉跨探测周期、重复布局与窄屏滚动，`zoom` 覆盖 26MP 代理→Full 上传、GPU 分块边界与实际 HIF 放大性能（需照片副本放在应用内部或外部 `pv-check-zoom/`）。`color` 需 P3 真机：把 `Fixtures/jpeg/color-*.jpg`、`Fixtures/heif/color-*.heic` 与 `Fixtures/jpeg-large/color-p3-large.jpg` 复制到应用的 `files/pv-color-fixtures/`，再以 `--es pv-check color` 冷启动；检查使用隔离设置，覆盖实际 EGL 编码、主图回读、位图原始 P3 存储、导航图、代理/Full 与增强。默认按设备能力尝试 P3；`--ez pv-srgb true` 或 `--ez pv-p3 false` 可强制 sRGB 对照。报告按产品分开保存，具体文件名、素材与参数见 [Android 模块手册](PhotoViewer.Android/AGENTS.md)。
+`pv-check` 入口统一为 `--es pv-check <mode>`，报告写应用内部 `files/PhotoViewer/android-checks-<mode>-<standard|ai>.txt`（首行 `PASS n / FAIL m`）；每轮先 `am force-stop`，设备需解锁且屏幕可见。模式：
+
+- 基线：`all`（连跑 `main`+`analysis`+`similarity`+`settings`+`tools`），以及单独运行的同名五项，其中 `similarity` 仅 AI 版。
+- 独立（自带素材、不并入 `all`）：`edition`、`faults`、`form`、`layout`、`input`、`storage`、`filter`、`zoom`、`color`、`perf`、`background`、`gesture-perf`、`rating-perf`、`glass`。
+
+素材放应用内部：通用夹具 `files/pv-fixtures`，另按模式放 `files/pv-check-zoom/`、`files/pv-check-raw/`（真实 ARW）、`files/pv-color-fixtures/`（`Fixtures/jpeg/color-*.jpg`、`Fixtures/heif/color-*.heic`、`Fixtures/jpeg-large/color-p3-large.jpg`）、`files/pv-rating-fixtures/`。`color` 需广色域真机，`--ez pv-srgb true` 或 `--ez pv-p3 false` 强制 sRGB 对照。架构与代码入口见 [Android 模块手册](PhotoViewer.Android/AGENTS.md)。
+
+压测与探针（入口同在 `AndroidNativeShell`，报告与 pv-check 同目录，素材只读）：
+
+| Extra | 作用 |
+|---|---|
+| `pv-stress=<文件夹>`（`@files/` 解析同 `pv-open`） | 顺序翻页压测，逐张写 `stress-flip.jsonl`，结束即退出 |
+| `pv-stress-count=N` / `pv-stress-mode=ab` | 翻页上限；`ab` 为最近两张对比切换（缺省 `sequential`） |
+| `pv-perf-probe=<文件夹>` | 分段计时探针（HIF/ARW/JPG 各取 6 张、首张预热），写 `perf-probe.txt` 后退出 |
+| `pv-perf-probe-target=N`（`--ei`） | 探针代理长边，缺省为屏幕物理长边 × 2 |
+
+```bash
+PKG=cc.xiaojh.PhotoViewer   # AI 版改为 cc.xiaojh.PhotoViewer.AI
+adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-perf-probe @files/pv-perf
+adb exec-out run-as "$PKG" cat files/PhotoViewer/perf-probe.txt
+adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-stress @files/pv-stress-hif --ei pv-stress-count 60 --es pv-stress-mode ab
+adb exec-out run-as "$PKG" cat files/PhotoViewer/stress-flip.jsonl
+```
+
+Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际ApplicationId>/files/PhotoViewer/` 取报告，真机需用可调试 Release。
 
 ### macOS
 
@@ -91,6 +117,29 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 
 两个产品各自使用 `PhotoViewer.Mac/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离 `bin/obj`，两版不复用还原资产与中间文件。命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录；上面的 Tasks 已带该参数。Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，不使用 `.Mac` 后缀。构建只改写 `obj/<edition>/…/Info.plist` 副本，仓库内的 `PhotoViewer.Mac/Info.plist` 保持原样。
 
+原生验收统一用 `--pv-native-smoke` 加一个套件参数，多数套件需要当前照片，启动时一并给照片或目录路径；从仓库根直接启动包内可执行文件，报告固定落 `artifacts/acceptance/native-p2-acceptance/`：
+
+```bash
+BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.app/Contents/MacOS/PhotoViewer.Mac"
+"$BIN" <照片或目录> --pv-native-smoke --pv-native-layout
+```
+
+| 参数 | 用途 |
+|---|---|
+| `--pv-native-layout` / `--pv-native-toolbar` / `--pv-native-filmstrip` | 主屏分区与标题栏、控制栏、胶片栏与筛选菜单 |
+| `--pv-native-analysis` / `--pv-native-similarity` / `--pv-native-tools` / `--pv-native-settings` | 分析栏、相似面板、工具窗口、设置窗口 |
+| `--pv-native-input` / `--pv-native-faults` | 主图输入（不加载照片）、失败注入 |
+| `--pv-native-texture-cache` / `--pv-native-batch <JPEG>` / `--pv-native-edition-prepare\|-ai\|-standard` | 纹理缓存（无需素材）、AI 版批量吞吐、双版本往返 |
+
+压测与探针（探针报告在 `~/Library/Application Support/PhotoViewer/perf-probe.txt`，压测日志写应用默认数据目录的 `stress-flip.jsonl`；验收报告仍在 `artifacts/acceptance/native-p2-acceptance/`）：
+
+```bash
+"$BIN" --pv-stress=<文件夹> --pv-stress-count=60 --pv-stress-mode=ab   # stress-flip.jsonl，需手动退出
+"$BIN" --pv-perf-probe <目录>                                          # perf-probe.txt，完成即退出
+```
+
+连跑多套前先删 `artifacts/acceptance/native-p2-acceptance/settings-smoke.json`（设置套件会改动倍率预设，影响 layout）。架构与代码入口见 [macOS 模块手册](PhotoViewer.Mac/AGENTS.md)。
+
 ### Web 参考壳
 
 | Task | 用途 |
@@ -98,7 +147,25 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 | **Serve Web** | 在 `PhotoViewer.Web/` 起本地静态服务，浏览器打开 `http://localhost:8080/`（ES module 不能经 `file://` 加载）。 |
 | **Test Web** | 校验令牌产物最新并运行 `node --test` 纯逻辑单测。 |
 
-只需 Node 18+ 与 Python 3，无其他依赖。推到 `main` 后由 `.github/workflows/web-pages.yml` 先跑令牌校验与单测，再发布到 GitHub Pages（需在仓库设置中把 Pages 来源设为 GitHub Actions）。页面参数与实现约束见 [Web 模块手册](PhotoViewer.Web/AGENTS.md)。
+只需 Node 18+ 与 Python 3，无其他依赖。推到 `main` 后由 `.github/workflows/web-pages.yml` 先跑令牌校验与单测，再发布到 GitHub Pages（需在仓库设置中把 Pages 来源设为 GitHub Actions）。
+
+页面参数追加在 `http://localhost:8080/` 后：`?check=all|<模块>` 跑页内行为与静态几何检查并按设计 ID 出报告，`?check=mac` 只跑 mac 配置档；`?demo` 打开窗口外演示面板；`?edition=standard|ai` 选择构建变体（缺省 `ai`，只用于 EDITION 差分验收）；`?platform=mac` 切到 mac 配置档；`?empty` 空态启动，`?folder=<id>` 指定首个文件夹。
+
+令牌产物 `PhotoViewer.Web/src/tokens.g.js` 由仓库根生成，不得手改：
+
+```bash
+python3 Tools/generate-design-tokens.py           # 生成 C# / Web 令牌
+python3 Tools/generate-design-tokens.py --check   # 只校验是否最新
+```
+
+无头跑页内检查（`--virtual-time-budget` 至少 120000 ms，偏小只会跑完部分检查）：
+
+```bash
+<chrome> --headless=new --disable-breakpad --disable-crash-reporter --disable-features=Crashpad \
+  --virtual-time-budget=120000 --dump-dom "http://localhost:8080/?check=all" | grep -A20 'PV CHECK'
+```
+
+架构与代码入口见 [Web 模块手册](PhotoViewer.Web/AGENTS.md)。
 
 ### iOS / iPadOS
 
@@ -115,7 +182,26 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 
 两个产品各自使用 `PhotoViewer.iOS/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录。上面的 Tasks 已带该参数。`.app` 目录名与主执行文件在两端固定为 `PhotoViewer.iOS.app` / `PhotoViewer.iOS`，`CFBundleName` / `CFBundleDisplayName` 随变体为 `PhotoViewer` 或 `PhotoViewer AI`（空格；IPA 文件名仍用 `PhotoViewer-AI`），Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两个 App Store Connect App、签名资料和 TestFlight 轨道各自独立。
 
-设备选项在 `.vscode/tasks.json` 的 `inputs[iosDevice]` 中维护。首次真机运行须在系统设置中信任开发者证书。启动参数、程序化验收与素材要求见 [iOS 模块手册](PhotoViewer.iOS/AGENTS.md)。
+设备选项在 `.vscode/tasks.json` 的 `inputs[iosDevice]` 中维护。首次真机运行须在系统设置中信任开发者证书。
+
+程序化验收用 `simctl` / `devicectl` 传参启动；带任一 `--pv-*` 参数即隔离验收会话，不读写用户窗口偏好。模拟器（素材先拷进沙盒 `Documents/<目录>`，参数传同名相对路径）：
+
+```bash
+xcrun simctl launch --console <udid> cc.xiaojh.PhotoViewer \
+  --pv-open photo-fixtures --pv-native-photo-check photo-fixtures
+```
+
+| 参数 | 用途 |
+|---|---|
+| `--pv-open <目录>`、`--pv-layout-mode row\|col\|auto\|phone`、`--pv-analysis-open` | 打开沙盒目录、固定布局模式、启动即展开分析栏 |
+| `--pv-native-{photo,gesture,layout,form,rating-control,input,analysis,similarity,tools,faults,edition}-check <目录>` | 各验收套件，各自要求目录内的素材 |
+| `--pv-native-texture-cache-check`、`--pv-native-raw-scheduling-check`、`--pv-dino-check <文件>`、`--pv-native-batch-check <JPEG>` | 纹理缓存、RAW 调度（无需素材）、DINO 单次推理、AI 版批量吞吐 |
+| `--pv-native-sheet-shots <目录>`、`--pv-native-ui-snapshots` | 设置/工具页截图检查点与阶段文件（`PhotoViewer.iOS/form-check-shots.sh` 据此截图） |
+| `--pv-perf-probe <目录>`、`--pv-stress=<目录> [--pv-stress-count=N] [--pv-stress-mode=ab]` | 分段计时探针、连翻压测 |
+
+报告写沙盒 `Documents/PhotoViewer/`：`native-*-checks.txt`、`perf-probe.txt`、`stress-flip.jsonl`、`dino-check.txt`；取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。
+
+真机用 `devicectl`：`xcrun devicectl device install app --device <设备> <app>` 安装后，以 `xcrun devicectl device process launch --device <设备> --console --terminate-existing <实际BundleID> <参数…>` 启动（`--console` 等进程退出，脚本里用后台进程轮询报告）；素材 `xcrun devicectl device copy to --device <设备> --domain-type appDataContainer --domain-identifier <实际BundleID> --source <本地> --destination Documents/<子目录>`，报告用同参数 `copy from` 取回。设备需解锁才能挂载 DDI。架构与代码入口见 [iOS 模块手册](PhotoViewer.iOS/AGENTS.md)。
 
 续期 Profile 前，Xcode 须已登录 Apple ID 并注册设备（Settings → Accounts）；免费账号的 Profile 只有 7 天有效期，过期后真机构建报「在 iOS 上找不到 … 的任何可用预配配置文件」，按产品运行 **Refresh iOS Profile (Standard / AI)**，若报 `No Accounts` 则说明 Xcode 里没有可用的 Apple ID 会话，须先重新登录再续期。命令行使用 `bash Tools/RefreshIosProfile/refresh.sh --product standard|ai|both [--profile development|distribution|both]`，缺省只续期开发资料；`--dry-run` 只核对身份与命令，不创建外部资料。首次使用先配置本地 Team ID：
 

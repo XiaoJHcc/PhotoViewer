@@ -1,35 +1,48 @@
-# Core/AI — DINOv3 特征 + CV 网格 + 相似聚类
+# Core/AI — 特征索引、CV 判定与分析呈现
 
-> 模块内手册。跨模块联动(批量索引被谁触发、抖动徽标怎么回填到 UI、清库按钮如何级联)见 [架构文档](../../../Design/architecture.md) §5 关键流程。
+## 1. 定位与上游链接
 
-`namespace PhotoViewer.Core.AI`
+本目录是 AI 能力与诊断的共享实现：DINOv3 特征提取与持久化、CV 网格与抖动判定、相似聚类、分析栏与诊断页状态机。能力开关统一为 `PhotoViewerEdition=standard|ai`：`Directory.Build.props` 由 edition 派生产品身份，`PhotoViewer.csproj` 按 edition 排除 DINO 源与 ONNX/MathNet 包。
 
-`PhotoViewerEnableDino=false` 时共享工程移除 DINO 提取/缓存/索引、相似聚类、patch 派生和 ONNX/MathNet 包引用；CV、直方图、细节预览、只读指纹分组与抖动徽标继续可用。`FingerprintGrouping` 是批量索引与抖动徽标共用的只读分组入口，标准版不得反向依赖 `FolderFeatureIndexer`。分析栏由「即时计算 DINO」与「即时计算 CV」独立门控，始终先取当前照片的只读基线，再合并同路径/增强状态/能力组合的成功现算侧；失败侧不作为成功缓存，刷新只重试缺失侧，已成功侧继续复用。请求捕获能力与增强状态，切图/隐藏取消过期结果，不以当前瓦片反推基线。诊断比例来自显示方向的图像几何，不依赖 CV 开关；CV/DINO 工具页的 CV 现算统一先经 `ColorEngine.ToAnalysisSrgb8` 转换色彩、字节布局及方向，读库则用已存 CV 尺寸。标准版另有 `CvDiagnosticPresenter` 三瓦片诊断，现算只进内存、不写特征库。
+上游与相关文档：[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引) · [架构 §5.5](../../../Design/architecture.md#55-内存压力响应) · [SIM](../../../Design/spec/similarity.md) · [ANALYSIS](../../../Design/spec/analysis.md) · [EDITION](../../../Design/spec/editions.md) · [SCOPE](../../../Design/spec/scope.md) · [Training/AGENTS.md](../../../Training/AGENTS.md)
 
-原生索引适配：`FolderFeatureIndexer` 通过 `BitmapLoader.AcquireAnalysisImageAsync` 借用源分辨率缓存或临时解码，统一调用 `ColorEngine.ToAnalysisSrgb8` 将所有平台编码规范成显示朝向 BGRA8 后跑 CV，并用转换后尺寸入库；临时全图不写浏览 LRU，工作集许可持有到 CV 完成。DINO 的模型输入口径固定为**显式 sRGB8**：`DinoFeatureExtractor.RenderInputImage` 先把源规范到 sRGB8（广色域 / 线性 / 未标记来源由 `ColorEngine.ToSrgb8` 转换，sRGB8 源零额外拷贝）再做 Linear 采样缩放，缩略图出口本身也已是 sRGB8；算法版本、指纹与 schema 不改，同一张照片的向量不随文件源色域漂移。
+## 2. 代码索引
 
-批量 CV、分析色彩和 HEIF 转换共享 `BatchAnalysisContext.CpuScheduler`。DINO 保持单会话串行推理，交互请求优先于等待中的批量请求；CPU 后端使用全核 intra-op、关闭空闲自旋，批量 native Run 通过同一调度器对的独占通道与 CV 并行段互斥，GPU 后端可与 CV 重叠。会话创建、输入准备与推理全部在后台保护区内，批量首次建会话申请临时工作区准入；压力卸载不在 UI 等待推理。
+| 文件 | 职责 |
+|---|---|
+| [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量：ONNX URI、518 输入规格、patch 网格与 `ModelId`。 |
+| [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
+| [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、`Lazy` 单飞与写库，`InvalidateAll` 供清库。 |
+| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库。 |
+| [FingerprintGrouping.cs](FingerprintGrouping.cs) | 只读指纹分组：批量索引与抖动徽标共用；组内按解码代价排序，代表取最低代价。 |
+| [SimilarityService.cs](SimilarityService.cs) | DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣（[SIM-08](../../../Design/spec/similarity.md)）。 |
+| [CvGridResult.cs](CvGridResult.cs) | CV 网格 POCO：32×32 格 × 7 标量，`cv_grid_v5_contrast` 小端 BLOB。 |
+| [CvGridExtractor.cs](CvGridExtractor.cs) | CV 标量提取：纯托管 Sobel/结构张量、边宽与块对比度。 |
+| [CvHeatmap.cs](CvHeatmap.cs) | 诊断图纯函数：锐度/抖动场、刚体拟合与唯一配色。 |
+| [ShakeClassifier.cs](ShakeClassifier.cs) | 刚体结果映射为 `ShakeVerdict` 与标签，阈值仍集中 `CvHeatmap`。 |
+| [ShakeFlagService.cs](ShakeFlagService.cs) | 按指纹读 `cv_grid` 回填 `ImageFile.IsShake`，不触发解码或推理（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
+| [PatchHeatmap.cs](PatchHeatmap.cs) | patch 诊断图：SVD 前 3 主成分 RGB 与参考点 cosine。 |
+| [AnalysisTile.cs](AnalysisTile.cs) | 平台中立瓦片状态：类型/角标/位图/矢量场；位图归拥有者。 |
+| [IAnalysisHost.cs](IAnalysisHost.cs) | 分析栏宿主契约：可见性、即时开关、当前图与展示位图。 |
+| [AnalysisPresenter.cs](AnalysisPresenter.cs) | 分析栏状态机：只读快路径、增强现算与回退、直方图与瓦片清理（[ANALYSIS-07/10](../../../Design/spec/analysis.md)）。 |
+| [CvDiagnosticPresenter.cs](CvDiagnosticPresenter.cs) | 标准版 CV 诊断页：只读已有 CV 或显式现算，现算不写库。 |
+| [DinoDiagnosticPresenter.cs](DinoDiagnosticPresenter.cs) | DINO 诊断页状态机：读库与两路推理，结果不回写库。 |
+| [HeatmapBitmapBuilder.cs](HeatmapBitmapBuilder.cs) | 把 [0,1] 平面或 RGB 渲成 `DecodedImage`，放大交原生最近邻。 |
+| [AnalysisDataReader.cs](AnalysisDataReader.cs) | 分析只读门面：指纹与 patch/CV 并行读取，不触发解码或推理。 |
+| [AnalysisComputer.cs](AnalysisComputer.cs) | 派生层现算：PCA/中心 cosine/锐度/抖动 → `AnalysisResultCache.Entry`。 |
+| [AnalysisResultCache.cs](AnalysisResultCache.cs) | 分析 LRU 与即时计算缓存：命中即 UI swap，即时项随主图缓存失效（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
 
-> 二期持久化收尾已落地,见 [Plans/dinov3-photo-ranking-plan-2-3-persistence.md](../../../Plans/dinov3-photo-ranking-plan-2-3-persistence.md);上游 CV 抖动算法 v5 r3 见 [Plans/dinov3-photo-ranking-plan-2-2-shake-v5.md](../../../Plans/dinov3-photo-ranking-plan-2-2-shake-v5.md);更上游:[Plans/dinov3-photo-ranking-plan-1.md](../../../Plans/dinov3-photo-ranking-plan-1.md) · [Plans/dinov3-photo-ranking-plan-2-0.md](../../../Plans/dinov3-photo-ranking-plan-2-0.md) · [Plans/dinov3-photo-ranking-plan-2-1-wrapup.md](../../../Plans/dinov3-photo-ranking-plan-2-1-wrapup.md)(含标量/诊断图公式、14 张样本验收 checklist、废弃方案墓碑)。
+## 3. 本模块硬约束
 
-| 文件 | 模块 | 职责 |
-|---|---|---|
-| [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量 | ONNX 资源 URI、输入规格(518/ImageNet mean-std)、I/O 端口名、`PatchSize`/`PatchGrid`/`PatchTokenCount`、`ModelId`(当前 `dinov3_vits16_f32_518_v2`，含显示朝向/解码版本变化)。改动此处需同步两个 Python 工具。 |
-| [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面 | ONNX Runtime 静态门面;`ConfigureSession(Action<SessionOptions>)` 接受平台注入的 GPU EP(Windows DirectML / macOS+iOS CoreML / Android NNAPI),未注入时 fallback CPU;延迟建 session + `EnsureDualOutputSchema` 早失败;**输入边长按 ONNX 元数据自适应(`DetectInputSize`,产品 518 默认,升级梯 1024 免改代码)**;模型输入固定 sRGB8(`RenderInputImage`:先把源显式规范到 sRGB8 再 Linear 采样缩放到方形边长,训练/推理同一入口);`ExtractAsync` 只取 L2 归一化的 CLS 向量;`ExtractDualAsync(..., includePatches)` 同时返回 patch token(网格随输入边长),供诊断工具页与 indexer 消费。`UsesGpuExecutionProvider` 暴露当前会话是否成功注册 GPU EP(注册失败/回退 CPU 后为 false),供验收钩子与诊断读取。 |
-| [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存 | 指纹索引 + 进程内存缓存 + `Lazy` 闸门(同指纹并发只推一次)。`GetOrComputeAsync` miss 走 `PhotoDatabase.WriteFeatureAsync` 后台写纵表;`GetFingerprintAsync` 公开指纹(相似聚类剔除同次曝光伴侣用),`ReadAsync(fingerprint)` 只读缓存/库,`TryReadAsync(file)` 是两者组合;`InvalidateAll` 给"清除特征数据库"按钮调用。 |
-| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引 | 按指纹组评估 CLS / patch / CV 缺失项，通过有界 Channel 分离缩略图准备/串行 DINO、Full 准备/共享 CPU 调度的 CV 与单路写库，限制在途组与图像数。显式分析按真实工作集准入，不按 Caution/Warning 轮询等待 Normal；同组格式失败可尝试伴侣。每条路径成功部分立即 `WriteIndexedAsync`，写库后才 `PutMemoryCache`/派生缓存失效，组内所需路径收尾后复核库状态、只推进一次进度。无指纹、解码/推理/写库失败与资源不足明确反馈；取消排空成功结果、归还图像和许可。`GroupByFingerprintAsync` 与 `RunAsync` 接受可选取消令牌；关面板和换目录不取消，系统后台限制、已确认的源目录不可用或宿主释放终止本轮。`ExifSnapshot` 的训练 rating 仍只取**代表文件自身内嵌来源** Rated 1..5，其余为 NULL，不借伴侣或 sidecar 值；指纹、模型与 CV 版本不改。 |
-| [SimilarityService.cs](SimilarityService.cs) | 相似聚类 | 基于 DINOv3 [CLS] cosine 的相似聚类(阈值与最多数量由 `SettingsViewModel.SimilarityThreshold` / `SimilarityMaxResults` 提供:阈值 75%~95% 默认 85%,数量 1~32 默认 8;硬上限 64 项),拍摄时间差作 tiebreaker。锚点必算、池内只读缓存 — 避免一次切图触发成百上千次推理。候选遍历走 `Parallel.ForEachAsync`(并发度 `ProcessorCount/2` 夹在 2~8):大文件夹一张一个 `Task.Run` 会压垮 SQLite 连接池与 UI 线程。**先按指纹剔除同次曝光的伴侣文件**(RAW/HIF/JPG 共享指纹),否则面板会显示 100% 相似的"自己"。**调用时机由 `SimilarityPanelViewModel` 门控:面板展开且文件栏可见才随切图/筛选池/阈值重算,收起即取消在途计算(SCOPE-01)。** |
-| [CvGridResult.cs](CvGridResult.cs) | CV 网格结果 POCO | 32×32 格 × **7 标量** × 1 层 = **7168 float**;标量 `edge_count` / `edge_width_p20` / `edge_width_median` / `drag_width` / `drag_direction` / `anisotropy` / **`block_contrast`**;`Version`(当前 **`cv_grid_v5_contrast`**)+ 小端 BLOB Encode/Decode。块尺寸自适应 `clamp(短边/32, 64, 192)`。**v5 升级**:`block_contrast` 升标量入库,UI 看图 ≡ DB 重画图。 |
-| [CvGridExtractor.cs](CvGridExtractor.cs) | CV v5 标量提取 | 纯托管,无 native 依赖;每格 Sobel + 块级累结构张量 (Sxx,Syy,Sxy) → `θ_st` / `anisotropy`;边种子按自适应 τ_edge + NMS,Marziliano 单边步进算边宽;`drag_bucket` = 离 (θ_st+π/2) 最近的有效 bucket(测拖影线方向);`MaxHalfWidth` 按对角线 0.8% 自适应;同时累 luma 64-bin 直方图算 `block_contrast = p98-p2`(v5 写进 result.Data 第 7 标量);`Parallel.For` 跨格并行。`ExtractAsync(DecodedImage)` 返回 CvGridResult(单一入口),`ExtractFromLuma(luma,w,h)` 给 CvDebugTool 用。 |
-| [CvHeatmap.cs](CvHeatmap.cs) | CV 诊断图 + 判定(纯函数) | `BuildSharpness(result)` 边宽对数热力图 × `ContrastFactor`(从 result 第 7 标量读);`BuildShakeField(result, diagonal)` 输出 32×32 `Direction` / `Width` / `Mask` / `LocalConsistency`(5×5 邻域 2θ 圆形均值)/ `Contrast` + 图像对角线 D,对比度软门控让低对比格不进 mask;`FitRigidMotion` 加权 LS + 迭代符号对齐,weight 乘 c_factor,输出 `\|T\|` / `\|ω\|` / `R_global` / `R_local p10` / `MaskRatio`;`ColorForShake(drag_r, R_local, c_factor)` 是 View/CvDebugTool 共用的唯一权威配色函数;判定阈值常量集中在文件顶部,改一处必同步 14 张样本回归。**所有 contrast 都从 result 读,阈值不入库**。 |
-| [ShakeClassifier.cs](ShakeClassifier.cs) | 抖动分类(纯函数) | 把 `RigidMotionResult` + diagonal 映射到 `ShakeVerdict` 枚举(信息不足/静止/强旋转抖动/旋转抖动/平移抖动/混乱/弱信号);`IsShake(verdict)` 判定三类"算抖"(平移/旋转/强旋转);`FormatLabel` 给文本面板与潜在 ToolTip 共用。判定阈值常量仍集中在 `CvHeatmap`,本文件只做规则编排 — 缩略图徽标与 DINO 诊断页文本面板从同一份判定出发,改阈值两端同步。 |
-| [ShakeFlagService.cs](ShakeFlagService.cs) | 抖动徽标服务 | 静态门面,按指纹分组读 `photos.cv_grid` + `cv_image_width/height` → `BuildShakeField` + `FitRigidMotion` + `ShakeClassifier.Classify` → 回填 `ImageFile.IsShake`。完全不触发图像解码或 ONNX 推理;进程内按指纹缓存。`EvaluateAsync` 由 `MainViewModel` 在 `FolderVM.AllFilesChanged` 时调用,以及 `SimilarityPanelViewModel` 在批量索引完成后调用;`InvalidateAll` + `RecheckRequested` 让 AI 设置页"清除特征数据库"按钮能让徽标即时消失。 |
-| [PatchHeatmap.cs](PatchHeatmap.cs) | DINO patch 诊断图(纯函数) | 消费 1024×384 patch token:`ComputePcaRgb` 经济型 SVD 取前 3 主成分 → 32×32×3;`ComputeRefCosine` 参考点 cosine 映射到 [0,1]。PCA 用 `MathNet.Numerics`。 |
-| [AnalysisTile.cs](AnalysisTile.cs) | 平台中立的瓦片状态 | 分析栏与 DINO 诊断工具页共用的瓦片描述(类型/角标/说明/占位/位图/矢量场/细节裁剪中心与对焦框)。位图归 cache、presenter 或平台展示层所有,消费者只读不释放。 |
-| [IAnalysisHost.cs](IAnalysisHost.cs) | 分析栏宿主契约 | 平台展示层上报可见性、即时计算开关、当前图与展示位图;`HostChanged` 驱动 presenter 重路由。四端分别由 `MacAnalysisHost` / `iOSAnalysisHost` / `WindowsAnalysisPanel` / `AndroidAnalysisHost` 实现。 |
-| [AnalysisPresenter.cs](AnalysisPresenter.cs) | 分析栏状态机(中性) | 全部编排:只读库快路径、增强联动实时重算、未提取回退(延迟+让位)、直方图现算、准星与 cosine 参考点、瓦片占位与清理。**四端原生宿主共用同一份逻辑**,各自只做位图格式适配。后台读取展示图前先取租约,避免宿主释放导致 use-after-release。直方图按**展示位图实例**调度:同一实例正在算/已算过不重复投递,新请求取消在途计算(令牌传入 `HistogramRenderer.Render`),最近 2 个源实例的结果以弱引用缓存(不延长源像素租约),A/B 对比与增强开关来回切直接复用;缓存位图被挤出且不在显示时才释放,面板隐藏/presenter 释放时全部释放。无展示图时直方图（含占位）清空；直方图或诊断计算失败进入独立「分析失败」态并清掉旧瓦片,不停在「计算中」(ANALYSIS-07/10)。 |
-| [DinoDiagnosticPresenter.cs](DinoDiagnosticPresenter.cs) | DINO 诊断页状态机(中性) | 工具窗口"DINO 诊断"页的数据来源:读库快路径 + CV/DINO 两路解码与推理 → 锐度图 / 抖动矢量场 / 刚体拟合文本 / PCA-RGB / 参考点 cosine。四个原生工具窗口共用同一实例，`DinoDebugViewModel` 只是中性转发层;诊断页不回写库。`Cancel()` 取消在途任务并清空结果回到「未加载」,供离开页面/关闭工具窗调用(TOOLS-06)。 |
-| [HeatmapBitmapBuilder.cs](HeatmapBitmapBuilder.cs) | 诊断图渲染 | 把 [0,1] 平面或 RGB 数组渲成 `DecodedImage`(viridis / grayscale / raw RGB);输出 1:1 原尺寸，放大由各端原生瓦片以最近邻采样完成（Windows 再包成 `WriteableBitmap`）。 |
-| [AnalysisDataReader.cs](AnalysisDataReader.cs) | 分析栏只读门面 | 静态门面,两步:`ComputeFingerprintAsync` 单独算指纹(给 cache 命中检查用);`ReadByFingerprintAsync` 给定指纹时 `Task.WhenAll(ReadPatchesAsync, ReadCvGridAsync)` 并行读 → 反序列化为 `(patches, cv, cvImageWidth, cvImageHeight)`。`TryReadAsync` 是两步合一的旧路径。**完全不触发图像解码 / ONNX 推理 / CV 重算**;指纹缺失或 schema 不匹配视为该项缺失。 |
-| [AnalysisComputer.cs](AnalysisComputer.cs) | 派生层现算器 | 纯函数 `Compute(Result)`:消费 `AnalysisDataReader.Result` → PCA-RGB / 默认中心 cosine / 锐度图 / `BuildShakeField` + `FitRigidMotion` + 判定文字 → 装进 `AnalysisResultCache.Entry`。给 `AnalysisPresenter` 与 `BitmapPrefetcher` 两条调用路径复用。PCA SVD 是 ~几十 ms 主因,sink 进 cache 后切图变纯 UI swap。 |
-| [AnalysisResultCache.cs](AnalysisResultCache.cs) | 分析栏 LRU 缓存 | 指纹 → 派生数据(4 张位图 + ShakeField + 判定文字 + patch tokens + aspect)的 LRU 缓存(容量 32 项 ≈ 50 MB)。命中即可让展示层直接 UI swap;两条填充路径:presenter 切图 miss 后落 cache、`BitmapPrefetcher` 预取邻居位图时顺手预热。另有**即时计算缓存**（增强联动 / 未提取回退）：键包含 `StorageId.Value`、增强变体及启用能力组合，仅缓存成功现算侧、不混入只读基线；重路由重新合并当前照片基线，失败侧可重试，不走 LRU，跟随主图缓存生命周期（`BitmapLoader.CacheStatusChanged` 淘汰/清空时同步移除）。`InvalidateAll` 给 AI 设置页清库按钮调用。**淘汰不主动 Dispose 位图** — 体量小且 GC 兜底,换取 TryGet/Put 无 use-after-dispose 的简单语义。 |
+- 能力只由 `PhotoViewerEdition=standard|ai` 派生：AI 版含 DINO 源、ONNX/MathNet 与相似面板，标准版保留 CV、直方图、指纹分组与抖动徽标。
+- 派生层现算不入库：PCA、锐度与抖动判定只进内存；写库只走 `FolderFeatureIndexer`。
+- 即时缓存随主图缓存失效：`BitmapLoader.CacheStatusChanged` 淘汰或清空时同步移除。
+- 位图所有权归 cache、presenter 或平台展示层；展示器只读，释放由拥有者完成。
+- DINO 输入固定 sRGB8：`RenderInputImage` 先规范色域再采样，向量不随文件源色域漂移。
+- 索引与推理共用 `BatchAnalysisContext`：准入与 CPU 调度统一，交互请求优先于批量。
+- 诊断页只读：`DinoDiagnosticPresenter` 与 `CvDiagnosticPresenter` 不回写特征库。
+
+## 4. 延伸文档
+
+- [Tools/CvDebugTool](../../../Tools/AGENTS.md)：CV 网格离线诊断、锐度图与抖动判定报告。
+- [Tools/CoreContractCheck](../../../Tools/AGENTS.md)：分析、分版与数据库契约自检。

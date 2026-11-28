@@ -19,7 +19,7 @@ PhotoViewer 是面向摄影师的跨平台选片应用（JPG/HEIF 浏览、评�
 ## 项目结构
 
 ```text
-PhotoViewer/                  # 共享工程：Core、ViewModels、StressFlipDriver、Assets（无 UI 框架依赖）
+PhotoViewer/                  # 共享工程：Core（含自动生成的 Core/Design/DesignTokens.g.cs，禁手改）、ViewModels、StressFlipDriver.cs（压测驱动器）、Assets（无 UI 框架依赖）
 PhotoViewer.Windows/          # Windows 头工程：WinUI 3 原生壳
 PhotoViewer.Mac/              # macOS 头工程：AppKit + Metal 原生壳
 PhotoViewer.Apple/            # Apple 专属共享源（解码/Metal/验收，链接进 Mac/iOS）
@@ -65,4 +65,5 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer.Android.Backdrop/](PhotoViewer.Android.Backdrop/AGENTS.md) | Android 独立类库：Backdrop 多层录制、光学、G2 形状与交互移植（不引用产品工程） |
 | [PhotoViewer.Windows/](PhotoViewer.Windows/AGENTS.md) | Windows 原生壳与平台接线 |
 | [PhotoViewer.Web/](PhotoViewer.Web/AGENTS.md) | Web 参考壳：只依据设计文档实现的主屏，在线试用与规范检验 |
+| [Tools/](Tools/AGENTS.md) | 诊断、契约自检、代码/令牌生成与打包扫描工具 |
 | [Training/](Training/AGENTS.md) | 训练数据、模型导出与数据契约 |

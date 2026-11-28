@@ -152,7 +152,7 @@
 7. **编码与色彩**：展示缓存恒 RGBA16F 线性 scRGB，交换链显式标记 `RGB_FULL_G10_NONE_P709`。JPEG 由共享 `JpegColorMetadata` 解析 ICC（优先）与无 ICC 的 EXIF Adobe RGB/R03 声明，Skia 保留源色域后由 `ColorEngine` 归一化；非 JPEG 的可识别广色域同样不能先裁成 sRGB。HEIF 快速路径合并同一项的 ICC 与 nclx，ICC 优先转换，nclx 精确区分原色与传递函数；容器或编码超出支持面回落 `LibHeifDecoder.DecodePresentationAsync`，主图不经过 sRGB8 中间态。PQ/HLG 未实现色调映射时明确拒绝，不把 HDR 码值假定为 SDR。RAW 仍由 WIC 开发并按相机 `DefaultCrop` 裁切，不能把 8 位 codec 输出转 F16 宣称为高位深 RAW 开发。全幅 BGRA 开发源最多留一份 3 秒、容量 `min(256MiB, 应用预算/32)`，以存储身份和长度/修改时间失效；同文件按固定条带闸门串行开发，代理→Full 可共享源而不重复 WIC，Caution/恢复观察期不保留。源与精缩 BGRA 临时占用另走准入，不重复预留最终 F16。方向由渲染层消费，libheif 已摆正的产物方向固定 1。**F16 几何纯数值**：F16 线性表面的缩放/方向不经 Skia 画布（画布会把负值与 >1 钳到 [0,1]），缩放走可分离数值重采样（缩小 ≥2× 面积平均、轻微缩放 Mitchell）、方向走整数像素置换；8 位/Rgba8 与 DINO 口径不变。
    - **输出**：`WindowsDisplayColor` 用窗口所在显示器的 DisplayConfig target 查询 Advanced Color 实际模式（新版结构失败再回退旧版），不能按操作系统版本或面板 HDR 能力推断。系统管理开启时原样输出 scRGB，不重复应用显示器 ICC；传统 SDR 从该显示器 DC 读取关联 ICC，矩阵/TRC profile 用 skcms、复杂 profile 用 WCS 生成宽域输入的 3D LUT，在所有主图合成结束后转换为设备 RGB，再以 sRGB 反传递函数写入浮点表面。无 profile／无法确认状态时有诊断的 sRGB 回退。窗口移动触发刷新，低频轮询补配置文件内容和色彩模式变化；只换输出转换，不重解图、不烘焙进共享缓存。HDR 下 SDR 白电平以 `SdrWhiteScale` 走单独 pass，XAML 位图不预乘（系统按 SDR 处理）；GPU 最终 pass 与 XAML 位图共用同一输出转换（不重复应用 ICC），界面亚克力遮罩与 XAML 接缝用同一配方同值。
    - **派生图**：缩略图、导航图、细节与模型输入各有显式 sRGB 出口；XAML 位图由 `WindowsImageAdapter` 应用同一显示器输出转换，显示器变化时从保留的 sRGB 源字节更新，不累积重复转换。增强回到源展示编码与色彩空间，不从像素格式猜测 P3。
-8. **验收**：`--pv-native-smoke` 隔离设置/数据库/日志并生成自有素材，检查覆盖三尺寸×两向、caption、代理→Full、八方向（主图/导航图/`DisplayCrop`）、FILM-03/06、外部打开定位、相似聚类、分析栏（含雾天增强态重算）、评分来源浮窗的工作区下/右边缘夹取与复位、窗口四态与关闭释放；`--pv-native-settings` 覆盖设置窗口深色/Mica、`NavigationView`+`TitleBar`+`NumberBox`+`InfoBar` 已加载、五分类/尺寸、开关+数值框+滑条、重排、录制状态、关闭回写与按物理内存推导的缓存/张数提示；`--pv-native-tools` 覆盖工具窗口深色/Mica、三分类、EXIF 分组/标签、DINO 5 瓦片与余弦参考点、照片统计文件夹/通配符/CSV 导出与单例重开。`--pv-native-color` 的检查覆盖 JPEG 四源 proxy/full 的 GPU 输出、HEIF 快速 vs 强制 libheif 代理、WIC RAW 色彩声明及源分辨率代理对 Full 的同实例复用、native WCS、skcms matrix/TRC 65³ 与 HDR SDR 白模拟（报告 `artifacts/acceptance/native-win-acceptance/color-checks.json`）。DPI 缩放、跨屏、系统色彩（ICC/ACM）真机切换、Win10、不同色域与校色仪等硬件门，以及长时间稳定性与外设热插拔的发布口径见 [status.md](status.md)。
+8. **验收**：隔离验收参数与报告路径见 [DEV.md](../DEV.md#windows)，四端硬件/跨屏/稳定性验收状态与发布口径见 [status.md](status.md)。
 
 ### 5.9 Android 原生壳
 
@@ -161,7 +161,7 @@
 3. **提交与后台生命周期**：`AndroidPhotoView.Presentation` 按实际 EGL 表面捕获目标色域，跨色域时单路后台准备、行带可取消，UI 仅提交合格像素；同色域和 GPU 缓存命中仍走即时路径。请求源、展示源与在途转换各自持租约，切图/表面重建使旧结果失效。绘制请求按动画帧合并，Full 需求同步上报。最近两帧及空纹理另受预算字节上限，当前图不因该上限降级。RAW 主解码与内嵌预览在相同文件引用的活跃期共享文件缓冲，最终消费者释放即撤登记；文件和原生临时工作内存均准入记账。Activity OnStop 暂停预取并取消活跃代际，OnStart 恢复重排，不把 UiHidden 当成内存告警。
 4. **存储权限**：`READ_EXTERNAL_STORAGE` 仅保留 API ≤ 32，33+ 全部交给 SAF；`MANAGE_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` 已从清单移除。
 5. **资源与依赖**：DINO 模型以 `AndroidAsset` 打进 APK（`assets/Models/`，约 +83MB；共享工程不再内嵌模型），`AndroidAppResourceProvider` 把 `avares://PhotoViewer/Assets/...` 映射到 AssetManager 根。`Microsoft.ML.OnnxRuntime` 1.24.4 在 net10.0-android 下误把 `runtimes/linux-arm64/native/*.so` 放进 `FrameworkNativeLibrary`；csproj 的 `_PvRemoveLinuxOnnxFromApk` 在 APK 打包前移除 Linux glibc 版本，保留 AAR 的 Android bionic `libonnxruntime.so`。
-6. **构建**：本机 10.0.201 有 android workload，默认 10.0.402 没有；用临时 `global.json` pin 10.0.201 构建（Apple 头仍用 10.0.402）。细节见 [Android 交接](../Plans/native-rebuild-android-handoff.md) 与 [执行清单](../Plans/native-rebuild-phase-android.md)。
+6. **构建与验收**：多 SDK 隔离构建、原生库编译及 `pv-check` / 压测入口见 [DEV.md](../DEV.md#android)，阶段执行细节见 [Plans/native-rebuild-phase-android.md](../Plans/native-rebuild-phase-android.md)。
 
 ## 6. 共享 UI 原语的去向
 
