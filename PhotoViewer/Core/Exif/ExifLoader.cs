@@ -12,6 +12,15 @@ using MetadataExtractor.Formats.Xmp;
 namespace PhotoViewer.Core;
 
 /// <summary>
+/// 列表后台一次读取的排序与评分摘要：拍摄时间与全部评分来源来自同一次文件读取，
+/// 避免属性流水线与星级流水线各自开流造成两次解析和显示竞态。
+/// </summary>
+public readonly record struct PhotoSummaryMetadata(
+    DateTime? CaptureDate,
+    XmpRatingSnapshot Embedded,
+    IReadOnlyList<RatingSourceState> Sources);
+
+/// <summary>
 /// EXIF 数据加载编排器：读取 MetadataExtractor 目录并拼装 <see cref="ExifData"/>。
 /// 具体子任务委派给同目录下的 <see cref="ExifMetadataGrouper"/> 与 <see cref="SonyMakernoteParser"/>。
 /// </summary>
@@ -146,6 +155,74 @@ public static class ExifLoader
         if (!stream.CanSeek) return null;
         var directories = ImageMetadataReader.ReadMetadata(stream);
         return ReadCaptureDate(FindShootingExifSubIfd(directories));
+    }
+
+    /// <summary>
+    /// 列表后台的单次合并读取：在同一次打开与 <see cref="ImageMetadataReader.ReadMetadata"/> 结果上
+    /// 同时提取拍摄时间与内嵌评分，再补齐已存在的 sidecar 来源。
+    /// 内嵌异常口径与 <see cref="RatingSourceReader"/> 完全一致：包内容损坏为 <see cref="XmpRatingState.Invalid"/>，
+    /// 存储不可用且 <paramref name="throwOnStorageFailure"/> 时上抛，其余为 <see cref="XmpRatingState.Unreadable"/>；
+    /// 拍摄时间解析失败只丢时间，不影响评分。
+    /// </summary>
+    internal static async Task<PhotoSummaryMetadata> LoadSortAndRatingAsync(
+        IFileRef file,
+        RatingSidecarIndex? sidecarIndex,
+        bool throwOnStorageFailure,
+        CancellationToken cancellationToken)
+    {
+        DateTime? captureDate = null;
+        XmpRatingSnapshot embedded;
+        try
+        {
+            await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var directories = ImageMetadataReader.ReadMetadata(stream);
+
+            try
+            {
+                captureDate = ReadCaptureDate(FindShootingExifSubIfd(directories));
+            }
+            catch (Exception exception)
+            {
+                // 拍摄时间只是排序键：解析失败不能连带丢掉同一批目录里的评分。
+                Console.WriteLine("Failed to read capture date (" + file.StorageId.Value + "): " + exception.Message);
+                captureDate = null;
+            }
+
+            embedded = XmpRatingReader.ReadDirectories(directories.OfType<XmpDirectory>());
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (RatingSourceReader.IsContentCorruption(exception))
+        {
+            embedded = new XmpRatingSnapshot(
+                XmpRatingState.Invalid,
+                null,
+                XmpRatingSource.Embedded,
+                $"内嵌 XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}");
+        }
+        catch (Exception exception) when (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(exception))
+        {
+            embedded = XmpRatingSnapshot.Unreadable(
+                XmpRatingSource.Embedded,
+                $"读取内嵌 XMP 失败：{Platform.StatusMessages.ReasonFor(exception)}");
+            captureDate = null;
+        }
+
+        var sources = new List<RatingSourceState>(2)
+        {
+            new(XmpRatingSource.Embedded, file, embedded),
+        };
+        var sidecar = await RatingSourceReader
+            .ResolveSidecarAsync(file, sidecarIndex, cancellationToken)
+            .ConfigureAwait(false);
+        if (sidecar != null)
+            sources.Add(await RatingSourceReader.ReadSidecarAsync(sidecar, throwOnStorageFailure, cancellationToken)
+                .ConfigureAwait(false));
+
+        return new PhotoSummaryMetadata(captureDate, embedded, sources);
     }
 
     private static DateTime? ReadCaptureDate(ExifSubIfdDirectory? subIfd)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.ViewModels.Main;
@@ -29,7 +30,9 @@ internal static class iOSFilterMenu
 
         var rating = Group(RatingGroup, false, filter.RatingFilters.Select(option =>
             new Option(option.Key, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(option.Key),
-                filter.IsRatingFilterSelected(option.Key), () => filter.ToggleRatingFilter(option.Key))), handlers, selectionChanged);
+                filter.IsRatingFilterSelected(option.Key), () => filter.ToggleRatingFilter(option.Key),
+                filter.GetDisplayRatingFilterCount(option.Key)?.ToString(CultureInfo.InvariantCulture))),
+            handlers, selectionChanged);
 
         var order = Group(OrderGroup, true, filter.SortOrders.Select(option =>
         {
@@ -63,13 +66,18 @@ internal static class iOSFilterMenu
                 ? AppleSymbolNames.Filter.ForRatingFilter(selected[0].Key)
                 : AppleSymbolNames.Filter.Entry;
             menuButton.SetGlassState(selected.Length > 0, symbol);
+            // FILTER-04：原生菜单没有右对齐文字槽，条件张数由 UIAction.Subtitle 承载；
+            // 星级就绪或计数变化时把最新菜单交给正在展开的系统菜单，未展开时 UIKit 直接忽略。
+            if (menuButton.MenuProvider is { } provider)
+                menuButton.ContextMenuInteraction?.UpdateVisibleMenu(_ => provider());
         }
     }
 
     internal static bool ApplySelection(UIMenu menu, FilterBarViewModel filter)
         => TryApplySelection(menu, States(filter), out _);
 
-    private sealed record Option(string Value, string Title, string Symbol, bool Selected, Action Apply);
+    private sealed record Option(string Value, string Title, string Symbol, bool Selected, Action Apply,
+        string? Subtitle = null);
 
     private static UIMenu Group(string group, bool singleSelection, IEnumerable<Option> options,
         Dictionary<string, Action> handlers, Action? selectionChanged)
@@ -84,6 +92,7 @@ internal static class iOSFilterMenu
                 selectionChanged?.Invoke();
             });
             action.Attributes = UIMenuElementAttributes.KeepsMenuPresented;
+            action.Subtitle = option.Subtitle;
             action.State = Mark(option.Selected);
             actions.Add(action);
             handlers.Add(key, option.Apply);

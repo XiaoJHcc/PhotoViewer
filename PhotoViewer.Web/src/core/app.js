@@ -7,7 +7,7 @@
  *   app.on(name, fn) / off       事件："change"(Set<区域>) 与 "request-open"({ kind })
  *
  * 动作：setWindowSize/openFolder/openFile/selectCard/selectSimilar/navigate/exchange/setSort/
- * setRatingFilter/setRatingFilters/toggleRatingFilter/rate/toggleFilmbar/toggleControlbar/toggleAnalysis/setSimilarityExpanded/
+ * setRatingFilter/setRatingFilters/toggleRatingFilter/setRatingsReady/rate/toggleFilmbar/toggleControlbar/toggleAnalysis/setSimilarityExpanded/
  * fit/zoomPreset/zoomScale/zoomBy/pan/centerOn/navigateTo/toggleEnhance/runCommand/runMenu/requestOpen/
  * keyDown/keyUp/blur/setModifierState/wheelOnPhoto/mouseOnPhoto/filmUserScrolled/filmResized/bindFilmScroller/layoutReady/
  * setMenuOpen/setDropdownOpen/setTextFocus/updateSettings/hoverDetail/clickDiagnostic/
@@ -211,6 +211,8 @@ class MainApp {
         this._pickerOpen = false;
         this._dropdownOpen = false;
         this._textFocus = false;
+        // FILTER-04：全目录星级默认已就绪；检查与演示可切换未就绪态。
+        this._ratingsReady = true;
         this._cached = new Set();
         this._listeners = new Map();
         this._pendingRegions = new Set();
@@ -529,6 +531,15 @@ class MainApp {
         this._syncSimilarityPool();
         // FILTER-03/08：即使结果集与上一个条件等价，也要刷新菜单勾选、入口标题与空列表。
         this._invalidate(["list", "toolbar", "layout", "similarity"]);
+    }
+
+    /** FILTER-04：全目录星级就绪态；未就绪时菜单其余 8 项以省略号占位，张数不可用。 */
+    setRatingsReady(ready) {
+        const next = Boolean(ready);
+        if (next === this._ratingsReady) return false;
+        this._ratingsReady = next;
+        this._invalidate(["list"]);
+        return true;
     }
 
     rate(photoId, rating) {
@@ -1393,6 +1404,8 @@ class MainApp {
             sortKey: this._fileList.sortKey,
             sortOrder: this._fileList.sortOrder,
             ratingFilters: this._fileList.ratingFilters,
+            ratingCounts: this._fileList.ratingCounts,
+            ratingsReady: this._ratingsReady,
             listVersion: this._fileList.version,
             anchorId: this._anchorId,
             displayedId: this._displayedId,

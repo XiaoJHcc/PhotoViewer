@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -20,7 +21,8 @@ namespace PhotoViewer.Windows.Native;
 /// 行布局三段等宽、每段建议宽 120，列布局与空间不足时使用单一胶囊；星级段与单胶囊均左条件、右张数（FILTER-04），
 /// 单胶囊弹出同一套「排序 / 方向 / 星级」无标题分组菜单。
 /// 排序方式与方向是原生单选（<see cref="RadioMenuFlyoutItem"/>），星级条件是各自独立的原生多选
-/// （<see cref="ToggleMenuFlyoutItem"/>），「全部」清空条件（FILTER-03）；菜单项带 Fluent 语义图标（FILTER-08）。
+/// （<see cref="ToggleMenuFlyoutItem"/>），「全部」清空条件（FILTER-03）；菜单项带 Fluent 语义图标（FILTER-08），
+/// 星级条件末尾以原生右对齐次级文本列显示仅数字张数，未就绪留空（FILTER-04）。
 /// 勾选一律由共享筛选状态回填，点选后就地校正，菜单重开时再同步一次。
 /// 几何全部取共享 <see cref="WideFilterLayout"/>：行布局整组居中、列布局固定胶片卡片列宽并按
 /// <see cref="DesignTokens.ShellFilterLeadingInset"/> 让开整宽标题栏的 caption 区；
@@ -652,6 +654,8 @@ internal sealed class WindowsFilterBar : Panel
             case nameof(FilterBarViewModel.SortOrder):
             case nameof(FilterBarViewModel.SelectedRatingFilters):
             case nameof(FilterBarViewModel.FilteredCount):
+            case nameof(FilterBarViewModel.RatingCounts):
+            case nameof(FilterBarViewModel.AreRatingsLoaded):
                 SyncFromViewModel();
                 break;
 #if PHOTOVIEWER_DINO
@@ -763,6 +767,21 @@ internal sealed class WindowsFilterBar : Panel
         _ when key.StartsWith("Eq", StringComparison.Ordinal) => WindowsIcons.ForRatingFilter(key),
         _ => WindowsIcons.SelectAllGlyph,
     };
+
+    /// <summary>
+    /// FILTER-04：菜单条件末尾只显示仅数字张数；星级未就绪时返回空串，让原生次级文本列留空而不是把未读取的文件算作 0。
+    /// </summary>
+    /// <param name="count">条件命中张数，未就绪为 null。</param>
+    /// <returns>仅数字文本或空串。</returns>
+    internal static string FormatRatingCountText(int? count)
+        => count is { } value ? value.ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+    /// <summary>FILTER-04：菜单项读屏名称在就绪时附带条件名与张数，未就绪只报条件名。</summary>
+    /// <param name="option">星级条件。</param>
+    /// <param name="count">条件命中张数，未就绪为 null。</param>
+    /// <returns>菜单项的读屏名称。</returns>
+    internal static string FormatRatingCountAutomationName(RatingFilterOption option, int? count)
+        => count is { } value ? $"{option.DisplayName}，{value}" : option.DisplayName;
 
     /// <summary>菜单项的 Fluent 前置图标（MENU-06 同一套字体与尺寸）。</summary>
     /// <param name="glyph">字形码位。</param>
@@ -887,17 +906,34 @@ internal sealed class WindowsFilterBar : Panel
         /// <summary>单胶囊菜单的星级切换项。</summary>
         internal List<ToggleMenuFlyoutItem> CapsuleItems { get; } = new();
 
-        /// <summary>按共享条件集回填两套菜单的勾选态与段摘要。</summary>
+        /// <summary>按共享条件集回填两套菜单的勾选态、末尾张数、读屏名称与段摘要。</summary>
         internal void SyncChecks()
         {
             for (var index = 0; index < _filter.RatingFilters.Count; index++)
             {
-                bool selected = _filter.IsRatingFilterSelected(_filter.RatingFilters[index].Key);
-                SegmentItems[index].IsChecked = selected;
-                CapsuleItems[index].IsChecked = selected;
+                var option = _filter.RatingFilters[index];
+                bool selected = _filter.IsRatingFilterSelected(option.Key);
+                // FILTER-04：菜单不关闭时就地补齐「全部」与已就绪条件的张数；未就绪的条件留空。
+                int? count = _filter.GetDisplayRatingFilterCount(option.Key);
+                string countText = FormatRatingCountText(count);
+                string accessibleName = FormatRatingCountAutomationName(option, count);
+                ApplyItem(SegmentItems[index], selected, countText, accessibleName);
+                ApplyItem(CapsuleItems[index], selected, countText, accessibleName);
             }
 
             Label.Text = _filter.RatingFilterLabel;
+        }
+
+        /// <summary>把一个星级菜单项同步到共享状态：勾选、末尾仅数字张数与读屏名称。</summary>
+        /// <param name="item">段菜单或单胶囊菜单中的切换项。</param>
+        /// <param name="selected">该条件是否被选中。</param>
+        /// <param name="countText">仅数字张数；未就绪为空串。</param>
+        /// <param name="accessibleName">读屏名称。</param>
+        private static void ApplyItem(ToggleMenuFlyoutItem item, bool selected, string countText, string accessibleName)
+        {
+            item.IsChecked = selected;
+            item.KeyboardAcceleratorTextOverride = countText;
+            AutomationProperties.SetName(item, accessibleName);
         }
 
         /// <summary>创建一个原生多选菜单项；点选只切换共享条件，勾选随后由共享状态回填。</summary>
@@ -906,11 +942,14 @@ internal sealed class WindowsFilterBar : Panel
         private ToggleMenuFlyoutItem CreateItem(int index)
         {
             var option = _filter.RatingFilters[index];
+            int? count = _filter.GetDisplayRatingFilterCount(option.Key);
             var item = new ToggleMenuFlyoutItem
             {
                 Text = option.DisplayName,
                 Icon = CreateMenuIcon(RatingGlyph(option.Key)),
+                KeyboardAcceleratorTextOverride = FormatRatingCountText(count),
             };
+            AutomationProperties.SetName(item, FormatRatingCountAutomationName(option, count));
             item.Click += (_, _) =>
             {
                 _filter.ToggleRatingFilter(option.Key);

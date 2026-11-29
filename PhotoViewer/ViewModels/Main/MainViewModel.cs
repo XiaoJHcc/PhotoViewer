@@ -431,6 +431,8 @@ public class MainViewModel : ViewModelBase, IDisposable
         try
         {
             group = GetRatingGroup(file);
+            // 写入期间可能切换目录并重新命中会话缓存：先失效，写后按真值再失效一次。
+            FolderVM.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
             lock (_ratingRefreshLock)
             {
                 if (_disposed) return null;
@@ -551,6 +553,8 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
 
             foreach (var file in group.Files) file.NotifyRatingSourcesChanged();
+            // 写后真值已落地：失效组内全部文件的会话缓存，切回目录时不得命中写前摘要。
+            FolderVM.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
             RefreshRatingDependentState();
         });
         return published;
@@ -559,8 +563,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private void RefreshRatingDependentState()
     {
         ControlVM.RaisePropertyChanged(nameof(ControlVM.CurrentExifData));
-        if (FileVM.FilterBar.IsRatingFilterActive)
-            FileVM.ThumbnailList.RefreshFilters(retainFile: CurrentFile);
+        FileVM.ThumbnailList.RefreshFilters(retainFile: CurrentFile);
     }
 
     /// <summary>

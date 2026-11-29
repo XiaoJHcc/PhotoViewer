@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -154,9 +155,30 @@ public class FolderViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _folderName, value);
     }
 
+    private bool _areRatingsLoaded = true;
+    /// <summary>
+    /// 当前快照的全部卡片评分是否已就绪。阶段 1 的临时单图快照与阶段 3 后台加载期间为 false，
+    /// 首屏、空目录、单图模式与后台加载完成后为 true；筛选条据此隐藏未就绪的 8 个条件计数。
+    /// </summary>
+    public bool AreRatingsLoaded
+    {
+        get => _areRatingsLoaded;
+        private set => this.RaiseAndSetIfChanged(ref _areRatingsLoaded, value);
+    }
+
+    /// <summary>会话级跨目录元数据缓存（诊断与验收用）。</summary>
+    internal SessionMetadataCache MetadataCache => _metadataCache;
+
+    /// <summary>在评分写回/刷新前失效指定照片的会话缓存，确保下一次读取看到磁盘真值。</summary>
+    internal void InvalidateMetadataCache(IEnumerable<StorageItemId> ids)
+    {
+        foreach (var id in ids) _metadataCache.Invalidate(id);
+    }
+
+    private readonly SessionMetadataCache _metadataCache = new();
+
     /// <summary>原始文件集合发生变化时触发(新增/清空/重载),由 ThumbnailListViewModel 订阅以重算筛选</summary>
     public event Action? AllFilesChanged;
-    internal event Action? SortKeysLoaded;
 
     /// <summary>请求 View 滚动到当前文件(事件转发给 ThumbnailListView)</summary>
     public event Action? ScrollToCurrentRequested;
@@ -219,6 +241,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
         _activeSession = null;
         foreach (var session in _liveSessions.ToList()) session.Dispose();
         _liveSessions.Clear();
+        _metadataCache.Clear();
     }
 
     ////////////////
@@ -522,7 +545,14 @@ public class FolderViewModel : ReactiveObject, IDisposable
                 files.Add(imageFile);
             }
 
+            // 先发布补入后的快照，再对整份快照补齐元数据：前一会话的阶段 3 已被本次打开取消，
+            // 不能让未读取的既有文件停在“加载中”。
+            AreRatingsLoaded = false;
             PublishSnapshot(session, files, folder, folder.Name, clearThumbnails: false, retireSuperseded: true);
+            _ = session.LoadBackgroundMetadataAsync(
+                files,
+                _metadataCache,
+                CreateMetadataLoadedCallback(session, files));
             SetCurrentFile(ResolveTargetSelection(imageFile), session);
         });
 
@@ -563,6 +593,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
         await UiDispatcher.InvokeAsync(() =>
         {
             if (!IsSessionActive(session)) return;
+            // 单图模式在提交前已读完目标星级，没有后续后台首读。
+            AreRatingsLoaded = true;
             PublishSnapshot(
                 session,
                 new List<ImageFile> { imageFile },
@@ -630,6 +662,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     if (!IsSessionActive(session)) return;
+                    // 目录尚未枚举，只有目标自己的评分可用：其余条件的张数不得按未读取文件推算。
+                    AreRatingsLoaded = false;
                     PublishSnapshot(
                         session,
                         new List<ImageFile> { targetFile },
@@ -711,6 +745,17 @@ public class FolderViewModel : ReactiveObject, IDisposable
             if (recovering && isRefresh)
                 foreach (var file in files) BitmapLoader.RemoveFromCache(file.File.StorageId.Value);
 
+            // 复用对象重读完整磁盘元数据由本方法在返回前 await；新加入的文件仍走阶段 3 后台首读。
+            var backgroundFiles = files;
+            if (reused is { Count: > 0 })
+            {
+                var reusedSet = new HashSet<ImageFile>(reused);
+                backgroundFiles = files.Where(file => !reusedSet.Contains(file)).ToList();
+            }
+
+            // 提交快照前先声明星级就绪态：未就绪时「全部」之外的条件张数不得按部分结果推算。
+            AreRatingsLoaded = backgroundFiles.Count == 0;
+
             // 一次提交：枚举成功后才替换列表、目录名与当前照片，失败时旧快照原样保留。
             PublishSnapshot(
                 session,
@@ -730,19 +775,10 @@ public class FolderViewModel : ReactiveObject, IDisposable
             SetCurrentFile(selection, session);
             Main.FileVM.ThumbnailList.TriggerPrefetchAroundCurrent();
 
-            // 复用对象重读完整磁盘元数据由本方法在返回前 await；新加入的文件仍走阶段 3 后台首读。
-            var backgroundFiles = files;
-            if (reused is { Count: > 0 })
-            {
-                var reusedSet = new HashSet<ImageFile>(reused);
-                backgroundFiles = files.Where(file => !reusedSet.Contains(file)).ToList();
-            }
-
-            session.StartBackgroundLoads(backgroundFiles, CreateRatingsLoadedCallback(session, backgroundFiles),
-                () => UiDispatcher.InvokeAsync(() =>
-                {
-                    if (IsSessionActive(session)) SortKeysLoaded?.Invoke();
-                }));
+            _ = session.LoadBackgroundMetadataAsync(
+                backgroundFiles,
+                _metadataCache,
+                CreateMetadataLoadedCallback(session, backgroundFiles));
 
             Console.WriteLine($"[Folder] Phase2 (UI updated): {stopwatch.ElapsedMilliseconds}ms");
         });
@@ -788,10 +824,10 @@ public class FolderViewModel : ReactiveObject, IDisposable
             // 目录读不到时仍刷新当前仍可访问的对象，而不是把整个目录变成单图。
             var accessible = _allFiles;
             AbandonSession(session);
-            if (refreshMode && !IsFolderUnavailable && accessible.Count > 0)
+            if (!IsFolderUnavailable && accessible.Count > 0 && (refreshMode || !AreRatingsLoaded))
             {
                 // 枚举失败说明旧索引可能早于磁盘现状：清空后逐文件核实 sidecar，
-                // 已删除的来源不复活，新出现的来源也不漏。
+                // 已删除的来源不复活，新出现的来源也不漏；未就绪的星级随本次刷新补齐。
                 foreach (var file in accessible) file.RatingSidecarIndex = null;
                 await ReloadRatingsAsync(accessible).ConfigureAwait(false);
             }
@@ -801,6 +837,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
         await UiDispatcher.InvokeAsync(() =>
         {
             if (!IsSessionActive(session)) return;
+            // 回退单图模式：目标星级已在阶段 1 读完。
+            AreRatingsLoaded = true;
             PublishSnapshot(
                 session,
                 new List<ImageFile> { targetFile },
@@ -892,8 +930,11 @@ public class FolderViewModel : ReactiveObject, IDisposable
         });
     }
 
-    /// <summary>星级补齐完成后的提交回调：批量通知星级并重算筛选（不改变已确定的当前照片）。</summary>
-    private Func<Task> CreateRatingsLoadedCallback(FolderLoadSession session, IReadOnlyList<ImageFile> snapshot)
+    /// <summary>
+    /// 阶段 3 完成后的提交回调：先置星级就绪，再批量通知星级与拍摄时间，最后重算筛选/排序/计数。
+    /// 排序由同一次 <see cref="AllFilesChanged"/> 驱动的投影一起完成。
+    /// </summary>
+    private Func<Task> CreateMetadataLoadedCallback(FolderLoadSession session, IReadOnlyList<ImageFile> snapshot)
     {
         return async () =>
         {
@@ -903,9 +944,12 @@ public class FolderViewModel : ReactiveObject, IDisposable
             {
                 if (!IsSessionActive(session)) return;
 
+                AreRatingsLoaded = true;
+
                 foreach (var file in snapshot)
                 {
                     file.RaisePropertyChanged(nameof(file.Rating));
+                    file.RaisePropertyChanged(nameof(file.PhotoDate));
                 }
 
                 AllFilesChanged?.Invoke();
@@ -981,19 +1025,23 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// 后发打开接管后结果不再发布，刷新完成时统一重算筛选并刷新控制栏 EXIF。
     /// </summary>
     private Task ReloadRatingsAsync(FolderLoadSession session, IReadOnlyList<ImageFile> files)
-        => ReloadMetadataAsync(files, session.Token, () => IsSessionActive(session));
+        => ReloadMetadataAsync(files, session.Token, () => IsSessionActive(session), markRatingsLoaded: false);
 
     /// <summary>
     /// 没有会话的刷新（目录枚举失败后只刷新仍可访问的对象）：不取消，只受文件源释放约束。
     /// </summary>
     private Task ReloadRatingsAsync(IReadOnlyList<ImageFile> files)
-        => ReloadMetadataAsync(files, CancellationToken.None, () => !_disposed);
+        => ReloadMetadataAsync(files, CancellationToken.None, () => !_disposed, markRatingsLoaded: true);
 
     private async Task ReloadMetadataAsync(
         IReadOnlyList<ImageFile> files,
         CancellationToken token,
-        Func<bool> isStillValid)
+        Func<bool> isStillValid,
+        bool markRatingsLoaded)
     {
+        // 显式刷新永远重新读盘：先失效这些文件的会话缓存，避免刷新成功后又命中旧摘要。
+        InvalidateMetadataCache(files.Select(file => file.File.StorageId));
+
         using var semaphore = new SemaphoreSlim(8);
         try
         {
@@ -1050,6 +1098,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
                 Main.ControlVM.RaisePropertyChanged(nameof(Main.ControlVM.StarOpacity));
             }
 
+            // 没有并行的阶段 3 时，这次刷新本身就是全量元数据落地，可以恢复星级就绪态。
+            if (markRatingsLoaded) AreRatingsLoaded = true;
             AllFilesChanged?.Invoke();
         }).ConfigureAwait(false);
     }
@@ -1063,6 +1113,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     private async Task<bool> ReloadFileAsync(ImageFile imageFile)
     {
         imageFile.RatingSidecarIndex = null;
+        InvalidateMetadataCache([imageFile.File.StorageId]);
         try
         {
             await Task.Run(() => imageFile.RefreshMetadataAsync()).ConfigureAwait(false);
@@ -1083,6 +1134,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
         await UiDispatcher.InvokeAsync(() =>
         {
             if (_disposed) return;
+            AreRatingsLoaded = true;
             AllFilesChanged?.Invoke();
             SetCurrentFile(imageFile, session: null);
         }).ConfigureAwait(false);

@@ -10,14 +10,31 @@ const MENU_GROUPS = [
 
 function menuItemsFor(state, group) {
     const selected = new Set(group.selected(state));
-    return group.options.map((option) => ({
-        id: option.value,
-        group: group.kind,
-        label: option.label,
-        type: group.kind === "rating" ? "check" : "radio",
-        checked: selected.has(option.value),
-        icon: option.icon,
-    }));
+    const rating = group.kind === "rating";
+    return group.options.map((option) => {
+        const item = {
+            id: option.value,
+            group: group.kind,
+            label: option.label,
+            type: rating ? "check" : "radio",
+            checked: selected.has(option.value),
+            icon: option.icon,
+        };
+        // FILTER-04：「全部」计数立即可用，其余 8 项在全目录星级就绪前显示流光占位。
+        if (rating) {
+            if (option.value === "all") {
+                item.count = state.ratingCounts?.all ?? 0;
+                item.countLoading = false;
+            } else if (state.ratingsReady) {
+                item.count = state.ratingCounts?.[option.value] ?? 0;
+                item.countLoading = false;
+            } else {
+                item.count = null;
+                item.countLoading = true;
+            }
+        }
+        return item;
+    });
 }
 
 function mainMenuItems(app) {

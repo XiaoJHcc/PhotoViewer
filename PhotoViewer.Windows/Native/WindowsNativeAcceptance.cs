@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -32,6 +33,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
 using SkiaSharp;
@@ -3414,8 +3416,7 @@ internal sealed partial class WindowsMainWindow
             _root.UpdateLayout();
 
             var items = _filterBar.RatingItems;
-            RequireSmoke(items.Count == filter.RatingFilters.Count,
-                $"星级菜单项数不符: {items.Count} != {filter.RatingFilters.Count}");
+            CheckRatingMenuCounts(filter);
             RequireSmoke(items.All(item => item.Icon != null), "星级菜单项缺少语义图标");
             RequireSmoke(items[0].IsChecked && items.Skip(1).All(item => !item.IsChecked),
                 "星级菜单初始未只勾选「全部」");
@@ -3498,6 +3499,7 @@ internal sealed partial class WindowsMainWindow
             {
                 RequireSmoke(items[3].IsChecked && !items[5].IsChecked && !items[0].IsChecked,
                     "菜单重开未按共享状态校正星级勾选");
+                CheckRatingMenuCounts(filter);
             }
             finally
             {
@@ -3516,7 +3518,7 @@ internal sealed partial class WindowsMainWindow
                 "排序键/方向勾选数不是各 1");
             RequireSmoke(!sortItems.Select(item => item.GroupName).Intersect(orderItems.Select(item => item.GroupName)).Any(),
                 "排序键与方向共用了单选组名");
-            checks.Add($"PASS FILTER-03/04/07/08: row segments are exactly 1:1:1 at the 120pt preferred width and column uses one capsule; rating entries show condition on the left and synchronized {expectedCount} on the right in smaller secondary text; rating ToggleMenuFlyoutItems select independent conditions ({selectionText}) without radio coupling, label={multiLabel} and automation text carry the full selection and count; all checks resync from shared state on change and on menu reopen; sort/order remain single-select RadioMenuFlyoutItems with Fluent icons");
+            checks.Add($"PASS FILTER-03/04/07/08: row segments are exactly 1:1:1 at the 120pt preferred width and column uses one capsule; rating entries show condition on the left and synchronized {expectedCount} on the right in smaller secondary text; rating ToggleMenuFlyoutItems select independent conditions ({selectionText}) without radio coupling, label={multiLabel} and automation text carry the full selection and count; every rating menu item shows its numeric condition count in the native secondary text column (0 included, blank until ratings load) with a matching automation name, while sort/order items carry none; all checks resync from shared state on change and on menu reopen; sort/order remain single-select RadioMenuFlyoutItems with Fluent icons");
         }
         finally
         {
@@ -3525,6 +3527,63 @@ internal sealed partial class WindowsMainWindow
             filter.SelectedRatingFilters = new HashSet<string>(previousFilters, StringComparer.Ordinal);
             await Task.Delay(120);
         }
+    }
+
+    /// <summary>
+    /// FILTER-04：9 个星级条件在段菜单与单胶囊菜单中都于末尾显示仅数字张数——「全部」任何时刻都是数字，
+    /// 其余 8 项就绪后含 0 照常显示、未就绪留空；读屏名称随就绪态携带条件与张数；排序方式与方向项不带张数。
+    /// </summary>
+    /// <param name="filter">筛选视图模型。</param>
+    private void CheckRatingMenuCounts(FilterBarViewModel filter)
+    {
+        var segment = _filterBar.SegmentRatingItems;
+        var capsule = _filterBar.CapsuleRatingItems;
+        RequireSmoke(segment.Count == filter.RatingFilters.Count && capsule.Count == filter.RatingFilters.Count,
+            $"星级菜单项数不符: {segment.Count}/{capsule.Count} != {filter.RatingFilters.Count}");
+
+        for (var index = 0; index < filter.RatingFilters.Count; index++)
+        {
+            var option = filter.RatingFilters[index];
+            int? count = filter.GetDisplayRatingFilterCount(option.Key);
+            string expectedText = count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            string expectedName = count is { } accessibleCount
+                ? $"{option.DisplayName}，{accessibleCount}"
+                : option.DisplayName;
+            foreach (var item in new[] { segment[index], capsule[index] })
+            {
+                string text = item.KeyboardAcceleratorTextOverride ?? string.Empty;
+                RequireSmoke(text == expectedText,
+                    $"星级菜单项「{option.DisplayName}」末尾张数不符: {text} != {expectedText}");
+                RequireSmoke(text.All(char.IsAsciiDigit),
+                    $"星级菜单项「{option.DisplayName}」末尾不是仅数字: {text}");
+                RequireSmoke(AutomationProperties.GetName(item) == expectedName,
+                    $"星级菜单项「{option.DisplayName}」读屏名不符: {AutomationProperties.GetName(item)} != {expectedName}");
+            }
+        }
+
+        // 「全部」只依赖目录枚举，不进入未就绪态；其余条件未就绪时两套菜单都必须留空。
+        var all = filter.RatingFilters[0];
+        RequireSmoke(filter.GetDisplayRatingFilterCount(all.Key) is not null
+            && !string.IsNullOrEmpty(segment[0].KeyboardAcceleratorTextOverride),
+            "「全部」的菜单张数不是即时数字");
+        if (!filter.AreRatingsLoaded)
+        {
+            RequireSmoke(segment.Skip(1).Concat(capsule.Skip(1))
+                    .All(item => string.IsNullOrEmpty(item.KeyboardAcceleratorTextOverride)),
+                "星级未就绪时数字档菜单仍显示张数");
+        }
+
+        RequireSmoke(WindowsFilterBar.FormatRatingCountText(null) == string.Empty
+            && WindowsFilterBar.FormatRatingCountText(0) == "0"
+            && WindowsFilterBar.FormatRatingCountText(12) == "12",
+            "星级菜单张数格式不是未就绪留空、就绪仅数字");
+        RequireSmoke(WindowsFilterBar.FormatRatingCountAutomationName(all, null) == all.DisplayName
+            && WindowsFilterBar.FormatRatingCountAutomationName(all, 12) == $"{all.DisplayName}，12",
+            "星级菜单读屏名未随就绪态携带张数");
+
+        RequireSmoke(_filterBar.SortItems.Concat(_filterBar.OrderItems)
+                .All(item => string.IsNullOrEmpty(item.KeyboardAcceleratorTextOverride)),
+            "排序方式或方向菜单项错误显示了张数");
     }
 
     /// <summary>按真实自动化语义切换一个菜单项（等同于用户点选，触发切换与 Click）。</summary>

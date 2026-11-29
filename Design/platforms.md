@@ -33,6 +33,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 | 令牌 | 平台值 | 说明 |
 |---|---|---|
 | `filter.toggle.width` | `android` 76 | AI 相似聚类开关行布局的最小自然宽；筛选主体几何取 `MobileFilterLayout` 与手机槽位 |
+| `menu.count.fontSize` | `android` 14 | Android 玻璃菜单行文字 16 sp，尾随条件张数对应弱化为 14 sp（FILTER-04@android） |
 | `analysis.tile.innerCornerRadius` | `win` 0 | 单层裁切（ANALYSIS-02@windows） |
 | `color.text.secondary` | `macos` / `ios` system-secondary-label | Apple 系统次级文字色，与 #AAA 肉眼差 ≤2 阶（G6-34@mac/@ios） |
 | `tools.window.default.width` | `win` 960 | 常驻侧栏 240 + EXIF 表格 720（TOOLS-01@win） |
@@ -156,7 +157,12 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Android：`PhotoViewer.Android/Native/AndroidFilterBar.cs` 的 `AndroidFilterBar`（宽形态按共享 `MobileFilterLayout` 的「筛选 / 更多」96 合体，手机形态为 44 圆按钮或 88 合体；真实入口保留在 `AndroidPhoneChrome.cs` 的锚点视图中，玻璃材质由 `AndroidGlassControlLayer` 绘制，分组菜单承载在 `AndroidGlassPopupLayer` 的窗口内玻璃面板上）。
   - **FILTER-01@android**：宽形态与 iPad 同为「筛选 / 更多」96 合体（两段各 48、高 44），AI 版开关为可勾选玻璃锚点按钮，列布局 96×44、行布局取文字自然宽；手机竖屏为 44 圆入口，横屏为 88×44 合体，刘海在右时两段按槽位镜像。入口图标取 `icon.filter` / `icon.more`。开关未选中文字取 `color.text.primary`（与其他 Material 按钮一致），选中态取 `color.filter.toggle.checked.*`。
 - **FILTER-02、FILTER-03、FILTER-05、FILTER-10**：共享 `PhotoViewer/ViewModels/Main/File/ThumbnailListViewModel.cs`（筛选、排序、当前项映射）；筛选项定义在 `PhotoViewer/ViewModels/Main/File/FilterBarViewModel.cs`，星级投影在 `PhotoViewer/ViewModels/Main/File/PhotoListProjection.cs` 的 `MatchesRating`。9 项取值、并集多选与已拒绝/冲突口径见 [rating](#rating)（RATING-01）与 [spec/filter.md](spec/filter.md)（FILTER-03）。
-- **FILTER-04**：Windows 与 macOS 在星级入口内显示 `N张`，左侧为当前条件、右侧为计数；计数使用 `filter.count.fontSize` 与平台次级文字色，菜单不显示计数。iOS、Android 与 Web 在桌面试点阶段不显示计数。业务计数随列表投影同步。
+- **FILTER-04**：桌面入口计数与全平台星级筛选菜单各条件张数均由共享 `PhotoListProjection.Project` 单遍统计、经 `FilterBarViewModel` 暴露（含全目录星级就绪态 `AreRatingsLoaded`）。Windows 与 macOS 星级入口内右侧继续显示当前列表卡片数 `N张`（字号 `filter.count.fontSize`、平台次级文字色）；四端与 Web 在星级筛选菜单 9 项末尾呈现仅数字的条件命中张数（不含改星暂留项）。
+  - **FILTER-04@mac**：`PhotoViewer.Mac/Native/MacMainWindow.cs` 通过 `NSMenuItem.Badge`（`NSMenuItemBadge(string)`）在右端呈现仅数字张数，未就绪时置 `null` 留空，在 `MenuWillOpen` 与选项切换时同步。
+  - **FILTER-04@win**：`PhotoViewer.Windows/Native/WindowsFilterBar.cs` 通过 `ToggleMenuFlyoutItem.KeyboardAcceleratorTextOverride` 承载右对齐弱化仅数字并同步 `AutomationProperties.Name`，未就绪时置空留空，在菜单 `Opening` 与共享计数/就绪态变化时同步。
+  - **FILTER-04@ios**：UIKit `UIMenu` 右端固定承载系统图标、无右对齐文字槽；`PhotoViewer.iOS/Native/iOSFilterMenu.cs` 通过 `UIAction.Subtitle` 呈现弱化仅数字（未就绪为 `null` 留空），展开期间就绪或计数变化时经 `ContextMenuInteraction.UpdateVisibleMenu` 原地更新。
+  - **FILTER-04@android**：`PhotoViewer.Android/Native/AndroidGlassMenu.cs` 行尾右对齐 `menu.count.fontSize@android` 弱化仅数字；未就绪时显示 `...` 并以 `LinearGradient` 着色器播放 `motion.menu.countShimmer.duration` 流光动效（系统关闭动画时静态显示），星级就绪或计数变化时经 `AndroidFilterBar.Refresh` 原地更新。
+  - **FILTER-04@web**：`PhotoViewer.Web/src/shell/menu.js` 行尾右对齐 `.pv-menu-count` 弱化仅数字；未就绪时显示 `...` 并播放流光动画（`prefers-reduced-motion: reduce` 静态），星级就绪后经 `menu.refresh()` 原地替换。
 - **FILTER-06、FILTER-09**：开关状态 `PhotoViewer/ViewModels/Settings/SettingsViewModel.cs` 的 `SimilarityPanelExpanded`（经 `IViewStateStore` 跨会话保留，不进入设置文档）；可见性 `SimilarityPanelViewModel.IsPanelVisible`。
 - **FILTER-07**：移动端（iOS、Android）宽形态取共享 `PhotoViewer.Shared/MobileFilterLayout.cs`（筛选 / 更多与大档卡片同宽（96）、两段各 48；行布局整组含 AI 版开关按自然宽居中；列布局合体与 AI 版开关都靠主图侧的内容末端锚点，锚点与列宽取共享 `FilmSideGeometry`，开关 96 与卡片列同缘、隔 8 点）；macOS 与 Windows 宽形态取共享 `WideFilterLayout`（行布局三段 1:1:1、每段建议宽 120，列布局固定单胶囊），Web 按 `FILTER-07@web` 保留试点前形态。
   - **FILTER-07@win**：列布局首控件顶部让位取 `filter.margin`（10）：Windows 列布局标题栏不覆盖文件栏，不取 macOS 的 42 点让位；段自然宽按 `dropdown.fontSize` 实测最长选项名加两侧 `dropdown.paddingLeft`，星级段另计当前张数与 `filter.count.spacing`。

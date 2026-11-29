@@ -12,6 +12,7 @@ using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using System.ComponentModel;
+using System.Globalization;
 
 namespace PhotoViewer.Mac.Native;
 
@@ -56,6 +57,7 @@ public sealed class MacMainWindow : IDisposable
     private readonly NSObject _filterTarget;
     private readonly NSMenuDelegate _filterDelegate;
     private readonly List<(NSMenuItem Item, Func<bool> Checked)> _filterChecks = [];
+    private readonly List<(NSMenuItem Item, string Key)> _ratingMenuItems = [];
     private readonly Dictionary<int, Action> _filterActions = [];
     private readonly double _sortWidth;
     private readonly double _orderWidth;
@@ -931,6 +933,7 @@ public sealed class MacMainWindow : IDisposable
     {
         var filter = _main.FileVM.FilterBar;
         _filterChecks.Clear();
+        _ratingMenuItems.Clear();
         _filterActions.Clear();
         var sort = FilterMenu("排序方式");
         var order = FilterMenu("排序方向");
@@ -978,14 +981,15 @@ public sealed class MacMainWindow : IDisposable
             foreach (var option in filter.RatingFilters)
             {
                 var key = option.Key;
-                AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
+                var item = AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
                     () => filter.IsRatingFilterSelected(key), () => filter.ToggleRatingFilter(key));
+                _ratingMenuItems.Add((item, key));
             }
         }
     }
 
     /// <summary>加入一个筛选选项：菜单项自身携带 target/action 与语义图标，勾选态由共享状态决定。</summary>
-    private void AddFilterOption(NSMenu menu, string title, string symbol, Func<bool> isChecked, Action apply)
+    private NSMenuItem AddFilterOption(NSMenu menu, string title, string symbol, Func<bool> isChecked, Action apply)
     {
         var item = new NSMenuItem(title)
         {
@@ -997,13 +1001,22 @@ public sealed class MacMainWindow : IDisposable
         menu.AddItem(item);
         _filterChecks.Add((item, isChecked));
         _filterActions[(int)item.Tag] = apply;
+        return item;
     }
 
-    /// <summary>菜单展开前只同步勾选，不重建条目，避免菜单跟踪期间换掉正在派发的项。</summary>
+    /// <summary>菜单展开前同步勾选与星级条件张数；不重建条目，避免菜单跟踪期间换掉正在派发的项。</summary>
     private void UpdateFilterMenuStates()
     {
         foreach (var (item, isChecked) in _filterChecks)
             item.State = isChecked() ? NSCellStateValue.On : NSCellStateValue.Off;
+        // FILTER-04：星级条件末尾只呈现数字张数；星级未就绪时原生菜单留空，就绪后 0 也照常显示。
+        var filter = _main.FileVM.FilterBar;
+        foreach (var (item, key) in _ratingMenuItems)
+        {
+            item.Badge = filter.GetDisplayRatingFilterCount(key) is { } count
+                ? new NSMenuItemBadge(count.ToString(CultureInfo.InvariantCulture))
+                : null;
+        }
     }
 
     /// <summary>筛选菜单共用的展开前同步委托。</summary>

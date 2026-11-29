@@ -61,6 +61,7 @@ internal static class Program
             RatingTransactionRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             SettingsChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RefreshRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            MetadataSessionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StatusMessageChecks.Run(checks);
             TooltipTextChecks.Run(checks);
             SettingsPresentationChecks.Run(checks);

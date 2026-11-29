@@ -10,6 +10,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="CoreContractCheck" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="ReactiveUI" />
         <PackageReference Include="SkiaSharp" />
         <PackageReference Include="MetadataExtractor" />

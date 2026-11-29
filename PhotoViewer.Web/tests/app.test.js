@@ -285,6 +285,55 @@ test("FILM-06 / FILTER-04：三星筛选下当前照片改为两星暂留，切�
     assert.equal(cardIndexOf(app, "f1/A001.JPG"), -1);
 });
 
+test("FILTER-04：快照暴露条件张数与星级就绪态，切换就绪态刷新列表", async () => {
+    const { app } = harness();
+    app.openFolder("f1");
+    await flush();
+    assert.equal(app.state.ratingsReady, true);
+    assert.deepEqual(app.state.ratingCounts, {
+        all: 33,
+        none: 25,
+        "1": 1,
+        "2": 3,
+        "3": 2,
+        "4": 1,
+        "5": 1,
+        rejected: 0,
+        conflict: 0,
+    });
+
+    const regions = [];
+    const off = app.on("change", (set) => regions.push([...set]));
+    assert.equal(app.setRatingsReady(false), true);
+    await flush();
+    assert.equal(app.state.ratingsReady, false);
+    assert.equal(app.state.ratingCounts.all, 33);
+    assert.ok(regions.some((set) => set.includes("list")), "未就绪切换未刷新列表区域");
+    assert.ok(!regions.some((set) => set.includes("toolbar") || set.includes("settings")), "未就绪切换刷新了无关区域");
+
+    regions.length = 0;
+    assert.equal(app.setRatingsReady(false), false);
+    assert.equal(app.setRatingsReady(true), true);
+    await flush();
+    assert.equal(app.state.ratingsReady, true);
+    assert.deepEqual(regions.flat().sort(), ["layout", "list"]);
+    off();
+});
+
+test("FILTER-04：列表未变时评分写回仍更新条件张数", async () => {
+    const { app, clock } = harness();
+    app.openFolder("f1");
+    app.setRatingFilter("3");
+    assert.equal(app.state.count, 2);
+    assert.equal(app.state.ratingCounts["5"], 1);
+
+    const writing = app.rate("f1/C003.JPG", 1);
+    assert.equal(await settleThen(clock, writing), true);
+    assert.equal(app.state.count, 2, "筛选外的五星卡改星不应改变列表");
+    assert.equal(app.state.ratingCounts["5"], 0);
+    assert.equal(app.state.ratingCounts["1"], 2);
+});
+
 test("FILTER-05：筛选排除当前照片后主图不变、无高亮，下一张落到最近邻", () => {
     const { app } = harness();
     app.openFolder("f1", { target: "f1/C003.JPG" });

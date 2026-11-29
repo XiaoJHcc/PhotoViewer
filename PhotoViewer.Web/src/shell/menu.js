@@ -1,8 +1,9 @@
 /**
  * 共用弹出菜单（筛选下拉与主图右键菜单，MENU-03@web / FILTER-08@web：浏览器无原生弹层，自绘）。
  * createMenu({ host, onOpenChange }) → { open(items, anchor, options), close(), refresh(), isOpen }
- *   items: [{ id, label, type: "command"|"check"|"radio"|"separator"|"header", checked, enabled, shortcut, icon }]
+ *   items: [{ id, label, type: "command"|"check"|"radio"|"separator"|"header", checked, enabled, shortcut, icon, count, countLoading }]
  *     icon 是可选图标令牌（如 "icon.menu.filmstrip"），渲染在勾选列与文字之间（MENU-06）。
+ *     count 为行尾条件张数（FILTER-04）；countLoading 时同位置显示流光省略号，就绪后原地换成数字。
  *   anchor: { x, y }（窗口坐标点，右键：菜单左上角对齐指针）、{ rect } 或 { rect, element }
  *     （下拉控件矩形；带 element 时保持展开期间就地跟随入口并检测入口隐藏/移除）
  *   options: { onSelect(id), onClose(), returnFocus: HTMLElement, label, style: "menu"|"dropdown",
@@ -16,6 +17,23 @@ import { el } from "./dom.js";
 import { codepoint, icon } from "./icons.js";
 
 const EDGE = 4;
+
+// FILTER-04：行尾条件张数；未就绪显示三个点并播放流光，就绪后只呈现数字。
+function syncCount(row, node, item) {
+    const counted = item.count !== undefined || item.countLoading;
+    row.classList.toggle("has-count", Boolean(counted));
+    node.hidden = !counted;
+    if (!counted) return;
+    if (typeof item.count === "number" && !item.countLoading) {
+        node.classList.remove("is-loading");
+        node.textContent = String(item.count);
+        node.removeAttribute("aria-hidden");
+        return;
+    }
+    node.classList.add("is-loading");
+    node.textContent = "...";
+    node.setAttribute("aria-hidden", "true");
+}
 
 export function createMenu({ host, t, onOpenChange = () => {} }) {
     let current = null;
@@ -51,6 +69,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
         const rows = [];
         const rowItems = [];
         const marks = [];
+        const counts = [];
         for (const item of initialItems) {
             if (item.type === "separator") {
                 list.append(el("div", { class: "pv-menu-sep", role: "separator" }));
@@ -85,6 +104,14 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
             row.append(
                 el("span", { class: "pv-menu-label" }, item.label),
                 el("span", { class: "pv-menu-shortcut" }, item.shortcut ?? ""));
+            // FILTER-04：带条件张数（或尚未就绪）的行在行尾追加弱化张数，主图菜单项不受影响。
+            const count = item.count !== undefined || item.countLoading
+                ? el("span", { class: "pv-menu-count" })
+                : null;
+            if (count) {
+                row.append(count);
+                syncCount(row, count, item);
+            }
             if (item.enabled === false) row.classList.add("is-disabled");
             row.addEventListener("pointerenter", () => focusRow(rows.indexOf(row)));
             row.addEventListener("pointerdown", (event) => {
@@ -104,6 +131,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
             rows.push(row);
             rowItems.push(item);
             marks.push(mark);
+            counts.push(count);
             list.append(row);
         }
 
@@ -192,9 +220,12 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
                 const checked = Boolean(fresh.checked);
                 item.checked = checked;
                 item.enabled = fresh.enabled;
+                item.count = fresh.count;
+                item.countLoading = fresh.countLoading;
                 const row = rows[index];
                 if (row.getAttribute("role") !== "menuitem") row.setAttribute("aria-checked", String(checked));
                 if (marks[index]) marks[index].textContent = checked ? checkGlyph : "";
+                if (counts[index]) syncCount(row, counts[index], fresh);
                 row.setAttribute("aria-disabled", fresh.enabled === false ? "true" : "false");
                 row.classList.toggle("is-disabled", fresh.enabled === false);
                 if (typeof fresh.label === "string") row.querySelector(".pv-menu-label").textContent = fresh.label;

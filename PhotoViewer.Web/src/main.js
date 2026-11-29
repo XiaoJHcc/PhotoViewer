@@ -45,6 +45,11 @@ body.classList.toggle("is-demo", demo);
 const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer", tabindex: "-1" });
 const stage = el("div", { class: "pv-stage" }, windowEl);
 body.append(stage);
+// FILTER-04：宿主级减弱动态效果同时关掉 CSS 自绘动效，不只影响 JS 动画。
+function syncReducedMotionClass() {
+    windowEl.classList.toggle("is-reduced-motion", reducedMotion());
+}
+syncReducedMotionClass();
 applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));
 
 const measureText = createTextMeasurer();
@@ -263,7 +268,10 @@ function syncWindowSize() {
 }
 new ResizeObserver(syncWindowSize).observe(stage);
 matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.("change", () => app.setDpr(devicePixelRatio));
-reducedMotionQuery.addEventListener?.("change", () => render(null));
+reducedMotionQuery.addEventListener?.("change", () => {
+    syncReducedMotionClass();
+    render(null);
+});
 
 const shell = {
     app,
@@ -280,6 +288,7 @@ const shell = {
     },
     setReducedMotion(value) {
         reducedMotionOverride = value;
+        syncReducedMotionClass();
     },
     setSafeArea(area) {
         safeAreaOverride = area ? { top: area.top ?? 0, right: area.right ?? 0, bottom: area.bottom ?? 0, left: area.left ?? 0 } : null;

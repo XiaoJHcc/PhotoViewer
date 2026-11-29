@@ -16,7 +16,9 @@ function photo(name, options = {}) {
         modified: "modified" in options ? options.modified : 0,
         taken: "taken" in options ? options.taken : null,
         tzOffset: 480,
-        rating: options.rating ?? 0,
+        rating: "rating" in options ? options.rating : 0,
+        ratingState: options.ratingState,
+        sidecar: options.sidecar,
         width: 6000,
         height: 4000,
         orientation: 1,
@@ -465,4 +467,98 @@ test("OPEN-02：海港按默认格式与同名合并得到 65 张卡片", () => 
     assert.ok(list.cards.every((card) => !card.photo.name.startsWith(".")));
     assert.ok(list.cards.every((card) => card.photo.ext !== ".tif"));
     assert.equal(list.cards.filter((card) => card.companions.length > 0).length, 25);
+});
+
+test("FILTER-04：星级菜单 9 项条件张数按当前分组统计，冲突可与数字档重叠", () => {
+    const list = makeList([
+        // 同名组：代表为 JPG，星级 5，伴侣 4 ⇒ 记一张、命中五星与冲突。
+        photo("A.JPG", { rating: 5 }),
+        photo("A.ARW", { rating: 4 }),
+        photo("B.JPG", { rating: 0 }),
+        photo("C.JPG", { rating: 3 }),
+        photo("D.JPG", { rating: -1, ratingState: "rejected" }),
+        photo("E.JPG", { rating: null, ratingState: "missing" }),
+        photo("F.JPG", { rating: null, ratingState: "invalid" }),
+        // 另一同名组：代表星级 3，伴侣 5。
+        photo("G.JPG", { rating: 3 }),
+        photo("G.ARW", { rating: 5 }),
+        // 隐藏文件与停用格式不参与统计。
+        photo(".hidden.JPG", { rating: 5 }),
+        photo("H.TIF", { rating: 5 }),
+    ]);
+    assert.deepEqual(list.ratingCounts, {
+        all: 7,
+        none: 2,
+        "1": 0,
+        "2": 0,
+        "3": 2,
+        "4": 0,
+        "5": 1,
+        rejected: 1,
+        conflict: 3,
+    });
+    assert.ok(Object.isFrozen(list.ratingCounts), "条件张数应只读");
+
+    const overlapping = makeList([
+        photo("P.JPG", { rating: 3 }),
+        photo("P.ARW", { rating: 4 }),
+        photo("Q.JPG", { rating: 3 }),
+    ]);
+    assert.equal(overlapping.ratingCounts.all, 2);
+    assert.equal(overlapping.ratingCounts["3"], 2);
+    assert.equal(overlapping.ratingCounts.conflict, 1);
+    assert.ok(overlapping.ratingCounts["3"] + overlapping.ratingCounts.conflict > overlapping.ratingCounts.all,
+        "冲突与数字档应能同时计入");
+});
+
+test("FILTER-04：0 张照常记录，筛选与排序不改变条件张数", () => {
+    const list = makeList([photo("A.JPG", { rating: 0 }), photo("B.JPG", { rating: 2 })]);
+    const before = list.ratingCounts;
+    assert.equal(before.rejected, 0);
+    assert.equal(before["5"], 0);
+    list.setSort("name", "desc");
+    list.setRatingFilter("2");
+    assert.deepEqual(list.ratingCounts, before);
+});
+
+test("FILTER-04：同名合并组只算一张，数字档取代表内嵌星级", () => {
+    const list = makeList([photo("A.JPG", { rating: 4 }), photo("A.ARW", { rating: 4 })]);
+    assert.equal(list.ratingCounts.all, 1);
+    assert.equal(list.ratingCounts["4"], 1);
+    assert.equal(list.ratingCounts.conflict, 0);
+    const split = makeList([photo("A.JPG", { rating: 4 }), photo("A.ARW", { rating: 4 })], { sameNameAsOne: false });
+    assert.equal(split.ratingCounts.all, 2);
+    assert.equal(split.ratingCounts["4"], 2);
+});
+
+test("FILTER-04：改星暂留项计入列表业务计数但不计入菜单条件张数", () => {
+    const data = [photo("A.JPG", { rating: 5 }), photo("B.JPG", { rating: 5 })];
+    const list = makeList(data);
+    list.setRatingFilter("5");
+    list.setCurrent("f/A.JPG");
+    data[0].rating = 2;
+    assert.equal(list.noteRatingWritten("f/A.JPG"), true);
+    assert.deepEqual(names(list), ["A.JPG", "B.JPG"]);
+    assert.equal(list.count, 2);
+    const counts = list.ratingCounts;
+    assert.equal(counts.all, 2);
+    assert.equal(counts["5"], 1, "暂留项已改两星，不应再计入五星");
+    assert.equal(counts["2"], 1);
+});
+
+test("FILTER-04：增删与格式变化后条件张数随列表提交", () => {
+    const list = makeList([photo("A.JPG", { rating: 3 })]);
+    assert.equal(list.ratingCounts["3"], 1);
+    list.setPhotos([photo("B.JPG", { rating: 3 }), photo("C.JPG", { rating: 4 })]);
+    assert.deepEqual(list.ratingCounts, {
+        all: 2,
+        none: 0,
+        "1": 0,
+        "2": 0,
+        "3": 1,
+        "4": 1,
+        "5": 0,
+        rejected: 0,
+        conflict: 0,
+    });
 });

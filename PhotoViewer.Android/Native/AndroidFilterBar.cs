@@ -50,7 +50,7 @@ internal sealed class AndroidFilterBar : FrameLayout
     internal LayoutRect OrderFrame => _frames.Order;
     /// <summary>星级筛选控件矩形；合体入口不单独占用，返回空矩形。</summary>
     internal LayoutRect RatingFrame => _frames.Rating;
-    /// <summary>共享筛选几何里的计数槽；Android 不提供计数槽，恒为空矩形（FILTER-04）。</summary>
+    /// <summary>共享筛选几何里的计数槽；Android 入口不提供桌面式计数槽，恒为空矩形（FILTER-04 仅在菜单行显示条件张数）。</summary>
     internal LayoutRect CountFrame => _frames.Count;
     /// <summary>相似聚类 toggle 矩形。</summary>
     internal LayoutRect SimilarityFrame => _frames.Toggle;
@@ -104,7 +104,8 @@ internal sealed class AndroidFilterBar : FrameLayout
             var rows = new List<FilterMenuRowForChecks>(_dropdownRows.Count);
             foreach (var row in _dropdownRows)
                 rows.Add(new FilterMenuRowForChecks(row.Label, row.Kind.ToString(), row.IsSelected(),
-                    row.Row.Marked, $"fluent {row.IconId}"));
+                    row.Row.Marked, $"fluent {row.IconId}", row.Row.CountTextForChecks,
+                    row.Row.IsCountLoadingForChecks));
             return rows;
         }
     }
@@ -125,15 +126,17 @@ internal sealed class AndroidFilterBar : FrameLayout
         var menu = new AndroidGlassMenu(layer, anchor);
 
         void AddRow(List<AndroidGlassMenu.Row> group, FilterMenu kind, string label, string iconId,
-            Func<bool> selected, Action activate)
+            Func<bool> selected, Action activate, string? ratingKey = null)
         {
+            int? count = ratingKey == null ? null : filter.GetDisplayRatingFilterCount(ratingKey);
+            bool loading = ratingKey != null && filter.IsRatingFilterCountLoading(ratingKey);
             var row = new AndroidGlassMenu.Row(Context!, label, AndroidIcons.Glyph(iconId), selected(), () =>
             {
                 activate();
                 RefreshDropdownSelection();
-            });
+            }, count: count, countLoading: loading);
             group.Add(row);
-            _dropdownRows.Add(new FilterSelection(kind, label, iconId, row, selected));
+            _dropdownRows.Add(new FilterSelection(kind, ratingKey, label, iconId, row, selected));
         }
 
         // FILTER-08：顶部三列排序，下面是星级多选与方向单选。
@@ -148,7 +151,7 @@ internal sealed class AndroidFilterBar : FrameLayout
         {
             string value = option.Key;
             AddRow(rating, FilterMenu.Rating, option.DisplayName, AndroidIcons.RatingFilterId(value),
-                () => filter.IsRatingFilterSelected(value), () => filter.ToggleRatingFilter(value));
+                () => filter.IsRatingFilterSelected(value), () => filter.ToggleRatingFilter(value), value);
         }
         foreach (var option in filter.SortOrders)
         {
@@ -251,7 +254,14 @@ internal sealed class AndroidFilterBar : FrameLayout
     private void RefreshDropdownSelection()
     {
         if (_dropdown is not { IsOpen: true }) return;
-        foreach (var row in _dropdownRows) row.Row.SetChecked(row.IsSelected());
+        var filter = _main.FileVM.FilterBar;
+        foreach (var row in _dropdownRows)
+        {
+            row.Row.SetChecked(row.IsSelected());
+            if (row.Key != null)
+                row.Row.SetCount(filter.GetDisplayRatingFilterCount(row.Key),
+                    filter.IsRatingFilterCountLoading(row.Key));
+        }
     }
 
     /// <summary>
@@ -392,12 +402,13 @@ internal sealed class AndroidFilterBar : FrameLayout
     /// <summary>关闭当前筛选菜单；淡出中的面板不算打开。</summary>
     internal bool DismissDropdown() => _popupLayer?.Dismiss(_dropdown) == true;
 
-    private sealed record FilterSelection(FilterMenu Kind, string Label, string IconId,
+    private sealed record FilterSelection(FilterMenu Kind, string? Key, string Label, string IconId,
         AndroidGlassMenu.Row Row, Func<bool> IsSelected);
 
-    /// <summary>筛选下拉行状态（验收用）。</summary>
+    /// <summary>筛选下拉行状态（验收用）；计数为空表示该行不显示条件张数。</summary>
     internal readonly record struct FilterMenuRowForChecks(
-        string Label, string Group, bool Selected, bool Marked, string IconDescription);
+        string Label, string Group, bool Selected, bool Marked, string IconDescription,
+        string? CountText, bool CountLoading);
 
     /// <summary>注销玻璃锚点并释放视图资源。</summary>
     /// <param name="disposing">是否释放托管资源。</param>

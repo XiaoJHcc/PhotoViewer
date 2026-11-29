@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using PhotoViewer.Core;
@@ -12,7 +13,15 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// <param name="Items">排序后的代表文件列表（已按格式与星级筛选）。</param>
 public sealed record PhotoListProjectionResult(
     PhotoGroupMap Groups,
-    IReadOnlyList<ImageFile> Items);
+    IReadOnlyList<ImageFile> Items)
+{
+    /// <summary>
+    /// 9 个星级筛选条件各自命中的卡片数（按 <see cref="PhotoGroupMap.Representatives"/> 统计，
+    /// 合并组算一张，不含 FILM-06 的改星暂留项）。冲突与数字档独立计数，可重叠。
+    /// </summary>
+    public IReadOnlyDictionary<string, int> RatingCounts { get; init; } =
+        PhotoListProjection.EmptyRatingCounts;
+}
 
 /// <summary>
 /// 文件列表投影：格式过滤、同名合并、代表选择、星级筛选与排序的唯一实现。
@@ -23,6 +32,15 @@ public static class PhotoListProjection
 {
     /// <summary>星级筛选键 "All"（不过滤）。</summary>
     public const string AllRatings = "All";
+
+    private static readonly string[] RatingCountKeys =
+    [
+        AllRatings, "None", "Eq1", "Eq2", "Eq3", "Eq4", "Eq5", "Rejected", "Conflict",
+    ];
+
+    /// <summary>全 0 的 9 项条件计数，供筛选条初始化与空列表投影复用。</summary>
+    public static IReadOnlyDictionary<string, int> EmptyRatingCounts { get; } =
+        RatingCountKeys.ToFrozenDictionary(key => key, _ => 0, StringComparer.Ordinal);
 
     /// <summary>
     /// 计算筛选后的文件列表。除回填 <see cref="ImageFile.Group"/> 外不修改文件对象，
@@ -54,7 +72,10 @@ public static class PhotoListProjection
             .Where(file => ReferenceEquals(file, retainedFile) || MatchesAnyRating(file, ratingKeys))
             .ToList();
 
-        return new PhotoListProjectionResult(groups, SortItems(items, sortMode, sortOrder));
+        return new PhotoListProjectionResult(groups, SortItems(items, sortMode, sortOrder))
+        {
+            RatingCounts = CountRatings(groups.Representatives),
+        };
     }
 
     public static PhotoListProjectionResult Project(
@@ -98,6 +119,44 @@ public static class PhotoListProjection
             _ => files.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
         };
         return sorted.ToList();
+    }
+
+    /// <summary>
+    /// 遍历代表文件一次，同时产出 9 个条件的命中数。数字档要求代表是 Missing 或 Rated 的数值；
+    /// 冲突只看组级状态，与数字档独立统计（可重叠）。改星暂留项不参与统计。
+    /// </summary>
+    private static IReadOnlyDictionary<string, int> CountRatings(IEnumerable<ImageFile> representatives)
+    {
+        var counts = new Dictionary<string, int>(RatingCountKeys.Length, StringComparer.Ordinal);
+        foreach (var key in RatingCountKeys) counts[key] = 0;
+
+        foreach (var file in representatives)
+        {
+            counts[AllRatings]++;
+
+            var state = file.RatingState;
+            var rating = file.Rating;
+            if (HasNumericValue(state))
+            {
+                switch (rating)
+                {
+                    case 0: counts["None"]++; break;
+                    case 1: counts["Eq1"]++; break;
+                    case 2: counts["Eq2"]++; break;
+                    case 3: counts["Eq3"]++; break;
+                    case 4: counts["Eq4"]++; break;
+                    case 5: counts["Eq5"]++; break;
+                }
+            }
+            else if (state == XmpRatingState.Rejected)
+            {
+                counts["Rejected"]++;
+            }
+
+            if (file.HasRatingConflict) counts["Conflict"]++;
+        }
+
+        return counts;
     }
 
     private static bool MatchesAnyRating(ImageFile file, IReadOnlyCollection<string>? ratingKeys)

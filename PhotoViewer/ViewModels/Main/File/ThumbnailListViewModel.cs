@@ -98,7 +98,6 @@ public class ThumbnailListViewModel : ReactiveObject
         _filter.SortChanged += ApplySort;
 
         _folder.AllFilesChanged += ApplyFilter;
-        _folder.SortKeysLoaded += ApplySort;
         _folder.ScrollToCurrentRequested += () => ScrollToCurrentRequested?.Invoke();
         _folder.PriorityThumbnailRequested += file => QueueThumbnailLoad(file, priority: true);
 
@@ -292,8 +291,9 @@ public class ThumbnailListViewModel : ReactiveObject
             _retainedFile);
 
         _groups = projection.Groups;
-        // FILTER-04：先提交列表再通知计数，保证业务计数与列表一致。
+        // FILTER-04：先提交列表与条件计数，再做后续通知，保证业务计数与列表来自同一次投影。
         FilteredFiles = projection.Items.ToList();
+        _filter.UpdateRatingCounts(projection.RatingCounts);
         FilterProjectionChanged?.Invoke();
 
         // 同名合并后，文件夹打开时可能把“被隐藏”的 ARW/HIF 设为 CurrentFile；

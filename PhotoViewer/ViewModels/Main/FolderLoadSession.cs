@@ -16,7 +16,7 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 internal sealed class FolderLoadSession : IDisposable
 {
-    /// <summary>属性与星级补齐的并发上限（与旧打开流程同口径）。</summary>
+    /// <summary>后台合并读取（基本属性 + 拍摄时间 + 星级）的并发上限。</summary>
     private const int BackgroundParallelism = 8;
 
     private readonly FolderViewModel _owner;
@@ -126,17 +126,22 @@ internal sealed class FolderLoadSession : IDisposable
     }
 
     /// <summary>
-    /// 启动第三阶段：后台补齐基本属性、拍摄时间与星级。任务归会话所有，取消后不再写入结果，
+    /// 启动第三阶段：后台补齐基本属性、拍摄时间与星级（同一次读取）。
+    /// 全部文件完成后回到 UI 线程提交一次回调；任务归会话所有，取消后不再写入结果，
     /// 异常全部在会话内观察（不产生未观察的 Task）。
     /// </summary>
     /// <param name="snapshot">本次提交的列表快照。</param>
-    /// <param name="ratingsLoaded">星级全部就绪后回到 UI 线程的提交回调。</param>
-    /// <param name="sortKeysLoaded">基本属性与拍摄时间就绪后回到 UI 线程的提交回调。</param>
-    public void StartBackgroundLoads(IReadOnlyList<ImageFile> snapshot, Func<Task> ratingsLoaded, Func<Task> sortKeysLoaded)
+    /// <param name="cache">文件源持有的跨目录会话缓存；为 null 时总是读盘。</param>
+    /// <param name="onCompleted">全部文件处理完成后回到 UI 线程的回调（取消时不调用）。</param>
+    public Task LoadBackgroundMetadataAsync(
+        IReadOnlyList<ImageFile> snapshot,
+        SessionMetadataCache? cache,
+        Func<Task> onCompleted)
     {
-        if (snapshot.Count == 0) return;
-        Track(Task.Run(() => LoadPropertiesAsync(snapshot, sortKeysLoaded)));
-        Track(Task.Run(() => LoadRatingsAsync(snapshot, ratingsLoaded)));
+        if (snapshot.Count == 0) return Task.CompletedTask;
+        var task = Task.Run(() => LoadBackgroundMetadataCoreAsync(snapshot, cache, onCompleted));
+        Track(task);
+        return task;
     }
 
     /// <summary>标记本次会话的快照已发布。</summary>
@@ -167,7 +172,10 @@ internal sealed class FolderLoadSession : IDisposable
         _backgroundTasks.Clear();
     }
 
-    private async Task LoadPropertiesAsync(IReadOnlyList<ImageFile> snapshot, Func<Task> sortKeysLoaded)
+    private async Task LoadBackgroundMetadataCoreAsync(
+        IReadOnlyList<ImageFile> snapshot,
+        SessionMetadataCache? cache,
+        Func<Task> onCompleted)
     {
         var token = Token;
         using var semaphore = new SemaphoreSlim(BackgroundParallelism);
@@ -185,63 +193,15 @@ internal sealed class FolderLoadSession : IDisposable
             try
             {
                 if (!token.IsCancellationRequested)
-                {
-                    await file.LoadBasicPropertiesAsync(token).ConfigureAwait(false);
-                    await file.LoadCaptureDateAsync(token).ConfigureAwait(false);
-                }
+                    await file.LoadSortAndRatingAsync(token, SidecarIndex, cache).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // 后发打开已接管：旧会话的属性结果不发布。
+                // 后发打开已接管：旧会话的排序/星级结果不发布。
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"加载文件 {file.Name} 属性失败: {ex.Message}");
-            }
-            finally
-            {
-                semaphore.Release();
-            }
-        });
-
-        try
-        {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        if (!token.IsCancellationRequested)
-            await sortKeysLoaded().ConfigureAwait(false);
-    }
-
-    private async Task LoadRatingsAsync(IReadOnlyList<ImageFile> snapshot, Func<Task> ratingsLoaded)
-    {
-        var token = Token;
-        using var semaphore = new SemaphoreSlim(BackgroundParallelism);
-        var tasks = snapshot.Select(async file =>
-        {
-            try
-            {
-                await semaphore.WaitAsync(token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            try
-            {
-                if (!token.IsCancellationRequested)
-                    await file.LoadRatingOnlyAsync(token, SidecarIndex).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // 后发打开已接管：旧会话的星级结果不发布。
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"加载文件 {file.Name} 星级失败: {ex.Message}");
+                Console.WriteLine($"加载文件 {file.Name} 元数据失败: {ex.Message}");
             }
             finally
             {
@@ -261,11 +221,11 @@ internal sealed class FolderLoadSession : IDisposable
 
         try
         {
-            await ratingsLoaded().ConfigureAwait(false);
+            await onCompleted().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"发布文件星级失败: {ex.Message}");
+            Console.WriteLine($"发布文件元数据失败: {ex.Message}");
         }
     }
 

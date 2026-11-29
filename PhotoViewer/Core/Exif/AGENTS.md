@@ -11,6 +11,7 @@
 | 文件 | 职责 |
 |---|---|
 | [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`。 |
+| [SessionMetadataCache.cs](SessionMetadataCache.cs) | 会话级拍摄时间与评分缓存。 |
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |
 | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / `RatingSidecarIndex`。 |
 | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | 结构化定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小改写，见 [RATING-01–06][rating] / [§5.3][arch]。 |

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
@@ -37,6 +38,7 @@ internal static class iOSFilterMenuCheck
         try
         {
             await VerifyIdentifiersAsync(filter, lines);
+            await VerifyCountSubtitlesAsync(root, filter, lines);
             await VerifySortSelectionAsync(root, filter, lines);
             await VerifyOrderAndRatingsAsync(root, filter, lines);
             await VerifyStructureDetectionAsync(root, filter, lines);
@@ -88,6 +90,72 @@ internal static class iOSFilterMenuCheck
         if (groups != 3 || !allGroups)
             throw new InvalidOperationException($"筛选菜单应为三个内联分组，实际 {groups} 项（全为分组={allGroups}）");
         lines.Add($"PASS 筛选菜单标识：{identifiers.Length} 个选项都带稳定业务键标识，与处理器键一一对应");
+    }
+
+    /// <summary>
+    /// FILTER-04@ios：星级 9 个条件项以弱化纯数字呈现命中张数（<c>0</c> 照常显示，不带「张」与千分位），
+    /// 排序方式与排序方向项不带张数；星级就绪或计数变化后，三个入口的菜单按共享计数刷新。
+    /// </summary>
+    /// <param name="root">原生根控制器。</param>
+    /// <param name="filter">共享筛选状态。</param>
+    /// <param name="lines">报告行。</param>
+    private static async Task VerifyCountSubtitlesAsync(iOSNativeRootViewController root, FilterBarViewModel filter,
+        List<string> lines)
+    {
+        await WaitAsync(() => filter.AreRatingsLoaded, "全目录星级就绪后筛选菜单张数");
+        var ratings = await UiDispatcher.InvokeAsync(() => Actions(iOSFilterMenu.Build(filter).Menu)
+            .Where(action => action.Identifier?.StartsWith(RatingPrefix, StringComparison.Ordinal) == true)
+            .Select(action => (Key: action.Identifier![RatingPrefix.Length..], action.Title, action.Subtitle))
+            .ToArray());
+        if (ratings.Length != 9)
+            throw new InvalidOperationException($"星级筛选条件应为 9 项，实际 {ratings.Length}");
+        foreach (var rating in ratings)
+        {
+            int count = filter.GetDisplayRatingFilterCount(rating.Key)
+                ?? throw new InvalidOperationException($"星级已就绪，「{rating.Title}」仍未给出张数");
+            string expected = count.ToString(CultureInfo.InvariantCulture);
+            if (rating.Subtitle is not { Length: > 0 } subtitle)
+                throw new InvalidOperationException($"「{rating.Title}」张数缺失（应为「{expected}」）");
+            if (!string.Equals(subtitle, expected, StringComparison.Ordinal) || !subtitle.All(char.IsAsciiDigit))
+                throw new InvalidOperationException($"「{rating.Title}」张数应为纯数字「{expected}」，实际「{subtitle}」");
+        }
+
+        var withoutCounts = await UiDispatcher.InvokeAsync(() => Actions(iOSFilterMenu.Build(filter).Menu)
+            .Where(action => action.Identifier?.StartsWith(RatingPrefix, StringComparison.Ordinal) != true)
+            .Select(action => (action.Title, action.Subtitle))
+            .ToArray());
+        if (withoutCounts.Length != 5)
+            throw new InvalidOperationException($"排序方式与方向应为 5 项，实际 {withoutCounts.Length}");
+        var withCounts = withoutCounts.Where(option => option.Subtitle != null).ToArray();
+        if (withCounts.Length > 0)
+            throw new InvalidOperationException(
+                $"排序方式与方向项不应显示张数：{string.Join(" / ", withCounts.Select(option => $"{option.Title}={option.Subtitle}"))}");
+
+        // 三个入口的菜单同源：星级张数直接取自共享计数（未展开时 UIKit 忽略原地更新）。
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            var buttons = new List<iOSMenuButton> { root.FilterBar.FilterButton };
+            if (!ReferenceEquals(root.PhoneFilterButton, null)) buttons.Add(root.PhoneFilterButton);
+            if (!ReferenceEquals(root.PhoneFilterSegment, null)) buttons.Add(root.PhoneFilterSegment);
+            foreach (var button in buttons)
+            {
+                iOSFilterMenu.Refresh(button, filter);
+                var snapshot = button.MenuSnapshot
+                    ?? throw new InvalidOperationException("筛选入口没有菜单");
+                foreach (var action in Actions(snapshot).Where(action =>
+                    action.Identifier?.StartsWith(RatingPrefix, StringComparison.Ordinal) == true))
+                {
+                    int count = filter.GetDisplayRatingFilterCount(action.Identifier![RatingPrefix.Length..]) ?? -1;
+                    if (!string.Equals(action.Subtitle, count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
+                        throw new InvalidOperationException($"入口菜单「{action.Title}」张数与共享计数不一致：{action.Subtitle}");
+                }
+            }
+        });
+
+        var zero = ratings.Where(rating => rating.Subtitle == "0").Select(rating => rating.Title).ToArray();
+        lines.Add(zero.Length == 0
+            ? "PASS FILTER-04@ios：星级 9 项张数为纯数字并与共享计数逐项一致，排序方式与方向项不带张数（当前夹具无 0 张条件）"
+            : $"PASS FILTER-04@ios：星级 9 项张数为纯数字并与共享计数逐项一致（「{string.Join("」「", zero)}」以 0 显示），排序方式与方向项不带张数");
     }
 
     /// <summary>

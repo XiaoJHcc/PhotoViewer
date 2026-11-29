@@ -2260,9 +2260,25 @@ internal sealed class iOSNativeRootViewController : UIViewController
     /// <param name="args">属性变化参数。</param>
     private void OnFilterChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(FilterBarViewModel.RatingCounts) or nameof(FilterBarViewModel.AreRatingsLoaded))
+        {
+            UiDispatcher.Post(RefreshFilterMenus);
+            return;
+        }
         if (args.PropertyName is nameof(FilterBarViewModel.SortMode) or nameof(FilterBarViewModel.SortOrder)
             or nameof(FilterBarViewModel.SelectedRatingFilters) or nameof(FilterBarViewModel.IsSimilarityPanelOpen))
             UiDispatcher.Post(RefreshScreen);
+    }
+
+    /// <summary>
+    /// FILTER-04：星级就绪或条件张数变化只刷新三个筛选入口的菜单张数与读屏值，不重排主屏。
+    /// 菜单展开期间由 <see cref="iOSFilterMenu.Refresh"/> 原地提交新菜单。
+    /// </summary>
+    private void RefreshFilterMenus()
+    {
+        if (!IsViewLoaded) return;
+        _filterBar.Refresh();
+        RefreshPhoneMenus();
     }
 
 #if PHOTOVIEWER_DINO

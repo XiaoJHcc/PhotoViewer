@@ -3,8 +3,9 @@
  * 附带暂留（FILM-06）、锚点翻页（FILTER-05）与首图回退（OPEN-04）。
  * 星级投影与组级冲突口径集中在 rating.js（RATING-01/05）。
  * 所有变更方法返回 cards 是否变化；version 在 cards 变化时 +1。
+ * 星级条件张数（FILTER-04）按当前同名合并后的分组单遍统计，与筛选结果无关。
  */
-import { hasRatingConflict, matchesRatingFilters } from "./rating.js";
+import { hasRatingConflict, matchesRatingFilter, matchesRatingFilters } from "./rating.js";
 
 export const RATING_FILTERS = Object.freeze([
     { value: "all", label: "全部", icon: "icon.filter.grid" },
@@ -86,6 +87,18 @@ function sourceSignature(photo) {
     return `${photo.id}:${photo.rating ?? ""}/${photo.ratingState ?? ""}/${sidecarText}`;
 }
 
+// FILTER-04：单遍遍历当前分组，按与筛选同一口径累计 9 项条件张数；冲突独立统计可与其他档重叠。
+function ratingCountsOf(groups) {
+    const counts = {};
+    for (const entry of RATING_FILTERS) counts[entry.value] = 0;
+    for (const card of groups) {
+        for (const entry of RATING_FILTERS) {
+            if (entry.value === "all" || matchesRatingFilter(card, entry.value)) counts[entry.value] += 1;
+        }
+    }
+    return Object.freeze(counts);
+}
+
 function signatureOf(cards) {
     let out = "";
     for (const card of cards) {
@@ -105,6 +118,7 @@ export class FileList {
         this._groups = [];
         this._allSorted = [];
         this._cards = [];
+        this._ratingCounts = ratingCountsOf([]);
         this._cardByPhoto = new Map();
         this._cardIndex = new Map();
         this._sortKey = "taken";
@@ -140,6 +154,11 @@ export class FileList {
 
     get ratingFilters() {
         return this._ratingFilters.slice();
+    }
+
+    /** FILTER-04：9 项星级条件各自的命中张数（不含 FILM-06 暂留项），只读。 */
+    get ratingCounts() {
+        return this._ratingCounts;
     }
 
     get version() {
@@ -378,6 +397,7 @@ export class FileList {
         this._syncAnchor();
         const groups = this._buildGroups();
         this._groups = groups;
+        this._ratingCounts = ratingCountsOf(groups);
 
         const byPhoto = new Map();
         for (const card of groups) {

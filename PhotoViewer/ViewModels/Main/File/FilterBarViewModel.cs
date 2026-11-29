@@ -149,6 +149,43 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>筛选后文件计数（由 ThumbnailListViewModel 提供）</summary>
     public int FilteredCount => _filteredCountProvider();
 
+    /// <summary>当前快照的全部卡片评分是否已就绪；未就绪时数字档计数显示为加载态。</summary>
+    public bool AreRatingsLoaded => _folder.AreRatingsLoaded;
+
+    /// <summary>9 个星级条件的命中张数（当前投影的代表文件口径）。</summary>
+    public IReadOnlyDictionary<string, int> RatingCounts { get; private set; } =
+        PhotoListProjection.EmptyRatingCounts;
+
+    /// <summary>读取某个条件的命中张数；字典缺失时返回 0。</summary>
+    public int GetRatingFilterCount(string key)
+        => RatingCounts.TryGetValue(key, out var count) ? count : 0;
+
+    /// <summary>
+    /// 菜单显示用的命中张数：「全部」始终可用并显示数字；其余 8 项在星级未就绪时返回 null，
+    /// 由各端显示加载态而不是把未读取的文件误计为 0。
+    /// </summary>
+    public int? GetDisplayRatingFilterCount(string key)
+        => key == PhotoListProjection.AllRatings || AreRatingsLoaded
+            ? GetRatingFilterCount(key)
+            : null;
+
+    /// <summary>该条件是否应显示加载态（「全部」不进入加载态）。</summary>
+    public bool IsRatingFilterCountLoading(string key)
+        => key != PhotoListProjection.AllRatings && !AreRatingsLoaded;
+
+    /// <summary>由列表投影在提交筛选结果后同步写入 9 项计数；内容不变时不发通知。</summary>
+    internal void UpdateRatingCounts(IReadOnlyDictionary<string, int> counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        var changed = counts.Count != RatingCounts.Count
+            || counts.Any(pair => GetRatingFilterCount(pair.Key) != pair.Value)
+            || RatingCounts.Keys.Any(key => !counts.ContainsKey(key));
+
+        if (!changed) return;
+        RatingCounts = counts;
+        this.RaisePropertyChanged(nameof(RatingCounts));
+    }
+
     /// <summary>当前布局是否为行布局（分栏位于上下，决定筛选条横排/纵排）</summary>
     public bool IsRowLayout => _main.IsRowLayout;
 
@@ -181,6 +218,9 @@ public class FilterBarViewModel : ReactiveObject
 
         _folder.WhenAnyValue(x => x.FolderName)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(FolderName)));
+
+        _folder.WhenAnyValue(x => x.AreRatingsLoaded)
+            .Subscribe(_ => this.RaisePropertyChanged(nameof(AreRatingsLoaded)));
 
         this.WhenAnyValue(x => x.SortMode, x => x.SortOrder)
             .Skip(1)

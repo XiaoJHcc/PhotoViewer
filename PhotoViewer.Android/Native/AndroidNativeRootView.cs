@@ -1738,6 +1738,18 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 
     private void OnFilterChanged(object? sender, PropertyChangedEventArgs args)
     {
+        // 星级计数与全目录就绪态可能由后台加载线程发布：菜单行的流光→数字必须回到 UI 线程原地更新。
+        if (!UiDispatcher.CheckAccess()
+            && args.PropertyName is nameof(FilterBarViewModel.RatingCounts)
+                or nameof(FilterBarViewModel.AreRatingsLoaded))
+        {
+            UiDispatcher.Post(() =>
+            {
+                if (_disposed) return;
+                _filterBar.Refresh();
+            });
+            return;
+        }
         _filterBar.Refresh();
         RequestLayout();
     }

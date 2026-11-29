@@ -545,6 +545,12 @@ public static class DesignTokens
     public const double MenuCheckGap = 12.0;
     /// <summary>menu.check.size（pt） MENU-03：菜单勾选列宽；菜单中有任一勾选项时所有项文本让出该列 + menu.check.gap。</summary>
     public const double MenuCheckSize = 16.0;
+    /// <summary>menu.count.fontSize（pt） FILTER-04：自绘筛选菜单项右对齐条件张数的字号，弱于行文字；Android 按 sp 使用。</summary>
+    public const double MenuCountFontSize = 12.0;
+    /// <summary>menu.count.fontSize@android（pt）：android 平台差异值（见 Design/platforms.md）。</summary>
+    public const double MenuCountFontSizeAndroid = 14.0;
+    /// <summary>menu.count.gap（pt） FILTER-04：自绘筛选菜单项文案与右对齐条件张数的最小间距。</summary>
+    public const double MenuCountGap = 16.0;
     /// <summary>menu.icon.fontSize（pt） MENU-03：自绘菜单命令图标字号。</summary>
     public const double MenuIconFontSize = 13.0;
     /// <summary>menu.icon.gap（pt） MENU-03：自绘菜单命令图标与文本的间距。</summary>
@@ -577,6 +583,8 @@ public static class DesignTokens
     public const double MotionFilmScrollTick = 16.667;
     /// <summary>motion.image.zoom.duration（ms） IMAGE-02：Android 主图程序化缩放的动画时长（iOS 用 ZoomToRect 系统动画，Mac 直接落位）。</summary>
     public const int MotionImageZoomDuration = 250;
+    /// <summary>motion.menu.countShimmer.duration（ms） FILTER-04：自绘筛选菜单未就绪省略号的流光加载动效周期。</summary>
+    public const int MotionMenuCountShimmerDuration = 1200;
     /// <summary>motion.rating.longPress（ms） FILM-05：卡片长按打开星级弹窗的按住时长。</summary>
     public const int MotionRatingLongPress = 350;
     /// <summary>motion.rating.popup.close（ms） RATING-07：弹窗关闭淡出时长。</summary>

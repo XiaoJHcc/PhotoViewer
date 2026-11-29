@@ -106,6 +106,31 @@ internal static partial class AndroidNativeChecks
             && rows.All(row => row.IconDescription.Length > 0),
             $"rows={rows.Count} sort={sortRows} order={orderRows} rating={ratingRows} "
             + $"icons={rows.Count(row => row.IconDescription.Length > 0)} glyphs={string.Join("|", rows.Select(row => row.IconDescription))}");
+
+        // FILTER-04：只有星级 9 项带尾随张数；未就绪显示「...」，就绪时与共享显示口径逐项一致。
+        var ratingRowsInOrder = rows.Where(row => row.Group == "Rating").ToArray();
+        bool ratingCountsMatch = ratingRowsInOrder.Length == bar.RatingFilters.Count;
+        string countsDetail = string.Empty;
+        if (ratingCountsMatch)
+        {
+            for (int index = 0; index < ratingRowsInOrder.Length; index++)
+            {
+                string key = bar.RatingFilters[index].Key;
+                bool loading = bar.IsRatingFilterCountLoading(key);
+                string expected = loading ? "..." : bar.GetDisplayRatingFilterCount(key)?.ToString() ?? string.Empty;
+                var row = ratingRowsInOrder[index];
+                bool matches = row.CountLoading == loading && row.CountText == expected;
+                if (!matches && countsDetail.Length == 0)
+                    countsDetail = $"{row.Label}:{row.CountText}/{row.CountLoading} expected={expected}/{loading}";
+                ratingCountsMatch &= matches;
+            }
+        }
+        bool onlyRatingRowsHaveCounts = rows.Where(row => row.Group != "Rating")
+            .All(row => row.CountText == null && !row.CountLoading);
+        Check("filter 星级菜单条件张数与就绪态",
+            ratingCountsMatch && onlyRatingRowsHaveCounts,
+            $"match={ratingCountsMatch} onlyRating={onlyRatingRowsHaveCounts} loaded={bar.AreRatingsLoaded} "
+            + $"detail={countsDetail} counts={string.Join("|", ratingRowsInOrder.Select(row => $"{row.Label}={row.CountText}"))}");
         var all = FindFilterRow(filter, "全部");
         Check("filter 菜单初始勾选全部",
             all.HasValue && all.Value.Selected && all.Value.Marked,
@@ -181,7 +206,9 @@ internal static partial class AndroidNativeChecks
 
     private static string Describe(AndroidFilterBar.FilterMenuRowForChecks? row)
         => row.HasValue
-            ? $"{row.Value.Label}:selected={row.Value.Selected},marked={row.Value.Marked},icon={row.Value.IconDescription}"
+            ? $"{row.Value.Label}:selected={row.Value.Selected},marked={row.Value.Marked},"
+                + $"icon={row.Value.IconDescription},count={row.Value.CountText ?? "无"}/"
+                + $"{row.Value.CountLoading}"
             : "缺失";
 
     /// <summary>

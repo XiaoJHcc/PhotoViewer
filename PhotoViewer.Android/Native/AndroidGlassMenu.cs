@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using Android.Animation;
 using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
+using Android.Util;
 using Android.Views;
+using Android.Views.Animations;
 using Android.Widget;
 using AndroidX.Core.View;
 using AndroidX.Core.View.Accessibility;
@@ -119,6 +123,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
     internal sealed class Row : LinearLayout
     {
         private readonly TextView _label;
+        private readonly CountBadgeView _count;
         private readonly string _glyph;
         private readonly Color _foreground;
         private View? _mark;
@@ -127,13 +132,14 @@ internal sealed class AndroidGlassMenu : LinearLayout
         private float _cornerRadius = -1f;
 
         internal Row(Context context, string label, string glyph, bool? check, Action activate,
-            bool enabled = true) : base(context)
+            bool enabled = true, int? count = null, bool countLoading = false) : base(context)
         {
             _glyph = glyph;
             _checked = check;
             _foreground = enabled ? AndroidUiTheme.TextPrimary : AndroidUiTheme.FromToken(DesignTokens.ColorMenuForegroundDisabled);
             _label = new TextView(context) { Text = label, ImportantForAccessibility = ImportantForAccessibility.No };
             _label.SetTextColor(_foreground);
+            _count = new CountBadgeView(context);
             SetGravity(GravityFlags.CenterVertical);
             Clickable = enabled;
             Focusable = enabled;
@@ -143,6 +149,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
             if (OperatingSystem.IsAndroidVersionAtLeast(26)) DefaultFocusHighlightEnabled = false;
             ViewCompat.SetAccessibilityDelegate(this, new RowAccessibility(this));
             if (enabled) Click += (_, _) => activate();
+            SetCount(count, countLoading);
         }
 
         internal bool Marked => _compact ? Selected : _mark?.Visibility == ViewStates.Visible;
@@ -185,9 +192,31 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 AddView(_mark, new LayoutParams(markSize, markSize) { MarginEnd = Px(DesignTokens.MenuAndroidCheckGap) });
                 AddView(icon, new LayoutParams(iconSize, iconSize) { MarginEnd = Px(DesignTokens.MenuIconGap) });
                 AddView(_label, new LayoutParams(0, WrapContent, 1));
+                // FILTER-04：条件文案占满剩余宽度，尾随张数按自身宽度右对齐，不被文案挤出。
+                AddView(_count, new LayoutParams(WrapContent, WrapContent)
+                {
+                    MarginStart = Px(DesignTokens.MenuCountGap),
+                });
             }
             ApplyCheck();
         }
+
+        /// <summary>FILTER-04：原地更新条件张数或未就绪流光，不重建菜单行。</summary>
+        internal void SetCount(int? count, bool loading)
+        {
+            bool hasTail = loading || count.HasValue;
+            _label.SetSingleLine(hasTail);
+            _label.Ellipsize = hasTail ? global::Android.Text.TextUtils.TruncateAt.End : null;
+            _count.SetState(count, loading);
+            ContentDescription = !loading && count.HasValue
+                ? $"{_label.Text}，{count.Value.ToString(CultureInfo.InvariantCulture)}"
+                : _label.Text;
+        }
+
+        internal string? CountTextForChecks
+            => _count.Visibility == ViewStates.Visible ? _count.Text : null;
+        internal bool IsCountLoadingForChecks
+            => _count.Visibility == ViewStates.Visible && _count.LoadingForChecks;
 
         protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
         {
@@ -241,6 +270,182 @@ internal sealed class AndroidGlassMenu : LinearLayout
         }
 
         private int Px(double dp) => AndroidUiTheme.DpPx(this, dp);
+
+        /// <summary>
+        /// FILTER-04：菜单行末尾的弱化条件张数；未就绪时显示三个点，并由线性渐变的亮带扫过。
+        /// 动画只在已附加且系统允许动画时运行，离窗、切回数字或释放时同步取消并清除着色器。
+        /// </summary>
+        private sealed class CountBadgeView : TextView
+        {
+            private static readonly int BaseColor = AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut).ToArgb();
+            private static readonly int ShimmerHighlightColor = Color.Argb(0xE6, 255, 255, 255)!.ToArgb();
+
+            private ValueAnimator? _animator;
+            private LinearGradient? _shader;
+            private Matrix? _shaderMatrix;
+            private float _shaderWidth;
+            private bool _loading;
+            private bool _attached;
+            private bool _disposed;
+            private float _progress;
+
+            internal CountBadgeView(Context context) : base(context)
+            {
+                SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid);
+                SetTextColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
+                FontFeatureSettings = "tnum";
+                SetSingleLine(true);
+                Gravity = GravityFlags.End | GravityFlags.CenterVertical;
+                ImportantForAccessibility = ImportantForAccessibility.No;
+                Visibility = ViewStates.Gone;
+            }
+
+            internal bool LoadingForChecks => _loading;
+
+            internal void SetState(int? count, bool loading)
+            {
+                if (_disposed) return;
+                if (loading)
+                {
+                    _loading = true;
+                    Text = "...";
+                    Visibility = ViewStates.Visible;
+                    StartShimmer();
+                    return;
+                }
+
+                _loading = false;
+                StopShimmer();
+                if (count.HasValue)
+                {
+                    Text = count.Value.ToString(CultureInfo.InvariantCulture);
+                    Visibility = ViewStates.Visible;
+                }
+                else
+                {
+                    Text = string.Empty;
+                    Visibility = ViewStates.Gone;
+                }
+            }
+
+            protected override void OnAttachedToWindow()
+            {
+                base.OnAttachedToWindow();
+                _attached = true;
+                if (_loading) StartShimmer();
+            }
+
+            protected override void OnDetachedFromWindow()
+            {
+                _attached = false;
+                StopShimmer();
+                base.OnDetachedFromWindow();
+            }
+
+            protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
+            {
+                base.OnSizeChanged(w, h, oldw, oldh);
+                if (!_loading || _animator == null) return;
+                UpdateShader();
+                Invalidate();
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing && !_disposed)
+                {
+                    _disposed = true;
+                    _attached = false;
+                    StopShimmer(invalidate: false);
+                }
+                base.Dispose(disposing);
+            }
+
+            private void StartShimmer()
+            {
+                if (!_attached || !_loading || _animator != null) return;
+                if (!AnimatorsEnabled())
+                {
+                    ClearShader();
+                    return;
+                }
+
+                var animator = ValueAnimator.OfFloat(0f, 1f)!;
+                animator.SetDuration(DesignTokens.MotionMenuCountShimmerDuration);
+                animator.RepeatCount = ValueAnimator.Infinite;
+                animator.SetInterpolator(new LinearInterpolator());
+                animator.Update += (_, args) =>
+                {
+                    if (!ReferenceEquals(_animator, animator)) return;
+                    _progress = args.Animation?.AnimatedFraction ?? 0f;
+                    UpdateShader();
+                    Invalidate();
+                };
+                _animator = animator;
+                UpdateShader();
+                animator.Start();
+            }
+
+            private void StopShimmer(bool invalidate = true)
+            {
+                var animator = _animator;
+                _animator = null;
+                if (animator != null)
+                {
+                    animator.Cancel();
+                    animator.Dispose();
+                }
+                ClearShader(invalidate);
+            }
+
+            private void UpdateShader()
+            {
+                if (!_loading || _animator == null || _disposed) return;
+                float width = Math.Max(1f, Width);
+                float band = Math.Max(1f, width * 0.75f);
+                if (_shader == null || Math.Abs(_shaderWidth - width) > 0.5f)
+                {
+                    var previous = _shader;
+                    _shaderWidth = width;
+                    _shader = new LinearGradient(-band, 0f, band, 0f,
+                        [BaseColor, ShimmerHighlightColor, BaseColor], [0f, 0.5f, 1f],
+                        Shader.TileMode.Clamp!);
+                    Paint?.SetShader(_shader);
+                    previous?.Dispose();
+                }
+
+                _shaderMatrix ??= new Matrix();
+                float center = -band + (width + 2f * band) * Math.Clamp(_progress, 0f, 1f);
+                _shaderMatrix.SetTranslate(center, 0f);
+                _shader.SetLocalMatrix(_shaderMatrix);
+            }
+
+            private void ClearShader(bool invalidate = true)
+            {
+                Paint?.SetShader(null);
+                _shader?.Dispose();
+                _shader = null;
+                _shaderMatrix?.Dispose();
+                _shaderMatrix = null;
+                _shaderWidth = 0f;
+                _progress = 0f;
+                if (invalidate && !_disposed) Invalidate();
+            }
+
+            private bool AnimatorsEnabled()
+            {
+                if (OperatingSystem.IsAndroidVersionAtLeast(26)) return ValueAnimator.AreAnimatorsEnabled();
+                try
+                {
+                    return global::Android.Provider.Settings.Global.GetFloat(Context!.ContentResolver!,
+                        global::Android.Provider.Settings.Global.AnimatorDurationScale, 1f) > 0f;
+                }
+                catch
+                {
+                    return true;
+                }
+            }
+        }
 
         private sealed class RowAccessibility(Row row) : AccessibilityDelegateCompat
         {

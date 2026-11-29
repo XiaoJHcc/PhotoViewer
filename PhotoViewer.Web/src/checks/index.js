@@ -543,6 +543,98 @@ const CHECKS = [
         },
     },
     {
+        id: "FILTER-04",
+        title: "星级菜单末尾右对齐条件张数、0 照常显示、未就绪流光省略号原地就绪",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            const ids = ["all", "none", "1", "2", "3", "4", "5", "rejected", "conflict"];
+
+            await h.openFilter();
+            const menu = h.menu();
+            const rows = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
+            h.assert(rows.length === 9, `星级菜单项 ${rows.length} ≠ 9`);
+            h.assert(h.domAll(".pv-menu .pv-menu-item:not([data-group='rating']) .pv-menu-count").length === 0,
+                "排序或方向项显示了条件张数");
+            const counts = app.state.ratingCounts;
+            const rights = [];
+            for (const [index, id] of ids.entries()) {
+                const row = rows[index];
+                const node = row.querySelector(".pv-menu-count");
+                h.assert(node !== null, `${id} 缺少条件张数`);
+                h.assert(/^[0-9]+$/.test(node.textContent), `${id} 张数不是仅数字：${node.textContent}`);
+                h.assert(node.textContent === String(counts[id]), `${id} 张数 ${node.textContent} ≠ ${counts[id]}`);
+                const label = row.querySelector(".pv-menu-label");
+                const padding = parseFloat(getComputedStyle(node).paddingLeft);
+                h.assert(padding === t("menu.count.gap"), `${id} 文案与张数间距 ${padding} ≠ ${t("menu.count.gap")}`);
+                h.assert(label.getBoundingClientRect().right <= node.getBoundingClientRect().left + 0.5,
+                    `${id} 张数压住了文案`);
+                rights.push(node.getBoundingClientRect().right);
+            }
+            h.assert(Math.max(...rights) - Math.min(...rights) <= 1,
+                `条件张数未右对齐：${rights.map((value) => value.toFixed(1)).join("、")}`);
+            const countStyle = getComputedStyle(rows[0].querySelector(".pv-menu-count"));
+            h.assert(countStyle.fontSize === `${t("menu.count.fontSize")}px`, `张数字号 ${countStyle.fontSize}`);
+            h.assert(countStyle.fontVariantNumeric === "tabular-nums", "张数未使用等宽数字");
+            h.assert(colorMatches(countStyle.color, t("color.menu.shortcut")), `张数颜色 ${countStyle.color}`);
+
+            // 未就绪：「全部」立即可用，其余 8 项原地换成流光省略号。
+            const focused = document.activeElement;
+            const scrollTop = menu.scrollTop;
+            app.setRatingsReady(false);
+            await h.tick(20);
+            h.assert(h.menu() === menu, "切换未就绪重建或关闭了菜单");
+            h.assert(document.activeElement === focused, "切换未就绪改变了焦点");
+            h.assert(menu.scrollTop === scrollTop, "切换未就绪重置了滚动");
+            const allNode = h.menuItem("all").querySelector(".pv-menu-count");
+            h.assert(allNode.textContent === String(app.state.ratingCounts.all), "未就绪时「全部」张数丢失");
+            h.assert(!allNode.classList.contains("is-loading"), "未就绪时「全部」进入加载态");
+            const loadingNodes = ids.slice(1).map((id) => h.menuItem(id).querySelector(".pv-menu-count"));
+            loadingNodes.forEach((node, index) => {
+                const id = ids[index + 1];
+                h.assert(node.classList.contains("is-loading"), `${id} 未就绪未进入加载态`);
+                h.assert(node.textContent === "...", `${id} 未就绪文本 ${node.textContent} ≠ ...`);
+                h.assert(node.getAttribute("aria-hidden") === "true", `${id} 未就绪省略号可被读屏读到`);
+            });
+            h.assert(getComputedStyle(loadingNodes[0]).animationName === "none", "减弱动态效果下省略号仍在播放流光");
+
+            shell.setReducedMotion(false);
+            await h.tick(20);
+            const animated = getComputedStyle(loadingNodes[0]);
+            h.assert(animated.animationName.includes("pv-menu-count-shimmer"),
+                `未就绪省略号没有流光：${animated.animationName}`);
+            h.assert(Math.abs(parseFloat(animated.animationDuration) * 1000 - t("motion.menu.countShimmer.duration")) <= 1,
+                `流光周期 ${animated.animationDuration}`);
+            shell.setReducedMotion(true);
+            await h.tick(20);
+            h.assert(getComputedStyle(loadingNodes[0]).animationName === "none", "减弱动态效果未关闭流光");
+
+            // 就绪：菜单保持展开，8 项原地换成准确数字。
+            app.setRatingsReady(true);
+            await h.tick(20);
+            h.assert(h.menu() === menu, "就绪后菜单被关闭");
+            h.assert(document.activeElement === focused, "就绪后焦点丢失");
+            h.assert(menu.scrollTop === scrollTop, "就绪后滚动被重置");
+            loadingNodes.forEach((node, index) => {
+                const id = ids[index + 1];
+                h.assert(!node.classList.contains("is-loading"), `${id} 就绪后仍处于加载态`);
+                h.assert(node.textContent === String(app.state.ratingCounts[id]), `${id} 就绪后张数 ${node.textContent}`);
+                h.assert(node.getAttribute("aria-hidden") !== "true", `${id} 就绪后张数未暴露给读屏`);
+            });
+
+            // 0 张照常显示：空文件夹没有卡片，9 项都显示 0 且选项不隐藏。
+            h.key("Escape");
+            await h.tick(40);
+            app.openFolder("empty");
+            await h.tick(120);
+            await h.openFilter();
+            const emptyRows = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
+            h.assert(emptyRows.length === 9, "空结果时星级选项被隐藏");
+            h.deepEqual(emptyRows.map((row) => row.querySelector(".pv-menu-count").textContent), ids.map(() => "0"),
+                "空结果时条件张数未显示 0");
+        },
+    },
+    {
         id: "FILTER-06",
         title: "相似聚类开关与筛选胶囊同一按钮材质，勾选态取既有令牌",
         async run(shell, h) {

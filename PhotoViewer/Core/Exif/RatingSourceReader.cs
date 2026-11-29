@@ -216,7 +216,7 @@ public static class RatingSourceReader
     }
 
     /// <summary>包内容本身无法解析（与“来源读不进来”区分）。</summary>
-    private static bool IsContentCorruption(Exception exception) =>
+    internal static bool IsContentCorruption(Exception exception) =>
         exception is XmpException or XmlException;
 
     /// <summary>找出照片对应的已存在 sidecar；有索引时不再触碰目录。</summary>

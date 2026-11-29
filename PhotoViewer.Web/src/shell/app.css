@@ -284,6 +284,53 @@ html, body {
     font-size: 12px;
 }
 
+/* FILTER-04：带张数的行不保留空快捷键占位，把右对齐让给行尾张数。 */
+.pv-menu-item.has-count .pv-menu-shortcut:empty {
+    display: none;
+}
+
+.pv-menu-count {
+    flex: none;
+    margin-left: auto;
+    padding-left: var(--pv-menu-count-gap);
+    color: var(--pv-color-menu-shortcut);
+    font-size: var(--pv-menu-count-fontSize);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+/* FILTER-04：未就绪的三个点用流光渐变掠过；减弱动态效果时退回静态次级色。 */
+.pv-menu-count.is-loading {
+    background-image: linear-gradient(90deg,
+        var(--pv-color-menu-shortcut) 25%,
+        var(--pv-color-text-primary) 50%,
+        var(--pv-color-menu-shortcut) 75%);
+    background-size: 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: pv-menu-count-shimmer calc(var(--pv-motion-menu-countShimmer-duration) * 1ms) linear infinite;
+}
+
+@keyframes pv-menu-count-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: 0% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pv-menu-count.is-loading {
+        animation: none;
+        background-image: none;
+        -webkit-text-fill-color: var(--pv-color-menu-shortcut);
+    }
+}
+
+.pv-window.is-reduced-motion .pv-menu-count.is-loading {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: var(--pv-color-menu-shortcut);
+}
+
 .pv-menu-sep {
     height: 1px;
     margin: 4px var(--pv-menu-separator-inset);

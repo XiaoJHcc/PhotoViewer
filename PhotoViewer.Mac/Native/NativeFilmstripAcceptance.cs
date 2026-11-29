@@ -7,6 +7,7 @@ using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
+using System.Globalization;
 
 namespace PhotoViewer.Mac.Native;
 
@@ -663,7 +664,10 @@ internal static class NativeFilmstripAcceptance
                     if (gap < 2 || gap > 8)
                         throw new InvalidOperationException($"筛选菜单垂直间距错误：gap={gap}, button={buttonFrame}, menu={menuFrame}");
                     VerifyFilterMenuItems(window, menu, index, capsule);
-                    observations.Add($"filter menu {menu.Title}: button={buttonFrame}, menu={menuFrame}, gap={gap}; icons and real checkmarks retained");
+                    string badges = string.Join("/", menu.Items
+                        .Where(item => !item.Hidden && !item.IsSeparatorItem && item.Badge is not null)
+                        .Select(item => $"{item.Title}={item.Badge!.StringValue}"));
+                    observations.Add($"filter menu {menu.Title}: button={buttonFrame}, menu={menuFrame}, gap={gap}; icons and real checkmarks retained; ratingsReady={window.Main.FileVM.FilterBar.AreRatingsLoaded}, badges=[{badges}]");
                 }
                 catch (Exception exception) { failure = exception; }
                 finally
@@ -728,7 +732,7 @@ internal static class NativeFilmstripAcceptance
         observations.Add("native segmented/capsule menu target/action updates shared sort mode; rating group toggles by union and returns to 全部");
     }
 
-    /// <summary>核对筛选菜单的条目数、语义图标与真实勾选；单胶囊入口标题按原生下拉隐藏且不参与勾选。</summary>
+    /// <summary>核对筛选菜单的条目数、语义图标、真实勾选与星级条件张数；单胶囊入口标题按原生下拉隐藏且不参与勾选。</summary>
     private static void VerifyFilterMenuItems(MacMainWindow window, NSMenu menu, int group, bool capsule)
     {
         var filter = window.Main.FileVM.FilterBar;
@@ -737,21 +741,27 @@ internal static class NativeFilmstripAcceptance
             : group switch { 0 => filter.SortModes.Count, 1 => filter.SortOrders.Count, _ => filter.RatingFilters.Count };
         if (menu.Items.Length != expectedCount)
             throw new InvalidOperationException($"筛选菜单条目数错误：{menu.Items.Length}, expected={expectedCount}");
-        var expected = new Dictionary<string, (bool Checked, string Symbol)>(StringComparer.Ordinal);
+        // 第三项为右端仅数字张数：排序方式与排序方向不显示，星级条件按就绪态与共享计数取数字。
+        var expected = new Dictionary<string, (bool Checked, string Symbol, string? Badge)>(StringComparer.Ordinal);
         void AddSort()
         {
             foreach (var option in filter.SortModes)
-                expected[option.DisplayName] = (filter.SortMode == (SortMode)option.Value, AppleSymbolNames.Filter.ForSortMode((SortMode)option.Value));
+                expected[option.DisplayName] = (filter.SortMode == (SortMode)option.Value, AppleSymbolNames.Filter.ForSortMode((SortMode)option.Value), null);
         }
         void AddOrder()
         {
             foreach (var option in filter.SortOrders)
-                expected[option.DisplayName] = (filter.SortOrder == (SortOrder)option.Value, AppleSymbolNames.Filter.ForSortOrder((SortOrder)option.Value));
+                expected[option.DisplayName] = (filter.SortOrder == (SortOrder)option.Value, AppleSymbolNames.Filter.ForSortOrder((SortOrder)option.Value), null);
         }
         void AddRating()
         {
             foreach (var option in filter.RatingFilters)
-                expected[option.DisplayName] = (filter.IsRatingFilterSelected(option.Key), AppleSymbolNames.Filter.ForRatingFilter(option.Key));
+            {
+                int? count = filter.GetDisplayRatingFilterCount(option.Key);
+                expected[option.DisplayName] = (filter.IsRatingFilterSelected(option.Key),
+                    AppleSymbolNames.Filter.ForRatingFilter(option.Key),
+                    count?.ToString(CultureInfo.InvariantCulture));
+            }
         }
         if (capsule) { AddSort(); AddOrder(); AddRating(); }
         else if (group == 0) AddSort();
@@ -772,6 +782,19 @@ internal static class NativeFilmstripAcceptance
                 throw new InvalidOperationException($"筛选菜单选项被误禁用：{item.Title}");
             if (!ReferenceEquals(item.Image, MacSymbols.Get(wanted.Symbol)))
                 throw new InvalidOperationException($"筛选菜单图标不是共享符号：{item.Title}");
+            var badge = item.Badge;
+            if (wanted.Badge is null)
+            {
+                if (badge is not null)
+                    throw new InvalidOperationException($"筛选菜单选项不应显示张数：{item.Title}, badge={badge.StringValue}");
+                continue;
+            }
+            if (badge is null)
+                throw new InvalidOperationException($"星级条件缺少张数（星级就绪={filter.AreRatingsLoaded}）：{item.Title}");
+            // 只允许纯数字：不带「张」、不用千分位或空格，0 照常显示。
+            string shown = badge.StringValue ?? string.Empty;
+            if (shown != wanted.Badge || shown.Length == 0 || shown.Any(character => !char.IsAsciiDigit(character)))
+                throw new InvalidOperationException($"星级条件张数不是纯数字：{item.Title}, badge={shown}, expected={wanted.Badge}");
         }
         if (visible != expected.Count)
             throw new InvalidOperationException($"筛选菜单可见选项数错误：{visible}, expected={expected.Count}");
