@@ -105,7 +105,7 @@ internal sealed class AndroidFilterBar : FrameLayout
             foreach (var row in _dropdownRows)
                 rows.Add(new FilterMenuRowForChecks(row.Label, row.Kind.ToString(), row.IsSelected(),
                     row.Row.Marked, $"fluent {row.IconId}", row.Row.CountTextForChecks,
-                    row.Row.IsCountLoadingForChecks));
+                    row.Row.CountIconForChecks, row.Row.IsCountLoadingForChecks));
             return rows;
         }
     }
@@ -405,10 +405,13 @@ internal sealed class AndroidFilterBar : FrameLayout
     private sealed record FilterSelection(FilterMenu Kind, string? Key, string Label, string IconId,
         AndroidGlassMenu.Row Row, Func<bool> IsSelected);
 
-    /// <summary>筛选下拉行状态（验收用）；计数为空表示该行不显示条件张数。</summary>
+    /// <summary>
+    /// 筛选下拉行状态（验收用）；计数文案为空表示该行不显示数字，
+    /// 未就绪时 <paramref name="CountIcon"/> 给出占位的三点图标字形。
+    /// </summary>
     internal readonly record struct FilterMenuRowForChecks(
         string Label, string Group, bool Selected, bool Marked, string IconDescription,
-        string? CountText, bool CountLoading);
+        string? CountText, string? CountIcon, bool CountLoading);
 
     /// <summary>注销玻璃锚点并释放视图资源。</summary>
     /// <param name="disposing">是否释放托管资源。</param>

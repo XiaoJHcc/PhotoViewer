@@ -44,6 +44,17 @@ internal sealed class AndroidGlyphView : View
     /// <summary>图标槽边长（px，验收读取）。</summary>
     internal int SlotPx => _slot;
 
+    /// <summary>给字形画笔挂上受控着色器（流光等效果）；传 null 清除。</summary>
+    /// <param name="shader">着色器，null 表示回到纯色绘制。</param>
+    internal void SetPaintShader(Shader? shader)
+    {
+        _paint.SetShader(shader);
+        Invalidate();
+    }
+
+    /// <summary>着色器矩阵或进度变化后重绘字形。</summary>
+    internal void InvalidateGlyph() => Invalidate();
+
     /// <summary>按图标槽给定固有尺寸，容器可按更宽的行几何拉伸而不影响字形的中心落位。</summary>
     /// <param name="widthMeasureSpec">宽约束。</param>
     /// <param name="heightMeasureSpec">高约束。</param>

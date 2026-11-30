@@ -196,6 +196,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 AddView(_count, new LayoutParams(WrapContent, WrapContent)
                 {
                     MarginStart = Px(DesignTokens.MenuCountGap),
+                    MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
                 });
             }
             ApplyCheck();
@@ -214,7 +215,9 @@ internal sealed class AndroidGlassMenu : LinearLayout
         }
 
         internal string? CountTextForChecks
-            => _count.Visibility == ViewStates.Visible ? _count.Text : null;
+            => _count.Visibility == ViewStates.Visible ? _count.VisibleTextForChecks : null;
+        internal string? CountIconForChecks
+            => _count.Visibility == ViewStates.Visible ? _count.LoadingIconForChecks : null;
         internal bool IsCountLoadingForChecks
             => _count.Visibility == ViewStates.Visible && _count.LoadingForChecks;
 
@@ -272,14 +275,16 @@ internal sealed class AndroidGlassMenu : LinearLayout
         private int Px(double dp) => AndroidUiTheme.DpPx(this, dp);
 
         /// <summary>
-        /// FILTER-04：菜单行末尾的弱化条件张数；未就绪时显示三个点，并由线性渐变的亮带扫过。
+        /// FILTER-04：菜单行末尾的弱化条件张数；未就绪时在数字位置显示 Fluent 三点图标，并由线性渐变的亮带扫过。
         /// 动画只在已附加且系统允许动画时运行，离窗、切回数字或释放时同步取消并清除着色器。
         /// </summary>
-        private sealed class CountBadgeView : TextView
+        private sealed class CountBadgeView : FrameLayout
         {
             private static readonly int BaseColor = AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut).ToArgb();
             private static readonly int ShimmerHighlightColor = Color.Argb(0xE6, 255, 255, 255)!.ToArgb();
 
+            private readonly TextView _text;
+            private readonly AndroidGlyphView _icon;
             private ValueAnimator? _animator;
             private LinearGradient? _shader;
             private Matrix? _shaderMatrix;
@@ -291,16 +296,29 @@ internal sealed class AndroidGlassMenu : LinearLayout
 
             internal CountBadgeView(Context context) : base(context)
             {
-                SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid);
-                SetTextColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
-                FontFeatureSettings = "tnum";
-                SetSingleLine(true);
-                Gravity = GravityFlags.End | GravityFlags.CenterVertical;
                 ImportantForAccessibility = ImportantForAccessibility.No;
+                _text = new TextView(context) { ImportantForAccessibility = ImportantForAccessibility.No };
+                _text.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid);
+                _text.SetTextColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
+                _text.FontFeatureSettings = "tnum";
+                _text.SetSingleLine(true);
+                _text.Gravity = GravityFlags.End | GravityFlags.CenterVertical;
+                _text.Visibility = ViewStates.Gone;
+                AddView(_text, new LayoutParams(WrapContent, WrapContent));
+                _icon = new AndroidGlyphView(context, AndroidIcons.More, DesignTokens.MenuCountFontSizeAndroid,
+                    AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
+                _icon.Visibility = ViewStates.Gone;
+                AddView(_icon, new LayoutParams(_icon.SlotPx, _icon.SlotPx));
                 Visibility = ViewStates.Gone;
             }
 
             internal bool LoadingForChecks => _loading;
+
+            internal string? VisibleTextForChecks
+                => _text.Visibility == ViewStates.Visible ? _text.Text : null;
+
+            internal string? LoadingIconForChecks
+                => _loading && _icon.Visibility == ViewStates.Visible ? _icon.Symbol : null;
 
             internal void SetState(int? count, bool loading)
             {
@@ -308,7 +326,9 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 if (loading)
                 {
                     _loading = true;
-                    Text = "...";
+                    _text.Text = string.Empty;
+                    _text.Visibility = ViewStates.Gone;
+                    _icon.Visibility = ViewStates.Visible;
                     Visibility = ViewStates.Visible;
                     StartShimmer();
                     return;
@@ -316,14 +336,17 @@ internal sealed class AndroidGlassMenu : LinearLayout
 
                 _loading = false;
                 StopShimmer();
+                _icon.Visibility = ViewStates.Gone;
                 if (count.HasValue)
                 {
-                    Text = count.Value.ToString(CultureInfo.InvariantCulture);
+                    _text.Text = count.Value.ToString(CultureInfo.InvariantCulture);
+                    _text.Visibility = ViewStates.Visible;
                     Visibility = ViewStates.Visible;
                 }
                 else
                 {
-                    Text = string.Empty;
+                    _text.Text = string.Empty;
+                    _text.Visibility = ViewStates.Gone;
                     Visibility = ViewStates.Gone;
                 }
             }
@@ -347,7 +370,6 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 base.OnSizeChanged(w, h, oldw, oldh);
                 if (!_loading || _animator == null) return;
                 UpdateShader();
-                Invalidate();
             }
 
             protected override void Dispose(bool disposing)
@@ -379,7 +401,6 @@ internal sealed class AndroidGlassMenu : LinearLayout
                     if (!ReferenceEquals(_animator, animator)) return;
                     _progress = args.Animation?.AnimatedFraction ?? 0f;
                     UpdateShader();
-                    Invalidate();
                 };
                 _animator = animator;
                 UpdateShader();
@@ -410,7 +431,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
                     _shader = new LinearGradient(-band, 0f, band, 0f,
                         [BaseColor, ShimmerHighlightColor, BaseColor], [0f, 0.5f, 1f],
                         Shader.TileMode.Clamp!);
-                    Paint?.SetShader(_shader);
+                    _icon.SetPaintShader(_shader);
                     previous?.Dispose();
                 }
 
@@ -418,18 +439,19 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 float center = -band + (width + 2f * band) * Math.Clamp(_progress, 0f, 1f);
                 _shaderMatrix.SetTranslate(center, 0f);
                 _shader.SetLocalMatrix(_shaderMatrix);
+                _icon.InvalidateGlyph();
             }
 
             private void ClearShader(bool invalidate = true)
             {
-                Paint?.SetShader(null);
+                _icon.SetPaintShader(null);
                 _shader?.Dispose();
                 _shader = null;
                 _shaderMatrix?.Dispose();
                 _shaderMatrix = null;
                 _shaderWidth = 0f;
                 _progress = 0f;
-                if (invalidate && !_disposed) Invalidate();
+                if (invalidate && !_disposed) _icon.InvalidateGlyph();
             }
 
             private bool AnimatorsEnabled()

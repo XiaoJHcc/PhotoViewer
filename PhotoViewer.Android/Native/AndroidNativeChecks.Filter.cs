@@ -40,6 +40,7 @@ internal static partial class AndroidNativeChecks
             + $"row={main.IsRowLayout} phone={filter.IsPhone}");
 
         await RunStepAsync("filter 默认排序", CheckFilterDefaultsAsync);
+        await RunStepAsync("filter 星级未就绪占位", CheckCountPlaceholderAsync);
         await RunStepAsync("filter 分组菜单", CheckGroupedMenuAsync);
         await RunStepAsync("filter 入窗弹层", CheckInWindowPopupAsync);
         await RunStepAsync("filter 点外不穿透", CheckOutsideTapAsync);
@@ -78,6 +79,49 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
+    /// FILTER-04：条件张数未就绪时用 Fluent 三点图标占位并真实绘制出来，不出现文本省略号；
+    /// 就绪后同一位置回填数字并隐藏图标。用真实行视图构造加载态，断言不受后台统计完成时机影响。
+    /// </summary>
+    private static Task CheckCountPlaceholderAsync()
+    {
+        var activity = _activity!;
+        using var row = new AndroidGlassMenu.Row(activity, "三星", AndroidIcons.Star, false, () => { },
+            count: null, countLoading: true);
+        row.Build(compact: false);
+        int width = AndroidUiTheme.DpPx(row, DesignTokens.MenuAndroidWidth - 2 * DesignTokens.MenuAndroidPadding);
+        row.Measure(global::Android.Views.View.MeasureSpec.MakeMeasureSpec(width,
+                global::Android.Views.MeasureSpecMode.Exactly),
+            global::Android.Views.View.MeasureSpec.MakeMeasureSpec(0,
+                global::Android.Views.MeasureSpecMode.Unspecified));
+        row.Layout(0, 0, width, row.MeasuredHeight);
+        var badge = row.GetChildAt(row.ChildCount - 1);
+        int badgeWidth = badge?.Width ?? 0, badgeHeight = badge?.Height ?? 0;
+        bool iconOnly = row.IsCountLoadingForChecks && row.CountTextForChecks == null
+            && row.CountIconForChecks == AndroidIcons.More && badgeWidth > 0 && badgeHeight > 0;
+
+        int ink = 0;
+        using (var bitmap = Bitmap.CreateBitmap(Math.Max(1, badgeWidth), Math.Max(1, badgeHeight),
+            Bitmap.Config.Argb8888!)!)
+        using (var canvas = new Canvas(bitmap))
+        {
+            if (badge != null) canvas.Translate(-badge.Left, -badge.Top);
+            row.Draw(canvas);
+            for (int y = 0; y < bitmap.Height; y++)
+                for (int x = 0; x < bitmap.Width; x++)
+                    if ((bitmap.GetPixel(x, y) >> 24) > 0) ink++;
+        }
+        Check("filter 星级未就绪显示三点图标", iconOnly && ink > 0,
+            $"iconOnly={iconOnly} glyph={row.CountIconForChecks ?? "无"} text={row.CountTextForChecks ?? "无"} "
+            + $"badge={badgeWidth}x{badgeHeight} ink={ink}");
+
+        row.SetCount(12, loading: false);
+        Check("filter 星级就绪回填数字并隐藏图标",
+            !row.IsCountLoadingForChecks && row.CountTextForChecks == "12" && row.CountIconForChecks == null,
+            $"text={row.CountTextForChecks ?? "无"} icon={row.CountIconForChecks ?? "无"}");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// FILTER-03/FILTER-08：真实行连续多选、外部状态就地更新、全部重置与取消最后条件回到全部；
     /// 全程同一个窗口内面板实例，不重开也不重建行。同时核对每行语义图标与分组。
     /// </summary>
@@ -107,7 +151,8 @@ internal static partial class AndroidNativeChecks
             $"rows={rows.Count} sort={sortRows} order={orderRows} rating={ratingRows} "
             + $"icons={rows.Count(row => row.IconDescription.Length > 0)} glyphs={string.Join("|", rows.Select(row => row.IconDescription))}");
 
-        // FILTER-04：只有星级 9 项带尾随张数；未就绪显示「...」，就绪时与共享显示口径逐项一致。
+        // FILTER-04：只有星级 9 项带尾随张数；未就绪在数字位置显示 Fluent 三点图标而非文本省略号，
+        // 就绪时与共享显示口径逐项一致。
         var ratingRowsInOrder = rows.Where(row => row.Group == "Rating").ToArray();
         bool ratingCountsMatch = ratingRowsInOrder.Length == bar.RatingFilters.Count;
         string countsDetail = string.Empty;
@@ -117,20 +162,34 @@ internal static partial class AndroidNativeChecks
             {
                 string key = bar.RatingFilters[index].Key;
                 bool loading = bar.IsRatingFilterCountLoading(key);
-                string expected = loading ? "..." : bar.GetDisplayRatingFilterCount(key)?.ToString() ?? string.Empty;
+                string? expected = loading ? null : bar.GetDisplayRatingFilterCount(key)?.ToString() ?? string.Empty;
                 var row = ratingRowsInOrder[index];
-                bool matches = row.CountLoading == loading && row.CountText == expected;
+                bool matches = row.CountLoading == loading && (loading
+                    ? row.CountText == null && row.CountIcon == AndroidIcons.More
+                    : row.CountText == expected && row.CountIcon == null);
                 if (!matches && countsDetail.Length == 0)
-                    countsDetail = $"{row.Label}:{row.CountText}/{row.CountLoading} expected={expected}/{loading}";
+                    countsDetail = $"{row.Label}:{row.CountText}/{row.CountIcon}/{row.CountLoading} "
+                        + $"expected={(loading ? "三点图标" : expected)}/{loading}";
                 ratingCountsMatch &= matches;
             }
         }
         bool onlyRatingRowsHaveCounts = rows.Where(row => row.Group != "Rating")
-            .All(row => row.CountText == null && !row.CountLoading);
+            .All(row => row.CountText == null && row.CountIcon == null && !row.CountLoading);
         Check("filter 星级菜单条件张数与就绪态",
             ratingCountsMatch && onlyRatingRowsHaveCounts,
             $"match={ratingCountsMatch} onlyRating={onlyRatingRowsHaveCounts} loaded={bar.AreRatingsLoaded} "
-            + $"detail={countsDetail} counts={string.Join("|", ratingRowsInOrder.Select(row => $"{row.Label}={row.CountText}"))}");
+            + $"detail={countsDetail} counts={string.Join("|", ratingRowsInOrder.Select(row => $"{row.Label}={row.CountText ?? row.CountIcon}"))}");
+
+        // FILTER-04：条件张数距行右缘 12dp（行内右留白 4dp + 末端留白 8dp）。
+        var countedRow = FindMenuRowView(filter.DropdownContentViewForChecks, "三星") as AndroidGlassMenu.Row;
+        var badge = countedRow is { ChildCount: > 0 } ? countedRow.GetChildAt(countedRow.ChildCount - 1) : null;
+        double density = AndroidUiTheme.Density(root.Context!);
+        double trailingDp = countedRow != null && badge is { Width: > 0 }
+            ? (countedRow.Width - badge.Right) / density : -1;
+        Check("filter 星级计数距行右缘 12dp",
+            trailingDp > 0 && Math.Abs(trailingDp - 12) <= 0.6,
+            $"trailing={trailingDp:0.##}dp row={countedRow?.Width} badge={badge?.Left},{badge?.Right} "
+            + $"density={density:0.###}");
         var all = FindFilterRow(filter, "全部");
         Check("filter 菜单初始勾选全部",
             all.HasValue && all.Value.Selected && all.Value.Marked,
@@ -207,7 +266,7 @@ internal static partial class AndroidNativeChecks
     private static string Describe(AndroidFilterBar.FilterMenuRowForChecks? row)
         => row.HasValue
             ? $"{row.Value.Label}:selected={row.Value.Selected},marked={row.Value.Marked},"
-                + $"icon={row.Value.IconDescription},count={row.Value.CountText ?? "无"}/"
+                + $"icon={row.Value.IconDescription},count={row.Value.CountText ?? row.Value.CountIcon ?? "无"}/"
                 + $"{row.Value.CountLoading}"
             : "缺失";
 

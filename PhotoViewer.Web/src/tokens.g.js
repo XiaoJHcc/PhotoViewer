@@ -269,6 +269,7 @@ const tokens = Object.freeze({
     "menu.check.size": 16,
     "menu.count.fontSize": 12,
     "menu.count.gap": 16,
+    "menu.count.trailingInset": 12,
     "menu.icon.fontSize": 13,
     "menu.icon.gap": 10,
     "menu.icon.size": 16,

@@ -551,6 +551,8 @@ public static class DesignTokens
     public const double MenuCountFontSizeAndroid = 14.0;
     /// <summary>menu.count.gap（pt） FILTER-04：自绘筛选菜单项文案与右对齐条件张数的最小间距。</summary>
     public const double MenuCountGap = 16.0;
+    /// <summary>menu.count.trailingInset（pt） FILTER-04：自绘筛选菜单数字或加载图标右缘与行右缘的基本留白。</summary>
+    public const double MenuCountTrailingInset = 12.0;
     /// <summary>menu.icon.fontSize（pt） MENU-03：自绘菜单命令图标字号。</summary>
     public const double MenuIconFontSize = 13.0;
     /// <summary>menu.icon.gap（pt） MENU-03：自绘菜单命令图标与文本的间距。</summary>
