@@ -22,7 +22,7 @@ internal static class AndroidUiTheme
     /// <summary>主屏按钮常态底材（TOOLBAR-10）：白色染色按 <c>shell.glass.button.tint.opacity@android</c> 叠色，不降低内容不透明度。</summary>
     internal static readonly Color GlassButtonFill = Layer(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityAndroid);
     /// <summary>
-    /// 带衬底 EXIF 块叠在照片层模糊上的深灰色层（SHELL-12@android）：
+    /// 宽形态上下布局控制栏 EXIF 块叠在照片层模糊上的深灰色层（SHELL-12@android）：
     /// <c>color.toolbar.block.background</c> 按 <c>shell.glass.android.exif.tint.opacity@android</c> 降低不透明度；
     /// API 24–30 不取样，仍用不透明正式色层。
     /// </summary>

@@ -1122,6 +1122,9 @@ internal static class iOSNativeFormCheck
                     $"{scope} 竖屏 EXIF 块宽 {slots.Exif.Width:0.#} 超过固有宽 {intrinsic.Width:0.#}");
             if (block.Background.Hidden)
                 throw new InvalidOperationException($"{scope} 竖屏 EXIF 块缺少模糊衬底");
+            if (block.BackgroundStyleForChecks != UIBlurEffectStyle.SystemMaterialDark)
+                throw new InvalidOperationException(
+                    $"{scope} 竖屏 EXIF 块模糊样式 {block.BackgroundStyleForChecks} 与栏位背景不一致");
             if (Math.Abs((double)block.Layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Tolerance)
                 throw new InvalidOperationException($"{scope} 竖屏 EXIF 块圆角 {block.Layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
         }

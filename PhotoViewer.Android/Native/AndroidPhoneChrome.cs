@@ -1318,9 +1318,9 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
 /// <summary>
 /// EXIF 摘要块（TOOLBAR-05）：项目、内边距与整项裁剪取共享 <see cref="ExifBlockGeometry"/>；
 /// 横排为带衬底的块，竖排无衬底变体直接放在栏背景上，容器宽度为项目固有宽、文字在容器内尾部截断。
-/// 衬底按平台分级：API 31 及以上取共享照片层真模糊再叠 <c>color.toolbar.block.background</c> ×
-/// <c>shell.glass.android.exif.tint.opacity@android</c>（圆角由本视图画布裁出）；API 24–30 保留
-/// <c>color.toolbar.block.background</c> 的不透明圆角衬底。无衬底变体始终完全透明、不取样。
+/// 衬底按平台分级：API 31 及以上取共享照片层真模糊，手机竖屏完整复用栏底配方，其他横排块叠
+/// <c>color.toolbar.block.background</c> × <c>shell.glass.android.exif.tint.opacity@android</c>；
+/// API 24–30 铺对应正式色层（圆角由本视图画布裁出）。无衬底变体始终完全透明、不取样。
 /// 整块只有一个点按目标并直达 EXIF 详情（TOOLBAR-06）。
 /// </summary>
 internal sealed class AndroidExifBlock : View
@@ -1333,6 +1333,7 @@ internal sealed class AndroidExifBlock : View
     private readonly int[] _location = new int[2];
     private readonly Path _materialClip = new();
     private readonly RectF _materialBounds = new();
+    private readonly Color _materialTint;
     private IReadOnlyList<ExifDisplayEntry> _items = Array.Empty<ExifDisplayEntry>();
     private int _visibleCount;
     private bool _horizontal = true;
@@ -1344,17 +1345,22 @@ internal sealed class AndroidExifBlock : View
     /// <summary>建 EXIF 块。</summary>
     /// <param name="context">宿主上下文。</param>
     /// <param name="material">共享照片层材质；null 表示不取样，只用正式色层（检查路径）。</param>
-    public AndroidExifBlock(Context context, AndroidPhotoMaterial? material = null) : base(context)
+    /// <param name="useBarMaterial">是否完整复用栏位背景的 gamma 与色层。</param>
+    public AndroidExifBlock(Context context, AndroidPhotoMaterial? material = null, bool useBarMaterial = false) : base(context)
     {
         _material = material;
-        _materialConsumer = material?.CreateConsumer();
+        UsesBarMaterialForChecks = useBarMaterial;
+        _materialTint = useBarMaterial ? AndroidUiTheme.BarOverlay : AndroidUiTheme.ExifGlassTint;
+        _materialConsumer = material?.CreateConsumer(useBarMaterial ? material.BarToneGamma : 1f);
         _labelPaint = AndroidUiTheme.TextPaint(context, DesignTokens.ToolbarExifLabelFontSize, AndroidUiTheme.TextSecondary);
         _valuePaint = AndroidUiTheme.TextPaint(context, DesignTokens.ToolbarExifValueFontSize, AndroidUiTheme.TextPrimary, bold: true);
         var shape = new ShapeAppearanceModel.Builder()
             .SetAllCornerSizes((float)AndroidUiTheme.Dp(context, DesignTokens.ToolbarExifCornerRadius))
             .Build();
         _backdrop = new MaterialShapeDrawable(shape);
-        _backdrop.FillColor = ColorStateList.ValueOf(AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground));
+        _backdrop.FillColor = ColorStateList.ValueOf(useBarMaterial
+            ? AndroidUiTheme.BarOverlay
+            : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground));
         Clickable = true;
         Focusable = true;
         ContentDescription = "EXIF 详情";
@@ -1364,14 +1370,19 @@ internal sealed class AndroidExifBlock : View
     /// <summary>当前显示的 EXIF 项（验收读取）。</summary>
     internal IReadOnlyList<ExifDisplayEntry> Items => _items;
 
-    /// <summary>衬底颜色（验收读取；无衬底变体仍返回令牌值，绘制由视图背景决定）。</summary>
-    internal Color BackdropColorForChecks => AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground);
+    /// <summary>是否完整复用栏位背景材质（验收读取）。</summary>
+    internal bool UsesBarMaterialForChecks { get; }
+
+    /// <summary>衬底颜色（验收读取；无衬底变体仍返回对应色层，绘制由视图背景决定）。</summary>
+    internal Color BackdropColorForChecks => UsesBarMaterialForChecks
+        ? AndroidUiTheme.BarOverlay
+        : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground);
 
     /// <summary>是否使用衬底（验收读取）。</summary>
     internal bool HasBackdropForChecks => !_bare;
 
-    /// <summary>叠在照片层模糊上的深灰色层（验收读取；API 24–30 不取样，改用不透明色层）。</summary>
-    internal Color MaterialTintForChecks => AndroidUiTheme.ExifGlassTint;
+    /// <summary>叠在照片层模糊上的色层（验收读取）。</summary>
+    internal Color MaterialTintForChecks => _materialTint;
 
     /// <summary>本视图是否走真实照片层材质（验收读取；无衬底变体与 API 24–30 恒为 false）。</summary>
     internal bool UsesPhotoMaterialForChecks => !_bare && _materialConsumer is not null;
@@ -1469,7 +1480,7 @@ internal sealed class AndroidExifBlock : View
         {
             canvas.ClipPath(_materialClip);
             _materialConsumer?.Draw(canvas, BackdropDrawContext.ForView(this, _location));
-            canvas.DrawColor(AndroidUiTheme.ExifGlassTint);
+            canvas.DrawColor(_materialTint);
         }
         finally
         {

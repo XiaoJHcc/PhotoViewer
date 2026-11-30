@@ -30,6 +30,8 @@ export function mountExifBar(initialHost) {
         block.hidden = false;
         block.classList.toggle("is-bare", exif.variant === "bare");
         block.classList.toggle("is-block", exif.variant === "block");
+        block.classList.toggle("is-phone-portrait",
+            state.layout.form === "phone" && state.layout.orientation === "portrait");
         place(block, exif.frame);
         while (items.length < exif.items.length) {
             const item = createItem();

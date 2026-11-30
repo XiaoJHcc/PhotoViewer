@@ -15,6 +15,11 @@
     overflow: hidden;
 }
 
+/* 手机竖屏顶行与栏底共用背景色和模糊。 */
+.pv-control-exif-block.is-phone-portrait {
+    background: var(--pv-glass-background);
+}
+
 /* 无衬底变体：没有模糊衬底与块内边距，只剩项目与项距。 */
 .pv-control-exif-block.is-bare {
     background: transparent;

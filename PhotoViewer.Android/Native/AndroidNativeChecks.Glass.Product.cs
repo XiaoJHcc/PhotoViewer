@@ -122,7 +122,7 @@ internal static partial class AndroidNativeChecks
                 ? DesignTokens.ShellGlassAndroidBarToneGamma
                 : 1);
 
-    /// <summary>带衬底 EXIF 的色层（<c>color.toolbar.block.background</c> × <c>shell.glass.android.exif.tint.opacity@android</c>）。</summary>
+    /// <summary>宽形态控制栏 EXIF 的色层（<c>color.toolbar.block.background</c> × <c>shell.glass.android.exif.tint.opacity@android</c>）。</summary>
     private static GlassTint GlassExifTint()
         => GlassTintOf(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
 
@@ -775,16 +775,23 @@ internal static partial class AndroidNativeChecks
             ("手机EXIF", root.PhoneExif),
             ("控制栏EXIF", root.ControlBar.ExifBlock),
         };
-        var expectedTint = TokenLayer(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
-        var expectedBackdrop = AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground);
         bool anyVisible = false;
         foreach (var (name, block) in candidates)
         {
             if (block.Visibility != ViewStates.Visible || block.Width < 1 || block.Height < 1) continue;
             anyVisible = true;
-            Check($"glass 产品 {name} 衬底颜色与 tint 取令牌",
-                block.BackdropColorForChecks == expectedBackdrop && block.MaterialTintForChecks == expectedTint,
-                $"底色={block.BackdropColorForChecks} 期望={expectedBackdrop} tint={block.MaterialTintForChecks} 期望={expectedTint}");
+            bool useBarMaterial = ReferenceEquals(block, root.PhoneExif);
+            var expectedTint = useBarMaterial
+                ? ExpectedBarOverlay()
+                : TokenLayer(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
+            var expectedBackdrop = useBarMaterial
+                ? AndroidUiTheme.BarOverlay
+                : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground);
+            Check($"glass 产品 {name} 衬底颜色与 tint 取对应栏位令牌",
+                block.UsesBarMaterialForChecks == useBarMaterial
+                    && block.BackdropColorForChecks == expectedBackdrop && block.MaterialTintForChecks == expectedTint,
+                $"栏材质={block.UsesBarMaterialForChecks} 期望={useBarMaterial} "
+                    + $"底色={block.BackdropColorForChecks} 期望={expectedBackdrop} tint={block.MaterialTintForChecks} 期望={expectedTint}");
             if (!block.HasBackdropForChecks)
             {
                 bool bareOk = !block.UsesPhotoMaterialForChecks && block.BackdropSourceForChecks == null
@@ -807,7 +814,7 @@ internal static partial class AndroidNativeChecks
             }
             else
             {
-                Check($"glass 产品 {name} 低版本保留不透明正式色层",
+                Check($"glass 产品 {name} 低版本保留对应正式色层",
                     !block.UsesPhotoMaterialForChecks && block.Background != null,
                     $"取样={block.UsesPhotoMaterialForChecks} Background={(block.Background == null ? "null" : "非空")}");
             }
@@ -1153,8 +1160,8 @@ internal static partial class AndroidNativeChecks
             int imageWidth = window.Width() + GlassProductPatternMargin;
             int imageHeight = window.Height() + GlassProductPatternMargin;
             int offsetX = (imageWidth - window.Width()) / 2;
-            // 亮度门槛同样由「color.toolbar.block.background × exif.tint.opacity」的 alpha 与 RGB 推导。
-            var tint = GlassExifTint();
+            // 亮度门槛由被测块实际使用的栏底色层或 EXIF 色层推导。
+            var tint = target.Block.UsesBarMaterialForChecks ? GlassBarOverlayTint() : GlassExifTint();
             double whiteTarget = tint.Over(255);
             double blackTarget = tint.Over(0);
             double brightMin = whiteTarget - GlassProductLumaTolerance;
@@ -1178,7 +1185,7 @@ internal static partial class AndroidNativeChecks
                     && bright.Mean - dark.Mean >= deltaMin,
                 $"黑底={dark.Describe()} 白底={bright.Describe()}"
                     + $" 门槛 暗≤{darkMax:F1} 亮≥{brightMin:F1} Δ≥{deltaMin:F1}"
-                    + $"（color.toolbar.block.background × {DesignTokens.ShellGlassAndroidExifTintOpacity} 之后，"
+                    + $"（{(target.Block.UsesBarMaterialForChecks ? "栏底色层" : "EXIF 色层")}，"
                     + $"透射率 {tint.Transmission:F2}）");
 
             // 满窗 50% 灰（sRGB 128）：与栏底同一套令牌推导，供 SHELL-12 三色校准取实测读数。

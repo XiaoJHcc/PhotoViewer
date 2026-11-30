@@ -2984,6 +2984,12 @@ const CHECKS = [
             const topBlock = h.dom(".pv-control-exif-block");
             h.assert(topBlock.closest(".pv-exif-layer"), "手机竖屏顶行 EXIF 未回到全窗层");
             h.assert(topBlock.closest(".pv-control-document") === null, "手机竖屏 EXIF 误入控制文档");
+            const barStyle = getComputedStyle(h.dom(".pv-substrate"));
+            const exifStyle = getComputedStyle(topBlock);
+            h.assert(exifStyle.backgroundColor === barStyle.backgroundColor,
+                `手机竖屏 EXIF 背景色 ${exifStyle.backgroundColor} ≠ 栏底 ${barStyle.backgroundColor}`);
+            h.assert(exifStyle.backdropFilter === barStyle.backdropFilter,
+                `手机竖屏 EXIF 模糊 ${exifStyle.backdropFilter} ≠ 栏底 ${barStyle.backdropFilter}`);
             shell.setSafeArea(null);
         },
     },

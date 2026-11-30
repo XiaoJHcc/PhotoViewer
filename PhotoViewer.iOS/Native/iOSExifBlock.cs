@@ -6,7 +6,7 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// EXIF 信息块（TOOLBAR-05 / TOOLBAR-06）：系统深色薄材质衬底的圆角块，块内按设置顺序排 EXIF 项，
+/// EXIF 信息块（TOOLBAR-05 / TOOLBAR-06）：系统深色材质衬底的圆角块，块内按设置顺序排 EXIF 项，
 /// 每项上标签（次要色）下数值（半粗主色），居中尾部截断。横排时块高取玻璃按钮边长、项目自左向右排；
 /// 竖排时块宽为项目宽加两侧内边距、项目自上而下排。整块只有一个点按目标并直达 EXIF 详情，
 /// 读屏也只暴露一个按钮元素，值为各项「名称 值」的串联。
@@ -29,12 +29,16 @@ internal sealed class iOSExifBlock : UIView
     private int _visibleCount = int.MaxValue;
 
     /// <summary>建立深色模糊衬底、圆角裁切与整块点按识别器。</summary>
-    internal iOSExifBlock() : base(CGRect.Empty)
+    /// <param name="useBarMaterial">是否使用与栏位背景相同的系统材质。</param>
+    internal iOSExifBlock(bool useBarMaterial = false) : base(CGRect.Empty)
     {
         BackgroundColor = UIColor.Clear;
+        BackgroundStyleForChecks = useBarMaterial
+            ? UIBlurEffectStyle.SystemMaterialDark
+            : UIBlurEffectStyle.SystemThinMaterialDark;
         _labelFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifLabelFontSize)!;
         _valueFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifValueFontSize, UIFontWeight.Semibold)!;
-        _background = new UIVisualEffectView(UIBlurEffect.FromStyle(UIBlurEffectStyle.SystemThinMaterialDark));
+        _background = new UIVisualEffectView(UIBlurEffect.FromStyle(BackgroundStyleForChecks));
         AddSubview(_background);
         Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
         ClipsToBounds = true;
@@ -98,6 +102,9 @@ internal sealed class iOSExifBlock : UIView
 
     /// <summary>深色模糊衬底视图（验收核对材质）。</summary>
     internal UIVisualEffectView Background => _background;
+
+    /// <summary>衬底的系统模糊样式（验收核对与栏位材质一致）。</summary>
+    internal UIBlurEffectStyle BackgroundStyleForChecks { get; }
 
     /// <summary>点按路径：识别器与验收共用同一入口，直达 EXIF 详情。</summary>
     internal void Tap() => Tapped?.Invoke();

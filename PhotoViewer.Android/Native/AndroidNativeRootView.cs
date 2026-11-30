@@ -359,7 +359,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _phoneRating.Visibility = ViewStates.Gone;
         _sceneLayer.AddView(_phoneRating);
         _glassLayer.Register(_phoneRating);
-        _phoneExif = new AndroidExifBlock(activity, _photoMaterial);
+        _phoneExif = new AndroidExifBlock(activity, _photoMaterial, useBarMaterial: true);
         _phoneExif.ExifActivated += ShowExifTools;
         _phoneExif.Visibility = ViewStates.Gone;
         _sceneLayer.AddView(_phoneExif);

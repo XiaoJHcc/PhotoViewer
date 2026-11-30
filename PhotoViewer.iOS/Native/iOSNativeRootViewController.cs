@@ -1408,7 +1408,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _phoneCommands = new iOSPhoneCommandGroup { SegmentLength = DesignTokens.ShellPhoneCommandSize };
 
         _phoneRating = new iOSRatingControl();
-        _phoneExif = new iOSExifBlock { Tapped = ShowExifTools };
+        _phoneExif = new iOSExifBlock(useBarMaterial: true) { Tapped = ShowExifTools };
 
         // 全部玻璃控件放进同一个玻璃容器：同一取样区域渲染，按压放大时与相邻玻璃按系统液态效果融合。
         // EXIF 块是模糊材质，不进玻璃容器。

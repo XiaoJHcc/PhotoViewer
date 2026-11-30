@@ -19,8 +19,8 @@ namespace PhotoViewer.Android.Native;
 /// <para>
 /// 每个绘制视图通过 <see cref="CreateConsumer"/> 持有自己的 <see cref="Consumer"/>：一份
 /// <see cref="BackdropEffectScope"/>、一份效果快照与一张按本视图 <c>context</c> 尺寸录制的离屏效果层。
-/// 栏底消费者另应用统一 sRGB gamma，EXIF 使用默认线性响应；效果快照按本视图的密度与
-/// <c>WidthPx / HeightPx</c> 求值，不能用源层录制尺寸。同一源层上的不同控件因此各有本地取样结果，
+/// 栏底与手机竖屏 EXIF 消费者应用统一 sRGB gamma，宽形态控制栏 EXIF 使用默认线性响应；
+/// 效果快照按本视图的密度与 <c>WidthPx / HeightPx</c> 求值，不能用源层录制尺寸。同一源层上的不同控件因此各有本地取样结果，
 /// 不会在同一帧互相覆盖。
 /// </para>
 /// <para>
@@ -85,7 +85,7 @@ internal sealed class AndroidPhotoMaterial
     /// 为每个取样视图创建一个消费者：独立的 scope、效果快照与离屏效果层。
     /// API 24–30 返回 <c>null</c>。视图销毁时必须 <see cref="Consumer.Dispose"/>。
     /// </summary>
-    /// <param name="gamma">取样响应 gamma；栏底传校准值，EXIF 使用默认 1。</param>
+    /// <param name="gamma">取样响应 gamma；栏底与手机竖屏 EXIF 传校准值，宽形态控制栏 EXIF 使用默认 1。</param>
     /// <returns>消费者；低版本为 <c>null</c>。</returns>
     internal Consumer? CreateConsumer(float gamma = 1f)
     {
