@@ -62,6 +62,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     private bool _programmaticZoom;
     private bool _swipeStartedFit;
     private double _wheelTranslation;
+    private NSObject? _didBecomeActiveObserver;
 
     /// <summary>视口变化通知，加载会话据此决定代理尺寸与 Full 升级。</summary>
     public event Action? ViewportChanged;
@@ -193,6 +194,13 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         // 离散滚轮只走命令表（与 Mac 一致）：滚动视图的触摸平移对该识别器 require-to-fail，
         // 手指拖动时本识别器因 0 触点上限定直接失败，滚动视图照常平移；捏合不受影响。
         _scroll.PanGestureRecognizer.RequireGestureRecognizerToFail(_wheel);
+        _didBecomeActiveObserver = UIApplication.Notifications.ObserveDidBecomeActive((_, _) =>
+            BeginInvokeOnMainThread(() =>
+            {
+                SetNeedsLayout();
+                LayoutIfNeeded();
+                DrawFrame();
+            }));
         MemoryGovernor.Register(this);
     }
 
@@ -461,6 +469,8 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     {
         if (disposing)
         {
+            if (_didBecomeActiveObserver != null) NSNotificationCenter.DefaultCenter.RemoveObserver(_didBecomeActiveObserver);
+            _didBecomeActiveObserver = null;
             MemoryGovernor.Unregister(this);
             _renderer.Dispose();
         }
