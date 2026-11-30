@@ -66,7 +66,7 @@ internal static class iOSFilterMenu
                 ? AppleSymbolNames.Filter.ForRatingFilter(selected[0].Key)
                 : AppleSymbolNames.Filter.Entry;
             menuButton.SetGlassState(selected.Length > 0, symbol);
-            // FILTER-04：原生菜单没有右对齐文字槽，条件张数由 UIAction.Subtitle 承载；
+            // FILTER-04：原生菜单没有右对齐文字槽，条件张数以「条件名 (数字)」并入主标题；
             // 星级就绪或计数变化时把最新菜单交给正在展开的系统菜单，未展开时 UIKit 直接忽略。
             if (menuButton.MenuProvider is { } provider)
                 menuButton.ContextMenuInteraction?.UpdateVisibleMenu(_ => provider());
@@ -77,7 +77,7 @@ internal static class iOSFilterMenu
         => TryApplySelection(menu, States(filter), out _);
 
     private sealed record Option(string Value, string Title, string Symbol, bool Selected, Action Apply,
-        string? Subtitle = null);
+        string? Count = null);
 
     private static UIMenu Group(string group, bool singleSelection, IEnumerable<Option> options,
         Dictionary<string, Action> handlers, Action? selectionChanged)
@@ -86,13 +86,13 @@ internal static class iOSFilterMenu
         foreach (var option in options)
         {
             string key = $"{group}:{option.Value}";
-            var action = UIAction.Create(option.Title, iOSSymbols.Symbol(option.Symbol), key, _ =>
+            string title = option.Count is { } count ? $"{option.Title} ({count})" : option.Title;
+            var action = UIAction.Create(title, iOSSymbols.Symbol(option.Symbol), key, _ =>
             {
                 option.Apply();
                 selectionChanged?.Invoke();
             });
             action.Attributes = UIMenuElementAttributes.KeepsMenuPresented;
-            action.Subtitle = option.Subtitle;
             action.State = Mark(option.Selected);
             actions.Add(action);
             handlers.Add(key, option.Apply);
