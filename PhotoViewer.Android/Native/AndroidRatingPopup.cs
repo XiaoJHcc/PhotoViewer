@@ -267,16 +267,18 @@ internal sealed class AndroidRatingPopup : IDisposable
         if (!OwnsGesture(source, e) || _panel is not { } panel) return;
         if (_compactGesture is { IsActive: true } compact)
         {
-            bool changed = compact.Move(e.RawX / Density, e.RawY / Density);
+            int previousDisplay = compact.DisplayValue;
+            compact.Move(e.RawX / Density, e.RawY / Density);
             ApplyCompactState(panel, compact);
-            if (changed && compact.Preview.HasValue) SelectionHaptic(source);
+            if (RatingGestureFeedback.SelectionChanged(previousDisplay, compact.Preview)) SelectionHaptic(source);
             return;
         }
         if (_gesture is not { } gesture) return;
         var (x, y, value, inBand) = Project(e, panel);
+        int previousDisplay = gesture.DisplayValue;
         if (!gesture.Move(x, y, value, inBand)) return;
         panel.ShowPreview(gesture.Preview);
-        if (gesture.Preview.HasValue) SelectionHaptic(source);
+        if (RatingGestureFeedback.SelectionChanged(previousDisplay, gesture.Preview)) SelectionHaptic(source);
     }
 
     internal void EndExternal(View source, MotionEvent e)

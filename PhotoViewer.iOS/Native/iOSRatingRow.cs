@@ -320,12 +320,13 @@ internal sealed class iOSRatingRow : UIView
     {
         if (_gesture is not { IsActive: true } gesture) return;
         var (main, cross) = MainCross(pointInRow);
-        bool changed = gesture.Move(main, cross, ValueAt(main), inBand ?? InBand(cross));
+        int previousDisplay = gesture.DisplayValue;
+        gesture.Move(main, cross, ValueAt(main), inBand ?? InBand(cross));
         int? preview = gesture.Preview;
         Preview = preview;
         if (preview is { } value) PressSlot(value);
         else ReleasePress();
-        if (changed) _haptics.Selection();
+        if (RatingGestureFeedback.SelectionChanged(previousDisplay, preview)) _haptics.Selection();
     }
 
     /// <summary>抬手：按共享手势状态机给出结束语义并触发提交/开弹窗回调。</summary>

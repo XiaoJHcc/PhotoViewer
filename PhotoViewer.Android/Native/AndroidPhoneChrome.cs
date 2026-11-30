@@ -1107,7 +1107,9 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
                 _pressedSlot = value;
                 break;
             case MotionEventActions.Move when _ratingGesture is { } moving:
-                if (moving.Move(main, cross, value, inBand) && moving.Preview.HasValue)
+                int previousDisplay = moving.DisplayValue;
+                moving.Move(main, cross, value, inBand);
+                if (RatingGestureFeedback.SelectionChanged(previousDisplay, moving.Preview))
                     PerformHapticFeedback(OperatingSystem.IsAndroidVersionAtLeast(34)
                         ? FeedbackConstants.SegmentTick : FeedbackConstants.ClockTick);
                 _pressedSlot = moving.Preview ?? -1;

@@ -231,9 +231,10 @@ internal sealed class iOSRatingPopup : IDisposable
         if (_compactGesture is { IsActive: true } compact)
         {
             var hostPoint = _host.ConvertPointFromView(pointInSource, source);
-            bool changed = compact.Move((double)hostPoint.X, (double)hostPoint.Y);
+            int previousDisplay = compact.DisplayValue;
+            compact.Move((double)hostPoint.X, (double)hostPoint.Y);
             ApplyCompactState(compact);
-            if (changed && compact.Preview.HasValue) row.SelectionHaptic();
+            if (RatingGestureFeedback.SelectionChanged(previousDisplay, compact.Preview)) row.SelectionHaptic();
             return;
         }
         var point = row.ConvertPointFromView(pointInSource, source);

@@ -372,11 +372,28 @@ internal static class RatingControlChecks
 
         var deferredSlide = new RatingGesture(2, deferPreview: true);
         deferredSlide.Begin(0, 0, 4);
+        int deferredDisplay = deferredSlide.DisplayValue;
         c.True("延迟预览越阈值后出现预览", deferredSlide.Move(10, 0, 4, true) && deferredSlide.Preview == 4);
+        c.True("延迟预览直接落到异值触发选择触感",
+            RatingGestureFeedback.SelectionChanged(deferredDisplay, deferredSlide.Preview));
         var deferredSlideResult = deferredSlide.End(10, 0, 4, true);
         c.True("延迟预览越阈值后抬手提交",
             deferredSlideResult.Outcome == RatingGestureOutcome.Commit && deferredSlideResult.Value == 4,
             ResultText(deferredSlideResult));
+
+        var deferredOriginal = new RatingGesture(2, deferPreview: true);
+        deferredOriginal.Begin(0, 0, 2);
+        int originalDisplay = deferredOriginal.DisplayValue;
+        bool originalPreview = deferredOriginal.Move(10, 0, 2, true);
+        c.True("延迟预览以原值起手仍建立预览但不触发选择触感",
+            originalPreview && deferredOriginal.Preview == 2
+            && !RatingGestureFeedback.SelectionChanged(originalDisplay, deferredOriginal.Preview));
+
+        outOfBand.Begin(0, 0, 4);
+        int cancelDisplay = outOfBand.DisplayValue;
+        outOfBand.Move(0, 100, 4, false);
+        c.True("清空预览不触发选择触感",
+            !RatingGestureFeedback.SelectionChanged(cancelDisplay, outOfBand.Preview));
 
         var zeroPopup = new RatingGesture(3, zeroOpensPopup: true);
         zeroPopup.Begin(0, 0, 0);
@@ -483,9 +500,11 @@ internal static class RatingControlChecks
         double s = RatingControlGeometry.SlideStep;
         var small = new CompactRatingDragGesture(2, true, anchor, panel, row, RatingPopupDirection.Up);
         small.Begin(start.X, start.Y);
+        int smallDisplay = small.DisplayValue;
         bool smallChanged = small.Move(start.X + s - 1, start.Y);
-        c.True("越过点按阈值但不足一个步距仍保持原星级",
-            smallChanged && small.Preview == 2 && small.Moved, "预览 " + small.Preview);
+        c.True("越过点按阈值但不足一个步距仍保持原星级且不触发选择触感",
+            smallChanged && small.Preview == 2 && small.Moved
+            && !RatingGestureFeedback.SelectionChanged(smallDisplay, small.Preview), "预览 " + small.Preview);
         c.True("不足一个步距抬手不写并收起", small.End(start.X + s - 1, start.Y).Outcome == RatingGestureOutcome.None);
 
         var step = new CompactRatingDragGesture(2, true, anchor, panel, row, RatingPopupDirection.Up);
@@ -503,8 +522,10 @@ internal static class RatingControlChecks
 
         var large = new CompactRatingDragGesture(0, true, anchor, panel, row, RatingPopupDirection.Up);
         large.Begin(start.X, start.Y);
-        c.True($"单帧 {s * 5:0.#} 点从 0 直达 5", large.Move(start.X + s * 5, start.Y) && large.Preview == 5,
-            "预览 " + large.Preview);
+        int largeDisplay = large.DisplayValue;
+        c.True($"单帧 {s * 5:0.#} 点从 0 直达 5并触发选择触感",
+            large.Move(start.X + s * 5, start.Y) && large.Preview == 5
+            && RatingGestureFeedback.SelectionChanged(largeDisplay, large.Preview), "预览 " + large.Preview);
         c.True($"到达 5 后反向 {s * 5:0.#} 点直达 0", large.Move(start.X, start.Y) && large.Preview == 0,
             "预览 " + large.Preview);
         large.Move(start.X - s, start.Y);

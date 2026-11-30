@@ -22,6 +22,16 @@ public enum RatingGestureOutcome
 /// <see cref="RatingGestureOutcome.KeepPopup"/> 时回落到原值。</param>
 public readonly record struct RatingGestureResult(RatingGestureOutcome Outcome, int Value);
 
+/// <summary>星级预览的选择触感判定。</summary>
+public static class RatingGestureFeedback
+{
+    /// <summary>预览是否使当前显示星级从一个数值变为另一个数值。</summary>
+    /// <param name="previousDisplay">移动前实际显示的星级；无预览时取原星级。</param>
+    /// <param name="nextPreview">移动后的预览；null 表示清空预览。</param>
+    public static bool SelectionChanged(int previousDisplay, int? nextPreview)
+        => nextPreview is int next && next != previousDisplay;
+}
+
 /// <summary>
 /// 星级控件的一次手势状态机（RATING-07）：起手预览、沿星排拖动、抬手提交、取消回滚，
 /// 保证一次手势最多写回一次。紧凑态与卡片长按用延迟预览（越过点按阈值后才预览）、

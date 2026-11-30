@@ -945,6 +945,9 @@ internal static class iOSNativeRatingControlCheck
                 control.TrackMoved(new CGPoint(capsule.X + subStep, capsule.Y));
                 if (tracking.Preview != 2)
                     throw new InvalidOperationException($"越过阈值但不足一步的预览 {tracking.Preview} ≠ 2");
+                var afterFirstPreview = Haptics();
+                if (afterFirstPreview.Selection != haptics.Selection)
+                    throw new InvalidOperationException("以原值建立首次预览时产生了选择触感");
                 if (tracking.DropHoveredSlot != null)
                     throw new InvalidOperationException("滑动区出现了拖放区 hover");
                 if (_commits.Count != before)
@@ -971,11 +974,11 @@ internal static class iOSNativeRatingControlCheck
                 await WaitForFileRatingAsync(file, 4, "紧凑态相对滑动");
                 await WaitAsync(() => !popup.IsOpen, "相对滑动写回成功后弹窗收起");
                 var after = Haptics();
-                if (after.Selection <= haptics.Selection || after.Commit != haptics.Commit + 1)
+                if (after.Selection != haptics.Selection + 4 || after.Commit != haptics.Commit + 1)
                     throw new InvalidOperationException(
-                        $"紧凑滑动触感增量 selection={after.Selection - haptics.Selection}、commit={after.Commit - haptics.Commit}");
-                _lines.Add($"PASS RATING-07 紧凑态滑动区：越过阈值但不足一步保持原值 2，按 {step:0.#} 点步距依次预览 3/4/5，" +
-                    $"5 星继续外拉后反向 {step:0.#} 点立即回到 4；预览跨档有选择触感、抬手 1 次轻冲击并只写回一次（4）");
+                        $"紧凑滑动触感增量 selection={after.Selection - haptics.Selection}、commit={after.Commit - haptics.Commit}（期望 4/1）");
+                _lines.Add($"PASS RATING-07 紧凑态滑动区：越过阈值但不足一步以原值 2 建立预览且不振动，按 {step:0.#} 点步距依次预览 3/4/5，" +
+                    $"5 星继续外拉后反向 {step:0.#} 点立即回到 4；四次真实跨档各 1 次选择触感、抬手 1 次轻冲击并只写回一次（4）");
             }
             finally
             {
