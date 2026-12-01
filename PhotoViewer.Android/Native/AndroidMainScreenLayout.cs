@@ -27,7 +27,7 @@ internal readonly record struct AndroidCutoutRect(double Left, double Top, doubl
 }
 
 /// <summary>
-/// 屏幕圆角读数（dp）：<see cref="Android.Views.WindowInsets"/> 的 <c>RoundedCorner</c>（API 31+）给出圆心与半径，
+/// 屏幕圆角读数（dp）：<c>WindowInsets</c> 的 <c>RoundedCorner</c>（API 31+）给出圆心与半径，
 /// 这里只保留四角半径；低版本与无圆角的窗口（如多数模拟器）全部为 0，几何因此不产生额外避让。
 /// </summary>
 /// <param name="TopLeft">左上角半径。</param>

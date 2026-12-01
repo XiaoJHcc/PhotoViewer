@@ -52,7 +52,9 @@ public sealed class AnalysisPresenter : IDisposable
     private CancellationTokenSource? _cts;
     private ImageFile? _loadingFile;
     private ImageFile? _observedFile;
+#if PHOTOVIEWER_DINO
     private float[]? _patchTokens;
+#endif
     private DecodedImage? _customCosine;   // 用户点击重算的 cosine 图(presenter 所有)
     private DecodedImage? _histogram;      // 当前显示的直方图(presenter 所有,通常也在缓存里)
     private DecodedImage? _histogramComputingSource; // 正在算直方图的源实例;仅用于去重
@@ -657,7 +659,9 @@ public sealed class AnalysisPresenter : IDisposable
     /// </summary>
     private void ClearDiagnostics()
     {
+#if PHOTOVIEWER_DINO
         _patchTokens = null;
+#endif
         CrosshairU = null;
         CrosshairV = null;
         _sharpnessTile.Source = null;

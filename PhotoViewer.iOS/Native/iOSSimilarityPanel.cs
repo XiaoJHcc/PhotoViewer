@@ -452,7 +452,7 @@ internal sealed class iOSSimilarityPanel : UIView
     private static UILabel WrappedLabel(string text, double size, UIColor color) => new()
     {
         Text = text,
-        Font = UIFont.SystemFontOfSize((nfloat)size),
+        Font = UIFont.SystemFontOfSize((nfloat)size)!,
         TextColor = color,
         TextAlignment = UITextAlignment.Center,
         Lines = 0,
@@ -529,7 +529,7 @@ internal sealed class iOSSimilarityPanel : UIView
             _button.Layer.BorderWidth = 1;
             _button.Layer.CornerRadius = (nfloat)CornerRadius;
             _button.SetTitleColor(UIColor.FromRGB(0xCC, 0xCC, 0xCC), UIControlState.Normal);
-            _button.TitleLabel!.Font = UIFont.SystemFontOfSize(11);
+            _button.TitleLabel!.Font = UIFont.SystemFontOfSize(11)!;
             _button.TouchUpInside += (_, _) => start();
 
             _progressHost = new UIView(Bounds) { BackgroundColor = UIColor.FromRGB(0x2A, 0x2A, 0x2A) };
@@ -538,7 +538,7 @@ internal sealed class iOSSimilarityPanel : UIView
             _progress = new UIProgressView(new CGRect(3, 10, ActionWidth - 6, 8));
             _progressText = new UILabel(new CGRect(0, (ActionHeight - 14) / 2, ActionWidth, 14))
             {
-                Font = UIFont.SystemFontOfSize(10),
+                Font = UIFont.SystemFontOfSize(10)!,
                 TextColor = UIColor.FromRGB(0xCC, 0xCC, 0xCC),
                 TextAlignment = UITextAlignment.Center,
                 BackgroundColor = UIColor.Clear,

@@ -268,7 +268,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private static UILabel Label(CGRect frame, double fontSize, UIFontWeight weight)
         => new(frame)
         {
-            Font = UIFont.SystemFontOfSize((nfloat)fontSize, weight),
+            Font = UIFont.SystemFontOfSize((nfloat)fontSize, weight)!,
             TextColor = UIColor.FromRGB(0xEE, 0xEE, 0xEE),
             TextAlignment = UITextAlignment.Center,
             LineBreakMode = UILineBreakMode.TailTruncation,

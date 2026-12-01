@@ -1950,6 +1950,7 @@ public sealed class MacMainWindow : IDisposable
         /// <summary>胶片栏始终是单个 section，集合更新后先布局再滚动。</summary>
         public override nint GetNumberOfSections(NSCollectionView collectionView) => 1;
         /// <summary>返回筛选后项目数。</summary>
+        [Obsolete]
         public override nint GetNumberofItems(NSCollectionView collectionView, nint section) => owner._main.FileVM.ThumbnailList.FilteredFiles.Count;
         /// <summary>复用原生卡片并安排可见缩略图加载。</summary>
         public override NSCollectionViewItem GetItem(NSCollectionView collectionView, NSIndexPath indexPath)

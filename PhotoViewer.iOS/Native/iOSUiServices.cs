@@ -184,8 +184,9 @@ public sealed class iOSAppResources : IAppResourceProvider
     /// <returns>资源流；不存在返回 null。</returns>
     public Stream? OpenAsset(Uri uri)
     {
+        if (NSBundle.MainBundle.ResourcePath is not { } resourcePath) return null;
         string relative = uri.AbsolutePath.TrimStart('/');
-        string path = System.IO.Path.Combine(NSBundle.MainBundle.ResourcePath, relative);
+        string path = System.IO.Path.Combine(resourcePath, relative);
         return File.Exists(path) ? File.OpenRead(path) : null;
     }
 }

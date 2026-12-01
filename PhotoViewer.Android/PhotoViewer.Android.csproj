@@ -84,7 +84,7 @@
         <PackageReference Include="Xamarin.AndroidX.Window" />
         <PackageReference Include="Xamarin.AndroidX.Fragment" />
         <!-- LibHeifSharp：libheif 软件解码器，支持 HEIF YUV 4:2:2 等系统不支持的格式 -->
-        <!-- 需配套将 libheif.so + libde265.so 放入 NativeLibs/{abi}/ 目录（见下方） -->
+        <!-- 配套 libheif.so（libde265 静态编入）放在 NativeLibs/{abi}/，由 SDK 自动导入。 -->
         <PackageReference Include="LibHeifSharp"/>
     </ItemGroup>
 
@@ -102,45 +102,9 @@
         <Compile Remove="Native\AndroidNativeChecks.Dino.cs" />
     </ItemGroup>
 
-    <!--
-        libheif 原生库配置：
-        运行 .\build-native-android.ps1 脚本自动交叉编译，需要 Android NDK + CMake + Ninja。
-
-        构建策略：libde265 编译为静态库并链接进 libheif.so，只需分发 libheif.so 一个文件。
-          NativeLibs/arm64-v8a/libheif.so    ← 包含 HEIF 解码 + HEVC(libde265) 解码
-          NativeLibs/arm64-v8a/libde265.so   ← 可选，已并入 libheif.so
-
-        只打包 arm64-v8a：APK 不得出现 x86_64 / armeabi-v7a 原生库。
-
-        HEIF 不回退到系统 BitmapFactory：快速路径与共享 libheif 均不可用时如实报解码失败。
-        此构建只含 HEVC 解码；AV1/AVIF 需要另行提供并验证对应插件，不能假定系统兜底。
-        libde265.so 条目已保留（Condition 防止文件不存在时报错），可忽略。
-    -->
-    <ItemGroup>
-        <AndroidNativeLibrary
-            Condition="Exists('NativeLibs\arm64-v8a\libde265.so')"
-            Include="NativeLibs\arm64-v8a\libde265.so">
-            <Abi>arm64-v8a</Abi>
-        </AndroidNativeLibrary>
-        <AndroidNativeLibrary
-            Condition="Exists('NativeLibs\arm64-v8a\libheif.so')"
-            Include="NativeLibs\arm64-v8a\libheif.so">
-            <Abi>arm64-v8a</Abi>
-        </AndroidNativeLibrary>
-        <!-- LibRaw RAW 解码（libpvraw.so）：由 build-native-android-raw.sh 交叉编译 -->
-        <AndroidNativeLibrary
-            Condition="Exists('NativeLibs\arm64-v8a\libpvraw.so')"
-            Include="NativeLibs\arm64-v8a\libpvraw.so">
-            <Abi>arm64-v8a</Abi>
-        </AndroidNativeLibrary>
-        <!-- HEVC 快速解码库：静态 FFmpeg（仅 HEVC 解码器，LGPL）+ 薄 C 封装，
-             由 bash build-native-android-hevc.sh 交叉编译生成；缺失时自动跳过，不影响构建。 -->
-        <AndroidNativeLibrary
-            Condition="Exists('NativeLibs\arm64-v8a\libpvhevc.so')"
-            Include="NativeLibs\arm64-v8a\libpvhevc.so">
-            <Abi>arm64-v8a</Abi>
-        </AndroidNativeLibrary>
-    </ItemGroup>
+    <!-- .NET for Android 自动导入 NativeLibs/<abi>/*.so；arm64 RID 负责筛掉其他 ABI。
+         libde265 静态编入 libheif.so；RAW 与 HEVC 快速库由各自 NativeSrc 构建脚本生成。
+         缺库时按解码器既有回退处理，HEIF 不回退系统 BitmapFactory。 -->
 
     <ItemGroup>
         <!-- 共享工程按同一 edition 还原/编译：透传 edition，两版不会复用对方的 obj 资产。 -->

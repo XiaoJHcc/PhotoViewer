@@ -624,7 +624,9 @@ internal static partial class AndroidNativeChecks
             if (pinch)
             {
                 // 谷值仍高于识别器最小 span（1.25 × minSpan × 0.85 ≈ 1.06 × minSpan），缩放流不会中途结束。
-                float minSpan = ViewConfiguration.Get(_activity!)?.ScaledMinimumScalingSpan ?? 0;
+                float minSpan = OperatingSystem.IsAndroidVersionAtLeast(29)
+                    ? ViewConfiguration.Get(_activity!)?.ScaledMinimumScalingSpan ?? 0
+                    : 0;
                 float gap = Math.Max(Math.Min(_photo.Width, _photo.Height) * .50f, minSpan * 1.25f);
                 gap = Math.Min(Math.Max(gap, 8f), Math.Max(8f, (_photo.Width - 32f) / 1.15f));
                 _pinchBaseGap = _gap = gap;

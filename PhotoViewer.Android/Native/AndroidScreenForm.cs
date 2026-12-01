@@ -19,12 +19,6 @@ internal static class AndroidScreenForm
     /// <summary>手机设备的常规判定阈值（dp）：最小宽度小于 600 即按手机处理（Android 官方尺寸类别口径）。</summary>
     internal const int PhoneSmallestWidthDp = 600;
 
-    /// <summary>AndroidX 水平紧凑尺寸类别（官方断点 &lt;600dp）。</summary>
-    private static WindowWidthSizeClass WidthClassCompact => WindowWidthSizeClass.Compact;
-
-    /// <summary>AndroidX 垂直紧凑尺寸类别（官方断点 &lt;480dp）。</summary>
-    private static WindowHeightSizeClass HeightClassCompact => WindowHeightSizeClass.Compact;
-
     /// <summary>当前窗口的两轴尺寸类别与手机设备标记。</summary>
     /// <param name="WidthDp">窗口宽（dp）。</param>
     /// <param name="HeightDp">窗口高（dp）。</param>
@@ -135,8 +129,8 @@ internal static class AndroidScreenForm
         => Resolve(activity, mode) is ScreenForm.PhonePortrait or ScreenForm.PhoneLandscape;
 
     /// <summary>
-    /// 两轴尺寸类别：AndroidX <c>WindowSizeClass</c> 的 <c>Compute(widthDp, heightDp)</c>（以官方断点集）给出宽/高等级。
-    /// 接口不可用或返回空时返回 false，由调用方按官方面界回退。
+    /// 两轴尺寸类别：AndroidX <c>WindowSizeClass</c> 按官方宽/高断点判定当前窗口。
+    /// 接口不可用时返回 false，由调用方按官方面界回退。
     /// </summary>
     /// <param name="widthDp">窗口宽（dp）。</param>
     /// <param name="heightDp">窗口高（dp）。</param>
@@ -152,14 +146,11 @@ internal static class AndroidScreenForm
         text = string.Empty;
         try
         {
-            var sizeClass = WindowSizeClass.Compute((float)widthDp, (float)heightDp);
-            if (sizeClass == null) return false;
-            var widthClass = sizeClass.WindowWidthSizeClass;
-            var heightClass = sizeClass.WindowHeightSizeClass;
-            // 尺寸类别是 Java 单例对象；绑定层的属性 getter 每次返回新的托管包装，必须按对象相等比较。
-            horizontalCompact = WidthClassCompact.Equals(widthClass);
-            verticalCompact = HeightClassCompact.Equals(heightClass);
-            text = $"w={widthClass} h={heightClass}";
+            var sizeClass = new WindowSizeClass((float)widthDp, (float)heightDp);
+            horizontalCompact = !sizeClass.IsWidthAtLeastBreakpoint(600);
+            verticalCompact = !sizeClass.IsHeightAtLeastBreakpoint(480);
+            text = $"w={(horizontalCompact ? "compact" : "atLeastMedium")} "
+                + $"h={(verticalCompact ? "compact" : "atLeastMedium")}";
             return true;
         }
         catch (Exception exception)

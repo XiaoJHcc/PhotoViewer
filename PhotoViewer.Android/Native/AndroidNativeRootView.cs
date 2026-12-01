@@ -452,7 +452,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _folderReopenButton.SetIncludeFontPadding(false);
         _folderReopenButton.SetPadding(0, 0, 0, 0);
         _folderReopenButton.Background = new RippleDrawable(
-            AndroidX.Core.Content.ContextCompat.GetColorStateList(activity, Resource.Color.pv_glass_state_layer),
+            AndroidX.Core.Content.ContextCompat.GetColorStateList(activity, Resource.Color.pv_glass_state_layer)
+                ?? throw new InvalidOperationException("玻璃状态层颜色资源不可用"),
             null, null);
         _folderReopenButton.Click += (_, _) => _ = _main.FolderVM.ReopenFolderAsync();
         _folderStatus = new LinearLayout(activity) { Orientation = Orientation.Horizontal };

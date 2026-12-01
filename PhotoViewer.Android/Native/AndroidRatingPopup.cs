@@ -267,10 +267,10 @@ internal sealed class AndroidRatingPopup : IDisposable
         if (!OwnsGesture(source, e) || _panel is not { } panel) return;
         if (_compactGesture is { IsActive: true } compact)
         {
-            int previousDisplay = compact.DisplayValue;
+            int previousCompactDisplay = compact.DisplayValue;
             compact.Move(e.RawX / Density, e.RawY / Density);
             ApplyCompactState(panel, compact);
-            if (RatingGestureFeedback.SelectionChanged(previousDisplay, compact.Preview)) SelectionHaptic(source);
+            if (RatingGestureFeedback.SelectionChanged(previousCompactDisplay, compact.Preview)) SelectionHaptic(source);
             return;
         }
         if (_gesture is not { } gesture) return;

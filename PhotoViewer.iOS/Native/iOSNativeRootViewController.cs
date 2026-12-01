@@ -426,11 +426,11 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _photo.AutoresizingMask = UIViewAutoresizing.FlexibleWidth | UIViewAutoresizing.FlexibleHeight;
         _photo.Frame = _photoPane.Bounds;
         _photoPane.AddSubview(_photo);
-        _hintLabel.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ImageHintTitleFontSize);
+        _hintLabel.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ImageHintTitleFontSize)!;
         _hintLabel.TextColor = UIColor.Label;
         _hintLabel.TextAlignment = UITextAlignment.Center;
         _hintLabel.Lines = 0;
-        _hintDetail.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ImageHintDetailFontSize);
+        _hintDetail.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ImageHintDetailFontSize)!;
         _hintDetail.TextColor = UIColor.SecondaryLabel;
         _hintDetail.TextAlignment = UITextAlignment.Center;
         _hintDetail.Lines = 0;
@@ -454,7 +454,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _navigationFrame.Layer.BorderColor = iOSColors.FromToken(DesignTokens.ColorNavFrame).CGColor;
         _navigationFrame.Layer.BorderWidth = (nfloat)DesignTokens.NavFrameThickness;
         _zoomLabel.TextColor = UIColor.White;
-        _zoomLabel.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.NavPercentFontSize, UIFontWeight.Semibold);
+        _zoomLabel.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.NavPercentFontSize, UIFontWeight.Semibold)!;
         _zoomLabel.TextAlignment = UITextAlignment.Center;
         _navigationHost.AddSubview(_navigationImage);
         _navigationHost.AddSubview(_navigationFrame);
@@ -464,7 +464,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _navigationHost.AddGestureRecognizer(new UITapGestureRecognizer(OnNavigationPan));
         // 增强计算提示：与旧壳同一语义（开关立即生效、增强图随后替换），只是把等待显式化。
         _enhanceBusy.Text = "计算中…";
-        _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium);
+        _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium)!;
         _enhanceBusy.TextColor = UIColor.White;
         _enhanceBusy.TextAlignment = UITextAlignment.Center;
         _enhanceBusy.BackgroundColor = UIColor.FromWhiteAlpha(.13f, .85f);

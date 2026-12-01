@@ -89,6 +89,13 @@ internal static class AndroidMemoryCeilingProbe
         var builder = new StringBuilder();
         builder.Append("# Android 进程退出原因（ActivityManager.GetHistoricalProcessExitReasons）\n");
         builder.Append("# now=").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append('\n');
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            builder.Append("# 历史退出原因接口需要 Android 11（API 30）或更高版本\n");
+            WriteReport(reportPath, builder.ToString());
+            Console.WriteLine($"[MemoryCeiling] exit reasons -> {reportPath}");
+            return true;
+        }
         try
         {
             var manager = (ActivityManager?)activity.GetSystemService(Context.ActivityService);

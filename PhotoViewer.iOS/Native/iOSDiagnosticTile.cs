@@ -59,7 +59,7 @@ internal sealed class iOSDiagnosticTile : UIView
     /// <summary>十字准星颜色（纯白 1 点线）。</summary>
     private static readonly UIColor CrosshairColor = UIColor.White;
     /// <summary>瓦片内所有文字共用的系统字体。</summary>
-    private static readonly UIFont TextFont = UIFont.SystemFontOfSize((nfloat)TextFontSize);
+    private static readonly UIFont TextFont = UIFont.SystemFontOfSize((nfloat)TextFontSize)!;
 
     private readonly UIView _clip;
     private readonly UIImageView _background;

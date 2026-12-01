@@ -106,11 +106,11 @@ internal static class NativeToolsAcceptance
                 if (tagCells.Length == 0) throw new InvalidOperationException("EXIF 标签行未实例化");
                 if (tagCells.Any(cell => Descendants(cell).OfType<NSTextField>().Any()))
                     throw new InvalidOperationException("EXIF 标签行仍有文本控件");
-                var cell = tagCells.FirstOrDefault(candidate => candidate.Tag != null && candidate.TextRect(MacExifDetailView.ExifTextColumn.Value).Width > 20)
+                var cell = tagCells.FirstOrDefault(candidate => candidate.Metadata != null && candidate.TextRect(MacExifDetailView.ExifTextColumn.Value).Width > 20)
                     ?? throw new InvalidOperationException("未找到可用于点击测试的 EXIF 值列");
-                string expected = cell.Tag!.Value;
+                string expected = cell.Metadata!.Value;
                 string? accessible = cell.AccessibilityValue?.ToString();
-                if (string.IsNullOrEmpty(accessible) || !accessible.Contains(cell.Tag.Name, StringComparison.Ordinal))
+                if (string.IsNullOrEmpty(accessible) || !accessible.Contains(cell.Metadata.Name, StringComparison.Ordinal))
                     throw new InvalidOperationException("EXIF 标签行缺少无障碍文本值");
                 var rect = cell.TextRect(MacExifDetailView.ExifTextColumn.Value);
                 var point = cell.ConvertPointToView(new CGPoint((double)rect.GetMidX(), (double)rect.GetMidY()), null);
@@ -140,7 +140,7 @@ internal static class NativeToolsAcceptance
                 var editor = overlay.CurrentEditor as NSTextView;
                 NSApplication.SharedApplication.SendAction(new ObjCRuntime.Selector("copy:"), editor, editor);
                 await Task.Delay(150);
-                string? copied = pasteboard.GetStringForType(NSPasteboard.NSPasteboardTypeString);
+                string? copied = pasteboard.GetStringForType(NSPasteboardType.String.GetConstant()!);
                 pasteboard.ClearContents();
                 if (snapshot.Count > 0) pasteboard.WriteObjects(snapshot.ToArray());
                 if (copied != expected) throw new InvalidOperationException($"EXIF 文本复制内容不符：{copied}");

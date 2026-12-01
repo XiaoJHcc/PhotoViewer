@@ -79,8 +79,9 @@ public sealed class MacAppResources : IAppResourceProvider
     /// <summary>读取 app bundle 内资源，缺失由共享模型资源服务报告。</summary>
     public Stream? OpenAsset(Uri uri)
     {
+        if (NSBundle.MainBundle.ResourcePath is not { } resourcePath) return null;
         string relative = uri.AbsolutePath.TrimStart('/');
-        string path = System.IO.Path.Combine(NSBundle.MainBundle.ResourcePath, relative);
+        string path = System.IO.Path.Combine(resourcePath, relative);
         return File.Exists(path) ? File.OpenRead(path) : null;
     }
 }

@@ -191,7 +191,8 @@ public static class NativeFaultAcceptance
             var panel = window.Main.FileVM.SimilarityPanel;
             await WaitAsync(() => panel.ShowActionArea, "相似面板动作区出现");
             // IndexError 只由后台索引失败写入；此处注入同一属性的失败文案，核对列表态停靠区绑定。
-            panel.GetType().GetProperty(nameof(panel.IndexError))!.SetValue(panel, "注入的提取失败");
+            typeof(PhotoViewer.ViewModels.Main.File.SimilarityPanelViewModel)
+                .GetProperty(nameof(panel.IndexError))!.SetValue(panel, "注入的提取失败");
             await WaitAsync(() => panel.ShowActionAreaError, "列表态错误标签生效");
             if (!window.Similarity.DockErrorVisible || window.Similarity.DockErrorText != panel.IndexError)
                 throw new InvalidOperationException($"停靠区错误标签未绑定：visible={window.Similarity.DockErrorVisible}, text={window.Similarity.DockErrorText}");

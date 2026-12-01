@@ -76,7 +76,9 @@ internal sealed class iOSMenuButton : UIButton
     public override UITargetedPreview? GetPreviewForDismissingMenu(UIContextMenuInteraction interaction,
         UIContextMenuConfiguration configuration)
     {
+#pragma warning disable CA1422 // 非定制分支沿用 UIKit 默认散场预览。
         if (!CentersDismissalPreview) return base.GetPreviewForDismissingMenu(interaction, configuration);
+#pragma warning restore CA1422
         if (Window is null || Superview is not { } container) return null;
         LayoutIfNeeded();
         return new UITargetedPreview(this, new UIPreviewParameters(), new UIPreviewTarget(container, Center));

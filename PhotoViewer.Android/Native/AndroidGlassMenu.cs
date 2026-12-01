@@ -476,7 +476,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 base.OnInitializeAccessibilityNodeInfo(host, info);
                 if (info == null || row._checked is not { } check) return;
                 info.Checkable = true;
-                info.SetChecked(check);
+                info.Checked = check ? 1 : 0;
             }
         }
     }

@@ -129,7 +129,6 @@ internal sealed class MacExifDetailView : NSView
     private TagMetrics[] _tagMetrics = [];
     private double _metricsWidth = -1;
     private double _contentWidth;
-    private double _measuredWidth = -1;
     private ExifDetailViewModel? _viewModel;
     private List<MetadataGroup>? _loadedGroups;
     private FormatEntry? _loadedFormat;
@@ -687,7 +686,7 @@ internal sealed class MacExifDetailView : NSView
 
         public override bool IsFlipped => true;
 
-        internal MetadataTag? Tag => _tag;
+        internal MetadataTag? Metadata => _tag;
         internal int RowIndex => _row;
 
         /// <summary>更新所属行与四列文本，并重建绘制用的属性字符串。</summary>

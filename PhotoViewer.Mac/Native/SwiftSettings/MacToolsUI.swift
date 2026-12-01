@@ -140,7 +140,6 @@ public func pv_tools_create(_ detailView: UnsafeMutableRawPointer?) -> UnsafeMut
                 content: hosting)
             let toolbar = NSToolbar(identifier: "PhotoViewer.Tools")
             toolbar.displayMode = .iconOnly
-            toolbar.showsBaselineSeparator = false
             window.toolbar = toolbar
             (window as? SidebarWindow)?.pinnedTitle = "工具"
             PVTools.window = window

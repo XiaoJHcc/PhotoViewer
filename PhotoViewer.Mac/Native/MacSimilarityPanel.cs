@@ -627,6 +627,7 @@ internal sealed class MacSimilarityPanel : NSView
         public override nint GetNumberOfSections(NSCollectionView collectionView) => 1;
 
         /// <summary>返回当前相似项数量。</summary>
+        [Obsolete]
         public override nint GetNumberofItems(NSCollectionView collectionView, nint section) => owner._items.Count;
 
         /// <summary>复用原生卡片,接上相似面板自身的选中命令与主 VM 的评分写回。</summary>

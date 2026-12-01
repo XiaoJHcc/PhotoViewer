@@ -247,7 +247,7 @@ internal sealed class iOSRatingDigitLabel : UILabel
     internal iOSRatingDigitLabel(string digit, double buttonSize) : base(CGRect.Empty)
     {
         Text = digit;
-        Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarRatingDigitFontSize, UIFontWeight.Semibold);
+        Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarRatingDigitFontSize, UIFontWeight.Semibold)!;
         TextColor = iOSColors.FromToken(DesignTokens.ColorToolbarCommandBackground);
         TextAlignment = UITextAlignment.Center;
         BackgroundColor = UIColor.Clear;
