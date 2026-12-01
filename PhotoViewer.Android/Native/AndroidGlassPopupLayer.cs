@@ -32,13 +32,20 @@ namespace PhotoViewer.Android.Native;
 /// </remarks>
 internal sealed class AndroidGlassPopupLayer : FrameLayout
 {
+    private const float DimmedParentAlpha = 0.52f;
+
     private readonly PanelView _panel;
+    private readonly PanelView _subPanel;
     private readonly List<HiddenChild> _hidden = [];
     private readonly int[] _location = new int[2];
     private AndroidGlassPopupSession? _session;
     private AndroidGlassPopupSession? _closing;
+    private AndroidGlassPopupSession? _subSession;
+    private AndroidGlassPopupSession? _subClosing;
     private ValueAnimator? _animator;
+    private ValueAnimator? _subAnimator;
     private bool _swallowOwnEntryGesture;
+    private bool _swallowSubDismissGesture;
     private bool _disposed;
 
     /// <summary>建立铺满窗口的弹层宿主；未打开时不可见、不拦截触摸。</summary>
@@ -51,18 +58,29 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         Focusable = true;
         FocusableInTouchMode = true;
         DescendantFocusability = DescendantFocusability.AfterDescendants;
-        _panel = new PanelView(activity);
-        _panel.Visibility = ViewStates.Gone;
-        _panel.Clickable = true;
-        _panel.Focusable = true;
-        _panel.FocusableInTouchMode = true;
-        if (OperatingSystem.IsAndroidVersionAtLeast(26)) _panel.DefaultFocusHighlightEnabled = false;
-        _panel.SetWillNotDraw(false);
+        _panel = CreatePanel(activity, isSubmenu: false);
+        _subPanel = CreatePanel(activity, isSubmenu: true);
         AddView(_panel, new LayoutParams(LayoutParams.WrapContent, LayoutParams.WrapContent));
+        AddView(_subPanel, new LayoutParams(LayoutParams.WrapContent, LayoutParams.WrapContent));
+    }
+
+    private static PanelView CreatePanel(Activity activity, bool isSubmenu)
+    {
+        var panel = new PanelView(activity, isSubmenu)
+        {
+            Visibility = ViewStates.Gone,
+            Clickable = true,
+            Focusable = true,
+            FocusableInTouchMode = true,
+        };
+        if (OperatingSystem.IsAndroidVersionAtLeast(26)) panel.DefaultFocusHighlightEnabled = false;
+        panel.SetWillNotDraw(false);
+        return panel;
     }
 
     private IBackdrop? _backdrop;
     private IGlassPopupSurface? _surface;
+    private IGlassPopupSurface? _subSurface;
 
     /// <summary>
     /// 屏幕层取样源；为空表示只画正式色层，不取样（API 24–30 口径）。
@@ -76,6 +94,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         {
             _backdrop = value;
             _panel.Invalidate();
+            _subPanel.Invalidate();
         }
     }
 
@@ -101,6 +120,25 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         }
     }
 
+    /// <summary>二级叠加菜单面板的独立表面材质；宿主接管所有权。</summary>
+    internal IGlassPopupSurface? SubSurface
+    {
+        get => _subSurface;
+        set
+        {
+            if (ReferenceEquals(_subSurface, value)) return;
+            if (_disposed)
+            {
+                if (value is IDisposable late) late.Dispose();
+                return;
+            }
+            var previous = _subSurface;
+            _subSurface = value;
+            if (previous is IDisposable disposable) disposable.Dispose();
+            _subPanel.Invalidate();
+        }
+    }
+
     /// <summary>
     /// 屏幕层子树失效时标记正在呈现的面板，按绘制顺序取样同一次遍历的屏幕层。
     /// </summary>
@@ -108,15 +146,22 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     {
         if (_disposed || (_session == null && _closing == null)) return;
         _panel.Invalidate();
+        if (_subSession != null || _subClosing != null) _subPanel.Invalidate();
     }
 
     /// <summary>当前是否有逻辑上打开的弹层（淡出期间已算关闭）。</summary>
     internal bool IsOpen => _session is { IsOpen: true };
 
+    /// <summary>当前是否有原位叠加的二级菜单处于打开态。</summary>
+    internal bool IsSubmenuOpen => _subSession is { IsOpen: true };
+
     internal AndroidInsets MenuSafeInsets { get; set; }
 
     /// <summary>当前打开的弹层实例（验收读取；关闭后为空）。</summary>
     internal AndroidGlassPopupSession? SessionForChecks => _session;
+
+    /// <summary>当前打开的二级叠加弹层实例（验收读取；关闭后为空）。</summary>
+    internal AndroidGlassPopupSession? SubSessionForChecks => _subSession;
 
     /// <summary>本机是否开启减少动态效果（系统动画时长缩放为 0）。</summary>
     internal bool ReduceMotionForChecks => ReduceMotion(Context);
@@ -147,16 +192,68 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         var session = new AndroidGlassPopupSession(request, _panel);
         _session = session;
         _swallowOwnEntryGesture = false;
+        _swallowSubDismissGesture = false;
+        _panel.Alpha = 1f;
+        SetPanelContentAlpha(_panel, 1f);
+        _panel.ImportantForAccessibility = ImportantForAccessibility.Auto;
+        _panel.DescendantFocusability = DescendantFocusability.AfterDescendants;
         _panel.Clickable = true;
         _panel.Bind(request);
         Visibility = ViewStates.Visible;
         HideBackground();
-        LayoutPanel(request.Frame);
+        LayoutPanel(_panel, request.Frame);
         Alpha = ReduceMotion(Context) ? 1f : 0f;
         if (Alpha < 1f) Animate(1f, null);
         ViewCompat.SetAccessibilityPaneTitle(_panel, request.PaneTitle);
-        FocusFirst();
+        FocusFirst(_panel);
         return session;
+    }
+
+    /// <summary>
+    /// MENU-09@android：在保持一级菜单打开并轻微压暗的前提下，将二级菜单直接叠加在原入口处展开；
+    /// 点击二级顶行或一级背景区域收起二级菜单回到一级，点击两层外部关闭整个菜单。
+    /// </summary>
+    internal AndroidGlassPopupSession? ShowSubmenu(AndroidGlassPopupRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (_disposed || _session is not { IsOpen: true }) return null;
+        FinishClosingSubmenu();
+        if (_subSession != null) CloseSubmenu(_subSession, immediate: true);
+
+        var sub = new AndroidGlassPopupSession(request, _subPanel);
+        _subSession = sub;
+        _swallowSubDismissGesture = false;
+        _panel.ImportantForAccessibility = ImportantForAccessibility.NoHideDescendants;
+        _panel.DescendantFocusability = DescendantFocusability.BlockDescendants;
+        _subPanel.Clickable = true;
+        _subPanel.Bind(request);
+        LayoutPanel(_subPanel, request.Frame);
+        _subPanel.PivotX = request.Frame.Width() * 0.5f;
+        _subPanel.PivotY = 0f;
+        if (ReduceMotion(Context))
+        {
+            SetPanelContentAlpha(_panel, DimmedParentAlpha);
+            _subPanel.Alpha = 1f;
+            _subPanel.ScaleY = 1f;
+        }
+        else
+        {
+            _subPanel.Alpha = 0f;
+            _subPanel.ScaleY = 0.92f;
+            AnimateSubmenu(opening: true, null);
+        }
+        ViewCompat.SetAccessibilityPaneTitle(_subPanel, request.PaneTitle);
+        FocusFirst(_subPanel);
+        return sub;
+    }
+
+    /// <summary>收起二级叠加菜单并恢复一级菜单状态。</summary>
+    internal bool DismissSubmenu(bool immediate = false)
+    {
+        var sub = _subSession;
+        if (sub == null || !sub.IsOpen) return false;
+        CloseSubmenu(sub, immediate);
+        return true;
     }
 
     /// <summary>更新已打开面板的位置或尺寸（行状态与实例保持不变）。</summary>
@@ -169,7 +266,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         if (!ReferenceEquals(session, _session) || !session.IsOpen) return false;
         session.Frame = new Rect(frame);
         if (cornerRadiusDp is { } radius) _panel.SetCornerRadius((float)radius);
-        LayoutPanel(frame);
+        LayoutPanel(_panel, frame);
         return true;
     }
 
@@ -195,17 +292,33 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     internal void FinishClosing()
     {
         CancelAnimation();
+        FinishClosingSubmenu();
         if (_closing == null) return;
         _panel.RemoveAllViews();
         _panel.Visibility = ViewStates.Gone;
+        _panel.Alpha = 1f;
         _closing = null;
         Visibility = ViewStates.Gone;
         Alpha = 1f;
         _surface?.OnHidden();
     }
 
+    private void FinishClosingSubmenu()
+    {
+        CancelSubAnimation();
+        if (_subClosing == null) return;
+        _subPanel.RemoveAllViews();
+        _subPanel.Visibility = ViewStates.Gone;
+        _subPanel.Alpha = 1f;
+        _subPanel.ScaleY = 1f;
+        _subClosing = null;
+        _subSurface?.OnHidden();
+    }
+
     /// <summary>
-    /// SHELL-12 / MENU-03 / RATING-07：点面板外（非当前弹层自身入口）立即关闭弹层并将该次点击透传给下方控件；
+    /// SHELL-12 / MENU-03 / MENU-09 / RATING-07：
+    /// 二级叠加菜单打开时，点二级面板外但仍在一级面板内则只收起二级并消费该手势；
+    /// 点两层面板外（非自身入口）立即关闭整个弹层并将该次点击透传给下方控件；
     /// 点当前弹层自身入口只关闭并消费本次手势，避免同一次点击关完后立即重开。淡出期间不拦任何触摸。
     /// </summary>
     /// <param name="e">触摸事件。</param>
@@ -219,8 +332,30 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
                 _swallowOwnEntryGesture = false;
             return true;
         }
+        if (_swallowSubDismissGesture)
+        {
+            if (e.ActionMasked is MotionEventActions.Up or MotionEventActions.Cancel)
+                _swallowSubDismissGesture = false;
+            return true;
+        }
         if (_session is not { IsOpen: true } session) return false;
-        if (IsInsidePanel(e)) return base.DispatchTouchEvent(e);
+        if (_subSession is { IsOpen: true })
+        {
+            if (IsInside(_subPanel, e)) return base.DispatchTouchEvent(e);
+            if (IsInside(_panel, e))
+            {
+                if (e.ActionMasked == MotionEventActions.Down)
+                {
+                    DismissSubmenu();
+                    _swallowSubDismissGesture = true;
+                }
+                return true;
+            }
+        }
+        else if (IsInside(_panel, e))
+        {
+            return base.DispatchTouchEvent(e);
+        }
         if (e.ActionMasked == MotionEventActions.Down)
         {
             bool onOwnEntry = IsOnEntry(session.Entry, e);
@@ -234,11 +369,11 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         return false;
     }
 
-    private bool IsInsidePanel(MotionEvent e)
+    private static bool IsInside(View panel, MotionEvent e)
     {
-        if (_panel.Visibility != ViewStates.Visible) return false;
+        if (panel.Visibility != ViewStates.Visible) return false;
         float x = e.GetX(), y = e.GetY();
-        return x >= _panel.Left && x <= _panel.Right && y >= _panel.Top && y <= _panel.Bottom;
+        return x >= panel.Left && x <= panel.Right && y >= panel.Top && y <= panel.Bottom;
     }
 
     private bool IsOnEntry(View? entry, MotionEvent e)
@@ -268,16 +403,21 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     {
         var next = base.FocusSearch(focused, direction);
         if (next == null) return null;
-        return ReferenceEquals(next, _panel) || IsDescendant(_panel, next) ? next : null;
+        var active = IsSubmenuOpen ? _subPanel : _panel;
+        return ReferenceEquals(next, active) || IsDescendant(active, next) ? next : null;
     }
 
-    /// <summary>Esc 由弹层消费并关闭；其余按键照常交给面板内容。</summary>
+    /// <summary>Esc 由弹层消费：二级叠加打开时先收二级，再关一级；其余按键照常交给面板内容。</summary>
     /// <param name="e">按键事件。</param>
     /// <returns>是否消费。</returns>
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if (e == null || e.KeyCode != Keycode.Escape) return base.DispatchKeyEvent(e);
-        if (e.Action == KeyEventActions.Up) Dismiss();
+        if (e.Action == KeyEventActions.Up)
+        {
+            if (IsSubmenuOpen) DismissSubmenu();
+            else Dismiss();
+        }
         return true;
     }
 
@@ -288,7 +428,9 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     {
         SetMeasuredDimension(MeasureSpec.GetSize(widthMeasureSpec), MeasureSpec.GetSize(heightMeasureSpec));
         var session = _session ?? _closing;
-        if (session != null) MeasurePanel(session.Frame);
+        if (session != null) MeasurePanel(_panel, session.Frame);
+        var sub = _subSession ?? _subClosing;
+        if (sub != null) MeasurePanel(_subPanel, sub.Frame);
     }
 
     /// <summary>把面板摆到窗口矩形上。</summary>
@@ -300,10 +442,19 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     protected override void OnLayout(bool changed, int l, int t, int r, int b)
     {
         var session = _session ?? _closing;
-        if (session == null) return;
-        var frame = session.Frame;
-        _panel.Layout(frame.Left, frame.Top, frame.Left + Math.Max(0, frame.Width()),
-            frame.Top + Math.Max(0, frame.Height()));
+        if (session != null)
+        {
+            var frame = session.Frame;
+            _panel.Layout(frame.Left, frame.Top, frame.Left + Math.Max(0, frame.Width()),
+                frame.Top + Math.Max(0, frame.Height()));
+        }
+        var sub = _subSession ?? _subClosing;
+        if (sub != null)
+        {
+            var frame = sub.Frame;
+            _subPanel.Layout(frame.Left, frame.Top, frame.Left + Math.Max(0, frame.Width()),
+                frame.Top + Math.Max(0, frame.Height()));
+        }
     }
 
     /// <summary>释放动画、弹层与读屏隐藏登记。</summary>
@@ -314,6 +465,14 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         {
             _disposed = true;
             CancelAnimation();
+            CancelSubAnimation();
+            var sub = _subSession;
+            _subSession = null;
+            if (sub != null)
+            {
+                sub.IsOpen = false;
+                sub.OnClosed?.Invoke();
+            }
             var session = _session;
             _session = null;
             if (session != null)
@@ -330,6 +489,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
 
     private void Close(AndroidGlassPopupSession session, bool immediate)
     {
+        if (_subSession != null) CloseSubmenu(_subSession, immediate: true);
         _session = null;
         session.IsOpen = false;
         _closing = session;
@@ -347,11 +507,34 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         Animate(0f, FinishClosing);
     }
 
+    private void CloseSubmenu(AndroidGlassPopupSession sub, bool immediate)
+    {
+        _subSession = null;
+        sub.IsOpen = false;
+        _subClosing = sub;
+        _subPanel.Clickable = false;
+        _panel.ImportantForAccessibility = ImportantForAccessibility.Auto;
+        _panel.DescendantFocusability = DescendantFocusability.AfterDescendants;
+        if (_session is { IsOpen: true }) RestoreFocus(sub.Entry);
+        sub.OnClosed?.Invoke();
+        if (!ReferenceEquals(_subClosing, sub)) return;
+        if (immediate || ReduceMotion(Context))
+        {
+            SetPanelContentAlpha(_panel, 1f);
+            FinishClosingSubmenu();
+            return;
+        }
+        AnimateSubmenu(opening: false, FinishClosingSubmenu);
+    }
+
     private void DisposeSurface()
     {
         var surface = _surface;
         _surface = null;
         if (surface is IDisposable disposable) disposable.Dispose();
+        var subSurface = _subSurface;
+        _subSurface = null;
+        if (subSurface is IDisposable subDisposable) subDisposable.Dispose();
     }
 
     private void Animate(float target, Action? completed)
@@ -370,6 +553,39 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         animator.Start();
     }
 
+    private void AnimateSubmenu(bool opening, Action? completed)
+    {
+        CancelSubAnimation();
+        float start = opening ? 0f : 1f;
+        float end = opening ? 1f : 0f;
+        var animator = ValueAnimator.OfFloat(start, end)!;
+        animator.SetDuration(Math.Max(1, ShortAnimTime()));
+        animator.Update += (_, args) =>
+        {
+            float t = (float)(args.Animation?.AnimatedValue ?? end);
+            _subPanel.Alpha = t;
+            _subPanel.ScaleY = 0.92f + 0.08f * t;
+            if (_session is { IsOpen: true })
+                SetPanelContentAlpha(_panel, 1f - (1f - DimmedParentAlpha) * t);
+        };
+        animator.AnimationEnd += (_, _) =>
+        {
+            if (!ReferenceEquals(_subAnimator, animator)) return;
+            _subAnimator = null;
+            if (_session is { IsOpen: true })
+                SetPanelContentAlpha(_panel, opening ? DimmedParentAlpha : 1f);
+            completed?.Invoke();
+        };
+        _subAnimator = animator;
+        animator.Start();
+    }
+
+    private static void SetPanelContentAlpha(PanelView panel, float alpha)
+    {
+        for (int i = 0; i < panel.ChildCount; i++)
+            if (panel.GetChildAt(i) is { } child) child.Alpha = alpha;
+    }
+
     private void CancelAnimation()
     {
         var animator = _animator;
@@ -378,26 +594,34 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         animator?.Dispose();
     }
 
-    private void LayoutPanel(Rect frame)
+    private void CancelSubAnimation()
     {
-        MeasurePanel(frame);
-        _panel.Layout(frame.Left, frame.Top, frame.Left + Math.Max(0, frame.Width()),
+        var animator = _subAnimator;
+        _subAnimator = null;
+        animator?.Cancel();
+        animator?.Dispose();
+    }
+
+    private void LayoutPanel(PanelView panel, Rect frame)
+    {
+        MeasurePanel(panel, frame);
+        panel.Layout(frame.Left, frame.Top, frame.Left + Math.Max(0, frame.Width()),
             frame.Top + Math.Max(0, frame.Height()));
         RequestLayout();
     }
 
-    private void MeasurePanel(Rect frame)
+    private static void MeasurePanel(PanelView panel, Rect frame)
     {
-        _panel.Measure(MeasureSpec.MakeMeasureSpec(Math.Max(0, frame.Width()), MeasureSpecMode.Exactly),
+        panel.Measure(MeasureSpec.MakeMeasureSpec(Math.Max(0, frame.Width()), MeasureSpecMode.Exactly),
             MeasureSpec.MakeMeasureSpec(Math.Max(0, frame.Height()), MeasureSpecMode.Exactly));
     }
 
-    private void FocusFirst()
+    private void FocusFirst(PanelView panel)
     {
         // RequestFocusFromTouch exits touch mode. In touch mode only the panel holds input focus:
         // making clickable rows focusable in touch mode can consume their first tap to take focus.
-        var first = IsInTouchMode ? null : FirstFocusable(_panel);
-        if (first?.RequestFocus() != true) _panel.RequestFocus();
+        var first = IsInTouchMode ? null : FirstFocusable(panel);
+        if (first?.RequestFocus() != true) panel.RequestFocus();
     }
 
     private static View? FirstFocusable(View view)
@@ -479,6 +703,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
     /// </summary>
     private sealed class PanelView : FrameLayout
     {
+        private readonly bool _isSubmenu;
         private readonly int[] _location = new int[2];
         private readonly Paint _paint = new(PaintFlags.AntiAlias);
         private readonly BackdropShapeOutline _outline;
@@ -492,14 +717,17 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         private float _density = 1f;
         private bool _disposed;
 
-        public PanelView(global::Android.Content.Context context) : base(context)
+        public PanelView(global::Android.Content.Context context, bool isSubmenu) : base(context)
         {
+            _isSubmenu = isSubmenu;
             _shape = new BackdropRoundedRectangle(0f, BackdropCornerStyle.Continuous);
             _outline = new BackdropShapeOutline(_shape);
             _outlineProvider = new BackdropShapeOutlineProvider(_shape);
             ClipToOutline = true;
             OutlineProvider = _outlineProvider;
         }
+
+        private IGlassPopupSurface? ActiveSurface => _isSubmenu ? Layer?.SubSurface : Layer?.Surface;
 
         /// <summary>圆角半径（px）。</summary>
         internal float RadiusPx { get; private set; }
@@ -542,7 +770,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
         public override bool DispatchTouchEvent(MotionEvent? e)
         {
             if (_appearance == GlassPopupAppearance.Menu)
-                Layer?.Surface?.OnTouchEvent(e);
+                ActiveSurface?.OnTouchEvent(e);
             return base.DispatchTouchEvent(e);
         }
 
@@ -551,7 +779,7 @@ internal sealed class AndroidGlassPopupLayer : FrameLayout
             base.OnDraw(canvas);
             if (Width < 1 || Height < 1) return;
             _outline.Update(Width, Height, _density);
-            var surface = Layer?.Surface;
+            var surface = ActiveSurface;
             if (surface != null)
             {
                 var context = new GlassPopupSurfaceContext(this, canvas, Layer?.Backdrop,

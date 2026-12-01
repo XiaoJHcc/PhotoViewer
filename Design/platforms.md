@@ -283,6 +283,9 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **MENU-06@android / @web**：自绘菜单在勾选列后绘制语义图标，Android 几何取 `menu.android.*`，Web 取 `menu.icon.*`。Android 由 `AndroidIcons.ForMenu` 取 `Design/icons.json` 的共享 Fluent 字形；Web 使用 `icon.menu.*` 的 uicons 字形，增强复用 `icon.command.toggleEnhance`。
 - **MENU-07**：不可用项由 `PhotoMenuCatalog` 按当前照片给出（无照片时「雾天增强」置灰，工具可打开空态）；macOS 关闭 `NSMenu` 自动启用，显示前同步。
 - **MENU-08**：手机形态「更多」按钮的菜单。iOS `PhotoViewer.iOS/Native/iOSNativeRootViewController.cs` 的 `BuildMoreMenu` 用 `UIDeferredMenuElement` 延迟构建，内容直接取共享 `PhotoMenuCatalog`（手机形态 `includeExif: true`，与主图长按菜单同为栏位组末尾的「EXIF」），每次展开重建并按共享状态刷新勾选。Android `AndroidNativeRootView.ShowPhotoMenu` 同样以 `PhotoMenuCatalog(includeExif: true)` 提供内容，更多与主图长按复用同一入口。
+- **MENU-09**：移动端分享项与二级菜单。共享选项构成与格式/文件大小口径由 `PhotoViewer/ViewModels/Main/PhotoMenuCatalog.cs` 的 `PhotoShareMenuCatalog` 给出，全分辨率保色域转 JPG 导出由 `PhotoViewer/Core/Image/PhotoShareJpegExporter.cs` 承担；桌面端（macOS / Windows）不构建此项。
+  - **MENU-09@ios**：`PhotoViewer.iOS/Native/iOSContextMenus.cs` 在选项数 ≥ 2 时以不含 `UIMenuOptions.DisplayInline` 的嵌套 `UIMenu` 构建原生二级菜单，原文件项通过 `UIAction.Subtitle` 呈现文件大小并以 `DisplayInline` 与「转换 JPG」分隔；一级保持不关闭、二级直接叠加在原入口处并带 `分享 ⌄` 收起行，由 UIKit 原生托管动效与收起。系统分享经 `UIActivityViewController`（iPad 锚定入口视图）弹出，临时导出文件落应用缓存目录。
+  - **MENU-09@android**：`PhotoViewer.Android/Native/AndroidGlassPopupLayer.cs` 与 `AndroidGlassMenu.cs` 承载二级叠加玻璃面板：一级面板保持打开并压暗，二级面板直接叠加在「分享」入口位置，顶行复现原入口（`分享 ⌄`）并点击收起，子项支持主标题 + 次级灰副标题（文件大小）与发丝线分组；系统返回键先收二级再关一级。系统分享经 `FileProvider` + `Intent.ActionSend` + `Intent.CreateChooser` 弹出（`Intent.GrantReadUriPermission`）。
 - **MENU-01@web**：不实现设置与工具窗口，主图菜单不生成「工具…/设置…」及其分组，其余项、顺序与勾选语义不变（SCOPE-01）。
 - **MENU-03@web**：主图菜单与卡片菜单为自绘弹层（MENU-03 自绘外观），夹在窗口内，键盘语义按 MENU-03；悬停提示同样自绘（`tooltip.*`）。
 - **MENU-05@web**：触屏（`pointerType=touch`）长按卡片按旧规则弹卡片菜单，待随修订后的 MENU-05 替换为星级弹窗；桌面右键卡片仍弹主图菜单。

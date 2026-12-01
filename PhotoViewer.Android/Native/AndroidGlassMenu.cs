@@ -110,6 +110,35 @@ internal sealed class AndroidGlassMenu : LinearLayout
             AndroidUiTheme.FromToken(DesignTokens.ColorPopupBorder), 1, title, entry, onClosed, GlassPopupAppearance.Menu));
     }
 
+    /// <summary>
+    /// MENU-09@android：将本菜单作为二级菜单原位叠加在一级入口行上方（对齐 iOS 原生二级菜单）；
+    /// 顶行复现原入口并与一级入口行垂直对齐，宽度沿用一级面板宽度，超高时夹入安全区并可滚。
+    /// </summary>
+    internal AndroidGlassPopupSession? ShowAsSubmenu(AndroidGlassPopupLayer layer, View anchorRow, Rect parentFrame,
+        string title, Action? onClosed = null)
+    {
+        int width = Math.Min(Math.Max(parentFrame.Width(), _menuWidth), _available.Width());
+        if (width <= 0 || _available.Height() <= 0 || ChildCount == 0) return null;
+        Measure(MeasureSpec.MakeMeasureSpec(width, MeasureSpecMode.Exactly),
+            MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified));
+        int height = Math.Min(MeasuredHeight, _available.Height());
+        if (height <= 0) return null;
+        using var rowAnchor = WindowAnchor(layer, anchorRow);
+        int x = Math.Clamp(parentFrame.Left, _available.Left, _available.Right - width);
+        int y = Math.Clamp(rowAnchor.Top - _padding, _available.Top, _available.Bottom - height);
+        using var frame = new Rect(x, y, x + width, y + height);
+        View content = this;
+        if (height < MeasuredHeight)
+        {
+            var scroll = new ScrollView(Context!) { DescendantFocusability = DescendantFocusability.AfterDescendants };
+            scroll.AddView(this, new FrameLayout.LayoutParams(MatchParent, WrapContent));
+            content = scroll;
+        }
+        return layer.ShowSubmenu(new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuAndroidCornerRadius,
+            AndroidUiTheme.FromToken(DesignTokens.ColorPopupBackground),
+            AndroidUiTheme.FromToken(DesignTokens.ColorPopupBorder), 1, title, anchorRow, onClosed, GlassPopupAppearance.Menu));
+    }
+
     internal static Rect WindowAnchor(AndroidGlassPopupLayer layer, View view)
     {
         var location = new int[2];
@@ -123,8 +152,12 @@ internal sealed class AndroidGlassMenu : LinearLayout
     internal sealed class Row : LinearLayout
     {
         private readonly TextView _label;
+        private readonly TextView? _subtitle;
         private readonly CountBadgeView _count;
         private readonly string _glyph;
+        private readonly string? _trailingGlyph;
+        private readonly bool _omitCheckSlot;
+        private readonly bool _boldLabel;
         private readonly Color _foreground;
         private View? _mark;
         private bool _compact;
@@ -132,19 +165,38 @@ internal sealed class AndroidGlassMenu : LinearLayout
         private float _cornerRadius = -1f;
 
         internal Row(Context context, string label, string glyph, bool? check, Action activate,
-            bool enabled = true, int? count = null, bool countLoading = false) : base(context)
+            bool enabled = true, int? count = null, bool countLoading = false,
+            string? subtitle = null, string? trailingGlyph = null, bool omitCheckSlot = false,
+            bool boldLabel = false) : base(context)
         {
             _glyph = glyph;
+            _trailingGlyph = trailingGlyph;
+            _omitCheckSlot = omitCheckSlot;
+            _boldLabel = boldLabel;
             _checked = check;
             _foreground = enabled ? AndroidUiTheme.TextPrimary : AndroidUiTheme.FromToken(DesignTokens.ColorMenuForegroundDisabled);
             _label = new TextView(context) { Text = label, ImportantForAccessibility = ImportantForAccessibility.No };
             _label.SetTextColor(_foreground);
+            if (boldLabel) _label.SetTypeface(_label.Typeface, TypefaceStyle.Bold);
+            if (!string.IsNullOrEmpty(subtitle))
+            {
+                _subtitle = new TextView(context)
+                {
+                    Text = subtitle,
+                    ImportantForAccessibility = ImportantForAccessibility.No,
+                };
+                _subtitle.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid - 1f);
+                _subtitle.SetTextColor(AndroidUiTheme.FromToken(
+                    enabled ? DesignTokens.ColorMenuShortcut : DesignTokens.ColorMenuForegroundDisabled));
+                _subtitle.FontFeatureSettings = "tnum";
+                _subtitle.SetSingleLine(true);
+            }
             _count = new CountBadgeView(context);
             SetGravity(GravityFlags.CenterVertical);
             Clickable = enabled;
             Focusable = enabled;
             Enabled = enabled;
-            ContentDescription = label;
+            ContentDescription = !string.IsNullOrEmpty(subtitle) ? $"{label}，{subtitle}" : label;
             ImportantForAccessibility = ImportantForAccessibility.Yes;
             if (OperatingSystem.IsAndroidVersionAtLeast(26)) DefaultFocusHighlightEnabled = false;
             ViewCompat.SetAccessibilityDelegate(this, new RowAccessibility(this));
@@ -165,7 +217,8 @@ internal sealed class AndroidGlassMenu : LinearLayout
             _compact = compact;
             int padX = Px(DesignTokens.MenuAndroidRowPaddingX);
             int padY = Px(DesignTokens.MenuAndroidRowPaddingY);
-            SetPadding(padX, padY, padX, padY);
+            int startPad = !compact && _omitCheckSlot ? Px(DesignTokens.MenuCountTrailingInset) : padX;
+            SetPadding(startPad, padY, padX, padY);
             SetMinimumHeight(Px(compact ? DesignTokens.MenuAndroidSortHeight : DesignTokens.MenuAndroidRowHeight));
             int iconSize = Px(DesignTokens.MenuAndroidIconSize);
             var icon = new AndroidGlyphView(Context!, _glyph, DesignTokens.MenuAndroidIconFontSize, _foreground,
@@ -186,18 +239,51 @@ internal sealed class AndroidGlassMenu : LinearLayout
             {
                 Orientation = Orientation.Horizontal;
                 _label.TextSize = (float)DesignTokens.MenuAndroidRowFontSize;
-                _mark = new AndroidGlyphView(Context!, AndroidIcons.Check, DesignTokens.MenuCheckFontSize, _foreground,
-                    DesignTokens.MenuCheckSize);
-                int markSize = Px(DesignTokens.MenuCheckSize);
-                AddView(_mark, new LayoutParams(markSize, markSize) { MarginEnd = Px(DesignTokens.MenuAndroidCheckGap) });
-                AddView(icon, new LayoutParams(iconSize, iconSize) { MarginEnd = Px(DesignTokens.MenuIconGap) });
-                AddView(_label, new LayoutParams(0, WrapContent, 1));
-                // FILTER-04：条件文案占满剩余宽度，尾随张数按自身宽度右对齐，不被文案挤出。
-                AddView(_count, new LayoutParams(WrapContent, WrapContent)
+                if (!_omitCheckSlot)
                 {
-                    MarginStart = Px(DesignTokens.MenuCountGap),
-                    MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
-                });
+                    _mark = new AndroidGlyphView(Context!, AndroidIcons.Check, DesignTokens.MenuCheckFontSize, _foreground,
+                        DesignTokens.MenuCheckSize);
+                    int markSize = Px(DesignTokens.MenuCheckSize);
+                    AddView(_mark, new LayoutParams(markSize, markSize) { MarginEnd = Px(DesignTokens.MenuAndroidCheckGap) });
+                }
+                AddView(icon, new LayoutParams(iconSize, iconSize) { MarginEnd = Px(DesignTokens.MenuIconGap) });
+                if (_subtitle != null)
+                {
+                    var stack = new LinearLayout(Context!)
+                    {
+                        Orientation = Orientation.Vertical,
+                        ImportantForAccessibility = ImportantForAccessibility.No,
+                    };
+                    stack.AddView(_label, new LayoutParams(MatchParent, WrapContent));
+                    stack.AddView(_subtitle, new LayoutParams(MatchParent, WrapContent));
+                    AddView(stack, new LayoutParams(0, WrapContent, 1));
+                }
+                else
+                {
+                    AddView(_label, new LayoutParams(0, WrapContent, 1));
+                }
+                if (!string.IsNullOrEmpty(_trailingGlyph))
+                {
+                    var chevronColor = AndroidUiTheme.FromToken(
+                        Enabled ? DesignTokens.ColorMenuShortcut : DesignTokens.ColorMenuForegroundDisabled);
+                    var trailing = new AndroidGlyphView(Context!, _trailingGlyph, DesignTokens.MenuCountFontSizeAndroid,
+                        chevronColor, DesignTokens.MenuCheckSize);
+                    int trailingSize = Px(DesignTokens.MenuCheckSize);
+                    AddView(trailing, new LayoutParams(trailingSize, trailingSize)
+                    {
+                        MarginStart = Px(DesignTokens.MenuIconGap),
+                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
+                    });
+                }
+                else
+                {
+                    // FILTER-04：条件文案占满剩余宽度，尾随张数按自身宽度右对齐，不被文案挤出。
+                    AddView(_count, new LayoutParams(WrapContent, WrapContent)
+                    {
+                        MarginStart = Px(DesignTokens.MenuCountGap),
+                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
+                    });
+                }
             }
             ApplyCheck();
         }
@@ -209,9 +295,12 @@ internal sealed class AndroidGlassMenu : LinearLayout
             _label.SetSingleLine(hasTail);
             _label.Ellipsize = hasTail ? global::Android.Text.TextUtils.TruncateAt.End : null;
             _count.SetState(count, loading);
-            ContentDescription = !loading && count.HasValue
-                ? $"{_label.Text}，{count.Value.ToString(CultureInfo.InvariantCulture)}"
-                : _label.Text;
+            if (!loading && count.HasValue)
+                ContentDescription = $"{_label.Text}，{count.Value.ToString(CultureInfo.InvariantCulture)}";
+            else if (_subtitle != null && !string.IsNullOrEmpty(_subtitle.Text))
+                ContentDescription = $"{_label.Text}，{_subtitle.Text}";
+            else
+                ContentDescription = _label.Text;
         }
 
         internal string? CountTextForChecks

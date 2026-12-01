@@ -20,6 +20,11 @@ internal static class AndroidIcons
     internal static string Check => IconCatalog.FluentGlyph(IconCatalog.CommonCheck);
     internal static string Back => IconCatalog.FluentGlyph(IconCatalog.NavigationBack);
     internal static string Forward => IconCatalog.FluentGlyph(IconCatalog.NavigationForward);
+    internal static string ChevronDown => IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown);
+    internal static string Share => IconCatalog.FluentGlyph(IconCatalog.MenuShare);
+    internal static string SharePhoto => IconCatalog.FluentGlyph(IconCatalog.CommonPhotoPlaceholder);
+    internal static string ShareRaw => IconCatalog.FluentGlyph(IconCatalog.MenuOpenFile);
+    internal static string ShareConvertJpg => IconCatalog.FluentGlyph(IconCatalog.MenuShareConvertJpg);
     internal static string Close => IconCatalog.FluentGlyph(IconCatalog.NavigationClose);
     internal static string Add => IconCatalog.FluentGlyph(IconCatalog.SettingsAdd);
     internal static string Remove => IconCatalog.FluentGlyph(IconCatalog.SettingsRemove);
@@ -48,6 +53,7 @@ internal static class AndroidIcons
     {
         PhotoMenuItemId.OpenFile => Glyph(IconCatalog.MenuOpenFile),
         PhotoMenuItemId.OpenFolder => OpenFolder,
+        PhotoMenuItemId.Share => Glyph(IconCatalog.MenuShare),
         PhotoMenuItemId.Filmstrip => Glyph(IconCatalog.MenuFilmstrip),
         PhotoMenuItemId.Analysis => Glyph(IconCatalog.CommandAnalysis),
         PhotoMenuItemId.ControlBar => Glyph(IconCatalog.MenuControl),

@@ -48,9 +48,9 @@ public static class AndroidNativeShell
     /// <summary>当前原生壳的共享主 VM；未启动时为 null。</summary>
     public static MainViewModel? Main => _main;
 
-    /// <summary>关闭主图长按菜单；返回键优先消费。</summary>
-    /// <returns>关闭了菜单返回 true。</returns>
-    public static bool DismissPhotoMenu() => _root?.DismissPhotoMenu() == true;
+    /// <summary>关闭主图长按菜单；返回键优先消费（二级展开时先收二级）。</summary>
+    /// <returns>关闭或收起了菜单返回 true。</returns>
+    public static bool DismissPhotoMenu() => _root?.DismissPhotoMenuBackStep() == true;
 
     /// <summary>Activity 恢复（SAF 选择器返回）后强制刷新栏位与主图。</summary>
     public static void RefreshAfterResume() => _root?.RefreshAfterResume();

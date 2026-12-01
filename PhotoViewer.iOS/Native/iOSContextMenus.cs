@@ -31,28 +31,13 @@ internal static class iOSContextMenus
     }
 
     /// <summary>
-    /// 主图上下文菜单：打开文件夹、胶片栏/分析栏/控制栏/EXIF 显隐（勾选态取当前共享状态）、增强预览、
-    /// 工具页与设置。分组用 <see cref="UIMenuOptions.DisplayInline"/> 形成系统分隔段。
+    /// 主图上下文菜单：打开文件夹、分享（单文件直接触发，多选项为原生二级菜单）、胶片栏/分析栏/控制栏/EXIF 显隐
+    /// （勾选态取当前共享状态）、增强预览、工具页与设置。分组用 <see cref="UIMenuOptions.DisplayInline"/> 形成系统分隔段。
     /// </summary>
-    /// <param name="filmVisible">胶片栏当前是否可见。</param>
-    /// <param name="controlVisible">控制栏当前是否可见。</param>
-    /// <param name="analysisVisible">分析栏当前是否可见。</param>
-    /// <param name="enhanced">增强预览当前是否开启。</param>
-    /// <param name="hasPhoto">当前是否有照片（MENU-07：无照片时增强置灰，其余项照常）。</param>
-    /// <param name="openFolder">打开文件夹回调。</param>
-    /// <param name="toggleFilm">切换胶片栏回调。</param>
-    /// <param name="toggleControl">切换控制栏回调。</param>
-    /// <param name="toggleAnalysis">切换分析栏回调。</param>
-    /// <param name="toggleEnhance">切换增强预览回调。</param>
-    /// <param name="openTools">打开工具页回调。</param>
-    /// <param name="openSettings">打开设置回调。</param>
-    /// <param name="exifVisible">手机形态 EXIF 开关当前是否打开（只在含 EXIF 项时参与勾选）。</param>
-    /// <param name="includeExif">是否含手机形态的 EXIF 开关（宽形态为 false）；需同时给出 <paramref name="toggleExif"/>。</param>
-    /// <param name="toggleExif">切换手机形态 EXIF 开关的回调。</param>
-    /// <returns>菜单与同源回调。</returns>
     internal static MenuResult Photo(bool filmVisible, bool controlVisible, bool analysisVisible, bool enhanced, bool hasPhoto,
         Action openFolder, Action toggleFilm, Action toggleControl, Action toggleAnalysis, Action toggleEnhance,
-        Action openTools, Action openSettings, bool exifVisible = false, bool includeExif = false, Action? toggleExif = null)
+        Action openTools, Action openSettings, bool exifVisible = false, bool includeExif = false, Action? toggleExif = null,
+        IReadOnlyList<PhotoShareOption>? shareOptions = null, Action<PhotoShareOption>? shareAction = null)
     {
         var handlers = new Dictionary<string, Action>(StringComparer.Ordinal);
         var actions = new Dictionary<PhotoMenuItemId, Action>
@@ -81,6 +66,7 @@ internal static class iOSContextMenus
                 // 组内沿用共享目录顺序，用系统内联分组形成分隔段（MENU-01）。
                 string identifier = currentGroup switch
                 {
+                    PhotoMenuCatalog.OpenGroup => "photo.open",
                     PhotoMenuCatalog.PaneGroup => "photo.panes",
                     PhotoMenuCatalog.WindowGroup => "photo.settings",
                     _ => $"photo.group{currentGroup}",
@@ -90,12 +76,17 @@ internal static class iOSContextMenus
             groupItems.Clear();
         }
 
-        foreach (var item in PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif))
+        foreach (var item in PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif, includeShare: true))
         {
             if (item.Group != currentGroup)
             {
                 FlushGroup();
                 currentGroup = item.Group;
+            }
+            if (item.Id == PhotoMenuItemId.Share)
+            {
+                groupItems.Add(BuildShareElement(handlers, item, shareOptions, shareAction));
+                continue;
             }
             groupItems.Add(Item(handlers, Identifier(item.Id), item.Text, MenuSymbol(item.Id),
                 item.IsCheck ? item.Checked : null, actions[item.Id], item.Enabled));
@@ -105,11 +96,71 @@ internal static class iOSContextMenus
         return new MenuResult(PhotoIdentifier, menu, handlers);
     }
 
+    /// <summary>
+    /// 构建「分享」菜单元素：无照片时置灰；单选项为直接命令；两项及以上为非 DisplayInline 的原生嵌套 UIMenu，
+    /// 由系统保持一级菜单不关闭并在入口处原位叠加展开二级菜单。
+    /// </summary>
+    private static UIMenuElement BuildShareElement(
+        Dictionary<string, Action> handlers,
+        PhotoMenuItem item,
+        IReadOnlyList<PhotoShareOption>? shareOptions,
+        Action<PhotoShareOption>? shareAction)
+    {
+        if (!item.Enabled || shareOptions == null || shareOptions.Count == 0)
+        {
+            return Item(handlers, Identifier(item.Id), item.Text, MenuSymbol(item.Id),
+                check: null, () => { }, enabled: false);
+        }
+
+        if (!PhotoShareMenuCatalog.RequiresSubmenu(shareOptions))
+        {
+            var single = shareOptions[0];
+            return Item(handlers, Identifier(item.Id), item.Text, MenuSymbol(item.Id),
+                check: null, () => shareAction?.Invoke(single), enabled: true);
+        }
+
+        var fileActions = new List<UIMenuElement>(shareOptions.Count);
+        var convertActions = new List<UIMenuElement>(1);
+        for (int i = 0; i < shareOptions.Count; i++)
+        {
+            var option = shareOptions[i];
+            if (option.Kind == PhotoShareOptionKind.OriginalFile)
+            {
+                string symbol = option.IsRaw ? AppleSymbolNames.Menu.OpenFile : AppleSymbolNames.Menu.SharePhoto;
+                fileActions.Add(Item(handlers, $"photo.share.file.{i}", option.Title, symbol,
+                    check: null, () => shareAction?.Invoke(option), enabled: true, subtitle: option.Subtitle));
+            }
+            else
+            {
+                convertActions.Add(Item(handlers, "photo.share.convert-jpg", option.Title,
+                    AppleSymbolNames.Menu.ShareConvertJpg,
+                    check: null, () => shareAction?.Invoke(option), enabled: true, subtitle: option.Subtitle));
+            }
+        }
+
+        var children = new List<UIMenuElement>(fileActions.Count + convertActions.Count);
+        if (fileActions.Count > 0 && convertActions.Count > 0)
+        {
+            children.Add(UIMenu.Create(string.Empty, null!, new NSString("photo.share.files"),
+                UIMenuOptions.DisplayInline, [.. fileActions]));
+            children.AddRange(convertActions);
+        }
+        else
+        {
+            children.AddRange(fileActions);
+            children.AddRange(convertActions);
+        }
+
+        return UIMenu.Create(item.Text, iOSSymbols.Symbol(MenuSymbol(item.Id)),
+            new NSString(Identifier(item.Id)), default, [.. children]);
+    }
+
     /// <summary>验收与宿主共用的 action 标识；与菜单里的 <see cref="UIAction"/> 一一对应。</summary>
     private static string Identifier(PhotoMenuItemId id) => id switch
     {
         PhotoMenuItemId.OpenFile => "photo.open-file",
         PhotoMenuItemId.OpenFolder => "photo.open-folder",
+        PhotoMenuItemId.Share => "photo.share",
         PhotoMenuItemId.Filmstrip => "photo.film",
         PhotoMenuItemId.Analysis => "photo.analysis",
         PhotoMenuItemId.ControlBar => "photo.control",
@@ -124,6 +175,7 @@ internal static class iOSContextMenus
     {
         PhotoMenuItemId.OpenFile => AppleSymbolNames.Menu.OpenFile,
         PhotoMenuItemId.OpenFolder => AppleSymbolNames.Menu.OpenFolder,
+        PhotoMenuItemId.Share => AppleSymbolNames.Menu.Share,
         PhotoMenuItemId.Filmstrip => AppleSymbolNames.Menu.Filmstrip,
         PhotoMenuItemId.Analysis => AppleSymbolNames.Menu.Analysis,
         PhotoMenuItemId.ControlBar => AppleSymbolNames.Menu.Control,
@@ -141,11 +193,13 @@ internal static class iOSContextMenus
     /// <param name="check">勾选态；null 表示不显示勾选。</param>
     /// <param name="handler">执行动作。</param>
     /// <param name="enabled">是否可用；false 时保留项但置灰（MENU-07）。</param>
+    /// <param name="subtitle">可选副标题（如文件大小）。</param>
     /// <returns>系统 action 对象。</returns>
     private static UIAction Item(Dictionary<string, Action> handlers, string identifier, string title, string symbol,
-        bool? check, Action handler, bool enabled = true)
+        bool? check, Action handler, bool enabled = true, string? subtitle = null)
     {
         var action = UIAction.Create(title, iOSSymbols.Symbol(symbol), identifier, _ => handler());
+        if (!string.IsNullOrEmpty(subtitle)) action.Subtitle = subtitle;
         if (check.HasValue) action.State = check.Value ? UIMenuElementState.On : UIMenuElementState.Off;
         if (!enabled) action.Attributes |= UIMenuElementAttributes.Disabled;
         handlers[identifier] = handler;

@@ -749,6 +749,30 @@ public static class SkiaImageCodec
         }
     }
 
+    /// <summary>
+    /// 把图像编码为 JPEG 写入流（MENU-09 分享导出；调用方应先经 ColorEngine 归正方向并转至 8 位目标色彩空间）。
+    /// </summary>
+    /// <param name="image">源图像（不修改源图像）。</param>
+    /// <param name="stream">目标流。</param>
+    /// <param name="quality">JPEG 质量（1–100，默认 92）。</param>
+    /// <returns>是否成功。</returns>
+    public static bool SaveJpeg(DecodedImage image, Stream stream, int quality = 92)
+    {
+        try
+        {
+            using var skImage = FromBytes(image);
+            using var data = skImage.Encode(SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 1, 100));
+            if (data == null) return false;
+            data.SaveTo(stream);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"SkiaImageCodec.SaveJpeg failed: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>从 DecodedImage 字节构造只读 SKImage(拷贝一次),携带源的色彩空间,绘制时不发生色彩转换。</summary>
     private static SKImage FromBytes(DecodedImage image)
     {

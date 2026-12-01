@@ -941,6 +941,7 @@ internal static partial class AndroidNativeChecks
             var expectedIconList = new System.Collections.Generic.List<(string Text, string Id)>
             {
                 ("打开文件夹…", IconCatalog.CommandOpen),
+                ("分享", IconCatalog.MenuShare),
                 ("胶片栏", IconCatalog.MenuFilmstrip),
                 ("分析栏", IconCatalog.CommandAnalysis),
                 ("控制栏", IconCatalog.MenuControl),
@@ -975,14 +976,15 @@ internal static partial class AndroidNativeChecks
             session.ToggleEnhanced();
             await WaitAsync(() => !session.IsEnhanced, "关闭增强", 10000);
 
-            // MENU-07：无当前照片时打开与栏位项照常可用、「雾天增强」置灰、「工具…」仍可执行。
+            // MENU-07 / MENU-09：无当前照片时打开与栏位项照常可用、「分享」与「雾天增强」置灰、「工具…」仍可执行。
             main.CurrentFile = null;
             await WaitAsync(() => main.CurrentFile == null, "清空当前照片", 5000);
             var noPhotoItems = OpenPhotoMenuAndSnapshot(root, point);
+            bool shareDisabled = TryFindPhotoMenuItem(noPhotoItems, "分享", out var disabledShare) && !disabledShare.Enabled;
             bool enhanceDisabled = TryFindPhotoMenuItem(noPhotoItems, "雾天增强", out var disabled) && !disabled.Enabled;
             bool toolsEnabled = TryFindPhotoMenuItem(noPhotoItems, "工具…", out var tools) && tools.Enabled;
-            Check("MENU-06 无照片时增强置灰工具可用", enhanceDisabled && toolsEnabled,
-                $"enhanceDisabled={enhanceDisabled} toolsEnabled={toolsEnabled} items=[{DescribePhotoMenu(noPhotoItems)}]");
+            Check("MENU-06/09 无照片时分享与增强置灰工具可用", shareDisabled && enhanceDisabled && toolsEnabled,
+                $"shareDisabled={shareDisabled} enhanceDisabled={enhanceDisabled} toolsEnabled={toolsEnabled} items=[{DescribePhotoMenu(noPhotoItems)}]");
         }
         finally
         {

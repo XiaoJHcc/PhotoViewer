@@ -14,6 +14,7 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.Core.View;
 using PhotoViewer.Android.Backdrop;
+using PhotoViewer.Android.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -91,6 +92,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     private readonly AndroidExifBlock _phoneExif;
     private AndroidGlassPopupSession? _photoMenu;
     private readonly List<(string Text, bool Checked, bool Enabled, string Icon)> _photoMenuItems = [];
+    private CancellationTokenSource? _shareCts;
     private AndroidWindowInsets _windowInsets;
     private AndroidInsets _insets;
     private AndroidPaneFrames _panes;
@@ -480,6 +482,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         // MENU-03 / FILTER-08 / RATING-04：三处弹层共用主窗口内最上层宿主，取屏幕层最终画面。
         _popupLayer.Backdrop = BackdropCapabilities.IsRenderEffectSupported ? _screenLayer.Backdrop : null;
         _popupLayer.Surface = new AndroidGlassPopupMaterial();
+        _popupLayer.SubSurface = new AndroidGlassPopupMaterial();
         _sceneLayer.DescendantInvalidated += OnSceneInvalidated;
         _screenLayer.DescendantInvalidated += OnScreenInvalidated;
         AddView(_popupLayer);
@@ -1310,7 +1313,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         var state = new PhotoMenuState(
             _main.CurrentFile != null, _main.IsThumbnailViewVisible, _main.IsAnalysisViewVisible,
             _main.IsControlViewVisible, _session.IsEnhanced, _main.IsExifViewVisible);
-        var items = PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif: _form != ScreenForm.Wide);
+        var items = PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif: _form != ScreenForm.Wide,
+            includeShare: true);
+        var shareOptions = PhotoShareMenuCatalog.Build(_main.CurrentFile);
         var menu = new AndroidGlassMenu(_popupLayer, anchor);
         var rows = new List<AndroidGlassMenu.Row>();
         int group = -1;
@@ -1323,6 +1328,30 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 group = item.Group;
             }
             string glyph = AndroidIcons.ForMenu(item.Id);
+            if (item.Id == PhotoMenuItemId.Share)
+            {
+                bool enabled = item.Enabled && shareOptions.Count > 0;
+                bool submenu = enabled && PhotoShareMenuCatalog.RequiresSubmenu(shareOptions);
+                _photoMenuItems.Add((item.Text, false, enabled, glyph));
+                AndroidGlassMenu.Row? shareRow = null;
+                shareRow = new AndroidGlassMenu.Row(Context!, item.Text, glyph, null,
+                    () =>
+                    {
+                        if (!enabled) return;
+                        if (submenu)
+                        {
+                            if (shareRow != null && _photoMenu is { IsOpen: true } parent)
+                                ShowShareSubmenu(shareRow, parent.Frame, shareOptions);
+                            return;
+                        }
+                        DismissPhotoMenu();
+                        SharePhotoOption(shareOptions[0]);
+                    },
+                    enabled: enabled,
+                    trailingGlyph: submenu ? AndroidIcons.Forward : null);
+                rows.Add(shareRow);
+                continue;
+            }
             _photoMenuItems.Add((item.Text, item.Checked, item.Enabled, glyph));
             rows.Add(new AndroidGlassMenu.Row(Context!, item.Text, glyph, item.IsCheck ? item.Checked : null,
                 () =>
@@ -1334,6 +1363,71 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         menu.AddGroup(rows);
         _photoMenu = menu.Show(_popupLayer, anchor, "菜单", entry ?? _photo, () => _photoMenu = null,
             anchoredToButton: entry != null);
+    }
+
+    /// <summary>
+    /// MENU-09@android：原位叠加展开「分享」二级菜单，一级菜单保持不关闭并留在后层压暗；
+    /// 顶行复现原入口「分享 ⌄」，点击顶行收起二级，点击子项关闭菜单并执行分享。
+    /// </summary>
+    private void ShowShareSubmenu(View anchorRow, Rect parentFrame, IReadOnlyList<PhotoShareOption> options)
+    {
+        var submenu = new AndroidGlassMenu(_popupLayer, parentFrame);
+        var header = new List<AndroidGlassMenu.Row>
+        {
+            new(Context!, "分享", AndroidIcons.Share, null, () => _popupLayer.DismissSubmenu(),
+                enabled: true, trailingGlyph: AndroidIcons.ChevronDown, omitCheckSlot: true, boldLabel: true),
+        };
+        submenu.AddGroup(header);
+
+        var fileRows = new List<AndroidGlassMenu.Row>();
+        var convertRows = new List<AndroidGlassMenu.Row>();
+        foreach (var option in options)
+        {
+            var captured = option;
+            if (option.Kind == PhotoShareOptionKind.OriginalFile)
+            {
+                string icon = option.IsRaw ? AndroidIcons.ShareRaw : AndroidIcons.SharePhoto;
+                fileRows.Add(new AndroidGlassMenu.Row(Context!, option.Title, icon, null,
+                    () =>
+                    {
+                        DismissPhotoMenu();
+                        SharePhotoOption(captured);
+                    },
+                    enabled: true, subtitle: option.Subtitle, omitCheckSlot: true));
+            }
+            else
+            {
+                convertRows.Add(new AndroidGlassMenu.Row(Context!, option.Title, AndroidIcons.ShareConvertJpg, null,
+                    () =>
+                    {
+                        DismissPhotoMenu();
+                        SharePhotoOption(captured);
+                    },
+                    enabled: true, subtitle: option.Subtitle, omitCheckSlot: true));
+            }
+        }
+        submenu.AddGroup(fileRows);
+        if (convertRows.Count > 0) submenu.AddGroup(convertRows);
+        submenu.ShowAsSubmenu(_popupLayer, anchorRow, parentFrame, "分享");
+    }
+
+    private void SharePhotoOption(PhotoShareOption option)
+    {
+        if (Context is not Activity activity) return;
+        CancelPendingShare();
+        var cts = new CancellationTokenSource();
+        _shareCts = cts;
+        _ = AndroidShareService.ShareAsync(activity, option,
+            message => ShowStatus(message, DesignTokens.MotionStatusToastDuration), cts.Token);
+    }
+
+    private void CancelPendingShare()
+    {
+        var previous = _shareCts;
+        _shareCts = null;
+        if (previous == null) return;
+        try { previous.Cancel(); } catch { }
+        previous.Dispose();
     }
 
     private void ExecutePhotoMenuItem(PhotoMenuItemId id)
@@ -1442,6 +1536,13 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     private void CloseRatingPopup()
     {
         if (_ratingPopup.IsOpen) _ratingPopup.Close();
+    }
+
+    /// <summary>返回键按层级收起：先收起二级叠加菜单，再关闭一级菜单。</summary>
+    internal bool DismissPhotoMenuBackStep()
+    {
+        if (_popupLayer.IsSubmenuOpen) return _popupLayer.DismissSubmenu();
+        return DismissPhotoMenu();
     }
 
     /// <summary>关闭主图长按菜单（返回键优先消费）。</summary>
@@ -2162,6 +2263,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 #if PHOTOVIEWER_DINO
             _similarityPane.PopupHost = null;
 #endif
+            CancelPendingShare();
             _ratingPopup.Dispose();
             _sceneLayer.DescendantInvalidated -= OnSceneInvalidated;
             _screenLayer.DescendantInvalidated -= OnScreenInvalidated;

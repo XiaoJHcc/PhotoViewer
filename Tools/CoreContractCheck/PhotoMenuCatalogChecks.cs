@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 
 namespace CoreContractCheck;
@@ -89,5 +91,118 @@ internal static class PhotoMenuCatalogChecks
             phoneExifOff.Count == phone.Count
                 && phoneExifOff.Single(item => item.Id == PhotoMenuItemId.Exif) is { IsCheck: true, Checked: false },
             string.Join("/", phoneExifOff.Where(item => item.IsCheck).Select(item => item.Checked)));
+
+        // MENU-09：移动端在打开文件夹正下方提供「分享」，无照片时置灰。
+        var mobileShare = PhotoMenuCatalog.Build(phoneState, includeOpenFile: false, includeExif: true, includeShare: true);
+        c.Equal("移动端含分享与 EXIF 共 9 项", 9, mobileShare.Count);
+        c.Equal("分享紧跟在打开文件夹正下方并同属打开组",
+            "打开文件夹…/分享/胶片栏/分析栏/控制栏/EXIF/雾天增强/工具…/设置…",
+            string.Join("/", mobileShare.Select(item => item.Text)));
+        c.Equal("分享与打开文件夹同属组 0", "0/0/1/1/1/1/2/3/3",
+            string.Join("/", mobileShare.Select(item => item.Group)));
+        c.True("有照片时分享可用", mobileShare.Single(item => item.Id == PhotoMenuItemId.Share).Enabled);
+
+        var mobileEmpty = PhotoMenuCatalog.Build(new PhotoMenuState(false, true, true, true, false),
+            includeOpenFile: false, includeExif: true, includeShare: true);
+        var mobileDisabled = mobileEmpty.Where(item => !item.Enabled).Select(item => item.Id).ToArray();
+        c.Equal("无照片时分享与雾天增强置灰", "Share/Enhance", string.Join("/", mobileDisabled));
+
+        // 分享选项格式化与多格式规则校验。
+        c.Equal("字节大小格式化", "512 B", PhotoShareMenuCatalog.FormatFileSize(512));
+        c.Equal("KB 大小格式化", "3.8 KB", PhotoShareMenuCatalog.FormatFileSize(3891));
+        c.Equal("MB 大小格式化", "42.3 MB", PhotoShareMenuCatalog.FormatFileSize(44_354_560));
+        c.Equal("GB 大小格式化", "1.50 GB", PhotoShareMenuCatalog.FormatFileSize(1_610_612_736));
+        c.True("未知大小返回 null", PhotoShareMenuCatalog.FormatFileSize(null) == null
+            && PhotoShareMenuCatalog.FormatFileSize(0) == null);
+
+        var rules = new[]
+        {
+            new PhotoFormatRule("jpg", "JPG", [".jpg", ".jpeg"], true),
+            new PhotoFormatRule("heif", "HEIF", [".hif", ".heif", ".heic"], true),
+            new PhotoFormatRule("raw", "RAW", [".arw", ".cr3", ".dng"], true),
+        };
+        ImageFile MakeFile(string name, ulong size) => new(new StubShareFileRef(name, size));
+
+        // 单张 JPG：仅 1 项原文件，不展开二级菜单。
+        var singleJpg = MakeFile("DSC0002.JPG", 912_384);
+        PhotoGroupMap.Build([singleJpg], true, rules);
+        var singleJpgOpts = PhotoShareMenuCatalog.Build(singleJpg);
+        c.Equal("单张 JPG 仅 1 项且直接分享", "JPG", string.Join("/", singleJpgOpts.Select(o => o.Title)));
+        c.True("单张 JPG 不展开二级菜单", !PhotoShareMenuCatalog.RequiresSubmenu(singleJpgOpts));
+
+        // HIF + ARW：主文件 HIF 居首，伴侣 ARW 紧随，并追加转换 JPG。
+        var hif = MakeFile("DSC0001.HIF", 8_808_038);
+        var arw1 = MakeFile("DSC0001.ARW", 44_354_560);
+        PhotoGroupMap.Build([arw1, hif], true, rules);
+        var hifArwOpts = PhotoShareMenuCatalog.Build(hif);
+        c.Equal("HIF+ARW 顺序固定且含转换 JPG", "HIF/ARW/转换 JPG",
+            string.Join("/", hifArwOpts.Select(o => o.Title)));
+        c.Equal("HIF+ARW 副标题带文件大小", "8.4 MB/42.3 MB/",
+            string.Join("/", hifArwOpts.Select(o => o.Subtitle ?? string.Empty)));
+        c.True("HIF+ARW 展开二级菜单且正确标记 RAW",
+            PhotoShareMenuCatalog.RequiresSubmenu(hifArwOpts)
+            && !hifArwOpts[0].IsRaw && hifArwOpts[1].IsRaw
+            && hifArwOpts[2].Kind == PhotoShareOptionKind.ConvertToJpg
+            && ReferenceEquals(hifArwOpts[2].File, hif));
+
+        // JPG + ARW：已有 JPG，不显示转换 JPG。
+        var jpg3 = MakeFile("DSC0003.JPG", 46_796);
+        var arw3 = MakeFile("DSC0003.ARW", 44_354_560);
+        PhotoGroupMap.Build([jpg3, arw3], true, rules);
+        var jpgArwOpts = PhotoShareMenuCatalog.Build(jpg3);
+        c.Equal("JPG+ARW 不显示转换 JPG", "JPG/ARW",
+            string.Join("/", jpgArwOpts.Select(o => o.Title)));
+        c.True("JPG+ARW 展开二级菜单", PhotoShareMenuCatalog.RequiresSubmenu(jpgArwOpts));
+
+        // 单张 ARW：展开二级菜单（ARW + 转换 JPG）。
+        var singleArw = MakeFile("DSC0004.ARW", 44_354_560);
+        PhotoGroupMap.Build([singleArw], true, rules);
+        var singleArwOpts = PhotoShareMenuCatalog.Build(singleArw);
+        c.Equal("单张 ARW 展开原文件与转换 JPG", "ARW/转换 JPG",
+            string.Join("/", singleArwOpts.Select(o => o.Title)));
+        c.True("单张 ARW 展开二级菜单", PhotoShareMenuCatalog.RequiresSubmenu(singleArwOpts));
+
+        // PhotoShareJpegExporter：带方向 6 的 4×2 图像导出为有效 2×4 正立 JPEG 并保留主名。
+        string exportRoot = Path.Combine(Path.GetTempPath(), "pv-share-export-check-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var pixels = new byte[4 * 2 * 4];
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = 40; pixels[i + 1] = 160; pixels[i + 2] = 220; pixels[i + 3] = 255;
+            }
+            var src = new DecodedImage(pixels, 4, 2, 16, PixelEncoding.Bgra32,
+                PhotoViewer.Core.Color.ImageColorSpace.DisplayP3, 4, 2, orientation: 6);
+            try
+            {
+                string outPath = PhotoShareJpegExporter.EncodeDecodedToJpeg(src, "DSC0001.HIF", exportRoot);
+                c.Equal("导出文件名保留原主名并改扩展名为 .jpg", "DSC0001.jpg", Path.GetFileName(outPath));
+                byte[] bytes = System.IO.File.ReadAllBytes(outPath);
+                c.True("导出文件为有效 JPEG（SOI/EOI）", bytes.Length > 100 && bytes[0] == 0xFF && bytes[1] == 0xD8);
+                using var decodedBack = SkiaSharp.SKBitmap.Decode(bytes);
+                c.True("导出 JPEG 已按方向 6 归正为 2×4", decodedBack != null && decodedBack.Width == 2 && decodedBack.Height == 4,
+                    decodedBack != null ? $"{decodedBack.Width}x{decodedBack.Height}" : "null");
+            }
+            finally
+            {
+                src.Release();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(exportRoot)) Directory.Delete(exportRoot, recursive: true);
+        }
+    }
+
+    private sealed class StubShareFileRef(string name, ulong size) : IFileRef
+    {
+        public string Name { get; } = name;
+        public Uri Path { get; } = new($"file:///stub/{name}");
+        public string? TryGetLocalPath() => null;
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => new(size, DateTimeOffset.UtcNow);
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken ct = default)
+            => Task.FromResult(new StorageItemBasicProperties(size, DateTimeOffset.UtcNow));
+        public Task<Stream> OpenReadAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IFolderRef?> GetParentAsync(CancellationToken ct = default) => Task.FromResult<IFolderRef?>(null);
     }
 }

@@ -702,6 +702,12 @@ internal sealed class iOSNativeRootViewController : UIViewController
     {
         if (disposing)
         {
+            if (_shareCts != null)
+            {
+                try { _shareCts.Cancel(); } catch { }
+                _shareCts.Dispose();
+                _shareCts = null;
+            }
             _session.Changed -= OnSessionChanged;
             _session.Notice -= OnSessionNotice;
             _photo.ViewportChanged -= ReportViewport;
@@ -1943,7 +1949,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
 
     /// <summary>
     /// 主图上下文菜单（长按 / 辅助点按）：每次弹出时现读共享状态，勾选态与栏位显隐/增强/EXIF 开关一致；
-    /// 分析栏、增强预览与工具页都是真实入口。EXIF 开关只在手机形态出现（MENU-01）。
+    /// 分享项按当前照片组动态决定直接触发或原生二级菜单。EXIF 开关只在手机形态出现（MENU-01）。
     /// </summary>
     /// <returns>菜单构建产物。</returns>
     internal iOSContextMenus.MenuResult BuildPhotoMenu() => iOSContextMenus.Photo(
@@ -1953,7 +1959,30 @@ internal sealed class iOSNativeRootViewController : UIViewController
         () => _session.ToggleEnhanced(), ShowTools, _main.OpenSettingWindow,
         exifVisible: _main.IsExifViewVisible,
         includeExif: _form != ScreenForm.Wide,
-        toggleExif: _main.ToggleExifView);
+        toggleExif: _main.ToggleExifView,
+        shareOptions: PhotoShareMenuCatalog.Build(_main.CurrentFile),
+        shareAction: SharePhotoOption);
+
+    private CancellationTokenSource? _shareCts;
+
+    private void SharePhotoOption(PhotoShareOption option)
+    {
+        var previous = _shareCts;
+        _shareCts = null;
+        if (previous != null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+        var cts = new CancellationTokenSource();
+        _shareCts = cts;
+        UIView? anchor = _form != ScreenForm.Wide
+            ? (_phoneControlsBuilt && !_phoneMore.Hidden ? _phoneMore
+                : _phoneControlsBuilt && !_phoneFilterMore.Hidden ? _phoneMoreSegment : _photoPane)
+            : _filterBar.MoreButton;
+        _ = iOSShareService.ShareAsync(this, anchor, option,
+            message => _toast.Show(message), cts.Token);
+    }
 
     /// <summary>
     /// 打开/前置原生工具页（主图菜单入口）。
