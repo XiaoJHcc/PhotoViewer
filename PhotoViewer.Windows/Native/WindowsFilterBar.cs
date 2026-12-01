@@ -18,11 +18,13 @@ namespace PhotoViewer.Windows.Native;
 /// <summary>
 /// 筛选控件（FILTER-01）：排序方式、排序方向与星级筛选收在同一个玻璃胶囊里。
 /// 桌面宽形态是三段合体（FILTER-07）——每段显示当前选项、各自弹出原生菜单；
-/// 行布局三段等宽、每段建议宽 120，列布局与空间不足时使用单一胶囊；星级段与单胶囊均左条件、右张数（FILTER-04），
-/// 单胶囊弹出同一套「排序 / 方向 / 星级」无标题分组菜单。
-/// 排序方式与方向是原生单选（<see cref="RadioMenuFlyoutItem"/>），星级条件是各自独立的原生多选
-/// （<see cref="ToggleMenuFlyoutItem"/>），「全部」清空条件（FILTER-03）；菜单项带 Fluent 语义图标（FILTER-08），
-/// 星级条件末尾以原生右对齐次级文本列显示仅数字张数，未就绪留空（FILTER-04）。
+/// 行布局三段等宽、每段建议宽 120，列布局与空间不足时使用单一胶囊：
+/// 单胶囊按 FILTER-04 排双行条件 / 张数，并按 FILTER-08 在右端留出下拉尖；
+/// 顶栏第三段仍是单行左条件、右张数，不加下拉尖。
+/// 排序、方向、星级快捷区与星级多选区一律使用 <see cref="ToggleMenuFlyoutItem"/>，
+/// 以勾选标记表达选中态；排序、方向与星级快捷区由共享状态维持组内互斥（FILTER-08）。
+/// 星级快捷区覆盖多选区，多选区各条件独立并集，「全部」清空条件（FILTER-03）；
+/// 菜单项带 Fluent 语义图标，星级条件末尾以原生右对齐次级文本列显示仅数字张数，未就绪留空（FILTER-04）。
 /// 勾选一律由共享筛选状态回填，点选后就地校正，菜单重开时再同步一次。
 /// 几何全部取共享 <see cref="WideFilterLayout"/>：行布局整组居中、列布局固定胶片卡片列宽并按
 /// <see cref="DesignTokens.ShellFilterLeadingInset"/> 让开整宽标题栏的 caption 区；
@@ -41,7 +43,7 @@ internal sealed class WindowsFilterBar : Panel
     private const string DividerBrushKey = "DividerStrokeColorDefaultBrush";
 
     /// <summary>状态层四周的内缩量（TOOLBAR-10：段内按同心圆角内缩，端段与胶囊同为半圆端）。</summary>
-    private const double StatePillInset = 3;
+    internal const double StatePillInset = 3;
 
     private static readonly SolidColorBrush TransparentBrush = new(Microsoft.UI.Colors.Transparent);
 
@@ -72,6 +74,7 @@ internal sealed class WindowsFilterBar : Panel
     private readonly TextBlock _capsuleLabel;
     private readonly TextBlock _ratingCount;
     private readonly TextBlock _capsuleCount;
+    private FontIcon? _capsuleChevron;
     private readonly Button[] _segmentedEntries;
     private readonly Button[] _capsuleEntries;
 #if PHOTOVIEWER_DINO
@@ -92,7 +95,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         _filter = filter;
 
-        _sortGroup = new FilterRadioGroup("Sort", "排序方式",
+        _sortGroup = new FilterRadioGroup("排序方式",
             _filter.SortModes.Select(option => option.DisplayName).ToArray(),
             _filter.SortModes.Select(option => option.Value).ToArray(),
             () => _filter.SortMode,
@@ -101,7 +104,7 @@ internal sealed class WindowsFilterBar : Panel
                 if (!_syncing) _filter.SortMode = (SortMode)_filter.SortModes[index].Value;
             },
             index => SortModeGlyph((SortMode)_filter.SortModes[index].Value));
-        _orderGroup = new FilterRadioGroup("Order", "排序方向",
+        _orderGroup = new FilterRadioGroup("排序方向",
             _filter.SortOrders.Select(option => option.DisplayName).ToArray(),
             _filter.SortOrders.Select(option => option.Value).ToArray(),
             () => _filter.SortOrder,
@@ -119,7 +122,7 @@ internal sealed class WindowsFilterBar : Panel
         _sortEntry = CreateEntryButton(_sortGroup.Label);
         _orderEntry = CreateEntryButton(_orderGroup.Label);
         _ratingEntry = CreateEntryButton(CreateRatingEntryContent(_ratingGroup.Label, _ratingCount));
-        _capsuleEntry = CreateEntryButton(CreateRatingEntryContent(_capsuleLabel, _capsuleCount));
+        _capsuleEntry = CreateEntryButton(CreateCapsuleEntryContent(_capsuleLabel, _capsuleCount));
 
         _capsule = new Border
         {
@@ -135,10 +138,10 @@ internal sealed class WindowsFilterBar : Panel
 
         _sortMenu = CreateMenu(_sortGroup.SegmentItems);
         _orderMenu = CreateMenu(_orderGroup.SegmentItems);
-        _ratingMenu = CreateMenu(_ratingGroup.SegmentItems);
+        _ratingMenu = CreateMenu(_ratingGroup.SegmentMenuItems);
         _capsuleMenu = CreateMenu(_sortGroup.CapsuleItems);
         AddMenuGroup(_capsuleMenu, _orderGroup.CapsuleItems, separator: true);
-        AddMenuGroup(_capsuleMenu, _ratingGroup.CapsuleItems, separator: true);
+        AddMenuGroup(_capsuleMenu, _ratingGroup.CapsuleMenuItems, separator: true);
         _sortEntry.Flyout = _sortMenu;
         _orderEntry.Flyout = _orderMenu;
         _ratingEntry.Flyout = _ratingMenu;
@@ -196,26 +199,65 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>验收专用：当前承载星级条件的菜单（星级段菜单，或含三分组的单胶囊菜单）。</summary>
     internal MenuFlyout RatingMenu => _mode == FilterControlMode.Segmented ? _ratingMenu : _capsuleMenu;
 
-    /// <summary>验收专用：当前形态实际使用的星级切换项。</summary>
-    internal IReadOnlyList<ToggleMenuFlyoutItem> RatingItems => _mode == FilterControlMode.Segmented
-        ? _ratingGroup.SegmentItems
-        : _ratingGroup.CapsuleItems;
+    /// <summary>验收专用：当前形态实际使用的星级快捷项（组内互斥）。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> RatingQuickItems => _mode == FilterControlMode.Segmented
+        ? _ratingGroup.SegmentQuickItems
+        : _ratingGroup.CapsuleQuickItems;
 
-    /// <summary>验收专用：当前形态实际使用的排序键单选项。</summary>
-    internal IReadOnlyList<RadioMenuFlyoutItem> SortItems => _mode == FilterControlMode.Segmented
+    /// <summary>验收专用：当前形态实际使用的星级多选项（独立并集）。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> RatingMultiItems => _mode == FilterControlMode.Segmented
+        ? _ratingGroup.SegmentMultiItems
+        : _ratingGroup.CapsuleMultiItems;
+
+    /// <summary>验收专用：当前形态实际使用的排序键切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> SortItems => _mode == FilterControlMode.Segmented
         ? _sortGroup.SegmentItems
         : _sortGroup.CapsuleItems;
 
-    /// <summary>验收专用：当前形态实际使用的排序方向单选项。</summary>
-    internal IReadOnlyList<RadioMenuFlyoutItem> OrderItems => _mode == FilterControlMode.Segmented
+    /// <summary>验收专用：当前形态实际使用的排序方向切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> OrderItems => _mode == FilterControlMode.Segmented
         ? _orderGroup.SegmentItems
         : _orderGroup.CapsuleItems;
 
-    /// <summary>验收专用：星级段菜单的切换项（单胶囊形态下仍须与共享状态同步）。</summary>
-    internal IReadOnlyList<ToggleMenuFlyoutItem> SegmentRatingItems => _ratingGroup.SegmentItems;
+    /// <summary>验收专用：顶栏排序段的切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> SegmentSortItems => _sortGroup.SegmentItems;
 
-    /// <summary>验收专用：单胶囊菜单的星级切换项。</summary>
-    internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleRatingItems => _ratingGroup.CapsuleItems;
+    /// <summary>验收专用：顶栏排序方向段的切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> SegmentOrderItems => _orderGroup.SegmentItems;
+
+    /// <summary>验收专用：单胶囊菜单的排序键切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleSortItems => _sortGroup.CapsuleItems;
+
+    /// <summary>验收专用：单胶囊菜单的排序方向切换项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleOrderItems => _orderGroup.CapsuleItems;
+
+    /// <summary>验收专用：顶栏星级段入口（始终为三段合体第三段）。</summary>
+    internal Button SegmentRatingEntry => _ratingEntry;
+
+    /// <summary>验收专用：星级段菜单。</summary>
+    internal MenuFlyout SegmentRatingMenu => _ratingMenu;
+
+    /// <summary>验收专用：星级段菜单的快捷项（单胶囊形态下仍须与共享状态同步）。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> SegmentRatingQuickItems => _ratingGroup.SegmentQuickItems;
+
+    /// <summary>验收专用：星级段菜单的多选项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> SegmentRatingMultiItems => _ratingGroup.SegmentMultiItems;
+
+    /// <summary>验收专用：单胶囊菜单的星级快捷项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleRatingQuickItems => _ratingGroup.CapsuleQuickItems;
+
+    /// <summary>验收专用：单胶囊菜单的星级多选项。</summary>
+    internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleRatingMultiItems => _ratingGroup.CapsuleMultiItems;
+
+    /// <summary>验收专用：单胶囊入口（分段形态下隐藏但保留内容）。</summary>
+    internal Button CapsuleEntry => _capsuleEntry;
+
+    /// <summary>验收专用：含排序、方向、星级快捷区与多选区的单胶囊菜单。</summary>
+    internal MenuFlyout CapsuleMenu => _capsuleMenu;
+
+    /// <summary>验收专用：单胶囊右端的下拉尖。</summary>
+    internal FontIcon CapsuleChevron => _capsuleChevron
+        ?? throw new InvalidOperationException("单胶囊下拉尖尚未构造。");
 
     /// <summary>验收专用：星级段显示的摘要（全部 / 单选条件 / 多选）。</summary>
     internal string RatingLabel => _ratingGroup.Label.Text;
@@ -369,7 +411,9 @@ internal sealed class WindowsFilterBar : Panel
         }
 
         double ratingWidth = Math.Ceiling(MeasureText(
-                _filter.RatingFilters.Select(option => option.DisplayName).Concat(["多选"]), DesignTokens.DropdownFontSize)
+                _filter.RatingFilters.Select(option => option.DisplayName)
+                    .Concat(_filter.DesktopRatingQuickFilters.Select(item => item.DisplayName))
+                    .Concat(["多选"]), DesignTokens.DropdownFontSize)
             + DesignTokens.FilterCountSpacing
             + MeasureText([$"{_filter.FilteredCount}张"], DesignTokens.FilterCountFontSize))
             + DesignTokens.DropdownPaddingLeft * 2;
@@ -558,6 +602,58 @@ internal sealed class WindowsFilterBar : Panel
         return content;
     }
 
+    /// <summary>
+    /// FILTER-04/08：单胶囊上行为当前条件、下行为张数，右侧留出垂直居中的下拉尖。
+    /// 按钮自身按 <see cref="StatePillInset"/> 内缩，因此水平外边距按 12−3 / 10−3 折算后，
+    /// 文字左缘与箭头右缘才分别落在胶囊的 12 与 10 点位置。
+    /// </summary>
+    /// <param name="label">上行的当前条件，单行尾部省略。</param>
+    /// <param name="count">下行的结果张数，不截断。</param>
+    /// <returns>单胶囊内容。</returns>
+    private Grid CreateCapsuleEntryContent(TextBlock label, TextBlock count)
+    {
+        label.TextAlignment = TextAlignment.Left;
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        count.TextAlignment = TextAlignment.Left;
+        count.TextTrimming = TextTrimming.None;
+
+        var lines = new StackPanel
+        {
+            Orientation = Orientation.Vertical,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = DesignTokens.FilterCapsuleLineGap,
+        };
+        lines.Children.Add(label);
+        lines.Children.Add(count);
+
+        var chevron = new FontIcon
+        {
+            FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
+            Glyph = WindowsIcons.ChevronDownGlyph,
+            FontSize = DesignTokens.DropdownChevronSize,
+            Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
+        };
+        _capsuleChevron = chevron;
+        Grid.SetColumn(chevron, 1);
+
+        var content = new Grid
+        {
+            Margin = new Thickness(
+                DesignTokens.DropdownPaddingLeft - StatePillInset,
+                0,
+                DesignTokens.DropdownChevronRightInset - StatePillInset,
+                0),
+        };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.Children.Add(lines);
+        content.Children.Add(chevron);
+        return content;
+    }
+
     /// <summary>段间分隔线：1 点宽的纯色条，不参与命中。</summary>
     /// <returns>分隔线条。</returns>
     private static Border CreateDivider() => new()
@@ -573,7 +669,7 @@ internal sealed class WindowsFilterBar : Panel
     /// </summary>
     /// <param name="items">首组选项。</param>
     /// <returns>菜单。</returns>
-    private MenuFlyout CreateMenu(IReadOnlyList<MenuFlyoutItemBase> items)
+    private MenuFlyout CreateMenu(IEnumerable<MenuFlyoutItemBase> items)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
         foreach (var item in items)
@@ -593,7 +689,7 @@ internal sealed class WindowsFilterBar : Panel
     /// <param name="menu">单胶囊菜单。</param>
     /// <param name="items">该组选项。</param>
     /// <param name="separator">是否在本组之前放分隔线。</param>
-    private static void AddMenuGroup(MenuFlyout menu, IReadOnlyList<MenuFlyoutItemBase> items, bool separator)
+    private static void AddMenuGroup(MenuFlyout menu, IEnumerable<MenuFlyoutItemBase> items, bool separator)
     {
         if (separator)
         {
@@ -675,8 +771,8 @@ internal sealed class WindowsFilterBar : Panel
         _syncing = true;
         try
         {
-            SyncGroup(_sortGroup);
-            SyncGroup(_orderGroup);
+            _sortGroup.SyncChecks();
+            _orderGroup.SyncChecks();
             _ratingGroup.SyncChecks();
             _capsuleLabel.Text = _filter.RatingFilterLabel;
             string count = $"{_filter.FilteredCount}张";
@@ -692,40 +788,6 @@ internal sealed class WindowsFilterBar : Panel
         {
             _syncing = false;
         }
-    }
-
-    /// <summary>把单选分组的当前值同步到段菜单与单胶囊菜单的勾选态，并更新段标签。</summary>
-    /// <param name="group">单选分组。</param>
-    private void SyncGroup(FilterRadioGroup group)
-    {
-        int current = CurrentIndexOf(group);
-        for (var index = 0; index < group.Names.Length; index++)
-        {
-            bool selected = index == current;
-            group.SegmentItems[index].IsChecked = selected;
-            group.CapsuleItems[index].IsChecked = selected;
-        }
-
-        group.Label.Text = current < 0 ? string.Empty : group.Names[current];
-    }
-
-    /// <summary>当前值在选项里的下标；不一致时记录日志并返回 -1，避免配置漂移在 UI 回调里抛异常。</summary>
-    /// <param name="group">单选分组。</param>
-    /// <returns>下标，找不到为 -1。</returns>
-    private static int CurrentIndexOf(FilterRadioGroup group)
-    {
-        var values = group.Values;
-        var target = group.CurrentValue();
-        for (var index = 0; index < values.Length; index++)
-        {
-            if (Equals(values[index], target))
-            {
-                return index;
-            }
-        }
-
-        NativeStartupLog.Write($"筛选选项缺少取值 {target};视图模型与控件选项不一致,已清空选择。");
-        return -1;
     }
 
     /// <summary>读屏名称随选项更新（分段报当前值与完整星级条件，单胶囊报三分组当前值）。</summary>
@@ -756,17 +818,10 @@ internal sealed class WindowsFilterBar : Panel
     private static string SortOrderGlyph(SortOrder order)
         => order == SortOrder.Descending ? WindowsIcons.DownGlyph : WindowsIcons.UpGlyph;
 
-    /// <summary>星级条件的语义前置图标（FILTER-08）；数字档使用对应数字圆。</summary>
+    /// <summary>星级条件与桌面快捷项的语义前置图标（FILTER-08）；数字档使用对应数字圆。</summary>
     /// <param name="key">条件键。</param>
     /// <returns>Fluent 字形。</returns>
-    private static string RatingGlyph(string key) => key switch
-    {
-        "None" => WindowsIcons.UnratedGlyph,
-        "Rejected" => WindowsIcons.BlockedGlyph,
-        "Conflict" => IconCatalog.FluentGlyph(IconCatalog.FilterConflict),
-        _ when key.StartsWith("Eq", StringComparison.Ordinal) => WindowsIcons.ForRatingFilter(key),
-        _ => WindowsIcons.SelectAllGlyph,
-    };
+    private static string RatingGlyph(string key) => WindowsIcons.ForRatingFilter(key);
 
     /// <summary>
     /// FILTER-04：菜单条件末尾只显示仅数字张数；星级未就绪时返回空串，让原生次级文本列留空而不是把未读取的文件算作 0。
@@ -781,7 +836,17 @@ internal sealed class WindowsFilterBar : Panel
     /// <param name="count">条件命中张数，未就绪为 null。</param>
     /// <returns>菜单项的读屏名称。</returns>
     internal static string FormatRatingCountAutomationName(RatingFilterOption option, int? count)
-        => count is { } value ? $"{option.DisplayName}，{value}" : option.DisplayName;
+        => FormatRatingCountAutomationName(option.DisplayName, count);
+
+    /// <summary>FILTER-04：桌面快捷项读屏名称在就绪时附带快捷名与张数，未就绪只报快捷名。</summary>
+    /// <param name="option">桌面星级快捷项。</param>
+    /// <param name="count">快捷项命中张数，未就绪为 null。</param>
+    /// <returns>菜单项的读屏名称。</returns>
+    internal static string FormatRatingCountAutomationName(RatingQuickFilterOption option, int? count)
+        => FormatRatingCountAutomationName(option.DisplayName, count);
+
+    private static string FormatRatingCountAutomationName(string displayName, int? count)
+        => count is { } value ? $"{displayName}，{value}" : displayName;
 
     /// <summary>菜单项的 Fluent 前置图标（MENU-06 同一套字体与尺寸）。</summary>
     /// <param name="glyph">字形码位。</param>
@@ -801,21 +866,27 @@ internal sealed class WindowsFilterBar : Panel
             ? brush
             : TransparentBrush;
 
+    /// <summary>把设计令牌颜色转成画刷。</summary>
+    /// <param name="argb">令牌 ARGB 颜色。</param>
+    /// <returns>不透明画刷。</returns>
+    private static SolidColorBrush TokenBrush(uint argb) => new(WindowsLayout.Token(argb));
+
     /// <summary>
-    /// 一个单选分组（排序方式 / 排序方向）：选项名与共享取值来自视图模型，
+    /// 一个组内互斥的分组（排序方式 / 排序方向）：选项名与共享取值来自视图模型，
     /// 菜单项备两套实例——段菜单与单胶囊菜单各持一套（同一项不能同时属于两个菜单）。
+    /// 选中态以 <see cref="ToggleMenuFlyoutItem.IsChecked"/> 的勾选标记表达；点选后立即按共享状态
+    /// 校正整组勾选，重复点选当前项不会因系统自动翻转而取消勾选（FILTER-08）。
     /// </summary>
     private sealed class FilterRadioGroup
     {
         /// <summary>创建分组。</summary>
-        /// <param name="key">菜单分组名前缀，保证同组单选且不与别的组串联。</param>
         /// <param name="automationLabel">读屏名称里的组名（排序方式 / 排序方向）。</param>
         /// <param name="names">选项显示名。</param>
         /// <param name="values">选项对应的共享取值。</param>
         /// <param name="currentValue">读取视图模型当前取值。</param>
         /// <param name="apply">写入视图模型。</param>
         /// <param name="glyph">选项的菜单图标字形。</param>
-        internal FilterRadioGroup(string key, string automationLabel, string[] names, object[] values,
+        internal FilterRadioGroup(string automationLabel, string[] names, object[] values,
             Func<object?> currentValue, Action<int> apply, Func<int, string> glyph)
         {
             AutomationLabel = automationLabel;
@@ -826,8 +897,8 @@ internal sealed class WindowsFilterBar : Panel
             Label = CreateEntryText(DesignTokens.DropdownFontSize, PrimaryForegroundBrushKey);
             for (var index = 0; index < names.Length; index++)
             {
-                SegmentItems.Add(CreateItem(key + "Segment", index, glyph(index)));
-                CapsuleItems.Add(CreateItem(key + "Capsule", index, glyph(index)));
+                SegmentItems.Add(CreateItem(index, glyph(index)));
+                CapsuleItems.Add(CreateItem(index, glyph(index)));
             }
         }
 
@@ -850,32 +921,67 @@ internal sealed class WindowsFilterBar : Panel
         internal TextBlock Label { get; }
 
         /// <summary>段菜单的选项（进入本组的段弹出菜单）。</summary>
-        internal List<RadioMenuFlyoutItem> SegmentItems { get; } = new();
+        internal List<ToggleMenuFlyoutItem> SegmentItems { get; } = new();
 
         /// <summary>单胶囊菜单的选项（三分组共用同一个菜单）。</summary>
-        internal List<RadioMenuFlyoutItem> CapsuleItems { get; } = new();
+        internal List<ToggleMenuFlyoutItem> CapsuleItems { get; } = new();
 
-        /// <summary>创建一个原生单选菜单项，选中即写回共享状态（原生菜单随后自行收起）。</summary>
-        /// <param name="groupName">单选组名。</param>
+        /// <summary>把共享取值同步到两套菜单的勾选态，并更新段标签。</summary>
+        internal void SyncChecks()
+        {
+            int current = CurrentIndexOf();
+            for (var index = 0; index < Names.Length; index++)
+            {
+                bool selected = index == current;
+                SegmentItems[index].IsChecked = selected;
+                CapsuleItems[index].IsChecked = selected;
+            }
+
+            Label.Text = current < 0 ? string.Empty : Names[current];
+        }
+
+        /// <summary>创建一个带勾选标记的菜单项，选中即写回共享状态（原生菜单随后自行收起）。</summary>
         /// <param name="index">选项下标。</param>
         /// <param name="glyph">选项图标字形。</param>
         /// <returns>菜单项。</returns>
-        private RadioMenuFlyoutItem CreateItem(string groupName, int index, string glyph)
+        private ToggleMenuFlyoutItem CreateItem(int index, string glyph)
         {
-            var item = new RadioMenuFlyoutItem
+            var item = new ToggleMenuFlyoutItem
             {
                 Text = Names[index],
-                GroupName = groupName,
                 Icon = CreateMenuIcon(glyph),
             };
-            item.Click += (_, _) => Apply(index);
+            item.Click += (_, _) =>
+            {
+                Apply(index);
+                // WinUI 在 Click 之前已翻转本项 IsChecked；共享取值未变时不会发通知，
+                // 这里显式按组内互斥回填，重复点选当前项仍保持勾选（FILTER-08）。
+                SyncChecks();
+            };
             return item;
+        }
+
+        /// <summary>当前值在选项里的下标；不一致时记录日志并返回 -1，避免配置漂移在 UI 回调里抛异常。</summary>
+        /// <returns>下标，找不到为 -1。</returns>
+        private int CurrentIndexOf()
+        {
+            var target = CurrentValue();
+            for (var index = 0; index < Values.Length; index++)
+            {
+                if (Equals(Values[index], target))
+                {
+                    return index;
+                }
+            }
+
+            NativeStartupLog.Write($"筛选选项缺少取值 {target};视图模型与控件选项不一致,已清空选择。");
+            return -1;
         }
     }
 
     /// <summary>
-    /// 星级筛选分组（FILTER-03）：每项一个独立的多选开关，首项「全部」在无条件时保持勾选；
-    /// 段菜单与单胶囊菜单各持一套切换项，勾选一律从共享条件集回填。
+    /// 星级筛选分组（FILTER-03）：桌面菜单先排快捷区（组内互斥），以分隔线隔开多选区（独立并集）；
+    /// 「全部」在无条件时保持勾选；段菜单与单胶囊菜单各持一套切换项，勾选一律从共享条件集回填。
     /// </summary>
     private sealed class FilterRatingGroup
     {
@@ -887,38 +993,70 @@ internal sealed class WindowsFilterBar : Panel
         {
             _filter = filter;
             Label = CreateEntryText(DesignTokens.DropdownFontSize, PrimaryForegroundBrushKey);
-            for (var index = 0; index < filter.RatingFilters.Count; index++)
+            foreach (var option in filter.DesktopRatingQuickFilters)
             {
-                SegmentItems.Add(CreateItem(index));
-                CapsuleItems.Add(CreateItem(index));
+                SegmentQuickItems.Add(CreateQuickItem(option));
+                CapsuleQuickItems.Add(CreateQuickItem(option));
             }
+
+            foreach (var option in filter.DesktopRatingMultiFilters)
+            {
+                SegmentMultiItems.Add(CreateMultiItem(option));
+                CapsuleMultiItems.Add(CreateMultiItem(option));
+            }
+
+            AddMenuLayout(SegmentMenuItems, SegmentQuickItems, SegmentMultiItems);
+            AddMenuLayout(CapsuleMenuItems, CapsuleQuickItems, CapsuleMultiItems);
         }
 
         /// <summary>读屏名称里的组名。</summary>
         internal string AutomationLabel => "星级筛选";
 
-        /// <summary>段按钮上的当前条件摘要（全部 / 单选项 / 多选）。</summary>
+        /// <summary>段按钮上的当前条件摘要（全部 / 快捷预设 / 单条件 / 多选）。</summary>
         internal TextBlock Label { get; }
 
-        /// <summary>段菜单的星级切换项。</summary>
-        internal List<ToggleMenuFlyoutItem> SegmentItems { get; } = new();
+        /// <summary>段菜单的快捷项（全部、一星以上至四星以上）。</summary>
+        internal List<ToggleMenuFlyoutItem> SegmentQuickItems { get; } = new();
 
-        /// <summary>单胶囊菜单的星级切换项。</summary>
-        internal List<ToggleMenuFlyoutItem> CapsuleItems { get; } = new();
+        /// <summary>段菜单的多选项（无星级、数字档、已拒绝、星级冲突）。</summary>
+        internal List<ToggleMenuFlyoutItem> SegmentMultiItems { get; } = new();
 
-        /// <summary>按共享条件集回填两套菜单的勾选态、末尾张数、读屏名称与段摘要。</summary>
+        /// <summary>单胶囊菜单的快捷项。</summary>
+        internal List<ToggleMenuFlyoutItem> CapsuleQuickItems { get; } = new();
+
+        /// <summary>单胶囊菜单的多选项。</summary>
+        internal List<ToggleMenuFlyoutItem> CapsuleMultiItems { get; } = new();
+
+        /// <summary>段菜单条目：快捷区、分隔线、多选区。</summary>
+        internal List<MenuFlyoutItemBase> SegmentMenuItems { get; } = new();
+
+        /// <summary>单胶囊菜单条目：快捷区、分隔线、多选区。</summary>
+        internal List<MenuFlyoutItemBase> CapsuleMenuItems { get; } = new();
+
+        /// <summary>按共享条件集回填两套菜单的快捷区与多选区勾选态、末尾张数、读屏名称与段摘要。</summary>
         internal void SyncChecks()
         {
-            for (var index = 0; index < _filter.RatingFilters.Count; index++)
+            for (var index = 0; index < _filter.DesktopRatingQuickFilters.Count; index++)
             {
-                var option = _filter.RatingFilters[index];
+                var option = _filter.DesktopRatingQuickFilters[index];
                 bool selected = _filter.IsRatingFilterSelected(option.Key);
-                // FILTER-04：菜单不关闭时就地补齐「全部」与已就绪条件的张数；未就绪的条件留空。
                 int? count = _filter.GetDisplayRatingFilterCount(option.Key);
                 string countText = FormatRatingCountText(count);
                 string accessibleName = FormatRatingCountAutomationName(option, count);
-                ApplyItem(SegmentItems[index], selected, countText, accessibleName);
-                ApplyItem(CapsuleItems[index], selected, countText, accessibleName);
+                ApplyItem(SegmentQuickItems[index], selected, countText, accessibleName);
+                ApplyItem(CapsuleQuickItems[index], selected, countText, accessibleName);
+            }
+
+            for (var index = 0; index < _filter.DesktopRatingMultiFilters.Count; index++)
+            {
+                var option = _filter.DesktopRatingMultiFilters[index];
+                bool selected = _filter.IsRatingFilterSelected(option.Key);
+                // FILTER-04：菜单不关闭时就地补齐已就绪条件的张数；未就绪的条件留空。
+                int? count = _filter.GetDisplayRatingFilterCount(option.Key);
+                string countText = FormatRatingCountText(count);
+                string accessibleName = FormatRatingCountAutomationName(option, count);
+                ApplyItem(SegmentMultiItems[index], selected, countText, accessibleName);
+                ApplyItem(CapsuleMultiItems[index], selected, countText, accessibleName);
             }
 
             Label.Text = _filter.RatingFilterLabel;
@@ -936,12 +1074,43 @@ internal sealed class WindowsFilterBar : Panel
             AutomationProperties.SetName(item, accessibleName);
         }
 
-        /// <summary>创建一个原生多选菜单项；点选只切换共享条件，勾选随后由共享状态回填。</summary>
-        /// <param name="index">选项下标。</param>
-        /// <returns>菜单项。</returns>
-        private ToggleMenuFlyoutItem CreateItem(int index)
+        /// <summary>按「快捷区 + 分隔线 + 多选区」排布一套菜单条目。</summary>
+        private static void AddMenuLayout(List<MenuFlyoutItemBase> menuItems,
+            List<ToggleMenuFlyoutItem> quickItems, List<ToggleMenuFlyoutItem> multiItems)
         {
-            var option = _filter.RatingFilters[index];
+            menuItems.AddRange(quickItems);
+            menuItems.Add(new MenuFlyoutSeparator());
+            menuItems.AddRange(multiItems);
+        }
+
+        /// <summary>创建桌面快捷项；点选以对应集合覆盖多选区，随后立即校正全部勾选。</summary>
+        /// <param name="option">快捷项。</param>
+        /// <returns>菜单项。</returns>
+        private ToggleMenuFlyoutItem CreateQuickItem(RatingQuickFilterOption option)
+        {
+            int? count = _filter.GetDisplayRatingFilterCount(option.Key);
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = option.DisplayName,
+                Icon = CreateMenuIcon(RatingGlyph(option.Key)),
+                KeyboardAcceleratorTextOverride = FormatRatingCountText(count),
+            };
+            AutomationProperties.SetName(item, FormatRatingCountAutomationName(option, count));
+            item.Click += (_, _) =>
+            {
+                _filter.ApplyRatingQuickFilter(option.Key);
+                // WinUI 在 Click 之前已翻转本项 IsChecked；重复点选当前快捷项时共享集合不变，
+                // 这里按语义立即回填，保持快捷区勾选而不被系统取消（FILTER-03/08）。
+                SyncChecks();
+            };
+            return item;
+        }
+
+        /// <summary>创建一个多选菜单项；点选只切换共享条件，勾选随后由共享状态回填。</summary>
+        /// <param name="option">星级条件。</param>
+        /// <returns>菜单项。</returns>
+        private ToggleMenuFlyoutItem CreateMultiItem(RatingFilterOption option)
+        {
             int? count = _filter.GetDisplayRatingFilterCount(option.Key);
             var item = new ToggleMenuFlyoutItem
             {

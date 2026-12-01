@@ -1,6 +1,16 @@
 import { el, place, setText, touches } from "./dom.js";
 import { icon } from "./icons.js";
-import { SORT_KEYS, SORT_ORDERS, RATING_FILTERS } from "../core/filter.js";
+import {
+    SORT_KEYS,
+    SORT_ORDERS,
+    RATING_FILTERS,
+    DESKTOP_RATING_QUICK_FILTERS,
+    DESKTOP_RATING_MULTI_FILTERS,
+    activeQuickRatingFilter,
+    findQuickRatingFilter,
+    ratingFilterCount,
+    ratingFilterLabel,
+} from "../core/filter.js";
 
 const MENU_GROUPS = [
     { kind: "sort", label: "排序方式", options: SORT_KEYS, selected: (state) => [state.sortKey] },
@@ -8,33 +18,88 @@ const MENU_GROUPS = [
     { kind: "rating", label: "星级筛选", options: RATING_FILTERS, selected: (state) => state.ratingFilters },
 ];
 
+const RATING_LABELS = new Map(RATING_FILTERS.map((entry) => [entry.value, entry.label]));
+
+function ratingCountItem(state, id) {
+    // FILTER-04：「全部」计数立即可用，其余条件（含快捷项）在星级就绪前显示流光占位。
+    if (id === "all") {
+        return { count: ratingFilterCount(state.ratingCounts, id), countLoading: false };
+    }
+    if (state.ratingsReady) {
+        return { count: ratingFilterCount(state.ratingCounts, id), countLoading: false };
+    }
+    return { count: null, countLoading: true };
+}
+
+function flatRatingItems(state) {
+    return RATING_FILTERS.map((option) => ({
+        id: option.value,
+        group: "rating",
+        label: option.label,
+        type: "check",
+        checked: state.ratingFilters.includes(option.value),
+        icon: option.icon,
+        ...ratingCountItem(state, option.value),
+    }));
+}
+
+function desktopRatingItems(state) {
+    const active = activeQuickRatingFilter(state.ratingFilters);
+    const quick = DESKTOP_RATING_QUICK_FILTERS.map((option) => ({
+        id: option.id,
+        group: "rating",
+        label: option.label,
+        type: "radio",
+        checked: active?.id === option.id,
+        icon: option.icon,
+        ...ratingCountItem(state, option.id),
+    }));
+    const multi = DESKTOP_RATING_MULTI_FILTERS.map((option) => ({
+        id: option.value,
+        group: "rating",
+        label: option.label,
+        type: "check",
+        checked: state.ratingFilters.includes(option.value),
+        icon: option.icon,
+        ...ratingCountItem(state, option.value),
+    }));
+    return [...quick, { type: "separator" }, ...multi];
+}
+
+function ratingItems(state) {
+    return state.layout?.form === "wide" ? desktopRatingItems(state) : flatRatingItems(state);
+}
+
 function menuItemsFor(state, group) {
+    if (group.kind === "rating") return ratingItems(state);
     const selected = new Set(group.selected(state));
-    const rating = group.kind === "rating";
-    return group.options.map((option) => {
-        const item = {
-            id: option.value,
-            group: group.kind,
-            label: option.label,
-            type: rating ? "check" : "radio",
-            checked: selected.has(option.value),
-            icon: option.icon,
-        };
-        // FILTER-04：「全部」计数立即可用，其余 8 项在全目录星级就绪前显示流光占位。
-        if (rating) {
-            if (option.value === "all") {
-                item.count = state.ratingCounts?.all ?? 0;
-                item.countLoading = false;
-            } else if (state.ratingsReady) {
-                item.count = state.ratingCounts?.[option.value] ?? 0;
-                item.countLoading = false;
-            } else {
-                item.count = null;
-                item.countLoading = true;
-            }
-        }
-        return item;
-    });
+    return group.options.map((option) => ({
+        id: option.value,
+        group: group.kind,
+        label: option.label,
+        type: "radio",
+        checked: selected.has(option.value),
+        icon: option.icon,
+    }));
+}
+
+function ratingConditionText(state) {
+    return state.ratingFilters.map((value) => RATING_LABELS.get(value) ?? value).join("、");
+}
+
+function ratingAriaLabel(state) {
+    return `${ratingConditionText(state)}，${state.count}张`;
+}
+
+function quickOrBaseId(id) {
+    return Boolean(findQuickRatingFilter(id)) || RATING_FILTERS.some((option) => option.value === id);
+}
+
+function menuGroupOf(id) {
+    if (quickOrBaseId(id)) return "rating";
+    if (SORT_KEYS.some((option) => option.value === id)) return "sort";
+    if (SORT_ORDERS.some((option) => option.value === id)) return "order";
+    return null;
 }
 
 function mainMenuItems(app) {
@@ -53,25 +118,30 @@ export function mountFilterBar(host, ctx) {
 
     const segmentButtons = MENU_GROUPS.map((group) => {
         const text = el("span", { class: "pv-popup-label" });
+        const count = group.kind === "rating" ? el("span", { class: "pv-popup-count", "aria-hidden": "true" }) : null;
         const button = el("button", {
-            class: "pv-popup is-segment",
+            class: group.kind === "rating" ? "pv-popup is-segment has-count" : "pv-popup is-segment",
             type: "button",
             "aria-haspopup": "menu",
             "aria-expanded": "false",
             "aria-label": group.label,
-        }, text);
+        }, text, count);
         button.dataset.group = group.kind;
         button.addEventListener("click", () => openSegmentMenu(group, button));
-        return { group, button, text };
+        return { group, button, text, count };
     });
 
+    const entryLabel = el("span", { class: "pv-filter-label" });
+    const entryCount = el("span", { class: "pv-filter-count", "aria-hidden": "true" });
+    const entryStack = el("span", { class: "pv-filter-stack" }, entryLabel, entryCount);
+    const entryChevron = icon(t, "icon.chevronDown", "pv-filter-chevron");
     const entry = el("button", {
         class: "pv-filter-entry",
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "aria-label": "筛选",
-    }, icon(t, "icon.filter", "pv-filter-glyph"), el("span", { class: "pv-filter-label" }, "筛选"));
+    }, icon(t, "icon.filter", "pv-filter-glyph"), entryStack, entryChevron);
     const more = el("button", {
         class: "pv-filter-more",
         type: "button",
@@ -156,7 +226,7 @@ export function mountFilterBar(host, ctx) {
                 return items;
             },
             onSelect: (id) => {
-                const kind = MENU_GROUPS.find((group) => group.options.some((option) => option.value === id))?.kind;
+                const kind = menuGroupOf(id);
                 if (kind) applyChoice(kind, id);
             },
             onClose: () => {
@@ -186,6 +256,7 @@ export function mountFilterBar(host, ctx) {
         const state = app.state;
         if (kind === "sort") app.setSort(value, state.sortOrder);
         else if (kind === "order") app.setSort(state.sortKey, value);
+        else if (state.layout?.form === "wide" && findQuickRatingFilter(value)) app.applyRatingQuickFilter(value);
         else app.toggleRatingFilter(value);
     }
 
@@ -239,8 +310,30 @@ export function mountFilterBar(host, ctx) {
         toggle.setAttribute("aria-checked", String(Boolean(app.settings.similarityPanelExpanded)));
     }
 
+    function renderEntryLabels(state) {
+        const phone = state.layout?.form === "phone";
+        if (!phone) {
+            const label = ratingFilterLabel(state.ratingFilters);
+            const count = `${state.count}张`;
+            setText(entryLabel, label);
+            setText(entryCount, count);
+            entry.setAttribute("aria-label", `筛选：${ratingAriaLabel(state)}`);
+            return;
+        }
+        setText(entryLabel, "");
+        setText(entryCount, "");
+        entry.setAttribute("aria-label", "筛选");
+    }
+
     function renderSegmentLabels(state) {
         for (const item of segmentButtons) {
+            if (item.group.kind === "rating") {
+                const label = ratingFilterLabel(state.ratingFilters);
+                setText(item.text, label);
+                if (item.count) setText(item.count, `${state.count}张`);
+                item.button.setAttribute("aria-label", `星级筛选：${ratingAriaLabel(state)}`);
+                continue;
+            }
             const selected = item.group.selected(state);
             const labels = item.group.options
                 .filter((option) => selected.includes(option.value))
@@ -255,6 +348,7 @@ export function mountFilterBar(host, ctx) {
         update(state, regions) {
             if (touches(regions, "layout", "list", "settings", "similarity", "panes", "window")) {
                 placeControls(state);
+                renderEntryLabels(state);
                 renderSegmentLabels(state);
                 renderToggle();
                 // FILTER-08：菜单保持展开时，入口移动/隐藏/移除按平台能力就地重定位或关闭。

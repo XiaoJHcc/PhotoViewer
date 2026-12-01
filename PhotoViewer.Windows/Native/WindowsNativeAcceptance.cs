@@ -33,6 +33,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
@@ -3367,7 +3368,7 @@ internal sealed partial class WindowsMainWindow
         var entry = _filterBar.SortEntry;
         var menu = _filterBar.SortMenu;
         var items = menu.Items.ToArray();
-        string CheckedState() => string.Concat(items.Select(item => item is RadioMenuFlyoutItem { IsChecked: true } ? '1' : '0'));
+        string CheckedState() => string.Concat(items.Select(item => item is ToggleMenuFlyoutItem { IsChecked: true } ? '1' : '0'));
         var selected = CheckedState();
         RequireSmoke(entry.Focus(FocusState.Programmatic), "排序入口无法取得焦点");
         await Task.Delay(100);
@@ -3399,8 +3400,9 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// FILTER-03/08：星级条件是独立的多选切换项，「全部」在空条件时保持勾选；
-    /// 排序键与方向仍是原生单选；点选、共享状态变化与菜单重开都把勾选回填到全部既有菜单项。
+    /// FILTER-03/04/07/08：排序与方向以勾选表达组内互斥；星级菜单由快捷区、分隔线与多选区组成；
+    /// 单胶囊双行条件 / 张数并带下拉尖，顶栏第三段保持单行无箭头；
+    /// 点选、共享状态变化与菜单重开都把勾选回填到全部既有菜单项。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
     private async Task RunFilterBarChecksAsync(List<string> checks)
@@ -3415,19 +3417,46 @@ internal sealed partial class WindowsMainWindow
             await Task.Delay(80);
             _root.UpdateLayout();
 
-            var items = _filterBar.RatingItems;
+            var quickOptions = filter.DesktopRatingQuickFilters;
+            var multiOptions = filter.DesktopRatingMultiFilters;
+            var quickKeys = quickOptions.Select(option => option.Key).ToArray();
+            var multiKeys = multiOptions.Select(option => option.Key).ToArray();
+            int QuickIndex(string key) => Array.IndexOf(quickKeys, key);
+            int MultiIndex(string key) => Array.IndexOf(multiKeys, key);
+            bool SameSet(IReadOnlySet<string> actual, IEnumerable<string> expected)
+            {
+                var wanted = expected.ToArray();
+                return actual.Count == wanted.Length && wanted.All(actual.Contains);
+            }
+
+            var quick = _filterBar.RatingQuickItems;
+            var multi = _filterBar.RatingMultiItems;
+            RequireSmoke(quick.Count == quickOptions.Count && multi.Count == multiOptions.Count,
+                $"星级菜单快捷区或多选区项数不符: {quick.Count}/{multi.Count}");
             CheckRatingMenuCounts(filter);
-            RequireSmoke(items.All(item => item.Icon != null), "星级菜单项缺少语义图标");
-            RequireSmoke(items[0].IsChecked && items.Skip(1).All(item => !item.IsChecked),
-                "星级菜单初始未只勾选「全部」");
+            RequireSmoke(quick.Concat(multi).All(item => item.Icon != null), "星级菜单项缺少语义图标");
+            int allQuickIndex = QuickIndex(PhotoListProjection.AllRatings);
+            int gte3QuickIndex = QuickIndex("Gte3");
+            int gte4QuickIndex = QuickIndex("Gte4");
+            RequireSmoke(allQuickIndex >= 0 && gte3QuickIndex >= 0 && gte4QuickIndex >= 0,
+                "星级快捷区缺少全部或星级以上预设");
+            RequireSmoke(quick[allQuickIndex].IsChecked
+                && quick.Where((_, index) => index != allQuickIndex).All(item => !item.IsChecked)
+                && multi.All(item => !item.IsChecked), "星级菜单初始未只勾选「全部」");
+
             var rowFrames = _filterBar.ComputeFrames(true, 1000);
             RequireSmoke(rowFrames.Mode == FilterControlMode.Segmented
                 && Math.Abs(rowFrames.Sort.Width - rowFrames.Order.Width) < 0.001
                 && Math.Abs(rowFrames.Rating.Width - rowFrames.Sort.Width) < 0.001
                 && Math.Abs(rowFrames.Sort.Width - WideFilterLayout.PreferredSegmentWidth) < 0.001,
-                $"顶栏筛选三段不是各 120 的 1:1:1: {rowFrames.Sort.Width}/{rowFrames.Order.Width}/{rowFrames.Rating.Width}");
-            RequireSmoke(_filterBar.ComputeFrames(false, 116).Mode == FilterControlMode.Capsule,
-                "左栏筛选没有固定使用单按钮");
+                $"顶栏筛选三段不是各 {WideFilterLayout.PreferredSegmentWidth} 的 1:1:1: "
+                + $"{rowFrames.Sort.Width}/{rowFrames.Order.Width}/{rowFrames.Rating.Width}");
+            var capsuleFrames = _filterBar.ComputeFrames(false, MainScreenLayout.FileBarContentWidth);
+            RequireSmoke(capsuleFrames.Mode == FilterControlMode.Capsule
+                && Math.Abs(capsuleFrames.Control.Width - FilmCardGeometry.Width(FilmCardTier.Large)) < 0.001
+                && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.Height) < 0.001,
+                $"左栏筛选不是固定 96×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
+
             string expectedCount = $"{filter.FilteredCount}张";
             RequireSmoke(_filterBar.FilteredCountText == expectedCount
                 && _filterBar.RatingAutomationName.Contains(expectedCount, StringComparison.Ordinal),
@@ -3436,68 +3465,212 @@ internal sealed partial class WindowsMainWindow
                 && ReferenceEquals(_filterBar.FilteredCountLabel.Foreground,
                     Application.Current.Resources["TextFillColorSecondaryBrush"]),
                 "筛选张数未使用较小字号与次级文字色");
+
+            // FILTER-04/08：单胶囊左侧上条件、下张数，右侧保留下拉尖。
+            var capsuleGrid = (Grid)_filterBar.CapsuleEntry.Content;
+            var capsuleLines = capsuleGrid.Children.OfType<StackPanel>().Single();
+            var capsuleLabel = capsuleLines.Children.OfType<TextBlock>().ElementAt(0);
+            var capsuleCount = capsuleLines.Children.OfType<TextBlock>().ElementAt(1);
+            var chevron = _filterBar.CapsuleChevron;
+            RequireSmoke(capsuleGrid.ColumnDefinitions.Count == 2
+                && capsuleGrid.ColumnDefinitions[0].Width.IsStar
+                && capsuleGrid.ColumnDefinitions[0].Width.Value == 1
+                && capsuleGrid.ColumnDefinitions[1].Width.IsAuto
+                && capsuleGrid.Children.Count == 2
+                && ReferenceEquals(capsuleGrid.Children[0], capsuleLines)
+                && ReferenceEquals(capsuleGrid.Children[1], chevron),
+                "单胶囊内容不是左侧双行 + 右侧下拉尖两列布局");
+            RequireSmoke(Math.Abs(capsuleGrid.Margin.Left
+                    - (DesignTokens.DropdownPaddingLeft - WindowsFilterBar.StatePillInset)) < 0.001
+                && Math.Abs(capsuleGrid.Margin.Right
+                    - (DesignTokens.DropdownChevronRightInset - WindowsFilterBar.StatePillInset)) < 0.001,
+                "单胶囊水平内边距未按状态层内缩折算");
+            RequireSmoke(capsuleLines.Orientation == Orientation.Vertical
+                && capsuleLines.Children.Count == 2
+                && Math.Abs(capsuleLines.Spacing - DesignTokens.FilterCapsuleLineGap) < 0.001
+                && capsuleLines.VerticalAlignment == VerticalAlignment.Center
+                && capsuleLabel.Text == filter.RatingFilterLabel
+                && capsuleLabel.FontSize == DesignTokens.DropdownFontSize
+                && capsuleLabel.TextAlignment == TextAlignment.Left
+                && capsuleLabel.TextWrapping == TextWrapping.NoWrap
+                && capsuleLabel.TextTrimming == TextTrimming.CharacterEllipsis
+                && ReferenceEquals(capsuleLabel.Foreground,
+                    Application.Current.Resources["TextFillColorPrimaryBrush"]),
+                "单胶囊上行不是左对齐单行条件文字");
+            RequireSmoke(capsuleCount.Text == expectedCount
+                && capsuleCount.FontSize == DesignTokens.FilterCountFontSize
+                && capsuleCount.TextAlignment == TextAlignment.Left
+                && capsuleCount.TextTrimming == TextTrimming.None
+                && ReferenceEquals(capsuleCount.Foreground,
+                    Application.Current.Resources["TextFillColorSecondaryBrush"]),
+                "单胶囊下行不是左对齐不截断的次级张数");
+            RequireSmoke(chevron.Glyph == WindowsIcons.ChevronDownGlyph
+                && chevron.Glyph == IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown)
+                && chevron.FontFamily.Source == WindowsIcons.FontFamilyForGlyph(chevron.Glyph)
+                && chevron.FontSize == DesignTokens.DropdownChevronSize
+                && chevron.VerticalAlignment == VerticalAlignment.Center
+                && Grid.GetColumn(chevron) == 1
+                && Math.Abs(chevron.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
+                "单胶囊右侧不是 common.chevronDown 下拉尖");
+            RequireSmoke(chevron.Foreground is SolidColorBrush chevronBrush
+                && chevronBrush.Color == WindowsLayout.Token(DesignTokens.ColorDropdownChevron),
+                "下拉尖未使用 dropdown.chevron 色彩");
             RequireSmoke(_filterBar.CapsuleRatingLabel == filter.RatingFilterLabel,
                 $"单按钮左侧不是当前筛选条件: {_filterBar.CapsuleRatingLabel}");
 
-            // 空条件点「全部」：WinUI 会先翻转切换项；共享条件不变，勾选必须回到「全部」。
-            ToggleFilterMenuItem(items[0]);
-            await Task.Delay(80);
-            RequireSmoke(filter.SelectedRatingFilters.Count == 0 && items[0].IsChecked,
-                "空条件点「全部」后没有保持勾选或错误改变了条件");
-            RequireSmoke(_filterBar.RatingAutomationName.Contains("全部", StringComparison.Ordinal),
-                "星级入口读屏名未表达当前条件");
+            // 顶栏第三段维持单行左条件、右张数，不带下拉尖。
+            var ratingGrid = (Grid)_filterBar.SegmentRatingEntry.Content;
+            var ratingLabel = ratingGrid.Children.OfType<TextBlock>().ElementAt(0);
+            var ratingCount = ratingGrid.Children.OfType<TextBlock>().ElementAt(1);
+            RequireSmoke(ratingGrid.ColumnDefinitions.Count == 2
+                && ratingGrid.RowDefinitions.Count == 0
+                && ratingGrid.Children.Count == 2
+                && !ratingGrid.Children.OfType<FontIcon>().Any()
+                && Grid.GetColumn(ratingLabel) == 0
+                && Grid.GetColumn(ratingCount) == 1
+                && ratingLabel.Text == filter.RatingFilterLabel
+                && ratingLabel.TextAlignment == TextAlignment.Left
+                && ratingCount.Text == expectedCount
+                && ratingCount.FontSize == DesignTokens.FilterCountFontSize
+                && ratingCount.TextAlignment == TextAlignment.Right
+                && ratingCount.TextTrimming == TextTrimming.None
+                && Math.Abs(ratingCount.Margin.Left - DesignTokens.FilterCountSpacing) < 0.001,
+                "顶栏星级段不是单行左条件右张数且无下拉尖");
 
-            // 无星级 + 已拒绝：两个独立条件同时命中。
-            ToggleFilterMenuItem(items[1]);
-            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 1, "单选星级条件");
-            ToggleFilterMenuItem(items[7]);
-            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 2, "多选星级条件");
+            // 菜单结构：星级段为快捷区 + 分隔线 + 多选区；单胶囊依次内联排序、方向、星级两组。
+            var segmentRatingMenu = _filterBar.SegmentRatingMenu;
+            int ratingMenuItems = quickOptions.Count + 1 + multiOptions.Count;
+            RequireSmoke(segmentRatingMenu.Items.Count == ratingMenuItems
+                && segmentRatingMenu.Items[quickOptions.Count] is MenuFlyoutSeparator
+                && segmentRatingMenu.Items.OfType<ToggleMenuFlyoutItem>().Count()
+                    == quickOptions.Count + multiOptions.Count,
+                $"星级菜单不是快捷区 + 分隔线 + 多选区: {segmentRatingMenu.Items.Count} 项");
+            var capsuleMenu = _filterBar.CapsuleMenu;
+            int capsuleToggles = filter.SortModes.Count + filter.SortOrders.Count
+                + quickOptions.Count + multiOptions.Count;
+            int separatorAfterSort = filter.SortModes.Count;
+            int separatorAfterOrder = separatorAfterSort + 1 + filter.SortOrders.Count;
+            int separatorAfterQuick = separatorAfterOrder + 1 + quickOptions.Count;
+            RequireSmoke(capsuleMenu.Items.Count == capsuleToggles + 3
+                && capsuleMenu.Items[separatorAfterSort] is MenuFlyoutSeparator
+                && capsuleMenu.Items[separatorAfterOrder] is MenuFlyoutSeparator
+                && capsuleMenu.Items[separatorAfterQuick] is MenuFlyoutSeparator
+                && capsuleMenu.Items.OfType<ToggleMenuFlyoutItem>().Count() == capsuleToggles,
+                $"单胶囊菜单不是四组三线: {capsuleMenu.Items.Count} 项");
+            RequireSmoke(segmentRatingMenu.Items.Concat(capsuleMenu.Items).Concat(_filterBar.SortMenu.Items)
+                    .All(item => item is not RadioMenuFlyoutItem),
+                "筛选菜单仍出现圆点单选项");
+
+            // FILTER-03：快捷区组内互斥，并以对应集合覆盖多选区。
+            ToggleFilterMenuItem(quick[gte3QuickIndex]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, quickOptions[gte3QuickIndex].TargetKeys),
+                "快捷项未应用三星以上集合");
             _root.UpdateLayout();
-            RequireSmoke(items[1].IsChecked && items[7].IsChecked && !items[0].IsChecked,
-                "多选星级条件未同时勾选或「全部」未取消");
-            RequireSmoke(_filterBar.RatingLabel == "多选", $"星级段摘要不是多选: {_filterBar.RatingLabel}");
-            expectedCount = $"{filter.FilteredCount}张";
-            RequireSmoke(_filterBar.FilteredCountText == expectedCount
-                && _filterBar.CapsuleRatingLabel == "多选",
-                $"多选后条件或张数未同步: {_filterBar.CapsuleRatingLabel}/{_filterBar.FilteredCountText}");
-            string multiLabel = _filterBar.RatingLabel;
-            string selectionText = filter.RatingFilterSelectionText;
-            RequireSmoke(selectionText == "无星级、已拒绝", $"星级完整条件文案不符: {selectionText}");
-            RequireSmoke(_filterBar.RatingAutomationName.Contains(selectionText, StringComparison.Ordinal),
-                "星级入口读屏名未包含完整条件");
-            RequireSmoke(_filterBar.SegmentRatingItems.Zip(_filterBar.CapsuleRatingItems)
+            RequireSmoke(quick[gte3QuickIndex].IsChecked && quick.Count(item => item.IsChecked) == 1,
+                "快捷区未互斥勾选三星以上");
+            for (var index = 0; index < multiOptions.Count; index++)
+            {
+                bool expected = quickOptions[gte3QuickIndex].TargetKeys.Contains(multiOptions[index].Key);
+                RequireSmoke(multi[index].IsChecked == expected,
+                    $"快捷项未同步多选区「{multiOptions[index].DisplayName}」: {multi[index].IsChecked} != {expected}");
+            }
+
+            RequireSmoke(_filterBar.RatingLabel == "三星以上" && _filterBar.CapsuleRatingLabel == "三星以上"
+                && ratingLabel.Text == "三星以上" && capsuleLabel.Text == "三星以上",
+                $"快捷项入口文案不符: {_filterBar.RatingLabel}/{_filterBar.CapsuleRatingLabel}");
+            RequireSmoke(_filterBar.SegmentRatingQuickItems.Zip(_filterBar.CapsuleRatingQuickItems)
+                    .All(pair => pair.First.IsChecked == pair.Second.IsChecked)
+                && _filterBar.SegmentRatingMultiItems.Zip(_filterBar.CapsuleRatingMultiItems)
                     .All(pair => pair.First.IsChecked == pair.Second.IsChecked),
                 "段菜单与单胶囊菜单的星级勾选不同步");
 
-            // 取消一个条件回到单选；取消最后一个条件回到「全部」。
-            ToggleFilterMenuItem(items[1]);
-            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 1, "取消一个星级条件");
-            RequireSmoke(!items[1].IsChecked && items[7].IsChecked && _filterBar.RatingLabel == "已拒绝",
-                $"取消条件后星级段状态不符: label={_filterBar.RatingLabel}");
-            ToggleFilterMenuItem(items[7]);
+            // 重复点选当前快捷项：共享集合不变，勾选也必须保留。
+            ToggleFilterMenuItem(quick[gte3QuickIndex]);
+            await Task.Delay(80);
+            RequireSmoke(quick[gte3QuickIndex].IsChecked
+                && SameSet(filter.SelectedRatingFilters, quickOptions[gte3QuickIndex].TargetKeys),
+                "重复点选当前快捷项取消了勾选或改变了条件");
+
+            // 「全部」快捷项清空多选区。
+            ToggleFilterMenuItem(quick[allQuickIndex]);
+            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 0, "快捷项全部清空条件");
+            _root.UpdateLayout();
+            RequireSmoke(quick[allQuickIndex].IsChecked && quick.Count(item => item.IsChecked) == 1
+                && multi.All(item => !item.IsChecked) && _filterBar.RatingLabel == "全部",
+                "「全部」快捷项未清空多选区");
+
+            // 多选并集：先组成「多选」，匹配快捷语义后自动恢复对应勾选，再回到「全部」。
+            int eq3Index = MultiIndex("Eq3");
+            int eq4Index = MultiIndex("Eq4");
+            int eq5Index = MultiIndex("Eq5");
+            RequireSmoke(eq3Index >= 0 && eq4Index >= 0 && eq5Index >= 0, "多选区缺少数字档");
+            ToggleFilterMenuItem(multi[eq3Index]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq3"]), "选择三星条件");
+            RequireSmoke(quick.All(item => !item.IsChecked) && _filterBar.RatingLabel == "三星",
+                $"单个数字档不应勾选快捷区: {_filterBar.RatingLabel}");
+            ToggleFilterMenuItem(multi[eq4Index]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq3", "Eq4"]), "选择三星与四星");
+            RequireSmoke(quick.All(item => !item.IsChecked) && _filterBar.RatingLabel == "多选",
+                $"多选未显示多选摘要: {_filterBar.RatingLabel}");
+            ToggleFilterMenuItem(multi[eq5Index]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq3", "Eq4", "Eq5"]),
+                "三星至五星集合");
+            _root.UpdateLayout();
+            RequireSmoke(quick[gte3QuickIndex].IsChecked && quick.Count(item => item.IsChecked) == 1
+                && _filterBar.RatingLabel == "三星以上" && _filterBar.CapsuleRatingLabel == "三星以上",
+                "多选匹配快捷语义后未恢复三星以上勾选");
+            ToggleFilterMenuItem(multi[eq3Index]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq4", "Eq5"]), "取消三星条件");
+            _root.UpdateLayout();
+            RequireSmoke(quick[gte4QuickIndex].IsChecked && quick.Count(item => item.IsChecked) == 1
+                && _filterBar.RatingLabel == "四星以上",
+                "取消三星后未切换到四星以上快捷项");
+            ToggleFilterMenuItem(multi[eq4Index]);
+            await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq5"]), "取消四星条件");
+            RequireSmoke(quick.All(item => !item.IsChecked) && _filterBar.RatingLabel == "五星",
+                "四星与五星不再匹配快捷语义时应取消快捷勾选");
+            ToggleFilterMenuItem(multi[eq5Index]);
             await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 0, "取消最后一个星级条件");
-            RequireSmoke(items[0].IsChecked && items.Skip(1).All(item => !item.IsChecked)
+            _root.UpdateLayout();
+            RequireSmoke(quick[allQuickIndex].IsChecked && multi.All(item => !item.IsChecked)
                 && _filterBar.RatingLabel == "全部", "取消最后一个条件未回到「全部」");
 
+            // 无星级 + 已拒绝：两个独立条件同时命中，不符合快捷语义时快捷区全部取消。
+            ToggleFilterMenuItem(multi[MultiIndex("None")]);
+            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 1, "选择无星级条件");
+            ToggleFilterMenuItem(multi[MultiIndex("Rejected")]);
+            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 2, "选择已拒绝条件");
+            _root.UpdateLayout();
+            string selectionText = filter.RatingFilterSelectionText;
+            RequireSmoke(multi[MultiIndex("None")].IsChecked && multi[MultiIndex("Rejected")].IsChecked
+                && quick.All(item => !item.IsChecked) && _filterBar.RatingLabel == "多选"
+                && _filterBar.CapsuleRatingLabel == "多选"
+                && selectionText == "无星级、已拒绝",
+                $"多选条件文案或快捷区状态不符: {selectionText}/{_filterBar.RatingLabel}");
+            RequireSmoke(_filterBar.RatingAutomationName.Contains(selectionText, StringComparison.Ordinal),
+                "星级入口读屏名未包含完整条件");
+            ToggleFilterMenuItem(quick[allQuickIndex]);
+            await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 0, "全部快捷项清空多选条件");
+
             // 共享状态变化立即回填勾选；菜单重开时再校正一次（模拟系统翻转后的残留）。
-            var selected = new HashSet<string>(StringComparer.Ordinal) { "Eq2" };
-            filter.SelectedRatingFilters = selected;
+            filter.SelectedRatingFilters = new HashSet<string>(StringComparer.Ordinal) { "Eq2" };
             await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 1, "直接写入星级条件");
             _root.UpdateLayout();
-            RequireSmoke(items[3].IsChecked && !items[0].IsChecked && _filterBar.RatingLabel == "二星",
-                "共享状态变化未回填星级勾选");
+            int eq2Index = MultiIndex("Eq2");
+            RequireSmoke(multi[eq2Index].IsChecked && quick.All(item => !item.IsChecked)
+                && _filterBar.RatingLabel == "二星", "共享状态变化未回填星级勾选");
             RequireSmoke(_filterBar.FilteredCountText == $"{filter.FilteredCount}张"
                 && _filterBar.CapsuleRatingLabel == "二星",
                 "共享状态变化后单按钮条件或张数未同步");
             var menu = _filterBar.RatingMenu;
             var entry = _filterBar.RatingEntry;
-            items[5].IsChecked = true;
-            items[0].IsChecked = false;
+            quick[allQuickIndex].IsChecked = true;
+            multi[eq2Index].IsChecked = false;
             menu.ShowAt(entry);
             await WaitForSmokeAsync(() => menu.IsOpen, "星级菜单未展开", 10);
             try
             {
-                RequireSmoke(items[3].IsChecked && !items[5].IsChecked && !items[0].IsChecked,
+                RequireSmoke(!quick[allQuickIndex].IsChecked && multi[eq2Index].IsChecked,
                     "菜单重开未按共享状态校正星级勾选");
                 CheckRatingMenuCounts(filter);
             }
@@ -3508,17 +3681,61 @@ internal sealed partial class WindowsMainWindow
 
             await WaitForSmokeAsync(() => !menu.IsOpen, "星级菜单未收起", 10);
 
-            // 排序键/方向仍是原生单选，且每项带语义图标。
-            var sortItems = _filterBar.SortItems;
-            var orderItems = _filterBar.OrderItems;
-            RequireSmoke(sortItems.Count == filter.SortModes.Count && orderItems.Count == filter.SortOrders.Count
-                && sortItems.All(item => item.Icon != null) && orderItems.All(item => item.Icon != null),
-                "排序菜单不是带图标的原生单选");
-            RequireSmoke(sortItems.Count(item => item.IsChecked) == 1 && orderItems.Count(item => item.IsChecked) == 1,
+            // 排序键/方向使用勾选表达组内互斥，段菜单与单胶囊菜单同步刷新。
+            var segmentSort = _filterBar.SegmentSortItems;
+            var capsuleSort = _filterBar.CapsuleSortItems;
+            var segmentOrder = _filterBar.SegmentOrderItems;
+            var capsuleOrder = _filterBar.CapsuleOrderItems;
+            RequireSmoke(segmentSort.Count == filter.SortModes.Count && capsuleSort.Count == filter.SortModes.Count
+                && segmentOrder.Count == filter.SortOrders.Count && capsuleOrder.Count == filter.SortOrders.Count
+                && segmentSort.Concat(capsuleSort).Concat(segmentOrder).Concat(capsuleOrder)
+                    .All(item => item.Icon != null),
+                "排序菜单项数或语义图标不符");
+            RequireSmoke(segmentSort.Count(item => item.IsChecked) == 1
+                && capsuleSort.Count(item => item.IsChecked) == 1
+                && segmentOrder.Count(item => item.IsChecked) == 1
+                && capsuleOrder.Count(item => item.IsChecked) == 1,
                 "排序键/方向勾选数不是各 1");
-            RequireSmoke(!sortItems.Select(item => item.GroupName).Intersect(orderItems.Select(item => item.GroupName)).Any(),
-                "排序键与方向共用了单选组名");
-            checks.Add($"PASS FILTER-03/04/07/08: row segments are exactly 1:1:1 at the 120pt preferred width and column uses one capsule; rating entries show condition on the left and synchronized {expectedCount} on the right in smaller secondary text; rating ToggleMenuFlyoutItems select independent conditions ({selectionText}) without radio coupling, label={multiLabel} and automation text carry the full selection and count; every rating menu item shows its numeric condition count in the native secondary text column (0 included, blank until ratings load) with a matching automation name, while sort/order items carry none; all checks resync from shared state on change and on menu reopen; sort/order remain single-select RadioMenuFlyoutItems with Fluent icons");
+            RequireSmoke(segmentSort.Zip(capsuleSort).All(pair => pair.First.IsChecked == pair.Second.IsChecked)
+                && segmentOrder.Zip(capsuleOrder).All(pair => pair.First.IsChecked == pair.Second.IsChecked),
+                "段菜单与单胶囊菜单的排序勾选不同步");
+            RequireSmoke(_filterBar.SortMenu.Items.All(item => item is not RadioMenuFlyoutItem)
+                && _filterBar.CapsuleMenu.Items.All(item => item is not RadioMenuFlyoutItem),
+                "排序菜单仍出现圆点单选项");
+
+            int currentSort = filter.SortModes.FindIndex(option => (SortMode)option.Value == filter.SortMode);
+            int nextSort = (currentSort + 1) % segmentSort.Count;
+            var expectedSort = (SortMode)filter.SortModes[nextSort].Value;
+            ToggleFilterMenuItem(segmentSort[nextSort]);
+            await WaitForSmokeAsync(() => filter.SortMode == expectedSort, "切换排序方式");
+            _root.UpdateLayout();
+            RequireSmoke(segmentSort[nextSort].IsChecked && capsuleSort[nextSort].IsChecked
+                && segmentSort.Count(item => item.IsChecked) == 1
+                && capsuleSort.Count(item => item.IsChecked) == 1,
+                "切换排序方式后勾选未互斥同步");
+            ToggleFilterMenuItem(segmentSort[nextSort]);
+            await Task.Delay(80);
+            RequireSmoke(filter.SortMode == expectedSort && segmentSort[nextSort].IsChecked
+                && capsuleSort[nextSort].IsChecked && segmentSort.Count(item => item.IsChecked) == 1,
+                "重复点选当前排序项取消了勾选");
+
+            int currentOrder = filter.SortOrders.FindIndex(option => (SortOrder)option.Value == filter.SortOrder);
+            int nextOrder = (currentOrder + 1) % segmentOrder.Count;
+            var expectedOrder = (SortOrder)filter.SortOrders[nextOrder].Value;
+            ToggleFilterMenuItem(segmentOrder[nextOrder]);
+            await WaitForSmokeAsync(() => filter.SortOrder == expectedOrder, "切换排序方向");
+            _root.UpdateLayout();
+            RequireSmoke(segmentOrder[nextOrder].IsChecked && capsuleOrder[nextOrder].IsChecked
+                && segmentOrder.Count(item => item.IsChecked) == 1
+                && capsuleOrder.Count(item => item.IsChecked) == 1,
+                "切换排序方向后勾选未互斥同步");
+            ToggleFilterMenuItem(segmentOrder[nextOrder]);
+            await Task.Delay(80);
+            RequireSmoke(filter.SortOrder == expectedOrder && segmentOrder[nextOrder].IsChecked
+                && capsuleOrder[nextOrder].IsChecked && segmentOrder.Count(item => item.IsChecked) == 1,
+                "重复点选当前排序方向取消了勾选");
+
+            checks.Add($"PASS FILTER-03/04/07/08: row segments are exactly 1:1:1 at the 120pt preferred width and column uses one 96×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset, while the top third segment stays single-line without an arrow; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both segment and capsule menus resync from shared state on change and reopen");
         }
         finally
         {
@@ -3530,47 +3747,74 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// FILTER-04：9 个星级条件在段菜单与单胶囊菜单中都于末尾显示仅数字张数——「全部」任何时刻都是数字，
-    /// 其余 8 项就绪后含 0 照常显示、未就绪留空；读屏名称随就绪态携带条件与张数；排序方式与方向项不带张数。
+    /// FILTER-04：桌面星级菜单的快捷区与多选区都在末尾显示仅数字张数——「全部」任何时刻都是数字，
+    /// 其余条件就绪后含 0 照常显示、未就绪留空；读屏名称随就绪态携带条件与张数；排序方式与方向项不带张数。
     /// </summary>
     /// <param name="filter">筛选视图模型。</param>
     private void CheckRatingMenuCounts(FilterBarViewModel filter)
     {
-        var segment = _filterBar.SegmentRatingItems;
-        var capsule = _filterBar.CapsuleRatingItems;
-        RequireSmoke(segment.Count == filter.RatingFilters.Count && capsule.Count == filter.RatingFilters.Count,
-            $"星级菜单项数不符: {segment.Count}/{capsule.Count} != {filter.RatingFilters.Count}");
+        var segmentQuick = _filterBar.SegmentRatingQuickItems;
+        var capsuleQuick = _filterBar.CapsuleRatingQuickItems;
+        var segmentMulti = _filterBar.SegmentRatingMultiItems;
+        var capsuleMulti = _filterBar.CapsuleRatingMultiItems;
+        RequireSmoke(segmentQuick.Count == filter.DesktopRatingQuickFilters.Count
+            && capsuleQuick.Count == filter.DesktopRatingQuickFilters.Count
+            && segmentMulti.Count == filter.DesktopRatingMultiFilters.Count
+            && capsuleMulti.Count == filter.DesktopRatingMultiFilters.Count,
+            $"星级菜单项数不符: 快捷 {segmentQuick.Count}/{capsuleQuick.Count}，"
+            + $"多选 {segmentMulti.Count}/{capsuleMulti.Count}");
 
-        for (var index = 0; index < filter.RatingFilters.Count; index++)
+        void CheckItem(ToggleMenuFlyoutItem item, string displayName, int? count)
         {
-            var option = filter.RatingFilters[index];
-            int? count = filter.GetDisplayRatingFilterCount(option.Key);
             string expectedText = count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             string expectedName = count is { } accessibleCount
-                ? $"{option.DisplayName}，{accessibleCount}"
-                : option.DisplayName;
-            foreach (var item in new[] { segment[index], capsule[index] })
-            {
-                string text = item.KeyboardAcceleratorTextOverride ?? string.Empty;
-                RequireSmoke(text == expectedText,
-                    $"星级菜单项「{option.DisplayName}」末尾张数不符: {text} != {expectedText}");
-                RequireSmoke(text.All(char.IsAsciiDigit),
-                    $"星级菜单项「{option.DisplayName}」末尾不是仅数字: {text}");
-                RequireSmoke(AutomationProperties.GetName(item) == expectedName,
-                    $"星级菜单项「{option.DisplayName}」读屏名不符: {AutomationProperties.GetName(item)} != {expectedName}");
-            }
+                ? $"{displayName}，{accessibleCount}"
+                : displayName;
+            string text = item.KeyboardAcceleratorTextOverride ?? string.Empty;
+            RequireSmoke(text == expectedText,
+                $"星级菜单项「{displayName}」末尾张数不符: {text} != {expectedText}");
+            RequireSmoke(text.All(char.IsAsciiDigit),
+                $"星级菜单项「{displayName}」末尾不是仅数字: {text}");
+            RequireSmoke(AutomationProperties.GetName(item) == expectedName,
+                $"星级菜单项「{displayName}」读屏名不符: {AutomationProperties.GetName(item)} != {expectedName}");
+        }
+
+        for (var index = 0; index < filter.DesktopRatingQuickFilters.Count; index++)
+        {
+            var option = filter.DesktopRatingQuickFilters[index];
+            int? count = filter.GetDisplayRatingFilterCount(option.Key);
+            CheckItem(segmentQuick[index], option.DisplayName, count);
+            CheckItem(capsuleQuick[index], option.DisplayName, count);
+        }
+
+        for (var index = 0; index < filter.DesktopRatingMultiFilters.Count; index++)
+        {
+            var option = filter.DesktopRatingMultiFilters[index];
+            int? count = filter.GetDisplayRatingFilterCount(option.Key);
+            CheckItem(segmentMulti[index], option.DisplayName, count);
+            CheckItem(capsuleMulti[index], option.DisplayName, count);
         }
 
         // 「全部」只依赖目录枚举，不进入未就绪态；其余条件未就绪时两套菜单都必须留空。
-        var all = filter.RatingFilters[0];
+        var all = filter.DesktopRatingQuickFilters[0];
         RequireSmoke(filter.GetDisplayRatingFilterCount(all.Key) is not null
-            && !string.IsNullOrEmpty(segment[0].KeyboardAcceleratorTextOverride),
+            && !string.IsNullOrEmpty(segmentQuick[0].KeyboardAcceleratorTextOverride)
+            && !string.IsNullOrEmpty(capsuleQuick[0].KeyboardAcceleratorTextOverride),
             "「全部」的菜单张数不是即时数字");
         if (!filter.AreRatingsLoaded)
         {
-            RequireSmoke(segment.Skip(1).Concat(capsule.Skip(1))
+            RequireSmoke(segmentQuick.Skip(1).Concat(capsuleQuick.Skip(1))
+                    .Concat(segmentMulti).Concat(capsuleMulti)
                     .All(item => string.IsNullOrEmpty(item.KeyboardAcceleratorTextOverride)),
                 "星级未就绪时数字档菜单仍显示张数");
+        }
+        else
+        {
+            int expectedGte3 = filter.GetRatingFilterCount("Eq3")
+                + filter.GetRatingFilterCount("Eq4")
+                + filter.GetRatingFilterCount("Eq5");
+            RequireSmoke(filter.GetRatingFilterCount("Gte3") == expectedGte3,
+                "「三星以上」快捷项张数不是数字档并集");
         }
 
         RequireSmoke(WindowsFilterBar.FormatRatingCountText(null) == string.Empty
@@ -3579,15 +3823,20 @@ internal sealed partial class WindowsMainWindow
             "星级菜单张数格式不是未就绪留空、就绪仅数字");
         RequireSmoke(WindowsFilterBar.FormatRatingCountAutomationName(all, null) == all.DisplayName
             && WindowsFilterBar.FormatRatingCountAutomationName(all, 12) == $"{all.DisplayName}，12",
-            "星级菜单读屏名未随就绪态携带张数");
+            "星级快捷项读屏名未随就绪态携带张数");
+        var multiAll = filter.DesktopRatingMultiFilters[0];
+        RequireSmoke(WindowsFilterBar.FormatRatingCountAutomationName(multiAll, null) == multiAll.DisplayName
+            && WindowsFilterBar.FormatRatingCountAutomationName(multiAll, 12) == $"{multiAll.DisplayName}，12",
+            "星级多选项读屏名未随就绪态携带张数");
 
-        RequireSmoke(_filterBar.SortItems.Concat(_filterBar.OrderItems)
+        RequireSmoke(_filterBar.SegmentSortItems.Concat(_filterBar.CapsuleSortItems)
+                .Concat(_filterBar.SegmentOrderItems).Concat(_filterBar.CapsuleOrderItems)
                 .All(item => string.IsNullOrEmpty(item.KeyboardAcceleratorTextOverride)),
             "排序方式或方向菜单项错误显示了张数");
     }
 
     /// <summary>按真实自动化语义切换一个菜单项（等同于用户点选，触发切换与 Click）。</summary>
-    /// <param name="item">星级菜单的切换项。</param>
+    /// <param name="item">筛选菜单的切换项。</param>
     private static void ToggleFilterMenuItem(ToggleMenuFlyoutItem item)
         => ((IToggleProvider)new ToggleMenuFlyoutItemAutomationPeer(item)).Toggle();
 

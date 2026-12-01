@@ -292,12 +292,13 @@ public sealed class MacMainWindow : IDisposable
         var filterBar = _main.FileVM.FilterBar;
         _sortWidth = MeasureFilterWidth(filterBar.SortModes.Select(item => item.DisplayName).ToArray());
         _orderWidth = MeasureFilterWidth(filterBar.SortOrders.Select(item => item.DisplayName).ToArray());
-        _ratingWidth = MeasureFilterWidth([.. filterBar.RatingFilters.Select(item => item.DisplayName), RatingMultiSelectTitle]);
+        _ratingWidth = MeasureFilterWidth([.. filterBar.DesktopRatingQuickFilters.Select(item => item.DisplayName),
+            .. filterBar.RatingFilters.Select(item => item.DisplayName), RatingMultiSelectTitle]);
         _capsule = Popup([string.Empty]);
         _segmentRatingLabel = FilterEntryLabel(DesignTokens.DropdownFontSize, NSColor.Label, NSTextAlignment.Left);
         _segmentCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Right);
         _capsuleRatingLabel = FilterEntryLabel(DesignTokens.DropdownFontSize, NSColor.Label, NSTextAlignment.Left);
-        _capsuleCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Right);
+        _capsuleCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Left);
         _filterSegments = new NSSegmentedControl
         {
             SegmentCount = 3,
@@ -710,9 +711,9 @@ public sealed class MacMainWindow : IDisposable
                 _filterSegments.SetWidth((nfloat)filterFrames.Rating.Width, 2);
                 _activeFilterTarget = _filterSegments;
             }
-            LayoutFilterEntryContent(_segmentRatingLabel, _segmentCountLabel, filterFrames.Rating, reserveArrow: false);
-            LayoutFilterEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
-                new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height), reserveArrow: true);
+            LayoutFilterEntryContent(_segmentRatingLabel, _segmentCountLabel, filterFrames.Rating);
+            LayoutCapsuleEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
+                new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height), _capsule.IsFlipped);
 #if PHOTOVIEWER_DINO
             _similarityToggle.Hidden = _similarityGlass.Hidden = !_filterToggleVisible;
             if (_filterToggleVisible)
@@ -831,15 +832,13 @@ public sealed class MacMainWindow : IDisposable
     private static LayoutRect Offset(LayoutRect control, LayoutRect segment)
         => new(control.X + segment.X, control.Y + segment.Y, segment.Width, segment.Height);
 
-    /// <summary>FILTER-04：张数优先完整落在右侧，条件使用其余宽度并在过窄时尾部截断。</summary>
-    private static void LayoutFilterEntryContent(NSTextField label, NSTextField count, LayoutRect frame, bool reserveArrow)
+    /// <summary>FILTER-04：顶栏星级段单行左右布局——条件在左并使用剩余宽度尾部截断，张数在右完整保留。</summary>
+    private static void LayoutFilterEntryContent(NSTextField label, NSTextField count, LayoutRect frame)
     {
-        double leading = reserveArrow ? DesignTokens.FilterCountSpacing : DesignTokens.DropdownPaddingLeft;
-        double trailing = reserveArrow
-            ? DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize
-            : DesignTokens.DropdownPaddingLeft;
+        double leading = DesignTokens.DropdownPaddingLeft;
+        double trailing = DesignTokens.DropdownPaddingLeft;
         count.SizeToFit();
-        double countWidth = Math.Ceiling((double)count.Frame.Width);
+        double countWidth = (double)count.Frame.Width;
         double countHeight = (double)count.Frame.Height;
         double countX = frame.MaxX - trailing - countWidth;
         count.Frame = new CGRect(countX, frame.Y + (frame.Height - countHeight) / 2, countWidth, countHeight);
@@ -848,6 +847,30 @@ public sealed class MacMainWindow : IDisposable
         double labelX = frame.X + leading;
         double labelWidth = Math.Max(0, countX - DesignTokens.FilterCountSpacing - labelX);
         label.Frame = new CGRect(labelX, frame.Y + (frame.Height - labelHeight) / 2, labelWidth, labelHeight);
+    }
+
+    /// <summary>
+    /// FILTER-04/08：单胶囊双行左对齐——条件在上、张数在下，两行间距取
+    /// <see cref="DesignTokens.FilterCapsuleLineGap"/> 并整体垂直居中；右侧为原生下拉箭头预留
+    /// <see cref="DesignTokens.DropdownChevronRightInset"/> + <see cref="DesignTokens.DropdownChevronSize"/> +
+    /// <see cref="DesignTokens.FilterCapsuleChevronGap"/>。条件尾部省略，张数保持完整。
+    /// </summary>
+    private static void LayoutCapsuleEntryContent(NSTextField label, NSTextField count, LayoutRect frame, bool isFlipped)
+    {
+        double leading = DesignTokens.DropdownPaddingLeft;
+        double trailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
+        double available = Math.Max(0, frame.Width - leading - trailing);
+        count.SizeToFit();
+        double countHeight = (double)count.Frame.Height;
+        label.SizeToFit();
+        double labelHeight = (double)label.Frame.Height;
+        // isFlipped 时 Y 向下增长，条件在较小 Y；非翻转时 Y 向上增长，条件在较大 Y。
+        double start = frame.Y + (frame.Height - labelHeight - DesignTokens.FilterCapsuleLineGap - countHeight) / 2;
+        double labelY = isFlipped ? start : start + countHeight + DesignTokens.FilterCapsuleLineGap;
+        double countY = isFlipped ? start + labelHeight + DesignTokens.FilterCapsuleLineGap : start;
+        double x = frame.X + leading;
+        label.Frame = new CGRect(x, labelY, available, labelHeight);
+        count.Frame = new CGRect(x, countY, available, countHeight);
     }
 
     /// <summary>筛选段的自然宽：逐项选中后让原生控件按自身文本与箭头测宽，取最大值。</summary>
@@ -976,9 +999,18 @@ public sealed class MacMainWindow : IDisposable
             }
         }
 
+        // FILTER-03：桌面星级菜单由快捷区 + 分隔线 + 多选区组成。
         void AddRatingOptions(NSMenu menu)
         {
-            foreach (var option in filter.RatingFilters)
+            foreach (var option in filter.DesktopRatingQuickFilters)
+            {
+                var key = option.Key;
+                var item = AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
+                    () => filter.IsRatingFilterSelected(key), () => filter.ApplyRatingQuickFilter(key));
+                _ratingMenuItems.Add((item, key));
+            }
+            menu.AddItem(NSMenuItem.SeparatorItem);
+            foreach (var option in filter.DesktopRatingMultiFilters)
             {
                 var key = option.Key;
                 var item = AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
@@ -1025,10 +1057,11 @@ public sealed class MacMainWindow : IDisposable
         public override void MenuWillOpen(NSMenu menu) => owner.UpdateFilterMenuStates();
     }
 
-    /// <summary>应用筛选菜单选项：菜单项动作与鼠标、键盘走同一条 target/action 路径。</summary>
+    /// <summary>应用筛选菜单选项：菜单项动作与鼠标、键盘走同一条 target/action 路径，随后同步入口文案与菜单勾选。</summary>
     private void ApplyFilterSelection(int tag)
     {
         if (_filterActions.TryGetValue(tag, out var action)) action();
+        SyncFilterSegments();
         UpdateFilterMenuStates();
     }
 

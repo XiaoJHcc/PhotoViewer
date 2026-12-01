@@ -162,6 +162,8 @@ const tokens = Object.freeze({
     "film.thumb.cornerRadius": 4,
     "film.thumb.size": 80,
     "filter.bar.row.height": 52,
+    "filter.capsule.chevronGap": 4,
+    "filter.capsule.lineGap": 1,
     "filter.compact.control.width": 84,
     "filter.compact.toggle.width": 76,
     "filter.control.cornerRadius": 6,

@@ -6,6 +6,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using System.Globalization;
 
@@ -699,6 +700,27 @@ internal static class NativeFilmstripAcceptance
             item.Target.PerformSelector(item.Action, item);
         }
         string RatingTitle(string key) => filter.RatingFilters.First(option => option.Key == key).DisplayName;
+        string QuickTitle(string key) => filter.DesktopRatingQuickFilters.First(option => option.Key == key).DisplayName;
+        void RequireSelected(string[] keys, string context)
+        {
+            if (!filter.SelectedRatingFilters.SetEquals(keys))
+                throw new InvalidOperationException($"{context}：{string.Join(",", filter.SelectedRatingFilters)}");
+        }
+        void RequireChecks(string? quickKey, string[] multiKeys)
+        {
+            foreach (var quick in filter.DesktopRatingQuickFilters)
+            {
+                var item = Item(quick.DisplayName);
+                if ((item.State == NSCellStateValue.On) != (quick.Key == quickKey))
+                    throw new InvalidOperationException($"快捷项勾选错误：{quick.DisplayName}, state={item.State}, expected={quick.Key == quickKey}");
+            }
+            foreach (var multi in filter.DesktopRatingMultiFilters)
+            {
+                var item = Item(multi.DisplayName);
+                if ((item.State == NSCellStateValue.On) != multiKeys.Contains(multi.Key))
+                    throw new InvalidOperationException($"多选项勾选错误：{multi.DisplayName}, state={item.State}");
+            }
+        }
 
         filter.SelectedRatingFilters = new HashSet<string>(["Eq3"], StringComparer.Ordinal);
         await Task.Delay(80);
@@ -710,6 +732,7 @@ internal static class NativeFilmstripAcceptance
             throw new InvalidOperationException($"星级多选标题不是「多选」：{filter.RatingFilterLabel}");
         if (window.FilterRatingEntryText != "多选")
             throw new InvalidOperationException($"星级入口未显示「多选」：{window.FilterRatingEntryText}");
+        RequireChecks(null, ["Eq3", "Eq4"]);
         string expectedCount = $"{filter.FilteredCount}张";
         if (window.FilteredCountText != expectedCount)
             throw new InvalidOperationException($"星级入口张数未同步：{window.FilteredCountText}, expected={expectedCount}");
@@ -717,11 +740,49 @@ internal static class NativeFilmstripAcceptance
         if (!accessibility.Contains(filter.RatingFilterSelectionText, StringComparison.Ordinal)
             || !accessibility.Contains(expectedCount, StringComparison.Ordinal))
             throw new InvalidOperationException($"星级段读屏值未包含完整条件与张数：{window.FilterSegments.AccessibilityValue}");
-        Invoke(Item(RatingTitle("Eq3")));
+
+        // FILTER-03：快捷区组内互斥，点选即以对应集合覆盖多选区。
+        Invoke(Item(QuickTitle("Gte3")));
+        await Task.Delay(80);
+        RequireSelected(["Eq3", "Eq4", "Eq5"], "快捷「三星以上」未覆盖多选区");
+        RequireChecks("Gte3", ["Eq3", "Eq4", "Eq5"]);
+        if (window.FilterRatingEntryText != "三星以上")
+            throw new InvalidOperationException($"星级入口未显示「三星以上」：{window.FilterRatingEntryText}");
+        if (filter.RatingFilterLabel != "三星以上")
+            throw new InvalidOperationException($"星级快捷标题不是「三星以上」：{filter.RatingFilterLabel}");
+        var quickItem = Item("三星以上");
+        string? quickBadge = filter.GetDisplayRatingFilterCount("Gte3")?.ToString(CultureInfo.InvariantCulture);
+        if (quickBadge != quickItem.Badge?.StringValue)
+            throw new InvalidOperationException($"快捷项张数不符：{quickItem.Badge?.StringValue}, expected={quickBadge}");
+
+        // 多选集合偏离快捷语义时取消快捷勾选；恢复相同集合后重新勾选。
+        Invoke(Item(RatingTitle("Eq5")));
+        await Task.Delay(80);
+        RequireSelected(["Eq3", "Eq4"], "取消多选项后条件错误");
+        RequireChecks(null, ["Eq3", "Eq4"]);
+        if (window.FilterRatingEntryText != "多选")
+            throw new InvalidOperationException($"多选变动后入口未显示「多选」：{window.FilterRatingEntryText}");
+        Invoke(Item(RatingTitle("Eq5")));
+        await Task.Delay(80);
+        RequireSelected(["Eq3", "Eq4", "Eq5"], "恢复多选项后条件错误");
+        RequireChecks("Gte3", ["Eq3", "Eq4", "Eq5"]);
+        if (window.FilterRatingEntryText != "三星以上")
+            throw new InvalidOperationException($"恢复快捷集合后入口未显示「三星以上」：{window.FilterRatingEntryText}");
+
+        // 快捷项再次覆盖：四星以上只保留四星与五星。
+        Invoke(Item(QuickTitle("Gte4")));
+        await Task.Delay(80);
+        RequireSelected(["Eq4", "Eq5"], "快捷「四星以上」未覆盖多选区");
+        RequireChecks("Gte4", ["Eq4", "Eq5"]);
+        if (window.FilterRatingEntryText != "四星以上")
+            throw new InvalidOperationException($"星级入口未显示「四星以上」：{window.FilterRatingEntryText}");
+
         Invoke(Item(RatingTitle("Eq4")));
+        Invoke(Item(RatingTitle("Eq5")));
         await Task.Delay(80);
         if (filter.SelectedRatingFilters.Count != 0 || filter.RatingFilterLabel != "全部")
             throw new InvalidOperationException($"取消全部星级条件后未回到「全部」：{filter.RatingFilterLabel}");
+        RequireChecks(PhotoListProjection.AllRatings, []);
 
         var expectedMode = (SortMode)filter.SortModes[1].Value;
         Invoke(Item(filter.SortModes[1].DisplayName));
@@ -729,19 +790,20 @@ internal static class NativeFilmstripAcceptance
             throw new InvalidOperationException($"原生菜单选择未更新排序方式：mode={filter.SortMode}, expected={expectedMode}");
         filter.SortMode = entryMode;
         filter.SelectedRatingFilters = entryRatings;
-        observations.Add("native segmented/capsule menu target/action updates shared sort mode; rating group toggles by union and returns to 全部");
+        observations.Add("native segmented/capsule menu target/action updates shared sort mode; rating quick group overrides the multi-select union, multi changes clear/restore the quick check, and clearing all returns to 全部");
     }
 
-    /// <summary>核对筛选菜单的条目数、语义图标、真实勾选与星级条件张数；单胶囊入口标题按原生下拉隐藏且不参与勾选。</summary>
+    /// <summary>核对筛选菜单的条目数、语义图标、真实勾选与星级条件张数；星级菜单为快捷区 + 分隔线 + 多选区。</summary>
     private static void VerifyFilterMenuItems(MacMainWindow window, NSMenu menu, int group, bool capsule)
     {
         var filter = window.Main.FileVM.FilterBar;
+        int ratingSection = filter.DesktopRatingQuickFilters.Count + 1 + filter.DesktopRatingMultiFilters.Count;
         int expectedCount = capsule
-            ? filter.SortModes.Count + filter.SortOrders.Count + filter.RatingFilters.Count + 4
-            : group switch { 0 => filter.SortModes.Count, 1 => filter.SortOrders.Count, _ => filter.RatingFilters.Count };
+            ? filter.SortModes.Count + filter.SortOrders.Count + ratingSection + 4
+            : group switch { 0 => filter.SortModes.Count, 1 => filter.SortOrders.Count, _ => ratingSection };
         if (menu.Items.Length != expectedCount)
             throw new InvalidOperationException($"筛选菜单条目数错误：{menu.Items.Length}, expected={expectedCount}");
-        // 第三项为右端仅数字张数：排序方式与排序方向不显示，星级条件按就绪态与共享计数取数字。
+        // 第三项为右端仅数字张数：排序方式与排序方向不显示，星级快捷区与多选区按就绪态与共享计数取数字。
         var expected = new Dictionary<string, (bool Checked, string Symbol, string? Badge)>(StringComparer.Ordinal);
         void AddSort()
         {
@@ -755,20 +817,54 @@ internal static class NativeFilmstripAcceptance
         }
         void AddRating()
         {
-            foreach (var option in filter.RatingFilters)
+            // FILTER-03/04：快捷区（全部、一星以上–四星以上）与多选区（无星级、一星–五星、已拒绝、星级冲突）共用张数口径。
+            foreach (var option in filter.DesktopRatingQuickFilters)
+                AddRatingEntry(option.DisplayName, option.Key);
+            foreach (var option in filter.DesktopRatingMultiFilters)
+                AddRatingEntry(option.DisplayName, option.Key);
+
+            void AddRatingEntry(string title, string key)
             {
-                int? count = filter.GetDisplayRatingFilterCount(option.Key);
-                expected[option.DisplayName] = (filter.IsRatingFilterSelected(option.Key),
-                    AppleSymbolNames.Filter.ForRatingFilter(option.Key),
+                int? count = filter.GetDisplayRatingFilterCount(key);
+                expected[title] = (filter.IsRatingFilterSelected(key),
+                    AppleSymbolNames.Filter.ForRatingFilter(key),
                     count?.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+        void RequireMenuTitle(NSMenu target, int index, string? expectedTitle)
+        {
+            if (index >= target.Items.Length)
+                throw new InvalidOperationException($"星级菜单条目数不足，缺少第 {index} 项");
+            var entry = target.Items[index];
+            if (expectedTitle is null)
+            {
+                if (!entry.IsSeparatorItem)
+                    throw new InvalidOperationException($"星级菜单快捷区与多选区之间缺少分隔线：{entry.Title}");
+            }
+            else if (entry.IsSeparatorItem || entry.Title != expectedTitle)
+            {
+                throw new InvalidOperationException($"星级菜单第 {index} 项不是「{expectedTitle}」：{entry.Title}");
             }
         }
         if (capsule) { AddSort(); AddOrder(); AddRating(); }
         else if (group == 0) AddSort();
         else if (group == 1) AddOrder();
         else AddRating();
-        if (capsule && (!menu.Items[0].Hidden || menu.Items[0].Title != "筛选"))
-            throw new InvalidOperationException("单胶囊入口标题未按原生下拉隐藏");
+        if (capsule && (!menu.Items[0].Hidden || menu.Items[0].Title.Length != 0))
+            throw new InvalidOperationException("单胶囊入口的空标题占位未按原生下拉隐藏");
+        if (capsule || group == 2)
+        {
+            // FILTER-03：快捷区 5 项 + 分隔线 + 多选区 8 项，固定顺序不可交错。
+            int start = capsule
+                ? 1 + 1 + filter.SortModes.Count + 1 + filter.SortOrders.Count + 1
+                : 0;
+            for (int index = 0; index < filter.DesktopRatingQuickFilters.Count; index++)
+                RequireMenuTitle(menu, start + index, filter.DesktopRatingQuickFilters[index].DisplayName);
+            RequireMenuTitle(menu, start + filter.DesktopRatingQuickFilters.Count, null);
+            int multiStart = start + filter.DesktopRatingQuickFilters.Count + 1;
+            for (int index = 0; index < filter.DesktopRatingMultiFilters.Count; index++)
+                RequireMenuTitle(menu, multiStart + index, filter.DesktopRatingMultiFilters[index].DisplayName);
+        }
         int visible = 0;
         foreach (var item in menu.Items)
         {

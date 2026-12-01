@@ -7,7 +7,7 @@
  *   app.on(name, fn) / off       事件："change"(Set<区域>) 与 "request-open"({ kind })
  *
  * 动作：setWindowSize/openFolder/openFile/selectCard/selectSimilar/navigate/exchange/setSort/
- * setRatingFilter/setRatingFilters/toggleRatingFilter/setRatingsReady/rate/toggleFilmbar/toggleControlbar/toggleAnalysis/setSimilarityExpanded/
+ * setRatingFilter/setRatingFilters/toggleRatingFilter/applyRatingQuickFilter/setRatingsReady/rate/toggleFilmbar/toggleControlbar/toggleAnalysis/setSimilarityExpanded/
  * fit/zoomPreset/zoomScale/zoomBy/pan/centerOn/navigateTo/toggleEnhance/runCommand/runMenu/requestOpen/
  * keyDown/keyUp/blur/setModifierState/wheelOnPhoto/mouseOnPhoto/filmUserScrolled/filmResized/bindFilmScroller/layoutReady/
  * setMenuOpen/setDropdownOpen/setTextFocus/updateSettings/hoverDetail/clickDiagnostic/
@@ -15,7 +15,14 @@
  * simulateFolderLoss/simulateFolderReopenFailure
  *   app.filmAnimating             胶片栏定位动画是否在播放（调试读数）
  */
-import { FileList, RATING_FILTERS, SORT_KEYS, SORT_ORDERS } from "./filter.js";
+import {
+    FileList,
+    RATING_FILTERS,
+    DESKTOP_RATING_QUICK_FILTERS,
+    SORT_KEYS,
+    SORT_ORDERS,
+    ratingFilterLabel,
+} from "./filter.js";
 import { displayStars, hasRatingConflict } from "./rating.js";
 import { Viewport, displaySize } from "./viewport.js";
 import { FilmScroller, FilmPositioner } from "./filmscroll.js";
@@ -518,6 +525,13 @@ class MainApp {
         return changed;
     }
 
+    /** FILTER-03：桌面快捷项以对应条件集合覆盖多选区，并保持原位刷新勾选与计数。 */
+    applyRatingQuickFilter(id) {
+        const changed = this._fileList.applyRatingQuickFilter(id);
+        this._afterRatingFilters();
+        return changed;
+    }
+
     toggleRatingFilter(value) {
         const changed = this._fileList.toggleRatingFilter(value);
         this._afterRatingFilters();
@@ -560,8 +574,8 @@ class MainApp {
             this._positioner?.onRatingRefresh();
             this._syncSimilarityPool();
             this._similarity.rated(card.photo.id);
-            // RATING-04：来源一致后三角恢复清零叉。
-            this._invalidate(["list", "toolbar", "current", "similarity"]);
+            // RATING-04：来源一致后三角恢复清零叉；列表计数可能变化，入口宽度随布局重算。
+            this._invalidate(["layout", "list", "toolbar", "current", "similarity"]);
             return true;
         });
     }
@@ -1253,14 +1267,26 @@ class MainApp {
     }
 
     _filterSegmentWidths() {
-        // FILTER-07：段宽取该段全部选项中最宽的文字，切换选项不改变段宽；filter.control.width 为最窄段宽。
+        // FILTER-07：段宽取该段全部候选文字中最宽者，切换选项不改变段宽；每段不低于建议宽 120。
+        // 星级段另计当前条件与右侧 `${count}张` 及两者最小间距。
         const fontSize = this._t("dropdown.fontSize");
         const horizontalPadding = this._t("dropdown.paddingLeft") * 2;
-        const minimum = this._t("filter.control.width");
-        return [SORT_KEYS, SORT_ORDERS, RATING_FILTERS].map((options) => options.reduce(
-            (width, option) => Math.max(width,
-                Math.ceil(this._measureText(option.label ?? "", fontSize) + horizontalPadding)),
-            minimum));
+        const minimum = this._t("filter.segment.preferredWidth");
+        const textWidth = (text) => Math.ceil(this._measureText(text ?? "", fontSize) + horizontalPadding);
+        const sortWidth = Math.max(minimum, ...SORT_KEYS.map((option) => textWidth(option.label)));
+        const orderWidth = Math.max(minimum, ...SORT_ORDERS.map((option) => textWidth(option.label)));
+        const ratingLabels = [
+            ...DESKTOP_RATING_QUICK_FILTERS.map((option) => option.label),
+            ...RATING_FILTERS.map((option) => option.label),
+            "多选",
+        ];
+        const ratingText = Math.max(...ratingLabels.map((label) => this._measureText(label ?? "", fontSize)));
+        const countText = `${this._fileList.count}张`;
+        const countWidth = Math.ceil(this._measureText(countText, this._t("filter.count.fontSize")));
+        const ratingWidth = Math.max(minimum, Math.ceil(
+            ratingText + this._t("filter.count.spacing") + countWidth + horizontalPadding,
+        ));
+        return [sortWidth, orderWidth, ratingWidth];
     }
 
     _scene() {
@@ -1404,6 +1430,7 @@ class MainApp {
             sortKey: this._fileList.sortKey,
             sortOrder: this._fileList.sortOrder,
             ratingFilters: this._fileList.ratingFilters,
+            ratingFilterLabel: ratingFilterLabel(this._fileList.ratingFilters),
             ratingCounts: this._fileList.ratingCounts,
             ratingsReady: this._ratingsReady,
             listVersion: this._fileList.version,

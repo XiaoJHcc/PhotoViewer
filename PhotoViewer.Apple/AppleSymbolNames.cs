@@ -41,6 +41,10 @@ public static class AppleSymbolNames
         public static string ForRatingFilter(string key) => key switch
         {
             "All" => IconCatalog.Apple(IconCatalog.FilterAll),
+            "Gte1" => IconCatalog.Apple(IconCatalog.FilterRating1),
+            "Gte2" => IconCatalog.Apple(IconCatalog.FilterRating2),
+            "Gte3" => IconCatalog.Apple(IconCatalog.FilterRating3),
+            "Gte4" => IconCatalog.Apple(IconCatalog.FilterRating4),
             "None" => IconCatalog.Apple(IconCatalog.FilterUnrated),
             "Eq1" => IconCatalog.Apple(IconCatalog.FilterRating1),
             "Eq2" => IconCatalog.Apple(IconCatalog.FilterRating2),

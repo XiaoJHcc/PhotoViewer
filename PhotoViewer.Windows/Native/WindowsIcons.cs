@@ -23,6 +23,7 @@ internal static class WindowsIcons
     public static string StarOutlineGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingStar);
     public static string ClearGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingClear);
     public static string WarningGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingWarning);
+    public static string ChevronDownGlyph => IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown);
 
     // SHELL-02：自绘窗口按钮保留系统字形。
     public const string FullScreenGlyph = "\uE740";
@@ -79,14 +80,22 @@ internal static class WindowsIcons
     public static string FontFamilyForGlyph(string glyph)
         => glyph == StarGlyph || glyph == WarningGlyph ? FilledFontFamily : RegularFontFamily;
 
-    /// <summary>筛选的 1–5 星使用对应数字圆。</summary>
+    /// <summary>筛选条件与桌面快捷项使用对应数字圆；快捷项「N星以上」复用 N 星数字圆。</summary>
     public static string ForRatingFilter(string key) => key switch
     {
+        "All" => IconCatalog.FluentGlyph(IconCatalog.FilterAll),
+        "Gte1" => IconCatalog.FluentGlyph(IconCatalog.FilterRating1),
+        "Gte2" => IconCatalog.FluentGlyph(IconCatalog.FilterRating2),
+        "Gte3" => IconCatalog.FluentGlyph(IconCatalog.FilterRating3),
+        "Gte4" => IconCatalog.FluentGlyph(IconCatalog.FilterRating4),
+        "None" => IconCatalog.FluentGlyph(IconCatalog.FilterUnrated),
         "Eq1" => IconCatalog.FluentGlyph(IconCatalog.FilterRating1),
         "Eq2" => IconCatalog.FluentGlyph(IconCatalog.FilterRating2),
         "Eq3" => IconCatalog.FluentGlyph(IconCatalog.FilterRating3),
         "Eq4" => IconCatalog.FluentGlyph(IconCatalog.FilterRating4),
         "Eq5" => IconCatalog.FluentGlyph(IconCatalog.FilterRating5),
+        "Rejected" => IconCatalog.FluentGlyph(IconCatalog.FilterRejected),
+        "Conflict" => IconCatalog.FluentGlyph(IconCatalog.FilterConflict),
         _ => throw new ArgumentException($"未定义星级筛选图标：{key}", nameof(key)),
     };
 

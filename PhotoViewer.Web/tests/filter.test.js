@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FileList, RATING_FILTERS, SORT_KEYS, SORT_ORDERS } from "../src/core/filter.js";
+import {
+    FileList,
+    RATING_FILTERS,
+    SORT_KEYS,
+    SORT_ORDERS,
+    DESKTOP_RATING_QUICK_FILTERS,
+    DESKTOP_RATING_MULTI_FILTERS,
+    activeQuickRatingFilter,
+    findQuickRatingFilter,
+    ratingFilterCount,
+    ratingFilterLabel,
+} from "../src/core/filter.js";
 import { FORMATS } from "../src/core/settings.js";
 import { createLibrary } from "../src/core/library.js";
 
@@ -200,6 +211,82 @@ for (const [value, label, expected] of RATING_CASES) {
         assert.deepEqual(list.ratingFilters, value === "all" ? ["all"] : [value]);
     });
 }
+
+test("FILTER-03：桌面快捷区固定 5 项，多选区为 9 项去掉全部", () => {
+    assert.deepEqual(DESKTOP_RATING_QUICK_FILTERS.map((entry) => [entry.id, entry.label]), [
+        ["all", "全部"],
+        ["gte1", "一星以上"],
+        ["gte2", "二星以上"],
+        ["gte3", "三星以上"],
+        ["gte4", "四星以上"],
+    ]);
+    assert.deepEqual(DESKTOP_RATING_QUICK_FILTERS.map((entry) => entry.targets), [
+        [],
+        ["1", "2", "3", "4", "5"],
+        ["2", "3", "4", "5"],
+        ["3", "4", "5"],
+        ["4", "5"],
+    ]);
+    assert.deepEqual(DESKTOP_RATING_MULTI_FILTERS.map((entry) => entry.value),
+        ["none", "1", "2", "3", "4", "5", "rejected", "conflict"]);
+});
+
+test("FILTER-03：快捷项按条件集合精确匹配，入口文案与张数取快捷语义", () => {
+    assert.equal(activeQuickRatingFilter(["all"]).id, "all");
+    assert.equal(activeQuickRatingFilter(["1", "2", "3", "4", "5"]).id, "gte1");
+    assert.equal(activeQuickRatingFilter(["2", "3", "4", "5"]).id, "gte2");
+    assert.equal(activeQuickRatingFilter(["3", "4", "5"]).id, "gte3");
+    assert.equal(activeQuickRatingFilter(["4", "5"]).id, "gte4");
+    assert.equal(activeQuickRatingFilter(["2", "4"]), null);
+    assert.equal(activeQuickRatingFilter(["none"]), null);
+    assert.equal(findQuickRatingFilter("gte3").label, "三星以上");
+    assert.equal(findQuickRatingFilter("3"), null);
+
+    assert.equal(ratingFilterLabel(["all"]), "全部");
+    assert.equal(ratingFilterLabel(["3", "4", "5"]), "三星以上");
+    assert.equal(ratingFilterLabel(["3"]), "三星");
+    assert.equal(ratingFilterLabel(["2", "4"]), "多选");
+
+    const counts = { all: 7, none: 1, "1": 1, "2": 1, "3": 2, "4": 1, "5": 1, rejected: 0, conflict: 1 };
+    assert.equal(ratingFilterCount(counts, "all"), 7);
+    assert.equal(ratingFilterCount(counts, "gte1"), 6);
+    assert.equal(ratingFilterCount(counts, "gte2"), 5);
+    assert.equal(ratingFilterCount(counts, "gte3"), 4);
+    assert.equal(ratingFilterCount(counts, "gte4"), 2);
+    assert.equal(ratingFilterCount(counts, "conflict"), 1);
+    assert.equal(ratingFilterCount({}, "gte3"), 0);
+    assert.equal(ratingFilterCount({}, "5"), 0);
+});
+
+test("FILTER-03：快捷选择覆盖多选区，多选变化后快捷勾选自动取消或恢复", () => {
+    const list = makeList(ratingFixture());
+    assert.equal(list.applyRatingQuickFilter("gte3"), true);
+    assert.deepEqual(list.ratingFilters, ["3", "4", "5"]);
+    assert.deepEqual(names(list), ["D.JPG", "E.JPG", "F.JPG", "G.JPG"]);
+    assert.equal(activeQuickRatingFilter(list.ratingFilters).id, "gte3");
+
+    // 快捷 id 经 toggle 也按集合覆盖，而不是当作独立条件翻转。
+    assert.equal(list.toggleRatingFilter("gte4"), true);
+    assert.deepEqual(list.ratingFilters, ["4", "5"]);
+    assert.deepEqual(names(list), ["E.JPG", "F.JPG"]);
+
+    list.toggleRatingFilter("4");
+    assert.deepEqual(list.ratingFilters, ["5"]);
+    assert.equal(activeQuickRatingFilter(list.ratingFilters), null, "多选变化后应取消快捷勾选");
+
+    list.toggleRatingFilter("4");
+    assert.deepEqual(list.ratingFilters, ["4", "5"]);
+    assert.equal(activeQuickRatingFilter(list.ratingFilters).id, "gte4", "多选恢复快捷语义后应重新勾选");
+
+    assert.equal(list.applyRatingQuickFilter("gte1"), true);
+    assert.deepEqual(list.ratingFilters, ["1", "2", "3", "4", "5"]);
+    assert.equal(names(list).length, 6);
+    assert.equal(list.applyRatingQuickFilter("all"), true);
+    assert.deepEqual(list.ratingFilters, ["all"]);
+    assert.equal(list.count, 7);
+    assert.equal(list.applyRatingQuickFilter("all"), false);
+    assert.throws(() => list.applyRatingQuickFilter("gte5"), /未知星级快捷筛选/);
+});
 
 test("FILTER-03：同名合并关闭时星级冲突为空且不报错", () => {
     const list = makeList([photo("G.JPG", { rating: 3 }), photo("G.ARW", { rating: 5 })], { sameNameAsOne: false });
