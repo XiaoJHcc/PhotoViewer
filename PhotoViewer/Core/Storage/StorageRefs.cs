@@ -21,6 +21,12 @@ public interface IFileRef : IStorageItemRef
 
     Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 若本引用携带本次目录枚举时的属性快照，直接返回而不触发额外存储查询；
+    /// 未携带快照时返回 null，调用方回退到 <see cref="GetBasicPropertiesAsync"/>。
+    /// </summary>
+    StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => null;
+
     Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default);
 
     Task<IStorageRandomAccessSession> OpenRandomAccessAsync(

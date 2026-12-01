@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core;
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
@@ -32,7 +34,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     public RatingService Rating { get; } = new();
 
     private bool _disposed;
-    private readonly Action _recheckShakeFlags;
+    private readonly object _shakeEvaluateLock = new();
+    private CancellationTokenSource? _shakeEvaluateCts;
     private readonly object _ratingRefreshLock = new();
     private readonly Dictionary<StorageItemId, long> _ratingRefreshVersions = new();
     private long _ratingRefreshSequence;
@@ -172,11 +175,40 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         // 文件夹加载完成后,按指纹批量评估抖动判定 — 数据来自 photos.db 已有的 cv_grid + 尺寸,
         // 不触发任何图像解码或 ONNX 推理。未入库的文件 IsShake 保持 null(不挂徽标)。
-        FolderVM.AllFilesChanged += () => _ = PhotoViewer.Core.AI.ShakeFlagService.EvaluateAsync(FolderVM.AllFiles);
+        FolderVM.AllFilesChanged += TriggerShakeEvaluation;
 
         // AI 设置页清空特征数据库后,触发对当前文件列表的重新评估,徽标即时消失。
-        _recheckShakeFlags = () => _ = PhotoViewer.Core.AI.ShakeFlagService.EvaluateAsync(FolderVM.AllFiles);
-        PhotoViewer.Core.AI.ShakeFlagService.RecheckRequested += _recheckShakeFlags;
+        ShakeFlagService.RecheckRequested += TriggerShakeEvaluation;
+    }
+
+    /// <summary>
+    /// 重新评估抖动徽标。后发请求取代在途评估:先取消并释放旧令牌源,再以新令牌启动,
+    /// 旧评估静默退出,不会把过期结果写回正在展示的文件。
+    /// </summary>
+    private void TriggerShakeEvaluation()
+    {
+        CancellationToken token;
+        lock (_shakeEvaluateLock)
+        {
+            _shakeEvaluateCts?.Cancel();
+            _shakeEvaluateCts?.Dispose();
+            _shakeEvaluateCts = new CancellationTokenSource();
+            token = _shakeEvaluateCts.Token;
+        }
+
+        _ = EvaluateShakeFlagsAsync(token);
+    }
+
+    private async Task EvaluateShakeFlagsAsync(CancellationToken token)
+    {
+        try
+        {
+            await ShakeFlagService.EvaluateAsync(FolderVM.AllFiles, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // 已被后发评估或视图模型释放取代。
+        }
     }
 
     /// <summary>
@@ -187,7 +219,14 @@ public class MainViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         lock (_ratingRefreshLock) _ratingRefreshVersions.Clear();
-        PhotoViewer.Core.AI.ShakeFlagService.RecheckRequested -= _recheckShakeFlags;
+        lock (_shakeEvaluateLock)
+        {
+            _shakeEvaluateCts?.Cancel();
+            _shakeEvaluateCts?.Dispose();
+            _shakeEvaluateCts = null;
+        }
+        ShakeFlagService.RecheckRequested -= TriggerShakeEvaluation;
+        FolderVM.AllFilesChanged -= TriggerShakeEvaluation;
         OpenCoordinator.Dispose();
 #if PHOTOVIEWER_DINO
         // 相似面板先取消自己的在途统计/计算与提取,再让文件源释放会话;

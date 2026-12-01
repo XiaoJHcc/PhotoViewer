@@ -611,6 +611,20 @@ public static class BitmapLoader
     {
         try
         {
+            // 0) 缓存里已有同文件的 Proxy/Full 产物时直接用它记录的源尺寸估算,
+            //    避免 Proxy→Full 升级再开一次文件跑完整 metadata 扫描。
+            var storageId = file.StorageId.Value;
+            if (_cache.TryGetValue(new BitmapCacheKey(storageId, ImageSizeClass.Proxy), out var proxyItem)
+                && proxyItem.Image.SourceWidth > 0 && proxyItem.Image.SourceHeight > 0)
+            {
+                return (long)proxyItem.Image.SourceWidth * proxyItem.Image.SourceHeight * PresentationBytesPerPixel;
+            }
+            if (_cache.TryGetValue(new BitmapCacheKey(storageId, ImageSizeClass.Full), out var fullItem)
+                && fullItem.Image.SourceWidth > 0 && fullItem.Image.SourceHeight > 0)
+            {
+                return (long)fullItem.Image.SourceWidth * fullItem.Image.SourceHeight * PresentationBytesPerPixel;
+            }
+
             // 1) EXIF 尺寸
             var dims = await ExifLoader.TryGetDimensionsAsync(file).ConfigureAwait(false);
             if (ct.IsCancellationRequested) return 0;

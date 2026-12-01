@@ -371,6 +371,12 @@ public sealed class AndroidFileRef : IFileRef
     private int _propertiesLoaded;
     private int _backgroundRefreshStarted;
 
+    /// <summary>
+    /// 目录枚举/单文件投影当时读到的 size+mtime 快照；仅两项都完整时非 null。
+    /// 只作只读复用的旁路，不替代 <see cref="GetBasicPropertiesAsync"/> 的新鲜度语义。
+    /// </summary>
+    private readonly StorageItemBasicProperties? _enumeratedSnapshot;
+
     /// <summary>从 SAF 文档构造引用。</summary>
     /// <param name="resolver">内容解析器。</param>
     /// <param name="documentUri">文档 Uri。</param>
@@ -387,15 +393,22 @@ public sealed class AndroidFileRef : IFileRef
     {
     }
 
-    /// <summary>枚举投影已完整读取时使用：构造时不再重复查询，但仍会在属性读取时重新核对。</summary>
+    /// <summary>
+    /// 枚举投影已完整读取时使用：构造时不再重复查询，但仍会在属性读取时重新核对。
+    /// <paramref name="fromEnumeration"/> 为 true 表示这份投影来自目录枚举或单文件投影查找，
+    /// 完整 size+mtime 可留作 <see cref="TryGetEnumeratedBasicProperties"/> 的只读快照。
+    /// </summary>
     internal AndroidFileRef(ContentResolver resolver, AndroidUri documentUri, AndroidUri? treeUri,
-        AndroidDocumentMetadata metadata, bool propertiesLoaded)
+        AndroidDocumentMetadata metadata, bool propertiesLoaded, bool fromEnumeration = false)
     {
         _resolver = resolver;
         _uri = documentUri;
         _treeUri = treeUri;
         _metadata = metadata;
         _propertiesLoaded = propertiesLoaded ? 1 : 0;
+        _enumeratedSnapshot = fromEnumeration && metadata.Size.HasValue && metadata.Modified.HasValue
+            ? new StorageItemBasicProperties(metadata.Size, metadata.Modified)
+            : null;
         Path = new Uri(documentUri.ToString()!);
         _documentId = AndroidStorageSupport.GetDocumentId(documentUri);
         _storageId = AndroidStorageSupport.CreateStorageId(Path, documentUri, _documentId, null);
@@ -557,6 +570,14 @@ public sealed class AndroidFileRef : IFileRef
             return new StorageItemBasicProperties(metadata.Size, metadata.Modified);
         }, cancellationToken);
     }
+
+    /// <summary>
+    /// 目录枚举或单文件投影查找时已经读到的基本属性快照；两项都完整时为非 null。
+    /// 供缩略图索引等只读路径一次枚举内复用，省掉逐文件重复 binder 查询；
+    /// 需要新鲜度时仍调用 <see cref="GetBasicPropertiesAsync"/>，它每次都会重新查询投影。
+    /// </summary>
+    /// <returns>枚举时的 size+mtime；该引用不是枚举构造或投影不完整时为 null。</returns>
+    public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => _enumeratedSnapshot;
 
     /// <summary>取得父文件夹；SAF 文档优先返回实际父目录，超出树根时回退到树根。</summary>
     /// <param name="cancellationToken">取消令牌。</param>
@@ -1024,7 +1045,8 @@ public sealed class AndroidFolderRef : IFolderRef
                             _resolver, _treeUri, documentUri, child.DocumentId, child.Metadata.DisplayName,
                             child.Metadata, true);
                     else
-                        yield return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true);
+                        yield return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
+                            fromEnumeration: true);
                 }
 
                 if (count % 64 == 0) await Task.Yield();
@@ -1094,7 +1116,8 @@ public sealed class AndroidFolderRef : IFolderRef
                         if (!string.Equals(metadata.MimeType, DocumentsContract.Document.MimeTypeDir, StringComparison.Ordinal)
                             && string.Equals(actualName, name, StringComparison.Ordinal))
                         {
-                            return new AndroidFileRef(_resolver, directUri, _treeUri, metadata, true);
+                            return new AndroidFileRef(_resolver, directUri, _treeUri, metadata, true,
+                                fromEnumeration: true);
                         }
                         EnsureDocumentReachable();
                         return null;
@@ -1121,7 +1144,8 @@ public sealed class AndroidFolderRef : IFolderRef
                 if (string.Equals(child.Metadata.MimeType, DocumentsContract.Document.MimeTypeDir,
                         StringComparison.Ordinal)) continue;
                 if (BuildDocumentUri(child.DocumentId) is { } documentUri)
-                    return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true);
+                    return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
+                        fromEnumeration: true);
             }
 
             // 未命中只有在目录仍可访问时才等于「没有这个文件」：

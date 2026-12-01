@@ -224,12 +224,27 @@ public class ImageFile : ReactiveObject
     /// <summary>
     /// 异步加载文件基本属性（大小、修改日期），避免在属性 getter 中同步阻塞。
     /// </summary>
-    public async Task LoadBasicPropertiesAsync(CancellationToken cancellationToken = default)
+    public Task LoadBasicPropertiesAsync(CancellationToken cancellationToken = default)
+        => LoadBasicPropertiesAsync(cancellationToken, allowEnumeratedSnapshot: false);
+
+    /// <summary>
+    /// 加载基本属性；<paramref name="allowEnumeratedSnapshot"/> 为 true 时优先复用目录枚举携带的属性快照，
+    /// 不再打开一次存储查询。显式刷新、评分写前校验等路径保持读盘。
+    /// </summary>
+    internal async Task LoadBasicPropertiesAsync(CancellationToken cancellationToken, bool allowEnumeratedSnapshot)
     {
         if (_basicPropsLoaded) return;
         var version = Volatile.Read(ref _metadataVersion);
         try
         {
+            if (allowEnumeratedSnapshot && File.TryGetEnumeratedBasicProperties() is { } snapshot)
+            {
+                _modifiedDate = snapshot.DateModified;
+                _fileSize = snapshot.Size;
+                _basicPropsLoaded = true;
+                return;
+            }
+
             var props = await File.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             // 期间已有刷新/评分写入接管：旧的属性读取不得覆盖新值。
@@ -376,9 +391,6 @@ public class ImageFile : ReactiveObject
                     Thumbnail = bitmap;
                 }
             });
-
-            // 缩略图已就绪后加载 EXIF 数据（用于旋转角度等），消费者限流保证并发可控。
-            _ = LoadExifDataAsync();
         }
         catch (Exception ex)
         {
@@ -511,7 +523,7 @@ public class ImageFile : ReactiveObject
         RatingSidecarIndex? sidecarIndex,
         SessionMetadataCache? cache)
     {
-        await LoadBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+        await LoadBasicPropertiesAsync(cancellationToken, allowEnumeratedSnapshot: true).ConfigureAwait(false);
 
         var index = sidecarIndex ?? RatingSidecarIndex;
         var version = Volatile.Read(ref _metadataVersion);

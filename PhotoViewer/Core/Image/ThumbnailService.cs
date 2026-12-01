@@ -45,9 +45,10 @@ public static class ThumbnailService
             }
 
             bool isHeif = HeifLoader.IsHeifFile(file);
+            // 诊断出口返回的来源可能在流关闭后由外部调用：不交出复用流，来源闭包自行开流。
             return isHeif
-                ? await EnumerateHeifSourcesAsync(file, directories).ConfigureAwait(false)
-                : EnumerateNonHeifSources(file, directories);
+                ? await EnumerateHeifSourcesAsync(file, directories, null, CancellationToken.None).ConfigureAwait(false)
+                : EnumerateNonHeifSources(file, directories, null, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -87,66 +88,111 @@ public static class ThumbnailService
 
     private static async Task<DecodedImage?> GetThumbnailCoreAsync(IFileRef file, int targetShortSide, CancellationToken ct)
     {
-        IReadOnlyList<MetadataExtractor.Directory> directories;
+        ct.ThrowIfCancellationRequested();
         bool isHeif = HeifLoader.IsHeifFile(file);
+
+        System.IO.Stream probeStream;
         try
         {
-            await using var probeStream = await file.OpenReadAsync();
-            directories = ImageMetadataReader.ReadMetadata(probeStream);
+            probeStream = await file.OpenReadAsync(ct).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Console.WriteLine("ThumbnailService: failed to read metadata (" + file.Name + "): " + ex.Message);
             return null;
         }
 
-        var orientation = ImageOrientationInfo.FromDirectories(directories, isHeif);
-        // HEIF 的 irot 是容器真实方向：能读到就直接以它为准，避免首张元数据尚未就绪
-        // 或不同读取路径给出不一致角度。
-        if (isHeif)
+        // 探针流在元数据读取、来源枚举与内嵌来源解码全程保持打开：SAF 上每次 OpenReadAsync 都是一次
+        // 跨进程调用，可寻址流让元数据、irot、嗅探与缩略图字节共用同一条句柄；不可寻址的管道流不交给
+        // 来源闭包，由它们各自开流。
+        await using (probeStream)
         {
+            IReadOnlyList<MetadataExtractor.Directory> directories;
             try
             {
-                await using var probe = await file.OpenReadAsync();
-                int? directRotation = HeifOrientationReader.TryReadRotationDegreesCw(probe);
-                if (directRotation.HasValue)
-                    orientation = new ImageOrientationInfo(directRotation.Value, false,
-                        orientation.SensorWidth, orientation.SensorHeight);
+                directories = ImageMetadataReader.ReadMetadata(probeStream);
             }
-            catch
-            {
-                // 保持元数据结果。
-            }
-        }
-        var sources = isHeif
-            ? await EnumerateHeifSourcesAsync(file, directories).ConfigureAwait(false)
-            : EnumerateNonHeifSources(file, directories);
-        if (sources.Count == 0)
-        {
-            if (_missingPreviewDecoder == null) return null;
-            var substitute = await _missingPreviewDecoder.DecodeThumbnailAsync(file, targetShortSide, ct).ConfigureAwait(false);
-            return substitute == null ? null : ToSrgb(substitute);
-        }
-
-        foreach (var src in OrderByPriority(sources, targetShortSide))
-        {
-            try
-            {
-                var raw = await src.LoaderAsync(targetShortSide);
-                if (raw == null) continue;
-
-                var aligned = AlignOrientationIfNeeded(raw, src, orientation);
-                var cropped = CropLetterboxByMetadata(aligned, orientation);
-                // 出口转不成 sRGB 时该来源作废（所有权已在 ToSrgb 内释放），继续试下一个来源：
-                // 宁可返回 null 让 UI 显示占位符，也不返回一张色彩语义是错的原图。
-                if (ToSrgb(cropped) is { } thumbnail) return thumbnail;
-            }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Console.WriteLine("ThumbnailService: source " + src.Origin + " failed for " + file.Name + ": " + ex.Message);
+                Console.WriteLine("ThumbnailService: failed to read metadata (" + file.Name + "): " + ex.Message);
+                return null;
+            }
+
+            var orientation = ImageOrientationInfo.FromDirectories(directories, isHeif);
+            // HEIF 的 irot 是容器真实方向：能读到就直接以它为准，避免首张元数据尚未就绪
+            // 或不同读取路径给出不一致角度。
+            if (isHeif)
+            {
+                try
+                {
+                    int? directRotation;
+                    if (probeStream.CanSeek)
+                    {
+                        probeStream.Position = 0;
+                        directRotation = HeifOrientationReader.TryReadRotationDegreesCw(probeStream);
+                    }
+                    else
+                    {
+                        await using var owned = await file.OpenReadAsync(ct).ConfigureAwait(false);
+                        directRotation = HeifOrientationReader.TryReadRotationDegreesCw(owned);
+                    }
+                    if (directRotation.HasValue)
+                        orientation = new ImageOrientationInfo(directRotation.Value, false,
+                            orientation.SensorWidth, orientation.SensorHeight);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch
+                {
+                    // 保持元数据结果。
+                }
+            }
+
+            var reusableStream = probeStream.CanSeek ? probeStream : null;
+            var sources = isHeif
+                ? await EnumerateHeifSourcesAsync(file, directories, reusableStream, ct).ConfigureAwait(false)
+                : EnumerateNonHeifSources(file, directories, reusableStream, ct);
+            if (sources.Count > 0)
+            {
+                foreach (var src in OrderByPriority(sources, targetShortSide))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var raw = await src.LoaderAsync(targetShortSide).ConfigureAwait(false);
+                        if (raw == null) continue;
+
+                        var aligned = AlignOrientationIfNeeded(raw, src, orientation);
+                        var cropped = CropLetterboxByMetadata(aligned, orientation);
+                        // 出口转不成 sRGB 时该来源作废（所有权已在 ToSrgb 内释放），继续试下一个来源：
+                        // 宁可返回 null 让 UI 显示占位符，也不返回一张色彩语义是错的原图。
+                        if (ToSrgb(cropped) is { } thumbnail) return thumbnail;
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine("ThumbnailService: source " + src.Origin + " failed for " + file.Name + ": " + ex.Message);
+                    }
+                }
+                return null;
             }
         }
-        return null;
+
+        // 没有任何内嵌来源：探针流已释放，平台顶替解码器打开自己的流。
+        return await DecodeMissingPreviewAsync(file, targetShortSide, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 没有任何内嵌缩略图来源时用平台解码器顶替；它自己打开文件流，
+    /// 调用点已在内嵌来源的探针流释放之后，不会与该流并发占用同一句柄。
+    /// </summary>
+    private static async Task<DecodedImage?> DecodeMissingPreviewAsync(
+        IFileRef file, int targetShortSide, CancellationToken ct)
+    {
+        if (_missingPreviewDecoder == null) return null;
+        var substitute = await _missingPreviewDecoder.DecodeThumbnailAsync(file, targetShortSide, ct).ConfigureAwait(false);
+        return substitute == null ? null : ToSrgb(substitute);
     }
 
     /// <summary>
@@ -194,7 +240,9 @@ public static class ThumbnailService
 
     private static async Task<IReadOnlyList<ThumbnailSource>> EnumerateHeifSourcesAsync(
         IFileRef file,
-        IReadOnlyList<MetadataExtractor.Directory> directories)
+        IReadOnlyList<MetadataExtractor.Directory> directories,
+        Stream? reusableStream,
+        CancellationToken ct)
     {
         var result = new List<ThumbnailSource>();
 
@@ -208,20 +256,25 @@ public static class ThumbnailService
             int capturedOffset = offset;
             int capturedLength = length;
             int w = 0, h = 0;
+            // 嗅探已经读满整段缩略图时，直接把这份字节交给来源解码，连第二次读取都省掉。
+            byte[]? completeThumbnail = null;
 
             // 嗅探前 64KB,判断是否 JPEG;是的话顺手 SOF 解析出真实宽高
             try
             {
-                await using var probe = await file.OpenReadAsync();
-                probe.Seek(capturedOffset, SeekOrigin.Begin);
                 int probeLen = Math.Min(capturedLength, 64 * 1024);
                 var headBuf = new byte[probeLen];
-                int got = 0;
-                while (got < probeLen)
+                int got;
+                if (reusableStream is { CanSeek: true })
                 {
-                    int n = await probe.ReadAsync(headBuf, got, probeLen - got).ConfigureAwait(false);
-                    if (n <= 0) break;
-                    got += n;
+                    reusableStream.Seek(capturedOffset, SeekOrigin.Begin);
+                    got = await ReadFullyAsync(reusableStream, headBuf, probeLen, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await using var probe = await file.OpenReadAsync(ct).ConfigureAwait(false);
+                    probe.Seek(capturedOffset, SeekOrigin.Begin);
+                    got = await ReadFullyAsync(probe, headBuf, probeLen, ct).ConfigureAwait(false);
                 }
                 if (got >= 4 && headBuf[0] == 0xFF && headBuf[1] == 0xD8)
                 {
@@ -229,7 +282,9 @@ public static class ThumbnailService
                     w = dims.width;
                     h = dims.height;
                 }
+                if (w > 0 && h > 0 && got == capturedLength) completeThumbnail = headBuf;
             }
+            catch (OperationCanceledException) { throw; }
             catch
             {
                 // 嗅探失败就走平台回退,这条略过
@@ -237,10 +292,13 @@ public static class ThumbnailService
 
             if (w > 0 && h > 0)
             {
+                var capturedBytes = completeThumbnail;
                 result.Add(new ThumbnailSource(
                     width: w, height: h, origin: ThumbnailOrigin.HeifEmbedded,
                     isPreRotated: false,
-                    loaderAsync: target => ReadRangeAndDecodeAsync(file, capturedOffset, capturedLength, target)));
+                    loaderAsync: target => capturedBytes != null
+                        ? Task.FromResult(DecodeJpegToShortSide(capturedBytes, target))
+                        : ReadRangeAndDecodeAsync(file, capturedOffset, capturedLength, target, reusableStream, ct)));
             }
         }
 
@@ -255,30 +313,50 @@ public static class ThumbnailService
 
     /// <summary>
     /// 按 (offset, length) 从文件里截取一段字节,嗅探为合法 JPEG 后按目标短边解码。
+    /// <paramref name="reusableStream"/> 可寻址且仍有效时直接复用它读取该范围，不再重新打开文件。
     /// </summary>
-    private static async Task<DecodedImage?> ReadRangeAndDecodeAsync(IFileRef file, int offset, int length, int targetShortSide)
+    private static async Task<DecodedImage?> ReadRangeAndDecodeAsync(
+        IFileRef file, int offset, int length, int targetShortSide,
+        Stream? reusableStream = null, CancellationToken ct = default)
     {
         try
         {
-            await using var s = await file.OpenReadAsync();
-            s.Seek(offset, SeekOrigin.Begin);
             var buffer = new byte[length];
-            int read = 0;
-            while (read < length)
+            int read;
+            if (reusableStream is { CanSeek: true })
             {
-                int n = await s.ReadAsync(buffer, read, length - read).ConfigureAwait(false);
-                if (n <= 0) break;
-                read += n;
+                reusableStream.Seek(offset, SeekOrigin.Begin);
+                read = await ReadFullyAsync(reusableStream, buffer, length, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await using var s = await file.OpenReadAsync(ct).ConfigureAwait(false);
+                s.Seek(offset, SeekOrigin.Begin);
+                read = await ReadFullyAsync(s, buffer, length, ct).ConfigureAwait(false);
             }
             if (read != length) return null;
             if (!IsJpegBytes(buffer)) return null;
             return DecodeJpegToShortSide(buffer, targetShortSide);
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Console.WriteLine("ThumbnailService: read range failed (" + file.Name + "): " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>读满 <paramref name="count"/> 字节或到流末尾为止，返回实际读取字节数。</summary>
+    private static async Task<int> ReadFullyAsync(Stream stream, byte[] buffer, int count, CancellationToken ct)
+    {
+        int read = 0;
+        while (read < count)
+        {
+            int n = await stream.ReadAsync(buffer.AsMemory(read, count - read), ct).ConfigureAwait(false);
+            if (n <= 0) break;
+            read += n;
+        }
+        return read;
     }
 
     private static bool IsHeicThumbnailData(MetadataExtractor.Directory d) =>
@@ -295,7 +373,9 @@ public static class ThumbnailService
     // 尺寸全部从字节本身读取（SOF 解析）,不再用元数据贴标签。
     // ============================================================
 
-    private static IReadOnlyList<ThumbnailSource> EnumerateNonHeifSources(IFileRef file, IReadOnlyList<MetadataExtractor.Directory> directories)
+    private static IReadOnlyList<ThumbnailSource> EnumerateNonHeifSources(
+        IFileRef file, IReadOnlyList<MetadataExtractor.Directory> directories,
+        Stream? reusableStream, CancellationToken ct)
     {
         var result = new List<ThumbnailSource>();
 
@@ -309,7 +389,8 @@ public static class ThumbnailService
             result.Add(new ThumbnailSource(
                 width: w, height: h, origin: ThumbnailOrigin.ExifEmbedded,
                 isPreRotated: false,
-                loaderAsync: target => ReadEmbeddedFromExifThumbnailDirectoryAsync(file, capturedDir, target)));
+                loaderAsync: target => ReadEmbeddedFromExifThumbnailDirectoryAsync(
+                    file, capturedDir, target, reusableStream, ct)));
         }
 
         // 2) 厂商 MakerNote / Preview / Thumbnail 目录（如 Sony PreviewImage）
@@ -366,8 +447,11 @@ public static class ThumbnailService
     /// <summary>
     /// 从 ExifThumbnailDirectory 读取嵌入缩略图字节:先按常见字节 tag,再按 (Offset 0x0201, Length 0x0202) 偏移读取。
     /// 始终只解码嵌入字节;任何情况都不会触发原图解码。
+    /// <paramref name="reusableStream"/> 可寻址且仍有效时，按偏移读取直接复用这条已打开的流。
     /// </summary>
-    private static async Task<DecodedImage?> ReadEmbeddedFromExifThumbnailDirectoryAsync(IFileRef file, ExifThumbnailDirectory dir, int targetShortSide)
+    private static async Task<DecodedImage?> ReadEmbeddedFromExifThumbnailDirectoryAsync(
+        IFileRef file, ExifThumbnailDirectory dir, int targetShortSide,
+        Stream? reusableStream = null, CancellationToken ct = default)
     {
         int[] thumbnailTags = { 0x0201, 0x0202, 0x0103 };
         foreach (var tag in thumbnailTags)
@@ -396,10 +480,11 @@ public static class ThumbnailService
                 var length = dir.GetInt32(0x0202);
                 if (offset > 0 && length > 100)
                 {
-                    var jpeg = await ReadJpegAroundAsync(file, offset, length);
+                    var jpeg = await ReadJpegAroundAsync(file, offset, length, reusableStream, ct).ConfigureAwait(false);
                     if (jpeg != null) return DecodeJpegToShortSide(jpeg, targetShortSide);
                 }
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 Console.WriteLine("Failed to extract thumbnail by offset (" + file.Name + "): " + ex.Message);
@@ -413,18 +498,30 @@ public static class ThumbnailService
     /// 从 <paramref name="hintOffset"/> 附近扫首个 JPEG SOI（FF D8 FF）,再截取 <paramref name="length"/> 字节返回。
     /// 动机:IFD1 的 ThumbnailOffset 口径因相机/软件而异（TIFF-相对 vs 文件-绝对）,
     /// 还常有 firmware quirk 偏移几字节（实测 Sony ILCE-6100 偏 +6）。
+    /// <paramref name="reusableStream"/> 可寻址且仍有效时直接复用它扫描这段窗口。
     /// </summary>
-    private static async Task<byte[]?> ReadJpegAroundAsync(IFileRef file, int hintOffset, int length)
+    private static async Task<byte[]?> ReadJpegAroundAsync(
+        IFileRef file, int hintOffset, int length,
+        Stream? reusableStream = null, CancellationToken ct = default)
     {
         const int windowPad = 64;
         try
         {
-            await using var s = await file.OpenReadAsync();
             long start = Math.Max(0, (long)hintOffset - windowPad);
             int want = length + windowPad * 2;
-            s.Seek(start, SeekOrigin.Begin);
             var window = new byte[want];
-            int read = await s.ReadAsync(window, 0, want);
+            int read;
+            if (reusableStream is { CanSeek: true })
+            {
+                reusableStream.Seek(start, SeekOrigin.Begin);
+                read = await ReadFullyAsync(reusableStream, window, want, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await using var s = await file.OpenReadAsync(ct).ConfigureAwait(false);
+                s.Seek(start, SeekOrigin.Begin);
+                read = await ReadFullyAsync(s, window, want, ct).ConfigureAwait(false);
+            }
             if (read < 100) return null;
 
             int soi = FindSoiPrefix(window, read);
@@ -437,6 +534,7 @@ public static class ThumbnailService
             Array.Copy(window, soi, jpeg, 0, take);
             return jpeg;
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Console.WriteLine("ThumbnailService: scan SOI failed (" + file.Name + "): " + ex.Message);

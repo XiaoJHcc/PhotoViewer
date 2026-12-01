@@ -16,8 +16,11 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 internal sealed class FolderLoadSession : IDisposable
 {
-    /// <summary>后台合并读取（基本属性 + 拍摄时间 + 星级）的并发上限。</summary>
-    private const int BackgroundParallelism = 8;
+    /// <summary>本地磁盘的后台合并读取（基本属性 + 拍摄时间 + 星级）并发上限。</summary>
+    private const int LocalBackgroundParallelism = 8;
+
+    /// <summary>远端 provider（USB/SAF）的并发上限：共享带宽有限，过多并发只会互相排队。</summary>
+    private const int ProviderBackgroundParallelism = 2;
 
     private readonly FolderViewModel _owner;
     private readonly CancellationTokenSource _cancellation = new();
@@ -178,7 +181,12 @@ internal sealed class FolderLoadSession : IDisposable
         Func<Task> onCompleted)
     {
         var token = Token;
-        using var semaphore = new SemaphoreSlim(BackgroundParallelism);
+        // provider 目录(USB/SAF)带宽有限,并发度收紧;单图模式按目标文件的来源判定。
+        bool isProviderFolder = Folder != null && Folder.TryGetLocalPath() == null;
+        if (!isProviderFolder && snapshot.Count > 0 && snapshot[0].File.TryGetLocalPath() == null)
+            isProviderFolder = true;
+        int parallelism = isProviderFolder ? ProviderBackgroundParallelism : LocalBackgroundParallelism;
+        using var semaphore = new SemaphoreSlim(parallelism);
         var tasks = snapshot.Select(async file =>
         {
             try
@@ -192,6 +200,9 @@ internal sealed class FolderLoadSession : IDisposable
 
             try
             {
+                // 前台有 P0 主图或 P1 可见缩略图在途/排队时暂停启动新的存储读取,
+                // 把 USB/SAF 带宽让给交互;返回后令牌可能已被后发打开取消。
+                await DecodeScheduler.WaitForForegroundIdleAsync(token).ConfigureAwait(false);
                 if (!token.IsCancellationRequested)
                     await file.LoadSortAndRatingAsync(token, SidecarIndex, cache).ConfigureAwait(false);
             }

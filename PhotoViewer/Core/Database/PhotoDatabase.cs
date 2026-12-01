@@ -461,6 +461,25 @@ public static class PhotoDatabase
         return new MissingParts(needCls, needPatch, needCv);
     }
 
+    /// <summary>
+    /// 判断库里是否已有任一 CV grid 记录。抖动判定在空库时据此短路，
+    /// 不触发指纹分组与逐文件开流。库文件尚未创建时直接返回 false，不在探测中凭空建空库。
+    /// </summary>
+    public static async Task<bool> HasAnyCvGridAsync()
+    {
+        if (!_initialized)
+        {
+            var path = _dbPath ?? ResolvePath();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            Initialize(path);
+        }
+
+        await using var conn = OpenConnectionInternal();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM photos WHERE cv_grid IS NOT NULL LIMIT 1;";
+        return await cmd.ExecuteScalarAsync() != null;
+    }
+
     /// <summary>返回 photos 主表总行数,诊断用。</summary>
     public static async Task<long> CountAsync()
     {

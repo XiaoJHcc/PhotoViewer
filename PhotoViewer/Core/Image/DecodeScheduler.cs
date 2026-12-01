@@ -52,6 +52,11 @@ public static class DecodeScheduler
     private static int _p0InFlight;
     // 「可沿 P0 并行」通道当前在执行几个（上限 MaxAlongsideParallelism）
     private static int _runAlongsideP0Active;
+    // 前台可见缩略图(P1)在队/在途计数,全部在 _gate 锁内加减
+    private static int _p1QueuedCount;
+    private static int _p1ActiveCount;
+    // 前台空闲等待源:有前台工作时由等待方创建,工作归零时在锁内取出并完成
+    private static TaskCompletionSource? _foregroundIdleTcs;
 
     /// <summary>
     /// 后台 worker 并发度上限。由调用侧同步 <c>Settings.NativePreloadParallelism</c>(BitmapPrefetcher 构造时挂钩)。
@@ -66,6 +71,56 @@ public static class DecodeScheduler
 
     /// <summary>P0(当前照片解码)在途计数;> 0 时后台 worker 暂停取新工作</summary>
     public static int P0InFlightCount => Volatile.Read(ref _p0InFlight);
+
+    /// <summary>当前是否有前台工作:P0 主图或 P1 可见缩略图在途/排队。</summary>
+    public static bool HasForegroundWork
+    {
+        get { lock (_gate) return HasForegroundWorkLocked(); }
+    }
+
+    /// <summary>
+    /// 等待前台工作(P0 主图与 P1 可见缩略图)全部结束;没有前台工作时立即完成。
+    /// 后台批量元数据读取据此暂停启动新的存储读取,把有限带宽让给交互。
+    /// </summary>
+    /// <param name="ct">取消令牌;取消时返回的任务随之中止。</param>
+    public static Task WaitForForegroundIdleAsync(CancellationToken ct = default)
+    {
+        Task idleTask;
+        lock (_gate)
+        {
+            if (!HasForegroundWorkLocked()) return Task.CompletedTask;
+            _foregroundIdleTcs ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            idleTask = _foregroundIdleTcs.Task;
+        }
+        return ct.CanBeCanceled ? idleTask.WaitAsync(ct) : idleTask;
+    }
+
+    private static bool HasForegroundWorkLocked()
+        => Volatile.Read(ref _p0InFlight) > 0 || _p1QueuedCount > 0 || _p1ActiveCount > 0;
+
+    /// <summary>前台工作归零时完成挂起的空闲等待源。调用方必须持有 <see cref="_gate"/>。</summary>
+    private static void SignalForegroundIdleIfReadyLocked()
+    {
+        if (HasForegroundWorkLocked()) return;
+        var tcs = _foregroundIdleTcs;
+        if (tcs == null) return;
+        _foregroundIdleTcs = null;
+        // 等待源以 RunContinuationsAsynchronously 创建,完成回调不会在锁内内联执行。
+        tcs.TrySetResult();
+    }
+
+    /// <summary>P0 在途归零:唤醒后台 worker 立即去取排队的 P1 缩略图,并检查前台是否已空闲。</summary>
+    private static void CompleteP0()
+    {
+        if (Interlocked.Decrement(ref _p0InFlight) != 0) return;
+        bool hasQueued;
+        lock (_gate)
+        {
+            hasQueued = _queued.Count > 0;
+            SignalForegroundIdleIfReadyLocked();
+        }
+        if (hasQueued) _signal.Release(Math.Max(1, MaxBackgroundParallelism));
+    }
 
     /// <summary>
     /// 提交一个后台工作项。同 key 已在队/在途则不重复提交;
@@ -101,7 +156,7 @@ public static class DecodeScheduler
                 finally
                 {
                     lock (_gate) _activeKeys.Remove(key);
-                    Interlocked.Decrement(ref _p0InFlight);
+                    CompleteP0();
                 }
             });
             return;
@@ -117,7 +172,11 @@ public static class DecodeScheduler
                 {
                     existing.Work = work;
                     if (priority < existing.Priority)
+                    {
+                        // 提升为前台可见项时补记在队计数;已在队项不重复入队。
+                        if (priority == DecodePriority.P1_HighValue) _p1QueuedCount++;
                         existing.Priority = priority;
+                    }
                     existing.RunAlongsideP0 |= runAlongsideP0;
                 }
                 if (runAlongsideP0) PumpAlongsideLocked();
@@ -133,6 +192,7 @@ public static class DecodeScheduler
                 RunAlongsideP0 = runAlongsideP0,
             };
             _activeKeys.Add(key);
+            if (priority == DecodePriority.P1_HighValue) _p1QueuedCount++;
             EnsureWorkersLocked();
             if (runAlongsideP0) PumpAlongsideLocked();
         }
@@ -159,6 +219,11 @@ public static class DecodeScheduler
             }
             if (next == null) return;
             _queued.Remove(next.Key);
+            if (next.Priority == DecodePriority.P1_HighValue)
+            {
+                _p1QueuedCount--;
+                _p1ActiveCount++;
+            }
             _runAlongsideP0Active++;
             _ = Task.Run(() => RunItemAsync(next, alongsideLane: true));
         }
@@ -190,6 +255,11 @@ public static class DecodeScheduler
                     _runAlongsideP0Active--;
                     PumpAlongsideLocked();
                 }
+                if (item.Priority == DecodePriority.P1_HighValue)
+                {
+                    _p1ActiveCount--;
+                    SignalForegroundIdleIfReadyLocked();
+                }
             }
         }
     }
@@ -210,7 +280,7 @@ public static class DecodeScheduler
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                Interlocked.Decrement(ref _p0InFlight);
+                CompleteP0();
         }
     }
 
@@ -241,9 +311,11 @@ public static class DecodeScheduler
                 .ToList();
             foreach (var k in keys)
             {
-                _queued.Remove(k);
+                if (_queued.Remove(k, out var removed) && removed.Priority == DecodePriority.P1_HighValue)
+                    _p1QueuedCount--;
                 _activeKeys.Remove(k);
             }
+            SignalForegroundIdleIfReadyLocked();
             return keys.Count;
         }
     }
@@ -313,7 +385,15 @@ public static class DecodeScheduler
                 best = item;
             }
         }
-        if (best != null) _queued.Remove(best.Key);
+        if (best != null)
+        {
+            _queued.Remove(best.Key);
+            if (best.Priority == DecodePriority.P1_HighValue)
+            {
+                _p1QueuedCount--;
+                _p1ActiveCount++;
+            }
+        }
         return best;
     }
 }

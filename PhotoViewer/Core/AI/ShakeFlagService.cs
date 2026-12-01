@@ -41,10 +41,35 @@ public static class ShakeFlagService
         // 本方法同步前导段在调用方线程执行——先做快照,后续枚举不再触碰活动集合。
         files = files.ToArray();
 
+        ct.ThrowIfCancellationRequested();
+
+        // 空库短路:没有任何 CV grid 时,所有文件直接归为未判定(库清空后内存里的旧徽标也必须清零),
+        // 不做指纹分组、不打开任何照片文件。探测失败同样按未判定处理。
+        bool hasAnyCvGrid;
+        try
+        {
+            hasAnyCvGrid = await PhotoDatabase.HasAnyCvGridAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[ShakeFlagService] cv grid probe failed: {ex.Message}");
+            hasAnyCvGrid = false;
+        }
+        if (!hasAnyCvGrid)
+        {
+            ApplyVerdict(files, null);
+            return;
+        }
+
         IReadOnlyList<FingerprintGroup> groups;
         try
         {
-            groups = await FingerprintGrouping.GroupByFingerprintAsync(files).ConfigureAwait(false);
+            groups = await FingerprintGrouping.GroupByFingerprintAsync(files, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 后发评估取代本次请求:静默退出,不写错误日志。
+            return;
         }
         catch (Exception ex)
         {
