@@ -8,6 +8,12 @@
 
 import { displayStars, hasRatingConflict, ratingSources, ratingWriteBlockReason, representativeRating } from "../core/rating.js";
 import { createTokens } from "../core/tokens.js";
+import {
+    DESKTOP_RATING_MULTI_FILTERS,
+    DESKTOP_RATING_QUICK_FILTERS,
+    ratingFilterCount,
+    ratingFilterLabel,
+} from "../core/filter.js";
 import { computeLayout, approximateTextWidth } from "../core/layout/index.js";
 
 const MODULES = ["film", "filter", "rating", "menu", "input", "image", "toolbar", "state", "analysis", "similarity", "edition", "open", "shell", "mac"];
@@ -452,29 +458,40 @@ const CHECKS = [
     },
     {
         id: "FILTER-01",
-        title: "宽形态三段合体 / 单胶囊、无计数占位、AI 开关独立且标准版无空槽",
+        title: "宽形态三段 1:1:1 / 96 双行单胶囊、入口计数与 AI 开关独立",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
             const button = t("shell.glass.button.size");
+            const preferred = t("filter.segment.preferredWidth");
 
             app.updateSettings({ layoutMode: "row" });
             await h.tick(120);
             const row = app.state.layout.filter;
             h.assert(row.kind === "segments", `行布局未使用三段合体：${row.kind}`);
             h.assert(row.control.h === button, `三段合体高 ${row.control.h}`);
-            h.assert(row.control.w === 3 * t("filter.control.width"),
-                `三段合体自然宽 ${row.control.w} ≠ ${3 * t("filter.control.width")}`);
+            h.assert(row.control.w === 3 * preferred,
+                `三段合体自然宽 ${row.control.w} ≠ ${3 * preferred}`);
             for (const name of ["sort", "order", "rating"]) {
-                h.assert(row.controls[name].w >= t("filter.control.width"), `${name} 段宽 ${row.controls[name].w}`);
+                h.assert(row.controls[name].w === preferred, `${name} 段宽 ${row.controls[name].w} ≠ ${preferred}`);
             }
             const segments = h.domAll(".pv-popup.is-segment");
             h.assert(segments.length === 3 && segments.every((node) => !node.hidden), "行布局没有三段可见入口");
             h.assert(h.dom(".pv-filter-entry").hidden, "三段模式下仍显示单胶囊按钮");
             h.assert(Math.abs(h.dom(".pv-filter-capsule").getBoundingClientRect().width - row.control.w) <= 1,
                 "玻璃胶囊宽与三段组合宽不一致");
-            h.assert(document.querySelector(".pv-filter-count") === null, "筛选控件仍有计数元素");
-            h.assert(!("count" in row) && !("filter.count" in app.state.layout.nodes), "筛选几何仍预留计数");
+            const ratingSegment = h.dom('.pv-popup.is-segment[data-group="rating"]');
+            const ratingLabel = ratingSegment.querySelector(".pv-popup-label");
+            const ratingCount = ratingSegment.querySelector(".pv-popup-count");
+            h.assert(ratingLabel.textContent === ratingFilterLabel(app.state.ratingFilters),
+                `星级段条件文案 ${ratingLabel.textContent}`);
+            h.assert(ratingCount !== null && ratingCount.textContent === `${app.state.count}张`,
+                `星级段计数 ${ratingCount?.textContent}`);
+            h.assert(document.querySelector('.pv-popup.is-segment[data-group="sort"] .pv-popup-count') === null,
+                "排序段出现计数");
+            h.assert(document.querySelector('.pv-popup.is-segment[data-group="order"] .pv-popup-count') === null,
+                "方向段出现计数");
+            h.assert(!("filter.count" in app.state.layout.nodes), "筛选几何仍为计数保留独立节点");
 
             const toggle = document.querySelector(".pv-filter-toggle");
             if (app.capabilities.similarity) {
@@ -494,27 +511,43 @@ const CHECKS = [
             h.assert(col.composite.w === t("film.card.width"), `列胶囊宽 ${col.composite.w}`);
             h.assert(col.entry !== null && col.entry.w === t("film.card.width"), "单胶囊入口宽不是 96");
             h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "单胶囊下三段仍可见");
-            h.assert(!h.dom(".pv-filter-entry").hidden, "单胶囊入口未显示");
-            const entryRect = h.dom(".pv-filter-entry").getBoundingClientRect();
+            const entry = h.dom(".pv-filter-entry");
+            h.assert(!entry.hidden, "单胶囊入口未显示");
+            const entryRect = entry.getBoundingClientRect();
             const colCapsule = h.dom(".pv-filter-capsule").getBoundingClientRect();
             h.assert(entryRect.left >= colCapsule.left - 0.5 && entryRect.right <= colCapsule.right + 0.5,
                 "列布局入口越出胶囊");
+            const stack = entry.querySelector(".pv-filter-stack");
+            const chevron = entry.querySelector(".pv-filter-chevron");
+            h.assert(getComputedStyle(stack).display === "flex", "列布局单胶囊未显示双行文字栈");
+            h.assert(getComputedStyle(chevron).display === "block", "列布局单胶囊未显示下拉尖");
+            h.assert(entry.querySelector(".pv-filter-label").textContent === ratingFilterLabel(app.state.ratingFilters),
+                "单胶囊条件文案不符");
+            h.assert(entry.querySelector(".pv-filter-count").textContent === `${app.state.count}张`,
+                "单胶囊计数不符");
+            h.assert(getComputedStyle(entry.querySelector(".pv-filter-glyph")).display === "none",
+                "桌面单胶囊仍显示筛选字形");
             app.updateSettings({ layoutMode: "auto" });
             await h.tick(80);
         },
     },
     {
         id: "FILTER-03",
-        title: "星级筛选取值与菜单顺序固定，多选就地更新且菜单打开期间 → 不切图",
+        title: "桌面星级快捷区 + 多选区语义联动，手机形态保持 9 项扁平",
         async run(shell, h) {
             const { app } = shell;
             await h.openFilter();
             const ratingItems = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
+            const quickLabels = DESKTOP_RATING_QUICK_FILTERS.map((entry) => entry.label);
+            const multiLabels = DESKTOP_RATING_MULTI_FILTERS.map((entry) => entry.label);
             h.deepEqual(ratingItems.map((node) => node.querySelector(".pv-menu-label").textContent),
-                ["全部", "无星级", "一星", "二星", "三星", "四星", "五星", "已拒绝", "星级冲突"],
-                "星级筛选项或顺序不符");
-            h.assert(ratingItems.every((node) => node.getAttribute("role") === "menuitemcheckbox"),
-                "星级筛选项不是多选语义");
+                [...quickLabels, ...multiLabels], "桌面星级快捷区与多选区顺序不符");
+            h.assert(ratingItems.slice(0, 5).every((node) => node.getAttribute("role") === "menuitemradio"),
+                "快捷项不是互斥单选语义");
+            h.assert(ratingItems.slice(5).every((node) => node.getAttribute("role") === "menuitemcheckbox"),
+                "多选项不是多选语义");
+            h.assert(h.domAll(".pv-menu-sep").length >= 3, "快捷区与多选区之间缺少分割线");
+
             const checked = h.domAll(".pv-menu .pv-menu-item").filter((node) => node.getAttribute("aria-checked") === "true");
             h.assert(checked.length === 3, `三个分组各应有一项勾选，实际 ${checked.length}`);
             const groups = new Set(h.domAll(".pv-menu .pv-menu-item").map((node) => node.dataset.group));
@@ -531,39 +564,81 @@ const CHECKS = [
             h.assert(h.menu() === null, "Esc 未关闭筛选菜单");
             h.deepEqual(app.state.ratingFilters, ["all"], "Esc 改变了星级筛选");
 
+            // 快捷项以对应集合覆盖多选区，重复点选保持该集合。
             await h.openFilter();
+            h.click(h.menuItem("gte3"));
+            await h.tick(80);
+            h.deepEqual(app.state.ratingFilters, ["3", "4", "5"], "快捷选择未覆盖多选区");
+            h.assert(h.menu() !== null, "选中后筛选菜单被关闭");
+            h.assert(h.menuItem("gte3").getAttribute("aria-checked") === "true", "快捷项 ARIA 未原地勾选");
+            h.assert(h.menuItem("all").getAttribute("aria-checked") === "false", "全部快捷项未取消");
+            for (const id of ["3", "4", "5"]) {
+                h.assert(h.menuItem(id).getAttribute("aria-checked") === "true", `${id} 多选项未随快捷勾选`);
+            }
+            h.assert(h.menuItem("conflict").getAttribute("aria-checked") === "false", "冲突项误勾选");
+            h.assert(h.menu().contains(document.activeElement), "快捷选择后焦点离开了菜单");
+
+            // 多选区变化不再匹配快捷语义时取消快捷勾选，恢复语义后重新勾选。
             h.click(h.menuItem("5"));
             await h.tick(80);
-            h.deepEqual(app.state.ratingFilters, ["5"], "选中即应用失败");
-            h.assert(h.menu() !== null, "选中后筛选菜单被关闭");
-            h.assert(h.menuItem("5").getAttribute("aria-checked") === "true", "选中项 ARIA 未原地更新");
-            h.assert(h.menuItem("all").getAttribute("aria-checked") === "false", "全部项 ARIA 未原地取消");
-            h.assert(h.menu().contains(document.activeElement), "选中后焦点离开了菜单");
-            h.assert(document.querySelector(".pv-filter-count") === null, "筛选控件仍有计数元素");
+            h.deepEqual(app.state.ratingFilters, ["3", "4"], "多选取消未生效");
+            h.assert(h.menuItem("gte3").getAttribute("aria-checked") === "false",
+                "多选变化后快捷项仍勾选");
+            h.click(h.menuItem("gte4"));
+            await h.tick(80);
+            h.deepEqual(app.state.ratingFilters, ["4", "5"], "快捷覆盖未生效");
+            h.assert(h.menuItem("gte4").getAttribute("aria-checked") === "true", "快捷项未按语义勾选");
+            h.assert(h.menuItem("gte3").getAttribute("aria-checked") === "false", "旧快捷项仍勾选");
+
+            h.click(h.menuItem("all"));
+            await h.tick(80);
+            h.deepEqual(app.state.ratingFilters, ["all"], "全部快捷项未清空条件");
+            h.assert(h.menuItem("all").getAttribute("aria-checked") === "true", "全部快捷项未勾选");
+            h.key("Escape");
+            await h.tick(40);
+
+            // 手机形态维持原 9 项扁平多选菜单，不出现快捷区。
+            app.updateSettings({ layoutMode: "phone" });
+            await h.tick(120);
+            await h.openFilter();
+            const phoneItems = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
+            h.deepEqual(phoneItems.map((node) => node.querySelector(".pv-menu-label").textContent),
+                ["全部", "无星级", "一星", "二星", "三星", "四星", "五星", "已拒绝", "星级冲突"],
+                "手机形态星级菜单不是 9 项扁平");
+            h.assert(phoneItems.every((node) => node.getAttribute("role") === "menuitemcheckbox"),
+                "手机形态星级项不是多选语义");
+            h.assert(document.querySelector('.pv-menu .pv-menu-item[data-id="gte1"]') === null,
+                "手机形态出现桌面快捷项");
+            h.key("Escape");
+            await h.tick(40);
+            app.updateSettings({ layoutMode: "auto" });
+            await h.tick(80);
         },
     },
     {
         id: "FILTER-04",
-        title: "星级菜单末尾右对齐条件张数、0 照常显示、未就绪流光省略号原地就绪",
+        title: "星级菜单快捷区与多选区条件张数、0 照常显示、未就绪流光原地就绪",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
-            const ids = ["all", "none", "1", "2", "3", "4", "5", "rejected", "conflict"];
+            const quickIds = DESKTOP_RATING_QUICK_FILTERS.map((entry) => entry.id);
+            const multiIds = DESKTOP_RATING_MULTI_FILTERS.map((entry) => entry.value);
+            const ids = [...quickIds, ...multiIds];
+            const countOf = (id) => String(ratingFilterCount(app.state.ratingCounts, id));
 
             await h.openFilter();
             const menu = h.menu();
             const rows = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
-            h.assert(rows.length === 9, `星级菜单项 ${rows.length} ≠ 9`);
+            h.assert(rows.length === ids.length, `星级菜单项 ${rows.length} ≠ ${ids.length}`);
             h.assert(h.domAll(".pv-menu .pv-menu-item:not([data-group='rating']) .pv-menu-count").length === 0,
                 "排序或方向项显示了条件张数");
-            const counts = app.state.ratingCounts;
             const rights = [];
             for (const [index, id] of ids.entries()) {
                 const row = rows[index];
                 const node = row.querySelector(".pv-menu-count");
                 h.assert(node !== null, `${id} 缺少条件张数`);
                 h.assert(/^[0-9]+$/.test(node.textContent), `${id} 张数不是仅数字：${node.textContent}`);
-                h.assert(node.textContent === String(counts[id]), `${id} 张数 ${node.textContent} ≠ ${counts[id]}`);
+                h.assert(node.textContent === countOf(id), `${id} 张数 ${node.textContent} ≠ ${countOf(id)}`);
                 const label = row.querySelector(".pv-menu-label");
                 const padding = parseFloat(getComputedStyle(node).paddingLeft);
                 h.assert(padding === t("menu.count.gap"), `${id} 文案与张数间距 ${padding} ≠ ${t("menu.count.gap")}`);
@@ -577,8 +652,12 @@ const CHECKS = [
             h.assert(countStyle.fontSize === `${t("menu.count.fontSize")}px`, `张数字号 ${countStyle.fontSize}`);
             h.assert(countStyle.fontVariantNumeric === "tabular-nums", "张数未使用等宽数字");
             h.assert(colorMatches(countStyle.color, t("color.menu.shortcut")), `张数颜色 ${countStyle.color}`);
+            // 快捷项张数取对应数字档并集，而非某个单档计数。
+            const quickGte3 = ratingFilterCount(app.state.ratingCounts, "gte3");
+            h.assert(quickGte3 === app.state.ratingCounts["3"] + app.state.ratingCounts["4"]
+                + app.state.ratingCounts["5"], "三星以上快捷张数不是并集计数");
 
-            // 未就绪：「全部」立即可用，其余 8 项原地换成流光省略号。
+            // 未就绪：「全部」立即可用，其余快捷项与多选项原地换成流光省略号。
             const focused = document.activeElement;
             const scrollTop = menu.scrollTop;
             app.setRatingsReady(false);
@@ -589,9 +668,10 @@ const CHECKS = [
             const allNode = h.menuItem("all").querySelector(".pv-menu-count");
             h.assert(allNode.textContent === String(app.state.ratingCounts.all), "未就绪时「全部」张数丢失");
             h.assert(!allNode.classList.contains("is-loading"), "未就绪时「全部」进入加载态");
-            const loadingNodes = ids.slice(1).map((id) => h.menuItem(id).querySelector(".pv-menu-count"));
+            const loadingIds = ids.filter((id) => id !== "all");
+            const loadingNodes = loadingIds.map((id) => h.menuItem(id).querySelector(".pv-menu-count"));
             loadingNodes.forEach((node, index) => {
-                const id = ids[index + 1];
+                const id = loadingIds[index];
                 h.assert(node.classList.contains("is-loading"), `${id} 未就绪未进入加载态`);
                 h.assert(node.textContent === "...", `${id} 未就绪文本 ${node.textContent} ≠ ...`);
                 h.assert(node.getAttribute("aria-hidden") === "true", `${id} 未就绪省略号可被读屏读到`);
@@ -609,27 +689,27 @@ const CHECKS = [
             await h.tick(20);
             h.assert(getComputedStyle(loadingNodes[0]).animationName === "none", "减弱动态效果未关闭流光");
 
-            // 就绪：菜单保持展开，8 项原地换成准确数字。
+            // 就绪：菜单保持展开，快捷项与多选项原地换成准确数字。
             app.setRatingsReady(true);
             await h.tick(20);
             h.assert(h.menu() === menu, "就绪后菜单被关闭");
             h.assert(document.activeElement === focused, "就绪后焦点丢失");
             h.assert(menu.scrollTop === scrollTop, "就绪后滚动被重置");
             loadingNodes.forEach((node, index) => {
-                const id = ids[index + 1];
+                const id = loadingIds[index];
                 h.assert(!node.classList.contains("is-loading"), `${id} 就绪后仍处于加载态`);
-                h.assert(node.textContent === String(app.state.ratingCounts[id]), `${id} 就绪后张数 ${node.textContent}`);
+                h.assert(node.textContent === countOf(id), `${id} 就绪后张数 ${node.textContent}`);
                 h.assert(node.getAttribute("aria-hidden") !== "true", `${id} 就绪后张数未暴露给读屏`);
             });
 
-            // 0 张照常显示：空文件夹没有卡片，9 项都显示 0 且选项不隐藏。
+            // 0 张照常显示：空文件夹没有卡片，快捷区与多选区都显示 0 且选项不隐藏。
             h.key("Escape");
             await h.tick(40);
             app.openFolder("empty");
             await h.tick(120);
             await h.openFilter();
             const emptyRows = h.domAll('.pv-menu .pv-menu-item[data-group="rating"]');
-            h.assert(emptyRows.length === 9, "空结果时星级选项被隐藏");
+            h.assert(emptyRows.length === ids.length, "空结果时星级选项被隐藏");
             h.deepEqual(emptyRows.map((row) => row.querySelector(".pv-menu-count").textContent), ids.map(() => "0"),
                 "空结果时条件张数未显示 0");
         },
@@ -699,6 +779,41 @@ const CHECKS = [
             h.assert(entryPressed !== null && colorMatches(entryPressed.backgroundColor, t("color.menu.item.pressed")),
                 `单胶囊按下 ${entryPressed?.backgroundColor}`);
 
+            // FILTER-04/08：单胶囊内左侧双行条件/张数、右侧下拉尖。
+            const entryStyle = getComputedStyle(entry);
+            const stack = entry.querySelector(".pv-filter-stack");
+            const stackStyle = getComputedStyle(stack);
+            const labelStyle = getComputedStyle(entry.querySelector(".pv-filter-label"));
+            const entryCount = entry.querySelector(".pv-filter-count");
+            const entryCountStyle = getComputedStyle(entryCount);
+            const chevron = entry.querySelector(".pv-filter-chevron");
+            const chevronStyle = getComputedStyle(chevron);
+            h.assert(entryStyle.paddingLeft === `${t("dropdown.paddingLeft")}px`,
+                `单胶囊左内边距 ${entryStyle.paddingLeft}`);
+            h.assert(stackStyle.display === "flex" && stackStyle.flexDirection === "column",
+                "单胶囊文字栈不是纵向双行");
+            h.assert(Math.abs(parseFloat(stackStyle.rowGap) - t("filter.capsule.lineGap")) <= 0.5,
+                `双行间距 ${stackStyle.rowGap}`);
+            h.assert(labelStyle.fontSize === `${t("dropdown.fontSize")}px`, `条件字号 ${labelStyle.fontSize}`);
+            h.assert(colorMatches(labelStyle.color, t("color.text.primary")), `条件颜色 ${labelStyle.color}`);
+            h.assert(labelStyle.textOverflow === "ellipsis" && labelStyle.whiteSpace === "nowrap",
+                "条件文案未尾部省略截断");
+            h.assert(entryCount.textContent === `${app.state.count}张`, `张数文案 ${entryCount.textContent}`);
+            h.assert(entryCountStyle.fontSize === `${t("filter.count.fontSize")}px`, `张数字号 ${entryCountStyle.fontSize}`);
+            h.assert(colorMatches(entryCountStyle.color, t("color.text.secondary")), `张数颜色 ${entryCountStyle.color}`);
+            h.assert(entryCountStyle.whiteSpace === "nowrap" && entryCountStyle.overflow !== "hidden",
+                "张数被截断");
+            h.assert(chevronStyle.display === "block" && chevronStyle.fontSize === `${t("dropdown.chevron.size")}px`,
+                `下拉尖 ${chevronStyle.display}/${chevronStyle.fontSize}`);
+            h.assert(colorMatches(chevronStyle.color, t("color.dropdown.chevron")), `下拉尖颜色 ${chevronStyle.color}`);
+            h.assert(Math.abs(parseFloat(chevronStyle.marginLeft) - t("filter.capsule.chevronGap")) <= 0.5,
+                `下拉尖与文字栈间距 ${chevronStyle.marginLeft}`);
+            h.assert(Math.abs(entryRect.right - chevron.getBoundingClientRect().right - t("dropdown.chevron.rightInset")) <= 1,
+                "下拉尖未贴胶囊右缘内缩");
+            const entryAria = entry.getAttribute("aria-label");
+            h.assert(entryAria.includes(ratingFilterLabel(app.state.ratingFilters))
+                && entryAria.includes(`${app.state.count}张`), `单胶囊读屏名称 ${entryAria}`);
+
             await h.openFilter();
             const rect = entry.getBoundingClientRect();
             let menu = h.menu();
@@ -746,6 +861,16 @@ const CHECKS = [
             const sortRect = sortButton.getBoundingClientRect();
             h.assert(Math.abs(sortRect.width - row.controls.sort.w) <= 1 && Math.abs(sortRect.height - 44) <= 1,
                 `排序段 DOM ${sortRect.width}×${sortRect.height}`);
+            const ratingButton = h.dom('.pv-popup.is-segment[data-group="rating"]');
+            const ratingCount = getComputedStyle(ratingButton.querySelector(".pv-popup-count"));
+            h.assert(ratingCount.fontSize === `${t("filter.count.fontSize")}px`, `星级段张数字号 ${ratingCount.fontSize}`);
+            h.assert(colorMatches(ratingCount.color, t("color.text.secondary")), `星级段张数颜色 ${ratingCount.color}`);
+            h.assert(parseFloat(ratingCount.marginLeft) === t("filter.count.spacing"),
+                `星级段条件与张数间距 ${ratingCount.marginLeft}`);
+            h.assert(ratingButton.querySelector(".pv-filter-chevron") === null, "顶栏星级段出现下拉尖");
+            const ratingAria = ratingButton.getAttribute("aria-label");
+            h.assert(ratingAria.includes(ratingFilterLabel(app.state.ratingFilters))
+                && ratingAria.includes(`${app.state.count}张`), `星级段读屏名称 ${ratingAria}`);
             h.assert(getComputedStyle(sortButton).backgroundColor === "rgba(0, 0, 0, 0)", "排序段自带底色");
             h.assert(getComputedStyle(sortButton, "::before").content === "none", "首段不应有段间分隔线");
             const orderButton = h.dom('.pv-popup.is-segment[data-group="order"]');
@@ -827,10 +952,11 @@ const CHECKS = [
             await h.tick(120);
             await h.openFilter();
             const list = h.menu();
+            // 桌面菜单含快捷区 5 项，向下 12 项落到多选区「三星」。
+            for (let step = 0; step < 12; step += 1) h.key("ArrowDown");
+            await h.tick(20);
             list.scrollTop = 24;
             const scrollBefore = list.scrollTop;
-            for (let step = 0; step < 8; step += 1) h.key("ArrowDown");
-            await h.tick(20);
             h.key("Enter");
             await h.tick(60);
             h.assert(h.menu() === list, "星级菜单选择后被重建或关闭");
@@ -3088,8 +3214,12 @@ const CHECKS = [
             h.assert(rowLayout.filter.toggle.h === 44, "mac 行 AI 开关不是 44 高");
             const sort = h.domAll(".pv-popup.is-segment")[0];
             const sortRect = sort.getBoundingClientRect();
-            h.assert(Math.round(sortRect.width) === 90 && Math.round(sortRect.height) === 44,
+            h.assert(Math.round(sortRect.width) === 120 && Math.round(sortRect.height) === 44,
                 `mac 排序控件 DOM ${sortRect.width}×${sortRect.height}`);
+            h.assert(rowLayout.filter.controls.sort.w === t("filter.segment.preferredWidth")
+                && rowLayout.filter.controls.order.w === t("filter.segment.preferredWidth")
+                && rowLayout.filter.controls.rating.w === t("filter.segment.preferredWidth"),
+                "mac 行三段不是 1:1:1 建议宽");
             h.assert(Math.abs((sortRect.left - windowRect.left) - rowLayout.filter.controls.sort.x) <= 1,
                 `mac 排序控件 DOM x ${sortRect.left - windowRect.left} ≠ 布局 ${rowLayout.filter.controls.sort.x}`);
 

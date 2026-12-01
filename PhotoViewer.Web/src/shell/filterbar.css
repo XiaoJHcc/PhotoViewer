@@ -114,7 +114,60 @@
     font-size: var(--pv-toolbar-command-glyph-fontSize);
 }
 
-.pv-filter-entry.is-icon .pv-filter-label {
+/* FILTER-04：桌面单胶囊左侧双行条件/张数，右侧下拉尖；手机形态只保留字形。 */
+.pv-filter-entry.is-capsule {
+    justify-content: flex-start;
+    padding: 0 var(--pv-dropdown-chevron-rightInset) 0 var(--pv-dropdown-paddingLeft);
+}
+
+.pv-filter-stack {
+    position: relative;
+    z-index: 1;
+    display: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--pv-filter-capsule-lineGap);
+}
+
+.pv-filter-entry.is-capsule .pv-filter-stack {
+    display: flex;
+}
+
+.pv-filter-entry.is-capsule .pv-filter-label {
+    font-size: var(--pv-dropdown-fontSize);
+    line-height: 1.25;
+    color: var(--pv-color-text-primary);
+}
+
+.pv-filter-count {
+    z-index: 1;
+    flex: none;
+    font-size: var(--pv-filter-count-fontSize);
+    line-height: 1.25;
+    color: var(--pv-color-text-secondary);
+    white-space: nowrap;
+}
+
+.pv-filter-entry.is-capsule .pv-filter-chevron {
+    display: block;
+}
+
+.pv-filter-chevron {
+    position: relative;
+    z-index: 1;
+    display: none;
+    flex: none;
+    margin-left: var(--pv-filter-capsule-chevronGap);
+    color: var(--pv-color-dropdown-chevron);
+    font-size: var(--pv-dropdown-chevron-size);
+    line-height: 1;
+}
+
+.pv-filter-entry.is-icon .pv-filter-stack,
+.pv-filter-entry.is-icon .pv-filter-chevron {
     display: none;
 }
 
@@ -144,6 +197,26 @@
     appearance: none;
     -webkit-appearance: none;
     isolation: isolate;
+}
+
+/* FILTER-04：顶栏星级段单行左右布局，左侧条件尾部省略，右侧张数不截断。 */
+.pv-popup.has-count {
+    justify-content: space-between;
+    text-align: left;
+}
+
+.pv-popup.has-count .pv-popup-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pv-popup-count {
+    flex: none;
+    margin-left: var(--pv-filter-count-spacing);
+    color: var(--pv-color-text-secondary);
+    font-size: var(--pv-filter-count-fontSize);
+    line-height: 1;
+    white-space: nowrap;
 }
 
 .pv-popup + .pv-popup::before {

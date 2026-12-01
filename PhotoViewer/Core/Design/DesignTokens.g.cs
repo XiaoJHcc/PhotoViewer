@@ -333,6 +333,10 @@ public static class DesignTokens
     public const double FilmThumbSize = 80.0;
     /// <summary>filter.bar.row.height（pt） FILTER-07：筛选条行布局整组占高：控件高 32 + 上下外边距各 10。</summary>
     public const double FilterBarRowHeight = 52.0;
+    /// <summary>filter.capsule.chevronGap（pt） FILTER-08：桌面单一筛选胶囊内左侧双行文字区与右侧下拉箭头之间的水平间距。</summary>
+    public const double FilterCapsuleChevronGap = 4.0;
+    /// <summary>filter.capsule.lineGap（pt） FILTER-04：桌面单一筛选胶囊内双行（条件与张数）之间的纵向间距。</summary>
+    public const double FilterCapsuleLineGap = 1.0;
     /// <summary>filter.compact.control.width（pt） FILTER-01：Android 行布局内容宽小于 600dp 时的下拉紧凑宽（仅 Android，其他平台保持 90）。</summary>
     public const double FilterCompactControlWidth = 84.0;
     /// <summary>filter.compact.toggle.width（pt） FILTER-01：Android 行布局窄屏时的相似聚类 toggle 紧凑宽（仅 Android）。</summary>
@@ -345,7 +349,7 @@ public static class DesignTokens
     public const double FilterControlWidth = 90.0;
     /// <summary>filter.count.fontSize（pt） FILTER-04：桌面筛选入口的结果张数字号，弱于条件文字。</summary>
     public const double FilterCountFontSize = 12.0;
-    /// <summary>filter.count.spacing（pt） FILTER-04：桌面筛选入口内当前条件与右侧结果张数的最小间距。</summary>
+    /// <summary>filter.count.spacing（pt） FILTER-04：桌面顶栏星级分段内当前条件与右侧结果张数的最小间距。</summary>
     public const double FilterCountSpacing = 8.0;
     /// <summary>filter.gap（pt） FILTER-01：筛选条控件之间的间距。</summary>
     public const double FilterGap = 5.0;

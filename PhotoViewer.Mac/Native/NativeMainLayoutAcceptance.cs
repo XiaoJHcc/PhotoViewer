@@ -116,7 +116,7 @@ internal static class NativeMainLayoutAcceptance
 
         VerifyControlBar(window, scope, geometry, panes.ControlContent, row);
         VerifyFilterBar(window, row, scope, filePane, panes.FileContent, geometry);
-        VerifyTitlebar(window, row, scope, filePane, panes, geometry);
+        VerifyTitlebar(window, row, scope, panes, geometry);
         await VerifyFilmstripAsync(window, row, scope, filePane, panes, geometry);
         VerifyMaterialCondition(window, row, scope, panes, observations);
         window.ShowToast("布局提示");
@@ -298,8 +298,9 @@ internal static class NativeMainLayoutAcceptance
                 throw new InvalidOperationException($"{scope} 筛选连续控件段数或胶囊外形错误");
             if (Math.Abs(frames.Sort.Width - frames.Order.Width) > Exact
                 || Math.Abs(frames.Rating.Width - frames.Sort.Width) > Exact
-                || Math.Abs(frames.Sort.Width - WideFilterLayout.PreferredSegmentWidth) > Exact)
-                throw new InvalidOperationException($"{scope} 筛选三段不是各 120 的 1:1:1：{frames.Sort.Width}/{frames.Order.Width}/{frames.Rating.Width}");
+                || frames.Sort.Width < WideFilterLayout.PreferredSegmentWidth - Exact
+                || Math.Abs(frames.Control.Width - frames.Sort.Width * 3) > Exact)
+                throw new InvalidOperationException($"{scope} 筛选三段不是各段等宽且不窄于 {WideFilterLayout.PreferredSegmentWidth}：{frames.Sort.Width}/{frames.Order.Width}/{frames.Rating.Width}");
             RequireFrame(filterView.Frame, new CGRect(content.X + frames.Control.X, content.Y + frames.Control.Y,
                 frames.Control.Width, frames.Control.Height), $"{scope} 筛选连续控件外框");
             var expected = new[] { frames.Sort, frames.Order, frames.Rating };
@@ -351,7 +352,10 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 标题挖空联合范围与筛选控件不一致：{union}");
     }
 
-    /// <summary>FILTER-04：当前条件在左、较小次级张数在右；左栏始终为单胶囊。</summary>
+    /// <summary>
+    /// FILTER-04：单胶囊双行左对齐（条件在上、张数在下，右侧为原生下拉箭头留白）；
+    /// 顶栏三合体第三段维持单行左右布局。
+    /// </summary>
     private static void VerifyFilterEntryContent(MacMainWindow window, bool row, WideFilterFrames frames, string scope)
     {
         var filter = window.Main.FileVM.FilterBar;
@@ -362,18 +366,59 @@ internal static class NativeMainLayoutAcceptance
         string expectedCount = $"{filter.FilteredCount}张";
         if (window.FilteredCountText != expectedCount)
             throw new InvalidOperationException($"{scope} 筛选张数不符：{window.FilteredCountText}，预期 {expectedCount}");
+        if (Math.Abs((double)window.FilterRatingLabel.Font.PointSize - DesignTokens.DropdownFontSize) > Exact
+            || window.FilterRatingLabel.TextColor?.IsEqual(NSColor.Label) != true)
+            throw new InvalidOperationException($"{scope} 筛选条件未使用 {DesignTokens.DropdownFontSize} 号系统主文字色");
         if (Math.Abs((double)window.FilterCountLabel.Font.PointSize - DesignTokens.FilterCountFontSize) > Exact
             || window.FilterCountLabel.TextColor?.IsEqual(NSColor.SecondaryLabel) != true)
             throw new InvalidOperationException($"{scope} 筛选张数未使用较小字号与系统次级色");
-        var expectedFrame = window.FilterCapsuleMode
-            ? new LayoutRect(0, 0, frames.Control.Width, frames.Control.Height)
-            : frames.Rating;
         var labelFrame = window.FilterRatingLabel.Frame;
         var countFrame = window.FilterCountLabel.Frame;
-        if ((double)labelFrame.X < expectedFrame.X - Exact
-            || (double)(countFrame.X + countFrame.Width) > expectedFrame.MaxX + Exact
-            || (double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing > (double)countFrame.X + Exact)
-            throw new InvalidOperationException($"{scope} 条件与张数未按左右布局落在星级段内：label={labelFrame}, count={countFrame}");
+        if (window.FilterCapsuleMode)
+        {
+            var capsuleFrame = new LayoutRect(0, 0, frames.Control.Width, frames.Control.Height);
+            double leading = DesignTokens.DropdownPaddingLeft;
+            double trailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
+            double contentRight = capsuleFrame.MaxX - trailing;
+            if (window.FilterRatingLabel.Alignment != NSTextAlignment.Left
+                || window.FilterCountLabel.Alignment != NSTextAlignment.Left)
+                throw new InvalidOperationException($"{scope} 单胶囊双行未统一左对齐");
+            if (Math.Abs((double)labelFrame.X - (capsuleFrame.X + leading)) > Exact
+                || Math.Abs((double)countFrame.X - (capsuleFrame.X + leading)) > Exact)
+                throw new InvalidOperationException($"{scope} 单胶囊双行未按 {leading} 左内边距对齐：label={labelFrame}, count={countFrame}");
+            if ((double)(labelFrame.X + labelFrame.Width) > contentRight + Exact
+                || (double)(countFrame.X + countFrame.Width) > contentRight + Exact)
+                throw new InvalidOperationException($"{scope} 单胶囊双行越过右侧箭头预留区 {trailing}：label={labelFrame}, count={countFrame}");
+            bool flipped = window.FilterCapsuleButton.IsFlipped;
+            // 视觉上方：翻转坐标取较小 Y，非翻转取较大 Y。
+            bool labelAbove = flipped ? labelFrame.Y < countFrame.Y : labelFrame.Y > countFrame.Y;
+            if (!labelAbove)
+                throw new InvalidOperationException($"{scope} 单胶囊双行未按条件在上、张数在下堆叠：label={labelFrame}, count={countFrame}");
+            double gap = flipped
+                ? (double)countFrame.Y - ((double)labelFrame.Y + (double)labelFrame.Height)
+                : (double)labelFrame.Y - ((double)countFrame.Y + (double)countFrame.Height);
+            if (Math.Abs(gap - DesignTokens.FilterCapsuleLineGap) > .5)
+                throw new InvalidOperationException($"{scope} 单胶囊两行间距不是 {DesignTokens.FilterCapsuleLineGap}：{gap}");
+            double above = flipped
+                ? (double)labelFrame.Y - capsuleFrame.Y
+                : capsuleFrame.MaxY - ((double)labelFrame.Y + (double)labelFrame.Height);
+            double below = flipped
+                ? capsuleFrame.MaxY - ((double)countFrame.Y + (double)countFrame.Height)
+                : (double)countFrame.Y - capsuleFrame.Y;
+            if (Math.Abs(above - below) > .5)
+                throw new InvalidOperationException($"{scope} 单胶囊双行未在胶囊内垂直居中：上={above}, 下={below}");
+            return;
+        }
+        // 顶栏第三段：单行左右布局，条件左、张数右，二者间隔不小于 filter.count.spacing。
+        var ratingFrame = frames.Rating;
+        if (Math.Abs((double)labelFrame.X - (ratingFrame.X + DesignTokens.DropdownPaddingLeft)) > Exact)
+            throw new InvalidOperationException($"{scope} 顶栏星级段条件未左置：{labelFrame}");
+        if (Math.Abs((double)(countFrame.X + countFrame.Width) - (ratingFrame.MaxX - DesignTokens.DropdownPaddingLeft)) > Exact)
+            throw new InvalidOperationException($"{scope} 顶栏星级段张数未右置：{countFrame}");
+        if ((double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing > (double)countFrame.X + Exact)
+            throw new InvalidOperationException($"{scope} 顶栏星级段条件与张数间距不足：label={labelFrame}, count={countFrame}");
+        if (Math.Abs(((double)labelFrame.Y + (double)labelFrame.Height / 2) - ((double)countFrame.Y + (double)countFrame.Height / 2)) > .5)
+            throw new InvalidOperationException($"{scope} 顶栏星级段条件与张数未垂直居中对齐：label={labelFrame}, count={countFrame}");
     }
 
     /// <summary>核对文件栏/工具区材质出现条件与唯一外边界。</summary>
@@ -441,7 +486,7 @@ internal static class NativeMainLayoutAcceptance
     /// SHELL-02：标题栏跨度、毛玻璃背景与标题文字。默认覆盖层高 shell.titlebar.height 且贴合窗口顶边；
     /// 行布局宽度足够时挖空新筛选组联合范围，窄宽度改为占布局高度的常驻通栏；列布局为通栏悬停覆盖层。
     /// </summary>
-    private static void VerifyTitlebar(MacMainWindow window, bool row, string scope, NSView filePane,
+    private static void VerifyTitlebar(MacMainWindow window, bool row, string scope,
         ShellPaneFrames panes, List<string> geometry)
     {
         var root = window.Window.ContentView ?? throw new InvalidOperationException("原生内容视图缺失");
@@ -501,8 +546,8 @@ internal static class NativeMainLayoutAcceptance
         {
             if (zoomRight <= groupLeft)
                 throw new InvalidOperationException($"{scope} 常驻标题栏触发条件不成立：交通灯 {zoomRight} 未与新筛选组 {groupLeft} 相交");
-            if (Math.Abs((double)filePane.Frame.Y - height) > Exact)
-                throw new InvalidOperationException($"{scope} 文件栏未下移到常驻标题栏下方：{filePane.Frame}");
+            if (Math.Abs((double)panes.FileContent.Y - height) > Exact)
+                throw new InvalidOperationException($"{scope} 文件栏内容未下移到常驻标题栏下方：{panes.FileContent}");
         }
         else if (row && window.Main.IsThumbnailViewVisible && (double)label.Frame.Width >= 24
             && (double)label.Frame.X + (double)label.Frame.Width > groupLeft - DesignTokens.ShellTitlebarTitleLeftInset + Exact)

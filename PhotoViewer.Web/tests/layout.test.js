@@ -110,19 +110,32 @@ test("FILTER-07：宽形态三段合体 / 单胶囊与 AI 开关，三段放不�
 
     const row = layout({ layoutMode: "row" }).filter;
     assert.equal(row.kind, "segments");
-    assert.deepEqual(row.control, { x: 416, y: 10, w: 270, h: 44 });
-    assert.deepEqual(row.controls.sort, { x: 416, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.controls.order, { x: 506, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.controls.rating, { x: 596, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.toggle, { x: 694, y: 10, w: 90, h: 44 });
+    assert.deepEqual(row.control, { x: 371, y: 10, w: 360, h: 44 });
+    assert.deepEqual(row.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.controls.order, { x: 491, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.toggle, { x: 739, y: 10, w: 90, h: 44 });
     assert.equal("filter.count" in layout({ layoutMode: "row" }).nodes, false);
     assert.equal(row.bar.h, 64);
+    // FILTER-07：三段严格 1:1:1，每段不低于建议宽 120。
+    assert.equal(row.controls.sort.w, t("filter.segment.preferredWidth"));
+    assert.equal(row.controls.order.w, row.controls.sort.w);
+    assert.equal(row.controls.rating.w, row.controls.sort.w);
+    assert.equal(row.control.w, t("filter.segment.preferredWidth") * 3);
 
     const standard = layout({ showSimilarity: false, layoutMode: "row" });
     assert.equal(standard.filter.toggle, null);
-    assert.equal(standard.filter.control.x, (1200 - 270) / 2);
+    assert.equal(standard.filter.control.x, (1200 - 360) / 2);
     assert.equal(standard.filter.kind, "segments");
     assert.equal(standard.filter.bar.h, 64);
+
+    // 任一段内容超宽时三段同步加宽，不改变 1:1:1。
+    const measured = layout({ layoutMode: "row", filterSegmentWidths: [200, 87, 100] }).filter;
+    assert.deepEqual(measured.control, { x: 251, y: 10, w: 600, h: 44 });
+    assert.deepEqual(measured.controls.sort, { x: 251, y: 10, w: 200, h: 44 });
+    assert.deepEqual(measured.controls.order, { x: 451, y: 10, w: 200, h: 44 });
+    assert.deepEqual(measured.controls.rating, { x: 651, y: 10, w: 200, h: 44 });
+    assert.deepEqual(measured.toggle, { x: 859, y: 10, w: 90, h: 44 });
 });
 
 test("TOOLBAR-02/03/05：EXIF 52×44、评分 224×44、命令 44，整组换行/居中", () => {
@@ -725,18 +738,18 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     assert.deepEqual(col.exif.items[0], { kind: "exif", index: 0, x: 0, y: 0, w: 52, h: 36 });
     assert.deepEqual(col.control.document, { x: 0, y: 0, w: 72, h: 850 });
 
-    const colSegments = layout({ filterSegmentWidth: 28 }, mac, "mac");
-    assert.equal(colSegments.filter.kind, "segments");
-    assert.deepEqual(colSegments.filter.controls.sort, { x: 10, y: 42, w: 32, h: 44 });
-    assert.deepEqual(colSegments.filter.controls.order, { x: 42, y: 42, w: 32, h: 44 });
-    assert.deepEqual(colSegments.filter.controls.rating, { x: 74, y: 42, w: 32, h: 44 });
+    // FILTER-07：列布局恒为 96×44 单胶囊，段宽覆盖不改变形态。
+    const colCapsule = layout({ filterSegmentWidth: 28 }, mac, "mac");
+    assert.equal(colCapsule.filter.kind, "capsule");
+    assert.deepEqual(colCapsule.filter.entry, { x: 10, y: 42, w: 96, h: 44 });
+    assert.deepEqual(colCapsule.filter.controls, {});
 
     const row = layout({ layoutMode: "row" }, mac, "mac");
     assert.equal(row.filter.kind, "segments");
-    assert.deepEqual(row.filter.controls.sort, { x: 416, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.filter.controls.order, { x: 506, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.filter.controls.rating, { x: 596, y: 10, w: 90, h: 44 });
-    assert.deepEqual(row.filter.toggle, { x: 694, y: 10, w: 90, h: 44 });
+    assert.deepEqual(row.filter.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.filter.controls.order, { x: 491, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.filter.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
+    assert.deepEqual(row.filter.toggle, { x: 739, y: 10, w: 90, h: 44 });
     assert.equal(row.filter.bar.h, 64);
     assert.equal(row.film.scroll.y, 64);
     assert.equal(row.exif.variant, "block");
@@ -748,9 +761,9 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     assert.equal(capsule.filter.bar.h, 64);
 
     const measured = layout({ layoutMode: "row", filterSegmentWidths: [100, 87, 100] }, mac, "mac");
-    assert.deepEqual(measured.filter.control, { x: 407.5, y: 10, w: 287, h: 44 });
-    assert.deepEqual(measured.filter.controls.sort, { x: 407.5, y: 10, w: 100, h: 44 });
-    assert.deepEqual(measured.filter.controls.order, { x: 507.5, y: 10, w: 87, h: 44 });
-    assert.deepEqual(measured.filter.controls.rating, { x: 594.5, y: 10, w: 100, h: 44 });
-    assert.deepEqual(measured.filter.toggle, { x: 702.5, y: 10, w: 90, h: 44 });
+    assert.deepEqual(measured.filter.control, { x: 371, y: 10, w: 360, h: 44 });
+    assert.deepEqual(measured.filter.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
+    assert.deepEqual(measured.filter.controls.order, { x: 491, y: 10, w: 120, h: 44 });
+    assert.deepEqual(measured.filter.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
+    assert.deepEqual(measured.filter.toggle, { x: 739, y: 10, w: 90, h: 44 });
 });

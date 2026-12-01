@@ -182,6 +182,39 @@ internal static class RefreshRegressionChecks
         filter.ToggleRatingFilter("Eq2");
         filter.ToggleRatingFilter("All");
         c.True("点击全部清空条件且恢复全部卡片", filter.IsRatingFilterSelected("All") && list.FilteredFiles.Count == 2);
+
+        // FILTER-03：桌面快捷选择区互斥、语义覆盖多选区与逆向联动
+        filter.ApplyRatingQuickFilter("Gte3");
+        c.True("点选三星以上覆盖多选区为 3..5 星",
+            filter.SelectedRatingFilters.SetEquals(["Eq3", "Eq4", "Eq5"])
+            && filter.IsRatingFilterSelected("Gte3")
+            && !filter.IsRatingFilterSelected("All")
+            && !filter.IsRatingFilterSelected("Gte4"));
+        c.Equal("匹配快捷项时入口显示快捷名", "三星以上", filter.RatingFilterLabel);
+        c.Equal("快捷项一星以上命中张数等于 1..5 星之和",
+            filter.GetRatingFilterCount("Eq1") + filter.GetRatingFilterCount("Eq2")
+            + filter.GetRatingFilterCount("Eq3") + filter.GetRatingFilterCount("Eq4")
+            + filter.GetRatingFilterCount("Eq5"),
+            filter.GetRatingFilterCount("Gte1"));
+        filter.ToggleRatingFilter("Eq5");
+        c.True("多选区取消五星后不再符合快捷语义，取消快捷区勾选",
+            filter.SelectedRatingFilters.SetEquals(["Eq3", "Eq4"])
+            && filter.ActiveQuickRatingFilter == null
+            && !filter.IsRatingFilterSelected("Gte3"));
+        c.Equal("非快捷多选组合显示多选", "多选", filter.RatingFilterLabel);
+        filter.ApplyRatingQuickFilter("Gte4");
+        c.True("点选四星以上覆盖为 4..5 星并互斥切换快捷区",
+            filter.SelectedRatingFilters.SetEquals(["Eq4", "Eq5"])
+            && filter.IsRatingFilterSelected("Gte4")
+            && !filter.IsRatingFilterSelected("Gte3"));
+        filter.ToggleRatingFilter("Conflict");
+        c.True("在快捷语义上叠加星级冲突取消快捷区勾选",
+            filter.ActiveQuickRatingFilter == null && !filter.IsRatingFilterSelected("Gte4"));
+        filter.ToggleRatingFilter("Conflict");
+        c.True("移除冲突后回到 4..5 星自动恢复四星以上勾选",
+            filter.IsRatingFilterSelected("Gte4") && filter.RatingFilterLabel == "四星以上");
+        filter.ApplyRatingQuickFilter("All");
+        c.True("快捷项全部清空所有条件", filter.IsRatingFilterSelected("All") && filter.SelectedRatingFilters.Count == 0);
     }
 
     private static byte[] Packet(int value) => Encoding.UTF8.GetBytes(

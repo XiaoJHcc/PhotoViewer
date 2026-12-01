@@ -19,6 +19,57 @@ export const RATING_FILTERS = Object.freeze([
     { value: "conflict", label: "星级冲突", icon: "icon.warning" },
 ]);
 
+// FILTER-03：桌面端星级快捷区（组内互斥）；移动端与兼容路径仍使用上面的 9 项扁平条件。
+export const DESKTOP_RATING_QUICK_FILTERS = Object.freeze([
+    { id: "all", label: "全部", icon: "icon.filter.grid", targets: [] },
+    { id: "gte1", label: "一星以上", icon: "icon.filter.one", targets: ["1", "2", "3", "4", "5"] },
+    { id: "gte2", label: "二星以上", icon: "icon.filter.two", targets: ["2", "3", "4", "5"] },
+    { id: "gte3", label: "三星以上", icon: "icon.filter.three", targets: ["3", "4", "5"] },
+    { id: "gte4", label: "四星以上", icon: "icon.filter.four", targets: ["4", "5"] },
+]);
+
+export const DESKTOP_RATING_MULTI_FILTERS = Object.freeze(
+    RATING_FILTERS.filter((entry) => entry.value !== "all"),
+);
+
+/** FILTER-03：按 id 查找桌面快捷项；非快捷项返回 null。 */
+export function findQuickRatingFilter(id) {
+    return DESKTOP_RATING_QUICK_FILTERS.find((entry) => entry.id === id) ?? null;
+}
+
+/** FILTER-03：当前已选条件恰好匹配的快捷预设；不匹配任意快捷语义时返回 null。 */
+export function activeQuickRatingFilter(filters) {
+    const list = Array.isArray(filters) ? filters : [filters];
+    if (list.length === 1 && list[0] === "all") return findQuickRatingFilter("all");
+    for (const quick of DESKTOP_RATING_QUICK_FILTERS) {
+        if (quick.id === "all") continue;
+        if (list.length === quick.targets.length && quick.targets.every((value) => list.includes(value))) {
+            return quick;
+        }
+    }
+    return null;
+}
+
+/** FILTER-04：入口条件文案；匹配快捷预设显示预设名，单选显示条件名，其余多选显示「多选」。 */
+export function ratingFilterLabel(filters) {
+    const quick = activeQuickRatingFilter(filters);
+    if (quick) return quick.label;
+    const list = Array.isArray(filters) ? filters : [filters];
+    if (list.length === 1) {
+        return RATING_FILTERS.find((entry) => entry.value === list[0])?.label ?? "";
+    }
+    return "多选";
+}
+
+/** FILTER-04：快捷项按对应数字档求并集张数，其余条件直接取该条件张数。 */
+export function ratingFilterCount(counts, id) {
+    const quick = findQuickRatingFilter(id);
+    if (quick && quick.id !== "all") {
+        return quick.targets.reduce((total, value) => total + (counts?.[value] ?? 0), 0);
+    }
+    return counts?.[id] ?? 0;
+}
+
 export const SORT_KEYS = Object.freeze([
     { value: "name", label: "文件名", icon: "icon.menu.openFile" },
     { value: "taken", label: "拍摄时间", icon: "icon.filter.camera" },
@@ -204,9 +255,19 @@ export class FileList {
         return this._recompute();
     }
 
+    /** FILTER-03：桌面快捷项以对应条件集合覆盖多选区；全部回到无条件。 */
+    applyRatingQuickFilter(id) {
+        const quick = findQuickRatingFilter(id);
+        if (!quick) throw new Error(`未知星级快捷筛选：${id}`);
+        return this.setRatingFilters(quick.id === "all" ? ["all"] : quick.targets);
+    }
+
     /** FILTER-03：除「全部」外独立勾选并按并集命中；点全部或取消最后一项都回到全部。 */
     toggleRatingFilter(value) {
-        if (!RATING_VALUES.has(value)) throw new Error(`未知星级筛选：${value}`);
+        if (!RATING_VALUES.has(value)) {
+            if (findQuickRatingFilter(value)) return this.applyRatingQuickFilter(value);
+            throw new Error(`未知星级筛选：${value}`);
+        }
         let next;
         if (value === "all") {
             next = ["all"];

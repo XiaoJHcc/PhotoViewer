@@ -36,7 +36,7 @@ public class FilterBarViewModel : ReactiveObject
         new() { DisplayName = "降序", Value = SortOrder.Descending }
     ];
 
-    /// <summary>星级筛选选项：首项「全部」表示不限条件，其余条件可多选并按并集命中。</summary>
+    /// <summary>星级筛选基础选项（9 项）：首项「全部」表示不限条件，其余条件可多选并按并集命中。</summary>
     public List<RatingFilterOption> RatingFilters { get; } =
     [
         new() { DisplayName = "全部", Key = PhotoListProjection.AllRatings },
@@ -49,6 +49,21 @@ public class FilterBarViewModel : ReactiveObject
         new() { DisplayName = "已拒绝", Key = "Rejected" },
         new() { DisplayName = "星级冲突", Key = "Conflict" },
     ];
+
+    /// <summary>FILTER-03：桌面端星级筛选快捷区（组内互斥，语义联动覆盖下方多选区）。</summary>
+    public IReadOnlyList<RatingQuickFilterOption> DesktopRatingQuickFilters { get; } =
+    [
+        new(PhotoListProjection.AllRatings, "全部", []),
+        new("Gte1", "一星以上", ["Eq1", "Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte2", "二星以上", ["Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte3", "三星以上", ["Eq3", "Eq4", "Eq5"]),
+        new("Gte4", "四星以上", ["Eq4", "Eq5"]),
+    ];
+
+    /// <summary>FILTER-03：桌面端星级筛选多选区（除「全部」外的 8 个独立条件）。</summary>
+    public IReadOnlyList<RatingFilterOption> DesktopRatingMultiFilters => field ??= RatingFilters
+        .Where(option => option.Key != PhotoListProjection.AllRatings)
+        .ToArray();
 
     private SortMode _sortMode = DefaultSortMode;
     public SortMode SortMode
@@ -98,18 +113,57 @@ public class FilterBarViewModel : ReactiveObject
         .Where(option => IsRatingFilterSelected(option.Key))
         .Select(option => option.DisplayName));
 
-    public string RatingFilterLabel => _selectedRatingFilters.Count > 1 ? "多选" : RatingFilterSelectionText;
+    /// <summary>当前已选条件恰好匹配的桌面快捷预设；不匹配任意预设时返回 null。</summary>
+    public RatingQuickFilterOption? ActiveQuickRatingFilter
+    {
+        get
+        {
+            foreach (var quick in DesktopRatingQuickFilters)
+            {
+                if (_selectedRatingFilters.Count == quick.TargetKeys.Count
+                    && quick.TargetKeys.All(_selectedRatingFilters.Contains))
+                    return quick;
+            }
+            return null;
+        }
+    }
 
-    /// <summary>读取某个星级条件的勾选态；「全部」仅在空集合时选中。</summary>
+    public string RatingFilterLabel => ActiveQuickRatingFilter?.DisplayName
+        ?? (_selectedRatingFilters.Count > 1 ? "多选" : RatingFilterSelectionText);
+
+    /// <summary>按 key 查找桌面快捷预设；非快捷项返回 null。</summary>
+    public RatingQuickFilterOption? FindQuickRatingFilter(string key)
+    {
+        for (int i = 0; i < DesktopRatingQuickFilters.Count; i++)
+        {
+            if (string.Equals(DesktopRatingQuickFilters[i].Key, key, StringComparison.Ordinal))
+                return DesktopRatingQuickFilters[i];
+        }
+        return null;
+    }
+
+    /// <summary>读取某个星级条件或桌面快捷项的勾选态；快捷项按当前已选集合语义精确匹配。</summary>
     public bool IsRatingFilterSelected(string key)
-        => key == PhotoListProjection.AllRatings ? !IsRatingFilterActive : _selectedRatingFilters.Contains(key);
+    {
+        if (FindQuickRatingFilter(key) is not null)
+            return string.Equals(ActiveQuickRatingFilter?.Key, key, StringComparison.Ordinal);
+        return _selectedRatingFilters.Contains(key);
+    }
 
-    /// <summary>切换星级条件；点「全部」清空所有条件。</summary>
+    /// <summary>FILTER-03：应用桌面快捷项，以对应条件集合语义覆盖下方多选区。</summary>
+    public void ApplyRatingQuickFilter(string key)
+    {
+        var quick = FindQuickRatingFilter(key)
+            ?? throw new ArgumentException($"未定义的星级快捷筛选：{key}", nameof(key));
+        SelectedRatingFilters = new HashSet<string>(quick.TargetKeys, StringComparer.Ordinal);
+    }
+
+    /// <summary>切换星级条件；快捷项按语义覆盖多选区，基础多选项独立勾选/取消。</summary>
     public void ToggleRatingFilter(string key)
     {
-        if (key == PhotoListProjection.AllRatings)
+        if (FindQuickRatingFilter(key) is not null)
         {
-            SelectedRatingFilters = new HashSet<string>(StringComparer.Ordinal);
+            ApplyRatingQuickFilter(key);
             return;
         }
 
@@ -156,9 +210,19 @@ public class FilterBarViewModel : ReactiveObject
     public IReadOnlyDictionary<string, int> RatingCounts { get; private set; } =
         PhotoListProjection.EmptyRatingCounts;
 
-    /// <summary>读取某个条件的命中张数；字典缺失时返回 0。</summary>
+    /// <summary>读取某个条件或桌面快捷项的命中张数；快捷项取对应互斥数字档之和，字典缺失时返回 0。</summary>
     public int GetRatingFilterCount(string key)
-        => RatingCounts.TryGetValue(key, out var count) ? count : 0;
+    {
+        if (RatingCounts.TryGetValue(key, out var count)) return count;
+        if (FindQuickRatingFilter(key) is { TargetKeys.Count: > 0 } quick)
+        {
+            int total = 0;
+            for (int i = 0; i < quick.TargetKeys.Count; i++)
+                total += GetRatingFilterCount(quick.TargetKeys[i]);
+            return total;
+        }
+        return 0;
+    }
 
     /// <summary>
     /// 菜单显示用的命中张数：「全部」始终可用并显示数字；其余 8 项在星级未就绪时返回 null，
@@ -258,3 +322,8 @@ public class RatingFilterOption
     public string DisplayName { get; set; } = "";
     public string Key { get; set; } = "";
 }
+
+/// <summary>
+/// FILTER-03：桌面端星级筛选快捷预设，对应唯一的基础多选条件集合。
+/// </summary>
+public sealed record RatingQuickFilterOption(string Key, string DisplayName, IReadOnlyList<string> TargetKeys);

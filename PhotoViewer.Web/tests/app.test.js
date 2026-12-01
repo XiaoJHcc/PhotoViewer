@@ -320,6 +320,37 @@ test("FILTER-04：快照暴露条件张数与星级就绪态，切换就绪态�
     off();
 });
 
+test("FILTER-03/04：桌面快捷筛选覆盖多选区，快照标签与卡片数同步", () => {
+    const { app } = harness();
+    app.openFolder("f1");
+    assert.equal(app.state.count, 33);
+    assert.equal(app.state.ratingFilterLabel, "全部");
+
+    assert.equal(app.applyRatingQuickFilter("gte3"), true);
+    assert.deepEqual(app.state.ratingFilters, ["3", "4", "5"]);
+    assert.equal(app.state.ratingFilterLabel, "三星以上");
+    assert.equal(app.state.count, 4);
+
+    app.toggleRatingFilter("3");
+    assert.deepEqual(app.state.ratingFilters, ["4", "5"]);
+    assert.equal(app.state.ratingFilterLabel, "四星以上");
+
+    app.toggleRatingFilter("5");
+    assert.deepEqual(app.state.ratingFilters, ["4"]);
+    assert.equal(app.state.ratingFilterLabel, "四星");
+
+    // 快捷 id 经 toggleRatingFilter 也按集合覆盖，不当作独立多选条件翻转。
+    assert.equal(app.toggleRatingFilter("gte2"), true);
+    assert.deepEqual(app.state.ratingFilters, ["2", "3", "4", "5"]);
+    assert.equal(app.state.ratingFilterLabel, "二星以上");
+    assert.equal(app.state.count, 7);
+
+    app.applyRatingQuickFilter("all");
+    assert.deepEqual(app.state.ratingFilters, ["all"]);
+    assert.equal(app.state.ratingFilterLabel, "全部");
+    assert.equal(app.state.count, 33);
+});
+
 test("FILTER-04：列表未变时评分写回仍更新条件张数", async () => {
     const { app, clock } = harness();
     app.openFolder("f1");
@@ -1014,9 +1045,11 @@ test("EDITION-02：标准版行布局筛选控件整组居中", () => {
     assert.equal(filter.axis, "row");
     assert.equal(filter.toggle, null);
     assert.equal(filter.kind, "segments");
-    assert.equal(filter.control.w, 3 * t("filter.control.width"));
+    assert.equal(filter.control.w, 3 * t("filter.segment.preferredWidth"));
     assert.equal(filter.control.x, (1200 - filter.control.w) / 2);
-    assert.equal(filter.controls.sort.w, t("filter.control.width"));
+    assert.equal(filter.controls.sort.w, t("filter.segment.preferredWidth"));
+    assert.equal(filter.controls.order.w, filter.controls.sort.w);
+    assert.equal(filter.controls.rating.w, filter.controls.sort.w);
     assert.equal(filter.bar.h, t("shell.glass.button.size") + 2 * t("filter.margin"));
 });
 

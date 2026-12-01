@@ -1,7 +1,8 @@
 /**
  * 筛选入口几何（FILTER-07@web、FILTER-04）：宽形态为一个玻璃胶囊内的三段合体（排序 / 方向 / 星级各一段），
  * 三段放不下时回退同一胶囊内的单按钮；手机竖屏为筛选圆按钮 + 更多圆按钮，横屏为「筛选 / 更多」88 合体。
- * AI 版相似聚类开关独立。筛选控件不显示计数，也不为计数预留空间。所有矩形为窗口坐标；筛选层是全窗图层。
+ * 宽形态行布局三段 1:1:1（每段建议宽 120），列布局恒为 96×44 双行单胶囊；手机形态为圆按钮/88 合体。
+ * AI 版相似聚类开关独立。筛选计数显示在入口内，不单独占几何节点。所有矩形为窗口坐标；筛选层是全窗图层。
  */
 
 export function filterGeometry(spec, t) {
@@ -12,7 +13,7 @@ export function filterGeometry(spec, t) {
         width,
         safe,
         profile = "web",
-        segmentWidth = t("filter.control.width"),
+        segmentWidth = t("filter.segment.preferredWidth"),
         segmentWidths = null,
         showSimilarity = true,
         showFilmbar = true,
@@ -74,27 +75,26 @@ export function filterGeometry(spec, t) {
     const capsuleWidth = t("film.card.width");
     const rowToggleWidth = t("filter.toggle.width");
     const withToggle = showSimilarity && showFilmbar;
+    // FILTER-07：行布局三段严格 1:1:1；总宽取建议宽合计、各段内容需求之和、最长段需求 × 3 的最大值，
+    // 再三等分，任一段内容超宽时其余两段同步加宽。
     const widths = Array.isArray(segmentWidths) && segmentWidths.length === 3
         ? segmentWidths
         : [segmentWidth, segmentWidth, segmentWidth];
-    const natural = widths.reduce((sum, value) => sum + value, 0);
+    const sum = widths.reduce((total, value) => total + value, 0);
+    const segmentedWidth = Math.max(
+        t("filter.segment.preferredWidth") * 3,
+        sum,
+        Math.max(...widths) * 3,
+    );
+    const base = Math.floor(segmentedWidth / 3);
+    const segmentWidthsFixed = [base, base, segmentedWidth - base * 2];
     // FILTER-07：首控件顶部让位只有 macOS 取标题栏让位；浏览器从窗口/安全区顶边加一份外边距起排。
     const inset = profile === "mac" ? t("shell.filter.leadingInset") : safe.top + margin;
 
     if (mode === "col") {
+        // FILTER-07：宽形态列布局恒为 96×44 单胶囊，内排双行条件/张数与右侧下拉尖。
         const x = (fileContentWidth - capsuleWidth) / 2;
         const composite = { x, y: inset, w: capsuleWidth, h: button };
-        const fits = natural <= capsuleWidth;
-        const controls = {};
-        if (fits) {
-            const extra = (capsuleWidth - natural) / 3;
-            let cursor = x;
-            for (const [index, name] of ["sort", "order", "rating"].entries()) {
-                const segment = widths[index] + extra;
-                controls[name] = { x: cursor, y: inset, w: segment, h: button };
-                cursor += segment;
-            }
-        }
         const toggle = withToggle
             ? { x, y: inset + button + gap, w: capsuleWidth, h: button }
             : null;
@@ -103,12 +103,12 @@ export function filterGeometry(spec, t) {
             form: "wide",
             orientation: null,
             axis: "col",
-            kind: fits ? "segments" : "capsule",
+            kind: "capsule",
             leadingInset: inset,
             composite,
             control: composite,
-            controls,
-            entry: fits ? null : composite,
+            controls: {},
+            entry: composite,
             more: null,
             toggle,
             segments: [],
@@ -120,8 +120,9 @@ export function filterGeometry(spec, t) {
     const toggleRun = withToggle ? gap + rowToggleWidth : 0;
     const contentLeft = safe.left;
     const contentWidth = Math.max(0, width - safe.left - safe.right);
-    const fits = natural + toggleRun <= contentWidth - margin * 2;
-    const controlWidth = fits ? natural : capsuleWidth;
+    // FILTER-07：整组含相似开关超出安全内容区时回退 96 单胶囊。
+    const fits = segmentedWidth + toggleRun <= contentWidth - margin * 2;
+    const controlWidth = fits ? segmentedWidth : capsuleWidth;
     const start = contentLeft + Math.max(margin, (contentWidth - controlWidth - toggleRun) / 2);
     const y = safe.top + margin;
     const control = { x: start, y, w: controlWidth, h: button };
@@ -129,8 +130,8 @@ export function filterGeometry(spec, t) {
     if (fits) {
         let cursor = start;
         for (const [index, name] of ["sort", "order", "rating"].entries()) {
-            controls[name] = { x: cursor, y, w: widths[index], h: button };
-            cursor += widths[index];
+            controls[name] = { x: cursor, y, w: segmentWidthsFixed[index], h: button };
+            cursor += segmentWidthsFixed[index];
         }
     }
     const toggle = withToggle
