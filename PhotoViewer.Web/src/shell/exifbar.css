@@ -1,4 +1,4 @@
-/* EXIF 摘要（TOOLBAR-05）：横排有衬底块 / 左右布局与手机横屏无衬底纵排。 */
+/* EXIF 摘要（TOOLBAR-05）：横排磨砂块 / 左右布局与手机横屏无衬底纵排。 */
 .pv-exif-layer {
     position: absolute;
     inset: 0;
@@ -8,22 +8,22 @@
 .pv-control-exif-block {
     position: absolute;
     box-sizing: border-box;
-    background: var(--pv-color-toolbar-block-background);
+    --pv-frosted-fill: color-mix(in srgb, var(--pv-color-toolbar-block-background) calc(var(--pv-shell-bar-overlay-opacity) * 100%), transparent);
     border-radius: var(--pv-toolbar-exif-cornerRadius);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     overflow: hidden;
 }
 
 /* 手机竖屏顶行与栏底共用背景色和模糊。 */
 .pv-control-exif-block.is-phone-portrait {
-    background: var(--pv-glass-background);
+    --pv-frosted-fill: var(--pv-glass-background);
 }
 
-/* 无衬底变体：没有模糊衬底与块内边距，只剩项目与项距。 */
+/* 无衬底变体：没有模糊衬底、描边与块内边距，只剩项目与项距。 */
 .pv-control-exif-block.is-bare {
     background: transparent;
+    border: 0;
     border-radius: 0;
+    padding: 0;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     overflow: visible;
@@ -63,7 +63,7 @@
 
 .pv-control-exif-value {
     font-size: var(--pv-toolbar-exif-value-fontSize);
-    font-weight: 600;
+    font-weight: var(--pv-toolbar-exif-value-fontWeight);
     color: var(--pv-color-text-primary);
 }
 

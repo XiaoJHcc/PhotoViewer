@@ -1,16 +1,20 @@
 /**
- * 星级来源冲突浮窗（RATING-04）。
- * 卡片/相似卡片与控制栏评定组的 0 号槽位在组级冲突时打开本浮窗；浮窗只展示组内全部
- * 实际来源，点击任一条目的星或清零叉都走 app.rate 的整组写入，不单独写某一来源。
+ * 星级弹窗与来源浮窗（RATING-04/07）。
+ * 卡片长按与控制栏冲突入口展示组内全部实际来源；点击任一条目的星或清零叉都走
+ * app.rate 的整组写入，不单独写某一来源。
  *
  * 打开期间跟随 app 状态刷新条目；写入成功且冲突解除才关闭，失败保留并显示刷新后的来源。
  * Esc、外部点击、切图、入口隐藏/移除、布局重排、胶片栏/控制栏滚动、菜单或下拉打开时关闭。
  */
 import { el, setText } from "./dom.js";
 import { icon } from "./icons.js";
-import { hasRatingConflict, ratingSources } from "../core/rating.js";
+import { hasRatingConflict, ratingSources, representativeRating } from "../core/rating.js";
+import { formatTakenShort } from "../core/exifformat.js";
 import {
+    RATING_SELECTOR_COUNT,
     placeRatingSources,
+    placeRatingSelector,
+    ratingSelectorMetrics,
     ratingSourcesMetrics,
     resolveRatingSourcesDirection,
     controlRatingPopoverDirection,
@@ -30,6 +34,8 @@ export function mountRatingPopover(host, ctx) {
     const { app, t, measureText } = ctx;
     const metrics = ratingSourcesMetrics(t);
     let current = null;
+    let external = null;
+    let selector = null;
 
     function ellipsize(text, maxWidth) {
         const fontSize = t("popup.ratingSources.nameFontSize");
@@ -113,21 +119,71 @@ export function mountRatingPopover(host, ctx) {
         return entry;
     }
 
+    // RATING-04：非冲突卡片只有一个条目，显示组名与拍摄时间，不列来源标签/状态。
+    function createSingleEntry(card) {
+        const photo = card.photo;
+        const nameText = String(card.displayName ?? photo?.name ?? "");
+        const taken = photo?.taken ?? photo?.modified;
+        const dateText = Number.isFinite(taken) ? formatTakenShort(taken, photo?.tzOffset) : "";
+        const entry = el("div", { class: "pv-rating-source is-single", role: "group" });
+        const info = el("div", { class: "pv-rating-source-info" });
+        const name = el("div", { class: "pv-rating-source-name" });
+        const meta = el("div", { class: "pv-rating-source-meta" });
+        const stars = el("div", { class: "pv-rating-source-stars", role: "group" });
+
+        const nameFontSize = t("popup.ratingSources.nameFontSize");
+        const metaFontSize = t("popup.ratingSources.metaFontSize");
+        // RATING-04：与拍摄时间并排放不下时独占首行，文件名按实际字体中间省略。
+        const metaWidth = dateText ? measureText(dateText, metaFontSize, 400) : 0;
+        const available = metrics.entryWidth - metrics.entryPadding * 2;
+        const gap = dateText ? metrics.labelGap : 0;
+        const long = measureText(nameText, nameFontSize, 400) + gap + metaWidth > available;
+        name.setAttribute("aria-label", nameText);
+        setText(name, long ? ellipsize(nameText, available) : nameText);
+        if (long) entry.classList.add("is-long");
+        if (dateText) {
+            meta.append(el("span", { class: "pv-rating-source-date" }, dateText));
+            info.append(name, meta);
+        } else {
+            info.append(name);
+        }
+
+        const group = representativeRating(photo);
+        const groupSource = { photo, state: group.state, value: group.value };
+        for (let value = 0; value < metrics.starCount; value += 1) {
+            stars.append(createStarButton(groupSource, value));
+        }
+        entry.append(info, stars);
+        entry.dataset.source = "group";
+        return entry;
+    }
+
     function rebuild(card) {
         const sources = ratingSources(card);
         const body = current.body;
         body.replaceChildren();
-        sources.forEach((source, index) => {
-            if (index > 0) body.append(el("div", { class: "pv-rating-source-sep", role: "separator" }));
-            body.append(createEntry(source));
-        });
+        if (!hasRatingConflict(card)) {
+            body.append(createSingleEntry(card));
+        } else {
+            sources.forEach((source, index) => {
+                if (index > 0) body.append(el("div", { class: "pv-rating-source-sep", role: "separator" }));
+                body.append(createEntry(source));
+            });
+        }
+        body.dataset.conflict = String(hasRatingConflict(card));
         body.dataset.sources = String(sources.length);
     }
 
     function signatureOf(card) {
-        return ratingSources(card)
-            .map((source) => `${source.id}|${source.label}|${source.state}|${source.value}`)
-            .join("||");
+        const taken = card.photo?.taken ?? card.photo?.modified;
+        const rows = ratingSources(card)
+            .map((source) => `${source.id}|${source.label}|${source.state}|${source.value}`);
+        return [
+            hasRatingConflict(card) ? "conflict" : "single",
+            card.displayName,
+            Number.isFinite(taken) ? taken : "",
+            ...rows,
+        ].join("||");
     }
 
     function refresh(card) {
@@ -178,6 +234,7 @@ export function mountRatingPopover(host, ctx) {
             height,
             direction,
             gap,
+            edgeMargin: t("popup.ratingSources.edgeMargin"),
         });
         current.root.style.left = `${placed.x}px`;
         current.root.style.top = `${placed.y}px`;
@@ -215,8 +272,79 @@ export function mountRatingPopover(host, ctx) {
         return node.getClientRects().length > 0;
     }
 
-    function close() {
+    function clearExternalHover() {
+        external?.hover?.classList.remove("is-external-hover");
+        if (external) external.hover = null;
+    }
+
+    function clearExternal() {
+        clearExternalHover();
+        external = null;
+    }
+
+    function starAt(x, y) {
+        if (!current) return null;
+        // 指针捕获期间仍以弹窗星槽的实际矩形命中，不让捕获元素遮蔽弹窗。
+        for (const star of current.root.querySelectorAll(".pv-rating-source-star")) {
+            const rect = star.getBoundingClientRect();
+            if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return star;
+        }
+        return null;
+    }
+
+    // MENU-05：卡片长按起手的同一次触摸继续在弹窗星排上定位，抬手才提交一次。
+    function beginExternal(pointerId) {
+        if (!current || pointerId === undefined || pointerId === null) return false;
+        clearExternal();
+        external = { pointerId, hover: null };
+        return true;
+    }
+
+    function moveExternal(pointerId, x, y) {
+        if (!current || !external || external.pointerId !== pointerId) return false;
+        const star = starAt(x, y);
+        if (star === external.hover) return true;
+        clearExternalHover();
+        if (star) {
+            star.classList.add("is-external-hover");
+            external.hover = star;
+        }
+        return true;
+    }
+
+    function endExternal(pointerId, x, y) {
+        if (!external || external.pointerId !== pointerId) return false;
+        const star = starAt(x, y);
+        clearExternal();
+        if (!star) return false;
+        star.click();
+        return true;
+    }
+
+    function cancelExternal(pointerId) {
+        if (!external) return false;
+        if (pointerId !== undefined && pointerId !== null && external.pointerId !== pointerId) return false;
+        clearExternal();
+        return true;
+    }
+
+    function focusAnchor(anchor) {
+        if (!anchor || !anchor.isConnected) return;
+        anchor.focus?.({ preventScroll: true });
+    }
+
+    function keyboardOpen(anchor, options) {
+        if (typeof options.keyboard === "boolean") return options.keyboard;
+        try {
+            return Boolean(anchor.matches?.(":focus-visible"));
+        } catch {
+            return false;
+        }
+    }
+
+    function closeSources() {
         if (!current) return;
+        clearExternal();
         const { root, cleanup } = current;
         current = null;
         for (const dispose of cleanup) dispose();
@@ -224,10 +352,27 @@ export function mountRatingPopover(host, ctx) {
         host.classList.remove("is-rating-sources-open");
     }
 
+    function closeSelector() {
+        if (!selector) return;
+        const { root, cleanup } = selector;
+        selector = null;
+        for (const dispose of cleanup) dispose();
+        root.remove();
+    }
+
+    function close(restoreFocus = false) {
+        const anchor = selector?.anchor ?? current?.anchor ?? null;
+        const hadOpen = Boolean(selector || current);
+        closeSelector();
+        closeSources();
+        if (hadOpen && restoreFocus) focusAnchor(anchor);
+    }
+
     function show(anchor, options = {}) {
         if (!anchor) return false;
         const state = app.state;
         if (state.menuOpen || state.dropdownOpen) return false;
+        closeSelector();
         const mode = options.mode === "control" ? "control" : "card";
         let card = options.card ?? null;
         if (!card) {
@@ -245,6 +390,7 @@ export function mountRatingPopover(host, ctx) {
                 current.key = card.key ?? null;
                 current.photoId = card.photo?.id ?? null;
                 current.displayedId = state.displayedId;
+                current.conflictOnly = hasRatingConflict(card);
                 current.axis = options.axis === "vertical" ? "vertical" : "horizontal";
                 current.direction = nextDirection ?? null;
                 current.anchorBox = anchorBox(anchor);
@@ -252,11 +398,11 @@ export function mountRatingPopover(host, ctx) {
                 position();
                 return true;
             }
-            close();
+            closeSources();
         }
 
         const root = el("div", {
-            class: "pv-rating-sources",
+            class: "pv-rating-sources pv-glass",
             role: "group",
             "aria-label": "评分来源",
         });
@@ -272,9 +418,11 @@ export function mountRatingPopover(host, ctx) {
             key: card.key ?? null,
             photoId: card.photo?.id ?? null,
             displayedId: state.displayedId,
+            conflictOnly: hasRatingConflict(card),
             card,
             root,
             body,
+            keyboard: keyboardOpen(anchor, options),
             anchorBox: anchorBox(anchor),
             signature: "",
             cleanup: [],
@@ -289,10 +437,10 @@ export function mountRatingPopover(host, ctx) {
             close();
         };
         const onKey = (event) => {
-            if (event.key !== "Escape") return;
+            if (!current || event.key !== "Escape") return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            close();
+            close(true);
         };
         const onScroll = () => {
             if (!current) return;
@@ -304,19 +452,244 @@ export function mountRatingPopover(host, ctx) {
         const onResize = () => close();
 
         document.addEventListener("pointerdown", onOutside, true);
+        // 合成 click 或键盘激活没有前置 pointerdown 时也按点外处理。
+        document.addEventListener("click", onOutside, true);
         window.addEventListener("keydown", onKey, true);
         window.addEventListener("resize", onResize);
         current.cleanup.push(() => document.removeEventListener("pointerdown", onOutside, true));
+        current.cleanup.push(() => document.removeEventListener("click", onOutside, true));
         current.cleanup.push(() => window.removeEventListener("keydown", onKey, true));
         current.cleanup.push(() => window.removeEventListener("resize", onResize));
         for (const node of host.querySelectorAll(".pv-film-scroll, .pv-control-scroll, .pv-sim-list")) {
             node.addEventListener("scroll", onScroll, { passive: true });
             current.cleanup.push(() => node.removeEventListener("scroll", onScroll));
         }
+        if (current.keyboard) {
+            current.root.querySelector(".pv-rating-source-star")?.focus?.({ preventScroll: true });
+        }
         return true;
     }
 
-    function update(state, regions) {
+    // RATING-04：控制栏冲突入口统一走来源浮窗，方向按当前形态与刘海侧推导。
+    function openFromControl(anchor, options = {}) {
+        return show(anchor, {
+            ...options,
+            mode: "control",
+            direction: options.direction ?? controlRatingPopoverDirection(app.state.layout),
+        });
+    }
+
+    function selectorBounds(anchor) {
+        const safe = app.state.layout?.safe ?? {};
+        const edge = t("popup.ratingSources.edgeMargin");
+        const left = Math.max(0, (safe.left ?? 0) + edge);
+        const top = Math.max(0, (safe.top ?? 0) + edge);
+        const right = Math.min(anchor.hostWidth, anchor.hostWidth - (safe.right ?? 0) - edge);
+        const bottom = Math.min(anchor.hostHeight, anchor.hostHeight - (safe.bottom ?? 0) - edge);
+        return {
+            x: left,
+            y: top,
+            w: Math.max(1, right - left),
+            h: Math.max(1, bottom - top),
+        };
+    }
+
+    function positionSelector() {
+        if (!selector) return;
+        const anchor = anchorBox(selector.anchor);
+        const bounds = selectorBounds(anchor);
+        const horizontal = selector.axis === "horizontal";
+        const availableMain = horizontal ? bounds.w : bounds.h;
+        const sizes = ratingSelectorMetrics(availableMain, t);
+        const width = horizontal ? sizes.main : sizes.cross;
+        const height = horizontal ? sizes.cross : sizes.main;
+        selector.root.style.width = `${width}px`;
+        selector.root.style.height = `${height}px`;
+        selector.root.style.setProperty("--pv-rating-selector-slot", `${sizes.slot}px`);
+        const placed = placeRatingSelector({
+            anchor: { x: anchor.x, y: anchor.y, w: anchor.w, h: anchor.h },
+            bounds,
+            width,
+            height,
+            direction: selector.direction,
+            gap: t("rating.popup.gap"),
+        });
+        selector.root.style.left = `${placed.x}px`;
+        selector.root.style.top = `${placed.y}px`;
+    }
+
+    function selectorValueAt(x, y) {
+        if (!selector) return null;
+        const rect = selector.row.getBoundingClientRect();
+        const horizontal = selector.axis === "horizontal";
+        const size = horizontal ? rect.width : rect.height;
+        const pitch = size / RATING_SELECTOR_COUNT;
+        if (!Number.isFinite(pitch) || pitch <= 0) return null;
+        const main = horizontal ? x : y;
+        const start = horizontal ? rect.left : rect.top;
+        const index = Math.min(RATING_SELECTOR_COUNT - 1, Math.max(0, Math.floor((main - start) / pitch)));
+        return horizontal ? index : RATING_SELECTOR_COUNT - 1 - index;
+    }
+
+    function previewSelector(value) {
+        if (!selector) return;
+        const display = value == null ? selector.currentValue : value;
+        for (const slot of selector.slots) {
+            const rating = Number(slot.dataset.rating);
+            const previewed = value != null && (value === 0 ? rating === 0 : rating > 0 && rating <= value);
+            slot.classList.toggle("is-preview", previewed);
+            if (rating > 0) {
+                slot.classList.toggle("is-on", display >= rating);
+                slot.classList.toggle("is-off", display < rating);
+            }
+        }
+    }
+
+    function commitSelector(value) {
+        if (!selector) return;
+        const photoId = selector.displayedId ?? app.state.displayedId;
+        // RATING-07：非冲突纯星级入口提交后立即关闭，写入在后台完成。
+        close();
+        app.rate(photoId, value);
+    }
+
+    function openSelector(anchor, options = {}) {
+        if (!anchor) return false;
+        const state = app.state;
+        if (state.menuOpen || state.dropdownOpen) return false;
+        const rating = state.toolbar?.rating;
+        if (!rating || rating.visible === false || !rating.enabled || rating.conflict) return false;
+        if (!state.displayedId) return false;
+        close();
+        const direction = options.direction ?? controlRatingPopoverDirection(state.layout);
+        const axis = direction === "left" || direction === "right" ? "vertical" : "horizontal";
+        const root = el("div", {
+            class: "pv-rating-selector pv-glass",
+            role: "dialog",
+            "aria-label": "星级",
+            tabindex: "-1",
+        });
+        root.classList.toggle("is-vertical", axis === "vertical");
+        root.dataset.direction = direction;
+        const row = el("div", {
+            class: "pv-rating-selector-row",
+            role: "group",
+        });
+        const slots = [];
+        for (let value = 0; value < RATING_SELECTOR_COUNT; value += 1) {
+            const on = rating.value >= value;
+            const slot = el("button", {
+                type: "button",
+                class: "pv-rating-selector-slot",
+                "aria-label": value === 0 ? "无星级" : `${value} 星`,
+                "aria-pressed": rating.value === value ? "true" : "false",
+            });
+            slot.dataset.rating = String(value);
+            if (value === 0) {
+                slot.classList.add("is-clear");
+                slot.append(icon("rating.clear", "pv-rating-selector-clear"));
+            } else {
+                slot.classList.add(on ? "is-on" : "is-off");
+                slot.append(
+                    icon("rating.star", "pv-rating-selector-glyph pv-rating-selector-outline"),
+                    icon("rating.starFilled", "pv-rating-selector-glyph pv-rating-selector-solid"),
+                );
+            }
+            slots.push(slot);
+            row.append(slot);
+        }
+        root.append(row);
+        host.append(root);
+        selector = {
+            anchor,
+            root,
+            row,
+            slots,
+            axis,
+            direction,
+            currentValue: rating.value,
+            displayedId: state.displayedId,
+            keyboard: keyboardOpen(anchor, options),
+            anchorBox: anchorBox(anchor),
+            drag: null,
+            cleanup: [],
+        };
+        positionSelector();
+
+        for (const slot of slots) {
+            slot.addEventListener("pointerdown", (event) => {
+                if (!selector || event.button !== 0) return;
+                event.preventDefault();
+                const value = Number(slot.dataset.rating);
+                selector.drag = { pointerId: event.pointerId, value, slot };
+                try {
+                    slot.setPointerCapture?.(event.pointerId);
+                } catch {
+                    // 合成事件没有活动指针，按住拖动仍由同一节点的事件冒泡承担。
+                }
+                previewSelector(value);
+            });
+            slot.addEventListener("click", () => {
+                // 指针点击通常已在 pointerup 提交；这里同时接住键盘激活与合成 click。
+                if (!selector) return;
+                commitSelector(Number(slot.dataset.rating));
+            });
+        }
+
+        // 拖动/松手挂在胶囊上：指针捕获或合成事件冒泡到共同祖先都能命中。
+        root.addEventListener("pointermove", (event) => {
+            if (!selector?.drag || selector.drag.pointerId !== event.pointerId) return;
+            const value = selectorValueAt(event.clientX, event.clientY);
+            if (value == null) return;
+            selector.drag.value = value;
+            previewSelector(value);
+        });
+        root.addEventListener("pointerup", (event) => {
+            if (!selector?.drag || selector.drag.pointerId !== event.pointerId) return;
+            const drag = selector.drag;
+            const value = selectorValueAt(event.clientX, event.clientY) ?? drag.value;
+            selector.drag = null;
+            try {
+                if (drag.slot.hasPointerCapture?.(event.pointerId)) drag.slot.releasePointerCapture(event.pointerId);
+            } catch {
+                // 合成事件没有活动指针捕获。
+            }
+            commitSelector(value);
+        });
+        root.addEventListener("pointercancel", () => {
+            if (!selector) return;
+            selector.drag = null;
+            previewSelector(null);
+        });
+
+        const onOutside = (event) => {
+            if (!selector) return;
+            if (selector.root.contains(event.target)) return;
+            // 点自身入口交给入口的点击切换，避免先关闭再被同一次点击重新打开。
+            if (selector.anchor.contains(event.target)) return;
+            close();
+        };
+        const onKey = (event) => {
+            if (!selector || event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            close(true);
+        };
+        const onResize = () => close();
+        document.addEventListener("pointerdown", onOutside, true);
+        // 点外透传：click 阶段只关闭，不拦截下方控件的激活。
+        document.addEventListener("click", onOutside, true);
+        window.addEventListener("keydown", onKey, true);
+        window.addEventListener("resize", onResize);
+        selector.cleanup.push(() => document.removeEventListener("pointerdown", onOutside, true));
+        selector.cleanup.push(() => document.removeEventListener("click", onOutside, true));
+        selector.cleanup.push(() => window.removeEventListener("keydown", onKey, true));
+        selector.cleanup.push(() => window.removeEventListener("resize", onResize));
+        if (selector.keyboard) slots[0]?.focus?.({ preventScroll: true });
+        return true;
+    }
+
+    function updateSources(state, regions) {
         if (!current) return;
         if (state.menuOpen || state.dropdownOpen) {
             close();
@@ -354,7 +727,7 @@ export function mountRatingPopover(host, ctx) {
             close();
             return;
         }
-        if (!hasRatingConflict(card)) {
+        if (current.conflictOnly && !hasRatingConflict(card)) {
             close();
             return;
         }
@@ -362,13 +735,62 @@ export function mountRatingPopover(host, ctx) {
         position();
     }
 
+    function updateSelector(state, regions) {
+        if (!selector) return;
+        if (state.menuOpen || state.dropdownOpen) {
+            close();
+            return;
+        }
+        const rating = state.toolbar?.rating;
+        if (!rating || rating.visible === false || !rating.enabled || rating.conflict) {
+            close();
+            return;
+        }
+        if (state.displayedId !== selector.displayedId) {
+            close();
+            return;
+        }
+        if (regions && (regions.has("window") || regions.has("panes") || regions.has("layout"))) {
+            close();
+            return;
+        }
+        if (!isVisible(selector.anchor)) {
+            close();
+            return;
+        }
+        const box = anchorBox(selector.anchor);
+        const moved = ["x", "y", "w", "h", "hostWidth", "hostHeight"]
+            .some((key) => Math.abs(box[key] - selector.anchorBox[key]) > 0.5);
+        if (moved) {
+            close();
+            return;
+        }
+        positionSelector();
+    }
+
+    function update(state, regions) {
+        updateSources(state, regions);
+        updateSelector(state, regions);
+    }
+
+    function isOpenFor(anchor) {
+        return Boolean((current && current.anchor === anchor) || (selector && selector.anchor === anchor));
+    }
+
     return {
         open: show,
+        openFromControl,
+        openSelector,
         close,
         update,
         destroy: close,
+        beginExternal,
+        moveExternal,
+        endExternal,
+        cancelExternal,
+        isOpenFor,
         get isOpen() {
-            return current !== null;
+            return current !== null || selector !== null;
         },
     };
 }

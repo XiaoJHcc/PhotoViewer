@@ -26,7 +26,7 @@
     inset: 0;
     z-index: 5;
     pointer-events: none;
-    box-shadow: inset 0 0 0 2px var(--pv-accent);
+    box-shadow: inset 0 0 0 var(--pv-input-focus-ring-width) var(--pv-accent);
 }
 
 /* STATE-01：空态产品名主标题与操作副标题，提示层不挡点击 */
@@ -52,7 +52,6 @@
 
 .pv-photo-hint-title {
     border: 0;
-    border-radius: 4px;
     background: none;
     appearance: none;
     -webkit-appearance: none;
@@ -172,11 +171,10 @@
     justify-content: center;
     border-radius: var(--pv-image-busy-cornerRadius);
     pointer-events: none;
-    font-size: var(--pv-status-toast-fontSize);
-    color: var(--pv-color-status-toast-foreground);
+    font-size: var(--pv-image-busy-fontSize);
+    color: var(--pv-color-text-primary);
     white-space: nowrap;
-    background-color: var(--pv-color-status-toast-background);
-    background-color: color-mix(in srgb, var(--pv-color-status-toast-background) calc(var(--pv-color-status-toast-background-alpha) * 100%), transparent);
+    background-color: color-mix(in srgb, var(--pv-color-image-busy-background) calc(var(--pv-image-busy-surface-opacity) * 100%), transparent);
 }
 
 /* STATE-03：非模态提示条，自动换行，不抢焦点 */
@@ -190,7 +188,7 @@
     border-radius: var(--pv-status-toast-cornerRadius);
     pointer-events: none;
     font-size: var(--pv-status-toast-fontSize);
-    line-height: 16px;
+    line-height: var(--pv-image-hint-detail-lineHeight);
     color: var(--pv-color-status-toast-foreground);
     text-align: center;
     white-space: pre-line;
@@ -209,8 +207,9 @@
     box-sizing: border-box;
     padding: var(--pv-status-toast-paddingY) var(--pv-status-toast-paddingX);
     border-radius: var(--pv-status-toast-cornerRadius);
+    pointer-events: auto;
     font-size: var(--pv-status-toast-fontSize);
-    line-height: 16px;
+    line-height: var(--pv-image-hint-detail-lineHeight);
     color: var(--pv-color-status-toast-foreground);
     background-color: var(--pv-color-status-toast-background);
     background-color: color-mix(in srgb, var(--pv-color-status-toast-background) calc(var(--pv-color-status-toast-background-alpha) * 100%), transparent);
@@ -229,12 +228,21 @@
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
+    color: var(--pv-color-film-card-currentBorder);
     font: inherit;
+    font-weight: 600;
     line-height: inherit;
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
+}
+
+.pv-photo-folder-action:hover {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-photo-folder-action:active {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 /* ANALYSIS-04：悬停细节预览时标出源像素矩形 */

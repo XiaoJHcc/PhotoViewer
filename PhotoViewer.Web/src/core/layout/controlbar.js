@@ -29,6 +29,30 @@ export function compactRatingLength(t) {
     return t("rating.compact.minLength");
 }
 
+/**
+ * 紧凑态星簇的字形中心（RATING-07）：五颗星，冲突时最前加警示三角。
+ * 首末条目中心落在胶囊两端半圆的圆心，其间等距且不超过展开态格宽；胶囊过短时允许叠压。
+ * 横排从左到右、竖排从下到上依次为三角（冲突时）与 1–5 号星。
+ */
+export function compactRatingGlyphCenters(length, conflict, axis, t) {
+    const thickness = t("shell.glass.button.size");
+    const count = conflict ? RATING_COUNT : RATING_COUNT - 1;
+    const step = count > 1
+        ? Math.min(t("rating.control.slot"), Math.max(0, length - thickness) / (count - 1))
+        : 0;
+    const centers = [];
+    for (let value = 0; value < RATING_COUNT; value += 1) {
+        if (value === 0 && !conflict) continue;
+        const item = conflict ? value : value - 1;
+        const offset = (item - (count - 1) / 2) * step;
+        centers.push({
+            value,
+            main: length / 2 + (axis === "vertical" ? -offset : offset),
+        });
+    }
+    return centers;
+}
+
 export function phoneCommandLength(count, t) {
     return count > 0 ? count * t("shell.phone.command.size") : 0;
 }
@@ -265,19 +289,31 @@ export function computePhoneControl(spec, t) {
     const compactMin = compactRatingLength(t);
     const expanded = ratingMainLength(t);
     const pairLength = button * 2;
-    const commandCount = Math.max(0, Math.min(PHONE_COMMAND_LIMIT, requestedCommands));
-    const commandLength = phoneCommandLength(commandCount, t);
+    const requestedCount = Math.max(0, Math.min(PHONE_COMMAND_LIMIT, requestedCommands));
 
     if (orientation === "portrait") {
         const slots = {};
         const showNav = Boolean(showNavigation);
+        const navEnd = showNav ? controlLeft + pairLength : controlLeft;
+        // SHELL-08：右组先保边距，边距与组距不可兼得时钳制到左组末端；实放不下才收可选命令。
+        const portraitCommandX = (length) => {
+            const normal = width - controlRight - length;
+            return normal >= navEnd ? normal : Math.max(normal, navEnd);
+        };
+        const fitsPortrait = (count) => count === 0
+            || portraitCommandX(count * commandSize) + count * commandSize <= width;
+        let commandCount = requestedCount;
+        while (commandCount > 0 && !fitsPortrait(commandCount)) commandCount -= 1;
+        const commandLength = phoneCommandLength(commandCount, t);
         if (showNav) {
             slots.previous = { x: controlLeft, y: 0, w: button, h: button };
             slots.next = { x: controlLeft + button, y: 0, w: button, h: button };
         }
+        const commandX = commandCount > 0
+            ? portraitCommandX(commandLength)
+            : Math.max(controlLeft, width - controlRight);
         if (commandCount > 0) {
             // SHELL-08：可选命令合体靠右，段与段共用一个胶囊；无命令时不留槽位与组距。
-            const commandX = width - controlRight - commandLength;
             const commandY = (button - commandSize) / 2;
             slots.command = { x: commandX, y: commandY, w: commandLength, h: commandSize };
             slots.commandSegments = Array.from({ length: commandCount }, (_, index) => ({
@@ -289,19 +325,20 @@ export function computePhoneControl(spec, t) {
             }));
         }
         const ratingStart = showNav ? controlLeft + pairLength + gap : controlLeft;
-        const rightStart = width - controlRight - commandLength;
+        const rightStart = commandCount > 0 ? commandX : width - controlRight;
         const slotWidth = Math.max(0, rightStart - (commandCount > 0 ? gap : 0) - ratingStart);
         if (showRating) {
             const compact = slotWidth < expanded;
             const visualWidth = compact ? slotWidth : expanded;
+            const slotX = Math.min(ratingStart, rightStart);
             slots.rating = {
-                x: ratingStart,
+                x: slotX,
                 y: 0,
                 w: slotWidth,
                 h: button,
                 compact,
                 visual: {
-                    x: ratingStart + (slotWidth - visualWidth) / 2,
+                    x: slotX + (slotWidth - visualWidth) / 2,
                     y: 0,
                     w: visualWidth,
                     h: button,
@@ -320,6 +357,8 @@ export function computePhoneControl(spec, t) {
     }
 
     const slots = {};
+    const commandCount = requestedCount;
+    const commandLength = phoneCommandLength(commandCount, t);
     const inner = Math.max(0, height - t("toolbar.padding") * 2);
     const groupSpacing = t("toolbar.group.spacing");
     const itemHeight = exifItemHeight(t);

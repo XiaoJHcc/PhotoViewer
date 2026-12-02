@@ -1,4 +1,4 @@
-/* 打开选择器（OPEN-01@web）：模态 sheet 覆盖窗口内容区，深色系统外观。 */
+/* 打开选择器（OPEN-01@web）：模态 sheet 覆盖窗口内容区，沿用产品统一的深色玻璃与列表语言。 */
 .pv-picker {
     position: absolute;
     inset: 0;
@@ -6,29 +6,30 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
+    font-size: var(--pv-dropdown-fontSize);
     color: var(--pv-color-text-primary);
 }
 
 .pv-picker-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--pv-color-picker-backdrop);
 }
 
+/* OPEN-01@web：sheet 材质取共享玻璃配方，方向性描边由 pv-glass 伪元素绘制。 */
 .pv-picker-sheet {
     position: relative;
     display: flex;
+    flex: none;
     flex-direction: column;
-    width: 640px;
-    height: 420px;
-    max-width: calc(100% - 48px);
-    max-height: calc(100% - 48px);
+    box-sizing: border-box;
+    width: var(--pv-picker-window-width);
+    height: var(--pv-picker-window-height);
+    max-width: calc(100% - var(--pv-picker-window-margin) * 2);
+    max-height: calc(100% - var(--pv-picker-window-margin) * 2);
     overflow: hidden;
-    background: #28282a;
-    border: 0.5px solid rgba(255, 255, 255, 0.16);
-    border-radius: 10px;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+    border-radius: var(--pv-picker-window-cornerRadius);
+    --pv-glass-fill: var(--pv-popup-glass-surface);
 }
 
 .pv-picker-title {
@@ -36,50 +37,51 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 38px;
-    font-size: 13px;
+    height: var(--pv-picker-title-height);
+    padding: 0 var(--pv-shell-glass-container-spacing);
+    font-size: var(--pv-dropdown-fontSize);
     font-weight: 600;
-    color: #f2f2f2;
+    color: var(--pv-color-text-primary);
 }
 
 .pv-picker-body {
     flex: 1 1 auto;
     display: flex;
     min-height: 0;
-    border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+    border-top: var(--pv-shell-divider-thickness) solid var(--pv-color-divider);
 }
 
 .pv-picker-sidebar {
     flex: none;
-    width: 184px;
     box-sizing: border-box;
-    padding: 6px;
+    width: var(--pv-picker-sidebar-width);
+    padding: var(--pv-popup-padding);
     overflow-y: auto;
-    background: rgba(0, 0, 0, 0.22);
+    background: color-mix(in srgb, var(--pv-color-viewer-background) 22%, transparent);
     outline: none;
-}
-
-.pv-picker-sidebar:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--pv-accent);
 }
 
 .pv-picker-folder {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 26px;
-    padding: 0 8px;
-    border-radius: 5px;
+    gap: var(--pv-shell-glass-container-spacing);
+    height: var(--pv-picker-folder-row-height);
+    padding: 0 var(--pv-shell-glass-container-spacing);
+    border-radius: var(--pv-menu-web-item-cornerRadius);
     cursor: default;
 }
 
 .pv-picker-folder:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-picker-folder:active {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-picker-folder.is-selected {
-    background: var(--pv-accent);
-    color: #fff;
+    background: var(--pv-color-film-card-currentBorder);
+    color: var(--pv-color-text-primary);
 }
 
 .pv-picker-folder-name {
@@ -91,13 +93,13 @@
 
 .pv-picker-folder-count {
     flex: none;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.45);
+    font-size: var(--pv-tooltip-fontSize);
+    color: var(--pv-color-text-secondary);
     font-variant-numeric: tabular-nums;
 }
 
 .pv-picker-folder.is-selected .pv-picker-folder-count {
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--pv-color-text-primary);
 }
 
 .pv-picker-content {
@@ -105,39 +107,42 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: #1e1e20;
+    background: transparent;
 }
 
 .pv-picker-header {
     flex: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 88px 132px;
-    gap: 8px;
-    padding: 7px 12px;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.45);
-    border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.45fr) minmax(0, 0.675fr);
+    gap: var(--pv-shell-glass-container-spacing);
+    padding: var(--pv-shell-glass-container-spacing) calc(var(--pv-popup-padding) + var(--pv-shell-glass-container-spacing));
+    font-size: var(--pv-tooltip-fontSize);
+    color: var(--pv-color-text-secondary);
+    border-bottom: var(--pv-shell-divider-thickness) solid var(--pv-color-divider);
 }
 
 .pv-picker-list {
     flex: 1 1 auto;
-    padding: 4px 6px;
+    padding: var(--pv-popup-padding);
     overflow-y: auto;
+    background: transparent;
     outline: none;
 }
 
+.pv-picker-sidebar:focus-visible,
 .pv-picker-list:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--pv-accent);
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
 .pv-picker-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 88px 132px;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.45fr) minmax(0, 0.675fr);
+    gap: var(--pv-shell-glass-container-spacing);
     align-items: center;
-    height: 24px;
-    padding: 0 6px;
-    border-radius: 4px;
+    height: var(--pv-picker-row-height);
+    padding: 0 var(--pv-shell-glass-container-spacing);
+    border-radius: var(--pv-menu-web-item-cornerRadius);
     white-space: nowrap;
     cursor: default;
 }
@@ -148,101 +153,105 @@
 }
 
 .pv-picker-row:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-picker-row:active {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-picker-row.is-selected {
-    background: var(--pv-accent);
-    color: #fff;
+    background: var(--pv-color-film-card-currentBorder);
+    color: var(--pv-color-text-primary);
 }
 
 .pv-picker-row.is-disabled {
-    color: rgba(255, 255, 255, 0.28);
+    color: var(--pv-color-menu-foreground-disabled);
 }
 
-.pv-picker-row.is-disabled:hover {
+.pv-picker-row.is-disabled:hover,
+.pv-picker-row.is-disabled:active {
     background: transparent;
 }
 
 .pv-picker-size,
 .pv-picker-date {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.55);
+    font-size: var(--pv-tooltip-fontSize);
+    color: var(--pv-color-text-secondary);
     font-variant-numeric: tabular-nums;
 }
 
 .pv-picker-row.is-selected .pv-picker-size,
 .pv-picker-row.is-selected .pv-picker-date {
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--pv-color-text-primary);
 }
 
 .pv-picker-row.is-disabled .pv-picker-size,
 .pv-picker-row.is-disabled .pv-picker-date {
-    color: rgba(255, 255, 255, 0.22);
+    color: var(--pv-color-menu-foreground-disabled);
 }
 
 .pv-picker-footer {
     flex: none;
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 12px;
-    border-top: 0.5px solid rgba(255, 255, 255, 0.08);
-    background: rgba(0, 0, 0, 0.12);
+    gap: var(--pv-shell-glass-container-spacing);
+    padding: var(--pv-shell-glass-container-spacing) calc(var(--pv-popup-padding) + var(--pv-shell-glass-container-spacing));
+    border-top: var(--pv-shell-divider-thickness) solid var(--pv-color-divider);
+    background: color-mix(in srgb, var(--pv-color-viewer-background) 12%, transparent);
 }
 
 .pv-picker-button {
-    min-width: 78px;
-    height: 28px;
-    padding: 0 14px;
-    border: 0.5px solid rgba(255, 255, 255, 0.18);
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.12);
-    color: #f2f2f2;
+    --pv-glass-fill: var(--pv-button-material);
+    position: relative;
+    box-sizing: border-box;
+    min-width: var(--pv-picker-button-minWidth);
+    height: var(--pv-picker-button-height);
+    margin: 0;
+    padding: 0 var(--pv-menu-item-paddingX);
+    border: 0;
+    border-radius: var(--pv-picker-button-cornerRadius);
+    background: var(--pv-glass-fill);
+    color: var(--pv-color-text-primary);
     font-family: inherit;
-    font-size: 13px;
+    font-size: inherit;
     cursor: default;
+    appearance: none;
+    -webkit-appearance: none;
+    isolation: isolate;
 }
 
-.pv-picker-button:hover {
-    background: rgba(255, 255, 255, 0.18);
+.pv-picker-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-picker-button:hover:not(:disabled)::after {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-picker-button:active:not(:disabled)::after {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-picker-button.is-primary {
-    border-color: transparent;
-    background: var(--pv-accent);
-    color: #fff;
+    --pv-glass-fill: color-mix(in srgb, var(--pv-color-focus-ring) 55%, transparent);
+    color: var(--pv-color-text-primary);
 }
 
-.pv-picker-button.is-primary:hover {
-    background: #2b96ff;
+.pv-picker-button:disabled,
+.pv-picker-button.is-primary:disabled {
+    --pv-glass-fill: var(--pv-button-material);
+    background: var(--pv-glass-fill);
+    color: var(--pv-color-menu-foreground-disabled);
 }
 
-.pv-picker-button:disabled {
-    opacity: 0.4;
-}
-
-.pv-picker-button:disabled:hover {
-    background: rgba(255, 255, 255, 0.12);
-}
-
-.pv-picker-button.is-primary:disabled:hover {
-    background: var(--pv-accent);
-}
-
-.pv-picker-sidebar::-webkit-scrollbar,
-.pv-picker-list::-webkit-scrollbar {
-    width: 10px;
-}
-
-.pv-picker-sidebar::-webkit-scrollbar-track,
-.pv-picker-list::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.pv-picker-sidebar::-webkit-scrollbar-thumb,
-.pv-picker-list::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.2) padding-box;
+.pv-picker-button:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: 0;
 }

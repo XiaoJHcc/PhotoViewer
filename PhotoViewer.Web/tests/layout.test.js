@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createTokens } from "../src/core/tokens.js";
 import { computeLayout, approximateTextWidth } from "../src/core/layout/index.js";
 import { resolveScreenForm, normalizeSafeArea, COMPACT_WIDTH } from "../src/core/layout/form.js";
-import { computeControlBar, groupMainLength, ratingMainLength } from "../src/core/layout/controlbar.js";
+import { computeControlBar, groupMainLength, ratingMainLength, compactRatingGlyphCenters } from "../src/core/layout/controlbar.js";
 import { analysisTileSize, analysisCrossSize, analysisGeometry } from "../src/core/layout/analysis.js";
 import { columnSimilarity, rowSimilarityWidth, rowSimilarityHeight } from "../src/core/layout/similarity.js";
 import { filmContentLength, filmItemFrame, filmCenterOffset } from "../src/core/layout/film.js";
@@ -11,6 +11,8 @@ import { cardFrames, smallBadgeFrame } from "../src/core/layout/card.js";
 import {
     controlRatingPopoverDirection,
     placeRatingSources,
+    placeRatingSelector,
+    ratingSelectorMetrics,
     ratingSourcesHeight,
     ratingSourcesMetrics,
     resolveRatingSourcesDirection,
@@ -271,7 +273,7 @@ test("SIM-07：行布局按大档卡片与停靠区切宽，列布局加外边�
         dockTexts: ["12 组提取失败，可再次尝试"],
         measureText: approximateTextWidth,
     }, t);
-    const expectedDock = Math.max(t("sim.action.width"), approximateTextWidth("12 组提取失败，可再次尝试", 11)) + 6;
+    const expectedDock = Math.max(t("sim.action.width"), approximateTextWidth("12 组提取失败，可再次尝试", t("sim.dock.fontSize"))) + 6;
     assert.equal(wideText.dockWidth, expectedDock);
     const capped = rowSimilarityWidth({ availableWidth: 600, itemCount: 8 }, t);
     assert.equal(capped.maxWidth, 300);
@@ -568,11 +570,11 @@ test("FILM-02/05：大档内容长度、卡片节点与小档几何", () => {
 
 test("RATING-04：来源浮窗宽度、条目高度与内边距由令牌推导", () => {
     const metrics = ratingSourcesMetrics(t);
-    assert.equal(metrics.starSize, 36);
-    assert.equal(metrics.entryWidth, 232);
-    assert.equal(metrics.contentWidth, 240);
-    assert.equal(metrics.shortEntryHeight, 74);
-    assert.equal(ratingSourcesHeight(t, [false, false]), 164);
+    assert.equal(metrics.starSize, 30);
+    assert.equal(metrics.entryWidth, 196);
+    assert.equal(metrics.contentWidth, 204);
+    assert.equal(metrics.shortEntryHeight, 68);
+    assert.equal(ratingSourcesHeight(t, [false, false]), 152);
 });
 
 test("RATING-04：卡片默认向下、空间不足向上；控制栏横向上、竖向左", () => {
@@ -789,4 +791,90 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     assert.deepEqual(measured.filter.controls.order, { x: measuredStart + 108, y: 10, w: 87, h: 28 });
     assert.deepEqual(measured.filter.controls.rating, { x: measuredStart + 203, y: 10, w: 100, h: 28 });
     assert.deepEqual(measured.filter.toggle, { x: measuredStart + measuredWidth + gap, y: 10, w: 90, h: 28 });
+});
+
+test("RATING-04：来源浮窗按 edgeMargin 8 夹取，极小宿主退让不产生反转区间", () => {
+    const host = { width: 1200, height: 850 };
+    const anchor = { x: 1100, y: 300, w: 30, h: 30 };
+    assert.deepEqual(placeRatingSources({
+        anchor, host, width: 204, height: 152, direction: "right", gap: 12, edgeMargin: 8,
+    }), { x: 988, y: 239 });
+    assert.deepEqual(placeRatingSources({
+        anchor: { x: 10, y: 300, w: 30, h: 30 },
+        host, width: 204, height: 152, direction: "left", gap: 12, edgeMargin: 8,
+    }), { x: 8, y: 239 });
+    // 宿主比浮窗还小时可移动范围为零，贴边余量退化为 0，仍返回有限非负坐标。
+    assert.deepEqual(placeRatingSources({
+        anchor: { x: 20, y: 10, w: 30, h: 30 },
+        host: { width: 100, height: 80 },
+        width: 204, height: 152, direction: "up", gap: 12, edgeMargin: 8,
+    }), { x: 0, y: 0 });
+});
+
+test("RATING-07：星级选择器六格按可用主轴收窄，面板整体夹进安全边界", () => {
+    const wide = ratingSelectorMetrics(390, t);
+    assert.deepEqual(wide, { slot: 44, chrome: 24, main: 288, cross: 68 });
+    assert.deepEqual(ratingSelectorMetrics(240, t), { slot: 36, chrome: 24, main: 240, cross: 60 });
+    assert.deepEqual(ratingSelectorMetrics(200, t), { slot: 29, chrome: 24, main: 198, cross: 53 });
+    assert.deepEqual(ratingSelectorMetrics(100, t), { slot: 28, chrome: 24, main: 192, cross: 52 });
+
+    const bounds = { x: 8, y: 8, w: 374, h: 828 };
+    assert.deepEqual(placeRatingSelector({
+        anchor: { x: 180, y: 790, w: 44, h: 44 },
+        bounds, width: wide.main, height: wide.cross, direction: "up", gap: t("rating.popup.gap"),
+    }), { x: 58, y: 714 });
+    assert.deepEqual(placeRatingSelector({
+        anchor: { x: 180, y: 10, w: 44, h: 44 },
+        bounds, width: wide.main, height: wide.cross, direction: "down", gap: t("rating.popup.gap"),
+    }), { x: 58, y: 62 });
+    assert.deepEqual(placeRatingSelector({
+        anchor: { x: 10, y: 400, w: 44, h: 44 },
+        bounds, width: wide.main, height: wide.cross, direction: "left", gap: t("rating.popup.gap"),
+    }), { x: 8, y: 388 });
+});
+
+test("RATING-07：紧凑星簇首末落在胶囊半圆圆心，步长不超过展开态格宽", () => {
+    assert.deepEqual(compactRatingGlyphCenters(64, false, "horizontal", t), [
+        { value: 1, main: 22 }, { value: 2, main: 27 }, { value: 3, main: 32 },
+        { value: 4, main: 37 }, { value: 5, main: 42 },
+    ]);
+    assert.deepEqual(compactRatingGlyphCenters(64, true, "horizontal", t), [
+        { value: 0, main: 22 }, { value: 1, main: 26 }, { value: 2, main: 30 },
+        { value: 3, main: 34 }, { value: 4, main: 38 }, { value: 5, main: 42 },
+    ]);
+    // 展开长度 224：步长封顶 rating.control.slot（36），首末距端点半圆圆心 22。
+    assert.deepEqual(compactRatingGlyphCenters(224, false, "horizontal", t), [
+        { value: 1, main: 40 }, { value: 2, main: 76 }, { value: 3, main: 112 },
+        { value: 4, main: 148 }, { value: 5, main: 184 },
+    ]);
+    // 竖排 5 在上、1 在下。
+    assert.deepEqual(compactRatingGlyphCenters(224, false, "vertical", t), [
+        { value: 1, main: 184 }, { value: 2, main: 148 }, { value: 3, main: 112 },
+        { value: 4, main: 76 }, { value: 5, main: 40 },
+    ]);
+});
+
+test("SHELL-08/09：240×420 竖屏与 480×260 横屏无负宽，适应区不小于 1", () => {
+    const walk = (node, path, offenders) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+            node.forEach((value, index) => walk(value, `${path}[${index}]`, offenders));
+            return;
+        }
+        for (const [key, value] of Object.entries(node)) {
+            if ((key === "w" || key === "h") && typeof value === "number" && value < 0) {
+                offenders.push(`${path}.${key}=${value}`);
+            } else if (value && typeof value === "object") {
+                walk(value, `${path}.${key}`, offenders);
+            }
+        }
+    };
+    for (const [width, height] of [[240, 420], [480, 260]]) {
+        const result = layout({ width, height, layoutMode: "phone" });
+        assert.ok(result.panes.fitRect.w >= 1 && result.panes.fitRect.h >= 1,
+            `${width}×${height} 适应区 ${result.panes.fitRect.w}×${result.panes.fitRect.h}`);
+        const offenders = [];
+        walk(result, "layout", offenders);
+        assert.deepEqual(offenders, [], `${width}×${height} 出现负宽高：${offenders.join("、")}`);
+    }
 });

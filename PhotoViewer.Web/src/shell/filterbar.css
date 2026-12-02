@@ -1,7 +1,6 @@
 /* 筛选入口（FILTER-07/08@web）：桌面行布局三枚 28 高独立玻璃胶囊（排序 / 方向 / 星级），
    列布局与窄宽回退为单胶囊；手机竖屏两个圆按钮、横屏「筛选 / 更多」88 合体。 */
 .pv-filter-layer {
-    --pv-filter-state-inset: 3px;
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -23,9 +22,6 @@
 
 .pv-filter-capsule {
     border-radius: var(--pv-glass-radius);
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     pointer-events: none;
 }
 
@@ -38,7 +34,6 @@
     padding: 0;
     border: 0;
     border-radius: var(--pv-glass-radius);
-    background: transparent;
     color: var(--pv-color-text-primary);
     font-size: 12px;
     line-height: 1;
@@ -48,58 +43,86 @@
     isolation: isolate;
 }
 
-/* 手机竖屏两个圆按钮各自承担玻璃材质；横屏两段共用合体胶囊的材质。 */
+/* 未自带玻璃表面的分段（单胶囊/合体内部）只透出容器材质。 */
+.pv-filter-entry:not(.pv-glass),
+.pv-filter-more:not(.pv-glass) {
+    background: transparent;
+}
+
+/* TOOLBAR-10：手机竖屏两个圆按钮各自承担玻璃材质；横屏两段共用合体胶囊的材质。 */
 .pv-filter-layer.is-portrait .pv-filter-entry,
 .pv-filter-layer.is-portrait .pv-filter-more {
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
+    border-radius: var(--pv-glass-radius);
 }
 
-.pv-filter-layer.is-portrait .pv-filter-entry:hover,
-.pv-filter-layer.is-portrait .pv-filter-more:hover,
-.pv-filter-layer.is-composite .pv-filter-entry:hover,
-.pv-filter-layer.is-composite .pv-filter-more:hover {
-    background-image: linear-gradient(var(--pv-color-menu-item-hover), var(--pv-color-menu-item-hover));
+/* 合体分段只保留外端半圆角，接合边为直角；材质由共用胶囊承担。 */
+.pv-filter-layer.is-composite .pv-filter-entry {
+    border-radius: var(--pv-glass-radius) 0 0 var(--pv-glass-radius);
 }
 
-.pv-filter-layer.is-portrait .pv-filter-entry:active,
-.pv-filter-layer.is-portrait .pv-filter-more:active,
-.pv-filter-layer.is-portrait .pv-filter-entry[aria-expanded="true"],
-.pv-filter-layer.is-portrait .pv-filter-more[aria-expanded="true"],
-.pv-filter-layer.is-composite .pv-filter-entry:active,
-.pv-filter-layer.is-composite .pv-filter-more:active,
-.pv-filter-layer.is-composite .pv-filter-entry[aria-expanded="true"],
-.pv-filter-layer.is-composite .pv-filter-more[aria-expanded="true"] {
-    background-image: linear-gradient(var(--pv-color-menu-item-pressed), var(--pv-color-menu-item-pressed));
+.pv-filter-layer.is-composite .pv-filter-more {
+    border-radius: 0 var(--pv-glass-radius) var(--pv-glass-radius) 0;
 }
 
-/* TOOLBAR-10：桌面单胶囊与三枚按钮的状态层是同心内缩的胶囊形，不改变占位与命中区。 */
-.pv-filter-entry.is-capsule::after,
+/* FILTER-07/08：独立玻璃控件（桌面三枚分段、窄宽与列布局单胶囊、手机竖屏圆钮）的
+   悬停 / 按下 / 展开层占满完整控件形状，不画内缩小方块。 */
+.pv-filter-entry::after,
+.pv-filter-more::after,
 .pv-popup.is-segment::after {
     content: "";
     position: absolute;
-    inset: var(--pv-filter-state-inset);
-    border-radius: calc(var(--pv-glass-radius) - var(--pv-filter-state-inset));
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
     background: transparent;
     pointer-events: none;
 }
 
-.pv-popup.is-segment::after,
-.pv-filter-layer.is-row .pv-filter-entry.is-capsule::after {
-    border-radius: calc(var(--pv-filter-row-height) / 2 - var(--pv-filter-state-inset));
+/* 手机横屏合体：两段各 44×44，状态层按 shell.glass.state.inset 同心内缩为正圆（36×36）。 */
+.pv-filter-layer.is-composite .pv-filter-entry::after,
+.pv-filter-layer.is-composite .pv-filter-more::after {
+    inset: var(--pv-shell-glass-state-inset);
+    border-radius: 999px;
 }
 
-.pv-filter-entry.is-capsule:hover::after,
+/* 合体段焦点环向内缩，避免被合体胶囊外形裁切。 */
+.pv-filter-layer.is-composite .pv-filter-entry:focus-visible,
+.pv-filter-layer.is-composite .pv-filter-more:focus-visible {
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
+.pv-filter-entry:hover::after,
+.pv-filter-more:hover::after,
 .pv-popup.is-segment:hover::after {
     background: var(--pv-color-menu-item-hover);
 }
 
-.pv-filter-entry.is-capsule:active::after,
-.pv-filter-entry.is-capsule[aria-expanded="true"]::after,
+.pv-filter-entry:active::after,
+.pv-filter-more:active::after,
+.pv-filter-entry[aria-expanded="true"]::after,
+.pv-filter-more[aria-expanded="true"]::after,
 .pv-popup.is-segment:active::after,
 .pv-popup.is-segment[aria-expanded="true"]::after {
     background: var(--pv-color-menu-item-pressed);
+}
+
+/* FILTER-08：手机形态存在非「全部」星级条件时，筛选入口取半透系统蓝强调玻璃；
+   竖屏圆钮直接换整枚玻璃底色，横屏合体段填 4pt 内缩正圆。 */
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active {
+    --pv-glass-fill: var(--pv-color-filter-active-background);
+}
+
+.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active::after {
+    background-color: var(--pv-color-filter-active-background);
+}
+
+.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:hover::after {
+    background-image: linear-gradient(var(--pv-color-menu-item-hover), var(--pv-color-menu-item-hover));
+}
+
+.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:active::after,
+.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active[aria-expanded="true"]::after {
+    background-image: linear-gradient(var(--pv-color-menu-item-pressed), var(--pv-color-menu-item-pressed));
 }
 
 .pv-filter-label,
@@ -214,9 +237,6 @@
     padding: 0 var(--pv-dropdown-chevron-rightInset) 0 var(--pv-dropdown-paddingLeft);
     border: 0;
     border-radius: calc(var(--pv-filter-row-height) / 2);
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     color: var(--pv-color-text-primary);
     font-size: var(--pv-dropdown-fontSize);
     line-height: 1;
@@ -243,6 +263,8 @@
 }
 
 .pv-popup-count {
+    position: relative;
+    z-index: 1;
     flex: none;
     margin-left: var(--pv-filter-count-spacing);
     color: var(--pv-color-text-secondary);
@@ -267,34 +289,57 @@
     justify-content: center;
     margin: 0;
     padding: 0 10px;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--pv-glass-radius);
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     color: var(--pv-color-filter-toggle-foreground);
-    font-size: 12px;
+    font-size: var(--pv-filter-toggle-fontSize);
     line-height: 1;
     cursor: default;
     appearance: none;
     -webkit-appearance: none;
+    isolation: isolate;
 }
 
-.pv-filter-toggle:hover {
-    border-color: var(--pv-color-filter-toggle-hover-border);
-    background: var(--pv-color-filter-toggle-hover);
-    color: var(--pv-color-filter-toggle-hover-foreground);
+/* FILTER-06：悬停 / 按下在整枚胶囊上叠状态层，保留白染玻璃与背景模糊；
+   展开态（勾选）改为半透系统蓝强调玻璃，描边亮侧与文字同步切换。 */
+.pv-filter-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-filter-toggle:hover::after {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-filter-toggle:active::after {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-filter-toggle[aria-checked="true"] {
-    border-color: var(--pv-color-filter-toggle-checked-border);
-    background: var(--pv-color-filter-toggle-checked-background);
+    --pv-glass-fill: var(--pv-color-filter-toggle-checked-background);
+    --pv-glass-ring-highlight: var(--pv-color-filter-toggle-checked-border);
     color: var(--pv-color-filter-toggle-checked-foreground);
 }
 
 .pv-filter-toggle[aria-checked="true"]:hover {
-    border-color: var(--pv-color-filter-toggle-checked-hover-border);
-    background: var(--pv-color-filter-toggle-checked-hover-background);
+    --pv-glass-fill: var(--pv-color-filter-toggle-checked-hover-background);
+    --pv-glass-ring-highlight: var(--pv-color-filter-toggle-checked-hover-border);
+    color: var(--pv-color-filter-toggle-checked-hover-foreground);
+}
+
+/* 勾选态悬停 / 按下取强调蓝玻璃自身的加深色，不再叠白色状态层。 */
+.pv-filter-toggle[aria-checked="true"]:hover::after,
+.pv-filter-toggle[aria-checked="true"]:active::after {
+    background: transparent;
+}
+
+.pv-filter-toggle[aria-checked="true"]:active {
+    --pv-glass-fill: var(--pv-color-filter-toggle-checked-pressed-background);
     color: var(--pv-color-filter-toggle-checked-hover-foreground);
 }
 

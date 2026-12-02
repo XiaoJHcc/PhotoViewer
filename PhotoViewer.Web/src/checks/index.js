@@ -7,6 +7,7 @@
  */
 
 import { displayStars, hasRatingConflict, ratingSources, ratingWriteBlockReason, representativeRating } from "../core/rating.js";
+import { formatTakenShort } from "../core/exifformat.js";
 import { createTokens } from "../core/tokens.js";
 import {
     DESKTOP_RATING_MULTI_FILTERS,
@@ -95,6 +96,7 @@ function parseColor(value) {
 }
 
 function cssRule(fragment) {
+    let fallback = null;
     for (const sheet of document.styleSheets) {
         let rules = null;
         try {
@@ -103,10 +105,13 @@ function cssRule(fragment) {
             continue;
         }
         for (const rule of rules) {
-            if (rule.selectorText && rule.selectorText.includes(fragment)) return rule;
+            if (!rule.selectorText) continue;
+            // 先找完整选择器，避免 `:active` 命中带 `::after` 的同名前缀规则。
+            if (rule.selectorText.split(",").some((selector) => selector.trim() === fragment)) return rule;
+            if (fallback === null && rule.selectorText.includes(fragment)) fallback = rule;
         }
     }
-    return null;
+    return fallback;
 }
 
 // 把产品样式里的 :hover / :active 换成临时 class，读一次真实计算值后立即撤掉（仅检查使用）。
@@ -122,10 +127,16 @@ function computedState(node, fragment, { pseudo = null, state = ":hover" } = {})
     const target = pseudo ? getComputedStyle(node, pseudo) : getComputedStyle(node);
     const snapshot = {
         backgroundColor: target.backgroundColor,
+        backgroundImage: target.backgroundImage,
+        color: target.color,
         borderTopColor: getComputedStyle(node).borderTopColor,
         width: target.width,
         height: target.height,
         borderRadius: target.borderTopLeftRadius,
+        outlineColor: target.outlineColor,
+        outlineStyle: target.outlineStyle,
+        outlineWidth: target.outlineWidth,
+        outlineOffset: target.outlineOffset,
     };
     node.classList.remove(marker);
     style.remove();
@@ -138,6 +149,66 @@ function colorMatches(actual, expected, opacity) {
     if (!a || !b) return false;
     return Math.abs(a.r - b.r) <= 1 && Math.abs(a.g - b.g) <= 1
         && Math.abs(a.b - b.b) <= 1 && Math.abs(a.a - (opacity ?? b.a)) <= 0.01;
+}
+
+// 带自身 alpha 的颜色乘表面不透明度后叠在背景上：比较三通道与 b.a × opacity。
+function colorMatchesAlpha(actual, expected, opacity) {
+    const a = parseColor(actual);
+    const b = parseColor(expected);
+    if (!a || !b) return false;
+    return Math.abs(a.r - b.r) <= 1 && Math.abs(a.g - b.g) <= 1
+        && Math.abs(a.b - b.b) <= 1 && Math.abs(a.a - b.a * opacity) <= 0.01;
+}
+
+function cssNumbers(color) {
+    const value = parseColor(color);
+    return value ? `${value.r}, ${value.g}, ${value.b}` : "";
+}
+
+// TOOLBAR-10@web：一层方向性玻璃描边由不参与布局的伪元素绘制，135° 两端亮、中间暗。
+function ringStyle(node, pseudo = "::before") {
+    const style = getComputedStyle(node, pseudo);
+    return {
+        content: style.content,
+        padding: parseFloat(style.paddingTop),
+        radius: style.borderTopLeftRadius,
+        backgroundImage: style.backgroundImage,
+        maskImage: style.maskImage || style.webkitMaskImage || "",
+        maskComposite: style.maskComposite || style.webkitMaskComposite || "",
+    };
+}
+
+function assertGlassRing(h, node, message) {
+    const ring = ringStyle(node);
+    h.assert(ring.content !== "none" && ring.content !== "normal", `${message}缺少玻璃描边伪元素`);
+    h.assert(ring.backgroundImage.includes("135deg") && ring.backgroundImage.includes("linear-gradient"),
+        `${message}描边不是方向性渐变：${ring.backgroundImage}`);
+    h.assert(ring.maskImage.includes("linear-gradient")
+        && (ring.maskComposite.includes("exclude") || ring.maskComposite.includes("xor")),
+    `${message}描边未裁成单层边线：${ring.maskComposite}`);
+    return ring;
+}
+
+// 状态层几何：inset 为四边内缩，radius 为左上圆角；用于区分整控件形状与内缩方块。
+function stateLayer(node, pseudo = "::after") {
+    const style = getComputedStyle(node, pseudo);
+    return {
+        inset: [style.top, style.right, style.bottom, style.left].map((value) => parseFloat(value)),
+        radius: parseFloat(style.borderTopLeftRadius),
+        width: parseFloat(style.width),
+        height: parseFloat(style.height),
+    };
+}
+
+// 整控件形状的状态层（独立圆钮 / 独立胶囊 / 窄宽单行胶囊）：inset 为 0，圆角跟随控件。
+function assertFullShapeState(h, node, message) {
+    const state = stateLayer(node);
+    h.assert(state.inset.every((value) => Math.abs(value) <= 0.5),
+        `${message}状态层未铺满控件：${state.inset}`);
+    const radius = parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    h.assert(Math.abs(state.radius - radius) <= 0.5,
+        `${message}状态层圆角 ${state.radius} ≠ 控件 ${radius}`);
+    return state;
 }
 
 // ?check=all 的执行顺序：先读状态，再做会改变内存数据的提取，最后跑外壳持久化。
@@ -338,6 +409,35 @@ const CHECKS = [
         },
     },
     {
+        id: "FILM-04c",
+        title: "宽列顶部渐糊覆盖筛选带，竖向滚动条从筛选带以下开始",
+        async run(shell, h) {
+            const { app } = shell;
+            app.setLayoutModeOverride("col");
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
+            const film = app.state.layout.film;
+            const blur = h.dom(".pv-film-top-blur");
+            const blurRect = blur.getBoundingClientRect();
+            const scrollRect = h.filmScroller().getBoundingClientRect();
+            h.assert(!blur.hidden, "宽形态列布局缺少顶部渐糊");
+            h.assert(Math.abs(blurRect.top - scrollRect.top) <= 0.5
+                && Math.abs(blurRect.height - film.lead) <= 0.5,
+            `顶部渐糊范围 ${blurRect.top}/${blurRect.height} ≠ 筛选带 ${film.lead}`);
+            h.assert(getComputedStyle(blur).backdropFilter === `blur(${shell.t("film.topEdgeBlur.radius")}px)`,
+                `顶部模糊 ${getComputedStyle(blur).backdropFilter}`);
+            h.assert(getComputedStyle(blur).pointerEvents === "none", "顶部渐糊拦截命中");
+            const trackRect = h.dom(".pv-film-scrollbar").getBoundingClientRect();
+            h.assert(trackRect.top >= scrollRect.top + film.lead - 0.5,
+                `滚动条顶端穿入筛选带：${trackRect.top} < ${scrollRect.top + film.lead}`);
+
+            app.setLayoutModeOverride("row");
+            await h.tick(120);
+            h.assert(blur.hidden, "行布局仍显示列布局顶部渐糊");
+            app.setLayoutModeOverride("auto");
+        },
+    },
+    {
         id: "FILM-05",
         title: "当前项高亮跟随锚点；已缓存细边；抖动徽标只在 shake=true",
         async run(shell, h) {
@@ -383,6 +483,8 @@ const CHECKS = [
             const placeholder = styleCard.querySelector(".pv-card-placeholder");
             h.assert(placeholder !== null, "缩略图占位字形未渲染");
             h.assert(placeholder.hidden === true, "缩略图就绪后仍显示占位字形");
+            // FILM-05：卡片星沿用 Mac 无悬停反馈，不为 Web 另加状态。
+            h.assert(cssRule(".pv-card-star:hover") === null, "卡片星新增了悬停样式");
         },
     },
     {
@@ -413,7 +515,7 @@ const CHECKS = [
             h.assert(fluentFontLoaded("fluent-pv-filled"), "Fluent Filled 字体未实际加载");
             h.assert(colorMatches(getComputedStyle(star).color, t("color.star.on")), "小档金星颜色不符");
             h.assert(number.textContent === String(displayStars(rated.photo)), "小档角标数字不独立或不符");
-            h.assert(colorMatches(getComputedStyle(number).color, "#FFFFFF"), `小档数字颜色 ${getComputedStyle(number).color}`);
+            h.assert(colorMatches(getComputedStyle(number).color, t("color.film.card.badge.foreground")), `小档数字颜色 ${getComputedStyle(number).color}`);
             h.assert(warning.hidden, "无冲突时仍显示警示三角");
             const badgeRect = badge.getBoundingClientRect();
             const imageRect = node.querySelector(".pv-card-image").getBoundingClientRect();
@@ -438,6 +540,107 @@ const CHECKS = [
                 h.assert(getComputedStyle(conflictWarning).fontFamily === "fluent-pv-filled",
                     `冲突角标警示字体 ${getComputedStyle(conflictWarning).fontFamily}`);
                 h.assert(fluentFontLoaded("fluent-pv-filled"), "冲突角标 Fluent Filled 字体未实际加载");
+            }
+        },
+    },
+    {
+        id: "FILM-05d",
+        title: "缩略图在途显示 16 点加载指示，失败退回占位字形，减少动态效果时静止",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            const slow = typeof shell.decoder?.setLatencyMultiplier === "function";
+            if (slow) shell.decoder.setLatencyMultiplier(8);
+            try {
+                app.openFolder("night");
+                await h.tick(120);
+                const card = h.dom(".pv-film-scroll .pv-card");
+                const spinner = card.querySelector(".pv-card-loading");
+                const placeholder = card.querySelector(".pv-card-placeholder");
+                h.assert(spinner !== null, "未就绪卡片缺少加载指示");
+                h.assert(placeholder !== null, "卡片缺少占位字形");
+                h.assert(spinner.hidden === false, "缩略图在途仍未显示加载指示");
+                h.assert(placeholder.hidden === true, "加载中仍显示失败占位字形");
+                const style = getComputedStyle(spinner);
+                h.assert(style.width === `${t("film.card.loading.size")}px`
+                    && style.height === `${t("film.card.loading.size")}px`,
+                `加载指示尺寸 ${style.width}×${style.height}`);
+                h.assert(style.borderTopWidth === `${t("film.card.loading.thickness")}px`,
+                    `加载指示线宽 ${style.borderTopWidth}`);
+                h.assert(colorMatches(style.borderTopColor, t("color.text.secondary")),
+                    `加载指示颜色 ${style.borderTopColor}`);
+                h.assert(style.animationName === "none", "减少动态效果时加载指示仍在旋转");
+                shell.setReducedMotion(false);
+                await h.tick(20);
+                h.assert(getComputedStyle(spinner).animationName.includes("pv-card-spin"),
+                    `加载指示未旋转：${getComputedStyle(spinner).animationName}`);
+                shell.setReducedMotion(true);
+                await h.tick(20);
+                await h.until(() => spinner.hidden === true, 8000);
+                h.assert(placeholder.hidden === true, "缩略图就绪后仍显示占位字形");
+            } finally {
+                if (slow) shell.decoder.setLatencyMultiplier(1);
+                shell.setReducedMotion(true);
+            }
+
+            app.openFolder("harbor");
+            await h.tick(80);
+            const failedPhoto = app.state.cards.map((entry) => entry.photo)
+                .find((photo) => photo.fault?.decode === "all");
+            h.assert(failedPhoto, "harbor 中找不到解码失败照片");
+            app.openFolder("harbor", { target: failedPhoto.id });
+            await h.tick(120);
+            const node = h.filmCardByKey(h.cardByPhotoId(failedPhoto.id).key);
+            h.assert(node, "解码失败卡片未渲染");
+            const failedPlaceholder = node.querySelector(".pv-card-placeholder");
+            const failedSpinner = node.querySelector(".pv-card-loading");
+            await h.until(() => failedPlaceholder.hidden === false, 5000);
+            h.assert(failedSpinner.hidden === true, "解码失败后仍显示加载指示");
+        },
+    },
+    {
+        id: "FILM-05e",
+        title: "缩略图重请求/目录恢复时保留已绘制表面，只在无表面时清画布显示加载",
+        async run(shell, h) {
+            const { app } = shell;
+            const slow = typeof shell.decoder?.setLatencyMultiplier === "function";
+            if (slow) shell.decoder.setLatencyMultiplier(8);
+            try {
+                const photo = app.state.cards.map((card) => card.photo)
+                    .find((entry) => !entry.fault?.decode && !entry.fault?.write && Number.isFinite(entry.taken));
+                h.assert(photo, "harbor 中找不到可加载缩略图的照片");
+                app.openFolder("harbor", { target: photo.id });
+                await h.tick(80);
+                const node = h.filmCardByKey(h.cardByPhotoId(photo.id).key);
+                h.assert(node, "目标卡片未渲染");
+                const canvas = node.querySelector(".pv-card-image");
+                const spinner = node.querySelector(".pv-card-loading");
+                const placeholder = node.querySelector(".pv-card-placeholder");
+                const painted = () => {
+                    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+                    for (let index = 3; index < data.length; index += 4) {
+                        if (data[index] !== 0) return true;
+                    }
+                    return false;
+                };
+                await h.until(painted, 10000);
+                h.assert(spinner.hidden === true, "缩略图就绪后仍显示加载指示");
+                const surface = canvas.toDataURL();
+
+                // 目录不可用会取消在途请求；恢复后重请求同一条目时必须保留旧图。
+                app.simulateFolderLoss();
+                await h.tick(60);
+                app.openFolder("harbor", { target: photo.id });
+                await h.tick(30);
+                h.assert(painted(), "重请求时已绘制缩略图被清空");
+                h.assert(canvas.toDataURL() === surface, "重请求时旧缩略图未保留");
+                h.assert(spinner.hidden === true, "已有缩略图仍显示加载指示");
+                h.assert(placeholder.hidden === true, "已有缩略图仍显示失败占位字形");
+                await h.until(() => spinner.hidden === true && painted(), 10000);
+                h.assert(app.state.folderAccess.available === true, "目录恢复失败");
+            } finally {
+                if (slow) shell.decoder.setLatencyMultiplier(1);
+                if (!app.state.folderAccess?.available) app.openFolder("harbor");
             }
         },
     },
@@ -553,7 +756,7 @@ const CHECKS = [
             }
 
             // FILTER-07：极端窄宽回退 28 高单行胶囊，条件 + 张数 + 下拉箭头同排。
-            shell.setWindowSize(360, 800);
+            shell.setWindowSize(280, 800);
             await h.tick(100);
             const fallback = app.state.layout.filter;
             h.assert(fallback.kind === "capsule", `窄宽未回退单行胶囊：${fallback.kind}`);
@@ -726,7 +929,7 @@ const CHECKS = [
             h.assert(quickGte3 === app.state.ratingCounts["3"] + app.state.ratingCounts["4"]
                 + app.state.ratingCounts["5"], "三星以上快捷张数不是并集计数");
 
-            // 未就绪：「全部」立即可用，其余快捷项与多选项原地换成流光省略号。
+            // 未就绪：「全部」立即可用，其余快捷项与多选项原地换成 Fluent 三点流光图标。
             const focused = document.activeElement;
             const scrollTop = menu.scrollTop;
             app.setRatingsReady(false);
@@ -742,16 +945,17 @@ const CHECKS = [
             loadingNodes.forEach((node, index) => {
                 const id = loadingIds[index];
                 h.assert(node.classList.contains("is-loading"), `${id} 未就绪未进入加载态`);
-                h.assert(node.textContent === "...", `${id} 未就绪文本 ${node.textContent} ≠ ...`);
-                h.assert(node.getAttribute("aria-hidden") === "true", `${id} 未就绪省略号可被读屏读到`);
+                h.assert(node.querySelector(".pv-menu-count-loading-icon")?.textContent === codepoint("filter.more"),
+                    `${id} 未就绪未显示 Fluent 三点图标`);
+                h.assert(node.getAttribute("aria-hidden") === "true", `${id} 未就绪图标可被读屏读到`);
             });
-            h.assert(getComputedStyle(loadingNodes[0]).animationName === "none", "减弱动态效果下省略号仍在播放流光");
+            h.assert(getComputedStyle(loadingNodes[0]).animationName === "none", "减弱动态效果下三点图标仍在播放流光");
 
             shell.setReducedMotion(false);
             await h.tick(20);
             const animated = getComputedStyle(loadingNodes[0]);
             h.assert(animated.animationName.includes("pv-menu-count-shimmer"),
-                `未就绪省略号没有流光：${animated.animationName}`);
+                `未就绪三点图标没有流光：${animated.animationName}`);
             h.assert(Math.abs(parseFloat(animated.animationDuration) * 1000 - t("motion.menu.countShimmer.duration")) <= 1,
                 `流光周期 ${animated.animationDuration}`);
             shell.setReducedMotion(true);
@@ -785,7 +989,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-06",
-        title: "相似聚类开关与筛选胶囊同一按钮材质，勾选态取既有令牌",
+        title: "相似聚类开关：常态白染玻璃、勾选半透蓝玻璃、整胶囊悬停/按下",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -797,13 +1001,45 @@ const CHECKS = [
             }
             const toggle = h.dom(".pv-filter-toggle");
             const style = () => getComputedStyle(toggle);
-            h.assert(style().backgroundColor !== "rgba(0, 0, 0, 0)", "未勾选底色没有按钮材质");
-            h.assert(style().borderTopWidth === "1px" && colorMatches(style().borderTopColor, "#00000000"),
-                `未勾选常态仍画描边：${style().borderTopColor}`);
-            h.assert(style().backdropFilter !== "none", "相似开关缺少玻璃材质");
+            const blur = `blur(${t("shell.bar.blur.radius")}px)`;
+
+            // FILTER-06：未勾选与筛选胶囊共用白染玻璃，文字取开关前景令牌，描边只有一层方向性玻璃。
+            h.assert(toggle.classList.contains("pv-glass"), "未勾选开关不是共享玻璃材质");
+            h.assert(colorMatches(style().backgroundColor, t("color.toolbar.button.tint"),
+                t("shell.glass.button.tint.opacity")), `未勾选白染底色 ${style().backgroundColor}`);
+            h.assert(colorMatches(style().color, t("color.filter.toggle.foreground")),
+                `未勾选文字色 ${style().color}`);
+            h.assert(style().borderTopWidth === "0px", `玻璃描边不应占用边框：${style().borderTopWidth}`);
+            h.assert(style().backdropFilter === blur, `相似开关模糊 ${style().backdropFilter}`);
             h.assert(style().borderTopLeftRadius === `${t("shell.glass.button.size") / 2}px`,
                 `相似开关圆角 ${style().borderTopLeftRadius}`);
-            h.assert(toggle.getAttribute("aria-checked") === String(Boolean(app.settings.similarityPanelExpanded)), "勾选态与设置不一致");
+            const ring = assertGlassRing(h, toggle, "相似开关");
+            h.assert(ring.padding === t("shell.glass.border.width")
+                && ring.radius === style().borderTopLeftRadius, `相似开关描边几何 ${ring.padding}/${ring.radius}`);
+            h.assert(ring.backgroundImage.includes(cssNumbers(t("color.glass.border.highlight")))
+                && ring.backgroundImage.includes(cssNumbers(t("color.glass.border.shadow"))),
+            `相似开关描边未取亮暗两端：${ring.backgroundImage}`);
+            h.assert(toggle.getAttribute("aria-checked") === String(Boolean(app.settings.similarityPanelExpanded)),
+                "勾选态与设置不一致");
+
+            // 悬停 / 按下在整枚胶囊 ::after 上叠 menu 状态色，保留玻璃模糊与白染底。
+            const idle = assertFullShapeState(h, toggle, "相似开关");
+            h.assert(Math.abs(idle.width - style().width.replace("px", "")) <= 0.5
+                && Math.abs(idle.height - style().height.replace("px", "")) <= 0.5,
+            `相似开关状态层未覆盖整胶囊：${idle.width}×${idle.height}`);
+            const hover = computedState(toggle, ".pv-filter-toggle:hover", { pseudo: "::after" });
+            h.assert(hover !== null && colorMatches(hover.backgroundColor, t("color.menu.item.hover")),
+                `未勾选悬停底色 ${hover?.backgroundColor}`);
+            h.assert(hover?.borderRadius === style().borderTopLeftRadius,
+                `悬停状态层不是整胶囊：${hover?.borderRadius}`);
+            const pressed = computedState(toggle, ".pv-filter-toggle:active", { pseudo: "::after", state: ":active" });
+            h.assert(pressed !== null && colorMatches(pressed.backgroundColor, t("color.menu.item.pressed")),
+                `未勾选按下底色 ${pressed?.backgroundColor}`);
+            h.assert(style().backdropFilter === blur
+                && colorMatches(style().backgroundColor, t("color.toolbar.button.tint"), t("shell.glass.button.tint.opacity")),
+            "悬停/按下切成了不透明黑底或丢失玻璃模糊");
+
+            // 勾选态：半透系统蓝玻璃 + 纯白文字 + 蓝色亮侧描边。
             h.click(toggle);
             await h.tick(80);
             h.assert(app.settings.similarityPanelExpanded === true, "点击未勾选相似聚类");
@@ -811,9 +1047,32 @@ const CHECKS = [
                 `勾选态底色 ${style().backgroundColor}`);
             h.assert(colorMatches(style().color, t("color.filter.toggle.checked.foreground")),
                 `勾选态文字色 ${style().color}`);
-            h.assert(colorMatches(style().borderTopColor, t("color.filter.toggle.checked.border")),
-                `勾选态描边 ${style().borderTopColor}`);
+            h.assert(style().backdropFilter === blur, `勾选态丢失背景模糊：${style().backdropFilter}`);
+            h.assert(style().borderTopWidth === "0px", `勾选态出现第二层描边：${style().borderTopWidth}`);
+            const checkedRing = assertGlassRing(h, toggle, "勾选态相似开关");
+            h.assert(checkedRing.backgroundImage.includes(cssNumbers(t("color.filter.toggle.checked.border"))),
+                `勾选态描边亮侧 ${checkedRing.backgroundImage}`);
             h.assert(toggle.getAttribute("aria-checked") === "true", "勾选态未更新为 true");
+            assertFullShapeState(h, toggle, "勾选态相似开关");
+
+            const checkedHover = computedState(toggle, '.pv-filter-toggle[aria-checked="true"]:hover');
+            h.assert(checkedHover !== null
+                && colorMatches(checkedHover.backgroundColor, t("color.filter.toggle.checked.hover.background")),
+            `勾选悬停底色 ${checkedHover?.backgroundColor}`);
+            h.assert(checkedHover !== null
+                && colorMatches(checkedHover.color, t("color.filter.toggle.checked.hover.foreground")),
+            `勾选悬停文字色 ${checkedHover?.color}`);
+            const checkedHoverLayer = computedState(toggle, '.pv-filter-toggle[aria-checked="true"]:hover',
+                { pseudo: "::after" });
+            h.assert(checkedHoverLayer?.backgroundColor === "rgba(0, 0, 0, 0)",
+                `勾选悬停叠了白色状态层：${checkedHoverLayer?.backgroundColor}`);
+            const checkedPressed = computedState(toggle, '.pv-filter-toggle[aria-checked="true"]:active',
+                { state: ":active" });
+            h.assert(checkedPressed !== null
+                && colorMatches(checkedPressed.backgroundColor, t("color.filter.toggle.checked.pressed.background")),
+            `勾选按下底色 ${checkedPressed?.backgroundColor}`);
+            h.assert(style().backdropFilter === blur, "勾选悬停/按下丢失背景模糊");
+
             h.click(toggle);
             await h.tick(80);
             h.assert(app.settings.similarityPanelExpanded === false, "再次点击未取消相似聚类");
@@ -821,15 +1080,20 @@ const CHECKS = [
     },
     {
         id: "FILTER-08",
-        title: "筛选胶囊 / 三枚按钮外观与弹层：按钮材质、胶囊形状态层、贴入口下方居中、当前项画勾",
+        title: "筛选胶囊 / 三枚按钮外观与弹层：共享玻璃、内缩圆角状态层、入口左缘对齐 + 组间距、当前项画勾",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
+            const gap = t("shell.glass.group.gap");
             const capsule = h.dom(".pv-filter-capsule");
             const capsuleStyle = getComputedStyle(capsule);
-            h.assert(capsuleStyle.backdropFilter !== "none", "筛选胶囊缺少 backdrop-filter");
+            h.assert(capsuleStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `筛选胶囊模糊 ${capsuleStyle.backdropFilter}`);
+            h.assert(capsuleStyle.borderTopWidth === "0px", `筛选胶囊描边占用边框：${capsuleStyle.borderTopWidth}`);
             h.assert(capsuleStyle.borderTopLeftRadius === `${t("shell.glass.button.size") / 2}px`,
                 `筛选胶囊圆角 ${capsuleStyle.borderTopLeftRadius}`);
+            const capsuleRing = assertGlassRing(h, capsule, "筛选胶囊");
+            h.assert(capsuleRing.padding === t("shell.glass.border.width"), `筛选胶囊描边宽 ${capsuleRing.padding}`);
             const entry = h.dom(".pv-filter-entry");
             h.assert(getComputedStyle(entry).backgroundColor === "rgba(0, 0, 0, 0)", "单胶囊按钮重复铺底");
             h.assert(getComputedStyle(entry).borderTopWidth === "0px", "单胶囊按钮常态画描边");
@@ -837,12 +1101,15 @@ const CHECKS = [
                 `筛选胶囊材质 ${capsuleStyle.backgroundColor} 与命令按钮不同`);
             const entryRect = entry.getBoundingClientRect();
             const entryState = getComputedStyle(entry, "::after");
-            const stateInset = parseFloat(entryState.top);
-            h.assert(Math.abs(parseFloat(entryState.borderTopLeftRadius) - (t("shell.glass.button.size") / 2 - stateInset)) <= 0.5
-                && Math.abs(entryRect.height - 2 * stateInset - 2 * parseFloat(entryState.borderTopLeftRadius)) <= 0.5,
-                `单胶囊状态层不是同心胶囊形：圆角 ${entryState.borderTopLeftRadius}、内缩 ${entryState.top}`);
-            const entryHover = computedState(entry, ".pv-filter-entry.is-capsule:hover", { pseudo: "::after" });
-            const entryPressed = computedState(entry, ".pv-filter-entry.is-capsule:active", { pseudo: "::after", state: ":active" });
+            // FILTER-08：独立单胶囊的悬停/按下/展开层铺满整个胶囊，不内缩成方块。
+            h.assert(parseFloat(entryState.top) === 0 && parseFloat(entryState.left) === 0
+                && parseFloat(entryState.right) === 0 && parseFloat(entryState.bottom) === 0,
+            `单胶囊状态层未铺满：${entryState.top}/${entryState.right}/${entryState.bottom}/${entryState.left}`);
+            h.assert(Math.abs(parseFloat(entryState.borderTopLeftRadius) - parseFloat(capsuleStyle.borderTopLeftRadius)) <= 0.5
+                && Math.abs(entryRect.height - parseFloat(entryState.height)) <= 0.5,
+            `单胶囊状态层未取整胶囊形状：圆角 ${entryState.borderTopLeftRadius}、高 ${entryState.height}`);
+            const entryHover = computedState(entry, ".pv-filter-entry:hover", { pseudo: "::after" });
+            const entryPressed = computedState(entry, ".pv-filter-entry:active", { pseudo: "::after", state: ":active" });
             h.assert(entryHover !== null && colorMatches(entryHover.backgroundColor, t("color.menu.item.hover")),
                 `单胶囊悬停 ${entryHover?.backgroundColor}`);
             h.assert(entryPressed !== null && colorMatches(entryPressed.backgroundColor, t("color.menu.item.pressed")),
@@ -888,24 +1155,51 @@ const CHECKS = [
             let menu = h.menu();
             let menuRect = menu.getBoundingClientRect();
             const menuStyle = getComputedStyle(menu);
+            const surface = h.dom(".pv-menu-surface");
+            const surfaceStyle = getComputedStyle(surface);
             const hostRect = h.dom(".pv-window").getBoundingClientRect();
-            let expectedLeft = Math.min(Math.max(4, rect.left + rect.width / 2 - menuRect.width / 2), hostRect.width - menuRect.width - 4);
+            const hostLeft = hostRect.left;
+            let expectedLeft = Math.min(Math.max(hostLeft + 4, rect.left), hostLeft + hostRect.width - menuRect.width - 4);
             h.assert(Math.abs(menuRect.left - expectedLeft) <= 1,
-                `弹层未以单胶囊水平居中并夹在窗口内：${menuRect.left} ≠ ${expectedLeft}`);
-            h.assert(menuRect.top >= rect.bottom - 1, `弹层覆盖入口：top ${menuRect.top} < 入口底 ${rect.bottom}`);
-            h.assert(menuRect.top - rect.bottom <= 1, `弹层未贴在入口正下方：间隙 ${menuRect.top - rect.bottom}`);
+                `弹层未与单胶囊左缘对齐并夹在窗口内：${menuRect.left} ≠ ${expectedLeft}`);
+            h.assert(Math.abs(menuRect.top - (rect.bottom + gap)) <= 1,
+                `弹层未在入口下方留 ${gap}：间隙 ${menuRect.top - rect.bottom}`);
             h.assert(menuRect.width >= rect.width - 0.5, `弹层最小宽不足：${menuRect.width} < ${rect.width}`);
-            h.assert(colorMatches(menuStyle.backgroundColor, t("color.popup.background")), `弹层底色 ${menuStyle.backgroundColor}`);
-            h.assert(colorMatches(menuStyle.borderTopColor, t("color.popup.border")), `弹层描边 ${menuStyle.borderTopColor}`);
-            h.assert(menuStyle.boxShadow === "none", `弹层仍有阴影：${menuStyle.boxShadow}`);
-            h.assert(menuStyle.borderTopLeftRadius === `${t("popup.cornerRadius")}px`, `弹层圆角 ${menuStyle.borderTopLeftRadius}`);
+            h.assert(colorMatches(surfaceStyle.backgroundColor, t("color.popup.background"), t("popup.glass.web.surface.opacity")),
+                `弹层底色 ${surfaceStyle.backgroundColor}`);
+            h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `弹层模糊 ${surfaceStyle.backdropFilter}`);
+            h.assert(surfaceStyle.borderTopWidth === "0px", `弹层描边占用边框：${surfaceStyle.borderTopWidth}`);
+            h.assert(surfaceStyle.boxShadow === "none", `弹层仍有阴影：${surfaceStyle.boxShadow}`);
+            h.assert(surfaceStyle.borderTopLeftRadius === `${t("popup.glass.web.cornerRadius")}px`,
+                `弹层圆角 ${surfaceStyle.borderTopLeftRadius}`);
+            assertGlassRing(h, surface, "下拉弹层");
 
             const items = h.domAll(".pv-menu .pv-menu-item");
             const selected = items.find((node) => node.getAttribute("aria-checked") === "true");
             h.assert(selected !== undefined, "下拉没有当前项");
+            h.assert(menuStyle.minWidth === "0px", `下拉仍继承右键菜单最小宽：${menuStyle.minWidth}`);
             h.assert(menuStyle.fontSize === `${t("dropdown.fontSize")}px`, `下拉字号 ${menuStyle.fontSize}`);
             const itemStyle = getComputedStyle(selected);
             h.assert(itemStyle.paddingLeft === `${t("dropdown.item.paddingX")}px`, "下拉项左内边距不符");
+            // FILTER-08：下拉项与桌面菜单同为 26 高、13pt 正文。
+            h.assert(Math.round(selected.getBoundingClientRect().height) === t("menu.item.height"),
+                `下拉项高 ${selected.getBoundingClientRect().height} ≠ ${t("menu.item.height")}`);
+            h.assert(menuStyle.fontSize === `${t("menu.item.fontSize")}px`,
+                `下拉字号 ${menuStyle.fontSize} ≠ ${t("menu.item.fontSize")}`);
+            const itemState = getComputedStyle(selected, "::after");
+            h.assert(parseFloat(itemState.left) === t("menu.web.item.inset")
+                && parseFloat(itemState.right) === t("menu.web.item.inset"),
+            `下拉项状态层左右内缩 ${itemState.left}/${itemState.right}`);
+            h.assert(itemState.borderTopLeftRadius === `${t("menu.web.item.cornerRadius")}px`,
+                `下拉项状态层圆角 ${itemState.borderTopLeftRadius}`);
+            const separator = menu.querySelector(".pv-menu-sep");
+            h.assert(separator !== null, "下拉菜单缺少分组分隔线");
+            const separatorStyle = getComputedStyle(separator);
+            h.assert(Math.round(separator.getBoundingClientRect().height) === 1,
+                `下拉分隔线厚 ${separator.getBoundingClientRect().height}`);
+            h.assert(colorMatches(separatorStyle.backgroundColor, t("color.menu.separator")),
+                `下拉分隔线色 ${separatorStyle.backgroundColor}`);
             const checkGlyph = codepoint("common.check");
             for (const item of items) {
                 const mark = item.querySelector(".pv-menu-mark");
@@ -913,8 +1207,10 @@ const CHECKS = [
                 h.assert(mark !== null, `下拉项「${item.textContent}」未让出勾选列`);
                 h.assert(mark.textContent === (checked ? checkGlyph : ""), `下拉项「${item.textContent}」勾号与选中态不符`);
                 const expected = item.classList.contains("is-focused") ? t("color.menu.item.hover") : "#00000000";
-                h.assert(colorMatches(getComputedStyle(item).backgroundColor, expected),
-                    `下拉项「${item.textContent}」底色 ${getComputedStyle(item).backgroundColor}，当前项不得整行强调`);
+                h.assert(getComputedStyle(item).backgroundColor === "rgba(0, 0, 0, 0)",
+                    `下拉项「${item.textContent}」仍整行铺底`);
+                h.assert(colorMatches(getComputedStyle(item, "::after").backgroundColor, expected),
+                    `下拉项「${item.textContent}」状态层 ${getComputedStyle(item, "::after").backgroundColor}`);
             }
 
             h.key("Escape");
@@ -936,9 +1232,19 @@ const CHECKS = [
             h.assert(Math.abs(orderSegmentRect.left - sortRect.right - t("shell.glass.group.gap")) <= 1,
                 `按钮间距 ${orderSegmentRect.left - sortRect.right} ≠ ${t("shell.glass.group.gap")}`);
             h.assert(getComputedStyle(sortButton).backgroundColor !== "rgba(0, 0, 0, 0)", "排序按钮缺少按钮材质");
-            h.assert(getComputedStyle(sortButton).backdropFilter !== "none", "排序按钮缺少玻璃材质");
-            h.assert(getComputedStyle(sortButton, "::before").content === "none"
-                && getComputedStyle(orderButton, "::before").content === "none", "按钮之间仍画段间分隔线");
+            h.assert(getComputedStyle(sortButton).backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `排序按钮模糊 ${getComputedStyle(sortButton).backdropFilter}`);
+            assertGlassRing(h, sortButton, "排序按钮");
+            assertGlassRing(h, orderButton, "方向按钮");
+            // FILTER-08：三枚独立分段的状态层同样铺满整枚胶囊（inset 0、整胶囊圆角）。
+            for (const button of [sortButton, orderButton, h.dom('.pv-popup.is-segment[data-group="rating"]')]) {
+                const state = assertFullShapeState(h, button, `${button.dataset.group} 按钮`);
+                h.assert(Math.abs(state.width - button.getBoundingClientRect().width) <= 0.5
+                    && Math.abs(state.height - rowHeight) <= 0.5,
+                `${button.dataset.group} 分段状态层未铺满胶囊：${state.width}×${state.height}`);
+            }
+            h.assert(getComputedStyle(sortButton).borderTopWidth === "0px"
+                && getComputedStyle(orderButton).borderTopWidth === "0px", "按钮用边框绘制描边");
             h.assert(colorMatches(getComputedStyle(orderButton).color, t("color.text.primary")), "按钮文字色不是主文字色");
             for (const button of [sortButton, orderButton]) {
                 const chevron = button.querySelector(".pv-popup-chevron");
@@ -958,6 +1264,7 @@ const CHECKS = [
             h.assert(colorMatches(ratingCount.color, t("color.text.secondary")), `星级按钮张数颜色 ${ratingCount.color}`);
             h.assert(parseFloat(ratingCount.marginLeft) === t("filter.count.spacing"),
                 `星级按钮条件与张数间距 ${ratingCount.marginLeft}`);
+            h.assert(ratingCount.zIndex === "1", `星级按钮张数未抬到状态层之上：z-index ${ratingCount.zIndex}`);
             const ratingAria = ratingButton.getAttribute("aria-label");
             h.assert(ratingAria.includes(ratingFilterLabel(app.state.ratingFilters))
                 && ratingAria.includes(`${app.state.count}张`), `星级按钮读屏名称 ${ratingAria}`);
@@ -975,12 +1282,25 @@ const CHECKS = [
                 "段菜单不是单组单选");
             const orderRect = orderButton.getBoundingClientRect();
             const orderMenuRect = menu.getBoundingClientRect();
-            expectedLeft = Math.min(Math.max(4, orderRect.left + orderRect.width / 2 - orderMenuRect.width / 2),
-                hostRect.width - orderMenuRect.width - 4);
-            h.assert(Math.abs(orderMenuRect.left - expectedLeft) <= 1, "段菜单未以该段水平居中");
-            h.assert(orderMenuRect.top >= orderRect.bottom - 1, "段菜单覆盖入口");
+            const orderExpectedLeft = Math.min(Math.max(hostLeft + 4, orderRect.left),
+                hostLeft + hostRect.width - orderMenuRect.width - 4);
+            h.assert(Math.abs(orderMenuRect.left - orderExpectedLeft) <= 1, "段菜单未与该段左缘对齐");
+            h.assert(Math.abs(orderMenuRect.top - (orderRect.bottom + gap)) <= 1,
+                `段菜单未在入口下方留 ${gap}`);
+            h.assert(getComputedStyle(orderButton).backgroundColor !== "rgba(0, 0, 0, 0)", "展开段丢了玻璃材质");
+            h.assert(colorMatches(getComputedStyle(orderButton, "::after").backgroundColor, t("color.menu.item.pressed")),
+                `展开段未保持按下色：${getComputedStyle(orderButton, "::after").backgroundColor}`);
+            const expandedState = getComputedStyle(orderButton, "::after");
+            h.assert(parseFloat(expandedState.top) === 0 && parseFloat(expandedState.left) === 0
+                && parseFloat(expandedState.right) === 0 && parseFloat(expandedState.bottom) === 0,
+            `展开分段状态层未铺满：${expandedState.top}/${expandedState.right}/${expandedState.bottom}/${expandedState.left}`);
+            h.assert(parseFloat(expandedState.borderTopLeftRadius) === rowHeight / 2,
+                `展开分段状态层圆角 ${expandedState.borderTopLeftRadius}`);
             h.key("Escape");
             await h.tick(40);
+            h.assert(orderButton.getAttribute("aria-expanded") === "false", "收起后展开态未清除");
+            h.assert(getComputedStyle(orderButton, "::after").backgroundColor === "rgba(0, 0, 0, 0)",
+                "收起后仍保留按下底色");
             app.updateSettings({ layoutMode: "auto" });
             await h.tick(80);
         },
@@ -1092,6 +1412,150 @@ const CHECKS = [
         },
     },
     {
+        id: "FILTER-08d",
+        title: "手机合体筛选/更多状态层 4pt 同心内缩全圆角，竖屏圆钮状态层铺满整圆",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            app.updateSettings({ layoutMode: "phone" });
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            await h.tick(120);
+            h.assert(app.state.layout.orientation === "portrait", "竖屏排布未生效");
+            // FILTER-07/08：竖屏筛选是独立 44×44 圆按钮，状态层 inset 0 且与按钮同圆。
+            const portraitEntry = h.dom(".pv-filter-entry");
+            const portraitState = assertFullShapeState(h, portraitEntry, "竖屏筛选圆钮");
+            h.assert(Math.abs(portraitState.width - t("shell.glass.button.size")) <= 0.5
+                && Math.abs(portraitState.height - t("shell.glass.button.size")) <= 0.5,
+            `竖屏筛选状态层 ${portraitState.width}×${portraitState.height}`);
+            h.assert(parseFloat(getComputedStyle(portraitEntry).borderTopLeftRadius)
+                === t("shell.glass.button.size") / 2, "竖屏筛选圆钮不是正圆");
+            const portraitHover = computedState(portraitEntry, ".pv-filter-entry:hover", { pseudo: "::after" });
+            h.assert(portraitHover !== null && colorMatches(portraitHover.backgroundColor, t("color.menu.item.hover")),
+                `竖屏圆钮悬停 ${portraitHover?.backgroundColor}`);
+
+            // 横屏合体：两段各 44×44，状态层按 4pt 同心内缩后取全圆角，形成 36×36 正圆。
+            shell.setWindowSize(844, 390);
+            await h.tick(120);
+            const filter = app.state.layout.filter;
+            h.assert(filter.kind === "composite" && filter.composite.w === 88, `手机横屏筛选不是合体：${filter.kind}`);
+            const entry = h.dom(".pv-filter-entry");
+            const more = h.dom(".pv-filter-more");
+            const inset = t("shell.glass.state.inset");
+            for (const [node, label] of [[entry, "筛选段"], [more, "更多段"]]) {
+                const state = stateLayer(node);
+                h.assert(state.inset.every((value) => Math.abs(value - inset) <= 0.5),
+                    `${label}状态层内缩 ${state.inset} ≠ ${inset}`);
+                h.assert(state.radius === 999, `${label}状态层圆角 ${state.radius} ≠ 999`);
+                h.assert(Math.abs(state.width - (t("shell.glass.button.size") - inset * 2)) <= 0.5
+                    && Math.abs(state.height - (t("shell.glass.button.size") - inset * 2)) <= 0.5,
+                `${label}状态层不是 36×36 正圆：${state.width}×${state.height}`);
+                h.assert(getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)",
+                    `${label}重复铺玻璃底`);
+            }
+            h.assert(parseFloat(getComputedStyle(entry).borderTopLeftRadius) === t("shell.glass.button.size") / 2
+                && parseFloat(getComputedStyle(more).borderTopRightRadius) === t("shell.glass.button.size") / 2,
+            "合体段外端未保留整胶囊圆角");
+            const capsule = h.dom(".pv-filter-capsule");
+            h.assert(getComputedStyle(capsule).backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                "合体胶囊缺少共享模糊");
+            assertGlassRing(h, capsule, "合体胶囊");
+
+            h.click(entry);
+            await h.tick(40);
+            h.assert(entry.getAttribute("aria-expanded") === "true", "筛选段未进入展开态");
+            h.assert(colorMatches(getComputedStyle(entry, "::after").backgroundColor, t("color.menu.item.pressed")),
+                `筛选段展开态不是按下色：${getComputedStyle(entry, "::after").backgroundColor}`);
+            h.key("Escape");
+            await h.tick(40);
+            h.assert(entry.getAttribute("aria-expanded") === "false", "收起后展开态未清除");
+            h.assert(getComputedStyle(entry, "::after").backgroundColor === "rgba(0, 0, 0, 0)",
+                "收起后筛选段仍保留状态底色");
+        },
+    },
+    {
+        id: "FILTER-08e",
+        title: "手机筛选菜单 248 宽大圆角、3 列排序网格 + 9 星 + 2 方向，激活条件改蓝玻璃入口",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            app.updateSettings({ layoutMode: "phone" });
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            await h.tick(120);
+            h.assert(app.state.layout.form === "phone" && app.state.layout.orientation === "portrait",
+                "390×844 未进入手机竖屏");
+            await h.openFilter();
+
+            const surface = h.dom(".pv-menu-surface.is-mobile");
+            const menu = h.dom(".pv-menu.is-mobile");
+            const surfaceRect = surface.getBoundingClientRect();
+            const surfaceStyle = getComputedStyle(surface);
+            h.assert(surfaceRect.width >= t("menu.mobile.width"),
+                `手机菜单宽 ${surfaceRect.width} < ${t("menu.mobile.width")}`);
+            h.assert(surfaceStyle.borderTopLeftRadius === `${t("menu.mobile.cornerRadius")}px`,
+                `手机菜单圆角 ${surfaceStyle.borderTopLeftRadius}`);
+            h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `手机菜单模糊 ${surfaceStyle.backdropFilter}`);
+            assertGlassRing(h, surface, "手机筛选菜单");
+
+            // FILTER-08：顶部 3 列排序网格（图标上、文字下），选中项取 iOS 浅白底。
+            const grid = menu.firstElementChild;
+            h.assert(grid?.classList.contains("pv-menu-sort-grid"), "手机菜单顶部不是排序网格");
+            const tiles = [...grid.querySelectorAll(".pv-menu-sort-tile")];
+            h.assert(tiles.length === 3, `排序网格列数 ${tiles.length} ≠ 3`);
+            h.assert(getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length === 3,
+                `排序网格不是 3 列：${getComputedStyle(grid).gridTemplateColumns}`);
+            const selectedTile = tiles.find((tile) => tile.classList.contains("is-selected"));
+            h.assert(selectedTile !== undefined, "排序网格没有当前项");
+            h.assert(colorMatches(getComputedStyle(selectedTile).backgroundColor, t("color.menu.sort.selected")),
+                `排序网格选中底 ${getComputedStyle(selectedTile).backgroundColor}`);
+            for (const tile of tiles) {
+                h.assert(Math.round(tile.getBoundingClientRect().height) === t("menu.mobile.sort.height"),
+                    `排序网格高 ${tile.getBoundingClientRect().height}`);
+                h.assert(Math.round(parseFloat(getComputedStyle(tile).borderTopLeftRadius))
+                    === t("menu.mobile.sort.cornerRadius"), "排序网格圆角不符");
+            }
+
+            const ratingItems = h.domAll('.pv-menu.is-mobile .pv-menu-item[data-group="rating"]');
+            const orderItems = h.domAll('.pv-menu.is-mobile .pv-menu-item[data-group="order"]');
+            h.assert(ratingItems.length === 9, `手机扁平星级 ${ratingItems.length} ≠ 9`);
+            h.assert(orderItems.length === 2, `手机排序方向 ${orderItems.length} ≠ 2`);
+            h.assert(ratingItems.every((row) => row.getAttribute("role") === "menuitemcheckbox"),
+                "手机星级仍混入桌面快捷区单选");
+            const rows = h.domAll(".pv-menu.is-mobile .pv-menu-item");
+            for (const row of rows) {
+                h.assert(Math.round(row.getBoundingClientRect().height) === t("menu.mobile.row.height"),
+                    `手机菜单行高 ${row.getBoundingClientRect().height} ≠ ${t("menu.mobile.row.height")}`);
+                const state = getComputedStyle(row, "::after");
+                h.assert(parseFloat(state.top) === 0 && parseFloat(state.left) === 0
+                    && parseFloat(state.borderTopLeftRadius) === 999,
+                `手机菜单行状态层不是整行胶囊：${state.top}/${state.borderTopLeftRadius}`);
+            }
+            h.assert(getComputedStyle(menu).fontSize === `${t("menu.mobile.row.fontSize")}px`,
+                `手机菜单字号 ${getComputedStyle(menu).fontSize}`);
+
+            // 选择非「全部」星级：筛选入口切强调蓝玻璃并换成对应的激活筛选图标。
+            h.click(h.menuItem("3"));
+            await h.tick(80);
+            h.deepEqual(app.state.ratingFilters, ["3"], "手机星级未按扁平多选应用");
+            const entry = h.dom(".pv-filter-entry");
+            h.assert(entry.classList.contains("is-filter-active"), "激活星级条件后筛选入口未取强调态");
+            h.assert(colorMatches(getComputedStyle(entry).backgroundColor, t("color.filter.active.background")),
+                `筛选入口强调底 ${getComputedStyle(entry).backgroundColor}`);
+            h.assert(getComputedStyle(entry).backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                "筛选入口强调态丢失玻璃模糊");
+            h.assert(entry.querySelector(".pv-filter-glyph .pv-icon-glyph").textContent === codepoint("filter.rating3"),
+                "筛选入口未换成对应星级的激活图标");
+
+            h.key("Escape");
+            await h.tick(40);
+            h.assert(h.menu() === null, "Esc 未关闭手机筛选菜单");
+            app.updateSettings({ layoutMode: "auto" });
+            shell.setSafeArea(null);
+        },
+    },
+    {
         id: "FILTER-10",
         title: "空结果胶片栏留空，筛选条件保留",
         async run(shell, h) {
@@ -1175,7 +1639,7 @@ const CHECKS = [
     },
     {
         id: "MENU-03",
-        title: "自绘菜单外观：弹层无阴影、项高 31、整行悬停、勾选列共享、快捷键右对齐",
+        title: "自绘菜单外观：玻璃弹层、项高 31、内缩圆角状态层、勾选列共享、快捷键右对齐",
         async run(shell, h) {
             const t = (name) => shell.t(name);
             const windowEl = h.dom(".pv-window");
@@ -1190,14 +1654,21 @@ const CHECKS = [
             const menu = h.menu();
             const menuRect = menu.getBoundingClientRect();
             const menuStyle = getComputedStyle(menu);
+            const surface = h.dom(".pv-menu-surface");
+            const surfaceStyle = getComputedStyle(surface);
             h.assert(Math.abs(menuRect.left - (pointerX - windowRect.left)) <= 1,
                 `右键菜单位置 ${menuRect.left - windowRect.left} ≠ 指针 ${pointerX - windowRect.left}`);
             h.assert(Math.abs(menuRect.top - (pointerY - windowRect.top)) <= 1,
                 `右键菜单位置 ${menuRect.top - windowRect.top} ≠ 指针 ${pointerY - windowRect.top}`);
-            h.assert(colorMatches(menuStyle.backgroundColor, t("color.popup.background")), `弹层底色 ${menuStyle.backgroundColor}`);
-            h.assert(colorMatches(menuStyle.borderTopColor, t("color.popup.border")), `弹层描边 ${menuStyle.borderTopColor}`);
-            h.assert(menuStyle.boxShadow === "none", `弹层仍有阴影：${menuStyle.boxShadow}`);
-            h.assert(menuStyle.borderTopLeftRadius === `${t("popup.cornerRadius")}px`, `弹层圆角 ${menuStyle.borderTopLeftRadius}`);
+            h.assert(colorMatches(surfaceStyle.backgroundColor, t("color.popup.background"), t("popup.glass.web.surface.opacity")),
+                `弹层底色 ${surfaceStyle.backgroundColor}`);
+            h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `弹层模糊 ${surfaceStyle.backdropFilter}`);
+            h.assert(surfaceStyle.borderTopWidth === "0px", `弹层描边占用边框：${surfaceStyle.borderTopWidth}`);
+            h.assert(surfaceStyle.boxShadow === "none", `弹层仍有阴影：${surfaceStyle.boxShadow}`);
+            h.assert(surfaceStyle.borderTopLeftRadius === `${t("popup.glass.web.cornerRadius")}px`,
+                `弹层圆角 ${surfaceStyle.borderTopLeftRadius}`);
+            assertGlassRing(h, surface, "主图菜单");
             h.assert(menuStyle.fontSize === `${t("menu.item.fontSize")}px`, `菜单字号 ${menuStyle.fontSize}`);
 
             const items = h.domAll(".pv-menu .pv-menu-item");
@@ -1246,17 +1717,32 @@ const CHECKS = [
             h.assert(gap >= t("menu.shortcut.gap") - 0.5, `快捷键与文字间距 ${gap} < ${t("menu.shortcut.gap")}`);
             h.assert(colorMatches(getComputedStyle(shortcut).color, t("color.menu.shortcut")),
                 `快捷键颜色 ${getComputedStyle(shortcut).color}`);
+            h.assert(getComputedStyle(shortcut).fontSize === `${t("menu.shortcut.fontSize")}px`,
+                `快捷键字号 ${getComputedStyle(shortcut).fontSize}`);
 
-            // 悬停整行直角高亮、文字不变色。
+            // 悬停状态层左右内缩并圆角，文字不变色；禁用项不显示状态层。
             const row = h.menuItem("enhance");
             const textColor = getComputedStyle(row).color;
+            const rowState = getComputedStyle(row, "::after");
+            h.assert(parseFloat(rowState.left) === t("menu.web.item.inset")
+                && parseFloat(rowState.right) === t("menu.web.item.inset"),
+            `悬停状态层左右内缩 ${rowState.left}/${rowState.right}`);
+            h.assert(rowState.borderTopLeftRadius === `${t("menu.web.item.cornerRadius")}px`,
+                `悬停状态层圆角 ${rowState.borderTopLeftRadius}`);
+            h.assert(getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)", "悬停仍整行铺底");
             row.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false }));
             await h.tick(20);
             h.assert(row.classList.contains("is-focused"), "悬停未高亮整行");
-            h.assert(colorMatches(getComputedStyle(row).backgroundColor, t("color.menu.item.hover")),
-                `悬停底色 ${getComputedStyle(row).backgroundColor}`);
+            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.item.hover")),
+                `悬停状态层 ${getComputedStyle(row, "::after").backgroundColor}`);
             h.assert(getComputedStyle(row).color === textColor, "悬停改变了文字颜色");
-            h.assert(getComputedStyle(row).borderTopLeftRadius === "0px", `悬停高亮不是直角：${getComputedStyle(row).borderTopLeftRadius}`);
+            row.classList.add("is-pressed");
+            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.item.pressed")),
+                `按压状态层 ${getComputedStyle(row, "::after").backgroundColor}`);
+            row.classList.remove("is-pressed");
+            row.classList.add("is-disabled");
+            h.assert(getComputedStyle(row, "::after").backgroundColor === "rgba(0, 0, 0, 0)", "禁用项仍显示状态层");
+            row.classList.remove("is-disabled");
 
             // 分隔线与禁用文字。
             const separator = h.dom(".pv-menu-sep");
@@ -1268,6 +1754,80 @@ const CHECKS = [
             h.key("Escape");
             await h.tick(40);
             h.assert(h.menu() === null, "Esc 未关闭菜单");
+        },
+    },
+    {
+        id: "MENU-03b",
+        title: "禁用项不接收悬停焦点；手机主图触屏长按 350ms 弹手机菜单且不触发首屏打开",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+
+            // MENU-03：桌面禁用项划过不获得 .is-focused，也不画状态层。
+            app.openFolder("empty");
+            app.updateSettings({ layoutMode: "row" });
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
+            await h.openMainMenu();
+            const disabled = h.menuItem("enhance");
+            const enabled = h.menuItem("film");
+            h.assert(disabled.classList.contains("is-disabled"), "空态雾天增强未禁用");
+            h.pointer(disabled, "pointerenter", disabled.getBoundingClientRect().left + 4,
+                disabled.getBoundingClientRect().top + 4);
+            await h.tick(20);
+            h.assert(!disabled.classList.contains("is-focused"), "禁用项在 pointerenter 时获得了 .is-focused");
+            h.assert(getComputedStyle(disabled, "::after").backgroundColor === "rgba(0, 0, 0, 0)",
+                "禁用项仍绘制悬停状态层");
+            h.pointer(enabled, "pointerenter", enabled.getBoundingClientRect().left + 4,
+                enabled.getBoundingClientRect().top + 4);
+            await h.tick(20);
+            h.assert(enabled.classList.contains("is-focused"), "可用项未接收悬停焦点");
+            h.key("Escape");
+            await h.tick(40);
+            h.assert(h.menu() === null, "Esc 未关闭主图菜单");
+
+            // MENU-03：手机主图触屏静压 350ms 弹手机形态菜单；长按抬起后的 click 不触发首屏打开。
+            app.updateSettings({ layoutMode: "phone" });
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            await h.tick(120);
+            const canvas = h.photoCanvas();
+            const rect = canvas.getBoundingClientRect();
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            const original = app.requestOpenFromStartScreen;
+            let calls = 0;
+            app.requestOpenFromStartScreen = () => {
+                calls += 1;
+                return false;
+            };
+            try {
+                h.pointer(canvas, "pointerdown", x, y, { pointerType: "touch", pointerId: 31 });
+                await h.wait(380);
+                const phoneMenu = h.menu();
+                h.assert(phoneMenu !== null && phoneMenu.classList.contains("is-mobile"),
+                    "手机主图长按未弹出手机形态菜单");
+                const phoneSurface = h.dom(".pv-menu-surface.is-mobile");
+                h.assert(phoneSurface.getBoundingClientRect().width >= t("menu.mobile.width") - 0.5,
+                    `手机菜单宽 ${phoneSurface.getBoundingClientRect().width}`);
+                h.pointer(canvas, "pointerup", x, y, { pointerType: "touch", pointerId: 31 });
+                h.click(canvas);
+                await h.tick(40);
+                h.assert(calls === 0, `长按抬起后的 click 仍打开首屏 ${calls} 次`);
+                h.assert(h.dom(".pv-picker").hidden === true, "长按后触发了空态打开选择器");
+                h.assert(h.menu() !== null, "长按菜单被抬起后的 click 关闭");
+                h.key("Escape");
+                await h.tick(40);
+                h.assert(h.menu() === null, "Esc 未关闭手机主图菜单");
+                // 触摸长按会把主图的指针类型留在 touch；补一次鼠标按压，避免后续双击检查被误判为触屏。
+                h.pointer(canvas, "pointerdown", x, y, { pointerType: "mouse", pointerId: 32 });
+                h.pointer(canvas, "pointerup", x, y, { pointerType: "mouse", pointerId: 32 });
+                await h.tick(20);
+            } finally {
+                app.requestOpenFromStartScreen = original;
+            }
+            shell.setSafeArea(null);
+            app.updateSettings({ layoutMode: "auto" });
         },
     },
     {
@@ -1287,36 +1847,112 @@ const CHECKS = [
     },
     {
         id: "MENU-05",
-        title: "触屏长按胶片栏与相似卡片弹出卡片菜单，标题含完整文件名与时间，选择即评分",
+        title: "卡片长按：非冲突单条目含拍摄时间，触屏点星只选卡，同一次触摸拖到星槽提交",
         async run(shell, h) {
             const { app } = shell;
-            const cards = app.state.cards.filter((card) => !card.photo.fault?.write);
-            h.assert(cards.length > 1, "harbor 可写卡片不足");
-            const target = cards[1];
-            const node = h.filmCardAt(app.state.cards.indexOf(target));
+            const writable = (card) => !card.photo.fault?.write
+                && !card.companions.some((photo) => photo.fault?.write)
+                && ratingSources(card).every((source) => ratingWriteBlockReason(source) === null);
+            const candidates = app.state.cards.slice(0, 8);
+            const target = candidates.find((card) => card.companions.length > 0
+                && !hasRatingConflict(card) && writable(card) && displayStars(card.photo) !== 3);
+            h.assert(target, "harbor 中找不到非冲突同名合并卡");
+            const node = h.filmCardByKey(target.key);
             h.assert(node, "目标卡片未渲染");
+            h.assert(!node.classList.contains("pv-card-small"), "目标不是大档卡片");
+
+            // RATING-04：触屏点大档星行只选中卡片，不写值。
+            const displayed = app.state.displayedId;
+            const tapCard = candidates.find((card) => card.key !== target.key
+                && !hasRatingConflict(card) && writable(card));
+            h.assert(tapCard, "找不到触屏点星的目标卡片");
+            const tapNode = h.filmCardByKey(tapCard.key);
+            h.assert(tapNode, "触屏点星目标未渲染");
+            const tapValue = displayStars(tapCard.photo) === 2 ? 3 : 2;
+            const tapStar = tapNode.querySelector(`.pv-card-star[data-rating="${tapValue}"]`);
+            const tapBefore = tapCard.photo.rating;
+            const tapRect = tapStar.getBoundingClientRect();
+            const tapX = tapRect.left + tapRect.width / 2;
+            const tapY = tapRect.top + tapRect.height / 2;
+            h.pointer(tapStar, "pointerdown", tapX, tapY, { pointerType: "touch", pointerId: 21 });
+            h.pointer(tapStar, "pointerup", tapX, tapY, { pointerType: "touch", pointerId: 21 });
+            h.click(tapStar);
+            await h.tick(120);
+            h.assert(app.state.displayedId === tapCard.photo.id, "触屏点星未选中卡片");
+            h.assert(tapCard.photo.rating === tapBefore, `触屏点星写入了评分：${tapBefore} → ${tapCard.photo.rating}`);
+            app.selectCard(displayed);
+            await h.tick(80);
+
+            // RATING-04：触屏点冲突三角只打开弹窗，不按普通星行选卡。
+            const conflictTarget = app.state.cards.find((card) => hasRatingConflict(card));
+            h.assert(conflictTarget, "找不到触屏冲突三角目标");
+            const conflictNode = h.filmCardByKey(conflictTarget.key);
+            const conflictStar = conflictNode.querySelector('.pv-card-star[data-rating="0"]');
+            const conflictRect = conflictStar.getBoundingClientRect();
+            const conflictX = conflictRect.left + conflictRect.width / 2;
+            const conflictY = conflictRect.top + conflictRect.height / 2;
+            h.pointer(conflictStar, "pointerdown", conflictX, conflictY, { pointerType: "touch", pointerId: 22 });
+            h.pointer(conflictStar, "pointerup", conflictX, conflictY, { pointerType: "touch", pointerId: 22 });
+            h.click(conflictStar);
+            await h.tick(80);
+            h.assert(document.querySelector(".pv-rating-sources") !== null, "触屏冲突三角未打开星级弹窗");
+            h.assert(app.state.displayedId === displayed, "触屏冲突三角切换了主图");
+            h.key("Escape");
+            await h.tick(40);
+
             const rect = node.getBoundingClientRect();
             const x = rect.left + rect.width / 2;
             const y = rect.top + rect.height / 2;
-            const displayed = app.state.displayedId;
+            const touchId = 31;
 
-            h.pointer(node, "pointerdown", x, y, { pointerType: "touch" });
+            h.pointer(node, "pointerdown", x, y, { pointerType: "touch", pointerId: touchId });
             await h.wait(650);
-            h.assert(h.menu() !== null, "胶片栏卡片长按未弹出卡片菜单");
-            const header = h.dom(".pv-menu-header");
-            h.assert(header.textContent.includes(target.displayName), `卡片菜单标题缺少文件名：${header.textContent}`);
-            const detail = header.querySelector(".pv-menu-header-detail");
-            h.assert(detail && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2}:\d{2}$/.test(detail.textContent),
-                `卡片菜单时间格式不符：${detail ? detail.textContent : "缺失"}`);
+            let popup = h.dom(".pv-rating-sources");
+            h.assert(popup !== null, "胶片栏卡片长按未弹出星级弹窗");
+            h.assert(h.menu() === null, "卡片长按仍弹出旧卡片菜单");
 
-            h.pointer(node, "pointerup", x, y, { pointerType: "touch" });
+            // 非冲突组只列一个条目：组名 + 拍摄时间，不带来源标签/状态与分隔线。
+            const singleEntries = popup.querySelectorAll(".pv-rating-source");
+            h.assert(singleEntries.length === 1, `非冲突弹窗条目 ${singleEntries.length} ≠ 1`);
+            h.assert(popup.querySelector(".pv-rating-source-badge") === null, "非冲突条目仍显示来源标签");
+            h.assert(popup.querySelector(".pv-rating-source-status") === null, "非冲突条目仍显示来源状态");
+            h.assert(popup.querySelector(".pv-rating-source-sep") === null, "非冲突条目仍显示多来源分隔线");
+            const name = singleEntries[0].querySelector(".pv-rating-source-name");
+            h.assert(name.getAttribute("aria-label") === target.displayName, `条目文件名 ${name.getAttribute("aria-label")}`);
+            const date = singleEntries[0].querySelector(".pv-rating-source-date");
+            const expectedDate = formatTakenShort(target.photo.taken, target.photo.tzOffset);
+            h.assert(date !== null && date.textContent === expectedDate,
+                `条目拍摄时间 ${date?.textContent} ≠ ${expectedDate}`);
+            h.assert(singleEntries[0].querySelectorAll(".pv-rating-source-star").length === 6,
+                "非冲突条目不保留六格星排");
+            h.assert(singleEntries[0].querySelector('.pv-rating-source-star[data-rating="0"]') !== null,
+                "非冲突条目缺少清零叉");
+
+            // 同一次触摸：移到三星星槽、抬手提交并关闭，不先抬手再点击。
+            const star3 = popup.querySelector('.pv-rating-source-star[data-rating="3"]');
+            const starRect = star3.getBoundingClientRect();
+            const starX = starRect.left + starRect.width / 2;
+            const starY = starRect.top + starRect.height / 2;
+            h.pointer(node, "pointermove", starX, starY, { pointerType: "touch", pointerId: touchId });
+            await h.tick(40);
+            h.assert(star3.classList.contains("is-external-hover"), "同一次触摸移动未高亮星槽");
+            h.pointer(node, "pointerup", starX, starY, { pointerType: "touch", pointerId: touchId });
+            await h.until(() => target.photo.rating === 3
+                && document.querySelector(".pv-rating-sources") === null, 5000);
+            h.assert(app.state.displayedId === displayed, "同一次触摸提交切换了主图");
+            h.assert(ratingSources(target).every((source) => source.state === "rated" && source.value === 3),
+                "同一次触摸提交未整组写入");
             h.click(node);
             await h.tick(80);
             h.assert(app.state.displayedId === displayed, "长按抬起触发了点选");
 
-            h.click(h.menuItem("rate-3"));
-            await h.until(() => target.photo.rating === 3, 4000);
-            h.assert(h.menu() === null, "选择评分后菜单未关闭");
+            // MENU-05@macOS：桌面右键卡片继续继承主图菜单，不打开卡片星级弹窗。
+            h.contextmenu(node, x, y);
+            await h.tick(40);
+            h.assert(h.menu() !== null, "桌面右键卡片未继承主图菜单");
+            h.assert(document.querySelector(".pv-rating-sources") === null, "桌面右键卡片打开了星级弹窗");
+            h.key("Escape");
+            await h.tick(40);
 
             // EDITION-02：标准版没有相似卡片，长按行为只在 AI 版验收。
             if (!app.capabilities.similarity) {
@@ -1330,13 +1966,14 @@ const CHECKS = [
             const simRect = simCard.getBoundingClientRect();
             h.pointer(simCard, "pointerdown", simRect.left + simRect.width / 2, simRect.top + simRect.height / 2, { pointerType: "touch" });
             await h.wait(650);
-            h.assert(h.menu() !== null, "相似卡片长按未弹出卡片菜单");
-            h.assert(h.dom(".pv-menu-header-title").textContent.length > 0, "相似卡片菜单缺少标题");
-            h.assert(h.menuItem("rate-0") !== null, "相似卡片菜单缺少无星级项");
+            popup = h.dom(".pv-rating-sources");
+            h.assert(popup !== null, "相似卡片长按未弹出星级弹窗");
+            h.assert(popup.querySelector(".pv-rating-source-name").textContent.length > 0, "相似卡片弹窗缺少文件名");
+            h.assert(popup.querySelector('.pv-rating-source-star[data-rating="0"]') !== null, "相似卡片弹窗缺少清零叉");
             h.pointer(simCard, "pointerup", simRect.left + simRect.width / 2, simRect.top + simRect.height / 2, { pointerType: "touch" });
             h.key("Escape");
             await h.tick(40);
-            h.assert(h.menu() === null, "Esc 未关闭卡片菜单");
+            h.assert(document.querySelector(".pv-rating-sources") === null, "Esc 未关闭星级弹窗");
         },
     },
     {
@@ -1620,6 +2257,35 @@ const CHECKS = [
         },
     },
     {
+        id: "IMAGE-07",
+        title: "计算中药丸字号、主文字色与白色半透明表面取令牌",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            const slow = typeof shell.decoder?.setLatencyMultiplier === "function";
+            const busy = h.dom(".pv-photo-busy");
+            if (slow) shell.decoder.setLatencyMultiplier(8);
+            try {
+                if (app.state.session.enhance) {
+                    h.key("KeyE");
+                    await h.tick(40);
+                }
+                h.key("KeyE");
+                await h.until(() => app.state.session.busy === true, 4000);
+                h.assert(busy.hidden === false, "计算中药丸未显示");
+                const style = getComputedStyle(busy);
+                h.assert(style.fontSize === `${t("image.busy.fontSize")}px`, `药丸字号 ${style.fontSize}`);
+                h.assert(colorMatches(style.color, t("color.text.primary")), `药丸文字色 ${style.color}`);
+                h.assert(colorMatchesAlpha(style.backgroundColor, t("color.image.busy.background"),
+                    t("image.busy.surface.opacity")), `药丸表面色 ${style.backgroundColor}`);
+            } finally {
+                if (app.state.session.enhance) h.key("KeyE");
+                await h.until(() => app.state.session.busy === false, 4000);
+                if (slow) shell.decoder.setLatencyMultiplier(1);
+            }
+        },
+    },
+    {
         id: "IMAGE-10b",
         title: "画布铺满窗口、适应区数据与窄主图导航用真实 DOM 核对",
         async run(shell, h) {
@@ -1670,6 +2336,29 @@ const CHECKS = [
             }
             const rated = h.ratingButton(4);
             assertIconAnchor(h, rated.querySelector(".pv-rating-solid"), rated, "评分实心星");
+            h.assert(getComputedStyle(rated.querySelector(".pv-rating-solid")).fontSize
+                === `${shell.t("rating.control.glyph.fontSize")}px`,
+            `控制栏星形字号 ${getComputedStyle(rated.querySelector(".pv-rating-solid")).fontSize}`);
+            const clear = h.ratingButton(0).querySelector(".pv-rating-clear");
+            h.assert(getComputedStyle(clear).fontSize === `${shell.t("rating.control.clearGlyph.fontSize")}px`,
+                `控制栏清零叉字号 ${getComputedStyle(clear).fontSize}`);
+            for (const button of buttons) {
+                const value = Number(button.dataset.rating);
+                const pressed = value === 0 ? false : value <= 4;
+                h.assert(button.getAttribute("aria-pressed") === String(pressed),
+                    `评分按钮 ${value} 的 aria-pressed ${button.getAttribute("aria-pressed")} ≠ ${pressed}`);
+            }
+            h.click(h.ratingButton(0));
+            await h.until(() => app.state.photo.rating === 0, 4000);
+            await h.tick(60);
+            h.assert(h.ratingButton(0).getAttribute("aria-pressed") === "true", "清零后 0 号未标记按下");
+            for (let value = 1; value < 6; value += 1) {
+                h.assert(h.ratingButton(value).getAttribute("aria-pressed") === "false",
+                    `清零后 ${value} 号仍标记按下`);
+            }
+            h.click(h.ratingButton(4));
+            await h.until(() => app.state.photo.rating === 4, 4000);
+            await h.tick(60);
             h.assert(app.state.displayedId === displayed, "点控制栏评分切换了当前照片");
 
             const ordered = button => button.getBoundingClientRect();
@@ -1738,9 +2427,20 @@ const CHECKS = [
             h.assert(tooltipRect.top >= expectedTop - 1.5,
                 `提示未出现在指针右下：top ${tooltipRect.top}, y ${y}, 高 ${tooltipRect.height}, 下界 ${hostRect.bottom}`);
             const style = getComputedStyle(tooltip);
-            h.assert(colorMatches(style.backgroundColor, t("color.popup.background")), `提示底色 ${style.backgroundColor}`);
-            h.assert(colorMatches(style.borderTopColor, t("color.popup.border")), `提示描边 ${style.borderTopColor}`);
-            h.assert(style.borderTopLeftRadius === `${t("popup.cornerRadius")}px`, `提示圆角 ${style.borderTopLeftRadius}`);
+            h.assert(colorMatches(style.backgroundColor, t("color.popup.background"), t("popup.glass.web.surface.opacity")),
+                `提示底色 ${style.backgroundColor}`);
+            h.assert(style.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`, `提示模糊 ${style.backdropFilter}`);
+            h.assert(style.borderTopWidth === "0px", `提示描边占用边框 ${style.borderTopWidth}`);
+            assertGlassRing(h, tooltip, "悬停提示");
+            // TOOLBAR-04：macOS 紧凑提示条 8 点圆角、5×9 对称内边距。
+            h.assert(style.borderTopLeftRadius === `${t("tooltip.cornerRadius")}px`,
+                `提示圆角 ${style.borderTopLeftRadius}`);
+            h.assert(style.paddingTop === `${t("tooltip.paddingTop")}px`
+                && style.paddingRight === `${t("tooltip.paddingRight")}px`
+                && style.paddingBottom === `${t("tooltip.paddingBottom")}px`
+                && style.paddingLeft === `${t("tooltip.paddingLeft")}px`,
+            `提示内边距 ${style.paddingTop}/${style.paddingRight}/${style.paddingBottom}/${style.paddingLeft}`);
+            h.assert(colorMatches(style.color, t("color.text.primary")), `提示文字色 ${style.color}`);
             h.assert(style.fontSize === `${t("tooltip.fontSize")}px`, `提示字号 ${style.fontSize}`);
             h.assert(style.maxWidth === `${t("tooltip.maxWidth")}px`, `提示最大宽 ${style.maxWidth}`);
             h.assert(style.pointerEvents === "none", `提示阻挡指针：${style.pointerEvents}`);
@@ -1751,6 +2451,14 @@ const CHECKS = [
             h.assert(tooltip.hidden === true, "按下后提示未隐藏");
             h.pointer(button, "pointerup", x, y);
             h.assert(document.querySelectorAll(".pv-window [title]").length === 0, "窗口内仍有原生 title 属性");
+
+            // TOOLBAR-04：布局变化时提示自动收起。
+            h.pointer(button, "pointermove", x, y);
+            h.pointer(button, "pointerover", x, y);
+            await h.until(() => tooltip.hidden === false, 1600);
+            window.dispatchEvent(new Event("resize"));
+            await h.tick(20);
+            h.assert(tooltip.hidden === true, "窗口 resize 后提示未自动隐藏");
         },
     },
     {
@@ -1789,7 +2497,7 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-10",
-        title: "命令常态无描边、悬停出描边；评分槽内切正圆且禁用只降内容",
+        title: "命令按钮常驻玻璃描边、全圆状态层与悬停描边亮侧；评分槽内切正圆且禁用只降内容",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -1797,18 +2505,29 @@ const CHECKS = [
             const commandStyle = getComputedStyle(command);
             h.assert(colorMatches(commandStyle.backgroundColor, t("color.toolbar.button.tint"), t("shell.glass.button.tint.opacity")),
                 `命令常态底色 ${commandStyle.backgroundColor}`);
-            h.assert(commandStyle.borderTopWidth === "1px" && colorMatches(commandStyle.borderTopColor, "#00000000"),
-                `命令常态仍画描边 ${commandStyle.borderTopColor}`);
+            h.assert(commandStyle.borderTopWidth === "0px", `命令描边占用边框 ${commandStyle.borderTopWidth}`);
+            h.assert(commandStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `命令模糊 ${commandStyle.backdropFilter}`);
+            const commandRing = assertGlassRing(h, command, "命令按钮");
+            h.assert(commandRing.padding === t("shell.glass.border.width"), `命令描边宽 ${commandRing.padding}`);
+            const commandState = getComputedStyle(command, "::after");
+            h.assert(commandState.borderTopLeftRadius === "50%", `命令状态层不是全圆：${commandState.borderTopLeftRadius}`);
+            h.assert(parseFloat(commandState.top) === 0 && parseFloat(commandState.left) === 0,
+                `命令状态层未铺满内容区：${commandState.top}/${commandState.left}`);
 
-            const hover = computedState(command, ".pv-control-command-button:hover");
-            const pressed = computedState(command, ".pv-control-command-button:active", { state: ":active" });
+            const hover = computedState(command, ".pv-control-command-button:hover:not(:disabled)::after", { pseudo: "::after" });
+            const pressed = computedState(command, ".pv-control-command-button:active:not(:disabled)::after", { pseudo: "::after", state: ":active" });
             h.assert(hover !== null && pressed !== null, "缺少命令按钮悬停/按下状态");
-            h.assert(colorMatches(hover.borderTopColor, t("color.toolbar.command.hover.border")),
-                `悬停描边 ${hover.borderTopColor}`);
-            h.assert(colorMatches(hover.backgroundColor, t("color.toolbar.command.hover.background")),
-                `悬停底色 ${hover.backgroundColor}`);
-            h.assert(colorMatches(pressed.backgroundColor, t("color.toolbar.command.pressed.background")),
-                `按下底色 ${pressed.backgroundColor}`);
+            h.assert(colorMatches(hover.backgroundColor, t("color.menu.item.hover")),
+                `悬停状态层 ${hover.backgroundColor}`);
+            h.assert(colorMatches(pressed.backgroundColor, t("color.menu.item.pressed")),
+                `按下状态层 ${pressed.backgroundColor}`);
+            const hoverGlow = computedState(command, ".pv-control-command-button:hover:not(:disabled)", { pseudo: "::before" });
+            h.assert(hoverGlow !== null
+                && hoverGlow.backgroundImage.includes(cssNumbers(t("color.toolbar.command.hover.border"))),
+            `悬停描边亮侧未取命令悬停边框：${hoverGlow?.backgroundImage}`);
+            h.assert(colorMatches(getComputedStyle(command).backgroundColor, t("color.toolbar.button.tint"),
+                t("shell.glass.button.tint.opacity")), "命令常态底板不是共享白色色层");
             h.assert(cssRule(".pv-control-command-button[aria-pressed") === null, "命令按钮仍按 aria-pressed 强调底色");
 
             const rating = h.dom(".pv-control-rating");
@@ -1843,6 +2562,9 @@ const CHECKS = [
             const exifBlock = h.dom(".pv-control-exif-block");
             h.assert(exifBlock.classList.contains("is-bare"), "竖排 EXIF 未使用无衬底变体");
             h.assert(getComputedStyle(exifBlock).backgroundColor === "rgba(0, 0, 0, 0)", "竖排 EXIF 仍有衬底色");
+            h.assert(getComputedStyle(exifBlock).backdropFilter === "none", "无衬底 EXIF 仍在模糊");
+            h.assert(getComputedStyle(exifBlock, "::before").content === "none", "无衬底 EXIF 仍画玻璃描边");
+            h.assert(getComputedStyle(exifBlock).boxShadow === "none", "无衬底 EXIF 出现阴影");
 
             app.openFolder("empty");
             await h.tick(120);
@@ -1856,6 +2578,8 @@ const CHECKS = [
             const starColor = parseColor(getComputedStyle(disabledStar).color);
             h.assert(disabledStar.disabled && starColor && Math.abs(starColor.a - t("color.toolbar.disabled.content.alpha")) <= 0.01,
                 `评分禁用内容 alpha ${starColor?.a}`);
+            h.assert(h.domAll(".pv-control-rating-button").every((button) => button.disabled
+                && button.hasAttribute("aria-pressed")), "禁用评分槽丢失禁用语义或 aria-pressed");
         },
     },
     {
@@ -1966,6 +2690,8 @@ const CHECKS = [
             await h.until(() => toast.hidden === false, 4000);
             // STATE-03：文案统一为「动作：对象（原因）」。
             h.assert(toast.textContent === `无法写入星级：${photo.name}（文件只读）`, `提示条文案不符：${toast.textContent}`);
+            h.assert(getComputedStyle(toast).lineHeight === `${shell.t("image.hint.detail.lineHeight")}px`,
+                `提示条行高 ${getComputedStyle(toast).lineHeight}`);
             h.assert(app.state.photo.rating === original, `写回失败后星级变为 ${app.state.photo.rating}`);
             await h.until(() => toast.hidden === true, 6000);
         },
@@ -2035,6 +2761,19 @@ const CHECKS = [
                 h.assert(noticeStyle.backgroundColor === toastStyle.backgroundColor, "状态条与提示条底色不同");
                 h.assert(noticeStyle.borderRadius === toastStyle.borderRadius, "状态条与提示条圆角不同");
                 h.assert(noticeStyle.fontSize === toastStyle.fontSize, "状态条与提示条字号不同");
+                h.assert(noticeStyle.lineHeight === toastStyle.lineHeight, "状态条与提示条行高不同");
+                h.assert(noticeStyle.lineHeight === `${shell.t("image.hint.detail.lineHeight")}px`,
+                    `状态条行高 ${noticeStyle.lineHeight}`);
+                const actionStyle = getComputedStyle(action);
+                h.assert(colorMatches(actionStyle.color, shell.t("color.film.card.currentBorder")),
+                    `重新打开文字色 ${actionStyle.color}`);
+                h.assert(actionStyle.fontWeight === "600", `重新打开字重 ${actionStyle.fontWeight}`);
+                const actionHover = computedState(action, ".pv-photo-folder-action:hover");
+                const actionPressed = computedState(action, ".pv-photo-folder-action:active", { state: ":active" });
+                h.assert(actionHover !== null && colorMatches(actionHover.backgroundColor, shell.t("color.menu.item.hover")),
+                    `重新打开悬停色 ${actionHover?.backgroundColor}`);
+                h.assert(actionPressed !== null && colorMatches(actionPressed.backgroundColor, shell.t("color.menu.item.pressed")),
+                    `重新打开按下色 ${actionPressed?.backgroundColor}`);
 
                 // 只允许在已缓存的展示结果之间浏览：未缓存卡片与需要解码的路径都不生效。
                 h.click(h.filmCardByKey(cardOf(uncached).key));
@@ -2418,6 +3157,18 @@ const CHECKS = [
             h.assert(app.state.count === counts, "打开面板改变了列表");
             h.assert(app.state.displayedId === app.state.anchorId, "打开面板改变了当前照片");
             h.assert(app.state.sortKey === sortKey, "打开面板改变了排序");
+            const emptyText = h.dom(".pv-sim-empty-text");
+            h.assert(getComputedStyle(emptyText).fontSize === `${shell.t("sim.empty.fontSize")}px`,
+                `相似空态字号 ${getComputedStyle(emptyText).fontSize}`);
+            const list = h.dom(".pv-sim-list");
+            const focusRing = computedState(list, ".pv-sim-list:focus-visible", { state: ":focus-visible" });
+            h.assert(focusRing !== null && focusRing.outlineStyle === "solid", "相似列表缺少焦点环");
+            h.assert(focusRing.outlineWidth === `${shell.t("input.focus.ring.width")}px`,
+                `相似列表焦点环宽 ${focusRing.outlineWidth}`);
+            h.assert(colorMatches(focusRing.outlineColor, shell.t("color.focus.ring")),
+                `相似列表焦点环颜色 ${focusRing.outlineColor}`);
+            h.assert(focusRing.outlineOffset === `${shell.t("input.focus.ring.offset") * -1}px`,
+                `相似列表焦点环内缩 ${focusRing.outlineOffset}`);
             await h.until(() => app.state.similarity.items.length > 0 && app.state.similarity.calculating === false, 4000);
             h.assert(h.domAll(".pv-sim-item").length === app.state.similarity.items.length, "相似列表与状态不一致");
             const anchorId = app.state.anchorId;
@@ -2510,6 +3261,10 @@ const CHECKS = [
             const anchor = app.state.anchorId;
             const anchorKey = h.cardByPhotoId(anchor).key;
             const target = h.domAll(".pv-sim-item .pv-card")[0];
+            const barLabel = target.querySelector(".pv-card-bar-label");
+            h.assert(colorMatches(getComputedStyle(barLabel).color, shell.t("color.text.primary")),
+                `相似百分比文字颜色 ${getComputedStyle(barLabel).color}`);
+            h.assert(getComputedStyle(barLabel).textShadow !== "none", "相似百分比文字失去可读性阴影");
             const targetKey = target.dataset.key;
             h.click(target);
             await h.tick(80);
@@ -2539,10 +3294,19 @@ const CHECKS = [
                 const action = h.dom(".pv-sim-action");
                 h.assert(action.hidden === false, "提取按钮不可见");
                 h.assert(action.textContent === "补齐全部" || action.textContent === "提取全部", `提取按钮文案不符：${action.textContent}`);
+                h.assert(getComputedStyle(action).fontSize === `${shell.t("sim.action.fontSize")}px`,
+                    `提取按钮字号 ${getComputedStyle(action).fontSize}`);
+                h.assert(getComputedStyle(h.dom(".pv-sim-caption")).fontSize === `${shell.t("sim.dock.fontSize")}px`,
+                    "相似说明字号未沿用停靠区令牌");
+                const pressed = computedState(action, ".pv-sim-action:active", { state: ":active" });
+                h.assert(pressed !== null && colorMatches(pressed.backgroundColor, shell.t("color.sim.action.pressed")),
+                    `相似动作按下底色 ${pressed?.backgroundColor}`);
                 h.click(action);
                 await h.until(() => app.state.similarity.progress !== null, 2000);
                 const progress = h.dom(".pv-sim-progress");
                 h.assert(progress.hidden === false, "提取进度未显示");
+                h.assert(getComputedStyle(progress).fontSize === `${shell.t("sim.progress.fontSize")}px`,
+                    `提取进度字号 ${getComputedStyle(progress).fontSize}`);
                 await h.until(() => app.state.similarity.progress === null, 30000, 80);
                 h.assert(progress.hidden === true, "提取完成后进度未收起");
                 h.assert(app.state.similarity.unextracted === 0, `提取完成后仍有 ${app.state.similarity.unextracted} 张未提取`);
@@ -2671,6 +3435,55 @@ const CHECKS = [
         },
     },
     {
+        id: "OPEN-01b",
+        title: "首屏提示层不拦截点击；标题收到鼠标/键盘激活都打开文件",
+        async run(shell, h) {
+            const { app } = shell;
+            const title = h.dom(".pv-photo-hint-title");
+            const detail = h.dom(".pv-photo-hint-detail");
+            h.assert(getComputedStyle(title).pointerEvents === "none", "首屏标题拦截了指针");
+            h.assert(getComputedStyle(detail).pointerEvents === "none", "首屏副标题拦截了指针");
+            h.assert(getComputedStyle(title).borderTopLeftRadius === "0px", "首屏标题仍带无意义圆角");
+            const hint = title.closest(".pv-photo-hint");
+            const fit = app.state.layout.panes.fitRect;
+            const original = app.requestOpenFromStartScreen;
+            let calls = 0;
+            app.requestOpenFromStartScreen = () => {
+                calls += 1;
+                return false;
+            };
+            try {
+                hint.hidden = false;
+                title.hidden = false;
+                title.style.pointerEvents = "auto";
+                Object.assign(title.style, {
+                    left: `${fit.x + fit.w / 2 - 60}px`,
+                    top: `${fit.y + fit.h / 2}px`,
+                    width: "120px",
+                    height: "20px",
+                });
+                h.click(title);
+                h.assert(calls === 1, `标题鼠标点击被吞掉：打开入口调用 ${calls} 次`);
+                title.dispatchEvent(new MouseEvent("click", {
+                    bubbles: true, cancelable: true, detail: 0, view: window, button: 0,
+                }));
+                h.assert(calls === 2, `标题键盘激活未打开文件：打开入口调用 ${calls} 次`);
+                calls = 0;
+                h.click(h.photoCanvas());
+                h.assert(calls === 1, `主图首屏点击未打开文件：入口调用 ${calls} 次`);
+            } finally {
+                app.requestOpenFromStartScreen = original;
+                title.style.pointerEvents = "";
+                title.style.left = "";
+                title.style.top = "";
+                title.style.width = "";
+                title.style.height = "";
+                hint.hidden = true;
+                title.hidden = true;
+            }
+        },
+    },
+    {
         id: "SHELL-01",
         title: "主图铺满窗口、独立适应区；行/列分区与栏位隐藏释放正确",
         async run(shell, h) {
@@ -2781,7 +3594,8 @@ const CHECKS = [
             const navSegments = [...navCapsule.querySelectorAll(".pv-control-command-button")];
             const commandSegments = [...commandCapsule.querySelectorAll(".pv-control-command-button")];
             h.assert(navSegments.length === 2, `上下张合体段数 ${navSegments.length} ≠ 2`);
-            h.assert(commandSegments.length === phoneCommands.length, "可选命令合体段数与生效命令不符");
+            h.assert(commandSegments.length === phoneCommands.length,
+                `可选命令合体段数 ${commandSegments.length} ≠ 生效命令 ${phoneCommands.length}（${phoneCommands.join("/")}）`);
             for (const segment of [...navSegments, ...commandSegments]) {
                 const rect = segment.getBoundingClientRect();
                 h.assert(Math.round(rect.width) === commandSize && Math.round(rect.height) === 44,
@@ -2790,6 +3604,18 @@ const CHECKS = [
                 h.assert(getComputedStyle(segment).borderTopWidth === "0px", "合体段自绘描边");
                 h.assert(segment.tabIndex === 0 && segment.getAttribute("aria-label"), "合体段不是独立可聚焦动作按钮");
             }
+            // SHELL-08：合体分段状态层按 4pt 同心内缩并取全圆角（44×44 段形成 36×36 正圆）。
+            const stateInset = t("shell.glass.state.inset");
+            for (const segment of [...navSegments, ...commandSegments]) {
+                const state = stateLayer(segment);
+                h.assert(state.inset.every((value) => Math.abs(value - stateInset) <= 0.5),
+                    `竖屏合体段状态层内缩 ${state.inset} ≠ ${stateInset}`);
+                h.assert(state.radius === 999, `竖屏合体段状态层圆角 ${state.radius} ≠ 999`);
+                h.assert(Math.abs(state.width - (commandSize - stateInset * 2)) <= 0.5
+                    && Math.abs(state.height - (commandSize - stateInset * 2)) <= 0.5,
+                `竖屏合体段状态层不是正圆：${state.width}×${state.height}`);
+            }
+            assertGlassRing(h, navCapsule, "手机上下张合体");
             const commandOrder = commandSegments.map((segment) => segment.dataset.command);
             h.deepEqual(commandOrder, phoneCommands, "竖屏可选命令不是从左到右按设置顺序");
             h.assert(commandSegments.every((segment, index) => Math.abs(
@@ -2833,9 +3659,25 @@ const CHECKS = [
                 row.command === "Exchange" ? { ...row, display: true } : { ...row, display: false }
             )) });
             await h.tick(120);
-            const single = h.dom(".pv-control-capsule.is-command").getBoundingClientRect();
-            h.assert(Math.round(single.width) === commandSize && Math.round(single.height) === 44,
+            // SHELL-08：仅一项可选命令时用独立整圆玻璃按钮，合体胶囊隐藏。
+            const singleCapsule = h.dom(".pv-control-capsule.is-command");
+            h.assert(singleCapsule.hidden, "单项命令仍使用合体胶囊");
+            const singleButton = h.dom('.pv-control-command-button[data-command="Exchange"]');
+            h.assert(!singleButton.hidden && singleButton.parentElement === h.dom(".pv-control-phone"),
+                "单项命令未成为独立浮层按钮");
+            h.assert(singleButton.classList.contains("pv-glass")
+                && !singleButton.classList.contains("is-capsule-segment"), "单项命令未取独立玻璃圆按钮");
+            const single = singleButton.getBoundingClientRect();
+            h.assert(Math.round(single.width) === commandSize && Math.round(single.height) === commandSize,
                 `单项命令未成圆形 ${single.width}×${single.height}`);
+            const singleState = stateLayer(singleButton);
+            h.assert(singleState.inset.every((value) => Math.abs(value) <= 0.5),
+                `单项命令状态层未铺满：${singleState.inset}`);
+            h.assert(getComputedStyle(singleButton, "::after").borderTopLeftRadius === "50%"
+                && Math.abs(singleState.width - commandSize) <= 0.5
+                && Math.abs(singleState.height - commandSize) <= 0.5,
+            `单项命令状态层不是整圆：${getComputedStyle(singleButton, "::after").borderTopLeftRadius}/${singleState.width}`);
+            assertGlassRing(h, singleButton, "单项命令");
             app.updateSettings({ hotkeys: checkedAll(true) });
             await h.tick(120);
 
@@ -2938,6 +3780,26 @@ const CHECKS = [
                     `横屏命令段 ${rect.width}×${rect.height}`);
                 h.assert(segment.tabIndex === 0 && segment.getAttribute("aria-label"), "横屏命令段不是独立可聚焦动作按钮");
             }
+            // SHELL-09：竖排合体段状态层同样 4pt 同心内缩 + 全圆角（44×44 段形成 36×36 正圆）。
+            const verticalInset = t("shell.glass.state.inset");
+            for (const segment of landSegments) {
+                const state = stateLayer(segment);
+                h.assert(state.inset.every((value) => Math.abs(value - verticalInset) <= 0.5),
+                    `横屏命令段状态层内缩 ${state.inset} ≠ ${verticalInset}`);
+                h.assert(state.radius === 999, `横屏命令段状态层圆角 ${state.radius} ≠ 999`);
+                h.assert(Math.abs(state.width - (44 - verticalInset * 2)) <= 0.5
+                    && Math.abs(state.height - (44 - verticalInset * 2)) <= 0.5,
+                `横屏命令段状态层不是正圆：${state.width}×${state.height}`);
+            }
+            const landNavSegments = [...landNav.querySelectorAll(".pv-control-command-button")];
+            h.assert(landNavSegments.length === 2, "横屏上下张合体段数不符");
+            for (const segment of landNavSegments) {
+                const state = stateLayer(segment);
+                h.assert(state.inset.every((value) => Math.abs(value - verticalInset) <= 0.5)
+                    && state.radius === 999 && Math.abs(state.width - 36) <= 0.5,
+                `横屏上下张段状态层 "${state.inset}"/${state.radius}/${state.width}`);
+            }
+            assertGlassRing(h, landCommand, "手机横屏命令合体");
             h.deepEqual(landSegments.map((segment) => segment.dataset.command), phoneCommands,
                 "横屏可选命令不是从上到下按设置顺序");
             h.assert(landSegments.every((segment, index) => Math.abs(
@@ -3184,9 +4046,31 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-05b",
-        title: "宽形态 EXIF 随控制文档滚动；手机竖屏顶行 EXIF 留在全窗层",
+        title: "横排 EXIF 安静磨砂面与 700 值字重；宽形态随控制文档滚动，手机竖屏留在全窗层",
         async run(shell, h) {
             const { app } = shell;
+            const t = (name) => shell.t(name);
+            // TOOLBAR-05/10：横排 EXIF 是安静磨砂面，只取中性发丝边，不套交互玻璃亮描边。
+            app.setLayoutModeOverride("row");
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
+            const frosted = h.dom(".pv-control-exif-block");
+            h.assert(frosted.classList.contains("pv-frosted"), "横排 EXIF 未使用安静磨砂面");
+            h.assert(!frosted.classList.contains("pv-glass"), "横排 EXIF 误挂交互玻璃材质");
+            const frostedStyle = getComputedStyle(frosted);
+            h.assert(frostedStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `横排 EXIF 模糊 ${frostedStyle.backdropFilter}`);
+            h.assert(frostedStyle.borderTopWidth === "1px"
+                && colorMatches(frostedStyle.borderTopColor, t("color.toolbar.block.border")),
+            `横排 EXIF 细边 ${frostedStyle.borderTopWidth}/${frostedStyle.borderTopColor}`);
+            const frostedRing = ringStyle(frosted);
+            h.assert(frostedRing.content === "none" || frostedRing.content === "normal",
+                `横排 EXIF 误画方向性亮描边：${frostedRing.content}`);
+            // TOOLBAR-05：无单位令牌修复后 Web 值取 700，而不是继承的 600。
+            const exifValue = h.dom(".pv-control-exif-value");
+            h.assert(getComputedStyle(exifValue).fontWeight === "700",
+                `EXIF 值字重 ${getComputedStyle(exifValue).fontWeight} ≠ 700`);
+
             app.setLayoutModeOverride("col");
             shell.setWindowSize(700, 300);
             await h.tick(120);
@@ -3200,6 +4084,27 @@ const CHECKS = [
             await h.tick(40);
             const moved = before - block.getBoundingClientRect().top;
             h.assert(Math.abs(moved - 20) <= 1, `EXIF 未随控制文档滚动：位移 ${moved}`);
+            const indicator = h.dom(".pv-control-indicator");
+            h.assert(indicator.hidden === false, "控制栏溢出时未显示滚动指示");
+            const indicatorStyle = getComputedStyle(indicator);
+            h.assert(parseFloat(indicatorStyle.width) === t("scrollbar.thickness"),
+                `滚动指示粗细 ${indicatorStyle.width}`);
+            h.assert(indicatorStyle.borderTopLeftRadius === `${t("scrollbar.radius")}px`,
+                `滚动指示圆角 ${indicatorStyle.borderTopLeftRadius}`);
+            h.assert(parseFloat(indicatorStyle.height) >= t("scrollbar.thumb.minLength"),
+                `滚动滑块短于 ${t("scrollbar.thumb.minLength")}：${indicatorStyle.height}`);
+            h.assert(colorMatches(indicatorStyle.backgroundColor, t("color.scrollbar.thumb")),
+                `滚动滑块常态色 ${indicatorStyle.backgroundColor}`);
+            const indicatorHover = computedState(indicator, ".pv-control-indicator:hover");
+            h.assert(indicatorHover !== null && colorMatches(indicatorHover.backgroundColor, t("color.scrollbar.hover")),
+                `滚动滑块悬停色 ${indicatorHover?.backgroundColor}`);
+            indicator.classList.add("is-dragging");
+            h.assert(colorMatches(getComputedStyle(indicator).backgroundColor, t("color.scrollbar.pressed")),
+                `滚动滑块拖动色 ${getComputedStyle(indicator).backgroundColor}`);
+            indicator.classList.remove("is-dragging");
+            h.assert(Math.abs(parseFloat(indicatorStyle.left)
+                - (scroll.clientWidth - t("scrollbar.inset") - t("scrollbar.thickness"))) <= 0.5,
+            `滚动指示未贴右缘：${indicatorStyle.left}`);
 
             app.setLayoutModeOverride("phone");
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
@@ -3471,19 +4376,25 @@ const CHECKS = [
 
             const contentWidth = t("popup.padding") * 2
                 + t("popup.ratingSources.entryPadding") * 2
-                + t("rating.control.slot") * 6;
+                + t("popup.ratingSources.slot") * 6;
             const entryWidth = contentWidth - t("popup.padding") * 2;
             h.assert(Math.round(popup().clientWidth) === contentWidth,
                 `浮窗内容宽 ${popup().clientWidth} ≠ ${contentWidth}`);
             h.assert(getComputedStyle(popup()).borderRadius === `${t("popup.ratingSources.cornerRadius")}px`,
                 `浮窗圆角 ${getComputedStyle(popup()).borderRadius}`);
+            h.assert(getComputedStyle(popup()).backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `浮窗模糊 ${getComputedStyle(popup()).backdropFilter}`);
+            h.assert(colorMatches(getComputedStyle(popup()).backgroundColor, t("color.popup.background"),
+                t("popup.glass.web.surface.opacity")), `浮窗底色 ${getComputedStyle(popup()).backgroundColor}`);
+            h.assert(getComputedStyle(popup()).borderTopWidth === "0px", "浮窗描边占用边框");
+            assertGlassRing(h, popup(), "星级来源浮窗");
             const entryNodes = entries();
             h.assert(entryNodes.length === ratingSources(card).length,
                 `浮窗条目 ${entryNodes.length} ≠ 来源 ${ratingSources(card).length}`);
             for (const entry of entryNodes) {
                 const box = entry.getBoundingClientRect();
                 h.assert(Math.round(box.width) === entryWidth, `条目宽 ${box.width} ≠ ${entryWidth}`);
-                h.assert(Math.round(box.height) === 74, `短名条目高 ${box.height} ≠ 74`);
+                h.assert(Math.round(box.height) === 68, `短名条目高 ${box.height} ≠ 68`);
                 h.assert(getComputedStyle(entry).paddingLeft === `${t("popup.ratingSources.entryPadding")}px`,
                     `条目左内边距 ${getComputedStyle(entry).paddingLeft}`);
                 h.assert(getComputedStyle(entry).paddingRight === `${t("popup.ratingSources.entryPadding")}px`,
@@ -3496,8 +4407,8 @@ const CHECKS = [
                 h.assert(stars.length === 6, `星排槽位 ${stars.length} ≠ 6`);
                 for (const star of stars) {
                     const starBox = star.getBoundingClientRect();
-                    h.assert(Math.round(starBox.width) === t("rating.control.slot")
-                        && Math.round(starBox.height) === t("rating.control.slot"),
+                    h.assert(Math.round(starBox.width) === t("popup.ratingSources.slot")
+                        && Math.round(starBox.height) === t("popup.ratingSources.slot"),
                         `星槽位 ${starBox.width}×${starBox.height}`);
                 }
                 h.assert(getComputedStyle(entry.querySelector(".pv-rating-source-name")).fontSize
@@ -3506,13 +4417,20 @@ const CHECKS = [
                     === `${t("popup.ratingSources.metaFontSize")}px`, "状态字号不符");
                 h.assert(getComputedStyle(entry.querySelector(".pv-rating-source-badge")).paddingLeft
                     === `${t("popup.ratingSources.badgePaddingX")}px`, "来源标签水平内边距不符");
+                h.assert(colorMatches(getComputedStyle(entry.querySelector(".pv-rating-source-badge")).backgroundColor,
+                    t("color.popup.badge.background")), "来源标签底色不符");
                 h.assert(getComputedStyle(entry.querySelector(".pv-rating-source-badge")).borderRadius
                     === `${t("popup.ratingSources.badgeCornerRadius")}px`, "来源标签圆角不符");
                 h.assert(getComputedStyle(entry.querySelector(".pv-rating-source-stars")).marginTop
                     === `${t("popup.ratingSources.labelGap")}px`, "信息行与星排间距不符");
             }
-            // 两个短名条目：4 + 74 + 8 + 74 + 4 = 164。
-            h.assert(Math.round(popup().clientHeight) === 164, `浮窗内容高 ${popup().clientHeight} ≠ 164`);
+            const sourceHover = computedState(entryNodes[0].querySelector('.pv-rating-source-star[data-rating="1"]'),
+                ".pv-rating-source-star:hover", { pseudo: "::before" });
+            h.assert(sourceHover !== null && sourceHover.borderRadius === "50%"
+                && colorMatches(sourceHover.backgroundColor, t("color.menu.item.hover")),
+            `来源星槽悬停不是槽内正圆：${JSON.stringify(sourceHover)}`);
+            // 两个短名条目：4 + 68 + 8 + 68 + 4 = 152。
+            h.assert(Math.round(popup().clientHeight) === 152, `浮窗内容高 ${popup().clientHeight} ≠ 152`);
             const separator = popup().querySelector(".pv-rating-source-sep");
             h.assert(separator, "条目之间缺少分隔线");
             h.assert(Math.round(separator.getBoundingClientRect().height) === t("popup.ratingSources.dividerHeight"),
@@ -3578,6 +4496,13 @@ const CHECKS = [
             h.assert(popupRect().left >= hostBox.left - 0.5 && popupRect().right <= hostBox.right + 0.5
                 && popupRect().top >= hostBox.top - 0.5 && popupRect().bottom <= hostBox.bottom + 0.5,
                 "浮窗未夹在宿主内");
+            // RATING-04：贴边距离不小于 popup.ratingSources.edgeMargin。
+            const edge = t("popup.ratingSources.edgeMargin");
+            h.assert(popupRect().left >= hostBox.left + edge - 0.5
+                && popupRect().right <= hostBox.right - edge + 0.5
+                && popupRect().top >= hostBox.top + edge - 0.5
+                && popupRect().bottom <= hostBox.bottom - edge + 0.5,
+            `浮窗贴边距离不足 ${edge}：${JSON.stringify(popupRect())}`);
 
             // 重复点同一入口只有一层；Esc 关闭。
             h.click(zero);
@@ -3766,8 +4691,8 @@ const CHECKS = [
             await h.tick(80);
             const longEntry = entries()[0];
             h.assert(longEntry.classList.contains("is-long"), "长文件名未切换双行");
-            h.assert(Math.round(longEntry.getBoundingClientRect().height) === 94,
-                `长名条目高 ${longEntry.getBoundingClientRect().height} ≠ 94`);
+            h.assert(Math.round(longEntry.getBoundingClientRect().height) === 88,
+                `长名条目高 ${longEntry.getBoundingClientRect().height} ≠ 88`);
             const longNameNode = longEntry.querySelector(".pv-rating-source-name");
             const longMeta = longEntry.querySelector(".pv-rating-source-meta");
             h.assert(longNameNode.getAttribute("aria-label") === longName, "长名完整名称未保留在 aria-label");
@@ -3779,7 +4704,7 @@ const CHECKS = [
             h.assert(longNameNode.scrollWidth <= longNameNode.clientWidth + 1, "长名超出浮窗内容宽");
             h.assert(Math.round(longMeta.getBoundingClientRect().top - longNameNode.getBoundingClientRect().top)
                 === 16 + t("popup.ratingSources.metaLineGap"), "长名第二行行距不符");
-            h.assert(Math.round(popup().clientHeight) === 184, `长名浮窗内容高 ${popup().clientHeight} ≠ 184`);
+            h.assert(Math.round(popup().clientHeight) === 172, `长名浮窗内容高 ${popup().clientHeight} ≠ 172`);
             h.key("Escape");
             await h.tick(60);
             longSource.photo.name = originalName;
@@ -3811,13 +4736,46 @@ const CHECKS = [
             const toast = h.dom(".pv-photo-toast");
             h.assert(toast.hidden === false && toast.textContent.includes("无法写入星级"),
                 `写入失败提示不可读：${toast.hidden} ${toast.textContent}`);
-            h.assert(getComputedStyle(toast).zIndex === "891", `失败提示层级 ${getComputedStyle(toast).zIndex}`);
+            // STATE-03：提示条挂在独立 toast 层，层序高于来源浮窗且不依赖主图堆叠上下文。
+            const toastLayer = toast.closest(".pv-toast-layer");
+            h.assert(toastLayer !== null, "失败提示不在 .pv-toast-layer");
+            h.assert(toast.closest(".pv-pane-photo") === null, "失败提示仍嵌在主图分区内");
+            const toastZ = Number.parseInt(getComputedStyle(toastLayer).zIndex, 10);
+            const popupZ = Number.parseInt(getComputedStyle(popup()).zIndex, 10);
+            h.assert(toastZ > 890 && toastZ > popupZ,
+                `提示层 z-index ${toastZ} 未高于来源浮窗 ${popupZ}`);
             h.key("Escape");
             await h.tick(60);
             png.photo.sidecar = null;
             app.openFolder("harbor", { target: baseline.photo.id });
             await h.tick(160);
             h.assert(popup() === null, "检查结束时残留浮窗");
+
+            // RATING-04：手机条目浮窗取 iOS 的 24 点圆角，并保持 8 点贴边。
+            app.setLayoutModeOverride("phone");
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            app.openFolder("harbor", { target: target.photo.id });
+            await h.tick(160);
+            h.assert(app.state.toolbar.rating.conflict === true, "手机检查前冲突已解除");
+            h.click(h.dom(".pv-rating-compact-trigger"));
+            await h.tick(80);
+            h.assert(popup(), "手机紧凑入口未打开来源浮窗");
+            h.assert(getComputedStyle(popup()).borderRadius === `${t("rating.popup.cornerRadius")}px`,
+                `手机浮窗圆角 ${getComputedStyle(popup()).borderRadius}`);
+            const phoneHost = h.dom(".pv-window").getBoundingClientRect();
+            const phonePopup = popupRect();
+            h.assert(phonePopup.left >= phoneHost.left + edge - 0.5
+                && phonePopup.right <= phoneHost.right - edge + 0.5
+                && phonePopup.top >= phoneHost.top + edge - 0.5
+                && phonePopup.bottom <= phoneHost.bottom - edge + 0.5,
+            `手机浮窗贴边距离不足 ${edge}：${JSON.stringify(phonePopup)}`);
+            h.key("Escape");
+            await h.tick(60);
+            shell.setSafeArea(null);
+            app.setLayoutModeOverride("auto");
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
         },
     },
     {
@@ -3841,15 +4799,16 @@ const CHECKS = [
             h.assert(zero.classList.contains("is-conflict"), "冲突时卡片 0 号未换成警示三角");
             h.assert(zero.getAttribute("aria-pressed") === "false", "冲突三角仍标记为按下");
 
-            // MENU-05：冲突时卡片菜单「无星级」直接整组写 0，代表星保持 0。
+            // MENU-05：冲突时星级弹窗清零叉直接整组写 0，代表星保持 0。
             const rect = node.getBoundingClientRect();
             const x = rect.left + rect.width / 2;
             const y = rect.top + rect.height / 2;
             h.pointer(node, "pointerdown", x, y, { pointerType: "touch" });
             await h.wait(650);
-            h.assert(h.menu() !== null, "卡片长按未弹出卡片菜单");
+            const popup = h.dom(".pv-rating-sources");
+            h.assert(popup !== null, "卡片长按未弹出星级弹窗");
             h.pointer(node, "pointerup", x, y, { pointerType: "touch" });
-            h.click(h.menuItem("rate-0"));
+            h.click(popup.querySelector('.pv-rating-source-star[data-rating="0"]'));
             await h.until(() => app.state.toolbar.rating.conflict === false, 4000);
             h.assert(app.state.photo?.rating === 0, "解除冲突后代表星不再是 0");
 
@@ -3866,25 +4825,30 @@ const CHECKS = [
     },
     {
         id: "RATING-04c",
-        title: "冲突浮窗方向按当前形态/刘海侧：横屏左左、左右、竖屏上",
+        title: "冲突浮窗方向按当前形态/刘海侧，自身入口只关闭再点重开，手机竖屏紧凑入口向上",
         async run(shell, h) {
             const { app } = shell;
             const target = app.state.cards.find((card) => hasRatingConflict(card));
             h.assert(target, "harbor 中找不到冲突组");
+            const openSources = () => {
+                const compact = h.dom(".pv-control-rating").classList.contains("is-compact");
+                if (compact) h.click(h.dom(".pv-rating-compact-trigger"));
+                else h.click(h.ratingButton(0));
+            };
+            const roots = () => document.querySelectorAll(".pv-rating-sources");
             const popupDirection = async (expected) => {
                 app.openFolder("harbor", { target: target.photo.id });
                 await h.tick(160);
-                h.click(h.ratingButton(0));
+                openSources();
                 try {
-                    await h.until(() => document.querySelectorAll(".pv-rating-sources").length === 1
+                    await h.until(() => roots().length === 1
                         && document.querySelector(".pv-rating-sources").dataset.direction === expected, 4000);
                 } catch (error) {
-                    const roots = document.querySelectorAll(".pv-rating-sources");
-                    const actual = [...roots].map((root) => root.dataset.direction).join("/");
-                    throw new Error(`${error.message}；实际 direction=${actual || "无"}，浮窗数=${roots.length}，形态=${app.state.layout?.form}，刘海=${app.state.layout?.safe?.notchSide}`);
+                    const actual = [...roots()].map((root) => root.dataset.direction).join("/");
+                    throw new Error(`${error.message}；实际 direction=${actual || "无"}，浮窗数=${roots().length}，形态=${app.state.layout?.form}，刘海=${app.state.layout?.safe?.notchSide}`);
                 }
                 h.key("Escape");
-                await h.until(() => document.querySelectorAll(".pv-rating-sources").length === 0, 4000);
+                await h.until(() => roots().length === 0, 4000);
                 return expected;
             };
             app.setLayoutModeOverride("phone");
@@ -3898,24 +4862,186 @@ const CHECKS = [
             const rightDirection = await popupDirection("right");
             h.assert(rightDirection === "right", `刘海在右时浮窗方向 ${rightDirection}`);
 
-            // 同一入口重复打开：保留唯一浮窗，方向仍按当前右刘海。
+            // RATING-07：点按当前浮窗自身入口只关闭、不重复打开；再次点击重新打开为 1 且方向正确。
             app.openFolder("harbor", { target: target.photo.id });
             await h.tick(160);
-            h.click(h.ratingButton(0));
+            openSources();
+            await h.until(() => roots().length === 1, 4000);
+            h.assert(roots()[0].dataset.direction === "right", "首次打开方向不是右");
+            openSources();
             await h.tick(60);
-            h.click(h.ratingButton(0));
+            h.assert(roots().length === 0, `再次点击自身入口后浮窗数 ${roots().length} ≠ 0`);
+            openSources();
             await h.tick(60);
-            const repeated = document.querySelectorAll(".pv-rating-sources");
-            h.assert(repeated.length === 1 && repeated[0].dataset.direction === "right",
-                `重复打开浮窗数量 ${repeated.length} / 方向 ${repeated[0]?.dataset.direction}`);
+            h.assert(roots().length === 1 && roots()[0].dataset.direction === "right",
+                `第三次点击未重新打开为一层/右方向：${roots().length}`);
             h.key("Escape");
             await h.tick(40);
+            h.assert(roots().length === 0, "Esc 未关闭浮窗");
 
+            // 手机竖屏紧凑态：从 44 圆钮的紧凑入口触发冲突来源浮窗，向上展开。
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
             shell.setWindowSize(390, 844);
-            await h.tick(120);
-            h.assert(await popupDirection("up") === "up", "手机竖屏浮窗未向上展开");
+            app.openFolder("harbor", { target: target.photo.id });
+            await h.tick(160);
+            const compactGroup = h.dom(".pv-control-rating");
+            h.assert(compactGroup.classList.contains("is-compact"), "390×844 未进入紧凑评分");
+            const compactTrigger = h.dom(".pv-rating-compact-trigger");
+            h.assert(!compactTrigger.hidden, "手机竖屏紧凑入口隐藏");
+            h.click(compactTrigger);
+            await h.until(() => roots().length === 1, 4000);
+            h.assert(roots()[0].dataset.direction === "up",
+                `手机竖屏紧凑入口方向 ${roots()[0].dataset.direction}`);
+            const triggerRect = compactTrigger.getBoundingClientRect();
+            const popupRect = roots()[0].getBoundingClientRect();
+            h.assert(Math.abs(triggerRect.top - popupRect.bottom - shell.t("popup.ratingSources.arrowMargin")) <= 0.5,
+                `紧凑入口与浮窗间距 ${triggerRect.top - popupRect.bottom}`);
+            h.key("Escape");
+            await h.tick(40);
+            h.assert(roots().length === 0, "竖屏浮窗 Esc 未关闭");
             shell.setSafeArea(null);
+            app.setLayoutModeOverride("auto");
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
+        },
+    },
+    {
+        id: "RATING-07",
+        title: "手机紧凑评分星簇、纯星级玻璃胶囊选择器、关闭语义与冲突入口",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            const selectorRoots = () => document.querySelectorAll(".pv-rating-selector");
+            const saved = (card) => [card.photo, ...card.companions].map((file) => ({
+                file,
+                rating: file.rating,
+                ratingState: file.ratingState,
+            }));
+            const restore = (entries) => {
+                for (const item of entries) {
+                    item.file.rating = item.rating;
+                    item.file.ratingState = item.ratingState;
+                }
+            };
+            const target = app.state.cards.find((card) => !hasRatingConflict(card)
+                && ratingSources(card).length > 0
+                && ratingSources(card).every((source) => source.kind === "embedded" && source.state === "rated")
+                && !card.photo.sidecar);
+            h.assert(target, "harbor 中找不到无冲突可写组");
+            const original = saved(target);
+            const next = target.photo.rating === 4 ? 3 : 4;
+
+            app.updateSettings({ layoutMode: "phone" });
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            app.openFolder("harbor", { target: target.photo.id });
+            await h.tick(160);
+
+            // RATING-07：手机竖屏评分进入紧凑态，五颗星按叠压次序沿胶囊均匀分布。
+            const group = h.dom(".pv-control-rating");
+            h.assert(group.classList.contains("is-compact"), "390×844 未进入紧凑评分");
+            const trigger = h.dom(".pv-rating-compact-trigger");
+            h.assert(!trigger.hidden, "紧凑入口未渲染");
+            const glyphs = h.domAll(".pv-rating-compact-glyph");
+            const visibleGlyphs = glyphs.filter((glyph) => !glyph.hidden);
+            h.assert(visibleGlyphs.length === 5, `紧凑态可见星 ${visibleGlyphs.length} ≠ 5`);
+            h.assert(glyphs.find((glyph) => glyph.dataset.rating === "0").hidden, "无冲突仍显示警示三角");
+            const zIndexes = [1, 2, 3, 4, 5]
+                .map((value) => Number(glyphs.find((glyph) => glyph.dataset.rating === String(value)).style.zIndex));
+            h.assert(zIndexes.every((value, index) => index === 0 || zIndexes[index - 1] > value),
+                `紧凑星簇叠压次序 ${zIndexes.join(">")}`);
+
+            // 无冲突入口：点按打开纯星级全胶囊玻璃弹窗，六格等大。
+            h.click(trigger);
+            await h.tick(80);
+            h.assert(selectorRoots().length === 1, "无冲突紧凑入口未打开星级选择器");
+            const selector = h.dom(".pv-rating-selector");
+            const selectorStyle = getComputedStyle(selector);
+            h.assert(selector.classList.contains("pv-glass"), "星级选择器不是玻璃弹窗");
+            h.assert(selectorStyle.borderTopLeftRadius === "999px", `星级选择器圆角 ${selectorStyle.borderTopLeftRadius}`);
+            h.assert(selectorStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
+                `星级选择器模糊 ${selectorStyle.backdropFilter}`);
+            h.assert(selector.dataset.direction === "up", `星级选择器方向 ${selector.dataset.direction}`);
+            let slots = h.domAll(".pv-rating-selector-slot");
+            h.assert(slots.length === 6, `星级选择器槽位 ${slots.length} ≠ 6`);
+            const widths = slots.map((slot) => slot.getBoundingClientRect().width);
+            const heights = slots.map((slot) => slot.getBoundingClientRect().height);
+            h.assert(widths.every((value) => Math.abs(value - widths[0]) <= 0.5)
+                && heights.every((value) => Math.abs(value - heights[0]) <= 0.5), "星级选择器槽位不等大");
+            h.assert(widths[0] >= t("rating.popup.minSlot") && widths[0] <= t("rating.popup.slot"),
+                `星级选择器槽位 ${widths[0]} 不在 ${t("rating.popup.minSlot")}–${t("rating.popup.slot")}`);
+
+            // 点按当前弹窗自身入口只关闭、不重复打开。
+            h.click(trigger);
+            await h.tick(60);
+            h.assert(selectorRoots().length === 0, `点自身入口后选择器数 ${selectorRoots().length} ≠ 0`);
+            h.click(trigger);
+            await h.tick(60);
+            h.assert(selectorRoots().length === 1
+                && h.dom(".pv-rating-selector").dataset.direction === "up",
+            `再次点击未重新打开为一层/上方向：${selectorRoots().length}`);
+
+            // Esc 关闭并把焦点归还入口。
+            trigger.focus();
+            h.key("Escape");
+            await h.tick(60);
+            h.assert(selectorRoots().length === 0, "Esc 未关闭星级选择器");
+            h.assert(document.activeElement === trigger, "Esc 后焦点未回到紧凑入口");
+
+            // 点外关闭：pointerdown 落在主图上。
+            h.click(trigger);
+            await h.tick(60);
+            h.assert(selectorRoots().length === 1, "点外检查前选择器未打开");
+            h.pointer(h.photoCanvas(), "pointerdown", 1, 1);
+            await h.tick(60);
+            h.assert(selectorRoots().length === 0, "点外未关闭星级选择器");
+
+            // 点选提交后立即关闭，写回在后台完成。
+            h.click(trigger);
+            await h.tick(60);
+            slots = h.domAll(".pv-rating-selector-slot");
+            h.assert(slots.length === 6, "重新打开后槽位数不符");
+            h.click(slots[next]);
+            await h.tick(20);
+            h.assert(selectorRoots().length === 0, "点选提交后选择器未立即关闭");
+            await h.until(() => app.state.toolbar.rating.value === next, 5000);
+            restore(original);
+            app.openFolder("harbor", { target: target.photo.id });
+            await h.tick(160);
+
+            // 冲突照片：紧凑入口与宽形态往返后 aria-label / data-tooltip 语义始终准确。
+            const conflict = app.state.cards.find((card) => hasRatingConflict(card));
+            h.assert(conflict, "harbor 中找不到冲突组");
+            app.openFolder("harbor", { target: conflict.photo.id });
+            await h.tick(160);
+            h.assert(h.dom(".pv-control-rating").classList.contains("is-compact"), "冲突照片未进入紧凑评分");
+            let conflictTrigger = h.dom(".pv-rating-compact-trigger");
+            h.assert(conflictTrigger.classList.contains("is-conflict"), "冲突紧凑入口未标警示态");
+            h.assert(conflictTrigger.getAttribute("aria-label") === "星级冲突"
+                && conflictTrigger.dataset.tooltip === "星级冲突", "冲突紧凑入口语义不准确");
+
+            app.setLayoutModeOverride("col");
+            shell.setSafeArea(null);
+            shell.setWindowSize(1200, 850);
+            await h.tick(160);
+            const zero = h.ratingButton(0);
+            h.assert(zero.classList.contains("is-conflict"), "宽形态 0 号未标警示态");
+            h.assert(zero.getAttribute("aria-label") === "星级冲突"
+                && zero.dataset.tooltip === "星级冲突", "宽形态冲突入口语义不准确");
+
+            app.setLayoutModeOverride("phone");
+            shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
+            shell.setWindowSize(390, 844);
+            await h.tick(160);
+            conflictTrigger = h.dom(".pv-rating-compact-trigger");
+            h.assert(conflictTrigger.classList.contains("is-conflict"), "返回紧凑态后警示态丢失");
+            h.assert(conflictTrigger.getAttribute("aria-label") === "星级冲突"
+                && conflictTrigger.dataset.tooltip === "星级冲突", "返回紧凑态后语义不准确");
+
+            shell.setSafeArea(null);
+            app.setLayoutModeOverride("auto");
+            shell.setWindowSize(1200, 850);
+            await h.tick(120);
         },
     },
     {

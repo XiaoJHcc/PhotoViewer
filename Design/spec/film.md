@@ -70,7 +70,7 @@
 | 星级行 | y = `film.card.star.y`（116），六个 `film.card.star.size`（14）见方按钮无间距、在内层宽内居中 |
 | 抖动徽标 | 照片区右下角内缩 `film.card.badge.inset`（2），边长 `film.card.badge.size`（16） |
 
-小档内部节点相对占位面（在外框内缩 `film.card.small.inset`）：照片区左上 `film.card.small.thumb.inset`、边长 `film.card.small.thumb.size`；文件名 y = `film.card.small.name.y`、行高 `film.card.small.name.height`、字号 `film.card.small.name.fontSize` 半粗；星级角标贴照片区右下角，高 `film.card.small.badge.height`、字号 `film.card.small.badge.fontSize`（金色实心星 + 白色数字，0 星不显示，冲突时前加警示三角）；抖动点直径 `film.card.small.shakeDot.size`，贴照片区右上角内缩 `film.card.small.shakeDot.inset`。
+小档内部节点相对占位面（在外框内缩 `film.card.small.inset`）：照片区左上 `film.card.small.thumb.inset`、边长 `film.card.small.thumb.size`；文件名 y = `film.card.small.name.y`、行高 `film.card.small.name.height`、字号 `film.card.small.name.fontSize` 半粗；星级角标贴照片区右下角，高 `film.card.small.badge.height`、字号 `film.card.small.badge.fontSize`、胶囊底衬 `color.film.card.smallBadge.background`（金色实心星 + 白色数字，0 星不显示，冲突时前加警示三角）；抖动点直径 `film.card.small.shakeDot.size`，贴照片区右上角内缩 `film.card.small.shakeDot.inset`。
 
 | 元素 | 规则 |
 |---|---|
@@ -81,11 +81,11 @@
 | 评分（大档） | 0–5 星，字号 `film.card.star.fontSize`，点亮为金色实心 `rating.starFilled`、未点亮为灰色描边 `rating.star`（`color.star.*`），有独立清零叉（`rating.clear`，字形 `film.card.clearGlyph.size`，`color.star.clear`）；星级显示取代表文件内嵌 Rating，点星改该卡片所属组的全部实际来源（RATING-01/03）。组级星级冲突时 0 号位置改为红色警示三角（`rating.warning`、`color.star.conflict`），点三角只打开星级弹窗（RATING-04）、不写值。已拒绝（-1）不点亮任何星 |
 | 评分（小档） | 以星级数字显示与大档相同的代表值，不设逐星点击目标，点按即点卡片 |
 | 抖动 | 大档在照片区右下角显示橙色"抖"（`film.card.badge.*`、`color.film.shakeBadge`）；小档显示圆形抖动点。未分析不显示，不推断为正常 |
-| 加载与失败 | 卡片身份与几何不等解码；缩略图与日期异步补齐；未就绪与解码失败显示 `common.photoPlaceholder`（字号 `film.card.placeholderGlyph.fontSize`、`color.text.secondary`）；解码失败的卡片仍可选为主图，不显示伪造图像 |
+| 加载与失败 | 卡片身份与几何不等解码；缩略图与日期异步补齐；未就绪显示加载指示，解码失败显示 `common.photoPlaceholder`（字号 `film.card.placeholderGlyph.fontSize`、`color.text.secondary`）；重验证期间保留已绘制缩略图，失败后才退回占位。解码失败的卡片仍可选为主图，不显示伪造图像 |
 | 无筛选结果 | 列表区留空，不显示占位文字；保留筛选控件，不自动改用户条件 |
 
 - **输入分流**：间接指针（鼠标、触控板）点大档的星写值——不切主图、不选中父卡片（FILM-06）；直接触摸不响应星，点星级行等同点卡片，只选中、不写值。
-- 长按卡片，或用指针辅助点按（含右键）卡片，打开星级弹窗（RATING-07）；弹窗条目的文件名与时间格式按 RATING-04，这也是触屏查看完整文件名的入口。
+- 触屏长按卡片，或在移动端辅助点按（含右键）卡片，打开星级弹窗（RATING-07）；弹窗条目的文件名与时间格式按 RATING-04，这也是触屏查看完整文件名的入口。桌面辅助点按按原生菜单层级处理。
 - 卡片没有上下文菜单（MENU-05）。
 
 ## FILM-06 评分与筛选的连续性 · 必须

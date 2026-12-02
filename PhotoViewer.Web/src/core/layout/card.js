@@ -14,8 +14,12 @@ export function smallBadgeFrame(frames, t, { rating = 0, conflict = false } = {}
     const fontSize = t("film.card.small.badge.fontSize");
     const height = t("film.card.small.badge.height");
     const value = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
-    const width = (conflict ? fontSize : 0)
-        + (value > 0 ? fontSize + measureText(String(value), fontSize, 700) : 0);
+    const padX = 3;
+    const gap = 1;
+    const contentWidth = (conflict ? fontSize : 0)
+        + (conflict && value > 0 ? gap : 0)
+        + (value > 0 ? fontSize + gap + measureText(String(value), fontSize, 700) : 0);
+    const width = contentWidth > 0 ? Math.ceil(contentWidth + padX * 2) : 0;
     return {
         x: frames.image.x + frames.image.w - width,
         y: frames.image.y + frames.image.h - height,

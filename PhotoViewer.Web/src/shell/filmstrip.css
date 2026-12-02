@@ -30,9 +30,10 @@
 
 .pv-film-scrollbar {
     position: absolute;
-    border-radius: 3px;
+    z-index: 2;
+    border-radius: var(--pv-scrollbar-radius);
     opacity: 0;
-    transition: opacity 160ms ease;
+    transition: opacity calc(var(--pv-scrollbar-fade-duration) * 1ms) ease;
     pointer-events: none;
 }
 
@@ -40,14 +41,23 @@
     opacity: 1;
 }
 
+/* FILM-04@web：自绘滑块取滚动条色令牌；悬停与拖动分别用 hover / pressed。 */
 .pv-film-scrollbar-thumb {
     position: absolute;
     left: 0;
     top: 0;
-    background: rgba(255, 255, 255, 0.34);
-    border-radius: 3px;
+    background: var(--pv-color-scrollbar-thumb);
+    border-radius: var(--pv-scrollbar-radius);
     pointer-events: auto;
     cursor: default;
+}
+
+.pv-film-scrollbar-thumb:hover {
+    background: var(--pv-color-scrollbar-hover);
+}
+
+.pv-film-scrollbar.is-dragging .pv-film-scrollbar-thumb {
+    background: var(--pv-color-scrollbar-pressed);
 }
 
 .pv-film-scrollbar.is-x .pv-film-scrollbar-thumb {
@@ -60,4 +70,32 @@
     left: 0;
     top: 0;
     width: 100%;
+}
+
+/* FILM-07@web：宽形态列布局在列表之上、筛选控件之下盖一层命中透传的顶部渐糊，
+   只在 film.lead（筛选带）内生效，自底缘向上过渡，不截屏、不改变滚动与几何。 */
+.pv-film-top-blur {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    backdrop-filter: blur(var(--pv-film-topEdgeBlur-radius));
+    -webkit-backdrop-filter: blur(var(--pv-film-topEdgeBlur-radius));
+    -webkit-mask-image: linear-gradient(to bottom,
+        #000 0,
+        #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
+        transparent 100%);
+    mask-image: linear-gradient(to bottom,
+        #000 0,
+        #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
+        transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pv-film-scrollbar {
+        transition: none;
+    }
+}
+
+.pv-window.is-reduced-motion .pv-film-scrollbar {
+    transition: none;
 }

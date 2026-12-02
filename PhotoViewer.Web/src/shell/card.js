@@ -17,11 +17,6 @@ function priorityRank(priority) {
     return PRIORITY_RANK[priority] ?? 0;
 }
 
-function ratingValue(rating) {
-    const value = Math.round(Number(rating) || 0);
-    return Math.max(0, Math.min(5, value));
-}
-
 function clampRatio(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return 0;
@@ -29,7 +24,7 @@ function clampRatio(value) {
 }
 
 export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
-    const { app, t, thumbs, clock, menu, measureText } = ctx;
+    const { app, t, thumbs, clock, measureText } = ctx;
     const frames = cardFrames(t, tier, measureText);
     const similarity = mode === "similarity";
     const small = tier === "small";
@@ -42,8 +37,10 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const surface = el("div", { class: "pv-card-surface" });
     const well = el("div", { class: "pv-card-well" });
     const canvas = el("canvas", { class: "pv-card-image" });
-    // FILM-05：缩略图未就绪与解码失败显示 common.photoPlaceholder，不伪造图像。
+    // FILM-05：缩略图失败显示 common.photoPlaceholder，不伪造图像。
     const placeholder = icon("common.photoPlaceholder", "pv-card-placeholder");
+    const loading = el("div", { class: "pv-card-loading", "aria-hidden": "true" });
+    loading.hidden = true;
     const cached = el("div", { class: "pv-card-cached" });
     const badge = el("div", { class: "pv-card-badge" }, "抖");
     const smallWarning = icon("rating.warning", "pv-card-small-warning");
@@ -63,7 +60,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     second.append(dateText, bar);
     dateText.hidden = similarity;
     bar.hidden = !similarity;
-    well.append(canvas, placeholder, cached);
+    well.append(canvas, placeholder, loading, cached);
     surface.append(well, name);
     if (small) surface.append(smallBadge, shakeDot);
     else surface.append(badge, second);
@@ -87,13 +84,31 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
                 icon("rating.star", "pv-card-star-glyph pv-card-star-outline"),
                 icon("rating.starFilled", "pv-card-star-glyph pv-card-star-solid"));
         }
-        button.addEventListener("pointerdown", (event) => event.stopPropagation());
+        button.addEventListener("pointerdown", (event) => {
+            if (event.pointerType === "touch") starTouchPress = true;
+            else {
+                starTouchPress = false;
+                suppressClickUntil = 0;
+                event.stopPropagation();
+            }
+        });
         button.addEventListener("click", (event) => {
             event.stopPropagation();
+            if (consumeSuppressedClick()) {
+                event.preventDefault();
+                return;
+            }
             if (!currentCard) return;
             // RATING-04：冲突三角只打开来源浮窗，不写值，也不切换主图。
             if (index === 0 && hasRatingConflict(currentCard)) {
+                starTouchPress = false;
                 ctx.ratingPopover?.open(button, { mode: "card", card: currentCard });
+                return;
+            }
+            if (starTouchPress) {
+                // RATING-04：触屏点普通星只选中卡片，不写值；长按转交由卡片指针流程负责。
+                starTouchPress = false;
+                select();
                 return;
             }
             app.rate(currentCard.photo.id, index);
@@ -127,67 +142,66 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     let lastPhotoId = null;
     let lastPriority = null;
     let lastThumbnailsPaused = false;
+    let hasSurface = false;
+    let starTouchPress = false;
+    let touchPointerId = null;
     let thumbToken = 0;
     let suppressClickUntil = 0;
 
-    const longPress = clock && menu
+    function consumeSuppressedClick() {
+        if (suppressClickUntil <= 0 || performance.now() >= suppressClickUntil) return false;
+        suppressClickUntil = 0;
+        starTouchPress = false;
+        return true;
+    }
+
+    const longPress = clock && ctx.ratingPopover
         ? new LongPressRecognizer(clock, {
             delay: t("input.longPress.delay"),
             slop: t("input.longPress.slop"),
         })
         : null;
 
-    function menuPoint(event) {
-        const host = ctx.windowEl ?? document.documentElement;
-        const rect = host.getBoundingClientRect();
-        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    }
-
-    function openCardMenu(point) {
-        if (!currentCard || !menu) return;
-        const photo = currentCard.photo;
-        const taken = takenOf(photo);
-        const items = [
-            {
-                // MENU-05：卡片菜单标题为完整文件名 + 完整拍摄时间，不可点击。
-                type: "header",
-                label: currentCard.displayName,
-                detail: taken === null || taken === undefined ? "" : formatTakenFull(taken, photo.tzOffset),
-            },
-            { type: "separator" },
-        ];
-        const rating = ratingValue(photo.rating);
-        for (let index = 0; index < 6; index += 1) {
-            items.push({
-                id: `rate-${index}`,
-                type: "radio",
-                label: RATING_LABELS[index],
-                checked: rating === index,
-            });
+    function openRatingPopup() {
+        if (!currentCard) return;
+        const opened = ctx.ratingPopover?.open(root, { mode: "card", card: currentCard });
+        // MENU-05：同一次触摸继续交给弹窗星排，抬手才提交。
+        if (opened && touchPointerId !== null) {
+            ctx.ratingPopover.beginExternal?.(touchPointerId);
         }
-        menu.open(items, point, {
-            label: "照片操作",
-            returnFocus: root,
-            onSelect: (id) => {
-                const value = Number(String(id).replace("rate-", ""));
-                if (Number.isFinite(value)) app.rate(photo.id, value);
-            },
-        });
     }
 
     function ensureCanvas() {
         const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
         const width = Math.max(1, Math.round(frames.image.w * dpr));
         const height = Math.max(1, Math.round(frames.image.h * dpr));
-        if (canvas.width !== width) canvas.width = width;
-        if (canvas.height !== height) canvas.height = height;
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+            hasSurface = false;
+        }
         return { width, height };
     }
 
     function clearCanvas() {
         const { width, height } = ensureCanvas();
         paint.clearRect(0, 0, width, height);
+        hasSurface = false;
         placeholder.hidden = false;
+        loading.hidden = true;
+    }
+
+    function beginLoading() {
+        // FILM-05：重请求、恢复或提级时保留已画出的缩略图，只有没有 surface 才清画布显示加载指示。
+        if (hasSurface) {
+            placeholder.hidden = true;
+            loading.hidden = true;
+            return;
+        }
+        const { width, height } = ensureCanvas();
+        paint.clearRect(0, 0, width, height);
+        placeholder.hidden = true;
+        loading.hidden = false;
     }
 
     function drawSurface(source) {
@@ -195,14 +209,19 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
         paint.clearRect(0, 0, width, height);
         const sourceWidth = source.width || source.naturalWidth || 0;
         const sourceHeight = source.height || source.naturalHeight || 0;
-        if (!sourceWidth || !sourceHeight) return;
+        if (!sourceWidth || !sourceHeight) {
+            drawFailure();
+            return;
+        }
         // FILM-05：按原比例适应留边，不拉伸
         const scale = Math.min(width / sourceWidth, height / sourceHeight);
         const drawWidth = sourceWidth * scale;
         const drawHeight = sourceHeight * scale;
         paint.imageSmoothingQuality = "high";
         paint.drawImage(source, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+        hasSurface = true;
         placeholder.hidden = true;
+        loading.hidden = true;
     }
 
     function drawFailure() {
@@ -214,13 +233,20 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
         if (typeof thumbs?.request !== "function") return;
         const token = (thumbToken += 1);
         lastPriority = priorityRank(priority);
+        beginLoading();
         thumbs.request(photo, priority).then(
             (source) => {
                 if (token !== thumbToken) return;
                 drawSurface(source);
             },
-            () => {
+            (error) => {
                 if (token !== thumbToken) return;
+                // FILM-05：取消不是解码失败；已有缩略图时保留，无表面才退回占位字形。
+                if (error?.name === "AbortError" && hasSurface) {
+                    loading.hidden = true;
+                    placeholder.hidden = true;
+                    return;
+                }
                 drawFailure();
             },
         );
@@ -234,8 +260,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
 
     root.addEventListener("click", (event) => {
         // MENU-05：长按抬起不触发点选（只吞掉紧随其后的视点点击）。
-        if (suppressClickUntil > 0 && performance.now() < suppressClickUntil) {
-            suppressClickUntil = 0;
+        if (consumeSuppressedClick()) {
             event.stopPropagation();
             event.preventDefault();
             return;
@@ -249,27 +274,55 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
         select();
     });
 
-    // INPUT-07 / MENU-05：触屏长按弹卡片菜单；桌面右键仍走主图菜单，不建卡片菜单。
+    // INPUT-07 / MENU-05：触屏长按打开星级弹窗；桌面右键仍走主图菜单。
     root.addEventListener("pointerdown", (event) => {
-        if (!longPress || event.pointerType !== "touch" || event.button !== 0) return;
+        if (!longPress || event.button !== 0) return;
+        if (event.pointerType !== "touch") {
+            suppressClickUntil = 0;
+            return;
+        }
         suppressClickUntil = 0;
-        const point = menuPoint(event);
+        touchPointerId = event.pointerId;
+        try {
+            root.setPointerCapture(event.pointerId);
+        } catch {
+            // 合成事件没有活动指针时无法捕获；真实触摸仍由后续 pointermove/up 转发。
+        }
         longPress.start(event.clientX, event.clientY, () => {
             suppressClickUntil = performance.now() + 700;
-            openCardMenu(point);
+            openRatingPopup();
         });
     });
     root.addEventListener("pointermove", (event) => {
         if (!longPress || event.pointerType !== "touch") return;
         longPress.move(event.clientX, event.clientY);
+        ctx.ratingPopover?.moveExternal?.(event.pointerId, event.clientX, event.clientY);
     });
     root.addEventListener("pointerup", (event) => {
         if (!longPress || event.pointerType !== "touch") return;
-        longPress.end();
+        if (longPress.end()) {
+            // MENU-05：长按后的合成点击不得选中卡片或写入星值。
+            suppressClickUntil = performance.now() + 700;
+        }
+        ctx.ratingPopover?.endExternal?.(event.pointerId, event.clientX, event.clientY);
+        if (touchPointerId === event.pointerId) touchPointerId = null;
+        try {
+            if (root.hasPointerCapture?.(event.pointerId)) root.releasePointerCapture(event.pointerId);
+        } catch {
+            // 捕获已由浏览器释放时忽略。
+        }
     });
-    root.addEventListener("pointercancel", () => {
+    root.addEventListener("pointercancel", (event) => {
         longPress?.cancel();
+        starTouchPress = false;
+        suppressClickUntil = 0;
+        ctx.ratingPopover?.cancelExternal?.(event.pointerId);
+        if (touchPointerId === event.pointerId) touchPointerId = null;
     });
+    // MENU-05：长按已打开弹窗后，同一次触摸在弹窗星排上拖动时不启动列表滚动。
+    root.addEventListener("touchmove", (event) => {
+        if (longPress?.active?.fired) event.preventDefault();
+    }, { passive: false });
 
     function bind(card, state, info = {}) {
         if (!card) return;

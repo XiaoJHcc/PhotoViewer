@@ -25,18 +25,7 @@
 - 只有手机形态在栏位组末尾多一项「EXIF」，用于控制手机形态的 EXIF 块（SHELL-08、SHELL-09），与栏位开关一样持久化（SHELL-04）；宽形态、桌面菜单与 macOS 系统菜单不含此项，宽形态控制栏的 EXIF 块仍只随 EXIF 显示项出现（TOOLBAR-05）。
 - 只有移动端宽形态 AI 版在「胶片栏」下一行包含「相似聚类」勾选项（桌面端仍由筛选条末位开关承担，手机形态无相似面板）；桌面端不重复放置相似聚类开关、布局模式、全屏与缩放命令。
 - 不提供重命名、删除、移动到废纸篓等破坏性项。
-- **必须**：macOS 在系统菜单栏提供应用、文件、显示、工具、操作五个菜单，动作与按钮、快捷键走同一共享命令入口：
-
-| 系统菜单 | 项（顺序固定） |
-|---|---|
-| PhotoViewer（应用菜单） | 设置…、分割线、退出 PhotoViewer |
-| 文件 | 打开文件…、打开文件夹… |
-| 显示 | 胶片栏、分析栏、控制栏、分割线、雾天增强 |
-| 工具 | AI 版：EXIF 详情…、DINO 诊断…；标准版：EXIF 详情…、CV 诊断…（EDITION-02/04） |
-| 操作 | 设置中的全部控制命令，顺序与设置一致 |
-
-- 显示菜单只含胶片栏、分析栏、控制栏三个开关，一个分割线，以及雾天增强；不得放布局模式、全屏、缩放、相似聚类或工具项，也不得改变本表的项集合；手机形态的「EXIF」项只出现在触屏菜单，不进入 macOS 系统菜单。应用菜单不放「工具…」，文件菜单只含两条打开命令。
-- 工具菜单的两项都打开同一个工具窗口并直达目标页，不新增工具实例；普通「工具…」入口仍保留已打开窗口的当前页。操作菜单不受控制栏显隐影响，隐藏在控制栏中的命令也必须保留。
+- macOS 另在系统菜单栏提供应用、文件、显示、工具、操作五个菜单，菜单构成、项集合与入口见 [platforms.md](../platforms.md#menu)（MENU-01@mac）；动作与快捷键仍走同一共享命令入口。
 - 触屏没有「打开文件…」项，其余项与顺序四端相同（手机形态按上表多一项「EXIF」）；见 platforms.md（OPEN-01@ios、OPEN-01@android）。
 
 ## MENU-02 勾选与执行语义 · 必须
@@ -56,10 +45,9 @@
 - 菜单已展开时不叠加弹出第二个菜单；拖入文件、切换栏位导致主图区重建时先关闭菜单。
 - 菜单展开期间暂停照片全局快捷键（与文本输入、录制控件同一守卫，[input](input.md) INPUT-01），关闭后恢复；菜单内部的方向键、回车、Esc 由菜单消费。
 - **应当**：使用平台原生菜单控件；自绘实现须登记为平台差异，并同样满足本条的定位、勾选与键盘要求（MENU-03@android、MENU-03@web）。
-- 自绘菜单外观：弹层底 `color.popup.background`、1 点描边 `color.popup.border`、圆角 `popup.cornerRadius`、上下内边距 `popup.padding`、无阴影、最小宽 `menu.minWidth`；项高 `menu.item.height`、左右内边距 `menu.item.paddingX`、字号 `menu.item.fontSize`，悬停/按下整行直角高亮 `color.menu.item.hover/pressed`，文字不变色；勾选标记 `common.check` 占左侧 `menu.check.size` 列、字号 `menu.check.fontSize`（菜单内有任一勾选项时所有项让出该列）；命令图标位于勾选列右侧，占 `menu.icon.size` 列、字号 `menu.icon.fontSize`，与文本间距 `menu.icon.gap`；快捷键右对齐、`color.menu.shortcut`；分隔线 `color.menu.separator` 1 点、左右内缩 `menu.separator.inset`；禁用文字 `color.menu.foreground.disabled`。右键菜单左上角对齐指针；下拉弹层以按钮宽为最小宽，不取 `menu.minWidth`。
-- Android 的筛选、主图长按与「更多」菜单以 iOS 的玻璃菜单为外观参照。面板取 `menu.android.*` 的 G2 大圆角、行高和留白；组间是一条内缩的低对比发丝线，组内不画线。普通行的勾选与文本同色，勾选列、图标和标签取同一套列对齐。悬停、键盘焦点与按压的状态色取 `color.menu.item.*`，普通行的高亮为胶囊，两端半径取实际行高的一半；排序小块沿用自身的选中轮廓。API 33 及以上且系统动画开启时，面板整块玻璃沿用与 Android 玻璃按钮同源的按压响应（同一弹簧与跟手位置），只在面板层绘制一次：整面提亮取 `menu.android.press.surface.color`，触点径向高光取 `menu.android.press.radial.color`，半径取面板短边 × `menu.android.press.radial.radius`，整面轻微提亮，径向高光在触点附近衰减；普通行独立保留胶囊状态底。松手后消退（快点也保留短暂反馈），不推迟菜单动作；API 32 及以下或减少动态效果时只显示圆角状态色。按钮菜单锚定实际按钮，优先向下展示，不足时尝试上方，最终夹在当前窗口安全区内，超高时滚动。
-- 菜单在主窗口内取样照片、栏位与玻璃按钮组成的最终画面，沿用 SHELL-12 的饱和度、模糊、折射与高光链；`popup.glass.android.menu.*` 单独定义菜单的折射、深色表面与边缘高光，以便白色菜单内容在明亮照片上仍清晰。API 33 及以上为完整玻璃；API 31–32 只有饱和度、模糊与表面色；API 24–30 使用正式色层。点外拦截、返回键、读屏、焦点与动效沿用 SHELL-12。
-- 平台差异见 platforms.md（MENU-03@android）。
+- 自绘桌面菜单共同几何（对标 macOS 26/27 `NSMenu`）：上下内边距 `popup.padding`、最小宽 `menu.minWidth`；项高 `menu.item.height`（26）、左右内边距 `menu.item.paddingX`（12）、字号 `menu.item.fontSize`（13），悬停/按下取 `color.menu.item.hover/pressed`，文字不变色；勾选标记 `common.check` 占左侧 `menu.check.size` 列、字号 `menu.check.fontSize`（菜单内有任一勾选项时所有项让出该列）；命令图标位于勾选列右侧，占 `menu.icon.size` 列、字号 `menu.icon.fontSize`，与文本间距 `menu.icon.gap`；快捷键右对齐、`color.menu.shortcut`；分隔线 `color.menu.separator`（15% 白）1 点、左右内缩 `menu.separator.inset`；禁用文字 `color.menu.foreground.disabled`。右键菜单左上角对齐指针；下拉弹层以按钮宽为最小宽，不取 `menu.minWidth`。
+- **Web 玻璃弹层（桌面 macOS 26/27 / 手机 iOS 26/27 双基准）**：菜单、筛选下拉、tooltip、星级来源浮窗与纯星级弹窗统一采用 `shell.bar.blur.radius` 的 CSS 背景高斯模糊，叠 `color.popup.background` × `popup.glass.web.surface.opacity` 与 TOOLBAR-10 的单层方向性玻璃描边，不添加折射、玻璃高光动画或触摸弹跳。外框圆角按控件基准分别取值：桌面菜单与下拉 `popup.glass.web.cornerRadius`（14）、手机形态菜单 `menu.mobile.cornerRadius`（26）、tooltip `tooltip.cornerRadius`（8）、桌面星级来源浮窗 `popup.ratingSources.cornerRadius`（20）、手机条目浮窗 `rating.popup.cornerRadius`（24）、纯星级弹窗全胶囊。桌面菜单项状态层左右内缩 `menu.web.item.inset`（5）、圆角 `menu.web.item.cornerRadius`（7）；手机形态菜单项行高 `menu.mobile.row.height`（40）、字号 `menu.mobile.row.fontSize`（15）、状态层为整行胶囊圆角，筛选菜单顶部呈现 3 列横向排序网格（高 `menu.mobile.sort.height` 56、圆角 `menu.mobile.sort.cornerRadius` 18，选中态 `color.menu.sort.selected`）。禁用项不显示状态层、不接收指针聚焦。
+- Android 的筛选、主图长按与「更多」菜单使用主窗口内玻璃面板，外观参照、取样配方、版本分级与点外/返回/读屏/焦点行为见 [platforms.md](../platforms.md#menu)（MENU-03@android）。
 
 ## MENU-04 弹出不改变观片布局 · 必须
 
@@ -70,11 +58,11 @@
 
 ## MENU-05 卡片入口：没有卡片菜单 · 必须
 
-- 卡片没有上下文菜单，也不提供任何卡片级菜单项集合。触屏长按卡片、指针辅助点按（含右键）卡片，都打开星级弹窗（RATING-07），不弹主图菜单。
+- 卡片没有独立的卡片级菜单项集合。触屏长按卡片打开星级弹窗（RATING-07），不弹主图菜单；移动端辅助点按（含右键）走同一入口。桌面辅助点按按 MENU-03 的原生菜单层级处理，允许继承主图菜单，具体见 platforms.md。
 - 星级弹窗的条目格式按 RATING-04：完整文件名，放得下时附拍摄时间，冲突时按来源逐条列出。这也是触屏查看完整文件名的入口。
 - 长按不得在抬起时被点选消费——不因弹出弹窗而切换主图；打开弹窗后同一次触摸按 RATING-07 继续交给弹窗星排；弹窗不改变卡片几何、胶片栏滚动偏移与当前项。
 - 弹窗内点值整组写入（RATING-01/03），写回失败见 [state](state.md)。
-- 平台差异见 platforms.md（MENU-05@ios、MENU-05@android）。
+- 平台差异见 platforms.md（MENU-05@ios、MENU-05@android、MENU-05@web）。
 
 ## MENU-06 文案、标点与快捷键 · 必须
 
@@ -86,7 +74,7 @@
 
 ## MENU-07 不可用项、空态与并发 · 应当
 
-- 没有当前照片时，打开与栏位项照常可用；移动端「分享」与四端「雾天增强」置灰不可用；工具…与当前版本的 DINO/CV 诊断…可打开空态，EXIF 详情…按共享 EXIF 可用性置灰；操作菜单只保留「打开文件」可用，其余照片操作立即置灰，不等待图像加载通知。macOS 必须关闭 NSMenu 自动启用，并在菜单显示前同步业务可用性；首次及后续打开均不得出现先启用、后禁用的过渡。
+- 没有当前照片时，打开与栏位项照常可用；移动端「分享」与四端「雾天增强」置灰不可用；工具…与当前版本的 DINO/CV 诊断…可打开空态，EXIF 详情…按共享 EXIF 可用性置灰；操作菜单只保留「打开文件」可用，其余照片操作立即置灰，不等待图像加载通知。菜单显示前必须同步业务可用性，首次及后续打开均不得出现先启用、后禁用的过渡；macOS 的 NSMenu 实现见 [platforms.md](../platforms.md#menu)（MENU-07@mac）。
 - 空筛选结果、全部照片不可解码时菜单仍可弹出，项集合不变，不根据列表内容推断可用性。
 - 选择器被取消、写回失败、外部打开失败不改变菜单本身的状态；提示归 [state](state.md)。
 - 打开菜单后系统弹窗、模态页、窗口失活或应用进入后台时关闭菜单，不残留浮层，也不在恢复前台时自动重弹。

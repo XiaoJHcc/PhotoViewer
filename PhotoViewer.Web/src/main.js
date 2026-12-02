@@ -84,12 +84,29 @@ const panes = {
 // INPUT-12：焦点顺序沿文件栏 → 主图 → 分析栏 → 控制栏；图层叠放交给 z-index。
 windowEl.append(panes.filter, panes.file, panes.photo, panes.analysis, panes.control, panes.exif, panes.material, panes.divider);
 const overlay = el("div", { class: "pv-overlay" });
-windowEl.append(overlay);
+// STATE-03/05：提示条与文件夹不可用条独立成层，层序高于来源浮窗与菜单遮罩、低于悬停提示。
+const toastLayer = el("div", { class: "pv-toast-layer" });
+windowEl.append(overlay, toastLayer);
 
-const menu = createMenu({ host: windowEl, onOpenChange: (open) => app.setMenuOpen(open) });
+const menu = createMenu({ host: windowEl, t, onOpenChange: (open) => app.setMenuOpen(open) });
 // TOOLBAR-04@web：data-tooltip 的全局委托，替换浏览器原生 title。
 const tooltip = createTooltip({ host: windowEl, t });
-const ctx = { app, t, clock, thumbs, decoder, library, measureText, menu, tooltip, overlay, windowEl, reducedMotion };
+const ctx = {
+    app,
+    t,
+    clock,
+    thumbs,
+    decoder,
+    library,
+    measureText,
+    menu,
+    tooltip,
+    overlay,
+    toastLayer,
+    windowEl,
+    reducedMotion,
+    openMainMenu: (x, y) => openMainMenu(x, y),
+};
 const ratingPopover = mountRatingPopover(windowEl, ctx);
 ctx.ratingPopover = ratingPopover;
 
@@ -163,7 +180,10 @@ function syncSubstrate(pool, host, entries, className) {
 
 function render(regions) {
     const state = app.state;
-    if (!regions || regions.has("layout") || regions.has("panes") || regions.has("window")) layoutPanes(state);
+    if (!regions || regions.has("layout") || regions.has("panes") || regions.has("window")) {
+        layoutPanes(state);
+        tooltip.hide();
+    }
     for (const component of components) component.update(state, regions);
 }
 
@@ -179,12 +199,8 @@ app.on("change", (regions) => {
 });
 app.on("request-open", ({ kind }) => picker.show(kind));
 
-// MENU-01/MENU-03：主图菜单是窗口级入口；桌面右键在主图区弹出（文件栏/控制栏/分析栏继承同一菜单，菜单内自管键盘）。
-windowEl.addEventListener("contextmenu", (event) => {
-    event.preventDefault();
-    if (event.target.closest(".pv-menu-layer, .pv-picker")) return;
-    if (event.defaultPrevented && event.pvHandled) return;
-    const rect = windowEl.getBoundingClientRect();
+// MENU-01/MENU-03：主图菜单是窗口级入口；桌面右键与手机长按共用同一入口（文件栏/控制栏/分析栏继承同一菜单，菜单内自管键盘）。
+function openMainMenu(x, y) {
     const items = [];
     let group = null;
     for (const item of app.menuModel()) {
@@ -192,11 +208,20 @@ windowEl.addEventListener("contextmenu", (event) => {
         group = item.group;
         items.push(item);
     }
-    menu.open(items, { x: event.clientX - rect.left, y: event.clientY - rect.top }, {
+    menu.open(items, { x, y }, {
         label: "主图菜单",
         focusFirst: false,
+        mobile: app.state.layout.form === "phone",
         onSelect: (id) => app.runMenu(id),
     });
+}
+
+windowEl.addEventListener("contextmenu", (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (event.target.closest(".pv-menu-layer, .pv-picker")) return;
+    const rect = windowEl.getBoundingClientRect();
+    openMainMenu(event.clientX - rect.left, event.clientY - rect.top);
 });
 
 function isTextTarget(target) {

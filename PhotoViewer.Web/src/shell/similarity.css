@@ -36,8 +36,8 @@
 }
 
 .pv-sim-list:focus-visible {
-    outline: 2px solid var(--pv-accent);
-    outline-offset: -2px;
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-offset) * -1);
 }
 
 .pv-sim-item {
@@ -72,7 +72,7 @@
 .pv-sim-empty-text {
     max-width: 100%;
     color: var(--pv-color-sim-placeholder);
-    font-size: 12px;
+    font-size: var(--pv-sim-empty-fontSize);
     line-height: 16px;
     overflow-wrap: anywhere;
 }
@@ -114,12 +114,12 @@
     width: var(--pv-sim-action-width);
     height: var(--pv-sim-action-height);
     padding: 0;
-    border: 1px solid var(--pv-color-sim-action-border);
+    border: var(--pv-sim-panel-border-width) solid var(--pv-color-sim-action-border);
     border-radius: var(--pv-sim-action-cornerRadius);
     background: var(--pv-color-sim-action-background);
     color: var(--pv-color-sim-action-foreground);
     font-family: var(--pv-font);
-    font-size: 12px;
+    font-size: var(--pv-sim-action-fontSize);
     line-height: 1;
     cursor: default;
 }
@@ -129,7 +129,7 @@
 }
 
 .pv-sim-action:active {
-    background: var(--pv-color-sim-action-border);
+    background: var(--pv-color-sim-action-pressed);
 }
 
 .pv-sim-progress {
@@ -141,11 +141,11 @@
     width: var(--pv-sim-action-width);
     height: var(--pv-sim-action-height);
     overflow: hidden;
-    border: 1px solid var(--pv-color-sim-action-border);
+    border: var(--pv-sim-panel-border-width) solid var(--pv-color-sim-action-border);
     border-radius: var(--pv-sim-action-cornerRadius);
     background: var(--pv-color-sim-action-background);
     color: var(--pv-color-sim-action-foreground);
-    font-size: var(--pv-sim-dock-fontSize);
+    font-size: var(--pv-sim-progress-fontSize);
     line-height: 1;
 }
 

@@ -9,8 +9,13 @@
     --pv-material-blur: blur(var(--pv-shell-bar-blur-radius));
     --pv-glass-radius: calc(var(--pv-shell-glass-button-size) / 2);
     --pv-button-material: color-mix(in srgb, var(--pv-color-toolbar-button-tint) calc(var(--pv-shell-glass-button-tint-opacity) * 100%), transparent);
+    --pv-frosted-fill: color-mix(in srgb, var(--pv-color-toolbar-block-background) calc(var(--pv-shell-bar-overlay-opacity) * 100%), transparent);
+    --pv-popup-glass-surface: color-mix(in srgb, var(--pv-color-popup-background) calc(var(--pv-popup-glass-web-surface-opacity) * 100%), transparent);
+    --pv-glass-ring-width: var(--pv-shell-glass-border-width);
+    --pv-glass-ring-highlight: var(--pv-color-glass-border-highlight);
+    --pv-glass-ring-shadow: var(--pv-color-glass-border-shadow);
     --pv-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-    --pv-accent: #0A84FF;
+    --pv-accent: var(--pv-color-focus-ring);
     font-family: var(--pv-font);
     -webkit-font-smoothing: antialiased;
 }
@@ -61,7 +66,7 @@
 html, body {
     margin: 0;
     height: 100%;
-    background: #000;
+    background: var(--pv-color-viewer-background);
     overflow: hidden;
 }
 
@@ -173,6 +178,41 @@ html, body {
     -webkit-backdrop-filter: var(--pv-material-blur);
 }
 
+/* TOOLBAR-10@web：横排 EXIF 块的安静磨砂面，只用中性发丝边，不画交互玻璃的亮方向性描边。 */
+.pv-frosted {
+    background: var(--pv-frosted-fill);
+    backdrop-filter: var(--pv-material-blur);
+    -webkit-backdrop-filter: var(--pv-material-blur);
+    border: 1px solid var(--pv-color-toolbar-block-border);
+}
+
+/* TOOLBAR-10@web / MENU-03@web：主屏控件与弹层共用的唯一玻璃表面。
+   表面自身只承担模糊与半透明色层，一层方向性描边由不参与布局的伪元素绘制。 */
+.pv-glass {
+    background: var(--pv-glass-fill, var(--pv-button-material));
+    backdrop-filter: var(--pv-material-blur);
+    -webkit-backdrop-filter: var(--pv-material-blur);
+}
+
+.pv-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: var(--pv-glass-ring-width);
+    border-radius: inherit;
+    background: linear-gradient(135deg,
+        var(--pv-glass-ring-highlight) 0%,
+        var(--pv-glass-ring-shadow) 32%,
+        var(--pv-glass-ring-shadow) 68%,
+        var(--pv-glass-ring-highlight) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+}
+
 .pv-divider {
     position: absolute;
     background: var(--pv-color-divider);
@@ -180,10 +220,6 @@ html, body {
 
 .pv-divider-layer > .pv-divider {
     pointer-events: none;
-}
-
-.pv-divider-analysis {
-    background: var(--pv-color-analysis-divider);
 }
 
 .pv-overlay {
@@ -197,16 +233,25 @@ html, body {
     pointer-events: auto;
 }
 
+/* STATE-03/05：提示条与文件夹不可用条固定在菜单、来源浮窗与选择器之上、悬停提示之下。 */
+.pv-toast-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 920;
+    pointer-events: none;
+}
+
 [hidden] {
     display: none !important;
 }
 
 :focus-visible {
-    outline: 2px solid var(--pv-accent);
-    outline-offset: 1px;
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-accent);
+    outline-offset: var(--pv-input-focus-ring-offset);
 }
 
-/* 共用弹层（MENU-03@web、FILTER-08@web）：旧壳 Avalonia Fluent 深色外观，无阴影、无毛玻璃 */
+/* 共用弹层（MENU-03@web、FILTER-08@web）：深色半透明玻璃面板，无阴影、无折射与高光动画。
+   面板外层承载材质与描边，内层只负责滚动，避免描边随菜单内容滚走。 */
 .pv-menu-shield {
     position: absolute;
     inset: 0;
@@ -220,23 +265,34 @@ html, body {
     pointer-events: none;
 }
 
-.pv-menu {
+.pv-menu-surface {
     position: absolute;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-radius: var(--pv-popup-glass-web-cornerRadius);
+    overflow: hidden;
+    pointer-events: auto;
+    --pv-glass-fill: var(--pv-popup-glass-surface);
+}
+
+.pv-menu {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 0;
     min-width: var(--pv-menu-minWidth);
     box-sizing: border-box;
     padding: var(--pv-popup-padding) 0;
     overflow-y: auto;
-    pointer-events: auto;
-    background: var(--pv-color-popup-background);
-    border: 1px solid var(--pv-color-popup-border);
-    border-radius: var(--pv-popup-cornerRadius);
+    background: transparent;
     font-size: var(--pv-menu-item-fontSize);
     color: var(--pv-color-text-primary);
     outline: none;
 }
 
-/* MENU-03：项高固定、左右内边距、整行直角高亮，文字不变色 */
+/* MENU-03：项高固定、左右内边距；悬停、焦点与按压状态层左右内缩并圆角，文字不变色 */
 .pv-menu-item {
+    position: relative;
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -245,14 +301,24 @@ html, body {
     white-space: nowrap;
     cursor: default;
     outline: none;
+    isolation: isolate;
 }
 
-.pv-menu-item.is-focused,
-.pv-menu-item.is-pressed {
+.pv-menu-item::after {
+    content: "";
+    position: absolute;
+    inset: 0 var(--pv-menu-web-item-inset);
+    z-index: -1;
+    border-radius: var(--pv-menu-web-item-cornerRadius);
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-menu-item.is-focused::after {
     background: var(--pv-color-menu-item-hover);
 }
 
-.pv-menu-item.is-pressed {
+.pv-menu-item.is-pressed::after {
     background: var(--pv-color-menu-item-pressed);
 }
 
@@ -260,7 +326,7 @@ html, body {
     color: var(--pv-color-menu-foreground-disabled);
 }
 
-.pv-menu-item.is-disabled.is-focused {
+.pv-menu-item.is-disabled::after {
     background: transparent;
 }
 
@@ -296,7 +362,7 @@ html, body {
     margin-left: auto;
     padding-left: var(--pv-menu-shortcut-gap);
     color: var(--pv-color-menu-shortcut);
-    font-size: 12px;
+    font-size: var(--pv-menu-shortcut-fontSize);
 }
 
 /* FILTER-04：带张数的行不保留空快捷键占位，把右对齐让给行尾张数。 */
@@ -307,6 +373,7 @@ html, body {
 .pv-menu-count {
     flex: none;
     margin-left: auto;
+    margin-right: calc(var(--pv-menu-count-trailingInset) - var(--pv-menu-item-paddingX));
     padding-left: var(--pv-menu-count-gap);
     color: var(--pv-color-menu-shortcut);
     font-size: var(--pv-menu-count-fontSize);
@@ -325,6 +392,52 @@ html, body {
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: pv-menu-count-shimmer calc(var(--pv-motion-menu-countShimmer-duration) * 1ms) linear infinite;
+}
+
+/* 菜单、相似列表与选择器共用同一套悬浮滚动条，粗细、圆角与颜色取 scrollbar.*。 */
+.pv-window .pv-menu,
+.pv-window .pv-sim-list,
+.pv-window .pv-picker-sidebar,
+.pv-window .pv-picker-list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pv-color-scrollbar-thumb) transparent;
+}
+
+.pv-window .pv-menu::-webkit-scrollbar,
+.pv-window .pv-sim-list::-webkit-scrollbar,
+.pv-window .pv-picker-sidebar::-webkit-scrollbar,
+.pv-window .pv-picker-list::-webkit-scrollbar {
+    width: var(--pv-scrollbar-thickness);
+    height: var(--pv-scrollbar-thickness);
+}
+
+.pv-window .pv-menu::-webkit-scrollbar-track,
+.pv-window .pv-sim-list::-webkit-scrollbar-track,
+.pv-window .pv-picker-sidebar::-webkit-scrollbar-track,
+.pv-window .pv-picker-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.pv-window .pv-menu::-webkit-scrollbar-thumb,
+.pv-window .pv-sim-list::-webkit-scrollbar-thumb,
+.pv-window .pv-picker-sidebar::-webkit-scrollbar-thumb,
+.pv-window .pv-picker-list::-webkit-scrollbar-thumb {
+    border-radius: var(--pv-scrollbar-radius);
+    background: var(--pv-color-scrollbar-thumb);
+}
+
+.pv-window .pv-menu::-webkit-scrollbar-thumb:hover,
+.pv-window .pv-sim-list::-webkit-scrollbar-thumb:hover,
+.pv-window .pv-picker-sidebar::-webkit-scrollbar-thumb:hover,
+.pv-window .pv-picker-list::-webkit-scrollbar-thumb:hover {
+    background: var(--pv-color-scrollbar-hover);
+}
+
+.pv-window .pv-menu::-webkit-scrollbar-thumb:active,
+.pv-window .pv-sim-list::-webkit-scrollbar-thumb:active,
+.pv-window .pv-picker-sidebar::-webkit-scrollbar-thumb:active,
+.pv-window .pv-picker-list::-webkit-scrollbar-thumb:active {
+    background: var(--pv-color-scrollbar-pressed);
 }
 
 @keyframes pv-menu-count-shimmer {
@@ -352,51 +465,138 @@ html, body {
     background: var(--pv-color-menu-separator);
 }
 
-/* FILTER-08：下拉项高 = 行高 + 上 5 下 7；当前项在勾选列画勾，悬停同菜单项 */
+/* FILTER-08：下拉项高 = 上 4 + 行高 18 + 下 4 = 26，与桌面菜单行高一致；当前项在勾选列画勾，悬停同菜单项 */
 .pv-menu.is-dropdown {
+    min-width: 0;
     font-size: var(--pv-dropdown-fontSize);
 }
 
 .pv-menu.is-dropdown .pv-menu-item {
     height: auto;
-    padding: 5px var(--pv-dropdown-item-paddingX) 7px;
-    line-height: 19px;
+    padding: var(--pv-dropdown-item-paddingTop) var(--pv-dropdown-item-paddingX) var(--pv-dropdown-item-paddingBottom);
+    line-height: var(--pv-dropdown-item-lineHeight);
 }
 
-.pv-menu-header {
+/* MENU-03@web：手机形态取 iOS 26/27 UIMenu 的大圆角、内边距与触控行高。 */
+.pv-menu-surface.is-mobile {
+    min-width: var(--pv-menu-mobile-width);
+    padding: var(--pv-menu-mobile-padding);
+    border-radius: var(--pv-menu-mobile-cornerRadius);
+}
+
+.pv-menu.is-mobile {
+    min-width: 0;
+    padding: 0;
+    font-size: var(--pv-menu-mobile-row-fontSize);
+}
+
+/* FILTER-08：手机筛选菜单顶部三列排序网格，图标在上、标签在下。 */
+.pv-menu-sort-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--pv-menu-mobile-sort-gap);
+    margin-bottom: 4px;
+}
+
+.pv-menu-sort-tile {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 4px var(--pv-menu-item-paddingX) 5px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: var(--pv-menu-mobile-sort-height);
+    gap: 3px;
+    border-radius: var(--pv-menu-mobile-sort-cornerRadius);
+    color: var(--pv-color-text-primary);
+    cursor: default;
+    outline: none;
+    isolation: isolate;
 }
 
-.pv-menu-header-title {
+.pv-menu-sort-tile::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-menu-sort-tile > * {
+    position: relative;
+    z-index: 1;
+}
+
+.pv-menu-sort-tile.is-selected {
+    background: var(--pv-color-menu-sort-selected);
+}
+
+.pv-menu-sort-tile.is-focused::after {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-menu-sort-tile.is-pressed::after {
+    background: var(--pv-color-menu-item-pressed);
+}
+
+.pv-menu-sort-tile.is-disabled {
+    color: var(--pv-color-menu-foreground-disabled);
+}
+
+.pv-menu-sort-tile.is-disabled::after {
+    background: transparent;
+}
+
+.pv-menu-sort-icon {
+    font-size: var(--pv-menu-mobile-icon-fontSize);
+}
+
+.pv-menu-sort-label {
+    max-width: 100%;
     overflow: hidden;
-    color: var(--pv-color-text-secondary);
-    font-size: var(--pv-dropdown-fontSize);
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: var(--pv-menu-mobile-sort-fontSize);
     text-overflow: ellipsis;
-}
-
-.pv-menu-header-detail {
-    color: var(--pv-color-menu-shortcut);
-    font-size: 11px;
     white-space: nowrap;
 }
 
-/* TOOLBAR-04@web：自绘悬停提示，不挡指针 */
+.pv-menu.is-mobile .pv-menu-item {
+    height: var(--pv-menu-mobile-row-height);
+    padding: 0 10px;
+    font-size: var(--pv-menu-mobile-row-fontSize);
+}
+
+.pv-menu.is-mobile .pv-menu-item::after {
+    inset: 0;
+    border-radius: 999px;
+}
+
+.pv-menu.is-mobile .pv-menu-icon {
+    width: var(--pv-menu-mobile-icon-size);
+    font-size: var(--pv-menu-mobile-icon-fontSize);
+}
+
+.pv-menu.is-mobile .pv-menu-count {
+    margin-right: calc(var(--pv-menu-count-trailingInset) - 10px);
+    font-size: 14px;
+}
+
+.pv-menu.is-mobile .pv-menu-sep {
+    margin: 6px var(--pv-menu-separator-inset);
+}
+
+/* TOOLBAR-04@web：自绘悬停提示，与菜单/来源浮窗共用深色玻璃弹层，不挡指针 */
 .pv-tooltip {
     position: absolute;
     z-index: 950;
     box-sizing: border-box;
     width: max-content;
     max-width: var(--pv-tooltip-maxWidth);
-    padding: 8px 5px 8px 7px;
-    background: var(--pv-color-popup-background);
-    border: 1px solid var(--pv-color-popup-border);
-    border-radius: var(--pv-popup-cornerRadius);
-    color: #fff;
+    padding: var(--pv-tooltip-paddingTop) var(--pv-tooltip-paddingRight) var(--pv-tooltip-paddingBottom) var(--pv-tooltip-paddingLeft);
+    border-radius: var(--pv-tooltip-cornerRadius);
+    --pv-glass-fill: var(--pv-popup-glass-surface);
+    color: var(--pv-color-text-primary);
     font-size: var(--pv-tooltip-fontSize);
     line-height: 1.35;
     white-space: pre-line;

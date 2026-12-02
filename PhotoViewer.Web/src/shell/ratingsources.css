@@ -5,14 +5,17 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    --pv-rating-sources-border: 1px;
-    width: calc(var(--pv-rating-control-slot) * 6 + var(--pv-popup-ratingSources-entryPadding) * 2 + var(--pv-popup-padding) * 2 + var(--pv-rating-sources-border) * 2);
+    width: calc(var(--pv-popup-ratingSources-slot) * 6 + var(--pv-popup-ratingSources-entryPadding) * 2 + var(--pv-popup-padding) * 2);
     padding: var(--pv-popup-padding);
-    background: var(--pv-color-popup-background);
-    border: var(--pv-rating-sources-border) solid var(--pv-color-popup-border);
     border-radius: var(--pv-popup-ratingSources-cornerRadius);
+    --pv-glass-fill: var(--pv-popup-glass-surface);
     color: var(--pv-color-text-primary);
     font-family: var(--pv-font);
+}
+
+/* RATING-04：手机条目浮窗取 iOSRatingPopup 的 24 点圆角。 */
+.pv-window[data-form="phone"] .pv-rating-sources {
+    border-radius: var(--pv-rating-popup-cornerRadius);
 }
 
 .pv-rating-sources-body {
@@ -56,7 +59,7 @@
 .pv-rating-source-badge {
     box-sizing: border-box;
     padding: 0 var(--pv-popup-ratingSources-badgePaddingX);
-    background: var(--pv-color-menu-item-pressed);
+    background: var(--pv-color-popup-badge-background);
     border-radius: var(--pv-popup-ratingSources-badgeCornerRadius);
     color: var(--pv-color-text-secondary);
     font-size: var(--pv-popup-ratingSources-metaFontSize);
@@ -64,6 +67,13 @@
 }
 
 .pv-rating-source-status {
+    color: var(--pv-color-text-secondary);
+    font-size: var(--pv-popup-ratingSources-metaFontSize);
+    line-height: 16px;
+}
+
+/* RATING-04：非冲突条目只显示拍摄时间，不显示来源标签与状态。 */
+.pv-rating-source-date {
     color: var(--pv-color-text-secondary);
     font-size: var(--pv-popup-ratingSources-metaFontSize);
     line-height: 16px;
@@ -82,22 +92,23 @@
 
 .pv-rating-source-stars {
     display: flex;
-    height: var(--pv-rating-control-slot);
+    height: var(--pv-popup-ratingSources-slot);
     margin-top: var(--pv-popup-ratingSources-labelGap);
 }
 
-/* 槽位、字形、颜色与控制栏评分组共用同一规格。 */
+/* 槽位取来源条目几何；悬停/按下与控制栏同为槽内内切正圆。 */
 .pv-rating-source-star {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: var(--pv-rating-control-slot);
-    height: var(--pv-rating-control-slot);
+    width: var(--pv-popup-ratingSources-slot);
+    height: var(--pv-popup-ratingSources-slot);
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: 50%;
     background: transparent;
     color: var(--pv-color-star-off);
     font-family: inherit;
@@ -105,14 +116,40 @@
     cursor: default;
     -webkit-appearance: none;
     appearance: none;
+    isolation: isolate;
 }
 
-.pv-rating-source-star:hover {
-    background: var(--pv-color-toolbar-rating-hover-background);
+/* RATING-04：键盘焦点环与控制栏/弹窗同为圆槽内缩环。 */
+.pv-rating-source-star:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
-.pv-rating-source-star:active {
-    background: var(--pv-color-toolbar-rating-pressed-background);
+.pv-rating-source-star::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: -1;
+    width: var(--pv-popup-ratingSources-slot);
+    height: var(--pv-popup-ratingSources-slot);
+    border-radius: 50%;
+    background: transparent;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.pv-rating-source-star:hover::before {
+    background: var(--pv-color-menu-item-hover);
+}
+
+/* MENU-05：同一次触摸拖动时沿用圆形悬停底衬，抬手才提交。 */
+.pv-rating-source-star.is-external-hover::before {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-rating-source-star:active::before {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-rating-source-star.is-clear {
@@ -147,11 +184,6 @@
 
 .pv-rating-source-star.is-on .pv-rating-source-outline {
     display: none;
-}
-
-/* RATING-04：浮窗打开时把写回失败提示条抬到浮窗之上，失败原因保持可读。 */
-.pv-window.is-rating-sources-open .pv-photo-toast {
-    z-index: 891;
 }
 
 /* 条目分隔线只占 entrySpacing 的中间，条目间距合计仍为 entrySpacing。 */

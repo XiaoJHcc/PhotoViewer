@@ -51,9 +51,6 @@
 .pv-control-rating {
     position: absolute;
     box-sizing: border-box;
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     border-radius: var(--pv-glass-radius);
 }
 
@@ -71,6 +68,90 @@
     font-size: var(--pv-rating-compact-glyph-fontSize);
 }
 
+/* RATING-07：紧凑态整颗胶囊是一个入口，悬停/按下铺满胶囊，星簇叠在其上。 */
+.pv-rating-compact-trigger {
+    position: absolute;
+    inset: 0;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--pv-color-star-off);
+    cursor: default;
+    isolation: isolate;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.pv-rating-compact-trigger::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-rating-compact-trigger:hover:not(:disabled)::after {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-rating-compact-trigger:active:not(:disabled)::after {
+    background: var(--pv-color-menu-item-pressed);
+}
+
+.pv-rating-compact-trigger:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
+.pv-rating-compact-trigger:disabled .pv-rating-compact-glyph {
+    opacity: var(--pv-color-toolbar-disabled-content-alpha);
+}
+
+.pv-rating-compact-glyph {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    font-size: var(--pv-rating-compact-glyph-fontSize);
+    line-height: 1;
+    color: var(--pv-color-star-off);
+    /* 步长小于字号时以轻量暗底轮廓分隔叠压字形。 */
+    text-shadow: 0 0 2px var(--pv-color-viewer-background), 0 0 1px var(--pv-color-viewer-background);
+}
+
+.pv-rating-compact-glyph.is-on {
+    color: var(--pv-color-star-on);
+}
+
+.pv-rating-compact-glyph.is-off {
+    color: var(--pv-color-star-off);
+}
+
+.pv-rating-compact-glyph.is-conflict {
+    color: var(--pv-color-star-conflict);
+}
+
+.pv-rating-compact-icon {
+    display: block;
+    font-size: var(--pv-rating-compact-glyph-fontSize);
+}
+
+.pv-rating-compact-glyph.is-off .pv-rating-compact-solid,
+.pv-rating-compact-glyph.is-on .pv-rating-compact-outline {
+    display: none;
+}
+
 /* TOOLBAR-03/TOOLBAR-10：评分槽常态与禁用透明；悬停/按下在槽位内画内切正圆。 */
 .pv-control-rating-button {
     position: absolute;
@@ -80,10 +161,15 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: 50%;
     background: transparent;
     cursor: default;
     isolation: isolate;
+}
+
+.pv-control-rating-button:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
 .pv-control-rating-button::before {
@@ -172,24 +258,41 @@
     justify-content: center;
     margin: 0;
     padding: 0;
-    background: var(--pv-button-material);
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--pv-glass-radius);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     color: var(--pv-color-text-primary);
     cursor: default;
+    appearance: none;
+    -webkit-appearance: none;
+    isolation: isolate;
 }
 
-/* TOOLBAR-10：常态只有按钮材质，指针进入才出现描边，按下只换底色。 */
+/* TOOLBAR-10：玻璃描边常驻，悬停与按下在整圆内容区叠状态层，只换色层与描边亮侧。 */
+.pv-control-command-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 50%;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-control-command-button:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
 .pv-control-command-button:hover:not(:disabled) {
-    background: var(--pv-color-toolbar-command-hover-background);
-    border-color: var(--pv-color-toolbar-command-hover-border);
+    --pv-glass-ring-highlight: var(--pv-color-toolbar-command-hover-border);
 }
 
-.pv-control-command-button:active:not(:disabled) {
-    background: var(--pv-color-toolbar-command-pressed-background);
-    border-color: var(--pv-color-toolbar-command-hover-border);
+.pv-control-command-button:hover:not(:disabled)::after {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-control-command-button:active:not(:disabled)::after {
+    background: var(--pv-color-menu-item-pressed);
 }
 
 .pv-control-command-button:disabled {
@@ -227,10 +330,18 @@
 .pv-control-indicator {
     position: absolute;
     z-index: 1;
-    background: rgba(255, 255, 255, 0.3);
-    border-radius: 3px;
+    background: var(--pv-color-scrollbar-thumb);
+    border-radius: var(--pv-scrollbar-radius);
     cursor: default;
     touch-action: none;
+}
+
+.pv-control-indicator:hover {
+    background: var(--pv-color-scrollbar-hover);
+}
+
+.pv-control-indicator.is-dragging {
+    background: var(--pv-color-scrollbar-pressed);
 }
 
 /* 手机横屏的上一张/下一张属于刘海侧列，由控制栏承载但可以落在控制宿主外。 */
@@ -242,9 +353,6 @@
 .pv-control-capsule {
     position: absolute;
     box-sizing: border-box;
-    background: var(--pv-button-material);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
     border-radius: var(--pv-glass-radius);
     overflow: hidden;
     pointer-events: auto;
@@ -258,11 +366,21 @@
     -webkit-backdrop-filter: none;
 }
 
-.pv-control-capsule .pv-control-command-button.is-capsule-segment:hover:not(:disabled) {
+/* 合体分段的状态层按 shell.glass.state.inset 同心内缩并取全圆角（对齐 iOS PointerRect.Inset(4,4)）。 */
+.pv-control-capsule .pv-control-command-button.is-capsule-segment::before {
+    display: none;
+}
+
+.pv-control-capsule .pv-control-command-button.is-capsule-segment::after {
+    inset: var(--pv-shell-glass-state-inset);
+    border-radius: 999px;
+}
+
+.pv-control-capsule .pv-control-command-button.is-capsule-segment:hover:not(:disabled)::after {
     background: var(--pv-color-menu-item-hover);
 }
 
-.pv-control-capsule .pv-control-command-button.is-capsule-segment:active:not(:disabled) {
+.pv-control-capsule .pv-control-command-button.is-capsule-segment:active:not(:disabled)::after {
     background: var(--pv-color-menu-item-pressed);
 }
 
@@ -273,6 +391,112 @@
 }
 
 .pv-control-capsule .pv-control-command-button.is-capsule-segment:focus-visible {
-    outline: 2px solid var(--pv-accent);
-    outline-offset: -2px;
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
+/* RATING-07：纯星级 Selector 玻璃胶囊，六个等大方格沿入口主轴排列。 */
+.pv-rating-selector {
+    position: absolute;
+    z-index: 890;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--pv-popup-padding) + var(--pv-popup-ratingSources-entryPadding));
+    border-radius: 999px;
+    --pv-glass-fill: var(--pv-popup-glass-surface);
+    color: var(--pv-color-text-primary);
+    font-family: var(--pv-font);
+}
+
+.pv-rating-selector-row {
+    display: flex;
+    flex: none;
+}
+
+.pv-rating-selector.is-vertical .pv-rating-selector-row {
+    flex-direction: column-reverse;
+}
+
+.pv-rating-selector-slot {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--pv-rating-selector-slot);
+    height: var(--pv-rating-selector-slot);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--pv-color-star-off);
+    font-family: inherit;
+    line-height: 1;
+    cursor: default;
+    isolation: isolate;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.pv-rating-selector-slot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 50%;
+    background: transparent;
+    pointer-events: none;
+}
+
+.pv-rating-selector-slot:hover::before,
+.pv-rating-selector-slot.is-preview::before {
+    background: var(--pv-color-menu-item-hover);
+}
+
+.pv-rating-selector-slot:active::before {
+    background: var(--pv-color-menu-item-pressed);
+}
+
+.pv-rating-selector-slot:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
+.pv-rating-selector-slot.is-clear {
+    color: var(--pv-color-star-clear);
+}
+
+.pv-rating-selector-slot.is-on {
+    color: var(--pv-color-star-on);
+}
+
+.pv-rating-selector-slot.is-off {
+    color: var(--pv-color-star-off);
+}
+
+.pv-rating-selector-glyph {
+    display: block;
+    font-size: var(--pv-rating-popup-glyph-fontSize);
+}
+
+.pv-rating-selector-clear {
+    display: block;
+    font-size: var(--pv-rating-popup-clearGlyph-fontSize);
+}
+
+.pv-rating-selector-slot.is-off .pv-rating-selector-solid,
+.pv-rating-selector-slot.is-on .pv-rating-selector-outline {
+    display: none;
+}
+
+/* 拖动预览临时点亮经过的星，松手提交前不改写真正状态。 */
+.pv-rating-selector-slot.is-preview.is-off .pv-rating-selector-solid {
+    display: block;
+}
+
+.pv-rating-selector-slot.is-preview.is-off .pv-rating-selector-outline {
+    display: none;
 }

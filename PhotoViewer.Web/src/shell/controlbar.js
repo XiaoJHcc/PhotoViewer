@@ -1,7 +1,8 @@
-import { el, place, setText, touches } from "./dom.js";
+import { el, place, touches } from "./dom.js";
 import { icon } from "./icons.js";
 import { tooltipText } from "../core/input.js";
 import { controlRatingPopoverDirection } from "../core/layout/ratingpopover.js";
+import { compactRatingGlyphCenters } from "../core/layout/controlbar.js";
 
 const REGIONS = ["layout", "toolbar", "current", "settings", "panes", "window", "viewport"];
 const RATING_COUNT = 6;
@@ -53,6 +54,23 @@ function createConflictGlyph() {
     return icon("rating.warning", "pv-rating-glyph pv-rating-conflict");
 }
 
+// RATING-07：紧凑态星簇的字形与层级：冲突三角在上，其后 1→5 号星依次压在下层。
+function createCompactGlyph(value) {
+    const glyph = el("span", { class: "pv-rating-compact-glyph", "aria-hidden": "true" });
+    glyph.dataset.rating = String(value);
+    glyph.style.zIndex = String(value === 0 ? RATING_COUNT : RATING_COUNT - value);
+    if (value === 0) {
+        glyph.classList.add("is-conflict");
+        glyph.append(icon("rating.warning", "pv-rating-compact-icon pv-rating-compact-warning"));
+    } else {
+        glyph.append(
+            icon("rating.star", "pv-rating-compact-icon pv-rating-compact-outline"),
+            icon("rating.starFilled", "pv-rating-compact-icon pv-rating-compact-solid"),
+        );
+    }
+    return glyph;
+}
+
 function coordinateOf(axis, child) {
     return axis === "vertical" ? child.y : child.x;
 }
@@ -81,12 +99,12 @@ export function mountControlBar(host, ctx) {
     phoneLayer.hidden = true;
     const exifHost = el("div", { class: "pv-control-exif-host" });
     const navCapsule = el("div", {
-        class: "pv-control-capsule is-nav",
+        class: "pv-control-capsule is-nav pv-glass",
         role: "group",
         "aria-label": "上一张/下一张",
     });
     const commandCapsule = el("div", {
-        class: "pv-control-capsule is-command",
+        class: "pv-control-capsule is-command pv-glass",
         role: "group",
         "aria-label": "命令",
     });
@@ -100,6 +118,17 @@ export function mountControlBar(host, ctx) {
     const groups = new Map();
     const ratingButtons = [];
     const commandButtons = new Map();
+    const compactTrigger = el("button", {
+        type: "button",
+        class: "pv-rating-compact-trigger",
+        "aria-haspopup": "dialog",
+    });
+    const compactGlyphs = [];
+    for (let value = 0; value < RATING_COUNT; value += 1) {
+        const glyph = createCompactGlyph(value);
+        compactGlyphs.push(glyph);
+        compactTrigger.append(glyph);
+    }
     let layoutRef = null;
     let metrics = null;
     let drag = null;
@@ -112,7 +141,7 @@ export function mountControlBar(host, ctx) {
             node = el("div", { class: `pv-control-group pv-control-${kind}` });
             node.setAttribute("role", "group");
             node.setAttribute("aria-label", kind === "rating" ? "评分" : "命令");
-            if (kind === "rating") node.classList.add("pv-control-rating");
+            if (kind === "rating") node.classList.add("pv-control-rating", "pv-glass");
             groups.set(kind, node);
             documentLayer.append(node);
         }
@@ -131,12 +160,16 @@ export function mountControlBar(host, ctx) {
             "data-tooltip": label,
         }, glyph);
         button.dataset.rating = String(value);
-        button.addEventListener("click", () => {
-            if (value === 0 && ratingConflict) {
-                ctx.ratingPopover?.open(button, {
-                    mode: "control",
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", (event) => {
+            if (value === 0 && app.state.toolbar.rating.conflict) {
+                if (ctx.ratingPopover?.isOpenFor?.(button)) {
+                    ctx.ratingPopover.close();
+                    return;
+                }
+                ctx.ratingPopover?.openFromControl?.(button, {
                     axis: layoutRef?.axis ?? "horizontal",
-                    direction: controlRatingPopoverDirection(app.state.layout),
+                    keyboard: event.detail === 0,
                 });
                 return;
             }
@@ -156,7 +189,7 @@ export function mountControlBar(host, ctx) {
 
     function createCommandButton(command) {
         const glyph = commandGlyph(command);
-        const button = el("button", { type: "button", class: "pv-control-command-button" });
+        const button = el("button", { type: "button", class: "pv-control-command-button pv-glass" });
         if (glyph) button.append(glyph);
         button.dataset.command = command;
         button.dataset.tooltip = commandTooltip(command);
@@ -178,6 +211,70 @@ export function mountControlBar(host, ctx) {
         ratingButtons.push(createRatingButton(value));
     }
 
+    compactTrigger.addEventListener("click", (event) => {
+        const rating = app.state.toolbar.rating;
+        if (!rating.enabled) return;
+        if (ctx.ratingPopover?.isOpenFor?.(compactTrigger)) {
+            ctx.ratingPopover.close();
+            return;
+        }
+        const keyboard = event.detail === 0;
+        if (rating.conflict) {
+            ctx.ratingPopover?.openFromControl?.(compactTrigger, {
+                axis: layoutRef?.axis ?? "horizontal",
+                keyboard,
+            });
+        } else {
+            ctx.ratingPopover?.openSelector?.(compactTrigger, { keyboard });
+        }
+    });
+
+    // RATING-04：冲突标签与 0 号槽位形状每次同步，宽/手机形态往返不残留旧状态。
+    function applyRatingConflict(conflict) {
+        ratingConflict = Boolean(conflict);
+        const zero = ratingButtons[0];
+        zero.classList.toggle("is-conflict", ratingConflict);
+        zero.classList.toggle("is-clear", !ratingConflict);
+        const label = ratingConflict ? "星级冲突" : "无星级";
+        zero.setAttribute("aria-label", label);
+        zero.dataset.tooltip = label;
+        compactTrigger.classList.toggle("is-conflict", ratingConflict);
+    }
+
+    // RATING-07：紧凑态整颗胶囊是一个入口，内部五颗星按胶囊两端半圆圆心等距排布。
+    function updateCompactRating(container, visual, rating, axis) {
+        container.classList.add("is-compact");
+        if (compactTrigger.parentNode !== container) container.append(compactTrigger);
+        compactTrigger.hidden = false;
+        for (const button of ratingButtons) {
+            if (button.parentNode !== container) container.insertBefore(button, compactTrigger);
+            button.hidden = true;
+        }
+        compactTrigger.disabled = !rating.enabled;
+        const conflict = Boolean(rating.conflict);
+        const label = conflict ? "星级冲突" : rating.value > 0 ? `${rating.value} 星` : "无星级";
+        compactTrigger.setAttribute("aria-label", label);
+        compactTrigger.dataset.tooltip = label;
+        const length = Math.max(0, axis === "vertical" ? visual.h : visual.w);
+        const centers = new Map(
+            compactRatingGlyphCenters(length, conflict, axis, t).map((entry) => [entry.value, entry.main]),
+        );
+        for (const glyph of compactGlyphs) {
+            const value = Number(glyph.dataset.rating);
+            if (value === 0) {
+                glyph.hidden = !conflict;
+            } else {
+                const on = !conflict && rating.value >= value;
+                glyph.classList.toggle("is-on", on);
+                glyph.classList.toggle("is-off", !on);
+            }
+            const main = centers.get(value) ?? length / 2;
+            glyph.style.left = axis === "vertical" ? "50%" : `${main}px`;
+            glyph.style.top = axis === "vertical" ? `${main}px` : "50%";
+        }
+        syncRatingPressed(rating);
+    }
+
     function placeRatingChild(button, child) {
         place(button, child);
         // TOOLBAR-10：悬停/按下的内切正圆直径取槽位短边，紧凑槽也不越出。
@@ -197,8 +294,18 @@ export function mountControlBar(host, ctx) {
         return { frame: group, offset: 0 };
     }
 
+    function syncRatingPressed(rating) {
+        const conflict = Boolean(rating.conflict);
+        for (let value = 0; value < RATING_COUNT; value += 1) {
+            const pressed = value === 0 ? rating.value === 0 && !conflict : rating.value >= value;
+            ratingButtons[value].setAttribute("aria-pressed", pressed ? "true" : "false");
+        }
+    }
+
     function updateRating(container, group, rating, axis) {
-        container.classList.toggle("is-compact", Boolean(group.compact));
+        // TOOLBAR-03：宽形态恒为展开态；从手机形态回来时收起紧凑入口。
+        container.classList.remove("is-compact");
+        compactTrigger.hidden = true;
         const order = visualOrder(group, axis);
         const { frame, offset } = ratingFrame(group, axis);
         place(container, frame);
@@ -214,16 +321,8 @@ export function mountControlBar(host, ctx) {
         for (let value = 0; value < RATING_COUNT; value += 1) {
             ratingButtons[value].disabled = !rating.enabled;
         }
-        const conflict = Boolean(rating.conflict);
-        if (conflict !== ratingConflict) {
-            ratingConflict = conflict;
-            const zero = ratingButtons[0];
-            zero.classList.toggle("is-conflict", conflict);
-            zero.classList.toggle("is-clear", !conflict);
-            const label = conflict ? "星级冲突" : "无星级";
-            zero.setAttribute("aria-label", label);
-            zero.dataset.tooltip = label;
-        }
+        syncRatingPressed(rating);
+        applyRatingConflict(rating.conflict);
         for (let value = 1; value < RATING_COUNT; value += 1) {
             const on = rating.value >= value;
             ratingButtons[value].classList.toggle("is-on", on);
@@ -267,8 +366,20 @@ export function mountControlBar(host, ctx) {
         group.hidden = false;
         const visual = slot.visual ?? slot;
         place(group, visual);
-        const compact = Boolean(slot.compact);
-        group.classList.toggle("is-compact", compact);
+        for (let value = 0; value < RATING_COUNT; value += 1) ratingButtons[value].disabled = !rating.enabled;
+        applyRatingConflict(rating.conflict);
+        if (!(visual.w > 0 && visual.h > 0)) {
+            // 极端小屏里评分槽被压到零长：保留语义同步，不把入口重新显示成旧尺寸。
+            group.hidden = true;
+            compactTrigger.hidden = true;
+            return;
+        }
+        if (slot.compact) {
+            updateCompactRating(group, visual, rating, axis);
+            return;
+        }
+        group.classList.remove("is-compact");
+        compactTrigger.hidden = true;
         const pseudo = { children: slot.children ?? [] };
         const order = visualOrder(pseudo, axis);
         for (const child of order) {
@@ -279,14 +390,7 @@ export function mountControlBar(host, ctx) {
             }
         }
         reorder(group, order.map((child) => ratingButtons[child.index]).filter(Boolean));
-        for (let value = 0; value < RATING_COUNT; value += 1) ratingButtons[value].disabled = !rating.enabled;
-        const conflict = Boolean(rating.conflict);
-        if (conflict !== ratingConflict) {
-            ratingConflict = conflict;
-            const zero = ratingButtons[0];
-            zero.classList.toggle("is-conflict", conflict);
-            zero.classList.toggle("is-clear", !conflict);
-        }
+        syncRatingPressed(rating);
         for (let value = 1; value < RATING_COUNT; value += 1) {
             const on = rating.value >= value;
             ratingButtons[value].classList.toggle("is-on", on);
@@ -304,9 +408,21 @@ export function mountControlBar(host, ctx) {
     }
 
     // SHELL-08/09：手机命令是同一胶囊里的独立动作按钮，按主轴顺序排列，不是分段选择控件。
+    function clearCapsuleSegments(capsule, keep) {
+        for (const node of [...capsule.children]) {
+            if (!node.classList.contains("pv-control-command-button") || keep?.has(node)) continue;
+            node.classList.remove("is-capsule-segment");
+            node.hidden = true;
+            node.remove();
+        }
+    }
+
     function placeCapsule(capsule, slots, commands, axis, items) {
         const rect = capsuleRect(slots);
+        capsule.classList.toggle("is-horizontal", axis === "horizontal");
+        capsule.classList.toggle("is-vertical", axis === "vertical");
         if (!rect) {
+            clearCapsuleSegments(capsule);
             capsule.hidden = true;
             for (const command of commands) ensureCommand(command).hidden = true;
             return;
@@ -315,6 +431,7 @@ export function mountControlBar(host, ctx) {
         place(capsule, rect);
         const ordered = slots.slice().sort((a, b) => coordinateOf(axis, a) - coordinateOf(axis, b));
         const buttons = commands.map((command) => ensureCommand(command));
+        clearCapsuleSegments(capsule, new Set(buttons));
         for (const slot of ordered) {
             const button = buttons[slot.index];
             if (!button) continue;
@@ -329,6 +446,7 @@ export function mountControlBar(host, ctx) {
 
     function applyPhone(layout, state) {
         phoneMode = true;
+        layoutRef = layout;
         scroll.hidden = true;
         phoneLayer.hidden = false;
         indicator.hidden = true;
@@ -361,13 +479,25 @@ export function mountControlBar(host, ctx) {
 
         const commandSlots = slots.commandSegments ?? [];
         const visible = phoneCommands.slice(0, commandSlots.length);
-        placeCapsule(
-            commandCapsule,
-            commandSlots,
-            visible.map((item) => item.command),
-            layout.axis,
-            visible,
-        );
+        if (commandSlots.length === 1 && visible.length === 1) {
+            // SHELL-08：只剩一个可选命令时使用独立整圆玻璃按钮，状态层铺满整圆。
+            commandCapsule.hidden = true;
+            clearCapsuleSegments(commandCapsule);
+            const button = ensureCommand(visible[0].command);
+            button.hidden = false;
+            button.classList.remove("is-capsule-segment");
+            if (button.parentNode !== phoneLayer) phoneLayer.append(button);
+            place(button, commandSlots[0]);
+            updateCommandButton(button, visible[0]);
+        } else {
+            placeCapsule(
+                commandCapsule,
+                commandSlots.slice(0, visible.length),
+                visible.map((item) => item.command),
+                layout.axis,
+                visible,
+            );
+        }
 
         const used = new Set(visible.map((item) => item.command));
         if (!navCapsule.hidden) {
@@ -383,7 +513,10 @@ export function mountControlBar(host, ctx) {
             if (node !== groups.get("rating")) node.hidden = true;
         }
         const ratingGroup = groups.get("rating");
-        if (ratingGroup) ratingGroup.hidden = !(slots.rating && rating.visible);
+        if (ratingGroup) {
+            const visual = slots.rating?.visual ?? slots.rating;
+            ratingGroup.hidden = !(rating.visible && visual && visual.w > 0 && visual.h > 0);
+        }
     }
 
     function applyWide(layout, state) {
@@ -438,11 +571,12 @@ export function mountControlBar(host, ctx) {
         const doc = layout.document;
         const maxX = Math.max(0, doc.w - width);
         const maxY = Math.max(0, doc.h - height);
-        const pad = 3;
-        const thickness = 6;
+        const pad = t("scrollbar.inset");
+        const thickness = t("scrollbar.thickness");
+        const minLength = t("scrollbar.thumb.minLength");
         if (layout.axis === "horizontal" && maxX > 0) {
             const track = Math.max(0, width - pad * 2);
-            const thumb = Math.min(track, Math.max(24, track * width / doc.w));
+            const thumb = Math.min(track, Math.max(minLength, track * width / doc.w));
             const offset = maxX > 0 ? scroll.scrollLeft / maxX : 0;
             metrics = { axis: "horizontal", max: maxX, track, thumb };
             indicator.hidden = false;
@@ -456,7 +590,7 @@ export function mountControlBar(host, ctx) {
         }
         if (layout.axis === "vertical" && maxY > 0) {
             const track = Math.max(0, height - pad * 2);
-            const thumb = Math.min(track, Math.max(24, track * height / doc.h));
+            const thumb = Math.min(track, Math.max(minLength, track * height / doc.h));
             const offset = maxY > 0 ? scroll.scrollTop / maxY : 0;
             metrics = { axis: "vertical", max: maxY, track, thumb };
             indicator.hidden = false;
@@ -494,6 +628,7 @@ export function mountControlBar(host, ctx) {
             start: metrics.axis === "horizontal" ? event.clientX : event.clientY,
             offset: metrics.axis === "horizontal" ? scroll.scrollLeft : scroll.scrollTop,
         };
+        indicator.classList.add("is-dragging");
         indicator.setPointerCapture(event.pointerId);
         event.preventDefault();
     };
@@ -510,6 +645,7 @@ export function mountControlBar(host, ctx) {
     const onIndicatorUp = (event) => {
         if (!drag || event.pointerId !== drag.pointerId) return;
         if (indicator.hasPointerCapture(event.pointerId)) indicator.releasePointerCapture(event.pointerId);
+        indicator.classList.remove("is-dragging");
         drag = null;
     };
     indicator.addEventListener("pointerdown", onIndicatorDown);

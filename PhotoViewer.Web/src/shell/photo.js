@@ -17,6 +17,8 @@ const DETAIL_LINE_HEIGHT = 15;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_SLOP = 32;
 const TAP_SLOP = 6;
+const LONG_PRESS_MS = 350;
+const LONG_PRESS_SLOP = 6;
 const EMPTY_DETAIL_PREFIX = "点击打开文件";
 const EMPTY_DETAIL_SEPARATOR = "/";
 const EMPTY_DETAIL_SUFFIX = "拖拽照片到此处";
@@ -67,7 +69,10 @@ export function mountPhoto(host, ctx) {
         folderAction);
     const toast = el("div", { class: "pv-photo-toast", role: "status", hidden: true });
 
-    host.append(canvas, highlight, hint, loading, errorLayer, navEl, busy, folderNotice, toast);
+    host.append(canvas, highlight, hint, loading, errorLayer, navEl, busy);
+    // STATE-03/05：提示条与文件夹不可用条走独立提示层，高于来源浮窗与菜单遮罩；无该层时退回主图宿主。
+    const toastHost = ctx.toastLayer ?? host;
+    toastHost.append(folderNotice, toast);
     host.classList.add("pv-photo");
 
     const swipe = new SwipeRecognizer(t);
@@ -79,6 +84,8 @@ export function mountPhoto(host, ctx) {
     let frame = 0;
     let navSurface = null;
     let navSignature = "";
+    let longPress = null;
+    let suppressClick = false;
 
     function draw() {
         frame = 0;
@@ -398,7 +405,34 @@ export function mountPhoto(host, ctx) {
         gesture.pan = null;
     }
 
+    function clearLongPress() {
+        if (!longPress) return;
+        clearTimeout(longPress.timer);
+        longPress = null;
+    }
+
+    // INPUT-07：触屏单指静压 350ms 呼出主图菜单；移动、第二指或导航图拖动都会取消。
+    function startLongPress(event, point) {
+        clearLongPress();
+        if (event.pointerType !== "touch") return;
+        const id = event.pointerId;
+        longPress = {
+            id,
+            x: point.x,
+            y: point.y,
+            fired: false,
+            timer: setTimeout(() => {
+                if (!longPress || longPress.id !== id) return;
+                longPress.fired = true;
+                suppressClick = true;
+                ctx.openMainMenu?.(longPress.x, longPress.y);
+            }, LONG_PRESS_MS),
+        };
+    }
+
     function onPointerDown(event) {
+        // 长按后的 click 由 suppressClick 吞掉；下一次新的按压开始即清掉可能未发生的残留。
+        if (!longPress) suppressClick = false;
         if (event.button === 1) {
             // INPUT-03：中键按用户绑定表（默认切换上一张），命中才吞掉自动滚动。
             const result = app.mouseOnPhoto({
@@ -427,6 +461,11 @@ export function mountPhoto(host, ctx) {
             zoomed,
             navigator: grab,
         });
+        if (!touch || result.mode === "navigator" || result.mode === "pinch" || gesture.pointerCount > 1) {
+            clearLongPress();
+        } else {
+            startLongPress(event, point);
+        }
         // IMAGE-06：导航图拖动中出现第二指即让位，两指交给主图捏合。
         if (result.navigatorCanceled) navEl.classList.remove("is-dragging");
         if (result.mode === "navigator") {
@@ -443,6 +482,10 @@ export function mountPhoto(host, ctx) {
 
     function onPointerMove(event) {
         const point = pointOf(event);
+        if (longPress && longPress.id === event.pointerId
+            && Math.hypot(point.x - longPress.x, point.y - longPress.y) > LONG_PRESS_SLOP) {
+            clearLongPress();
+        }
         const result = gesture.move({ id: event.pointerId, x: point.x, y: point.y });
         if (!result) return;
         if (result.mode === "pinch") {
@@ -477,14 +520,21 @@ export function mountPhoto(host, ctx) {
     function onPointerUp(event) {
         const id = event.pointerId;
         const point = pointOf(event);
+        const longPressed = longPress?.id === id && longPress.fired;
+        clearLongPress();
         const result = gesture.end(id);
         if (!result) return;
         release(event);
         if (result.navigatorEnded) navEl.classList.remove("is-dragging");
+        // 长按已呼出菜单，本次抬起后的 click 不再触发空态打开。
+        if (longPressed) {
+            suppressClick = true;
+            result.tap = false;
+        }
         if (result.touch) {
             const swipeResult = swipe.end(id);
             // INPUT-06：适应态单指横滑翻页；放大态横滑是平移，不翻页。
-            if (result.mode === "swipe" && swipeResult) {
+            if (!longPressed && result.mode === "swipe" && swipeResult) {
                 app.navigate(swipeResult === "next" ? 1 : -1);
                 result.tap = false;
             }
@@ -496,6 +546,7 @@ export function mountPhoto(host, ctx) {
 
     function onPointerCancel(event) {
         const id = event.pointerId;
+        clearLongPress();
         const result = gesture.cancel(id);
         if (event.pointerType === "touch") swipe.end(id);
         release(event);
@@ -535,6 +586,10 @@ export function mountPhoto(host, ctx) {
     }
 
     function onClick(event) {
+        if (suppressClick) {
+            suppressClick = false;
+            return;
+        }
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
         const point = pointOf(event);
         const fit = app.state.layout.panes.fitRect;
@@ -544,8 +599,10 @@ export function mountPhoto(host, ctx) {
     }
 
     function onHintClick(event) {
+        // STATE-01：提示层不拦截指针；只有键盘激活（detail 0）在这里处理，鼠标点击继续冒泡到主图。
+        if (event.detail !== 0) return;
         event.stopPropagation();
-        if (event.detail === 0) app.requestOpenFromStartScreen();
+        app.requestOpenFromStartScreen();
     }
 
     function hasFiles(event) {
@@ -617,6 +674,7 @@ export function mountPhoto(host, ctx) {
         update,
         destroy() {
             if (frame) cancelAnimationFrame(frame);
+            clearLongPress();
             host.removeEventListener("pointerdown", onPointerDown);
             host.removeEventListener("pointermove", onPointerMove);
             host.removeEventListener("pointerup", onPointerUp);

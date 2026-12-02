@@ -48,7 +48,7 @@
     justify-content: center;
     background: var(--pv-color-film-shakeBadge);
     border-radius: var(--pv-film-card-badge-cornerRadius);
-    color: #fff;
+    color: var(--pv-color-film-card-badge-foreground);
     font-size: var(--pv-film-card-badge-fontSize);
     line-height: 1;
 }
@@ -106,7 +106,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgba(255, 255, 255, 0.94);
+    color: var(--pv-color-text-primary);
     font-size: var(--pv-film-card-secondLine-fontSize);
     line-height: 1;
     text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
@@ -125,6 +125,38 @@
     pointer-events: none;
 }
 
+/* FILM-05：缩略图在途时显示加载指示，只旋转不参与卡片几何；失败退回占位字形。 */
+.pv-card-loading {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--pv-film-card-loading-size);
+    height: var(--pv-film-card-loading-size);
+    margin: calc(var(--pv-film-card-loading-size) * -0.5);
+    box-sizing: border-box;
+    border: var(--pv-film-card-loading-thickness) solid var(--pv-color-text-secondary);
+    border-right-color: transparent;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: pv-card-spin 0.8s linear infinite;
+}
+
+@keyframes pv-card-spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pv-card-loading {
+        animation: none;
+    }
+}
+
+.pv-window.is-reduced-motion .pv-card-loading {
+    animation: none;
+}
+
 .pv-card-star {
     position: absolute;
     display: flex;
@@ -133,7 +165,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 3px;
+    border-radius: 50%;
     background: transparent;
     color: var(--pv-color-star-off);
     font-family: inherit;
@@ -206,33 +238,40 @@
     line-height: 1.1;
 }
 
+/* FILM-05：小档卡片星级角标带 60% 黑胶囊底衬，金星与独立数字共用同一底衬。 */
 .pv-card-small-badge {
     position: absolute;
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    padding: 0;
-    background: transparent;
-    color: #fff;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 3px;
+    background: var(--pv-color-film-card-smallBadge-background);
+    border-radius: 999px;
+    color: var(--pv-color-text-primary);
     font-size: var(--pv-film-card-small-badge-fontSize);
     line-height: 1;
     white-space: nowrap;
     pointer-events: none;
 }
 
+/* FILM-05：角标内容不参与挤压，保持金星、警示与数字的完整字形。 */
 .pv-card-small-star {
+    flex: none;
     color: var(--pv-color-star-on);
     font-size: var(--pv-film-card-small-badge-fontSize);
 }
 
 .pv-card-small-warning {
+    flex: none;
     color: var(--pv-color-star-conflict);
     font-size: var(--pv-film-card-small-badge-fontSize);
 }
 
 .pv-card-small-number {
-    color: #fff;
+    flex: none;
+    color: var(--pv-color-film-card-badge-foreground);
     font-weight: 700;
 }
 

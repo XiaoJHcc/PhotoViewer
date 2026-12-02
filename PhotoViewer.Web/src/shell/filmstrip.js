@@ -3,15 +3,15 @@ import { createCard } from "./card.js";
 import { visibleRange } from "../core/layout/film.js";
 
 const OVERSCAN = 3;
-const SCROLLBAR_THICKNESS = 6;
-const SCROLLBAR_INSET = 3;
-const SCROLLBAR_MARGIN = 2;
-const THUMB_MIN = 24;
-const ACTIVE_MS = 900;
 const POOL_LIMIT = 32;
 
 export function mountFilmstrip(host, ctx) {
     const { app, t, clock } = ctx;
+    const scrollbarThickness = t("scrollbar.thickness");
+    const scrollbarInset = t("scrollbar.inset");
+    const scrollbarMargin = t("scrollbar.margin");
+    const thumbMinLength = t("scrollbar.thumb.minLength");
+    const fadeDelay = t("scrollbar.fade.delay");
 
     const scroller = el("div", {
         class: "pv-film-scroll is-x",
@@ -20,11 +20,12 @@ export function mountFilmstrip(host, ctx) {
         tabindex: "-1",
     });
     const documentLayer = el("div", { class: "pv-film-document" });
+    const blur = el("div", { class: "pv-film-top-blur", "aria-hidden": "true" });
     const track = el("div", { class: "pv-film-scrollbar is-x", "aria-hidden": "true" });
     const thumb = el("div", { class: "pv-film-scrollbar-thumb" });
     track.append(thumb);
     scroller.append(documentLayer);
-    host.append(scroller, track);
+    host.append(scroller, blur, track);
 
     const rendered = new Map();
     let pool = [];
@@ -35,7 +36,7 @@ export function mountFilmstrip(host, ctx) {
     let viewport = 0;
     let documentLength = 0;
     let trackRect = null;
-    let thumbLength = THUMB_MIN;
+    let thumbLength = thumbMinLength;
     let expected = null;
     let expectedTimer = null;
     let activeTimer = null;
@@ -85,17 +86,20 @@ export function mountFilmstrip(host, ctx) {
     function trackRectFor(scroll) {
         if (axis === "x") {
             return {
-                x: scroll.x + SCROLLBAR_INSET,
-                y: scroll.y + scroll.h - SCROLLBAR_THICKNESS - SCROLLBAR_MARGIN,
-                w: Math.max(0, scroll.w - SCROLLBAR_INSET * 2),
-                h: SCROLLBAR_THICKNESS,
+                x: scroll.x + scrollbarInset,
+                y: scroll.y + scroll.h - scrollbarThickness - scrollbarMargin,
+                w: Math.max(0, scroll.w - scrollbarInset * 2),
+                h: scrollbarThickness,
             };
         }
+        const topInset = state?.layout.form === "wide" && state.layout.layoutMode === "col"
+            ? (film?.lead ?? scrollbarInset)
+            : scrollbarInset;
         return {
-            x: scroll.x + scroll.w - SCROLLBAR_THICKNESS - SCROLLBAR_MARGIN,
-            y: scroll.y + SCROLLBAR_INSET,
-            w: SCROLLBAR_THICKNESS,
-            h: Math.max(0, scroll.h - SCROLLBAR_INSET * 2),
+            x: scroll.x + scroll.w - scrollbarThickness - scrollbarMargin,
+            y: scroll.y + topInset,
+            w: scrollbarThickness,
+            h: Math.max(0, scroll.h - topInset - scrollbarInset),
         };
     }
 
@@ -112,7 +116,7 @@ export function mountFilmstrip(host, ctx) {
         track.hidden = false;
         const length = axis === "x" ? trackRect.w : trackRect.h;
         const ratio = Math.min(1, viewport / documentLength);
-        thumbLength = Math.max(THUMB_MIN, Math.round(length * ratio));
+        thumbLength = Math.max(thumbMinLength, Math.round(length * ratio));
         const travel = Math.max(1, length - thumbLength);
         const position = Math.round((Math.min(max, offset()) / max) * travel);
         if (axis === "x") {
@@ -132,7 +136,7 @@ export function mountFilmstrip(host, ctx) {
         activeTimer = clock.setTimeout(() => {
             activeTimer = null;
             if (!dragging) track.classList.remove("is-active");
-        }, ACTIVE_MS);
+        }, fadeDelay);
     }
 
     function recycle(entry) {
@@ -259,6 +263,7 @@ export function mountFilmstrip(host, ctx) {
         const length = horizontal ? trackRect.w : trackRect.h;
         const travel = Math.max(1, length - thumbLength);
         dragging = true;
+        track.classList.add("is-dragging");
         markActive();
         thumb.setPointerCapture(event.pointerId);
         const move = (moveEvent) => {
@@ -269,6 +274,7 @@ export function mountFilmstrip(host, ctx) {
         };
         const end = (endEvent) => {
             dragging = false;
+            track.classList.remove("is-dragging");
             if (thumb.hasPointerCapture?.(endEvent.pointerId)) thumb.releasePointerCapture(endEvent.pointerId);
             thumb.removeEventListener("pointermove", move);
             thumb.removeEventListener("pointerup", end);
@@ -279,6 +285,20 @@ export function mountFilmstrip(host, ctx) {
         thumb.addEventListener("pointerup", end);
         thumb.addEventListener("pointercancel", end);
     });
+
+    // FILM-07@web：顶部渐糊只覆盖宽形态列布局的筛选带（film.lead），行布局与手机不出现。
+    function topBlurFrame(nextState, nextFilm) {
+        if (!nextFilm || !nextState.panes?.film) return null;
+        if (nextState.layout?.form !== "wide" || nextState.layout?.layoutMode !== "col") return null;
+        const frame = { x: nextFilm.scroll.x, y: nextFilm.scroll.y, w: nextFilm.scroll.w, h: nextFilm.lead };
+        return frame.w > 0 && frame.h > 0 ? frame : null;
+    }
+
+    function syncTopBlur(nextState, nextFilm) {
+        const frame = topBlurFrame(nextState, nextFilm);
+        blur.hidden = !frame;
+        place(blur, frame);
+    }
 
     function update(nextState, regions) {
         state = nextState;
@@ -296,6 +316,7 @@ export function mountFilmstrip(host, ctx) {
                 trackRect = null;
                 track.hidden = true;
             }
+            syncTopBlur(nextState, null);
             clearRendered();
             return;
         }
@@ -307,6 +328,7 @@ export function mountFilmstrip(host, ctx) {
             app.layoutReady();
         }
 
+        syncTopBlur(nextState, nextFilm);
         if (geometry || touches(regions, "list", "current", "settings", "image", "folder")) syncRange();
         updateScrollbar();
     }
@@ -321,6 +343,7 @@ export function mountFilmstrip(host, ctx) {
         for (const card of pool) card.destroy();
         pool.length = 0;
         scroller.remove();
+        blur.remove();
         track.remove();
     }
 

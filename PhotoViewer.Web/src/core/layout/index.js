@@ -65,6 +65,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
     const phoneOrientation = form.orientation;
     const button = t("shell.glass.button.size");
     const edge = t("shell.phone.edgeMargin");
+    const groupGap = t("shell.glass.group.gap");
     const rowInset = t("shell.phone.rowInset");
     const adaptiveTier = form.form === "phone"
         ? choosePhoneTier({ orientation: phoneOrientation, width, height, t })
@@ -83,8 +84,11 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             : showFilmbar && showNavigation
         : false;
 
-    const portraitControlLeft = safe.left + edge;
-    const portraitControlRight = safe.right + edge;
+    // SHELL-08/10：极窄竖屏先压缩行内边距，保住筛选与更多两枚圆钮的命中区不重叠。
+    const topRowSpace = width - safe.left - safe.right - button * 2 - groupGap;
+    const portraitEdge = Math.max(0, Math.min(edge, topRowSpace / 2));
+    const portraitControlLeft = safe.left + portraitEdge;
+    const portraitControlRight = safe.right + portraitEdge;
     const portraitBottomInset = Math.max(
         safe.bottom - rowInset,
         Math.min(portraitControlLeft, width - portraitControlRight),
@@ -158,6 +162,16 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         sideWidth,
         navVisible,
     }, t);
+    // SHELL-09/11：极窄或极矮窗口仍把主图适应区留在窗口内，且至少保留 1 点。
+    panes.fitRect = clampWindowRect(panes.fitRect, width, height);
+    if (form.form === "phone" && phoneOrientation === "landscape") {
+        // SHELL-09：侧列与控制列在极端尺寸下不出现窗口外负坐标。
+        for (const key of ["sideColumn", "topRow", "filePane", "filmPane", "controlPane", "analysisPane", "toolRegion"]) {
+            if (panes[key]?.w > 0 && panes[key]?.h > 0) {
+                panes[key] = clampWindowRect(panes[key], width, height);
+            }
+        }
+    }
 
     const filter = showFilmbar || form.form === "phone"
         ? filterGeometry({
@@ -176,11 +190,18 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             topRowY: panes.topRow ? panes.topRow.y : 0,
             topRowRight: width - portraitControlRight,
             landscapeX: side
-                ? (safeExtra?.mirror ? width - side.contentTrailing : side.filterX)
+                ? Math.max(0, Math.min(width - button * 2,
+                    safeExtra?.mirror ? width - side.contentTrailing : side.filterX))
                 : 0,
             landscapeTop: filterY,
         }, t)
         : null;
+    // SHELL-08：极窄竖屏放不下两枚圆钮时收起「更多」，筛选圆钮不被覆盖。
+    if (filter && form.form === "phone" && phoneOrientation === "portrait" && filter.more
+        && filter.more.x < filter.entry.x + button) {
+        filter.more = null;
+        filter.segments = filter.segments.filter((segment) => segment.kind !== "more");
+    }
     const film = showFilmbar
         ? computeFilm({
             form: form.form, orientation: phoneOrientation, mode: form.mode, width, height,
@@ -242,11 +263,12 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         similarity.occupation = 0;
     }
 
+    const navY = Math.max(0, height - t("filter.margin") - button);
     const nav = form.form === "phone" && phoneOrientation === "landscape" && navVisible
         ? {
             visible: true,
-            previous: { x: filter.composite.x, y: height - t("filter.margin") - button, w: button, h: button },
-            next: { x: filter.composite.x + button, y: height - t("filter.margin") - button, w: button, h: button },
+            previous: { x: filter.composite.x, y: navY, w: button, h: button },
+            next: { x: filter.composite.x + button, y: navY, w: button, h: button },
         }
         : { visible: false, previous: null, next: null };
 
@@ -474,7 +496,7 @@ function computePhoneSlots(spec, t) {
         showNavigation: false,
         commandCount,
     }, t);
-    const originX = panes.controlPane.x;
+    const originX = Math.max(0, panes.controlPane.x);
     const shift = (slot, offset) => {
         slot.x += offset;
         if (slot.visual) slot.visual.x += offset;
@@ -769,4 +791,17 @@ function collectNodes(spec) {
 
 function rect(frame) {
     return [frame.x, frame.y, frame.w, frame.h];
+}
+
+function clampWindowRect(frame, width, height) {
+    const limitW = Math.max(1, width);
+    const limitH = Math.max(1, height);
+    const w = Math.max(1, Math.min(frame.w, limitW));
+    const h = Math.max(1, Math.min(frame.h, limitH));
+    return {
+        x: Math.max(0, Math.min(frame.x, limitW - w)),
+        y: Math.max(0, Math.min(frame.y, limitH - h)),
+        w,
+        h,
+    };
 }

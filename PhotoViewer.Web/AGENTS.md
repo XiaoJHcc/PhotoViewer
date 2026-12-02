@@ -1,6 +1,6 @@
 # PhotoViewer.Web — Web 参考壳
 
-浏览器参考壳（平台代号 `web`）：只依据 `Design/` 实现宽/手机主屏，照片为程序化合成；宽形态主屏控件的形状、材质层次与状态出现方式参照 macOS 原生壳外观，不链接 .NET 代码。
+浏览器参考壳（平台代号 `web`）：只依据 `Design/` 实现宽/手机主屏，照片为程序化合成；宽形态主屏控件的形状、材质层次与状态出现方式参照 macOS 原生壳外观，不链接 .NET 代码。主屏按钮与弹层使用统一的 CSS 高斯模糊、半透明色层和方向性描边，不使用浏览器原生菜单，不模拟折射、玻璃融合或触摸动效。
 
 上游规范：[Design/README.md](../Design/README.md) · [Design/platforms.md](../Design/platforms.md)
 规范索引与缺口台账：[Design/spec/00-principles.md](../Design/spec/00-principles.md) · [DEV.md#web-参考壳](../DEV.md#web-参考壳) · [Plans/web-shell-gaps.md](../Plans/web-shell-gaps.md)。
@@ -25,7 +25,7 @@ src/
       form.js  partition.js  filterbar.js  film.js  card.js  controlbar.js  analysis.js  similarity.js  ratingpopover.js
   render/                      # 浏览器实现：procedural / decoder / store / thumbs
   shell/                       # DOM 组件：订阅 app 事件按区域增量更新，不整窗重建
-    dom.js  icons.js  menu.js  tooltip.js  app.css
+    dom.js  icons.js  menu.js  tooltip.js  app.css  # app.css 含共享玻璃材质与状态原语
     filterbar  filmstrip  card  similarity  photo  analysis  controlbar  exifbar  picker  ratingsources
   checks/index.js              # ?check=<模块|all> 页内行为检查，按设计 ID 出报告
   demo/panel.js  panel.css     # ?demo 演示面板：尺寸、安全区、设置、故障注入、几何导出

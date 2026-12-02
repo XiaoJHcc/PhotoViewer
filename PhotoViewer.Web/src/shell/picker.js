@@ -67,9 +67,9 @@ export function mountPicker(windowEl, ctx, library) {
         "aria-label": "文件",
         tabindex: "0",
     });
-    const cancelButton = el("button", { class: "pv-picker-button", type: "button" }, "取消");
-    const openButton = el("button", { class: "pv-picker-button is-primary", type: "button", disabled: true }, "打开");
-    const sheet = el("div", { class: "pv-picker-sheet" },
+    const cancelButton = el("button", { class: "pv-picker-button pv-glass", type: "button" }, "取消");
+    const openButton = el("button", { class: "pv-picker-button is-primary pv-glass", type: "button", disabled: true }, "打开");
+    const sheet = el("div", { class: "pv-picker-sheet pv-glass" },
         title,
         el("div", { class: "pv-picker-body" },
             sidebar,
@@ -105,6 +105,9 @@ export function mountPicker(windowEl, ctx, library) {
             row.classList.toggle("is-selected", selected);
             row.setAttribute("aria-selected", String(selected));
         }
+        const active = folderId ? folderRows.get(folderId) : null;
+        if (active) sidebar.setAttribute("aria-activedescendant", active.id);
+        else sidebar.removeAttribute("aria-activedescendant");
     }
 
     function syncFileSelection() {
@@ -113,6 +116,9 @@ export function mountPicker(windowEl, ctx, library) {
             row.classList.toggle("is-selected", selected);
             row.setAttribute("aria-selected", String(selected));
         }
+        const active = fileId ? fileRows.get(fileId) : null;
+        if (active) list.setAttribute("aria-activedescendant", active.id);
+        else list.removeAttribute("aria-activedescendant");
     }
 
     function updateOpenButton() {
@@ -127,6 +133,7 @@ export function mountPicker(windowEl, ctx, library) {
         for (const folder of library.folders) {
             const count = visiblePhotos(folder).length;
             const row = el("div", {
+                id: `pv-picker-folder-${folder.id}`,
                 class: "pv-picker-folder",
                 role: "option",
                 tabindex: "-1",
@@ -156,6 +163,7 @@ export function mountPicker(windowEl, ctx, library) {
             const sizeText = formatSize(photo.size);
             const dateText = formatDate(photo.modified);
             const row = el("div", {
+                id: `pv-picker-file-${photo.id}`,
                 class: enabled ? "pv-picker-row" : "pv-picker-row is-disabled",
                 role: "option",
                 tabindex: "-1",

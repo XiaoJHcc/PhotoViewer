@@ -1,5 +1,5 @@
 import { el, place, setText, touches } from "./dom.js";
-import { icon } from "./icons.js";
+import { codepoint, icon } from "./icons.js";
 import {
     SORT_KEYS,
     SORT_ORDERS,
@@ -70,6 +70,36 @@ function ratingItems(state) {
     return state.layout?.form === "wide" ? desktopRatingItems(state) : flatRatingItems(state);
 }
 
+// FILTER-08：手机筛选菜单顶部 3 列排序网格（图标上、文字下、当前项选中）。
+function sortGridItems(state) {
+    return SORT_KEYS.map((option) => ({
+        id: option.value,
+        label: option.label,
+        icon: option.icon,
+        checked: state.sortKey === option.value,
+    }));
+}
+
+// FILTER-08：手机筛选菜单为 9 项扁平星级 + 分隔线 + 2 项排序方向，不设桌面快捷区。
+function mobileMenuItems(state) {
+    const order = SORT_ORDERS.map((option) => ({
+        id: option.value,
+        group: "order",
+        label: option.label,
+        type: "radio",
+        checked: state.sortOrder === option.value,
+        icon: option.icon,
+    }));
+    return [...flatRatingItems(state), { type: "separator" }, ...order];
+}
+
+// FILTER-08：仅单一非「全部」星级条件有专属图标，多选保留入口图标。
+function activeRatingFilterOf(filters) {
+    const list = Array.isArray(filters) ? filters : [filters];
+    if (list.length !== 1 || list[0] === "all") return null;
+    return RATING_FILTERS.find((option) => option.value === list[0]) ?? null;
+}
+
 function menuItemsFor(state, group) {
     if (group.kind === "rating") return ratingItems(state);
     const selected = new Set(group.selected(state));
@@ -121,7 +151,7 @@ export function mountFilterBar(host, ctx) {
         const count = group.kind === "rating" ? el("span", { class: "pv-popup-count", "aria-hidden": "true" }) : null;
         const chevron = icon("common.chevronDown", "pv-popup-chevron");
         const button = el("button", {
-            class: group.kind === "rating" ? "pv-popup is-segment has-count" : "pv-popup is-segment",
+            class: group.kind === "rating" ? "pv-popup is-segment has-count pv-glass" : "pv-popup is-segment pv-glass",
             type: "button",
             "aria-haspopup": "menu",
             "aria-expanded": "false",
@@ -136,13 +166,14 @@ export function mountFilterBar(host, ctx) {
     const entryCount = el("span", { class: "pv-filter-count", "aria-hidden": "true" });
     const entryStack = el("span", { class: "pv-filter-stack" }, entryLabel, entryCount);
     const entryChevron = icon("common.chevronDown", "pv-filter-chevron");
+    const entryGlyph = icon("filter.entry", "pv-filter-glyph");
     const entry = el("button", {
         class: "pv-filter-entry",
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "aria-label": "筛选",
-    }, icon("filter.entry", "pv-filter-glyph"), entryStack, entryChevron);
+    }, entryGlyph, entryStack, entryChevron);
     const more = el("button", {
         class: "pv-filter-more",
         type: "button",
@@ -150,11 +181,11 @@ export function mountFilterBar(host, ctx) {
         "aria-expanded": "false",
         "aria-label": "更多",
     }, icon("filter.more", "pv-filter-glyph"));
-    const capsule = el("div", { class: "pv-filter-capsule" });
+    const capsule = el("div", { class: "pv-filter-capsule pv-glass" });
 
     const toggle = app.capabilities.similarity
         ? el("button", {
-            class: "pv-filter-toggle",
+            class: "pv-filter-toggle pv-glass",
             type: "button",
             role: "switch",
             "aria-checked": "false",
@@ -207,25 +238,35 @@ export function mountFilterBar(host, ctx) {
         });
     }
 
+    // FILTER-08：宽形态菜单按排序 / 方向 / 星级分组；手机形态换成 3 列排序网格 + 扁平星级 + 方向。
+    function filterMenuModel() {
+        const state = app.state;
+        if (state.layout?.form === "phone") {
+            return { mobile: true, items: mobileMenuItems(state), sortGrid: sortGridItems(state) };
+        }
+        const items = [];
+        MENU_GROUPS.forEach((group, index) => {
+            if (index > 0) items.push({ type: "separator" });
+            items.push(...menuItemsFor(state, group));
+        });
+        return { mobile: false, items, sortGrid: null };
+    }
+
     function openFilterMenu(button) {
         const filter = app.state.layout.filter;
         if (!filter?.entry) return;
         app.setDropdownOpen(true);
         button.setAttribute("aria-expanded", "true");
-        menu.open([], { rect: filter.entry, element: button }, {
+        const model = filterMenuModel();
+        menu.open(model.items, { rect: filter.entry, element: button }, {
             style: "dropdown",
+            mobile: model.mobile,
+            sortGrid: model.sortGrid,
             label: "筛选",
             returnFocus: button,
             keepOpen: true,
-            items: () => {
-                const state = app.state;
-                const items = [];
-                MENU_GROUPS.forEach((group, index) => {
-                    if (index > 0) items.push({ type: "separator" });
-                    items.push(...menuItemsFor(state, group));
-                });
-                return items;
-            },
+            items: () => filterMenuModel().items,
+            getModel: filterMenuModel,
             onSelect: (id) => {
                 const kind = menuGroupOf(id);
                 if (kind) applyChoice(kind, id);
@@ -244,6 +285,7 @@ export function mountFilterBar(host, ctx) {
         app.setDropdownOpen(true);
         menu.open(mainMenuItems(app), { rect: filter.more, element: button }, {
             label: "更多",
+            mobile: app.state.layout?.form === "phone",
             returnFocus: button,
             onSelect: (id) => app.runMenu(id),
             onClose: () => {
@@ -261,6 +303,14 @@ export function mountFilterBar(host, ctx) {
         else app.toggleRatingFilter(value);
     }
 
+    // FILTER-07：形态切换隐藏原获焦控件时移出焦点，不把焦点留在 hidden 元素上。
+    function releaseHiddenFocus() {
+        const active = document.activeElement;
+        if (active && active !== document.body && host.contains(active) && active.closest("[hidden]")) {
+            active.blur();
+        }
+    }
+
     function placeControls(state) {
         const layout = state.layout;
         const filter = layout.filter;
@@ -270,7 +320,6 @@ export function mountFilterBar(host, ctx) {
         const segments = filter?.kind === "segments";
         const capsuleMode = filter?.kind === "capsule";
 
-        host.classList.toggle("is-desktop", !phone);
         host.classList.toggle("is-row", !phone && layout.layoutMode === "row");
         host.classList.toggle("is-portrait", Boolean(portrait));
         host.classList.toggle("is-composite", Boolean(composite));
@@ -281,6 +330,7 @@ export function mountFilterBar(host, ctx) {
             more.hidden = true;
             for (const item of segmentButtons) item.button.hidden = true;
             if (toggle) toggle.hidden = true;
+            releaseHiddenFocus();
             return;
         }
 
@@ -297,19 +347,36 @@ export function mountFilterBar(host, ctx) {
         entry.hidden = !(capsuleMode || composite || portrait);
         entry.classList.toggle("is-icon", phone);
         entry.classList.toggle("is-capsule", capsuleMode);
+        entry.classList.toggle("pv-glass", portrait);
         if (!entry.hidden) place(entry, filter.entry);
         more.hidden = !(composite || portrait);
+        more.classList.toggle("pv-glass", portrait);
         if (!more.hidden) place(more, filter.more);
 
         if (toggle) {
             toggle.hidden = !filter.toggle;
             if (filter.toggle) place(toggle, filter.toggle);
         }
+        releaseHiddenFocus();
     }
 
     function renderToggle() {
         if (!toggle) return;
         toggle.setAttribute("aria-checked", String(Boolean(app.settings.similarityPanelExpanded)));
+    }
+
+    // FILTER-08：手机形态有激活星级条件时入口切成强调蓝玻璃并换用对应筛选图标。
+    let lastEntryGlyph = "filter.entry";
+    function renderEntryState(state) {
+        const phone = state.layout?.form === "phone";
+        const filters = Array.isArray(state.ratingFilters) ? state.ratingFilters : [state.ratingFilters];
+        const filtered = !(filters.length === 1 && filters[0] === "all");
+        const active = activeRatingFilterOf(filters);
+        entry.classList.toggle("is-filter-active", phone && filtered);
+        const glyph = phone ? active?.icon ?? "filter.entry" : "filter.entry";
+        if (glyph === lastEntryGlyph) return;
+        lastEntryGlyph = glyph;
+        entryGlyph.firstElementChild.textContent = codepoint(glyph);
     }
 
     function renderEntryLabels(state) {
@@ -350,6 +417,7 @@ export function mountFilterBar(host, ctx) {
         update(state, regions) {
             if (touches(regions, "layout", "list", "settings", "similarity", "panes", "window")) {
                 placeControls(state);
+                renderEntryState(state);
                 renderEntryLabels(state);
                 renderSegmentLabels(state);
                 renderToggle();
