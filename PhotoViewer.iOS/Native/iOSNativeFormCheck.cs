@@ -1518,8 +1518,25 @@ internal static class iOSNativeFormCheck
         VerifyWideToolRegion(root, main, row, scope);
         if (row)
         {
+            // 行布局：胶片栏直抵窗口顶边，筛选/更多合体原样叠在主列表右上角；顶端边缘交互不挂在筛选控件上。
             if (root.FilterBar.Interactions.Contains(root.FilmstripTopEdgeInteraction))
                 throw new InvalidOperationException($"{scope} 上下布局不应把胶片条顶端滚动边缘交互挂在筛选控件上");
+            if (!main.IsThumbnailViewVisible) return;
+            double rowBand = FilmCardGeometry.BandThickness(FilmCardTier.Large, true);
+            if (Math.Abs((double)root.Filmstrip.Frame.Y) > Tolerance
+                || Math.Abs((double)root.Filmstrip.Frame.Height - rowBand) > Tolerance
+                || Math.Abs((double)root.Filmstrip.Frame.X - (double)panes.FileContent.X) > Tolerance)
+                throw new InvalidOperationException($"{scope} 上下布局胶片栏未贴窗口顶边铺满文件栏：{CGRect(root.Filmstrip.Frame)}");
+            if (root.FilterBar.Frame != root.Filmstrip.Frame)
+                throw new InvalidOperationException(
+                    $"{scope} 上下布局筛选控件未与胶片栏同框叠放：{CGRect(root.FilterBar.Frame)} / {CGRect(root.Filmstrip.Frame)}");
+            var control = root.FilterBar.Frames.Control;
+            if (Math.Abs((double)control.Y - MobileFilterLayout.Margin) > Tolerance
+                || Math.Abs((double)control.MaxX - ((double)root.Filmstrip.Frame.Width - MobileFilterLayout.Margin)) > Tolerance)
+                throw new InvalidOperationException(
+                    $"{scope} 上下布局筛选/更多合体未浮叠在主胶片列表右上角（距顶/右各 {MobileFilterLayout.Margin:0.##}）：{Rect(control)}");
+            if (StageIndex(root, root.FilterBar) < StageIndex(root, root.Filmstrip))
+                throw new InvalidOperationException($"{scope} 上下布局筛选控件未压在胶片列表之上");
             return;
         }
         // ---- 左右布局 ----
@@ -1619,17 +1636,15 @@ internal static class iOSNativeFormCheck
             || Math.Abs((double)row.ControlContent.MaxY - (height - 20)) > Tolerance)
             throw new InvalidOperationException(
                 $"{scope} 注入安全区后上下布局未按安全区收内容：文件 {Rect(row.FileContent)}，控制 {Rect(row.ControlContent)}");
-        // 列布局 header 铺满 116 带，合体胶囊与相似聚类开关靠共同末端右对齐；前导让位只推胶囊自身。
+        // 列布局 header 铺满 116 带，合体胶囊靠共同末端右对齐；前导让位只推胶囊自身。
         const double contentWidth = MainScreenLayout.FileBarContentWidth;
         const double trailing = contentWidth - MainScreenLayout.FilterMargin;
-        var shallow = MobileFilterLayout.Compute(false, contentWidth, 10, 0, trailing);
-        var deep = MobileFilterLayout.Compute(false, contentWidth, 34, 0, trailing);
-        var withToggle = MobileFilterLayout.Compute(false, contentWidth, 10, FilmCardGeometry.Width(FilmCardTier.Large), trailing);
+        var shallow = MobileFilterLayout.Compute(false, contentWidth, 10, trailing);
+        var deep = MobileFilterLayout.Compute(false, contentWidth, 34, trailing);
         if (Math.Abs((double)shallow.Control.Y - 10) > Tolerance || Math.Abs((double)deep.Control.Y - 34) > Tolerance
-            || Math.Abs((double)shallow.Control.MaxX - trailing) > Tolerance || Math.Abs((double)deep.Control.MaxX - trailing) > Tolerance
-            || Math.Abs((double)withToggle.Toggle.MaxX - trailing) > Tolerance)
+            || Math.Abs((double)shallow.Control.MaxX - trailing) > Tolerance || Math.Abs((double)deep.Control.MaxX - trailing) > Tolerance)
             throw new InvalidOperationException(
-                $"{scope} 列布局筛选胶囊未只随自身前导让位移动、或未与开关同落末端 {trailing:0.##}：{Rect(shallow.Control)} / {Rect(deep.Control)} / 开关 {Rect(withToggle.Toggle)}");
+                $"{scope} 列布局筛选胶囊未只随自身前导让位移动、或未落末端 {trailing:0.##}：{Rect(shallow.Control)} / {Rect(deep.Control)}");
     }
 
     /// <summary>
@@ -2113,14 +2128,17 @@ internal static class iOSNativeFormCheck
             if (states.TryGetValue(identifier, out bool actual) && actual != value)
                 throw new InvalidOperationException($"{scope} 主图菜单 {identifier} 勾选 {actual} ≠ 状态 {value}");
         }
-        // 手机形态：栏位组 = 胶片栏 / 分析栏 / 控制栏 / EXIF 四项，EXIF 在控制栏之后。
+        // 栏位组顺序：胶片栏 →（仅宽形态 AI 版）相似聚类 → 分析栏 → 控制栏 →（仅手机）EXIF。
         var titles = Flatten(root.PhotoMenuItems());
-        int filmIndex = titles.IndexOf("胶片栏"), controlIndex = titles.IndexOf("控制栏");
+        int filmIndex = titles.IndexOf("胶片栏"), analysisIndex = titles.IndexOf("分析栏");
+        int controlIndex = titles.IndexOf("控制栏"), similarityIndex = titles.IndexOf("相似聚类");
         int exifIndex = titles.IndexOf("EXIF");
-        if (filmIndex < 0 || controlIndex < 0)
+        if (filmIndex < 0 || analysisIndex < 0 || controlIndex < 0)
             throw new InvalidOperationException($"{scope} 主图菜单缺少栏位组：{string.Join(" / ", titles)}");
         if (phoneForm)
         {
+            if (similarityIndex >= 0)
+                throw new InvalidOperationException($"{scope} 手机形态主图菜单不应含相似聚类项：{string.Join(" / ", titles)}");
             if (exifIndex < 0)
                 throw new InvalidOperationException($"{scope} 手机形态主图菜单缺少 EXIF 开关：{string.Join(" / ", titles)}");
             if (exifIndex != controlIndex + 1)
@@ -2130,6 +2148,30 @@ internal static class iOSNativeFormCheck
         else if (exifIndex >= 0)
         {
             throw new InvalidOperationException($"{scope} 宽形态主图菜单含 EXIF 开关");
+        }
+        // 宽形态 AI 版：「相似聚类」收入栏位组、紧随「胶片栏」；胶片栏隐藏时置灰但保留勾选态。
+        if (iOSAppCapabilities.HasDino && !phoneForm)
+        {
+            if (similarityIndex < 0)
+                throw new InvalidOperationException($"{scope} AI 版宽形态主图菜单缺少相似聚类项：{string.Join(" / ", titles)}");
+            if (similarityIndex != filmIndex + 1)
+                throw new InvalidOperationException(
+                    $"{scope} 相似聚类项未紧随胶片栏：{string.Join(" / ", titles)}");
+            bool open = main.FileVM.FilterBar.IsSimilarityPanelOpen;
+            if (!states.TryGetValue("photo.similarity", out bool checkedValue) || checkedValue != open)
+                throw new InvalidOperationException($"{scope} 相似聚类勾选态 {checkedValue} ≠ 面板展开 {open}");
+            var similarityAction = FlattenActions(root.PhotoMenuItems()).SingleOrDefault(action => action.Identifier == "photo.similarity")
+                ?? throw new InvalidOperationException($"{scope} 相似聚类菜单项缺少 action 标识");
+            bool disabled = similarityAction.Attributes.HasFlag(UIMenuElementAttributes.Disabled);
+            if (disabled == main.IsThumbnailViewVisible)
+                throw new InvalidOperationException(
+                    $"{scope} 相似聚类项可用性 {(!disabled ? "可用" : "置灰")} 与胶片栏可见 {main.IsThumbnailViewVisible} 不符");
+            if (!root.BuildPhotoMenu().Handlers.ContainsKey("photo.similarity"))
+                throw new InvalidOperationException($"{scope} 相似聚类项没有同源回调");
+        }
+        else if (similarityIndex >= 0)
+        {
+            throw new InvalidOperationException($"{scope} 当前形态不应含相似聚类项：{string.Join(" / ", titles)}");
         }
         // 合体组是两段：筛选段弹出与手机相同的三分组菜单，更多段与主图菜单同源（单个延迟元素）。
         if (!phoneForm)
@@ -2681,6 +2723,27 @@ internal static class iOSNativeFormCheck
             }
         }
         return titles;
+    }
+
+    /// <summary>菜单树里全部 action（按标识读取可用性与勾选）。</summary>
+    /// <param name="elements">菜单元素。</param>
+    /// <returns>按显示顺序展开的 action 列表。</returns>
+    private static List<UIAction> FlattenActions(IEnumerable<UIMenuElement> elements)
+    {
+        var actions = new List<UIAction>();
+        foreach (var element in elements)
+        {
+            switch (element)
+            {
+                case UIMenu menu:
+                    actions.AddRange(FlattenActions(menu.Children));
+                    break;
+                case UIAction action:
+                    actions.Add(action);
+                    break;
+            }
+        }
+        return actions;
     }
 
     /// <summary>主图菜单里带勾选态的 action（按标识读取当前勾选）。</summary>

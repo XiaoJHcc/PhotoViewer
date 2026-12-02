@@ -4,6 +4,7 @@ using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Mac.Native;
@@ -62,6 +63,7 @@ internal static class NativeMainLayoutAcceptance
             }
             await VerifyAutoOrientationAsync(window, geometry, observations);
             await VerifyStaticMatrixAsync(window, geometry, observations);
+            await VerifyFilterCapsuleFallbackAsync(window, output, geometry, observations);
             await VerifyCommandButtonsAsync(window, observations);
             observations.Add("空控制组状态未在本验收改写：无分组时 MacControlBar.Measure 的 legacy 20 点外边距保持原样，仍由 --pv-native-toolbar 覆盖");
         }
@@ -275,65 +277,135 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>核对筛选控件按共享 WideFilterLayout 落位、toggle 同宽与标题栏挖空联合范围。</summary>
+    /// <summary>核对筛选控件按共享 WideFilterLayout 落位：顶栏三枚独立 28 高胶囊、窄宽单行回退、列布局 96×44 双行胶囊。</summary>
     private static void VerifyFilterBar(MacMainWindow window, bool row, string scope, NSView filePane, LayoutRect content, List<string> geometry)
     {
         var frames = window.FilterLayout;
+        double expectedHeight = row ? WideFilterLayout.RowHeight : WideFilterLayout.ColumnHeight;
+        if (Math.Abs(frames.Control.Height - expectedHeight) > Exact)
+            throw new InvalidOperationException($"{scope} 筛选控件高不是 {expectedHeight}：{frames.Control}");
+        if (!row && !window.FilterCapsuleMode)
+            throw new InvalidOperationException($"{scope} 左栏筛选没有固定使用单胶囊");
+
         NSView filterView;
         if (window.FilterCapsuleMode)
         {
-            var popups = filePane.Subviews.OfType<NSGlassEffectView>().Select(glass => glass.ContentView).OfType<NSPopUpButton>().Where(popup => !popup.Hidden).ToArray();
-            if (popups.Length != 1) throw new InvalidOperationException($"{scope} 单胶囊回退时有 {popups.Length} 个可见下拉");
-            filterView = window.FilterCapsuleGlass;
-            RequireFrame(filterView.Frame, new CGRect(content.X + frames.Control.X, content.Y + frames.Control.Y, frames.Control.Width, frames.Control.Height),
-                $"{scope} 单胶囊外框");
+            var capsuleGlass = window.FilterCapsuleGlass;
+            filterView = capsuleGlass;
+            var popup = capsuleGlass.ContentView as NSPopUpButton
+                ?? throw new InvalidOperationException($"{scope} 单胶囊回退时内容不是原生下拉按钮");
+            RequireFrame(filterView.Frame, new CGRect(content.X + frames.Control.X, content.Y + frames.Control.Y,
+                frames.Control.Width, frames.Control.Height), $"{scope} 单胶囊外框");
+            if (Math.Abs((double)capsuleGlass.CornerRadius * 2 - expectedHeight) > Exact)
+                throw new InvalidOperationException($"{scope} 单胶囊圆角未随高度对半：{capsuleGlass.CornerRadius}/{expectedHeight}");
+            RequireCapsulePopup(popup, new LayoutRect(0, 0, frames.Control.Width, frames.Control.Height), scope);
+            VerifyFilterCapsuleHit(window, capsuleGlass, popup, scope);
+            if (row)
+            {
+                double expected = RatingFilterWidth(window);
+                if (Math.Abs(frames.Control.Width - expected) > Exact)
+                    throw new InvalidOperationException($"{scope} 顶栏单胶囊未按星级自然宽：{frames.Control.Width}，预期 {expected}");
+            }
             geometry.Add($"{scope}\tfilter.capsule\t({filterView.Frame.X:0.##},{filterView.Frame.Y:0.##},{filterView.Frame.Width:0.##},{filterView.Frame.Height:0.##})");
         }
         else
         {
-            var segmented = filePane.Subviews.OfType<NSGlassEffectView>().Select(glass => glass.ContentView).OfType<NSSegmentedControl>().SingleOrDefault()
-                ?? throw new InvalidOperationException($"{scope} 三合体未使用原生 NSSegmentedControl");
-            filterView = window.FilterSegmentedGlass;
-            if (segmented.SegmentCount != 3 || segmented.BorderShape != NSControlBorderShape.Capsule)
-                throw new InvalidOperationException($"{scope} 筛选连续控件段数或胶囊外形错误");
-            if (Math.Abs(frames.Sort.Width - frames.Order.Width) > Exact
-                || Math.Abs(frames.Rating.Width - frames.Sort.Width) > Exact
-                || frames.Sort.Width < WideFilterLayout.PreferredSegmentWidth - Exact
-                || Math.Abs(frames.Control.Width - frames.Sort.Width * 3) > Exact)
-                throw new InvalidOperationException($"{scope} 筛选三段不是各段等宽且不窄于 {WideFilterLayout.PreferredSegmentWidth}：{frames.Sort.Width}/{frames.Order.Width}/{frames.Rating.Width}");
-            RequireFrame(filterView.Frame, new CGRect(content.X + frames.Control.X, content.Y + frames.Control.Y,
-                frames.Control.Width, frames.Control.Height), $"{scope} 筛选连续控件外框");
-            var expected = new[] { frames.Sort, frames.Order, frames.Rating };
-            var names = new[] { "sort", "order", "rating" };
-            for (int index = 0; index < 3; index++)
+            var group = window.FilterGlassGroup;
+            var host = window.FilterGlassGroupContent;
+            if (group.Hidden) throw new InvalidOperationException($"{scope} 顶栏三枚独立胶囊容器被隐藏");
+            if (Math.Abs((double)group.Spacing - WideFilterLayout.Gap) > Exact)
+                throw new InvalidOperationException($"{scope} 玻璃容器分组间距不是 {WideFilterLayout.Gap}：{group.Spacing}");
+            if (!ReferenceEquals(group.Superview, filePane) || !ReferenceEquals(host.Superview, group))
+                throw new InvalidOperationException($"{scope} 三枚胶囊未落在同一玻璃容器内容层");
+            bool withToggle = window.FilterToggleVisible && frames.Toggle.Width > 0;
+            double groupWidth = (withToggle ? frames.Toggle.MaxX : frames.Control.MaxX) - frames.Control.X;
+            RequireFrame(group.Frame, new CGRect(content.X + frames.Control.X, content.Y + frames.Control.Y, groupWidth, expectedHeight),
+                $"{scope} 玻璃容器");
+            RequireFrame(host.Frame, new CGRect(0, 0, groupWidth, expectedHeight), $"{scope} 玻璃容器内容层");
+            filterView = group;
+            var parts = new[]
             {
-                if (Math.Abs((double)segmented.GetWidth(index) - expected[index].Width) > Exact)
-                    throw new InvalidOperationException($"{scope} 筛选段 {index} 宽度错误");
-                var frame = new CGRect(segmented.Frame.X + (nfloat)expected[index].X,
-                    segmented.Frame.Y + (nfloat)expected[index].Y, (nfloat)expected[index].Width, (nfloat)expected[index].Height);
-                Record(geometry, scope, $"filter.{names[index]}", frame);
+                (window.FilterSortGlass, window.FilterSortButton, frames.Sort, "sort"),
+                (window.FilterOrderGlass, window.FilterOrderButton, frames.Order, "order"),
+                (window.FilterRatingGlass, window.FilterRatingButton, frames.Rating, "rating"),
+            };
+            foreach (var (glass, popup, rect, name) in parts)
+            {
+                if (glass.Hidden) throw new InvalidOperationException($"{scope} 独立胶囊 {name} 被隐藏");
+                if (!ReferenceEquals(glass.Superview, host))
+                    throw new InvalidOperationException($"{scope} 独立胶囊 {name} 不在玻璃容器内容层");
+                if (glass.Style != NSGlassEffectViewStyle.Regular || Math.Abs((double)glass.CornerRadius - WideFilterLayout.RowHeight / 2) > Exact)
+                    throw new InvalidOperationException($"{scope} 独立胶囊 {name} 未使用 28 高系统玻璃胶囊");
+                RequireFrame(glass.Frame, ToRect(rect), $"{scope} 独立胶囊 {name}");
+                RequireGlassTint(glass, $"{scope} 独立胶囊 {name}");
+                RequireFilterPopup(popup, rect, scope, name);
+                VerifyFilterCapsuleHit(window, glass, popup, $"{scope}/{name}");
+                Record(geometry, scope, $"filter.{name}", new CGRect(content.X + frames.Control.X + rect.X,
+                    content.Y + frames.Control.Y + rect.Y, rect.Width, rect.Height));
             }
-            geometry.Add($"{scope}\tfilter.segments\t({filterView.Frame.X:0.##},{filterView.Frame.Y:0.##},{filterView.Frame.Width:0.##},{filterView.Frame.Height:0.##})");
+            if (!(frames.Sort.Width >= 68 - Exact && frames.Order.Width >= 68 - Exact))
+                throw new InvalidOperationException($"{scope} 排序/方向胶囊自然宽小于 68：{frames.Sort.Width}/{frames.Order.Width}");
+            double expectedSort = FilterButtonWidth(window.Main.FileVM.FilterBar.SortModes.Select(item => item.DisplayName));
+            if (Math.Abs(frames.Sort.Width - expectedSort) > Exact)
+                throw new InvalidOperationException($"{scope} 排序胶囊宽不是自然紧凑宽：{frames.Sort.Width}，预期 {expectedSort}");
+            double expectedOrder = FilterButtonWidth(window.Main.FileVM.FilterBar.SortOrders.Select(item => item.DisplayName));
+            if (Math.Abs(frames.Order.Width - expectedOrder) > Exact)
+                throw new InvalidOperationException($"{scope} 方向胶囊宽不是自然紧凑宽：{frames.Order.Width}，预期 {expectedOrder}");
+            if (Math.Abs(frames.Rating.Width - RatingFilterWidth(window)) > Exact)
+                throw new InvalidOperationException($"{scope} 星级胶囊宽未随条件与张数自然调整：{frames.Rating.Width}");
+            if (Math.Abs(frames.Control.Width - (frames.Sort.Width + WideFilterLayout.Gap + frames.Order.Width + WideFilterLayout.Gap + frames.Rating.Width)) > Exact)
+                throw new InvalidOperationException($"{scope} 三枚胶囊与组间距不连续：{frames.Control}");
+            var sortCell = window.FilterSortButton.Cell as NSPopUpButtonCell
+                ?? throw new InvalidOperationException($"{scope} 排序入口不是原生弹出单元格");
+            string sortTitle = window.Main.FileVM.FilterBar.SortModes
+                .First(item => (SortMode)item.Value == window.Main.FileVM.FilterBar.SortMode).DisplayName;
+            if (sortCell.MenuItem?.Title != sortTitle)
+                throw new InvalidOperationException($"{scope} 排序胶囊标题不是当前选项：{sortCell.MenuItem?.Title}");
+            var orderCell = window.FilterOrderButton.Cell as NSPopUpButtonCell
+                ?? throw new InvalidOperationException($"{scope} 方向入口不是原生弹出单元格");
+            string orderTitle = window.Main.FileVM.FilterBar.SortOrders
+                .First(item => (SortOrder)item.Value == window.Main.FileVM.FilterBar.SortOrder).DisplayName;
+            if (orderCell.MenuItem?.Title != orderTitle)
+                throw new InvalidOperationException($"{scope} 方向胶囊标题不是当前选项：{orderCell.MenuItem?.Title}");
+            if ((window.FilterRatingButton.Cell as NSPopUpButtonCell)?.MenuItem?.Title != string.Empty)
+                throw new InvalidOperationException($"{scope} 星级胶囊不应依赖原生标题绘制条件");
+            string ratingAccessibility = $"{window.Main.FileVM.FilterBar.RatingFilterSelectionText}，{window.Main.FileVM.FilterBar.FilteredCount}张";
+            RequireFilterAccessibility(window.FilterSortButton, "排序方式", sortTitle, scope);
+            RequireFilterAccessibility(window.FilterOrderButton, "排序方向", orderTitle, scope);
+            RequireFilterAccessibility(window.FilterRatingButton, "星级筛选", ratingAccessibility, scope);
+            geometry.Add($"{scope}\tfilter.segments\t({group.Frame.X:0.##},{group.Frame.Y:0.##},{group.Frame.Width:0.##},{group.Frame.Height:0.##})");
         }
-        if (Math.Abs((double)filterView.Frame.Height - (double)frames.Control.Height) > Exact)
-            throw new InvalidOperationException($"{scope} 筛选控件高不是 {frames.Control.Height}：{filterView.Frame}");
-        if (filterView is not NSGlassEffectView filterGlass)
-            throw new InvalidOperationException($"{scope} 筛选控件未使用原生玻璃外框");
+        if (window.FilterCapsuleMode)
+        {
+            if (filterView is not NSGlassEffectView capsuleGlass)
+                throw new InvalidOperationException($"{scope} 筛选控件未使用原生玻璃外框");
+            RequireGlassTint(capsuleGlass, $"{scope} 单胶囊");
+        }
+        VerifyFilterMenuRealItems(window, scope);
         VerifyFilterEntryContent(window, row, frames, scope);
-        RequireGlassTint(filterGlass, $"{scope} 筛选控件");
 #if PHOTOVIEWER_DINO
         if (window.SimilarityToggle.Hidden)
             throw new InvalidOperationException($"{scope} 文件栏可见时相似开关被隐藏");
         var toggle = window.SimilarityToggleGlass;
         RequireGlassTint(toggle, $"{scope} 相似聚类开关");
-        RequireFrame(toggle.Frame, new CGRect(content.X + frames.Toggle.X, content.Y + frames.Toggle.Y, frames.Toggle.Width, frames.Toggle.Height),
-            $"{scope} 相似聚类开关");
-        double expectedToggleWidth = row ? DesignTokens.FilterToggleWidth : FilmCardGeometry.Width(FilmCardTier.Large);
-        if (Math.Abs((double)toggle.Frame.Width - expectedToggleWidth) > Exact || Math.Abs((double)toggle.Frame.Height - WideFilterLayout.Height) > Exact)
-            throw new InvalidOperationException($"{scope} 相似聚类开关不是 {expectedToggleWidth}×{WideFilterLayout.Height}：{toggle.Frame}");
+        double expectedToggleWidth = row ? SimilarityToggleWidth(window) : FilmCardGeometry.Width(FilmCardTier.Large);
+        double expectedToggleHeight = row ? WideFilterLayout.RowHeight : WideFilterLayout.ColumnHeight;
+        if (Math.Abs((double)toggle.Frame.Width - expectedToggleWidth) > Exact || Math.Abs((double)toggle.Frame.Height - expectedToggleHeight) > Exact)
+            throw new InvalidOperationException($"{scope} 相似聚类开关不是 {expectedToggleWidth}×{expectedToggleHeight}：{toggle.Frame}");
+        if (Math.Abs((double)toggle.CornerRadius * 2 - expectedToggleHeight) > Exact)
+            throw new InvalidOperationException($"{scope} 相似聚类开关圆角未随高度对半：{toggle.CornerRadius}");
+        var toggleParent = row && !window.FilterCapsuleMode ? window.FilterGlassGroupContent : filePane;
+        if (!ReferenceEquals(toggle.Superview, toggleParent))
+            throw new InvalidOperationException($"{scope} 相似聚类开关未与筛选组并排/同层");
+        var toggleFrame = row && !window.FilterCapsuleMode
+            ? new CGRect(frames.Toggle.X - frames.Control.X, frames.Toggle.Y - frames.Control.Y, frames.Toggle.Width, frames.Toggle.Height)
+            : new CGRect(content.X + frames.Toggle.X, content.Y + frames.Toggle.Y, frames.Toggle.Width, frames.Toggle.Height);
+        RequireFrame(toggle.Frame, toggleFrame, $"{scope} 相似聚类开关");
         geometry.Add($"{scope}\tfilter.toggle\t({toggle.Frame.X:0.##},{toggle.Frame.Y:0.##},{toggle.Frame.Width:0.##},{toggle.Frame.Height:0.##})");
-        if (row && Math.Abs((double)toggle.Frame.Y - (double)filterView.Frame.Y) > Exact)
-            throw new InvalidOperationException($"{scope} 行布局 toggle 未与筛选控件同轴");
+        if (row && window.FilterCapsuleMode && Math.Abs((double)toggle.Frame.Y - (content.Y + frames.Toggle.Y)) > Exact)
+            throw new InvalidOperationException($"{scope} 行布局 toggle 未与筛选控件同轴：{toggle.Frame} / {content.Y + frames.Toggle.Y}");
+        if (row && !window.FilterCapsuleMode && Math.Abs((double)toggle.Frame.Y) > Exact)
+            throw new InvalidOperationException($"{scope} 行布局 toggle 未与筛选控件同轴：{toggle.Frame}");
         if (!row)
         {
             if (Math.Abs((double)filterView.Frame.Width - 96) > Exact || Math.Abs((double)filterView.Frame.X - 10) > Exact)
@@ -348,19 +420,120 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 标准版残留相似开关");
 #endif
         var union = window.FilterUnionFrame;
-        if (Math.Abs((double)union.X - (content.X + frames.Control.X)) > Exact || union.Width <= 0)
-            throw new InvalidOperationException($"{scope} 标题挖空联合范围与筛选控件不一致：{union}");
+        double expectedUnionLeft = content.X + frames.Control.X;
+#if PHOTOVIEWER_DINO
+        double expectedUnionRight = window.FilterToggleVisible ? frames.Toggle.MaxX : frames.Control.MaxX;
+#else
+        double expectedUnionRight = frames.Control.MaxX;
+#endif
+        if (Math.Abs((double)union.X - expectedUnionLeft) > Exact || Math.Abs((double)union.Width - (expectedUnionRight - frames.Control.X)) > Exact)
+            throw new InvalidOperationException($"{scope} 标题挖空联合范围未覆盖可见筛选组：{union}");
+    }
+
+    /// <summary>三枚独立胶囊各有清晰的读屏名称与当前值。</summary>
+    private static void RequireFilterAccessibility(NSPopUpButton popup, string label, string value, string scope)
+    {
+        var view = (NSView)popup;
+        if (view.AccessibilityLabel?.ToString() != label)
+            throw new InvalidOperationException($"{scope} 筛选入口读屏名称错误：{view.AccessibilityLabel}");
+        if (view.AccessibilityValue?.ToString() != value)
+            throw new InvalidOperationException($"{scope}「{label}」读屏值错误：{view.AccessibilityValue}");
+    }
+
+    /// <summary>独立胶囊左右内缩区也必须命中内部弹出按钮，整枚胶囊任意点都可点开菜单。</summary>
+    private static void VerifyFilterCapsuleHit(MacMainWindow window, NSView glass, NSView popup, string scope)
+    {
+        double height = (double)glass.Bounds.Height;
+        foreach (double x in new[] { 1d, (double)glass.Bounds.Width - 1 })
+        {
+            var point = glass.ConvertPointToView(new CGPoint(x, height / 2), null);
+            var hit = window.Window.ContentView!.HitTest(point);
+            if (!ReferenceEquals(hit, popup))
+                throw new InvalidOperationException($"{scope} 胶囊内缩区 x={x} 未命中弹出按钮：{hit?.GetType().Name ?? "null"}");
+        }
+    }
+
+    /// <summary>单胶囊沿用原生弹出按钮：铺满玻璃、PullsDown、标题来自 MenuItem 并保持空串。</summary>
+    private static void RequireCapsulePopup(NSPopUpButton popup, LayoutRect rect, string scope)
+    {
+        if (popup.Hidden) throw new InvalidOperationException($"{scope} 单胶囊入口被隐藏");
+        if (!popup.PullsDown || popup.BorderShape != NSControlBorderShape.Capsule)
+            throw new InvalidOperationException($"{scope} 单胶囊入口不是原生胶囊下拉");
+        var cell = popup.Cell as NSPopUpButtonCell
+            ?? throw new InvalidOperationException($"{scope} 单胶囊入口缺少原生弹出单元格");
+        if (cell.UsesItemFromMenu || cell.MenuItem == null || cell.MenuItem.Title != string.Empty)
+            throw new InvalidOperationException($"{scope} 单胶囊入口仍从菜单首项取标题");
+        RequireFrame(popup.Frame, new CGRect(0, 0, rect.Width, rect.Height), $"{scope} 单胶囊入口");
+    }
+
+    /// <summary>独立胶囊的原生下拉：无边框大尺寸、PullsDown、标题来自 MenuItem，按钮在玻璃内左右微内缩。</summary>
+    private static void RequireFilterPopup(NSPopUpButton popup, LayoutRect rect, string scope, string name)
+    {
+        if (popup.Hidden) throw new InvalidOperationException($"{scope} {name} 入口被隐藏");
+        if (popup.Bordered || popup.BorderShape != NSControlBorderShape.Capsule || popup.ControlSize != NSControlSize.Large)
+            throw new InvalidOperationException($"{scope} {name} 入口不是无边框大尺寸胶囊");
+        if (!popup.PullsDown) throw new InvalidOperationException($"{scope} {name} 入口不是原生下拉");
+        if (popup.Font == null || Math.Abs((double)popup.Font.PointSize - DesignTokens.DropdownFontSize) > Exact)
+            throw new InvalidOperationException($"{scope} {name} 入口字体不是 {DesignTokens.DropdownFontSize}");
+        var cell = popup.Cell as NSPopUpButtonCell
+            ?? throw new InvalidOperationException($"{scope} {name} 入口缺少原生弹出单元格");
+        if (cell.UsesItemFromMenu || cell.MenuItem == null)
+            throw new InvalidOperationException($"{scope} {name} 入口仍从菜单首项取标题");
+        float expectedX = 6f;
+        RequireFrame(popup.Frame, new CGRect(expectedX, 0, (float)rect.Width - 10, (float)rect.Height), $"{scope} {name} 入口");
+    }
+
+    /// <summary>筛选菜单从第一项起都是真实选项：无空占位项、无前导分隔线、无隐藏首项。</summary>
+    private static void VerifyFilterMenuRealItems(MacMainWindow window, string scope)
+    {
+        foreach (var menu in new[] { window.SortFilterMenu, window.OrderFilterMenu, window.RatingFilterMenu, window.CapsuleFilterMenu })
+        {
+            if (menu.Items.Length == 0) throw new InvalidOperationException($"{scope} 筛选菜单「{menu.Title}」为空");
+            if (menu.Items[0].IsSeparatorItem) throw new InvalidOperationException($"{scope} 筛选菜单「{menu.Title}」以分隔线开头");
+            if (menu.Items.Any(item => !item.IsSeparatorItem && string.IsNullOrWhiteSpace(item.Title)))
+                throw new InvalidOperationException($"{scope} 筛选菜单「{menu.Title}」仍有空占位项");
+            if (menu.Items.Any(item => item.Hidden))
+                throw new InvalidOperationException($"{scope} 筛选菜单「{menu.Title}」隐藏了首项占位");
+        }
+    }
+
+    /// <summary>以当前 13 点系统字体实测标题宽，复算自然紧凑的排序/方向胶囊宽。</summary>
+    private static double FilterButtonWidth(IEnumerable<string> titles)
+        => Math.Max(68, titles.Select(title => FilterTextWidth(title, DesignTokens.DropdownFontSize)).DefaultIfEmpty(0).Max() + 12 + 26);
+
+    /// <summary>星级胶囊按当前条件与张数复算自然宽。</summary>
+    private static double RatingFilterWidth(MacMainWindow window)
+    {
+        var filter = window.Main.FileVM.FilterBar;
+        return FilterTextWidth(filter.RatingFilterLabel, DesignTokens.DropdownFontSize) + DesignTokens.FilterCountSpacing
+            + FilterTextWidth($"{filter.FilteredCount}张", DesignTokens.FilterCountFontSize) + 12 + 26;
+    }
+
+    /// <summary>相似聚类按钮宽取文案宽加 24，且不小于 78。</summary>
+    private static double SimilarityToggleWidth(MacMainWindow window)
+    {
+#if PHOTOVIEWER_DINO
+        var toggle = window.SimilarityToggle;
+        return Math.Max(78, FilterTextWidth(toggle.Title, (double)toggle.Font.PointSize) + 24);
+#else
+        return 0;
+#endif
+    }
+
+    /// <summary>用系统字体实测单行文字宽并向上取整。</summary>
+    private static double FilterTextWidth(string text, double size)
+    {
+        using var value = new NSString(text);
+        var attributes = new NSStringAttributes { Font = NSFont.SystemFontOfSize((nfloat)size) };
+        return Math.Ceiling((double)value.StringSize(attributes).Width);
     }
 
     /// <summary>
-    /// FILTER-04：单胶囊双行左对齐（条件在上、张数在下，右侧为原生下拉箭头留白）；
-    /// 顶栏三合体第三段维持单行左右布局。
+    /// FILTER-04：顶栏独立胶囊与窄宽回退单行胶囊为条件左、张数右、箭头预留；左栏 96×44 胶囊保持双行左对齐。
     /// </summary>
     private static void VerifyFilterEntryContent(MacMainWindow window, bool row, WideFilterFrames frames, string scope)
     {
         var filter = window.Main.FileVM.FilterBar;
-        if (!row && !window.FilterCapsuleMode)
-            throw new InvalidOperationException($"{scope} 左栏筛选没有固定使用单胶囊");
         if (window.FilterRatingEntryText != filter.RatingFilterLabel)
             throw new InvalidOperationException($"{scope} 筛选条件文案不符：{window.FilterRatingEntryText}");
         string expectedCount = $"{filter.FilteredCount}张";
@@ -374,52 +547,57 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 筛选张数未使用较小字号与系统次级色");
         var labelFrame = window.FilterRatingLabel.Frame;
         var countFrame = window.FilterCountLabel.Frame;
-        if (window.FilterCapsuleMode)
+        if (row)
         {
-            var capsuleFrame = new LayoutRect(0, 0, frames.Control.Width, frames.Control.Height);
-            double leading = DesignTokens.DropdownPaddingLeft;
+            double width = window.FilterCapsuleMode ? frames.Control.Width : frames.Rating.Width;
+            double height = WideLayoutHeight(row);
             double trailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
-            double contentRight = capsuleFrame.MaxX - trailing;
-            if (window.FilterRatingLabel.Alignment != NSTextAlignment.Left
-                || window.FilterCountLabel.Alignment != NSTextAlignment.Left)
-                throw new InvalidOperationException($"{scope} 单胶囊双行未统一左对齐");
-            if (Math.Abs((double)labelFrame.X - (capsuleFrame.X + leading)) > Exact
-                || Math.Abs((double)countFrame.X - (capsuleFrame.X + leading)) > Exact)
-                throw new InvalidOperationException($"{scope} 单胶囊双行未按 {leading} 左内边距对齐：label={labelFrame}, count={countFrame}");
-            if ((double)(labelFrame.X + labelFrame.Width) > contentRight + Exact
-                || (double)(countFrame.X + countFrame.Width) > contentRight + Exact)
-                throw new InvalidOperationException($"{scope} 单胶囊双行越过右侧箭头预留区 {trailing}：label={labelFrame}, count={countFrame}");
-            bool flipped = window.FilterCapsuleButton.IsFlipped;
-            // 视觉上方：翻转坐标取较小 Y，非翻转取较大 Y。
-            bool labelAbove = flipped ? labelFrame.Y < countFrame.Y : labelFrame.Y > countFrame.Y;
-            if (!labelAbove)
-                throw new InvalidOperationException($"{scope} 单胶囊双行未按条件在上、张数在下堆叠：label={labelFrame}, count={countFrame}");
-            double gap = flipped
-                ? (double)countFrame.Y - ((double)labelFrame.Y + (double)labelFrame.Height)
-                : (double)labelFrame.Y - ((double)countFrame.Y + (double)countFrame.Height);
-            if (Math.Abs(gap - DesignTokens.FilterCapsuleLineGap) > .5)
-                throw new InvalidOperationException($"{scope} 单胶囊两行间距不是 {DesignTokens.FilterCapsuleLineGap}：{gap}");
-            double above = flipped
-                ? (double)labelFrame.Y - capsuleFrame.Y
-                : capsuleFrame.MaxY - ((double)labelFrame.Y + (double)labelFrame.Height);
-            double below = flipped
-                ? capsuleFrame.MaxY - ((double)countFrame.Y + (double)countFrame.Height)
-                : (double)countFrame.Y - capsuleFrame.Y;
-            if (Math.Abs(above - below) > .5)
-                throw new InvalidOperationException($"{scope} 单胶囊双行未在胶囊内垂直居中：上={above}, 下={below}");
+            if (window.FilterRatingLabel.Alignment != NSTextAlignment.Left || window.FilterCountLabel.Alignment != NSTextAlignment.Right)
+                throw new InvalidOperationException($"{scope} 顶栏星级入口未左条件右张数");
+            if (Math.Abs((double)labelFrame.X - (DesignTokens.DropdownPaddingLeft - MacMainWindow.FilterTextInset)) > Exact)
+                throw new InvalidOperationException($"{scope} 顶栏条件未按可读左内边距落位：{labelFrame}");
+            if (Math.Abs((double)(countFrame.X + countFrame.Width) - (width - trailing + MacMainWindow.FilterTextInset)) > Exact)
+                throw new InvalidOperationException($"{scope} 顶栏张数未贴右且为箭头留白：{countFrame}, width={width}");
+            if ((double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing - MacMainWindow.FilterTextInset * 2 > (double)countFrame.X + Exact)
+                throw new InvalidOperationException($"{scope} 顶栏条件与张数间距不足：label={labelFrame}, count={countFrame}");
+            if (Math.Abs(((double)labelFrame.Y + (double)labelFrame.Height / 2) - ((double)countFrame.Y + (double)countFrame.Height / 2)) > .5)
+                throw new InvalidOperationException($"{scope} 顶栏条件与张数未垂直居中：label={labelFrame}, count={countFrame}");
             return;
         }
-        // 顶栏第三段：单行左右布局，条件左、张数右，二者间隔不小于 filter.count.spacing。
-        var ratingFrame = frames.Rating;
-        if (Math.Abs((double)labelFrame.X - (ratingFrame.X + DesignTokens.DropdownPaddingLeft)) > Exact)
-            throw new InvalidOperationException($"{scope} 顶栏星级段条件未左置：{labelFrame}");
-        if (Math.Abs((double)(countFrame.X + countFrame.Width) - (ratingFrame.MaxX - DesignTokens.DropdownPaddingLeft)) > Exact)
-            throw new InvalidOperationException($"{scope} 顶栏星级段张数未右置：{countFrame}");
-        if ((double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing > (double)countFrame.X + Exact)
-            throw new InvalidOperationException($"{scope} 顶栏星级段条件与张数间距不足：label={labelFrame}, count={countFrame}");
-        if (Math.Abs(((double)labelFrame.Y + (double)labelFrame.Height / 2) - ((double)countFrame.Y + (double)countFrame.Height / 2)) > .5)
-            throw new InvalidOperationException($"{scope} 顶栏星级段条件与张数未垂直居中对齐：label={labelFrame}, count={countFrame}");
+        var capsuleFrame = new LayoutRect(0, 0, frames.Control.Width, frames.Control.Height);
+        double leading = DesignTokens.DropdownPaddingLeft;
+        double capsuleTrailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
+        double contentRight = capsuleFrame.MaxX - capsuleTrailing;
+        if (window.FilterRatingLabel.Alignment != NSTextAlignment.Left
+            || window.FilterCountLabel.Alignment != NSTextAlignment.Left)
+            throw new InvalidOperationException($"{scope} 单胶囊双行未统一左对齐");
+        if (Math.Abs((double)labelFrame.X - (capsuleFrame.X + leading)) > Exact
+            || Math.Abs((double)countFrame.X - (capsuleFrame.X + leading)) > Exact)
+            throw new InvalidOperationException($"{scope} 单胶囊双行未按 {leading} 左内边距对齐：label={labelFrame}, count={countFrame}");
+        if ((double)(labelFrame.X + labelFrame.Width) > contentRight + Exact
+            || (double)(countFrame.X + countFrame.Width) > contentRight + Exact)
+            throw new InvalidOperationException($"{scope} 单胶囊双行越过右侧箭头预留区 {capsuleTrailing}：label={labelFrame}, count={countFrame}");
+        bool flipped = window.FilterCapsuleButton.IsFlipped;
+        bool labelAbove = flipped ? labelFrame.Y < countFrame.Y : labelFrame.Y > countFrame.Y;
+        if (!labelAbove)
+            throw new InvalidOperationException($"{scope} 单胶囊双行未按条件在上、张数在下堆叠：label={labelFrame}, count={countFrame}");
+        double gap = flipped
+            ? (double)countFrame.Y - ((double)labelFrame.Y + (double)labelFrame.Height)
+            : (double)labelFrame.Y - ((double)countFrame.Y + (double)countFrame.Height);
+        if (Math.Abs(gap - DesignTokens.FilterCapsuleLineGap) > .5)
+            throw new InvalidOperationException($"{scope} 单胶囊两行间距不是 {DesignTokens.FilterCapsuleLineGap}：{gap}");
+        double above = flipped
+            ? (double)labelFrame.Y - capsuleFrame.Y
+            : capsuleFrame.MaxY - ((double)labelFrame.Y + (double)labelFrame.Height);
+        double below = flipped
+            ? capsuleFrame.MaxY - ((double)countFrame.Y + (double)countFrame.Height)
+            : (double)countFrame.Y - capsuleFrame.Y;
+        if (Math.Abs(above - below) > .5)
+            throw new InvalidOperationException($"{scope} 单胶囊双行未在胶囊内垂直居中：上={above}, 下={below}");
     }
+
+    /// <summary>按布局方向取控件高。</summary>
+    private static double WideLayoutHeight(bool row) => row ? WideFilterLayout.RowHeight : WideFilterLayout.ColumnHeight;
 
     /// <summary>核对文件栏/工具区材质出现条件与唯一外边界。</summary>
     private static void VerifyMaterialCondition(MacMainWindow window, bool row, string scope, ShellPaneFrames panes, List<string> observations)
@@ -834,6 +1012,42 @@ internal static class NativeMainLayoutAcceptance
         observations.Add("自动布局：横向窗口=左右分栏，纵向窗口=上下分栏，回到横向=左右分栏");
     }
 
+    /// <summary>FILTER-07：顶栏空间不足时回退 28 高单行单胶囊；临时收窄窗口验证原生回退与右侧箭头留白，随后恢复。</summary>
+    private static async Task VerifyFilterCapsuleFallbackAsync(MacMainWindow window, string output, List<string> geometry, List<string> observations)
+    {
+        var settings = window.Main.Settings;
+        var layoutMode = settings.LayoutMode;
+        var minSize = window.Window.MinSize;
+        var frame = window.Window.Frame;
+        bool similarityOpen = window.Main.FileVM.FilterBar.IsSimilarityPanelOpen;
+        try
+        {
+            settings.LayoutMode = LayoutMode.Row;
+            window.Main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
+            window.Window.MinSize = new CGSize(240, 400);
+            window.Window.SetFrame(new CGRect(frame.X, frame.Y, 280, 520), true);
+            await Task.Delay(350);
+            if (!window.Main.IsRowLayout || !window.FilterCapsuleMode)
+                throw new InvalidOperationException("行布局窄宽未回退为单胶囊");
+            var root = window.Window.ContentView ?? throw new InvalidOperationException("原生内容视图缺失");
+            var filePane = root.Subviews.Single(view => view.Subviews.Contains(window.FilmstripScroll));
+            var panes = ExpectedPanes(window, true, (double)root.Bounds.Width, (double)root.Bounds.Height);
+            VerifyFilterBar(window, true, "Row-280x520-capsule", filePane, panes.FileContent, geometry);
+            NativeSnapshots.SaveMain(window, Path.Combine(output, "native-layout-row-capsule-fallback.png"));
+            observations.Add(window.FilterToggleVisible
+                ? "窄宽回退：28 高单行单胶囊、条件与张数同行、右侧保留原生箭头，AI 开关同高紧随"
+                : "窄宽回退：28 高单行单胶囊、条件与张数同行、右侧保留原生箭头");
+        }
+        finally
+        {
+            window.Window.MinSize = minSize;
+            window.Window.SetFrame(frame, true);
+            settings.LayoutMode = layoutMode;
+            window.Main.FileVM.FilterBar.IsSimilarityPanelOpen = similarityOpen;
+            await Task.Delay(350);
+        }
+    }
+
     /// <summary>宽形态静态矩阵：全开/全关/独立栏位/分析/评分与 EXIF 开关、AI 相似面板开合都有实际 frame 断言。</summary>
     private static async Task VerifyStaticMatrixAsync(MacMainWindow window, List<string> geometry, List<string> observations)
     {
@@ -914,20 +1128,19 @@ internal static class NativeMainLayoutAcceptance
             var frames = window.FilterLayout;
             if (window.FilterCapsuleMode)
             {
-                var visible = filePane.Subviews.OfType<NSGlassEffectView>().Select(glass => glass.ContentView).OfType<NSPopUpButton>().Where(popup => !popup.Hidden).ToArray();
                 RequireFrame(window.FilterCapsuleGlass.Frame, new CGRect(panes.FileContent.X + frames.Control.X,
                     panes.FileContent.Y + frames.Control.Y, frames.Control.Width, frames.Control.Height), $"{scope} 单胶囊");
             }
             else
             {
-                var segmented = filePane.Subviews.OfType<NSGlassEffectView>().Select(glass => glass.ContentView).OfType<NSSegmentedControl>().SingleOrDefault()
-                    ?? throw new InvalidOperationException($"{scope} 文件栏可见时原生筛选连续控件被隐藏");
-                RequireFrame(window.FilterSegmentedGlass.Frame, new CGRect(panes.FileContent.X + frames.Control.X,
-                    panes.FileContent.Y + frames.Control.Y, frames.Control.Width, frames.Control.Height), $"{scope} 筛选连续控件");
-                var expectedFrames = new[] { frames.Sort, frames.Order, frames.Rating };
-                for (int index = 0; index < 3; index++)
-                    if (Math.Abs((double)segmented.GetWidth(index) - expectedFrames[index].Width) > Exact)
-                        throw new InvalidOperationException($"{scope} 筛选段 {index} 宽度错误");
+                var group = window.FilterGlassGroup;
+                if (group.Hidden) throw new InvalidOperationException($"{scope} 文件栏可见时三枚独立胶囊容器被隐藏");
+                double groupWidth = (window.FilterToggleVisible && frames.Toggle.Width > 0 ? frames.Toggle.MaxX : frames.Control.MaxX) - frames.Control.X;
+                RequireFrame(group.Frame, new CGRect(panes.FileContent.X + frames.Control.X,
+                    panes.FileContent.Y + frames.Control.Y, groupWidth, frames.Control.Height), $"{scope} 玻璃容器");
+                RequireFrame(window.FilterSortGlass.Frame, ToRect(frames.Sort), $"{scope} 排序胶囊");
+                RequireFrame(window.FilterOrderGlass.Frame, ToRect(frames.Order), $"{scope} 方向胶囊");
+                RequireFrame(window.FilterRatingGlass.Frame, ToRect(frames.Rating), $"{scope} 星级胶囊");
             }
         }
         if (window.Main.IsControlViewVisible)

@@ -35,6 +35,7 @@ const scene = {
     commandCount: 6,
     phoneCommandCount: 3,
     analysisTileCount: 6,
+    filterSegmentWidths: [80, 90, 120],
     hasPhoto: true,
 };
 
@@ -89,12 +90,12 @@ test("SHELL-01：宽形态主图铺满窗口，适应区独立随分区收缩", 
 
     const row = layout({ layoutMode: "row" });
     assert.equal(row.panes.filePane.h, row.filterBandHeight + t("film.band.height"));
-    assert.equal(row.panes.filePane.h, 64 + 159);
-    assert.equal(row.film.scroll.y, 64);
-    assert.deepEqual(row.panes.fitRect, { x: 0, y: 224, w: 1200, h: 561 });
+    assert.equal(row.panes.filePane.h, 48 + 159);
+    assert.equal(row.film.scroll.y, 48);
+    assert.deepEqual(row.panes.fitRect, { x: 0, y: 208, w: 1200, h: 577 });
 });
 
-test("FILTER-07：宽形态三段合体 / 单胶囊与 AI 开关，三段放不下回退单胶囊", () => {
+test("FILTER-07：宽形态三枚 28 高按钮 / 单行回退单胶囊与 AI 开关，列布局不变", () => {
     const col = layout().filter;
     assert.equal(col.kind, "capsule");
     assert.equal(col.leadingInset, t("filter.margin"));
@@ -108,34 +109,50 @@ test("FILTER-07：宽形态三段合体 / 单胶囊与 AI 开关，三段放不�
     assert.equal(layout().film.lead, 116);
     assert.deepEqual(layout().film.items[0], { x: 10, y: 116, w: 96, h: 144 });
 
+    const widths = [80, 90, 120];
+    const gap = t("shell.glass.group.gap");
+    const groupWidth = widths.reduce((total, value) => total + value, 0) + gap * 2;
+    const total = groupWidth + gap + t("filter.toggle.width");
+    const start = (1200 - total) / 2;
     const row = layout({ layoutMode: "row" }).filter;
     assert.equal(row.kind, "segments");
-    assert.deepEqual(row.control, { x: 371, y: 10, w: 360, h: 44 });
-    assert.deepEqual(row.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.controls.order, { x: 491, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.toggle, { x: 739, y: 10, w: 90, h: 44 });
+    assert.equal(row.composite, null);
+    assert.deepEqual(row.control, { x: start, y: 10, w: groupWidth, h: 28 });
+    assert.deepEqual(row.controls.sort, { x: start, y: 10, w: widths[0], h: 28 });
+    assert.deepEqual(row.controls.order, { x: start + widths[0] + gap, y: 10, w: widths[1], h: 28 });
+    assert.deepEqual(row.controls.rating, {
+        x: start + widths[0] + widths[1] + gap * 2, y: 10, w: widths[2], h: 28,
+    });
+    assert.deepEqual(row.toggle, { x: start + groupWidth + gap, y: 10, w: 90, h: 28 });
     assert.equal("filter.count" in layout({ layoutMode: "row" }).nodes, false);
-    assert.equal(row.bar.h, 64);
-    // FILTER-07：三段严格 1:1:1，每段不低于建议宽 120。
-    assert.equal(row.controls.sort.w, t("filter.segment.preferredWidth"));
-    assert.equal(row.controls.order.w, row.controls.sort.w);
-    assert.equal(row.controls.rating.w, row.controls.sort.w);
-    assert.equal(row.control.w, t("filter.segment.preferredWidth") * 3);
+    assert.equal(row.bar.h, 48);
+    assert.equal(row.control.w, widths[0] + widths[1] + widths[2] + gap * 2);
 
     const standard = layout({ showSimilarity: false, layoutMode: "row" });
     assert.equal(standard.filter.toggle, null);
-    assert.equal(standard.filter.control.x, (1200 - 360) / 2);
+    assert.equal(standard.filter.control.x, (1200 - groupWidth) / 2);
     assert.equal(standard.filter.kind, "segments");
-    assert.equal(standard.filter.bar.h, 64);
+    assert.equal(standard.filter.bar.h, 48);
 
-    // 任一段内容超宽时三段同步加宽，不改变 1:1:1。
+    // 按调用方量得的各段自然宽紧凑排布，不回到 1:1:1 等宽。
     const measured = layout({ layoutMode: "row", filterSegmentWidths: [200, 87, 100] }).filter;
-    assert.deepEqual(measured.control, { x: 251, y: 10, w: 600, h: 44 });
-    assert.deepEqual(measured.controls.sort, { x: 251, y: 10, w: 200, h: 44 });
-    assert.deepEqual(measured.controls.order, { x: 451, y: 10, w: 200, h: 44 });
-    assert.deepEqual(measured.controls.rating, { x: 651, y: 10, w: 200, h: 44 });
-    assert.deepEqual(measured.toggle, { x: 859, y: 10, w: 90, h: 44 });
+    const measuredWidth = 200 + 87 + 100 + gap * 2;
+    const measuredTotal = measuredWidth + gap + 90;
+    const measuredStart = (1200 - measuredTotal) / 2;
+    assert.deepEqual(measured.control, { x: measuredStart, y: 10, w: measuredWidth, h: 28 });
+    assert.deepEqual(measured.controls.sort, { x: measuredStart, y: 10, w: 200, h: 28 });
+    assert.deepEqual(measured.controls.order, { x: measuredStart + 208, y: 10, w: 87, h: 28 });
+    assert.deepEqual(measured.controls.rating, { x: measuredStart + 303, y: 10, w: 100, h: 28 });
+    assert.deepEqual(measured.toggle, { x: measuredStart + measuredWidth + gap, y: 10, w: 90, h: 28 });
+
+    // 极端窄宽：回退为 28 高单行胶囊，宽度取星级按钮的自然内容宽。
+    const fallback = layout({ layoutMode: "row", width: 360 }).filter;
+    assert.equal(fallback.kind, "capsule");
+    assert.deepEqual(fallback.composite, { x: 71, y: 10, w: 120, h: 28 });
+    assert.deepEqual(fallback.entry, { x: 71, y: 10, w: 120, h: 28 });
+    assert.deepEqual(fallback.controls, {});
+    assert.deepEqual(fallback.toggle, { x: 199, y: 10, w: 90, h: 28 });
+    assert.equal(fallback.bar.h, 48);
 });
 
 test("TOOLBAR-02/03/05：EXIF 52×44、评分 224×44、命令 44，整组换行/居中", () => {
@@ -603,7 +620,7 @@ test("SHELL-12：宽形态行布局文件栏背景从窗口顶边铺到内容末
         kind: "file",
         frame: { x: 0, y: 0, w: 1200, h: 24 + row.panes.filePane.h },
     });
-    assert.deepEqual(row.panes.fitRect, { x: 0, y: 248, w: 1200, h: 537 });
+    assert.deepEqual(row.panes.fitRect, { x: 0, y: 232, w: 1200, h: 553 });
 });
 
 test("TOOLBAR-03：宽形态评分恒为 224 展开态，空间不足由溢出吸收", () => {
@@ -744,26 +761,32 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     assert.deepEqual(colCapsule.filter.entry, { x: 10, y: 42, w: 96, h: 44 });
     assert.deepEqual(colCapsule.filter.controls, {});
 
+    const gap = t("shell.glass.group.gap");
+    const widths = [80, 90, 120];
+    const groupWidth = widths.reduce((total, value) => total + value, 0) + gap * 2;
+    const rowStart = (1200 - groupWidth - gap - 90) / 2;
     const row = layout({ layoutMode: "row" }, mac, "mac");
     assert.equal(row.filter.kind, "segments");
-    assert.deepEqual(row.filter.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.filter.controls.order, { x: 491, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.filter.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
-    assert.deepEqual(row.filter.toggle, { x: 739, y: 10, w: 90, h: 44 });
-    assert.equal(row.filter.bar.h, 64);
-    assert.equal(row.film.scroll.y, 64);
+    assert.deepEqual(row.filter.controls.sort, { x: rowStart, y: 10, w: 80, h: 28 });
+    assert.deepEqual(row.filter.controls.order, { x: rowStart + 88, y: 10, w: 90, h: 28 });
+    assert.deepEqual(row.filter.controls.rating, { x: rowStart + 186, y: 10, w: 120, h: 28 });
+    assert.deepEqual(row.filter.toggle, { x: rowStart + groupWidth + gap, y: 10, w: 90, h: 28 });
+    assert.equal(row.filter.bar.h, 48);
+    assert.equal(row.film.scroll.y, 48);
     assert.equal(row.exif.variant, "block");
 
     const capsule = layout({ layoutMode: "row", width: 360, height: 800 }, mac, "mac");
     assert.equal(capsule.filter.kind, "capsule");
-    assert.deepEqual(capsule.filter.entry, { x: 83, y: 10, w: 96, h: 44 });
-    assert.deepEqual(capsule.filter.toggle, { x: 187, y: 10, w: 90, h: 44 });
-    assert.equal(capsule.filter.bar.h, 64);
+    assert.deepEqual(capsule.filter.entry, { x: 71, y: 10, w: 120, h: 28 });
+    assert.deepEqual(capsule.filter.toggle, { x: 199, y: 10, w: 90, h: 28 });
+    assert.equal(capsule.filter.bar.h, 48);
 
     const measured = layout({ layoutMode: "row", filterSegmentWidths: [100, 87, 100] }, mac, "mac");
-    assert.deepEqual(measured.filter.control, { x: 371, y: 10, w: 360, h: 44 });
-    assert.deepEqual(measured.filter.controls.sort, { x: 371, y: 10, w: 120, h: 44 });
-    assert.deepEqual(measured.filter.controls.order, { x: 491, y: 10, w: 120, h: 44 });
-    assert.deepEqual(measured.filter.controls.rating, { x: 611, y: 10, w: 120, h: 44 });
-    assert.deepEqual(measured.filter.toggle, { x: 739, y: 10, w: 90, h: 44 });
+    const measuredWidth = 100 + 87 + 100 + gap * 2;
+    const measuredStart = (1200 - measuredWidth - gap - 90) / 2;
+    assert.deepEqual(measured.filter.control, { x: measuredStart, y: 10, w: measuredWidth, h: 28 });
+    assert.deepEqual(measured.filter.controls.sort, { x: measuredStart, y: 10, w: 100, h: 28 });
+    assert.deepEqual(measured.filter.controls.order, { x: measuredStart + 108, y: 10, w: 87, h: 28 });
+    assert.deepEqual(measured.filter.controls.rating, { x: measuredStart + 203, y: 10, w: 100, h: 28 });
+    assert.deepEqual(measured.filter.toggle, { x: measuredStart + measuredWidth + gap, y: 10, w: 90, h: 28 });
 });

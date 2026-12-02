@@ -173,6 +173,7 @@ const tokens = Object.freeze({
     "filter.count.spacing": 8,
     "filter.gap": 5,
     "filter.margin": 10,
+    "filter.row.height": 28,
     "filter.segment.preferredWidth": 120,
     "filter.toggle.cornerRadius": 6,
     "filter.toggle.fontSize": 12,

@@ -1,5 +1,4 @@
 using CoreGraphics;
-using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Main;
 using UIKit;
 
@@ -8,24 +7,18 @@ namespace PhotoViewer.iOS.Native;
 /// <summary>
 /// 宽形态筛选控件（FILTER-07）：一个交互式玻璃胶囊内并排两段——筛选段弹出与手机形态相同的三分组菜单
 /// （点选保持展开、失焦关闭），更多段承接宿主传入的主图菜单（与手机「更多」同源，
-/// 经 <see cref="SetMoreMenu"/> 一次性接入）。AI 版另有相似聚类开关，行布局紧随合体、列布局落在合体下方同宽。
-/// <para>几何取本文件内的纯函数 <see cref="MobileFilterLayout"/>：合体宽 96（2 × 48），与大档卡片同宽，列布局按卡片外框的内容末端对齐，
-/// 行布局整组（含开关）自然宽居中；本类只把结果落成 UIKit frame，并把筛选菜单交
+/// 经 <see cref="SetMoreMenu"/> 一次性接入）。AI 版相似聚类开关已收入「更多」菜单，筛选条只保留这段 96 × 44 合体。
+/// <para>几何取共享纯函数 <see cref="MobileFilterLayout"/>：行布局叠在主胶片列表右上角（距顶、距右各 10），
+/// 列布局按卡片外框的内容末端对齐；本类只把结果落成 UIKit frame，并把筛选菜单交
 /// <see cref="iOSFilterMenu"/> 按稳定业务标识更新选择状态。</para>
 /// </summary>
 internal sealed class iOSFilterControl : UIView
 {
-    /// <summary>相似聚类开关是否参与布局（仅 AI 版）。</summary>
-    internal const bool ShowsSimilarityToggle = iOSAppCapabilities.HasDino;
-
     private readonly MainViewModel _main;
     private readonly iOSGlassButtonGroup _group;
     private readonly iOSMenuButton _filter;
     private readonly iOSMenuButton _more;
-    private readonly UIButton? _similarity;
     private MobileFilterFrames _frames;
-    private bool? _toggleOpen;
-    private int _toggleConfigurationUpdates;
 
     /// <summary>筛选/更多合体胶囊（宿主据此挂系统滚动边缘交互）。</summary>
     internal iOSGlassButtonGroup CombinedGroup => _group;
@@ -36,16 +29,10 @@ internal sealed class iOSFilterControl : UIView
     /// <summary>更多段按钮（主图菜单，内容由宿主提供）。</summary>
     internal UIButton MoreButton => _more;
 
-    /// <summary>相似聚类开关；标准版不创建该控件，为 null。</summary>
-    internal UIButton? SimilarityToggle => _similarity;
-
-    /// <summary>验收读数：相似聚类开关配置实际写入的次数（展开状态未变时不重写）。</summary>
-    internal int ToggleConfigurationUpdates => _toggleConfigurationUpdates;
-
     /// <summary>最近一次排布算出的各矩形与主轴长度。</summary>
     internal MobileFilterFrames Frames => _frames;
 
-    /// <summary>构建合体胶囊（筛选 / 更多两段）与相似聚类开关，并接入当前筛选状态。</summary>
+    /// <summary>构建合体胶囊（筛选 / 更多两段），并接入当前筛选状态。</summary>
     /// <param name="main">共享主 VM。</param>
     public iOSFilterControl(MainViewModel main) : base(CGRect.Empty)
     {
@@ -58,21 +45,6 @@ internal sealed class iOSFilterControl : UIView
         _more = _group.AddMenu("ellipsis", "更多");
         iOSMenuButton.Pair(_filter, _more);
         AddSubview(_group);
-
-#if PHOTOVIEWER_DINO
-        _similarity = new UIButton(UIButtonType.System)
-        {
-            Configuration = ToggleConfiguration(false),
-            AccessibilityLabel = "相似聚类",
-            AccessibilityHint = "展开/关闭相似聚类面板",
-        };
-        _similarity.TouchUpInside += (_, _) =>
-            _main.FileVM.FilterBar.IsSimilarityPanelOpen = !_main.FileVM.FilterBar.IsSimilarityPanelOpen;
-        iOSGlassButtons.EnableHighlight(_similarity);
-        AddSubview(_similarity);
-#else
-        _similarity = null;
-#endif
         Refresh();
     }
 
@@ -86,83 +58,35 @@ internal sealed class iOSFilterControl : UIView
     /// <param name="menu">更多段菜单。</param>
     internal void SetMoreMenu(UIMenu menu) => _more.Menu = menu;
 
-    /// <summary>
-    /// 更新入口的读屏值与相似聚类开关。
-    /// </summary>
-    internal void Refresh()
-    {
-        iOSFilterMenu.Refresh(_filter, _main.FileVM.FilterBar);
-        RefreshToggle();
-    }
+    /// <summary>更新入口的读屏值。</summary>
+    internal void Refresh() => iOSFilterMenu.Refresh(_filter, _main.FileVM.FilterBar);
 
     /// <summary>
-    /// 筛选控件自身的主轴长度：行布局为控制高加上下外边距；列布局为前导让位、合体、相似聚类开关（含组间距）
-    /// 与尾部外边距之和。
+    /// 筛选控件自身的主轴长度：行布局叠放于胶片栏内为 0；列布局为前导让位、合体与尾部外边距之和。
     /// </summary>
     /// <param name="row">是否行布局。</param>
     /// <param name="leadingInset">列布局的前导让位。</param>
-    /// <returns>主轴长度（行布局为高，列布局为内容区内的筛选段长度）。</returns>
+    /// <returns>主轴长度。</returns>
     internal double MainLength(bool row, double leadingInset)
-        => MobileFilterLayout.MainLength(row, leadingInset, _similarity != null);
+        => MobileFilterLayout.MainLength(row, leadingInset);
 
     /// <summary>
-    /// 按纯几何落位：合体胶囊、两段与相似聚类开关。
+    /// 按纯几何落位合体胶囊与两段。
     /// </summary>
     /// <param name="row">是否行布局。</param>
-    /// <param name="contentWidth">文件栏内容区宽度（列布局含实际遮挡后的占用范围）。</param>
-    /// <param name="cardWidth">列布局的胶片卡片列宽（相似聚类开关保留自身内容宽度）。</param>
-    /// <param name="leadingInset">列布局的前导让位。</param>
+    /// <param name="contentWidth">行布局为主胶片列表宽度；列布局为文件栏内容区宽度。</param>
+    /// <param name="leadingInset">列布局的前导让位（行布局传 0）。</param>
+    /// <param name="contentTrailing">列布局内容末端锚点（未给时取内容宽减外边距）。</param>
     /// <returns>各矩形与主轴长度。</returns>
-    internal MobileFilterFrames Arrange(bool row, double contentWidth, double cardWidth, double leadingInset,
+    internal MobileFilterFrames Arrange(bool row, double contentWidth, double leadingInset,
         double? contentTrailing = null)
     {
-        double toggleWidth = _similarity == null ? 0 : row ? NaturalWidth(_similarity) : cardWidth;
-        var frames = MobileFilterLayout.Compute(row, contentWidth, leadingInset, toggleWidth, contentTrailing);
+        var frames = MobileFilterLayout.Compute(row, contentWidth, leadingInset, contentTrailing);
         _frames = frames;
         _group.Vertical = false;
         iOSViewGeometry.SetRectIfNeeded(_group, ToCGRect(frames.Control));
         _group.LayoutIfNeeded();
-        if (_similarity != null)
-            iOSViewGeometry.SetRectIfNeeded(_similarity, ToCGRect(frames.Toggle));
         return frames;
-    }
-
-    /// <summary>相似聚类开关配置：关闭为普通玻璃，打开为强调玻璃。</summary>
-    /// <param name="open">面板是否展开。</param>
-    /// <returns>配置完成的按钮配置。</returns>
-    private static UIButtonConfiguration ToggleConfiguration(bool open)
-    {
-        var configuration = open
-            ? UIButtonConfiguration.ProminentGlassButtonConfiguration
-            : UIButtonConfiguration.GlassButtonConfiguration;
-        configuration.Title = "相似聚类";
-        if (!open) configuration.BaseForegroundColor = UIColor.Label;
-        return configuration;
-    }
-
-    /// <summary>同步相似聚类开关的外观与读屏值：配置只在展开状态变化时重写，读屏值每次按真值刷新。</summary>
-    private void RefreshToggle()
-    {
-        if (_similarity == null) return;
-        bool open = _main.FileVM.FilterBar.IsSimilarityPanelOpen;
-        if (_toggleOpen != open)
-        {
-            _toggleOpen = open;
-            _similarity.Configuration = ToggleConfiguration(open);
-            _toggleConfigurationUpdates++;
-        }
-        _similarity.AccessibilityValue = open ? "已展开" : "已收起";
-    }
-
-    /// <summary>原生量得的自然宽度（向上取整，含 configuration 内边距）。</summary>
-    /// <param name="button">目标按钮。</param>
-    /// <returns>宽度，至少 1 点。</returns>
-    private static double NaturalWidth(UIButton button)
-    {
-        double width = Math.Ceiling((double)button.SizeThatFits(
-            new CGSize(0, (nfloat)DesignTokens.ShellGlassButtonSize)).Width);
-        if (width <= 0) width = Math.Ceiling((double)button.IntrinsicContentSize.Width);
-        return Math.Max(1, width);
     }
 
     /// <summary>共享布局矩形 → UIKit frame。</summary>

@@ -34,6 +34,7 @@
     { "id": "menu.share", "title": "分享", "group": "菜单", "apple": "square.and.arrow.up", "fluent": "ic_fluent_share_ios_20_regular" },
     { "id": "menu.shareConvertJpg", "title": "转换 JPG", "group": "菜单", "apple": "arrow.triangle.2.circlepath", "fluent": "ic_fluent_arrow_sync_circle_20_regular" },
     { "id": "menu.filmstrip", "title": "胶片栏", "group": "菜单", "apple": "rectangle.stack", "fluent": "ic_fluent_stack_20_regular" },
+    { "id": "menu.similarity", "title": "相似聚类", "group": "菜单", "apple": "photo.stack", "fluent": "ic_fluent_image_multiple_20_regular" },
     { "id": "menu.control", "title": "控制栏", "group": "菜单", "apple": "slider.horizontal.3", "fluent": "ic_fluent_options_20_regular" },
     { "id": "menu.exif", "title": "EXIF", "group": "菜单", "apple": "text.below.photo", "fluent": "ic_fluent_image_alt_text_20_regular" },
     { "id": "menu.tools", "title": "工具", "group": "菜单", "apple": "wrench.and.screwdriver", "fluent": "ic_fluent_wrench_screwdriver_20_regular" },

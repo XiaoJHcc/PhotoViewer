@@ -16,17 +16,16 @@ using Windows.Foundation;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 筛选控件（FILTER-01）：排序方式、排序方向与星级筛选收在同一个玻璃胶囊里。
-/// 桌面宽形态是三段合体（FILTER-07）——每段显示当前选项、各自弹出原生菜单；
-/// 行布局三段等宽、每段建议宽 120，列布局与空间不足时使用单一胶囊：
-/// 单胶囊按 FILTER-04 排双行条件 / 张数，并按 FILTER-08 在右端留出下拉尖；
-/// 顶栏第三段仍是单行左条件、右张数，不加下拉尖。
+/// 筛选控件（FILTER-01）：排序方式、排序方向与星级筛选各占一枚弹出按钮。
+/// 桌面行布局是三枚独立 28 高胶囊（FILTER-07）——各按自然宽紧凑排布、带右侧下拉箭头，
+/// 空间不足时回退为 28 高单行胶囊；列布局固定为 96×44 双行单胶囊，按 FILTER-04 排条件 / 张数，
+/// 并按 FILTER-08 在右端留出下拉尖。
 /// 排序、方向、星级快捷区与星级多选区一律使用 <see cref="ToggleMenuFlyoutItem"/>，
 /// 以勾选标记表达选中态；排序、方向与星级快捷区由共享状态维持组内互斥（FILTER-08）。
 /// 星级快捷区覆盖多选区，多选区各条件独立并集，「全部」清空条件（FILTER-03）；
 /// 菜单项带 Fluent 语义图标，星级条件末尾以原生右对齐次级文本列显示仅数字张数，未就绪留空（FILTER-04）。
 /// 勾选一律由共享筛选状态回填，点选后就地校正，菜单重开时再同步一次。
-/// 几何全部取共享 <see cref="WideFilterLayout"/>：行布局整组居中、列布局固定胶片卡片列宽并按
+/// 几何全部取共享 <see cref="WideFilterLayout"/>：行布局按钮组与开关整组居中、列布局固定胶片卡片列宽并按
 /// <see cref="DesignTokens.ShellFilterLeadingInset"/> 让开整宽标题栏的 caption 区；
 /// AI 版末位另有相似聚类开关（FILTER-06），标准版不创建也不留空槽（EDITION-02）。
 /// </summary>
@@ -39,27 +38,36 @@ internal sealed class WindowsFilterBar : Panel
     private const string SecondaryForegroundBrushKey = "TextFillColorSecondaryBrush";
     private const string SubtleHoverBrushKey = "SubtleFillColorSecondaryBrush";
     private const string SubtlePressedBrushKey = "SubtleFillColorTertiaryBrush";
+    private const string CapsuleFillBrushKey = "ControlFillColorDefaultBrush";
     private const string CapsuleBorderBrushKey = "ControlElevationBorderBrush";
-    private const string DividerBrushKey = "DividerStrokeColorDefaultBrush";
 
     /// <summary>状态层四周的内缩量（TOOLBAR-10：段内按同心圆角内缩，端段与胶囊同为半圆端）。</summary>
     internal const double StatePillInset = 3;
 
     private static readonly SolidColorBrush TransparentBrush = new(Microsoft.UI.Colors.Transparent);
 
-    /// <summary>胶囊高度（玻璃按钮边长）。</summary>
-    private static readonly double CapsuleHeight = WideFilterLayout.Height;
+    /// <summary>列布局 / 行布局窄宽回退的单胶囊高度（玻璃按钮边长）。</summary>
+    private static readonly double CapsuleHeight = WideFilterLayout.ColumnHeight;
 
-    /// <summary>胶囊圆角（高度一半，端段即半圆端）。</summary>
+    /// <summary>行布局三枚独立按钮的高度。</summary>
+    private static readonly double RowButtonHeight = WideFilterLayout.RowHeight;
+
+    /// <summary>列布局单胶囊圆角（高度一半）。</summary>
     private static readonly double CapsuleCornerRadius = CapsuleHeight / 2;
+
+    /// <summary>行布局三枚按钮的圆角（高度一半）。</summary>
+    private static readonly double RowButtonCornerRadius = RowButtonHeight / 2;
 
     /// <summary>状态层圆角：与胶囊同心，故取 高度 / 2 − 内缩。</summary>
     private static readonly double StatePillCornerRadius = CapsuleHeight / 2 - StatePillInset;
 
+    /// <summary>行布局按钮除文字外占用的水平空间：左右内边距（含 1 点描边）、箭头间距与箭头。</summary>
+    private static readonly double RowEntryChrome = DesignTokens.DropdownPaddingLeft
+        + DesignTokens.DropdownChevronRightInset + DesignTokens.FilterCapsuleChevronGap
+        + DesignTokens.DropdownChevronSize;
+
     private readonly FilterBarViewModel _filter;
     private readonly Border _capsule;
-    private readonly Border _dividerBeforeOrder;
-    private readonly Border _dividerBeforeRating;
     private readonly Button _sortEntry;
     private readonly Button _orderEntry;
     private readonly Button _ratingEntry;
@@ -74,7 +82,9 @@ internal sealed class WindowsFilterBar : Panel
     private readonly TextBlock _capsuleLabel;
     private readonly TextBlock _ratingCount;
     private readonly TextBlock _capsuleCount;
+    private Grid? _capsuleBody;
     private FontIcon? _capsuleChevron;
+    private bool? _capsuleBodyIsRow;
     private readonly Button[] _segmentedEntries;
     private readonly Button[] _capsuleEntries;
 #if PHOTOVIEWER_DINO
@@ -119,9 +129,9 @@ internal sealed class WindowsFilterBar : Panel
         _ratingCount = CreateEntryText(DesignTokens.FilterCountFontSize, SecondaryForegroundBrushKey);
         _capsuleCount = CreateEntryText(DesignTokens.FilterCountFontSize, SecondaryForegroundBrushKey);
 
-        _sortEntry = CreateEntryButton(_sortGroup.Label);
-        _orderEntry = CreateEntryButton(_orderGroup.Label);
-        _ratingEntry = CreateEntryButton(CreateRatingEntryContent(_ratingGroup.Label, _ratingCount));
+        _sortEntry = CreateRowEntryButton(CreateRowEntryContent(_sortGroup.Label, null));
+        _orderEntry = CreateRowEntryButton(CreateRowEntryContent(_orderGroup.Label, null));
+        _ratingEntry = CreateRowEntryButton(CreateRowEntryContent(_ratingGroup.Label, _ratingCount));
         _capsuleEntry = CreateEntryButton(CreateCapsuleEntryContent(_capsuleLabel, _capsuleCount));
 
         _capsule = new Border
@@ -130,11 +140,9 @@ internal sealed class WindowsFilterBar : Panel
             BorderBrush = ThemeBrush(CapsuleBorderBrushKey),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(CapsuleCornerRadius),
-            // 与 Web 参考壳一致：胶囊只是材质衬底，指针交给它上面的段按钮。
+            // 与 Web 参考壳一致：胶囊只是材质衬底，指针交给它上面的入口按钮。
             IsHitTestVisible = false,
         };
-        _dividerBeforeOrder = CreateDivider();
-        _dividerBeforeRating = CreateDivider();
 
         _sortMenu = CreateMenu(_sortGroup.SegmentItems);
         _orderMenu = CreateMenu(_orderGroup.SegmentItems);
@@ -156,9 +164,7 @@ internal sealed class WindowsFilterBar : Panel
 
         Children.Add(_capsule);
         Children.Add(_sortEntry);
-        Children.Add(_dividerBeforeOrder);
         Children.Add(_orderEntry);
-        Children.Add(_dividerBeforeRating);
         Children.Add(_ratingEntry);
         Children.Add(_capsuleEntry);
 #if PHOTOVIEWER_DINO
@@ -231,8 +237,17 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>验收专用：单胶囊菜单的排序方向切换项。</summary>
     internal IReadOnlyList<ToggleMenuFlyoutItem> CapsuleOrderItems => _orderGroup.CapsuleItems;
 
-    /// <summary>验收专用：顶栏星级段入口（始终为三段合体第三段）。</summary>
+    /// <summary>验收专用：行布局排序按钮。</summary>
+    internal Button SegmentSortEntry => _sortEntry;
+
+    /// <summary>验收专用：行布局排序方向按钮。</summary>
+    internal Button SegmentOrderEntry => _orderEntry;
+
+    /// <summary>验收专用：行布局星级按钮（始终为三枚按钮第三枚）。</summary>
     internal Button SegmentRatingEntry => _ratingEntry;
+
+    /// <summary>验收专用：本次测量的三枚按钮自然宽。</summary>
+    internal (double Sort, double Order, double Rating) SegmentNaturalWidths => NaturalSegmentWidths();
 
     /// <summary>验收专用：星级段菜单。</summary>
     internal MenuFlyout SegmentRatingMenu => _ratingMenu;
@@ -308,13 +323,14 @@ internal sealed class WindowsFilterBar : Panel
     /// </summary>
     /// <param name="row">是否行布局。</param>
     /// <param name="contentWidth">文件栏内容区宽度。</param>
-    /// <returns>形态、整块矩形、三段局部矩形、开关矩形与主轴长度。</returns>
+    /// <returns>形态、按钮组矩形、三枚按钮局部矩形、开关矩形与主轴长度。</returns>
     internal WideFilterFrames ComputeFrames(bool row, double contentWidth)
     {
         var (sortWidth, orderWidth, ratingWidth) = NaturalSegmentWidths();
-        double capsuleWidth = FilmCardGeometry.Width(FilmCardTier.Large);
+        // FILTER-07：行布局回退胶囊按星级按钮的内容自然宽，列布局仍取胶片卡片列宽。
+        double capsuleWidth = ratingWidth;
         double leadingInset = row ? MainScreenLayout.FilterMargin : DesignTokens.ShellFilterLeadingInset;
-        return WideFilterLayout.Compute(row, contentWidth, capsuleWidth, leadingInset,
+        return WideFilterLayout.Compute(row, contentWidth, FilmCardGeometry.Width(FilmCardTier.Large), leadingInset,
             sortWidth, orderWidth, ratingWidth, capsuleWidth, ShowsSimilarityToggle, DesignTokens.FilterToggleWidth);
     }
 
@@ -343,7 +359,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         double contentWidth = double.IsInfinity(availableSize.Width) ? NaturalContentWidth() : availableSize.Width;
         var frames = ComputeFrames(_isRowLayout, contentWidth);
-        // FILTER-07：形态在量测阶段就定好，切换只改可见性，避免重排后段内容滞后一帧。
+        // FILTER-07：形态在量测阶段就定好，切换只改可见性，避免重排后按钮内容滞后一帧。
         ApplyMode(frames.Mode);
         MeasureChildren(frames);
         return new Size(contentWidth, frames.MainLength);
@@ -357,20 +373,22 @@ internal sealed class WindowsFilterBar : Panel
         _frames = frames;
         ApplyMode(frames.Mode);
 
+        double controlRadius = frames.Control.Height / 2;
+        _capsule.CornerRadius = new CornerRadius(controlRadius);
+        _capsuleEntry.CornerRadius = new CornerRadius(controlRadius - StatePillInset);
         ArrangeChild(_capsule, RectOf(frames.Control));
         if (frames.Mode == FilterControlMode.Segmented)
         {
             ArrangeChild(_sortEntry, Offset(frames.Control, frames.Sort));
             ArrangeChild(_orderEntry, Offset(frames.Control, frames.Order));
             ArrangeChild(_ratingEntry, Offset(frames.Control, frames.Rating));
-            ArrangeChild(_dividerBeforeOrder, DividerRect(frames, frames.Sort.MaxX));
-            ArrangeChild(_dividerBeforeRating, DividerRect(frames, frames.Order.MaxX));
         }
         else
         {
             ArrangeChild(_capsuleEntry, RectOf(frames.Control));
         }
 #if PHOTOVIEWER_DINO
+        ApplyToggleMetrics(frames);
         ArrangeChild(_similarityToggle, RectOf(frames.Toggle));
 #endif
         if (frames != previous)
@@ -381,7 +399,7 @@ internal sealed class WindowsFilterBar : Panel
         return finalSize;
     }
 
-    /// <summary>未知宽度下的自然宽：三段 + 相似聚类开关运行段 + 两侧外边距（列布局退回文件栏内容宽）。</summary>
+    /// <summary>未知宽度下的自然宽：三枚按钮 + 组间距 + 相似聚类开关运行段 + 两侧外边距（列布局退回文件栏内容宽）。</summary>
     /// <returns>自然内容宽。</returns>
     private double NaturalContentWidth()
     {
@@ -392,13 +410,15 @@ internal sealed class WindowsFilterBar : Panel
 
         var (sortWidth, orderWidth, ratingWidth) = NaturalSegmentWidths();
         double toggleRun = ShowsSimilarityToggle ? WideFilterLayout.Gap + DesignTokens.FilterToggleWidth : 0;
-        return sortWidth + orderWidth + ratingWidth + toggleRun + WideFilterLayout.Margin * 2;
+        return sortWidth + orderWidth + ratingWidth + WideFilterLayout.Gap * 2
+            + toggleRun + WideFilterLayout.Margin * 2;
     }
 
     /// <summary>
-    /// 排序与方向的候选文案固定，只量测一次；星级段每次按最长条件与当前张数计算自然宽。
+    /// 排序与方向的候选文案固定，只量测一次；星级按钮每次按最长条件与当前张数计算自然宽。
+    /// 三枚按钮各自加左右内边距与右侧下拉箭头，按内容紧凑测量。
     /// </summary>
-    /// <returns>排序、方向、星级三段的自然宽。</returns>
+    /// <returns>排序、方向、星级三枚按钮的自然宽。</returns>
     private (double Sort, double Order, double Rating) NaturalSegmentWidths()
     {
         if (!_naturalWidthsMeasured)
@@ -416,13 +436,13 @@ internal sealed class WindowsFilterBar : Panel
                     .Concat(["多选"]), DesignTokens.DropdownFontSize)
             + DesignTokens.FilterCountSpacing
             + MeasureText([$"{_filter.FilteredCount}张"], DesignTokens.FilterCountFontSize))
-            + DesignTokens.DropdownPaddingLeft * 2;
+            + RowEntryChrome;
         return (_naturalWidths.Sort, _naturalWidths.Order, ratingWidth);
     }
 
-    /// <summary>单段自然宽：最长选项名加左右内边距。</summary>
+    /// <summary>单枚按钮自然宽：最长选项名加左右内边距、箭头与描边。</summary>
     private static double MeasureSegment(IEnumerable<string> names)
-        => Math.Ceiling(MeasureText(names, DesignTokens.DropdownFontSize)) + DesignTokens.DropdownPaddingLeft * 2;
+        => Math.Ceiling(MeasureText(names, DesignTokens.DropdownFontSize)) + RowEntryChrome;
 
     /// <summary>用离树 <see cref="TextBlock"/> 量测一组候选文案的最大宽度。</summary>
     private static double MeasureText(IEnumerable<string> names, double fontSize)
@@ -439,29 +459,29 @@ internal sealed class WindowsFilterBar : Panel
         return textWidth;
     }
 
-    /// <summary>按几何给出的矩形量测子控件：段按钮按自身段宽，单胶囊按整块宽。</summary>
+    /// <summary>按几何给出的矩形量测子控件：按钮按自身矩形，单胶囊按整块宽。</summary>
     /// <param name="frames">本次落位结果。</param>
     private void MeasureChildren(WideFilterFrames frames)
     {
+        EnsureCapsuleBody(_isRowLayout);
         MeasureChild(_capsule, RectOf(frames.Control));
         if (frames.Mode == FilterControlMode.Segmented)
         {
             MeasureChild(_sortEntry, Offset(frames.Control, frames.Sort));
             MeasureChild(_orderEntry, Offset(frames.Control, frames.Order));
             MeasureChild(_ratingEntry, Offset(frames.Control, frames.Rating));
-            MeasureChild(_dividerBeforeOrder, DividerRect(frames, frames.Sort.MaxX));
-            MeasureChild(_dividerBeforeRating, DividerRect(frames, frames.Order.MaxX));
         }
         else
         {
             MeasureChild(_capsuleEntry, RectOf(frames.Control));
         }
 #if PHOTOVIEWER_DINO
+        ApplyToggleMetrics(frames);
         MeasureChild(_similarityToggle, RectOf(frames.Toggle));
 #endif
     }
 
-    /// <summary>按形态切换段内容与单胶囊内容：只改可见性，不重建控件，也不动已展开的菜单。</summary>
+    /// <summary>按形态切换三枚按钮与单胶囊内容：只改可见性，不重建控件，也不动已展开的菜单。</summary>
     /// <param name="mode">目标形态。</param>
     private void ApplyMode(FilterControlMode mode)
     {
@@ -470,9 +490,9 @@ internal sealed class WindowsFilterBar : Panel
         Show(_sortEntry, segmented);
         Show(_orderEntry, segmented);
         Show(_ratingEntry, segmented);
-        Show(_dividerBeforeOrder, segmented);
-        Show(_dividerBeforeRating, segmented);
+        Show(_capsule, !segmented);
         Show(_capsuleEntry, !segmented);
+        EnsureCapsuleBody(_isRowLayout);
     }
 
     /// <summary>幂等设置可见性，避免每次布局都触发无效重排。</summary>
@@ -509,19 +529,37 @@ internal sealed class WindowsFilterBar : Panel
     /// <param name="rect">目标矩形。</param>
     private static void MeasureChild(UIElement child, Rect rect) => child.Measure(new Size(rect.Width, rect.Height));
 
-    /// <summary>段间 1 点分隔线：贴段边界，上下按 filter.margin 内缩（TOOLBAR-10；控件内部竖向内缩，与前导让位无关）。</summary>
-    /// <param name="frames">本次落位结果。</param>
-    /// <param name="localX">段边界在控件内的横坐标。</param>
-    /// <returns>面板坐标矩形。</returns>
-    private static Rect DividerRect(WideFilterFrames frames, double localX)
+    /// <summary>
+    /// 行布局弹出按钮：原生按钮材质（ControlFillColorDefaultBrush + ControlElevationBorderBrush）、
+    /// 圆角取高度一半，模板内边距清零、内容拉伸到整块，悬停与按下沿用系统四态。
+    /// </summary>
+    /// <param name="content">入口内容（当前选项文字、可选张数与右侧箭头）。</param>
+    /// <returns>入口按钮。</returns>
+    private static Button CreateRowEntryButton(UIElement content)
     {
-        double inset = MainScreenLayout.FilterMargin;
-        return new Rect(frames.Control.X + localX, frames.Control.Y + inset, MainScreenLayout.Divider,
-            Math.Max(0, frames.Control.Height - inset * 2));
+        var button = new Button
+        {
+            Content = content,
+            Margin = new Thickness(0),
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(RowButtonCornerRadius),
+            Background = ThemeBrush(CapsuleFillBrushKey),
+            BorderBrush = ThemeBrush(CapsuleBorderBrushKey),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        button.Resources["ButtonBackground"] = ThemeBrush(CapsuleFillBrushKey);
+        button.Resources["ButtonBorderBrush"] = ThemeBrush(CapsuleBorderBrushKey);
+        return button;
     }
 
     /// <summary>
-    /// 段 / 胶囊入口按钮：透明 Subtle 底，悬停与按下在段内按同心圆角内缩填状态色（TOOLBAR-10），
+    /// 单胶囊入口按钮：透明 Subtle 底，悬停与按下在胶囊内按同心圆角内缩填状态色（TOOLBAR-10），
     /// 模板内边距清零、内容拉伸到整块，使文字与命中区都是那个内缩胶囊。
     /// </summary>
     /// <param name="content">入口内容（当前选项文字）。</param>
@@ -567,7 +605,7 @@ internal sealed class WindowsFilterBar : Panel
         button.Resources["ButtonForegroundDisabled"] = ThemeBrush(PrimaryForegroundBrushKey);
     }
 
-    /// <summary>段内文字：单行、水平居中、超宽尾部省略。</summary>
+    /// <summary>入口文字：单行、超宽尾部省略；具体对齐由内容布局决定。</summary>
     /// <param name="fontSize">字号。</param>
     /// <param name="brushKey">前景主题画刷键。</param>
     /// <returns>文字控件。</returns>
@@ -582,33 +620,70 @@ internal sealed class WindowsFilterBar : Panel
         TextTrimming = TextTrimming.CharacterEllipsis,
     };
 
-    /// <summary>FILTER-04：条件在左并允许截断，张数在右以较小次级文字完整显示。</summary>
-    private static Grid CreateRatingEntryContent(TextBlock label, TextBlock count)
+    /// <summary>
+    /// FILTER-04/08：行布局按钮单行——条件在左并允许截断，可选张数在右以较小次级文字完整显示，
+    /// 最右是下拉箭头。内容水平内边距按 12−1 / 10−1 折算，加上按钮 1 点描边后落在 12 与 10 点位置。
+    /// </summary>
+    /// <param name="label">当前选项或星级条件，单行尾部省略。</param>
+    /// <param name="count">星级按钮的结果张数；排序与方向为 null。</param>
+    /// <returns>按钮内容。</returns>
+    private static Grid CreateRowEntryContent(TextBlock label, TextBlock? count)
     {
         label.TextAlignment = TextAlignment.Left;
-        count.TextAlignment = TextAlignment.Right;
-        count.TextTrimming = TextTrimming.None;
-        count.Margin = new Thickness(DesignTokens.FilterCountSpacing, 0, 0, 0);
-        Grid.SetColumn(label, 0);
-        Grid.SetColumn(count, 1);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.VerticalAlignment = VerticalAlignment.Center;
+
         var content = new Grid
         {
-            Margin = new Thickness(DesignTokens.DropdownPaddingLeft, 0, DesignTokens.DropdownPaddingLeft, 0),
+            Margin = new Thickness(
+                DesignTokens.DropdownPaddingLeft - 1,
+                0,
+                DesignTokens.DropdownChevronRightInset - 1,
+                0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.Children.Add(label);
-        content.Children.Add(count);
+        int chevronColumn = 1;
+        if (count is not null)
+        {
+            count.TextAlignment = TextAlignment.Right;
+            count.TextTrimming = TextTrimming.None;
+            count.Margin = new Thickness(DesignTokens.FilterCountSpacing, 0, 0, 0);
+            count.VerticalAlignment = VerticalAlignment.Center;
+            chevronColumn = 2;
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(count, 1);
+            content.Children.Add(count);
+        }
+
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var chevron = CreateFilterChevron();
+        Grid.SetColumn(chevron, chevronColumn);
+        content.Children.Add(chevron);
         return content;
     }
 
+    /// <summary>下拉箭头：Fluent common.chevronDown，字号与右缘内缩取 dropdown 令牌。</summary>
+    /// <returns>箭头图标。</returns>
+    private static FontIcon CreateFilterChevron() => new()
+    {
+        FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
+        Glyph = WindowsIcons.ChevronDownGlyph,
+        FontSize = DesignTokens.DropdownChevronSize,
+        Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
+    };
+
     /// <summary>
-    /// FILTER-04/08：单胶囊上行为当前条件、下行为张数，右侧留出垂直居中的下拉尖。
+    /// FILTER-04/08：单胶囊左侧条件与张数、右侧留出垂直居中的下拉尖。
+    /// 列布局为双行左对齐，行布局窄宽回退为单行（左条件、右张数 + 箭头）。
     /// 按钮自身按 <see cref="StatePillInset"/> 内缩，因此水平外边距按 12−3 / 10−3 折算后，
     /// 文字左缘与箭头右缘才分别落在胶囊的 12 与 10 点位置。
     /// </summary>
-    /// <param name="label">上行的当前条件，单行尾部省略。</param>
-    /// <param name="count">下行的结果张数，不截断。</param>
+    /// <param name="label">当前星级条件，单行尾部省略。</param>
+    /// <param name="count">结果张数，不截断。</param>
     /// <returns>单胶囊内容。</returns>
     private Grid CreateCapsuleEntryContent(TextBlock label, TextBlock count)
     {
@@ -618,24 +693,14 @@ internal sealed class WindowsFilterBar : Panel
         count.TextAlignment = TextAlignment.Left;
         count.TextTrimming = TextTrimming.None;
 
-        var lines = new StackPanel
+        var body = new Grid
         {
-            Orientation = Orientation.Vertical,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center,
-            Spacing = DesignTokens.FilterCapsuleLineGap,
         };
-        lines.Children.Add(label);
-        lines.Children.Add(count);
+        _capsuleBody = body;
 
-        var chevron = new FontIcon
-        {
-            FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
-            Glyph = WindowsIcons.ChevronDownGlyph,
-            FontSize = DesignTokens.DropdownChevronSize,
-            Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
-        };
+        var chevron = CreateFilterChevron();
         _capsuleChevron = chevron;
         Grid.SetColumn(chevron, 1);
 
@@ -649,18 +714,56 @@ internal sealed class WindowsFilterBar : Panel
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        content.Children.Add(lines);
+        content.Children.Add(body);
         content.Children.Add(chevron);
+        EnsureCapsuleBody(row: false);
         return content;
     }
 
-    /// <summary>段间分隔线：1 点宽的纯色条，不参与命中。</summary>
-    /// <returns>分隔线条。</returns>
-    private static Border CreateDivider() => new()
+    /// <summary>
+    /// 按布局方向重排单胶囊正文：列布局双行左对齐条件 / 张数，行布局窄宽回退单行左条件、右张数。
+    /// 只重建正文网格的定义与子项，标签、张数与箭头控件保持不变。
+    /// </summary>
+    /// <param name="row">是否行布局。</param>
+    private void EnsureCapsuleBody(bool row)
     {
-        Background = ThemeBrush(DividerBrushKey),
-        IsHitTestVisible = false,
-    };
+        if (_capsuleBody is null || _capsuleBodyIsRow == row)
+        {
+            return;
+        }
+
+        _capsuleBody.Children.Clear();
+        _capsuleBody.RowDefinitions.Clear();
+        _capsuleBody.ColumnDefinitions.Clear();
+        _capsuleBody.RowSpacing = 0;
+        _capsuleBody.ColumnSpacing = 0;
+        _capsuleLabel.TextAlignment = TextAlignment.Left;
+        _capsuleCount.TextAlignment = row ? TextAlignment.Right : TextAlignment.Left;
+        _capsuleCount.Margin = row
+            ? new Thickness(DesignTokens.FilterCountSpacing, 0, 0, 0)
+            : new Thickness(0);
+
+        _capsuleBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(_capsuleLabel, 0);
+        Grid.SetColumn(_capsuleLabel, 0);
+        Grid.SetRow(_capsuleCount, row ? 0 : 1);
+        if (row)
+        {
+            _capsuleBody.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(_capsuleCount, 1);
+        }
+        else
+        {
+            Grid.SetColumn(_capsuleCount, 0);
+            _capsuleBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _capsuleBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _capsuleBody.RowSpacing = DesignTokens.FilterCapsuleLineGap;
+        }
+
+        _capsuleBody.Children.Add(_capsuleLabel);
+        _capsuleBody.Children.Add(_capsuleCount);
+        _capsuleBodyIsRow = row;
+    }
 
     /// <summary>
     /// 原生菜单：贴入口正下方展开，展开前通知宿主关闭来源浮窗（RATING-04）并按共享状态回填全部勾选
@@ -703,6 +806,20 @@ internal sealed class WindowsFilterBar : Panel
     }
 
 #if PHOTOVIEWER_DINO
+    /// <summary>开关按本次落位取高与半圆端：行布局 28 / 列布局 44。</summary>
+    /// <param name="frames">本次落位结果。</param>
+    private void ApplyToggleMetrics(WideFilterFrames frames)
+    {
+        double height = frames.Toggle.Height;
+        if (height <= 0)
+        {
+            return;
+        }
+
+        _similarityToggle.Height = height;
+        _similarityToggle.CornerRadius = new CornerRadius(height / 2);
+    }
+
     /// <summary>
     /// 相似聚类开关（FILTER-06）：原生 <see cref="ToggleButton"/> 默认样式——勾选态走系统强调色，
     /// 只校准未选中时的常态填充；勾选写回视图模型（持久化在设置里）。
@@ -714,8 +831,6 @@ internal sealed class WindowsFilterBar : Panel
         var toggle = new ToggleButton
         {
             Content = "相似聚类",
-            Width = DesignTokens.FilterToggleWidth,
-            Height = CapsuleHeight,
             MinWidth = 0,
             MinHeight = 0,
             FontSize = DesignTokens.FilterToggleFontSize,
@@ -1027,7 +1142,7 @@ internal sealed class WindowsFilterBar : Panel
         /// <summary>单胶囊菜单的多选项。</summary>
         internal List<ToggleMenuFlyoutItem> CapsuleMultiItems { get; } = new();
 
-        /// <summary>段菜单条目：快捷区、分隔线、多选区。</summary>
+        /// <summary>星级菜单条目：快捷区、分隔线、多选区。</summary>
         internal List<MenuFlyoutItemBase> SegmentMenuItems { get; } = new();
 
         /// <summary>单胶囊菜单条目：快捷区、分隔线、多选区。</summary>

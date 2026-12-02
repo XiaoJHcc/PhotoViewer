@@ -147,10 +147,12 @@ internal static class iOSNativeInputCheck
     {
         var built = RequirePhotoMenu(root);
         var actions = Flatten(built.Menu);
-        // MENU-01：手机形态在栏位组末尾多一项 EXIF 开关；宽形态不出现。
+        // MENU-01：手机形态在栏位组末尾多一项 EXIF 开关；宽形态 AI 版在「胶片栏」下一行多一项相似聚类，二者不并存。
         string[] expected = root.Form == ScreenForm.Wide
-            ? ["photo.open-folder", "photo.film", "photo.analysis", "photo.control", "photo.enhance", "photo.tools", "photo.settings.open"]
-            : ["photo.open-folder", "photo.film", "photo.analysis", "photo.control", "photo.exif", "photo.enhance", "photo.tools", "photo.settings.open"];
+            ? iOSAppCapabilities.HasDino
+                ? ["photo.open-folder", "photo.share", "photo.film", "photo.similarity", "photo.analysis", "photo.control", "photo.enhance", "photo.tools", "photo.settings.open"]
+                : ["photo.open-folder", "photo.share", "photo.film", "photo.analysis", "photo.control", "photo.enhance", "photo.tools", "photo.settings.open"]
+            : ["photo.open-folder", "photo.share", "photo.film", "photo.analysis", "photo.control", "photo.exif", "photo.enhance", "photo.tools", "photo.settings.open"];
         if (!actions.Select(action => action.Id).SequenceEqual(expected))
             throw new InvalidOperationException($"主图菜单项与约定不符：{string.Join(",", actions.Select(action => action.Id))}");
         if (actions.Any(action => !action.HasImage)) throw new InvalidOperationException("主图菜单存在无 SF Symbols 图标的项");
@@ -159,31 +161,36 @@ internal static class iOSNativeInputCheck
             || stateById["photo.analysis"] != State(main.IsAnalysisViewVisible)
             || stateById["photo.control"] != State(main.IsControlViewVisible)
             || stateById["photo.enhance"] != State(session.IsEnhanced)
+            || (stateById.TryGetValue("photo.similarity", out var similarityState)
+                && similarityState != State(main.FileVM.FilterBar.IsSimilarityPanelOpen))
             || (root.Form != ScreenForm.Wide && stateById["photo.exif"] != State(main.IsExifViewVisible)))
-            throw new InvalidOperationException("主图菜单勾选态与栏位显隐/增强/EXIF 开关不一致");
+            throw new InvalidOperationException("主图菜单勾选态与栏位显隐/增强/相似聚类/EXIF 开关不一致");
         lines.Add($"PASS 主图上下文菜单：{actions.Count} 项（{string.Join(" / ", actions.Select(action => action.Title))}），图标与勾选态正确（I5 入口均可用）");
 
-        // MENU-07：无照片时只置灰"雾天增强"，其余项照常可用（工具仍可打开空态）。
+        // MENU-07：无照片时「雾天增强」与「分享」不可用，其余项照常可用（工具仍可打开空态）。
         var noPhoto = iOSContextMenus.Photo(true, true, false, false, hasPhoto: false,
             () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
         var noPhotoActions = Flatten(noPhoto.Menu);
-        if (!noPhotoActions[4].Attributes.HasFlag(UIMenuElementAttributes.Disabled))
+        if (!noPhotoActions.Single(action => action.Id == "photo.enhance").Attributes.HasFlag(UIMenuElementAttributes.Disabled))
             throw new InvalidOperationException("MENU-07：无照片时「雾天增强」仍可用");
-        if (noPhotoActions.Where((_, index) => index != 4).Any(action => action.Attributes.HasFlag(UIMenuElementAttributes.Disabled)))
-            throw new InvalidOperationException("MENU-07：无照片时除「雾天增强」外的项不应禁用");
+        if (!noPhotoActions.Single(action => action.Id == "photo.share").Attributes.HasFlag(UIMenuElementAttributes.Disabled))
+            throw new InvalidOperationException("MENU-07：无照片时「分享」仍可用");
+        if (noPhotoActions.Any(action => action.Id is not ("photo.enhance" or "photo.share")
+                && action.Attributes.HasFlag(UIMenuElementAttributes.Disabled)))
+            throw new InvalidOperationException("MENU-07：无照片时除「雾天增强」「分享」外的项不应禁用");
         if (noPhotoActions.Single(action => action.Id == "photo.tools").Attributes.HasFlag(UIMenuElementAttributes.Disabled))
             throw new InvalidOperationException("MENU-07：无照片时「工具…」应保持可用（打开空态）");
         var withPhoto = iOSContextMenus.Photo(true, true, false, false, hasPhoto: true,
             () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
-        if (Flatten(withPhoto.Menu)[4].Attributes.HasFlag(UIMenuElementAttributes.Disabled))
+        if (Flatten(withPhoto.Menu).Single(action => action.Id == "photo.enhance").Attributes.HasFlag(UIMenuElementAttributes.Disabled))
             throw new InvalidOperationException("MENU-07：有照片时「雾天增强」不应禁用");
-        lines.Add("PASS MENU-07：无照片时仅「雾天增强」置灰，「工具…」保持可用；有照片时雾天增强恢复可用");
+        lines.Add("PASS MENU-07：无照片时「雾天增强」「分享」置灰，「工具…」保持可用；有照片时雾天增强恢复可用");
 
         bool film = main.IsThumbnailViewVisible;
         built.Handlers["photo.film"]();
         await WaitAsync(() => main.IsThumbnailViewVisible != film && root.FileBarView.Hidden == !main.IsThumbnailViewVisible, "胶片栏显隐切换");
         var rebuilt = RequirePhotoMenu(root);
-        if (Flatten(rebuilt.Menu)[1].State != State(main.IsThumbnailViewVisible))
+        if (Flatten(rebuilt.Menu).Single(action => action.Id == "photo.film").State != State(main.IsThumbnailViewVisible))
             throw new InvalidOperationException("重新弹出菜单后胶片栏勾选态未更新");
         built.Handlers["photo.film"]();
         await WaitAsync(() => main.IsThumbnailViewVisible == film, "胶片栏恢复");

@@ -23,7 +23,7 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static partial class AndroidNativeChecks
 {
-    /// <summary>筛选验收入口：真实入口可见 → 分组菜单存活/重排/选择 → 隐藏/旋转/窄屏滚动。</summary>
+    /// <summary>筛选验收入口：真实入口可见 → 分组菜单存活/重排/选择 → 隐藏/旋转/浮叠落位。</summary>
     private static async Task RunFilterBarChecksAsync()
     {
         var root = _root!;
@@ -851,7 +851,12 @@ internal static partial class AndroidNativeChecks
             + $"anchor={anchor}→{filter.DropdownAnchorForChecks}");
 
         // 与 OnLayout 完全相同的参数再 Arrange 一次（幂等几何），不能因调用次数收起。
-        var (row, contentWidth, leadingInset) = CurrentFilterGeometry(root);
+        bool row = main.IsRowLayout;
+        double density = AndroidUiTheme.Density(root.Context!);
+        double contentWidth = row
+            ? Math.Max(1, root.Filmstrip.Width / density)
+            : Math.Max(1, Math.Min(MainScreenLayout.FileBarContentWidth, root.Panes.FileContent.Width));
+        double leadingInset = (row ? 0 : root.SafeInsets.Top) + MainScreenLayout.FilterMargin;
         for (int pass = 0; pass < 2; pass++)
         {
             if (root.Form == ScreenForm.Wide) filter.Arrange(row, contentWidth, leadingInset);
@@ -1090,56 +1095,26 @@ internal static partial class AndroidNativeChecks
             if (startedLandscape)
             {
                 await WaitAsync(() => root.Width > root.Height, "恢复横屏布局", 20000);
-                Check("filter 窄屏几何（横屏起始不执行竖屏窄屏）", true,
+                Check("filter 旋转后布局（横屏起始只验证旋转收起）", true,
                     $"初始方向={previousOrientation}；旋转收起已单独验证");
                 return;
             }
             await WaitAsync(() => root.Height > root.Width, "回竖屏布局", 20000);
             await Task.Delay(600);
 
-            var (row, contentWidth, leadingInset) = CurrentFilterGeometry(root);
-            double documentWidth = Math.Max(contentWidth, filter.RequiredWidthDp);
-            bool narrow = row && documentWidth > contentWidth + .5 && root.FilterScrollableForChecks;
-            Check("filter 窄屏几何", true,
-                $"density={AndroidUiTheme.Density(root.Context!):0.###} row={row} viewport={contentWidth:0.#} "
-                + $"document={documentWidth:0.#} scrollable={root.FilterScrollableForChecks} narrow={narrow}");
-
-            if (!narrow)
+            bool row = _main!.IsRowLayout;
+            // FILTER-07：移动端宽形态的合体浮叠在主胶片列表右上角，筛选条不占独立行。
+            Check("filter 宽形态无独立筛选行", Near(filter.ControlFrame.Height, MobileFilterLayout.Segment),
+                $"row={row} control={filter.ControlFrame}");
+            if (row)
             {
-                Check("filter 滚动（非窄屏跳过）", true,
-                    $"viewport={contentWidth:0.#}dp document={documentWidth:0.#}dp；窄屏档用 wm density 525 复跑");
-                return;
+                double density = AndroidUiTheme.Density(root.Context!);
+                double filmWidth = root.Filmstrip.Width / density;
+                Check("filter 行布局合体浮叠主胶片列表右上角",
+                    Near(filter.ControlFrame.MaxX, filmWidth - MobileFilterLayout.Margin)
+                    && Near(filter.ControlFrame.Y, MobileFilterLayout.Margin),
+                    $"control={filter.ControlFrame} filmWidth={filmWidth:0.#} margin={MobileFilterLayout.Margin:0.#}");
             }
-
-            // 真实拖动手势滚动筛选条。
-            int offset = await DragFilterHostAsync(root, +240);
-            Check("filter 滚动可达", offset > 0, $"offset={offset} scrollable={root.FilterScrollableForChecks}");
-            if (offset <= 0) return;
-
-            // 下拉打开后重复重建：滚动偏移保持不变，同一实例仍开。
-            if (!await OpenGroupedMenuAsync(root))
-            {
-                Check("filter 滚动偏移跨重建保留", false, "下拉未打开");
-                return;
-            }
-            var scrollInstance = filter.DropdownInstanceForChecks;
-            for (int pass = 1; pass <= 3; pass++)
-            {
-                root.RequestLayout();
-                await Task.Delay(180);
-            }
-            Check("filter 滚动偏移跨重建保留",
-                root.FilterScrollOffsetForChecks == offset
-                && ReferenceEquals(filter.DropdownInstanceForChecks, scrollInstance) && filter.IsDropdownOpen,
-                $"offset={offset}→{root.FilterScrollOffsetForChecks} "
-                + $"same={ReferenceEquals(filter.DropdownInstanceForChecks, scrollInstance)} open={filter.IsDropdownOpen}");
-
-            // 再次真实滚动：锚点移到旧坐标之外，下拉收起。
-            int moved = await DragFilterHostAsync(root, -160);
-            await Task.Delay(400);
-            Check("filter 滚动收起失效锚点",
-                moved != offset && !filter.IsDropdownOpen && root.FilterScrollOffsetForChecks == moved,
-                $"offset={offset}→{moved} open={filter.IsDropdownOpen}");
         }
         finally
         {
@@ -1152,51 +1127,5 @@ internal static partial class AndroidNativeChecks
             main.Settings.LayoutMode = previousLayoutMode;
             await Task.Delay(200);
         }
-    }
-
-    /// <summary>当前布局下与根视图 OnLayout 完全一致的筛选条 Arrange 参数。</summary>
-    /// <param name="root">主屏根视图。</param>
-    /// <returns>行布局、内容宽（dp）、前导让位。</returns>
-    private static (bool Row, double ContentWidth, double LeadingInset) CurrentFilterGeometry(AndroidNativeRootView root)
-    {
-        bool row = _main!.IsRowLayout;
-        double contentWidth = row
-            ? Math.Max(1, root.Panes.FileContent.Width)
-            : MainScreenLayout.FileBarContentWidth;
-        double leadingInset = (row ? 0 : root.SafeInsets.Top) + MainScreenLayout.FilterMargin;
-        return (row, contentWidth, leadingInset);
-    }
-
-    /// <summary>在筛选条滚动宿主上拖一次（真实 Down/Move/Up 手势），返回稳定后的滚动偏移（px）。</summary>
-    /// <param name="root">主屏根视图。</param>
-    /// <param name="dx">横向位移（正数表示手指向左、内容向右滚）。</param>
-    /// <returns>滚动偏移（px）。</returns>
-    private static async Task<int> DragFilterHostAsync(AndroidNativeRootView root, int dx)
-    {
-        var host = root.FilterScrollHostForChecks;
-        if (host.Width < 1 || host.Height < 1) return root.FilterScrollOffsetForChecks;
-        long now = SystemClock.UptimeMillis();
-        float y = host.Height / 2f;
-        float startX = host.Width * .8f;
-        using (var down = TouchEvent(MotionEventActions.Down, startX, y, now))
-            host.DispatchTouchEvent(down);
-        for (int step = 1; step <= 6; step++)
-        {
-            float x = startX - dx * step / 6f;
-            using var move = TouchEvent(MotionEventActions.Move, x, y, now + step * 16);
-            host.DispatchTouchEvent(move);
-        }
-        using (var up = TouchEvent(MotionEventActions.Up, startX - dx, y, now + 130))
-            host.DispatchTouchEvent(up);
-        // 松手可能带惯性：等偏移稳定再读，避免把在途 fling 当成断言值。
-        int last = root.FilterScrollOffsetForChecks;
-        for (int settle = 0; settle < 12; settle++)
-        {
-            await Task.Delay(100);
-            int next = root.FilterScrollOffsetForChecks;
-            if (next == last && settle >= 2) break;
-            last = next;
-        }
-        return last;
     }
 }

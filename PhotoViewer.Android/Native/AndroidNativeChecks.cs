@@ -364,33 +364,36 @@ internal static partial class AndroidNativeChecks
 #if PHOTOVIEWER_DINO
         if (root.Form == ScreenForm.Wide)
         {
-            // 相似面板开合：宽形态的 AI 开关与面板。
+            // 相似面板开合：宽形态的 AI 开关收在「更多」菜单里，勾选态跟随面板。
             main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
             await System.Threading.Tasks.Task.Delay(900);
             Check("相似聚类面板可见", root.SimilarityPane.Visibility == global::Android.Views.ViewStates.Visible,
                 $"{root.SimilarityPane.Visibility}");
+            var menuItems = OpenPhotoMenuAndSnapshot(root, ((float)(root.Width / 2.0), (float)(root.Height / 2.0)));
+            bool menuFound = TryFindPhotoMenuItem(menuItems, "相似聚类", out var similarityItem);
+            Check("相似聚类菜单项在胶片栏下一行且勾选",
+                menuFound && similarityItem.Checked && similarityItem.Enabled,
+                $"found={menuFound} checked={(menuFound ? similarityItem.Checked.ToString() : "缺项")} "
+                + $"items=[{DescribePhotoMenu(menuItems)}]");
             main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
             await System.Threading.Tasks.Task.Delay(400);
         }
         else
         {
-            // FILTER-07：手机形态不出现相似聚类开关，面板也不显示。
+            // FILTER-07：手机形态不出现相似聚类面板（开关只在宽形态「更多」菜单里）。
             main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
             await System.Threading.Tasks.Task.Delay(500);
             Check("手机形态无相似聚类入口与面板",
-                root.SimilarityPane.Visibility != global::Android.Views.ViewStates.Visible
-                && filter.SimilarityFrame.Width <= 0,
-                $"panel={root.SimilarityPane.Visibility} toggle={filter.SimilarityFrame} form={root.Form}");
+                root.SimilarityPane.Visibility != global::Android.Views.ViewStates.Visible,
+                $"panel={root.SimilarityPane.Visibility} form={root.Form}");
             main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
             await System.Threading.Tasks.Task.Delay(300);
         }
 #else
         // EDITION-02：标准版没有相似聚类入口、面板与关联任务。
         Check("标准版筛选控件 44 高且无 toggle 空槽",
-            !AndroidFilterBar.ShowsSimilarityToggle && Near(filter.ControlFrame.Height, MobileFilterLayout.Segment)
-                && filter.SimilarityFrame.Width <= 0 && filter.CountFrame.Width <= 0,
-            $"toggle={AndroidFilterBar.ShowsSimilarityToggle} control={filter.ControlFrame}"
-                + $" count={filter.CountFrame} similarity={filter.SimilarityFrame} form={root.Form}");
+            Near(filter.ControlFrame.Height, MobileFilterLayout.Segment) && filter.CountFrame.Width <= 0,
+            $"control={filter.ControlFrame} count={filter.CountFrame} form={root.Form}");
 #endif
         }
 
@@ -943,9 +946,11 @@ internal static partial class AndroidNativeChecks
                 ("打开文件夹…", IconCatalog.CommandOpen),
                 ("分享", IconCatalog.MenuShare),
                 ("胶片栏", IconCatalog.MenuFilmstrip),
-                ("分析栏", IconCatalog.CommandAnalysis),
-                ("控制栏", IconCatalog.MenuControl),
             };
+            if (root.Form == ScreenForm.Wide && AndroidAppCapabilities.HasDino)
+                expectedIconList.Add(("相似聚类", IconCatalog.MenuSimilarity));
+            expectedIconList.Add(("分析栏", IconCatalog.CommandAnalysis));
+            expectedIconList.Add(("控制栏", IconCatalog.MenuControl));
             if (root.Form != ScreenForm.Wide) expectedIconList.Add(("EXIF", IconCatalog.MenuExif));
             expectedIconList.Add(("雾天增强", IconCatalog.CommandEnhance));
             expectedIconList.Add(("工具…", IconCatalog.MenuTools));

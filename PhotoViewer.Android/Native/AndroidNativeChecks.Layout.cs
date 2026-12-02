@@ -321,19 +321,19 @@ internal static partial class AndroidNativeChecks
             bool row = main.IsRowLayout;
             var filter = root.FilterBar;
             var content = panes.FileContent;
-            var filterTail = AndroidFilterBar.ShowsSimilarityToggle ? filter.SimilarityFrame : filter.ControlFrame;
-            bool filterInside = root.FilterScrollableForChecks
-                ? filter.ControlFrame.X >= -.6
-                : filter.ControlFrame.X >= -.6 && filterTail.MaxX <= content.Width + .6;
+            bool filterInside = filter.ControlFrame.X >= -.6 && filter.ControlFrame.MaxX <= content.Width + .6;
             Check($"{phase} 筛选条在文件栏内容区",
                 filterInside && Near(filter.ControlFrame.Height, MobileFilterLayout.Segment),
-                $"control={filter.ControlFrame} tail={filterTail} content={content} row={row} "
-                + $"scrollable={root.FilterScrollableForChecks}");
-            // FILTER-07：只有整组自然宽没有溢出安全内容区时才要求居中；窄屏从前导 filter.margin 起排。
-            if (row && !root.FilterScrollableForChecks)
-                Check($"{phase} 行布局筛选整组居中",
-                    Near((filter.ControlFrame.X + filterTail.MaxX) / 2, content.Width / 2),
-                    $"center={(filter.ControlFrame.X + filterTail.MaxX) / 2:0.#} expected={content.Width / 2:0.#}");
+                $"control={filter.ControlFrame} content={content} row={row}");
+            if (row)
+            {
+                // FILTER-07：行布局合体直接浮叠在主胶片列表右上角，不占胶片栏上方空间。
+                double filmWidth = root.Filmstrip.Width / density;
+                Check($"{phase} 行布局筛选浮叠主胶片列表右上角",
+                    Near(filter.ControlFrame.MaxX, filmWidth - MobileFilterLayout.Margin)
+                    && Near(filter.ControlFrame.Y, MobileFilterLayout.Margin),
+                    $"control={filter.ControlFrame} filmWidth={filmWidth:0.#}");
+            }
 
             var nodes = root.ControlBar.NodesForChecks();
             var rootLocation = new int[2];

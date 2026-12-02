@@ -89,16 +89,19 @@ internal static partial class AndroidNativeChecks
 #endif
     }
 
-    /// <summary>EDITION-02：筛选入口按版本构成；标准版无 AI 入口与空槽，AI 版行布局开关取自然宽、列布局 96×44，手机形态不出现。</summary>
+    /// <summary>EDITION-02：筛选入口按版本构成；两版都只有「筛选 / 更多」96×44 合体，AI 版相似聚类收在「更多」菜单。</summary>
     private static async Task VerifyEditionFilterBarAsync(AndroidNativeRootView root, MainViewModel main)
     {
         var bar = root.FilterBar;
         bool wide = root.Form == ScreenForm.Wide;
+        double expectedWidth = wide
+            ? MobileFilterLayout.GroupWidth
+            : root.Form == ScreenForm.PhonePortrait ? MobileFilterLayout.Segment : MobileFilterLayout.Segment * 2;
         Check("发行版筛选入口与能力匹配",
-            AndroidFilterBar.ShowsSimilarityToggle == AndroidAppCapabilities.HasDino
-            && Near(bar.ControlFrame.Height, MobileFilterLayout.Segment)
+            Near(bar.ControlFrame.Height, MobileFilterLayout.Segment)
+            && Near(bar.ControlFrame.Width, expectedWidth)
             && bar.CountFrame.Width <= 0,
-            $"toggle={AndroidFilterBar.ShowsSimilarityToggle} control={bar.ControlFrame} count={bar.CountFrame} form={root.Form}");
+            $"control={bar.ControlFrame} expectedWidth={expectedWidth:0.#} count={bar.CountFrame} form={root.Form}");
 #if PHOTOVIEWER_DINO
         if (wide)
         {
@@ -108,11 +111,8 @@ internal static partial class AndroidNativeChecks
                 main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
                 await Task.Delay(600);
                 Check("AI 版相似聚类入口可用",
-                    root.SimilarityPane.Visibility == ViewStates.Visible
-                    && Near(bar.SimilarityFrame.Width,
-                        main.IsRowLayout ? bar.ToggleNaturalWidthForChecks : FilmCardGeometry.Width(FilmCardTier.Large))
-                    && Near(bar.SimilarityFrame.Height, 44),
-                    $"panel={root.SimilarityPane.Visibility} toggle={bar.SimilarityFrame}");
+                    root.SimilarityPane.Visibility == ViewStates.Visible,
+                    $"panel={root.SimilarityPane.Visibility} control={bar.ControlFrame}");
             }
             finally
             {
@@ -123,13 +123,13 @@ internal static partial class AndroidNativeChecks
         else
         {
             Check("AI 版手机形态无相似聚类入口",
-                bar.SimilarityFrame.Width <= 0 && root.SimilarityPane.Visibility != ViewStates.Visible,
-                $"toggle={bar.SimilarityFrame} panel={root.SimilarityPane.Visibility}");
+                root.SimilarityPane.Visibility != ViewStates.Visible,
+                $"panel={root.SimilarityPane.Visibility}");
         }
 #else
         Check("标准版无相似聚类入口与空槽",
-            !AndroidFilterBar.ShowsSimilarityToggle && bar.SimilarityFrame.Width <= 0 && bar.CountFrame.Width <= 0,
-            $"toggle={AndroidFilterBar.ShowsSimilarityToggle} similarity={bar.SimilarityFrame} count={bar.CountFrame}");
+            bar.CountFrame.Width <= 0 && Near(bar.ControlFrame.Height, MobileFilterLayout.Segment),
+            $"count={bar.CountFrame} control={bar.ControlFrame}");
 #endif
     }
 

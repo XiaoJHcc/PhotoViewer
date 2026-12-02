@@ -71,16 +71,6 @@ internal static class AndroidUiTheme
     internal static readonly Color SimActionForeground = FromToken(DesignTokens.ColorSimActionForeground);
     /// <summary>相似聚类提取进度文字（SIM-03）。</summary>
     internal static readonly Color SimProgress = FromToken(DesignTokens.ColorSimProgress);
-    /// <summary>相似聚类开关选中底色（FILTER-01）。</summary>
-    internal static readonly Color FilterToggleCheckedBackground = FromToken(DesignTokens.ColorFilterToggleCheckedBackground);
-    /// <summary>相似聚类开关选中描边（FILTER-01）。</summary>
-    internal static readonly Color FilterToggleCheckedBorder = FromToken(DesignTokens.ColorFilterToggleCheckedBorder);
-    /// <summary>相似聚类开关选中文字（FILTER-01）。</summary>
-    internal static readonly Color FilterToggleCheckedForeground = FromToken(DesignTokens.ColorFilterToggleCheckedForeground);
-    /// <summary>相似聚类开关未选中描边（FILTER-01）。</summary>
-    internal static readonly Color FilterToggleBorder = FromToken(DesignTokens.ColorFilterToggleBorder);
-    /// <summary>相似聚类开关未选中文字（FILTER-01）。</summary>
-    internal static readonly Color FilterToggleForeground = FromToken(DesignTokens.ColorFilterToggleForeground);
     /// <summary>设置页持久化失败状态文字（SETTINGS-14）。</summary>
     internal static readonly Color ErrorText = FromToken(DesignTokens.ColorSimError);
     internal static readonly Color WarningText = FromToken(DesignTokens.ColorSettingsWarning);

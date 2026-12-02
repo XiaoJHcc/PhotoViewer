@@ -1,7 +1,7 @@
 /**
- * 筛选入口几何（FILTER-07@web、FILTER-04）：宽形态为一个玻璃胶囊内的三段合体（排序 / 方向 / 星级各一段），
- * 三段放不下时回退同一胶囊内的单按钮；手机竖屏为筛选圆按钮 + 更多圆按钮，横屏为「筛选 / 更多」88 合体。
- * 宽形态行布局三段 1:1:1（每段建议宽 120），列布局恒为 96×44 双行单胶囊；手机形态为圆按钮/88 合体。
+ * 筛选入口几何（FILTER-07@web、FILTER-04）：桌面宽形态行布局为三枚独立 28 高胶囊按钮
+ * （排序 / 方向 / 星级+张数，按自然宽紧凑排布、间距 8），三枚与相似聚类开关放不下时回退 28 高单行胶囊；
+ * 列布局恒为 96×44 双行单胶囊。手机竖屏为筛选圆按钮 + 更多圆按钮，横屏为「筛选 / 更多」88 合体。
  * AI 版相似聚类开关独立。筛选计数显示在入口内，不单独占几何节点。所有矩形为窗口坐标；筛选层是全窗图层。
  */
 
@@ -13,7 +13,7 @@ export function filterGeometry(spec, t) {
         width,
         safe,
         profile = "web",
-        segmentWidth = t("filter.segment.preferredWidth"),
+        segmentWidth = null,
         segmentWidths = null,
         showSimilarity = true,
         showFilmbar = true,
@@ -27,6 +27,7 @@ export function filterGeometry(spec, t) {
     const button = t("shell.glass.button.size");
     const margin = t("filter.margin");
     const gap = t("shell.glass.group.gap");
+    const rowHeight = t("filter.row.height");
 
     if (form === "phone" && orientation === "portrait") {
         const entry = { x: topRowX, y: topRowY, w: button, h: button };
@@ -75,19 +76,11 @@ export function filterGeometry(spec, t) {
     const capsuleWidth = t("film.card.width");
     const rowToggleWidth = t("filter.toggle.width");
     const withToggle = showSimilarity && showFilmbar;
-    // FILTER-07：行布局三段严格 1:1:1；总宽取建议宽合计、各段内容需求之和、最长段需求 × 3 的最大值，
-    // 再三等分，任一段内容超宽时其余两段同步加宽。
+    // FILTER-07：行布局三枚按钮各按自然宽紧凑排布，按钮间只留组间距，不拉伸到等宽。
+    const fallbackSegmentWidth = segmentWidth ?? t("filter.segment.preferredWidth");
     const widths = Array.isArray(segmentWidths) && segmentWidths.length === 3
-        ? segmentWidths
-        : [segmentWidth, segmentWidth, segmentWidth];
-    const sum = widths.reduce((total, value) => total + value, 0);
-    const segmentedWidth = Math.max(
-        t("filter.segment.preferredWidth") * 3,
-        sum,
-        Math.max(...widths) * 3,
-    );
-    const base = Math.floor(segmentedWidth / 3);
-    const segmentWidthsFixed = [base, base, segmentedWidth - base * 2];
+        ? segmentWidths.map((value) => Math.max(0, Number(value) || 0))
+        : [fallbackSegmentWidth, fallbackSegmentWidth, fallbackSegmentWidth];
     // FILTER-07：首控件顶部让位只有 macOS 取标题栏让位；浏览器从窗口/安全区顶边加一份外边距起排。
     const inset = profile === "mac" ? t("shell.filter.leadingInset") : safe.top + margin;
 
@@ -116,26 +109,26 @@ export function filterGeometry(spec, t) {
         };
     }
 
-    const rowHeight = button + margin * 2;
     const toggleRun = withToggle ? gap + rowToggleWidth : 0;
     const contentLeft = safe.left;
     const contentWidth = Math.max(0, width - safe.left - safe.right);
-    // FILTER-07：整组含相似开关超出安全内容区时回退 96 单胶囊。
-    const fits = segmentedWidth + toggleRun <= contentWidth - margin * 2;
-    const controlWidth = fits ? segmentedWidth : capsuleWidth;
+    const buttonsWidth = widths[0] + widths[1] + widths[2] + gap * 2;
+    // FILTER-07：三枚按钮与开关放不下时回退为单行胶囊，宽度取星级按钮的自然内容宽。
+    const fits = buttonsWidth + toggleRun <= contentWidth - margin * 2;
+    const controlWidth = fits ? buttonsWidth : widths[2];
     const start = contentLeft + Math.max(margin, (contentWidth - controlWidth - toggleRun) / 2);
     const y = safe.top + margin;
-    const control = { x: start, y, w: controlWidth, h: button };
+    const control = { x: start, y, w: controlWidth, h: rowHeight };
     const controls = {};
     if (fits) {
         let cursor = start;
         for (const [index, name] of ["sort", "order", "rating"].entries()) {
-            controls[name] = { x: cursor, y, w: segmentWidthsFixed[index], h: button };
-            cursor += segmentWidthsFixed[index];
+            controls[name] = { x: cursor, y, w: widths[index], h: rowHeight };
+            cursor += widths[index] + gap;
         }
     }
     const toggle = withToggle
-        ? { x: start + controlWidth + gap, y, w: rowToggleWidth, h: button }
+        ? { x: start + controlWidth + gap, y, w: rowToggleWidth, h: rowHeight }
         : null;
     return {
         form: "wide",
@@ -143,17 +136,17 @@ export function filterGeometry(spec, t) {
         axis: "row",
         kind: fits ? "segments" : "capsule",
         leadingInset: y,
-        composite: control,
+        composite: fits ? null : control,
         control,
         controls,
         entry: fits ? null : control,
         more: null,
         toggle,
         segments: [],
-        bar: { x: 0, y: safe.top, w: width, h: rowHeight },
+        bar: { x: 0, y: safe.top, w: width, h: rowHeight + margin * 2 },
     };
 }
 
 export function filterBarHeight(t) {
-    return t("shell.glass.button.size") + t("filter.margin") * 2;
+    return t("filter.row.height") + t("filter.margin") * 2;
 }

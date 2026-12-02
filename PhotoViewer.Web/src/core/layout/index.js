@@ -167,7 +167,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             width,
             safe,
             profile,
-            segmentWidth: scene.filterSegmentWidth ?? t("filter.segment.preferredWidth"),
+            segmentWidth: scene.filterSegmentWidth ?? null,
             segmentWidths: scene.filterSegmentWidths ?? null,
             showSimilarity: similarityCapable,
             showFilmbar,

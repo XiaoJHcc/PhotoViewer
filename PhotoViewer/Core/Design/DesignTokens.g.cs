@@ -355,6 +355,8 @@ public static class DesignTokens
     public const double FilterGap = 5.0;
     /// <summary>filter.margin（pt） FILTER-01：筛选条四周外边距（列布局为尾部外边距；行布局整组居中的最小边距，Android 仅自然宽度溢出时作为滚动文档前导起点）。</summary>
     public const double FilterMargin = 10.0;
+    /// <summary>filter.row.height（pt） FILTER-07：桌面端宽形态行布局筛选按钮（三枚独立弹出按钮、窄宽回退单行胶囊）及 AI 版相似聚类开关的高度。</summary>
+    public const double FilterRowHeight = 28.0;
     /// <summary>filter.segment.preferredWidth（pt） FILTER-07：Windows 与 macOS 顶栏筛选三等分段的建议宽度；内容超宽时三段同步加宽。</summary>
     public const double FilterSegmentPreferredWidth = 120.0;
     /// <summary>filter.toggle.cornerRadius（pt） FILTER-01：相似聚类 toggle 自绘药丸圆角。</summary>

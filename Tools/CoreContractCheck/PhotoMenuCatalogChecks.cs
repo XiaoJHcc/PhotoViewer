@@ -107,6 +107,24 @@ internal static class PhotoMenuCatalogChecks
         var mobileDisabled = mobileEmpty.Where(item => !item.Enabled).Select(item => item.Id).ToArray();
         c.Equal("无照片时分享与雾天增强置灰", "Share/Enhance", string.Join("/", mobileDisabled));
 
+        // 移动端宽形态 AI 版：栏位组中「相似聚类」紧跟「胶片栏」下一行；胶片栏隐藏时置灰且保留勾选态。
+        var wideAiState = new PhotoMenuState(true, true, false, true, false, ExifVisible: false, SimilarityVisible: true);
+        var wideAi = PhotoMenuCatalog.Build(wideAiState, includeOpenFile: false, includeExif: false, includeShare: true, includeSimilarity: true);
+        c.Equal("移动端宽形态 AI 版项与顺序固定",
+            "打开文件夹…/分享/胶片栏/相似聚类/分析栏/控制栏/雾天增强/工具…/设置…",
+            string.Join("/", wideAi.Select(item => item.Text)));
+        c.Equal("相似聚类与胶片栏同属栏位组", "0/0/1/1/1/1/2/3/3",
+            string.Join("/", wideAi.Select(item => item.Group)));
+        var simItem = wideAi.Single(item => item.Id == PhotoMenuItemId.Similarity);
+        c.True("胶片栏可见时相似聚类可用且同步勾选态", simItem is { IsCheck: true, Checked: true, Enabled: true },
+            simItem.ToString() ?? string.Empty);
+
+        var wideAiFilmHidden = PhotoMenuCatalog.Build(wideAiState with { FilmVisible = false },
+            includeOpenFile: false, includeExif: false, includeShare: true, includeSimilarity: true);
+        var simDisabled = wideAiFilmHidden.Single(item => item.Id == PhotoMenuItemId.Similarity);
+        c.True("胶片栏隐藏时相似聚类置灰且保留勾选态", simDisabled is { IsCheck: true, Checked: true, Enabled: false },
+            simDisabled.ToString() ?? string.Empty);
+
         // 分享选项格式化与多格式规则校验。
         c.Equal("字节大小格式化", "512 B", PhotoShareMenuCatalog.FormatFileSize(512));
         c.Equal("KB 大小格式化", "3.8 KB", PhotoShareMenuCatalog.FormatFileSize(3891));

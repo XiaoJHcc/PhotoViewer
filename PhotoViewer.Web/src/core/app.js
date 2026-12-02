@@ -1267,14 +1267,14 @@ class MainApp {
     }
 
     _filterSegmentWidths() {
-        // FILTER-07：段宽取该段全部候选文字中最宽者，切换选项不改变段宽；每段不低于建议宽 120。
-        // 星级段另计当前条件与右侧 `${count}张` 及两者最小间距。
+        // FILTER-07：三枚按钮各按候选文字中最宽者加左右内边距与右侧箭头紧凑测量，切换选项不改变按钮宽。
+        // 星级按钮另计当前条件、右侧 `${count}张` 及两者最小间距。
         const fontSize = this._t("dropdown.fontSize");
-        const horizontalPadding = this._t("dropdown.paddingLeft") * 2;
-        const minimum = this._t("filter.segment.preferredWidth");
-        const textWidth = (text) => Math.ceil(this._measureText(text ?? "", fontSize) + horizontalPadding);
-        const sortWidth = Math.max(minimum, ...SORT_KEYS.map((option) => textWidth(option.label)));
-        const orderWidth = Math.max(minimum, ...SORT_ORDERS.map((option) => textWidth(option.label)));
+        const chrome = this._t("dropdown.paddingLeft") + this._t("dropdown.chevron.rightInset")
+            + this._t("filter.capsule.chevronGap") + this._t("dropdown.chevron.size");
+        const textWidth = (text) => Math.ceil(this._measureText(text ?? "", fontSize) + chrome);
+        const sortWidth = Math.max(...SORT_KEYS.map((option) => textWidth(option.label)));
+        const orderWidth = Math.max(...SORT_ORDERS.map((option) => textWidth(option.label)));
         const ratingLabels = [
             ...DESKTOP_RATING_QUICK_FILTERS.map((option) => option.label),
             ...RATING_FILTERS.map((option) => option.label),
@@ -1283,9 +1283,9 @@ class MainApp {
         const ratingText = Math.max(...ratingLabels.map((label) => this._measureText(label ?? "", fontSize)));
         const countText = `${this._fileList.count}张`;
         const countWidth = Math.ceil(this._measureText(countText, this._t("filter.count.fontSize")));
-        const ratingWidth = Math.max(minimum, Math.ceil(
-            ratingText + this._t("filter.count.spacing") + countWidth + horizontalPadding,
-        ));
+        const ratingWidth = Math.ceil(
+            ratingText + this._t("filter.count.spacing") + countWidth + chrome,
+        );
         return [sortWidth, orderWidth, ratingWidth];
     }
 

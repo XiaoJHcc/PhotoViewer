@@ -846,13 +846,14 @@ internal sealed class iOSNativeRootViewController : UIViewController
         double band = FilmCardGeometry.BandThickness(tier, false);
         FilmSide = FilmSideGeometry.Measure((double)safe.Left, band,
             FilmCardGeometry.CrossLead(tier, false), FilmCardGeometry.CrossTrail(tier, false), MobileFilterLayout.GroupWidth);
+        // 行布局的顶部胶片栏直抵窗口顶边：入口带从窗口上缘起、不为安全区或窗口控件让位；
+        // 列布局仍按入口带真实顶部遮挡 + 外边距起排。
         FilmEntryBandFrame = row
-            ? new CGRect(0, safe.Top, width, DesignTokens.ShellGlassButtonSize)
+            ? new CGRect(0, 0, width, DesignTokens.ShellGlassButtonSize)
             : new CGRect(FilmSide.ContentTrailing - MobileFilterLayout.GroupWidth, 0, MobileFilterLayout.GroupWidth, height);
-        var filterBand = ProbeBand(FilmEntryBandFrame,
-            row ? UIViewLayoutRegionAdaptivityAxis.Horizontal : UIViewLayoutRegionAdaptivityAxis.Vertical);
-        double leadingInset = (row ? 0 : filterBand.Top) + MainScreenLayout.FilterMargin;
-        double filterLeft = row ? Math.Max((double)safe.Left, filterBand.Left) : (double)safe.Left;
+        double leadingInset = row
+            ? 0
+            : (double)ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical).Top + MainScreenLayout.FilterMargin;
         double filterMain = _filterBar.MainLength(row, leadingInset);
         double availableMain = row
             ? Math.Max(1, width - (double)safe.Left - (double)safe.Right)
@@ -876,10 +877,12 @@ internal sealed class iOSNativeRootViewController : UIViewController
         if (similarityOpen) _similarityPane.SetLayout(row, row ? FilmCardGeometry.BandThickness(tier, true) : availableMain);
         _similarityPane.Hidden = !similarityOpen;
 #endif
-        // 文件栏主轴长度按带厚给出：行布局 = 筛选条 + 带 + 分隔线；列布局 = 带 + 分隔线 + 安全区前导 + 相似聚类柱。
+        // 文件栏主轴长度按带厚给出：行布局只占胶片带 + 分隔线（筛选/更多叠在胶片栏内）；
+        // 列布局 = 带 + 分隔线 + 安全区前导 + 相似聚类柱。
+        double filmBandMain = FilmCardGeometry.BandThickness(tier, true);
         double fileMain = filmVisible
             ? (row
-                ? filterMain + FilmCardGeometry.BandThickness(tier, true) + MainScreenLayout.Divider
+                ? filmBandMain + MainScreenLayout.Divider
                 : FilmSide.Width + MainScreenLayout.Divider + similarityColumn)
             : 0;
         var measure = controlVisible ? _controlBar.Measure(row, availableMain) : CGSize.Empty;
@@ -898,7 +901,9 @@ internal sealed class iOSNativeRootViewController : UIViewController
         double controlMain = controlVisible ? MainScreenLayout.ControlBarMainLength(row ? (double)measure.Height : (double)measure.Width) : 0;
         // 分析栏的交叉轴尺寸按是否邻接控制栏取共同工具区几何。
         double analysisSize = analysisVisible ? _analysisPane.CrossSize(availableMain) : 0;
-        _panes = ShellPaneLayout.Partition(row, width, height, RawEdges(safe), fileMain, controlMain, analysisSize,
+        // 行布局不为顶部安全区与窗口控件留白（交通灯直接叠在胶片栏上）；左右底仍按原安全区。
+        var partitionSafe = row ? new UIEdgeInsets(0, safe.Left, safe.Bottom, safe.Right) : safe;
+        _panes = ShellPaneLayout.Partition(row, width, height, RawEdges(partitionSafe), fileMain, controlMain, analysisSize,
             row ? null : FilmSide.FilmstripX, row ? null : FilmSide.Width - FilmSide.FilmstripX);
 
         var photo = _panes.Photo;
@@ -933,22 +938,33 @@ internal sealed class iOSNativeRootViewController : UIViewController
             var content = _panes.FileContent;
             // 列布局的文件栏内容宽就是卡片带厚（筛选条与胶片条同宽），行布局沿用内容区宽度。
             double contentWidth = row ? content.Width : FilmCardGeometry.BandThickness(tier, false);
-            double filterWidth = row ? Math.Max(1, width - filterLeft - (double)safe.Right) : FilmSide.Width;
-            _filterBar.Frame = new CGRect(row ? filterLeft : 0, content.Y, filterWidth, filterMain);
-            _filterBar.Arrange(row, filterWidth, FilmCardGeometry.Width(tier), leadingInset,
-                row ? null : FilmSide.ContentTrailing);
             double filmWidth = row ? Math.Max(1, contentWidth - similarityColumn) : contentWidth;
-            var nextFilmstripFrame = new CGRect(content.X, row ? content.Y + filterMain : 0,
-                filmWidth, row ? Math.Max(1, content.Height - filterMain) : height);
-            if (_filmstrip.Frame != nextFilmstripFrame) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
-            _filmstrip.Frame = nextFilmstripFrame;
+            if (row)
+            {
+                // 行布局：胶片栏贴窗口顶边，筛选/更多合体以 96 × 44 浮叠在主胶片列表右上角（距顶、距右各 10），
+                // 不占独立行，也不遮挡右侧展开的相似面板；非按钮区域命中透传回胶片栏。
+                var overlay = new CGRect(content.X, 0, filmWidth, filmBandMain);
+                if (_filmstrip.Frame != overlay) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                _filmstrip.Frame = overlay;
+                _filterBar.Frame = overlay;
+                _filterBar.Arrange(true, filmWidth, 0);
+            }
+            else
+            {
+                // 列布局 header 铺满左栏，合体胶囊从入口带 + 外边距起排并靠内容末端对齐；胶片条纵贯窗口从 header 下方滚过。
+                _filterBar.Frame = new CGRect(0, 0, FilmSide.Width, filterMain);
+                _filterBar.Arrange(false, FilmSide.Width, leadingInset, FilmSide.ContentTrailing);
+                var columnStrip = new CGRect(content.X, 0, contentWidth, height);
+                if (_filmstrip.Frame != columnStrip) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                _filmstrip.Frame = columnStrip;
+            }
 #if PHOTOVIEWER_DINO
             if (similarityOpen)
             {
                 var nextSimilarityFrame = row
-                    ? new CGRect(content.X + contentWidth - similarityColumn, content.Y + filterMain,
+                    ? new CGRect(content.X + contentWidth - similarityColumn, 0,
                         Math.Max(1, similarityColumn - SimilarityPanelGeometry.Margin), (nfloat)_similarityPane.CrossSize)
-                    : new CGRect(content.X + FilmCardGeometry.BandThickness(tier, false), content.Y + filterMain,
+                    : new CGRect(content.X + FilmCardGeometry.BandThickness(tier, false), filterMain,
                         (nfloat)_similarityPane.CrossSize, Math.Max(1, content.Height - filterMain));
                 if (_similarityPane.Frame != nextSimilarityFrame) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
                 _similarityPane.Frame = nextSimilarityFrame;
@@ -959,7 +975,10 @@ internal sealed class iOSNativeRootViewController : UIViewController
         bool axisChanged = _filmstrip.Horizontal != row;
         _filmstrip.SetAxis(row);
         _filmstrip.SetTier(tier);
-        _filmstrip.SetEdgePadding(row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)), 0);
+        // 行布局在主列表尾端留出合体遮挡的滚动余量，末张卡片可完整滚出右上角按钮；列布局保留首卡停在 header 下缘的前导留白。
+        _filmstrip.SetEdgePadding(
+            row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
+            row ? MobileFilterLayout.RowTrailingEdgePadding(tier) : 0);
         SetFilmstripEdgeEffects(false, !row && filmVisible);
         if (filmVisible) _stage.BringSubviewToFront(_filterBar);
         // 方向变化属于显式定位条件（[FILM-04] 登记的原生增强），普通尺寸变化只约束偏移。
@@ -1948,8 +1967,9 @@ internal sealed class iOSNativeRootViewController : UIViewController
     }
 
     /// <summary>
-    /// 主图上下文菜单（长按 / 辅助点按）：每次弹出时现读共享状态，勾选态与栏位显隐/增强/EXIF 开关一致；
-    /// 分享项按当前照片组动态决定直接触发或原生二级菜单。EXIF 开关只在手机形态出现（MENU-01）。
+    /// 主图上下文菜单（长按 / 辅助点按）：每次弹出时现读共享状态，勾选态与栏位显隐/增强/相似聚类/EXIF 开关一致；
+    /// 分享项按当前照片组动态决定直接触发或原生二级菜单。相似聚类只在宽形态 AI 版出现（紧随胶片栏），
+    /// EXIF 开关只在手机形态出现（MENU-01）。
     /// </summary>
     /// <returns>菜单构建产物。</returns>
     internal iOSContextMenus.MenuResult BuildPhotoMenu() => iOSContextMenus.Photo(
@@ -1961,7 +1981,10 @@ internal sealed class iOSNativeRootViewController : UIViewController
         includeExif: _form != ScreenForm.Wide,
         toggleExif: _main.ToggleExifView,
         shareOptions: PhotoShareMenuCatalog.Build(_main.CurrentFile),
-        shareAction: SharePhotoOption);
+        shareAction: SharePhotoOption,
+        includeSimilarity: iOSAppCapabilities.HasDino && _form == ScreenForm.Wide,
+        similarityVisible: _main.FileVM.FilterBar.IsSimilarityPanelOpen,
+        toggleSimilarity: () => _main.FileVM.FilterBar.IsSimilarityPanelOpen = !_main.FileVM.FilterBar.IsSimilarityPanelOpen);
 
     private CancellationTokenSource? _shareCts;
 

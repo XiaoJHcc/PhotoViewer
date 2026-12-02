@@ -631,21 +631,19 @@ internal static class NativeFilmstripAcceptance
         var entryRatings = filter.SelectedRatingFilters;
         SortMode entryMode = filter.SortMode;
         bool capsule = window.FilterCapsuleMode;
-        NSView view = capsule ? window.FilterCapsuleButton : window.FilterSegments;
+        var views = capsule
+            ? new NSView[] { window.FilterCapsuleButton }
+            : [window.FilterSortButton, window.FilterOrderButton, window.FilterRatingButton];
         var menus = capsule
             ? [window.CapsuleFilterMenu]
             : new[] { window.SortFilterMenu, window.OrderFilterMenu, window.RatingFilterMenu };
-        if (view.Hidden) throw new InvalidOperationException("筛选入口被隐藏");
+        foreach (var view in views)
+            if (view.Hidden) throw new InvalidOperationException("筛选入口被隐藏");
         for (int index = 0; index < menus.Length; index++)
         {
             var menu = menus[index];
-            var segment = capsule ? default : index switch
-            {
-                0 => window.FilterLayout.Sort,
-                1 => window.FilterLayout.Order,
-                _ => window.FilterLayout.Rating,
-            };
-            var rect = capsule ? view.Bounds : new CGRect(segment.X, segment.Y, segment.Width, segment.Height);
+            var view = views[index];
+            var rect = view.Bounds;
             Exception? failure = null;
             bool inspected = false;
             var clickPoint = view.ConvertPointToView(new CGPoint(rect.GetMidX(), rect.GetMidY()), null);
@@ -680,15 +678,11 @@ internal static class NativeFilmstripAcceptance
                 }
             });
             NSRunLoop.Main.AddTimer(inspect, NSRunLoopMode.Common);
-            if (capsule)
-            {
-                using var click = NSEvent.MouseEvent(NSEventType.LeftMouseDown, clickPoint, 0, NSProcessInfo.ProcessInfo.SystemUptime,
-                    window.Window.WindowNumber, null!, 1, 1, 1) ?? throw new InvalidOperationException("筛选鼠标事件创建失败");
-                window.FilterCapsuleButton.MouseDown(click);
-            }
-            else window.OpenFilterSegmentMenu(index);
+            using (var click = NSEvent.MouseEvent(NSEventType.LeftMouseDown, clickPoint, 0, NSProcessInfo.ProcessInfo.SystemUptime,
+                window.Window.WindowNumber, null!, 1, 1, 1) ?? throw new InvalidOperationException("筛选鼠标事件创建失败"))
+                ((NSPopUpButton)view).MouseDown(click);
             if (failure != null) throw failure;
-            if (!inspected) throw new InvalidOperationException("筛选段动作未打开系统菜单");
+            if (!inspected) throw new InvalidOperationException("筛选胶囊动作未打开系统菜单");
         }
 
         NSMenuItem Item(string title) => menus.SelectMany(menu => menu.Items)
@@ -736,10 +730,10 @@ internal static class NativeFilmstripAcceptance
         string expectedCount = $"{filter.FilteredCount}张";
         if (window.FilteredCountText != expectedCount)
             throw new InvalidOperationException($"星级入口张数未同步：{window.FilteredCountText}, expected={expectedCount}");
-        string accessibility = window.FilterSegments.AccessibilityValue?.ToString() ?? string.Empty;
+        string accessibility = ((NSView)window.FilterRatingButton).AccessibilityValue?.ToString() ?? string.Empty;
         if (!accessibility.Contains(filter.RatingFilterSelectionText, StringComparison.Ordinal)
             || !accessibility.Contains(expectedCount, StringComparison.Ordinal))
-            throw new InvalidOperationException($"星级段读屏值未包含完整条件与张数：{window.FilterSegments.AccessibilityValue}");
+            throw new InvalidOperationException($"星级胶囊读屏值未包含完整条件与张数：{accessibility}");
 
         // FILTER-03：快捷区组内互斥，点选即以对应集合覆盖多选区。
         Invoke(Item(QuickTitle("Gte3")));
@@ -799,7 +793,7 @@ internal static class NativeFilmstripAcceptance
         var filter = window.Main.FileVM.FilterBar;
         int ratingSection = filter.DesktopRatingQuickFilters.Count + 1 + filter.DesktopRatingMultiFilters.Count;
         int expectedCount = capsule
-            ? filter.SortModes.Count + filter.SortOrders.Count + ratingSection + 4
+            ? filter.SortModes.Count + filter.SortOrders.Count + ratingSection + 2
             : group switch { 0 => filter.SortModes.Count, 1 => filter.SortOrders.Count, _ => ratingSection };
         if (menu.Items.Length != expectedCount)
             throw new InvalidOperationException($"筛选菜单条目数错误：{menu.Items.Length}, expected={expectedCount}");
@@ -850,13 +844,11 @@ internal static class NativeFilmstripAcceptance
         else if (group == 0) AddSort();
         else if (group == 1) AddOrder();
         else AddRating();
-        if (capsule && (!menu.Items[0].Hidden || menu.Items[0].Title.Length != 0))
-            throw new InvalidOperationException("单胶囊入口的空标题占位未按原生下拉隐藏");
         if (capsule || group == 2)
         {
             // FILTER-03：快捷区 5 项 + 分隔线 + 多选区 8 项，固定顺序不可交错。
             int start = capsule
-                ? 1 + 1 + filter.SortModes.Count + 1 + filter.SortOrders.Count + 1
+                ? filter.SortModes.Count + 1 + filter.SortOrders.Count + 1
                 : 0;
             for (int index = 0; index < filter.DesktopRatingQuickFilters.Count; index++)
                 RequireMenuTitle(menu, start + index, filter.DesktopRatingQuickFilters[index].DisplayName);

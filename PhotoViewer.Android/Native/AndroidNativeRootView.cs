@@ -54,7 +54,6 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     private readonly AndroidBarScrim _controlBackground;
     private readonly View _controlDivider;
     private readonly AndroidFilterBar _filterBar;
-    private readonly AndroidControlBarScrollHost _filterScrollHost;
     private readonly AndroidFilmstripView _filmstrip;
     private readonly AndroidControlBar _controlBar;
     private readonly AndroidControlBarScrollHost _controlScrollHost;
@@ -127,12 +126,6 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     internal AndroidControlBarScrollHost ControlScrollHostForChecks => _controlScrollHost;
     /// <summary>筛选控件（验收读取几何）。</summary>
     internal AndroidFilterBar FilterBar => _filterBar;
-    /// <summary>筛选条是否因窄屏进入横向滚动（验收读取）。</summary>
-    internal bool FilterScrollableForChecks => _filterScrollHost.IsScrollable;
-    /// <summary>筛选条当前横向滚动偏移（px，验收读取）。</summary>
-    internal int FilterScrollOffsetForChecks => _filterScrollHost.ScrollOffset;
-    /// <summary>筛选条滚动宿主（验收用真实手势滚动；产品路径不读取）。</summary>
-    internal AndroidControlBarScrollHost FilterScrollHostForChecks => _filterScrollHost;
     /// <summary>最近一次布局算出的分区矩形（dp；手机形态为空栏位 + 适应区分区）。</summary>
     internal AndroidPaneFrames Panes => _panes;
     /// <summary>导航图宿主。</summary>
@@ -294,10 +287,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _popupLayer = new AndroidGlassPopupLayer(activity);
         _filterBar = new AndroidFilterBar(activity, main, _glassLayer);
         _filterBar.PopupLayer = _popupLayer;
-        _filterScrollHost = new AndroidControlBarScrollHost(activity, _filterBar);
-        // 筛选条滚动时锚点跟着移走，已打开的下拉不能停在旧位置。
-        _filterScrollHost.ScrollChanged += OnFilterScrollChanged;
-        _sceneLayer.AddView(_filterScrollHost);
+        // FILTER-07：筛选合体直接浮在主胶片列表上，入口自身承载触摸与锚点。
+        _sceneLayer.AddView(_filterBar);
         _filmstrip = new AndroidFilmstripView(activity, main);
         _sceneLayer.AddView(_filmstrip);
         _filmstrip.RateRequested += OnRateRequested;
@@ -702,7 +693,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             // 弹层宿主始终铺满窗口，菜单在其中使用当前安全区。
             _popupLayer.MenuSafeInsets = _insets;
             LayoutChild(_popupLayer, fullRect, density);
-            // 筛选条滚动宿主的 BringToFront 会把它移到弹层之上；弹层仍须是最后一个子视图（绘制与命中最上层）。
+            // 玻璃控件层与筛选条的 BringToFront 可能把它们移到弹层之上；弹层仍须是最后一个子视图（绘制与命中最上层）。
             if (ChildCount > 0 && !ReferenceEquals(GetChildAt(ChildCount - 1), _popupLayer))
                 _popupLayer.BringToFront();
             // 锚点几何与状态可能在本轮布局中变化；玻璃层与场景层分开绘制，显式重绘一次。
@@ -733,10 +724,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         // FILTER-07：列布局的首控件让出该列位置上的顶部遮挡（此处为系统栏/状态栏）再留一份外边距；
         // 行布局的内容区已从安全区顶边开始，只留一份外边距。
         double leadingInset = (row ? 0 : _insets.Top) + MainScreenLayout.FilterMargin;
-        double filterContentWidth = row
-            ? Math.Max(1, widthDp - _insets.Left - _insets.Right)
-            : FilmCardGeometry.BandThickness(tier, false);
-        double filterMain = _filterBar.MainLengthForLayout(row, filterContentWidth, leadingInset);
+        double filterMain = _filterBar.MainLengthForLayout(row, leadingInset);
         double availableMain = row
             ? Math.Max(1, widthDp - _insets.Left - _insets.Right)
             : Math.Max(1, heightDp - _insets.Top - _insets.Bottom);
@@ -803,7 +791,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         LayoutChild(_controlDivider, toolDivider, density);
         _controlDivider.Visibility = dividerVisible ? ViewStates.Visible : ViewStates.Gone;
 
-        _filterScrollHost.Visibility = filmVisible ? ViewStates.Visible : ViewStates.Gone;
+        _filterBar.Visibility = filmVisible ? ViewStates.Visible : ViewStates.Gone;
         _filmstrip.Visibility = filmVisible ? ViewStates.Visible : ViewStates.Gone;
 #if PHOTOVIEWER_DINO
         _similarityPane.Visibility = similarityOpen ? ViewStates.Visible : ViewStates.Gone;
@@ -811,37 +799,34 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         if (filmVisible)
         {
             var content = _panes.FileContent;
-            double contentWidth = row
-                ? Math.Max(1, content.Width)
-                : Math.Max(1, Math.Min(MainScreenLayout.FileBarContentWidth, content.Width));
-            // 列布局的末端锚点是窗口坐标，筛选条自身从内容区左缘起排，换算到视图本地坐标。
-            _filterBar.Arrange(row, contentWidth, leadingInset, row ? null : filmSide.ContentTrailing - content.X);
-            var filterRect = new LayoutRect(content.X, content.Y, Math.Max(1, content.Width), filterMain);
-            double filterDocument = row ? _filterBar.DocumentWidth(row, contentWidth) : filterMain;
-            _filterScrollHost.Configure(row,
-                (int)Math.Round((row ? content.Width : filterMain) * density),
-                (int)Math.Round(filterDocument * density));
-            // FILM-07：列布局胶片条纵贯内容全高，筛选组浮在列表上方，不能被列表覆盖。
-            if (!ReferenceEquals(_sceneLayer.GetChildAt(_sceneLayer.ChildCount - 1), _filterScrollHost))
-                _filterScrollHost.BringToFront();
-            LayoutChild(_filterScrollHost, filterRect, density);
+            // FILTER-07：行布局的合体浮叠在主胶片列表右上角，展开相似面板时仍留在主列表一侧。
             double filmWidth = row ? Math.Max(1, content.Width - similarityColumn) : Math.Max(1, content.Width);
-            // FILM-07：宽形态列布局的胶片条纵贯文件栏内容全高，筛选组浮在列表上方；
-            // 首卡用内容留白停在 filterMain（额外前导 = filterMain − 大档主轴内边距）。
-            var filmFrame = row
-                ? new LayoutRect(content.X, content.Y + filterMain, filmWidth, Math.Max(1, content.Height - filterMain))
-                : new LayoutRect(content.X, content.Y, filmWidth, Math.Max(1, content.Height));
-            LayoutChild(_filmstrip, filmFrame, density);
+            double filterBarWidth = row
+                ? filmWidth
+                : Math.Max(1, Math.Min(MainScreenLayout.FileBarContentWidth, content.Width));
+            _filterBar.Arrange(row, filterBarWidth, leadingInset, row ? null : filmSide.ContentTrailing - content.X);
+            // FILTER-07：行布局不设独立筛选行，合体直接叠在主胶片列表右上角，
+            // 按钮外区域不消费触摸，手势继续落到下方胶片栏。
+            LayoutChild(_filterBar, row
+                ? new LayoutRect(content.X, content.Y, filmWidth, MobileFilterLayout.Segment + MobileFilterLayout.Margin * 2)
+                : new LayoutRect(content.X, content.Y, Math.Max(1, content.Width), filterMain), density);
+            if (!ReferenceEquals(_sceneLayer.GetChildAt(_sceneLayer.ChildCount - 1), _filterBar))
+                _filterBar.BringToFront();
+            // FILM-07：宽形态胶片条纵贯文件栏内容区；行布局直抵内容顶边，合体浮在列表右上角。
+            LayoutChild(_filmstrip,
+                new LayoutRect(content.X, content.Y, filmWidth, Math.Max(1, content.Height)), density);
             bool axisChanged = _filmstrip.IsHorizontal != row;
             _filmstrip.SetAxis(row);
             _filmstrip.SetTier(tier);
-            _filmstrip.SetEdgePadding(row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)), 0);
+            _filmstrip.SetEdgePadding(
+                row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
+                row ? MobileFilterLayout.RowTrailingEdgePadding(tier) : 0);
             if (axisChanged) _filmstrip.ScrollToCurrent();
 #if PHOTOVIEWER_DINO
             if (similarityOpen)
             {
                 var similarityRect = row
-                    ? new LayoutRect(content.X + content.Width - similarityColumn, content.Y + filterMain,
+                    ? new LayoutRect(content.X + content.Width - similarityColumn, content.Y,
                         Math.Max(1, similarityColumn - SimilarityPanelGeometry.Margin), _similarityPane.CrossSize)
                     : new LayoutRect(content.X + filmSide.Width, content.Y + filterMain,
                         _similarityPane.CrossSize, Math.Max(1, content.Height - filterMain));
@@ -1014,15 +999,13 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         }
 
         // 筛选：竖屏圆按钮由筛选控件自绘，更多为独立按钮；横屏 88 合体两段都由筛选控件绘制。
-        _filterScrollHost.Visibility = Has(slots.Filter) ? ViewStates.Visible : ViewStates.Gone;
+        _filterBar.Visibility = Has(slots.Filter) ? ViewStates.Visible : ViewStates.Gone;
         if (Has(slots.Filter))
         {
             if (portrait)
             {
                 _filterBar.ArrangePhone(true, new LayoutRect(0, 0, slots.Filter.Width, slots.Filter.Height), default);
-                _filterScrollHost.Configure(true, (int)Math.Round(slots.Filter.Width * density),
-                    (int)Math.Round(slots.Filter.Width * density));
-                LayoutChild(_filterScrollHost, slots.Filter, density);
+                LayoutChild(_filterBar, slots.Filter, density);
             }
             else
             {
@@ -1030,13 +1013,11 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 _filterBar.ArrangePhone(false,
                     new LayoutRect(slots.Filter.X - group.X, slots.Filter.Y - group.Y, slots.Filter.Width, slots.Filter.Height),
                     new LayoutRect(slots.More.X - group.X, slots.More.Y - group.Y, slots.More.Width, slots.More.Height));
-                _filterScrollHost.Configure(true, (int)Math.Round(group.Width * density),
-                    (int)Math.Round(group.Width * density));
-                LayoutChild(_filterScrollHost, group, density);
+                LayoutChild(_filterBar, group, density);
             }
             // 横屏入口合体压在纵向胶片条上（SHELL-09）：列表从合体下方滚过，合体不能落在列表之下。
-            if (!ReferenceEquals(_sceneLayer.GetChildAt(_sceneLayer.ChildCount - 1), _filterScrollHost))
-                _filterScrollHost.BringToFront();
+            if (!ReferenceEquals(_sceneLayer.GetChildAt(_sceneLayer.ChildCount - 1), _filterBar))
+                _filterBar.BringToFront();
         }
 
         ApplyButton(_phoneMoreButton, portrait ? slots.More : default, density);
@@ -1312,9 +1293,10 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _photoMenuItems.Clear();
         var state = new PhotoMenuState(
             _main.CurrentFile != null, _main.IsThumbnailViewVisible, _main.IsAnalysisViewVisible,
-            _main.IsControlViewVisible, _session.IsEnhanced, _main.IsExifViewVisible);
+            _main.IsControlViewVisible, _session.IsEnhanced, _main.IsExifViewVisible,
+            _main.FileVM.FilterBar.IsSimilarityPanelOpen);
         var items = PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif: _form != ScreenForm.Wide,
-            includeShare: true);
+            includeShare: true, includeSimilarity: AndroidAppCapabilities.HasDino && _form == ScreenForm.Wide);
         var shareOptions = PhotoShareMenuCatalog.Build(_main.CurrentFile);
         var menu = new AndroidGlassMenu(_popupLayer, anchor);
         var rows = new List<AndroidGlassMenu.Row>();
@@ -1437,6 +1419,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             case PhotoMenuItemId.OpenFile:
             case PhotoMenuItemId.OpenFolder: _ = _main.FolderVM.OpenFilePickerAsync(); break;
             case PhotoMenuItemId.Filmstrip: _main.ToggleThumbnailView(); break;
+            case PhotoMenuItemId.Similarity:
+                _main.FileVM.FilterBar.IsSimilarityPanelOpen = !_main.FileVM.FilterBar.IsSimilarityPanelOpen;
+                break;
             case PhotoMenuItemId.Analysis: _main.ToggleAnalysisView(); break;
             case PhotoMenuItemId.ControlBar: _main.ToggleControlView(); break;
             case PhotoMenuItemId.Exif: _main.ToggleExifView(); break;
@@ -1830,12 +1815,6 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 RefreshControlBarContent(geometry: false);
                 break;
         }
-    }
-
-    /// <summary>筛选条滚动后已打开下拉的锚点失效，收起（未打开时无动作）。</summary>
-    private void OnFilterScrollChanged()
-    {
-        if (_filterBar.IsDropdownOpen) _filterBar.DismissDropdown();
     }
 
     private void OnFilterChanged(object? sender, PropertyChangedEventArgs args)
@@ -2259,7 +2238,6 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             _filmstrip.RateRequested -= OnRateRequested;
             _filmstrip.PopupHost = null;
             _filterBar.DropdownOpening -= CloseRatingPopup;
-            _filterScrollHost.ScrollChanged -= OnFilterScrollChanged;
 #if PHOTOVIEWER_DINO
             _similarityPane.PopupHost = null;
 #endif

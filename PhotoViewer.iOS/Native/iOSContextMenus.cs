@@ -10,7 +10,8 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 原生上下文菜单构建（[INPUT-01] 的触屏入口）：
-/// 主图菜单与 Mac 原生右键菜单同序（打开文件夹、栏位显隐、增强、工具、设置），分析栏/增强/工具页都是真实可用项。
+/// 主图菜单与 Mac 原生右键菜单同序（打开文件夹、栏位显隐、增强、工具、设置），分析栏/增强/工具页都是真实可用项；
+/// 宽形态 AI 版的相似聚类开关也在这里（栏位组「胶片栏」下一行，与「更多」菜单共用同一份目录）。
 /// 胶片卡片不再挂上下文菜单——评分入口改为长按/指针辅助点按直接打开星级弹窗（[FILM-05]）。
 /// 菜单在每次弹出时现建，勾选态与星级直接读共享状态，不做缓存。
 /// </summary>
@@ -31,19 +32,21 @@ internal static class iOSContextMenus
     }
 
     /// <summary>
-    /// 主图上下文菜单：打开文件夹、分享（单文件直接触发，多选项为原生二级菜单）、胶片栏/分析栏/控制栏/EXIF 显隐
+    /// 主图上下文菜单：打开文件夹、分享（单文件直接触发，多选项为原生二级菜单）、胶片栏/相似聚类/分析栏/控制栏/EXIF 显隐
     /// （勾选态取当前共享状态）、增强预览、工具页与设置。分组用 <see cref="UIMenuOptions.DisplayInline"/> 形成系统分隔段。
     /// </summary>
     internal static MenuResult Photo(bool filmVisible, bool controlVisible, bool analysisVisible, bool enhanced, bool hasPhoto,
         Action openFolder, Action toggleFilm, Action toggleControl, Action toggleAnalysis, Action toggleEnhance,
         Action openTools, Action openSettings, bool exifVisible = false, bool includeExif = false, Action? toggleExif = null,
-        IReadOnlyList<PhotoShareOption>? shareOptions = null, Action<PhotoShareOption>? shareAction = null)
+        IReadOnlyList<PhotoShareOption>? shareOptions = null, Action<PhotoShareOption>? shareAction = null,
+        bool includeSimilarity = false, bool similarityVisible = false, Action? toggleSimilarity = null)
     {
         var handlers = new Dictionary<string, Action>(StringComparer.Ordinal);
         var actions = new Dictionary<PhotoMenuItemId, Action>
         {
             [PhotoMenuItemId.OpenFolder] = openFolder,
             [PhotoMenuItemId.Filmstrip] = toggleFilm,
+            [PhotoMenuItemId.Similarity] = toggleSimilarity ?? (() => { }),
             [PhotoMenuItemId.Analysis] = toggleAnalysis,
             [PhotoMenuItemId.ControlBar] = toggleControl,
             [PhotoMenuItemId.Exif] = toggleExif ?? (() => { }),
@@ -51,7 +54,8 @@ internal static class iOSContextMenus
             [PhotoMenuItemId.Tools] = openTools,
             [PhotoMenuItemId.Settings] = openSettings,
         };
-        var state = new PhotoMenuState(hasPhoto, filmVisible, analysisVisible, controlVisible, enhanced, exifVisible);
+        var state = new PhotoMenuState(hasPhoto, filmVisible, analysisVisible, controlVisible, enhanced, exifVisible,
+            similarityVisible);
         var elements = new List<UIMenuElement>();
         var groupItems = new List<UIMenuElement>();
         int currentGroup = -1;
@@ -76,7 +80,8 @@ internal static class iOSContextMenus
             groupItems.Clear();
         }
 
-        foreach (var item in PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif, includeShare: true))
+        foreach (var item in PhotoMenuCatalog.Build(state, includeOpenFile: false, includeExif, includeShare: true,
+            includeSimilarity))
         {
             if (item.Group != currentGroup)
             {
@@ -162,6 +167,7 @@ internal static class iOSContextMenus
         PhotoMenuItemId.OpenFolder => "photo.open-folder",
         PhotoMenuItemId.Share => "photo.share",
         PhotoMenuItemId.Filmstrip => "photo.film",
+        PhotoMenuItemId.Similarity => "photo.similarity",
         PhotoMenuItemId.Analysis => "photo.analysis",
         PhotoMenuItemId.ControlBar => "photo.control",
         PhotoMenuItemId.Exif => "photo.exif",
@@ -177,6 +183,7 @@ internal static class iOSContextMenus
         PhotoMenuItemId.OpenFolder => AppleSymbolNames.Menu.OpenFolder,
         PhotoMenuItemId.Share => AppleSymbolNames.Menu.Share,
         PhotoMenuItemId.Filmstrip => AppleSymbolNames.Menu.Filmstrip,
+        PhotoMenuItemId.Similarity => AppleSymbolNames.Menu.Similarity,
         PhotoMenuItemId.Analysis => AppleSymbolNames.Menu.Analysis,
         PhotoMenuItemId.ControlBar => AppleSymbolNames.Menu.Control,
         PhotoMenuItemId.Exif => AppleSymbolNames.Menu.Exif,

@@ -46,8 +46,14 @@ public sealed class MacMainWindow : IDisposable
     private readonly NSCollectionView _collection;
     private readonly MacFilmstripLayout _filmstripLayout;
     private readonly CollectionSource _source;
-    private readonly NSSegmentedControl _filterSegments;
-    private readonly NSGlassEffectView _filterGlass;
+    private readonly NSGlassEffectContainerView _filterGroup;
+    private readonly FlippedPane _filterGroupHost;
+    private readonly FilterGlassView _sortGlass;
+    private readonly FilterGlassView _orderGlass;
+    private readonly FilterGlassView _ratingGlass;
+    private readonly FilterPopUpButton _sortPopup;
+    private readonly FilterPopUpButton _orderPopup;
+    private readonly FilterPopUpButton _ratingPopup;
     private readonly NSPopUpButton _capsule;
     private readonly NSGlassEffectView _capsuleGlass;
     private readonly NSMenu _sortMenu;
@@ -61,9 +67,8 @@ public sealed class MacMainWindow : IDisposable
     private readonly Dictionary<int, Action> _filterActions = [];
     private readonly double _sortWidth;
     private readonly double _orderWidth;
-    private readonly double _ratingWidth;
-    private readonly NSTextField _segmentRatingLabel;
-    private readonly NSTextField _segmentCountLabel;
+    private readonly NSTextField _ratingLabel;
+    private readonly NSTextField _ratingCountLabel;
     private readonly NSTextField _capsuleRatingLabel;
     private readonly NSTextField _capsuleCountLabel;
     private NSView _activeFilterTarget = null!;
@@ -147,26 +152,36 @@ public sealed class MacMainWindow : IDisposable
     internal NSView ToolDivider => _controlDivider;
     /// <summary>当前筛选控件与外框的共享几何结果。</summary>
     internal WideFilterFrames FilterLayout => _filterFrames;
-    /// <summary>三段筛选的原生连续控件，供系统菜单验收读取。</summary>
-    internal NSSegmentedControl FilterSegments => _filterSegments;
-    internal NSGlassEffectView FilterSegmentedGlass => _filterGlass;
+    /// <summary>顶栏三枚独立胶囊的系统玻璃容器，供分组间距与并排验收读取。</summary>
+    internal NSGlassEffectContainerView FilterGlassGroup => _filterGroup;
+    /// <summary>容器内承载三枚胶囊的翻转内容层。</summary>
+    internal NSView FilterGlassGroupContent => _filterGroupHost;
+    /// <summary>顶栏排序 / 方向 / 星级三枚独立胶囊与各自原生弹出按钮，供系统菜单验收读取。</summary>
+    internal NSGlassEffectView FilterSortGlass => _sortGlass;
+    internal NSGlassEffectView FilterOrderGlass => _orderGlass;
+    internal NSGlassEffectView FilterRatingGlass => _ratingGlass;
+    internal NSPopUpButton FilterSortButton => _sortPopup;
+    internal NSPopUpButton FilterOrderButton => _orderPopup;
+    internal NSPopUpButton FilterRatingButton => _ratingPopup;
     internal NSGlassEffectView FilterCapsuleGlass => _capsuleGlass;
     internal NSPopUpButton FilterCapsuleButton => _capsule;
-    /// <summary>三段与单胶囊的菜单，供系统菜单验收读取。</summary>
+    /// <summary>三枚独立胶囊与单胶囊的菜单，供系统菜单验收读取。</summary>
     internal NSMenu SortFilterMenu => _sortMenu;
     internal NSMenu OrderFilterMenu => _orderMenu;
     internal NSMenu RatingFilterMenu => _ratingMenu;
     internal NSMenu CapsuleFilterMenu => _capsuleMenu;
     /// <summary>当前筛选是否回退为单胶囊。</summary>
     internal bool FilterCapsuleMode => _filterCapsule;
+    /// <summary>当前帧是否显示 AI 版相似聚类开关（标准版恒为 false）。</summary>
+    internal bool FilterToggleVisible => _filterToggleVisible;
     /// <summary>当前入口左侧的星级条件摘要。</summary>
-    internal string FilterRatingEntryText => _filterCapsule ? _capsuleRatingLabel.StringValue : _segmentRatingLabel.StringValue;
+    internal string FilterRatingEntryText => _filterCapsule ? _capsuleRatingLabel.StringValue : _ratingLabel.StringValue;
     /// <summary>当前入口右侧的筛选结果张数。</summary>
-    internal string FilteredCountText => _filterCapsule ? _capsuleCountLabel.StringValue : _segmentCountLabel.StringValue;
+    internal string FilteredCountText => _filterCapsule ? _capsuleCountLabel.StringValue : _ratingCountLabel.StringValue;
     /// <summary>当前入口的张数文字视图，供字号、颜色与几何验收。</summary>
-    internal NSTextField FilterCountLabel => _filterCapsule ? _capsuleCountLabel : _segmentCountLabel;
+    internal NSTextField FilterCountLabel => _filterCapsule ? _capsuleCountLabel : _ratingCountLabel;
     /// <summary>当前入口的条件文字视图，供左右布局验收。</summary>
-    internal NSTextField FilterRatingLabel => _filterCapsule ? _capsuleRatingLabel : _segmentRatingLabel;
+    internal NSTextField FilterRatingLabel => _filterCapsule ? _capsuleRatingLabel : _ratingLabel;
     /// <summary>筛选控件与相似开关在窗口坐标中的联合范围。</summary>
     internal CGRect FilterUnionFrame => new(_filterUnion.X, 0, _filterUnion.Width, DesignTokens.ShellTitlebarHeight);
     private LayoutRect _filterUnion;
@@ -290,43 +305,43 @@ public sealed class MacMainWindow : IDisposable
         _photoPane.AddSubview(_folderUnavailable);
         _photoPane.AddSubview(_toast);
         var filterBar = _main.FileVM.FilterBar;
-        _sortWidth = MeasureFilterWidth(filterBar.SortModes.Select(item => item.DisplayName).ToArray());
-        _orderWidth = MeasureFilterWidth(filterBar.SortOrders.Select(item => item.DisplayName).ToArray());
-        _ratingWidth = MeasureFilterWidth([.. filterBar.DesktopRatingQuickFilters.Select(item => item.DisplayName),
-            .. filterBar.RatingFilters.Select(item => item.DisplayName), RatingMultiSelectTitle]);
-        _capsule = Popup([string.Empty]);
-        _segmentRatingLabel = FilterEntryLabel(DesignTokens.DropdownFontSize, NSColor.Label, NSTextAlignment.Left);
-        _segmentCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Right);
+        _sortWidth = FilterButtonWidth(filterBar.SortModes.Select(item => item.DisplayName));
+        _orderWidth = FilterButtonWidth(filterBar.SortOrders.Select(item => item.DisplayName));
+        _sortPopup = FilterPopup(NSControlSize.Large, bordered: false);
+        _orderPopup = FilterPopup(NSControlSize.Large, bordered: false);
+        _ratingPopup = FilterPopup(NSControlSize.Large, bordered: false);
+        _ratingLabel = FilterEntryLabel(DesignTokens.DropdownFontSize, NSColor.Label, NSTextAlignment.Left);
+        _ratingCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Right);
+        _capsule = FilterPopup(NSControlSize.Regular, bordered: true);
+        _capsule.ShowsBorderOnlyWhileMouseInside = false;
         _capsuleRatingLabel = FilterEntryLabel(DesignTokens.DropdownFontSize, NSColor.Label, NSTextAlignment.Left);
         _capsuleCountLabel = FilterEntryLabel(DesignTokens.FilterCountFontSize, NSColor.SecondaryLabel, NSTextAlignment.Left);
-        _filterSegments = new NSSegmentedControl
-        {
-            SegmentCount = 3,
-            TrackingMode = NSSegmentSwitchTracking.Momentary,
-            SegmentStyle = NSSegmentStyle.Automatic,
-            SegmentDistribution = NSSegmentDistribution.Fill,
-            BorderShape = NSControlBorderShape.Capsule,
-        };
-        _filterSegments.AddSubview(_segmentRatingLabel);
-        _filterSegments.AddSubview(_segmentCountLabel);
         _capsule.AddSubview(_capsuleRatingLabel);
         _capsule.AddSubview(_capsuleCountLabel);
-        SyncFilterSegments();
-        _filterSegments.Activated += (_, _) => OpenFilterSegmentMenu(_filterSegments.SelectedSegment);
-        _filterGlass = new MacGlassEffectView
+        var sortHost = FilterPopupHost(_sortPopup);
+        var orderHost = FilterPopupHost(_orderPopup);
+        var ratingHost = FilterPopupHost(_ratingPopup);
+        ratingHost.AddSubview(_ratingLabel);
+        ratingHost.AddSubview(_ratingCountLabel);
+        _sortGlass = FilterGlass(sortHost);
+        _orderGlass = FilterGlass(orderHost);
+        _ratingGlass = FilterGlass(ratingHost);
+        _filterGroupHost = new FlippedPane();
+        _filterGroupHost.AddSubview(_sortGlass);
+        _filterGroupHost.AddSubview(_orderGlass);
+        _filterGroupHost.AddSubview(_ratingGlass);
+        _filterGroup = new NSGlassEffectContainerView
         {
-            ContentView = _filterSegments,
-            CornerRadius = (nfloat)(DesignTokens.ShellGlassButtonSize / 2),
-            Style = NSGlassEffectViewStyle.Regular,
+            ContentView = _filterGroupHost,
+            Spacing = (nfloat)DesignTokens.ShellGlassGroupGap,
         };
-        _capsule.Bordered = true;
-        _capsule.ShowsBorderOnlyWhileMouseInside = true;
         _capsuleGlass = new MacGlassEffectView
         {
             ContentView = _capsule,
             CornerRadius = (nfloat)(DesignTokens.ShellGlassButtonSize / 2),
             Style = NSGlassEffectViewStyle.Regular,
         };
+        SyncFilterEntry();
 #if PHOTOVIEWER_DINO
         _similarityToggle = new FilterToggleButton("相似聚类", "展开/关闭相似聚类面板")
         {
@@ -337,17 +352,21 @@ public sealed class MacMainWindow : IDisposable
         _similarityToggle.Toggled = open => _main.FileVM.FilterBar.IsSimilarityPanelOpen = open;
         _similarityToggle.Bordered = true;
         _similarityToggle.ShowsBorderOnlyWhileMouseInside = true;
+        _similarityToggle.ControlSize = NSControlSize.Large;
         _similarityGlass = new MacGlassEffectView
         {
             ContentView = _similarityToggle,
             CornerRadius = (nfloat)(DesignTokens.ShellGlassButtonSize / 2),
             Style = NSGlassEffectViewStyle.Regular,
         };
-        foreach (var control in new NSView[] { _filterGlass, _capsuleGlass, _similarityGlass }) _filePane.AddSubview(control);
+        _filePane.AddSubview(_filterGroup);
+        _filePane.AddSubview(_capsuleGlass);
+        _filePane.AddSubview(_similarityGlass);
 #else
-        foreach (var control in new NSView[] { _filterGlass, _capsuleGlass }) _filePane.AddSubview(control);
+        _filePane.AddSubview(_filterGroup);
+        _filePane.AddSubview(_capsuleGlass);
 #endif
-        _activeFilterTarget = _filterSegments;
+        _activeFilterTarget = _ratingPopup;
         _filterTarget = new FilterMenuTarget(this);
         _filterDelegate = new FilterMenuDelegate(this);
         var menus = BuildFilterMenus();
@@ -355,8 +374,15 @@ public sealed class MacMainWindow : IDisposable
         _orderMenu = menus.Order;
         _ratingMenu = menus.Rating;
         _capsuleMenu = menus.Capsule;
+        _sortPopup.Menu = _sortMenu;
+        _orderPopup.Menu = _orderMenu;
+        _ratingPopup.Menu = _ratingMenu;
         _capsule.Menu = _capsuleMenu;
-        // 原生 pullsDown 隐藏首项占位，条件、张数与菜单勾选互不承担对方职责。
+        UnhideFilterMenuItems(_sortMenu);
+        UnhideFilterMenuItems(_orderMenu);
+        UnhideFilterMenuItems(_ratingMenu);
+        UnhideFilterMenuItems(_capsuleMenu);
+        // 原生 pullsDown 只负责箭头与菜单跟踪；入口标题由 MenuItem 或叠加文字层提供，菜单不含占位项。
         _capsule.PullsDown = true;
         _capsule.Hidden = true;
         _filmstripLayout = new MacFilmstripLayout();
@@ -519,25 +545,59 @@ public sealed class MacMainWindow : IDisposable
             TextColor = NSColor.Label,
             Font = NSFont.TitleBarFontOfSize(0) ?? NSFont.SystemFontOfSize(13) ?? throw new InvalidOperationException("系统字体不可用"),
         };
-    /// <summary>创建固定位置的原生下拉框。</summary>
-    private static NSPopUpButton Popup(string[] titles)
+    /// <summary>创建筛选胶囊里的原生弹出按钮：标题取自单元格 MenuItem，菜单全部是真实选项。</summary>
+    private static FilterPopUpButton FilterPopup(NSControlSize size, bool bordered)
     {
-        var popup = new FilterPopUpButton(new CGRect(0, 0, MainScreenLayout.FilterControlWidth, MainScreenLayout.FilterControlHeight))
+        var popup = new FilterPopUpButton(CGRect.Empty)
         {
             Cell = new FilterPopUpCell(),
-            ControlSize = NSControlSize.Regular,
+            ControlSize = size,
+            Bordered = bordered,
             BorderShape = NSControlBorderShape.Capsule,
-            Font = NSFont.SystemFontOfSize(13) ?? throw new InvalidOperationException("系统字体不可用"),
+            Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.DropdownFontSize) ?? throw new InvalidOperationException("系统字体不可用"),
+            PullsDown = true,
         };
-        popup.AddItems(titles);
+        var cell = (FilterPopUpCell)popup.Cell;
+        // FILTER-07：菜单不含占位首项；无边框胶囊的标题由 MenuItem 单独提供。
+        cell.UsesItemFromMenu = false;
+        cell.MenuItem = new NSMenuItem(string.Empty);
         return popup;
     }
+
+    /// <summary>三枚独立胶囊的翻转内容层：按钮左右内缩时，命中仍由玻璃层折算到内部弹出按钮。</summary>
+    private static FlippedPane FilterPopupHost(NSPopUpButton popup)
+    {
+        var host = new FlippedPane();
+        host.AddSubview(popup);
+        return host;
+    }
+
+    /// <summary>创建 28 高独立玻璃胶囊，并让整枚胶囊（含按钮左右内缩区）都能点到内层弹出按钮。</summary>
+    private static FilterGlassView FilterGlass(FlippedPane host)
+        => new()
+        {
+            ContentView = host,
+            CornerRadius = (nfloat)(DesignTokens.FilterRowHeight / 2),
+            Style = NSGlassEffectViewStyle.Regular,
+        };
 
     /// <summary>鼠标入口与键盘点击共用原生单元格的菜单定位，避免按钮另启默认菜单跟踪。</summary>
     private sealed class FilterPopUpButton(CGRect frame) : NSPopUpButton(frame, false)
     {
         /// <summary>将鼠标按下交给同一弹出菜单路径，菜单负责选择、释放与取消。</summary>
         public override void MouseDown(NSEvent nativeEvent) => Cell.PerformClick(Bounds, this);
+    }
+
+    /// <summary>顶栏独立胶囊的玻璃外框：内层按钮左右内缩，空白区仍返回该按钮，保证整枚胶囊可点。</summary>
+    private sealed class FilterGlassView : MacGlassEffectView
+    {
+        /// <summary>先按系统玻璃的内容命中；落空时把胶囊内任意点交给唯一的弹出按钮。</summary>
+        public override NSView? HitTest(CGPoint point)
+        {
+            if (base.HitTest(point) is { } hit) return hit;
+            if (Hidden || !Frame.Contains(point) || ContentView is not { Hidden: false } content) return null;
+            return content.Subviews.Reverse().OfType<NSPopUpButton>().FirstOrDefault(view => !view.Hidden);
+        }
     }
 
     /// <summary>相似聚类开关使用系统标准按钮的按下保持状态，业务侧只读写开关值。</summary>
@@ -568,7 +628,7 @@ public sealed class MacMainWindow : IDisposable
         }
     }
 
-    /// <summary>单胶囊入口沿用原生弹出按钮：以按钮左下角定位菜单，避开选中标记造成的左移。</summary>
+    /// <summary>筛选胶囊入口沿用原生弹出按钮：以按钮左下角定位菜单，避开选中标记造成的左移。</summary>
     private sealed class FilterPopUpCell : NSPopUpButtonCell
     {
         /// <summary>初始化常规尺寸的原生弹出按钮单元格。</summary>
@@ -577,11 +637,11 @@ public sealed class MacMainWindow : IDisposable
         /// <summary>键盘、辅助功能与程序化点击采用同一菜单定位路径。</summary>
         public override void PerformClick(CGRect cellFrame, NSView controlView) => ShowMenu(cellFrame, controlView);
 
-        /// <summary>以按钮左下角定位菜单内容并预留原生菜单外框空间，返回是否选中菜单项。</summary>
+        /// <summary>以胶囊自身宽度为菜单最小宽，在入口下沿外留出原生间隙后弹出。</summary>
         private bool ShowMenu(CGRect cellFrame, NSView controlView)
         {
             var menu = Menu ?? throw new InvalidOperationException("筛选菜单未初始化");
-            menu.MinimumWidth = cellFrame.Width;
+            menu.MinimumWidth = controlView.Superview?.Bounds.Width ?? cellFrame.Width;
             Highlight(true, cellFrame, controlView);
             try
             {
@@ -617,19 +677,19 @@ public sealed class MacMainWindow : IDisposable
             double titlebarHeight = DesignTokens.ShellTitlebarHeight;
             double leadingInset = DesignTokens.ShellFilterLeadingInset;
             double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
-            double toggleWidth = DesignTokens.FilterToggleWidth;
+            var filterBar = _main.FileVM.FilterBar;
 #if PHOTOVIEWER_DINO
             const bool includeSimilarityToggle = true;
+            double toggleWidth = Math.Max(78, FilterTextWidth(_similarityToggle.Title, (double)_similarityToggle.Font.PointSize) + 24);
 #else
             const bool includeSimilarityToggle = false;
+            const double toggleWidth = 0;
 #endif
-            double capsuleWidth = FilmCardGeometry.Width(FilmCardTier.Large);
-            _segmentCountLabel.SizeToFit();
-            double ratingWidth = Math.Ceiling(_ratingWidth + DesignTokens.FilterCountSpacing + (double)_segmentCountLabel.Frame.Width);
+            double ratingWidth = RatingFilterWidth(filterBar.RatingFilterLabel, filterBar.FilteredCount);
             var rowFilter = WideFilterLayout.Compute(true, width, cardWidth, leadingInset, _sortWidth, _orderWidth,
-                ratingWidth, capsuleWidth, includeSimilarityToggle, toggleWidth);
+                ratingWidth, ratingWidth, includeSimilarityToggle, toggleWidth);
             var columnFilter = WideFilterLayout.Compute(false, MainScreenLayout.FileBarContentWidth, cardWidth,
-                leadingInset, _sortWidth, _orderWidth, _ratingWidth, capsuleWidth, includeSimilarityToggle, toggleWidth);
+                leadingInset, _sortWidth, _orderWidth, ratingWidth, cardWidth, includeSimilarityToggle, toggleWidth);
             double filterMain = row ? rowFilter.MainLength : columnFilter.MainLength;
             var zoom = TrafficLightInRoot(NSWindowButton.ZoomButton);
             double windowControlsRight = zoom.IsEmpty ? 0 : (double)zoom.X + (double)zoom.Width;
@@ -692,46 +752,77 @@ public sealed class MacMainWindow : IDisposable
             _filterToggleVisible = includeSimilarityToggle && fileVisible;
             var content = panes.FileContent;
             var controlFrame = Absolute(content, filterFrames.Control);
+            bool rowSegmented = row && !_filterCapsule;
+            _filterGroup.Hidden = !fileVisible || !rowSegmented;
+            _sortGlass.Hidden = _orderGlass.Hidden = _ratingGlass.Hidden = _filterGroup.Hidden;
             _capsuleGlass.Hidden = !fileVisible || !_filterCapsule;
-            _filterGlass.Hidden = !fileVisible || _filterCapsule;
             _capsule.Hidden = _capsuleGlass.Hidden;
-            _filterSegments.Hidden = _filterGlass.Hidden;
+            _capsuleGlass.CornerRadius = (nfloat)(row ? DesignTokens.FilterRowHeight / 2 : DesignTokens.ShellGlassButtonSize / 2);
             if (_filterCapsule)
             {
                 _capsuleGlass.Frame = controlFrame;
                 _capsule.Frame = _capsuleGlass.Bounds;
                 _activeFilterTarget = _capsule;
+                _capsuleCountLabel.Alignment = row ? NSTextAlignment.Right : NSTextAlignment.Left;
+                if (row)
+                {
+                    LayoutFilterEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
+                        new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height),
+                        DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap);
+                }
+                else
+                {
+                    LayoutCapsuleEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
+                        new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height), _capsule.IsFlipped);
+                }
             }
             else
             {
-                _filterGlass.Frame = controlFrame;
-                _filterSegments.Frame = _filterGlass.Bounds;
-                _filterSegments.SetWidth((nfloat)filterFrames.Sort.Width, 0);
-                _filterSegments.SetWidth((nfloat)filterFrames.Order.Width, 1);
-                _filterSegments.SetWidth((nfloat)filterFrames.Rating.Width, 2);
-                _activeFilterTarget = _filterSegments;
+                // 三枚独立胶囊共处一个玻璃容器：容器铺满筛选组与相似开关的联合范围，子胶囊按共享矩形相对排布。
+                bool withToggle = _filterToggleVisible && filterFrames.Toggle.Width > 0;
+                var group = withToggle
+                    ? new LayoutRect(filterFrames.Control.X, filterFrames.Control.Y,
+                        filterFrames.Toggle.MaxX - filterFrames.Control.X, filterFrames.Control.Height)
+                    : filterFrames.Control;
+                _filterGroup.Frame = Absolute(content, group);
+                _filterGroupHost.Frame = _filterGroup.Bounds;
+                ArrangeFilterGlass(_sortGlass, _sortPopup, filterFrames.Sort);
+                ArrangeFilterGlass(_orderGlass, _orderPopup, filterFrames.Order);
+                ArrangeFilterGlass(_ratingGlass, _ratingPopup, filterFrames.Rating);
+                LayoutFilterEntryContent(_ratingLabel, _ratingCountLabel,
+                    new LayoutRect(0, 0, filterFrames.Rating.Width, filterFrames.Rating.Height),
+                    DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap);
+                _activeFilterTarget = _ratingPopup;
             }
-            LayoutFilterEntryContent(_segmentRatingLabel, _segmentCountLabel, filterFrames.Rating);
-            LayoutCapsuleEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
-                new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height), _capsule.IsFlipped);
 #if PHOTOVIEWER_DINO
             _similarityToggle.Hidden = _similarityGlass.Hidden = !_filterToggleVisible;
             if (_filterToggleVisible)
             {
-                _similarityGlass.Frame = Absolute(content, filterFrames.Toggle);
+                _similarityGlass.CornerRadius = (nfloat)(row ? DesignTokens.FilterRowHeight / 2 : DesignTokens.ShellGlassButtonSize / 2);
+                if (rowSegmented)
+                {
+                    if (!ReferenceEquals(_similarityGlass.Superview, _filterGroupHost)) _filterGroupHost.AddSubview(_similarityGlass);
+                    _similarityGlass.Frame = new CGRect(filterFrames.Toggle.X - filterFrames.Control.X, 0,
+                        filterFrames.Toggle.Width, filterFrames.Toggle.Height);
+                }
+                else
+                {
+                    if (!ReferenceEquals(_similarityGlass.Superview, _filePane)) _filePane.AddSubview(_similarityGlass);
+                    _similarityGlass.Frame = Absolute(content, filterFrames.Toggle);
+                }
                 _similarityToggle.Frame = _similarityGlass.Bounds;
             }
-            _filterUnion = new LayoutRect(content.X + filterFrames.Control.X, 0,
-                (_filterToggleVisible ? filterFrames.Toggle.MaxX : filterFrames.Control.MaxX) - filterFrames.Control.X,
-                titlebarHeight);
+            double filterUnionRight = _filterToggleVisible ? filterFrames.Toggle.MaxX : filterFrames.Control.MaxX;
 #else
-            _filterUnion = new LayoutRect(content.X + filterFrames.Control.X, 0, filterFrames.Control.Width, titlebarHeight);
+            double filterUnionRight = filterFrames.Control.MaxX;
 #endif
+            _filterUnion = new LayoutRect(content.X + filterFrames.Control.X, 0,
+                filterUnionRight - filterFrames.Control.X, titlebarHeight);
             // 列布局胶片列表纵贯全高并从筛选组下方滚过：筛选组作为浮层保持在列表之上。
-            foreach (var overlay in new NSView[] { _filterGlass, _capsuleGlass })
-                _filePane.AddSubview(overlay, NSWindowOrderingMode.Above, null);
+            _filePane.AddSubview(_filterGroup, NSWindowOrderingMode.Above, null);
+            _filePane.AddSubview(_capsuleGlass, NSWindowOrderingMode.Above, null);
 #if PHOTOVIEWER_DINO
-            _filePane.AddSubview(_similarityGlass, NSWindowOrderingMode.Above, null);
+            if (!rowSegmented) _filePane.AddSubview(_similarityGlass, NSWindowOrderingMode.Above, null);
 #endif
 
             _busyPill.Frame = new CGRect(
@@ -828,24 +919,21 @@ public sealed class MacMainWindow : IDisposable
     private static CGRect Absolute(LayoutRect content, LayoutRect rect)
         => new(content.X + rect.X, content.Y + rect.Y, rect.Width, rect.Height);
 
-    /// <summary>筛选段矩形相对控件左上角，叠加控件原点后才是内容区坐标。</summary>
-    private static LayoutRect Offset(LayoutRect control, LayoutRect segment)
-        => new(control.X + segment.X, control.Y + segment.Y, segment.Width, segment.Height);
-
-    /// <summary>FILTER-04：顶栏星级段单行左右布局——条件在左并使用剩余宽度尾部截断，张数在右完整保留。</summary>
-    private static void LayoutFilterEntryContent(NSTextField label, NSTextField count, LayoutRect frame)
+    /// <summary>FILTER-04：顶栏星级弹出按钮单行左右布局——条件在左并使用剩余宽度尾部截断，张数在右、箭头之前完整保留。</summary>
+    private static void LayoutFilterEntryContent(NSTextField label, NSTextField count, LayoutRect frame, double trailing = DesignTokens.DropdownPaddingLeft)
     {
         double leading = DesignTokens.DropdownPaddingLeft;
-        double trailing = DesignTokens.DropdownPaddingLeft;
         count.SizeToFit();
-        double countWidth = (double)count.Frame.Width;
+        // 文字按 NSString 实测宽排版，再补回原生文本框左右各 2 点内边距；胶囊总宽仍取实测文字公式。
+        double countWidth = FilterTextWidth(count.StringValue, (double)count.Font.PointSize) + FilterTextInset * 2;
         double countHeight = (double)count.Frame.Height;
-        double countX = frame.MaxX - trailing - countWidth;
+        double countX = frame.MaxX - trailing + FilterTextInset - countWidth;
         count.Frame = new CGRect(countX, frame.Y + (frame.Height - countHeight) / 2, countWidth, countHeight);
         label.SizeToFit();
         double labelHeight = (double)label.Frame.Height;
-        double labelX = frame.X + leading;
-        double labelWidth = Math.Max(0, countX - DesignTokens.FilterCountSpacing - labelX);
+        double labelX = frame.X + leading - FilterTextInset;
+        double labelWidth = FilterTextWidth(label.StringValue, (double)label.Font.PointSize) + FilterTextInset * 2;
+        labelWidth = Math.Max(0, Math.Min(labelWidth, countX - labelX));
         label.Frame = new CGRect(labelX, frame.Y + (frame.Height - labelHeight) / 2, labelWidth, labelHeight);
     }
 
@@ -873,79 +961,88 @@ public sealed class MacMainWindow : IDisposable
         count.Frame = new CGRect(x, countY, available, countHeight);
     }
 
-    /// <summary>筛选段的自然宽：逐项选中后让原生控件按自身文本与箭头测宽，取最大值。</summary>
-    private static double NaturalFilterWidth(NSPopUpButton popup)
+    /// <summary>把独立胶囊放进容器：内层按钮左右各留内缩，让原生标题与下拉箭头在 28 高胶囊里视觉居中。</summary>
+    private static void ArrangeFilterGlass(MacGlassEffectView glass, NSPopUpButton popup, LayoutRect frame)
     {
-        int selected = (int)popup.IndexOfSelectedItem;
-        double width = 0;
-        int items = popup.Menu?.Items.Length ?? 0;
-        for (int index = 0; index < items; index++)
+        glass.Frame = new CGRect(frame.X, frame.Y, frame.Width, frame.Height);
+        if (glass.ContentView is { } host)
         {
-            popup.SelectItem(index);
-            popup.SizeToFit();
-            width = Math.Max(width, (double)popup.Frame.Width);
+            host.Frame = new CGRect(0, 0, frame.Width, frame.Height);
+            popup.Frame = new CGRect((nfloat)FilterPopupInsetX, 0, (nfloat)Math.Max(0, frame.Width - FilterPopupInsetX - FilterPopupRightInset), (nfloat)frame.Height);
         }
-        if (selected >= 0) popup.SelectItem(selected);
-        return Math.Ceiling(width);
     }
 
-    /// <summary>FILTER-03：星级段在多选时的标题，与共享 RatingFilterLabel 的文案一致。</summary>
-    private const string RatingMultiSelectTitle = "多选";
+    /// <summary>
+    /// FILTER-07：以当前 13 点系统字体实测文字宽度，得到自然紧凑的胶囊宽。
+    /// 左右分别预留 12 点文字内边距与 26 点原生下拉箭头区。
+    /// </summary>
+    private static double FilterButtonWidth(IEnumerable<string> titles)
+        => Math.Max(FilterButtonMinWidth, titles.Select(title => FilterTextWidth(title, DesignTokens.DropdownFontSize)).DefaultIfEmpty(0).Max()
+            + FilterButtonTextPadding + FilterButtonArrowSpace);
+
+    /// <summary>FILTER-04：星级胶囊按当前条件与当前张数自然增宽，条件与张数之间留共享计数间距。</summary>
+    private static double RatingFilterWidth(string label, int count)
+        => FilterTextWidth(label, DesignTokens.DropdownFontSize) + DesignTokens.FilterCountSpacing
+            + FilterTextWidth($"{count}张", DesignTokens.FilterCountFontSize)
+            + FilterButtonTextPadding + FilterButtonArrowSpace;
+
+    /// <summary>用系统字体实测单行文字宽并向上取整，不经过原生控件 SizeToFit 的外框膨胀。</summary>
+    private static double FilterTextWidth(string text, double fontSize)
+    {
+        var font = NSFont.SystemFontOfSize((nfloat)fontSize) ?? throw new InvalidOperationException("系统字体不可用");
+        using var value = new NSString(text);
+        var attributes = new NSStringAttributes { Font = font };
+        return Math.Ceiling((double)value.StringSize(attributes).Width);
+    }
+
+    /// <summary>筛选文字左内边距。</summary>
+    private const double FilterButtonTextPadding = 12;
+    /// <summary>原生文本框在实际文字宽左右各占的绘制内边距。</summary>
+    internal const double FilterTextInset = 2;
+    /// <summary>独立胶囊右侧为原生下拉箭头预留的宽度。</summary>
+    private const double FilterButtonArrowSpace = 26;
+    /// <summary>排序/方向胶囊的最小自然宽。</summary>
+    private const double FilterButtonMinWidth = 68;
+    /// <summary>独立胶囊内弹出按钮相对玻璃左缘的内缩。</summary>
+    private const double FilterPopupInsetX = 6;
+    /// <summary>独立胶囊内弹出按钮相对玻璃右缘的内缩。</summary>
+    private const double FilterPopupRightInset = 4;
     /// <summary>筛选菜单与入口之间的垂直间隙。</summary>
     private const double FilterMenuAnchorGap = 8;
 
-    /// <summary>以原生弹出按钮测量筛选段标题的自然宽，取全部候选标题（含多选标题）的最大值。</summary>
-    private static double MeasureFilterWidth(string[] titles) => NaturalFilterWidth(Popup(titles));
-
-    /// <summary>FILTER-04/08：第三段与单胶囊左条件右张数；完整条件与张数作为控件无障碍值。</summary>
-    private void SyncFilterSegments()
+    /// <summary>FILTER-04/08：三枚独立胶囊标题、单胶囊条件与张数，以及各自无障碍名称和值。</summary>
+    private void SyncFilterEntry()
     {
         var filter = _main.FileVM.FilterBar;
         int sortIndex = filter.SortModes.FindIndex(item => (SortMode)item.Value == filter.SortMode);
         int orderIndex = filter.SortOrders.FindIndex(item => (SortOrder)item.Value == filter.SortOrder);
-        _filterSegments.SetLabel(sortIndex >= 0 ? filter.SortModes[sortIndex].DisplayName : string.Empty, 0);
-        _filterSegments.SetLabel(orderIndex >= 0 ? filter.SortOrders[orderIndex].DisplayName : string.Empty, 1);
-        _filterSegments.SetLabel(string.Empty, 2);
-        _segmentRatingLabel.StringValue = filter.RatingFilterLabel;
+        string sortTitle = sortIndex >= 0 ? filter.SortModes[sortIndex].DisplayName : string.Empty;
+        string orderTitle = orderIndex >= 0 ? filter.SortOrders[orderIndex].DisplayName : string.Empty;
+        SetFilterPopupTitle(_sortPopup, sortTitle);
+        SetFilterPopupTitle(_orderPopup, orderTitle);
+        SetFilterPopupTitle(_ratingPopup, string.Empty);
+        _ratingLabel.StringValue = filter.RatingFilterLabel;
         _capsuleRatingLabel.StringValue = filter.RatingFilterLabel;
         string count = $"{filter.FilteredCount}张";
-        _segmentCountLabel.StringValue = count;
+        _ratingCountLabel.StringValue = count;
         _capsuleCountLabel.StringValue = count;
-        _segmentCountLabel.SizeToFit();
-        _capsuleCountLabel.SizeToFit();
-        ((NSView)_filterSegments).AccessibilityValue = new NSString($"{filter.RatingFilterSelectionText}，{count}");
+        ((NSView)_sortPopup).AccessibilityLabel = new NSString("排序方式");
+        ((NSView)_sortPopup).AccessibilityValue = new NSString(sortTitle);
+        ((NSView)_orderPopup).AccessibilityLabel = new NSString("排序方向");
+        ((NSView)_orderPopup).AccessibilityValue = new NSString(orderTitle);
+        ((NSView)_ratingPopup).AccessibilityLabel = new NSString("星级筛选");
+        ((NSView)_ratingPopup).AccessibilityValue = new NSString($"{filter.RatingFilterSelectionText}，{count}");
+        ((NSView)_capsule).AccessibilityLabel = new NSString("筛选");
         ((NSView)_capsule).AccessibilityValue = new NSString(
-            $"排序方式：{_filterSegments.GetLabel(0)}，排序方向：{_filterSegments.GetLabel(1)}，星级筛选：{filter.RatingFilterSelectionText}，{count}");
+            $"排序方式：{sortTitle}，排序方向：{orderTitle}，星级筛选：{filter.RatingFilterSelectionText}，{count}");
     }
 
-    /// <summary>由连续控件的段动作打开对应原生菜单，菜单贴在入口正下方并与入口左边缘对齐。</summary>
-    internal void OpenFilterSegmentMenu(nint segment)
+    /// <summary>弹出按钮的标题来自单元格 MenuItem，菜单本身只保留真实选项。</summary>
+    private static void SetFilterPopupTitle(NSPopUpButton popup, string title)
     {
-        if (_filterCapsule || segment < 0 || segment > 2) return;
-        var (menu, rect) = segment switch
-        {
-            0 => (_sortMenu, _filterFrames.Sort),
-            1 => (_orderMenu, _filterFrames.Order),
-            _ => (_ratingMenu, _filterFrames.Rating),
-        };
-        try
-        {
-            ShowFilterMenu(menu, rect);
-        }
-        finally
-        {
-            _filterSegments.SelectedSegment = -1;
-        }
-    }
-
-    /// <summary>以入口宽为菜单最小宽，在入口下沿外留出原生间隙后弹出。</summary>
-    private void ShowFilterMenu(NSMenu menu, LayoutRect anchor)
-    {
-        menu.MinimumWidth = (nfloat)anchor.Width;
-        double y = _filterSegments.IsFlipped
-            ? anchor.Y + anchor.Height + FilterMenuAnchorGap
-            : anchor.Y - FilterMenuAnchorGap;
-        menu.PopUpMenu(null, new CGPoint(anchor.X, y), _filterSegments);
+        if (popup.Cell is not FilterPopUpCell { MenuItem: { } item }) return;
+        item.Title = title;
+        popup.NeedsDisplay = true;
     }
 
     /// <summary>三段与单胶囊共用的四份菜单：三段各一组，单胶囊把三组合成一个下拉。</summary>
@@ -966,9 +1063,7 @@ public sealed class MacMainWindow : IDisposable
         AddRatingOptions(rating);
 
         var capsule = FilterMenu("筛选");
-        // 第一项只保留原生下拉占位，可见条件与张数由入口内的文字层绘制。
-        capsule.AddItem(new NSMenuItem(string.Empty, (_, _) => { }));
-        capsule.AddItem(NSMenuItem.SeparatorItem);
+        // 单胶囊用 MenuItem 提供空标题；菜单从第一项起就是真实分组，没有占位项和前导分隔线。
         AddSortOptions(capsule);
         capsule.AddItem(NSMenuItem.SeparatorItem);
         AddOrderOptions(capsule);
@@ -1039,6 +1134,11 @@ public sealed class MacMainWindow : IDisposable
     /// <summary>菜单展开前同步勾选与星级条件张数；不重建条目，避免菜单跟踪期间换掉正在派发的项。</summary>
     private void UpdateFilterMenuStates()
     {
+        // 系统可能把下拉按钮的首项标成隐藏；这里恢复全部真实选项，菜单不含占位项。
+        UnhideFilterMenuItems(_sortMenu);
+        UnhideFilterMenuItems(_orderMenu);
+        UnhideFilterMenuItems(_ratingMenu);
+        UnhideFilterMenuItems(_capsuleMenu);
         foreach (var (item, isChecked) in _filterChecks)
             item.State = isChecked() ? NSCellStateValue.On : NSCellStateValue.Off;
         // FILTER-04：星级条件末尾只呈现数字张数；星级未就绪时原生菜单留空，就绪后 0 也照常显示。
@@ -1051,6 +1151,12 @@ public sealed class MacMainWindow : IDisposable
         }
     }
 
+    /// <summary>恢复菜单全部真实选项的可见性。</summary>
+    private static void UnhideFilterMenuItems(NSMenu menu)
+    {
+        foreach (var item in menu.Items) item.Hidden = false;
+    }
+
     /// <summary>筛选菜单共用的展开前同步委托。</summary>
     private sealed class FilterMenuDelegate(MacMainWindow owner) : NSMenuDelegate
     {
@@ -1061,8 +1167,9 @@ public sealed class MacMainWindow : IDisposable
     private void ApplyFilterSelection(int tag)
     {
         if (_filterActions.TryGetValue(tag, out var action)) action();
-        SyncFilterSegments();
+        SyncFilterEntry();
         UpdateFilterMenuStates();
+        Layout();
     }
 
     /// <summary>筛选菜单的原生 target：菜单项动作按序号回到主窗口业务回调。</summary>
@@ -1463,12 +1570,13 @@ public sealed class MacMainWindow : IDisposable
     {
         if (_disposed) return;
         var filter = _main.FileVM.FilterBar;
-        SyncFilterSegments();
+        SyncFilterEntry();
         UpdateFilterMenuStates();
 #if PHOTOVIEWER_DINO
         _similarityToggle.IsOn = filter.IsSimilarityPanelOpen;
 #endif
-        if (args.PropertyName is nameof(FilterBarViewModel.IsSimilarityPanelOpen) or nameof(FilterBarViewModel.FilteredCount)) Layout();
+        if (args.PropertyName is nameof(FilterBarViewModel.IsSimilarityPanelOpen) or nameof(FilterBarViewModel.FilteredCount)
+            or nameof(FilterBarViewModel.RatingFilterLabel)) Layout();
     });
 #if PHOTOVIEWER_DINO
     /// <summary>项目数与停靠区内容变化时重算行布局面板宽度。</summary>

@@ -458,28 +458,43 @@ const CHECKS = [
     },
     {
         id: "FILTER-01",
-        title: "宽形态三段 1:1:1 / 96 双行单胶囊、入口计数与 AI 开关独立",
+        title: "宽形态三枚 28 高自然宽按钮 / 96 双行单胶囊、入口计数与 AI 开关独立",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
-            const button = t("shell.glass.button.size");
-            const preferred = t("filter.segment.preferredWidth");
+            const rowHeight = t("filter.row.height");
+            const gap = t("shell.glass.group.gap");
 
             app.updateSettings({ layoutMode: "row" });
             await h.tick(120);
             const row = app.state.layout.filter;
-            h.assert(row.kind === "segments", `行布局未使用三段合体：${row.kind}`);
-            h.assert(row.control.h === button, `三段合体高 ${row.control.h}`);
-            h.assert(row.control.w === 3 * preferred,
-                `三段合体自然宽 ${row.control.w} ≠ ${3 * preferred}`);
-            for (const name of ["sort", "order", "rating"]) {
-                h.assert(row.controls[name].w === preferred, `${name} 段宽 ${row.controls[name].w} ≠ ${preferred}`);
-            }
+            h.assert(row.kind === "segments", `行布局未使用三枚独立按钮：${row.kind}`);
+            h.assert(row.control.h === rowHeight, `筛选按钮高 ${row.control.h}`);
+            const widths = [row.controls.sort.w, row.controls.order.w, row.controls.rating.w];
+            h.assert(new Set(widths).size > 1, `三枚按钮仍被拉伸为等宽：${widths.join("/")}`);
+            h.assert(row.control.w === widths[0] + widths[1] + widths[2] + gap * 2,
+                `按钮组自然宽 ${row.control.w} ≠ ${widths.join("+")}+${gap * 2}`);
             const segments = h.domAll(".pv-popup.is-segment");
-            h.assert(segments.length === 3 && segments.every((node) => !node.hidden), "行布局没有三段可见入口");
-            h.assert(h.dom(".pv-filter-entry").hidden, "三段模式下仍显示单胶囊按钮");
-            h.assert(Math.abs(h.dom(".pv-filter-capsule").getBoundingClientRect().width - row.control.w) <= 1,
-                "玻璃胶囊宽与三段组合宽不一致");
+            h.assert(segments.length === 3 && segments.every((node) => !node.hidden), "行布局没有三枚可见入口");
+            h.assert(h.dom(".pv-filter-entry").hidden, "三枚按钮模式下仍显示单胶囊按钮");
+            h.assert(h.dom(".pv-filter-capsule").hidden, "三枚按钮模式仍绘制共享玻璃胶囊");
+            const names = ["sort", "order", "rating"];
+            segments.forEach((node, index) => {
+                const style = getComputedStyle(node);
+                const rect = node.getBoundingClientRect();
+                h.assert(Math.abs(rect.width - widths[index]) <= 1 && Math.abs(rect.height - rowHeight) <= 1,
+                    `${names[index]} 按钮 DOM ${rect.width}×${rect.height}`);
+                h.assert(style.borderTopLeftRadius === `${rowHeight / 2}px`,
+                    `${names[index]} 圆角 ${style.borderTopLeftRadius}`);
+                h.assert(style.backdropFilter !== "none", `${names[index]} 缺少玻璃材质`);
+                const chevron = node.querySelector(".pv-popup-chevron");
+                h.assert(chevron !== null && getComputedStyle(chevron).display === "block",
+                    `${names[index]} 缺少右侧下拉箭头`);
+                if (index > 0) {
+                    h.assert(Math.abs(rect.left - segments[index - 1].getBoundingClientRect().right - gap) <= 1,
+                        `${names[index]} 与前一枚按钮间距不是 ${gap}`);
+                }
+            });
             const ratingSegment = h.dom('.pv-popup.is-segment[data-group="rating"]');
             const ratingLabel = ratingSegment.querySelector(".pv-popup-label");
             const ratingCount = ratingSegment.querySelector(".pv-popup-count");
@@ -497,12 +512,35 @@ const CHECKS = [
             if (app.capabilities.similarity) {
                 h.assert(toggle !== null, "AI 版缺少相似聚类开关");
                 h.assert(toggle.getAttribute("role") === "switch", "相似聚类开关缺少 switch 语义");
-                h.assert(row.toggle && row.toggle.w === t("filter.toggle.width") && row.toggle.h === button,
-                    "相似聚类开关不是独立 90×44");
+                h.assert(row.toggle && row.toggle.w === t("filter.toggle.width") && row.toggle.h === rowHeight,
+                    "行布局相似聚类开关不是独立 90×28");
+                h.assert(getComputedStyle(toggle).borderTopLeftRadius === `${rowHeight / 2}px`,
+                    `行布局相似聚类开关圆角 ${getComputedStyle(toggle).borderTopLeftRadius}`);
             } else {
                 h.assert(toggle === null, "标准版仍创建相似聚类开关");
                 h.assert(row.toggle === null, "标准版仍留相似开关几何");
             }
+
+            // FILTER-07：极端窄宽回退 28 高单行胶囊，条件 + 张数 + 下拉箭头同排。
+            shell.setWindowSize(360, 800);
+            await h.tick(100);
+            const fallback = app.state.layout.filter;
+            h.assert(fallback.kind === "capsule", `窄宽未回退单行胶囊：${fallback.kind}`);
+            h.assert(fallback.entry.h === rowHeight, `窄宽回退胶囊高 ${fallback.entry.h}`);
+            h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "窄宽回退下三枚按钮仍可见");
+            const fallbackEntry = h.dom(".pv-filter-entry");
+            h.assert(Math.round(fallbackEntry.getBoundingClientRect().height) === rowHeight,
+                `窄宽回退胶囊 DOM 高 ${fallbackEntry.getBoundingClientRect().height}`);
+            h.assert(getComputedStyle(fallbackEntry.querySelector(".pv-filter-stack")).flexDirection === "row",
+                "窄宽回退胶囊不是单行布局");
+            h.assert(getComputedStyle(fallbackEntry.querySelector(".pv-filter-count")).display !== "none",
+                "窄宽回退胶囊缺少张数");
+            h.assert(getComputedStyle(fallbackEntry.querySelector(".pv-filter-chevron")).display === "block",
+                "窄宽回退胶囊缺少下拉箭头");
+            h.assert(getComputedStyle(h.dom(".pv-filter-capsule")).borderTopLeftRadius === `${rowHeight / 2}px`,
+                `窄宽回退胶囊衬底圆角 ${getComputedStyle(h.dom(".pv-filter-capsule")).borderTopLeftRadius}`);
+            shell.setWindowSize(1200, 850);
+            await h.tick(100);
 
             app.updateSettings({ layoutMode: "col" });
             await h.tick(120);
@@ -510,7 +548,7 @@ const CHECKS = [
             h.assert(col.kind === "capsule", `96 宽列布局未回退单胶囊：${col.kind}`);
             h.assert(col.composite.w === t("film.card.width"), `列胶囊宽 ${col.composite.w}`);
             h.assert(col.entry !== null && col.entry.w === t("film.card.width"), "单胶囊入口宽不是 96");
-            h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "单胶囊下三段仍可见");
+            h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "单胶囊下三枚按钮仍可见");
             const entry = h.dom(".pv-filter-entry");
             h.assert(!entry.hidden, "单胶囊入口未显示");
             const entryRect = entry.getBoundingClientRect();
@@ -752,7 +790,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-08",
-        title: "筛选胶囊 / 三段外观与弹层：按钮材质、胶囊形状态层、贴入口下方居中、当前项画勾",
+        title: "筛选胶囊 / 三枚按钮外观与弹层：按钮材质、胶囊形状态层、贴入口下方居中、当前项画勾",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -856,28 +894,47 @@ const CHECKS = [
             app.updateSettings({ layoutMode: "row" });
             await h.tick(120);
             const row = app.state.layout.filter;
-            h.assert(row.kind === "segments", "行布局没有三段合体");
+            const rowHeight = t("filter.row.height");
+            h.assert(row.kind === "segments", "行布局没有三枚独立按钮");
             const sortButton = h.dom('.pv-popup.is-segment[data-group="sort"]');
             const sortRect = sortButton.getBoundingClientRect();
-            h.assert(Math.abs(sortRect.width - row.controls.sort.w) <= 1 && Math.abs(sortRect.height - 44) <= 1,
-                `排序段 DOM ${sortRect.width}×${sortRect.height}`);
+            h.assert(Math.abs(sortRect.width - row.controls.sort.w) <= 1 && Math.abs(sortRect.height - rowHeight) <= 1,
+                `排序按钮 DOM ${sortRect.width}×${sortRect.height}`);
+            const orderButton = h.dom('.pv-popup.is-segment[data-group="order"]');
+            const orderSegmentRect = orderButton.getBoundingClientRect();
+            h.assert(Math.abs(orderSegmentRect.left - sortRect.right - t("shell.glass.group.gap")) <= 1,
+                `按钮间距 ${orderSegmentRect.left - sortRect.right} ≠ ${t("shell.glass.group.gap")}`);
+            h.assert(getComputedStyle(sortButton).backgroundColor !== "rgba(0, 0, 0, 0)", "排序按钮缺少按钮材质");
+            h.assert(getComputedStyle(sortButton).backdropFilter !== "none", "排序按钮缺少玻璃材质");
+            h.assert(getComputedStyle(sortButton, "::before").content === "none"
+                && getComputedStyle(orderButton, "::before").content === "none", "按钮之间仍画段间分隔线");
+            h.assert(colorMatches(getComputedStyle(orderButton).color, t("color.text.primary")), "按钮文字色不是主文字色");
+            for (const button of [sortButton, orderButton]) {
+                const chevron = button.querySelector(".pv-popup-chevron");
+                h.assert(chevron !== null && getComputedStyle(chevron).display === "block",
+                    `${button.dataset.group} 按钮缺少右侧下拉箭头`);
+                h.assert(getComputedStyle(chevron).fontSize === `${t("dropdown.chevron.size")}px`,
+                    `${button.dataset.group} 下拉箭头尺寸 ${getComputedStyle(chevron).fontSize}`);
+                h.assert(colorMatches(getComputedStyle(chevron).color, t("color.dropdown.chevron")),
+                    `${button.dataset.group} 下拉箭头颜色 ${getComputedStyle(chevron).color}`);
+            }
             const ratingButton = h.dom('.pv-popup.is-segment[data-group="rating"]');
+            const ratingChevron = ratingButton.querySelector(".pv-popup-chevron");
+            h.assert(ratingChevron !== null && getComputedStyle(ratingChevron).display === "block",
+                "星级按钮缺少右侧下拉箭头");
             const ratingCount = getComputedStyle(ratingButton.querySelector(".pv-popup-count"));
-            h.assert(ratingCount.fontSize === `${t("filter.count.fontSize")}px`, `星级段张数字号 ${ratingCount.fontSize}`);
-            h.assert(colorMatches(ratingCount.color, t("color.text.secondary")), `星级段张数颜色 ${ratingCount.color}`);
+            h.assert(ratingCount.fontSize === `${t("filter.count.fontSize")}px`, `星级按钮张数字号 ${ratingCount.fontSize}`);
+            h.assert(colorMatches(ratingCount.color, t("color.text.secondary")), `星级按钮张数颜色 ${ratingCount.color}`);
             h.assert(parseFloat(ratingCount.marginLeft) === t("filter.count.spacing"),
-                `星级段条件与张数间距 ${ratingCount.marginLeft}`);
-            h.assert(ratingButton.querySelector(".pv-filter-chevron") === null, "顶栏星级段出现下拉尖");
+                `星级按钮条件与张数间距 ${ratingCount.marginLeft}`);
             const ratingAria = ratingButton.getAttribute("aria-label");
             h.assert(ratingAria.includes(ratingFilterLabel(app.state.ratingFilters))
-                && ratingAria.includes(`${app.state.count}张`), `星级段读屏名称 ${ratingAria}`);
-            h.assert(getComputedStyle(sortButton).backgroundColor === "rgba(0, 0, 0, 0)", "排序段自带底色");
-            h.assert(getComputedStyle(sortButton, "::before").content === "none", "首段不应有段间分隔线");
-            const orderButton = h.dom('.pv-popup.is-segment[data-group="order"]');
-            const orderDivider = getComputedStyle(orderButton, "::before");
-            h.assert(orderDivider.width === "1px" && colorMatches(orderDivider.backgroundColor, t("color.dropdown.border")),
-                `段间分隔线 ${orderDivider.width}/${orderDivider.backgroundColor}`);
-            h.assert(colorMatches(getComputedStyle(orderButton).color, t("color.text.primary")), "段文字色不是主文字色");
+                && ratingAria.includes(`${app.state.count}张`), `星级按钮读屏名称 ${ratingAria}`);
+            if (row.toggle) {
+                const toggle = h.dom(".pv-filter-toggle");
+                h.assert(Math.round(toggle.getBoundingClientRect().height) === rowHeight,
+                    `行布局相似聚类开关高 ${toggle.getBoundingClientRect().height}`);
+            }
 
             h.click(orderButton);
             await h.tick(40);
@@ -2598,7 +2655,7 @@ const CHECKS = [
             await h.tick(100);
             const row = app.state.layout;
             h.assert(row.layoutMode === "row", "700×850 未取行布局");
-            const filterBand = t("shell.glass.button.size") + 2 * t("filter.margin");
+            const filterBand = t("filter.row.height") + 2 * t("filter.margin");
             h.assert(row.panes.filePane.h === filterBand + t("film.band.height"), `行布局文件栏高 ${row.panes.filePane.h}`);
             h.assert(row.film.scroll.y === filterBand, `行布局胶片带 y ${row.film.scroll.y}`);
             h.assert(row.panes.fitRect.y === filterBand + t("film.band.height") + 1, "行布局适应区未从胶片带下缘开始");
@@ -3176,7 +3233,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-07@mac",
-        title: "mac 配置档：列布局 42 让位、行三段 / 列单胶囊，其余与默认档一致",
+        title: "mac 配置档：列布局 42 让位、行三枚按钮 / 列单胶囊，其余与默认档一致",
         async run(shell, h) {
             const { app } = shell;
             if (shell.t.profile !== "mac") return;
@@ -3208,18 +3265,23 @@ const CHECKS = [
             app.setLayoutModeOverride("row");
             await h.tick(120);
             const rowLayout = app.state.layout;
-            h.assert(rowLayout.filter.kind === "segments", "mac 行布局三段缺失");
-            h.assert(rowLayout.filter.bar.h === 64, `mac 行筛选带高 ${rowLayout.filter.bar.h}`);
-            h.assert(rowLayout.film.scroll.y === 64, `mac 行胶片带 y ${rowLayout.film.scroll.y}`);
-            h.assert(rowLayout.filter.toggle.h === 44, "mac 行 AI 开关不是 44 高");
+            const rowHeight = t("filter.row.height");
+            h.assert(rowLayout.filter.kind === "segments", "mac 行布局三枚按钮缺失");
+            h.assert(rowLayout.filter.bar.h === rowHeight + 2 * t("filter.margin"),
+                `mac 行筛选带高 ${rowLayout.filter.bar.h}`);
+            h.assert(rowLayout.film.scroll.y === rowLayout.filter.bar.h,
+                `mac 行胶片带 y ${rowLayout.film.scroll.y}`);
+            h.assert(rowLayout.filter.toggle.h === rowHeight, "mac 行 AI 开关不是 28 高");
             const sort = h.domAll(".pv-popup.is-segment")[0];
             const sortRect = sort.getBoundingClientRect();
-            h.assert(Math.round(sortRect.width) === 120 && Math.round(sortRect.height) === 44,
+            h.assert(Math.round(sortRect.width) === rowLayout.filter.controls.sort.w
+                && Math.round(sortRect.height) === rowHeight,
                 `mac 排序控件 DOM ${sortRect.width}×${sortRect.height}`);
-            h.assert(rowLayout.filter.controls.sort.w === t("filter.segment.preferredWidth")
-                && rowLayout.filter.controls.order.w === t("filter.segment.preferredWidth")
-                && rowLayout.filter.controls.rating.w === t("filter.segment.preferredWidth"),
-                "mac 行三段不是 1:1:1 建议宽");
+            h.assert(new Set([
+                rowLayout.filter.controls.sort.w,
+                rowLayout.filter.controls.order.w,
+                rowLayout.filter.controls.rating.w,
+            ]).size > 1, "mac 行三枚按钮仍为等宽拉伸");
             h.assert(Math.abs((sortRect.left - windowRect.left) - rowLayout.filter.controls.sort.x) <= 1,
                 `mac 排序控件 DOM x ${sortRect.left - windowRect.left} ≠ 布局 ${rowLayout.filter.controls.sort.x}`);
 
@@ -3227,9 +3289,13 @@ const CHECKS = [
             await h.tick(100);
             h.assert(app.state.layout.filter.kind === "capsule", "mac 窄宽度未回退单胶囊");
             const fallback = h.dom(".pv-filter-entry");
-            h.assert(!fallback.hidden && Math.round(fallback.getBoundingClientRect().width) === 96,
-                `mac 行单胶囊 DOM ${fallback.getBoundingClientRect().width}`);
-            h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "mac 单胶囊下三段仍可见");
+            h.assert(!fallback.hidden && Math.round(fallback.getBoundingClientRect().height) === rowHeight,
+                `mac 行单胶囊 DOM 高 ${fallback.getBoundingClientRect().height}`);
+            h.assert(Math.round(fallback.getBoundingClientRect().width)
+                === Math.round(app.state.layout.filter.entry.w), "mac 行单胶囊宽不是内容自适应");
+            h.assert(getComputedStyle(fallback.querySelector(".pv-filter-stack")).flexDirection === "row",
+                "mac 行单胶囊不是单行布局");
+            h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "mac 单胶囊下三枚按钮仍可见");
         },
     },
     {

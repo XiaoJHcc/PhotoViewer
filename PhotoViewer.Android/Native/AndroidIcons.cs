@@ -55,6 +55,7 @@ internal static class AndroidIcons
         PhotoMenuItemId.OpenFolder => OpenFolder,
         PhotoMenuItemId.Share => Glyph(IconCatalog.MenuShare),
         PhotoMenuItemId.Filmstrip => Glyph(IconCatalog.MenuFilmstrip),
+        PhotoMenuItemId.Similarity => Glyph(IconCatalog.MenuSimilarity),
         PhotoMenuItemId.Analysis => Glyph(IconCatalog.CommandAnalysis),
         PhotoMenuItemId.ControlBar => Glyph(IconCatalog.MenuControl),
         PhotoMenuItemId.Exif => Glyph(IconCatalog.MenuExif),

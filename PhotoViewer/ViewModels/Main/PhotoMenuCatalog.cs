@@ -14,6 +14,8 @@ public enum PhotoMenuItemId
     Share,
     /// <summary>胶片栏显隐（勾选）。</summary>
     Filmstrip,
+    /// <summary>相似聚类面板显隐（勾选；仅移动端宽形态 AI 版，位于胶片栏下一行）。</summary>
+    Similarity,
     /// <summary>分析栏显隐（勾选）。</summary>
     Analysis,
     /// <summary>控制栏显隐（勾选）。</summary>
@@ -35,13 +37,15 @@ public enum PhotoMenuItemId
 /// <param name="ControlVisible">控制栏是否可见。</param>
 /// <param name="Enhanced">雾天增强是否开启。</param>
 /// <param name="ExifVisible">手机形态 EXIF 开关是否打开（只在含 EXIF 项时有意义）。</param>
+/// <param name="SimilarityVisible">移动端宽形态 AI 版相似聚类开关是否打开（只在含相似聚类项时有意义）。</param>
 public readonly record struct PhotoMenuState(
     bool HasPhoto,
     bool FilmVisible,
     bool AnalysisVisible,
     bool ControlVisible,
     bool Enhanced,
-    bool ExifVisible = false);
+    bool ExifVisible = false,
+    bool SimilarityVisible = false);
 
 /// <summary>主图菜单的一项：固定文案、分组序号、勾选与可用性。</summary>
 /// <param name="Id">命令标识。</param>
@@ -204,18 +208,21 @@ public static class PhotoMenuCatalog
     /// <param name="includeOpenFile">是否包含「打开文件…」（桌面为 true，触屏为 false）。</param>
     /// <param name="includeExif">是否包含 EXIF 开关（只有手机形态为 true）。</param>
     /// <param name="includeShare">是否包含「分享」（仅移动端为 true，位于打开文件夹下方）。</param>
+    /// <param name="includeSimilarity">是否包含「相似聚类」（仅移动端宽形态 AI 版为 true，位于胶片栏下一行；胶片栏隐藏时置灰）。</param>
     /// <returns>按显示顺序排列的菜单项。</returns>
     public static IReadOnlyList<PhotoMenuItem> Build(
         PhotoMenuState state,
         bool includeOpenFile,
         bool includeExif = false,
-        bool includeShare = false)
+        bool includeShare = false,
+        bool includeSimilarity = false)
     {
-        var items = new List<PhotoMenuItem>(10);
+        var items = new List<PhotoMenuItem>(11);
         if (includeOpenFile) items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFile, "打开文件…", OpenGroup, false, false, true));
         items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFolder, "打开文件夹…", OpenGroup, false, false, true));
         if (includeShare) items.Add(new PhotoMenuItem(PhotoMenuItemId.Share, "分享", OpenGroup, false, false, state.HasPhoto));
         items.Add(new PhotoMenuItem(PhotoMenuItemId.Filmstrip, "胶片栏", PaneGroup, true, state.FilmVisible, true));
+        if (includeSimilarity) items.Add(new PhotoMenuItem(PhotoMenuItemId.Similarity, "相似聚类", PaneGroup, true, state.SimilarityVisible, state.FilmVisible));
         items.Add(new PhotoMenuItem(PhotoMenuItemId.Analysis, "分析栏", PaneGroup, true, state.AnalysisVisible, true));
         items.Add(new PhotoMenuItem(PhotoMenuItemId.ControlBar, "控制栏", PaneGroup, true, state.ControlVisible, true));
         if (includeExif) items.Add(new PhotoMenuItem(PhotoMenuItemId.Exif, "EXIF", PaneGroup, true, state.ExifVisible, true));

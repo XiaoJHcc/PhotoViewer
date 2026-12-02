@@ -2,25 +2,25 @@ using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Shared;
 
-/// <summary>宽形态筛选控件的形态（FILTER-07）：三段合体胶囊，或放不下时的单胶囊。</summary>
+/// <summary>宽形态筛选控件的形态（FILTER-07）：行布局三枚独立弹出按钮，或列布局/行布局放不下时的单胶囊。</summary>
 public enum FilterControlMode
 {
-    /// <summary>顶栏三合体：排序 / 方向 / 星级三段原生弹出按钮同处一个交互式玻璃胶囊内。</summary>
+    /// <summary>顶栏三枚独立弹出按钮：排序 / 方向 / 星级+张数，高度 28，自然紧凑宽，彼此以组间距分隔。</summary>
     Segmented,
 
-    /// <summary>左栏固定形态或顶栏空间不足的回退：一个系统玻璃按钮弹出同一套分组菜单。</summary>
+    /// <summary>左栏固定形态（96×44 双行）或顶栏极端空间不足的回退（28 高单行胶囊）。</summary>
     Capsule,
 }
 
 /// <summary>
-/// 宽形态筛选控件的落位结果：形态、整块在文件栏内容区内的矩形、三段相对整块的局部矩形
+/// 宽形态筛选控件的落位结果：形态、整块筛选区在文件栏内容区内的外包矩形、三枚按钮相对外包矩形的局部矩形
 /// （单胶囊时为空矩形）、相似聚类开关矩形与筛选控件自身的主轴长度。
 /// </summary>
 /// <param name="Mode">控件形态。</param>
-/// <param name="Control">控件矩形（文件栏内容区坐标）。</param>
-/// <param name="Sort">排序段（相对控件左上角；单胶囊时为零矩形）。</param>
-/// <param name="Order">升降序段（相对控件左上角；单胶囊时为零矩形）。</param>
-/// <param name="Rating">星级筛选段（相对控件左上角；单胶囊时为零矩形）。</param>
+/// <param name="Control">筛选按钮组外包矩形（单胶囊时即胶囊自身矩形；文件栏内容区坐标）。</param>
+/// <param name="Sort">排序按钮（相对外包矩形左上角；单胶囊时为零矩形）。</param>
+/// <param name="Order">升降序按钮（相对外包矩形左上角；单胶囊时为零矩形）。</param>
+/// <param name="Rating">星级筛选按钮（相对外包矩形左上角；单胶囊时为零矩形）。</param>
 /// <param name="Toggle">相似聚类开关矩形（文件栏内容区坐标；不含开关时为零矩形）。</param>
 /// <param name="MainLength">筛选控件自身的主轴长度（含外边距）。</param>
 public readonly record struct WideFilterFrames(
@@ -33,34 +33,37 @@ public readonly record struct WideFilterFrames(
     double MainLength);
 
 /// <summary>
-/// 桌面宽形态筛选控件的平台中立几何（FILTER-07）：行布局三段等宽并整组居中，
-/// 每段建议宽 120，内容超宽时同步加宽；空间不足时改单胶囊，列布局固定为胶片卡片列宽的单胶囊。
+/// 桌面宽形态筛选控件的平台中立几何（FILTER-07）：行布局为三枚独立 28 高胶囊弹出按钮（按各自自然宽紧凑排布、
+/// 按钮间留组间距，整组居中；极端空间不足时改 28 高单行胶囊），列布局固定为胶片卡片列宽的 44 高双行单胶囊。
 /// </summary>
 public static class WideFilterLayout
 {
-    /// <summary>控件高度（玻璃按钮边长）。</summary>
-    public static double Height => DesignTokens.ShellGlassButtonSize;
+    /// <summary>行布局控件高度（28）。</summary>
+    public static double RowHeight => DesignTokens.FilterRowHeight;
 
-    /// <summary>顶栏每段的建议宽度。</summary>
-    public static double PreferredSegmentWidth => DesignTokens.FilterSegmentPreferredWidth;
+    /// <summary>列布局控件高度（玻璃按钮边长 44）。</summary>
+    public static double ColumnHeight => DesignTokens.ShellGlassButtonSize;
 
-    /// <summary>控件与相似聚类开关之间的间距。</summary>
+    /// <summary>按布局方向返回控件高度。</summary>
+    public static double HeightFor(bool row) => row ? RowHeight : ColumnHeight;
+
+    /// <summary>按钮之间与相似聚类开关之间的间距（8）。</summary>
     public static double Gap => DesignTokens.ShellGlassGroupGap;
 
     /// <summary>行布局的外边距（同时也是控件到内容区边缘的最小距离）。</summary>
     public static double Margin => MainScreenLayout.FilterMargin;
 
     /// <summary>
-    /// 计算筛选控件与相似聚类开关的矩形。
+    /// 计算桌面宽形态筛选按钮与相似聚类开关的矩形。
     /// </summary>
     /// <param name="row">是否行布局（文件栏在上下）。</param>
     /// <param name="contentWidth">文件栏内容区宽度。</param>
     /// <param name="cardWidth">列布局的胶片卡片列宽（大档 96 / 小档 64）。</param>
     /// <param name="leadingInset">列布局的前导让位（标题栏让位或安全区顶边）。</param>
-    /// <param name="sortWidth">排序段自然宽度。</param>
-    /// <param name="orderWidth">升降序段自然宽度。</param>
-    /// <param name="ratingWidth">星级筛选段自然宽度（含当前条件、计数与间距）。</param>
-    /// <param name="capsuleWidth">单胶囊形态的宽度（行布局由调用方给出）。</param>
+    /// <param name="sortWidth">排序按钮自然宽度。</param>
+    /// <param name="orderWidth">升降序按钮自然宽度。</param>
+    /// <param name="ratingWidth">星级筛选按钮自然宽度（含当前条件、张数、间距与下拉箭头）。</param>
+    /// <param name="capsuleWidth">行布局窄宽回退单行胶囊的自然宽度。</param>
     /// <param name="includeToggle">是否显示相似聚类开关（标准版为 false）。</param>
     /// <param name="toggleWidth">相似聚类开关宽度。</param>
     /// <returns>形态、各矩形与筛选控件主轴长度。</returns>
@@ -68,44 +71,35 @@ public static class WideFilterLayout
         double sortWidth, double orderWidth, double ratingWidth, double capsuleWidth, bool includeToggle,
         double toggleWidth)
     {
-        double segmentedWidth = Math.Max(PreferredSegmentWidth * 3,
-            Math.Max(sortWidth + orderWidth + ratingWidth,
-                Math.Max(sortWidth, Math.Max(orderWidth, ratingWidth)) * 3));
         double toggleRun = includeToggle ? Gap + toggleWidth : 0;
         if (row)
         {
-            bool fits = segmentedWidth + toggleRun <= contentWidth - Margin * 2;
-            double controlWidth = fits ? segmentedWidth : capsuleWidth;
+            double buttonsWidth = sortWidth + Gap + orderWidth + Gap + ratingWidth;
+            bool fits = buttonsWidth + toggleRun <= contentWidth - Margin * 2;
+            double controlWidth = fits ? buttonsWidth : capsuleWidth;
             double total = controlWidth + toggleRun;
             double start = Math.Max(Margin, (contentWidth - total) / 2);
-            var control = new LayoutRect(start, Margin, controlWidth, Height);
+            var control = new LayoutRect(start, Margin, controlWidth, RowHeight);
             var toggle = includeToggle
-                ? new LayoutRect(control.MaxX + Gap, Margin, toggleWidth, Height)
+                ? new LayoutRect(control.MaxX + Gap, Margin, toggleWidth, RowHeight)
                 : default;
             var (sort, order, rating) = fits
-                ? Segments(controlWidth)
+                ? (new LayoutRect(0, 0, sortWidth, RowHeight),
+                   new LayoutRect(sortWidth + Gap, 0, orderWidth, RowHeight),
+                   new LayoutRect(sortWidth + Gap + orderWidth + Gap, 0, ratingWidth, RowHeight))
                 : (default, default, default);
             return new WideFilterFrames(
                 fits ? FilterControlMode.Segmented : FilterControlMode.Capsule,
-                control, sort, order, rating, toggle, Height + Margin * 2);
+                control, sort, order, rating, toggle, RowHeight + Margin * 2);
         }
 
-        var columnControl = new LayoutRect((contentWidth - cardWidth) / 2, leadingInset, cardWidth, Height);
+        var columnControl = new LayoutRect((contentWidth - cardWidth) / 2, leadingInset, cardWidth, ColumnHeight);
         var columnToggle = includeToggle
-            ? new LayoutRect(columnControl.X, columnControl.MaxY + Gap, cardWidth, Height)
+            ? new LayoutRect(columnControl.X, columnControl.MaxY + Gap, cardWidth, ColumnHeight)
             : default;
-        double mainLength = leadingInset + Height + (includeToggle ? Gap + Height : 0) + Margin;
+        double mainLength = leadingInset + ColumnHeight + (includeToggle ? Gap + ColumnHeight : 0) + Margin;
         return new WideFilterFrames(
             FilterControlMode.Capsule,
             columnControl, default, default, default, columnToggle, mainLength);
-    }
-
-    /// <summary>三段沿控件主轴从左到右首尾相接且等宽，每段高度占满控件。</summary>
-    private static (LayoutRect Sort, LayoutRect Order, LayoutRect Rating) Segments(double controlWidth)
-    {
-        double third = controlWidth / 3;
-        return (new LayoutRect(0, 0, third, Height),
-            new LayoutRect(third, 0, third, Height),
-            new LayoutRect(third * 2, 0, controlWidth - third * 2, Height));
     }
 }

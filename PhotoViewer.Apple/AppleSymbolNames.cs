@@ -14,6 +14,7 @@ public static class AppleSymbolNames
         public static string SharePhoto => IconCatalog.Apple(IconCatalog.CommonPhotoPlaceholder);
         public static string ShareConvertJpg => IconCatalog.Apple(IconCatalog.MenuShareConvertJpg);
         public static string Filmstrip => IconCatalog.Apple(IconCatalog.MenuFilmstrip);
+        public static string Similarity => IconCatalog.Apple(IconCatalog.MenuSimilarity);
         public static string Analysis => IconCatalog.Apple(IconCatalog.CommandAnalysis);
         public static string Control => IconCatalog.Apple(IconCatalog.MenuControl);
         public static string Exif => IconCatalog.Apple(IconCatalog.MenuExif);

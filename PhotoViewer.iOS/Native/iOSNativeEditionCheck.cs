@@ -197,22 +197,14 @@ internal static class iOSNativeEditionCheck
 
     /// <summary>
     /// 核对宽形态筛选控件（FILTER-07）：一个与大档卡片同宽的合体玻璃胶囊内并排两个 48×44 点段——筛选段弹出与手机相同的
-    /// 三分组筛选菜单，更多段承接与手机「更多」同源的主图菜单（单个延迟元素）；AI 版另有相似聚类开关，
-    /// 标准版不创建也不为它留矩形。行布局主轴固定为 44 + 2 × 外边距，没有计数、也没有空槽。
+    /// 三分组筛选菜单，更多段承接与手机「更多」同源的主图菜单（单个延迟元素）；AI 版相似聚类收入「更多」菜单，
+    /// 筛选条只保留这段 2 × 48 合体。行布局不占胶片栏上方空间，合体浮叠在主胶片列表右上角。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="lines">报告行。</param>
     private static void VerifyFilterBar(iOSNativeRootViewController root, List<string> lines)
     {
         var bar = root.FilterBar;
-        // 发行版能力与形态无关：先核对该版本应有的相似聚类开关是否创建。
-#if PHOTOVIEWER_DINO
-        if (bar.SimilarityToggle == null)
-            throw new InvalidOperationException("AI 版筛选控件缺少相似聚类开关");
-#else
-        if (bar.SimilarityToggle != null)
-            throw new InvalidOperationException("标准版筛选控件不应创建相似聚类开关");
-#endif
         if (root.Form != ScreenForm.Wide)
         {
             VerifyPhoneFilterEntry(root, lines);
@@ -230,28 +222,48 @@ internal static class iOSNativeEditionCheck
         if (Math.Abs((double)frames.Control.Width - MobileFilterLayout.GroupWidth) > 1)
             throw new InvalidOperationException(
                 $"合体胶囊宽 {frames.Control.Width:0.##} ≠ {MobileFilterLayout.GroupWidth:0.##}（2 × 48）");
+        if (Math.Abs((double)frames.Control.Height - MobileFilterLayout.Segment) > 1)
+            throw new InvalidOperationException(
+                $"合体胶囊高 {frames.Control.Height:0.##} ≠ {MobileFilterLayout.Segment:0.##}");
         if (bar.FilterButton.MenuSnapshot is not { } filterMenu)
             throw new InvalidOperationException("筛选段没有菜单");
         if (filterMenu.Children.Length != 3)
             throw new InvalidOperationException($"筛选段菜单不是三个内联分组：{filterMenu.Children.Length}");
         if (bar.MoreButton.Menu is not { Children.Length: 1 } moreMenu || moreMenu.Children[0] is not UIDeferredMenuElement)
             throw new InvalidOperationException("更多段菜单不是与手机「更多」同源的单个延迟元素");
-#if PHOTOVIEWER_DINO
-        if (bar.SimilarityToggle is not { } toggle || toggle.Hidden)
-            throw new InvalidOperationException("AI 版宽形态筛选控件缺少相似聚类开关");
-        if (Math.Abs((double)toggle.Frame.X - (double)frames.Toggle.X) > 1 || Math.Abs((double)toggle.Frame.Width - (double)frames.Toggle.Width) > 1)
-            throw new InvalidOperationException($"AI 版相似聚类开关未按共享矩形落位：{toggle.Frame} vs {frames.Toggle}");
-#else
-        if (frames.Toggle.Width > 0 || frames.Toggle.Height > 0)
-            throw new InvalidOperationException($"标准版筛选控件不应为相似聚类开关保留矩形：{frames.Toggle}");
-#endif
-        double expected = MobileFilterLayout.Segment + MobileFilterLayout.Margin * 2;
-        if (Math.Abs((double)bar.Frame.Height - expected) > 1)
-            throw new InvalidOperationException($"行布局筛选控件高度 {bar.Frame.Height:0.##} ≠ {expected:0.##}");
-        if (Math.Abs(bar.MainLength(true, 0) - expected) > 1)
-            throw new InvalidOperationException($"行布局筛选控件主轴长度 {bar.MainLength(true, 0):0.##} ≠ {expected:0.##}");
-        lines.Add($"PASS 筛选控件：{iOSAppCapabilities.EditionName} 版{(iOSAppCapabilities.HasDino ? "含" : "无")}相似聚类开关，" +
-            $"合体胶囊 2 × 48（筛选段三分组菜单、更多段与手机同源），行布局主轴 {expected:0.##} 点（无计数、无空槽）");
+        // 行布局：胶片栏贴窗口顶边，合体浮叠在主列表右上角（距顶/右各 10），不占独立筛选行。
+        double rowBand = FilmCardGeometry.BandThickness(FilmCardTier.Large, true);
+        if (Math.Abs((double)bar.Frame.Y) > 1 || Math.Abs((double)bar.Frame.Height - rowBand) > 1)
+            throw new InvalidOperationException($"行布局筛选控件未覆盖主胶片列表区域：{bar.Frame}（带厚 {rowBand:0.##}）");
+        if (bar.Frame != root.Filmstrip.Frame)
+            throw new InvalidOperationException($"行布局筛选控件未与胶片栏同框：{bar.Frame} / {root.Filmstrip.Frame}");
+        if (Math.Abs((double)frames.Control.Y - MobileFilterLayout.Margin) > 1
+            || Math.Abs((double)frames.Control.MaxX - ((double)bar.Frame.Width - MobileFilterLayout.Margin)) > 1)
+            throw new InvalidOperationException(
+                $"合体胶囊未浮叠在主列表右上角（距顶/右各 {MobileFilterLayout.Margin:0.##}）：{frames.Control}");
+        if (Math.Abs(bar.MainLength(true, 0)) > 1)
+            throw new InvalidOperationException($"行布局筛选控件不应占独立主轴：{bar.MainLength(true, 0):0.##}");
+        bool hasSimilarity = HasMenuTitle(root.BuildPhotoMenu().Menu, "相似聚类");
+        if (hasSimilarity != iOSAppCapabilities.HasDino)
+            throw new InvalidOperationException(
+                $"{iOSAppCapabilities.EditionName} 版主图菜单相似聚类项 {hasSimilarity} 与发行能力不符");
+        lines.Add($"PASS 筛选控件：{iOSAppCapabilities.EditionName} 版合体胶囊 2 × 48（筛选段三分组菜单、更多段与手机同源），" +
+            $"叠在主胶片列表右上角（距顶/右各 {MobileFilterLayout.Margin:0.##}）、不占独立主轴；" +
+            $"{(iOSAppCapabilities.HasDino ? "「更多」菜单含相似聚类" : "无相似聚类开关或槽位")}，无计数与空槽");
+    }
+
+    /// <summary>菜单树里是否含指定标题的 action。</summary>
+    /// <param name="menu">菜单。</param>
+    /// <param name="title">标题。</param>
+    /// <returns>是否包含。</returns>
+    private static bool HasMenuTitle(UIMenu menu, string title)
+    {
+        foreach (var child in menu.Children)
+        {
+            if (child is UIAction action && action.Title == title) return true;
+            if (child is UIMenu nested && HasMenuTitle(nested, title)) return true;
+        }
+        return false;
     }
 
     /// <summary>

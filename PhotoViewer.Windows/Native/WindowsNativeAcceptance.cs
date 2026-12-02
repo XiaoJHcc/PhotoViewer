@@ -3401,7 +3401,7 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// FILTER-03/04/07/08：排序与方向以勾选表达组内互斥；星级菜单由快捷区、分隔线与多选区组成；
-    /// 单胶囊双行条件 / 张数并带下拉尖，顶栏第三段保持单行无箭头；
+    /// 行布局三枚 28 高自然宽按钮均带下拉箭头，列布局单胶囊双行条件 / 张数并带下拉尖；
     /// 点选、共享状态变化与菜单重开都把勾选回填到全部既有菜单项。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
@@ -3444,17 +3444,42 @@ internal sealed partial class WindowsMainWindow
                 && quick.Where((_, index) => index != allQuickIndex).All(item => !item.IsChecked)
                 && multi.All(item => !item.IsChecked), "星级菜单初始未只勾选「全部」");
 
+            var natural = _filterBar.SegmentNaturalWidths;
+            double rowGap = WideFilterLayout.Gap;
             var rowFrames = _filterBar.ComputeFrames(true, 1000);
             RequireSmoke(rowFrames.Mode == FilterControlMode.Segmented
-                && Math.Abs(rowFrames.Sort.Width - rowFrames.Order.Width) < 0.001
-                && Math.Abs(rowFrames.Rating.Width - rowFrames.Sort.Width) < 0.001
-                && Math.Abs(rowFrames.Sort.Width - WideFilterLayout.PreferredSegmentWidth) < 0.001,
-                $"顶栏筛选三段不是各 {WideFilterLayout.PreferredSegmentWidth} 的 1:1:1: "
-                + $"{rowFrames.Sort.Width}/{rowFrames.Order.Width}/{rowFrames.Rating.Width}");
+                && Math.Abs(rowFrames.Control.Height - WideFilterLayout.RowHeight) < 0.001
+                && Math.Abs(rowFrames.Sort.Height - WideFilterLayout.RowHeight) < 0.001
+                && Math.Abs(rowFrames.Sort.Width - natural.Sort) < 0.001
+                && Math.Abs(rowFrames.Order.Width - natural.Order) < 0.001
+                && Math.Abs(rowFrames.Rating.Width - natural.Rating) < 0.001
+                && Math.Abs(rowFrames.Order.X - (natural.Sort + rowGap)) < 0.001
+                && Math.Abs(rowFrames.Rating.X - (natural.Sort + rowGap + natural.Order + rowGap)) < 0.001
+                && Math.Abs(rowFrames.Control.Width
+                    - (natural.Sort + natural.Order + natural.Rating + rowGap * 2)) < 0.001
+                && (Math.Abs(natural.Sort - natural.Order) > 0.001
+                    || Math.Abs(natural.Order - natural.Rating) > 0.001),
+                "顶栏筛选不是三枚自然宽按钮: "
+                + $"{rowFrames.Sort.Width}/{rowFrames.Order.Width}/{rowFrames.Rating.Width} gap={rowGap}");
+            bool showsSimilarityToggle = WindowsFilterBar.ShowsSimilarityToggle;
+            if (showsSimilarityToggle)
+            {
+                RequireSmoke(Math.Abs(rowFrames.Toggle.Height - WideFilterLayout.RowHeight) < 0.001
+                    && Math.Abs(rowFrames.Toggle.X - (rowFrames.Control.MaxX + rowGap)) < 0.001,
+                    $"行布局相似聚类开关不是 28 高紧随按钮组: {rowFrames.Toggle}");
+            }
+
+            var fallbackFrames = _filterBar.ComputeFrames(true, 120);
+            RequireSmoke(fallbackFrames.Mode == FilterControlMode.Capsule
+                && Math.Abs(fallbackFrames.Control.Height - WideFilterLayout.RowHeight) < 0.001
+                && Math.Abs(fallbackFrames.Control.Width - natural.Rating) < 0.001
+                && fallbackFrames.Sort.Width < 0.001 && fallbackFrames.Rating.Width < 0.001,
+                $"行布局窄宽未回退为自然宽单行胶囊: {fallbackFrames.Mode} {fallbackFrames.Control}");
+
             var capsuleFrames = _filterBar.ComputeFrames(false, MainScreenLayout.FileBarContentWidth);
             RequireSmoke(capsuleFrames.Mode == FilterControlMode.Capsule
                 && Math.Abs(capsuleFrames.Control.Width - FilmCardGeometry.Width(FilmCardTier.Large)) < 0.001
-                && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.Height) < 0.001,
+                && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.ColumnHeight) < 0.001,
                 $"左栏筛选不是固定 96×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
 
             string expectedCount = $"{filter.FilteredCount}张";
@@ -3466,29 +3491,27 @@ internal sealed partial class WindowsMainWindow
                     Application.Current.Resources["TextFillColorSecondaryBrush"]),
                 "筛选张数未使用较小字号与次级文字色");
 
-            // FILTER-04/08：单胶囊左侧上条件、下张数，右侧保留下拉尖。
+            // FILTER-04/08：单胶囊左侧条件 / 张数、右侧保留下拉尖；行布局为单行，列布局为双行。
             var capsuleGrid = (Grid)_filterBar.CapsuleEntry.Content;
-            var capsuleLines = capsuleGrid.Children.OfType<StackPanel>().Single();
-            var capsuleLabel = capsuleLines.Children.OfType<TextBlock>().ElementAt(0);
-            var capsuleCount = capsuleLines.Children.OfType<TextBlock>().ElementAt(1);
+            var capsuleBody = capsuleGrid.Children.OfType<Grid>().Single();
+            var capsuleLabel = capsuleBody.Children.OfType<TextBlock>().ElementAt(0);
+            var capsuleCount = capsuleBody.Children.OfType<TextBlock>().ElementAt(1);
             var chevron = _filterBar.CapsuleChevron;
             RequireSmoke(capsuleGrid.ColumnDefinitions.Count == 2
                 && capsuleGrid.ColumnDefinitions[0].Width.IsStar
                 && capsuleGrid.ColumnDefinitions[0].Width.Value == 1
                 && capsuleGrid.ColumnDefinitions[1].Width.IsAuto
                 && capsuleGrid.Children.Count == 2
-                && ReferenceEquals(capsuleGrid.Children[0], capsuleLines)
+                && ReferenceEquals(capsuleGrid.Children[0], capsuleBody)
                 && ReferenceEquals(capsuleGrid.Children[1], chevron),
-                "单胶囊内容不是左侧双行 + 右侧下拉尖两列布局");
+                "单胶囊内容不是左侧正文 + 右侧下拉尖两列布局");
             RequireSmoke(Math.Abs(capsuleGrid.Margin.Left
                     - (DesignTokens.DropdownPaddingLeft - WindowsFilterBar.StatePillInset)) < 0.001
                 && Math.Abs(capsuleGrid.Margin.Right
                     - (DesignTokens.DropdownChevronRightInset - WindowsFilterBar.StatePillInset)) < 0.001,
                 "单胶囊水平内边距未按状态层内缩折算");
-            RequireSmoke(capsuleLines.Orientation == Orientation.Vertical
-                && capsuleLines.Children.Count == 2
-                && Math.Abs(capsuleLines.Spacing - DesignTokens.FilterCapsuleLineGap) < 0.001
-                && capsuleLines.VerticalAlignment == VerticalAlignment.Center
+            RequireSmoke(capsuleBody.Children.Count == 2
+                && capsuleBody.VerticalAlignment == VerticalAlignment.Center
                 && capsuleLabel.Text == filter.RatingFilterLabel
                 && capsuleLabel.FontSize == DesignTokens.DropdownFontSize
                 && capsuleLabel.TextAlignment == TextAlignment.Left
@@ -3496,14 +3519,34 @@ internal sealed partial class WindowsMainWindow
                 && capsuleLabel.TextTrimming == TextTrimming.CharacterEllipsis
                 && ReferenceEquals(capsuleLabel.Foreground,
                     Application.Current.Resources["TextFillColorPrimaryBrush"]),
-                "单胶囊上行不是左对齐单行条件文字");
+                "单胶囊条件文字不是左对齐单行且可截断");
+            if (_main.IsRowLayout)
+            {
+                RequireSmoke(capsuleBody.RowDefinitions.Count == 0
+                    && capsuleBody.ColumnDefinitions.Count == 2
+                    && Grid.GetRow(capsuleLabel) == 0 && Grid.GetColumn(capsuleLabel) == 0
+                    && Grid.GetRow(capsuleCount) == 0 && Grid.GetColumn(capsuleCount) == 1
+                    && capsuleCount.TextAlignment == TextAlignment.Right
+                    && Math.Abs(capsuleCount.Margin.Left - DesignTokens.FilterCountSpacing) < 0.001,
+                    "行布局窄宽回退胶囊不是单行左条件、右张数");
+            }
+            else
+            {
+                RequireSmoke(capsuleBody.RowDefinitions.Count == 2
+                    && capsuleBody.ColumnDefinitions.Count == 1
+                    && Math.Abs(capsuleBody.RowSpacing - DesignTokens.FilterCapsuleLineGap) < 0.001
+                    && Grid.GetRow(capsuleLabel) == 0 && Grid.GetColumn(capsuleLabel) == 0
+                    && Grid.GetRow(capsuleCount) == 1 && Grid.GetColumn(capsuleCount) == 0
+                    && capsuleCount.TextAlignment == TextAlignment.Left
+                    && Math.Abs(capsuleCount.Margin.Left) < 0.001,
+                    "列布局单胶囊不是双行左对齐条件 / 张数");
+            }
             RequireSmoke(capsuleCount.Text == expectedCount
                 && capsuleCount.FontSize == DesignTokens.FilterCountFontSize
-                && capsuleCount.TextAlignment == TextAlignment.Left
                 && capsuleCount.TextTrimming == TextTrimming.None
                 && ReferenceEquals(capsuleCount.Foreground,
                     Application.Current.Resources["TextFillColorSecondaryBrush"]),
-                "单胶囊下行不是左对齐不截断的次级张数");
+                "单胶囊张数不是不截断的次级文字");
             RequireSmoke(chevron.Glyph == WindowsIcons.ChevronDownGlyph
                 && chevron.Glyph == IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown)
                 && chevron.FontFamily.Source == WindowsIcons.FontFamilyForGlyph(chevron.Glyph)
@@ -3518,16 +3561,33 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_filterBar.CapsuleRatingLabel == filter.RatingFilterLabel,
                 $"单按钮左侧不是当前筛选条件: {_filterBar.CapsuleRatingLabel}");
 
-            // 顶栏第三段维持单行左条件、右张数，不带下拉尖。
+            // FILTER-04/08：行布局三枚按钮均为单行，右侧带下拉箭头；星级按钮左条件、右张数。
+            foreach (var segmentEntry in new[]
+            {
+                _filterBar.SegmentSortEntry,
+                _filterBar.SegmentOrderEntry,
+                _filterBar.SegmentRatingEntry,
+            })
+            {
+                var grid = (Grid)segmentEntry.Content;
+                var entryChevron = grid.Children.OfType<FontIcon>().Single();
+                RequireSmoke(Math.Abs(segmentEntry.CornerRadius.TopLeft - WideFilterLayout.RowHeight / 2) < 0.001
+                    && segmentEntry.BorderThickness.Top > 0
+                    && entryChevron.Glyph == WindowsIcons.ChevronDownGlyph
+                    && Grid.GetColumn(entryChevron) == grid.ColumnDefinitions.Count - 1
+                    && Math.Abs(entryChevron.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
+                    $"行布局按钮不是 28 高胶囊且带 common.chevronDown: {segmentEntry.Name}");
+            }
             var ratingGrid = (Grid)_filterBar.SegmentRatingEntry.Content;
             var ratingLabel = ratingGrid.Children.OfType<TextBlock>().ElementAt(0);
             var ratingCount = ratingGrid.Children.OfType<TextBlock>().ElementAt(1);
-            RequireSmoke(ratingGrid.ColumnDefinitions.Count == 2
+            var ratingChevron = ratingGrid.Children.OfType<FontIcon>().Single();
+            RequireSmoke(ratingGrid.ColumnDefinitions.Count == 3
                 && ratingGrid.RowDefinitions.Count == 0
-                && ratingGrid.Children.Count == 2
-                && !ratingGrid.Children.OfType<FontIcon>().Any()
+                && ratingGrid.Children.Count == 3
                 && Grid.GetColumn(ratingLabel) == 0
                 && Grid.GetColumn(ratingCount) == 1
+                && Grid.GetColumn(ratingChevron) == 2
                 && ratingLabel.Text == filter.RatingFilterLabel
                 && ratingLabel.TextAlignment == TextAlignment.Left
                 && ratingCount.Text == expectedCount
@@ -3535,7 +3595,7 @@ internal sealed partial class WindowsMainWindow
                 && ratingCount.TextAlignment == TextAlignment.Right
                 && ratingCount.TextTrimming == TextTrimming.None
                 && Math.Abs(ratingCount.Margin.Left - DesignTokens.FilterCountSpacing) < 0.001,
-                "顶栏星级段不是单行左条件右张数且无下拉尖");
+                "顶栏星级按钮不是单行左条件、右张数与下拉箭头");
 
             // 菜单结构：星级段为快捷区 + 分隔线 + 多选区；单胶囊依次内联排序、方向、星级两组。
             var segmentRatingMenu = _filterBar.SegmentRatingMenu;
@@ -3735,7 +3795,7 @@ internal sealed partial class WindowsMainWindow
                 && capsuleOrder[nextOrder].IsChecked && segmentOrder.Count(item => item.IsChecked) == 1,
                 "重复点选当前排序方向取消了勾选");
 
-            checks.Add($"PASS FILTER-03/04/07/08: row segments are exactly 1:1:1 at the 120pt preferred width and column uses one 96×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset, while the top third segment stays single-line without an arrow; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both segment and capsule menus resync from shared state on change and reopen");
+            checks.Add($"PASS FILTER-03/04/07/08: row uses three independent 28pt natural-width buttons with a 8pt gap and a common.chevronDown each, falling back to a 28pt single-line capsule, while the column uses one 96×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both row and capsule menus resync from shared state on change and reopen");
         }
         finally
         {

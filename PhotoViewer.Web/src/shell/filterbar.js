@@ -119,13 +119,14 @@ export function mountFilterBar(host, ctx) {
     const segmentButtons = MENU_GROUPS.map((group) => {
         const text = el("span", { class: "pv-popup-label" });
         const count = group.kind === "rating" ? el("span", { class: "pv-popup-count", "aria-hidden": "true" }) : null;
+        const chevron = icon(t, "icon.chevronDown", "pv-popup-chevron");
         const button = el("button", {
             class: group.kind === "rating" ? "pv-popup is-segment has-count" : "pv-popup is-segment",
             type: "button",
             "aria-haspopup": "menu",
             "aria-expanded": "false",
             "aria-label": group.label,
-        }, text, count);
+        }, text, count, chevron);
         button.dataset.group = group.kind;
         button.addEventListener("click", () => openSegmentMenu(group, button));
         return { group, button, text, count };
@@ -270,6 +271,7 @@ export function mountFilterBar(host, ctx) {
         const capsuleMode = filter?.kind === "capsule";
 
         host.classList.toggle("is-desktop", !phone);
+        host.classList.toggle("is-row", !phone && layout.layoutMode === "row");
         host.classList.toggle("is-portrait", Boolean(portrait));
         host.classList.toggle("is-composite", Boolean(composite));
 

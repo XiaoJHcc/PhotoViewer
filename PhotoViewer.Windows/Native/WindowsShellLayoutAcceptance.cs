@@ -183,11 +183,13 @@ internal sealed partial class WindowsMainWindow
                 + $" bar={_controlBar.Margin.Left:0},{_controlBar.Margin.Top:0} {_controlBar.Width:0}x{_controlBar.Height:0}"
                 + $" [{string.Join("; ", shapes.Select(shape => shape.Bounds))}]");
 
-        // FILTER-07：桌面宽形态筛选控件高 44;列布局与卡片列同宽(96)、三段放不下时为单胶囊。
+        // FILTER-07：行布局三枚按钮与开关高 28；列布局单胶囊 96×44，AI 版开关在其下方隔 8。
         var filter = _filterBar.GetInteractiveBounds(_root);
-        double filterCross = WindowsFilterBar.ShowsSimilarityToggle && !row
-            ? WideFilterLayout.Height * 2 + WideFilterLayout.Gap
-            : WideFilterLayout.Height;
+        double filterCross = row
+            ? WideFilterLayout.RowHeight
+            : WindowsFilterBar.ShowsSimilarityToggle
+                ? WideFilterLayout.ColumnHeight * 2 + WideFilterLayout.Gap
+                : WideFilterLayout.ColumnHeight;
         RequireSmoke(Math.Abs(filter.Height - filterCross) < 0.5,
             $"筛选控件高度不符: {filter.Height} vs {filterCross}");
         if (!row)

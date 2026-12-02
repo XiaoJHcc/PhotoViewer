@@ -448,16 +448,6 @@ internal static partial class AndroidNativeChecks
         Check($"{phase} 宽形态筛选在内容区", root.Panes.FileContent.Width > 0
                 && filter.ControlFrame.X >= -0.6 && filter.ControlFrame.MaxX <= root.Panes.FileContent.Width + .6,
             $"control={filter.ControlFrame} content={root.Panes.FileContent}");
-        if (AndroidFilterBar.ShowsSimilarityToggle)
-        {
-            var toggle = filter.SimilarityFrame;
-            double toggleGap = row ? toggle.X - filter.ControlFrame.MaxX : toggle.Y - filter.ControlFrame.MaxY;
-            double toggleWidth = row ? filter.ToggleNaturalWidthForChecks : FilmCardGeometry.Width(FilmCardTier.Large);
-            Check($"{phase} AI 开关行自然宽/列 96×44 与 8 间距",
-                Near(toggle.Width, toggleWidth) && Near(toggle.Height, MobileFilterLayout.Segment)
-                && Near(toggleGap, MobileFilterLayout.Gap),
-                $"toggle={toggle} expectedWidth={toggleWidth:0.#} gap={toggleGap:0.#} expectedGap={MobileFilterLayout.Gap:0.#}");
-        }
         // FILTER-07：宽形态合体必须与共享 MobileFilterLayout 的结果逐项一致（不复制公式）。
         double filterLeading = (row ? 0 : root.SafeInsets.Top) + MainScreenLayout.FilterMargin;
         double filterContent = row
@@ -466,9 +456,9 @@ internal static partial class AndroidNativeChecks
         var filmSide = FilmSideGeometry.Measure(root.SafeInsets.Left, filterContent,
             FilmCardGeometry.CrossLead(FilmCardTier.Large, false), FilmCardGeometry.CrossTrail(FilmCardTier.Large, false),
             MobileFilterLayout.GroupWidth);
-        double expectedToggle = !AndroidFilterBar.ShowsSimilarityToggle ? 0
-            : row ? filter.ToggleNaturalWidthForChecks : FilmCardGeometry.Width(FilmCardTier.Large);
-        var expectedFilter = MobileFilterLayout.Compute(row, filterContent, filterLeading, expectedToggle,
+        // 行布局的合体按主胶片列表宽度落位（展开相似面板时列表变窄）。
+        double filterSurface = row ? Math.Max(1, root.Filmstrip.Width / density) : filterContent;
+        var expectedFilter = MobileFilterLayout.Compute(row, filterSurface, filterLeading,
             row ? null : filmSide.ContentTrailing - root.Panes.FileContent.X);
         bool filterMatches = Near(filter.ControlFrame.X, expectedFilter.Control.X)
             && Near(filter.ControlFrame.Y, expectedFilter.Control.Y)
@@ -487,22 +477,19 @@ internal static partial class AndroidNativeChecks
         Check($"{phase} 宽形态卡片大档 96×144", card != null && card.Tier == FilmCardTier.Large
                 && Near(card.Width / density, 96) && Near(card.Height / density, 144),
             card == null ? "首卡未创建" : $"{card.Width / density:0.#}×{card.Height / density:0.#} tier={card.Tier}");
-        double filterMain = MobileFilterLayout.MainLength(row, row ? 0 : filterLeading,
-            AndroidFilterBar.ShowsSimilarityToggle);
+        double filterMain = MobileFilterLayout.MainLength(row, row ? 0 : filterLeading);
         var filmFrame = FrameOf(root.Filmstrip, root, density);
         if (card != null)
         {
             var cardFrame = FrameOf(card, root, density);
             double expectedCardY = row
-                ? panes.FileContent.Y + filterMain + FilmCardGeometry.CrossLead(FilmCardTier.Large, true)
+                ? panes.FileContent.Y + FilmCardGeometry.CrossLead(FilmCardTier.Large, true)
                 : panes.FileContent.Y + filterMain;
             Check($"{phase} 宽形态首卡 Y 与筛选外框相接", Near(cardFrame.Y, expectedCardY),
                 $"cardY={cardFrame.Y:0.#} expected={expectedCardY:0.#} filterMain={filterMain:0.#} row={row}");
         }
-        Check($"{phase} 宽形态胶片条全高", row
-                ? Near(filmFrame.Y, panes.FileContent.Y + filterMain)
-                    && Near(filmFrame.Height, panes.FileContent.Height - filterMain)
-                : Near(filmFrame.Y, panes.FileContent.Y) && Near(filmFrame.Height, panes.FileContent.Height),
+        Check($"{phase} 宽形态胶片条全高", Near(filmFrame.Y, panes.FileContent.Y)
+                && Near(filmFrame.Height, panes.FileContent.Height),
             $"film={filmFrame} content={panes.FileContent} filterMain={filterMain:0.#} row={row}");
 
         var nodes = root.ControlBar.NodesForChecks();
@@ -584,16 +571,13 @@ internal static partial class AndroidNativeChecks
         {
             double ratingCross = row ? ratingView.Height / density : ratingView.Width / density;
             var fill = ExpectedGlassButtonFill();
-            var toggle = root.FilterBar.ToggleForChecks;
             Check($"{phase} 评分胶囊交叉轴 44", Near(ratingCross, RatingControlGeometry.Thickness),
                 $"view={ratingView.Width / density:0.#}x{ratingView.Height / density:0.#} cross={ratingCross:0.#} row={row}");
             Check($"{phase} 评分胶囊、合体与命令按钮同底",
                 ratingView.FillColorForChecks == fill
                 && root.ControlBar.CommandViewsForChecks.Values.All(view => view.FillColorForChecks == fill)
-                && root.FilterBar.ComboForChecks.FillColorForChecks == fill
-                && (toggle == null || toggle.FillColorForStateForChecks([]) == fill),
+                && root.FilterBar.ComboForChecks.FillColorForChecks == fill,
                 $"rating={ratingView.FillColorForChecks} expected={fill} combo={root.FilterBar.ComboForChecks.FillColorForChecks} "
-                + $"toggle={toggle?.FillColorForStateForChecks([]).ToString() ?? "none"} "
                 + $"views={string.Join("/", root.ControlBar.CommandViewsForChecks.Values.Select(v => v.FillColorForChecks))}");
             var stateLayer = AndroidX.Core.Content.ContextCompat.GetColorStateList(_activity!, Resource.Color.pv_glass_state_layer);
             var pressedLayer = stateLayer == null ? Color.Transparent

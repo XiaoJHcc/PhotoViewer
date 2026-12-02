@@ -1,5 +1,5 @@
-/* 筛选入口（FILTER-07/08@web）：宽形态一个玻璃胶囊内的三段（排序 / 方向 / 星级）或单按钮，
-   手机竖屏两个圆按钮、横屏「筛选 / 更多」88 合体。 */
+/* 筛选入口（FILTER-07/08@web）：桌面行布局三枚 28 高独立玻璃胶囊（排序 / 方向 / 星级），
+   列布局与窄宽回退为单胶囊；手机竖屏两个圆按钮、横屏「筛选 / 更多」88 合体。 */
 .pv-filter-layer {
     --pv-filter-state-inset: 3px;
     position: absolute;
@@ -74,7 +74,7 @@
     background-image: linear-gradient(var(--pv-color-menu-item-pressed), var(--pv-color-menu-item-pressed));
 }
 
-/* TOOLBAR-10：桌面单胶囊与三段段内的状态层是同心内缩的胶囊形，不改变占位与命中区。 */
+/* TOOLBAR-10：桌面单胶囊与三枚按钮的状态层是同心内缩的胶囊形，不改变占位与命中区。 */
 .pv-filter-entry.is-capsule::after,
 .pv-popup.is-segment::after {
     content: "";
@@ -83,6 +83,11 @@
     border-radius: calc(var(--pv-glass-radius) - var(--pv-filter-state-inset));
     background: transparent;
     pointer-events: none;
+}
+
+.pv-popup.is-segment::after,
+.pv-filter-layer.is-row .pv-filter-entry.is-capsule::after {
+    border-radius: calc(var(--pv-filter-row-height) / 2 - var(--pv-filter-state-inset));
 }
 
 .pv-filter-entry.is-capsule:hover::after,
@@ -142,6 +147,27 @@
     color: var(--pv-color-text-primary);
 }
 
+/* FILTER-04/07：行布局窄宽回退为 28 高单行胶囊——左条件、右张数与下拉箭头。 */
+.pv-filter-layer.is-row .pv-filter-capsule,
+.pv-filter-layer.is-row .pv-filter-entry.is-capsule {
+    border-radius: calc(var(--pv-filter-row-height) / 2);
+}
+
+.pv-filter-layer.is-row .pv-filter-entry.is-capsule .pv-filter-stack {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--pv-filter-count-spacing);
+}
+
+.pv-filter-layer.is-row .pv-filter-entry.is-capsule .pv-filter-label {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.pv-filter-layer.is-row .pv-filter-entry.is-capsule .pv-filter-count {
+    margin-left: 0;
+}
+
 .pv-filter-count {
     z-index: 1;
     flex: none;
@@ -179,30 +205,36 @@
     display: block;
 }
 
-/* 桌面三段合体：各段显示当前选项，段间 1 点分隔线。 */
-.pv-popup {
+/* FILTER-07/08：桌面行布局三枚独立 28 高玻璃胶囊按钮，各自带右侧下拉箭头。 */
+.pv-popup.is-segment {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     margin: 0;
-    padding: 0 var(--pv-dropdown-paddingLeft);
+    padding: 0 var(--pv-dropdown-chevron-rightInset) 0 var(--pv-dropdown-paddingLeft);
     border: 0;
-    border-radius: 0;
-    background: transparent;
+    border-radius: calc(var(--pv-filter-row-height) / 2);
+    background: var(--pv-button-material);
+    backdrop-filter: var(--pv-material-blur);
+    -webkit-backdrop-filter: var(--pv-material-blur);
     color: var(--pv-color-text-primary);
     font-size: var(--pv-dropdown-fontSize);
     line-height: 1;
-    text-align: center;
+    text-align: left;
     cursor: default;
     appearance: none;
     -webkit-appearance: none;
     isolation: isolate;
 }
 
-/* FILTER-04：顶栏星级段单行左右布局，左侧条件尾部省略，右侧张数不截断。 */
+.pv-popup.is-segment .pv-popup-label {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+/* FILTER-04：顶栏星级按钮单行左右布局，左侧条件尾部省略，右侧张数不截断。 */
 .pv-popup.has-count {
     justify-content: space-between;
-    text-align: left;
 }
 
 .pv-popup.has-count .pv-popup-label {
@@ -219,14 +251,14 @@
     white-space: nowrap;
 }
 
-.pv-popup + .pv-popup::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: var(--pv-filter-margin);
-    bottom: var(--pv-filter-margin);
-    width: 1px;
-    background: var(--pv-color-dropdown-border);
+.pv-popup-chevron {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    margin-left: var(--pv-filter-capsule-chevronGap);
+    color: var(--pv-color-dropdown-chevron);
+    font-size: var(--pv-dropdown-chevron-size);
+    line-height: 1;
 }
 
 .pv-filter-toggle {
@@ -270,4 +302,8 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+.pv-filter-layer.is-row .pv-filter-toggle {
+    border-radius: calc(var(--pv-filter-row-height) / 2);
 }

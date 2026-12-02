@@ -1045,12 +1045,15 @@ test("EDITION-02：标准版行布局筛选控件整组居中", () => {
     assert.equal(filter.axis, "row");
     assert.equal(filter.toggle, null);
     assert.equal(filter.kind, "segments");
-    assert.equal(filter.control.w, 3 * t("filter.segment.preferredWidth"));
+    const widths = [
+        filter.controls.sort.w,
+        filter.controls.order.w,
+        filter.controls.rating.w,
+    ];
+    assert.ok(new Set(widths).size > 1, "三枚按钮仍被拉伸为等宽");
+    assert.equal(filter.control.w, widths[0] + widths[1] + widths[2] + 2 * t("shell.glass.group.gap"));
     assert.equal(filter.control.x, (1200 - filter.control.w) / 2);
-    assert.equal(filter.controls.sort.w, t("filter.segment.preferredWidth"));
-    assert.equal(filter.controls.order.w, filter.controls.sort.w);
-    assert.equal(filter.controls.rating.w, filter.controls.sort.w);
-    assert.equal(filter.bar.h, t("shell.glass.button.size") + 2 * t("filter.margin"));
+    assert.equal(filter.bar.h, t("filter.row.height") + 2 * t("filter.margin"));
 });
 
 test("EDITION-06：标准版保留已存相似展开态与 DINO 参数，但不恢复入口或任务", async () => {

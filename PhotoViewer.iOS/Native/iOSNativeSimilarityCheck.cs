@@ -16,7 +16,7 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 验收专用（非产品行为，测试钩子）：<c>--pv-native-similarity-check &lt;目录&gt;</c> 在模拟器/真机上程序化核对
-/// 相似聚类面板——筛选条 toggle 与共享 <c>IsSimilarityPanelOpen</c> 双向一致并真实点击开合、
+/// 相似聚类面板——「更多」/主图长按菜单的相似聚类项与共享 <c>IsSimilarityPanelOpen</c> 双向一致并真实点击开合、
 /// 两向让位几何（行布局从胶片栏右侧切出一段、列布局扩宽文件栏）与 106 点最小宽度、收起后逐项还原、
 /// 列表态/空态与共享 VM 一致、卡片第二行分数百分比与柱状条、"提取全部"真实按钮点击、
 /// 相似项卡片点选切主图但保留胶片栏锚点（双高亮）。
@@ -95,7 +95,6 @@ internal static class iOSNativeSimilarityCheck
                 await SettleAsync(root);
                 var filter = main.FileVM.FilterBar;
                 var panel = root.SimilarityPane;
-                if (root.FilterBar.SimilarityToggle!.Hidden) throw new InvalidOperationException("相似聚类 toggle 仍被隐藏（SCOPE-01 应解禁）");
                 lines.Add($"PASS 素材：{fixtures.Length} 张自有夹具 → 工作副本 {workspace}");
 
                 if (root.Form != ScreenForm.Wide)
@@ -112,28 +111,40 @@ internal static class iOSNativeSimilarityCheck
                     if (Math.Abs((double)root.Photo.FitRect.Width - fitWidth) > .5)
                         throw new InvalidOperationException("手机形态相似开关改变了主图适应区（面板不应占位）");
                     if (!root.FilterBar.Hidden)
-                        throw new InvalidOperationException("手机形态不应呈现宽形态筛选控件（相似聚类开关随其一并隐藏）");
+                        throw new InvalidOperationException("手机形态不应呈现宽形态筛选控件");
                     if (!filter.IsSimilarityPanelOpen)
                         throw new InvalidOperationException("手机形态相似开关未写共享状态");
-                    lines.Add("PASS 手机形态：无相似聚类入口与面板（宽形态筛选控件/开关不呈现），共享开关照常往返且展开不占主屏空间");
+                    if (root.BuildPhotoMenu().Handlers.ContainsKey("photo.similarity"))
+                        throw new InvalidOperationException("手机形态主图菜单不应含相似聚类项");
+                    lines.Add("PASS 手机形态：无相似聚类入口与面板（宽形态筛选控件不呈现），共享开关照常往返且展开不占主屏空间");
                     await File.WriteAllLinesAsync(report, lines);
                     Console.WriteLine($"[NativeSmoke] PASS similarity ({lines.Count} checks)");
                     return;
                 }
 
-                // 一、toggle 与共享状态双向一致 + 真实点击开合。
+                // 一、菜单项与共享状态双向一致 + 真实回调开合。
                 filter.IsSimilarityPanelOpen = false;
                 await SettleAsync(root);
                 if (!panel.Hidden) throw new InvalidOperationException("收起时相似面板应为隐藏");
+                var built = root.BuildPhotoMenu();
+                if (!built.Handlers.TryGetValue("photo.similarity", out var toggleSimilarity))
+                    throw new InvalidOperationException("宽形态主图菜单缺少相似聚类项（应收入「更多」菜单）");
+                var menuAction = SimilarityAction(built.Menu.Children)
+                    ?? throw new InvalidOperationException("宽形态主图菜单缺少相似聚类 action");
+                if (menuAction.State != UIMenuElementState.Off)
+                    throw new InvalidOperationException("相似聚类收起时菜单项未保持未勾选");
+                toggleSimilarity();
+                await WaitAsync(() => filter.IsSimilarityPanelOpen && !panel.Hidden, "菜单项展开面板");
                 filter.IsSimilarityPanelOpen = true;
                 await SettleAsync(root);
                 if (panel.Hidden) throw new InvalidOperationException("展开后相似面板仍隐藏");
-                await UiDispatcher.InvokeAsync(() => root.FilterBar.SimilarityToggle!.SendActionForControlEvents(UIControlEvent.TouchUpInside));
-                await WaitAsync(() => !filter.IsSimilarityPanelOpen && panel.Hidden, "真实点击收起面板");
-                await UiDispatcher.InvokeAsync(() => root.FilterBar.SimilarityToggle!.SendActionForControlEvents(UIControlEvent.TouchUpInside));
-                await WaitAsync(() => filter.IsSimilarityPanelOpen && !panel.Hidden, "真实点击展开面板");
+                var reopened = root.BuildPhotoMenu();
+                if (SimilarityAction(reopened.Menu.Children)?.State != UIMenuElementState.On)
+                    throw new InvalidOperationException("相似聚类展开后菜单项勾选态未同步");
+                reopened.Handlers["photo.similarity"]();
+                await WaitAsync(() => !filter.IsSimilarityPanelOpen && panel.Hidden, "菜单项收起面板");
                 await SettleAsync(root);
-                lines.Add("PASS toggle：与共享 IsSimilarityPanelOpen 双向一致，真实点击可收起并重开");
+                lines.Add("PASS 菜单项：与共享 IsSimilarityPanelOpen 双向一致，真实回调可收起并重开");
 
                 // 二、两向让位几何与收起还原（每向自取收起态基线）。
                 foreach (var row in new[] { true, false })
@@ -166,6 +177,11 @@ internal static class iOSNativeSimilarityCheck
                             throw new InvalidOperationException($"行布局相似面板未排在胶片栏右侧：panel {panel.Frame} film {root.Filmstrip.Frame}");
                         if (Math.Abs((double)((double)root.Filmstrip.Frame.Width + (double)root.SimilarityPane.Frame.Width + SimilarityPanelGeometry.Margin) - (double)content.Width) > Tolerance)
                             throw new InvalidOperationException($"行布局胶片栏 + 相似面板 + 外边距未占满文件栏内容宽：{root.Filmstrip.Frame.Width}+{panel.Frame.Width}+{SimilarityPanelGeometry.Margin} vs {content.Width}");
+                        // 筛选/更多合体始终留在主胶片列表右上角，展开的相似面板不被其遮挡。
+                        if (Math.Abs((double)root.FilterBar.Frame.Width - (double)root.Filmstrip.Frame.Width) > Tolerance
+                            || (double)root.FilterBar.Frame.GetMaxX() > (double)panel.Frame.X + Tolerance)
+                            throw new InvalidOperationException(
+                                $"行布局筛选条未收在主胶片列表内：filter {root.FilterBar.Frame} film {root.Filmstrip.Frame} panel {panel.Frame}");
                     }
                     else
                     {
@@ -388,6 +404,26 @@ internal static class iOSNativeSimilarityCheck
             if (originalFile != null) main.CurrentFile = originalFile;
         });
         await SettleAsync(root);
+    }
+
+    /// <summary>菜单树里的相似聚类 action（勾选态与可用性来自共享目录）。</summary>
+    /// <param name="elements">菜单元素。</param>
+    /// <returns>相似聚类 action；不存在时为 null。</returns>
+    private static UIAction? SimilarityAction(IEnumerable<UIMenuElement> elements)
+    {
+        foreach (var element in elements)
+        {
+            switch (element)
+            {
+                case UIMenu menu:
+                    var nested = SimilarityAction(menu.Children);
+                    if (nested != null) return nested;
+                    break;
+                case UIAction { Identifier: "photo.similarity" } action:
+                    return action;
+            }
+        }
+        return null;
     }
 
     /// <summary>面板子树里实际可见的非空文本（隐藏的空状态/列表态文案不计入）。</summary>
