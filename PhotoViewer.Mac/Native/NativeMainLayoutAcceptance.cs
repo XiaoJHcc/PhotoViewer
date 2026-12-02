@@ -1142,6 +1142,7 @@ internal static class NativeMainLayoutAcceptance
                 RequireFrame(window.FilterOrderGlass.Frame, ToRect(frames.Order), $"{scope} 方向胶囊");
                 RequireFrame(window.FilterRatingGlass.Frame, ToRect(frames.Rating), $"{scope} 星级胶囊");
             }
+            VerifyFilmstripTopEdgeBlur(window, filePane, panes.FileContent, frames.MainLength, scope);
         }
         if (window.Main.IsControlViewVisible)
         {
@@ -1158,6 +1159,51 @@ internal static class NativeMainLayoutAcceptance
             ToRect(panes.Photo), $"{scope} 主图适应区");
         VerifyMaterialCondition(window, window.Main.IsRowLayout, scope, panes, observations);
         observations.Add($"{scope}: 文件栏={panes.FileBar.Width:0}×{panes.FileBar.Height:0}, 控制内容={panes.ControlContent.Width:0}×{panes.ControlContent.Height:0}, 分析={panes.Analysis.Width:0}×{panes.Analysis.Height:0}, 适应区={panes.Photo.Width:0}×{panes.Photo.Height:0}");
+    }
+
+    /// <summary>FILM-07@mac：核对列布局顶部可变模糊层的显隐、几何（止于首卡停靠线）、层级、命中透传、裁剪夹紧滤镜链与竖向滚动条顶缘退让。</summary>
+    private static void VerifyFilmstripTopEdgeBlur(MacMainWindow window, NSView filePane, LayoutRect fileContent, double filterMain, string scope)
+    {
+        double expectedScrollerTop = !window.Main.IsRowLayout && window.Main.IsThumbnailViewVisible ? Math.Max(0, filterMain) : 0;
+        if (Math.Abs((double)window.FilmstripScroll.ScrollerInsets.Top - expectedScrollerTop) > Exact)
+            throw new InvalidOperationException($"{scope} 胶片栏竖向滚动条顶缘退让不符：actual={window.FilmstripScroll.ScrollerInsets.Top:0.##}, expected={expectedScrollerTop:0.##}");
+        if (!window.Main.IsRowLayout && window.Main.IsThumbnailViewVisible
+            && window.FilmstripScroll.VerticalScroller is { } scroller
+            && (double)scroller.Frame.Y < expectedScrollerTop - Exact)
+            throw new InvalidOperationException($"{scope} 胶片栏竖向滚动条顶端侵入顶部模糊区：scrollerY={scroller.Frame.Y:0.##}, blurBottom={expectedScrollerTop:0.##}");
+
+        var blurView = window.FilmstripTopEdgeBlurView;
+        bool shouldShow = !window.Main.IsRowLayout && window.Main.IsThumbnailViewVisible
+            && !NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldReduceTransparency;
+        if (blurView.Hidden == shouldShow)
+            throw new InvalidOperationException($"{scope} 顶部可变模糊层显隐错误：shouldShow={shouldShow}, hidden={blurView.Hidden}");
+        if (!shouldShow) return;
+        RequireFrame(blurView.Frame, new CGRect(fileContent.X, 0, fileContent.Width, Math.Max(1, filterMain)),
+            $"{scope} 顶部可变模糊层");
+        var subviews = filePane.Subviews;
+        int scrollIndex = Array.IndexOf(subviews, window.FilmstripScroll);
+        int blurIndex = Array.IndexOf(subviews, blurView);
+        int capsuleIndex = Array.IndexOf(subviews, window.FilterCapsuleGlass);
+        if (scrollIndex < 0 || blurIndex <= scrollIndex || (capsuleIndex >= 0 && blurIndex >= capsuleIndex))
+            throw new InvalidOperationException($"{scope} 顶部可变模糊层层级错误：scroll={scrollIndex}, blur={blurIndex}, capsule={capsuleIndex}");
+        if (blurView.HitTest(new CGPoint(blurView.Bounds.Width / 2, blurView.Bounds.Height / 2)) != null)
+            throw new InvalidOperationException($"{scope} 顶部可变模糊层不得拦截命中");
+        using var bgKey = new Foundation.NSString("backgroundFilters");
+        using var rectKey = new Foundation.NSString("inputRectangle");
+        using var radiusKey = new Foundation.NSString("inputRadius");
+        if (blurView.ValueForKey(bgKey) is not Foundation.NSArray filters || filters.Count != 3
+            || filters.GetItem<CoreImage.CIFilter>(0) is not { } crop
+            || !string.Equals(crop.Name, "CICrop", StringComparison.Ordinal)
+            || crop.ValueForKey(rectKey) is not CoreImage.CIVector cropRect
+            || Math.Abs((double)cropRect.Z - Math.Ceiling(fileContent.Width)) > Exact
+            || Math.Abs((double)cropRect.W - Math.Ceiling(Math.Max(1, filterMain))) > Exact
+            || filters.GetItem<CoreImage.CIFilter>(1) is not { } clamp
+            || !string.Equals(clamp.Name, "CIAffineClamp", StringComparison.Ordinal)
+            || filters.GetItem<CoreImage.CIFilter>(2) is not { } filter
+            || !string.Equals(filter.Name, "CIMaskedVariableBlur", StringComparison.Ordinal)
+            || filter.ValueForKey(radiusKey) is not Foundation.NSNumber radius
+            || Math.Abs(radius.DoubleValue - MacMainWindow.FilmstripTopEdgeBlur.BlurRadius) > .01)
+            throw new InvalidOperationException($"{scope} 顶部可变模糊层缺少预期的 CICrop + CIAffineClamp + CIMaskedVariableBlur 滤镜链");
     }
 
     /// <summary>当前相似面板占用的横向/纵向附加长度。</summary>

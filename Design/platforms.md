@@ -55,7 +55,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **FILM-04@ios**：手机竖屏胶片条左右贯通窗口，两端各留一份 `shell.phone.rowInset`（8）作卡片停靠线，卡片外框到相邻内容/背景只取这一份内边距、不叠加栏位与列表两层（卡片自身另有 `film.card.small.inset` 2 点内缩，视觉间距不是严格 8）；滚动指示器由系统按默认位置绘制。iPad 左右布局的胶片条纵贯窗口上下缘，前导内容留白 = 筛选条主轴长度，首张停在筛选带下方、滚动时从筛选按钮下经过（筛选条整体登记为滚动边缘元素盖住边缘），不按按钮下缘裁切列表。
 - **FILM-04@web**：浏览器胶片栏为原生 `overflow` 滚动 + 自绘悬浮滚动条，横向列表把鼠标纵向滚轮映射为横向滚动。
 - **FILM-07@android**：宽形态列布局与手机横屏的胶片条同样从入口合体下方滚过；Android 没有可挂到浮层上的公开系统滚动边缘效果，不模拟。
-- **FILM-07@mac**：列布局胶片栏同样从筛选组下方滚过，但 AppKit 没有可挂到 `NSScrollView` 浮层上的公开滚动边缘效果，筛选组只作浮层，不以截屏或自绘模糊模拟。
+- **FILM-07@mac**：列布局胶片栏纵贯全高并从交通灯与筛选组下方滚过；AppKit 没有可挂到 `NSScrollView` 浮层上的公开系统滚动边缘效果，`PhotoViewer.Mac/Native/MacMainWindow.cs` 的 `FilmstripTopEdgeBlur` 在列表之上、筛选组之下以公开的 `NSView.backgroundFilters` 承载 `CICrop` → `CIAffineClamp` → `CIMaskedVariableBlur` 窗口内可变半径模糊层（不截屏、不自绘、命中透传）。模糊层覆盖顶部至首卡停靠线（筛选带总高），自底部（竖向滚动条顶端）向上 `film.topEdgeBlur.transitionHeight`（40）经 smoothstep 过渡至顶部满半径 `film.topEdgeBlur.radius`（4），系统开启「降低透明度」时隐藏；列布局同步将 `NSScrollView.ScrollerInsets.Top` 设为筛选带总高，使原生悬浮竖向滚动条顶端停在模糊区以下。
 - **FILM-05**：卡片内容与命中。
   - macOS：`PhotoViewer.Mac/Native/MacThumbnailItem.cs` 的 `MacThumbnailItem`（`NSCollectionViewItem`；`InitializeView` 落几何、星级、徽标）。
   - iOS：`PhotoViewer.iOS/Native/iOSThumbnailCard.cs` 的 `iOSThumbnailCard`（两档几何取共享 `PhotoViewer.Shared/FilmCardGeometry.cs`；宽形态固定大档，手机形态由根控制器按胶片栏主轴长度选档）。

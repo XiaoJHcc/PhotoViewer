@@ -331,6 +331,10 @@ public static class DesignTokens
     public const double FilmThumbCornerRadius = 4.0;
     /// <summary>film.thumb.size（pt） FILM-05：缩略图正方形边长；照片等比适应留边，不拉伸。</summary>
     public const double FilmThumbSize = 80.0;
+    /// <summary>film.topEdgeBlur.radius（pt） FILM-07：macOS 列布局胶片栏顶部可变半径模糊层在交通灯与筛选组主体上的满半径模糊值（FILM-07@mac）。</summary>
+    public const double FilmTopEdgeBlurRadius = 4.0;
+    /// <summary>film.topEdgeBlur.transitionHeight（pt） FILM-07：macOS 列布局胶片栏顶部可变半径模糊层自底缘（竖向滚动条顶端 / 首卡停靠线）向上平滑过渡到满半径模糊的高度（FILM-07@mac）。</summary>
+    public const double FilmTopEdgeBlurTransitionHeight = 40.0;
     /// <summary>filter.bar.row.height（pt） FILTER-07：筛选条行布局整组占高：控件高 32 + 上下外边距各 10。</summary>
     public const double FilterBarRowHeight = 52.0;
     /// <summary>filter.capsule.chevronGap（pt） FILTER-08：桌面单一筛选胶囊内左侧双行文字区与右侧下拉箭头之间的水平间距。</summary>

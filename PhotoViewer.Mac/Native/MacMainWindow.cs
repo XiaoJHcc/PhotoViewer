@@ -43,6 +43,7 @@ public sealed class MacMainWindow : IDisposable
     private readonly TitlebarBackdrop _titlebarMaterial;
     private readonly NSTextField _titleLabel;
     private readonly MacFilmstripScrollView _scroll;
+    private readonly FilmstripTopEdgeBlur _filmstripTopEdgeBlur;
     private readonly NSCollectionView _collection;
     private readonly MacFilmstripLayout _filmstripLayout;
     private readonly CollectionSource _source;
@@ -119,6 +120,7 @@ public sealed class MacMainWindow : IDisposable
     private MacNativeSettingsPresenter? _settingsPresenter;
     private (double U, double V, double? Width, double? Height)? _activeDetail;
     private readonly NSObject _deactivationObserver;
+    private readonly NSObject _accessibilityObserver;
     private string? _controlSignature;
     private bool _controlsBuilt;
 
@@ -134,6 +136,8 @@ public sealed class MacMainWindow : IDisposable
     internal NSCollectionView Filmstrip => _collection;
     /// <summary>真实胶片栏滚动容器。</summary>
     internal NSScrollView FilmstripScroll => _scroll;
+    /// <summary>列布局胶片栏顶部的可变半径模糊层，供可见性、几何与层级验收读取。</summary>
+    internal NSView FilmstripTopEdgeBlurView => _filmstripTopEdgeBlur;
     /// <summary>实际分组控制栏供操作与几何回归读取。</summary>
     internal MacControlBar ControlBar => _controlPane;
     /// <summary>原生分析栏供几何与交互回归读取。</summary>
@@ -394,6 +398,8 @@ public sealed class MacMainWindow : IDisposable
         _scroll.UserScrollStarted = CancelFilmstripScroll;
         _liveScrollObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSScrollView.WillStartLiveScrollNotification, _ => CancelFilmstripScroll(), _scroll);
         _filePane.AddSubview(_scroll);
+        _filmstripTopEdgeBlur = new FilmstripTopEdgeBlur { Hidden = true };
+        _filePane.AddSubview(_filmstripTopEdgeBlur);
 #if PHOTOVIEWER_DINO
         _similarityPane = new MacSimilarityPanel(_main) { Hidden = true };
         _similarityPane.ShowRatingSources = ShowRatingSources;
@@ -436,6 +442,8 @@ public sealed class MacMainWindow : IDisposable
         // 悬停形态在失焦或应用切到后台时收起；窄宽度常驻栏继续显示（SHELL-02）。
         Window.DidResignKey += (_, _) => { SetTitlebarVisible(false); HideDetailHighlight(); };
         _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { SetTitlebarVisible(false); HideDetailHighlight(); });
+        using (var accessibilityName = new NSString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"))
+            _accessibilityObserver = NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(accessibilityName, _ => UiDispatcher.Post(Layout));
         Session.Changed += OnImageChanged;
         _main.FolderVM.OpenStateChanged += OnOpenStateChanged;
         _main.FolderVM.FolderAvailabilityChanged += OnFolderAvailabilityChanged;
@@ -818,7 +826,17 @@ public sealed class MacMainWindow : IDisposable
 #endif
             _filterUnion = new LayoutRect(content.X + filterFrames.Control.X, 0,
                 filterUnionRight - filterFrames.Control.X, titlebarHeight);
-            // 列布局胶片列表纵贯全高并从筛选组下方滚过：筛选组作为浮层保持在列表之上。
+            // 列布局胶片列表纵贯全高并从筛选组下方滚过：可变模糊层盖在列表之上、筛选组之下。
+            bool showTopEdgeBlur = !row && fileVisible && !NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldReduceTransparency;
+            _filmstripTopEdgeBlur.Hidden = !showTopEdgeBlur;
+            if (showTopEdgeBlur)
+            {
+                double blurHeight = Math.Max(1, filterMain);
+                double solidEnd = Math.Max(0, blurHeight - FilmstripTopEdgeBlur.TransitionHeight);
+                _filmstripTopEdgeBlur.Frame = new CGRect(content.X, 0, content.Width, blurHeight);
+                _filmstripTopEdgeBlur.Configure(content.Width, blurHeight, solidEnd);
+            }
+            _filePane.AddSubview(_filmstripTopEdgeBlur, NSWindowOrderingMode.Above, _scroll);
             _filePane.AddSubview(_filterGroup, NSWindowOrderingMode.Above, null);
             _filePane.AddSubview(_capsuleGlass, NSWindowOrderingMode.Above, null);
 #if PHOTOVIEWER_DINO
@@ -875,6 +893,10 @@ public sealed class MacMainWindow : IDisposable
             _filmstripLayout.Horizontal = row;
             _scroll.Horizontal = row;
             _scroll.HasVerticalScroller = !row; _scroll.HasHorizontalScroller = row;
+            double scrollerTopInset = !row && fileVisible ? Math.Max(0, filterMain) : 0;
+            if (Math.Abs((double)_scroll.ScrollerInsets.Top - scrollerTopInset) > .01
+                || _scroll.ScrollerInsets.Left != 0 || _scroll.ScrollerInsets.Bottom != 0 || _scroll.ScrollerInsets.Right != 0)
+                _scroll.ScrollerInsets = new NSEdgeInsets((nfloat)scrollerTopInset, 0, 0, 0);
             if (axisChanged || edgeChanged || previousViewport != _scroll.ContentView.Bounds.Size
                 || _collection.Frame.Size != _filmstripLayout.CollectionViewContentSize)
                 UpdateFilmstripLayout();
@@ -2061,6 +2083,7 @@ public sealed class MacMainWindow : IDisposable
         NSNotificationCenter.DefaultCenter.RemoveObserver(_liveScrollObserver); _liveScrollObserver.Dispose();
         NSNotificationCenter.DefaultCenter.RemoveObserver(_controlScrollObserver); _controlScrollObserver.Dispose();
         NSNotificationCenter.DefaultCenter.RemoveObserver(_deactivationObserver); _deactivationObserver.Dispose();
+        NSWorkspace.SharedWorkspace.NotificationCenter.RemoveObserver(_accessibilityObserver); _accessibilityObserver.Dispose();
         _main.FitToViewRequested -= OnFitToViewRequested;
         _main.OpenFailed -= ShowToast;
         _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
@@ -2249,6 +2272,115 @@ public sealed class MacMainWindow : IDisposable
         public override bool IsFlipped => true;
 
         public override NSView? HitTest(CGPoint aPoint) => _transparentToHits ? null : base.HitTest(aPoint);
+    }
+
+    /// <summary>
+    /// FILM-07@mac：列布局胶片栏顶部的窗口内可变半径模糊层。
+    /// 使用公开的 <c>NSView.backgroundFilters</c> 与 Core Image 内置滤镜 <c>CIMaskedVariableBlur</c>：
+    /// 交通灯与筛选组主体保持满半径纯模糊，底部过渡带经 smoothstep 平滑归零至首卡停靠线，避免清晰与模糊重影叠加。
+    /// </summary>
+    internal sealed class FilmstripTopEdgeBlur : NSView
+    {
+        /// <summary>顶部纯模糊区的目标半径（pt），取自 <c>film.topEdgeBlur.radius</c>。</summary>
+        internal const double BlurRadius = DesignTokens.FilmTopEdgeBlurRadius;
+        /// <summary>从模糊区底缘（滚动条顶端 / 首卡停靠线）向上平滑过渡到满半径模糊的过渡带高度（pt），取自 <c>film.topEdgeBlur.transitionHeight</c>。</summary>
+        internal const double TransitionHeight = DesignTokens.FilmTopEdgeBlurTransitionHeight;
+
+        private int _cachedWidth;
+        private int _cachedHeight;
+        private int _cachedSolidEnd;
+
+        internal FilmstripTopEdgeBlur()
+        {
+            WantsLayer = true;
+            Layer!.MasksToBounds = true;
+        }
+
+        public override bool IsFlipped => true;
+
+        /// <summary>命中完全透传，不拦截滚动、卡片点选或标题栏拖动。</summary>
+        public override NSView? HitTest(CGPoint aPoint) => null;
+
+        /// <summary>按当前宽度、总高与纯模糊终点刷新可变模糊遮罩；几何未变时复用已有滤镜。</summary>
+        internal void Configure(double width, double height, double solidEnd)
+        {
+            int widthPt = Math.Max(1, (int)Math.Ceiling(width));
+            int heightPt = Math.Max(1, (int)Math.Ceiling(height));
+            int solidEndPt = Math.Clamp((int)Math.Round(solidEnd), 0, heightPt);
+            if (widthPt == _cachedWidth && heightPt == _cachedHeight && solidEndPt == _cachedSolidEnd)
+                return;
+
+            using var mask = CreateSmoothMask(widthPt, heightPt, solidEndPt);
+            using var crop = CIFilter.FromName("CICrop");
+            using var clamp = CIFilter.FromName("CIAffineClamp");
+            using var filter = CIFilter.FromName("CIMaskedVariableBlur");
+            if (crop == null || clamp == null || filter == null) return;
+
+            using var rectKey = new NSString("inputRectangle");
+            using var cropRect = CIVector.Create(0, 0, widthPt, heightPt);
+            crop.SetValueForKey(cropRect, rectKey);
+
+            using var transformKey = new NSString("inputTransform");
+            using var identity = new NSAffineTransform();
+            clamp.SetValueForKey(identity, transformKey);
+
+            using var radiusKey = new NSString("inputRadius");
+            using var maskKey = new NSString("inputMask");
+            filter.SetValueForKey(NSNumber.FromDouble(BlurRadius), radiusKey);
+            filter.SetValueForKey(mask, maskKey);
+
+            // AppKit 的公开 NSView.backgroundFilters；前置 CICrop + CIAffineClamp 将采样严格限制在胶片栏内部，防止边缘串色。
+            using var filters = NSArray.FromNSObjects(crop, clamp, filter);
+            using var bgKey = new NSString("backgroundFilters");
+            SetValueForKey(filters, bgKey);
+
+            _cachedWidth = widthPt;
+            _cachedHeight = heightPt;
+            _cachedSolidEnd = solidEndPt;
+        }
+
+        /// <summary>
+        /// 生成与翻转视图点坐标对齐的灰度遮罩 <see cref="CIImage"/>：
+        /// 顶部 <c>[0, solidEnd]</c> 恒为 1（满半径纯模糊），<c>[solidEnd, height]</c> 按 smoothstep 平滑降至 0（完全清晰）。
+        /// </summary>
+        private static CIImage CreateSmoothMask(int widthPt, int heightPt, int solidEndPt)
+        {
+            byte[] pixels = new byte[widthPt * heightPt * 4];
+            double span = Math.Max(1.0, heightPt - solidEndPt);
+            // CGImage 第 0 行位于 CIImage 顶部（即翻转视图底边），因此按 (heightPt - 1 - y) 写入对应行。
+            for (int y = 0; y < heightPt; y++)
+            {
+                double value;
+                if (y <= solidEndPt)
+                {
+                    value = 1.0;
+                }
+                else
+                {
+                    double t = Math.Clamp((y - solidEndPt) / span, 0.0, 1.0);
+                    value = 1.0 - t * t * (3.0 - 2.0 * t);
+                }
+                byte channel = (byte)Math.Clamp((int)Math.Round(value * 255.0), 0, 255);
+                int row = heightPt - 1 - y;
+                int rowOffset = row * widthPt * 4;
+                for (int x = 0; x < widthPt; x++)
+                {
+                    int index = rowOffset + x * 4;
+                    pixels[index] = channel;
+                    pixels[index + 1] = channel;
+                    pixels[index + 2] = channel;
+                    pixels[index + 3] = 255;
+                }
+            }
+
+            using var data = NSData.FromArray(pixels);
+            using var provider = new CGDataProvider(data);
+            using var colorSpace = CGColorSpace.CreateDeviceRGB();
+            using var cgImage = new CGImage(
+                widthPt, heightPt, 8, 32, widthPt * 4, colorSpace,
+                CGBitmapFlags.PremultipliedLast, provider, null, true, CGColorRenderingIntent.Default);
+            return CIImage.FromCGImage(cgImage);
+        }
     }
 
     /// <summary>SHELL-02：标题栏毛玻璃背景（系统 Titlebar 材质、窗口内混合、深色外观），只作背景、不参与命中。</summary>
