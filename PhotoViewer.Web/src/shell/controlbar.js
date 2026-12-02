@@ -1,5 +1,5 @@
 import { el, place, setText, touches } from "./dom.js";
-import { icon, solidIcon } from "./icons.js";
+import { icon } from "./icons.js";
 import { tooltipText } from "../core/input.js";
 import { controlRatingPopoverDirection } from "../core/layout/ratingpopover.js";
 
@@ -8,17 +8,17 @@ const RATING_COUNT = 6;
 const GROUP_ORDER = ["rating", "command"];
 
 const COMMAND_ICONS = {
-    Open: "icon.command.open",
-    Previous: "icon.command.previous",
-    Next: "icon.command.next",
-    Exchange: "icon.command.exchange",
-    Fit: "icon.command.fit",
-    ZoomInPreset: "icon.command.zoomInPreset",
-    ZoomOutPreset: "icon.command.zoomOutPreset",
-    ZoomInScale: "icon.command.zoomInScale",
-    ZoomOutScale: "icon.command.zoomOutScale",
-    ToggleAnalysisView: "icon.command.toggleAnalysisView",
-    ToggleEnhance: "icon.command.toggleEnhance",
+    Open: "command.open",
+    Previous: "command.previous",
+    Next: "command.next",
+    Exchange: "command.exchange",
+    Fit: "command.fit",
+    ZoomInPreset: "command.zoomIn",
+    ZoomOutPreset: "command.zoomOut",
+    ZoomInScale: "command.zoomIn",
+    ZoomOutScale: "command.zoomOut",
+    ToggleAnalysisView: "command.analysis",
+    ToggleEnhance: "command.enhance",
 };
 
 function ratingValueOf(command) {
@@ -26,31 +26,31 @@ function ratingValueOf(command) {
     return match ? Number(match[1]) : null;
 }
 
-function commandGlyph(command, t) {
+function commandGlyph(command) {
     const value = ratingValueOf(command);
     if (value !== null) {
-        if (value === 0) return icon(t, "icon.clear", "pv-command-icon");
+        if (value === 0) return icon("rating.clear", "pv-command-icon");
         return el("span", { class: "pv-command-rating", "aria-hidden": "true" },
-            solidIcon(t, "icon.starFilled", "pv-command-rating-star"),
+            icon("rating.starFilled", "pv-command-rating-star"),
             el("span", { class: "pv-command-rating-digit" }, String(value)));
     }
-    const token = COMMAND_ICONS[command];
-    return token ? icon(t, token, "pv-command-icon") : null;
+    const id = COMMAND_ICONS[command];
+    return id ? icon(id, "pv-command-icon") : null;
 }
 
-function createStarGlyph(t) {
+function createStarGlyph() {
     return [
-        icon(t, "icon.star", "pv-rating-glyph pv-rating-outline"),
-        solidIcon(t, "icon.starFilled", "pv-rating-glyph pv-rating-solid"),
+        icon("rating.star", "pv-rating-glyph pv-rating-outline"),
+        icon("rating.starFilled", "pv-rating-glyph pv-rating-solid"),
     ];
 }
 
-function createClearGlyph(t) {
-    return icon(t, "icon.clear", "pv-rating-glyph pv-rating-clear");
+function createClearGlyph() {
+    return icon("rating.clear", "pv-rating-glyph pv-rating-clear");
 }
 
-function createConflictGlyph(t) {
-    return icon(t, "icon.warning", "pv-rating-glyph pv-rating-conflict");
+function createConflictGlyph() {
+    return icon("rating.warning", "pv-rating-glyph pv-rating-conflict");
 }
 
 function coordinateOf(axis, child) {
@@ -122,8 +122,8 @@ export function mountControlBar(host, ctx) {
     function createRatingButton(value) {
         const label = value === 0 ? "无星级" : `${value} 星`;
         const glyph = value === 0
-            ? [createClearGlyph(t), createConflictGlyph(t)]
-            : createStarGlyph(t);
+            ? [createClearGlyph(), createConflictGlyph()]
+            : createStarGlyph();
         const button = el("button", {
             type: "button",
             class: value === 0 ? "pv-control-rating-button is-clear" : "pv-control-rating-button is-off",
@@ -155,7 +155,7 @@ export function mountControlBar(host, ctx) {
     }
 
     function createCommandButton(command) {
-        const glyph = commandGlyph(command, t);
+        const glyph = commandGlyph(command);
         const button = el("button", { type: "button", class: "pv-control-command-button" });
         if (glyph) button.append(glyph);
         button.dataset.command = command;

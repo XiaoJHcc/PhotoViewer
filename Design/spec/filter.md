@@ -108,7 +108,7 @@
 
 ## FILTER-08 菜单交互 · 应当
 
-- **桌面下拉箭头**：桌面端所有筛选弹出入口（左栏双行单胶囊、顶栏三枚独立弹出按钮及顶栏窄宽回退单行胶囊）均在右侧呈现垂直居中的向下指示箭头（macOS 由原生 `NSPopUpButton` 下拉控件直接提供，Windows 与 Web 使用 `common.chevronDown` / `icon.chevronDown`，边长 `dropdown.chevron.size` 12、距胶囊右缘 `dropdown.chevron.rightInset` 10、色 `color.dropdown.chevron`，与左侧文字区间隔 `filter.capsule.chevronGap` 4）。
+- **桌面下拉箭头**：桌面端所有筛选弹出入口（左栏双行单胶囊、顶栏三枚独立弹出按钮及顶栏窄宽回退单行胶囊）均在右侧呈现垂直居中的向下指示箭头（macOS 由原生 `NSPopUpButton` 下拉控件直接提供，Windows 与 Web 使用 `common.chevronDown`，边长 `dropdown.chevron.size` 12、距胶囊右缘 `dropdown.chevron.rightInset` 10、色 `color.dropdown.chevron`，与左侧文字区间隔 `filter.capsule.chevronGap` 4）。
 - 自绘筛选弹层贴在入口正下方并以入口水平居中（最小宽 = 入口宽，越界向内夹取，下方不足翻到上方），外观同 MENU-03 自绘弹层；项左右内边距 `dropdown.item.paddingX`；当前项在左侧勾选列画 `common.check`，悬停 / 按下整行用 `color.menu.item.hover/pressed`，不用强调色整行铺底。
 - 顶栏三枚按钮各开一组菜单；单一胶囊入口打开内联分组。排序键与方向单选、星级多选（桌面端星级含「快捷区 + 分割线 + 多选区」两组，见 FILTER-03）；移动端更多段另开主图菜单（MENU-08）。桌面端筛选菜单的全部选中项（排序方式、排序方向、星级快捷区与多选区）统一以勾选标记（`✓`）表达选中态，不使用圆点。不隐藏当前不可能命中的选项；勾选只表示真实选择，入口标题不参与勾选。
 - 点选立即应用；应当就地更新勾选、保持展开及菜单内滚动和焦点。若现用原生菜单没有公开的保留能力，允许系统在点选后收起或重定位，并登记差异，不拦截系统派发、不重新弹出、不为此更换控件。无关变更不主动关闭；入口移动、隐藏或移除时可关闭或按平台能力重定位。

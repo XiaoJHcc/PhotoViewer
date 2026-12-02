@@ -64,7 +64,7 @@
 | G48 | SHELL-07–SHELL-12、FILTER-01/07、TOOLBAR-01/02/04/08、FILM-05/07 | 首屏形态、收起外框、两档卡片与工具区需同步新规范 | web 缺陷 | 静态布局已同步并由 Node 与 `?check=all` 覆盖；计数、星级内部与二级交互见 G49–G53，不将静态通过扩大为交互完成 |
 | G49 | RATING-04/07、TOOLBAR-03 | 紧凑评分保留既有六槽业务占位，未实现新星簇、弹窗与拖动 | 延期 | 收起外框按 224/88 × 44；壳只消费核心槽位。内部呈现及交互留待星级专项 |
 | G50 | FILTER-04/08 | 计数内部样式与筛选菜单图标未完全定稿 | 延期 | 计数按 FILTER-04 在筛选控件内部底边显示（宽形态三段时落在星级段下方），不挤外框；菜单项图标仍待统一图标语义后定稿，菜单内部样式不作为本轮对标基准 |
-| G51 | MENU-06 | 图标令牌缺少 EXIF 菜单字形 | ✅ 原生平台已由 `Design/icons.json` 统一 EXIF 语义；Web 保留 uicons 参考壳映射 |
+| G51 | MENU-06 | 图标令牌缺少 EXIF 菜单字形 | ✅ `Design/icons.json` 统一 EXIF 语义；Web 使用 `menu.exif` 共享 Fluent 字形 |
 | G52 | SHELL-02/10、FILTER-07、TOOLBAR-05 | mac 配置档、浏览器安全区与 EXIF 变体的表达边界 | web 差异 | `platform=mac` 只表达浏览器没有的窗口装饰几何（列布局首控件 42 让位、标题栏让位与拖动区导出），其余渲染与几何和默认档一致；EXIF 变体只由横排/竖排决定，与配置档无关；系统安全区只读公开 env，逐带值仅作显式几何输入 |
 | G53 | FILM-05 | 小档角标静态导出没有运行时冲突文本测量 | 待审 | DOM 与核心共用 `smallBadgeFrame` 及实际文字测量；静态导出只估一位数字，不用其宽度判定冲突角标对齐 |
 | G54 | SHELL-12 | 栏位/工具区材质缺少专用不透明度与模糊令牌 | 待审 | 公开 CSS backdrop-filter；底色取 `color.bar.background` 的 68% color-mix，模糊复用 `shell.titlebar.backdrop.blurAmount`。不自绘高光、饱和或折射；参数待材质专项统一 |
@@ -75,7 +75,7 @@
 | # | ID | 现象 | 分类 | 裁定与落点 |
 |---|---|---|---|---|
 | R1 | FILTER-08、MENU-03、TOOLBAR-04 | Web 下拉、右键菜单与 tooltip 仿 macOS 原生，属 Mac 平台差异，不应作为 Web 基准 | 文档缺口 | ✅ README §3：无原生控件的平台以旧壳 Avalonia Fluent 深色外观为准；考古补 `dropdown.*`/`popup.*`/`menu.*`/`tooltip.*`；Web 改为自绘 Fluent 外观并自绘 tooltip |
-| R2 | TOOLBAR-04、FILM-05 | 图标无统一体系、尺寸缺定义，Web 仿 SF Symbols | 文档缺口 | ✅ `icon.font`/`icon.fontSolid` + `icon.*` 码位（取自旧壳命令表），各控件 glyph 字号令牌；平台系统图标集登记差异；Web 改用 uicons 子集（`tools/subset-icons.py`） |
+| R2 | TOOLBAR-04、FILM-05 | 图标无统一体系、尺寸缺定义，Web 仿 SF Symbols | 文档缺口 | ✅ `Design/icons.json` 统一 Apple / Fluent 语义与各控件 glyph 字号；Windows / Android / Web 共用归一 Fluent 字体，Web 子集由 `tools/subset-icons.py` 生成 |
 | R3 | TOOLBAR-04 | 评分快捷命令标准：星形内叠数字（原规则"只画数字"） | 文档错误 | ✅ TOOLBAR-04 改为实心星内叠数字（`toolbar.rating.digit.fontSize`）；macOS、Web 已实现，iOS/Windows/Android 登记差异 |
 | R4 | FILM-05、STATE-02 | 列表为空不应显示「无匹配照片」 | 文档错误 | ✅ 规则改为留空；Web 去掉，Windows 待实现 |
 | R5 | INPUT-03/10 | Mac 空态点击任何地方（含交通灯）都打开选择器 | Mac 缺口 | ✅ 规则写明只有主图分区响应；Mac 修复并加反例断言 |

@@ -2,7 +2,7 @@
  * 共用弹出菜单（筛选下拉与主图右键菜单，MENU-03@web / FILTER-08@web：浏览器无原生弹层，自绘）。
  * createMenu({ host, onOpenChange }) → { open(items, anchor, options), close(), refresh(), isOpen }
  *   items: [{ id, label, type: "command"|"check"|"radio"|"separator"|"header", checked, enabled, shortcut, icon, count, countLoading }]
- *     icon 是可选图标令牌（如 "icon.menu.filmstrip"），渲染在勾选列与文字之间（MENU-06）。
+ *     icon 是可选图标语义 ID（如 "menu.filmstrip"），渲染在勾选列与文字之间（MENU-06）。
  *     count 为行尾条件张数（FILTER-04）；countLoading 时同位置显示流光省略号，就绪后原地换成数字。
  *   anchor: { x, y }（窗口坐标点，右键：菜单左上角对齐指针）、{ rect } 或 { rect, element }
  *     （下拉控件矩形；带 element 时保持展开期间就地跟随入口并检测入口隐藏/移除）
@@ -35,7 +35,7 @@ function syncCount(row, node, item) {
     node.setAttribute("aria-hidden", "true");
 }
 
-export function createMenu({ host, t, onOpenChange = () => {} }) {
+export function createMenu({ host, onOpenChange = () => {} }) {
     let current = null;
 
     function close(reason = "dismiss") {
@@ -58,7 +58,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
         const checkable = initialItems.some((item) => item.type === "check" || item.type === "radio");
         // MENU-03 / FILTER-08：菜单内有任一勾选项时所有项都让出勾选列 + 间距，当前项在该列画勾。
         const hasCheckColumn = checkable;
-        const checkGlyph = codepoint(t("icon.check"));
+        const checkGlyph = codepoint("common.check");
         const shield = el("div", { class: "pv-menu-shield" });
         const list = el("div", {
             class: dropdown ? "pv-menu is-dropdown" : "pv-menu",
@@ -100,7 +100,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
                 row.append(mark);
             }
             // MENU-06：命令图标位于勾选列之后、文字之前；字形是装饰，可访问名称只取文字。
-            if (item.icon) row.append(icon(t, item.icon, "pv-menu-icon"));
+            if (item.icon) row.append(icon(item.icon, "pv-menu-icon"));
             row.append(
                 el("span", { class: "pv-menu-label" }, item.label),
                 el("span", { class: "pv-menu-shortcut" }, item.shortcut ?? ""));

@@ -115,6 +115,8 @@
 .pv-card-placeholder {
     position: absolute;
     inset: 0;
+    width: auto;
+    height: auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -175,7 +177,7 @@
     font-size: var(--pv-film-card-clearGlyph-size);
 }
 
-/* RATING-04：组级星级冲突时 0 号槽位换 icon.warning + color.star.conflict。 */
+/* RATING-04：组级星级冲突时 0 号槽位换 rating.warning + color.star.conflict。 */
 .pv-card-warning {
     display: none;
     font-size: var(--pv-film-card-star-fontSize);

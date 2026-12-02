@@ -15,31 +15,46 @@
     -webkit-font-smoothing: antialiased;
 }
 
-/* TOOLBAR-04：主屏图标字体，子集由 tools/subset-icons.py 生成（只含 icon.* 码位） */
+/* ICON-02：与 Windows / Android 共用归一 Fluent 字形，WOFF2 子集由 tools/subset-icons.py 生成。 */
 @font-face {
-    font-family: "uicons-pv";
-    src: url("../assets/uicons-pv.woff2") format("woff2");
+    font-family: "fluent-pv";
+    src: url("../assets/fluent-pv.woff2") format("woff2");
     font-display: block;
 }
 
-/* 实心星/实心叉（uicons solid-straight 同码位），用于点亮态与星内叠数字 */
 @font-face {
-    font-family: "uicons-pv-solid";
-    src: url("../assets/uicons-pv-solid.woff2") format("woff2");
+    font-family: "fluent-pv-filled";
+    src: url("../assets/fluent-pv-filled.woff2") format("woff2");
     font-display: block;
 }
 
 .pv-icon {
+    position: relative;
     display: inline-block;
-    font-family: "uicons-pv";
+    width: 1em;
+    height: 1em;
+    font-family: "fluent-pv";
     font-style: normal;
     font-weight: 400;
     line-height: 1;
     -webkit-font-smoothing: antialiased;
 }
 
+/* ICON-03：归一字体的 1.2em 设计单元绕同一锚点居中，标称槽仍为 1em。 */
+.pv-icon-glyph {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: block;
+    width: 1.2em;
+    height: 1.2em;
+    transform: translate(-50%, -50%);
+    line-height: 1.2;
+    text-align: center;
+}
+
 .pv-icon-solid {
-    font-family: "uicons-pv-solid";
+    font-family: "fluent-pv-filled";
 }
 
 
@@ -254,7 +269,7 @@ html, body {
     flex: none;
     width: var(--pv-menu-check-size);
     margin-right: var(--pv-menu-check-gap);
-    font-family: "uicons-pv";
+    font-family: "fluent-pv";
     font-size: var(--pv-menu-check-fontSize);
     line-height: 1;
     text-align: center;

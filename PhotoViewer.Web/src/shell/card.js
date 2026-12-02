@@ -1,5 +1,5 @@
 import { el, place, setText } from "./dom.js";
-import { codepoint, icon, solidIcon } from "./icons.js";
+import { icon } from "./icons.js";
 import { cardFrames, smallBadgeFrame } from "../core/layout/card.js";
 import { formatTakenFull, formatTakenShort } from "../core/exifformat.js";
 import { LongPressRecognizer } from "../core/input.js";
@@ -42,15 +42,12 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const surface = el("div", { class: "pv-card-surface" });
     const well = el("div", { class: "pv-card-well" });
     const canvas = el("canvas", { class: "pv-card-image" });
-    // FILM-05：缩略图未就绪与解码失败显示 icon.photoPlaceholder，不伪造图像。
-    const placeholder = el("span", {
-        class: "pv-card-placeholder pv-icon",
-        "aria-hidden": "true",
-    }, codepoint(t("icon.photoPlaceholder")));
+    // FILM-05：缩略图未就绪与解码失败显示 common.photoPlaceholder，不伪造图像。
+    const placeholder = icon("common.photoPlaceholder", "pv-card-placeholder");
     const cached = el("div", { class: "pv-card-cached" });
     const badge = el("div", { class: "pv-card-badge" }, "抖");
-    const smallWarning = icon(t, "icon.warning", "pv-card-small-warning");
-    const smallStar = solidIcon(t, "icon.starFilled", "pv-card-small-star");
+    const smallWarning = icon("rating.warning", "pv-card-small-warning");
+    const smallStar = icon("rating.starFilled", "pv-card-small-star");
     const smallNumber = el("span", { class: "pv-card-small-number" });
     const smallBadge = el("div", { class: "pv-card-small-badge" }, smallWarning, smallStar, smallNumber);
     const shakeDot = el("div", { class: "pv-card-shake-dot" });
@@ -83,12 +80,12 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
             button.classList.add("is-clear");
             // RATING-04：0 号槽位同时持有清零叉与冲突警示三角，按组级状态切换。
             button.append(
-                icon(t, "icon.clear", "pv-card-clear"),
-                icon(t, "icon.warning", "pv-card-warning"));
+                icon("rating.clear", "pv-card-clear"),
+                icon("rating.warning", "pv-card-warning"));
         } else {
             button.append(
-                icon(t, "icon.star", "pv-card-star-glyph pv-card-star-outline"),
-                solidIcon(t, "icon.starFilled", "pv-card-star-glyph pv-card-star-solid"));
+                icon("rating.star", "pv-card-star-glyph pv-card-star-outline"),
+                icon("rating.starFilled", "pv-card-star-glyph pv-card-star-solid"));
         }
         button.addEventListener("pointerdown", (event) => event.stopPropagation());
         button.addEventListener("click", (event) => {

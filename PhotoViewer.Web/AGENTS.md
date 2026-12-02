@@ -13,7 +13,8 @@ package.json                   # type: module；test / serve 脚本，零依赖
 src/
   main.js                      # 启动入口：读查询参数、建 app、挂载各分区组件
   tokens.g.js                  # 生成产物（禁手改）：基准令牌与 platformTokens 平台覆盖
-  assets/                      # 图标字体子集：uicons-pv.woff2、uicons-pv-solid.woff2
+  icons.g.js                   # 生成产物（禁手改）：语义 ID → Fluent 码位与 Regular / Filled 状态
+  assets/                      # Fluent WOFF2 子集与上游许可证
   core/                        # 纯逻辑：无 DOM、无全局状态，可在 Node 单测
     types.js  edition.js  tokens.js  clock.js  settings.js  library.js  filter.js  rating.js
     viewport.js  filmscroll.js  features.js  input.js  session.js  analysis.js  similarity.js  exifformat.js
@@ -31,7 +32,7 @@ src/
 tests/                         # node --test，测试名以设计 ID 开头
 dev/                           # 开发用 harness 与 render-preview（不进产品）
 tools/export-geometry.mjs      # 导出几何 JSON（--profile / --edition / --form）
-tools/subset-icons.py          # 由 Design/tokens.json 的 icon.* 码位生成 src/assets/ 子集
+tools/subset-icons.py          # 由 Design/icons.json 与共享归一 Fluent TTF 生成语义目录和 WOFF2 子集
 ```
 
 - **依赖方向**：`main.js → core/ + render/ + shell/ + demo/`；`shell/ → core/app.js → core/*`，`shell/` 可只读调用 `render/` 的几何与朝向工具。
@@ -41,12 +42,12 @@ tools/subset-icons.py          # 由 Design/tokens.json 的 icon.* 码位生成 
 
 - 只依据 `Design/`（`spec/`、`tokens.json`、`icons.json`、`platforms.md`）实现，不从其他平台源码或冻结基线抄常量；规范缺口登记到 `../Plans/web-shell-gaps.md`。
 - `src/tokens.g.js` 由仓库根执行 `python3 Tools/generate-design-tokens.py` 生成，禁手改；
-  `src/assets/` 图标子集由 `python3 PhotoViewer.Web/tools/subset-icons.py` 生成（需要 fonttools + brotli，`pyftsubset` 可用 `PYFTSUBSET` 指定）。
+  `src/icons.g.js` 与 `src/assets/` Fluent 子集由 `python3 PhotoViewer.Web/tools/subset-icons.py` 生成（需要 fonttools + brotli，`pyftsubset` 可用 `PYFTSUBSET` 指定）。
 - 状态唯一归 `src/core/app.js`，`src/shell/` 只做 DOM 渲染与事件转发，不缓存第二份状态。
 - 代码注释只在实现设计规则的关键分支写 `// FILM-03: <为什么>`，不写阶段号；纯 ES module、零第三方运行时依赖。
 - 平台差异统一登记在 `../Design/platforms.md`（`@web`），本目录不另存差异清单。
 - 单位：几何一律为逻辑点（CSS px = pt），物理 100% 用 `devicePixelRatio` 换算。
-- 图标统一用 `icon.font` 字形，不写内联 SVG；字形放在 `aria-hidden="true"` 的 span 里，纯字形控件由 `aria-label` 提供可访问名。
+- 图标统一用 `icons.g.js` 中的语义 ID 与共享 Fluent 字形，不写内联 SVG；字形放在 `aria-hidden="true"` 的 span 里，纯字形控件由 `aria-label` 提供可访问名。
 - 风格：4 空格缩进、双引号、分号、命名导出。
 
 ## 运行与检查

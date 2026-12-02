@@ -78,7 +78,7 @@
     {
       "label": "Test Web",
       "type": "shell",
-      "command": "python3 Tools/generate-design-tokens.py --check && node --test \"PhotoViewer.Web/tests/**/*.test.js\"",
+      "command": "python3 Tools/generate-design-tokens.py --check && python3 Tools/generate-icons.py --check && python3 PhotoViewer.Web/tools/subset-icons.py --check && node --test \"PhotoViewer.Web/tests/**/*.test.js\"",
       "group": "test",
       "problemMatcher": []
     },

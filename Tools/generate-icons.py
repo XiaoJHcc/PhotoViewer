@@ -256,6 +256,8 @@ def refresh(source: dict, apple_dir: Path, recorded: dict | None = None) -> dict
         codes[style].add(codepoint)
         entries.append({
             "id": icon["id"],
+            "apple": icon["apple"],
+            "fluent": fluent_name,
             "fluentCodepoint": codepoint,
             "filled": style == "filled",
         })
@@ -387,6 +389,13 @@ def check(source: dict, manifest: dict) -> list[str]:
         errors.append("生成资产与 icons.json 的上游版本不一致")
     if manifest.get("reference") != source["reference"]:
         errors.append("生成资产与 icons.json 的 SF 参照不一致")
+    for icon_id, source_icon in source_icons.items():
+        entry = manifest_icons.get(icon_id)
+        if entry is None:
+            continue
+        for key in ("apple", "fluent"):
+            if entry.get(key) != source_icon[key]:
+                errors.append(f"{icon_id} 的生成资产与 icons.json 的 {key} 映射不一致")
     if not CSHARP.exists() or render_csharp(source, manifest) != CSHARP.read_text(encoding="utf-8"):
         errors.append("PhotoViewer.Shared/IconCatalog.g.cs 不是最新产物")
     ratios = [

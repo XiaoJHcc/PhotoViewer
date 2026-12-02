@@ -22,6 +22,8 @@
   "icons": [
     {
       "id": "command.open",
+      "apple": "folder",
+      "fluent": "ic_fluent_folder_20_regular",
       "fluentCodepoint": 62488,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -46,6 +48,8 @@
     },
     {
       "id": "command.previous",
+      "apple": "chevron.left",
+      "fluent": "ic_fluent_chevron_left_20_regular",
       "fluentCodepoint": 62122,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -70,6 +74,8 @@
     },
     {
       "id": "command.next",
+      "apple": "chevron.right",
+      "fluent": "ic_fluent_chevron_right_20_regular",
       "fluentCodepoint": 62128,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -94,6 +100,8 @@
     },
     {
       "id": "command.exchange",
+      "apple": "arrow.left.arrow.right",
+      "fluent": "ic_fluent_arrow_swap_20_regular",
       "fluentCodepoint": 61837,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -118,6 +126,8 @@
     },
     {
       "id": "command.fit",
+      "apple": "arrow.up.left.and.arrow.down.right",
+      "fluent": "ic_fluent_arrow_maximize_top_left_bottom_right_20_regular",
       "fluentCodepoint": 985748,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -142,6 +152,8 @@
     },
     {
       "id": "command.zoomIn",
+      "apple": "plus",
+      "fluent": "ic_fluent_add_20_regular",
       "fluentCodepoint": 61705,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -166,6 +178,8 @@
     },
     {
       "id": "command.zoomOut",
+      "apple": "minus",
+      "fluent": "ic_fluent_subtract_20_regular",
       "fluentCodepoint": 60368,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -190,6 +204,8 @@
     },
     {
       "id": "command.analysis",
+      "apple": "square.grid.2x2",
+      "fluent": "ic_fluent_grid_20_regular",
       "fluentCodepoint": 62562,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -214,6 +230,8 @@
     },
     {
       "id": "command.enhance",
+      "apple": "wand.and.stars",
+      "fluent": "ic_fluent_wand_20_regular",
       "fluentCodepoint": 60983,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -238,6 +256,8 @@
     },
     {
       "id": "menu.openFile",
+      "apple": "doc",
+      "fluent": "ic_fluent_document_20_regular",
       "fluentCodepoint": 62328,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -262,6 +282,8 @@
     },
     {
       "id": "menu.share",
+      "apple": "square.and.arrow.up",
+      "fluent": "ic_fluent_share_ios_20_regular",
       "fluentCodepoint": 63157,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -286,6 +308,8 @@
     },
     {
       "id": "menu.shareConvertJpg",
+      "apple": "arrow.triangle.2.circlepath",
+      "fluent": "ic_fluent_arrow_sync_circle_20_regular",
       "fluentCodepoint": 61843,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -310,6 +334,8 @@
     },
     {
       "id": "menu.filmstrip",
+      "apple": "rectangle.stack",
+      "fluent": "ic_fluent_stack_20_regular",
       "fluentCodepoint": 63378,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -334,6 +360,8 @@
     },
     {
       "id": "menu.similarity",
+      "apple": "photo.stack",
+      "fluent": "ic_fluent_image_multiple_20_regular",
       "fluentCodepoint": 59173,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -358,6 +386,8 @@
     },
     {
       "id": "menu.control",
+      "apple": "slider.horizontal.3",
+      "fluent": "ic_fluent_options_20_regular",
       "fluentCodepoint": 62855,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -382,6 +412,8 @@
     },
     {
       "id": "menu.exif",
+      "apple": "text.below.photo",
+      "fluent": "ic_fluent_image_alt_text_20_regular",
       "fluentCodepoint": 62605,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -406,6 +438,8 @@
     },
     {
       "id": "menu.tools",
+      "apple": "wrench.and.screwdriver",
+      "fluent": "ic_fluent_wrench_screwdriver_20_regular",
       "fluentCodepoint": 61063,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -430,6 +464,8 @@
     },
     {
       "id": "menu.settings",
+      "apple": "gearshape",
+      "fluent": "ic_fluent_settings_20_regular",
       "fluentCodepoint": 63145,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -454,6 +490,8 @@
     },
     {
       "id": "menu.quit",
+      "apple": "power",
+      "fluent": "ic_fluent_power_20_regular",
       "fluentCodepoint": 62990,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -478,6 +516,8 @@
     },
     {
       "id": "filter.entry",
+      "apple": "line.3.horizontal.decrease",
+      "fluent": "ic_fluent_filter_20_regular",
       "fluentCodepoint": 62470,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -502,6 +542,8 @@
     },
     {
       "id": "filter.more",
+      "apple": "ellipsis",
+      "fluent": "ic_fluent_more_horizontal_20_regular",
       "fluentCodepoint": 59428,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -526,6 +568,8 @@
     },
     {
       "id": "filter.sortName",
+      "apple": "textformat",
+      "fluent": "ic_fluent_text_case_title_20_regular",
       "fluentCodepoint": 60653,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -550,6 +594,8 @@
     },
     {
       "id": "filter.sortDate",
+      "apple": "camera",
+      "fluent": "ic_fluent_camera_20_regular",
       "fluentCodepoint": 62036,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -574,6 +620,8 @@
     },
     {
       "id": "filter.sortSize",
+      "apple": "internaldrive",
+      "fluent": "ic_fluent_hard_drive_20_regular",
       "fluentCodepoint": 59107,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -598,6 +646,8 @@
     },
     {
       "id": "filter.ascending",
+      "apple": "arrow.up",
+      "fluent": "ic_fluent_arrow_up_20_regular",
       "fluentCodepoint": 61851,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -622,6 +672,8 @@
     },
     {
       "id": "filter.descending",
+      "apple": "arrow.down",
+      "fluent": "ic_fluent_arrow_down_20_regular",
       "fluentCodepoint": 61768,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -646,6 +698,8 @@
     },
     {
       "id": "filter.all",
+      "apple": "square.grid.3x3",
+      "fluent": "ic_fluent_table_20_regular",
       "fluentCodepoint": 63325,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -670,6 +724,8 @@
     },
     {
       "id": "filter.unrated",
+      "apple": "star.slash",
+      "fluent": "ic_fluent_star_off_20_regular",
       "fluentCodepoint": 63258,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -694,6 +750,8 @@
     },
     {
       "id": "filter.rating1",
+      "apple": "1.circle",
+      "fluent": "ic_fluent_number_circle_1_20_regular",
       "fluentCodepoint": 59525,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -718,6 +776,8 @@
     },
     {
       "id": "filter.rating2",
+      "apple": "2.circle",
+      "fluent": "ic_fluent_number_circle_2_20_regular",
       "fluentCodepoint": 983631,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -742,6 +802,8 @@
     },
     {
       "id": "filter.rating3",
+      "apple": "3.circle",
+      "fluent": "ic_fluent_number_circle_3_20_regular",
       "fluentCodepoint": 983637,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -766,6 +828,8 @@
     },
     {
       "id": "filter.rating4",
+      "apple": "4.circle",
+      "fluent": "ic_fluent_number_circle_4_20_regular",
       "fluentCodepoint": 983643,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -790,6 +854,8 @@
     },
     {
       "id": "filter.rating5",
+      "apple": "5.circle",
+      "fluent": "ic_fluent_number_circle_5_20_regular",
       "fluentCodepoint": 983649,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -814,6 +880,8 @@
     },
     {
       "id": "filter.rejected",
+      "apple": "xmark.circle",
+      "fluent": "ic_fluent_dismiss_circle_20_regular",
       "fluentCodepoint": 62317,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -838,6 +906,8 @@
     },
     {
       "id": "filter.conflict",
+      "apple": "exclamationmark.triangle",
+      "fluent": "ic_fluent_warning_20_regular",
       "fluentCodepoint": 63593,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -862,6 +932,8 @@
     },
     {
       "id": "rating.clear",
+      "apple": "xmark",
+      "fluent": "ic_fluent_dismiss_20_regular",
       "fluentCodepoint": 62313,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -886,6 +958,8 @@
     },
     {
       "id": "rating.star",
+      "apple": "star",
+      "fluent": "ic_fluent_star_20_regular",
       "fluentCodepoint": 63247,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -910,6 +984,8 @@
     },
     {
       "id": "rating.starFilled",
+      "apple": "star.fill",
+      "fluent": "ic_fluent_star_20_filled",
       "fluentCodepoint": 63256,
       "filled": true,
       "fluentSourceBoundsEm": {
@@ -934,6 +1010,8 @@
     },
     {
       "id": "rating.warning",
+      "apple": "exclamationmark.triangle.fill",
+      "fluent": "ic_fluent_warning_20_filled",
       "fluentCodepoint": 63617,
       "filled": true,
       "fluentSourceBoundsEm": {
@@ -958,6 +1036,8 @@
     },
     {
       "id": "common.check",
+      "apple": "checkmark",
+      "fluent": "ic_fluent_checkmark_20_regular",
       "fluentCodepoint": 62100,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -982,6 +1062,8 @@
     },
     {
       "id": "common.chevronDown",
+      "apple": "chevron.down",
+      "fluent": "ic_fluent_chevron_down_20_regular",
       "fluentCodepoint": 62115,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1006,6 +1088,8 @@
     },
     {
       "id": "common.photoPlaceholder",
+      "apple": "photo",
+      "fluent": "ic_fluent_image_20_regular",
       "fluentCodepoint": 62600,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1030,6 +1114,8 @@
     },
     {
       "id": "settings.file",
+      "apple": "folder",
+      "fluent": "ic_fluent_folder_20_regular",
       "fluentCodepoint": 62488,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1054,6 +1140,8 @@
     },
     {
       "id": "settings.preview",
+      "apple": "photo",
+      "fluent": "ic_fluent_image_20_regular",
       "fluentCodepoint": 62600,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1078,6 +1166,8 @@
     },
     {
       "id": "settings.control",
+      "apple": "keyboard",
+      "fluent": "ic_fluent_keyboard_20_regular",
       "fluentCodepoint": 62648,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1102,6 +1192,8 @@
     },
     {
       "id": "settings.exif",
+      "apple": "text.below.photo",
+      "fluent": "ic_fluent_image_alt_text_20_regular",
       "fluentCodepoint": 62605,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1126,6 +1218,8 @@
     },
     {
       "id": "settings.ai",
+      "apple": "sparkles",
+      "fluent": "ic_fluent_sparkle_20_regular",
       "fluentCodepoint": 60211,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1150,6 +1244,8 @@
     },
     {
       "id": "settings.add",
+      "apple": "plus",
+      "fluent": "ic_fluent_add_20_regular",
       "fluentCodepoint": 61705,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1174,6 +1270,8 @@
     },
     {
       "id": "settings.remove",
+      "apple": "minus",
+      "fluent": "ic_fluent_subtract_20_regular",
       "fluentCodepoint": 60368,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1198,6 +1296,8 @@
     },
     {
       "id": "settings.drag",
+      "apple": "line.3.horizontal",
+      "fluent": "ic_fluent_line_horizontal_3_20_regular",
       "fluentCodepoint": 62689,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1222,6 +1322,8 @@
     },
     {
       "id": "tools.exif",
+      "apple": "text.below.photo",
+      "fluent": "ic_fluent_image_alt_text_20_regular",
       "fluentCodepoint": 62605,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1246,6 +1348,8 @@
     },
     {
       "id": "tools.stats",
+      "apple": "chart.bar",
+      "fluent": "ic_fluent_data_bar_vertical_20_regular",
       "fluentCodepoint": 62271,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1270,6 +1374,8 @@
     },
     {
       "id": "tools.dino",
+      "apple": "brain",
+      "fluent": "ic_fluent_brain_20_regular",
       "fluentCodepoint": 984983,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1294,6 +1400,8 @@
     },
     {
       "id": "tools.cv",
+      "apple": "viewfinder",
+      "fluent": "ic_fluent_scan_20_regular",
       "fluentCodepoint": 59988,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1318,6 +1426,8 @@
     },
     {
       "id": "navigation.back",
+      "apple": "chevron.left",
+      "fluent": "ic_fluent_chevron_left_20_regular",
       "fluentCodepoint": 62122,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1342,6 +1452,8 @@
     },
     {
       "id": "navigation.forward",
+      "apple": "chevron.right",
+      "fluent": "ic_fluent_chevron_right_20_regular",
       "fluentCodepoint": 62128,
       "filled": false,
       "fluentSourceBoundsEm": {
@@ -1366,6 +1478,8 @@
     },
     {
       "id": "navigation.close",
+      "apple": "xmark",
+      "fluent": "ic_fluent_dismiss_20_regular",
       "fluentCodepoint": 62313,
       "filled": false,
       "fluentSourceBoundsEm": {

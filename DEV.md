@@ -145,9 +145,9 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 | Task | 用途 |
 |---|---|
 | **Serve Web** | 在 `PhotoViewer.Web/` 起本地静态服务，浏览器打开 `http://localhost:8080/`（ES module 不能经 `file://` 加载）。 |
-| **Test Web** | 校验令牌产物最新并运行 `node --test` 纯逻辑单测。 |
+| **Test Web** | 校验令牌与共享/Web 图标产物最新，并运行 `node --test` 纯逻辑单测。 |
 
-只需 Node 18+ 与 Python 3，无其他依赖。推到 `main` 后由 `.github/workflows/web-pages.yml` 先跑令牌校验与单测，再发布到 GitHub Pages（需在仓库设置中把 Pages 来源设为 GitHub Actions）。
+运行页面与 Node 单测只需 Node 18+；令牌与图标生成/校验还需 Python 3、fontTools 和 brotli。推到 `main` 后由 `.github/workflows/web-pages.yml` 先跑产物校验与单测，再发布到 GitHub Pages（需在仓库设置中把 Pages 来源设为 GitHub Actions）。
 
 页面参数追加在 `http://localhost:8080/` 后：`?check=all|<模块>` 跑页内行为与静态几何检查并按设计 ID 出报告，`?check=mac` 只跑 mac 配置档；`?demo` 打开窗口外演示面板；`?edition=standard|ai` 选择构建变体（缺省 `ai`，只用于 EDITION 差分验收）；`?platform=mac` 切到 mac 配置档；`?empty` 空态启动，`?folder=<id>` 指定首个文件夹。
 
@@ -329,13 +329,15 @@ python3 Tools/compare-layout-geometry.py /tmp/web-geometry.json artifacts/accept
 
 ### 语义图标
 
-`Design/icons.json` 是 Apple / Windows / Android 图标语义与固定上游版本的唯一来源；Windows 与 Android 共用同一份 Fluent 归一字体，生成的共享码位表和字体子集不得手改。生成与覆盖检查需要 Python fontTools：
+`Design/icons.json` 是 Apple / Windows / Android / Web 图标语义与固定上游版本的唯一来源；Windows、Android 与 Web 共用同一份 Fluent 归一字体，生成的共享码位表和字体子集不得手改。生成与覆盖检查需要 Python fontTools；Web WOFF2 转换另需要 brotli：
 
 ```bash
-python3 Tools/generate-icons.py           # 复用已入库字体，生成码位表与 Apple / Fluent 对比报告
-python3 Tools/generate-icons.py --check   # 校验码位、字体摘要、统一倍率、原始设计锚点、许可证与生成物
-python3 Tools/generate-icons.py --refresh # 指定 macOS：重新量测 SF 并重建 Fluent
+python3 Tools/generate-icons.py                    # 复用已入库字体，生成码位表与 Apple / Fluent 对比报告
+python3 Tools/generate-icons.py --check            # 校验码位、字体摘要、统一倍率、原始设计锚点、许可证与生成物
+python3 Tools/generate-icons.py --refresh          # 指定 macOS：重新量测 SF 并重建 Fluent
 python3 Tools/generate-icons.py --rebuild-fluent --no-apple # 映射不变时用已入库的 SF 量测重建 Fluent
+python3 PhotoViewer.Web/tools/subset-icons.py       # 生成 Web 语义码位表与 Regular / Filled WOFF2
+python3 PhotoViewer.Web/tools/subset-icons.py --check # 校验 Web 生成物与字体码位覆盖
 ```
 
 报告写入 `artifacts/acceptance/icon-catalog/index.html`，macOS 上包含 Apple 系统实际渲染。升级图标上游时先修改清单中的固定提交，再刷新并复核全部视觉变化；Windows / Android 发布扫描会检查随包字体与许可证。

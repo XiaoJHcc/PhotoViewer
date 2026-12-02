@@ -6,13 +6,22 @@ on:
     paths:
       - "PhotoViewer.Web/**"
       - "Design/tokens.json"
+      - "Design/icons.json"
+      - "PhotoViewer/Assets/Icons/**"
+      - "PhotoViewer.Shared/IconCatalog.g.cs"
       - "Tools/generate-design-tokens.py"
+      - "Tools/generate-icons.py"
       - ".github/workflows/web-pages.yml"
   pull_request:
     paths:
       - "PhotoViewer.Web/**"
       - "Design/tokens.json"
+      - "Design/icons.json"
+      - "PhotoViewer/Assets/Icons/**"
+      - "PhotoViewer.Shared/IconCatalog.g.cs"
       - "Tools/generate-design-tokens.py"
+      - "Tools/generate-icons.py"
+      - ".github/workflows/web-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,8 +38,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Python 图标依赖
+        run: python3 -m pip install fonttools brotli
       - name: 令牌产物最新
         run: python3 Tools/generate-design-tokens.py --check
+      - name: 图标产物最新
+        run: |
+          python3 Tools/generate-icons.py --check
+          python3 PhotoViewer.Web/tools/subset-icons.py --check
       - name: 单测
         run: node --test "PhotoViewer.Web/tests/**/*.test.js"
 

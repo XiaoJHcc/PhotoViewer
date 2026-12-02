@@ -1,6 +1,6 @@
 # 图标
 
-数值令牌：`icon.*`（Web 参考壳）、各控件的 glyph 字号与尺寸（见 [tokens.json](../tokens.json)）。语义 ID、中文名称、用途分组与 Apple / Fluent 具体图标选取的唯一目录是 [icons.json](../icons.json)；本文只定义规则，不另建造型清单，平台实现见 [platforms.md](../platforms.md#icons)。
+数值令牌：各控件的 glyph 字号与尺寸（见 [tokens.json](../tokens.json)）。语义 ID、中文名称、用途分组与 Apple / Fluent 具体图标选取的唯一目录是 [icons.json](../icons.json)；本文只定义规则，不另建造型清单，平台实现见 [platforms.md](../platforms.md#icons)。
 
 ## ICON-01 语义清单 · 必须
 
@@ -11,26 +11,27 @@
 
 ## ICON-02 平台图标族 · 必须
 
-- Apple 使用系统 SF Symbols；Windows 与 Android 使用同一份 Fluent UI System Icons Regular / Filled 字体子集。Web 参考壳使用 `icon.font` / `icon.fontSolid` 的 uicons 子集。
+- Apple 使用系统 SF Symbols；Windows、Android 与 Web 参考壳使用同一份 Fluent UI System Icons Regular / Filled 归一字体及其语义映射。
 - Fluent 字体由 `Design/icons.json` 固定上游提交，生成只含已登记码位的随包资产。不得依赖设备已安装字体、在线字体服务、OEM 系统 drawable 或另一图标族的运行时回退。
 - Regular / Filled 由条目对应的 Fluent 资源名确定，不自行换族、混用 Light 或按平台另选造型。
 - Windows 自绘窗口按钮保留系统 Segoe Fluent Icons / MDL2 回退链，属于窗口 chrome，不进入业务图标映射。应用图标、调试 DocumentsProvider 的系统缩略图也不属于本条。
 
 ## ICON-03 语义、造型与光学尺寸 · 必须
 
-- 四端语义必须一致。Windows 以 macOS、Android 以 iOS·iPadOS 的同语义 SF Symbol 为造型与光学尺寸参照。在容器几何一致的位置，图标槽与中心对齐；原生模板不同的位置以各自的图标槽为准。Windows 与 Android 使用同一 Fluent 字形、填充状态和字号归一规则，允许与系统 SF 的轮廓、宽高比和视重有差异。
+- 四端与 Web 的图标语义必须一致。Windows 以 macOS、Android 以 iOS·iPadOS 的同语义 SF Symbol 为造型与光学尺寸参照。在容器几何一致的位置，图标槽与中心对齐；原生模板不同的位置以各自的图标槽为准。Windows、Android 与 Web 使用同一 Fluent 字形、填充状态和字号归一规则，允许与系统 SF 的轮廓、宽高比和视重有差异。
 - 选择 Fluent 映射时按 SF 实际符号核对构图、方向、轮廓、填充与修饰符，不得只按英文名称近似或平台习惯选择明显不同的图形。
 - 具体语义 ID、中文名称、用途分组、SF Symbol、Fluent 资源名及 Regular / Filled 状态只在 `icons.json` 维护。本文、其他模块规范与平台手册不得另列同义映射或造型清单；各模块只引用语义 ID 和所属控件的显示规则。
 - 各控件的 `glyph.fontSize` 是标称字号，不等于字体排版框、图标槽或实际墨迹尺寸。图标槽和命中区独立：按该控件使用的字形、字号与锚点校验实际裁切边界，预留光栅化与像素取整余量。图标专用槽不足时修正其尺寸令牌或排版承载，不放大命中区、不裁边、不让模板静默缩图。
 - 生成 Fluent 字体时，以 `icons.json` 固定系统版本的 SF Symbol 在 18 点 Regular、50% alpha 覆盖下的实际墨迹为参照，分别计算各项 SF / Fluent 墨迹边界框对角线之比，再取全部语义的算术平均作为唯一归一倍率。所有字形共用该倍率，不按单项拟合尺寸或改变轮廓比例与内部构图。
 - Fluent 按上游 SVG 设计画布的中心锚定；固定版本字体的原始 advance 与 ascent/descent 中线经 SVG 核对后可直接用于该锚点。轮廓绕此锚点等比缩放，保留原有偏心和留白差，不对墨迹外接框或重心重新居中。生成字体的统一方形排版框必须容纳全部轮廓，前进宽度与上下度量与该框自洽；渲染端将设计锚点对齐槽中心，不逐图标平移或缩放。内部排版框大小不作为产品图标槽令牌。
-- Android 图标按 dp 换算，不使用 sp，不随系统文字缩放改变；普通文字仍按既有 sp 规则。Windows 使用 DIP，Apple 使用点。原生菜单若由系统管理符号尺寸，保持系统行为；自绘菜单必须使用 `menu.icon.fontSize` 绘制，不得误用 `menu.icon.size`。
+- Android 图标按 dp 换算，不使用 sp，不随系统文字缩放改变；普通文字仍按既有 sp 规则。Windows 使用 DIP，Apple 使用点，Web 使用 CSS px 对应逻辑点。原生菜单若由系统管理符号尺寸，保持系统行为；自绘菜单必须使用 `menu.icon.fontSize` 绘制，不得误用 `menu.icon.size`。
 - 图标颜色、着色状态、命中区、布局尺寸和读屏规则仍归所属模块。换图标不得改变控件结构、入口数量、命令行为或几何令牌。
 
 ## ICON-04 生成与完整性 · 必须
 
-- `Design/icons.json` 是三端映射、生成码位表、随包字体子集和对比报告的唯一数据源。生成产物不得手改；上游版本升级必须显式修改固定提交并重新生成、重新目视全部变化项。
-- `python3 Tools/generate-icons.py --check` 校验生成码位表、字体摘要和全部码位覆盖。缺失语义、未知上游图标名、缺字体、缺码位或产物漂移均为失败，不允许静默使用默认图标。
+- `Design/icons.json` 是各端语义映射、生成码位表、随包字体子集和对比报告的唯一数据源。生成产物不得手改；上游版本升级必须显式修改固定提交并重新生成、重新目视全部变化项。
+- `python3 Tools/generate-icons.py --check` 校验共享生成码位表、字体摘要和全部码位覆盖。缺失语义、未知上游图标名、缺字体、缺码位或产物漂移均为失败，不允许静默使用默认图标。
+- `python3 PhotoViewer.Web/tools/subset-icons.py --check` 校验 Web 语义码位表与 Regular / Filled WOFF2 子集；两者直接从同一份归一 Fluent TTF 与生成清单产生，不在设计令牌中复制码位。
 - `--refresh` 在指定 macOS 上重新渲染 SF 参照并从固定上游重建 Fluent；只改字体生成规则且映射未变时，可用 `--rebuild-fluent --no-apple` 从固定上游与已有 SF 量测重建。普通生成复用已入库字体。资产清单保存全目录统一倍率与各项参考墨迹尺寸，供检查与报告使用。
 - 字体许可证随资产保留。生成与检查不访问用户照片，不写用户设置。
 
@@ -39,4 +40,4 @@
 - `python3 Tools/generate-icons.py` 生成 `artifacts/acceptance/icon-catalog/index.html`，按语义逐行并列 Apple 实际系统渲染与共享 Fluent 字形，展示 18 / 24 点两档及资源名；Apple 图片按其实际画布尺寸显示，不以 CSS 另放大。
 - 报告及机器可读指标同时给出 SF 原始墨迹、全目录统一倍率与归一后墨迹，不得只用相同 `font-size` 推断视觉大小一致。
 - 对比检查语义、视觉粗细、墨迹面积、圆角、填充配对和原始构图；不要求 Apple 与 Fluent 的轮廓或墨迹宽高相同。资产校验须比较原始锚点到轮廓四边的距离，不能只比宽高。原生验收用同字号、同设计锚点的宽松参考框对照真实控件，分别核对墨迹位置、边界和完整性；仅看居中会漏掉对称裁边，资产对比页也不能代替原生验收。
-- Windows 至少覆盖主图菜单、筛选、控制栏、胶片卡片、评分来源浮窗、设置与工具分类；Android 另覆盖手机胶囊、设置排序行和星级弹窗，并在不同 fontScale 下确认图标尺寸不变。截图与报告写入隔离验收目录，不作为产品 UI。
+- Windows 至少覆盖主图菜单、筛选、控制栏、胶片卡片、评分来源浮窗、设置与工具分类；Android 另覆盖手机胶囊、设置排序行和星级弹窗，并在不同 fontScale 下确认图标尺寸不变；Web 页内检查核对语义码位、Regular / Filled 字体与实际控件。截图与报告写入隔离验收目录，不作为产品 UI。

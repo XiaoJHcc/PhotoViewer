@@ -7,7 +7,7 @@
  * Esc、外部点击、切图、入口隐藏/移除、布局重排、胶片栏/控制栏滚动、菜单或下拉打开时关闭。
  */
 import { el, setText } from "./dom.js";
-import { icon, solidIcon } from "./icons.js";
+import { icon } from "./icons.js";
 import { hasRatingConflict, ratingSources } from "../core/rating.js";
 import {
     placeRatingSources,
@@ -59,11 +59,11 @@ export function mountRatingPopover(host, ctx) {
         });
         button.dataset.rating = String(value);
         if (value === 0) {
-            button.append(icon(t, "icon.clear", "pv-rating-source-clear"));
+            button.append(icon("rating.clear", "pv-rating-source-clear"));
         } else {
             button.append(
-                icon(t, "icon.star", "pv-rating-source-glyph pv-rating-source-outline"),
-                solidIcon(t, "icon.starFilled", "pv-rating-source-glyph pv-rating-source-solid"),
+                icon("rating.star", "pv-rating-source-glyph pv-rating-source-outline"),
+                icon("rating.starFilled", "pv-rating-source-glyph pv-rating-source-solid"),
             );
         }
         const rated = source.state === "rated";

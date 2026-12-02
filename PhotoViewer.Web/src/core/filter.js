@@ -8,24 +8,24 @@
 import { hasRatingConflict, matchesRatingFilter, matchesRatingFilters } from "./rating.js";
 
 export const RATING_FILTERS = Object.freeze([
-    { value: "all", label: "全部", icon: "icon.filter.grid" },
-    { value: "none", label: "无星级", icon: "icon.filter.unrated" },
-    { value: "1", label: "一星", icon: "icon.filter.one" },
-    { value: "2", label: "二星", icon: "icon.filter.two" },
-    { value: "3", label: "三星", icon: "icon.filter.three" },
-    { value: "4", label: "四星", icon: "icon.filter.four" },
-    { value: "5", label: "五星", icon: "icon.filter.five" },
-    { value: "rejected", label: "已拒绝", icon: "icon.filter.rejected" },
-    { value: "conflict", label: "星级冲突", icon: "icon.warning" },
+    { value: "all", label: "全部", icon: "filter.all" },
+    { value: "none", label: "无星级", icon: "filter.unrated" },
+    { value: "1", label: "一星", icon: "filter.rating1" },
+    { value: "2", label: "二星", icon: "filter.rating2" },
+    { value: "3", label: "三星", icon: "filter.rating3" },
+    { value: "4", label: "四星", icon: "filter.rating4" },
+    { value: "5", label: "五星", icon: "filter.rating5" },
+    { value: "rejected", label: "已拒绝", icon: "filter.rejected" },
+    { value: "conflict", label: "星级冲突", icon: "filter.conflict" },
 ]);
 
 // FILTER-03：桌面端星级快捷区（组内互斥）；移动端与兼容路径仍使用上面的 9 项扁平条件。
 export const DESKTOP_RATING_QUICK_FILTERS = Object.freeze([
-    { id: "all", label: "全部", icon: "icon.filter.grid", targets: [] },
-    { id: "gte1", label: "一星以上", icon: "icon.filter.one", targets: ["1", "2", "3", "4", "5"] },
-    { id: "gte2", label: "二星以上", icon: "icon.filter.two", targets: ["2", "3", "4", "5"] },
-    { id: "gte3", label: "三星以上", icon: "icon.filter.three", targets: ["3", "4", "5"] },
-    { id: "gte4", label: "四星以上", icon: "icon.filter.four", targets: ["4", "5"] },
+    { id: "all", label: "全部", icon: "filter.all", targets: [] },
+    { id: "gte1", label: "一星以上", icon: "filter.rating1", targets: ["1", "2", "3", "4", "5"] },
+    { id: "gte2", label: "二星以上", icon: "filter.rating2", targets: ["2", "3", "4", "5"] },
+    { id: "gte3", label: "三星以上", icon: "filter.rating3", targets: ["3", "4", "5"] },
+    { id: "gte4", label: "四星以上", icon: "filter.rating4", targets: ["4", "5"] },
 ]);
 
 export const DESKTOP_RATING_MULTI_FILTERS = Object.freeze(
@@ -71,14 +71,14 @@ export function ratingFilterCount(counts, id) {
 }
 
 export const SORT_KEYS = Object.freeze([
-    { value: "name", label: "文件名", icon: "icon.menu.openFile" },
-    { value: "taken", label: "拍摄时间", icon: "icon.filter.camera" },
-    { value: "size", label: "文件大小", icon: "icon.filter.drive" },
+    { value: "name", label: "文件名", icon: "filter.sortName" },
+    { value: "taken", label: "拍摄时间", icon: "filter.sortDate" },
+    { value: "size", label: "文件大小", icon: "filter.sortSize" },
 ]);
 
 export const SORT_ORDERS = Object.freeze([
-    { value: "asc", label: "升序", icon: "icon.filter.ascending" },
-    { value: "desc", label: "降序", icon: "icon.filter.descending" },
+    { value: "asc", label: "升序", icon: "filter.ascending" },
+    { value: "desc", label: "降序", icon: "filter.descending" },
 ]);
 
 const RATING_VALUES = new Set(RATING_FILTERS.map((entry) => entry.value));

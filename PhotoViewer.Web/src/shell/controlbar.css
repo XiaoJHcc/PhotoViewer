@@ -107,7 +107,7 @@
     background: var(--pv-color-menu-item-pressed);
 }
 
-/* TOOLBAR-03/04：星与叉取 icon.* 字体字形；点亮用实心星、未点亮用描边星。 */
+/* TOOLBAR-03/04：星与叉取共享 Fluent 字形；点亮用实心星、未点亮用描边星。 */
 .pv-control-rating-button.is-clear {
     color: var(--pv-color-star-clear);
 }

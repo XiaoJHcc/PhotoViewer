@@ -1051,17 +1051,17 @@ class MainApp {
             return gesture ? gestureText(gesture, { apple: this._settings.appleKeyboard }) : null;
         };
         // MENU-01@web / SCOPE-01@web：Web 壳不实现工具与设置窗口，因此不返回这两项及其分组。
-        // MENU-06：图标角色取 uicons 的 icon.menu.*，增强复用命令图标，与四端菜单同一语义。
+        // MENU-06：各入口复用 Design/icons.json 的稳定语义 ID。
         return [
-            { id: "open-file", group: "open", label: "打开文件…", type: "command", enabled: true, icon: "icon.menu.openFile", shortcut: shortcut("Open") },
-            { id: "open-folder", group: "open", label: "打开文件夹…", type: "command", enabled: true, icon: "icon.menu.openFolder", shortcut: null },
-            { id: "film", group: "panes", label: "胶片栏", type: "check", checked: this._panes.film, enabled: true, icon: "icon.menu.filmstrip", shortcut: null },
-            { id: "analysis", group: "panes", label: "分析栏", type: "check", checked: this._panes.analysis, enabled: true, icon: "icon.menu.analysis", shortcut: shortcut("ToggleAnalysisView") },
-            { id: "control", group: "panes", label: "控制栏", type: "check", checked: this._panes.control, enabled: true, icon: "icon.menu.control", shortcut: null },
+            { id: "open-file", group: "open", label: "打开文件…", type: "command", enabled: true, icon: "menu.openFile", shortcut: shortcut("Open") },
+            { id: "open-folder", group: "open", label: "打开文件夹…", type: "command", enabled: true, icon: "command.open", shortcut: null },
+            { id: "film", group: "panes", label: "胶片栏", type: "check", checked: this._panes.film, enabled: true, icon: "menu.filmstrip", shortcut: null },
+            { id: "analysis", group: "panes", label: "分析栏", type: "check", checked: this._panes.analysis, enabled: true, icon: "command.analysis", shortcut: shortcut("ToggleAnalysisView") },
+            { id: "control", group: "panes", label: "控制栏", type: "check", checked: this._panes.control, enabled: true, icon: "menu.control", shortcut: null },
             ...(this._layout?.form === "phone"
-                ? [{ id: "exif", group: "panes", label: "EXIF", type: "check", checked: this._panes.exif, enabled: true, icon: null, shortcut: null }]
+                ? [{ id: "exif", group: "panes", label: "EXIF", type: "check", checked: this._panes.exif, enabled: true, icon: "menu.exif", shortcut: null }]
                 : []),
-            { id: "enhance", group: "preview", label: "雾天增强", type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "icon.command.toggleEnhance", shortcut: shortcut("ToggleEnhance") },
+            { id: "enhance", group: "preview", label: "雾天增强", type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "command.enhance", shortcut: shortcut("ToggleEnhance") },
         ];
     }
 

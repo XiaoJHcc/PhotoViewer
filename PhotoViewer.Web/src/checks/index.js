@@ -15,6 +15,7 @@ import {
     ratingFilterLabel,
 } from "../core/filter.js";
 import { computeLayout, approximateTextWidth } from "../core/layout/index.js";
+import { codepoint } from "../shell/icons.js";
 
 const MODULES = ["film", "filter", "rating", "menu", "input", "image", "toolbar", "state", "analysis", "similarity", "edition", "open", "shell", "mac"];
 
@@ -38,6 +39,30 @@ const KEY_OF = {
     Digit4: "4",
     Digit5: "5",
 };
+
+function fluentFontLoaded(family) {
+    return [...document.fonts].some((face) => face.family === family && face.status === "loaded");
+}
+
+function assertIconAnchor(h, slot, host, label) {
+    const cell = slot.querySelector(".pv-icon-glyph");
+    h.assert(cell !== null, `${label} 缺少 Fluent 设计单元`);
+    const slotRect = slot.getBoundingClientRect();
+    const hostRect = host.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    const slotCenter = [slotRect.left + slotRect.width / 2, slotRect.top + slotRect.height / 2];
+    const hostCenter = [hostRect.left + hostRect.width / 2, hostRect.top + hostRect.height / 2];
+    const cellCenter = [cellRect.left + cellRect.width / 2, cellRect.top + cellRect.height / 2];
+    for (let axis = 0; axis < 2; axis += 1) {
+        h.assert(Math.abs(slotCenter[axis] - hostCenter[axis]) <= 0.5,
+            `${label} 图标槽未对齐按钮中心：${slotCenter} ≠ ${hostCenter}`);
+        h.assert(Math.abs(cellCenter[axis] - slotCenter[axis]) <= 0.1,
+            `${label} Fluent 设计锚点未对齐槽中心：${cellCenter} ≠ ${slotCenter}`);
+    }
+    const expectedCell = parseFloat(getComputedStyle(slot).fontSize) * 1.2;
+    h.assert(Math.abs(cellRect.width - expectedCell) <= 0.1 && Math.abs(cellRect.height - expectedCell) <= 0.1,
+        `${label} Fluent 设计单元 ${cellRect.width}×${cellRect.height} ≠ ${expectedCell}`);
+}
 
 // 令牌颜色是 #AARRGGBB，getComputedStyle 返回 rgb()/rgba()；逐通道比较，允许 1/255 的取整误差。
 function parseColor(value) {
@@ -362,7 +387,7 @@ const CHECKS = [
     },
     {
         id: "FILM-05c",
-        title: "小档卡片角标为金星+白色独立数字，冲突前置 icon.warning，右缘贴照片区",
+        title: "小档卡片角标为金星+白色独立数字，冲突前置 rating.warning，右缘贴照片区",
         async run(shell, h) {
             const { app } = shell;
             app.updateSettings({ layoutMode: "phone" });
@@ -381,8 +406,11 @@ const CHECKS = [
             const number = badge.querySelector(".pv-card-small-number");
             const warning = badge.querySelector(".pv-card-small-warning");
             h.assert(!badge.hidden, "有评分时小档角标未显示");
-            h.assert(star.textContent.codePointAt(0) === parseInt(t("icon.starFilled").slice(2), 16),
-                "小档角标金星不是 icon.starFilled");
+            h.assert(star.textContent === codepoint("rating.starFilled"),
+                "小档角标金星不是 rating.starFilled");
+            h.assert(getComputedStyle(star).fontFamily === "fluent-pv-filled",
+                `小档角标金星字体 ${getComputedStyle(star).fontFamily}`);
+            h.assert(fluentFontLoaded("fluent-pv-filled"), "Fluent Filled 字体未实际加载");
             h.assert(colorMatches(getComputedStyle(star).color, t("color.star.on")), "小档金星颜色不符");
             h.assert(number.textContent === String(displayStars(rated.photo)), "小档角标数字不独立或不符");
             h.assert(colorMatches(getComputedStyle(number).color, "#FFFFFF"), `小档数字颜色 ${getComputedStyle(number).color}`);
@@ -405,8 +433,11 @@ const CHECKS = [
                 h.assert(conflictBadge && !conflictBadge.hidden, "冲突小档卡片未显示角标");
                 const conflictWarning = conflictBadge.querySelector(".pv-card-small-warning");
                 h.assert(conflictWarning && !conflictWarning.hidden, "冲突角标未显示警示三角");
-                h.assert(conflictWarning.textContent.codePointAt(0) === parseInt(t("icon.warning").slice(2), 16),
-                    "冲突角标警示三角不是 icon.warning");
+                h.assert(conflictWarning.textContent === codepoint("rating.warning"),
+                    "冲突角标警示三角不是 rating.warning");
+                h.assert(getComputedStyle(conflictWarning).fontFamily === "fluent-pv-filled",
+                    `冲突角标警示字体 ${getComputedStyle(conflictWarning).fontFamily}`);
+                h.assert(fluentFontLoaded("fluent-pv-filled"), "冲突角标 Fluent Filled 字体未实际加载");
             }
         },
     },
@@ -875,7 +906,7 @@ const CHECKS = [
             h.assert(menuStyle.fontSize === `${t("dropdown.fontSize")}px`, `下拉字号 ${menuStyle.fontSize}`);
             const itemStyle = getComputedStyle(selected);
             h.assert(itemStyle.paddingLeft === `${t("dropdown.item.paddingX")}px`, "下拉项左内边距不符");
-            const checkGlyph = String.fromCodePoint(parseInt(t("icon.check").slice(2), 16));
+            const checkGlyph = codepoint("common.check");
             for (const item of items) {
                 const mark = item.querySelector(".pv-menu-mark");
                 const checked = item.getAttribute("aria-checked") === "true";
@@ -1099,14 +1130,14 @@ const CHECKS = [
             h.deepEqual(labels, ["打开文件…", "打开文件夹…", "胶片栏", "分析栏", "控制栏", "雾天增强"], "菜单文案不符");
             // MENU-06：图标角色固定，增强复用命令图标；DOM 顺序为「勾选列 → 图标 → 文字 → 快捷键」。
             h.deepEqual(app.menuModel().map((item) => item.icon),
-                ["icon.menu.openFile", "icon.menu.openFolder", "icon.menu.filmstrip", "icon.menu.analysis",
-                    "icon.menu.control", "icon.command.toggleEnhance"], "菜单图标角色不符");
+                ["menu.openFile", "command.open", "menu.filmstrip", "command.analysis",
+                    "menu.control", "command.enhance"], "菜单图标角色不符");
             const rows = h.domAll(".pv-menu .pv-menu-item");
             h.deepEqual(rows.map((row) => [...row.children].map((child) => child.className)),
                 rows.map(() => ["pv-menu-mark", "pv-icon pv-menu-icon", "pv-menu-label", "pv-menu-shortcut"]),
                 "菜单项列顺序不是「勾选列 → 图标 → 文字 → 快捷键」");
-            h.deepEqual(rows.map((row) => row.querySelector(".pv-menu-icon").textContent.codePointAt(0)),
-                app.menuModel().map((item) => parseInt(shell.t(item.icon).slice(2), 16)), "菜单项图标字形不符");
+            h.deepEqual(rows.map((row) => row.querySelector(".pv-menu-icon").textContent),
+                app.menuModel().map((item) => codepoint(item.icon)), "菜单项图标字形不符");
             h.assert(h.menuItem("film").getAttribute("aria-checked") === "true", "胶片栏勾选未反映可见性");
             h.assert(h.menuItem("control").getAttribute("aria-checked") === "true", "控制栏勾选未反映可见性");
             h.assert(h.menuItem("analysis").getAttribute("aria-checked") === "false", "分析栏勾选未反映可见性");
@@ -1185,8 +1216,8 @@ const CHECKS = [
                 h.assert(getComputedStyle(mark).marginRight === `${t("menu.check.gap")}px`, "勾选列间距不符");
             }
             const checkedMark = h.menuItem("film").querySelector(".pv-menu-mark");
-            h.assert(checkedMark.textContent.codePointAt(0) === parseInt(t("icon.check").slice(2), 16),
-                `勾选字形不是 icon.check：U+${checkedMark.textContent.codePointAt(0).toString(16)}`);
+            h.assert(checkedMark.textContent === codepoint("common.check"),
+                `勾选字形不是 common.check：U+${checkedMark.textContent.codePointAt(0).toString(16)}`);
             h.assert(h.menuItem("analysis").querySelector(".pv-menu-mark").textContent === "", "未勾选项仍画勾号");
 
             // MENU-06：命令图标占勾选列右侧 menu.icon.size 列、字号 menu.icon.fontSize、与文字间距 menu.icon.gap。
@@ -1197,6 +1228,8 @@ const CHECKS = [
                 const glyphStyle = getComputedStyle(glyph);
                 h.assert(glyphStyle.marginRight === `${t("menu.icon.gap")}px`, `图标与文字间距 ${glyphStyle.marginRight}`);
                 h.assert(glyphStyle.fontSize === `${t("menu.icon.fontSize")}px`, `图标字号 ${glyphStyle.fontSize}`);
+                h.assert(glyphStyle.fontFamily === "fluent-pv", `菜单图标字体 ${glyphStyle.fontFamily}`);
+                h.assert(fluentFontLoaded("fluent-pv"), "Fluent Regular 字体未实际加载");
                 const textLeft = item.querySelector(".pv-menu-label").getBoundingClientRect().left;
                 h.assert(Math.abs(textLeft - glyph.getBoundingClientRect().right - t("menu.icon.gap")) <= 0.5,
                     `图标与文字实际间距 ${textLeft - glyph.getBoundingClientRect().right}`);
@@ -1635,6 +1668,8 @@ const CHECKS = [
                 if (value === 0) continue;
                 h.assert(button.classList.contains("is-on") === (value <= 4), `评分按钮 ${value} 点亮状态不符`);
             }
+            const rated = h.ratingButton(4);
+            assertIconAnchor(h, rated.querySelector(".pv-rating-solid"), rated, "评分实心星");
             h.assert(app.state.displayedId === displayed, "点控制栏评分切换了当前照片");
 
             const ordered = button => button.getBoundingClientRect();
@@ -1652,6 +1687,9 @@ const CHECKS = [
             h.assert(next.dataset.tooltip === "下一张（→ / 滚轮下）", `按钮提示格式不符：${next.dataset.tooltip}`);
             const fit = h.dom('.pv-control-command-button[data-command="Fit"]');
             h.assert(fit.dataset.tooltip === "缩放适应（Ctrl+0 / F）", `按钮提示格式不符：${fit.dataset.tooltip}`);
+            for (const button of [next, fit, h.dom('.pv-control-command-button[data-command="Previous"]')]) {
+                assertIconAnchor(h, button.querySelector(".pv-command-icon"), button, button.dataset.command);
+            }
             h.assert(!next.dataset.tooltip.includes("未设置"), "提示出现未设置占位");
             h.assert(!next.dataset.tooltip.includes("·"), `提示仍用点号分隔命令名与绑定：${next.dataset.tooltip}`);
             h.assert(next.getAttribute("title") === null, "命令按钮仍用浏览器原生 title");
@@ -1734,6 +1772,9 @@ const CHECKS = [
                 h.assert(digit !== null && digit.textContent === "3", `星内数字 ${digit ? digit.textContent : "缺失"}`);
                 h.assert(getComputedStyle(star).fontSize === `${t("toolbar.command.glyph.fontSize")}px`,
                     `星形字号 ${getComputedStyle(star).fontSize}`);
+                h.assert(getComputedStyle(star).fontFamily === "fluent-pv-filled",
+                    `星形字体 ${getComputedStyle(star).fontFamily}`);
+                h.assert(fluentFontLoaded("fluent-pv-filled"), "评分命令 Fluent Filled 字体未实际加载");
                 h.assert(getComputedStyle(digit).fontSize === `${t("toolbar.rating.digit.fontSize")}px`,
                     `数字字号 ${getComputedStyle(digit).fontSize}`);
                 h.assert(getComputedStyle(digit).fontWeight === "600", `数字字重 ${getComputedStyle(digit).fontWeight}`);
@@ -3406,17 +3447,17 @@ const CHECKS = [
             app.selectCard(baseline.photo.id);
             await h.tick(120);
             const zero = node.querySelector('.pv-card-star[data-rating="0"]');
-            const warningCode = parseInt(t("icon.warning").slice(2), 16);
+            const warningCode = codepoint("rating.warning").codePointAt(0);
             const displayed = app.state.displayedId;
             h.assert(displayed !== target.photo.id, "基线卡片仍是冲突组自身");
             const sourcesBefore = sourceSignature(card);
 
-            // RATING-04：卡片 0 号保持槽位几何，换 icon.warning + color.star.conflict。
+            // RATING-04：卡片 0 号保持槽位几何，换 rating.warning + color.star.conflict。
             h.assert(zero.classList.contains("is-conflict"), "卡片 0 号未换成警示三角");
             h.assert(zero.getBoundingClientRect().width === t("film.card.star.size"),
                 `卡片 0 号宽度 ${zero.getBoundingClientRect().width}`);
             const cardWarning = zero.querySelector(".pv-card-warning");
-            h.assert(cardWarning.textContent.codePointAt(0) === warningCode, "卡片警示三角字形不是 icon.warning");
+            h.assert(cardWarning.textContent.codePointAt(0) === warningCode, "卡片警示三角字形不是 rating.warning");
             h.assert(getComputedStyle(cardWarning).display !== "none", "卡片警示三角未绘制");
             h.assert(colorMatches(getComputedStyle(cardWarning).color, t("color.star.conflict")),
                 `卡片警示三角颜色 ${getComputedStyle(cardWarning).color}`);
@@ -3572,7 +3613,7 @@ const CHECKS = [
             h.assert(Math.round(controlZero.getBoundingClientRect().width) === t("rating.control.slot"),
                 `控制栏 0 号宽度 ${controlZero.getBoundingClientRect().width}`);
             const controlWarning = controlZero.querySelector(".pv-rating-conflict");
-            h.assert(controlWarning.textContent.codePointAt(0) === warningCode, "控制栏警示三角字形不是 icon.warning");
+            h.assert(controlWarning.textContent.codePointAt(0) === warningCode, "控制栏警示三角字形不是 rating.warning");
             h.assert(getComputedStyle(controlWarning).fontSize === `${t("rating.control.glyph.fontSize")}px`,
                 `控制栏警示三角字号 ${getComputedStyle(controlWarning).fontSize}`);
             h.assert(colorMatches(getComputedStyle(controlWarning).color, t("color.star.conflict")),

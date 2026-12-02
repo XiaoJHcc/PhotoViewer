@@ -620,12 +620,12 @@ test("MENU-01/02/06/07：固定项与实时勾选，无照片雾天增强置灰�
     assert.deepEqual(model.map((item) => item.label), ["打开文件…", "打开文件夹…", "胶片栏", "分析栏", "控制栏", "雾天增强"]);
     // MENU-06：每项都带图标角色，增强复用命令图标，同一项语义在四端不得变化。
     assert.deepEqual(model.map((item) => item.icon), [
-        "icon.menu.openFile",
-        "icon.menu.openFolder",
-        "icon.menu.filmstrip",
-        "icon.menu.analysis",
-        "icon.menu.control",
-        "icon.command.toggleEnhance",
+        "menu.openFile",
+        "command.open",
+        "menu.filmstrip",
+        "command.analysis",
+        "menu.control",
+        "command.enhance",
     ]);
     assert.equal(model.find((item) => item.id === "enhance").enabled, false);
     assert.equal(model.find((item) => item.id === "enhance").checked, false);

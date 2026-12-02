@@ -119,7 +119,7 @@ export function mountFilterBar(host, ctx) {
     const segmentButtons = MENU_GROUPS.map((group) => {
         const text = el("span", { class: "pv-popup-label" });
         const count = group.kind === "rating" ? el("span", { class: "pv-popup-count", "aria-hidden": "true" }) : null;
-        const chevron = icon(t, "icon.chevronDown", "pv-popup-chevron");
+        const chevron = icon("common.chevronDown", "pv-popup-chevron");
         const button = el("button", {
             class: group.kind === "rating" ? "pv-popup is-segment has-count" : "pv-popup is-segment",
             type: "button",
@@ -135,21 +135,21 @@ export function mountFilterBar(host, ctx) {
     const entryLabel = el("span", { class: "pv-filter-label" });
     const entryCount = el("span", { class: "pv-filter-count", "aria-hidden": "true" });
     const entryStack = el("span", { class: "pv-filter-stack" }, entryLabel, entryCount);
-    const entryChevron = icon(t, "icon.chevronDown", "pv-filter-chevron");
+    const entryChevron = icon("common.chevronDown", "pv-filter-chevron");
     const entry = el("button", {
         class: "pv-filter-entry",
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "aria-label": "筛选",
-    }, icon(t, "icon.filter", "pv-filter-glyph"), entryStack, entryChevron);
+    }, icon("filter.entry", "pv-filter-glyph"), entryStack, entryChevron);
     const more = el("button", {
         class: "pv-filter-more",
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "aria-label": "更多",
-    }, icon(t, "icon.more", "pv-filter-glyph"));
+    }, icon("filter.more", "pv-filter-glyph"));
     const capsule = el("div", { class: "pv-filter-capsule" });
 
     const toggle = app.capabilities.similarity

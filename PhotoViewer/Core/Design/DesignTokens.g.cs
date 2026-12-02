@@ -301,7 +301,7 @@ public static class DesignTokens
     public const double FilmCardSmallWidth = 64.0;
     /// <summary>film.card.spacing（pt） FILM-05：卡片间距；3 点占位已含在卡片外框内，步长即卡片尺寸。</summary>
     public const double FilmCardSpacing = 0.0;
-    /// <summary>film.card.star.fontSize（pt） FILM-05：卡片星级字形字号（uicons 星形与清零叉，按钮仍为 film.card.star.size 见方）。</summary>
+    /// <summary>film.card.star.fontSize（pt） FILM-05：卡片星级字形字号（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardStarFontSize = 10.0;
     /// <summary>film.card.star.size（pt） FILM-05：卡片星级按钮点击区域边长（触屏不放大，触控目标由上下文菜单补足）。</summary>
     public const double FilmCardStarSize = 14.0;
@@ -369,88 +369,6 @@ public static class DesignTokens
     public const double FilterToggleWidth = 90.0;
     /// <summary>filter.toggle.width@android（pt）：android 平台差异值（见 Design/platforms.md）。</summary>
     public const double FilterToggleWidthAndroid = 76.0;
-    /// <summary>icon.check MENU-02：菜单勾选（fi-rr-check）。</summary>
-    public const string IconCheck = "U+F3C8";
-    /// <summary>icon.chevronDown FILTER-08：下拉箭头（fi-rr-angle-small-down）。</summary>
-    public const string IconChevronDown = "U+F153";
-    /// <summary>icon.clear TOOLBAR-03：清零叉（fi-rr-cross）。</summary>
-    public const string IconClear = "U+F4F7";
-    /// <summary>icon.command.exchange TOOLBAR-04：命令 Exchange 图标：uicons fi-rr-exchange。</summary>
-    public const string IconCommandExchange = "U+F5EA";
-    /// <summary>icon.command.fit TOOLBAR-04：命令 Fit 图标：uicons fi-rr-arrow-up-right-and-arrow-down-left-from-center。</summary>
-    public const string IconCommandFit = "U+F1B2";
-    /// <summary>icon.command.next TOOLBAR-04：命令 Next 图标：uicons fi-rr-angle-right。</summary>
-    public const string IconCommandNext = "U+F152";
-    /// <summary>icon.command.open TOOLBAR-04：命令 Open 图标：uicons fi-rr-folder-open。</summary>
-    public const string IconCommandOpen = "U+F6B5";
-    /// <summary>icon.command.previous TOOLBAR-04：命令 Previous 图标：uicons fi-rr-angle-left。</summary>
-    public const string IconCommandPrevious = "U+F151";
-    /// <summary>icon.command.toggleAnalysisView TOOLBAR-04：命令 ToggleAnalysisView 图标：uicons fi-rr-preview。</summary>
-    public const string IconCommandToggleAnalysisView = "U+FAD2";
-    /// <summary>icon.command.toggleEnhance TOOLBAR-04：命令 ToggleEnhance 图标：uicons fi-rr-circle-half-stroke。</summary>
-    public const string IconCommandToggleEnhance = "U+F406";
-    /// <summary>icon.command.zoomInPreset TOOLBAR-04：命令 ZoomInPreset 图标：uicons fi-rr-plus。</summary>
-    public const string IconCommandZoomInPreset = "U+FAAC";
-    /// <summary>icon.command.zoomInScale TOOLBAR-04：命令 ZoomInScale 图标：uicons fi-rr-plus。</summary>
-    public const string IconCommandZoomInScale = "U+FAAC";
-    /// <summary>icon.command.zoomOutPreset TOOLBAR-04：命令 ZoomOutPreset 图标：uicons fi-rr-minus。</summary>
-    public const string IconCommandZoomOutPreset = "U+F94E";
-    /// <summary>icon.command.zoomOutScale TOOLBAR-04：命令 ZoomOutScale 图标：uicons fi-rr-minus。</summary>
-    public const string IconCommandZoomOutScale = "U+F94E";
-    /// <summary>icon.filter FILTER-07：筛选入口（fi-rr-bars-filter）：手机竖屏圆按钮、筛选/更多合体的筛选段。</summary>
-    public const string IconFilter = "U+F215";
-    /// <summary>icon.filter.ascending（codepoint） FILTER-08：fi-rr-arrow-up</summary>
-    public const string IconFilterAscending = "U+F1B9";
-    /// <summary>icon.filter.camera（codepoint） FILTER-08：fi-rr-camera</summary>
-    public const string IconFilterCamera = "U+F348";
-    /// <summary>icon.filter.descending（codepoint） FILTER-08：fi-rr-arrow-down</summary>
-    public const string IconFilterDescending = "U+F18F";
-    /// <summary>icon.filter.drive（codepoint） FILTER-08：fi-rr-hdd</summary>
-    public const string IconFilterDrive = "U+F786";
-    /// <summary>icon.filter.five（codepoint） FILTER-08：fi-rr-circle-5</summary>
-    public const string IconFilterFive = "U+F3EE";
-    /// <summary>icon.filter.four（codepoint） FILTER-08：fi-rr-circle-4</summary>
-    public const string IconFilterFour = "U+F3ED";
-    /// <summary>icon.filter.grid（codepoint） FILTER-08：fi-rr-grid</summary>
-    public const string IconFilterGrid = "U+F71C";
-    /// <summary>icon.filter.one（codepoint） FILTER-08：fi-rr-circle-1</summary>
-    public const string IconFilterOne = "U+F3EA";
-    /// <summary>icon.filter.rejected（codepoint） FILTER-08：fi-rr-circle-xmark</summary>
-    public const string IconFilterRejected = "U+F429";
-    /// <summary>icon.filter.three（codepoint） FILTER-08：fi-rr-circle-3</summary>
-    public const string IconFilterThree = "U+F3EC";
-    /// <summary>icon.filter.two（codepoint） FILTER-08：fi-rr-circle-2</summary>
-    public const string IconFilterTwo = "U+F3EB";
-    /// <summary>icon.filter.unrated（codepoint） FILTER-08：fi-rr-ban</summary>
-    public const string IconFilterUnrated = "U+F205";
-    /// <summary>icon.font TOOLBAR-04：Web 参考壳主屏图标字体：Flaticon UIcons Regular Rounded（描边字形）；实心星取 icon.fontSolid。Apple 使用 SF Symbols，Windows / Android 共用 icons.json 的 Fluent 归一字体。</summary>
-    public const string IconFont = "uicons-regular-rounded";
-    /// <summary>icon.fontSolid TOOLBAR-03：Web 参考壳实心字形字体：Flaticon UIcons Solid Straight（PhotoViewer/Assets/Fonts），只用于点亮的星与评分快捷命令的星底。</summary>
-    public const string IconFontSolid = "uicons-solid-straight";
-    /// <summary>icon.menu.analysis MENU-06：主图菜单分析栏图标：uicons fi-rr-grid。</summary>
-    public const string IconMenuAnalysis = "U+F71C";
-    /// <summary>icon.menu.control MENU-06：主图菜单控制栏图标：uicons fi-rr-settings-sliders。</summary>
-    public const string IconMenuControl = "U+FBD1";
-    /// <summary>icon.menu.filmstrip MENU-06：主图菜单胶片栏图标：uicons fi-rr-images。</summary>
-    public const string IconMenuFilmstrip = "U+F7FC";
-    /// <summary>icon.menu.openFile MENU-06：主图菜单打开文件图标：uicons fi-rr-document。</summary>
-    public const string IconMenuOpenFile = "U+F57A";
-    /// <summary>icon.menu.openFolder MENU-06：主图菜单打开文件夹图标：uicons fi-rr-folder。</summary>
-    public const string IconMenuOpenFolder = "U+F6BA";
-    /// <summary>icon.menu.settings MENU-06：主图菜单设置图标：uicons fi-rr-settings。</summary>
-    public const string IconMenuSettings = "U+FBD2";
-    /// <summary>icon.menu.tools MENU-06：主图菜单工具图标：uicons fi-rr-tools。</summary>
-    public const string IconMenuTools = "U+FDCB";
-    /// <summary>icon.more MENU-08：更多入口（fi-rr-menu-dots）：手机竖屏圆按钮、筛选/更多合体的更多段。</summary>
-    public const string IconMore = "U+F927";
-    /// <summary>icon.photoPlaceholder FILM-05：缩略图未就绪/失败占位（fi-rr-picture）。</summary>
-    public const string IconPhotoPlaceholder = "U+FA78";
-    /// <summary>icon.star TOOLBAR-04：星形（fi-rr-star 描边；点亮用同字形填色 color.star.on）。评分快捷命令为星形内叠数字（0 为叉 fi-rr-cross U+F4F7）。</summary>
-    public const string IconStar = "U+FCE9";
-    /// <summary>icon.starFilled TOOLBAR-03：实心星（icon.fontSolid 的 fi-ss-star）：点亮的星与评分快捷命令星底；未点亮仍用 icon.star 描边字形。</summary>
-    public const string IconStarFilled = "U+FCD7";
-    /// <summary>icon.warning RATING-04：星级冲突警示三角（fi-rr-triangle-warning）：替换胶片栏卡片与控制栏 0 号清零叉；点击行为按 RATING-04，未提供来源浮窗的平台不写值。Apple 平台取语义相同的 SF Symbols 字形。</summary>
-    public const string IconWarning = "U+FE33";
     /// <summary>image.busy.bottomOffset（pt） IMAGE-01：雾天增强提示距主图区底边的距离；主图分区已排除底部安全区，不再重复扣减。</summary>
     public const double ImageBusyBottomOffset = 24.0;
     /// <summary>image.busy.cornerRadius（pt） IMAGE-01：雾天增强提示药丸圆角。</summary>

@@ -86,7 +86,7 @@ windowEl.append(panes.filter, panes.file, panes.photo, panes.analysis, panes.con
 const overlay = el("div", { class: "pv-overlay" });
 windowEl.append(overlay);
 
-const menu = createMenu({ host: windowEl, t, onOpenChange: (open) => app.setMenuOpen(open) });
+const menu = createMenu({ host: windowEl, onOpenChange: (open) => app.setMenuOpen(open) });
 // TOOLBAR-04@web：data-tooltip 的全局委托，替换浏览器原生 title。
 const tooltip = createTooltip({ host: windowEl, t });
 const ctx = { app, t, clock, thumbs, decoder, library, measureText, menu, tooltip, overlay, windowEl, reducedMotion };
