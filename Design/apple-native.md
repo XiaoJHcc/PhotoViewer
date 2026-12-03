@@ -82,12 +82,13 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 
 #### 2.6.2 桌面菜单（macOS 26/27 `NSMenu`）
 
-- 外框圆角 14pt（`popup.glass.web.cornerRadius`），上下内边距 `popup.padding`（4pt），左右内边距 12pt（由行内边距 `menu.item.paddingX` 承担）。
-- 行高 `menu.item.height`（26pt），左右内边距 `menu.item.paddingX`（12pt），正文 `menu.item.fontSize`（13pt）。
-- 状态层左右内缩 `menu.web.item.inset`（5pt）、圆角 `menu.web.item.cornerRadius`（7pt）；悬停取 `color.menu.item.hover`（10% 白），按下取 `color.menu.item.pressed`（20% 白），文字不变色。
-- 组间分隔线：`color.menu.separator`（15% 白）、厚度 `menu.separator.thickness`（1pt）、上下留白 `menu.separator.paddingY`（4pt）、左右内缩 `menu.separator.inset`（12pt）；组内不画线。
-- 勾选列由 `menu.check.size`（16pt）与 `menu.check.fontSize`（12pt）承担，命令图标列由 `menu.icon.size`（16pt）与 `menu.icon.fontSize`（13pt）承担，图标与文本间距 `menu.icon.gap`（10pt）；快捷键右对齐、`color.menu.shortcut`、`menu.shortcut.fontSize`（12pt）。
-- 禁用项同步把标签、图标、快捷键与条件张数降至 `color.menu.foreground.disabled`（白 40%）；禁用项不画状态层、不接收指针聚焦。
+- 外框圆角 12pt（`popup.glass.web.cornerRadius`），上下内边距 `menu.desktop.paddingY`（5pt），左右内边距 12pt（由行内边距 `menu.item.paddingX` 承担），最小宽 `menu.minWidth`（136pt）。
+- 行高 `menu.item.height`（24pt），正文 `menu.item.fontSize`（13pt）、字重 `menu.desktop.fontWeight`（500），常态文字与图标色 `color.menu.desktop.foreground`（约 85% 白）。
+- 状态层左右内缩 `menu.web.item.inset`（5pt）、圆角 `menu.web.item.cornerRadius`（7pt，与外框圆角 12pt 同心）；悬停与键盘聚焦取 `color.menu.desktop.hover`（系统强调蓝），按下取 `color.menu.desktop.pressed`（加深系统蓝），高亮行的文字、图标、勾选与张数提至纯白 `color.text.primary`。
+- 组间分隔线：`color.menu.separator`（15% 白）、厚度 `menu.separator.thickness`（1pt）、上下留白 `menu.separator.paddingY`（5pt，分隔线总高 11pt）、左右内缩 `menu.desktop.separator.inset`（16pt）；组内不画线。
+- 勾选列宽 `menu.desktop.check.size`（13pt）、字号 `menu.desktop.check.fontSize`（10pt），含勾选列时左内边距 `menu.desktop.check.inset`（8pt），勾选列与图标列间距 `menu.desktop.check.gap`（3pt）；命令图标列宽 `menu.desktop.icon.size`（15pt）、字号 `menu.desktop.icon.fontSize`（11pt），与文本间距 `menu.desktop.icon.gap`（5pt）。
+- 玻璃表面取 `color.popup.background` × `popup.glass.web.surface.opacity`（0.68），配单层方向性玻璃描边与 2.6.1 的静态柔和阴影。
+- 禁用项同步把标签、图标与条件张数降至 `color.menu.foreground.disabled`（白 40%）；禁用项不画状态层、不接收指针聚焦。
 
 #### 2.6.3 手机菜单（iOS 26/27 `UIMenu`）
 
@@ -104,7 +105,7 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 - **星级来源浮窗**：桌面圆角 `popup.ratingSources.cornerRadius`（20pt）、手机条目浮窗圆角 `rating.popup.cornerRadius`（24pt）；分隔线、12% 白圆角 4 标签药丸与 30×30 星槽按 RATING-04，星槽悬停/按下画内切正圆；配同一静态阴影，不绘制 `NSPopover` 箭头。
 - **纯星级弹窗**：全胶囊外框，槽位 28–44、星 24 / 叉 18，点外关闭并透传；配同一静态阴影。
 - **打开选择器**：圆角 14pt、同套玻璃按钮与列表五态、可访问键盘导航；配同一静态阴影。
-- **筛选下拉**：以入口宽为最小宽，与入口左缘对齐并间隔 `shell.glass.group.gap`（8pt）；桌面几何同 2.6.2，手机几何同 2.6.3。
+- **筛选下拉**：以入口宽为最小宽，与入口左缘对齐；桌面间隔 `dropdown.anchorGap`（3pt），手机形态间隔 `shell.glass.group.gap`（8pt）；桌面几何同 2.6.2，手机几何同 2.6.3。
 
 ### 2.7 键盘焦点环
 
@@ -125,11 +126,11 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 | **控制栏命令圆按钮与手机合体** | 44×44 方形命中、间距 8、字形 18（评分快捷星叠 9pt 数字）；手机可选命令 0–3 段合体、上下张 2 段合体（TOOLBAR-04、SHELL-08/09） | macOS `MacGlassEffectView` + `ToolbarButton(Circle, ShowsBorderOnlyWhileMouseInside)`：悬停与按下整圆高亮且方向性描边不变；iOS 手机合体段按 4pt 内缩圆/胶囊高亮；禁用保持胶囊底材、仅内容降透明；可见焦点环 | Web 独立圆按钮整圆悬停/按下（保留方向性描边，只叠状态层），合体分段 4pt 内缩圆角/圆高亮；不做按压放大/玻璃融合 |
 | **控制栏评分控件与星级弹窗** | 展开态 6×36 槽 + 两端 4pt = 224×44 胶囊（横 0→5 / 竖 5→0），字形 16/12；冲突 0 号换红三角；手机可用主轴 <224 切紧凑态（5 星或三角+5 星均匀叠压，最短 64）并朝主图内侧弹出纯星级玻璃胶囊（RATING-07、TOOLBAR-03） | macOS 展开态每槽 `ToolbarButton(Circle)` 悬停/按下画 36×36 内切正圆；iOS 紧凑态星簇上层压暗下层叠压，点击/拖动打开纯星级大胶囊（槽 28–44、星 24 / 叉 18，圆形 hover，点外关闭并透传） | Web 宽形态恒展开态、手机形态完整实现紧凑星簇与纯星级胶囊弹窗（含点击与拖拽选星）；不做按压放大、触感与入场弹簧 |
 | **EXIF 摘要块** | 横排项 52×44（块内边距 6、项距 2、圆角 12），标签 10pt 次级色 + 值 12pt 加粗主色；竖排取无衬底透明变体（宽 52、项高 36、内边距 0）；整块点击进 EXIF 详情，桌面悬停出 `标签 · 值`（TOOLBAR-05/06） | macOS `NSBoxPrimary` / iOS `SystemThinMaterialDark`（宽行）与 `SystemMaterialDark`（手机竖屏）：**安静的深色半透明磨砂圆角块 + 极细中性发丝边**，**无**交互玻璃按钮的亮描边；竖排完全透明无衬底 | Web 用 `.pv-frosted` 安静磨砂面（模糊 + 深色半透 + 8% 白中性细边），与交互玻璃按钮形成清晰层级；无额外取舍 |
-| **桌面上下文菜单与筛选下拉** | 项集合、组序、勾选语义、快捷区/多选区、条件张数与未就绪流光、快捷键列、键盘导航与全局快捷键抑制（MENU-01–07、FILTER-08） | macOS 26/27 液态玻璃 `NSMenu`：14pt 圆角、4pt 上下内边距、26pt 行高、12pt 左右内边距、13pt 正文、状态层内缩 5pt 圆角 7pt、15% 白 1pt 分隔线（上下 4pt / 左右内缩 12pt）、左侧勾选列 + 图标列、右侧弱化快捷键/数字徽标；配静态柔和阴影 | Web 用简化玻璃面板完整复现 macOS 菜单几何、行高、字号、圆角、状态层、分隔线与静态阴影；禁用项标签/图标/快捷键/张数同步降色；不做折射与展开/收起阴影动效 |
+| **桌面上下文菜单与筛选下拉** | 项集合、组序、勾选语义、快捷区/多选区、条件张数与未就绪流光、键盘导航与全局快捷键抑制（MENU-01–07、FILTER-08） | macOS 26/27 液态玻璃 `NSMenu`：12pt 外圆角、5pt 上下内边距、24pt 行高、12pt 左右内边距、13pt 正文、约 85% 白常态文字、状态层内缩 5pt 圆角 7pt（系统强调蓝悬停/聚焦 + 纯白前景，按下加深）、左侧勾选列（内缩 8 / 列宽 13 / 间距 3）+ 图标列（15 / 5）、15% 白 1pt 分隔线（上下 5pt / 左右内缩 16pt）、右侧弱化数字徽标、最小宽 136pt、玻璃表面不透明度 0.68；配静态柔和阴影 | Web 用简化玻璃面板完整复现 macOS 菜单几何、行高、字号、圆角、状态层、分隔线与静态阴影；禁用项标签/图标/张数同步降色；不做折射与展开/收起阴影动效 |
 | **手机 / 极小布局玻璃菜单** | 手机筛选菜单（3 排序 + 9 扁平星级 + 2 方向）与「更多」主图菜单（含手机 EXIF 开关）（FILTER-03/08、MENU-01/08） | iOS 26/27 `UIMenu`：248 宽、26pt 圆角、8pt 内边距、顶部 3 列横向排序网格（高 56、圆角 18、图标 16pt / 间距 3pt / 12pt 字、选中 20% 白且悬停/按下 25%/30%）、40pt 行高、15pt 正文、10pt 左右内边距、14pt 行尾张数、整行胶囊高亮、1pt 分隔线（上下 6pt）；配静态柔和阴影 | Web 手机形态完整复现 iOS 3 列排序网格与大圆角触控玻璃菜单及静态阴影；不做折射、二级菜单缩放与触感 |
 | **星级来源浮窗** | 冲突来源逐条纵向列出（文件名中间省略 + 类型标签 + 状态 + 30×30 星排）；非冲突卡片单条（文件名 + `MM-dd HH:mm`）；朝主图内侧展开、距窗口安全区 `edgeMargin`（8）；仅写入成功且冲突解除才关闭（RATING-04） | macOS `NSPopover` 大圆角玻璃面板（20；iOS 手机条目浮窗为 24）、15% 白细分隔线、12% 白圆角 4 标签药丸、30×30 圆形星悬停/按下；点外关闭并支持 Esc；配静态柔和阴影 | Web 用简化玻璃浮窗对齐 20pt（桌面）/ 24pt（手机）圆角、8pt 贴边留白、分隔线、标签底、圆形星悬停与静态阴影；不绘制 `NSPopover` 箭头 |
 | **胶片栏、卡片与顶部渐糊** | 定位与选中分离、350ms 三次缓出、大/小两档卡片几何与内容、当前项蓝边、缓存细边、抖动标、鼠标/触控星级分流；宽形态列布局列表顶部渐糊（FILM-01–07） | macOS 卡片与卡内星**无悬停外观**、无卡片右键菜单；列布局顶缘 4pt 半径 / 40pt 过渡渐糊，滚动条顶缘从筛选带以下起排；iOS 小档卡片星级角标带 60% 黑胶囊底衬 | Web 完整对齐无卡片悬停、列布局顶缘渐糊与滚动条退让、手机小档黑底胶囊角标；自绘 overlay 悬浮滚动条对齐系统细条观感 |
-| **分析栏、相似面板、导航图、提示条** | 瓦片等边与单层圆角、细节预览绿框与双击 100%、共享准星、相似面板三态/动作/进度、导航图拖动、4s 非模态提示条、500ms 延迟「计算中…」药丸、空态提示（ANALYSIS / SIM / IMAGE / STATE） | macOS 均以产品自绘视图实现：细节瓦片悬停叠 1pt 绿边、动作按钮 90×28 实色悬停、计算中药丸 `#212121 @ 85%` 11pt 圆角、提示条 `#222222 @ 94%` 6pt 圆角且层序高于浮窗 | Web 完全一致实现，无额外取舍；手机主图补充触屏长按 350ms 呼出主图菜单 |
+| **分析栏、相似面板、导航图、提示条** | 瓦片等边与单层圆角、细节预览绿框与双击 100%、共享准星、相似面板三态/动作/进度、导航图拖动、4s 非模态提示条、500ms 延迟「计算中…」药丸、空态提示（ANALYSIS / SIM / IMAGE / STATE） | macOS 均以产品自绘视图实现：细节瓦片悬停叠 1pt 绿边、动作按钮 90×28 实色悬停、计算中药丸 `#212121 @ 85%` 11pt 圆角、提示条 `#222222 @ 94%` 6pt 圆角且层序高于浮窗 | Web 完全一致实现，无额外取舍；手机主图触屏长按取 `input.longPress.delay`（500ms）呼出主图菜单 |
 | **悬停提示（Tooltip）** | 命令 `名称（主 / 次）`、EXIF `标签 · 值`、卡片完整名与拍摄时间、延迟 400ms / 连续 100ms（TOOLBAR-04/05） | macOS 深色紧凑圆角玻璃提示条（8pt 圆角、5×9 对称内边距、12pt 字号、不挡指针、布局变化时自动收起）；配静态柔和阴影 | Web 用简化玻璃 DOM 提示层替代浏览器原生 `title`，对齐 macOS 紧凑圆角、对称内边距与静态阴影 |
 | **键盘焦点环与滚动条** | 视觉顺序焦点流、Enter/Space 触发、菜单与输入态守卫；胶片栏与控制栏溢出滚动（TOOLBAR-11、INPUT-01、FILM-04、TOOLBAR-08） | macOS 键盘焦点可见蓝色系统焦点环（2pt、内缩、不裁切，鼠标点击不常驻）；`NSScrollerStyle.Overlay` 细悬浮滚动条与静止自动淡出 | Web 用 `:focus-visible` 绘制 2pt `color.focus.ring`（#0A84FF）内缩焦点环（`outline-offset: -2px`，合体段与滚动列表向内缩防裁切）；胶片栏与控制栏自绘悬浮细滚动条，菜单/相似列表/选择器对齐同色细条 |
 | **打开选择器** | 打开文件/文件夹、取消、单图模式与刷新语义（OPEN-01–09） | macOS `NSOpenPanel` / iOS `UIDocumentPicker` 系统模态选择器 | Web 无系统选择器，以应用内合成玻璃面板实现（14pt 圆角、同套玻璃按钮与列表五态、可访问键盘导航、静态柔和阴影）；不实现系统文件树 |

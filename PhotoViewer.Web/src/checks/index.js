@@ -1128,11 +1128,11 @@ const CHECKS = [
     },
     {
         id: "FILTER-08",
-        title: "筛选胶囊 / 三枚按钮外观与弹层：共享玻璃、内缩圆角状态层、入口左缘对齐 + 组间距、当前项画勾",
+        title: "筛选胶囊 / 三枚按钮外观与弹层：共享玻璃、内缩圆角状态层、入口左缘对齐 + 下拉间距、当前项画勾",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
-            const gap = t("shell.glass.group.gap");
+            const anchorGap = t("dropdown.anchorGap");
             const capsule = h.dom(".pv-filter-capsule");
             const capsuleStyle = getComputedStyle(capsule);
             h.assert(capsuleStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
@@ -1210,8 +1210,8 @@ const CHECKS = [
             let expectedLeft = Math.min(Math.max(hostLeft + 4, rect.left), hostLeft + hostRect.width - menuRect.width - 4);
             h.assert(Math.abs(menuRect.left - expectedLeft) <= 1,
                 `弹层未与单胶囊左缘对齐并夹在窗口内：${menuRect.left} ≠ ${expectedLeft}`);
-            h.assert(Math.abs(menuRect.top - (rect.bottom + gap)) <= 1,
-                `弹层未在入口下方留 ${gap}：间隙 ${menuRect.top - rect.bottom}`);
+            h.assert(Math.abs(menuRect.top - (rect.bottom + anchorGap)) <= 1,
+                `弹层未在入口下方留 ${anchorGap}：间隙 ${menuRect.top - rect.bottom}`);
             h.assert(menuRect.width >= rect.width - 0.5, `弹层最小宽不足：${menuRect.width} < ${rect.width}`);
             h.assert(colorMatches(surfaceStyle.backgroundColor, t("color.popup.background"), t("popup.glass.web.surface.opacity")),
                 `弹层底色 ${surfaceStyle.backgroundColor}`);
@@ -1229,8 +1229,9 @@ const CHECKS = [
             h.assert(menuStyle.minWidth === "0px", `下拉仍继承右键菜单最小宽：${menuStyle.minWidth}`);
             h.assert(menuStyle.fontSize === `${t("dropdown.fontSize")}px`, `下拉字号 ${menuStyle.fontSize}`);
             const itemStyle = getComputedStyle(selected);
-            h.assert(itemStyle.paddingLeft === `${t("dropdown.item.paddingX")}px`, "下拉项左内边距不符");
-            // FILTER-08：下拉项与桌面菜单同为 26 高、13pt 正文。
+            h.assert(itemStyle.paddingLeft === `${t("menu.desktop.check.inset")}px`, "下拉项左内边距不符");
+            h.assert(itemStyle.paddingRight === `${t("dropdown.item.paddingX")}px`, "下拉项右内边距不符");
+            // FILTER-08：下拉项与桌面菜单同为 24 高、13pt 正文。
             h.assert(Math.round(selected.getBoundingClientRect().height) === t("menu.item.height"),
                 `下拉项高 ${selected.getBoundingClientRect().height} ≠ ${t("menu.item.height")}`);
             h.assert(menuStyle.fontSize === `${t("menu.item.fontSize")}px`,
@@ -1248,13 +1249,19 @@ const CHECKS = [
                 `下拉分隔线厚 ${separator.getBoundingClientRect().height}`);
             h.assert(colorMatches(separatorStyle.backgroundColor, t("color.menu.separator")),
                 `下拉分隔线色 ${separatorStyle.backgroundColor}`);
+            h.assert(separatorStyle.marginTop === `${t("menu.separator.paddingY")}px`
+                && separatorStyle.marginBottom === `${t("menu.separator.paddingY")}px`,
+            `下拉分隔线上下留白 ${separatorStyle.marginTop}/${separatorStyle.marginBottom}`);
+            h.assert(separatorStyle.marginLeft === `${t("menu.desktop.separator.inset")}px`
+                && separatorStyle.marginRight === `${t("menu.desktop.separator.inset")}px`,
+            `下拉分隔线左右内缩 ${separatorStyle.marginLeft}/${separatorStyle.marginRight}`);
             const checkGlyph = codepoint("common.check");
             for (const item of items) {
                 const mark = item.querySelector(".pv-menu-mark");
                 const checked = item.getAttribute("aria-checked") === "true";
                 h.assert(mark !== null, `下拉项「${item.textContent}」未让出勾选列`);
                 h.assert(mark.textContent === (checked ? checkGlyph : ""), `下拉项「${item.textContent}」勾号与选中态不符`);
-                const expected = item.classList.contains("is-focused") ? t("color.menu.item.hover") : "#00000000";
+                const expected = item.classList.contains("is-focused") ? t("color.menu.desktop.hover") : "#00000000";
                 h.assert(getComputedStyle(item).backgroundColor === "rgba(0, 0, 0, 0)",
                     `下拉项「${item.textContent}」仍整行铺底`);
                 h.assert(colorMatches(getComputedStyle(item, "::after").backgroundColor, expected),
@@ -1333,8 +1340,8 @@ const CHECKS = [
             const orderExpectedLeft = Math.min(Math.max(hostLeft + 4, orderRect.left),
                 hostLeft + hostRect.width - orderMenuRect.width - 4);
             h.assert(Math.abs(orderMenuRect.left - orderExpectedLeft) <= 1, "段菜单未与该段左缘对齐");
-            h.assert(Math.abs(orderMenuRect.top - (orderRect.bottom + gap)) <= 1,
-                `段菜单未在入口下方留 ${gap}`);
+            h.assert(Math.abs(orderMenuRect.top - (orderRect.bottom + anchorGap)) <= 1,
+                `段菜单未在入口下方留 ${anchorGap}`);
             h.assert(getComputedStyle(orderButton).backgroundColor !== "rgba(0, 0, 0, 0)", "展开段丢了玻璃材质");
             h.assert(colorMatches(getComputedStyle(orderButton, "::after").backgroundColor, t("color.menu.item.pressed")),
                 `展开段未保持按下色：${getComputedStyle(orderButton, "::after").backgroundColor}`);
@@ -1545,6 +1552,9 @@ const CHECKS = [
                 `手机菜单圆角 ${surfaceStyle.borderTopLeftRadius}`);
             h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 `手机菜单模糊 ${surfaceStyle.backdropFilter}`);
+            const filterEntry = h.dom(".pv-filter-entry");
+            h.assert(Math.abs(surfaceRect.top - (filterEntry.getBoundingClientRect().bottom + t("shell.glass.group.gap"))) <= 1,
+                `手机筛选弹层未在入口下方留 ${t("shell.glass.group.gap")}：${surfaceRect.top - filterEntry.getBoundingClientRect().bottom}`);
             assertGlassRing(h, surface, "手机筛选菜单");
             assertPopupShadow(h, surface, "手机筛选菜单", t);
 
@@ -1608,6 +1618,18 @@ const CHECKS = [
             }
             h.assert(getComputedStyle(menu).fontSize === `${t("menu.mobile.row.fontSize")}px`,
                 `手机菜单字号 ${getComputedStyle(menu).fontSize}`);
+            h.assert(colorMatches(getComputedStyle(menu).color, t("color.text.primary")),
+                `手机菜单常态前景 ${getComputedStyle(menu).color}`);
+            const mobileRow = rows.find((row) => !row.classList.contains("is-focused"));
+            h.assert(mobileRow !== undefined, "手机菜单没有可校验悬停的空闲行");
+            mobileRow.classList.add("is-focused");
+            h.assert(colorMatches(getComputedStyle(mobileRow, "::after").backgroundColor, t("color.menu.item.hover")),
+                `手机菜单悬停状态层 ${getComputedStyle(mobileRow, "::after").backgroundColor}`);
+            mobileRow.classList.add("is-pressed");
+            h.assert(colorMatches(getComputedStyle(mobileRow, "::after").backgroundColor, t("color.menu.item.pressed")),
+                `手机菜单按压状态层 ${getComputedStyle(mobileRow, "::after").backgroundColor}`);
+            mobileRow.classList.remove("is-pressed");
+            mobileRow.classList.remove("is-focused");
             const mobileCount = getComputedStyle(ratingItems[0].querySelector(".pv-menu-count"));
             h.assert(mobileCount.fontSize === `${t("menu.mobile.count.fontSize")}px`,
                 `手机菜单张数字号 ${mobileCount.fontSize}`);
@@ -1716,14 +1738,15 @@ const CHECKS = [
                 "菜单项或分组顺序不符");
             const labels = h.domAll(".pv-menu .pv-menu-item").map((node) => node.querySelector(".pv-menu-label").textContent);
             h.deepEqual(labels, ["打开文件…", "打开文件夹…", "胶片栏", "分析栏", "控制栏", "雾天增强"], "菜单文案不符");
-            // MENU-06：图标角色固定，增强复用命令图标；DOM 顺序为「勾选列 → 图标 → 文字 → 快捷键」。
+            // MENU-06：图标角色固定，增强复用命令图标；DOM 顺序为「勾选列 → 图标 → 文字」，不设快捷键列。
             h.deepEqual(app.menuModel().map((item) => item.icon),
                 ["menu.openFile", "command.open", "menu.filmstrip", "command.analysis",
                     "menu.control", "command.enhance"], "菜单图标角色不符");
             const rows = h.domAll(".pv-menu .pv-menu-item");
             h.deepEqual(rows.map((row) => [...row.children].map((child) => child.className)),
-                rows.map(() => ["pv-menu-mark", "pv-icon pv-menu-icon", "pv-menu-label", "pv-menu-shortcut"]),
-                "菜单项列顺序不是「勾选列 → 图标 → 文字 → 快捷键」");
+                rows.map(() => ["pv-menu-mark", "pv-icon pv-menu-icon", "pv-menu-label"]),
+                "菜单项列顺序不是「勾选列 → 图标 → 文字」");
+            h.assert(document.querySelector(".pv-menu-shortcut") === null, "主图菜单仍渲染快捷键列");
             h.deepEqual(rows.map((row) => row.querySelector(".pv-menu-icon").textContent),
                 app.menuModel().map((item) => codepoint(item.icon)), "菜单项图标字形不符");
             h.assert(h.menuItem("film").getAttribute("aria-checked") === "true", "胶片栏勾选未反映可见性");
@@ -1763,7 +1786,7 @@ const CHECKS = [
     },
     {
         id: "MENU-03",
-        title: "自绘菜单外观：玻璃弹层、项高 31、内缩圆角状态层、勾选列共享、快捷键右对齐",
+        title: "自绘菜单外观：玻璃弹层、项高 24、内缩圆角状态层、勾选列共享、系统强调蓝高亮",
         async run(shell, h) {
             const t = (name) => shell.t(name);
             const windowEl = h.dom(".pv-window");
@@ -1794,59 +1817,60 @@ const CHECKS = [
                 `弹层圆角 ${surfaceStyle.borderTopLeftRadius}`);
             assertGlassRing(h, surface, "主图菜单");
             h.assert(menuStyle.fontSize === `${t("menu.item.fontSize")}px`, `菜单字号 ${menuStyle.fontSize}`);
+            h.assert(menuStyle.fontWeight === String(t("menu.desktop.fontWeight")), `菜单字重 ${menuStyle.fontWeight}`);
+            h.assert(menuStyle.paddingTop === `${t("menu.desktop.paddingY")}px`
+                && menuStyle.paddingBottom === `${t("menu.desktop.paddingY")}px`,
+            `菜单上下内边距 ${menuStyle.paddingTop}/${menuStyle.paddingBottom}`);
+            h.assert(colorMatches(menuStyle.color, t("color.menu.desktop.foreground")),
+                `菜单常态前景 ${menuStyle.color}`);
 
             const items = h.domAll(".pv-menu .pv-menu-item");
             h.assert(items.every((node) => node.offsetHeight === t("menu.item.height")),
                 `菜单项高 ${items.map((node) => node.offsetHeight).join(",")} ≠ ${t("menu.item.height")}`);
             const itemStyle = getComputedStyle(items[0]);
-            h.assert(itemStyle.paddingLeft === `${t("menu.item.paddingX")}px`, `菜单项左内边距 ${itemStyle.paddingLeft}`);
+            h.assert(itemStyle.paddingLeft === `${t("menu.desktop.check.inset")}px`,
+                `含勾选列的菜单项左内边距 ${itemStyle.paddingLeft}`);
             h.assert(itemStyle.paddingRight === `${t("menu.item.paddingX")}px`, `菜单项右内边距 ${itemStyle.paddingRight}`);
 
-            // 勾选列：菜单中有勾选项时所有项都让出 menu.check.size + menu.check.gap。
+            // 勾选列：菜单中有勾选项时所有项都让出 menu.desktop.check.size + menu.desktop.check.gap。
             h.assert(menu.classList.contains("has-check"), "含勾选项的菜单未启用勾选列");
             for (const item of items) {
                 const mark = item.querySelector(".pv-menu-mark");
                 h.assert(mark !== null, `菜单项 ${item.dataset.id} 未让出勾选列`);
-                h.assert(mark.offsetWidth === t("menu.check.size"), `勾选列宽 ${mark.offsetWidth}`);
-                h.assert(getComputedStyle(mark).marginRight === `${t("menu.check.gap")}px`, "勾选列间距不符");
+                h.assert(mark.offsetWidth === t("menu.desktop.check.size"), `勾选列宽 ${mark.offsetWidth}`);
+                h.assert(getComputedStyle(mark).marginRight === `${t("menu.desktop.check.gap")}px`, "勾选列间距不符");
+                h.assert(getComputedStyle(mark).fontSize === `${t("menu.desktop.check.fontSize")}px`,
+                    `勾选字号 ${getComputedStyle(mark).fontSize}`);
             }
             const checkedMark = h.menuItem("film").querySelector(".pv-menu-mark");
             h.assert(checkedMark.textContent === codepoint("common.check"),
                 `勾选字形不是 common.check：U+${checkedMark.textContent.codePointAt(0).toString(16)}`);
             h.assert(h.menuItem("analysis").querySelector(".pv-menu-mark").textContent === "", "未勾选项仍画勾号");
 
-            // MENU-06：命令图标占勾选列右侧 menu.icon.size 列、字号 menu.icon.fontSize、与文字间距 menu.icon.gap。
+            // MENU-06：命令图标占勾选列右侧 menu.desktop.icon.size 列、字号 menu.desktop.icon.fontSize、与文字间距 menu.desktop.icon.gap。
             for (const item of items) {
                 const glyph = item.querySelector(".pv-menu-icon");
                 h.assert(glyph !== null, `菜单项 ${item.dataset.id} 缺少命令图标`);
-                h.assert(glyph.offsetWidth === t("menu.icon.size"), `图标列宽 ${glyph.offsetWidth} ≠ ${t("menu.icon.size")}`);
+                h.assert(glyph.offsetWidth === t("menu.desktop.icon.size"),
+                    `图标列宽 ${glyph.offsetWidth} ≠ ${t("menu.desktop.icon.size")}`);
                 const glyphStyle = getComputedStyle(glyph);
-                h.assert(glyphStyle.marginRight === `${t("menu.icon.gap")}px`, `图标与文字间距 ${glyphStyle.marginRight}`);
-                h.assert(glyphStyle.fontSize === `${t("menu.icon.fontSize")}px`, `图标字号 ${glyphStyle.fontSize}`);
+                h.assert(glyphStyle.marginRight === `${t("menu.desktop.icon.gap")}px`, `图标与文字间距 ${glyphStyle.marginRight}`);
+                h.assert(glyphStyle.fontSize === `${t("menu.desktop.icon.fontSize")}px`, `图标字号 ${glyphStyle.fontSize}`);
                 h.assert(glyphStyle.fontFamily === "fluent-pv", `菜单图标字体 ${glyphStyle.fontFamily}`);
                 h.assert(fluentFontLoaded("fluent-pv"), "Fluent Regular 字体未实际加载");
                 const textLeft = item.querySelector(".pv-menu-label").getBoundingClientRect().left;
-                h.assert(Math.abs(textLeft - glyph.getBoundingClientRect().right - t("menu.icon.gap")) <= 0.5,
+                h.assert(Math.abs(textLeft - glyph.getBoundingClientRect().right - t("menu.desktop.icon.gap")) <= 0.5,
                     `图标与文字实际间距 ${textLeft - glyph.getBoundingClientRect().right}`);
             }
             // 勾选项保留图标：勾选列与图标列是两条独立的列。
             h.assert(h.menuItem("film").querySelector(".pv-menu-mark").textContent !== ""
                 && h.menuItem("film").querySelector(".pv-menu-icon").textContent !== "", "勾选项丢了命令图标");
+            h.assert(document.querySelector(".pv-menu-shortcut") === null, "主图菜单仍渲染快捷键列");
 
-            // 快捷键右对齐、颜色取 color.menu.shortcut，与文字间距 ≥ menu.shortcut.gap。
-            const nextItem = h.menuItem("analysis");
-            const shortcut = nextItem.querySelector(".pv-menu-shortcut");
-            const label = nextItem.querySelector(".pv-menu-label");
-            const gap = shortcut.getBoundingClientRect().left - label.getBoundingClientRect().right;
-            h.assert(gap >= t("menu.shortcut.gap") - 0.5, `快捷键与文字间距 ${gap} < ${t("menu.shortcut.gap")}`);
-            h.assert(colorMatches(getComputedStyle(shortcut).color, t("color.menu.shortcut")),
-                `快捷键颜色 ${getComputedStyle(shortcut).color}`);
-            h.assert(getComputedStyle(shortcut).fontSize === `${t("menu.shortcut.fontSize")}px`,
-                `快捷键字号 ${getComputedStyle(shortcut).fontSize}`);
-
-            // 悬停状态层左右内缩并圆角，文字不变色；禁用项不显示状态层。
+            // 悬停/键盘聚焦取桌面强调蓝并提至纯白前景；禁用项不显示状态层。
             const row = h.menuItem("enhance");
-            const textColor = getComputedStyle(row).color;
+            h.assert(colorMatches(getComputedStyle(row).color, t("color.menu.desktop.foreground")),
+                `菜单项常态前景 ${getComputedStyle(row).color}`);
             const rowState = getComputedStyle(row, "::after");
             h.assert(parseFloat(rowState.left) === t("menu.web.item.inset")
                 && parseFloat(rowState.right) === t("menu.web.item.inset"),
@@ -1857,17 +1881,20 @@ const CHECKS = [
             row.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false }));
             await h.tick(20);
             h.assert(row.classList.contains("is-focused"), "悬停未高亮整行");
-            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.item.hover")),
+            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.desktop.hover")),
                 `悬停状态层 ${getComputedStyle(row, "::after").backgroundColor}`);
-            h.assert(getComputedStyle(row).color === textColor, "悬停改变了文字颜色");
+            h.assert(colorMatches(getComputedStyle(row).color, t("color.text.primary")), "悬停未把前景提至纯白");
             row.classList.add("is-pressed");
-            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.item.pressed")),
+            h.assert(colorMatches(getComputedStyle(row, "::after").backgroundColor, t("color.menu.desktop.pressed")),
                 `按压状态层 ${getComputedStyle(row, "::after").backgroundColor}`);
+            h.assert(colorMatches(getComputedStyle(row).color, t("color.text.primary")), "按压未保持纯白前景");
             row.classList.remove("is-pressed");
             row.classList.add("is-disabled");
             h.assert(getComputedStyle(row, "::after").backgroundColor === "rgba(0, 0, 0, 0)", "禁用项仍显示状态层");
-            h.assert(colorMatches(getComputedStyle(row.querySelector(".pv-menu-shortcut")).color,
-                t("color.menu.foreground.disabled")), "禁用项快捷键未同步降暗");
+            h.assert(colorMatches(getComputedStyle(row).color, t("color.menu.foreground.disabled")),
+                "禁用项标签未同步降暗");
+            h.assert(colorMatches(getComputedStyle(row.querySelector(".pv-menu-icon")).color,
+                t("color.menu.foreground.disabled")), "禁用项图标未同步降暗");
             const disabledCountRule = cssRule(".pv-menu-item.is-disabled .pv-menu-count");
             h.assert(disabledCountRule !== null
                 && disabledCountRule.style.color.includes("--pv-color-menu-foreground-disabled"),
@@ -1882,14 +1909,10 @@ const CHECKS = [
             h.assert(separatorStyle.marginTop === `${t("menu.separator.paddingY")}px`
                 && separatorStyle.marginBottom === `${t("menu.separator.paddingY")}px`,
             `分隔线上下留白 ${separatorStyle.marginTop}/${separatorStyle.marginBottom}`);
-            h.assert(separatorStyle.marginLeft === `${t("menu.separator.inset")}px`, `分隔线内缩 ${separatorStyle.marginLeft}`);
+            h.assert(separatorStyle.marginLeft === `${t("menu.desktop.separator.inset")}px`
+                && separatorStyle.marginRight === `${t("menu.desktop.separator.inset")}px`,
+            `分隔线左右内缩 ${separatorStyle.marginLeft}/${separatorStyle.marginRight}`);
             h.assert(colorMatches(separatorStyle.backgroundColor, t("color.menu.separator")), "分隔线颜色不符");
-
-            // 同排快捷键与张数同时存在时，快捷键独占右侧，张数紧随其后。
-            const shortcutCountRule = cssRule(".pv-menu-item.has-count .pv-menu-shortcut:not(:empty) + .pv-menu-count");
-            h.assert(shortcutCountRule !== null
-                && shortcutCountRule.style.marginLeft.includes("--pv-menu-count-gap"),
-            "快捷键与张数仍各自右对齐");
 
             h.key("Escape");
             await h.tick(40);
@@ -1898,7 +1921,7 @@ const CHECKS = [
     },
     {
         id: "MENU-03b",
-        title: "禁用项不接收悬停焦点；手机主图触屏长按 350ms 弹手机菜单且不触发首屏打开",
+        title: "禁用项不接收悬停焦点；手机主图触屏长按 input.longPress.delay 弹手机菜单且不触发首屏打开",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -1926,7 +1949,7 @@ const CHECKS = [
             await h.tick(40);
             h.assert(h.menu() === null, "Esc 未关闭主图菜单");
 
-            // MENU-03：手机主图触屏静压 350ms 弹手机形态菜单；长按抬起后的 click 不触发首屏打开。
+            // MENU-03：手机主图触屏静压 input.longPress.delay 弹手机形态菜单；长按抬起后的 click 不触发首屏打开。
             app.updateSettings({ layoutMode: "phone" });
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
             shell.setWindowSize(390, 844);
@@ -1943,7 +1966,7 @@ const CHECKS = [
             };
             try {
                 h.pointer(canvas, "pointerdown", x, y, { pointerType: "touch", pointerId: 31 });
-                await h.wait(380);
+                await h.wait(t("input.longPress.delay") + 120);
                 const phoneMenu = h.menu();
                 h.assert(phoneMenu !== null && phoneMenu.classList.contains("is-mobile"),
                     "手机主图长按未弹出手机形态菜单");

@@ -663,7 +663,8 @@ test("MENU-01/02/06/07：固定项与实时勾选，无照片雾天增强置灰�
     ]);
     assert.equal(model.find((item) => item.id === "enhance").enabled, false);
     assert.equal(model.find((item) => item.id === "enhance").checked, false);
-    assert.equal(model.find((item) => item.id === "open-file").shortcut, "Ctrl+N");
+    // MENU-06：主图菜单不显示快捷键列，菜单项不带 shortcut 字段。
+    assert.ok(model.every((item) => !("shortcut" in item)), "主图菜单项仍带 shortcut 字段");
 
     app.toggleFilmbar();
     assert.equal(app.menuModel().find((item) => item.id === "film").checked, false);

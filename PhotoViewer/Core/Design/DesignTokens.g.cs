@@ -137,6 +137,12 @@ public static class DesignTokens
     public const uint ColorMenuAndroidSeparator = 0x26FFFFFFu;
     /// <summary>color.menu.android.sort.selected（color） FILTER-08：当前排序选项的圆角状态底。</summary>
     public const uint ColorMenuAndroidSortSelected = 0x26FFFFFFu;
+    /// <summary>color.menu.desktop.foreground（color） MENU-03：桌面菜单常态文字与图标色，约 85% 白，对齐 macOS 26/27 NSMenu。</summary>
+    public const uint ColorMenuDesktopForeground = 0xD9FFFFFFu;
+    /// <summary>color.menu.desktop.hover（color） MENU-03：桌面菜单项悬停/键盘聚焦的系统蓝高亮底色，对齐 macOS 26/27 NSMenu 强调蓝胶囊。</summary>
+    public const uint ColorMenuDesktopHover = 0xD92472EBu;
+    /// <summary>color.menu.desktop.pressed（color） MENU-03：桌面菜单项按下的加深系统蓝高亮底色。</summary>
+    public const uint ColorMenuDesktopPressed = 0xEB1D63D4u;
     /// <summary>color.menu.foreground.disabled（color） MENU-07：菜单与下拉禁用文字（白 40%）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const uint ColorMenuForegroundDisabled = 0x66FFFFFFu;
     /// <summary>color.menu.item.hover（color） MENU-03：菜单项/下拉项悬停底（白 10%），形状取平台菜单几何；macOS 由系统绘制，Web 取本令牌。</summary>
@@ -145,7 +151,7 @@ public static class DesignTokens
     public const uint ColorMenuItemPressed = 0x33FFFFFFu;
     /// <summary>color.menu.separator（color） MENU-03：菜单与来源浮窗的发丝分隔线色（白 15%，对齐 Apple 系统分隔线）。</summary>
     public const uint ColorMenuSeparator = 0x26FFFFFFu;
-    /// <summary>color.menu.shortcut（color） MENU-06：菜单快捷键文字（白 60%）；macOS 由系统绘制，Web 取本令牌。</summary>
+    /// <summary>color.menu.shortcut（color） MENU-03 / FILTER-04：菜单行尾条件张数与次级辅助文字（白 60%）。</summary>
     public const uint ColorMenuShortcut = 0x99FFFFFFu;
     /// <summary>color.menu.sort.selected（color） FILTER-08：手机形态筛选菜单排序网格当前选中项的圆角高亮底色（白 20%，清晰高于普通悬停态，对齐 iOS 26/27 UIMenu）。</summary>
     public const uint ColorMenuSortSelected = 0x33FFFFFFu;
@@ -243,18 +249,20 @@ public static class DesignTokens
     public const uint ColorToolbarRatingPressedBackground = 0xFF3A3A3Au;
     /// <summary>color.viewer.background（color） IMAGE-01：主图观片区底色。</summary>
     public const uint ColorViewerBackground = 0xFF000000u;
+    /// <summary>dropdown.anchorGap（pt） FILTER-08：桌面筛选下拉弹层与入口之间的垂直间距，对齐 macOS 26/27 NSPopUpButton 实测 3pt。</summary>
+    public const double DropdownAnchorGap = 3.0;
     /// <summary>dropdown.chevron.rightInset（pt） FILTER-08：下拉箭头槽右缘距胶囊右缘的内缩（墨迹右缘约 10.9pt，对齐 macOS 单胶囊 10.5pt / 独立胶囊 13pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
     public const double DropdownChevronRightInset = 10.0;
     /// <summary>dropdown.chevron.size（pt） FILTER-08：下拉箭头（向下 V 形）标称字号（Fluent 9pt 实测墨迹 7.2×3.9pt，对齐 macOS 26/27 NSPopUpButton 实测 7.0–7.5×4.0–4.5pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
     public const double DropdownChevronSize = 9.0;
     /// <summary>dropdown.fontSize（pt） FILTER-08：自绘下拉按钮文字字号（筛选条）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const double DropdownFontSize = 13.0;
-    /// <summary>dropdown.item.lineHeight（pt） FILTER-08：桌面自绘下拉项文字行高；总高 4+18+4=26，与桌面菜单行高一致。</summary>
+    /// <summary>dropdown.item.lineHeight（pt） FILTER-08：桌面自绘下拉项文字行高；上 3 + 18 + 下 3 = 24，与桌面菜单行高一致。</summary>
     public const double DropdownItemLineHeight = 18.0;
-    /// <summary>dropdown.item.paddingBottom（pt） FILTER-08：桌面自绘下拉项下内边距（与上内边距对称）。</summary>
-    public const double DropdownItemPaddingBottom = 4.0;
-    /// <summary>dropdown.item.paddingTop（pt） FILTER-08：桌面自绘下拉项上内边距（与下内边距对称）。</summary>
-    public const double DropdownItemPaddingTop = 4.0;
+    /// <summary>dropdown.item.paddingBottom（pt） FILTER-08：桌面自绘下拉项下内边距（与上内边距对称，3 + 18 + 3 = 24pt）。</summary>
+    public const double DropdownItemPaddingBottom = 3.0;
+    /// <summary>dropdown.item.paddingTop（pt） FILTER-08：桌面自绘下拉项上内边距（与下内边距对称，3 + 18 + 3 = 24pt）。</summary>
+    public const double DropdownItemPaddingTop = 3.0;
     /// <summary>dropdown.item.paddingX（pt） FILTER-08：桌面自绘下拉项左右内边距。</summary>
     public const double DropdownItemPaddingX = 12.0;
     /// <summary>dropdown.paddingLeft（pt） FILTER-08：自绘下拉文字左内边距；macOS 由系统绘制，Web 取本令牌。</summary>
@@ -523,6 +531,26 @@ public static class DesignTokens
     public const double MenuCountGap = 16.0;
     /// <summary>menu.count.trailingInset（pt） FILTER-04：自绘筛选菜单数字或加载图标右缘与行右缘的基本留白。</summary>
     public const double MenuCountTrailingInset = 12.0;
+    /// <summary>menu.desktop.check.fontSize（pt） MENU-03：桌面菜单勾选字形字号，使 Fluent 勾选视觉宽度贴合 macOS 26/27 实测 9.5pt。</summary>
+    public const double MenuDesktopCheckFontSize = 10.0;
+    /// <summary>menu.desktop.check.gap（pt） MENU-03：桌面菜单勾选列与图标列间距，对齐 macOS 26/27 实测 3pt。</summary>
+    public const double MenuDesktopCheckGap = 3.0;
+    /// <summary>menu.desktop.check.inset（pt） MENU-03：桌面菜单含勾选列时的左侧内边距，对齐 macOS 26/27 实测 8pt。</summary>
+    public const double MenuDesktopCheckInset = 8.0;
+    /// <summary>menu.desktop.check.size（pt） MENU-03：桌面菜单勾选列宽，对齐 macOS 26/27 实测 13pt。</summary>
+    public const double MenuDesktopCheckSize = 13.0;
+    /// <summary>menu.desktop.fontWeight MENU-03：桌面菜单正文字重，对齐 macOS 26/27 深色玻璃菜单的清晰笔画观感。</summary>
+    public const double MenuDesktopFontWeight = 500.0;
+    /// <summary>menu.desktop.icon.fontSize（pt） MENU-03：桌面菜单命令图标字号，使 Fluent 归一图标墨迹略小于 13pt 正文，贴合 macOS 26/27 实测 9.5–12pt。</summary>
+    public const double MenuDesktopIconFontSize = 11.0;
+    /// <summary>menu.desktop.icon.gap（pt） MENU-03：桌面菜单图标与文字间距，对齐 macOS 26/27 文本起点。</summary>
+    public const double MenuDesktopIconGap = 5.0;
+    /// <summary>menu.desktop.icon.size（pt） MENU-03：桌面菜单命令图标列宽，对齐 macOS 26/27 实测 15pt。</summary>
+    public const double MenuDesktopIconSize = 15.0;
+    /// <summary>menu.desktop.paddingY（pt） MENU-03：桌面菜单面板上下内边距，对齐 macOS 26/27 NSMenu 实测 5pt。</summary>
+    public const double MenuDesktopPaddingY = 5.0;
+    /// <summary>menu.desktop.separator.inset（pt） MENU-03：桌面菜单分隔线左右内缩，对齐 macOS 26/27 实测 16pt。</summary>
+    public const double MenuDesktopSeparatorInset = 16.0;
     /// <summary>menu.icon.fontSize（pt） MENU-03：自绘菜单命令图标字号。</summary>
     public const double MenuIconFontSize = 13.0;
     /// <summary>menu.icon.gap（pt） MENU-03：自绘菜单命令图标与文本的间距。</summary>
@@ -531,12 +559,12 @@ public static class DesignTokens
     public const double MenuIconSize = 16.0;
     /// <summary>menu.item.fontSize（pt） MENU-03：桌面自绘菜单项字号（对齐 macOS 26/27 NSMenu 正文字号）。</summary>
     public const double MenuItemFontSize = 13.0;
-    /// <summary>menu.item.height（pt） MENU-03：桌面自绘菜单项高（对齐 macOS 26/27 紧凑 NSMenu 行高）。</summary>
-    public const double MenuItemHeight = 26.0;
+    /// <summary>menu.item.height（pt） MENU-03：桌面自绘菜单项高（对标 macOS 26/27 NSMenu 行高 24pt）。</summary>
+    public const double MenuItemHeight = 24.0;
     /// <summary>menu.item.paddingX（pt） MENU-03：桌面自绘菜单项左右内边距。</summary>
     public const double MenuItemPaddingX = 12.0;
-    /// <summary>menu.minWidth（pt） MENU-03：自绘右键菜单最小宽；下拉弹层另以按钮宽为最小宽；macOS 由系统绘制，Web 取本令牌。</summary>
-    public const double MenuMinWidth = 160.0;
+    /// <summary>menu.minWidth（pt） MENU-03：自绘右键菜单最小宽（对标 macOS 26/27 右键菜单紧凑宽度 136pt）；下拉弹层另以按钮宽为最小宽；macOS 由系统绘制，Web 取本令牌。</summary>
+    public const double MenuMinWidth = 136.0;
     /// <summary>menu.mobile.cornerRadius（pt） MENU-03：手机形态玻璃菜单外框圆角（对齐 iOS 26/27 液态玻璃菜单）。</summary>
     public const double MenuMobileCornerRadius = 26.0;
     /// <summary>menu.mobile.count.fontSize（pt）：手机形态玻璃筛选菜单行尾条件张数字号。</summary>
@@ -569,16 +597,12 @@ public static class DesignTokens
     public const double MenuMobileSortMarginBottom = 4.0;
     /// <summary>menu.mobile.width（pt） MENU-03：手机形态玻璃菜单基准宽（对齐 iOS 26/27 UIMenu）。</summary>
     public const double MenuMobileWidth = 248.0;
-    /// <summary>menu.separator.inset（pt） MENU-03：分隔线左右内缩；上下各 4、线厚 1；macOS 由系统绘制，Web 取本令牌。</summary>
+    /// <summary>menu.separator.inset（pt） MENU-03：手机形态玻璃菜单分隔线左右内缩（桌面菜单取 menu.desktop.separator.inset）；线厚取 menu.separator.thickness。</summary>
     public const double MenuSeparatorInset = 12.0;
-    /// <summary>menu.separator.paddingY（pt）：桌面玻璃菜单分隔线上下留白。</summary>
-    public const double MenuSeparatorPaddingY = 4.0;
+    /// <summary>menu.separator.paddingY（pt）：桌面玻璃菜单分隔线上下留白（分隔线总高 11pt = 上下各 5 + 1pt 线，对齐 macOS 26/27 NSMenu）。</summary>
+    public const double MenuSeparatorPaddingY = 5.0;
     /// <summary>menu.separator.thickness（pt）：桌面与手机玻璃菜单组间分隔线厚度。</summary>
     public const double MenuSeparatorThickness = 1.0;
-    /// <summary>menu.shortcut.fontSize（pt） MENU-06：菜单快捷键列字号；macOS 由系统菜单绘制，Web 取本令牌。</summary>
-    public const double MenuShortcutFontSize = 12.0;
-    /// <summary>menu.shortcut.gap（pt） MENU-06：快捷键列与文本的最小间距（快捷键右对齐）；macOS 由系统绘制，Web 取本令牌。</summary>
-    public const double MenuShortcutGap = 24.0;
     /// <summary>menu.web.item.cornerRadius（pt） MENU-03：桌面玻璃菜单项悬停、键盘焦点与按压状态层的圆角。</summary>
     public const double MenuWebItemCornerRadius = 7.0;
     /// <summary>menu.web.item.inset（pt） MENU-03：桌面玻璃菜单项状态层相对面板左右边缘的内缩。</summary>
@@ -681,10 +705,10 @@ public static class DesignTokens
     public const uint PopupGlassAndroidSurfaceColor = 0xFF121212u;
     /// <summary>popup.glass.android.surface.opacity（ratio） MENU-03：Android 窗口内玻璃弹层表面底色的不透明度。</summary>
     public const double PopupGlassAndroidSurfaceOpacity = 0.4;
-    /// <summary>popup.glass.web.cornerRadius（pt） MENU-03：桌面玻璃菜单与筛选下拉的外框圆角（对齐 macOS 26/27 NSMenu）。</summary>
-    public const double PopupGlassWebCornerRadius = 14.0;
-    /// <summary>popup.glass.web.surface.opacity（ratio） MENU-03：Web 玻璃菜单、下拉、tooltip 与星级来源浮窗的深色表面色不透明度。</summary>
-    public const double PopupGlassWebSurfaceOpacity = 0.82;
+    /// <summary>popup.glass.web.cornerRadius（pt） MENU-03：桌面玻璃菜单与筛选下拉的外框圆角；对标 macOS 26/27 NSMenu 外圆角 12pt，与 5pt 内缩 / 7pt 状态层圆角同心。</summary>
+    public const double PopupGlassWebCornerRadius = 12.0;
+    /// <summary>popup.glass.web.surface.opacity（ratio） MENU-03：Web 玻璃菜单、下拉、tooltip 与星级来源浮窗的深色表面色不透明度（三色采样校准，对齐 macOS 26/27 弹层玻璃表面）。</summary>
+    public const double PopupGlassWebSurfaceOpacity = 0.68;
     /// <summary>popup.padding（pt） MENU-03：弹层上下内边距（左右为 0）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const double PopupPadding = 4.0;
     /// <summary>popup.ratingSources.arrowMargin（pt） RATING-04：判断评分来源浮窗展开空间时保留的箭头余量。</summary>

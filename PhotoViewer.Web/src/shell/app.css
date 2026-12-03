@@ -294,7 +294,14 @@ html, body {
     outline: none;
 }
 
-/* MENU-03：项高固定、左右内边距；悬停、焦点与按压状态层左右内缩并圆角，文字不变色 */
+/* MENU-03：桌面菜单取 macOS 26/27 NSMenu 的上下内边距、字重与约 85% 白常态前景。 */
+.pv-menu:not(.is-mobile) {
+    padding: var(--pv-menu-desktop-paddingY) 0;
+    font-weight: var(--pv-menu-desktop-fontWeight);
+    color: var(--pv-color-menu-desktop-foreground);
+}
+
+/* MENU-03：项高固定、左右内边距；悬停、焦点与按压状态层左右内缩并圆角 */
 .pv-menu-item {
     position: relative;
     display: flex;
@@ -326,11 +333,36 @@ html, body {
     background: var(--pv-color-menu-item-pressed);
 }
 
+/* MENU-03：桌面悬停/键盘聚焦取系统强调蓝，按下加深，前景保持纯白。 */
+.pv-menu:not(.is-mobile) .pv-menu-item.is-focused:not(.is-disabled)::after {
+    background: var(--pv-color-menu-desktop-hover);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-item.is-focused:not(.is-disabled) {
+    color: var(--pv-color-text-primary);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-item.is-focused:not(.is-disabled) .pv-menu-count:not(.is-loading) {
+    color: var(--pv-color-text-primary);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-item.is-pressed:not(.is-disabled)::after {
+    background: var(--pv-color-menu-desktop-pressed);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-item.is-pressed:not(.is-disabled) {
+    color: var(--pv-color-text-primary);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-item.is-pressed:not(.is-disabled) .pv-menu-count:not(.is-loading) {
+    color: var(--pv-color-text-primary);
+}
+
 .pv-menu-item.is-disabled {
     color: var(--pv-color-menu-foreground-disabled);
 }
 
-.pv-menu-item.is-disabled .pv-menu-shortcut,
+.pv-menu-item.is-disabled .pv-menu-icon,
 .pv-menu-item.is-disabled .pv-menu-count {
     color: var(--pv-color-menu-foreground-disabled);
 }
@@ -350,6 +382,17 @@ html, body {
     text-align: center;
 }
 
+/* MENU-03：含勾选列的桌面菜单用 menu.desktop.check.inset 作为左内边距，右侧保持 menu.item.paddingX。 */
+.pv-menu.has-check:not(.is-mobile) .pv-menu-item {
+    padding-left: var(--pv-menu-desktop-check-inset);
+}
+
+.pv-menu:not(.is-mobile) .pv-menu-mark {
+    width: var(--pv-menu-desktop-check-size);
+    margin-right: var(--pv-menu-desktop-check-gap);
+    font-size: var(--pv-menu-desktop-check-fontSize);
+}
+
 /* MENU-06：命令图标位于勾选列右侧，占 menu.icon.size 列、字号 menu.icon.fontSize，与文字间距 menu.icon.gap */
 .pv-menu-icon {
     flex: none;
@@ -359,24 +402,17 @@ html, body {
     text-align: center;
 }
 
+.pv-menu:not(.is-mobile) .pv-menu-icon {
+    width: var(--pv-menu-desktop-icon-size);
+    margin-right: var(--pv-menu-desktop-icon-gap);
+    font-size: var(--pv-menu-desktop-icon-fontSize);
+}
+
 .pv-menu-label {
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-
-.pv-menu-shortcut {
-    flex: none;
-    margin-left: auto;
-    padding-left: var(--pv-menu-shortcut-gap);
-    color: var(--pv-color-menu-shortcut);
-    font-size: var(--pv-menu-shortcut-fontSize);
-}
-
-/* FILTER-04：带张数的行不保留空快捷键占位，把右对齐让给行尾张数。 */
-.pv-menu-item.has-count .pv-menu-shortcut:empty {
-    display: none;
 }
 
 .pv-menu-count {
@@ -388,11 +424,6 @@ html, body {
     font-size: var(--pv-menu-count-fontSize);
     font-variant-numeric: tabular-nums;
     line-height: 1;
-}
-
-/* 同一行既有非空快捷键又有张数时，快捷键独占右推，张数紧接其后。 */
-.pv-menu-item.has-count .pv-menu-shortcut:not(:empty) + .pv-menu-count {
-    margin-left: var(--pv-menu-count-gap);
 }
 
 /* FILTER-04：未就绪的三个点用流光渐变掠过；减弱动态效果时退回静态次级色。 */
@@ -479,7 +510,12 @@ html, body {
     background: var(--pv-color-menu-separator);
 }
 
-/* FILTER-08：下拉项高 = 上 4 + 行高 18 + 下 4 = 26，与桌面菜单行高一致；当前项在勾选列画勾，悬停同菜单项 */
+/* MENU-03：桌面分隔线上下 menu.separator.paddingY、左右 menu.desktop.separator.inset。 */
+.pv-menu:not(.is-mobile) .pv-menu-sep {
+    margin: var(--pv-menu-separator-paddingY) var(--pv-menu-desktop-separator-inset);
+}
+
+/* FILTER-08：下拉项高 = 上 3 + 行高 18 + 下 3 = 24，与桌面菜单行高一致；当前项在勾选列画勾，悬停同菜单项 */
 .pv-menu.is-dropdown {
     min-width: 0;
     font-size: var(--pv-dropdown-fontSize);
@@ -489,6 +525,11 @@ html, body {
     height: auto;
     padding: var(--pv-dropdown-item-paddingTop) var(--pv-dropdown-item-paddingX) var(--pv-dropdown-item-paddingBottom);
     line-height: var(--pv-dropdown-item-lineHeight);
+}
+
+/* MENU-03：桌面下拉含勾选列时左内边距取 menu.desktop.check.inset，上下取下拉项留白，右侧保持下拉项内边距。 */
+.pv-menu.is-dropdown.has-check:not(.is-mobile) .pv-menu-item {
+    padding: var(--pv-dropdown-item-paddingTop) var(--pv-dropdown-item-paddingX) var(--pv-dropdown-item-paddingBottom) var(--pv-menu-desktop-check-inset);
 }
 
 /* MENU-03@web：手机形态取 iOS 26/27 UIMenu 的大圆角、内边距与触控行高。 */

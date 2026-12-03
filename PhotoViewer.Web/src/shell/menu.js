@@ -1,11 +1,11 @@
 /**
  * 共用弹出菜单（筛选下拉与主图右键菜单，MENU-03@web / FILTER-08@web：浏览器无原生弹层，自绘）。
  * createMenu({ host, t, onOpenChange }) → { open(items, anchor, options), close(), refresh(), isOpen }
- *   items: [{ id, label, type: "command"|"check"|"radio"|"separator", checked, enabled, shortcut, icon, count, countLoading }]
+ *   items: [{ id, label, type: "command"|"check"|"radio"|"separator", checked, enabled, icon, count, countLoading }]
  *     icon 是可选图标语义 ID（如 "menu.filmstrip"），渲染在勾选列与文字之间（MENU-06）。
  *     count 为行尾条件张数（FILTER-04）；按 menu.count.trailingInset 对齐右缘，countLoading 时同位置显示流光省略号，就绪后原地换成数字。
  *   anchor: { x, y }（窗口坐标点，右键：菜单左上角对齐指针）、{ rect } 或 { rect, element }
- *     （下拉控件矩形：与入口左缘对齐并留 shell.glass.group.gap，下方不足翻到上方；带 element 时保持展开期间就地跟随入口并检测入口隐藏/移除）
+ *     （下拉控件矩形：与入口左缘对齐，桌面留 dropdown.anchorGap、手机留 shell.glass.group.gap，下方不足翻到上方；带 element 时保持展开期间就地跟随入口并检测入口隐藏/移除）
  *   options: { mobile, sortGrid: [{ id, label, icon, checked, enabled }], onSelect(id), onClose(),
  *     returnFocus: HTMLElement, label, style: "menu"|"dropdown", focusFirst, keepOpen,
  *     items: () => items, getItems: () => items（兼容旧名）, getModel: () => ({ items, sortGrid, mobile }) }
@@ -43,7 +43,6 @@ function syncCount(row, node, item) {
 
 export function createMenu({ host, t, onOpenChange = () => {} }) {
     let current = null;
-    const anchorGap = t("shell.glass.group.gap");
 
     function close(reason = "dismiss") {
         if (!current) return;
@@ -222,9 +221,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
                 }
                 // MENU-06：命令图标位于勾选列之后、文字之前；字形是装饰，可访问名称只取文字。
                 if (item.icon) row.append(icon(item.icon, "pv-menu-icon"));
-                row.append(
-                    el("span", { class: "pv-menu-label" }, item.label),
-                    el("span", { class: "pv-menu-shortcut" }, item.shortcut ?? ""));
+                row.append(el("span", { class: "pv-menu-label" }, item.label));
                 // FILTER-04：带条件张数（或尚未就绪）的行在行尾追加弱化张数，主图菜单项不受影响。
                 const count = item.count !== undefined || item.countLoading
                     ? el("span", { class: "pv-menu-count" })
@@ -372,6 +369,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
         function position(rect) {
             const hostRect = host.getBoundingClientRect();
             const edge = mobile ? MOBILE_EDGE : EDGE;
+            const anchorGap = mobile ? t("shell.glass.group.gap") : t("dropdown.anchorGap");
             const maxH = Math.max(40, hostRect.height - edge * 2);
             panel.style.maxHeight = `${maxH}px`;
             const height = Math.min(panel.getBoundingClientRect().height, maxH);
@@ -381,7 +379,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
             panel.style.maxWidth = `${maxW}px`;
             if (rect) {
                 panel.style.minWidth = mobile ? "" : `${rect.w}px`;
-                // FILTER-08：弹层与入口左缘对齐，下方留 shell.glass.group.gap；下方不足翻到上方并保留同一间距。
+                // FILTER-08：弹层与入口左缘对齐，桌面留 dropdown.anchorGap、手机留 shell.glass.group.gap；下方不足翻到上方并保留同一间距。
                 x = rect.x;
                 y = rect.y + rect.h + anchorGap;
                 if (y + height > hostRect.height - edge) y = rect.y - height - anchorGap;

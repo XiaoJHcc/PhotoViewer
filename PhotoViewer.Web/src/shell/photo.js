@@ -17,8 +17,6 @@ const DETAIL_LINE_HEIGHT = 15;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_SLOP = 32;
 const TAP_SLOP = 6;
-const LONG_PRESS_MS = 350;
-const LONG_PRESS_SLOP = 6;
 const EMPTY_DETAIL_PREFIX = "点击打开文件";
 const EMPTY_DETAIL_SEPARATOR = "/";
 const EMPTY_DETAIL_SUFFIX = "拖拽照片到此处";
@@ -45,6 +43,9 @@ function sizeCanvas(node, width, height, dpr) {
 
 export function mountPhoto(host, ctx) {
     const { app, t, measureText } = ctx;
+    // INPUT-07：触屏单指静压呼出主图菜单的时长与位移容差。
+    const longPressDelay = t("input.longPress.delay");
+    const longPressSlop = t("input.longPress.slop");
 
     const canvas = el("canvas", { class: "pv-photo-canvas", role: "img", "aria-label": "主图" });
     const highlight = el("div", { class: "pv-photo-highlight", hidden: true, "aria-hidden": "true" });
@@ -411,7 +412,7 @@ export function mountPhoto(host, ctx) {
         longPress = null;
     }
 
-    // INPUT-07：触屏单指静压 350ms 呼出主图菜单；移动、第二指或导航图拖动都会取消。
+    // INPUT-07：触屏单指静压 input.longPress.delay 呼出主图菜单；移动超过 slop、第二指或导航图拖动都会取消。
     function startLongPress(event, point) {
         clearLongPress();
         if (event.pointerType !== "touch") return;
@@ -426,7 +427,7 @@ export function mountPhoto(host, ctx) {
                 longPress.fired = true;
                 suppressClick = true;
                 ctx.openMainMenu?.(longPress.x, longPress.y);
-            }, LONG_PRESS_MS),
+            }, longPressDelay),
         };
     }
 
@@ -483,7 +484,7 @@ export function mountPhoto(host, ctx) {
     function onPointerMove(event) {
         const point = pointOf(event);
         if (longPress && longPress.id === event.pointerId
-            && Math.hypot(point.x - longPress.x, point.y - longPress.y) > LONG_PRESS_SLOP) {
+            && Math.hypot(point.x - longPress.x, point.y - longPress.y) > longPressSlop) {
             clearLongPress();
         }
         const result = gesture.move({ id: event.pointerId, x: point.x, y: point.y });

@@ -31,7 +31,7 @@ import { PhotoSession, RatingWriter } from "./session.js";
 import { AnalysisPresenter } from "./analysis.js";
 import { DisabledSimilarityPanel, SimilarityPanel } from "./similarity.js";
 import { editionCapabilities, normalizeEdition } from "./edition.js";
-import { CommandMap, KeyDispatcher, WheelInterpreter, gestureFromMouse, gestureText, tooltipText, WHEEL_PIXEL_NOTCH } from "./input.js";
+import { CommandMap, KeyDispatcher, WheelInterpreter, gestureFromMouse, tooltipText, WHEEL_PIXEL_NOTCH } from "./input.js";
 import { defaultSettings, phoneCommandSelection, commandDefaultDisplay } from "./settings.js";
 import { computeLayout, approximateTextWidth, resolveScreenForm } from "./layout/index.js";
 import { formatExifDetail, formatExifValue } from "./exifformat.js";
@@ -1069,24 +1069,18 @@ class MainApp {
 
     menuModel() {
         const photo = this._displayedPhoto();
-        const shortcut = (command) => {
-            const bindings = this._commandMap.bindingsOf(command);
-            if (!bindings) return null;
-            const gesture = bindings.primary ?? bindings.secondary;
-            return gesture ? gestureText(gesture, { apple: this._settings.appleKeyboard }) : null;
-        };
         // MENU-01@web / SCOPE-01@web：Web 壳不实现工具与设置窗口，因此不返回这两项及其分组。
-        // MENU-06：各入口复用 Design/icons.json 的稳定语义 ID。
+        // MENU-06：主图菜单不显示快捷键列；各入口复用 Design/icons.json 的稳定语义 ID。
         return [
-            { id: "open-file", group: "open", label: "打开文件…", type: "command", enabled: true, icon: "menu.openFile", shortcut: shortcut("Open") },
-            { id: "open-folder", group: "open", label: "打开文件夹…", type: "command", enabled: true, icon: "command.open", shortcut: null },
-            { id: "film", group: "panes", label: "胶片栏", type: "check", checked: this._panes.film, enabled: true, icon: "menu.filmstrip", shortcut: null },
-            { id: "analysis", group: "panes", label: "分析栏", type: "check", checked: this._panes.analysis, enabled: true, icon: "command.analysis", shortcut: shortcut("ToggleAnalysisView") },
-            { id: "control", group: "panes", label: "控制栏", type: "check", checked: this._panes.control, enabled: true, icon: "menu.control", shortcut: null },
+            { id: "open-file", group: "open", label: "打开文件…", type: "command", enabled: true, icon: "menu.openFile" },
+            { id: "open-folder", group: "open", label: "打开文件夹…", type: "command", enabled: true, icon: "command.open" },
+            { id: "film", group: "panes", label: "胶片栏", type: "check", checked: this._panes.film, enabled: true, icon: "menu.filmstrip" },
+            { id: "analysis", group: "panes", label: "分析栏", type: "check", checked: this._panes.analysis, enabled: true, icon: "command.analysis" },
+            { id: "control", group: "panes", label: "控制栏", type: "check", checked: this._panes.control, enabled: true, icon: "menu.control" },
             ...(this._layout?.form === "phone"
-                ? [{ id: "exif", group: "panes", label: "EXIF", type: "check", checked: this._panes.exif, enabled: true, icon: "menu.exif", shortcut: null }]
+                ? [{ id: "exif", group: "panes", label: "EXIF", type: "check", checked: this._panes.exif, enabled: true, icon: "menu.exif" }]
                 : []),
-            { id: "enhance", group: "preview", label: "雾天增强", type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "command.enhance", shortcut: shortcut("ToggleEnhance") },
+            { id: "enhance", group: "preview", label: "雾天增强", type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "command.enhance" },
         ];
     }
 
