@@ -1387,7 +1387,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         long total = _current?.Bytes ?? 0;
         foreach (var entry in _recentTextures) total += entry.Bytes;
         total += _spareTexture?.Bytes ?? 0;
-        total += _backdropBytes + TitleBarSourceBytes;
+        total += _backdropBytes + TitleBarSourceBytes + GlassBridgeBytes;
         total += _stagedUpload?.Bytes ?? 0;
         Interlocked.Exchange(ref _gpuBytes, total);
     }
@@ -1524,6 +1524,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         DisposeOutputColor();
         Interlocked.Exchange(ref _gpuBytes, 0);
         _renderTarget?.Dispose();
+        ReleaseGlassBridgeSurfaces();
+        DisposeBridgeBlitResources();
         ReleaseTitleBarSource();
         _swapChain.Dispose();
         _noiseView?.Dispose();
@@ -1666,6 +1668,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         long started = Stopwatch.GetTimestamp();
         RenderScene();
         CopyTitleBarSource();
+        // 玻璃桥接取的就是这一帧的像素;必须在 Present 之前拷进各自的绘制表面。
+        CopyGlassBridgeSurfaces();
         double renderMs = WindowsUploadStats.Elapsed(started);
         long presentStarted = Stopwatch.GetTimestamp();
         _swapChain.Present(1, 0);

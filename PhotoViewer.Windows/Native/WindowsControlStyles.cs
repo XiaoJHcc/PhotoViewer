@@ -1,4 +1,7 @@
 using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -13,9 +16,12 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 主屏交互玻璃控件的外观：筛选胶囊、相似聚类开关、控制栏命令圆按钮与星级胶囊共用
-/// 常态白染填充、135° 方向性玻璃描边与叠加状态层色阶（TOOLBAR-10、SHELL-12）；
-/// 另承载透明方块按钮、动作按钮、内容禁用强调，
-/// 以及星级槽位的槽内状态层（TOOLBAR-03：常态与禁用透明，悬停/按下只画内切正圆）。
+/// 常态白染填充、边缘高光与叠加状态层色阶（TOOLBAR-10、SHELL-12）；另承载透明方块按钮、
+/// 动作按钮、内容禁用强调，以及星级槽位的槽内状态层（TOOLBAR-03：常态与禁用透明，悬停/按下只画内切正圆）。
+/// <para>
+/// 交互玻璃统一挂一个 <see cref="WindowsGlassBrush"/>：背板由主图桥接表面与 XAML 控件双源提供，
+/// 悬停/按下/菜单展开只改同一个画刷的染色，避免模板换画刷导致模糊闪烁。
+/// </para>
 /// </summary>
 internal static class WindowsControlStyles
 {
@@ -23,6 +29,9 @@ internal static class WindowsControlStyles
     private const string PrimaryForegroundBrushKey = "TextFillColorPrimaryBrush";
 
     private static readonly Color Transparent = Color.FromArgb(0, 0, 0, 0);
+
+    /// <summary>元素到玻璃状态的映射；元素被释放后状态随之回收。</summary>
+    private static readonly ConditionalWeakTable<FrameworkElement, GlassState> States = new();
 
     /// <summary>
     /// 取 WinUI 主题画刷（深色主题随 <c>XamlControlsResources</c> 一并加载）。
@@ -46,6 +55,7 @@ internal static class WindowsControlStyles
     /// <summary>
     /// 交互玻璃的 135° 方向性描边：左上与右下取高光色，中段取暗侧色，
     /// 相对控件包围盒铺满，线宽由调用方的 1 点描边给出（TOOLBAR-10@win）。
+    /// 玻璃控件的边缘高光由画刷自绘，这个方向性描边画刷保留给非玻璃外壳。
     /// </summary>
     /// <param name="highlight">高光色（左上、右下）。</param>
     /// <param name="shadow">暗侧色（上下两条对角中段）。</param>
@@ -99,33 +109,47 @@ internal static class WindowsControlStyles
             Channel(overlay.B, background.B));
     }
 
-    /// <summary>星级胶囊等玻璃外框：常态白染填充、中性 135° 描边与 1 点线宽（RATING-07、TOOLBAR-10）。</summary>
+    /// <summary>
+    /// 星级胶囊等玻璃外框：常态白染玻璃底、1 点透明描边（边缘高光由玻璃画刷自绘）与
+    /// <see cref="BackgroundSizing.OuterBorderEdge"/>，使高光环正好落在控件外缘（RATING-07、TOOLBAR-10）。
+    /// </summary>
     /// <param name="border">玻璃外框。</param>
     internal static void ApplyGlassContainer(Border border)
     {
-        border.Background = new SolidColorBrush(WindowsLayout.MainButtonFill);
-        border.BorderBrush = CreateGlassBorderBrush();
+        var glass = new WindowsGlassBrush();
+        var state = new ContainerGlassState(border, glass);
+        States.Add(border, state);
+        border.Background = glass;
+        border.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+        border.BorderBrush = new SolidColorBrush(Transparent);
         border.BorderThickness = new Thickness(1);
+        AttachGeometry(state, Border.CornerRadiusProperty);
+        state.Refresh(false);
     }
 
     /// <summary>
-    /// 交互玻璃胶囊与圆按钮五态（TOOLBAR-10）：常态白染、悬停叠 10% 白、按下叠 20% 白，
-    /// 描边恒为同一中性 135° 画刷；禁用保持底色与描边，只由 <see cref="SetContentEnabled"/> 降内容不透明度。
+    /// 交互玻璃胶囊与圆按钮（TOOLBAR-10）：常态白染、悬停叠 10% 白、按下叠 20% 白，
+    /// 单个玻璃画刷同时写入模板四态背景键，状态切换只改它的染色；1 点透明描边保持布局内边距不变。
+    /// 禁用保持常态底色，只由 <see cref="SetContentEnabled"/> 降内容不透明度。
     /// </summary>
     /// <param name="button">玻璃按钮。</param>
     internal static void ApplyGlassButton(Button button)
     {
-        var normalColor = WindowsLayout.MainButtonFill;
-        var hoverColor = CompositeOver(normalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
-        var pressedColor = CompositeOver(normalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
-        var normal = new SolidColorBrush(normalColor);
-        SetBrush(button, "ButtonBackground", normal);
-        SetBrush(button, "ButtonBackgroundPointerOver", new SolidColorBrush(hoverColor));
-        SetBrush(button, "ButtonBackgroundPressed", new SolidColorBrush(pressedColor));
-        SetBrush(button, "ButtonBackgroundDisabled", new SolidColorBrush(normalColor));
-        button.Background = normal;
+        var glass = new WindowsGlassBrush();
+        var state = new ButtonGlassState(button, glass)
+        {
+            Enabled = button.IsEnabled,
+        };
+        States.Add(button, state);
 
-        var border = CreateGlassBorderBrush();
+        SetBrush(button, "ButtonBackground", glass);
+        SetBrush(button, "ButtonBackgroundPointerOver", glass);
+        SetBrush(button, "ButtonBackgroundPressed", glass);
+        SetBrush(button, "ButtonBackgroundDisabled", glass);
+        button.Background = glass;
+        button.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+
+        var border = new SolidColorBrush(Transparent);
         SetBrush(button, "ButtonBorderBrush", border);
         SetBrush(button, "ButtonBorderBrushPointerOver", border);
         SetBrush(button, "ButtonBorderBrushPressed", border);
@@ -139,94 +163,223 @@ internal static class WindowsControlStyles
         SetBrush(button, "ButtonForegroundPressed", foreground);
         SetBrush(button, "ButtonForegroundDisabled", foreground);
         button.Foreground = foreground;
+
+        // 指针状态完全由原生按钮的捕获驱动，只跟状态，不管手势语义。
+        button.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = true;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = false;
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = true;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = false;
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        button.IsEnabledChanged += (_, _) =>
+        {
+            state.Enabled = button.IsEnabled;
+            if (!state.Enabled)
+            {
+                state.Over = false;
+                state.Down = false;
+            }
+
+            state.Refresh(false);
+        };
+
+        AttachGeometry(state, Control.CornerRadiusProperty);
+        state.Refresh(false);
     }
 
     /// <summary>
     /// 筛选菜单展开期间入口保持按下态（20% 白），关闭后恢复常态与悬停色；
-    /// 原地修改既有画刷色值，保证按钮停留在 <c>PointerOver</c> 视觉态时也立即同步，描边不变（TOOLBAR-10）。
+    /// 直接刷新同一个玻璃画刷的染色，保证按钮停留在 <c>PointerOver</c> 视觉态时也立即同步（TOOLBAR-10）。
     /// </summary>
     /// <param name="button">菜单入口按钮。</param>
     /// <param name="expanded">菜单是否展开。</param>
     internal static void SetGlassButtonExpanded(Button button, bool expanded)
     {
-        var normalColor = WindowsLayout.MainButtonFill;
-        var hoverColor = CompositeOver(normalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
-        var pressedColor = CompositeOver(normalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
-        var activeNormal = expanded ? pressedColor : normalColor;
-        var activeHover = expanded ? pressedColor : hoverColor;
+        if (!States.TryGetValue(button, out var state) || state is not ButtonGlassState buttonState)
+        {
+            return;
+        }
 
-        UpdateSolidBrush(button, "ButtonBackground", activeNormal);
-        UpdateSolidBrush(button, "ButtonBackgroundPointerOver", activeHover);
-        if (button.Background is SolidColorBrush current)
+        if (buttonState.Expanded == expanded)
         {
-            current.Color = activeNormal;
+            return;
         }
-        else
-        {
-            button.Background = new SolidColorBrush(activeNormal);
-        }
+
+        buttonState.Expanded = expanded;
+        buttonState.Refresh(true);
     }
 
     /// <summary>
-    /// 相似聚类开关（FILTER-06、TOOLBAR-10）：未选中四态与玻璃按钮一致；
-    /// 选中态为半透明系统蓝填充配蓝色方向性描边，悬停与按下逐级提亮，文字恒纯白（TOOLBAR-10@win）。
+    /// 相似聚类开关（FILTER-06、TOOLBAR-10）：未选中态与玻璃按钮一致；
+    /// 选中态换成系统蓝染色与偏白蓝高光，悬停与按下逐级提亮，文字恒纯白（TOOLBAR-10@win）。
+    /// 单个画刷同时写入模板八个背景键，勾选切换只改染色与高光变体。
     /// </summary>
     /// <param name="toggle">开关。</param>
     internal static void ApplyGlassToggleButton(ToggleButton toggle)
     {
-        var normal = new SolidColorBrush(WindowsLayout.MainButtonFill);
-        var hover = new SolidColorBrush(CompositeOver(
-            WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemHover)));
-        var pressed = new SolidColorBrush(CompositeOver(
-            WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed)));
-        SetBrush(toggle, "ToggleButtonBackground", normal);
-        SetBrush(toggle, "ToggleButtonBackgroundPointerOver", hover);
-        SetBrush(toggle, "ToggleButtonBackgroundPressed", pressed);
-        SetBrush(toggle, "ToggleButtonBackgroundDisabled", normal);
+        var glass = new WindowsGlassBrush();
+        var state = new ToggleGlassState(toggle, glass)
+        {
+            Checked = toggle.IsChecked == true,
+            Enabled = toggle.IsEnabled,
+        };
+        States.Add(toggle, state);
 
-        var border = CreateGlassBorderBrush();
-        SetBrush(toggle, "ToggleButtonBorderBrush", border);
-        SetBrush(toggle, "ToggleButtonBorderBrushPointerOver", border);
-        SetBrush(toggle, "ToggleButtonBorderBrushPressed", border);
-        SetBrush(toggle, "ToggleButtonBorderBrushDisabled", border);
+        for (var index = 0; index < BackgroundKeys.Length; index++)
+        {
+            SetBrush(toggle, BackgroundKeys[index], glass);
+        }
+
+        toggle.Background = glass;
+        toggle.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+
+        var border = new SolidColorBrush(Transparent);
+        for (var index = 0; index < BorderKeys.Length; index++)
+        {
+            SetBrush(toggle, BorderKeys[index], border);
+        }
+
+        toggle.BorderBrush = border;
+        toggle.BorderThickness = new Thickness(1);
 
         var foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilterToggleForeground));
         SetBrush(toggle, "ToggleButtonForeground", foreground);
         SetBrush(toggle, "ToggleButtonForegroundPointerOver", foreground);
         SetBrush(toggle, "ToggleButtonForegroundPressed", foreground);
         SetBrush(toggle, "ToggleButtonForegroundDisabled", foreground);
+        SetBrush(toggle, "ToggleButtonForegroundChecked", foreground);
+        SetBrush(toggle, "ToggleButtonForegroundCheckedPointerOver", foreground);
+        SetBrush(toggle, "ToggleButtonForegroundCheckedPressed", foreground);
+        SetBrush(toggle, "ToggleButtonForegroundCheckedDisabled", foreground);
 
-        var shadow = WindowsLayout.Token(DesignTokens.ColorGlassBorderShadow);
-        var checkedBackground = new SolidColorBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground));
-        SetBrush(toggle, "ToggleButtonBackgroundChecked", checkedBackground);
-        SetBrush(toggle, "ToggleButtonBackgroundCheckedDisabled", checkedBackground);
-        SetBrush(toggle, "ToggleButtonBackgroundCheckedPointerOver", new SolidColorBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)));
-        SetBrush(toggle, "ToggleButtonBackgroundCheckedPressed", new SolidColorBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)));
+        toggle.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = true;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = false;
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = true;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) =>
+        {
+            state.Over = false;
+            state.Down = false;
+            state.Refresh(true);
+        }), handledEventsToo: true);
+        toggle.IsEnabledChanged += (_, _) =>
+        {
+            state.Enabled = toggle.IsEnabled;
+            if (!state.Enabled)
+            {
+                state.Over = false;
+                state.Down = false;
+            }
 
-        var checkedBorder = CreateGlassBorderBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBorder), shadow);
-        SetBrush(toggle, "ToggleButtonBorderBrushChecked", checkedBorder);
-        SetBrush(toggle, "ToggleButtonBorderBrushCheckedDisabled", checkedBorder);
-        var checkedHoverBorder = CreateGlassBorderBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBorder), shadow);
-        SetBrush(toggle, "ToggleButtonBorderBrushCheckedPointerOver", checkedHoverBorder);
-        SetBrush(toggle, "ToggleButtonBorderBrushCheckedPressed", checkedHoverBorder);
+            state.Refresh(false);
+        };
+        toggle.Checked += (_, _) =>
+        {
+            state.Checked = true;
+            state.Refresh(true);
+        };
+        toggle.Unchecked += (_, _) =>
+        {
+            state.Checked = false;
+            state.Refresh(true);
+        };
 
-        var checkedForeground = new SolidColorBrush(
-            WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedForeground));
-        SetBrush(toggle, "ToggleButtonForegroundChecked", checkedForeground);
-        SetBrush(toggle, "ToggleButtonForegroundCheckedPointerOver", checkedForeground);
-        SetBrush(toggle, "ToggleButtonForegroundCheckedPressed", checkedForeground);
-        SetBrush(toggle, "ToggleButtonForegroundCheckedDisabled", checkedForeground);
-
-        toggle.Background = normal;
-        toggle.BorderBrush = border;
-        toggle.BorderThickness = new Thickness(1);
-        toggle.Foreground = foreground;
+        AttachGeometry(state, Control.CornerRadiusProperty);
+        state.Refresh(false);
     }
+
+    /// <summary>
+    /// 设置玻璃控件的外部背板表面（裸主图桥接）：非空时玻璃直接取样这块表面，
+    /// 空值切回 XAML 背板。未挂接玻璃的元素直接忽略。
+    /// </summary>
+    /// <param name="element">玻璃控件。</param>
+    /// <param name="surface">外部背板表面；null 表示恢复默认背板。</param>
+    /// <param name="transform">表面像素到控件局部 DIP 的映射。</param>
+    internal static void SetGlassExternalBackdrop(FrameworkElement element, ICompositionSurface? surface,
+        Matrix3x2 transform)
+    {
+        if (States.TryGetValue(element, out var state))
+        {
+            state.Glass.SetExternalBackdrop(surface, transform);
+        }
+    }
+
+    /// <summary>取元素上挂接的玻璃画刷实例（验收用；未挂接时为 null）。</summary>
+    /// <param name="element">玻璃控件。</param>
+    /// <returns>玻璃画刷。</returns>
+    internal static WindowsGlassBrush? GlassBrushOf(FrameworkElement element)
+        => States.TryGetValue(element, out var state) ? state.Glass : null;
+
+    /// <summary>取玻璃画刷当前记录的染色色（验收用；未挂接时为 null）。</summary>
+    /// <param name="element">玻璃控件。</param>
+    /// <returns>当前染色色。</returns>
+    internal static Color? CurrentGlassTintOf(FrameworkElement element)
+        => States.TryGetValue(element, out var state) ? state.Glass.TintColor : null;
+
+    /// <summary>取玻璃按钮的常态/悬停/按下目标色（验收用；未挂接玻璃按钮时为 null）。</summary>
+    /// <param name="button">玻璃按钮。</param>
+    /// <returns>三态目标色。</returns>
+    internal static (Color Normal, Color Hover, Color Pressed)? GlassButtonColors(Button button)
+        => States.TryGetValue(button, out var state) && state is ButtonGlassState buttonState
+            ? (buttonState.NormalColor, buttonState.HoverColor, buttonState.PressedColor)
+            : null;
+
+    /// <summary>取相似聚类开关的当前高光变体与三态目标色（验收用；未挂接玻璃开关时为 null）。</summary>
+    /// <param name="toggle">玻璃开关。</param>
+    /// <returns>变体与三态目标色。</returns>
+    internal static GlassToggleSnapshot? GlassToggleState(ToggleButton toggle)
+        => States.TryGetValue(toggle, out var state) && state is ToggleGlassState toggleState
+            ? new GlassToggleSnapshot(toggleState.Glass, toggleState.Variant,
+                toggleState.NormalColor, toggleState.HoverColor, toggleState.PressedColor)
+            : null;
 
     /// <summary>透明底方形图标按钮（评分星）：悬停 #333、按下 #3A3A3A，常态与禁用无底色。</summary>
     /// <param name="button">评分按钮。</param>
@@ -357,15 +510,47 @@ internal static class WindowsControlStyles
         }
     }
 
-    private static void UpdateSolidBrush(FrameworkElement target, string key, Color color)
-    {
-        if (target.Resources.TryGetValue(key, out var value) && value is SolidColorBrush brush)
-        {
-            brush.Color = color;
-            return;
-        }
+    /// <summary>玻璃开关八态背景键。</summary>
+    private static readonly string[] BackgroundKeys =
+    [
+        "ToggleButtonBackground",
+        "ToggleButtonBackgroundPointerOver",
+        "ToggleButtonBackgroundPressed",
+        "ToggleButtonBackgroundDisabled",
+        "ToggleButtonBackgroundChecked",
+        "ToggleButtonBackgroundCheckedPointerOver",
+        "ToggleButtonBackgroundCheckedPressed",
+        "ToggleButtonBackgroundCheckedDisabled",
+    ];
 
-        target.Resources[key] = new SolidColorBrush(color);
+    /// <summary>玻璃开关八态描边键（全部透明，边缘高光由画刷自绘）。</summary>
+    private static readonly string[] BorderKeys =
+    [
+        "ToggleButtonBorderBrush",
+        "ToggleButtonBorderBrushPointerOver",
+        "ToggleButtonBorderBrushPressed",
+        "ToggleButtonBorderBrushDisabled",
+        "ToggleButtonBorderBrushChecked",
+        "ToggleButtonBorderBrushCheckedPointerOver",
+        "ToggleButtonBorderBrushCheckedPressed",
+        "ToggleButtonBorderBrushCheckedDisabled",
+    ];
+
+    /// <summary>挂接几何同步：尺寸、加载、圆角与 <see cref="XamlRoot"/> 变化都回写画刷。</summary>
+    /// <param name="state">玻璃状态。</param>
+    /// <param name="cornerProperty">该元素类型的圆角依赖属性。</param>
+    private static void AttachGeometry(GlassState state, DependencyProperty cornerProperty)
+    {
+        state.Element.SizeChanged += (_, _) => state.SyncGeometry();
+        state.Element.Loaded += (_, _) =>
+        {
+            state.AttachRoot();
+            state.SyncGeometry();
+        };
+        state.Element.Unloaded += (_, _) => state.DetachRoot();
+        state.Element.RegisterPropertyChangedCallback(cornerProperty, (_, _) => state.SyncGeometry());
+        state.AttachRoot();
+        state.SyncGeometry();
     }
 
     private static void ApplyButtonStates(
@@ -401,4 +586,195 @@ internal static class WindowsControlStyles
 
     private static void SetBrush(FrameworkElement target, string key, Brush brush)
         => target.Resources[key] = brush;
+
+    /// <summary>玻璃控件共用状态：画刷实例与几何同步。</summary>
+    private abstract class GlassState
+    {
+        protected GlassState(FrameworkElement element, WindowsGlassBrush glass)
+        {
+            Element = element;
+            Glass = glass;
+        }
+
+        /// <summary>挂接的元素。</summary>
+        public FrameworkElement Element { get; }
+
+        /// <summary>元素上唯一的玻璃画刷。</summary>
+        public WindowsGlassBrush Glass { get; }
+
+        /// <summary>按当前语境刷新画刷染色（与高光变体）。</summary>
+        /// <param name="animate">是否播放染色过渡。</param>
+        public abstract void Refresh(bool animate);
+
+        /// <summary>把元素当前尺寸、圆角与栅格化比例回写画刷。</summary>
+        public void SyncGeometry()
+        {
+            var root = Element.XamlRoot;
+            Glass.UpdateGeometry(Element.ActualWidth, Element.ActualHeight, CornerRadius, root?.RasterizationScale ?? 1.0);
+        }
+
+        /// <summary>挂接当前 <see cref="XamlRoot"/> 的变化（DPI 变化时重算物理几何）。</summary>
+        public void AttachRoot()
+        {
+            var root = Element.XamlRoot;
+            if (root is null || ReferenceEquals(root, _root))
+            {
+                return;
+            }
+
+            DetachRoot();
+            _root = root;
+            _rootChanged = (_, _) => SyncGeometry();
+            root.Changed += _rootChanged;
+        }
+
+        /// <summary>脱离 <see cref="XamlRoot"/> 的变化通知。</summary>
+        public void DetachRoot()
+        {
+            if (_root is not null && _rootChanged is not null)
+            {
+                _root.Changed -= _rootChanged;
+            }
+
+            _root = null;
+            _rootChanged = null;
+        }
+
+        /// <summary>元素圆角（取左上角；主屏玻璃控件四角同值）。</summary>
+        public double CornerRadius => Element switch
+        {
+            Border border => border.CornerRadius.TopLeft,
+            Control control => control.CornerRadius.TopLeft,
+            _ => 0,
+        };
+
+        private XamlRoot? _root;
+        private TypedEventHandler<XamlRoot, XamlRootChangedEventArgs>? _rootChanged;
+    }
+
+    /// <summary>玻璃外框状态：常态底色统一取设计令牌 <see cref="WindowsLayout.MainButtonFill"/>（TOOLBAR-10）。</summary>
+    private sealed class ContainerGlassState : GlassState
+    {
+        public ContainerGlassState(FrameworkElement element, WindowsGlassBrush glass)
+            : base(element, glass)
+        {
+        }
+
+        /// <summary>常态底色。</summary>
+        public Color NormalColor => WindowsLayout.MainButtonFill;
+
+        /// <inheritdoc/>
+        public override void Refresh(bool animate) => Glass.SetTintColor(NormalColor, animate);
+    }
+
+    /// <summary>玻璃按钮状态：常态/悬停/按下/菜单展开与禁用。</summary>
+    private sealed class ButtonGlassState : GlassState
+    {
+        public ButtonGlassState(FrameworkElement element, WindowsGlassBrush glass)
+            : base(element, glass)
+        {
+        }
+
+        /// <summary>指针是否在按钮上。</summary>
+        public bool Over { get; set; }
+
+        /// <summary>是否处于按下态。</summary>
+        public bool Down { get; set; }
+
+        /// <summary>菜单是否展开（入口保持按下态）。</summary>
+        public bool Expanded { get; set; }
+
+        /// <summary>控件是否可用。</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>常态底色。</summary>
+        public Color NormalColor => WindowsLayout.MainButtonFill;
+
+        /// <summary>悬停色。</summary>
+        public Color HoverColor => CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+
+        /// <summary>按下色。</summary>
+        public Color PressedColor => CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+
+        /// <summary>当前应显示的染色。</summary>
+        public Color TargetColor => !Enabled
+            ? NormalColor
+            : Down || Expanded
+                ? PressedColor
+                : Over
+                    ? HoverColor
+                    : NormalColor;
+
+        /// <inheritdoc/>
+        public override void Refresh(bool animate) => Glass.SetTintColor(TargetColor, animate);
+    }
+
+    /// <summary>玻璃开关状态：未选中走中性玻璃，选中走系统蓝玻璃。</summary>
+    private sealed class ToggleGlassState : GlassState
+    {
+        public ToggleGlassState(FrameworkElement element, WindowsGlassBrush glass)
+            : base(element, glass)
+        {
+        }
+
+        /// <summary>指针是否在开关上。</summary>
+        public bool Over { get; set; }
+
+        /// <summary>是否处于按下态。</summary>
+        public bool Down { get; set; }
+
+        /// <summary>是否勾选。</summary>
+        public bool Checked { get; set; }
+
+        /// <summary>控件是否可用。</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>当前高光变体。</summary>
+        public WindowsGlassHighlightVariant Variant
+            => Checked ? WindowsGlassHighlightVariant.AccentBlue : WindowsGlassHighlightVariant.Neutral;
+
+        /// <summary>常态底色。</summary>
+        public Color NormalColor => Checked
+            ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
+            : WindowsLayout.MainButtonFill;
+
+        /// <summary>悬停色。</summary>
+        public Color HoverColor => Checked
+            ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)
+            : CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+
+        /// <summary>按下色。</summary>
+        public Color PressedColor => Checked
+            ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)
+            : CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+
+        /// <summary>当前应显示的染色。</summary>
+        public Color TargetColor => !Enabled
+            ? NormalColor
+            : Down
+                ? PressedColor
+                : Over
+                    ? HoverColor
+                    : NormalColor;
+
+        /// <inheritdoc/>
+        public override void Refresh(bool animate)
+        {
+            Glass.SetHighlightVariant(Variant);
+            Glass.SetTintColor(TargetColor, animate);
+        }
+    }
 }
+
+/// <summary>玻璃开关的验收快照：画刷实例、高光变体与三态目标色。</summary>
+/// <param name="Brush">开关上唯一的玻璃画刷。</param>
+/// <param name="Variant">当前高光变体。</param>
+/// <param name="Normal">常态目标色。</param>
+/// <param name="Hover">悬停目标色。</param>
+/// <param name="Pressed">按下目标色。</param>
+internal readonly record struct GlassToggleSnapshot(
+    WindowsGlassBrush Brush,
+    WindowsGlassHighlightVariant Variant,
+    Color Normal,
+    Color Hover,
+    Color Pressed);

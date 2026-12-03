@@ -893,7 +893,7 @@ internal sealed class WindowsFilterBar : Panel
     }
 
     /// <summary>
-    /// 原生菜单：贴入口正下方展开，展开前通知宿主关闭来源浮窗（RATING-04）并按共享状态回填全部勾选
+    /// 原生菜单：沿入口左缘向下展开，展开前通知宿主关闭来源浮窗（RATING-04）并按共享状态回填全部勾选
     /// （FILTER-08：菜单重开时校正系统可能残留的切换态）。
     /// 入口用 <see cref="Button.Flyout"/> 挂载，点击、Enter 与空格都由原生按钮语义打开。
     /// </summary>
@@ -901,7 +901,7 @@ internal sealed class WindowsFilterBar : Panel
     /// <returns>菜单。</returns>
     private MenuFlyout CreateMenu(IEnumerable<MenuFlyoutItemBase> items)
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var item in items)
         {
             menu.Items.Add(item);

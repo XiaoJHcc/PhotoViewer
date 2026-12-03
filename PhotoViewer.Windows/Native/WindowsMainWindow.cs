@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Reactive;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -28,6 +31,7 @@ using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace PhotoViewer.Windows.Native;
 
@@ -42,6 +46,9 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>任务栏缩略浮窗图标:随输出复制的 icon.ico(与 EXE 图标同源)。</summary>
     private const string WindowIconFileName = "icon.ico";
+
+    /// <summary>裸主图悬浮控制栏桥接的外扩量(DIP):覆盖高斯模糊核的取样范围,避免按钮边缘取不到照片。</summary>
+    private const double FloatingGlassBridgePadding = 32;
 
     private readonly MainViewModel _main;
     private readonly PhotoLoadSession _session = new();
@@ -70,6 +77,13 @@ internal sealed partial class WindowsMainWindow : Window
     private readonly Border _toolHitArea;
     private readonly Border _controlDivider;
     private readonly Grid _photoHost;
+    private readonly Grid _glassPhotoBridgeHost;
+    private ContainerVisual? _glassPhotoBridgeContainer;
+    private Compositor? _glassPhotoBridgeCompositor;
+    private readonly List<SpriteVisual> _glassPhotoBridgeVisuals = new();
+    private readonly List<CompositionSurfaceBrush> _glassPhotoBridgeBrushes = new();
+    private bool _hasFloatingGlassBackdrop;
+    private bool _floatingBackdropSyncPending;
     private readonly Grid _fitOverlay;
     private readonly Border _emptyHitArea;
     private readonly StackPanel _hintPanel;
@@ -125,6 +139,9 @@ internal sealed partial class WindowsMainWindow : Window
     private LayoutRect _fileBackdrop;
     private LayoutRect _toolBackdrop;
     private Rect? _titleBarBackdrop;
+    private Border _filmstripTopEdgeBlurHost = null!;
+    private WindowsFilmstripTopEdgeBlur? _filmstripTopEdgeBlur;
+    private readonly UISettings _uiSettings = new();
     private bool _windowIconApplied;
     private readonly IViewStateStore _viewState;
     private bool _preferencesLoaded;
@@ -327,6 +344,9 @@ internal sealed partial class WindowsMainWindow : Window
         // SHELL-11：主图视图恒铺满整个窗口，栏位浮在其上；照片在适应区内适应，放大后可越过栏缘。
         _photoHost = new Grid { Background = new SolidColorBrush(WindowsLayout.ViewerBackground) };
         _photoHost.Children.Add(_photo);
+        // 局部玻璃桥接：把主图交换链里的矩形拷成合成表面，让玻璃画刷的背板取到真实照片。
+        _glassPhotoBridgeHost = new Grid { IsHitTestVisible = false };
+        _photoHost.Children.Add(_glassPhotoBridgeHost);
         // 取样副本补足 VisualSurface 看不到的交换链像素，上方的 XAML 仍按原顺序叠合。
         _photoHost.Children.Add(_titleBarPhotoSource);
         _photoHost.Children.Add(_highlightLayer);
@@ -502,6 +522,9 @@ internal sealed partial class WindowsMainWindow : Window
         _controlBar.Detach();
         _session.Dispose();
         _titleBarMaterial?.Dispose();
+        _filmstripTopEdgeBlur?.Dispose();
+        _filmstripTopEdgeBlur = null;
+        ReleaseGlassPhotoBridge();
         _photo.Dispose();
     }
 
@@ -614,8 +637,13 @@ internal sealed partial class WindowsMainWindow : Window
         };
         PlaceAbsolute(_filterBar);
         PlaceAbsolute(_filmstrip);
-        pane.Children.Add(_filterBar);
+        // 列布局顶部渐糊层:压在胶片栏上、筛选条下,只模糊滚动到筛选区下方的卡片。
+        _filmstripTopEdgeBlurHost = new Border { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        PlaceAbsolute(_filmstripTopEdgeBlurHost);
+        // 筛选条压在胶片带之上（行布局两者同带并排，列布局筛选条固定在上缘）。
         pane.Children.Add(_filmstrip);
+        pane.Children.Add(_filmstripTopEdgeBlurHost);
+        pane.Children.Add(_filterBar);
         pane.Children.Add(_fileHeader);
 #if PHOTOVIEWER_DINO
         PlaceAbsolute(_similarity);
@@ -1240,10 +1268,26 @@ internal sealed partial class WindowsMainWindow : Window
             if (row)
             {
                 Place(_filmstrip, 0, filterMain, Math.Max(0, content.Width - similarityWidth), MainScreenLayout.FilmstripBand);
+                _filmstrip.SetTopLeadInset(0);
+                HideFilmstripTopEdgeBlur();
             }
             else
             {
-                Place(_filmstrip, 0, filterMain, MainScreenLayout.FileBarContentWidth, Math.Max(0, content.Height - filterMain));
+                // 胶片栏从文件栏顶缘起铺:列表前导内边距让筛选区,滚动条也退到筛选区下方。
+                Place(_filmstrip, 0, 0, MainScreenLayout.FileBarContentWidth, content.Height);
+                _filmstrip.SetTopLeadInset(filterMain);
+                if (fileVisible && TransparencyEffectsEnabled())
+                {
+                    double blurHeight = Math.Max(1, filterMain);
+                    Place(_filmstripTopEdgeBlurHost, 0, 0, MainScreenLayout.FileBarContentWidth, blurHeight);
+                    _filmstripTopEdgeBlurHost.Visibility = Visibility.Visible;
+                    EnsureFilmstripTopEdgeBlur();
+                    _filmstripTopEdgeBlur?.Configure(MainScreenLayout.FileBarContentWidth, blurHeight);
+                }
+                else
+                {
+                    HideFilmstripTopEdgeBlur();
+                }
             }
 #if PHOTOVIEWER_DINO
             if (similarityWidth > 0)
@@ -1290,8 +1334,11 @@ internal sealed partial class WindowsMainWindow : Window
                 Place(_analysis, panes.Analysis);
             }
 
+            bool controlMoved = false;
             if (controlVisible)
             {
+                controlMoved = Math.Abs(_controlBar.Margin.Left - panes.ControlContent.X) > 0.01
+                    || Math.Abs(_controlBar.Margin.Top - panes.ControlContent.Y) > 0.01;
                 Place(_controlBar, panes.ControlContent);
             }
 
@@ -1305,6 +1352,16 @@ internal sealed partial class WindowsMainWindow : Window
             // 细节预览绿框只画在适应区内:栏位背景在交换链里,XAML 绿框越界会透出在栏位上。
             _highlightLayer.Clip = new RectangleGeometry { Rect = _fitArea };
             UpdateStatusToastWidth();
+            // 悬浮控制栏平移后 TransformToVisual 要等本次 XAML 排布完成才更新，排布后再同步一次外部背板矩阵。
+            if (controlMoved && !_toolBackgroundVisible && !_floatingBackdropSyncPending)
+            {
+                _floatingBackdropSyncPending = true;
+                _root.DispatcherQueue.TryEnqueue(() =>
+                {
+                    _floatingBackdropSyncPending = false;
+                    UpdateBackdropRegions();
+                });
+            }
         }
         finally
         {
@@ -1313,6 +1370,45 @@ internal sealed partial class WindowsMainWindow : Window
 
         UpdateFileHeaderVisibility();
         UpdateTitleBarChrome();
+    }
+
+    /// <summary>创建(或复用)列布局胶片栏顶部渐糊视觉;宿主尚未进树或创建失败时保持无模糊。</summary>
+    private void EnsureFilmstripTopEdgeBlur()
+    {
+        if (_filmstripTopEdgeBlur is not null || _closed)
+        {
+            return;
+        }
+
+        try
+        {
+            _filmstripTopEdgeBlur = new WindowsFilmstripTopEdgeBlur(_filmstripTopEdgeBlurHost);
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("filmstrip top edge blur", ex);
+        }
+    }
+
+    /// <summary>收起列布局胶片栏顶部渐糊(行布局、栏位隐藏或系统关闭透明效果)。</summary>
+    private void HideFilmstripTopEdgeBlur()
+    {
+        _filmstripTopEdgeBlurHost.Visibility = Visibility.Collapsed;
+        _filmstripTopEdgeBlur?.Hide();
+    }
+
+    /// <summary>系统是否开启透明效果;读取失败按开启处理,只影响顶部渐糊的显隐。</summary>
+    /// <returns>开启时为 true。</returns>
+    private bool TransparencyEffectsEnabled()
+    {
+        try
+        {
+            return _uiSettings.AdvancedEffectsEnabled;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     /// <summary>读取栏位显隐的平台偏好(SHELL-04);缺失时保留共享默认值。</summary>
@@ -1700,8 +1796,14 @@ internal sealed partial class WindowsMainWindow : Window
     }
 
     /// <summary>
-    /// 交换链内亚克力区段(SHELL-02、SHELL-12):先文件栏(含分隔线)与工具区背景,只剩评分与命令时改为
-    /// 各控件自身的圆形/胶囊衬底。仅在标题栏合成路径不可用时，把其背景加为最后一个区段。
+    /// 交换链内亚克力区段与局部玻璃桥接（SHELL-02、SHELL-12）：先文件栏（含分隔线）与工具区背景，
+    /// 只剩评分与命令时把裸主图局部桥接成合成表面，玻璃按钮直接模糊真实照片；
+    /// 桥接不可用时回退到交换链内亚克力圆饼。仅在标题栏合成路径不可用时，把其背景加为最后一个区段。
+    /// <para>
+    /// 桥接请求分两类：栏底矩形严格贴齐栏缘（0 DIP 外扩），只进 <c>_glassPhotoBridgeHost</c> 可见树；
+    /// 裸主图上的悬浮控制栏矩形外扩 32 DIP 覆盖模糊核，只作为玻璃画刷的外部背板表面，不放进可见树，
+    /// 因此平移/缩放时按钮外不会出现错位的矩形缝。
+    /// </para>
     /// </summary>
     private void UpdateBackdropRegions()
     {
@@ -1711,20 +1813,104 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         var regions = new List<BackdropRegion>(8);
+        var physicalRects = new List<RectInt32>(6);
+        double scale = Math.Max(0.5, _root.XamlRoot?.RasterizationScale ?? 1);
+        int barRequestCount = 0;
+
         if (_fileBackdrop.Width > 0 && _fileBackdrop.Height > 0)
         {
             regions.Add(new BackdropRegion(
                 new Rect(_fileBackdrop.X, _fileBackdrop.Y, _fileBackdrop.Width, _fileBackdrop.Height), 0));
+            if (_main.IsThumbnailViewVisible)
+            {
+                // 覆盖整个文件栏：栏底与胶片带下方都有玻璃控件，桥接取的是同一帧的主图。
+                AddPhysicalRect(new Rect(_fileBackdrop.X, _fileBackdrop.Y, _fileBackdrop.Width, _fileBackdrop.Height), 0);
+                barRequestCount = physicalRects.Count;
+            }
         }
 
+        bool controlVisible = _main.IsControlViewVisible;
         if (_toolBackgroundVisible)
         {
             regions.Add(new BackdropRegion(
                 new Rect(_toolBackdrop.X, _toolBackdrop.Y, _toolBackdrop.Width, _toolBackdrop.Height), 0));
+            AddPhysicalRect(new Rect(_toolBackdrop.X, _toolBackdrop.Y, _toolBackdrop.Width, _toolBackdrop.Height), 0);
+            barRequestCount = physicalRects.Count;
         }
-        else if (_main.IsControlViewVisible)
+
+        int floatingRequestIndex = -1;
+        if (controlVisible && !_toolBackgroundVisible && UnionMaterialShapes() is { } shapes)
         {
-            // SHELL-12：工具区透明时控件自身的材质保留,由交换链按控件外形画亚克力衬底。
+            floatingRequestIndex = physicalRects.Count;
+            AddPhysicalRect(shapes, FloatingGlassBridgePadding);
+        }
+
+        bool slotsChanged = false;
+        IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect, int RequestIndex)> slots;
+        if (physicalRects.Count > 0 && EnsureGlassBridgeCompositor() is { } bridgeCompositor)
+        {
+            slots = _photo.PrepareGlassBridgeSurfaces(bridgeCompositor, physicalRects, out slotsChanged);
+        }
+        else
+        {
+            slots = Array.Empty<(ICompositionSurface, RectInt32, int)>();
+            ClearGlassPhotoBridge();
+            _photo.ReleaseGlassBridgeSurfaces();
+        }
+
+        bool floatingBridgeReady = false;
+        var barSurfaces = new List<(ICompositionSurface Surface, RectInt32 SourceRect)>(barRequestCount);
+        foreach (var slot in slots)
+        {
+            if (slot.RequestIndex < barRequestCount)
+            {
+                barSurfaces.Add((slot.Surface, slot.SourceRect));
+            }
+            else if (slot.RequestIndex == floatingRequestIndex)
+            {
+                _controlBar.SetFloatingBackdrop(slot.Surface, slot.SourceRect, scale, _root);
+                floatingBridgeReady = true;
+            }
+        }
+
+        if (!floatingBridgeReady)
+        {
+            _controlBar.SetFloatingBackdrop(null, default, scale, null);
+        }
+
+        bool visualsChanged = false;
+        if (barSurfaces.Count == 0)
+        {
+            ClearGlassPhotoBridge();
+        }
+        else
+        {
+            try
+            {
+                visualsChanged = ApplyGlassPhotoBridgeVisuals(barSurfaces, scale);
+                if (_glassPhotoBridgeContainer is null || _glassPhotoBridgeVisuals.Count != barSurfaces.Count)
+                {
+                    visualsChanged = false;
+                    ClearGlassPhotoBridge();
+                }
+            }
+            catch (Exception ex)
+            {
+                // 合成对象建立失败不能跨 COM 边界抛出:退回交换链内亚克力衬底。
+                NativeStartupLog.Fail("glass photo bridge visuals", ex);
+                visualsChanged = false;
+                floatingBridgeReady = false;
+                ClearGlassPhotoBridge();
+                _photo.ReleaseGlassBridgeSurfaces();
+                _controlBar.SetFloatingBackdrop(null, default, scale, null);
+            }
+        }
+
+        _hasFloatingGlassBackdrop = floatingBridgeReady;
+
+        if (controlVisible && !_toolBackgroundVisible && !floatingBridgeReady)
+        {
+            // SHELL-12：工具区透明时控件自身的材质保留，由交换链按控件外形画亚克力衬底。
             foreach (var (bounds, radius) in _controlBar.GetMaterialShapes(_root))
             {
                 regions.Add(new BackdropRegion(bounds, radius));
@@ -1737,7 +1923,197 @@ internal sealed partial class WindowsMainWindow : Window
             regions.Add(new BackdropRegion(band, 0, IsTitleBar: true));
         }
 
-        _photo.SetBackdropRegions(regions, _titleBar.BackdropRecipe, refreshSource);
+        _photo.SetBackdropRegions(regions, _titleBar.BackdropRecipe, refreshSource || slotsChanged || visualsChanged);
+
+        void AddPhysicalRect(Rect dip, double padding)
+        {
+            int left = (int)Math.Round((dip.X - padding) * scale);
+            int top = (int)Math.Round((dip.Y - padding) * scale);
+            int right = (int)Math.Round((dip.X + dip.Width + padding) * scale);
+            int bottom = (int)Math.Round((dip.Y + dip.Height + padding) * scale);
+            physicalRects.Add(new RectInt32(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top)));
+        }
+    }
+
+    /// <summary>评分胶囊与命令圆按钮的实际外包矩形（SHELL-12）；没有可见控件时为 null。</summary>
+    /// <returns>参照根元素的并集矩形。</returns>
+    private Rect? UnionMaterialShapes()
+    {
+        Rect? union = null;
+        foreach (var (bounds, _) in _controlBar.GetMaterialShapes(_root))
+        {
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                continue;
+            }
+
+            if (union is not { } current)
+            {
+                union = bounds;
+                continue;
+            }
+
+            double left = Math.Min(current.X, bounds.X);
+            double top = Math.Min(current.Y, bounds.Y);
+            double right = Math.Max(current.X + current.Width, bounds.X + bounds.Width);
+            double bottom = Math.Max(current.Y + current.Height, bounds.Y + bounds.Height);
+            union = new Rect(left, top, right - left, bottom - top);
+        }
+
+        return union;
+    }
+
+    /// <summary>取（或建立）桥接视觉所在的合成器；元素视觉不可用时返回 null。</summary>
+    /// <returns>合成器。</returns>
+    private Compositor? EnsureGlassBridgeCompositor()
+    {
+        if (_glassPhotoBridgeCompositor is not null)
+        {
+            return _glassPhotoBridgeCompositor;
+        }
+
+        try
+        {
+            _glassPhotoBridgeCompositor = ElementCompositionPreview.GetElementVisual(_glassPhotoBridgeHost).Compositor;
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("glass photo bridge compositor", ex);
+        }
+
+        return _glassPhotoBridgeCompositor;
+    }
+
+    /// <summary>把桥接表面挂到 SpriteVisual 上（一块表面对应一个矩形，<c>Stretch = Fill</c> 拉伸到控件位置）。</summary>
+    /// <param name="surfaces">桥接表面与源矩形（物理像素）。</param>
+    /// <param name="scale">栅格化比例。</param>
+    /// <returns>是否换了新表面（需要立刻提交一帧）。</returns>
+    private bool ApplyGlassPhotoBridgeVisuals(
+        IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect)> surfaces, double scale)
+    {
+        if (EnsureGlassBridgeCompositor() is not { } compositor || EnsureGlassBridgeContainer(compositor) is not { } container)
+        {
+            return false;
+        }
+
+        bool changed = false;
+        while (_glassPhotoBridgeVisuals.Count > surfaces.Count)
+        {
+            int last = _glassPhotoBridgeVisuals.Count - 1;
+            var stale = _glassPhotoBridgeVisuals[last];
+            var staleBrush = _glassPhotoBridgeBrushes[last];
+            _glassPhotoBridgeVisuals.RemoveAt(last);
+            _glassPhotoBridgeBrushes.RemoveAt(last);
+            container.Children.Remove(stale);
+            stale.Dispose();
+            staleBrush.Dispose();
+        }
+
+        while (_glassPhotoBridgeVisuals.Count < surfaces.Count)
+        {
+            var brush = compositor.CreateSurfaceBrush();
+            brush.Stretch = CompositionStretch.Fill;
+            brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
+            var visual = compositor.CreateSpriteVisual();
+            visual.Brush = brush;
+            container.Children.InsertAtTop(visual);
+            _glassPhotoBridgeVisuals.Add(visual);
+            _glassPhotoBridgeBrushes.Add(brush);
+        }
+
+        for (var index = 0; index < surfaces.Count; index++)
+        {
+            var (surface, rect) = surfaces[index];
+            var brush = _glassPhotoBridgeBrushes[index];
+            if (!ReferenceEquals(brush.Surface, surface))
+            {
+                brush.Surface = surface;
+                changed = true;
+            }
+
+            var visual = _glassPhotoBridgeVisuals[index];
+            var offset = new Vector3((float)(rect.X / scale), (float)(rect.Y / scale), 0);
+            if (visual.Offset != offset)
+            {
+                visual.Offset = offset;
+                changed = true;
+            }
+
+            var size = new Vector2((float)(rect.Width / scale), (float)(rect.Height / scale));
+            if (visual.Size != size)
+            {
+                visual.Size = size;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>建立承载桥接 SpriteVisual 的容器视觉（只建一次）。</summary>
+    /// <param name="compositor">合成器。</param>
+    /// <returns>容器视觉；建立失败时为 null。</returns>
+    private ContainerVisual? EnsureGlassBridgeContainer(Compositor compositor)
+    {
+        if (_glassPhotoBridgeContainer is not null)
+        {
+            return _glassPhotoBridgeContainer;
+        }
+
+        try
+        {
+            _glassPhotoBridgeContainer = compositor.CreateContainerVisual();
+            ElementCompositionPreview.SetElementChildVisual(_glassPhotoBridgeHost, _glassPhotoBridgeContainer);
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("glass photo bridge container", ex);
+            _glassPhotoBridgeContainer = null;
+        }
+
+        return _glassPhotoBridgeContainer;
+    }
+
+    /// <summary>清空桥接 SpriteVisual 与画刷（不释放主图侧的表面，那里由主图视图统一管理）。</summary>
+    private void ClearGlassPhotoBridge()
+    {
+        if (_glassPhotoBridgeContainer is { } container)
+        {
+            foreach (var visual in _glassPhotoBridgeVisuals)
+            {
+                container.Children.Remove(visual);
+            }
+        }
+
+        foreach (var visual in _glassPhotoBridgeVisuals)
+        {
+            visual.Dispose();
+        }
+
+        foreach (var brush in _glassPhotoBridgeBrushes)
+        {
+            brush.Dispose();
+        }
+
+        _glassPhotoBridgeVisuals.Clear();
+        _glassPhotoBridgeBrushes.Clear();
+    }
+
+    /// <summary>窗口关闭时释放桥接视觉与主图侧表面。</summary>
+    private void ReleaseGlassPhotoBridge()
+    {
+        ClearGlassPhotoBridge();
+        _hasFloatingGlassBackdrop = false;
+        _controlBar.SetFloatingBackdrop(null, default, 1, null);
+        if (_glassPhotoBridgeContainer is { } container)
+        {
+            ElementCompositionPreview.SetElementChildVisual(_glassPhotoBridgeHost, null);
+            _glassPhotoBridgeContainer = null;
+            container.Dispose();
+        }
+
+        _glassPhotoBridgeCompositor = null;
+        _photo.ReleaseGlassBridgeSurfaces();
     }
 
     private bool TryUpdateTitleBarMaterial(out bool refreshSource)
@@ -2061,7 +2437,8 @@ internal sealed partial class WindowsMainWindow : Window
     /// <summary>主图渲染状态变化:导航图与细节预览绿框一起跟随缩放/平移。</summary>
     private void OnPhotoRenderStateChanged()
     {
-        if (_photo.TitleBarSourceFailed && _titleBarMaterial is { IsVisible: true })
+        if ((_photo.TitleBarSourceFailed && _titleBarMaterial is { IsVisible: true })
+            || (_photo.GlassBridgeFailed && (_glassPhotoBridgeVisuals.Count > 0 || _hasFloatingGlassBackdrop)))
             _root.DispatcherQueue.TryEnqueue(UpdateBackdropRegions);
         UpdateNavigator();
         UpdateDetailHighlight();

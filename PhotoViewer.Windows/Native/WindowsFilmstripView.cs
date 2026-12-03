@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.Design;
@@ -59,6 +60,12 @@ internal sealed class WindowsFilmstripView : Grid
     private int _reportedFirst = -1;
     private int _reportedLast = -1;
 
+    /// <summary>列布局时筛选区给出的顶部前导内边距,让列表内容从筛选按钮下方开始。</summary>
+    private double _topLeadInset;
+
+    /// <summary>列布局的竖向滚动条;模板就绪后按名称缓存,用于顶缘退让。</summary>
+    private ScrollBar? _verticalScrollBar;
+
     /// <summary>
     /// 创建胶片条。
     /// </summary>
@@ -96,6 +103,8 @@ internal sealed class WindowsFilmstripView : Grid
         _scroll.ManipulationStarted += (_, _) => CancelLocate();
 
         Children.Add(_scroll);
+        // 滚动条由 ScrollViewer 模板在加载时创建;缓存后让它的顶缘退让筛选区。
+        _scroll.Loaded += (_, _) => CacheVerticalScrollBar();
 
         // 定位请求可能先于布局到达(启动期/换文件夹),布局每轮结束补做一次
         LayoutUpdated += OnLayoutUpdated;
@@ -136,6 +145,39 @@ internal sealed class WindowsFilmstripView : Grid
         ScrollToCurrentAnimated();
         ReportVisibleRange();
     }
+
+    /// <summary>
+    /// 设置列布局顶部前导内边距(筛选区高度):列表内容与滚动条都从筛选按钮下方开始。
+    /// 行布局不消费该值,由 <see cref="EffectiveTopPad"/> 忽略。
+    /// </summary>
+    /// <param name="inset">筛选区高度(DIP);负值按 0 处理。</param>
+    internal void SetTopLeadInset(double inset)
+    {
+        inset = Math.Max(0, inset);
+        if (Math.Abs(_topLeadInset - inset) <= 0.01)
+        {
+            return;
+        }
+
+        _topLeadInset = inset;
+        if (_repeater is { } repeater)
+        {
+            repeater.Margin = RepeaterMargin();
+        }
+
+        ApplyScrollBarTopInset();
+        ReportVisibleRange();
+    }
+
+    /// <summary>列表主轴前导内边距:行布局取左内边距,列布局取筛选区高度(不小于常规上内边距)。</summary>
+    private double EffectiveTopPad
+        => _isRowLayout ? WindowsLayout.FilmstripPadTop : Math.Max(WindowsLayout.FilmstripPadTop, _topLeadInset);
+
+    /// <summary>列表容器的外边距:交叉轴取固定内边距,主轴前导在列布局让出筛选区。</summary>
+    /// <returns>容器外边距。</returns>
+    private Thickness RepeaterMargin()
+        => new(WindowsLayout.FilmstripPadLeft, EffectiveTopPad,
+            WindowsLayout.FilmstripPadRight, WindowsLayout.FilmstripPadBottom);
 
     /// <summary>
     /// 按当前照片定位(350ms 三次缓出;仅 FILM-01 的显式请求调用)。
@@ -212,7 +254,7 @@ internal sealed class WindowsFilmstripView : Grid
         var pitch = _isRowLayout ? WindowsLayout.CardPitchHorizontal : WindowsLayout.CardPitchVertical;
         // ItemsRepeater 的 Margin 会把整块内容内缩:第一张卡片从 pad 而不是 0 开始,
         // 居中目标和"extent 是否盖住目标项"都必须带上这段前导内边距。
-        var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : WindowsLayout.FilmstripPadTop;
+        var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : EffectiveTopPad;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
         var extent = _isRowLayout ? _scroll.ExtentWidth : _scroll.ExtentHeight;
         if (viewport <= 0 || extent <= 0)
@@ -276,6 +318,56 @@ internal sealed class WindowsFilmstripView : Grid
         _scroll.VerticalScrollMode = _isRowLayout ? ScrollMode.Disabled : ScrollMode.Enabled;
         _scroll.HorizontalScrollBarVisibility = _isRowLayout ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         _scroll.VerticalScrollBarVisibility = _isRowLayout ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        ApplyScrollBarTopInset();
+    }
+
+    /// <summary>在 ScrollViewer 模板里找竖向滚动条并缓存,随后按当前方向设置顶缘退让。</summary>
+    private void CacheVerticalScrollBar()
+    {
+        _verticalScrollBar ??= FindScrollBar(_scroll, "VerticalScrollBar");
+        ApplyScrollBarTopInset();
+    }
+
+    /// <summary>
+    /// 列布局把竖向滚动条上缘退让到筛选区下方,不侵入筛选按钮与文件头;行布局恢复为 0。
+    /// </summary>
+    private void ApplyScrollBarTopInset()
+    {
+        if (_verticalScrollBar is not { } bar)
+        {
+            return;
+        }
+
+        var margin = new Thickness(0, _isRowLayout ? 0 : _topLeadInset, 0, 0);
+        if (bar.Margin.Left != margin.Left || bar.Margin.Top != margin.Top
+            || bar.Margin.Right != margin.Right || bar.Margin.Bottom != margin.Bottom)
+        {
+            bar.Margin = margin;
+        }
+    }
+
+    /// <summary>按名称在可视树里找滚动条;模板尚未展开时返回 null。</summary>
+    /// <param name="container">起始容器。</param>
+    /// <param name="name">模板部件名称。</param>
+    /// <returns>滚动条或 null。</returns>
+    private static ScrollBar? FindScrollBar(DependencyObject container, string name)
+    {
+        if (container is ScrollBar bar && string.Equals(bar.Name, name, StringComparison.Ordinal))
+        {
+            return bar;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(container);
+        for (int index = 0; index < children; index++)
+        {
+            var found = FindScrollBar(VisualTreeHelper.GetChild(container, index), name);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -288,15 +380,12 @@ internal sealed class WindowsFilmstripView : Grid
         // 新旧容器共用一份会把上一个容器的实现状态当成当前状态。
         _stackLayout = new StackLayout { Spacing = 0 };
         ApplyOrientation();
+        ApplyScrollBarTopInset();
         return new ItemsRepeater
         {
             Layout = _stackLayout,
             ItemTemplate = new CardFactory(this),
-            Margin = new Thickness(
-                WindowsLayout.FilmstripPadLeft,
-                WindowsLayout.FilmstripPadTop,
-                WindowsLayout.FilmstripPadRight,
-                WindowsLayout.FilmstripPadBottom),
+            Margin = RepeaterMargin(),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
         };
@@ -446,9 +535,15 @@ internal sealed class WindowsFilmstripView : Grid
         var pitch = _isRowLayout ? WindowsLayout.CardPitchHorizontal : WindowsLayout.CardPitchVertical;
         var offset = _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
+        var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : EffectiveTopPad;
 
-        var first = Math.Max(0, (int)Math.Floor(offset / pitch) - VisibleRangeOverscan);
-        var last = Math.Min(files.Count - 1, (int)Math.Ceiling((offset + viewport) / pitch) + VisibleRangeOverscan);
+        var first = Math.Clamp((int)Math.Floor((offset - pad) / pitch) - VisibleRangeOverscan, 0, files.Count - 1);
+        var last = Math.Clamp((int)Math.Ceiling((offset + viewport - pad) / pitch) + VisibleRangeOverscan,
+            0, files.Count - 1);
+        if (last < first)
+        {
+            last = first;
+        }
         if (first == _reportedFirst && last == _reportedLast)
         {
             return;
