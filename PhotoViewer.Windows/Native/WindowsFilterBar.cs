@@ -66,6 +66,7 @@ internal sealed class WindowsFilterBar : Panel
     private readonly MenuFlyout _orderMenu;
     private readonly MenuFlyout _ratingMenu;
     private readonly MenuFlyout _capsuleMenu;
+    private readonly List<MenuFlyoutSeparator> _capsuleGroupSeparators = new();
     private readonly FilterRadioGroup _sortGroup;
     private readonly FilterRadioGroup _orderGroup;
     private readonly FilterRatingGroup _ratingGroup;
@@ -142,8 +143,8 @@ internal sealed class WindowsFilterBar : Panel
         _orderMenu = CreateMenu(_orderGroup.SegmentItems);
         _ratingMenu = CreateMenu(_ratingGroup.SegmentMenuItems);
         _capsuleMenu = CreateMenu(_sortGroup.CapsuleItems);
-        AddMenuGroup(_capsuleMenu, _orderGroup.CapsuleItems, separator: true);
-        AddMenuGroup(_capsuleMenu, _ratingGroup.CapsuleMenuItems, separator: true);
+        AddMenuGroup(_capsuleMenu, _orderGroup.CapsuleItems, _capsuleGroupSeparators);
+        AddMenuGroup(_capsuleMenu, _ratingGroup.CapsuleMenuItems, _capsuleGroupSeparators);
         _sortEntry.Flyout = _sortMenu;
         _orderEntry.Flyout = _orderMenu;
         _ratingEntry.Flyout = _ratingMenu;
@@ -198,6 +199,9 @@ internal sealed class WindowsFilterBar : Panel
 
     /// <summary>验收专用：当前承载排序选项的菜单（排序段菜单，或含三分组的单胶囊菜单）。</summary>
     internal MenuFlyout SortMenu => _mode == FilterControlMode.Segmented ? _sortMenu : _capsuleMenu;
+
+    /// <summary>验收专用：单胶囊菜单里的筛选分组数（排序 / 方向 / 星级），不计星级组内部的分隔线。</summary>
+    internal int CapsuleGroupCount => _capsuleGroupSeparators.Count + 1;
 
     /// <summary>验收专用：当前承载星级条件的入口（星级段，或单胶囊）。</summary>
     internal Button RatingEntry => _mode == FilterControlMode.Segmented ? _ratingEntry : _capsuleEntry;
@@ -924,16 +928,18 @@ internal sealed class WindowsFilterBar : Panel
         menu.Closed += (_, _) => WindowsControlStyles.SetGlassButtonExpanded(entry, false);
     }
 
-    /// <summary>向单胶囊菜单追加一组选项；多组之间只放分隔线，不加标题（FILTER-08）。</summary>
+    /// <summary>
+    /// 单胶囊菜单：首组为排序，其后每组前放一条组间分隔线；星级组内部的分隔线由星级组自己给出，不计入分组数。
+    /// </summary>
     /// <param name="menu">单胶囊菜单。</param>
     /// <param name="items">该组选项。</param>
-    /// <param name="separator">是否在本组之前放分隔线。</param>
-    private static void AddMenuGroup(MenuFlyout menu, IEnumerable<MenuFlyoutItemBase> items, bool separator)
+    /// <param name="groupSeparators">接收本组组间分隔线的列表。</param>
+    private static void AddMenuGroup(MenuFlyout menu, IEnumerable<MenuFlyoutItemBase> items,
+        List<MenuFlyoutSeparator> groupSeparators)
     {
-        if (separator)
-        {
-            menu.Items.Add(new MenuFlyoutSeparator());
-        }
+        var separator = new MenuFlyoutSeparator();
+        menu.Items.Add(separator);
+        groupSeparators.Add(separator);
 
         foreach (var item in items)
         {

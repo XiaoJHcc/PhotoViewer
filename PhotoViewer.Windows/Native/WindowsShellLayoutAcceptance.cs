@@ -72,7 +72,8 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// SHELL-12：只剩评分与命令(无分析栏、无 EXIF 项)时工具区透明、不画分隔线,控件自身保留材质——
-    /// 交换链按星级胶囊与圆按钮的外形逐个画圆角亚克力衬底。核对后恢复 EXIF 显示项。
+    /// 玻璃控件经裸主图桥接表面取样照片;桥接不可用时由交换链按星级胶囊与圆按钮的外形逐个画圆角亚克力衬底。
+    /// 核对后恢复 EXIF 显示项。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
     /// <returns>检查完成后的任务。</returns>
@@ -101,10 +102,11 @@ internal sealed partial class WindowsMainWindow
             var summary = CheckShellGeometry();
             var shapes = _controlBar.GetMaterialShapes(_root);
             var regions = _photo.BackdropRegions;
-            RequireSmoke(shapes.Count > 0 && shapes.All(shape => regions.Any(region =>
-                    SameRect(region.Bounds, shape.Bounds) && Math.Abs(region.CornerRadius - shape.CornerRadius) < 0.01)),
-                $"透明工具区没有为控件按外形铺衬底: shapes={shapes.Count} regions=[{string.Join("; ", regions)}]");
-            checks.Add($"PASS SHELL-12 bare tool region (rating + commands only): transparent, no divider, {shapes.Count} rounded acrylic backings; {summary} → screens/shell-col-bare.png");
+            var acrylicBackings = shapes.Count > 0 && shapes.All(shape => regions.Any(region =>
+                SameRect(region.Bounds, shape.Bounds) && Math.Abs(region.CornerRadius - shape.CornerRadius) < 0.01));
+            RequireSmoke(acrylicBackings || _hasFloatingGlassBackdrop,
+                $"透明工具区没有给控件铺背板: shapes={shapes.Count} floatingBridge={_hasFloatingGlassBackdrop} regions=[{string.Join("; ", regions)}]");
+            checks.Add($"PASS SHELL-12 bare tool region (rating + commands only): transparent, no divider, {shapes.Count} glass backings via {(_hasFloatingGlassBackdrop ? "floating bridge" : "rounded acrylic regions")}; {summary} → screens/shell-col-bare.png");
         }
         finally
         {

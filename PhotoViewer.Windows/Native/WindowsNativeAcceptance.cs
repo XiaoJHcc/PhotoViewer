@@ -2045,8 +2045,11 @@ internal sealed partial class WindowsMainWindow
         _main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
         await Task.Delay(150);
         _root.UpdateLayout();
-        RequireSmoke(!_main.FileVM.IsSimilarityPanelOpen && _filePane.Children.Count == 3,
-            "标准版写展开态后仍出现了相似面板或空槽");
+        UIElement[] standardPaneChildren = { _filmstrip, _filmstripTopEdgeBlurHost, _filterBar, _fileHeader };
+        RequireSmoke(!_main.FileVM.IsSimilarityPanelOpen
+                && _filePane.Children.Count == standardPaneChildren.Length
+                && standardPaneChildren.All(child => _filePane.Children.Contains(child)),
+            $"标准版写展开态后仍出现了相似面板或空槽: children={_filePane.Children.Count}");
         _main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
         await Task.Delay(150);
         _root.UpdateLayout();

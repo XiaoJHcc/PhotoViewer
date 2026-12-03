@@ -519,7 +519,7 @@ internal sealed partial class WindowsMainWindow
     {
         int groups = _filterBar.Mode == FilterControlMode.Segmented
             ? _filterBar.Entries.Count
-            : _filterBar.SortMenu.Items.OfType<MenuFlyoutSeparator>().Count() + 1;
+            : _filterBar.CapsuleGroupCount;
 #if PHOTOVIEWER_DINO
         int toggle = _filterBar.SimilarityToggle.Visibility == Visibility.Visible ? 1 : 0;
 #else
