@@ -483,15 +483,48 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(presenter.State == OverlappedPresenterState.Restored, "从最大化还原未生效");
         CheckTitleBarButtons();
 
+        // 最大化态直接进入全屏:先还原再无边框最大化,窗口外框必须完整覆盖屏幕(含任务栏)。
+        ToggleMaximizeWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(presenter.State == OverlappedPresenterState.Maximized, "全屏前的最大化未生效");
         ToggleFullScreenWindow();
         await Task.Delay(300);
-        RequireSmoke(_isFullScreen && presenter.State == OverlappedPresenterState.Maximized, "全屏未生效");
+        _root.UpdateLayout();
+        RequireSmoke(_isFullScreen && presenter.State == OverlappedPresenterState.Maximized,
+            $"最大化态进入全屏未生效: fullScreen={_isFullScreen}, state={presenter.State}");
+        var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        var outer = display.OuterBounds;
+        var fullSize = AppWindow.Size;
+        // 无边框最大化的外框带不可见的缩放边(外框比屏幕大一圈、左上角为负),内容区才是屏幕上实际可见的整幅;
+        // 因此按内容区物理尺寸核对是否完整覆盖屏幕(含任务栏)。
+        var fullScale = _root.XamlRoot?.RasterizationScale ?? 1.0;
+        var contentWidth = (int)Math.Round(_root.ActualWidth * fullScale);
+        var contentHeight = (int)Math.Round(_root.ActualHeight * fullScale);
+        var windowPos = AppWindow.Position;
+        RequireSmoke(windowPos.X <= outer.X && windowPos.Y <= outer.Y
+                && windowPos.X + fullSize.Width >= outer.X + outer.Width
+                && windowPos.Y + fullSize.Height >= outer.Y + outer.Height,
+            $"全屏外框没有完整覆盖屏幕: window=({windowPos.X},{windowPos.Y}) {fullSize.Width}x{fullSize.Height} display={outer}");
+        RequireSmoke(contentWidth == outer.Width && contentHeight == outer.Height,
+            $"全屏内容未覆盖整个屏幕: content={contentWidth}x{contentHeight} display={outer.Width}x{outer.Height} window={fullSize.Width}x{fullSize.Height}");
         CheckWindowChrome();
         CheckTitleBarButtons();
-        // 全屏态标题栏照常悬停显示(以便退出),但不登记拖动区:双击落回主图。
-        SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHeight - 2);
-        RequireSmoke(_titleBar.IsVisible, "全屏态进入顶部热区后标题栏未显示");
-        RequireNoCaptionRegions("全屏态");
+        CheckFullScreenCaptionRegions();
+
+        ToggleFullScreenWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(!_isFullScreen && presenter.State == OverlappedPresenterState.Restored, "退出全屏未回到还原态");
+        CheckWindowChrome();
+        CheckTitleBarButtons();
+
+        ToggleFullScreenWindow();
+        await Task.Delay(300);
+        RequireSmoke(_isFullScreen && presenter.State == OverlappedPresenterState.Maximized, "从还原态进入全屏未生效");
+        CheckWindowChrome();
+        CheckTitleBarButtons();
+        CheckFullScreenCaptionRegions();
 
         ToggleFullScreenWindow();
         await Task.Delay(300);
@@ -500,7 +533,28 @@ internal sealed partial class WindowsMainWindow
         CheckWindowChrome();
         CheckTitleBarButtons();
         _photo.FitToView();
-        checks.Add("PASS window states: maximize/restore/fullscreen/exit return consistent presenter state; caption buttons flip 最大化/还原 and 全屏/退出全屏; fullscreen keeps the bar on hover with no caption regions, exit restores border without system title bar");
+        checks.Add("PASS window states: maximize/restore/fullscreen/exit return consistent presenter state; fullscreen from maximized restores first and covers the whole display including the taskbar; caption buttons flip 最大化/还原 and 全屏/退出全屏; fullscreen keeps the bar on hover with positive caption regions and zero caption when hidden, exit restores border without system title bar");
+    }
+
+    /// <summary>全屏悬停标题栏:显示时登记正面积 caption 且系统判成 HTCAPTION,隐藏时归零。</summary>
+    private void CheckFullScreenCaptionRegions()
+    {
+        var scale = _root.XamlRoot?.RasterizationScale ?? 1.0;
+        SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHeight - 2);
+        _root.UpdateLayout();
+        RequireSmoke(_titleBar.IsVisible, "全屏态进入顶部热区后标题栏未显示");
+        var regions = CurrentCaptionRegions();
+        RequireSmoke(regions.Any(region => region.Width > 0 && region.Height > 0),
+            $"全屏悬停标题栏没有登记正面积 caption 拖动区: {Describe(regions)}");
+        var probe = regions.First(region => region.Width > 0 && region.Height > 0);
+        var hit = HitTestClientPoint(
+            (probe.X + probe.Width / 2.0) / scale, (probe.Y + probe.Height / 2.0) / scale);
+        RequireSmoke(hit == HitCaption, $"全屏悬停标题栏内未判成 HTCAPTION: {hit}");
+
+        SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        _root.UpdateLayout();
+        RequireSmoke(!_titleBar.IsVisible, "全屏态指针离开热区后标题栏仍显示");
+        RequireNoCaptionRegions("全屏隐藏态");
     }
 
     /// <summary>SHELL-02 / MENU-06 / TOOLBAR-04：悬停与窄宽度常驻标题栏、动态标题、窗口图标、菜单图标与命令提示。</summary>
@@ -518,7 +572,7 @@ internal sealed partial class WindowsMainWindow
         CheckCommandTooltips();
         checks.Add("PASS SHELL-02 backdrop" + _backdropSummary + ": the title bar acrylic is composed by the XAML compositor (VisualSurface capture of the content stacked over the GPU swap chain -> Gaussian blur with calibrated luminosity and theme tint layers), the swap chain carries no title-bar region, screen readback shows the band pixel differs from / keeps the hue of / is darker than the plain photo and returns when hidden, WinUI noise texture remains on the swap-chain bar layers, foreground probe (white XAML block over the swap-chain bar) darkened when composed and lifting its neighbour by Gaussian spread"
             + _probeSummary + ", whole-window band screenshot exported");
-        checks.Add($"PASS SHELL-02/MENU-06/TOOLBAR-04: hover and persistent title bars, zero caption while hover-hidden, full-width acrylic and 32-DIP row offset at 700 DIP, persistent visibility outside the hot zone and on deactivation, restored hover overlay at 1200 DIP, caption regions ending at the buttons and excluding filter controls only in hover mode, caption text mirrored from folder - file - {AppTitle} title (single-image dedupe), window icon served from icon.ico via WM_GETICON, semantic menu icons including toggles, shared command tooltip format");
+        checks.Add($"PASS SHELL-02/MENU-06/TOOLBAR-04: hover and persistent title bars with a 16-DIP DPI-matched icon, zero caption while hover-hidden, full-width acrylic and 32-DIP row offset at 700 DIP, persistent visibility outside the hot zone and on deactivation, hover bar collapsing on deactivation yet waking from the top hot zone while inactive, restored hover overlay at 1200 DIP, caption regions ending at the buttons and excluding filter controls only in hover mode, column file-bar header showing the same icon and folder name with identical start positions across title-bar visibility, caption text mirrored from folder - file - {AppTitle} title (single-image dedupe), window icon served from icon.ico via WM_GETICON, semantic menu icons including toggles, shared command tooltip format");
     }
 
     /// <summary>动态标题:<c>文件夹名 - 文件名 - 产品名</c>,无文件只有应用名,单图重复名去重(产品名按发行版)。</summary>
@@ -1990,7 +2044,7 @@ internal sealed partial class WindowsMainWindow
         _main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
         await Task.Delay(150);
         _root.UpdateLayout();
-        RequireSmoke(!_main.FileVM.IsSimilarityPanelOpen && _filePane.Children.Count == 2,
+        RequireSmoke(!_main.FileVM.IsSimilarityPanelOpen && _filePane.Children.Count == 3,
             "标准版写展开态后仍出现了相似面板或空槽");
         _main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
         await Task.Delay(150);
@@ -4096,9 +4150,10 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// SHELL-02:悬停与窄宽度常驻标题栏的显隐、跨度、背景与 caption 拖动区。
-    /// 悬停隐藏态零命中；显示态拖动区止于按钮组，行布局按宽度选择筛选挖空或 32 点常驻通栏，
-    /// 文件栏隐藏时整宽带亚克力；常驻栏在热区外与失焦后仍保留。
+    /// SHELL-02:悬停与窄宽度常驻标题栏的显隐、跨度、背景、应用图标与 caption 拖动区。
+    /// 悬停隐藏态零命中；显示态左侧 16×16 图标与拖动区止于按钮组，行布局按宽度选择筛选挖空或 32 点常驻通栏，
+    /// 文件栏隐藏时整宽带亚克力；常驻栏在热区外与失焦后仍保留；失焦瞬间收起且仍响应顶边热区；
+    /// 列布局文件栏顶部静态层与标题栏的图标、文字起始位置一致。
     /// </summary>
     private void CheckHoverTitleBar()
     {
@@ -4176,7 +4231,7 @@ internal sealed partial class WindowsMainWindow
                     "窄宽度常驻栏未提供窗口左缘到按钮组的完整拖动区");
                 var title = _titleBar.TitleElement;
                 RequireSmoke(title.Visibility != Visibility.Visible
-                    || WindowsLayout.TitleBarTitleInset + title.MaxWidth <= _titleBar.GetButtonsLeft(_root) + 0.5,
+                    || WindowsLayout.TitleBarTitleLeftInset + title.MaxWidth <= _titleBar.GetButtonsLeft(_root) + 0.5,
                     "窄宽度常驻栏标题文字越过窗口按钮组");
             }
             else
@@ -4200,8 +4255,8 @@ internal sealed partial class WindowsMainWindow
                     $"行布局拖动区宽度不符: {regions.Sum(region => region.Width)} != {draggable}");
                 var title = _titleBar.TitleElement;
                 RequireSmoke(title.Visibility != Visibility.Visible
-                    || _titleBar.Left + WindowsLayout.TitleBarTitleInset + title.MaxWidth <= cut.X + 0.5,
-                    $"行布局标题文字越过筛选挖空: {_titleBar.Left}+{WindowsLayout.TitleBarTitleInset}+{title.MaxWidth} > {cut.X}");
+                    || _titleBar.Left + WindowsLayout.TitleBarTitleLeftInset + title.MaxWidth <= cut.X + 0.5,
+                    $"行布局标题文字越过筛选挖空: {_titleBar.Left}+{WindowsLayout.TitleBarTitleLeftInset}+{title.MaxWidth} > {cut.X}");
             }
         }
 
@@ -4219,17 +4274,30 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(!titleElement.IsHitTestVisible, "标题文字参与了命中");
         RequireSmoke(titleElement.TextWrapping == TextWrapping.NoWrap && titleElement.TextTrimming == TextTrimming.CharacterEllipsis,
             "标题文字不是单行尾部截断");
-        RequireSmoke(Math.Abs(titleElement.Margin.Left - WindowsLayout.TitleBarTitleInset) < 0.01,
+        RequireSmoke(Math.Abs(titleElement.Margin.Left - WindowsLayout.TitleBarTitleLeftInset) < 0.01,
             $"标题文字前导间距不符: {titleElement.Margin.Left}");
         RequireSmoke(Application.Current.Resources.TryGetValue("CaptionTextBlockStyle", out var captionStyle)
             && ReferenceEquals(titleElement.Style, captionStyle),
             "标题文字未使用 WinUI CaptionTextBlockStyle");
 
-        // 5) 悬停覆盖层在热区外收起；窄宽度常驻栏在热区外、离开窗口与失焦后都保留。
+        // 4.1) 标题栏左侧应用图标:16×16、距左缘 filter.margin、纯展示、显示态可见。
+        var iconElement = _titleBar.IconElement;
+        RequireSmoke(Math.Abs(iconElement.Width - WindowsLayout.TitleBarIconSize) < 0.01
+            && Math.Abs(iconElement.Height - WindowsLayout.TitleBarIconSize) < 0.01,
+            $"标题栏图标尺寸不符: {iconElement.Width}x{iconElement.Height}");
+        RequireSmoke(Math.Abs(iconElement.Margin.Left - WindowsLayout.TitleBarIconLeftInset) < 0.01,
+            $"标题栏图标前导间距不符: {iconElement.Margin.Left}");
+        RequireSmoke(!iconElement.IsHitTestVisible, "标题栏图标参与了命中");
+        RequireSmoke(iconElement.Source != null, "标题栏图标未从 icon.ico 载入");
+        RequireSmoke(iconElement.Visibility == Visibility.Visible, "标题栏显示态图标不可见");
+
+        // 5) 悬停覆盖层在热区外收起、失焦瞬间收起；窄宽度常驻栏在热区外、离开窗口与失焦后都保留。
         SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHotZoneHeight + 1);
         if (_isTitleBarPersistent)
         {
             RequireSmoke(_titleBar.IsVisible, "指针低于热区后窄宽度常驻栏被收起");
+            RequireSmoke(_fileHeader.Visibility == Visibility.Collapsed,
+                "行布局常驻栏不应显示文件栏顶部图标与文件夹名");
             SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
             RequireSmoke(_titleBar.IsVisible, "指针离开窗口后窄宽度常驻栏被收起");
             SimulateWindowDeactivatedForAcceptance();
@@ -4245,6 +4313,61 @@ internal sealed partial class WindowsMainWindow
         SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
         RequireSmoke(!_titleBar.IsVisible, "指针离开窗口后标题栏仍显示");
         RequireNoCaptionRegions("指针离开窗口");
+
+        // 5.1) 失焦瞬间收起,失焦态指针进入顶边热区仍能唤出并可拖动,移出后收起。
+        SimulateTitleBarPointerForAcceptance(true, 4);
+        RequireSmoke(_titleBar.IsVisible, "失焦检查前标题栏未显示");
+        SimulateWindowDeactivatedForAcceptance();
+        RequireSmoke(!_windowActive, "失焦验收路径没有保持失焦态");
+        RequireSmoke(!_titleBar.IsVisible, "窗口失焦后标题栏未收起");
+        RequireNoCaptionRegions("窗口失焦");
+        SimulateTitleBarPointerWhileInactiveForAcceptance(true, 4);
+        RequireSmoke(_titleBar.IsVisible, "失焦态指针进入顶边热区后标题栏未显示");
+        var inactiveRegions = CurrentCaptionRegions();
+        RequireSmoke(inactiveRegions.Any(region => region.Width > 0 && region.Height > 0),
+            "失焦态悬停标题栏没有登记正面积 caption 拖动区");
+        var inactiveProbe = inactiveRegions.First(region => region.Width > 0 && region.Height > 0);
+        var inactiveScale = _root.XamlRoot?.RasterizationScale ?? 1.0;
+        RequireSmoke(HitTestClientPoint((inactiveProbe.X + inactiveProbe.Width / 2.0) / inactiveScale,
+                (inactiveProbe.Y + inactiveProbe.Height / 2.0) / inactiveScale) == HitCaption,
+            "失焦态悬停标题栏内未判成 HTCAPTION");
+        SimulateTitleBarPointerWhileInactiveForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        RequireSmoke(!_titleBar.IsVisible, "失焦态指针离开热区后标题栏仍显示");
+        RequireNoCaptionRegions("失焦态指针离开热区");
+        SimulateWindowActivatedForAcceptance();
+
+        // 6) 列布局文件栏顶部常态静态层:标题栏收起时显示应用图标与文件夹名,
+        //    标题栏出现时隐藏,且两处图标与文字的起始位置在显隐切换时保持不变。
+        if (!_isRowLayout && fileBarVisible)
+        {
+            RequireSmoke(!_titleBar.IsVisible, "列布局静态层检查前标题栏未收起");
+            RequireSmoke(_fileHeader.Visibility == Visibility.Visible, "列布局标题栏收起时文件栏顶部静态层未显示");
+            RequireSmoke(_fileHeaderIcon.Source != null, "文件栏顶部静态层没有应用图标");
+            RequireSmoke(_fileHeaderTitle.Text == BuildFileHeaderTitle(),
+                $"文件栏顶部静态层文案不符: {_fileHeaderTitle.Text} != {BuildFileHeaderTitle()}");
+            var headerIconAt = _fileHeaderIcon.TransformToVisual(_root).TransformPoint(new Point(0, 0));
+            var headerTitleAt = _fileHeaderTitle.TransformToVisual(_root).TransformPoint(new Point(0, 0));
+
+            SimulateTitleBarPointerForAcceptance(true, 4);
+            _root.UpdateLayout();
+            RequireSmoke(_titleBar.IsVisible, "列布局显示标题栏失败");
+            RequireSmoke(_fileHeader.Visibility == Visibility.Collapsed,
+                "标题栏出现后文件栏顶部静态层未隐藏");
+            var barIconAt = _titleBar.IconElement.TransformToVisual(_root).TransformPoint(new Point(0, 0));
+            var barTitleAt = _titleBar.TitleElement.TransformToVisual(_root).TransformPoint(new Point(0, 0));
+            RequireSmoke(Math.Abs(barIconAt.X - headerIconAt.X) < 0.5 && Math.Abs(barIconAt.Y - headerIconAt.Y) < 0.5,
+                $"标题栏图标与文件栏静态层图标位置不一致: bar={barIconAt} header={headerIconAt}");
+            RequireSmoke(Math.Abs(barTitleAt.X - headerTitleAt.X) < 0.5 && Math.Abs(barTitleAt.Y - headerTitleAt.Y) < 0.5,
+                $"标题栏文字与文件栏静态层文字位置不一致: bar={barTitleAt} header={headerTitleAt}");
+
+            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            _root.UpdateLayout();
+        }
+        else
+        {
+            RequireSmoke(_fileHeader.Visibility == Visibility.Collapsed,
+                "行布局或文件栏隐藏时文件栏顶部静态层仍显示");
+        }
     }
 
     /// <summary>隐藏态拖动区归零：没有任何正面积的 caption 区域，顶部最上两行判成客户区。</summary>

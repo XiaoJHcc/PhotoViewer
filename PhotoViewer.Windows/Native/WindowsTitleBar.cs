@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using PhotoViewer.Core.Design;
 using Windows.Foundation;
+using Windows.Storage.Streams;
 using Windows.UI;
 
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 桌面标题栏(SHELL-02):标题文字 + 全屏/最小化/最大化/关闭四个自绘按钮。
+/// 桌面标题栏(SHELL-02):左侧应用图标、标题文字 + 全屏/最小化/最大化/关闭四个自绘按钮。
 /// <para>
 /// 只负责"看得见的部分":默认是悬停覆盖层，窄宽度时由主窗口让出布局高度并常态显示；
 /// <see cref="IsHitTestVisible"/> 保持默认(空处不命中任何元素),
@@ -53,6 +56,7 @@ internal sealed class WindowsTitleBar
     private readonly Border _seamLeading;
     private readonly Border _seamTrailing;
     private IReadOnlyList<Rect> _backgroundSegments = Array.Empty<Rect>();
+    private readonly Image _icon;
     private readonly TextBlock _title;
     private readonly StackPanel _buttons;
     private readonly Button _fullScreenButton;
@@ -62,6 +66,7 @@ internal sealed class WindowsTitleBar
     private readonly FontIcon _fullScreenGlyph;
     private readonly FontIcon _maximizeGlyph;
     private bool _visible;
+    private double _leadingAvailableWidth = double.NaN;
 
     /// <summary>
     /// 构建标题栏覆盖层。
@@ -80,6 +85,19 @@ internal sealed class WindowsTitleBar
         _backgroundLeading = CreateBackgroundSegment(_seamLeading);
         _backgroundTrailing = CreateBackgroundSegment(_seamTrailing);
 
+        // 左侧应用图标:纯展示,不参与命中;图标帧由主窗口按 DPI 从 icon.ico 取 PNG。
+        _icon = new Image
+        {
+            Width = WindowsLayout.TitleBarIconSize,
+            Height = WindowsLayout.TitleBarIconSize,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(WindowsLayout.TitleBarIconLeftInset, 0, 0, 0),
+            Stretch = Stretch.Uniform,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+
         // CaptionTextBlockStyle 自带字号/字体/颜色:标题与系统标题栏文字同源,不自调字号。
         _title = new TextBlock
         {
@@ -88,7 +106,7 @@ internal sealed class WindowsTitleBar
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(WindowsLayout.TitleBarTitleInset, 0, 0, 0),
+            Margin = new Thickness(WindowsLayout.TitleBarTitleLeftInset, 0, 0, 0),
             IsHitTestVisible = false,
         };
         if (Resource<Style>(CaptionTextStyleKey) is { } style)
@@ -119,7 +137,7 @@ internal sealed class WindowsTitleBar
             _buttons.Children.Add(button);
         }
 
-        // 覆盖层本身没有背景:空处不命中任何元素,指针与点击直接落到下层(全屏无拖动区时留给主图)。
+        // 覆盖层本身没有背景:空处不命中任何元素,指针与点击直接落到下层(标题栏隐藏时留给主图)。
         _root = new Grid
         {
             Height = WindowsLayout.TitleBarHeight,
@@ -129,6 +147,7 @@ internal sealed class WindowsTitleBar
         };
         _root.Children.Add(_backgroundLeading);
         _root.Children.Add(_backgroundTrailing);
+        _root.Children.Add(_icon);
         _root.Children.Add(_title);
         _root.Children.Add(_buttons);
     }
@@ -167,6 +186,26 @@ internal sealed class WindowsTitleBar
 
     /// <summary>标题文字元素(验收核对样式、截断与可用宽)。</summary>
     internal TextBlock TitleElement => _title;
+
+    /// <summary>应用图标元素(验收核对尺寸、前导间距与命中)。</summary>
+    internal Image IconElement => _icon;
+
+    /// <summary>设置应用图标;缺失时收起图标,标题仍从图标之后的固定位置起排。</summary>
+    /// <param name="source">按 DPI 匹配的图标位图;null 表示没有可用图标</param>
+    public void SetIconSource(ImageSource? source)
+    {
+        _icon.Source = source;
+        if (source == null)
+        {
+            _icon.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (!double.IsNaN(_leadingAvailableWidth))
+        {
+            SetLeadingAvailableWidth(_leadingAvailableWidth);
+        }
+    }
 
     /// <summary>覆盖层左缘在窗口内容内的偏移。</summary>
     public double Left => _root.Margin.Left;
@@ -254,19 +293,33 @@ internal sealed class WindowsTitleBar
     }
 
     /// <summary>
-    /// 设置标题文字的可用宽:尾部截断;宽度不足时整体隐藏(单行、不参与命中)。
+    /// 按标题栏左侧可用宽排图标与标题:空间不足先截断/隐藏标题文字,仍不足再隐藏图标(单行、不参与命中)。
     /// </summary>
-    /// <param name="maxWidth">标题文字可占的宽(不含前导间距)</param>
-    public void SetTitleMaxWidth(double maxWidth)
+    /// <param name="availableWidth">标题栏左缘到按钮组左缘的可用宽</param>
+    public void SetLeadingAvailableWidth(double availableWidth)
     {
-        if (maxWidth < WindowsLayout.TitleBarTitleMinWidth)
+        _leadingAvailableWidth = availableWidth;
+        var hasIcon = _icon.Source != null;
+        var minIconWidth = WindowsLayout.TitleBarIconLeftInset
+            + WindowsLayout.TitleBarIconSize
+            + WindowsLayout.TitleBarTrailingInset;
+        if (availableWidth < minIconWidth)
+        {
+            _icon.Visibility = Visibility.Collapsed;
+            _title.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _icon.Visibility = hasIcon ? Visibility.Visible : Visibility.Collapsed;
+        var titleMax = availableWidth - WindowsLayout.TitleBarTitleLeftInset - WindowsLayout.TitleBarTrailingInset;
+        if (titleMax < WindowsLayout.TitleBarTitleMinWidth)
         {
             _title.Visibility = Visibility.Collapsed;
             return;
         }
 
         _title.Visibility = Visibility.Visible;
-        _title.MaxWidth = maxWidth;
+        _title.MaxWidth = titleMax;
     }
 
     /// <summary>
@@ -318,6 +371,127 @@ internal sealed class WindowsTitleBar
     /// <param name="button">窗口按钮</param>
     /// <returns>字形码位;非本类创建的按钮返回空串</returns>
     public static string GlyphOf(Button button) => button.Content is FontIcon { Glyph: { } glyph } ? glyph : string.Empty;
+
+    /// <summary>
+    /// 从 <c>icon.ico</c> 取按当前 DPI 匹配的 PNG 帧:选宽高都不小于
+    /// <see cref="WindowsLayout.TitleBarIconSize"/> × <paramref name="scale"/> 的最小帧,没有更大的就取最大帧。
+    /// 文件缺失时返回 null;目录解析失败时回退到 <see cref="BitmapImage(Uri)"/>;仍不可用时记诊断并返回 null。
+    /// </summary>
+    /// <param name="icoPath">图标文件路径</param>
+    /// <param name="scale">当前栅格化比例</param>
+    /// <returns>可直接作为 <see cref="Image.Source"/> 的位图;不可用时为 null</returns>
+    public static BitmapImage? LoadAppIcon(string icoPath, double scale)
+    {
+        try
+        {
+            if (!File.Exists(icoPath))
+            {
+                NativeStartupLog.Write($"标题栏:缺少应用图标 {icoPath}");
+                return null;
+            }
+
+            var bytes = File.ReadAllBytes(icoPath);
+            var target = (int)Math.Ceiling(WindowsLayout.TitleBarIconSize * scale);
+            if (TrySelectPngFrame(bytes, target, out var png))
+            {
+                return CreatePngImage(png);
+            }
+
+            NativeStartupLog.Write($"标题栏:icon.ico 没有可用的 PNG 帧,回退整文件加载({icoPath})");
+            return new BitmapImage(new Uri(icoPath));
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail($"标题栏:加载应用图标失败({icoPath})", ex);
+            return null;
+        }
+    }
+
+    /// <summary>解析 ICO 目录并挑出一帧 PNG 数据。</summary>
+    /// <param name="bytes">ICO 文件内容</param>
+    /// <param name="targetEdge">目标边长(物理像素)</param>
+    /// <param name="png">选中的 PNG 帧</param>
+    /// <returns>找到合法 PNG 帧时返回 true</returns>
+    private static bool TrySelectPngFrame(byte[] bytes, int targetEdge, out byte[] png)
+    {
+        png = Array.Empty<byte>();
+        if (bytes.Length < 6 || bytes[0] != 0 || bytes[1] != 0 || bytes[2] != 1 || bytes[3] != 0)
+        {
+            return false;
+        }
+
+        var count = BitConverter.ToUInt16(bytes, 4);
+        var bestIndex = -1;
+        var bestEdge = int.MaxValue;
+        var largestIndex = -1;
+        var largestEdge = -1;
+        for (var index = 0; index < count; index++)
+        {
+            var entry = 6 + index * 16;
+            if (entry + 16 > bytes.Length)
+            {
+                break;
+            }
+
+            var width = bytes[entry] == 0 ? 256 : bytes[entry];
+            var height = bytes[entry + 1] == 0 ? 256 : bytes[entry + 1];
+            var size = BitConverter.ToInt32(bytes, entry + 8);
+            var offset = BitConverter.ToInt32(bytes, entry + 12);
+            if (size < 4 || offset < 0 || offset + size > bytes.Length)
+            {
+                continue;
+            }
+
+            if (bytes[offset] != 0x89 || bytes[offset + 1] != 0x50
+                || bytes[offset + 2] != 0x4E || bytes[offset + 3] != 0x47)
+            {
+                continue;
+            }
+
+            var edge = Math.Min(width, height);
+            if (edge >= targetEdge && edge < bestEdge)
+            {
+                bestEdge = edge;
+                bestIndex = index;
+            }
+
+            if (edge > largestEdge)
+            {
+                largestEdge = edge;
+                largestIndex = index;
+            }
+        }
+
+        var selected = bestIndex >= 0 ? bestIndex : largestIndex;
+        if (selected < 0)
+        {
+            return false;
+        }
+
+        var selectedEntry = 6 + selected * 16;
+        var selectedSize = BitConverter.ToInt32(bytes, selectedEntry + 8);
+        var selectedOffset = BitConverter.ToInt32(bytes, selectedEntry + 12);
+        png = new byte[selectedSize];
+        Array.Copy(bytes, selectedOffset, png, 0, selectedSize);
+        return true;
+    }
+
+    /// <summary>把 PNG 帧写进内存流并建位图(不经过文件缓存,按当前 DPI 帧直接解码)。</summary>
+    /// <param name="png">PNG 字节</param>
+    /// <returns>位图</returns>
+    private static BitmapImage CreatePngImage(byte[] png)
+    {
+        var stream = new InMemoryRandomAccessStream();
+        var writer = new DataWriter(stream);
+        writer.WriteBytes(png);
+        writer.StoreAsync().AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
+        writer.DetachStream();
+        writer.Dispose();
+        stream.Seek(0);
+        var image = new BitmapImage();
+        image.SetSource(stream);
+        return image;
+    }
 
     /// <summary>按字形与文案更新按钮的显示、悬停提示与读屏名(保持 Button 实例与焦点不变)。</summary>
     /// <param name="button">窗口按钮</param>

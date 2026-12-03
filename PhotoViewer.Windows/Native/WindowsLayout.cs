@@ -219,8 +219,20 @@ internal static class WindowsLayout
     /// <summary>自绘窗口按钮的 Segoe Fluent Icons 字形字号。</summary>
     public const double TitleBarButtonGlyphSize = DesignTokens.ShellTitlebarButtonGlyphSize;
 
-    /// <summary>标题文字距标题栏左缘;行布局同样用它作为标题文字到筛选挖空的尾部间距。</summary>
-    public const double TitleBarTitleInset = DesignTokens.ShellTitlebarTitleLeftInset;
+    /// <summary>标题栏应用图标边长(取自 <c>icon.ico</c> 按当前 DPI 匹配的 PNG 帧)。</summary>
+    public const double TitleBarIconSize = 16;
+
+    /// <summary>标题栏应用图标距左缘;与列布局筛选胶囊、胶片卡片左缘对齐。</summary>
+    public const double TitleBarIconLeftInset = DesignTokens.FilterMargin;
+
+    /// <summary>标题栏应用图标与标题文字之间的间距。</summary>
+    public const double TitleBarIconTextGap = 8;
+
+    /// <summary>标题文字距标题栏左缘(图标前导 + 图标 + 间距)。</summary>
+    public const double TitleBarTitleLeftInset = TitleBarIconLeftInset + TitleBarIconSize + TitleBarIconTextGap;
+
+    /// <summary>标题文字距窗口按钮组的尾部留白;与列布局筛选胶囊右缘对齐。</summary>
+    public const double TitleBarTrailingInset = TitleBarIconLeftInset;
 
     /// <summary>标题文字可用宽低于该值就整体隐藏(尾部截断已无可读内容)。</summary>
     public const double TitleBarTitleMinWidth = 60;

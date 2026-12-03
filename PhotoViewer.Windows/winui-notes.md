@@ -4,15 +4,16 @@ Windows 壳长期有效的 WinUI 3 框架事实与工程陷阱。设计规则与
 
 ## 窗口与标题栏
 
-- `ExtendsContentIntoTitleBar` 保持 `false`；普通窗口用 `SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false)` 保留系统边框、缩放边缘与圆角，全屏用 `(false, false)` 加最大化。
+- `ExtendsContentIntoTitleBar` 保持 `false`；普通窗口用 `SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false)` 保留系统边框、缩放边缘与圆角，全屏用 `(false, false)` 加最大化；最大化态进入全屏先 `Restore()` 再无边框最大化，内容区完整覆盖屏幕（无边框最大化的外框保留一圈不可见缩放边，窗口矩形比屏幕大）。
 - 标题栏（SHELL-02）默认浮在内容之上；行布局筛选组与窗口按钮相交时，`LayoutShell` 从安全区顶边让出 `shell.titlebar.height`，标题栏转为文件栏上方的全宽常驻栏。
-- caption 拖动区用 `SetRegionRects(NonClientRegionKind.Caption, …)` 按物理像素登记，随标题栏可见性更新；隐藏态登记一条零面积矩形，清空区域会让 WinAppSDK 退回默认的整幅 caption 带。
-- 指针进入 caption 后转为非客户区，XAML 会报 `PointerExited`；显隐判定同时消费 XAML 指针事件与 `InputNonClientPointerSource` 的非客户区事件，离开时用 `GetCursorPos` 加 `ScreenToClient` 复核真实光标。
+- caption 拖动区用 `SetRegionRects(NonClientRegionKind.Caption, …)` 按物理像素登记，随标题栏可见性与布局更新；标题栏显示时（含全屏悬停）按布局登记 caption 拖动区，行布局挖空筛选控件；隐藏态登记一条零面积矩形，清空区域会让 WinAppSDK 退回默认的整幅 caption 带。
+- 指针进入 caption 后转为非客户区，XAML 会报 `PointerExited`；显隐判定同时消费 XAML 指针事件与 `InputNonClientPointerSource` 的非客户区事件，离开时用 `GetCursorPos` 加 `ScreenToClient` 复核真实光标。窗口失焦瞬间清空悬停态收起标题栏；失焦窗口仍可被顶边热区唤出悬停标题栏，移出窗口后收起，窄宽度常驻栏在失焦后继续可见。
+- 标题栏左侧与列布局文件栏顶部共用 `icon.ico` 按 `RasterizationScale` 匹配的 PNG 帧（`WindowsTitleBar.LoadAppIcon`，无合适帧时取最大帧）；列布局标题栏收起时文件栏顶部常态显示同一图标与文件夹名，标题栏出现时该静态层先隐藏再合成背板，避免取样树把重影糊进标题栏。
 - `WindowsTitleBarBackdrop` 捕获标题栏之外的内容树，用 Win2D 高斯模糊与灰度层合成材质。`CompositionVisualSurface` 不取样交换链，照片层由 `WindowsPhotoView.TitleBarSource` 在呈现前把顶部 F16 条带拷进同一 D3D11 设备的绘制表面。
 - 图形设备或效果不可用时回退到交换链内的标题栏区段；材质放在内容树内，窗口化 `Popup` 加 `SystemBackdrop` 会盖住 DWM 描边与圆角。
 - 窗口按钮固定为全屏、最小化、最大化、关闭，尺寸取 `shell.titlebar.button.width` × `shell.titlebar.height`，字形取 `WindowsIcons`；最大化与还原、全屏与退出全屏的字形、提示、读屏名随窗口态同步。
 - 窗口标题由一个方法同时写 `Window.Title` 与标题栏文字，产品名由 `WindowsProductInfo.DisplayName` 给出。
-- 全屏标志与 `OverlappedPresenter` 状态双向同步；退出全屏先落标志再改 presenter，避免 `Changed` 递归。
+- 全屏标志与 `OverlappedPresenter` 状态双向同步；退出全屏先落标志再改 presenter，转换期间用过渡标志挡住 `Changed` 递归。全屏悬停标题栏照常登记 caption 拖动区，拖动会退出全屏并进入非最大化窗口。
 - 独立设置/工具窗口在 `Activate()` 前按目标 DPI 定尺寸，文件选择器绑定自身 HWND。
 
 ## 布局与控件

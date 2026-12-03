@@ -63,6 +63,9 @@ internal sealed partial class WindowsMainWindow : Window
 
     private readonly Grid _root;
     private readonly Grid _filePane;
+    private readonly Grid _fileHeader;
+    private readonly Image _fileHeaderIcon;
+    private readonly TextBlock _fileHeaderTitle;
     private readonly Border _fileDivider;
     private readonly Border _toolHitArea;
     private readonly Border _controlDivider;
@@ -110,7 +113,9 @@ internal sealed partial class WindowsMainWindow : Window
     private bool _isRowLayout = true;
     private bool _sized;
     private bool _isFullScreen;
+    private bool _transitioningFullScreen;
     private bool _isTitleBarPersistent;
+    private double _appIconScale = double.NaN;
     private bool _layingOut;
     private bool _shellLayoutPending;
     private Rect _fitArea;
@@ -338,6 +343,7 @@ internal sealed partial class WindowsMainWindow : Window
                 UpdateDetailHighlight();
             });
 
+        (_fileHeader, _fileHeaderIcon, _fileHeaderTitle) = BuildFileHeader();
         _filePane = BuildFilePane();
         _fileDivider = CreateDivider();
         _controlDivider = CreateDivider();
@@ -374,6 +380,8 @@ internal sealed partial class WindowsMainWindow : Window
         _root.Children.Add(_titleBarMaterialHost);
         _root.Children.Add(_titleBar.Root);
         Content = _root;
+        // 首帧就带图标:此后由 OnRootLoaded / XamlRoot 变化按实际 DPI 重载。
+        UpdateAppIconImages(1.0);
 
         _root.Loaded += OnRootLoaded;
         _root.SizeChanged += OnRootSizeChanged;
@@ -608,11 +616,103 @@ internal sealed partial class WindowsMainWindow : Window
         PlaceAbsolute(_filmstrip);
         pane.Children.Add(_filterBar);
         pane.Children.Add(_filmstrip);
+        pane.Children.Add(_fileHeader);
 #if PHOTOVIEWER_DINO
         PlaceAbsolute(_similarity);
         pane.Children.Add(_similarity);
 #endif
         return pane;
+    }
+
+    /// <summary>
+    /// 列布局文件栏顶部的常态静态层(SHELL-02):筛选条上方 0..32 带显示应用图标与当前文件夹名,
+    /// 标题栏出现时隐藏并由标题栏在同一坐标绘制图标与完整标题;纯展示,不参与命中。
+    /// </summary>
+    /// <returns>静态层容器、图标与文件夹名文本。</returns>
+    private static (Grid Header, Image Icon, TextBlock Title) BuildFileHeader()
+    {
+        var icon = new Image
+        {
+            Width = WindowsLayout.TitleBarIconSize,
+            Height = WindowsLayout.TitleBarIconSize,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(WindowsLayout.TitleBarIconLeftInset, 0, 0, 0),
+            Stretch = Stretch.Uniform,
+            IsHitTestVisible = false,
+        };
+        var title = new TextBlock
+        {
+            Text = AppTitle,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(WindowsLayout.TitleBarTitleLeftInset, 0, WindowsLayout.TitleBarTrailingInset, 0),
+            MaxWidth = MainScreenLayout.FileBarContentWidth
+                - WindowsLayout.TitleBarTitleLeftInset - WindowsLayout.TitleBarTrailingInset,
+            IsHitTestVisible = false,
+        };
+        if (Application.Current.Resources.TryGetValue("CaptionTextBlockStyle", out var value) && value is Style style)
+        {
+            title.Style = style;
+        }
+
+        var header = new Grid
+        {
+            Width = MainScreenLayout.FileBarContentWidth,
+            Height = WindowsLayout.TitleBarHeight,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        header.Children.Add(icon);
+        header.Children.Add(title);
+        return (header, icon, title);
+    }
+
+    /// <summary>列布局文件栏顶部静态层显隐:只在列布局、文件栏可见且标题栏收起时显示。</summary>
+    private void UpdateFileHeaderVisibility()
+    {
+        bool show = !_isRowLayout && _main.IsThumbnailViewVisible && !_titleBar.IsVisible;
+        _fileHeader.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>静态层文案:当前文件夹名,空时取当前文件名,再空取应用名;无当前文件时取应用名。</summary>
+    /// <returns>文件夹名或应用名。</returns>
+    private string BuildFileHeaderTitle()
+    {
+        if (_main.CurrentFile == null)
+        {
+            return AppTitle;
+        }
+
+        var folder = _main.FolderVM.FolderName?.Trim();
+        if (!string.IsNullOrEmpty(folder))
+        {
+            return folder;
+        }
+
+        var name = _main.CurrentFile.Name?.Trim();
+        return string.IsNullOrEmpty(name) ? AppTitle : name;
+    }
+
+    /// <summary>按当前 DPI 从 icon.ico 重载标题栏与文件栏顶部静态层的应用图标;比例未变时不重复加载。</summary>
+    /// <param name="scale">目标栅格化比例;null 表示取当前 XamlRoot。</param>
+    private void UpdateAppIconImages(double? scale = null)
+    {
+        var target = scale ?? _root.XamlRoot?.RasterizationScale ?? 1.0;
+        if (!double.IsNaN(_appIconScale) && Math.Abs(_appIconScale - target) < 0.01)
+        {
+            return;
+        }
+
+        _appIconScale = target;
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, WindowIconFileName);
+        var source = WindowsTitleBar.LoadAppIcon(path, target);
+        _titleBar.SetIconSource(source);
+        _fileHeaderIcon.Source = source;
     }
 
     /// <summary>栏位分隔线(SHELL-01/SHELL-12):1 点 <c>color.divider</c>,不参与命中。</summary>
@@ -825,10 +925,26 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
-        // 全屏 = 去掉边框与标题栏后最大化(OverlappedPresenter 没有独立的全屏 API)
-        presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
-        presenter.Maximize();
-        _isFullScreen = true;
+        // 全屏 = 去掉边框与标题栏后最大化(OverlappedPresenter 没有独立的全屏 API)。
+        // 最大化态先还原再改无边框并重新最大化:带边框最大化留下的是按边框补偿过的窗口矩形,
+        // 在最大化态直接改样式会让外框继续带这份溢出边。
+        _transitioningFullScreen = true;
+        try
+        {
+            if (presenter.State == OverlappedPresenterState.Maximized)
+            {
+                presenter.Restore();
+            }
+
+            presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
+            presenter.Maximize();
+            _isFullScreen = true;
+        }
+        finally
+        {
+            _transitioningFullScreen = false;
+        }
+
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
@@ -838,10 +954,19 @@ internal sealed partial class WindowsMainWindow : Window
     private void ExitFullScreen(OverlappedPresenter presenter)
     {
         // 先落标志再动窗口:SetBorderAndTitleBar/Restore 会同步触发 AppWindow.Changed,
-        // 标志还停在"全屏"时同步逻辑会重复设置边框。
-        _isFullScreen = false;
-        presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
-        presenter.Restore();
+        // 转换期间由 _transitioningFullScreen 挡住重复同步。
+        _transitioningFullScreen = true;
+        try
+        {
+            _isFullScreen = false;
+            presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
+            presenter.Restore();
+        }
+        finally
+        {
+            _transitioningFullScreen = false;
+        }
+
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
@@ -862,6 +987,11 @@ internal sealed partial class WindowsMainWindow : Window
 
     private void SyncFullScreenWithPresenter()
     {
+        if (_transitioningFullScreen)
+        {
+            return;
+        }
+
         if (!_isFullScreen || AppWindow.Presenter is not OverlappedPresenter presenter)
         {
             return;
@@ -938,6 +1068,7 @@ internal sealed partial class WindowsMainWindow : Window
 
         _root.Focus(FocusState.Programmatic);
         ApplyWindowIcon();
+        UpdateAppIconImages();
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
@@ -955,10 +1086,14 @@ internal sealed partial class WindowsMainWindow : Window
     /// <param name="e">尺寸变化参数</param>
     private void OnPhotoSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBarChrome();
 
-    /// <summary>跨屏栅格化比例变化时重算物理拖动区,即使逻辑窗口尺寸不变。</summary>
+    /// <summary>跨屏栅格化比例变化时重载图标并重算物理拖动区,即使逻辑窗口尺寸不变。</summary>
     /// <param name="sender">当前 XAML 根</param>
     /// <param name="args">根布局变化参数</param>
-    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => UpdateTitleBarChrome();
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        UpdateAppIconImages();
+        UpdateTitleBarChrome();
+    }
 
     /// <summary>筛选条完成换向布局后重算筛选挖空与标题可用宽,避免使用布局前的旧尺寸。</summary>
     /// <param name="sender">筛选条</param>
@@ -1176,6 +1311,7 @@ internal sealed partial class WindowsMainWindow : Window
             _layingOut = false;
         }
 
+        UpdateFileHeaderVisibility();
         UpdateTitleBarChrome();
     }
 
@@ -1256,6 +1392,8 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         _windowActive = false;
+        _pointerInside = false;
+        _pointerY = double.NaN;
         _nonClientHover = false;
         _moveSizeActive = false;
         RefreshTitleBarVisibility();
@@ -1281,16 +1419,17 @@ internal sealed partial class WindowsMainWindow : Window
     }
 
     /// <summary>
-    /// 指针离开根元素:去往 caption 非客户区(位置仍在内容区内)不算离开窗口,
-    /// 真正移出窗口才收起标题栏;位置落在热区内时保持显示。
+    /// 指针离开根元素:去往本窗口 caption 非客户区(位置仍在内容区内且顶层命中仍为本窗口)不算离开窗口,
+    /// 真正移出窗口或滑入上方遮挡窗口才收起标题栏;位置落在热区内时保持显示。
     /// </summary>
     /// <param name="sender">根元素</param>
     /// <param name="e">指针事件参数</param>
     private void OnRootPointerExited(object sender, PointerRoutedEventArgs e)
     {
         var position = e.GetCurrentPoint(_root).Position;
-        _pointerInside = position.X >= 0 && position.Y >= 0
+        var inBounds = position.X >= 0 && position.Y >= 0
             && position.X <= _root.ActualWidth && position.Y <= _root.ActualHeight;
+        _pointerInside = inBounds && IsCursorOverThisWindow();
         if (_pointerInside)
         {
             _pointerY = position.Y;
@@ -1427,12 +1566,14 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>
     /// 用系统光标位置补正指针状态:指针在非客户区时 XAML 不再报移动,
-    /// 只有光标位置能判定"仍在窗口内 / 已移出窗口"。
+    /// 结合顶层窗口命中与客户区坐标判定"仍在窗口内 / 已移出窗口或被其他窗口遮挡"。
     /// </summary>
     private void SyncPointerFromCursor()
     {
         var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
-        if (hwnd == IntPtr.Zero || !GetCursorPos(out var point) || !ScreenToClient(hwnd, ref point))
+        if (hwnd == IntPtr.Zero || !GetCursorPos(out var point)
+            || !IsPointOverThisWindow(hwnd, point)
+            || !ScreenToClient(hwnd, ref point))
         {
             _pointerInside = false;
             return;
@@ -1444,8 +1585,27 @@ internal sealed partial class WindowsMainWindow : Window
         _pointerInside = x >= 0 && _pointerY >= 0 && x <= _root.ActualWidth && _pointerY <= _root.ActualHeight;
     }
 
+    private bool IsCursorOverThisWindow()
+    {
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        return hwnd != IntPtr.Zero && GetCursorPos(out var point) && IsPointOverThisWindow(hwnd, point);
+    }
+
+    private static bool IsPointOverThisWindow(IntPtr hwnd, NativePoint screenPoint)
+    {
+        var hit = WindowFromPoint(screenPoint);
+        if (hit == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var root = GetAncestor(hit, GaRoot);
+        return root == hwnd || hit == hwnd;
+    }
+
     /// <summary>
     /// 标题栏显隐(SHELL-02):窄宽度常驻栏始终可见;其余形态由顶边热区、非客户区悬停与拖动循环驱动,
+    /// 失焦不冻结该判定(失焦瞬间由 <see cref="HandleWindowDeactivated"/> 清空悬停态收起标题栏),
     /// 不播放过渡动画。显隐不变时只做一次比较(指针移动是热路径)。
     /// </summary>
     private void RefreshTitleBarVisibility()
@@ -1455,15 +1615,17 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
-        var visible = (_isTitleBarPersistent && !_isFullScreen) || (_windowActive
-            && (_moveSizeActive || _nonClientHover
-                || (_pointerInside && _pointerY <= WindowsLayout.TitleBarHotZoneHeight)));
+        var visible = (_isTitleBarPersistent && !_isFullScreen)
+            || _moveSizeActive || _nonClientHover
+            || (_pointerInside && _pointerY <= WindowsLayout.TitleBarHotZoneHeight);
         if (_titleBar.IsVisible == visible)
         {
             return;
         }
 
         _titleBar.SetVisible(visible);
+        // 先收起静态层再刷新背板:取样树捕获内容时必须已经看不到它,不能把重影糊进标题栏。
+        UpdateFileHeaderVisibility();
         UpdateTitleBarChrome();
     }
 
@@ -1473,6 +1635,19 @@ internal sealed partial class WindowsMainWindow : Window
     internal void SimulateTitleBarPointerForAcceptance(bool inside, double y)
     {
         _windowActive = true;
+        _moveSizeActive = false;
+        _nonClientHover = false;
+        _pointerInside = inside;
+        _pointerY = y;
+        RefreshTitleBarVisibility();
+    }
+
+    /// <summary>验收:失焦态下按指针位置驱动显隐,保持 <see cref="_windowActive"/> 为 false。</summary>
+    /// <param name="inside">指针是否在窗口内</param>
+    /// <param name="y">指针在内容坐标内的 Y</param>
+    internal void SimulateTitleBarPointerWhileInactiveForAcceptance(bool inside, double y)
+    {
+        _windowActive = false;
         _moveSizeActive = false;
         _nonClientHover = false;
         _pointerInside = inside;
@@ -1499,6 +1674,7 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
+        UpdateFileHeaderVisibility();
         var fileBarVisible = _main.IsThumbnailViewVisible;
         var persistent = _isTitleBarPersistent;
         var left = 0.0;
@@ -1519,8 +1695,7 @@ internal sealed partial class WindowsMainWindow : Window
             titleRightEdge = _filterBar.GetInteractiveBounds(_root).X;
         }
 
-        _titleBar.SetTitleMaxWidth(
-            titleRightEdge - left - WindowsLayout.TitleBarTitleInset * 2);
+        _titleBar.SetLeadingAvailableWidth(titleRightEdge - left);
         UpdateCaptionRegions();
     }
 
@@ -1602,8 +1777,8 @@ internal sealed partial class WindowsMainWindow : Window
     }
 
     /// <summary>
-    /// 拖动区(SHELL-02):只在标题栏可见且非全屏时登记 caption 非客户区,
-    /// 排除窗口按钮与行布局的筛选挖空;隐藏或全屏时登记零面积区域,顶部不拦截点击与双击。
+    /// 拖动区(SHELL-02):标题栏可见时(含全屏悬停)按布局登记 caption 非客户区,
+    /// 排除窗口按钮与行布局的筛选挖空;标题栏隐藏时登记零面积区域,顶部不拦截点击与双击。
     /// </summary>
     private void UpdateCaptionRegions()
     {
@@ -1631,16 +1806,16 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>
     /// 无拖动区时登记的零面积矩形:WinAppSDK 清空 caption 区域后会退回系统默认的整幅宽 caption 带
-    /// (顶部又变成可拖动),因此隐藏与全屏态显式登记一条零面积 caption —— 命中面积为零,点击落回内容。
+    /// (顶部又变成可拖动),因此标题栏隐藏时显式登记一条零面积 caption —— 命中面积为零,点击落回内容。
     /// </summary>
     private static readonly RectInt32[] NoCaptionRects = { new(0, 0, 0, 0) };
 
     /// <summary>按当前布局算出 caption 区域的物理像素矩形。</summary>
     /// <param name="scale">物理倍率</param>
-    /// <returns>矩形集合;隐藏或全屏时为零面积矩形</returns>
+    /// <returns>矩形集合;标题栏隐藏时为零面积矩形</returns>
     private RectInt32[] BuildCaptionRects(double scale)
     {
-        if (!_titleBar.IsVisible || _isFullScreen || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
+        if (!_titleBar.IsVisible || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
         {
             return NoCaptionRects;
         }
@@ -1734,6 +1909,22 @@ internal sealed partial class WindowsMainWindow : Window
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ScreenToClient(IntPtr hwnd, ref NativePoint point);
 
+    /// <summary>取包含指定屏幕坐标的窗口句柄(用于排除被其他窗口遮挡的情况)。</summary>
+    /// <param name="point">屏幕物理像素坐标</param>
+    /// <returns>命中的窗口句柄</returns>
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(NativePoint point);
+
+    /// <summary>取窗口祖先(GA_ROOT = 2)。</summary>
+    private const uint GaRoot = 2;
+
+    /// <summary>取指定窗口的祖先窗口句柄。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="gaFlags">祖先类型</param>
+    /// <returns>祖先窗口句柄</returns>
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
     /// <summary>当前照片或布局变化:换图、换向、刷新提示与窗口标题。</summary>
     private void OnMainChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -1786,6 +1977,7 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         _titleBar.SetTitle(_windowTitle);
+        _fileHeaderTitle.Text = BuildFileHeaderTitle();
     }
 
     /// <summary>按当前目录与当前文件拼窗口标题。</summary>
