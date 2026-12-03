@@ -236,6 +236,7 @@ internal sealed partial class WindowsMainWindow
             await RunRatingConflictChecksAsync(checks);
             await RunSettingsDiagnosticChecksAsync(checks);
             await RunFilterBarChecksAsync(checks);
+            RunGlassSurfaceChecks(checks);
             await RunAnalysisPreviewPointerChecksAsync(checks);
             await RunWindowStateChecksAsync(checks);
             await RunTitleBarChromeChecksAsync(checks);
@@ -3550,23 +3551,27 @@ internal sealed partial class WindowsMainWindow
 
             // FILTER-04/08：单胶囊左侧条件 / 张数、右侧保留下拉尖；行布局为单行，列布局为双行。
             var capsuleGrid = (Grid)_filterBar.CapsuleEntry.Content;
-            var capsuleBody = capsuleGrid.Children.OfType<Grid>().Single();
+            var capsuleBody = (Grid)capsuleGrid.Children[0];
             var capsuleLabel = capsuleBody.Children.OfType<TextBlock>().ElementAt(0);
             var capsuleCount = capsuleBody.Children.OfType<TextBlock>().ElementAt(1);
             var chevron = _filterBar.CapsuleChevron;
+            var chevronSlot = _filterBar.CapsuleChevronSlot;
             RequireSmoke(capsuleGrid.ColumnDefinitions.Count == 2
                 && capsuleGrid.ColumnDefinitions[0].Width.IsStar
                 && capsuleGrid.ColumnDefinitions[0].Width.Value == 1
                 && capsuleGrid.ColumnDefinitions[1].Width.IsAuto
                 && capsuleGrid.Children.Count == 2
                 && ReferenceEquals(capsuleGrid.Children[0], capsuleBody)
-                && ReferenceEquals(capsuleGrid.Children[1], chevron),
+                && ReferenceEquals(capsuleGrid.Children[1], chevronSlot)
+                && ReferenceEquals(chevronSlot.Children.OfType<FontIcon>().Single(), chevron),
                 "单胶囊内容不是左侧正文 + 右侧下拉尖两列布局");
             RequireSmoke(Math.Abs(capsuleGrid.Margin.Left
-                    - (DesignTokens.DropdownPaddingLeft - WindowsFilterBar.StatePillInset)) < 0.001
+                    - (DesignTokens.DropdownPaddingLeft - 1)) < 0.001
                 && Math.Abs(capsuleGrid.Margin.Right
-                    - (DesignTokens.DropdownChevronRightInset - WindowsFilterBar.StatePillInset)) < 0.001,
-                "单胶囊水平内边距未按状态层内缩折算");
+                    - (DesignTokens.DropdownChevronRightInset - 1)) < 0.001
+                && _filterBar.CapsuleEntry.Margin == new Thickness(0)
+                && _filterBar.CapsuleEntry.BorderThickness == new Thickness(1),
+                "单胶囊水平内边距未按 1 点描边折算或入口未撑满完整胶囊");
             RequireSmoke(capsuleBody.Children.Count == 2
                 && capsuleBody.VerticalAlignment == VerticalAlignment.Center
                 && capsuleLabel.Text == filter.RatingFilterLabel
@@ -3608,15 +3613,58 @@ internal sealed partial class WindowsMainWindow
                 && chevron.Glyph == IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown)
                 && chevron.FontFamily.Source == WindowsIcons.FontFamilyForGlyph(chevron.Glyph)
                 && chevron.FontSize == DesignTokens.DropdownChevronSize
+                && chevron.HorizontalAlignment == HorizontalAlignment.Center
                 && chevron.VerticalAlignment == VerticalAlignment.Center
-                && Grid.GetColumn(chevron) == 1
-                && Math.Abs(chevron.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
-                "单胶囊右侧不是 common.chevronDown 下拉尖");
+                && Math.Abs(chevron.Margin.Left + 2) < 0.001
+                && Math.Abs(chevronSlot.Width - DesignTokens.DropdownChevronSize) < 0.001
+                && Math.Abs(chevronSlot.Height - DesignTokens.DropdownChevronSize) < 0.001
+                && chevronSlot.VerticalAlignment == VerticalAlignment.Center
+                && Grid.GetColumn(chevronSlot) == 1
+                && Math.Abs(chevronSlot.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
+                "单胶囊右侧不是 9×9 布局槽内的 common.chevronDown 下拉尖");
             RequireSmoke(chevron.Foreground is SolidColorBrush chevronBrush
                 && chevronBrush.Color == WindowsLayout.Token(DesignTokens.ColorDropdownChevron),
                 "下拉尖未使用 dropdown.chevron 色彩");
             RequireSmoke(_filterBar.CapsuleRatingLabel == filter.RatingFilterLabel,
                 $"单按钮左侧不是当前筛选条件: {_filterBar.CapsuleRatingLabel}");
+
+#if PHOTOVIEWER_DINO
+            // FILTER-06 / TOOLBAR-10：相似聚类开关与玻璃胶囊同套外观，水平内边距取 filter.toggle.paddingX。
+            var similarityToggle = _filterBar.SimilarityToggle;
+            RequireSmoke(Math.Abs(similarityToggle.Padding.Left - DesignTokens.FilterTogglePaddingX) < 0.001
+                && Math.Abs(similarityToggle.Padding.Right - DesignTokens.FilterTogglePaddingX) < 0.001
+                && similarityToggle.BorderThickness == new Thickness(1),
+                $"相似聚类开关水平内边距不是 filter.toggle.paddingX: {similarityToggle.Padding}");
+            var checkedFill = similarityToggle.Resources["ToggleButtonBackgroundChecked"] as SolidColorBrush;
+            var checkedHoverFill =
+                similarityToggle.Resources["ToggleButtonBackgroundCheckedPointerOver"] as SolidColorBrush;
+            var checkedPressedFill =
+                similarityToggle.Resources["ToggleButtonBackgroundCheckedPressed"] as SolidColorBrush;
+            var checkedRing = similarityToggle.Resources["ToggleButtonBorderBrushChecked"] as LinearGradientBrush;
+            var checkedHoverRing =
+                similarityToggle.Resources["ToggleButtonBorderBrushCheckedPointerOver"] as LinearGradientBrush;
+            var checkedPressedRing =
+                similarityToggle.Resources["ToggleButtonBorderBrushCheckedPressed"] as LinearGradientBrush;
+            RequireSmoke(checkedFill?.Color == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
+                && checkedHoverFill?.Color
+                    == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)
+                && checkedPressedFill?.Color
+                    == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)
+                && checkedRing is not null
+                && checkedRing.GradientStops[0].Color
+                    == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBorder)
+                && checkedRing.GradientStops[1].Color
+                    == WindowsLayout.Token(DesignTokens.ColorGlassBorderShadow)
+                && checkedHoverRing is not null
+                && checkedHoverRing.GradientStops[0].Color
+                    == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBorder)
+                && checkedPressedRing is not null
+                && checkedPressedRing.GradientStops[0].Color
+                    == WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBorder)
+                && checkedPressedRing.GradientStops[0].Color.A > 0,
+                "相似聚类开关勾选态未取 color.filter.toggle.checked.* 填充与描边");
+            checks.Add("PASS FILTER-06/TOOLBAR-10: the AI similarity toggle keeps filter.toggle.paddingX on both sides, a 1-DIP glass ring, and checked fill/ring from color.filter.toggle.checked.* with brightening hover and pressed states");
+#endif
 
             // FILTER-04/08：行布局三枚按钮均为单行，右侧带下拉箭头；星级按钮左条件、右张数。
             foreach (var segmentEntry in new[]
@@ -3627,24 +3675,33 @@ internal sealed partial class WindowsMainWindow
             })
             {
                 var grid = (Grid)segmentEntry.Content;
-                var entryChevron = grid.Children.OfType<FontIcon>().Single();
+                var entrySlot = grid.Children.OfType<Grid>().Single();
+                var entryChevron = entrySlot.Children.OfType<FontIcon>().Single();
                 RequireSmoke(Math.Abs(segmentEntry.CornerRadius.TopLeft - WideFilterLayout.RowHeight / 2) < 0.001
                     && segmentEntry.BorderThickness.Top > 0
                     && entryChevron.Glyph == WindowsIcons.ChevronDownGlyph
-                    && Grid.GetColumn(entryChevron) == grid.ColumnDefinitions.Count - 1
-                    && Math.Abs(entryChevron.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
-                    $"行布局按钮不是 28 高胶囊且带 common.chevronDown: {segmentEntry.Name}");
+                    && Grid.GetColumn(entrySlot) == grid.ColumnDefinitions.Count - 1
+                    && Math.Abs(entrySlot.Width - DesignTokens.DropdownChevronSize) < 0.001
+                    && Math.Abs(entrySlot.Height - DesignTokens.DropdownChevronSize) < 0.001
+                    && Math.Abs(entrySlot.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
+                    $"行布局按钮不是 28 高胶囊且带 9×9 common.chevronDown 布局槽: {segmentEntry.Name}");
             }
+            RequireSmoke(natural.Sort >= DesignTokens.FilterSegmentMinWidth - 0.001
+                && natural.Order >= DesignTokens.FilterSegmentMinWidth - 0.001,
+                $"排序与方向分段窄于 filter.segment.minWidth: {natural.Sort}/{natural.Order}");
             var ratingGrid = (Grid)_filterBar.SegmentRatingEntry.Content;
             var ratingLabel = ratingGrid.Children.OfType<TextBlock>().ElementAt(0);
             var ratingCount = ratingGrid.Children.OfType<TextBlock>().ElementAt(1);
-            var ratingChevron = ratingGrid.Children.OfType<FontIcon>().Single();
+            var ratingChevronSlot = ratingGrid.Children.OfType<Grid>().Single();
+            var ratingChevron = ratingChevronSlot.Children.OfType<FontIcon>().Single();
             RequireSmoke(ratingGrid.ColumnDefinitions.Count == 3
                 && ratingGrid.RowDefinitions.Count == 0
                 && ratingGrid.Children.Count == 3
                 && Grid.GetColumn(ratingLabel) == 0
                 && Grid.GetColumn(ratingCount) == 1
-                && Grid.GetColumn(ratingChevron) == 2
+                && Grid.GetColumn(ratingChevronSlot) == 2
+                && Math.Abs(ratingChevronSlot.Width - DesignTokens.DropdownChevronSize) < 0.001
+                && Math.Abs(ratingChevronSlot.Height - DesignTokens.DropdownChevronSize) < 0.001
                 && ratingLabel.Text == filter.RatingFilterLabel
                 && ratingLabel.TextAlignment == TextAlignment.Left
                 && ratingCount.Text == expectedCount
@@ -3652,7 +3709,7 @@ internal sealed partial class WindowsMainWindow
                 && ratingCount.TextAlignment == TextAlignment.Right
                 && ratingCount.TextTrimming == TextTrimming.None
                 && Math.Abs(ratingCount.Margin.Left - DesignTokens.FilterCountSpacing) < 0.001,
-                "顶栏星级按钮不是单行左条件、右张数与下拉箭头");
+                "顶栏星级按钮不是单行左条件、右张数与 9×9 下拉箭头布局槽");
 
             // 菜单结构：星级段为快捷区 + 分隔线 + 多选区；单胶囊依次内联排序、方向、星级两组。
             var segmentRatingMenu = _filterBar.SegmentRatingMenu;
@@ -3790,6 +3847,13 @@ internal sealed partial class WindowsMainWindow
                 RequireSmoke(!quick[allQuickIndex].IsChecked && multi[eq2Index].IsChecked,
                     "菜单重开未按共享状态校正星级勾选");
                 CheckRatingMenuCounts(filter);
+                var expandedFill = WindowsControlStyles.CompositeOver(
+                    WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+                RequireSmoke(entry.Background is SolidColorBrush expandedBody
+                    && expandedBody.Color == expandedFill
+                    && entry.Resources["ButtonBackgroundPointerOver"] is SolidColorBrush expandedHover
+                    && expandedHover.Color == expandedFill,
+                    "筛选菜单展开期间入口未保持按下态");
             }
             finally
             {
@@ -3797,6 +3861,10 @@ internal sealed partial class WindowsMainWindow
             }
 
             await WaitForSmokeAsync(() => !menu.IsOpen, "星级菜单未收起", 10);
+            await WaitForSmokeAsync(
+                () => entry.Background is SolidColorBrush restoredBody
+                    && restoredBody.Color == WindowsLayout.MainButtonFill,
+                "筛选菜单关闭后入口未恢复常态");
 
             // 排序键/方向使用勾选表达组内互斥，段菜单与单胶囊菜单同步刷新。
             var segmentSort = _filterBar.SegmentSortItems;
@@ -3861,6 +3929,120 @@ internal sealed partial class WindowsMainWindow
             filter.SelectedRatingFilters = new HashSet<string>(previousFilters, StringComparer.Ordinal);
             await Task.Delay(120);
         }
+    }
+
+    /// <summary>
+    /// TOOLBAR-10 / FILTER-06：主屏交互玻璃控件共用常态白染填充与 135° 方向性描边；
+    /// 悬停、按下背景逐级提亮；命令按钮禁用只降内容不透明度，不改底色与描边。
+    /// </summary>
+    /// <param name="checks">通过项收集器。</param>
+    private void RunGlassSurfaceChecks(List<string> checks)
+    {
+        var fill = WindowsLayout.MainButtonFill;
+        foreach (var entry in new[]
+        {
+            _filterBar.SegmentSortEntry,
+            _filterBar.SegmentOrderEntry,
+            _filterBar.SegmentRatingEntry,
+            _filterBar.CapsuleEntry,
+        })
+        {
+            RequireGlassButton(entry, fill, "筛选入口");
+        }
+
+        foreach (var button in _controlBar.CommandButtons)
+        {
+            RequireGlassButton(button, fill, $"命令按钮 {button.Tag}");
+        }
+
+        var chrome = _controlBar.RatingChrome;
+        RequireSmoke(chrome.Background is SolidColorBrush chromeFill && chromeFill.Color == fill
+            && IsGlassRing(chrome.BorderBrush)
+            && chrome.BorderThickness == new Thickness(1)
+            && Math.Abs(chrome.CornerRadius.TopLeft - RatingControlGeometry.Thickness / 2) < 0.01,
+            "星级胶囊外框未使用 MainButtonFill 与 135° 玻璃描边");
+
+        var zero = _controlBar.RatingZeroButton;
+        RequireSmoke(_main.IsRowLayout
+            ? zero.FocusVisualMargin == new Thickness(1, 4, 1, 4)
+            : zero.FocusVisualMargin == new Thickness(4, 1, 4, 1),
+            $"评分槽位焦点外框未按方向内缩: {zero.FocusVisualMargin}");
+
+        var command = _controlBar.CommandButtons.FirstOrDefault();
+        RequireSmoke(command is not null, "玻璃外观检查没有命令按钮");
+        if (command is not null)
+        {
+            bool wasEnabled = command.IsEnabled;
+            WindowsControlStyles.SetContentEnabled(command, false);
+            RequireSmoke(!command.IsEnabled
+                && command.Background is SolidColorBrush disabledFill && disabledFill.Color == fill
+                && command.Content is UIElement { Opacity: var opacity }
+                && Math.Abs(opacity - WindowsLayout.DisabledContentAlpha) < 0.001,
+                "命令按钮禁用未保持常态底色，或内容不透明度不是 disabled.content.alpha");
+            WindowsControlStyles.SetContentEnabled(command, wasEnabled);
+        }
+
+        checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule share MainButtonFill with a 135° relative glass ring; hover and pressed fills brighten in order, menu entries hold the pressed fill while open, and disabled commands keep the normal fill while their content drops to 0.42 opacity");
+    }
+
+    /// <summary>核对一枚交互玻璃按钮的常态填充、方向性描边与悬停/按下亮度阶梯。</summary>
+    /// <param name="button">玻璃按钮。</param>
+    /// <param name="fill">常态白染填充。</param>
+    /// <param name="label">诊断标签。</param>
+    private static void RequireGlassButton(Button button, global::Windows.UI.Color fill, string label)
+    {
+        RequireSmoke(button.Background is SolidColorBrush body && body.Color == fill
+            && button.BorderBrush is LinearGradientBrush ring
+            && IsGlassRing(ring)
+            && button.BorderThickness == new Thickness(1)
+            && button.Resources.TryGetValue("ButtonBackground", out var normalValue)
+            && normalValue is SolidColorBrush normal && normal.Color == fill
+            && button.Resources.TryGetValue("ButtonBackgroundDisabled", out var disabledValue)
+            && disabledValue is SolidColorBrush disabled && disabled.Color == fill
+            && button.Resources.TryGetValue("ButtonBorderBrush", out var borderValue)
+            && ReferenceEquals(borderValue, button.BorderBrush)
+            && button.Resources.TryGetValue("ButtonBackgroundPointerOver", out var hoverValue)
+            && hoverValue is SolidColorBrush hover
+            && button.Resources.TryGetValue("ButtonBackgroundPressed", out var pressedValue)
+            && pressedValue is SolidColorBrush pressed
+            && GlassLuminance(normal.Color) < GlassLuminance(hover.Color)
+            && GlassLuminance(hover.Color) < GlassLuminance(pressed.Color),
+            $"{label} 未使用 MainButtonFill 与 135° 玻璃描边，或悬停/按下背景未逐级提亮");
+    }
+
+    /// <summary>方向性玻璃描边：相对包围盒、左上到右下、四段高低高停靠。</summary>
+    /// <param name="brush">待检查画刷。</param>
+    /// <returns>是否为 135° 中性玻璃描边。</returns>
+    private static bool IsGlassRing(Brush? brush)
+    {
+        if (brush is not LinearGradientBrush ring
+            || ring.MappingMode != BrushMappingMode.RelativeToBoundingBox
+            || ring.StartPoint != new Point(0, 0)
+            || ring.EndPoint != new Point(1, 1)
+            || ring.GradientStops.Count != 4)
+        {
+            return false;
+        }
+
+        var highlight = WindowsLayout.Token(DesignTokens.ColorGlassBorderHighlight);
+        var shadow = WindowsLayout.Token(DesignTokens.ColorGlassBorderShadow);
+        return Math.Abs(ring.GradientStops[0].Offset) < 0.001
+            && Math.Abs(ring.GradientStops[1].Offset - 0.32) < 0.001
+            && Math.Abs(ring.GradientStops[2].Offset - 0.68) < 0.001
+            && Math.Abs(ring.GradientStops[3].Offset - 1) < 0.001
+            && ring.GradientStops[0].Color == highlight
+            && ring.GradientStops[1].Color == shadow
+            && ring.GradientStops[2].Color == shadow
+            && ring.GradientStops[3].Color == highlight;
+    }
+
+    /// <summary>把半透明背景按黑底合成后的相对亮度，用于核对悬停/按下阶梯。</summary>
+    /// <param name="color">背景色。</param>
+    /// <returns>相对亮度。</returns>
+    private static double GlassLuminance(global::Windows.UI.Color color)
+    {
+        double alpha = color.A / 255.0;
+        return alpha * (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B);
     }
 
     /// <summary>

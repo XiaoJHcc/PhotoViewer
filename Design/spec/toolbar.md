@@ -101,7 +101,7 @@
 
 ## TOOLBAR-10 视觉与反馈 · 应当
 
-- 主屏按钮的常态底材以 iOS 27 系列原生玻璃按钮在栏上的常态底色为颜色参照，按 SHELL-12 的采样与折中口径校准。颜色固定为 `color.toolbar.button.tint`（纯白），主屏圆按钮、合体胶囊、星级胶囊与相似聚类开关共用这一值；平台只调各自的 `shell.glass.button.tint.opacity` 与材质实现，具体控件、配方与版本分级见 platforms.md（TOOLBAR-10@mac / @win / @ios / @android / @web）。Windows 只替换主屏控件的常态填充，不改变原生亚克力背衬、描边或系统状态外观。
+- 主屏按钮的常态底材以 iOS 27 系列原生玻璃按钮在栏上的常态底色为颜色参照，按 SHELL-12 的采样与折中口径校准。颜色固定为 `color.toolbar.button.tint`（纯白），主屏圆按钮、合体胶囊、星级胶囊与相似聚类开关共用这一值；平台只调各自的 `shell.glass.button.tint.opacity` 与材质实现，具体控件、配方与版本分级见 platforms.md（TOOLBAR-10@mac / @win / @ios / @android / @web）。Windows 保留原生亚克力背衬与系统焦点视觉，主屏交互玻璃控件统一使用常态白染填充、135° 方向性描边与叠加状态层色阶（TOOLBAR-10@win）。
 - 圆按钮与合体按钮使用同一交互玻璃材质层：Apple 保留系统材质与系统状态外观（[apple-native.md](../apple-native.md)），自绘平台按本条的高斯模糊、半透色层与方向性描边绘制。横排 EXIF 块是安静的深色半透明磨砂圆角矩形（圆角 `toolbar.exif.cornerRadius` 12），有平台深色模糊材质时取该材质，Web 叠 `color.toolbar.block.background`（手机竖屏取栏底色）与微弱中性细边 `color.toolbar.block.border`，**不套交互按钮的亮方向性玻璃描边**；星级控件的胶囊按 RATING-07 与同区域的圆按钮、合体取同一交互玻璃材质。圆角由控件自身一层裁切产生，不叠卡中卡双层圆角，也不把自绘圆角与系统按钮 bezel 或系统描边裁切叠加成二次裁角。
 - 评分星形字号 `toolbar.rating.glyph.fontSize`（16），0 号清零叉 `toolbar.rating.clearGlyph.fontSize`（12），冲突警示三角 `rating.warning` 取 `toolbar.rating.glyph.fontSize`（16）并占同一 0 号槽位（`color.star.conflict`）；星形不因槽位小而缩小到不可辨，换成三角不改变槽位几何与命中区。
 - 每个小控件有常态、悬停、按下、禁用、焦点五态。任何状态切换都不得引起布局抖动、残留旧态或裁切内容：不改布局尺寸与占位；除本条与 RATING-07 明确规定的原生/Android 玻璃按压形变外不缩放；玻璃投影与按压形变可以超出控件绘制边界，但不参与布局、命中区与相邻元素落位；焦点用可见焦点环或描边表达，本身不被裁切。自绘控件按令牌绘制状态色，只改底色、描边与前景色，不加过渡动画，避免连续划过按钮时闪烁。

@@ -159,7 +159,7 @@ Web 在视觉与交互细节上只排除以下六类：① 玻璃高光；② �
 ### 3.3 各平台原生备选与融合
 
 - **macOS / iOS**：直接使用 AppKit / UIKit 系统控件，保留系统材质、状态外观、焦点环与菜单语义；本文二级只描述系统控件已提供的目标形态，不要求 Apple 平台重复自绘。
-- **Windows**：以 WinUI 3 原生亚克力、Fluent 状态与系统菜单承载同一形态；主屏按钮保留原生系统状态外观，仅常态填充按 `color.toolbar.button.tint` × `shell.glass.button.tint.opacity` 校准（SHELL-12@win、TOOLBAR-10@win）。
+- **Windows**：以 WinUI 3 原生亚克力与系统菜单承载同一形态；主屏交互玻璃控件（筛选胶囊、相似聚类开关、控制栏命令圆钮与星级胶囊）共享常态白染填充（`color.toolbar.button.tint` × `shell.glass.button.tint.opacity@windows`）、135° 方向性玻璃描边与叠加状态层色阶，保留系统焦点视觉（SHELL-12@win、TOOLBAR-10@win）。
 - **Android**：以 Material 3 控件、真实锚点与 Glass 玻璃层融合同一形态；API 33+ 使用完整 G2 形状、折射、高光与弹簧，API 31/32 与 24–30 按已登记版本分级降级；相邻玻璃融合不提供，不引入第二套自创外观（TOOLBAR-10@android、SHELL-12@android）。
 - **Web**：以纯 CSS 高斯模糊、半透色层与单层方向性描边复现二级形态，只按 3.2 的六类边界简化；不使用浏览器原生菜单，不模拟平台系统能力。
 

@@ -36,9 +36,6 @@ internal sealed class WindowsControlBar : Grid
     /// <summary>EXIF 块衬底描边。</summary>
     private const string ExifBlockStrokeKey = "CardStrokeColorDefaultBrush";
 
-    /// <summary>评分胶囊的按钮材质描边(原生按钮的抬升描边)。</summary>
-    private const string CapsuleStrokeKey = "ControlElevationBorderBrush";
-
     /// <summary>EXIF 标签文字色。</summary>
     private const string ExifLabelBrushKey = "TextFillColorSecondaryBrush";
 
@@ -122,13 +119,8 @@ internal sealed class WindowsControlBar : Grid
 
         // RATING-07：评分组是可点的胶囊外框，六个槽位按钮直接排在胶囊内容区上。
         _ratingHost = new Grid();
-        _ratingChrome = new Border
-        {
-            IsHitTestVisible = false,
-            Background = new SolidColorBrush(WindowsLayout.MainButtonFill),
-            BorderBrush = WindowsControlStyles.ThemeBrush(CapsuleStrokeKey, WindowsLayout.CommandButtonBorder),
-            BorderThickness = new Thickness(1),
-        };
+        _ratingChrome = new Border { IsHitTestVisible = false };
+        WindowsControlStyles.ApplyGlassContainer(_ratingChrome);
         _ratingPanel = new PlacedPanel();
         _ratingHost.Children.Add(_ratingChrome);
         _ratingHost.Children.Add(_ratingPanel);
@@ -399,6 +391,10 @@ internal sealed class WindowsControlBar : Grid
             var slot = _ratingSlots[value];
             slot.Button.Width = rect.Width;
             slot.Button.Height = rect.Height;
+            // 焦点环按槽位方向内缩，避免压到邻格或突到胶囊圆角外（TOOLBAR-10）。
+            slot.Button.FocusVisualMargin = horizontal
+                ? new Thickness(1, 4, 1, 4)
+                : new Thickness(4, 1, 4, 1);
             // 状态层是槽位内切正圆：直径取槽位短边，不越出槽位。
             slot.Halo.Width = Math.Min(rect.Width, rect.Height);
             slot.Halo.Height = Math.Min(rect.Width, rect.Height);
@@ -688,7 +684,7 @@ internal sealed class WindowsControlBar : Grid
             disableAnimation: true);
     }
 
-    /// <summary>无照片时除“打开文件”外的命令按钮走原生禁用外观(TOOLBAR-04、TOOLBAR-09)。</summary>
+    /// <summary>无照片时除“打开文件”外的命令按钮走禁用内容强调，底色与描边保持常态(TOOLBAR-04、TOOLBAR-09、TOOLBAR-10)。</summary>
     private void UpdateCommandAvailability()
     {
         bool hasFile = _main.CurrentFile != null;
@@ -696,7 +692,8 @@ internal sealed class WindowsControlBar : Grid
         {
             if (child is Button { Tag: string command } button)
             {
-                button.IsEnabled = hasFile && IsCommandWritable(command) || command == "Open";
+                WindowsControlStyles.SetContentEnabled(
+                    button, hasFile && IsCommandWritable(command) || command == "Open");
             }
         }
     }
@@ -819,7 +816,8 @@ internal sealed class WindowsControlBar : Grid
                 AutomationProperties.SetName(button, tooltip);
             }
 
-            button.IsEnabled = hasFile && IsCommandWritable(item.Command) || item.Command == "Open";
+            WindowsControlStyles.SetContentEnabled(
+                button, hasFile && IsCommandWritable(item.Command) || item.Command == "Open");
             desired.Add(item.Command);
         }
 
@@ -863,7 +861,7 @@ internal sealed class WindowsControlBar : Grid
         }
     }
 
-    /// <summary>创建一个命令圆按钮：原生按钮材质与系统状态，尺寸与圆角取自共享几何(TOOLBAR-04)。</summary>
+    /// <summary>创建一个命令圆按钮：交互玻璃外观与内容强调禁用态，尺寸与圆角取自共享几何(TOOLBAR-04、TOOLBAR-10)。</summary>
     /// <param name="command">命令标识。</param>
     /// <param name="glyph">命令字形。</param>
     /// <returns>命令按钮。</returns>
@@ -891,9 +889,10 @@ internal sealed class WindowsControlBar : Grid
             CornerRadius = new CornerRadius(ToolbarFlowLayout.CommandSize / 2),
             Content = content,
             Tag = command,
-            IsEnabled = _main.CurrentFile != null && IsCommandWritable(command) || command == "Open",
         };
-        WindowsControlStyles.ApplyMainButtonFill(button);
+        WindowsControlStyles.ApplyGlassButton(button);
+        WindowsControlStyles.SetContentEnabled(
+            button, _main.CurrentFile != null && IsCommandWritable(command) || command == "Open");
         button.Click += (_, _) => _execute(command);
         return button;
     }
@@ -915,7 +914,7 @@ internal sealed class WindowsControlBar : Grid
 
     /// <summary>
     /// 评分快捷命令的图标(TOOLBAR-04)：实心星按命令字形字号画在按钮中心，
-    /// 1–5 的数字用评分数字字号半粗、取按钮底色叠在星心；0 只画清零叉。
+    /// 1–5 的数字用评分数字字号半粗、取按钮底色叠在星心；0 只画清零叉，字号与其余命令一致。
     /// 数字不参与命中测试，点击仍落到按钮。
     /// </summary>
     /// <param name="stars">星数(0–5)</param>
@@ -929,9 +928,7 @@ internal sealed class WindowsControlBar : Grid
         };
         if (stars == 0)
         {
-            var clear = CreateCommandGlyph(WindowsIcons.ForRatingGlyph(0));
-            clear.FontSize = DesignTokens.ToolbarRatingClearGlyphFontSize;
-            host.Children.Add(clear);
+            host.Children.Add(CreateCommandGlyph(WindowsIcons.ForRatingGlyph(0)));
             return host;
         }
 
@@ -1062,6 +1059,9 @@ internal sealed class WindowsControlBar : Grid
 
     /// <summary>验收专用:评分组当前是否可见;评分显隐设置变化后由此核对控制栏已经响应。</summary>
     internal bool RatingGroupVisible => _ratingHost.Visibility == Visibility.Visible;
+
+    /// <summary>验收专用:星级胶囊外框。</summary>
+    internal Border RatingChrome => _ratingChrome;
 
     /// <summary>验收专用:当前命令按钮实例(按显示顺序),用于核对诊断通知没有重建按钮、真实绑定变化会重建。</summary>
     internal IReadOnlyList<Button> CommandButtons

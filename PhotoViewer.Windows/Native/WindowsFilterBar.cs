@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -36,13 +37,6 @@ internal sealed class WindowsFilterBar : Panel
 
     private const string PrimaryForegroundBrushKey = "TextFillColorPrimaryBrush";
     private const string SecondaryForegroundBrushKey = "TextFillColorSecondaryBrush";
-    private const string SubtleHoverBrushKey = "SubtleFillColorSecondaryBrush";
-    private const string SubtlePressedBrushKey = "SubtleFillColorTertiaryBrush";
-    private const string CapsuleFillBrushKey = "ControlFillColorDefaultBrush";
-    private const string CapsuleBorderBrushKey = "ControlElevationBorderBrush";
-
-    /// <summary>状态层四周的内缩量（TOOLBAR-10：段内按同心圆角内缩，端段与胶囊同为半圆端）。</summary>
-    internal const double StatePillInset = 3;
 
     private static readonly SolidColorBrush TransparentBrush = new(Microsoft.UI.Colors.Transparent);
 
@@ -58,16 +52,12 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>行布局三枚按钮的圆角（高度一半）。</summary>
     private static readonly double RowButtonCornerRadius = RowButtonHeight / 2;
 
-    /// <summary>状态层圆角：与胶囊同心，故取 高度 / 2 − 内缩。</summary>
-    private static readonly double StatePillCornerRadius = CapsuleHeight / 2 - StatePillInset;
-
     /// <summary>行布局按钮除文字外占用的水平空间：左右内边距（含 1 点描边）、箭头间距与箭头。</summary>
     private static readonly double RowEntryChrome = DesignTokens.DropdownPaddingLeft
         + DesignTokens.DropdownChevronRightInset + DesignTokens.FilterCapsuleChevronGap
         + DesignTokens.DropdownChevronSize;
 
     private readonly FilterBarViewModel _filter;
-    private readonly Border _capsule;
     private readonly Button _sortEntry;
     private readonly Button _orderEntry;
     private readonly Button _ratingEntry;
@@ -82,8 +72,10 @@ internal sealed class WindowsFilterBar : Panel
     private readonly TextBlock _capsuleLabel;
     private readonly TextBlock _ratingCount;
     private readonly TextBlock _capsuleCount;
+    private readonly TextBlock _measureProbe;
     private Grid? _capsuleBody;
     private FontIcon? _capsuleChevron;
+    private Grid? _capsuleChevronSlot;
     private bool? _capsuleBodyIsRow;
     private readonly Button[] _segmentedEntries;
     private readonly Button[] _capsuleEntries;
@@ -93,7 +85,12 @@ internal sealed class WindowsFilterBar : Panel
     private FilterControlMode _mode = FilterControlMode.Segmented;
     private WideFilterFrames _frames;
     private (double Sort, double Order, double Rating) _naturalWidths;
+    private double _measuredScale;
+    private string? _measuredRatingLabel;
+    private string? _measuredCountText;
     private bool _naturalWidthsMeasured;
+    private bool _measuredWithLiveProbe;
+    private XamlRoot? _subscribedXamlRoot;
     private bool _syncing;
     private bool _isRowLayout = true;
 
@@ -128,21 +125,18 @@ internal sealed class WindowsFilterBar : Panel
         _capsuleLabel = CreateEntryText(DesignTokens.DropdownFontSize, PrimaryForegroundBrushKey);
         _ratingCount = CreateEntryText(DesignTokens.FilterCountFontSize, SecondaryForegroundBrushKey);
         _capsuleCount = CreateEntryText(DesignTokens.FilterCountFontSize, SecondaryForegroundBrushKey);
+        _measureProbe = new TextBlock
+        {
+            Opacity = 0,
+            IsHitTestVisible = false,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        AutomationProperties.SetAccessibilityView(_measureProbe, AccessibilityView.Raw);
 
         _sortEntry = CreateRowEntryButton(CreateRowEntryContent(_sortGroup.Label, null));
         _orderEntry = CreateRowEntryButton(CreateRowEntryContent(_orderGroup.Label, null));
         _ratingEntry = CreateRowEntryButton(CreateRowEntryContent(_ratingGroup.Label, _ratingCount));
         _capsuleEntry = CreateEntryButton(CreateCapsuleEntryContent(_capsuleLabel, _capsuleCount));
-
-        _capsule = new Border
-        {
-            Background = new SolidColorBrush(WindowsLayout.MainButtonFill),
-            BorderBrush = ThemeBrush(CapsuleBorderBrushKey),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(CapsuleCornerRadius),
-            // 与 Web 参考壳一致：胶囊只是材质衬底，指针交给它上面的入口按钮。
-            IsHitTestVisible = false,
-        };
 
         _sortMenu = CreateMenu(_sortGroup.SegmentItems);
         _orderMenu = CreateMenu(_orderGroup.SegmentItems);
@@ -154,6 +148,10 @@ internal sealed class WindowsFilterBar : Panel
         _orderEntry.Flyout = _orderMenu;
         _ratingEntry.Flyout = _ratingMenu;
         _capsuleEntry.Flyout = _capsuleMenu;
+        BindExpandedState(_sortEntry, _sortMenu);
+        BindExpandedState(_orderEntry, _orderMenu);
+        BindExpandedState(_ratingEntry, _ratingMenu);
+        BindExpandedState(_capsuleEntry, _capsuleMenu);
 
 #if PHOTOVIEWER_DINO
         _similarityToggle = CreateSimilarityToggle();
@@ -162,7 +160,6 @@ internal sealed class WindowsFilterBar : Panel
         _segmentedEntries = new[] { _sortEntry, _orderEntry, _ratingEntry };
         _capsuleEntries = new[] { _capsuleEntry };
 
-        Children.Add(_capsule);
         Children.Add(_sortEntry);
         Children.Add(_orderEntry);
         Children.Add(_ratingEntry);
@@ -170,8 +167,11 @@ internal sealed class WindowsFilterBar : Panel
 #if PHOTOVIEWER_DINO
         Children.Add(_similarityToggle);
 #endif
+        Children.Add(_measureProbe);
         ApplyMode(FilterControlMode.Segmented);
 
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
         _filter.PropertyChanged += OnFilterChanged;
         SyncFromViewModel();
     }
@@ -274,6 +274,10 @@ internal sealed class WindowsFilterBar : Panel
     internal FontIcon CapsuleChevron => _capsuleChevron
         ?? throw new InvalidOperationException("单胶囊下拉尖尚未构造。");
 
+    /// <summary>验收专用：单胶囊右端承载下拉尖的固定 9×9 布局槽。</summary>
+    internal Grid CapsuleChevronSlot => _capsuleChevronSlot
+        ?? throw new InvalidOperationException("单胶囊下拉尖布局槽尚未构造。");
+
     /// <summary>验收专用：星级段显示的摘要（全部 / 单选条件 / 多选）。</summary>
     internal string RatingLabel => _ratingGroup.Label.Text;
 
@@ -374,9 +378,7 @@ internal sealed class WindowsFilterBar : Panel
         ApplyMode(frames.Mode);
 
         double controlRadius = frames.Control.Height / 2;
-        _capsule.CornerRadius = new CornerRadius(controlRadius);
-        _capsuleEntry.CornerRadius = new CornerRadius(controlRadius - StatePillInset);
-        ArrangeChild(_capsule, RectOf(frames.Control));
+        _capsuleEntry.CornerRadius = new CornerRadius(controlRadius);
         if (frames.Mode == FilterControlMode.Segmented)
         {
             ArrangeChild(_sortEntry, Offset(frames.Control, frames.Sort));
@@ -391,6 +393,7 @@ internal sealed class WindowsFilterBar : Panel
         ApplyToggleMetrics(frames);
         ArrangeChild(_similarityToggle, RectOf(frames.Toggle));
 #endif
+        _measureProbe.Arrange(new Rect(0, 0, 0, 0));
         if (frames != previous)
         {
             InteractiveBoundsChanged?.Invoke();
@@ -415,43 +418,109 @@ internal sealed class WindowsFilterBar : Panel
     }
 
     /// <summary>
-    /// 排序与方向的候选文案固定，只量测一次；星级按钮每次按最长条件与当前张数计算自然宽。
-    /// 三枚按钮各自加左右内边距与右侧下拉箭头，按内容紧凑测量。
+    /// 排序与方向的候选文案固定，按当前缩放倍率缓存；星级按钮按当前条件文案与当前张数计算自然宽（FILTER-04、FILTER-07）。
+    /// 布局阶段只读缓存或在未挂树时以独立探针兜底，不在布局遍历内修改在树子元素。
     /// </summary>
     /// <returns>排序、方向、星级三枚按钮的自然宽。</returns>
     private (double Sort, double Order, double Rating) NaturalSegmentWidths()
     {
-        if (!_naturalWidthsMeasured)
+        double scale = CurrentRasterizationScale();
+        string ratingLabel = _filter.RatingFilterLabel;
+        string countText = $"{_filter.FilteredCount}张";
+        if (!_naturalWidthsMeasured
+            || Math.Abs(_measuredScale - scale) > 0.001
+            || !string.Equals(_measuredRatingLabel, ratingLabel, StringComparison.Ordinal)
+            || !string.Equals(_measuredCountText, countText, StringComparison.Ordinal))
         {
-            _naturalWidths = (
-                MeasureSegment(_filter.SortModes.Select(option => option.DisplayName)),
-                MeasureSegment(_filter.SortOrders.Select(option => option.DisplayName)),
-                0);
+            RefreshNaturalWidths(useLiveProbe: false);
+        }
+
+        return _naturalWidths;
+    }
+
+    /// <summary>
+    /// 按当前缩放倍率量测三枚分段按钮的自然宽（含非整数 DPI 下 WinUI 布局取整后的边框、内边距与箭头槽占用）。
+    /// 排序与方向按候选集最长文案冻结，星级按当前条件文案与张数自适应；
+    /// 挂树后优先使用在树探针以获得当前 <see cref="XamlRoot"/> 的真实 DirectWrite 字距度量（FILTER-04、FILTER-07）。
+    /// </summary>
+    /// <param name="useLiveProbe">是否使用挂在可视化树内的测量探针（仅在布局外调用）。</param>
+    private void RefreshNaturalWidths(bool useLiveProbe)
+    {
+        double scale = CurrentRasterizationScale();
+        string ratingLabel = _filter.RatingFilterLabel;
+        string countText = $"{_filter.FilteredCount}张";
+        bool live = useLiveProbe && IsLoaded && XamlRoot is not null;
+        double chrome = RowEntryChromeForScale(scale);
+        bool scaleChanged = !_naturalWidthsMeasured
+            || Math.Abs(_measuredScale - scale) > 0.001
+            || (live && !_measuredWithLiveProbe);
+
+        double sortWidth = _naturalWidths.Sort;
+        double orderWidth = _naturalWidths.Order;
+        if (scaleChanged)
+        {
+            sortWidth = MeasureSegment(_filter.SortModes.Select(option => option.DisplayName), scale, chrome, live);
+            orderWidth = MeasureSegment(_filter.SortOrders.Select(option => option.DisplayName), scale, chrome, live);
+            _measuredScale = scale;
+            _measuredWithLiveProbe = live;
             _naturalWidthsMeasured = true;
         }
 
-        double ratingWidth = Math.Ceiling(MeasureText(
-                _filter.RatingFilters.Select(option => option.DisplayName)
-                    .Concat(_filter.DesktopRatingQuickFilters.Select(item => item.DisplayName))
-                    .Concat(["多选"]), DesignTokens.DropdownFontSize)
-            + DesignTokens.FilterCountSpacing
-            + MeasureText([$"{_filter.FilteredCount}张"], DesignTokens.FilterCountFontSize))
-            + RowEntryChrome;
-        return (_naturalWidths.Sort, _naturalWidths.Order, ratingWidth);
+        double ratingLabelWidth = CeilToPixel(
+            MeasureText([ratingLabel], DesignTokens.DropdownFontSize, _ratingEntry.FontFamily, live),
+            scale);
+        double countWidth = CeilToPixel(
+            MeasureText([countText], DesignTokens.FilterCountFontSize, _ratingEntry.FontFamily, live),
+            scale);
+        double ratingWidth = Math.Ceiling(
+            ratingLabelWidth
+            + RoundToPixel(DesignTokens.FilterCountSpacing, scale)
+            + countWidth
+            + chrome);
+        _measuredRatingLabel = ratingLabel;
+        _measuredCountText = countText;
+        _naturalWidths = (sortWidth, orderWidth, ratingWidth);
     }
 
-    /// <summary>单枚按钮自然宽：最长选项名加左右内边距、箭头与描边。</summary>
-    private static double MeasureSegment(IEnumerable<string> names)
-        => Math.Ceiling(MeasureText(names, DesignTokens.DropdownFontSize)) + RowEntryChrome;
-
-    /// <summary>用离树 <see cref="TextBlock"/> 量测一组候选文案的最大宽度。</summary>
-    private static double MeasureText(IEnumerable<string> names, double fontSize)
+    /// <summary>单枚按钮自然宽：最长选项名加物理像素对齐后的外框占用，且不小于共享最小宽。</summary>
+    private double MeasureSegment(IEnumerable<string> names, double scale, double chrome, bool useLiveProbe)
     {
-        var probe = new TextBlock { FontSize = fontSize };
+        double textWidth = CeilToPixel(
+            MeasureText(names, DesignTokens.DropdownFontSize, _sortEntry.FontFamily, useLiveProbe),
+            scale);
+        return Math.Max(DesignTokens.FilterSegmentMinWidth, Math.Ceiling(textWidth + chrome));
+    }
+
+    /// <summary>量测一组候选文案的最大宽度；挂树时使用同字体、同 DPI 的在树探针，离树时逐项新建探针兜底。</summary>
+    private double MeasureText(IEnumerable<string> names, double fontSize, FontFamily? fontFamily, bool useLiveProbe)
+    {
+        var resolvedFont = fontFamily ?? FontFamily.XamlAutoFontFamily;
         double textWidth = 0;
+        if (useLiveProbe)
+        {
+            _measureProbe.FontFamily = resolvedFont;
+            _measureProbe.FontSize = fontSize;
+            foreach (var name in names)
+            {
+                _measureProbe.Text = name;
+                _measureProbe.InvalidateMeasure();
+                _measureProbe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                textWidth = Math.Max(textWidth, _measureProbe.DesiredSize.Width);
+            }
+
+            _measureProbe.Text = string.Empty;
+            return textWidth;
+        }
+
         foreach (var name in names)
         {
-            probe.Text = name;
+            var probe = new TextBlock
+            {
+                FontFamily = resolvedFont,
+                FontSize = fontSize,
+                TextWrapping = TextWrapping.NoWrap,
+                Text = name,
+            };
             probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             textWidth = Math.Max(textWidth, probe.DesiredSize.Width);
         }
@@ -459,12 +528,78 @@ internal sealed class WindowsFilterBar : Panel
         return textWidth;
     }
 
+    /// <summary>当前窗口缩放倍率；尚未挂树时退回 1。</summary>
+    private double CurrentRasterizationScale()
+        => XamlRoot is { RasterizationScale: > 0 } root ? root.RasterizationScale : 1.0;
+
+    /// <summary>按 WinUI 布局取整规则折算单枚行按钮的非文字水平占用（含非整数 DPI 下的边框、边距与箭头槽进位）。</summary>
+    private static double RowEntryChromeForScale(double scale) => Math.Max(
+        RowEntryChrome,
+        RoundToPixel(1, scale) * 2
+            + RoundToPixel(DesignTokens.DropdownPaddingLeft - 1, scale)
+            + RoundToPixel(DesignTokens.DropdownChevronRightInset - 1, scale)
+            + RoundToPixel(DesignTokens.FilterCapsuleChevronGap, scale)
+            + RoundToPixel(DesignTokens.DropdownChevronSize, scale));
+
+    private static double RoundToPixel(double dip, double scale)
+        => Math.Round(dip * scale, MidpointRounding.AwayFromZero) / scale;
+
+    private static double CeilToPixel(double dip, double scale)
+        => Math.Ceiling(dip * scale) / scale;
+
+    /// <summary>挂入可视化树后订阅 DPI 变化，并以真实缩放倍率重测候选文案自然宽。</summary>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed -= OnXamlRootChanged;
+        }
+
+        _subscribedXamlRoot = XamlRoot;
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed += OnXamlRootChanged;
+        }
+
+        var previous = _naturalWidths;
+        RefreshNaturalWidths(useLiveProbe: true);
+        if (_naturalWidths != previous)
+        {
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>移出可视化树时解除 DPI 订阅。</summary>
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed -= OnXamlRootChanged;
+            _subscribedXamlRoot = null;
+        }
+    }
+
+    /// <summary>窗口跨屏或 DPI 改变后按新缩放倍率重测自然宽（SHELL-05）。</summary>
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        if (Math.Abs(_measuredScale - CurrentRasterizationScale()) <= 0.001)
+        {
+            return;
+        }
+
+        var previous = _naturalWidths;
+        RefreshNaturalWidths(useLiveProbe: true);
+        if (_naturalWidths != previous)
+        {
+            InvalidateMeasure();
+        }
+    }
+
     /// <summary>按几何给出的矩形量测子控件：按钮按自身矩形，单胶囊按整块宽。</summary>
     /// <param name="frames">本次落位结果。</param>
     private void MeasureChildren(WideFilterFrames frames)
     {
         EnsureCapsuleBody(_isRowLayout);
-        MeasureChild(_capsule, RectOf(frames.Control));
         if (frames.Mode == FilterControlMode.Segmented)
         {
             MeasureChild(_sortEntry, Offset(frames.Control, frames.Sort));
@@ -479,6 +614,7 @@ internal sealed class WindowsFilterBar : Panel
         ApplyToggleMetrics(frames);
         MeasureChild(_similarityToggle, RectOf(frames.Toggle));
 #endif
+        _measureProbe.Measure(new Size(0, 0));
     }
 
     /// <summary>按形态切换三枚按钮与单胶囊内容：只改可见性，不重建控件，也不动已展开的菜单。</summary>
@@ -490,7 +626,6 @@ internal sealed class WindowsFilterBar : Panel
         Show(_sortEntry, segmented);
         Show(_orderEntry, segmented);
         Show(_ratingEntry, segmented);
-        Show(_capsule, !segmented);
         Show(_capsuleEntry, !segmented);
         EnsureCapsuleBody(_isRowLayout);
     }
@@ -530,8 +665,8 @@ internal sealed class WindowsFilterBar : Panel
     private static void MeasureChild(UIElement child, Rect rect) => child.Measure(new Size(rect.Width, rect.Height));
 
     /// <summary>
-    /// 行布局弹出按钮：原生按钮材质（ControlFillColorDefaultBrush + ControlElevationBorderBrush）、
-    /// 圆角取高度一半，模板内边距清零、内容拉伸到整块，悬停与按下沿用系统四态。
+    /// 行布局弹出按钮：与单胶囊同一套交互玻璃外观（TOOLBAR-10），
+    /// 圆角取高度一半，模板内边距清零、内容拉伸到整块。
     /// </summary>
     /// <param name="content">入口内容（当前选项文字、可选张数与右侧箭头）。</param>
     /// <returns>入口按钮。</returns>
@@ -544,23 +679,19 @@ internal sealed class WindowsFilterBar : Panel
             Padding = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
-            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(RowButtonCornerRadius),
-            Background = ThemeBrush(CapsuleFillBrushKey),
-            BorderBrush = ThemeBrush(CapsuleBorderBrushKey),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        button.Resources["ButtonBackground"] = ThemeBrush(CapsuleFillBrushKey);
-        button.Resources["ButtonBorderBrush"] = ThemeBrush(CapsuleBorderBrushKey);
+        WindowsControlStyles.ApplyGlassButton(button);
         return button;
     }
 
     /// <summary>
-    /// 单胶囊入口按钮：透明 Subtle 底，悬停与按下在胶囊内按同心圆角内缩填状态色（TOOLBAR-10），
-    /// 模板内边距清零、内容拉伸到整块，使文字与命中区都是那个内缩胶囊。
+    /// 单胶囊入口按钮：整枚胶囊直接承担交互玻璃外观（TOOLBAR-10），
+    /// 圆角随落位高度取半圆端，模板内边距清零、内容拉伸到整块。
     /// </summary>
     /// <param name="content">入口内容（当前选项文字）。</param>
     /// <returns>入口按钮。</returns>
@@ -569,40 +700,18 @@ internal sealed class WindowsFilterBar : Panel
         var button = new Button
         {
             Content = content,
-            Margin = new Thickness(StatePillInset),
+            Margin = new Thickness(0),
             Padding = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(StatePillCornerRadius),
+            CornerRadius = new CornerRadius(CapsuleCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        ApplySubtleStates(button);
+        WindowsControlStyles.ApplyGlassButton(button);
         return button;
-    }
-
-    /// <summary>
-    /// 覆盖按钮模板的四态键：常态透明、悬停/按下取菜单项状态色、描边恒透明、前景恒主文字色，
-    /// 禁用不换底色（只由系统降内容强调）。
-    /// </summary>
-    /// <param name="button">入口按钮。</param>
-    private static void ApplySubtleStates(Button button)
-    {
-        button.Resources["ButtonBackground"] = TransparentBrush;
-        button.Resources["ButtonBackgroundPointerOver"] = ThemeBrush(SubtleHoverBrushKey);
-        button.Resources["ButtonBackgroundPressed"] = ThemeBrush(SubtlePressedBrushKey);
-        button.Resources["ButtonBackgroundDisabled"] = TransparentBrush;
-        button.Resources["ButtonBorderBrush"] = TransparentBrush;
-        button.Resources["ButtonBorderBrushPointerOver"] = TransparentBrush;
-        button.Resources["ButtonBorderBrushPressed"] = TransparentBrush;
-        button.Resources["ButtonBorderBrushDisabled"] = TransparentBrush;
-        button.Resources["ButtonForeground"] = ThemeBrush(PrimaryForegroundBrushKey);
-        button.Resources["ButtonForegroundPointerOver"] = ThemeBrush(PrimaryForegroundBrushKey);
-        button.Resources["ButtonForegroundPressed"] = ThemeBrush(SecondaryForegroundBrushKey);
-        button.Resources["ButtonForegroundDisabled"] = ThemeBrush(PrimaryForegroundBrushKey);
     }
 
     /// <summary>入口文字：单行、超宽尾部省略；具体对齐由内容布局决定。</summary>
@@ -659,28 +768,45 @@ internal sealed class WindowsFilterBar : Panel
 
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var chevron = CreateFilterChevron();
-        Grid.SetColumn(chevron, chevronColumn);
-        content.Children.Add(chevron);
+        Grid.SetColumn(chevron.Slot, chevronColumn);
+        content.Children.Add(chevron.Slot);
         return content;
     }
 
-    /// <summary>下拉箭头：Fluent common.chevronDown，字号与右缘内缩取 dropdown 令牌。</summary>
-    /// <returns>箭头图标。</returns>
-    private static FontIcon CreateFilterChevron() => new()
+    /// <summary>
+    /// 下拉箭头：Fluent common.chevronDown，字号与右缘内缩取 dropdown 令牌。
+    /// 外层 9×9 布局槽严格占位，字形盒以负外边距在槽内无裁切居中，槽左边距即箭头间距。
+    /// </summary>
+    /// <returns>布局槽与其中的箭头图标。</returns>
+    private static (Grid Slot, FontIcon Glyph) CreateFilterChevron()
     {
-        FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
-        Glyph = WindowsIcons.ChevronDownGlyph,
-        FontSize = DesignTokens.DropdownChevronSize,
-        Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
-        VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
-    };
+        var glyph = new FontIcon
+        {
+            FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
+            Glyph = WindowsIcons.ChevronDownGlyph,
+            FontSize = DesignTokens.DropdownChevronSize,
+            Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(-2),
+            IsHitTestVisible = false,
+        };
+        var slot = new Grid
+        {
+            Width = DesignTokens.DropdownChevronSize,
+            Height = DesignTokens.DropdownChevronSize,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
+        };
+        slot.Children.Add(glyph);
+        return (slot, glyph);
+    }
 
     /// <summary>
     /// FILTER-04/08：单胶囊左侧条件与张数、右侧留出垂直居中的下拉尖。
     /// 列布局为双行左对齐，行布局窄宽回退为单行（左条件、右张数 + 箭头）。
-    /// 按钮自身按 <see cref="StatePillInset"/> 内缩，因此水平外边距按 12−3 / 10−3 折算后，
-    /// 文字左缘与箭头右缘才分别落在胶囊的 12 与 10 点位置。
+    /// 按钮自身撑满完整胶囊，水平外边距按 12−1 / 10−1 折算后，
+    /// 文字左缘与箭头槽右缘分别落在胶囊的 12 与 10 点位置。
     /// </summary>
     /// <param name="label">当前星级条件，单行尾部省略。</param>
     /// <param name="count">结果张数，不截断。</param>
@@ -701,21 +827,22 @@ internal sealed class WindowsFilterBar : Panel
         _capsuleBody = body;
 
         var chevron = CreateFilterChevron();
-        _capsuleChevron = chevron;
-        Grid.SetColumn(chevron, 1);
+        _capsuleChevron = chevron.Glyph;
+        _capsuleChevronSlot = chevron.Slot;
+        Grid.SetColumn(chevron.Slot, 1);
 
         var content = new Grid
         {
             Margin = new Thickness(
-                DesignTokens.DropdownPaddingLeft - StatePillInset,
+                DesignTokens.DropdownPaddingLeft - 1,
                 0,
-                DesignTokens.DropdownChevronRightInset - StatePillInset,
+                DesignTokens.DropdownChevronRightInset - 1,
                 0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.Children.Add(body);
-        content.Children.Add(chevron);
+        content.Children.Add(chevron.Slot);
         EnsureCapsuleBody(row: false);
         return content;
     }
@@ -788,6 +915,15 @@ internal sealed class WindowsFilterBar : Panel
         return menu;
     }
 
+    /// <summary>菜单展开期间入口取按下态，关闭后恢复常态与悬停（TOOLBAR-10）。</summary>
+    /// <param name="entry">菜单入口按钮。</param>
+    /// <param name="menu">由该入口弹出的菜单。</param>
+    private static void BindExpandedState(Button entry, MenuFlyout menu)
+    {
+        menu.Opening += (_, _) => WindowsControlStyles.SetGlassButtonExpanded(entry, true);
+        menu.Closed += (_, _) => WindowsControlStyles.SetGlassButtonExpanded(entry, false);
+    }
+
     /// <summary>向单胶囊菜单追加一组选项；多组之间只放分隔线，不加标题（FILTER-08）。</summary>
     /// <param name="menu">单胶囊菜单。</param>
     /// <param name="items">该组选项。</param>
@@ -821,8 +957,8 @@ internal sealed class WindowsFilterBar : Panel
     }
 
     /// <summary>
-    /// 相似聚类开关（FILTER-06）：原生 <see cref="ToggleButton"/> 默认样式——勾选态走系统强调色，
-    /// 只校准未选中时的常态填充；勾选写回视图模型（持久化在设置里）。
+    /// 相似聚类开关（FILTER-06、TOOLBAR-10）：与筛选胶囊同一套交互玻璃五态，勾选态为半透明系统蓝玻璃；
+    /// 水平内边距取 <c>filter.toggle.paddingX</c>，勾选写回视图模型（持久化在设置里）。
     /// 标准版没有这个入口，不创建控件（EDITION-02）。
     /// </summary>
     /// <returns>开关。</returns>
@@ -834,13 +970,14 @@ internal sealed class WindowsFilterBar : Panel
             MinWidth = 0,
             MinHeight = 0,
             FontSize = DesignTokens.FilterToggleFontSize,
+            Padding = new Thickness(DesignTokens.FilterTogglePaddingX, 0, DesignTokens.FilterTogglePaddingX, 0),
             CornerRadius = new CornerRadius(CapsuleCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        WindowsControlStyles.ApplyMainButtonFill(toggle);
+        WindowsControlStyles.ApplyGlassToggleButton(toggle);
         ToolTipService.SetToolTip(toggle, "展开/关闭相似聚类面板");
         toggle.Checked += (_, _) =>
         {
@@ -893,6 +1030,11 @@ internal sealed class WindowsFilterBar : Panel
             string count = $"{_filter.FilteredCount}张";
             _ratingCount.Text = count;
             _capsuleCount.Text = count;
+            if (IsLoaded && XamlRoot is not null)
+            {
+                RefreshNaturalWidths(useLiveProbe: true);
+            }
+
             InvalidateMeasure();
 #if PHOTOVIEWER_DINO
             _similarityToggle.IsChecked = _filter.IsSimilarityPanelOpen;
