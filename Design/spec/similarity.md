@@ -32,7 +32,7 @@
 ## SIM-03 提取入口与进度 · 必须
 
 - 同一动作、两种文案：没有相似项时「提取全部」，已有相似项时「补齐全部」。二者都批量处理整个当前文件夹，只写特征库，不改当前照片、不改评分。
-- 按钮 `sim.action.width`×`sim.action.height`（90×28），圆角 `sim.action.cornerRadius`（6），底色 `color.sim.action.background`（#2A2A2A）、悬停 `sim.action.hover`（#3A3A3A）、描边 `color.sim.action.border`（#555555）、文字 `color.sim.action.foreground`（#CCCCCC）；宽度固定为卡片宽，不随文案变化撑宽面板。
+- 按钮 `sim.action.width`×`sim.action.height`（90×28），圆角 `sim.action.cornerRadius`（6），底色 `color.sim.action.background`（#2A2A2A）、悬停 `color.sim.action.hover`（#3A3A3A）、描边 `color.sim.action.border`（#555555）、文字 `color.sim.action.foreground`（#CCCCCC）；宽度固定为卡片宽，不随文案变化撑宽面板。
 - 提取中按钮隐藏，同一位置换成进度条：已完成 / 总数；总数未知时用不定态；进度按指纹组推进，不按文件张数。提取中重复触发无效。
 - 提取不因关闭面板、切换文件夹或继续浏览而中断；完成后立即刷新未提取计数，并在面板仍可见时按当前锚点重算列表（不需要切图）。
 - 本期不提供取消或暂停入口（SCOPE-02）；触屏可用 Material 文本动作与文本进度替代 90×28 按钮外观，信息等价，点按区不小于 44dp（平台差异见 platforms.md：SIM-03@android）。

@@ -23,7 +23,7 @@ namespace PhotoViewer.Windows.Native;
 /// 原生分析栏:细节预览(中心 / 对焦点)+ 直方图 + 锐度 + 抖动矢量场;AI 版另有 DINO PCA 与 Cosine。
 /// 瓦片集合由共享 presenter 决定(标准版 4/5 张、AI 版 6/7 张),本类按实际集合排序,不建空框(EDITION-02)。
 ///
-/// 数据编排全部交给平台中立的 <see cref="AnalysisPresenter"/>(与旧壳、macOS/iPad 原生分析栏同一份):
+/// 数据编排全部交给平台中立的 <see cref="AnalysisPresenter"/>(Windows/macOS/iPad 原生分析栏同一份):
 /// 只读库快路径、增强联动实时重算、未提取回退、租约、直方图与 cosine 参考点都在 presenter;
 /// 本类只做 Windows 侧的瓦片渲染、布局、准星与指针联动。细节预览用共享 <see cref="DisplayCrop"/>
 /// 从容器朝向的展示帧裁出显示朝向的 1:1 方块,不再自己复制方向表。
@@ -1161,7 +1161,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             PushHighlight();
         }
 
-        /// <summary>清空显示(无帧时保留 #222 底色,与旧壳同口径)。</summary>
+        /// <summary>清空显示(无帧时保留 #222 底色)。</summary>
         public void Clear()
         {
             _image.Source = null;

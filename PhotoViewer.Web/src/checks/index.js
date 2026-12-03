@@ -175,7 +175,17 @@ function ringStyle(node, pseudo = "::before") {
         backgroundImage: style.backgroundImage,
         maskImage: style.maskImage || style.webkitMaskImage || "",
         maskComposite: style.maskComposite || style.webkitMaskComposite || "",
+        zIndex: style.zIndex,
     };
+}
+
+// 弹层静态软阴影：只校验静态投影的偏移、模糊与半透明黑色，不引入动效。
+function assertPopupShadow(h, node, message, t) {
+    const shadow = getComputedStyle(node).boxShadow;
+    h.assert(shadow !== "none"
+        && shadow.includes(`0px ${t("popup.shadow.offsetY")}px ${t("popup.shadow.blur")}px`),
+    `${message}缺少静态软阴影：${shadow}`);
+    h.assert(shadow.includes(cssNumbers(t("color.popup.shadow"))), `${message}阴影色 ${shadow}`);
 }
 
 function assertGlassRing(h, node, message) {
@@ -215,7 +225,7 @@ function assertFullShapeState(h, node, message) {
 const CHECKS = [
     {
         id: "FILM-01",
-        title: "点选不定位；导航居中；交换/排序/筛选/评分不滚",
+        title: "点选/交换/评分不滚；导航/排序/筛选居中",
         async run(shell, h) {
             const { app } = shell;
             const cards = app.state.cards;
@@ -241,29 +251,41 @@ const CHECKS = [
             h.assert(app.state.displayedId === cards[targetIndex].photo.id, "Z 未切回上一张");
             h.assert(h.filmOffset() === offsetAfterNav, "切换上一张改变了列表偏移");
 
+            const nextSort = app.state.sortKey === "taken" ? "name" : "taken";
             await h.openFilter("sort");
-            h.click(h.menuItem("taken"));
+            h.click(h.menuItem(nextSort));
             await h.tick(80);
-            h.assert(app.state.sortKey === "taken", "排序未应用");
-            h.assert(h.filmOffset() === offsetAfterNav, "排序改变了列表偏移");
+            h.assert(app.state.sortKey === nextSort, "排序未应用");
+            const expectedAfterSort = h.expectedCenter(h.cardIndex(app.state.displayedId));
+            h.assert(Math.abs(h.filmOffset() - expectedAfterSort) <= 1,
+                `排序后偏移 ${h.filmOffset()} ≠ 当前项中心 ${expectedAfterSort}`);
+            const offsetAfterSort = h.filmOffset();
             h.key("Escape");
             await h.tick(40);
 
             const displayBeforeStar = app.state.displayedId;
-            const starCard = h.filmCardAt(1);
+            // 排序定位后胶片栏只渲染当前项附近卡片，点星目标必须从已渲染项里挑。
+            const starCard = h.domAll(".pv-card", h.filmScroller())
+                .find((node) => node.querySelector(".pv-card-surface.is-current") === null);
+            h.assert(starCard, "胶片栏没有可点星的非当前卡片");
             h.click(starCard.querySelectorAll(".pv-card-star")[4]);
             await h.tick(120);
             h.assert(app.state.displayedId === displayBeforeStar, "点卡片星级切换了当前照片");
-            h.assert(h.filmOffset() === offsetAfterNav, "点卡片星级改变了列表偏移");
+            h.assert(h.filmOffset() === offsetAfterSort, "点卡片星级改变了列表偏移");
 
+            const displayedCard = app.state.cards.find((card) => card.photo.id === displayBeforeStar);
+            const rating = displayedCard.photo.rating;
+            const filterId = rating >= 1 && rating <= 5 ? String(rating) : "none";
             await h.openFilter("rating");
-            h.click(h.menuItem("3"));
+            h.click(h.menuItem(filterId));
             await h.tick(80);
-            h.assert(app.state.ratingFilters.includes("3"), "星级筛选未应用");
+            h.assert(app.state.ratingFilters.includes(filterId), "星级筛选未应用");
             h.key("Escape");
             await h.tick(40);
             h.assert(app.state.displayedId === displayBeforeStar, "星级筛选切换了当前照片");
-            h.assert(h.filmOffset() === offsetAfterNav, "星级筛选改变了列表偏移");
+            const expectedAfterFilter = h.expectedCenter(h.cardIndex(app.state.displayedId));
+            h.assert(Math.abs(h.filmOffset() - expectedAfterFilter) <= 1,
+                `筛选后偏移 ${h.filmOffset()} ≠ 当前项中心 ${expectedAfterFilter}`);
         },
     },
     {
@@ -729,6 +751,32 @@ const CHECKS = [
                         `${names[index]} 与前一枚按钮间距不是 ${gap}`);
                 }
             });
+            // FILTER-07：三枚分段都按 26pt（7 + 9 + 10）预留右侧尖角，文字占满余量，尖角贴右缘。
+            const rightInset = t("dropdown.chevron.rightInset");
+            const sortButton = h.dom('.pv-popup.is-segment[data-group="sort"]');
+            for (const button of segments) {
+                const chevron = button.querySelector(".pv-popup-chevron");
+                const label = button.querySelector(".pv-popup-label");
+                const buttonRect = button.getBoundingClientRect();
+                const chevronStyle = getComputedStyle(chevron);
+                h.assert(chevronStyle.fontSize === `${t("dropdown.chevron.size")}px`,
+                    `${button.dataset.group} 下拉尖尺寸 ${chevronStyle.fontSize}`);
+                h.assert(parseFloat(chevronStyle.marginLeft) === t("filter.capsule.chevronGap"),
+                    `${button.dataset.group} 下拉尖间距 ${chevronStyle.marginLeft} ≠ ${t("filter.capsule.chevronGap")}`);
+                h.assert(parseFloat(getComputedStyle(label).flexGrow) === 1,
+                    `${button.dataset.group} 文案未占满左侧余量`);
+                h.assert(Math.abs(buttonRect.right - chevron.getBoundingClientRect().right - rightInset) <= 1,
+                    `${button.dataset.group} 下拉尖距右缘 ${buttonRect.right - chevron.getBoundingClientRect().right} ≠ ${rightInset}`);
+            }
+            // 排序切到更短的「文件名」时按钮宽仍取最宽候选，尖角不跟着文案漂移。
+            app.setSort("name", "asc");
+            await h.tick(80);
+            const shortChevron = sortButton.querySelector(".pv-popup-chevron");
+            h.assert(sortButton.querySelector(".pv-popup-label").textContent === "文件名",
+                `排序段短文案 ${sortButton.querySelector(".pv-popup-label").textContent}`);
+            h.assert(Math.abs(sortButton.getBoundingClientRect().right - shortChevron.getBoundingClientRect().right - rightInset) <= 1,
+                "排序短文案下尖角漂离右缘");
+
             const ratingSegment = h.dom('.pv-popup.is-segment[data-group="rating"]');
             const ratingLabel = ratingSegment.querySelector(".pv-popup-label");
             const ratingCount = ratingSegment.querySelector(".pv-popup-count");
@@ -1170,7 +1218,7 @@ const CHECKS = [
             h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 `弹层模糊 ${surfaceStyle.backdropFilter}`);
             h.assert(surfaceStyle.borderTopWidth === "0px", `弹层描边占用边框：${surfaceStyle.borderTopWidth}`);
-            h.assert(surfaceStyle.boxShadow === "none", `弹层仍有阴影：${surfaceStyle.boxShadow}`);
+            assertPopupShadow(h, surface, "下拉弹层", t);
             h.assert(surfaceStyle.borderTopLeftRadius === `${t("popup.glass.web.cornerRadius")}px`,
                 `弹层圆角 ${surfaceStyle.borderTopLeftRadius}`);
             assertGlassRing(h, surface, "下拉弹层");
@@ -1498,16 +1546,22 @@ const CHECKS = [
             h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 `手机菜单模糊 ${surfaceStyle.backdropFilter}`);
             assertGlassRing(h, surface, "手机筛选菜单");
+            assertPopupShadow(h, surface, "手机筛选菜单", t);
 
             // FILTER-08：顶部 3 列排序网格（图标上、文字下），选中项取 iOS 浅白底。
             const grid = menu.firstElementChild;
             h.assert(grid?.classList.contains("pv-menu-sort-grid"), "手机菜单顶部不是排序网格");
+            h.assert(getComputedStyle(grid).marginBottom === `${t("menu.mobile.sort.marginBottom")}px`,
+                `排序网格下留白 ${getComputedStyle(grid).marginBottom}`);
             const tiles = [...grid.querySelectorAll(".pv-menu-sort-tile")];
             h.assert(tiles.length === 3, `排序网格列数 ${tiles.length} ≠ 3`);
             h.assert(getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length === 3,
                 `排序网格不是 3 列：${getComputedStyle(grid).gridTemplateColumns}`);
             const selectedTile = tiles.find((tile) => tile.classList.contains("is-selected"));
             h.assert(selectedTile !== undefined, "排序网格没有当前项");
+            // 打开菜单时焦点可能正落在当前项上，先取掉焦点类核对常态，再逐级验证悬停 / 按下。
+            const selectedFocused = selectedTile.classList.contains("is-focused");
+            selectedTile.classList.remove("is-focused");
             h.assert(colorMatches(getComputedStyle(selectedTile).backgroundColor, t("color.menu.sort.selected")),
                 `排序网格选中底 ${getComputedStyle(selectedTile).backgroundColor}`);
             for (const tile of tiles) {
@@ -1515,7 +1569,23 @@ const CHECKS = [
                     `排序网格高 ${tile.getBoundingClientRect().height}`);
                 h.assert(Math.round(parseFloat(getComputedStyle(tile).borderTopLeftRadius))
                     === t("menu.mobile.sort.cornerRadius"), "排序网格圆角不符");
+                h.assert(parseFloat(getComputedStyle(tile).rowGap) === t("menu.mobile.sort.iconGap"),
+                    `排序网格图标间距 ${getComputedStyle(tile).rowGap}`);
             }
+            // 选中项悬停 / 按下用本体更高一档白底，状态层保持透明，层级递进不叠色。
+            selectedTile.classList.add("is-focused");
+            h.assert(colorMatches(getComputedStyle(selectedTile).backgroundColor, t("color.menu.sort.selected.hover")),
+                `排序网格选中悬停底 ${getComputedStyle(selectedTile).backgroundColor}`);
+            h.assert(getComputedStyle(selectedTile, "::after").backgroundColor === "rgba(0, 0, 0, 0)",
+                "排序网格选中悬停仍叠状态层");
+            selectedTile.classList.remove("is-focused");
+            selectedTile.classList.add("is-pressed");
+            h.assert(colorMatches(getComputedStyle(selectedTile).backgroundColor, t("color.menu.sort.selected.pressed")),
+                `排序网格选中按下底 ${getComputedStyle(selectedTile).backgroundColor}`);
+            h.assert(getComputedStyle(selectedTile, "::after").backgroundColor === "rgba(0, 0, 0, 0)",
+                "排序网格选中按下仍叠状态层");
+            selectedTile.classList.remove("is-pressed");
+            if (selectedFocused) selectedTile.classList.add("is-focused");
 
             const ratingItems = h.domAll('.pv-menu.is-mobile .pv-menu-item[data-group="rating"]');
             const orderItems = h.domAll('.pv-menu.is-mobile .pv-menu-item[data-group="order"]');
@@ -1527,6 +1597,10 @@ const CHECKS = [
             for (const row of rows) {
                 h.assert(Math.round(row.getBoundingClientRect().height) === t("menu.mobile.row.height"),
                     `手机菜单行高 ${row.getBoundingClientRect().height} ≠ ${t("menu.mobile.row.height")}`);
+                const rowStyle = getComputedStyle(row);
+                h.assert(rowStyle.paddingLeft === `${t("menu.mobile.row.paddingX")}px`
+                    && rowStyle.paddingRight === `${t("menu.mobile.row.paddingX")}px`,
+                `手机菜单行内边距 ${rowStyle.paddingLeft}/${rowStyle.paddingRight}`);
                 const state = getComputedStyle(row, "::after");
                 h.assert(parseFloat(state.top) === 0 && parseFloat(state.left) === 0
                     && parseFloat(state.borderTopLeftRadius) === 999,
@@ -1534,6 +1608,16 @@ const CHECKS = [
             }
             h.assert(getComputedStyle(menu).fontSize === `${t("menu.mobile.row.fontSize")}px`,
                 `手机菜单字号 ${getComputedStyle(menu).fontSize}`);
+            const mobileCount = getComputedStyle(ratingItems[0].querySelector(".pv-menu-count"));
+            h.assert(mobileCount.fontSize === `${t("menu.mobile.count.fontSize")}px`,
+                `手机菜单张数字号 ${mobileCount.fontSize}`);
+            h.assert(Math.abs(parseFloat(mobileCount.marginRight)
+                - (t("menu.count.trailingInset") - t("menu.mobile.row.paddingX"))) <= 0.5,
+            `手机菜单张数右内缩 ${mobileCount.marginRight}`);
+            const mobileSeparatorRule = cssRule(".pv-menu.is-mobile .pv-menu-sep");
+            h.assert(mobileSeparatorRule !== null
+                && mobileSeparatorRule.style.margin.includes("--pv-menu-mobile-separator-paddingY"),
+            "手机菜单分隔线未取手机留白令牌");
 
             // 选择非「全部」星级：筛选入口切强调蓝玻璃并换成对应的激活筛选图标。
             h.click(h.menuItem("3"));
@@ -1541,8 +1625,9 @@ const CHECKS = [
             h.deepEqual(app.state.ratingFilters, ["3"], "手机星级未按扁平多选应用");
             const entry = h.dom(".pv-filter-entry");
             h.assert(entry.classList.contains("is-filter-active"), "激活星级条件后筛选入口未取强调态");
-            h.assert(colorMatches(getComputedStyle(entry).backgroundColor, t("color.filter.active.background")),
-                `筛选入口强调底 ${getComputedStyle(entry).backgroundColor}`);
+            // 菜单仍展开时入口处按下态，取强调蓝的按下色阶。
+            h.assert(colorMatches(getComputedStyle(entry).backgroundColor, t("color.filter.active.pressed.background")),
+                `筛选入口展开态底色 ${getComputedStyle(entry).backgroundColor}`);
             h.assert(getComputedStyle(entry).backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 "筛选入口强调态丢失玻璃模糊");
             h.assert(entry.querySelector(".pv-filter-glyph .pv-icon-glyph").textContent === codepoint("filter.rating3"),
@@ -1551,6 +1636,45 @@ const CHECKS = [
             h.key("Escape");
             await h.tick(40);
             h.assert(h.menu() === null, "Esc 未关闭手机筛选菜单");
+            // 收起后回到强调玻璃常态；悬停 / 按下改玻璃自身色阶，不叠白色状态层。
+            h.assert(colorMatches(getComputedStyle(entry).backgroundColor, t("color.filter.active.background")),
+                `筛选入口强调底 ${getComputedStyle(entry).backgroundColor}`);
+            const activeHover = computedState(entry, ".pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:hover");
+            h.assert(activeHover !== null
+                && colorMatches(activeHover.backgroundColor, t("color.filter.active.hover.background")),
+            `竖屏强调悬停底 ${activeHover?.backgroundColor}`);
+            const activeHoverRing = computedState(entry,
+                ".pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:hover", { pseudo: "::before" });
+            h.assert(activeHoverRing !== null
+                && activeHoverRing.backgroundImage.includes(cssNumbers(t("color.filter.active.hover.border"))),
+            `竖屏强调悬停描边 ${activeHoverRing?.backgroundImage}`);
+            const activePressedLayer = computedState(entry,
+                ".pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:active", { pseudo: "::after", state: ":active" });
+            h.assert(activePressedLayer?.backgroundColor === "rgba(0, 0, 0, 0)",
+                `竖屏强调按下叠了白色状态层：${activePressedLayer?.backgroundColor}`);
+            h.assert(colorMatches(computedState(entry, ".pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:active",
+                { state: ":active" }).backgroundColor, t("color.filter.active.pressed.background")),
+            "竖屏强调按下未取按下色阶");
+
+            // 手机横屏合体：整段取强调蓝底，悬停 / 按下在内缩正圆上加深。
+            shell.setWindowSize(844, 390);
+            await h.tick(120);
+            const compositeEntry = h.dom(".pv-filter-entry");
+            h.assert(compositeEntry.classList.contains("is-filter-active"), "横屏强调条件丢失");
+            h.assert(colorMatches(getComputedStyle(compositeEntry).backgroundColor, t("color.filter.active.background")),
+                `横屏强调底 ${getComputedStyle(compositeEntry).backgroundColor}`);
+            const compositeHover = computedState(compositeEntry,
+                ".pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:hover", { pseudo: "::after" });
+            h.assert(compositeHover !== null
+                && colorMatches(compositeHover.backgroundColor, t("color.filter.active.hover.background")),
+            `横屏强调悬停底 ${compositeHover?.backgroundColor}`);
+            const compositePressed = computedState(compositeEntry,
+                ".pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:active",
+                { pseudo: "::after", state: ":active" });
+            h.assert(compositePressed !== null
+                && colorMatches(compositePressed.backgroundColor, t("color.filter.active.pressed.background")),
+            `横屏强调按下底 ${compositePressed?.backgroundColor}`);
+
             app.updateSettings({ layoutMode: "auto" });
             shell.setSafeArea(null);
         },
@@ -1665,7 +1789,7 @@ const CHECKS = [
             h.assert(surfaceStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 `弹层模糊 ${surfaceStyle.backdropFilter}`);
             h.assert(surfaceStyle.borderTopWidth === "0px", `弹层描边占用边框：${surfaceStyle.borderTopWidth}`);
-            h.assert(surfaceStyle.boxShadow === "none", `弹层仍有阴影：${surfaceStyle.boxShadow}`);
+            assertPopupShadow(h, surface, "主图菜单", t);
             h.assert(surfaceStyle.borderTopLeftRadius === `${t("popup.glass.web.cornerRadius")}px`,
                 `弹层圆角 ${surfaceStyle.borderTopLeftRadius}`);
             assertGlassRing(h, surface, "主图菜单");
@@ -1742,14 +1866,30 @@ const CHECKS = [
             row.classList.remove("is-pressed");
             row.classList.add("is-disabled");
             h.assert(getComputedStyle(row, "::after").backgroundColor === "rgba(0, 0, 0, 0)", "禁用项仍显示状态层");
+            h.assert(colorMatches(getComputedStyle(row.querySelector(".pv-menu-shortcut")).color,
+                t("color.menu.foreground.disabled")), "禁用项快捷键未同步降暗");
+            const disabledCountRule = cssRule(".pv-menu-item.is-disabled .pv-menu-count");
+            h.assert(disabledCountRule !== null
+                && disabledCountRule.style.color.includes("--pv-color-menu-foreground-disabled"),
+            "禁用项张数未同步降暗");
             row.classList.remove("is-disabled");
 
             // 分隔线与禁用文字。
             const separator = h.dom(".pv-menu-sep");
             const separatorStyle = getComputedStyle(separator);
-            h.assert(separatorStyle.height === "1px", `分隔线厚 ${separatorStyle.height}`);
+            h.assert(separatorStyle.height === `${t("menu.separator.thickness")}px`,
+                `分隔线厚 ${separatorStyle.height}`);
+            h.assert(separatorStyle.marginTop === `${t("menu.separator.paddingY")}px`
+                && separatorStyle.marginBottom === `${t("menu.separator.paddingY")}px`,
+            `分隔线上下留白 ${separatorStyle.marginTop}/${separatorStyle.marginBottom}`);
             h.assert(separatorStyle.marginLeft === `${t("menu.separator.inset")}px`, `分隔线内缩 ${separatorStyle.marginLeft}`);
             h.assert(colorMatches(separatorStyle.backgroundColor, t("color.menu.separator")), "分隔线颜色不符");
+
+            // 同排快捷键与张数同时存在时，快捷键独占右侧，张数紧随其后。
+            const shortcutCountRule = cssRule(".pv-menu-item.has-count .pv-menu-shortcut:not(:empty) + .pv-menu-count");
+            h.assert(shortcutCountRule !== null
+                && shortcutCountRule.style.marginLeft.includes("--pv-menu-count-gap"),
+            "快捷键与张数仍各自右对齐");
 
             h.key("Escape");
             await h.tick(40);
@@ -2444,6 +2584,7 @@ const CHECKS = [
             h.assert(style.fontSize === `${t("tooltip.fontSize")}px`, `提示字号 ${style.fontSize}`);
             h.assert(style.maxWidth === `${t("tooltip.maxWidth")}px`, `提示最大宽 ${style.maxWidth}`);
             h.assert(style.pointerEvents === "none", `提示阻挡指针：${style.pointerEvents}`);
+            assertPopupShadow(h, tooltip, "悬停提示", t);
 
             // 按下即隐藏；窗口内不再残留原生 title。
             h.pointer(button, "pointerdown", x, y);
@@ -2497,7 +2638,7 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-10",
-        title: "命令按钮常驻玻璃描边、全圆状态层与悬停描边亮侧；评分槽内切正圆且禁用只降内容",
+        title: "命令按钮常驻玻璃描边、全圆状态层与悬停同亮侧；评分槽内切正圆且禁用只降内容",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -2522,12 +2663,26 @@ const CHECKS = [
                 `悬停状态层 ${hover.backgroundColor}`);
             h.assert(colorMatches(pressed.backgroundColor, t("color.menu.item.pressed")),
                 `按下状态层 ${pressed.backgroundColor}`);
-            const hoverGlow = computedState(command, ".pv-control-command-button:hover:not(:disabled)", { pseudo: "::before" });
-            h.assert(hoverGlow !== null
-                && hoverGlow.backgroundImage.includes(cssNumbers(t("color.toolbar.command.hover.border"))),
-            `悬停描边亮侧未取命令悬停边框：${hoverGlow?.backgroundImage}`);
+            // TOOLBAR-10：悬停只叠状态色层，玻璃亮描边保持共享白，不换命令悬停边框。
+            const hoverRing = computedState(command, ".pv-control-command-button:hover:not(:disabled)", { pseudo: "::before" });
+            h.assert(hoverRing !== null
+                && hoverRing.backgroundImage.includes(cssNumbers(t("color.glass.border.highlight"))),
+            `悬停玻璃描边 ${hoverRing?.backgroundImage}`);
+            h.assert(hoverRing !== null
+                && !hoverRing.backgroundImage.includes(cssNumbers(t("color.toolbar.command.hover.border"))),
+            `悬停玻璃描边仍被命令悬停边框替换：${hoverRing?.backgroundImage}`);
             h.assert(colorMatches(getComputedStyle(command).backgroundColor, t("color.toolbar.button.tint"),
                 t("shell.glass.button.tint.opacity")), "命令常态底板不是共享白色色层");
+
+            // TOOLBAR-10：所有玻璃容器的 ::before 描边压在状态层与内容边缘之上。
+            const glassNodes = h.domAll(".pv-glass");
+            h.assert(glassNodes.length > 0, "页面缺少共享玻璃控件");
+            for (const node of glassNodes) {
+                h.assert(ringStyle(node).zIndex === "2",
+                    `${node.className} 玻璃描边 z-index ${ringStyle(node).zIndex} ≠ 2`);
+                h.assert(getComputedStyle(node).isolation === "isolate",
+                    `${node.className} 玻璃容器未建立独立层叠上下文`);
+            }
             h.assert(cssRule(".pv-control-command-button[aria-pressed") === null, "命令按钮仍按 aria-pressed 强调底色");
 
             const rating = h.dom(".pv-control-rating");
@@ -3418,6 +3573,7 @@ const CHECKS = [
             h.click(h.menuItem("open-folder"));
             await h.until(() => h.dom(".pv-picker").hidden === false, 3000);
             h.assert(h.dom(".pv-picker-title").textContent === "打开文件夹", "选择器标题不符");
+            assertPopupShadow(h, h.dom(".pv-picker-sheet"), "打开选择器", shell.t);
             h.click(h.dom('.pv-picker-folder[data-id="night"]'));
             h.click(h.dom(".pv-picker-button.is-primary"));
             await h.until(() => app.state.folder && app.state.folder.id === "night", 4000);
@@ -4070,6 +4226,9 @@ const CHECKS = [
             const exifValue = h.dom(".pv-control-exif-value");
             h.assert(getComputedStyle(exifValue).fontWeight === "700",
                 `EXIF 值字重 ${getComputedStyle(exifValue).fontWeight} ≠ 700`);
+            h.assert(getComputedStyle(document.documentElement)
+                .getPropertyValue("--pv-toolbar-exif-value-fontWeight").trim() === "700",
+            "平台覆盖令牌未注入 CSS 变量");
 
             app.setLayoutModeOverride("col");
             shell.setWindowSize(700, 300);
@@ -4388,6 +4547,7 @@ const CHECKS = [
                 t("popup.glass.web.surface.opacity")), `浮窗底色 ${getComputedStyle(popup()).backgroundColor}`);
             h.assert(getComputedStyle(popup()).borderTopWidth === "0px", "浮窗描边占用边框");
             assertGlassRing(h, popup(), "星级来源浮窗");
+            assertPopupShadow(h, popup(), "星级来源浮窗", t);
             const entryNodes = entries();
             h.assert(entryNodes.length === ratingSources(card).length,
                 `浮窗条目 ${entryNodes.length} ≠ 来源 ${ratingSources(card).length}`);
@@ -4961,6 +5121,7 @@ const CHECKS = [
             h.assert(selectorStyle.borderTopLeftRadius === "999px", `星级选择器圆角 ${selectorStyle.borderTopLeftRadius}`);
             h.assert(selectorStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
                 `星级选择器模糊 ${selectorStyle.backdropFilter}`);
+            assertPopupShadow(h, selector, "星级选择器", t);
             h.assert(selector.dataset.direction === "up", `星级选择器方向 ${selector.dataset.direction}`);
             let slots = h.domAll(".pv-rating-selector-slot");
             h.assert(slots.length === 6, `星级选择器槽位 ${slots.length} ≠ 6`);

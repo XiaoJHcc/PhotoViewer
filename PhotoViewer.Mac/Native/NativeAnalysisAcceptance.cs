@@ -53,7 +53,7 @@ internal static class NativeAnalysisAcceptance
             VerifyGeometry(window, panel, row: true, checks);
             VerifyTiles(panel, checks);
 
-            // 3) 诊断瓦片点击 → 归一化准星（与旧壳 AnalysisView 同一入口）。
+            // 3) 诊断瓦片点击 → 归一化准星（ANALYSIS-08 的同一入口）。
             panel.Presenter.OnTileClicked(0.25, 0.75);
             await SettleAsync(window);
             if (panel.Presenter.CrosshairU is not { } u || Math.Abs(u - 0.25) > 0.001
@@ -294,7 +294,7 @@ internal static class NativeAnalysisAcceptance
         checks.Add($"geometry {(row ? "row" : "col")}: {count} square tiles side={expectedTile} gap=8 padding=10 cross={cross}");
     }
 
-    /// <summary>核对瓦片顺序与角标与旧壳分析栏一致；抖动瓦片在库里有判定时角标改为判定文字。</summary>
+    /// <summary>核对瓦片顺序与角标与分析栏设计一致；抖动瓦片在库里有判定时角标改为判定文字。</summary>
     private static void VerifyTiles(MacAnalysisPanel panel, List<string> checks)
     {
         var labels = panel.Presenter.Tiles.Select(tile => tile.ShortLabel).ToArray();
@@ -344,7 +344,7 @@ internal static class NativeAnalysisAcceptance
         return ColorEngine.ToSrgb8(linear);
     }
 
-    /// <summary>细节预览是否已贴上裁剪内容（代理期按旧壳口径留空）。</summary>
+    /// <summary>细节预览是否已贴上裁剪内容（代理期不贴内容）。</summary>
     private static bool DetailHasContent(MacAnalysisPanel panel)
         => panel.TileViews.OfType<MacDetailPreview>().All(preview => preview.HasContent);
 

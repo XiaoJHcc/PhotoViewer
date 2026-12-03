@@ -4,7 +4,7 @@ using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;
 
-/// <summary>原生主图解码契约；由平台提供，缩略图和旧壳继续使用已有解码门面。</summary>
+/// <summary>原生主图解码契约；由平台提供，缩略图与未注入展示解码器时的默认路径继续使用已有解码门面。</summary>
 public interface IPresentationImageDecoder
 {
     /// <summary>解码主图，非空长边表示代理；编码由 <see cref="IPresentationEncodingPolicy"/> 决定，不支持时显式抛出。</summary>

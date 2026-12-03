@@ -10,41 +10,41 @@ using PhotoViewer.ViewModels.Tools;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>
-/// 原生 EXIF 详情页：与旧壳 <c>ExifDetailView</c> 同构 —— 顶部居中显示不含后缀的文件名与格式切换，
+/// 原生 EXIF 详情页（TOOLS-03）：顶部居中显示不含后缀的文件名与格式切换，
 /// 下方按元数据分组渲染圆角卡片，每行 7 列（ID 60 点、1 点分隔线、名称/中文名/值按 2:2:3 分配）。
 /// 内容由单列表格虚拟化承载，只有可见行实例化文本控件；行高按文本换行测量并随宽度缓存。
 /// 数据全部来自共享 <see cref="ExifDetailViewModel"/>（含惰性加载、异步补全与当前格式状态），本视图只读不写业务状态。
 /// </summary>
 internal sealed class MacExifDetailView : NSView
 {
-    /// <summary>页面左右外边距（旧壳 StackPanel Margin 12 与卡片 Margin 12,4）。</summary>
+    /// <summary>页面左右外边距（12 点，卡片左右同值）。</summary>
     private const double SideMargin = 12;
 
-    /// <summary>滚动内容底部留白（旧壳 StackPanel Margin 0,0,0,24）。</summary>
+    /// <summary>滚动内容底部留白（24 点）。</summary>
     private const double BottomMargin = 24;
 
-    /// <summary>文件名行的上外边距（旧壳 Margin 12,12,12,4）。</summary>
+    /// <summary>文件名行的上外边距（12 点）。</summary>
     private const double HeaderTopMargin = 12;
 
     /// <summary>文件名行的下外边距。</summary>
     private const double HeaderBottomMargin = 4;
 
-    /// <summary>加载提示的上下外边距（旧壳 Margin 12,12）。</summary>
+    /// <summary>加载提示的上下外边距（12 点）。</summary>
     private const double LoadingMargin = 12;
 
-    /// <summary>分组标题的上外边距（旧壳 Margin 12,18,12,6）。</summary>
+    /// <summary>分组标题的上外边距（18 点）。</summary>
     private const double GroupHeaderTopMargin = 18;
 
     /// <summary>分组标题的下外边距。</summary>
     private const double GroupHeaderBottomMargin = 6;
 
-    /// <summary>卡片的上外边距（旧壳 Margin 12,4）。</summary>
+    /// <summary>卡片的上外边距（4 点）。</summary>
     private const double CardTopMargin = 4;
 
     /// <summary>卡片圆角半径。</summary>
     private const double CardRadius = 6;
 
-    /// <summary>Tag ID 列宽（共享 7 列几何：旧壳 ColumnDefinitions 首列 60）。</summary>
+    /// <summary>Tag ID 列宽（共享 7 列几何，<c>exiftable.id.width</c>）。</summary>
     private const double IdColumnWidth = ExifTableGeometry.IdColumnWidth;
 
     /// <summary>列分隔线与行分隔线厚度（共享 7 列几何）。</summary>
@@ -56,16 +56,16 @@ internal sealed class MacExifDetailView : NSView
     /// <summary>名称/中文名/值单元格的上下内边距（共享 7 列几何）。</summary>
     private const double CellPaddingY = ExifTableGeometry.CellPaddingY;
 
-    /// <summary>值列最多显示三行（共享 7 列几何：旧壳 MaxLines=3）。</summary>
+    /// <summary>值列最多显示三行（共享 7 列几何，超出截断）。</summary>
     private const int ValueMaxLines = ExifTableGeometry.ValueMaxLines;
 
     /// <summary>测量换行高度的宽度上限。</summary>
     private const double MeasureLimit = 10000;
 
-    /// <summary>格式切换控件的上下内边距（旧壳 ListBoxItem 内容 Margin 8,4）。</summary>
+    /// <summary>格式切换控件的上下内边距（4 点）。</summary>
     private const double FormatPaddingY = 4;
 
-    /// <summary>文件名与格式切换之间的间距（旧壳 StackPanel Spacing 8）。</summary>
+    /// <summary>文件名与格式切换之间的间距（8 点）。</summary>
     private const double HeaderSpacing = 8;
 
     /// <summary>单行文本控件的宽度余量：避免按测量宽落位时尾部出现省略号。</summary>

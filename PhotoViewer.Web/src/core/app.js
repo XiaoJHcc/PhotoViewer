@@ -70,6 +70,17 @@ function gestureSlot(value) {
     return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function sameFileProjection(left, right) {
+    if (left.sameNameAsOne !== right.sameNameAsOne || left.formats.length !== right.formats.length) return false;
+    return left.formats.every((format, index) => {
+        const other = right.formats[index];
+        return format.id === other.id
+            && (format.enabled !== false) === (other.enabled !== false)
+            && format.exts.length === other.exts.length
+            && format.exts.every((ext, extIndex) => ext === other.exts[extIndex]);
+    });
+}
+
 function mergeFormats(list, baseList) {
     if (!Array.isArray(list)) return baseList;
     const byId = new Map(baseList.map((entry) => [entry.id, entry]));
@@ -505,42 +516,52 @@ class MainApp {
     }
 
     setSort(key, order) {
+        const previousKey = this._fileList.sortKey;
+        const previousOrder = this._fileList.sortOrder;
         const changed = this._fileList.setSort(key, order);
-        // FILM-01：排序只更新列表，不抢用户位置；只把偏移夹到合法范围。
-        this._positioner?.onSortOrFilter();
+        // FILM-01：用户实际改变排序条件才定位，重复选择只保留当前偏移。
+        if (previousKey !== this._fileList.sortKey || previousOrder !== this._fileList.sortOrder) {
+            this._positioner?.onSortOrFilter();
+        }
         this.filmResized();
         this._invalidate(["list"]);
         return changed;
     }
 
     setRatingFilter(value) {
+        const previous = this._fileList.ratingFilters;
         const changed = this._fileList.setRatingFilter(value);
-        this._afterRatingFilters();
+        this._afterRatingFilters(previous);
         return changed;
     }
 
     setRatingFilters(values) {
+        const previous = this._fileList.ratingFilters;
         const changed = this._fileList.setRatingFilters(values);
-        this._afterRatingFilters();
+        this._afterRatingFilters(previous);
         return changed;
     }
 
     /** FILTER-03：桌面快捷项以对应条件集合覆盖多选区，并保持原位刷新勾选与计数。 */
     applyRatingQuickFilter(id) {
+        const previous = this._fileList.ratingFilters;
         const changed = this._fileList.applyRatingQuickFilter(id);
-        this._afterRatingFilters();
+        this._afterRatingFilters(previous);
         return changed;
     }
 
     toggleRatingFilter(value) {
+        const previous = this._fileList.ratingFilters;
         const changed = this._fileList.toggleRatingFilter(value);
-        this._afterRatingFilters();
+        this._afterRatingFilters(previous);
         return changed;
     }
 
-    _afterRatingFilters() {
-        // FILTER-05：筛选不改主图、不定位；保留偏移并只夹到新范围，候选池随筛选更新。
-        this._positioner?.onSortOrFilter();
+    _afterRatingFilters(previous) {
+        const next = this._fileList.ratingFilters;
+        const selectionChanged = previous.length !== next.length || previous.some((value, index) => value !== next[index]);
+        // FILTER-05：筛选不改主图；实际条件变化定位一次，候选池随筛选更新。
+        if (selectionChanged) this._positioner?.onSortOrFilter();
         this.filmResized();
         this._syncSimilarityPool();
         // FILTER-03/08：即使结果集与上一个条件等价，也要刷新菜单勾选、入口标题与空列表。
@@ -915,6 +936,7 @@ class MainApp {
 
     updateSettings(patch) {
         if (!patch || typeof patch !== "object") return false;
+        const previousSettings = this._settings;
         if (Array.isArray(patch.hotkeys)) this._commandDefaultsConfigured = true;
         // EDITION-06：标准版只提交可编辑的 CV 开关与通用设置，隐藏的 DINO/相似值原样保留。
         let nextPatch = patch;
@@ -929,10 +951,11 @@ class MainApp {
             }
         }
         this._settings = normalizeSettings({ ...this._settings, ...nextPatch }, this._settings);
+        const fileProjectionChanged = !sameFileProjection(previousSettings, this._settings);
         this._photoSession.setCacheLimit(this._settings.cacheCount);
         this._syncCached();
         const previousMode = this._layout ? this._layout.layoutMode : null;
-        // FILTER-09 / SETTINGS-06：格式与同名合并只重算列表，不重置排序与星级筛选、不定位。
+        // FILTER-09 / SETTINGS-06：格式与同名合并重算列表，不重置排序与星级筛选。
         this._fileList.setFormatOptions({
             formats: this._settings.formats,
             sameNameAsOne: this._settings.sameNameAsOne,
@@ -954,6 +977,8 @@ class MainApp {
             this._requestLocate("reshow");
         } else {
             this.filmResized();
+            // SETTINGS-06：同一批设置中的文件投影变化只定位一次；换向请求已覆盖该语义。
+            if (fileProjectionChanged) this._requestLocate("navigate");
         }
         this._syncProxyAndWantFull();
         this._invalidate(["settings", "list", "toolbar", "layout", "viewport", "analysis", "similarity"]);
@@ -1267,20 +1292,17 @@ class MainApp {
     }
 
     _filterSegmentWidths() {
-        // FILTER-07：三枚按钮各按候选文字中最宽者加左右内边距与右侧箭头紧凑测量，切换选项不改变按钮宽。
-        // 星级按钮另计当前条件、右侧 `${count}张` 及两者最小间距。
+        // FILTER-07 / FILTER-04：排序与方向按候选文字中最宽者冻结宽度（不小于 filter.segment.minWidth 68pt），
+        // 切换选项不改变按钮宽；星级按钮按当前条件与 `${count}张` 自然宽度自适应，不牵动排序与方向宽度。
         const fontSize = this._t("dropdown.fontSize");
+        const minWidth = this._t("filter.segment.minWidth");
         const chrome = this._t("dropdown.paddingLeft") + this._t("dropdown.chevron.rightInset")
             + this._t("filter.capsule.chevronGap") + this._t("dropdown.chevron.size");
         const textWidth = (text) => Math.ceil(this._measureText(text ?? "", fontSize) + chrome);
-        const sortWidth = Math.max(...SORT_KEYS.map((option) => textWidth(option.label)));
-        const orderWidth = Math.max(...SORT_ORDERS.map((option) => textWidth(option.label)));
-        const ratingLabels = [
-            ...DESKTOP_RATING_QUICK_FILTERS.map((option) => option.label),
-            ...RATING_FILTERS.map((option) => option.label),
-            "多选",
-        ];
-        const ratingText = Math.max(...ratingLabels.map((label) => this._measureText(label ?? "", fontSize)));
+        const sortWidth = Math.max(minWidth, ...SORT_KEYS.map((option) => textWidth(option.label)));
+        const orderWidth = Math.max(minWidth, ...SORT_ORDERS.map((option) => textWidth(option.label)));
+        const currentRatingLabel = ratingFilterLabel(this._fileList.ratingFilters);
+        const ratingText = Math.ceil(this._measureText(currentRatingLabel ?? "", fontSize));
         const countText = `${this._fileList.count}张`;
         const countWidth = Math.ceil(this._measureText(countText, this._t("filter.count.fontSize")));
         const ratingWidth = Math.ceil(

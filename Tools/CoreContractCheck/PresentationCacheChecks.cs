@@ -245,7 +245,7 @@ internal static class PresentationCacheChecks
     }
 
     /// <summary>
-    /// 旧壳（未注入展示解码器）：Full 所需编码按旧格式规则给出，不因缺少策略抛异常，
+    /// 未注入展示解码器时的默认路径：Full 所需编码按默认格式规则给出，不因缺少策略抛异常，
     /// 仍复用编码完全一致且已达源分辨率的代理产物。
     /// </summary>
     private static async Task CheckUninjectedCompatAsync(Checks c, string root, PresentationInjection injection)
@@ -307,7 +307,7 @@ internal static class PresentationCacheChecks
             ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation: 1, iccProfile: IccProfile);
     }
 
-    /// <summary>反射把条目放进统一缓存：旧壳口径的 Bgra32 产物无法经策略协商路径产出。</summary>
+    /// <summary>反射把条目放进统一缓存：默认 Bgra32 产物无法经策略协商路径产出。</summary>
     private static void InjectCacheItem(IFileRef file, DecodedImage image, ImageSizeClass sizeClass)
     {
         const System.Reflection.BindingFlags Flags =

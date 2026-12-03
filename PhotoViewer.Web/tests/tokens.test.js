@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTokens, colorToCss } from "../src/core/tokens.js";
+import { applyTokenVariables } from "../src/shell/dom.js";
+import baseTokens, { platformTokens } from "../src/tokens.g.js";
 import { manualClock } from "../src/core/clock.js";
 
 test("令牌：基准值可读，缺失令牌立即抛错", () => {
@@ -14,6 +16,21 @@ test("令牌：平台配置档只覆盖登记的平台值", () => {
     assert.equal(createTokens("web")("filter.toggle.width"), 90);
     assert.equal(createTokens("mac")("filter.toggle.width"), 90);
     assert.throws(() => createTokens("vr"), /未知平台配置档/);
+});
+
+test("令牌：导出键集覆盖基准与平台覆盖，平台值真正写进 CSS 变量", () => {
+    const t = createTokens("web");
+    for (const name of [...Object.keys(baseTokens), ...Object.keys(platformTokens.web)]) {
+        assert.ok(t.names.includes(name), `CSS 变量键集缺少 ${name}`);
+        assert.equal(t.has(name), true, `平台键 ${name} 未合并`);
+    }
+    const root = { style: { values: new Map(), setProperty(key, value) { this.values.set(key, value); } } };
+    applyTokenVariables(root, t, t.names);
+    assert.equal(t("toolbar.exif.value.fontWeight"), 700);
+    assert.equal(root.style.values.get("--pv-toolbar-exif-value-fontWeight"), "700");
+    assert.equal(root.style.values.get("--pv-dropdown-chevron-size"), "9px");
+    assert.equal(root.style.values.get("--pv-popup-shadow-offsetY"), "8px");
+    assert.equal(root.style.values.get("--pv-color-popup-shadow"), "rgba(0, 0, 0, 0.451)");
 });
 
 test("令牌：#AARRGGBB 转 CSS rgba", () => {

@@ -1,6 +1,5 @@
 import { createTokens } from "./core/tokens.js";
 import { normalizeEdition } from "./core/edition.js";
-import baseTokens from "./tokens.g.js";
 import { systemClock } from "./core/clock.js";
 import { createLibrary } from "./core/library.js";
 import { createApp } from "./core/app.js";
@@ -50,7 +49,7 @@ function syncReducedMotionClass() {
     windowEl.classList.toggle("is-reduced-motion", reducedMotion());
 }
 syncReducedMotionClass();
-applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));
+applyTokenVariables(document.documentElement, t, t.names);
 
 const measureText = createTextMeasurer();
 const thumbs = createThumbnailQueue({ t, dpr: devicePixelRatio, decoder, clock });

@@ -7,7 +7,7 @@
     background: var(--pv-color-sim-panel-background);
     border: var(--pv-sim-panel-border-width) solid var(--pv-color-sim-panel-border);
     border-radius: var(--pv-sim-panel-cornerRadius);
-    color: var(--pv-color-film-card-name);
+    color: var(--pv-color-text-primary);
 }
 
 .pv-sim[data-axis="horizontal"] {
@@ -125,11 +125,16 @@
 }
 
 .pv-sim-action:hover {
-    background: var(--pv-sim-action-hover);
+    background: var(--pv-color-sim-action-hover);
 }
 
 .pv-sim-action:active {
     background: var(--pv-color-sim-action-pressed);
+}
+
+.pv-sim-action:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
 .pv-sim-progress {

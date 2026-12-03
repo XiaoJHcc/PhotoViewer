@@ -297,7 +297,7 @@ internal static class iOSNativeGestureCheck
                 //       与共享视口；适应态照片居中于适应区，放大后平移极限让照片边缘正好落在适应区边缘。
                 await VerifyFitInsetsAsync(root, lines);
 
-                // 七之三、放大态切图：保持倍率与同一归一化中心点（旧壳 OnBitmapChanged / Mac ApplyImage 同语义）；
+                // 七之三、放大态切图：保持倍率与同一归一化中心点（与 Mac ApplyImage 同语义）；
                 //       切图首帧若是代理、随后升 Full，热替换不得改动滚动状态。
                 var sameLarge = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "gesture-b-large.jpg"));
                 var secondLarge = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "gesture-c-large.jpg"));
@@ -365,7 +365,7 @@ internal static class iOSNativeGestureCheck
                 lines.Add($"PASS 半倍率切图：代理档落地并保持中心 ({upgraded.U:0.###},{upgraded.V:0.###})，升 Full 不移动视口");
 
                 // 七之四、对焦跟随切图（真实 Sony EXIF 0x2027）：视口中心在 1600% 下对准对焦点后切图，
-                //       新照片必须保持倍率并居中到它自己的对焦点（旧壳 _isFocusedOnFocusPoint 语义）。
+                //       新照片必须保持倍率并居中到它自己的对焦点（跟随对焦语义）。
                 var focusA = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "focus-a.ARW"));
                 var focusB = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "focus-b.ARW"));
                 await focusA.LoadExifDataAsync();
@@ -1126,7 +1126,7 @@ internal static class iOSNativeGestureCheck
         if (!visible)
         {
             if (root.Photo.IsFit != true) throw new InvalidOperationException("适应态判定异常：导航图隐藏但不是适应态");
-            lines.Add("PASS 导航图：适应态隐藏（与旧壳缩放指示器一致）");
+            lines.Add("PASS 导航图：适应态隐藏（IMAGE-06）");
             return;
         }
         // 导航图贴主图适应区右下角：宿主必须完整落在适应区内（栏位与裸按钮是浮层，指示器不能压上去）。

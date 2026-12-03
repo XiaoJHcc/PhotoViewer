@@ -1,25 +1,25 @@
 namespace PhotoViewer.Shared;
 
 /// <summary>
-/// EXIF 详情页的 7 列行几何（平台中立，Mac 与 iPad 工具页共用旧壳口径）：
+/// EXIF 详情页的 7 列行几何（平台中立，Mac 与 iPad 工具页共用，设计见 TOOLS-03）：
 /// 首列 Tag ID 60 点，其余 2:2:3 分配给 名称 / 中文名 / 值，列间 1 点分隔线；
 /// 单元格左右内边距 10、上下 8，值列最多 3 行（尾部截断）。宿主只负责落 frame 与文本绘制。
 /// </summary>
 public static class ExifTableGeometry
 {
-    /// <summary>Tag ID 列宽（旧壳 ColumnDefinitions 首列 60）。</summary>
+    /// <summary>Tag ID 列宽（<c>exiftable.id.width</c>，60 点）。</summary>
     public const double IdColumnWidth = 60;
 
     /// <summary>列分隔线与行分隔线厚度。</summary>
     public const double DividerThickness = 1;
 
-    /// <summary>名称/中文名/值单元格的左右内边距（旧壳 Padding 10,8）。</summary>
+    /// <summary>名称/中文名/值单元格的左右内边距（10 点，上下 8 点见 <see cref="CellPaddingY"/>）。</summary>
     public const double CellPaddingX = 10;
 
     /// <summary>名称/中文名/值单元格的上下内边距。</summary>
     public const double CellPaddingY = 8;
 
-    /// <summary>值列最多显示行数（旧壳 MaxLines=3）。</summary>
+    /// <summary>值列最多显示行数（3 行，超出尾部截断）。</summary>
     public const int ValueMaxLines = 3;
 
     /// <summary>7 列分配结果（文本列宽度已扣除单元格内边距）。</summary>

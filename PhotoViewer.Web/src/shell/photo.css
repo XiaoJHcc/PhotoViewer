@@ -124,7 +124,6 @@
     pointer-events: auto;
     cursor: grab;
     touch-action: none;
-    background-color: var(--pv-color-nav-background);
     background-color: color-mix(in srgb, var(--pv-color-nav-background) calc(var(--pv-color-nav-background-alpha) * 100%), transparent);
 }
 
@@ -193,7 +192,6 @@
     text-align: center;
     white-space: pre-line;
     overflow-wrap: anywhere;
-    background-color: var(--pv-color-status-toast-background);
     background-color: color-mix(in srgb, var(--pv-color-status-toast-background) calc(var(--pv-color-status-toast-background-alpha) * 100%), transparent);
 }
 
@@ -211,7 +209,6 @@
     font-size: var(--pv-status-toast-fontSize);
     line-height: var(--pv-image-hint-detail-lineHeight);
     color: var(--pv-color-status-toast-foreground);
-    background-color: var(--pv-color-status-toast-background);
     background-color: color-mix(in srgb, var(--pv-color-status-toast-background) calc(var(--pv-color-status-toast-background-alpha) * 100%), transparent);
 }
 
@@ -228,7 +225,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--pv-color-film-card-currentBorder);
+    color: var(--pv-color-focus-ring);
     font: inherit;
     font-weight: 600;
     line-height: inherit;
@@ -243,6 +240,11 @@
 
 .pv-photo-folder-action:active {
     background: var(--pv-color-menu-item-pressed);
+}
+
+.pv-photo-folder-action:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
 /* ANALYSIS-04：悬停细节预览时标出源像素矩形 */

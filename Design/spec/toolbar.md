@@ -106,12 +106,12 @@
 - 评分星形字号 `toolbar.rating.glyph.fontSize`（16），0 号清零叉 `toolbar.rating.clearGlyph.fontSize`（12），冲突警示三角 `rating.warning` 取 `toolbar.rating.glyph.fontSize`（16）并占同一 0 号槽位（`color.star.conflict`）；星形不因槽位小而缩小到不可辨，换成三角不改变槽位几何与命中区。
 - 每个小控件有常态、悬停、按下、禁用、焦点五态。任何状态切换都不得引起布局抖动、残留旧态或裁切内容：不改布局尺寸与占位；除本条与 RATING-07 明确规定的原生/Android 玻璃按压形变外不缩放；玻璃投影与按压形变可以超出控件绘制边界，但不参与布局、命中区与相邻元素落位；焦点用可见焦点环或描边表达，本身不被裁切。自绘控件按令牌绘制状态色，只改底色、描边与前景色，不加过渡动画，避免连续划过按钮时闪烁。
 - 常态/悬停/按下（三类控件状态形状严格统一，对标 macOS 26/27 与 iOS 26/27）：
-  - **独立玻璃按钮**（宽形态命令圆按钮、桌面筛选独立胶囊/单胶囊、手机竖屏筛选/更多圆按钮、紧凑态星级胶囊）：自绘平台保留方向性玻璃描边，悬停与按下在**整个控件形状**（整圆或整胶囊）叠 `color.menu.item.hover/pressed`；命令按钮悬停时描边亮侧改用 `color.toolbar.command.hover.border`；弹出菜单展开期间入口保持按下色，关闭后清除。不套内缩方块，不改尺寸、不增加第二块底板。
+  - **独立玻璃按钮**（宽形态命令圆按钮、桌面筛选独立胶囊/单胶囊、手机竖屏筛选/更多圆按钮、桌面相似聚类开关未选中态、紧凑态星级胶囊）：自绘平台保留方向性玻璃描边，悬停与按下保持该描边不变（不替换暗灰描边、不另换描边色），只在**整个控件形状**（整圆或整胶囊）叠 `color.menu.item.hover/pressed`；状态层位于描边层之下，描边恒在最上层；弹出菜单展开期间入口保持按下色，关闭后清除。不套内缩方块，不改尺寸、不增加第二块底板。
   - **多段合体玻璃胶囊**（手机/iPad 筛选+更多合体、上下张合体、手机可选命令合体）：外框一层承载玻璃与方向性描边；每段悬停、按下与展开状态层在段内按 `shell.glass.state.inset`（4）**同心内缩并取段短边半圆角**（44×44 段形成 36×36 正圆，48×44 段形成 40×36 胶囊，对齐 iOS `PointerRect.Inset(4,4)`），填 `color.menu.item.hover` / `.pressed`。
   - **评分槽位**（展开态星级胶囊、来源浮窗、纯星级弹窗）：常态与禁用均为透明底；悬停与按下在槽位内画**内切正圆**（直径取槽位短边，不越出槽位），与 Apple 平台逐格圆形悬停同形。槽位在玻璃胶囊或浮窗内时正圆取 `color.menu.item.hover` / `.pressed`；直接排在无胶囊栏位上时取 `color.toolbar.rating.hover.background`（#333333）与 `color.toolbar.rating.pressed.background`（#3A3A3A）。
-  - **相似聚类开关**：常态为白染玻璃胶囊 + 主文字色，未选中悬停/按下同独立玻璃按钮叠 `color.menu.item.hover/pressed`；选中态取半透明系统蓝玻璃 `color.filter.toggle.checked.background`（透出后方模糊）+ 纯白文字 `color.filter.toggle.checked.foreground`，选中悬停取 `color.filter.toggle.checked.hover.background`；任何状态不得让文字回落到黑色。
+  - **相似聚类开关**：常态为白染玻璃胶囊 + 主文字色，未选中悬停/按下同独立玻璃按钮叠 `color.menu.item.hover/pressed` 且保持方向性描边；选中态同时切换半透系统蓝填充与系统蓝亮描边（fill + ring）：`color.filter.toggle.checked.background`（透出后方模糊）+ `color.filter.toggle.checked.border` + 纯白文字 `color.filter.toggle.checked.foreground`，选中悬停/按下取 `.hover.background` / `.hover.border` / `.pressed.background`，不叠白色状态层；任何状态不得让文字回落到黑色。
 - 自绘控件禁用**不换底色、不换描边、不改尺寸**，只把内容（字形/文字）降到 `color.toolbar.disabled.content.alpha`（0.42）；不得用 `Opacity≈0.1` 近似隐藏。原生控件可用系统禁用外观（系统色），但必须仍清楚可辨、尺寸与占位不变，不得近似隐藏。无照片时评分组与照片相关命令呈禁用态，"打开文件"仍可用。
-- 焦点态取系统焦点色或平台焦点描边；焦点环不改变几何、不被父容器裁切，鼠标点击不强制留下常驻焦点环。
+- 焦点态取系统焦点色或平台焦点描边：全主屏可聚焦控件统一使用 2pt `color.focus.ring`（#0A84FF）内缩焦点环（`input.focus.ring.width` 2、`outline-offset: -2px`），焦点环不改变几何、不被 `overflow: hidden` 容器（合体胶囊、滚动列表、菜单面板、浮窗）裁切，必要时由容器让出环宽；鼠标点击不强制留下常驻焦点环。
 - 控件保持方形实际绘制区域（`shell.glass.button.size`，44），原生按钮边框不得只画出扁条。
 - 小型控件（下拉、菜单、tooltip）外观可以走平台原生，但占位尺寸必须与 TOOLBAR-02 / FILTER 的几何一致；有原生控件的平台不另画一套下拉。Web 没有对应原生弹层，按 MENU-03 的简化玻璃配方自绘；Android 的筛选下拉、主图菜单与星级弹窗另按 MENU-03、FILTER-08 与 RATING-07 在主窗口内的玻璃面板上呈现，几何与状态色仍取上述令牌。
 - 观片环境固定深色，语义色取平台（PRIN-08、PRIN-09）。

@@ -6,7 +6,7 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// 原生壳（UIKit）应用委托：只负责接线（平台门面、共享 VM、外部打开），启动全程不创建旧壳对象。
+/// 原生壳（UIKit）应用委托：只负责接线（平台门面、共享 VM、外部打开），窗口与生命周期全部由原生壳承载。
 /// 窗口由 <see cref="iOSNativeSceneDelegate"/> 在 scene 连接时创建：本 app 用 iOS 26 SDK 构建，
 /// 系统按 UIScene 生命周期连接 scene（应用委托窗口路径在该 SDK 下已废弃），故窗口只有一条创建口径。
 /// </summary>

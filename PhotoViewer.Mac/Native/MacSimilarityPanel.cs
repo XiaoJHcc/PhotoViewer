@@ -13,19 +13,19 @@ using PhotoViewer.ViewModels.Main.File;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>
-/// 原生相似聚类面板:几何与视觉与旧壳 <c>SimilarityListView</c> 同口径 —— 外框取 <c>color.sim.panel.background</c> /
+/// 原生相似聚类面板(SIM-01):外框取 <c>color.sim.panel.background</c> /
 /// <c>color.sim.panel.border</c> 与 <c>sim.panel.border.width</c>、<c>sim.panel.cornerRadius</c>，最小 106×154(右侧 4 点外边距由调用方摆放时留出)。
 /// 无相似项时占位文字与动作区整体居中(间距 8、四周 4 点);有相似项时动作区按布局方向停靠
 /// (行布局停靠在右、列布局停靠在底),其余区域为单轴列表。
 /// 列表复用 <see cref="MacFilmstripLayout"/> 与 <see cref="MacThumbnailItem"/> 卡片,卡片第二行换成
-/// 相似度百分比与 75%~100% 映射的柱状条(与旧壳两个相似度转换器同口径);
+/// 相似度百分比与 75%~100% 映射的柱状条(按 <c>sim.score.lowerBound</c> 映射);
 /// 点击卡片走 <see cref="SimilarityPanelViewModel.SelectItemCommand"/>,不直接切当前图,保留聚类锚点。
 /// </summary>
 internal sealed class MacSimilarityPanel : NSView
 {
-    /// <summary>旧壳面板 MinWidth（共享几何）。</summary>
+    /// <summary>面板最小宽度（共享几何 MinWidth）。</summary>
     private const double MinWidth = SimilarityPanelGeometry.MinWidth;
-    /// <summary>旧壳面板 MinHeight（共享几何）。</summary>
+    /// <summary>面板最小高度（共享几何 MinHeight）。</summary>
     private const double MinHeight = SimilarityPanelGeometry.MinHeight;
     /// <summary>外框描边厚度（sim.panel.border.width）。</summary>
     private const double BorderWidth = DesignTokens.SimPanelBorderWidth;
@@ -44,7 +44,7 @@ internal sealed class MacSimilarityPanel : NSView
     private const double ScoreLowerBound = .75;
     /// <summary>换行文字测量的高度上限。</summary>
     private const double MeasureLimit = 10000;
-    /// <summary>错误提示的最大宽度(旧壳 MaxWidth 120)。</summary>
+    /// <summary>错误提示的最大宽度(120 点)。</summary>
     private const double ErrorMaxWidth = 120;
     /// <summary>列布局下面板宽度（共享几何：卡片 96 + 列表左右内边距 4/8 + 两侧 1 点描边）。</summary>
     private const double PanelWidth = SimilarityPanelGeometry.PanelWidth;
@@ -52,9 +52,9 @@ internal sealed class MacSimilarityPanel : NSView
     private static readonly double ListCross = SimilarityPanelGeometry.ListCross;
     /// <summary>行布局停靠区左右外边距（令牌 sim.dock.margin，与 SIM-07 的停靠区宽度公式同源）。</summary>
     private static readonly double DockRowMargin = DesignTokens.SimDockMargin;
-    /// <summary>行布局停靠区下外边距(旧壳 Margin='3,3,3,8')。</summary>
+    /// <summary>行布局停靠区下外边距(8 点)。</summary>
     private const double DockRowBottom = 8;
-    /// <summary>列布局停靠区左右外边距(旧壳 Margin='8,3,8,3')。</summary>
+    /// <summary>列布局停靠区左右外边距(8 点)。</summary>
     private const double DockColumnMargin = 8;
     /// <summary>列布局停靠区上下外边距。</summary>
     private const double DockColumnMarginVertical = 3;
@@ -218,7 +218,7 @@ internal sealed class MacSimilarityPanel : NSView
         Arrange();
     }
 
-    /// <summary>面板首次进入窗口时通知 VM 重新统计未提取张数(旧壳在聚类开关打开时调用),只调用一次。</summary>
+    /// <summary>面板首次进入窗口时通知 VM 重新统计未提取张数,只调用一次。</summary>
     public override void ViewDidMoveToWindow()
     {
         base.ViewDidMoveToWindow();
@@ -329,7 +329,7 @@ internal sealed class MacSimilarityPanel : NSView
         UpdateListLayout(list);
     }
 
-    /// <summary>摆放停靠区内的"未提取张数 + 动作 + 错误"内容;行布局把整块内容贴底(旧壳 VerticalAlignment=Bottom)。</summary>
+    /// <summary>摆放停靠区内的"未提取张数 + 动作 + 错误"内容;行布局把整块内容贴底。</summary>
     private void ArrangeDockContent(CGRect region, double left, double top, double right, double bottom, bool bottomAligned)
     {
         double width = Math.Max(1, region.Width - left - right);
@@ -506,7 +506,7 @@ internal sealed class MacSimilarityPanel : NSView
         /// <summary>顶边为原点的布局坐标。</summary>
         public override bool IsFlipped => true;
 
-        /// <summary>按钮文案(旧壳 ActionButtonText)。</summary>
+        /// <summary>按钮文案。</summary>
         public string Title
         {
             set => SetTitle(value);
@@ -571,7 +571,7 @@ internal sealed class MacSimilarityPanel : NSView
             _progressText.StringValue = done + " / " + total;
         }
 
-        /// <summary>按钮标题按旧壳样式绘制:11 点、<c>#CCC</c>、居中。</summary>
+        /// <summary>按钮标题按动作按钮样式绘制:11 点、<c>color.sim.action.foreground</c>、居中。</summary>
         private void SetTitle(string title)
         {
             using var paragraph = new NSMutableParagraphStyle { Alignment = NSTextAlignment.Center };
@@ -583,7 +583,7 @@ internal sealed class MacSimilarityPanel : NSView
         }
     }
 
-    /// <summary>自绘深色背景的方形按钮,鼠标进入时换成旧壳 <c>:pointerover</c> 的浅底色。</summary>
+    /// <summary>自绘深色背景的方形按钮,鼠标进入时换成 <c>color.sim.action.hover</c> 浅底色。</summary>
     private sealed class HoverButton : NSButton
     {
         private readonly NSColor _normal;

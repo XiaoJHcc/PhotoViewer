@@ -1805,7 +1805,7 @@ public sealed class MacMainWindow : IDisposable
         _analysisPane.ClearDetailHighlight();
     }
 
-    /// <summary>细节预览双击：把主图定位到该归一化点并放大到物理 100%（与旧壳 FocusOnImagePoint 同义）。</summary>
+    /// <summary>细节预览双击：把主图定位到该归一化点并放大到物理 100%。</summary>
     /// <param name="u">归一化横坐标。</param>
     /// <param name="v">归一化纵坐标。</param>
     private void FocusDetailPoint(double u, double v) => Photo.FocusOnPoint(u, v, 1);

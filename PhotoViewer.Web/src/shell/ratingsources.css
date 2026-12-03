@@ -8,6 +8,7 @@
     width: calc(var(--pv-popup-ratingSources-slot) * 6 + var(--pv-popup-ratingSources-entryPadding) * 2 + var(--pv-popup-padding) * 2);
     padding: var(--pv-popup-padding);
     border-radius: var(--pv-popup-ratingSources-cornerRadius);
+    box-shadow: 0 var(--pv-popup-shadow-offsetY) var(--pv-popup-shadow-blur) var(--pv-color-popup-shadow);
     --pv-glass-fill: var(--pv-popup-glass-surface);
     color: var(--pv-color-text-primary);
     font-family: var(--pv-font);

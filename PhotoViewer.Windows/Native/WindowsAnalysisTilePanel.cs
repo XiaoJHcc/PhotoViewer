@@ -7,7 +7,7 @@ using Windows.Foundation;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 分析栏瓦片容器:把全部子项排成等边长的正方形条带(旧壳 StackPanel + 均分宽度的语义)。
+/// 分析栏瓦片容器:把全部子项排成等边长的正方形条带(均分可用主轴长度)。
 ///
 /// 边长完全由布局系统给出的可用尺寸决定(MeasureOverride/ArrangeOverride 里算),
 /// 不再走"读 ActualWidth → 推迟到下一轮 → 回写子项 Width/Height"的老路 ——

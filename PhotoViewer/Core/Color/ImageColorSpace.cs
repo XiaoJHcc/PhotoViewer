@@ -1,9 +1,9 @@
 namespace PhotoViewer.Core.Color;
 
-/// <summary>像素缓冲的色彩解释；旧壳未标记产物与原生明确标记产物分别描述。</summary>
+/// <summary>像素缓冲的色彩解释；未标记产物与明确标记产物分别描述。</summary>
 public enum ImageColorSpace
 {
-    /// <summary>旧解码路径的未标记像素，不改变旧壳的显示解释。</summary>
+    /// <summary>未标记色彩空间的默认 sRGB 解释。</summary>
     Legacy,
     /// <summary>标准 sRGB 原色与非线性传递函数。</summary>
     Srgb,

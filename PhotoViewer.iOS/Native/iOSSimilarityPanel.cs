@@ -12,12 +12,12 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// 原生相似聚类面板（UIKit 版）：几何与视觉与旧壳 <c>SimilarityListView</c>/Mac 原生面板同口径 ——
+/// 原生相似聚类面板（UIKit 版，SIM-01）：几何与视觉与 Mac 原生面板同口径 ——
 /// 外框 <c>#1E1E1E</c> 底、<c>#404040</c> 1 点描边 + 圆角 6、最小 106×154（右侧 4 点外边距由调用方摆放时留出）。
 /// 无相似项时占位文字与动作区整体居中（间距 8、四周 4 点）；有相似项时动作区按布局方向停靠
 /// （行布局停靠在右、列布局停靠在底），其余区域为单轴列表。
 /// 列表复用 <see cref="iOSFilmstripLayout"/> 与 <see cref="iOSThumbnailCard"/> 卡片并恒用大档（第二行换成
-/// 相似度百分比与 75%~100% 映射的柱状条，与旧壳两个相似度转换器同口径）；
+/// 相似度百分比与 75%~100% 映射的柱状条）；
 /// 点击卡片走 <see cref="SimilarityPanelViewModel.SelectItemCommand"/>，不直接切当前图，保留聚类锚点。
 /// 卡片长按与冲突三角经 <see cref="CardLongPress"/> / <see cref="RatingPopupRequested"/> 交给宿主打开星级弹窗。
 /// </summary>
@@ -40,13 +40,13 @@ internal sealed class iOSSimilarityPanel : UIView
     private const double ScoreLowerBound = .75;
     /// <summary>换行文字测量的高度上限。</summary>
     private const double MeasureLimit = 10000;
-    /// <summary>错误提示的最大宽度（旧壳 MaxWidth 120）。</summary>
+    /// <summary>错误提示的最大宽度（120 点）。</summary>
     private const double ErrorMaxWidth = 120;
     /// <summary>行布局停靠区左右外边距。</summary>
     private const double DockRowMargin = 3;
-    /// <summary>行布局停靠区下外边距（旧壳 Margin='3,3,3,8'）。</summary>
+    /// <summary>行布局停靠区下外边距（8 点）。</summary>
     private const double DockRowBottom = 8;
-    /// <summary>列布局停靠区左右外边距（旧壳 Margin='8,3,8,3'）。</summary>
+    /// <summary>列布局停靠区左右外边距（8 点）。</summary>
     private const double DockColumnMargin = 8;
     /// <summary>列布局停靠区上下外边距。</summary>
     private const double DockColumnMarginVertical = 3;
@@ -327,7 +327,7 @@ internal sealed class iOSSimilarityPanel : UIView
     }
 
     /// <summary>
-    /// 摆放停靠区内的"错误文案 + 未提取张数 + 动作"内容；行布局把整块内容贴底（旧壳 VerticalAlignment=Bottom）。
+    /// 摆放停靠区内的"错误文案 + 未提取张数 + 动作"内容；行布局把整块内容贴底。
     /// </summary>
     /// <param name="region">停靠区。</param>
     /// <param name="left">左外边距。</param>
@@ -501,7 +501,7 @@ internal sealed class iOSSimilarityPanel : UIView
         private readonly UIProgressView _progress;
         private readonly UILabel _progressText;
 
-        /// <summary>按钮文案（旧壳 ActionButtonText）。</summary>
+        /// <summary>按钮文案。</summary>
         internal string Title
         {
             set => _button.SetTitle(value, UIControlState.Normal);

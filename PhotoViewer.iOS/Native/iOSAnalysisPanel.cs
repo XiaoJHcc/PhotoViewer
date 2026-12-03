@@ -14,7 +14,7 @@ namespace PhotoViewer.iOS.Native;
 /// <summary>
 /// 原生分析栏（UIKit 版）：常驻侧栏，按共享 <see cref="AnalysisPresenter"/> 的瓦片顺序渲染
 /// 细节预览（中心 / 对焦点）、直方图与诊断瓦片（AI 版含 DINO PCA / Cosine，标准版只有 CV 锐度 / 抖动）。
-/// 几何与旧壳 <c>AnalysisView</c>/Mac 原生分析栏同口径：正方形瓦片边长 =
+/// 几何与分析栏设计（ANALYSIS-01）/Mac 原生分析栏同口径：正方形瓦片边长 =
 /// <c>floor((可用主轴长度 − 20 − 8×(n−1)) / n)</c>，行布局排在主图下方、列布局排在主图右侧，
 /// 交叉轴尺寸 = 瓦片边长 + 20；手机竖屏交叉轴只留两份行内间距，手机横屏在控制栏相邻侧零内边距
 /// （瓦片到控制栏元素只留一份行内间距）。
@@ -48,7 +48,7 @@ internal sealed class iOSAnalysisPanel : UIView
     /// <summary>当前瓦片数（决定边长分配的 n）。</summary>
     internal int TileCount => _order.Count;
 
-    /// <summary>细节预览的裁剪窗口边长（源像素），与旧壳 <c>CropSize</c> 同口径。</summary>
+    /// <summary>细节预览的裁剪窗口边长（源像素，等于瓦片边长）。</summary>
     internal int CropPixels => Math.Max(1, (int)Math.Round(_tileSize));
 
     /// <summary>共享分析状态机，供验收读取瓦片数据与准星。</summary>
@@ -134,7 +134,7 @@ internal sealed class iOSAnalysisPanel : UIView
         double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count);
         _tileSize = tile;
         double cross = CrossOffset();
-        // 与旧壳一致：瓦片从主轴内边距处起排，剩余不足一枚的零头留在末端。
+        // 瓦片从主轴内边距处起排，剩余不足一枚的零头留在末端。
         for (int i = 0; i < _order.Count; i++)
         {
             double offset = startInset + AnalysisPanelGeometry.TileOffset(i, tile);

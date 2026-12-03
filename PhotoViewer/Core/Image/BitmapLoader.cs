@@ -76,7 +76,7 @@ public static class BitmapLoader
 
     /// <summary>
     /// 当前展示编码（按 Full 档在当下压力下协商）的每像素字节数，用于准入估算与设置页预算提示；
-    /// 旧壳（未注入展示解码器）保留原透明度口径。
+    /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
     public static int PresentationBytesPerPixel => _presentationDecoder == null
         ? (IgnoreAlpha ? 3 : 4)
@@ -84,7 +84,7 @@ public static class BitmapLoader
 
     /// <summary>
     /// 代理档在 Normal 压力下的展示编码每像素字节数，用于设置页按适屏尺寸估算可缓存张数；
-    /// 旧壳（未注入展示解码器）保留原透明度口径。
+    /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
     public static int ProxyBytesPerPixel => _presentationDecoder == null
         ? (IgnoreAlpha ? 3 : 4)
@@ -95,7 +95,7 @@ public static class BitmapLoader
     /// <summary>
     /// Full 档在 Normal 压力下的展示编码每像素字节数（设备能力估算用）。
     /// 与 <see cref="PresentationBytesPerPixel"/> 不同：不随当前压力变化，否则估算会随内存压力漂移。
-    /// 旧壳（未注入展示解码器）保留原透明度口径。
+    /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
     public static int NormalFullBytesPerPixel => _presentationDecoder == null
         ? (IgnoreAlpha ? 3 : 4)
@@ -348,7 +348,7 @@ public static class BitmapLoader
 
     /// <summary>
     /// 跨档当 Full 用的编码判据：注入策略后候选必须是 F16/8 位展示编码再比保真度；
-    /// 旧壳要求编码完全相同，不按通道布局猜保真度。
+    /// 8 位互操作编码要求完全相同，不按通道布局猜保真度。
     /// </summary>
     private static bool ReusableAsFull(PixelEncoding candidate, PixelEncoding required)
         => required switch
@@ -358,7 +358,7 @@ public static class BitmapLoader
             _ => false,
         };
 
-    /// <summary>Full 请求所需编码：注入策略时按 Full 档协商，旧壳沿用忽略透明度口径（与 <see cref="ConvertToDesiredFormat"/> 一致）。</summary>
+    /// <summary>Full 请求所需编码：注入策略时按 Full 档协商，未注入策略时沿用忽略透明度口径（与 <see cref="ConvertToDesiredFormat"/> 一致）。</summary>
     private static PixelEncoding FullRequestEncoding()
         => _encodingPolicy == null
             ? (IgnoreAlpha ? PixelEncoding.Rgb24 : PixelEncoding.Bgra32)

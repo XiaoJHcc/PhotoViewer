@@ -85,9 +85,12 @@
     border-radius: 999px;
 }
 
-/* 合体段焦点环向内缩，避免被合体胶囊外形裁切。 */
-.pv-filter-layer.is-composite .pv-filter-entry:focus-visible,
-.pv-filter-layer.is-composite .pv-filter-more:focus-visible {
+/* 键盘焦点环统一向内缩 2pt，避免被胶囊与合体段外形裁切。 */
+.pv-popup.is-segment:focus-visible,
+.pv-filter-entry:focus-visible,
+.pv-filter-more:focus-visible,
+.pv-filter-toggle:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
     outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
@@ -106,23 +109,41 @@
     background: var(--pv-color-menu-item-pressed);
 }
 
-/* FILTER-08：手机形态存在非「全部」星级条件时，筛选入口取半透系统蓝强调玻璃；
-   竖屏圆钮直接换整枚玻璃底色，横屏合体段填 4pt 内缩正圆。 */
+/* FILTER-08：手机形态存在非「全部」星级条件时，筛选入口取半透系统蓝强调玻璃。
+   竖屏圆钮换整枚玻璃底色与亮侧描边，悬停 / 按下改玻璃自身色阶，不叠白色状态层；
+   横屏合体段以 4pt 内缩正圆叠加同色阶，与外层胶囊描边分层共存。 */
 .pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active {
     --pv-glass-fill: var(--pv-color-filter-active-background);
+    --pv-glass-ring-highlight: var(--pv-color-filter-active-border);
 }
 
-.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active::after {
-    background-color: var(--pv-color-filter-active-background);
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:hover {
+    --pv-glass-fill: var(--pv-color-filter-active-hover-background);
+    --pv-glass-ring-highlight: var(--pv-color-filter-active-hover-border);
+}
+
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:active,
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active[aria-expanded="true"] {
+    --pv-glass-fill: var(--pv-color-filter-active-pressed-background);
+}
+
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:hover::after,
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active:active::after,
+.pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active[aria-expanded="true"]::after {
+    background: transparent;
+}
+
+.pv-filter-layer.is-composite .pv-filter-entry.is-filter-active {
+    background: var(--pv-color-filter-active-background);
 }
 
 .pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:hover::after {
-    background-image: linear-gradient(var(--pv-color-menu-item-hover), var(--pv-color-menu-item-hover));
+    background: var(--pv-color-filter-active-hover-background);
 }
 
 .pv-filter-layer.is-composite .pv-filter-entry.is-filter-active:active::after,
 .pv-filter-layer.is-composite .pv-filter-entry.is-filter-active[aria-expanded="true"]::after {
-    background-image: linear-gradient(var(--pv-color-menu-item-pressed), var(--pv-color-menu-item-pressed));
+    background: var(--pv-color-filter-active-pressed-background);
 }
 
 .pv-filter-label,
@@ -187,10 +208,6 @@
     min-width: 0;
 }
 
-.pv-filter-layer.is-row .pv-filter-entry.is-capsule .pv-filter-count {
-    margin-left: 0;
-}
-
 .pv-filter-count {
     z-index: 1;
     flex: none;
@@ -248,20 +265,11 @@
 }
 
 .pv-popup.is-segment .pv-popup-label {
-    flex: 0 1 auto;
-    min-width: 0;
-}
-
-/* FILTER-04：顶栏星级按钮单行左右布局，左侧条件尾部省略，右侧张数不截断。 */
-.pv-popup.has-count {
-    justify-content: space-between;
-}
-
-.pv-popup.has-count .pv-popup-label {
     flex: 1 1 auto;
     min-width: 0;
 }
 
+/* FILTER-04：顶栏星级按钮左侧条件占满余量，张数紧随其后，下拉尖贴右缘。 */
 .pv-popup-count {
     position: relative;
     z-index: 1;
@@ -288,7 +296,7 @@
     align-items: center;
     justify-content: center;
     margin: 0;
-    padding: 0 10px;
+    padding: 0 var(--pv-filter-toggle-paddingX);
     border: 0;
     border-radius: var(--pv-glass-radius);
     color: var(--pv-color-filter-toggle-foreground);

@@ -40,7 +40,7 @@ tools/subset-icons.py          # 由 Design/icons.json 与共享归一 Fluent TT
 
 ## 本模块硬约束
 
-- 只依据 `Design/`（`spec/`、`tokens.json`、`icons.json`、`platforms.md`）实现，不从其他平台源码或冻结基线抄常量；规范缺口登记到 `../Plans/web-shell-gaps.md`。
+- 只依据 `Design/`（`spec/`、`tokens.json`、`icons.json`、`platforms.md`）实现，不从其他平台源码抄常量；规范缺口登记到 `../Plans/web-shell-gaps.md`。
 - `src/tokens.g.js` 由仓库根执行 `python3 Tools/generate-design-tokens.py` 生成，禁手改；
   `src/icons.g.js` 与 `src/assets/` Fluent 子集由 `python3 PhotoViewer.Web/tools/subset-icons.py` 生成（需要 fonttools + brotli，`pyftsubset` 可用 `PYFTSUBSET` 指定）。
 - 状态唯一归 `src/core/app.js`，`src/shell/` 只做 DOM 渲染与事件转发，不缓存第二份状态。

@@ -1,6 +1,6 @@
 # 筛选条（FILTER）
 
-**意图**：用排序键、方向与星级条件把当前文件集收窄到可快速翻看的一组，并在桌面端随时看到结果张数。筛选不改变主图、不抢列表位置、不隐式触发特征提取。
+**意图**：用排序键、方向与星级条件把当前文件集收窄到可快速翻看的一组，并在桌面端随时看到结果张数。筛选不改变主图；用户变更条件后定位当前项，后台刷新不抢列表位置，不隐式触发特征提取。
 
 数值令牌：`filter.*`（见 [tokens.json](../tokens.json)）。平台实现与差异见 [platforms.md](../platforms.md#filter)，验收状态见 [status.md](../status.md#filter)。
 
@@ -28,7 +28,7 @@
 - 方向只作用于当前键：换键保留方向，换方向保留键；默认拍摄时间 + 升序。
 - 同键值的项保持原文件顺序（稳定排序），四端结果一致，不因平台排序 API 或异步加载打乱。
 - 文件名比较使用同一序数规则（忽略大小写、不随系统区域设置变化），不取合并后的显示名或本地化日期/大小文本。
-- 排序只重排当前筛选结果，不改变成员、不切换当前照片、不滚动列表（[FILM-01](film.md)）。文件夹可以先用已有元数据呈现，排序数据在后台补齐后批量重排；不重新解码、不清空已加载内容。
+- 排序只重排当前筛选结果，不改变成员、不切换当前照片。用户每次实际变更排序键或方向后，在当次重排快照提交后按 FILM-01 定位一次；重复选择不发请求。文件夹可以先用已有元数据呈现，排序数据在后台补齐后批量重排时不再次定位；不重新解码、不清空已加载内容。
 - 同名组按代表文件排序。合并显示名 = 代表文件名 + `(` + 隐藏伴侣的格式名按格式优先级以 `/` 连接 + `)`，如 `DSC01234.JPG(RAW/HEIF)`。
 
 ## FILTER-03 星级筛选取值 · 必须
@@ -59,7 +59,7 @@
 ## FILTER-04 筛选结果计数与菜单条件张数 · 必须
 
 - **桌面星级入口计数**：桌面端（Windows / macOS / Web 宽形态）的星级筛选入口显示当前条件与结果张数 `N张`。条件文案在匹配快捷区预设时显示预设名（「全部」「一星以上」–「四星以上」），单个基础条件时显示条件名，其余多选组合显示「多选」。计数不是独立入口，整个入口仍打开原筛选菜单。
-  - **左栏单胶囊**：保留 `96×44` 胶囊尺寸，内容采用双行左对齐布局——上行显示当前条件（字号 `dropdown.fontSize` 13、主文字色、单行尾部省略截断），下行显示 `N张`（字号 `filter.count.fontSize` 12、次级文字色、不截断），两行间距取 `filter.capsule.lineGap`（1）并在胶囊内垂直居中；左内边距取 `dropdown.paddingLeft`（12），右侧为下拉箭头保留 `dropdown.chevron.rightInset + dropdown.chevron.size + filter.capsule.chevronGap`（FILTER-08）。
+  - **左栏单胶囊**：保留 `96×44` 胶囊尺寸，内容采用双行左对齐布局——上行显示当前条件（字号 `dropdown.fontSize` 13、主文字色、单行尾部省略截断），下行显示 `N张`（字号 `filter.count.fontSize` 12、次级文字色、不截断），两行间距取 `filter.capsule.lineGap`（1）并在胶囊内垂直居中；左内边距取 `dropdown.paddingLeft`（12），右侧为下拉箭头保留 `dropdown.chevron.rightInset + dropdown.chevron.size + filter.capsule.chevronGap`（10 + 9 + 7 = 26pt，FILTER-08）。
   - **顶栏星级弹出按钮（及顶栏窄宽回退单胶囊）**：高度 `filter.row.height`（28），采用单行左右布局——左侧显示当前条件、右侧显示 `N张` 与下拉箭头，条件与张数之间至少留 `filter.count.spacing`（8），条件过长时截断条件、不隐藏或截断张数。
   - 文本固定为 `N张`，不加「共」、千分位或空格；`N=0` 也照常显示。业务计数取当前列表的卡片数（同名组或改星暂留项各算一张），不因排序或相似聚类面板显隐而变化；筛选、文件夹重载/增删、显式刷新、评分写回及影响列表成员的设置变化后，计数与列表在同一次刷新提交。
   - 计数变化不移动左栏按钮及相似聚类开关；顶栏星级按钮按条件与计数自然宽度自适应，不牵动排序与方向按钮宽度。读屏名称包含完整条件与当前张数。
@@ -72,8 +72,8 @@
 
 ## FILTER-05 筛选/排序与当前照片、列表位置 · 必须
 
-- 任何筛选或排序操作都不改变主图身份、不触发切图、不主动滚动胶片栏（[FILM-01](film.md)）。
-- 重算列表保留用户滚动偏移，只夹到新的合法范围；不得回到顶部。
+- 任何筛选或排序操作都不改变主图身份、不触发切图。用户实际变更排序键、方向或星级条件时，在当次列表快照提交后主动定位一次（[FILM-01](film.md)）；重复选择不发请求。
+- 非用户显式变更条件的列表重算保留用户滚动偏移，只夹到新的合法范围；不得回到顶部。后台元数据补齐、评分写回、外部变化与批量写库后不再次定位。
 - 当前照片被新筛选排除时：主图继续显示它，胶片栏没有当前项高亮；此后「上一张/下一张」以当前照片在重算前列表中的索引为参照，落到新列表中最近的前/后项，不得从列表首尾重新开始。
 - 当前照片仍在结果中时，只按 FILTER-02 改变其列表位置，主图与缩放状态不变。
 - 同名合并后当前项若是隐藏伴侣，映射到同组代表卡片；仍视为同一张照片，不算筛选改变照片。
@@ -89,7 +89,7 @@
 - 初次呈现（启动恢复、文件栏重新显示、布局重建）时开关勾选态与面板状态一致：开关打开且文件栏可见即显示面板并按当前照片计算一次；开关关闭即不显示、不计算。文件栏隐藏时只保留逻辑开关值，不显示、不计算、不排队。
 - 相似候选集合取自当前筛选结果；排序不改变候选集合，筛选变化会触发重算（[similarity](similarity.md)、[SCOPE-01](scope.md)）。
 - 开关只由筛选条控件触发，没有默认快捷键；不抢占主图手势或滚轮。
-- 开关必须清楚表达选中与未选中。占位取 `filter.toggle.*`；Apple 平台由原生玻璃胶囊按钮承担选中与悬停外观（见 [apple-native.md](../apple-native.md)）。玻璃自绘平台（Web）常态与筛选胶囊共用白染玻璃底材与方向性描边，悬停/按下叠 `color.menu.item.hover/pressed`，开启态取**半透明系统蓝强调玻璃**（`color.filter.toggle.checked.background` / `.hover.background` 保留背景模糊透出，文字纯白 `color.filter.toggle.checked.foreground`）；无模糊平绘回退四态取 `color.filter.toggle.*`。Android 版开关是主屏玻璃控件之一，材质与版本分级见 TOOLBAR-10 与 [platforms.md](../platforms.md#filter)；选中与未选中不得因玻璃而减弱。
+- 开关必须清楚表达选中与未选中。占位取 `filter.toggle.*`（行布局高 `filter.toggle.height` 28、内边距 `filter.toggle.paddingX` 10）；Apple 平台由原生玻璃胶囊按钮承担选中与悬停外观（见 [apple-native.md](../apple-native.md)）。玻璃自绘平台（Web）常态与筛选胶囊共用白染玻璃底材与方向性描边，悬停/按下叠 `color.menu.item.hover/pressed`，开启态取**半透明系统蓝强调玻璃**并同时切换系统蓝亮描边：填充 `color.filter.toggle.checked.background` / `.hover.background` / `.pressed.background` 保留背景模糊透出，描边 `color.filter.toggle.checked.border` / `.hover.border`，文字纯白 `color.filter.toggle.checked.foreground`；悬停/按下取系统蓝自身加深与描边提亮，不叠白色状态层。无模糊平绘回退四态取 `color.filter.toggle.*`。Android 版开关是主屏玻璃控件之一，材质与版本分级见 TOOLBAR-10 与 [platforms.md](../platforms.md#filter)；选中与未选中不得因玻璃而减弱。
 
 ## FILTER-07 布局与显隐 · 必须
 
@@ -99,7 +99,7 @@
 - 列布局：移动端的合体与胶片卡片外框落在同一条内容末端锚点（SHELL-01、FILM-07），无遮挡时列宽仍为 116。桌面端（Windows / macOS / Web 宽形态）固定使用单一筛选胶囊，总宽等于胶片栏卡片列宽（96）、高 `shell.glass.button.size`（44）并水平居中，内排双行条件/张数与右侧下拉箭头（FILTER-04、FILTER-08）；桌面 AI 版开关在其下方隔 `shell.glass.group.gap`（8）、同宽同高。首控件顶部让位桌面端取 `shell.filter.leadingInset`（42 = 标题栏高 32 + `filter.margin` 10），避开盖住文件栏的标题栏与交通灯；移动端列布局取该列自身位置的顶部遮挡（iPad 窗口控件带、Android 系统栏）加一份 `filter.margin`。
 - 行布局：
   - **移动端宽形态**：胶片栏上方不设独立筛选条空间（文件栏主轴高度仅为胶片带高 `film.band.height` + 分隔线）；iPad 窗口化左上角系统交通灯直接叠在胶片栏上不避让。「筛选 / 更多」合体直接浮叠在主胶片列表的右上角（距主列表顶边与右缘各 `filter.margin` 10，展开右侧相似聚类面板时仍留在主列表右上角、不遮挡相似面板）；主胶片列表尾端附加滚动留白，使末张卡片可完整滚出合体遮挡范围。
-  - **桌面端**：使用三枚独立胶囊弹出按钮（排序 / 方向 / 星级+张数），高度统一取 `filter.row.height`（28），各按自然宽度紧凑排布、按钮间留 `shell.glass.group.gap`（8），均带下拉箭头（FILTER-08）；AI 版相似聚类开关同高（28）、隔同一间距紧随；整组在安全内容区内水平居中，筛选条主轴高 = `filter.row.height` + 2 × `filter.margin`（48）。整组自然宽度超出安全内容区时改用单行 28 高单一胶囊（条件 + 张数 + 下拉箭头，宽度按内容自适应）。
+  - **桌面端**：使用三枚独立胶囊弹出按钮（排序 / 方向 / 星级+张数），高度统一取 `filter.row.height`（28），各按自然宽度紧凑排布、按钮间留 `shell.glass.group.gap`（8），均带下拉箭头（FILTER-08）；排序与方向按钮按当前候选集最长文案冻结宽度（最小 68pt），切换选项只换文案、不改按钮宽；AI 版相似聚类开关同高（28）、隔同一间距紧随；整组在安全内容区内水平居中，筛选条主轴高 = `filter.row.height` + 2 × `filter.margin`（48）。整组自然宽度超出安全内容区时改用单行 28 高单一胶囊（条件 + 张数 + 下拉箭头，宽度按内容自适应）。
 - Android 的筛选控件使用主屏玻璃按钮配方（TOOLBAR-10），材质版本分级见 [platforms.md](../platforms.md#filter)（FILTER-07@android）。玻璃不改变入口宽度、分段、命中区与滚动宿主。
 - 手机形态无相似聚类开关（EDITION-02）。筛选入口竖屏为圆按钮，横屏为筛选/更多 88 合体，关闭胶片栏也不拆分（SHELL-09）；入口边长 `shell.glass.button.size`。
 - 组内不换行、不压缩按钮宽。
@@ -108,8 +108,8 @@
 
 ## FILTER-08 菜单交互 · 应当
 
-- **桌面下拉箭头**：桌面端所有筛选弹出入口（左栏双行单胶囊、顶栏三枚独立弹出按钮及顶栏窄宽回退单行胶囊）均在右侧呈现垂直居中的向下指示箭头。箭头几何为产品与 Apple 原生基准共同约束：边长 `dropdown.chevron.size`（12）、距胶囊右缘 `dropdown.chevron.rightInset`（10）、色 `color.dropdown.chevron`，与左侧文字区间隔 `filter.capsule.chevronGap`（4）；Apple 由 `NSPopUpButton` 原生绘制，非 Apple 平台与 Web 使用 `common.chevronDown` 对齐同一几何（三层归类见 [apple-native.md](../apple-native.md)）。
-- 自绘筛选弹层与入口左缘对齐、从入口下缘向下留 `shell.glass.group.gap`（8），桌面最小宽 = 入口宽，手机形态宽取 `menu.mobile.width`（248）；越界向内夹取，下方不足时翻到上方并保留同一间距。外观同 MENU-03 自绘弹层（桌面 macOS 紧凑玻璃菜单、手机形态 iOS 3 列排序网格 + 9 项扁平星级 + 2 项方向大圆角玻璃菜单）；当前项在左侧勾选列画 `common.check`，悬停 / 按下用 `color.menu.item.hover/pressed`，不用强调色整行铺底。手机形态有激活星级筛选时，筛选入口呈系统强调色玻璃态（`color.filter.active.background`）并切换为激活筛选图标（对齐 iOS 26/27）。
+- **桌面下拉箭头**：桌面端所有筛选弹出入口（左栏双行单胶囊、顶栏三枚独立弹出按钮及顶栏窄宽回退单行胶囊）均在右侧呈现垂直居中的向下指示箭头。箭头几何为产品与 Apple 原生基准共同约束：尖角恒右对齐于 `dropdown.chevron.rightInset`（10），字号 `dropdown.chevron.size`（9；Fluent 实测墨迹 7.2×3.9pt，对齐 macOS 26/27 `NSPopUpButton` 实测 7.0–7.5×4.0–4.5pt），色 `color.dropdown.chevron`，与左侧文字/张数区间距 `filter.capsule.chevronGap`（7），总右预留 10 + 9 + 7 = 26pt；Apple 由 `NSPopUpButton` 原生绘制，非 Apple 平台与 Web 使用 `common.chevronDown` 对齐同一几何（三级归类见 [apple-native.md](../apple-native.md)）。
+- 自绘筛选弹层与入口左缘对齐、从入口下缘向下留 `shell.glass.group.gap`（8），桌面最小宽 = 入口宽，手机形态宽取 `menu.mobile.width`（248）；越界向内夹取，下方不足时翻到上方并保留同一间距。外观同 MENU-03 自绘弹层（桌面 macOS 紧凑玻璃菜单、手机形态 iOS 3 列排序网格 + 9 项扁平星级 + 2 项方向大圆角玻璃菜单）；当前项在左侧勾选列画 `common.check`，悬停 / 按下用 `color.menu.item.hover/pressed`，不用强调色整行铺底。手机形态有激活星级筛选时，筛选入口呈系统强调色玻璃态：同时切换 `color.filter.active.background` 半透系统蓝填充与 `color.filter.active.border` 系统蓝亮描边（fill + ring），悬停/按下取 `color.filter.active.hover.background` / `.hover.border` 与 `.pressed.background`，并切换为激活筛选图标（对齐 iOS 26/27）。
 - 顶栏三枚按钮各开一组菜单；单一胶囊入口打开内联分组。排序键与方向单选、星级多选（桌面端星级含「快捷区 + 分割线 + 多选区」两组，见 FILTER-03）；移动端更多段另开主图菜单（MENU-08）。桌面端筛选菜单的全部选中项（排序方式、排序方向、星级快捷区与多选区）统一以勾选标记（`✓`）表达选中态，不使用圆点。不隐藏当前不可能命中的选项；勾选只表示真实选择，入口标题不参与勾选。
 - 点选立即应用；应当就地更新勾选、保持展开及菜单内滚动和焦点。若现用原生菜单没有公开的保留能力，允许系统在点选后收起或重定位，并登记差异，不拦截系统派发、不重新弹出、不为此更换控件。无关变更不主动关闭；入口移动、隐藏或移除时可关闭或按平台能力重定位。
 - 菜单项应当用既有控件的公开图标能力配语义图标；允许已登记的原生字形差异。图标不替代文案或勾选。

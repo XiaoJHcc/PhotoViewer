@@ -5,6 +5,12 @@ import { manualClock } from "../src/core/clock.js";
 import { createApp, normalizeSettings } from "../src/core/app.js";
 import { featuresFor } from "../src/core/features.js";
 import { defaultSettings, phoneCommandSelection } from "../src/core/settings.js";
+import {
+    DESKTOP_RATING_QUICK_FILTERS,
+    RATING_FILTERS,
+    SORT_KEYS,
+    SORT_ORDERS,
+} from "../src/core/filter.js";
 
 const t = createTokens();
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -215,24 +221,52 @@ test("FILM-01：点选不定位、上一张/下一张定位、Exchange 不定位
     assert.equal(app.state.anchorId, "f1/P010.JPG");
 });
 
-test("FILM-01：排序、筛选与评分刷新不定位，尺寸变化只夹取偏移", async () => {
+test("FILM-01：排序、筛选与文件投影设置定位一次，评分刷新和后台重算不定位", async () => {
     const { app, clock, film } = harness();
     app.openFolder("f1", { target: "f1/A001.JPG" });
     const baseline = film.state.writes.length;
+    const assertLocated = (count) => {
+        assert.equal(film.state.writes.length, count);
+        const index = cardIndexOf(app, app.state.anchorId);
+        assert.ok(index >= 0, "当前项应在筛选结果中");
+        assert.equal(film.state.writes.at(-1), expectedFilmOffset(app, index));
+    };
 
     app.setSort("taken", "desc");
+    assertLocated(baseline + 1);
+    app.setSort("taken", "desc");
+    assert.equal(film.state.writes.length, baseline + 1);
+
     app.setRatingFilter("3");
-    assert.equal(film.state.writes.length, baseline);
+    assertLocated(baseline + 2);
+    app.setRatingFilter("3");
+    assert.equal(film.state.writes.length, baseline + 2);
 
     const writing = app.rate("f1/A001.JPG", 2);
     await settle(clock);
     assert.equal(await writing, true);
-    assert.equal(film.state.writes.length, baseline);
+    assert.equal(film.state.writes.length, baseline + 2);
+
+    app.updateSettings({ sameNameAsOne: false });
+    assertLocated(baseline + 3);
+    app.updateSettings({ sameNameAsOne: false });
+    assert.equal(film.state.writes.length, baseline + 3);
+
+    // 关闭一种格式才真正改变文件投影；格式数组顺序会按产品表归一，倒序不构成投影变化。
+    app.updateSettings({
+        formats: app.settings.formats.map((format) => (format.id === "PNG" ? { ...format, enabled: false } : format)),
+        sameNameAsOne: true,
+    });
+    assert.equal(app.settings.sameNameAsOne, true);
+    assert.equal(app.settings.formats.find((format) => format.id === "PNG").enabled, false);
+    assertLocated(baseline + 4);
+
+    app.setRatingFilter("all");
+    assertLocated(baseline + 5);
 
     film.state.offset = 9999;
-    app.setRatingFilter("all");
     app.filmResized();
-    assert.equal(film.state.writes.length, baseline + 1);
+    assert.equal(film.state.writes.length, baseline + 6);
     assert.equal(film.state.offset, Math.max(0, app.state.layout.film.contentLength - filmViewport(app)));
 
     const clamped = film.state.writes.length;
@@ -1054,6 +1088,37 @@ test("EDITION-02：标准版行布局筛选控件整组居中", () => {
     assert.equal(filter.control.w, widths[0] + widths[1] + widths[2] + 2 * t("shell.glass.group.gap"));
     assert.equal(filter.control.x, (1200 - filter.control.w) / 2);
     assert.equal(filter.bar.h, t("filter.row.height") + 2 * t("filter.margin"));
+});
+
+test("FILTER-07：排序/方向按最宽文案冻结（最小 68pt），星级按当前条件与张数自适应，右侧尖角预留 26pt", () => {
+    const { app } = harness();
+    app.updateSettings({ layoutMode: "row" });
+    app.setWindowSize(1200, 850);
+    const filter = app.state.layout.filter;
+    const minWidth = t("filter.segment.minWidth");
+    const rightReserve = t("filter.capsule.chevronGap") + t("dropdown.chevron.size")
+        + t("dropdown.chevron.rightInset");
+    assert.equal(rightReserve, 26, "右侧尖角预留不是 7 + 9 + 10 = 26pt");
+    const widthOf = (text) => Math.ceil(measureText(text, t("dropdown.fontSize"))
+        + t("dropdown.paddingLeft") + rightReserve);
+    const sortWidth = Math.max(minWidth, ...SORT_KEYS.map((option) => widthOf(option.label)));
+    const orderWidth = Math.max(minWidth, ...SORT_ORDERS.map((option) => widthOf(option.label)));
+    const ratingWidthOf = (label, count) => Math.ceil(
+        Math.ceil(measureText(label, t("dropdown.fontSize")))
+        + t("filter.count.spacing")
+        + Math.ceil(measureText(`${count}张`, t("filter.count.fontSize")))
+        + t("dropdown.paddingLeft") + rightReserve,
+    );
+    assert.equal(filter.controls.sort.w, sortWidth);
+    assert.equal(filter.controls.order.w, orderWidth);
+    assert.equal(filter.controls.rating.w, ratingWidthOf("全部", app.state.count));
+
+    app.applyRatingQuickFilter("gte1");
+    const after = app.state.layout.filter;
+    assert.equal(after.controls.sort.w, sortWidth, "星级变化不得牵动排序按钮宽");
+    assert.equal(after.controls.order.w, orderWidth, "星级变化不得牵动方向按钮宽");
+    assert.equal(after.controls.rating.w, ratingWidthOf("一星以上", app.state.count));
+    assert.ok(after.controls.rating.w > filter.controls.rating.w, "切到更长星级预设后星级按钮应自然增宽");
 });
 
 test("EDITION-06：标准版保留已存相似展开态与 DINO 参数，但不恢复入口或任务", async () => {

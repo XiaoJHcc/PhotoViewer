@@ -16,7 +16,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 主图缩放指示器(导航图):右下角缩略图 + 白色可见框 + 缩放百分比
-/// (旧壳 <c>ImageView.axaml:74-107</c>,几何见 <see cref="WindowsLayout"/>)。
+/// (设计见 IMAGE-06,几何见 <see cref="WindowsLayout"/>)。
 ///
 /// 缩略图由当前主图会话的线性 RGBA16F 代理帧经 Skia 直接缩到导航尺寸并转 sRGB8
 /// (与 macOS 的 <c>MetalPhotoView.CaptureLinearFrame(navigation: true)</c> 同口径:

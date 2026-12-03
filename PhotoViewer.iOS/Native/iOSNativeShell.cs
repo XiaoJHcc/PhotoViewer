@@ -23,7 +23,7 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// UIKit 原生壳启动路径：不创建任何旧壳应用、窗口或主图适配位图。
+/// UIKit 原生壳启动路径：应用、窗口与主图位图全部由原生壳承载。
 /// 启动顺序与 <c>PhotoViewer.Mac/Native/MacNativeApplication.cs</c> 一致：
 /// 主线程调度器 → ReactiveUI builder → 平台门面 → 共享 <see cref="MainViewModel"/> → 根控制器。
 /// </summary>
@@ -404,7 +404,7 @@ public static class iOSNativeShell
 
     /// <summary>
     /// 监听系统内存告警：直报统一内存管家（抬级 + 客户端修剪级联由 Governor 驱动），
-    /// 并记录告警时的缓存规模供设置页展示（与旧壳同一口径）。
+    /// 并记录告警时的缓存规模供设置页展示。
     /// </summary>
     private static void SubscribeMemoryWarning()
     {

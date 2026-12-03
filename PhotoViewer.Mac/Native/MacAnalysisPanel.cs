@@ -13,7 +13,7 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// 原生分析栏：常驻侧栏，按共享 <see cref="AnalysisPresenter"/> 的瓦片顺序渲染
 /// 细节预览（中心 / 对焦点）、直方图与 4 张 DINO/CV 诊断图。
-/// 几何与旧壳 <c>AnalysisView</c> 同口径：正方形瓦片边长 = <c>floor((可用主轴长度 - 20 - 8×(n-1)) / n)</c>，
+/// 几何（ANALYSIS-01）：正方形瓦片边长 = <c>floor((可用主轴长度 - 20 - 8×(n-1)) / n)</c>，
 /// 行布局排在主图下方、列布局排在主图右侧，交叉轴尺寸 = 瓦片边长 + 20。
 /// 栏目背景与朝主图一侧的分隔线由主窗口的共同工具区材质宿主承担；空白处点击清空准星。
 /// </summary>
@@ -96,7 +96,7 @@ internal sealed class MacAnalysisPanel : NSView
         double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count);
         _tileSize = tile;
         double cross = ToolRegionGeometry.Padding;
-        // 与旧壳一致：瓦片从主轴内边距处起排（ItemsControl 内 StackPanel 左/上对齐），剩余不足一枚的零头留在末端。
+        // 瓦片从主轴内边距处起排（左上对齐），剩余不足一枚的零头留在末端。
         for (int i = 0; i < _order.Count; i++)
         {
             double offset = AnalysisPanelGeometry.TileOffset(i, tile);

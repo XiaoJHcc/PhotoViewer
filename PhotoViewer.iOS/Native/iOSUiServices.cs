@@ -76,7 +76,7 @@ public sealed class iOSUiDispatcher : IUiDispatcher
 
 /// <summary>
 /// 原生文件/目录选择器。
-/// 移动端主路径是选文件夹（与旧壳 <c>FolderViewModel.OpenFilePickerAsync</c> 同口径），
+/// 移动端主路径是选文件夹（<c>FolderViewModel.OpenFilePickerAsync</c>），
 /// 单文件选择保留同一实现口径供共享接口使用。
 /// </summary>
 public sealed class iOSFilePicker : IFilePickerService

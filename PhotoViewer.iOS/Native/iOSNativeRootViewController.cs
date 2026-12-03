@@ -462,7 +462,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _photoPane.AddSubview(_navigationHost);
         _navigationHost.AddGestureRecognizer(new UIPanGestureRecognizer(OnNavigationPan));
         _navigationHost.AddGestureRecognizer(new UITapGestureRecognizer(OnNavigationPan));
-        // 增强计算提示：与旧壳同一语义（开关立即生效、增强图随后替换），只是把等待显式化。
+        // 增强计算提示：开关立即生效、增强图随后替换，这里把等待显式化。
         _enhanceBusy.Text = "计算中…";
         _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium)!;
         _enhanceBusy.TextColor = UIColor.White;
@@ -859,7 +859,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             ? Math.Max(1, width - (double)safe.Left - (double)safe.Right)
             : Math.Max(1, height);
 #if PHOTOVIEWER_DINO
-        // 相似聚类：行布局从胶片栏右侧切出一段（含旧壳 MaxWidth 规则），列布局扩宽文件栏。
+        // 相似聚类：行布局从胶片栏右侧切出一段（宽度不超过可用宽度一半），列布局扩宽文件栏。
         bool similarityOpen = filmVisible && _main.FileVM.FilterBar.IsSimilarityPanelOpen;
         var similarityPanel = _main.FileVM.SimilarityPanel;
         // SIM-07：列表态右侧停靠区（未提取计数 / 按钮 / 进度 / 错误）要一起预留，否则 1–2 项列表会被挤成零宽。
@@ -2417,7 +2417,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _detailHighlight.Hidden = true;
     }
 
-    /// <summary>细节预览双击：把主图定位到该归一化点并放大到物理 100%（与旧壳 FocusOnImagePoint 同义）。</summary>
+    /// <summary>细节预览双击：把主图定位到该归一化点并放大到物理 100%。</summary>
     /// <param name="u">归一化横坐标。</param>
     /// <param name="v">归一化纵坐标。</param>
     private void FocusDetailPoint(double u, double v) => _photo.FocusOnPoint(u, v, 1);

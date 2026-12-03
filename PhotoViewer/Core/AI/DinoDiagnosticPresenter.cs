@@ -13,7 +13,7 @@ namespace PhotoViewer.Core.AI;
 /// 暴露缩略图、锐度热力图、拖影矢量场、加权刚体文本、PCA-RGB 与点击参考点 cosine 图。
 /// CV 走 <see cref="BitmapLoader"/> 原始分辨率解码(与主图共用 LRU),DINO 仍走 560 短边缩略图。
 /// 优先读库快路径(同时取 patch token 与 cv_grid 7 标量),命中即跳过推理与 CV 计算;诊断页不回写库。
-/// 旧壳 <c>DinoDebugViewModel</c> 与 macOS 原生工具窗口共用本类,两者只做位图格式适配。
+/// macOS 原生工具窗口直接复用本类,视图层只做位图格式适配。
 /// </summary>
 public sealed class DinoDiagnosticPresenter : IDisposable
 {

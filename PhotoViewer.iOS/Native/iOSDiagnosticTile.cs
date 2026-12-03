@@ -251,7 +251,7 @@ internal sealed class iOSDiagnosticTile : UIView
         => string.Equals(_source.Layer.MagnificationFilter, "nearest", StringComparison.Ordinal)
         && string.Equals(_source.Layer.MinificationFilter, "nearest", StringComparison.Ordinal);
 
-    /// <summary>背景层是否按旧壳口径压暗到 alpha 0.30（验收核对）。</summary>
+    /// <summary>背景层是否压暗到 <c>analysis.background.alpha</c> 0.30（验收核对）。</summary>
     internal bool BackgroundDimmed => Math.Abs((double)_background.Alpha - BackgroundAlpha) < .001;
 
     /// <summary>设置归一化准星位置；任一坐标为 null 即隐藏，取值不变时不重绘。</summary>
@@ -485,7 +485,7 @@ internal sealed class iOSDiagnosticTile : UIView
             set { }
         }
 
-        /// <summary>先画准星再画药丸底，与 Mac/旧壳版的内容层顺序一致。</summary>
+        /// <summary>先画准星再画药丸底，与 Mac 版的内容层顺序一致。</summary>
         /// <param name="rect">脏矩形。</param>
         public override void Draw(CGRect rect)
         {

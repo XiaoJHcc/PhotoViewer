@@ -13,6 +13,8 @@ export function createTokens(profile = "web") {
     };
     t.profile = profile;
     t.has = (name) => name in values;
+    // 平台覆盖可能引入基准表没有的键，注入 CSS 变量时以合并后的完整键集为准。
+    t.names = Object.freeze(Object.keys(values));
     return t;
 }
 

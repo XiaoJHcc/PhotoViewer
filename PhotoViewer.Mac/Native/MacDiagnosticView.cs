@@ -9,40 +9,40 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>原生诊断页：AI 版为五瓦片 DINO 诊断，标准版为三瓦片 CV 诊断。</summary>
 internal sealed class MacDiagnosticView : NSView
 {
-    /// <summary>页面左右外边距（旧壳 StackPanel Margin 16）。</summary>
+    /// <summary>页面左右外边距（16 点）。</summary>
     private const double PageMarginX = 16;
 
-    /// <summary>页面上外边距（旧壳 StackPanel Margin 16）。</summary>
+    /// <summary>页面上外边距（16 点）。</summary>
     private const double PageMarginTop = 16;
 
-    /// <summary>页面下外边距（旧壳 StackPanel Margin 0,0,0,24）。</summary>
+    /// <summary>页面下外边距（24 点）。</summary>
     private const double PageMarginBottom = 24;
 
-    /// <summary>标题下外边距（旧壳 Margin 0,0,0,12）。</summary>
+    /// <summary>标题下外边距（12 点）。</summary>
     private const double TitleBottomMargin = 12;
 
-    /// <summary>状态文本下外边距（旧壳 Margin 0,0,0,16）。</summary>
+    /// <summary>状态文本下外边距（16 点）。</summary>
     private const double StatusBottomMargin = 16;
 
-    /// <summary>栏目标题下外边距（旧壳 Margin 0,0,0,6）。</summary>
+    /// <summary>栏目标题下外边距（6 点）。</summary>
     private const double SectionHeaderBottomMargin = 6;
 
-    /// <summary>两行瓦片网格之间的间距（旧壳 UniformGrid Margin 0,0,0,20）。</summary>
+    /// <summary>两行瓦片网格之间的间距（20 点）。</summary>
     private const double GridGap = 20;
 
-    /// <summary>单个瓦片四周外边距（旧壳 Margin 4）。</summary>
+    /// <summary>单个瓦片四周外边距（4 点）。</summary>
     private const double TileMargin = 4;
 
-    /// <summary>瓦片列数（旧壳 UniformGrid Columns 3）。</summary>
+    /// <summary>瓦片列数（固定 3 列）。</summary>
     private const int TileColumns = 3;
 
-    /// <summary>刚体拟合面板的行间距（旧壳 StackPanel Spacing 6）。</summary>
+    /// <summary>刚体拟合面板的行间距（6 点）。</summary>
     private const double PanelSpacing = 6;
 
-    /// <summary>刚体拟合多行文本的上外边距（旧壳 Margin 0,4,0,0）。</summary>
+    /// <summary>刚体拟合多行文本的上外边距（4 点）。</summary>
     private const double RigidTextTopMargin = 4;
 
-    /// <summary>刚体拟合多行文本的行高（旧壳 LineHeight 20）。</summary>
+    /// <summary>刚体拟合多行文本的行高（20 点）。</summary>
     private const double RigidLineHeight = 20;
 
     /// <summary>测量换行高度的宽度上限。</summary>

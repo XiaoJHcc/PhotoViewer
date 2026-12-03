@@ -76,8 +76,8 @@ internal sealed class WindowsThumbnailCard : Grid
         _cachedBorderBrush = new SolidColorBrush(WindowsLayout.CachedBorder);
         _transparentBorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
 
-        // 96×144 = 旧壳卡片 90×138 加四周 3 占位;这里整格就是占位后的尺寸,
-        // 不能再叠一层 Margin(旧壳的 3 是 Button.Margin,与卡片外框的 90 相加才是 96)。
+        // 96×144 = 内层占位面 90×138 加四周 3 点占位(<c>film.card.inset</c>);这里整格就是占位后的尺寸,
+        // 不能再叠一层 Margin(那 3 点已计入卡片外框,与内层 90 相加才是 96)。
         Width = WindowsLayout.CardPitchHorizontal;
         Height = WindowsLayout.CardPitchVertical;
 

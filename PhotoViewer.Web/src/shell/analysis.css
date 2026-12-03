@@ -23,6 +23,11 @@
     border-color: var(--pv-color-analysis-highlight);
 }
 
+.pv-analysis-tile:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
 .pv-analysis-canvas {
     position: absolute;
     left: 0;

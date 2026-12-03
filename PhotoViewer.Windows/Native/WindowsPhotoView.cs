@@ -621,7 +621,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
     /// <summary>
     /// 把主图对准给定图像点:该点在视口居中,并按给定物理缩放呈现(1.0 = 100%)。
-    /// 供分析栏细节预览双击使用(旧壳 <c>FocusOnImagePoint(point, 1.0)</c>)。
+    /// 供分析栏细节预览双击使用。
     /// </summary>
     /// <param name="u">图像点横向相对位置 0-1(显示朝向)</param>
     /// <param name="v">图像点纵向相对位置 0-1(显示朝向)</param>
@@ -699,7 +699,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private static float HalfToFloat(ushort value) => (float)BitConverter.UInt16BitsToHalf(value);
 
     /// <summary>
-    /// 导航图逻辑尺寸(长边 150、按显示朝向比例缩小,不补方形衬边),与旧壳缩放指示器一致;
+    /// 导航图逻辑尺寸(长边 150、按显示朝向比例缩小,不补方形衬边);
     /// 无照片时返回 150 方形占位。
     /// </summary>
     public (double Width, double Height) NavigationSize => _viewport.NavigationSize;

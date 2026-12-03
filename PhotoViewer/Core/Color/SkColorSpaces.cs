@@ -9,7 +9,7 @@ namespace PhotoViewer.Core.Color;
 /// </summary>
 internal static class SkColorSpaces
 {
-    /// <summary>标准 sRGB；旧壳未标记产物同样按 sRGB 解释。</summary>
+    /// <summary>标准 sRGB；未标记色彩的像素同样按 sRGB 解释。</summary>
     public static readonly SKColorSpace Srgb = SKColorSpace.CreateSrgb();
 
     /// <summary>线性 sRGB（scRGB）。</summary>

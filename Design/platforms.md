@@ -65,7 +65,6 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **FILM-05@android**：两档复用 `FilmCardGeometry`，小档没有逐星命中。大档普通星槽仅鼠标点按写回，触屏点星行只选卡；警示三角只打开弹窗。长按与辅助点按共用星级弹窗，不切图、不抬升卡片。
   - **FILM-05@web**：卡片是 DOM 组件（`PhotoViewer.Web/src/shell/card.js`、`card.css`），两档几何取 `PhotoViewer.Web/src/core/layout/card.js` 与 `film.card.*`；缩略图未就绪时用 `film.card.loading.size` / `film.card.loading.thickness` 的旋转指示器，失败时显示占位字形，重验证保留已绘制表面。卡片与卡内星级不提供悬停外观（与 macOS 一致）；触屏点星行只选卡，鼠标/触控板才写值；触屏长按打开星级弹窗并可不抬手拖入星排（RATING-07），桌面右键卡片弹主图菜单。
 - **FILM-06**：评分与筛选连续性由共享 `PhotoViewer/ViewModels/Main/File/ThumbnailListViewModel.cs`（评分回填、暂留与筛选刷新）与各端评分写回路径承担；写回作用于组的全部实际来源（RATING-01/03），来源冲突的指示与浮窗见 [rating](#rating)（RATING-04）；写回失败一律走 [state](#state) 的 4 s 非模态提示条（macOS `PhotoViewer.Mac/Native/MacStatusToast.cs`、iOS `PhotoViewer.iOS/Native/iOSStatusToast.cs`）。
-- **追溯**：旧壳定位/动画的冻结几何与截图见 `Design/baseline/avalonia/`（旧视图源码只存在于 tag `avalonia-final` 之前的历史）；现行触发与定位逻辑在共享 `PhotoViewer/ViewModels/Main/File/ThumbnailListViewModel.cs`、`PhotoViewer/ViewModels/Main/ControlViewModel.cs`、`PhotoViewer/ViewModels/Main/FolderViewModel.cs`；iPad 侧在 `PhotoViewer.iOS/Native/iOSNativeRootViewController.cs`、`PhotoViewer.iOS/Native/iOSPhotoView.cs`、`PhotoViewer.iOS/Native/iOSFilmstripView.cs`。
 
 ## rating
 
@@ -104,7 +103,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   **SHELL-02 标题栏校准锚点（sRGB）**：取满窗纯色照片上方、没有其他控件或栏位影响的空白带内区域。Windows 只调标题栏的亮度层（`shell.titlebar.acrylic.luminosityTint`、`shell.titlebar.acrylic.luminosityOpacity`），不改 SHELL-12@win 的栏底或按钮配方。Windows 实测取自 SDR 窗口合成画面。
 
   | 满窗照片 | macOS 实测 | Windows 中性灰目标 | Windows 实测 |
-  |---|---|---|---|---|
+  |---|---|---|---|
   | `#000000` | `#303232` | `#323232` | `#333333` |
   | `#808080` | `#4A4C4C` | `#4C4C4C` | `#4C4C4C` |
   | `#FFFFFF` | `#646565` | `#656565` | `#656565` |
@@ -166,7 +165,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **FILTER-04@web**：`PhotoViewer.Web/src/shell/menu.js` 行尾右对齐 `.pv-menu-count` 弱化仅数字；未就绪时显示 Fluent `filter.more` 三点图标并播放流光动画（`prefers-reduced-motion: reduce` 静态），星级就绪后经 `menu.refresh()` 原地替换。
 - **FILTER-06、FILTER-09**：开关状态 `PhotoViewer/ViewModels/Settings/SettingsViewModel.cs` 的 `SimilarityPanelExpanded`（经 `IViewStateStore` 跨会话保留，不进入设置文档）；可见性 `SimilarityPanelViewModel.IsPanelVisible`。
 - **FILTER-07**：移动端宽形态的几何入口为 `PhotoViewer.Shared/MobileFilterLayout.cs` 与 `FilmSideGeometry`；macOS、Windows 与 Web 宽形态使用 `WideFilterLayout`，行布局按实测自然宽排布三枚独立按钮，空间不足回退单胶囊，列布局使用双行单胶囊。
-  - **FILTER-07@win**：列布局首控件顶部让位取 `filter.margin`（10）：Windows 列布局标题栏不覆盖文件栏，不取 macOS 的 42 点让位；段自然宽按 `dropdown.fontSize` 实测最长选项名（含快捷区预设名）加两侧 `dropdown.paddingLeft`，星级段另计当前张数与 `filter.count.spacing`。
+  - **FILTER-07@win**：列布局首控件顶部让位取 `filter.margin`（10）：Windows 列布局标题栏不覆盖文件栏，不取 macOS 的 42 点让位；排序段与方向段按 `dropdown.fontSize` 实测候选集最长选项名冻结自然宽（最小 68pt），两侧加 `dropdown.paddingLeft`；星级段按当前条件文案与张数加 `filter.count.spacing` 自然宽。
   - **FILTER-07@android**：宽形态逐项取 `MobileFilterLayout.Compute`；列布局首控件顶部让位取该列位置的系统栏遮挡加一份 `filter.margin`，整组自然宽超出安全内容区时才由滚动宿主横向承载。手机入口直接取 `PhoneScreenLayout` 的竖横屏槽位，横屏合体常驻并随刘海侧镜像。筛选控件材质走 TOOLBAR-10@android 的玻璃按钮配方；玻璃不改变入口宽度、分段、命中区与滚动宿主。
 - **FILTER-08**：选择语义与组序见 spec；各端菜单控件与原生行为如下。
   - **FILTER-08@mac**：使用 AppKit `NSMenu` 和 SF Symbols；单胶囊使用原生 `NSPopUpButton`（`PullsDown = true`）承载系统右侧下拉箭头，下拉菜单只展示实际选项，不把入口标题列作选项。AppKit 无公开的逐段读屏值接口，完整星级条件与张数由分段控件的读屏值表达。标准菜单的点击会结束原生跟踪会话，AppKit 没有公开的项级保持展开属性；继续点选需重新打开，先前条件保留。
@@ -246,10 +245,10 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **TOOLBAR-08**：溢出。四端都必须有滚动宿主，溢出时可滚、保存并夹取滚动偏移（macOS `NSScrollView`、iOS `UIScrollView`、Windows 控制栏自带 `ScrollViewer`、Android `AndroidControlBarScrollHost`）。滚动只在"单组本身超长"时出现，能换行时必须换行；手机形态始终单列、不换列也不滚动，宽形态保留用户完整命令配置。
   - **TOOLBAR-08@win**：文档面板的主轴可用长度取主窗口给控制栏落的显式尺寸（等于滚动视口），不取 `ScrollViewer` 的无限测量约束，因此列布局按组换列、行布局按组换行；`ScrollableMain` 在能容纳时为 0（smoke 断言 700 宽两向均 ≥2 行且不可滚）。
 - **TOOLBAR-09**：无照片/空控制栏。三组为空时不生成子控件，文档外边距按所在区域规则计算；各端由 `ControlBarLayout`、`ToolbarFlowLayout` 或 `WindowsLayout` 计算文档长度。
-- **TOOLBAR-10**：视觉与反馈。底色/描边取 `color.toolbar.*`，圆角 `toolbar.cornerRadius`；星形与清零叉字号分别取 `toolbar.rating.glyph.fontSize` / `toolbar.rating.clearGlyph.fontSize`。
+- **TOOLBAR-10**：视觉与反馈。底色/描边取 `color.toolbar.*`；圆按钮与合体胶囊取控件短边半圆角，EXIF 块取 `toolbar.exif.cornerRadius`，弹层取 `popup.*` 对应圆角；星形与清零叉字号分别取 `toolbar.rating.glyph.fontSize` / `toolbar.rating.clearGlyph.fontSize`。
   - **TOOLBAR-10@mac / @win / @ios / @android**：原生按钮/开关可用系统悬停、按下、禁用、焦点色与轻量状态动效（L4）；占位、命中区与令牌几何一致，状态切换不引起布局抖动、残留或裁切。自绘控件按 `color.toolbar.*` 规则绘制，禁用只降内容，圆角不与系统 bezel 裁切叠加。
   - **TOOLBAR-10@android**：玻璃按钮按 SHELL-12 的屏幕层取样，配方为 vibrancy（`shell.glass.android.button.vibrancy.saturation`，1.5）→ blur（`shell.glass.android.button.blur.radius`，2dp）→ lens（`shell.glass.android.button.lens.height` 12dp、`shell.glass.android.button.lens.amount` 24dp）；形状为 G2 连续曲率胶囊；表面取 `color.toolbar.button.tint` × `shell.glass.button.tint.opacity@android`；边缘高光取 `shell.glass.android.button.highlight.color`（白 50%，加色混合）、`.width`（0.5dp）、`.angle`（45°）、`.falloff`（1）；投影取 `shell.glass.android.button.shadow.radius`（24dp）、`.offsetY`（4dp）、`.color`（黑 10%）。圆按钮、筛选/更多合体、星级胶囊与 AI 版相似聚类开关共用这套参数；合体整块胶囊一起形变。按下即起手、取消涟漪：按进度放大，交叉轴增加 `shell.glass.android.button.press.grow`（4dp）；随手指位移取短边 × tanh(`shell.glass.android.button.drag.translationFactor` × 偏移 / 短边)，沿拖动方向追加 `shell.glass.android.button.drag.stretch`（4dp）；整面高光取 `shell.glass.android.button.press.surface.color`（白 8%），跟手径向高光取 `.press.radial.color`（白 15%）、半径取短边 × `.press.radial.radius`（1.5），中心落在手指；松手按阻尼 `shell.glass.android.button.spring.damping`（0.5）、刚度 `.spring.stiffness`（300）回弹。滚动宿主内手指越过系统触控容差后把拖动交给滚动宿主，按钮回弹收束。指针进入显示同一径向高光，强度取 `.hover.intensity`（按压的一半），不放大、不位移。禁用玻璃照常绘制、只把内容降到 `color.toolbar.disabled.content.alpha`（0.42），不播放按压动画。减少动态效果时不放大、不位移、不拉伸，高光即显即隐。API 33+ 完整；API 31–32 保留饱和度、模糊、表面色与 G2 形状，无折射与着色器高光，跟手径向高光不出现，按压放大、位移、拉伸、回弹与整面高光保留；API 24–30 不取样，使用正式色层，保留既有状态反馈。
-  - **TOOLBAR-10@web**：`PhotoViewer.Web/src/shell/app.css` 提供统一栏底（`.pv-substrate`）、安静磨砂面（`.pv-frosted`）、交互玻璃面（`.pv-glass`）与方向性描边，`controlbar.css`、`filterbar.css`、`exifbar.css` 只声明控件形状和状态。独立玻璃按钮（命令圆钮、桌面筛选单胶囊、手机竖屏圆钮、紧凑评分胶囊）整面响应悬停、按下与菜单展开态；多段合体胶囊按 `shell.glass.state.inset`（4）同心内缩并取段短边半圆角；展开态评分槽、来源浮窗与纯星级弹窗星槽为槽内内切正圆；相似聚类开关开启态取半透明系统蓝玻璃（保留背景模糊）+ 纯白文字；手机筛选激活态取 `color.filter.active.background` 强调玻璃；焦点环取 `input.focus.ring.*` / `color.focus.ring`；开关型命令不在按钮上表达按下态（TOOLBAR-12）。
+  - **TOOLBAR-10@web**：`PhotoViewer.Web/src/shell/app.css` 提供统一栏底（`.pv-substrate`）、安静磨砂面（`.pv-frosted`）、交互玻璃面（`.pv-glass`）与方向性描边，`controlbar.css`、`filterbar.css`、`exifbar.css` 只声明控件形状和状态。独立玻璃按钮（命令圆钮、桌面筛选单胶囊、手机竖屏圆钮、紧凑评分胶囊）整面响应悬停、按下与菜单展开态；多段合体胶囊按 `shell.glass.state.inset`（4）同心内缩并取段短边半圆角；展开态评分槽、来源浮窗与纯星级弹窗星槽为槽内内切正圆；相似聚类开关开启态取半透明系统蓝玻璃（保留背景模糊）+ 系统蓝亮描边 + 纯白文字；手机筛选激活态取 `color.filter.active.background` 填充与 `color.filter.active.border` 描边（fill + ring）；焦点环取 `input.focus.ring.*` / `color.focus.ring`，2pt 内缩且不被容器裁切；开关型命令不在按钮上表达按下态（TOOLBAR-12）。
   - **TOOLBAR-10@win**：命令圆按钮为默认样式 `Button`（44 见方、圆角 22，常态填充取 `color.toolbar.button.tint` × `shell.glass.button.tint.opacity@windows`，保留 Fluent 抬升描边与系统状态外观），筛选胶囊、未选中相似聚类开关与星级胶囊同取常态填充；星级胶囊为 224×44 半圆端，六个槽位为透明 `Button`，悬停/按下在槽内画内切正圆状态层（`SubtleFillColorSecondaryBrush` / `SubtleFillColorTertiaryBrush`，`WindowsControlStyles.ApplyRatingSlot`），无照片时只把星形降到 `color.toolbar.disabled.content.alpha`；来源浮窗星排复用同一槽位状态层。相似聚类开关用默认样式 `ToggleButton`，勾选态为系统强调色。仍由壳自绘的透明方块按钮与相似面板动作按钮继续由 `WindowsControlStyles` 覆盖状态键，禁用底色与描边保持常态。
 - **TOOLBAR-11**：焦点与键盘。每个控件的焦点顺序按 TOOLBAR-11 由各端控件宿主给出，Enter/Space 触发与命令同一入口。
 - **TOOLBAR-12**：开关型命令的按钮态。四端当前都不在按钮上表达按下态/强调色，状态只在菜单勾选与面板可见性上。
@@ -294,7 +293,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **MENU-09@ios**：`PhotoViewer.iOS/Native/iOSContextMenus.cs` 在选项数 ≥ 2 时以不含 `UIMenuOptions.DisplayInline` 的嵌套 `UIMenu` 构建原生二级菜单，原文件项通过 `UIAction.Subtitle` 呈现文件大小并以 `DisplayInline` 与「转换 JPG」分隔；一级保持不关闭、二级直接叠加在原入口处并带 `分享 ⌄` 收起行，由 UIKit 原生托管动效与收起。系统分享经 `UIActivityViewController`（iPad 锚定入口视图）弹出，临时导出文件落应用缓存目录。
   - **MENU-09@android**：`PhotoViewer.Android/Native/AndroidGlassPopupLayer.cs` 与 `AndroidGlassMenu.cs` 承载二级叠加玻璃面板：一级面板保持打开并压暗，二级面板直接叠加在「分享」入口位置，顶行复现原入口（`分享 ⌄`）并点击收起，子项支持主标题 + 次级灰副标题（文件大小）与发丝线分组；系统返回键先收二级再关一级。系统分享经 `FileProvider` + `Intent.ActionSend` + `Intent.CreateChooser` 弹出（`Intent.GrantReadUriPermission`）。
 - **MENU-01@web**：不实现设置与工具窗口，主图菜单不生成「工具…/设置…」及其分组，其余项、顺序与勾选语义不变（SCOPE-01）。
-- **MENU-03@web**：主图菜单、更多菜单与筛选下拉为自绘玻璃弹层（`PhotoViewer.Web/src/shell/menu.js`），夹在窗口内；桌面宽形态对标 macOS 26/27（圆角 14、行高 26、字号 13、状态层内缩 5 / 圆角 7、15% 白发丝分隔线），手机形态对标 iOS 26/27（圆角 26、行高 40、字号 15、全胶囊行高亮、筛选菜单顶部 3 列横向排序网格 + 9 项扁平星级 + 2 项方向）；上下键移动、回车/空格选择、Esc 与点外关闭，关闭后焦点回到入口；禁用项不接收指针聚焦；筛选下拉保持展开并原地更新（跨形态时重建项集合）。主图在手机触屏支持长按 350ms 呼出主图菜单。悬停提示（圆角 8、内边距 5×9，resize/layout 自动收起）、星级来源浮窗（桌面圆角 20 / 手机 24）与纯星级弹窗复用同一弹层玻璃材质，不绘制 `NSPopover` 箭头。
+- **MENU-03@web**：主图菜单、更多菜单与筛选下拉为自绘玻璃弹层（`PhotoViewer.Web/src/shell/menu.js`），夹在窗口内；桌面宽形态对标 macOS 26/27（圆角 14、行高 26、字号 13、状态层内缩 5 / 圆角 7、15% 白发丝分隔线、静态柔和阴影），手机形态对标 iOS 26/27（宽 248、圆角 26、行高 40、字号 15、全胶囊行高亮、筛选菜单顶部 3 列横向排序网格 + 9 项扁平星级 + 2 项方向、静态柔和阴影）；上下键移动、回车/空格选择、Esc 与点外关闭，关闭后焦点回到入口；禁用项把标签、图标、快捷键与张数同步降到 `color.menu.foreground.disabled`，不接收指针聚焦；筛选下拉保持展开并原地更新（跨形态时重建项集合）。主图在手机触屏支持长按 350ms 呼出主图菜单。悬停提示（圆角 8、内边距 5×9，resize/layout 自动收起）、星级来源浮窗（桌面圆角 20 / 手机 24）与纯星级弹窗复用同一弹层玻璃材质，不绘制 `NSPopover` 箭头。
 - **MENU-05@web**：触屏（`pointerType=touch`）长按卡片打开星级弹窗（RATING-07），不弹主图菜单；桌面右键卡片弹主图菜单。
 
 ## input

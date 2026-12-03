@@ -15,15 +15,15 @@ public readonly record struct LayoutRect(double X, double Y, double Width, doubl
 
 /// <summary>
 /// 主屏分区几何（平台中立）：文件栏/控制栏/分析栏的主轴长度、筛选条五个控件的位置与两向分区矩形。
-/// 尺寸口径与旧壳主界面对拍一致（文件栏内容宽 116、卡片 96×144、筛选控件 90×32、
+/// 尺寸口径（文件栏内容宽 116、卡片 96×144、筛选控件 90×32、
 /// 相似聚类 toggle 90×27、间距 5、外边距 10）；四端原生壳的分区都经 ShellPaneLayout、筛选经 WideFilterLayout /
-/// MobileFilterLayout，旧筛选条几何（FilterBarFrames / FilterBarMainLength）已无壳消费，只剩共享契约覆盖。
+/// MobileFilterLayout；共享契约仍覆盖 FilterBarFrames / FilterBarMainLength。
 /// </summary>
 public static class MainScreenLayout
 {
     /// <summary>分区之间的 1 点分隔线。</summary>
     public const double Divider = 1;
-    /// <summary>文件栏内容宽度（筛选条与胶片栏共用，旧壳 116 点）。</summary>
+    /// <summary>文件栏内容宽度（筛选条与胶片栏共用，<c>shell.filebar.content.width</c>）。</summary>
     public const double FileBarContentWidth = 116;
     /// <summary>筛选控件（三个下拉）宽。</summary>
     public const double FilterControlWidth = 90;
@@ -35,7 +35,7 @@ public static class MainScreenLayout
     public const double FilterToggleHeight = 27;
     /// <summary>筛选条四周外边距（列布局为尾部外边距）。</summary>
     public const double FilterMargin = 10;
-    /// <summary>计数文本槽高（旧壳 12 点字的量得值）。</summary>
+    /// <summary>计数文本槽高（12 点字号的量得值）。</summary>
     public const double FilterCountHeight = 17;
 
     /// <summary>胶片栏带宽：卡片高 + 顶内边距 + 底内边距。</summary>

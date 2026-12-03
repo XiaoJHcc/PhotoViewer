@@ -101,8 +101,14 @@ public static class DesignTokens
     public const uint ColorFilmThumbnailWell = 0xFF333333u;
     /// <summary>color.filter.active.background（color） FILTER-08：手机形态存在激活星级筛选时，筛选入口的系统蓝强调玻璃底色（对齐 iOS ProminentGlassButtonConfiguration）。</summary>
     public const uint ColorFilterActiveBackground = 0x800A84FFu;
-    /// <summary>color.filter.toggle.border（color） FILTER-01：相似聚类 toggle 未选中描边。</summary>
-    public const uint ColorFilterToggleBorder = 0xFF555555u;
+    /// <summary>color.filter.active.border（color）：手机形态筛选入口系统蓝强调玻璃态的描边亮侧（与相似聚类开关勾选态统一）。</summary>
+    public const uint ColorFilterActiveBorder = 0x8064B5FFu;
+    /// <summary>color.filter.active.hover.background（color）：手机形态筛选入口激活蓝玻璃态悬停底色。</summary>
+    public const uint ColorFilterActiveHoverBackground = 0x940A84FFu;
+    /// <summary>color.filter.active.hover.border（color）：手机形态筛选入口激活蓝玻璃态悬停描边亮侧。</summary>
+    public const uint ColorFilterActiveHoverBorder = 0xA685C8FFu;
+    /// <summary>color.filter.active.pressed.background（color）：手机形态筛选入口激活蓝玻璃态按下底色。</summary>
+    public const uint ColorFilterActivePressedBackground = 0xAD0A84FFu;
     /// <summary>color.filter.toggle.checked.background（color） FILTER-01：相似聚类开关开启态的半透明系统蓝玻璃色层（48% #0A84FF，保留背景模糊透出，对齐 macOS 26/27 按钮开启态）。</summary>
     public const uint ColorFilterToggleCheckedBackground = 0x7A0A84FFu;
     /// <summary>color.filter.toggle.checked.border（color） FILTER-01：相似聚类开关开启态描边亮侧。</summary>
@@ -119,12 +125,6 @@ public static class DesignTokens
     public const uint ColorFilterToggleCheckedPressedBackground = 0xAD0A84FFu;
     /// <summary>color.filter.toggle.foreground（color） FILTER-01：相似聚类开关未勾选常态文字色（玻璃胶囊上保持与筛选标签同级可读性）。</summary>
     public const uint ColorFilterToggleForeground = 0xFFEEEEEEu;
-    /// <summary>color.filter.toggle.hover（color） FILTER-01：相似聚类 toggle 未选中悬停底色。</summary>
-    public const uint ColorFilterToggleHover = 0xFF333333u;
-    /// <summary>color.filter.toggle.hover.border（color） FILTER-06：相似聚类开关未勾选悬停描边。</summary>
-    public const uint ColorFilterToggleHoverBorder = 0xFF666666u;
-    /// <summary>color.filter.toggle.hover.foreground（color） FILTER-06：相似聚类开关未勾选悬停文字。</summary>
-    public const uint ColorFilterToggleHoverForeground = 0xFFCCCCCCu;
     /// <summary>color.focus.ring（color） TOOLBAR-11：键盘焦点环颜色；Apple 平台取系统强调色。</summary>
     public const uint ColorFocusRing = 0xFF0A84FFu;
     /// <summary>color.glass.border.highlight（color） TOOLBAR-10：Web 简化玻璃左上与右下边缘的亮色描边。</summary>
@@ -147,8 +147,12 @@ public static class DesignTokens
     public const uint ColorMenuSeparator = 0x26FFFFFFu;
     /// <summary>color.menu.shortcut（color） MENU-06：菜单快捷键文字（白 60%）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const uint ColorMenuShortcut = 0x99FFFFFFu;
-    /// <summary>color.menu.sort.selected（color） FILTER-08：手机形态筛选菜单排序网格当前选中项的圆角高亮底色。</summary>
-    public const uint ColorMenuSortSelected = 0x26FFFFFFu;
+    /// <summary>color.menu.sort.selected（color） FILTER-08：手机形态筛选菜单排序网格当前选中项的圆角高亮底色（白 20%，清晰高于普通悬停态，对齐 iOS 26/27 UIMenu）。</summary>
+    public const uint ColorMenuSortSelected = 0x33FFFFFFu;
+    /// <summary>color.menu.sort.selected.hover（color）：手机形态筛选菜单排序网格选中项悬停底色（白 25%）。</summary>
+    public const uint ColorMenuSortSelectedHover = 0x40FFFFFFu;
+    /// <summary>color.menu.sort.selected.pressed（color）：手机形态筛选菜单排序网格选中项按下底色（白 30%）。</summary>
+    public const uint ColorMenuSortSelectedPressed = 0x4DFFFFFFu;
     /// <summary>color.nav.background（color） IMAGE-01：导航图宿主底色（半透明，见 color.nav.background.alpha）。</summary>
     public const uint ColorNavBackground = 0xFF222222u;
     /// <summary>color.nav.background.alpha（ratio） IMAGE-01：导航图宿主底色不透明度。</summary>
@@ -161,8 +165,10 @@ public static class DesignTokens
     public const uint ColorPopupBackground = 0xFF2B2B2Bu;
     /// <summary>color.popup.badge.background（color） RATING-04：星级来源浮窗格式标签药丸的柔和底色（白 12%，对齐 macOS QuaternaryLabel / iOS QuaternarySystemFill）。</summary>
     public const uint ColorPopupBadgeBackground = 0x1FFFFFFFu;
-    /// <summary>color.popup.border（color） MENU-03：弹层 1 点描边（黑 36%）；macOS 由系统绘制，Web 取本令牌。</summary>
+    /// <summary>color.popup.border（color） MENU-03：Android 窗口内玻璃弹层的 1pt 暗色外边（Web 使用方向性玻璃描边，不取本令牌）。</summary>
     public const uint ColorPopupBorder = 0x5C000000u;
+    /// <summary>color.popup.shadow（color）：玻璃弹层静态柔和投影色（黑 45%）。</summary>
+    public const uint ColorPopupShadow = 0x73000000u;
     /// <summary>color.scrollbar.hover（color） FILM-04：Web 滚动条滑块悬停色（白 48%）；macOS 使用系统 overlay 滚动条，不取本值。</summary>
     public const uint ColorScrollbarHover = 0x7AFFFFFFu;
     /// <summary>color.scrollbar.pressed（color） FILM-04：Web 滚动条滑块拖动色（白 60%）；macOS 使用系统 overlay 滚动条，不取本值。</summary>
@@ -223,16 +229,12 @@ public static class DesignTokens
     public const uint ColorToolbarBlockBorder = 0x14FFFFFFu;
     /// <summary>color.toolbar.button.tint（color） TOOLBAR-10：主屏按钮常态底材的白色染色；不是字形色。</summary>
     public const uint ColorToolbarButtonTint = 0xFFFFFFFFu;
-    /// <summary>color.toolbar.command.background（color） TOOLBAR-01：命令按钮底色。</summary>
+    /// <summary>color.toolbar.command.background（color） TOOLBAR-01：评分快捷命令星形内叠数字的深色文字（以及非玻璃平绘命令按钮底色）。</summary>
     public const uint ColorToolbarCommandBackground = 0xFF333333u;
     /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边（Windows 显式；Android 只填充不描边）。</summary>
     public const uint ColorToolbarCommandBorder = 0xFF555555u;
-    /// <summary>color.toolbar.command.hover.background（color） TOOLBAR-10：命令按钮悬停底色。</summary>
-    public const uint ColorToolbarCommandHoverBackground = 0xFF3D3D3Du;
-    /// <summary>color.toolbar.command.hover.border（color） TOOLBAR-10：命令按钮悬停描边。</summary>
+    /// <summary>color.toolbar.command.hover.border（color） TOOLBAR-10：非玻璃平绘命令按钮悬停描边（仅 Windows 平绘过渡引用；玻璃按钮悬停保持方向性亮描边，不取本令牌）。</summary>
     public const uint ColorToolbarCommandHoverBorder = 0xFF666666u;
-    /// <summary>color.toolbar.command.pressed.background（color） TOOLBAR-10：命令按钮按下底色，比常态更深，与悬停拉开层次。</summary>
-    public const uint ColorToolbarCommandPressedBackground = 0xFF2A2A2Au;
     /// <summary>color.toolbar.disabled.content.alpha（ratio） TOOLBAR-10：自绘控件禁用只把内容降到该不透明度，底色与描边保持常态；原生控件可用系统禁用外观，但须仍清楚可辨。</summary>
     public const double ColorToolbarDisabledContentAlpha = 0.42;
     /// <summary>color.toolbar.rating.hover.background（color） TOOLBAR-10：评分按钮悬停底色。</summary>
@@ -241,12 +243,10 @@ public static class DesignTokens
     public const uint ColorToolbarRatingPressedBackground = 0xFF3A3A3Au;
     /// <summary>color.viewer.background（color） IMAGE-01：主图观片区底色。</summary>
     public const uint ColorViewerBackground = 0xFF000000u;
-    /// <summary>dropdown.chevron.rightInset（pt） FILTER-08：下拉箭头距按钮右边；macOS 由系统绘制，Web 取本令牌。</summary>
+    /// <summary>dropdown.chevron.rightInset（pt） FILTER-08：下拉箭头槽右缘距胶囊右缘的内缩（墨迹右缘约 10.9pt，对齐 macOS 单胶囊 10.5pt / 独立胶囊 13pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
     public const double DropdownChevronRightInset = 10.0;
-    /// <summary>dropdown.chevron.size（pt） FILTER-08：下拉箭头（向下 V 形）边长；macOS 由系统绘制，Web 取本令牌。</summary>
-    public const double DropdownChevronSize = 12.0;
-    /// <summary>dropdown.cornerRadius（pt） FILTER-08：自绘下拉按钮圆角；macOS 由系统绘制，Web 取本令牌。</summary>
-    public const double DropdownCornerRadius = 6.0;
+    /// <summary>dropdown.chevron.size（pt） FILTER-08：下拉箭头（向下 V 形）标称字号（Fluent 9pt 实测墨迹 7.2×3.9pt，对齐 macOS 26/27 NSPopUpButton 实测 7.0–7.5×4.0–4.5pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
+    public const double DropdownChevronSize = 9.0;
     /// <summary>dropdown.fontSize（pt） FILTER-08：自绘下拉按钮文字字号（筛选条）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const double DropdownFontSize = 13.0;
     /// <summary>dropdown.item.lineHeight（pt） FILTER-08：桌面自绘下拉项文字行高；总高 4+18+4=26，与桌面菜单行高一致。</summary>
@@ -375,18 +375,10 @@ public static class DesignTokens
     public const double FilmTopEdgeBlurRadius = 4.0;
     /// <summary>film.topEdgeBlur.transitionHeight（pt） FILM-07：顶部渐糊自底缘（竖向滚动条顶端 / 首卡停靠线）向上过渡的高度；macOS 用作可变半径模糊的过渡高度，Web 用作 CSS mask 过渡高度（FILM-04@web）。</summary>
     public const double FilmTopEdgeBlurTransitionHeight = 40.0;
-    /// <summary>filter.bar.row.height（pt） FILTER-07：筛选条行布局整组占高：控件高 32 + 上下外边距各 10。</summary>
-    public const double FilterBarRowHeight = 52.0;
-    /// <summary>filter.capsule.chevronGap（pt） FILTER-08：桌面单一筛选胶囊内左侧双行文字区与右侧下拉箭头之间的水平间距。</summary>
-    public const double FilterCapsuleChevronGap = 4.0;
+    /// <summary>filter.capsule.chevronGap（pt） FILTER-08：桌面筛选胶囊与分段内左侧文字/张数区与右侧下拉箭头槽之间的水平间距（7 + 9 + 10 = 26pt，精确对齐 macOS FilterButtonArrowSpace 26pt）。</summary>
+    public const double FilterCapsuleChevronGap = 7.0;
     /// <summary>filter.capsule.lineGap（pt） FILTER-04：桌面单一筛选胶囊内双行（条件与张数）之间的纵向间距。</summary>
     public const double FilterCapsuleLineGap = 1.0;
-    /// <summary>filter.compact.control.width（pt） FILTER-01：Android 行布局内容宽小于 600dp 时的下拉紧凑宽（仅 Android，其他平台保持 90）。</summary>
-    public const double FilterCompactControlWidth = 84.0;
-    /// <summary>filter.compact.toggle.width（pt） FILTER-01：Android 行布局窄屏时的相似聚类 toggle 紧凑宽（仅 Android）。</summary>
-    public const double FilterCompactToggleWidth = 76.0;
-    /// <summary>filter.control.cornerRadius（pt） FILTER-01：自绘/原生外壳下拉控件圆角；macOS 使用系统 NSPopUpButton 外观。</summary>
-    public const double FilterControlCornerRadius = 6.0;
     /// <summary>filter.control.height（pt） FILTER-01：三个下拉控件的占位高。</summary>
     public const double FilterControlHeight = 32.0;
     /// <summary>filter.control.width（pt） FILTER-01：排序/升降序/星级筛选三个下拉控件的占位宽。</summary>
@@ -401,14 +393,16 @@ public static class DesignTokens
     public const double FilterMargin = 10.0;
     /// <summary>filter.row.height（pt） FILTER-07：桌面端宽形态行布局筛选按钮（三枚独立弹出按钮、窄宽回退单行胶囊）及 AI 版相似聚类开关的高度。</summary>
     public const double FilterRowHeight = 28.0;
+    /// <summary>filter.segment.minWidth（pt）：桌面顶栏排序与方向独立胶囊按钮的最小宽度（对齐 macOS FilterButtonMinWidth 68pt）。</summary>
+    public const double FilterSegmentMinWidth = 68.0;
     /// <summary>filter.segment.preferredWidth（pt） FILTER-07：Windows 与 macOS 顶栏筛选三等分段的建议宽度；内容超宽时三段同步加宽。</summary>
     public const double FilterSegmentPreferredWidth = 120.0;
-    /// <summary>filter.toggle.cornerRadius（pt） FILTER-01：相似聚类 toggle 自绘药丸圆角。</summary>
-    public const double FilterToggleCornerRadius = 6.0;
     /// <summary>filter.toggle.fontSize（pt） FILTER-06：相似聚类开关文字字号。</summary>
     public const double FilterToggleFontSize = 12.0;
     /// <summary>filter.toggle.height（pt） FILTER-01：相似聚类 toggle 高；与桌面筛选按钮行高 filter.row.height（28）一致。</summary>
     public const double FilterToggleHeight = 28.0;
+    /// <summary>filter.toggle.paddingX（pt）：桌面 AI 版相似聚类开关胶囊的左右内边距。</summary>
+    public const double FilterTogglePaddingX = 10.0;
     /// <summary>filter.toggle.width（pt） FILTER-01：相似聚类 toggle 宽（与下拉同宽）；&lt;600 宽手机用紧凑宽 76（FILTER-01@android）。</summary>
     public const double FilterToggleWidth = 90.0;
     /// <summary>filter.toggle.width@android（pt）：android 平台差异值（见 Design/platforms.md）。</summary>
@@ -529,8 +523,6 @@ public static class DesignTokens
     public const double MenuCountGap = 16.0;
     /// <summary>menu.count.trailingInset（pt） FILTER-04：自绘筛选菜单数字或加载图标右缘与行右缘的基本留白。</summary>
     public const double MenuCountTrailingInset = 12.0;
-    /// <summary>menu.header.detail.fontSize（pt） FILTER-04：自绘筛选下拉头部次级说明字号；macOS 由系统菜单绘制，Web 取本令牌。</summary>
-    public const double MenuHeaderDetailFontSize = 11.0;
     /// <summary>menu.icon.fontSize（pt） MENU-03：自绘菜单命令图标字号。</summary>
     public const double MenuIconFontSize = 13.0;
     /// <summary>menu.icon.gap（pt） MENU-03：自绘菜单命令图标与文本的间距。</summary>
@@ -547,6 +539,8 @@ public static class DesignTokens
     public const double MenuMinWidth = 160.0;
     /// <summary>menu.mobile.cornerRadius（pt） MENU-03：手机形态玻璃菜单外框圆角（对齐 iOS 26/27 液态玻璃菜单）。</summary>
     public const double MenuMobileCornerRadius = 26.0;
+    /// <summary>menu.mobile.count.fontSize（pt）：手机形态玻璃筛选菜单行尾条件张数字号。</summary>
+    public const double MenuMobileCountFontSize = 14.0;
     /// <summary>menu.mobile.icon.fontSize（pt） MENU-03：手机形态玻璃菜单行图标字号。</summary>
     public const double MenuMobileIconFontSize = 16.0;
     /// <summary>menu.mobile.icon.size（pt） MENU-03：手机形态玻璃菜单行图标槽宽。</summary>
@@ -557,6 +551,10 @@ public static class DesignTokens
     public const double MenuMobileRowFontSize = 15.0;
     /// <summary>menu.mobile.row.height（pt） MENU-03：手机形态玻璃菜单列表行高（触控友好，对齐 iOS UIMenu）。</summary>
     public const double MenuMobileRowHeight = 40.0;
+    /// <summary>menu.mobile.row.paddingX（pt）：手机形态玻璃菜单行的左右内边距。</summary>
+    public const double MenuMobileRowPaddingX = 10.0;
+    /// <summary>menu.mobile.separator.paddingY（pt）：手机形态玻璃菜单分隔线上下留白。</summary>
+    public const double MenuMobileSeparatorPaddingY = 6.0;
     /// <summary>menu.mobile.sort.cornerRadius（pt） FILTER-08：手机形态筛选菜单排序网格选中与高亮圆角。</summary>
     public const double MenuMobileSortCornerRadius = 18.0;
     /// <summary>menu.mobile.sort.fontSize（pt） FILTER-08：手机形态筛选菜单排序网格标签字号。</summary>
@@ -565,10 +563,18 @@ public static class DesignTokens
     public const double MenuMobileSortGap = 4.0;
     /// <summary>menu.mobile.sort.height（pt） FILTER-08：手机形态筛选菜单顶部 3 列排序网格的单项高度（对齐 iOS UIMenuElementSize.Medium）。</summary>
     public const double MenuMobileSortHeight = 56.0;
+    /// <summary>menu.mobile.sort.iconGap（pt）：手机形态筛选菜单排序网格图标与标签之间的纵向间距。</summary>
+    public const double MenuMobileSortIconGap = 3.0;
+    /// <summary>menu.mobile.sort.marginBottom（pt）：手机形态筛选菜单排序网格下方留白。</summary>
+    public const double MenuMobileSortMarginBottom = 4.0;
     /// <summary>menu.mobile.width（pt） MENU-03：手机形态玻璃菜单基准宽（对齐 iOS 26/27 UIMenu）。</summary>
     public const double MenuMobileWidth = 248.0;
     /// <summary>menu.separator.inset（pt） MENU-03：分隔线左右内缩；上下各 4、线厚 1；macOS 由系统绘制，Web 取本令牌。</summary>
     public const double MenuSeparatorInset = 12.0;
+    /// <summary>menu.separator.paddingY（pt）：桌面玻璃菜单分隔线上下留白。</summary>
+    public const double MenuSeparatorPaddingY = 4.0;
+    /// <summary>menu.separator.thickness（pt）：桌面与手机玻璃菜单组间分隔线厚度。</summary>
+    public const double MenuSeparatorThickness = 1.0;
     /// <summary>menu.shortcut.fontSize（pt） MENU-06：菜单快捷键列字号；macOS 由系统菜单绘制，Web 取本令牌。</summary>
     public const double MenuShortcutFontSize = 12.0;
     /// <summary>menu.shortcut.gap（pt） MENU-06：快捷键列与文本的最小间距（快捷键右对齐）；macOS 由系统绘制，Web 取本令牌。</summary>
@@ -649,8 +655,6 @@ public static class DesignTokens
     public const double PickerWindowMargin = 24.0;
     /// <summary>picker.window.width（pt） OPEN-01：Web 打开选择器默认宽；小于窗口可用宽时按 picker.window.margin 内缩。</summary>
     public const double PickerWindowWidth = 640.0;
-    /// <summary>popup.cornerRadius（pt） MENU-03：通用自绘弹层的圆角基准；Web 玻璃弹层使用 popup.glass.web.cornerRadius；macOS 由系统绘制，Web 取本令牌。</summary>
-    public const double PopupCornerRadius = 5.0;
     /// <summary>popup.glass.android.blur.radius（pt） MENU-03：Android 窗口内玻璃弹层的取样模糊半径。</summary>
     public const double PopupGlassAndroidBlurRadius = 8.0;
     /// <summary>popup.glass.android.colorControls.saturation（ratio） MENU-03：Android 窗口内玻璃弹层的取样饱和度（colorControls），在模糊之前应用。</summary>
@@ -709,6 +713,10 @@ public static class DesignTokens
     public const double PopupRatingSourcesNameFontSize = 11.0;
     /// <summary>popup.ratingSources.slot（pt） RATING-04：评分来源横排条目的星槽边长；与控制栏展开态的 36 点槽位分开。</summary>
     public const double PopupRatingSourcesSlot = 30.0;
+    /// <summary>popup.shadow.blur（pt）：玻璃弹层静态投影模糊半径（不做展开/收起阴影动效）。</summary>
+    public const double PopupShadowBlur = 24.0;
+    /// <summary>popup.shadow.offsetY（pt）：玻璃弹层（菜单、筛选下拉、来源浮窗、纯星级弹窗、Tooltip、选择器）静态投影纵向偏移，对齐 macOS/iOS 弹层层次。</summary>
+    public const double PopupShadowOffsetY = 8.0;
     /// <summary>rating.compact.glyph.fontSize（pt） RATING-07：紧凑态叠压星字号。</summary>
     public const double RatingCompactGlyphFontSize = 18.0;
     /// <summary>rating.compact.minLength（pt） RATING-07：紧凑态胶囊最短主轴长度。</summary>
@@ -903,8 +911,6 @@ public static class DesignTokens
     public const double SimActionFontSize = 11.0;
     /// <summary>sim.action.height（pt） SIM-01：动作按钮/进度条高。</summary>
     public const double SimActionHeight = 28.0;
-    /// <summary>sim.action.hover（color） SIM-03：相似面板动作按钮悬停底色。</summary>
-    public const uint SimActionHover = 0xFF3A3A3Au;
     /// <summary>sim.action.width（pt） SIM-01：提取全部/补齐全部按钮或进度条宽（与卡片内层 90 对齐）。</summary>
     public const double SimActionWidth = 90.0;
     /// <summary>sim.dock.fontSize（pt） SIM-07：相似面板停靠区与空态的说明文本（未提取计数、错误）字号；行布局停靠区按此测量自然宽。</summary>
@@ -961,22 +967,12 @@ public static class DesignTokens
     public const double StatusToastPaddingY = 6.0;
     /// <summary>status.toast.stackGap（pt） STATE-03：提示条与计算中药丸同时可见时，提示条底边与药丸顶边的间距；提示条底距 = image.busy.bottomOffset + image.busy.height + 本值。</summary>
     public const double StatusToastStackGap = 8.0;
-    /// <summary>toolbar.command.button.size（pt） TOOLBAR-01：命令按钮方形点击区域边长，不因文字长度拉宽。</summary>
-    public const double ToolbarCommandButtonSize = 40.0;
     /// <summary>toolbar.command.glyph.fontSize（pt） TOOLBAR-01：命令按钮图标字号。</summary>
     public const double ToolbarCommandGlyphFontSize = 18.0;
     /// <summary>toolbar.command.spacing（pt） TOOLBAR-01：命令按钮之间的间距。</summary>
     public const double ToolbarCommandSpacing = 8.0;
-    /// <summary>toolbar.cornerRadius（pt） TOOLBAR-01：评分分组、EXIF 块与命令按钮的圆角。</summary>
-    public const double ToolbarCornerRadius = 6.0;
-    /// <summary>toolbar.exif.block.height（pt） TOOLBAR-01：单个 EXIF 信息块高。</summary>
-    public const double ToolbarExifBlockHeight = 40.0;
-    /// <summary>toolbar.exif.block.width（pt） TOOLBAR-01：单个 EXIF 信息块宽。</summary>
-    public const double ToolbarExifBlockWidth = 50.0;
     /// <summary>toolbar.exif.cornerRadius（pt） TOOLBAR-10：EXIF 块圆角。</summary>
     public const double ToolbarExifCornerRadius = 12.0;
-    /// <summary>toolbar.exif.inset（pt） TOOLBAR-01：EXIF 块主轴两端留白（每块各留一次）。</summary>
-    public const double ToolbarExifInset = 4.0;
     /// <summary>toolbar.exif.item.height（pt） TOOLBAR-05：EXIF 块竖排时每项高。</summary>
     public const double ToolbarExifItemHeight = 36.0;
     /// <summary>toolbar.exif.item.spacing（pt） TOOLBAR-05：EXIF 块内相邻项间距。</summary>
@@ -987,8 +983,6 @@ public static class DesignTokens
     public const double ToolbarExifLabelFontSize = 10.0;
     /// <summary>toolbar.exif.padding（pt） TOOLBAR-05：EXIF 块四周内边距。</summary>
     public const double ToolbarExifPadding = 6.0;
-    /// <summary>toolbar.exif.spacing（pt） TOOLBAR-01：EXIF 块之间的额外间距（与两侧留白叠加成 12）。</summary>
-    public const double ToolbarExifSpacing = 4.0;
     /// <summary>toolbar.exif.value.fontSize（pt） TOOLBAR-01：EXIF 块强调值字号（半粗）。</summary>
     public const double ToolbarExifValueFontSize = 12.0;
     /// <summary>toolbar.exif.value.fontWeight TOOLBAR-05：EXIF 值字重；macOS 与 Web 使用原生粗体口径。</summary>
@@ -1009,8 +1003,6 @@ public static class DesignTokens
     public const double ToolbarRatingDigitFontSize = 9.0;
     /// <summary>toolbar.rating.glyph.fontSize（pt） TOOLBAR-01：评分星形字形字号；0 星清零叉为 12。</summary>
     public const double ToolbarRatingGlyphFontSize = 16.0;
-    /// <summary>toolbar.rating.group.inset（pt） TOOLBAR-01：评分分组主轴两端留白（加在星条自身，不加在分组边框上）。</summary>
-    public const double ToolbarRatingGroupInset = 8.0;
     /// <summary>tools.window.default.height（pt） TOOLS-01：工具窗口默认高。</summary>
     public const double ToolsWindowDefaultHeight = 720.0;
     /// <summary>tools.window.default.height@windows（pt）：windows 平台差异值（见 Design/platforms.md）。</summary>

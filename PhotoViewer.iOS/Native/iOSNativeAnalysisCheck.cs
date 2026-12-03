@@ -210,7 +210,7 @@ internal static class iOSNativeAnalysisCheck
                 VerifyProxyHistogram(session.Image!, lines);
                 VerifyCropPixel(root, session.Image!, "F16 代理", lines);
                 if (root.AnalysisPane.DetailPreviews.Any(preview => preview.HasContent))
-                    throw new InvalidOperationException("代理期细节预览应按旧壳口径留空");
+                    throw new InvalidOperationException("代理期细节预览应留空（ANALYSIS-06）");
 
                 // 六、打开分析栏（真实菜单入口）后主图升 Full（8 位 P3）：直方图瓦片与细节预览出图，
                 //     细节裁剪中心像素与主图帧读回一致。

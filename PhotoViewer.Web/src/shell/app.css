@@ -192,12 +192,15 @@ html, body {
     background: var(--pv-glass-fill, var(--pv-button-material));
     backdrop-filter: var(--pv-material-blur);
     -webkit-backdrop-filter: var(--pv-material-blur);
+    isolation: isolate;
 }
 
+/* 描边独立成层并压在状态层与内容边缘之上，子控件叠起的色层不会吃掉父级玻璃描边。 */
 .pv-glass::before {
     content: "";
     position: absolute;
     inset: 0;
+    z-index: 2;
     box-sizing: border-box;
     padding: var(--pv-glass-ring-width);
     border-radius: inherit;
@@ -250,7 +253,7 @@ html, body {
     outline-offset: var(--pv-input-focus-ring-offset);
 }
 
-/* 共用弹层（MENU-03@web、FILTER-08@web）：深色半透明玻璃面板，无阴影、无折射与高光动画。
+/* 共用弹层（MENU-03@web、FILTER-08@web）：深色半透明玻璃面板，只叠静态软阴影，不做折射与高光动画。
    面板外层承载材质与描边，内层只负责滚动，避免描边随菜单内容滚走。 */
 .pv-menu-shield {
     position: absolute;
@@ -273,6 +276,7 @@ html, body {
     border-radius: var(--pv-popup-glass-web-cornerRadius);
     overflow: hidden;
     pointer-events: auto;
+    box-shadow: 0 var(--pv-popup-shadow-offsetY) var(--pv-popup-shadow-blur) var(--pv-color-popup-shadow);
     --pv-glass-fill: var(--pv-popup-glass-surface);
 }
 
@@ -323,6 +327,11 @@ html, body {
 }
 
 .pv-menu-item.is-disabled {
+    color: var(--pv-color-menu-foreground-disabled);
+}
+
+.pv-menu-item.is-disabled .pv-menu-shortcut,
+.pv-menu-item.is-disabled .pv-menu-count {
     color: var(--pv-color-menu-foreground-disabled);
 }
 
@@ -379,6 +388,11 @@ html, body {
     font-size: var(--pv-menu-count-fontSize);
     font-variant-numeric: tabular-nums;
     line-height: 1;
+}
+
+/* 同一行既有非空快捷键又有张数时，快捷键独占右推，张数紧接其后。 */
+.pv-menu-item.has-count .pv-menu-shortcut:not(:empty) + .pv-menu-count {
+    margin-left: var(--pv-menu-count-gap);
 }
 
 /* FILTER-04：未就绪的三个点用流光渐变掠过；减弱动态效果时退回静态次级色。 */
@@ -460,8 +474,8 @@ html, body {
 }
 
 .pv-menu-sep {
-    height: 1px;
-    margin: 4px var(--pv-menu-separator-inset);
+    height: var(--pv-menu-separator-thickness);
+    margin: var(--pv-menu-separator-paddingY) var(--pv-menu-separator-inset);
     background: var(--pv-color-menu-separator);
 }
 
@@ -495,7 +509,7 @@ html, body {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--pv-menu-mobile-sort-gap);
-    margin-bottom: 4px;
+    margin-bottom: var(--pv-menu-mobile-sort-marginBottom);
 }
 
 .pv-menu-sort-tile {
@@ -506,7 +520,7 @@ html, body {
     justify-content: center;
     box-sizing: border-box;
     height: var(--pv-menu-mobile-sort-height);
-    gap: 3px;
+    gap: var(--pv-menu-mobile-sort-iconGap);
     border-radius: var(--pv-menu-mobile-sort-cornerRadius);
     color: var(--pv-color-text-primary);
     cursor: default;
@@ -529,8 +543,22 @@ html, body {
     z-index: 1;
 }
 
+/* 选中项常态 20% 白底；悬停 / 按下换成本体更高一档底色，状态层保持透明。 */
 .pv-menu-sort-tile.is-selected {
     background: var(--pv-color-menu-sort-selected);
+}
+
+.pv-menu-sort-tile.is-selected.is-focused {
+    background: var(--pv-color-menu-sort-selected-hover);
+}
+
+.pv-menu-sort-tile.is-selected.is-pressed {
+    background: var(--pv-color-menu-sort-selected-pressed);
+}
+
+.pv-menu-sort-tile.is-selected.is-focused::after,
+.pv-menu-sort-tile.is-selected.is-pressed::after {
+    background: transparent;
 }
 
 .pv-menu-sort-tile.is-focused::after {
@@ -563,7 +591,7 @@ html, body {
 
 .pv-menu.is-mobile .pv-menu-item {
     height: var(--pv-menu-mobile-row-height);
-    padding: 0 10px;
+    padding: 0 var(--pv-menu-mobile-row-paddingX);
     font-size: var(--pv-menu-mobile-row-fontSize);
 }
 
@@ -578,12 +606,12 @@ html, body {
 }
 
 .pv-menu.is-mobile .pv-menu-count {
-    margin-right: calc(var(--pv-menu-count-trailingInset) - 10px);
-    font-size: 14px;
+    margin-right: calc(var(--pv-menu-count-trailingInset) - var(--pv-menu-mobile-row-paddingX));
+    font-size: var(--pv-menu-mobile-count-fontSize);
 }
 
 .pv-menu.is-mobile .pv-menu-sep {
-    margin: 6px var(--pv-menu-separator-inset);
+    margin: var(--pv-menu-mobile-separator-paddingY) var(--pv-menu-separator-inset);
 }
 
 /* TOOLBAR-04@web：自绘悬停提示，与菜单/来源浮窗共用深色玻璃弹层，不挡指针 */
@@ -595,6 +623,7 @@ html, body {
     max-width: var(--pv-tooltip-maxWidth);
     padding: var(--pv-tooltip-paddingTop) var(--pv-tooltip-paddingRight) var(--pv-tooltip-paddingBottom) var(--pv-tooltip-paddingLeft);
     border-radius: var(--pv-tooltip-cornerRadius);
+    box-shadow: 0 var(--pv-popup-shadow-offsetY) var(--pv-popup-shadow-blur) var(--pv-color-popup-shadow);
     --pv-glass-fill: var(--pv-popup-glass-surface);
     color: var(--pv-color-text-primary);
     font-size: var(--pv-tooltip-fontSize);

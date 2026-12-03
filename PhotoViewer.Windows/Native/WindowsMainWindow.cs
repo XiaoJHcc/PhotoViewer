@@ -501,7 +501,7 @@ internal sealed partial class WindowsMainWindow : Window
     private void OnFitToViewRequested() => _photo.FitToView();
 
     /// <summary>
-    /// 执行命令(与旧壳同一份语义:可复用的命令交给共享 ControlViewModel,视口相关命令由壳实现)。
+    /// 执行命令(可复用的命令交给共享 ControlViewModel,视口相关命令由壳实现)。
     /// </summary>
     /// <param name="command">命令标识</param>
     public void Execute(string command)
@@ -811,7 +811,7 @@ internal sealed partial class WindowsMainWindow : Window
         }
     }
 
-    /// <summary>全屏 / 退出全屏(旧壳 BtnFull 语义:进入前记住原窗口态)。</summary>
+    /// <summary>全屏 / 退出全屏(进入前记住原窗口态)。</summary>
     private void ToggleFullScreenWindow()
     {
         if (AppWindow.Presenter is not OverlappedPresenter presenter)
@@ -2233,7 +2233,7 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>
     /// 首屏空态按下(OPEN-01):只在没有已打开文件源、没有在途打开、没有照片与失败时打开选择器;
-    /// 鼠标只响应左键,右键交给窗口的右键菜单(旧壳 <c>ImageView</c> 同口径:
+    /// 鼠标只响应左键,右键交给窗口的右键菜单(与主图交互一致:
     /// <c>IsRightButtonPressed</c> 先弹菜单、<c>IsLeftButtonPressed</c> 才打开文件);触摸/笔直接打开。
     /// </summary>
     private void OnEmptyAreaPressed(object sender, PointerRoutedEventArgs e)

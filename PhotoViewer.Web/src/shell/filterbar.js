@@ -151,7 +151,7 @@ export function mountFilterBar(host, ctx) {
         const count = group.kind === "rating" ? el("span", { class: "pv-popup-count", "aria-hidden": "true" }) : null;
         const chevron = icon("common.chevronDown", "pv-popup-chevron");
         const button = el("button", {
-            class: group.kind === "rating" ? "pv-popup is-segment has-count pv-glass" : "pv-popup is-segment pv-glass",
+            class: "pv-popup is-segment pv-glass",
             type: "button",
             "aria-haspopup": "menu",
             "aria-expanded": "false",

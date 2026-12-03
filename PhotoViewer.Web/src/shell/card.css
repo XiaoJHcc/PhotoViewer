@@ -176,6 +176,12 @@
     appearance: none;
 }
 
+/* FILM-05：卡内星只响应键盘焦点；悬停不改变卡片与星标外观。 */
+.pv-card-star:focus-visible {
+    outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
+}
+
 .pv-card-star.is-on {
     color: var(--pv-color-star-on);
 }

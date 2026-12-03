@@ -15,7 +15,7 @@ namespace PhotoViewer.Mac.Native;
 /// <c>--pv-native-smoke --pv-native-similarity &lt;绝对图片路径&gt;</c> 运行。
 /// 覆盖：筛选条 toggle 与共享 `IsSimilarityPanelOpen` 双向一致；
 /// 行/列两向分别在"收起 → 展开 → 收起"中核对让位几何（行布局从胶片栏右侧切出一段并缩短胶片栏、
-/// 列布局扩宽文件栏）、面板交叉轴不小于旧壳 MinWidth 106、收起后逐项还原到本方向基线；
+/// 列布局扩宽文件栏）、面板交叉轴不小于最小宽度 106、收起后逐项还原到本方向基线；
 /// 列表态与空态互斥且与共享 VM 一致。只读自有测试素材，不写用户照片。
 /// </summary>
 internal static class NativeSimilarityAcceptance
@@ -107,7 +107,7 @@ internal static class NativeSimilarityAcceptance
                     throw new InvalidOperationException($"列布局展开后文件栏未扩宽：{filePane.Frame.Width} ≤ {baselinePane.Width}");
                 }
                 if ((double)panel.CrossSize < 106)
-                    throw new InvalidOperationException($"相似面板交叉轴 {panel.CrossSize} 小于旧壳 MinWidth 106");
+                    throw new InvalidOperationException($"相似面板交叉轴 {panel.CrossSize} 小于 sim.panel.minWidth 106");
                 if (panel.Bounds.Width <= 0 || panel.Bounds.Height <= 0)
                     throw new InvalidOperationException($"相似面板尺寸非法：{panel.Bounds}");
                 checks.Add($"geometry {(row ? "row" : "col")}: panel {panel.Bounds.Width:0}×{panel.Bounds.Height:0} cross={panel.CrossSize:0} filmstrip {baselineFilm:0}→{film.Frame.Width:0}");

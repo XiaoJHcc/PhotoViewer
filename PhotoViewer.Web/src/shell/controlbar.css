@@ -230,10 +230,6 @@
 }
 
 /* TOOLBAR-03：无照片时保留几何，只把内容降到禁用强调。 */
-.pv-control-rating-button:disabled {
-    background: transparent;
-}
-
 .pv-control-rating-button:disabled.is-on {
     color: color-mix(in srgb, var(--pv-color-star-on) calc(var(--pv-color-toolbar-disabled-content-alpha) * 100%), transparent);
 }
@@ -267,7 +263,7 @@
     isolation: isolate;
 }
 
-/* TOOLBAR-10：玻璃描边常驻，悬停与按下在整圆内容区叠状态层，只换色层与描边亮侧。 */
+/* TOOLBAR-10：::before 画常驻方向性玻璃描边（见 app.css），::after 铺满整圆内容区承载悬停 / 按下色层。 */
 .pv-control-command-button::after {
     content: "";
     position: absolute;
@@ -281,10 +277,6 @@
 .pv-control-command-button:focus-visible {
     outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
     outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
-}
-
-.pv-control-command-button:hover:not(:disabled) {
-    --pv-glass-ring-highlight: var(--pv-color-toolbar-command-hover-border);
 }
 
 .pv-control-command-button:hover:not(:disabled)::after {
@@ -366,7 +358,7 @@
     -webkit-backdrop-filter: none;
 }
 
-/* 合体分段的状态层按 shell.glass.state.inset 同心内缩并取全圆角（对齐 iOS PointerRect.Inset(4,4)）。 */
+/* 合体段共用外层胶囊的 ::before 玻璃描边；段内 ::after 状态层按 shell.glass.state.inset 同心内缩并取全圆角。 */
 .pv-control-capsule .pv-control-command-button.is-capsule-segment::before {
     display: none;
 }
@@ -405,6 +397,7 @@
     justify-content: center;
     padding: calc(var(--pv-popup-padding) + var(--pv-popup-ratingSources-entryPadding));
     border-radius: 999px;
+    box-shadow: 0 var(--pv-popup-shadow-offsetY) var(--pv-popup-shadow-blur) var(--pv-color-popup-shadow);
     --pv-glass-fill: var(--pv-popup-glass-surface);
     color: var(--pv-color-text-primary);
     font-family: var(--pv-font);

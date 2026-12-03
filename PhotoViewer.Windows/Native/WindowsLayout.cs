@@ -125,13 +125,13 @@ internal static class WindowsLayout
 
     // ===== 缩放指示器(导航图) =====
 
-    /// <summary>导航图长边(旧壳 ImageView 缩放指示器的 maxThumbnailSize)。</summary>
+    /// <summary>导航图长边(缩放指示器缩略图上限)。</summary>
     public const double NavigatorLongEdge = DesignTokens.NavLongEdge;
 
     /// <summary>导航图距主图区右下角的边距。</summary>
     public const double NavigatorMargin = DesignTokens.NavMargin;
 
-    /// <summary>导航图外框内边距(旧壳 Border Padding=8)。</summary>
+    /// <summary>导航图外框内边距(<c>nav.padding</c>)。</summary>
     public const double NavigatorPadding = DesignTokens.NavPadding;
 
     /// <summary>导航图外框圆角。</summary>
@@ -143,7 +143,7 @@ internal static class WindowsLayout
     /// <summary>导航图百分比字号。</summary>
     public const double NavigatorPercentFontSize = DesignTokens.NavPercentFontSize;
 
-    /// <summary>导航图百分比与缩略图的上间距(旧壳 TextBlock Margin="0,8,0,2")。</summary>
+    /// <summary>导航图百分比与缩略图的上间距(8 点)。</summary>
     public const double NavigatorPercentTopMargin = DesignTokens.NavPercentTopGap;
 
     /// <summary>导航图百分比的下间距。</summary>
@@ -241,10 +241,10 @@ internal static class WindowsLayout
 
     // ===== 相似聚类面板 =====
 
-    /// <summary>相似聚类面板外框底色(旧壳 #1E1E1E)。</summary>
+    /// <summary>相似聚类面板外框底色(<c>color.sim.panel.background</c>)。</summary>
     public static readonly Color SimilarityPanelBackground = Token(DesignTokens.ColorSimPanelBackground);
 
-    /// <summary>相似聚类面板外框描边(旧壳 #404040)。</summary>
+    /// <summary>相似聚类面板外框描边(<c>color.sim.panel.border</c>)。</summary>
     public static readonly Color SimilarityPanelBorder = Token(DesignTokens.ColorSimPanelBorder);
 
     /// <summary>相似聚类面板最小宽度。</summary>
@@ -265,10 +265,10 @@ internal static class WindowsLayout
     /// <summary>相似聚类面板说明/占位字号。</summary>
     public const double SimilarityCaptionFontSize = 11;
 
-    /// <summary>相似聚类"未提取"等说明文字色(旧壳 #777)。</summary>
+    /// <summary>相似聚类"未提取"等说明文字色(<c>color.sim.caption</c>)。</summary>
     public static readonly Color SimilarityCaptionForeground = Token(DesignTokens.ColorSimCaption);
 
-    /// <summary>相似聚类占位文字色(旧壳 #555)。</summary>
+    /// <summary>相似聚类占位文字色(<c>color.sim.placeholder</c>)。</summary>
     public static readonly Color SimilarityPlaceholderForeground = Token(DesignTokens.ColorSimPlaceholder);
 
     /// <summary>提取按钮宽(与卡片 90 对齐)。</summary>
@@ -286,22 +286,22 @@ internal static class WindowsLayout
     /// <summary>动作区两行内容的间距。</summary>
     public const double SimilarityActionSpacing = DesignTokens.SimDockSpacing;
 
-    /// <summary>提取按钮底色(旧壳 #2A2A2A)。</summary>
+    /// <summary>提取按钮底色(<c>color.sim.action.background</c>)。</summary>
     public static readonly Color SimilarityActionBackground = Token(DesignTokens.ColorSimActionBackground);
 
-    /// <summary>提取按钮描边(旧壳 #555)。</summary>
+    /// <summary>提取按钮描边(<c>color.sim.action.border</c>)。</summary>
     public static readonly Color SimilarityActionBorder = Token(DesignTokens.ColorSimActionBorder);
 
-    /// <summary>提取按钮文字色(旧壳 #CCC)。</summary>
+    /// <summary>提取按钮文字色(<c>color.sim.action.foreground</c>)。</summary>
     public static readonly Color SimilarityActionForeground = Token(DesignTokens.ColorSimActionForeground);
 
-    /// <summary>提取按钮悬停底色(旧壳 #3A3A3A)。</summary>
+    /// <summary>提取按钮悬停底色(<c>color.sim.action.hover</c>)。</summary>
     public static readonly Color SimilarityActionHover = Token(DesignTokens.ColorSimActionHover);
 
     /// <summary>提取按钮按下底色。</summary>
     public static readonly Color SimilarityActionPressed = Token(DesignTokens.ColorSimActionPressed);
 
-    /// <summary>提取进度条前景(旧壳 #4A7A4A)。</summary>
+    /// <summary>提取进度条前景(<c>color.sim.progress</c>)。</summary>
     public static readonly Color SimilarityProgressForeground = Token(DesignTokens.ColorSimProgress);
 
     /// <summary>提取进度文字字号。</summary>
@@ -310,7 +310,7 @@ internal static class WindowsLayout
     /// <summary>相似聚类错误文字字号。</summary>
     public const double SimilarityErrorFontSize = 10;
 
-    /// <summary>相似聚类错误文字色(旧壳 #CC4444)。</summary>
+    /// <summary>相似聚类错误文字色(<c>color.sim.error</c>)。</summary>
     public static readonly Color SimilarityErrorForeground = Token(DesignTokens.ColorSimError);
 
     /// <summary>相似聚类错误文字最大宽度。</summary>
@@ -318,10 +318,10 @@ internal static class WindowsLayout
 
     // ===== 分析栏 =====
 
-    /// <summary>分析栏内边距(旧壳 AnalysisView Border Padding=10)。</summary>
+    /// <summary>分析栏内边距(<c>analysis.panel.padding</c>)。</summary>
     public const double AnalysisPadding = AnalysisPanelGeometry.Padding;
 
-    /// <summary>分析栏瓦片间距(旧壳 StackPanel Spacing=8)。</summary>
+    /// <summary>分析栏瓦片间距(<c>analysis.tile.spacing</c>)。</summary>
     public const double AnalysisSpacing = AnalysisPanelGeometry.Spacing;
 
     /// <summary>瓦片外框描边厚度。</summary>
@@ -339,19 +339,19 @@ internal static class WindowsLayout
     /// <summary>瓦片底部说明文字字号(工具页使用;分析栏不设说明)。</summary>
     public const double AnalysisCaptionFontSize = DesignTokens.AnalysisCaptionFontSize;
 
-    /// <summary>瓦片底部说明文字色(旧壳 #888)。</summary>
+    /// <summary>瓦片底部说明文字色(<c>color.analysis.caption</c>)。</summary>
     public static readonly Color AnalysisCaptionForeground = Token(DesignTokens.ColorAnalysisCaption);
 
     /// <summary>准星单臂长度。</summary>
     public const double AnalysisCrosshairArm = DesignTokens.AnalysisCrosshairArm;
 
-    /// <summary>细节预览与主图联动绿框的描边厚度(旧壳 StrokeThickness=3)。</summary>
+    /// <summary>细节预览与主图联动绿框的描边厚度(<c>analysis.highlight.thickness</c>)。</summary>
     public const double AnalysisHighlightThickness = DesignTokens.AnalysisHighlightThickness;
 
     /// <summary>抖动矢量场位图的每格像素(32 格 × 8 = 256,便于看清箭头)。</summary>
     public const int AnalysisShakeCellPixels = 8;
 
-    /// <summary>分析栏隐藏回退计算前的延迟(旧壳 FallbackDelayMs=500)。</summary>
+    /// <summary>分析栏隐藏回退计算前的延迟(<c>motion.analysis.fallback.delay</c>)。</summary>
     public const int AnalysisFallbackDelayMilliseconds = DesignTokens.MotionAnalysisFallbackDelay;
 
     /// <summary>分析栏直方图取样的长边上限(直方图形状与分辨率无关,避免整幅转换)。</summary>
@@ -360,22 +360,22 @@ internal static class WindowsLayout
     /// <summary>诊断瓦片位图的长边像素(网格最近邻放大到可读尺寸,另一向按照片比例收)。</summary>
     public const int AnalysisDiagnosticLongEdge = (int)DesignTokens.AnalysisDiagnosticLongEdge;
 
-    /// <summary>分析栏瓦片外框描边色(旧壳 #444)。</summary>
+    /// <summary>分析栏瓦片外框描边色(<c>color.analysis.tile.border</c>)。</summary>
     public static readonly Color AnalysisTileBorder = Token(DesignTokens.ColorAnalysisTileBorder);
 
-    /// <summary>分析栏瓦片底色(旧壳 #222)。</summary>
+    /// <summary>分析栏瓦片底色(<c>color.analysis.tile.background</c>)。</summary>
     public static readonly Color AnalysisTileBackground = Token(DesignTokens.ColorAnalysisTileBackground);
 
-    /// <summary>瓦片药丸标签底色(旧壳 #88000000)。</summary>
+    /// <summary>瓦片药丸标签底色(<c>color.analysis.badge.background</c>)。</summary>
     public static readonly Color AnalysisLabelBackground = Token(DesignTokens.ColorAnalysisBadgeBackground);
 
-    /// <summary>瓦片药丸标签文字色(旧壳 #aaffffff)。</summary>
+    /// <summary>瓦片药丸标签文字色(<c>color.analysis.badge.foreground</c>)。</summary>
     public static readonly Color AnalysisLabelForeground = Token(DesignTokens.ColorAnalysisBadgeForeground);
 
-    /// <summary>瓦片占位文字色(旧壳 #777)。</summary>
+    /// <summary>瓦片占位文字色(<c>color.analysis.placeholder</c>)。</summary>
     public static readonly Color AnalysisPlaceholderForeground = Token(DesignTokens.ColorAnalysisPlaceholder);
 
-    /// <summary>细节预览联动绿框色(旧壳 #00FF00)。</summary>
+    /// <summary>细节预览联动绿框色(<c>color.analysis.highlight</c>)。</summary>
     public static readonly Color AnalysisHighlightStroke = Token(DesignTokens.ColorAnalysisHighlight);
 
     /// <summary>准星线条色。</summary>
@@ -410,7 +410,7 @@ internal static class WindowsLayout
     /// <summary>评分灰色(未评分)。</summary>
     public static readonly Color StarOff = Token(DesignTokens.ColorStarOff);
 
-    /// <summary>清零评分字形颜色(旧壳 CardStar/StarButton 的 0 星按钮为 #666)。</summary>
+    /// <summary>清零评分字形颜色(<c>color.star.clear</c>)。</summary>
     public static readonly Color StarClear = Token(DesignTokens.ColorStarClear);
 
     /// <summary>星级冲突警示三角颜色(RATING-04)。</summary>
@@ -446,10 +446,10 @@ internal static class WindowsLayout
     /// <summary>空态副标题分隔字的三级文字色。</summary>
     public static readonly Color HintDetailSeparatorForeground = Token(DesignTokens.ColorTextTertiary);
 
-    /// <summary>卡片第二行柱状进度槽底色(旧壳 #444444)。</summary>
+    /// <summary>卡片第二行柱状进度槽底色(<c>color.film.card.secondLine.track</c>)。</summary>
     public static readonly Color SecondLineTrack = Token(DesignTokens.ColorFilmCardSecondLineTrack);
 
-    /// <summary>卡片第二行柱状进度填充(旧壳 #991e90ff)。</summary>
+    /// <summary>卡片第二行柱状进度填充(<c>color.film.card.secondLine.fill</c>)。</summary>
     public static readonly Color SecondLineFill = Token(DesignTokens.ColorFilmCardSecondLineFill);
 
     /// <summary>文件名文字色。</summary>
@@ -550,7 +550,7 @@ internal static class WindowsLayout
     /// <summary>工具窗口最小高。</summary>
     public const double ToolsWindowMinHeight = DesignTokens.ToolsWindowMinHeightWindows;
 
-    /// <summary>工具页 7 列表格的 Tag ID 列宽(旧壳 60)。</summary>
+    /// <summary>工具页 7 列表格的 Tag ID 列宽(<c>exiftable.id.width</c>)。</summary>
     public const double ToolsTableIdWidth = ExifTableGeometry.IdColumnWidth;
 
     /// <summary>工具页表格的单元格左右内边距。</summary>
@@ -559,7 +559,7 @@ internal static class WindowsLayout
     /// <summary>工具页表格的单元格上下内边距。</summary>
     public const double ToolsTableCellPaddingY = ExifTableGeometry.CellPaddingY;
 
-    /// <summary>工具页表格值列最多显示行数(旧壳 MaxLines=3)。</summary>
+    /// <summary>工具页表格值列最多显示行数(值列超出三行截断)。</summary>
     public const int ToolsValueMaxLines = ExifTableGeometry.ValueMaxLines;
 
     /// <summary>DINO 诊断瓦片网格的列间距与行间距。</summary>

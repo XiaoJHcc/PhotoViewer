@@ -50,7 +50,7 @@ internal sealed class MacDetailPreview : NSView
     /// <param name="image">由调用方持有的位图。</param>
     public void SetContent(NSImage? image) => _tile.Source = image;
 
-    /// <summary>当前是否已贴上裁剪内容（代理期按旧壳口径留空）。</summary>
+    /// <summary>当前是否已贴上裁剪内容（代理期不贴内容）。</summary>
     public bool HasContent => _tile.Source != null;
 
     /// <summary>已贴上的裁剪位图的源像素边长（供验收核对物理 1:1）；无内容时为 0。</summary>

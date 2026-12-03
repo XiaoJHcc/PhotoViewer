@@ -29,6 +29,7 @@
     max-height: calc(100% - var(--pv-picker-window-margin) * 2);
     overflow: hidden;
     border-radius: var(--pv-picker-window-cornerRadius);
+    box-shadow: 0 var(--pv-popup-shadow-offsetY) var(--pv-popup-shadow-blur) var(--pv-color-popup-shadow);
     --pv-glass-fill: var(--pv-popup-glass-surface);
 }
 
@@ -80,7 +81,7 @@
 }
 
 .pv-picker-folder.is-selected {
-    background: var(--pv-color-film-card-currentBorder);
+    background: var(--pv-color-focus-ring);
     color: var(--pv-color-text-primary);
 }
 
@@ -161,7 +162,7 @@
 }
 
 .pv-picker-row.is-selected {
-    background: var(--pv-color-film-card-currentBorder);
+    background: var(--pv-color-focus-ring);
     color: var(--pv-color-text-primary);
 }
 
@@ -253,5 +254,5 @@
 
 .pv-picker-button:focus-visible {
     outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
-    outline-offset: 0;
+    outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
