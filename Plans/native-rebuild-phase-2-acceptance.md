@@ -72,7 +72,7 @@ PhotoViewer.Mac/bin/Debug/net10.0-macos/PhotoViewer.Mac.app/Contents/MacOS/Photo
 
 工具栏对拍回归（2026-10-15）：`--pv-native-smoke --pv-native-toolbar <自有测试图片路径>`；两向布局与 830×650 / 700×480 / 1200×850 三档窗口验证整组排列不重叠、EXIF 小块与文字层级、方形按钮实际绘制像素、评分方向、显隐/排序/主次绑定、编号评分快捷命令、空照片状态，以及真实上一张/下一张和评分按钮。评分只写 `Fixtures/toolbar` 自有副本，读回 XMP 且确认主图不切换。全启用的超长命令组验证系统横向滚动。报告 `toolbar-ui-checks.txt`，按钮像素 `toolbar-button-surface.png`；实际 WindowServer 对拍截图为 `toolbar-legacy-reference.png` / `toolbar-native-before.png` / `toolbar-native-after.png`。本轮工具栏程序化 `PASS toolbar`，无新增编译警告；尺寸和材质属于当前原生表现，未冻结为四平台规格。
 
-胶片条定向回归：`--pv-native-smoke --pv-native-filmstrip <绝对图片路径>`，使用作者 `PhotoViewerTest` 的五组 HIF/ARW 与 12 张色卡，按 [FILM-01–04](../Design/README.md) 核对左右/上下布局、名称升降序、真实卡片点击不居中、普通赋值/交换/排序/筛选不抢位置、显式导航的动画中间帧与居中终点（首尾截断）、末次请求覆盖和点击/滚轮接管、显隐恢复定位、复用身份及横向鼠标滚轮。报告 `filmstrip-five-checks.txt` / `filmstrip-many-checks.txt`；不修改作者照片。触控板手感与滚动手感已于 2026-10-16 由作者验收通过；**系统"减少动态效果"开启态已由作者 2026-10-16 实测通过**。
+胶片条定向回归：`--pv-native-smoke --pv-native-filmstrip <绝对图片路径>`，使用作者 `PhotoViewerTest` 的五组 HIF/ARW 与 12 张色卡，按 [FILM-01–04](../Design/README.md) 核对左右/上下布局、名称升降序、真实卡片点击不居中、普通赋值/交换不抢位置、排序/筛选定位当前项、显式导航的动画中间帧与居中终点（首尾截断）、末次请求覆盖和点击/滚轮接管、显隐恢复定位、复用身份及横向鼠标滚轮。报告 `filmstrip-five-checks.txt` / `filmstrip-many-checks.txt`；不修改作者照片。触控板手感与滚动手感已于 2026-10-16 由作者验收通过；**系统"减少动态效果"开启态已由作者 2026-10-16 实测通过**。
 
 > 减少动态效果怎么验（作者问过"这是什么"）：它是 macOS 的**辅助功能**开关 —— 系统设置 → 辅助功能 → 显示 → **减弱动态效果**（Reduce Motion）。开启后本应用的显式导航（上一张/下一张、外部打开定位）应**直接跳到终点**、不再播放 350ms 三次缓出；点选卡片仍然不居中。该值只由系统提供、进程内无法伪造，所以只能人工开一次开关核对。**作者 2026-10-16 实测通过。**
 

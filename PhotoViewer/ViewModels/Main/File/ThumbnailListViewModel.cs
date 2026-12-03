@@ -93,6 +93,7 @@ public class ThumbnailListViewModel : ReactiveObject
             .Subscribe(_ => ApplyFilter());
         _main.Settings.WhenAnyValue(s => s.SameNameAsOnePhoto)
             .Subscribe(_ => ApplyFilter());
+        _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
 
         _filter.FilterChanged += OnFilterChanged;
         _filter.SortChanged += ApplySort;
@@ -257,11 +258,18 @@ public class ThumbnailListViewModel : ReactiveObject
         });
     }
 
+    private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
+    {
+        // FILM-01：一次设置提交中的文件投影变化合并为一次定位请求。
+        if ((impact & SettingsChangeImpact.FileProjection) != 0) ScrollToCurrent();
+    }
+
     private void OnFilterChanged()
     {
         // FILTER-05：改星暂留不豁免用户刚修改的筛选条件。
         _retainedFile = null;
         ApplyFilter();
+        ScrollToCurrent();
         LoadVisibleThumbnailsAfterFilter();
     }
 
@@ -322,6 +330,7 @@ public class ThumbnailListViewModel : ReactiveObject
             _filter.SortMode,
             _filter.SortOrder);
         if (!sorted.SequenceEqual(_filteredFiles)) FilteredFiles = sorted;
+        ScrollToCurrent();
     }
 
     /// <summary>

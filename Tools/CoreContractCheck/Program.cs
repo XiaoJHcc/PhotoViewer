@@ -57,6 +57,7 @@ internal static class Program
             XmpContainerChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             ContainerSafetyRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PhotoGroupChecks.Run(checks, root);
+            FilmstripPositioningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingTransactionRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             SettingsChecks.RunAsync(checks, root).GetAwaiter().GetResult();

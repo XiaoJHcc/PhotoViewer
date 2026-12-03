@@ -283,14 +283,14 @@ test("FILM-01：上一张/下一张与打开共用同一导航定位请求", () 
     assert.equal(opened.calls.requested.length, 1);
 });
 
-test("FILM-01：切换上一张、排序筛选、评分刷新、缩略图就绪都不定位", () => {
+test("FILM-01：排序筛选定位一次；切换上一张、评分刷新、缩略图就绪不定位", () => {
     const scroller = fakeScroller();
     const positioner = new FilmPositioner({ scroller, geometry: () => geometry() });
     positioner.onExchange();
     positioner.onSortOrFilter();
     positioner.onRatingRefresh();
     positioner.onThumbnailReady();
-    assert.deepEqual(scroller.calls.requested, []);
+    assert.deepEqual(scroller.calls.requested, [geometry()]);
     assert.equal(scroller.calls.cancels, 0);
     assert.deepEqual(scroller.calls.clamps, []);
 });

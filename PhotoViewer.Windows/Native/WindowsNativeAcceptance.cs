@@ -1645,19 +1645,22 @@ internal sealed partial class WindowsMainWindow
         await WaitForSmokeAsync(() => _main.FileVM.ThumbnailList.FilteredFiles.Count == 12, "恢复全部筛选");
         await Task.Delay(150);
 
-        // FILM-01/FILM-06:列表刷新(筛选/评分)只更新内容,不抢用户位置 —— 换容器也要把偏移带过去。
+        // FILM-01:用户改变筛选条件后定位当前项,即使列表内容与顺序不变也只按条件变化发一次请求。
         _main.FileVM.ThumbnailList.ScrollToCurrent();
         await WaitForIdleLocateAsync("刷新前定位");
         var beforeRefresh = _filmstrip.MainAxisOffset;
         RequireSmoke(beforeRefresh > 100, $"刷新前未定位到列表中部: offset={beforeRefresh}");
         var listBeforeRefresh = _main.FileVM.ThumbnailList.FilteredFiles;
-        // "未评分"筛选保留全部 12 张(素材均无星级),列表内容与顺序不变,只有数据源整体重建。
+        _main.FileVM.ThumbnailList.SelectImageCommand(listBeforeRefresh[0]);
+        await Task.Delay(80);
+        RequireSmoke(Math.Abs(_filmstrip.MainAxisOffset - beforeRefresh) < 2, "点选首张本身触发了定位");
+        // "未评分"筛选保留全部 12 张(素材均无星级),定位由条件变化而非列表差异触发。
         _main.FileVM.FilterBar.SelectedRatingFilter = "None";
         await WaitForSmokeAsync(() => !ReferenceEquals(_main.FileVM.ThumbnailList.FilteredFiles, listBeforeRefresh)
             && _main.FileVM.ThumbnailList.FilteredFiles.Count == 12, "同内容筛选刷新");
-        await WaitForSmokeAsync(() => Math.Abs(_filmstrip.MainAxisOffset - beforeRefresh) < 2,
-            $"列表刷新把胶片条挪位了: before={beforeRefresh} after={_filmstrip.MainAxisOffset}", 5);
-        checks.Add("PASS FILM-01/FILM-06: list refresh keeps the filmstrip offset (no re-anchoring)");
+        await WaitForSmokeAsync(() => _filmstrip.MainAxisOffset < 2,
+            $"筛选后未定位当前首项: before={beforeRefresh} after={_filmstrip.MainAxisOffset}", 5);
+        checks.Add("PASS FILM-01: changing the rating filter centers the current card even when list content is unchanged");
         _main.FileVM.FilterBar.SelectedRatingFilter = "All";
         await WaitForSmokeAsync(() => _main.FileVM.ThumbnailList.FilteredFiles.Count == 12, "恢复全部筛选(第二次)");
         await Task.Delay(150);

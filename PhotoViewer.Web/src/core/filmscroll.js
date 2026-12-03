@@ -113,7 +113,8 @@ export class FilmPositioner {
     }
 
     onSortOrFilter() {
-        // FILM-01：排序与筛选只更新列表，不抢用户位置
+        // FILM-01：用户实际改变排序、筛选或文件投影后，在当次列表快照上定位一次
+        this._request();
     }
 
     onRatingRefresh() {

@@ -45,7 +45,7 @@ internal sealed class WindowsFilmstripView : Grid
     /// <summary>当前容器的排布;每个容器各配一份,虚拟化算法把已实现区间存在它自己身上。</summary>
     private StackLayout _stackLayout = new();
 
-    /// <summary>换容器后要恢复的主轴偏移(FILM-06:筛选/评分刷新只更新列表,不抢用户位置)。</summary>
+    /// <summary>普通列表刷新换容器后要恢复的主轴偏移；FILM-01 的显式定位请求会覆盖它。</summary>
     private double? _pendingOffsetRestore;
 
     private DispatcherQueueTimer? _animationTimer;
@@ -83,7 +83,7 @@ internal sealed class WindowsFilmstripView : Grid
             VerticalScrollMode = ScrollMode.Disabled,
             // ZoomMode 默认 Enabled,会让 ScrollViewer 用无限尺寸测量内容,虚拟化容器的测量因此失败
             ZoomMode = ZoomMode.Disabled,
-            // 上下布局时文件栏行高由胶片条决定,旧壳 ScrollViewer 固定 MinHeight=148
+            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 148 点
             MinHeight = WindowsLayout.FilmstripMinHeight,
         };
         _scroll.ViewChanged += (_, _) => ReportVisibleRange();
@@ -138,7 +138,7 @@ internal sealed class WindowsFilmstripView : Grid
     }
 
     /// <summary>
-    /// 按当前照片定位(350ms 三次缓出;仅显式翻页/打开调用,FILM-01)。
+    /// 按当前照片定位(350ms 三次缓出;仅 FILM-01 的显式请求调用)。
     /// 请求可能早于布局到达(启动期/换文件夹时 extent 与 viewport 还是 0),也可能被紧随其后的
     /// 列表重建把偏移清回 0(`ReloadItems` 会重置 ItemsSource)。因此请求记账后由布局回调收敛:
     /// 偏移真正落到目标才销账,否则下一次布局继续补做,最多 <see cref="LocateMaxAttempts"/> 次。

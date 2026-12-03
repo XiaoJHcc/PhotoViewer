@@ -289,7 +289,7 @@ internal static class NativeFilmstripAcceptance
         await WaitAsync(() => window.Session.Image != null && window.Session.Generation == expected, "主图出图 " + file.Name);
     }
 
-    /// <summary>在真实卡片上点击并执行翻页/交换/排序，核对定位条件、动画中间帧与用户接管。</summary>
+    /// <summary>在真实卡片上点击并执行翻页/交换/排序/筛选，核对定位条件、动画中间帧与用户接管。</summary>
     private static async Task VerifyScrollInteractionsAsync(MacMainWindow window, List<string> observations)
     {
         var scroll = (MacFilmstripScrollView)window.FilmstripScroll;
@@ -365,22 +365,42 @@ internal static class NativeFilmstripAcceptance
         await WaitScrollSettledAsync(scroll);
         if (AxisOffset(scroll) > 1) throw new InvalidOperationException($"连续定位未以最后请求为准：offset={AxisOffset(scroll)}, animating={scroll.IsAnimating}");
 
+        double ExpectedCurrentOffset()
+        {
+            var currentFiles = window.Main.FileVM.ThumbnailList.FilteredFiles;
+            var currentIndex = currentFiles.IndexOf(window.Main.CurrentFile!);
+            if (currentIndex < 0) throw new InvalidOperationException("当前项不在筛选结果中");
+            var path = NSIndexPath.FromItemSection(currentIndex, 0);
+            var frame = window.Filmstrip.CollectionViewLayout!.GetLayoutAttributesForItem(path)?.Frame
+                ?? throw new InvalidOperationException("当前项几何缺失");
+            var center = scroll.Horizontal
+                ? (double)(frame.X + (frame.Width - scroll.ContentView.Bounds.Width) / 2)
+                : (double)(frame.Y + (frame.Height - scroll.ContentView.Bounds.Height) / 2);
+            return Math.Clamp(center, 0, Math.Max(0, maximum));
+        }
+
+        async Task VerifyProjectionLocateAsync(string operation)
+        {
+            await WaitScrollSettledAsync(scroll);
+            await Task.Delay(80);
+            var expected = ExpectedCurrentOffset();
+            if (Math.Abs(AxisOffset(scroll) - expected) > 1)
+                throw new InvalidOperationException($"{operation}后未定位当前项：offset={AxisOffset(scroll):0.##}, expected={expected:0.##}");
+        }
+
         window.Main.CurrentFile = files[files.Count / 2];
         var filter = window.Main.FileVM.FilterBar;
         SortOrder original = filter.SortOrder;
         filter.SortOrder = original == SortOrder.Ascending ? SortOrder.Descending : SortOrder.Ascending;
-        await Task.Delay(450);
-        if (AxisOffset(scroll) > 1) throw new InvalidOperationException("排序刷新误触居中");
+        await VerifyProjectionLocateAsync("排序");
         filter.SortOrder = original;
-        await Task.Delay(450);
-        if (AxisOffset(scroll) > 1) throw new InvalidOperationException("恢复排序误触居中");
+        await VerifyProjectionLocateAsync("恢复排序");
         filter.SelectedRatingFilters = new HashSet<string>(["None"], StringComparer.Ordinal);
-        await Task.Delay(450);
-        if (AxisOffset(scroll) > 1) throw new InvalidOperationException("筛选刷新误触居中");
+        await VerifyProjectionLocateAsync("筛选");
         filter.SelectedRatingFilters = new HashSet<string>(StringComparer.Ordinal);
-        await Task.Delay(150);
+        await VerifyProjectionLocateAsync("恢复筛选");
         window.Main.CurrentFile = window.Main.FileVM.ThumbnailList.FilteredFiles[^1];
-        observations.Add($"{window.Main.Settings.LayoutMode}/{original}: card click, ordinary selection, exchange, sort/filter preserve offset; explicit navigation animates (intermediate={intermediate:0.##}, endpoint={maximum:0.##}); wheel/click cancel; latest request wins");
+        observations.Add($"{window.Main.Settings.LayoutMode}/{original}: card click, ordinary selection and exchange preserve offset; sort/filter center current; explicit navigation animates (intermediate={intermediate:0.##}, endpoint={maximum:0.##}); wheel/click cancel; latest request wins");
     }
 
     /// <summary>
