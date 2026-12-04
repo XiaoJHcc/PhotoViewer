@@ -437,7 +437,7 @@ export function mountControlBar(host, ctx) {
             if (!button) continue;
             button.hidden = false;
             button.classList.add("is-capsule-segment");
-            capsule.append(button);
+            if (button.parentNode !== capsule) capsule.append(button);
             place(button, { x: slot.x - rect.x, y: slot.y - rect.y, w: slot.w, h: slot.h });
             updateCommandButton(button, items[slot.index]);
         }

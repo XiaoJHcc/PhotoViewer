@@ -291,6 +291,10 @@
     color: color-mix(in srgb, var(--pv-color-text-primary) calc(var(--pv-color-toolbar-disabled-content-alpha) * 100%), transparent);
 }
 
+.pv-control-command-button[aria-pressed="true"]:enabled {
+    color: var(--pv-color-toolbar-command-active-foreground);
+}
+
 .pv-command-icon {
     display: block;
     font-size: var(--pv-toolbar-command-glyph-fontSize);

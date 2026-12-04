@@ -1414,8 +1414,12 @@ class MainApp {
                     apple: this._settings.appleKeyboard,
                 }),
             };
-            if (row.command === "ToggleAnalysisView") item.active = this._panes.analysis;
-            if (row.command === "ToggleEnhance") item.active = Boolean(this._sessionSnap.enhance);
+            if (row.command === "Fit") {
+                item.active = item.enabled && this._viewport.hasImage
+                    && Math.abs(this._viewport.physicalScale - 1) <= 1e-6;
+            }
+            if (row.command === "ToggleAnalysisView") item.active = item.enabled && this._panes.analysis;
+            if (row.command === "ToggleEnhance") item.active = item.enabled && Boolean(this._sessionSnap.enhance);
             return item;
         };
         const commands = this._settings.hotkeys.filter((row) => row.display).map(commandItem);

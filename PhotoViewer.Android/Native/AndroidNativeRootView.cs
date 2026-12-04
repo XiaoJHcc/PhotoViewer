@@ -293,7 +293,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _sceneLayer.AddView(_filmstrip);
         _filmstrip.RateRequested += OnRateRequested;
         _filmstrip.PopupHost = this;
-        _controlBar = new AndroidControlBar(activity, main, _photoMaterial, _glassLayer);
+        _controlBar = new AndroidControlBar(activity, main, _photoMaterial, _glassLayer, CommandState);
         _controlBar.Wire(Execute, rating => { if (_main.CurrentFile != null) _ = RateAsync(_main.CurrentFile, rating); },
             ShowExifTools, OpenRatingPopupFromControlBar);
         _controlScrollHost = new AndroidControlBarScrollHost(activity, _controlBar);
@@ -868,7 +868,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             : ExifBlockGeometry.Size(enabledExif.Count, horizontal: false, bare: true);
         var corners = _windowInsets.Corners;
         // SETTINGS-08 / TOOLBAR-04：手机可选命令组按用户勾选顺序跳过上下张后取前三，与同栏控件同为 44dp。
-        var commandSegments = BuildPhoneCommandSegments();
+        var commandSegments = BuildPhoneCommandSegments(CommandState());
         PhoneLayoutInput Input(EdgeInsets lead, EdgeInsets control) => new(
             Landscape: !portrait,
             NotchOnLeft: _notchOnLeft,
@@ -1190,6 +1190,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             _session.UpdateViewport(_photo.Width, _photo.Height, _photo.NeedsFull || _main.IsAnalysisViewVisible);
             if (_main.Settings.ShowZoomIndicator) UpdateNavigationIndicator();
             UpdateDetailHighlight();
+            // TOOLBAR-12：缩放/平移只按当前物理倍率改已有图标色，不重建按钮、不触发布局。
+            ApplyCommandStates();
         }
         finally
         {
@@ -1217,6 +1219,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                     ShowStatus(_lastFullError, DesignTokens.MotionStatusToastDuration);
             }
             UpdateNavigationIndicator();
+            // TOOLBAR-12：切图/增强（含内存压力下系统关闭增强）后按会话真实状态同步命令图标。
+            ApplyCommandStates();
         }
         finally
         {
@@ -1554,12 +1558,28 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _main.OpenExifToolsWindow();
     }
 
+    /// <summary>TOOLBAR-12：控制栏命令启用态的真实来源；无已显示图像时缩放倍率不参与判定。</summary>
+    /// <returns>共享命令状态。</returns>
+    private ToolbarCommandState CommandState() => ToolbarCommandState.From(
+        _session.Image == null ? null : _photo.PhysicalScale,
+        _main.IsAnalysisViewVisible,
+        _session.IsEnhanced);
+
+    /// <summary>TOOLBAR-12：宽形态命令与手机竖屏/横屏命令段共用同一启用态，只更新现有按钮的呈现。</summary>
+    private void ApplyCommandStates()
+    {
+        var state = CommandState();
+        _controlBar.ApplyCommandState(state);
+        _phoneCommands.ApplyCommandState(state);
+    }
+
     /// <summary>
     /// SETTINGS-08 / TOOLBAR-04：手机可选命令组按实际勾选顺序跳过上下张后取前三；
-    /// 字形、读屏名称与可用性沿用控制栏同一命令语义，点按直接执行原命令。
+    /// 字形、读屏名称、可用性与启用态沿用控制栏同一命令语义，点按直接执行原命令。
     /// </summary>
+    /// <param name="state">当前共享命令状态。</param>
     /// <returns>按生效顺序排列的胶囊段。</returns>
-    private List<GlassComboSegment> BuildPhoneCommandSegments()
+    private List<GlassComboSegment> BuildPhoneCommandSegments(ToolbarCommandState state)
     {
         var enabled = _main.ControlVM.EnabledControls.ToList();
         var commands = PhoneControlCommands.Resolve(
@@ -1568,7 +1588,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         foreach (var command in commands)
         {
             var hotkey = enabled.Find(item => item.Command == command);
-            if (hotkey != null) segments.Add(AndroidControlBar.CommandSegment(_main, hotkey));
+            if (hotkey != null) segments.Add(AndroidControlBar.CommandSegment(_main, hotkey, state));
         }
         return segments;
     }
@@ -1693,6 +1713,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 UpdateRatingControls();
                 StartSession();
                 RequestLayout();
+                ApplyCommandStates();
                 break;
             case nameof(MainViewModel.IsRowLayout):
             case nameof(MainViewModel.IsScreenLandscape):

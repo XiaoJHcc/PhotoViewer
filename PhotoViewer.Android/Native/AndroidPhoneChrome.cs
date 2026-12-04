@@ -239,6 +239,7 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
     private bool _glassAnchored;
     private bool _suppressScene;
     private bool _transparentFill;
+    private bool _active;
     private ColorStateList? _glassBackgroundTint;
     private ColorStateList? _glassStrokeColor;
     private int _glassStrokeWidth;
@@ -273,13 +274,28 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
                 DesignTokens.ToolbarCommandGlyphFontSize, clipTo: this);
             Icon = icon;
             IconSize = icon.IntrinsicWidth;
-            IconTint = ContentColors(context);
+            IconTint = ContentColors(false);
             return;
         }
         Text = _glyph;
         SetTextSize(ComplexUnitType.Sp, 12);
         SetTypeface(Typeface.Create(Typeface.Default, TypefaceStyle.Normal), TypefaceStyle.Normal);
-        SetTextColor(ContentColors(context));
+        SetTextColor(ContentColors(false));
+    }
+
+    /// <summary>
+    /// 命令图标启用态（TOOLBAR-12）：可用且处于对应状态时取系统蓝，其余保持常态主文字色；
+    /// 禁用优先，按钮不可用时始终走禁用内容强调。只改内容色，不碰底材、描边与几何。
+    /// </summary>
+    /// <param name="active">是否处于启用态。</param>
+    internal void SetActive(bool active)
+    {
+        if (_active == active) return;
+        _active = active;
+        var colors = ContentColors(active);
+        if (_iconFont) IconTint = colors;
+        else SetTextColor(colors);
+        Invalidate();
     }
 
     /// <summary>当前使用的字形（验收读取）。</summary>
@@ -389,10 +405,10 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
         return tint == null ? Color.Transparent : new(tint.GetColorForState(state, Color.Transparent));
     }
 
-    /// <summary>字形颜色：可用主色、禁用按令牌降内容强调（不改底色）。</summary>
-    private static ColorStateList ContentColors(Context context)
+    /// <summary>字形颜色：常态主色或启用态系统蓝，禁用按令牌降内容强调（不改底色）。</summary>
+    private static ColorStateList ContentColors(bool active)
     {
-        var primary = AndroidUiTheme.TextPrimary;
+        var primary = active ? AndroidUiTheme.CommandActiveForeground : AndroidUiTheme.TextPrimary;
         int alpha = (int)Math.Round(255 * DesignTokens.ColorToolbarDisabledContentAlpha);
         return new ColorStateList(
             [new[] { global::Android.Resource.Attribute.StateEnabled }, []],
@@ -454,13 +470,15 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
 /// <param name="Enabled">是否可用（无照片时除打开文件外禁用）。</param>
 /// <param name="Solid">评分快捷命令的实心星底。</param>
 /// <param name="Number">评分快捷命令叠在星形中心的数字。</param>
+/// <param name="Active">是否处于启用态（TOOLBAR-12）；禁用时由按钮可用性优先。</param>
 internal readonly record struct GlassComboSegment(
     string Glyph,
     string Description,
     string? Command = null,
     bool Enabled = true,
     bool Solid = false,
-    string? Number = null);
+    string? Number = null,
+    bool Active = false);
 
 /// <summary>
 /// 同胶囊玻璃按钮组（SHELL-08、SHELL-09）：Material <see cref="MaterialCardView"/> 胶囊容器承载材质，
@@ -471,7 +489,7 @@ internal readonly record struct GlassComboSegment(
 internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
 {
     private readonly List<AndroidGlassButton> _segments = [];
-    private readonly List<string> _segmentKeys = [];
+    private readonly List<GlassComboSegment> _segmentModels = [];
     private bool _vertical;
     private bool _mirrored;
     private bool _glassAnchored;
@@ -615,7 +633,7 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
         if (!rebuild)
         {
             for (int index = 0; index < segments.Count; index++)
-                if (_segmentKeys[index] != SegmentKey(segments[index])) rebuild = true;
+                if (SegmentKey(_segmentModels[index]) != SegmentKey(segments[index])) rebuild = true;
         }
         if (rebuild)
         {
@@ -625,7 +643,7 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
                 button.Dispose();
             }
             _segments.Clear();
-            _segmentKeys.Clear();
+            _segmentModels.Clear();
             foreach (var segment in segments)
             {
                 var button = new AndroidGlassButton(Context!, segment.Glyph, segment.Description,
@@ -640,7 +658,7 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
                 if (_glassAnchored) button.UseGlassAnchor();
                 AddView(button);
                 _segments.Add(button);
-                _segmentKeys.Add(SegmentKey(segment));
+                _segmentModels.Add(segment);
             }
         }
         bool changed = rebuild;
@@ -657,10 +675,24 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
                 button.Enabled = segments[index].Enabled;
                 changed = true;
             }
+            _segmentModels[index] = segments[index];
+            button.SetActive(button.Enabled && segments[index].Active);
         }
         if (!changed) return;
         RequestLayout();
         Invalidate();
+    }
+
+    /// <summary>TOOLBAR-12：手机竖屏/横屏命令段与宽形态共用同一启用态；只改内容色，不触发布局。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    internal void ApplyCommandState(ToolbarCommandState state)
+    {
+        for (int index = 0; index < _segments.Count && index < _segmentModels.Count; index++)
+        {
+            var segment = _segmentModels[index];
+            var button = _segments[index];
+            button.SetActive(button.Enabled && segment.Command != null && state.IsActive(segment.Command));
+        }
     }
 
     private static string SegmentKey(in GlassComboSegment segment)

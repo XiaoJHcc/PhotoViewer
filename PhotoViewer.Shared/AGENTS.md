@@ -35,6 +35,7 @@
 | [SimilarityPanelGeometry.cs](SimilarityPanelGeometry.cs) | SIM-07 相似面板几何：最小尺寸、内边距与从胶片栏右侧切出的宽度。 |
 | [ExifTableGeometry.cs](ExifTableGeometry.cs) | TOOLS-03 EXIF 详情 7 列：Tag ID 60、2:2:3 文本列、1 点分隔线。 |
 | [InputCommandMap.cs](InputCommandMap.cs) | INPUT-05 手势→命令查询：`CommandForGesture`、`IsCommandKnown`、`IsRepeatable`。 |
+| [ToolbarCommandState.cs](ToolbarCommandState.cs) | TOOLBAR-12 三类有状态命令的共享启用态判定。 |
 | [IconCatalog.g.cs](IconCatalog.g.cs) | `Design/icons.json` 生成的语义 ID、SF Symbols、Fluent 码位与墨迹边界。 |
 | [ScreenForm.cs](ScreenForm.cs) | SHELL-07 主屏形态判定：宽 / 手机竖屏 / 手机横屏。 |
 | [PhoneScreenLayout.cs](PhoneScreenLayout.cs) | SHELL-08–12 手机槽位几何：竖横屏槽位、栏背景、胶片停靠与主图避让。 |

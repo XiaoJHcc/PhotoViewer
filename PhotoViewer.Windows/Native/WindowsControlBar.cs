@@ -49,6 +49,7 @@ internal sealed class WindowsControlBar : Grid
     private readonly Action<string> _execute;
     private readonly Action<Button> _showSources;
     private readonly Action? _openTools;
+    private readonly Func<ToolbarCommandState>? _commandState;
 
     private readonly ScrollViewer _scroll;
     private readonly ControlDocumentPanel _document;
@@ -97,13 +98,15 @@ internal sealed class WindowsControlBar : Grid
     /// <param name="execute">命令执行入口(原生壳的命令分发)</param>
     /// <param name="showSources">冲突三角的来源浮窗入口</param>
     /// <param name="openTools">EXIF 组点击时打开工具窗口;null 表示不接线</param>
+    /// <param name="commandState">当前命令启用态来源；无照片时缩放倍率传 null(TOOLBAR-12)。</param>
     public WindowsControlBar(MainViewModel main, Action<string> execute, Action<Button> showSources,
-        Action? openTools = null)
+        Action? openTools = null, Func<ToolbarCommandState>? commandState = null)
     {
         _main = main;
         _execute = execute;
         _showSources = showSources;
         _openTools = openTools;
+        _commandState = commandState;
 
         // TOOLBAR-06：整个 EXIF 组(含块间留白)是一个点击目标，透明底让留白也能命中。
         _exifHost = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
@@ -765,7 +768,58 @@ internal sealed class WindowsControlBar : Grid
                     button, hasFile && IsCommandWritable(command) || command == "Open");
             }
         }
+
+        ApplyCommandState(ReadCommandState());
     }
+
+    /// <summary>命令图标启用态(TOOLBAR-12)：启用态取系统蓝，常态和禁用态继承按钮前景。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    internal void ApplyCommandState(ToolbarCommandState state)
+    {
+        foreach (var pair in _commands)
+        {
+            if (CommandGlyphOf(pair.Value) is not { } glyph)
+            {
+                continue;
+            }
+
+            bool active = pair.Value.IsEnabled && state.IsActive(pair.Key);
+            var localForeground = glyph.ReadLocalValue(FontIcon.ForegroundProperty);
+            if (active)
+            {
+                if (localForeground is not SolidColorBrush)
+                    glyph.Foreground = new SolidColorBrush(WindowsLayout.CommandActiveForeground);
+            }
+            else if (localForeground is SolidColorBrush)
+            {
+                glyph.ClearValue(FontIcon.ForegroundProperty);
+            }
+        }
+    }
+
+    /// <summary>命令按钮中的图标字形；评分快捷命令 1–5 的叠字不是字形。</summary>
+    /// <param name="button">命令按钮。</param>
+    /// <returns>图标字形；非命令内容返回 null。</returns>
+    private static FontIcon? CommandGlyphOf(Button button)
+    {
+        if (button.Content is not Grid content)
+        {
+            return null;
+        }
+
+        foreach (var child in content.Children)
+        {
+            if (child is FontIcon icon)
+            {
+                return icon;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>取当前共享命令状态；未接线时所有启用态为 false。</summary>
+    private ToolbarCommandState ReadCommandState() => _commandState?.Invoke() ?? default;
 
     /// <summary>
     /// 验收用:取当前已生成命令按钮的 (命令, 悬停提示, 读屏名称) 三元组,
@@ -928,6 +982,9 @@ internal sealed class WindowsControlBar : Grid
                 _commandHost.Children.Add(_commands[command]);
             }
         }
+
+        // TOOLBAR-12：新建或复用的按钮都按当前真实状态补一次启用态，不等待下一次视口/会话事件。
+        ApplyCommandState(ReadCommandState());
     }
 
     /// <summary>创建一个命令圆按钮：交互玻璃外观与内容强调禁用态，尺寸与圆角取自共享几何(TOOLBAR-04、TOOLBAR-10)。</summary>

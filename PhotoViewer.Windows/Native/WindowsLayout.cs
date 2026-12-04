@@ -437,6 +437,9 @@ internal static class WindowsLayout
     /// <summary>命令按钮描边。</summary>
     public static readonly Color CommandButtonBorder = Token(DesignTokens.ColorToolbarCommandBorder);
 
+    /// <summary>启用态命令图标色(TOOLBAR-12：系统蓝)。</summary>
+    public static readonly Color CommandActiveForeground = Token(DesignTokens.ColorToolbarCommandActiveForeground);
+
     /// <summary>命令按钮悬停描边。</summary>
     public static readonly Color CommandButtonHoverBorder = Token(DesignTokens.ColorToolbarCommandHoverBorder);
 

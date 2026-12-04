@@ -235,6 +235,8 @@ public static class DesignTokens
     public const uint ColorToolbarBlockBorder = 0x14FFFFFFu;
     /// <summary>color.toolbar.button.tint（color） TOOLBAR-10：主屏按钮常态底材的白色染色；不是字形色。</summary>
     public const uint ColorToolbarButtonTint = 0xFFFFFFFFu;
+    /// <summary>color.toolbar.command.active.foreground（color） TOOLBAR-12：启用态命令图标的系统蓝。</summary>
+    public const uint ColorToolbarCommandActiveForeground = 0xFF0A84FFu;
     /// <summary>color.toolbar.command.background（color） TOOLBAR-01：评分快捷命令星形内叠数字的深色文字（以及非玻璃平绘命令按钮底色）。</summary>
     public const uint ColorToolbarCommandBackground = 0xFF333333u;
     /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边（Windows 显式；Android 只填充不描边）。</summary>

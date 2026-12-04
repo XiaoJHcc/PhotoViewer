@@ -1338,6 +1338,7 @@ public sealed class MacMainWindow : IDisposable
             _controlPane.UpdateExifSummary();
             _controlPane.UpdateRatingDisplay();
             _controlPane.UpdateCommandAvailability();
+            _controlPane.ApplyCommandState(CommandState());
             return;
         }
         _controlSignature = signature;
@@ -1348,11 +1349,19 @@ public sealed class MacMainWindow : IDisposable
         if (reopen) _ratingSources.Close();
         _controlPane.Rebuild(_main, Execute, rating => { if (_main.CurrentFile != null) _ = RateAsync(_main.CurrentFile, rating); }, ShowExifTools,
             anchor => { if (_main.CurrentFile is { } file) ShowRatingSources(file, anchor); });
+        _controlPane.ApplyCommandState(CommandState());
         Layout();
         if (sourceTarget == null || _controlPane.Ratings.Count == 0) return;
         _main.ShowRatingSources(sourceTarget);
         PresentRatingSources(_controlPane.Ratings[0]);
     }
+
+    /// <summary>TOOLBAR-12：供控制栏渲染命令启用态的实际状态；无已显示图像时缩放倍率不参与判定。</summary>
+    /// <returns>共享命令状态。</returns>
+    private ToolbarCommandState CommandState() => ToolbarCommandState.From(
+        Session.Image == null ? null : Photo.PhysicalScale,
+        _main.IsAnalysisViewVisible,
+        Session.IsEnhanced);
 
     /// <summary>评分经共享全来源事务写回；失败由共享 <see cref="MainViewModel.RatingWriteFailed"/> 给出非模态提示（STATE-03）。</summary>
     public async Task RateAsync(ImageFile file, int rating)
@@ -1494,6 +1503,7 @@ public sealed class MacMainWindow : IDisposable
         {
             if (!_main.IsThumbnailViewVisible) CancelFilmstripScroll();
             Layout(); UpdateMenuChecks();
+            _controlPane.ApplyCommandState(CommandState());
             if (args.PropertyName == nameof(MainViewModel.IsThumbnailViewVisible) && _main.IsThumbnailViewVisible) ScrollToCurrent();
             if (!_automatedValidation)
             {
@@ -1641,6 +1651,7 @@ public sealed class MacMainWindow : IDisposable
             if (fullError != null) ShowToast(fullError);
         }
         UpdateMenuChecks();
+        _controlPane.ApplyCommandState(CommandState());
         Layout();
     }
     private void OnOpenStateChanged()
@@ -1730,6 +1741,7 @@ public sealed class MacMainWindow : IDisposable
     private void UpdateViewport()
     {
         Session.UpdateViewport((double)Photo.Bounds.Width * (double)Window.BackingScaleFactor, (double)Photo.Bounds.Height * (double)Window.BackingScaleFactor, Photo.NeedsFull || _main.IsAnalysisViewVisible);
+        _controlPane.ApplyCommandState(CommandState());
         if (_analysisPane != null) RefreshDetailHighlight();
         if (_navigationHost == null) return;
         bool show = _main.Settings.ShowZoomIndicator && !Photo.IsFit && Session.Image != null;

@@ -166,7 +166,7 @@ internal sealed partial class WindowsMainWindow : Window
         _filmstrip = new WindowsFilmstripView(main, SelectFile, RateFile, ShowRatingSources);
         _filterBar = new WindowsFilterBar(main.FileVM.FilterBar);
         _controlBar = new WindowsControlBar(main, Execute, anchor => ShowRatingSources(main.CurrentFile!, anchor),
-            main.OpenExifToolsWindow);
+            main.OpenExifToolsWindow, CommandState);
 
         _hintTitle = new TextBlock
         {
@@ -2312,6 +2312,7 @@ internal sealed partial class WindowsMainWindow : Window
                 _session.SetFile(_main.CurrentFile?.File);
                 UpdateHint();
                 UpdateWindowTitle();
+                _controlBar.ApplyCommandState(CommandState());
                 break;
             case nameof(MainViewModel.IsRowLayout):
                 ApplyLayout();
@@ -2322,6 +2323,7 @@ internal sealed partial class WindowsMainWindow : Window
             case nameof(MainViewModel.IsAnalysisViewVisible):
                 ApplyVisibility();
                 OnViewportChanged();
+                _controlBar.ApplyCommandState(CommandState());
                 break;
         }
     }
@@ -2407,6 +2409,8 @@ internal sealed partial class WindowsMainWindow : Window
         UpdateHint();
         UpdateNavigator();
         UpdateDetailHighlight();
+        // TOOLBAR-12：切图/增强（含内存压力下系统关闭增强）后按会话真实状态同步命令图标。
+        _controlBar.ApplyCommandState(CommandState());
     }
 
     /// <summary>SCOPE-02/STATE-03：会话的一次性提示(如内存压力自动关闭增强)走现有提示条。</summary>
@@ -2434,6 +2438,13 @@ internal sealed partial class WindowsMainWindow : Window
         _enhanceMenuToggle.IsChecked = _session.IsEnhanced;
     }
 
+    /// <summary>TOOLBAR-12：控制栏命令启用态的真实来源；无已显示图像时缩放倍率不参与判定。</summary>
+    /// <returns>共享命令状态。</returns>
+    private ToolbarCommandState CommandState() => ToolbarCommandState.From(
+        _session.Image == null ? null : _photo.PhysicalScale,
+        _main.IsAnalysisViewVisible,
+        _session.IsEnhanced);
+
     /// <summary>主图渲染状态变化:导航图与细节预览绿框一起跟随缩放/平移。</summary>
     private void OnPhotoRenderStateChanged()
     {
@@ -2442,6 +2453,8 @@ internal sealed partial class WindowsMainWindow : Window
             _root.DispatcherQueue.TryEnqueue(UpdateBackdropRegions);
         UpdateNavigator();
         UpdateDetailHighlight();
+        // TOOLBAR-12：缩放/平移只按当前物理倍率改已有图标色，不重建按钮、不触发布局。
+        _controlBar.ApplyCommandState(CommandState());
     }
 
     /// <summary>把细节预览的 uv 矩形换算成主图上的绿框(无矩形则隐藏)。</summary>

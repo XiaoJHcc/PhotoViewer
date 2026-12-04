@@ -18,6 +18,7 @@ internal sealed class MacControlBar : NSView
     private readonly List<SettingsViewModel.HotkeyItem> _hotkeys = [];
     private readonly Dictionary<string, NSButton> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NSGlassEffectView> _commandHosts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _commandActive = new(StringComparer.Ordinal);
     private readonly List<NSButton> _ratingButtons = [];
     private readonly List<ExifTile> _exifTiles = [];
     private ExifBlockView? _exifGroup;
@@ -234,6 +235,30 @@ internal sealed class MacControlBar : NSView
         foreach (var pair in _commands) pair.Value.Enabled = pair.Key == "Open" || hasFile;
     }
 
+    /// <summary>TOOLBAR-12：命令图标启用态跟随实际缩放、分析栏与增强状态；禁用优先，只改图标色，不碰底材、描边与几何。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    internal void ApplyCommandState(ToolbarCommandState state)
+    {
+        foreach (var pair in _commands)
+        {
+            bool active = pair.Value.Enabled && state.IsActive(pair.Key);
+            if (_commandActive.GetValueOrDefault(pair.Key) == active) continue;
+            if (AppleSymbolNames.ForCommand(pair.Key) is not { } symbol) continue;
+            _commandActive[pair.Key] = active;
+            if (active)
+            {
+                var accent = MacDesignColors.Argb(DesignTokens.ColorToolbarCommandActiveForeground);
+                var image = MacSymbols.Get(symbol, accent);
+                image.Template = false;
+                pair.Value.Image = image;
+            }
+            else
+            {
+                pair.Value.Image = MacSymbols.Get(symbol);
+            }
+        }
+    }
+
     /// <summary>
     /// 命令按钮就地同步：同名命令保留原按钮实例（只刷新悬停提示与读屏名称），新命令追加、
     /// 消失的命令摘除释放；字典与排版顺序都按本次生效顺序重排。
@@ -282,6 +307,7 @@ internal sealed class MacControlBar : NSView
             if (desired.Exists(entry => entry.Command == pair.Key)) continue;
             if (_commandHosts.Remove(pair.Key, out var host)) DisposeView(host);
             else pair.Value.Dispose();
+            _commandActive.Remove(pair.Key);
         }
         _commands.Clear();
         foreach (var (command, button) in desired) _commands.Add(command, button);
@@ -442,7 +468,7 @@ internal sealed class MacControlBar : NSView
             if (group != null) DisposeView(group);
         _exifGroup = null; _ratingGroup = null; _commandGroup = null; _ratingControl = null;
         _exifTiles.Clear(); _ratingButtons.Clear();
-        _groups.Clear(); _kinds.Clear(); _commands.Clear(); _commandHosts.Clear();
+        _groups.Clear(); _kinds.Clear(); _commands.Clear(); _commandHosts.Clear(); _commandActive.Clear();
     }
 
     /// <summary>递归释放分组的托管控件，避免原生层持有旧按钮事件。</summary>

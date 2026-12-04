@@ -113,6 +113,7 @@ const tokens = Object.freeze({
     "color.toolbar.block.background": "#222222",
     "color.toolbar.block.border": "#14FFFFFF",
     "color.toolbar.button.tint": "#FFFFFF",
+    "color.toolbar.command.active.foreground": "#0A84FF",
     "color.toolbar.command.background": "#333333",
     "color.toolbar.command.border": "#555555",
     "color.toolbar.command.hover.border": "#666666",

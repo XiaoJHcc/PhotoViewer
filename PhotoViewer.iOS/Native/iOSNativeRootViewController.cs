@@ -793,6 +793,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             else LayoutPhone(width, height, safe);
             ApplyDetailHighlight();
             LayoutOverlays();
+            UpdateCommandStates();
             _ratingPopup?.RevalidateAnchor();
         }
         finally { _layingOut = false; }
@@ -1449,7 +1450,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _phoneControlsBuilt = true;
         RefreshPhoneMenus();
         UpdatePhoneExif();
-        UpdatePhoneEnhanceState();
+        UpdateCommandStates();
     }
 
     /// <summary>同步手机筛选入口的读屏值。</summary>
@@ -1475,11 +1476,16 @@ internal sealed class iOSNativeRootViewController : UIViewController
         UIDeferredMenuElement.CreateUncached(completion => completion(PhotoMenuItems())),
     });
 
-    /// <summary>雾天增强开关的强调态：开启时承载该命令的按钮用系统强调色，关闭回默认前景色；不改变几何与命中区。</summary>
-    private void UpdatePhoneEnhanceState()
+    /// <summary>TOOLBAR-12：宽形态与手机横竖屏命令图标共用同一启用态；无已显示图像时缩放倍率不参与判定。</summary>
+    private void UpdateCommandStates()
     {
-        if (!_phoneControlsBuilt) return;
-        _phoneCommands.SetEmphasized("ToggleEnhance", _session.IsEnhanced, View!.TintColor ?? UIColor.SystemBlue);
+        var state = ToolbarCommandState.From(
+            _session.Image == null ? null : _photo.PhysicalScale,
+            _main.IsAnalysisViewVisible,
+            _session.IsEnhanced);
+        var accent = iOSColors.FromToken(DesignTokens.ColorToolbarCommandActiveForeground);
+        if (_controlsBuilt) _controlBar.ApplyCommandState(state, accent);
+        if (_phoneControlsBuilt) _phoneCommands.ApplyCommandState(state, accent);
     }
 
     /// <summary>手机形态生效命令：勾选顺序经共享 <c>PhoneControlCommands</c> 解析（跳过未勾选项，组合开关开启时跳过独立上下张，最多三项）。</summary>
@@ -1497,8 +1503,8 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _phoneCommands.Sync(commands, CommandLabel,
             command => string.Equals(command, "Open", StringComparison.Ordinal) || _main.CurrentFile != null,
             Execute);
-        // 新建或换回的命令按钮没有上一轮的强调态：按当前增强状态补一次（只改内容，不碰几何）。
-        UpdatePhoneEnhanceState();
+        // 新建或换回的命令按钮没有上一轮的前景色：按当前状态补一次（只改内容，不碰几何）。
+        UpdateCommandStates();
     }
 
     /// <summary>摆好主图区的空态提示、错误详情与导航图（设置入口已由长按上下文菜单承担）。</summary>
@@ -1713,6 +1719,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _controlSignature = signature;
         _controlsBuilt = true;
         _controlBar.Rebuild(_main, Execute, ShowExifTools);
+        UpdateCommandStates();
         UpdateRatingControls();
         UpdatePhoneExif();
         Layout();
@@ -2439,7 +2446,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _photo.SetImage(_session.Image, _session.Generation);
         // IMAGE-07：药丸只跟随共享 500ms 门槛后的可见态，避免快速增强闪烁。
         _enhanceBusy.Hidden = !_session.IsEnhancingVisible;
-        UpdatePhoneEnhanceState();
+        UpdateCommandStates();
         UpdateHint();
         UpdateFullErrorToast();
         LayoutOverlays();
@@ -2479,6 +2486,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             (double)_photo.Bounds.Height * _photo.TraitCollection.DisplayScale,
             _photo.NeedsFull || _main.IsAnalysisViewVisible);
         UpdateNavigationIndicator();
+        UpdateCommandStates();
     }
 
     /// <summary>同步空态/加载提示与解码失败详情（Full 升级失败走提示条，不占用此处）。</summary>

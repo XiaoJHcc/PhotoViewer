@@ -26,6 +26,7 @@ internal sealed class AndroidControlBar : FrameLayout
     private readonly AndroidGlassControlLayer? _glassLayer;
     private readonly AndroidExifBlock _exifView;
     private readonly AndroidRatingControl _ratingView;
+    private readonly Func<ToolbarCommandState>? _commandState;
     private readonly Dictionary<string, AndroidGlassButton> _commandViews = new(StringComparer.Ordinal);
     private readonly Dictionary<View, LayoutRect> _viewRects = [];
     private readonly List<Group> _groups = [];
@@ -156,11 +157,14 @@ internal sealed class AndroidControlBar : FrameLayout
     /// <param name="context">宿主上下文。</param>
     /// <param name="main">共享主 VM。</param>
     /// <param name="material">共享照片层材质（带衬底 EXIF 块取样用）；null 表示只用正式色层。</param>
+    /// <param name="glassLayer">玻璃控件层。</param>
+    /// <param name="commandState">当前命令启用态来源；无照片时缩放倍率传 null（TOOLBAR-12）。</param>
     public AndroidControlBar(Context context, MainViewModel main, AndroidPhotoMaterial? material = null,
-        AndroidGlassControlLayer? glassLayer = null) : base(context)
+        AndroidGlassControlLayer? glassLayer = null, Func<ToolbarCommandState>? commandState = null) : base(context)
     {
         _main = main;
         _glassLayer = glassLayer;
+        _commandState = commandState;
         _exifView = new AndroidExifBlock(context, material);
         _exifView.ExifActivated += () => _openTools?.Invoke();
         _exifView.Visibility = ViewStates.Gone;
@@ -242,6 +246,7 @@ internal sealed class AndroidControlBar : FrameLayout
         }
 
         var commands = new List<Child>();
+        var commandState = ReadCommandState();
         foreach (var hotkey in _main.ControlVM.EnabledControls)
         {
             bool ratingCommand = IsRatingCommand(hotkey.Command);
@@ -249,6 +254,7 @@ internal sealed class AndroidControlBar : FrameLayout
             string glyph = CommandGlyph(hotkey);
             string description = CommandDescription(hotkey);
             bool enabled = IsCommandEnabled(_main, hotkey.Command);
+            bool active = enabled && commandState.IsActive(hotkey.Command);
             commands.Add(new Child
             {
                 Command = hotkey.Command,
@@ -272,6 +278,8 @@ internal sealed class AndroidControlBar : FrameLayout
             }
             button.ContentDescription = description;
             button.Enabled = enabled;
+            // TOOLBAR-12：控件创建/重建后立即同步当前真实启用态，禁用优先。
+            button.SetActive(active);
             button.Visibility = ViewStates.Visible;
         }
         var stale = new List<string>();
@@ -346,17 +354,34 @@ internal sealed class AndroidControlBar : FrameLayout
     }
 
     /// <summary>
-    /// 命令在控制栏与手机可选命令组中的呈现：字形、读屏名称、可用性与评分叠字同源。
+    /// 命令在控制栏与手机可选命令组中的呈现：字形、读屏名称、可用性、启用态与评分叠字同源。
     /// </summary>
     /// <param name="main">主 VM。</param>
     /// <param name="hotkey">共享快捷键项。</param>
+    /// <param name="state">当前共享命令状态。</param>
     /// <returns>胶囊段模型。</returns>
-    internal static GlassComboSegment CommandSegment(MainViewModel main, SettingsViewModel.HotkeyItem hotkey)
+    internal static GlassComboSegment CommandSegment(MainViewModel main, SettingsViewModel.HotkeyItem hotkey,
+        ToolbarCommandState state)
     {
         string? number = RatingNumber(hotkey.Command);
+        bool enabled = IsCommandEnabled(main, hotkey.Command);
         return new GlassComboSegment(CommandGlyph(hotkey), CommandDescription(hotkey), hotkey.Command,
-            IsCommandEnabled(main, hotkey.Command), IsRatingCommand(hotkey.Command) && number != "0", number);
+            enabled, IsRatingCommand(hotkey.Command) && number != "0", number,
+            enabled && state.IsActive(hotkey.Command));
     }
+
+    /// <summary>TOOLBAR-12：命令图标启用态跟随实际缩放、分析栏与增强状态；禁用优先，只改内容色。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    internal void ApplyCommandState(ToolbarCommandState state)
+    {
+        foreach (var pair in _commandViews)
+        {
+            pair.Value.SetActive(pair.Value.Enabled && state.IsActive(pair.Key));
+        }
+    }
+
+    /// <summary>取当前共享命令状态；未接线时所有启用态为 false。</summary>
+    private ToolbarCommandState ReadCommandState() => _commandState?.Invoke() ?? default;
 
     /// <summary>量文档主轴/交叉轴长度（dp）；行布局主轴为宽、列布局主轴为高。</summary>
     /// <param name="horizontal">是否行布局。</param>

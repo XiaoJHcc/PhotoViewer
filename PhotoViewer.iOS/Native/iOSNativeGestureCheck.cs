@@ -38,6 +38,18 @@ internal static class iOSNativeGestureCheck
 {
     /// <summary>验收开关。</summary>
     private const string Switch = "--pv-native-gesture-check";
+
+    private static void VerifyFitCommandColor(iOSNativeRootViewController root, bool active)
+    {
+        var commands = root.Form == ScreenForm.Wide ? root.ControlBar.Commands : root.PhoneCommandsGroup.Commands;
+        var expected = active ? iOSColors.FromToken(DesignTokens.ColorToolbarCommandActiveForeground) : UIColor.Label;
+        var renderingMode = active ? UIImageRenderingMode.AlwaysOriginal : UIImageRenderingMode.AlwaysTemplate;
+        if (!commands.TryGetValue("Fit", out var button)
+            || button.Configuration is not { } configuration
+            || configuration.BaseForegroundColor?.IsEqual(expected) != true
+            || configuration.Image?.RenderingMode != renderingMode)
+            throw new InvalidOperationException($"TOOLBAR-12 {root.Form}：Fit 图标色不符（倍率 {root.Photo.PhysicalScale:R}）");
+    }
     /// <summary>滚动/动画沉淀等待。</summary>
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(120);
     /// <summary>图像点在屏幕上的允许漂移（点）：捏合锚点与热替换都必须保持手指下的图像点不动。</summary>
@@ -121,6 +133,8 @@ internal static class iOSNativeGestureCheck
                     main.IsControlViewVisible = true;
                     main.IsAnalysisViewVisible = false;
                     main.FileVM.FilterBar.IsSimilarityPanelOpen = false;
+                    foreach (var hotkey in main.Settings.Hotkeys)
+                        hotkey.IsDisplay = hotkey.Command == "Fit";
                     EnsureJpegEnabled(main);
                 });
                 await main.FolderVM.OpenFolderAsync(new LocalFolderRef(WorkDirectory));
@@ -283,6 +297,7 @@ internal static class iOSNativeGestureCheck
                 await SettleAsync(root);
                 var fitCommand = await UiDispatcher.InvokeAsync(() => (Fit: root.Photo.IsFit, Physical: root.Photo.PhysicalScale,
                     Center: root.Photo.Viewport.CenterUV, HostHidden: root.NavigationHost.Hidden));
+                await UiDispatcher.InvokeAsync(() => VerifyFitCommandColor(root, active: true));
                 if (fitCommand.Fit) throw new InvalidOperationException("Fit 命令在适应态没有放大（仍是适应态）");
                 if (fitCommand.HostHidden) throw new InvalidOperationException("Fit 命令放大后导航图未显示");
                 if (Math.Abs(fitCommand.Center.U - .5) > .02 || Math.Abs(fitCommand.Center.V - .5) > .02)
@@ -290,7 +305,9 @@ internal static class iOSNativeGestureCheck
                 await UiDispatcher.InvokeAsync(() => root.Photo.ToggleFit());
                 await WaitAsync(() => root.Photo.IsFit, "Fit 命令回适应态");
                 await SettleAsync(root);
+                await UiDispatcher.InvokeAsync(() => VerifyFitCommandColor(root, active: false));
                 VerifyNavigationIndicator(root, visible: false, lines);
+                lines.Add($"PASS TOOLBAR-12 {root.Form}：Fit 图标随物理 100% 与适应态切换");
                 lines.Add($"PASS Fit 命令：适应 ⇄ 物理 {fitCommand.Physical * 100:0.#}% 双向切换（无对焦点以视口中心放大，导航图随态显隐）");
 
                 // 七之三、适应区内边距（适应区与视图区分离）：滚动视图仍铺满 Bounds，内边距只进入 contentInset

@@ -2706,7 +2706,6 @@ const CHECKS = [
                 h.assert(getComputedStyle(node).isolation === "isolate",
                     `${node.className} 玻璃容器未建立独立层叠上下文`);
             }
-            h.assert(cssRule(".pv-control-command-button[aria-pressed") === null, "命令按钮仍按 aria-pressed 强调底色");
 
             const rating = h.dom(".pv-control-rating");
             const ratingRect = rating.getBoundingClientRect();
@@ -2758,6 +2757,63 @@ const CHECKS = [
                 `评分禁用内容 alpha ${starColor?.a}`);
             h.assert(h.domAll(".pv-control-rating-button").every((button) => button.disabled
                 && button.hasAttribute("aria-pressed")), "禁用评分槽丢失禁用语义或 aria-pressed");
+        },
+    },
+    {
+        id: "TOOLBAR-12",
+        title: "宽形态与手机横竖屏的命令图标跟随实际状态",
+        async run(shell, h) {
+            const { app } = shell;
+            const commands = ["Fit", "ToggleAnalysisView", "ToggleEnhance"];
+            const hotkeys = app.settings.hotkeys;
+            const layoutMode = app.settings.layoutMode;
+            const accent = shell.t("color.toolbar.command.active.foreground");
+            const normal = shell.t("color.text.primary");
+            const buttonFor = (command) => h.dom(`.pv-control-command-button[data-command="${command}"]:not([hidden])`);
+            const assertState = (command, active) => {
+                const button = buttonFor(command);
+                h.assert(button.getAttribute("aria-pressed") === String(active), `${command} 的启用态不符`);
+                h.assert(colorMatches(getComputedStyle(button).color, active ? accent : normal), `${command} 的图标色不符`);
+            };
+            try {
+                app.updateSettings({ layoutMode: "col", hotkeys: hotkeys.map((row) => ({
+                    ...row, display: commands.includes(row.command),
+                })) });
+                shell.setWindowSize(1200, 850);
+                await h.tick(60);
+                const backgrounds = commands.map((command) => getComputedStyle(buttonFor(command)).backgroundColor);
+                const { analysis } = app.state.panes;
+                app.centerOn(0.5, 0.5);
+                app.toggleAnalysis();
+                app.toggleEnhance();
+                await h.tick(60);
+                assertState("Fit", true);
+                assertState("ToggleAnalysisView", !analysis);
+                assertState("ToggleEnhance", true);
+                h.deepEqual(commands.map((command) => getComputedStyle(buttonFor(command)).backgroundColor),
+                    backgrounds, "启用态改变了命令底色");
+                app.updateSettings({ layoutMode: "phone" });
+                for (const [width, height] of [[390, 844], [844, 390]]) {
+                    shell.setWindowSize(width, height);
+                    await h.tick(60);
+                    assertState("Fit", true);
+                    assertState("ToggleAnalysisView", !analysis);
+                    assertState("ToggleEnhance", true);
+                }
+                app.zoomBy(2);
+                app.toggleAnalysis();
+                app.toggleEnhance();
+                await h.tick(60);
+                assertState("Fit", false);
+                assertState("ToggleAnalysisView", analysis);
+                assertState("ToggleEnhance", false);
+                app.openFolder("empty");
+                await h.tick(60);
+                h.assert(commands.every((command) => buttonFor(command).disabled
+                    && buttonFor(command).getAttribute("aria-pressed") === "false"), "空态命令仍处于启用态");
+            } finally {
+                app.updateSettings({ layoutMode, hotkeys });
+            }
         },
     },
     {

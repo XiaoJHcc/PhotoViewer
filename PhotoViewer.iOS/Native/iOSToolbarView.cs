@@ -26,6 +26,7 @@ internal sealed class iOSToolbarView : UIView
     private readonly List<UIButton> _commandButtons = [];
     private readonly List<SettingsViewModel.HotkeyItem> _hotkeys = [];
     private readonly Dictionary<string, UIButton> _commands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (UIButton Button, bool Emphasized)> _emphasis = new(StringComparer.Ordinal);
     private readonly iOSRatingControl _ratingControl = new();
     private readonly iOSGlassContainer _glass = new(DesignTokens.ShellGlassContainerSpacing);
     // 命令组的逻辑矩形：命令圆按钮本身是玻璃容器内容区里与星级控件平级的效果元素（SHELL-12），
@@ -181,6 +182,7 @@ internal sealed class iOSToolbarView : UIView
             stale.RemoveFromSuperview();
             stale.Dispose();
             _commands.Remove(command);
+            _emphasis.Remove(command);
         }
         // 命令顺序属于用户设置：字典顺序与排版顺序都按本次生效顺序重排，实例本身保持不变。
         _commands.Clear();
@@ -199,6 +201,21 @@ internal sealed class iOSToolbarView : UIView
         _exifGroup.RemoveFromSuperview();
         _exifGroup.Dispose();
         _exifGroup = null;
+    }
+
+    /// <summary>TOOLBAR-12：命令图标启用态跟随实际缩放、分析栏与增强状态；禁用优先，只改前景色，不碰底材、描边与几何。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    /// <param name="accent">启用态图标色（系统蓝令牌）。</param>
+    internal void ApplyCommandState(ToolbarCommandState state, UIColor accent)
+    {
+        foreach (var pair in _commands)
+        {
+            bool active = pair.Value.Enabled && state.IsActive(pair.Key);
+            if (_emphasis.TryGetValue(pair.Key, out var previous)
+                && ReferenceEquals(previous.Button, pair.Value) && previous.Emphasized == active) continue;
+            iOSGlassButtons.SetEmphasized(pair.Value, active, accent);
+            _emphasis[pair.Key] = (pair.Value, active);
+        }
     }
 
     /// <summary>测量文档尺寸并顺带摆好分组与子控件（宿主随后调用 <see cref="Arrange"/> 落位）。</summary>

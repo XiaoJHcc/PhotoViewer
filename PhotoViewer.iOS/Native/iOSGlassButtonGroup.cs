@@ -190,15 +190,18 @@ internal static class iOSGlassButtons
     internal static CGRect PointerRect(UIButton button, UITargetedPreview preview)
         => button.ConvertRectToView(button.Bounds, preview.Target.Container).Inset(4, 4);
 
-    /// <summary>改写按钮的前景强调态（雾天增强开关），不改变几何与命中区。</summary>
+    /// <summary>改写命令按钮的前景启用态（TOOLBAR-12），不改变几何与命中区。</summary>
     /// <param name="button">目标按钮。</param>
-    /// <param name="emphasized">是否用系统强调色。</param>
-    /// <param name="accent">系统强调色（取自视图层继承的 tint，绑定未暴露 <c>UIColor.tintColor</c>）。</param>
+    /// <param name="emphasized">是否处于对应命令的启用态。</param>
+    /// <param name="accent">启用态图标色（系统蓝令牌）。</param>
     internal static void SetEmphasized(UIButton button, bool emphasized, UIColor accent)
     {
         var configuration = button.Configuration;
         if (configuration == null) return;
         configuration.BaseForegroundColor = emphasized ? accent : UIColor.Label;
+        configuration.Image = emphasized
+            ? configuration.Image?.ApplyTintColor(accent, UIImageRenderingMode.AlwaysOriginal)
+            : configuration.Image?.ImageWithRenderingMode(UIImageRenderingMode.AlwaysTemplate);
         button.Configuration = configuration;
     }
 }

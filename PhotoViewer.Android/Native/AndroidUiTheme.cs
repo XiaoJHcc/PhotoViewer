@@ -41,6 +41,8 @@ internal static class AndroidUiTheme
     internal static readonly Color TextSecondary = FromToken(DesignTokens.ColorTextSecondary);
     /// <summary>三级文字（空态副标题分隔字）。</summary>
     internal static readonly Color TextTertiary = FromToken(DesignTokens.ColorTextTertiary);
+    /// <summary>启用态命令图标（TOOLBAR-12：系统蓝）。</summary>
+    internal static readonly Color CommandActiveForeground = FromToken(DesignTokens.ColorToolbarCommandActiveForeground);
     /// <summary>蓝色高亮（当前卡片）。</summary>
     internal static readonly Color Accent = FromToken(DesignTokens.ColorFilmCardCurrentBorder);
     /// <summary>星级金色（FILM-05）。</summary>

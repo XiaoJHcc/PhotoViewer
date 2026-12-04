@@ -10,7 +10,7 @@ namespace PhotoViewer.iOS.Native;
 /// 竖屏从左到右、横屏从上到下；每段是可聚焦、可点按、带读屏名称的系统按钮，不使用表达互斥选择的分段控件。
 /// 零项时整组隐藏，一项时胶囊即圆形，两至三项共用同一胶囊与同一次系统玻璃效果。
 /// <para>按钮按命令标识复用：排序、勾选或绑定改写只刷新读屏名称、图标与可用态，不换实例，
-/// 避免中断系统正在进行的按压/融合动画；雾天增强的强调态落在当前承载该命令的按钮上，不假设固定段。</para>
+/// 避免中断系统正在进行的按压/融合动画；命令启用态落在当前承载该命令的按钮上，不假设固定段。</para>
 /// </summary>
 internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
 {
@@ -102,10 +102,19 @@ internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
         SetNeedsLayout();
     }
 
-    /// <summary>改写承载指定命令的按钮的强调态（不改变几何与命中区；命令不在组内时无操作）。</summary>
+    /// <summary>TOOLBAR-12：命令图标启用态跟随实际缩放、分析栏与增强状态；禁用优先，只改前景色。</summary>
+    /// <param name="state">当前共享命令状态。</param>
+    /// <param name="accent">启用态图标色（系统蓝令牌）。</param>
+    internal void ApplyCommandState(ToolbarCommandState state, UIColor accent)
+    {
+        foreach (var pair in _commands)
+            SetEmphasized(pair.Key, pair.Value.Enabled && state.IsActive(pair.Key), accent);
+    }
+
+    /// <summary>改写承载指定命令的按钮的启用态（不改变几何与命中区；命令不在组内时无操作）。</summary>
     /// <param name="command">共享命令标识。</param>
-    /// <param name="emphasized">是否用系统强调色。</param>
-    /// <param name="accent">系统强调色。</param>
+    /// <param name="emphasized">是否处于对应命令的启用态。</param>
+    /// <param name="accent">启用态图标色（系统蓝令牌）。</param>
     internal void SetEmphasized(string command, bool emphasized, UIColor accent)
     {
         if (!_commands.TryGetValue(command, out var button)) return;
