@@ -462,100 +462,251 @@ internal sealed partial class WindowsMainWindow
         checks.Add("PASS keyboard entry: numpad +/- map to OemPlus/OemMinus (Ctrl+zoom), Enter→Return, repeat gate keeps Next and swallows rating repeat, unbound/text-edit keys pass through, Exchange no-ops without LastFile; real entry runs with root focus, no modifiers and no text-edit focus");
     }
 
-    /// <summary>窗口态:最大化/还原/全屏与退出全屏的呈现器状态、标题栏按钮字形与全屏拖动区(SHELL-02)。</summary>
+    /// <summary>窗口态:最大化/还原/全屏与退出全屏的呈现器状态、窗口帧与标题栏按钮(SHELL-02、SHELL-03)。</summary>
     /// <param name="checks">验收结果收集器</param>
     /// <returns>检查完成后的任务</returns>
     private async Task RunWindowStateChecksAsync(List<string> checks)
     {
-        var presenter = AppWindow.Presenter as OverlappedPresenter ?? throw new InvalidOperationException("原生壳要求 OverlappedPresenter");
+        RequireSmoke(!IsFullScreen, "检查开始前窗口已处于全屏");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored },
+            $"初始窗口态应为还原: {(AppWindow.Presenter as OverlappedPresenter)?.State}");
         var normalWidth = _root.ActualWidth;
-        RequireSmoke(presenter.State == OverlappedPresenterState.Restored, $"初始窗口态应为还原: {presenter.State}");
 
         ToggleMaximizeWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(presenter.State == OverlappedPresenterState.Maximized, "最大化未生效");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized }, "最大化未生效");
         RequireSmoke(_root.ActualWidth > normalWidth, "最大化后窗口内容没有变大");
         CheckTitleBarButtons();
 
         ToggleMaximizeWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(presenter.State == OverlappedPresenterState.Restored, "从最大化还原未生效");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored }, "从最大化还原未生效");
         CheckTitleBarButtons();
 
-        // 最大化态直接进入全屏:先还原再无边框最大化,窗口外框必须完整覆盖屏幕(含任务栏)。
+        // 从最大化进入全屏:系统的 FullScreenPresenter 真全屏,窗口帧与内容区都完整覆盖屏幕。
         ToggleMaximizeWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(presenter.State == OverlappedPresenterState.Maximized, "全屏前的最大化未生效");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized }, "全屏前的最大化未生效");
+
         ToggleFullScreenWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(_isFullScreen && presenter.State == OverlappedPresenterState.Maximized,
-            $"最大化态进入全屏未生效: fullScreen={_isFullScreen}, state={presenter.State}");
-        var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-        var outer = display.OuterBounds;
-        var fullSize = AppWindow.Size;
-        // 无边框最大化的外框带不可见的缩放边(外框比屏幕大一圈、左上角为负),内容区才是屏幕上实际可见的整幅;
-        // 因此按内容区物理尺寸核对是否完整覆盖屏幕(含任务栏)。
+        RequireSmoke(IsFullScreen, $"最大化态进入全屏未生效: {AppWindow.Presenter.Kind}");
+        var outer = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).OuterBounds;
         var fullScale = _root.XamlRoot?.RasterizationScale ?? 1.0;
-        var contentWidth = (int)Math.Round(_root.ActualWidth * fullScale);
-        var contentHeight = (int)Math.Round(_root.ActualHeight * fullScale);
-        var windowPos = AppWindow.Position;
-        RequireSmoke(windowPos.X <= outer.X && windowPos.Y <= outer.Y
-                && windowPos.X + fullSize.Width >= outer.X + outer.Width
-                && windowPos.Y + fullSize.Height >= outer.Y + outer.Height,
-            $"全屏外框没有完整覆盖屏幕: window=({windowPos.X},{windowPos.Y}) {fullSize.Width}x{fullSize.Height} display={outer}");
-        RequireSmoke(contentWidth == outer.Width && contentHeight == outer.Height,
-            $"全屏内容未覆盖整个屏幕: content={contentWidth}x{contentHeight} display={outer.Width}x{outer.Height} window={fullSize.Width}x{fullSize.Height}");
+        RequireSmoke(AppWindow.Position == new PointInt32(outer.X, outer.Y),
+            $"全屏窗口帧原点没有贴齐屏幕: {AppWindow.Position} != ({outer.X},{outer.Y})");
+        RequireSmoke(AppWindow.Size == new SizeInt32(outer.Width, outer.Height),
+            $"全屏窗口帧尺寸没有覆盖屏幕: {AppWindow.Size} != {outer.Width}x{outer.Height}");
+        RequireSmoke((int)Math.Round(_root.ActualWidth * fullScale) == outer.Width
+                && (int)Math.Round(_root.ActualHeight * fullScale) == outer.Height,
+            $"全屏内容未覆盖整个屏幕: content={_root.ActualWidth * fullScale:0}x{_root.ActualHeight * fullScale:0} display={outer.Width}x{outer.Height}");
         CheckWindowChrome();
         CheckTitleBarButtons();
-        CheckFullScreenCaptionRegions();
+        CheckFullScreenHoverTitleBar();
+        var taskbar = await CheckFullScreenTaskbarAsync(outer);
 
+        // 全屏态最小化与还原经 ShowWindow,呈现器保持全屏并重新覆盖屏幕。
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        MinimizeWindow();
+        await Task.Delay(250);
+        RequireSmoke(IsIconic(hwnd), "全屏态最小化未生效");
+        BringToFront();
+        await Task.Delay(350);
+        _root.UpdateLayout();
+        RequireSmoke(IsFullScreen, "全屏态还原后丢失全屏");
+        RequireSmoke(!IsIconic(hwnd), "全屏态还原后窗口仍最小化");
+        RequireSmoke(AppWindow.Position == new PointInt32(outer.X, outer.Y)
+                && AppWindow.Size == new SizeInt32(outer.Width, outer.Height),
+            $"全屏态还原后未重新覆盖屏幕: {AppWindow.Position} {AppWindow.Size}");
+
+        // 退出全屏:回到进入前的最大化态,恢复有边框、无系统标题栏的自绘窗口外观。
         ToggleFullScreenWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(!_isFullScreen && presenter.State == OverlappedPresenterState.Restored, "退出全屏未回到还原态");
+        RequireSmoke(!IsFullScreen, "退出全屏后仍处于全屏呈现器");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized },
+            $"退出全屏未回到进入前的最大化态: {(AppWindow.Presenter as OverlappedPresenter)?.State}");
         CheckWindowChrome();
         CheckTitleBarButtons();
 
-        ToggleFullScreenWindow();
+        ToggleMaximizeWindow();
         await Task.Delay(300);
-        RequireSmoke(_isFullScreen && presenter.State == OverlappedPresenterState.Maximized, "从还原态进入全屏未生效");
-        CheckWindowChrome();
-        CheckTitleBarButtons();
-        CheckFullScreenCaptionRegions();
+        _root.UpdateLayout();
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored },
+            "从最大化还原回普通窗口未生效");
 
+        // 从普通窗口进入全屏,退出后必须回到原普通窗口帧,不落在最大化态。
+        var restoredFrame = (Position: AppWindow.Position, Size: AppWindow.Size);
         ToggleFullScreenWindow();
         await Task.Delay(300);
         _root.UpdateLayout();
-        RequireSmoke(!_isFullScreen && presenter.State == OverlappedPresenterState.Restored, "退出全屏未回到还原态");
+        RequireSmoke(IsFullScreen, "从还原态进入全屏未生效");
+        CheckWindowChrome();
+        CheckFullScreenHoverTitleBar();
+        ToggleFullScreenWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(!IsFullScreen, "从还原态退出全屏后仍处于全屏呈现器");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored },
+            $"从还原态退出全屏未回到还原态: {(AppWindow.Presenter as OverlappedPresenter)?.State}");
+        RequireSmoke(AppWindow.Position == restoredFrame.Position && AppWindow.Size == restoredFrame.Size,
+            $"从还原态退出全屏未回到进入前的窗口帧: {AppWindow.Position} {AppWindow.Size} != {restoredFrame.Position} {restoredFrame.Size}");
         CheckWindowChrome();
         CheckTitleBarButtons();
+
+        // 全屏态点「最大化」:退出全屏并最大化。
+        ToggleFullScreenWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(IsFullScreen, "全屏态最大化检查前进入全屏未生效");
+        ToggleMaximizeWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(!IsFullScreen, "全屏态点最大化后仍处于全屏呈现器");
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized },
+            $"全屏态点最大化后未最大化: {(AppWindow.Presenter as OverlappedPresenter)?.State}");
+        CheckWindowChrome();
+        CheckTitleBarButtons();
+
+        // 收尾回到干净的还原态。
+        ToggleMaximizeWindow();
+        await Task.Delay(300);
+        _root.UpdateLayout();
+        RequireSmoke(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored },
+            "窗口态检查收尾时未还原");
         _photo.FitToView();
-        checks.Add("PASS window states: maximize/restore/fullscreen/exit return consistent presenter state; fullscreen from maximized restores first and covers the whole display including the taskbar; caption buttons flip 最大化/还原 and 全屏/退出全屏; fullscreen keeps the bar on hover with positive caption regions and zero caption when hidden, exit restores border without system title bar");
+        checks.Add("PASS window states: FullScreenPresenter true fullscreen covers the display frame and content; maximize/restore/fullscreen/exit keep the presenter chain consistent; fullscreen minimize/restore via ShowWindow keeps fullscreen and coverage; exit from maximized returns maximized and exit from restored returns the original window frame; the maximize button leaves fullscreen maximized; caption buttons flip 最大化/还原 and 全屏/退出全屏; fullscreen hover shows the bar with zero caption and transparent hit blockers that keep clicks, double-clicks, right-clicks and wheels off the content beneath while the filter control stays clickable and the window buttons stay on top, and the hidden bar passes the top edge through to the main image; " + taskbar);
     }
 
-    /// <summary>全屏悬停标题栏:显示时登记正面积 caption 且系统判成 HTCAPTION,隐藏时归零。</summary>
-    private void CheckFullScreenCaptionRegions()
+    /// <summary>
+    /// 全屏任务栏降级(SHELL-03):主窗口在前台时,其所在显示器的任务栏不再保持置顶。
+    /// 窗口被其他应用遮挡或无法前置时跳过,不把系统前台状态当成全屏失败。
+    /// </summary>
+    /// <param name="display">全屏所在显示器的外框</param>
+    /// <returns>任务栏降级的检查结果(写进验收报告)</returns>
+    private async Task<string> CheckFullScreenTaskbarAsync(RectInt32 display)
     {
-        var scale = _root.XamlRoot?.RasterizationScale ?? 1.0;
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        Activate();
+        var foreground = false;
+        for (var attempt = 0; attempt < 5 && !foreground; attempt++)
+        {
+            foreground = GetForegroundWindow() == hwnd;
+            if (!foreground)
+            {
+                await Task.Delay(100);
+            }
+        }
+
+        if (!foreground)
+        {
+            return "taskbar WS_EX_TOPMOST check skipped (window not foreground)";
+        }
+
+        var taskbars = new List<IntPtr>();
+        EnumWindows((candidate, _) =>
+        {
+            var name = new StringBuilder(32);
+            if (GetClassName(candidate, name, name.Capacity) > 0)
+            {
+                var className = name.ToString();
+                if (className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+                {
+                    taskbars.Add(candidate);
+                }
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        var matched = 0;
+        foreach (var taskbar in taskbars)
+        {
+            if (!GetWindowRect(taskbar, out var rect)
+                || rect.Right <= display.X || rect.Left >= display.X + display.Width
+                || rect.Bottom <= display.Y || rect.Top >= display.Y + display.Height)
+            {
+                continue;
+            }
+
+            matched++;
+            var exStyle = GetWindowLongPtr(taskbar, GwlExStyle).ToInt64();
+            RequireSmoke((exStyle & WsExTopmost) == 0,
+                $"全屏态任务栏仍置顶: hwnd=0x{taskbar:X} exStyle=0x{exStyle:X} display={display}");
+        }
+
+        RequireSmoke(matched > 0, $"未找到全屏所在显示器的任务栏窗口: display={display}");
+        return $"fullscreen taskbar dropped WS_EX_TOPMOST on {matched} matched taskbar window(s)";
+    }
+
+    /// <summary>
+    /// 全屏悬停标题栏:显示时零面积 caption、顶边判成客户区,但可见标题栏由覆盖层内的透明拦截段接住指针;
+    /// 行布局文件栏可见时让出筛选挖空;隐藏后拦截段一并收起,同一顶边位置不再命中拦截层。
+    /// </summary>
+    private void CheckFullScreenHoverTitleBar()
+    {
         SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHeight - 2);
         _root.UpdateLayout();
         RequireSmoke(_titleBar.IsVisible, "全屏态进入顶部热区后标题栏未显示");
-        var regions = CurrentCaptionRegions();
-        RequireSmoke(regions.Any(region => region.Width > 0 && region.Height > 0),
-            $"全屏悬停标题栏没有登记正面积 caption 拖动区: {Describe(regions)}");
-        var probe = regions.First(region => region.Width > 0 && region.Height > 0);
-        var hit = HitTestClientPoint(
-            (probe.X + probe.Width / 2.0) / scale, (probe.Y + probe.Height / 2.0) / scale);
-        RequireSmoke(hit == HitCaption, $"全屏悬停标题栏内未判成 HTCAPTION: {hit}");
+        RequireNoCaptionRegions("全屏悬停态");
+        var hit = HitTestClientPoint(_root.ActualWidth / 2, WindowsLayout.TitleBarHeight / 2);
+        RequireSmoke(hit == HitClient, $"全屏悬停标题栏内未判成客户区: {hit}");
+
+        var width = _root.ActualWidth;
+        var barMid = WindowsLayout.TitleBarHeight / 2;
+        var buttonLeft = _titleBar.GetButtonsLeft(_root);
+        var fileBarVisible = _main.IsThumbnailViewVisible;
+        var hasCutout = TitleBarLayout.HasCutout(_isRowLayout, fileBarVisible, _isTitleBarPersistent);
+        var bounds = _filterBar.GetInteractiveBounds(_root);
+        if (hasCutout)
+        {
+            var cutLeft = Math.Clamp(bounds.X, 0, width);
+            var cutRight = Math.Clamp(bounds.X + bounds.Width, cutLeft, width);
+
+            // 筛选挖空左侧:标题栏空处必须由拦截层接住,不能落到底层主图或文件栏。
+            RequireSmoke(cutLeft > 1, $"全屏行布局筛选挖空没有给左段留下空间: cutLeft={cutLeft}");
+            RequireTitleBarBlockerProbe(cutLeft / 2, barMid, true, "全屏悬停标题栏左段");
+
+            // 筛选挖空中心:拦截层让开,筛选控件仍可点。
+            var cutCenterX = Math.Clamp(bounds.X + bounds.Width / 2, 0, width);
+            var cutCenterY = Math.Clamp(bounds.Y + bounds.Height / 2, 0, WindowsLayout.TitleBarHeight - 1);
+            RequireTitleBarBlockerProbe(cutCenterX, cutCenterY, false, "全屏悬停筛选挖空");
+
+            // 筛选挖空右侧到按钮组左缘之间:同样由拦截层接住。
+            if (buttonLeft - cutRight > 1)
+            {
+                RequireTitleBarBlockerProbe((cutRight + buttonLeft) / 2, barMid, true, "全屏悬停标题栏右段");
+            }
+        }
+        else
+        {
+            RequireTitleBarBlockerProbe(Math.Min(width / 2, Math.Max(1, buttonLeft - 1)), barMid, true, "全屏悬停标题栏");
+        }
 
         SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
         _root.UpdateLayout();
         RequireSmoke(!_titleBar.IsVisible, "全屏态指针离开热区后标题栏仍显示");
         RequireNoCaptionRegions("全屏隐藏态");
+        RequireTitleBarBlockerProbe(Math.Min(width / 2, Math.Max(1, buttonLeft - 1)), barMid, false, "全屏隐藏态顶边");
+    }
+
+    /// <summary>
+    /// 真实 XAML 命中核对:标题栏位置的首个命中元素是否为透明拦截段。
+    /// </summary>
+    /// <param name="x">命中点 X(窗口内容坐标)</param>
+    /// <param name="y">命中点 Y(窗口内容坐标)</param>
+    /// <param name="expectBlocker">是否应命中拦截段</param>
+    /// <param name="stage">失败时的阶段名</param>
+    private void RequireTitleBarBlockerProbe(double x, double y, bool expectBlocker, string stage)
+    {
+        var first = VisualTreeHelper.FindElementsInHostCoordinates(new Point(x, y), _root).FirstOrDefault();
+        var isBlocker = first != null && _titleBar.IsHitBlocker(first);
+        RequireSmoke(isBlocker == expectBlocker,
+            $"{stage}命中不符: 首命中元素={first?.GetType().Name ?? "无"}, blocker={isBlocker}, 期望={expectBlocker} at ({x:0.#},{y:0.#})");
     }
 
     /// <summary>SHELL-02 / MENU-06 / TOOLBAR-04：悬停与窄宽度常驻标题栏、动态标题、窗口图标、菜单图标与命令提示。</summary>
@@ -858,8 +1009,8 @@ internal sealed partial class WindowsMainWindow
     /// <summary>前景探针实测数值(写进汇总行,便于校准阈值)。</summary>
     private string _probeSummary = string.Empty;
 
-    /// <summary>前景探针(白块)在文件栏顶部空白区的位置与大小(DIP):筛选控件上方,尺寸留出取样余量。</summary>
-    private static readonly Rect ForegroundProbeRect = new(70, 5, 36, 29);
+    /// <summary>前景探针(白块)在文件栏顶部空白区的位置与大小(DIP):筛选控件上方,含右侧相邻取样窗仍落在文件栏内。</summary>
+    private static readonly Rect ForegroundProbeRect = new(70, 5, 30, 29);
 
     /// <summary>屏幕取样前的合成等待(毫秒):显隐切换与取样树内容变化都要等合成器出一帧。</summary>
     private const int ScreenSampleSettleMs = 180;
@@ -4340,19 +4491,28 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// SHELL-02:主窗口保留系统边框、缩放边缘与圆角，去掉系统标题栏；
-    /// 全屏态两者都去掉，退出全屏必须回到"有边框、无系统标题栏"。
+    /// SHELL-02/SHELL-03:普通窗口保留系统边框、缩放边缘与圆角并去掉系统标题栏;
+    /// 全屏态由系统 FullScreenPresenter 承载,内容都不延伸到系统标题栏。
     /// </summary>
     private void CheckWindowChrome()
     {
-        var presenter = AppWindow.Presenter as OverlappedPresenter
-            ?? throw new InvalidOperationException("原生壳要求 OverlappedPresenter");
         // 延伸内容到标题栏会给出一块 WinUI 自带拖动区，与自绘标题栏的 caption 登记互相打架。
         RequireSmoke(!ExtendsContentIntoTitleBar, "主窗口把内容延伸到了系统标题栏");
-        RequireSmoke(!presenter.HasTitleBar,
-            $"系统标题栏未移除: hasTitleBar={presenter.HasTitleBar}, fullScreen={_isFullScreen}");
-        RequireSmoke(presenter.HasBorder == !_isFullScreen,
-            $"系统边框与全屏状态不一致: hasBorder={presenter.HasBorder}, fullScreen={_isFullScreen}");
+        if (IsFullScreen)
+        {
+            RequireSmoke(AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen
+                    && AppWindow.Presenter is FullScreenPresenter,
+                $"全屏态未使用 FullScreenPresenter: {AppWindow.Presenter.Kind}");
+            return;
+        }
+
+        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
+            throw new InvalidOperationException($"普通窗口态要求 OverlappedPresenter: {AppWindow.Presenter.Kind}");
+        }
+
+        RequireSmoke(presenter.HasBorder && !presenter.HasTitleBar,
+            $"普通窗口态未保留系统边框或无系统标题栏: hasBorder={presenter.HasBorder}, hasTitleBar={presenter.HasTitleBar}");
     }
 
     /// <summary>
@@ -4372,6 +4532,8 @@ internal sealed partial class WindowsMainWindow
         SimulateTitleBarPointerForAcceptance(true, 4);
         _root.UpdateLayout();
         RequireSmoke(_titleBar.IsVisible, "指针进入顶部热区后标题栏未显示");
+        // 普通窗口仍由系统 caption 承担拖动与点击,拦截段只在全屏悬停态启用。
+        RequireTitleBarBlockerProbe(_root.ActualWidth / 2, WindowsLayout.TitleBarHeight / 2, false, "普通窗口悬停标题栏");
         var regions = CurrentCaptionRegions();
         RequireSmoke(regions.Length > 0, "标题栏显示后没有 caption 拖动区");
         var buttonLeftPx = (int)Math.Round(_titleBar.GetButtonsLeft(_root) * scale);
@@ -4593,6 +4755,71 @@ internal sealed partial class WindowsMainWindow
     /// <summary>WM_NCHITTEST 的标题栏结果。</summary>
     private const int HitCaption = 2;
 
+    /// <summary>取前台窗口句柄(全屏任务栏降级只在主窗口位于前台时核对)。</summary>
+    /// <returns>前台窗口句柄</returns>
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    /// <summary>枚举顶层窗口的回调。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="lParam">调用方参数</param>
+    /// <returns>继续枚举返回 true</returns>
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    /// <summary>枚举顶层窗口(按显示器定位任务栏)。</summary>
+    /// <param name="callback">回调</param>
+    /// <param name="lParam">调用方参数</param>
+    /// <returns>成功返回 true</returns>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    /// <summary>取窗口类名。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="name">类名缓冲</param>
+    /// <param name="maxCount">缓冲字符数</param>
+    /// <returns>类名字符数</returns>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int maxCount);
+
+    /// <summary>窗口外框的屏幕物理像素矩形。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        /// <summary>左。</summary>
+        public int Left;
+
+        /// <summary>上。</summary>
+        public int Top;
+
+        /// <summary>右。</summary>
+        public int Right;
+
+        /// <summary>下。</summary>
+        public int Bottom;
+    }
+
+    /// <summary>取窗口外框的屏幕物理像素矩形。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="rect">外框矩形</param>
+    /// <returns>成功返回 true</returns>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    /// <summary>取窗口扩展样式。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="index">样式下标</param>
+    /// <returns>样式值</returns>
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    /// <summary>扩展样式在窗口数据中的下标(GWL_EXSTYLE)。</summary>
+    private const int GwlExStyle = -20;
+
+    /// <summary>WS_EX_TOPMOST:窗口置顶。</summary>
+    private const long WsExTopmost = 0x00000008L;
+
     /// <summary>客户区坐标 → 屏幕坐标(Per-Monitor-V2 下为物理像素)。</summary>
     /// <param name="hwnd">窗口句柄</param>
     /// <param name="point">待换算的点</param>
@@ -4637,11 +4864,11 @@ internal sealed partial class WindowsMainWindow
         var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
         var expected = new (string Glyph, string Text)[]
         {
-            (_isFullScreen ? WindowsIcons.ExitFullScreenGlyph : WindowsIcons.FullScreenGlyph,
-                _isFullScreen ? "退出全屏" : "全屏"),
+            (IsFullScreen ? WindowsIcons.ExitFullScreenGlyph : WindowsIcons.FullScreenGlyph,
+                IsFullScreen ? "退出全屏" : "全屏"),
             (WindowsIcons.MinimizeGlyph, "最小化"),
-            (!_isFullScreen && maximized ? WindowsIcons.RestoreGlyph : WindowsIcons.MaximizeGlyph,
-                !_isFullScreen && maximized ? "还原" : "最大化"),
+            (!IsFullScreen && maximized ? WindowsIcons.RestoreGlyph : WindowsIcons.MaximizeGlyph,
+                !IsFullScreen && maximized ? "还原" : "最大化"),
             (WindowsIcons.CloseGlyph, "关闭"),
         };
 

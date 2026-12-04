@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using PhotoViewer.Core.Design;
@@ -17,8 +19,8 @@ namespace PhotoViewer.Windows.Native;
 /// 桌面标题栏(SHELL-02):左侧应用图标、标题文字 + 全屏/最小化/最大化/关闭四个自绘按钮。
 /// <para>
 /// 只负责"看得见的部分":默认是悬停覆盖层，窄宽度时由主窗口让出布局高度并常态显示；
-/// <see cref="IsHitTestVisible"/> 保持默认(空处不命中任何元素),
-/// 背景是一块独立的不可命中元素,按钮才是唯一可命中的目标。拖动区不在这里画元素 ——
+/// 根元素与背景都不参与命中,普通窗口里按钮是唯一可命中的目标,全屏态另加两段透明拦截层
+/// 接住标题栏可见区域的指针事件。拖动区不在这里画元素 ——
 /// 由 <see cref="WindowsMainWindow"/> 把区域登记成系统 caption,所以标题栏不可见时顶部不可拖动。
 /// </para>
 /// </summary>
@@ -50,6 +52,10 @@ internal sealed class WindowsTitleBar
     // 背景拆成两段:主图渲染器在交换链内画了亚克力的区段不铺 XAML 背景(见 SetSpan)。
     private readonly Border _backgroundLeading;
     private readonly Border _backgroundTrailing;
+
+    // 全屏悬停标题栏的命中拦截段:标题栏可见区域内拦下指针事件,不穿透到底层主图或栏位(见 SetHitBlockSegments)。
+    private readonly Border _hitBlockerLeading;
+    private readonly Border _hitBlockerTrailing;
     private readonly AcrylicBackdropRecipe _backdropRecipe;
 
     // 接缝渐变:左段右缘 / 右段左缘紧贴主图区段时,从接缝值(不透明)渐变到透明,与主图区段一侧在交界处取同一个值。
@@ -84,6 +90,8 @@ internal sealed class WindowsTitleBar
         _seamTrailing = CreateSeam(towardRight: false);
         _backgroundLeading = CreateBackgroundSegment(_seamLeading);
         _backgroundTrailing = CreateBackgroundSegment(_seamTrailing);
+        _hitBlockerLeading = CreateHitBlocker();
+        _hitBlockerTrailing = CreateHitBlocker();
 
         // 左侧应用图标:纯展示,不参与命中;图标帧由主窗口按 DPI 从 icon.ico 取 PNG。
         _icon = new Image
@@ -147,6 +155,8 @@ internal sealed class WindowsTitleBar
         };
         _root.Children.Add(_backgroundLeading);
         _root.Children.Add(_backgroundTrailing);
+        _root.Children.Add(_hitBlockerLeading);
+        _root.Children.Add(_hitBlockerTrailing);
         _root.Children.Add(_icon);
         _root.Children.Add(_title);
         _root.Children.Add(_buttons);
@@ -281,6 +291,26 @@ internal sealed class WindowsTitleBar
 
         _backgroundSegments = segments;
     }
+
+    /// <summary>
+    /// 设置全屏悬停标题栏的命中拦截段(覆盖层坐标):宽度大于半像素的段显示并定位,
+    /// 其余收起;两段都收起时标题栏空处保持穿透。
+    /// </summary>
+    /// <param name="leadingLeft">左段在覆盖层内的左缘</param>
+    /// <param name="leadingWidth">左段宽度</param>
+    /// <param name="trailingLeft">右段在覆盖层内的左缘</param>
+    /// <param name="trailingWidth">右段宽度</param>
+    public void SetHitBlockSegments(double leadingLeft, double leadingWidth, double trailingLeft, double trailingWidth)
+    {
+        SetHitBlockSegment(_hitBlockerLeading, leadingLeft, leadingWidth);
+        SetHitBlockSegment(_hitBlockerTrailing, trailingLeft, trailingWidth);
+    }
+
+    /// <summary>该元素是否为本标题栏的命中拦截段(验收核对真实 XAML 命中测试)。</summary>
+    /// <param name="element">命中测试返回的元素</param>
+    /// <returns>是任一段时返回 true</returns>
+    internal bool IsHitBlocker(DependencyObject element)
+        => ReferenceEquals(element, _hitBlockerLeading) || ReferenceEquals(element, _hitBlockerTrailing);
 
     /// <summary>同步标题文字(与窗口标题同一字符串)。</summary>
     /// <param name="text">标题文案</param>
@@ -593,6 +623,57 @@ internal sealed class WindowsTitleBar
         }
 
         button.Resources[key] = value;
+    }
+
+    /// <summary>建一段命中拦截层:透明背景参与命中,拦下点击类事件,默认收起。</summary>
+    /// <returns>命中拦截段。</returns>
+    private static Border CreateHitBlocker()
+    {
+        var blocker = new Border
+        {
+            Background = new SolidColorBrush(Colors.Transparent),
+            Height = WindowsLayout.TitleBarHeight,
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Visibility = Visibility.Collapsed,
+        };
+
+        // 拦截点击类事件;指针移动与离开不拦,悬停显隐与拖动循环仍按同一路径工作。
+        blocker.PointerPressed += (_, e) => e.Handled = true;
+        blocker.PointerReleased += (_, e) => e.Handled = true;
+        blocker.Tapped += (_, e) => e.Handled = true;
+        blocker.DoubleTapped += (_, e) => e.Handled = true;
+        blocker.RightTapped += (_, e) => e.Handled = true;
+        blocker.PointerWheelChanged += (_, e) => e.Handled = true;
+        return blocker;
+    }
+
+    /// <summary>按左缘与宽度显示或收起一段命中拦截层;几何未变时不动布局。</summary>
+    /// <param name="segment">拦截段</param>
+    /// <param name="left">左缘(覆盖层坐标)</param>
+    /// <param name="width">宽度</param>
+    private static void SetHitBlockSegment(Border segment, double left, double width)
+    {
+        if (width <= 0.5)
+        {
+            if (segment.Visibility != Visibility.Collapsed)
+            {
+                segment.Visibility = Visibility.Collapsed;
+            }
+
+            return;
+        }
+
+        if (segment.Visibility == Visibility.Visible
+            && Math.Abs(segment.Margin.Left - left) < 0.01
+            && Math.Abs(segment.Width - width) < 0.01)
+        {
+            return;
+        }
+
+        segment.Margin = new Thickness(left, 0, 0, 0);
+        segment.Width = width;
+        segment.Visibility = Visibility.Visible;
     }
 
     /// <summary>建一段背景元素:不参与命中,常态隐藏,位置由 <see cref="SetSpan"/> 指定。</summary>

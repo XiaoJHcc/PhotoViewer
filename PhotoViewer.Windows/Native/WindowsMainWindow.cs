@@ -121,8 +121,6 @@ internal sealed partial class WindowsMainWindow : Window
     private Rect? _detailHighlightUv;
     private bool _isRowLayout = true;
     private bool _sized;
-    private bool _isFullScreen;
-    private bool _transitioningFullScreen;
     private bool _isTitleBarPersistent;
     private double _appIconScale = double.NaN;
     private bool _layingOut;
@@ -140,6 +138,12 @@ internal sealed partial class WindowsMainWindow : Window
     private readonly IViewStateStore _viewState;
     private bool _preferencesLoaded;
     private string _lastFullError = string.Empty;
+
+    /// <summary>
+    /// 全屏态(SHELL-03):唯一状态源是窗口当前的呈现器,标题栏、caption 与窗口按钮都从这里读;
+    /// 关窗后直接返回 false。
+    /// </summary>
+    private bool IsFullScreen => !_closed && AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
 
     /// <summary>
     /// 创建主窗口。
@@ -597,12 +601,17 @@ internal sealed partial class WindowsMainWindow : Window
             : _main.OpenCoordinator.PublishAndWaitAsync(items, source);
     }
 
-    /// <summary>把主窗口前置(重复激活 / 无路径的再次启动);最小化时先还原。</summary>
+    /// <summary>把主窗口前置(重复激活 / 无路径的再次启动);最小化时先还原,全屏态走 Win32 还原。</summary>
     internal void BringToFront()
     {
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
             presenter.Restore();
+        }
+        else if (IsFullScreen && hwnd != IntPtr.Zero && IsIconic(hwnd))
+        {
+            ShowWindow(hwnd, SwRestore);
         }
 
         Activate();
@@ -885,7 +894,8 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>
     /// 去掉系统标题栏、保留系统边框与缩放边缘(SHELL-02):内容顶到窗口上边缘,
-    /// 拖动区由登记的系统 caption 承担,窗口按钮自绘。全屏态由 <see cref="ToggleFullScreenWindow"/> 去掉边框。
+    /// 拖动区由登记的系统 caption 承担,窗口按钮自绘。全屏态由 <see cref="ToggleFullScreenWindow"/>
+    /// 切到系统的 <see cref="FullScreenPresenter"/>。
     /// </summary>
     private void ConfigureTitleBar()
     {
@@ -898,26 +908,54 @@ internal sealed partial class WindowsMainWindow : Window
         NativeStartupLog.Write("title bar: 系统标题栏已移除,使用悬停显示的自绘标题栏");
     }
 
-    /// <summary>最小化窗口(自绘最小化按钮;全屏态保持全屏,由系统还原时同步)。</summary>
+    /// <summary>最小化窗口(自绘最小化按钮;全屏态用 Win32 最小化,呈现器保持全屏)。</summary>
     private void MinimizeWindow()
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.Minimize();
-        }
-    }
-
-    /// <summary>最大化 / 还原窗口(全屏态下先退出全屏)。</summary>
-    private void ToggleMaximizeWindow()
-    {
-        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+        if (_closed)
         {
             return;
         }
 
-        if (_isFullScreen)
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            ExitFullScreen(presenter);
+            presenter.Minimize();
+            return;
+        }
+
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        if (hwnd != IntPtr.Zero)
+        {
+            ShowWindow(hwnd, SwMinimize);
+        }
+    }
+
+    /// <summary>最大化 / 还原窗口(全屏态下先退出全屏并最大化)。</summary>
+    private void ToggleMaximizeWindow()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (IsFullScreen)
+        {
+            RunWithoutWindowTransitions(() =>
+            {
+                AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+                EnsureOverlappedChrome();
+                if (AppWindow.Presenter is OverlappedPresenter overlapped
+                    && overlapped.State != OverlappedPresenterState.Maximized)
+                {
+                    overlapped.Maximize();
+                }
+            });
+            SyncTitleBarState();
+            UpdateTitleBarChrome();
+            return;
+        }
+
+        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
             return;
         }
 
@@ -931,67 +969,38 @@ internal sealed partial class WindowsMainWindow : Window
         }
     }
 
-    /// <summary>全屏 / 退出全屏(进入前记住原窗口态)。</summary>
+    /// <summary>全屏 / 退出全屏(SHELL-03):切系统全屏呈现器,退出时由系统回到进入前的窗口态。</summary>
     private void ToggleFullScreenWindow()
     {
-        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+        if (_closed)
         {
             return;
         }
 
-        if (_isFullScreen)
+        if (IsFullScreen)
         {
-            ExitFullScreen(presenter);
+            ExitFullScreen();
             return;
         }
 
-        // 全屏 = 去掉边框与标题栏后最大化(OverlappedPresenter 没有独立的全屏 API)。
-        // 最大化态先还原再改无边框并重新最大化:带边框最大化留下的是按边框补偿过的窗口矩形,
-        // 在最大化态直接改样式会让外框继续带这份溢出边。
-        _transitioningFullScreen = true;
-        try
-        {
-            if (presenter.State == OverlappedPresenterState.Maximized)
-            {
-                presenter.Restore();
-            }
-
-            presenter.SetBorderAndTitleBar(hasBorder: false, hasTitleBar: false);
-            presenter.Maximize();
-            _isFullScreen = true;
-        }
-        finally
-        {
-            _transitioningFullScreen = false;
-        }
-
+        RunWithoutWindowTransitions(() => AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen));
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
 
-    /// <summary>退出全屏,恢复系统边框与可缩放窗口(系统标题栏仍保持移除)。</summary>
-    /// <param name="presenter">窗口呈现器</param>
-    private void ExitFullScreen(OverlappedPresenter presenter)
+    /// <summary>退出全屏:切回普通呈现器并恢复自绘标题栏外观。</summary>
+    private void ExitFullScreen()
     {
-        // 先落标志再动窗口:SetBorderAndTitleBar/Restore 会同步触发 AppWindow.Changed,
-        // 转换期间由 _transitioningFullScreen 挡住重复同步。
-        _transitioningFullScreen = true;
-        try
+        RunWithoutWindowTransitions(() =>
         {
-            _isFullScreen = false;
-            presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
-            presenter.Restore();
-        }
-        finally
-        {
-            _transitioningFullScreen = false;
-        }
-
+            AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+            EnsureOverlappedChrome();
+        });
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
 
-    /// <summary>系统还原全屏窗口时同步恢复系统边框与缩放边缘。</summary>
+    /// <summary>系统还原全屏窗口时同步标题栏与窗口外观。</summary>
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
         if (args.DidPositionChange || args.DidSizeChange || args.DidVisibilityChange) _displayColor?.Refresh();
@@ -1000,30 +1009,48 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
-        SyncFullScreenWithPresenter();
+        EnsureOverlappedChrome();
         SyncTitleBarState();
         UpdateTitleBarChrome();
     }
 
-    private void SyncFullScreenWithPresenter()
+    /// <summary>
+    /// 在关闭窗口过渡动画的窗口上执行窗口态切换:切呈现器前把 <c>DWMWA_TRANSITIONS_FORCEDISABLED</c>
+    /// 置 1,切完恢复,进全屏与退出全屏都不播系统缩放/淡出动画(SHELL-03)。
+    /// </summary>
+    /// <param name="action">窗口态切换</param>
+    private void RunWithoutWindowTransitions(Action action)
     {
-        if (_transitioningFullScreen)
+        var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        if (hwnd == IntPtr.Zero)
         {
+            action();
             return;
         }
 
-        if (!_isFullScreen || AppWindow.Presenter is not OverlappedPresenter presenter)
+        var disabled = 1;
+        DwmSetWindowAttribute(hwnd, DwmwaTransitionsForceDisabled, ref disabled, sizeof(int));
+        try
         {
-            return;
+            action();
         }
-
-        if (presenter.State == OverlappedPresenterState.Maximized)
+        finally
         {
-            return;
+            disabled = 0;
+            DwmSetWindowAttribute(hwnd, DwmwaTransitionsForceDisabled, ref disabled, sizeof(int));
         }
+    }
 
-        _isFullScreen = false;
-        presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
+    /// <summary>
+    /// 防御性恢复普通窗口外观(SHELL-02):呈现器回到 <see cref="OverlappedPresenter"/> 后
+    /// 必须仍是有边框、无系统标题栏的自绘标题栏形态。
+    /// </summary>
+    private void EnsureOverlappedChrome()
+    {
+        if (!_closed && AppWindow.Presenter is OverlappedPresenter presenter && (!presenter.HasBorder || presenter.HasTitleBar))
+        {
+            presenter.SetBorderAndTitleBar(hasBorder: true, hasTitleBar: false);
+        }
     }
 
     /// <summary>
@@ -1213,7 +1240,7 @@ internal sealed partial class WindowsMainWindow : Window
             // SHELL-02：筛选组与窗口按钮实际相交时改为文件栏上方常驻通栏；筛选几何只取共享计算,不等布局回读。
             var rowFilter = _filterBar.ComputeFrames(true, width);
             double filterRight = WindowsFilterBar.ShowsSimilarityToggle ? rowFilter.Toggle.MaxX : rowFilter.Control.MaxX;
-            bool persistent = TitleBarLayout.IsPersistent(row, fileVisible, _isFullScreen,
+            bool persistent = TitleBarLayout.IsPersistent(row, fileVisible, IsFullScreen,
                 rowFilter.Control.X, filterRight, width - _titleBar.ButtonsWidth, width);
             if (_isTitleBarPersistent != persistent)
             {
@@ -1699,8 +1726,8 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
-        var visible = (_isTitleBarPersistent && !_isFullScreen)
-            || _moveSizeActive || _nonClientHover
+        var visible = (_isTitleBarPersistent && !IsFullScreen)
+            || _moveSizeActive || (!IsFullScreen && _nonClientHover)
             || (_pointerInside && _pointerY <= WindowsLayout.TitleBarHotZoneHeight);
         if (_titleBar.IsVisible == visible)
         {
@@ -1743,6 +1770,7 @@ internal sealed partial class WindowsMainWindow : Window
     /// 标题栏跨度、背景与标题可用宽(SHELL-02):常驻与否由 <see cref="LayoutShell"/> 按共享判定得出;
     /// 跨度恒为整个窗口宽——列布局也整宽盖住文件栏(筛选条已按 shell.filter.leadingInset 让开 caption),铺深色亚克力;
     /// 行布局悬停形态整宽无背景并挖空筛选控件,窄宽度常驻栏与文件栏隐藏时整宽带亚克力。
+    /// 全屏悬停标题栏另设透明命中拦截段(SHELL-03):可见区域不让指针穿透,行布局文件栏可见时让出筛选控件。
     /// 主图视图铺满窗口；标题栏背景优先在内容之上单独合成。
     /// </summary>
     private void UpdateTitleBarChrome()
@@ -1780,6 +1808,25 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         _titleBar.SetLeadingAvailableWidth(titleRightEdge - left);
+
+        // 全屏悬停标题栏没有系统 caption(SHELL-03):可见区域内用透明拦截段吃掉点击、双击、右键与滚轮,
+        // 不穿透到底层主图或栏位;行布局文件栏可见时让出筛选控件,窗口按钮在更上层照常可点。
+        if (!IsFullScreen || !_titleBar.IsVisible || width <= 0)
+        {
+            _titleBar.SetHitBlockSegments(0, 0, 0, 0);
+        }
+        else if (TitleBarLayout.HasCutout(_isRowLayout, fileBarVisible, persistent))
+        {
+            var bounds = _filterBar.GetInteractiveBounds(_root);
+            var cutLeft = Math.Clamp(bounds.X - left, 0, width);
+            var cutRight = Math.Clamp(bounds.X + bounds.Width - left, cutLeft, width);
+            _titleBar.SetHitBlockSegments(0, cutLeft, cutRight, width - cutRight);
+        }
+        else
+        {
+            _titleBar.SetHitBlockSegments(0, width, 0, 0);
+        }
+
         UpdateCaptionRegions();
     }
 
@@ -2062,8 +2109,9 @@ internal sealed partial class WindowsMainWindow : Window
     }
 
     /// <summary>
-    /// 拖动区(SHELL-02):标题栏可见时(含全屏悬停)按布局登记 caption 非客户区,
-    /// 排除窗口按钮与行布局的筛选挖空;标题栏隐藏时登记零面积区域,顶部不拦截点击与双击。
+    /// 拖动区(SHELL-02):普通窗口标题栏可见时按布局登记 caption 非客户区,排除窗口按钮与
+    /// 行布局的筛选挖空;标题栏隐藏时与全屏态(含悬停标题栏显示时)登记零面积区域,
+    /// 顶部不出现系统 caption 拖动带,全屏悬停标题栏的指针拦截由覆盖层内的透明段承担。
     /// </summary>
     private void UpdateCaptionRegions()
     {
@@ -2095,12 +2143,12 @@ internal sealed partial class WindowsMainWindow : Window
     /// </summary>
     private static readonly RectInt32[] NoCaptionRects = { new(0, 0, 0, 0) };
 
-    /// <summary>按当前布局算出 caption 区域的物理像素矩形。</summary>
+    /// <summary>按当前布局算出 caption 区域的物理像素矩形;全屏态与标题栏隐藏时为零面积矩形。</summary>
     /// <param name="scale">物理倍率</param>
-    /// <returns>矩形集合;标题栏隐藏时为零面积矩形</returns>
+    /// <returns>矩形集合;全屏态或标题栏隐藏时为零面积矩形</returns>
     private RectInt32[] BuildCaptionRects(double scale)
     {
-        if (!_titleBar.IsVisible || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
+        if (IsFullScreen || !_titleBar.IsVisible || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
         {
             return NoCaptionRects;
         }
@@ -2165,7 +2213,7 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
-        _titleBar.SetWindowState(_isFullScreen, maximized);
+        _titleBar.SetWindowState(IsFullScreen, maximized);
     }
 
     /// <summary>光标位置(屏幕物理像素)。</summary>
@@ -2209,6 +2257,39 @@ internal sealed partial class WindowsMainWindow : Window
     /// <returns>祖先窗口句柄</returns>
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    /// <summary>DWMWA_TRANSITIONS_FORCEDISABLED:切换窗口呈现器时关闭系统过渡动画。</summary>
+    private const int DwmwaTransitionsForceDisabled = 3;
+
+    /// <summary>设置窗口的 DWM 属性。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="attribute">属性编号</param>
+    /// <param name="value">属性值</param>
+    /// <param name="size">属性值字节数</param>
+    /// <returns>HRESULT</returns>
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    /// <summary>SW_MINIMIZE:最小化窗口。</summary>
+    private const int SwMinimize = 6;
+
+    /// <summary>SW_RESTORE:还原最小化窗口。</summary>
+    private const int SwRestore = 9;
+
+    /// <summary>设置窗口显示状态(全屏呈现器没有 Minimize/Restore 方法)。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <param name="command">SW_* 命令</param>
+    /// <returns>此前是否可见</returns>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    /// <summary>窗口是否处于最小化。</summary>
+    /// <param name="hwnd">窗口句柄</param>
+    /// <returns>最小化返回 true</returns>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr hwnd);
 
     /// <summary>当前照片或布局变化:换图、换向、刷新提示与窗口标题。</summary>
     private void OnMainChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
