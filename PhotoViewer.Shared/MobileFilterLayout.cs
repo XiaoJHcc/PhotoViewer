@@ -17,7 +17,7 @@ public readonly record struct MobileFilterFrames(
     double MainLength);
 
 /// <summary>
-/// 移动端宽形态筛选控件的纯几何（FILTER-07）：筛选/更多两段合体宽 96（2 × 48）、高 44，与大档卡片外框同宽。
+/// 移动端宽形态筛选控件的纯几何（FILTER-07）：筛选/更多两段合体宽 90（2 × 45）、高 44，与大档卡片外框同宽。
 /// 行布局不占用胶片栏上方空间（主轴长度 0），合体直接浮叠在主胶片列表右上角（距顶、距右各 10 点），
 /// 并由 <see cref="RowTrailingEdgePadding"/> 为主列表尾端留出滚出遮挡的余量；
 /// 列布局沿用卡片外框内容末端对齐，前导按顶部窗口控件/安全区让位。
@@ -28,16 +28,16 @@ public static class MobileFilterLayout
     /// <summary>控件高（玻璃按钮边长 44）。</summary>
     public static double Segment => DesignTokens.ShellGlassButtonSize;
 
-    /// <summary>两段合体宽：与大档胶片卡片外框同宽（96）。</summary>
+    /// <summary>两段合体宽：与大档胶片卡片外框同宽（90）。</summary>
     public static double GroupWidth => FilmCardGeometry.Width(FilmCardTier.Large);
 
-    /// <summary>单段宽：筛选与更多等分合体（48）。</summary>
+    /// <summary>单段宽：筛选与更多等分合体（45）。</summary>
     public static double SegmentWidth => GroupWidth / 2;
 
     /// <summary>外边距（合体到边缘的间距，10）。</summary>
     public static double Margin => MainScreenLayout.FilterMargin;
 
-    /// <summary>行布局右上角浮叠合体在主胶片列表尾端占用的总横向范围（含左右各一份外边距，116）。</summary>
+    /// <summary>行布局右上角浮叠合体在主胶片列表尾端占用的总横向范围（含左右各一份外边距，110）。</summary>
     public static double RowOverlayTrailExtent => GroupWidth + Margin * 2;
 
     /// <summary>行布局主胶片列表尾端附加滚动内边距，确保末张卡片可完整滚出右上角合体遮挡。</summary>

@@ -23,29 +23,32 @@ internal static class FilmCardGeometryChecks
     {
         c.Section("胶片卡片两档尺寸与带厚");
         c.Equal("最少可见卡片数为 5", 5, FilmCardGeometry.MinVisible);
-        c.True("大档卡片 96×144",
-            Near(FilmCardGeometry.Width(FilmCardTier.Large), 96)
-            && Near(FilmCardGeometry.Height(FilmCardTier.Large), 144),
+        c.True("大档卡片 90×138",
+            Near(FilmCardGeometry.Width(FilmCardTier.Large), 90)
+            && Near(FilmCardGeometry.Height(FilmCardTier.Large), 138),
             $"{FilmCardGeometry.Width(FilmCardTier.Large)}×{FilmCardGeometry.Height(FilmCardTier.Large)}");
-        c.True("小档卡片 64×76",
-            Near(FilmCardGeometry.Width(FilmCardTier.Small), 64)
-            && Near(FilmCardGeometry.Height(FilmCardTier.Small), 76),
+        c.True("小档卡片 60×72",
+            Near(FilmCardGeometry.Width(FilmCardTier.Small), 60)
+            && Near(FilmCardGeometry.Height(FilmCardTier.Small), 72),
             $"{FilmCardGeometry.Width(FilmCardTier.Small)}×{FilmCardGeometry.Height(FilmCardTier.Small)}");
-        c.True("两档卡片间距均为 0",
-            Near(FilmCardGeometry.Spacing(FilmCardTier.Large), 0)
-            && Near(FilmCardGeometry.Spacing(FilmCardTier.Small), 0));
-        c.True("大档主轴内边距横向 10/10、纵向 5/10",
+        c.True("两档卡片内容面均不内缩",
+            Near(FilmCardGeometry.Inset(FilmCardTier.Large), 0)
+            && Near(FilmCardGeometry.Inset(FilmCardTier.Small), 0));
+        c.True("两档卡片显式间距 6 / 4",
+            Near(FilmCardGeometry.Spacing(FilmCardTier.Large), 6)
+            && Near(FilmCardGeometry.Spacing(FilmCardTier.Small), 4));
+        c.True("大档主轴内边距两向两端均为 10",
             Near(FilmCardGeometry.MainLead(FilmCardTier.Large, true), 10)
             && Near(FilmCardGeometry.MainTrail(FilmCardTier.Large, true), 10)
-            && Near(FilmCardGeometry.MainLead(FilmCardTier.Large, false), 5)
+            && Near(FilmCardGeometry.MainLead(FilmCardTier.Large, false), 10)
             && Near(FilmCardGeometry.MainTrail(FilmCardTier.Large, false), 10));
         c.True("小档主轴内边距两向两端均为 6",
             Near(FilmCardGeometry.MainLead(FilmCardTier.Small, true), 6)
             && Near(FilmCardGeometry.MainTrail(FilmCardTier.Small, true), 6)
             && Near(FilmCardGeometry.MainLead(FilmCardTier.Small, false), 6)
             && Near(FilmCardGeometry.MainTrail(FilmCardTier.Small, false), 6));
-        c.True("大档交叉轴内边距横向 5/10、纵向 10/10",
-            Near(FilmCardGeometry.CrossLead(FilmCardTier.Large, true), 5)
+        c.True("大档交叉轴内边距两向两侧均为 10",
+            Near(FilmCardGeometry.CrossLead(FilmCardTier.Large, true), 10)
             && Near(FilmCardGeometry.CrossTrail(FilmCardTier.Large, true), 10)
             && Near(FilmCardGeometry.CrossLead(FilmCardTier.Large, false), 10)
             && Near(FilmCardGeometry.CrossTrail(FilmCardTier.Large, false), 10));
@@ -57,14 +60,14 @@ internal static class FilmCardGeometryChecks
 
         double largeHorizontal = FilmCardGeometry.BandThickness(FilmCardTier.Large, true);
         double largeVertical = FilmCardGeometry.BandThickness(FilmCardTier.Large, false);
-        c.True("大档带厚横 159 / 纵 116 且与主屏分区一致",
-            Near(largeHorizontal, 159) && Near(largeVertical, 116)
+        c.True("大档带厚横 158 / 纵 110 且与主屏分区一致",
+            Near(largeHorizontal, 158) && Near(largeVertical, 110)
             && Near(largeHorizontal, MainScreenLayout.FilmstripBand)
             && Near(largeVertical, MainScreenLayout.FileBarContentWidth),
             $"横 {largeHorizontal}，纵 {largeVertical}");
-        c.True("小档带厚横 92 / 纵 80",
-            Near(FilmCardGeometry.BandThickness(FilmCardTier.Small, true), 92)
-            && Near(FilmCardGeometry.BandThickness(FilmCardTier.Small, false), 80),
+        c.True("小档带厚横 88 / 纵 76",
+            Near(FilmCardGeometry.BandThickness(FilmCardTier.Small, true), 88)
+            && Near(FilmCardGeometry.BandThickness(FilmCardTier.Small, false), 76),
             $"横 {FilmCardGeometry.BandThickness(FilmCardTier.Small, true)}，"
             + $"纵 {FilmCardGeometry.BandThickness(FilmCardTier.Small, false)}");
 
@@ -126,9 +129,10 @@ internal static class FilmCardGeometryChecks
             c.True($"{axis}大档全部卡片矩形与旧几何一致（0/1/3/40 项 × 300/1024/2000）", frames.Count == 0, detail);
         }
 
-        var wideDoc = FilmCardGeometry.ContentSize(FilmCardTier.Large, true, 300, 159, 8);
-        c.True("大档 8 项文档只在主轴延伸",
-            Near(wideDoc.Width, 8 * 96 + 20) && Near(wideDoc.Height, 159),
+        var wideDoc = FilmCardGeometry.ContentSize(FilmCardTier.Large, true, 300,
+            FilmCardGeometry.BandThickness(FilmCardTier.Large, true), 8);
+        c.True("大档 8 项文档只在主轴延伸（8×96 − 间距 6 + 两端 10）",
+            Near(wideDoc.Width, 8 * 96 - 6 + 20) && Near(wideDoc.Height, 158),
             $"{wideDoc.Width}×{wideDoc.Height}");
         c.True("大档横向首项居中下限为 10",
             Near(FilmCardGeometry.ItemStart(FilmCardTier.Large, true, 92, 4), 10),
@@ -142,10 +146,10 @@ internal static class FilmCardGeometryChecks
             FilmCardGeometry.ResolveTier(500, true) == FilmCardTier.Large);
         c.True("横向 499.99 用小档", FilmCardGeometry.ResolveTier(499.99, true) == FilmCardTier.Small);
         c.True("横向 500.01 用大档", FilmCardGeometry.ResolveTier(500.01, true) == FilmCardTier.Large);
-        c.True("纵向正好 735（15 + 5×144）用大档",
-            FilmCardGeometry.ResolveTier(735, false) == FilmCardTier.Large);
-        c.True("纵向 734.99 用小档", FilmCardGeometry.ResolveTier(734.99, false) == FilmCardTier.Small);
-        c.True("纵向 735.01 用大档", FilmCardGeometry.ResolveTier(735.01, false) == FilmCardTier.Large);
+        c.True("纵向正好 740（20 + 5×144）用大档",
+            FilmCardGeometry.ResolveTier(740, false) == FilmCardTier.Large);
+        c.True("纵向 739.99 用小档", FilmCardGeometry.ResolveTier(739.99, false) == FilmCardTier.Small);
+        c.True("纵向 740.01 用大档", FilmCardGeometry.ResolveTier(740.01, false) == FilmCardTier.Large);
         c.True("手机竖屏 402 宽用小档", FilmCardGeometry.ResolveTier(402, true) == FilmCardTier.Small);
         c.True("iPad 1024 宽横排用大档", FilmCardGeometry.ResolveTier(1024, true) == FilmCardTier.Large);
         c.True("iPad 768 竖排用大档", FilmCardGeometry.ResolveTier(768, false) == FilmCardTier.Large);
@@ -198,7 +202,7 @@ internal static class FilmCardGeometryChecks
         c.Section("小档列表几何");
         var verticalFrame = FilmCardGeometry.ItemFrame(FilmCardTier.Small, false, 0, 4, 80);
         c.True("小档竖排在 80 带宽内交叉轴居中",
-            Near(verticalFrame.X, 8) && Near(verticalFrame.Width, 64) && Near(verticalFrame.Height, 76),
+            Near(verticalFrame.X, 10) && Near(verticalFrame.Width, 60) && Near(verticalFrame.Height, 72),
             Rect(verticalFrame));
         c.True("小档竖排首项顶边为主轴内边距 6", Near(verticalFrame.Y, 6), verticalFrame.Y.ToString("0.##"));
 
@@ -207,21 +211,21 @@ internal static class FilmCardGeometryChecks
 
         var horizontalFrame = FilmCardGeometry.ItemFrame(FilmCardTier.Small, true, 0, 4, 92);
         c.True("小档横排在 92 带宽内交叉轴起点为 8",
-            Near(horizontalFrame.Y, 8) && Near(horizontalFrame.Height, 76), Rect(horizontalFrame));
+            Near(horizontalFrame.Y, 8) && Near(horizontalFrame.Height, 72), Rect(horizontalFrame));
         var centeredFrame = FilmCardGeometry.ItemFrame(FilmCardTier.Small, true, 0, 4, 400);
-        c.True("小档横排 4 项在 400 宽内整组居中",
-            Near(centeredFrame.X, (400 - 4 * 64) / 2), centeredFrame.X.ToString("0.##"));
+        c.True("小档横排 4 项在 400 宽内整组居中（含显式间距）",
+            Near(centeredFrame.X, (400 - (4 * 64 - 4)) / 2), centeredFrame.X.ToString("0.##"));
         var clampedFrame = FilmCardGeometry.ItemFrame(FilmCardTier.Small, true, 0, 6, 92);
         c.True("小档横排放不下时首项退回主轴内边距 6", Near(clampedFrame.X, 6),
             clampedFrame.X.ToString("0.##"));
 
-        var smallDoc = FilmCardGeometry.ContentSize(FilmCardTier.Small, true, 402, 92, 6);
+        var smallDoc = FilmCardGeometry.ContentSize(FilmCardTier.Small, true, 402, 88, 6);
         c.True("小档 6 项横排文档覆盖视口宽且高为带厚",
-            Near(smallDoc.Width, 402) && Near(smallDoc.Height, 92),
+            Near(smallDoc.Width, 402) && Near(smallDoc.Height, 88),
             $"{smallDoc.Width}×{smallDoc.Height}");
-        var longDoc = FilmCardGeometry.ContentSize(FilmCardTier.Small, true, 402, 92, 10);
-        c.True("小档 10 项横排文档长 10×64 + 12",
-            Near(longDoc.Width, 652), longDoc.Width.ToString("0.##"));
+        var longDoc = FilmCardGeometry.ContentSize(FilmCardTier.Small, true, 402, 88, 10);
+        c.True("小档 10 项横排文档长 10×64 − 间距 4 + 12",
+            Near(longDoc.Width, 648), longDoc.Width.ToString("0.##"));
 
         var (first, last) = FilmstripGeometry.VisibleRange(
             10, FilmCardGeometry.ItemStart(FilmCardTier.Small, true, longDoc.Width, 10),

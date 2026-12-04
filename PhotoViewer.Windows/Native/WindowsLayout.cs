@@ -15,7 +15,7 @@ internal static class WindowsLayout
 {
     // ===== 胶片条 =====
 
-    /// <summary>胶片条滚动区最小高度(FILM-04 带宽:卡片 144 + 顶 5 + 底 10)。</summary>
+    /// <summary>胶片条滚动区最小高度(FILM-04 带宽:卡片 138 + 顶 10 + 底 10 = 158)。</summary>
     public const double FilmstripMinHeight = DesignTokens.FilmBandHeight;
 
     /// <summary>胶片条列表左内边距。</summary>
@@ -30,13 +30,16 @@ internal static class WindowsLayout
     /// <summary>胶片条列表下内边距。</summary>
     public const double FilmstripPadBottom = FilmstripGeometry.BottomPadding;
 
-    /// <summary>卡片外框宽(内层占位面;外框步进见 <see cref="CardPitchHorizontal"/>)。</summary>
-    public const double CardWidth = DesignTokens.FilmCardSurfaceWidth;
+    /// <summary>卡片实际宽度(卡片外框即实际卡片;步进见 <see cref="CardPitchHorizontal"/>)。</summary>
+    public const double CardWidth = DesignTokens.FilmCardWidth;
 
-    /// <summary>卡片外框高(内层占位面;外框步进见 <see cref="CardPitchVertical"/>)。</summary>
-    public const double CardHeight = DesignTokens.FilmCardSurfaceHeight;
+    /// <summary>卡片实际高度(卡片外框即实际卡片;步进见 <see cref="CardPitchVertical"/>)。</summary>
+    public const double CardHeight = DesignTokens.FilmCardHeight;
 
-    /// <summary>卡片四周占位。</summary>
+    /// <summary>相邻卡片沿主轴的显式间距。</summary>
+    public const double CardSpacing = DesignTokens.FilmCardSpacing;
+
+    /// <summary>卡片内容面相对外框的内缩(外框即实际卡片时为 0)。</summary>
     public const double CardMargin = DesignTokens.FilmCardInset;
 
     /// <summary>卡片外框圆角。</summary>
@@ -72,11 +75,11 @@ internal static class WindowsLayout
     /// <summary>抖动徽标字号。</summary>
     public const double ShakeBadgeFontSize = DesignTokens.FilmCardBadgeFontSize;
 
-    /// <summary>横向卡片步进(外框 + 两侧占位;共享几何的卡片间距为 0)。</summary>
-    public const double CardPitchHorizontal = FilmstripGeometry.CardWidth;
+    /// <summary>横向卡片步进(卡片宽 90 + 显式间距 6)。</summary>
+    public const double CardPitchHorizontal = FilmstripGeometry.CardWidth + FilmstripGeometry.Spacing;
 
-    /// <summary>纵向卡片步进(外框 + 上下占位;共享几何的卡片间距为 0)。</summary>
-    public const double CardPitchVertical = FilmstripGeometry.CardHeight;
+    /// <summary>纵向卡片步进(卡片高 138 + 显式间距 6)。</summary>
+    public const double CardPitchVertical = FilmstripGeometry.CardHeight + FilmstripGeometry.Spacing;
 
     // ===== 评分来源浮窗 =====
 

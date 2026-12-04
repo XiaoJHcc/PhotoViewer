@@ -181,7 +181,7 @@ public static class PhoneScreenLayout
     /// <summary>横屏刘海侧列测量：卡片交叉轴内边距两侧同值，入口组宽为筛选 + 更多两段按钮。</summary>
     private static FilmSideMeasure FilmColumnRight(double leadingSafe, in PhoneLayoutInput input)
         => FilmSideGeometry.Measure(leadingSafe, input.FilmBand, input.FilmOuterPad, input.FilmOuterPad,
-            input.ButtonSize * 2);
+            input.ButtonSize * 2, input.RowInset);
 
     private static int CommandCount(in PhoneLayoutInput input)
         => Math.Clamp(input.CommandCount, 0, PhoneControlCommands.MaxCount);
@@ -195,7 +195,7 @@ public static class PhoneScreenLayout
 
     /// <summary>横屏控制区从窗口缘起算的宽度，含工具区内边距。</summary>
     public static double ControlStripWidth(in PhoneLayoutInput input)
-        => ToolRegionGeometry.ControlWidth(ControlContentWidth(input), input.AnalysisVisible);
+        => ControlContentWidth(input) + input.RowInset * (input.AnalysisVisible ? 1 : 2);
 
     private static PhoneLayout ComputePortrait(in PhoneLayoutInput input)
     {
@@ -300,7 +300,7 @@ public static class PhoneScreenLayout
         var control = input.ControlBand;
         double button = input.ButtonSize;
         double gap = ToolRegionGeometry.GroupSpacing;
-        double padding = FilmSideGeometry.Padding;
+        double padding = input.RowInset;
 
         // 刘海侧列的贴角距离统一取 safe/corner 带读数各加一份入口与停靠间距，首末卡与入口组共用。
         double leadTop = Math.Max(safe.Top, lead.Top) + padding;
@@ -334,9 +334,9 @@ public static class PhoneScreenLayout
         double controlEdge = input.Width - ControlStripWidth(input);
         if (input.ControlVisible)
         {
-            double axis = input.Width - ToolRegionGeometry.Padding - ControlContentWidth(input) / 2;
-            double columnTop = Math.Max(safe.Top, control.Top) + ToolRegionGeometry.Padding;
-            double columnBottom = input.Height - Math.Max(safe.Bottom, control.Bottom) - ToolRegionGeometry.Padding;
+            double axis = input.Width - padding - ControlContentWidth(input) / 2;
+            double columnTop = Math.Max(safe.Top, control.Top) + padding;
+            double columnBottom = input.Height - Math.Max(safe.Bottom, control.Bottom) - padding;
             double columnLength = Math.Max(0, columnBottom - columnTop);
             double commandSize = CommandSize(input);
             double commands = commandSize * CommandCount(input);
@@ -370,8 +370,8 @@ public static class PhoneScreenLayout
 
             if (exifHeight > 0)
             {
-                // 无衬底列按固有项宽居中，最大不超过按钮与两侧边距之和；开关不改变控制列宽。
-                double exifWidth = Math.Min(input.ExifWidth, ControlContentWidth(input) + ToolRegionGeometry.Padding * 2);
+                // 无衬底列与按钮同宽（44），开关不改变控制列宽。
+                double exifWidth = Math.Min(input.ExifWidth, ControlContentWidth(input));
                 exif = Rect(axis - exifWidth / 2, groupTop, exifWidth, exifHeight);
             }
 

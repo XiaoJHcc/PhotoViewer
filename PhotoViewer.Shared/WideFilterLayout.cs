@@ -8,7 +8,7 @@ public enum FilterControlMode
     /// <summary>顶栏三枚独立弹出按钮：排序 / 方向 / 星级+张数，高度 28，自然紧凑宽，彼此以组间距分隔。</summary>
     Segmented,
 
-    /// <summary>左栏固定形态（96×44 双行）或顶栏极端空间不足的回退（28 高单行胶囊）。</summary>
+    /// <summary>左栏固定形态（90×44 双行）或顶栏极端空间不足的回退（28 高单行胶囊）。</summary>
     Capsule,
 }
 
@@ -50,7 +50,7 @@ public static class WideFilterLayout
     /// <summary>按钮之间与相似聚类开关之间的间距（8）。</summary>
     public static double Gap => DesignTokens.ShellGlassGroupGap;
 
-    /// <summary>行布局的外边距（同时也是控件到内容区边缘的最小距离）。</summary>
+    /// <summary>行布局的顶部外边距（同时也是控件到内容区边缘的最小距离）。</summary>
     public static double Margin => MainScreenLayout.FilterMargin;
 
     /// <summary>
@@ -90,7 +90,7 @@ public static class WideFilterLayout
                 : (default, default, default);
             return new WideFilterFrames(
                 fits ? FilterControlMode.Segmented : FilterControlMode.Capsule,
-                control, sort, order, rating, toggle, RowHeight + Margin * 2);
+                control, sort, order, rating, toggle, RowHeight + Margin);
         }
 
         var columnControl = new LayoutRect((contentWidth - cardWidth) / 2, leadingInset, cardWidth, ColumnHeight);

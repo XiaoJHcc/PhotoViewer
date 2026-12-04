@@ -253,8 +253,8 @@ internal static class NativeSimilarityAcceptance
     }
 
     /// <summary>
-    /// SIM-07：行布局面板宽度必须含列表态右侧停靠区。两个相似项时列表容得下两张卡（2 × 96 + 列表内边距 8），
-    /// 收窄到 1 项时仍不小于单卡宽 96——未预留停靠区时列表会被动作区挤成几点的窄条。
+    /// SIM-07：行布局面板宽度必须含列表态右侧停靠区。两个相似项时列表容得下两张卡（2 × 90 + 列表内边距 8），
+    /// 收窄到 1 项时仍不小于单卡宽 90——未预留停靠区时列表会被动作区挤成几点的窄条。
     /// </summary>
     private static async Task VerifyRowListWidthsAsync(MainViewModel main, MacMainWindow window,
         SimilarityPanelViewModel similarity, List<string> checks)
@@ -280,7 +280,7 @@ internal static class NativeSimilarityAcceptance
             // 停靠区出现会改变共享 RowWidth 的预留宽，等主窗口合并后的布局提交完成再取实际列表宽。
             await Task.Delay(160);
             double twoItemList = ListWidth();
-            double twoItemExpected = 2 * FilmstripGeometry.CardWidth + SimilarityPanelGeometry.ListPadding;
+            double twoItemExpected = 2 * FilmstripGeometry.Step(true) + SimilarityPanelGeometry.ListPadding;
             if (Math.Abs(twoItemList - twoItemExpected) > 1.5)
                 throw new InvalidOperationException($"行布局 2 项时列表宽 {twoItemList:0.##} 不是卡片 + 内边距的 {twoItemExpected:0.##}（停靠区未计入面板宽度）");
             if (list.IndexPathsForVisibleItems.Count < 2)
@@ -292,7 +292,7 @@ internal static class NativeSimilarityAcceptance
             double oneItemList = ListWidth();
             if (oneItemList + .5 < FilmstripGeometry.CardWidth)
                 throw new InvalidOperationException($"行布局 1 项时列表宽 {oneItemList:0.##} 小于卡片宽 {FilmstripGeometry.CardWidth}（停靠区未计入面板宽度）");
-            double oneItemExpected = FilmstripGeometry.CardWidth + SimilarityPanelGeometry.ListPadding;
+            double oneItemExpected = FilmstripGeometry.Step(true) + SimilarityPanelGeometry.ListPadding;
             if (Math.Abs(oneItemList - oneItemExpected) > 1.5)
                 throw new InvalidOperationException($"行布局 1 项时列表宽 {oneItemList:0.##} 不是单卡 + 内边距的 {oneItemExpected:0.##}");
             checks.Add($"row width: 1 item list {oneItemList:0} and 2 items list {twoItemList:0} both fit their cards (dock width reserved, SIM-07)");

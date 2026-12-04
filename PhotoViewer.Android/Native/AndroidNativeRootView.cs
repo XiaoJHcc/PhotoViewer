@@ -757,11 +757,20 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         double controlMain = controlVisible
             ? MainScreenLayout.ControlBarMainLength(controlMeasure.Cross)
             : 0;
-        _analysisHost.SetVisible(analysisVisible);
         double tileSize = AnalysisPanelGeometry.TileSize(availableMain, Math.Max(1, _analysisPane.TileCount));
         double analysisSize = analysisVisible
             ? ToolRegionGeometry.AnalysisWidth(tileSize, controlVisible)
             : 0;
+        analysisSize = ToolRegionGeometry.FitAnalysis(analysisSize,
+            row ? heightDp - _insets.Top - _insets.Bottom : widthDp, fileMain, controlMain);
+        if (analysisVisible && controlVisible && analysisSize == 0)
+        {
+            _controlBar.SetJoinedToAnalysis(false);
+            controlMain = MainScreenLayout.ControlBarMainLength(_controlBar.MeasureDocument(row, availableMain).Cross);
+        }
+        analysisVisible = analysisSize > 0;
+        _analysisHost.SetVisible(analysisVisible);
+        _analysisPane.Visibility = analysisVisible ? ViewStates.Visible : ViewStates.Gone;
         _panes = AndroidMainScreenLayout.Compute(row, widthDp, heightDp, _insets, fileMain, controlMain, analysisSize,
             row ? null : filmSide.FilmstripX, row ? null : filmSide.Width - filmSide.FilmstripX);
 
@@ -776,7 +785,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         if (analysisVisible)
         {
             LayoutChild(_analysisPane, _panes.Analysis, density);
-            _analysisPane.Arrange(row, availableMain, row ? _insets.Left : _insets.Top);
+            _analysisPane.Arrange(row, availableMain, row ? _insets.Left : _insets.Top,
+                maxTileSize: analysisSize - ToolRegionGeometry.AnalysisWidth(0, controlVisible));
         }
         bool showsToolBackground = analysisVisible || controlVisible;
         LayoutChild(_controlBackground, showsToolBackground ? _panes.ControlBackground : default, density);
@@ -861,7 +871,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         var plain = new EdgeInsets(_insets.Left, _insets.Top, _insets.Right, _insets.Bottom);
         _notchOnLeft = ResolveNotchOnLeft(widthDp);
         var tier = FilmCardGeometry.ResolveTier(portrait ? widthDp : heightDp, portrait);
-        double filmBand = FilmCardGeometry.BandThickness(tier, portrait);
+        // 手机形态的卡片交叉轴两侧各留一份行内间距（8），两档同值：带厚 = 卡片交叉轴长度 + 2 × 8。
+        double phoneFilmPad = rowInset;
+        double filmBand = (portrait ? FilmCardGeometry.Height(tier) : FilmCardGeometry.Width(tier)) + phoneFilmPad * 2;
         var enabledExif = _main.ControlVM.EnabledExifItems;
         var (exifWidth, exifHeight) = portrait
             ? ExifBlockGeometry.Size(enabledExif.Count, horizontal: true)
@@ -884,7 +896,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             ShowNavigation: _main.Settings.ShowNavigationButtons,
             FilterWidth: button,
             FilmBand: filmBand,
-            FilmOuterPad: FilmCardGeometry.CrossLead(tier, portrait),
+            FilmOuterPad: phoneFilmPad,
             AnalysisCross: 0,
             ExifCount: enabledExif.Count,
             ExifWidth: exifWidth,
@@ -938,19 +950,19 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             // 控制列：下巴侧系统对称内缩不参与落位；控制内容列（44 宽）距下巴侧窗口缘恒为一份工具区内边距。
             control = new EdgeInsets(0,
                 Math.Max(plain.Top, AndroidWindowInsets.CornerInset(
-                    _notchOnLeft ? corners.TopRight : corners.TopLeft, ToolRegionGeometry.Padding, shape)),
+                    _notchOnLeft ? corners.TopRight : corners.TopLeft, rowInset, shape)),
                 0,
                 Math.Max(plain.Bottom, AndroidWindowInsets.CornerInset(
-                    _notchOnLeft ? corners.BottomRight : corners.BottomLeft, ToolRegionGeometry.Padding, shape)));
+                    _notchOnLeft ? corners.BottomRight : corners.BottomLeft, rowInset, shape)));
         }
 
         double analysisMain = portrait
             ? Math.Max(1, widthDp - plain.Left - plain.Right)
             : Math.Max(1, heightDp - plain.Top - plain.Bottom);
-        double tile = AnalysisPanelGeometry.TileSize(analysisMain, Math.Max(1, _analysisPane.TileCount));
+        double tile = AnalysisPanelGeometry.TileSize(analysisMain, Math.Max(1, _analysisPane.TileCount), rowInset);
         double analysisCross = portrait
             ? tile + 2 * rowInset
-            : ToolRegionGeometry.AnalysisWidth(tile, _main.IsControlViewVisible);
+            : ToolRegionGeometry.AnalysisWidth(tile, _main.IsControlViewVisible, rowInset);
         var input = Input(lead, control) with { AnalysisCross = analysisCross };
         _phoneSlotsInput = input;
         var slots = PhoneScreenLayout.Compute(in input);
@@ -983,8 +995,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             _filmstrip.SetTier(tier);
             var padding = slots.FilmstripPadding;
             _filmstrip.SetEdgePadding(
-                Math.Max(0, (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait)),
-                Math.Max(0, (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait)));
+                (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait),
+                (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait), rowInset);
             if (axisChanged) _filmstrip.ScrollToCurrent();
         }
 
@@ -994,8 +1006,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         if (analysisVisible)
         {
             LayoutChild(_analysisPane, slots.Analysis, density);
-            _analysisPane.Arrange(portrait, analysisMain, portrait ? plain.Left : plain.Top,
-                portrait ? rowInset : null);
+            double crossPadding = !portrait && !_notchOnLeft && _main.IsControlViewVisible
+                ? ToolRegionGeometry.Spacing : rowInset;
+            _analysisPane.Arrange(portrait, analysisMain, portrait ? plain.Left : plain.Top, crossPadding, mainPadding: rowInset);
         }
 
         // 筛选：竖屏圆按钮由筛选控件自绘，更多为独立按钮；横屏 88 合体两段都由筛选控件绘制。

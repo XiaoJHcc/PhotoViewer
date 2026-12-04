@@ -7,7 +7,7 @@ import { manualClock } from "../src/core/clock.js";
 
 test("令牌：基准值可读，缺失令牌立即抛错", () => {
     const t = createTokens();
-    assert.equal(t("film.card.width"), 96);
+    assert.equal(t("film.card.width"), 90);
     assert.equal(t("motion.film.scroll.duration"), 350);
     assert.throws(() => t("film.card.nope"), /缺少设计令牌/);
 });

@@ -616,7 +616,7 @@ internal sealed partial class WindowsMainWindow : Window
 
     /// <summary>
     /// 构建文件栏:筛选条 + 胶片条;AI 版另有相似聚类面板。子控件按 <see cref="LayoutShell"/> 算出的矩形绝对落位:
-    /// 行布局筛选条横跨整行、相似面板从胶片栏右端切出;列布局筛选条与胶片栏占 116 主列,相似面板接在主列右侧。
+    /// 行布局筛选条横跨整行、相似面板从胶片栏右端切出;列布局筛选条与胶片栏占 110 主列,相似面板接在主列右侧。
     /// 标准版不创建相似面板,不占位也不留空槽(EDITION-02)。栏背景由交换链内亚克力绘制,这里只铺透明命中底。
     /// </summary>
     private Grid BuildFilePane()
@@ -1248,10 +1248,20 @@ internal sealed partial class WindowsMainWindow : Window
                 ? ToolRegionGeometry.AnalysisWidth(
                     AnalysisPanelGeometry.TileSize(analysisMain, Math.Max(1, _analysis.TileCount)), joined)
                 : 0;
+            analysisCross = ToolRegionGeometry.FitAnalysis(analysisCross, row ? height - safe.Top - safe.Bottom : width, fileMain, controlMain);
+            if (joined && analysisCross == 0)
+            {
+                _controlBar.SetJoined(false);
+                _analysis.SetJoinedToControls(false);
+                document = _controlBar.MeasureDocument(row, analysisMain, false);
+                controlMain = MainScreenLayout.ControlBarMainLength(row ? document.Height : document.Width);
+            }
+            analysisVisible = analysisCross > 0;
+            _analysis.Visibility = analysisVisible ? Visibility.Visible : Visibility.Collapsed;
 
             var panes = ShellPaneLayout.Partition(row, width, height, safe, fileMain, controlMain, analysisCross);
 
-            // 文件栏:筛选条在内容区顶端,胶片带接在其下;列布局相似面板接在 116 主列右侧,行布局从胶片带右端切出。
+            // 文件栏:筛选条在内容区顶端,胶片带接在其下;列布局相似面板接在 110 主列右侧,行布局从胶片带右端切出。
             var content = panes.FileContent;
             double paneWidth = row ? content.Width : Math.Max(0, fileMain - MainScreenLayout.Divider - content.X);
             Place(_filePane, content.X, content.Y, paneWidth, content.Height);

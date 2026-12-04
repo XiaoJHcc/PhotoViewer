@@ -4,7 +4,7 @@ namespace CoreContractCheck;
 
 /// <summary>
 /// FILTER-07：桌面宽形态筛选控件的行布局 28 高三独立按钮 / 单行回退胶囊、整组居中、
-/// 列布局固定 96×44 双行单胶囊与相似聚类开关位置。
+/// 列布局固定 90×44 双行单胶囊与相似聚类开关位置。
 /// </summary>
 internal static class WideFilterLayoutChecks
 {
@@ -41,7 +41,7 @@ internal static class WideFilterLayoutChecks
             && Near(plain.Rating.X, 196) && Near(plain.Rating.Width, 136) && Near(plain.Rating.Height, 28),
             $"{Rect(plain.Sort)} {Rect(plain.Order)} {Rect(plain.Rating)}");
         c.True("行布局无开关时开关矩形为空", IsEmpty(plain.Toggle), Rect(plain.Toggle));
-        c.Equal("行布局主轴长度为 28 + 2×10", 48d, plain.MainLength);
+        c.Equal("行布局主轴长度为顶部 10 + 行高 28", 38d, plain.MainLength);
 
         var withToggle = WideFilterLayout.Compute(
             row: true, contentWidth: 1000, cardWidth: 96, leadingInset: 0,
@@ -54,7 +54,7 @@ internal static class WideFilterLayoutChecks
             Near(withToggle.Toggle.X, 628) && Near(withToggle.Toggle.Y, 10)
             && Near(withToggle.Toggle.Width, 84) && Near(withToggle.Toggle.Height, 28),
             Rect(withToggle.Toggle));
-        c.Equal("行布局含开关时主轴长度不变", 48d, withToggle.MainLength);
+        c.Equal("行布局含开关时主轴长度不变", 38d, withToggle.MainLength);
 
         var overflow = WideFilterLayout.Compute(
             row: true, contentWidth: 320, cardWidth: 96, leadingInset: 0,
@@ -84,14 +84,14 @@ internal static class WideFilterLayoutChecks
     private static void RunColumn(Checks c)
     {
         var capsule = WideFilterLayout.Compute(
-            row: false, contentWidth: 116, cardWidth: 96, leadingInset: 42,
-            sortWidth: 28, orderWidth: 28, ratingWidth: 28, capsuleWidth: 96,
+            row: false, contentWidth: 110, cardWidth: 90, leadingInset: 42,
+            sortWidth: 28, orderWidth: 28, ratingWidth: 28, capsuleWidth: 90,
             includeToggle: false, toggleWidth: 90);
         c.True("列布局即使三枚按钮自然宽放得下也固定为单胶囊", capsule.Mode == FilterControlMode.Capsule,
             capsule.Mode.ToString());
-        c.True("列布局控件居中于内容区并贴在让位之后、保持 96×44",
+        c.True("列布局控件居中于内容区并贴在让位之后、保持 90×44",
             Near(capsule.Control.X, 10) && Near(capsule.Control.Y, 42)
-            && Near(capsule.Control.Width, 96) && Near(capsule.Control.Height, 44),
+            && Near(capsule.Control.Width, 90) && Near(capsule.Control.Height, 44),
             Rect(capsule.Control));
         c.True("列布局单胶囊的三段矩形均为空",
             IsEmpty(capsule.Sort) && IsEmpty(capsule.Order) && IsEmpty(capsule.Rating),
@@ -100,22 +100,22 @@ internal static class WideFilterLayoutChecks
         c.Equal("列布局无开关时主轴长度为让位 + 44 + 外边距", 96d, capsule.MainLength);
 
         var withToggle = WideFilterLayout.Compute(
-            row: false, contentWidth: 116, cardWidth: 96, leadingInset: 42,
-            sortWidth: 90, orderWidth: 90, ratingWidth: 90, capsuleWidth: 96,
+            row: false, contentWidth: 110, cardWidth: 90, leadingInset: 42,
+            sortWidth: 90, orderWidth: 90, ratingWidth: 90, capsuleWidth: 90,
             includeToggle: true, toggleWidth: 90);
         c.True("列布局开关在单胶囊下方同宽且高 44",
             Near(withToggle.Toggle.X, 10) && Near(withToggle.Toggle.Y, 94)
-            && Near(withToggle.Toggle.Width, 96) && Near(withToggle.Toggle.Height, 44),
+            && Near(withToggle.Toggle.Width, 90) && Near(withToggle.Toggle.Height, 44),
             Rect(withToggle.Toggle));
         c.Equal("列布局含开关时主轴长度加上 8 + 44", 148d, withToggle.MainLength);
 
         var smallCard = WideFilterLayout.Compute(
-            row: false, contentWidth: 64, cardWidth: 64, leadingInset: 0,
-            sortWidth: 20, orderWidth: 20, ratingWidth: 20, capsuleWidth: 64,
-            includeToggle: false, toggleWidth: 64);
-        c.True("小档卡片列宽 64 时仍为同宽 44 高单胶囊",
+            row: false, contentWidth: 60, cardWidth: 60, leadingInset: 0,
+            sortWidth: 20, orderWidth: 20, ratingWidth: 20, capsuleWidth: 60,
+            includeToggle: false, toggleWidth: 60);
+        c.True("小档卡片列宽 60 时仍为同宽 44 高单胶囊",
             smallCard.Mode == FilterControlMode.Capsule
-            && Near(smallCard.Control.X, 0) && Near(smallCard.Control.Width, 64)
+            && Near(smallCard.Control.X, 0) && Near(smallCard.Control.Width, 60)
             && Near(smallCard.Control.Height, 44),
             $"{smallCard.Mode} {Rect(smallCard.Control)}");
     }

@@ -59,7 +59,7 @@
 ## FILTER-04 筛选结果计数与菜单条件张数 · 必须
 
 - **桌面星级入口计数**：桌面端（Windows / macOS / Web 宽形态）的星级筛选入口显示当前条件与结果张数 `N张`。条件文案在匹配快捷区预设时显示预设名（「全部」「一星以上」–「四星以上」），单个基础条件时显示条件名，其余多选组合显示「多选」。计数不是独立入口，整个入口仍打开原筛选菜单。
-  - **左栏单胶囊**：保留 `96×44` 胶囊尺寸，内容采用双行左对齐布局——上行显示当前条件（字号 `dropdown.fontSize` 13、主文字色、单行尾部省略截断），下行显示 `N张`（字号 `filter.count.fontSize` 12、次级文字色、不截断），两行间距取 `filter.capsule.lineGap`（1）并在胶囊内垂直居中；左内边距取 `dropdown.paddingLeft`（12），右侧为下拉箭头保留 `dropdown.chevron.rightInset + dropdown.chevron.size + filter.capsule.chevronGap`（10 + 9 + 7 = 26pt，FILTER-08）。
+  - **左栏单胶囊**：保留 `90×44` 胶囊尺寸，内容采用双行左对齐布局——上行显示当前条件（字号 `dropdown.fontSize` 13、主文字色、单行尾部省略截断），下行显示 `N张`（字号 `filter.count.fontSize` 12、次级文字色、不截断），两行间距取 `filter.capsule.lineGap`（1）并在胶囊内垂直居中；左内边距取 `dropdown.paddingLeft`（12），右侧为下拉箭头保留 `dropdown.chevron.rightInset + dropdown.chevron.size + filter.capsule.chevronGap`（10 + 9 + 7 = 26pt，FILTER-08）。
   - **顶栏星级弹出按钮（及顶栏窄宽回退单胶囊）**：高度 `filter.row.height`（28），采用单行左右布局——左侧显示当前条件、右侧显示 `N张` 与下拉箭头，条件与张数之间至少留 `filter.count.spacing`（8），条件过长时截断条件、不隐藏或截断张数。
   - 文本固定为 `N张`，不加「共」、千分位或空格；`N=0` 也照常显示。业务计数取当前列表的卡片数（同名组或改星暂留项各算一张），不因排序或相似聚类面板显隐而变化；筛选、文件夹重载/增删、显式刷新、评分写回及影响列表成员的设置变化后，计数与列表在同一次刷新提交。
   - 计数变化不移动左栏按钮及相似聚类开关；顶栏星级按钮按条件与计数自然宽度自适应，不牵动排序与方向按钮宽度。读屏名称包含完整条件与当前张数。
@@ -95,11 +95,11 @@
 
 令牌：`filter.margin`（10）、`filter.row.height`（28）、`shell.filter.leadingInset`（42，仅桌面列布局）。
 
-- 移动端宽形态的筛选/更多合体与大档卡片外框同宽（96）、高 `shell.glass.button.size`（44），两段各 48，行、列布局共用这一尺寸；两段以筛选图标 `filter.entry` 与更多图标 `filter.more` 表达（平台系统图标集按 platforms.md 登记）。移动端宽形态 AI 版的相似聚类开关归入「更多」菜单，不在筛选条占独立槽位。
-- 列布局：移动端的合体与胶片卡片外框落在同一条内容末端锚点（SHELL-01、FILM-07），无遮挡时列宽仍为 116。桌面端（Windows / macOS / Web 宽形态）固定使用单一筛选胶囊，总宽等于胶片栏卡片列宽（96）、高 `shell.glass.button.size`（44）并水平居中，内排双行条件/张数与右侧下拉箭头（FILTER-04、FILTER-08）；桌面 AI 版开关在其下方隔 `shell.glass.group.gap`（8）、同宽同高。首控件顶部让位桌面端取 `shell.filter.leadingInset`（42 = 标题栏高 32 + `filter.margin` 10），避开盖住文件栏的标题栏与交通灯；移动端列布局取该列自身位置的顶部遮挡（iPad 窗口控件带、Android 系统栏）加一份 `filter.margin`。
+- 移动端宽形态的筛选/更多合体与大档卡片外框同宽（90）、高 `shell.glass.button.size`（44），两段各 45，行、列布局共用这一尺寸；两段以筛选图标 `filter.entry` 与更多图标 `filter.more` 表达（平台系统图标集按 platforms.md 登记）。移动端宽形态 AI 版的相似聚类开关归入「更多」菜单，不在筛选条占独立槽位。
+- 列布局：移动端的合体与胶片卡片外框落在同一条内容末端锚点（SHELL-01、FILM-07），无遮挡时列宽为 110。桌面端（Windows / macOS / Web 宽形态）固定使用单一筛选胶囊，总宽等于胶片栏卡片列宽（90）、高 `shell.glass.button.size`（44）并水平居中，内排双行条件/张数与右侧下拉箭头（FILTER-04、FILTER-08）；桌面 AI 版开关在其下方隔 `shell.glass.group.gap`（8）、同宽同高。首控件顶部让位桌面端取 `shell.filter.leadingInset`（42 = 标题栏高 32 + `filter.margin` 10），避开盖住文件栏的标题栏与交通灯；移动端列布局取该列自身位置的顶部遮挡（iPad 窗口控件带、Android 系统栏）加一份 `filter.margin`。
 - 行布局：
   - **移动端宽形态**：胶片栏上方不设独立筛选条空间（文件栏主轴高度仅为胶片带高 `film.band.height` + 分隔线）；iPad 窗口化左上角系统交通灯直接叠在胶片栏上不避让。「筛选 / 更多」合体直接浮叠在主胶片列表的右上角（距主列表顶边与右缘各 `filter.margin` 10，展开右侧相似聚类面板时仍留在主列表右上角、不遮挡相似面板）；主胶片列表尾端附加滚动留白，使末张卡片可完整滚出合体遮挡范围。
-  - **桌面端**：使用三枚独立胶囊弹出按钮（排序 / 方向 / 星级+张数），高度统一取 `filter.row.height`（28），各按自然宽度紧凑排布、按钮间留 `shell.glass.group.gap`（8），均带下拉箭头（FILTER-08）；排序与方向按钮按当前候选集最长文案冻结宽度（最小 68pt），切换选项只换文案、不改按钮宽；AI 版相似聚类开关同高（28）、隔同一间距紧随；整组在安全内容区内水平居中，筛选条主轴高 = `filter.row.height` + 2 × `filter.margin`（48）。整组自然宽度超出安全内容区时改用单行 28 高单一胶囊（条件 + 张数 + 下拉箭头，宽度按内容自适应）。
+  - **桌面端**：使用三枚独立胶囊弹出按钮（排序 / 方向 / 星级+张数），高度统一取 `filter.row.height`（28），各按自然宽度紧凑排布、按钮间留 `shell.glass.group.gap`（8），均带下拉箭头（FILTER-08）；排序与方向按钮按当前候选集最长文案冻结宽度（最小 68pt），切换选项只换文案、不改按钮宽；AI 版相似聚类开关同高（28）、隔同一间距紧随；整组在安全内容区内水平居中，筛选条主轴高 = `filter.row.height` + `filter.margin`（38），至下一排卡片可见顶缘的 10 点由胶片带顶距提供。整组自然宽度超出安全内容区时改用单行 28 高单一胶囊（条件 + 张数 + 下拉箭头，宽度按内容自适应）。
 - Android 的筛选控件使用主屏玻璃按钮配方（TOOLBAR-10），材质版本分级见 [platforms.md](../platforms.md#filter)（FILTER-07@android）。玻璃不改变入口宽度、分段、命中区与滚动宿主。
 - 手机形态无相似聚类开关（EDITION-02）。筛选入口竖屏为圆按钮，横屏为筛选/更多 88 合体，关闭胶片栏也不拆分（SHELL-09）；入口边长 `shell.glass.button.size`。
 - 组内不换行、不压缩按钮宽。

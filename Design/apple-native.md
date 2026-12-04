@@ -42,10 +42,10 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 
 ### 2.2 桌面筛选下拉（macOS `NSPopUpButton`）
 
-- **控件选型**：macOS 顶栏三枚独立 28pt `NSPopUpButton`（`PullsDown = true`，白染玻璃胶囊）；列布局为 96×44 双行单胶囊；顶栏极端窄宽回退为 28pt 单行胶囊。
+- **控件选型**：macOS 顶栏三枚独立 28pt `NSPopUpButton`（`PullsDown = true`，白染玻璃胶囊）；列布局为 90×44 双行单胶囊；顶栏极端窄宽回退为 28pt 单行胶囊。
 - **宽度冻结**：排序与方向按钮按当前候选集最长文案冻结宽度，最小 68pt；切换选项只换文案，不改变按钮宽，避免入口横向抖动。星级按钮按条件与张数自然宽。
 - **下拉尖角**：右侧垂直居中，尖角恒右对齐于 `dropdown.chevron.rightInset`（10pt），字号 `dropdown.chevron.size`（9pt；Fluent 9pt 实测墨迹 7.2×3.9pt，对齐 macOS 26/27 `NSPopUpButton` 实测 7.0–7.5×4.0–4.5pt），与左侧文字/张数区间距 `filter.capsule.chevronGap`（7pt），色 `color.dropdown.chevron`；总右预留 7 + 9 + 10 = 26pt，精确对齐 macOS `FilterButtonArrowSpace` 26pt。
-- **同一几何贯穿三处入口**：左栏 96×44 双行单胶囊、顶栏 28pt 三枚独立胶囊、顶栏窄宽回退单行胶囊，均使用同一尖角尺寸与右内缩，不因入口形态改变。
+- **同一几何贯穿三处入口**：左栏 90×44 双行单胶囊、顶栏 28pt 三枚独立胶囊、顶栏窄宽回退单行胶囊，均使用同一尖角尺寸与右内缩，不因入口形态改变。
 - 排序/方向按钮宽度冻结后，菜单展开、条件切换与条件张数变化只改文案，不推动相邻按钮与相似聚类开关。
 
 ### 2.3 强调蓝玻璃激活态
@@ -62,7 +62,7 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 
 - **适用**：手机/iPad 筛选 + 更多合体、上一张/下一张合体、手机可选命令合体。
 - **外框一层**承载玻璃底材与最上层方向性描边，段间不画分隔线。
-- **段内状态层**：每段悬停、按下、展开态（以及合体筛选激活态）按 `shell.glass.state.inset`（4pt）**同心内缩并取全圆角**：44×44 段形成 36×36 正圆，48×44 段形成 40×36 胶囊，对齐 iOS `PointerRect.Inset(4,4)`。状态填充取 `color.menu.item.hover` / `.pressed`；激活段取系统蓝玻璃填充，不改变外框描边层。
+- **段内状态层**：每段悬停、按下、展开态（以及合体筛选激活态）按 `shell.glass.state.inset`（4pt）**同心内缩并取全圆角**：44×44 段形成 36×36 正圆，48×44 段形成 37×36 胶囊，对齐 iOS `PointerRect.Inset(4,4)`。状态填充取 `color.menu.item.hover` / `.pressed`；激活段取系统蓝玻璃填充，不改变外框描边层。
 - 合体整体尺寸不因单段状态改变；段间命中区不重叠、不缩小。
 
 ### 2.5 评分槽位与胶片卡片
@@ -120,9 +120,9 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 |---|---|---|---|
 | **栏位底材与分隔线** | 分区几何、显隐规则、工具区合并条件与 1pt 唯一外边界线（SHELL-01/12）；栏底色 `color.bar.overlay` × `shell.bar.overlay.opacity`、模糊 `shell.bar.blur.radius`（30） | macOS `NSView.backgroundFilters` 窗口内高斯模糊 + 深灰色层；iOS `SystemMaterialDark` 深色模糊（栏底不含外描边） | Web 用 CSS `backdrop-filter: blur(30px)` + 半透深灰色层（无描边）；不做系统 vibrancy 采样曲线 |
 | **窗口标题栏与交通灯** | 悬停热区（50）、标题栏高（32）、行窄宽常驻回退、列布局顶部让位 `shell.filter.leadingInset`（42）（SHELL-02） | macOS `NSWindow` 全尺寸内容视图、`NSVisualEffectView(Titlebar)` 材质、系统交通灯位置与双击偏好 | Web 无窗口装饰/标题栏/交通灯/双击；仅 `platform=mac` 复现交通灯让位几何 |
-| **桌面顶栏筛选与左栏双行胶囊** | 行布局三枚独立 28pt 胶囊（排序/方向/星级+张数）、窄宽 28pt 单行回退、列布局 96×44 双行胶囊；排序/方向按候选集最长文案冻结宽（最小 68pt）；下拉尖角 `dropdown.chevron.size`（9）、`dropdown.chevron.rightInset`（10）、`filter.capsule.chevronGap`（7），总右预留 26pt 且恒右对齐；菜单结构（快捷区 + 分隔线 + 多选区）与条件张数（FILTER-01/03/04/07/08） | macOS `MacGlassEffectView`（白染全胶囊，圆角 14 / 22）+ `NSPopUpButton` 下拉箭头与展开高亮；整枚独立胶囊响应悬停、按下与菜单展开态 | Web 用简化玻璃胶囊 + `common.chevronDown` 箭头 + DOM 玻璃菜单；不做玻璃高光/折射/按压形变/相邻融合 |
+| **桌面顶栏筛选与左栏双行胶囊** | 行布局三枚独立 28pt 胶囊（排序/方向/星级+张数）、窄宽 28pt 单行回退、列布局 90×44 双行胶囊；排序/方向按候选集最长文案冻结宽（最小 68pt）；下拉尖角 `dropdown.chevron.size`（9）、`dropdown.chevron.rightInset`（10）、`filter.capsule.chevronGap`（7），总右预留 26pt 且恒右对齐；菜单结构（快捷区 + 分隔线 + 多选区）与条件张数（FILTER-01/03/04/07/08） | macOS `MacGlassEffectView`（白染全胶囊，圆角 14 / 22）+ `NSPopUpButton` 下拉箭头与展开高亮；整枚独立胶囊响应悬停、按下与菜单展开态 | Web 用简化玻璃胶囊 + `common.chevronDown` 箭头 + DOM 玻璃菜单；不做玻璃高光/折射/按压形变/相邻融合 |
 | **手机 / 极小布局筛选与更多入口** | 竖屏顶行左右两枚 44×44 圆按钮（筛选/更多）；横屏刘海侧 88×44 合体胶囊；仅用图标表达（SHELL-08/09、FILTER-07） | iOS 26/27 `UIGlassEffect` 胶囊；有激活星级筛选时筛选入口呈系统强调色玻璃态（fill + ring）+ 对应筛选图标；合体分段高亮按 4pt 同心内缩为圆/胶囊（`PointerRect.Inset(4,4)`） | Web 极小布局（`<600` 或 `layout=phone`）完整切换为 iOS 形态与强调态；不做折射与触摸放大弹跳 |
-| **AI 相似聚类开关** | 仅桌面 AI 版；行布局高 28、内边距 `filter.toggle.paddingX`（10）、列布局 96×44，位于筛选组末位隔 `shell.glass.group.gap`（8），字号 `filter.toggle.fontSize`（12）（FILTER-06） | macOS `MacGlassEffectView` + `NSButton(PushOnPushOff, Capsule)`：未勾选为白染玻璃胶囊 + 清晰主文字；勾选后为**半透明系统蓝强调玻璃**（透出后方模糊画面）+ 系统蓝亮描边 + 纯白文字；悬停与按下平滑叠态 | Web 同步半透系统蓝玻璃激活态、亮描边与悬停/按下反馈；不做折射与按压弹跳 |
+| **AI 相似聚类开关** | 仅桌面 AI 版；行布局高 28、内边距 `filter.toggle.paddingX`（10）、列布局 90×44，位于筛选组末位隔 `shell.glass.group.gap`（8），字号 `filter.toggle.fontSize`（12）（FILTER-06） | macOS `MacGlassEffectView` + `NSButton(PushOnPushOff, Capsule)`：未勾选为白染玻璃胶囊 + 清晰主文字；勾选后为**半透明系统蓝强调玻璃**（透出后方模糊画面）+ 系统蓝亮描边 + 纯白文字；悬停与按下平滑叠态 | Web 同步半透系统蓝玻璃激活态、亮描边与悬停/按下反馈；不做折射与按压弹跳 |
 | **控制栏命令圆按钮与手机合体** | 44×44 方形命中、间距 8、字形 18（评分快捷星叠 9pt 数字）；手机可选命令 0–3 段合体、上下张 2 段合体（TOOLBAR-04、SHELL-08/09） | macOS `MacGlassEffectView` + `ToolbarButton(Circle, ShowsBorderOnlyWhileMouseInside)`：悬停与按下整圆高亮且方向性描边不变；iOS 手机合体段按 4pt 内缩圆/胶囊高亮；禁用保持胶囊底材、仅内容降透明；可见焦点环 | Web 独立圆按钮整圆悬停/按下（保留方向性描边，只叠状态层），合体分段 4pt 内缩圆角/圆高亮；不做按压放大/玻璃融合 |
 | **控制栏评分控件与星级弹窗** | 展开态 6×36 槽 + 两端 4pt = 224×44 胶囊（横 0→5 / 竖 5→0），字形 16/12；冲突 0 号换红三角；手机可用主轴 <224 切紧凑态（5 星或三角+5 星均匀叠压，最短 64）并朝主图内侧弹出纯星级玻璃胶囊（RATING-07、TOOLBAR-03） | macOS 展开态每槽 `ToolbarButton(Circle)` 悬停/按下画 36×36 内切正圆；iOS 紧凑态星簇上层压暗下层叠压，点击/拖动打开纯星级大胶囊（槽 28–44、星 24 / 叉 18，圆形 hover，点外关闭并透传） | Web 宽形态恒展开态、手机形态完整实现紧凑星簇与纯星级胶囊弹窗（含点击与拖拽选星）；不做按压放大、触感与入场弹簧 |
 | **EXIF 摘要块** | 横排项 52×44（块内边距 6、项距 2、圆角 12），标签 10pt 次级色 + 值 12pt 加粗主色；竖排取无衬底透明变体（宽 52、项高 36、内边距 0）；整块点击进 EXIF 详情，桌面悬停出 `标签 · 值`（TOOLBAR-05/06） | macOS `NSBoxPrimary` / iOS `SystemThinMaterialDark`（宽行）与 `SystemMaterialDark`（手机竖屏）：**安静的深色半透明磨砂圆角块 + 极细中性发丝边**，**无**交互玻璃按钮的亮描边；竖排完全透明无衬底 | Web 用 `.pv-frosted` 安静磨砂面（模糊 + 深色半透 + 8% 白中性细边），与交互玻璃按钮形成清晰层级；无额外取舍 |

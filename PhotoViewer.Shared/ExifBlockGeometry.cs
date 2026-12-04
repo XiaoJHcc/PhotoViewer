@@ -4,13 +4,17 @@ namespace PhotoViewer.Shared;
 
 /// <summary>
 /// EXIF 块的平台中立几何（TOOLBAR-05）：一个深色圆角块内的项目尺寸、内边距、整块尺寸与逐项矩形。
-/// 横排时块高取玻璃按钮边长、项目沿水平方向排布；竖排时块宽为项目宽加两侧内边距、项目沿竖直方向排布。
-/// 无衬底变体（手机横屏直接放在控制栏背景上）去掉块内边距，只剩项目与项距。宿主只负责把逐项矩形落到原生文本控件上。
+/// 横排时块高取玻璃按钮边长、项目沿水平方向排布；竖排时列宽与玻璃按钮同宽、项目沿竖直方向排布。
+/// 无衬底变体（宽形态列布局与手机横屏直接放在控制栏背景上）去掉块内边距，只剩项目与项距。
+/// 宿主只负责把逐项矩形落到原生文本控件上。
 /// </summary>
 public static class ExifBlockGeometry
 {
-    /// <summary>每项宽（标签在上、数值在下，居中尾部截断）。</summary>
+    /// <summary>横排每项宽（标签在上、数值在下，居中尾部截断）。</summary>
     public static double ItemWidth => DesignTokens.ToolbarExifItemWidth;
+
+    /// <summary>竖排列宽（44 点，与玻璃按钮同宽）：宽形态列布局与手机横屏的 EXIF 列和星级、命令同轴。</summary>
+    public static double ColumnWidth => DesignTokens.ShellGlassButtonSize;
 
     /// <summary>竖排时每项高。</summary>
     public static double ItemHeight => DesignTokens.ToolbarExifItemHeight;
@@ -28,22 +32,25 @@ public static class ExifBlockGeometry
     public static double CornerRadius => DesignTokens.ToolbarExifCornerRadius;
 
     /// <summary>
-    /// 整块的固有尺寸：横排为「两侧内边距 + n 项宽 + (n−1) 项距 × 厚度」，竖排为「项宽 + 两侧内边距 ×
-    /// 两侧内边距 + n 项高 + (n−1) 项距」；无衬底变体内边距为 0；无项时为零。
+    /// 整块的固有尺寸：横排为「两侧内边距 + n 项宽 + (n−1) 项距」× 厚度；竖排为「列宽 + 两侧内边距」×
+    /// 「两侧内边距 + n 项高 + (n−1) 项距」，列宽与玻璃按钮同宽。无衬底变体内边距为 0；无项时为零。
     /// </summary>
     /// <param name="count">EXIF 项数。</param>
     /// <param name="horizontal">项目是否横排。</param>
-    /// <param name="bare">是否为无衬底变体（直接放在栏背景上，手机横屏控制栏）。</param>
+    /// <param name="bare">是否为无衬底变体（直接放在栏背景上，宽形态列布局与手机横屏控制栏）。</param>
     /// <returns>整块宽高。</returns>
     public static (double Width, double Height) Size(int count, bool horizontal, bool bare = false)
     {
         int items = Math.Max(0, count);
         if (items == 0) return (0, 0);
         double padding = PaddingOf(bare);
-        double run = items * (horizontal ? ItemWidth : ItemHeight) + (items - 1) * ItemSpacing;
-        return horizontal
-            ? (padding * 2 + run, Thickness)
-            : (ItemWidth + padding * 2, padding * 2 + run);
+        if (horizontal)
+        {
+            double run = items * ItemWidth + (items - 1) * ItemSpacing;
+            return (padding * 2 + run, Thickness);
+        }
+        double column = items * ItemHeight + (items - 1) * ItemSpacing;
+        return (ColumnWidth + padding * 2, padding * 2 + column);
     }
 
     /// <summary>
@@ -69,7 +76,7 @@ public static class ExifBlockGeometry
         double start = padding + index * (main + ItemSpacing);
         return horizontal
             ? new LayoutRect(start, 0, main, Thickness)
-            : new LayoutRect(padding, start, ItemWidth, main);
+            : new LayoutRect(padding, start, ColumnWidth, main);
     }
 
     private static double PaddingOf(bool bare) => bare ? 0 : Padding;

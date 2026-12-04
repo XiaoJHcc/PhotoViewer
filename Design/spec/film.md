@@ -27,7 +27,7 @@
 ## FILM-02 定位几何与动效 · 必须
 
 - 沿列表主轴把当前卡片中心移到视口中心；横向列表只改 X，纵向只改 Y。不得只做"确保可见"。
-- 内容长度 = 前导内边距 + 卡片数 × 卡片长度 + 尾随内边距（`film.list.pad*`）。内容短于视口时：横向列表整段在视口内居中（`film.list.padLeft` 为首项起点下限），纵向列表自顶边起排。
+- 内容长度 = 前导内边距 + 卡片数 × 卡片长度 + 相邻卡片间距之和 + 尾随内边距（`film.list.pad*`）。内容短于视口时：横向列表整段在视口内居中（`film.list.padLeft` 为首项起点下限），纵向列表自顶边起排。
 - 目标偏移 = `卡片起点 + (卡片长度 − 视口长度) / 2`，夹到 `[0, max(0, 内容长度 − 视口长度)]`。首尾允许不居中；短列表不制造空白强行居中。
 - 动画时长 `motion.film.scroll.duration`，缓动 `motion.film.scroll.easing`（三次缓出 `1 − (1 − t)³`）；距离小于 1 逻辑点不播放。
 - 主图立即切换，不被动画阻塞。
@@ -58,20 +58,20 @@
 | 小档 | 缩略图、星级数字、文件名、圆形抖动点 |
 
 - 宽形态固定使用大档，不因窗口缩小或打开相似面板而降为小档（相似面板也只有大档）。手机形态按胶片栏主轴可用长度选档：扣掉大档主轴两端内边距后放得下至少 5 张大档卡片就用大档，否则用小档；可见张数按胶片栏整条主轴长度 ÷ 卡片步长计（胶片栏贯穿屏幕，卡片可滚到按钮下方），两档都必须保证不少于 5 张。
-- 小档的胶片栏带厚 = 卡片交叉轴长度 + 2 × `film.list.small.padCross`，主轴两端内边距 `film.list.small.padMain`；大档沿用 `film.list.pad*` 与 `film.band.height`。
+- 宽形态胶片带取卡片交叉轴加两侧各 10 点，手机形态两档加两侧各 8 点。手机主轴两端按 FILM-07 的停靠线留白。
 - 卡片内含方形照片区，照片按原比例适应留边、不拉伸，方形不随控件原生化变形。
 
-大档内部节点坐标相对内层占位面（`film.card.surface.*`，在外框内缩 `film.card.inset`）：
+卡片按可见底板尺寸排布。大档 90×138 点、卡间距 6 点，小档 60×72 点、卡间距 4 点。首末卡片到栏缘及相邻控件的距离均从底板边缘量起。大档内部节点坐标相对底板：
 
 | 节点 | 位置与尺寸 |
 |---|---|
 | 照片区 | 左上 `film.card.thumb.inset`（5），边长 `film.thumb.size`（80） |
 | 文件名 | 水平居中、宽 `film.card.name.width`（86），y = `film.card.name.y`（89），行高 `film.card.name.height`（12） |
 | 第二行 | 水平居中、宽 `film.card.secondLine.width`（80），y = `film.card.secondLine.y`（103），行高 `film.card.secondLine.height`（11） |
-| 星级行 | y = `film.card.star.y`（116），六个 `film.card.star.size`（14）见方按钮无间距、在内层宽内居中 |
+| 星级行 | y = `film.card.star.y`（116），六个 `film.card.star.size`（14）见方按钮无间距、在底板内居中 |
 | 抖动徽标 | 照片区右下角内缩 `film.card.badge.inset`（2），边长 `film.card.badge.size`（16） |
 
-小档内部节点相对占位面（在外框内缩 `film.card.small.inset`）：照片区左上 `film.card.small.thumb.inset`、边长 `film.card.small.thumb.size`；文件名 y = `film.card.small.name.y`、行高 `film.card.small.name.height`、字号 `film.card.small.name.fontSize` 半粗；星级角标贴照片区右下角，高 `film.card.small.badge.height`、字号 `film.card.small.badge.fontSize`、胶囊底衬 `color.film.card.smallBadge.background`（金色实心星 + 白色数字，0 星不显示，冲突时前加警示三角）；抖动点直径 `film.card.small.shakeDot.size`，贴照片区右上角内缩 `film.card.small.shakeDot.inset`。
+小档内部节点相对底板：照片区左上 `film.card.small.thumb.inset`、边长 `film.card.small.thumb.size`；文件名 y = `film.card.small.name.y`、行高 `film.card.small.name.height`、字号 `film.card.small.name.fontSize` 半粗；星级角标贴照片区右下角，高 `film.card.small.badge.height`、字号 `film.card.small.badge.fontSize`、胶囊底衬 `color.film.card.smallBadge.background`（金色实心星 + 白色数字，0 星不显示，冲突时前加警示三角）；抖动点直径 `film.card.small.shakeDot.size`，贴照片区右上角内缩 `film.card.small.shakeDot.inset`。
 
 | 元素 | 规则 |
 |---|---|
@@ -101,7 +101,7 @@
 
 - 手机形态的胶片栏沿主轴贯穿到窗口边缘（竖屏左右、横屏上下），主轴方向不设裁切框；横屏列表全高下穿系统滚动边缘，入口合体与上下张作为滚动边缘元素盖在列表上。
 - 手机横屏（刘海侧列）：胶片条靠主图侧收进列尾，卡片外框、筛选/更多合体与可见的上下张共用同一条内容末端锚点（SHELL-09）。每档保留自身交叉轴内边距，靠刘海一侧的卡片内边距让进安全区；列表在刘海所在中段独立避让，不把刘海宽度从整条列表或顶部入口扣除。
-- 首末张卡片靠内容留白停靠：竖屏两端各留一份 `shell.phone.rowInset`；横屏首卡停在入口合体末端后一份 `filter.margin`，末卡停在上下张上缘前同一份间距（无上下张时距底边同样一份）。卡片本身不内缩。
+- 首末张卡片靠内容留白停靠：竖屏两端各留一份 `shell.phone.rowInset`；横屏首卡停在入口合体末端后一份 `shell.phone.rowInset`，末卡停在上下张上缘前同一份间距（无上下张时距底边同样一份）。卡片本身不内缩。
 - 横屏胶片栏从入口合体下方滚过，边缘模糊按 SHELL-12 用系统滚动边缘效果；胶片栏关闭时列表与刘海侧背景隐藏，入口合体保持原位裸浮，主图避让仍到同一列缘。
 - 短列表不滚动，卡片按停靠线自起点排列。
 - iPad 宽形态左右布局同样纵贯窗口上下缘，筛选/更多与相似聚类开关浮在列表上方；左列靠主图侧对齐，卡片外框与筛选组共用内容末端锚点。首张通过内容留白停在按钮之外，滚动时可从按钮下方经过，原生滚动边缘效果负责遮罩，不按按钮下缘裁切列表；关闭文件栏时筛选控件与列表一起隐藏。

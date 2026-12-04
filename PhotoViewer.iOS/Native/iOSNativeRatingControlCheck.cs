@@ -2524,7 +2524,7 @@ internal static class iOSNativeRatingControlCheck
         }
 
         /// <summary>
-        /// 宽形态列布局的同轴规则（TOOLBAR-05）：EXIF 使用自身固有项宽且不超过 64，星级与命令为 44；
+        /// 宽形态列布局的同轴规则（TOOLBAR-05）：无衬底 EXIF 列宽 44，星级与命令同为 44；
         /// 单列文档时三者中轴一致（多列是整组换列后的合法结果，只核对各自宽度）。
         /// </summary>
         /// <param name="context">报告范围名。</param>

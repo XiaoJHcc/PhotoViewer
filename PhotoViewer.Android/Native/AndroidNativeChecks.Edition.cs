@@ -89,7 +89,7 @@ internal static partial class AndroidNativeChecks
 #endif
     }
 
-    /// <summary>EDITION-02：筛选入口按版本构成；两版都只有「筛选 / 更多」96×44 合体，AI 版相似聚类收在「更多」菜单。</summary>
+    /// <summary>EDITION-02：筛选入口按版本构成；两版都只有「筛选 / 更多」90×44 合体，AI 版相似聚类收在「更多」菜单。</summary>
     private static async Task VerifyEditionFilterBarAsync(AndroidNativeRootView root, MainViewModel main)
     {
         var bar = root.FilterBar;

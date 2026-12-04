@@ -12,10 +12,11 @@ internal static class ExifBlockGeometryChecks
     public static void Run(Checks c)
     {
         c.Section("EXIF 块尺寸与逐项矩形");
-        c.True("EXIF 项 52 宽 / 36 高 / 2 间距 / 6 内边距",
-            Near(ExifBlockGeometry.ItemWidth, 52) && Near(ExifBlockGeometry.ItemHeight, 36)
+        c.True("EXIF 横排项 52 宽、竖排列宽 44、项高 36、间距 2、内边距 6",
+            Near(ExifBlockGeometry.ItemWidth, 52) && Near(ExifBlockGeometry.ColumnWidth, 44)
+            && Near(ExifBlockGeometry.ItemHeight, 36)
             && Near(ExifBlockGeometry.ItemSpacing, 2) && Near(ExifBlockGeometry.Padding, 6),
-            $"{ExifBlockGeometry.ItemWidth}×{ExifBlockGeometry.ItemHeight}，"
+            $"{ExifBlockGeometry.ItemWidth}/{ExifBlockGeometry.ColumnWidth}×{ExifBlockGeometry.ItemHeight}，"
             + $"间距 {ExifBlockGeometry.ItemSpacing}，内边距 {ExifBlockGeometry.Padding}");
         c.Equal("EXIF 块交叉轴取玻璃按钮边长 44", 44d, ExifBlockGeometry.Thickness);
         c.Equal("EXIF 块圆角 12", 12d, ExifBlockGeometry.CornerRadius);
@@ -36,14 +37,14 @@ internal static class ExifBlockGeometryChecks
         }
         c.True("横排 1/4/7 项尺寸 64/226/388 × 44", horizontalOk);
 
-        var verticalSizes = new (int Count, double Width, double Height)[] { (1, 64, 48), (4, 64, 162), (7, 64, 276) };
+        var verticalSizes = new (int Count, double Width, double Height)[] { (1, 56, 48), (4, 56, 162), (7, 56, 276) };
         bool verticalOk = true;
         foreach (var expected in verticalSizes)
         {
             var size = ExifBlockGeometry.Size(expected.Count, false);
             verticalOk &= Near(size.Width, expected.Width) && Near(size.Height, expected.Height);
         }
-        c.True("竖排 1/4/7 项尺寸 64 × 48/162/276", verticalOk);
+        c.True("竖排 1/4/7 项尺寸 56 × 48/162/276", verticalOk);
 
         var rowRects = new List<string>();
         bool rowIntrinsic = true;
@@ -64,7 +65,7 @@ internal static class ExifBlockGeometryChecks
         {
             var rect = ExifBlockGeometry.ItemRect(index, 4, false, 162);
             columnIntrinsic &= Near(rect.Y, 6 + index * 38) && Near(rect.Height, 36)
-                && Near(rect.X, 6) && Near(rect.Width, 52);
+                && Near(rect.X, 6) && Near(rect.Width, 44);
             columnRects.Add(Rect(rect));
         }
         c.True("竖排固有长度 162 时 4 项从内边距起排、间距 2、贴底内边距", columnIntrinsic,
@@ -117,14 +118,14 @@ internal static class ExifBlockGeometryChecks
         }
         c.True("无衬底横排 1/4/7 项尺寸 52/214/376 × 44", bareRowOk);
 
-        var bareColumnSizes = new (int Count, double Width, double Height)[] { (1, 52, 36), (4, 52, 150), (7, 52, 264) };
+        var bareColumnSizes = new (int Count, double Width, double Height)[] { (1, 44, 36), (4, 44, 150), (7, 44, 264) };
         bool bareColumnOk = true;
         foreach (var expected in bareColumnSizes)
         {
             var size = ExifBlockGeometry.Size(expected.Count, false, bare: true);
             bareColumnOk &= Near(size.Width, expected.Width) && Near(size.Height, expected.Height);
         }
-        c.True("无衬底竖排 1/4/7 项尺寸 52 × 36/150/264", bareColumnOk);
+        c.True("无衬底竖排 1/4/7 项尺寸 44 × 36/150/264", bareColumnOk);
 
         bool insetRemoved = true;
         foreach (var count in new[] { 1, 4, 7 })
@@ -159,7 +160,7 @@ internal static class ExifBlockGeometryChecks
         {
             var rect = ExifBlockGeometry.ItemRect(index, 4, false, 150, bare: true);
             bareColumnIntrinsic &= Near(rect.Y, index * 38) && Near(rect.Height, 36)
-                && Near(rect.X, 0) && Near(rect.Width, 52);
+                && Near(rect.X, 0) && Near(rect.Width, 44);
             bareColumnRects.Add(Rect(rect));
         }
         c.True("无衬底竖排从 0 起排、间距 2、末项贴住 150", bareColumnIntrinsic
@@ -178,9 +179,9 @@ internal static class ExifBlockGeometryChecks
 
         var groupHorizontal = ToolbarFlowLayout.Exif(4, true);
         var groupVertical = ToolbarFlowLayout.Exif(4, false);
-        c.True("工具栏 EXIF 分组取 226×44 / 64×162",
+        c.True("工具栏 EXIF 分组取 226×44 / 56×162",
             Near(groupHorizontal.Main, 226) && Near(groupHorizontal.Cross, 44)
-            && Near(groupVertical.Main, 162) && Near(groupVertical.Cross, 64),
+            && Near(groupVertical.Main, 162) && Near(groupVertical.Cross, 56),
             $"{groupHorizontal.Main}×{groupHorizontal.Cross} / {groupVertical.Main}×{groupVertical.Cross}");
     }
 

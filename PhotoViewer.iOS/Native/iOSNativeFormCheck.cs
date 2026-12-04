@@ -460,10 +460,12 @@ internal static class iOSNativeFormCheck
                 $"{scope} 卡片档位 {film.Tier} 与共享选档 {tier} 不一致（胶片条主轴 {mainLength:0.##}）");
         if (film.Horizontal != portrait)
             throw new InvalidOperationException($"{scope} 胶片条轴向 {(film.Horizontal ? "横" : "纵")} 与形态 {root.Form} 不符");
-        double band = FilmCardGeometry.BandThickness(tier, portrait);
+        // 手机形态两侧各一份行内间距（8），带厚 = 卡片交叉轴长度 + 2 × FilmOuterPad。
+        double band = (portrait ? FilmCardGeometry.Height(tier) : FilmCardGeometry.Width(tier))
+            + root.PhoneSlotsInput.FilmOuterPad * 2;
         if (Math.Abs((double)root.PhoneSlotsInput.FilmBand - band) > Tolerance)
             throw new InvalidOperationException(
-                $"{scope} 槽位输入带厚 {root.PhoneSlotsInput.FilmBand:0.##} ≠ 共享带厚 {band:0.##}（{tier}）");
+                $"{scope} 槽位输入带厚 {root.PhoneSlotsInput.FilmBand:0.##} ≠ 手机带厚 {band:0.##}（{tier}）");
         int capacity = FilmCardGeometry.VisibleCapacity(mainLength, tier, portrait);
         bool enough = capacity >= FilmCardGeometry.MinVisible;
         if (!enough)
@@ -555,7 +557,7 @@ internal static class iOSNativeFormCheck
                 }
             }
             if (!sawZero) lines.Add($"NOTE {scope} 夹具内没有 0 星且无冲突的照片，未能观察小档角标隐藏");
-            detail = sawZero ? "小档 64×76，0 星时角标隐藏、抖动点存在" : "小档 64×76，星级角标与抖动点可见";
+            detail = sawZero ? "小档 60×72，0 星时角标隐藏、抖动点存在" : "小档 60×72，星级角标与抖动点可见";
         }
         else
         {
@@ -563,7 +565,7 @@ internal static class iOSNativeFormCheck
                 throw new InvalidOperationException($"{scope} 大档卡片显示了小档角标/抖动点");
             if (main.Settings.ShowRating && card.StarViews.All(star => star.Hidden))
                 throw new InvalidOperationException($"{scope} 大档卡片显示评分时星排却全部隐藏");
-            detail = "大档 96×144，六格星排";
+            detail = "大档 90×138，六格星排";
         }
         lines.Add($"PASS {scope} 胶片条：主轴 {mainLength:0.##} → {tier}（可见容量 {capacity}、带厚 {band:0.##}），" +
             $"首个可见卡片 {Size(frame)}、{detail}");
@@ -773,7 +775,7 @@ internal static class iOSNativeFormCheck
             if (root.AnalysisPane.DividerVisible)
                 throw new InvalidOperationException($"{scope} 竖屏分析栏仍绘制朝主图一侧的分隔线");
             double analysisMain = Math.Max(1, input.Width - input.Safe.Left - input.Safe.Right);
-            double expectedCross = AnalysisPanelGeometry.TileSize(analysisMain, root.AnalysisPane.TileCount)
+            double expectedCross = AnalysisPanelGeometry.TileSize(analysisMain, root.AnalysisPane.TileCount, input.RowInset)
                 + DesignTokens.ShellPhoneRowInset * 2;
             if (Math.Abs(slots.Analysis.Height - expectedCross) > Tolerance
                 || Math.Abs(input.AnalysisCross - expectedCross) > Tolerance)
@@ -828,16 +830,16 @@ internal static class iOSNativeFormCheck
             : new LayoutRect(width - rect.MaxX, rect.Y, rect.Width, rect.Height);
         double leadingSafe = input.NotchOnLeft ? input.Safe.Left : input.Safe.Right;
         var column = FilmSideGeometry.Measure(leadingSafe, input.FilmBand, input.FilmOuterPad, input.FilmOuterPad,
-            input.ButtonSize * 2);
+            input.ButtonSize * 2, input.RowInset);
         var group = Canonical(slots.FilterMoreGroup);
         if (!Has(group))
             throw new InvalidOperationException("横屏筛选/更多合体组缺失（胶片栏开关只收起列表，不应拆分入口组）");
         if (Math.Abs(group.MaxX - column.ContentTrailing) > Tolerance
             || Math.Abs(group.Width - input.ButtonSize * 2) > Tolerance
-            || Math.Abs(group.Y - (Math.Max(input.Safe.Top, input.LeadBand.Top) + FilmSideGeometry.Padding)) > Tolerance)
+            || Math.Abs(group.Y - (Math.Max(input.Safe.Top, input.LeadBand.Top) + ToolRegionGeometry.PhonePadding)) > Tolerance)
             throw new InvalidOperationException(
-                $"横屏 header {Rect(group)} 未与内容末端 {column.ContentTrailing:0.#} 右对齐或未停在入口带 + {FilmSideGeometry.Padding:0.#}");
-        double bottomDock = height - Math.Max(input.Safe.Bottom, input.LeadBand.Bottom) - FilmSideGeometry.Padding;
+                $"横屏 header {Rect(group)} 未与内容末端 {column.ContentTrailing:0.#} 右对齐或未停在入口带 + {ToolRegionGeometry.PhonePadding:0.#}");
+        double bottomDock = height - Math.Max(input.Safe.Bottom, input.LeadBand.Bottom) - ToolRegionGeometry.PhonePadding;
         var navigation = Canonical(slots.Navigation);
         bool expectNavigation = input.FilmVisible && input.ShowNavigation;
         if (Has(navigation) != expectNavigation)
@@ -846,7 +848,7 @@ internal static class iOSNativeFormCheck
         if (expectNavigation && (Math.Abs(navigation.MaxX - column.ContentTrailing) > Tolerance
             || Math.Abs(navigation.MaxY - bottomDock) > Tolerance))
             throw new InvalidOperationException(
-                $"横屏上下张 {Rect(navigation)} 未与 header 同线或未停在圆角带 + {FilmSideGeometry.Padding:0.#}");
+                $"横屏上下张 {Rect(navigation)} 未与 header 同线或未停在圆角带 + {ToolRegionGeometry.PhonePadding:0.#}");
         if (!input.FilmVisible)
         {
             if (Has(slots.Filmstrip) || Has(slots.Navigation) || Has(slots.LeadingBar))
@@ -885,12 +887,12 @@ internal static class iOSNativeFormCheck
             if (Math.Abs(trailing.MaxX - stageWidth) > Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 右栏材质未铺到窗口外缘：末端 {trailing.MaxX:0.##} ≠ {stageWidth:0.##}");
-            double controlEdge = stageWidth - ToolRegionGeometry.ControlWidth(input.ButtonSize, analysis);
+            double controlEdge = stageWidth - PhoneScreenLayout.ControlStripWidth(input with { AnalysisVisible = analysis });
             double expectedLeft = analysis ? slots.Analysis.X : controlEdge;
             if (Math.Abs(trailing.X - expectedLeft) > Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 右栏材质左缘 {trailing.X:0.##} ≠ 工具区最内侧栏缘 {expectedLeft:0.##}（分析={analysis}，EXIF={exif}）");
-            // 接缝归分析框末端：分析框右缘即控制区前缘（相邻 54 宽），外缘仍是一份工具区内边距（10）。
+            // 分析框右缘与控制区前缘相接，接缝归分析框末端。
             if (analysis && input.ControlVisible
                 && Math.Abs(slots.Analysis.MaxX - controlEdge) > Tolerance)
                 throw new InvalidOperationException(
@@ -902,9 +904,9 @@ internal static class iOSNativeFormCheck
                 if (Has(outer))
                 {
                     double contentOuter = input.NotchOnLeft ? stageWidth - outer.MaxX : outer.X;
-                    if (Math.Abs(contentOuter - ToolRegionGeometry.Padding) > Tolerance)
+                    if (Math.Abs(contentOuter - ToolRegionGeometry.PhonePadding) > Tolerance)
                         throw new InvalidOperationException(
-                            $"{scope} 控制内容外缘距窗口缘 {contentOuter:0.##} ≠ 工具区内边距 {ToolRegionGeometry.Padding:0.##}");
+                            $"{scope} 控制内容外缘距窗口缘 {contentOuter:0.##} ≠ 工具区内边距 {ToolRegionGeometry.PhonePadding:0.##}");
                 }
             }
             if (analysis && !input.ControlVisible)
@@ -947,7 +949,7 @@ internal static class iOSNativeFormCheck
 
         // 贴角带：下缘取原生边距区域的圆角适应值，上缘取安全区探测与它的较大者。
         // 只按真实入口带（header 实际 x + 整高）探测：列表交叉轴宽度不再参与按钮的角适应。
-        // 手机横屏的入口是筛选/更多两段各一枚 44 点圆按钮（共 88），不是宽形态筛选/更多合体组的 96。
+        // 手机横屏的入口是筛选/更多两段各一枚 44 点圆按钮（共 88），不是宽形态筛选/更多合体组的 90。
         var leadFrame = root.FilmEntryBandFrame;
         double phoneGroupWidth = DesignTokens.ShellGlassButtonSize * 2;
         if (Math.Abs((double)leadFrame.Width - phoneGroupWidth) > Tolerance
@@ -986,7 +988,7 @@ internal static class iOSNativeFormCheck
         var slots = root.PhoneSlots;
         double BottomOf(PhoneLayout layout)
             => Has(layout.Commands) ? layout.Commands.MaxY : Has(layout.Rating) ? layout.Rating.MaxY : layout.Exif.MaxY;
-        if (controlBottom > ToolRegionGeometry.Padding + Tolerance && BottomOf(slots) > 0)
+        if (controlBottom > ToolRegionGeometry.PhonePadding + Tolerance && BottomOf(slots) > 0)
         {
             var flat = PhoneScreenLayout.Compute(input with
             {
@@ -1018,7 +1020,7 @@ internal static class iOSNativeFormCheck
         // 以实际瓦片边长核对交叉轴，瓦片集合增减只改面板宽度、不会让二者口径分叉。
         double tile = (double)FrameInStage(root, tiles[0]).Width;
         // 工具区共享纯数学：分析框 = 瓦片 + 朝主图 10 + 相邻控制 8（独立时两侧各 10）。
-        double expectedCross = ToolRegionGeometry.AnalysisWidth(tile, input.ControlVisible);
+        double expectedCross = ToolRegionGeometry.AnalysisWidth(tile, input.ControlVisible, input.RowInset);
         if (Math.Abs(slots.Analysis.Width - expectedCross) > Tolerance)
             throw new InvalidOperationException(
                 $"{scope} 横屏分析栏交叉轴 {slots.Analysis.Width:0.#} ≠ 瓦片 {tile:0.#} + "
@@ -1034,7 +1036,7 @@ internal static class iOSNativeFormCheck
             throw new InvalidOperationException(
                 $"{scope} 横屏分析栏分隔线未在朝主图一侧：X {pane.DividerX:0.#} ≠ {expectedDividerX:0.#}（刘海在左={input.NotchOnLeft}）");
 
-        double controlLeft = input.Width - ToolRegionGeometry.Padding - PhoneScreenLayout.ControlContentWidth(input);
+        double controlLeft = input.Width - ToolRegionGeometry.PhonePadding - PhoneScreenLayout.ControlContentWidth(input);
         foreach (var view in tiles)
         {
             var actual = FrameInStage(root, view);
@@ -1043,9 +1045,9 @@ internal static class iOSNativeFormCheck
             if (Math.Abs(frame.Width - tile) > Tolerance || Math.Abs(frame.Height - tile) > Tolerance)
                 throw new InvalidOperationException($"{scope} 横屏分析瓦片不是 {tile:0.#} 的正方形：{Rect(frame)}");
             double inner = frame.X - slots.Analysis.X;
-            if (Math.Abs(inner - ToolRegionGeometry.Padding) > Tolerance)
+            if (Math.Abs(inner - ToolRegionGeometry.PhonePadding) > Tolerance)
                 throw new InvalidOperationException(
-                    $"{scope} 横屏分析瓦片到朝主图一侧 {inner:0.#} ≠ 工具区内边距 {ToolRegionGeometry.Padding}");
+                    $"{scope} 横屏分析瓦片到朝主图一侧 {inner:0.#} ≠ 工具区内边距 {ToolRegionGeometry.PhonePadding}");
             if (input.ControlVisible)
             {
                 double gap = controlLeft - frame.MaxX;
@@ -1056,9 +1058,9 @@ internal static class iOSNativeFormCheck
             else
             {
                 double outer = slots.Analysis.MaxX - frame.MaxX;
-                if (Math.Abs(outer - ToolRegionGeometry.Padding) > Tolerance)
+                if (Math.Abs(outer - input.RowInset) > Tolerance)
                     throw new InvalidOperationException(
-                        $"{scope} 控制栏关闭时横屏分析瓦片未恢复窗口侧内边距：{outer:0.#} ≠ {ToolRegionGeometry.Padding}");
+                        $"{scope} 控制栏关闭时横屏分析瓦片窗口侧内边距：{outer:0.#} ≠ {input.RowInset}");
             }
         }
     }
@@ -1160,9 +1162,9 @@ internal static class iOSNativeFormCheck
             if (slots.ExifItems < enabledExif.Count)
             {
                 // 裁剪规则仍是「先保星级紧凑态最短长度」：再加一项就必须把星级压到最短长度以下。
-                double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolRegionGeometry.Padding;
+                double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + input.RowInset;
                 double columnBottom = (double)root.Stage.Bounds.Height
-                    - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - ToolRegionGeometry.Padding;
+                    - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - input.RowInset;
                 double nextHeight = (slots.ExifItems + 1) * pitch - ExifBlockGeometry.ItemSpacing;
                 double commandLength = input.CommandCount * input.CommandButtonSize;
                 int gaps = input.ShowRating && commandLength > 0 ? 2 : input.ShowRating || commandLength > 0 ? 1 : 0;
@@ -1305,7 +1307,7 @@ internal static class iOSNativeFormCheck
             var input = root.PhoneSlotsInput;
             double leadingSafe = input.NotchOnLeft ? input.Safe.Left : input.Safe.Right;
             var column = FilmSideGeometry.Measure(leadingSafe, input.FilmBand, input.FilmOuterPad, input.FilmOuterPad,
-                input.ButtonSize * 2);
+                input.ButtonSize * 2, input.RowInset);
             double expectedX = input.NotchOnLeft ? column.FilmstripX : (double)stage.Width - column.FilmstripX - input.FilmBand;
             if (Math.Abs((double)filmFrame.X - expectedX) > Tolerance
                 || Math.Abs((double)filmFrame.Width - input.FilmBand) > Tolerance)
@@ -1338,15 +1340,15 @@ internal static class iOSNativeFormCheck
                     $"{scope} 首张卡片起点 {start:0.#} 未停在停靠线 {expectedStart:0.#}（越过即滚入栏位下方）");
             if (!portrait)
             {
-                double headerDock = slots.FilterMoreGroup.MaxY + FilmSideGeometry.Padding;
+                double headerDock = slots.FilterMoreGroup.MaxY + root.PhoneSlotsInput.RowInset;
                 if (Math.Abs(start - headerDock) > Tolerance)
                     throw new InvalidOperationException(
-                        $"{scope} 横屏首卡 {start:0.#} 未停在 header 下缘 {slots.FilterMoreGroup.MaxY:0.#} + {FilmSideGeometry.Padding:0.#}");
+                        $"{scope} 横屏首卡 {start:0.#} 未停在 header 下缘 {slots.FilterMoreGroup.MaxY:0.#} + {root.PhoneSlotsInput.RowInset:0.#}");
                 // 卡片外框右缘与 header/上下张同落内容末端：列表宽度不再决定按钮的角适应，但外框仍贴同一条线。
                 var input = root.PhoneSlotsInput;
                 double leadingSafe = input.NotchOnLeft ? input.Safe.Left : input.Safe.Right;
                 double columnTrailing = FilmSideGeometry.Measure(leadingSafe, input.FilmBand, input.FilmOuterPad,
-                    input.FilmOuterPad, input.ButtonSize * 2).ContentTrailing;
+                    input.FilmOuterPad, input.ButtonSize * 2, input.RowInset).ContentTrailing;
                 double expectedEdge = input.NotchOnLeft ? columnTrailing : (double)stage.Width - columnTrailing;
                 double actualEdge = input.NotchOnLeft ? (double)first.GetMaxX() : (double)first.X;
                 if (Math.Abs(actualEdge - expectedEdge) > Tolerance)
@@ -1361,11 +1363,11 @@ internal static class iOSNativeFormCheck
             // 末卡停靠：竖屏到栏位内缘；横屏有上下张时停在它上缘 10 点之外，否则停在末端圆角带 + 10。
             var stopInput = root.PhoneSlotsInput;
             double expectedEnd = portrait
-                ? limit - Math.Max(trail, FilmCardGeometry.MainTrail(root.Filmstrip.Tier, true))
+                ? limit - trail
                 : Has(slots.Navigation)
-                    ? slots.Navigation.Y - FilmSideGeometry.Padding
+                    ? slots.Navigation.Y - stopInput.RowInset
                     : (double)stage.Height - Math.Max(stopInput.Safe.Bottom, stopInput.LeadBand.Bottom)
-                        - FilmSideGeometry.Padding;
+                        - stopInput.RowInset;
             bool scrollable = mainDocument - mainViewport > Tolerance;
             if (scrollable ? Math.Abs(end - expectedEnd) > Tolerance : end > expectedEnd + Tolerance)
                 throw new InvalidOperationException(
@@ -1635,7 +1637,7 @@ internal static class iOSNativeFormCheck
             || Math.Abs((double)row.ControlContent.MaxY - (height - 20)) > Tolerance)
             throw new InvalidOperationException(
                 $"{scope} 注入安全区后上下布局未按安全区收内容：文件 {Rect(row.FileContent)}，控制 {Rect(row.ControlContent)}");
-        // 列布局 header 铺满 116 带，合体胶囊靠共同末端右对齐；前导让位只推胶囊自身。
+        // 列布局 header 铺满 110 带，合体胶囊靠共同末端右对齐；前导让位只推胶囊自身。
         const double contentWidth = MainScreenLayout.FileBarContentWidth;
         const double trailing = contentWidth - MainScreenLayout.FilterMargin;
         var shallow = MobileFilterLayout.Compute(false, contentWidth, 10, trailing);
@@ -1803,7 +1805,7 @@ internal static class iOSNativeFormCheck
             double notchGap = group
                 ? (root.NotchOnLeft ? slots.FilterMoreGroup.X : root.Stage.Bounds.Width - slots.FilterMoreGroup.MaxX)
                 : (root.NotchOnLeft ? slots.Filter.X : root.Stage.Bounds.Width - slots.More.MaxX);
-            double leadTop = Math.Max(input.Safe.Top, input.LeadBand.Top) + FilmSideGeometry.Padding;
+            double leadTop = Math.Max(input.Safe.Top, input.LeadBand.Top) + ToolRegionGeometry.PhonePadding;
             if (notchGap > (root.NotchOnLeft ? input.Safe.Left : input.Safe.Right) + Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 筛选/更多未贴{notchSide}侧安全区：距窗口缘 {notchGap:0.#}（安全区 " +
@@ -1922,11 +1924,11 @@ internal static class iOSNativeFormCheck
         {
             var columnRect = Has(slots.Commands) ? slots.Commands : slots.Rating;
             double chinEdge = root.NotchOnLeft ? root.Stage.Bounds.Width - columnRect.MaxX : columnRect.X;
-            if (Math.Abs(chinEdge - ToolRegionGeometry.Padding) > Tolerance)
+            if (Math.Abs(chinEdge - ToolRegionGeometry.PhonePadding) > Tolerance)
                 throw new InvalidOperationException(
-                    $"{scope} 控制栏内容距下巴窗口缘 {chinEdge:0.#} ≠ 工具区内边距 {ToolRegionGeometry.Padding:0.#}");
+                    $"{scope} 控制栏内容距下巴窗口缘 {chinEdge:0.#} ≠ 工具区内边距 {ToolRegionGeometry.PhonePadding:0.#}");
             double chinSafe = root.NotchOnLeft ? input.Safe.Right : input.Safe.Left;
-            if (chinSafe > ToolRegionGeometry.Padding + Tolerance && chinEdge >= chinSafe - Tolerance)
+            if (chinSafe > ToolRegionGeometry.PhonePadding + Tolerance && chinEdge >= chinSafe - Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 控制栏仍避让对称安全内缩：外缘 {chinEdge:0.#}，安全区 {chinSafe:0.#}");
         }
@@ -1968,9 +1970,9 @@ internal static class iOSNativeFormCheck
             throw new InvalidOperationException(
                 $"{scope} 无 EXIF 且无分析栏时仍绘制工具区背景 {Rect(slots.TrailingBar)}（应透明）");
         // 整组居中：EXIF（放得下时）/星级/命令同轴，上下余量相等，末端按钮不固定在底边。
-        double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolRegionGeometry.Padding;
+        double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolRegionGeometry.PhonePadding;
         double columnBottom = (double)root.Stage.Bounds.Height
-            - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - ToolRegionGeometry.Padding;
+            - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - ToolRegionGeometry.PhonePadding;
         double columnLength = Math.Max(0, columnBottom - columnTop);
         double groupTop = Has(slots.Exif) ? slots.Exif.Y : combo.Rating ? slots.Rating.Y : slots.Commands.Y;
         var bottomSlot = Has(slots.Commands) ? slots.Commands : combo.Rating ? slots.Rating : slots.Exif;
@@ -2053,8 +2055,8 @@ internal static class iOSNativeFormCheck
             {
                 // 分析框末端即控制区前缘（接缝归分析框末端，不重叠也不留缝）。
                 double stripNear = input.NotchOnLeft
-                    ? input.Width - ToolRegionGeometry.ControlWidth(input.ButtonSize, joinedToAnalysis: true)
-                    : ToolRegionGeometry.ControlWidth(input.ButtonSize, joinedToAnalysis: true);
+                    ? input.Width - PhoneScreenLayout.ControlStripWidth(input with { AnalysisVisible = true })
+                    : PhoneScreenLayout.ControlStripWidth(input with { AnalysisVisible = true });
                 double seam = input.NotchOnLeft ? stripNear - slots.Analysis.MaxX : slots.Analysis.X - stripNear;
                 if (Math.Abs(seam) > Tolerance)
                     throw new InvalidOperationException(

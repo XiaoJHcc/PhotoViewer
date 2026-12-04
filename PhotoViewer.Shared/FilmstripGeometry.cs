@@ -1,25 +1,28 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.Shared;
 
 /// <summary>
-/// 胶片栏的平台中立几何：单轴列表的卡片尺寸、内边距、跨轴居中、文档长度与可见项范围。
+/// 胶片栏大档的平台中立几何：卡片本身的尺寸、显式卡片间距、内外边距、跨轴居中、文档长度与可见项范围。
 /// 索引顺序就是屏幕顺序；宿主视图负责把结果落到原生布局属性与滚动容器上。
+/// 卡片外框即实际卡片（90×138，无透明占位内缩），相邻卡片沿主轴显式留 6 点间距。
 /// </summary>
 public static class FilmstripGeometry
 {
-    /// <summary>卡片外框宽度（缩略图 80 + 四周 3 点占位与 10 点边框口径）。</summary>
-    public const double CardWidth = 96;
-    /// <summary>卡片外框高度。</summary>
-    public const double CardHeight = 144;
-    /// <summary>卡片间距（卡片自带 3 点占位，步长即卡片尺寸）。</summary>
-    public const double Spacing = 0;
-    /// <summary>横向列表左右内边距。</summary>
-    public const double HorizontalPadding = 10;
-    /// <summary>纵向列表顶部内边距，也是横向列表的顶边起点。</summary>
-    public const double TopPadding = 5;
-    /// <summary>纵向列表底部内边距，也是横向列表的交叉轴尾距。</summary>
-    public const double BottomPadding = 10;
+    /// <summary>卡片实际宽度（<c>film.card.width</c>）。</summary>
+    public const double CardWidth = DesignTokens.FilmCardWidth;
+    /// <summary>卡片实际高度（<c>film.card.height</c>）。</summary>
+    public const double CardHeight = DesignTokens.FilmCardHeight;
+    /// <summary>相邻卡片沿主轴的显式间距（<c>film.card.spacing</c>）。</summary>
+    public const double Spacing = DesignTokens.FilmCardSpacing;
+    /// <summary>横向列表左右内边距，也是纵向列表的跨轴内边距。</summary>
+    public const double HorizontalPadding = DesignTokens.FilmListPadLeft;
+    /// <summary>纵向列表顶部内边距，也是横向列表的跨轴前导内边距。</summary>
+    public const double TopPadding = DesignTokens.FilmListPadTop;
+    /// <summary>纵向列表底部内边距，也是横向列表的跨轴尾随内边距。</summary>
+    public const double BottomPadding = DesignTokens.FilmListPadBottom;
 
-    /// <summary>主轴步长：横向为卡片宽，纵向为卡片高。</summary>
+    /// <summary>主轴步长：卡片长度 + 显式间距。</summary>
     /// <param name="horizontal">是否横向列表。</param>
     /// <returns>相邻卡片的中心距。</returns>
     public static double Step(bool horizontal) => (horizontal ? CardWidth : CardHeight) + Spacing;

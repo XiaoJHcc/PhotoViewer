@@ -390,7 +390,7 @@ public sealed class MacMainWindow : IDisposable
         _capsule.PullsDown = true;
         _capsule.Hidden = true;
         _filmstripLayout = new MacFilmstripLayout();
-        _collection = new NSCollectionView(new CGRect(0, 0, 116, 680)) { CollectionViewLayout = _filmstripLayout, Selectable = false, BackgroundColors = [NSColor.Clear] };
+        _collection = new NSCollectionView(new CGRect(0, 0, MainScreenLayout.FileBarContentWidth, 680)) { CollectionViewLayout = _filmstripLayout, Selectable = false, BackgroundColors = [NSColor.Clear] };
         _collection.RegisterClassForItem(typeof(MacThumbnailItem), "PhotoCard");
         _source = new CollectionSource(this); _collection.DataSource = _source;
         _scroll = new MacFilmstripScrollView { DocumentView = _collection, HasVerticalScroller = true, DrawsBackground = false, BorderType = NSBorderType.NoBorder, ScrollerStyle = NSScrollerStyle.Overlay, AutomaticallyAdjustsContentInsets = false };
@@ -726,6 +726,14 @@ public sealed class MacMainWindow : IDisposable
                 : 0;
             double analysisMain = row ? width : height;
             double analysisSize = analysisVisible ? _analysisPane.CrossSize(analysisMain, joined) : 0;
+            analysisSize = ToolRegionGeometry.FitAnalysis(analysisSize, row ? height - titlebarInset : width, fileSize, controlSize);
+            if (joined && analysisSize == 0)
+            {
+                controlMeasure = _controlPane.Measure(row, analysisMain, false);
+                controlSize = MainScreenLayout.ControlBarMainLength(row ? (double)controlMeasure.Height : (double)controlMeasure.Width);
+                joined = false;
+            }
+            analysisVisible = analysisSize > 0;
             _filePane.Hidden = _fileDivider.Hidden = fileSize == 0;
             _controlScroll.Hidden = controlSize == 0;
             _analysisPane.Hidden = !analysisVisible;

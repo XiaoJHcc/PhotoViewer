@@ -1,7 +1,7 @@
 /**
  * 筛选入口几何（FILTER-07@web、FILTER-04）：桌面宽形态行布局为三枚独立 28 高胶囊按钮
  * （排序 / 方向 / 星级+张数，按自然宽紧凑排布、间距 8），三枚与相似聚类开关放不下时回退 28 高单行胶囊；
- * 列布局恒为 96×44 双行单胶囊。手机竖屏为筛选圆按钮 + 更多圆按钮，横屏为「筛选 / 更多」88 合体。
+ * 列布局恒为 90×44 双行单胶囊。手机竖屏为筛选圆按钮 + 更多圆按钮，横屏为「筛选 / 更多」88 合体。
  * AI 版相似聚类开关独立。筛选计数显示在入口内，不单独占几何节点。所有矩形为窗口坐标；筛选层是全窗图层。
  */
 
@@ -73,7 +73,7 @@ export function filterGeometry(spec, t) {
         };
     }
 
-    const capsuleWidth = t("film.card.width");
+    const capsuleWidth = t("filter.control.width");
     const rowToggleWidth = t("filter.toggle.width");
     const withToggle = showSimilarity && showFilmbar;
     // FILTER-07：行布局三枚按钮各按自然宽紧凑排布，按钮间只留组间距，不拉伸到等宽。
@@ -85,7 +85,7 @@ export function filterGeometry(spec, t) {
     const inset = profile === "mac" ? t("shell.filter.leadingInset") : safe.top + margin;
 
     if (mode === "col") {
-        // FILTER-07：宽形态列布局恒为 96×44 单胶囊，内排双行条件/张数与右侧下拉尖。
+        // FILTER-07：宽形态列布局恒为 90×44 单胶囊，内排双行条件/张数与右侧下拉尖。
         const x = (fileContentWidth - capsuleWidth) / 2;
         const composite = { x, y: inset, w: capsuleWidth, h: button };
         const toggle = withToggle
@@ -143,10 +143,11 @@ export function filterGeometry(spec, t) {
         more: null,
         toggle,
         segments: [],
-        bar: { x: 0, y: safe.top, w: width, h: rowHeight + margin * 2 },
+        bar: { x: 0, y: safe.top, w: width, h: rowHeight + margin },
     };
 }
 
 export function filterBarHeight(t) {
-    return t("filter.row.height") + t("filter.margin") * 2;
+    // FILTER-07：行布局筛选带只取顶部外边距与按钮高度；底部间距由胶片带顶部留白提供。
+    return t("filter.row.height") + t("filter.margin");
 }

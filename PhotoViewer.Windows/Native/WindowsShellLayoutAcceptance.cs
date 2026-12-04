@@ -181,7 +181,7 @@ internal sealed partial class WindowsMainWindow
                 + $" bar={_controlBar.Margin.Left:0},{_controlBar.Margin.Top:0} {_controlBar.Width:0}x{_controlBar.Height:0}"
                 + $" [{string.Join("; ", shapes.Select(shape => shape.Bounds))}]");
 
-        // FILTER-07：行布局三枚按钮与开关高 28；列布局单胶囊 96×44，AI 版开关在其下方隔 8。
+        // FILTER-07：行布局三枚按钮与开关高 28；列布局单胶囊 90×44，AI 版开关在其下方隔 8。
         var filter = _filterBar.GetInteractiveBounds(_root);
         double filterCross = row
             ? WideFilterLayout.RowHeight

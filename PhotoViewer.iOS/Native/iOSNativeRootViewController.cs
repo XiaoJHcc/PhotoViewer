@@ -289,7 +289,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
     internal FilmSideMeasure FilmSide { get; private set; }
     internal CGRect FilmEntryBandFrame { get; private set; }
     internal CGRect ControlBandFrame => new(
-        _notchOnLeft ? (double)_stage.Bounds.Width - ToolRegionGeometry.Padding - ControlContentSize : ToolRegionGeometry.Padding,
+        _notchOnLeft ? (double)_stage.Bounds.Width - ToolRegionGeometry.PhonePadding - ControlContentSize : ToolRegionGeometry.PhonePadding,
         0, ControlContentSize, _stage.Bounds.Height);
 
     /// <summary>横屏控制列的内容宽：可选命令与圆按钮取较大边长（iOS 两者同为 44）。</summary>
@@ -839,6 +839,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         bool controlVisible = _main.IsControlViewVisible;
         bool analysisVisible = _main.IsAnalysisViewVisible;
         _analysisPane.PhonePortrait = false;
+        _analysisPane.PhoneLandscape = false;
         _analysisPane.JoinedToControls = analysisVisible && controlVisible;
         _analysisPane.ControlsOnRight = true;
         _controlBar.JoinedToAnalysis = analysisVisible;
@@ -904,6 +905,16 @@ internal sealed class iOSNativeRootViewController : UIViewController
         double analysisSize = analysisVisible ? _analysisPane.CrossSize(availableMain) : 0;
         // 行布局不为顶部安全区与窗口控件留白（交通灯直接叠在胶片栏上）；左右底仍按原安全区。
         var partitionSafe = row ? new UIEdgeInsets(0, safe.Left, safe.Bottom, safe.Right) : safe;
+        analysisSize = ToolRegionGeometry.FitAnalysis(analysisSize,
+            row ? height - (double)partitionSafe.Bottom : width, fileMain, controlMain);
+        analysisVisible = analysisSize > 0;
+        if (controlVisible && _controlBar.JoinedToAnalysis && !analysisVisible)
+        {
+            _controlBar.JoinedToAnalysis = false;
+            measure = _controlBar.Measure(row, availableMain);
+            controlMain = MainScreenLayout.ControlBarMainLength(row ? (double)measure.Height : (double)measure.Width);
+        }
+        _analysisPane.JoinedToControls = analysisVisible && controlVisible;
         _panes = ShellPaneLayout.Partition(row, width, height, RawEdges(partitionSafe), fileMain, controlMain, analysisSize,
             row ? null : FilmSide.FilmstripX, row ? null : FilmSide.Width - FilmSide.FilmstripX);
 
@@ -942,7 +953,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             double filmWidth = row ? Math.Max(1, contentWidth - similarityColumn) : contentWidth;
             if (row)
             {
-                // 行布局：胶片栏贴窗口顶边，筛选/更多合体以 96 × 44 浮叠在主胶片列表右上角（距顶、距右各 10），
+                // 行布局：胶片栏贴窗口顶边，筛选/更多合体以 90 × 44 浮叠在主胶片列表右上角（距顶、距右各 10），
                 // 不占独立行，也不遮挡右侧展开的相似面板；非按钮区域命中透传回胶片栏。
                 var overlay = new CGRect(content.X, 0, filmWidth, filmBandMain);
                 if (_filmstrip.Frame != overlay) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
@@ -1022,6 +1033,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
     {
         bool portrait = _form == ScreenForm.PhonePortrait;
         _analysisPane.PhonePortrait = portrait;
+        _analysisPane.PhoneLandscape = !portrait;
         iOSViewGeometry.SetRectIfNeeded(_phoneGlass, _stage.Bounds);
         double button = DesignTokens.ShellGlassButtonSize;
         double rowInset = _avoidanceTuning ?? DesignTokens.ShellPhoneRowInset;
@@ -1031,7 +1043,9 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _analysisPane.ControlsOnRight = _notchOnLeft;
         // 选档（[FILM-05]）：胶片条贯穿整个主轴，按整条主轴长度选档；带厚随之决定栏位厚度与横屏卡片列宽。
         var tier = FilmCardGeometry.ResolveTier(portrait ? width : height, portrait);
-        double filmBand = FilmCardGeometry.BandThickness(tier, portrait);
+        // 手机形态的卡片交叉轴两侧各留一份行内间距（8），两档同值：带厚 = 卡片交叉轴长度 + 2 × 8。
+        double phoneFilmPad = rowInset;
+        double filmBand = (portrait ? FilmCardGeometry.Height(tier) : FilmCardGeometry.Width(tier)) + phoneFilmPad * 2;
         var plain = new EdgeInsets(safe.Left, safe.Top, safe.Right, safe.Bottom);
         // EXIF 块尺寸取共享几何：竖屏横排为带衬底的横排块，横屏竖排为无衬底的纵排列（只剩项目与项距）。
         var enabledExif = _main.ControlVM.EnabledExifItems;
@@ -1056,7 +1070,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             ShowNavigation: _main.Settings.ShowNavigationButtons,
             FilterWidth: button,
             FilmBand: filmBand,
-            FilmOuterPad: FilmCardGeometry.CrossLead(tier, portrait),
+            FilmOuterPad: phoneFilmPad,
             AnalysisCross: 0,
             ExifCount: enabledExif.Count,
             ExifWidth: exifWidth,
@@ -1096,8 +1110,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         {
             // 入口合体带：取合体的实际横向范围与窗口全高，上下分别读取安全区与独立圆角适应值。
             double leadingSafe = _notchOnLeft ? plain.Left : plain.Right;
-            FilmSide = FilmSideGeometry.Measure(leadingSafe, filmBand,
-                FilmCardGeometry.CrossLead(tier, false), FilmCardGeometry.CrossTrail(tier, false), button * 2);
+            FilmSide = FilmSideGeometry.Measure(leadingSafe, filmBand, phoneFilmPad, phoneFilmPad, button * 2, rowInset);
             FilmEntryBandFrame = new CGRect(_notchOnLeft ? FilmSide.ContentTrailing - button * 2 : width - FilmSide.ContentTrailing,
                 0, button * 2, height);
             var leadSafe = ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
@@ -1166,8 +1179,8 @@ internal sealed class iOSNativeRootViewController : UIViewController
         // 胶片条贯穿整个主轴，卡片停在栏位内缘：把「停靠线 − 该档主轴内边距」交给布局当额外的两端主轴留白。
         var padding = slots.FilmstripPadding;
         _filmstrip.SetEdgePadding(
-            Math.Max(0, (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait)),
-            Math.Max(0, (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait)));
+            (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait),
+            (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait), rowInset);
         // 横屏胶片条从筛选/更多与上下张两组控件下方滚过，由系统滚动边缘效果压暗，不手调模糊。
         SetFilmstripEdgeEffects(!portrait);
 

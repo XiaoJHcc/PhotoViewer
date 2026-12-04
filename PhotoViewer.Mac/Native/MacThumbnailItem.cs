@@ -64,9 +64,13 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     {
         LiveItems.Add(this);
         if (_card != null) return;
-        _card = new CardView(new CGRect(0, 0, FilmstripGeometry.CardWidth, FilmstripGeometry.CardHeight));
+        // FILM-05：底板尺寸为 90×138，胶片条布局设置卡间距。
+        double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
+        double cardHeight = FilmCardGeometry.Height(FilmCardTier.Large);
+        double inset = FilmCardGeometry.Inset(FilmCardTier.Large);
+        _card = new CardView(new CGRect(0, 0, cardWidth, cardHeight));
         View = _card;
-        _surface = new FlippedView(new CGRect(3, 3, 90, 138)) { WantsLayer = true };
+        _surface = new FlippedView(new CGRect(inset, inset, cardWidth - inset * 2, cardHeight - inset * 2)) { WantsLayer = true };
         _surface.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
         _surface.Layer.BorderWidth = (nfloat)DesignTokens.FilmCardBorderWidth;
         _surface.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardCornerRadius;

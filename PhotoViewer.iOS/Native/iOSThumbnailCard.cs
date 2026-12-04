@@ -11,8 +11,8 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 胶片栏卡片（[FILM-05]）两档共用一套外观：
-/// 大档 96×144 外框 + 四周 3 点占位、80 方形照片区、文件名、第二行（拍摄时间）、六格星级、抖动徽标；
-/// 小档 64×76 外框、54 方形照片区、一行文件名、照片区右下角星级角标与右上角抖动点。
+/// 大档 90×138 实际卡片、80 方形照片区、文件名、第二行（拍摄时间）、六格星级、抖动徽标；
+/// 小档 60×72 实际卡片、54 方形照片区、一行文件名、照片区右下角星级角标与右上角抖动点。
 /// 几何全部取共享 <see cref="FilmCardGeometry"/> 的固定内部 frame 与 <see cref="DesignTokens"/>，便于程序化对拍。
 /// <para>输入分流：大档星排只挂收间接指针、且只在星排矩形内接收的点按识别器——指针点星写值不选中卡片，
 /// 手指落在星排上落到整卡选择按钮只选中不写值；小档没有逐星目标。</para>
@@ -23,8 +23,8 @@ namespace PhotoViewer.iOS.Native;
 [Register("PViOSThumbnailCard")]
 internal sealed class iOSThumbnailCard : UICollectionViewCell
 {
-    /// <summary>大档外框四周占位与本卡内部尺寸（90×138 占位区、80 方形图、星级 14 点）。</summary>
-    private const double Inset = 3, SurfaceWidth = 90, SurfaceHeight = 138, ImageSize = 80, StarSize = 14;
+    /// <summary>大档内部尺寸（80 方形图、星级 14 点、六格星排在内层宽内居中的左缘 3 点）。</summary>
+    private const double ImageSize = 80, StarSize = 14, StarInset = 3;
     /// <summary>大档第二行柱状条宽度（与第二行文字同宽）。</summary>
     private const double SecondLineWidth = 80;
     /// <summary>
@@ -90,7 +90,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     internal UIButton SelectButton => _select;
     /// <summary>0–5 星级字形，索引即星级（大档纯显示，指针点按经识别器分流）。</summary>
     internal IReadOnlyList<UIImageView> StarViews => _stars;
-    /// <summary>卡片外框占位区（大档 96×144 内部 90×138，小档 64×76 内部 60×72）。</summary>
+    /// <summary>卡片内容面（大档 90×138，小档 60×72；外框即实际卡片）。</summary>
     internal UIView Surface => _surface;
     /// <summary>照片区（大档 80 方形，小档 54 方形）。</summary>
     internal UIView ThumbnailView => _thumbnail;
@@ -137,7 +137,8 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         if (_surface != null) return;
         LiveCells.Add(this);
         ContentView.BackgroundColor = UIColor.Clear;
-        _surface = new UIView(new CGRect(Inset, Inset, SurfaceWidth, SurfaceHeight));
+        _surface = new UIView(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
+            FilmCardGeometry.Height(FilmCardTier.Large)));
         _surface.BackgroundColor = UIColor.FromWhiteAlpha(2f / 15, 1);
         _surface.Layer.BorderWidth = 2;
         _surface.Layer.CornerRadius = 7;
@@ -158,7 +159,10 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             ContentMode = UIViewContentMode.Center,
             TintColor = UIColor.TertiaryLabel,
         };
-        _progress = new UIActivityIndicatorView(new CGRect(SurfaceWidth / 2 - 8, 37, 16, 16)) { HidesWhenStopped = true };
+        _progress = new UIActivityIndicatorView(new CGRect(FilmCardGeometry.Width(FilmCardTier.Large) / 2 - 8, 37, 16, 16))
+        {
+            HidesWhenStopped = true,
+        };
         _name = Label(new CGRect(2, 89, 86, 12), 10, UIFontWeight.Semibold);
         _date = Label(new CGRect(5, 103, SecondLineWidth, 11), 9, UIFontWeight.Bold);
         _secondLineBar = new UIView(new CGRect(5, 103, SecondLineWidth, 11));
@@ -174,7 +178,8 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _shake.BackgroundColor = UIColor.FromRGB(255, 85, 0);
         _shake.Layer.CornerRadius = 2;
         _shake.Layer.MasksToBounds = true;
-        _select = new UIButton(new CGRect(Inset, Inset, SurfaceWidth, SurfaceHeight));
+        _select = new UIButton(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
+            FilmCardGeometry.Height(FilmCardTier.Large)));
         _select.BackgroundColor = UIColor.Clear;
         _select.AccessibilityLabel = "选择照片";
         _stars = new UIImageView[RatingControlGeometry.SlotCount];
@@ -376,16 +381,14 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         previous?.Dispose();
     }
 
-    /// <summary>按档位落位内部几何：大档沿用旧的 96×144 口径，小档为 64×76 的紧凑排布。</summary>
+    /// <summary>按档位落位内部几何：外框即实际卡片（大档 90×138、小档 60×72），透明内缩为 0。</summary>
     private void ApplyTierLayout()
     {
         if (_surface == null) return;
         bool small = _tier == FilmCardTier.Small;
-        _surface.Frame = small
-            ? new CGRect(DesignTokens.FilmCardSmallInset, DesignTokens.FilmCardSmallInset,
-                DesignTokens.FilmCardSmallWidth - DesignTokens.FilmCardSmallInset * 2,
-                DesignTokens.FilmCardSmallHeight - DesignTokens.FilmCardSmallInset * 2)
-            : new CGRect(Inset, Inset, SurfaceWidth, SurfaceHeight);
+        double cardWidth = FilmCardGeometry.Width(_tier), cardHeight = FilmCardGeometry.Height(_tier);
+        double inset = FilmCardGeometry.Inset(_tier);
+        _surface.Frame = new CGRect(inset, inset, cardWidth - inset * 2, cardHeight - inset * 2);
         _select.Frame = _surface.Bounds;
         double thumbInset = small ? DesignTokens.FilmCardSmallThumbInset : 5;
         double thumbSize = small ? DesignTokens.FilmCardSmallThumbSize : ImageSize;
@@ -417,7 +420,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _secondLineFill.Frame = new CGRect(0, 0, _secondLineFill.Frame.Width, DesignTokens.FilmCardSecondLineHeight);
         _shake.Frame = new CGRect(67, 67, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize);
         for (int rating = 0; rating < _stars.Length; rating++)
-            _stars[rating].Frame = new CGRect(Inset + rating * StarSize, DesignTokens.FilmCardStarY, StarSize, StarSize);
+            _stars[rating].Frame = new CGRect(StarInset + rating * StarSize, DesignTokens.FilmCardStarY, StarSize, StarSize);
     }
 
     /// <summary>小档角标：贴在照片区右下角内缩 2 点，宽度按内容（可选三角 + 金星 + 数字）量出。</summary>
@@ -503,7 +506,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
 
     /// <summary>星排的显示矩形（占位区坐标）：0 号在最左，六格等宽。</summary>
     private CGRect StarRowRect()
-        => new(Inset, DesignTokens.FilmCardStarY, _stars.Length * StarSize, StarSize);
+        => new(StarInset, DesignTokens.FilmCardStarY, _stars.Length * StarSize, StarSize);
 
     /// <summary>识别器只在大档、显示评分且触点落在星排矩形内时接收触摸。</summary>
     /// <param name="recognizer">星排点按识别器。</param>
@@ -518,7 +521,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     {
         if (recognizer.State != UIGestureRecognizerState.Ended) return;
         var point = recognizer.LocationInView(_surface);
-        int value = Math.Clamp((int)Math.Floor(((double)point.X - Inset) / StarSize), 0, _stars.Length - 1);
+        int value = Math.Clamp((int)Math.Floor(((double)point.X - StarInset) / StarSize), 0, _stars.Length - 1);
         HandleStarTap(value, indirectPointer: true);
     }
 

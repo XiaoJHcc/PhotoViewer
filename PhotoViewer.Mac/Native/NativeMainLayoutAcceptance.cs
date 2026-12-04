@@ -277,7 +277,7 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>核对筛选控件按共享 WideFilterLayout 落位：顶栏三枚独立 28 高胶囊、窄宽单行回退、列布局 96×44 双行胶囊。</summary>
+    /// <summary>核对筛选控件按共享 WideFilterLayout 落位：顶栏三枚独立 28 高胶囊、窄宽单行回退、列布局 90×44 双行胶囊。</summary>
     private static void VerifyFilterBar(MacMainWindow window, bool row, string scope, NSView filePane, LayoutRect content, List<string> geometry)
     {
         var frames = window.FilterLayout;
@@ -408,8 +408,8 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 行布局 toggle 未与筛选控件同轴：{toggle.Frame}");
         if (!row)
         {
-            if (Math.Abs((double)filterView.Frame.Width - 96) > Exact || Math.Abs((double)filterView.Frame.X - 10) > Exact)
-                throw new InvalidOperationException($"{scope} 列布局筛选外框不是 96 宽居中");
+            if (Math.Abs((double)filterView.Frame.Width - 90) > Exact || Math.Abs((double)filterView.Frame.X - 10) > Exact)
+                throw new InvalidOperationException($"{scope} 列布局筛选外框不是 90 宽居中");
             if (Math.Abs((double)filterView.Frame.Y - DesignTokens.ShellFilterLeadingInset) > Exact)
                 throw new InvalidOperationException($"{scope} 列布局筛选控件 y 不是 {DesignTokens.ShellFilterLeadingInset}");
             if (Math.Abs((double)toggle.Frame.Y - (double)(filterView.Frame.Y + 44 + 8)) > Exact)
@@ -529,7 +529,7 @@ internal static class NativeMainLayoutAcceptance
     }
 
     /// <summary>
-    /// FILTER-04：顶栏独立胶囊与窄宽回退单行胶囊为条件左、张数右、箭头预留；左栏 96×44 胶囊保持双行左对齐。
+    /// FILTER-04：顶栏独立胶囊与窄宽回退单行胶囊为条件左、张数右、箭头预留；左栏 90×44 胶囊保持双行左对齐。
     /// </summary>
     private static void VerifyFilterEntryContent(MacMainWindow window, bool row, WideFilterFrames frames, string scope)
     {
@@ -763,10 +763,11 @@ internal static class NativeMainLayoutAcceptance
     private static async Task VerifyFilmstripAsync(MacMainWindow window, bool row, string scope, NSView filePane,
         ShellPaneFrames panes, List<string> geometry)
     {
-        if (FilmCardGeometry.Width(FilmCardTier.Large) != 96 || FilmCardGeometry.Height(FilmCardTier.Large) != 144
-            || FilmCardGeometry.MainLead(FilmCardTier.Large, true) != 10 || FilmCardGeometry.MainLead(FilmCardTier.Large, false) != 5
+        if (FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 138
+            || FilmCardGeometry.Spacing(FilmCardTier.Large) != 6 || FilmCardGeometry.Inset(FilmCardTier.Large) != 0
+            || FilmCardGeometry.MainLead(FilmCardTier.Large, true) != 10 || FilmCardGeometry.MainLead(FilmCardTier.Large, false) != 10
             || FilmCardGeometry.MainTrail(FilmCardTier.Large, false) != 10)
-            throw new InvalidOperationException($"{scope} 胶片大档必须使用 96×144 与 10/5/10 内边距");
+            throw new InvalidOperationException($"{scope} 胶片大档必须使用 90×138、6 点显式间距与两向 10 点内边距");
         var scroll = window.FilmstripScroll;
         var layout = window.Filmstrip.CollectionViewLayout as MacFilmstripLayout ?? throw new InvalidOperationException($"{scope} 胶片栏布局类型改变");
         if (layout.Horizontal != row) throw new InvalidOperationException($"{scope} 胶片栏方向未跟随布局");
@@ -856,7 +857,7 @@ internal static class NativeMainLayoutAcceptance
             ?? throw new InvalidOperationException($"{scope} 第 {index} 卡找不到承载文字/星级的占位视图");
         Record(geometry, scope, $"card{index}.root", card.View.Frame);
         Record(geometry, scope, $"card{index}.surface", surface.Frame);
-        RequireFrame(surface.Frame, new CGRect(3, 3, 90, 138), $"{scope} 第 {index} 卡占位区（96×144 内部）");
+        RequireFrame(surface.Frame, new CGRect(0, 0, 90, 138), $"{scope} 第 {index} 卡内容面（外框即实际卡片）");
         var image = surface.Subviews.OfType<NSImageView>().Single(view => Math.Abs((double)view.Frame.Width - 80) < Exact);
         Record(geometry, scope, $"card{index}.image", image.Frame);
         RequireFrame(image.Frame, new CGRect(5, 5, 80, 80), $"{scope} 第 {index} 卡图片非 80 正方形");

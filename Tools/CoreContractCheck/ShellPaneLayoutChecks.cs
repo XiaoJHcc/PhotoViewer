@@ -20,6 +20,7 @@ internal static class ShellPaneLayoutChecks
         Row(checks);
         Column(checks);
         Joined(checks);
+        NarrowToolRegion(checks);
         ZeroPanes(checks);
         FileContentOverride(checks);
     }
@@ -98,6 +99,23 @@ internal static class ShellPaneLayoutChecks
             row.ControlBackground.ToString());
         checks.True("行布局相邻时主图吸收两侧栏位后的剩余高度（相接处只留一条分隔线）",
             Near(row.Photo.Height, Height - 224 - 64 - 84), row.Photo.ToString());
+    }
+
+    private static void NarrowToolRegion(Checks checks)
+    {
+        var safe = new EdgeInsets(0, 32, 0, 0);
+        double analysis = ToolRegionGeometry.FitAnalysis(144, 480 - safe.Top, 197, 163);
+        var row = ShellPaneLayout.Partition(true, 560, 480, safe, 197, 163, analysis);
+        checks.True("窄行布局压缩分析瓦片，保留主图及分析与控制的接缝",
+            Near(row.Photo.Height, 1) && Near(row.Analysis.MaxY, row.ControlContent.Y)
+            && Near(analysis, 88) && Near(row.ControlContent.MaxY, 480), row.ToString());
+        analysis = ToolRegionGeometry.FitAnalysis(351, 433.44, 111, 55);
+        var column = ShellPaneLayout.Partition(false, 433.44, 1376, default, 111, 55, analysis);
+        checks.True("窄列布局压缩分析瓦片且同控制栏共边",
+            Near(analysis, 267) && column.Photo.Width >= 1
+            && Near(column.Analysis.MaxX, column.ControlContent.X), column.ToString());
+        checks.True("空间容不下一枚带边距的瓦片时释放分析栏",
+            Near(ToolRegionGeometry.FitAnalysis(144, 375, 197, 163), 0), "余量不足");
     }
 
     private static void ZeroPanes(Checks checks)

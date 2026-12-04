@@ -93,7 +93,9 @@ internal sealed class MacAnalysisPanel : NSView
     /// <param name="joinedToControls">是否与控制栏相邻（相邻时接缝只在分析内容末端）。</param>
     public void Arrange(bool horizontal, double availableMain, bool joinedToControls = false)
     {
-        double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count);
+        double availableCross = horizontal ? (double)Bounds.Height : (double)Bounds.Width;
+        double insets = ToolRegionGeometry.AnalysisWidth(0, joinedToControls);
+        double tile = Math.Clamp(availableCross - insets, 0, AnalysisPanelGeometry.TileSize(availableMain, _order.Count));
         _tileSize = tile;
         double cross = ToolRegionGeometry.Padding;
         // 瓦片从主轴内边距处起排（左上对齐），剩余不足一枚的零头留在末端。

@@ -76,12 +76,11 @@ internal sealed class WindowsThumbnailCard : Grid
         _cachedBorderBrush = new SolidColorBrush(WindowsLayout.CachedBorder);
         _transparentBorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
 
-        // 96×144 = 内层占位面 90×138 加四周 3 点占位(<c>film.card.inset</c>);这里整格就是占位后的尺寸,
-        // 不能再叠一层 Margin(那 3 点已计入卡片外框,与内层 90 相加才是 96)。
-        Width = WindowsLayout.CardPitchHorizontal;
-        Height = WindowsLayout.CardPitchVertical;
+        // 卡片外框即实际卡片 90×138;相邻卡片的 6 点间距由列表的 StackLayout.Spacing 给出。
+        Width = WindowsLayout.CardWidth;
+        Height = WindowsLayout.CardHeight;
 
-        // 90×138 是"内层占位面"的可见尺寸,必须整块可见:WinUI 的 Border.Width 含 BorderThickness,
+        // 90×138 是卡片本身的可见尺寸,必须整块可见:WinUI 的 Border.Width 含 BorderThickness,
         // 若把 2 DIP 当前项描边画在 _surface 上,内容会被压成 86×134,且描边透明时那一圈露出栏位底色,
         // 未选中卡片看起来比选中卡片小一圈(2026-10-18 作者目视发现)。描边因此改为叠加层,不占布局。
         // 纵向节奏对齐 macOS 卡片坐标:照片 5..85、文件名 89(高 12)、第二行 103(高 11)、星级 116(高 14),底部留 8。

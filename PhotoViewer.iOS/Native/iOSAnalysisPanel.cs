@@ -96,6 +96,11 @@ internal sealed class iOSAnalysisPanel : UIView
     /// <summary>是否手机竖屏：分析栏接在顶行之下，不画顶部分隔线，交叉轴只留一份行内间距。</summary>
     internal bool PhonePortrait { get; set; }
 
+    internal bool PhoneLandscape { get; set; }
+
+    private double MainPadding => PhonePortrait || PhoneLandscape
+        ? ToolRegionGeometry.PhonePadding : AnalysisPanelGeometry.Padding;
+
     /// <summary>与控制内容相邻时，共用工具区外边距，并在分析内容末端保留一份接缝间距。</summary>
     internal bool JoinedToControls { get; set; }
 
@@ -115,9 +120,10 @@ internal sealed class iOSAnalysisPanel : UIView
     /// <returns>需为面板分配的交叉轴长度。</returns>
     internal double CrossSize(double availableMain)
     {
-        double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count);
+        double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count, MainPadding);
         if (PhonePortrait) return tile + DesignTokens.ShellPhoneRowInset * 2;
-        return ToolRegionGeometry.AnalysisWidth(tile, JoinedToControls);
+        return ToolRegionGeometry.AnalysisWidth(tile, JoinedToControls,
+            PhoneLandscape ? ToolRegionGeometry.PhonePadding : null);
     }
 
     /// <summary>
@@ -131,13 +137,18 @@ internal sealed class iOSAnalysisPanel : UIView
     internal void Arrange(bool horizontal, double availableMain, double startInset)
     {
         _horizontal = horizontal;
-        double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count);
+        double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count, MainPadding);
+        double availableCross = horizontal ? (double)Bounds.Height : (double)Bounds.Width;
+        double insets = PhonePortrait
+            ? DesignTokens.ShellPhoneRowInset * 2
+            : ToolRegionGeometry.AnalysisWidth(0, JoinedToControls, PhoneLandscape ? ToolRegionGeometry.PhonePadding : null);
+        tile = Math.Clamp(availableCross - insets, 0, tile);
         _tileSize = tile;
         double cross = CrossOffset();
         // 瓦片从主轴内边距处起排，剩余不足一枚的零头留在末端。
         for (int i = 0; i < _order.Count; i++)
         {
-            double offset = startInset + AnalysisPanelGeometry.TileOffset(i, tile);
+            double offset = startInset + AnalysisPanelGeometry.TileOffset(i, tile, MainPadding);
             _views[_order[i]].Frame = horizontal
                 ? new CGRect(offset, cross, tile, tile)
                 : new CGRect(cross, offset, tile, tile);
@@ -160,7 +171,7 @@ internal sealed class iOSAnalysisPanel : UIView
     {
         if (PhonePortrait) return DesignTokens.ShellPhoneRowInset;
         return !_horizontal && JoinedToControls && !ControlsOnRight
-            ? ToolRegionGeometry.Spacing : ToolRegionGeometry.Padding;
+            ? ToolRegionGeometry.Spacing : PhoneLandscape ? ToolRegionGeometry.PhonePadding : ToolRegionGeometry.Padding;
     }
 
     /// <summary>清除全部细节预览的绿框（分析栏隐藏或切图时由宿主调用）。</summary>

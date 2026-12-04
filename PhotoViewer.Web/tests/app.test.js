@@ -856,13 +856,13 @@ test("change 事件：同一 tick 内多次变化合并为一次派发", async (
 test("FILTER-06/SIM-07：相似开关写入设置并扩宽文件栏，关闭后几何还原", () => {
     const { app } = harness();
     app.openFolder("f1", { target: "f1/A001.JPG" });
-    assert.equal(app.state.layout.panes.filePane.w, 116);
+    assert.equal(app.state.layout.panes.filePane.w, 110);
     app.setSimilarityExpanded(true);
-    // SIM-07：文件栏加宽 = 116 + 面板宽 110 + 外边距 4。
-    assert.equal(app.state.layout.panes.filePane.w, 230);
+    // SIM-07：文件栏加宽 = 110 + 面板宽 110 + 外边距 4。
+    assert.equal(app.state.layout.panes.filePane.w, 224);
     assert.equal(app.settings.similarityPanelExpanded, true);
     app.setSimilarityExpanded(false);
-    assert.equal(app.state.layout.panes.filePane.w, 116);
+    assert.equal(app.state.layout.panes.filePane.w, 110);
 });
 
 test("OPEN-01：只有首屏主图可请求选择器；取消恢复，空文件夹与加载不响应", async () => {
@@ -1088,7 +1088,7 @@ test("EDITION-02：标准版行布局筛选控件整组居中", () => {
     assert.ok(new Set(widths).size > 1, "三枚按钮仍被拉伸为等宽");
     assert.equal(filter.control.w, widths[0] + widths[1] + widths[2] + 2 * t("shell.glass.group.gap"));
     assert.equal(filter.control.x, (1200 - filter.control.w) / 2);
-    assert.equal(filter.bar.h, t("filter.row.height") + 2 * t("filter.margin"));
+    assert.equal(filter.bar.h, t("filter.row.height") + t("filter.margin"));
 });
 
 test("FILTER-07：排序/方向按最宽文案冻结（最小 68pt），星级按当前条件与张数自适应，右侧尖角预留 26pt", () => {

@@ -7,7 +7,7 @@ namespace PhotoViewer.iOS.Native;
 /// <summary>
 /// 宽形态筛选控件（FILTER-07）：一个交互式玻璃胶囊内并排两段——筛选段弹出与手机形态相同的三分组菜单
 /// （点选保持展开、失焦关闭），更多段承接宿主传入的主图菜单（与手机「更多」同源，
-/// 经 <see cref="SetMoreMenu"/> 一次性接入）。AI 版相似聚类开关已收入「更多」菜单，筛选条只保留这段 96 × 44 合体。
+/// 经 <see cref="SetMoreMenu"/> 一次性接入）。AI 版相似聚类开关已收入「更多」菜单，筛选条只保留这段 90 × 44 合体。
 /// <para>几何取共享纯函数 <see cref="MobileFilterLayout"/>：行布局叠在主胶片列表右上角（距顶、距右各 10），
 /// 列布局按卡片外框的内容末端对齐；本类只把结果落成 UIKit frame，并把筛选菜单交
 /// <see cref="iOSFilterMenu"/> 按稳定业务标识更新选择状态。</para>

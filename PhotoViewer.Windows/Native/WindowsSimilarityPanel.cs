@@ -101,7 +101,7 @@ internal sealed class WindowsSimilarityPanel : Grid
         _emptyPanel.Children.Add(_emptyActions);
         _emptyPanel.Children.Add(_errorText);
 
-        _stackLayout = new StackLayout { Orientation = Orientation.Vertical, Spacing = 0 };
+        _stackLayout = new StackLayout { Orientation = Orientation.Vertical, Spacing = FilmstripGeometry.Spacing };
         _repeater = new ItemsRepeater
         {
             Layout = _stackLayout,

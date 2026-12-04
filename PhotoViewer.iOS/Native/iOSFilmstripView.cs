@@ -11,7 +11,7 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 单轴胶片栏布局（UICollectionViewLayout）：几何全部取自共享 <see cref="FilmCardGeometry"/>——
-/// 按档位取卡片尺寸（大档 96×144 / 小档 64×76）、主轴与交叉轴内边距、横向首项居中、文档主轴长度与可见项范围；
+/// 按档位取卡片实际尺寸（大档 90×138 / 小档 60×72）、显式卡片间距、主轴与交叉轴内边距、横向首项居中、文档主轴长度与可见项范围；
 /// 索引顺序就是屏幕顺序。宿主只决定主轴方向、档位、视口与两端的主轴内容留白，本类不重复任何尺寸常量。
 /// <para>主轴内容留白（<see cref="MainLead"/>/<see cref="MainTrail"/>）把共享几何整体内缩到「内视口」上：
 /// 文档主轴长度 = 共享文档长度（按视口减去两端留白算）+ 两端留白，每张卡片再沿主轴后移前导留白，
@@ -30,6 +30,7 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
 
     /// <summary>主轴末端内容留白。</summary>
     internal double MainTrail { get; set; }
+    internal double? CrossInset { get; set; }
 
     /// <summary>
     /// 项目数来源（宿主显示快照）。必须由宿主提供：UICollectionView 在 reloadData 之后、
@@ -96,7 +97,7 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
     {
         var card = FilmCardGeometry.ItemFrame(Tier, Horizontal, index, Count, SharedContentWidth);
         return Horizontal
-            ? new CGRect(card.X + MainLead, card.Y, card.Width, card.Height)
+            ? new CGRect(card.X + MainLead, CrossInset ?? card.Y, card.Width, card.Height)
             : new CGRect(card.X, card.Y + MainLead, card.Width, card.Height);
     }
 
@@ -167,7 +168,7 @@ internal sealed class iOSFilmstripView : UIView
     internal UICollectionView Collection => _collection;
     /// <summary>当前主轴是否为横向单行。</summary>
     internal bool Horizontal => _layout.Horizontal;
-    /// <summary>当前卡片档位（大档 96×144 / 小档 64×76）。</summary>
+    /// <summary>当前卡片档位（大档 90×138 / 小档 60×72）。</summary>
     internal FilmCardTier Tier => _layout.Tier;
     /// <summary>定位动画是否仍在播放（验收区分自动定位与用户滚动）。</summary>
     internal bool IsAnimating => _animation != null;
@@ -245,13 +246,13 @@ internal sealed class iOSFilmstripView : UIView
     /// </summary>
     /// <param name="lead">主轴前导留白（点）。</param>
     /// <param name="trail">主轴末端留白（点）。</param>
-    internal void SetEdgePadding(double lead, double trail)
+    internal void SetEdgePadding(double lead, double trail, double? crossInset = null)
     {
-        lead = Math.Max(0, lead);
-        trail = Math.Max(0, trail);
-        if (Math.Abs(_layout.MainLead - lead) < .01 && Math.Abs(_layout.MainTrail - trail) < .01) return;
+        if (Math.Abs(_layout.MainLead - lead) < .01 && Math.Abs(_layout.MainTrail - trail) < .01
+            && _layout.CrossInset == crossInset) return;
         _layout.MainLead = lead;
         _layout.MainTrail = trail;
+        _layout.CrossInset = crossInset;
         _layout.InvalidateLayout();
         _collection.LayoutIfNeeded();
         ClampOffset();

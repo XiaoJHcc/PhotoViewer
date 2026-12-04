@@ -338,14 +338,14 @@ internal static partial class AndroidNativeChecks
         {
             smallCard.SetTier(FilmCardTier.Small);
             var small = smallCard.SmallFramesForChecks();
-            Check("小档内部节点基准（占位面/照片/文件名/抖动点）",
-                Near(small.Surface.X, 2) && Near(small.Surface.Y, 2)
+            Check("小档内部节点基准（底板/照片/文件名/抖动点）",
+                Near(small.Surface.X, 0) && Near(small.Surface.Y, 0)
                 && Near(small.Surface.Width, 60) && Near(small.Surface.Height, 72)
-                && Near(small.Image.X, 5) && Near(small.Image.Y, 5)
+                && Near(small.Image.X, 3) && Near(small.Image.Y, 3)
                 && Near(small.Image.Width, 54) && Near(small.Image.Height, 54)
-                && Near(small.Name.X, 2) && Near(small.Name.Y, 61)
+                && Near(small.Name.X, 0) && Near(small.Name.Y, 59)
                 && Near(small.Name.Width, 60) && Near(small.Name.Height, 11)
-                && Near(small.ShakeDot.X, 48) && Near(small.ShakeDot.Y, 8)
+                && Near(small.ShakeDot.X, 46) && Near(small.ShakeDot.Y, 6)
                 && Near(small.ShakeDot.Width, 8) && Near(small.ShakeDot.Height, 8),
                 $"surface={small.Surface} image={small.Image} name={small.Name} dot={small.ShakeDot}");
         }
@@ -474,8 +474,8 @@ internal static partial class AndroidNativeChecks
             + $"more={filter.PhoneMoreFrame} main={filter.MainLengthForChecks:0.#}/{expectedFilter.MainLength:0.#} row={row}");
 
         var card = root.Filmstrip.CardAt(0);
-        Check($"{phase} 宽形态卡片大档 96×144", card != null && card.Tier == FilmCardTier.Large
-                && Near(card.Width / density, 96) && Near(card.Height / density, 144),
+        Check($"{phase} 宽形态卡片大档 90×138", card != null && card.Tier == FilmCardTier.Large
+                && Near(card.Width / density, 90) && Near(card.Height / density, 138),
             card == null ? "首卡未创建" : $"{card.Width / density:0.#}×{card.Height / density:0.#} tier={card.Tier}");
         double filterMain = MobileFilterLayout.MainLength(row, row ? 0 : filterLeading);
         var filmFrame = FrameOf(root.Filmstrip, root, density);
@@ -526,10 +526,10 @@ internal static partial class AndroidNativeChecks
         {
             if (node.Kind != ControlBarGroupKind.Exif.ToString()) continue;
             exifDetail.Append($"{node.Width:0.#}x{node.Height:0.#}/");
-            // 横排项 52×44；无衬底纵排是 52 宽容器 + 整项 36 高。
+            // 横排项 52×44；无衬底纵排是 44 宽容器 + 整项 36 高。
             if (root.ControlBar.ExifBare)
             {
-                if (!Near(node.Width, ExifBlockGeometry.ItemWidth)
+                if (!Near(node.Width, ExifBlockGeometry.ColumnWidth)
                     || !Near(node.Height, ExifBlockGeometry.ItemHeight)) exifItemOk = false;
             }
             else if (!Near(node.Width, ExifBlockGeometry.ItemWidth)

@@ -36,7 +36,7 @@
 ## ANALYSIS-03 等边长与几何 · 必须
 
 - 所有瓦片等边长，边长 `analysis.tile.size` = `max(1, floor((analysis.availableMain − analysis.panel.padding × 2 − analysis.tile.spacing × (n − 1)) / n))`，n 为当前实际瓦片数（AI 版 6 或 7，标准版 4 或 5）。
-- 主轴从 `analysis.panel.padding`（10）起排，间距 `analysis.tile.spacing`（8），末端不足一枚的零头留空；面板交叉轴尺寸按 ANALYSIS-05 分配。
+- 宽形态从 `analysis.panel.padding`（10）起排，手机形态从 `shell.phone.rowInset`（8）起排，瓦片间距取 `analysis.tile.spacing`（8）。瓦片边长同时受面板交叉轴预算约束，接缝与外边距按 SHELL-12。
 - 边长在测量/排列阶段统一给出，一次布局内全部瓦片共用同一值；首次打开、换向、窗口形变、瓦片增减后重算，不得"挤成一坨"或大小错位。
 - 不得采用"先读实际占位宽度、再异步回写子项尺寸"的写法，避免一轮布局内瓦片尺寸不一致。
 - 面板内不滚动、不横向溢出：所有瓦片必须落在一行（行布局）或一列（列布局）内。

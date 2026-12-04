@@ -15,10 +15,10 @@
 |---|---|
 | [GlobalUsings.cs](GlobalUsings.cs) | 为 Android 头补齐 `System` 与 `System.Collections.Generic` 全局 using。 |
 | [PhotoViewport.cs](PhotoViewport.cs) | `PhotoViewport` 视口数学；API 清单与语义见 [IMAGE-01/02/05](../Design/spec/image.md)。 |
-| [MainScreenLayout.cs](MainScreenLayout.cs) | 主屏分区常量：文件栏宽 116、筛选条尺寸、主轴长度与两向分区矩形。 |
+| [MainScreenLayout.cs](MainScreenLayout.cs) | 主屏分区常量、主轴长度与两向分区矩形。 |
 | [ShellPaneLayout.cs](ShellPaneLayout.cs) | SHELL-01/11 宽形态分区：栏位背景/内容、分隔线、主图、分析栏与工具区八矩形。 |
-| [FilmstripGeometry.cs](FilmstripGeometry.cs) | FILM-02 胶片栏几何与 `FilmstripAnimation`：卡片 96×144、可见范围、缓出曲线。 |
-| [FilmCardGeometry.cs](FilmCardGeometry.cs) | FILM-05 卡片两档几何：大档 96×144、小档 64×76，复用胶片栏可见范围。 |
+| [FilmstripGeometry.cs](FilmstripGeometry.cs) | FILM-02 大档胶片栏几何与 `FilmstripAnimation`：可见范围、缓出曲线。 |
+| [FilmCardGeometry.cs](FilmCardGeometry.cs) | FILM-05 两档卡片的底板尺寸、间距、选档与可见范围。 |
 | [ControlBarLayout.cs](ControlBarLayout.cs) | `ControlBarGroupKind` 分组类型与尺寸/换行/子项偏移契约，供 `ToolbarFlowLayout` 复用。 |
 | [RatingSourcesLayout.cs](RatingSourcesLayout.cs) | RATING-04 来源浮窗几何：星排槽位、条目/浮窗尺寸、方向解析与落位夹取。 |
 | [RatingControlGeometry.cs](RatingControlGeometry.cs) | RATING-07 星级控件几何：形态、六格槽位、取值带、弹窗方向与夹取。 |
@@ -27,9 +27,9 @@
 | [ToolbarFlowLayout.cs](ToolbarFlowLayout.cs) | TOOLBAR-01/02 控制栏流式排布：分组尺寸、换行、行内居中与交叉轴拉伸。 |
 | [FilmSideGeometry.cs](FilmSideGeometry.cs) | SHELL-09/FILM-07/FILTER-07 左侧栏末端几何：栏宽、列表 X 与末端对齐。 |
 | [ToolRegionGeometry.cs](ToolRegionGeometry.cs) | SHELL-09/12 工具区几何：共同外边距、接缝间距、控制列宽与居中起点。 |
-| [ExifBlockGeometry.cs](ExifBlockGeometry.cs) | TOOLBAR-05 EXIF 块：每项 52×36、项距 2、横排高 44 与无衬底变体。 |
+| [ExifBlockGeometry.cs](ExifBlockGeometry.cs) | TOOLBAR-05 EXIF 块：横排与无衬底纵排的项目尺寸和矩形。 |
 | [WideFilterLayout.cs](WideFilterLayout.cs) | FILTER-07 桌面宽形态筛选：1:1:1 三段、建议宽 120、单胶囊回退。 |
-| [MobileFilterLayout.cs](MobileFilterLayout.cs) | FILTER-07 移动宽形态筛选/更多合体：96 宽两段、行/列布局与开关。 |
+| [MobileFilterLayout.cs](MobileFilterLayout.cs) | FILTER-07 移动宽形态筛选/更多合体：两段与行/列布局。 |
 | [TitleBarLayout.cs](TitleBarLayout.cs) | SHELL-02 桌面标题栏判定：筛选挖空与窗口控制器相交时回退常驻。 |
 | [AnalysisPanelGeometry.cs](AnalysisPanelGeometry.cs) | ANALYSIS-03/05 分析栏瓦片：边长、主轴槽位与独立面板交叉轴。 |
 | [SimilarityPanelGeometry.cs](SimilarityPanelGeometry.cs) | SIM-07 相似面板几何：最小尺寸、内边距与从胶片栏右侧切出的宽度。 |

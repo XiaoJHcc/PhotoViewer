@@ -26,7 +26,7 @@ export function filmTierSizes(t, tier = "large") {
         return {
             width: t("film.card.small.width"),
             height: t("film.card.small.height"),
-            spacing: t("film.card.spacing"),
+            spacing: t("film.card.small.spacing"),
         };
     }
     return {
@@ -41,7 +41,10 @@ export function filmContentLength(t, count, axis, tier = "large", lead = null, t
     const card = axis === "y" ? size.height : size.width;
     const leadPad = lead ?? (axis === "y" ? t("film.list.padTop") : t("film.list.padLeft"));
     const trailPad = trail ?? (axis === "y" ? t("film.list.padBottom") : t("film.list.padRight"));
-    return leadPad + Math.max(0, count) * (card + size.spacing) + trailPad;
+    const cards = Math.max(0, count);
+    // FILM-02：内容长度 = 前导 + 卡片长度 + 相邻卡片间距之和 + 尾随，末尾不追加一份间距。
+    const itemLength = cards === 0 ? 0 : cards * (card + size.spacing) - size.spacing;
+    return leadPad + itemLength + trailPad;
 }
 
 export function filmItemFrame(t, index, count, axis, viewportLength, tier = "large", lead = null, trail = null, crossLead = null) {
@@ -50,7 +53,8 @@ export function filmItemFrame(t, index, count, axis, viewportLength, tier = "lar
     const step = card + size.spacing;
     const leadPad = lead ?? (axis === "y" ? t("film.list.padTop") : t("film.list.padLeft"));
     const trailPad = trail ?? (axis === "y" ? t("film.list.padBottom") : t("film.list.padRight"));
-    const length = leadPad + Math.max(0, count) * step + trailPad;
+    const cards = Math.max(0, count);
+    const length = leadPad + (cards === 0 ? 0 : cards * step - size.spacing) + trailPad;
     const slack = axis === "x" ? Math.max(0, viewportLength - length) : 0;
     const start = leadPad + slack / 2 + index * step;
     const crossPad = axis === "y"
@@ -77,7 +81,8 @@ export function filmGeometry(spec, t) {
     const cardCross = axis === "y" ? size.width : size.height;
     const step = cardMain + size.spacing;
     const viewportMain = axis === "y" ? scroll.h : scroll.w;
-    const contentLength = lead + Math.max(0, count) * step + trail;
+    const cards = Math.max(0, count);
+    const contentLength = lead + (cards === 0 ? 0 : cards * step - size.spacing) + trail;
     const slack = axis === "x" ? Math.max(0, viewportMain - contentLength) : 0;
     const documentLength = Math.max(viewportMain, contentLength);
     const mainPad = axis === "y" ? crossLead ?? t("film.list.padLeft") : crossLead ?? t("film.list.padTop");

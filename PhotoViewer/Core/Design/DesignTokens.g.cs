@@ -281,8 +281,8 @@ public static class DesignTokens
     public const double ExiftableIdWidth = 60.0;
     /// <summary>exiftable.value.maxLines（count）：值列最多显示行数，超出尾部截断。</summary>
     public const int ExiftableValueMaxLines = 3;
-    /// <summary>film.band.height（pt） FILM-04：胶片栏带宽：卡片高 144 + 顶 5 + 底 10。Windows 只给滚动区设了 148 的最小高（FilmstripMinHeight），未按该带宽推导。</summary>
-    public const double FilmBandHeight = 159.0;
+    /// <summary>film.band.height（pt） FILM-04：宽形态胶片带高：138 点卡片与上下各 10 点的留白。</summary>
+    public const double FilmBandHeight = 158.0;
     /// <summary>film.card.badge.cornerRadius（pt） FILM-05：抖动徽标圆角。</summary>
     public const double FilmCardBadgeCornerRadius = 2.0;
     /// <summary>film.card.badge.fontSize（pt） FILM-05：抖动徽标“抖”字号。</summary>
@@ -297,10 +297,10 @@ public static class DesignTokens
     public const double FilmCardClearGlyphSize = 8.0;
     /// <summary>film.card.cornerRadius（pt） FILM-05：内层占位区圆角。</summary>
     public const double FilmCardCornerRadius = 7.0;
-    /// <summary>film.card.height（pt） FILM-05：胶片栏卡片外框 96×144 的高（含四周 3 点占位）；内层占位面 90×138。WindowsLayout.CardHeight=138 表示内层占位面，外框高由 CardPitchVertical=144 给出。</summary>
-    public const double FilmCardHeight = 144.0;
-    /// <summary>film.card.inset（pt） FILM-05：内层占位区相对卡片外框的四周占位（同时也是卡片间距的视觉来源）。</summary>
-    public const double FilmCardInset = 3.0;
+    /// <summary>film.card.height（pt） FILM-05：大档卡片可见底板高度。</summary>
+    public const double FilmCardHeight = 138.0;
+    /// <summary>film.card.inset（pt） FILM-05：大档卡片底板与布局边界重合。</summary>
+    public const double FilmCardInset = 0.0;
     /// <summary>film.card.loading.size（pt） FILM-05：胶片卡片缩略图加载指示器直径。</summary>
     public const double FilmCardLoadingSize = 16.0;
     /// <summary>film.card.loading.thickness（pt） FILM-05：胶片卡片缩略图加载指示器线宽。</summary>
@@ -329,10 +329,10 @@ public static class DesignTokens
     public const double FilmCardSmallBadgeFontSize = 8.0;
     /// <summary>film.card.small.badge.height（pt） FILM-05：小档星级角标高。</summary>
     public const double FilmCardSmallBadgeHeight = 12.0;
-    /// <summary>film.card.small.height（pt） FILM-05：小档卡片外框高。</summary>
-    public const double FilmCardSmallHeight = 76.0;
-    /// <summary>film.card.small.inset（pt） FILM-05：小档占位面在外框内的内缩。</summary>
-    public const double FilmCardSmallInset = 2.0;
+    /// <summary>film.card.small.height（pt） FILM-05：小档卡片可见底板高度。</summary>
+    public const double FilmCardSmallHeight = 72.0;
+    /// <summary>film.card.small.inset（pt） FILM-05：小档卡片底板与布局边界重合。</summary>
+    public const double FilmCardSmallInset = 0.0;
     /// <summary>film.card.small.name.fontSize（pt） FILM-05：小档文件名字号。</summary>
     public const double FilmCardSmallNameFontSize = 9.0;
     /// <summary>film.card.small.name.height（pt） FILM-05：小档文件名行高。</summary>
@@ -343,14 +343,16 @@ public static class DesignTokens
     public const double FilmCardSmallShakeDotInset = 3.0;
     /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档圆形抖动点直径。</summary>
     public const double FilmCardSmallShakeDotSize = 8.0;
+    /// <summary>film.card.small.spacing（pt） FILM-05：小档相邻卡片可见底板之间的主轴间距。</summary>
+    public const double FilmCardSmallSpacing = 4.0;
     /// <summary>film.card.small.thumb.inset（pt） FILM-05：小档照片区相对占位面左上的内缩。</summary>
     public const double FilmCardSmallThumbInset = 3.0;
     /// <summary>film.card.small.thumb.size（pt） FILM-05：小档方形照片区边长。</summary>
     public const double FilmCardSmallThumbSize = 54.0;
-    /// <summary>film.card.small.width（pt） FILM-05：小档卡片外框宽。</summary>
-    public const double FilmCardSmallWidth = 64.0;
-    /// <summary>film.card.spacing（pt） FILM-05：卡片间距；3 点占位已含在卡片外框内，步长即卡片尺寸。</summary>
-    public const double FilmCardSpacing = 0.0;
+    /// <summary>film.card.small.width（pt） FILM-05：小档卡片可见底板宽度。</summary>
+    public const double FilmCardSmallWidth = 60.0;
+    /// <summary>film.card.spacing（pt） FILM-05：大档相邻卡片可见底板之间的主轴间距。</summary>
+    public const double FilmCardSpacing = 6.0;
     /// <summary>film.card.star.fontSize（pt） FILM-05：卡片星级字形字号（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardStarFontSize = 10.0;
     /// <summary>film.card.star.size（pt） FILM-05：卡片星级按钮点击区域边长（触屏不放大，触控目标由上下文菜单补足）。</summary>
@@ -363,16 +365,16 @@ public static class DesignTokens
     public const double FilmCardSurfaceWidth = 90.0;
     /// <summary>film.card.thumb.inset（pt） FILM-05：照片区相对内层占位面左上的偏移（2 点描边 + 3 点内距）。</summary>
     public const double FilmCardThumbInset = 5.0;
-    /// <summary>film.card.width（pt） FILM-05：胶片栏卡片外框 96×144 的宽（含四周 3 点占位）；内层占位面 90×138。WindowsLayout.CardWidth=90 表示内层占位面，外框宽由 CardPitchHorizontal=96 给出。</summary>
-    public const double FilmCardWidth = 96.0;
+    /// <summary>film.card.width（pt） FILM-05：大档卡片可见底板宽度。</summary>
+    public const double FilmCardWidth = 90.0;
     /// <summary>film.list.padBottom（pt） FILM-04：列表下内边距（纵向列表底边，也是横向列表的交叉轴尾距）。</summary>
     public const double FilmListPadBottom = 10.0;
     /// <summary>film.list.padLeft（pt） FILM-04：胶片栏列表左内边距（横向列表首项居中的下限）。</summary>
     public const double FilmListPadLeft = 10.0;
     /// <summary>film.list.padRight（pt） FILM-04：胶片栏列表右内边距。</summary>
     public const double FilmListPadRight = 10.0;
-    /// <summary>film.list.padTop（pt） FILM-04：列表上内边距（纵向列表顶边，也是横向列表的顶边起点）。</summary>
-    public const double FilmListPadTop = 5.0;
+    /// <summary>film.list.padTop（pt） FILM-04：宽形态横向胶片带顶部或纵向列表起点的留白。</summary>
+    public const double FilmListPadTop = 10.0;
     /// <summary>film.list.small.padCross（pt） FILM-02：小档胶片栏交叉轴两侧内边距。</summary>
     public const double FilmListSmallPadCross = 8.0;
     /// <summary>film.list.small.padMain（pt） FILM-02：小档胶片栏主轴两端内边距。</summary>
@@ -831,8 +833,8 @@ public static class DesignTokens
     public const double ShellBarOverlayOpacityMac = 0.8;
     /// <summary>shell.divider.thickness（pt） SHELL-01：文件栏/主图、主图/控制栏之间的分隔线厚度。</summary>
     public const double ShellDividerThickness = 1.0;
-    /// <summary>shell.filebar.content.width（pt） SHELL-01：文件栏内容宽（筛选条与胶片栏共用，分隔线另计 1）。</summary>
-    public const double ShellFilebarContentWidth = 116.0;
+    /// <summary>shell.filebar.content.width（pt） SHELL-01：宽形态文件栏内容宽：90 点卡片与左右各 10 点。</summary>
+    public const double ShellFilebarContentWidth = 110.0;
     /// <summary>shell.filter.leadingInset（pt） SHELL-02：Windows 与 macOS 列布局筛选条首控件顶边让位 = shell.titlebar.height + filter.margin（避开标题栏与窗口控件）；iOS/Android 使用真实安全区与普通 filter.margin。行布局整组居中，Android 仅在自然宽度溢出时前导起排并滚动。</summary>
     public const double ShellFilterLeadingInset = 42.0;
     /// <summary>shell.glass.android.bar.tone.gamma（ratio） SHELL-12：Android 13+ 栏底照片层取样的统一 sRGB gamma，在提饱和之后、模糊之前应用；按 iOS 黑 / 50% 灰 / 白三色材质响应校准，EXIF 不使用该参数，API 31/32 保持线性回退。</summary>
@@ -953,8 +955,8 @@ public static class DesignTokens
     public const double SimEmptySpacing = 8.0;
     /// <summary>sim.error.maxWidth（pt） SIM-01：错误文本最大宽。</summary>
     public const double SimErrorMaxWidth = 120.0;
-    /// <summary>sim.list.cross（pt） SIM-07：行布局相似面板交叉轴 = 胶片带高 film.band.height（159）；1 点描边内收，卡片在列表内交叉轴居中。</summary>
-    public const double SimListCross = 159.0;
+    /// <summary>sim.list.cross（pt） SIM-07：行布局相似列表交叉轴取胶片带高；1 点描边内收，卡片在列表内交叉轴居中。</summary>
+    public const double SimListCross = 158.0;
     /// <summary>sim.list.padding（pt） SIM-01：行布局列表两侧内边距合计（左右各 4）。</summary>
     public const double SimListPadding = 8.0;
     /// <summary>sim.panel.border.width（pt） SIM-01：面板四周描边厚度。</summary>
@@ -969,7 +971,7 @@ public static class DesignTokens
     public const double SimPanelMinHeight = 154.0;
     /// <summary>sim.panel.minWidth（pt） SIM-01：相似聚类面板最小宽（空态占位与行布局封顶下限）。</summary>
     public const double SimPanelMinWidth = 106.0;
-    /// <summary>sim.panel.width（pt） SIM-01：列布局固定面板宽：卡片 96 + 额外 4 + 列表内边距 8 + 两侧描边 2。文档公式漏写“额外 4”，按 96+8+2 会得到 106（等于 MinWidth）。</summary>
+    /// <summary>sim.panel.width（pt） SIM-01：列布局固定面板宽：卡片步长 96 + 额外 4 + 列表内边距 8 + 两侧描边 2。</summary>
     public const double SimPanelWidth = 110.0;
     /// <summary>sim.progress.fontSize（pt） SIM-03：相似面板提取进度文字字号。</summary>
     public const double SimProgressFontSize = 10.0;

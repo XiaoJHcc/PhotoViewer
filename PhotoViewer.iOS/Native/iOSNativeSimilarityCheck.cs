@@ -247,7 +247,7 @@ internal static class iOSNativeSimilarityCheck
                     throw new InvalidOperationException("SIM-10：列表态错误标签未与共享动作区错误状态绑定");
                 await WaitAsync(() => panel.List.VisibleCells.OfType<iOSThumbnailCard>().Any(), "相似卡片可见");
                 // 行布局面板宽度必须在项目出现后按卡片数重新切出（否则停靠在右的动作区会把列表挤成零宽）。
-                // SIM-07：宽度 = 卡片数 × 96 + 列表内边距 + 描边 + 停靠区宽（动作区可见时）。
+                // SIM-07：宽度 = 卡片数 × 90 + 列表内边距 + 描边 + 停靠区宽（动作区可见时）。
                 if (main.IsRowLayout)
                 {
                     double contentWidth = root.Panes.FileContent.Width;

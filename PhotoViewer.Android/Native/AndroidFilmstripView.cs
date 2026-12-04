@@ -89,6 +89,7 @@ internal sealed class AndroidFilmstripView : RecyclerView
         SetLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.Horizontal, false));
         _adapter = new FilmstripAdapter(this);
         SetAdapter(_adapter);
+        AddItemDecoration(new GapDecoration(this));
         OverScrollMode = OverScrollMode.Never;
         SetClipToPadding(false);
         SetItemAnimator(null);
@@ -128,14 +129,17 @@ internal sealed class AndroidFilmstripView : RecyclerView
     /// </summary>
     /// <param name="lead">前导额外留白（dp）。</param>
     /// <param name="trail">尾随额外留白（dp）。</param>
-    internal void SetEdgePadding(double lead, double trail)
+    internal void SetEdgePadding(double lead, double trail, double? crossInset = null)
     {
-        double safeLead = Math.Max(0, lead), safeTrail = Math.Max(0, trail);
-        if (Math.Abs(safeLead - _extraLead) < .01 && Math.Abs(safeTrail - _extraTrail) < .01) return;
-        _extraLead = safeLead;
-        _extraTrail = safeTrail;
+        if (Math.Abs(lead - _extraLead) < .01 && Math.Abs(trail - _extraTrail) < .01
+            && _crossInset == crossInset) return;
+        _extraLead = lead;
+        _extraTrail = trail;
+        _crossInset = crossInset;
         UpdatePadding(notify: true);
     }
+
+    private double? _crossInset;
 
     /// <summary>可见卡片重绘：后台星级/来源补齐后重读 <see cref="ImageFile.Rating"/> 与冲突态。</summary>
     internal void RefreshCardStates()
@@ -232,15 +236,16 @@ internal sealed class AndroidFilmstripView : RecyclerView
     {
         int count = _main.FileVM.ThumbnailList.FilteredFiles.Count;
         double density = AndroidUiTheme.Density(Context!);
-        double crossLead = FilmCardGeometry.CrossLead(_tier, _horizontal);
-        double crossTrail = FilmCardGeometry.CrossTrail(_tier, _horizontal);
+        double crossLead = _crossInset ?? FilmCardGeometry.CrossLead(_tier, _horizontal);
+        double crossTrail = _crossInset ?? FilmCardGeometry.CrossTrail(_tier, _horizontal);
         double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal) + _extraLead;
         double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal) + _extraTrail;
         int left, top, right, bottom;
         if (_horizontal)
         {
             double contentWidth = Width / density;
-            double start = Math.Max(mainLead, FilmCardGeometry.ItemStart(_tier, true, contentWidth, count) - FilmCardGeometry.MainLead(_tier, true) + mainLead);
+            double span = count * FilmCardGeometry.Step(_tier, true) - FilmCardGeometry.Spacing(_tier);
+            double start = mainLead + Math.Max(0, contentWidth - mainLead - mainTrail - span) / 2;
             left = (int)Math.Round(start * density);
             top = (int)Math.Round(crossLead * density);
             right = (int)Math.Round(mainTrail * density);
@@ -272,9 +277,14 @@ internal sealed class AndroidFilmstripView : RecyclerView
         double density = AndroidUiTheme.Density(Context!);
         double viewport = _horizontal ? Width / density : Height / density;
         double document = _horizontal ? ComputeHorizontalScrollRange() / density : ComputeVerticalScrollRange() / density;
-        double contentWidth = viewport;
-        double itemStart = FilmCardGeometry.ItemStart(_tier, _horizontal, contentWidth, files.Count) + _extraLead;
         double step = FilmCardGeometry.Step(_tier, _horizontal);
+        double span = files.Count == 0 ? 0 : files.Count * step - FilmCardGeometry.Spacing(_tier);
+        double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal) + _extraLead;
+        double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal) + _extraTrail;
+        // 与 UpdatePadding 的落位同源：横向短列表在「前导留白..尾随留白」的内视口里整组居中，纵向从顶边起排。
+        double itemStart = _horizontal
+            ? mainLead + Math.Max(0, viewport - mainLead - mainTrail - span) / 2
+            : mainLead;
         double itemLength = _horizontal ? FilmCardGeometry.Width(_tier) : FilmCardGeometry.Height(_tier);
         double target = FilmstripGeometry.CenterOffset(itemStart + index * step, itemLength, viewport, document);
         int targetPx = (int)Math.Round(target * density);
@@ -414,6 +424,33 @@ internal sealed class AndroidFilmstripView : RecyclerView
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// 相邻卡片沿主轴的显式间距（FILM-05）：只在后一项的前导侧补一份间距，
+    /// 文档长度因此严格等于「前导留白 + 卡片数 × 步长 − 间距 + 尾随留白」，不把末项间距算进末端空白。
+    /// </summary>
+    private sealed class GapDecoration : RecyclerView.ItemDecoration
+    {
+        private readonly AndroidFilmstripView _owner;
+
+        /// <summary>绑定宿主，间距随当前档位与轴读取。</summary>
+        /// <param name="owner">胶片栏。</param>
+        public GapDecoration(AndroidFilmstripView owner) => _owner = owner;
+
+        /// <summary>为第 2 张起的卡片在主轴上留出显式间距。</summary>
+        /// <param name="outRect">输出偏移。</param>
+        /// <param name="view">卡片视图。</param>
+        /// <param name="parent">列表。</param>
+        /// <param name="state">布局状态。</param>
+        public override void GetItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state)
+        {
+            outRect.Set(0, 0, 0, 0);
+            if (parent.GetChildAdapterPosition(view) <= 0) return;
+            int gap = (int)Math.Round(FilmCardGeometry.Spacing(_owner._tier) * AndroidUiTheme.Density(parent.Context!));
+            if (_owner._horizontal) outRect.Left = gap;
+            else outRect.Top = gap;
         }
     }
 

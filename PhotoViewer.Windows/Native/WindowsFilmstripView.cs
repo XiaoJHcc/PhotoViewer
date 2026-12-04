@@ -90,7 +90,7 @@ internal sealed class WindowsFilmstripView : Grid
             VerticalScrollMode = ScrollMode.Disabled,
             // ZoomMode 默认 Enabled,会让 ScrollViewer 用无限尺寸测量内容,虚拟化容器的测量因此失败
             ZoomMode = ZoomMode.Disabled,
-            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 148 点
+            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 158 点
             MinHeight = WindowsLayout.FilmstripMinHeight,
         };
         _scroll.ViewChanged += (_, _) => ReportVisibleRange();
@@ -252,6 +252,7 @@ internal sealed class WindowsFilmstripView : Grid
         }
 
         var pitch = _isRowLayout ? WindowsLayout.CardPitchHorizontal : WindowsLayout.CardPitchVertical;
+        var cardLength = _isRowLayout ? WindowsLayout.CardWidth : WindowsLayout.CardHeight;
         // ItemsRepeater 的 Margin 会把整块内容内缩:第一张卡片从 pad 而不是 0 开始,
         // 居中目标和"extent 是否盖住目标项"都必须带上这段前导内边距。
         var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : EffectiveTopPad;
@@ -264,10 +265,11 @@ internal sealed class WindowsFilmstripView : Grid
 
         // 虚拟化列表的 extent 随项实现逐轮增长:extent 还没盖住目标项时算出来的目标一定是被夹短的,
         // 这时候不能销账(否则远端定位会静默停在列表头部),等下一轮布局再算。
-        var covered = extent + 1 >= pad + ((index + 1) * pitch);
+        var covered = extent + 1 >= pad + index * pitch + cardLength;
         var current = _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;
+        // 居中使用卡片自身长度,不是含显式间距的步长;否则卡片会比视口中心偏后半个间距。
         var target = Math.Clamp(
-            pad + (index * pitch) - ((viewport - pitch) / 2),
+            pad + (index * pitch) + ((cardLength - viewport) / 2),
             0,
             Math.Max(0, extent - viewport));
         if (Math.Abs(current - target) < 1)
@@ -378,7 +380,8 @@ internal sealed class WindowsFilmstripView : Grid
     {
         // 每个容器各配一份 StackLayout:虚拟化算法把已实现区间存在 Layout 自己身上,
         // 新旧容器共用一份会把上一个容器的实现状态当成当前状态。
-        _stackLayout = new StackLayout { Spacing = 0 };
+        // 卡片外框即实际卡片,显式间距由布局给出;步进保持 96/144(FILM-05)。
+        _stackLayout = new StackLayout { Spacing = WindowsLayout.CardSpacing };
         ApplyOrientation();
         ApplyScrollBarTopInset();
         return new ItemsRepeater

@@ -21,6 +21,11 @@ export function exifItemWidth(t) {
     return t("toolbar.exif.item.width");
 }
 
+// TOOLBAR-05：竖排无衬底变体与玻璃按钮同宽（44），横排仍取 52 点项目宽。
+export function exifColumnWidth(t) {
+    return t("shell.glass.button.size");
+}
+
 export function exifItemHeight(t) {
     return t("toolbar.exif.item.height");
 }
@@ -80,9 +85,10 @@ export function groupMainLength(kind, count, axis, t) {
 function exifChildFrames(kind, count, axis, t, blockCross) {
     const frames = [];
     const itemWidth = exifItemWidth(t);
+    const columnWidth = exifColumnWidth(t);
     const itemHeight = exifItemHeight(t);
     const spacing = t("toolbar.exif.item.spacing");
-    // TOOLBAR-05：无衬底纵排保留 52 点透明宽度容器，与同列按钮和星级控件同轴。
+    // TOOLBAR-05：无衬底纵排与玻璃按钮同宽，和同列按钮、星级控件共用左右边线。
     if (axis === "vertical") {
         for (let index = 0; index < count; index += 1) {
             frames.push({
@@ -90,7 +96,7 @@ function exifChildFrames(kind, count, axis, t, blockCross) {
                 index,
                 x: 0,
                 y: index * (itemHeight + spacing),
-                w: itemWidth,
+                w: columnWidth,
                 h: itemHeight,
             });
         }
@@ -192,7 +198,7 @@ export function computeControlBar(spec, t) {
     let current = null;
     for (const item of specs) {
         const length = item.length ?? exifMainLength(item.kind, item.count, axis, t);
-        const cross = item.kind === "exif" && axis === "vertical" ? exifItemWidth(t) : glass(t);
+        const cross = item.kind === "exif" && axis === "vertical" ? exifColumnWidth(t) : glass(t);
         if (current && current.length + spacing + length > available) {
             lines.push(current);
             current = null;
@@ -359,14 +365,16 @@ export function computePhoneControl(spec, t) {
     const slots = {};
     const commandCount = requestedCount;
     const commandLength = phoneCommandLength(commandCount, t);
-    const inner = Math.max(0, height - t("toolbar.padding") * 2);
+    // SHELL-09：手机形态外缘统一取 shell.phone.rowInset，同列组距仍取 toolbar.group.spacing。
+    const exterior = t("shell.phone.rowInset");
+    const inner = Math.max(0, height - exterior * 2);
     const groupSpacing = t("toolbar.group.spacing");
     const itemHeight = exifItemHeight(t);
     const itemSpacing = t("toolbar.exif.item.spacing");
     const itemStep = itemHeight + itemSpacing;
-    // TOOLBAR-05：无衬底透明容器以按钮列中轴居中，宽取整项宽但不超出按钮加两侧边距。
-    const exifCross = Math.min(exifItemWidth(t), button + t("toolbar.padding") * 2);
-    const exifX = (button - exifCross) / 2;
+    // TOOLBAR-05：无衬底透明容器与按钮同宽（44），项目内容在 44 点内截断。
+    const exifCross = exifColumnWidth(t);
+    const exifX = 0;
     // TOOLBAR-02：仅显示评分时为评分保留紧凑最短长度；关闭评分或没有命令时对应保留与组距一起释放。
     const reservedRating = showRating ? compactMin : 0;
     const commandGroups = commandCount > 0 ? 1 : 0;

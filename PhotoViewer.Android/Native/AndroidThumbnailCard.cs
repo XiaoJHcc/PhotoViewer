@@ -51,19 +51,19 @@ internal interface ICardRatingPopupHost
 }
 
 /// <summary>
-/// 胶片栏卡片（A3，[FILM-05]）：96×144 外框、90×138 占位区、80 方形照片区、文件名、拍摄时间、
+/// 胶片栏卡片（A3，[FILM-05]）：90×138 实际卡片、80 方形照片区、文件名、拍摄时间、
 /// 6 个星级、抖动徽标、当前项蓝框与 Full 缓存细边；整卡自绘，尺寸与 iOS 原生壳同口径。
 /// 星级命中优先于整卡选择（点星不切图）；组级冲突时 0 号换警示三角，点击只打开星级弹窗（RATING-04）。
 /// 长按同样打开星级弹窗（卡片没有独立评分菜单），不切图、不改变布局。
 /// </summary>
 internal sealed class AndroidThumbnailCard : View
 {
-    private const double Inset = 3, SurfaceWidth = 90, SurfaceHeight = 138, ImageSize = 80, StarSize = 14;
+    private const double ImageSize = 80, StarSize = 14;
     private const double SecondLineWidth = 80;
-    /// <summary>星级行的绘制/命中左边缘（6 颗 14dp 星在 96dp 卡片内居中的起点）。</summary>
+    /// <summary>星级行的绘制/命中左边缘（6 颗 14dp 星在 90dp 卡片内居中的起点）。</summary>
     private static readonly double StarRowLeft = (CardWidthDp - StarSize * 6) / 2;
     /// <summary>星级行的绘制/命中上边缘；绘制与触摸共用同一几何，锚点即真实三角位置。</summary>
-    private const double StarRowTop = 119;
+    private static readonly double StarRowTop = DesignTokens.FilmCardStarY;
     private readonly Paint _surfacePaint;
     private readonly Paint _thumbnailBackground;
     private readonly Paint _textPaint;
@@ -97,15 +97,15 @@ internal sealed class AndroidThumbnailCard : View
 
     /// <summary>当前绑定的业务身份（验收核对复用不错位）。</summary>
     internal ImageFile? BoundFile => _file;
-    /// <summary>卡片外框宽度（dp）。</summary>
-    internal static double CardWidthDp => 96;
-    /// <summary>卡片外框高度（dp）。</summary>
-    internal static double CardHeightDp => 144;
+    /// <summary>大档卡片实际宽度（dp）。</summary>
+    internal static double CardWidthDp => FilmCardGeometry.Width(FilmCardTier.Large);
+    /// <summary>大档卡片实际高度（dp）。</summary>
+    internal static double CardHeightDp => FilmCardGeometry.Height(FilmCardTier.Large);
     /// <summary>当前卡片档位（验收读取）。</summary>
     internal FilmCardTier Tier => _tier;
 
     /// <summary>
-    /// 设置卡片档位（FILM-05）：大档 96×144、小档 64×76，尺寸由胶片栏的布局参数给出，
+    /// 设置卡片档位（FILM-05）：大档 90×138、小档 60×72，尺寸由胶片栏的布局参数给出，
     /// 这里只切换绘制内容与命中口径（小档不设逐星命中）。
     /// </summary>
     /// <param name="tier">档位。</param>
@@ -135,7 +135,7 @@ internal sealed class AndroidThumbnailCard : View
         if (Width < 1 || index < 0 || index > 5) return null;
         float density = (float)AndroidUiTheme.Density(Context!);
         float scale = Math.Min(Width / (float)(CardWidthDp * density), 1f);
-        float originX = (Width - (float)(96 * density)) / 2;
+        float originX = (Width - (float)(CardWidthDp * density)) / 2;
         float left = originX + (float)((StarRowLeft + index * StarSize) * density) * scale;
         float top = (float)(StarRowTop * density) * scale;
         float side = (float)(StarSize * density) * scale;
@@ -268,22 +268,21 @@ internal sealed class AndroidThumbnailCard : View
         }
         float density = (float)AndroidUiTheme.Density(Context!);
         float width = Width, height = Height;
-        // 卡片内容按 96×144 参考缩放：列布局里卡片视图比内容宽时仍居中。
+        // 卡片内容按 90×138 参考缩放：列布局里卡片视图比内容宽时仍居中。
         float scale = Math.Min(width / (float)(CardWidthDp * density), 1f);
         canvas.Save();
-        canvas.Translate((width - (float)(96 * density)) / 2, 0);
+        canvas.Translate((width - (float)(CardWidthDp * density)) / 2, 0);
         canvas.Scale(scale, scale);
         float d = density;
-        var surfaceRect = new RectF((float)(Inset * d), (float)(Inset * d),
-            (float)((Inset + SurfaceWidth) * d), (float)((Inset + SurfaceHeight) * d));
+        var surfaceRect = new RectF(0, 0, (float)(CardWidthDp * d), (float)(CardHeightDp * d));
         bool selected = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
         AndroidUiTheme.DrawRounded(canvas, surfaceRect, (float)(DesignTokens.FilmCardCornerRadius * d),
             AndroidUiTheme.CardBackground, selected ? AndroidUiTheme.Accent : null,
             (float)(DesignTokens.FilmCardBorderWidth * d));
 
         // 照片区 80 方形；缩略图已由共享服务 letterbox 到 80 方形。
-        // 80dp 图片在 96dp 卡片内水平居中（左右各 8dp），与标题/星级同轴。
-        var imageRect = new RectF((float)(8 * d), (float)(8 * d), (float)(88 * d), (float)(88 * d));
+        // 80dp 图片在 90dp 卡片内水平居中（左右各 5dp），与标题/星级同轴。
+        var imageRect = new RectF((float)(5 * d), (float)(5 * d), (float)(85 * d), (float)(85 * d));
         canvas.Save();
         using var clip = new Path();
         clip.AddRoundRect(imageRect, 4 * d, 4 * d, Path.Direction.Cw!);
@@ -328,32 +327,32 @@ internal sealed class AndroidThumbnailCard : View
         }
 
         // 文件名 / 第二行。
-        AndroidUiTheme.DrawCentered(canvas, _file.DisplayName, _textPaint, (float)(48 * d),
-            (float)(103 * d), (float)(86 * d));
-        var secondLineRect = new RectF((float)(8 * d), (float)(106 * d), (float)(88 * d), (float)(117 * d));
+        AndroidUiTheme.DrawCentered(canvas, _file.DisplayName, _textPaint, (float)(45 * d),
+            (float)(100 * d), (float)(86 * d));
+        var secondLineRect = new RectF((float)(5 * d), (float)(103 * d), (float)(85 * d), (float)(114 * d));
         if (_secondLineProgress is { } fraction)
         {
             float barRadius = (float)(DesignTokens.FilmCardSecondLineBarCornerRadius * d);
             canvas.DrawRoundRect(secondLineRect, barRadius, barRadius,
                 AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardSecondLineTrack)));
-            var fill = new RectF((float)(8 * d), (float)(106 * d),
-                (float)((8 + Math.Clamp(fraction, 0, 1) * SecondLineWidth) * d), (float)(117 * d));
+            var fill = new RectF((float)(5 * d), (float)(103 * d),
+                (float)((5 + Math.Clamp(fraction, 0, 1) * SecondLineWidth) * d), (float)(114 * d));
             using var fillPaint = AndroidUiTheme.Paint(
                 AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardSecondLineFill));
             canvas.DrawRoundRect(fill, barRadius, barRadius, fillPaint);
-            AndroidUiTheme.DrawCentered(canvas, _secondLineText, _datePaint, (float)(48 * d), (float)(112 * d),
+            AndroidUiTheme.DrawCentered(canvas, _secondLineText, _datePaint, (float)(45 * d), (float)(109 * d),
                 (float)(80 * d));
         }
         else
         {
             string date = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
-            AndroidUiTheme.DrawCentered(canvas, date, _datePaint, (float)(48 * d), (float)(115 * d), (float)(80 * d));
+            AndroidUiTheme.DrawCentered(canvas, date, _datePaint, (float)(45 * d), (float)(112 * d), (float)(80 * d));
         }
 
         // 抖动徽标。
         if (_file.IsShake == true)
         {
-            var badge = new RectF((float)(70 * d), (float)(70 * d), (float)(86 * d), (float)(86 * d));
+            var badge = new RectF((float)(67 * d), (float)(67 * d), (float)(83 * d), (float)(83 * d));
             AndroidUiTheme.DrawRounded(canvas, badge, 2 * d, AndroidUiTheme.ShakeBadge);
             AndroidUiTheme.DrawCentered(canvas, "抖", _badgeTextPaint, badge.CenterX(),
                 badge.CenterY() + _badgeTextPaint.TextSize * .36f, badge.Width());
@@ -609,7 +608,7 @@ internal sealed class AndroidThumbnailCard : View
         float density = (float)AndroidUiTheme.Density(Context!);
         float scale = Math.Min(Width / (float)(CardWidthDp * density), 1f);
         if (scale <= 0) return -1;
-        float originX = (Width - (float)(96 * density)) / 2;
+        float originX = (Width - (float)(CardWidthDp * density)) / 2;
         float localX = (x - originX) / scale, localY = y / scale;
         float starLeft = (float)(StarRowLeft * density);
         float starTop = (float)(StarRowTop * density);

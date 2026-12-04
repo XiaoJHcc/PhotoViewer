@@ -73,43 +73,43 @@ test("SHELL-10：安全区只归一方向；横屏忽略底部手势条，刘海
 test("SHELL-01：宽形态主图铺满窗口，适应区独立随分区收缩", () => {
     const col = layout();
     assert.deepEqual(col.panes.photoView, { x: 0, y: 0, w: 1200, h: 850 });
-    assert.deepEqual(col.panes.fitRect, { x: 117, y: 0, w: 1010, h: 850 });
-    assert.deepEqual(col.panes.filePane, { x: 0, y: 0, w: 116, h: 850 });
-    assert.deepEqual(col.panes.fileDivider, { x: 116, y: 0, w: 1, h: 850 });
-    assert.deepEqual(col.panes.controlPane, { x: 1128, y: 0, w: 72, h: 850 });
+    assert.deepEqual(col.panes.fitRect, { x: 111, y: 0, w: 1024, h: 850 });
+    assert.deepEqual(col.panes.filePane, { x: 0, y: 0, w: 110, h: 850 });
+    assert.deepEqual(col.panes.fileDivider, { x: 110, y: 0, w: 1, h: 850 });
+    assert.deepEqual(col.panes.controlPane, { x: 1136, y: 0, w: 64, h: 850 });
     assert.deepEqual(col.dividers.map((entry) => entry.kind), ["file", "tool"]);
 
     const noControl = layout({ showControlbar: false });
     assert.equal(noControl.panes.controlPane.w, 0);
-    assert.deepEqual(noControl.panes.fitRect, { x: 117, y: 0, w: 1083, h: 850 });
+    assert.deepEqual(noControl.panes.fitRect, { x: 111, y: 0, w: 1089, h: 850 });
     assert.deepEqual(noControl.dividers.map((entry) => entry.kind), ["file"]);
 
     const noFile = layout({ showFilmbar: false });
     assert.equal(noFile.panes.filePane.w, 0);
     assert.equal(noFile.filter, null);
     assert.equal(noFile.film, null);
-    assert.deepEqual(noFile.panes.fitRect, { x: 0, y: 0, w: 1127, h: 850 });
+    assert.deepEqual(noFile.panes.fitRect, { x: 0, y: 0, w: 1135, h: 850 });
 
     const row = layout({ layoutMode: "row" });
     assert.equal(row.panes.filePane.h, row.filterBandHeight + t("film.band.height"));
-    assert.equal(row.panes.filePane.h, 48 + 159);
-    assert.equal(row.film.scroll.y, 48);
-    assert.deepEqual(row.panes.fitRect, { x: 0, y: 208, w: 1200, h: 577 });
+    assert.equal(row.panes.filePane.h, 38 + 158);
+    assert.equal(row.film.scroll.y, 38);
+    assert.deepEqual(row.panes.fitRect, { x: 0, y: 197, w: 1200, h: 588 });
 });
 
 test("FILTER-07：宽形态三枚 28 高按钮 / 单行回退单胶囊与 AI 开关，列布局不变", () => {
     const col = layout().filter;
     assert.equal(col.kind, "capsule");
     assert.equal(col.leadingInset, t("filter.margin"));
-    assert.deepEqual(col.composite, { x: 10, y: 10, w: 96, h: 44 });
-    assert.deepEqual(col.entry, { x: 10, y: 10, w: 96, h: 44 });
+    assert.deepEqual(col.composite, { x: 10, y: 10, w: 90, h: 44 });
+    assert.deepEqual(col.entry, { x: 10, y: 10, w: 90, h: 44 });
     assert.equal(col.more, null);
     assert.deepEqual(col.controls, {});
-    assert.deepEqual(col.toggle, { x: 10, y: 62, w: 96, h: 44 });
+    assert.deepEqual(col.toggle, { x: 10, y: 62, w: 90, h: 44 });
     assert.equal("filter.count" in layout().nodes, false);
     assert.equal(col.bar.h, 116);
     assert.equal(layout().film.lead, 116);
-    assert.deepEqual(layout().film.items[0], { x: 10, y: 116, w: 96, h: 144 });
+    assert.deepEqual(layout().film.items[0], { x: 10, y: 116, w: 90, h: 138 });
 
     const widths = [80, 90, 120];
     const gap = t("shell.glass.group.gap");
@@ -127,14 +127,14 @@ test("FILTER-07：宽形态三枚 28 高按钮 / 单行回退单胶囊与 AI 开
     });
     assert.deepEqual(row.toggle, { x: start + groupWidth + gap, y: 10, w: 90, h: 28 });
     assert.equal("filter.count" in layout({ layoutMode: "row" }).nodes, false);
-    assert.equal(row.bar.h, 48);
+    assert.equal(row.bar.h, 38);
     assert.equal(row.control.w, widths[0] + widths[1] + widths[2] + gap * 2);
 
     const standard = layout({ showSimilarity: false, layoutMode: "row" });
     assert.equal(standard.filter.toggle, null);
     assert.equal(standard.filter.control.x, (1200 - groupWidth) / 2);
     assert.equal(standard.filter.kind, "segments");
-    assert.equal(standard.filter.bar.h, 48);
+    assert.equal(standard.filter.bar.h, 38);
 
     // 按调用方量得的各段自然宽紧凑排布，不回到 1:1:1 等宽。
     const measured = layout({ layoutMode: "row", filterSegmentWidths: [200, 87, 100] }).filter;
@@ -154,7 +154,7 @@ test("FILTER-07：宽形态三枚 28 高按钮 / 单行回退单胶囊与 AI 开
     assert.deepEqual(fallback.entry, { x: 71, y: 10, w: 120, h: 28 });
     assert.deepEqual(fallback.controls, {});
     assert.deepEqual(fallback.toggle, { x: 199, y: 10, w: 90, h: 28 });
-    assert.equal(fallback.bar.h, 48);
+    assert.equal(fallback.bar.h, 38);
 });
 
 test("TOOLBAR-02/03/05：EXIF 52×44、评分 224×44、命令 44，整组换行/居中", () => {
@@ -164,15 +164,15 @@ test("TOOLBAR-02/03/05：EXIF 52×44、评分 224×44、命令 44，整组换行
     assert.equal(groupMainLength("command", 6, "horizontal", t), 6 * 44 + 5 * 8);
 
     const col = layout().control;
-    assert.deepEqual(col.document, { x: 0, y: 0, w: 72, h: 850 });
+    assert.deepEqual(col.document, { x: 0, y: 0, w: 64, h: 850 });
     assert.deepEqual(col.groups.map((group) => [group.kind, group.x, group.y, group.w, group.h]), [
-        ["exif", 10, 76, 52, 150],
-        ["rating", 10, 236, 52, 224],
-        ["command", 10, 470, 52, 304],
+        ["exif", 10, 76, 44, 150],
+        ["rating", 10, 236, 44, 224],
+        ["command", 10, 470, 44, 304],
     ]);
-    assert.deepEqual(col.groups[0].children[0], { kind: "exif", index: 0, x: 0, y: 0, w: 52, h: 36 });
-    assert.deepEqual(col.groups[1].children[0], { kind: "rating", index: 0, x: 4, y: 184, w: 44, h: 36 });
-    assert.deepEqual(col.groups[1].children[5], { kind: "rating", index: 5, x: 4, y: 4, w: 44, h: 36 });
+    assert.deepEqual(col.groups[0].children[0], { kind: "exif", index: 0, x: 0, y: 0, w: 44, h: 36 });
+    assert.deepEqual(col.groups[1].children[0], { kind: "rating", index: 0, x: 0, y: 184, w: 44, h: 36 });
+    assert.deepEqual(col.groups[1].children[5], { kind: "rating", index: 5, x: 0, y: 4, w: 44, h: 36 });
 
     const rowControl = layout({ layoutMode: "row" }).control;
     assert.deepEqual(rowControl.groups.map((group) => [group.kind, group.x, group.y, group.w, group.h]), [
@@ -216,19 +216,19 @@ test("SHELL-12：分析与控制相邻时工具区共用 8 点接缝，交叉轴
     const both = layout({ showAnalysis: true, analysisTileCount: 6 });
     assert.equal(both.analysis.cross, 131 + 10 + 8);
     assert.equal(both.analysis.tiles[0].x, 10);
-    assert.deepEqual(both.panes.analysisPane, { x: 989, y: 0, w: 149, h: 850 });
-    assert.deepEqual(both.panes.controlPane, { x: 1138, y: 0, w: 62, h: 850 });
-    assert.deepEqual(both.panes.toolRegion, { x: 989, y: 0, w: 211, h: 850 });
-    assert.deepEqual(both.panes.fitRect, { x: 117, y: 0, w: 871, h: 850 });
+    assert.deepEqual(both.panes.analysisPane, { x: 997, y: 0, w: 149, h: 850 });
+    assert.deepEqual(both.panes.controlPane, { x: 1146, y: 0, w: 54, h: 850 });
+    assert.deepEqual(both.panes.toolRegion, { x: 997, y: 0, w: 203, h: 850 });
+    assert.deepEqual(both.panes.fitRect, { x: 111, y: 0, w: 885, h: 850 });
     assert.deepEqual(both.dividers.map((entry) => entry.kind), ["file", "tool"]);
 
     const analysisOnly = layout({ showAnalysis: true, showControlbar: false });
     assert.deepEqual(analysisOnly.panes.analysisPane, { x: 1049, y: 0, w: 151, h: 850 });
     assert.deepEqual(analysisOnly.panes.controlPane, { x: 1200, y: 0, w: 0, h: 850 });
-    assert.deepEqual(analysisOnly.panes.fitRect, { x: 117, y: 0, w: 931, h: 850 });
+    assert.deepEqual(analysisOnly.panes.fitRect, { x: 111, y: 0, w: 937, h: 850 });
 
     const controlOnly = layout();
-    assert.equal(controlOnly.panes.toolRegion.w, 72);
+    assert.equal(controlOnly.panes.toolRegion.w, 64);
 });
 
 test("SHELL-12：宽形态栏底跟随控制栏，手机横屏栏底跟随分析栏或实际 EXIF", () => {
@@ -293,7 +293,7 @@ test("SIM-07：行布局按大档卡片与停靠区切宽，列布局加外边�
     assert.equal(two.dockWidth, 96);
     assert.equal(two.width, 2 * 96 + 8 + 2 + 96);
     assert.equal(two.occupation, 298 + 4);
-    assert.equal(rowSimilarityHeight(t), 159);
+    assert.equal(rowSimilarityHeight(t), 158);
     const wideText = rowSimilarityWidth({
         availableWidth: 900,
         itemCount: 1,
@@ -312,8 +312,8 @@ test("SIM-07：行布局按大档卡片与停靠区切宽，列布局加外边�
 
     const colOpen = layout({ similarityExpanded: true, similarityItemCount: 2 });
     assert.equal(colOpen.similarity.occupation, 114);
-    assert.equal(colOpen.panes.filePane.w, 230);
-    assert.deepEqual(colOpen.similarity.panel, { x: 116, y: 116, w: 110, h: 734 });
+    assert.equal(colOpen.panes.filePane.w, 224);
+    assert.deepEqual(colOpen.similarity.panel, { x: 110, y: 116, w: 110, h: 734 });
     const rowOpen = layout({ layoutMode: "row", similarityExpanded: true, similarityItemCount: 2 });
     assert.equal(rowOpen.similarity.occupation, 302);
     assert.equal(rowOpen.film.scroll.w, 1200 - 302);
@@ -333,7 +333,7 @@ test("SHELL-08：手机竖屏顶行/分析/胶片/底行与 44 槽位", () => {
     });
     assert.equal(phone.form, "phone");
     assert.equal(phone.orientation, "portrait");
-    assert.deepEqual(phone.panes.fitRect, { x: 0, y: 174, w: 390, h: 508 });
+    assert.deepEqual(phone.panes.fitRect, { x: 0, y: 174, w: 390, h: 512 });
     assert.deepEqual(phone.panes.topRow, { x: 0, y: 59, w: 390, h: 44 });
     assert.deepEqual(phone.filter.entry, { x: 16, y: 59, w: 44, h: 44 });
     assert.deepEqual(phone.filter.more, { x: 330, y: 59, w: 44, h: 44 });
@@ -344,8 +344,8 @@ test("SHELL-08：手机竖屏顶行/分析/胶片/底行与 44 槽位", () => {
     assert.equal(phone.exif.items[0].w, (254 - 12 - 6) / 4);
     assert.deepEqual(phone.panes.analysisPane, { x: 0, y: 103, w: 390, h: 71 });
     assert.equal(phone.film.tier, "small");
-    assert.deepEqual(phone.film.scroll, { x: 0, y: 682, w: 390, h: 92 });
-    assert.deepEqual(phone.film.items[0], { x: 6, y: 8, w: 64, h: 76 });
+    assert.deepEqual(phone.film.scroll, { x: 0, y: 686, w: 390, h: 88 });
+    assert.deepEqual(phone.film.items[0], { x: 8, y: 8, w: 60, h: 72 });
     assert.deepEqual(phone.panes.bottomRow, { x: 0, y: 774, w: 390, h: 44 });
     assert.deepEqual(phone.control.slots.previous, { x: 16, y: 0, w: 44, h: 44 });
     assert.deepEqual(phone.control.slots.next, { x: 60, y: 0, w: 44, h: 44 });
@@ -409,7 +409,7 @@ test("SHELL-08：竖屏开关各管各栏，竖屏无 AI 开关", () => {
     const emptyRow = layout({ ...base, phoneCommandCount: 0, showNavigation: false, showRating: false });
     assert.deepEqual(emptyRow.control.slots, {}, "底行无内容时仍留槽位");
     assert.equal(emptyRow.panes.bottomRow, null, "底行无内容时仍预留按钮行");
-    assert.equal(emptyRow.panes.fitRect.h, 552, "底行无内容时适应区未向下延伸");
+    assert.equal(emptyRow.panes.fitRect.h, 556, "底行无内容时适应区未向下延伸");
 });
 
 test("SHELL-01/10：上下布局竖屏避让底部安全区，横屏不为手势条留位", () => {
@@ -429,38 +429,38 @@ test("SHELL-09：手机横屏刘海侧列、88 合体、无衬底 EXIF 与镜像
         showAnalysis: true,
     });
     assert.equal(landscape.orientation, "landscape");
-    assert.deepEqual(landscape.panes.sideColumn, { x: 0, y: 0, w: 131, h: 390 });
-    assert.deepEqual(landscape.filter.composite, { x: 35, y: 10, w: 88, h: 44 });
-    assert.deepEqual(landscape.filter.entry, { x: 35, y: 10, w: 44, h: 44 });
-    assert.deepEqual(landscape.filter.more, { x: 79, y: 10, w: 44, h: 44 });
+    assert.deepEqual(landscape.panes.sideColumn, { x: 0, y: 0, w: 127, h: 390 });
+    assert.deepEqual(landscape.filter.composite, { x: 31, y: 8, w: 88, h: 44 });
+    assert.deepEqual(landscape.filter.entry, { x: 31, y: 8, w: 44, h: 44 });
+    assert.deepEqual(landscape.filter.more, { x: 75, y: 8, w: 44, h: 44 });
     assert.equal(landscape.film.tier, "small");
-    assert.deepEqual(landscape.film.items[0], { x: 59, y: 64, w: 64, h: 76 });
-    assert.equal(landscape.film.trail, 64);
+    assert.deepEqual(landscape.film.items[0], { x: 59, y: 60, w: 60, h: 72 });
+    assert.equal(landscape.film.trail, 60);
     assert.deepEqual(landscape.nav, {
         visible: true,
-        previous: { x: 35, y: 336, w: 44, h: 44 },
-        next: { x: 79, y: 336, w: 44, h: 44 },
+        previous: { x: 31, y: 336, w: 44, h: 44 },
+        next: { x: 75, y: 336, w: 44, h: 44 },
     });
-    assert.deepEqual(landscape.panes.analysisPane, { x: 717, y: 0, w: 73, h: 390 });
-    assert.deepEqual(landscape.panes.controlPane, { x: 790, y: 0, w: 54, h: 390 });
-    assert.deepEqual(landscape.panes.fitRect, { x: 132, y: 0, w: 585, h: 390 });
+    assert.deepEqual(landscape.panes.analysisPane, { x: 721, y: 0, w: 71, h: 390 });
+    assert.deepEqual(landscape.panes.controlPane, { x: 792, y: 0, w: 52, h: 390 });
+    assert.deepEqual(landscape.panes.fitRect, { x: 128, y: 0, w: 593, h: 390 });
     assert.equal(landscape.exif.variant, "bare");
-    assert.deepEqual(landscape.exif.frame, { x: 786, y: 10, w: 52, h: 150 });
+    assert.deepEqual(landscape.exif.frame, { x: 792, y: 8, w: 44, h: 150 });
     assert.equal(landscape.exif.items.length, 4);
-    assert.equal(landscape.control.slots.exif.w, t("toolbar.exif.item.width"));
-    assert.equal(landscape.exif.items[0].w, t("toolbar.exif.item.width"));
+    assert.equal(landscape.control.slots.exif.w, t("shell.glass.button.size"));
+    assert.equal(landscape.exif.items[0].w, t("shell.glass.button.size"));
     assert.equal(landscape.control.slots.exif.x + landscape.control.slots.exif.w / 2,
         landscape.control.slots.command.x + t("shell.phone.command.size") / 2, "横屏 EXIF 容器未与命令列同轴");
-    assert.equal(landscape.panes.controlPane.w, t("shell.glass.button.size") + t("toolbar.padding"));
+    assert.equal(landscape.panes.controlPane.w, t("shell.glass.button.size") + t("shell.phone.rowInset"));
     const { children: landscapeChildren, ...landscapeSlot } = landscape.control.slots.rating;
     assert.deepEqual(landscapeSlot, {
-        x: 790, y: 170, w: 44, h: 68, compact: true,
-        visual: { x: 790, y: 170, w: 44, h: 68 },
+        x: 792, y: 168, w: 44, h: 72, compact: true,
+        visual: { x: 792, y: 168, w: 44, h: 72 },
     });
     assert.equal(landscapeChildren.length, 6);
-    assert.deepEqual(landscape.control.slots.command, { x: 790, y: 248, w: 44, h: 132 });
-    assert.deepEqual(landscape.control.slots.commandSegments.map((segment) => segment.y), [248, 292, 336]);
-    assert.deepEqual(landscape.nodes["control.command"], [790, 248, 44, 132]);
+    assert.deepEqual(landscape.control.slots.command, { x: 792, y: 250, w: 44, h: 132 });
+    assert.deepEqual(landscape.control.slots.commandSegments.map((segment) => segment.y), [250, 294, 338]);
+    assert.deepEqual(landscape.nodes["control.command"], [792, 250, 44, 132]);
     assert.equal(landscape.materials[0].kind, "side");
 
     const mirrored = layout({
@@ -470,26 +470,28 @@ test("SHELL-09：手机横屏刘海侧列、88 合体、无衬底 EXIF 与镜像
         safeArea: { right: 59 },
         showAnalysis: true,
     });
-    assert.deepEqual(mirrored.panes.sideColumn, { x: 713, y: 0, w: 131, h: 390 });
-    assert.deepEqual(mirrored.filter.composite, { x: 721, y: 10, w: 88, h: 44 });
-    assert.deepEqual(mirrored.panes.controlPane, { x: 0, y: 0, w: 54, h: 390 });
-    assert.deepEqual(mirrored.panes.analysisPane, { x: 54, y: 0, w: 73, h: 390 });
-    assert.deepEqual(mirrored.panes.fitRect, { x: 128, y: 0, w: 585, h: 390 });
-    assert.deepEqual(mirrored.panes.topRow, { x: 713, y: 10, w: 131, h: 44 });
-    assert.deepEqual(mirrored.film.items[0], { x: 8, y: 64, w: 64, h: 76 });
+    assert.deepEqual(mirrored.panes.sideColumn, { x: 717, y: 0, w: 127, h: 390 });
+    assert.deepEqual(mirrored.filter.composite, { x: 725, y: 8, w: 88, h: 44 });
+    assert.deepEqual(mirrored.panes.controlPane, { x: 0, y: 0, w: 52, h: 390 });
+    assert.deepEqual(mirrored.panes.analysisPane, { x: 52, y: 0, w: 71, h: 390 });
+    assert.deepEqual(mirrored.panes.fitRect, { x: 124, y: 0, w: 593, h: 390 });
+    assert.deepEqual(mirrored.panes.topRow, { x: 717, y: 8, w: 127, h: 44 });
+    assert.deepEqual(mirrored.film.items[0], { x: 8, y: 60, w: 60, h: 72 });
     const { children: mirroredChildren, ...mirroredSlot } = mirrored.control.slots.rating;
     assert.deepEqual(mirroredSlot, {
-        x: 10, y: 170, w: 44, h: 68, compact: true,
-        visual: { x: 10, y: 170, w: 44, h: 68 },
+        x: 8, y: 168, w: 44, h: 72, compact: true,
+        visual: { x: 8, y: 168, w: 44, h: 72 },
     });
     assert.equal(mirroredChildren.length, 6);
-    assert.deepEqual(mirrored.control.slots.command, { x: 10, y: 248, w: 44, h: 132 });
-    assert.deepEqual(mirrored.exif.frame, { x: 6, y: 10, w: 52, h: 150 });
+    assert.deepEqual(mirrored.control.slots.command, { x: 8, y: 250, w: 44, h: 132 });
+    assert.deepEqual(mirrored.exif.frame, { x: 8, y: 8, w: 44, h: 150 });
     assert.equal(mirrored.exif.frame.x + mirrored.exif.frame.w / 2,
         mirrored.control.slots.command.x + t("shell.phone.command.size") / 2, "镜像后 EXIF 容器未与命令列同轴");
-    assert.deepEqual(mirrored.nodes["control.command"], [10, 248, 44, 132]);
+    assert.deepEqual(mirrored.nodes["control.command"], [8, 250, 44, 132]);
+    assert.equal(mirrored.analysis.tiles[0].y, landscape.analysis.tiles[0].y,
+        "镜像后分析瓦片主轴起点改变");
+    assert.equal(landscape.analysis.tiles[0].x, 8, "非镜像分析瓦片未贴朝主图内边距");
     assert.equal(mirrored.analysis.tiles[0].x, 8, "镜像后接缝未换到控制栏一侧");
-    assert.equal(landscape.analysis.tiles[0].x, 10, "非镜像分析瓦片未留朝主图内边距");
 });
 
 test("SHELL-12：竖屏顶部/底部材质只在对应栏出现时存在", () => {
@@ -566,21 +568,21 @@ test("IMAGE-10：首屏两行按行盒与间距令牌整体居中", () => {
 });
 
 test("FILM-02/05：大档内容长度、卡片节点与小档几何", () => {
-    assert.equal(filmContentLength(t, 12, "y", "large", 116, 10), 116 + 12 * 144 + 10);
-    assert.equal(filmContentLength(t, 12, "x", "large"), 10 + 12 * 96 + 10);
-    assert.deepEqual(filmItemFrame(t, 0, 12, "y", 800, "large", 116, 10), { x: 10, y: 116, w: 96, h: 144 });
-    assert.deepEqual(filmItemFrame(t, 11, 12, "y", 800, "large", 116, 10), { x: 10, y: 116 + 11 * 144, w: 96, h: 144 });
+    assert.equal(filmContentLength(t, 12, "y", "large", 116, 10), 116 + 12 * 138 + 11 * 6 + 10);
+    assert.equal(filmContentLength(t, 12, "x", "large"), 10 + 12 * 90 + 11 * 6 + 10);
+    assert.deepEqual(filmItemFrame(t, 0, 12, "y", 800, "large", 116, 10), { x: 10, y: 116, w: 90, h: 138 });
+    assert.deepEqual(filmItemFrame(t, 11, 12, "y", 800, "large", 116, 10), { x: 10, y: 116 + 11 * 144, w: 90, h: 138 });
 
     const large = cardFrames(t);
-    assert.deepEqual(large.root, { x: 0, y: 0, w: 96, h: 144 });
-    assert.deepEqual(large.surface, { x: 3, y: 3, w: 90, h: 138 });
+    assert.deepEqual(large.root, { x: 0, y: 0, w: 90, h: 138 });
+    assert.deepEqual(large.surface, { x: 0, y: 0, w: 90, h: 138 });
     assert.deepEqual(large.image, { x: 5, y: 5, w: 80, h: 80 });
     assert.deepEqual(large.date, { x: 5, y: 103, w: 80, h: 11 });
     assert.deepEqual(large.stars[5], { x: 73, y: 116, w: 14, h: 14 });
 
     const small = cardFrames(t, "small");
-    assert.deepEqual(small.root, { x: 0, y: 0, w: 64, h: 76 });
-    assert.deepEqual(small.surface, { x: 2, y: 2, w: 60, h: 72 });
+    assert.deepEqual(small.root, { x: 0, y: 0, w: 60, h: 72 });
+    assert.deepEqual(small.surface, { x: 0, y: 0, w: 60, h: 72 });
     assert.deepEqual(small.image, { x: 3, y: 3, w: 54, h: 54 });
     assert.equal(small.name.y, 59);
     assert.equal(small.badge.h, 12);
@@ -590,9 +592,14 @@ test("FILM-02/05：大档内容长度、卡片节点与小档几何", () => {
 
     const film = layout().film;
     assert.equal(film.lead, 116);
-    assert.equal(film.contentLength, 1854);
+    assert.equal(film.contentLength, 1848);
     assert.equal(filmCenterOffset(film, 11, 850, t), Math.max(0, film.contentLength - 850));
-    assert.deepEqual(film.cards[11].nodes["card11.root"], [10, 116 + 11 * 144, 96, 144]);
+    assert.deepEqual(film.cards[11].nodes["card11.root"], [10, 116 + 11 * 144, 90, 138]);
+
+    // FILM-02：横向内容长度只在卡片之间计入间距，末尾不追加一份。
+    const rowFilm = layout({ layoutMode: "row" }).film;
+    assert.equal(rowFilm.contentLength, 10 + 12 * 90 + 11 * 6 + 10);
+    assert.deepEqual(rowFilm.items[0], { x: 27, y: 10, w: 90, h: 138 });
 });
 
 test("RATING-04：来源浮窗宽度、条目高度与内边距由令牌推导", () => {
@@ -631,15 +638,15 @@ test("RATING-04c：控制栏浮窗方向只由当前形态/刘海侧决定", () 
     assert.equal(controlRatingPopoverDirection({ form: "wide", control: { axis: "vertical" } }), "left");
 });
 
-test("FILM-05：手机选档按大档横向 10+10、纵向 5+10 的主轴内边距", () => {
+test("FILM-05：手机选档扣掉大档两端内边距后按 96/144 步长判断", () => {
     const portraitSmall = layout({ layoutMode: "phone", width: 499, height: 900 });
     assert.equal(portraitSmall.film.tier, "small");
     const portraitLarge = layout({ layoutMode: "phone", width: 500, height: 900 });
-    assert.equal(portraitLarge.film.tier, "large", "500 宽扣 20 后正好容纳 5 张 96 卡");
-    const landscapeSmall = layout({ layoutMode: "phone", width: 844, height: 734, safeArea: { left: 59 } });
+    assert.equal(portraitLarge.film.tier, "large", "500 宽扣 20 后正好容纳 5 张 96 步长卡片");
+    const landscapeSmall = layout({ layoutMode: "phone", width: 844, height: 739, safeArea: { left: 59 } });
     assert.equal(landscapeSmall.film.tier, "small");
-    const landscapeLarge = layout({ layoutMode: "phone", width: 844, height: 735, safeArea: { left: 59 } });
-    assert.equal(landscapeLarge.film.tier, "large", "735 高扣 15 后正好容纳 5 张 144 卡");
+    const landscapeLarge = layout({ layoutMode: "phone", width: 844, height: 740, safeArea: { left: 59 } });
+    assert.equal(landscapeLarge.film.tier, "large", "740 高扣 20 后正好容纳 5 张 144 步长卡片");
 });
 
 test("SHELL-12：宽形态行布局文件栏背景从窗口顶边铺到内容末端", () => {
@@ -649,7 +656,7 @@ test("SHELL-12：宽形态行布局文件栏背景从窗口顶边铺到内容末
         kind: "file",
         frame: { x: 0, y: 0, w: 1200, h: 24 + row.panes.filePane.h },
     });
-    assert.deepEqual(row.panes.fitRect, { x: 0, y: 232, w: 1200, h: 553 });
+    assert.deepEqual(row.panes.fitRect, { x: 0, y: 221, w: 1200, h: 564 });
 });
 
 test("TOOLBAR-03：宽形态评分恒为 224 展开态，空间不足由溢出吸收", () => {
@@ -668,22 +675,22 @@ test("TOOLBAR-03：宽形态评分恒为 224 展开态，空间不足由溢出�
     assert.deepEqual(vertical.groups[0].children[0], { kind: "rating", index: 0, x: 0, y: 184, w: 44, h: 36 });
 });
 
-test("TOOLBAR-05：竖排 EXIF 无衬底 52 宽容器，横排为 44 高衬底块", () => {
+test("TOOLBAR-05：竖排 EXIF 无衬底 44 宽容器，横排为 52 宽项与 44 高衬底块", () => {
     const vertical = computeControlBar({ axis: "vertical", mainSize: 850, exifCount: 4, showRating: false, commandCount: 0 }, t);
     assert.deepEqual(vertical.groups[0], {
         kind: "exif",
         index: 0,
         length: 150,
-        cross: 52,
+        cross: 44,
         compact: false,
         x: 10,
         y: 350,
-        w: 52,
+        w: 44,
         h: 150,
         children: vertical.groups[0].children,
     });
-    assert.deepEqual(vertical.groups[0].children[3], { kind: "exif", index: 3, x: 0, y: 114, w: 52, h: 36 });
-    assert.equal(vertical.document.w, 72);
+    assert.deepEqual(vertical.groups[0].children[3], { kind: "exif", index: 3, x: 0, y: 114, w: 44, h: 36 });
+    assert.equal(vertical.document.w, 64);
 
     const horizontal = computeControlBar({ axis: "horizontal", mainSize: 700, exifCount: 4, showRating: false, commandCount: 0 }, t);
     assert.equal(horizontal.groups[0].h, 44);
@@ -699,7 +706,7 @@ test("SHELL-08/10：竖屏适应区与底行使用左右安全区，底距压入
         safeArea: { top: 59, right: 30, bottom: 0, left: 20 },
         showAnalysis: false,
     });
-    assert.deepEqual(phone.panes.fitRect, { x: 20, y: 111, w: 340, h: 561 });
+    assert.deepEqual(phone.panes.fitRect, { x: 20, y: 111, w: 340, h: 565 });
     assert.deepEqual(phone.filter.entry, { x: 36, y: 59, w: 44, h: 44 });
     assert.deepEqual(phone.filter.more, { x: 300, y: 59, w: 44, h: 44 });
     assert.deepEqual(phone.control.slots.previous, { x: 36, y: 0, w: 44, h: 44 });
@@ -715,15 +722,15 @@ test("SHELL-09：横屏关闭评分释放 rating 保留位，EXIF 整项裁剪�
         safeArea: { left: 59 }, showAnalysis: true, showRating: false,
     });
     assert.equal(noRating.control.slots.rating, undefined);
-    assert.deepEqual(noRating.control.slots.exif, { x: 786, y: 49, w: 52, h: 150, items: noRating.control.slots.exif.items });
-    assert.deepEqual(noRating.control.slots.command, { x: 790, y: 209, w: 44, h: 132 });
+    assert.deepEqual(noRating.control.slots.exif, { x: 792, y: 49, w: 44, h: 150, items: noRating.control.slots.exif.items });
+    assert.deepEqual(noRating.control.slots.command, { x: 792, y: 209, w: 44, h: 132 });
 
     const noRatingShort = layout({
         layoutMode: "phone", width: 844, height: 250,
         safeArea: { left: 59 }, showAnalysis: true, showRating: false,
     });
     assert.equal(noRatingShort.control.slots.exif.items.length, 2, "关闭评分后 EXIF 未获得释放的空间");
-    assert.deepEqual(noRatingShort.control.slots.command, { x: 790, y: 101, w: 44, h: 132 });
+    assert.deepEqual(noRatingShort.control.slots.command, { x: 792, y: 101, w: 44, h: 132 });
 
     const short = layout({
         layoutMode: "phone", width: 844, height: 250,
@@ -732,11 +739,11 @@ test("SHELL-09：横屏关闭评分释放 rating 保留位，EXIF 整项裁剪�
     assert.equal(short.exif.visible, false);
     const { children: shortChildren, ...shortSlot } = short.control.slots.rating;
     assert.deepEqual(shortSlot, {
-        x: 790, y: 10, w: 44, h: 88, compact: true,
-        visual: { x: 790, y: 10, w: 44, h: 88 },
+        x: 792, y: 8, w: 44, h: 92, compact: true,
+        visual: { x: 792, y: 8, w: 44, h: 92 },
     });
     assert.equal(shortChildren.length, 6);
-    assert.deepEqual(short.control.slots.command, { x: 790, y: 108, w: 44, h: 132 });
+    assert.deepEqual(short.control.slots.command, { x: 792, y: 110, w: 44, h: 132 });
     assert.ok(short.control.slots.rating.y + short.control.slots.rating.h
         <= short.control.slots.command.y, "评分槽与命令槽重叠");
 
@@ -745,14 +752,14 @@ test("SHELL-09：横屏关闭评分释放 rating 保留位，EXIF 整项裁剪�
         safeArea: { left: 59 }, showAnalysis: true, showControlbar: false,
     });
     assert.deepEqual(Object.keys(controlOff.control.slots).sort(), ["next", "previous"]);
-    assert.deepEqual(controlOff.control.slots.previous, { x: 35, y: 336, w: 44, h: 44 });
-    assert.deepEqual(controlOff.control.slots.next, { x: 79, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOff.control.slots.previous, { x: 31, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOff.control.slots.next, { x: 75, y: 336, w: 44, h: 44 });
     const controlOffMirror = layout({
         layoutMode: "phone", width: 844, height: 390,
         safeArea: { right: 59 }, showAnalysis: true, showControlbar: false,
     });
-    assert.deepEqual(controlOffMirror.control.slots.previous, { x: 721, y: 336, w: 44, h: 44 });
-    assert.deepEqual(controlOffMirror.control.slots.next, { x: 765, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOffMirror.control.slots.previous, { x: 725, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOffMirror.control.slots.next, { x: 769, y: 336, w: 44, h: 44 });
 
     const tiny = layout({
         layoutMode: "phone", width: 844, height: 120,
@@ -770,24 +777,24 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     const col = layout({}, mac, "mac");
     assert.equal(col.filter.kind, "capsule");
     assert.equal(col.filter.leadingInset, mac("shell.filter.leadingInset"));
-    assert.deepEqual(col.filter.composite, { x: 10, y: 42, w: 96, h: 44 });
-    assert.deepEqual(col.filter.control, { x: 10, y: 42, w: 96, h: 44 });
-    assert.deepEqual(col.filter.entry, { x: 10, y: 42, w: 96, h: 44 });
+    assert.deepEqual(col.filter.composite, { x: 10, y: 42, w: 90, h: 44 });
+    assert.deepEqual(col.filter.control, { x: 10, y: 42, w: 90, h: 44 });
+    assert.deepEqual(col.filter.entry, { x: 10, y: 42, w: 90, h: 44 });
     assert.deepEqual(col.filter.controls, {});
-    assert.deepEqual(col.filter.toggle, { x: 10, y: 94, w: 96, h: 44 });
+    assert.deepEqual(col.filter.toggle, { x: 10, y: 94, w: 90, h: 44 });
     assert.equal(col.filter.bar.h, 148);
     assert.equal(col.film.lead, 148);
     assert.equal(col.exif.variant, "bare");
-    assert.deepEqual(col.exif.frame, { x: 10, y: 76, w: 52, h: 150 });
-    assert.deepEqual(col.exif.origin, { x: 1128, y: 0 });
-    assert.deepEqual(col.nodes["exif.block"], [1138, 76, 52, 150]);
-    assert.deepEqual(col.exif.items[0], { kind: "exif", index: 0, x: 0, y: 0, w: 52, h: 36 });
-    assert.deepEqual(col.control.document, { x: 0, y: 0, w: 72, h: 850 });
+    assert.deepEqual(col.exif.frame, { x: 10, y: 76, w: 44, h: 150 });
+    assert.deepEqual(col.exif.origin, { x: 1136, y: 0 });
+    assert.deepEqual(col.nodes["exif.block"], [1146, 76, 44, 150]);
+    assert.deepEqual(col.exif.items[0], { kind: "exif", index: 0, x: 0, y: 0, w: 44, h: 36 });
+    assert.deepEqual(col.control.document, { x: 0, y: 0, w: 64, h: 850 });
 
-    // FILTER-07：列布局恒为 96×44 单胶囊，段宽覆盖不改变形态。
+    // FILTER-07：列布局恒为 90×44 单胶囊，段宽覆盖不改变形态。
     const colCapsule = layout({ filterSegmentWidth: 28 }, mac, "mac");
     assert.equal(colCapsule.filter.kind, "capsule");
-    assert.deepEqual(colCapsule.filter.entry, { x: 10, y: 42, w: 96, h: 44 });
+    assert.deepEqual(colCapsule.filter.entry, { x: 10, y: 42, w: 90, h: 44 });
     assert.deepEqual(colCapsule.filter.controls, {});
 
     const gap = t("shell.glass.group.gap");
@@ -800,15 +807,15 @@ test("FILTER-07/TOOLBAR-05@mac：mac 配置档只在列布局首控件让位与�
     assert.deepEqual(row.filter.controls.order, { x: rowStart + 88, y: 10, w: 90, h: 28 });
     assert.deepEqual(row.filter.controls.rating, { x: rowStart + 186, y: 10, w: 120, h: 28 });
     assert.deepEqual(row.filter.toggle, { x: rowStart + groupWidth + gap, y: 10, w: 90, h: 28 });
-    assert.equal(row.filter.bar.h, 48);
-    assert.equal(row.film.scroll.y, 48);
+    assert.equal(row.filter.bar.h, 38);
+    assert.equal(row.film.scroll.y, 38);
     assert.equal(row.exif.variant, "block");
 
     const capsule = layout({ layoutMode: "row", width: 360, height: 800 }, mac, "mac");
     assert.equal(capsule.filter.kind, "capsule");
     assert.deepEqual(capsule.filter.entry, { x: 71, y: 10, w: 120, h: 28 });
     assert.deepEqual(capsule.filter.toggle, { x: 199, y: 10, w: 90, h: 28 });
-    assert.equal(capsule.filter.bar.h, 48);
+    assert.equal(capsule.filter.bar.h, 38);
 
     const measured = layout({ layoutMode: "row", filterSegmentWidths: [100, 87, 100] }, mac, "mac");
     const measuredWidth = 100 + 87 + 100 + gap * 2;
@@ -879,6 +886,45 @@ test("RATING-07：紧凑星簇首末落在胶囊半圆圆心，步长不超过�
         { value: 1, main: 184 }, { value: 2, main: 148 }, { value: 3, main: 112 },
         { value: 4, main: 76 }, { value: 5, main: 40 },
     ]);
+});
+
+test("SHELL-11/12：宽形态受限时先压缩分析方块、再释放分析栏，文件栏/主图/控制栏不重叠", () => {
+    const column = layout({ width: 300, height: 850, showAnalysis: true });
+    assert.equal(column.analysis.tileSize, 115);
+    assert.equal(column.analysis.cross, 133);
+    assert.equal(column.panes.fitRect.w, 1);
+    assert.ok(column.panes.analysisPane.x >= column.panes.fitRect.x + column.panes.fitRect.w,
+        "分析栏压住主图");
+    assert.ok(column.panes.controlPane.x >= column.panes.analysisPane.x + column.panes.analysisPane.w,
+        "控制栏压住分析栏");
+
+    const released = layout({ width: 176, height: 850, showAnalysis: true });
+    assert.equal(released.analysis, null);
+    assert.equal(released.panes.fitRect.w, 1);
+    assert.equal(released.panes.filePane.w, 110);
+    assert.equal(released.panes.controlPane.x, 113);
+    assert.ok(released.panes.filePane.x + released.panes.filePane.w <= released.panes.fitRect.x,
+        "文件栏压住主图");
+    assert.ok(released.panes.fitRect.x + released.panes.fitRect.w <= released.panes.controlPane.x,
+        "主图压住控制栏");
+
+    const row = layout({ width: 1200, height: 300, layoutMode: "row", showAnalysis: true });
+    assert.equal(row.analysis.tileSize, 29);
+    assert.equal(row.analysis.cross, 47);
+    assert.equal(row.panes.fitRect.h, 1);
+    assert.ok(row.panes.analysisPane.y >= row.panes.fitRect.y + row.panes.fitRect.h,
+        "分析栏压住主图");
+    assert.ok(row.panes.controlPane.y >= row.panes.analysisPane.y + row.panes.analysisPane.h,
+        "控制栏压住分析栏");
+
+    const rowReleased = layout({ width: 1200, height: 230, layoutMode: "row", showAnalysis: true });
+    assert.equal(rowReleased.analysis, null);
+    assert.equal(rowReleased.panes.fitRect.h, 1);
+    assert.equal(rowReleased.panes.controlPane.h, 31);
+    assert.ok(rowReleased.panes.filePane.y + rowReleased.panes.filePane.h
+        <= rowReleased.panes.fitRect.y, "文件栏压住主图");
+    assert.ok(rowReleased.panes.fitRect.y + rowReleased.panes.fitRect.h
+        <= rowReleased.panes.controlPane.y, "主图压住控制栏");
 });
 
 test("SHELL-08/09：240×420 竖屏与 480×260 横屏无负宽，适应区不小于 1", () => {

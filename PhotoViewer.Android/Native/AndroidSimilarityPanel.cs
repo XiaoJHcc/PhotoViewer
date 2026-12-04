@@ -77,6 +77,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _list.SetPadding(0, 0, 0, 0);
         _adapter = new SimilarityAdapter(this);
         _list.SetAdapter(_adapter);
+        _list.AddItemDecoration(new SimilarityGapDecoration(this));
         _list.SetLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.Horizontal, false));
         _list.SetItemAnimator(null);
         AddView(_list, new LayoutParams(LayoutParams.MatchParent, 0) { Weight = 1 });
@@ -336,6 +337,30 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
                 secondLineText: $"{item.Score * 100:0}%", secondLineProgress: progress, selectByDisplayedImage: true,
                 popupHost: _owner.PopupHost);
             _owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(item.File, true);
+        }
+    }
+
+    /// <summary>相似卡片之间的显式间距：与主胶片大档同值（6），只在后一项前导侧补一份。</summary>
+    private sealed class SimilarityGapDecoration : RecyclerView.ItemDecoration
+    {
+        private readonly AndroidSimilarityPanel _owner;
+
+        /// <summary>绑定宿主，间距随当前列表方向读取。</summary>
+        /// <param name="owner">相似面板。</param>
+        public SimilarityGapDecoration(AndroidSimilarityPanel owner) => _owner = owner;
+
+        /// <summary>为第 2 张起的卡片在主轴上留出显式间距。</summary>
+        /// <param name="outRect">输出偏移。</param>
+        /// <param name="view">卡片视图。</param>
+        /// <param name="parent">列表。</param>
+        /// <param name="state">布局状态。</param>
+        public override void GetItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state)
+        {
+            outRect.Set(0, 0, 0, 0);
+            if (parent.GetChildAdapterPosition(view) <= 0) return;
+            int gap = (int)Math.Round(FilmCardGeometry.Spacing(FilmCardTier.Large) * AndroidUiTheme.Density(parent.Context!));
+            if (_owner._horizontal) outRect.Left = gap;
+            else outRect.Top = gap;
         }
     }
 

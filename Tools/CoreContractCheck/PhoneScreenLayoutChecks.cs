@@ -45,7 +45,7 @@ internal static class PhoneScreenLayoutChecks
     private static readonly double NarrowFilmBand = 44;
 
     /// <summary>横屏刘海侧入口锚点距窗口缘的内边距（设计值 10，与卡片尾侧内边距同源）。</summary>
-    private const double FilmSidePadding = 10;
+    private const double FilmSidePadding = 8;
 
     /// <summary>横屏刘海侧按钮列到窗口上下缘的贴角距离。</summary>
     private const double LandscapeLeadTop = 18;
@@ -60,6 +60,7 @@ internal static class PhoneScreenLayoutChecks
 
     /// <summary>工具区内边距（设计值 10，独立运行，不复用生产常量）。</summary>
     private const double ToolPadding = 10;
+    private const double PhonePadding = 8;
 
     /// <summary>命令按钮间距 / 分析栏接缝（设计值 8）。</summary>
     private const double ToolSpacing = 8;
@@ -268,7 +269,7 @@ internal static class PhoneScreenLayoutChecks
                 && rect.MaxX <= input.Width - safe.Right + Epsilon,
             "星级" or "缩放增强" => verticallyInside
                 && rect.X >= safe.Left - Epsilon
-                && rect.MaxX <= input.Width - ToolPadding + Epsilon,
+                && rect.MaxX <= input.Width - PhonePadding + Epsilon,
             "EXIF" => verticallyInside && rect.X >= safe.Left - Epsilon,
             _ => false,
         };
@@ -511,9 +512,9 @@ internal static class PhoneScreenLayoutChecks
             : new LayoutRect(rect.X + seam, rect.Y, Math.Max(0, rect.Width - seam), rect.Height);
     }
 
-    /// <summary>横屏无衬底 EXIF 列宽：固有项宽，最大不超过按钮与两侧边距之和（TOOLBAR-05）。</summary>
+    /// <summary>横屏无衬底 EXIF 列宽：固有列宽，最大不超过控制内容列宽（TOOLBAR-05）。</summary>
     private static double LandscapeExifWidth(in PhoneLayoutInput input)
-        => Math.Min(input.ExifWidth, ButtonSize + ToolPadding * 2);
+        => Math.Min(input.ExifWidth, PhoneScreenLayout.ControlContentWidth(input));
 
     /// <summary>横屏胶片条纵贯整窗并自刘海侧按钮下方穿过，按设计不与这两类按钮相斥。</summary>
     private static bool ScrollsUnderButtons(in PhoneLayoutInput input, string first, string second)
@@ -719,8 +720,8 @@ internal static class PhoneScreenLayoutChecks
         if (!input.ControlVisible) return;
 
         // 控制区（EXIF 可见项 + 星级 + 两按钮）同轴、整组在可用纵向区间居中，星级槽位封顶展开态固有长度。
-        double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolPadding;
-        double columnBottom = input.Height - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - ToolPadding;
+        double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + PhonePadding;
+        double columnBottom = input.Height - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - PhonePadding;
         if (Has(layout.Rating) && Has(layout.Commands))
         {
             double groupTop = Has(layout.Exif) ? layout.Exif.Y : layout.Rating.Y;
@@ -756,14 +757,14 @@ internal static class PhoneScreenLayoutChecks
             problems.Add(label + $"横屏 EXIF 显示项 {layout.ExifItems} 越出 1..{input.ExifCount}");
 
         if (!Near(layout.Exif.Width, LandscapeExifWidth(input)))
-            problems.Add(label + "横屏 EXIF 无衬底列宽应取固有项宽且不超过按钮与两侧边距之和 " + RectText(layout.Exif));
+            problems.Add(label + "横屏 EXIF 无衬底列宽应取固有列宽且不超过控制内容列宽 " + RectText(layout.Exif));
         if (!Near(layout.Exif.X + layout.Exif.Width / 2, layout.Commands.X + ButtonSize / 2))
             problems.Add(label + "横屏 EXIF 列未与按钮同中轴");
         if (Has(layout.Rating) && layout.Exif.MaxY > layout.Rating.Y + Epsilon)
             problems.Add(label + "横屏 EXIF 列压到星级 " + RectText(layout.Exif));
 
         // 控制按钮列外缘距窗口缘一份工具区内边距，且不避让对称安全内缩。
-        if (!Near(layout.Commands.MaxX, input.Width - ToolPadding)
+        if (!Near(layout.Commands.MaxX, input.Width - PhonePadding)
             || (Has(layout.Rating) && !Near(layout.Rating.MaxX, layout.Commands.MaxX)))
         {
             problems.Add(label + "控制列外缘应距窗口缘工具区内边距 " + RectText(layout.Commands));
@@ -957,8 +958,8 @@ internal static class PhoneScreenLayoutChecks
                 + $"背景 {RectText(layout.TrailingBar)}，EXIF {RectText(layout.Exif)}");
 
             c.True(size.Name + " 横屏控制列外缘距窗口缘一份工具区内边距且星级不短于紧凑态最短长度",
-                Near(layout.Commands.MaxX, size.Width - ToolPadding)
-                    && Near(layout.Rating.MaxX, size.Width - ToolPadding)
+                Near(layout.Commands.MaxX, size.Width - PhonePadding)
+                    && Near(layout.Rating.MaxX, size.Width - PhonePadding)
                     && layout.Rating.Height >= RatingControlGeometry.CompactMinLength - Epsilon,
                 $"增强 {RectText(layout.Commands)}，星级 {RectText(layout.Rating)}");
 
@@ -1027,8 +1028,8 @@ internal static class PhoneScreenLayoutChecks
             var input = baseInput with { Safe = baseInput.Safe with { Bottom = 0 } };
             var layout = PhoneScreenLayout.Compute(input);
             var mirrored = PhoneScreenLayout.Compute(input with { NotchOnLeft = false });
-            double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolPadding;
-            double columnBottom = size.Height - input.ControlBand.Bottom - ToolPadding;
+            double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + PhonePadding;
+            double columnBottom = size.Height - input.ControlBand.Bottom - PhonePadding;
             double expected = Math.Min(
                 RatingControlGeometry.ExpandedLength,
                 Math.Max(0, columnBottom - columnTop - ToolGroupSpacing - ButtonSize * 2));
@@ -1072,7 +1073,7 @@ internal static class PhoneScreenLayoutChecks
                 {
                     ControlBand = input.ControlBand with { Bottom = corner },
                 });
-                double bottom = size.Height - corner - ToolPadding;
+                double bottom = size.Height - corner - PhonePadding;
                 double top = cornered.Rating.Y - columnTop;
                 double margin = bottom - cornered.Commands.MaxY;
                 if (cornered.Commands.MaxY > bottom + Epsilon)
@@ -1318,8 +1319,8 @@ internal static class PhoneScreenLayoutChecks
         var six = ExifLayout(size, 6);
         var nine = ExifLayout(size, 9);
 
-        c.True("横屏 874×402 完整显示四项 EXIF、星级 86",
-            four.ExifItems == 4 && Near(four.Exif.Height, 150) && Near(four.Rating.Height, 86),
+        c.True("横屏 874×402 完整显示四项 EXIF、星级 90",
+            four.ExifItems == 4 && Near(four.Exif.Height, 150) && Near(four.Rating.Height, 90),
             $"显示项 {four.ExifItems}，EXIF {RectText(four.Exif)}，星级 {RectText(four.Rating)}");
 
         c.True("横屏 874×402 六项 EXIF 按整项裁到四项",
@@ -1332,8 +1333,8 @@ internal static class PhoneScreenLayoutChecks
 
         c.True("横屏 874×402 裁剪后星级仍保住紧凑态最短长度且整组刚好填满可用区间",
             six.Rating.Height >= RatingControlGeometry.CompactMinLength - Epsilon
-                && Near(six.Exif.Y, 28)
-                && Near(six.Commands.MaxY, size.Height - size.ControlBand.Bottom - ToolPadding),
+                && Near(six.Exif.Y, 26)
+                && Near(six.Commands.MaxY, size.Height - size.ControlBand.Bottom - PhonePadding),
             $"星级高 {six.Rating.Height:0.##}，EXIF 上缘 {six.Exif.Y:0.##}，结束 {six.Commands.MaxY:0.##}");
 
         var shortSize = LandscapeSizes.Single(caseSize => caseSize.Name == "1024×320");
@@ -1425,8 +1426,8 @@ internal static class PhoneScreenLayoutChecks
             if (Has(hidden.Rating))
                 problems.Add("评分关闭时不应保留星级槽 " + RectText(hidden.Rating));
 
-            double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + ToolPadding;
-            double columnBottom = size.Height - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - ToolPadding;
+            double columnTop = Math.Max(input.Safe.Top, input.ControlBand.Top) + PhonePadding;
+            double columnBottom = size.Height - Math.Max(input.Safe.Bottom, input.ControlBand.Bottom) - PhonePadding;
 
             if (Has(hidden.Exif))
             {
@@ -1508,20 +1509,20 @@ internal static class PhoneScreenLayoutChecks
             double strip = PhoneScreenLayout.ControlStripWidth(input);
             double standaloneStrip = PhoneScreenLayout.ControlStripWidth(input with { AnalysisVisible = false });
 
-            c.True(size.Name + " 横屏刘海列探测宽度与实际列缘一致、控制列探测宽等于控制区宽（相邻 54 / 独立 64）",
+            c.True(size.Name + " 横屏刘海列探测宽度与实际列缘一致、控制列探测宽等于控制区宽（相邻 52 / 独立 60）",
                 Near(PhoneScreenLayout.LeadStripWidth(input), layout.Filmstrip.MaxX)
                     && Near(PhoneScreenLayout.LeadStripWidth(input with { FilmVisible = false }),
                         layout.Filmstrip.MaxX)
                     && Near(layout.FilterMoreGroup.MaxX + input.FilmOuterPad,
                         PhoneScreenLayout.LeadStripWidth(input))
-                    && Near(strip, 54)
+                    && Near(strip, 52)
                     && Near(PhoneScreenLayout.ControlStripWidth(input with { ExifVisible = false }), strip)
                     && Near(size.Width - strip, layout.Commands.X)
                     && (!Has(layout.Exif)
                         || Near(layout.Exif.X + layout.Exif.Width / 2, layout.Commands.X + ButtonSize / 2))
-                    && Near(standaloneStrip, 64)
+                    && Near(standaloneStrip, 60)
                     && Near(size.Width - standaloneStrip, standalone.TrailingBar.X)
-                    && Near(standalone.TrailingBar.X + ToolPadding, standalone.Commands.X),
+                    && Near(standalone.TrailingBar.X + PhonePadding, standalone.Commands.X),
                 $"刘海列 {PhoneScreenLayout.LeadStripWidth(input):0.##}，"
                 + $"胶片栏关闭后 {PhoneScreenLayout.LeadStripWidth(input with { FilmVisible = false }):0.##}，"
                 + $"关闭胶片栏后入口右缘 {ear.FilterMoreGroup.MaxX:0.##}，"
@@ -1574,12 +1575,12 @@ internal static class PhoneScreenLayoutChecks
             $"分析 {RectText(portraitLayout.Analysis)}，顶栏 {RectText(portraitLayout.TopBar)}，"
             + $"EXIF {RectText(portraitLayout.Exif)}");
 
-        c.True("iPhone 17 竖屏 402×874：胶片条 712..804 贴底行、两端留白 8、底栏自 712 铺到窗口下缘",
-            Near(portraitLayout.Filmstrip.Y, 712) && Near(portraitLayout.Filmstrip.MaxY, 804)
+        c.True("iPhone 17 竖屏 402×874：胶片条 716..804 贴底行、两端留白 8、底栏自 716 铺到窗口下缘",
+            Near(portraitLayout.Filmstrip.Y, 716) && Near(portraitLayout.Filmstrip.MaxY, 804)
                 && Near(portraitLayout.Filmstrip.MaxY, portraitLayout.Commands.Y)
                 && Near(portraitLayout.FilmstripPadding.Left, RowInset)
                 && Near(portraitLayout.FilmstripPadding.Right, RowInset)
-                && Near(portraitLayout.BottomBar.Y, 712)
+                && Near(portraitLayout.BottomBar.Y, 716)
                 && Near(portraitLayout.BottomBar.MaxY, 874),
             $"胶片条 {RectText(portraitLayout.Filmstrip)}，底栏 {RectText(portraitLayout.BottomBar)}，"
             + EdgeInsetsText(portraitLayout.FilmstripPadding));
@@ -1590,39 +1591,39 @@ internal static class PhoneScreenLayoutChecks
             showNavigation: true, hasExifItems: true);
         var landscapeLayout = PhoneScreenLayout.Compute(landscapeInput);
 
-        c.True("iPhone 17 横屏 874×402：分析栏 724..820 贴控制区栏缘、右栏背景 724..874 纵贯整窗",
-            Near(landscapeLayout.Analysis.X, 724)
-                && Near(landscapeLayout.Analysis.MaxX, 820)
+        c.True("iPhone 17 横屏 874×402：分析栏 726..822 贴控制区栏缘、右栏背景 726..874 纵贯整窗",
+            Near(landscapeLayout.Analysis.X, 726)
+                && Near(landscapeLayout.Analysis.MaxX, 822)
                 && Near(landscapeLayout.Analysis.Y, 0)
                 && Near(landscapeLayout.Analysis.Height, 402)
-                && Near(landscapeLayout.TrailingBar.X, 724)
+                && Near(landscapeLayout.TrailingBar.X, 726)
                 && Near(landscapeLayout.TrailingBar.MaxX, 874)
                 && Near(landscapeLayout.TrailingBar.Height, 402),
             $"分析 {RectText(landscapeLayout.Analysis)}，栏背景 {RectText(landscapeLayout.TrailingBar)}");
 
-        c.True("iPhone 17 横屏 874×402：控制列外缘距窗口右缘一份工具区内边距（864）",
-            Near(landscapeLayout.Commands.MaxX, 864)
-                && Near(landscapeLayout.Rating.MaxX, 864),
+        c.True("iPhone 17 横屏 874×402：控制列外缘距窗口右缘一份工具区内边距（866）",
+            Near(landscapeLayout.Commands.MaxX, 866)
+                && Near(landscapeLayout.Rating.MaxX, 866),
             $"增强 {RectText(landscapeLayout.Commands)}");
 
-        c.True("iPhone 17 横屏 874×402：控制区自上而下 EXIF 28/星级 188/增强 284，星级 86",
-            Near(landscapeLayout.Exif.Y, 28) && Near(landscapeLayout.Rating.Y, 188)
-                && Near(landscapeLayout.Rating.Height, 86) && Near(landscapeLayout.Commands.Y, 284)
+        c.True("iPhone 17 横屏 874×402：控制区自上而下 EXIF 26/星级 186/增强 286，星级 90",
+            Near(landscapeLayout.Exif.Y, 26) && Near(landscapeLayout.Rating.Y, 186)
+                && Near(landscapeLayout.Rating.Height, 90) && Near(landscapeLayout.Commands.Y, 286)
                 && Near(landscapeLayout.Commands.Height, 88),
             $"EXIF {RectText(landscapeLayout.Exif)}，星级 {RectText(landscapeLayout.Rating)}，"
             + $"增强 {RectText(landscapeLayout.Commands)}");
 
-        c.True("iPhone 17 横屏 874×402：EXIF 无衬底列取固有项宽 52 并与按钮同轴、无额外内外边距",
-            Near(landscapeLayout.Exif.Width, DesignTokens.ToolbarExifItemWidth)
-                && Near(landscapeLayout.Exif.X, 816)
-                && Near(landscapeLayout.Exif.X + landscapeLayout.Exif.Width / 2, 842)
+        c.True("iPhone 17 横屏 874×402：EXIF 无衬底列宽 44 并与按钮同轴、无额外内外边距",
+            Near(landscapeLayout.Exif.Width, DesignTokens.ShellGlassButtonSize)
+                && Near(landscapeLayout.Exif.X, 822)
+                && Near(landscapeLayout.Exif.X + landscapeLayout.Exif.Width / 2, 844)
                 && landscapeLayout.ExifItems == 4,
             $"EXIF {RectText(landscapeLayout.Exif)}，显示项 {landscapeLayout.ExifItems}");
 
         c.True("iPhone 17 横屏 874×402：分析栏与控制区共边（接缝 8 在分析区末端内）",
             Near(landscapeLayout.Analysis.MaxX, landscapeLayout.Commands.X)
                 && Near(landscapeLayout.Analysis.Width, AnalysisCross)
-                && Near(landscapeLayout.Analysis.MaxX, 874 - 54),
+                && Near(landscapeLayout.Analysis.MaxX, 874 - 52),
             $"分析 {RectText(landscapeLayout.Analysis)}，增强 {RectText(landscapeLayout.Commands)}");
 
         c.True("iPhone 17 横屏 874×402：卡片贴刘海安全区 62（胶片条 54 + 内边距 8）",
@@ -1630,24 +1631,24 @@ internal static class PhoneScreenLayoutChecks
                 && Near(landscapeLayout.Filmstrip.X + SmallCardPad, 62),
             $"胶片条 {RectText(landscapeLayout.Filmstrip)}");
 
-        c.True("iPhone 17 横屏 874×402：合体按钮与上下张右对齐 ContentTrailing 126、入口上缘 28",
-            Near(landscapeLayout.FilterMoreGroup.MaxX, 126)
-                && Near(landscapeLayout.Navigation.MaxX, 126)
-                && Near(landscapeLayout.FilterMoreGroup.Y, 28)
-                && Near(landscapeLayout.FilterMoreGroup.X, 38),
+        c.True("iPhone 17 横屏 874×402：合体按钮与上下张右对齐 ContentTrailing 122、入口上缘 26",
+            Near(landscapeLayout.FilterMoreGroup.MaxX, 122)
+                && Near(landscapeLayout.Navigation.MaxX, 122)
+                && Near(landscapeLayout.FilterMoreGroup.Y, 26)
+                && Near(landscapeLayout.FilterMoreGroup.X, 34),
             $"合体 {RectText(landscapeLayout.FilterMoreGroup)}，上下张 {RectText(landscapeLayout.Navigation)}");
 
-        c.True("iPhone 17 横屏 874×402：胶片条上下停靠留白 82 / 84",
-            Near(landscapeLayout.FilmstripPadding.Top, 82)
-                && Near(landscapeLayout.FilmstripPadding.Bottom, 84),
+        c.True("iPhone 17 横屏 874×402：胶片条上下停靠留白 78 / 80",
+            Near(landscapeLayout.FilmstripPadding.Top, 78)
+                && Near(landscapeLayout.FilmstripPadding.Bottom, 80),
             EdgeInsetsText(landscapeLayout.FilmstripPadding));
 
         var landscapeNoFilm = PhoneScreenLayout.Compute(landscapeInput with { FilmVisible = false });
-        c.True("iPhone 17 横屏 874×402：关闭胶片栏不移入口组、不拆耳区，列宽与主图避让左仍是 134",
+        c.True("iPhone 17 横屏 874×402：关闭胶片栏后入口与主图避让左 130 保持原位",
             SameRectQuiet(landscapeNoFilm.FilterMoreGroup, landscapeLayout.FilterMoreGroup)
                 && !Has(landscapeNoFilm.Filmstrip) && !Has(landscapeNoFilm.LeadingBar)
                 && !Has(landscapeNoFilm.Navigation)
-                && Near(landscapeNoFilm.PhotoAvoidance.Left, 134),
+                && Near(landscapeNoFilm.PhotoAvoidance.Left, 130),
             $"合体 {RectText(landscapeNoFilm.FilterMoreGroup)}，"
             + $"避让 {EdgeInsetsText(landscapeNoFilm.PhotoAvoidance)}");
     }
@@ -1831,7 +1832,7 @@ internal static class PhoneScreenLayoutChecks
         var cases = new (string Name, double Safe, double Band, double Pad, double Width, double Trailing,
             double ListX, double CardLead)[]
         {
-            ("小档无刘海", 0, 80, 8, 106, 98, 26, 34),
+            ("小档无刘海", 0, 80, 8, 104, 96, 24, 32),
             ("大档无刘海", 0, 116, 10, 116, 106, 0, 10),
             ("小档刘海 62", 62, 80, 8, 134, 126, 54, 62),
             ("大档刘海 62", 62, 116, 10, 168, 158, 52, 62),
@@ -1844,7 +1845,7 @@ internal static class PhoneScreenLayoutChecks
                 filmVisible: true, controlVisible: true, exifVisible: true, analysisVisible: true,
                 showNavigation: true, hasExifItems: true, filmBand: band, filmOuterPad: pad);
             var layout = PhoneScreenLayout.Compute(input);
-            var column = FilmSideGeometry.Measure(safe, band, pad, pad, ButtonSize * 2);
+            var column = FilmSideGeometry.Measure(safe, band, pad, pad, ButtonSize * 2, FilmSidePadding);
             var problems = new List<string>();
 
             if (!Near(column.Width, width) || !Near(column.ContentTrailing, trailing)
@@ -1889,8 +1890,8 @@ internal static class PhoneScreenLayoutChecks
             showNavigation: true, hasExifItems: true);
         var open = PhoneScreenLayout.Compute(notchInput);
 
-        c.True("横屏小档刘海 62：入口组右对齐 126、左缘 38 进入刘海带（不居中、不整列让出）",
-            Near(open.FilterMoreGroup.MaxX, 126) && Near(open.FilterMoreGroup.X, 38)
+        c.True("横屏小档刘海 62：入口组右对齐 122、左缘 34 进入刘海带（不居中、不整列让出）",
+            Near(open.FilterMoreGroup.MaxX, 122) && Near(open.FilterMoreGroup.X, 34)
                 && open.FilterMoreGroup.X < notchSize.Safe.Left - Epsilon
                 && !Near(open.FilterMoreGroup.X, (844 - open.FilterMoreGroup.Width) / 2),
             RectText(open.FilterMoreGroup));
@@ -1925,13 +1926,13 @@ internal static class PhoneScreenLayoutChecks
         var leftward = PhoneScreenLayout.Compute(asymmetric);
         var mirrored = PhoneScreenLayout.Compute(asymmetric with { NotchOnLeft = false });
 
-        c.True("横屏刘海侧列：刘海在右时按右侧安全区镜像（入口列 106、入口距右缘 10）",
-            Near(PhoneScreenLayout.LeadStripWidth(asymmetric with { NotchOnLeft = false }), 106)
-                && Near(PhoneScreenLayout.LeadStripWidth(asymmetric), 134)
+        c.True("横屏刘海侧列：刘海在右时按右侧安全区镜像（入口列 104、入口距右缘 8）",
+            Near(PhoneScreenLayout.LeadStripWidth(asymmetric with { NotchOnLeft = false }), 104)
+                && Near(PhoneScreenLayout.LeadStripWidth(asymmetric), 130)
                 && Near(844 - mirrored.FilterMoreGroup.MaxX, FilmSidePadding)
                 && Near(mirrored.FilterMoreGroup.X, 844 - FilmSidePadding - ButtonSize * 2)
-                && Near(mirrored.Filmstrip.MaxX, 844 - (106 - 80))
-                && Near(mirrored.PhotoAvoidance.Right, 106)
+                && Near(mirrored.Filmstrip.MaxX, 844 - (104 - 76))
+                && Near(mirrored.PhotoAvoidance.Right, 104)
                 && Near(mirrored.PhotoAvoidance.Left, leftward.PhotoAvoidance.Right),
             $"右向合体 {RectText(mirrored.FilterMoreGroup)}，胶片条 {RectText(mirrored.Filmstrip)}，"
             + $"避让 {EdgeInsetsText(mirrored.PhotoAvoidance)}");
@@ -2009,12 +2010,12 @@ internal static class PhoneScreenLayoutChecks
 
     /// <summary>横屏控制区宽：内容 + 尾随内边距 + 独立时的一份前导内边距（相邻分析栏时省略）。</summary>
     private static double ControlRegionWidth(in PhoneLayoutInput input)
-        => input.ButtonSize + ToolPadding + (input.AnalysisVisible ? 0 : ToolPadding);
+        => input.ButtonSize + PhonePadding + (input.AnalysisVisible ? 0 : PhonePadding);
 
     /// <summary>横屏刘海侧列测量（按刘海在左的输入取左安全区，卡片交叉轴两侧内边距同值）。</summary>
     private static FilmSideMeasure ColumnMeasure(in PhoneLayoutInput input)
         => FilmSideGeometry.Measure(input.Safe.Left, input.FilmBand, input.FilmOuterPad, input.FilmOuterPad,
-            input.ButtonSize * 2);
+            input.ButtonSize * 2, FilmSidePadding);
 
     private static LayoutRect AdaptedArea(in PhoneLayoutInput input, in PhoneLayout layout)
     {

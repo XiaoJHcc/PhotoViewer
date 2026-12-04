@@ -1,4 +1,3 @@
-using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 
 namespace CoreContractCheck;
@@ -50,8 +49,8 @@ internal static class ToolbarFlowLayoutChecks
             && exifHorizontal.Kind == ControlBarGroupKind.Exif,
             $"{exifHorizontal.Main}×{exifHorizontal.Cross}");
         var exifVertical = ToolbarFlowLayout.Exif(2, false);
-        c.True("竖排 EXIF 两项主轴 86、交叉轴 64",
-            Near(exifVertical.Main, 86) && Near(exifVertical.Cross, 64),
+        c.True("竖排 EXIF 两项主轴 86、交叉轴 56",
+            Near(exifVertical.Main, 86) && Near(exifVertical.Cross, 56),
             $"{exifVertical.Main}×{exifVertical.Cross}");
 
         var exifMatchesBlock = true;
@@ -66,17 +65,17 @@ internal static class ToolbarFlowLayoutChecks
         c.True("EXIF 分组尺寸与 EXIF 块几何一致（0–7 项、两向）", exifMatchesBlock);
 
         var bareColumn = ToolbarFlowLayout.Exif(3, false, bare: true);
-        c.True("无衬底纵排三项主轴 112、交叉轴取固有项宽 52",
-            Near(bareColumn.Main, 112) && Near(bareColumn.Cross, DesignTokens.ToolbarExifItemWidth)
-            && Near(bareColumn.Cross, 52),
+        c.True("无衬底纵排三项主轴 112、交叉轴取列宽 44",
+            Near(bareColumn.Main, 112) && Near(bareColumn.Cross, ExifBlockGeometry.ColumnWidth)
+            && Near(bareColumn.Cross, 44),
             $"{bareColumn.Main}×{bareColumn.Cross}");
         var bareRow = ToolbarFlowLayout.Exif(3, true, bare: true);
         c.True("无衬底横排三项主轴 160、交叉轴 44",
             Near(bareRow.Main, 160) && Near(bareRow.Cross, 44),
             $"{bareRow.Main}×{bareRow.Cross}");
         var paddedColumn = ToolbarFlowLayout.Exif(3, false);
-        c.True("默认有衬底纵排三项保持主轴 124、交叉轴 64",
-            Near(paddedColumn.Main, 124) && Near(paddedColumn.Cross, 64),
+        c.True("默认有衬底纵排三项保持主轴 124、交叉轴 56",
+            Near(paddedColumn.Main, 124) && Near(paddedColumn.Cross, 56),
             $"{paddedColumn.Main}×{paddedColumn.Cross}");
         var emptyBare = ToolbarFlowLayout.Exif(0, false, bare: true);
         c.True("无衬底变体无项时尺寸为零",
@@ -171,10 +170,10 @@ internal static class ToolbarFlowLayoutChecks
         var joined = ToolbarFlowLayout.Arrange(
             [ToolbarFlowLayout.Commands(2), ToolbarFlowLayout.Exif(2, false)], true, 212, crossLeadingPadding: 0);
         c.True("交叉轴前导为 0 时分组贴交叉轴起点、矩形拉伸到行高",
-            Near(joined.Width, 212) && Near(joined.Height, 74)
+            Near(joined.Width, 212) && Near(joined.Height, 66)
             && FramesEqual(joined.Groups,
-                new LayoutRect(10, 0, 96, 64),
-                new LayoutRect(116, 0, 86, 64)),
+                new LayoutRect(10, 0, 96, 56),
+                new LayoutRect(116, 0, 86, 56)),
             Describe(joined));
 
         var vertical = ToolbarFlowLayout.Arrange(lineGroups, false, 584);
@@ -189,10 +188,10 @@ internal static class ToolbarFlowLayoutChecks
         var verticalWrapped = ToolbarFlowLayout.Arrange(
             [ToolbarFlowLayout.Commands(2), ToolbarFlowLayout.Exif(2, false)], false, 200);
         c.True("纵排两列：列宽取各自行高并逐列后移",
-            Near(verticalWrapped.Width, 138) && Near(verticalWrapped.Height, 116)
+            Near(verticalWrapped.Width, 130) && Near(verticalWrapped.Height, 116)
             && FramesEqual(verticalWrapped.Groups,
                 new LayoutRect(10, 52, 44, 96),
-                new LayoutRect(64, 57, 64, 86)),
+                new LayoutRect(64, 57, 56, 86)),
             Describe(verticalWrapped));
 
         var overflow = ToolbarFlowLayout.Arrange(
@@ -224,8 +223,8 @@ internal static class ToolbarFlowLayoutChecks
 
         var exifOnly = ToolbarFlowLayout.Arrange([ToolbarFlowLayout.Exif(2, false)], true, 106);
         c.True("仅 EXIF 组（无评分、无命令）",
-            Near(exifOnly.Width, 106) && Near(exifOnly.Height, 84)
-            && FramesEqual(exifOnly.Groups, new LayoutRect(10, 10, 86, 64)),
+            Near(exifOnly.Width, 106) && Near(exifOnly.Height, 76)
+            && FramesEqual(exifOnly.Groups, new LayoutRect(10, 10, 86, 56)),
             Describe(exifOnly));
     }
 

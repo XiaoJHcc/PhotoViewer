@@ -46,7 +46,7 @@ internal sealed class MacSimilarityPanel : NSView
     private const double MeasureLimit = 10000;
     /// <summary>错误提示的最大宽度(120 点)。</summary>
     private const double ErrorMaxWidth = 120;
-    /// <summary>列布局下面板宽度（共享几何：卡片 96 + 列表左右内边距 4/8 + 两侧 1 点描边）。</summary>
+    /// <summary>列布局下面板宽度（共享几何：卡片 90 + 4 + 列表内边距 8 + 两侧 1 点描边，且不小于 106）。</summary>
     private const double PanelWidth = SimilarityPanelGeometry.PanelWidth;
     /// <summary>行布局下列表交叉轴长度（共享几何：卡片高 + 上下内边距 + 两侧描边）。</summary>
     private static readonly double ListCross = SimilarityPanelGeometry.ListCross;

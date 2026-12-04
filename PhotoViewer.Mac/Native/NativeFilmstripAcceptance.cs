@@ -376,7 +376,11 @@ internal static class NativeFilmstripAcceptance
             var center = scroll.Horizontal
                 ? (double)(frame.X + (frame.Width - scroll.ContentView.Bounds.Width) / 2)
                 : (double)(frame.Y + (frame.Height - scroll.ContentView.Bounds.Height) / 2);
-            return Math.Clamp(center, 0, Math.Max(0, maximum));
+            // 按筛选后的文档长度核对滚动边界。
+            double currentMaximum = scroll.Horizontal
+                ? (double)(window.Filmstrip.Frame.Width - scroll.ContentView.Bounds.Width)
+                : (double)(window.Filmstrip.Frame.Height - scroll.ContentView.Bounds.Height);
+            return Math.Clamp(center, 0, Math.Max(0, currentMaximum));
         }
 
         async Task VerifyProjectionLocateAsync(string operation)

@@ -714,7 +714,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-01",
-        title: "宽形态三枚 28 高自然宽按钮 / 96 双行单胶囊、入口计数与 AI 开关独立",
+        title: "宽形态三枚 28 高自然宽按钮 / 90 双行单胶囊、入口计数与 AI 开关独立",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -827,9 +827,9 @@ const CHECKS = [
             app.updateSettings({ layoutMode: "col" });
             await h.tick(120);
             const col = app.state.layout.filter;
-            h.assert(col.kind === "capsule", `96 宽列布局未回退单胶囊：${col.kind}`);
-            h.assert(col.composite.w === t("film.card.width"), `列胶囊宽 ${col.composite.w}`);
-            h.assert(col.entry !== null && col.entry.w === t("film.card.width"), "单胶囊入口宽不是 96");
+            h.assert(col.kind === "capsule", `90 宽列布局未回退单胶囊：${col.kind}`);
+            h.assert(col.composite.w === t("filter.control.width"), `列胶囊宽 ${col.composite.w}`);
+            h.assert(col.entry !== null && col.entry.w === t("filter.control.width"), "单胶囊入口宽不是 90");
             h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "单胶囊下三枚按钮仍可见");
             const entry = h.dom(".pv-filter-entry");
             h.assert(!entry.hidden, "单胶囊入口未显示");
@@ -2735,7 +2735,7 @@ const CHECKS = [
 
             const exif = app.state.layout.exif;
             h.assert(exif.variant === "bare", `竖排 EXIF 变体 ${exif.variant}`);
-            h.assert(exif.frame.w === t("toolbar.exif.item.width"), `竖排 EXIF 容器宽 ${exif.frame.w}`);
+            h.assert(exif.frame.w === t("shell.glass.button.size"), `竖排 EXIF 容器宽 ${exif.frame.w}`);
             const exifBlock = h.dom(".pv-control-exif-block");
             h.assert(exifBlock.classList.contains("is-bare"), "竖排 EXIF 未使用无衬底变体");
             h.assert(getComputedStyle(exifBlock).backgroundColor === "rgba(0, 0, 0, 0)", "竖排 EXIF 仍有衬底色");
@@ -3418,7 +3418,7 @@ const CHECKS = [
     },
     {
         id: "SIM-07",
-        title: "列布局面板与胶片栏同顶到文件栏底，行布局高 159、宽含停靠区",
+        title: "列布局面板与胶片栏同顶到文件栏底，行布局高 158、宽含停靠区",
         async run(shell, h) {
             const { app } = shell;
             if (!app.capabilities.similarity) {
@@ -3442,7 +3442,7 @@ const CHECKS = [
                 w: simRect.width,
                 h: simRect.height,
             };
-            h.assert(panel.x === shell.t("shell.filebar.content.width"), `列布局面板未接在 116 宽文件栏右侧：${panel.x}`);
+            h.assert(panel.x === shell.t("shell.filebar.content.width"), `列布局面板未接在 110 宽文件栏右侧：${panel.x}`);
             h.assert(panel.y === filter.bar.h, `列布局面板未与胶片栏同顶：${panel.y} ≠ ${filter.bar.h}`);
             h.assert(panel.y + panel.h === file.y + file.h, `列布局面板未到文件栏底：${panel.y + panel.h} ≠ ${file.y + file.h}`);
             h.assert(file.w === shell.t("shell.filebar.content.width") + panel.w + shell.t("sim.panel.margin"),
@@ -3464,7 +3464,7 @@ const CHECKS = [
                 w: rowRect.width,
                 h: rowRect.height,
             };
-            h.assert(Math.abs(rowPanel.h - shell.t("sim.list.cross")) <= 1, `行布局面板高 ${rowPanel.h} ≠ ${shell.t("sim.list.cross")}`);
+            h.assert(Math.abs(rowPanel.h - shell.t("film.band.height")) <= 1, `行布局面板高 ${rowPanel.h} ≠ ${shell.t("film.band.height")}`);
             h.assert(rowPanel.w <= 700 * shell.t("sim.panel.maxWidthRatio") + 1,
                 `行布局面板宽 ${rowPanel.w} 超过可用宽一半`);
             h.assert(Math.abs((rowFile.x + rowFile.w) - (rowPanel.x + rowPanel.w) - shell.t("sim.panel.margin")) <= 1,
@@ -3738,13 +3738,13 @@ const CHECKS = [
             });
             h.assert(col.film.scroll.w === t("shell.filebar.content.width") && col.film.scroll.h === 850,
                 "列布局胶片列表没有纵贯文件栏");
-            h.assert(col.filter.composite.w === t("film.card.width"), "列布局筛选合体宽不符");
+            h.assert(col.filter.composite.w === t("filter.control.width"), "列布局筛选合体宽不符");
 
             shell.setWindowSize(700, 850);
             await h.tick(100);
             const row = app.state.layout;
             h.assert(row.layoutMode === "row", "700×850 未取行布局");
-            const filterBand = t("filter.row.height") + 2 * t("filter.margin");
+            const filterBand = t("filter.row.height") + t("filter.margin");
             h.assert(row.panes.filePane.h === filterBand + t("film.band.height"), `行布局文件栏高 ${row.panes.filePane.h}`);
             h.assert(row.film.scroll.y === filterBand, `行布局胶片带 y ${row.film.scroll.y}`);
             h.assert(row.panes.fitRect.y === filterBand + t("film.band.height") + 1, "行布局适应区未从胶片带下缘开始");
@@ -3982,11 +3982,11 @@ const CHECKS = [
             h.assert(layout.panes.analysisPane.w > 0 && layout.panes.controlPane.w > 0, "分析/控制列缺失");
             const slots = layout.control.slots;
             h.assert(slots.exif && slots.rating && slots.command, "横屏控制列缺少 EXIF、评分或命令槽");
-            h.assert(slots.exif.w === t("toolbar.exif.item.width"), "无衬底 EXIF 容器宽不是 52");
+            h.assert(slots.exif.w === t("shell.glass.button.size"), "无衬底 EXIF 容器宽不是 44");
             h.assert(Math.abs(slots.exif.x + slots.exif.w / 2
                 - (slots.command.x + t("shell.phone.command.size") / 2)) <= 0.01,
             "无衬底 EXIF 容器未与命令列同轴");
-            h.assert(layout.panes.controlPane.w === t("shell.glass.button.size") + t("toolbar.padding"),
+            h.assert(layout.panes.controlPane.w === t("shell.glass.button.size") + t("shell.phone.rowInset"),
                 `横屏控制列宽 ${layout.panes.controlPane.w}`);
             h.assert(slots.commandSegments.map((segment) => segment.w).every((width) => width === 44), "横屏命令段不是 44");
             const phoneCommands = app.state.toolbar.phoneCommands.map((item) => item.command);
@@ -3995,7 +3995,7 @@ const CHECKS = [
             const exifRect = h.dom(".pv-control-exif-block").getBoundingClientRect();
             const firstButton = h.dom(`.pv-control-command-button[data-command="${phoneCommands[0]}"]`);
             const firstRect = firstButton.getBoundingClientRect();
-            h.assert(Math.abs(exifRect.width - t("toolbar.exif.item.width")) <= 1, `横屏 EXIF DOM 宽 ${exifRect.width}`);
+            h.assert(Math.abs(exifRect.width - t("shell.glass.button.size")) <= 1, `横屏 EXIF DOM 宽 ${exifRect.width}`);
             h.assert(Math.abs((exifRect.left + exifRect.width / 2) - (firstRect.left + firstRect.width / 2)) <= 1,
                 "横屏 EXIF DOM 未与命令按钮同轴");
             const landNav = h.dom(".pv-control-capsule.is-nav");
@@ -4102,8 +4102,8 @@ const CHECKS = [
             const mirrored = app.state.layout;
             h.assert(mirrored.panes.sideColumn.x === 844 - mirrored.panes.sideColumn.w, "刘海在右时侧列未镜像");
             h.assert(mirrored.panes.controlPane.x === 0, "刘海在右时控制列未镜像到左侧");
-            h.assert(mirrored.control.slots.command.x === 10, `镜像命令列 x ${mirrored.control.slots.command.x}`);
-            h.assert(mirrored.control.slots.exif.x === 6, `镜像 EXIF x ${mirrored.control.slots.exif.x}`);
+            h.assert(mirrored.control.slots.command.x === t("shell.phone.rowInset"), `镜像命令列 x ${mirrored.control.slots.command.x}`);
+            h.assert(mirrored.control.slots.exif.x === t("shell.phone.rowInset"), `镜像 EXIF x ${mirrored.control.slots.exif.x}`);
             h.assert(Math.abs(mirrored.control.slots.exif.x + mirrored.control.slots.exif.w / 2
                 - (mirrored.control.slots.command.x + t("shell.phone.command.size") / 2)) <= 0.01,
             "镜像后 EXIF 容器未与命令列同轴");
@@ -4426,21 +4426,21 @@ const CHECKS = [
             shell.setWindowSize(1200, 850);
             await h.tick(100);
             const col = app.state.layout;
-            h.assert(col.filter.kind === "capsule", `mac 列布局未回退 96 胶囊：${col.filter.kind}`);
+            h.assert(col.filter.kind === "capsule", `mac 列布局未回退 90 胶囊：${col.filter.kind}`);
             h.assert(col.filter.leadingInset === t("shell.filter.leadingInset"), "mac 列布局未使用 42 让位");
-            h.assert(col.filter.composite.w === 96 && col.filter.composite.h === 44,
+            h.assert(col.filter.composite.w === 90 && col.filter.composite.h === 44,
                 `mac 列胶囊 ${col.filter.composite.w}×${col.filter.composite.h}`);
-            h.assert(col.filter.toggle.w === 96 && col.filter.toggle.h === 44,
+            h.assert(col.filter.toggle.w === 90 && col.filter.toggle.h === 44,
                 `mac 列 AI 开关 ${col.filter.toggle.w}×${col.filter.toggle.h}`);
             h.assert(col.filter.bar.h === 148, `mac 列筛选带高 ${col.filter.bar.h}`);
             h.assert(col.exif.variant === "bare", "mac 列布局 EXIF 仍有衬底");
-            h.assert(col.exif.frame.w === t("toolbar.exif.item.width"), `mac 纵向 EXIF 容器宽 ${col.exif.frame.w}`);
-            h.assert(col.control.paneCross === t("toolbar.exif.item.width") + 2 * t("toolbar.padding"),
+            h.assert(col.exif.frame.w === t("shell.glass.button.size"), `mac 纵向 EXIF 容器宽 ${col.exif.frame.w}`);
+            h.assert(col.control.paneCross === t("shell.glass.button.size") + 2 * t("toolbar.padding"),
                 `mac 控制列宽 ${col.control.paneCross}`);
             const windowRect = h.dom(".pv-window").getBoundingClientRect();
             const capsule = h.dom(".pv-filter-entry");
             const capsuleRect = capsule.getBoundingClientRect();
-            h.assert(!capsule.hidden && Math.round(capsuleRect.width) === 96 && Math.round(capsuleRect.height) === 44,
+            h.assert(!capsule.hidden && Math.round(capsuleRect.width) === 90 && Math.round(capsuleRect.height) === 44,
                 `mac 列胶囊 DOM ${capsuleRect.width}×${capsuleRect.height}`);
             const exifBlock = h.dom(".pv-control-exif-block");
             h.assert(exifBlock.classList.contains("is-bare") && !exifBlock.classList.contains("is-block"),
@@ -4451,7 +4451,7 @@ const CHECKS = [
             const rowLayout = app.state.layout;
             const rowHeight = t("filter.row.height");
             h.assert(rowLayout.filter.kind === "segments", "mac 行布局三枚按钮缺失");
-            h.assert(rowLayout.filter.bar.h === rowHeight + 2 * t("filter.margin"),
+            h.assert(rowLayout.filter.bar.h === rowHeight + t("filter.margin"),
                 `mac 行筛选带高 ${rowLayout.filter.bar.h}`);
             h.assert(rowLayout.film.scroll.y === rowLayout.filter.bar.h,
                 `mac 行胶片带 y ${rowLayout.film.scroll.y}`);

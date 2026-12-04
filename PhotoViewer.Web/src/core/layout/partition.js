@@ -22,10 +22,10 @@ export function computePanes(spec, t) {
 function wideColumnPanes(spec, t) {
     const {
         width, height, safe, showFilmbar, showControlbar, showAnalysis,
-        controlCross, analysisCross, similarityWidth,
+        controlCross, analysisCross, similarityWidth, fileContentWidth,
     } = spec;
     const dividerWidth = t("shell.divider.thickness");
-    const fileContent = t("shell.filebar.content.width");
+    const fileContent = fileContentWidth ?? t("shell.filebar.content.width");
     const fileWidth = showFilmbar ? fileContent + similarityWidth : 0;
     const fileDivider = { x: fileWidth, y: 0, w: showFilmbar ? dividerWidth : 0, h: height };
     const filePane = { x: 0, y: 0, w: fileWidth, h: height };
@@ -80,18 +80,19 @@ function wideColumnPanes(spec, t) {
 function wideRowPanes(spec, t) {
     const {
         width, height, safe, showFilmbar, showControlbar, showAnalysis,
-        controlCross, analysisCross, filterBandHeight, filmBandHeight,
+        controlCross, analysisCross, filterBandHeight, filmBandHeight, fileHeight,
     } = spec;
     const dividerThickness = t("shell.divider.thickness");
     const top = safe.top;
     // SHELL-01/10：上下布局继续避让顶部安全区；横屏不为底部手势条留位，竖屏保留。
     const bottomInset = width > height ? 0 : safe.bottom;
     const bottom = height - bottomInset;
-    const fileHeight = showFilmbar ? filterBandHeight + filmBandHeight : 0;
-    const filePane = { x: 0, y: top, w: width, h: fileHeight };
+    const bandHeight = showFilmbar ? filterBandHeight + filmBandHeight : 0;
+    const fileHeightResolved = showFilmbar ? (fileHeight ?? bandHeight) : 0;
+    const filePane = { x: 0, y: top, w: width, h: fileHeightResolved };
     // SHELL-12：背景从窗口顶边铺到内容末端；只有内容从 safe.top 起。
-    const fileMaterial = { x: 0, y: 0, w: width, h: top + fileHeight };
-    const fileDivider = { x: 0, y: top + fileHeight, w: width, h: showFilmbar ? dividerThickness : 0 };
+    const fileMaterial = { x: 0, y: 0, w: width, h: top + fileHeightResolved };
+    const fileDivider = { x: 0, y: top + fileHeightResolved, w: width, h: showFilmbar ? dividerThickness : 0 };
     const controlPane = showControlbar
         ? { x: 0, y: bottom - controlCross, w: width, h: controlCross }
         : { x: 0, y: bottom, w: width, h: 0 };
@@ -216,7 +217,6 @@ function landscapePanes(spec, t) {
         sideWidth, controlCross, analysisCross, filterBandHeight,
     } = spec;
     const button = t("shell.glass.button.size");
-    const margin = t("filter.margin");
     const mirror = safe.notchSide === "right";
     const sideX = mirror ? width - sideWidth : 0;
     const toolWidth = (showAnalysis ? analysisCross : 0) + (showControlbar ? controlCross : 0);
@@ -249,7 +249,7 @@ function landscapePanes(spec, t) {
         w: sideWidth,
         h: height,
     };
-    const filterY = Math.max(safe.top, margin);
+    const filterY = Math.max(safe.top, t("shell.phone.rowInset"));
     return {
         layout: "phone",
         orientation: "landscape",

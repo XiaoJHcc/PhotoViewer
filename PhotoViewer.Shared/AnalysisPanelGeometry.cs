@@ -17,10 +17,10 @@ public static class AnalysisPanelGeometry
     /// <param name="availableMain">主轴可用长度（行布局为面板宽，列布局为面板高）。</param>
     /// <param name="count">瓦片数。</param>
     /// <returns>瓦片边长，至少 1。</returns>
-    public static double TileSize(double availableMain, int count)
+    public static double TileSize(double availableMain, int count, double padding = Padding)
     {
         int n = Math.Max(1, count);
-        double usable = Math.Max(0, availableMain - Padding * 2 - Spacing * (n - 1));
+        double usable = Math.Max(0, availableMain - padding * 2 - Spacing * (n - 1));
         return Math.Max(1, Math.Floor(usable / n));
     }
 
@@ -34,5 +34,6 @@ public static class AnalysisPanelGeometry
     /// <param name="index">瓦片顺序索引。</param>
     /// <param name="tileSize">瓦片边长。</param>
     /// <returns>主轴起点。</returns>
-    public static double TileOffset(int index, double tileSize) => Padding + index * (tileSize + Spacing);
+    public static double TileOffset(int index, double tileSize, double padding = Padding)
+        => padding + index * (tileSize + Spacing);
 }

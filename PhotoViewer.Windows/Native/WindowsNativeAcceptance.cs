@@ -3541,7 +3541,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(capsuleFrames.Mode == FilterControlMode.Capsule
                 && Math.Abs(capsuleFrames.Control.Width - FilmCardGeometry.Width(FilmCardTier.Large)) < 0.001
                 && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.ColumnHeight) < 0.001,
-                $"左栏筛选不是固定 96×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
+                $"左栏筛选不是固定 90×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
 
             string expectedCount = $"{filter.FilteredCount}张";
             RequireSmoke(_filterBar.FilteredCountText == expectedCount
@@ -3930,7 +3930,7 @@ internal sealed partial class WindowsMainWindow
                 && capsuleOrder[nextOrder].IsChecked && segmentOrder.Count(item => item.IsChecked) == 1,
                 "重复点选当前排序方向取消了勾选");
 
-            checks.Add($"PASS FILTER-03/04/07/08: row uses three independent 28pt natural-width buttons with a 8pt gap and a common.chevronDown each, falling back to a 28pt single-line capsule, while the column uses one 96×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both row and capsule menus resync from shared state on change and reopen");
+            checks.Add($"PASS FILTER-03/04/07/08: row uses three independent 28pt natural-width buttons with a 8pt gap and a common.chevronDown each, falling back to a 28pt single-line capsule, while the column uses one 90×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both row and capsule menus resync from shared state on change and reopen");
         }
         finally
         {

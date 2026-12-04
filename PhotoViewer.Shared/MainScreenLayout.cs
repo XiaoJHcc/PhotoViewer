@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.Shared;
 
 /// <summary>平台中立的矩形（左上角原点、单位为逻辑点），两个原生壳的布局数学共用同一结果类型。</summary>
@@ -15,7 +17,7 @@ public readonly record struct LayoutRect(double X, double Y, double Width, doubl
 
 /// <summary>
 /// 主屏分区几何（平台中立）：文件栏/控制栏/分析栏的主轴长度、筛选条五个控件的位置与两向分区矩形。
-/// 尺寸口径（文件栏内容宽 116、卡片 96×144、筛选控件 90×32、
+/// 尺寸口径（文件栏内容宽 110、卡片 90×138、筛选控件 90×32（行布局 28）、
 /// 相似聚类 toggle 90×27、间距 5、外边距 10）；四端原生壳的分区都经 ShellPaneLayout、筛选经 WideFilterLayout /
 /// MobileFilterLayout；共享契约仍覆盖 FilterBarFrames / FilterBarMainLength。
 /// </summary>
@@ -23,8 +25,8 @@ public static class MainScreenLayout
 {
     /// <summary>分区之间的 1 点分隔线。</summary>
     public const double Divider = 1;
-    /// <summary>文件栏内容宽度（筛选条与胶片栏共用，<c>shell.filebar.content.width</c>）。</summary>
-    public const double FileBarContentWidth = 116;
+    /// <summary>文件栏内容宽度（筛选条与胶片栏共用）：卡片 90 + 左右各 10。</summary>
+    public const double FileBarContentWidth = DesignTokens.FilmCardWidth + DesignTokens.FilmListPadLeft + DesignTokens.FilmListPadRight;
     /// <summary>筛选控件（三个下拉）宽。</summary>
     public const double FilterControlWidth = 90;
     /// <summary>筛选控件（三个下拉）高。</summary>
@@ -38,10 +40,10 @@ public static class MainScreenLayout
     /// <summary>计数文本槽高（12 点字号的量得值）。</summary>
     public const double FilterCountHeight = 17;
 
-    /// <summary>胶片栏带宽：卡片高 + 顶内边距 + 底内边距。</summary>
+    /// <summary>胶片栏带宽：卡片高 138 + 顶 10 + 底 10 = 158。</summary>
     public static double FilmstripBand => FilmstripGeometry.CardHeight + FilmstripGeometry.TopPadding + FilmstripGeometry.BottomPadding;
 
-    /// <summary>筛选条五个控件的矩形（相对文件栏内容原点，行布局为横向居中排布，列布局为 116 栏内纵向排布）。</summary>
+    /// <summary>筛选条五个控件的矩形（相对文件栏内容原点，行布局为横向居中排布，列布局为 110 栏内纵向排布）。</summary>
     /// <param name="Sort">排序控件。</param>
     /// <param name="Order">升降序控件。</param>
     /// <param name="Rating">星级筛选控件。</param>
@@ -59,14 +61,17 @@ public static class MainScreenLayout
     public readonly record struct PaneFrames(LayoutRect FileBar, LayoutRect FileDivider, LayoutRect Photo, LayoutRect Analysis,
         LayoutRect ControlDivider, LayoutRect ControlBar);
 
-    /// <summary>筛选条自身的主轴长度：行布局为控件高 + 上下外边距，列布局按实际是否含 toggle 计算。</summary>
+    /// <summary>
+    /// 筛选条自身的主轴长度：行布局为顶部外边距 + 行控件高（10 + 28 = 38，
+    /// 与胶片的顶部内边距共同构成一份 10 点视觉间距）；列布局按实际是否含 toggle 计算。
+    /// </summary>
     /// <param name="horizontal">是否行布局（文件栏在上下）。</param>
     /// <param name="leadingInset">列布局的前导让位（macOS 为隐藏标题栏交通灯让位，iOS 为安全区顶边 + 外边距）。</param>
     /// <param name="includeSimilarityToggle">是否计入相似聚类 toggle；标准版为 false。</param>
     /// <returns>筛选条主轴长度。</returns>
     public static double FilterBarMainLength(bool horizontal, double leadingInset, bool includeSimilarityToggle = true)
         => horizontal
-            ? FilterControlHeight + FilterMargin * 2
+            ? FilterMargin + DesignTokens.FilterRowHeight
             : leadingInset + FilterControlHeight * 3 + FilterGap * 2 + FilterCountHeight + FilterMargin
                 + (includeSimilarityToggle ? FilterGap + FilterToggleHeight : 0);
 
@@ -84,12 +89,12 @@ public static class MainScreenLayout
     public static double ControlBarMainLength(double measuredMain) => measuredMain + Divider;
 
     /// <summary>
-    /// 筛选条五个控件的位置：行布局默认整组横向居中；自然宽度超出可用区时，
+    /// 筛选条五个控件的位置：行布局控件高 28、默认整组横向居中；自然宽度超出可用区时，
     /// 调用方可用 <paramref name="alignLeading"/> 从内容前导边（外边距 10）起排并交给滚动宿主；
-    /// 列布局固定在 116 栏内纵向排列。计数与 toggle 与控件垂直居中。
+    /// 列布局固定在 110 栏内纵向排列。计数与 toggle 与控件垂直居中。
     /// </summary>
     /// <param name="horizontal">是否行布局。</param>
-    /// <param name="contentWidth">文件栏内容区宽度（行布局用其居中，列布局固定 116）。</param>
+    /// <param name="contentWidth">文件栏内容区宽度（行布局用其居中，列布局固定 110）。</param>
     /// <param name="leadingInset">列布局首控件的前导让位。</param>
     /// <param name="countWidth">计数文本的自然宽度。</param>
     /// <param name="includeSimilarityToggle">相似聚类 toggle 是否参与整组居中（隐藏时不占位，但位置照常给出）。</param>
@@ -105,6 +110,8 @@ public static class MainScreenLayout
         double controlGap = FilterGap;
         if (horizontal)
         {
+            // 行布局控件高取筛选行高（28），与 38 点筛选条（顶部 10 + 行高）和 WideFilterLayout 同口径。
+            double controlHeight = DesignTokens.FilterRowHeight;
             double controlsWidth = controlWidth * 3 + controlGap * 2 + controlGap + countWidth;
             double contentWidthUsed = includeSimilarityToggle ? controlsWidth + controlGap + toggleWidth : controlsWidth;
             double start = alignLeading ? FilterMargin : (contentWidth - contentWidthUsed) / 2;
@@ -112,11 +119,11 @@ public static class MainScreenLayout
             double countX = start + (controlWidth + controlGap) * 3;
             double toggleX = countX + countWidth + controlGap;
             return new FilterFrames(
-                new LayoutRect(start, controlY, controlWidth, FilterControlHeight),
-                new LayoutRect(start + controlWidth + controlGap, controlY, controlWidth, FilterControlHeight),
-                new LayoutRect(start + (controlWidth + controlGap) * 2, controlY, controlWidth, FilterControlHeight),
-                new LayoutRect(countX, controlY + (FilterControlHeight - FilterCountHeight) / 2, countWidth, FilterCountHeight),
-                new LayoutRect(toggleX, controlY + (FilterControlHeight - toggleHeight) / 2, toggleWidth, toggleHeight));
+                new LayoutRect(start, controlY, controlWidth, controlHeight),
+                new LayoutRect(start + controlWidth + controlGap, controlY, controlWidth, controlHeight),
+                new LayoutRect(start + (controlWidth + controlGap) * 2, controlY, controlWidth, controlHeight),
+                new LayoutRect(countX, controlY + (controlHeight - FilterCountHeight) / 2, countWidth, FilterCountHeight),
+                new LayoutRect(toggleX, controlY + (controlHeight - toggleHeight) / 2, toggleWidth, toggleHeight));
         }
         // 列布局的 toggle 始终紧随计数下方，与是否参与整组居中无关。
         double left = (FileBarContentWidth - controlWidth) / 2;

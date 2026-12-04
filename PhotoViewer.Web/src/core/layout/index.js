@@ -53,7 +53,8 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         itemCount: scene.similarityItemCount ?? 0,
         dockTexts: scene.similarityDockTexts ?? [],
     }, t, measureText);
-    const similarityWidth = form.form === "wide" && showFilmbar ? similarity.occupation : 0;
+    const similarityWidthBase = form.form === "wide" && showFilmbar ? similarity.occupation : 0;
+    let similarityWidth = similarityWidthBase;
 
     const exifWantedWide = showControlbar && exifCount > 0;
     const exifWantedPortrait = showExif && exifCount > 0;
@@ -75,7 +76,9 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         ? computeSideGeometry(t, safe, adaptiveTier)
         : null;
     const sideWidth = side?.sideWidth ?? 0;
-    const filterY = Math.max(safe.top, t("filter.margin"));
+    const filterY = form.form === "phone" && phoneOrientation === "landscape"
+        ? Math.max(safe.top, rowInset)
+        : Math.max(safe.top, t("filter.margin"));
 
     // SHELL-08：竖屏上下张只要求控制栏与上下张开关；横屏才要求胶片栏与上下张开关。
     const navVisible = form.form === "phone"
@@ -96,40 +99,131 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
     );
 
     const wideAxis = form.mode === "col" ? "vertical" : "horizontal";
-    const adjacent = showAnalysis && showControlbar;
-    const crossNear = adjacent ? 0 : t("toolbar.padding");
-    const crossFar = t("toolbar.padding");
-    const wideControl = form.form === "wide"
-        ? computeControlBar({
-            axis: wideAxis,
-            mainSize: form.mode === "col" ? height : width,
-            exifCount: exifWanted ? exifCount : 0,
-            showRating: scene.showRating ?? true,
-            commandCount,
-            crossNear,
-            crossFar,
-        }, t)
-        : null;
-
     // SHELL-08：底行没有内容（上下张、评分、可选命令都为空）时不预留按钮行。
     const portraitRowVisible = form.form === "phone" && phoneOrientation === "portrait"
         ? showControlbar && (showNavigation || (scene.showRating ?? true) || phoneCommandCount > 0)
         : false;
+    const phoneFilmBandHeight = form.form === "phone" && phoneOrientation === "portrait"
+        ? (adaptiveTier === "small"
+            ? t("film.card.small.height")
+            : t("film.card.height")) + 2 * rowInset
+        : filmBandHeight;
     const phoneLandscapeControlCross = form.form === "phone" && phoneOrientation === "landscape" && showControlbar
-        ? button + (showAnalysis ? 0 : t("toolbar.padding")) + t("toolbar.padding")
+        ? button + (showAnalysis ? 0 : rowInset) + rowInset
         : 0;
-    const controlCross = form.form === "wide"
-        ? (showControlbar ? wideControl.paneCross : 0)
-        : phoneOrientation === "portrait"
-            ? (portraitRowVisible ? button : 0)
-            : phoneLandscapeControlCross;
 
-    const analysis = computeAnalysis({
-        form: form.form, orientation: phoneOrientation, mode: form.mode,
-        width, height, tileCount, showAnalysis, showControlbar,
+    const analysisBase = {
+        form: form.form,
+        orientation: phoneOrientation,
+        mode: form.mode,
+        width,
+        height,
+        tileCount,
+        showControlbar,
         mirror: safe.notchSide === "right",
         t,
-    });
+    };
+    const analysisWith = (visible, maxCross = null) => computeAnalysis({
+        ...analysisBase,
+        showAnalysis: visible,
+        maxCross,
+    }, t);
+    const wideControlFor = (analysisVisible) => computeControlBar({
+        axis: wideAxis,
+        mainSize: form.mode === "col" ? height : width,
+        exifCount: exifWanted ? exifCount : 0,
+        showRating: scene.showRating ?? true,
+        commandCount,
+        crossNear: analysisVisible && showControlbar ? 0 : t("toolbar.padding"),
+        crossFar: t("toolbar.padding"),
+    }, t);
+
+    let analysisVisible = showAnalysis;
+    let analysis = analysisWith(analysisVisible);
+    let wideControl = null;
+    let controlCross = 0;
+    let fileContentWidth = t("shell.filebar.content.width");
+    let fileHeight = showFilmbar ? filterBandHeight + filmBandHeight : 0;
+
+    if (form.form === "wide") {
+        // SHELL-12：窗口收紧时分析方块先吃剩余交叉轴预算；连内边距加 1 点都放不下就释放分析栏，
+        // 让控制栏回到独占工具区的接缝状态；仍不够时收窄文件栏，SHELL-11 始终给主图保留 1 点。
+        const divider = t("shell.divider.thickness");
+        if (form.mode === "col") {
+            const baseFileWidth = showFilmbar ? fileContentWidth + similarityWidth : 0;
+            const fileDivider = showFilmbar ? divider : 0;
+            const solve = (visible) => {
+                const control = wideControlFor(visible);
+                const cc = showControlbar ? control.paneCross : 0;
+                const toolDivider = visible || showControlbar ? divider : 0;
+                return {
+                    control,
+                    cc,
+                    toolDivider,
+                    budget: width - baseFileWidth - fileDivider - toolDivider - 1 - cc,
+                };
+            };
+            let fitted = solve(analysisVisible);
+            if (analysisVisible) {
+                if (fitted.budget >= 1) {
+                    analysis = analysisWith(true, fitted.budget);
+                    if (!analysis.layout) {
+                        analysisVisible = false;
+                        fitted = solve(false);
+                    }
+                } else {
+                    analysisVisible = false;
+                    fitted = solve(false);
+                }
+            }
+            wideControl = fitted.control;
+            const maxControl = Math.max(0, width - baseFileWidth - fileDivider - fitted.toolDivider - 1);
+            controlCross = showControlbar ? Math.min(fitted.cc, maxControl) : 0;
+            const maxSimilarity = Math.max(0, width - fileDivider - fitted.toolDivider - 1 - controlCross);
+            similarityWidth = Math.min(similarityWidth, maxSimilarity);
+            const maxFile = Math.max(0, width - similarityWidth - fileDivider - fitted.toolDivider - 1 - controlCross);
+            fileContentWidth = Math.min(fileContentWidth, maxFile);
+        } else {
+            const bottomInset = width > height ? 0 : safe.bottom;
+            const bottom = height - bottomInset;
+            const fileDivider = showFilmbar ? divider : 0;
+            similarityWidth = Math.min(similarityWidth, width);
+            const solve = (visible) => {
+                const control = wideControlFor(visible);
+                const cc = showControlbar ? control.paneCross : 0;
+                const toolDivider = visible || showControlbar ? divider : 0;
+                return {
+                    control,
+                    cc,
+                    toolDivider,
+                    budget: bottom - safe.top - fileHeight - fileDivider - toolDivider - 1 - cc,
+                };
+            };
+            let fitted = solve(analysisVisible);
+            if (analysisVisible) {
+                if (fitted.budget >= 1) {
+                    analysis = analysisWith(true, fitted.budget);
+                    if (!analysis.layout) {
+                        analysisVisible = false;
+                        fitted = solve(false);
+                    }
+                } else {
+                    analysisVisible = false;
+                    fitted = solve(false);
+                }
+            }
+            wideControl = fitted.control;
+            const maxControl = Math.max(0, bottom - safe.top - fileHeight - fileDivider - fitted.toolDivider - 1);
+            controlCross = showControlbar ? Math.min(fitted.cc, maxControl) : 0;
+            const maxFile = Math.max(0, bottom - safe.top - fileDivider - fitted.toolDivider - 1 - controlCross);
+            fileHeight = Math.min(fileHeight, maxFile);
+        }
+        if (!analysisVisible) analysis = { cross: 0, layout: null };
+    } else {
+        controlCross = phoneOrientation === "portrait"
+            ? (portraitRowVisible ? button : 0)
+            : phoneLandscapeControlCross;
+    }
 
     const { panes, materials, dividers, safe: safeExtra } = computePanes({
         form: form.form,
@@ -142,16 +236,14 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         showControlbar: form.form === "phone" && phoneOrientation === "portrait"
             ? portraitRowVisible
             : showControlbar,
-        showAnalysis,
+        showAnalysis: analysisVisible,
         controlCross,
         analysisCross: analysis.cross,
         similarityWidth,
+        fileContentWidth,
+        fileHeight,
         filterBandHeight,
-        filmBandHeight: form.form === "phone" && phoneOrientation === "portrait"
-            ? adaptiveTier === "small"
-                ? t("film.card.small.height") + 2 * t("film.list.small.padCross")
-                : t("film.card.height") + 2 * t("shell.phone.rowInset")
-            : filmBandHeight,
+        filmBandHeight: phoneFilmBandHeight,
         topRowY: form.form === "phone" && phoneOrientation === "portrait"
             ? portraitTopRowY({ safe, exif: exifWanted, t })
             : 0,
@@ -184,7 +276,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             segmentWidths: scene.filterSegmentWidths ?? null,
             showSimilarity: similarityCapable,
             showFilmbar,
-            fileContentWidth: t("shell.filebar.content.width"),
+            fileContentWidth,
             topRowX: portraitControlLeft,
             topRowY: panes.topRow ? panes.topRow.y : 0,
             topRowRight: width - portraitControlRight,
@@ -205,7 +297,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         ? computeFilm({
             form: form.form, orientation: phoneOrientation, mode: form.mode, width, height,
             panes, filter, safe, safeExtra, similarityWidth, adaptiveTier,
-            side, filterY, navVisible, count: photoCount,
+            side, filterY, navVisible, count: photoCount, fileContentWidth, fileHeight,
         }, t)
         : null;
 
@@ -224,7 +316,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             controlLeft: portraitControlLeft,
             controlRight: portraitControlRight,
             crossNear: phoneOrientation === "landscape" && showControlbar
-                ? (safe.notchSide === "right" || !showAnalysis ? t("toolbar.padding") : 0)
+                ? (safe.notchSide === "right" || !analysisVisible ? rowInset : 0)
                 : 0,
         }, t);
     if (control && control.mode === "phone" && !(phoneOrientation === "portrait" ? portraitRowVisible : showControlbar)) {
@@ -251,12 +343,12 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
 
     const similarityPanel = similarityExpanded && similarity.visible !== false && showFilmbar
         ? (form.mode === "col"
-            ? { x: t("shell.filebar.content.width"), y: filter.bar.h, w: similarity.width, h: Math.max(0, height - filter.bar.h) }
+            ? { x: fileContentWidth, y: filter.bar.h, w: Math.min(similarity.width, similarityWidth), h: Math.max(0, height - filter.bar.h) }
             : {
                 x: film?.scroll.w ?? width,
                 y: film?.scroll.y ?? 0,
-                w: similarity.width,
-                h: similarity.height ?? t("film.band.height"),
+                w: Math.min(similarity.width, similarityWidth),
+                h: film?.scroll.h ?? similarity.height ?? t("film.band.height"),
             })
         : null;
 
@@ -318,7 +410,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
 
 function choosePhoneTier({ orientation, width, height, t }) {
     const main = orientation === "portrait" ? width : height;
-    // FILM-05：大档主轴两端内边距取 film.list.*，横向 10+10、纵向 5+10。
+    // FILM-05：扣掉大档主轴两端内边距后仍放得下 5 张大档卡片就用大档。
     const mainPadding = orientation === "portrait"
         ? t("film.list.padLeft") + t("film.list.padRight")
         : t("film.list.padTop") + t("film.list.padBottom");
@@ -329,12 +421,13 @@ function choosePhoneTier({ orientation, width, height, t }) {
 }
 
 function computeSideGeometry(t, safe, tier) {
+    const rowInset = t("shell.phone.rowInset");
     const cardWidth = filmTierSizes(t, tier).width;
-    const crossLead = tier === "small" ? t("film.list.small.padCross") : t("film.list.padLeft");
-    const crossTrail = tier === "small" ? t("film.list.small.padCross") : t("film.list.padRight");
+    const crossLead = rowInset;
+    const crossTrail = rowInset;
     const filmBand = cardWidth + crossLead + crossTrail;
     const filmTrailing = Math.max(0, safe.notchInset - crossLead) + filmBand - crossTrail;
-    const contentTrailing = Math.max(filmTrailing, t("filter.margin") + t("shell.glass.button.size") * 2);
+    const contentTrailing = Math.max(filmTrailing, rowInset + t("shell.glass.button.size") * 2);
     const sideWidth = contentTrailing + crossTrail;
     return {
         cardWidth,
@@ -359,7 +452,7 @@ function portraitTopRowY({ safe, exif, t }) {
     return base;
 }
 
-function computeAnalysis({ form, orientation, mode, width, height, tileCount, showAnalysis, showControlbar, mirror, t }) {
+function computeAnalysis({ form, orientation, mode, width, height, tileCount, showAnalysis, showControlbar, mirror, maxCross = null, t }) {
     const analysisPadding = t("analysis.panel.padding");
     const seam = t("shell.toolRegion.spacing");
     const toolbarPadding = t("toolbar.padding");
@@ -373,20 +466,23 @@ function computeAnalysis({ form, orientation, mode, width, height, tileCount, sh
             padding: rowInset,
             depthStart: rowInset,
             depthEnd: rowInset,
+            mainStart: rowInset,
         }, t);
         return { cross: layout.cross, layout };
     }
     if (form === "phone" && orientation === "landscape") {
+        // SHELL-09：手机外缘取 rowInset，只有分析/控制接缝取 shell.toolRegion.spacing。
         const adjacent = showControlbar;
-        const depthStart = adjacent ? (mirror ? seam : toolbarPadding) : analysisPadding;
-        const depthEnd = adjacent ? (mirror ? toolbarPadding : seam) : analysisPadding;
+        const depthStart = adjacent ? (mirror ? seam : rowInset) : rowInset;
+        const depthEnd = adjacent ? (mirror ? rowInset : seam) : rowInset;
         const layout = analysisGeometry({
             axis: "vertical",
             pane: { x: 0, y: 0, w: 0, h: height },
             tileCount,
-            padding: analysisPadding,
+            padding: rowInset,
             depthStart,
             depthEnd,
+            mainStart: rowInset,
         }, t);
         return { cross: layout.cross, layout };
     }
@@ -401,34 +497,37 @@ function computeAnalysis({ form, orientation, mode, width, height, tileCount, sh
         padding: analysisPadding,
         depthStart,
         depthEnd,
+        mainStart: analysisPadding,
+        maxCross,
     }, t);
-    return { cross: layout.cross, layout };
+    return { cross: layout.fits === false ? 0 : layout.cross, layout: layout.fits === false ? null : layout };
 }
 
 function computeFilm(spec, t) {
     const {
         form, orientation, mode, width, height, panes, filter, safe, safeExtra,
-        similarityWidth, adaptiveTier, side, filterY, navVisible, count,
+        similarityWidth, adaptiveTier, side, filterY, navVisible, count, fileContentWidth, fileHeight,
     } = spec;
     if (form === "phone" && orientation === "portrait") {
+        // FILM-07：手机竖屏胶片栏两侧与上下都只取一份 shell.phone.rowInset。
         return filmGeometry({
             axis: "x",
             tier: adaptiveTier,
             scroll: panes.filmPane,
             count,
-            lead: adaptiveTier === "small" ? t("film.list.small.padMain") : t("shell.phone.rowInset"),
-            trail: adaptiveTier === "small" ? t("film.list.small.padMain") : t("shell.phone.rowInset"),
-            crossLead: adaptiveTier === "small" ? t("film.list.small.padCross") : t("shell.phone.rowInset"),
-            crossTrail: adaptiveTier === "small" ? t("film.list.small.padCross") : t("shell.phone.rowInset"),
+            lead: t("shell.phone.rowInset"),
+            trail: t("shell.phone.rowInset"),
+            crossLead: t("shell.phone.rowInset"),
+            crossTrail: t("shell.phone.rowInset"),
         }, t);
     }
     if (form === "phone" && orientation === "landscape") {
+        const rowInset = t("shell.phone.rowInset");
         const entryBottom = filterY + t("shell.glass.button.size");
-        const navTop = height - t("filter.margin") - t("shell.glass.button.size");
-        const lead = entryBottom + t("filter.margin");
+        const lead = entryBottom + rowInset;
         const trail = navVisible
-            ? t("shell.glass.button.size") + 2 * t("filter.margin")
-            : t("filter.margin");
+            ? t("shell.glass.button.size") + 2 * rowInset
+            : rowInset;
         const crossLead = safeExtra?.mirror ? side.sideWidth - side.contentTrailing : side.cardX;
         return filmGeometry({
             axis: "y",
@@ -445,7 +544,7 @@ function computeFilm(spec, t) {
         return filmGeometry({
             axis: "y",
             tier: "large",
-            scroll: { x: 0, y: 0, w: t("shell.filebar.content.width"), h: height },
+            scroll: { x: 0, y: 0, w: fileContentWidth ?? t("shell.filebar.content.width"), h: height },
             count,
             lead: filter.bar.h,
             trail: t("film.list.padBottom"),
@@ -453,14 +552,19 @@ function computeFilm(spec, t) {
             crossTrail: t("film.list.padRight"),
         }, t);
     }
+    // SHELL-01：受限高度下胶片带随文件栏一起收短，不压进主图。
+    const filterTop = filter?.bar.h ?? 0;
+    const fileBand = fileHeight ?? (filterTop + t("film.band.height"));
+    const filmTop = Math.min(fileBand, filterTop);
+    const filmBand = Math.max(0, fileBand - filmTop);
     return filmGeometry({
         axis: "x",
         tier: "large",
         scroll: {
             x: 0,
-            y: (panes.filePane?.y ?? 0) + (filter?.bar.h ?? 0),
+            y: (panes.filePane?.y ?? 0) + filmTop,
             w: Math.max(0, width - similarityWidth),
-            h: t("film.band.height"),
+            h: filmBand,
         },
         count,
         lead: t("film.list.padLeft"),

@@ -11,6 +11,8 @@ public static class ToolRegionGeometry
     /// <summary>工具区四周内边距（10 点）。</summary>
     public static double Padding => DesignTokens.ToolbarPadding;
 
+    public static double PhonePadding => DesignTokens.ShellPhoneRowInset;
+
     /// <summary>分析内容与控制内容之间的接缝间距。</summary>
     public static double Spacing => DesignTokens.ShellToolRegionSpacing;
 
@@ -33,8 +35,19 @@ public static class ToolRegionGeometry
     /// <param name="tileWidth">瓦片边长。</param>
     /// <param name="joinedToControls">分析区是否紧邻控制区。</param>
     /// <returns>分析区宽度。</returns>
-    public static double AnalysisWidth(double tileWidth, bool joinedToControls)
-        => tileWidth + Padding + (joinedToControls ? Spacing : Padding);
+    public static double AnalysisWidth(double tileWidth, bool joinedToControls, double? outerPadding = null)
+    {
+        double padding = outerPadding ?? Padding;
+        return tileWidth + padding + (joinedToControls ? Spacing : padding);
+    }
+
+    public static double FitAnalysis(double desired, double availableCross, double fileMain, double controlMain)
+    {
+        double budget = availableCross - fileMain - controlMain
+            + (controlMain > 0 ? MainScreenLayout.Divider : 0) - 1;
+        double minimum = AnalysisWidth(1, controlMain > 0);
+        return desired <= 0 || budget < minimum ? 0 : Math.Min(desired, Math.Floor(budget));
+    }
 
     /// <summary>内容在可用区间内的居中起点：空间不足时停在区间起点。</summary>
     /// <param name="start">可用区间起点。</param>
