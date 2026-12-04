@@ -72,19 +72,34 @@
     width: 100%;
 }
 
-/* FILM-07@web：宽形态列布局在列表之上、筛选控件之下盖一层命中透传的顶部渐糊，
-   只在 film.lead（筛选带）内生效，自底缘向上过渡，不截屏、不改变滚动与几何。 */
-.pv-film-top-blur {
+/* FILM-04@web：纵向胶片栏在列表之上、按钮之下盖一层命中透传的边缘渐糊；
+   顶部覆盖 film.lead、自底缘向上过渡，手机横屏底部覆盖 film.trail、自顶缘向下过渡。 */
+.pv-film-top-blur,
+.pv-film-bottom-blur {
     position: absolute;
     z-index: 1;
     pointer-events: none;
     backdrop-filter: blur(var(--pv-film-topEdgeBlur-radius));
     -webkit-backdrop-filter: blur(var(--pv-film-topEdgeBlur-radius));
+}
+
+.pv-film-top-blur {
     -webkit-mask-image: linear-gradient(to bottom,
         #000 0,
         #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
         transparent 100%);
     mask-image: linear-gradient(to bottom,
+        #000 0,
+        #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
+        transparent 100%);
+}
+
+.pv-film-bottom-blur {
+    -webkit-mask-image: linear-gradient(to top,
+        #000 0,
+        #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
+        transparent 100%);
+    mask-image: linear-gradient(to top,
         #000 0,
         #000 calc(100% - var(--pv-film-topEdgeBlur-transitionHeight)),
         transparent 100%);

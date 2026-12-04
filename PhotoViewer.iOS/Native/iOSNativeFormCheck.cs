@@ -1250,8 +1250,26 @@ internal static class iOSNativeFormCheck
     }
 
     /// <summary>
+    /// 核对胶片条的某条原生滚动边缘效果：启用边必须是 <see cref="UIScrollEdgeEffectStyle.SoftStyle"/> 且可见，
+    /// 未启用边隐藏。边缘效果只随浮动控件覆盖的那一侧开启（FILM-07）。
+    /// </summary>
+    /// <param name="effect">集合视图顶端或底端的边缘效果。</param>
+    /// <param name="soft">该侧是否启用柔和边缘效果。</param>
+    /// <param name="name">报告用的一侧名称。</param>
+    /// <param name="scope">报告范围名。</param>
+    private static void VerifyScrollEdgeEffect(UIScrollEdgeEffect effect, bool soft, string name, string scope)
+    {
+        if (effect.Hidden != !soft)
+            throw new InvalidOperationException(
+                $"{scope} 胶片条{name}滚动边缘效果可见性不符：Hidden={effect.Hidden}，期望{(soft ? "可见" : "隐藏")}");
+        if (soft && effect.Style != UIScrollEdgeEffectStyle.SoftStyle)
+            throw new InvalidOperationException(
+                $"{scope} 胶片条{name}滚动边缘效果不是 SoftStyle（实际 {effect.Style?.Description ?? "null"}）");
+    }
+
+    /// <summary>
     /// 胶片条两端：主轴贯穿整个舞台、卡片停在栏位内缘的停靠线上；横屏把顶端筛选/更多与底端上下张登记为滚动边缘元素，
-    /// 竖屏不挂接。检查过程会滚到两端再还原原偏移。
+    /// 竖屏不挂接。同时核对原生滚动边缘效果样式与竖向指示器上下退让（FILM-07）。检查过程会滚到两端再还原原偏移。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="scope">报告范围名。</param>
@@ -1261,26 +1279,48 @@ internal static class iOSNativeFormCheck
         var collection = film.Collection;
         var stage = root.Stage.Bounds;
         bool portrait = root.Form == ScreenForm.PhonePortrait;
+        bool filmVisible = IsVisible(root, film);
+        var slots = root.PhoneSlots;
+        var padding = slots.FilmstripPadding;
+        bool navigationVisible = !portrait && filmVisible && Has(slots.Navigation);
+
+        if (collection.AutomaticallyAdjustsScrollIndicatorInsets)
+            throw new InvalidOperationException($"{scope} 胶片条仍自动调整滚动指示器内边距（FILM-07 要求显式配置）");
 
         var top = root.FilmstripTopEdgeInteraction;
         var bottom = root.FilmstripBottomEdgeInteraction;
         bool topAttached = root.PhoneFilterMoreGroup.Interactions.Contains(top);
         bool bottomAttached = root.PhoneNavigationGroup.Interactions.Contains(bottom);
-        if (portrait)
+        if (portrait || !filmVisible)
         {
             if (topAttached || bottomAttached)
-                throw new InvalidOperationException($"{scope} 竖屏仍挂接胶片条滚动边缘效果");
+                throw new InvalidOperationException(
+                    $"{scope} {(portrait ? "竖屏" : "横屏关闭胶片栏时")}仍挂接胶片条滚动边缘效果");
         }
         else
         {
-            if (!topAttached || !bottomAttached)
+            if (!topAttached)
+                throw new InvalidOperationException($"{scope} 横屏未挂接胶片条顶端滚动边缘效果");
+            if (bottomAttached != navigationVisible)
                 throw new InvalidOperationException(
-                    $"{scope} 横屏未挂接胶片条滚动边缘效果（顶部={topAttached}，底部={bottomAttached}）");
+                    $"{scope} 横屏底端滚动边缘效果挂接 {bottomAttached} 与上下张可见 {navigationVisible} 不一致");
             if (!ReferenceEquals(top.ScrollView, collection) || !ReferenceEquals(bottom.ScrollView, collection))
                 throw new InvalidOperationException($"{scope} 滚动边缘效果没有指向胶片条集合视图");
         }
 
-        if (!IsVisible(root, film) || film.DisplayCount == 0) return;
+        // FILM-07：顶端让到首卡停靠线；手机横屏有上下张时底端让到其上方，否则为零；两端合计保留最小轨道。
+        VerifyScrollEdgeEffect(collection.TopEdgeEffect, !portrait && filmVisible, "顶端", scope);
+        VerifyScrollEdgeEffect(collection.BottomEdgeEffect, navigationVisible, "底端", scope);
+        var indicator = film.VerticalScrollIndicatorInsets;
+        double expectedTop = !portrait && filmVisible ? (double)padding.Top : 0;
+        double expectedBottom = navigationVisible ? (double)padding.Bottom : 0;
+        if (Math.Abs((double)indicator.Top - expectedTop) > Tolerance
+            || Math.Abs((double)indicator.Bottom - expectedBottom) > Tolerance
+            || Math.Abs((double)indicator.Left) > Tolerance || Math.Abs((double)indicator.Right) > Tolerance)
+            throw new InvalidOperationException(
+                $"{scope} 竖向滚动指示器退让 {Insets(indicator)} ≠ 顶端 {expectedTop:0.#} / 底端 {expectedBottom:0.#}（FILM-07）");
+
+        if (!filmVisible || film.DisplayCount == 0) return;
         // 手机控件必须压在胶片条之上：横屏胶片条从筛选/更多与上下张两组控件下方滚过。
         // 手机玻璃控件同在一个玻璃容器内，按容器在舞台中的层级比较。
         int filmIndex = StageIndex(root, film);
@@ -1315,8 +1355,6 @@ internal static class iOSNativeFormCheck
                     $"{scope} 横屏胶片条 {CGRect(filmFrame)} 未收在卡片带内（期望 X {expectedX:0.#}、宽 {input.FilmBand:0.#}）");
         }
 
-        var slots = root.PhoneSlots;
-        var padding = slots.FilmstripPadding;
         double lead = portrait ? padding.Left : padding.Top;
         double trail = portrait ? padding.Right : padding.Bottom;
         var document = film.DocumentSize;
@@ -1499,6 +1537,9 @@ internal static class iOSNativeFormCheck
     private static void VerifyWideGeometry(iOSNativeRootViewController root, MainViewModel main, string scope)
     {
         bool row = root.Filmstrip.Horizontal;
+        var collection = root.Filmstrip.Collection;
+        if (collection.AutomaticallyAdjustsScrollIndicatorInsets)
+            throw new InvalidOperationException($"{scope} 胶片条仍自动调整滚动指示器内边距（FILM-07 要求显式配置）");
         if (root.Filmstrip.Tier != FilmCardTier.Large)
             throw new InvalidOperationException($"{scope} 宽形态胶片卡片 {root.Filmstrip.Tier} ≠ 固定大档");
         if (root.Photo.Frame != root.Stage.Bounds)
@@ -1522,6 +1563,13 @@ internal static class iOSNativeFormCheck
             // 行布局：胶片栏直抵窗口顶边，筛选/更多合体原样叠在主列表右上角；顶端边缘交互不挂在筛选控件上。
             if (root.FilterBar.Interactions.Contains(root.FilmstripTopEdgeInteraction))
                 throw new InvalidOperationException($"{scope} 上下布局不应把胶片条顶端滚动边缘交互挂在筛选控件上");
+            VerifyScrollEdgeEffect(collection.TopEdgeEffect, false, "顶端", scope);
+            VerifyScrollEdgeEffect(collection.BottomEdgeEffect, false, "底端", scope);
+            var rowIndicator = root.Filmstrip.VerticalScrollIndicatorInsets;
+            if (Math.Abs((double)rowIndicator.Top) > Tolerance || Math.Abs((double)rowIndicator.Bottom) > Tolerance
+                || Math.Abs((double)rowIndicator.Left) > Tolerance || Math.Abs((double)rowIndicator.Right) > Tolerance)
+                throw new InvalidOperationException(
+                    $"{scope} 上下布局竖向滚动指示器未回到系统默认位置：{Insets(rowIndicator)}");
             if (!main.IsThumbnailViewVisible) return;
             double rowBand = FilmCardGeometry.BandThickness(FilmCardTier.Large, true);
             if (Math.Abs((double)root.Filmstrip.Frame.Y) > Tolerance
@@ -1562,6 +1610,14 @@ internal static class iOSNativeFormCheck
                 throw new InvalidOperationException($"{scope} 左右布局胶片栏未纵贯窗口：{CGRect(root.Filmstrip.Frame)}");
             if (!root.FilterBar.Interactions.Contains(root.FilmstripTopEdgeInteraction))
                 throw new InvalidOperationException($"{scope} 左右布局未把胶片条顶端滚动边缘交互挂在筛选控件上");
+            VerifyScrollEdgeEffect(collection.TopEdgeEffect, true, "顶端", scope);
+            VerifyScrollEdgeEffect(collection.BottomEdgeEffect, false, "底端", scope);
+            var columnIndicator = root.Filmstrip.VerticalScrollIndicatorInsets;
+            if (Math.Abs((double)columnIndicator.Top - (double)root.FilterBar.Frame.Height) > Tolerance
+                || Math.Abs((double)columnIndicator.Bottom) > Tolerance
+                || Math.Abs((double)columnIndicator.Left) > Tolerance || Math.Abs((double)columnIndicator.Right) > Tolerance)
+                throw new InvalidOperationException(
+                    $"{scope} 左右布局竖向滚动指示器退让 {Insets(columnIndicator)} ≠ 顶端 header 高度 {root.FilterBar.Frame.Height:0.#} / 底端 0");
             if (StageIndex(root, root.FilterBar) < StageIndex(root, root.Filmstrip))
                 throw new InvalidOperationException($"{scope} 左右布局筛选控件未压在胶片列表之上");
             var first = root.Filmstrip.FrameAt(0)

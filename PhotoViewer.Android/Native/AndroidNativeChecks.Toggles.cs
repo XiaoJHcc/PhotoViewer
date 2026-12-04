@@ -50,6 +50,11 @@ internal static partial class AndroidNativeChecks
             main.IsExifViewVisible = false;
             main.IsAnalysisViewVisible = false;
             await WaitLayoutAsync(root);
+            // FILM-07：胶片栏隐藏时不再保留任何窗口内边缘渐糊。
+            Check("toggles 隐藏胶片收起窗口内边缘渐糊",
+                root.FilmstripTopEdgeBlur.Visibility != global::Android.Views.ViewStates.Visible
+                && root.FilmstripBottomEdgeBlur.Visibility != global::Android.Views.ViewStates.Visible,
+                $"top={root.FilmstripTopEdgeBlur.Visibility} bottom={root.FilmstripBottomEdgeBlur.Visibility}");
             if (phone)
             {
                 var slots = root.PhoneSlots;

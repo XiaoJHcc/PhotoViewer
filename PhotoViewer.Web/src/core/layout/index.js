@@ -358,7 +358,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         similarity.occupation = 0;
     }
 
-    const navY = Math.max(0, height - t("filter.margin") - button);
+    const navY = Math.max(0, height - rowInset - button);
     const nav = form.form === "phone" && phoneOrientation === "landscape" && navVisible
         ? {
             visible: true,

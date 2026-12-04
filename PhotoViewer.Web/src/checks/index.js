@@ -114,6 +114,25 @@ function cssRule(fragment) {
     return fallback;
 }
 
+// 同一选择器可能先出现在合并声明里，按属性继续找真正声明该属性的规则。
+function cssRuleProperty(fragment, property) {
+    for (const sheet of document.styleSheets) {
+        let rules = null;
+        try {
+            rules = sheet.cssRules;
+        } catch {
+            continue;
+        }
+        for (const rule of rules) {
+            if (!rule.selectorText) continue;
+            if (!rule.selectorText.split(",").some((selector) => selector.trim() === fragment)) continue;
+            const value = rule.style.getPropertyValue(property);
+            if (value) return value;
+        }
+    }
+    return "";
+}
+
 // 把产品样式里的 :hover / :active 换成临时 class，读一次真实计算值后立即撤掉（仅检查使用）。
 function computedState(node, fragment, { pseudo = null, state = ":hover" } = {}) {
     const rule = cssRule(fragment);
@@ -457,6 +476,72 @@ const CHECKS = [
             await h.tick(120);
             h.assert(blur.hidden, "行布局仍显示列布局顶部渐糊");
             app.setLayoutModeOverride("auto");
+        },
+    },
+    {
+        id: "FILM-04d",
+        title: "手机横屏顶/底渐糊对齐停靠线，竖向滚动条上下避让",
+        async run(shell, h) {
+            const { app } = shell;
+            app.setLayoutModeOverride("phone");
+            shell.setSafeArea({ top: 0, right: 0, bottom: 0, left: 59 });
+            shell.setWindowSize(844, 390);
+            app.openFolder("harbor", { target: app.state.cards[12]?.photo.id });
+            await h.tick(160);
+            h.assert(app.state.layout.orientation === "landscape", "未进入手机横屏");
+            h.assert(app.state.layout.nav.visible, "手机横屏缺少上下张");
+
+            const film = app.state.layout.film;
+            const scrollRect = h.filmScroller().getBoundingClientRect();
+            const topBlur = h.dom(".pv-film-top-blur");
+            const bottomBlur = h.dom(".pv-film-bottom-blur");
+            const topRect = topBlur.getBoundingClientRect();
+            h.assert(!topBlur.hidden, "手机横屏缺少顶部渐糊");
+            h.assert(Math.abs(topRect.top - scrollRect.top) <= 0.5
+                && Math.abs(topRect.height - film.lead) <= 0.5,
+            `顶部渐糊范围 ${topRect.top}/${topRect.height} ≠ 停靠线 ${film.lead}`);
+            h.assert(getComputedStyle(topBlur).backdropFilter === `blur(${shell.t("film.topEdgeBlur.radius")}px)`,
+                `顶部模糊 ${getComputedStyle(topBlur).backdropFilter}`);
+            h.assert(getComputedStyle(topBlur).pointerEvents === "none", "顶部渐糊拦截命中");
+            const topMask = cssRuleProperty(".pv-film-top-blur", "mask-image")
+                || cssRuleProperty(".pv-film-top-blur", "-webkit-mask-image");
+            h.assert(topMask.includes("to bottom"), "顶部渐糊未向上过渡");
+
+            const bottomRect = bottomBlur.getBoundingClientRect();
+            h.assert(!bottomBlur.hidden, "上下张可见时缺少底部渐糊");
+            h.assert(Math.abs(bottomRect.top - (scrollRect.bottom - film.trail)) <= 0.5
+                && Math.abs(bottomRect.height - film.trail) <= 0.5,
+            `底部渐糊范围 ${bottomRect.top}/${bottomRect.height} ≠ 末卡停靠线 ${film.trail}`);
+            h.assert(getComputedStyle(bottomBlur).backdropFilter === `blur(${shell.t("film.topEdgeBlur.radius")}px)`,
+                `底部模糊 ${getComputedStyle(bottomBlur).backdropFilter}`);
+            h.assert(getComputedStyle(bottomBlur).pointerEvents === "none", "底部渐糊拦截命中");
+            h.assert(getComputedStyle(bottomBlur).zIndex === "1", "底部渐糊未与文件栏宿主同层");
+            const bottomMask = cssRuleProperty(".pv-film-bottom-blur", "mask-image")
+                || cssRuleProperty(".pv-film-bottom-blur", "-webkit-mask-image");
+            h.assert(bottomMask.includes("to top"), "底部渐糊未向下过渡");
+
+            const track = h.dom(".pv-film-scrollbar");
+            const trackRect = track.getBoundingClientRect();
+            h.assert(!track.hidden, "手机横屏滚动条未出现");
+            h.assert(trackRect.top >= scrollRect.top + film.lead - 0.5,
+                `滚动条顶端穿入入口合体：${trackRect.top} < ${scrollRect.top + film.lead}`);
+            h.assert(trackRect.bottom <= scrollRect.bottom - film.trail + 0.5,
+                `滚动条底端穿入上下张：${trackRect.bottom} > ${scrollRect.bottom - film.trail}`);
+
+            app.toggleNavigation();
+            await h.tick(160);
+            h.assert(!app.state.layout.nav.visible, "上下张未隐藏");
+            h.assert(bottomBlur.hidden, "上下张隐藏后仍显示底部渐糊");
+            const hiddenTrack = h.dom(".pv-film-scrollbar").getBoundingClientRect();
+            h.assert(hiddenTrack.top >= scrollRect.top + film.lead - 0.5,
+                `上下张隐藏后滚动条顶端穿入入口合体：${hiddenTrack.top}`);
+            h.assert(hiddenTrack.bottom <= scrollRect.bottom + 0.5,
+                `上下张隐藏后滚动条越过窗口底缘：${hiddenTrack.bottom}`);
+
+            app.toggleNavigation();
+            app.setLayoutModeOverride("auto");
+            shell.setSafeArea(null);
+            await h.tick(120);
         },
     },
     {

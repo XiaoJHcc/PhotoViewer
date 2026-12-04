@@ -6,7 +6,7 @@ import { resolveScreenForm, normalizeSafeArea, COMPACT_WIDTH } from "../src/core
 import { computeControlBar, groupMainLength, ratingMainLength, compactRatingGlyphCenters } from "../src/core/layout/controlbar.js";
 import { analysisTileSize, analysisCrossSize, analysisGeometry } from "../src/core/layout/analysis.js";
 import { columnSimilarity, rowSimilarityWidth, rowSimilarityHeight } from "../src/core/layout/similarity.js";
-import { filmContentLength, filmItemFrame, filmCenterOffset } from "../src/core/layout/film.js";
+import { filmContentLength, filmItemFrame, filmCenterOffset, filmEdgeBlurFrames, filmScrollbarRect } from "../src/core/layout/film.js";
 import { cardFrames, smallBadgeFrame } from "../src/core/layout/card.js";
 import {
     controlRatingPopoverDirection,
@@ -436,10 +436,15 @@ test("SHELL-09：手机横屏刘海侧列、88 合体、无衬底 EXIF 与镜像
     assert.equal(landscape.film.tier, "small");
     assert.deepEqual(landscape.film.items[0], { x: 59, y: 60, w: 60, h: 72 });
     assert.equal(landscape.film.trail, 60);
+    assert.equal(landscape.nav.previous.y
+        - (landscape.film.scroll.y + landscape.film.scroll.h - landscape.film.trail),
+    t("shell.phone.rowInset"), "末卡底到上下张顶未留一份 rowInset");
+    assert.equal(390 - (landscape.nav.previous.y + 44), t("shell.phone.rowInset"),
+        "上下张底边到窗口缘未留一份 rowInset");
     assert.deepEqual(landscape.nav, {
         visible: true,
-        previous: { x: 31, y: 336, w: 44, h: 44 },
-        next: { x: 75, y: 336, w: 44, h: 44 },
+        previous: { x: 31, y: 338, w: 44, h: 44 },
+        next: { x: 75, y: 338, w: 44, h: 44 },
     });
     assert.deepEqual(landscape.panes.analysisPane, { x: 721, y: 0, w: 71, h: 390 });
     assert.deepEqual(landscape.panes.controlPane, { x: 792, y: 0, w: 52, h: 390 });
@@ -492,6 +497,60 @@ test("SHELL-09：手机横屏刘海侧列、88 合体、无衬底 EXIF 与镜像
         "镜像后分析瓦片主轴起点改变");
     assert.equal(landscape.analysis.tiles[0].x, 8, "非镜像分析瓦片未贴朝主图内边距");
     assert.equal(mirrored.analysis.tiles[0].x, 8, "镜像后接缝未换到控制栏一侧");
+});
+
+test("FILM-04：纵向胶片栏的顶/底渐糊帧与竖向滚动条停靠线", () => {
+    const landscape = layout({
+        layoutMode: "phone", width: 844, height: 390,
+        safeArea: { left: 59 }, showAnalysis: true,
+    });
+    const film = landscape.film;
+    const scrollbar = (layoutValue, filmValue) => filmScrollbarRect({
+        axis: "y",
+        scroll: filmValue.scroll,
+        layout: layoutValue,
+        film: filmValue,
+        inset: t("scrollbar.inset"),
+        thickness: t("scrollbar.thickness"),
+        margin: t("scrollbar.margin"),
+    });
+
+    assert.deepEqual(filmEdgeBlurFrames(landscape, true, film), {
+        top: { x: 0, y: 0, w: 127, h: film.lead },
+        bottom: { x: 0, y: film.scroll.h - film.trail, w: 127, h: film.trail },
+    });
+    assert.deepEqual(filmEdgeBlurFrames(landscape, false, film), { top: null, bottom: null });
+    assert.deepEqual(scrollbar(landscape, film), {
+        x: 127 - t("scrollbar.thickness") - t("scrollbar.margin"),
+        y: film.lead,
+        w: t("scrollbar.thickness"),
+        h: film.scroll.h - film.lead - film.trail,
+    });
+
+    const noNav = layout({
+        layoutMode: "phone", width: 844, height: 390,
+        safeArea: { left: 59 }, showAnalysis: true, showNavigation: false,
+    });
+    assert.equal(noNav.film.trail, t("shell.phone.rowInset"));
+    assert.equal(filmEdgeBlurFrames(noNav, true, noNav.film).bottom, null);
+    assert.deepEqual(scrollbar(noNav, noNav.film), {
+        x: 127 - t("scrollbar.thickness") - t("scrollbar.margin"),
+        y: noNav.film.lead,
+        w: t("scrollbar.thickness"),
+        h: noNav.film.scroll.h - noNav.film.lead - t("scrollbar.inset"),
+    });
+
+    const col = layout();
+    assert.deepEqual(filmEdgeBlurFrames(col, true, col.film).top,
+        { x: 0, y: 0, w: col.film.scroll.w, h: col.film.lead });
+    assert.equal(filmEdgeBlurFrames(col, true, col.film).bottom, null);
+    assert.equal(scrollbar(col, col.film).y, col.film.lead);
+    assert.equal(scrollbar(col, col.film).h,
+        col.film.scroll.h - col.film.lead - t("scrollbar.inset"));
+
+    const row = layout({ layoutMode: "row" });
+    assert.deepEqual(filmEdgeBlurFrames(row, true, row.film), { top: null, bottom: null });
+    assert.equal(scrollbar(row, row.film).y, row.film.scroll.y + t("scrollbar.inset"));
 });
 
 test("SHELL-12：竖屏顶部/底部材质只在对应栏出现时存在", () => {
@@ -752,14 +811,14 @@ test("SHELL-09：横屏关闭评分释放 rating 保留位，EXIF 整项裁剪�
         safeArea: { left: 59 }, showAnalysis: true, showControlbar: false,
     });
     assert.deepEqual(Object.keys(controlOff.control.slots).sort(), ["next", "previous"]);
-    assert.deepEqual(controlOff.control.slots.previous, { x: 31, y: 336, w: 44, h: 44 });
-    assert.deepEqual(controlOff.control.slots.next, { x: 75, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOff.control.slots.previous, { x: 31, y: 338, w: 44, h: 44 });
+    assert.deepEqual(controlOff.control.slots.next, { x: 75, y: 338, w: 44, h: 44 });
     const controlOffMirror = layout({
         layoutMode: "phone", width: 844, height: 390,
         safeArea: { right: 59 }, showAnalysis: true, showControlbar: false,
     });
-    assert.deepEqual(controlOffMirror.control.slots.previous, { x: 725, y: 336, w: 44, h: 44 });
-    assert.deepEqual(controlOffMirror.control.slots.next, { x: 769, y: 336, w: 44, h: 44 });
+    assert.deepEqual(controlOffMirror.control.slots.previous, { x: 725, y: 338, w: 44, h: 44 });
+    assert.deepEqual(controlOffMirror.control.slots.next, { x: 769, y: 338, w: 44, h: 44 });
 
     const tiny = layout({
         layoutMode: "phone", width: 844, height: 120,

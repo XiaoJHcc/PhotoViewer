@@ -383,9 +383,9 @@ public static class DesignTokens
     public const double FilmThumbCornerRadius = 4.0;
     /// <summary>film.thumb.size（pt） FILM-05：缩略图正方形边长；照片等比适应留边，不拉伸。</summary>
     public const double FilmThumbSize = 80.0;
-    /// <summary>film.topEdgeBlur.radius（pt） FILM-07：列布局胶片栏顶部渐糊的满半径模糊值；macOS 用于可变半径模糊，Web 用于 CSS backdrop-filter（FILM-07@mac、FILM-04@web）。</summary>
+    /// <summary>film.topEdgeBlur.radius（pt） FILM-07：纵向胶片栏边缘渐糊（宽列布局顶部及手机横屏顶/底）的满半径模糊值；macOS 用于可变半径模糊，Windows、Android 与 Web 用于窗口内边缘渐糊（FILM-07@mac / @win / @android、FILM-04@web）。</summary>
     public const double FilmTopEdgeBlurRadius = 4.0;
-    /// <summary>film.topEdgeBlur.transitionHeight（pt） FILM-07：顶部渐糊自底缘（竖向滚动条顶端 / 首卡停靠线）向上过渡的高度；macOS 用作可变半径模糊的过渡高度，Web 用作 CSS mask 过渡高度（FILM-04@web）。</summary>
+    /// <summary>film.topEdgeBlur.transitionHeight（pt） FILM-07：纵向胶片栏边缘渐糊自停靠线（竖向滚动条起止端）向浮层内侧过渡的高度；macOS 用作可变半径模糊过渡高度，Windows、Android 与 Web 用作渐隐遮罩过渡高度。</summary>
     public const double FilmTopEdgeBlurTransitionHeight = 40.0;
     /// <summary>filter.capsule.chevronGap（pt） FILTER-08：桌面筛选胶囊与分段内左侧文字/张数区与右侧下拉箭头槽之间的水平间距（7 + 9 + 10 = 26pt，精确对齐 macOS FilterButtonArrowSpace 26pt）。</summary>
     public const double FilterCapsuleChevronGap = 7.0;

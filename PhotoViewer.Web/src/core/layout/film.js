@@ -114,6 +114,46 @@ export function filmGeometry(spec, t) {
     };
 }
 
+/** FILM-04：纵向胶片栏的顶/底边缘渐糊帧（窗口坐标）；手机横屏只在上下张可见时启用底部。 */
+export function filmEdgeBlurFrames(layout, filmVisible, film) {
+    if (!layout || !filmVisible || !film) return { top: null, bottom: null };
+    const vertical = layout.form === "wide"
+        ? layout.layoutMode === "col"
+        : layout.form === "phone" && layout.orientation === "landscape";
+    if (!vertical) return { top: null, bottom: null };
+    const { scroll, lead, trail } = film;
+    const top = lead > 0 && scroll.w > 0
+        ? { x: scroll.x, y: scroll.y, w: scroll.w, h: lead }
+        : null;
+    const bottom = layout.form === "phone" && layout.orientation === "landscape"
+        && layout.nav?.visible && trail > 0 && scroll.w > 0
+        ? { x: scroll.x, y: scroll.y + scroll.h - trail, w: scroll.w, h: trail }
+        : null;
+    return { top, bottom };
+}
+
+/** FILM-04：竖向滚动条轨道从首卡停靠线以下开始，手机横屏上下张可见时退让至末卡停靠线以上。 */
+export function filmScrollbarRect({ axis, scroll, layout, film, inset, thickness, margin }) {
+    if (axis === "x") {
+        return {
+            x: scroll.x + inset,
+            y: scroll.y + scroll.h - thickness - margin,
+            w: Math.max(0, scroll.w - inset * 2),
+            h: thickness,
+        };
+    }
+    const wideCol = layout?.form === "wide" && layout.layoutMode === "col";
+    const phoneLandscape = layout?.form === "phone" && layout.orientation === "landscape";
+    const topInset = wideCol || phoneLandscape ? (film?.lead ?? inset) : inset;
+    const bottomInset = phoneLandscape && layout?.nav?.visible ? (film?.trail ?? inset) : inset;
+    return {
+        x: scroll.x + scroll.w - thickness - margin,
+        y: scroll.y + topInset,
+        w: thickness,
+        h: Math.max(0, scroll.h - topInset - bottomInset),
+    };
+}
+
 export function filmCenterOffset(film, index, viewportLength, t) {
     if (!film || !(film.items.length > 0)) return 0;
     return centerOffset(

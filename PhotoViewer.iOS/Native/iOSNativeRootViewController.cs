@@ -139,7 +139,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
     private UIInterfaceOrientationMask? _supportedOrientations;
     private bool _homeIndicatorAutoHidden;
     private string _phoneBandSummary = string.Empty;
-    /// <summary>胶片条顶端滚动边缘元素（横屏筛选/更多合体；只建一次，进出横屏时挂接/摘下）。</summary>
+    /// <summary>胶片条顶端滚动边缘元素（iPad 列布局筛选胶囊 / 手机横屏筛选更多合体；只建一次，按形态挂接/摘下）。</summary>
     private readonly UIScrollEdgeElementContainerInteraction _filmstripTopEdge;
     /// <summary>胶片条底端滚动边缘元素（横屏上下张合体）。</summary>
     private readonly UIScrollEdgeElementContainerInteraction _filmstripBottomEdge;
@@ -351,7 +351,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _filterBar = new iOSFilterControl(main);
         _filterBar.SetMoreMenu(BuildMoreMenu());
         _filmstrip = new iOSFilmstripView(main);
-        // iOS 26 滚动边缘效果：横屏胶片条从筛选/更多与上下张控件下方滚过时由系统给出边缘效果，不手调模糊。
+        // iOS 26 滚动边缘效果：iPad 列布局与手机横屏的纵向胶片条从浮动控件下方滚过时由系统给出边缘效果，不手调模糊。
         // 两个交互对象只建一次，按形态挂到对应控件上或摘下（一个交互对象同一时刻只能属于一个视图）。
         _filmstripTopEdge = new UIScrollEdgeElementContainerInteraction
         {
@@ -991,7 +991,8 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _filmstrip.SetEdgePadding(
             row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
             row ? MobileFilterLayout.RowTrailingEdgePadding(tier) : 0);
-        SetFilmstripEdgeEffects(false, !row && filmVisible);
+        _filmstrip.SetVerticalScrollIndicatorInsets(row ? 0 : filmVisible ? filterMain : 0, 0);
+        SetFilmstripEdgeEffects(false, !row && filmVisible, false);
         if (filmVisible) _stage.BringSubviewToFront(_filterBar);
         // 方向变化属于显式定位条件（[FILM-04] 登记的原生增强），普通尺寸变化只约束偏移。
         if (axisChanged)
@@ -1181,8 +1182,13 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _filmstrip.SetEdgePadding(
             (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait),
             (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait), rowInset);
-        // 横屏胶片条从筛选/更多与上下张两组控件下方滚过，由系统滚动边缘效果压暗，不手调模糊。
-        SetFilmstripEdgeEffects(!portrait);
+        // 横屏胶片条从筛选/更多与上下张两组控件下方滚过，由系统滚动边缘效果压暗，不手调模糊；
+        // 竖向指示器同步退让到首卡停靠线与可见上下张上缘，竖屏与无上下张时底端不额外退让。
+        bool hasBottomNav = filmVisible && Has(slots.Navigation);
+        _filmstrip.SetVerticalScrollIndicatorInsets(
+            portrait ? 0 : filmVisible ? padding.Top : 0,
+            portrait ? 0 : hasBottomNav ? padding.Bottom : 0);
+        SetFilmstripEdgeEffects(!portrait && filmVisible, false, hasBottomNav);
 
         _analysisPane.Frame = ToFrame(slots.Analysis);
         _analysisPane.Hidden = !analysisVisible;
@@ -1383,18 +1389,22 @@ internal sealed class iOSNativeRootViewController : UIViewController
     }
 
     /// <summary>
-    /// 胶片条的滚动边缘效果（iOS 26 原生）：手机横屏时把顶端筛选/更多合体与底端上下张登记为滚动边缘元素，
-    /// 卡片从它们下方滚过时由系统给出边缘效果；其它形态摘下同一批交互对象。
+    /// 胶片条的滚动边缘效果（iOS 26 原生）：iPad 宽形态列布局挂顶端筛选胶囊，手机横屏把顶端筛选/更多合体与
+    /// 底端上下张登记为滚动边缘元素，卡片从它们下方滚过时由系统给出边缘效果；未启用边隐藏效果并摘下交互对象。
     /// </summary>
-    /// <param name="landscape">是否手机横屏。</param>
+    /// <param name="landscape">是否手机横屏且胶片条可见。</param>
     /// <param name="wideColumn">是否显示 iPad 宽形态左侧胶片栏。</param>
-    private void SetFilmstripEdgeEffects(bool landscape, bool wideColumn = false)
+    /// <param name="hasBottomNav">手机横屏是否显示上下张合体（决定底端边缘元素与底端效果）。</param>
+    private void SetFilmstripEdgeEffects(bool landscape, bool wideColumn, bool hasBottomNav)
     {
         if (!wideColumn) AttachEdgeInteraction(_filterBar, _filmstripTopEdge, false);
         if (!landscape) AttachEdgeInteraction(_phoneFilterMore, _filmstripTopEdge, false);
         if (wideColumn) AttachEdgeInteraction(_filterBar, _filmstripTopEdge, true);
         if (landscape) AttachEdgeInteraction(_phoneFilterMore, _filmstripTopEdge, true);
-        AttachEdgeInteraction(_phoneNavigation, _filmstripBottomEdge, landscape);
+        AttachEdgeInteraction(_phoneNavigation, _filmstripBottomEdge, landscape && hasBottomNav);
+        _filmstrip.ConfigureScrollEdgeEffects(
+            topSoft: landscape || wideColumn,
+            bottomSoft: landscape && hasBottomNav);
     }
 
     /// <summary>把滚动边缘交互挂到元素上或摘下（只在状态变化时动视图）。</summary>

@@ -155,6 +155,11 @@ internal sealed class iOSFilmstripView : UIView
     private int _scrollRequestVersion;
     private bool _axisInitialized;
     private bool _centerPending;
+    private double _indicatorTop;
+    private double _indicatorBottom;
+
+    /// <summary>竖向滚动指示器至少保留的轨道长度（FILM-07）。</summary>
+    private const double MinimumScrollIndicatorTrack = 24;
 
     /// <summary>星级点击回调（写回交给宿主统一走共享评分与错误提示）。</summary>
     internal event Action<ImageFile, int>? RateRequested;
@@ -182,6 +187,8 @@ internal sealed class iOSFilmstripView : UIView
     internal IReadOnlyList<ImageFile> DisplayFiles => _displaySnapshot;
     /// <summary>当前显示快照条数（数据源、布局与定位共用同一口径）。</summary>
     internal int DisplayCount => _displaySnapshot.Length;
+    /// <summary>当前实际写入集合视图的竖向滚动指示器上下退让（验收读取）。</summary>
+    internal UIEdgeInsets VerticalScrollIndicatorInsets => _collection.VerticalScrollIndicatorInsets;
 
     /// <summary>构建集合视图、卡片复用注册与滚动/拖拽接管。</summary>
     /// <param name="main">共享主 VM（筛选结果与缩略图调度都在共享层）。</param>
@@ -201,6 +208,8 @@ internal sealed class iOSFilmstripView : UIView
             AlwaysBounceHorizontal = false,
             AlwaysBounceVertical = false,
             ContentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.Never,
+            // FILM-07：竖向指示器的上下端由宿主按卡片停靠线显式写入，关闭系统自动内边距调整，避免再叠加安全区。
+            AutomaticallyAdjustsScrollIndicatorInsets = false,
         };
         _collection.RegisterClassForCell(typeof(iOSThumbnailCard), Source.CellId);
         _source = new Source(this);
@@ -220,6 +229,59 @@ internal sealed class iOSFilmstripView : UIView
         _collection.ShowsVerticalScrollIndicator = !horizontal;
         _layout.InvalidateLayout();
         SetNeedsLayout();
+    }
+
+    /// <summary>
+    /// 设置竖向滚动指示器上下端的退让（FILM-07）：顶端让到首卡停靠线以下，手机横屏上下张可见时底端再让到其上方。
+    /// 目标值按当前高度安全夹取，保留至少 <see cref="MinimumScrollIndicatorTrack"/> 点轨道；横向胶片栏回到系统默认位置。
+    /// </summary>
+    /// <param name="top">顶端退让（点，负值按 0 处理）。</param>
+    /// <param name="bottom">底端退让（点，负值按 0 处理）。</param>
+    internal void SetVerticalScrollIndicatorInsets(double top, double bottom)
+    {
+        _indicatorTop = Math.Max(0, top);
+        _indicatorBottom = Math.Max(0, bottom);
+        ApplyVerticalScrollIndicatorInsets();
+    }
+
+    /// <summary>
+    /// 显式配置纵向胶片栏的原生滚动边缘效果（FILM-07）：启用边用 <see cref="UIScrollEdgeEffectStyle.SoftStyle"/> 且可见，
+    /// 非启用边回到自动样式并隐藏。交互对象由宿主挂到对应浮动控件上，这里只负责效果本身，不自绘模糊。
+    /// </summary>
+    /// <param name="topSoft">顶端是否有浮动控件覆盖（iPad 列布局与手机横屏）。</param>
+    /// <param name="bottomSoft">底端是否有浮动控件覆盖（手机横屏且上下张可见）。</param>
+    internal void ConfigureScrollEdgeEffects(bool topSoft, bool bottomSoft)
+    {
+        _collection.TopEdgeEffect.Style = topSoft ? UIScrollEdgeEffectStyle.SoftStyle : UIScrollEdgeEffectStyle.AutomaticStyle;
+        _collection.TopEdgeEffect.Hidden = !topSoft;
+        _collection.BottomEdgeEffect.Style = bottomSoft ? UIScrollEdgeEffectStyle.SoftStyle : UIScrollEdgeEffectStyle.AutomaticStyle;
+        _collection.BottomEdgeEffect.Hidden = !bottomSoft;
+    }
+
+    /// <summary>按当前高度重新夹取并写入竖向指示器退让：两端口径超过可用长度时按比例收缩，横向恒为零。</summary>
+    private void ApplyVerticalScrollIndicatorInsets()
+    {
+        if (_layout.Horizontal)
+        {
+            _collection.VerticalScrollIndicatorInsets = UIEdgeInsets.Zero;
+            return;
+        }
+        double height = (double)Bounds.Height;
+        if (height <= MinimumScrollIndicatorTrack)
+        {
+            _collection.VerticalScrollIndicatorInsets = UIEdgeInsets.Zero;
+            return;
+        }
+        double allowed = height - MinimumScrollIndicatorTrack;
+        double top = _indicatorTop;
+        double bottom = _indicatorBottom;
+        if (top + bottom > allowed)
+        {
+            double scale = allowed / (top + bottom);
+            top *= scale;
+            bottom *= scale;
+        }
+        _collection.VerticalScrollIndicatorInsets = new UIEdgeInsets((nfloat)top, 0, (nfloat)bottom, 0);
     }
 
     /// <summary>
@@ -361,6 +423,8 @@ internal sealed class iOSFilmstripView : UIView
     {
         base.LayoutSubviews();
         _collection.Frame = Bounds;
+        // 尺寸变化后重新夹取竖向指示器退让，保留最小轨道长度。
+        ApplyVerticalScrollIndicatorInsets();
         _layout.InvalidateLayout();
         _collection.LayoutIfNeeded();
         ClampOffset();

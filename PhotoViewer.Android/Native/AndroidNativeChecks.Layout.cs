@@ -68,6 +68,24 @@ internal static partial class AndroidNativeChecks
             CheckRootForm(root, "横屏");
             CheckGeometry(root, main, density, "横屏");
             CheckSafeInsets(root, landscape: true, "横屏");
+            // FILM-07：手机横屏关闭上下张后底边渐糊必须收起，顶边渐糊保持不变。
+            if (root.Form == ScreenForm.PhoneLandscape && main.Settings.ShowNavigationButtons)
+            {
+                bool savedNavigation = main.Settings.ShowNavigationButtons;
+                try
+                {
+                    main.Settings.ShowNavigationButtons = false;
+                    await WaitLayoutAsync(root);
+                    await Task.Delay(250);
+                    CheckGeometry(root, main, density, "横屏关上下张");
+                }
+                finally
+                {
+                    main.Settings.ShowNavigationButtons = savedNavigation;
+                    await WaitLayoutAsync(root);
+                    await Task.Delay(250);
+                }
+            }
             if (root.Form == ScreenForm.Wide) CheckLandscapeControlReachesBottom(root, density, main);
 
             // FILTER-07：横屏刘海换到另一侧时，筛选/更多合体随真实槽位镜像，装饰不越出胶囊。

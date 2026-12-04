@@ -1,6 +1,6 @@
 import { el, place, touches } from "./dom.js";
 import { createCard } from "./card.js";
-import { visibleRange } from "../core/layout/film.js";
+import { filmEdgeBlurFrames, filmScrollbarRect, visibleRange } from "../core/layout/film.js";
 
 const OVERSCAN = 3;
 const POOL_LIMIT = 32;
@@ -20,12 +20,13 @@ export function mountFilmstrip(host, ctx) {
         tabindex: "-1",
     });
     const documentLayer = el("div", { class: "pv-film-document" });
-    const blur = el("div", { class: "pv-film-top-blur", "aria-hidden": "true" });
+    const topBlur = el("div", { class: "pv-film-top-blur", "aria-hidden": "true" });
+    const bottomBlur = el("div", { class: "pv-film-bottom-blur", "aria-hidden": "true" });
     const track = el("div", { class: "pv-film-scrollbar is-x", "aria-hidden": "true" });
     const thumb = el("div", { class: "pv-film-scrollbar-thumb" });
     track.append(thumb);
     scroller.append(documentLayer);
-    host.append(scroller, blur, track);
+    host.append(scroller, topBlur, bottomBlur, track);
 
     const rendered = new Map();
     let pool = [];
@@ -84,23 +85,15 @@ export function mountFilmstrip(host, ctx) {
     }
 
     function trackRectFor(scroll) {
-        if (axis === "x") {
-            return {
-                x: scroll.x + scrollbarInset,
-                y: scroll.y + scroll.h - scrollbarThickness - scrollbarMargin,
-                w: Math.max(0, scroll.w - scrollbarInset * 2),
-                h: scrollbarThickness,
-            };
-        }
-        const topInset = state?.layout.form === "wide" && state.layout.layoutMode === "col"
-            ? (film?.lead ?? scrollbarInset)
-            : scrollbarInset;
-        return {
-            x: scroll.x + scroll.w - scrollbarThickness - scrollbarMargin,
-            y: scroll.y + topInset,
-            w: scrollbarThickness,
-            h: Math.max(0, scroll.h - topInset - scrollbarInset),
-        };
+        return filmScrollbarRect({
+            axis,
+            scroll,
+            layout: state?.layout,
+            film,
+            inset: scrollbarInset,
+            thickness: scrollbarThickness,
+            margin: scrollbarMargin,
+        });
     }
 
     function updateScrollbar() {
@@ -286,18 +279,12 @@ export function mountFilmstrip(host, ctx) {
         thumb.addEventListener("pointercancel", end);
     });
 
-    // FILM-07@web：顶部渐糊只覆盖宽形态列布局的筛选带（film.lead），行布局与手机不出现。
-    function topBlurFrame(nextState, nextFilm) {
-        if (!nextFilm || !nextState.panes?.film) return null;
-        if (nextState.layout?.form !== "wide" || nextState.layout?.layoutMode !== "col") return null;
-        const frame = { x: nextFilm.scroll.x, y: nextFilm.scroll.y, w: nextFilm.scroll.w, h: nextFilm.lead };
-        return frame.w > 0 && frame.h > 0 ? frame : null;
-    }
-
-    function syncTopBlur(nextState, nextFilm) {
-        const frame = topBlurFrame(nextState, nextFilm);
-        blur.hidden = !frame;
-        place(blur, frame);
+    // FILM-04@web：纵向胶片栏在列表之上、按钮之下盖命中透传的顶/底边缘渐糊；
+    // 手机横屏只在上下张合体可见时启用底部，帧对齐首/末卡停靠线。
+    function syncEdgeBlur(nextState, nextFilm) {
+        const frames = filmEdgeBlurFrames(nextState.layout, Boolean(nextState.panes?.film), nextFilm);
+        place(topBlur, frames.top);
+        place(bottomBlur, frames.bottom);
     }
 
     function update(nextState, regions) {
@@ -316,7 +303,7 @@ export function mountFilmstrip(host, ctx) {
                 trackRect = null;
                 track.hidden = true;
             }
-            syncTopBlur(nextState, null);
+            syncEdgeBlur(nextState, null);
             clearRendered();
             return;
         }
@@ -328,7 +315,7 @@ export function mountFilmstrip(host, ctx) {
             app.layoutReady();
         }
 
-        syncTopBlur(nextState, nextFilm);
+        syncEdgeBlur(nextState, nextFilm);
         if (geometry || touches(regions, "list", "current", "settings", "image", "folder")) syncRange();
         updateScrollbar();
     }
@@ -343,7 +330,8 @@ export function mountFilmstrip(host, ctx) {
         for (const card of pool) card.destroy();
         pool.length = 0;
         scroller.remove();
-        blur.remove();
+        topBlur.remove();
+        bottomBlur.remove();
         track.remove();
     }
 

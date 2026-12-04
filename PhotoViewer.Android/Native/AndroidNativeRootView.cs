@@ -55,6 +55,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     private readonly View _controlDivider;
     private readonly AndroidFilterBar _filterBar;
     private readonly AndroidFilmstripView _filmstrip;
+    private readonly AndroidFilmstripEdgeBlur _filmstripTopEdgeBlur;
+    private readonly AndroidFilmstripEdgeBlur _filmstripBottomEdgeBlur;
     private readonly AndroidControlBar _controlBar;
     private readonly AndroidControlBarScrollHost _controlScrollHost;
     private readonly AndroidAnalysisHost _analysisHost;
@@ -120,6 +122,10 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     internal AndroidPhotoView Photo => _photo;
     /// <summary>胶片栏（验收读取卡片与偏移）。</summary>
     internal AndroidFilmstripView Filmstrip => _filmstrip;
+    /// <summary>胶片栏顶部边缘渐糊（验收读取显隐与几何）。</summary>
+    internal AndroidFilmstripEdgeBlur FilmstripTopEdgeBlur => _filmstripTopEdgeBlur;
+    /// <summary>胶片栏底部边缘渐糊（验收读取显隐与几何）。</summary>
+    internal AndroidFilmstripEdgeBlur FilmstripBottomEdgeBlur => _filmstripBottomEdgeBlur;
     /// <summary>控制栏（验收读取分组与命令）。</summary>
     internal AndroidControlBar ControlBar => _controlBar;
     /// <summary>控制栏滚动宿主（验收读取文档尺寸与滚动范围）。</summary>
@@ -266,12 +272,21 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _screenLayer.RecordsBackdrop = BackdropCapabilities.IsRenderEffectSupported;
         _screenLayer.AddView(_sceneLayer, new FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
         AddView(_screenLayer, new LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
+        // FILM-07：窗口内边缘渐糊取样场景层，必须位于场景层之后、玻璃控件层之前；
+        // 自身不在场景层取样子树内，列表/筛选与上下张仍绘制在其上层。
+        _filmstripTopEdgeBlur = new AndroidFilmstripEdgeBlur(activity, _sceneLayer, fromBottom: false);
+        _screenLayer.AddView(_filmstripTopEdgeBlur,
+            new FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
+        _filmstripBottomEdgeBlur = new AndroidFilmstripEdgeBlur(activity, _sceneLayer, fromBottom: true);
+        _screenLayer.AddView(_filmstripBottomEdgeBlur,
+            new FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
         _glassLayer = new AndroidGlassControlLayer(activity, _sceneLayer);
         _screenLayer.AddView(_glassLayer, new FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
 
         _photoMaterial = new AndroidPhotoMaterial(_photoLayer);
         // 共享效果层的离屏缓冲与主图纹理同属这一进程的 GPU 外部占用，一起记进预算源。
-        _photo.AdditionalFootprint = () => _photoMaterial.FootprintBytes + _glassLayer.FootprintBytes;
+        _photo.AdditionalFootprint = () => _photoMaterial.FootprintBytes + _glassLayer.FootprintBytes
+            + _filmstripTopEdgeBlur.FootprintBytes + _filmstripBottomEdgeBlur.FootprintBytes;
 
         _fileBar = new AndroidBarScrim(activity, _photoMaterial);
         _sceneLayer.AddView(_fileBar);
@@ -293,6 +308,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _sceneLayer.AddView(_filmstrip);
         _filmstrip.RateRequested += OnRateRequested;
         _filmstrip.PopupHost = this;
+        _filmstrip.Scrolled += OnFilmstripScrolled;
         _controlBar = new AndroidControlBar(activity, main, _photoMaterial, _glassLayer, CommandState);
         _controlBar.Wire(Execute, rating => { if (_main.CurrentFile != null) _ = RateAsync(_main.CurrentFile, rating); },
             ShowExifTools, OpenRatingPopupFromControlBar);
@@ -714,6 +730,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         HidePhoneLayers();
         bool row = _main.IsRowLayout;
         bool filmVisible = _main.IsThumbnailViewVisible;
+        // FILM-07：横滚行布局与隐藏胶片时不保留窗口上下缘渐糊；列布局的顶边在胶片栏落位后启用。
+        if (!filmVisible || row) HideFilmstripEdgeBlur(_filmstripTopEdgeBlur);
+        HideFilmstripEdgeBlur(_filmstripBottomEdgeBlur);
         bool controlVisible = _main.IsControlViewVisible;
         bool analysisVisible = _main.IsAnalysisViewVisible;
         _analysisPane.Visibility = analysisVisible ? ViewStates.Visible : ViewStates.Gone;
@@ -825,6 +844,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             // FILM-07：宽形态胶片条纵贯文件栏内容区；行布局直抵内容顶边，合体浮在列表右上角。
             LayoutChild(_filmstrip,
                 new LayoutRect(content.X, content.Y, filmWidth, Math.Max(1, content.Height)), density);
+            // FILM-07：列布局的顶边渐糊覆盖胶片栏顶部至首卡停靠线（筛选带），行布局不启用。
+            ApplyFilmstripEdgeBlur(_filmstripTopEdgeBlur, !row,
+                new LayoutRect(content.X, content.Y, filmWidth, Math.Max(1, Math.Min(filterMain, content.Height))), density);
             bool axisChanged = _filmstrip.IsHorizontal != row;
             _filmstrip.SetAxis(row);
             _filmstrip.SetTier(tier);
@@ -987,6 +1009,22 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 
         bool filmVisible = _main.IsThumbnailViewVisible;
         _filmstrip.Visibility = filmVisible ? ViewStates.Visible : ViewStates.Gone;
+        // FILM-07：横屏顶/底渐糊分别覆盖入口合体下缘与上下张上缘以外的窗口边缘；
+        // 竖屏为横向胶片条，不启用窗口上下缘渐糊。
+        if (filmVisible && !portrait)
+        {
+            var edgePadding = slots.FilmstripPadding;
+            ApplyFilmstripEdgeBlur(_filmstripTopEdgeBlur, true,
+                new LayoutRect(slots.Filmstrip.X, 0, slots.Filmstrip.Width, edgePadding.Top), density);
+            ApplyFilmstripEdgeBlur(_filmstripBottomEdgeBlur, Has(slots.Navigation),
+                new LayoutRect(slots.Filmstrip.X, Math.Max(0, heightDp - edgePadding.Bottom),
+                    slots.Filmstrip.Width, edgePadding.Bottom), density);
+        }
+        else
+        {
+            HideFilmstripEdgeBlur(_filmstripTopEdgeBlur);
+            HideFilmstripEdgeBlur(_filmstripBottomEdgeBlur);
+        }
         if (filmVisible)
         {
             LayoutChild(_filmstrip, slots.Filmstrip, density);
@@ -1080,6 +1118,31 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _phoneCommands.Visibility = ViewStates.Gone;
         _phoneRating.Visibility = ViewStates.Gone;
         _phoneExif.Visibility = ViewStates.Gone;
+    }
+
+    /// <summary>收起一层窗口内边缘渐糊（FILM-07）；已隐藏时不重复触发释放。</summary>
+    /// <param name="view">渐糊视图。</param>
+    private static void HideFilmstripEdgeBlur(AndroidFilmstripEdgeBlur view)
+    {
+        if (view.Visibility != ViewStates.Gone) view.Visibility = ViewStates.Gone;
+    }
+
+    /// <summary>按矩形显示一层窗口内边缘渐糊；低版本或无有效矩形时收起。</summary>
+    /// <param name="view">渐糊视图。</param>
+    /// <param name="visible">是否启用。</param>
+    /// <param name="rect">窗口坐标矩形（dp）。</param>
+    /// <param name="density">屏幕密度。</param>
+    private static void ApplyFilmstripEdgeBlur(AndroidFilmstripEdgeBlur view, bool visible, LayoutRect rect, double density)
+    {
+        if (!visible || BackdropCapabilities.Tier < BackdropTier.Blur || !Has(rect))
+        {
+            HideFilmstripEdgeBlur(view);
+            return;
+        }
+
+        view.Visibility = ViewStates.Visible;
+        LayoutChild(view, rect, density);
+        view.Invalidate();
     }
 
     /// <summary>刘海侧判定：优先用公开显示挖孔矩形；没有挖孔时按左右安全区比较，相等按在左。</summary>
@@ -1186,7 +1249,19 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 
     private void OnSceneInvalidated()
     {
-        if (!_disposed) _glassLayer.Invalidate();
+        if (_disposed) return;
+        _glassLayer.Invalidate();
+        // FILM-07：场景层内容（胶片栏滚动、卡片状态）变化时同步刷新窗口内边缘渐糊。
+        InvalidateVisible(_filmstripTopEdgeBlur);
+        InvalidateVisible(_filmstripBottomEdgeBlur);
+    }
+
+    /// <summary>胶片栏滚动后重绘可见的边缘渐糊，保证卡片滚过时模糊实时更新（FILM-07）。</summary>
+    private void OnFilmstripScrolled()
+    {
+        if (_disposed) return;
+        InvalidateVisible(_filmstripTopEdgeBlur);
+        InvalidateVisible(_filmstripBottomEdgeBlur);
     }
 
     private void OnScreenInvalidated()
@@ -2271,6 +2346,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
             _filmstrip.RateRequested -= OnRateRequested;
             _filmstrip.PopupHost = null;
+            _filmstrip.Scrolled -= OnFilmstripScrolled;
             _filterBar.DropdownOpening -= CloseRatingPopup;
 #if PHOTOVIEWER_DINO
             _similarityPane.PopupHost = null;
@@ -2286,6 +2362,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             _analysisPresenter.Dispose();
             _photo.AdditionalFootprint = null;
             _glassLayer.Dispose();
+            _filmstripTopEdgeBlur.Dispose();
+            _filmstripBottomEdgeBlur.Dispose();
             _photo.Dispose();
             _photoLayer.Dispose();
             _sceneLayer.Dispose();

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Android.App;
 using Android.Graphics;
 using Android.Views;
+using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Shared;
@@ -388,8 +389,52 @@ internal static partial class AndroidNativeChecks
     /// <param name="phase">阶段名。</param>
     private static void CheckMainScreenGeometry(AndroidNativeRootView root, MainViewModel main, double density, string phase)
     {
+        CheckFilmstripEdgeBlurOrder(root, phase);
         if (root.Form == ScreenForm.Wide) CheckWideGeometry(root, main, density, phase);
         else CheckPhoneGeometry(root, main, density, phase);
+    }
+
+    /// <summary>FILM-07：渐糊层在屏幕层内的叠放顺序、命中透传与胶片栏原生滚动条样式。</summary>
+    private static void CheckFilmstripEdgeBlurOrder(AndroidNativeRootView root, string phase)
+    {
+        var screen = root.ScreenLayer;
+        int scene = screen.IndexOfChild(root.SceneLayer);
+        int top = screen.IndexOfChild(root.FilmstripTopEdgeBlur);
+        int bottom = screen.IndexOfChild(root.FilmstripBottomEdgeBlur);
+        int glass = screen.IndexOfChild(root.GlassControlLayer);
+        bool order = scene >= 0 && top > scene && bottom > scene && glass > top && glass > bottom;
+        bool passThrough = !root.FilmstripTopEdgeBlur.Clickable && !root.FilmstripTopEdgeBlur.Focusable
+            && !root.FilmstripBottomEdgeBlur.Clickable && !root.FilmstripBottomEdgeBlur.Focusable;
+        bool material = root.FilmstripTopEdgeBlur.UsesBlurMaterial == (BackdropCapabilities.Tier >= BackdropTier.Blur)
+            && root.FilmstripBottomEdgeBlur.UsesBlurMaterial == root.FilmstripTopEdgeBlur.UsesBlurMaterial;
+        Check($"{phase} FILM-07 渐糊层位于场景层之后、玻璃层之前且命中透传", order && passThrough && material,
+            $"scene={scene} top={top} bottom={bottom} glass={glass} tier={BackdropCapabilities.Tier} "
+            + $"clickable={root.FilmstripTopEdgeBlur.Clickable}/{root.FilmstripBottomEdgeBlur.Clickable} "
+            + $"focusable={root.FilmstripTopEdgeBlur.Focusable}/{root.FilmstripBottomEdgeBlur.Focusable} "
+            + $"material={root.FilmstripTopEdgeBlur.UsesBlurMaterial}/{root.FilmstripBottomEdgeBlur.UsesBlurMaterial}");
+        Check($"{phase} FILM-07 胶片栏原生竖滚动条在内容 padding 盒内",
+            root.Filmstrip.ScrollBarStyle == ScrollbarStyles.InsideOverlay,
+            $"style={root.Filmstrip.ScrollBarStyle}");
+    }
+
+    /// <summary>FILM-07：按形态核对两个窗口内边缘渐糊的显隐与窗口坐标几何。</summary>
+    private static void CheckFilmstripEdgeBlurGeometry(AndroidNativeRootView root, double density,
+        bool topVisible, LayoutRect topRect, bool bottomVisible, LayoutRect bottomRect, string phase)
+    {
+        var top = root.FilmstripTopEdgeBlur;
+        var bottom = root.FilmstripBottomEdgeBlur;
+        var topFrame = FrameOf(top, root, density);
+        var bottomFrame = FrameOf(bottom, root, density);
+        bool topOk = topVisible
+            ? top.Visibility == ViewStates.Visible && SameFrame(topFrame, topRect)
+            : top.Visibility == ViewStates.Gone;
+        bool bottomOk = bottomVisible
+            ? bottom.Visibility == ViewStates.Visible && SameFrame(bottomFrame, bottomRect)
+            : bottom.Visibility == ViewStates.Gone;
+        Check($"{phase} FILM-07 边缘渐糊显隐与几何", topOk && bottomOk,
+            $"top={top.Visibility}@{topFrame} expected={(topVisible ? topRect.ToString() : "Gone")} "
+            + $"bottom={bottom.Visibility}@{bottomFrame} expected={(bottomVisible ? bottomRect.ToString() : "Gone")} "
+            + $"tier={BackdropCapabilities.Tier}");
     }
 
     /// <summary>SHELL-12：主屏各栏底使用同一 <c>color.bar.overlay</c> 与 <c>shell.bar.overlay.opacity</c> 色层。</summary>
@@ -491,6 +536,16 @@ internal static partial class AndroidNativeChecks
         Check($"{phase} 宽形态胶片条全高", Near(filmFrame.Y, panes.FileContent.Y)
                 && Near(filmFrame.Height, panes.FileContent.Height),
             $"film={filmFrame} content={panes.FileContent} filterMain={filterMain:0.#} row={row}");
+        // FILM-07：列布局顶边渐糊覆盖胶片栏顶部至首卡停靠线，行布局不启用；底边渐糊只属于手机横屏。
+        bool blur = BackdropCapabilities.Tier >= BackdropTier.Blur;
+        bool edgeTop = blur && main.IsThumbnailViewVisible && !row && Has(panes.FileContent);
+        double edgeHeight = Math.Max(1, Math.Min(filterMain, filmFrame.Height));
+        CheckFilmstripEdgeBlurGeometry(root, density, edgeTop,
+            new LayoutRect(filmFrame.X, 0, filmFrame.Width, edgeHeight), false, default, $"{phase} 宽形态{(row ? "行" : "列")}");
+        if (!row && main.IsThumbnailViewVisible)
+            Check($"{phase} FILM-07 宽列首卡停靠线与顶部留白一致",
+                Near(root.Filmstrip.PaddingTop, filterMain * density),
+                $"paddingTop={root.Filmstrip.PaddingTop} filterMain={filterMain * density:0.#}");
 
         var nodes = root.ControlBar.NodesForChecks();
         var groups = root.ControlBar.GroupFramesForChecks();
@@ -738,6 +793,23 @@ internal static partial class AndroidNativeChecks
 
         Check($"{phase} 胶片条贯穿主轴", SameFrame(FrameOf(root.Filmstrip, root, density), slots.Filmstrip),
             $"actual={FrameOf(root.Filmstrip, root, density)} expected={slots.Filmstrip} tier={root.Filmstrip.Tier}");
+        // FILM-07：手机横屏启用顶边渐糊，上下张可见时对称启用底边渐糊；竖屏为横向列表，不启用。
+        bool blur = BackdropCapabilities.Tier >= BackdropTier.Blur;
+        bool edgeTop = blur && main.IsThumbnailViewVisible && !portrait && Has(slots.Filmstrip);
+        bool edgeBottom = edgeTop && Has(slots.Navigation);
+        var edgePadding = slots.FilmstripPadding;
+        CheckFilmstripEdgeBlurGeometry(root, density, edgeTop,
+            new LayoutRect(slots.Filmstrip.X, 0, slots.Filmstrip.Width, edgePadding.Top),
+            edgeBottom,
+            new LayoutRect(slots.Filmstrip.X, Math.Max(0, heightDp - edgePadding.Bottom),
+                slots.Filmstrip.Width, edgePadding.Bottom),
+            $"{phase} 手机{(portrait ? "竖屏" : "横屏")}");
+        if (!portrait && main.IsThumbnailViewVisible)
+            Check($"{phase} FILM-07 手机横屏首末卡停靠线与 padding 对齐",
+                Near(root.Filmstrip.PaddingTop, edgePadding.Top * density)
+                && Near(root.Filmstrip.PaddingBottom, edgePadding.Bottom * density),
+                $"padding={root.Filmstrip.PaddingTop}/{root.Filmstrip.PaddingBottom} "
+                + $"expected={edgePadding.Top * density:0.#}/{edgePadding.Bottom * density:0.#} nav={slots.Navigation}");
         var tier = FilmCardGeometry.ResolveTier(portrait ? widthDp : heightDp, portrait);
         var card = root.Filmstrip.CardAt(0);
         Check($"{phase} 卡片档位与尺寸", root.Filmstrip.Tier == tier && card != null

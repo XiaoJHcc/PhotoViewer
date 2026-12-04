@@ -40,6 +40,9 @@ internal sealed class AndroidFilmstripView : RecyclerView
     /// <summary>星级点击（写回交给宿主统一走共享评分与错误提示）。</summary>
     internal event Action<ImageFile, int>? RateRequested;
 
+    /// <summary>主轴滚动（程序化与手势）后通知宿主，用于刷新窗口内边缘渐糊（FILM-07）。</summary>
+    internal event Action? Scrolled;
+
     /// <summary>卡片星级弹窗入口：冲突三角与长按都打开同一个星级弹窗（RATING-04）。</summary>
     internal ICardRatingPopupHost? PopupHost { get; set; }
 
@@ -93,6 +96,8 @@ internal sealed class AndroidFilmstripView : RecyclerView
         OverScrollMode = OverScrollMode.Never;
         SetClipToPadding(false);
         SetItemAnimator(null);
+        // FILM-07：原生竖向滚动条轨道落在内容 padding 盒内，随首/末卡停靠线避开顶部合体与手机横屏底部上下张。
+        ScrollBarStyle = ScrollbarStyles.InsideOverlay;
         SetOnTouchListener(new TouchObserver(this));
         AddOnScrollListener(new OnScrollObserver(this));
         UpdatePadding(notify: false);
@@ -346,6 +351,9 @@ internal sealed class AndroidFilmstripView : RecyclerView
         base.Dispose(disposing);
     }
 
+    /// <summary>可见范围上报后通知宿主（滚动联动渐糊重绘）。</summary>
+    private void RaiseScrolled() => Scrolled?.Invoke();
+
     /// <summary>卡片适配器。</summary>
     private sealed class FilmstripAdapter : RecyclerView.Adapter
     {
@@ -507,6 +515,10 @@ internal sealed class AndroidFilmstripView : RecyclerView
         /// <param name="recyclerView">列表。</param>
         /// <param name="dx">横向位移。</param>
         /// <param name="dy">纵向位移。</param>
-        public override void OnScrolled(RecyclerView recyclerView, int dx, int dy) => _owner.ReportVisibleRange();
+        public override void OnScrolled(RecyclerView recyclerView, int dx, int dy)
+        {
+            _owner.ReportVisibleRange();
+            _owner.RaiseScrolled();
+        }
     }
 }
