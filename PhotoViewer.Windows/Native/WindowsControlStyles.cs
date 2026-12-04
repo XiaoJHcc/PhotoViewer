@@ -1,7 +1,5 @@
 using System;
-using System.Numerics;
 using System.Runtime.CompilerServices;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -334,22 +332,6 @@ internal static class WindowsControlStyles
 
         AttachGeometry(state, Control.CornerRadiusProperty);
         state.Refresh(false);
-    }
-
-    /// <summary>
-    /// 设置玻璃控件的外部背板表面（裸主图桥接）：非空时玻璃直接取样这块表面，
-    /// 空值切回 XAML 背板。未挂接玻璃的元素直接忽略。
-    /// </summary>
-    /// <param name="element">玻璃控件。</param>
-    /// <param name="surface">外部背板表面；null 表示恢复默认背板。</param>
-    /// <param name="transform">表面像素到控件局部 DIP 的映射。</param>
-    internal static void SetGlassExternalBackdrop(FrameworkElement element, ICompositionSurface? surface,
-        Matrix3x2 transform)
-    {
-        if (States.TryGetValue(element, out var state))
-        {
-            state.Glass.SetExternalBackdrop(surface, transform);
-        }
     }
 
     /// <summary>取元素上挂接的玻璃画刷实例（验收用；未挂接时为 null）。</summary>

@@ -47,9 +47,6 @@ internal sealed partial class WindowsMainWindow : Window
     /// <summary>任务栏缩略浮窗图标:随输出复制的 icon.ico(与 EXE 图标同源)。</summary>
     private const string WindowIconFileName = "icon.ico";
 
-    /// <summary>裸主图悬浮控制栏桥接的外扩量(DIP):覆盖高斯模糊核的取样范围,避免按钮边缘取不到照片。</summary>
-    private const double FloatingGlassBridgePadding = 32;
-
     private readonly MainViewModel _main;
     private readonly PhotoLoadSession _session = new();
     private readonly WindowsPhotoView _photo;
@@ -82,8 +79,6 @@ internal sealed partial class WindowsMainWindow : Window
     private Compositor? _glassPhotoBridgeCompositor;
     private readonly List<SpriteVisual> _glassPhotoBridgeVisuals = new();
     private readonly List<CompositionSurfaceBrush> _glassPhotoBridgeBrushes = new();
-    private bool _hasFloatingGlassBackdrop;
-    private bool _floatingBackdropSyncPending;
     private readonly Grid _fitOverlay;
     private readonly Border _emptyHitArea;
     private readonly StackPanel _hintPanel;
@@ -135,7 +130,6 @@ internal sealed partial class WindowsMainWindow : Window
     private Rect _fitArea;
     /// <summary>列布局文件栏右缘(含相似面板扩宽与分隔线);标题栏不再从这里起,只供文件栏亚克力区段与验收使用。</summary>
     private double _fileBarRight;
-    private bool _toolBackgroundVisible;
     private LayoutRect _fileBackdrop;
     private LayoutRect _toolBackdrop;
     private Rect? _titleBarBackdrop;
@@ -432,7 +426,6 @@ internal sealed partial class WindowsMainWindow : Window
         _photo.ViewportChanged += OnViewportChanged;
         _photo.RenderStateChanged += OnPhotoRenderStateChanged;
         _controlBar.ContentChanged += RequestShellLayout;
-        _controlBar.MaterialShapesChanged += UpdateBackdropRegions;
         _analysis.TileCountChanged += RequestShellLayout;
         AppWindow.Changed += OnAppWindowChanged;
 
@@ -510,7 +503,6 @@ internal sealed partial class WindowsMainWindow : Window
         _photo.ViewportChanged -= OnViewportChanged;
         _photo.RenderStateChanged -= OnPhotoRenderStateChanged;
         _controlBar.ContentChanged -= RequestShellLayout;
-        _controlBar.MaterialShapesChanged -= UpdateBackdropRegions;
         _analysis.TileCountChanged -= RequestShellLayout;
         _statusTimer?.Stop();
         _filmstrip.Detach();
@@ -1312,14 +1304,13 @@ internal sealed partial class WindowsMainWindow : Window
                     : new LayoutRect(0, 0, panes.FileDivider.MaxX, height))
                 : default;
 
-            // SHELL-12：有分析栏或实际显示 EXIF 时工具区铺连续材质并画唯一外边界;只剩评分与命令时透明、不画分隔线。
+            // SHELL-12：宽形态按栏位显隐铺连续材质，工具区只画朝主图的外边界。
             var toolRegion = panes.ControlBackground;
             bool toolVisible = (analysisVisible || controlVisible) && toolRegion.Width > 0 && toolRegion.Height > 0;
-            _toolBackgroundVisible = toolVisible && (analysisVisible || controlVisible && _controlBar.ExifItemCount > 0);
             _toolHitArea.Visibility = toolVisible ? Visibility.Visible : Visibility.Collapsed;
             Place(_toolHitArea, toolRegion);
-            _toolBackdrop = _toolBackgroundVisible ? toolRegion : default;
-            _controlDivider.Visibility = _toolBackgroundVisible ? Visibility.Visible : Visibility.Collapsed;
+            _toolBackdrop = toolVisible ? toolRegion : default;
+            _controlDivider.Visibility = toolVisible ? Visibility.Visible : Visibility.Collapsed;
             if (row)
             {
                 Place(_controlDivider, toolRegion.X, toolRegion.Y, toolRegion.Width, MainScreenLayout.Divider);
@@ -1334,11 +1325,8 @@ internal sealed partial class WindowsMainWindow : Window
                 Place(_analysis, panes.Analysis);
             }
 
-            bool controlMoved = false;
             if (controlVisible)
             {
-                controlMoved = Math.Abs(_controlBar.Margin.Left - panes.ControlContent.X) > 0.01
-                    || Math.Abs(_controlBar.Margin.Top - panes.ControlContent.Y) > 0.01;
                 Place(_controlBar, panes.ControlContent);
             }
 
@@ -1352,16 +1340,6 @@ internal sealed partial class WindowsMainWindow : Window
             // 细节预览绿框只画在适应区内:栏位背景在交换链里,XAML 绿框越界会透出在栏位上。
             _highlightLayer.Clip = new RectangleGeometry { Rect = _fitArea };
             UpdateStatusToastWidth();
-            // 悬浮控制栏平移后 TransformToVisual 要等本次 XAML 排布完成才更新，排布后再同步一次外部背板矩阵。
-            if (controlMoved && !_toolBackgroundVisible && !_floatingBackdropSyncPending)
-            {
-                _floatingBackdropSyncPending = true;
-                _root.DispatcherQueue.TryEnqueue(() =>
-                {
-                    _floatingBackdropSyncPending = false;
-                    UpdateBackdropRegions();
-                });
-            }
         }
         finally
         {
@@ -1796,14 +1774,9 @@ internal sealed partial class WindowsMainWindow : Window
     }
 
     /// <summary>
-    /// 交换链内亚克力区段与局部玻璃桥接（SHELL-02、SHELL-12）：先文件栏（含分隔线）与工具区背景，
-    /// 只剩评分与命令时把裸主图局部桥接成合成表面，玻璃按钮直接模糊真实照片；
-    /// 桥接不可用时回退到交换链内亚克力圆饼。仅在标题栏合成路径不可用时，把其背景加为最后一个区段。
-    /// <para>
-    /// 桥接请求分两类：栏底矩形严格贴齐栏缘（0 DIP 外扩），只进 <c>_glassPhotoBridgeHost</c> 可见树；
-    /// 裸主图上的悬浮控制栏矩形外扩 32 DIP 覆盖模糊核，只作为玻璃画刷的外部背板表面，不放进可见树，
-    /// 因此平移/缩放时按钮外不会出现错位的矩形缝。
-    /// </para>
+    /// 交换链内亚克力区段与栏底玻璃桥接（SHELL-02、SHELL-12）：文件栏（含分隔线）与工具区背景
+    /// 严格贴齐栏缘，桥接到 <c>_glassPhotoBridgeHost</c> 供栏上控件取样。
+    /// 标题栏合成路径不可用时，把其背景加为最后一个区段。
     /// </summary>
     private void UpdateBackdropRegions()
     {
@@ -1815,7 +1788,6 @@ internal sealed partial class WindowsMainWindow : Window
         var regions = new List<BackdropRegion>(8);
         var physicalRects = new List<RectInt32>(6);
         double scale = Math.Max(0.5, _root.XamlRoot?.RasterizationScale ?? 1);
-        int barRequestCount = 0;
 
         if (_fileBackdrop.Width > 0 && _fileBackdrop.Height > 0)
         {
@@ -1824,58 +1796,28 @@ internal sealed partial class WindowsMainWindow : Window
             if (_main.IsThumbnailViewVisible)
             {
                 // 覆盖整个文件栏：栏底与胶片带下方都有玻璃控件，桥接取的是同一帧的主图。
-                AddPhysicalRect(new Rect(_fileBackdrop.X, _fileBackdrop.Y, _fileBackdrop.Width, _fileBackdrop.Height), 0);
-                barRequestCount = physicalRects.Count;
+                AddPhysicalRect(new Rect(_fileBackdrop.X, _fileBackdrop.Y, _fileBackdrop.Width, _fileBackdrop.Height));
             }
         }
 
-        bool controlVisible = _main.IsControlViewVisible;
-        if (_toolBackgroundVisible)
+        if (_toolBackdrop.Width > 0 && _toolBackdrop.Height > 0)
         {
             regions.Add(new BackdropRegion(
                 new Rect(_toolBackdrop.X, _toolBackdrop.Y, _toolBackdrop.Width, _toolBackdrop.Height), 0));
-            AddPhysicalRect(new Rect(_toolBackdrop.X, _toolBackdrop.Y, _toolBackdrop.Width, _toolBackdrop.Height), 0);
-            barRequestCount = physicalRects.Count;
-        }
-
-        int floatingRequestIndex = -1;
-        if (controlVisible && !_toolBackgroundVisible && UnionMaterialShapes() is { } shapes)
-        {
-            floatingRequestIndex = physicalRects.Count;
-            AddPhysicalRect(shapes, FloatingGlassBridgePadding);
+            AddPhysicalRect(new Rect(_toolBackdrop.X, _toolBackdrop.Y, _toolBackdrop.Width, _toolBackdrop.Height));
         }
 
         bool slotsChanged = false;
-        IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect, int RequestIndex)> slots;
+        IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect)> barSurfaces;
         if (physicalRects.Count > 0 && EnsureGlassBridgeCompositor() is { } bridgeCompositor)
         {
-            slots = _photo.PrepareGlassBridgeSurfaces(bridgeCompositor, physicalRects, out slotsChanged);
+            barSurfaces = _photo.PrepareGlassBridgeSurfaces(bridgeCompositor, physicalRects, out slotsChanged);
         }
         else
         {
-            slots = Array.Empty<(ICompositionSurface, RectInt32, int)>();
+            barSurfaces = Array.Empty<(ICompositionSurface, RectInt32)>();
             ClearGlassPhotoBridge();
             _photo.ReleaseGlassBridgeSurfaces();
-        }
-
-        bool floatingBridgeReady = false;
-        var barSurfaces = new List<(ICompositionSurface Surface, RectInt32 SourceRect)>(barRequestCount);
-        foreach (var slot in slots)
-        {
-            if (slot.RequestIndex < barRequestCount)
-            {
-                barSurfaces.Add((slot.Surface, slot.SourceRect));
-            }
-            else if (slot.RequestIndex == floatingRequestIndex)
-            {
-                _controlBar.SetFloatingBackdrop(slot.Surface, slot.SourceRect, scale, _root);
-                floatingBridgeReady = true;
-            }
-        }
-
-        if (!floatingBridgeReady)
-        {
-            _controlBar.SetFloatingBackdrop(null, default, scale, null);
         }
 
         bool visualsChanged = false;
@@ -1896,24 +1838,11 @@ internal sealed partial class WindowsMainWindow : Window
             }
             catch (Exception ex)
             {
-                // 合成对象建立失败不能跨 COM 边界抛出:退回交换链内亚克力衬底。
+                // 合成对象建立失败时继续由交换链绘制栏底。
                 NativeStartupLog.Fail("glass photo bridge visuals", ex);
                 visualsChanged = false;
-                floatingBridgeReady = false;
                 ClearGlassPhotoBridge();
                 _photo.ReleaseGlassBridgeSurfaces();
-                _controlBar.SetFloatingBackdrop(null, default, scale, null);
-            }
-        }
-
-        _hasFloatingGlassBackdrop = floatingBridgeReady;
-
-        if (controlVisible && !_toolBackgroundVisible && !floatingBridgeReady)
-        {
-            // SHELL-12：工具区透明时控件自身的材质保留，由交换链按控件外形画亚克力衬底。
-            foreach (var (bounds, radius) in _controlBar.GetMaterialShapes(_root))
-            {
-                regions.Add(new BackdropRegion(bounds, radius));
             }
         }
 
@@ -1925,42 +1854,14 @@ internal sealed partial class WindowsMainWindow : Window
 
         _photo.SetBackdropRegions(regions, _titleBar.BackdropRecipe, refreshSource || slotsChanged || visualsChanged);
 
-        void AddPhysicalRect(Rect dip, double padding)
+        void AddPhysicalRect(Rect dip)
         {
-            int left = (int)Math.Round((dip.X - padding) * scale);
-            int top = (int)Math.Round((dip.Y - padding) * scale);
-            int right = (int)Math.Round((dip.X + dip.Width + padding) * scale);
-            int bottom = (int)Math.Round((dip.Y + dip.Height + padding) * scale);
+            int left = (int)Math.Round(dip.X * scale);
+            int top = (int)Math.Round(dip.Y * scale);
+            int right = (int)Math.Round((dip.X + dip.Width) * scale);
+            int bottom = (int)Math.Round((dip.Y + dip.Height) * scale);
             physicalRects.Add(new RectInt32(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top)));
         }
-    }
-
-    /// <summary>评分胶囊与命令圆按钮的实际外包矩形（SHELL-12）；没有可见控件时为 null。</summary>
-    /// <returns>参照根元素的并集矩形。</returns>
-    private Rect? UnionMaterialShapes()
-    {
-        Rect? union = null;
-        foreach (var (bounds, _) in _controlBar.GetMaterialShapes(_root))
-        {
-            if (bounds.Width <= 0 || bounds.Height <= 0)
-            {
-                continue;
-            }
-
-            if (union is not { } current)
-            {
-                union = bounds;
-                continue;
-            }
-
-            double left = Math.Min(current.X, bounds.X);
-            double top = Math.Min(current.Y, bounds.Y);
-            double right = Math.Max(current.X + current.Width, bounds.X + bounds.Width);
-            double bottom = Math.Max(current.Y + current.Height, bounds.Y + bounds.Height);
-            union = new Rect(left, top, right - left, bottom - top);
-        }
-
-        return union;
     }
 
     /// <summary>取（或建立）桥接视觉所在的合成器；元素视觉不可用时返回 null。</summary>
@@ -2103,8 +2004,6 @@ internal sealed partial class WindowsMainWindow : Window
     private void ReleaseGlassPhotoBridge()
     {
         ClearGlassPhotoBridge();
-        _hasFloatingGlassBackdrop = false;
-        _controlBar.SetFloatingBackdrop(null, default, 1, null);
         if (_glassPhotoBridgeContainer is { } container)
         {
             ElementCompositionPreview.SetElementChildVisual(_glassPhotoBridgeHost, null);
@@ -2449,7 +2348,7 @@ internal sealed partial class WindowsMainWindow : Window
     private void OnPhotoRenderStateChanged()
     {
         if ((_photo.TitleBarSourceFailed && _titleBarMaterial is { IsVisible: true })
-            || (_photo.GlassBridgeFailed && (_glassPhotoBridgeVisuals.Count > 0 || _hasFloatingGlassBackdrop)))
+            || (_photo.GlassBridgeFailed && _glassPhotoBridgeVisuals.Count > 0))
             _root.DispatcherQueue.TryEnqueue(UpdateBackdropRegions);
         UpdateNavigator();
         UpdateDetailHighlight();

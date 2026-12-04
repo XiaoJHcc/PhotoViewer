@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading.Tasks;
 using Android.Views;
 using PhotoViewer.Shared;
@@ -111,6 +113,24 @@ internal static partial class AndroidNativeChecks
                     Has(root.Panes.ControlContent) && root.ControlBar.GroupCount > 0
                     && !Has(root.Panes.FileContent),
                     $"control={root.Panes.ControlContent} groups={root.ControlBar.GroupCount}");
+                var settings = main.Settings.CreateSnapshot();
+                try
+                {
+                    main.Settings.ApplySnapshot(settings with
+                    {
+                        ExifFields = settings.ExifFields.Select(item => item with { IsEnabled = false }).ToImmutableArray(),
+                    });
+                    await WaitLayoutAsync(root);
+                    var background = root.BarScrimsForChecks.Single(entry => entry.Name == "controlBackground").Bar;
+                    Check("SHELL-12 宽形态清空 EXIF 仍保留控制栏背景",
+                        !root.ControlBar.HasExifGroup && background.Visibility == ViewStates.Visible,
+                        $"exif={root.ControlBar.HasExifGroup} background={background.Visibility}");
+                }
+                finally
+                {
+                    main.Settings.ApplySnapshot(settings);
+                    await WaitLayoutAsync(root);
+                }
             }
 
             // 关闭上下张：合体收起，星级槽位并入让出的长度。

@@ -22,7 +22,7 @@ export function computePanes(spec, t) {
 function wideColumnPanes(spec, t) {
     const {
         width, height, safe, showFilmbar, showControlbar, showAnalysis,
-        controlCross, analysisCross, similarityWidth, toolMaterial,
+        controlCross, analysisCross, similarityWidth,
     } = spec;
     const dividerWidth = t("shell.divider.thickness");
     const fileContent = t("shell.filebar.content.width");
@@ -68,11 +68,11 @@ function wideColumnPanes(spec, t) {
         },
         materials: [
             ...(showFilmbar ? [{ kind: "file", frame: filePane }] : []),
-            ...(toolWidth > 0 && toolMaterial ? [{ kind: "tool", frame: toolRegion }] : []),
+            ...(toolWidth > 0 ? [{ kind: "tool", frame: toolRegion }] : []),
         ],
         dividers: [
             ...(showFilmbar ? [{ kind: "file", frame: fileDivider }] : []),
-            ...(toolWidth > 0 && toolMaterial ? [{ kind: "tool", frame: { x: toolRegion.x - t("shell.divider.thickness"), y: 0, w: t("shell.divider.thickness"), h: height } }] : []),
+            ...(toolWidth > 0 ? [{ kind: "tool", frame: { x: toolRegion.x - t("shell.divider.thickness"), y: 0, w: t("shell.divider.thickness"), h: height } }] : []),
         ],
     };
 }
@@ -80,7 +80,7 @@ function wideColumnPanes(spec, t) {
 function wideRowPanes(spec, t) {
     const {
         width, height, safe, showFilmbar, showControlbar, showAnalysis,
-        controlCross, analysisCross, filterBandHeight, filmBandHeight, toolMaterial,
+        controlCross, analysisCross, filterBandHeight, filmBandHeight,
     } = spec;
     const dividerThickness = t("shell.divider.thickness");
     const top = safe.top;
@@ -126,11 +126,11 @@ function wideRowPanes(spec, t) {
         },
         materials: [
             ...(showFilmbar ? [{ kind: "file", frame: fileMaterial }] : []),
-            ...(toolHeight > 0 && toolMaterial ? [{ kind: "tool", frame: toolRegion }] : []),
+            ...(toolHeight > 0 ? [{ kind: "tool", frame: toolRegion }] : []),
         ],
         dividers: [
             ...(showFilmbar ? [{ kind: "file", frame: fileDivider }] : []),
-            ...(toolHeight > 0 && toolMaterial ? [{ kind: "tool", frame: { x: 0, y: toolRegion.y - dividerThickness, w: width, h: dividerThickness } }] : []),
+            ...(toolHeight > 0 ? [{ kind: "tool", frame: { x: 0, y: toolRegion.y - dividerThickness, w: width, h: dividerThickness } }] : []),
         ],
     };
 }
@@ -213,7 +213,7 @@ function portraitPanes(spec, t) {
 function landscapePanes(spec, t) {
     const {
         width, height, safe, showFilmbar, showControlbar, showAnalysis,
-        sideWidth, controlCross, analysisCross, filterBandHeight, toolMaterial,
+        sideWidth, controlCross, analysisCross, filterBandHeight,
     } = spec;
     const button = t("shell.glass.button.size");
     const margin = t("filter.margin");
@@ -271,18 +271,8 @@ function landscapePanes(spec, t) {
                 ? (mirror ? toolRegion.x + toolRegion.w : toolRegion.x - t("shell.divider.thickness"))
                 : null,
         },
-        materials: [
-            ...(showFilmbar ? [{ kind: "side", frame: sideColumn }] : []),
-            ...(toolWidth > 0 && toolMaterial ? [{ kind: "tool", frame: toolRegion }] : []),
-        ],
-        dividers: toolWidth > 0 && toolMaterial
-            ? [{
-                kind: "tool",
-                frame: mirror
-                    ? { x: toolRegion.x + toolRegion.w, y: 0, w: t("shell.divider.thickness"), h: height }
-                    : { x: toolRegion.x - t("shell.divider.thickness"), y: 0, w: t("shell.divider.thickness"), h: height },
-            }]
-            : [],
+        materials: showFilmbar ? [{ kind: "side", frame: sideColumn }] : [],
+        dividers: [],
         safe: {
             ...safe,
             mirror,

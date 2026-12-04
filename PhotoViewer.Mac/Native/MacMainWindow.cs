@@ -744,7 +744,7 @@ public sealed class MacMainWindow : IDisposable
             _controlScroll.Frame = ToFrame(panes.ControlContent);
             _analysisPane.Frame = ToFrame(panes.Analysis);
             if (analysisVisible) _analysisPane.Arrange(row, analysisMain, joined);
-            bool showsToolBackground = analysisVisible || controlVisible && _controlPane.ExifItemCount > 0;
+            bool showsToolBackground = analysisVisible || controlVisible;
             var toolRegion = panes.ControlBackground;
             _toolBackground.Hidden = !showsToolBackground || toolRegion.Width <= 0 || toolRegion.Height <= 0;
             if (!_toolBackground.Hidden) _toolBackground.Frame = ToFrame(toolRegion);

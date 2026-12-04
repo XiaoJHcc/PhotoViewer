@@ -231,6 +231,33 @@ test("SHELL-12：分析与控制相邻时工具区共用 8 点接缝，交叉轴
     assert.equal(controlOnly.panes.toolRegion.w, 72);
 });
 
+test("SHELL-12：宽形态栏底跟随控制栏，手机横屏栏底跟随分析栏或实际 EXIF", () => {
+    const assertToolMaterial = (result, expected) => {
+        const tool = result.materials.find((entry) => entry.kind === "tool");
+        assert.deepEqual(tool?.frame, expected ? result.panes.toolRegion : undefined);
+        assert.equal(result.dividers.filter((entry) => entry.kind === "tool").length, expected ? 1 : 0);
+    };
+    for (const layoutMode of ["row", "col"]) {
+        const empty = layout({ layoutMode, showExif: false, exifCount: 0, showRating: false, commandCount: 0 });
+        assert.equal(empty.control.groups.length, 0);
+        assertToolMaterial(empty, true);
+        assertToolMaterial(layout({ layoutMode, showControlbar: false }), false);
+        assertToolMaterial(layout({ layoutMode, showControlbar: false, showAnalysis: true }), true);
+    }
+
+    const phone = { layoutMode: "phone", width: 844, height: 390 };
+    const visible = layout(phone);
+    assert.equal(visible.exif.visible, true);
+    assertToolMaterial(visible, true);
+    for (const overrides of [{ showExif: false }, { exifCount: 0 }, { height: 235 }]) {
+        const hidden = layout({ ...phone, ...overrides });
+        assert.equal(hidden.exif.visible, false);
+        assertToolMaterial(hidden, false);
+        assertToolMaterial(layout({ ...phone, ...overrides, showAnalysis: true }), true);
+    }
+    assert.deepEqual(layout({ ...phone, showExif: false }).panes.fitRect, visible.panes.fitRect);
+});
+
 test("ANALYSIS-03：瓦片等边长公式与独立/相邻交叉轴", () => {
     assert.equal(analysisTileSize({ mainSize: 850, tileCount: 6 }, t), 131);
     assert.equal(analysisCrossSize({ mainSize: 850, tileCount: 6 }, t), 151);

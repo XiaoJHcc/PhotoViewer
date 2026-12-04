@@ -57,7 +57,7 @@ internal sealed partial class WindowsMainWindow
                 }
             }
 
-            await CheckBareToolRegionAsync(checks);
+            await CheckToolRegionWithoutExifAsync(checks);
         }
         finally
         {
@@ -71,17 +71,14 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// SHELL-12：只剩评分与命令(无分析栏、无 EXIF 项)时工具区透明、不画分隔线,控件自身保留材质——
-    /// 玻璃控件经裸主图桥接表面取样照片;桥接不可用时由交换链按星级胶囊与圆按钮的外形逐个画圆角亚克力衬底。
-    /// 核对后恢复 EXIF 显示项。
+    /// SHELL-12：分析栏关闭、EXIF 显示项为空时，宽形态行列布局均保留控制栏背景与外分隔线。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
     /// <returns>检查完成后的任务。</returns>
-    private async Task CheckBareToolRegionAsync(List<string> checks)
+    private async Task CheckToolRegionWithoutExifAsync(List<string> checks)
     {
         // 设置集合可能整体换成新实例,按属性名记住原启用项,恢复时对当前集合逐项打开。
         var enabled = _main.Settings.ExifDisplayItems.Where(item => item.IsEnabled).Select(item => item.PropertyName).ToList();
-        _main.Settings.LayoutMode = LayoutMode.Col;
         if (_main.IsAnalysisViewVisible)
         {
             _main.ToggleAnalysisView();
@@ -95,18 +92,17 @@ internal sealed partial class WindowsMainWindow
             }
 
             await WaitForSmokeAsync(() => _controlBar.ExifItemCount == 0, "关闭 EXIF 显示项后控制栏未移除 EXIF 组", 10);
-            await Task.Delay(300);
-            _root.UpdateLayout();
-            await Task.Delay(150);
-            SaveWindowScreenshot("shell-col-bare.png");
-            var summary = CheckShellGeometry();
-            var shapes = _controlBar.GetMaterialShapes(_root);
-            var regions = _photo.BackdropRegions;
-            var acrylicBackings = shapes.Count > 0 && shapes.All(shape => regions.Any(region =>
-                SameRect(region.Bounds, shape.Bounds) && Math.Abs(region.CornerRadius - shape.CornerRadius) < 0.01));
-            RequireSmoke(acrylicBackings || _hasFloatingGlassBackdrop,
-                $"透明工具区没有给控件铺背板: shapes={shapes.Count} floatingBridge={_hasFloatingGlassBackdrop} regions=[{string.Join("; ", regions)}]");
-            checks.Add($"PASS SHELL-12 bare tool region (rating + commands only): transparent, no divider, {shapes.Count} glass backings via {(_hasFloatingGlassBackdrop ? "floating bridge" : "rounded acrylic regions")}; {summary} → screens/shell-col-bare.png");
+            foreach (var mode in new[] { LayoutMode.Row, LayoutMode.Col })
+            {
+                _main.Settings.LayoutMode = mode;
+                await Task.Delay(300);
+                _root.UpdateLayout();
+                await Task.Delay(150);
+                var summary = CheckShellGeometry();
+                var name = $"shell-{(mode == LayoutMode.Row ? "row" : "col")}-no-exif.png";
+                SaveWindowScreenshot(name);
+                checks.Add($"PASS SHELL-12 {mode} without EXIF: control backdrop and divider retained; {summary} → screens/{name}");
+            }
         }
         finally
         {
@@ -145,15 +141,15 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke((row ? insets.Left + insets.Right : insets.Top + insets.Bottom) < 0.5,
             $"适应区在交叉轴上不应有避让: {insets}");
 
-        // SHELL-12：文件栏与(有分析栏或 EXIF 时)工具区由交换链亚克力铺满,工具区只在朝主图一侧画一条分隔线。
+        // SHELL-12：宽形态可见的文件栏与工具区由交换链亚克力铺满，工具区只画朝主图的外边界。
         var regions = _photo.BackdropRegions;
         var fileRect = row ? new Rect(0, 0, width, fileEdge) : new Rect(0, 0, fileEdge, height);
         RequireSmoke(regions.Count > 0 && SameRect(regions[0].Bounds, fileRect) && regions[0].CornerRadius == 0,
             $"文件栏背景区段不符: [{string.Join("; ", regions)}] 期望 {fileRect}");
         var toolRect = new Rect(_toolHitArea.Margin.Left, _toolHitArea.Margin.Top, _toolHitArea.Width, _toolHitArea.Height);
-        bool toolBackground = analysis || _controlBar.ExifItemCount > 0;
+        bool toolBackground = analysis || _main.IsControlViewVisible;
         RequireSmoke(HasBackdropRegion(toolRect) == toolBackground,
-            $"工具区背景出现条件不符: analysis={analysis} exif={_controlBar.ExifItemCount} regions=[{string.Join("; ", regions)}]");
+            $"工具区背景出现条件不符: analysis={analysis} control={_main.IsControlViewVisible} regions=[{string.Join("; ", regions)}]");
         RequireSmoke((_controlDivider.Visibility == Visibility.Visible) == toolBackground,
             "工具区分隔线出现条件与背景不一致");
         if (toolBackground)

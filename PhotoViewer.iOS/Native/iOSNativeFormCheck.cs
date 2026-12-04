@@ -1409,13 +1409,12 @@ internal static class iOSNativeFormCheck
 
     /// <summary>
     /// 宽形态工具区（SHELL-12）：分析栏与控制栏相邻时共用一个连续材质宿主与一条朝主图的外分隔线，
-    /// 内部不画实体线；背景恒等于分析/控制连续并集（隐藏区域占位为零），只在有分析栏或实际 EXIF 时显示。
+    /// 内部不画实体线；背景覆盖可见的分析栏和控制栏。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
-    /// <param name="main">共享主 VM（实际 EXIF 项数决定背景是否铺设）。</param>
     /// <param name="row">是否行布局。</param>
     /// <param name="scope">报告范围名。</param>
-    private static void VerifyWideToolRegion(iOSNativeRootViewController root, MainViewModel main, bool row, string scope)
+    private static void VerifyWideToolRegion(iOSNativeRootViewController root, bool row, string scope)
     {
         var panes = root.Panes;
         var stage = root.Stage.Bounds;
@@ -1425,10 +1424,10 @@ internal static class iOSNativeFormCheck
             throw new InvalidOperationException($"{scope} 分析栏背景/控制栏背景/工具区背景不是同一个宿主");
         bool analysis = !root.AnalysisPane.Hidden;
         bool control = !root.ControlScroll.Hidden;
-        bool shown = analysis || (control && main.ControlVM.EnabledExifItems.Count > 0);
+        bool shown = analysis || control;
         if (tool.Hidden == shown)
             throw new InvalidOperationException(
-                $"{scope} 工具区背景可见性不符：Hidden={tool.Hidden}，分析={analysis}、EXIF 项 {main.ControlVM.EnabledExifItems.Count}");
+                $"{scope} 工具区背景可见性不符：Hidden={tool.Hidden}，分析={analysis}、控制={control}");
         if (!analysis && !control)
         {
             if (panes.ControlBackground.Width > Tolerance && panes.ControlBackground.Height > Tolerance)
@@ -1515,7 +1514,7 @@ internal static class iOSNativeFormCheck
             || Math.Abs((double)actual.Bottom - (double)expected.Bottom) > Tolerance
             || Math.Abs((double)actual.Right - (double)expected.Right) > Tolerance)
             throw new InvalidOperationException($"{scope} 宽形态适应区内边距 {Insets(actual)} ≠ 分区避让 {Insets(expected)}");
-        VerifyWideToolRegion(root, main, row, scope);
+        VerifyWideToolRegion(root, row, scope);
         if (row)
         {
             // 行布局：胶片栏直抵窗口顶边，筛选/更多合体原样叠在主列表右上角；顶端边缘交互不挂在筛选控件上。

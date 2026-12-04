@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Numerics;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -17,7 +15,6 @@ using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using Windows.Foundation;
-using Windows.Graphics;
 using Windows.UI;
 
 namespace PhotoViewer.Windows.Native;
@@ -28,7 +25,7 @@ namespace PhotoViewer.Windows.Native;
 /// 分组内容来自共享设置,壳不维护第二份工具栏配置。
 /// <para>
 /// 控制栏自身不画背景与分隔线:工具区的模糊材质与朝主图的外边界由主窗口承担(SHELL-12),
-/// 只有评分胶囊与命令圆按钮保留各自的原生按钮材质,主窗口按 <see cref="GetMaterialShapes"/> 为它们铺背板。
+/// 评分胶囊与命令圆按钮在统一栏底上保留各自的按钮材质。
 /// </para>
 /// </summary>
 internal sealed class WindowsControlBar : Grid
@@ -72,24 +69,15 @@ internal sealed class WindowsControlBar : Grid
     private bool _isRowLayout = true;
     private bool _joined;
     private bool _restoreScrollPending;
-    private bool _materialShapesPending;
     private bool _detached;
     private double _savedHorizontalOffset;
     private double _savedVerticalOffset;
     private double _hostAvailableMain;
     private int _lineCount = 1;
     private (int Exif, bool Rating, int Commands) _contentSignature;
-    private List<Rect> _reportedShapes = new();
-    private ICompositionSurface? _floatingBackdropSurface;
-    private RectInt32 _floatingBackdropSourceRect;
-    private double _floatingBackdropScale = 1;
-    private UIElement? _floatingBackdropRoot;
 
     /// <summary>文档尺寸相关结构变化后触发(EXIF 项数、评分显隐或命令数),宿主据此重算控制栏主轴长度。</summary>
     internal event Action? ContentChanged;
-
-    /// <summary>玻璃控件的实际位置变化后(投递,不在布局回调内)触发,主窗口按它重画亚克力背板(SHELL-12)。</summary>
-    internal event Action? MaterialShapesChanged;
 
     /// <summary>
     /// 创建控制栏。
@@ -157,13 +145,7 @@ internal sealed class WindowsControlBar : Grid
             VerticalContentAlignment = VerticalAlignment.Top,
         };
         _scroll.LayoutUpdated += (_, _) => ApplyPendingScroll();
-        _scroll.SizeChanged += (_, _) =>
-        {
-            // 视口变化会改变换行结果与可见玻璃范围，两者都不在布局回调里同步处理。
-            _document.InvalidateMeasure();
-            ScheduleMaterialShapesChanged();
-        };
-        _scroll.ViewChanged += (_, _) => ScheduleMaterialShapesChanged();
+        _scroll.SizeChanged += (_, _) => _document.InvalidateMeasure();
         Children.Add(_scroll);
 
         _main.PropertyChanged += OnMainChanged;
@@ -212,68 +194,6 @@ internal sealed class WindowsControlBar : Grid
     }
 
     /// <summary>
-    /// 设置浮动态玻璃控件的外部背板表面(SHELL-12)：裸主图上的评分胶囊与命令圆按钮直接取样
-    /// 主图桥接表面，玻璃背板与按钮位置严格对齐，平移/缩放时按钮外不会出现错位的桥接矩形。
-    /// 参数同时保存，供之后新建的命令按钮沿用当前背板。
-    /// </summary>
-    /// <param name="surface">外部背板表面；null 表示切回 XAML 背板。</param>
-    /// <param name="sourceRect">表面在交换链后台缓冲中的源矩形(物理像素)。</param>
-    /// <param name="rasterizationScale">栅格化比例(物理像素/DIP)。</param>
-    /// <param name="root">坐标参照根元素；null 表示不启用外部背板。</param>
-    internal void SetFloatingBackdrop(ICompositionSurface? surface, RectInt32 sourceRect,
-        double rasterizationScale, UIElement? root)
-    {
-        _floatingBackdropSurface = surface;
-        _floatingBackdropSourceRect = sourceRect;
-        _floatingBackdropScale = rasterizationScale > 0 ? rasterizationScale : 1;
-        _floatingBackdropRoot = root;
-        ApplyFloatingBackdrop(_ratingChrome);
-        foreach (var button in _commands.Values)
-        {
-            ApplyFloatingBackdrop(button);
-        }
-    }
-
-    /// <summary>
-    /// 把一个玻璃控件接到当前浮动态外部背板上：按控件左上角在根元素中的位置，把表面源矩形
-    /// 映射到控件局部 DIP。控件不可见、尚未布局或没有有效参照时切回默认背板。
-    /// </summary>
-    /// <param name="element">玻璃控件。</param>
-    private void ApplyFloatingBackdrop(FrameworkElement element)
-    {
-        var surface = _floatingBackdropSurface;
-        var root = _floatingBackdropRoot;
-        if (surface is null || root is null || element.XamlRoot is null || root.XamlRoot is null
-            || element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
-        {
-            WindowsControlStyles.SetGlassExternalBackdrop(element, null, Matrix3x2.Identity);
-            return;
-        }
-
-        try
-        {
-            var origin = element.TransformToVisual(root).TransformPoint(new Point(0, 0));
-            double rasterizationScale = _floatingBackdropScale;
-            var sourceRect = _floatingBackdropSourceRect;
-            float invScale = (float)(1.0 / rasterizationScale);
-            float offsetX = (float)(sourceRect.X / rasterizationScale - origin.X);
-            float offsetY = (float)(sourceRect.Y / rasterizationScale - origin.Y);
-            var transform = Matrix3x2.CreateScale(invScale) * Matrix3x2.CreateTranslation(offsetX, offsetY);
-            WindowsControlStyles.SetGlassExternalBackdrop(element, surface, transform);
-        }
-        catch (Exception ex)
-        {
-            // 元素尚未挂进同一棵可视树时不能变换坐标，属预期的布局瞬态，下一次排布会重报。
-            if (ex is not ArgumentException)
-            {
-                NativeStartupLog.Fail("glass external backdrop mapping", ex);
-            }
-
-            WindowsControlStyles.SetGlassExternalBackdrop(element, null, Matrix3x2.Identity);
-        }
-    }
-
-    /// <summary>
     /// 按当前内容求控制栏文档尺寸，供宿主在排布前决定控制栏主轴长度(TOOLBAR-07)。
     /// 纯查询：不改动视图，也不依赖已经排布过的视口。
     /// </summary>
@@ -288,7 +208,7 @@ internal sealed class WindowsControlBar : Grid
         return new Size(document.Width, document.Height);
     }
 
-    /// <summary>当前实际显示的 EXIF 项数(工具区材质出现条件之一，SHELL-12)。</summary>
+    /// <summary>当前实际显示的 EXIF 项数。</summary>
     internal int ExifItemCount => _exifItems.Count;
 
     /// <summary>验收专用：当前换行/换列后的行(列)数。</summary>
@@ -652,70 +572,6 @@ internal sealed class WindowsControlBar : Grid
     private static Size HostSize(ToolbarGroupSize size, bool horizontal)
         => horizontal ? new Size(size.Main, size.Cross) : new Size(size.Cross, size.Main);
 
-    /// <summary>文档完成排布：玻璃位置可能变化，投递一次形状复核(不在布局回调内触发事件)。</summary>
-    private void OnDocumentArranged() => ScheduleMaterialShapesChanged();
-
-    /// <summary>
-    /// 投递一次材质形状复核：排布与滚动都会移动玻璃，只有真的变化才通知宿主重画背板(SHELL-12)。
-    /// </summary>
-    private void ScheduleMaterialShapesChanged()
-    {
-        if (_materialShapesPending)
-        {
-            return;
-        }
-
-        _materialShapesPending = true;
-        UiDispatcher.Post(() =>
-        {
-            _materialShapesPending = false;
-            if (_detached)
-            {
-                return;
-            }
-
-            var shapes = GetMaterialShapes(this);
-            if (SameShapes(shapes, _reportedShapes))
-            {
-                return;
-            }
-
-            _reportedShapes = new List<Rect>(shapes.Count);
-            foreach (var (bounds, _) in shapes)
-            {
-                _reportedShapes.Add(bounds);
-            }
-
-            MaterialShapesChanged?.Invoke();
-        }, UiPriority.Background);
-    }
-
-    /// <summary>形状矩形是否与上次上报一致（同一位置的浮点微差不算变化）。</summary>
-    /// <param name="current">本次形状。</param>
-    /// <param name="previous">上次上报的矩形。</param>
-    /// <returns>没有可见变化时返回 true。</returns>
-    private static bool SameShapes(IReadOnlyList<(Rect Bounds, double CornerRadius)> current,
-        IReadOnlyList<Rect> previous)
-    {
-        if (current.Count != previous.Count)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < current.Count; index++)
-        {
-            var (bounds, _) = current[index];
-            var last = previous[index];
-            if (Math.Abs(bounds.X - last.X) > .5 || Math.Abs(bounds.Y - last.Y) > .5
-                || Math.Abs(bounds.Width - last.Width) > .5 || Math.Abs(bounds.Height - last.Height) > .5)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /// <summary>换向前记住用户滚动位置(TOOLBAR-08)。</summary>
     private void SaveScrollOffset()
     {
@@ -1017,7 +873,6 @@ internal sealed class WindowsControlBar : Grid
             Tag = command,
         };
         WindowsControlStyles.ApplyGlassButton(button);
-        ApplyFloatingBackdrop(button);
         WindowsControlStyles.SetContentEnabled(
             button, _main.CurrentFile != null && IsCommandWritable(command) || command == "Open");
         button.Click += (_, _) => _execute(command);
@@ -1467,7 +1322,6 @@ internal sealed class WindowsControlBar : Grid
                     : new Rect(frame.X + offset, frame.Y, size.Cross, size.Main));
             }
 
-            _owner.OnDocumentArranged();
             return finalSize;
         }
     }

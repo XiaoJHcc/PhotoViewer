@@ -605,8 +605,7 @@ internal static class NativeMainLayoutAcceptance
         if (window.FileBarBackground is not MacMainWindow.MacBarMaterial fileMaterial
             || fileMaterial.Hidden && window.Main.IsThumbnailViewVisible)
             throw new InvalidOperationException($"{scope} 文件栏未使用可见的系统栏位材质宿主");
-        bool showsTool = window.Main.IsAnalysisViewVisible
-            || window.Main.IsControlViewVisible && window.ControlBar.ExifItemCount > 0;
+        bool showsTool = window.Main.IsAnalysisViewVisible || window.Main.IsControlViewVisible;
         if (window.ToolBackground is not MacMainWindow.MacBarMaterial toolMaterial)
             throw new InvalidOperationException($"{scope} 工具区缺少系统栏位材质宿主");
         if ((window.ToolBackground.Hidden == showsTool))
@@ -623,10 +622,7 @@ internal static class NativeMainLayoutAcceptance
                 throw new InvalidOperationException($"{scope} 工具区外边界未落在朝主图一侧：{divider}");
         }
         else if (!window.ToolDivider.Hidden)
-            throw new InvalidOperationException($"{scope} 纯评分/命令时仍画工具区外边界");
-        if (!showsTool && window.Main.IsControlViewVisible
-            && window.ControlBar.GroupKinds.Any(kind => kind is not (ControlBarGroupKind.Rating or ControlBarGroupKind.Command)))
-            throw new InvalidOperationException($"{scope} 无 EXIF 与分析栏时控制栏仍带其他分组：{string.Join(",", window.ControlBar.GroupKinds)}");
+            throw new InvalidOperationException($"{scope} 工具区收起后分隔线仍可见");
         observations.Add($"{scope}: 文件栏材质=窗口内背景模糊+深灰色层, 工具区材质出现={showsTool}");
     }
 

@@ -264,29 +264,27 @@ internal sealed partial class WindowsPhotoView
     /// 准备(或复用)局部玻璃桥接表面:每个矩形各自一块 F16 绘制表面,由外壳的
     /// <c>CompositionSurfaceBrush</c> 拉伸到对应控件位置,让玻璃画刷取到交换链里的真实主图。
     /// 矩形先钳到视口物理范围并跳过空矩形;尺寸与顺序未变时原地复用表面(只更新源矩形),换尺寸才重建。
-    /// 每个结果带调用方请求序号(过滤空矩形后仍保留原序号),外壳据此区分栏底桥接与裸主图悬浮桥接。
-    /// 尚未布局、已失败或已释放时返回空列表(外壳据此回退到交换链内亚克力圆饼)。
+    /// 尚未布局、已失败或已释放时返回空列表，栏底仍由交换链绘制。
     /// </summary>
     /// <param name="compositor">承载玻璃材质的合成器(必须与可视树同一个)。</param>
     /// <param name="physicalRects">需要桥接的局部矩形(物理像素,视口左上为原点)。</param>
     /// <param name="changed">槽位重建或任一复用槽位的源矩形改变时为 true,外壳据此立刻提交一帧。</param>
-    /// <returns>每块桥接表面、其在后台缓冲中的源矩形与请求序号。</returns>
-    internal IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect, int RequestIndex)> PrepareGlassBridgeSurfaces(
+    /// <returns>每块桥接表面和它在后台缓冲中的源矩形。</returns>
+    internal IReadOnlyList<(ICompositionSurface Surface, RectInt32 SourceRect)> PrepareGlassBridgeSurfaces(
         Compositor compositor, IReadOnlyList<RectInt32> physicalRects, out bool changed)
     {
         changed = false;
         if (_disposed || _glassBridgeFailed || compositor is null || physicalRects is null
             || !_laidOut || _pixelWidth == 0 || _pixelHeight == 0)
         {
-            return Array.Empty<(ICompositionSurface, RectInt32, int)>();
+            return Array.Empty<(ICompositionSurface, RectInt32)>();
         }
 
         try
         {
-            var wanted = new List<(RectInt32 Rect, int RequestIndex)>(physicalRects.Count);
-            for (var requestIndex = 0; requestIndex < physicalRects.Count; requestIndex++)
+            var wanted = new List<RectInt32>(physicalRects.Count);
+            foreach (var rect in physicalRects)
             {
-                var rect = physicalRects[requestIndex];
                 int left = Math.Clamp(rect.X, 0, (int)_pixelWidth);
                 int top = Math.Clamp(rect.Y, 0, (int)_pixelHeight);
                 int right = Math.Clamp(rect.X + rect.Width, 0, (int)_pixelWidth);
@@ -296,13 +294,13 @@ internal sealed partial class WindowsPhotoView
                     continue;
                 }
 
-                wanted.Add((new RectInt32(left, top, right - left, bottom - top), requestIndex));
+                wanted.Add(new RectInt32(left, top, right - left, bottom - top));
             }
 
             if (wanted.Count == 0)
             {
                 ReleaseGlassBridgeSurfaces();
-                return Array.Empty<(ICompositionSurface, RectInt32, int)>();
+                return Array.Empty<(ICompositionSurface, RectInt32)>();
             }
 
             EnsureTitleBarGraphicsDevice(compositor);
@@ -310,7 +308,7 @@ internal sealed partial class WindowsPhotoView
             for (var index = 0; !reshape && index < wanted.Count; index++)
             {
                 var slot = _glassBridgeSlots[index];
-                var rect = wanted[index].Rect;
+                var rect = wanted[index];
                 reshape = slot.SourceRect.Width != rect.Width || slot.SourceRect.Height != rect.Height;
             }
 
@@ -322,7 +320,7 @@ internal sealed partial class WindowsPhotoView
                 }
 
                 _glassBridgeSlots.Clear();
-                foreach (var (rect, _) in wanted)
+                foreach (var rect in wanted)
                 {
                     var surface = _titleBarGraphicsDevice!.CreateDrawingSurface2(
                         new SizeInt32(rect.Width, rect.Height), DirectXPixelFormat.B8G8R8A8UIntNormalized,
@@ -348,7 +346,7 @@ internal sealed partial class WindowsPhotoView
             {
                 for (var index = 0; index < wanted.Count; index++)
                 {
-                    var rect = wanted[index].Rect;
+                    var rect = wanted[index];
                     var slot = _glassBridgeSlots[index];
                     if (slot.SourceRect.X != rect.X || slot.SourceRect.Y != rect.Y
                         || slot.SourceRect.Width != rect.Width || slot.SourceRect.Height != rect.Height)
@@ -359,11 +357,10 @@ internal sealed partial class WindowsPhotoView
                 }
             }
 
-            var result = new List<(ICompositionSurface, RectInt32, int)>(_glassBridgeSlots.Count);
-            for (var index = 0; index < _glassBridgeSlots.Count; index++)
+            var result = new List<(ICompositionSurface, RectInt32)>(_glassBridgeSlots.Count);
+            foreach (var slot in _glassBridgeSlots)
             {
-                var slot = _glassBridgeSlots[index];
-                result.Add((slot.Surface, slot.SourceRect, wanted[index].RequestIndex));
+                result.Add((slot.Surface, slot.SourceRect));
             }
 
             return result;
@@ -371,7 +368,7 @@ internal sealed partial class WindowsPhotoView
         catch (Exception ex)
         {
             FailGlassBridge(ex);
-            return Array.Empty<(ICompositionSurface, RectInt32, int)>();
+            return Array.Empty<(ICompositionSurface, RectInt32)>();
         }
     }
 

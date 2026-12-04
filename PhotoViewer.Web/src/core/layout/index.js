@@ -146,7 +146,6 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         controlCross,
         analysisCross: analysis.cross,
         similarityWidth,
-        toolMaterial: showAnalysis || exifWanted,
         filterBandHeight,
         filmBandHeight: form.form === "phone" && phoneOrientation === "portrait"
             ? adaptiveTier === "small"
@@ -245,6 +244,10 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         panes, filter, control, exifCount, exifWanted,
         wideAxis, t,
     });
+    if (form.form === "phone" && phoneOrientation === "landscape" && (showAnalysis || exif.visible)) {
+        materials.push({ kind: "tool", frame: panes.toolRegion });
+        dividers.push({ kind: "tool", frame: { x: panes.toolEdge, y: 0, w: t("shell.divider.thickness"), h: height } });
+    }
 
     const similarityPanel = similarityExpanded && similarity.visible !== false && showFilmbar
         ? (form.mode === "col"

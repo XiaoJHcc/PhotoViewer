@@ -389,8 +389,7 @@ internal static class WindowsGlassHighlightCache
 /// <summary>
 /// 交互玻璃画刷（TOOLBAR-10、SHELL-12 的液态玻璃材质）：官方 Win2D 合成效果链把背板
 /// 先提饱和、再高斯模糊、叠半透明染色，最后用 <c>ArithmeticCompositeEffect</c> 把预乘高光环
-/// 以 <c>Plus</c> 加色叠上去。背板默认取 <c>CompositionBackdropBrush</c>（栏底 XAML 内容），
-/// 浮在裸主图上时改取主图桥接表面（见 <see cref="SetExternalBackdrop"/>），不做折射。
+/// 以 <c>Plus</c> 加色叠上去。背板通过 <c>CompositionBackdropBrush</c> 取样栏底合成内容。
 /// 染色色随悬停/按下/勾选平滑过渡，高光环按控件物理几何缓存复用。
 /// </summary>
 internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
@@ -412,18 +411,6 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     private CompositionEffectBrush? _effectBrush;
     private CompositionBackdropBrush? _backdropBrush;
     private CompositionSurfaceBrush? _highlightBrush;
-
-    /// <summary>外部背板表面（主图桥接）：非空时玻璃的背板改用这块表面，而不是 XAML backdrop。</summary>
-    private ICompositionSurface? _externalBackdropSurface;
-
-    /// <summary>外部背板表面到控件局部 DIP 的映射（见 <see cref="SetExternalBackdrop"/>）。</summary>
-    private Matrix3x2 _externalBackdropTransform = Matrix3x2.Identity;
-
-    /// <summary>外部背板画刷；与效果画刷同生命周期。</summary>
-    private CompositionSurfaceBrush? _externalBackdropBrush;
-
-    /// <summary>当前“Backdrop”源是否已经切成外部背板表面。</summary>
-    private bool _usingExternalBackdrop;
 
     private double _widthDip;
     private double _heightDip;
@@ -538,68 +525,6 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     }
 
     /// <summary>
-    /// 设置外部背板表面（主图桥接）。非空时玻璃的“Backdrop”源切成这块表面，画刷只按
-    /// <paramref name="transform"/> 把它映射回控件局部坐标；空值切回 XAML backdrop。
-    /// 未连接时只记录，连接时按记录值建立初始源；已连接时懒建表面画刷并就地改源。
-    /// </summary>
-    /// <param name="surface">外部背板表面；null 表示切回默认 backdrop。</param>
-    /// <param name="transform">表面像素到控件局部 DIP 的映射。</param>
-    internal void SetExternalBackdrop(ICompositionSurface? surface, Matrix3x2 transform)
-    {
-        _externalBackdropSurface = surface;
-        _externalBackdropTransform = transform;
-        if (_effectBrush is not { } effectBrush)
-        {
-            return;
-        }
-
-        try
-        {
-            if (surface is not null)
-            {
-                _externalBackdropBrush ??= effectBrush.Compositor.CreateSurfaceBrush();
-                var brush = _externalBackdropBrush;
-                brush.Stretch = CompositionStretch.None;
-                brush.HorizontalAlignmentRatio = 0f;
-                brush.VerticalAlignmentRatio = 0f;
-                brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
-                if (!ReferenceEquals(brush.Surface, surface))
-                {
-                    brush.Surface = surface;
-                }
-
-                if (brush.TransformMatrix != transform)
-                {
-                    brush.TransformMatrix = transform;
-                }
-
-                if (!_usingExternalBackdrop)
-                {
-                    effectBrush.SetSourceParameter("Backdrop", brush);
-                    _usingExternalBackdrop = true;
-                }
-            }
-            else
-            {
-                if (_usingExternalBackdrop && _backdropBrush is { } backdrop)
-                {
-                    effectBrush.SetSourceParameter("Backdrop", backdrop);
-                    _usingExternalBackdrop = false;
-                }
-
-                if (_externalBackdropBrush is not null)
-                {
-                    _externalBackdropBrush.Surface = null;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            NativeStartupLog.Fail("glass external backdrop", ex);
-        }
-    }
-
-    /// <summary>
     /// 更新控件几何（DIP）：记录后按物理像素向缓存要高光表面；尚未连接时只记录，
     /// 连接时统一按当前几何取表面。
     /// </summary>
@@ -650,26 +575,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
                 _highlightBrush.Surface = surface;
             }
 
-            if (_externalBackdropSurface is { } externalSurface)
-            {
-                // 主图桥接表面：玻璃直接取样交换链里的真实照片，Backdrop 源指向桥接表面而非 XAML 背板。
-                _externalBackdropBrush ??= compositor.CreateSurfaceBrush();
-                var externalBrush = _externalBackdropBrush;
-                externalBrush.Stretch = CompositionStretch.None;
-                externalBrush.HorizontalAlignmentRatio = 0f;
-                externalBrush.VerticalAlignmentRatio = 0f;
-                externalBrush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
-                externalBrush.Surface = externalSurface;
-                externalBrush.TransformMatrix = _externalBackdropTransform;
-                effectBrush.SetSourceParameter("Backdrop", externalBrush);
-                _usingExternalBackdrop = true;
-            }
-            else
-            {
-                effectBrush.SetSourceParameter("Backdrop", _backdropBrush);
-                _usingExternalBackdrop = false;
-            }
-
+            effectBrush.SetSourceParameter("Backdrop", _backdropBrush);
             effectBrush.SetSourceParameter("Highlight", _highlightBrush);
             effectBrush.Properties.InsertColor("Tint.Color", _tintColor);
             _effectBrush = effectBrush;
@@ -714,10 +620,6 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
         _backdropBrush = null;
         _highlightBrush?.Dispose();
         _highlightBrush = null;
-        _externalBackdropBrush?.Dispose();
-        _externalBackdropBrush = null;
-        // 外部表面与映射保留：重连时按记录值恢复取样源。
-        _usingExternalBackdrop = false;
     }
 
     /// <summary>按当前合成器、模糊半径与饱和度取（或建立）效果工厂；工厂在缓存里跨画刷复用。</summary>

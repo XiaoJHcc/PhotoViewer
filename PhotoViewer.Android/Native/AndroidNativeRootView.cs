@@ -778,7 +778,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             LayoutChild(_analysisPane, _panes.Analysis, density);
             _analysisPane.Arrange(row, availableMain, row ? _insets.Left : _insets.Top);
         }
-        bool showsToolBackground = analysisVisible || (controlVisible && _controlBar.HasExifGroup);
+        bool showsToolBackground = analysisVisible || controlVisible;
         LayoutChild(_controlBackground, showsToolBackground ? _panes.ControlBackground : default, density);
         _controlBackground.Visibility = showsToolBackground ? ViewStates.Visible : ViewStates.Gone;
         // SHELL-12：工具区只有一条朝主图的外边界；分析栏存在时它就是分析栏贴主图的一侧。
@@ -787,7 +787,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             toolDivider = row
                 ? new LayoutRect(0, _panes.Analysis.Y, widthDp, MainScreenLayout.Divider)
                 : new LayoutRect(_panes.Analysis.X, 0, MainScreenLayout.Divider, heightDp);
-        bool dividerVisible = analysisVisible || (controlVisible && showsToolBackground && Has(toolDivider));
+        bool dividerVisible = analysisVisible || (controlVisible && Has(toolDivider));
         LayoutChild(_controlDivider, toolDivider, density);
         _controlDivider.Visibility = dividerVisible ? ViewStates.Visible : ViewStates.Gone;
 

@@ -921,7 +921,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             _analysisPane.ClearDetailHighlight();
             HideDetailHighlight();
         }
-        bool showsToolBackground = analysisVisible || controlVisible && _controlBar.ExifGroup is { ShownItemCount: > 0 };
+        bool showsToolBackground = analysisVisible || controlVisible;
         ApplyBarBackground(_toolBackground, showsToolBackground ? _panes.ControlBackground : default);
         _fileBar.Frame = ToFrame(_panes.FileBar);
         _fileBar.Hidden = !filmVisible;
