@@ -1,4 +1,14 @@
-# 二进制文件 — 禁止 git 进行换行符转换或文本 diff
+# 默认：自动识别文本与二进制；文本统一使用 LF 入库与检出
+* text=auto eol=lf
+
+# Windows 传统批处理脚本保留 CRLF（cmd.exe 对纯 LF 存在解析问题）
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+
+# 跨平台脚本显式声明 LF
+*.sh            text eol=lf
+
+# 二进制文件 — 禁止 Git 进行换行符转换或文本 diff
 *.so            binary
 *.a             binary
 *.dylib         binary
@@ -12,10 +22,9 @@
 *.heic          binary
 *.heif          binary
 *.arw           binary
+*.ARW           binary
 *.ttf           binary
 *.woff2         binary
 *.icns          binary
 *.ico           binary
-
-# 跨平台脚本：统一 LF 入库，避免 Windows 检出后 bash 直接不可执行
-*.sh            text eol=lf
+*.onnx          binary
