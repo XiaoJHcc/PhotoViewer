@@ -413,9 +413,6 @@ internal static class WindowsLayout
     /// <summary>当前项描边(清晰蓝)。</summary>
     public static readonly Color CurrentBorder = Token(DesignTokens.ColorFilmCardCurrentBorder);
 
-    /// <summary>主图已缓存描边(淡蓝)。</summary>
-    public static readonly Color CachedBorder = Token(DesignTokens.ColorFilmCardCachedBorder);
-
     /// <summary>抖动徽标底色(橙)。</summary>
     public static readonly Color ShakeBadgeBackground = Token(DesignTokens.ColorFilmShakeBadge);
 

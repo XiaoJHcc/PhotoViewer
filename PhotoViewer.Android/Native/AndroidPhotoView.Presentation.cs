@@ -179,7 +179,8 @@ internal sealed partial class AndroidPhotoView
         long budget = MemoryGovernor.BudgetBytes;
         return new AndroidPhotoRenderer
         {
-            RecentTextureByteLimit = budget > 0 ? Math.Clamp(budget / 12, 16L << 20, 384L << 20) : 64L << 20,
+            // 7 份最近窗口按预算 1/10 封顶 384MB（下限 16MB）；预算未知时按 64MB 起。
+            RecentTextureByteLimit = budget > 0 ? Math.Clamp(budget / 10, 16L << 20, 384L << 20) : 64L << 20,
         };
     }
 }

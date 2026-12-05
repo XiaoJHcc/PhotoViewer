@@ -181,9 +181,11 @@ internal static partial class AndroidNativeChecks
         await WaitAsync(() => photo.SurfaceReadyForChecks, "主图 EGL 表面就绪", 20000);
         var renderer = PhotoRendererForChecks(photo);
         const int size = 256;
+        // 最近纹理窗口 7 份：窗口填满后的下一次退场才转出空纹理，因此同一尺寸连续上传 9 张才进入复用阶段。
+        const int warmup = 9;
         bool surfaceP3 = photo.SurfaceIsP3;
-        var images = new DecodedImage?[6];
-        var entries = new AndroidUploadStats.Entry?[6];
+        var images = new DecodedImage?[warmup + 3];
+        var entries = new AndroidUploadStats.Entry?[warmup + 3];
         int generation = int.MinValue + 320;
         try
         {
@@ -191,38 +193,45 @@ internal static partial class AndroidNativeChecks
             photo.RecreateSurfaceForChecks(surfaceP3);
             renderer = PhotoRendererForChecks(photo);
 
-            bool spareBeforeFourth = false;
+            bool spareBeforeEviction = false;
             AndroidUploadStats.Reset();
-            for (int index = 0; index < 4; index++)
+            for (int index = 0; index < warmup; index++)
             {
-                if (index == 3) spareBeforeFourth = renderer.HasSpareTextureForChecks;
+                if (index == warmup - 1) spareBeforeEviction = renderer.HasSpareTextureForChecks;
                 images[index] = CreateSolidColorImage(size, size, index);
                 photo.SetImageForChecks(images[index], ++generation);
                 entries[index] = AndroidUploadStats.LatestForChecks;
             }
-            bool freshFirstFour = entries[0] is { ReusedTexture: false, CacheHit: false }
-                && entries[1] is { ReusedTexture: false, CacheHit: false }
-                && entries[2] is { ReusedTexture: false, CacheHit: false }
-                && entries[3] is { ReusedTexture: false, CacheHit: false };
-            Check("上传复用 前四次同尺寸均新建纹理", freshFirstFour && !spareBeforeFourth
-                && renderer.HasSpareTextureForChecks && renderer.RecentTextureCountForChecks == 2,
-                $"spareBeforeFourth={spareBeforeFourth} spare={renderer.HasSpareTextureForChecks}"
-                + $" recent={renderer.RecentTextureCountForChecks} 第四张={DescribeUpload(entries[3])}");
+            bool freshWarmup = true;
+            for (int index = 0; index < warmup; index++)
+                freshWarmup &= entries[index] is { ReusedTexture: false, CacheHit: false };
+            Check("上传复用 窗口填满前连续同尺寸均新建纹理",
+                freshWarmup && !spareBeforeEviction && renderer.HasSpareTextureForChecks
+                && renderer.RecentTextureCountForChecks == 7,
+                $"spareBeforeEviction={spareBeforeEviction} spare={renderer.HasSpareTextureForChecks}"
+                + $" recent={renderer.RecentTextureCountForChecks} 最末张={DescribeUpload(entries[warmup - 1])}");
 
-            images[4] = CreateSolidColorImage(320, 240, 4);
-            photo.SetImageForChecks(images[4], ++generation);
-            entries[4] = AndroidUploadStats.LatestForChecks;
+            images[warmup] = CreateSolidColorImage(size, size, warmup);
+            photo.SetImageForChecks(images[warmup], ++generation);
+            entries[warmup] = AndroidUploadStats.LatestForChecks;
+            Check("上传复用 淘汰退场后同尺寸取到空纹理",
+                entries[warmup] is { ReusedTexture: true, CacheHit: false, CreateMs: 0 },
+                DescribeUpload(entries[warmup]));
+
+            images[warmup + 1] = CreateSolidColorImage(320, 240, warmup + 1);
+            photo.SetImageForChecks(images[warmup + 1], ++generation);
+            entries[warmup + 1] = AndroidUploadStats.LatestForChecks;
             Check("上传复用 尺寸变化不命中空纹理",
-                entries[4] is { ReusedTexture: false, CacheHit: false } && renderer.HasSpareTextureForChecks,
-                DescribeUpload(entries[4]));
+                entries[warmup + 1] is { ReusedTexture: false, CacheHit: false } && renderer.HasSpareTextureForChecks,
+                DescribeUpload(entries[warmup + 1]));
 
-            images[5] = CreateSolidColorImage(size, size, 5);
-            photo.SetImageForChecks(images[5], ++generation);
-            entries[5] = AndroidUploadStats.LatestForChecks;
-            var pixels = renderer.CheckTexturePixelsForChecks(images[5]!);
-            Check("上传复用 第五张同尺寸取到空纹理",
-                entries[5] is { ReusedTexture: true, CacheHit: false, Converted: false, CreateMs: 0 },
-                DescribeUpload(entries[5]));
+            images[warmup + 2] = CreateSolidColorImage(size, size, warmup + 2);
+            photo.SetImageForChecks(images[warmup + 2], ++generation);
+            entries[warmup + 2] = AndroidUploadStats.LatestForChecks;
+            var pixels = renderer.CheckTexturePixelsForChecks(images[warmup + 2]!);
+            Check("上传复用 尺寸回切后同尺寸再取到空纹理",
+                entries[warmup + 2] is { ReusedTexture: true, CacheHit: false, Converted: false, CreateMs: 0 },
+                DescribeUpload(entries[warmup + 2]));
             Check("上传复用 复用纹理装载新一帧像素",
                 pixels.Matches && renderer.TextureWidth == size && renderer.TextureHeight == size,
                 $"{pixels.Details} texture={renderer.TextureWidth}x{renderer.TextureHeight}");

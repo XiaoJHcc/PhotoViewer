@@ -231,7 +231,6 @@ class MainApp {
         this._textFocus = false;
         // FILTER-04：全目录星级默认已就绪；检查与演示可切换未就绪态。
         this._ratingsReady = true;
-        this._cached = new Set();
         this._listeners = new Map();
         this._pendingRegions = new Set();
         this._flushScheduled = false;
@@ -953,7 +952,6 @@ class MainApp {
         this._settings = normalizeSettings({ ...this._settings, ...nextPatch }, this._settings);
         const fileProjectionChanged = !sameFileProjection(previousSettings, this._settings);
         this._photoSession.setCacheLimit(this._settings.cacheCount);
-        this._syncCached();
         const previousMode = this._layout ? this._layout.layoutMode : null;
         // FILTER-09 / SETTINGS-06：格式与同名合并重算列表，不重置排序与星级筛选。
         this._fileList.setFormatOptions({
@@ -1464,7 +1462,6 @@ class MainApp {
             toolbar: this._buildToolbar(),
             menuOpen: this._menuOpen,
             dropdownOpen: this._dropdownOpen,
-            cached: new Set(this._cached),
         };
         return this._state;
     }
@@ -1544,8 +1541,6 @@ class MainApp {
             this._analysis.setDisplaySurfaceReady(Boolean(snapshot.surface));
             regions.add("analysis");
         }
-        // FILM-05：缓存细边只表示全分辨率已缓存，口径取会话里同一份展示产物缓存。
-        if (this._syncCached()) regions.add("list");
         if (regions.size > 0) this._invalidate([...regions]);
     }
 
@@ -1590,13 +1585,6 @@ class MainApp {
             }
         }
         this._invalidate(regions);
-    }
-
-    _syncCached() {
-        const next = new Set(this._photoSession.cachedFullIds());
-        const changed = next.size !== this._cached.size || [...next].some((id) => !this._cached.has(id));
-        this._cached = next;
-        return changed;
     }
 
     _invalidate(regions) {

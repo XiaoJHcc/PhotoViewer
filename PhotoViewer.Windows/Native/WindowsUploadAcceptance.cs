@@ -78,7 +78,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_photo.TextureMemoryForChecks.Staging == 0, "后台上传完成后仍记在途 staging");
             checks.Add("PASS upload submission: async waits for target generation Present; old frame retained; superseded generation not signalled; staging accounted; GPU pixels exact");
 
-            WindowsNativeApplication.InitializeMemoryBudget(new UploadPressureBudget(provider.GetBudgetBytes()));
+            WindowsNativeApplication.InitializeMemoryBudget(new UploadPressureBudget(provider.GetBudgetBytes(), 18));
             await Task.Delay(80);
             RequireSmoke(MemoryGovernor.CurrentLevel == PressureLevel.Caution, "压力替身未进入 Caution");
             _photo.SetImage(first, -103);
@@ -86,10 +86,15 @@ internal sealed partial class WindowsMainWindow
             _photo.SetImage(second, -104);
             await WaitForUploadAsync("持续压力下第二帧提交");
             _photo.SetImage(small, -105);
-            var trimmed = _photo.TextureMemoryForChecks;
-            RequireSmoke(trimmed.Recent == 0 && trimmed.Spare == 0 && trimmed.Staging == 0,
-                "持续 Caution 切图后非当前纹理重新回填");
-            checks.Add("PASS sustained Caution: repeated synchronous/asynchronous switches retain no recent or spare textures");
+            var caution = _photo.TextureMemoryForChecks;
+            RequireSmoke(caution.Recent > 0 && caution.Staging == 0,
+                "Caution 切图后最近窗口纹理未保留");
+            checks.Add("PASS sustained Caution: repeated synchronous/asynchronous switches retain the recent window");
+
+            WindowsNativeApplication.InitializeMemoryBudget(new UploadPressureBudget(provider.GetBudgetBytes(), 10));
+            await WaitForSmokeAsync(() => _photo.TextureMemoryForChecks is { Recent: 0, Spare: 0 },
+                "Warning 压力下最近窗口纹理未清空");
+            checks.Add("PASS Warning: recent window and spare texture are cleared");
         }
         finally
         {
@@ -121,10 +126,10 @@ internal sealed partial class WindowsMainWindow
             ImageColorSpace.LinearSrgb, width, height);
     }
 
-    private sealed class UploadPressureBudget(long budget) : IMemoryBudgetProvider
+    private sealed class UploadPressureBudget(long budget, int availablePercent) : IMemoryBudgetProvider
     {
         public long GetBudgetBytes() => budget;
-        public long GetAvailableBytes() => budget * 3 / 10;
-        public long GetFootprintBytes() => budget * 7 / 10;
+        public long GetAvailableBytes() => budget * availablePercent / 100;
+        public long GetFootprintBytes() => budget * (100 - availablePercent) / 100;
     }
 }

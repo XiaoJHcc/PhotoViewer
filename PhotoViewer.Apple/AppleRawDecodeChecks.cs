@@ -6,7 +6,7 @@ using PhotoViewer.Core.Storage;
 namespace PhotoViewer.Apple;
 
 /// <summary>
-/// 验收专用（测试钩子）：iOS RAW 单路准入与提前窗口选择规则。
+/// 验收专用（测试钩子）：Apple RAW 单路准入、提前窗口选择规则与顶替预览声明。
 /// 只驱动准入闸与纯规划函数，用合成路径代替素材：不读用户照片、不创建 RAW 解码。
 /// </summary>
 public static class AppleRawDecodeChecks
@@ -26,8 +26,8 @@ public static class AppleRawDecodeChecks
     {
         var lines = new List<string>
         {
-            "PhotoViewer iOS RAW 单路准入验收",
-            "gate=single-slot order=foreground>alongside>background recheck=16ms ticket=promotable",
+            "PhotoViewer Apple RAW 单路准入验收",
+            "platforms=macos+ios gate=single-slot order=foreground>alongside>background recheck=16ms ticket=promotable",
         };
         int passed = 0, failed = 0;
 
@@ -252,14 +252,13 @@ public static class AppleRawDecodeChecks
             return Task.CompletedTask;
         }).ConfigureAwait(false);
 
-        await CheckAsync("尺寸档：Full 需求的方向预取不解无用代理", (_, _) =>
+        await CheckAsync("顶替预览：只按扩展名认 RAW", (_, _) =>
         {
-            Assert(!BitmapPrefetcher.ShouldPrefetchFull(3580, false, 1, true), "适应态邻居应只取代理");
-            Assert(BitmapPrefetcher.ShouldPrefetchFull(3580, true, 1, false), "Full 需求的反方向近邻未取 Full");
-            Assert(BitmapPrefetcher.ShouldPrefetchFull(3580, true, 2, true), "方向 +2 仍取代理，会触发重复解码");
-            Assert(BitmapPrefetcher.ShouldPrefetchFull(3580, true, 4, true), "提前 RAW 仍取代理，会触发重复开发");
-            Assert(!BitmapPrefetcher.ShouldPrefetchFull(3580, true, 4, false), "普通远邻不应扩大为 Full");
-            Assert(BitmapPrefetcher.ShouldPrefetchFull(0, false, 4, false), "无代理目标时旧 Full 口径被改变");
+            var decoder = new ApplePresentationDecoder();
+            Assert(decoder.HasQuickPreview(Files("a.arw")[0].File), "RAW 未声明可提供顶替预览");
+            Assert(decoder.HasQuickPreview(Files("a.cr3")[0].File), "CR3 未声明可提供顶替预览");
+            Assert(!decoder.HasQuickPreview(Files("a.jpg")[0].File), "JPEG 误报可提供顶替预览");
+            Assert(!decoder.HasQuickPreview(Files("a.heic")[0].File), "HEIF 误报可提供顶替预览");
             return Task.CompletedTask;
         }).ConfigureAwait(false);
 

@@ -6,7 +6,7 @@
 
 - **P0 准入豁免**：`TryAcquire` 对 P0 放行但记账；非 P0 预算不足直接拒绝、不排队，额度检查与预留用 CAS 原子提交；Warning 拒 P2/P3、Critical 拒一切非 P0。
 - **租约归零归还**：在途许可解码后按实际字节复核，`Dispose` 归还至零；本方法从不等待，背压只在取图入口做。
-- **30s 恢复观察期**：回到 Normal 后经 `RecoveryHold` 渐进恢复预取，打断告警→回填循环。
+- **5s 恢复观察期**：仅从 Warning/Critical 恢复回 Normal 时经 `RecoveryHold` 暂停预取，打断告警→回填循环；短暂 Caution 退回 Normal 不进入观察期。
 
 | 文件 | 职责 |
 |---|---|
@@ -17,4 +17,4 @@
 | [SystemMemoryInfo.cs](SystemMemoryInfo.cs) | 系统物理内存读数 `(TotalBytes, AvailableBytes)`；`Unknown = (0, -1)`，设置页把未知显式显示为「未知」。 |
 | [DefaultMemoryBudgetProvider.cs](DefaultMemoryBudgetProvider.cs) | 工具/测试兜底预算源：CLR 可见总量 × 50% 减托管占用；只覆盖托管堆，不用于产品壳。 |
 | [PerfTrace.cs](PerfTrace.cs) | 解码计时环形缓冲（200 样本）：`BitmapLoader` P0 命中/miss 埋点，快照携带 miss p50/mean。 |
-| [PressureLevel.cs](PressureLevel.cs) | `Normal`/`Caution`/`Warning`/`Critical` 四级；阈值默认 40/25/15%（可用占预算比），公开静态属性可调。 |
+| [PressureLevel.cs](PressureLevel.cs) | `Normal`/`Caution`/`Warning`/`Critical` 四级；进入阈值 20/12/6%、退出 +5%（可用占预算比），公开静态属性可调。 |

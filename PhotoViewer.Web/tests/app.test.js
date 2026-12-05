@@ -530,17 +530,15 @@ test("INPUT-01/02/05/10：快捷键派发、菜单抑制、按住重复与无照
     assert.equal(empty.state.toolbar.rating.enabled, false);
 });
 
-test("IMAGE-03/FILM-05：分析栏可见触发 Full 升级并记入主图缓存", async () => {
+test("IMAGE-03/FILM-05：分析栏可见触发 Full 升级", async () => {
     const { app, clock } = harness();
     app.openFolder("f1", { target: "f1/A001.JPG" });
     await settle(clock, 3);
     assert.equal(app.state.session.tier, "proxy");
-    assert.equal(app.state.cached.has("f1/A001.JPG"), false);
 
     app.toggleAnalysis();
     await settle(clock, 3);
     assert.equal(app.state.session.tier, "full");
-    assert.equal(app.state.cached.has("f1/A001.JPG"), true);
     assert.ok(app.state.analysis.tiles.length >= 6);
 });
 

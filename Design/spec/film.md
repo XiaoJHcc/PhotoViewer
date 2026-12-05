@@ -76,7 +76,6 @@
 | 元素 | 规则 |
 |---|---|
 | 当前项 | 卡片外框高亮（`color.film.card.currentBorder`，#0A84FF，四端同值），身份取"当前照片"，不取"鼠标所在" |
-| 主图已缓存 | 照片区内一圈淡色细边（`color.film.card.cachedBorder`），只表示主图全分辨率已缓存，与当前项独立；必须四边完整可见，压在缩略图之上 |
 | 文件名 | 显示同名合并后的代表名（格式见 FILTER-02）；`film.card.name.fontSize` 半粗、`color.film.card.name`；尾部截断。完整名在桌面用悬停提示查看，触屏由卡片长按打开的星级弹窗条目给出（RATING-04） |
 | 第二行（仅大档） | 拍摄时间 `MM-dd HH:mm`（照片当地时间）：取共享照片日期，EXIF 缺失时回退文件时间；`film.card.secondLine.fontSize` 粗体、`color.film.card.name`；完整时间 `yyyy-MM-dd HH:mm:ss zzz` 可查看；相似面板中改为相似度（见 SIM）；小档不显示拍摄时间 |
 | 评分（大档） | 0–5 星，字号 `film.card.star.fontSize`，点亮为金色实心 `rating.starFilled`、未点亮为灰色描边 `rating.star`（`color.star.*`），有独立清零叉（`rating.clear`，字形 `film.card.clearGlyph.size`，`color.star.clear`）；星级显示取代表文件内嵌 Rating，点星改该卡片所属组的全部实际来源（RATING-01/03）。组级星级冲突时 0 号位置改为红色警示三角（`rating.warning`、`color.star.conflict`），点三角只打开星级弹窗（RATING-04）、不写值。已拒绝（-1）不点亮任何星 |

@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using Windows.Graphics;
 
@@ -35,7 +34,6 @@ internal sealed partial class WindowsMainWindow
             "压测物理视口");
         if (args.Contains("--pv-stress-full"))
         {
-            BitmapLoader.PrefetchFullWanted = true;
             _session.UpdateViewport((int)_photo.PhysicalViewport.Width, (int)_photo.PhysicalViewport.Height, true);
         }
         _stressHeartbeatAt = System.Diagnostics.Stopwatch.GetTimestamp();

@@ -54,7 +54,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         """;
 
-    private const int RecentTextureCapacity = 2;
+    /// <summary>最近纹理槽数：覆盖当前 + ±3 浏览窗口，窗口内回切直接复用已有纹理。</summary>
+    private const int RecentTextureCapacity = 7;
     private const long SpareTextureByteLimit = 32L * 1024 * 1024;
     private const int MipChainNumerator = 4;
     private const int MipChainDenominator = 3;
@@ -237,7 +238,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     }
 
     /// <summary>
-    /// 上传/切换纹理：当前帧与最近两张按 <see cref="DecodedImage"/> 实例身份缓存（只持弱引用，不延长像素租约）。
+    /// 上传/切换纹理：当前帧与最近窗口（7 份）按 <see cref="DecodedImage"/> 实例身份缓存（只持弱引用，不延长像素租约）。
     /// 同一实例直接复用已有纹理、不重传；新建纹理优先复用同尺寸的空纹理，避免驱动在 <c>glGenTextures</c> 分配时停顿。
     /// </summary>
     /// <param name="image">展示图像（所有权在调用方，上传在调用期间同步完成）。</param>
@@ -259,6 +260,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
     }
 
+    /// <summary>最近纹理字节上限（当前帧另计）；超出时按最久未用淘汰。</summary>
     internal long RecentTextureByteLimit { get; set; } = 384L << 20;
 
     private void SubmitLocked(DecodedImage? image, DecodedImage? prepared, long submitStart)

@@ -79,7 +79,6 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _thumbnail.Layer!.CornerRadius = (nfloat)DesignTokens.FilmThumbCornerRadius;
         _thumbnail.Layer.MasksToBounds = true;
         _thumbnail.Layer.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmThumbnailWell).CGColor;
-        _thumbnail.Layer.BorderWidth = 1;
         // FILM-05：占位字形取 film.card.placeholderGlyph.fontSize（与 Windows/Android 同值），并按字形自身
         // 尺寸居中落在 80 方形照片区——等比缩放不拉伸变形，照片区与卡片外框都不变。
         var placeholder = MacSymbols.Get("photo", DesignTokens.FilmCardPlaceholderGlyphFontSize);
@@ -169,7 +168,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private void OnFileChanged(object? sender, PropertyChangedEventArgs args)
         => PhotoViewer.Core.Platform.UiDispatcher.Post(() => { if (ReferenceEquals(sender, _file)) Refresh(); });
 
-    /// <summary>更新当前/缓存描边、文字、评级和已有抖动结果，不触发任何推理。</summary>
+    /// <summary>更新当前描边、文字、评级和已有抖动结果，不触发任何推理。</summary>
     private void Refresh()
     {
         if (_file == null) return;
@@ -183,8 +182,6 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _surface.Layer!.BorderColor = (_selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent)
             ? NSColor.SystemBlue.CGColor : NSColor.Clear.CGColor;
         IsHighlighted = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
-        _thumbnail.Layer!.BorderColor = _file.IsInCache
-            ? MacDesignColors.Argb(DesignTokens.ColorFilmCardCachedBorder).CGColor : NSColor.Clear.CGColor;
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;
         _progress.Hidden = !loading;

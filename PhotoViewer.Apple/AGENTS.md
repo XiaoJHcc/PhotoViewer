@@ -9,9 +9,9 @@
 
 | 文件 | 职责 |
 |---|---|
-| [ApplePresentationDecoder.cs](ApplePresentationDecoder.cs) | 主图解码：RAW 走 `CIRawFilter`、其余 ImageIO；F16 线性代理与 8 位 P3 Full 双出口，失败回退 ImageIO。 |
+| [ApplePresentationDecoder.cs](ApplePresentationDecoder.cs) | 主图解码：RAW 走 `CIRawFilter`、其余 ImageIO；F16 线性代理与 8 位 P3 Full 双出口，失败回退 ImageIO；RAW 内嵌预览顶替与 macOS/iOS 单路准入。 |
 | [AppleBitmapConversion.cs](AppleBitmapConversion.cs) | 8 位 P3 行带绘制：8 行邻域、整图单次 pin、每 worker 独立 CGContext 与自动释放池。 |
-| [MetalPhotoRenderer.cs](MetalPhotoRenderer.cs) | Metal 渲染核心：RGBA16F 绘制、八方向 UV、mipmap、导航读回与纹理字节记账。 |
+| [MetalPhotoRenderer.cs](MetalPhotoRenderer.cs) | Metal 渲染核心：RGBA16F 绘制、八方向 UV、mipmap、导航读回、7 份最近纹理与空纹理复用、纹理字节记账。 |
 
 ## 平台设施
 
@@ -32,8 +32,8 @@
 | [AppleDecodeOptimizationProbe.cs](AppleDecodeOptimizationProbe.cs) | 解码优化探针：ImageIO/Core Image/RAW 路径对照与 iOS 行带候选。 |
 | [AppleHeifThumbnailChecks.cs](AppleHeifThumbnailChecks.cs) | HEIF 小图取源对照：120/400/560 档尺寸、朝向、色差与不足回退。 |
 | [ApplePerfProbe.cs](ApplePerfProbe.cs) | 性能探针：分段计时、RAW 管线分解、代理解码并发与 SetTexture 上传。 |
-| [AppleRawDecodeChecks.cs](AppleRawDecodeChecks.cs) | RAW 调度验收：单路准入、取消、前台优先、票面提升与幂等释放。 |
-| [AppleTextureCacheChecks.cs](AppleTextureCacheChecks.cs) | Metal 缓存验收：真实上传/读回、LRU 与字节上限、失败保帧、并发修剪。 |
+| [AppleRawDecodeChecks.cs](AppleRawDecodeChecks.cs) | RAW 调度验收：单路准入、取消、前台优先、票面提升、幂等释放与顶替预览声明。 |
+| [AppleTextureCacheChecks.cs](AppleTextureCacheChecks.cs) | Metal 缓存验收：真实上传/读回、LRU 与空纹理复用、字节上限、失败保帧、并发修剪。 |
 | [EnhancementAcceptance.cs](EnhancementAcceptance.cs) | 增强验收工具：确定性低对比 JPEG、带 EXIF 方向码 JPEG 与导航帧四角签名。 |
 
 ## 本模块硬约束
@@ -41,7 +41,7 @@
 - 本目录只用 Foundation / CoreGraphics / CoreAnimation / ImageIO / Metal 与共享 `PhotoViewer` 类型；AppKit/UIKit 类型留在各 head。
 - Metal 绘制目标恒为 RGBA16F：F16 线性 scRGB 用 `RGBA16Float`，8 位 P3 用 `RGBA8Unorm_sRGB`，P3→扩展线性 sRGB 只取 `P3ToExtendedLinearSrgb`。
 - `SetTexture` 先完成新纹理分配、上传与 mipmap，全部成功后才置换；任一步失败保留旧纹理并释放半成品。
-- 非当前纹理按展示产物弱引用最多保留两份，合计 ≤ `min(256MiB, 预算/16)` 且计入 `TextureBytes`；Caution 或恢复观察期不保留。
+- 非当前纹理按展示产物弱引用最多保留七份（覆盖当前 + ±3 窗口），合计 ≤ `min(桌面 768MiB / iOS 384MiB, 桌面 预算/6 / iOS 预算/10)` 且计入 `TextureBytes`；Caution 仍保留，Warning 及以上与恢复观察期清空。淘汰的同尺寸纹理至多两份留作空纹理复用。
 - 键盘只认物理键位：macOS 用 `NSEvent.KeyCode`，iOS 用 HID usage；数字键盘 `+`/`−` 映射到 `OemPlus`/`OemMinus`。
 - `CIFormat` 是托管枚举，传给 `RenderToBitmap` 前必须取 `CIFormat.Rgbah.GetConstant()`。
 - 内存 ABI 以 xnu `vm_statistics64` / `HOST_VM_INFO64` 为准，读取后按返回计数校验；`mach_host_self()` 的 send right 用后归还。

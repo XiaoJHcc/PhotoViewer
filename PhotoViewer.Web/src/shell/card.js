@@ -41,7 +41,6 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const placeholder = icon("common.photoPlaceholder", "pv-card-placeholder");
     const loading = el("div", { class: "pv-card-loading", "aria-hidden": "true" });
     loading.hidden = true;
-    const cached = el("div", { class: "pv-card-cached" });
     const badge = el("div", { class: "pv-card-badge" }, "抖");
     const smallWarning = icon("rating.warning", "pv-card-small-warning");
     const smallStar = icon("rating.starFilled", "pv-card-small-star");
@@ -60,7 +59,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     second.append(dateText, bar);
     dateText.hidden = similarity;
     bar.hidden = !similarity;
-    well.append(canvas, placeholder, loading, cached);
+    well.append(canvas, placeholder, loading);
     surface.append(well, name);
     if (small) surface.append(smallBadge, shakeDot);
     else surface.append(badge, second);
@@ -121,7 +120,6 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     place(surface, frames.surface);
     place(well, frames.image);
     place(canvas, { x: 0, y: 0, w: frames.image.w, h: frames.image.h });
-    place(cached, { x: 0, y: 0, w: frames.image.w, h: frames.image.h });
     if (small) {
         place(smallBadge, frames.badge);
         place(shakeDot, frames.shake);
@@ -135,7 +133,6 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     let currentCard = null;
     let lastRating = null;
     let lastConflict = null;
-    let lastCached = null;
     let lastShake = null;
     let lastCurrent = null;
     let lastShowRating = null;
@@ -334,7 +331,6 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
         const isCurrent = Boolean(identity)
             && (identity === photo.id || card.companions.some((companion) => companion.id === identity));
         const showRating = state.toolbar?.rating?.visible !== false;
-        const cachedOn = Boolean(state.cached?.has(photo.id));
         const shakeOn = photo.shake === true;
         const taken = takenOf(photo);
 
@@ -411,10 +407,6 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
             if (button.tabIndex !== tabIndex) button.tabIndex = tabIndex;
         }
 
-        if (cachedOn !== lastCached) {
-            cached.hidden = !cachedOn;
-            lastCached = cachedOn;
-        }
         if (shakeOn !== lastShake) {
             if (small) shakeDot.hidden = !shakeOn;
             else badge.hidden = !shakeOn;

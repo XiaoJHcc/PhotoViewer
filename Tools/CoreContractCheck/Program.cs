@@ -43,8 +43,9 @@ internal static class Program
         try
         {
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
-            PrefetchPlanningChecks.Run(checks, root);
-            PrefetchLifecycleChecks.Run(checks);
+            PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            PrefetchLifecycleChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            StressFlipDriverChecks.Run(checks);
             StorageItemIdChecks.Run(checks, root);
             StorageIdentityRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             LocalFileRefChecks.Run(checks, root);

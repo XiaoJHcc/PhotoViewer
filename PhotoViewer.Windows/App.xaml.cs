@@ -225,6 +225,7 @@ public partial class App : Application
                 }
                 await _window.PrepareStressAsync(LaunchArgs);
                 WindowsUploadStats.Reset();
+                StressFlipDriver.TextureHitCountProvider = static () => WindowsUploadStats.HitCount;
                 HeifDecodeStats.Reset();
                 StressFlipDriver.LogDirectory = WindowsNativeApplication.IsolatedOutputDirectory;
                 // 汇总行补三项进程级指标:后台预取并发、第二轮 GC 次数增量(长尾归因)、私有内存与峰值工作集。

@@ -35,7 +35,7 @@ macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=stand
 | [Native/MacControlBar.cs](Native/MacControlBar.cs) | EXIF、评分与命令三个原生分组及滚动宿主，测量取共享 `ToolbarFlowLayout`。 |
 | [Native/MacRatingSourcesPopover.cs](Native/MacRatingSourcesPopover.cs) | RATING-04 来源浮窗：`NSPopover` + 共享布局/VM，每窗口复用唯一实例。 |
 | [Native/MacFilmstripView.cs](Native/MacFilmstripView.cs) | 单行/单列 `NSCollectionView` 布局、可中断缓出滚动与滚轮接管。 |
-| [Native/MacThumbnailItem.cs](Native/MacThumbnailItem.cs) | 虚拟化卡片：照片区、选中/缓存描边、评级与 0 号冲突槽位。 |
+| [Native/MacThumbnailItem.cs](Native/MacThumbnailItem.cs) | 虚拟化卡片：照片区、选中描边、评级与 0 号冲突槽位。 |
 | [Native/MacSimilarityPanel.cs](Native/MacSimilarityPanel.cs) | 相似聚类面板：复用卡片与单轴列表，含相似度第二行、空态与停靠区宽度。 |
 | [Native/MacStatusToast.cs](Native/MacStatusToast.cs) | STATE-03 非模态结果提示条，按令牌停留后自动消失且不参与命中。 |
 | [Native/MacFolderUnavailableBar.cs](Native/MacFolderUnavailableBar.cs) | STATE-05 文件夹不可用持续状态与原生「重新打开…」按钮。 |

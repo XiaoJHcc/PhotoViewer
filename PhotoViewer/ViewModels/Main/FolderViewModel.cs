@@ -877,7 +877,6 @@ public class FolderViewModel : ReactiveObject, IDisposable
             BitmapLoader.ClearThumbnailClass();
         }
 
-        foreach (var file in files) file.UpdateCacheStatus();
         session.MarkCommitted();
         AllFilesChanged?.Invoke();
 

@@ -355,11 +355,12 @@ public static class iOSNativeShell
         SubscribePersistence(main);
 
         // 压测参数（devicectl/simctl 注入 --pv-stress 系）；相对路径按沙盒 Documents 解析。
-        // 激活期间禁止自动锁屏，避免压测中途被系统挂起；纹理字节采样只在这条路径注入，
+        // 激活期间禁止自动锁屏，避免压测中途被系统挂起；纹理字节与命中计数采样只在这条路径注入，
         // 普通运行不额外读渲染器状态。
         if (StressFlipDriver.TryParseArgs(NSProcessInfo.ProcessInfo.Arguments, ResolveDocumentsPath))
         {
             StressFlipDriver.TextureBytesProvider = static () => _rootViewController?.Photo.TextureBytes ?? 0;
+            StressFlipDriver.TextureHitCountProvider = static () => _rootViewController?.Photo.TextureHitCount ?? 0;
             StressFlipDriver.ExtraSummary = static () => FormattableString.Invariant(
                 $"viewport={_rootViewController?.Photo.Bounds.Width}x{_rootViewController?.Photo.Bounds.Height} backing={_rootViewController?.Photo.TraitCollection.DisplayScale} proxyTarget={BitmapLoader.ProxyTargetLongEdge}");
             UIApplication.SharedApplication.IdleTimerDisabled = true;

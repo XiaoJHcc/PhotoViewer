@@ -13,13 +13,13 @@
 | [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按长边与编码产出，另提供已旋转 sRGB8 缩略子采样。 |
 | [IPresentationEncodingPolicy.cs](IPresentationEncodingPolicy.cs) | 按尺寸档与压力协商展示编码；平台注入，Core 不判平台。 |
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
-| [IDisplayLoadSignal.cs](IDisplayLoadSignal.cs) | 上屏完成信号：代理/编码快照、订阅句柄与完成阶段。 |
+| [IDisplayLoadSignal.cs](IDisplayLoadSignal.cs) | 上屏完成信号：代理/编码/同步缓存命中快照、订阅句柄与完成阶段。 |
 | [DecodedImage.cs](DecodedImage.cs) | 平台中立像素载体：编码、色彩、源尺寸、方向、ICC 与引用租约。 |
 | [ImageBufferPool.cs](ImageBufferPool.cs) | 分档像素池：租用/归还、空闲上限、压力拒收、定向释放与后台 GC。 |
 | [ImageSizeClass.cs](ImageSizeClass.cs) | Thumb / Proxy / Full 尺寸档，统一缓存键的一维。 |
 | [DecodeSizeHint.cs](DecodeSizeHint.cs) | Full 或 ProxyTo(maxLongEdge) 尺寸档提示。 |
 | [DecodeContext.cs](DecodeContext.cs) | AsyncLocal 解码票面：优先级与 Alongside 只升不降。 |
-| [DecodeScheduler.cs](DecodeScheduler.cs) | P0–P3 统一调度：去重/提优先级、P0 让位、沿 P0 并行独立通道。 |
+| [DecodeScheduler.cs](DecodeScheduler.cs) | P0–P3 统一调度：去重/提优先级、P0 让位、沿 P0 并行独立通道、按轮次剪枝排队项。 |
 | [SkiaImageCodec.cs](SkiaImageCodec.cs) | 唯一像素原语：解码、代理缩放、方向、裁剪、保存；保留源色域与元数据。 |
 | [ImageOrientationMapping.cs](ImageOrientationMapping.cs) | 容器方向码→显示旋转/镜像，及显示点→容器点的唯一映射。 |
 | [ImageOrientationInfo.cs](ImageOrientationInfo.cs) | 统一 HEIF 旋转与 EXIF 方向的显示几何及传感器原始尺寸。 |
@@ -27,7 +27,7 @@
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比直方图 + 保色度重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图；分区并行统计、F16 查表、支持取消。 |
 | [BitmapLoader.cs](BitmapLoader.cs) | 统一 LRU + 分级解码：准入、在途去重、跨档复用、排名淘汰、分析取图。 |
-| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居预取与当前图 Full 预热：latest-wins、沿 P0 并行、应用活跃闸。 |
+| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖与应用活跃闸。 |
 | [PhotoLoadSession.cs](PhotoLoadSession.cs) | 展示会话：代际闸、代理↔Full 单调升级、顶替预览、增强与状态出口。 |
 | [AnalysisImageLease.cs](AnalysisImageLease.cs) | 分析图租约：sRGB8 产物与工作集许可一次归还，推理期计入 root。 |
 | [BatchAnalysisContext.cs](BatchAnalysisContext.cs) | 批量分析意图：内存 CAS 准入、共享 CPU 调度器、取消代际与 root 背压。 |
@@ -55,6 +55,7 @@
 - **F16 纯数值**：F16 缩放走面积平均/Mitchell、方向走整数置换，不经 Skia 画布；8 位仍走 canvas。
 - **准入与代际**：一切解码先经 `MemoryGovernor.TryAcquire`（P0 豁免但记账），结果仅在代际仍当前时上屏。
 - **跨档不降保真**：跨档命中只借原实例与租约；F16 可满足 8 位请求，8 位不得满足 F16 请求。
+- **预取只解代理**：邻居只预载代理，当前图也不预热 Full；Full 只在放大超出代理能力或分析栏可见时按需解码。
 - **预取不挤重要条目**：P2/P3 只淘汰排名更差的条目；已开跑的沿 P0 并行项不随轮次取消。
 - **压测驱动器位置**：`StressFlipDriver.cs` 在 `PhotoViewer/` 工程根，经 `IDisplayLoadSignal` 计时；本目录只提供契约。
 

@@ -12,6 +12,9 @@ public interface IDisplayLoadSignal
     /// <summary>当前上屏图是否代理档。</summary>
     bool CurrentIsProxy { get; }
 
+    /// <summary>最近一次切图是否同步命中内存缓存（零黑屏直接替换）。</summary>
+    bool CurrentWasCacheHit => false;
+
     string CompletionStage => "pixels-ready";
 
     /// <summary>当前上屏产物的像素编码（无图时为 null）；压测据此把编码协商结果写进逐张记录。</summary>

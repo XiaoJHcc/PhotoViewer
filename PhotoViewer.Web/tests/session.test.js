@@ -248,7 +248,6 @@ test("STATE-01：展示产物缓存按缓存上限淘汰，超出的照片回到
     assert.equal(h.session.snapshot().tier, "none");
     assert.equal(h.decodeCalls.length, 3);
     assert.equal(h.decodeCalls[2].photo.id, a.id);
-    assert.deepEqual(h.session.cachedFullIds(), [], "只有代理产物不应标记为已缓存全分辨率");
 
     h.clock.advance(400);
     assert.equal(h.session.snapshot().loadingHint, true, "淘汰后未按黑屏加载显示提示");

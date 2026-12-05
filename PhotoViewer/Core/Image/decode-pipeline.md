@@ -33,7 +33,8 @@
 - `IsSourceResolution` 同时比较长短边，两维都不小于源尺寸才算；单维不足仍按代理重解。
 - `PresentationFidelity`：`RgbaF16` 为 2，`Rgba8` 为 1；其他编码调用即抛出，调用方不得自行猜通道布局的保真度。
 - 代理档并发入库用 `Supersedes`：新产物长边更大，或长边相同而保真度更高才替换；否则保留已有条目并释放新产物，避免压力波动导致来回解码。
-- 代理档写入用 `TryUpdate`/`TryAdd` 原子循环；未占优时归还新产物的租约并返回已有条目，已有条目的缓存租约不被覆盖丢失。Full 档同键在途去重后直接写入，条目始终代表该键最近一次全分辨率解码。
+- 代理档写入用 `TryUpdate`/`TryAdd` 原子循环；未占优时归还新产物的租约并返回已有条目，已有条目的缓存租约不被覆盖丢失。Full 档写入同样走原子循环：同键并发收尾时替换旧条目并 `Release` 旧缓存租约，不把旧像素泄漏在缓存之外。
+- `HasReusableProxy(filePath, requiredLongEdge, requiredEncoding?)` 只按代理复用规则查 Proxy 与 Full 档，不刷新 `LastAccessTime`、不获取租约，供预取跳过判断使用。
 
 跨档规则（双向）：
 
@@ -48,17 +49,18 @@
 - 合并进来的更高优先级请求就地提升该解码的票面（只升不降）；P0 翻到后台已开跑的预取时，解码在原任务内按 P0 排队。
 - 原请求取消而当前调用仍有效时重发，不把取消当作解码失败；P0 并入被准入拒绝的低优先级任务时，豁免并自行重发一次。
 - 一切解码先 `MemoryGovernor.TryAcquire(estimate, priority)`：P0 豁免但记账；非 P0 预算不足直接拒绝，不排队。解码完成用 `ByteCount` 复核，实际超出估算时按差额处理。
+- 准入估算按本次目标档实际协商的 `PixelEncoding` 计算每像素字节：代理按 3:2 常规画幅 `targetLongEdge × max(1, targetLongEdge × 2/3) × bpp`（解码完成后 `SetActual` 精确校正），Full 按源像素 × 本次编码；`EstimateDecodedSizeAsync` 接受编码参数，避免 F16 代理被按 8 位 Full 口径低估。
 - 代理解码失败时 P0 回退 Full 以保证正确性；Full 与代理都失败才向会话报错。
 
 容量与淘汰：
 
-- `EffectiveCacheCapacityBytes = max(256 MB, min(用户上限, 预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用))`；非缓存占用 = `max(0, footprint − 主分区缓存)`，含缩略图分区与池空闲字节。每轮 Governor 探测后重算。
+- `EffectiveCacheCapacityBytes = max(256 MB, min(用户上限, 预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用))`；默认 Caution 进入阈值 20% 时系数为 75%。非缓存占用 = `max(0, footprint − 主分区缓存)`，含缩略图分区与池空闲字节。每轮 Governor 探测后重算。
 - `AutomaticCacheLimit` 为 true 时忽略用户内存/数量上限，主分区张数按 400；预算或 footprint 未知时退回用户上限。
-- `EnsureCapacityAsync` 在 `主分区缓存 + 在途预留 > 有效上限` 时先 `ReleaseIdle`，再按淘汰序修剪；超大需求收到 80% 安全水位，避免边界反复淘汰。
+- `EnsureCapacityAsync` 在 `主分区缓存 + 在途预留 > 有效上限` 时先 `ReleaseIdle`，再按淘汰序修剪；超大需求收到 80% 安全水位，避免边界反复淘汰。P0 当前图在腾完可淘汰条目后直接放行——并发后台预载的在途预留可能仍顶过上限，但主图加载不得因此失败；非 P0 仍要求落在上限内。
 - P0/P1 可淘汰任意非当前条目；P2/P3 只淘汰排名比目标差或未入排名的条目，腾不出即跳过，不解码也不刷错误。
 - 淘汰序：未入排名的 LRU 在前 → 排名从最不重要到最重要（排名值降序）→ 同排名先 Full 后 Proxy；排名 0（当前图）与 1（上一张）在同排名内保持 LRU，排名 0 永不因容量淘汰。
 - 缩略图分区独立按张数/字节上限修剪，不参与主分区容量账；文件夹切换可整批 `ClearThumbnailClass`。
-- 压力矩阵：Caution 缩略图只留排名内；Warning 主分区留排名 0–2、缩略图只留排名内；Critical 全库只留排名 0；无排名时退回“只留最近访问的一张 Full”。
+- 压力矩阵：Caution 只淘汰未入排名的主分区与缩略图条目（完整保留 ±3 窗口与排名内项）；Warning 主分区保留排名 ≤3（当前/上一张/方向 ±1），缩略图只留排名内；Critical 全库只留排名 0；无排名时退回“只留最近访问的一张 Full”。
 
 批量分析取图：
 
@@ -73,14 +75,14 @@
 
 - 同一 `StorageId`、屏上有图且无错误时只更新文件引用，不换代、不重解；刷新重建的 `ImageFile` 因此不会重置视口。
 - 其余情况递增 `Generation`、取消并更换本代际 CTS、清空错误与 Full 失败态，再按当前 `needsFull` 与代理目标计算所需档位。
-- 同步 `TryAcquireCached` 命中：`Replace` 一次，`Image` 不经过 null，不显示加载提示，旧图留屏到新图上屏。
-- 未命中：立即 `Replace(null)` 进入黑屏加载，先发真解码，再在平台实现 `IQuickPreviewDecoder` 且格式可顶替时发顶替预览，最后按 `StatusLoadingDelay` 延迟暴露 `IsLoadingVisible`。
+- 同步 `TryAcquireCached` 命中：`Replace` 一次，`Image` 不经过 null，不显示加载提示，旧图留屏到新图上屏；`IDisplayLoadSignal.CurrentWasCacheHit` 置 true。
+- 未命中：`CurrentWasCacheHit` 置 false，立即 `Replace(null)` 进入黑屏加载，先发真解码，再在平台实现 `IQuickPreviewDecoder` 且格式可顶替时发顶替预览，最后按 `StatusLoadingDelay` 延迟暴露 `IsLoadingVisible`；`file == null` 同样置 false。
 - `Generation` 只在存储身份变化时递增；代理↔Full 热替换、同一身份的引用刷新都不变，宿主据此区分切图与热替换。
 
 视口与升级：
 
 - `UpdateViewport(widthPixels, heightPixels, needsFull)` 在任一维 <1 时直接忽略，避免把代理目标钳成 1 像素。
-- 代理目标 = `ceil(max(width, height) × 2)`，同时写入 `BitmapLoader.ProxyTargetLongEdge` 与 `PrefetchFullWanted`。
+- 代理目标 = `ceil(max(width, height) × DesignTokens.ImageProxyOverscan)`（1.5×），写入 `BitmapLoader.ProxyTargetLongEdge`；首次从 ≤0 变为 >0 时触发 `ProxyTargetReady`，预取据此补排一轮。
 - 首次真解码在途时不受理视口变化发起的升级/换代理；首次代理上屏后若 `needsFull` 仍成立，补一次 Full。
 - 同代际内代理覆盖单调增长：较小代理不得覆盖更大代理或 Full；顶替预览不参与该比较，真产物永远替换顶替图。
 - Full 失败且屏上已有代理时只写 `FullError` 并保留代理；仅当屏上无图时写 `Error`。重试只在 `needsFull` 上升沿或代理目标增长时发生。
@@ -107,24 +109,28 @@
 
 ## 4. 调度通道与预取
 
-`DecodeScheduler` 是静态类，四个优先级：P0 当前照片、P1 可见缩略图、P2 预取、P3 杂项。
+`DecodeScheduler` 是静态类，四个优先级：P0 当前照片、P1 可见缩略图、P2 代理预取、P3 杂项。
 
 - P0 不进 worker 队列：同键已在途则忽略，否则立即 `Task.Run` 并递增 `P0InFlightCount`；主图路径可用 `TrackP0()` 包裹一段在途区间。
-- P1–P3 进同一队列，按键去重；新请求替换队列项的 `Work`（latest-wins，避免沿用已取消轮次的令牌）并只提升优先级；同优先级按提交序号 FIFO。
+- P1–P3 进同一队列，按键去重；新请求替换队列项的 `Work`（latest-wins，避免沿用已取消轮次的令牌）并只提升优先级；同优先级按提交序号 FIFO。P1 数值小于 P2，worker 在 `P0InFlight == 0` 时纯事件驱动出队，自动先消费 P1 缩略图再执行 P2 预取，不在槽内空睡阻塞。
 - 后台 worker 并发度取 `MaxBackgroundParallelism`；P0 在途时暂停取新工作，已在跑的不打断。并发度下调时超额 worker 自行退出。
+- `PruneQueued(shouldRemove, minPriority = P2_Prefetch)` 在锁内移除满足条件且优先级数值不小于 `minPriority` 的未开跑排队项（同时从在途键集合移除），预取翻页时据此清掉已滑出新窗口的旧预取项；在途项与 P1 不受影响。
 - `Submit(..., runAlongsideP0: true)` 的项不进 worker 队列，由独立通道立即开跑，并发上限 `MaxAlongsideParallelism`（默认 2），按优先级与序号取项；这样不会被同池的缩略图或远邻预取挡在队尾。
 - 每个工作项执行时把自身优先级与 Alongside 写进 `DecodeContext`，其内部发起的平台解码因此按同一票面排队。
 - 票面只升不降：`Promote` 取更小优先级并把 Alongside 置位；`CreateTicket` 不继承 P0，但继承外层 Alongside（P0 自身除外）。
 
 `BitmapPrefetcher`：
 
-- 邻居按翻页方向排序：方向上距离 d 计 d，反方向计 2d；`PrefetchAroundCurrent` 每轮取消上一轮 CTS，已入队但未开跑的工作因令牌取消而退出。
-- 每张邻居作为 P2 工作项提交；`ShouldPrefetchFull = proxyTarget <= 0 || (fullNeighbors && (distance == 1 || alongside))`，适应态只取代理。
+- **只预载代理**：邻居与当前图都不解 Full；Full 只在放大超出代理能力或分析栏可见时由展示会话按需解码。
+- 视口守卫：`BitmapLoader.ProxyTargetLongEdge <= 0` 时直接跳过本轮；首次有效 `UpdateViewport` 触发 `ProxyTargetReady`，为存活实例补排一轮。
+- **P0 优先**：`PrefetchAroundCurrent` 把规划与提交投递到 UI 队列，等同帧 `CurrentFile` 的同步订阅者（主窗口 `SetFile`）跑完并启动 P0 后才提交预取，沿 P0 并行项不会反超主图。
+- 邻居排序：方向 +1、+2 → 反方向 −1 → 方向 +3 → 反方向 −2、−3 → 其余按“方向距离 d 计 d、反方向 d 计 2d”加权铺满。新一轮开始时 `DecodeScheduler.PruneQueued` 清掉不在本轮目标集合中的旧预取排队项（`#thumb` 缩略图项归缩略图通道，不参与剪枝）；已开跑的项不在队列中，不受影响，若恰好翻到它则由 P0 经 `DecodeTicket.Promote` 提权合并。
+- 每张邻居作为 P2 工作项，入口用无副作用的 `BitmapLoader.HasReusableProxy` 判断已可复用即跳过（不刷 LRU、不取租约），未命中才按代理目标解码。
 - 方向上的 +1/+2 邻居以 `runAlongsideP0` 提交；RAW 的并行名额默认只保留 +1 一张，避免多路 RAW 渲染互相拖慢。`RawAlongsideLookahead` 默认 2；扩大窗口时（iOS 启动期设为 4）仍只让窗口内最近一张 RAW 获得并行资格，且受该方向预载份数限制。
 - 沿 P0 并行的项一旦开跑就链应用令牌与文件夹令牌，不链轮次令牌，因此切图不取消在途解码；应用停止仍取消。
-- 应用活跃闸是静态状态：`SetApplicationActive(false)` 取消当前代际令牌并拒绝新投递；回前台换新代际，让弱引用登记的存活实例重排邻居与当前图预热。后台状态不写内存压力、不进入恢复观察期。
-- 压力响应：Caution 起取消在途轮次；Warning 起后台并发降 1；回 Normal 并过 `RecoveryHold` 后才恢复。
-- 当前图 Full 预热：切图后停留 ≥600 ms、`PrefetchFullWanted` 为 false、分析栏不可见、压力 Normal 且不在观察期时，以 P2 解当前图 Full 入缓存，不上屏。P0 仍在途时先让位，主图解完再重新计满 600 ms；当前图没有代理产物时不额外重解。
+- 应用活跃闸是静态状态：`SetApplicationActive(false)` 取消当前代际令牌并拒绝新投递；回前台换新代际，让弱引用登记的存活实例重排邻居。后台状态不写内存压力、不进入恢复观察期。
+- 压力响应：Caution 不收轮次、不停预载，只把窗口收窄到 ±3 核心窗口；Warning/Critical 取消在途轮次、工作项入口跳过，Warning 起后台并发降 1；从高压回 Normal 后等 `RecoveryHold + 50ms` 再重排，避开观察期右边界。
+- `PrefetchVisibleCenter` 入口先按 `Task.Delay(clamp(VisibleCenterDelayMs, 0, 2000))` 防抖，下一次滚动触发的取消会中断等待；随后只排可见区中心附近的代理。
 - 分析栏可见时，邻居解码完成后顺带算指纹与派生数据并写入 `AnalysisResultCache`，让前后切图成为纯 UI 交换。
 
 ## 5. 色彩/几何重采样与雾天增强

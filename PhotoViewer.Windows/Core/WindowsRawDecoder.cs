@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using DirectN;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using WicNet;
@@ -261,7 +263,7 @@ internal static class WindowsRawDecoder
         try
         {
             // 一次读元数据同时拿到内嵌 JPEG 与相机声明的有效成像区，避免把 38 MB 的 RAW 解析两遍。
-            var (jpeg, exifCrop) = ReadEmbeddedJpeg(path);
+            var (jpeg, exifCrop, _) = ReadEmbeddedJpeg(path);
 
             // 尺寸期望先取 EXIF DefaultCropSize（不依赖 RAW 解码器在位），再退回 WIC 帧尺寸。
             var candidate = exifCrop ?? TryGetSize(path);
@@ -429,18 +431,50 @@ internal static class WindowsRawDecoder
     };
 
     /// <summary>
-    /// 一次读完兜底所需的两项信息：相机声明的有效成像区（DefaultCropSize，0xC620）与文件里最大的那段内嵌 JPEG。
-    /// 内嵌 JPEG 由相机整幅写出（Sony 为 IFD2 的 JpgFromRaw），偏移/长度取 TIFF 的 JPEGInterchangeFormat/-Length。
+    /// 低开销读取相机写入的整幅内嵌 JPEG，供 STATE-01 顶替预览：不解 RAW 像素，只解析元数据与一段 JPEG。
+    /// 主图几何取相机声明的有效成像区（DefaultCropSize，0xC620），缺失时退回 WIC 帧尺寸；方向取同一文件的 EXIF。
     /// </summary>
     /// <param name="path">RAW 文件路径。</param>
-    /// <returns>JPEG 字节（找不到为 null）与有效成像区尺寸（无标签为 null）。</returns>
-    private static (byte[]? Jpeg, (int Width, int Height)? CropSize) ReadEmbeddedJpeg(string path)
+    /// <returns>内嵌 JPEG 字节、主图全分辨率尺寸与待应用方向；无内嵌 JPEG 或几何不可得时为 null。</returns>
+    internal static (byte[] Jpeg, int Width, int Height, int Orientation)? ReadEmbeddedPreview(string path)
+    {
+        try
+        {
+            var (jpeg, cropSize, orientation) = ReadEmbeddedJpeg(path);
+            if (jpeg == null) return null;
+
+            var geometry = cropSize ?? TryGetSize(path);
+            if (geometry is not { } size || size.Width <= 0 || size.Height <= 0) return null;
+            return (jpeg, size.Width, size.Height, orientation ?? 1);
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[WindowsRawDecoder] 内嵌预览读取失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 一次读完兜底与顶替预览所需的信息：相机声明的有效成像区（DefaultCropSize，0xC620）、EXIF 方向
+    /// 与文件里最大的那段内嵌 JPEG。内嵌 JPEG 由相机整幅写出（Sony 为 IFD2 的 JpgFromRaw），
+    /// 偏移/长度取 TIFF 的 JPEGInterchangeFormat/-Length。
+    /// </summary>
+    /// <param name="path">RAW 文件路径。</param>
+    /// <returns>JPEG 字节（找不到为 null）、有效成像区尺寸（无标签为 null）与方向（缺失为 null）。</returns>
+    private static (byte[]? Jpeg, (int Width, int Height)? CropSize, int? Orientation) ReadEmbeddedJpeg(string path)
     {
         var candidates = new List<(long Offset, long Length)>();
         (int Width, int Height)? cropSize = null;
+        int? orientation = null;
 
         foreach (var directory in MetadataExtractor.ImageMetadataReader.ReadMetadata(path))
         {
+            if (orientation == null && directory.TryGetInt32(ExifDirectoryBase.TagOrientation, out int declared)
+                && declared is >= 1 and <= 8)
+            {
+                orientation = declared;
+            }
+
             long offset = -1, length = -1;
             foreach (var tag in directory.Tags)
             {
@@ -464,19 +498,21 @@ internal static class WindowsRawDecoder
             if (offset > 0 && length > 0) candidates.Add((offset, length));
         }
 
-        if (candidates.Count == 0) return (null, cropSize);
+        if (candidates.Count == 0) return (null, cropSize, orientation);
 
         // 同一文件里通常还有 1:1 小预览与 IFD1 缩略图，取最长的那段即相机的整幅 JPEG。
         var best = candidates.OrderByDescending(c => c.Length).First();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (best.Offset + best.Length > stream.Length) return (null, cropSize);
+        if (best.Offset + best.Length > stream.Length) return (null, cropSize, orientation);
 
         stream.Position = best.Offset;
         var buffer = new byte[best.Length];
         stream.ReadExactly(buffer);
 
         // JPEG SOI 校验：偏移来自不可信元数据，读到的不是 JPEG 就放弃。
-        return buffer.Length > 2 && buffer[0] == 0xFF && buffer[1] == 0xD8 ? (buffer, cropSize) : (null, cropSize);
+        return buffer.Length > 2 && buffer[0] == 0xFF && buffer[1] == 0xD8
+            ? (buffer, cropSize, orientation)
+            : (null, cropSize, orientation);
     }
 
     /// <summary>读取标签的原始整数值（优先结构化取值，退回描述文本的前导整数）。</summary>

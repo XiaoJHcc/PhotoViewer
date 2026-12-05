@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -14,14 +15,15 @@ namespace PhotoViewer.Core.Image;
 
 /// <summary>
 /// 位图后台预取协调器:
-/// 1. 当前图前后预取(前 Forward / 后 Backward)
+/// 1. 当前图前后邻居的代理预取(前 Forward / 后 Backward)
 /// 2. 滚动停止后中心附近预取
 /// 3. latest-wins:新请求取消旧任务后重新排队,不再整体丢弃
-/// 4. 应用活跃闸:宿主上报"应用进入后台"后不再投递也不执行任何后台预取,回前台重新计划邻居与当前图 Full 预热
+/// 4. 应用活跃闸:宿主上报"应用进入后台"后不再投递也不执行任何后台预取,回前台重新计划邻居
 ///
-/// 每张邻居位图的"预留内存 + 解码 + 分析栏预热"作为 P2 工作项投递给 <see cref="DecodeScheduler"/>,
+/// 每张邻居代理的"准入 + 解码 + 分析栏预热"作为 P2 工作项投递给 <see cref="DecodeScheduler"/>,
 /// 并发度与 P0 让位由调度器统一负责(本类构造时把 Settings.NativePreloadParallelism 同步给调度器)。
-/// 预取邻居位图后,若分析栏可见,顺手为该邻居预热 <see cref="AnalysisResultCache"/>(读 DB + 派生层现算)。
+/// 预取只解代理:Full 仅在放大超出代理能力或分析栏可见时由展示会话按需解码。
+/// 预取邻居后,若分析栏可见,顺手为该邻居预热 <see cref="AnalysisResultCache"/>(读 DB + 派生层现算)。
 /// PCA SVD 是切图卡顿的主因 — 邻居预热后切图变成纯 UI 线程 swap。
 /// </summary>
 public class BitmapPrefetcher
@@ -32,7 +34,6 @@ public class BitmapPrefetcher
 
     private CancellationTokenSource? _currentAroundCts;
     private CancellationTokenSource? _currentVisibleCenterCts;
-    private CancellationTokenSource? _fullWarmCts;
     private int _normalParallelism = 2; // 设置值镜像;Warning 起被 Governor 指令覆盖为 1
 
     // ── 应用活跃状态 ────────────────────────────────────────────────────────────
@@ -42,13 +43,11 @@ public class BitmapPrefetcher
     private static readonly List<WeakReference<BitmapPrefetcher>> LiveInstances = new();
     private static CancellationTokenSource _applicationLifetime = new();
     private static bool _applicationActive = true;
+    private static bool _proxyTargetReadyHooked;
     private static int _backgroundPauseCount;
     private static int _foregroundResumeCount;
     private static int _foregroundReplanCount;
     private static int _suspendedScheduleCount;
-
-    /// <summary>当前图停留多久后预热 Full（放大/开分析栏时直接命中）。</summary>
-    private const int FullWarmupDelayMs = 600;
 
     /// <summary>
     /// 翻页方向上以「可沿 P0 并行」通道预取的邻图张数：比 P0 更早/同时开跑，
@@ -79,7 +78,7 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 当前活跃代际的取消令牌。一切后台预取工作（轮次、工作项、当前图 Full 预热）都必须链接它：
+    /// 当前活跃代际的取消令牌。一切后台预取工作（轮次、工作项）都必须链接它：
     /// 应用停止时一次性取消尚未开跑与在途的后台工作；恢复后换新代际，旧令牌保持已取消，迟到的旧轮次不会复活。
     /// 沿 P0 并行的项平常切图不取消，但同样链接它——应用停止仍然取消。
     /// </summary>
@@ -100,7 +99,7 @@ public class BitmapPrefetcher
         get { lock (ApplicationGate) return _foregroundResumeCount; }
     }
 
-    /// <summary>累计回前台时重新计划的实例次数（每个存活预取器重排邻居与当前图 Full 预热算一次），验收观察用。</summary>
+    /// <summary>累计回前台时重新计划的实例次数（每个存活预取器重排一次邻居预取算一次），验收观察用。</summary>
     public static int ForegroundReplanCount
     {
         get { lock (ApplicationGate) return _foregroundReplanCount; }
@@ -123,8 +122,17 @@ public class BitmapPrefetcher
         _list = list;
         _settings = main.Settings;
 
-        // 应用活跃闸只按弱引用登记:回前台时按存活实例重新计划,不给实例增加静态订阅
-        lock (ApplicationGate) LiveInstances.Add(new WeakReference<BitmapPrefetcher>(this));
+        // 应用活跃闸只按弱引用登记:回前台时按存活实例重新计划,不给实例增加静态订阅。
+        // 代理目标首次就绪同理:静态回调只遍历弱引用存活实例,补排一次邻居预取。
+        lock (ApplicationGate)
+        {
+            LiveInstances.Add(new WeakReference<BitmapPrefetcher>(this));
+            if (!_proxyTargetReadyHooked)
+            {
+                _proxyTargetReadyHooked = true;
+                BitmapLoader.ProxyTargetReady += OnProxyTargetReady;
+            }
+        }
 
         // 调度器静态化后拿不到 settings 实例,这里一次性挂钩同步并发度上限
         _normalParallelism = Math.Max(1, _settings.NativePreloadParallelism);
@@ -138,21 +146,15 @@ public class BitmapPrefetcher
                     DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
             });
 
-        // 压力响应:Caution 起停预取(取消在途轮次);Normal 且过恢复观察期后渐进恢复
+        // 压力响应:Caution 收窄预取窗口;Warning/Critical 取消在途轮次;Normal 且过恢复观察期后恢复
         MemoryGovernor.LevelChanged += OnMemoryPressureChanged;
-
-        // 当前图停留够久且适应态/分析栏不可见时,后台预热当前图 Full:放大或开分析栏时直接命中
-        _main.PropertyChanged += (_, changed) =>
-        {
-            if (changed.PropertyName == nameof(MainViewModel.CurrentFile)) ScheduleCurrentFullWarmup();
-        };
     }
 
     /// <summary>
     /// 上报应用活跃状态（宿主 Activity 的 OnStart/OnStop 或等价生命周期）。幂等：状态未变化时返回 false 且无副作用。
     /// false 取消一切后台预取工作并拒绝新的投递——走的是预取自己的活跃闸，<b>不借用内存压力通道</b>：
     /// 不改 <see cref="MemoryGovernor"/> 级别、不进入恢复观察期，回前台可立即重新预取。
-    /// true 换一代令牌，并让每个存活实例重新计划邻居预取与当前图 Full 预热。
+    /// true 换一代令牌，并让每个存活实例重新计划邻居预取。
     /// </summary>
     /// <param name="active">true 回前台，false 进后台。</param>
     /// <returns>状态真的发生变化返回 true；重复上报同一状态返回 false。</returns>
@@ -223,9 +225,27 @@ public class BitmapPrefetcher
         return live.ToArray();
     }
 
+    /// <summary>代理目标首次可用：视口上报前预取一直跳过，这里为存活实例补排一轮邻居预取。</summary>
+    private static void OnProxyTargetReady()
+    {
+        BitmapPrefetcher[] live;
+        lock (ApplicationGate) live = CollectLiveInstancesLocked();
+        foreach (var instance in live)
+        {
+            try
+            {
+                instance.PrefetchAroundCurrent();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[BitmapPrefetcher] proxy-ready replan failed: {ex.Message}");
+            }
+        }
+    }
+
     /// <summary>
     /// 后台预取准入：应用不活跃时拦下投递并记账。后台状态只走这一处判断，不复用压力状态机
-    /// （否则每次进后台都会裁缓存并让回前台多等 30s 恢复观察期）。
+    /// （否则每次进后台都会裁缓存并让回前台多等恢复观察期）。
     /// </summary>
     /// <returns>允许投递返回 true。</returns>
     private static bool CanScheduleBackgroundWork()
@@ -239,19 +259,16 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 回前台重排：被取消的轮次不会自愈，这里重新计划当前图 Full 预热与邻居预取
-    /// （两者内部各自投递线程池，不在调用线程上解码或等待）。
+    /// 回前台重排：被取消的轮次不会自愈，这里重新计划邻居预取
+    /// （内部投递线程池，不在调用线程上解码或等待）。
     /// </summary>
-    private void ReplanForForeground()
-    {
-        ScheduleCurrentFullWarmup();
-        PrefetchAroundCurrent();
-    }
+    private void ReplanForForeground() => PrefetchAroundCurrent();
 
-    /// <summary>压力级别变化响应:升级取消在途预取;Warning 解码并发降 1;回 Normal 过观察期后恢复预取。</summary>
+    /// <summary>压力级别变化响应:Caution 只收窄预取窗口;Warning/Critical 取消在途轮次并降并发;回 Normal 过观察期后恢复。</summary>
     private void OnMemoryPressureChanged(PressureLevel level)
     {
-        if (level >= PressureLevel.Caution)
+        // Caution 不取消、不停止预载:规划时把窗口收窄到 ±3 核心窗口即可。
+        if (level >= PressureLevel.Warning)
         {
             _currentAroundCts?.Cancel();
             _currentVisibleCenterCts?.Cancel();
@@ -259,11 +276,13 @@ public class BitmapPrefetcher
 
         DecodeScheduler.MaxBackgroundParallelism = level >= PressureLevel.Warning ? 1 : _normalParallelism;
 
-        if (level == PressureLevel.Normal)
+        // 只有从高压恢复才需要重排(短暂 Caution 退回 Normal 未取消过在途轮次)。
+        if (level == PressureLevel.Normal && MemoryGovernor.InRecoveryHold)
         {
             _ = Task.Run(async () =>
             {
-                await Task.Delay(MemoryGovernor.RecoveryHold);
+                // 略过观察期右边界,避免与状态机时间戳的毫秒级抖动撞在边界上误判仍在观察期。
+                await Task.Delay(MemoryGovernor.RecoveryHold + TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
                 if (MemoryGovernor.CurrentLevel == PressureLevel.Normal && !MemoryGovernor.InRecoveryHold)
                     PrefetchAroundCurrent();
             });
@@ -271,8 +290,8 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 当前图片变化后调用:取消旧任务,按保留排名顺序预取前后若干张(翻页方向优先)。
-    /// 预取档位跟随实际需求:适应态只取代理,放大/分析栏可见时 ±1 邻居取 Full。
+    /// 当前图片变化后调用:取消旧任务,按浏览窗口顺序预取前后邻居的代理(翻页方向优先)。
+    /// 视口未上报有效代理目标时暂缓预取,由 <see cref="BitmapLoader.ProxyTargetReady"/> 补排。
     /// 应用不活跃时不排新一轮,由回前台的重排负责。
     /// </summary>
     public void PrefetchAroundCurrent()
@@ -283,41 +302,75 @@ public class BitmapPrefetcher
         if (!CanScheduleBackgroundWork()) return;
         var appToken = ApplicationLifetimeToken;
 
-        Task.Run(async () =>
+        // 主图 P0 由同帧 CurrentFile 订阅者（主窗口 SetFile）同步启动；预取必须排在本轮同步订阅
+        // 全部跑完之后，否则沿 P0 并行项会反超 P0 抢占解码器。
+        UiDispatcher.Post(() =>
         {
             try
             {
-                if (!IsApplicationActive) return;
+                if (ct.IsCancellationRequested || !IsApplicationActive) return;
+                // Warning 起与恢复观察期不排新一轮;Caution 仍预载,只收窄窗口。
+                if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
+                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
+                if (proxyTarget <= 0) return;
                 if (_main.CurrentFile == null) return;
                 var files = _list.FilteredFiles;
                 if (files.Count == 0) return;
-
-                var idx = files.IndexOf(_main.CurrentFile);
+                int idx = files.IndexOf(_main.CurrentFile);
                 if (idx < 0) return;
 
-                int backward = Math.Max(0, _settings.PreloadBackwardCount);
                 int forward = Math.Max(0, _settings.PreloadForwardCount);
-                // 翻页方向:方向上的邻居先取(d 计 d),反方向按 2d 垫后
+                int backward = Math.Max(0, _settings.PreloadBackwardCount);
+                // Caution 温和收窄到 ±3 核心窗口:不停止预载,只缩小本轮范围。
+                if (MemoryGovernor.CurrentLevel == PressureLevel.Caution)
+                {
+                    forward = Math.Min(forward, 3);
+                    backward = Math.Min(backward, 3);
+                }
                 int direction = _list.FlipDirection >= 0 ? 1 : -1;
 
-                var ordered = new List<(int index, int distance, int cost)>();
+                // 先固定核心顺序：方向 +1、+2 → 反方向 −1 → 方向 +3 → 反方向 −2、−3；
+                // 其余邻居按"方向 d 计 d、反方向 d 计 2d"加权铺满。
+                var ordered = new List<int>();
+                var seen = new HashSet<int>();
+                void Add(int offset)
+                {
+                    if (offset == 0) return;
+                    if (offset > 0 && offset > forward) return;
+                    if (offset < 0 && -offset > backward) return;
+                    int index = idx + offset;
+                    if (index < 0 || index >= files.Count) return;
+                    if (seen.Add(index)) ordered.Add(index);
+                }
+
+                Add(direction);
+                Add(2 * direction);
+                Add(-direction);
+                Add(3 * direction);
+                Add(-2 * direction);
+                Add(-3 * direction);
+
+                var rest = new List<(int index, int cost)>();
                 for (int i = 1; i <= forward; i++)
                 {
                     int p = idx + i;
-                    if (p >= files.Count) break;
-                    ordered.Add((p, i, direction > 0 ? i : 2 * i));
+                    if (p < files.Count) rest.Add((p, direction > 0 ? i : 2 * i));
                 }
                 for (int i = 1; i <= backward; i++)
                 {
                     int p = idx - i;
-                    if (p < 0) break;
-                    ordered.Add((p, i, direction > 0 ? 2 * i : i));
+                    if (p >= 0) rest.Add((p, direction > 0 ? 2 * i : i));
                 }
+                foreach (var (index, _) in rest.OrderBy(t => t.cost).ThenBy(t => t.index))
+                    if (seen.Add(index)) ordered.Add(index);
 
-                var sorted = ordered
-                    .OrderBy(t => t.cost)
-                    .ThenBy(t => t.index)
-                    .ToList();
+                // 本轮目标集合：清掉已滑出窗口的旧预取排队项（已开跑项不在队列中，不受影响）。
+                // 缩略图排队项以 "#thumb" 结尾，同属 P2 但归缩略图通道自己管理，不参与预取剪枝。
+                var targets = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var index in ordered) targets.Add(files[index].File.StorageId.Value);
+                DecodeScheduler.PruneQueued(
+                    key => !key.EndsWith("#thumb", StringComparison.OrdinalIgnoreCase) && !targets.Contains(key),
+                    DecodePriority.P2_Prefetch);
 
                 // 方向上的 +1/+2 邻居以"可沿 P0 并行"提交:连翻时 P0 几乎一直在途,普通预取永远排不上。
                 // 两张起:预取的解码与当前图 P0 同时开始、耗时相当,一张只有"零提前量"(翻到它时才刚解完);
@@ -340,23 +393,17 @@ public class BitmapPrefetcher
                     return !longRawLookahead || !RawLoader.IsRawFile(files[index].File);
                 }
 
-                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
-                bool fullNeighbors = BitmapLoader.PrefetchFullWanted && BitmapLoader.PrefetchFullNeighbors;
-                var items = sorted.Select(t =>
-                {
-                    bool alongside = aheadExists && IsAhead(t.index);
-                    return (file: files[t.index],
-                        full: ShouldPrefetchFull(proxyTarget, fullNeighbors, t.distance, alongside),
-                        alongP0: alongside);
-                }).ToList();
-                await RunQueuedAsync(items, ct, appToken).ConfigureAwait(false);
+                var items = ordered
+                    .Select(index => (file: files[index], alongP0: aheadExists && IsAhead(index)))
+                    .ToList();
+                RunQueued(items, ct, appToken);
             }
-            catch { /* 忽略 */ }
-        }, ct);
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[BitmapPrefetcher] plan failed: {ex.Message}");
+            }
+        });
     }
-
-    public static bool ShouldPrefetchFull(int proxyTarget, bool fullNeighbors, int distance, bool alongside)
-        => proxyTarget <= 0 || (fullNeighbors && (distance == 1 || alongside));
 
     /// <summary>
     /// 沿实际翻页方向、在已配置的前/后预载份数内找距离最近的 RAW（距离上限 <paramref name="window"/>）。
@@ -386,7 +433,7 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 滚动停止后调用:预取可见区域中心附近图片。应用不活跃时不排新一轮。
+    /// 滚动停止后调用:防抖后预取可见区域中心附近图片的代理。应用不活跃或视口未就绪时不排新一轮。
     /// </summary>
     public void PrefetchVisibleCenter(int firstIndex, int lastIndex)
     {
@@ -400,7 +447,12 @@ public class BitmapPrefetcher
         {
             try
             {
+                // 滚动防抖:下一次滚动立即取消本次等待，只在停留超过门槛后才真正排预取。
+                await Task.Delay(Math.Clamp(_settings.VisibleCenterDelayMs, 0, 2000), ct).ConfigureAwait(false);
                 if (!IsApplicationActive) return;
+                if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
+                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
+                if (proxyTarget <= 0) return;
                 var files = _list.FilteredFiles;
                 if (files.Count == 0) return;
                 firstIndex = Math.Max(0, Math.Min(firstIndex, files.Count - 1));
@@ -410,69 +462,52 @@ public class BitmapPrefetcher
                 int center = (firstIndex + lastIndex) / 2;
                 int need = Math.Max(1, _settings.VisibleCenterPreloadCount);
 
-                var indices = new List<(int idx, int dist)>();
-                for (int i = firstIndex; i <= lastIndex; i++)
-                {
-                    indices.Add((i, Math.Abs(i - center)));
-                }
-
-                var selected = indices
+                var selected = Enumerable.Range(firstIndex, lastIndex - firstIndex + 1)
+                    .Select(i => (idx: i, dist: Math.Abs(i - center)))
                     .OrderBy(t => t.dist)
                     .ThenBy(t => t.idx)
                     .Take(need)
                     .Select(t => t.idx)
                     .ToList();
 
-                // 可视区中心预取:代理档优先(目标未知时 Full 旧行为)
-                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
-                var items = selected.Select(i => (file: files[i], full: proxyTarget <= 0, alongP0: false)).ToList();
-                await RunQueuedAsync(items, ct, appToken).ConfigureAwait(false);
+                var items = selected.Select(i => (file: files[i], alongP0: false)).ToList();
+                RunQueued(items, ct, appToken);
             }
-            catch { /* 忽略 */ }
+            catch (OperationCanceledException) { /* 下一次滚动已取代本轮 */ }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[BitmapPrefetcher] visible-center prefetch failed: {ex.Message}");
+            }
         }, ct);
-    }
-
-    /// <summary>
-    /// 让位等待:P0(主图解码)在途或 P1(可见缩略图)队列非空时退避。
-    /// </summary>
-    private async Task WaitForHighPriorityIdleAsync(CancellationToken ct)
-    {
-        int waited = 0;
-        while (!ct.IsCancellationRequested)
-        {
-            if (DecodeScheduler.P0InFlightCount == 0 &&
-                DecodeScheduler.GetQueuedCount(DecodePriority.P1_HighValue) == 0)
-                break;
-            await Task.Delay(120, ct);
-            waited += 120;
-            if (waited > 1500) break;
-        }
     }
 
     /// <summary>
     /// 实际预取执行:每张邻居一个 P2 工作项投递给调度器,并发度由调度器统一限制。
     /// latest-wins:新请求取消旧 CTS,旧轮次工作项执行时因 ct 已取消而空跑退出。
-    /// full=false 走代理档(省内存),full=true 走全分辨率(±1 邻居变焦连续性)。
-    /// alongP0=true 的项(翻页方向上的下一张)允许在 P0 在途时执行,且不等待高优先级空闲;
+    /// 只解代理档,已存在可复用代理时跳过;alongP0=true 的项(翻页方向上的下一张)允许在 P0 在途时执行,
     /// 它平常切图不取消(跑完为止),但同样链接 <paramref name="appToken"/>——应用停止时取消。
     /// </summary>
-    private Task RunQueuedAsync(IEnumerable<(ImageFile file, bool full, bool alongP0)> items,
+    /// <param name="items">本轮目标文件与是否允许沿 P0 并行。</param>
+    /// <param name="ct">本轮令牌(切图或后台状态变化即取消普通项)。</param>
+    /// <param name="appToken">应用活跃代际令牌。</param>
+    private void RunQueued(IReadOnlyList<(ImageFile file, bool alongP0)> items,
         CancellationToken ct, CancellationToken appToken)
     {
-        foreach (var (f, wantFull, alongP0) in items)
+        foreach (var (file, alongP0) in items)
         {
             if (ct.IsCancellationRequested) break;
             if (!CanScheduleBackgroundWork()) break;
-            var file = f;
-            var full = wantFull;
+            var target = file;
             var alongside = alongP0;
-            DecodeScheduler.Submit(file.File.StorageId.Value, DecodePriority.P2_Prefetch, async token =>
+            DecodeScheduler.Submit(target.File.StorageId.Value, DecodePriority.P2_Prefetch, async token =>
             {
-                // 压力闸:Caution/恢复观察期起预取不执行(投递即空跑退出)
-                if (MemoryGovernor.CurrentLevel >= PressureLevel.Caution || MemoryGovernor.InRecoveryHold) return;
+                // 压力闸:Warning 起与恢复观察期暂停预取;Caution 只收窄窗口,不禁用。
+                if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
                 // 活跃闸:暂停时已入队但还没开跑的项到这里空跑退出,不再起任何后台解码
-                var folderToken = file.FolderAccessToken;
+                var folderToken = target.FolderAccessToken;
                 if (!IsApplicationActive || folderToken.IsCancellationRequested) return;
+                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
+                if (proxyTarget <= 0) return;
 
                 // 沿 P0 并行的项一旦开跑就让它跑完：它正是即将上屏的那一张，轮次切换只阻止尚未开始的工作。
                 // 否则下一张的预取每次都在"快好了"时被丢弃（取消点只在解码/绘制之后），P0 再从零解一遍。
@@ -481,128 +516,29 @@ public class BitmapPrefetcher
                     ? CancellationTokenSource.CreateLinkedTokenSource(token, appToken, folderToken)
                     : CancellationTokenSource.CreateLinkedTokenSource(token, ct, appToken, folderToken);
                 var lct = linkedCts.Token;
-
-                if (!alongside)
-                {
-                    await WaitForHighPriorityIdleAsync(lct);
-                    if (lct.IsCancellationRequested) return;
-                }
-                else if (ct.IsCancellationRequested) return;
+                if (lct.IsCancellationRequested) return;
 
                 try
                 {
-                    var path = file.File.StorageId.Value;
-                    if (full)
-                    {
-                        if (!BitmapLoader.IsInCache(path))
-                            await BitmapLoader.PreloadBitmapAsync(file.File, lct);
-                    }
-                    else if (BitmapLoader.TryGetCached(path, ImageSizeClass.Proxy) == null)
+                    var path = target.File.StorageId.Value;
+                    // 无副作用命中查询:不刷 LRU、不取租约,已有可复用代理就直接跳过。
+                    if (!BitmapLoader.HasReusableProxy(path, proxyTarget))
                     {
                         // 代理档预取(内部走 P2 准入,被拒即跳过)
-                        var img = await BitmapLoader.GetBitmapAsync(file.File, DecodeSizeHint.ProxyTo(BitmapLoader.ProxyTargetLongEdge), DecodePriority.P2_Prefetch, lct);
-                        img?.Release();
+                        var image = await BitmapLoader.GetBitmapAsync(
+                            target.File, DecodeSizeHint.ProxyTo(proxyTarget), DecodePriority.P2_Prefetch, lct).ConfigureAwait(false);
+                        image?.Release();
                     }
 
-                    await PrewarmAnalysisAsync(file, lct).ConfigureAwait(false);
+                    await PrewarmAnalysisAsync(target, lct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { /* 取消正常 */ }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[BitmapPrefetcher] preload failed for {file.Name}: {ex.Message}");
+                    Console.WriteLine($"[BitmapPrefetcher] preload failed for {target.Name}: {ex.Message}");
                 }
             }, runAlongsideP0: alongside);
         }
-
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// 当前图 Full 预热:切图后停留 ≥600ms(期间再切图即作废)、适应态且分析栏不可见、压力 Normal 且不在恢复观察期时,
-    /// 以 P2 解当前图 Full 入缓存(不上屏、不经展示会话),放大或打开分析栏时直接命中。
-    /// 慢图(RAW 等)的 P0 常长于停留窗口:到期时 P0 仍在途就先让位,待主图解完再重新计满 600ms 稳定停留,
-    /// 避免 Full 与"代理刚上屏、用户可能已切走"重叠抢解码器;当前图没有已上屏的代理产物(失败/无图)时不额外重解 Full。
-    /// 预取不挤更重要条目:当前图是排名 ①,它的 Full 可以淘汰任意更差的排名;腾不出位置则跳过。
-    /// 应用不活跃时不排本轮,由回前台的重排重新计划。
-    /// </summary>
-    private void ScheduleCurrentFullWarmup()
-    {
-        _fullWarmCts?.Cancel();
-        _fullWarmCts = new CancellationTokenSource();
-        var ct = _fullWarmCts.Token;
-        if (!CanScheduleBackgroundWork()) return;
-        var appToken = ApplicationLifetimeToken;
-        var file = _main.CurrentFile;
-        if (file == null || file.FolderAccessToken.IsCancellationRequested) return;
-        var folderToken = file.FolderAccessToken;
-
-        var path = file.File.StorageId.Value;
-
-        // 预热前提:仍停在当前图、不需要 Full、分析栏不可见、压力 Normal 且不在恢复观察期
-        bool WarmupAllowed(CancellationToken token)
-            => !token.IsCancellationRequested
-                && !BitmapLoader.PrefetchFullWanted
-                && !_main.IsAnalysisViewVisible
-                && MemoryGovernor.CurrentLevel == PressureLevel.Normal
-                && !MemoryGovernor.InRecoveryHold;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                // 应用停止令牌与切图令牌一起等待:进后台立刻放弃本轮,回前台由重排重新计划
-                using var roundCts = CancellationTokenSource.CreateLinkedTokenSource(ct, appToken, folderToken);
-                var wct = roundCts.Token;
-
-                await Task.Delay(FullWarmupDelayMs, wct).ConfigureAwait(false);
-                if (!WarmupAllowed(wct)) return;
-                // 慢图的代理此刻可能还在 P0:等主图解完,再给它一段稳定停留窗口才预热
-                if (DecodeScheduler.P0InFlightCount > 0)
-                {
-                    if (!await WaitForP0IdleAsync(wct).ConfigureAwait(false)) return;
-                    await Task.Delay(FullWarmupDelayMs, wct).ConfigureAwait(false);
-                    if (!WarmupAllowed(wct)) return;
-                }
-
-                if (BitmapLoader.IsInCache(path, ImageSizeClass.Full)) return;
-                // 只有当前图确实解出过代理才预热:解码失败/无图时不额外做一次 Full 重解
-                if (BitmapLoader.TryGetCached(path, ImageSizeClass.Proxy) == null) return;
-
-                DecodeScheduler.Submit(path, DecodePriority.P2_Prefetch, async token =>
-                {
-                    if (MemoryGovernor.CurrentLevel >= PressureLevel.Caution || MemoryGovernor.InRecoveryHold) return;
-                    if (!IsApplicationActive) return;
-                    if (BitmapLoader.IsInCache(path, ImageSizeClass.Full)) return;
-                    if (BitmapLoader.PrefetchFullWanted) return;
-                    using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(token, ct, appToken, folderToken);
-                    var image = await BitmapLoader.GetBitmapAsync(file.File, DecodePriority.P2_Prefetch, itemCts.Token).ConfigureAwait(false);
-                    image?.Release();
-                });
-            }
-            catch (OperationCanceledException) { /* 切图或进后台后本轮作废 */ }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[BitmapPrefetcher] full warmup failed for {file.Name}: {ex.Message}");
-            }
-        }, ct);
-    }
-
-    /// <summary>
-    /// P0(主图解码)在途时让位:每 120ms 复查取消、压力级别与恢复观察期;
-    /// 期间升到 Caution 以上或进入观察期即放弃本次预热(返回 false)。
-    /// </summary>
-    /// <param name="ct">本轮预热令牌(切图或应用停止即取消)。</param>
-    /// <returns>P0 已空闲返回 true;被取消或压力不允许返回 false。</returns>
-    private static async Task<bool> WaitForP0IdleAsync(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
-        {
-            if (DecodeScheduler.P0InFlightCount == 0) return true;
-            if (MemoryGovernor.CurrentLevel >= PressureLevel.Caution || MemoryGovernor.InRecoveryHold) return false;
-            await Task.Delay(120, ct).ConfigureAwait(false);
-        }
-
-        return false;
     }
 
     /// <summary>

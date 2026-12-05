@@ -1012,13 +1012,13 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     }
 
     /// <summary>
-    /// 压力响应：Caution 起丢掉非当前帧的缓存纹理；GL 调用必须在主图线程执行，
+    /// 压力响应：Warning 起丢掉非当前帧的缓存纹理（Caution 仍保留最近窗口）；GL 调用必须在主图线程执行，
     /// 而本方法由内存探测线程调用，因此只投递、不在此等待。
     /// </summary>
     /// <param name="level">压力级别。</param>
     public void Trim(PressureLevel level)
     {
-        if (level < PressureLevel.Caution || _disposed) return;
+        if (level < PressureLevel.Warning || _disposed) return;
         try { Post(TrimCachedTextures); }
         catch (Exception exception) { Console.Error.WriteLine($"[Native] 纹理修剪投递失败：{exception.Message}"); }
     }

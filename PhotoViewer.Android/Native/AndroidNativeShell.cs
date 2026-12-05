@@ -181,8 +181,9 @@ public static class AndroidNativeShell
     }
 
     /// <summary>
-    /// 压测入口：Intent extras（<c>pv-stress</c> / <c>pv-stress-count</c> / <c>pv-stress-mode</c>）
-    /// 映射到共享 <see cref="StressFlipDriver"/> 参数；日志与 pv-check 报告同目录（内部 <c>files/PhotoViewer/</c>），
+    /// 压测入口：Intent extras（<c>pv-stress</c> / <c>pv-stress-count</c> / <c>pv-stress-mode</c> /
+    /// <c>pv-stress-seed</c> / <c>pv-stress-think-ms</c>）映射到共享 <see cref="StressFlipDriver"/> 参数；
+    /// 日志与 pv-check 报告同目录（内部 <c>files/PhotoViewer/</c>），
     /// 汇总行补上传统计、<c>/proc/self/status</c> 内存读数与 GC 次数。素材只读，不写回照片文件夹。
     /// </summary>
     /// <param name="activity">宿主 Activity（收尾用）。</param>
@@ -199,6 +200,10 @@ public static class AndroidNativeShell
             args.Add("--pv-stress-count=" + intent.GetIntExtra("pv-stress-count", 0));
         var mode = intent.GetStringExtra("pv-stress-mode");
         if (!string.IsNullOrWhiteSpace(mode)) args.Add("--pv-stress-mode=" + mode);
+        if (intent.HasExtra("pv-stress-seed"))
+            args.Add("--pv-stress-seed=" + intent.GetIntExtra("pv-stress-seed", 0));
+        if (intent.HasExtra("pv-stress-think-ms"))
+            args.Add("--pv-stress-think-ms=" + intent.GetIntExtra("pv-stress-think-ms", 0));
         if (!StressFlipDriver.TryParseArgs(args, path => ResolveLaunchPath(path) ?? path)) return;
 
         var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer");
@@ -214,10 +219,13 @@ public static class AndroidNativeShell
             + " gc0Delta=" + (GC.CollectionCount(0) - gc0AtStart)
             + " gc2Delta=" + (GC.CollectionCount(2) - gc2AtStart)
             + " managedMB=" + (GC.GetTotalMemory(false) >> 20);
+        // 纹理命中按翻前/翻后计数差判定；与上传统计共用同一份命中累计。
+        StressFlipDriver.TextureHitCountProvider = static () => AndroidUploadStats.HitCount;
         // 自动化压测：一轮翻完就结束进程，否则 Activity/隔离库留在前台，下一轮无法从干净进程起跑。
         StressFlipDriver.Completed = () => ExitShell(activity, "压测完成");
         Console.WriteLine($"[Native] 压测启动：{StressFlipDriver.PendingFolderPath} flips={StressFlipDriver.MaxFlips}"
-            + $" mode={(StressFlipDriver.AbMode ? "ab" : "sequential")}");
+            + $" mode={StressFlipDriver.Mode.ToString().ToLowerInvariant()}"
+            + $" seed={StressFlipDriver.Seed} thinkMs={StressFlipDriver.ThinkMs}");
         StressFlipDriver.MaybeStart(main, session);
     }
 
@@ -347,8 +355,6 @@ public static class AndroidNativeShell
         HeifLoader.Initialize(new AndroidLibHeifDecoder());
         _presentationDecoder = new AndroidPresentationDecoder();
         BitmapLoader.InitializePresentationDecoder(_presentationDecoder, new AndroidPresentationEncodingPolicy());
-        // 邻居预取档位跟随实际需求：适应态只取代理；放大或分析栏可见时 ±1 邻居取 Full（有准入与预算兜底）。
-        BitmapLoader.PrefetchFullNeighbors = true;
         PerformanceBudget.Initialize(new AndroidPerformanceBudget());
         MemoryGovernor.Initialize(new AndroidMemoryBudgetProvider());
         // Android 14+ 前台不再收到 RUNNING_* trim 回调，缓存容量改由实测预算推导（忽略用户两项上限）。

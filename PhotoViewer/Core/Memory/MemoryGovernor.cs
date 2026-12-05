@@ -25,15 +25,15 @@ public static class MemoryGovernor
 {
     // ---- 进入阈值(可用内存占预算百分比);退出阈值 = 进入 + 迟滞带宽 ----
     /// <summary>Caution 进入阈值(%)。高级调节项,后续进设置页。</summary>
-    public static double CautionEnterPercent { get; set; } = 40;
+    public static double CautionEnterPercent { get; set; } = 20;
     /// <summary>Warning 进入阈值(%)。</summary>
-    public static double WarningEnterPercent { get; set; } = 25;
+    public static double WarningEnterPercent { get; set; } = 12;
     /// <summary>Critical 进入阈值(%)。</summary>
-    public static double CriticalEnterPercent { get; set; } = 15;
+    public static double CriticalEnterPercent { get; set; } = 6;
     private const double HysteresisPercent = 5;
 
-    /// <summary>Normal 恢复后的渐进观察期(期间预取窗口保持收窄,打破告警→回填循环)。</summary>
-    public static TimeSpan RecoveryHold { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>从 Warning/Critical 恢复回 Normal 后的短暂观察期(期间预取保持暂停,打破告警→回填循环)。</summary>
+    public static TimeSpan RecoveryHold { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>周期探测间隔(默认 2s)。</summary>
     public static TimeSpan ProbeInterval { get; set; } = TimeSpan.FromSeconds(2);
@@ -47,6 +47,8 @@ public static class MemoryGovernor
     private static Timer? _timer;
     private static PressureLevel _level = PressureLevel.Normal;
     private static DateTimeOffset _returnedToNormalAt = DateTimeOffset.MinValue;
+    // 本轮高压是否真的到过 Warning/Critical;只有从高压恢复才进入观察期,短暂 Caution 不触发。
+    private static bool _wasHighPressure;
     private static long _reservedBytes;
     private static string? _logPath;
     private static long _lastRefusalLogTicks;
@@ -221,11 +223,12 @@ public static class MemoryGovernor
         return false;
     }
 
-    /// <summary>级别对应的在途预留上限比例:Normal 50%、Caution 25%、其余(P1 在 Warning)10%。</summary>
+    /// <summary>级别对应的在途预留上限比例:Normal 50%、Caution 35%、Warning 20%、Critical 10%。</summary>
     private static double AdmissionCapRatio(PressureLevel level) => level switch
     {
         PressureLevel.Normal => 0.50,
-        PressureLevel.Caution => 0.25,
+        PressureLevel.Caution => 0.35,
+        PressureLevel.Warning => 0.20,
         _ => 0.10,
     };
 
@@ -411,8 +414,14 @@ public static class MemoryGovernor
             prev = _level;
             if (prev == next) return;
             _level = next;
-            if (next == PressureLevel.Normal)
+            // 观察期只由"高压 → Normal"触发:短暂踩到 Caution 再退回 Normal 不进入恢复期。
+            if (next >= PressureLevel.Warning)
+                _wasHighPressure = true;
+            else if (next == PressureLevel.Normal && _wasHighPressure)
+            {
                 _returnedToNormalAt = DateTimeOffset.UtcNow;
+                _wasHighPressure = false;
+            }
         }
         WriteSnapshot($"level:{prev}->{next}", reason);
 

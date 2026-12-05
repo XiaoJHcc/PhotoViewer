@@ -21,7 +21,6 @@ public class ImageFile : ReactiveObject
     private bool _isExifLoading;
     private bool _isExifLoaded;
     private bool _isThumbnailLoading;
-    private bool _isInCache;
     private PhotoGroup? _group;
     private DateTimeOffset? _modifiedDate;
     private long _captureDateBinary;
@@ -123,15 +122,6 @@ public class ImageFile : ReactiveObject
     }
 
     /// <summary>
-    /// 图片是否在缓存中
-    /// </summary>
-    public bool IsInCache
-    {
-        get => _isInCache;
-        set => this.RaiseAndSetIfChanged(ref _isInCache, value);
-    }
-
-    /// <summary>
     /// EXIF 数据
     /// </summary>
     public ExifData? ExifData
@@ -216,9 +206,6 @@ public class ImageFile : ReactiveObject
     public ImageFile(IFileRef file)
     {
         File = file;
-
-        // 延迟初始化缓存状态，避免在静态类还未完全初始化时调用
-        UiDispatcher.Post(() => UpdateCacheStatus());
     }
 
     /// <summary>
@@ -355,23 +342,6 @@ public class ImageFile : ReactiveObject
 
     private bool IsCurrentMetadataVersion(int version) => Volatile.Read(ref _metadataVersion) == version;
 
-    /// <summary>
-    /// 更新缓存状态
-    /// </summary>
-    public void UpdateCacheStatus()
-    {
-        try
-        {
-            var filePath = File.StorageId.Value;
-            IsInCache = BitmapLoader.IsInCache(filePath);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to update cache status for {Name}: {ex.Message}");
-            IsInCache = false;
-        }
-    }
-        
     public async Task LoadThumbnailAsync()
     {
         var token = FolderAccessToken;

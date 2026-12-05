@@ -14,6 +14,22 @@ using PhotoViewer.ViewModels.Main;
 
 namespace PhotoViewer;
 
+/// <summary>压测翻页模式。</summary>
+public enum StressFlipMode
+{
+    /// <summary>按展示列表顺序逐张推进。</summary>
+    Sequential,
+
+    /// <summary>在最近两张之间来回切换。</summary>
+    Ab,
+
+    /// <summary>贴近真实选片：向前推进与在锚点附近回跳交替。</summary>
+    Browse,
+}
+
+/// <summary>单步压测翻页计划：目标索引、动作名、推进锚点与相对上一步的索引差。</summary>
+public readonly record struct StressFlipStep(int TargetIndex, string Action, int AnchorIndex, int DeltaFromPrevious);
+
 /// <summary>
 /// 真机压测翻页驱动器:仅当头工程解析到 --pv-stress 启动参数时激活,常规运行完全惰性。
 /// 走真实 CurrentFile 切换路径(与按键/手势翻页同源,覆盖解码/缓存/Governor 全链路),
@@ -26,7 +42,8 @@ namespace PhotoViewer;
 /// 日志默认位于 settings 同目录 stress-flip.jsonl(头工程可改到隔离目录),供真机 42MP 连翻验收回放。
 /// 内存读数在计时结束后采样,不进上屏延迟;done 行给这些逐翻采样的最大值(字段名带 SampledPeak,不声称真实瞬时峰值)。
 /// 配套参数:--pv-stress=&lt;文件夹路径&gt;(相对路径由头工程解析)、--pv-stress-count=N、
-/// --pv-stress-warn=N、--pv-stress-mode=ab(最近两张对比切换,默认 sequential)。
+/// --pv-stress-warn=N、--pv-stress-mode=sequential|ab|browse、
+/// --pv-stress-seed=N(浏览模式随机种子)、--pv-stress-think-ms=N(每翻前看图间隔)。
 /// </summary>
 public static class StressFlipDriver
 {
@@ -39,11 +56,25 @@ public static class StressFlipDriver
     /// <summary>在该 seq 翻页完成后注入一次 OS 内存告警(0 起;-1 = 不注入),验证修剪级联与恢复观察期。</summary>
     public static int WarnAtSeq = -1;
 
+    /// <summary>翻页模式;默认顺序模式,头工程不传模式参数时行为与既往一致。</summary>
+    public static StressFlipMode Mode = StressFlipMode.Sequential;
+
     /// <summary>
-    /// 对比切换模式(<c>--pv-stress-mode=ab</c>):在第 k 与第 k+1 张展示照片之间来回翻,
-    /// 测"最近两张对比"的切换延迟;默认顺序模式不变,Mac/iOS 不传该参数时行为完全一致。
+    /// 浏览模式的确定性随机种子;同一种子与同一文件数生成同一份翻页计划。
     /// </summary>
-    public static bool AbMode;
+    public static int Seed = 42;
+
+    /// <summary>每翻之间模拟真实看图间隔(ms,0 = 不停顿);不计入单翻上屏延迟。</summary>
+    public static int ThinkMs;
+
+    /// <summary>
+    /// 对比切换模式兼容属性:读写 <see cref="Mode"/> 的 Ab 状态,保留既有头工程调用方式。
+    /// </summary>
+    public static bool AbMode
+    {
+        get => Mode == StressFlipMode.Ab;
+        set => Mode = value ? StressFlipMode.Ab : StressFlipMode.Sequential;
+    }
 
     /// <summary>日志目录覆盖(头工程给隔离目录);null = settings 同目录。</summary>
     public static string? LogDirectory;
@@ -58,6 +89,12 @@ public static class StressFlipDriver
     /// 平台纹理字节采样(可选,头工程仅压测激活时注入);未注入时逐翻行与 done 行都不写纹理字段。
     /// </summary>
     public static Func<long>? TextureBytesProvider;
+
+    /// <summary>
+    /// 平台纹理命中计数(可选,头工程注入);翻后计数大于翻前计数即视为本次命中,
+    /// 未注入时逐翻行与汇总行都不写 texHit/texHitRate。
+    /// </summary>
+    public static Func<long>? TextureHitCountProvider;
 
     /// <summary>
     /// 一轮压测结束(写完 done 行)后的回调(可选,头工程注入)。
@@ -95,12 +132,116 @@ public static class StressFlipDriver
             }
             else if (arg.StartsWith("--pv-stress-mode=", StringComparison.Ordinal))
             {
-                // 只认明确写出的顺序/对比模式;未知取值保持默认,避免拼错参数变成静默的另一种压测
-                AbMode = string.Equals(arg["--pv-stress-mode=".Length..], "ab", StringComparison.OrdinalIgnoreCase);
+                // 未知取值退回顺序模式,避免拼错参数变成静默的另一种压测
+                var value = arg["--pv-stress-mode=".Length..];
+                Mode = value.Equals("ab", StringComparison.OrdinalIgnoreCase) ? StressFlipMode.Ab
+                    : value.Equals("browse", StringComparison.OrdinalIgnoreCase) ? StressFlipMode.Browse
+                    : StressFlipMode.Sequential;
+            }
+            else if (arg.StartsWith("--pv-stress-seed=", StringComparison.Ordinal)
+                     && int.TryParse(arg["--pv-stress-seed=".Length..], out var seed))
+            {
+                Seed = seed;
+            }
+            else if (arg.StartsWith("--pv-stress-think-ms=", StringComparison.Ordinal)
+                     && int.TryParse(arg["--pv-stress-think-ms=".Length..], out var thinkMs))
+            {
+                ThinkMs = Math.Clamp(thinkMs, 0, 10000);
             }
         }
 
         return PendingFolderPath != null;
+    }
+
+    /// <summary>
+    /// 生成一条纯数据翻页计划(确定性、无 UI 依赖,可直接单测)。
+    /// </summary>
+    /// <param name="mode">翻页模式。</param>
+    /// <param name="fileCount">展示列表文件数。</param>
+    /// <param name="flips">翻页次数。</param>
+    /// <param name="seed">浏览模式随机种子。</param>
+    /// <returns>逐步翻页计划;文件数或翻页次数非正时为空。</returns>
+    public static IReadOnlyList<StressFlipStep> BuildPlan(StressFlipMode mode, int fileCount, int flips, int seed = 42)
+    {
+        if (fileCount <= 0 || flips <= 0) return Array.Empty<StressFlipStep>();
+
+        // 对比模式需要两张照片来回切;不足两张退回顺序模式,避免原地重设同一文件空等超时
+        if (mode == StressFlipMode.Ab && fileCount < 2) mode = StressFlipMode.Sequential;
+
+        var steps = new List<StressFlipStep>(flips);
+        if (mode == StressFlipMode.Browse)
+        {
+            BuildBrowsePlan(steps, fileCount, flips, seed);
+            return steps;
+        }
+
+        var action = mode == StressFlipMode.Ab ? "ab" : "seq";
+        var prev = 0;
+        for (var i = 0; i < flips; i++)
+        {
+            var target = mode == StressFlipMode.Ab ? i % 2 : i % fileCount;
+            steps.Add(new StressFlipStep(target, action, target, i == 0 ? 0 : target - prev));
+            prev = target;
+        }
+
+        return steps;
+    }
+
+    /// <summary>
+    /// 浏览模式计划:先切到首图,之后按 50% 向前推进锚点、50% 在当前锚点 ±3 内回跳;
+    /// 回跳不推进锚点,模拟用户在当前位置附近比较后继续向后选片。
+    /// </summary>
+    private static void BuildBrowsePlan(List<StressFlipStep> steps, int fileCount, int flips, int seed)
+    {
+        var random = new Random(seed);
+        var anchor = 0;
+        var current = 0;
+        var prev = 0;
+        steps.Add(new StressFlipStep(0, "next", 0, 0));
+
+        for (var i = 1; i < flips; i++)
+        {
+            if (fileCount <= 1)
+            {
+                steps.Add(new StressFlipStep(0, "next", 0, 0));
+                continue;
+            }
+
+            int target;
+            string action;
+            if (random.Next(2) == 0)
+            {
+                anchor = (anchor + 1) % fileCount;
+                if (anchor == current) anchor = (anchor + 1) % fileCount;
+                target = anchor;
+                action = "next";
+            }
+            else
+            {
+                var low = Math.Max(0, anchor - 3);
+                var high = Math.Min(fileCount - 1, anchor + 3);
+                var others = high - low + 1 - (current >= low && current <= high ? 1 : 0);
+                if (others <= 0)
+                {
+                    // 锚点窗口只有当前索引,退回向前推进
+                    anchor = (anchor + 1) % fileCount;
+                    if (anchor == current) anchor = (anchor + 1) % fileCount;
+                    target = anchor;
+                    action = "next";
+                }
+                else
+                {
+                    // 在窗口内等概率取一个不同于 current 的索引
+                    target = low + random.Next(others);
+                    if (current >= low && target >= current) target++;
+                    action = "jump";
+                }
+            }
+
+            steps.Add(new StressFlipStep(target, action, anchor, target - prev));
+            prev = target;
+            current = target;
+        }
     }
 
     /// <summary>
@@ -115,7 +256,7 @@ public static class StressFlipDriver
         _ = RunAsync(vm, signal, path);
     }
 
-    /// <summary>压测主流程:开文件夹 → 清空当前选中 → 逐张翻页计时 → 写汇总行。</summary>
+    /// <summary>压测主流程:开文件夹 → 清空当前选中 → 按计划逐张翻页计时 → 写汇总行。</summary>
     private static async Task RunAsync(MainViewModel vm, IDisplayLoadSignal signal, string folderPath)
     {
         var logDirectory = LogDirectory
@@ -132,7 +273,8 @@ public static class StressFlipDriver
         var runSw = Stopwatch.StartNew();
         File.WriteAllText(logPath, string.Empty);
         Log($"{{\"type\":\"begin\",\"folder\":\"{Esc(folderPath)}\",\"maxFlips\":{MaxFlips},\"warnAt\":{WarnAtSeq}"
-            + ",\"mode\":\"" + (AbMode ? "ab" : "sequential") + "\",\"completion\":\"" + Esc(signal.CompletionStage) + "\"}");
+            + ",\"mode\":\"" + ModeName(Mode) + "\",\"seed\":" + Seed + ",\"thinkMs\":" + ThinkMs
+            + ",\"completion\":\"" + Esc(signal.CompletionStage) + "\"}");
 
         try
         {
@@ -169,30 +311,44 @@ public static class StressFlipDriver
             await UiDispatcher.InvokeAsync(() => { vm.CurrentFile = null; });
 
             // 对比模式需要两张相邻照片来回切;不足两张时退回顺序模式,避免原地重设同一文件空等超时
-            var abMode = AbMode && files.Count >= 2;
-            if (AbMode && !abMode)
+            var abMode = Mode == StressFlipMode.Ab && files.Count >= 2;
+            if (Mode == StressFlipMode.Ab && !abMode)
             {
                 Log("{\"type\":\"note\",\"reason\":\"ab mode requires >=2 displayed files, fallback to sequential\"}");
             }
 
             var flips = files.Count == 1 ? 1 : MaxFlips > 0 ? MaxFlips : files.Count;
+            var plan = BuildPlan(Mode, files.Count, flips, Seed);
+            flips = plan.Count;
             Log($"{{\"type\":\"plan\",\"files\":{files.Count},\"flips\":{flips}"
                 + (abMode ? ",\"abPair\":[0,1]" : "") + "}");
 
             var latencies = new List<double>(flips);
+            var nextLatencies = new List<double>(flips);
+            var jumpLatencies = new List<double>(flips);
             var timeouts = 0;
             var proxyShown = 0;
             var fullShown = 0;
+            var cacheHits = 0;
+            var nextHits = 0;
+            var jumpHits = 0;
+            var texHits = 0;
             long? peakFootprint = null, peakCache = null, peakPoolIdle = null, peakTexture = null;
 
             // 逐翻采样取最大值:只代表采样点上的最高值,不是真实瞬时峰值
             static long? Max(long? current, long? value)
                 => value is { } next && (current is null || next > current.Value) ? next : current;
 
-            for (var i = 0; i < flips; i++)
+            var prevIndex = 0;
+            for (var i = 0; i < plan.Count; i++)
             {
-                // 顺序模式按展示列表逐张;对比模式在第 0/1 张之间来回(最近两张对比切换)
-                var target = files[abMode ? i % 2 : i % files.Count];
+                var step = plan[i];
+                var target = files[step.TargetIndex];
+
+                // 模拟真实看图间隔:放在计时前,不计入单翻上屏延迟
+                if (ThinkMs > 0 && i > 0) await Task.Delay(ThinkMs);
+                long texBefore = TextureHitCountProvider?.Invoke() ?? 0;
+
                 var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var flipSw = new Stopwatch();
                 double pixelsReadyMs = -1;
@@ -216,12 +372,15 @@ public static class StressFlipDriver
                 long cacheBytes = BitmapLoader.CurrentCacheSize;
                 long poolIdleBytes = ImageBufferPool.IdleBytes;
                 long? textureBytes = TextureBytesProvider?.Invoke();
+                long? texAfter = TextureHitCountProvider?.Invoke();
                 peakFootprint = Max(peakFootprint, footprintBytes);
                 peakCache = Max(peakCache, cacheBytes);
                 peakPoolIdle = Max(peakPoolIdle, poolIdleBytes);
                 peakTexture = Max(peakTexture, textureBytes);
 
                 var timedOut = winner != loaded.Task;
+                var cacheHit = signal.CurrentWasCacheHit;
+                var texHit = texAfter is { } after && after > texBefore;
                 double ms;
                 if (timedOut)
                 {
@@ -234,14 +393,29 @@ public static class StressFlipDriver
                     latencies.Add(ms);
                     if (signal.CurrentIsProxy) proxyShown++;
                     else fullShown++;
+                    if (cacheHit)
+                    {
+                        cacheHits++;
+                        if (step.Action == "next") nextHits++;
+                        else if (step.Action == "jump") jumpHits++;
+                    }
+                    if (texHit) texHits++;
+                    if (step.Action == "next") nextLatencies.Add(ms);
+                    else if (step.Action == "jump") jumpLatencies.Add(ms);
                 }
 
                 Log("{\"seq\":" + i
                     + ",\"file\":\"" + Esc(target.Name) + "\""
+                    + ",\"action\":\"" + step.Action + "\""
+                    + ",\"fromIdx\":" + prevIndex
+                    + ",\"toIdx\":" + step.TargetIndex
+                    + ",\"delta\":" + step.DeltaFromPrevious
                     + ",\"ms\":" + F(ms)
                     + ",\"pixelsReadyMs\":" + F(pixelsReadyMs)
                     + ",\"submitAfterReadyMs\":" + F(ms >= 0 && pixelsReadyMs >= 0 ? ms - pixelsReadyMs : -1)
                     + ",\"timeout\":" + B(timedOut)
+                    + ",\"cacheHit\":" + B(cacheHit)
+                    + (TextureHitCountProvider is null ? "" : ",\"texHit\":" + B(texHit))
                     + ",\"proxy\":" + B(signal.CurrentIsProxy)
                     + ",\"enc\":\"" + (signal.CurrentEncoding?.ToString() ?? "none") + "\""
                     + ",\"level\":\"" + MemoryGovernor.CurrentLevel + "\""
@@ -255,6 +429,8 @@ public static class StressFlipDriver
                     + (textureBytes is { } texture ? ",\"textureMB\":" + texture / 1048576 : "")
                     + "}");
 
+                prevIndex = step.TargetIndex;
+
                 // 注入 OS 内存告警:验证修剪级联(memory-events.jsonl)与 30s 恢复观察期(后续 flip 的 hold 字段)
                 if (i == WarnAtSeq)
                 {
@@ -264,6 +440,8 @@ public static class StressFlipDriver
             }
 
             latencies.Sort();
+            nextLatencies.Sort();
+            jumpLatencies.Sort();
             var miss = PerfTrace.RecentMissStats(Math.Min(latencies.Count, 200));
             var extra = ExtraSummary?.Invoke();
             Log("{\"type\":\"done\""
@@ -273,6 +451,16 @@ public static class StressFlipDriver
                 + ",\"p95Ms\":" + F(Pct(latencies, 0.95))
                 + ",\"maxMs\":" + F(latencies.Count > 0 ? latencies[^1] : -1)
                 + ",\"minMs\":" + F(latencies.Count > 0 ? latencies[0] : -1)
+                + ",\"cacheHitRate\":" + Rate(cacheHits, latencies.Count)
+                + ",\"nextCount\":" + nextLatencies.Count
+                + ",\"nextHitRate\":" + Rate(nextHits, nextLatencies.Count)
+                + ",\"nextP50Ms\":" + F(Pct(nextLatencies, 0.50))
+                + ",\"nextP95Ms\":" + F(Pct(nextLatencies, 0.95))
+                + ",\"jumpCount\":" + jumpLatencies.Count
+                + ",\"jumpHitRate\":" + Rate(jumpHits, jumpLatencies.Count)
+                + ",\"jumpP50Ms\":" + F(Pct(jumpLatencies, 0.50))
+                + ",\"jumpP95Ms\":" + F(Pct(jumpLatencies, 0.95))
+                + (TextureHitCountProvider is null ? "" : ",\"texHitRate\":" + Rate(texHits, latencies.Count))
                 + ",\"proxyShown\":" + proxyShown
                 + ",\"fullShown\":" + fullShown
                 + ",\"decodeMissP50Ms\":" + F(miss.P50)
@@ -321,6 +509,18 @@ public static class StressFlipDriver
     /// <summary>最近邻秩 percentile;空序列返回 -1。</summary>
     private static double Pct(IReadOnlyList<double> sorted, double q)
         => sorted.Count == 0 ? -1 : sorted[Math.Min(sorted.Count - 1, (int)(q * sorted.Count))];
+
+    /// <summary>模式名(写进 begin 行)。</summary>
+    private static string ModeName(StressFlipMode mode) => mode switch
+    {
+        StressFlipMode.Ab => "ab",
+        StressFlipMode.Browse => "browse",
+        _ => "sequential",
+    };
+
+    /// <summary>命中率:小数保留 3 位;无样本写 -1。</summary>
+    private static string Rate(int hits, int count)
+        => count == 0 ? "-1.000" : ((double)hits / count).ToString("F3", CultureInfo.InvariantCulture);
 
     private static string Esc(string s)
         => System.Text.Json.JsonEncodedText.Encode(s).ToString();

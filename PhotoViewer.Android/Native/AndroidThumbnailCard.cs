@@ -52,7 +52,7 @@ internal interface ICardRatingPopupHost
 
 /// <summary>
 /// 胶片栏卡片（A3，[FILM-05]）：90×138 实际卡片、80 方形照片区、文件名、拍摄时间、
-/// 6 个星级、抖动徽标、当前项蓝框与 Full 缓存细边；整卡自绘，尺寸与 iOS 原生壳同口径。
+/// 6 个星级、抖动徽标与当前项蓝框；整卡自绘，尺寸与 iOS 原生壳同口径。
 /// 星级命中优先于整卡选择（点星不切图）；组级冲突时 0 号换警示三角，点击只打开星级弹窗（RATING-04）。
 /// 长按同样打开星级弹窗（卡片没有独立评分菜单），不切图、不改变布局。
 /// </summary>
@@ -318,13 +318,6 @@ internal sealed class AndroidThumbnailCard : View
             }
         }
         canvas.Restore();
-        if (_file.IsInCache)
-        {
-            // FILM-05：主图已缓存细边取令牌（含 70.6% 不透明度）。
-            using var cachePaint = AndroidUiTheme.Paint(
-                AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardCachedBorder), Math.Max(1, d));
-            canvas.DrawRoundRect(imageRect, 4 * d, 4 * d, cachePaint);
-        }
 
         // 文件名 / 第二行。
         AndroidUiTheme.DrawCentered(canvas, _file.DisplayName, _textPaint, (float)(45 * d),
@@ -464,12 +457,6 @@ internal sealed class AndroidThumbnailCard : View
             }
         }
         canvas.Restore();
-        if (file.IsInCache)
-        {
-            using var cachePaint = AndroidUiTheme.Paint(
-                AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardCachedBorder), Math.Max(1, d));
-            canvas.DrawRoundRect(imageRect, 4 * d, 4 * d, cachePaint);
-        }
 
         // 星级角标：金色实心星 + 白色数字，贴照片区右下角；0 星不显示，冲突时前置警示三角。
         if (_showRating)

@@ -1,4 +1,5 @@
 using System.Reflection;
+using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 
@@ -21,6 +22,20 @@ internal static class MemoryAdmissionChecks
     private static readonly FieldInfo ProviderField =
         typeof(MemoryGovernor).GetField("_provider", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException("MemoryGovernor._provider 字段不存在，准入替身无法注入。");
+
+    private static readonly FieldInfo ReturnedToNormalField =
+        typeof(MemoryGovernor).GetField("_returnedToNormalAt", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("MemoryGovernor._returnedToNormalAt 字段不存在，恢复观察期无法复位。");
+
+    private static readonly FieldInfo WasHighPressureField =
+        typeof(MemoryGovernor).GetField("_wasHighPressure", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("MemoryGovernor._wasHighPressure 字段不存在，恢复观察期无法复位。");
+
+    private const BindingFlags CacheFlags = BindingFlags.NonPublic | BindingFlags.Static;
+
+    private static readonly MethodInfo AdmissionCapRatioMethod =
+        typeof(MemoryGovernor).GetMethod("AdmissionCapRatio", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("MemoryGovernor.AdmissionCapRatio 方法不存在，额度比例无法校验。");
 
     public static void Run(Checks c)
     {
@@ -47,6 +62,8 @@ internal static class MemoryAdmissionChecks
             RunConcurrentAdmissionChecks(c, provider);
             RunBufferPoolChecks(c, provider);
             RunCacheCapacityChecks(c, provider);
+            RunPressureTrimChecks(c, provider);
+            RunRecoveryHoldChecks(c, provider);
             RunBatchAnalysisAdmissionChecks(c, provider);
             RunBatchAnalysisFlowChecks(c, provider);
             RunAnalysisSchedulerChecks(c);
@@ -61,6 +78,8 @@ internal static class MemoryAdmissionChecks
                 DriveToLevel(provider, PressureLevel.Critical);
                 ImageBufferPool.MaxIdleBytes = previousMaxIdle;
                 DriveToLevel(provider, PressureLevel.Normal);
+                // Critical → Normal 会开启观察期；本工具不该把它留给后续用例。
+                ResetRecoveryHold();
             }
             finally
             {
@@ -152,30 +171,45 @@ internal static class MemoryAdmissionChecks
         c.True("Normal 放行 P3 后台", Admits(provider, PressureLevel.Normal, DecodePriority.P3_Background, request));
 
         DriveToLevel(provider, PressureLevel.Caution);
-        c.Equal("可用 30% 落在 Caution", PressureLevel.Caution, MemoryGovernor.CurrentLevel);
+        c.Equal("可用 18% 落在 Caution", PressureLevel.Caution, MemoryGovernor.CurrentLevel);
         c.True("Caution 放行 P2 预取", Admits(provider, PressureLevel.Caution, DecodePriority.P2_Prefetch, request));
         c.True("Caution 放行 P3 后台", Admits(provider, PressureLevel.Caution, DecodePriority.P3_Background, request));
 
         DriveToLevel(provider, PressureLevel.Warning);
-        c.Equal("可用 20% 落在 Warning", PressureLevel.Warning, MemoryGovernor.CurrentLevel);
+        c.Equal("可用 11.5% 落在 Warning", PressureLevel.Warning, MemoryGovernor.CurrentLevel);
         c.True("Warning 放行 P1", Admits(provider, PressureLevel.Warning, DecodePriority.P1_HighValue, request));
         c.True("Warning 拒绝 P2 预取", !Admits(provider, PressureLevel.Warning, DecodePriority.P2_Prefetch, request));
         c.True("Warning 拒绝 P3 后台", !Admits(provider, PressureLevel.Warning, DecodePriority.P3_Background, request));
 
         DriveToLevel(provider, PressureLevel.Critical);
-        c.Equal("可用 10% 落在 Critical", PressureLevel.Critical, MemoryGovernor.CurrentLevel);
+        c.Equal("可用 3% 落在 Critical", PressureLevel.Critical, MemoryGovernor.CurrentLevel);
         c.True("Critical 拒绝 P1", !Admits(provider, PressureLevel.Critical, DecodePriority.P1_HighValue, request));
         c.True("Critical 拒绝 P2", !Admits(provider, PressureLevel.Critical, DecodePriority.P2_Prefetch, request));
         c.True("Critical 拒绝 P3", !Admits(provider, PressureLevel.Critical, DecodePriority.P3_Background, request));
 
-        // 各级别的在途预留上限按预算比例收窄：Normal 50% / Caution 25% / Warning(P1) 10%
+        // 各级别的在途预留上限比例：Normal 50% / Caution 35% / Warning 20% / Critical 10%。
+        // Critical 对非 P0 一律拒绝（准入先于额度检查），10% 只作为内部上限不被常规申请触达。
+        foreach (var (level, ratio) in new[]
+                 {
+                     (PressureLevel.Normal, 0.50),
+                     (PressureLevel.Caution, 0.35),
+                     (PressureLevel.Warning, 0.20),
+                     (PressureLevel.Critical, 0.10),
+                 })
+        {
+            c.Equal($"{level} 额度比例为预算 {ratio:P0}", ratio, AdmissionCapRatio(level));
+        }
+
         CheckReservationCap(c, provider, "Normal 预留上限为预算 50%", PressureLevel.Normal,
             DecodePriority.P1_HighValue, (long)(Budget * 0.50));
-        CheckReservationCap(c, provider, "Caution 预留上限为预算 25%", PressureLevel.Caution,
-            DecodePriority.P1_HighValue, (long)(Budget * 0.25));
-        CheckReservationCap(c, provider, "Warning 预留上限为预算 10%", PressureLevel.Warning,
-            DecodePriority.P1_HighValue, (long)(Budget * 0.10));
+        CheckReservationCap(c, provider, "Caution 预留上限为预算 35%", PressureLevel.Caution,
+            DecodePriority.P1_HighValue, (long)(Budget * 0.35));
+        CheckReservationCap(c, provider, "Warning 预留上限为预算 20%", PressureLevel.Warning,
+            DecodePriority.P1_HighValue, (long)(Budget * 0.20));
     }
+
+    private static double AdmissionCapRatio(PressureLevel level)
+        => (double)AdmissionCapRatioMethod.Invoke(null, [level])!;
 
     /// <summary>单个申请在指定级别下是否获批（用完立即归还，不改变基线）。</summary>
     private static bool Admits(FakeBudgetProvider provider, PressureLevel level, DecodePriority priority, long bytes)
@@ -371,7 +405,7 @@ internal static class MemoryAdmissionChecks
 
     // ---- 有效缓存容量 ----
 
-    /// <summary>缓存容量回归用的预算与实测驻留(推导值 ≈ 预算 55% − 驻留,远高于 256MB 下限)。</summary>
+    /// <summary>缓存容量回归用的预算与实测驻留(推导值 = 预算 75% − 驻留,远高于 256MB 下限)。</summary>
     private const long CacheBudget = 2L * 1024 * Mib;
     private const long CacheFootprint = 300 * Mib;
     private const long CacheUserLimit = 8L * 1024 * Mib;
@@ -396,8 +430,12 @@ internal static class MemoryAdmissionChecks
             BitmapLoader.MaxCacheSize = CacheUserLimit;     // 用户上限高于推导值,不参与夹取
             MemoryGovernor.EvaluateNow();
 
+            c.Equal("Caution 进入阈值为 20%", 20.0, MemoryGovernor.CautionEnterPercent);
+            c.Equal("Warning 进入阈值为 12%", 12.0, MemoryGovernor.WarningEnterPercent);
+            c.Equal("Critical 进入阈值为 6%", 6.0, MemoryGovernor.CriticalEnterPercent);
             long derived = (long)(CacheBudget
                 * (1 - (Math.Clamp(MemoryGovernor.CautionEnterPercent, 0, 90) + 5) / 100.0));
+            c.Equal("有效缓存推导系数为预算 75%", (long)(CacheBudget * 0.75), derived);
             long baseline = BitmapLoader.EffectiveCacheCapacityBytes;
             c.Equal("用户上限高于推导时容量落在推导值", derived - CacheFootprint, baseline);
 
@@ -433,6 +471,148 @@ internal static class MemoryAdmissionChecks
             BitmapLoader.AutomaticCacheLimit = previousAutomatic;
             DriveToLevel(provider, PressureLevel.Critical);     // 清空池,与本节其他用例收尾一致
         }
+    }
+
+    // ---- 压力修剪保留排名 ----
+
+    /// <summary>
+    /// 压力修剪按保留排名分级：Caution 只清未入排名项（主分区与缩略图），
+    /// Warning 主分区只留排名 ≤3、缩略图只留排名内，Critical 全库只留当前图（排名 0）。
+    /// 用注入的合成缓存条目驱动真实级联修剪，不做实际解码。
+    /// </summary>
+    private static void RunPressureTrimChecks(Checks c, FakeBudgetProvider provider)
+    {
+        c.Section("压力修剪保留排名");
+        string[] ranking = ["trim-rank-0", "trim-rank-1", "trim-rank-2", "trim-rank-3", "trim-rank-4", "trim-rank-5"];
+        const string unrankedMain = "trim-unranked-main";
+        const string unrankedThumb = "trim-unranked-thumb";
+
+        try
+        {
+            BitmapLoader.ClearCache();
+            BitmapLoader.SetRetentionRanking(ranking);
+            foreach (var path in ranking)
+            {
+                InjectCacheItem(path, ImageSizeClass.Proxy);
+                InjectCacheItem(path, ImageSizeClass.Thumb);
+            }
+
+            InjectCacheItem(unrankedMain, ImageSizeClass.Proxy);
+            InjectCacheItem(unrankedThumb, ImageSizeClass.Thumb);
+
+            DriveToLevel(provider, PressureLevel.Normal);
+            c.True("基线同时含排名内外条目",
+                BitmapLoader.IsInCache("trim-rank-4", ImageSizeClass.Proxy)
+                && BitmapLoader.IsInCache(unrankedMain, ImageSizeClass.Proxy)
+                && BitmapLoader.IsInCache("trim-rank-4", ImageSizeClass.Thumb)
+                && BitmapLoader.IsInCache(unrankedThumb, ImageSizeClass.Thumb));
+
+            DriveToLevel(provider, PressureLevel.Caution);
+            c.True("Caution 清未入排名的主分区条目", !BitmapLoader.IsInCache(unrankedMain, ImageSizeClass.Proxy));
+            c.True("Caution 清未入排名的缩略图条目", !BitmapLoader.IsInCache(unrankedThumb, ImageSizeClass.Thumb));
+            c.True("Caution 保留排名内主分区条目",
+                BitmapLoader.IsInCache("trim-rank-4", ImageSizeClass.Proxy)
+                && BitmapLoader.IsInCache("trim-rank-5", ImageSizeClass.Proxy));
+            c.True("Caution 保留排名内缩略图条目", BitmapLoader.IsInCache("trim-rank-5", ImageSizeClass.Thumb));
+
+            DriveToLevel(provider, PressureLevel.Warning);
+            c.True("Warning 主分区只留排名 ≤3",
+                BitmapLoader.IsInCache("trim-rank-3", ImageSizeClass.Proxy)
+                && !BitmapLoader.IsInCache("trim-rank-4", ImageSizeClass.Proxy)
+                && !BitmapLoader.IsInCache("trim-rank-5", ImageSizeClass.Proxy));
+            c.True("Warning 缩略图保留排名内全部条目",
+                BitmapLoader.IsInCache("trim-rank-3", ImageSizeClass.Thumb)
+                && BitmapLoader.IsInCache("trim-rank-4", ImageSizeClass.Thumb)
+                && BitmapLoader.IsInCache("trim-rank-5", ImageSizeClass.Thumb));
+
+            DriveToLevel(provider, PressureLevel.Critical);
+            c.True("Critical 只留当前图主分区条目",
+                BitmapLoader.IsInCache("trim-rank-0", ImageSizeClass.Proxy)
+                && !BitmapLoader.IsInCache("trim-rank-1", ImageSizeClass.Proxy));
+            c.True("Critical 只留当前图缩略图条目",
+                BitmapLoader.IsInCache("trim-rank-0", ImageSizeClass.Thumb)
+                && !BitmapLoader.IsInCache("trim-rank-1", ImageSizeClass.Thumb));
+        }
+        finally
+        {
+            BitmapLoader.ClearCache();
+            BitmapLoader.SetRetentionRanking(Array.Empty<string>());
+            DriveToLevel(provider, PressureLevel.Normal);
+        }
+    }
+
+    // ---- 恢复观察期 ----
+
+    /// <summary>
+    /// 恢复观察期只由「Warning/Critical → Normal」触发：Caution 短暂回落后退回 Normal 不进观察期；
+    /// 观察期时长取 <see cref="MemoryGovernor.RecoveryHold"/>（默认 5s，用例缩短后按时间自然结束）。
+    /// </summary>
+    private static void RunRecoveryHoldChecks(Checks c, FakeBudgetProvider provider)
+    {
+        c.Section("内存压力恢复观察期");
+        c.Equal("默认恢复观察期为 5s", TimeSpan.FromSeconds(5), MemoryGovernor.RecoveryHold);
+
+        var previousHold = MemoryGovernor.RecoveryHold;
+        // 观察期取 3s：Drive 期间可能被设备提示的 500ms 节流拖慢，仍留足进入观察期的余量。
+        MemoryGovernor.RecoveryHold = TimeSpan.FromSeconds(3);
+        try
+        {
+            ResetRecoveryHold();
+            DriveToLevel(provider, PressureLevel.Normal);
+
+            DriveToLevel(provider, PressureLevel.Caution);
+            DriveToLevel(provider, PressureLevel.Normal);
+            c.True("Caution 退回 Normal 不进观察期", !MemoryGovernor.InRecoveryHold);
+
+            DriveToLevel(provider, PressureLevel.Warning);
+            DriveToLevel(provider, PressureLevel.Normal);
+            c.True("Warning 退回 Normal 进入观察期", MemoryGovernor.InRecoveryHold);
+
+            // 缩短观察期后按时间自然结束，不等待真实 5s。
+            MemoryGovernor.RecoveryHold = TimeSpan.FromMilliseconds(100);
+            Thread.Sleep(150);
+            c.True("观察期结束后自动退出", !MemoryGovernor.InRecoveryHold);
+            MemoryGovernor.RecoveryHold = TimeSpan.FromSeconds(3);
+
+            DriveToLevel(provider, PressureLevel.Critical);
+            DriveToLevel(provider, PressureLevel.Normal);
+            c.True("Critical 退回 Normal 进入观察期", MemoryGovernor.InRecoveryHold);
+        }
+        finally
+        {
+            MemoryGovernor.RecoveryHold = previousHold;
+            ResetRecoveryHold();
+            DriveToLevel(provider, PressureLevel.Normal);
+        }
+    }
+
+    /// <summary>清掉观察期时间戳与高压标记（用例隔离，不等待真实 5s）。</summary>
+    private static void ResetRecoveryHold()
+    {
+        ReturnedToNormalField.SetValue(null, DateTimeOffset.MinValue);
+        WasHighPressureField.SetValue(null, false);
+    }
+
+    /// <summary>反射注入统一缓存的合成条目：缓存键与产品路径一致，尺寸档任选。</summary>
+    private static void InjectCacheItem(string path, ImageSizeClass sizeClass)
+    {
+        var cacheField = typeof(BitmapLoader).GetField("_cache", CacheFlags)!;
+        var cache = cacheField.GetValue(null)!;
+        var keyType = cacheField.FieldType.GetGenericArguments()[0];
+        var key = Activator.CreateInstance(keyType, [path, sizeClass])!;
+        var indexer = cacheField.FieldType.GetProperty("Item", [keyType])!;
+        indexer.SetValue(cache, new BitmapCacheItem(CreateSyntheticImage(), path, sizeClass), [key]);
+    }
+
+    /// <summary>确定性合成展示图：小尺寸只为驱动缓存修剪，不占预算。</summary>
+    private static DecodedImage CreateSyntheticImage()
+    {
+        const int width = 8;
+        const int height = 8;
+        int stride = width * DecodedImage.BytesPerPixel(PixelEncoding.Rgba8);
+        var pixels = DecodedImage.RentPixels(stride * height);
+        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8,
+            ImageColorSpace.Srgb, width, height);
     }
 
     // ---- 批量分析上下文与显式分析准入口 ----
@@ -773,12 +953,14 @@ internal static class MemoryAdmissionChecks
     /// </summary>
     private static void DriveToLevel(FakeBudgetProvider provider, PressureLevel target)
     {
+        // 取值同时兼容进入阈值与退出迟滞（+5%）：18% 可从任意级别退到 Caution，
+        // 11.5% 可从 Critical 退出到 Warning，60% 可逐级退回 Normal。
         double percent = target switch
         {
             PressureLevel.Normal => 60,
-            PressureLevel.Caution => 30,
-            PressureLevel.Warning => 20,
-            _ => 10,
+            PressureLevel.Caution => 18,
+            PressureLevel.Warning => 11.5,
+            _ => 3,
         };
 
         provider.BudgetBytes = Budget;

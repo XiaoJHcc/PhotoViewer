@@ -182,7 +182,6 @@
                 `viewport ${film ? `${film.scroll.w}×${film.scroll.h}` : "-"} content ${film ? `${film.document.w}×${film.document.h}` : "-"}`,
                 `cards ${filePane.querySelectorAll(".pv-card").length} / ${state.count}`,
                 `track hidden ${trackNode.hidden} opacity ${trackStyle.opacity}`,
-                `cached ${state.cached.has(state.anchorId) ? "yes" : "no"} ring ${filePane.querySelector(".pv-card-cached:not([hidden])") ? "on" : "off"}`,
                 `thumb ${thumbNode.style.width || "-"} ${thumbNode.style.height || "-"} ${thumbNode.style.transform || "-"}`,
                 `thumbBox ${Math.round(thumbNode.getBoundingClientRect().width)}×${Math.round(thumbNode.getBoundingClientRect().height)} @ ${Math.round(thumbNode.getBoundingClientRect().top)}`,
                 `anchor ${state.anchorId ?? "-"} shown ${state.displayedId ?? "-"}`,

@@ -14,7 +14,8 @@ namespace PhotoViewer.Apple;
 /// 后者经片段着色器 3×3 矩阵换算到线性 scRGB，故热替换不产生可见色偏（P3 立方体外的原色除外，见解码器注释）。
 /// 只依赖 Metal/CoreAnimation/CoreGraphics，宿主视图负责把它挂到自身图层并转发窗口事件。
 ///
-/// <para>当前纹理之外缓存最近两份已上传纹理（只持产物弱引用，不持 CPU 租约）。
+/// <para>当前纹理之外缓存最近七份已上传纹理（覆盖当前 + ±3 窗口，只持产物弱引用，不持 CPU 租约），
+/// 并把淘汰下来的同尺寸纹理留作空纹理复用池（至多两份），回切邻近图时免去重新分配。
 /// 所有真正使用 Metal 的入口（SetTexture / DrawFrame / CaptureLinearFrame / ResizeDrawable / Dispose）
 /// 在同一个 gate 内串行执行；探测线程的 Trim 只置待处理标记，实际修剪由主线程 ApplyPendingTrim 排空。</para>
 /// </summary>
@@ -28,11 +29,17 @@ public sealed class MetalPhotoRenderer : IDisposable
         -0.0196376f, -0.0786361f, 1.0982735f,
     ];
 
-    private const int RecentCapacity = 2;
-    private const long RecentByteCeiling = 256L << 20;
+    /// <summary>最近纹理份数：覆盖当前 + ±3 浏览窗口，邻近回切免去重新上传。</summary>
+    private const int RecentCapacity = 7;
+    /// <summary>空纹理复用池上限：只留同尺寸可复用纹理，避免为连翻常驻过多 GPU 内存。</summary>
+    private const int SpareCapacity = 2;
+
+    /// <summary>最近纹理字节上限按平台区分：桌面 768MiB、iOS 384MiB。</summary>
+    private static long RecentByteCeiling => OperatingSystem.IsIOS() ? 384L << 20 : 768L << 20;
 
     private readonly object _gate = new();
     private readonly List<CachedTexture> _recent = new(RecentCapacity);
+    private readonly List<IMTLTexture> _spares = new(SpareCapacity);
     private readonly long _recentByteLimit;
     private readonly IMTLDevice _device;
     private readonly IMTLCommandQueue _queue;
@@ -43,6 +50,7 @@ public sealed class MetalPhotoRenderer : IDisposable
     private long _textureBytes;
     private long _uploads;
     private long _cacheHits;
+    private long _spareReuses;
     private int _pendingTrim;
     private bool _disposed;
 
@@ -50,17 +58,24 @@ public sealed class MetalPhotoRenderer : IDisposable
     public CAMetalLayer Layer { get; }
     /// <summary>当前纹理宽度；0 表示没有照片（清空时最近纹理可能仍在缓存里）。</summary>
     public int TextureWidth { get; private set; }
-    /// <summary>当前纹理与最近缓存纹理的估算字节，含 mipmap 链（每张按 4/3 基图计）。</summary>
+    /// <summary>当前纹理、最近缓存纹理与空纹理复用池的估算字节，含 mipmap 链（每张按 4/3 基图计）。</summary>
     public long TextureBytes => Interlocked.Read(ref _textureBytes);
     /// <summary>累计真实上传次数；缓存命中不计入。</summary>
     internal long UploadCount => Interlocked.Read(ref _uploads);
     /// <summary>累计缓存命中次数（同一产物实例不再重复上传）。</summary>
-    internal long CacheHitCount => Interlocked.Read(ref _cacheHits);
+    public long CacheHitCount => Interlocked.Read(ref _cacheHits);
     /// <summary>最近缓存中的纹理份数（不含当前纹理）。</summary>
     internal int CachedTextureCount
     {
         get { lock (_gate) return _recent.Count; }
     }
+    /// <summary>空纹理复用池中的纹理份数（不含当前纹理与最近缓存）。</summary>
+    internal int SpareTextureCount
+    {
+        get { lock (_gate) return _spares.Count; }
+    }
+    /// <summary>累计从空纹理复用池取用的次数；新建纹理不计入。</summary>
+    internal long SpareReuseCount => Interlocked.Read(ref _spareReuses);
 
     /// <summary>建立 Metal 队列、着色器和带正确线性色彩标签的照片层；不支持时显式失败。</summary>
     public MetalPhotoRenderer(PhotoViewport viewport)
@@ -151,10 +166,18 @@ public sealed class MetalPhotoRenderer : IDisposable
         IMTLTexture? created = null;
         try
         {
-            using var descriptor = MTLTextureDescriptor.CreateTexture2DDescriptor(format, (nuint)image.Width, (nuint)image.Height, true);
-            descriptor.StorageMode = MTLStorageMode.Shared;
-            descriptor.Usage = MTLTextureUsage.ShaderRead;
-            created = _device.CreateTexture(descriptor) ?? throw new InvalidOperationException("照片纹理分配失败");
+            created = TakeSpareLocked(image.Width, image.Height, format);
+            if (created != null)
+            {
+                Interlocked.Increment(ref _spareReuses);
+            }
+            else
+            {
+                using var descriptor = MTLTextureDescriptor.CreateTexture2DDescriptor(format, (nuint)image.Width, (nuint)image.Height, true);
+                descriptor.StorageMode = MTLStorageMode.Shared;
+                descriptor.Usage = MTLTextureUsage.ShaderRead;
+                created = _device.CreateTexture(descriptor) ?? throw new InvalidOperationException("照片纹理分配失败");
+            }
             fixed (byte* pixels = image.Pixels)
                 created.ReplaceRegion(MTLRegion.Create2D(0, 0, (nuint)image.Width, (nuint)image.Height), 0, (IntPtr)pixels, (nuint)image.Stride);
             using var command = _queue.CommandBuffer() ?? throw new InvalidOperationException("Metal 命令缓冲不可用");
@@ -171,8 +194,39 @@ public sealed class MetalPhotoRenderer : IDisposable
         }
     }
 
+    /// <summary>按尺寸与像素格式取一份空闲纹理；没有匹配项时返回 null，由调用方新建。</summary>
+    private IMTLTexture? TakeSpareLocked(int width, int height, MTLPixelFormat format)
+    {
+        for (int i = 0; i < _spares.Count; i++)
+        {
+            var texture = _spares[i];
+            if (texture.Width != (nuint)width || texture.Height != (nuint)height || texture.PixelFormat != format) continue;
+            _spares.RemoveAt(i);
+            return texture;
+        }
+        return null;
+    }
+
+    /// <summary>不再使用但仍可复用的纹理进空纹理池（至多两份），否则立即释放；只在保留窗口内调用，压力修剪走 <see cref="DropRecentLocked"/>。</summary>
+    private void RetireTextureLocked(IMTLTexture texture)
+    {
+        if (_spares.Count < SpareCapacity)
+        {
+            _spares.Add(texture);
+            return;
+        }
+        texture.Dispose();
+    }
+
     private static long TextureByteCount(int width, int height, PixelEncoding encoding)
         => (long)width * height * DecodedImage.BytesPerPixel(encoding) * 4 / 3;
+
+    /// <summary>空纹理池按像素格式推算含 mipmap 的字节数，与上传时的记账口径一致。</summary>
+    private static long SpareByteCount(IMTLTexture texture)
+    {
+        long bytesPerPixel = texture.PixelFormat == MTLPixelFormat.RGBA16Float ? 8 : 4;
+        return (long)texture.Width * (long)texture.Height * bytesPerPixel * 4 / 3;
+    }
 
     private CachedTexture? FindLocked(DecodedImage image)
     {
@@ -189,11 +243,14 @@ public sealed class MetalPhotoRenderer : IDisposable
             && entry.Source.TryGetTarget(out var target) && ReferenceEquals(target, image);
 
     // 保留策略与预算在进入 gate 之前取值：绝不在持锁时回调 MemoryGovernor，避免与探测线程倒锁。
+    // Caution 期间仍保留最近纹理；只有 Warning 及以上或恢复观察期才停止缓存。
     private (bool Retain, long Cap) Retention()
     {
-        if (MemoryGovernor.CurrentLevel != PressureLevel.Normal || MemoryGovernor.InRecoveryHold) return (false, 0);
+        if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return (false, 0);
         long budget = MemoryGovernor.BudgetBytes;
-        long cap = budget > 0 ? Math.Min(RecentByteCeiling, budget / 16) : RecentByteCeiling;
+        long cap = budget > 0
+            ? Math.Min(RecentByteCeiling, budget / (OperatingSystem.IsIOS() ? 10 : 6))
+            : RecentByteCeiling;
         return (true, _recentByteLimit > 0 ? Math.Min(cap, _recentByteLimit) : cap);
     }
 
@@ -208,13 +265,13 @@ public sealed class MetalPhotoRenderer : IDisposable
 
     private void PushRecentLocked(CachedTexture entry, bool retain, long cap)
     {
-        PruneDeadRecentLocked();
         if (!retain)
         {
             DropRecentLocked();
             entry.Texture.Dispose();
             return;
         }
+        PruneDeadRecentLocked();
         if (!entry.Source.TryGetTarget(out _))
         {
             entry.Texture.Dispose();
@@ -227,11 +284,11 @@ public sealed class MetalPhotoRenderer : IDisposable
             var oldest = _recent[^1];
             _recent.RemoveAt(_recent.Count - 1);
             total -= oldest.Bytes;
-            oldest.Texture.Dispose();
+            RetireTextureLocked(oldest.Texture);
         }
         if (_recent.Count >= RecentCapacity || total > cap)
         {
-            entry.Texture.Dispose();
+            RetireTextureLocked(entry.Texture);
             return;
         }
         _recent.Insert(0, entry);
@@ -242,8 +299,9 @@ public sealed class MetalPhotoRenderer : IDisposable
         for (int i = _recent.Count - 1; i >= 0; i--)
         {
             if (_recent[i].Source.TryGetTarget(out _)) continue;
-            _recent[i].Texture.Dispose();
+            var expired = _recent[i].Texture;
             _recent.RemoveAt(i);
+            RetireTextureLocked(expired);
         }
     }
 
@@ -251,6 +309,8 @@ public sealed class MetalPhotoRenderer : IDisposable
     {
         foreach (var item in _recent) item.Texture.Dispose();
         _recent.Clear();
+        foreach (var texture in _spares) texture.Dispose();
+        _spares.Clear();
     }
 
     private void DrainPendingTrimLocked()
@@ -265,13 +325,14 @@ public sealed class MetalPhotoRenderer : IDisposable
     {
         long bytes = _current?.Bytes ?? 0;
         foreach (var item in _recent) bytes += item.Bytes;
+        foreach (var texture in _spares) bytes += SpareByteCount(texture);
         Interlocked.Exchange(ref _textureBytes, bytes);
     }
 
-    /// <summary>压力入口：只置待处理标记，不取锁、不释放 GPU 资源（可能在 Governor 探测线程上调用）。</summary>
+    /// <summary>压力入口：Warning 起才置待处理标记，不取锁、不释放 GPU 资源（可能在 Governor 探测线程上调用）。</summary>
     internal void RequestTrim(PressureLevel level)
     {
-        if (level <= PressureLevel.Normal) return;
+        if (level < PressureLevel.Warning) return;
         Interlocked.Exchange(ref _pendingTrim, 1);
     }
 
@@ -374,7 +435,7 @@ public sealed class MetalPhotoRenderer : IDisposable
         encoder.EndEncoding();
     }
 
-    /// <summary>释放当前与最近缓存纹理、管线、队列与照片层；可重复调用。</summary>
+    /// <summary>释放当前、最近缓存与空纹理池、管线、队列与照片层；可重复调用。</summary>
     public void Dispose()
     {
         lock (_gate)

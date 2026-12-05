@@ -27,6 +27,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
     private bool _enhanceRequested;
     private int _enhanceToken;
     private int _enhanceVisibleToken;
+    private bool _currentWasCacheHit;
     private bool _disposed;
 
     // 最近两份"源展示产物实例 → 增强图":A/B 来回切或代理↔Full 同实例回来时直接复用,不重算也不闪"计算中"。
@@ -64,6 +65,8 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
     public bool IsSubstitute { get; private set; }
     /// <summary>压测口径的代理标记（与本会话的 <see cref="IsProxy"/> 同源）。</summary>
     bool IDisplayLoadSignal.CurrentIsProxy => IsProxy;
+    /// <summary>压测口径的缓存命中标记：本次切图是否由 <see cref="SetFile"/> 同步命中内存缓存。</summary>
+    bool IDisplayLoadSignal.CurrentWasCacheHit => _currentWasCacheHit;
     /// <summary>压测口径的编码（当前展示产物，无图时为 null）。</summary>
     PixelEncoding? IDisplayLoadSignal.CurrentEncoding => Image?.Encoding;
     /// <summary>图像、代理状态、加载/增强可见态或错误变化后在 UI 线程触发。</summary>
@@ -155,6 +158,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         _fullFailed = false;
         if (file == null)
         {
+            _currentWasCacheHit = false;
             Replace(null, false);
             return;
         }
@@ -165,10 +169,12 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
             : BitmapLoader.TryAcquireCached(file, target.HasValue ? DecodeSizeHint.ProxyTo(target.Value) : DecodeSizeHint.Full);
         if (cached != null)
         {
+            _currentWasCacheHit = true;
             Replace(cached, (_storageUnavailable || target.HasValue)
                 && (cached.Width < cached.SourceWidth || cached.Height < cached.SourceHeight));
             return;
         }
+        _currentWasCacheHit = false;
         if (_storageUnavailable)
         {
             Replace(null, false);
@@ -465,20 +471,18 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         previous?.Dispose();
     }
 
-    /// <summary>原生视口以物理像素上报尺寸与细节需求，2× 超采样及 Full 升级沿用画质红线。</summary>
+    /// <summary>原生视口以物理像素上报尺寸与细节需求，超采样倍率与 Full 升级沿用画质红线。</summary>
     public void UpdateViewport(double widthPixels, double heightPixels, bool needsFull)
     {
         // 视口尚未成形（宿主未布局/尺寸为 0）时不得改写代理目标：否则目标会被钳成 1 像素，
         // 解码出一个 1×1 的"合格代理"并因已非代理前置条件而永不重载。
         if (widthPixels < 1 || heightPixels < 1) return;
-        int target = Math.Max(1, checked((int)Math.Ceiling(Math.Max(widthPixels, heightPixels) * 2)));
+        int target = Math.Max(1, checked((int)Math.Ceiling(Math.Max(widthPixels, heightPixels) * DesignTokens.ImageProxyOverscan)));
         bool grow = target > _proxyLongEdge;
         bool wasNeedsFull = _needsFull;
         _proxyLongEdge = target;
         BitmapLoader.ProxyTargetLongEdge = target;
         _needsFull = needsFull;
-        // 预取档位跟随实际需求:适应态只预取代理,放大/分析栏可见时才让 ±1 邻居解 Full
-        BitmapLoader.PrefetchFullWanted = needsFull;
         if (_storageUnavailable || _file == null || !string.IsNullOrEmpty(Error)) return;
         // IMAGE-03：Full 失败后等待下一次触发（需求上升沿或代理目标增长）再重试，避免每次布局刷新都重试。
         if (_fullFailed && needsFull && (!wasNeedsFull || grow)) _fullFailed = false;

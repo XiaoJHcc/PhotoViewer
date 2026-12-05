@@ -459,7 +459,8 @@ internal sealed partial class WindowsMainWindow : Window
         var viewport = _photo.PhysicalViewport;
         var longEdge = (int)Math.Max(viewport.Width, viewport.Height);
         var memory = _photo.TextureMemoryForChecks;
-        return $"viewport={viewport.Width:0}x{viewport.Height:0} proxyTarget={longEdge * 2} "
+        return $"viewport={viewport.Width:0}x{viewport.Height:0} "
+            + $"proxyTarget={Math.Max(1, (int)Math.Ceiling(longEdge * DesignTokens.ImageProxyOverscan))} "
             + $"gpuEstimateMB={memory.Total >> 20} stagingMB={memory.Staging >> 20} "
             + $"idleMB={ImageBufferPool.IdleBytes >> 20} budgetMB={PhotoViewer.Core.Memory.MemoryGovernor.BudgetBytes >> 20} "
             + $"uiHeartbeatMaxMs={_stressHeartbeatMaxMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} "

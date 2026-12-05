@@ -22,7 +22,6 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly Border _surface;
     private readonly Border _surfaceFrame;
     private readonly Border _photoWell;
-    private readonly Border _photoFrame;
     private readonly Image _photo;
     private readonly Border _loading;
     private readonly TextBlock _placeholder;
@@ -39,7 +38,6 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly SolidColorBrush _starOnBrush;
     private readonly SolidColorBrush _starOffBrush;
     private readonly SolidColorBrush _currentBorderBrush;
-    private readonly SolidColorBrush _cachedBorderBrush;
     private readonly SolidColorBrush _transparentBorderBrush;
     private readonly Action<ImageFile> _select;
     private readonly Func<ImageFile, int, Task> _rate;
@@ -73,7 +71,6 @@ internal sealed class WindowsThumbnailCard : Grid
         _starOnBrush = new SolidColorBrush(WindowsLayout.StarOn);
         _starOffBrush = new SolidColorBrush(WindowsLayout.StarOff);
         _currentBorderBrush = new SolidColorBrush(WindowsLayout.CurrentBorder);
-        _cachedBorderBrush = new SolidColorBrush(WindowsLayout.CachedBorder);
         _transparentBorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
 
         // 卡片外框即实际卡片 90×138;相邻卡片的 6 点间距由列表的 StackLayout.Spacing 给出。
@@ -151,17 +148,8 @@ internal sealed class WindowsThumbnailCard : Grid
             Background = new SolidColorBrush(WindowsLayout.ThumbnailWell),
             CornerRadius = new CornerRadius(WindowsLayout.ThumbnailCornerRadius),
         };
-        // 描边单独一层压在图片之上:缩略图按 Uniform 铺满 80 宽,画在槽位边框里的描边四边会被图片盖掉(FILM-05)。
-        _photoFrame = new Border
-        {
-            CornerRadius = new CornerRadius(WindowsLayout.ThumbnailCornerRadius),
-            BorderThickness = new Thickness(1),
-            BorderBrush = _transparentBorderBrush,
-            IsHitTestVisible = false,
-        };
         photoHost.Children.Add(_photoWell);
         photoHost.Children.Add(_photo);
-        photoHost.Children.Add(_photoFrame);
         photoHost.Children.Add(_loading);
         photoHost.Children.Add(_placeholder);
         photoHost.Children.Add(_shakeBadge);
@@ -360,7 +348,6 @@ internal sealed class WindowsThumbnailCard : Grid
 
         var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
         _surfaceFrame.BorderBrush = isCurrent ? _currentBorderBrush : _transparentBorderBrush;
-        _photoFrame.BorderBrush = file.IsInCache ? _cachedBorderBrush : _transparentBorderBrush;
 
         _shakeBadge.Visibility = file.IsShake == true ? Visibility.Visible : Visibility.Collapsed;
         _loading.Visibility = file.IsThumbnailLoading && file.Thumbnail == null

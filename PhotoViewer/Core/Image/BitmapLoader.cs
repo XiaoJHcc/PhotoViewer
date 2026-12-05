@@ -60,27 +60,22 @@ public class BitmapCacheItem
 public static class BitmapLoader
 {
     private static IPresentationImageDecoder? _presentationDecoder;
-    /// <summary>
-    /// 邻居预取是否允许 ±1 档取 Full（默认 true，Mac/iPad/Windows 口径）。
-    /// 实际还要看当前展示是否需要 Full（<see cref="PrefetchFullWanted"/>）：适应态只预取代理，
-    /// 放大/分析栏可见时才为 ±1 邻居解 Full。Android 手机内存档位更低，预取统一走代理档。
-    /// </summary>
-    public static bool PrefetchFullNeighbors { get; set; } = true;
-
-    /// <summary>
-    /// 当前展示是否需要全分辨率（由 <see cref="PhotoLoadSession.UpdateViewport"/> 按放大/分析栏可见写入）。
-    /// 适应态为 false 时预取不为 ±1 邻居解 Full，避免连翻时白解整幅。
-    /// </summary>
-    public static bool PrefetchFullWanted { get; set; }
     private static IPresentationEncodingPolicy? _encodingPolicy;
 
     /// <summary>
-    /// 当前展示编码（按 Full 档在当下压力下协商）的每像素字节数，用于准入估算与设置页预算提示；
+    /// 指定尺寸档在当下压力下协商的展示编码每像素字节数，用于准入估算与设置页预算提示；
     /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
-    public static int PresentationBytesPerPixel => _presentationDecoder == null
+    /// <param name="sizeClass">尺寸档。</param>
+    public static int PresentationBytesPerPixelFor(ImageSizeClass sizeClass) => _presentationDecoder == null
         ? (IgnoreAlpha ? 3 : 4)
-        : DecodedImage.BytesPerPixel(PresentationEncoding(ImageSizeClass.Full));
+        : DecodedImage.BytesPerPixel(PresentationEncoding(sizeClass));
+
+    /// <summary>
+    /// 当前 Full 档展示编码（按当下压力协商）的每像素字节数，用于准入估算与设置页预算提示；
+    /// 未注入展示解码器时保留原透明度口径。
+    /// </summary>
+    public static int PresentationBytesPerPixel => PresentationBytesPerPixelFor(ImageSizeClass.Full);
 
     /// <summary>
     /// 代理档在 Normal 压力下的展示编码每像素字节数，用于设置页按适屏尺寸估算可缓存张数；
@@ -268,6 +263,26 @@ public static class BitmapLoader
     public static bool IsInCache(string filePath, ImageSizeClass sizeClass = ImageSizeClass.Full)
     {
         return _cache.ContainsKey(new BitmapCacheKey(filePath, sizeClass));
+    }
+
+    /// <summary>
+    /// 查询是否已有可复用代理（无副作用）：按代理请求的复用规则只查 Proxy 与 Full 档，命中即 true。
+    /// 不刷新 <see cref="BitmapCacheItem.LastAccessTime"/>、不获取租约，供预取跳过判断使用。
+    /// </summary>
+    /// <param name="filePath">存储身份（<c>StorageId.Value</c>）。</param>
+    /// <param name="requiredLongEdge">本次请求的长边上限。</param>
+    /// <param name="requiredEncoding">本次请求的编码；null 表示按当下压力协商的代理编码。</param>
+    /// <returns>任一档已有长边足够且保真度不低于需求的产物时为 true。</returns>
+    public static bool HasReusableProxy(string filePath, int requiredLongEdge, PixelEncoding? requiredEncoding = null)
+    {
+        if (requiredLongEdge <= 0) return false;
+        var encoding = requiredEncoding
+            ?? (_encodingPolicy == null ? FullRequestEncoding() : PresentationEncoding(ImageSizeClass.Proxy));
+        if (_cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), out var proxyItem)
+            && Reusable(proxyItem.Image, requiredLongEdge, encoding))
+            return true;
+        return _cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Full), out var fullItem)
+            && Reusable(fullItem.Image, requiredLongEdge, encoding);
     }
 
     /// <summary>
@@ -472,8 +487,8 @@ public static class BitmapLoader
     /// <summary>
     /// 有效主分区字节上限：按实测预算推导并缓存（每轮 MemoryGovernor 探测后重算）。
     /// 用户上限、256MB 下限、<c>预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用</c> 三者取夹取结果；
-    /// 主分区以外占用 = max(0, 实测 footprint − 主分区缓存)，包括缩略图与池空闲字节。
-    /// <see cref="AutomaticCacheLimit"/> 为 true 时忽略用户上限，只按预算推导（iPad 自动口径）。
+    /// 默认 Caution 进入阈值 20% 时推导系数为 75%。主分区以外占用 = max(0, 实测 footprint − 主分区缓存)，
+    /// 包括缩略图与池空闲字节。<see cref="AutomaticCacheLimit"/> 为 true 时忽略用户上限，只按预算推导（iPad 自动口径）。
     /// </summary>
     public static long EffectiveCacheCapacityBytes => Interlocked.Read(ref _effectiveCapacityBytes);
 
@@ -575,8 +590,28 @@ public static class BitmapLoader
         return total / count;
     }
 
+    private static int _proxyTargetLongEdge;
+
     /// <summary>当前渲染表面的代理目标长边(物理像素 × overscan;由展示会话下发,0 = 未知)。</summary>
-    public static int ProxyTargetLongEdge { get; set; }
+    public static int ProxyTargetLongEdge
+    {
+        get => Volatile.Read(ref _proxyTargetLongEdge);
+        set
+        {
+            int previous = Interlocked.Exchange(ref _proxyTargetLongEdge, value);
+            if (previous <= 0 && value > 0)
+            {
+                try { ProxyTargetReady?.Invoke(); }
+                catch (Exception ex) { Console.WriteLine($"[BitmapLoader] ProxyTargetReady subscriber failed: {ex.Message}"); }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 代理目标首次可用事件（从 ≤0 变为 &gt;0），供预取在视口就绪后补排一轮；
+    /// 回调在写入线程（展示会话的 UI 线程）触发，订阅方自行封送。
+    /// </summary>
+    public static event Action? ProxyTargetReady;
 
     /// <summary>
     /// 读取逻辑显示尺寸(不解码):经 <see cref="ImageOrientationInfo"/> 统一取数——
@@ -602,13 +637,25 @@ public static class BitmapLoader
     }
 
     /// <summary>
-    /// 估算文件解码后的内存大小：
-    /// 1) EXIF 尺寸（width*height*4）
-    /// 2) 缓存平均占用
-    /// 3) 兜底 100MB
+    /// 估算文件按 Full 档解码后的内存大小（沿用当下 Full 协商编码）。
     /// </summary>
-    public static async Task<long> EstimateDecodedSizeAsync(IFileRef file, CancellationToken ct = default)
+    public static Task<long> EstimateDecodedSizeAsync(IFileRef file, CancellationToken ct = default)
+        => EstimateDecodedSizeAsync(file, FullRequestEncoding(), ct);
+
+    /// <summary>
+    /// 估算文件按指定展示编码解码后的内存大小：
+    /// 1) 缓存里同文件 Proxy/Full 已报源尺寸时直接按源像素估算
+    /// 2) EXIF 尺寸
+    /// 3) 缓存平均占用
+    /// 4) 兜底 100MB
+    /// 每像素字节按本次目标档实际协商的编码计算，避免 F16 代理被按 8 位 Full 口径低估。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="encoding">本次目标档的展示编码。</param>
+    /// <param name="ct">取消令牌。</param>
+    public static async Task<long> EstimateDecodedSizeAsync(IFileRef file, PixelEncoding encoding, CancellationToken ct = default)
     {
+        int bytesPerPixel = DecodedImage.BytesPerPixel(encoding);
         try
         {
             // 0) 缓存里已有同文件的 Proxy/Full 产物时直接用它记录的源尺寸估算,
@@ -617,23 +664,19 @@ public static class BitmapLoader
             if (_cache.TryGetValue(new BitmapCacheKey(storageId, ImageSizeClass.Proxy), out var proxyItem)
                 && proxyItem.Image.SourceWidth > 0 && proxyItem.Image.SourceHeight > 0)
             {
-                return (long)proxyItem.Image.SourceWidth * proxyItem.Image.SourceHeight * PresentationBytesPerPixel;
+                return (long)proxyItem.Image.SourceWidth * proxyItem.Image.SourceHeight * bytesPerPixel;
             }
             if (_cache.TryGetValue(new BitmapCacheKey(storageId, ImageSizeClass.Full), out var fullItem)
                 && fullItem.Image.SourceWidth > 0 && fullItem.Image.SourceHeight > 0)
             {
-                return (long)fullItem.Image.SourceWidth * fullItem.Image.SourceHeight * PresentationBytesPerPixel;
+                return (long)fullItem.Image.SourceWidth * fullItem.Image.SourceHeight * bytesPerPixel;
             }
 
             // 1) EXIF 尺寸
             var dims = await ExifLoader.TryGetDimensionsAsync(file).ConfigureAwait(false);
             if (ct.IsCancellationRequested) return 0;
             if (dims.HasValue && dims.Value.width > 0 && dims.Value.height > 0)
-            {
-                // 修改：按设置计算 BPP
-                int bpp = PresentationBytesPerPixel;
-                return (long)dims.Value.width * dims.Value.height * bpp;
-            }
+                return (long)dims.Value.width * dims.Value.height * bytesPerPixel;
         }
         catch
         {
@@ -649,9 +692,10 @@ public static class BitmapLoader
     }
 
     /// <summary>
-    /// 在解码前确保容量：主分区(缓存 + 在途预留 + 需求) 不超过有效上限；必要时先释放空闲大缓冲，
+    /// 在解码前确保容量：主分区(缓存 + 在途预留) 不超过有效上限；必要时先释放空闲大缓冲，
     /// 再按排名淘汰到安全水位。缩略图分区不参与此账(上限自管,见 <see cref="EvictThumbsToFit"/>)。
     /// 在途预留账归 <see cref="MemoryGovernor"/>;淘汰只做租约归还(纯托管,无 UI 线程同步 Dispose、无阻塞 GC)。
+    /// P0 当前图在腾完可淘汰条目后直接放行：并发后台预载的在途预留可能仍顶过上限，但主图加载不得因此失败。
     /// </summary>
     /// <param name="needBytes">本次解码预计字节数。</param>
     /// <param name="priority">解码优先级：P2/P3 只允许淘汰比目标排名差的条目，腾不出就跳过。</param>
@@ -686,6 +730,8 @@ public static class BitmapLoader
                 EvictRange([victim.Value]);
             }
 
+            // P0 与准入豁免同口径:尽力清理后即放行,不因在途预载预留把主图挡在容量闸外。
+            if (priority == DecodePriority.P0_Current) return true;
             return FullCacheSize + MemoryGovernor.ReservedBytes <= limit;
         }
         finally
@@ -824,8 +870,9 @@ public static class BitmapLoader
     {
         var totalSw = System.Diagnostics.Stopwatch.StartNew();
 
-        // 按正方形上界与本次协商编码估算，避免 F16/方形用户素材低估准入预算。
-        long estimate = (long)targetLongEdge * targetLongEdge * DecodedImage.BytesPerPixel(encoding);
+        // 按 3:2 常规画幅与本次协商编码估算（解码完成后 permit.SetActual 精确校正）：
+        // 正方形上界会高估约 1.5×，而编码必须取本次目标档的实际字节数。
+        long estimate = (long)targetLongEdge * Math.Max(1, targetLongEdge * 2 / 3) * DecodedImage.BytesPerPixel(encoding);
         if (!MemoryGovernor.TryAcquire(estimate, ticket.Priority, out var permit))
             return null;
 
@@ -1016,7 +1063,7 @@ public static class BitmapLoader
         long estimate = 0;
         try
         {
-            estimate = await EstimateDecodedSizeAsync(file, ct).ConfigureAwait(false);
+            estimate = await EstimateDecodedSizeAsync(file, encoding, ct).ConfigureAwait(false);
         }
         catch { /* 估算失败按 0(仅记账)走,不阻断解码 */ }
 
@@ -1045,9 +1092,20 @@ public static class BitmapLoader
                 // 按实际(缓冲池分档对齐后)字节复核在途账本
                 permit!.SetActual(image.ByteCount);
 
-                // 添加到缓存(Full 档;创建者租约归缓存持有)
-                var cacheItem = new BitmapCacheItem(image, filePath, ImageSizeClass.Full);
-                _cache[new BitmapCacheKey(filePath, ImageSizeClass.Full)] = cacheItem;
+                // 添加到缓存(Full 档;创建者租约归缓存持有)。同键若有并发收尾的旧条目,
+                // 原子替换并归还旧条目的缓存租约,不把旧像素泄漏在缓存之外。
+                var key = new BitmapCacheKey(filePath, ImageSizeClass.Full);
+                var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Full);
+                while (true)
+                {
+                    if (_cache.TryGetValue(key, out var old))
+                    {
+                        if (!_cache.TryUpdate(key, replacement, old)) continue;
+                        old.Image.Release();
+                        break;
+                    }
+                    if (_cache.TryAdd(key, replacement)) break;
+                }
 
                 // P0 链路计时埋点:供压力快照与验收门判读
                 PerfTrace.RecordDecode(file.Name, false, totalSw.Elapsed.TotalMilliseconds, decodeSw.Elapsed.TotalMilliseconds, image.Width, image.Height);
@@ -1690,8 +1748,8 @@ public static class BitmapLoader
         {
             try
             {
-                long bytes = await EstimateDecodedSizeAsync(file).ConfigureAwait(false);
-                pixels = bytes / Math.Max(1, PresentationBytesPerPixel);
+                long bytes = await EstimateDecodedSizeAsync(file, encoding).ConfigureAwait(false);
+                pixels = bytes / Math.Max(1, DecodedImage.BytesPerPixel(encoding));
             }
             catch { pixels = 0; }
         }
@@ -1736,9 +1794,9 @@ public static class BitmapLoader
 
     /// <summary>
     /// 压力修剪(响应矩阵，按保留排名):
-    /// Caution = 缩略图只留排名内(可视区 ± 预载窗口);
-    /// Warning = 主分区只留排名 ①②③，缩略图只留排名内;
-    /// Critical = 全库只留排名 ①(当前图)；无排名时退回"只留最近访问的 1 张 Full"。
+    /// Caution = 只淘汰未入排名的主分区与缩略图条目(完整保留 ±3 窗口与排名内项);
+    /// Warning = 主分区只留排名 ≤3（当前 0、上一张 1、方向 +1 2、反向 −1 3），缩略图只留排名内;
+    /// Critical = 全库只留排名 0（当前图）；无排名时退回"只留最近访问的 1 张 Full"。
     /// </summary>
     private static void TrimForPressure(PressureLevel level)
     {
@@ -1749,14 +1807,19 @@ public static class BitmapLoader
                 switch (level)
                 {
                     case PressureLevel.Caution:
-                        EvictRange(OrderForEviction(thumbScope: true)
+                    {
+                        var victims = OrderForEviction(thumbScope: true)
                             .Where(kv => !IsRetained(kv.Key.Path))
-                            .ToList());
+                            .ToList();
+                        victims.AddRange(OrderForEviction(thumbScope: false)
+                            .Where(kv => !IsRetained(kv.Key.Path)));
+                        EvictRange(victims);
                         break;
+                    }
                     case PressureLevel.Warning:
                     {
                         var victims = OrderForEviction(thumbScope: false)
-                            .Where(kv => RetentionRankOf(kv.Key.Path) > 2)
+                            .Where(kv => RetentionRankOf(kv.Key.Path) > 3)
                             .ToList();
                         victims.AddRange(OrderForEviction(thumbScope: true)
                             .Where(kv => !IsRetained(kv.Key.Path)));

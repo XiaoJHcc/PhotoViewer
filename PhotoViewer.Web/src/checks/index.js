@@ -546,19 +546,15 @@ const CHECKS = [
     },
     {
         id: "FILM-05",
-        title: "当前项高亮跟随锚点；已缓存细边；抖动徽标只在 shake=true",
+        title: "当前项高亮跟随锚点；抖动徽标只在 shake=true",
         async run(shell, h) {
             const { app } = shell;
             h.assert(h.currentFilmKey() === h.cardByPhotoId(app.state.anchorId).key, "当前项高亮不在锚点上");
 
             h.dblclick(h.photoCanvas());
             await h.tick(80);
-            await h.until(() => app.state.cached.has(app.state.displayedId), 6000);
+            await h.until(() => app.state.session.tier === "full", 6000);
             const currentCard = h.filmCardAt(h.cardIndex(app.state.displayedId));
-            const cachedBorder = currentCard.querySelector(".pv-card-cached");
-            h.assert(cachedBorder.hidden === false, "100% 且已缓存后未出现缓存细边");
-            h.assert(cachedBorder.hidden === !app.state.cached.has(app.state.displayedId),
-                "缓存细边可见性与已缓存状态不一致");
 
             for (const node of h.domAll(".pv-card", h.filmScroller())) {
                 const key = node.dataset.key;

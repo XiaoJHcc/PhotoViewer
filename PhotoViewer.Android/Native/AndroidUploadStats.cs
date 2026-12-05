@@ -137,6 +137,12 @@ internal static class AndroidUploadStats
         }
     }
 
+    /// <summary>累计纹理缓存命中次数（压测按翻前/翻后差值判定本次是否命中）。</summary>
+    internal static long HitCount
+    {
+        get { lock (Gate) return _hits; }
+    }
+
     /// <summary>清空（压测开始前调用，避免上一轮样本混进来）。</summary>
     internal static void Reset()
     {

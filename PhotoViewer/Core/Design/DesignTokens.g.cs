@@ -83,8 +83,6 @@ public static class DesignTokens
     public const uint ColorFilmCardBackground = 0xFF222222u;
     /// <summary>color.film.card.badge.foreground（color） FILM-05：大档抖动徽标文字与小档星级数字的颜色。</summary>
     public const uint ColorFilmCardBadgeForeground = 0xFFFFFFFFu;
-    /// <summary>color.film.card.cachedBorder（color） FILM-05：主图已缓存的淡蓝细边（70.6% 不透明的 #4682B4），独立一层压在缩略图上。</summary>
-    public const uint ColorFilmCardCachedBorder = 0xB44682B4u;
     /// <summary>color.film.card.currentBorder（color） FILM-05：当前项高亮描边（Apple 暗色 SystemBlue 同值）。</summary>
     public const uint ColorFilmCardCurrentBorder = 0xFF0A84FFu;
     /// <summary>color.film.card.name（color） FILM-05：卡片文件名与第二行文字色。</summary>
@@ -456,7 +454,7 @@ public static class DesignTokens
     /// <summary>image.keyRepeat.interval（ms） INPUT-05：iOS 按住按键的固定重复间隔。</summary>
     public const int ImageKeyRepeatInterval = 60;
     /// <summary>image.proxy.overscan（ratio） IMAGE-03：代理目标长边相对视口长边物理像素的倍数；切换照片不等 Full 解码。</summary>
-    public const double ImageProxyOverscan = 2.0;
+    public const double ImageProxyOverscan = 1.5;
     /// <summary>image.swipe.threshold（pt） IMAGE-02：适应态横向轻扫翻页的水平位移阈值，且需明显大于纵向位移（iOS/Android）。</summary>
     public const double ImageSwipeThreshold = 24.0;
     /// <summary>image.zoom.maxScale（pt） IMAGE-02：iOS/Android 手势缩放上限（物理倍率）；Mac 的 Metal 宿主未声明同一上限。</summary>

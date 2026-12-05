@@ -38,7 +38,11 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     }
     /// <summary>内存客户端名称。</summary>
     public string Name => "MetalPhotoView";
-    /// <summary>纹理（当前 + 最近两份缓存）及三重缓冲的估算 GPU 字节，避免只记托管解码缓冲。</summary>
+    /// <summary>纹理（当前 + 最近七份缓存 + 空纹理池，含 mipmap）的 GPU 字节记账，不含三重缓冲绘制目标。</summary>
+    internal long TextureBytes => _renderer.TextureBytes;
+    /// <summary>累计 GPU 纹理命中次数，供压测识别回切是否免去重复上传。</summary>
+    internal long TextureHitCount => _renderer.CacheHitCount;
+    /// <summary>纹理（当前 + 最近七份缓存 + 空纹理池）及三重缓冲的估算 GPU 字节，避免只记托管解码缓冲。</summary>
     public long FootprintBytes => _renderer.TextureBytes
         + (long)(_viewport.ViewWidth * _viewport.ViewHeight * _viewport.BackingScale * _viewport.BackingScale * 8 * 3);
     /// <summary>原生坐标使用从上到下的逻辑点。</summary>

@@ -351,8 +351,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>交换链缓冲数(翻转模型要求 ≥ 2)。</summary>
     private const uint BufferCount = 2;
 
-    /// <summary>除当前纹理外保留的最近帧纹理张数(对比切换/来回翻页不必重传)。</summary>
-    private const int RecentTextureCapacity = 2;
+    /// <summary>除当前纹理外保留的最近帧纹理张数:与当前帧一起覆盖 ±3 浏览窗口,窗口内回切不必重传。</summary>
+    private const int RecentTextureCapacity = 7;
+
+    /// <summary>最近纹理字节上限:最多 768 MB,且不超过当期预算的 1/6;当前帧另计。</summary>
+    private const long RecentTextureBytesCap = 768L * 1024 * 1024;
 
     /// <summary>
     /// 像素数据达到该字节数时改走后台线程上传:整幅 CPU→GPU 拷贝在 UI 线程上会直接计入切换延迟
@@ -407,7 +410,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>
     /// 退下来的同尺寸空纹理(最多一张),给下一次同步上传复用:每次切图新建一张 21 MB 的 mip 链纹理,
     /// 实测约 10% 的 <c>CreateTexture2D</c> 会在驱动里停 300–500 ms,那一段直接落在 UI 线程与切图延迟上。
-    /// 只留一张、只收小图(大图全分辨率纹理几百 MB,不值得占着),压力 Caution 起随缓存一起清掉。
+    /// 只留一张、只收小图(大图全分辨率纹理几百 MB,不值得占着),Warning 起随缓存一起清掉。
     /// </summary>
     private TextureEntry? _spareTexture;
     /// <summary>在途的大图暂存上传(同时最多一次),仅 UI 线程访问;后台线程仍在写映射内存时不能释放。</summary>
@@ -864,7 +867,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         DoubleTapped += OnDoubleTapped;
 
         // 主图纹理是常驻 GPU 占用(42MP 的 F16 一帧约 350MB 含 mip 链),纳入统一内存管控:
-        // 压力到 Caution 起丢掉非当前帧的缓存纹理。
+        // Caution 仍保留最近窗口,压力到 Warning 起才丢掉非当前帧的缓存纹理。
         _memoryClient = new GpuTextureMemoryClient(this);
         MemoryGovernor.Register(_memoryClient);
     }
@@ -1345,8 +1348,19 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         return null;
     }
 
-    private static bool CanRetainTextures => MemoryGovernor.CurrentLevel == PressureLevel.Normal
+    /// <summary>Caution 仍保留最近窗口纹理;Warning/Critical 与恢复观察期一律不保留。</summary>
+    private static bool CanRetainTextures => MemoryGovernor.CurrentLevel <= PressureLevel.Caution
         && !MemoryGovernor.InRecoveryHold;
+
+    /// <summary>最近纹理字节上限:768 MB 与预算 1/6 取较小者;预算未知时用固定上限。</summary>
+    private static long RecentTextureByteLimit
+    {
+        get
+        {
+            long budget = MemoryGovernor.BudgetBytes;
+            return budget > 0 ? Math.Min(RecentTextureBytesCap, budget / 6) : RecentTextureBytesCap;
+        }
+    }
 
     /// <summary>把退下来的纹理收进最近缓存,超出容量淘汰最久未用的一张。</summary>
     /// <param name="entry">退下来的条目</param>
@@ -1357,7 +1371,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             entry.Dispose();
             return;
         }
-        // 实例已被回收的条目再也不会有命中机会,顺手清掉(数量上限只有两张)。
+        // 实例已被回收的条目再也不会有命中机会,顺手清掉。
         for (var index = _recentTextures.Count - 1; index >= 0; index--)
         {
             if (_recentTextures[index].IsAlive) continue;
@@ -1377,6 +1391,23 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         {
             var oldest = _recentTextures[0];
             _recentTextures.RemoveAt(0);
+            Retire(oldest);
+        }
+
+        EnforceRecentTextureByteLimit();
+    }
+
+    /// <summary>最近纹理超出字节上限时按最久未用淘汰,避免窗口内的全分辨率纹理把预算吃穿。</summary>
+    private void EnforceRecentTextureByteLimit()
+    {
+        long bytes = 0;
+        foreach (var entry in _recentTextures) bytes += entry.Bytes;
+        long limit = RecentTextureByteLimit;
+        while (bytes > limit && _recentTextures.Count > 0)
+        {
+            var oldest = _recentTextures[0];
+            _recentTextures.RemoveAt(0);
+            bytes -= oldest.Bytes;
             Retire(oldest);
         }
     }
@@ -1399,7 +1430,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         TryPostToUiThread(TrimCachedTextures);
     }
 
-    /// <summary>丢掉全部非当前纹理(内存压力 Caution 及以上)。</summary>
+    /// <summary>丢掉全部非当前纹理与复用空纹理(Warning 及以上;Caution 保留最近窗口)。</summary>
     private void TrimCachedTextures()
     {
         if (Interlocked.Exchange(ref _trimRequested, 0) == 0 || _disposed) return;
@@ -2404,7 +2435,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
     /// <summary>
     /// 主图纹理的内存客户端:把当前帧与最近缓存帧的显存占用报给内存管家,
-    /// 压力到 Caution 及以上时丢掉非当前帧的缓存纹理(清场在 UI 线程完成)。
+    /// 压力到 Warning 及以上时丢掉非当前帧的缓存纹理(清场在 UI 线程完成)。
     /// </summary>
     private sealed class GpuTextureMemoryClient : IMemoryClient
     {
@@ -2420,8 +2451,12 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         /// <summary>当前帧与最近缓存帧的纹理字节合计(UI 线程写入,这里只读原子快照)。</summary>
         public long FootprintBytes => Interlocked.Read(ref _view._gpuBytes) + Interlocked.Read(ref _view._outputColorBytes);
 
-        /// <summary>按压力级别修剪:标记后由 UI 线程丢掉全部非当前纹理(本方法在探测线程上,不得阻塞)。</summary>
+        /// <summary>按压力级别修剪:Warning 起才标记,由 UI 线程丢掉全部非当前纹理(本方法在探测线程上,不得阻塞)。</summary>
         /// <param name="level">当前压力级别</param>
-        public void Trim(PressureLevel level) => _view.RequestTrim();
+        public void Trim(PressureLevel level)
+        {
+            if (level < PressureLevel.Warning) return;
+            _view.RequestTrim();
+        }
     }
 }

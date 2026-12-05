@@ -4,6 +4,7 @@ using Foundation;
 using ImageIO;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
@@ -12,8 +13,9 @@ namespace PhotoViewer.Apple;
 /// <summary>
 /// Apple 平台统一主图解码器：RAW 走 Core Image 的 RAW 引擎（全分辨率 + 缩放渲染），JPEG/HEIF 走 ImageIO；
 /// 两者都按请求编码输出 RGBA16F 扩展线性 sRGB 或 8 位 Display P3，方向留给 GPU。
+/// 同时实现 <see cref="IQuickPreviewDecoder"/>：RAW 首次解码空窗期用容器内嵌预览顶替（STATE-01）。
 /// </summary>
-public sealed class ApplePresentationDecoder : IPresentationImageDecoder
+public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuickPreviewDecoder
 {
     private readonly bool _useCoreImage;
     private static int _rawDecodes;
@@ -21,11 +23,8 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder
     /// <summary>验收探针读取最近一次 8 位 P3 转换实际使用的行带数；未走并行转换时为 0。</summary>
     internal static int LastParallelBands;
 
-    /// <summary>iOS 的 RAW 单路准入：Core Image 的 RAW 创建/渲染同时只放行一路。</summary>
+    /// <summary>RAW 单路准入：Core Image 的 RAW 创建/渲染在 macOS 与 iOS 上同时只放行一路。</summary>
     private static readonly RawDecodeAdmission RawAdmission = new();
-
-    /// <summary>只有 iOS 需要 RAW 单路准入；其它平台保持原入口。</summary>
-    private static bool RawAdmissionRequired => OperatingSystem.IsIOS();
 
     public ApplePresentationDecoder() : this(true) { }
 
@@ -47,17 +46,41 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
     public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-        => RawAdmissionRequired
-            ? DecodeAdmittedAsync(file, maxLongEdge, encoding, cancellationToken)
-            : Task.Run<DecodedImage?>(() => Decode(RequireLocalPath(file), maxLongEdge, encoding, cancellationToken), cancellationToken);
+        => DecodeAdmittedAsync(file, maxLongEdge, encoding, cancellationToken);
 
     /// <summary>无内嵌预览的用户图片按短边缩解码，保持 ICC 与方向正确，不走原图全尺寸路径。</summary>
     public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)
-        => RawAdmissionRequired
-            ? DecodeThumbnailAdmittedAsync(file, minShortEdge, cancellationToken)
-            : Task.Run<DecodedImage?>(() => DecodeThumbnail(RequireLocalPath(file), minShortEdge, cancellationToken), cancellationToken);
+        => DecodeThumbnailAdmittedAsync(file, minShortEdge, cancellationToken);
 
-    /// <summary>iOS 的 RAW 解码先等单路名额，等待在新建 NSAutoreleasePool 之前完成；取消只退出等待。</summary>
+    /// <summary>RAW 是否有内嵌预览顶替（只看扩展名，不做 I/O）。</summary>
+    public bool HasQuickPreview(IFileRef file) => RawLoader.IsRawFile(file);
+
+    /// <summary>
+    /// STATE-01 顶替预览：按平台代理档口径选展示编码，在平台默认长边内取容器内嵌预览。
+    /// 只读容器小图，绝不为此触发全分辨率开发。
+    /// </summary>
+    public Task<DecodedImage?> DecodeQuickPreviewAsync(IFileRef file, CancellationToken cancellationToken)
+        => DecodeQuickPreviewAsync(file, null, QuickPreviewEncoding, cancellationToken);
+
+    /// <summary>
+    /// STATE-01 顶替预览：按目标长边与编码取 RAW 容器内嵌预览；没有内嵌预览时返回 null。
+    /// 不进 <see cref="RawDecodeAdmission"/>：它只读容器小图，不该被正在跑的 CIRawFilter 挡住。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="maxLongEdge">预览长边上限；null 表示 2048。</param>
+    /// <param name="encoding">预览产物的像素编码。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>低分辨率展示产物；无内嵌预览或读取失败时为 null。</returns>
+    public Task<DecodedImage?> DecodeQuickPreviewAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+        => Task.Run<DecodedImage?>(() => DecodeQuickPreview(RequireLocalPath(file), maxLongEdge, encoding, cancellationToken), cancellationToken);
+
+    /// <summary>顶替预览的展示编码与平台代理档一致：macOS 恒 F16；iOS Warning 起降为 8 位 P3。</summary>
+    private static PixelEncoding QuickPreviewEncoding
+        => OperatingSystem.IsIOS() && MemoryGovernor.CurrentLevel >= PressureLevel.Warning
+            ? PixelEncoding.Rgba8
+            : PixelEncoding.RgbaF16;
+
+    /// <summary>RAW 解码先等单路名额，等待在新建 NSAutoreleasePool 之前完成；取消只退出等待。</summary>
     private async Task<DecodedImage?> DecodeAdmittedAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         string path = RequireLocalPath(file);
@@ -107,6 +130,45 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder
         return ColorEngine.ToAnalysisSrgb8(image);
     }
 
+    /// <summary>
+    /// 顶替预览本体：只读 RAW 容器的内嵌缩略图。主图属性给出全分辨率源尺寸与待应用方向，
+    /// <see cref="CGImageThumbnailOptions"/> 不启用 Always / IfAbsent，缺失内嵌预览时直接返回 null，
+    /// 绝不触发 ImageIO 的全分辨率解码。
+    /// </summary>
+    private static DecodedImage? DecodeQuickPreview(string path, int? maxLongEdge, PixelEncoding encoding,
+        CancellationToken cancellationToken)
+    {
+        if (encoding is not (PixelEncoding.RgbaF16 or PixelEncoding.Rgba8))
+            throw new NotSupportedException($"Apple 展示解码器不支持编码 {encoding}");
+        if (!RawLoader.IsRawFile(path)) return null;
+        using var pool = new NSAutoreleasePool();
+        using var url = NSUrl.FromFilename(path);
+        using var source = CGImageSource.FromUrl(url, new CGImageOptions { ShouldCache = false });
+        if (source == null) return null;
+        var properties = source.GetProperties(0, null);
+        int sourceWidth = properties?.PixelWidth ?? 0;
+        int sourceHeight = properties?.PixelHeight ?? 0;
+        int orientation = properties?.Orientation is { } direction ? (int)direction : 1;
+        if (sourceWidth <= 0 || sourceHeight <= 0) return null;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var image = source.CreateThumbnail(0, new CGImageThumbnailOptions
+        {
+            CreateThumbnailFromImageAlways = false,
+            CreateThumbnailFromImageIfAbsent = false,
+            CreateThumbnailWithTransform = false,
+            MaxPixelSize = maxLongEdge ?? 2048,
+            ShouldCacheImmediately = true,
+        });
+        if (image == null) return null;
+        cancellationToken.ThrowIfCancellationRequested();
+        int width = checked((int)image.Width);
+        int height = checked((int)image.Height);
+        return encoding == PixelEncoding.RgbaF16
+            ? DecodeLinearF16(image, width, height, sourceWidth, sourceHeight, orientation, cancellationToken)
+            : DecodeDisplayP3(image, width, height, sourceWidth, sourceHeight, orientation, 0, cancellationToken);
+    }
+
     /// <summary>ImageIO / Core Image 只接受真实文件路径；SAF 等非本地来源明确报不支持。</summary>
     private static string RequireLocalPath(IFileRef file)
         => file.TryGetLocalPath()
@@ -148,7 +210,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder
         return DecodeImageIo(path, maxLongEdge, encoding, cancellationToken);
     }
 
-    /// <summary>ImageIO 路径：JPEG/HEIF 常态，也是 RAW 在 Core Image 不可用时的兜底（iOS 上可能只得到内嵌预览）。</summary>
+    /// <summary>ImageIO 路径：JPEG/HEIF 常态，也是 RAW 在 Core Image 不可用时的兜底（ImageIO 对 RAW 只给内嵌预览）。</summary>
     private unsafe DecodedImage DecodeImageIo(string path, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         using var url = NSUrl.FromFilename(path);
@@ -477,7 +539,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder
 }
 
 /// <summary>
-/// iOS RAW 单路准入：Core Image 的 RAW 创建/渲染同时只放行一路。
+/// Apple RAW 单路准入：Core Image 的 RAW 创建/渲染同时只放行一路（macOS 与 iOS 同一策略）。
 /// 前台（P0）优先于 alongside 与普通后台；alongside 可与非 RAW 的 P0 并行，但不得越过已在等待的前台 RAW；
 /// 普通后台 RAW 在 P0 在途时让位。等待期间按当前票面重新排序（票面提升即时生效），取消只退出等待、不回落 ImageIO。
 /// </summary>

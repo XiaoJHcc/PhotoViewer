@@ -34,13 +34,6 @@
     display: block;
 }
 
-.pv-card-cached {
-    position: absolute;
-    border-radius: var(--pv-film-thumb-cornerRadius);
-    box-shadow: inset 0 0 0 1px var(--pv-color-film-card-cachedBorder);
-    pointer-events: none;
-}
-
 .pv-card-badge {
     position: absolute;
     display: flex;

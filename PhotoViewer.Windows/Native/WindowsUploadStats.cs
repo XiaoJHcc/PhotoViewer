@@ -25,6 +25,12 @@ internal static class WindowsUploadStats
 
     internal static double Elapsed(long start) => Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 
+    /// <summary>纹理缓存命中累计次数(压测以此区分解码命中与纹理复用)。</summary>
+    internal static long HitCount
+    {
+        get { lock (Gate) return _hits; }
+    }
+
     internal static void Record(Entry entry)
     {
         lock (Gate) Append(Uploads, entry);

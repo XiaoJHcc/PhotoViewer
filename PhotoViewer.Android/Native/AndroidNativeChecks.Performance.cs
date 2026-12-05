@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Android.OS;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android.Native;
 
@@ -112,7 +113,7 @@ internal static partial class AndroidNativeChecks
         }
     }
 
-    private static Task CheckTextureByteBudgetAsync()
+    private static async Task CheckTextureByteBudgetAsync()
     {
         var photo = _root!.Photo;
         var renderer = PhotoRendererForChecks(photo);
@@ -136,8 +137,19 @@ internal static partial class AndroidNativeChecks
             photo.SetImageForChecks(first, generation++);
             Check("纹理预算 被淘汰旧帧重新上传且像素正确", AndroidUploadStats.LatestForChecks is { CacheHit: false }
                 && renderer.CheckTexturePixelsForChecks(first).Matches, DescribeUpload(AndroidUploadStats.LatestForChecks));
-            renderer.TrimCachedTextures();
-            Check("纹理预算 压力修剪保留当前", renderer.RecentTextureCountForChecks == 0 && renderer.CheckTexturePixelsForChecks(first).Matches,
+
+            // Caution 不丢 GPU 纹理（只收紧 CPU 缓存与预取窗口）；Warning 起才清空。
+            int recentBeforeCaution = renderer.RecentTextureCountForChecks;
+            photo.Trim(PressureLevel.Caution);
+            await Task.Delay(100);
+            Check("压力修剪 Caution 保留最近纹理",
+                recentBeforeCaution > 0 && renderer.RecentTextureCountForChecks == recentBeforeCaution
+                && renderer.CheckTexturePixelsForChecks(first).Matches,
+                $"before={recentBeforeCaution} after={renderer.RecentTextureCountForChecks}");
+            photo.Trim(PressureLevel.Warning);
+            await WaitAsync(() => renderer.RecentTextureCountForChecks == 0, "Warning 清空最近纹理", 5000);
+            Check("压力修剪 Warning 清空最近纹理并保留当前",
+                renderer.RecentTextureCountForChecks == 0 && renderer.CheckTexturePixelsForChecks(first).Matches,
                 $"recent={renderer.RecentTextureCountForChecks}");
         }
         finally
@@ -145,7 +157,6 @@ internal static partial class AndroidNativeChecks
             renderer.RecentTextureByteLimit = previousLimit;
             photo.SetImageForChecks(_session!.Image, _session.Generation);
         }
-        return Task.CompletedTask;
     }
 
     private static async Task CheckFrameCoalescingAsync()

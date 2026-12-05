@@ -321,6 +321,36 @@ public static class DecodeScheduler
     }
 
     /// <summary>
+    /// 清理队列中满足 <paramref name="shouldRemove"/> 且优先级不高于 <paramref name="minPriority"/> 的未开跑工作项
+    /// （同时从在途键集合移除），返回清理数量；在途项与更高优先级（P1 及 P0）不受影响。
+    /// 预取翻页时据此清掉已滑出新窗口的旧 P2 排队项，避免积压。
+    /// </summary>
+    /// <param name="shouldRemove">按键判断是否移除。</param>
+    /// <param name="minPriority">可移除的最低优先级（数值不小于该值才移除，默认 P2 预取，P3 一并清理）。</param>
+    /// <returns>被移除的排队项数量。</returns>
+    public static int PruneQueued(Func<string, bool> shouldRemove, DecodePriority minPriority = DecodePriority.P2_Prefetch)
+    {
+        ArgumentNullException.ThrowIfNull(shouldRemove);
+        lock (_gate)
+        {
+            var keys = _queued
+                .Where(kv => kv.Value.Priority >= minPriority && shouldRemove(kv.Key))
+                .Select(kv => kv.Key)
+                .ToList();
+            int removed = 0;
+            foreach (var key in keys)
+            {
+                if (!_queued.Remove(key, out var item)) continue;
+                _activeKeys.Remove(key);
+                if (item.Priority == DecodePriority.P1_HighValue) _p1QueuedCount--;
+                removed++;
+            }
+            if (removed > 0) SignalForegroundIdleIfReadyLocked();
+            return removed;
+        }
+    }
+
+    /// <summary>
     /// 全局停止:取消所有在途工作项的 token,worker 循环退出。
     /// </summary>
     public static void Shutdown() => _shutdownCts.Cancel();

@@ -51,10 +51,10 @@ dotnet run --project PhotoViewer.Windows -c Debug -p:PhotoViewerEdition=ai -- --
 ```bash
 dotnet build PhotoViewer.Windows -c Release -p:PhotoViewerEdition=standard
 "./PhotoViewer.Windows/bin/standard/Release/net10.0-windows10.0.19041.0/win-x64/PhotoViewer.Windows.exe" "--pv-perf-probe=D:/photos/A7C2"
-"./PhotoViewer.Windows/bin/standard/Release/net10.0-windows10.0.19041.0/win-x64/PhotoViewer.Windows.exe" "--pv-stress=D:/photos/A7C2" --pv-stress-count=100 --pv-stress-mode=ab
+"./PhotoViewer.Windows/bin/standard/Release/net10.0-windows10.0.19041.0/win-x64/PhotoViewer.Windows.exe" "--pv-stress=D:/photos/A7C2" --pv-stress-count=100 --pv-stress-mode=browse --pv-stress-seed=42 --pv-stress-think-ms=800
 ```
 
-探针按 HIF / ARW / JPG 各取 6 张（首张预热）分段计时，写 `perf-probe.txt` 后自行退出；ARW 另测一次 WIC 开发下的代理/Full 派生时间、像素字节账，并与正常解码产物逐字节对照（会额外占用测试内存，不代表普通浏览的进程峰值）。压测按展示列表连翻（`--pv-stress-mode=ab` 改为相邻两张来回切），逐张写 `stress-flip.jsonl`；Windows 的完成阶段是 `present-return`（目标代际正式纹理绑定且 Present 返回，不等同屏幕扫描完成），另记 `pixelsReadyMs` 与就绪后提交时间。`done.extra` 区分同步/异步上传、真实上传与缓存命中、暂存创建/映射/目标创建/拷贝/mip/后台墙钟、Render/Present、UI 心跳及内存账。可加 `--pv-stress-window=3000x1800` 固定物理窗口、`--pv-stress-full` 强制 Full、`--pv-stress-budget-mb=2048` 模拟小应用预算；模拟不代表小内存真机。`--pv-stress-count` 大于列表长度时循环翻页，A/B 持续切前两张。所有隔离入口支持 `--pv-acceptance-output=artifacts/acceptance/<本轮目录>` 分开保存报告。`--pv-native-upload` 可独立跑异步代际/真实GPU像素/持续压力回归，同时也属于完整 smoke。
+探针按 HIF / ARW / JPG 各取 6 张（首张预热）分段计时，写 `perf-probe.txt` 后自行退出；ARW 另测一次 WIC 开发下的代理/Full 派生时间、像素字节账，并与正常解码产物逐字节对照（会额外占用测试内存，不代表普通浏览的进程峰值）。压测按展示列表连翻，逐张写 `stress-flip.jsonl`。`--pv-stress-mode=sequential|ab|browse` 决定翻页序列：`sequential` 按列表逐张推进（缺省）、`ab` 在最近两张之间来回切、`browse` 按真实选片在向前推进与锚点 ±3 窗口回跳之间切换，并可用 `--pv-stress-seed=<int>` 固定随机序列（同种子同序列）、`--pv-stress-think-ms=<int>` 在每翻前模拟看图停顿（0–10000 ms，不计入上屏延迟）；Windows 的完成阶段是 `present-return`（目标代际正式纹理绑定且 Present 返回，不等同屏幕扫描完成），另记 `pixelsReadyMs` 与就绪后提交时间。`done.extra` 区分同步/异步上传、真实上传与缓存命中、暂存创建/映射/目标创建/拷贝/mip/后台墙钟、Render/Present、UI 心跳及内存账。可加 `--pv-stress-window=3000x1800` 固定物理窗口、`--pv-stress-full` 强制 Full、`--pv-stress-budget-mb=2048` 模拟小应用预算；模拟不代表小内存真机。`--pv-stress-count` 大于列表长度时循环翻页，`ab` 模式持续切前两张。所有隔离入口支持 `--pv-acceptance-output=artifacts/acceptance/<本轮目录>` 分开保存报告。`--pv-native-upload` 可独立跑异步代际/真实GPU像素/持续压力回归，同时也属于完整 smoke。
 
 ### Android
 
@@ -91,8 +91,10 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 
 | Extra | 作用 |
 |---|---|
-| `pv-stress=<文件夹>`（`@files/` 解析同 `pv-open`） | 顺序翻页压测，逐张写 `stress-flip.jsonl`，结束即退出 |
-| `pv-stress-count=N` / `pv-stress-mode=ab` | 翻页上限；`ab` 为最近两张对比切换（缺省 `sequential`） |
+| `pv-stress=<文件夹>`（`@files/` 解析同 `pv-open`） | 翻页压测，逐张写 `stress-flip.jsonl`，结束即退出 |
+| `pv-stress-count=N` / `pv-stress-mode=sequential\|ab\|browse` | 翻页上限；`sequential` 逐张推进（缺省）、`ab` 最近两张对比切换、`browse` 前进与锚点 ±3 回跳交替 |
+| `pv-stress-seed=N`（`--ei`） | `browse` 随机种子，同种子生成同一翻页序列（缺省 42） |
+| `pv-stress-think-ms=N`（`--ei`） | 每翻之间模拟看图间隔（0–10000 ms，缺省 0，不计入上屏延迟） |
 | `pv-perf-probe=<文件夹>` | 分段计时探针（HIF/ARW/JPG 各取 6 张、首张预热），写 `perf-probe.txt` 后退出 |
 | `pv-perf-probe-target=N`（`--ei`） | 探针代理长边，缺省为屏幕物理长边 × 2 |
 
@@ -100,7 +102,7 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 PKG=cc.xiaojh.PhotoViewer   # AI 版改为 cc.xiaojh.PhotoViewer.AI
 adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-perf-probe @files/pv-perf
 adb exec-out run-as "$PKG" cat files/PhotoViewer/perf-probe.txt
-adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-stress @files/pv-stress-hif --ei pv-stress-count 60 --es pv-stress-mode ab
+adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-stress @files/pv-stress-hif --ei pv-stress-count 60 --es pv-stress-mode browse --ei pv-stress-seed 42 --ei pv-stress-think-ms 800
 adb exec-out run-as "$PKG" cat files/PhotoViewer/stress-flip.jsonl
 ```
 
@@ -134,7 +136,8 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 压测与探针（探针报告在 `~/Library/Application Support/PhotoViewer/perf-probe.txt`，压测日志写应用默认数据目录的 `stress-flip.jsonl`；验收报告仍在 `artifacts/acceptance/native-p2-acceptance/`）：
 
 ```bash
-"$BIN" --pv-stress=<文件夹> --pv-stress-count=60 --pv-stress-mode=ab   # stress-flip.jsonl，需手动退出
+"$BIN" --pv-stress=<文件夹> --pv-stress-count=60 --pv-stress-mode=browse \
+  --pv-stress-seed=42 --pv-stress-think-ms=800                       # stress-flip.jsonl，需手动退出
 "$BIN" --pv-perf-probe <目录>                                          # perf-probe.txt，完成即退出
 ```
 
@@ -197,7 +200,7 @@ xcrun simctl launch --console <udid> cc.xiaojh.PhotoViewer \
 | `--pv-native-{photo,gesture,layout,form,rating-control,input,analysis,similarity,tools,faults,edition}-check <目录>` | 各验收套件，各自要求目录内的素材 |
 | `--pv-native-texture-cache-check`、`--pv-native-raw-scheduling-check`、`--pv-dino-check <文件>`、`--pv-native-batch-check <JPEG>` | 纹理缓存、RAW 调度（无需素材）、DINO 单次推理、AI 版批量吞吐 |
 | `--pv-native-sheet-shots <目录>`、`--pv-native-ui-snapshots` | 设置/工具页截图检查点与阶段文件（`PhotoViewer.iOS/form-check-shots.sh` 据此截图） |
-| `--pv-perf-probe <目录>`、`--pv-stress=<目录> [--pv-stress-count=N] [--pv-stress-mode=ab]` | 分段计时探针、连翻压测 |
+| `--pv-perf-probe <目录>`、`--pv-stress=<目录> [--pv-stress-count=N] [--pv-stress-mode=sequential\|ab\|browse] [--pv-stress-seed=N] [--pv-stress-think-ms=N]` | 分段计时探针、连翻压测 |
 
 报告写沙盒 `Documents/PhotoViewer/`：`native-*-checks.txt`、`perf-probe.txt`、`stress-flip.jsonl`、`dino-check.txt`；取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。
 

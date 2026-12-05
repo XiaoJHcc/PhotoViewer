@@ -131,9 +131,9 @@ public class ThumbnailListViewModel : ReactiveObject
     public int FlipDirection { get; private set; } = 1;
 
     /// <summary>
-    /// 当前图变更时刷新淘汰保留排名（最重要在前）:① 当前图；② 上一张浏览过的图(A/B 对比)；
-    /// ③ 翻页方向上的 +1；④ 反方向 −1；⑤ 第二张最近浏览；
-    /// ⑥ 其余邻居按"方向上距离 d 计 d、反方向距离 d 计 2d"升序；⑦ 其余最近浏览（容量 = 前后预载窗口之和）。
+    /// 当前图变更时刷新淘汰保留排名（最重要在前）:① 当前图；② 上一张浏览过的图（A/B 对比）；
+    /// ③ 方向 +1；④ 反向 −1；⑤ 方向 +2；⑥ 反向 −2；⑦ 方向 +3；⑧ 反向 −3；
+    /// ⑨ 其余最近浏览；⑩ 其余更远邻居按"方向上距离 d 计 d、反方向距离 d 计 2d"升序。
     /// </summary>
     private void UpdateRetentionRanking(ImageFile? currentFile)
     {
@@ -187,15 +187,17 @@ public class ThumbnailListViewModel : ReactiveObject
         int direction = FlipDirection >= 0 ? 1 : -1;
         if (idx >= 0)
         {
-            int ahead = idx + direction;
-            int behind = idx - direction;
-            if (ahead >= 0 && ahead < files.Count) AddFile(files[ahead]);   // ③ 方向 +1
-            if (behind >= 0 && behind < files.Count) AddFile(files[behind]); // ④ 反方向 −1
+            // ③–⑧ 核心对比窗口：方向 +1、反向 −1、方向 +2、反向 −2、方向 +3、反向 −3
+            foreach (int offset in new[] { direction, -direction, 2 * direction, -2 * direction, 3 * direction, -3 * direction })
+            {
+                int p = idx + offset;
+                if (p >= 0 && p < files.Count) AddFile(files[p]);
+            }
         }
-        if (recent.Count > 1) AddPath(recent[1]);             // ⑤ 第二张最近浏览
+        for (int i = 1; i < recent.Count; i++) AddPath(recent[i]); // ⑨ 其余最近浏览
         if (idx >= 0)
         {
-            // ⑥ 其余邻居:方向上距离 d 计 d,反方向距离 d 计 2d
+            // ⑩ 其余更远邻居:方向上距离 d 计 d,反方向距离 d 计 2d
             var neighbors = new List<(int index, int cost)>();
             for (int i = 1; i <= forward; i++)
             {
@@ -212,7 +214,6 @@ public class ThumbnailListViewModel : ReactiveObject
             foreach (var neighbor in neighbors.OrderBy(n => n.cost).ThenBy(n => n.index))
                 AddFile(files[neighbor.index]);
         }
-        for (int i = 2; i < recent.Count; i++) AddPath(recent[i]); // ⑦ 其余最近浏览
 
         BitmapLoader.SetRetentionRanking(ranking);
     }
@@ -233,28 +234,15 @@ public class ThumbnailListViewModel : ReactiveObject
     public void TriggerPrefetchAroundCurrent() => _bitmapPrefetcher.PrefetchAroundCurrent();
 
     /// <summary>
-    /// 当 BitmapLoader 缓存状态变化时,在 UI 线程同步刷新对应文件的缓存边框。
-    /// </summary>
-    /// <summary>
-    /// 当 BitmapLoader 缓存状态变化时,在 UI 线程同步刷新对应文件:Full 档 → 缓存边框;Thumb 档 → 重读缩略图视图(淘汰回占位符,就绪上屏)。
+    /// 当 BitmapLoader 缓存状态变化时,在 UI 线程重读对应文件的缩略图视图(淘汰回占位符,就绪上屏)。
     /// </summary>
     private void OnCacheStatusChanged(string filePath, ImageSizeClass sizeClass, bool isInCache)
     {
+        if (sizeClass != ImageSizeClass.Thumb) return;
         UiDispatcher.Post(() =>
         {
             var imageFile = _folder.AllFiles.FirstOrDefault(f => string.Equals(f.File.StorageId.Value, filePath, StringComparison.Ordinal));
-            if (imageFile == null) return;
-
-            if (sizeClass == ImageSizeClass.Thumb)
-            {
-                imageFile.NotifyThumbnailChanged();
-                return;
-            }
-
-            // 仅 Full 档驱动"已解码"边框;Proxy 档不计入
-            if (sizeClass != ImageSizeClass.Full) return;
-
-            imageFile.IsInCache = isInCache;
+            imageFile?.NotifyThumbnailChanged();
         });
     }
 

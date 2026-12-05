@@ -175,27 +175,35 @@ public static class AppleTextureCacheChecks
             detail.Add($"  uploads={renderer.UploadCount} hits={renderer.CacheHitCount} bytes={renderer.TextureBytes}");
         });
 
-        Check("第三/第四张按 LRU 淘汰", detail =>
+        Check("最近纹理容量与 LRU 淘汰", detail =>
         {
             RequireCacheable();
             using var renderer = NewRenderer(out _);
-            using var a = SolidLinear(64, 48, .5f, 0, 0);
-            using var b = SolidLinear(64, 48, 0, .5f, 0);
-            using var c = SolidLinear(64, 48, 0, 0, .5f);
-            using var d = SolidLinear(64, 48, .5f, .5f, 0);
-            renderer.SetTexture(a);
-            renderer.SetTexture(b);
-            renderer.SetTexture(c);
-            Assert(renderer.CachedTextureCount == 2, $"最近缓存应有 2 份，实得 {renderer.CachedTextureCount}");
-            renderer.SetTexture(d);
-            Assert(renderer.UploadCount == 4, $"第四张应上传，实得 {renderer.UploadCount}");
-            Assert(renderer.CachedTextureCount == 2, $"容量应恒为 2，实得 {renderer.CachedTextureCount}");
-            long uploads = renderer.UploadCount;
-            renderer.SetTexture(a);
-            Assert(renderer.UploadCount == uploads + 1, "最旧的 A 应已被淘汰，需要重新上传");
-            renderer.SetTexture(d);
-            Assert(renderer.UploadCount == uploads + 1, $"D 仍在缓存，应命中，实增上传 {renderer.UploadCount - uploads}");
-            detail.Add($"  容量恒为 2；uploads={renderer.UploadCount} hits={renderer.CacheHitCount}");
+            var images = Enumerable.Range(0, 9)
+                .Select(i => SolidLinear(64, 48, (i % 3) * .3f, (i / 3) * .3f, .25f))
+                .ToList();
+            try
+            {
+                for (int i = 0; i < 8; i++) renderer.SetTexture(images[i]);
+                Assert(renderer.CachedTextureCount == 7, $"当前之外应缓存 7 份，实得 {renderer.CachedTextureCount}");
+                Assert(renderer.UploadCount == 8, $"八张产物应上传八次，实得 {renderer.UploadCount}");
+                renderer.SetTexture(images[8]);
+                Assert(renderer.CachedTextureCount == 7, $"容量应恒为 7，实得 {renderer.CachedTextureCount}");
+                Assert(renderer.SpareTextureCount == 1, $"被淘汰的纹理应进空纹理池，实得 {renderer.SpareTextureCount}");
+                long uploads = renderer.UploadCount;
+                long reuses = renderer.SpareReuseCount;
+                renderer.SetTexture(images[0]);
+                Assert(renderer.UploadCount == uploads + 1, "最旧的 A 应已被淘汰，需要重新上传");
+                Assert(renderer.SpareReuseCount == reuses + 1,
+                    $"重新上传 A 应复用同尺寸空纹理，实增复用 {renderer.SpareReuseCount - reuses} 次");
+                renderer.SetTexture(images[8]);
+                Assert(renderer.UploadCount == uploads + 1, $"I 仍在缓存，应命中，实增上传 {renderer.UploadCount - uploads}");
+                detail.Add($"  容量 7；uploads={renderer.UploadCount} hits={renderer.CacheHitCount} spares={renderer.SpareTextureCount}");
+            }
+            finally
+            {
+                foreach (var image in images) image.Dispose();
+            }
         });
 
         Check("最近缓存字节上限边界", detail =>
@@ -209,10 +217,11 @@ public static class AppleTextureCacheChecks
                 renderer.SetTexture(a);
                 renderer.SetTexture(b);
                 Assert(renderer.CachedTextureCount == 0, $"单张 ({imageBytes}) 已超 2MB 上限时不得缓存，实得 {renderer.CachedTextureCount}");
-                Assert(renderer.TextureBytes == imageBytes, $"应只记当前纹理 {imageBytes}，实得 {renderer.TextureBytes}");
+                Assert(renderer.SpareTextureCount == 1, $"超限纹理应留在空纹理池供同尺寸复用，实得 {renderer.SpareTextureCount}");
+                Assert(renderer.TextureBytes == 2 * imageBytes, $"应记当前纹理 + 空纹理 {2 * imageBytes}，实得 {renderer.TextureBytes}");
                 long uploads = renderer.UploadCount;
                 renderer.SetTexture(a);
-                Assert(renderer.UploadCount == uploads + 1, "超限纹理被复用了");
+                Assert(renderer.UploadCount == uploads + 1, "超限的 A 不在最近缓存里，应重新上传");
             }
             using (var renderer = NewRenderer(out _, 4L << 20))
             {
@@ -224,9 +233,41 @@ public static class AppleTextureCacheChecks
                 Assert(renderer.CachedTextureCount == 1, $"单张 ({imageBytes}) 可缓存，实得 {renderer.CachedTextureCount}");
                 renderer.SetTexture(c);
                 Assert(renderer.CachedTextureCount == 1, $"两张合计超 4MB 上限，应只留 1 份，实得 {renderer.CachedTextureCount}");
-                Assert(renderer.TextureBytes == 2 * imageBytes, $"应记当前 + 1 份缓存，实得 {renderer.TextureBytes}");
+                Assert(renderer.SpareTextureCount == 1, $"被淘汰的 A 应留在空纹理池，实得 {renderer.SpareTextureCount}");
+                Assert(renderer.TextureBytes == 3 * imageBytes, $"应记当前 + 1 份缓存 + 1 份空纹理，实得 {renderer.TextureBytes}");
             }
-            detail.Add($"  单张 {imageBytes} 字节：2MB 上限不缓存，4MB 上限只留 1 份");
+            detail.Add($"  单张 {imageBytes} 字节：2MB 上限不缓存、只留空纹理，4MB 上限只留 1 份");
+        });
+
+        Check("同尺寸空纹理复用", detail =>
+        {
+            RequireCacheable();
+            using var renderer = NewRenderer(out var viewport, 16L << 10);
+            using var a = SolidLinear(64, 48, .5f, 0, 0);
+            using var b = SolidLinear(64, 48, 0, .5f, 0);
+            renderer.SetTexture(a);
+            renderer.SetTexture(b);
+            Assert(renderer.CachedTextureCount == 0 && renderer.SpareTextureCount == 1,
+                $"超限纹理应进空纹理池，实得缓存 {renderer.CachedTextureCount} / 空池 {renderer.SpareTextureCount}");
+            long perImage = (long)a.Width * a.Height * 8 * 4 / 3;
+            Assert(renderer.TextureBytes == 2 * perImage, $"当前纹理 + 空纹理应记 {2 * perImage} 字节，实得 {renderer.TextureBytes}");
+            long reuses = renderer.SpareReuseCount;
+            long uploads = renderer.UploadCount;
+            using var c = SolidLinear(64, 48, 0, 0, .5f);
+            Present(renderer, viewport, c);
+            Assert(renderer.SpareReuseCount == reuses + 1, $"同尺寸新产物未取用空纹理，实增复用 {renderer.SpareReuseCount - reuses} 次");
+            Assert(renderer.UploadCount == uploads + 1, $"新产物仍应上传一次，实增 {renderer.UploadCount - uploads}");
+            using (var frame = renderer.CaptureLinearFrame(false))
+            {
+                var value = ReadLinear(frame, 32, 24);
+                Near("复用后 B", .5f, value.B);
+                Near("复用后 R", 0, value.R, 1e-4f);
+            }
+            using var d = SolidLinear(96, 64, .5f, .5f, 0);
+            long reusesBefore = renderer.SpareReuseCount;
+            renderer.SetTexture(d);
+            Assert(renderer.SpareReuseCount == reusesBefore, "不同尺寸的新产物误用了空纹理");
+            detail.Add($"  同尺寸取用空纹理、不同尺寸新建；uploads={renderer.UploadCount} spares={renderer.SpareTextureCount}");
         });
 
         Check("null 清空、黑屏与回切命中", detail =>
@@ -298,7 +339,7 @@ public static class AppleTextureCacheChecks
             detail.Add("  不支持编码与已释放像素都只拒绝本次上传，屏上旧帧保持可读");
         });
 
-        Check("Trim 丢弃非当前纹理且不清屏", detail =>
+        Check("Trim 随压力：Caution 保留、Warning 清空且不清屏", detail =>
         {
             RequireCacheable();
             using var renderer = NewRenderer(out var viewport);
@@ -310,7 +351,11 @@ public static class AppleTextureCacheChecks
             long total = renderer.TextureBytes;
             renderer.RequestTrim(PressureLevel.Caution);
             renderer.ApplyPendingTrim();
-            Assert(renderer.CachedTextureCount == 0, $"Caution 应清空非当前纹理，实得 {renderer.CachedTextureCount}");
+            Assert(renderer.CachedTextureCount == 1 && renderer.TextureBytes == total,
+                $"Caution 应保留最近纹理，实得 {renderer.CachedTextureCount} 份 / {renderer.TextureBytes} 字节");
+            renderer.RequestTrim(PressureLevel.Warning);
+            renderer.ApplyPendingTrim();
+            Assert(renderer.CachedTextureCount == 0, $"Warning 应清空非当前纹理，实得 {renderer.CachedTextureCount}");
             Assert(renderer.TextureBytes < total, $"Trim 后字节应减少（{renderer.TextureBytes} / {total}）");
             Assert(renderer.TextureWidth == b.Width, "当前纹理必须保留");
             using (var frame = renderer.CaptureLinearFrame(false))
@@ -330,16 +375,16 @@ public static class AppleTextureCacheChecks
             long uploads = renderer.UploadCount;
             renderer.SetTexture(b);
             Assert(renderer.UploadCount == uploads + 1, "被 Trim 掉的纹理不得复用");
-            detail.Add("  当前纹理豁免；空图被 Trim 后仍是黑屏，旧纹理不会被拼回");
+            detail.Add("  Caution 保留最近窗口；Warning 清空当前以外纹理与空纹理池，当前纹理豁免");
         });
 
-        Check("缓存策略随压力（Normal 两份 / 否则零份）", detail =>
+        Check("缓存策略随压力（低于 Warning 保留 / Warning 起零份）", detail =>
         {
             using var renderer = NewRenderer(out _);
             using var a = SolidLinear(64, 48, .5f, 0, 0);
             using var b = SolidLinear(64, 48, 0, .5f, 0);
             using var c = SolidLinear(64, 48, 0, 0, .5f);
-            bool cacheable = MemoryGovernor.CurrentLevel == PressureLevel.Normal && !MemoryGovernor.InRecoveryHold;
+            bool cacheable = MemoryGovernor.CurrentLevel < PressureLevel.Warning && !MemoryGovernor.InRecoveryHold;
             renderer.SetTexture(a);
             renderer.SetTexture(b);
             renderer.SetTexture(c);
@@ -365,7 +410,7 @@ public static class AppleTextureCacheChecks
                     {
                         for (int i = 0; i < 150; i++)
                         {
-                            renderer.RequestTrim(PressureLevel.Caution);
+                            renderer.RequestTrim(PressureLevel.Warning);
                             renderer.ApplyPendingTrim();
                             renderer.ApplyPendingTrim();
                         }
@@ -421,8 +466,9 @@ public static class AppleTextureCacheChecks
             renderer.SetTexture(b);
             Assert(renderer.TextureBytes > 0, "释放前应有纹理字节");
             renderer.Dispose();
-            Assert(renderer.TextureBytes == 0 && renderer.TextureWidth == 0 && renderer.CachedTextureCount == 0,
-                $"释放后仍有 {renderer.TextureBytes} 字节 / {renderer.CachedTextureCount} 份缓存");
+            Assert(renderer.TextureBytes == 0 && renderer.TextureWidth == 0 && renderer.CachedTextureCount == 0
+                && renderer.SpareTextureCount == 0,
+                $"释放后仍有 {renderer.TextureBytes} 字节 / {renderer.CachedTextureCount} 份缓存 / {renderer.SpareTextureCount} 份空纹理");
             renderer.Dispose();
             renderer.RequestTrim(PressureLevel.Critical);
             renderer.ApplyPendingTrim();
@@ -452,7 +498,7 @@ public static class AppleTextureCacheChecks
             var cached = new double[TimingRounds];
             for (int i = 0; i < TimingRounds; i++)
             {
-                renderer.RequestTrim(PressureLevel.Caution);
+                renderer.RequestTrim(PressureLevel.Warning);
                 renderer.ApplyPendingTrim();
                 uncached[i] = MeasureSwitch(renderer, i % 2 == 0 ? a : b);
             }
@@ -485,9 +531,9 @@ public static class AppleTextureCacheChecks
 
     private static void RequireCacheable()
     {
-        if (MemoryGovernor.CurrentLevel != PressureLevel.Normal || MemoryGovernor.InRecoveryHold)
+        if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold)
             throw new InvalidOperationException(
-                $"压力 {MemoryGovernor.CurrentLevel}（恢复观察期 {MemoryGovernor.InRecoveryHold}）下缓存按设计停用，本次结果不可比");
+                $"压力 {MemoryGovernor.CurrentLevel}（恢复观察期 {MemoryGovernor.InRecoveryHold}）下最近纹理按设计停用，本次结果不可比");
     }
 
     private static void Present(MetalPhotoRenderer renderer, PhotoViewport viewport, DecodedImage image, int orientation = 1)

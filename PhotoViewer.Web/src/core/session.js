@@ -18,7 +18,6 @@
  *     setCacheLimit(count)                       缓存数量上限变化后裁剪
  *     setSuspended(bool)                         暂停/恢复需要访问目录的解码（STATE-05）
  *     canShowCached(photoId, { wantFull })       已缓存产物是否满足当前需求（仅缓存浏览）
- *     cachedFullIds() -> string[]                已缓存全分辨率的照片 id（胶片栏细边口径）
  *     setEnhance(bool)                           雾天增强会话开关（无照片时不可开）；返回生效值
  *     memoryWarning()                            内存压力：自动关闭雾天增强并提示；返回是否因此关闭
  *     toast(text)                                状态提示条（STATE-03）
@@ -224,15 +223,6 @@ export class PhotoSession {
         if (next === this._cacheLimit) return;
         this._cacheLimit = next;
         this._trimCache();
-    }
-
-    /** 已缓存全分辨率的照片 id：胶片栏细边（FILM 主图缓存标记）与展示产物缓存同一份口径。 */
-    cachedFullIds() {
-        const ids = [];
-        for (const [id, entry] of this._cache) {
-            if (entry.tier === "full") ids.push(id);
-        }
-        return ids;
     }
 
     setEnhance(on) {

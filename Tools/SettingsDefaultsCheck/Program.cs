@@ -483,7 +483,7 @@ internal static class Program
         problems += Require(Math.Abs(DeviceCacheCapability.SafeRatio(30) - 0.65) < 1e-9,
             $"Caution 30 时安全比例不是 65%：{DeviceCacheCapability.SafeRatio(30)}");
         problems += Require(
-            Math.Abs(DeviceCacheCapability.SafeRatio(MemoryGovernor.CautionEnterPercent) - 0.55) < 1e-9,
+            Math.Abs(DeviceCacheCapability.SafeRatio(MemoryGovernor.CautionEnterPercent) - 0.75) < 1e-9,
             $"默认安全比例未沿用 Caution 进入阈值 + 5：{DeviceCacheCapability.SafeRatio(MemoryGovernor.CautionEnterPercent)}");
         problems += Require(DeviceCacheCapability.FullPhotoPixels == 33_000_000, "完整照片像素口径不是 3300 万");
 
@@ -664,13 +664,13 @@ internal static class Program
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
-        const string systemLine = "系统内存: 总 16 GB / 当前可用 6 GB";
+        const string systemLine = "系统内存: 总 16 GB / 当前可用 7 GB";
         // 可编辑平台：张数按工作副本的 2048 MB 上限折算（4 B/像素，适屏 3840² × 2/3）
         const string defaultCounts = "可缓存 54 张适屏照片 / 16 张 3300 万像素照片";
 
         using var provider = new MemoryProviderScope(new FixedMemoryProvider(
             totalBytes: 16L * 1024 * 1024 * 1024,
-            availableBytes: 6L * 1024 * 1024 * 1024,
+            availableBytes: 7L * 1024 * 1024 * 1024,
             budgetBytes: 8L * 1024 * 1024 * 1024));
 
         using var context = await DraftContext.CreateAsync(defaults);
@@ -709,19 +709,19 @@ internal static class Program
             $"数量/线程/预载改变了张数：{settings.BitmapCacheCountInfo}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "数量/线程/预载改变了第一行");
 
-        // 超过设备最大安全容量（8192 MB 预算 × 55% = 4505 MB）：仍按所选内存算张数，同时告警。
-        settings.BitmapCacheMaxMemory = 5000;
+        // 超过设备最大安全容量（8192 MB 预算 × 75% = 6144 MB）：仍按所选内存算张数，同时告警。
+        settings.BitmapCacheMaxMemory = 6500;
         problems += Require(settings.PerformanceBudgetInfoLevel == PerfInfoLevel.Warning,
             $"超过设备安全容量未告警：{settings.PerformanceBudgetInfoLevel}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过设备缓存上限）",
             $"设备缓存警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 133 张适屏照片 / 39 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存 173 张适屏照片 / 51 张 3300 万像素照片",
             $"超限后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
-        settings.BitmapCacheMaxMemory = 7000;
+        settings.BitmapCacheMaxMemory = 7500;
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过系统可用内存上限）",
             $"系统可用警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 186 张适屏照片 / 55 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存 200 张适屏照片 / 59 张 3300 万像素照片",
             $"超可用内存后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
         settings.BitmapCacheMaxMemory = 9000;
@@ -742,12 +742,12 @@ internal static class Program
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "警告消退后文案未恢复");
         problems += Require(settings.BitmapCacheCountInfo == defaultCounts, "警告消退改变了张数");
 
-        // 自动管理缓存的平台（iPad / Android）：按设备最大安全容量（4505 MB）算张数，隐藏项改动无影响、不告警。
+        // 自动管理缓存的平台（iPad / Android）：按设备最大安全容量（6144 MB）算张数，隐藏项改动无影响、不告警。
         BitmapLoader.AutomaticCacheLimit = true;
         try
         {
             using var hidden = await DraftContext.CreateAsync(defaults);
-            const string deviceCounts = "可缓存 120 张适屏照片 / 35 张 3300 万像素照片";
+            const string deviceCounts = "可缓存 163 张适屏照片 / 48 张 3300 万像素照片";
             problems += Require(!hidden.Settings.ShowsCacheLimits, "自动口径未隐藏两项上限");
             problems += Require(hidden.Settings.BitmapCacheCountInfo == deviceCounts,
                 $"自动口径张数不是设备最大安全容量：{hidden.Settings.BitmapCacheCountInfo}");

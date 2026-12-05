@@ -480,11 +480,11 @@ test("IMAGE-03：适应态不因倍率升级；非适应态按物理 100% 与代
 
 test("IMAGE-03：代理目标长边 = 视口长边物理像素 × overscan", () => {
     const viewport = make();
-    assert.equal(viewport.proxyTargetLongEdge(), 2000);
+    assert.equal(viewport.proxyTargetLongEdge(), 1500);
     const hidpi = make({ dpr: 2 });
-    assert.equal(hidpi.proxyTargetLongEdge(), 4000);
+    assert.equal(hidpi.proxyTargetLongEdge(), 3000);
     const narrow = make({ view: { width: 500, height: 1200 } });
-    assert.equal(narrow.proxyTargetLongEdge(), 2400);
+    assert.equal(narrow.proxyTargetLongEdge(), 1800);
 });
 
 test("状态：无图时查询安全，setImage(null) 清空", () => {

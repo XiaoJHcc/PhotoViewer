@@ -148,7 +148,6 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _thumbnail.ContentMode = UIViewContentMode.ScaleAspectFit;
         _thumbnail.BackgroundColor = UIColor.FromWhiteAlpha(.2f, 1);
         _thumbnail.Layer.CornerRadius = 4;
-        _thumbnail.Layer.BorderWidth = 1;
         _thumbnail.Layer.MasksToBounds = true;
         // FILM-05：占位字形取桌面同一字号（film.card.placeholderGlyph.fontSize），并按字形自身尺寸居中落在
         // 照片区：ScaleToFill 会把非方形字形拉伸变形，AspectFit 会因方框比字形窄而缩小；
@@ -316,7 +315,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private void OnFileChanged(object? sender, PropertyChangedEventArgs args)
         => UiDispatcher.Post(() => { if (ReferenceEquals(sender, _file)) Refresh(); });
 
-    /// <summary>更新高亮/缓存描边、文字、星级与已有抖动结果，不触发任何推理。</summary>
+    /// <summary>更新高亮描边、文字、星级与已有抖动结果，不触发任何推理。</summary>
     private void Refresh()
     {
         if (_file == null) return;
@@ -329,9 +328,6 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         IsHighlighted = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
         _surface.Layer.BorderColor = IsHighlighted
             ? iOSColors.FromToken(DesignTokens.ColorFilmCardCurrentBorder).CGColor
-            : UIColor.Clear.CGColor;
-        _thumbnail.Layer.BorderColor = _file.IsInCache
-            ? iOSColors.FromToken(DesignTokens.ColorFilmCardCachedBorder).CGColor
             : UIColor.Clear.CGColor;
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;

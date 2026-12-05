@@ -23,11 +23,15 @@ namespace PhotoViewer.Windows.Core;
 /// 按 ISO/IEC 23008-12 忽略 HEIF 的 EXIF Orientation 项;容器或色彩超出支持面时回落 libheif,
 /// 后者已把像素按容器变换摆正,故回落路径的方向固定为 1。RAW 走系统 WIC RAW 引擎(见 <see cref="WindowsRawDecoder"/>),
 /// 解出的 BGRA 源像素经 <see cref="WindowsRawSourceCache"/> 有界保留,紧接的代理 → Full 共用同一次开发。
+/// 同时实现 <see cref="IQuickPreviewDecoder"/>:RAW 首次解码空窗期用内嵌 JPEG 顶替(STATE-01)。
 /// 回落路径不做 8 位 sRGB 中转:回落产物是**按文件真实色彩声明(ICC 优先,其次 nclx)转换**的线性 RGBA16F,
 /// 广色域保留到渲染层;色彩无法如实解释(HDR PQ/HLG、非支持原色)时如实返回 null 并记原因,不把未知当 sRGB。
 /// </remarks>
-public sealed class WindowsPresentationDecoder : IPresentationImageDecoder
+public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQuickPreviewDecoder
 {
+    /// <summary>顶替预览的目标长边(约 2 MP,与各平台内嵌预览口径一致);只补空窗,不冒充代理。</summary>
+    private const int QuickPreviewLongEdge = 2048;
+
     /// <summary>本项目展示解码只产出线性 RGBA16F;其它编码显式拒绝,不做隐式降级。</summary>
     /// <param name="file">文件引用。</param>
     /// <param name="maxLongEdge">代理长边上限;null 表示全分辨率。</param>
@@ -104,6 +108,58 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder
         {
             scaled?.Release();
             decoded.Release();
+        }
+    }
+
+    /// <summary>RAW 是否有内嵌预览顶替（只看扩展名，不做 I/O）。</summary>
+    /// <param name="file">文件引用。</param>
+    /// <returns>RAW 文件为 true。</returns>
+    public bool HasQuickPreview(IFileRef file) => RawLoader.IsRawFile(file);
+
+    /// <summary>
+    /// STATE-01 顶替预览：在线程池读取相机写入的内嵌 JPEG，解成与正式产物一致的线性 RGBA16F，
+    /// 并携带主图全分辨率源尺寸与待应用方向；无内嵌预览或解码失败返回 null（顶替是可选优化，不升级为解码错误）。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>低分辨率展示产物（调用方负责释放）；不可用时为 null。</returns>
+    public Task<DecodedImage?> DecodeQuickPreviewAsync(IFileRef file, CancellationToken cancellationToken)
+        => Task.Run(() => DecodeRawQuickPreview(file, cancellationToken), cancellationToken);
+
+    /// <summary>解 RAW 内嵌 JPEG 为线性 RGBA16F，几何取主图全分辨率源尺寸。</summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>顶替预览；不可用时为 null。</returns>
+    private static DecodedImage? DecodeRawQuickPreview(IFileRef file, CancellationToken cancellationToken)
+    {
+        var path = file.TryGetLocalPath();
+        if (string.IsNullOrEmpty(path)) return null;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var embedded = WindowsRawDecoder.ReadEmbeddedPreview(path);
+        if (embedded is not { } preview) return null;
+
+        DecodedImage? decoded = null;
+        try
+        {
+            using var stream = new MemoryStream(preview.Jpeg, writable: false);
+            decoded = SkiaImageCodec.DecodeToLongEdge(stream, QuickPreviewLongEdge);
+            if (decoded == null) return null;
+            cancellationToken.ThrowIfCancellationRequested();
+            return ColorEngine.ToScRgb16(decoded, preview.Width, preview.Height, preview.Orientation);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[WindowsPresentationDecoder] RAW 顶替预览失败({file.Name}):{exception.Message}");
+            return null;
+        }
+        finally
+        {
+            decoded?.Release();
         }
     }
 
