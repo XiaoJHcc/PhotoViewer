@@ -39,7 +39,7 @@
 | 3. 预载、缓存与内存压力 | 纯代理预载与事件驱动调度、缓存缺陷修复、去胶片栏蓝框、四端 7 份 GPU 纹理缓存 + Metal 空纹理复用、放宽内存压力、全平台 RAW 内嵌预览顶替、`StressFlipDriver` `browse` | 完成 |
 | 4. Core 共享层 FitExact | `ProxyFitBox` / `BitmapLoader.ProxyFitTarget` 与按单图显示朝向的适应区目标、±1px 复用容差、共享整像素吸附几何、准入估算与 3:2 适屏口径；同步模块 `AGENTS.md` | 完成 |
 | 5. 四端原生壳 FitExact | macOS / iOS / Windows / Android 上报适应区物理像素框、Fit 态整像素吸附、Android 普通 JPEG 与 HEIF/RAW 统一 Mitchell 核 | 完成 |
-| 6. 自检、构建与验收 | `Tools/CoreContractCheck`、`Tools/SettingsDefaultsCheck`、令牌校验、Web 测试、macOS / iOS 模拟器 / Android 模拟器验收与 `Tools/WindowsTypeCheck` 静态核对 | 完成（真机与 Windows 构建待设备复验） |
+| 6. 自检、构建与验收 | `Tools/CoreContractCheck`、`Tools/SettingsDefaultsCheck`、`Tools/HeifFastDecodeTest`、令牌校验、Web 测试、macOS / iOS 模拟器 / Android 模拟器验收，以及 Windows 双版本构建与 `--pv-native-upload` / `--pv-native-color` 实跑 | 完成（真机与 Windows 完整 smoke/settings 待复验） |
 
 ## 3. 验收标准
 

@@ -102,6 +102,7 @@ internal sealed partial class WindowsMainWindow
             }
             // 输入素材先于硬件能力校验:缺 RAW 也必须在预检就失败,只有缺 RAW codec 才 SKIP。
             string rawPath = WindowsAcceptanceFixtures.GetFile("raw/A7C01489.ARW");
+            await CheckFitExactDecodersAsync(rawPath, decoder, checks);
             if (WindowsRawDecoder.IsAvailable(".arw"))
             {
                 var declaration = WindowsRawDecoder.TryGetSourceColor(rawPath)
@@ -113,6 +114,7 @@ internal sealed partial class WindowsMainWindow
                 checks.Add($"PASS WIC RAW source declaration and actual Bgra32 decode: {declaration.ColorSpace}, ICC={declaration.IccLength}B");
                 await CheckRawFullResolutionCacheAsync(rawPath, checks);
                 await CheckRawSourceReuseAsync(rawPath, checks);
+                await CheckRawQuickPreviewAsync(WindowsAcceptanceFixtures.GetFile("jpeg/color-srgb.jpg"), checks);
             }
             else checks.Add("SKIP WIC RAW source declaration: RAW codec not installed");
 
@@ -151,6 +153,145 @@ internal sealed partial class WindowsMainWindow
             File.WriteAllText(report, JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             Close();
         }
+    }
+
+    /// <summary>四通路按 <see cref="ProxyDecodeTarget.Fit(ProxyFitBox)"/> 精准解码的尺寸验收(<c>--pv-native-color</c>),只读夹具。</summary>
+    /// <remarks>
+    /// 800×400 适应区的高 400 是 3:2 横图的约束边,解析出的长边是 600 而非旧长边口径的 800:
+    /// 产物长边落在 600 才证明走的是 FitExact。RAW 通路仅在对应 WIC 解码器在位时执行。
+    /// </remarks>
+    private static async Task CheckFitExactDecodersAsync(string rawPath, WindowsPresentationDecoder decoder, List<string> checks)
+    {
+        var fitBox = new ProxyFitBox(800, 400);
+        var target = ProxyDecodeTarget.Fit(fitBox);
+        var paths = new List<string>();
+
+        using (var jpeg = await decoder.DecodeAsync(
+            new LocalFileRef(WindowsAcceptanceFixtures.GetFile("jpeg/color-p3.jpg")), target,
+            PixelEncoding.RgbaF16, CancellationToken.None)
+            ?? throw new InvalidOperationException("JPEG 适应区解码失败"))
+        {
+            paths.Add(RequireFitExact(jpeg, fitBox, "jpeg"));
+        }
+
+        using (var fast = await decoder.DecodeAsync(
+            new LocalFileRef(WindowsAcceptanceFixtures.GetFile("heif/color-p3.heic")), target,
+            PixelEncoding.RgbaF16, CancellationToken.None)
+            ?? throw new InvalidOperationException("HEIF 快速路径适应区解码失败"))
+        {
+            paths.Add(RequireFitExact(fast, fitBox, "heif-fast"));
+        }
+
+        using (var fallback = await LibHeifDecoder.DecodePresentationAsync(
+            new LocalFileRef(WindowsAcceptanceFixtures.GetFile("heif/color-p3.heic")), target, CancellationToken.None)
+            ?? throw new InvalidOperationException("HEIF 回落适应区解码失败: " + HeifLoader.LastDecodeError))
+        {
+            paths.Add(RequireFitExact(fallback, fitBox, "heif-fallback"));
+        }
+
+        bool rawAvailable = WindowsRawDecoder.IsAvailable(".arw");
+        if (rawAvailable)
+        {
+            using var raw = await decoder.DecodeAsync(new LocalFileRef(rawPath), target,
+                PixelEncoding.RgbaF16, CancellationToken.None)
+                ?? throw new InvalidOperationException("WIC RAW 适应区解码失败");
+            paths.Add(RequireFitExact(raw, fitBox, "wic-raw"));
+        }
+
+        checks.Add("PASS ProxyDecodeTarget.Fit (800x400): " + string.Join(", ", paths)
+            + " - 3:2 fit resolves to a 600px long edge from the 400px height constraint, not the 800px box edge");
+        if (!rawAvailable) checks.Add("SKIP ProxyDecodeTarget.Fit WIC RAW: RAW codec not installed");
+    }
+
+    /// <summary>按适应区目标校验产物口径与实际长边,返回可读摘要;不符即失败。</summary>
+    private static string RequireFitExact(DecodedImage image, ProxyFitBox box, string label)
+    {
+        RequireSmoke(image.Encoding == PixelEncoding.RgbaF16 && image.ColorSpace == ImageColorSpace.LinearSrgb,
+            label + " 适应区产物不是线性 F16");
+        int expected = box.ResolveMaxLongEdge(image.SourceWidth, image.SourceHeight, image.Orientation)
+            ?? throw new InvalidOperationException(label + " 适应区未按源图缩小");
+        int actual = Math.Max(image.Width, image.Height);
+        RequireSmoke(Math.Abs(actual - expected) <= 1,
+            $"{label} 适应区长边不符: actual={image.Width}x{image.Height}, expectedLong={expected}");
+        RequireSmoke(actual < box.LongEdge,
+            $"{label} 适应区退化为长边口径: actualLong={actual}, boxLongEdge={box.LongEdge}");
+        return $"{label}={image.Width}x{image.Height}";
+    }
+
+    /// <summary>RAW 内嵌预览作为 <see cref="IQuickPreviewDecoder"/> 的顶替验收(<c>--pv-native-color</c>),只读夹具。</summary>
+    /// <remarks>
+    /// 顶替预览必须与正式代理共用同一全分辨率源尺寸与方向,否则代理产物换入时会出现横竖翻转;
+    /// 取消语义与"非 RAW 不提供"同样按接口契约断言。
+    /// </remarks>
+    private static async Task CheckRawQuickPreviewAsync(string srgbJpegPath, List<string> checks)
+    {
+        var decoder = new WindowsPresentationDecoder();
+        IQuickPreviewDecoder quick = decoder;
+        RequireSmoke(!quick.HasQuickPreview(new LocalFileRef(srgbJpegPath)), "非 RAW 文件被误报为可提供顶替预览");
+
+        var summaries = new List<string>();
+        foreach (string relative in new[] { "raw/A7C01489.ARW", "raw/A7C01495.ARW" })
+        {
+            var rawFile = new LocalFileRef(WindowsAcceptanceFixtures.GetFile(relative));
+            RequireSmoke(quick.HasQuickPreview(rawFile), "RAW 未声明可提供顶替预览: " + rawFile.Name);
+            using (var preview = await quick.DecodeQuickPreviewAsync(rawFile, CancellationToken.None)
+                ?? throw new InvalidOperationException("RAW 顶替预览解码失败: " + rawFile.Name))
+            {
+                RequireSmoke(preview.Encoding == PixelEncoding.RgbaF16 && preview.ColorSpace == ImageColorSpace.LinearSrgb,
+                    "RAW 顶替预览未落到线性 F16: " + rawFile.Name);
+                RequireSmoke(preview.Width > 0 && preview.Height > 0 && Math.Max(preview.Width, preview.Height) <= 2048,
+                    $"RAW 顶替预览尺寸越界: {preview.Width}x{preview.Height}");
+
+                using (var reference = await decoder.DecodeAsync(rawFile,
+                    ProxyDecodeTarget.Fit(new ProxyFitBox(800, 600)), PixelEncoding.RgbaF16, CancellationToken.None)
+                    ?? throw new InvalidOperationException("RAW 正式代理参考解码失败: " + rawFile.Name))
+                {
+                    RequireSmoke(preview.SourceWidth == reference.SourceWidth
+                        && preview.SourceHeight == reference.SourceHeight,
+                        $"RAW 顶替预览与正式代理源尺寸不一致: {preview.SourceWidth}x{preview.SourceHeight} vs "
+                        + $"{reference.SourceWidth}x{reference.SourceHeight}");
+                    RequireSmoke(preview.Orientation == reference.Orientation,
+                        $"RAW 顶替预览与正式代理方向不一致: {preview.Orientation} vs {reference.Orientation}");
+                }
+
+                RequireQuickPreviewContent(preview, rawFile.Name);
+                summaries.Add($"{rawFile.Name}={preview.Width}x{preview.Height} "
+                    + $"src={preview.SourceWidth}x{preview.SourceHeight} orientation={preview.Orientation}");
+            }
+
+            bool cancelled = false;
+            try
+            {
+                using var ignored = await quick.DecodeQuickPreviewAsync(rawFile, new CancellationToken(canceled: true));
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+            }
+
+            RequireSmoke(cancelled, "RAW 顶替预览未响应已取消的令牌: " + rawFile.Name);
+        }
+
+        checks.Add("PASS RAW IQuickPreviewDecoder (STATE-01): embedded JPEG gives a linear F16 preview capped at 2048 long edge, "
+            + "source geometry/orientation identical to the real proxy, non-RAW rejected and pre-canceled token throws; "
+            + string.Join("; ", summaries));
+    }
+
+    /// <summary>顶替预览必须是真实内容:均匀采样不全为同一常量值,也不是纯黑空图。</summary>
+    private static void RequireQuickPreviewContent(DecodedImage image, string label)
+    {
+        var first = Pixel(image, 0.1, 0.1);
+        bool varied = false;
+        bool lit = first.R != 0 || first.G != 0 || first.B != 0;
+        foreach (var uv in new[] { (0.3, 0.75), (0.5, 0.5), (0.7, 0.25), (0.9, 0.9) })
+        {
+            var sample = Pixel(image, uv.Item1, uv.Item2);
+            varied |= sample != first;
+            lit |= sample.R != 0 || sample.G != 0 || sample.B != 0;
+        }
+
+        RequireSmoke(varied, label + " 顶替预览采样像素为同一常量值");
+        RequireSmoke(lit, label + " 顶替预览采样像素全黑");
     }
 
     private static async Task CheckRawFullResolutionCacheAsync(string path, List<string> checks)
