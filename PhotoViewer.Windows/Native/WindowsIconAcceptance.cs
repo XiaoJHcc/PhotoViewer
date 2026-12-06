@@ -111,7 +111,7 @@ internal sealed partial class WindowsMainWindow
         window.Close();
     }
 
-    /// <summary>打开工具窗口，核对标题栏与三个分类的图标像素。</summary>
+    /// <summary>打开工具窗口，核对标题栏与两个分类的图标像素。</summary>
     /// <param name="checks">报告行收集器。</param>
     /// <param name="presenter">工具窗口展示器。</param>
     /// <returns>任务。</returns>

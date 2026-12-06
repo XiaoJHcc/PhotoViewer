@@ -23,8 +23,6 @@ public class ToolsViewModel : ViewModelBase
     }
 
     public bool IsExifDetailEnabled => _exifDetail != null;
-    public PhotoStatsViewModel PhotoStats { get; }
-    public bool IsPhotoStatsAvailable => OperatingSystem.IsWindows();
 
 #if PHOTOVIEWER_DINO
     public DinoDiagnosticPresenter DinoPresenter { get; }
@@ -50,7 +48,6 @@ public class ToolsViewModel : ViewModelBase
 
     public ToolsViewModel(MainViewModel main)
     {
-        PhotoStats = new PhotoStatsViewModel();
 #if PHOTOVIEWER_DINO
         DinoPresenter = new DinoDiagnosticPresenter();
         DinoDebug = new DinoDebugViewModel(DinoPresenter);
@@ -70,8 +67,6 @@ public class ToolsViewModel : ViewModelBase
         if (ReferenceEquals(_currentTool, DiagnosticDebug)) Deactivate();
         CurrentTool = _exifDetail;
     }
-
-    public void OpenPhotoStats() => CurrentTool = PhotoStats;
 
     public void OpenDiagnostic()
     {

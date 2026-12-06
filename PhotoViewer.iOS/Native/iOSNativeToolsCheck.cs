@@ -14,7 +14,7 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 验收专用（非产品行为，测试钩子）：<c>--pv-native-tools-check &lt;目录&gt;</c> 在模拟器/真机上程序化核对
-/// 工具页——sheet + 导航控制器展示/关闭、列表页两个入口（照片数据统计为 Windows 专属，不出现）、
+/// 工具页——sheet + 导航控制器展示/关闭、列表页两个入口、
 /// EXIF 详情页按共享 7 列几何渲染分组与标签（多格式时真实切换格式），并在 320–1024 点七档宽度下核对卡片
 /// 内缩只取系统 InsetGrouped 一次边距、7 列与行高按实际卡片宽重算、行内无自绘圆角；当前发行版的诊断页
 /// （AI 版 DINO 五瓦片、标准版 CV 三瓦片）与共享 presenter 就绪、返回列表页，以及 EXIF 信息块直达
@@ -145,8 +145,6 @@ internal static class iOSNativeToolsCheck
             var titles = list.Entries.ToArray();
             if (!titles.Contains("EXIF 详情", StringComparer.Ordinal) || !titles.Contains(iOSAppCapabilities.DiagnosticName, StringComparer.Ordinal))
                 throw new InvalidOperationException($"工具列表页缺少入口按钮：{string.Join(" | ", titles)}");
-            if (titles.Contains("照片数据统计", StringComparer.Ordinal))
-                throw new InvalidOperationException("iOS 不应显示 Windows 专属的照片数据统计入口");
             string unexpected = iOSAppCapabilities.HasDino ? "CV 诊断" : "DINO 诊断";
             if (titles.Contains(unexpected, StringComparer.Ordinal))
                 throw new InvalidOperationException($"工具列表页出现另一发行版的诊断入口：{unexpected}");

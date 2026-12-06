@@ -10,7 +10,7 @@ namespace PhotoViewer.iOS.Native;
 /// <summary>
 /// iOS / iPadOS 原生工具页宿主：以设置同款 <see cref="UIModalPresentationStyle.PageSheet"/> 承载
 /// <see cref="UINavigationController"/>，根页为原生 <see cref="UITableViewStyle.InsetGrouped"/> 工具列表
-/// （EXIF 详情 / 当前发行版诊断工具；照片数据统计为 Windows 专属，不建入口），子页为 EXIF 详情与诊断页。
+/// （EXIF 详情 / 当前发行版诊断工具），子页为 EXIF 详情与诊断页。
 /// 导航状态以共享 <see cref="ToolsViewModel"/> 为准，关闭后页面对象保留可重开。
 /// </summary>
 internal sealed class iOSNativeToolsPresenter
@@ -244,7 +244,7 @@ internal sealed class iOSNativeToolsNavigationController : UINavigationControlle
 
 /// <summary>
 /// 工具列表首页：原生 <see cref="UITableViewStyle.InsetGrouped"/> 分组列表，
-/// 承载 EXIF 详情与当前发行版诊断工具两个入口（照片数据统计为 Windows 专属，不建入口）。
+/// 承载 EXIF 详情与当前发行版诊断工具两个入口。
 /// </summary>
 internal sealed class iOSNativeToolsListViewController : UITableViewController
 {

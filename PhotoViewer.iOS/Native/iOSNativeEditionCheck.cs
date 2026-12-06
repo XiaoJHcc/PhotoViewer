@@ -290,7 +290,6 @@ internal static class iOSNativeEditionCheck
 #if PHOTOVIEWER_DINO
     private static async Task VerifyDinoEntriesAsync(iOSNativeRootViewController root, MainViewModel main, List<string> lines)
     {
-        if (main.Tools.IsPhotoStatsAvailable) throw new InvalidOperationException("iOS 不应提供照片数据统计");
         var entries = iOSNativeToolsListViewController.Titles;
         if (!entries.Contains("DINO 诊断", StringComparer.Ordinal))
             throw new InvalidOperationException($"AI 版工具列表缺少 DINO 诊断：{string.Join(" | ", entries)}");

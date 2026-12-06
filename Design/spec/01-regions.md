@@ -29,7 +29,7 @@
 | 控制栏 | EXIF 摘要、评分、用户启用的命令按钮 | 右列 / 底行 | 可隐藏，持久化 | [toolbar](toolbar.md) |
 | 上下文菜单 | 主图菜单（窗口级入口）与「更多」按钮菜单 | 浮层 | — | [menu](menu.md) |
 | 设置窗口 | 布局、快捷键、控制栏、EXIF、评分、文件格式、性能与 AI 设置 | 独立窗口 / 半屏 | — | [settings](settings.md) |
-| 工具窗口 | EXIF 详情、DINO 诊断、照片数据统计 | 独立窗口 / 半屏 | — | [tools](tools.md) |
+| 工具窗口 | EXIF 详情、DINO 诊断 | 独立窗口 / 半屏 | — | [tools](tools.md) |
 
 ### 手机形态
 

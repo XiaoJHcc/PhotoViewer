@@ -18,8 +18,8 @@ using Windows.Foundation;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 工具窗口定向验收:真实窗口、三分类切换、EXIF 表格、诊断瓦片(AI 版 DINO 五张、标准版 CV 三张)、
-/// 照片统计导出与单例/重开。
+/// 工具窗口定向验收:真实窗口、两分类切换、EXIF 表格、诊断瓦片(AI 版 DINO 五张、标准版 CV 三张)
+/// 与单例/重开。
 /// 由 <c>--pv-native-tools</c> 触发,只读自建隔离设置/数据库与自有素材。
 /// </summary>
 internal static class WindowsToolsAcceptance
@@ -56,21 +56,21 @@ internal static class WindowsToolsAcceptance
             Require(window.Window.SystemBackdrop is MicaBackdrop, "工具窗口没有 Mica 背景");
             Require(window.Navigation is NavigationView, "工具窗口分类不是 NavigationView");
             Require(window.TitleBarControl is TitleBar, "工具窗口没有 TitleBar 控件");
-            Require(window.Navigation.MenuItems.Count == 3, "工具窗口分类数不是 3");
-            Require(window.Pages.Count == 3, "工具窗口页面数不是 3");
+            Require(window.Navigation.MenuItems.Count == 2, "工具窗口分类数不是 2");
+            Require(window.Pages.Count == 2, "工具窗口页面数不是 2");
             // TOOLS-01：工具窗口按普通窗口处理（任务栏/Alt-Tab、可最大化）。
             Require(window.Window.AppWindow.IsShownInSwitchers, "工具窗口应进入任务栏/Alt-Tab");
             Require(window.Window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { IsMaximizable: true },
                 "工具窗口应允许最大化");
-            // TOOLS-02 / EDITION-04：分类顺序 EXIF → 诊断 → 照片数据统计,诊断页名按发行版。
+            // TOOLS-02 / EDITION-04：分类顺序 EXIF → 诊断,诊断页名按发行版。
             var categories = window.Navigation.MenuItems.OfType<NavigationViewItem>()
                 .Select(item => item.Content?.ToString()).ToArray();
-            Require(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName, "照片数据统计" }),
-                $"工具窗口分类顺序不是 EXIF → {WindowsProductInfo.DiagnosticName} → 照片数据统计");
+            Require(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName }),
+                $"工具窗口分类顺序不是 EXIF → {WindowsProductInfo.DiagnosticName}");
             Require(Math.Abs(windowWidth - WindowsLayout.ToolsWindowWidth) < 4,
                 $"工具窗口宽度不是 960 DIP: {windowWidth:0.0}");
             Require(window.SelectedPage == ToolsPage.Exif, "默认页不是 EXIF 详情");
-            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar, 3 categories (EXIF/{WindowsProductInfo.DiagnosticName}/Stats), taskbar + maximizable, window={windowWidth:0} DIP");
+            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar, 2 categories (EXIF/{WindowsProductInfo.DiagnosticName}), taskbar + maximizable, window={windowWidth:0} DIP");
 
             // ICON-05：标题栏与分类图标的显式尺寸，以及真实像素里的墨迹边界、锚点与槽余量。
             await WindowsIconMetrics.CheckWindowChromeAsync(
@@ -154,34 +154,6 @@ internal static class WindowsToolsAcceptance
             checks.Add($"PASS CV diagnostics: 3 tiles in one row ({maxSide:0}px wide, top-aligned), status = {window.DiagnosticPage.StatusText}, shared crosshair, current-photo compute stays in memory (no cv_grid write)");
 #endif
 
-            window.Navigation.SelectedItem = window.Navigation.MenuItems.OfType<NavigationViewItem>()
-                .First(item => item.Tag is ToolsPage page && page == ToolsPage.Stats);
-            await WaitAsync(() => window.SelectedPage == ToolsPage.Stats && main.Tools.CurrentTool is PhotoStatsViewModel, "切到照片数据统计");
-            window.Root.UpdateLayout();
-            Require(window.StatsPage.FolderRowCount == 0, "统计页初始文件夹列表不为空");
-
-            var folder = Path.GetDirectoryName(fixture)!;
-            main.Tools.PhotoStats.AddFolder(folder);
-            await WaitAsync(() => window.StatsPage.FolderRowCount == 1, "统计页文件夹行");
-            window.StatsPage.PatternBox.Text = "*.jpg";
-            await WaitAsync(() => main.Tools.PhotoStats.Patterns == "*.jpg", "通配符写回统计 VM");
-
-            var csv = Path.Combine(WindowsMainWindow.SmokeOutputDirectory, "tools-stats.csv");
-            if (File.Exists(csv))
-            {
-                File.Delete(csv);
-            }
-
-            await main.Tools.PhotoStats.ExportAsync(csv);
-            Require(File.Exists(csv), "CSV 未生成");
-            Require(window.StatsPage.StatusText.Contains("完成", StringComparison.Ordinal),
-                $"统计页状态文本未显示完成: {window.StatsPage.StatusText}");
-
-            window.StatsPage.SelectFolderForAcceptance(0);
-            window.StatsPage.RemoveSelectedFolder();
-            await WaitAsync(() => window.StatsPage.FolderRowCount == 0, "移除统计文件夹");
-            checks.Add("PASS photo stats: folder rows, pattern write-back, CSV export, remove");
-
             var previous = window;
             previous.Close();
             await WaitAsync(() => !presenter.IsOpen, "工具窗口关闭");
@@ -190,8 +162,7 @@ internal static class WindowsToolsAcceptance
             await WaitAsync(() => reopened.Root.XamlRoot != null && reopened.Root.ActualWidth > 0, "工具窗口重开布局");
             Require(ReferenceEquals(reopened, previous) == false, "重开应创建新窗口");
             Require(reopened.SelectedPage == ToolsPage.Exif, "重开后默认页不是 EXIF 详情");
-            Require(reopened.StatsPage.FolderRowCount == 0, "重开后共享统计状态未保留");
-            checks.Add("PASS lifecycle: singleton via presenter, close + reopen returns to default page with shared state");
+            checks.Add("PASS lifecycle: singleton via presenter, close + reopen returns to default page");
 
             // TOOLBAR-06：控制栏 EXIF 整组入口明确切到 EXIF（含已展示其他分类）；菜单入口保留当前页。
             reopened.Navigation.SelectedItem = reopened.Navigation.MenuItems.OfType<NavigationViewItem>()
@@ -226,19 +197,19 @@ internal static class WindowsToolsAcceptance
             main.Tools.SyncCurrentFile(loaded);
             checks.Add("PASS TOOLBAR-06: EXIF loading state keeps the EXIF entry instead of falling back");
 
-            // 无照片按 TOOLS-02 回退平台默认页（Windows 为照片数据统计）。
+            // 无照片按 TOOLS-02 回退诊断页。
             presenter.CloseIfOpen();
             await WaitAsync(() => !presenter.IsOpen, "工具窗口关闭（无照片测试）");
             main.CurrentFile = null;
             await WaitAsync(() => !main.Tools.IsExifDetailEnabled, "无照片时 EXIF 不可用");
             mainWindow.ControlBar.TapExifGroup();
             var fallback = presenter.Window ?? throw new InvalidOperationException("无照片时控制栏 EXIF 入口未打开工具窗口");
-            await WaitAsync(() => fallback.SelectedPage == ToolsPage.Stats, "无照片回退照片数据统计");
+            await WaitAsync(() => fallback.SelectedPage == ToolsPage.Diagnostic && IsDiagnosticPageActive(main), "无照片回退诊断页");
             fallback.SelectPage(ToolsPage.Diagnostic, openShared: true);
             mainWindow.ControlBar.TapExifGroup();
-            await WaitAsync(() => fallback.SelectedPage == ToolsPage.Stats, "已展示且无照片时回退照片数据统计");
+            await WaitAsync(() => fallback.SelectedPage == ToolsPage.Diagnostic && IsDiagnosticPageActive(main), "已展示且无照片时回退诊断页");
             main.CurrentFile = loaded;
-            checks.Add("PASS TOOLS-02: absent photo falls back to photo stats instead of an empty EXIF page");
+            checks.Add("PASS TOOLS-02: absent photo falls back to diagnostics instead of an empty EXIF page");
 
             presenter.CloseIfOpen();
             Environment.ExitCode = 0;

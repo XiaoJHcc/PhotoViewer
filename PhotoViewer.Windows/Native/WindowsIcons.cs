@@ -129,7 +129,6 @@ internal static class WindowsIcons
     public static string ForToolCategory(string category) => category switch
     {
         "Exif" => IconCatalog.FluentGlyph(IconCatalog.ToolsExif),
-        "Stats" => IconCatalog.FluentGlyph(IconCatalog.ToolsStats),
         "Dino" => IconCatalog.FluentGlyph(IconCatalog.ToolsDino),
         "Cv" => IconCatalog.FluentGlyph(IconCatalog.ToolsCv),
         _ => throw new ArgumentException($"未定义工具分类图标：{category}", nameof(category)),

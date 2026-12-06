@@ -580,12 +580,6 @@ internal static class WindowsLayout
     /// <summary>DINO 诊断瓦片网格的列间距与行间距。</summary>
     public const double ToolsTileSpacing = AnalysisPanelGeometry.Spacing;
 
-    /// <summary>照片统计页文件夹列表高度。</summary>
-    public const double ToolsFolderListHeight = 180;
-
-    /// <summary>照片统计页通配符输入框高度(Win11 控件高度)。</summary>
-    public const double ToolsPatternBoxHeight = 32;
-
     /// <summary>把 <c>0xAARRGGBB</c> 设计令牌转换为 WinUI 颜色。</summary>
     /// <param name="argb">令牌颜色。</param>
     /// <returns>WinUI 颜色。</returns>

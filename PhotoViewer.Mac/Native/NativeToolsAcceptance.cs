@@ -64,8 +64,8 @@ internal static class NativeToolsAcceptance
             if (controller == null || !(controllerType.Contains("NSHostingController") || controllerClassName.Contains("NSHostingController")))
                 throw new InvalidOperationException("工具窗口未使用 SwiftUI 宿主外壳");
             await WaitAsync(() => host.SelectedCategory == 0, "SwiftUI 侧栏默认选中 EXIF");
-            if (Descendants(content).OfType<NSButton>().Any(button => button.Title is "返回" or "照片数据统计"))
-                throw new InvalidOperationException("Mac 工具窗口仍有首页返回或 Windows 专属入口");
+            if (Descendants(content).OfType<NSButton>().Any(button => button.Title == "返回"))
+                throw new InvalidOperationException("Mac 工具窗口仍有首页返回");
             await WaitAsync(() => tools.CurrentTool is ExifDetailViewModel, "默认 EXIF 落点");
             checks.Add("window: lazy singleton, dark 880×720, unified toolbar, SwiftUI NSHostingController sidebar with two categories; default EXIF");
 

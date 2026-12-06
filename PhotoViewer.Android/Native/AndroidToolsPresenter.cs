@@ -19,7 +19,7 @@ using PhotoViewer.ViewModels.Tools;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生工具页（A5）：半屏 BottomSheet，列表页只有 EXIF 详情与按版本提供的诊断页（照片数据统计为 Windows 专属）；
+/// Android 原生工具页（A5）：半屏 BottomSheet，列表页只有 EXIF 详情与按版本提供的诊断页；
 /// 子页在同一个 sheet 内切换，导航状态写共享 <see cref="ToolsViewModel"/>，关闭后对象保留可重开。
 /// </summary>
 public sealed class AndroidToolsPresenter
@@ -272,7 +272,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         }
     }
 
-    /// <summary>根页两个入口（照片数据统计为 Windows 专属，不建入口；与设置页同款分组卡片）。</summary>
+    /// <summary>根页两个入口，与设置页同款分组卡片。</summary>
     private void BuildRootPage()
     {
         var rows = new List<View>

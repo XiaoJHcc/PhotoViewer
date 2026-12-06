@@ -33,7 +33,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 | 文件 | 职责 |
 |---|---|
 | [WindowsSettingsWindow.cs](Native/WindowsSettingsWindow.cs)、[WindowsSettingsPages*.cs](Native/WindowsSettingsPages.cs)、[WindowsSettingsCard.cs](Native/WindowsSettingsCard.cs)、[WindowsSettingsList.cs](Native/WindowsSettingsList.cs)、[WindowsHotkeyRecorder.cs](Native/WindowsHotkeyRecorder.cs)、[WindowsNativeSettingsPresenter.cs](Native/WindowsNativeSettingsPresenter.cs) | 设置窗口、分页、卡片、可排序列表与快捷键录制。 |
-| [WindowsToolsWindow.cs](Native/WindowsToolsWindow.cs)、[WindowsToolsDialogs.cs](Native/WindowsToolsDialogs.cs)、[WindowsExifToolPage.cs](Native/WindowsExifToolPage.cs)、[WindowsStatsToolPage.cs](Native/WindowsStatsToolPage.cs)、[WindowsDinoToolPage.cs](Native/WindowsDinoToolPage.cs)、[WindowsNativeToolsPresenter.cs](Native/WindowsNativeToolsPresenter.cs) | 工具窗口、选择器与 EXIF/统计/诊断页。 |
+| [WindowsToolsWindow.cs](Native/WindowsToolsWindow.cs)、[WindowsExifToolPage.cs](Native/WindowsExifToolPage.cs)、[WindowsDinoToolPage.cs](Native/WindowsDinoToolPage.cs)、[WindowsNativeToolsPresenter.cs](Native/WindowsNativeToolsPresenter.cs) | 工具窗口与 EXIF/诊断页。 |
 | [WindowsInput.cs](Native/WindowsInput.cs)、[WindowsKeyDispatch.cs](Native/WindowsKeyDispatch.cs)、[WindowsOpenPaths.cs](Native/WindowsOpenPaths.cs)、[WindowsSingleInstance.cs](Native/WindowsSingleInstance.cs) | 输入映射、命令分发、外部打开与单实例转发。 |
 | [WindowsNativePreferences.cs](Native/WindowsNativePreferences.cs)、[WindowsProductInfo.cs](Native/WindowsProductInfo.cs)、[WindowsPresentationSignal.cs](Native/WindowsPresentationSignal.cs)、[WindowsStressSetup.cs](Native/WindowsStressSetup.cs) | 界面偏好、产品身份、呈现信号与压测设置。 |
 

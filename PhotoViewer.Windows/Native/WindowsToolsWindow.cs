@@ -11,8 +11,8 @@ using Windows.UI;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 工具窗口壳:Win11 设置页结构(Mica + TitleBar + NavigationView)承载 EXIF 详情 / 诊断 / 照片数据统计。
-/// 诊断页按发行版为「DINO 诊断」(AI 版)或「CV 诊断」(标准版),顺序固定在原 DINO 位置(EDITION-04)。
+/// 工具窗口壳:Win11 设置页结构(Mica + TitleBar + NavigationView)承载 EXIF 详情 / 诊断。
+/// 诊断页按发行版为「DINO 诊断」(AI 版)或「CV 诊断」(标准版)。
 /// 导航状态与工具数据全部复用共享 <see cref="ToolsViewModel"/> 与其诊断 presenter;
 /// 本类只做分类选择、页面显隐与窗口生命周期,不自行驱动推理。
 /// </summary>
@@ -23,7 +23,6 @@ internal sealed class WindowsToolsWindow
     [
         ("EXIF 详情", "Exif", ToolsPage.Exif),
         (WindowsProductInfo.DiagnosticName, WindowsProductInfo.DiagnosticCategoryKey, ToolsPage.Diagnostic),
-        ("照片数据统计", "Stats", ToolsPage.Stats),
     ];
 
     private readonly Window _window;
@@ -34,7 +33,6 @@ internal sealed class WindowsToolsWindow
     private readonly NavigationView _nav;
     private readonly Grid _pageHost;
     private readonly WindowsExifToolPage _exifPage;
-    private readonly WindowsStatsToolPage _statsPage;
     private readonly WindowsDinoToolPage _diagnosticPage;
     private readonly List<UIElement> _pages = [];
     private readonly List<NavigationViewItem> _navItems = [];
@@ -83,13 +81,9 @@ internal sealed class WindowsToolsWindow
         _root.Children.Add(_titleBar);
         _window.SetTitleBar(_titleBar);
 
-        // 选择器需要绑定工具窗口自身,但窗口句柄要在窗口构造后才可读。
-        Func<IntPtr> handle = () => WinRT.Interop.WindowNative.GetWindowHandle(_window);
         _exifPage = new WindowsExifToolPage(tools);
-        _statsPage = new WindowsStatsToolPage(tools.PhotoStats, handle);
         _diagnosticPage = new WindowsDinoToolPage(DiagnosticPresenterFor(tools));
         _pages.Add(_exifPage);
-        _pages.Add(_statsPage);
         _pages.Add(_diagnosticPage);
 
         _pageHost = new Grid { Background = transparent };
@@ -168,14 +162,11 @@ internal sealed class WindowsToolsWindow
     /// <summary>窗口标题栏控件(验收确认 TitleBar 可用)。</summary>
     internal TitleBar TitleBarControl => _titleBar;
 
-    /// <summary>三页内容(EXIF / 诊断 / 照片数据统计)。</summary>
+    /// <summary>两页内容(EXIF / 诊断)。</summary>
     internal IReadOnlyList<UIElement> Pages => _pages;
 
     /// <summary>EXIF 详情页。</summary>
     internal WindowsExifToolPage ExifPage => _exifPage;
-
-    /// <summary>照片数据统计页。</summary>
-    internal WindowsStatsToolPage StatsPage => _statsPage;
 
     /// <summary>诊断页(AI 版 DINO 诊断 / 标准版 CV 诊断)。</summary>
     internal WindowsDinoToolPage DiagnosticPage => _diagnosticPage;
@@ -203,13 +194,11 @@ internal sealed class WindowsToolsWindow
     /// <summary>关闭窗口。</summary>
     public void Close() => _window.Close();
 
-    /// <summary>
-    /// 首次打开时按共享导航状态选页:EXIF 可用则进 EXIF,否则进照片统计(无照片时唯一可用的页)。
-    /// </summary>
+    /// <summary>首次打开时按共享导航状态选页:EXIF 可用则进 EXIF,否则进诊断。</summary>
     private void SelectInitialPage()
     {
         var page = PageForCurrentTool()
-            ?? (_tools.IsExifDetailEnabled ? ToolsPage.Exif : ToolsPage.Stats);
+            ?? (_tools.IsExifDetailEnabled ? ToolsPage.Exif : ToolsPage.Diagnostic);
         SelectPage(page, openShared: true);
     }
 
@@ -224,7 +213,7 @@ internal sealed class WindowsToolsWindow
         var page = _selected;
         if (page == ToolsPage.Exif && !_tools.IsExifDetailEnabled)
         {
-            page = ToolsPage.Stats;
+            page = ToolsPage.Diagnostic;
         }
 
         SelectPage(page, openShared: true);
@@ -237,7 +226,7 @@ internal sealed class WindowsToolsWindow
     {
         if (openShared && page == ToolsPage.Exif && !_tools.IsExifDetailEnabled)
         {
-            page = ToolsPage.Stats;
+            page = ToolsPage.Diagnostic;
         }
 
         // TOOLS-06：离开诊断页即取消在途任务，重回页面时由共享 Open 重新触发。
@@ -272,9 +261,6 @@ internal sealed class WindowsToolsWindow
             case ToolsPage.Exif:
                 _tools.OpenExifDetail();
                 break;
-            case ToolsPage.Stats:
-                _tools.OpenPhotoStats();
-                break;
             case ToolsPage.Diagnostic:
                 _tools.OpenDiagnostic();
                 break;
@@ -285,7 +271,7 @@ internal sealed class WindowsToolsWindow
     /// 共享当前工具对应的分类页;诊断页按实例判定(两版是不同 presenter 的 VM),
     /// 不写死任一版本的 VM 类型名。
     /// </summary>
-    /// <returns>分类页;当前工具不属于这三页时返回 null。</returns>
+    /// <returns>分类页;当前工具不属于这两页时返回 null。</returns>
     private ToolsPage? PageForCurrentTool()
     {
         var current = _tools.CurrentTool;
@@ -302,7 +288,6 @@ internal sealed class WindowsToolsWindow
         return current switch
         {
             ExifDetailViewModel => ToolsPage.Exif,
-            PhotoStatsViewModel => ToolsPage.Stats,
             _ => null,
         };
     }
@@ -313,7 +298,7 @@ internal sealed class WindowsToolsWindow
         NavItemFor(ToolsPage.Exif).IsEnabled = _tools.IsExifDetailEnabled;
     }
 
-    /// <summary>按分类页取导航项(导航顺序与 <see cref="ToolsPage"/> 数值不再相同)。</summary>
+    /// <summary>按分类页取导航项。</summary>
     /// <param name="page">目标页。</param>
     /// <returns>对应导航项。</returns>
     private NavigationViewItem NavItemFor(ToolsPage page)
@@ -383,7 +368,6 @@ internal sealed class WindowsToolsWindow
         _tools.Deactivate();
         _tools.PropertyChanged -= OnToolsChanged;
         _exifPage.Detach();
-        _statsPage.Detach();
         _diagnosticPage.Detach();
         Closed?.Invoke(this, EventArgs.Empty);
     }
@@ -413,9 +397,6 @@ internal enum ToolsPage
     /// <summary>EXIF 详情。</summary>
     Exif = 0,
 
-    /// <summary>照片数据统计(Windows 专属)。</summary>
-    Stats = 1,
-
-    /// <summary>诊断页(AI 版 DINO 诊断 / 标准版 CV 诊断),固定在原 DINO 位置。</summary>
-    Diagnostic = 2,
+    /// <summary>诊断页(AI 版 DINO 诊断 / 标准版 CV 诊断)。</summary>
+    Diagnostic = 1,
 }

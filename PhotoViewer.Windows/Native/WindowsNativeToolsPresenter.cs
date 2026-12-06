@@ -56,7 +56,7 @@ internal sealed class WindowsNativeToolsPresenter
             if (tools.IsExifDetailEnabled)
                 _window.SelectPage(ToolsPage.Exif, openShared: false);
             else
-                _window.SelectPage(ToolsPage.Stats, openShared: true);
+                _window.SelectPage(ToolsPage.Diagnostic, openShared: true);
         }
         return TryPresent(tools);
     }

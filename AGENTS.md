@@ -52,7 +52,6 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、外部打开与平台能力抽象 |
 | [PhotoViewer/Core/Settings/](PhotoViewer/Core/Settings/AGENTS.md) | JSON 设置持久化与原生设置会话 |
 | [PhotoViewer/Core/Storage/](PhotoViewer/Core/Storage/AGENTS.md) | 存储引用与文件选择器抽象 |
-| [PhotoViewer/Core/Tools/](PhotoViewer/Core/Tools/AGENTS.md) | 照片数据统计服务 |
 | [PhotoViewer/ViewModels/Main/](PhotoViewer/ViewModels/Main/AGENTS.md) | 主窗口外壳、文件源、胶片栏/筛选/相似聚类与命令视图模型 |
 | [PhotoViewer/ViewModels/Settings/](PhotoViewer/ViewModels/Settings/AGENTS.md) | 设置页视图模型（partial 分文件） |
 | [PhotoViewer/ViewModels/Tools/](PhotoViewer/ViewModels/Tools/AGENTS.md) | 工具页视图模型 |

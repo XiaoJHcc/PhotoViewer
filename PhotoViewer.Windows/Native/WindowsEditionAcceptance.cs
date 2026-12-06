@@ -604,8 +604,8 @@ internal sealed partial class WindowsMainWindow
         {
             var categories = window.Navigation.MenuItems.OfType<NavigationViewItem>()
                 .Select(item => item.Content?.ToString()).ToArray();
-            RequireSmoke(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName, "照片数据统计" }),
-                $"工具分类不是 EXIF/{WindowsProductInfo.DiagnosticName}/照片数据统计: [{string.Join(",", categories)}]");
+            RequireSmoke(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName }),
+                $"工具分类不是 EXIF/{WindowsProductInfo.DiagnosticName}: [{string.Join(",", categories)}]");
 
             window.SelectPage(ToolsPage.Diagnostic, openShared: true);
             await WaitForSmokeAsync(() => window.SelectedPage == ToolsPage.Diagnostic, "发行版诊断页选中", 20);
