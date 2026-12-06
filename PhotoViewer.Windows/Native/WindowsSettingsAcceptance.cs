@@ -520,7 +520,7 @@ internal static class WindowsSettingsAcceptance
                 settings.BitmapCacheMaxMemory = memory;
                 long bytes = memory * 1024L * 1024L;
                 long pixels = PhotoViewer.Core.Image.DeviceCacheCapability.ScreenPhotoPixels(
-                    PhotoViewer.Core.Image.BitmapLoader.ProxyTargetLongEdge);
+                    PhotoViewer.Core.Image.BitmapLoader.ProxyFitTarget);
                 long screenCount = bytes / (pixels * PhotoViewer.Core.Image.BitmapLoader.ProxyBytesPerPixel);
                 long fullCount = bytes / (PhotoViewer.Core.Image.DeviceCacheCapability.FullPhotoPixels
                     * PhotoViewer.Core.Image.BitmapLoader.NormalFullBytesPerPixel);

@@ -178,7 +178,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## image
 
-- **IMAGE-01、IMAGE-03、IMAGE-05、IMAGE-08**：共享视口数学 `PhotoViewer.Shared/PhotoViewport.cs`；加载会话 `PhotoViewer/Core/Image/PhotoLoadSession.cs`；代理 overscan 由各壳下发给 `BitmapLoader`（代理目标长边 = 渲染表面物理像素 × `image.proxy.overscan`，见 `BitmapLoader.ProxyTargetLongEdge`）。
+- **IMAGE-01、IMAGE-03、IMAGE-05、IMAGE-08**：共享视口数学 `PhotoViewer.Shared/PhotoViewport.cs`；加载会话 `PhotoViewer/Core/Image/PhotoLoadSession.cs`；各壳下发适应区物理像素框至 `BitmapLoader.ProxyFitTarget`（代理目标 = 该框 × `image.proxy.overscan` 1.0 按单图显示朝向等比适配，见 `BitmapLoader.ProxyTargetLongEdge`），Fit 态共享整像素吸附几何。
   - macOS：`PhotoViewer.Mac/Native/MetalPhotoView.cs` + `PhotoViewer.Apple/MetalPhotoRenderer.cs`。
   - iOS：`PhotoViewer.iOS/Native/iOSPhotoView.cs`（`UIScrollView` 为交互真源）。
   - Windows：`PhotoViewer.Windows/Native/WindowsPhotoView.cs`（`SwapChainPanel` + D3D11）。

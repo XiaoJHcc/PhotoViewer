@@ -68,12 +68,22 @@ internal static class LibHeifColorDecoder
     /// <returns>显示朝向的解码产物;色彩不能如实解释或解码失败返回 null(原因同时写入 <see cref="HeifLoader.LastDecodeError"/>)。</returns>
     internal static DecodedImage? Decode(byte[] data, int? maxLongEdge, LibHeifOutput output,
         CancellationToken cancellationToken, out string? reason)
-        => Decode(data, maxLongEdge, output, forcedBitDepth: null, cancellationToken, out reason);
+        => Decode(data, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            output, forcedBitDepth: null, cancellationToken, out reason);
+
+    internal static DecodedImage? Decode(byte[] data, ProxyDecodeTarget target, LibHeifOutput output,
+        CancellationToken cancellationToken, out string? reason)
+        => Decode(data, target, output, forcedBitDepth: null, cancellationToken, out reason);
 
     /// <summary>
     /// 同上,另可强制解码位深(验证用:在只有 8 位夹具的环境里核对 16 位平面的字节序与码值归一化)。
     /// </summary>
     internal static DecodedImage? Decode(byte[] data, int? maxLongEdge, LibHeifOutput output, int? forcedBitDepth,
+        CancellationToken cancellationToken, out string? reason)
+        => Decode(data, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            output, forcedBitDepth, cancellationToken, out reason);
+
+    internal static DecodedImage? Decode(byte[] data, ProxyDecodeTarget target, LibHeifOutput output, int? forcedBitDepth,
         CancellationToken cancellationToken, out string? reason)
     {
         reason = null;
@@ -149,7 +159,9 @@ internal static class LibHeifColorDecoder
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (maxLongEdge is not int limit)
+                // libheif 产物已按容器 irot/imir 摆正（Orientation 恒为 1），直接按显示宽高解析适应区长边。
+                int? resolvedLimit = target.ResolveMaxLongEdge(full.Width, full.Height, 1);
+                if (resolvedLimit is not int limit)
                 {
                     var result = full;
                     full = null;

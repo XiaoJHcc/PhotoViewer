@@ -101,17 +101,30 @@ public static partial class AndroidRawDecoder
     #endregion
 
     /// <summary>
-    /// 全分辨率或代理解码 RAW。
+    /// 全分辨率或代理解码 RAW（旧单值长边口径）。
     /// </summary>
     /// <param name="file">文件引用；同一对象的并发调用共享一次文件读取。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。半尺寸输出长边仍 ≥ 上限时走 LibRaw half_size。</param>
-    /// <param name="target">目标色彩空间；Display P3 由 LibRaw 直接输出 P3 原色，其余按 sRGB。</param>
+    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
+    /// <param name="targetColorSpace">目标色彩空间；Display P3 由 LibRaw 直接输出 P3 原色，其余按 sRGB。</param>
     /// <param name="ct">取消令牌；取消时中止 LibRaw 并抛 <see cref="OperationCanceledException"/>。</param>
     /// <returns>未旋转的 RGBA8 产物；不支持的 RAW、内存准入被拒或失败返回 null。</returns>
-    public static DecodedImage? Decode(IFileRef file, int? maxLongEdge, ImageColorSpace target, CancellationToken ct)
+    public static DecodedImage? Decode(IFileRef file, int? maxLongEdge, ImageColorSpace targetColorSpace, CancellationToken ct)
+        => Decode(file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            targetColorSpace, ct);
+
+    /// <summary>
+    /// 按解码目标开发 RAW：先取未旋转全分辨率宽高与 LibRaw 方向，再由 <see cref="ProxyDecodeTarget.ResolveMaxLongEdge"/>
+    /// 解析本次长边；half_size 只在半尺寸长边仍不小于目标长边时启用，之后按需做 Mitchell 精缩。
+    /// </summary>
+    /// <param name="file">文件引用；同一对象的并发调用共享一次文件读取。</param>
+    /// <param name="decodeTarget">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="targetColorSpace">目标色彩空间；Display P3 由 LibRaw 直接输出 P3 原色，其余按 sRGB。</param>
+    /// <param name="ct">取消令牌；取消时中止 LibRaw 并抛 <see cref="OperationCanceledException"/>。</param>
+    /// <returns>未旋转的 RGBA8 产物；不支持的 RAW、内存准入被拒或失败返回 null。</returns>
+    public static DecodedImage? Decode(IFileRef file, ProxyDecodeTarget decodeTarget, ImageColorSpace targetColorSpace, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var space = target == ImageColorSpace.DisplayP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
+        var space = targetColorSpace == ImageColorSpace.DisplayP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
 
         // RAW 开发峰值 0.4–0.5 GB：后台（非 P0）串行 + 总并发 ≤2，P0 不与后台排队。
         bool background = DecodeContext.Priority != DecodePriority.P0_Current;
@@ -121,7 +134,7 @@ public static partial class AndroidRawDecoder
             DevelopGate.Wait(ct);
             try
             {
-                return DecodeCore(file, maxLongEdge, space, background, ct);
+                return DecodeCore(file, decodeTarget, space, background, ct);
             }
             finally { DevelopGate.Release(); }
         }
@@ -131,7 +144,7 @@ public static partial class AndroidRawDecoder
         }
     }
 
-    private static DecodedImage? DecodeCore(IFileRef file, int? maxLongEdge, ImageColorSpace space, bool background, CancellationToken ct)
+    private static DecodedImage? DecodeCore(IFileRef file, ProxyDecodeTarget decodeTarget, ImageColorSpace space, bool background, CancellationToken ct)
     {
         try
         {
@@ -165,7 +178,7 @@ public static partial class AndroidRawDecoder
                         {
                             if (state is IntPtr native) pv_raw_cancel(native);
                         }, handle);
-                        return DecodeWithHandle(handle, maxLongEdge, space, background, ct);
+                        return DecodeWithHandle(handle, decodeTarget, space, background, ct);
                     }
                     finally
                     {
@@ -309,13 +322,16 @@ public static partial class AndroidRawDecoder
     /// <summary>饱和加法：极端尺寸下按 long 上限夹取，不返回负值。</summary>
     private static long SaturatingAdd(long a, long b) => a > long.MaxValue - b ? long.MaxValue : a + b;
 
-    private static DecodedImage? DecodeWithHandle(IntPtr handle, int? maxLongEdge, ImageColorSpace space, bool background, CancellationToken ct)
+    private static DecodedImage? DecodeWithHandle(IntPtr handle, ProxyDecodeTarget decodeTarget, ImageColorSpace space,
+        bool background, CancellationToken ct)
     {
         if (pv_raw_get_info(handle, out var info) != LibRawSuccess) return null;
 
         int fullWidth = info.Width, fullHeight = info.Height;
         if (fullWidth <= 0 || fullHeight <= 0) return null;
         int orientation = MapFlip(info.Flip);
+        // 代理目标按源图显示朝向解析成长边；null 表示源图已在目标内，无需缩小。
+        int? maxLongEdge = decodeTarget.ResolveMaxLongEdge(fullWidth, fullHeight, orientation);
 
         bool half = maxLongEdge is { } limit && Math.Max(HalfSize(fullWidth), HalfSize(fullHeight)) >= limit;
 
@@ -373,8 +389,8 @@ public static partial class AndroidRawDecoder
                 throw;
             }
 
-            if (maxLongEdge is { } target && Math.Max(width, height) > target)
-                return Downscale(image, target, space, fullWidth, fullHeight, orientation);
+            if (maxLongEdge is { } edge && Math.Max(width, height) > edge)
+                return Downscale(image, edge, space, fullWidth, fullHeight, orientation);
             return image;
         }
         finally

@@ -13,7 +13,7 @@ namespace CoreContractCheck;
 /// <summary>
 /// 预取规划与压力响应用例的共享夹具：真实主 VM + 注入的记录型展示解码器 + 可调预算源。
 /// 只解代理、按真实展示列表顺序提交；缩略图预先入缓存，避免 P1 缩略图插队污染预取顺序观察。
-/// 结束时清缓存、复原解码器/预算源/代理长边/调度并发度与恢复观察期，不把隔离状态留给后续用例。
+/// 结束时清缓存、复原解码器/预算源/代理目标/调度并发度与恢复观察期，不把隔离状态留给后续用例。
 /// </summary>
 internal sealed class PrefetchHarness : IDisposable
 {
@@ -35,7 +35,7 @@ internal sealed class PrefetchHarness : IDisposable
     private readonly InjectionSnapshot _injection;
     private readonly FakeBudgetProvider _provider;
     private readonly object? _previousProvider;
-    private readonly int _previousProxyTarget;
+    private readonly ProxyFitBox _previousProxyTarget;
     private readonly int _previousAlongsideParallelism;
     private readonly int _previousBackgroundParallelism;
 
@@ -83,7 +83,7 @@ internal sealed class PrefetchHarness : IDisposable
 
     private PrefetchHarness(string root)
     {
-        _previousProxyTarget = BitmapLoader.ProxyTargetLongEdge;
+        _previousProxyTarget = BitmapLoader.ProxyFitTarget;
         _previousAlongsideParallelism = DecodeScheduler.MaxAlongsideParallelism;
         _previousBackgroundParallelism = DecodeScheduler.MaxBackgroundParallelism;
         _previousProvider = ProviderField.GetValue(null);
@@ -91,7 +91,7 @@ internal sealed class PrefetchHarness : IDisposable
         _injection = injection;
         try
         {
-            BitmapLoader.ProxyTargetLongEdge = 0;
+            BitmapLoader.ProxyFitTarget = ProxyFitBox.Empty;
             // 注入展示解码器要求缓存与在途表干净；前面的展示缓存用例同步收尾后可直接接管。
             BitmapLoader.ClearCache();
             _decoder = new RecordingDecoder();
@@ -127,7 +127,7 @@ internal sealed class PrefetchHarness : IDisposable
         {
             ProviderField.SetValue(null, _previousProvider);
             injection.Restore();
-            BitmapLoader.ProxyTargetLongEdge = _previousProxyTarget;
+            BitmapLoader.ProxyFitTarget = _previousProxyTarget;
             DecodeScheduler.MaxAlongsideParallelism = _previousAlongsideParallelism;
             DecodeScheduler.MaxBackgroundParallelism = _previousBackgroundParallelism;
             throw;
@@ -178,7 +178,7 @@ internal sealed class PrefetchHarness : IDisposable
     public void SelectCurrent(int index) => _main.CurrentFile = _files[index];
 
     /// <summary>模拟视口上报代理目标长边。</summary>
-    public void SetProxyTarget(int longEdge) => BitmapLoader.ProxyTargetLongEdge = longEdge;
+    public void SetProxyTarget(int longEdge) => BitmapLoader.ProxyFitTarget = longEdge > 0 ? new ProxyFitBox(longEdge, longEdge) : ProxyFitBox.Empty;
 
     /// <summary>显式补触发一次邻居预取。</summary>
     public void Prefetch() => _main.FileVM.ThumbnailList.TriggerPrefetchAroundCurrent();
@@ -331,7 +331,7 @@ internal sealed class PrefetchHarness : IDisposable
         {
             ProviderField.SetValue(null, _previousProvider);
             _injection.Restore();
-            BitmapLoader.ProxyTargetLongEdge = _previousProxyTarget;
+            BitmapLoader.ProxyFitTarget = _previousProxyTarget;
             DecodeScheduler.MaxAlongsideParallelism = _previousAlongsideParallelism;
             DecodeScheduler.MaxBackgroundParallelism = _previousBackgroundParallelism;
         }

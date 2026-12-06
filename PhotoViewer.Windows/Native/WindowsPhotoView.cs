@@ -432,10 +432,13 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private bool _panning;
     private bool _laidOut;
     private Point _lastPointer;
-    private (uint Width, uint Height, bool NeedsFull)? _reported;
+    private (uint Width, uint Height, int FitWidth, int FitHeight, bool NeedsFull)? _reported;
     private bool _disposed;
 
-    /// <summary>视口物理尺寸或 LOD 需求变化时触发(首次布局前不触发),供上层驱动 <c>PhotoLoadSession.UpdateViewport</c>。</summary>
+    /// <summary>
+    /// 视口或主图适应区的物理尺寸、LOD 需求变化时触发(首次布局前不触发),
+    /// 供上层驱动 <c>PhotoLoadSession.UpdateViewport</c>。
+    /// </summary>
     public event Action? ViewportChanged;
 
     /// <summary>缩放/平移/照片几何变化时触发(每帧重绘前),供导航图刷新可见框与百分比。</summary>
@@ -721,6 +724,22 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
     /// <summary>当前视口的物理像素尺寸;面板完成首次布局前为 <c>(0, 0)</c>。</summary>
     public (double Width, double Height) PhysicalViewport => _laidOut ? (_pixelWidth, _pixelHeight) : (0, 0);
+
+    /// <summary>
+    /// 主图适应区的物理像素尺寸(扣除栏位内边距);面板尚未布局或任一维不足 1 像素时为 <c>(0, 0)</c>。
+    /// 代理目标按该框适配当前照片的显示朝向,与实际可绘制区域同口径。
+    /// </summary>
+    public (int Width, int Height) PhysicalFitViewport
+    {
+        get
+        {
+            if (!_laidOut) return (0, 0);
+            double raster = PhysicalPixelsPerDip;
+            int width = (int)Math.Round(_viewport.FitWidth * raster);
+            int height = (int)Math.Round(_viewport.FitHeight * raster);
+            return width >= 1 && height >= 1 ? (width, height) : (0, 0);
+        }
+    }
 
     /// <summary>视口中心对应的归一化图像点(显示朝向),供导航图拖动验收核对落点。</summary>
     public (double U, double V) ViewCenter => _viewport.CenterUV;
@@ -1596,8 +1615,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             if (ActualWidth <= 0 || ActualHeight <= 0)
             {
                 // 首次布局前 ActualWidth/Height 为 0。此时交换链仍是构造期的 1×1 占位尺寸,
-                // 绝不能把它当成真实视口上报:上层 UpdateViewport 会按 max(宽,高)×2 定代理长边,
-                // 1×1 会把整批照片的代理目标压成 2 像素(实测主图退化成 2×2 放大后的色块)。
+                // 绝不能把它当成真实视口上报:上层会据此发布 1×1 的代理适应区,
+                // 整批照片的代理目标随之被压成 1 像素(实测主图退化成放大后的色块)。
                 _laidOut = false;
                 return;
             }
@@ -1726,6 +1745,28 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             _parameterData[10] = (float)_viewport.PanY;
             _parameterData[11] = _viewport.Orientation;
             _parameterData[12] = (float)PhysicalPixelsPerDip;
+
+            // 适应态静止且代理显示尺寸与目标绘制尺寸相差在容差内时,把绘制矩形吸附到物理整像素,
+            // 消除亚像素双线性软化;只改本帧常量,绝不回写视口。
+            double raster = PhysicalPixelsPerDip;
+            double drawWidth = DisplayWidth * _viewport.Scale * raster;
+            double drawHeight = DisplayHeight * _viewport.Scale * raster;
+            double centerX = _pixelWidth * 0.5 + _viewport.PanX * raster;
+            double centerY = _pixelHeight * 0.5 + _viewport.PanY * raster;
+            var (left, top, snappedWidth, snappedHeight, snapped) = PhotoRenderSnap.ComputeDrawRectPixels(
+                _pixelWidth, _pixelHeight, drawWidth, drawHeight, centerX, centerY,
+                _viewport.IsFit, current.Width, current.Height, _viewport.Orientation);
+            if (snapped)
+            {
+                // 着色器 physical = (corner * imageSize.xy * scalePan.x + float2(scalePan.y, scalePan.z)) * rasterization.x;
+                // 代入下方常量后等价于 corner * (snappedWidth, snappedHeight) + (吸附中心 − 视口中心),零着色器改动。
+                _parameterData[4] = (float)snappedWidth;
+                _parameterData[5] = (float)snappedHeight;
+                _parameterData[8] = (float)(1.0 / raster);
+                _parameterData[9] = (float)((left + snappedWidth * 0.5 - _pixelWidth * 0.5) / raster);
+                _parameterData[10] = (float)((top + snappedHeight * 0.5 - _pixelHeight * 0.5) / raster);
+            }
+
             fixed (float* pointer = _parameterData)
                 _context.Object.UpdateSubresource(_parameters.Object, 0, IntPtr.Zero, (IntPtr)pointer, 0, 0);
 
@@ -2187,14 +2228,21 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         UpdateGpuBytes();
     }
 
-    /// <summary>视口物理尺寸或 LOD 需求变化时上报一次(重复值不重报,避免每帧打扰加载会话)。</summary>
+    /// <summary>
+    /// 视口物理尺寸、适应区物理尺寸或 LOD 需求变化时上报一次(重复值不重报,避免每帧打扰加载会话)。
+    /// 适应区尺寸纳入去重键:栏位显隐只改适应区、不改视口时,代理目标仍须随之刷新。
+    /// </summary>
     private void NotifyViewportChanged()
     {
         if (_disposed || !_laidOut) return;
         bool needsFull = NeedsFull;
-        if (_reported is { } reported && reported.Width == _pixelWidth && reported.Height == _pixelHeight && reported.NeedsFull == needsFull)
+        var (fitPixelWidth, fitPixelHeight) = PhysicalFitViewport;
+        if (_reported is { } reported
+            && reported.Width == _pixelWidth && reported.Height == _pixelHeight
+            && reported.FitWidth == fitPixelWidth && reported.FitHeight == fitPixelHeight
+            && reported.NeedsFull == needsFull)
             return;
-        _reported = (_pixelWidth, _pixelHeight, needsFull);
+        _reported = (_pixelWidth, _pixelHeight, fitPixelWidth, fitPixelHeight, needsFull);
         ViewportChanged?.Invoke();
     }
 

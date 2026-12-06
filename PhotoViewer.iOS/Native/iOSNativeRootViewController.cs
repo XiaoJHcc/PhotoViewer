@@ -2500,13 +2500,16 @@ internal sealed class iOSNativeRootViewController : UIViewController
             ? new CGPoint(position.FocusX / (double)position.ImageWidth, position.FocusY / (double)position.ImageHeight) : null;
     }
 
-    /// <summary>把主图物理视口与细节需求上报共享会话（代理目标 = 2× 物理视口，物理 100% 触发 Full 热替换），
-    /// 并同步导航图的可见框与百分比（视口变化是唯一驱动源）。</summary>
+    /// <summary>
+    /// 把主图适应区物理像素与细节需求上报共享会话：代理目标取扣掉栏位避让的适应区（× image.proxy.overscan），
+    /// 物理 100% 触发 Full 热替换；随后同步导航图的可见框与百分比（视口变化是唯一驱动源）。
+    /// </summary>
     private void ReportViewport()
     {
+        double scale = _photo.TraitCollection.DisplayScale;
         _session.UpdateViewport(
-            (double)_photo.Bounds.Width * _photo.TraitCollection.DisplayScale,
-            (double)_photo.Bounds.Height * _photo.TraitCollection.DisplayScale,
+            (double)_photo.FitRect.Width * scale,
+            (double)_photo.FitRect.Height * scale,
             _photo.NeedsFull || _main.IsAnalysisViewVisible);
         UpdateNavigationIndicator();
         UpdateCommandStates();

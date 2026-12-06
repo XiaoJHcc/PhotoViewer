@@ -217,7 +217,7 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
-    /// 足够触发代理档的 JPEG：长边必须大于当前代理目标（视口长边 ×2），否则一次解码就是源分辨率、不会出现代理。
+    /// 足够触发代理档的 JPEG：长边必须大于主图适应区物理像素框的长边，否则一次解码就是源分辨率、不会出现代理。
     /// </summary>
     /// <param name="activity">宿主 Activity。</param>
     /// <returns>文件路径。</returns>

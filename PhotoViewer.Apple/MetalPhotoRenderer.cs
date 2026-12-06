@@ -346,14 +346,16 @@ public sealed class MetalPhotoRenderer : IDisposable
         }
     }
 
-    /// <summary>更新图层物理尺寸与显示缩放；跨屏后由系统根据层色彩标签重新管理输出。</summary>
+    /// <summary>更新图层物理尺寸（整像素，避免与视图物理边长相差半个像素）与显示缩放；跨屏后由系统根据层色彩标签重新管理输出。</summary>
     public void ResizeDrawable(double width, double height, double backingScale)
     {
         lock (_gate)
         {
             if (_disposed) return;
             Layer.ContentsScale = (System.Runtime.InteropServices.NFloat)backingScale;
-            Layer.DrawableSize = new CGSize(Math.Max(1, width * backingScale), Math.Max(1, height * backingScale));
+            Layer.DrawableSize = new CGSize(
+                Math.Max(1, Math.Round(width * backingScale)),
+                Math.Max(1, Math.Round(height * backingScale)));
         }
     }
 
@@ -422,9 +424,9 @@ public sealed class MetalPhotoRenderer : IDisposable
         if (_current != null)
         {
             encoder.SetRenderPipelineState(_current.DisplayP3 ? _displayP3Pipeline : _linearPipeline);
-            float[] transform = customTransform ?? [(float)_viewport.ViewWidth, (float)_viewport.ViewHeight,
-                (float)_viewport.ImageWidth, (float)_viewport.ImageHeight, (float)_viewport.Scale,
-                (float)_viewport.PanX, (float)_viewport.PanY, _viewport.Orientation];
+            // 自定义变换（导航读回等）自带目标尺寸与缩放，原样使用，不参与适应态吸附。
+            float[] transform = customTransform
+                ?? FitTransform(target, _current.Width, _current.Height);
             fixed (float* values = transform) encoder.SetVertexBytes((IntPtr)values, (nuint)(transform.Length * sizeof(float)), 0);
             encoder.SetFragmentTexture(_current.Texture, 0);
             if (_current.DisplayP3)
@@ -433,6 +435,45 @@ public sealed class MetalPhotoRenderer : IDisposable
             encoder.DrawPrimitives(MTLPrimitiveType.TriangleStrip, 0, 4);
         }
         encoder.EndEncoding();
+    }
+
+    /// <summary>
+    /// 主图变换：适应态静止且纹理显示尺寸与目标绘制尺寸相差不超过 2 物理像素时，把绘制矩形吸附到物理整像素，
+    /// 让顶点阶段按目标物理像素 1:1 落位、消除亚像素双线性软化；其余情况保持按逻辑点计算的原变换。
+    /// 吸附只影响本帧顶点数据，不改写视口状态。
+    /// </summary>
+    /// <param name="target">本帧绘制目标（取其物理像素宽高）。</param>
+    /// <param name="textureWidth">当前纹理宽（未应用 EXIF 方向）。</param>
+    /// <param name="textureHeight">当前纹理高（未应用 EXIF 方向）。</param>
+    private float[] FitTransform(IMTLTexture target, int textureWidth, int textureHeight)
+    {
+        double targetWidth = (double)target.Width;
+        double targetHeight = (double)target.Height;
+        double scalePixels = _viewport.Scale * _viewport.BackingScale;
+        double drawWidth = _viewport.ImageWidth * scalePixels;
+        double drawHeight = _viewport.ImageHeight * scalePixels;
+        double centerX = targetWidth * 0.5 + _viewport.PanX * _viewport.BackingScale;
+        double centerY = targetHeight * 0.5 + _viewport.PanY * _viewport.BackingScale;
+        var rect = PhotoViewer.Shared.PhotoRenderSnap.ComputeDrawRectPixels(
+            targetWidth, targetHeight, drawWidth, drawHeight, centerX, centerY,
+            _viewport.IsFit, textureWidth, textureHeight, _viewport.Orientation);
+        if (rect.Snapped)
+        {
+            return
+            [
+                (float)targetWidth, (float)targetHeight, (float)rect.Width, (float)rect.Height, 1f,
+                (float)(rect.Left + rect.Width * 0.5 - targetWidth * 0.5),
+                (float)(rect.Top + rect.Height * 0.5 - targetHeight * 0.5),
+                _viewport.Orientation,
+            ];
+        }
+
+        return
+        [
+            (float)_viewport.ViewWidth, (float)_viewport.ViewHeight,
+            (float)_viewport.ImageWidth, (float)_viewport.ImageHeight, (float)_viewport.Scale,
+            (float)_viewport.PanX, (float)_viewport.PanY, _viewport.Orientation,
+        ];
     }
 
     /// <summary>释放当前、最近缓存与空纹理池、管线、队列与照片层；可重复调用。</summary>

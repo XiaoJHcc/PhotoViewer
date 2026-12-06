@@ -478,13 +478,22 @@ test("IMAGE-03：适应态不因倍率升级；非适应态按物理 100% 与代
     assert.equal(hidpi.needsFull(2000), true);
 });
 
-test("IMAGE-03：代理目标长边 = 视口长边物理像素 × overscan", () => {
-    const viewport = make();
-    assert.equal(viewport.proxyTargetLongEdge(), 1500);
-    const hidpi = make({ dpr: 2 });
-    assert.equal(hidpi.proxyTargetLongEdge(), 3000);
-    const narrow = make({ view: { width: 500, height: 1200 } });
-    assert.equal(narrow.proxyTargetLongEdge(), 1800);
+test("IMAGE-03：代理目标 = 适应区物理像素框按单图显示朝向适配 × overscan", () => {
+    const empty = make();
+    assert.equal(empty.proxyTargetLongEdge(), 1000, "未载入图时取适应区物理长边");
+    const landscape = open(make());
+    assert.equal(landscape.proxyTargetLongEdge(), 1000);
+    const portrait = open(make(), { width: 3000, height: 4000 });
+    assert.equal(portrait.proxyTargetLongEdge(), 800);
+    const hidpi = open(make({ dpr: 2 }));
+    assert.equal(hidpi.proxyTargetLongEdge(), 2000);
+    const narrow = open(make({ view: { width: 500, height: 1200 } }));
+    assert.equal(narrow.proxyTargetLongEdge(), 500);
+    const small = open(make(), { width: 600, height: 400 });
+    assert.equal(small.proxyTargetLongEdge(), 600, "不放大源图");
+    const inset = open(make());
+    inset.setFitRect({ x: 100, y: 0, w: 800, h: 800 });
+    assert.equal(inset.proxyTargetLongEdge(), 800, "按扣除栏位后的适应区计算");
 });
 
 test("状态：无图时查询安全，setImage(null) 清空", () => {

@@ -311,8 +311,8 @@ public class BitmapPrefetcher
                 if (ct.IsCancellationRequested || !IsApplicationActive) return;
                 // Warning 起与恢复观察期不排新一轮;Caution 仍预载,只收窄窗口。
                 if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
-                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
-                if (proxyTarget <= 0) return;
+                var fitBox = BitmapLoader.ProxyFitTarget;
+                if (!fitBox.IsValid) return;
                 if (_main.CurrentFile == null) return;
                 var files = _list.FilteredFiles;
                 if (files.Count == 0) return;
@@ -451,8 +451,8 @@ public class BitmapPrefetcher
                 await Task.Delay(Math.Clamp(_settings.VisibleCenterDelayMs, 0, 2000), ct).ConfigureAwait(false);
                 if (!IsApplicationActive) return;
                 if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
-                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
-                if (proxyTarget <= 0) return;
+                var fitBox = BitmapLoader.ProxyFitTarget;
+                if (!fitBox.IsValid) return;
                 var files = _list.FilteredFiles;
                 if (files.Count == 0) return;
                 firstIndex = Math.Max(0, Math.Min(firstIndex, files.Count - 1));
@@ -506,8 +506,9 @@ public class BitmapPrefetcher
                 // 活跃闸:暂停时已入队但还没开跑的项到这里空跑退出,不再起任何后台解码
                 var folderToken = target.FolderAccessToken;
                 if (!IsApplicationActive || folderToken.IsCancellationRequested) return;
-                int proxyTarget = BitmapLoader.ProxyTargetLongEdge;
-                if (proxyTarget <= 0) return;
+                var fitBox = BitmapLoader.ProxyFitTarget;
+                if (!fitBox.IsValid) return;
+                var hint = DecodeSizeHint.ProxyFit(fitBox);
 
                 // 沿 P0 并行的项一旦开跑就让它跑完：它正是即将上屏的那一张，轮次切换只阻止尚未开始的工作。
                 // 否则下一张的预取每次都在"快好了"时被丢弃（取消点只在解码/绘制之后），P0 再从零解一遍。
@@ -522,11 +523,11 @@ public class BitmapPrefetcher
                 {
                     var path = target.File.StorageId.Value;
                     // 无副作用命中查询:不刷 LRU、不取租约,已有可复用代理就直接跳过。
-                    if (!BitmapLoader.HasReusableProxy(path, proxyTarget))
+                    if (!BitmapLoader.HasReusableProxy(path, hint))
                     {
                         // 代理档预取(内部走 P2 准入,被拒即跳过)
                         var image = await BitmapLoader.GetBitmapAsync(
-                            target.File, DecodeSizeHint.ProxyTo(proxyTarget), DecodePriority.P2_Prefetch, lct).ConfigureAwait(false);
+                            target.File, hint, DecodePriority.P2_Prefetch, lct).ConfigureAwait(false);
                         image?.Release();
                     }
 

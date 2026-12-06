@@ -1275,7 +1275,12 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         try
         {
             if (_photo.Width < 1 || _photo.Height < 1) return;
-            _session.UpdateViewport(_photo.Width, _photo.Height, _photo.NeedsFull || _main.IsAnalysisViewVisible);
+            // 代理目标 = 主图适应区（扣除栏位内边距）的物理像素框；视图还没适应区时忽略，避免把目标钳成 1 像素。
+            double fitWidth = _photo.Viewport.FitWidth, fitHeight = _photo.Viewport.FitHeight;
+            if (fitWidth < 1 || fitHeight < 1) return;
+            double density = _photo.Density;
+            _session.UpdateViewport(fitWidth * density, fitHeight * density,
+                _photo.NeedsFull || _main.IsAnalysisViewVisible);
             if (_main.Settings.ShowZoomIndicator) UpdateNavigationIndicator();
             UpdateDetailHighlight();
             // TOOLBAR-12：缩放/平移只按当前物理倍率改已有图标色，不重建按钮、不触发布局。

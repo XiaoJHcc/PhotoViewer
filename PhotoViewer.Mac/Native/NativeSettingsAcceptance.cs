@@ -378,10 +378,10 @@ internal static class NativeSettingsAcceptance
         long limitBytes = (long)limitMB * 1024 * 1024;
         int screenBytesPerPixel = BitmapLoader.ProxyBytesPerPixel;
         int fullBytesPerPixel = BitmapLoader.NormalFullBytesPerPixel;
-        int proxyLongEdge = BitmapLoader.ProxyTargetLongEdge;
-        if (proxyLongEdge > 0 && screenBytesPerPixel > 0)
+        var fitBox = BitmapLoader.ProxyFitTarget;
+        if (fitBox.IsValid && screenBytesPerPixel > 0)
         {
-            long pixels = Math.Min((long)proxyLongEdge * proxyLongEdge * 2 / 3, FullPhotoPixels);
+            long pixels = DeviceCacheCapability.ScreenPhotoPixels(fitBox);
             AssertCount(counts.Screen, limitBytes / (pixels * screenBytesPerPixel), "适屏照片", stage);
         }
         else if (counts.Screen != null)

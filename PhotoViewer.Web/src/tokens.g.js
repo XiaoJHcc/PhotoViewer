@@ -221,7 +221,7 @@ const tokens = Object.freeze({
     "image.hint.title.lineHeight": 20,
     "image.keyRepeat.delay": 350,
     "image.keyRepeat.interval": 60,
-    "image.proxy.overscan": 1.5,
+    "image.proxy.overscan": 1.0,
     "image.swipe.threshold": 24,
     "image.zoom.maxScale": 16,
     "image.zoom.minScale": 0.01,

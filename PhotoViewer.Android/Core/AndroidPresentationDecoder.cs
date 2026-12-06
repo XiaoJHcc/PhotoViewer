@@ -22,8 +22,10 @@ namespace PhotoViewer.Android.Core;
 /// <see cref="LibHeifColorDecoder"/> 产出目标色域的 8 位 RGBA（ICC 优先、nclx、高位深不先量化），
 /// 不经系统 <c>BitmapFactory</c>（其 HEIF 输出即使读到 P3 ICC 也有灰阶偏差，不能当色彩出口）；
 /// 其余格式走系统解码链。
-/// 代理用 <c>InSampleSize</c> + 精确缩放；快速路径把容器方向交顶点阶段，libheif 回落则已按容器变换摆正，
-/// 不再应用 HEIF 内的 EXIF Orientation 项。
+/// 代理解码目标按每张照片的显示朝向适配源图：JPEG 统一走共享 <see cref="SkiaImageCodec"/>（codec 子采样 + Mitchell 精缩，
+/// 容器色域由共享解码器判定），HEIF/RAW 交由各自解码器按目标长边缩解码，PNG/WebP 仍由
+/// <c>BitmapFactory</c> 采样后按 Skia Mitchell 精缩，保留不可寻址 SAF 流读到的容器色域声明；
+/// 快速路径把容器方向交顶点阶段，libheif 回落则已按容器变换摆正，不再应用 HEIF 内的 EXIF Orientation 项。
 /// 色彩：目标色域在每次解码开始时**捕获一次**并贯穿解码选项与产物标签，位图自报的真实色域再经
 /// <see cref="ColorEngine"/> 规范到该目标（见 <see cref="AndroidBitmapPixels.ToRgba8"/>）；不做隐式降级，也不按请求标签硬标。
 /// 同时实现 <see cref="IQuickPreviewDecoder"/>：RAW 首次解码空窗期用内嵌预览顶替（STATE-01）。
@@ -36,17 +38,29 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     /// <summary>RAW 开发是否可用（libpvraw 加载失败后不再重试，也不会静默回退内嵌预览）。</summary>
     private static bool RawAvailable => Volatile.Read(ref _rawAvailability) != 2;
 
-    /// <summary>在线程池解码；代理限制长边，不使用容器内的小缩略图。</summary>
+    /// <summary>在线程池解码；旧单值长边口径转发为解码目标，不使用容器内的小缩略图。</summary>
     /// <param name="file">文件引用。</param>
     /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
     /// <param name="encoding">本次必须产出的编码（Android 只支持 Rgba8）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
     public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+        => DecodeAsync(file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            encoding, cancellationToken);
+
+    /// <summary>
+    /// 在线程池解码；适应区目标按每张照片的显示朝向适配源图、不放大，代理像素与 Fit 态绘制矩形一致。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="encoding">本次必须产出的编码（Android 只支持 Rgba8）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
+    public Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         if (encoding != PixelEncoding.Rgba8)
             throw new NotSupportedException($"Android 展示解码器不支持编码 {encoding}");
-        return Task.Run(() => Decode(file, maxLongEdge, cancellationToken), cancellationToken);
+        return Task.Run(() => Decode(file, target, cancellationToken), cancellationToken);
     }
 
     /// <summary>无内嵌预览的用户图片按短边缩解码；返回已旋转的 sRGB8 小图，不回退原图全尺寸。</summary>
@@ -68,7 +82,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
                 return DecodeHeifThumbnail(file, targetLongEdge, cancellationToken);
 
             // 缩略图出口是 sRGB8 分析口径，直接解到 sRGB 省掉一次整图色域转换。
-            using var decoded = DecodeLegacy(file, targetLongEdge, ImageColorSpace.Srgb, cancellationToken);
+            using var decoded = DecodeLegacy(file, ProxyDecodeTarget.LongEdge(targetLongEdge),
+                ImageColorSpace.Srgb, cancellationToken);
             if (decoded == null) return null;
             return ColorEngine.ToAnalysisSrgb8(decoded);
         }, cancellationToken);
@@ -126,17 +141,17 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
 
     /// <summary>RAW 开发（全分辨率或代理），pvraw 不可用/失败返回 null 由会话如实报错（SCOPE-04）。</summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
-    /// <param name="target">目标色域（调用方捕获一次）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="colorTarget">目标色域（调用方捕获一次）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>未旋转的 RGBA8；失败为 null。</returns>
-    private static DecodedImage? DecodeRaw(IFileRef file, int? maxLongEdge, ImageColorSpace target, CancellationToken cancellationToken)
+    private static DecodedImage? DecodeRaw(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget, CancellationToken cancellationToken)
     {
         if (!RawAvailable) return null;
         var started = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            var image = AndroidRawDecoder.Decode(file, maxLongEdge, target, cancellationToken);
+            var image = AndroidRawDecoder.Decode(file, target, colorTarget, cancellationToken);
             Volatile.Write(ref _rawAvailability, 1);
             // 与"顶替预览上屏"日志配对，可核对真图确实晚于顶替图到达。
             Console.WriteLine(image == null
@@ -162,21 +177,21 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
 
     /// <summary>同步解码主体（在线程池执行）：HEIF 先走快速路径，再走共享 libheif 回落，其余格式用系统解码链。</summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物；失败返回 null。</returns>
-    private static DecodedImage? Decode(IFileRef file, int? maxLongEdge, CancellationToken cancellationToken)
+    private static DecodedImage? Decode(IFileRef file, ProxyDecodeTarget target, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         // 目标色域只在这里捕获一次，贯穿解码选项与产物标签：解码期间渲染线程改写 SurfaceIsP3
         // 也不会让"按 P3 编码的字节"被标成 sRGB（或反之）。
-        var target = AndroidDisplayCapabilities.PresentationColorSpace;
+        var colorTarget = AndroidDisplayCapabilities.PresentationColorSpace;
         // RAW 不落 BitmapFactory：系统只会给出内嵌预览，违反代理精度规则。失败返回 null，由会话如实报错。
         if (RawLoader.IsRawFile(file))
-            return DecodeRaw(file, maxLongEdge, target, cancellationToken);
+            return DecodeRaw(file, target, colorTarget, cancellationToken);
         if (HeifLoader.IsHeifFile(file))
-            return DecodeHeif(file, maxLongEdge, target, cancellationToken);
-        return DecodeLegacy(file, maxLongEdge, target, cancellationToken);
+            return DecodeHeif(file, target, colorTarget, cancellationToken);
+        return DecodeLegacy(file, target, colorTarget, cancellationToken);
     }
 
     /// <summary>
@@ -185,17 +200,19 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     /// <returns>RGBA8 产物；解不了返回 null。</returns>
     internal static Task<DecodedImage?> DecodeHeifFallbackForChecksAsync(IFileRef file, int? maxLongEdge,
         ImageColorSpace target, CancellationToken cancellationToken)
-        => Task.Run(() => DecodeHeifLibHeif(file, maxLongEdge, target, cancellationToken), cancellationToken);
+        => Task.Run(() => DecodeHeifLibHeif(file,
+            maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            target, cancellationToken), cancellationToken);
 
     /// <summary>
     /// HEIF 主图回落：共享 libheif 软解，产物为显示朝向（方向 1）的 8 位 RGBA、色彩按文件真实声明转成捕获的目标色域。
     /// libheif 默认应用容器 <c>irot</c>/<c>imir</c>，源几何是全幅变换后的尺寸；PQ/HLG 与超出支持面的声明由共享解码器
     /// 拒绝并写 <see cref="HeifLoader.LastDecodeError"/>，不按 SDR 输出。
     /// </summary>
-    private static DecodedImage? DecodeHeifLibHeif(IFileRef file, int? maxLongEdge, ImageColorSpace target,
+    private static DecodedImage? DecodeHeifLibHeif(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
         CancellationToken cancellationToken, byte[]? bytes = null)
     {
-        var output = target == ImageColorSpace.DisplayP3 ? LibHeifOutput.Rgba8DisplayP3 : LibHeifOutput.Rgba8Srgb;
+        var output = colorTarget == ImageColorSpace.DisplayP3 ? LibHeifOutput.Rgba8DisplayP3 : LibHeifOutput.Rgba8Srgb;
         try
         {
             bytes ??= FastHeifDecoder.ReadAllBytesAsync(file, cancellationToken).GetAwaiter().GetResult();
@@ -203,7 +220,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             string? reason = null;
             var decoded = HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
             {
-                var image = LibHeifColorDecoder.Decode(bytes, maxLongEdge, output, cancellationToken, out var failure);
+                var image = LibHeifColorDecoder.Decode(bytes, target, output, cancellationToken, out var failure);
                 reason = failure;
                 return image;
             }, cancellationToken)).GetAwaiter().GetResult();
@@ -221,57 +238,61 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
 
     /// <summary>用系统解码器解出位图并规范到捕获的目标色域（RAW 之外的兜底路径）。</summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限。</param>
-    /// <param name="target">目标色域（与产物标签同一来源）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="colorTarget">目标色域（与产物标签同一来源）。</param>
     /// <param name="orientation">写给渲染层的待应用方向。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>RGBA8 产物；系统解不了返回 null。</returns>
-    private static DecodedImage? DecodeBitmapToTarget(IFileRef file, int? maxLongEdge, ImageColorSpace target,
+    private static DecodedImage? DecodeBitmapToTarget(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
         int orientation, CancellationToken cancellationToken)
     {
-        int sourceWidth = 0, sourceHeight = 0;
-        using var bitmap = DecodeBitmap(file, maxLongEdge, target, out sourceWidth, out sourceHeight, cancellationToken);
-        return FinishBitmap(bitmap, maxLongEdge, target, orientation, sourceWidth, sourceHeight);
+        using var bitmap = DecodeBitmap(file, target, orientation, colorTarget,
+            out int sourceWidth, out int sourceHeight, out int? limit, cancellationToken);
+        return FinishBitmap(bitmap, colorTarget, orientation, sourceWidth, sourceHeight, limit);
     }
 
     /// <summary>用已打开的流解出位图并规范到捕获的目标色域；流由调用方持有，本方法只回绕位置。</summary>
     /// <param name="stream">位于文件起点的图像流。</param>
-    /// <param name="maxLongEdge">代理长边上限。</param>
-    /// <param name="target">目标色域（与产物标签同一来源）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="colorTarget">目标色域（与产物标签同一来源）。</param>
     /// <param name="orientation">写给渲染层的待应用方向。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>RGBA8 产物；系统解不了返回 null。</returns>
-    private static DecodedImage? DecodeBitmapToTarget(System.IO.Stream stream, int? maxLongEdge,
-        ImageColorSpace target, int orientation, CancellationToken cancellationToken)
+    private static DecodedImage? DecodeBitmapToTarget(System.IO.Stream stream, ProxyDecodeTarget target,
+        ImageColorSpace colorTarget, int orientation, CancellationToken cancellationToken)
     {
-        int sourceWidth = 0, sourceHeight = 0;
-        using var bitmap = DecodeBitmap(stream, maxLongEdge, target, out sourceWidth, out sourceHeight, cancellationToken);
-        return FinishBitmap(bitmap, maxLongEdge, target, orientation, sourceWidth, sourceHeight);
+        using var bitmap = DecodeBitmap(stream, target, orientation, colorTarget,
+            out int sourceWidth, out int sourceHeight, out int? limit, cancellationToken);
+        return FinishBitmap(bitmap, colorTarget, orientation, sourceWidth, sourceHeight, limit);
     }
 
-    /// <summary>按代理长边缩放位图后导出 RGBA8（位图所有权留在调用方）。</summary>
-    private static DecodedImage? FinishBitmap(Bitmap? bitmap, int? maxLongEdge, ImageColorSpace target,
-        int orientation, int sourceWidth, int sourceHeight)
+    /// <summary>
+    /// 位图转 RGBA8 后按 Mitchell 精缩到目标长边（不放大）：位图实际色域先显式规范到捕获的目标色域，
+    /// 因此非 seekable SAF 流读到的容器色域声明不会在缩放阶段丢失；位图所有权留在调用方。
+    /// </summary>
+    private static DecodedImage? FinishBitmap(Bitmap? bitmap, ImageColorSpace colorTarget, int orientation,
+        int sourceWidth, int sourceHeight, int? limit)
     {
         if (bitmap == null) return null;
-        var scaled = maxLongEdge is { } limit ? ScaleToLimit(bitmap, limit) : null;
-        try
-        {
-            // 像素只从原始 ARGB_8888 存储读，位图实际色域显式规范到捕获的目标色域。
-            return AndroidBitmapPixels.ToRgba8(scaled ?? bitmap, target, sourceWidth, sourceHeight, orientation);
-        }
-        finally { scaled?.Dispose(); }
+        // 像素只从原始 ARGB_8888 存储读，位图实际色域显式规范到捕获的目标色域。
+        var rgba = AndroidBitmapPixels.ToRgba8(bitmap, colorTarget, sourceWidth, sourceHeight, orientation);
+        if (rgba == null || limit is not { } edge || Math.Max(rgba.Width, rgba.Height) <= edge) return rgba;
+        var scaled = AndroidBitmapPixels.ScaleToLongEdge(rgba, edge, colorTarget, sourceWidth, sourceHeight, orientation);
+        if (scaled == null) return rgba;
+        rgba.Release();
+        return scaled;
     }
 
-    private static DecodedImage? DecodeHeif(IFileRef file, int? maxLongEdge, ImageColorSpace target, CancellationToken cancellationToken)
+    private static DecodedImage? DecodeHeif(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
+        CancellationToken cancellationToken)
     {
         byte[]? bytes = null;
         try
         {
             bytes = FastHeifDecoder.ReadAllBytesAsync(file, cancellationToken).GetAwaiter().GetResult();
             cancellationToken.ThrowIfCancellationRequested();
-            var fast = FastHeifDecoder.TryDecode(bytes, maxLongEdge, PixelEncoding.Rgba8, cancellationToken,
-                out var reason, target);
+            var fast = FastHeifDecoder.TryDecode(bytes, target, PixelEncoding.Rgba8, cancellationToken,
+                out var reason, colorTarget);
             if (fast != null) return fast;
             LogHeifFallback(file, reason);
         }
@@ -280,7 +301,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         {
             LogHeifFallback(file, $"{exception.GetType().Name}: {exception.Message}");
         }
-        return bytes == null ? null : DecodeHeifLibHeif(file, maxLongEdge, target, cancellationToken, bytes);
+        return bytes == null ? null : DecodeHeifLibHeif(file, target, colorTarget, cancellationToken, bytes);
     }
 
     private static DecodedImage? DecodeHeifThumbnail(IFileRef file, int targetLongEdge, CancellationToken cancellationToken)
@@ -300,7 +321,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             LogHeifFallback(file, $"{exception.GetType().Name}: {exception.Message}");
         }
         if (bytes == null) return null;
-        using var fallback = DecodeHeifLibHeif(file, targetLongEdge, ImageColorSpace.Srgb, cancellationToken, bytes);
+        using var fallback = DecodeHeifLibHeif(file, ProxyDecodeTarget.LongEdge(targetLongEdge),
+            ImageColorSpace.Srgb, cancellationToken, bytes);
         return fallback == null ? null : ColorEngine.ToAnalysisSrgb8(fallback, fallback.Orientation);
     }
 
@@ -322,26 +344,27 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         Console.WriteLine($"[Native] HEIF 快速路径回落（{file.Name}）：{reason ?? "未知原因"}");
     }
 
-    /// <summary>已记录过"JPEG 容器色域改共享解码"的文件（每文件只记第一次）。</summary>
-    private static readonly HashSet<string> JpegColorLogged = new(StringComparer.Ordinal);
+    /// <summary>已记录过"JPEG 容器色域接管"的文件（每文件只记第一次）。</summary>
+    private static readonly HashSet<string> JpegContainerColorLogged = new(StringComparer.Ordinal);
 
     /// <summary>记录一次 JPEG 容器色域接管（无 ICC 却声明广色域，系统链会丢标签）。</summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="sourceColorSpace">共享解码器解析出的真实源色域。</param>
-    private static void LogJpegColorFallback(IFileRef file, ImageColorSpace sourceColorSpace)
+    /// <param name="declaredColorSpace">容器声明（并经 EXIF 推断）的源色域。</param>
+    private static void LogJpegContainerColor(IFileRef file, ImageColorSpace declaredColorSpace)
     {
         var key = file.StorageId.Value;
-        lock (JpegColorLogged)
+        lock (JpegContainerColorLogged)
         {
-            if (!JpegColorLogged.Add(key)) return;
-            if (JpegColorLogged.Count > 256) JpegColorLogged.Clear();
+            if (!JpegContainerColorLogged.Add(key)) return;
+            if (JpegContainerColorLogged.Count > 256) JpegContainerColorLogged.Clear();
         }
 
-        Console.WriteLine($"[Native] JPEG 容器声明源色域 {sourceColorSpace}，改共享 Skia 解码（{file.Name}）");
+        Console.WriteLine($"[Native] JPEG 无 ICC 但容器声明源色域 {declaredColorSpace}，按容器色域解码（{file.Name}）");
     }
 
     /// <summary>JPEG 等非 HEIF 格式的系统解码链（在线程池执行）。</summary>
-    private static DecodedImage? DecodeLegacy(IFileRef file, int? maxLongEdge, ImageColorSpace target, CancellationToken cancellationToken)
+    private static DecodedImage? DecodeLegacy(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -352,15 +375,15 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             if (stream.CanSeek)
             {
                 using (stream)
-                    return DecodeLegacyFromStream(file, stream, maxLongEdge, target, cancellationToken);
+                    return DecodeLegacyFromStream(file, stream, target, colorTarget, cancellationToken);
             }
 
             // 不可寻址的管道流回绕不了：先释放这一条，干净回退到各步骤自开流的多开路径。
             stream.Dispose();
             int orientation = ReadOrientation(file);
-            var container = DecodeJpegWithContainerColor(file, maxLongEdge, target, orientation, cancellationToken,
+            var container = DecodeJpegWithContainerColor(file, target, colorTarget, orientation, cancellationToken,
                 out bool handled);
-            return handled ? container : DecodeBitmapToTarget(file, maxLongEdge, target, orientation, cancellationToken);
+            return handled ? container : DecodeBitmapToTarget(file, target, colorTarget, orientation, cancellationToken);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
@@ -371,47 +394,56 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     }
 
     /// <summary>
-    /// 在一条已打开的可寻址流上完成方向读取、容器色域判定与系统解码。所有交给
+    /// 在一条已打开的可寻址流上完成方向读取与像素解码：JPEG 统一走共享 Skia（codec 子采样 + Mitchell 精缩，失败再回落系统链），
+    /// 其余格式走系统链；无 ICC 却声明广色域的 JPEG 失败时如实报错，不回落。所有交给
     /// <see cref="ExifInterface"/> / <see cref="BitmapFactory"/> / Skia 的流都是不关闭内层流的包装，
     /// 因此每次换消费者前把位置回绕到 0 就能继续复用同一条流。
     /// </summary>
     private static DecodedImage? DecodeLegacyFromStream(IFileRef file, System.IO.Stream stream,
-        int? maxLongEdge, ImageColorSpace target, CancellationToken cancellationToken)
+        ProxyDecodeTarget target, ImageColorSpace colorTarget, CancellationToken cancellationToken)
     {
         using var guarded = new NonClosingStream(stream);
         int orientation = ReadOrientation(stream, file);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // 无 ICC 却声明广色域的 JPEG 只能由共享解码器按声明解释；这种文件失败时不得回落到会丢标签的系统链。
         ResetPosition(stream);
-        if (DeclaresWideGamutWithoutIcc(stream))
-            return DecodeJpegColorFromStream(file, guarded, maxLongEdge, target, orientation, cancellationToken);
+        bool containerColor = DeclaresWideGamutWithoutIcc(stream, out var declaredColor);
+        if (containerColor) LogJpegContainerColor(file, declaredColor);
+
+        if (IsJpegStream(stream))
+        {
+            var jpeg = DecodeJpegColorFromStream(file, guarded, target, colorTarget, orientation, cancellationToken);
+            if (jpeg != null || containerColor) return jpeg;
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return DecodeBitmapToTarget(guarded, maxLongEdge, target, orientation, cancellationToken);
+        return DecodeBitmapToTarget(guarded, target, colorTarget, orientation, cancellationToken);
     }
 
     /// <summary>
     /// 无 ICC 但容器声明广色域的 JPEG 走共享 Skia 解码（系统链只用 ICC，会把这些码值当 sRGB），
-    /// 再经 <see cref="ColorEngine"/> 规范到捕获的展示目标；其余 JPEG 与格式仍走系统链。
+    /// 再经 <see cref="ColorEngine"/> 规范到捕获的展示目标；其余格式仍走系统链。
     /// </summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
-    /// <param name="target">目标色域（调用方捕获一次）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="colorTarget">目标色域（调用方捕获一次）。</param>
     /// <param name="orientation">EXIF 方向（共享解码器不消费，仍按系统链同一口径写进产物）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <param name="handled">容器要求共享色彩解码时为 true；此时失败不得回到忽略声明的系统路径。</param>
     /// <returns>目标色域的产物；失败返回 null。</returns>
-    private static DecodedImage? DecodeJpegWithContainerColor(IFileRef file, int? maxLongEdge, ImageColorSpace target,
-        int orientation, CancellationToken cancellationToken, out bool handled)
+    private static DecodedImage? DecodeJpegWithContainerColor(IFileRef file, ProxyDecodeTarget target,
+        ImageColorSpace colorTarget, int orientation, CancellationToken cancellationToken, out bool handled)
     {
         handled = false;
         try
         {
             using var stream = file.OpenReadAsync(cancellationToken).GetAwaiter().GetResult();
-            if (!DeclaresWideGamutWithoutIcc(stream)) return null;
+            if (!DeclaresWideGamutWithoutIcc(stream, out var declaredColor)) return null;
+            LogJpegContainerColor(file, declaredColor);
             handled = true;
             using var guarded = new NonClosingStream(stream);
-            return DecodeJpegColorFromStream(file, guarded, maxLongEdge, target, orientation, cancellationToken);
+            return DecodeJpegColorFromStream(file, guarded, target, colorTarget, orientation, cancellationToken);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
@@ -421,36 +453,37 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         }
     }
 
-    /// <summary>用共享 Skia 解码器解出目标色域的 JPEG；流由调用方持有，本方法不关闭它。</summary>
+    /// <summary>
+    /// 用共享 Skia 解码器解出目标色域的 JPEG：<see cref="SkiaImageCodec.DecodeToTarget"/> 先读源尺寸再按本图显示朝向
+    /// 解析适应区长边（codec 子采样 + Mitchell 精缩），产物经 <see cref="ColorEngine"/> 规范到捕获的展示目标。
+    /// 流由调用方持有，本方法不关闭它。
+    /// </summary>
     /// <param name="file">文件引用（日志用）。</param>
     /// <param name="stream">位于文件起点的 JPEG 流。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
-    /// <param name="target">目标色域（调用方捕获一次）。</param>
-    /// <param name="orientation">写进产物的待应用方向。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="colorTarget">目标色域（调用方捕获一次）。</param>
+    /// <param name="orientation">写进产物的待应用方向，同时用于按显示朝向解析适应区长边。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>目标色域的产物；失败返回 null。</returns>
     private static DecodedImage? DecodeJpegColorFromStream(IFileRef file, System.IO.Stream stream,
-        int? maxLongEdge, ImageColorSpace target, int orientation, CancellationToken cancellationToken)
+        ProxyDecodeTarget target, ImageColorSpace colorTarget, int orientation, CancellationToken cancellationToken)
     {
         try
         {
             ResetPosition(stream);
             cancellationToken.ThrowIfCancellationRequested();
-            using var decoded = maxLongEdge is { } limit
-                ? SkiaImageCodec.DecodeToLongEdge(stream, limit)
-                : SkiaImageCodec.Decode(stream);
+            using var decoded = SkiaImageCodec.DecodeToTarget(stream, target, orientation);
             if (decoded == null) return null;
             cancellationToken.ThrowIfCancellationRequested();
 
-            LogJpegColorFallback(file, decoded.ColorSpace);
-            using var converted = ColorEngine.ToDisplayEncoding(decoded, PixelEncoding.Rgba8, target);
-            return AndroidBitmapPixels.CopyWithGeometry(converted, target,
+            using var converted = ColorEngine.ToDisplayEncoding(decoded, PixelEncoding.Rgba8, colorTarget);
+            return AndroidBitmapPixels.CopyWithGeometry(converted, colorTarget,
                 decoded.SourceWidth, decoded.SourceHeight, orientation);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] JPEG 容器色域解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Console.WriteLine($"[Native] JPEG 共享 Skia 解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
             return null;
         }
     }
@@ -460,25 +493,51 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     /// 有 ICC（系统链会自己做色彩管理）时都返回 false。
     /// </summary>
     /// <param name="stream">文件流；调用后位置不变。</param>
-    /// <returns>需要共享解码器接管色域时为 true。</returns>
-    private static bool DeclaresWideGamutWithoutIcc(System.IO.Stream stream)
+    /// <param name="declaredColorSpace">容器与 EXIF 解析出的源色域。</param>
+    /// <returns>需要容器色域接管时为 true。</returns>
+    private static bool DeclaresWideGamutWithoutIcc(System.IO.Stream stream, out ImageColorSpace declaredColorSpace)
     {
+        declaredColorSpace = ImageColorSpace.Srgb;
         if (!stream.CanSeek) return false;
         var metadata = JpegColorMetadata.Read(stream);
-        return !metadata.HasIccProfile && metadata.ResolveColorSpace() != ImageColorSpace.Srgb;
+        if (metadata.HasIccProfile) return false;
+        declaredColorSpace = metadata.ResolveColorSpace();
+        return declaredColorSpace != ImageColorSpace.Srgb;
     }
 
-    /// <summary>用 BitmapFactory 从文件解码（代理时按 2 的幂采样），并返回未旋转源尺寸。</summary>
+    /// <summary>流前两字节是否为 JPEG SOI 标记（读完回绕位置）；不可寻址流按"非 JPEG"处理。</summary>
+    /// <param name="stream">文件流；调用后位置不变。</param>
+    /// <returns>是 JPEG 时为 true。</returns>
+    private static bool IsJpegStream(System.IO.Stream stream)
+    {
+        if (!stream.CanSeek) return false;
+        try
+        {
+            ResetPosition(stream);
+            Span<byte> head = stackalloc byte[2];
+            return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length
+                && head[0] == 0xFF && head[1] == 0xD8;
+        }
+        finally { ResetPosition(stream); }
+    }
+
+    /// <summary>
+    /// 用 BitmapFactory 从文件解码（代理按 2 的幂采样），并返回未旋转源尺寸与按显示朝向解析的目标长边。
+    /// </summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限。</param>
-    /// <param name="target">目标色域（与产物标签同一来源）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="orientation">待应用方向（适应区目标按它把框换算到源朝向）。</param>
+    /// <param name="colorTarget">目标色域（与产物标签同一来源）。</param>
     /// <param name="sourceWidth">未旋转源宽。</param>
     /// <param name="sourceHeight">未旋转源高。</param>
+    /// <param name="limit">本次需要的长边（null 表示无需缩小）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码位图；系统解不了时为 null。</returns>
-    private static Bitmap? DecodeBitmap(IFileRef file, int? maxLongEdge, ImageColorSpace target,
-        out int sourceWidth, out int sourceHeight, CancellationToken cancellationToken)
+    private static Bitmap? DecodeBitmap(IFileRef file, ProxyDecodeTarget target, int orientation,
+        ImageColorSpace colorTarget, out int sourceWidth, out int sourceHeight, out int? limit,
+        CancellationToken cancellationToken)
     {
+        limit = null;
         var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
         using (var stream = file.OpenReadAsync(cancellationToken).GetAwaiter().GetResult())
             BitmapFactory.DecodeStream(stream, null, bounds);
@@ -486,8 +545,9 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         sourceHeight = bounds.OutHeight;
         if (sourceWidth <= 0 || sourceHeight <= 0) return null;
         cancellationToken.ThrowIfCancellationRequested();
+        limit = target.ResolveMaxLongEdge(sourceWidth, sourceHeight, orientation);
 
-        var options = CreateDecodeOptions(sourceWidth, sourceHeight, maxLongEdge, target);
+        var options = CreateDecodeOptions(sourceWidth, sourceHeight, limit, colorTarget);
         using var read = file.OpenReadAsync(cancellationToken).GetAwaiter().GetResult();
         var bitmap = BitmapFactory.DecodeStream(read, null, options);
         if (bitmap == null) return null;
@@ -495,17 +555,23 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         return bitmap;
     }
 
-    /// <summary>用 BitmapFactory 从已打开的流解码（代理时按 2 的幂采样），并返回未旋转源尺寸。</summary>
+    /// <summary>
+    /// 用 BitmapFactory 从已打开的流解码（代理按 2 的幂采样），并返回未旋转源尺寸与按显示朝向解析的目标长边。
+    /// </summary>
     /// <param name="stream">位于文件起点的图像流；调用方持有生命周期，本方法只回绕位置。</param>
-    /// <param name="maxLongEdge">代理长边上限。</param>
-    /// <param name="target">目标色域（与产物标签同一来源）。</param>
+    /// <param name="target">解码目标（适应区像素框 / 长边上限 / 全分辨率）。</param>
+    /// <param name="orientation">待应用方向（适应区目标按它把框换算到源朝向）。</param>
+    /// <param name="colorTarget">目标色域（与产物标签同一来源）。</param>
     /// <param name="sourceWidth">未旋转源宽。</param>
     /// <param name="sourceHeight">未旋转源高。</param>
+    /// <param name="limit">本次需要的长边（null 表示无需缩小）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码位图；系统解不了时为 null。</returns>
-    private static Bitmap? DecodeBitmap(System.IO.Stream stream, int? maxLongEdge, ImageColorSpace target,
-        out int sourceWidth, out int sourceHeight, CancellationToken cancellationToken)
+    private static Bitmap? DecodeBitmap(System.IO.Stream stream, ProxyDecodeTarget target, int orientation,
+        ImageColorSpace colorTarget, out int sourceWidth, out int sourceHeight, out int? limit,
+        CancellationToken cancellationToken)
     {
+        limit = null;
         ResetPosition(stream);
         var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
         BitmapFactory.DecodeStream(stream, null, bounds);
@@ -513,8 +579,9 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         sourceHeight = bounds.OutHeight;
         if (sourceWidth <= 0 || sourceHeight <= 0) return null;
         cancellationToken.ThrowIfCancellationRequested();
+        limit = target.ResolveMaxLongEdge(sourceWidth, sourceHeight, orientation);
 
-        var options = CreateDecodeOptions(sourceWidth, sourceHeight, maxLongEdge, target);
+        var options = CreateDecodeOptions(sourceWidth, sourceHeight, limit, colorTarget);
         ResetPosition(stream);
         var bitmap = BitmapFactory.DecodeStream(stream, null, options);
         if (bitmap == null) return null;
@@ -522,19 +589,19 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         return bitmap;
     }
 
-    /// <summary>按代理长边计算 2 的幂采样率，并携带展示口径的像素配置与首选色域。</summary>
+    /// <summary>按目标长边计算 2 的幂采样率，并携带展示口径的像素配置与首选色域。</summary>
     /// <param name="sourceWidth">未旋转源宽。</param>
     /// <param name="sourceHeight">未旋转源高。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
-    /// <param name="target">目标色域（与产物标签同一来源）。</param>
+    /// <param name="limit">目标长边；null 表示全分辨率。</param>
+    /// <param name="colorTarget">目标色域（与产物标签同一来源）。</param>
     /// <returns>系统解码选项。</returns>
     private static BitmapFactory.Options CreateDecodeOptions(int sourceWidth, int sourceHeight,
-        int? maxLongEdge, ImageColorSpace target)
+        int? limit, ImageColorSpace colorTarget)
     {
         int sample = 1;
-        if (maxLongEdge is { } limit)
+        if (limit is { } maxLongEdge)
         {
-            while (Math.Max(sourceWidth, sourceHeight) / (sample * 2) >= limit) sample *= 2;
+            while (Math.Max(sourceWidth, sourceHeight) / (sample * 2) >= maxLongEdge) sample *= 2;
         }
         var options = new BitmapFactory.Options
         {
@@ -545,7 +612,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         };
         if (OperatingSystem.IsAndroidVersionAtLeast(26))
         {
-            var named = target == ImageColorSpace.DisplayP3
+            var named = colorTarget == ImageColorSpace.DisplayP3
                 ? AndroidColorSpace.Named.DisplayP3
                 : AndroidColorSpace.Named.Srgb;
             options.InPreferredColorSpace = AndroidColorSpace.Get(named!)!;
@@ -558,20 +625,6 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     private static void ResetPosition(System.IO.Stream stream)
     {
         if (stream.CanSeek) stream.Position = 0;
-    }
-
-    /// <summary>把位图缩到长边上限（采样后可能仍略大），保持比例。</summary>
-    /// <param name="bitmap">源位图。</param>
-    /// <param name="limit">长边上限。</param>
-    /// <returns>缩放后的新位图；无需缩放时返回 null。</returns>
-    private static Bitmap? ScaleToLimit(Bitmap bitmap, int limit)
-    {
-        int longEdge = Math.Max(bitmap.Width, bitmap.Height);
-        if (longEdge <= limit) return null;
-        double ratio = (double)limit / longEdge;
-        int width = Math.Max(1, (int)Math.Round(bitmap.Width * ratio));
-        int height = Math.Max(1, (int)Math.Round(bitmap.Height * ratio));
-        return Bitmap.CreateScaledBitmap(bitmap, width, height, true);
     }
 
     /// <summary>读取 EXIF 方向；本地路径与 content URI 都支持，失败按 1（不旋转）。</summary>

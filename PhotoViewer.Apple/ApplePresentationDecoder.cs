@@ -39,14 +39,21 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     /// <summary>RAW 渲染的工作色彩空间；由上下文持有，必须与上下文同寿命，不能按次释放。</summary>
     private static CGColorSpace? _rawWorkingSpace;
 
-    /// <summary>在线程池解码；代理尺寸按平台能力缩放（RAW 由 Core Image 缩放渲染，其余走编码器子采样），不使用容器内的小缩略图。</summary>
+    /// <summary>
+    /// 在线程池解码；按解码目标（适应区像素框 / 长边上限 / 全分辨率）依源图显示朝向解析本次长边，
+    /// RAW 由 Core Image 缩放渲染，其余走编码器子采样，不使用容器内的小缩略图。
+    /// </summary>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
+    /// <param name="target">解码目标：适应区框优先，其次长边上限。</param>
     /// <param name="encoding">本次必须产出的像素编码（F16 扩展线性 sRGB 或 8 位 Display P3）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
+    public Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
+        => DecodeAdmittedAsync(file, target, encoding, cancellationToken);
+
+    /// <summary>旧单值长边口径：转发为长边上限目标，null 表示全分辨率。</summary>
     public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-        => DecodeAdmittedAsync(file, maxLongEdge, encoding, cancellationToken);
+        => DecodeAsync(file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, encoding, cancellationToken);
 
     /// <summary>无内嵌预览的用户图片按短边缩解码，保持 ICC 与方向正确，不走原图全尺寸路径。</summary>
     public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)
@@ -81,16 +88,16 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             : PixelEncoding.RgbaF16;
 
     /// <summary>RAW 解码先等单路名额，等待在新建 NSAutoreleasePool 之前完成；取消只退出等待。</summary>
-    private async Task<DecodedImage?> DecodeAdmittedAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+    private async Task<DecodedImage?> DecodeAdmittedAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         string path = RequireLocalPath(file);
         if (!RawLoader.IsRawFile(path))
-            return await Task.Run<DecodedImage?>(() => Decode(path, maxLongEdge, encoding, cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run<DecodedImage?>(() => Decode(path, target, encoding, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         IDisposable lease = await RawAdmission.AcquireAsync(DecodeContext.Current, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await Task.Run<DecodedImage?>(() => Decode(path, maxLongEdge, encoding, cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run<DecodedImage?>(() => Decode(path, target, encoding, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -126,7 +133,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
         int width = properties?.PixelWidth ?? 0, height = properties?.PixelHeight ?? 0;
         if (width <= 0 || height <= 0) throw new UserFacingException("缩略图源尺寸无效");
         int target = Math.Max(minShortEdge, (int)Math.Ceiling((double)minShortEdge * Math.Max(width, height) / Math.Min(width, height)));
-        using var image = Decode(path, target, PixelEncoding.RgbaF16, cancellationToken);
+        using var image = Decode(path, ProxyDecodeTarget.LongEdge(target), PixelEncoding.RgbaF16, cancellationToken);
         return ColorEngine.ToAnalysisSrgb8(image);
     }
 
@@ -176,11 +183,11 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
 
     /// <summary>按格式选路：RAW 走 Core Image 的 RAW 引擎，其余走 ImageIO；RAW 失败时回退 ImageIO 并记录原因。</summary>
     /// <param name="path">图片路径。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
+    /// <param name="target">解码目标：适应区框优先，其次长边上限。</param>
     /// <param name="encoding">目标像素编码。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物。</returns>
-    private unsafe DecodedImage Decode(string path, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+    private unsafe DecodedImage Decode(string path, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         if (encoding is not (PixelEncoding.RgbaF16 or PixelEncoding.Rgba8))
             throw new NotSupportedException($"Apple 展示解码器不支持编码 {encoding}");
@@ -190,7 +197,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             Interlocked.Increment(ref _rawDecodes);
             try
             {
-                return DecodeRaw(path, maxLongEdge, encoding, cancellationToken);
+                return DecodeRaw(path, target, encoding, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -207,11 +214,11 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             }
         }
 
-        return DecodeImageIo(path, maxLongEdge, encoding, cancellationToken);
+        return DecodeImageIo(path, target, encoding, cancellationToken);
     }
 
     /// <summary>ImageIO 路径：JPEG/HEIF 常态，也是 RAW 在 Core Image 不可用时的兜底（ImageIO 对 RAW 只给内嵌预览）。</summary>
-    private unsafe DecodedImage DecodeImageIo(string path, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+    private unsafe DecodedImage DecodeImageIo(string path, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         using var url = NSUrl.FromFilename(path);
         using var source = CGImageSource.FromUrl(url, new CGImageOptions { ShouldCache = false })
@@ -222,12 +229,17 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
         int orientation = properties?.Orientation is { } direction ? (int)direction : 1;
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var image = maxLongEdge.HasValue
+        // 未旋转源宽高与方向都来自同一次属性读取：按显示朝向把适应区框适配到源图，得到本次精确目标长边。
+        // 属性给不出宽高时无法按朝向适配，退回目标的长边上限（不放大源图仍由编码器与全图路径保证）。
+        int? resolvedLimit = sourceWidth > 0 && sourceHeight > 0
+            ? target.ResolveMaxLongEdge(sourceWidth, sourceHeight, orientation)
+            : target.FallbackMaxLongEdge;
+        using var image = resolvedLimit is { } limit
             ? source.CreateThumbnail(0, new CGImageThumbnailOptions
             {
                 CreateThumbnailFromImageAlways = true,
                 CreateThumbnailWithTransform = false,
-                MaxPixelSize = maxLongEdge.Value,
+                MaxPixelSize = limit,
                 ShouldCacheImmediately = true,
             })
             : source.CreateImage(0, new CGImageOptions { ShouldCacheImmediately = true });
@@ -254,7 +266,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
                 Console.WriteLine($"[PresentationDecoder] HEIF Core Image 转换失败，回退位图绘制：{exception.Message}");
             }
         }
-        bool parallelP3 = _useCoreImage && heif && maxLongEdge is null && encoding == PixelEncoding.Rgba8
+        bool parallelP3 = _useCoreImage && heif && resolvedLimit is null && encoding == PixelEncoding.Rgba8
             && (long)width * height >= 4_000_000;
         return encoding == PixelEncoding.RgbaF16
             ? DecodeLinearF16(inferredImage ?? image, width, height, sourceWidth, sourceHeight, orientation, cancellationToken)
@@ -263,11 +275,11 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     }
 
     /// <summary>
-    /// RAW 路径：用 Core Image 的 RAW 引擎全分辨率解码，按代理上限缩放渲染后直接写进池化缓冲。
+    /// RAW 路径：用 Core Image 的 RAW 引擎全分辨率解码，按解析出的目标长边缩放渲染后直接写进池化缓冲。
     /// 几何取传感器的原生尺寸（未旋转），EXIF 方向只作为产物的方向码交给 GPU，与 ImageIO 路径
     /// 「CreateThumbnailWithTransform=false + 属性方向」的契约一致；不启用草稿模式（画质红线）。
     /// </summary>
-    private static unsafe DecodedImage DecodeRaw(string path, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+    private static unsafe DecodedImage DecodeRaw(string path, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         using var url = NSUrl.FromFilename(path);
         using var filter = CIRawFilter.Create(url)
@@ -283,7 +295,9 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
         filter.Orientation = CGImagePropertyOrientation.Up;
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var output = CreateRawOutput(filter, maxLongEdge, Math.Max(sourceWidth, sourceHeight), cancellationToken);
+        // 原生尺寸是未旋转的传感器尺寸，按 EXIF 方向解析适应区框后才是本次精确目标长边。
+        int? resolvedLimit = target.ResolveMaxLongEdge(sourceWidth, sourceHeight, orientation);
+        using var output = CreateRawOutput(filter, resolvedLimit, Math.Max(sourceWidth, sourceHeight), cancellationToken);
         CGRect extent = output.Extent;
         int width = (int)Math.Round(extent.Width);
         int height = (int)Math.Round(extent.Height);
@@ -292,12 +306,12 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     }
 
     /// <summary>
-    /// 设置缩放并取输出图：代理按长边上限缩渲染，全分辨率档用 1.0。
+    /// 设置缩放并取输出图：本次目标长边小于原生长边时按比例缩渲染，null 或已到原生尺寸时用 1.0（不放大）。
     /// Core Image 按自身取整给出像素尺寸，若长边比目标少一像素则微调缩放重取，保证代理不小于目标（宁大勿小）。
     /// </summary>
-    private static CIImage CreateRawOutput(CIRawFilter filter, int? maxLongEdge, int nativeLongEdge, CancellationToken cancellationToken)
+    private static CIImage CreateRawOutput(CIRawFilter filter, int? resolvedLimit, int nativeLongEdge, CancellationToken cancellationToken)
     {
-        if (maxLongEdge is not { } limit || limit <= 0 || limit >= nativeLongEdge)
+        if (resolvedLimit is not { } limit || limit <= 0 || limit >= nativeLongEdge)
         {
             filter.ScaleFactor = 1f;
             return filter.OutputImage ?? throw new UserFacingException("RAW 解码未给出输出图");

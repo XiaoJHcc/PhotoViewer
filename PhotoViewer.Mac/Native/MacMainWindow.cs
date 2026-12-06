@@ -1745,10 +1745,14 @@ public sealed class MacMainWindow : IDisposable
         Photo.FocusPoint = focus is { ImageWidth: > 0, ImageHeight: > 0 } position
             ? new CGPoint(position.FocusX / (double)position.ImageWidth, position.FocusY / (double)position.ImageHeight) : null;
     }
-    /// <summary>上报物理视口需求；full/proxy 热替换保持原生变换，分析栏可见时细节预览需要全分辨率源。</summary>
+    /// <summary>
+    /// 上报主图适应区物理像素与细节需求：代理目标取扣掉栏位内边距的适应区，宽高不为正时会话侧忽略本次上报；
+    /// full/proxy 热替换保持原生变换，分析栏可见时细节预览需要全分辨率源。
+    /// </summary>
     private void UpdateViewport()
     {
-        Session.UpdateViewport((double)Photo.Bounds.Width * (double)Window.BackingScaleFactor, (double)Photo.Bounds.Height * (double)Window.BackingScaleFactor, Photo.NeedsFull || _main.IsAnalysisViewVisible);
+        double backing = (double)Window.BackingScaleFactor;
+        Session.UpdateViewport((double)Photo.FitArea.Width * backing, (double)Photo.FitArea.Height * backing, Photo.NeedsFull || _main.IsAnalysisViewVisible);
         _controlPane.ApplyCommandState(CommandState());
         if (_analysisPane != null) RefreshDetailHighlight();
         if (_navigationHost == null) return;

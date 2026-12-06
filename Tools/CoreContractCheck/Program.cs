@@ -43,6 +43,7 @@ internal static class Program
         try
         {
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            ProxyFitExactChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchLifecycleChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StressFlipDriverChecks.Run(checks);

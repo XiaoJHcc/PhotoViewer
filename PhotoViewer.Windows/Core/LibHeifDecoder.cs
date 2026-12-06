@@ -106,17 +106,31 @@ public sealed class LibHeifDecoder : IHeifDecoder
     /// <param name="maxLongEdge">代理长边上限;null 表示全分辨率。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>显示朝向的线性 F16;色彩不能如实解释或解码失败返回 null(原因写入 <see cref="HeifLoader.LastDecodeError"/>)。</returns>
-    internal static async Task<DecodedImage?> DecodePresentationAsync(IFileRef file, int? maxLongEdge, CancellationToken cancellationToken)
+    internal static Task<DecodedImage?> DecodePresentationAsync(IFileRef file, int? maxLongEdge, CancellationToken cancellationToken)
+        => DecodePresentationAsync(
+            file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, cancellationToken);
+
+    /// <summary>按代理解码目标回落到 libheif:适应区按产物显示朝向解析长边。</summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="target">解码目标。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>显示朝向的线性 F16;失败返回 null。</returns>
+    internal static async Task<DecodedImage?> DecodePresentationAsync(IFileRef file, ProxyDecodeTarget target, CancellationToken cancellationToken)
     {
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-        return await DecodePresentationAsync(bytes, maxLongEdge, cancellationToken).ConfigureAwait(false);
+        return await DecodePresentationAsync(bytes, target, cancellationToken).ConfigureAwait(false);
     }
 
     internal static Task<DecodedImage?> DecodePresentationAsync(byte[] bytes, int? maxLongEdge, CancellationToken cancellationToken)
+        => DecodePresentationAsync(
+            bytes, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, cancellationToken);
+
+    internal static Task<DecodedImage?> DecodePresentationAsync(byte[] bytes, ProxyDecodeTarget target,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return HeifLoader.RunCpuDecodeAsync(
-            () => Task.Run(() => LibHeifColorDecoder.Decode(bytes, maxLongEdge, LibHeifOutput.RgbaF16ScRgb,
+            () => Task.Run(() => LibHeifColorDecoder.Decode(bytes, target, LibHeifOutput.RgbaF16ScRgb,
                 cancellationToken, out _), cancellationToken));
     }
 

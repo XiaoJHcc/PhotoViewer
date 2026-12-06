@@ -75,9 +75,28 @@ public static class SkiaImageCodec
     }
 
     /// <summary>
+    /// 按解码目标（适应区像素框 / 长边上限 / 全分辨率）缩解码：先读 codec 的源尺寸，
+    /// 再由 <see cref="ProxyDecodeTarget.ResolveMaxLongEdge"/> 按单图显示朝向解析本次长边，
+    /// 之后走同一套 codec 子采样 + Mitchell 精修路径；不放大源图。
+    /// </summary>
+    /// <param name="stream">图像字节流（需可寻址）。</param>
+    /// <param name="target">解码目标。</param>
+    /// <param name="orientation">源图待应用方向（仅用于适应区按显示朝向换算，不改产物像素与方向元数据）。</param>
+    /// <returns>解码结果;失败返回 null。</returns>
+    public static DecodedImage? DecodeToTarget(Stream stream, ProxyDecodeTarget target, int orientation = 1)
+        => target.IsFull
+            ? DecodeToFit(stream, int.MaxValue, int.MaxValue)
+            : DecodeToFit(stream, int.MaxValue, int.MaxValue, target, orientation);
+
+    /// <summary>
     /// 统一缩解码实现:宽 ≤ maxWidth 且长边 ≤ maxLongEdge 中取更严格的缩放;不放大。
+    /// 指定目标时在读到源尺寸后按显示朝向解析长边（目标覆盖 maxLongEdge）。
     /// </summary>
     private static DecodedImage? DecodeToFit(Stream stream, int maxWidth, int maxLongEdge)
+        => DecodeToFit(stream, maxWidth, maxLongEdge, target: null, orientation: 1);
+
+    private static DecodedImage? DecodeToFit(
+        Stream stream, int maxWidth, int maxLongEdge, ProxyDecodeTarget? target, int orientation)
     {
         try
         {
@@ -89,6 +108,10 @@ public static class SkiaImageCodec
             var color = ResolveSourceColor(codec, metadata);
             int srcW = codec.Info.Width, srcH = codec.Info.Height;
             if (srcW <= 0 || srcH <= 0) return null;
+
+            // 适应区目标必须先知道源尺寸与显示朝向，才能解析出本次实际需要的长边；null = 源图已在目标内。
+            if (target is { } decodeTarget)
+                maxLongEdge = decodeTarget.ResolveMaxLongEdge(srcW, srcH, orientation) ?? int.MaxValue;
 
             // 计算等比缩放因子(两个约束取更严格;不放大)
             double scale = 1.0;

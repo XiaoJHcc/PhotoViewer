@@ -469,7 +469,7 @@ internal static class Program
 
     /// <summary>
     /// 设备能力估算的纯计算口径：容量由调用方给出（可编辑平台 = 用户上限，自动平台 = 设备最大安全容量 =
-    /// 预算 × 55%），适屏按代理长边 3:2 且不超过 3300 万像素、完整 3300 万像素，
+    /// 预算 × 55%），适屏按适应区框（或旧长边）的 3:2 口径且不超过 3300 万像素、完整 3300 万像素，
     /// 两档各按 Normal 压力的每像素字节数换算（F16 = 8、8 位 = 4），未知读数给未知。
     /// </summary>
     private static int CheckDeviceCacheEstimate()
@@ -505,6 +505,19 @@ internal static class Program
                 && DeviceCacheCapability.ScreenPhotoPixels(int.MaxValue - 1) == 33_000_000,
             $"极大长边溢出：{DeviceCacheCapability.ScreenPhotoPixels(int.MaxValue)}");
         problems += Require(DeviceCacheCapability.ScreenPhotoPixels(0) == 0, "视口未知时适屏像素不是 0");
+
+        problems += Require(DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(2560, 1239)) == 2_302_682,
+            $"2560×1239 适屏像素不对：{DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(2560, 1239))}");
+        problems += Require(DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(1206, 2082)) == 2_181_654,
+            $"1206×2082 适屏像素不对：{DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(1206, 2082))}");
+        problems += Require(DeviceCacheCapability.ScreenPhotoPixels(ProxyFitBox.Empty) == 0,
+            $"无效适应区适屏像素不是 0：{DeviceCacheCapability.ScreenPhotoPixels(ProxyFitBox.Empty)}");
+        problems += Require(DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(8000, 6000)) == 33_000_000,
+            $"适应区适屏像素未按 3300 万封顶：{DeviceCacheCapability.ScreenPhotoPixels(new ProxyFitBox(8000, 6000))}");
+
+        var fitScreen = DeviceCacheCapability.Compute(system, deviceSafe, new ProxyFitBox(3840, 2160), 4, 4);
+        problems += Require(fitScreen.ScreenPhotoCount == 168 && fitScreen.FullPhotoCount == 35,
+            $"适应区估算张数不对：{fitScreen.ScreenPhotoCount}/{fitScreen.FullPhotoCount}");
 
         var f16 = DeviceCacheCapability.Compute(system, deviceSafe, 3840, 8, 8);
         var eightBit = DeviceCacheCapability.Compute(system, deviceSafe, 3840, 4, 4);

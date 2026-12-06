@@ -18,7 +18,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
     private DecodedImage? _enhanced;
     private CancellationTokenSource _cancellation = new();
     private int _generation;
-    private int _proxyLongEdge;
+    private ProxyFitBox _proxyFitBox;
     private bool _needsFull;
     private bool _fullLoading;
     // 首次真解码在途：期间不接受视口变化发起的升级/换代理请求，避免同一张 RAW 并发解两遍。
@@ -162,15 +162,17 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
             Replace(null, false);
             return;
         }
-        int? target = !_needsFull && _proxyLongEdge > 0 ? _proxyLongEdge : null;
+        var hint = !_needsFull && _proxyFitBox.IsValid
+            ? DecodeSizeHint.ProxyFit(_proxyFitBox)
+            : DecodeSizeHint.Full;
         // STATE-01 保留前一张：缓存命中只剩上传耗时，旧画面留到新图上屏，不插入黑帧也不显示加载提示。
         var cached = _storageUnavailable
             ? BitmapLoader.TryAcquireOfflineImage(file)
-            : BitmapLoader.TryAcquireCached(file, target.HasValue ? DecodeSizeHint.ProxyTo(target.Value) : DecodeSizeHint.Full);
+            : BitmapLoader.TryAcquireCached(file, hint);
         if (cached != null)
         {
             _currentWasCacheHit = true;
-            Replace(cached, (_storageUnavailable || target.HasValue)
+            Replace(cached, (_storageUnavailable || hint.Class == ImageSizeClass.Proxy)
                 && (cached.Width < cached.SourceWidth || cached.Height < cached.SourceHeight));
             return;
         }
@@ -183,10 +185,11 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         // STATE-01 黑屏加载：解码耗时不可控，切图即清旧图，不让上一张冒充当前照片。
         Replace(null, false);
         var cancellationToken = _cancellation.Token;
-        _fullLoading = !target.HasValue;
+        bool proxyRequested = hint.Class == ImageSizeClass.Proxy;
+        _fullLoading = !proxyRequested;
         _initialLoading = true;
         // 真解码先发：顶替预览只补空窗，不占真解码的队位，也不拖慢它。
-        _ = LoadAsync(file, _generation, target, cancellationToken, initial: true);
+        _ = LoadAsync(file, _generation, hint, cancellationToken, initial: true);
         // STATE-01 低分辨率顶替：平台展示解码器实现 IQuickPreviewDecoder 且该格式可顶替时才上屏预览，
         // 未实现的平台与引入前完全一致（黑屏加载）。
         if (BitmapLoader.QuickPreviewDecoder is { } quickPreview && quickPreview.HasQuickPreview(file))
@@ -471,17 +474,33 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         previous?.Dispose();
     }
 
-    /// <summary>原生视口以物理像素上报尺寸与细节需求，超采样倍率与 Full 升级沿用画质红线。</summary>
+    /// <summary>原生视口以物理像素上报适应区尺寸与细节需求，超采样倍率与 Full 升级沿用画质红线。</summary>
     public void UpdateViewport(double widthPixels, double heightPixels, bool needsFull)
     {
         // 视口尚未成形（宿主未布局/尺寸为 0）时不得改写代理目标：否则目标会被钳成 1 像素，
         // 解码出一个 1×1 的"合格代理"并因已非代理前置条件而永不重载。
         if (widthPixels < 1 || heightPixels < 1) return;
-        int target = Math.Max(1, checked((int)Math.Ceiling(Math.Max(widthPixels, heightPixels) * DesignTokens.ImageProxyOverscan)));
-        bool grow = target > _proxyLongEdge;
+        var box = new ProxyFitBox(
+            Math.Max(1, checked((int)Math.Ceiling(widthPixels * DesignTokens.ImageProxyOverscan))),
+            Math.Max(1, checked((int)Math.Ceiling(heightPixels * DesignTokens.ImageProxyOverscan))));
+
+        // 屏上已是真实代理时按单图显示朝向精确判断新框是否已被覆盖；否则按框的两维增长判断。
+        bool grow;
+        if (_image is { } displayed && IsProxy && !IsSubstitute)
+        {
+            var expected = box.ResolveMaxLongEdge(displayed.SourceWidth, displayed.SourceHeight, displayed.Orientation);
+            grow = expected is { } edge
+                ? Math.Max(displayed.Width, displayed.Height) < edge - 1
+                : !IsSourceResolution(displayed);
+        }
+        else
+        {
+            grow = box.Width > _proxyFitBox.Width || box.Height > _proxyFitBox.Height;
+        }
+
         bool wasNeedsFull = _needsFull;
-        _proxyLongEdge = target;
-        BitmapLoader.ProxyTargetLongEdge = target;
+        _proxyFitBox = box;
+        BitmapLoader.ProxyFitTarget = box;
         _needsFull = needsFull;
         if (_storageUnavailable || _file == null || !string.IsNullOrEmpty(Error)) return;
         // IMAGE-03：Full 失败后等待下一次触发（需求上升沿或代理目标增长）再重试，避免每次布局刷新都重试。
@@ -491,26 +510,33 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         if (needsFull && IsProxy && !_fullLoading && !_fullFailed)
         {
             _fullLoading = true;
-            _ = LoadAsync(_file, _generation, null, _cancellation.Token);
+            _ = LoadAsync(_file, _generation, DecodeSizeHint.Full, _cancellation.Token);
         }
         else if (grow && IsProxy && !_fullLoading)
-            _ = LoadAsync(_file, _generation, target, _cancellation.Token);
+            _ = LoadAsync(_file, _generation, DecodeSizeHint.ProxyFit(box), _cancellation.Token);
     }
+
+    /// <summary>产物是否已达源分辨率（长短边分别不小于源尺寸；源尺寸未知时为 false）。</summary>
+    private static bool IsSourceResolution(DecodedImage image)
+        => image.SourceWidth > 0 && image.SourceHeight > 0
+            && Math.Max(image.Width, image.Height) >= Math.Max(image.SourceWidth, image.SourceHeight)
+            && Math.Min(image.Width, image.Height) >= Math.Min(image.SourceWidth, image.SourceHeight);
 
     /// <summary>按统一缓存/准入取得图像，检查代际后在 UI 线程交换；失效结果只归还租约。</summary>
     /// <param name="file">文件引用。</param>
     /// <param name="generation">发起时的代际。</param>
-    /// <param name="target">代理长边上限；null 表示全分辨率。</param>
+    /// <param name="hint">本次解码尺寸档（适应区代理或全分辨率）。</param>
     /// <param name="cancellationToken">本代际的取消令牌。</param>
     /// <param name="initial">是否为切图后的首次真解码（决定顶替预览的失败口径与延后升级）。</param>
-    private async Task LoadAsync(IFileRef file, int generation, int? target, CancellationToken cancellationToken, bool initial = false)
+    private async Task LoadAsync(IFileRef file, int generation, DecodeSizeHint hint, CancellationToken cancellationToken, bool initial = false)
     {
+        bool proxyRequested = hint.Class == ImageSizeClass.Proxy;
         DecodedImage? result = null;
         try
         {
             using (DecodeScheduler.TrackP0())
-                result = target.HasValue
-                    ? await BitmapLoader.GetBitmapAsync(file, DecodeSizeHint.ProxyTo(target.Value), DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false)
+                result = proxyRequested
+                    ? await BitmapLoader.GetBitmapAsync(file, hint, DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false)
                     : await BitmapLoader.GetBitmapAsync(file, DecodePriority.P0_Current, cancellationToken).ConfigureAwait(false);
             var image = result;
             result = null;
@@ -522,9 +548,9 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                     return;
                 }
                 if (initial) _initialLoading = false;
-                if (!target.HasValue) _fullLoading = false;
+                if (!proxyRequested) _fullLoading = false;
                 // 真产物永远替换顶替预览：顶替只补空窗，不代表本次解码已有结果，也不参与"小代理不得覆盖大代理"的比较。
-                if (target.HasValue && _image != null && !IsSubstitute
+                if (proxyRequested && _image != null && !IsSubstitute
                     && (!IsProxy || image != null && Math.Max(image.Width, image.Height) <= Math.Max(_image.Width, _image.Height)))
                 {
                     image?.Release();
@@ -536,19 +562,19 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                     if (initial && IsSubstitute) Replace(null, false);
                     // 屏上已有可用图时不报"无法打开该图片"；仅 Full 升级失败给出非阻塞提示，代理刷新失败保持静默。
                     if (_image == null) Error = "无法打开该图片";
-                    else if (!target.HasValue) { FullError = StatusMessages.FullLoadFailed(file.Name); _fullFailed = true; }
+                    else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name); _fullFailed = true; }
                     IsLoadingVisible = false;
                     Changed?.Invoke();
                     return;
                 }
-                if (!target.HasValue) FullError = string.Empty;
-                bool proxy = target.HasValue && image != null && (image.Width < image.SourceWidth || image.Height < image.SourceHeight);
+                if (!proxyRequested) FullError = string.Empty;
+                bool proxy = proxyRequested && image != null && (image.Width < image.SourceWidth || image.Height < image.SourceHeight);
                 Replace(image, proxy);
                 // 首次代理解码期间视口可能已要求 Full（放大/分析栏可见）；当时不并发解，等真代理上屏后补一次。
                 if (initial && proxy && _needsFull && !_fullLoading && !_fullFailed)
                 {
                     _fullLoading = true;
-                    _ = LoadAsync(file, generation, null, _cancellation.Token);
+                    _ = LoadAsync(file, generation, DecodeSizeHint.Full, _cancellation.Token);
                 }
             }).ConfigureAwait(false);
         }
@@ -567,7 +593,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                     if (initial && IsSubstitute) Replace(null, false);
                     // IMAGE-03/IMAGE-10：屏上已有代理时升级失败只报非阻塞的 Full 提示，保留代理。
                     if (_image == null) Error = "解码被中断，请重新选择照片";
-                    else if (!target.HasValue) { FullError = StatusMessages.FullLoadFailed(file.Name, "解码被中断"); _fullFailed = true; }
+                    else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name, "解码被中断"); _fullFailed = true; }
                     IsLoadingVisible = false;
                     Changed?.Invoke();
                 }).ConfigureAwait(false);
@@ -583,7 +609,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                 if (initial) _initialLoading = false;
                 if (initial && IsSubstitute) Replace(null, false);
                 if (_image == null) Error = StatusMessages.OpenFailed(file.Name, StatusMessages.ReasonFor(exception));
-                else if (!target.HasValue) { FullError = StatusMessages.FullLoadFailed(file.Name, StatusMessages.ReasonFor(exception)); _fullFailed = true; }
+                else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name, StatusMessages.ReasonFor(exception)); _fullFailed = true; }
                 IsLoadingVisible = false;
                 Changed?.Invoke();
             }).ConfigureAwait(false);

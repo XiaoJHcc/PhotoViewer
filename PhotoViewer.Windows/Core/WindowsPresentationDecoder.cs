@@ -32,13 +32,30 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// <summary>顶替预览的目标长边(约 2 MP,与各平台内嵌预览口径一致);只补空窗,不冒充代理。</summary>
     private const int QuickPreviewLongEdge = 2048;
 
-    /// <summary>本项目展示解码只产出线性 RGBA16F;其它编码显式拒绝,不做隐式降级。</summary>
+    /// <summary>旧单值长边入口:按长边上限转发到 <see cref="ProxyDecodeTarget"/> 目标版本。</summary>
     /// <param name="file">文件引用。</param>
     /// <param name="maxLongEdge">代理长边上限;null 表示全分辨率。</param>
     /// <param name="encoding">本次请求的像素编码。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
-    public async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+        => DecodeAsync(
+            file,
+            maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
+            encoding,
+            cancellationToken);
+
+    /// <summary>本项目展示解码只产出线性 RGBA16F;其它编码显式拒绝,不做隐式降级。</summary>
+    /// <remarks>
+    /// 适应区目标按各路径的源图与显示朝向解析:HEIF 快速路径取容器方向、libheif 回落取显示朝向,
+    /// JPEG/PNG 取 EXIF 方向,RAW 取 WIC/EXIF 方向;解析结果只决定解码长边,不放大源图。
+    /// </remarks>
+    /// <param name="file">文件引用。</param>
+    /// <param name="target">解码目标(适应区像素框/长边上限/全分辨率)。</param>
+    /// <param name="encoding">本次请求的像素编码。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
+    public async Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
         if (encoding != PixelEncoding.RgbaF16)
         {
@@ -47,18 +64,18 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
 
         if (HeifLoader.IsHeifFile(file))
         {
-            return await DecodeHeifAsync(file, maxLongEdge, encoding, cancellationToken).ConfigureAwait(false);
+            return await DecodeHeifAsync(file, target, encoding, cancellationToken).ConfigureAwait(false);
         }
 
         if (RawLoader.IsRawFile(file))
         {
-            return await DecodeRawAsync(file, maxLongEdge, cancellationToken).ConfigureAwait(false);
+            return await DecodeRawAsync(file, target, cancellationToken).ConfigureAwait(false);
         }
 
         var exif = await ExifLoader.LoadExifDataAsync(file).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var decoded = await DecodeSkiaAsync(file, maxLongEdge).ConfigureAwait(false);
+        var decoded = await DecodeSkiaAsync(file, target, exif?.OrientationValue ?? 1).ConfigureAwait(false);
         if (decoded == null)
         {
             return null;
@@ -173,13 +190,13 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// 时返回 null 并在 <see cref="HeifLoader.LastDecodeError"/> 给出原因,不伪造 SDR。
     /// </remarks>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">长边上限;null 表示全分辨率。</param>
+    /// <param name="target">解码目标;快速路径按容器方向解析适应区,libheif 回落产物已是显示朝向。</param>
     /// <param name="encoding">目标编码(只接受 RgbaF16)。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物;失败返回 null。</returns>
     private static async Task<DecodedImage?> DecodeHeifAsync(
         IFileRef file,
-        int? maxLongEdge,
+        ProxyDecodeTarget target,
         PixelEncoding encoding,
         CancellationToken cancellationToken)
     {
@@ -188,7 +205,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
 
         string? reason = null;
         var fast = await Task.Run(
-            () => FastHeifDecoder.TryDecode(bytes, maxLongEdge, encoding, cancellationToken, out reason),
+            () => FastHeifDecoder.TryDecode(bytes, target, encoding, cancellationToken, out reason),
             cancellationToken).ConfigureAwait(false);
         if (fast is not null)
         {
@@ -196,7 +213,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         }
 
         LogFallback(file, reason);
-        return await LibHeifDecoder.DecodePresentationAsync(bytes, maxLongEdge, cancellationToken).ConfigureAwait(false);
+        return await LibHeifDecoder.DecodePresentationAsync(bytes, target, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -265,12 +282,12 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// 有界保留供紧接的 Full 共享;另申请只覆盖源与精缩 BGRA 的临时准入,输出 F16 由 <see cref="BitmapLoader"/> 预留。
     /// </remarks>
     /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">长边上限;null 表示全分辨率。</param>
+    /// <param name="target">解码目标;拿到源尺寸与 WIC/EXIF 方向后按显示朝向解析长边。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物;不可得返回 null。</returns>
     private static async Task<DecodedImage?> DecodeRawAsync(
         IFileRef file,
-        int? maxLongEdge,
+        ProxyDecodeTarget target,
         CancellationToken cancellationToken)
     {
         var path = file.TryGetLocalPath();
@@ -297,7 +314,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
             (int Width, int Height)? geometry = null;
             if (retained is { } resident) geometry = (resident.Image.Width, resident.Image.Height);
             else if (identity is not null) geometry = WindowsRawDecoder.TryGetSize(path);
-            var estimate = EstimateScratchBytes(geometry, maxLongEdge);
+            var estimate = EstimateScratchBytes(geometry, target.FallbackMaxLongEdge);
             if (!TryAcquireScratch((retained is null ? estimate.SourceBytes : 0) + estimate.ScaledBytes, out scratch))
             {
                 return null;
@@ -344,10 +361,12 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
             }
 
             var effective = source;
-            if (maxLongEdge is int target && Math.Max(source.Width, source.Height) > target)
+            // 适应区按源图显示朝向解析,长边上限按原长边口径;null 表示源图已在目标内,保留全分辨率。
+            int? resolvedLimit = target.ResolveMaxLongEdge(source.Width, source.Height, orientation.Value);
+            if (resolvedLimit is int limit)
             {
                 // 精缩失败时用全分辨率产物:宁可多占内存,也不把低精度代理送上屏。
-                scaled = SkiaImageCodec.ScaleToLongEdge(source, target);
+                scaled = SkiaImageCodec.ScaleToLongEdge(source, limit);
                 if (scaled is not null) effective = scaled;
             }
 
@@ -417,6 +436,19 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         permit = null;
         if (bytes <= 0) return true;
         return MemoryGovernor.TryAcquire(bytes, DecodeContext.Priority, out permit);
+    }
+
+    /// <summary>
+    /// 解出未旋转的 8 位像素(非 HEIF/RAW):Skia 直接解码,代理按目标解析长边后子采样 + Mitchell 精修。
+    /// </summary>
+    /// <param name="file">文件引用。</param>
+    /// <param name="target">解码目标;适应区按 EXIF 方向解析。</param>
+    /// <param name="orientation">源图待应用方向(只用于适应区换算)。</param>
+    /// <returns>未旋转的解码产物;失败返回 null。</returns>
+    private static async Task<DecodedImage?> DecodeSkiaAsync(IFileRef file, ProxyDecodeTarget target, int orientation)
+    {
+        await using var stream = await file.OpenReadAsync().ConfigureAwait(false);
+        return SkiaImageCodec.DecodeToTarget(stream, target, orientation);
     }
 
     /// <summary>

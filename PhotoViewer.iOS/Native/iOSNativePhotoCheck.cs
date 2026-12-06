@@ -129,13 +129,17 @@ internal static class iOSNativePhotoCheck
                 await WaitAsync(() => session.Image != null, "缓存移除后重新解码出图");
                 lines.Add($"PASS STATE-01 黑屏加载：移除 {srgbFile.Name} 的展示缓存后切图清空旧图并重新解码，加载提示不早于门槛");
 
-                // 小图（长边小于代理目标）：源分辨率产物即满足任何代理目标，切回必须命中缓存且不经过空帧。
+                // 小图（1200×800）：适应区在物理像素上不小于源图时无需缩解码，源分辨率产物即满足该代理目标，
+                // 切回必须命中缓存且不经过空帧；适应区小于源图时本机视口不足以证明该规则，按实际目标长边报告。
                 await SetCurrentAsync(main, awaiter, "color-p3.jpg");
                 var smallCached = BitmapLoader.TryGetCached(srgbFile.File.StorageId.Value, ImageSizeClass.Proxy)
                     ?? BitmapLoader.TryGetCached(srgbFile.File.StorageId.Value, ImageSizeClass.Full)
                     ?? throw new InvalidOperationException("小图的源分辨率产物未留在缓存中");
-                if (Math.Max(smallCached.Width, smallCached.Height) >= BitmapLoader.ProxyTargetLongEdge)
-                    throw new InvalidOperationException($"小图素材长边未小于代理目标，无法证明源分辨率复用规则：{smallCached.Width}×{smallCached.Height} target={BitmapLoader.ProxyTargetLongEdge}");
+                var smallFitBox = BitmapLoader.ProxyFitTarget;
+                if (smallFitBox.ResolveMaxLongEdge(smallCached.SourceWidth, smallCached.SourceHeight, smallCached.Orientation) is { } smallLimit)
+                    throw new InvalidOperationException(
+                        $"小图 {smallCached.SourceWidth}×{smallCached.SourceHeight}（方向 {smallCached.Orientation}）在适应区 {smallFitBox.Width}×{smallFitBox.Height} 下仍需缩到长边 {smallLimit}，"
+                        + "无法证明源分辨率复用规则：本机主图适应区物理像素小于该源图");
                 sawNull = false;
                 sawLoading = false;
                 await UiDispatcher.InvokeAsync(() =>
@@ -151,7 +155,7 @@ internal static class iOSNativePhotoCheck
                 });
                 if (sawNull) throw new InvalidOperationException("小图保留前一张期间主图出现空帧");
                 if (sawLoading) throw new InvalidOperationException("小图保留前一张期间出现了加载提示");
-                lines.Add($"PASS STATE-01 小图缓存命中切图：{srgbFile.Name}（{smallCached.Width}×{smallCached.Height} < 目标 {BitmapLoader.ProxyTargetLongEdge}）在 SetFile 返回时已是缓存产物，全程无空帧、无加载提示");
+                lines.Add($"PASS STATE-01 小图缓存命中切图：{srgbFile.Name}（{smallCached.Width}×{smallCached.Height}，源分辨率落在适应区 {smallFitBox.Width}×{smallFitBox.Height} 内）在 SetFile 返回时已是缓存产物，全程无空帧、无加载提示");
                 // 主 VM 与展示会话回到同一文件（posted 的 SetFile 再次命中，订阅仍在，期间同样不得出现空帧）。
                 await UiDispatcher.InvokeAsync(() => main.CurrentFile = srgbFile);
                 await WaitAsync(() => main.CurrentFile == srgbFile && session.Image != null, "STATE-01 小图对齐");

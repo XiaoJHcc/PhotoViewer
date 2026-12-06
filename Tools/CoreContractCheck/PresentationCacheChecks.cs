@@ -196,7 +196,7 @@ internal static class PresentationCacheChecks
         var proxyFile = new LocalFileRef(Path.Combine(root, proxyName));
         using (var session = new PhotoLoadSession())
         {
-            session.UpdateViewport(300, 200, needsFull: false);   // 代理目标 600
+            session.UpdateViewport(300, 200, needsFull: false);   // 适应区框 300×200 → 1600×1200 源适配长边 267
             session.SetFile(proxyFile);
             var proxyShown = await WaitUntilAsync(() => session.Image != null, TimeSpan.FromSeconds(5));
             c.True("会话代理上屏", proxyShown && session.IsProxy, "5s 内未上屏代理");

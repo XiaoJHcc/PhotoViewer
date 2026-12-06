@@ -22,7 +22,7 @@
  *   vp.percentText() → string
  *   vp.navigator() → { visible, thumbWidth, thumbHeight, frame: { x, y, w, h } }
  *   vp.needsFull(proxyLongEdgePx) → boolean
- *   vp.proxyTargetLongEdge() → number             长边物理像素 × 代理 overscan，四舍五入
+ *   vp.proxyTargetLongEdge() → number             适应区物理像素框按单图显示朝向适配 × overscan，向上取整
  *   vp.snapshot() → 可序列化状态
  *   displaySize(width, height, orientation) → { width, height }   方向码 ≥5 宽高换轴
  */
@@ -384,8 +384,18 @@ export class Viewport {
     }
 
     proxyTargetLongEdge() {
-        const viewLongEdgePx = Math.max(this._viewW, this._viewH) * this._dpr;
-        return Math.round(viewLongEdgePx * this._t("image.proxy.overscan"));
+        // IMAGE-03：代理目标 = 适应区物理像素框按单图显示朝向等比适配 × overscan，不放大源图。
+        const overscan = this._t("image.proxy.overscan");
+        const fit = this._fitRectOrDefault();
+        const fitW = fit.w * this._dpr * overscan;
+        const fitH = fit.h * this._dpr * overscan;
+        if (!(fitW > 0) || !(fitH > 0)) return 0;
+        let longEdge = Math.max(fitW, fitH);
+        if (this.hasImage) {
+            const scale = Math.min(fitW / this._srcW, fitH / this._srcH, 1);
+            longEdge = Math.max(this._srcW, this._srcH) * scale;
+        }
+        return Math.ceil(longEdge);
     }
 
     snapshot() {

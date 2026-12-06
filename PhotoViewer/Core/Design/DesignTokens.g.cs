@@ -453,8 +453,8 @@ public static class DesignTokens
     public const int ImageKeyRepeatDelay = 350;
     /// <summary>image.keyRepeat.interval（ms） INPUT-05：iOS 按住按键的固定重复间隔。</summary>
     public const int ImageKeyRepeatInterval = 60;
-    /// <summary>image.proxy.overscan（ratio） IMAGE-03：代理目标长边相对视口长边物理像素的倍数；切换照片不等 Full 解码。</summary>
-    public const double ImageProxyOverscan = 1.5;
+    /// <summary>image.proxy.overscan（ratio） IMAGE-03：代理目标相对主图适应区物理像素框的倍数；配合 Fit 态物理整像素吸附实现单次降采样上屏。</summary>
+    public const double ImageProxyOverscan = 1.0;
     /// <summary>image.swipe.threshold（pt） IMAGE-02：适应态横向轻扫翻页的水平位移阈值，且需明显大于纵向位移（iOS/Android）。</summary>
     public const double ImageSwipeThreshold = 24.0;
     /// <summary>image.zoom.maxScale（pt） IMAGE-02：iOS/Android 手势缩放上限（物理倍率）；Mac 的 Metal 宿主未声明同一上限。</summary>

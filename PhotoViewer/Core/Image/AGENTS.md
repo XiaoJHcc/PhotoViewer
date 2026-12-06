@@ -10,14 +10,15 @@
 
 | 文件 | 职责 |
 |---|---|
-| [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按长边与编码产出，另提供已旋转 sRGB8 缩略子采样。 |
+| [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按 `ProxyDecodeTarget`（适应区框/长边/Full）与编码产出，旧长边签名继续兼容；另提供已旋转 sRGB8 缩略子采样。 |
 | [IPresentationEncodingPolicy.cs](IPresentationEncodingPolicy.cs) | 按尺寸档与压力协商展示编码；平台注入，Core 不判平台。 |
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
 | [IDisplayLoadSignal.cs](IDisplayLoadSignal.cs) | 上屏完成信号：代理/编码/同步缓存命中快照、订阅句柄与完成阶段。 |
 | [DecodedImage.cs](DecodedImage.cs) | 平台中立像素载体：编码、色彩、源尺寸、方向、ICC 与引用租约。 |
 | [ImageBufferPool.cs](ImageBufferPool.cs) | 分档像素池：租用/归还、空闲上限、压力拒收、定向释放与后台 GC。 |
 | [ImageSizeClass.cs](ImageSizeClass.cs) | Thumb / Proxy / Full 尺寸档，统一缓存键的一维。 |
-| [DecodeSizeHint.cs](DecodeSizeHint.cs) | Full 或 ProxyTo(maxLongEdge) 尺寸档提示。 |
+| [DecodeSizeHint.cs](DecodeSizeHint.cs) | Full、ProxyTo(maxLongEdge) 或 ProxyFit(ProxyFitBox) 尺寸档提示，统一归一为 `ProxyDecodeTarget`。 |
+| [ProxyFitBox.cs](ProxyFitBox.cs) | 代理适应区像素框与解码目标：按单图显示朝向解析长边、3:2 适屏像素估算（封顶 3300 万）。 |
 | [DecodeContext.cs](DecodeContext.cs) | AsyncLocal 解码票面：优先级与 Alongside 只升不降。 |
 | [DecodeScheduler.cs](DecodeScheduler.cs) | P0–P3 统一调度：去重/提优先级、P0 让位、沿 P0 并行独立通道、按轮次剪枝排队项。 |
 | [SkiaImageCodec.cs](SkiaImageCodec.cs) | 唯一像素原语：解码、代理缩放、方向、裁剪、保存；保留源色域与元数据。 |

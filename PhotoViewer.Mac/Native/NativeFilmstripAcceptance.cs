@@ -157,7 +157,7 @@ internal static class NativeFilmstripAcceptance
     /// STATE-01：缓存命中切图保留前一张——不插黑帧、不显示加载提示、新图与几何在 SetFile 返回时已生效，
     /// 且宿主按切图语义（代际）更新视口；移除缓存后同一路径必须回到黑屏加载。
     /// 大图用两张尺寸方向完全相同的副本（旧实现只比身份会误判成热替换），
-    /// 小图（长边小于代理目标）验证"源分辨率产物即满足任何代理目标"的复用规则也走保留前一张。
+    /// 小图（源尺寸落在适应区物理像素内）验证"源分辨率产物即满足该代理目标"的复用规则也走保留前一张。
     /// </summary>
     private static async Task VerifyStateLoadingAsync(MacMainWindow window, List<string> observations)
     {
@@ -224,14 +224,20 @@ internal static class NativeFilmstripAcceptance
             await WaitAsync(() => window.Session.Image != null, "缓存移除后重新解码出图");
             observations.Add($"PASS STATE-01 black-load: {second.Name} cleared the old photo after its display cache was removed and reloaded without early loading hint");
 
-            // 小图（长边小于代理目标）：源分辨率产物满足任何代理目标，切回必须命中缓存且不经过空帧。
+            // 小图（1200×800）：适应区在物理像素上不小于源图时无需缩解码，源分辨率产物即满足该代理目标，
+            // 切回必须命中缓存且不经过空帧。适应区目标按主图适应区算，这里先放大窗口让该前置条件成立。
+            window.Window.SetContentSize(new CGSize(1100, 780));
+            await Task.Delay(300);
             await SelectAndWaitAsync(window, smallFirst);
             await SelectAndWaitAsync(window, smallSecond);
             var smallCached = BitmapLoader.TryGetCached(smallFirst.File.StorageId.Value, ImageSizeClass.Proxy)
                 ?? BitmapLoader.TryGetCached(smallFirst.File.StorageId.Value, ImageSizeClass.Full)
                 ?? throw new InvalidOperationException("小图的源分辨率产物未留在缓存中");
-            if (Math.Max(smallCached.Width, smallCached.Height) >= BitmapLoader.ProxyTargetLongEdge)
-                throw new InvalidOperationException($"小图素材长边未小于代理目标，无法证明源分辨率复用规则：{Describe(smallCached)} target={BitmapLoader.ProxyTargetLongEdge}");
+            var smallFitBox = BitmapLoader.ProxyFitTarget;
+            if (smallFitBox.ResolveMaxLongEdge(smallCached.SourceWidth, smallCached.SourceHeight, smallCached.Orientation) is { } smallLimit)
+                throw new InvalidOperationException(
+                    $"小图 {smallCached.SourceWidth}×{smallCached.SourceHeight}（方向 {smallCached.Orientation}）在适应区 {smallFitBox.Width}×{smallFitBox.Height} 下仍需缩到长边 {smallLimit}，"
+                    + "无法证明源分辨率复用规则：主图适应区物理像素必须不小于该源图");
             sawNull = false;
             sawLoading = false;
             window.Session.Changed += OnSwitchState;
@@ -241,7 +247,7 @@ internal static class NativeFilmstripAcceptance
                 window.Main.CurrentFile = smallFirst;
                 if (window.Session.Generation != generation + 1) throw new InvalidOperationException("小图缓存命中切图未推进展示会话代际");
                 if (!ReferenceEquals(window.Session.Image, smallCached))
-                    throw new InvalidOperationException($"小图缓存命中切图未在 SetFile 返回时换上缓存产物：image={Describe(window.Session.Image)} cached={Describe(smallCached)} target={BitmapLoader.ProxyTargetLongEdge}");
+                    throw new InvalidOperationException($"小图缓存命中切图未在 SetFile 返回时换上缓存产物：image={Describe(window.Session.Image)} cached={Describe(smallCached)} fit={smallFitBox.Width}x{smallFitBox.Height}");
                 if (window.Photo.DisplayedGeneration != window.Session.Generation)
                     throw new InvalidOperationException("宿主未按切图语义认到小图缓存命中切图");
                 if (!window.Photo.IsFit) throw new InvalidOperationException("小图缓存命中切图没有保持适应态");
@@ -249,7 +255,7 @@ internal static class NativeFilmstripAcceptance
             finally { window.Session.Changed -= OnSwitchState; }
             if (sawNull) throw new InvalidOperationException("小图保留前一张期间主图出现空帧");
             if (sawLoading) throw new InvalidOperationException("小图保留前一张期间出现了加载提示");
-            observations.Add($"PASS STATE-01 small-cache-hit: {smallFirst.Name} ({smallCached.Width}×{smallCached.Height} < target {BitmapLoader.ProxyTargetLongEdge}) cut in from cache at generation {window.Session.Generation} with no null frame and no loading hint");
+            observations.Add($"PASS STATE-01 small-cache-hit: {smallFirst.Name} ({smallCached.Width}×{smallCached.Height}, source resolution inside fit area {smallFitBox.Width}×{smallFitBox.Height}) cut in from cache at generation {window.Session.Generation} with no null frame and no loading hint");
         }
         finally
         {
@@ -261,7 +267,7 @@ internal static class NativeFilmstripAcceptance
         }
     }
 
-    /// <summary>创建本套件自有的 STATE-01 素材：大图两份同分辨率副本 + 两张小于代理目标的小图副本（作者素材只读）。</summary>
+    /// <summary>创建本套件自有的 STATE-01 素材：大图两份同分辨率副本 + 两张源尺寸可落在适应区内的小图副本（作者素材只读）。</summary>
     private static string PrepareStateLoadingFixtures()
     {
         string root = System.IO.Path.GetFullPath("artifacts/acceptance/native-p2-acceptance/state-loading-fixtures");

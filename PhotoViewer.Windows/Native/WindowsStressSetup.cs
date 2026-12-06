@@ -34,7 +34,8 @@ internal sealed partial class WindowsMainWindow
             "压测物理视口");
         if (args.Contains("--pv-stress-full"))
         {
-            _session.UpdateViewport((int)_photo.PhysicalViewport.Width, (int)_photo.PhysicalViewport.Height, true);
+            var fitViewport = _photo.PhysicalFitViewport;
+            _session.UpdateViewport(fitViewport.Width, fitViewport.Height, true);
         }
         _stressHeartbeatAt = System.Diagnostics.Stopwatch.GetTimestamp();
         _stressHeartbeat = DispatcherQueue.CreateTimer();

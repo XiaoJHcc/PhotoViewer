@@ -214,6 +214,36 @@ public static partial class FastHeifDecoder
         return DecodeContainer(container, maxLongEdge, encoding, rgba8ColorSpace, cancellationToken, out fallbackReason);
     }
 
+    /// <summary>按代理解码目标（支持适应区物理框与容器显示朝向）解码 HEIF 主图。</summary>
+    public static DecodedImage? TryDecode(
+        byte[] file,
+        ProxyDecodeTarget target,
+        PixelEncoding encoding,
+        CancellationToken cancellationToken,
+        out string? fallbackReason,
+        ImageColorSpace rgba8ColorSpace = ImageColorSpace.Srgb)
+    {
+        fallbackReason = null;
+        if (encoding is not (PixelEncoding.RgbaF16 or PixelEncoding.Bgra32 or PixelEncoding.Rgba8))
+        {
+            fallbackReason = "快速 HEIF 解码不支持目标编码 " + encoding;
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!EnsureInitialized()) return null;
+
+        var container = HeifContainer.TryParse(file, out var parseReason);
+        if (container is null)
+        {
+            fallbackReason = parseReason ?? "HEIF 容器不受支持";
+            return null;
+        }
+
+        int? maxLongEdge = target.ResolveMaxLongEdge(container.Width, container.Height, container.ExifOrientation);
+        return DecodeContainer(container, maxLongEdge, encoding, rgba8ColorSpace, cancellationToken, out fallbackReason);
+    }
+
     /// <summary>
     /// 用容器自带的 <c>thmb</c> 缩略图项代替主图解码:输出尺寸与主图路径完全一致
     /// (<see cref="TargetSize"/> 仍按主图画布折算),只是像素取自相机渲染的小图。

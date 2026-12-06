@@ -362,6 +362,15 @@ internal static class iOSNativeGestureCheck
                 if (Math.Abs(halfTarget.V - .58) > .01)
                     lines.Add($"NOTE 半倍率切图：50% 时照片纵向小于适应区、该轴不可平移，请求中心 0.58 钳到 {halfTarget.V:0.###}；" +
                         "断言改为保持切图前真实可达中心");
+                // 切图前记下 50% 是否超出 1.0× 适应区代理覆盖：超出时按 IMAGE-03 直接落 Full，否则落代理。
+                var halfExpectFull = await UiDispatcher.InvokeAsync(() =>
+                {
+                    int srcW = Math.Max(1, session.Image?.SourceWidth ?? 1);
+                    int srcH = Math.Max(1, session.Image?.SourceHeight ?? 1);
+                    int orient = session.Image?.Orientation ?? 1;
+                    int? proxyLong = BitmapLoader.ProxyFitTarget.ResolveMaxLongEdge(srcW, srcH, orient);
+                    return proxyLong.HasValue && 0.5 > (double)proxyLong.Value / Math.Max(srcW, srcH);
+                });
                 await SelectFileAsync(main, session, secondLarge, "切到第三张大色卡");
                 await SettleAsync(root);
                 var half = await UiDispatcher.InvokeAsync(() => (Scale: root.Photo.PhysicalScale, Proxy: session.IsProxy,
@@ -370,16 +379,19 @@ internal static class iOSNativeGestureCheck
                 if (Math.Abs(half.Center.U - halfTarget.U) > .01 || Math.Abs(half.Center.V - halfTarget.V) > .01)
                     throw new InvalidOperationException(
                         $"半倍率切图未保持归一化中心：({halfTarget.U:0.####},{halfTarget.V:0.####}) → ({half.Center.U:0.####},{half.Center.V:0.####})");
-                if (!half.Proxy) throw new InvalidOperationException($"半倍率切图应落代理档，实际已是非代理（{session.Image?.Width}×{session.Image?.Height}）");
+                if (halfExpectFull && half.Proxy)
+                    throw new InvalidOperationException($"半倍率切图超出代理覆盖却仍停留在代理档（{session.Image?.Width}×{session.Image?.Height}）");
+                if (!halfExpectFull && !half.Proxy)
+                    throw new InvalidOperationException($"半倍率切图在代理覆盖内却误升 Full（{session.Image?.Width}×{session.Image?.Height}）");
                 await UiDispatcher.InvokeAsync(() => root.Photo.ZoomToPhysical(1));
                 await WaitAsync(() => !session.IsProxy && Math.Abs(root.Photo.PhysicalScale - 1) < .02, "切图后放大触发 Full");
                 await SettleAsync(root);
                 var upgraded = await UiDispatcher.InvokeAsync(() => root.Photo.Viewport.CenterUV);
                 if (Math.Abs(upgraded.U - half.Center.U) > .01 || Math.Abs(upgraded.V - half.Center.V) > .01)
                     throw new InvalidOperationException(
-                        $"代理→Full 热替换移动了视口中心：({half.Center.U:0.####},{half.Center.V:0.####}) → ({upgraded.U:0.####},{upgraded.V:0.####})");
+                        $"切图后放大至 100% 移动了视口中心：({half.Center.U:0.####},{half.Center.V:0.####}) → ({upgraded.U:0.####},{upgraded.V:0.####})");
                 await AssertScrollInvariantsAsync(root, "切图后升 Full");
-                lines.Add($"PASS 半倍率切图：代理档落地并保持中心 ({upgraded.U:0.###},{upgraded.V:0.###})，升 Full 不移动视口");
+                lines.Add($"PASS 半倍率切图：按 IMAGE-03 {(half.Proxy ? "代理档" : "Full 档")}落地并保持中心 ({upgraded.U:0.###},{upgraded.V:0.###})，100% 不移动视口");
 
                 // 七之四、对焦跟随切图（真实 Sony EXIF 0x2027）：视口中心在 1600% 下对准对焦点后切图，
                 //       新照片必须保持倍率并居中到它自己的对焦点（跟随对焦语义）。

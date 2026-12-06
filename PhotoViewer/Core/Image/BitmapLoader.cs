@@ -125,17 +125,26 @@ public static class BitmapLoader
         => (_encodingPolicy ?? throw new InvalidOperationException("展示编码策略未注入")).Select(sizeClass, MemoryGovernor.CurrentLevel);
 
     /// <summary>
-    /// 已有产物是否足以满足本次请求：长边不小于需求且编码保真度不低于需求（F16 可覆盖 8 位请求，反之不可）。
+    /// 已有产物是否足以满足本次代理请求：按本次目标的显示朝向解析所需长边（允许 ±1px 平台取整容差），
+    /// 或产物已达源分辨率（解码器不放大）；且编码保真度不低于需求。
     /// </summary>
     /// <param name="candidate">缓存中的产物。</param>
-    /// <param name="requiredLongEdge">本次请求的长边上限（0 表示全分辨率请求）。</param>
+    /// <param name="hint">本次请求的尺寸档提示（含适应区框或长边上限）。</param>
     /// <param name="requiredEncoding">本次请求的编码。</param>
-    private static bool Reusable(DecodedImage candidate, int requiredLongEdge, PixelEncoding requiredEncoding)
-        => (requiredLongEdge <= 0
-                || Math.Max(candidate.Width, candidate.Height) >= requiredLongEdge
-                // 解码器不放大：已是源分辨率的产物即满足任何代理目标，否则小图每次切图都要重解。
-                || IsSourceResolution(candidate))
-            && FidelityAtLeast(candidate.Encoding, requiredEncoding);
+    private static bool Reusable(DecodedImage candidate, DecodeSizeHint hint, PixelEncoding requiredEncoding)
+    {
+        if (hint.Class != ImageSizeClass.Proxy)
+            return FidelityAtLeast(candidate.Encoding, requiredEncoding);
+
+        var expected = hint.ToDecodeTarget()
+            .ResolveMaxLongEdge(candidate.SourceWidth, candidate.SourceHeight, candidate.Orientation);
+        bool sourceResolution = IsSourceResolution(candidate);
+        // 平台缩放在长边/短边上可能只差 1px，不能因取整反复重解。
+        bool sizeOk = expected is not { } edge
+            ? sourceResolution
+            : sourceResolution || Math.Max(candidate.Width, candidate.Height) >= edge - 1;
+        return sizeOk && FidelityAtLeast(candidate.Encoding, requiredEncoding);
+    }
 
     /// <summary>产物是否实际已达源分辨率：源尺寸已知且图像长短边分别不小于源长短边（两维都验）。</summary>
     private static bool IsSourceResolution(DecodedImage image)
@@ -270,20 +279,25 @@ public static class BitmapLoader
     /// 不刷新 <see cref="BitmapCacheItem.LastAccessTime"/>、不获取租约，供预取跳过判断使用。
     /// </summary>
     /// <param name="filePath">存储身份（<c>StorageId.Value</c>）。</param>
-    /// <param name="requiredLongEdge">本次请求的长边上限。</param>
+    /// <param name="hint">本次代理请求的尺寸档提示（适应区框或长边上限）。</param>
     /// <param name="requiredEncoding">本次请求的编码；null 表示按当下压力协商的代理编码。</param>
     /// <returns>任一档已有长边足够且保真度不低于需求的产物时为 true。</returns>
-    public static bool HasReusableProxy(string filePath, int requiredLongEdge, PixelEncoding? requiredEncoding = null)
+    public static bool HasReusableProxy(string filePath, DecodeSizeHint hint, PixelEncoding? requiredEncoding = null)
     {
-        if (requiredLongEdge <= 0) return false;
+        if (hint.ToDecodeTarget().IsFull) return false;
         var encoding = requiredEncoding
             ?? (_encodingPolicy == null ? FullRequestEncoding() : PresentationEncoding(ImageSizeClass.Proxy));
         if (_cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), out var proxyItem)
-            && Reusable(proxyItem.Image, requiredLongEdge, encoding))
+            && Reusable(proxyItem.Image, hint, encoding))
             return true;
         return _cache.TryGetValue(new BitmapCacheKey(filePath, ImageSizeClass.Full), out var fullItem)
-            && Reusable(fullItem.Image, requiredLongEdge, encoding);
+            && Reusable(fullItem.Image, hint, encoding);
     }
+
+    /// <summary>旧长边口径的无副作用复用查询；转发为 <see cref="DecodeSizeHint.ProxyTo"/>。</summary>
+    public static bool HasReusableProxy(string filePath, int requiredLongEdge, PixelEncoding? requiredEncoding = null)
+        => requiredLongEdge > 0
+            && HasReusableProxy(filePath, DecodeSizeHint.ProxyTo(requiredLongEdge), requiredEncoding);
 
     /// <summary>
     /// 仅查缓存(不触发解码);命中更新 LRU 访问时间。
@@ -311,11 +325,11 @@ public static class BitmapLoader
         var filePath = file.StorageId.Value;
         var fullKey = new BitmapCacheKey(filePath, ImageSizeClass.Full);
         DecodedImage? image;
-        if (hint.Class == ImageSizeClass.Proxy && hint.MaxLongEdge > 0)
+        if (hint.Class == ImageSizeClass.Proxy && !hint.ToDecodeTarget().IsFull)
         {
             var encoding = PresentationEncoding(ImageSizeClass.Proxy);
-            image = TryAcquireReusable(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), hint.MaxLongEdge, encoding)
-                ?? TryAcquireReusable(fullKey, hint.MaxLongEdge, encoding);
+            image = TryAcquireReusable(new BitmapCacheKey(filePath, ImageSizeClass.Proxy), hint, encoding)
+                ?? TryAcquireReusable(fullKey, hint, encoding);
         }
         else if (_cache.TryGetValue(fullKey, out var fullItem) && fullItem.Image.TryAcquire())
         {
@@ -341,10 +355,10 @@ public static class BitmapLoader
         }
     }
 
-    /// <summary>缓存条目满足长边与保真度需求时携租约取出并刷新访问时间，否则返回 null。</summary>
-    private static DecodedImage? TryAcquireReusable(BitmapCacheKey key, int requiredLongEdge, PixelEncoding requiredEncoding)
+    /// <summary>缓存条目满足本次代理目标与保真度需求时携租约取出并刷新访问时间，否则返回 null。</summary>
+    private static DecodedImage? TryAcquireReusable(BitmapCacheKey key, DecodeSizeHint hint, PixelEncoding requiredEncoding)
     {
-        if (!_cache.TryGetValue(key, out var item) || !Reusable(item.Image, requiredLongEdge, requiredEncoding) || !item.Image.TryAcquire())
+        if (!_cache.TryGetValue(key, out var item) || !Reusable(item.Image, hint, requiredEncoding) || !item.Image.TryAcquire())
             return null;
         item.UpdateAccessTime();
         return item.Image;
@@ -590,16 +604,27 @@ public static class BitmapLoader
         return total / count;
     }
 
-    private static int _proxyTargetLongEdge;
+    // 代理适应区框打包成单个 long（宽在高 32 位、高在低 32 位），读取与发布都是原子操作。
+    private static long _proxyFitTargetPacked;
 
-    /// <summary>当前渲染表面的代理目标长边(物理像素 × overscan;由展示会话下发,0 = 未知)。</summary>
-    public static int ProxyTargetLongEdge
+    /// <summary>
+    /// 当前渲染表面的代理适应区像素框（主图适应区物理像素，由展示会话下发；宽高任一不为正按未知处理）。
+    /// 写入是原子发布：读侧要么看到旧框、要么看到完整新框，不会读到宽高来自两次上报的撕裂值；
+    /// 首次从无（打包值 0）变为有效框时触发 <see cref="ProxyTargetReady"/>。
+    /// </summary>
+    public static ProxyFitBox ProxyFitTarget
     {
-        get => Volatile.Read(ref _proxyTargetLongEdge);
+        get
+        {
+            long packed = Volatile.Read(ref _proxyFitTargetPacked);
+            return new ProxyFitBox((int)(packed >> 32), (int)(uint)packed);
+        }
         set
         {
-            int previous = Interlocked.Exchange(ref _proxyTargetLongEdge, value);
-            if (previous <= 0 && value > 0)
+            long packed = ((long)value.Width << 32) | (uint)value.Height;
+            long previous = Interlocked.Exchange(ref _proxyFitTargetPacked, packed);
+            var previousBox = new ProxyFitBox((int)(previous >> 32), (int)(uint)previous);
+            if (!previousBox.IsValid && value.IsValid)
             {
                 try { ProxyTargetReady?.Invoke(); }
                 catch (Exception ex) { Console.WriteLine($"[BitmapLoader] ProxyTargetReady subscriber failed: {ex.Message}"); }
@@ -607,8 +632,16 @@ public static class BitmapLoader
         }
     }
 
+    /// <summary>当前代理目标长边（适应区框的长边；兼容旧单值口径，0 = 未知）。</summary>
+    public static int ProxyTargetLongEdge
+    {
+        get => ProxyFitTarget.LongEdge;
+        // 旧口径只上报单值：按正方形适应区发布，长边语义与旧实现一致。
+        set => ProxyFitTarget = value > 0 ? new ProxyFitBox(value, value) : ProxyFitBox.Empty;
+    }
+
     /// <summary>
-    /// 代理目标首次可用事件（从 ≤0 变为 &gt;0），供预取在视口就绪后补排一轮；
+    /// 代理适应区框首次可用事件（从无效变为有效），供预取在视口就绪后补排一轮；
     /// 回调在写入线程（展示会话的 UI 线程）触发，订阅方自行封送。
     /// </summary>
     public static event Action? ProxyTargetReady;
@@ -765,7 +798,7 @@ public static class BitmapLoader
     /// <param name="ct">取消令牌。</param>
     public static async Task<DecodedImage?> GetBitmapAsync(IFileRef file, DecodeSizeHint hint, DecodePriority priority, CancellationToken ct)
     {
-        if (hint.Class != ImageSizeClass.Proxy || hint.MaxLongEdge <= 0)
+        if (hint.ToDecodeTarget().IsFull)
             return await GetBitmapAsync(file, priority, ct);
 
         var filePath = file.StorageId.Value;
@@ -773,12 +806,12 @@ public static class BitmapLoader
 
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            // 本次请求的编码按当下压力协商；缓存复用要求长边足够且编码保真度不低于需求
+            // 本次请求的编码按当下压力协商；缓存复用要求按显示朝向解析出的长边足够且编码保真度不低于需求
             var encoding = PresentationEncoding(ImageSizeClass.Proxy);
 
-            // 代理命中规则:已有代理长边 ≥ 需求且编码保真度不低于需求即复用(更大代理向下兼容,显示侧 GPU 缩放)
+            // 代理命中规则:已有代理长边 ≥ 目标（±1px 平台取整容差）且编码保真度不低于需求即复用(更大代理向下兼容,显示侧 GPU 缩放)
             if (_cache.TryGetValue(key, out var cachedItem)
-                && Reusable(cachedItem.Image, hint.MaxLongEdge, encoding)
+                && Reusable(cachedItem.Image, hint, encoding)
                 && cachedItem.Image.TryAcquire())
             {
                 cachedItem.UpdateAccessTime();
@@ -790,7 +823,7 @@ public static class BitmapLoader
             // (Mac F16 Full 满足 F16 代理请求;iPad 8 位 Full 不满足 F16 代理请求,不得降保真度)。
             var fullKey = new BitmapCacheKey(filePath, ImageSizeClass.Full);
             if (_cache.TryGetValue(fullKey, out var fullItem)
-                && Reusable(fullItem.Image, hint.MaxLongEdge, encoding)
+                && Reusable(fullItem.Image, hint, encoding)
                 && fullItem.Image.TryAcquire())
             {
                 fullItem.UpdateAccessTime();
@@ -798,8 +831,11 @@ public static class BitmapLoader
                 return fullItem.Image;
             }
 
-            var flightKey = filePath + "#proxy" + hint.MaxLongEdge;
-            var decode = _inFlight.GetOrAdd(flightKey, _ => StartProxyDecode(file, filePath, hint.MaxLongEdge, encoding, ct, priority));
+            // 在途键区分适应区框与旧长边口径：不同框的请求不得互相合并。
+            var flightKey = hint.FitBox.IsValid
+                ? $"{filePath}#fit{hint.FitBox.Width}x{hint.FitBox.Height}"
+                : $"{filePath}#proxy{hint.MaxLongEdge}";
+            var decode = _inFlight.GetOrAdd(flightKey, _ => StartProxyDecode(file, filePath, hint, encoding, ct, priority));
             // 合并到在途解码的请求提升票面:翻到"预取已经在解的那一张"时,这条解码就地按 P0 排队,
             // 不会因发起它的是后台预取而继续被后台通道的让位规则挡住。
             decode.Ticket.Promote(priority, DecodeContext.Alongside);
@@ -818,8 +854,8 @@ public static class BitmapLoader
                     return await GetBitmapAsync(file, priority, ct);
                 return null;
             }
-            // 与已有在途任务合并时该任务的编码可能低于本次需求（压力刚抬高），重走协商
-            if (FidelityAtLeast(img.Encoding, PresentationEncoding(ImageSizeClass.Proxy)) && img.TryAcquire()) return img;
+            // 与已有在途任务合并时该任务的编码或长边可能低于本次需求（压力刚抬高/取整偏差）：按完整复用规则复核
+            if (Reusable(img, hint, PresentationEncoding(ImageSizeClass.Proxy)) && img.TryAcquire()) return img;
         }
         return null;
     }
@@ -836,14 +872,14 @@ public static class BitmapLoader
 
     /// <summary>登记一条在途代理解码:先建票面再包任务,保证合并进来的请求拿到的就是这条解码的票面。</summary>
     private static InFlightDecode StartProxyDecode(
-        IFileRef file, string filePath, int targetLongEdge, PixelEncoding encoding, CancellationToken ct, DecodePriority priority)
+        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding, CancellationToken ct, DecodePriority priority)
     {
         var ticket = DecodeContext.CreateTicket(priority);
         return new InFlightDecode
         {
             Ticket = ticket,
             Task = new Lazy<Task<DecodedImage?>>(
-                () => LoadProxyAndCacheAsync(file, filePath, targetLongEdge, encoding, ticket, ct),
+                () => LoadProxyAndCacheAsync(file, filePath, hint, encoding, ticket, ct),
                 LazyThreadSafetyMode.ExecutionAndPublication),
         };
     }
@@ -863,16 +899,26 @@ public static class BitmapLoader
     }
 
     /// <summary>
-    /// 代理解码路径:准入(按代理估值)→ 平台差异化缩解码 → EXIF 旋转(平台未预旋转时)→ 入 Proxy 档缓存。
-    /// 解码产物长边 ≤ targetLongEdge;源已更小时按源尺寸(不放大)。
+    /// 代理解码路径:准入(按适应区目标估值)→ 平台差异化缩解码 → EXIF 旋转(平台未预旋转时)→ 入 Proxy 档缓存。
+    /// 解码产物按 <see cref="ProxyDecodeTarget"/> 适配源图显示朝向且不放大源图。
     /// </summary>
-    private static async Task<DecodedImage?> LoadProxyAndCacheAsync(IFileRef file, string filePath, int targetLongEdge, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
+    private static async Task<DecodedImage?> LoadProxyAndCacheAsync(
+        IFileRef file, string filePath, DecodeSizeHint hint, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
     {
         var totalSw = System.Diagnostics.Stopwatch.StartNew();
 
-        // 按 3:2 常规画幅与本次协商编码估算（解码完成后 permit.SetActual 精确校正）：
-        // 正方形上界会高估约 1.5×，而编码必须取本次目标档的实际字节数。
-        long estimate = (long)targetLongEdge * Math.Max(1, targetLongEdge * 2 / 3) * DecodedImage.BytesPerPixel(encoding);
+        // 适应区目标按框内 3:2 常规画幅取两种朝向较大者估算；旧长边口径沿用 3:2 横图公式。
+        // 解码完成后 permit.SetActual 精确校正，编码必须取本次目标档的实际字节数。
+        long estimate;
+        if (hint.FitBox.IsValid)
+        {
+            estimate = hint.FitBox.Estimate3By2Pixels() * DecodedImage.BytesPerPixel(encoding);
+        }
+        else
+        {
+            int targetLongEdge = hint.MaxLongEdge;
+            estimate = (long)targetLongEdge * Math.Max(1, targetLongEdge * 2 / 3) * DecodedImage.BytesPerPixel(encoding);
+        }
         if (!MemoryGovernor.TryAcquire(estimate, ticket.Priority, out var permit))
             return null;
 
@@ -885,7 +931,7 @@ public static class BitmapLoader
                     return null;
 
                 var decodeSw = System.Diagnostics.Stopwatch.StartNew();
-                var image = await Task.Run(() => LoadProxyWithExifRotationAsync(file, targetLongEdge, encoding, ticket, ct), ct).ConfigureAwait(false);
+                var image = await Task.Run(() => LoadProxyWithExifRotationAsync(file, hint, encoding, ticket, ct), ct).ConfigureAwait(false);
                 decodeSw.Stop();
                 if (image == null) return null;
 
@@ -928,25 +974,30 @@ public static class BitmapLoader
     /// 代理缩解码(平台差异化口径):JPEG/PNG → Skia codec 子采样+Mitchell;HEIF/RAW → 平台解码器
     /// (Apple 编解码器级子采样;Windows libheif 全解码+Mitchell;Android InSampleSize)。平台未预旋转的再应用 EXIF 旋转。
     /// </summary>
-    private static async Task<DecodedImage?> LoadProxyWithExifRotationAsync(IFileRef file, int targetLongEdge, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
+    private static async Task<DecodedImage?> LoadProxyWithExifRotationAsync(
+        IFileRef file, DecodeSizeHint hint, PixelEncoding encoding, DecodeTicket ticket, CancellationToken ct)
     {
+        var target = hint.ToDecodeTarget();
         if (_presentationDecoder != null)
         {
             // 把本请求的优先级带进平台解码器的排队(Windows HEIF 快速路径据此让 P0 越过后台预取)。
             using var _ = DecodeContext.Enter(ticket);
-            return await _presentationDecoder.DecodeAsync(file, targetLongEdge, encoding, ct).ConfigureAwait(false);
+            return await _presentationDecoder.DecodeAsync(file, target, encoding, ct).ConfigureAwait(false);
         }
         DecodedImage? proxy = null;
         bool preRotated;
+        // 适应区目标要按显示朝向解析长边，先读方向；旧长边口径对 90° 旋转对称，不需要提前读。
+        int orientation = target.HasFitBox ? await GetExifOrientationAsync(file).ConfigureAwait(false) : 1;
 
         if (HeifLoader.IsHeifFile(file))
         {
-            proxy = await HeifLoader.DecodeAsync(file, targetLongEdge).ConfigureAwait(false);
+            // 未注入解码器时 HEIF/RAW 门面只接受长边上限：适应区取框长边作为不放大上界。
+            proxy = await HeifLoader.DecodeAsync(file, target.FallbackMaxLongEdge).ConfigureAwait(false);
             preRotated = HeifLoader.OutputPreRotated;
         }
         else if (RawLoader.IsRawFile(file))
         {
-            proxy = await RawLoader.DecodeAsync(file, targetLongEdge).ConfigureAwait(false);
+            proxy = await RawLoader.DecodeAsync(file, target.FallbackMaxLongEdge).ConfigureAwait(false);
             preRotated = RawLoader.OutputPreRotated;
         }
         else
@@ -954,7 +1005,7 @@ public static class BitmapLoader
             ct.ThrowIfCancellationRequested();
             await using var stream = await file.OpenReadAsync().ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            proxy = SkiaImageCodec.DecodeToLongEdge(stream, targetLongEdge);
+            proxy = SkiaImageCodec.DecodeToTarget(stream, target, orientation);
             preRotated = false;
         }
 
@@ -966,7 +1017,7 @@ public static class BitmapLoader
 
         if (preRotated) return proxy;
 
-        var orientation = await GetExifOrientationAsync(file).ConfigureAwait(false);
+        if (orientation == 1) orientation = await GetExifOrientationAsync(file).ConfigureAwait(false);
         if (orientation != 3 && orientation != 6 && orientation != 8)
             return proxy;
 

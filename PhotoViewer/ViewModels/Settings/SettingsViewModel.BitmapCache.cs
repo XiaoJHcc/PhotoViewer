@@ -203,7 +203,7 @@ public partial class SettingsViewModel
     }
 
     /// <summary>
-    /// 重新读取设备能力（系统内存读数、平台预算、视口代理长边、两档 Normal 压力每像素字节数），
+    /// 重新读取设备能力（系统内存读数、平台预算、视口适应区框、两档 Normal 压力每像素字节数），
     /// 按当前工作副本的用户上限（自动平台按设备最大安全容量）重算两档张数，刷新两行文本与级别。
     /// 构造、周期探测与用户上限变化后调用；只发属性通知，不触发展示结构变更。
     /// </summary>
@@ -217,12 +217,20 @@ public partial class SettingsViewModel
             ? BitmapCacheMaxMemory * 1024L * 1024L
             : _deviceSafeCapacityBytes;
 
-        _deviceCacheEstimate = DeviceCacheCapability.Compute(
-            MemoryGovernor.GetSystemMemoryInfo(),
-            capacityBytes,
-            BitmapLoader.ProxyTargetLongEdge,
-            BitmapLoader.ProxyBytesPerPixel,
-            BitmapLoader.NormalFullBytesPerPixel);
+        var fitBox = BitmapLoader.ProxyFitTarget;
+        _deviceCacheEstimate = fitBox.IsValid
+            ? DeviceCacheCapability.Compute(
+                MemoryGovernor.GetSystemMemoryInfo(),
+                capacityBytes,
+                fitBox,
+                BitmapLoader.ProxyBytesPerPixel,
+                BitmapLoader.NormalFullBytesPerPixel)
+            : DeviceCacheCapability.Compute(
+                MemoryGovernor.GetSystemMemoryInfo(),
+                capacityBytes,
+                BitmapLoader.ProxyTargetLongEdge,
+                BitmapLoader.ProxyBytesPerPixel,
+                BitmapLoader.NormalFullBytesPerPixel);
 
         RefreshCacheLimitWarning();
         this.RaisePropertyChanged(nameof(BitmapCacheCountInfo));

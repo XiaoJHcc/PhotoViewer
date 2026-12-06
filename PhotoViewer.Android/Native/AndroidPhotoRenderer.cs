@@ -588,20 +588,23 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                     GLES20.GlUseProgram(_program);
                     if (_linearizeHandle < 0) _linearizeHandle = GLES20.GlGetUniformLocation(_program, "uLinearize");
                     GLES20.GlUniform1i(_linearizeHandle, FramebufferEncoding == GlSrgb && !_bypassOutputTransfer ? 1 : 0);
-                    bool pixelExact = Math.Abs(viewport.PhysicalScale - 1) < 1e-9;
-                    GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMagFilter,
-                        pixelExact ? GLES20.GlNearest : GLES20.GlLinear);
-                    GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMinFilter,
-                        pixelExact ? GLES20.GlNearest : GLES20.GlLinearMipmapLinear);
                     double scale = Math.Max(1e-9, viewport.Scale) * density;
                     double drawWidth = viewport.ImageWidth * scale;
                     double drawHeight = viewport.ImageHeight * scale;
                     double centerX = _width / 2.0 + viewport.PanX * density;
                     double centerY = _height / 2.0 + viewport.PanY * density;
-                    double left = centerX - drawWidth / 2;
-                    double top = centerY - drawHeight / 2;
+                    // 适应态代理尺寸与绘制尺寸一致时吸附到物理整像素，采样点正好落在纹素中心；离开适应态保持浮点连续变换。
+                    var (left, top, drawW, drawH, snapped) = PhotoViewer.Shared.PhotoRenderSnap.ComputeDrawRectPixels(
+                        _width, _height, drawWidth, drawHeight, centerX, centerY, viewport.IsFit,
+                        _current?.Width ?? 0, _current?.Height ?? 0, viewport.Orientation);
+                    // 命中整像素吸附时切最近邻，确保代理原样上屏；其余情况仍走线性/三线性。
+                    bool pixelExact = Math.Abs(viewport.PhysicalScale - 1) < 1e-9 || snapped;
+                    GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMagFilter,
+                        pixelExact ? GLES20.GlNearest : GLES20.GlLinear);
+                    GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMinFilter,
+                        pixelExact ? GLES20.GlNearest : GLES20.GlLinearMipmapLinear);
                     DrawQuad(viewport.Orientation, (float)(left / _width * 2 - 1), (float)(1 - top / _height * 2),
-                        (float)(drawWidth / _width * 2), (float)(drawHeight / _height * 2));
+                        (float)(drawW / _width * 2), (float)(drawH / _height * 2));
                 }
                 long swapStart = AndroidFrameStats.Mark();
                 AndroidFrameStats.Span(FrameStatsKind.Commands, commandsStart, swapStart);

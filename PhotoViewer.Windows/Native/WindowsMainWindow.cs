@@ -451,16 +451,16 @@ internal sealed partial class WindowsMainWindow : Window
     internal WindowsControlBar ControlBar => _controlBar;
 
     /// <summary>
-    /// 压测汇总附加指标(写进 stress-flip.jsonl 的 done 行):物理视口、代理目标口径与纹理上传耗时统计。
-    /// 视口 = 主图区的物理像素,代理目标按画质红线为视口长边 × 2。
+    /// 压测汇总附加指标(写进 stress-flip.jsonl 的 done 行):物理视口、代理适应区与纹理上传耗时统计。
+    /// 视口 = 主图区的物理像素,代理目标 = 主图适应区物理像素框(见 <see cref="BitmapLoader.ProxyFitTarget"/>)。
     /// </summary>
     internal string BuildStressSummary()
     {
         var viewport = _photo.PhysicalViewport;
-        var longEdge = (int)Math.Max(viewport.Width, viewport.Height);
+        var proxy = BitmapLoader.ProxyFitTarget;
         var memory = _photo.TextureMemoryForChecks;
         return $"viewport={viewport.Width:0}x{viewport.Height:0} "
-            + $"proxyTarget={Math.Max(1, (int)Math.Ceiling(longEdge * DesignTokens.ImageProxyOverscan))} "
+            + $"proxyTarget={proxy.Width}x{proxy.Height} "
             + $"gpuEstimateMB={memory.Total >> 20} stagingMB={memory.Staging >> 20} "
             + $"idleMB={ImageBufferPool.IdleBytes >> 20} budgetMB={PhotoViewer.Core.Memory.MemoryGovernor.BudgetBytes >> 20} "
             + $"uiHeartbeatMaxMs={_stressHeartbeatMaxMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} "
@@ -2584,10 +2584,10 @@ internal sealed partial class WindowsMainWindow : Window
         }
     }
 
-    /// <summary>视口物理像素或 LOD 需求变化:驱动代理/全分辨率决策。</summary>
+    /// <summary>视口或主图适应区的物理像素、LOD 需求变化:驱动代理/全分辨率决策。</summary>
     private void OnViewportChanged()
     {
-        var viewport = _photo.PhysicalViewport;
+        var viewport = _photo.PhysicalFitViewport;
         // 分析栏可见时细节预览要 100% 源 → 一并驱动 Full 解码(根 AGENTS 5.1 同口径)
         _session.UpdateViewport(viewport.Width, viewport.Height, _stressFull || _photo.NeedsFull || _main.IsAnalysisViewVisible);
     }

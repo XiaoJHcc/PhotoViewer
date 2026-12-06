@@ -1370,14 +1370,20 @@ internal static partial class AndroidNativeChecks
         property.SetValue(target, value);
     }
 
-    /// <summary>只在全分辨率解码（代理长边为 null）时失败的解码器替身。</summary>
+    /// <summary>只在全分辨率解码（解码目标为 Full）时失败的解码器替身。</summary>
     private sealed class FullFailingDecoder(IPresentationImageDecoder inner) : IPresentationImageDecoder
     {
-        /// <summary>代理转发；目标文件的全分辨率解码直接失败。</summary>
+        /// <summary>旧长边口径代理转发；目标文件的全分辨率解码直接失败。</summary>
         public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
             => maxLongEdge == null && file.Name.Contains("fault-full-fail", StringComparison.Ordinal)
                 ? Task.FromException<DecodedImage?>(new InvalidOperationException("injected full decode failure"))
                 : inner.DecodeAsync(file, maxLongEdge, encoding, cancellationToken);
+
+        /// <summary>代理转发；目标文件的全分辨率解码直接失败。</summary>
+        public Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
+            => target.IsFull && file.Name.Contains("fault-full-fail", StringComparison.Ordinal)
+                ? Task.FromException<DecodedImage?>(new InvalidOperationException("injected full decode failure"))
+                : inner.DecodeAsync(file, target, encoding, cancellationToken);
 
         /// <summary>缩略图直接转发。</summary>
         public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)

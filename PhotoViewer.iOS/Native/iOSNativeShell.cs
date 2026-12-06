@@ -361,8 +361,13 @@ public static class iOSNativeShell
         {
             StressFlipDriver.TextureBytesProvider = static () => _rootViewController?.Photo.TextureBytes ?? 0;
             StressFlipDriver.TextureHitCountProvider = static () => _rootViewController?.Photo.TextureHitCount ?? 0;
-            StressFlipDriver.ExtraSummary = static () => FormattableString.Invariant(
-                $"viewport={_rootViewController?.Photo.Bounds.Width}x{_rootViewController?.Photo.Bounds.Height} backing={_rootViewController?.Photo.TraitCollection.DisplayScale} proxyTarget={BitmapLoader.ProxyTargetLongEdge}");
+            StressFlipDriver.ExtraSummary = static () =>
+            {
+                var fit = BitmapLoader.ProxyFitTarget;
+                var photo = _rootViewController?.Photo;
+                return FormattableString.Invariant(
+                    $"viewport={photo?.Bounds.Width}x{photo?.Bounds.Height} backing={photo?.TraitCollection.DisplayScale} proxyFit={fit.Width}x{fit.Height}");
+            };
             UIApplication.SharedApplication.IdleTimerDisabled = true;
         }
 

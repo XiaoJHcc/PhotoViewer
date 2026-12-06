@@ -29,12 +29,12 @@
 
 复用与替换判据：
 
-- `Reusable(candidate, requiredLongEdge, requiredEncoding)`：长边足够，或产物已达源分辨率（解码器不放大），且编码保真度不低于需求。
+- `Reusable(candidate, hint, requiredEncoding)`：按目标（适应区框或旧长边上限）与候选的源尺寸、方向解析所需长边；长边足够（允许 ±1px 平台取整容差），或产物已达源分辨率（解码器不放大），且编码保真度不低于需求。
 - `IsSourceResolution` 同时比较长短边，两维都不小于源尺寸才算；单维不足仍按代理重解。
 - `PresentationFidelity`：`RgbaF16` 为 2，`Rgba8` 为 1；其他编码调用即抛出，调用方不得自行猜通道布局的保真度。
 - 代理档并发入库用 `Supersedes`：新产物长边更大，或长边相同而保真度更高才替换；否则保留已有条目并释放新产物，避免压力波动导致来回解码。
 - 代理档写入用 `TryUpdate`/`TryAdd` 原子循环；未占优时归还新产物的租约并返回已有条目，已有条目的缓存租约不被覆盖丢失。Full 档写入同样走原子循环：同键并发收尾时替换旧条目并 `Release` 旧缓存租约，不把旧像素泄漏在缓存之外。
-- `HasReusableProxy(filePath, requiredLongEdge, requiredEncoding?)` 只按代理复用规则查 Proxy 与 Full 档，不刷新 `LastAccessTime`、不获取租约，供预取跳过判断使用。
+- `HasReusableProxy(filePath, hint, requiredEncoding?)` 只按代理复用规则查 Proxy 与 Full 档，不刷新 `LastAccessTime`、不获取租约，供预取跳过判断使用；旧单值长边重载转发为 `DecodeSizeHint.ProxyTo`。
 
 跨档规则（双向）：
 
@@ -45,11 +45,11 @@
 
 在途去重与准入：
 
-- 键为存储身份；代理键再拼 `#proxy` 与目标长边。同键请求合并到同一条 `Lazy<Task>`，登记项携带可提升的 `DecodeTicket`。
+- 键为存储身份；代理键再拼 `#fit宽x高`（适应区框）或 `#proxy长边`（旧口径）。同键请求合并到同一条 `Lazy<Task>`，登记项携带可提升的 `DecodeTicket`；合并结果返回前按 `Reusable` 复核，不满足目标的小产物会被丢弃并补解。
 - 合并进来的更高优先级请求就地提升该解码的票面（只升不降）；P0 翻到后台已开跑的预取时，解码在原任务内按 P0 排队。
 - 原请求取消而当前调用仍有效时重发，不把取消当作解码失败；P0 并入被准入拒绝的低优先级任务时，豁免并自行重发一次。
 - 一切解码先 `MemoryGovernor.TryAcquire(estimate, priority)`：P0 豁免但记账；非 P0 预算不足直接拒绝，不排队。解码完成用 `ByteCount` 复核，实际超出估算时按差额处理。
-- 准入估算按本次目标档实际协商的 `PixelEncoding` 计算每像素字节：代理按 3:2 常规画幅 `targetLongEdge × max(1, targetLongEdge × 2/3) × bpp`（解码完成后 `SetActual` 精确校正），Full 按源像素 × 本次编码；`EstimateDecodedSizeAsync` 接受编码参数，避免 F16 代理被按 8 位 Full 口径低估。
+- 准入估算按本次目标档实际协商的 `PixelEncoding` 计算每像素字节：代理按适应区框的 3:2 适屏像素（横竖两种朝向取较大者，上限 3300 万）`× bpp`，旧长边口径仍按 `targetLongEdge × max(1, targetLongEdge × 2/3) × bpp`（解码完成后 `SetActual` 精确校正），Full 按源像素 × 本次编码；`EstimateDecodedSizeAsync` 接受编码参数，避免 F16 代理被按 8 位 Full 口径低估。
 - 代理解码失败时 P0 回退 Full 以保证正确性；Full 与代理都失败才向会话报错。
 
 容量与淘汰：
@@ -81,8 +81,8 @@
 
 视口与升级：
 
-- `UpdateViewport(widthPixels, heightPixels, needsFull)` 在任一维 <1 时直接忽略，避免把代理目标钳成 1 像素。
-- 代理目标 = `ceil(max(width, height) × DesignTokens.ImageProxyOverscan)`（1.5×），写入 `BitmapLoader.ProxyTargetLongEdge`；首次从 ≤0 变为 >0 时触发 `ProxyTargetReady`，预取据此补排一轮。
+- `UpdateViewport(fitWidthPixels, fitHeightPixels, needsFull)` 收到适应区物理像素框（已扣除栏位 `FitInsets`），任一维 <1 时直接忽略，避免把代理目标钳成 1 像素；有效框写入 `BitmapLoader.ProxyFitTarget`。
+- 代理目标 = `ProxyFitTarget` × `DesignTokens.ImageProxyOverscan`（1.0×）按当前照片显示朝向等比适配、不放大源图；`ProxyFitTarget` 以单个 `long` 原子发布，首次从无到有时触发 `ProxyTargetReady`，预取据此补排一轮。`ProxyTargetLongEdge` 是旧单值口径的兼容属性：读为框长边，写为等宽高框。
 - 首次真解码在途时不受理视口变化发起的升级/换代理；首次代理上屏后若 `needsFull` 仍成立，补一次 Full。
 - 同代际内代理覆盖单调增长：较小代理不得覆盖更大代理或 Full；顶替预览不参与该比较，真产物永远替换顶替图。
 - Full 失败且屏上已有代理时只写 `FullError` 并保留代理；仅当屏上无图时写 `Error`。重试只在 `needsFull` 上升沿或代理目标增长时发生。
@@ -122,7 +122,7 @@
 `BitmapPrefetcher`：
 
 - **只预载代理**：邻居与当前图都不解 Full；Full 只在放大超出代理能力或分析栏可见时由展示会话按需解码。
-- 视口守卫：`BitmapLoader.ProxyTargetLongEdge <= 0` 时直接跳过本轮；首次有效 `UpdateViewport` 触发 `ProxyTargetReady`，为存活实例补排一轮。
+- 视口守卫：`BitmapLoader.ProxyFitTarget` 未上报（无效框）时直接跳过本轮；首次有效 `UpdateViewport` 触发 `ProxyTargetReady`，为存活实例补排一轮。
 - **P0 优先**：`PrefetchAroundCurrent` 把规划与提交投递到 UI 队列，等同帧 `CurrentFile` 的同步订阅者（主窗口 `SetFile`）跑完并启动 P0 后才提交预取，沿 P0 并行项不会反超主图。
 - 邻居排序：方向 +1、+2 → 反方向 −1 → 方向 +3 → 反方向 −2、−3 → 其余按“方向距离 d 计 d、反方向 d 计 2d”加权铺满。新一轮开始时 `DecodeScheduler.PruneQueued` 清掉不在本轮目标集合中的旧预取排队项（`#thumb` 缩略图项归缩略图通道，不参与剪枝）；已开跑的项不在队列中，不受影响，若恰好翻到它则由 P0 经 `DecodeTicket.Promote` 提权合并。
 - 每张邻居作为 P2 工作项，入口用无副作用的 `BitmapLoader.HasReusableProxy` 判断已可复用即跳过（不刷 LRU、不取租约），未命中才按代理目标解码。
