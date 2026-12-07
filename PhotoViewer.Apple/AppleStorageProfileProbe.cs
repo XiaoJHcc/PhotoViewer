@@ -101,7 +101,7 @@ internal static class AppleStorageProfileProbe
         var candidate = path;
         while (true)
         {
-            if (statfs(candidate, out buffer) == 0) break;
+            if (StatFs(candidate, out buffer) == 0) break;
             var parent = Path.GetDirectoryName(candidate);
             if (string.IsNullOrEmpty(parent) || string.Equals(parent, candidate, StringComparison.Ordinal)) return false;
             candidate = parent;
@@ -144,6 +144,14 @@ internal static class AppleStorageProfileProbe
         public unsafe fixed uint Reserved[7];
     }
 
+    private static int StatFs(string path, out StatFsBuffer buffer)
+        => RuntimeInformation.ProcessArchitecture == Architecture.X64
+            ? statfs64(path, out buffer)
+            : statfs(path, out buffer);
+
     [DllImport("libc", SetLastError = true, EntryPoint = "statfs")]
     private static extern int statfs([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out StatFsBuffer buffer);
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "statfs$INODE64")]
+    private static extern int statfs64([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out StatFsBuffer buffer);
 }

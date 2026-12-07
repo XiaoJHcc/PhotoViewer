@@ -66,8 +66,8 @@ public sealed class LocalFileRef : IFileRef
     public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var info = new FileInfo(_localPath);
-        if (!info.Exists)
+        var info = ResolveTargetFileInfo();
+        if (info is null)
             return Task.FromResult(new StorageItemBasicProperties(null, null, null, false));
         var modified = new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero);
         return Task.FromResult(new StorageItemBasicProperties(
@@ -192,11 +192,22 @@ public sealed class LocalFileRef : IFileRef
     private void AssertRevision(StorageRevision? expected)
     {
         if (expected is not { } revision) return;
-        var info = new FileInfo(_localPath);
-        if (!info.Exists) throw new StorageException(StorageError.ObjectGone, $"{Name} 已不存在");
+        var info = ResolveTargetFileInfo();
+        if (info is null) throw new StorageException(StorageError.ObjectGone, $"{Name} 已不存在");
         var actual = new StorageRevision(info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero));
         if (!revision.Matches(actual, _profile.RevisionTimeTolerance))
             throw StorageException.ChangedExternally(Name);
+    }
+
+    /// <summary>解析普通文件或符号链接的最终目标元数据，避免 Unix 上 FileInfo.Length 误取链接路径长度。</summary>
+    private FileInfo? ResolveTargetFileInfo()
+    {
+        var info = new FileInfo(_localPath);
+        if (!info.Exists) return null;
+        if (info.LinkTarget is null) return info;
+        return info.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target && target.Exists
+            ? target
+            : null;
     }
 }
 
@@ -291,7 +302,10 @@ public sealed class LocalFolderRef : IFolderRef
                 continue;
             }
 
-            var snapshot = new StorageItemBasicProperties((ulong)entry.Length, entry.LastWriteTimeUtc);
+            // 符号链接在 Unix 枚举下返回链接自身的长度与修改时间，不作属性快照，回退 GetBasicPropertiesAsync 跟随目标。
+            StorageItemBasicProperties? snapshot = (entry.Attributes & FileAttributes.ReparsePoint) != 0
+                ? null
+                : new StorageItemBasicProperties((ulong)entry.Length, entry.LastWriteTimeUtc);
             yield return new LocalFileRef(fullPath, storageId, _profile, snapshot);
         }
     }

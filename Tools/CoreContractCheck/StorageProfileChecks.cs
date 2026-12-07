@@ -17,6 +17,7 @@ internal static class StorageProfileChecks
         await VerifyEnumerationSnapshotAsync(c, root);
         await VerifyDirectoryLinkRootAsync(c, root);
         await VerifyLargeEnumerationAsync(c, root);
+        await VerifyEmbeddedThumbnailProviderAsync(c);
     }
 
     private static void VerifyDefaults(Checks c)
@@ -196,6 +197,9 @@ internal static class StorageProfileChecks
         c.True("枚举符号链接不并到目标文件身份", linked.StorageId != target.StorageId,
             $"链接 {linked.StorageId.Value} / 目标 {target.StorageId.Value}");
         c.SameId("枚举符号链接与显式引用同一身份", new LocalFileRef(linkPath).StorageId, linked.StorageId);
+        c.True("枚举符号链接不携带链接自身属性快照", linked.TryGetEnumeratedBasicProperties() is null);
+        var linkedLive = await linked.GetBasicPropertiesAsync();
+        c.Equal("符号链接经 GetBasicPropertiesAsync 读取目标大小", (ulong)(content.Length + 20), linkedLive.Size);
 
         var realDirectory = Path.Combine(directory, "real-dir");
         Directory.CreateDirectory(realDirectory);
@@ -292,6 +296,55 @@ internal static class StorageProfileChecks
         }
 
         return items;
+    }
+
+    private static async Task VerifyEmbeddedThumbnailProviderAsync(Checks c)
+    {
+        var jpegBytes = File.ReadAllBytes("Fixtures/jpeg/color-srgb.jpg");
+        var provider = new ProtocolThumbnailFileRef("DSC09999.ARW", jpegBytes);
+        using var thumb = await PhotoViewer.Core.Image.ThumbnailService.GetThumbnailAsync(provider, 160);
+        c.True("协议源经 IEmbeddedThumbnailProvider 直接解码缩略图", thumb is not null && thumb.Width > 0 && thumb.Height > 0);
+        c.Equal("协议源缩略图优先走 ListThumb 档位", 1, provider.ListThumbCalls);
+        c.Equal("协议源缩略图不触发整图 OpenReadAsync", 0, provider.OpenReadCalls);
+
+        var unavailable = new ProtocolThumbnailFileRef("DSC09998.ARW", null);
+        using var missingThumb = await PhotoViewer.Core.Image.ThumbnailService.GetThumbnailAsync(unavailable, 160);
+        c.True("协议源无缩略图时返回 null", missingThumb is null);
+        c.Equal("协议源无缩略图时仍不回退整图 OpenReadAsync", 0, unavailable.OpenReadCalls);
+    }
+
+    private sealed class ProtocolThumbnailFileRef(string name, byte[]? thumbBytes)
+        : IFileRef, IEmbeddedThumbnailProvider
+    {
+        public int OpenReadCalls { get; private set; }
+        public int ListThumbCalls { get; private set; }
+
+        public string Name => name;
+        public Uri Path => new($"ptp://camera/{name}");
+        public StorageProfile Profile => StorageProfile.RemoteProtocol;
+        public string? TryGetLocalPath() => null;
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+        {
+            OpenReadCalls++;
+            throw new InvalidOperationException("RemoteProtocol 缩略图不应触发整图读取");
+        }
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new StorageItemBasicProperties(null, null));
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IFolderRef?>(null);
+
+        public Task<Stream?> OpenThumbnailStreamAsync(
+            EmbeddedThumbnailTier tier,
+            CancellationToken cancellationToken = default)
+        {
+            if (tier == EmbeddedThumbnailTier.ListThumb) ListThumbCalls++;
+            if (thumbBytes is null || tier != EmbeddedThumbnailTier.ListThumb)
+                return Task.FromResult<Stream?>(null);
+            return Task.FromResult<Stream?>(new MemoryStream(thumbBytes, writable: false));
+        }
     }
 
     private sealed class DefaultProfileRef : IStorageItemRef

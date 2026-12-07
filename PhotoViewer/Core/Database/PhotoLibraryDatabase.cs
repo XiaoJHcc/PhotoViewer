@@ -78,6 +78,24 @@ public static class PhotoLibraryDatabase
     }
 
     /// <summary>
+    /// 只读身份匹配：按索引查询候选并执行 <see cref="PhotoIdentityMatcher.Match"/>，
+    /// 不开启写事务、不创建新资产也不补齐列；供浏览目录或同步扫描阶段无副作用查询。
+    /// </summary>
+    public static async Task<PhotoIdentityMatch> FindAssetAsync(
+        PhotoIdentityProbe probe, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(probe);
+        var incoming = NormalizeProbe(probe);
+        if (!incoming.HasValidCaptureIdentity)
+            return new PhotoIdentityMatch(PhotoIdentityMatchKind.Unidentifiable, null);
+
+        Initialize();
+        await using var conn = OpenConnectionInternal();
+        var candidates = await LoadCandidatesAsync(conn, null, incoming, cancellationToken).ConfigureAwait(false);
+        return PhotoIdentityMatcher.Match(incoming, candidates);
+    }
+
+    /// <summary>
     /// 在单事务内解析身份：读取候选 → <see cref="PhotoIdentityMatcher.Match"/> →
     /// 唯一命中时原地 <see cref="PhotoIdentityMatcher.Enrich"/> 补齐空列并登记改名别名；
     /// 无命中时创建新资产。<see cref="PhotoIdentityMatchKind.Ambiguous"/> 与
@@ -87,9 +105,12 @@ public static class PhotoLibraryDatabase
         PhotoIdentityProbe probe, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(probe);
-        Initialize();
-
         var incoming = NormalizeProbe(probe);
+        // L4 不可识别直接短路，不占用写事务锁。
+        if (!incoming.HasValidCaptureIdentity)
+            return new PhotoAssetResolution(null, PhotoIdentityMatchKind.Unidentifiable, Created: false);
+
+        Initialize();
         await using var conn = OpenConnectionInternal();
         using var tx = conn.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
         try
@@ -107,15 +128,30 @@ public static class PhotoLibraryDatabase
                     {
                         var stored = match.Candidate.Probe;
                         var merged = PhotoIdentityMatcher.Enrich(stored, incoming);
-                        await UpdateIdentityAsync(conn, tx, match.Candidate.AssetId, merged, cancellationToken)
-                            .ConfigureAwait(false);
-                        await TouchAssetAsync(conn, tx, match.Candidate.AssetId, now, cancellationToken)
-                            .ConfigureAwait(false);
+                        bool identityChanged = merged != stored;
+                        string? incomingStem = incoming.OriginalStem;
+                        bool needAlias = !string.IsNullOrEmpty(incomingStem)
+                            && !string.Equals(incomingStem, merged.OriginalStem, StringComparison.Ordinal)
+                            && (match.Candidate.NameAliases is null
+                                || !match.Candidate.NameAliases.Contains(incomingStem, StringComparer.Ordinal));
 
-                        if (!string.Equals(incoming.OriginalStem, stored.OriginalStem, StringComparison.Ordinal))
-                            await InsertAliasAsync(conn, tx, match.Candidate.AssetId,
-                                    incoming.OriginalStem ?? string.Empty, cancellationToken)
+                        if (identityChanged)
+                        {
+                            await UpdateIdentityAsync(conn, tx, match.Candidate.AssetId, merged, cancellationToken)
                                 .ConfigureAwait(false);
+                        }
+
+                        if (needAlias)
+                        {
+                            await InsertAliasAsync(conn, tx, match.Candidate.AssetId, incomingStem!, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+
+                        if (identityChanged || needAlias)
+                        {
+                            await TouchAssetAsync(conn, tx, match.Candidate.AssetId, now, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
 
                         tx.Commit();
                         return new PhotoAssetResolution(match.Candidate.AssetId, match.Kind, Created: false);
@@ -376,9 +412,48 @@ public static class PhotoLibraryDatabase
         return result is long revision ? (int)revision : Convert.ToInt32(result, CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// 按探针实际具备的非空有效键动态构造 UNION 子查询，确保每一路都命中对应 B-Tree / 部分索引，
+    /// 避免参数化 OR 导致 SQLite 退化为全表扫描，同时过滤全零占位键。
+    /// </summary>
+    internal static string? BuildCandidateAssetIdQuery(SqliteCommand cmd, PhotoIdentityProbe probe)
+    {
+        var branches = new List<string>(4);
+
+        if (probe.CaptureWallTime is { } wall)
+        {
+            branches.Add("SELECT asset_id FROM photo_identities WHERE capture_wall_time = $wall");
+            cmd.Parameters.AddWithValue("$wall", FormatWallTime(wall));
+        }
+
+        if (PhotoIdentityText.HasNonZeroIdentifier(probe.PtpUmid))
+        {
+            branches.Add("SELECT asset_id FROM photo_identities WHERE ptp_umid = $umid AND ptp_umid IS NOT NULL");
+            cmd.Parameters.AddWithValue("$umid", probe.PtpUmid!);
+        }
+
+        if (PhotoIdentityText.HasNonZeroIdentifier(probe.ImageUniqueId))
+        {
+            branches.Add("SELECT asset_id FROM photo_identities WHERE image_unique_id = $uid AND image_unique_id IS NOT NULL");
+            cmd.Parameters.AddWithValue("$uid", probe.ImageUniqueId!);
+        }
+
+        if (PhotoIdentityText.HasNonZeroIdentifier(probe.CameraSerial) && probe.ShutterCount is > 0)
+        {
+            branches.Add(
+                "SELECT asset_id FROM photo_identities " +
+                "WHERE camera_serial = $serial AND shutter_count = $shutter " +
+                "AND camera_serial IS NOT NULL AND shutter_count IS NOT NULL");
+            cmd.Parameters.AddWithValue("$serial", probe.CameraSerial!);
+            cmd.Parameters.AddWithValue("$shutter", probe.ShutterCount.Value);
+        }
+
+        return branches.Count == 0 ? null : string.Join("\nUNION\n", branches);
+    }
+
     private static async Task<IReadOnlyList<PhotoIdentityCandidate>> LoadCandidatesAsync(
         SqliteConnection conn,
-        SqliteTransaction tx,
+        SqliteTransaction? tx,
         PhotoIdentityProbe probe,
         CancellationToken cancellationToken)
     {
@@ -387,18 +462,16 @@ public static class PhotoLibraryDatabase
         await using (var cmd = conn.CreateCommand())
         {
             cmd.Transaction = tx;
-            cmd.CommandText = @"
+            string? idSubquery = BuildCandidateAssetIdQuery(cmd, probe);
+            if (idSubquery is null) return Array.Empty<PhotoIdentityCandidate>();
+
+            cmd.CommandText = $@"
                 SELECT asset_id, ptp_umid, image_unique_id, shutter_count, capture_wall_time,
                        capture_tz_offset, capture_subsec, original_stem, camera_make, camera_model,
                        camera_serial, focal_length_x100, aperture_x100, exposure_us, iso,
                        legacy_fingerprint
                 FROM photo_identities
-                WHERE ($wall IS NOT NULL AND capture_wall_time = $wall)
-                   OR ($umid IS NOT NULL AND ptp_umid = $umid)
-                   OR ($uid IS NOT NULL AND image_unique_id = $uid)
-                   OR ($serial IS NOT NULL AND $shutter IS NOT NULL
-                       AND camera_serial = $serial AND shutter_count = $shutter);";
-            BindCandidateKeys(cmd, probe);
+                WHERE asset_id IN ({idSubquery});";
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 rows.Add((reader.GetString(0), ReadProbe(reader, 1)));
@@ -406,7 +479,10 @@ public static class PhotoLibraryDatabase
 
         if (rows.Count == 0) return Array.Empty<PhotoIdentityCandidate>();
 
-        var aliases = await LoadCandidateAliasesAsync(conn, tx, probe, cancellationToken).ConfigureAwait(false);
+        var assetIds = new string[rows.Count];
+        for (int i = 0; i < rows.Count; i++) assetIds[i] = rows[i].AssetId;
+
+        var aliases = await LoadCandidateAliasesAsync(conn, tx, assetIds, cancellationToken).ConfigureAwait(false);
         var candidates = new PhotoIdentityCandidate[rows.Count];
         for (int i = 0; i < rows.Count; i++)
         {
@@ -422,34 +498,43 @@ public static class PhotoLibraryDatabase
 
     private static async Task<Dictionary<string, IReadOnlyList<string>>> LoadCandidateAliasesAsync(
         SqliteConnection conn,
-        SqliteTransaction tx,
-        PhotoIdentityProbe probe,
+        SqliteTransaction? tx,
+        IReadOnlyList<string> assetIds,
         CancellationToken cancellationToken)
     {
         var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        await using var cmd = conn.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = @"
-            SELECT a.asset_id, a.stem_lower
-            FROM photo_name_aliases a
-            JOIN photo_identities i ON i.asset_id = a.asset_id
-            WHERE ($wall IS NOT NULL AND i.capture_wall_time = $wall)
-               OR ($umid IS NOT NULL AND i.ptp_umid = $umid)
-               OR ($uid IS NOT NULL AND i.image_unique_id = $uid)
-               OR ($serial IS NOT NULL AND $shutter IS NOT NULL
-                   AND i.camera_serial = $serial AND i.shutter_count = $shutter);";
-        BindCandidateKeys(cmd, probe);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        if (assetIds.Count == 0)
+            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
+        const int batchSize = 500;
+        for (int offset = 0; offset < assetIds.Count; offset += batchSize)
         {
-            string assetId = reader.GetString(0);
-            if (!result.TryGetValue(assetId, out var list))
+            int count = Math.Min(batchSize, assetIds.Count - offset);
+            await using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            var placeholders = new string[count];
+            for (int i = 0; i < count; i++)
             {
-                list = new List<string>();
-                result.Add(assetId, list);
+                string paramName = "$a" + i.ToString(CultureInfo.InvariantCulture);
+                placeholders[i] = paramName;
+                cmd.Parameters.AddWithValue(paramName, assetIds[offset + i]);
             }
 
-            list.Add(reader.GetString(1));
+            cmd.CommandText =
+                "SELECT asset_id, stem_lower FROM photo_name_aliases WHERE asset_id IN ("
+                + string.Join(", ", placeholders) + ");";
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                string assetId = reader.GetString(0);
+                if (!result.TryGetValue(assetId, out var list))
+                {
+                    list = new List<string>();
+                    result.Add(assetId, list);
+                }
+
+                list.Add(reader.GetString(1));
+            }
         }
 
         return result.ToDictionary(
@@ -469,17 +554,6 @@ public static class PhotoLibraryDatabase
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             aliases.Add(reader.GetString(0));
         return aliases;
-    }
-
-    private static void BindCandidateKeys(SqliteCommand cmd, PhotoIdentityProbe probe)
-    {
-        cmd.Parameters.AddWithValue("$wall", probe.CaptureWallTime.HasValue
-            ? FormatWallTime(probe.CaptureWallTime.Value)
-            : DBNull.Value);
-        cmd.Parameters.AddWithValue("$umid", (object?)probe.PtpUmid ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$uid", (object?)probe.ImageUniqueId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$serial", (object?)probe.CameraSerial ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("$shutter", (object?)probe.ShutterCount ?? DBNull.Value);
     }
 
     private static async Task InsertAssetAsync(
@@ -747,7 +821,7 @@ public static class PhotoLibraryDatabase
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;";
+        pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
         pragma.ExecuteNonQuery();
         return conn;
     }
@@ -837,6 +911,9 @@ public static class PhotoLibraryDatabase
                 ON photo_identities(ptp_umid) WHERE ptp_umid IS NOT NULL;
             CREATE INDEX IF NOT EXISTS idx_id_unique_id
                 ON photo_identities(image_unique_id) WHERE image_unique_id IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_id_serial_shutter
+                ON photo_identities(camera_serial, shutter_count)
+                WHERE camera_serial IS NOT NULL AND shutter_count IS NOT NULL;
             CREATE INDEX IF NOT EXISTS idx_id_time_stem
                 ON photo_identities(capture_wall_time, original_stem);
             CREATE INDEX IF NOT EXISTS idx_id_time_subsec

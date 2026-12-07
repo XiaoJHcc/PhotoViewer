@@ -1079,7 +1079,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
         // 显式刷新永远重新读盘：先失效这些文件的会话缓存，避免刷新成功后又命中旧摘要。
         InvalidateMetadataCache(files.Select(file => file.File.StorageId));
 
-        using var semaphore = new SemaphoreSlim(8);
+        var profile = _currentFolder?.Profile ?? (files.Count > 0 ? files[0].File.Profile : StorageProfile.LocalFast);
+        int parallelism = Math.Max(1, profile.MetadataParallelism);
+        using var semaphore = new SemaphoreSlim(parallelism);
         try
         {
             var tasks = files.Select(async file =>

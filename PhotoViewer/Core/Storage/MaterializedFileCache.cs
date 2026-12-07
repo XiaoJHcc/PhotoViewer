@@ -146,17 +146,20 @@ public sealed class MaterializedFileCache : IFileMaterializer, IDisposable
                 lock (_gate)
                 {
                     download.Waiters--;
-                    if (download.Waiters <= 0 && !download.Completion.Task.IsCompleted)
+                    if (download.Waiters <= 0 && download.PublishedEntry is null && !download.Completion.Task.IsCompleted)
                         download.Cancellation.Cancel();
-                    if (download.Completion.Task.IsCompletedSuccessfully &&
-                        _byKey.TryGetValue(key, out var pending) && pending.PendingLeases > 0)
+                    if (download.PublishedEntry is { } pending)
                     {
-                        pending.PendingLeases--;
-                        if (!cancellationToken.IsCancellationRequested && !canceledByOtherWaiter)
+                        if (pending.PendingLeases > 0) pending.PendingLeases--;
+                        if (!cancellationToken.IsCancellationRequested && !canceledByOtherWaiter && !_disposed)
                         {
                             pending.LastAccessTicks = DateTime.UtcNow.Ticks;
                             pending.Leases++;
                             claimed = pending;
+                        }
+                        else if (!_disposed)
+                        {
+                            TrimLocked();
                         }
                     }
                 }
@@ -323,6 +326,8 @@ public sealed class MaterializedFileCache : IFileMaterializer, IDisposable
                 _byKey[key] = entry;
                 _entries[finalPath] = entry;
                 _totalSize += size;
+                download.PublishedEntry = entry;
+                if (entry.PendingLeases == 0) TrimLocked();
             }
 
             completed = true;
@@ -436,6 +441,8 @@ public sealed class MaterializedFileCache : IFileMaterializer, IDisposable
         public CancellationTokenSource Cancellation { get; } = new();
 
         public int Waiters;
+
+        public MaterializedEntry? PublishedEntry;
     }
 }
 

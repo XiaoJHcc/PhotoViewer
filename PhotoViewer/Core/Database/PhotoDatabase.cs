@@ -573,18 +573,26 @@ public static class PhotoDatabase
             string legacyPath = Path.Combine(directory, "photos.db");
             if (File.Exists(featuresPath) || !File.Exists(legacyPath)) return false;
 
+            // 先备份到临时文件再原子落位，防止迁移中途崩溃留下半成品 features.db 遮蔽旧库。
+            string migratingPath = featuresPath + ".migrating";
+            DeleteFailedBackupFiles(migratingPath);
+
             try
             {
-                using var source = new SqliteConnection($"Data Source={legacyPath};Mode=ReadOnly;Pooling=false");
-                source.Open();
-                using var destination = new SqliteConnection($"Data Source={featuresPath};Pooling=false");
-                destination.Open();
-                source.BackupDatabase(destination);
+                using (var source = new SqliteConnection($"Data Source={legacyPath};Mode=ReadOnly;Pooling=false"))
+                {
+                    source.Open();
+                    using var destination = new SqliteConnection($"Data Source={migratingPath};Pooling=false");
+                    destination.Open();
+                    source.BackupDatabase(destination);
+                }
+
+                File.Move(migratingPath, featuresPath);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[PhotoDatabase] photos.db 在线备份到 features.db 失败，保留旧库: {ex.Message}");
-                DeleteFailedBackupFiles(featuresPath);
+                DeleteFailedBackupFiles(migratingPath);
                 return false;
             }
 

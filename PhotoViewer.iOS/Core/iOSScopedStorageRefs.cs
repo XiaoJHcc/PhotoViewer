@@ -282,7 +282,9 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
     {
         _inner = storageId is { } id
             ? new LocalFolderRef(localPath, id, profile ?? LocalStorageProfile.Detect(localPath))
-            : new LocalFolderRef(localPath);
+            : profile is { } explicitProfile
+                ? new LocalFolderRef(localPath, StorageItemId.FromLocalPath(localPath), explicitProfile)
+                : new LocalFolderRef(localPath);
         SecurityScopedUrls = [.. scopedUrls];
         _scope = scope ?? PlatformSecurityScopeAccess.Instance;
         _profile = profile ?? _inner.Profile;

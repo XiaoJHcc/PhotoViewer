@@ -122,6 +122,11 @@ public sealed record PhotoIdentityProbe
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(incoming);
 
+        bool fingerprintInputsEnriched =
+            (stored.CaptureWallTime is null && incoming.CaptureWallTime is not null)
+            || (stored.CaptureSubSec is null && incoming.CaptureSubSec is not null)
+            || (stored.OriginalStem is null && incoming.OriginalStem is not null);
+
         return new PhotoIdentityProbe(
             ptpUmid: stored.PtpUmid ?? incoming.PtpUmid,
             imageUniqueId: stored.ImageUniqueId ?? incoming.ImageUniqueId,
@@ -137,6 +142,8 @@ public sealed record PhotoIdentityProbe
             apertureX100: stored.ApertureX100 ?? incoming.ApertureX100,
             exposureUs: stored.ExposureUs ?? incoming.ExposureUs,
             iso: stored.Iso ?? incoming.Iso,
-            legacyFingerprint: stored.LegacyFingerprint ?? incoming.LegacyFingerprint);
+            legacyFingerprint: fingerprintInputsEnriched
+                ? null
+                : stored.LegacyFingerprint ?? incoming.LegacyFingerprint);
     }
 }

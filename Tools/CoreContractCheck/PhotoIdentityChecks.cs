@@ -362,6 +362,17 @@ internal static class PhotoIdentityChecks
         var unchanged = PhotoIdentityProbe.Enrich(rawA.Identity, stored);
         c.Equal("反向 Enrich 不覆盖 RAW 真值", rawA.Identity.CaptureSubSec, unchanged.CaptureSubSec);
         c.Equal("反向 Enrich 补齐缺失 UMID", stored.PtpUmid, unchanged.PtpUmid);
+
+        // PTP 无亚秒建档后由本地 RAW 补齐亚秒，LegacyFingerprint 须同步更新为完整 v1 哈希。
+        var ptpNoSubSec = new PhotoIdentityProbe(
+            captureWallTime: rawA.Identity.CaptureWallTime,
+            originalStem: rawA.Identity.OriginalStem,
+            cameraMake: rawA.Identity.CameraMake,
+            cameraModel: rawA.Identity.CameraModel);
+        var ptpEnriched = PhotoIdentityProbe.Enrich(ptpNoSubSec, rawA.Identity);
+        c.Equal("PTP 补齐亚秒", rawA.Identity.CaptureSubSec, ptpEnriched.CaptureSubSec);
+        c.Equal("PTP 补齐亚秒后 LegacyFingerprint 与 RAW 完整 v1 指纹一致",
+            rawA.Identity.LegacyFingerprint, ptpEnriched.LegacyFingerprint);
     }
 
     private static async Task VerifyImageFileIdentityAsync(Checks c, PhotoIdentityProbeResult rawA)

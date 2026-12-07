@@ -187,30 +187,32 @@ public sealed class BufferedHeaderStream : Stream
     {
         if (_headerLoaded) return;
 
-        var target = (int)Math.Min(_headerBytes, _length);
-        if (target > 0)
+        try
         {
-            _header = ArrayPool<byte>.Shared.Rent(_headerBytes);
-            _source.Position = 0;
-            var read = 0;
-            while (read < target)
+            var target = (int)Math.Min(_headerBytes, _length);
+            if (target > 0)
             {
-                var count = _source.Read(_header.AsSpan(read, target - read));
-                if (count <= 0) break;
-                read += count;
+                _header = ArrayPool<byte>.Shared.Rent(target);
+                _source.Position = 0;
+                var read = 0;
+                while (read < target)
+                {
+                    var count = _source.Read(_header.AsSpan(read, target - read));
+                    if (count <= 0) break;
+                    read += count;
+                }
+
+                if (read != target) throw new IOException("底层流在头部预读时提前结束");
+                _headerLength = read;
             }
 
-            if (read != target)
-            {
-                ReleaseBuffers();
-                _headerLoaded = false;
-                throw new IOException("底层流在头部预读时提前结束");
-            }
-
-            _headerLength = read;
+            _headerLoaded = true;
         }
-
-        _headerLoaded = true;
+        catch
+        {
+            ReleaseBuffers();
+            throw;
+        }
     }
 
     private async ValueTask EnsureHeaderAsync(CancellationToken cancellationToken)
@@ -222,7 +224,7 @@ public sealed class BufferedHeaderStream : Stream
             var target = (int)Math.Min(_headerBytes, _length);
             if (target > 0)
             {
-                _header = ArrayPool<byte>.Shared.Rent(_headerBytes);
+                _header = ArrayPool<byte>.Shared.Rent(target);
                 _source.Position = 0;
                 var read = 0;
                 while (read < target)
@@ -253,6 +255,9 @@ public sealed class BufferedHeaderStream : Stream
         if (_chunkStart == start) return;
 
         var length = (int)Math.Min(_chunkBytes, _length - start);
+        // 覆写块缓冲前先失效旧块范围，防止中途失败或取消后把半写入缓冲当成旧块命中。
+        _chunkStart = -1;
+        _chunkLength = 0;
         _chunk ??= ArrayPool<byte>.Shared.Rent(_chunkBytes);
         _source.Position = start;
         var read = 0;
@@ -273,6 +278,8 @@ public sealed class BufferedHeaderStream : Stream
         if (_chunkStart == start) return;
 
         var length = (int)Math.Min(_chunkBytes, _length - start);
+        _chunkStart = -1;
+        _chunkLength = 0;
         _chunk ??= ArrayPool<byte>.Shared.Rent(_chunkBytes);
         _source.Position = start;
         var read = 0;

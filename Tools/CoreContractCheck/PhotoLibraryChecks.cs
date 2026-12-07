@@ -59,12 +59,15 @@ internal static class PhotoLibraryChecks
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name;");
         foreach (string index in new[]
                  {
-                     "idx_id_ptp_umid", "idx_id_unique_id", "idx_id_time_stem",
-                     "idx_id_time_subsec", "idx_id_legacy_fp", "idx_alias_stem",
+                     "idx_id_ptp_umid", "idx_id_unique_id", "idx_id_serial_shutter",
+                     "idx_id_time_stem", "idx_id_time_subsec", "idx_id_legacy_fp", "idx_alias_stem",
                  })
         {
             c.True("library.db 索引 " + index, indexes.Contains(index, StringComparer.Ordinal));
         }
+
+        // 验证候选查询计划走索引，避免大库全表扫描。
+        await VerifyCandidateQueryPlanUsesIndexesAsync(c, conn);
 
         bool captureTimeNotNull = await ColumnNotNullAsync(conn, "photo_identities", "capture_wall_time");
         c.True("capture_wall_time 允许 NULL（L1-only 资产）", !captureTimeNotNull);
@@ -147,11 +150,27 @@ internal static class PhotoLibraryChecks
         c.Equal("Enrich 补齐亚秒", "120", enrichedAsset?.Identity.CaptureSubSec);
         c.Equal("Enrich 补齐曝光时间", 2000L, enrichedAsset?.Identity.ExposureUs);
         c.Equal("Enrich 保留原序列号", "S02", enrichedAsset?.Identity.CameraSerial);
+        c.Equal("Enrich 同步更新 LegacyFingerprint 为含亚秒 v1 指纹",
+            local.LegacyFingerprint, enrichedAsset?.Identity.LegacyFingerprint);
 
-        // 仅靠 UMID 的资产没有拍摄墙钟，capture_wall_time 落 NULL。
+        // 只读 FindAssetAsync：命中返回对应资产，未入库不建档。
+        long beforeFind = await PhotoLibraryDatabase.CountAssetsAsync();
+        PhotoIdentityMatch found = await PhotoLibraryDatabase.FindAssetAsync(local);
+        c.Equal("FindAssetAsync 命中已存在资产", ptpCreated.AssetId, found.Candidate?.AssetId);
+        c.Equal("FindAssetAsync 命中层级", PhotoIdentityMatchKind.FullSignature, found.Kind);
+
+        var unseen = new PhotoIdentityProbe(
+            captureWallTime: ptpTime.AddMinutes(9),
+            captureSubSec: "999",
+            originalStem: "DSC09990",
+            cameraModel: "ILCE-7CM2");
+        PhotoIdentityMatch missing = await PhotoLibraryDatabase.FindAssetAsync(unseen);
+        c.Equal("FindAssetAsync 未入库返回 NoMatch", PhotoIdentityMatchKind.NoMatch, missing.Kind);
+        c.Equal("FindAssetAsync 不创建资产", beforeFind, await PhotoLibraryDatabase.CountAssetsAsync());
+
+        // 仅靠 UMID 的资产没有拍摄墙钟，capture_wall_time 落 NULL；补齐主名不重复写入别名表。
         var umidOnly = new PhotoIdentityProbe(
             ptpUmid: "0123456789abcdef",
-            originalStem: "DSC04000",
             cameraModel: "ILCE-7CM2");
         PhotoAssetResolution umidCreated = await PhotoLibraryDatabase.ResolveAssetAsync(umidOnly);
         c.True("L1 无墙钟探针创建资产", umidCreated.Created && umidCreated.AssetId != null,
@@ -159,9 +178,16 @@ internal static class PhotoLibraryChecks
         PhotoAssetRecord? umidAsset = await PhotoLibraryDatabase.GetAssetAsync(umidCreated.AssetId!);
         c.True("L1-only 资产 capture_wall_time 为 NULL", umidAsset?.Identity.CaptureWallTime == null);
 
-        PhotoAssetResolution umidHit = await PhotoLibraryDatabase.ResolveAssetAsync(umidOnly);
+        var umidWithStem = new PhotoIdentityProbe(
+            ptpUmid: "0123456789abcdef",
+            originalStem: "DSC04000",
+            cameraModel: "ILCE-7CM2");
+        PhotoAssetResolution umidHit = await PhotoLibraryDatabase.ResolveAssetAsync(umidWithStem);
         c.Equal("L1 UMID 再次解析命中同一资产", umidCreated.AssetId, umidHit.AssetId);
         c.Equal("L1 命中层级", PhotoIdentityMatchKind.ExactUnique, umidHit.Kind);
+        PhotoAssetRecord? umidAfter = await PhotoLibraryDatabase.GetAssetAsync(umidCreated.AssetId!);
+        c.Equal("L1 补齐主名", "dsc04000", umidAfter?.Identity.OriginalStem);
+        c.Equal("L1 补齐主名不重复写入别名表", 0, umidAfter?.NameAliases.Count ?? -1);
     }
 
     private static async Task VerifyConcurrentResolveAsync(Checks c)
@@ -439,6 +465,8 @@ internal static class PhotoLibraryChecks
         Directory.CreateDirectory(migrationDirectory);
         string legacyPath = Path.Combine(migrationDirectory, "photos.db");
         string featuresPath = Path.Combine(migrationDirectory, "features.db");
+        // 模拟上次迁移中途崩溃残留的 .migrating 临时文件，验证迁移仍能原子恢复并覆盖清理。
+        File.WriteAllText(featuresPath + ".migrating", "corrupt-partial");
         await using (var conn = new SqliteConnection($"Data Source={legacyPath}"))
         {
             await conn.OpenAsync();
@@ -515,5 +543,43 @@ internal static class PhotoLibraryChecks
         }
 
         return false;
+    }
+
+    private static async Task VerifyCandidateQueryPlanUsesIndexesAsync(Checks c, SqliteConnection conn)
+    {
+        var probe = new PhotoIdentityProbe(
+            ptpUmid: "0123456789abcdef",
+            imageUniqueId: "fedcba9876543210",
+            shutterCount: 1234,
+            captureWallTime: WallTime,
+            cameraSerial: "S01");
+
+        await using var cmd = conn.CreateCommand();
+        string? subquery = PhotoLibraryDatabase.BuildCandidateAssetIdQuery(cmd, probe);
+        c.True("候选子查询已构造", !string.IsNullOrEmpty(subquery));
+        cmd.CommandText = $"EXPLAIN QUERY PLAN SELECT asset_id FROM photo_identities WHERE asset_id IN ({subquery});";
+
+        var planLines = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) planLines.Add(reader.GetString(3));
+
+        string plan = string.Join(" | ", planLines);
+        c.True("候选查询计划不含全表扫描 SCAN photo_identities",
+            !planLines.Any(line => line.Contains("SCAN photo_identities", StringComparison.Ordinal)),
+            plan);
+        c.True("候选查询命中 idx_id_time_stem", plan.Contains("idx_id_time_stem", StringComparison.Ordinal), plan);
+        c.True("候选查询命中 idx_id_ptp_umid", plan.Contains("idx_id_ptp_umid", StringComparison.Ordinal), plan);
+        c.True("候选查询命中 idx_id_unique_id", plan.Contains("idx_id_unique_id", StringComparison.Ordinal), plan);
+        c.True("候选查询命中 idx_id_serial_shutter", plan.Contains("idx_id_serial_shutter", StringComparison.Ordinal), plan);
+
+        // 全零占位键不进入 L1 查询分支。
+        await using var zeroCmd = conn.CreateCommand();
+        var zeroProbe = new PhotoIdentityProbe(
+            ptpUmid: "0000000000000000",
+            imageUniqueId: "0000000000000000",
+            cameraSerial: "0000",
+            shutterCount: 10);
+        c.True("全零占位键不生成候选查询分支",
+            PhotoLibraryDatabase.BuildCandidateAssetIdQuery(zeroCmd, zeroProbe) is null);
     }
 }
