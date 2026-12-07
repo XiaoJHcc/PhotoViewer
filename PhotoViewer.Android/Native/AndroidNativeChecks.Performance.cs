@@ -28,14 +28,17 @@ internal static partial class AndroidNativeChecks
         var photo = _root!.Photo;
         int generation = int.MinValue + 10000;
         bool surfaceP3 = photo.SurfaceIsP3;
+        // 标准矩阵空间（sRGB/P3/Adobe）直接由 GPU 离屏转换完成，无需后台 CPU 准备；
+        // 线性 sRGB / 自定义 ICC 仍走后台 CPU 准备，以此覆盖后台准备防卡顿与租约语义。
         using var source = await Task.Run(() => CreateZoomPattern(6000, 4000, 6000, 4000, 1));
+        using var cpuSource = await Task.Run(() => ColorEngine.ToDisplayEncoding(source, PixelEncoding.Rgba8, ImageColorSpace.LinearSrgb));
         using var p3 = await Task.Run(() => ColorEngine.ToDisplayEncoding(source, PixelEncoding.Rgba8, ImageColorSpace.DisplayP3));
         try
         {
             photo.SetImageForChecks(null, generation);
             photo.RecreateSurfaceForChecks(false);
             long synchronousStart = Stopwatch.GetTimestamp();
-            photo.SetImageForChecks(p3, ++generation);
+            photo.SetImageForChecks(cpuSource, ++generation);
             double synchronousMs = Stopwatch.GetElapsedTime(synchronousStart).TotalMilliseconds;
             var synchronous = AndroidUploadStats.LatestForChecks;
             photo.SetImageForChecks(null, ++generation);
@@ -60,12 +63,12 @@ internal static partial class AndroidNativeChecks
             try
             {
                 long start = Stopwatch.GetTimestamp();
-                photo.PresentImage(p3, ++generation);
+                photo.PresentImage(cpuSource, ++generation);
                 double enqueueMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                await WaitAsync(() => !photo.PreparationPending && ReferenceEquals(photo.PresentedImage, p3), "后台转换上屏", 20000);
+                await WaitAsync(() => !photo.PreparationPending && ReferenceEquals(photo.PresentedImage, cpuSource), "后台转换上屏", 20000);
                 await Task.Delay(80);
                 var uploaded = AndroidUploadStats.LatestForChecks;
-                var pixels = PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(p3);
+                var pixels = PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(cpuSource);
                 Check("后台准备 与同步路径GPU像素一致", pixels.Matches, pixels.Details);
                 Check("后台准备 色域转换不在主线程", photo.LastPreparationThread != mainThread && photo.LastPreparationMs > 0,
                     $"main={mainThread} worker={photo.LastPreparationThread} prepareMs={photo.LastPreparationMs:F2}");
@@ -76,25 +79,39 @@ internal static partial class AndroidNativeChecks
             }
             finally { ticking = false; }
 
+            // 标准矩阵空间（Display P3 → sRGB）直走 GPU 离屏转换，不触发后台 CPU 准备且像素与参考误差 ≤ 1。
+            photo.SetImageForChecks(null, ++generation);
+            photo.RecreateSurfaceForChecks(false);
+            AndroidUploadStats.Reset();
+            photo.PresentImage(p3, ++generation);
+            var gpuUploaded = AndroidUploadStats.LatestForChecks;
+            var gpuPixels = PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(p3);
+            Check("GPU色域转换 标准矩阵直走离屏FBO", !photo.PreparationPending
+                && ReferenceEquals(photo.PresentedImage, p3)
+                && gpuUploaded is { Converted: true, CacheHit: false }
+                && gpuPixels.Matches,
+                $"{DescribeUpload(gpuUploaded)} {gpuPixels.Details}");
+
             using var replacement = CreateColorQuadImage(ImageColorSpace.Srgb)!;
             photo.SetImageForChecks(null, ++generation);
             photo.RecreateSurfaceForChecks(false);
-            photo.PresentImage(p3, ++generation);
+            photo.PresentImage(cpuSource, ++generation);
             photo.PresentImage(replacement, ++generation);
             await WaitAsync(() => !photo.PreparationPending, "旧切图转换实际退出");
             Check("后台准备 旧切图结果不覆盖新图", ReferenceEquals(photo.PresentedImage, replacement)
                 && PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(replacement).Matches,
                 $"pending={photo.PreparationPending} presented={photo.PresentedImage?.Width}");
 
-            photo.PresentImage(p3, ++generation);
+            photo.PresentImage(cpuSource, ++generation);
             photo.RecreateSurfaceForChecks(true);
             await WaitAsync(() => !photo.PreparationPending, "重建后旧准备取消");
-            photo.PresentImage(p3, ++generation);
-            await WaitAsync(() => !photo.PreparationPending && ReferenceEquals(photo.PresentedImage, p3), "重建后按真实表面呈现");
-            Check("后台准备 表面重建不复用旧色域产物", PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(p3).Matches,
+            photo.PresentImage(cpuSource, ++generation);
+            await WaitAsync(() => !photo.PreparationPending && ReferenceEquals(photo.PresentedImage, cpuSource), "重建后按真实表面呈现");
+            Check("后台准备 表面重建不复用旧色域产物", PhotoRendererForChecks(photo).CheckTexturePixelsForChecks(cpuSource).Matches,
                 $"p3={photo.SurfaceIsP3} error={photo.PreparationError}");
 
-            var leased = CreateColorQuadImage(ImageColorSpace.DisplayP3)!;
+            using var smallQuad = CreateColorQuadImage(ImageColorSpace.DisplayP3)!;
+            var leased = ColorEngine.ToDisplayEncoding(smallQuad, PixelEncoding.Rgba8, ImageColorSpace.LinearSrgb);
             photo.SetImageForChecks(null, ++generation);
             photo.RecreateSurfaceForChecks(false);
             photo.PresentImage(leased, ++generation);

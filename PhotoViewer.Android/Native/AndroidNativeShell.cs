@@ -407,7 +407,10 @@ public static class AndroidNativeShell
             MaxConcurrentImages = maxImages,
             MaxIdleContexts = 2,
         });
+        var hardwareHevc = new AndroidHardwareHevcDecoder();
+        FastHeifDecoder.ConfigureHardwareDecoder(hardwareHevc);
         Console.WriteLine($"[Native] HEIF 快速解码 pvhevc={(handle != IntPtr.Zero ? "ok" : "不可用")}"
+            + $" hw={hardwareHevc.DescribeSupport()}"
             + $" contexts={contexts}+2 images={maxImages} yuvThreads={YuvImageConverter.MaxDegreeOfParallelism} budget={budget >> 20}MB");
     }
 

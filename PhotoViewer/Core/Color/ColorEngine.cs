@@ -74,14 +74,19 @@ public static class ColorEngine
     /// <param name="colorSpace">目标色彩标签。</param>
     /// <param name="iccProfile">目标为 ICC 标签时携带的 profile 字节；其余标签忽略。</param>
     /// <param name="cancellationToken">取消令牌；取消后抛 <see cref="OperationCanceledException"/>，源像素不变、已租目标缓冲归还池。</param>
-    /// <returns>须由调用方释放的目标图像（源已是目标口径时返回源本身的另一份租约）。</returns>
+    /// <param name="sourceWidth">源（未旋转）全分辨率宽；null 表示沿用源图像元数据。</param>
+    /// <param name="sourceHeight">源（未旋转）全分辨率高；null 表示沿用源图像元数据。</param>
+    /// <param name="orientation">待渲染器应用的 EXIF 方向 1-8；null 表示沿用源图像元数据。</param>
+    /// <returns>须由调用方释放的目标图像（源已是目标口径且未要求覆盖元数据时返回源本身的另一份租约）。</returns>
     public static DecodedImage ToDisplayEncoding(DecodedImage source, PixelEncoding encoding, ImageColorSpace colorSpace,
-        ReadOnlyMemory<byte> iccProfile = default, CancellationToken cancellationToken = default)
+        ReadOnlyMemory<byte> iccProfile = default, CancellationToken cancellationToken = default,
+        int? sourceWidth = null, int? sourceHeight = null, int? orientation = null)
     {
         if (colorSpace == ImageColorSpace.Icc && iccProfile.IsEmpty)
             throw new ArgumentException("ICC 展示口径缺少 profile 数据", nameof(iccProfile));
         using var space = SkColorSpaces.Resolve(colorSpace, iccProfile);
         return ConvertCore(source, encoding, colorSpace, space.Space,
+            sourceWidth: sourceWidth, sourceHeight: sourceHeight, orientation: orientation,
             targetIcc: colorSpace == ImageColorSpace.Icc ? iccProfile : default, cancellationToken: cancellationToken);
     }
 

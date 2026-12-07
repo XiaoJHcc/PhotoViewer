@@ -83,6 +83,7 @@ internal static class Program
             ShellPaneLayoutChecks.Run(checks);
             PhotoViewportChecks.Run(checks);
             MemoryAdmissionChecks.Run(checks);
+            HeifHardwareChecks.Run(checks);
             AnalysisEditionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
         }
         catch (Exception exception)

@@ -54,6 +54,86 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         """;
 
+    /// <summary>
+    /// 离屏色域转换顶点着色器：按 <c>gl_VertexID</c> 生成全屏四边形，不占用主绘制路径的顶点缓冲状态；
+    /// 纹理坐标与 FBO 附件同为 GL 左下原点，逐像素 (x,y) 一一对应，不做 Y 翻转。
+    /// </summary>
+    private const string ConvertVertexShader = """
+        #version 300 es
+        out vec2 vTexCoord;
+        void main() {
+            vec2 position = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0,
+                (gl_VertexID & 2) == 0 ? -1.0 : 1.0);
+            vTexCoord = position * 0.5 + 0.5;
+            gl_Position = vec4(position, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// 离屏色域转换片元着色器：源传递函数线性化 → 行向量 3×3 矩阵 → sRGB/P3 共用 OETF。
+    /// <c>uSourceMode</c>：0 = sRGB/P3 曲线，1 = Adobe RGB 曲线，2 = 同义空间直通（Legacy→sRGB）。
+    /// </summary>
+    private const string ConvertFragmentShader = """
+        #version 300 es
+        precision highp float;
+        uniform sampler2D uTexture;
+        uniform int uSourceMode;
+        uniform vec3 uRow0;
+        uniform vec3 uRow1;
+        uniform vec3 uRow2;
+        in vec2 vTexCoord;
+        out vec4 fragColor;
+        vec3 toLinear(vec3 value) {
+            if (uSourceMode == 2) return value;
+            if (uSourceMode == 1) return pow(max(value, vec3(0.0)), vec3(563.0 / 256.0));
+            return mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)),
+                step(vec3(0.04045), value));
+        }
+        vec3 toDisplay(vec3 value) {
+            vec3 encoded = clamp(value, 0.0, 1.0);
+            return mix(encoded * 12.92, 1.055 * pow(encoded, vec3(1.0 / 2.4)) - 0.055,
+                step(vec3(0.0031308), encoded));
+        }
+        void main() {
+            vec4 color = texture(uTexture, vTexCoord);
+            if (uSourceMode == 2) {
+                fragColor = color;
+                return;
+            }
+            float alpha = color.a;
+            if (alpha <= 0.0) {
+                fragColor = vec4(0.0);
+                return;
+            }
+            // 解码产物按预乘 RGBA8 存储：非线性传递函数须先还原直通 RGB，转换后再重新预乘（与 ColorEngine 一致）。
+            vec3 straight = alpha < 1.0 ? clamp(color.rgb / alpha, 0.0, 1.0) : color.rgb;
+            vec3 linear = toLinear(straight);
+            vec3 converted = vec3(dot(uRow0, linear), dot(uRow1, linear), dot(uRow2, linear));
+            vec3 encoded = toDisplay(converted);
+            fragColor = vec4(alpha < 1.0 ? encoded * alpha : encoded, alpha);
+        }
+        """;
+
+    /// <summary>sRGB → Display P3 线性矩阵（行优先，D65）。</summary>
+    private static readonly float[] SrgbToP3Rows =
+        [0.8224620f, 0.1775382f, 0.0000000f, 0.0331942f, 0.9668059f, 0.0000000f, 0.0170827f, 0.0723975f, 0.9105200f];
+
+    /// <summary>Display P3 → sRGB 线性矩阵（行优先，D65）。</summary>
+    private static readonly float[] P3ToSrgbRows =
+        [1.2249401f, -0.2249402f, 0.0000000f, -0.0420569f, 1.0420570f, 0.0000000f, -0.0196376f, -0.0786361f, 1.0982737f];
+
+    /// <summary>Adobe RGB → sRGB 线性矩阵（行优先，D65）。</summary>
+    private static readonly float[] AdobeToSrgbRows =
+        [1.3983557f, -0.3983557f, 0.0000000f, 0.0000000f, 1.0000000f, 0.0000000f, 0.0000000f, -0.0429290f, 1.0429290f];
+
+    /// <summary>Adobe RGB → Display P3 线性矩阵（行优先，D65）。</summary>
+    private static readonly float[] AdobeToP3Rows =
+        [1.1500944f, -0.1500944f, 0.0000000f, 0.0464173f, 0.9535827f, 0.0000000f, 0.0238877f, 0.0265201f, 0.9495922f];
+
+    /// <summary>同一实际色彩空间的单位矩阵（Legacy 与 sRGB 同义）。</summary>
+    private static readonly float[] IdentityRows =
+        [1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f];
+
     /// <summary>最近纹理槽数：覆盖当前 + ±3 浏览窗口，窗口内回切直接复用已有纹理。</summary>
     private const int RecentTextureCapacity = 7;
     private const long SpareTextureByteLimit = 32L * 1024 * 1024;
@@ -79,6 +159,13 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     private int _positionHandle = -1;
     private int _texCoordHandle = -1;
     private int _linearizeHandle = -1;
+    private int _convertProgram;
+    private int _convertTextureHandle = -1;
+    private int _convertSourceModeHandle = -1;
+    private int _convertRow0Handle = -1;
+    private int _convertRow1Handle = -1;
+    private int _convertRow2Handle = -1;
+    private int _convertFbo;
     private bool _bypassOutputTransfer;
     private TextureEntry? _current;
     private TextureEntry? _spareTexture;
@@ -256,9 +343,21 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         lock (_sync)
         {
             if (_current?.Matches(image) == true || _recentTextures.Exists(entry => entry.Matches(image))) return false;
-            return image.ColorSpace != (_surfaceP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb);
+            var targetSpace = _surfaceP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
+            return image.ColorSpace != targetSpace && !CanConvertOnGpu(image.ColorSpace, targetSpace);
         }
     }
+
+    /// <summary>
+    /// 标准矩阵色彩空间之间是否可在 GPU 上离屏转换；ICC 与线性空间等仍走 CPU <see cref="ColorEngine"/>。
+    /// </summary>
+    /// <param name="sourceSpace">源色彩标签。</param>
+    /// <param name="targetSpace">输出表面色彩标签。</param>
+    /// <returns>可交给离屏 FBO 着色器时为 true。</returns>
+    private static bool CanConvertOnGpu(ImageColorSpace sourceSpace, ImageColorSpace targetSpace)
+        => sourceSpace is ImageColorSpace.Srgb or ImageColorSpace.Legacy or ImageColorSpace.DisplayP3 or ImageColorSpace.AdobeRgb
+        && targetSpace is ImageColorSpace.Srgb or ImageColorSpace.DisplayP3
+        && sourceSpace != targetSpace;
 
     /// <summary>最近纹理字节上限（当前帧另计）；超出时按最久未用淘汰。</summary>
     internal long RecentTextureByteLimit { get; set; } = 384L << 20;
@@ -297,6 +396,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         var source = image;
         var targetSpace = _surfaceP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
         bool converted = prepared == null && (image.Encoding != PixelEncoding.Rgba8 || image.ColorSpace != targetSpace);
+        bool gpuConvert = converted && CanConvertOnGpu(image.ColorSpace, targetSpace);
         double convertMs = 0;
         DecodedImage? conversionLease = null;
         TextureEntry? uploading = null;
@@ -311,7 +411,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                     throw new InvalidOperationException("后台准备产物与当前输出不匹配");
                 image = prepared;
             }
-            else if (converted)
+            else if (converted && !gpuConvert)
             {
                 var convertStart = Stopwatch.GetTimestamp();
                 conversionLease = ColorEngine.ToDisplayEncoding(image, PixelEncoding.Rgba8, targetSpace);
@@ -342,44 +442,45 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                 createMs = 0;
             }
             mark = Stopwatch.GetTimestamp();
-            int rowBytes = checked(image.Width * 4);
             GLES20.GlTexImage2D(GLES20.GlTexture2d, 0, GLES20.GlRgba, image.Width, image.Height, 0,
                 GLES20.GlRgba, GLES20.GlUnsignedByte, (ByteBuffer?)null);
             var allocMs = ElapsedMs(mark);
-            mark = Stopwatch.GetTimestamp();
-            var pixels = image.Pixels;
             long copyBytes = 0;
             int chunks = 0;
             double copyMs = 0;
-            if (image.Stride == rowBytes)
+            double updateMs;
+            double mipsMs;
+            if (gpuConvert)
             {
-                UploadPacked(image, pixels);
-                chunks = 1;
+                // 临时源纹理 + 离屏 FBO 直接渲染到目标纹理；失败则同步回退到 CPU 转换。
+                if (TryConvertOnGpu(image, targetSpace, entry.Handle,
+                        out copyBytes, out chunks, out copyMs, out updateMs, out convertMs, out mipsMs))
+                {
+                }
+                else
+                {
+                    var fallbackStart = Stopwatch.GetTimestamp();
+                    conversionLease = ColorEngine.ToDisplayEncoding(image, PixelEncoding.Rgba8, targetSpace);
+                    convertMs = ElapsedMs(fallbackStart);
+                    image = conversionLease;
+                    GLES20.GlBindTexture(GLES20.GlTexture2d, entry.Handle);
+                    mark = Stopwatch.GetTimestamp();
+                    (copyBytes, chunks, copyMs) = UploadPixels(image);
+                    updateMs = ElapsedMs(mark);
+                    mark = Stopwatch.GetTimestamp();
+                    GLES20.GlGenerateMipmap(GLES20.GlTexture2d);
+                    mipsMs = ElapsedMs(mark);
+                }
             }
             else
             {
-                int chunkRows = Math.Max(1, Math.Min(checked(rowBytes * image.Height), 4 * 1024 * 1024) / rowBytes);
-                var buffer = UploadBuffer(checked(chunkRows * rowBytes));
-                var address = buffer.GetDirectBufferAddress();
-                if (address == IntPtr.Zero) throw new InvalidOperationException("无法访问纹理上传缓冲");
-                for (int y = 0; y < image.Height; y += chunkRows)
-                {
-                    int rows = Math.Min(chunkRows, image.Height - y);
-                    long copyStart = Stopwatch.GetTimestamp();
-                    for (int row = 0; row < rows; row++)
-                        Marshal.Copy(pixels, (y + row) * image.Stride, IntPtr.Add(address, row * rowBytes), rowBytes);
-                    copyMs += Stopwatch.GetElapsedTime(copyStart).TotalMilliseconds;
-                    copyBytes += (long)rows * rowBytes;
-                    chunks++;
-                    buffer.Position(0);
-                    GLES20.GlTexSubImage2D(GLES20.GlTexture2d, 0, 0, y, image.Width, rows,
-                        GLES20.GlRgba, GLES20.GlUnsignedByte, buffer);
-                }
+                mark = Stopwatch.GetTimestamp();
+                (copyBytes, chunks, copyMs) = UploadPixels(image);
+                updateMs = ElapsedMs(mark);
+                mark = Stopwatch.GetTimestamp();
+                GLES20.GlGenerateMipmap(GLES20.GlTexture2d);
+                mipsMs = ElapsedMs(mark);
             }
-            var updateMs = ElapsedMs(mark);
-            mark = Stopwatch.GetTimestamp();
-            GLES20.GlGenerateMipmap(GLES20.GlTexture2d);
-            var mipsMs = ElapsedMs(mark);
             var finishStart = Stopwatch.GetTimestamp();
             GLES20.GlBindTexture(GLES20.GlTexture2d, 0);
             Bind(entry);
@@ -424,6 +525,291 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         _uploadBuffer?.Dispose();
         _uploadBuffer = replacement;
         return replacement;
+    }
+
+    /// <summary>
+    /// 把当前绑定纹理的 level 0 像素按源行距上传：连续存储走零拷贝 direct buffer，带行距时分块逐行拷贝。
+    /// 调用方负责先绑定纹理并分配存储。
+    /// </summary>
+    /// <param name="image">源图像。</param>
+    /// <returns>逐行拷贝字节数、分块数与拷贝耗时（ms）。</returns>
+    private (long CopyBytes, int Chunks, double CopyMs) UploadPixels(DecodedImage image)
+    {
+        int rowBytes = checked(image.Width * 4);
+        var pixels = image.Pixels;
+        if (image.Stride == rowBytes)
+        {
+            UploadPacked(image, pixels);
+            return (0, 1, 0);
+        }
+        long copyBytes = 0;
+        int chunks = 0;
+        double copyMs = 0;
+        int chunkRows = Math.Max(1, Math.Min(checked(rowBytes * image.Height), 4 * 1024 * 1024) / rowBytes);
+        var buffer = UploadBuffer(checked(chunkRows * rowBytes));
+        var address = buffer.GetDirectBufferAddress();
+        if (address == IntPtr.Zero) throw new InvalidOperationException("无法访问纹理上传缓冲");
+        for (int y = 0; y < image.Height; y += chunkRows)
+        {
+            int rows = Math.Min(chunkRows, image.Height - y);
+            long copyStart = Stopwatch.GetTimestamp();
+            for (int row = 0; row < rows; row++)
+                Marshal.Copy(pixels, (y + row) * image.Stride, IntPtr.Add(address, row * rowBytes), rowBytes);
+            copyMs += Stopwatch.GetElapsedTime(copyStart).TotalMilliseconds;
+            copyBytes += (long)rows * rowBytes;
+            chunks++;
+            buffer.Position(0);
+            GLES20.GlTexSubImage2D(GLES20.GlTexture2d, 0, 0, y, image.Width, rows,
+                GLES20.GlRgba, GLES20.GlUnsignedByte, buffer);
+        }
+        return (copyBytes, chunks, copyMs);
+    }
+
+    /// <summary>按源/目标色域选取线性矩阵与传递函数模式；不支持的空间返回 false。</summary>
+    /// <param name="sourceSpace">源色彩标签。</param>
+    /// <param name="targetSpace">输出表面色彩标签。</param>
+    /// <param name="sourceMode">传递函数：0 = sRGB/P3 曲线，1 = Adobe RGB 曲线，2 = 同义空间直通。</param>
+    /// <param name="rows">行优先 3×3 线性矩阵。</param>
+    /// <returns>存在可用转换为 true。</returns>
+    private static bool TrySelectConversion(ImageColorSpace sourceSpace, ImageColorSpace targetSpace,
+        out int sourceMode, out float[] rows)
+    {
+        sourceMode = 0;
+        rows = IdentityRows;
+        if (sourceSpace is ImageColorSpace.Srgb or ImageColorSpace.Legacy)
+        {
+            if (targetSpace == ImageColorSpace.DisplayP3)
+            {
+                rows = SrgbToP3Rows;
+                return true;
+            }
+            if (sourceSpace == ImageColorSpace.Legacy && targetSpace == ImageColorSpace.Srgb)
+            {
+                // Legacy 与 sRGB 同义：逐字节直通，避免往返量化引入偏差。
+                sourceMode = 2;
+                return true;
+            }
+            return false;
+        }
+        if (sourceSpace == ImageColorSpace.DisplayP3 && targetSpace == ImageColorSpace.Srgb)
+        {
+            rows = P3ToSrgbRows;
+            return true;
+        }
+        if (sourceSpace == ImageColorSpace.AdobeRgb)
+        {
+            sourceMode = 1;
+            if (targetSpace == ImageColorSpace.Srgb)
+            {
+                rows = AdobeToSrgbRows;
+                return true;
+            }
+            if (targetSpace == ImageColorSpace.DisplayP3)
+            {
+                rows = AdobeToP3Rows;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 离屏 FBO 色域转换：临时源纹理承载源像素，专用着色器把目标色域 RGBA8 直接渲染进目标纹理，
+    /// 成功后立即解绑 FBO、删除临时纹理并对目标纹理生成 mipmap。
+    /// 任一步失败都还原 FBO/视口/混合状态并删除临时纹理，由调用方无缝回退到 CPU 转换。
+    /// </summary>
+    /// <param name="image">源图像（源色域 RGBA8）。</param>
+    /// <param name="targetSpace">输出表面色彩标签。</param>
+    /// <param name="targetHandle">目标纹理（level 0 存储已分配）。</param>
+    /// <param name="copyBytes">源像素上传时的逐行拷贝字节数。</param>
+    /// <param name="chunks">源像素上传分块数。</param>
+    /// <param name="copyMs">源像素逐行拷贝耗时（ms）。</param>
+    /// <param name="updateMs">源纹理上传耗时（ms）。</param>
+    /// <param name="convertMs">离屏 FBO 着色器转换绘制耗时（ms）。</param>
+    /// <param name="mipsMs">目标纹理 mipmap 生成耗时（ms）。</param>
+    /// <returns>成功写入目标纹理时为 true。</returns>
+    private bool TryConvertOnGpu(DecodedImage image, ImageColorSpace targetSpace, int targetHandle,
+        out long copyBytes, out int chunks, out double copyMs, out double updateMs, out double convertMs, out double mipsMs)
+    {
+        copyBytes = 0;
+        chunks = 0;
+        copyMs = 0;
+        updateMs = 0;
+        convertMs = 0;
+        mipsMs = 0;
+        if (!TrySelectConversion(image.ColorSpace, targetSpace, out int sourceMode, out var rows)) return false;
+        if (!EnsureConvertProgram()) return false;
+        if (!EnsureConvertFramebuffer()) return false;
+
+        int tempHandle = 0;
+        int[] previousFramebuffer = new int[1];
+        bool attached = false;
+        bool blend = GLES20.GlIsEnabled(GLES20.GlBlend);
+        bool dither = GLES20.GlIsEnabled(GLES20.GlDither);
+        try
+        {
+            ClearGlErrors();
+            GLES20.GlGetIntegerv(GLES20.GlFramebufferBinding, previousFramebuffer, 0);
+
+            long uploadStart = Stopwatch.GetTimestamp();
+            GLES20.GlGenTextures(1, _handleBuffer, 0);
+            tempHandle = _handleBuffer[0];
+            _handleBuffer[0] = 0;
+            if (tempHandle == 0) return false;
+            GLES20.GlBindTexture(GLES20.GlTexture2d, tempHandle);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMinFilter, GLES20.GlNearest);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMagFilter, GLES20.GlNearest);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureWrapS, GLES20.GlClampToEdge);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureWrapT, GLES20.GlClampToEdge);
+            GLES20.GlTexImage2D(GLES20.GlTexture2d, 0, GLES20.GlRgba, image.Width, image.Height, 0,
+                GLES20.GlRgba, GLES20.GlUnsignedByte, (ByteBuffer?)null);
+            (copyBytes, chunks, copyMs) = UploadPixels(image);
+            updateMs = ElapsedMs(uploadStart);
+
+            // 目标纹理刚重分配 level 0（mip 链不完整）：挂 FBO 前先切到不需要 mip 的过滤，转换后再生成 mip 并还原。
+            long convertStart = Stopwatch.GetTimestamp();
+            GLES20.GlBindTexture(GLES20.GlTexture2d, targetHandle);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMinFilter, GLES20.GlLinear);
+            GLES20.GlBindFramebuffer(GLES20.GlFramebuffer, _convertFbo);
+            GLES20.GlFramebufferTexture2D(GLES20.GlFramebuffer, GLES20.GlColorAttachment0,
+                GLES20.GlTexture2d, targetHandle, 0);
+            attached = true;
+            if (GLES20.GlCheckFramebufferStatus(GLES20.GlFramebuffer) != GLES20.GlFramebufferComplete)
+            {
+                Console.WriteLine("[Native] GPU 色域转换 FBO 不完整，回退 CPU 转换");
+                return false;
+            }
+            GLES20.GlViewport(0, 0, image.Width, image.Height);
+            GLES20.GlDisable(GLES20.GlBlend);
+            GLES20.GlDisable(GLES20.GlDither);
+            GLES20.GlUseProgram(_convertProgram);
+            GLES20.GlActiveTexture(GLES20.GlTexture0);
+            GLES20.GlBindTexture(GLES20.GlTexture2d, tempHandle);
+            GLES20.GlUniform1i(_convertTextureHandle, 0);
+            GLES20.GlUniform1i(_convertSourceModeHandle, sourceMode);
+            GLES20.GlUniform3f(_convertRow0Handle, rows[0], rows[1], rows[2]);
+            GLES20.GlUniform3f(_convertRow1Handle, rows[3], rows[4], rows[5]);
+            GLES20.GlUniform3f(_convertRow2Handle, rows[6], rows[7], rows[8]);
+            GLES20.GlDrawArrays(GLES20.GlTriangleStrip, 0, 4);
+            int error = GLES20.GlGetError();
+            if (error != GLES20.GlNoError)
+            {
+                Console.WriteLine($"[Native] GPU 色域转换绘制失败：0x{error:X}，回退 CPU 转换");
+                return false;
+            }
+
+            GLES20.GlFramebufferTexture2D(GLES20.GlFramebuffer, GLES20.GlColorAttachment0,
+                GLES20.GlTexture2d, 0, 0);
+            attached = false;
+            GLES20.GlBindFramebuffer(GLES20.GlFramebuffer, previousFramebuffer[0]);
+            GLES20.GlViewport(0, 0, _width, _height);
+            _handleBuffer[0] = tempHandle;
+            GLES20.GlDeleteTextures(1, _handleBuffer, 0);
+            _handleBuffer[0] = 0;
+            tempHandle = 0;
+            convertMs = ElapsedMs(convertStart);
+
+            long mipStart = Stopwatch.GetTimestamp();
+            GLES20.GlBindTexture(GLES20.GlTexture2d, targetHandle);
+            GLES20.GlGenerateMipmap(GLES20.GlTexture2d);
+            GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMinFilter, GLES20.GlLinearMipmapLinear);
+            mipsMs = ElapsedMs(mipStart);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[Native] GPU 色域转换失败（{exception.GetType().Name}: {exception.Message}），回退 CPU 转换");
+            return false;
+        }
+        finally
+        {
+            if (attached)
+            {
+                GLES20.GlBindFramebuffer(GLES20.GlFramebuffer, _convertFbo);
+                GLES20.GlFramebufferTexture2D(GLES20.GlFramebuffer, GLES20.GlColorAttachment0,
+                    GLES20.GlTexture2d, 0, 0);
+            }
+            if (tempHandle != 0)
+            {
+                _handleBuffer[0] = tempHandle;
+                GLES20.GlDeleteTextures(1, _handleBuffer, 0);
+                _handleBuffer[0] = 0;
+            }
+            GLES20.GlBindFramebuffer(GLES20.GlFramebuffer, previousFramebuffer[0]);
+            GLES20.GlViewport(0, 0, _width, _height);
+            if (blend) GLES20.GlEnable(GLES20.GlBlend);
+            if (dither) GLES20.GlEnable(GLES20.GlDither);
+        }
+    }
+
+    /// <summary>清空遗留 GL 错误，避免上一操作的错误被本次绘制误判为失败。</summary>
+    private static void ClearGlErrors()
+    {
+        for (int guard = 0; guard < 8; guard++)
+        {
+            if (GLES20.GlGetError() == GLES20.GlNoError) return;
+        }
+    }
+
+    /// <summary>懒编译色域转换专用着色器；失败返回 false。</summary>
+    /// <returns>程序可用时为 true。</returns>
+    private bool EnsureConvertProgram()
+    {
+        if (_convertProgram != 0) return true;
+        int vertex = 0, fragment = 0, program = 0;
+        try
+        {
+            vertex = Compile(GLES20.GlVertexShader, ConvertVertexShader);
+            fragment = Compile(GLES20.GlFragmentShader, ConvertFragmentShader);
+            program = GLES20.GlCreateProgram();
+            GLES20.GlAttachShader(program, vertex);
+            GLES20.GlAttachShader(program, fragment);
+            GLES20.GlLinkProgram(program);
+            int[] linked = new int[1];
+            GLES20.GlGetProgramiv(program, GLES20.GlLinkStatus, linked, 0);
+            if (linked[0] == 0)
+            {
+                Console.WriteLine($"[Native] 色域转换着色器链接失败：{GLES20.GlGetProgramInfoLog(program)}");
+                return false;
+            }
+            _convertProgram = program;
+            program = 0;
+            GLES20.GlUseProgram(_convertProgram);
+            _convertTextureHandle = GLES20.GlGetUniformLocation(_convertProgram, "uTexture");
+            _convertSourceModeHandle = GLES20.GlGetUniformLocation(_convertProgram, "uSourceMode");
+            _convertRow0Handle = GLES20.GlGetUniformLocation(_convertProgram, "uRow0");
+            _convertRow1Handle = GLES20.GlGetUniformLocation(_convertProgram, "uRow1");
+            _convertRow2Handle = GLES20.GlGetUniformLocation(_convertProgram, "uRow2");
+            if (_convertTextureHandle >= 0) GLES20.GlUniform1i(_convertTextureHandle, 0);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[Native] 色域转换着色器不可用：{exception.Message}");
+            return false;
+        }
+        finally
+        {
+            if (program != 0) GLES20.GlDeleteProgram(program);
+            if (vertex != 0) GLES20.GlDeleteShader(vertex);
+            if (fragment != 0) GLES20.GlDeleteShader(fragment);
+        }
+    }
+
+    /// <summary>懒创建离屏转换 FBO（每帧重新挂附件）；失败返回 false。</summary>
+    /// <returns>FBO 可用时为 true。</returns>
+    private bool EnsureConvertFramebuffer()
+    {
+        if (_convertFbo != 0) return true;
+        int[] framebuffer = new int[1];
+        GLES20.GlGenFramebuffers(1, framebuffer, 0);
+        if (framebuffer[0] == 0)
+        {
+            Console.WriteLine("[Native] 无法创建 GPU 色域转换 FBO，回退 CPU 转换");
+            return false;
+        }
+        _convertFbo = framebuffer[0];
+        return true;
     }
 
     /// <summary>切换当前纹理：退下的旧纹理进最近缓存（实例已回收或超出容量则释放）。</summary>
@@ -793,6 +1179,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                     rows.Add(y - 1);
                     rows.Add(y);
                 }
+                int tolerance = image.Encoding == PixelEncoding.Rgba8 && CanConvertOnGpu(image.ColorSpace, targetSpace) ? 1 : 0;
+                int maxDiff = 0;
                 foreach (int y in rows)
                 foreach (int x in new[] { 0, image.Width / 2, image.Width - 1 })
                 {
@@ -802,13 +1190,15 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                     for (int channel = 0; channel < 4; channel++)
                     {
                         byte actual = unchecked((byte)pixel.Get(channel));
-                        if (actual != reference.Pixels[offset + channel])
-                            return (false, $"pixel({x},{y}) channel={channel} gpu={actual} expected={reference.Pixels[offset + channel]}");
+                        int diff = Math.Abs(actual - reference.Pixels[offset + channel]);
+                        if (diff > maxDiff) maxDiff = diff;
+                        if (diff > tolerance)
+                            return (false, $"pixel({x},{y}) channel={channel} gpu={actual} expected={reference.Pixels[offset + channel]} tol={tolerance}");
                     }
                     checkedPixels++;
                 }
                 int error = GLES20.GlGetError();
-                return (error == GLES20.GlNoError, $"pixels={checkedPixels} rows={rows.Count} glError={error}");
+                return (error == GLES20.GlNoError, $"pixels={checkedPixels} rows={rows.Count} maxDiff={maxDiff} tol={tolerance} glError={error}");
             }
             finally
             {
@@ -970,6 +1360,21 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     {
         if (_display != null)
         {
+            if (_context != null && (_convertFbo != 0 || _convertProgram != 0))
+            {
+                EGL14.EglMakeCurrent(_display, _surface ?? EGL14.EglNoSurface, _surface ?? EGL14.EglNoSurface, _context);
+                if (_convertFbo != 0)
+                {
+                    int[] framebuffer = [_convertFbo];
+                    GLES20.GlDeleteFramebuffers(1, framebuffer, 0);
+                    _convertFbo = 0;
+                }
+                if (_convertProgram != 0)
+                {
+                    GLES20.GlDeleteProgram(_convertProgram);
+                    _convertProgram = 0;
+                }
+            }
             EGL14.EglMakeCurrent(_display, EGL14.EglNoSurface, EGL14.EglNoSurface, EGL14.EglNoContext);
             if (_surface != null && _surface != EGL14.EglNoSurface) EGL14.EglDestroySurface(_display, _surface);
             if (_context != null && _context != EGL14.EglNoContext) EGL14.EglDestroyContext(_display, _context);
@@ -985,6 +1390,10 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         UpdateTextureBytes();
         _program = 0;
         _positionHandle = _texCoordHandle = _linearizeHandle = -1;
+        _convertProgram = 0;
+        _convertFbo = 0;
+        _convertTextureHandle = _convertSourceModeHandle = -1;
+        _convertRow0Handle = _convertRow1Handle = _convertRow2Handle = -1;
         _bypassOutputTransfer = false;
         _surfaceP3 = false;
         SurfaceColorspace = FramebufferEncoding = 0;

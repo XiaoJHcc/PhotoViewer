@@ -476,9 +476,11 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             if (decoded == null) return null;
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var converted = ColorEngine.ToDisplayEncoding(decoded, PixelEncoding.Rgba8, colorTarget);
-            return AndroidBitmapPixels.CopyWithGeometry(converted, colorTarget,
-                decoded.SourceWidth, decoded.SourceHeight, orientation);
+            return ColorEngine.ToDisplayEncoding(decoded, PixelEncoding.Rgba8, colorTarget,
+                cancellationToken: cancellationToken,
+                sourceWidth: decoded.SourceWidth,
+                sourceHeight: decoded.SourceHeight,
+                orientation: orientation);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

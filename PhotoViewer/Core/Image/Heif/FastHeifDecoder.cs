@@ -44,6 +44,15 @@ public static partial class FastHeifDecoder
     /// <summary>当前生效的并发与排队参数(由 <see cref="Configure"/> 一次性写入,默认值等同 Windows 头历史口径)。</summary>
     private static volatile Settings s_settings = CreateSettings(null);
 
+    /// <summary>平台注入的硬件瓦片解码器;null 表示只走 pvhevc CPU 路径。</summary>
+    private static volatile IHeifHardwareTileDecoder? s_hardwareDecoder;
+
+    /// <summary>
+    /// 配置平台硬件 HEIF 解码器(null 表示停用)。可随时调用:硬件只作加速层,未命中或失败时回退 CPU 路径。
+    /// </summary>
+    /// <param name="decoder">平台硬解实现;null 停用。</param>
+    public static void ConfigureHardwareDecoder(IHeifHardwareTileDecoder? decoder) => s_hardwareDecoder = decoder;
+
     /// <summary>配置参数快照。</summary>
     private sealed record Settings(
         int MaxIdleContexts,
@@ -202,13 +211,17 @@ public static partial class FastHeifDecoder
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (!EnsureInitialized()) return null;
-
         var container = HeifContainer.TryParse(file, out var parseReason);
         if (container is null)
         {
             fallbackReason = parseReason ?? "HEIF 容器不受支持";
             return null;
+        }
+
+        // 硬件解码不依赖 pvhevc:只有确定要回退 CPU 时才初始化原生库。
+        if (s_hardwareDecoder is not { } hardware || !hardware.CanDecode(container))
+        {
+            if (!EnsureInitialized()) return null;
         }
 
         return DecodeContainer(container, maxLongEdge, encoding, rgba8ColorSpace, cancellationToken, out fallbackReason);
@@ -231,13 +244,16 @@ public static partial class FastHeifDecoder
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (!EnsureInitialized()) return null;
-
         var container = HeifContainer.TryParse(file, out var parseReason);
         if (container is null)
         {
             fallbackReason = parseReason ?? "HEIF 容器不受支持";
             return null;
+        }
+
+        if (s_hardwareDecoder is not { } hardware || !hardware.CanDecode(container))
+        {
+            if (!EnsureInitialized()) return null;
         }
 
         int? maxLongEdge = target.ResolveMaxLongEdge(container.Width, container.Height, container.ExifOrientation);
@@ -450,6 +466,25 @@ public static partial class FastHeifDecoder
             // 原生平面临时内存准入(全瓦片估值,入闸门前;P0 豁免,非 P0 拒批抛 OOM 不回落)。
             // using 覆盖平面存活期:finally 先 ReturnContexts(平面指针失效),再由 using 归还预留。
             using var planePermit = AcquirePlaneBudget(container, maxLongEdge, encoding, rgba8ColorSpace);
+
+            // 硬件只作加速层:先在支持面内尝试,未命中、失败或产物校验不符时无缝走 CPU pvhevc 路径。
+            if (s_hardwareDecoder is { } hardware && hardware.CanDecode(container))
+            {
+                var hardwareResult = DecodeHardware(
+                    container, maxLongEdge, encoding, rgba8ColorSpace, inFlight, cancellationToken, out var hardwareReason);
+                if (hardwareResult is not null) return hardwareResult;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!EnsureInitialized())
+                {
+                    fallbackReason = hardwareReason ?? "pvhevc 不可用";
+                    return null;
+                }
+            }
+            else if (!EnsureInitialized())
+            {
+                fallbackReason = "pvhevc 不可用";
+                return null;
+            }
 
             var reserved = Math.Min(tiles.Count, s_settings.MaxConcurrentContexts);
             Admission? admission = null;
@@ -665,6 +700,145 @@ public static partial class FastHeifDecoder
     }
 
     /// <summary>
+    /// 尝试平台硬件解码:成功且产物校验通过时直接编码返回,否则给出原因交由 CPU 路径继续。
+    /// </summary>
+    /// <remarks>
+    /// 硬件平面由 <c>lease</c> 保活:编码与校验都在 <c>using</c> 作用域内完成,任何提前返回都会释放租约。
+    /// 解码器抛出的非取消异常按"硬件不可用"处理,不打断调用方的 CPU 回退。
+    /// </remarks>
+    /// <returns>成功返回目标编码的图像;未命中、失败或编码失败返回 null。</returns>
+    private static DecodedImage? DecodeHardware(
+        HeifContainer container,
+        int? maxLongEdge,
+        PixelEncoding encoding,
+        ImageColorSpace rgba8ColorSpace,
+        int inFlight,
+        CancellationToken cancellationToken,
+        out string? reason)
+    {
+        reason = null;
+        var hardware = s_hardwareDecoder;
+        if (hardware is null) return null;
+
+        YuvTile[] hardwareTiles = Array.Empty<YuvTile>();
+        var frameInfo = default(HeifHardwareFrameInfo);
+        IDisposable? lease = null;
+        var decoded = false;
+        var tilesStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            decoded = hardware.TryDecodeTiles(
+                container, out hardwareTiles, out frameInfo, out lease, cancellationToken, out reason);
+        }
+        catch (OperationCanceledException)
+        {
+            lease?.Dispose();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            lease?.Dispose();
+            lease = null;
+            decoded = false;
+            reason = "硬件解码异常:" + exception.Message;
+        }
+
+        var tilesDone = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!decoded)
+        {
+            lease?.Dispose();
+            return null;
+        }
+
+        using (lease)
+        {
+            if (ValidateHardwareFrame(container, hardwareTiles, frameInfo) is { } mismatch)
+            {
+                reason = mismatch;
+                return null;
+            }
+
+            var source = BuildYuvImage(hardwareTiles, container.Width, container.Height, container.Color, frameInfo);
+            var (targetWidth, targetHeight) = TargetSize(container, maxLongEdge);
+            var result = Encode(
+                source,
+                targetWidth,
+                targetHeight,
+                encoding,
+                rgba8ColorSpace,
+                container.ExifOrientation,
+                container.Width,
+                container.Height,
+                cancellationToken,
+                out reason);
+            if (result is null) return null;
+
+            HeifDecodeStats.Record(
+                inFlight,
+                LaneOf() == DecodeLane.Current,
+                0,
+                0,
+                Ms(tilesStart, tilesDone),
+                Ms(tilesDone, System.Diagnostics.Stopwatch.GetTimestamp()));
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// 校验硬件产物与容器声明一致:瓦片数量与顺序、每块的有效尺寸与画布位置、位深与色度格式。
+    /// </summary>
+    /// <returns>不一致时的原因;一致为 null。</returns>
+    private static string? ValidateHardwareFrame(
+        HeifContainer container,
+        YuvTile[] tiles,
+        in HeifHardwareFrameInfo frame)
+    {
+        if (frame.Width <= 0 || frame.Height <= 0) return "硬件解码帧尺寸非法";
+        if (frame.BitDepth is not (8 or 10 or 12)) return "硬件解码位深 " + frame.BitDepth + " 不受支持";
+
+        var declaredBits = container.PixelInfo.BitsPerChannel;
+        if (declaredBits.Count > 0 && declaredBits[0] != frame.BitDepth)
+        {
+            return "硬件解码位深 " + frame.BitDepth + " 与容器 pixi 声明 " + declaredBits[0] + " 不一致";
+        }
+
+        if (frame.ChromaFormat != container.ChromaFormat)
+        {
+            return "硬件解码色度格式 " + frame.ChromaFormat + " 与容器声明 " + container.ChromaFormat + " 不一致";
+        }
+
+        if (tiles.Length != container.Tiles.Count)
+        {
+            return "硬件解码瓦片数 " + tiles.Length + " 与容器声明 " + container.Tiles.Count + " 不一致";
+        }
+
+        for (var index = 0; index < tiles.Length; index++)
+        {
+            var tile = tiles[index];
+            var declared = container.Tiles[index];
+            if (tile.Width != declared.Width || tile.Height != declared.Height)
+            {
+                return "硬件解码瓦片 " + index + " 有效尺寸 " + tile.Width + "x" + tile.Height
+                    + " 与声明 " + declared.Width + "x" + declared.Height + " 不一致";
+            }
+
+            if (tile.Column != declared.PixelX || tile.Row != declared.PixelY)
+            {
+                return "硬件解码瓦片 " + index + " 位置 " + tile.Column + "," + tile.Row
+                    + " 与声明 " + declared.PixelX + "," + declared.PixelY + " 不一致";
+            }
+
+            if (tile.Y == IntPtr.Zero) return "硬件解码瓦片 " + index + " 亮度平面为空";
+            if (frame.ChromaFormat != 0 && (tile.Cb == IntPtr.Zero || tile.Cr == IntPtr.Zero))
+            {
+                return "硬件解码瓦片 " + index + " 色度平面为空";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// 解码一块 <c>thmb</c> 缩略图项并转成目标尺寸(目标尺寸由主图画布折算,与主图路径逐像素对齐)。
     /// </summary>
     /// <remarks>
@@ -794,13 +968,56 @@ public static partial class FastHeifDecoder
         int canvasHeight,
         HeifColorInfo color,
         in NativeFrame frame)
+        => BuildYuvImage(
+            tiles,
+            canvasWidth,
+            canvasHeight,
+            color,
+            frame.BitDepth,
+            frame.ChromaFormat,
+            frame.Matrix,
+            frame.Primaries,
+            frame.Transfer,
+            frame.FullRange != 0);
+
+    /// <summary>按硬件帧描述与容器/项的色彩声明组装转换输入。</summary>
+    private static YuvImage BuildYuvImage(
+        YuvTile[] tiles,
+        int canvasWidth,
+        int canvasHeight,
+        HeifColorInfo color,
+        in HeifHardwareFrameInfo frame)
+        => BuildYuvImage(
+            tiles,
+            canvasWidth,
+            canvasHeight,
+            color,
+            frame.BitDepth,
+            frame.ChromaFormat,
+            frame.Matrix,
+            frame.Primaries,
+            frame.Transfer,
+            frame.FullRange);
+
+    /// <summary>按位深、色度与码点组装转换输入:色彩优先取容器 nclx,缺失时回落到码流 VUI。</summary>
+    private static YuvImage BuildYuvImage(
+        YuvTile[] tiles,
+        int canvasWidth,
+        int canvasHeight,
+        HeifColorInfo color,
+        int bitDepth,
+        int chromaFormat,
+        int matrix,
+        int primaries,
+        int transfer,
+        bool fullRange)
         => new()
         {
             Tiles = tiles,
             CanvasWidth = canvasWidth,
             CanvasHeight = canvasHeight,
-            BitDepth = frame.BitDepth,
-            Chroma = frame.ChromaFormat switch
+            BitDepth = bitDepth,
+            Chroma = chromaFormat switch
             {
                 0 => HeifChromaSampling.Monochrome,
                 2 => HeifChromaSampling.Yuv422,
@@ -808,10 +1025,10 @@ public static partial class FastHeifDecoder
                 _ => HeifChromaSampling.Yuv420,
             },
             // 色彩优先取容器 nclx(HEIF 权威声明),缺失时用码流 VUI 的码点。
-            MatrixCode = color.HasNclx ? color.Matrix : frame.Matrix,
-            PrimariesCode = color.HasNclx ? color.Primaries : frame.Primaries,
-            TransferCode = color.HasNclx ? color.Transfer : frame.Transfer,
-            FullRange = color.HasNclx ? color.FullRange : frame.FullRange != 0,
+            MatrixCode = color.HasNclx ? color.Matrix : matrix,
+            PrimariesCode = color.HasNclx ? color.Primaries : primaries,
+            TransferCode = color.HasNclx ? color.Transfer : transfer,
+            FullRange = color.HasNclx ? color.FullRange : fullRange,
             // ICC 存在时优先级高于 nclx(HEIF 规定),由 Encode 走"码值 + 色彩引擎"出口。
             IccProfile = color.IccProfile,
         };

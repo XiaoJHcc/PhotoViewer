@@ -64,6 +64,21 @@ public readonly struct YuvTile
 
     /// <summary>瓦片有效高度(亮度像素)。</summary>
     public int Height { get; init; }
+
+    /// <summary>
+    /// 色度样本在行内的步长(样本数):0/1 表示平面布局,2 表示半平面交错(NV12/NV21/P010)。
+    /// </summary>
+    /// <remarks>
+    /// 交错时 <see cref="Cb"/> 与 <see cref="Cr"/> 分别指向该交错平面中首个 Cb 与 Cr 样本,
+    /// 后续同类样本按本步长取样;行跨距(<see cref="StrideCb"/>/<see cref="StrideCr"/>)按交错平面整体字节数给出。
+    /// </remarks>
+    public int ChromaPixelStride { get; init; }
+
+    /// <summary>
+    /// 读取样本后需逻辑右移的位数:0 表示低位对齐(如 FFmpeg <c>YUV420P10LE</c>),
+    /// 6 表示 P010 的高 10 位对齐(原始 <c>ushort</c> 高 10 位有效)。
+    /// </summary>
+    public int SampleShift { get; init; }
 }
 
 /// <summary>
@@ -516,6 +531,8 @@ public static class YuvImageConverter
         {
             return "矩阵系数 " + source.MatrixCode + " 不受支持";
         }
+        var firstChromaStride = source.Tiles[0].ChromaPixelStride;
+        var firstSampleShift = source.Tiles[0].SampleShift;
         for (var i = 0; i < source.Tiles.Count; i++)
         {
             var tile = source.Tiles[i];
@@ -526,10 +543,25 @@ public static class YuvImageConverter
             }
             if (tile.Width <= 0 || tile.Height <= 0) return "瓦片尺寸非法";
             if (tile.StrideY < tile.Width * (source.BitDepth > 8 ? 2 : 1)) return "瓦片亮度跨距过小";
+
+            // 高位对齐的样本(如 P010)先右移到低位;右移位数按位深留出余量,8 位源必须低位对齐。
+            var sampleShift = tile.SampleShift;
+            if (sampleShift < 0 || sampleShift > 16 - source.BitDepth
+                || (source.BitDepth == 8 && sampleShift != 0))
+            {
+                return "瓦片样本右移位数 " + sampleShift + " 与位深 " + source.BitDepth + " 不匹配";
+            }
+            if (i > 0 && sampleShift != firstSampleShift) return "瓦片样本右移位数不一致";
+
             if (source.Chroma != HeifChromaSampling.Monochrome)
             {
-                // 向量路径一次读 4 个色度样本(10/12 位为 8 字节),跨距必须容纳。
-                var chromaMinimum = 4 * (source.BitDepth > 8 ? 2 : 1);
+                var chromaStride = tile.ChromaPixelStride;
+                if (chromaStride is not (0 or 1 or 2)) return "瓦片色度样本步长 " + chromaStride + " 不受支持";
+                if (i > 0 && chromaStride != firstChromaStride) return "瓦片色度样本步长不一致";
+
+                // 向量路径一次读 4 个色度样本,交错布局的步长按样本数计,跨距必须容纳。
+                var sampleBytes = source.BitDepth > 8 ? 2 : 1;
+                var chromaMinimum = 4 * (chromaStride == 2 ? 2 : 1) * sampleBytes;
                 if (tile.StrideCb < chromaMinimum) return "瓦片色度跨距过小";
                 if (tile.StrideCr < chromaMinimum) return "瓦片色度跨距过小";
             }
@@ -902,6 +934,8 @@ public static class YuvImageConverter
     {
         Vector128<float> y0, y1, cb0, cb1, cr0, cr1;
         var chroma = plan.Chroma;
+        var chromaStride = plan.ChromaPixelStride;
+        var sampleShift = plan.SampleShift;
 
         if (chroma == HeifChromaSampling.Monochrome)
         {
@@ -909,18 +943,18 @@ public static class YuvImageConverter
         }
         else if (chroma == HeifChromaSampling.Yuv444)
         {
-            Load8Samples(plan.WideSamples, rows.Cb0, localX, out cb0, out cb1);
-            Load8Samples(plan.WideSamples, rows.Cr0, localX, out cr0, out cr1);
+            Load8Samples(plan.WideSamples, rows.Cb0, localX, chromaStride, sampleShift, out cb0, out cb1);
+            Load8Samples(plan.WideSamples, rows.Cr0, localX, chromaStride, sampleShift, out cr0, out cr1);
         }
         else
         {
             var chromaX = localX >> 1;
-            var cb = Load4Samples(plan.WideSamples, rows.Cb0, chromaX);
-            var cr = Load4Samples(plan.WideSamples, rows.Cr0, chromaX);
+            var cb = Load4Samples(plan.WideSamples, rows.Cb0, chromaX, chromaStride, sampleShift);
+            var cr = Load4Samples(plan.WideSamples, rows.Cr0, chromaX, chromaStride, sampleShift);
             if (chromaWeight > 0f)
             {
-                var nextCb = Load4Samples(plan.WideSamples, rows.Cb1, chromaX);
-                var nextCr = Load4Samples(plan.WideSamples, rows.Cr1, chromaX);
+                var nextCb = Load4Samples(plan.WideSamples, rows.Cb1, chromaX, chromaStride, sampleShift);
+                var nextCr = Load4Samples(plan.WideSamples, rows.Cr1, chromaX, chromaStride, sampleShift);
                 cb += (nextCb - cb) * Vector128.Create(chromaWeight);
                 cr += (nextCr - cr) * Vector128.Create(chromaWeight);
             }
@@ -930,7 +964,7 @@ public static class YuvImageConverter
             cr1 = Vector128.Shuffle(cr, Vector128.Create(2, 2, 3, 3));
         }
 
-        Load8Samples(plan.WideSamples, rows.Y, localX, out y0, out y1);
+        Load8Samples(plan.WideSamples, rows.Y, localX, 1, sampleShift, out y0, out y1);
 
         Store4(plan, y0, cb0, cr0, destination, 0);
         Store4(plan, y1, cb1, cr1, destination, 4);
@@ -946,7 +980,9 @@ public static class YuvImageConverter
         float* destination)
     {
         var wide = plan.WideSamples;
-        var luma = wide ? ((ushort*)rows.Y)[localX] : rows.Y[localX];
+        var chromaStride = plan.ChromaPixelStride;
+        var sampleShift = plan.SampleShift;
+        var luma = ReadSample(wide, rows.Y, localX, 1, sampleShift);
 
         float cb;
         float cr;
@@ -958,12 +994,12 @@ public static class YuvImageConverter
         else
         {
             var chromaX = plan.Chroma == HeifChromaSampling.Yuv444 ? localX : localX >> 1;
-            cb = wide ? ((ushort*)rows.Cb0)[chromaX] : rows.Cb0[chromaX];
-            cr = wide ? ((ushort*)rows.Cr0)[chromaX] : rows.Cr0[chromaX];
+            cb = ReadSample(wide, rows.Cb0, chromaX, chromaStride, sampleShift);
+            cr = ReadSample(wide, rows.Cr0, chromaX, chromaStride, sampleShift);
             if (chromaWeight > 0f)
             {
-                var nextCb = wide ? ((ushort*)rows.Cb1)[chromaX] : rows.Cb1[chromaX];
-                var nextCr = wide ? ((ushort*)rows.Cr1)[chromaX] : rows.Cr1[chromaX];
+                var nextCb = ReadSample(wide, rows.Cb1, chromaX, chromaStride, sampleShift);
+                var nextCr = ReadSample(wide, rows.Cr1, chromaX, chromaStride, sampleShift);
                 cb += (nextCb - cb) * chromaWeight;
                 cr += (nextCr - cr) * chromaWeight;
             }
@@ -976,17 +1012,50 @@ public static class YuvImageConverter
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe void Load8Samples(bool wide, byte* row, int index, out Vector128<float> low, out Vector128<float> high)
+    private static unsafe void Load8Samples(
+        bool wide,
+        byte* row,
+        int index,
+        int pixelStride,
+        int sampleShift,
+        out Vector128<float> low,
+        out Vector128<float> high)
     {
         if (wide)
         {
-            var raw = Vector128.LoadUnsafe(ref *(ushort*)(row + ((long)index * 2)));
+            var samples = (ushort*)row;
+            var baseIndex = index * pixelStride;
+            var raw = pixelStride == 1
+                ? Vector128.LoadUnsafe(ref *(ushort*)(row + ((long)index * 2)))
+                : Vector128.Create(
+                    samples[baseIndex],
+                    samples[baseIndex + pixelStride],
+                    samples[baseIndex + (pixelStride * 2)],
+                    samples[baseIndex + (pixelStride * 3)],
+                    samples[baseIndex + (pixelStride * 4)],
+                    samples[baseIndex + (pixelStride * 5)],
+                    samples[baseIndex + (pixelStride * 6)],
+                    samples[baseIndex + (pixelStride * 7)]);
+            if (sampleShift > 0) raw = Vector128.ShiftRightLogical(raw, sampleShift);
             low = Vector128.ConvertToSingle(Vector128.AsInt32(Vector128.WidenLower(raw)));
             high = Vector128.ConvertToSingle(Vector128.AsInt32(Vector128.WidenUpper(raw)));
         }
         else
         {
-            var raw = Vector128.Create(Vector64.LoadUnsafe(ref *(row + index)), Vector64<byte>.Zero);
+            var raw = pixelStride == 1
+                ? Vector128.Create(Vector64.LoadUnsafe(ref *(row + index)), Vector64<byte>.Zero)
+                : Vector128.Create(
+                    row[index * pixelStride],
+                    row[(index * pixelStride) + pixelStride],
+                    row[(index * pixelStride) + (pixelStride * 2)],
+                    row[(index * pixelStride) + (pixelStride * 3)],
+                    row[(index * pixelStride) + (pixelStride * 4)],
+                    row[(index * pixelStride) + (pixelStride * 5)],
+                    row[(index * pixelStride) + (pixelStride * 6)],
+                    row[(index * pixelStride) + (pixelStride * 7)],
+                    (byte)0, (byte)0, (byte)0, (byte)0, (byte)0, (byte)0, (byte)0, (byte)0);
+            // 8 位源按校验恒为低位对齐;显式右移只为让路径对任意调用方保持同一语义。
+            if (sampleShift > 0) raw = Vector128.ShiftRightLogical(raw, sampleShift);
             var pairs = Vector128.WidenLower(raw);
             low = Vector128.ConvertToSingle(Vector128.AsInt32(Vector128.WidenLower(pairs)));
             high = Vector128.ConvertToSingle(Vector128.AsInt32(Vector128.WidenUpper(pairs)));
@@ -994,17 +1063,46 @@ public static class YuvImageConverter
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static unsafe Vector128<float> Load4Samples(bool wide, byte* row, int index)
+    private static unsafe Vector128<float> Load4Samples(bool wide, byte* row, int index, int pixelStride, int sampleShift)
     {
         if (wide)
         {
-            var raw = Vector128.Create(
-                Vector64.LoadUnsafe(ref *(ushort*)(row + ((long)index * 2))),
-                Vector64<ushort>.Zero);
+            var samples = (ushort*)row;
+            var baseIndex = index * pixelStride;
+            var raw = pixelStride == 1
+                ? Vector128.Create(
+                    Vector64.LoadUnsafe(ref *(ushort*)(row + ((long)index * 2))),
+                    Vector64<ushort>.Zero)
+                : Vector128.Create(
+                    samples[baseIndex],
+                    samples[baseIndex + pixelStride],
+                    samples[baseIndex + (pixelStride * 2)],
+                    samples[baseIndex + (pixelStride * 3)],
+                    (ushort)0, (ushort)0, (ushort)0, (ushort)0);
+            if (sampleShift > 0) raw = Vector128.ShiftRightLogical(raw, sampleShift);
             return Vector128.ConvertToSingle(Vector128.AsInt32(Vector128.WidenLower(raw)));
         }
-        var scalar = row + index;
-        return Vector128.ConvertToSingle(Vector128.Create((int)scalar[0], scalar[1], scalar[2], scalar[3]));
+        if (pixelStride == 1)
+        {
+            var scalar = row + index;
+            return Vector128.ConvertToSingle(Vector128.Create((int)scalar[0], scalar[1], scalar[2], scalar[3]));
+        }
+        var start = index * pixelStride;
+        return Vector128.ConvertToSingle(Vector128.Create(
+            (int)row[start],
+            row[start + pixelStride],
+            row[start + (pixelStride * 2)],
+            row[start + (pixelStride * 3)]));
+    }
+
+    /// <summary>读一个样本:按行内步长定位,高位对齐的源先逻辑右移到低位。</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static unsafe int ReadSample(bool wide, byte* row, int index, int pixelStride, int sampleShift)
+    {
+        var position = index * pixelStride;
+        if (!wide) return row[position];
+        var value = ((ushort*)row)[position];
+        return sampleShift > 0 ? value >> sampleShift : value;
     }
 
     /// <summary>
@@ -1349,6 +1447,8 @@ public static class YuvImageConverter
             Format = format;
             Chroma = source.Chroma;
             WideSamples = source.BitDepth > 8;
+            ChromaPixelStride = source.Tiles[0].ChromaPixelStride == 2 ? 2 : 1;
+            SampleShift = source.Tiles[0].SampleShift;
             IsPassthrough = targetWidth == CanvasWidth && targetHeight == CanvasHeight;
             CodeValues = codeValues;
 
@@ -1468,6 +1568,12 @@ public static class YuvImageConverter
         public HeifChromaSampling Chroma { get; }
 
         public bool WideSamples { get; }
+
+        /// <summary>色度样本行内步长(1 = 平面,2 = 半平面交错);校验后只会是这两种。</summary>
+        public int ChromaPixelStride { get; }
+
+        /// <summary>样本读取后的逻辑右移位数(0 = 低位对齐)。</summary>
+        public int SampleShift { get; }
 
         public int Columns { get; }
 
