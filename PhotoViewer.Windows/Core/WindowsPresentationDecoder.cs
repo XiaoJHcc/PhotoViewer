@@ -15,14 +15,15 @@ namespace PhotoViewer.Windows.Core;
 
 /// <summary>
 /// Windows 原生主图解码器。
-/// 与 macOS 的 MacPresentationDecoder 同契约:解出**未旋转**的 8 位/浮点像素,转成线性 RGBA16F,
-/// 并把源尺寸与"未应用"的方向交给渲染层做顶点变换。
+/// 与 macOS 的 MacPresentationDecoder 同契约:解出**未旋转**的像素,并把源尺寸与"未应用"的方向交给渲染层做顶点变换。
+/// 8 位源可由 GPU 线性化时直接交出编码值(<see cref="PixelEncoding.Rgba8"/>),否则转成线性 RGBA16F;
+/// 两条口径都由缓存保真度契约覆盖。
 /// </summary>
 /// <remarks>
 /// HEIF 走 <see cref="FastHeifDecoder"/>(HEVC 瓦片并行解码),方向取容器的 <c>irot</c>/<c>imir</c>,
 /// 按 ISO/IEC 23008-12 忽略 HEIF 的 EXIF Orientation 项;容器或色彩超出支持面时回落 libheif,
 /// 后者已把像素按容器变换摆正,故回落路径的方向固定为 1。RAW 走系统 WIC RAW 引擎(见 <see cref="WindowsRawDecoder"/>),
-/// 解出的 BGRA 源像素经 <see cref="WindowsRawSourceCache"/> 有界保留,紧接的代理 → Full 共用同一次开发。
+/// 解出的 8 位源像素经 <see cref="WindowsRawSourceCache"/> 有界保留,紧接的代理 → Full 共用同一次开发。
 /// 同时实现 <see cref="IQuickPreviewDecoder"/>:RAW 首次解码空窗期用内嵌 JPEG 顶替(STATE-01)。
 /// 回落路径不做 8 位 sRGB 中转:回落产物是**按文件真实色彩声明(ICC 优先,其次 nclx)转换**的线性 RGBA16F,
 /// 广色域保留到渲染层;色彩无法如实解释(HDR PQ/HLG、非支持原色)时如实返回 null 并记原因,不把未知当 sRGB。
@@ -45,40 +46,58 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
             encoding,
             cancellationToken);
 
-    /// <summary>本项目展示解码只产出线性 RGBA16F;其它编码显式拒绝,不做隐式降级。</summary>
+    /// <summary>Windows 主图解码支持线性 RGBA16F 与可由 GPU 线性化的 8 位 RGBA;其它编码显式拒绝,不做隐式降级。</summary>
     /// <remarks>
     /// 适应区目标按各路径的源图与显示朝向解析:HEIF 快速路径取容器方向、libheif 回落取显示朝向,
     /// JPEG/PNG 取 EXIF 方向,RAW 取 WIC/EXIF 方向;解析结果只决定解码长边,不放大源图。
+    /// 8 位请求优先直接返回未做色彩转换的源像素,把 EOTF 与广色域矩阵交给渲染层;
+    /// 源无法在线性化的复杂色彩(或带透明度)如实回退 CPU 线性 RGBA16F。
     /// </remarks>
     /// <param name="file">文件引用。</param>
     /// <param name="target">解码目标(适应区像素框/长边上限/全分辨率)。</param>
-    /// <param name="encoding">本次请求的像素编码。</param>
+    /// <param name="encoding">本次请求的像素编码(<see cref="PixelEncoding.Rgba8"/> 或 <see cref="PixelEncoding.RgbaF16"/>)。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
     public async Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
     {
-        if (encoding != PixelEncoding.RgbaF16)
+        if (encoding is not (PixelEncoding.Rgba8 or PixelEncoding.RgbaF16))
         {
-            throw new ArgumentException($"Windows 主图解码只支持 {PixelEncoding.RgbaF16}，收到 {encoding}。", nameof(encoding));
+            throw new ArgumentException($"Windows 主图解码只支持 {PixelEncoding.Rgba8} 与 {PixelEncoding.RgbaF16}，收到 {encoding}。",
+                nameof(encoding));
         }
 
         if (HeifLoader.IsHeifFile(file))
         {
-            return await DecodeHeifAsync(file, target, encoding, cancellationToken).ConfigureAwait(false);
+            // 10bit 源绝不先量化:HEIF 始终产出线性 RGBA16F(保真度高于 8 位,缓存复用契约允许)。
+            return await DecodeHeifAsync(file, target, cancellationToken).ConfigureAwait(false);
         }
 
         if (RawLoader.IsRawFile(file))
         {
-            return await DecodeRawAsync(file, target, cancellationToken).ConfigureAwait(false);
+            return await DecodeRawAsync(file, target, encoding, cancellationToken).ConfigureAwait(false);
         }
 
         var exif = await ExifLoader.LoadExifDataAsync(file).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var decoded = await DecodeSkiaAsync(file, target, exif?.OrientationValue ?? 1).ConfigureAwait(false);
+        int orientation = exif?.OrientationValue ?? 1;
+        var decoded = await DecodeSkiaAsync(file, target, orientation, encoding).ConfigureAwait(false);
         if (decoded == null)
         {
             return null;
+        }
+
+        // 8 位源可由渲染层线性化时直接交给它:省掉整幅 CPU ToScRgb16。
+        if (decoded.Encoding == PixelEncoding.Rgba8 &&
+            WindowsGpuColor.CanLinearizeOnGpu(decoded.ColorSpace, decoded.IccProfile))
+        {
+            return decoded;
+        }
+
+        // 解码器可能已按 F16 线性口径交出产物(广色域非 JPEG / 带透明度 8 位源),此时无需再转一次。
+        if (decoded.Encoding == PixelEncoding.RgbaF16 && decoded.ColorSpace == ImageColorSpace.LinearSrgb)
+        {
+            return decoded;
         }
 
         try
@@ -87,7 +106,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
                 decoded,
                 decoded.SourceWidth,
                 decoded.SourceHeight,
-                exif?.OrientationValue ?? 1);
+                decoded.Orientation);
         }
         finally
         {
@@ -143,7 +162,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     public Task<DecodedImage?> DecodeQuickPreviewAsync(IFileRef file, CancellationToken cancellationToken)
         => Task.Run(() => DecodeRawQuickPreview(file, cancellationToken), cancellationToken);
 
-    /// <summary>解 RAW 内嵌 JPEG 为线性 RGBA16F，几何取主图全分辨率源尺寸。</summary>
+    /// <summary>解 RAW 内嵌 JPEG 为可 GPU 线性化的 8 位源，几何取主图全分辨率源尺寸。</summary>
     /// <param name="file">文件引用。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>顶替预览；不可用时为 null。</returns>
@@ -160,9 +179,20 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         try
         {
             using var stream = new MemoryStream(preview.Jpeg, writable: false);
-            decoded = SkiaImageCodec.DecodeToLongEdge(stream, QuickPreviewLongEdge);
+            decoded = SkiaImageCodec.DecodeToLongEdge(stream, QuickPreviewLongEdge,
+                PixelEncoding.Rgba8, preview.Orientation, preview.Width, preview.Height);
             if (decoded == null) return null;
             cancellationToken.ThrowIfCancellationRequested();
+
+            // 源几何已按主图覆盖写入产物,可直接上屏;复杂 ICC/带透明度仍回退 CPU 线性 F16。
+            if (decoded.Encoding == PixelEncoding.Rgba8 &&
+                WindowsGpuColor.CanLinearizeOnGpu(decoded.ColorSpace, decoded.IccProfile))
+            {
+                var image = decoded;
+                decoded = null;
+                return image;
+            }
+
             return ColorEngine.ToScRgb16(decoded, preview.Width, preview.Height, preview.Orientation);
         }
         catch (OperationCanceledException)
@@ -191,21 +221,20 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// </remarks>
     /// <param name="file">文件引用。</param>
     /// <param name="target">解码目标;快速路径按容器方向解析适应区,libheif 回落产物已是显示朝向。</param>
-    /// <param name="encoding">目标编码(只接受 RgbaF16)。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物;失败返回 null。</returns>
     private static async Task<DecodedImage?> DecodeHeifAsync(
         IFileRef file,
         ProxyDecodeTarget target,
-        PixelEncoding encoding,
         CancellationToken cancellationToken)
     {
         var bytes = await ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
         string? reason = null;
+        // 10bit 源不先量化:两条路径都请求线性 RGBA16F,保真度高于 8 位展示请求。
         var fast = await Task.Run(
-            () => FastHeifDecoder.TryDecode(bytes, target, encoding, cancellationToken, out reason),
+            () => FastHeifDecoder.TryDecode(bytes, target, PixelEncoding.RgbaF16, cancellationToken, out reason),
             cancellationToken).ConfigureAwait(false);
         if (fast is not null)
         {
@@ -278,16 +307,20 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// 两者都没有时如实返回 null(与 SCOPE-04 的"停在可得尺寸"口径一致,不拿小预览冒充全分辨率)。
     /// </summary>
     /// <remarks>
-    /// 一次 WIC 开发很贵而原生加载总是"先代理、随后 Full":解出的 BGRA 源像素经 <see cref="WindowsRawSourceCache"/>
-    /// 有界保留供紧接的 Full 共享;另申请只覆盖源与精缩 BGRA 的临时准入,输出 F16 由 <see cref="BitmapLoader"/> 预留。
+    /// 一次 WIC 开发很贵而原生加载总是"先代理、随后 Full":解出的 RGBA 源像素经 <see cref="WindowsRawSourceCache"/>
+    /// 有界保留供紧接的 Full 共享。8 位请求且着色器能线性化时**跳过** CPU Mitchell 与 F16 转换,
+    /// 直接把全分辨率源租约交给调用方(缓存复用让 Full 与代理共享同一个源实例与纹理);
+    /// 需要 CPU 色彩转换的复杂 ICC、带透明度或 F16 请求仍走精缩 + <see cref="ColorEngine.ToScRgb16"/>。
     /// </remarks>
     /// <param name="file">文件引用。</param>
     /// <param name="target">解码目标;拿到源尺寸与 WIC/EXIF 方向后按显示朝向解析长边。</param>
+    /// <param name="encoding">本次请求的像素编码。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解码产物;不可得返回 null。</returns>
     private static async Task<DecodedImage?> DecodeRawAsync(
         IFileRef file,
         ProxyDecodeTarget target,
+        PixelEncoding encoding,
         CancellationToken cancellationToken)
     {
         var path = file.TryGetLocalPath();
@@ -360,6 +393,18 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
                 orientation = exif?.OrientationValue ?? 1;
             }
 
+            // 8 位源且着色器能线性化:不做 CPU 精缩/色彩转换,全分辨率源直接交给调用方
+            // (缓存复用让紧接的 Full 与代理共享同一实例,渲染层只上传一次源纹理)。
+            if (encoding == PixelEncoding.Rgba8 && source.Encoding == PixelEncoding.Rgba8 &&
+                WindowsGpuColor.CanLinearizeOnGpu(source.ColorSpace, source.IccProfile))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                scratch?.SetActual(retained is null ? source.ByteCount : 0);
+                var full = source;
+                source = null;
+                return full;
+            }
+
             var effective = source;
             // 适应区按源图显示朝向解析,长边上限按原长边口径;null 表示源图已在目标内,保留全分辨率。
             int? resolvedLimit = target.ResolveMaxLongEdge(source.Width, source.Height, orientation.Value);
@@ -382,37 +427,28 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         }
     }
 
-    /// <summary>一次 WIC 全分辨率开发 + 方向口径(WIC 缺元数据时回退自有 EXIF)。</summary>
+    /// <summary>一次 WIC 全分辨率开发 + 方向口径(WIC 缺元数据时先读好自有 EXIF,让缓存里的源方向就是最终方向)。</summary>
     private static async Task<(DecodedImage? Image, int? Orientation)> DevelopRawSourceAsync(
         IFileRef file,
         string path,
         CancellationToken cancellationToken)
     {
+        // 方向必须在创建产物前确定:源像素在缓存里被后续 Full 复用,事后无法再改它的方向元数据。
+        var exif = await ExifLoader.LoadExifDataAsync(file).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        int fallbackOrientation = exif?.OrientationValue ?? 1;
+
         int? declared = null;
-        var image = await Task.Run(() => WindowsRawDecoder.DecodeFull(path, cancellationToken, out declared), cancellationToken)
-            .ConfigureAwait(false);
+        var image = await Task.Run(
+            () => WindowsRawDecoder.DecodeFull(path, cancellationToken, out declared, PixelEncoding.Rgba8, fallbackOrientation),
+            cancellationToken).ConfigureAwait(false);
         if (image is null) return (null, null);
 
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            int? orientation = declared;
-            if (orientation is null)
-            {
-                var exif = await ExifLoader.LoadExifDataAsync(file).ConfigureAwait(false);
-                orientation = exif?.OrientationValue ?? 1;
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            return (image, orientation);
-        }
-        catch
-        {
-            image.Release();
-            throw;
-        }
+        // WIC 没有方向时 DecodeFull 已写入先读好的 EXIF 方向;有声明以 WIC 为准。
+        return (image, declared ?? image.Orientation);
     }
 
-    /// <summary>按真实源几何估算源与代理精缩的 BGRA 字节数(只做算术,几何未知返回 0)。</summary>
+    /// <summary>按真实源几何估算源与代理精缩的 8 位源字节数(只做算术,几何未知返回 0)。</summary>
     internal static (long SourceBytes, long ScaledBytes) EstimateScratchBytes(
         (int Width, int Height)? geometry,
         int? maxLongEdge)
@@ -440,15 +476,19 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
 
     /// <summary>
     /// 解出未旋转的 8 位像素(非 HEIF/RAW):Skia 直接解码,代理按目标解析长边后子采样 + Mitchell 精修。
+    /// 8 位请求让 Skia 直接解成 <see cref="PixelEncoding.Rgba8"/>(零额外通道交换),并把 EXIF 方向写进产物元数据。
     /// </summary>
     /// <param name="file">文件引用。</param>
     /// <param name="target">解码目标;适应区按 EXIF 方向解析。</param>
-    /// <param name="orientation">源图待应用方向(只用于适应区换算)。</param>
+    /// <param name="orientation">源图待应用方向(用于适应区换算,并写入产物元数据)。</param>
+    /// <param name="encoding">本次请求的编码;8 位请求优先直接解成 Rgba8。</param>
     /// <returns>未旋转的解码产物;失败返回 null。</returns>
-    private static async Task<DecodedImage?> DecodeSkiaAsync(IFileRef file, ProxyDecodeTarget target, int orientation)
+    private static async Task<DecodedImage?> DecodeSkiaAsync(IFileRef file, ProxyDecodeTarget target, int orientation,
+        PixelEncoding encoding)
     {
         await using var stream = await file.OpenReadAsync().ConfigureAwait(false);
-        return SkiaImageCodec.DecodeToTarget(stream, target, orientation);
+        var preferred = encoding == PixelEncoding.Rgba8 ? PixelEncoding.Rgba8 : PixelEncoding.Bgra32;
+        return SkiaImageCodec.DecodeToTarget(stream, target, orientation, preferred, orientation);
     }
 
     /// <summary>

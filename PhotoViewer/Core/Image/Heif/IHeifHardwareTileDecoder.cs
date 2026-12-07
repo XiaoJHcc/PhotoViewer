@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using PhotoViewer.Core.Color;
 
 namespace PhotoViewer.Core.Image.Heif;
 
@@ -68,5 +69,38 @@ public interface IHeifHardwareTileDecoder
         out HeifHardwareFrameInfo frameInfo,
         out IDisposable? lease,
         CancellationToken cancellationToken,
+        out string? reason);
+}
+
+/// <summary>
+/// 可选的显存内整图硬件 HEIF 解码器:硬解出 GPU 瓦片后直接在显存内完成网格拼接、色彩转换与缩放,
+/// 全程不回读原始 YUV 瓦片平面。实现类若同时实现 <see cref="IHeifHardwareTileDecoder"/>,
+/// <see cref="FastHeifDecoder"/> 优先尝试整图硬解路径,返回 false 时自动回退。
+/// </summary>
+public interface IHeifHardwareImageDecoder : IHeifHardwareTileDecoder
+{
+    /// <summary>
+    /// 硬解整幅 HEIF 主图并在显存内完成拼接、色彩转换与缩放,产出一张可直接上屏的解码图像。
+    /// </summary>
+    /// <param name="container">已解析的 HEIF 容器。</param>
+    /// <param name="targetWidth">目标输出宽(按长边上限折算,与 CPU 代理档口径一致)。</param>
+    /// <param name="targetHeight">目标输出高。</param>
+    /// <param name="encoding">目标像素编码。</param>
+    /// <param name="rgba8ColorSpace">
+    /// <see cref="PixelEncoding.Rgba8"/> 的目标色彩空间(<see cref="ImageColorSpace.Srgb"/> 或 <see cref="ImageColorSpace.DisplayP3"/>);
+    /// 其它编码忽略此参数。
+    /// </param>
+    /// <param name="cancellationToken">取消令牌;取消抛 <see cref="OperationCanceledException"/> 而不是返回 false。</param>
+    /// <param name="image">成功时的未旋转产物(方向在 <see cref="DecodedImage.Orientation"/>);调用方持有租约。</param>
+    /// <param name="reason">返回 false 时的原因(诊断用);成功时为 null。</param>
+    /// <returns>成功返回 true;未命中或失败返回 false,由 <see cref="FastHeifDecoder"/> 回退 CPU 路径。</returns>
+    bool TryDecodeImage(
+        HeifContainer container,
+        int targetWidth,
+        int targetHeight,
+        PixelEncoding encoding,
+        ImageColorSpace rgba8ColorSpace,
+        CancellationToken cancellationToken,
+        out DecodedImage? image,
         out string? reason);
 }

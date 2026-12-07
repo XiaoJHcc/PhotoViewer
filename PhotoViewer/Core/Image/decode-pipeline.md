@@ -142,7 +142,7 @@
 - JPEG 的 ICC 从容器 APP2/EXIF 自读；有效 ICC 优先，其次 `EXIF ColorSpace=2`/`R03` 推 Adobe，否则 sRGB。
 - 非 JPEG 用 codec 报告的色彩空间：原色即 sRGB 时原样保留；原色相同仅曲线不同（如只写 gAMA/cHRM 的 PNG）在解码期精确换到 sRGB 曲线；能导出 ICC 时标 ICC 并保留原值；无法表达时解到 `RgbaF16` + 线性 scRGB，保住建负值与 >1 的广色域分量。
 - 几何变换（`ToBgra32`、`Crop`、`ScaleToLongEdge`、`ScaleToExact`、`ApplyOrientation`）一律带走编码、`ColorSpace`、`IccProfile`、源尺寸与待应用方向；`ApplyOrientation` 产物的方向契约为 1，90°/270° 时源几何随之互换，`Crop` 的源尺寸按裁剪块计。
-- 8 位 `Bgra32`/`Rgba8` 的缩放与方向继续走 Skia canvas + Mitchell；F16 走纯托管路径。
+- 8 位 `Bgra32`/`Rgba8` 的缩放与方向继续走 Skia canvas + Mitchell（≥1 MP 目标按水平行带并行绘制到独立 `SKSurface`，与单线程逐像素一致）；F16 走纯托管路径。
 
 ### 5.2 F16 线性纯数值重采样
 
@@ -175,7 +175,7 @@ F16 表面是线性光，带负值与 >1 的扩展色域；Skia 画布即使把�
 `FastHeifDecoder` 在支持面内走自解析 + 可插拔硬件瓦片解码（`IHeifHardwareTileDecoder`）或 `pvhevc` 并行解瓦片：
 
 - 一次 `ReadAllBytesAsync` 读稳定长度文件并复用给快速路径与回落路径；容器解析失败、位深/色度/传输特性超出支持面或原生库与硬件后端均不可用时返回 null。
-- 平台可通过 `ConfigureHardwareDecoder` 注入硬件瓦片解码后端（如 Android `MediaCodec` 4:2:0 VPU 池）；容器满足 `CanDecode` 时优先尝试硬件出 YUV 瓦片，任何不支持、异常或格式不符都释放租约并无感回退 `pvhevc` CPU 瓦片解码。
+- 平台可通过 `ConfigureHardwareDecoder` 注入硬件瓦片解码后端（`IHeifHardwareTileDecoder`，如 Android `MediaCodec` 4:2:0 VPU 池）或可选整图硬解后端（`IHeifHardwareImageDecoder`，如 Windows `D3D11VA` 8/10bit 4:2:0 池 + 显存内拼接/色彩/缩放）；容器满足 `CanDecode` 时优先尝试硬件路径，任何不支持、异常或格式不符都释放租约并无感回退 `pvhevc` CPU 瓦片解码。
 - 准入分两道：同时在转换的图像数（默认 `max(2, 处理器数/4)`）与全局解码上下文（默认处理器数，P0 另有额外额度）；整幅图开跑前一次性预留全部瓦片上下文，避免多图各持一部分许可互相等待。
 - 排队按 `DecodeContext` 票面分 P0 / 沿 P0 并行 / 普通后台；P0 可越过排队中的后台并使用额外上下文，后台在 P0 在解时让位并收窄瓦片并行度。
 - 主图在入闸前按全部瓦片与 ICC 中间图估算临时内存；P0 豁免但记账，后台拒批抛 `OutOfMemoryException` 而不返回 null，避免再触发一次更大的回落分配。最终展示缓冲由调用方预留，容器 `thmb` 小图不加整幅预留。

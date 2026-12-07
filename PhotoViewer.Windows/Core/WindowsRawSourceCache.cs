@@ -9,7 +9,7 @@ using PhotoViewer.Core.Storage;
 namespace PhotoViewer.Windows.Core;
 
 /// <summary>
-/// 最多保留一份已开发的 RAW 全分辨率 BGRA 源像素,供紧接的 proxy → Full 与 Full 预热共享同一次 WIC 开发。
+/// 最多保留一份已开发的 RAW 全分辨率 8 位源像素,供紧接的 proxy → Full 与 Full 预热共享同一次 WIC 开发。
 /// </summary>
 internal static class WindowsRawSourceCache
 {

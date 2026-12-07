@@ -67,11 +67,18 @@ public static class SkiaImageCodec
     /// </summary>
     /// <param name="stream">图像字节流。</param>
     /// <param name="targetLongEdge">目标长边像素。</param>
+    /// <param name="preferred8BitEncoding">8 位路径的产物编码,只允许 <see cref="PixelEncoding.Bgra32"/> 或 <see cref="PixelEncoding.Rgba8"/>。</param>
+    /// <param name="outputOrientation">写入产物的待应用方向(1–8);不改像素、不改目标长边解析。</param>
+    /// <param name="sourceWidth">可选的源全分辨率宽(0 表示取解码流的尺寸;顶替预览等几何覆盖场景使用)。</param>
+    /// <param name="sourceHeight">可选的源全分辨率高(0 表示取解码流的尺寸)。</param>
     /// <returns>解码结果;失败返回 null。</returns>
-    public static DecodedImage? DecodeToLongEdge(Stream stream, int targetLongEdge)
+    public static DecodedImage? DecodeToLongEdge(Stream stream, int targetLongEdge,
+        PixelEncoding preferred8BitEncoding = PixelEncoding.Bgra32, int outputOrientation = 1,
+        int sourceWidth = 0, int sourceHeight = 0)
     {
         if (targetLongEdge <= 0) return null;
-        return DecodeToFit(stream, int.MaxValue, targetLongEdge);
+        return DecodeToFit(stream, int.MaxValue, targetLongEdge, target: null, orientation: outputOrientation,
+            preferred8BitEncoding, outputOrientation, sourceWidth, sourceHeight);
     }
 
     /// <summary>
@@ -81,23 +88,42 @@ public static class SkiaImageCodec
     /// </summary>
     /// <param name="stream">图像字节流（需可寻址）。</param>
     /// <param name="target">解码目标。</param>
-    /// <param name="orientation">源图待应用方向（仅用于适应区按显示朝向换算，不改产物像素与方向元数据）。</param>
+    /// <param name="orientation">源图待应用方向（仅用于适应区按显示朝向换算，不改产物像素）。</param>
+    /// <param name="preferred8BitEncoding">8 位路径的产物编码,只允许 <see cref="PixelEncoding.Bgra32"/> 或 <see cref="PixelEncoding.Rgba8"/>。</param>
+    /// <param name="outputOrientation">写入产物的待应用方向(1–8),供渲染层按原方向摆放。</param>
     /// <returns>解码结果;失败返回 null。</returns>
-    public static DecodedImage? DecodeToTarget(Stream stream, ProxyDecodeTarget target, int orientation = 1)
+    public static DecodedImage? DecodeToTarget(Stream stream, ProxyDecodeTarget target, int orientation = 1,
+        PixelEncoding preferred8BitEncoding = PixelEncoding.Bgra32, int outputOrientation = 1)
         => target.IsFull
-            ? DecodeToFit(stream, int.MaxValue, int.MaxValue)
-            : DecodeToFit(stream, int.MaxValue, int.MaxValue, target, orientation);
+            ? DecodeToFit(stream, int.MaxValue, int.MaxValue, target: null, orientation,
+                preferred8BitEncoding, outputOrientation)
+            : DecodeToFit(stream, int.MaxValue, int.MaxValue, target, orientation,
+                preferred8BitEncoding, outputOrientation);
 
     /// <summary>
     /// 统一缩解码实现:宽 ≤ maxWidth 且长边 ≤ maxLongEdge 中取更严格的缩放;不放大。
     /// 指定目标时在读到源尺寸后按显示朝向解析长边（目标覆盖 maxLongEdge）。
     /// </summary>
     private static DecodedImage? DecodeToFit(Stream stream, int maxWidth, int maxLongEdge)
-        => DecodeToFit(stream, maxWidth, maxLongEdge, target: null, orientation: 1);
+        => DecodeToFit(stream, maxWidth, maxLongEdge, target: null, orientation: 1,
+            PixelEncoding.Bgra32, outputOrientation: 1);
 
     private static DecodedImage? DecodeToFit(
-        Stream stream, int maxWidth, int maxLongEdge, ProxyDecodeTarget? target, int orientation)
+        Stream stream, int maxWidth, int maxLongEdge, ProxyDecodeTarget? target, int orientation,
+        PixelEncoding preferred8BitEncoding, int outputOrientation,
+        int declaredSourceWidth = 0, int declaredSourceHeight = 0)
     {
+        if (preferred8BitEncoding is not (PixelEncoding.Bgra32 or PixelEncoding.Rgba8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(preferred8BitEncoding),
+                preferred8BitEncoding, "8 位解码只支持 Bgra32 或 Rgba8");
+        }
+
+        if (outputOrientation is < 1 or > 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(outputOrientation), outputOrientation, "方向必须在 1–8");
+        }
+
         try
         {
             // 容器色彩元数据必须在建 codec 之前扫(读完即恢复流位置),之后 codec 独占该流。
@@ -105,9 +131,13 @@ public static class SkiaImageCodec
             using var codec = SKCodec.Create(stream);
             if (codec == null) return null;
 
-            var color = ResolveSourceColor(codec, metadata);
+            var color = ResolveSourceColor(codec, metadata, preferred8BitEncoding);
             int srcW = codec.Info.Width, srcH = codec.Info.Height;
             if (srcW <= 0 || srcH <= 0) return null;
+
+            // 顶替预览等场景的源几何可能来自主图(内嵌 JPEG 只是它的缩小版);0 表示沿用解码流尺寸。
+            int sourceWidth = declaredSourceWidth > 0 ? declaredSourceWidth : srcW;
+            int sourceHeight = declaredSourceHeight > 0 ? declaredSourceHeight : srcH;
 
             // 适应区目标必须先知道源尺寸与显示朝向，才能解析出本次实际需要的长边；null = 源图已在目标内。
             if (target is { } decodeTarget)
@@ -122,7 +152,7 @@ public static class SkiaImageCodec
             if (scale >= 1.0)
             {
                 using var full = SKBitmap.Decode(codec, InfoFor(color.Encoding, srcW, srcH, color.DecodeColorSpace));
-                return FromSkBitmap(full, colorSpace: color.ColorSpace, iccProfile: color.IccProfile);
+                return FromSkBitmap(full, sourceWidth, sourceHeight, color.ColorSpace, color.IccProfile, outputOrientation);
             }
 
             int targetW = Math.Max(1, (int)Math.Round(srcW * scale));
@@ -136,28 +166,23 @@ public static class SkiaImageCodec
 
             if (sampled.Width == targetW && sampled.Height == targetH)
             {
-                return FromSkBitmap(sampled, srcW, srcH, color.ColorSpace, color.IccProfile);
+                return FromSkBitmap(sampled, sourceWidth, sourceHeight, color.ColorSpace, color.IccProfile, outputOrientation);
             }
 
             // F16 广色域(非 JPEG 路径)精缩同样走数值重采样,避免色彩管理步骤把扩展色域钳到 [0,1]。
             if (color.Encoding == PixelEncoding.RgbaF16)
             {
                 // 带上真实源尺寸再缩放,产物直接继承全分辨率几何(与 8 位路径一致)。
-                using var sampledImage = FromSkBitmap(sampled, srcW, srcH, color.ColorSpace, color.IccProfile);
+                using var sampledImage = FromSkBitmap(sampled, sourceWidth, sourceHeight, color.ColorSpace, color.IccProfile, outputOrientation);
                 return sampledImage == null ? null : ScaleF16Numeric(sampledImage, targetW, targetH);
             }
 
             using var exact = new SKBitmap(InfoFor(color.Encoding, targetW, targetH, color.DecodeColorSpace));
-            using (var canvas = new SKCanvas(exact))
+            using (var sourceImage = SKImage.FromBitmap(sampled))
             {
-                canvas.Clear(SKColors.Transparent);
-                var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-                canvas.DrawImage(SKImage.FromBitmap(sampled),
-                    SKRect.Create(0, 0, sampled.Width, sampled.Height),
-                    SKRect.Create(0, 0, targetW, targetH),
-                    sampling, new SKPaint());
+                DrawMitchellScaled(sourceImage, exact, SKBlendMode.SrcOver);
             }
-            return FromSkBitmap(exact, srcW, srcH, color.ColorSpace, color.IccProfile);
+            return FromSkBitmap(exact, sourceWidth, sourceHeight, color.ColorSpace, color.IccProfile, outputOrientation);
         }
         catch (Exception ex)
         {
@@ -171,27 +196,39 @@ public static class SkiaImageCodec
     /// 其余格式用 codec 报告的色彩空间 —— 同原色换曲线、能导出 ICC 就保留,否则保全广色域到 F16,
     /// 不把广色域钳成 sRGB 后再自称 sRGB。
     /// </summary>
+    /// <remarks>
+    /// 8 位路径的编码由 <paramref name="preferred8BitEncoding"/> 决定:Rgba8 让 Skia/libjpeg-turbo 直接解成
+    /// <c>Rgba8888</c>,省掉一次通道交换。非 JPEG 带半透明 alpha 时 8 位路径不安全
+    /// (预乘像素逐通道做 EOTF 会偏色,硬件 <c>_SRGB</c> 尤其),此时直接解到线性 F16,由调用方按 F16 口径处理。
+    /// </remarks>
     /// <param name="codec">已建立的编解码器。</param>
     /// <param name="metadata">JPEG 容器色彩元数据(非 JPEG 为空)。</param>
+    /// <param name="preferred8BitEncoding">8 位路径的产物编码。</param>
     /// <returns>源色彩描述。</returns>
-    private static SourceColor ResolveSourceColor(SKCodec codec, JpegColorMetadata metadata)
+    private static SourceColor ResolveSourceColor(SKCodec codec, JpegColorMetadata metadata,
+        PixelEncoding preferred8BitEncoding)
     {
         if (codec.EncodedFormat == SKEncodedImageFormat.Jpeg)
         {
             var space = metadata.ResolveColorSpace();
-            return new SourceColor(space, space == ImageColorSpace.Icc ? metadata.IccProfile : null, null, PixelEncoding.Bgra32);
+            return new SourceColor(space, space == ImageColorSpace.Icc ? metadata.IccProfile : null, null,
+                preferred8BitEncoding);
         }
+
+        // 带透明度的 8 位解码:预乘 alpha 不能逐通道线性化,统一改解成线性 F16(保留 alpha 语义)。
+        if (preferred8BitEncoding == PixelEncoding.Rgba8 && codec.Info.AlphaType != SKAlphaType.Opaque)
+            return new SourceColor(ImageColorSpace.LinearSrgb, null, SkColorSpaces.LinearSrgb, PixelEncoding.RgbaF16);
 
         var codecSpace = codec.Info.ColorSpace;
         // 未标记或数值上就是 sRGB:像素原样保留即 sRGB,无需色彩管理。
         if (codecSpace == null || codecSpace.IsSrgb)
-            return new SourceColor(ImageColorSpace.Srgb, null, null, PixelEncoding.Bgra32);
+            return new SourceColor(ImageColorSpace.Srgb, null, null, preferred8BitEncoding);
         // 原色就是 sRGB、只是曲线不同(老工具只写 gAMA/cHRM 的 PNG):解码期精确换到 sRGB 曲线,没有色域损失。
         if (HasSamePrimariesAsSrgb(codecSpace))
-            return new SourceColor(ImageColorSpace.Srgb, null, SkColorSpaces.Srgb, PixelEncoding.Bgra32);
+            return new SourceColor(ImageColorSpace.Srgb, null, SkColorSpaces.Srgb, preferred8BitEncoding);
         // 广色域且 Skia 能导出 ICC:保留原值,如实标注 ICC。
         if (TryExportIcc(codecSpace) is { } icc)
-            return new SourceColor(ImageColorSpace.Icc, icc, null, PixelEncoding.Bgra32);
+            return new SourceColor(ImageColorSpace.Icc, icc, null, preferred8BitEncoding);
         // 广色域又无法用 ICC 标签表达:直接解到 F16 线性 scRGB,色域(负值 / >1)一个不丢。
         return new SourceColor(ImageColorSpace.LinearSrgb, null, SkColorSpaces.LinearSrgb, PixelEncoding.RgbaF16);
     }
@@ -280,14 +317,9 @@ public static class SkiaImageCodec
 
             using var space = SkColorSpaces.Resolve(effective.ColorSpace, effective.IccProfile);
             using var dst = new SKBitmap(InfoFor(effective.Encoding, targetW, targetH, space.Space));
-            using (var canvas = new SKCanvas(dst))
+            using (var sourceImage = FromBytes(effective))
             {
-                canvas.Clear(SKColors.Transparent);
-                var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-                canvas.DrawImage(FromBytes(effective),
-                    SKRect.Create(0, 0, effective.Width, effective.Height),
-                    SKRect.Create(0, 0, targetW, targetH),
-                    sampling, new SKPaint { BlendMode = SKBlendMode.Src });
+                DrawMitchellScaled(sourceImage, dst, SKBlendMode.Src);
             }
             return FromSkBitmap(dst, src.SourceWidth, src.SourceHeight, src.ColorSpace, IccOf(src), src.Orientation);
         }
@@ -300,6 +332,54 @@ public static class SkiaImageCodec
         {
             converted?.Release();
         }
+    }
+
+    /// <summary>
+    /// 用 Skia <c>Mitchell</c> 三次核将只读 <paramref name="source"/> 精缩到 <paramref name="destination"/>；
+    /// 大图（≥1 MP）按输出水平行带并行绘制到各独立 <see cref="SKSurface"/>，与单线程逐像素一致且显著缩短高分辨率 JPEG/RAW 代理缩放耗时。
+    /// </summary>
+    private static void DrawMitchellScaled(SKImage source, SKBitmap destination, SKBlendMode blendMode)
+    {
+        int dstW = destination.Width;
+        int dstH = destination.Height;
+        var srcRect = SKRect.Create(0, 0, source.Width, source.Height);
+        var dstRect = SKRect.Create(0, 0, dstW, dstH);
+        var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
+
+        int maxBands = Math.Min(Math.Min(Environment.ProcessorCount, 8), dstH / 128);
+        if ((long)dstW * dstH < 1_000_000 || maxBands <= 1)
+        {
+            using var canvas = new SKCanvas(destination);
+            canvas.Clear(SKColors.Transparent);
+            using var paint = new SKPaint { BlendMode = blendMode };
+            canvas.DrawImage(source, srcRect, dstRect, sampling, paint);
+            return;
+        }
+
+        IntPtr basePixels = destination.GetPixels();
+        int rowBytes = destination.RowBytes;
+        var baseInfo = destination.Info;
+        System.Threading.Tasks.Parallel.For(0, maxBands, band =>
+        {
+            int y0 = (int)((long)band * dstH / maxBands);
+            int y1 = (int)((long)(band + 1) * dstH / maxBands);
+            int bandHeight = y1 - y0;
+            if (bandHeight <= 0) return;
+
+            var bandInfo = baseInfo.WithSize(dstW, bandHeight);
+            IntPtr bandPixels = IntPtr.Add(basePixels, checked(y0 * rowBytes));
+            using var surface = SKSurface.Create(bandInfo, bandPixels, rowBytes);
+            if (surface == null)
+            {
+                throw new InvalidOperationException("无法创建并行 Mitchell 缩放行带表面");
+            }
+
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.Transparent);
+            canvas.Translate(0, -y0);
+            using var paint = new SKPaint { BlendMode = blendMode };
+            canvas.DrawImage(source, srcRect, dstRect, sampling, paint);
+        });
     }
 
     /// <summary>

@@ -2,7 +2,9 @@
  * pvhevc — minimal FFmpeg-backed HEVC still-picture decoder for PhotoViewer.
  *
  * Static FFmpeg build: libavcodec.a + libavutil.a, HEVC decoder only, LGPL.
- * One source, two build scripts (the header exports the identical C ABI):
+ * This file is the software decoder shared by every platform; the header
+ * exports the identical C ABI.  pvhevc_d3d11va.c adds the Windows-only
+ * D3D11VA hardware path to the same DLL.
  *   PhotoViewer.Windows/build-native-windows-hevc.ps1  → pvhevc.dll
  *   PhotoViewer.Android/build-native-android-hevc.sh   → libpvhevc.so
  * Each script's pvhevc.txt records the exact configure line and version.

@@ -108,6 +108,7 @@ internal sealed partial class WindowsMainWindow
 
             await RunFitSnapGpuChecksAsync(checks);
             await RunFitExactProxyChecksAsync(checks);
+            await RunRgba8UploadChecksAsync(checks);
 
             WindowsNativeApplication.InitializeMemoryBudget(new UploadPressureBudget(provider.GetBudgetBytes(), 18));
             await Task.Delay(80);
@@ -140,6 +141,106 @@ internal sealed partial class WindowsMainWindow
                 await WaitForSmokeAsync(() => _session.Image != null, "上传检查后恢复原图");
                 await WaitForUploadAsync("上传检查后恢复纹理");
             }
+        }
+    }
+
+    /// <summary>
+    /// 8 位 <see cref="PixelEncoding.Rgba8"/> 上传与着色器线性化专项:
+    /// 大图按 4 B/px 走后台暂存,GPU 中心像素等于 Display P3 线性红;
+    /// 同尺寸 Rgba8(sRGB) 与 RgbaF16(LinearSrgb) 交替上传,空纹理只按尺寸+格式复用。
+    /// </summary>
+    /// <param name="checks">通过项收集器。</param>
+    /// <returns>检查完成后的任务。</returns>
+    private async Task RunRgba8UploadChecksAsync(List<string> checks)
+    {
+        var provider = WindowsNativeApplication.MemoryBudgetProvider;
+        _photo.SetDisplayTransformForChecks(WindowsDisplayTransform.SystemManaged);
+        _photo.SetImage(null, -119);
+        await WaitForUploadAsync("8 位上传专项清空当前图");
+
+        // 从确定的空纹理状态开始:Warning 会清空最近纹理与空纹理,随后恢复正常级别并等过恢复观察期。
+        WindowsNativeApplication.InitializeMemoryBudget(new UploadPressureBudget(provider.GetBudgetBytes(), 10));
+        try
+        {
+            await WaitForSmokeAsync(() => _photo.TextureMemoryForChecks is { Recent: 0, Spare: 0 },
+                "8 位上传专项清空纹理缓存");
+        }
+        finally
+        {
+            WindowsNativeApplication.InitializeMemoryBudget(provider);
+        }
+
+        for (int i = 0; i < 3; i++) MemoryGovernor.EvaluateNow();
+        await WaitForSmokeAsync(
+            () => MemoryGovernor.CurrentLevel == PressureLevel.Normal && !MemoryGovernor.InRecoveryHold,
+            "8 位上传专项恢复内存级别");
+
+        // 4000×3000 Rgba8 Display P3 纯红 = 48 MB > 32 MB:必须走后台暂存,并按 4 B/px 而非 8 B/px 分配。
+        using (var p3Red = SolidRgba8(4000, 3000, 255, 0, 0, ImageColorSpace.DisplayP3))
+        {
+            _photo.SetImage(p3Red, -120);
+            RequireSmoke(_photo.IsUploadPending, "4000×3000 Rgba8 未走后台暂存上传");
+            long staging = _photo.TextureMemoryForChecks.Staging;
+            RequireSmoke(staging >= 4000L * 3000 * 4 && staging < 4000L * 3000 * 8,
+                $"Rgba8 在途 staging 不是 4 B/px: {staging} bytes");
+            await WaitForUploadAsync("Rgba8 大图暂存上传");
+            RequireSmoke(_photo.CurrentTextureSize == (4000, 3000),
+                $"Rgba8 大图未按 4000×3000 上屏: {_photo.CurrentTextureSize}");
+            RequireSmoke(_photo.TextureMemoryForChecks.Staging == 0, "Rgba8 大图完成后仍记在途 staging");
+            RequireSmoke(_photo.TryReadDisplayPixel(0.5, 0.5, out var center), "Display P3 Rgba8 中心像素不可读");
+            Near(center, (1.224745f, -0.042058f, -0.019642f), 0.008f, "Display P3 8-bit shader linearization");
+            checks.Add($"PASS 8-bit Rgba8 staged upload: 4000×3000 Display P3 red, staging={staging} bytes "
+                + "(4 B/px, not 8), GPU center matches linear Display P3 red within 0.008");
+        }
+
+        // 同尺寸 320×200 交替上传 Rgba8(sRGB) 与 RgbaF16(LinearSrgb):空纹理必须按尺寸+格式隔离。
+        var fixtures = new List<DecodedImage>();
+        try
+        {
+            for (int i = 0; i < 9; i++)
+            {
+                var image = SolidRgba8(320, 200, (byte)(i * 20), 128, 192, ImageColorSpace.Srgb);
+                fixtures.Add(image);
+                _photo.SetImage(image, -130 - i);
+                await WaitForUploadAsync($"Rgba8 空纹理准备 {i}");
+            }
+
+            long rgba8Spare = _photo.TextureMemoryForChecks.Spare;
+            RequireSmoke(rgba8Spare >= 320L * 200 * 4 && rgba8Spare < 320L * 200 * 8,
+                $"Rgba8 空纹理字节数不符: {rgba8Spare}");
+
+            using var f16 = SolidLinear(0.25f, 0.5f, 0.75f);
+            long reuseBeforeF16 = WindowsUploadStats.ReuseCount;
+            _photo.SetImage(f16, -140);
+            await WaitForUploadAsync("RgbaF16 交替上传");
+            RequireSmoke(_photo.CurrentTextureSize == (320, 200),
+                $"RgbaF16 交替上传未上屏: {_photo.CurrentTextureSize}");
+            RequireSmoke(WindowsUploadStats.ReuseCount == reuseBeforeF16,
+                "RgbaF16 复用了 Rgba8 空纹理(格式未隔离)");
+            RequireSmoke(_photo.TextureMemoryForChecks.Spare == rgba8Spare,
+                $"RgbaF16 上传改动了 Rgba8 空纹理: {_photo.TextureMemoryForChecks.Spare} vs {rgba8Spare}");
+            RequireSmoke(_photo.TryReadDisplayPixel(0.5, 0.5, out var f16Pixel), "RgbaF16 交替上传像素不可读");
+            Near(f16Pixel, (0.25f, 0.5f, 0.75f), 0.008f, "RgbaF16 交替上传像素");
+
+            using var rgba8 = SolidRgba8(320, 200, 32, 96, 160, ImageColorSpace.Srgb);
+            long reuseBefore8 = WindowsUploadStats.ReuseCount;
+            _photo.SetImage(rgba8, -141);
+            await WaitForUploadAsync("Rgba8 空纹理复用");
+            RequireSmoke(WindowsUploadStats.ReuseCount == reuseBefore8 + 1,
+                "Rgba8 未复用同格式空纹理");
+            RequireSmoke(_photo.CurrentTextureSize == (320, 200),
+                $"Rgba8 复用后未上屏: {_photo.CurrentTextureSize}");
+            RequireSmoke(_photo.TryReadDisplayPixel(0.5, 0.5, out var rgba8Pixel), "Rgba8 复用像素不可读");
+            var expected = (WindowsDisplayTransform.Decode(32 / 255f),
+                WindowsDisplayTransform.Decode(96 / 255f), WindowsDisplayTransform.Decode(160 / 255f));
+            Near(rgba8Pixel, expected, 0.008f, "Rgba8 空纹理复用像素");
+
+            checks.Add("PASS 8-bit Rgba8 upload: 320×200 sRGB and linear F16 alternate without cross-format spare reuse; "
+                + "Rgba8 reuses its own spare texture and the shader-linearized pixels stay exact");
+        }
+        finally
+        {
+            foreach (var image in fixtures) image.Dispose();
         }
     }
 
@@ -464,6 +565,34 @@ internal sealed partial class WindowsMainWindow
         }
         return DecodedImage.CreatePooled(bytes, width, height, stride, PixelEncoding.RgbaF16,
             ImageColorSpace.LinearSrgb, width, height);
+    }
+
+    /// <summary>构造一张纯色 8 位 RGBA 图像(池化缓冲,色彩标签按需给出)。</summary>
+    /// <param name="width">像素宽。</param>
+    /// <param name="height">像素高。</param>
+    /// <param name="r">红通道编码值。</param>
+    /// <param name="g">绿通道编码值。</param>
+    /// <param name="b">蓝通道编码值。</param>
+    /// <param name="colorSpace">像素色彩标签。</param>
+    /// <returns>RGBA8888 图像。</returns>
+    private static DecodedImage SolidRgba8(int width, int height, byte r, byte g, byte b, ImageColorSpace colorSpace)
+    {
+        int stride = checked(width * 4);
+        var bytes = DecodedImage.RentPixels(checked(stride * height));
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int at = (y * stride) + (x * 4);
+                bytes[at] = r;
+                bytes[at + 1] = g;
+                bytes[at + 2] = b;
+                bytes[at + 3] = 255;
+            }
+        }
+
+        return DecodedImage.CreatePooled(bytes, width, height, stride, PixelEncoding.Rgba8,
+            colorSpace, width, height);
     }
 
     private sealed class UploadPressureBudget(long budget, int availablePercent) : IMemoryBudgetProvider

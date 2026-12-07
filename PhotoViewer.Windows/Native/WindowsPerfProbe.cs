@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Windows.Core;
 
@@ -22,6 +23,7 @@ namespace PhotoViewer.Windows.Native;
 /// 与 <c>PhotoViewer.Apple/ApplePerfProbe.cs</c> 同结构、同报告口径,便于三端横向对比:
 /// 展示解码器直连(绕过缓存)的代理/全图解、libheif 子阶段、直方图、增强三步、分析用 sRGB8、
 /// 缩略图(560 / 120)与 DINO 推理(AI 版),并记录私有字节峰值与托管堆。
+/// 另并行记录生产编码策略默认的 8 位 Rgba8 代理,以及 RAW 冷开发口径与 HEIF 硬件解码命中情况。
 /// ARW 分组另跑 <see cref="WindowsRawProbe"/>:同一份 WIC 单次开发下分解代理/Full 耗时,
 /// 并把两条路径的产物与产品解码器产物逐项比对。产品路径不调用。
 /// </summary>
@@ -54,6 +56,9 @@ internal static class WindowsPerfProbe
         ("ARW", [".arw"]),
         ("JPG", [".jpg", ".jpeg"]),
     ];
+
+    /// <summary>生产展示编码策略:默认 8 位 Rgba8,由 GPU 完成线性化与缩放。</summary>
+    private static readonly WindowsPresentationEncodingPolicy PresentationPolicy = new();
 
     /// <summary>
     /// 解析 <c>--pv-perf-probe=&lt;目录&gt;</c> 或 <c>--pv-perf-probe &lt;目录&gt;</c>;
@@ -243,6 +248,47 @@ internal static class WindowsPerfProbe
                     $"src={image.SourceWidth}x{image.SourceHeight} orient={image.Orientation} enc={image.Encoding}");
             });
 
+            // 生产默认 8 位代理:策略给出 Rgba8,JPG/RAW 直传 8 位源给 GPU 线性化,HEIF 仍按位深如实出 F16。
+            var productionEncoding = PresentationPolicy.Select(ImageSizeClass.Proxy, MemoryGovernor.CurrentLevel);
+            var hevc = isHeif ? WindowsHardwareHevcDecoder.Instance : null;
+            long hardwareBefore = hevc?.HardwareDecodeCount ?? 0;
+            DecodedImage? proxy8 = null;
+            try
+            {
+                Time(collector, record, "proxy8_" + TargetLongEdgeA, () =>
+                {
+                    proxy8?.Dispose();
+                    var decoded = decoder.DecodeAsync(file, TargetLongEdgeA, productionEncoding, CancellationToken.None)
+                        .GetAwaiter().GetResult() ?? throw new InvalidOperationException("解码返回空");
+                    proxy8 = decoded;
+                    return (decoded.Width, decoded.Height,
+                        $"src={decoded.SourceWidth}x{decoded.SourceHeight} orient={decoded.Orientation} "
+                        + $"enc={decoded.Encoding} cs={decoded.ColorSpace}");
+                });
+
+                if (hevc != null)
+                {
+                    bool used = hevc.HardwareDecodeCount > hardwareBefore;
+                    long hardwareDelta = hevc.HardwareDecodeCount - hardwareBefore;
+                    collector.Note("heifHwUsed", Path.GetFileName(path)
+                        + "=" + (used ? "d3d11va" : "pvhevc")
+                        + "/" + (proxy8 is null ? "failed" : "ok")
+                        + "/decodes+" + hardwareDelta);
+                }
+
+                if (isRaw)
+                {
+                    // 冷开发口径单独测:清掉保留源后再走一次生产 8 位策略,不与上面的热复用混在一起。
+                    proxy8?.Dispose();
+                    proxy8 = null;
+                    MeasureColdRawProxy8(collector, record, decoder, file);
+                }
+            }
+            finally
+            {
+                proxy8?.Dispose();
+            }
+
             if (isHeif) MeasureHeifStages(collector, record, file);
 
             // RAW 受控对照:借产品解码器刚解出的代理/Full 作基准,另起一次 WIC 单次开发做分解测量。
@@ -276,6 +322,49 @@ internal static class WindowsPerfProbe
         }
 
         return rawExact;
+    }
+
+    /// <summary>
+    /// RAW 冷开发的生产 8 位策略口径:清空保留源后计时一次 <c>DecodeAsync(..., Rgba8)</c>,
+    /// 输出必须是全分辨率、可 GPU 线性化的 8 位源,且本次恰好发生一次 WIC 开发。
+    /// </summary>
+    private static void MeasureColdRawProxy8(Collector collector, bool record, WindowsPresentationDecoder decoder, IFileRef file)
+    {
+        WindowsRawSourceCache.ResetForChecks();
+        DecodedImage? image = null;
+        try
+        {
+            Time(collector, record, "rawColdProxy8", () =>
+            {
+                image?.Dispose();
+                var decoded = decoder.DecodeAsync(file, TargetLongEdgeA, PixelEncoding.Rgba8, CancellationToken.None)
+                    .GetAwaiter().GetResult() ?? throw new InvalidOperationException("RAW 8 位冷代理解码返回空");
+                image = decoded;
+                return (decoded.Width, decoded.Height,
+                    $"src={decoded.SourceWidth}x{decoded.SourceHeight} enc={decoded.Encoding} cs={decoded.ColorSpace} "
+                    + "devs=" + WindowsRawSourceCache.DevelopmentCount
+                    + " retained=" + Megabytes(WindowsRawSourceCache.RetainedBytesForChecks));
+            });
+
+            if (image is null) return;
+            if (image.Encoding != PixelEncoding.Rgba8
+                || !WindowsGpuColor.CanLinearizeOnGpu(image.ColorSpace, image.IccProfile))
+            {
+                collector.Fail("rawColdProxy8", new InvalidOperationException(
+                    "RAW 8 位冷代理未直达可 GPU 线性化的 Rgba8: " + image.Encoding + "/" + image.ColorSpace));
+            }
+
+            if (WindowsRawSourceCache.DevelopmentCount != 1)
+            {
+                collector.Fail("rawColdProxy8", new InvalidOperationException(
+                    "清空保留源后的 RAW 8 位冷代理开发次数不是 1: " + WindowsRawSourceCache.DevelopmentCount));
+            }
+        }
+        finally
+        {
+            image?.Dispose();
+            WindowsRawSourceCache.ResetForChecks();
+        }
     }
 
     /// <summary>
@@ -452,6 +541,7 @@ internal static class WindowsPerfProbe
         private readonly Dictionary<string, List<double>> _times = new();
         private readonly Dictionary<string, string> _output = new();
         private readonly Dictionary<string, string> _failure = new();
+        private readonly Dictionary<string, string> _notes = new();
 
         /// <summary>记录一次样本;record=false 只保留输出形状,不计入统计(预热张)。</summary>
         public void Add(string name, double ms, int width, int height, string extra, bool record)
@@ -485,11 +575,24 @@ internal static class WindowsPerfProbe
             _order.Add(name);
         }
 
+        /// <summary>追加一条非计时结论(例如 HEIF 是否命中硬件解码),报告单独成行。</summary>
+        public void Note(string name, string text)
+        {
+            _notes[name] = _notes.TryGetValue(name, out var existing) ? existing + "; " + text : text;
+            if (!_order.Contains(name)) _order.Add(name);
+        }
+
         /// <summary>把聚合结果写进报告,保持测量顺序。</summary>
         public void WriteTo(StringBuilder report)
         {
             foreach (var name in _order.OrderBy(NameSortKey, StringComparer.Ordinal))
             {
+                if (_notes.TryGetValue(name, out var note))
+                {
+                    report.AppendLine($"{Pad(name)} {note}");
+                    continue;
+                }
+
                 var times = _times[name];
                 if (_failure.TryGetValue(name, out var failure))
                 {

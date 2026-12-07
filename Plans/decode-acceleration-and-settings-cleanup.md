@@ -95,38 +95,32 @@
 - **预期收益**：
   - 手机/相机 4:2:0 `.heic`（24–33MP）单张从 ~400–650 ms 降至 **~50–120 ms**，连续翻页功耗与机身温度显著下降。
 
-### 阶段 3：Windows 硬件加速（纯速度优先）— 调研完成，待 Windows 真机环境执行
+### 阶段 3：Windows 硬件加速（纯速度优先）— 已完成
 
-> **当前阻塞**：关联的 Windows 主机 `DOUDOU-PC` 离线（`unreachable`），本机 macOS 因 `PhotoViewer.Windows` 依赖 WinUI 原生 PE 可执行文件 `XamlCompiler.exe` 无法完成编译与 GPU 验收，本阶段留待在 Windows 环境接续实施。
-> **已完成的管线调研要点**（供 Windows 端直接实施）：
-> - `WindowsPresentationEncodingPolicy`、`WindowsPresentationDecoder` 与 `WindowsPhotoView.SetImage` 当前全量强约束 `PixelEncoding.RgbaF16` + `ImageColorSpace.LinearSrgb`；所有 D3D11 着色器（`photo.hlsl` / `display-color.hlsl` / `glass-bridge.hlsl`）均为运行时 `D3DCompile`（`DirectNStandard` 1.17.3，`vs_5_0`/`ps_5_0`）。
-> - `WindowsColorAcceptance`、`WindowsUploadAcceptance`、`WindowsPerfProbe` 与 `WindowsRawProbe` 中有多处对 `RgbaF16` / `LinearSrgb` 与逐字节比对的显式断言，落地 3A 放开标准矩阵 8 位纹理直传 GPU 线性化时需同步调整对应上传/着色器验收断言。
-> - `PhotoViewer.Windows` 目前尚未引用 `ID3D11VideoDevice` 或 `d3d11va`，3B 可直接实现共享 `IHeifHardwareTileDecoder` 接口接入 `FastHeifDecoder.ConfigureHardwareDecoder`（已就绪）。
+已完成并经 Windows 真机（RTX 4080）验收：
+- **3A（D3D11 着色器线性化、8 位直传与并行 FitExact 缩放）**：
+  - 新增 `WindowsGpuColor`，对标准矩阵空间（sRGB / Display P3 / Adobe RGB）及严格校验的矩阵+TRC ICC（无 LUT 标签、三通道 TRC 同源且采样表与 7 参数曲线误差 ≤ 0.001）生成 D3D11 线性化契约；复杂 LUT ICC 自动回退 CPU `ColorEngine.ToScRgb16`。
+  - `WindowsPresentationEncodingPolicy` 默认协商 `PixelEncoding.Rgba8`；`SkiaImageCodec` 支持直出 `Rgba8` 及大图（≥1 MP）多核并行水平行带 Mitchell 精确缩放（与单线程 Skia 逐像素一致，保留 1.0× FitExact）；`WindowsRawDecoder` 支持直出 `32bppRGBA`，`WindowsPresentationDecoder` 对可 GPU 线性化的 WIC RAW 跳过 CPU 精缩与 F16 转换，直接移交全分辨率 8 位源并与 Full 共享同一实例与纹理。
+  - `WindowsPhotoView` 放开可 GPU 线性化的 `Rgba8` 纹理（4 B/px 显存与暂存上传；sRGB/Display P3 走硬件 `R8G8B8A8_UNORM_SRGB` 线性 mipmap，Adobe RGB/自定义参数 TRC 走 `R8G8B8A8_UNORM` + 7 参数 TRC），`PSMain` 缩小态在单层 mip 上执行线性光域 4×4 Mitchell–Netravali 重建（含 EXIF 5–8 方向宽高交换校正）；空纹理按 `(width, height, format)` 隔离复用；`WindowsNavigator` 同步适配 `Rgba8`/`RgbaF16` 源帧。
+- **3B（HEIF 常驻 `D3D11VA` 硬件解码池与显存内零拷贝拼接）**：
+  - `PhotoViewer.Windows/NativeSrc/pvhevc/` 新增 `pvhevc_d3d11va.c` 并在 `build-native-windows-hevc.ps1` 启用官方 FFmpeg 8.1.3 `--enable-d3d11va --enable-hwaccel=hevc_d3d11va --enable-hwaccel=hevc_d3d11va2`（LGPL 2.1+，零新增非系统 DLL 依赖，体积仅增 66 KB）；`pv_d3d11_get_format` 白名单放行 `Main` / `Main 10` / `Main Still Picture`（配合 `AV_HWACCEL_FLAG_ALLOW_PROFILE_MISMATCH`）并严格拒绝软解回退。
+  - 共享层新增可选整图硬解接口 `IHeifHardwareImageDecoder` 并接入 `FastHeifDecoder`；Windows 新增 `WindowsHardwareHevcDecoder`（强制 MTA 套间建后台 D3D11 设备、`ID3D11VideoDevice::CheckVideoDecoderFormat` 实测 `NV12`/`P010`、按 `(tileW, tileH, bitDepth)` 常驻最多 2 会话、15 秒空闲与 `Caution+` 释放、显存内完成瓦片拼接 + YCbCr/nclx/ICC 转换 + 两遍可分离 Mitchell 缩放 + 仅回读目标尺寸）；4:2:2（索尼 `.hif`）与 12-bit 等 FFmpeg D3D11VA 不支持的档位干净回退 `pvhevc.dll` 多核 CPU。
+- **本机验证结果**：
+  - `PhotoViewer.Windows`（`standard` Debug/Release、`ai` Debug）均 0 错误、0 新增告警；`SettingsDefaultsCheck` ALL PASS。
+  - `--pv-native-color` 全 PASS：4 组 JPEG（sRGB / P3 ICC / Adobe ICC / Untagged Adobe）`Rgba8` GPU 回读与 CPU F16 参考差 ≤ 0.003；4:2:0 `.heic` 命中 D3D11VA 整图硬解，与 CPU `pvhevc` 全图平均 F16 差 `0.001068–0.001248`（≤ 0.003）；WIC RAW 8 位冷代理直出全分辨率且被 Full 零开销复用；RAW 顶替预览 `Rgba8` 上屏通过。
+  - `--pv-native-upload` 全 PASS：4000×3000 Display P3 `Rgba8` 后台暂存严格按 4 B/px（48 MB）分配且 GPU 中心像素精确匹配线性 P3 红；空纹理按格式隔离复用；FitExact 1.0× 与 1:1 整像素吸附全部通过。
+  - Release 性能与压测：真实相机 33MP/26MP `.ARW` 冷代理中位从 `2021.9 ms` 降至 `1197.7 ms`（降幅 `824.2 ms` ≥ 300 ms），`rawMatch` 6/6 逐字节一致；真实 10-bit 4:2:2 `.HIF` 6/6 干净回退 `pvhevc.dll`；4:2:0 `.heic` 稳态 `2.7–11.4 ms`；24MP 广色域 JPEG 5K FitExact 代理从 `632.5 ms` 降至 `210.1 ms`；`D:\PhotoTest` 三模式 Release 压测（`sequential` / `ab` / `browse`）全 exit=0 无回归。
+  - 说明：`--pv-native-settings` 在本机 Windows 11 Build 26300 上命中既有 WinAppSDK `AppWindow.IsShownInSwitchers` `NotImplementedException`（其前序真实照片 `Rgba8` 解码已 PASS），`--pv-native-smoke` 标题栏屏幕取样依赖交互式桌面 DC（其前序导航图、满窗口 Full、文件栏亚克力 GPU 回读均已 PASS）。
 
-#### 3A. D3D11 Shader 接管色彩线性化与缩放（JPG / RAW 立刻提速）
-- **核心改动**：
-  - 目前 Windows 展示编码固定为线性 `RgbaF16`（8 B/px），JPG 与 RAW 在 CPU 侧做完 Skia Mitchell 缩图 + `ColorEngine.ToScRgb16` 后再上传 8 B/px 大缓冲。
-  - 改为对标准矩阵色彩空间（sRGB / Display P3 / Adobe RGB / Rec.2020，无复杂 LUT ICC）的 JPG（`libjpeg-turbo` 子采样输出 8 位）与 RAW（WIC 输出 BGRA8）：直接以 **4 B/px 8 位纹理**上传 GPU，在 D3D11 Shader 中实时完成反伽马线性化、3×3 色域矩阵映射至线性 scRGB F16 与高质量缩放（复杂 LUT ICC 保留 CPU `ColorEngine`）。
-- **预期收益**：
-  - JPG 24–33MP 代理压至 **~25–60 ms**，内存占用与 PCIe 上传带宽减半；
-  - WIC RAW 冷代理省去 CPU Mitchell + F16 转换，从 ~1475 ms 降至 **~1080 ms**（与 Full 共享同一源纹理，零色彩风险）。
-
-#### 3B. HEIF 常驻 `D3D11VA` 硬件解码池（零拷贝显存闭环）
-- **核心改动**：
-  - 基于 D3D11 Video Decoder（或 FFmpeg `d3d11va` 设备绑定）建立按 `(tileW, tileH, profile, bitDepth, chroma)` 池化的常驻硬解会话；同相册连拍仅首张初始化，后续瓦片稳态复用，空闲超时或压力升级自动释放。
-  - **按真实硬件能力分流**：通过 `ID3D11VideoDevice::CheckVideoDecoderFormat` 实测当前 GPU 支持的档位——全显卡通用启用 **8/10bit 4:2:0**（`NV12`/`P010`）；在 Intel 核显 QSV、RTX 50 系等明确硬件支持 **10bit 4:2:2**（`Y210`）的设备上自动启用 4:2:2 硬解；不支持的档位不静默软解，直接回退 `pvhevc.dll` 多核 CPU 并行。
-  - **显存内零拷贝拼接**：硬解直接输出 D3D11 纹理，由 D3D11 Compute/Pixel Shader 在显存内完成瓦片网格拼接、nclx/矩阵转线性 `RgbaF16` 与缩放/Mip 生成，全程不回读系统内存。
-- **预期收益**：
-  - 所有硬件支持的 HEIF（无论台式机或轻薄本）稳态 **~20–50 ms/张**，较 CPU 提升 **4–10×**。
-
-### 阶段 4：Apple 端核验与四端统一回归 — Apple 端回归与文档同步已完成，待阶段 3 完成后做四端终验
+### 阶段 4：Apple 端核验与四端统一回归 — 桌面/模拟器回归与文档同步已完成，仅余 Android 广色域/VPU 真机补验
 
 - macOS / iOS 保持现有 ImageIO + `CIContext` + `CIRawFilter` 主链路，已承接阶段 1 设置精简与移动端省电默认值。
 - **本机验证结果**：
-  - `Tools/CoreContractCheck`（2445 PASS / 0 FAIL）、`Tools/SettingsDefaultsCheck`（ALL PASS）。
+  - `Tools/CoreContractCheck`（HEIF 硬件/YUV 契约项全部 PASS）、`Tools/SettingsDefaultsCheck`（ALL PASS）。
   - macOS Standard Debug 0 错误 0 告警；原生回归 `--pv-native-settings`、`--pv-native-texture-cache`、`--pv-native-filmstrip`、`--pv-native-layout` 全 PASS；`--pv-perf-probe` 跨 JPG / HEIC / ARW 夹具正常产出无回归。
   - iOS Standard Debug（`iossimulator-arm64`）0 错误 0 告警。
-- 已同步更新 [PhotoViewer/Core/Image/decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md) 与 [Design/architecture.md](../Design/architecture.md) 反映阶段 1–2 的新预载边界、共享硬件瓦片底座与 Android 加速链路；待阶段 3（Windows）与真机验收完成后再补写阶段 3 文档并回填四端 `Design/status.md`。
+  - Windows Standard/AI 构建、色彩/上传原生验收与三模式 Release 压测（`sequential` / `ab` / `browse`）全通过。
+- 已同步更新 [PhotoViewer/Core/Image/decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md)、[Design/architecture.md](../Design/architecture.md)、[PhotoViewer.Windows/AGENTS.md](../PhotoViewer.Windows/AGENTS.md) 与 [Design/status.md](../Design/status.md)。
 
 ---
 

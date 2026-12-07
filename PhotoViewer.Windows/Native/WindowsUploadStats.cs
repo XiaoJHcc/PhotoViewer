@@ -31,6 +31,12 @@ internal static class WindowsUploadStats
         get { lock (Gate) return _hits; }
     }
 
+    /// <summary>空纹理复用累计次数(按尺寸与格式匹配;验收据此确认格式隔离)。</summary>
+    internal static long ReuseCount
+    {
+        get { lock (Gate) return _reused; }
+    }
+
     internal static void Record(Entry entry)
     {
         lock (Gate) Append(Uploads, entry);

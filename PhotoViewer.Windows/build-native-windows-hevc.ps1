@@ -1,15 +1,17 @@
 ﻿<#
 .SYNOPSIS
-    构建 Windows x64 原生 HEVC 解码 DLL（pvhevc.dll）：静态 FFmpeg（仅 HEVC 解码器）+ 薄 C 封装。
+    构建 Windows x64 原生 HEVC 解码 DLL（pvhevc.dll）：静态 FFmpeg（仅 HEVC 解码器 + D3D11VA 硬解）+ 薄 C 封装。
 
 .DESCRIPTION
     构建策略：
       · FFmpeg 只保留 libavcodec + libavutil，仅启用 hevc 解码器与 hevc parser
-      · libavcodec.a / libavutil.a 静态链接进 pvhevc.dll，运行时只依赖 Windows 系统 DLL
+      · 启用 D3D11VA 硬解（hevc_d3d11va / hevc_d3d11va2）：软件解码与 GPU 纹理输出共用同一 DLL
+      · libavcodec.a / libavutil.a 静态链接进 pvhevc.dll，运行时只依赖 Windows 系统 DLL（含系统 d3d11/dxgi）
       · 使用 MSYS2 CLANG64 工具链（clang + nasm）；x86 SIMD 汇编提供 HEVC 8/10/12-bit 加速
       · LGPL 构建：不传 --enable-gpl / --enable-nonfree，随附 FFmpeg 许可证文本
 
-    对外契约见 NativeSrc/pvhevc/pvhevc.h；调用方（.NET）P/Invoke 该头文件声明的 5 个导出。
+    对外契约见 NativeSrc/pvhevc/pvhevc.h；调用方（.NET）P/Invoke 该头文件声明的 11 个导出
+    （5 个 CPU 解码 + 6 个 D3D11VA 硬解）。
 
     依赖环境：
       · MSYS2 安装于 C:\msys64，clang64 环境已安装：
@@ -286,6 +288,8 @@ Write-Host "─── configure ────────────────
 
 # 只保留解码必需组件；关闭全部程序/网络/滤镜/swscale 以缩小体积
 # LGPL：不传 --enable-gpl / --enable-nonfree
+# D3D11VA 硬解：hevc_d3d11va 提供传统 AV_PIX_FMT_D3D11VA_VLD 输出，
+# hevc_d3d11va2 提供 shim 使用的 AV_PIX_FMT_D3D11 纹理输出，二者都必须启用
 $configureArgs = @(
     "--target-os=mingw32"
     "--arch=x86_64"
@@ -303,6 +307,9 @@ $configureArgs = @(
     "--enable-avcodec"
     "--enable-decoder=hevc"
     "--enable-parser=hevc"
+    "--enable-d3d11va"
+    "--enable-hwaccel=hevc_d3d11va"
+    "--enable-hwaccel=hevc_d3d11va2"
     "--disable-avformat"
     "--disable-swscale"
     "--disable-swresample"
@@ -317,11 +324,21 @@ $configureCmd      = "cd '$ffSrcMsys' && $configureArgsLine"
 $configureLine     = $configureArgsLine
 
 $configMak = Join-Path $ffSrc "ffbuild\config.mak"
-if (-not (Test-Path $configMak)) {
+$configMakLines = @()
+if (Test-Path $configMak) { $configMakLines = @(Get-Content $configMak) }
+
+# 旧配置可能是在没有硬解开关时生成的；缺任一开关就重跑 configure
+$configStale = -not (
+    ($configMakLines -contains "CONFIG_D3D11VA=yes") -and
+    ($configMakLines -contains "CONFIG_HEVC_D3D11VA_HWACCEL=yes") -and
+    ($configMakLines -contains "CONFIG_HEVC_D3D11VA2_HWACCEL=yes")
+)
+if (-not (Test-Path $configMak) -or $configStale) {
     Write-Host "  运行 configure ..." -ForegroundColor DarkCyan
     Invoke-MsysBashLogged -Command $configureCmd -LogPath (Join-Path $logDir "configure.log") -Label "configure" | Out-Null
+    $configMakLines = @(Get-Content $configMak)
 } else {
-    Write-Host "  [跳过] 已有 ffbuild/config.mak（删除 $BuildDir\src 可强制重配）" -ForegroundColor DarkGray
+    Write-Host "  [跳过] 已有 ffbuild/config.mak 且包含 D3D11VA 开关（删除 $BuildDir\src 可强制重配）" -ForegroundColor DarkGray
 }
 Write-Host "  ✓ configure 完成" -ForegroundColor Green
 
@@ -334,19 +351,29 @@ Invoke-MsysBashLogged -Command "cd '$ffSrcMsys' && make -j$Jobs" `
     -Label "make" | Out-Null
 Write-Host "  ✓ 编译完成" -ForegroundColor Green
 
-# ── 7. 校验构建配置（HEVC 解码器 + x86 SIMD 汇编）────────
+# ── 7. 校验构建配置（HEVC 解码器 + D3D11VA 硬解 + x86 SIMD 汇编）────────
 Write-Host ""
 Write-Host "─── 校验构建配置 ──────────────────────────────────────"
 
 # 组件开关在 config_components.h，工具链/许可证开关在 config.h
 $configText = (Get-Content (Join-Path $ffSrc "config.h") -Raw) + "`n" +
               (Get-Content (Join-Path $ffSrc "config_components.h") -Raw)
-foreach ($needle in @("#define CONFIG_HEVC_DECODER 1", "#define CONFIG_HEVC_PARSER 1", "#define HAVE_X86ASM 1", "#define CONFIG_GPL 0", "#define CONFIG_NONFREE 0", "#define CONFIG_AVCODEC 1", "#define CONFIG_SWSCALE 0")) {
+foreach ($needle in @(
+        "#define CONFIG_HEVC_DECODER 1",
+        "#define CONFIG_HEVC_PARSER 1",
+        "#define CONFIG_D3D11VA 1",
+        "#define CONFIG_HEVC_D3D11VA_HWACCEL 1",
+        "#define CONFIG_HEVC_D3D11VA2_HWACCEL 1",
+        "#define HAVE_X86ASM 1",
+        "#define CONFIG_GPL 0",
+        "#define CONFIG_NONFREE 0",
+        "#define CONFIG_AVCODEC 1",
+        "#define CONFIG_SWSCALE 0")) {
     if ($configText -notmatch [regex]::Escape($needle)) {
         throw "构建配置缺少预期定义：$needle"
     }
 }
-Write-Host "  ✓ CONFIG_HEVC_DECODER / CONFIG_HEVC_PARSER / HAVE_X86ASM 均启用，GPL/NONFREE 关闭" -ForegroundColor Green
+Write-Host "  ✓ CONFIG_HEVC_DECODER / CONFIG_D3D11VA / HEVC_D3D11VA(2)_HWACCEL / HAVE_X86ASM 均启用，GPL/NONFREE 关闭" -ForegroundColor Green
 
 # HEVC 10-bit SIMD 符号存在即证明 nasm 汇编进了 libavcodec.a
 $asmCheck = Invoke-MsysBash "cd '$ffSrcMsys' && llvm-nm --defined-only libavcodec/libavcodec.a 2>/dev/null | grep -cE ' [Tt] (ff_)?hevc_put.*_10_(sse|avx)'"
@@ -355,6 +382,14 @@ if ($asmCheck.ExitCode -ne 0 -or [int]$asmCount -le 0) {
     throw "libavcodec.a 中未找到 HEVC 10-bit x86 SIMD 符号，nasm 汇编未生效"
 }
 Write-Host "  ✓ HEVC 10-bit x86 SIMD 符号 $asmCount 个（nasm 已生效）" -ForegroundColor Green
+
+# D3D11VA 硬解符号存在即证明 hwaccel 对象已编进 libavcodec.a（const 表位于只读数据段）
+$hwaccelCheck = Invoke-MsysBash "cd '$ffSrcMsys' && llvm-nm --defined-only libavcodec/libavcodec.a 2>/dev/null | grep -cE ' [TtRrDd] ff_hevc_d3d11va2?_hwaccel$'"
+$hwaccelCount = ($hwaccelCheck.Output -join "").Trim()
+if ($hwaccelCheck.ExitCode -ne 0 -or [int]$hwaccelCount -lt 2) {
+    throw "libavcodec.a 中未找到 ff_hevc_d3d11va_hwaccel / ff_hevc_d3d11va2_hwaccel，D3D11VA 硬解未编入"
+}
+Write-Host "  ✓ D3D11VA 硬解符号 $hwaccelCount 个" -ForegroundColor Green
 
 $nasmVersion = (Invoke-MsysBash "nasm -v").Output
 Write-Host "  nasm: $($nasmVersion -join ' ')" -ForegroundColor DarkGray
@@ -368,7 +403,6 @@ $outMsys  = ConvertTo-MsysPath $shimOutDir
 
 # 取 configure 计算出的系统库（EXTRALIBS-*），避免硬编码
 $extraLibs = @()
-$configMakLines = Get-Content $configMak
 foreach ($line in $configMakLines) {
     if ($line -match '^EXTRALIBS[^=]*=(.*)$') {
         foreach ($tok in ($Matches[1] -split '\s+')) {
@@ -376,11 +410,16 @@ foreach ($line in $configMakLines) {
         }
     }
 }
+# D3D11VA 硬解需要 d3d11/dxgi，缺省时由 configure 的 EXTRALIBS-avutil 提供
+foreach ($lib in @("-ldxgi", "-ld3d11", "-lole32")) {
+    if ($extraLibs -notcontains $lib) { $extraLibs += $lib }
+}
 Write-Host "  系统库: $($extraLibs -join ' ')" -ForegroundColor DarkGray
 
 $linkCmd = "cd '$ffSrcMsys' && " +
     "clang -O2 -Wall -Wextra -c '$shimMsys/pvhevc.c' -o '$outMsys/pvhevc.o' -I '$shimMsys' -I . && " +
-    "clang -shared -o '$outMsys/pvhevc.dll' '$outMsys/pvhevc.o' " +
+    "clang -O2 -Wall -Wextra -c '$shimMsys/pvhevc_d3d11va.c' -o '$outMsys/pvhevc_d3d11va.o' -I '$shimMsys' -I . && " +
+    "clang -shared -o '$outMsys/pvhevc.dll' '$outMsys/pvhevc.o' '$outMsys/pvhevc_d3d11va.o' " +
     "libavcodec/libavcodec.a libavutil/libavutil.a " +
     "-static " + ($extraLibs -join ' ') +
     " -Wl,--nxcompat -Wl,--dynamicbase -Wl,--high-entropy-va"
@@ -391,11 +430,31 @@ $dllPath = Join-Path $shimOutDir "pvhevc.dll"
 if (-not (Test-Path $dllPath)) { throw "未生成 pvhevc.dll：$dllPath" }
 Write-Host "  ✓ pvhevc.dll 生成" -ForegroundColor Green
 
-# ── 9. 校验 DLL 导入表（不得依赖非系统运行库）───────────
+# ── 9. 校验导出表（5 个 CPU + 6 个 D3D11VA）──────────────
+Write-Host ""
+Write-Host "─── 校验导出表 ───────────────────────────────────────"
+
+$shimMsysForObjdump = ConvertTo-MsysPath $dllPath
+$expectedExports = @(
+    "pv_hevc_version", "pv_hevc_open", "pv_hevc_decode", "pv_hevc_close", "pv_hevc_last_error",
+    "pv_hevc_d3d11_device_create", "pv_hevc_d3d11_device_free", "pv_hevc_d3d11_open",
+    "pv_hevc_d3d11_decode", "pv_hevc_d3d11_close", "pv_hevc_d3d11_last_error"
+)
+$exportDump = Invoke-MsysBash "llvm-objdump -p '$shimMsysForObjdump' | sed -n '/^Export Table:/,/^$/p'"
+$exportNames = @()
+foreach ($line in $exportDump.Output) {
+    if ("$line" -match '^\s+\d+\s+0x[0-9a-fA-F]+\s+(\S+)\s*$') { $exportNames += $Matches[1] }
+}
+$missingExports = @($expectedExports | Where-Object { $exportNames -notcontains $_ })
+if ($missingExports.Count -gt 0) {
+    throw "pvhevc.dll 缺少导出：$($missingExports -join ', ')"
+}
+Write-Host "  ✓ 导出 $($exportNames.Count) 个：5 个 CPU + 6 个 D3D11VA" -ForegroundColor Green
+
+# ── 10. 校验 DLL 导入表（不得依赖非系统运行库）───────────
 Write-Host ""
 Write-Host "─── 校验 DLL 导入表 ───────────────────────────────────"
 
-$shimMsysForObjdump = ConvertTo-MsysPath $dllPath
 $objdump = Invoke-MsysBash "llvm-objdump -p '$shimMsysForObjdump' | grep -i 'DLL Name:'"
 $selfName = Split-Path $dllPath -Leaf
 $imports = @()
@@ -417,7 +476,7 @@ if ($bad.Count -gt 0) {
 }
 Write-Host "  ✓ 仅依赖 Windows 系统 DLL / UCRT" -ForegroundColor Green
 
-# ── 10. 产出到 NativeLibs ───────────────────────────────
+# ── 11. 产出到 NativeLibs ───────────────────────────────
 Write-Host ""
 Write-Host "─── 产出 ──────────────────────────────────────────────"
 
@@ -444,7 +503,8 @@ $buildInfo = @(
     "FFmpeg version : $FfmpegVersion"
     "License        : LGPL 2.1 or later ($licenseName); no --enable-gpl / --enable-nonfree"
     "Toolchain      : MSYS2 $Msys2Env (clang + nasm), static libavcodec.a + libavutil.a"
-    "Shim source    : PhotoViewer.Windows/NativeSrc/pvhevc/pvhevc.c (+ pvhevc.h)"
+    "Hardware decode: D3D11VA (hevc_d3d11va + hevc_d3d11va2), AV_PIX_FMT_D3D11 texture output"
+    "Shim source    : PhotoViewer.Windows/NativeSrc/pvhevc/pvhevc.c + pvhevc_d3d11va.c (+ pvhevc.h)"
     "Build script   : PhotoViewer.Windows/build-native-windows-hevc.ps1"
     "Built          : $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
     ""
@@ -454,7 +514,7 @@ $buildInfo = @(
 Set-Content -Path (Join-Path $outputDir "pvhevc.txt") -Value $buildInfo -Encoding UTF8
 Write-Host "  ✓ NativeLibs\win-x64\pvhevc.txt" -ForegroundColor Green
 
-# ── 11. 汇总 ────────────────────────────────────────────
+# ── 12. 汇总 ────────────────────────────────────────────
 Write-Host ""
 Write-Host "══════════════════════════════════════════════════════" -ForegroundColor Yellow
 Write-Host "  完成！" -ForegroundColor Yellow

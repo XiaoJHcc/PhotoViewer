@@ -286,6 +286,8 @@ internal static class WindowsNativeApplication
                 return File.Exists(path) ? NativeLibrary.Load(path) : IntPtr.Zero;
             },
         });
+        // HEIF 主图优先走整图 D3D11VA 硬解:硬解瓦片在显存内拼接、色彩转换与缩放,失败自动回退 pvhevc CPU。
+        FastHeifDecoder.ConfigureHardwareDecoder(WindowsHardwareHevcDecoder.Instance);
         HeifLoader.Initialize(new LibHeifDecoder());
         BitmapLoader.InitializePresentationDecoder(new WindowsPresentationDecoder(), new WindowsPresentationEncodingPolicy());
         PerformanceBudget.Initialize(new WindowsPerformanceBudget());

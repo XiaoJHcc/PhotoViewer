@@ -14,6 +14,7 @@ using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Shared;
+using PhotoViewer.Windows.Core;
 using SkiaSharp;
 using Windows.Foundation;
 using WinRT;
@@ -160,7 +161,10 @@ internal readonly record struct BackdropRegion(Rect Bounds, double CornerRadius,
 /// </summary>
 internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 {
-    /// <summary>着色器:顶点阶段做布局变换与 EXIF 方向的 UV 置换,像素阶段三线性采样。</summary>
+    /// <summary>
+    /// 着色器:顶点阶段做布局变换与 EXIF 方向的 UV 置换;像素阶段按源编码线性化,
+    /// 缩小显示时在单层 mip 上做 4×4 Mitchell 重建(线性光域),其余情况三线性采样。
+    /// </summary>
     private const string ShaderSource = """
         cbuffer PhotoParams : register(b0)
         {
@@ -168,6 +172,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             float4 imageSize;       // xy = 显示朝向的源像素尺寸
             float4 scalePan;        // x = 每源像素的逻辑单位数, yz = 逻辑平移, w = EXIF 方向
             float4 rasterization;   // x = 物理像素 / 逻辑单位
+            float4 colorRow0;       // rgb = 源线性 RGB → 线性 scRGB 矩阵第 1 行, w = colorMode(0/1/2)
+            float4 colorRow1;       // rgb = 矩阵第 2 行, w = filterMode(1 = 缩小重建)
+            float4 colorRow2;       // rgb = 矩阵第 3 行, w = maxMipLevel(完整 mip 链的顶层下标)
+            float4 trc0;            // x = G, y = A, z = B, w = C
+            float4 trc1;            // x = D, y = E, z = F
         };
 
         struct VSOutput
@@ -198,10 +207,107 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
         Texture2D<float4> photo : register(t0);
         SamplerState photoSampler : register(s0);
+        SamplerState photoPointSampler : register(s1);
+
+        // ICC 参数化曲线(Skia skcms 口径):x < D 时 C·x + F,否则 (A·x + B)^G + E。
+        float3 DecodeTrc(float3 encoded)
+        {
+            encoded = max(encoded, 0.0);
+            float3 high = pow(max(trc0.y * encoded + trc0.z, 0.0), trc0.x) + trc1.y;
+            float3 low = trc0.w * encoded + trc1.z;
+            return lerp(high, low, step(encoded, trc1.xxx));
+        }
+
+        // 采样值 → 线性 scRGB:8 位源先按 TRC 线性化并夹掉负值,再乘原色矩阵;
+        // 线性 F16 源原样返回,保留已有合法负值与大于一的分量。
+        float3 ToLinearScRgb(float4 sampled)
+        {
+            float3 result = sampled.rgb;
+            if (colorRow0.w >= 0.5)
+            {
+                float3 encodedLinear = colorRow0.w > 1.5 ? DecodeTrc(sampled.rgb) : sampled.rgb;
+                encodedLinear = max(encodedLinear, 0.0);
+                result = float3(dot(colorRow0.rgb, encodedLinear), dot(colorRow1.rgb, encodedLinear), dot(colorRow2.rgb, encodedLinear));
+            }
+            return result;
+        }
+
+        // Mitchell–Netravali 三次核(B = C = 1/3, support 2),与 CPU 精缩同参数。
+        float MitchellWeight(float x)
+        {
+            const float b = 1.0 / 3.0;
+            const float c = 1.0 / 3.0;
+            float x2 = x * x;
+            float x3 = x2 * x;
+            float result = 0.0;
+            if (x < 1.0)
+            {
+                result = ((12.0 - 9.0 * b - 6.0 * c) * x3 + (-18.0 + 12.0 * b + 6.0 * c) * x2 + (6.0 - 2.0 * b)) / 6.0;
+            }
+            else if (x < 2.0)
+            {
+                result = ((-b - 6.0 * c) * x3 + (6.0 * b + 30.0 * c) * x2 + (-12.0 * b - 48.0 * c) * x + (8.0 * b + 24.0 * c)) / 6.0;
+            }
+            return result;
+        }
+
+        // 在指定 mip 层上点采样一个纹素(uv 以纹素中心为基准)。
+        float3 PhotoMipTap(float2 origin, float2 mipSize, float lod, float2 offset)
+        {
+            return ToLinearScRgb(photo.SampleLevel(photoPointSampler, (origin + offset + 0.5) / mipSize, lod));
+        }
 
         float4 PSMain(VSOutput input) : SV_Target
         {
-            return photo.Sample(photoSampler, input.uv);
+            uint texWidth, texHeight;
+            photo.GetDimensions(texWidth, texHeight);
+            float2 texSize = float2(texWidth, texHeight);
+            float drawWidth = imageSize.x * scalePan.x * rasterization.x;
+            float drawHeight = imageSize.y * scalePan.x * rasterization.x;
+            int orientation = (int)scalePan.w;
+            float2 drawTexSize = orientation >= 5 ? float2(drawHeight, drawWidth) : float2(drawWidth, drawHeight);
+            float minification = max(texSize.x / max(drawTexSize.x, 1.0), texSize.y / max(drawTexSize.y, 1.0));
+
+            // 缩小显示且未触发 1:1 整像素吸附:取单层 mip,在线性光域做 4×4 Mitchell 重建。
+            if (colorRow1.w > 0.5 && minification > 1.02)
+            {
+                float maxMip = colorRow2.w;
+                float lod = min(floor(log2(minification)), maxMip);
+                float2 mipSize = max(floor(texSize / exp2(lod)), float2(1.0, 1.0));
+                float2 center = input.uv * mipSize - 0.5;
+                float2 origin = floor(center);
+                float2 fraction = center - origin;
+
+                float wx0 = MitchellWeight(abs(-1.0 - fraction.x));
+                float wx1 = MitchellWeight(abs(fraction.x));
+                float wx2 = MitchellWeight(abs(1.0 - fraction.x));
+                float wx3 = MitchellWeight(abs(2.0 - fraction.x));
+                float wy0 = MitchellWeight(abs(-1.0 - fraction.y));
+                float wy1 = MitchellWeight(abs(fraction.y));
+                float wy2 = MitchellWeight(abs(1.0 - fraction.y));
+                float wy3 = MitchellWeight(abs(2.0 - fraction.y));
+                float weightSum = (wx0 + wx1 + wx2 + wx3) * (wy0 + wy1 + wy2 + wy3);
+                float3 color =
+                    PhotoMipTap(origin, mipSize, lod, float2(-1, -1)) * (wx0 * wy0) +
+                    PhotoMipTap(origin, mipSize, lod, float2(0, -1)) * (wx1 * wy0) +
+                    PhotoMipTap(origin, mipSize, lod, float2(1, -1)) * (wx2 * wy0) +
+                    PhotoMipTap(origin, mipSize, lod, float2(2, -1)) * (wx3 * wy0) +
+                    PhotoMipTap(origin, mipSize, lod, float2(-1, 0)) * (wx0 * wy1) +
+                    PhotoMipTap(origin, mipSize, lod, float2(0, 0)) * (wx1 * wy1) +
+                    PhotoMipTap(origin, mipSize, lod, float2(1, 0)) * (wx2 * wy1) +
+                    PhotoMipTap(origin, mipSize, lod, float2(2, 0)) * (wx3 * wy1) +
+                    PhotoMipTap(origin, mipSize, lod, float2(-1, 1)) * (wx0 * wy2) +
+                    PhotoMipTap(origin, mipSize, lod, float2(0, 1)) * (wx1 * wy2) +
+                    PhotoMipTap(origin, mipSize, lod, float2(1, 1)) * (wx2 * wy2) +
+                    PhotoMipTap(origin, mipSize, lod, float2(2, 1)) * (wx3 * wy2) +
+                    PhotoMipTap(origin, mipSize, lod, float2(-1, 2)) * (wx0 * wy3) +
+                    PhotoMipTap(origin, mipSize, lod, float2(0, 2)) * (wx1 * wy3) +
+                    PhotoMipTap(origin, mipSize, lod, float2(1, 2)) * (wx2 * wy3) +
+                    PhotoMipTap(origin, mipSize, lod, float2(2, 2)) * (wx3 * wy3);
+                return float4(color / weightSum, 1.0);
+            }
+
+            return float4(ToLinearScRgb(photo.Sample(photoSampler, input.uv)), 1.0);
         }
 
         // ===== 交换链内的亚克力区段 =====
@@ -377,9 +483,10 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private readonly IComObject<ID3D11VertexShader> _vertexShader;
     private readonly IComObject<ID3D11PixelShader> _pixelShader;
     private readonly IComObject<ID3D11SamplerState> _sampler;
+    private readonly IComObject<ID3D11SamplerState> _pointSampler;
     private readonly IComObject<ID3D11Buffer> _parameters;
     private readonly IComObject<IDXGISwapChain3> _swapChain;
-    private readonly float[] _parameterData = new float[16];
+    private readonly float[] _parameterData = new float[36];
 
     // ===== 交换链内的亚克力区段:SwapChainPanel 取不到 AcrylicBrush 背板,改在交换链内画同一份亚克力 =====
     private readonly IComObject<ID3D11VertexShader> _bandVertexShader;
@@ -804,6 +911,18 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             MinLOD = 0,
             MaxLOD = float.MaxValue,
         });
+        _pointSampler = _device.CreateSamplerState(new D3D11_SAMPLER_DESC
+        {
+            // 缩小重建在单层 mip 上做 4×4 Mitchell,必须点采样才能拿到单个纹素。
+            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_POINT,
+            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            ComparisonFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER,
+            BorderColor = new float[4],
+            MinLOD = 0,
+            MaxLOD = float.MaxValue,
+        });
         _noiseSampler = _device.CreateSamplerState(new D3D11_SAMPLER_DESC
         {
             Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR,
@@ -892,7 +1011,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     }
 
     /// <summary>
-    /// 上传并显示一张图(传 null 清屏)。只接受线性 RGBA16F,其余编码/色彩空间直接拒绝。
+    /// 上传并显示一张图(传 null 清屏)。接受线性 RGBA16F,或可由着色器/硬件线性化的 8 位 RGBA 源。
     ///
     /// 三条路径:
     /// - 当前纹理或最近帧缓存里已有同一 <see cref="DecodedImage"/> 实例(引用相等)时直接复用 GPU 纹理,不上传。
@@ -914,9 +1033,14 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (image != null)
         {
-            if (image.Encoding != PixelEncoding.RgbaF16 || image.ColorSpace != ImageColorSpace.LinearSrgb)
-                throw new ArgumentException("Windows 主图必须为线性 RGBA16F", nameof(image));
             if (image.Pixels.Length == 0) throw new ArgumentException("像素租约已归零", nameof(image));
+            bool supported = image.Encoding switch
+            {
+                PixelEncoding.RgbaF16 => image.ColorSpace == ImageColorSpace.LinearSrgb,
+                PixelEncoding.Rgba8 => WindowsGpuColor.TryDescribe(image.ColorSpace, image.IccProfile, out _),
+                _ => false,
+            };
+            if (!supported) throw new ArgumentException("Windows 主图必须为线性 RGBA16F 或可在线性化的 8 位 RGBA", nameof(image));
         }
 
         TrackWanted(image, generation);
@@ -998,23 +1122,55 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
 
     /// <summary>
-    /// 主图纹理描述:自动 mip 链(GENERATE_MIPS,三线性采样用)。
+    /// 主图纹理描述:自动 mip 链(GENERATE_MIPS;缩放重建取单层 mip,常规采样三线性)。
+    /// _SRGB 格式的 mip 生成由 D3D11 在线性光域完成。
     /// </summary>
     /// <param name="width">纹理宽</param>
     /// <param name="height">纹理高</param>
+    /// <param name="format">纹理像素格式</param>
     /// <returns>纹理描述</returns>
-    private static D3D11_TEXTURE2D_DESC MippedTextureDescription(uint width, uint height) => new()
+    private static D3D11_TEXTURE2D_DESC MippedTextureDescription(uint width, uint height, DXGI_FORMAT format) => new()
     {
         Width = width,
         Height = height,
         MipLevels = 0,
         ArraySize = 1,
-        Format = DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT,
+        Format = format,
         SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
         Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
         BindFlags = (uint)(D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET),
         MiscFlags = (uint)D3D11_RESOURCE_MISC_FLAG.D3D11_RESOURCE_MISC_GENERATE_MIPS,
     };
+
+    /// <summary>按源编码与色彩契约选主图纹理格式与每像素字节数。</summary>
+    /// <param name="image">源图像。</param>
+    /// <param name="transform">着色器线性化契约。</param>
+    /// <returns>纹理格式与每像素字节数。</returns>
+    private static (DXGI_FORMAT Format, int BytesPerPixel) TextureFormatFor(DecodedImage image,
+        WindowsGpuColorTransform transform)
+    {
+        if (image.Encoding == PixelEncoding.RgbaF16)
+        {
+            return (DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT, 8);
+        }
+
+        if (image.Encoding != PixelEncoding.Rgba8)
+        {
+            throw new ArgumentException("主图纹理只支持 RGBA16F 与 RGBA8", nameof(image));
+        }
+
+        return transform.Mode == WindowsGpuColorTransform.HardwareSrgbAndMatrix
+            ? (DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 4)
+            : (DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM, 4);
+    }
+
+    /// <summary>取源图像在 GPU 上的线性化契约;不支持的色彩组合显式抛出。</summary>
+    /// <param name="image">源图像。</param>
+    /// <returns>着色器线性化契约。</returns>
+    private static WindowsGpuColorTransform DescribeColor(DecodedImage image)
+        => WindowsGpuColor.TryDescribe(image.ColorSpace, image.IccProfile, out var transform)
+            ? transform
+            : throw new ArgumentException("源像素色彩无法在 GPU 上线性化", nameof(image));
 
     /// <summary>
     /// UI 线程同步上传(小图):建纹理、整幅写入、建视图与 mip 链,分段计时进常驻统计。
@@ -1026,15 +1182,17 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private unsafe TextureEntry UploadSynchronously(DecodedImage image, WeakReference<DecodedImage> key)
     {
         long started = Stopwatch.GetTimestamp();
-        var entry = TakeSpare(image.Width, image.Height);
+        var transform = DescribeColor(image);
+        var (format, bytesPerPixel) = TextureFormatFor(image, transform);
+        var entry = TakeSpare(image.Width, image.Height, format);
         double createMs = 0;
         if (entry is null)
         {
-            var texture = _device.CreateTexture2D(MippedTextureDescription((uint)image.Width, (uint)image.Height), null);
+            var texture = _device.CreateTexture2D(MippedTextureDescription((uint)image.Width, (uint)image.Height, format), null);
             try
             {
                 var view = _device.CreateShaderResourceView(texture, null);
-                entry = new TextureEntry(key, texture, view, image.Width, image.Height);
+                entry = new TextureEntry(key, texture, view, image.Width, image.Height, format, bytesPerPixel, transform);
             }
             catch
             {
@@ -1045,7 +1203,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         }
         else
         {
-            entry.Rebind(key);
+            entry.Rebind(key, transform);
             WindowsUploadStats.RecordReuse();
         }
 
@@ -1062,14 +1220,15 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         return entry;
     }
 
-    /// <summary>取走与目标尺寸一致的空纹理;没有或尺寸不符返回 null。</summary>
+    /// <summary>取走与目标尺寸、格式一致的空纹理;没有或不符返回 null。</summary>
     /// <param name="width">目标宽</param>
     /// <param name="height">目标高</param>
+    /// <param name="format">目标纹理格式</param>
     /// <returns>可复用的条目</returns>
-    private TextureEntry? TakeSpare(int width, int height)
+    private TextureEntry? TakeSpare(int width, int height, DXGI_FORMAT format)
     {
         var spare = _spareTexture;
-        if (spare is null || spare.Width != width || spare.Height != height) return null;
+        if (spare is null || spare.Width != width || spare.Height != height || spare.Format != format) return null;
         _spareTexture = null;
         return spare;
     }
@@ -1091,14 +1250,15 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>暂存纹理描述:系统内存可写、只作 GPU 内拷贝来源(不绑定任何管线阶段)。</summary>
     /// <param name="width">纹理宽</param>
     /// <param name="height">纹理高</param>
+    /// <param name="format">纹理格式(必须与目标 mip 纹理一致)</param>
     /// <returns>纹理描述</returns>
-    private static D3D11_TEXTURE2D_DESC StagingTextureDescription(uint width, uint height) => new()
+    private static D3D11_TEXTURE2D_DESC StagingTextureDescription(uint width, uint height, DXGI_FORMAT format) => new()
     {
         Width = width,
         Height = height,
         MipLevels = 1,
         ArraySize = 1,
-        Format = DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT,
+        Format = format,
         SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
         Usage = D3D11_USAGE.D3D11_USAGE_STAGING,
         BindFlags = 0,
@@ -1118,19 +1278,22 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <param name="image">源图(读取尺寸)</param>
     private unsafe void BeginStagedUpload(WeakReference<DecodedImage> key, DecodedImage image)
     {
+        var transform = DescribeColor(image);
+        var (format, bytesPerPixel) = TextureFormatFor(image, transform);
         if (!image.TryAcquire()) return;
         IComObject<ID3D11Texture2D>? staging = null;
         bool transferred = false;
         long started = Stopwatch.GetTimestamp();
         try
         {
-            staging = _device.CreateTexture2D(StagingTextureDescription((uint)image.Width, (uint)image.Height), null);
+            staging = _device.CreateTexture2D(
+                StagingTextureDescription((uint)image.Width, (uint)image.Height, format), null);
             double stagingMs = WindowsUploadStats.Elapsed(started);
             long mapStarted = Stopwatch.GetTimestamp();
             var mapped = _context.Object.Map(staging.Object, 0, D3D11_MAP.D3D11_MAP_WRITE, 0);
             double mapMs = WindowsUploadStats.Elapsed(mapStarted);
             if (mapped.pData == IntPtr.Zero) throw new InvalidOperationException("主图暂存纹理映射失败");
-            var upload = new StagedUpload(key, image, staging, started, stagingMs,
+            var upload = new StagedUpload(key, image, staging, format, bytesPerPixel, transform, started, stagingMs,
                 mapMs, checked((long)mapped.RowPitch * image.Height));
             staging = null;
             _stagedUpload = upload;
@@ -1226,7 +1389,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             if (!upload.Copied || (!IsWanted(upload.Key) && !CanRetainTextures)) return;
             var image = upload.Source;
             long started = Stopwatch.GetTimestamp();
-            mipped = _device.CreateTexture2D(MippedTextureDescription((uint)image.Width, (uint)image.Height), null);
+            mipped = _device.CreateTexture2D(MippedTextureDescription((uint)image.Width, (uint)image.Height, upload.Format), null);
             double createMs = WindowsUploadStats.Elapsed(started);
             long copied = Stopwatch.GetTimestamp();
             _context.Object.CopySubresourceRegion(mipped.Object, 0, 0, 0, 0, staging.Object, 0, IntPtr.Zero);
@@ -1238,7 +1401,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             WindowsUploadStats.Record(new(image.Width, image.Height, true, upload.StagingMs, upload.MapMs,
                 createMs, updateMs, mipsMs, backgroundMs, WindowsUploadStats.Elapsed(upload.Started)));
 
-            var entry = new TextureEntry(upload.Key, mipped, view, image.Width, image.Height);
+            var entry = new TextureEntry(upload.Key, mipped, view, image.Width, image.Height,
+                upload.Format, upload.BytesPerPixel, upload.ColorTransform);
             mipped = null;
             view = null;
             if (!IsWanted(upload.Key))
@@ -1588,6 +1752,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         _bandDownsampleShader.Dispose();
         _bandVertexShader.Dispose();
         _parameters.Dispose();
+        _pointSampler.Dispose();
         _sampler.Dispose();
         _pixelShader.Dispose();
         _vertexShader.Dispose();
@@ -1746,6 +1911,27 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             _parameterData[11] = _viewport.Orientation;
             _parameterData[12] = (float)PhysicalPixelsPerDip;
 
+            // 源线性 RGB → 线性 scRGB 的矩阵与 TRC 契约(线性 F16 源为单位矩阵、mode 0 直通)。
+            var transform = current.ColorTransform;
+            _parameterData[16] = transform.M00;
+            _parameterData[17] = transform.M01;
+            _parameterData[18] = transform.M02;
+            _parameterData[19] = transform.Mode;
+            _parameterData[20] = transform.M10;
+            _parameterData[21] = transform.M11;
+            _parameterData[22] = transform.M12;
+            _parameterData[24] = transform.M20;
+            _parameterData[25] = transform.M21;
+            _parameterData[26] = transform.M22;
+            _parameterData[27] = current.MipCount - 1;
+            _parameterData[28] = transform.G;
+            _parameterData[29] = transform.A;
+            _parameterData[30] = transform.B;
+            _parameterData[31] = transform.C;
+            _parameterData[32] = transform.D;
+            _parameterData[33] = transform.E;
+            _parameterData[34] = transform.F;
+
             // 适应态静止且代理显示尺寸与目标绘制尺寸相差在容差内时,把绘制矩形吸附到物理整像素,
             // 消除亚像素双线性软化;只改本帧常量,绝不回写视口。
             double raster = PhysicalPixelsPerDip;
@@ -1767,6 +1953,9 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
                 _parameterData[10] = (float)((top + snappedHeight * 0.5 - _pixelHeight * 0.5) / raster);
             }
 
+            // 缩小显示且未吸附到 1:1 时由像素着色器在单层 mip 上做 Mitchell 重建;其余走三线性采样。
+            _parameterData[23] = snapped ? 0f : 1f;
+
             fixed (float* pointer = _parameterData)
                 _context.Object.UpdateSubresource(_parameters.Object, 0, IntPtr.Zero, (IntPtr)pointer, 0, 0);
 
@@ -1775,8 +1964,9 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             _context.Object.VSSetShader(_vertexShader.Object, null, 0);
             _context.Object.PSSetShader(_pixelShader.Object, null, 0);
             _context.Object.VSSetConstantBuffers(0, 1, [_parameters.Object]);
+            _context.Object.PSSetConstantBuffers(0, 1, [_parameters.Object]);
             _context.Object.PSSetShaderResources(0, 1, [current.View.Object]);
-            _context.Object.PSSetSamplers(0, 1, [_sampler.Object]);
+            _context.Object.PSSetSamplers(0, 2, [_sampler.Object, _pointSampler.Object]);
             _context.Object.Draw(4, 0);
         }
 
@@ -2388,11 +2578,15 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     {
         private int _released;
         internal StagedUpload(WeakReference<DecodedImage> key, DecodedImage source,
-            IComObject<ID3D11Texture2D> texture, long started, double stagingMs, double mapMs, long bytes)
+            IComObject<ID3D11Texture2D> texture, DXGI_FORMAT format, int bytesPerPixel,
+            WindowsGpuColorTransform colorTransform, long started, double stagingMs, double mapMs, long bytes)
         {
             Key = key;
             Source = source;
             Texture = texture;
+            Format = format;
+            BytesPerPixel = bytesPerPixel;
+            ColorTransform = colorTransform;
             Started = started;
             StagingMs = stagingMs;
             MapMs = mapMs;
@@ -2402,6 +2596,9 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         internal WeakReference<DecodedImage> Key { get; }
         internal DecodedImage Source { get; }
         internal IComObject<ID3D11Texture2D> Texture { get; }
+        internal DXGI_FORMAT Format { get; }
+        internal int BytesPerPixel { get; }
+        internal WindowsGpuColorTransform ColorTransform { get; }
         internal long Started { get; }
         internal double StagingMs { get; }
         internal double MapMs { get; }
@@ -2417,6 +2614,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>
     /// 一帧已上传的 GPU 纹理(纹理 + 着色器视图,已生成 mip 链),按 <see cref="DecodedImage"/> 实例身份缓存。
     /// 只持实例的弱引用:缓存的是独立的 GPU 副本,不延长像素租约,也不阻止源图回收。
+    /// 条目记录纹理格式、每像素字节数与线性化契约,退成空纹理复用时一并改写契约。
     /// </summary>
     private sealed class TextureEntry : IDisposable
     {
@@ -2426,20 +2624,30 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         /// <param name="view">纹理的着色器资源视图</param>
         /// <param name="width">纹理宽(像素)</param>
         /// <param name="height">纹理高(像素)</param>
+        /// <param name="format">纹理格式</param>
+        /// <param name="bytesPerPixel">每像素字节数</param>
+        /// <param name="colorTransform">源像素线性化契约</param>
         internal TextureEntry(
             WeakReference<DecodedImage> key,
             IComObject<ID3D11Texture2D> texture,
             IComObject<ID3D11ShaderResourceView> view,
             int width,
-            int height)
+            int height,
+            DXGI_FORMAT format,
+            int bytesPerPixel,
+            WindowsGpuColorTransform colorTransform)
         {
             Key = key;
             Texture = texture;
             View = view;
             Width = width;
             Height = height;
-            // R16G16B16A16 每像素 8 字节,完整 mip 链约多出 1/3。
-            Bytes = (long)width * height * 8 * 4 / 3;
+            Format = format;
+            BytesPerPixel = bytesPerPixel;
+            ColorTransform = colorTransform;
+            MipCount = 1 + (int)Math.Floor(Math.Log2(Math.Max(1, Math.Max(width, height))));
+            // 完整 mip 链约多出 1/3。
+            Bytes = (long)width * height * bytesPerPixel * 4 / 3;
         }
 
         /// <summary>纹理宽(像素)。</summary>
@@ -2447,6 +2655,18 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
         /// <summary>纹理高(像素)。</summary>
         internal int Height { get; }
+
+        /// <summary>纹理格式(RGBA16F / RGBA8 UNORM / RGBA8 UNORM_SRGB)。</summary>
+        internal DXGI_FORMAT Format { get; }
+
+        /// <summary>每像素字节数。</summary>
+        internal int BytesPerPixel { get; }
+
+        /// <summary>源像素线性化契约(矩阵、TRC 与着色器模式)。</summary>
+        internal WindowsGpuColorTransform ColorTransform { get; private set; }
+
+        /// <summary>完整 mip 链层数(含 mip0)。</summary>
+        internal int MipCount { get; }
 
         /// <summary>源图实例的弱引用;null 表示这张纹理已退成等待复用的空纹理。</summary>
         internal WeakReference<DecodedImage>? Key { get; private set; }
@@ -2471,7 +2691,12 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
         /// <summary>把条目改挂到另一帧(复用空纹理时)或退成空纹理(<paramref name="key"/> 为 null)。</summary>
         /// <param name="key">新的源图弱引用;null 表示退成空纹理</param>
-        internal void Rebind(WeakReference<DecodedImage>? key) => Key = key;
+        /// <param name="colorTransform">复用空纹理时的线性化契约;null 表示保持原值</param>
+        internal void Rebind(WeakReference<DecodedImage>? key, WindowsGpuColorTransform? colorTransform = null)
+        {
+            Key = key;
+            if (colorTransform is { } transform) ColorTransform = transform;
+        }
 
         /// <summary>释放 GPU 资源。</summary>
         public void Dispose()

@@ -292,11 +292,11 @@ internal sealed class WindowsNavigator : Grid
     }
 
     /// <summary>
-    /// 把会话帧缩到导航图尺寸并转 sRGB8:线性 F16 → 目标 sRGB 位图,EXIF 方向在绘制矩阵里应用。
-    /// 只对导航尺寸的像素做色彩转换,开销与照片分辨率无关;
+    /// 把会话帧缩到导航图尺寸并转 sRGB8:按源帧实际编码与色彩空间包装后绘制到目标 sRGB 位图,
+    /// EXIF 方向在绘制矩阵里应用。只对导航尺寸的像素做色彩转换,开销与照片分辨率无关;
     /// 源像素是零拷贝包装,<c>fixed</c> pin 必须一直活到 <c>DrawImage</c> 返回。
     /// </summary>
-    /// <param name="image">会话帧(线性 RGBA16F、未旋转)。</param>
+    /// <param name="image">会话帧(线性 RGBA16F 或 8 位展示编码、未旋转)。</param>
     /// <param name="rasterization">当前 XamlRoot 光栅化比例(随缩略图像素尺寸一起缓存)。</param>
     /// <param name="pixelWidth">目标像素宽。</param>
     /// <param name="pixelHeight">目标像素高。</param>
@@ -309,10 +309,19 @@ internal sealed class WindowsNavigator : Grid
             return;
         }
 
+        SKColorSpace? ownedColorSpace = null;
         try
         {
+            var colorType = image.Encoding switch
+            {
+                PixelEncoding.RgbaF16 => SKColorType.RgbaF16,
+                PixelEncoding.Rgba8 => SKColorType.Rgba8888,
+                PixelEncoding.Bgra32 => SKColorType.Bgra8888,
+                _ => throw new NotSupportedException($"导航图不支持像素编码 {image.Encoding}"),
+            };
+            var sourceSpace = ResolveSourceColorSpace(image, out ownedColorSpace);
             using var target = new SKBitmap(new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Opaque, SKColorSpace.CreateSrgb()));
-            var info = new SKImageInfo(image.Width, image.Height, SKColorType.RgbaF16, SKAlphaType.Opaque, SKColorSpace.CreateSrgbLinear());
+            var info = new SKImageInfo(image.Width, image.Height, colorType, SKAlphaType.Opaque, sourceSpace);
             fixed (byte* pixels = image.Pixels)
             {
                 // FromPixels 不接管内存、只包装指针:pin 覆盖整个绘制过程,
@@ -342,8 +351,29 @@ internal sealed class WindowsNavigator : Grid
         }
         finally
         {
+            ownedColorSpace?.Dispose();
             image.Release();
         }
+    }
+
+    private static readonly SKColorSpace SrgbSpace = SKColorSpace.CreateSrgb();
+    private static readonly SKColorSpace LinearSrgbSpace = SKColorSpace.CreateSrgbLinear();
+    private static readonly SKColorSpace DisplayP3Space = SKColorSpace.CreateRgb(SKColorSpaceTransferFn.Srgb, SKColorSpaceXyz.DisplayP3);
+    private static readonly SKColorSpace AdobeRgbSpace = SKColorSpace.CreateRgb(
+        new SKColorSpaceTransferFn(563f / 256f, 1, 0, 0, 0, 0, 0), SKColorSpaceXyz.AdobeRgb);
+
+    private static SKColorSpace ResolveSourceColorSpace(DecodedImage image, out SKColorSpace? owned)
+    {
+        owned = null;
+        return image.ColorSpace switch
+        {
+            PhotoViewer.Core.Color.ImageColorSpace.LinearSrgb => LinearSrgbSpace,
+            PhotoViewer.Core.Color.ImageColorSpace.DisplayP3 => DisplayP3Space,
+            PhotoViewer.Core.Color.ImageColorSpace.AdobeRgb => AdobeRgbSpace,
+            PhotoViewer.Core.Color.ImageColorSpace.Icc when !image.IccProfile.IsEmpty =>
+                owned = SKColorSpace.CreateIcc(image.IccProfile.Span) ?? SrgbSpace,
+            _ => SrgbSpace,
+        };
     }
 
     /// <summary>

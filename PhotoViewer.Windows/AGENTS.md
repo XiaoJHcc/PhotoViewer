@@ -46,7 +46,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 ### Core/ — 解码、编码与内存
 | 文件 | 职责 |
 |---|---|
-| [WindowsPresentationDecoder.cs](Core/WindowsPresentationDecoder.cs)、[WindowsPresentationEncodingPolicy.cs](Core/WindowsPresentationEncodingPolicy.cs)、[LibHeifDecoder.cs](Core/LibHeifDecoder.cs) | 展示解码入口、RGBA16F 策略与 libheif 回落。 |
+| [WindowsPresentationDecoder.cs](Core/WindowsPresentationDecoder.cs)、[WindowsPresentationEncodingPolicy.cs](Core/WindowsPresentationEncodingPolicy.cs)、[WindowsGpuColor.cs](Core/WindowsGpuColor.cs)、[WindowsHardwareHevcDecoder.cs](Core/WindowsHardwareHevcDecoder.cs)、[LibHeifDecoder.cs](Core/LibHeifDecoder.cs) | 展示解码入口、8 位优先编码策略、D3D11 GPU 色彩线性化契约、常驻 D3D11VA HEIF 硬解池与 libheif 回落。 |
 | [WindowsRawDecoder.cs](Core/WindowsRawDecoder.cs)、[WindowsRawSourceCache.cs](Core/WindowsRawSourceCache.cs) | WIC RAW 解码与开发源缓存。 |
 | [WindowsMemoryBudgetProvider.cs](Core/WindowsMemoryBudgetProvider.cs)、[WindowsPerformanceBudget.cs](Core/WindowsPerformanceBudget.cs) | 内存预算与性能默认值。 |
 | [WindowsStorageProfileProbe.cs](Core/WindowsStorageProfileProbe.cs) | 本地卷画像：UNC/映射网络盘、可移动盘与 USB 总线外置盘分类，启动期注入共享探测。 |

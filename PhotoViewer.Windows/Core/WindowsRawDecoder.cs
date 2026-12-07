@@ -29,8 +29,8 @@ namespace PhotoViewer.Windows.Core;
 /// 故裁剪规则为「按相机声明的原点与尺寸裁剪，越界或缺失则用整帧」。
 ///
 /// 像素格式：解码器只真正产出 8 位精度（48bpp/64bpp 目标是 8 位值 ×257 的放大，128bpp 浮点亦是 8 位数据），
-/// 因此固定请求 32bppBGRA 并直接拷进池化缓冲（一次 CopyPixels 带裁剪矩形，无中间整幅拷贝）；
-/// 产物编码固定 <see cref="PixelEncoding.Bgra32"/>，不虚标 F16。
+/// 因此固定请求 32bppRGBA / 32bppBGRA 并直接拷进池化缓冲（一次 CopyPixels 带裁剪矩形，无中间整幅拷贝）；
+/// 产物编码与请求一致，不虚标 F16。
 /// </summary>
 internal static class WindowsRawDecoder
 {
@@ -75,15 +75,24 @@ internal static class WindowsRawDecoder
     }
 
     /// <summary>
-    /// 全分辨率解码 RAW：按相机声明的有效成像区裁剪，产出未旋转的 <see cref="PixelEncoding.Bgra32"/> 像素。
+    /// 全分辨率解码 RAW：按相机声明的有效成像区裁剪，产出未旋转的 8 位像素。
     /// 缓冲直接租自 <see cref="ImageBufferPool"/>，由 <see cref="DecodedImage"/> 持有并在最后一份租约释放时归还。
     /// </summary>
     /// <param name="path">RAW 文件路径。</param>
     /// <param name="cancellationToken">取消令牌；解码前与解码后各检查一次。</param>
     /// <param name="orientation">WIC 报告的 EXIF 方向（1-8）；元数据缺失时为 null，由调用方回退自有 EXIF。</param>
+    /// <param name="targetEncoding">目标 8 位编码:<see cref="PixelEncoding.Bgra32"/>(默认)或 <see cref="PixelEncoding.Rgba8"/>;其他编码显式拒绝。</param>
+    /// <param name="fallbackOrientation">WIC 未报告方向时写入产物的回退方向(调用方先读好 EXIF 再开发,缓存里的源方向即最终方向)。</param>
     /// <returns>解码产物；解码器缺失或失败返回 null。</returns>
-    internal static unsafe DecodedImage? DecodeFull(string path, CancellationToken cancellationToken, out int? orientation)
+    internal static unsafe DecodedImage? DecodeFull(string path, CancellationToken cancellationToken, out int? orientation,
+        PixelEncoding targetEncoding = PixelEncoding.Bgra32, int fallbackOrientation = 1)
     {
+        if (targetEncoding is not (PixelEncoding.Bgra32 or PixelEncoding.Rgba8))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetEncoding), targetEncoding,
+                "RAW 解码只支持 Bgra32 或 Rgba8");
+        }
+
         orientation = null;
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -105,12 +114,25 @@ internal static class WindowsRawDecoder
             // 之后再也 QI 不到 IWICBitmapFrameDecode，帧级色彩上下文随之不可达。
             var (colorSpace, iccProfile) = ReadSourceColor(frame, decoder);
 
-            // 8 位是这家解码器的精度上限（16 位目标只是 8 位值放大），32bppBGRA 最省一次转换。
-            if (!frame.ConvertTo(WicPixelFormat.GUID_WICPixelFormat32bppBGRA, WICBitmapDitherType.WICBitmapDitherTypeNone,
+            // 8 位是这家解码器的精度上限（16 位目标只是 8 位值放大），直接请求目标通道序最省一次交换。
+            var encoding = targetEncoding;
+            var format = targetEncoding == PixelEncoding.Rgba8
+                ? WicPixelFormat.GUID_WICPixelFormat32bppRGBA
+                : WicPixelFormat.GUID_WICPixelFormat32bppBGRA;
+            if (!frame.ConvertTo(format, WICBitmapDitherType.WICBitmapDitherTypeNone,
                     null, 0, WICBitmapPaletteType.WICBitmapPaletteTypeCustom))
             {
-                Console.WriteLine($"[WindowsRawDecoder] 像素格式转换失败：{path}");
-                return null;
+                // 极少数驱动不暴露 RGBA 目标:退回 BGRA,如实报告产物编码。
+                if (targetEncoding == PixelEncoding.Rgba8 && frame.ConvertTo(WicPixelFormat.GUID_WICPixelFormat32bppBGRA,
+                        WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0, WICBitmapPaletteType.WICBitmapPaletteTypeCustom))
+                {
+                    encoding = PixelEncoding.Bgra32;
+                }
+                else
+                {
+                    Console.WriteLine($"[WindowsRawDecoder] 像素格式转换失败：{path}");
+                    return null;
+                }
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -127,8 +149,8 @@ internal static class WindowsRawDecoder
                 cancellationToken.ThrowIfCancellationRequested();
 
                 // 像素是文件里的编码值（格式转换只换布局、不做色彩管理），色域由 WIC 声明的标签说明。
-                return DecodedImage.CreatePooled(buffer, crop.Width, crop.Height, stride, PixelEncoding.Bgra32,
-                    colorSpace, crop.Width, crop.Height, orientation ?? 1, iccProfile);
+                return DecodedImage.CreatePooled(buffer, crop.Width, crop.Height, stride, encoding,
+                    colorSpace, crop.Width, crop.Height, orientation ?? fallbackOrientation, iccProfile);
             }
             catch
             {

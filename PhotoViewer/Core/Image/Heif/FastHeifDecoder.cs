@@ -47,6 +47,14 @@ public static partial class FastHeifDecoder
     /// <summary>平台注入的硬件瓦片解码器;null 表示只走 pvhevc CPU 路径。</summary>
     private static volatile IHeifHardwareTileDecoder? s_hardwareDecoder;
 
+    /// <summary>平台配置的 pvhevc 模块加载器;null 表示交给默认 DllImport 探测。</summary>
+    private static volatile Func<IntPtr>? s_libraryLoader;
+
+    /// <summary>
+    /// 平台注入的 pvhevc 模块加载器(供同进程的其它原生导入复用同一份库);未配置时为 null。
+    /// </summary>
+    public static Func<IntPtr>? LibraryLoader => s_libraryLoader;
+
     /// <summary>
     /// 配置平台硬件 HEIF 解码器(null 表示停用)。可随时调用:硬件只作加速层,未命中或失败时回退 CPU 路径。
     /// </summary>
@@ -719,6 +727,53 @@ public static partial class FastHeifDecoder
         reason = null;
         var hardware = s_hardwareDecoder;
         if (hardware is null) return null;
+
+        // 整图硬解路径:硬解瓦片在显存内完成拼接/色彩/缩放,完全不落回 YUV 平面。
+        // 未实现、未命中或失败时继续走原有瓦片路径;TryDecodeTiles 分支保持原样。
+        if (hardware is IHeifHardwareImageDecoder imageDecoder)
+        {
+            var (imageWidth, imageHeight) = TargetSize(container, maxLongEdge);
+            DecodedImage? gpuImage = null;
+            var imageStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (imageDecoder.TryDecodeImage(
+                        container,
+                        imageWidth,
+                        imageHeight,
+                        encoding,
+                        rgba8ColorSpace,
+                        cancellationToken,
+                        out gpuImage,
+                        out reason))
+                {
+                    var imageDone = System.Diagnostics.Stopwatch.GetTimestamp();
+                    HeifDecodeStats.Record(
+                        inFlight,
+                        LaneOf() == DecodeLane.Current,
+                        0,
+                        0,
+                        Ms(imageStart, imageDone),
+                        Ms(imageDone, System.Diagnostics.Stopwatch.GetTimestamp()));
+                    return gpuImage;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                gpuImage?.Release();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                gpuImage?.Release();
+                gpuImage = null;
+                reason = "硬件整图解码异常:" + exception.Message;
+            }
+
+            // 返回 false 时实现不应留下产物;防御性回收,避免失败路径泄漏租约。
+            gpuImage?.Release();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         YuvTile[] hardwareTiles = Array.Empty<YuvTile>();
         var frameInfo = default(HeifHardwareFrameInfo);
@@ -1542,7 +1597,11 @@ public static partial class FastHeifDecoder
             }
 
             s_settings = CreateSettings(options);
-            if (options.LoadLibrary is not null) InstallResolver(options.LoadLibrary);
+            if (options.LoadLibrary is not null)
+            {
+                s_libraryLoader = options.LoadLibrary;
+                InstallResolver(options.LoadLibrary);
+            }
             s_configured = 1;
         }
     }
