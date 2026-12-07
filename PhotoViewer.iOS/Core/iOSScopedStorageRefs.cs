@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.iOS.Core;
@@ -21,11 +22,13 @@ internal interface IIOSScopedStorageItem : IStorageItemRef
 /// <param name="IsDirectory">目标是目录。</param>
 /// <param name="SecurityScoped">解析时系统授予了安全作用域（引用需保留原 URL）。</param>
 /// <param name="StorageId">作用域内按文件系统实际拼写固化的身份。</param>
+/// <param name="Profile">作用域内探测的卷画像；离开作用域后路径上的卷属性可能不可读。</param>
 internal readonly record struct iOSSystemUrlTarget(
     string LocalPath,
     bool IsDirectory,
     bool SecurityScoped,
-    StorageItemId StorageId);
+    StorageItemId StorageId,
+    StorageProfile Profile);
 
 /// <summary>系统 URL → 本地存储引用：外部目标保留原 URL，沙盒目标继续走共享 Local 引用。</summary>
 internal static class iOSStorageRefs
@@ -60,8 +63,8 @@ internal static class iOSStorageRefs
         }
 
         return target.IsDirectory
-            ? new iOSScopedFolderRef(target.LocalPath, [url], scope, target.StorageId)
-            : new iOSScopedFileRef(target.LocalPath, [url], scope, target.StorageId);
+            ? new iOSScopedFolderRef(target.LocalPath, [url], scope, target.StorageId, target.Profile)
+            : new iOSScopedFileRef(target.LocalPath, [url], scope, target.StorageId, profile: target.Profile);
     }
 
     /// <summary>在一次有效作用域内探测目标并缓存实际拼写身份，随后立即归还作用域。</summary>
@@ -91,7 +94,8 @@ internal static class iOSStorageRefs
                 path,
                 isDirectory,
                 false,
-                StorageItemId.FromResolvedLocalPath(identityPath));
+                StorageItemId.FromResolvedLocalPath(identityPath),
+                AppleStorageProfileProbe.Detect(url, path));
             return true;
         }, out bool started);
 
@@ -109,6 +113,7 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
     private readonly LocalFileRef _inner;
     private readonly ISecurityScopeAccess _scope;
     private readonly iOSScopedFolderRef? _parent;
+    private readonly StorageProfile _profile;
 
     /// <summary>创建文件引用。</summary>
     /// <param name="localPath">规范化绝对路径。</param>
@@ -116,17 +121,24 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
     /// <param name="scope">系统作用域调用面；产品路径留空即用平台实现。</param>
     /// <param name="storageId">在作用域内取得的文件身份。</param>
     /// <param name="parent">目录直接返回的子文件保留已知父目录。</param>
+    /// <param name="profile">作用域内探测的卷画像；子项继承父目录画像。</param>
+    /// <param name="enumeratedProperties">目录枚举同时取得的属性快照。</param>
     internal iOSScopedFileRef(
         string localPath,
         IReadOnlyList<NSUrl> scopedUrls,
         ISecurityScopeAccess? scope = null,
         StorageItemId? storageId = null,
-        iOSScopedFolderRef? parent = null)
+        iOSScopedFolderRef? parent = null,
+        StorageProfile? profile = null,
+        StorageItemBasicProperties? enumeratedProperties = null)
     {
-        _inner = storageId is { } id ? new LocalFileRef(localPath, id) : new LocalFileRef(localPath);
+        _inner = storageId is { } id
+            ? new LocalFileRef(localPath, id, profile ?? LocalStorageProfile.Detect(localPath), enumeratedProperties)
+            : new LocalFileRef(localPath);
         SecurityScopedUrls = [.. scopedUrls];
         _scope = scope ?? PlatformSecurityScopeAccess.Instance;
         _parent = parent;
+        _profile = profile ?? _inner.Profile;
     }
 
     /// <summary>系统交回的原 URL。</summary>
@@ -141,12 +153,18 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
     /// <summary>存储身份。</summary>
     public StorageItemId StorageId => _inner.StorageId;
 
+    /// <summary>存储画像；建立引用时固定，同作用域子项继承。</summary>
+    public StorageProfile Profile => _profile;
+
     /// <summary>本地能力集。</summary>
     public StorageCapabilities Capabilities => _inner.Capabilities;
 
     /// <summary>本地绝对路径。</summary>
     /// <returns>绝对路径。</returns>
     public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+    public StorageItemBasicProperties? TryGetEnumeratedBasicProperties()
+        => _inner.TryGetEnumeratedBasicProperties();
 
     /// <summary>读取文件（调用方须在打开会话租约内调用）。</summary>
     /// <param name="cancellationToken">取消令牌。</param>
@@ -175,8 +193,8 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
             return Task.FromResult<IFolderRef?>(null);
         }
 
-        return Task.FromResult<IFolderRef?>(CanEnumerate(parent, out var storageId)
-            ? new iOSScopedFolderRef(parent, SecurityScopedUrls, _scope, storageId)
+        return Task.FromResult<IFolderRef?>(CanEnumerate(parent, out var storageId, out var profile)
+            ? new iOSScopedFolderRef(parent, SecurityScopedUrls, _scope, storageId, profile)
             : null);
     }
 
@@ -208,23 +226,27 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
     /// <summary>在系统授予的作用域内试枚举父目录：作用域不覆盖父目录时返回 false。</summary>
     /// <param name="directory">父目录绝对路径。</param>
     /// <returns>可枚举时返回 true。</returns>
-    private bool CanEnumerate(string directory, out StorageItemId storageId)
+    private bool CanEnumerate(string directory, out StorageItemId storageId, out StorageProfile profile)
     {
         storageId = default;
+        profile = StorageProfile.LocalFast;
         foreach (var url in SecurityScopedUrls)
         {
             StorageItemId resolved = default;
+            StorageProfile resolvedProfile = StorageProfile.LocalFast;
             bool accessible = iOSSecurityScope.TryProbe(_scope, url, () =>
             {
                 using var entries = Directory.EnumerateFileSystemEntries(directory).GetEnumerator();
                 entries.MoveNext();
                 resolved = StorageItemId.FromResolvedLocalPath(
                     LocalStorageIdentity.ResolvePathForIdentity(directory));
+                resolvedProfile = AppleStorageProfileProbe.Detect(url, directory);
                 return true;
             }, out _);
             if (accessible)
             {
                 storageId = resolved;
+                profile = resolvedProfile;
                 return true;
             }
         }
@@ -243,20 +265,27 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
 {
     private readonly LocalFolderRef _inner;
     private readonly ISecurityScopeAccess _scope;
+    private readonly StorageProfile _profile;
 
     /// <summary>创建目录引用。</summary>
     /// <param name="localPath">规范化绝对路径。</param>
     /// <param name="scopedUrls">系统授予的原 URL（至少一个）。</param>
     /// <param name="scope">系统作用域调用面；产品路径留空即用平台实现。</param>
+    /// <param name="storageId">在作用域内取得的目录身份。</param>
+    /// <param name="profile">作用域内探测的卷画像；子项继承父目录画像。</param>
     internal iOSScopedFolderRef(
         string localPath,
         IReadOnlyList<NSUrl> scopedUrls,
         ISecurityScopeAccess? scope = null,
-        StorageItemId? storageId = null)
+        StorageItemId? storageId = null,
+        StorageProfile? profile = null)
     {
-        _inner = storageId is { } id ? new LocalFolderRef(localPath, id) : new LocalFolderRef(localPath);
+        _inner = storageId is { } id
+            ? new LocalFolderRef(localPath, id, profile ?? LocalStorageProfile.Detect(localPath))
+            : new LocalFolderRef(localPath);
         SecurityScopedUrls = [.. scopedUrls];
         _scope = scope ?? PlatformSecurityScopeAccess.Instance;
+        _profile = profile ?? _inner.Profile;
     }
 
     /// <summary>系统交回的原 URL。</summary>
@@ -270,6 +299,9 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
 
     /// <summary>存储身份。</summary>
     public StorageItemId StorageId => _inner.StorageId;
+
+    /// <summary>存储画像；建立引用时固定，同作用域子项继承。</summary>
+    public StorageProfile Profile => _profile;
 
     /// <summary>本地能力集。</summary>
     public StorageCapabilities Capabilities => _inner.Capabilities;
@@ -323,11 +355,12 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
             return item;
         }
 
-        var storageId = StorageItemId.FromResolvedLocalPath(LocalStorageIdentity.ResolvePathForIdentity(path));
         return item switch
         {
-            LocalFolderRef => new iOSScopedFolderRef(path, SecurityScopedUrls, _scope, storageId),
-            LocalFileRef => new iOSScopedFileRef(path, SecurityScopedUrls, _scope, storageId, parent: this),
+            LocalFolderRef => new iOSScopedFolderRef(path, SecurityScopedUrls, _scope, item.StorageId, Profile),
+            LocalFileRef => new iOSScopedFileRef(path, SecurityScopedUrls, _scope, item.StorageId,
+                parent: this, profile: Profile,
+                enumeratedProperties: (item as LocalFileRef)?.TryGetEnumeratedBasicProperties()),
             _ => item,
         };
     }

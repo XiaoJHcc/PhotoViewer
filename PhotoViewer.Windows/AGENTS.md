@@ -49,6 +49,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 | [WindowsPresentationDecoder.cs](Core/WindowsPresentationDecoder.cs)、[WindowsPresentationEncodingPolicy.cs](Core/WindowsPresentationEncodingPolicy.cs)、[LibHeifDecoder.cs](Core/LibHeifDecoder.cs) | 展示解码入口、RGBA16F 策略与 libheif 回落。 |
 | [WindowsRawDecoder.cs](Core/WindowsRawDecoder.cs)、[WindowsRawSourceCache.cs](Core/WindowsRawSourceCache.cs) | WIC RAW 解码与开发源缓存。 |
 | [WindowsMemoryBudgetProvider.cs](Core/WindowsMemoryBudgetProvider.cs)、[WindowsPerformanceBudget.cs](Core/WindowsPerformanceBudget.cs) | 内存预算与性能默认值。 |
+| [WindowsStorageProfileProbe.cs](Core/WindowsStorageProfileProbe.cs) | 本地卷画像：UNC/映射网络盘、可移动盘与 USB 总线外置盘分类，启动期注入共享探测。 |
 
 ### 验收、探针与工程文件
 | 文件 | 职责 |

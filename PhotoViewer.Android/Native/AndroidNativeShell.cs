@@ -332,6 +332,8 @@ public static class AndroidNativeShell
         }
 
         _initialized = true;
+        // 本地存储引用的卷画像必须早于任何引用建立：主存储与外置 SD/USB 按卷特征归类，子项继承。
+        LocalStorageProfile.Configure(AndroidStorageProfileProbe.Detect);
         AndroidDisplayCapabilities.Detect(activity);
         var dispatcher = new AndroidUiDispatcher();
         dispatcher.InstallSynchronizationContext();

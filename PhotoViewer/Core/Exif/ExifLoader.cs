@@ -49,9 +49,14 @@ public static class ExifLoader
 
         try
         {
+            // 协议源等禁止全目录扫流的介质：命中枚举元数据就不再打开文件流，
+            // 只用协议已确认的字段回答；不把缺失的标签补成看似完整的 EXIF。
+            if (TryBuildPrefetchedSummary(file, out var metadata) is { } prefetched)
+                return BuildPrefetchedExifData(filePath, metadata, prefetched);
+
             var exifData = new ExifData { FilePath = filePath };
 
-            using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+            using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
             var directories = ImageMetadataReader.ReadMetadata(stream);
 
             // RAW 文件（如 Sony ARW）可能有多个 SubIFD，选择包含拍摄参数的那一个
@@ -115,7 +120,18 @@ public static class ExifLoader
         IFileRef file,
         RatingSidecarIndex? sidecarIndex,
         CancellationToken cancellationToken = default)
-        => RatingSourceReader.ReadAsync(file, sidecarIndex, cancellationToken);
+        => LoadRatingSourcesAsync(file, sidecarIndex, throwOnStorageFailure: false, cancellationToken);
+
+    internal static Task<(XmpRatingSnapshot Embedded, IReadOnlyList<RatingSourceState> Sources)> LoadRatingSourcesAsync(
+        IFileRef file,
+        RatingSidecarIndex? sidecarIndex,
+        bool throwOnStorageFailure,
+        CancellationToken cancellationToken)
+    {
+        if (TryBuildPrefetchedSummary(file) is { } prefetched)
+            return Task.FromResult((prefetched.Embedded, prefetched.Sources));
+        return RatingSourceReader.ReadAsync(file, sidecarIndex, throwOnStorageFailure, cancellationToken);
+    }
 
     /// <summary>
     /// 仅加载文件的星级评分（用于快速筛选，避免读取完整 EXIF）。
@@ -150,11 +166,66 @@ public static class ExifLoader
 
     internal static async Task<DateTime?> LoadCaptureDateAsync(IFileRef file, CancellationToken cancellationToken)
     {
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        if (TryBuildPrefetchedSummary(file) is { } prefetched)
+            return prefetched.CaptureDate;
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         if (!stream.CanSeek) return null;
         var directories = ImageMetadataReader.ReadMetadata(stream);
         return ReadCaptureDate(FindShootingExifSubIfd(directories));
+    }
+
+    /// <summary>
+    /// 介质禁止全目录扫流（如协议源）且引用实现枚举元数据能力时，直接以协议值补排序与评分：
+    /// 不打开文件流，也不把协议字段拼成完整 EXIF；协议未提供的字段保持未知。返回 null 表示回退到文件头读取。
+    /// </summary>
+    internal static PhotoSummaryMetadata? TryBuildPrefetchedSummary(IFileRef file)
+        => TryBuildPrefetchedSummary(file, out _);
+
+    private static PhotoSummaryMetadata? TryBuildPrefetchedSummary(
+        IFileRef file,
+        out PrefetchedPhotoMetadata? metadata)
+    {
+        metadata = null;
+        if (file.Profile.AllowFullScanMetadata) return null;
+        if (file is not IPrefetchedMetadataProvider provider) return null;
+        metadata = provider.TryGetPrefetchedMetadata();
+
+        var rating = metadata?.ProtocolRating ?? XmpRatingSnapshot.Missing(XmpRatingSource.Embedded);
+        if (rating.Source != XmpRatingSource.Embedded)
+            rating = rating with { Source = XmpRatingSource.Embedded };
+        return new PhotoSummaryMetadata(
+            metadata?.CaptureWallTime,
+            rating,
+            [new RatingSourceState(XmpRatingSource.Embedded, file, rating)]);
+    }
+
+    /// <summary>只用协议已确认的字段构造 EXIF 视图；未提供的标签保持缺失，不伪造完整元数据。</summary>
+    private static ExifData BuildPrefetchedExifData(
+        string filePath,
+        PrefetchedPhotoMetadata? metadata,
+        PhotoSummaryMetadata summary)
+    {
+        var exifData = new ExifData
+        {
+            FilePath = filePath,
+            DateTimeOriginal = metadata?.CaptureWallTime,
+            SubSecTimeOriginal = metadata?.CaptureSubSec,
+            CameraMake = metadata?.CameraMake,
+            CameraModel = metadata?.CameraModel,
+            EmbeddedRating = summary.Embedded,
+            RatingState = summary.Embedded.State,
+            Rating = summary.Embedded.ValueOrNull,
+            RatingSources = summary.Sources.ToList(),
+        };
+
+        if (metadata?.PixelSize is { } size)
+        {
+            exifData.ImageWidth = size.Width;
+            exifData.ImageHeight = size.Height;
+        }
+
+        return exifData;
     }
 
     /// <summary>
@@ -170,11 +241,15 @@ public static class ExifLoader
         bool throwOnStorageFailure,
         CancellationToken cancellationToken)
     {
+        // 协议源等禁止全目录扫流的介质：枚举元数据已足够排序与评分，绝不为它们开流。
+        if (TryBuildPrefetchedSummary(file) is { } prefetched)
+            return prefetched;
+
         DateTime? captureDate = null;
         XmpRatingSnapshot embedded;
         try
         {
-            await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+            await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var directories = ImageMetadataReader.ReadMetadata(stream);
 
@@ -252,7 +327,7 @@ public static class ExifLoader
     {
         try
         {
-            await using var stream = await file.OpenReadAsync();
+            await using var stream = await file.OpenMetadataReadAsync();
             var directories = ImageMetadataReader.ReadMetadata(stream);
 
             var exifSubIfd = FindShootingExifSubIfd(directories);

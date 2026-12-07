@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
 
 namespace PhotoViewer.Core.Storage;
@@ -6,16 +7,30 @@ public sealed class LocalFileRef : IFileRef
 {
     private readonly string _localPath;
     private readonly StorageItemId _storageId;
+    private readonly StorageProfile _profile;
+    private readonly StorageItemBasicProperties? _enumeratedProperties;
 
     public LocalFileRef(string localPath)
-        : this(localPath, StorageItemId.FromLocalPath(localPath))
+        : this(localPath, StorageItemId.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)), null)
     {
     }
 
-    internal LocalFileRef(string localPath, StorageItemId storageId)
+    internal LocalFileRef(
+        string localPath,
+        StorageItemId storageId,
+        StorageProfile profile,
+        StorageItemBasicProperties? enumeratedProperties)
     {
         _localPath = System.IO.Path.GetFullPath(localPath);
         _storageId = storageId;
+        _profile = profile;
+        _enumeratedProperties = enumeratedProperties;
+    }
+
+    /// <summary>平台在安全作用域内已解析身份时使用，画像按路径探测一次。</summary>
+    internal LocalFileRef(string localPath, StorageItemId storageId)
+        : this(localPath, storageId, LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)), null)
+    {
     }
 
     public string Name => System.IO.Path.GetFileName(_localPath);
@@ -26,7 +41,11 @@ public sealed class LocalFileRef : IFileRef
 
     public StorageCapabilities Capabilities => StorageCapabilities.Local;
 
+    public StorageProfile Profile => _profile;
+
     public string? TryGetLocalPath() => _localPath;
+
+    public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => _enumeratedProperties;
 
     public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
     {
@@ -59,7 +78,9 @@ public sealed class LocalFileRef : IFileRef
     {
         cancellationToken.ThrowIfCancellationRequested();
         var parent = System.IO.Path.GetDirectoryName(_localPath);
-        return Task.FromResult<IFolderRef?>(parent == null ? null : new LocalFolderRef(parent));
+        return Task.FromResult<IFolderRef?>(parent == null
+            ? null
+            : new LocalFolderRef(parent, StorageItemId.FromLocalPath(parent), _profile));
     }
 
     public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
@@ -173,10 +194,8 @@ public sealed class LocalFileRef : IFileRef
         if (expected is not { } revision) return;
         var info = new FileInfo(_localPath);
         if (!info.Exists) throw new StorageException(StorageError.ObjectGone, $"{Name} 已不存在");
-        if (revision.Size is { } size && info.Length != size)
-            throw StorageException.ChangedExternally(Name);
-        if (revision.LastModified is { } modified &&
-            new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero) != modified)
+        var actual = new StorageRevision(info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero));
+        if (!revision.Matches(actual, _profile.RevisionTimeTolerance))
             throw StorageException.ChangedExternally(Name);
     }
 }
@@ -184,17 +203,44 @@ public sealed class LocalFileRef : IFileRef
 public sealed class LocalFolderRef : IFolderRef
 {
     private readonly string _localPath;
+    private readonly string _childIdentityDirectory;
     private readonly StorageItemId _storageId;
+    private readonly StorageProfile _profile;
 
     public LocalFolderRef(string localPath)
-        : this(localPath, StorageItemId.FromLocalPath(localPath))
+        : this(localPath, StorageItemId.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)))
     {
     }
 
+    /// <summary>平台在安全作用域内已解析身份时使用，子项身份由该身份前缀拼接。</summary>
     internal LocalFolderRef(string localPath, StorageItemId storageId)
+        : this(
+            localPath,
+            storageId,
+            LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)),
+            ResolveChildIdentityDirectory(localPath, storageId))
+    {
+    }
+
+    internal LocalFolderRef(string localPath, StorageItemId storageId, StorageProfile profile)
+        : this(
+            localPath,
+            storageId,
+            profile,
+            ResolveChildIdentityDirectory(localPath, storageId))
+    {
+    }
+
+    internal LocalFolderRef(
+        string localPath,
+        StorageItemId storageId,
+        StorageProfile profile,
+        string childIdentityDirectory)
     {
         _localPath = System.IO.Path.GetFullPath(localPath);
+        _childIdentityDirectory = childIdentityDirectory;
         _storageId = storageId;
+        _profile = profile;
     }
 
     public string Name => new DirectoryInfo(_localPath).Name;
@@ -205,19 +251,48 @@ public sealed class LocalFolderRef : IFolderRef
 
     public StorageCapabilities Capabilities => StorageCapabilities.Local;
 
+    public StorageProfile Profile => _profile;
+
     public string? TryGetLocalPath() => _localPath;
 
     public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await Task.Yield();
-        foreach (var entry in Directory.EnumerateFileSystemEntries(_localPath))
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = false,
+            IgnoreInaccessible = false,
+            AttributesToSkip = 0,
+            ReturnSpecialDirectories = false,
+        };
+        var entries = new FileSystemEnumerable<EnumeratedEntry>(
+            _localPath,
+            static (ref FileSystemEntry entry) => new EnumeratedEntry(
+                entry.FileName.ToString(),
+                entry.IsDirectory,
+                entry.Attributes,
+                entry.Length,
+                entry.LastWriteTimeUtc),
+            options);
+
+        foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            IStorageItemRef item = Directory.Exists(entry)
-                ? new LocalFolderRef(entry)
-                : new LocalFileRef(entry);
-            yield return item;
+            var fullPath = System.IO.Path.Combine(_localPath, entry.Name);
+            var storageId = StorageItemId.FromLocalChildPath(_childIdentityDirectory, entry.Name);
+            if (entry.IsDirectory || IsDirectoryLink(entry, fullPath))
+            {
+                // 普通目录直接拼父规范前缀；符号链接目录沿用旧规则，子项身份按链接目标解析。
+                var childIdentityDirectory = (entry.Attributes & FileAttributes.ReparsePoint) != 0
+                    ? LocalStorageIdentity.ResolveDirectoryForIdentity(fullPath)
+                    : System.IO.Path.Combine(_childIdentityDirectory, entry.Name);
+                yield return new LocalFolderRef(fullPath, storageId, _profile, childIdentityDirectory);
+                continue;
+            }
+
+            var snapshot = new StorageItemBasicProperties((ulong)entry.Length, entry.LastWriteTimeUtc);
+            yield return new LocalFileRef(fullPath, storageId, _profile, snapshot);
         }
     }
 
@@ -239,7 +314,7 @@ public sealed class LocalFolderRef : IFolderRef
             {
                 var attributes = File.GetAttributes(path);
                 return Task.FromResult<IFileRef?>((attributes & FileAttributes.Directory) == 0
-                    ? new LocalFileRef(path) : null);
+                    ? new LocalFileRef(path, StorageItemId.FromLocalPath(path), _profile, null) : null);
             }
             catch (FileNotFoundException)
             {
@@ -262,7 +337,7 @@ public sealed class LocalFolderRef : IFolderRef
         try
         {
             using (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read)) { }
-            return Task.FromResult<IFileRef>(new LocalFileRef(path));
+            return Task.FromResult<IFileRef>(new LocalFileRef(path, StorageItemId.FromLocalPath(path), _profile, null));
         }
         catch (Exception exception)
         {
@@ -271,6 +346,31 @@ public sealed class LocalFolderRef : IFolderRef
     }
 
     internal string LocalPath => _localPath;
+
+    /// <summary>符号链接指向目录时保持旧行为按目录项返回；只对带重解析标记的项额外探测。</summary>
+    private static bool IsDirectoryLink(EnumeratedEntry entry, string fullPath)
+        => (entry.Attributes & FileAttributes.ReparsePoint) != 0 && Directory.Exists(fullPath);
+
+    /// <summary>平台已解析的目录身份可直接作为子项前缀；否则按路径做一次目录规范化。</summary>
+    private static string ResolveChildIdentityDirectory(string localPath, StorageItemId storageId)
+    {
+        const string prefix = "file:";
+        if (storageId.Value.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var identityPath = storageId.Value[prefix.Length..];
+            if (System.IO.Path.IsPathFullyQualified(identityPath))
+                return LocalStorageIdentity.ResolveDirectoryForIdentity(identityPath);
+        }
+
+        return LocalStorageIdentity.ResolveDirectoryForIdentity(System.IO.Path.GetFullPath(localPath));
+    }
+
+    private readonly record struct EnumeratedEntry(
+        string Name,
+        bool IsDirectory,
+        FileAttributes Attributes,
+        long Length,
+        DateTimeOffset LastWriteTimeUtc);
 
     private string GetChildPath(string name)
     {

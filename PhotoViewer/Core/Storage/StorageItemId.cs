@@ -20,6 +20,10 @@ public readonly record struct StorageItemId
     internal static StorageItemId FromResolvedLocalPath(string path)
         => new(LocalStorageIdentity.CreateValueFromResolvedFullPath(Path.GetFullPath(path)));
 
+    /// <summary>目录枚举时由父目录规范前缀与磁盘名拼出子项身份，避免逐项路径探测。</summary>
+    internal static StorageItemId FromLocalChildPath(string canonicalDirectory, string name)
+        => new(LocalStorageIdentity.CreateValueFromChildPath(canonicalDirectory, name));
+
     public static StorageItemId FromUri(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);

@@ -28,7 +28,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(file);
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         var layout = await ScanAsync(stream, cancellationToken).ConfigureAwait(false);
         return layout.Xmp is { } xmp
             ? new XmpContainerPacket(xmp.Offset + 8 + xmp.Prefix.Length, xmp.Text.Length, xmp.Text)

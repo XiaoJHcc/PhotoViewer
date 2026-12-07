@@ -132,7 +132,7 @@ public static class XmpRatingReader
         IFileRef file,
         CancellationToken cancellationToken = default)
     {
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         var directories = ImageMetadataReader.ReadMetadata(stream);
         return ReadDirectories(directories.OfType<XmpDirectory>());
     }
@@ -146,7 +146,7 @@ public static class XmpRatingReader
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(file);
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         var directories = ImageMetadataReader
             .ReadMetadata(stream)
             .OfType<XmpDirectory>()
@@ -204,7 +204,7 @@ public static class XmpRatingReader
         if (parent == null) return null;
         var sidecar = await parent.FindFileAsync(SidecarName(file.Name), cancellationToken).ConfigureAwait(false);
         if (sidecar == null) return null;
-        await using var stream = await sidecar.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await sidecar.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         using var packet = new MemoryStream();
         await stream.CopyToAsync(packet, cancellationToken).ConfigureAwait(false);
         return ReadPacket(packet.ToArray(), XmpRatingSource.Sidecar);

@@ -48,9 +48,13 @@ internal static class Program
             PrefetchLifecycleChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StressFlipDriverChecks.Run(checks);
             StorageItemIdChecks.Run(checks, root);
+            StorageProfileChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            StorageSchedulingChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StorageIdentityRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             LocalFileRefChecks.Run(checks, root);
             LocalFolderChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            BufferedHeaderStreamChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            MaterializedFileCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RandomAccessChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             AtomicWriteChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             DeleteChecks.RunAsync(checks, root).GetAwaiter().GetResult();

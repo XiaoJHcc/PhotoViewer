@@ -377,6 +377,8 @@ public sealed class AndroidFileRef : IFileRef
     /// </summary>
     private readonly StorageItemBasicProperties? _enumeratedSnapshot;
 
+    private readonly StorageProfile _profile;
+
     /// <summary>从 SAF 文档构造引用。</summary>
     /// <param name="resolver">内容解析器。</param>
     /// <param name="documentUri">文档 Uri。</param>
@@ -385,11 +387,13 @@ public sealed class AndroidFileRef : IFileRef
     /// <param name="size">字节数。</param>
     /// <param name="modified">修改时间。</param>
     /// <param name="flags"><c>DocumentsContract.Document</c> flags（缺失时保持未知）。</param>
+    /// <param name="profile">打开时固定的存储画像；父目录枚举子项时继承，缺省按 Provider 归类。</param>
     public AndroidFileRef(ContentResolver resolver, AndroidUri documentUri, AndroidUri? treeUri = null,
-        string? displayName = null, ulong? size = null, DateTimeOffset? modified = null, int? flags = null)
+        string? displayName = null, ulong? size = null, DateTimeOffset? modified = null, int? flags = null,
+        StorageProfile? profile = null)
         : this(resolver, documentUri, treeUri,
             new AndroidDocumentMetadata(displayName, null, size, modified, flags),
-            size.HasValue && modified.HasValue)
+            size.HasValue && modified.HasValue, profile: profile)
     {
     }
 
@@ -399,7 +403,8 @@ public sealed class AndroidFileRef : IFileRef
     /// 完整 size+mtime 可留作 <see cref="TryGetEnumeratedBasicProperties"/> 的只读快照。
     /// </summary>
     internal AndroidFileRef(ContentResolver resolver, AndroidUri documentUri, AndroidUri? treeUri,
-        AndroidDocumentMetadata metadata, bool propertiesLoaded, bool fromEnumeration = false)
+        AndroidDocumentMetadata metadata, bool propertiesLoaded, bool fromEnumeration = false,
+        StorageProfile? profile = null)
     {
         _resolver = resolver;
         _uri = documentUri;
@@ -412,11 +417,13 @@ public sealed class AndroidFileRef : IFileRef
         Path = new Uri(documentUri.ToString()!);
         _documentId = AndroidStorageSupport.GetDocumentId(documentUri);
         _storageId = AndroidStorageSupport.CreateStorageId(Path, documentUri, _documentId, null);
+        _profile = profile ?? AndroidStorageProfileProbe.DetectDocument(documentUri, treeUri, _documentId);
     }
 
     /// <summary>从本地文件构造引用（验收夹具 / file:// 外部打开）。</summary>
     /// <param name="path">本地绝对路径。</param>
-    public AndroidFileRef(string path)
+    /// <param name="profile">已知存储画像；缺省按共享本地卷探测。</param>
+    public AndroidFileRef(string path, StorageProfile? profile = null)
     {
         string full = System.IO.Path.GetFullPath(path);
         _localPath = full;
@@ -425,6 +432,7 @@ public sealed class AndroidFileRef : IFileRef
         Path = new Uri(full);
         _metadata = new AndroidDocumentMetadata(System.IO.Path.GetFileName(full), null, null, null, null);
         _storageId = StorageItemId.FromLocalPath(full);
+        _profile = profile ?? LocalStorageProfile.Detect(full);
     }
 
     /// <summary>
@@ -444,6 +452,9 @@ public sealed class AndroidFileRef : IFileRef
 
     /// <summary>稳定身份；SAF 文档按 authority + documentId，本地文件按完整路径。</summary>
     public StorageItemId StorageId => _storageId;
+
+    /// <summary>存储画像；引用建立时固定，父目录枚举的子项继承。</summary>
+    public StorageProfile Profile => _profile;
 
     /// <summary>
     /// 能力三态：本地按文件系统，SAF 按 Provider 的 Document flags；AtomicReplace 恒为不支持
@@ -589,7 +600,7 @@ public sealed class AndroidFileRef : IFileRef
         {
             string? parent = System.IO.Path.GetDirectoryName(local);
             return Task.FromResult<IFolderRef?>(
-                parent == null ? null : new AndroidFolderRef(parent));
+                parent == null ? null : new AndroidFolderRef(parent, _profile));
         }
         return Task.FromResult(GetDocumentParent());
     }
@@ -837,7 +848,7 @@ public sealed class AndroidFileRef : IFileRef
         }
         return uri == null
             ? null
-            : new AndroidFolderRef(_resolver, _treeUri, uri, documentId, null, default, false);
+            : new AndroidFolderRef(_resolver, _treeUri, uri, documentId, null, default, false, _profile);
     }
 }
 
@@ -859,6 +870,8 @@ public sealed class AndroidFolderRef : IFolderRef
     private int _propertiesLoaded;
     private int _backgroundRefreshStarted;
 
+    private readonly StorageProfile _profile;
+
     /// <summary>从 SAF 树构造目录引用（选择器返回的根树）。</summary>
     /// <param name="resolver">内容解析器。</param>
     /// <param name="treeUri">树 Uri。</param>
@@ -874,11 +887,13 @@ public sealed class AndroidFolderRef : IFolderRef
         _metadata = new AndroidDocumentMetadata(name, null, null, null, null);
         Path = new Uri(treeUri.ToString()!);
         _storageId = AndroidStorageSupport.CreateStorageId(Path, treeUri, _documentId, null);
+        _profile = AndroidStorageProfileProbe.DetectDocument(treeUri, _treeUri, _documentId);
     }
 
     /// <summary>从枚举结果构造子目录引用：保留根树 Uri 与自身文档 ID。</summary>
     internal AndroidFolderRef(ContentResolver resolver, AndroidUri? treeUri, AndroidUri documentUri,
-        string? documentId, string? displayName, AndroidDocumentMetadata metadata, bool propertiesLoaded)
+        string? documentId, string? displayName, AndroidDocumentMetadata metadata, bool propertiesLoaded,
+        StorageProfile? profile = null)
     {
         _resolver = resolver;
         _uri = documentUri;
@@ -888,11 +903,13 @@ public sealed class AndroidFolderRef : IFolderRef
         _propertiesLoaded = propertiesLoaded ? 1 : 0;
         Path = new Uri(documentUri.ToString()!);
         _storageId = AndroidStorageSupport.CreateStorageId(Path, documentUri, documentId, null);
+        _profile = profile ?? AndroidStorageProfileProbe.DetectDocument(documentUri, treeUri, documentId);
     }
 
     /// <summary>从本地目录构造引用。</summary>
     /// <param name="path">本地绝对路径。</param>
-    public AndroidFolderRef(string path)
+    /// <param name="profile">已知存储画像；缺省按共享本地卷探测。</param>
+    public AndroidFolderRef(string path, StorageProfile? profile = null)
     {
         _localPath = System.IO.Path.GetFullPath(path);
         _resolver = Application.Context.ContentResolver!;
@@ -900,6 +917,7 @@ public sealed class AndroidFolderRef : IFolderRef
         _metadata = new AndroidDocumentMetadata(System.IO.Path.GetFileName(_localPath), null, null, null, null);
         Path = new Uri(_localPath);
         _storageId = StorageItemId.FromLocalPath(_localPath);
+        _profile = profile ?? LocalStorageProfile.Detect(_localPath);
     }
 
     /// <summary>
@@ -920,6 +938,9 @@ public sealed class AndroidFolderRef : IFolderRef
 
     /// <summary>稳定身份；SAF 目录按 authority + 目录文档 ID。</summary>
     public StorageItemId StorageId => _storageId;
+
+    /// <summary>存储画像；引用建立时固定，目录枚举的子项继承。</summary>
+    public StorageProfile Profile => _profile;
 
     /// <summary>
     /// 能力三态：本地按文件系统，SAF 按 Document flags；AtomicReplace 恒为不支持。
@@ -1004,8 +1025,8 @@ public sealed class AndroidFolderRef : IFolderRef
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return Directory.Exists(entry)
-                    ? new AndroidFolderRef(entry)
-                    : new AndroidFileRef(entry);
+                    ? new AndroidFolderRef(entry, _profile)
+                    : new AndroidFileRef(entry, _profile);
                 if (++localCount % 64 == 0) await Task.Yield();
             }
             yield break;
@@ -1043,10 +1064,10 @@ public sealed class AndroidFolderRef : IFolderRef
                             StringComparison.Ordinal))
                         yield return new AndroidFolderRef(
                             _resolver, _treeUri, documentUri, child.DocumentId, child.Metadata.DisplayName,
-                            child.Metadata, true);
+                            child.Metadata, true, _profile);
                     else
                         yield return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
-                            fromEnumeration: true);
+                            fromEnumeration: true, profile: _profile);
                 }
 
                 if (count % 64 == 0) await Task.Yield();
@@ -1084,7 +1105,7 @@ public sealed class AndroidFolderRef : IFolderRef
             foreach (string entry in Directory.EnumerateFiles(_localPath, name))
             {
                 if (string.Equals(System.IO.Path.GetFileName(entry), name, StringComparison.Ordinal))
-                    return new AndroidFileRef(entry);
+                    return new AndroidFileRef(entry, _profile);
             }
             return null;
         }
@@ -1117,7 +1138,7 @@ public sealed class AndroidFolderRef : IFolderRef
                             && string.Equals(actualName, name, StringComparison.Ordinal))
                         {
                             return new AndroidFileRef(_resolver, directUri, _treeUri, metadata, true,
-                                fromEnumeration: true);
+                                fromEnumeration: true, profile: _profile);
                         }
                         EnsureDocumentReachable();
                         return null;
@@ -1145,7 +1166,7 @@ public sealed class AndroidFolderRef : IFolderRef
                         StringComparison.Ordinal)) continue;
                 if (BuildDocumentUri(child.DocumentId) is { } documentUri)
                     return new AndroidFileRef(_resolver, documentUri, _treeUri, child.Metadata, true,
-                        fromEnumeration: true);
+                        fromEnumeration: true, profile: _profile);
             }
 
             // 未命中只有在目录仍可访问时才等于「没有这个文件」：
@@ -1179,7 +1200,7 @@ public sealed class AndroidFolderRef : IFolderRef
     {
         AndroidStorageSupport.ValidateChildName(name);
         cancellationToken.ThrowIfCancellationRequested();
-        if (_localPath is { } local) return Task.FromResult(CreateLocalFile(local, name));
+        if (_localPath is { } local) return Task.FromResult(CreateLocalFile(local, name, _profile));
 
         return Task.Run<IFileRef>(() => CreateDocument(name, cancellationToken), cancellationToken);
     }
@@ -1205,16 +1226,16 @@ public sealed class AndroidFolderRef : IFolderRef
         if (created == null)
             throw new StorageException(StorageError.IoError, $"无法新建 {name}");
         cancellationToken.ThrowIfCancellationRequested();
-        return new AndroidFileRef(_resolver, created, _treeUri, name, 0UL, null);
+        return new AndroidFileRef(_resolver, created, _treeUri, name, 0UL, null, profile: _profile);
     }
 
-    private static IFileRef CreateLocalFile(string folder, string name)
+    private static IFileRef CreateLocalFile(string folder, string name, StorageProfile profile)
     {
         string path = System.IO.Path.Combine(folder, name);
         try
         {
             using (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read)) { }
-            return new AndroidFileRef(path);
+            return new AndroidFileRef(path, profile);
         }
         catch (Exception exception)
         {

@@ -45,6 +45,38 @@ internal static class LocalStorageIdentity
     internal static string CreateValueFromResolvedFullPath(string fullPath) => FilePrefix + fullPath;
 
     /// <summary>
+    /// 目录枚举用的身份前缀：macOS 取目录自身完全解析后的实际拼写（一次），
+    /// 之后子项直接拼接，不再逐项 <c>realpath(3)</c>。其余平台返回绝对路径。
+    /// </summary>
+    internal static string ResolveDirectoryForIdentity(string fullPath)
+    {
+        if (!OperatingSystem.IsMacOS() || !s_pathProbeAvailable) return fullPath;
+
+        try
+        {
+            return TryRealPath(fullPath, out var canonical) ? canonical : fullPath;
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
+        {
+            s_pathProbeAvailable = false;
+            return fullPath;
+        }
+        catch (Exception)
+        {
+            return fullPath;
+        }
+    }
+
+    /// <summary>由父目录规范身份前缀与枚举到的磁盘名拼出子项身份。</summary>
+    internal static string CreateValueFromChildPath(string canonicalDirectory, string name)
+    {
+        var combined = Path.Combine(canonicalDirectory, name);
+        return OperatingSystem.IsWindows()
+            ? FilePrefix + combined.ToUpperInvariant()
+            : FilePrefix + combined;
+    }
+
+    /// <summary>
     /// 取文件系统实际拼写的绝对路径；无法判定时退回给定路径，绝不让身份查询失败影响调用方。
     /// iOS 调用方必须在目标所需的安全作用域内调用，并缓存结果作为身份。
     /// </summary>

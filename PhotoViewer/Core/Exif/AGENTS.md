@@ -10,7 +10,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`。 |
+| [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`；元数据开流经 `OpenMetadataReadAsync`，禁止扫流的介质命中枚举元数据时零开流。 |
 | [SessionMetadataCache.cs](SessionMetadataCache.cs) | 会话级拍摄时间与评分缓存。 |
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |
 | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / `RatingSidecarIndex`。 |
@@ -26,7 +26,8 @@
 | [XmpRatingStoreFactory.cs](XmpRatingStoreFactory.cs) | 按格式选择内嵌存储：JPEG / HEIF / WebP / TIFF / RAW。 |
 | [ContainerRatingStore.cs](ContainerRatingStore.cs) | canonical 包来源存储：读写预检、revision 复核与失败回执；见 [RATING-01–06][rating] / [§5.3][arch]。 |
 | [XmpFileContainerAdapter.cs](XmpFileContainerAdapter.cs) | 独立 `.xmp` 来源：整文件即包（偏移 0），不存在或为空返回 null。 |
-| [XmpContainerIO.cs](XmpContainerIO.cs) | 按范围精确读与定长原位写原语，写后复核 revision，外部修改报 `ChangedExternally`。 |
+| [XmpContainerIO.cs](XmpContainerIO.cs) | 按范围精确读与定长原位写原语，写后复核版本串，外部修改报 `ChangedExternally`。 |
+| [StorageRevisionTolerance.cs](StorageRevisionTolerance.cs) | 评分写入的 revision 复核：大小/版本精确，修改时间按介质容差比较。 |
 | [JpegXmpContainerAdapter.cs](JpegXmpContainerAdapter.cs) | JPEG APP1 canonical XMP 定位；marker 链与段长校验，多包拒绝。 |
 | [HeifXmpContainerAdapter.cs](HeifXmpContainerAdapter.cs) | HEIF 家族 `meta/iinf` + `iloc` 定位 XMP extent；共享、多 extent 与项引用拒绝。 |
 | [TiffXmpContainerAdapter.cs](TiffXmpContainerAdapter.cs) | TIFF 家族按 IFD0 tag 700 结构定位；有界遍历目录、外置数据与缩略图范围。 |
@@ -44,6 +45,7 @@
 - 禁止用正则、字符串搜索或全文扫描定位 XMP 与 `xap:Rating`；结构不唯一按 `Unsupported` 处理。
 - 内嵌 XMP 与已存在的 `<stem>.xmp` 是独立来源；不存在的 sidecar 不创建，存在时参与读写。
 - 评分写回只经 `RatingService`；事务、补偿与结果状态以 RATING-01–06 为准。
+- 预检与写入前的 revision 复核保持大小/版本精确，修改时间按 `StorageProfile.RevisionTimeTolerance` 比较；安全模式仍以原始 XMP 包逐字节校验为准。
 - EXIF / Sony 覆盖表只改非生成 companion，字段名称按 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称) 执行。
 - PNG 内嵌只读；`XmpRatingStoreFactory` 对 PNG 写入返回 `Unsupported`。
 

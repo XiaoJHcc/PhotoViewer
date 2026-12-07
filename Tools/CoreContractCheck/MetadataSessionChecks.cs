@@ -143,7 +143,7 @@ internal static class MetadataSessionChecks
 
             c.Equal("非当前文件复用枚举快照，不再查询基本属性", 0,
                 providerFiles.Skip(1).Sum(file => file.BasicPropertiesCalls));
-            c.True("阶段 3 打开并发峰值不超过 ProviderBackgroundParallelism=2",
+            c.True("阶段 3 打开并发峰值不超过 RemovableUsb.MetadataParallelism=2",
                 openTracker.Max <= 2, $"峰值 {openTracker.Max}");
             c.Equal("阶段 3 完成后没有残留的开流计数", 0, openTracker.Current);
             c.True("每个 Provider 文件只被阶段 3 打开一次",
@@ -643,6 +643,8 @@ internal static class MetadataSessionChecks
         public int OpenCount => Volatile.Read(ref _openCount);
         public int BasicPropertiesCalls => Volatile.Read(ref _basicPropertiesCalls);
 
+        public StorageProfile Profile => StorageProfile.RemovableUsb;
+
         public string? TryGetLocalPath() => null;
 
         public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => _enumerated;
@@ -686,6 +688,7 @@ internal static class MetadataSessionChecks
 
         public string Name { get; }
         public Uri Path { get; }
+        public StorageProfile Profile => StorageProfile.RemovableUsb;
         public string? TryGetLocalPath() => null;
 
         public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(

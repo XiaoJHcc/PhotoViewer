@@ -177,7 +177,7 @@ public static class RatingSourceReader
                         XmpRatingSource.Sidecar, "sidecar 超过解析上限"));
             }
 
-            await using var stream = await sidecar.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+            await using var stream = await sidecar.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
             using var buffer = new MemoryStream(properties.Size is { } length ? (int)length : 0);
             await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
             var snapshot = XmpRatingReader.ReadPacket(buffer.ToArray(), XmpRatingSource.Sidecar);

@@ -22,7 +22,7 @@ public sealed class XmpFileContainerAdapter : IXmpContainerAdapter
                 StorageError.Unsupported,
                 $"{file.Name} 的 XMP 包超过 {MaxPacketBytes / (1024 * 1024)}MB 上限");
 
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         using var buffer = new MemoryStream((int)properties.Size.Value);
         await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
         var data = buffer.ToArray();

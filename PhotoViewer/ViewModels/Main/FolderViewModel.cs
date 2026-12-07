@@ -52,7 +52,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
     {
         public IFolderRef Folder { get; } = folder;
         public CancellationToken Token { get; } = token;
+        public StorageProfile Profile { get; } = folder.Profile;
         public int ProbeInFlight;
+        public int ConsecutiveFailures;
     }
     private volatile bool _isFolderUnavailable;
     private bool _reopeningFolder;
@@ -61,6 +63,23 @@ public class FolderViewModel : ReactiveObject, IDisposable
     public bool IsFolderUnavailable => _isFolderUnavailable;
     public event Action? FolderAvailabilityChanged;
     internal CancellationToken FolderAccessToken { get; private set; }
+
+    /// <summary>
+    /// 目录探活周期：协议源没有固定周期（会话事件驱动）时不建定时器；
+    /// 非法或非正间隔同样视为关闭。
+    /// </summary>
+    internal static TimeSpan? ResolveHealthCheckInterval(StorageProfile profile)
+    {
+        var interval = profile.HealthCheckInterval;
+        return interval > TimeSpan.Zero && interval != Timeout.InfiniteTimeSpan ? interval : null;
+    }
+
+    /// <summary>
+    /// 连续可用性失败到第几次才判不可用：网络卷容忍一次 Wi-Fi 抖动，
+    /// 本地/USB 仍按首次失败立即上报。
+    /// </summary>
+    internal static int ResolveHealthFailureThreshold(StorageProfile profile)
+        => profile.Tier == StorageAccessTier.NetworkFile ? 2 : 1;
 
     public async Task ReopenFolderAsync()
     {
@@ -75,6 +94,16 @@ public class FolderViewModel : ReactiveObject, IDisposable
         var monitor = _accessMonitor;
         if (_disposed || monitor == null || IsFolderUnavailable) return;
         await CheckFolderAccessAsync(monitor).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 可见胶片窗变化：把尚未开跑的阶段 3 元数据读取重排为当前图 → 窗内 → 其余。
+    /// 已提交会话不存在或目录已不可用时忽略。
+    /// </summary>
+    internal void PrioritizeBackgroundMetadata(ImageFile? current, IReadOnlyList<ImageFile> visibleWindow)
+    {
+        if (_disposed || IsFolderUnavailable) return;
+        _committedSession?.PrioritizeBackgroundMetadata(current, visibleWindow);
     }
 
     private void SetFolderMonitor(FolderLoadSession session, IFolderRef? folder)
@@ -98,9 +127,11 @@ public class FolderViewModel : ReactiveObject, IDisposable
     private async Task MonitorFolderAsync(FolderAccessMonitor monitor)
     {
         var token = monitor.Token;
+        // 协议源不建固定周期探活：其可用性由会话事件驱动；3s 轮询只会和整图拉取抢通道。
+        if (ResolveHealthCheckInterval(monitor.Profile) is not { } interval) return;
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+            using var timer = new PeriodicTimer(interval);
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
             {
                 if (!BitmapPrefetcher.IsApplicationActive) continue;
@@ -119,10 +150,15 @@ public class FolderViewModel : ReactiveObject, IDisposable
         try
         {
             await Task.Run(() => monitor.Folder.CheckAccessAsync(token), token).ConfigureAwait(false);
+            // 成功一次即复位退避：网络抖动后的下一次探活从零重新计数。
+            Interlocked.Exchange(ref monitor.ConsecutiveFailures, 0);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (StorageException.IsAvailabilityFailure(error))
         {
+            int failures = Interlocked.Increment(ref monitor.ConsecutiveFailures);
+            if (failures < ResolveHealthFailureThreshold(monitor.Profile)) return;
+
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed || token.IsCancellationRequested || !ReferenceEquals(_accessMonitor, monitor)) return;
@@ -778,7 +814,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
             _ = session.LoadBackgroundMetadataAsync(
                 backgroundFiles,
                 _metadataCache,
-                CreateMetadataLoadedCallback(session, backgroundFiles));
+                CreateMetadataLoadedCallback(session, backgroundFiles),
+                Main.CurrentFile,
+                Main.FileVM.ThumbnailList.VisibleWindowAround(Main.CurrentFile));
 
             Console.WriteLine($"[Folder] Phase2 (UI updated): {stopwatch.ElapsedMilliseconds}ms");
         });

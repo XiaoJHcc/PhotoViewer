@@ -108,6 +108,8 @@ internal static class WindowsNativeApplication
     /// <param name="args">命令行参数(非 -- 开头者按外部打开路径处理)</param>
     public static void Run(string[] args)
     {
+        // 本地存储引用的卷画像必须早于任何引用建立：UNC/映射盘与可移动盘按卷属性归类，子项继承。
+        LocalStorageProfile.Configure(WindowsStorageProfileProbe.Detect);
         var smoke = args.Contains("--pv-native-smoke");
         var settingsCheck = args.Contains("--pv-native-settings");
         var settingsHold = args.Contains("--pv-native-settings-hold");

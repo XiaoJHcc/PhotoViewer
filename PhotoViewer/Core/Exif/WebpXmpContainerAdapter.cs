@@ -19,7 +19,7 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(file);
-        await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         var layout = await ScanAsync(stream, cancellationToken).ConfigureAwait(false);
         if (layout.XmpOffset is not { } offset || layout.XmpPayload is not { } payload) return null;
         return new XmpContainerPacket(offset, payload.Length, payload);

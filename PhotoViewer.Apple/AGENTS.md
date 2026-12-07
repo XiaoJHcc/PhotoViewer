@@ -22,6 +22,7 @@
 | [AppleSettingsStore.cs](AppleSettingsStore.cs) | 设置文档存单个 `NSUserDefaults` 键；损坏/旧版备份最多 3 份，解析归共享仓库。 |
 | [AppleViewStateStore.cs](AppleViewStateStore.cs) | `IViewStateStore` 的 Apple 实现：每个视图状态一个独立偏好键，缺失返回 null。 |
 | [AppleMemoryFootprint.cs](AppleMemoryFootprint.cs) | 进程 `phys_footprint` 与整机可用内存的 P/Invoke 读取；ABI 依据见硬约束。 |
+| [AppleStorageProfileProbe.cs](AppleStorageProfileProbe.cs) | 本地卷画像：`statfs` 文件系统类型 + `NSUrl` 卷属性归入本机高速/可移除/网络档；Mac 与 iOS 启动期注入共享探测。 |
 
 ## 验收与探针
 

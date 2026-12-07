@@ -53,6 +53,7 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 | [PresentationDecoder](Core/AndroidPresentationDecoder.cs) · [RawDecoder](Core/AndroidRawDecoder.cs) · [BitmapPixels](Core/AndroidBitmapPixels.cs) | 展示/RAW 解码、代理缩放与色域协商。 |
 | [LibHeifDecoder](Core/AndroidLibHeifDecoder.cs) · [HeifDecoder](Core/AndroidHeifDecoder.cs) · [HeifJpegThumbnailExtractor](Core/HeifJpegThumbnailExtractor.cs) | HEIF 缩略图/兜底链与内嵌 JPEG。 |
 | [StorageRefs](Core/AndroidStorageRefs.cs) · [RandomAccessSession](Core/AndroidRandomAccessSession.cs) · [FilePicker](Core/AndroidFilePicker.cs) | SAF 身份、属性新鲜度、随机访问与选择器。 |
+| [StorageProfileProbe](Core/AndroidStorageProfileProbe.cs) | 本地路径与 SAF 文档的卷画像：私有/主存储、外置 SD/USB、第三方网络 Provider 分类，打开时固定并由子项继承。 |
 | [StorageAccessSessionFactory](Core/AndroidStorageAccessSessionFactory.cs) · [StorageAccessManager](Core/AndroidStorageAccessManager.cs) | 访问准入与持久授权补取。 |
 | [UiDispatcher](Core/AndroidUiDispatcher.cs) · [AppResourceProvider](Core/AndroidAppResourceProvider.cs) · [NativeWindowPresenter](Core/AndroidNativeWindowPresenter.cs) | 线程调度、资产解析与窗口展示门面。 |
 | [PresentationEncodingPolicy](Core/AndroidPresentationEncodingPolicy.cs) · [DisplayCapabilities](Core/AndroidDisplayCapabilities.cs) | 编码协商与设备色域能力。 |

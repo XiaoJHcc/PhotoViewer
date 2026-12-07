@@ -577,25 +577,16 @@ public sealed class ContainerRatingStore : IXmpRatingStore
             original.AsSpan(editOffset + editLength).SequenceEqual(current.AsSpan(editOffset + editLength));
     }
 
-    private static void EnsureRevisionUnchanged(
+    /// <summary>
+    /// 修订复核：大小精确，修改时间按本文件介质的容差比较（fat/SMB 的 2 秒粒度不误报为外部修改）。
+    /// </summary>
+    private void EnsureRevisionUnchanged(
         StorageRevision? expected,
         StorageRevision? current,
         string name)
     {
-        if (expected is not { } wanted) return;
-        var known = wanted.Size is not null || wanted.LastModified is not null || wanted.Version is not null;
-        if (!known) return;
-        if (current is not { } actual) throw StorageException.ChangedExternally(name);
-
-        if (wanted.Size is { } size && actual.Size != size)
+        if (StorageRevisionTolerance.IsChanged(expected, current, File.Profile.RevisionTimeTolerance))
             throw StorageException.ChangedExternally(name);
-        if (wanted.LastModified is { } modified && actual.LastModified != modified)
-            throw StorageException.ChangedExternally(name);
-        if (wanted.Version is { } version &&
-            !string.Equals(actual.Version, version, StringComparison.Ordinal))
-        {
-            throw StorageException.ChangedExternally(name);
-        }
     }
 
     private static string Describe(XmpRatingSnapshot snapshot) => snapshot.State switch

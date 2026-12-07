@@ -50,6 +50,10 @@ public class ThumbnailListViewModel : ReactiveObject
     internal event Action? FilterProjectionChanged;
 
     private readonly BitmapPrefetcher _bitmapPrefetcher;
+    private ImageFile? _metadataPriorityCurrent;
+    private ImageFile[] _metadataVisibleFiles = [];
+    private int _metadataVisibleFirst = -1;
+    private int _metadataVisibleLast = -1;
 
     /// <summary>
     /// 最近浏览过的路径 LRU(新→旧),容量 = 预取前后窗口之和,用于淘汰保留排名的 ②/⑤/⑦。
@@ -98,7 +102,11 @@ public class ThumbnailListViewModel : ReactiveObject
         _filter.FilterChanged += OnFilterChanged;
         _filter.SortChanged += ApplySort;
 
-        _folder.AllFilesChanged += ApplyFilter;
+        _folder.AllFilesChanged += () =>
+        {
+            ResetMetadataVisibleCache();
+            ApplyFilter();
+        };
         _folder.ScrollToCurrentRequested += () => ScrollToCurrentRequested?.Invoke();
         _folder.PriorityThumbnailRequested += file => QueueThumbnailLoad(file, priority: true);
 
@@ -116,6 +124,11 @@ public class ThumbnailListViewModel : ReactiveObject
                 // 排名先算:预取顺序与淘汰保护都取同一份排名(含翻页方向)
                 UpdateRetentionRanking(file);
                 _bitmapPrefetcher.PrefetchAroundCurrent();
+                var metadataWindow = VisibleWindowAround(file);
+                _folder.PrioritizeBackgroundMetadata(file, metadataWindow);
+                _metadataPriorityCurrent = file;
+                _metadataVisibleFiles = metadataWindow.ToArray();
+                _metadataVisibleFirst = _metadataVisibleLast = -1;
                 if (_retainedFile != null && !ReferenceEquals(file, _retainedFile))
                 {
                     _retainedFile = null;
@@ -461,14 +474,70 @@ public class ThumbnailListViewModel : ReactiveObject
 
     /// <summary>
     /// 批量加载可见区域的缩略图(全部按 P1 投递;滚走的普通排队项由调度器去重兜底,不再手动限流)。
+    /// 同时把未开始的元数据首读重排到该可见窗。
     /// </summary>
     /// <param name="visibleFiles">View 上报的可见文件列表</param>
     public void LoadVisibleThumbnails(IEnumerable<ImageFile> visibleFiles)
     {
-        foreach (var file in visibleFiles)
+        var visible = visibleFiles as IReadOnlyList<ImageFile> ?? visibleFiles.ToList();
+        foreach (var file in visible)
         {
             QueueThumbnailLoad(file, priority: true);
         }
+
+        if (_main.CurrentFile is { } current &&
+            (!ReferenceEquals(current, _metadataPriorityCurrent) || !visible.SequenceEqual(_metadataVisibleFiles)))
+        {
+            var window = ExpandVisibleWindow(visible);
+            _folder.PrioritizeBackgroundMetadata(current, window);
+            _metadataPriorityCurrent = current;
+            _metadataVisibleFiles = visible.ToArray();
+            _metadataVisibleFirst = _metadataVisibleLast = -1;
+        }
+    }
+
+    private void ResetMetadataVisibleCache()
+    {
+        _metadataPriorityCurrent = null;
+        _metadataVisibleFiles = [];
+        _metadataVisibleFirst = _metadataVisibleLast = -1;
+    }
+
+    /// <summary>
+    /// 围绕指定照片的 ±<paramref name="margin"/> 胶片窗（滚到哪就读到哪，未开始项动态前移）。
+    /// </summary>
+    internal IReadOnlyList<ImageFile> VisibleWindowAround(ImageFile? file, int margin = 20)
+    {
+        int index = file == null ? -1 : _filteredFiles.IndexOf(file);
+        if (index < 0) return Array.Empty<ImageFile>();
+        return ExpandVisibleWindow(index, index, margin);
+    }
+
+    /// <summary>按列表下标扩展可见窗（含 margin），返回连续切片。</summary>
+    internal IReadOnlyList<ImageFile> ExpandVisibleWindow(int firstIndex, int lastIndex, int margin = 20)
+    {
+        if (_filteredFiles.Count == 0) return Array.Empty<ImageFile>();
+        firstIndex = Math.Max(0, Math.Min(firstIndex, _filteredFiles.Count - 1) - margin);
+        lastIndex = Math.Min(_filteredFiles.Count - 1, Math.Max(lastIndex, firstIndex) + margin);
+        var window = new List<ImageFile>(lastIndex - firstIndex + 1);
+        for (int i = firstIndex; i <= lastIndex; i++) window.Add(_filteredFiles[i]);
+        return window;
+    }
+
+    private IReadOnlyList<ImageFile> ExpandVisibleWindow(IReadOnlyList<ImageFile> visibleFiles)
+    {
+        if (visibleFiles.Count == 0) return Array.Empty<ImageFile>();
+        int first = int.MaxValue;
+        int last = -1;
+        foreach (var file in visibleFiles)
+        {
+            int index = _filteredFiles.IndexOf(file);
+            if (index < 0) continue;
+            if (index < first) first = index;
+            if (index > last) last = index;
+        }
+
+        return last < 0 ? Array.Empty<ImageFile>() : ExpandVisibleWindow(first, last);
     }
 
     /// <summary>
@@ -502,6 +571,17 @@ public class ThumbnailListViewModel : ReactiveObject
         if (_filteredFiles.Count == 0) return;
         if (firstIndex >= _filteredFiles.Count) return;
         if (lastIndex >= _filteredFiles.Count) lastIndex = _filteredFiles.Count - 1;
+        if (_main.CurrentFile is { } current &&
+            (!ReferenceEquals(current, _metadataPriorityCurrent) ||
+             firstIndex != _metadataVisibleFirst || lastIndex != _metadataVisibleLast))
+        {
+            var window = ExpandVisibleWindow(firstIndex, lastIndex);
+            _folder.PrioritizeBackgroundMetadata(current, window);
+            _metadataPriorityCurrent = current;
+            _metadataVisibleFiles = window.ToArray();
+            _metadataVisibleFirst = firstIndex;
+            _metadataVisibleLast = lastIndex;
+        }
         _bitmapPrefetcher.PrefetchVisibleCenter(firstIndex, lastIndex);
     }
 

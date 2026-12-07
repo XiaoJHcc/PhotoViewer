@@ -28,6 +28,8 @@ public static class MacNativeApplication
         args = args.Select(argument => argument.StartsWith("--", StringComparison.Ordinal) ? argument : System.IO.Path.GetFullPath(argument, workingDirectory)).ToArray();
         NSApplication.Init();
         Directory.SetCurrentDirectory(workingDirectory);
+        // 本地存储引用的卷画像必须早于任何引用建立：网络卷与外置盘按卷属性归类，子项继承。
+        LocalStorageProfile.Configure(AppleStorageProfileProbe.Detect);
         ObjCRuntime.Runtime.MarshalManagedException += (_, exception) => Console.Error.WriteLine("[NativeManagedException] " + exception.Exception);
         ObjCRuntime.Runtime.MarshalObjectiveCException += (_, exception) => Console.Error.WriteLine("[NativeObjCException] " + exception.Exception.Reason);
         var application = NSApplication.SharedApplication;

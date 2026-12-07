@@ -436,7 +436,9 @@ public sealed class RatingService
                     var properties = await source.Target
                         .GetBasicPropertiesAsync(CancellationToken.None)
                         .ConfigureAwait(false);
-                    if (!properties.Exists || RevisionChanged(preparation.Revision, properties.Revision))
+                    if (!properties.Exists || StorageRevisionTolerance.IsChanged(
+                            preparation.Revision, properties.Revision,
+                            source.Target.Profile.RevisionTimeTolerance))
                     {
                         problems.Add($"{source.DisplayName} 在预检后被外部修改，不能算作无需写入");
                         failed ??= source;
@@ -479,19 +481,6 @@ public sealed class RatingService
             item => item.Key,
             item => (IReadOnlyList<RatingSourceState>)item.Value.Select(source => confirmed[SourceKey(source)]).ToArray()) : null;
         return new RatingVerification(problems, failed, verifiedSources);
-    }
-
-    private static bool RevisionChanged(StorageRevision? expected, StorageRevision? current)
-    {
-        if (expected is not { } wanted) return false;
-        var known = wanted.Size is not null || wanted.LastModified is not null || wanted.Version is not null;
-        if (!known) return false;
-        if (current is not { } actual) return true;
-
-        return (wanted.Size is { } size && actual.Size != size)
-            || (wanted.LastModified is { } modified && actual.LastModified != modified)
-            || (wanted.Version is { } version &&
-                !string.Equals(actual.Version, version, StringComparison.Ordinal));
     }
 
     private static string SourceKey(RatingWriteSource source) =>

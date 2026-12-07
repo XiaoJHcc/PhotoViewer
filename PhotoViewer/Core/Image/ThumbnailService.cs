@@ -39,7 +39,7 @@ public static class ThumbnailService
         try
         {
             IReadOnlyList<MetadataExtractor.Directory> directories;
-            await using (var stream = await file.OpenReadAsync())
+            await using (var stream = await file.OpenMetadataReadAsync())
             {
                 directories = ImageMetadataReader.ReadMetadata(stream);
             }
@@ -94,7 +94,7 @@ public static class ThumbnailService
         System.IO.Stream probeStream;
         try
         {
-            probeStream = await file.OpenReadAsync(ct).ConfigureAwait(false);
+            probeStream = await file.OpenMetadataReadAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -103,7 +103,7 @@ public static class ThumbnailService
             return null;
         }
 
-        // 探针流在元数据读取、来源枚举与内嵌来源解码全程保持打开：SAF 上每次 OpenReadAsync 都是一次
+        // 探针流在元数据读取、来源枚举与内嵌来源解码全程保持打开：SAF 上每次开流都是一次
         // 跨进程调用，可寻址流让元数据、irot、嗅探与缩略图字节共用同一条句柄；不可寻址的管道流不交给
         // 来源闭包，由它们各自开流。
         await using (probeStream)
@@ -135,7 +135,7 @@ public static class ThumbnailService
                     }
                     else
                     {
-                        await using var owned = await file.OpenReadAsync(ct).ConfigureAwait(false);
+                        await using var owned = await file.OpenMetadataReadAsync(ct).ConfigureAwait(false);
                         directRotation = HeifOrientationReader.TryReadRotationDegreesCw(owned);
                     }
                     if (directRotation.HasValue)

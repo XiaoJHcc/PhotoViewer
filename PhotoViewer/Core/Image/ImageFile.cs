@@ -457,7 +457,7 @@ public class ImageFile : ReactiveObject
         {
             var index = sidecarIndex ?? RatingSidecarIndex;
             var (embedded, sources) = await Task.Run(
-                () => RatingSourceReader.ReadAsync(File, index,
+                () => ExifLoader.LoadRatingSourcesAsync(File, index,
                     throwOnStorageFailure: FolderAccessToken.CanBeCanceled, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
 

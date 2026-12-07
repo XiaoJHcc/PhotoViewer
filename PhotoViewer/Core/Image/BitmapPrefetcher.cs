@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -35,6 +36,8 @@ public class BitmapPrefetcher
     private CancellationTokenSource? _currentAroundCts;
     private CancellationTokenSource? _currentVisibleCenterCts;
     private int _normalParallelism = 2; // 设置值镜像;Warning 起被 Governor 指令覆盖为 1
+    // 当前文件介质画像给定的后台解码上限（null = 沿用设置值）；用于目录切换时恢复正确并发度。
+    private int? _profileParallelismLimit;
 
     // ── 应用活跃状态 ────────────────────────────────────────────────────────────
     // 静态:活跃状态属于进程/应用,不属于某一轮预取。默认活跃,未上报的宿主行为完全不变。
@@ -54,6 +57,48 @@ public class BitmapPrefetcher
     /// 连翻时下一张才能在翻到之前解完（一张只有零提前量）。
     /// </summary>
     private const int AlongsideDepth = 2;
+
+    /// <summary>
+    /// 单次预取轮次按介质画像收口后的范围与沿 P0 深度。
+    /// <see cref="CanPrefetch"/> 为 false 表示该介质不允许任何邻居预取（如协议源仅保留屏幕图）。
+    /// </summary>
+    internal readonly record struct PrefetchProfilePlan(
+        int Forward,
+        int Backward,
+        int AlongsideDepth,
+        int RawAlongsideDepth,
+        bool CanPrefetch,
+        bool AllowLongRawLookahead);
+
+    /// <summary>
+    /// 把用户预载份数与沿 P0 深度收口到当前文件的 <see cref="StorageProfile"/>：
+    /// 预取半径为 0 时整轮不排，沿 P0 深度 0 时整轮都不走并行通道。
+    /// </summary>
+    internal static PrefetchProfilePlan ResolvePrefetchPlan(
+        StorageProfile profile, int configuredForward, int configuredBackward)
+    {
+        int radius = profile.MaxPrefetchRadius is { } configuredRadius
+            ? Math.Max(0, configuredRadius)
+            : int.MaxValue;
+        int depth = Math.Max(0, profile.AlongsideP0Depth);
+        return new PrefetchProfilePlan(
+            Math.Min(Math.Max(0, configuredForward), radius),
+            Math.Min(Math.Max(0, configuredBackward), radius),
+            Math.Min(AlongsideDepth, depth),
+            Math.Min(RawAlongsideDepth, depth),
+            radius > 0,
+            depth >= AlongsideDepth);
+    }
+
+    /// <summary>
+    /// 后台解码并发：内存压力 Warning 起固定 1；否则取设置值与介质上限的较小者。
+    /// <paramref name="profileLimit"/> 为 null 表示介质不限（沿用设置）。
+    /// </summary>
+    internal static int ResolveBackgroundParallelism(int configured, int? profileLimit, bool pressureWarning)
+    {
+        if (pressureWarning) return 1;
+        return Math.Max(1, Math.Min(Math.Max(1, configured), profileLimit ?? int.MaxValue));
+    }
 
     /// <summary>
     /// RAW 的并行预取深度：RAW 渲染是 GPU 串行瓶颈——两路并发时其中一路要 2 倍时间、总吞吐不涨
@@ -143,7 +188,8 @@ public class BitmapPrefetcher
                 _normalParallelism = Math.Max(1, v);
                 // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
                 if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
-                    DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
+                    DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
+                        _normalParallelism, _profileParallelismLimit, pressureWarning: false);
             });
 
         // 压力响应:Caution 收窄预取窗口;Warning/Critical 取消在途轮次;Normal 且过恢复观察期后恢复
@@ -274,7 +320,8 @@ public class BitmapPrefetcher
             _currentVisibleCenterCts?.Cancel();
         }
 
-        DecodeScheduler.MaxBackgroundParallelism = level >= PressureLevel.Warning ? 1 : _normalParallelism;
+        DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
+            _normalParallelism, _profileParallelismLimit, pressureWarning: level >= PressureLevel.Warning);
 
         // 只有从高压恢复才需要重排(短暂 Caution 退回 Normal 未取消过在途轮次)。
         if (level == PressureLevel.Normal && MemoryGovernor.InRecoveryHold)
@@ -290,6 +337,21 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
+    /// 把当前文件的后台解码上限同步给调度器。介质不限（<see cref="StorageProfile.DecodeParallelism"/> 为 null）
+    /// 且此前也没有被介质收口时不动全局值，保持设置/验收注入的现场；
+    /// 从受限介质切回本地时恢复设置值，避免 USB/SMB 的收口滞留到下一个目录。
+    /// </summary>
+    private void ApplyProfileParallelism(StorageProfile profile)
+    {
+        int? limit = profile.DecodeParallelism;
+        if (limit is null && _profileParallelismLimit is null) return;
+        _profileParallelismLimit = limit;
+        if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning) return;
+        DecodeScheduler.MaxBackgroundParallelism =
+            ResolveBackgroundParallelism(_normalParallelism, limit, pressureWarning: false);
+    }
+
+    /// <summary>
     /// 当前图片变化后调用:取消旧任务,按浏览窗口顺序预取前后邻居的代理(翻页方向优先)。
     /// 视口未上报有效代理目标时暂缓预取,由 <see cref="BitmapLoader.ProxyTargetReady"/> 补排。
     /// 应用不活跃时不排新一轮,由回前台的重排负责。
@@ -299,6 +361,17 @@ public class BitmapPrefetcher
         _currentAroundCts?.Cancel();
         _currentAroundCts = new CancellationTokenSource();
         var ct = _currentAroundCts.Token;
+        // 画像限制先于视口就绪生效：协议/网络源的后台解码并发不必等第一轮预取才收口。
+        if (_main.CurrentFile is { } active)
+        {
+            ApplyProfileParallelism(active.File.Profile);
+        }
+        else if (_profileParallelismLimit is not null)
+        {
+            _profileParallelismLimit = null;
+            if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
+                DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
+        }
         if (!CanScheduleBackgroundWork()) return;
         var appToken = ApplicationLifetimeToken;
 
@@ -319,8 +392,12 @@ public class BitmapPrefetcher
                 int idx = files.IndexOf(_main.CurrentFile);
                 if (idx < 0) return;
 
-                int forward = Math.Max(0, _settings.PreloadForwardCount);
-                int backward = Math.Max(0, _settings.PreloadBackwardCount);
+                var profile = _main.CurrentFile.File.Profile;
+                ApplyProfileParallelism(profile);
+                var profilePlan = ResolvePrefetchPlan(
+                    profile, _settings.PreloadForwardCount, _settings.PreloadBackwardCount);
+                int forward = profilePlan.Forward;
+                int backward = profilePlan.Backward;
                 // Caution 温和收窄到 ±3 核心窗口:不停止预载,只缩小本轮范围。
                 if (MemoryGovernor.CurrentLevel == PressureLevel.Caution)
                 {
@@ -379,16 +456,18 @@ public class BitmapPrefetcher
                 // 只保留一张(与 P0 并发两路)才划算。
                 int aheadIndex = idx + direction;
                 bool aheadExists = aheadIndex >= 0 && aheadIndex < files.Count;
-                bool longRawLookahead = RawAlongsideLookahead > AlongsideDepth;
+                bool longRawLookahead = profilePlan.AllowLongRawLookahead && RawAlongsideLookahead > AlongsideDepth;
                 int rawAhead = longRawLookahead
                     ? SelectRawAlongsideIndex(files, idx, direction, forward, backward, RawAlongsideLookahead)
                     : -1;
-                int aheadDepth = aheadExists && RawLoader.IsRawFile(files[aheadIndex].File) ? RawAlongsideDepth : AlongsideDepth;
+                int aheadDepth = aheadExists && RawLoader.IsRawFile(files[aheadIndex].File)
+                    ? profilePlan.RawAlongsideDepth
+                    : profilePlan.AlongsideDepth;
                 bool IsAhead(int index)
                 {
                     if (index == rawAhead) return true;
                     int offset = (index - idx) * direction;
-                    if (offset < 1 || offset > (longRawLookahead ? AlongsideDepth : aheadDepth)) return false;
+                    if (offset < 1 || offset > (longRawLookahead ? profilePlan.AlongsideDepth : aheadDepth)) return false;
                     // 扩展口径下 +1/+2 只给非 RAW：RAW 的名额由上面唯一一张占用。
                     return !longRawLookahead || !RawLoader.IsRawFile(files[index].File);
                 }
@@ -464,6 +543,15 @@ public class BitmapPrefetcher
                 int center = (firstIndex + lastIndex) / 2;
                 int need = _settings.VisibleCenterPreloadCount;
                 if (need <= 0) return;
+                if (_main.CurrentFile is { } current)
+                {
+                    ApplyProfileParallelism(current.File.Profile);
+                    if (current.File.Profile.MaxPrefetchRadius is { } radius)
+                    {
+                        if (radius <= 0) return;
+                        need = Math.Min(need, radius);
+                    }
+                }
 
                 var selected = Enumerable.Range(firstIndex, lastIndex - firstIndex + 1)
                     .Select(i => (idx: i, dist: Math.Abs(i - center)))

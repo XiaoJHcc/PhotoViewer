@@ -16,18 +16,19 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 internal sealed class FolderLoadSession : IDisposable
 {
-    /// <summary>本地磁盘的后台合并读取（基本属性 + 拍摄时间 + 星级）并发上限。</summary>
-    private const int LocalBackgroundParallelism = 8;
-
-    /// <summary>远端 provider（USB/SAF）的并发上限：共享带宽有限，过多并发只会互相排队。</summary>
-    private const int ProviderBackgroundParallelism = 2;
-
     private readonly FolderViewModel _owner;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly List<Task> _backgroundTasks = new();
     private readonly List<ImageFile> _workFiles = new();
     private readonly RatingSidecarIndex _sidecarIndex = new();
     private readonly IStorageAccessSession? _lease;
+    private readonly object _queueGate = new();
+    private readonly List<ImageFile> _pending = new();
+    private Dictionary<StorageItemId, int> _snapshotOrder = new();
+    private HashSet<StorageItemId> _visibleIds = new();
+    private Dictionary<StorageItemId, int> _visibleOrder = new();
+    private ImageFile? _priorityCurrent;
+    private bool _hasBackgroundQueue;
     private ImageFile? _targetImage;
     private bool _disposed;
     private volatile bool _enumerationCompleted;
@@ -130,21 +131,56 @@ internal sealed class FolderLoadSession : IDisposable
 
     /// <summary>
     /// 启动第三阶段：后台补齐基本属性、拍摄时间与星级（同一次读取）。
-    /// 全部文件完成后回到 UI 线程提交一次回调；任务归会话所有，取消后不再写入结果，
-    /// 异常全部在会话内观察（不产生未观察的 Task）。
+    /// 顺序为当前图 → 可见胶片窗 → 其余；可见区滚动时经 <see cref="PrioritizeBackgroundMetadata"/>
+    /// 只重排尚未开跑的文件，已开跑与完成回调语义不变。
     /// </summary>
     /// <param name="snapshot">本次提交的列表快照。</param>
     /// <param name="cache">文件源持有的跨目录会话缓存；为 null 时总是读盘。</param>
     /// <param name="onCompleted">全部文件处理完成后回到 UI 线程的回调（取消时不调用）。</param>
+    /// <param name="current">当前照片，作为首读优先级。</param>
+    /// <param name="initialVisibleWindow">初始可见胶片窗（已含 ±20 扩展）；为空时按快照顺序。</param>
     public Task LoadBackgroundMetadataAsync(
         IReadOnlyList<ImageFile> snapshot,
         SessionMetadataCache? cache,
-        Func<Task> onCompleted)
+        Func<Task> onCompleted,
+        ImageFile? current = null,
+        IReadOnlyList<ImageFile>? initialVisibleWindow = null)
     {
         if (snapshot.Count == 0) return Task.CompletedTask;
+        lock (_queueGate)
+        {
+            _hasBackgroundQueue = true;
+            _snapshotOrder = new Dictionary<StorageItemId, int>(snapshot.Count);
+            for (int i = 0; i < snapshot.Count; i++) _snapshotOrder[snapshot[i].File.StorageId] = i;
+            _pending.Clear();
+            _pending.AddRange(snapshot);
+            _priorityCurrent = current;
+            SetVisibleWindowLocked(initialVisibleWindow);
+            ReorderPendingLocked();
+        }
+
         var task = Task.Run(() => LoadBackgroundMetadataCoreAsync(snapshot, cache, onCompleted));
         Track(task);
         return task;
+    }
+
+    /// <summary>
+    /// 可见胶片窗变化：当前图 → 窗内（按窗内顺序）→ 其余，只调整尚未开跑的文件。
+    /// 已开跑文件不受影响，取消与完成回调仍按整批处理。
+    /// </summary>
+    /// <param name="current">当前照片；为 null 时保持既有当前图优先级。</param>
+    /// <param name="visibleWindow">可见胶片窗（调用方已按 ±20 扩展）。</param>
+    internal void PrioritizeBackgroundMetadata(
+        ImageFile? current,
+        IReadOnlyList<ImageFile>? visibleWindow)
+    {
+        lock (_queueGate)
+        {
+            if (!_hasBackgroundQueue) return;
+            if (current != null) _priorityCurrent = current;
+            SetVisibleWindowLocked(visibleWindow);
+            ReorderPendingLocked();
+        }
     }
 
     /// <summary>标记本次会话的快照已发布。</summary>
@@ -181,48 +217,16 @@ internal sealed class FolderLoadSession : IDisposable
         Func<Task> onCompleted)
     {
         var token = Token;
-        // provider 目录(USB/SAF)带宽有限,并发度收紧;单图模式按目标文件的来源判定。
-        bool isProviderFolder = Folder != null && Folder.TryGetLocalPath() == null;
-        if (!isProviderFolder && snapshot.Count > 0 && snapshot[0].File.TryGetLocalPath() == null)
-            isProviderFolder = true;
-        int parallelism = isProviderFolder ? ProviderBackgroundParallelism : LocalBackgroundParallelism;
-        using var semaphore = new SemaphoreSlim(parallelism);
-        var tasks = snapshot.Select(async file =>
-        {
-            try
-            {
-                await semaphore.WaitAsync(token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            try
-            {
-                // 前台有 P0 主图或 P1 可见缩略图在途/排队时暂停启动新的存储读取,
-                // 把 USB/SAF 带宽让给交互;返回后令牌可能已被后发打开取消。
-                await DecodeScheduler.WaitForForegroundIdleAsync(token).ConfigureAwait(false);
-                if (!token.IsCancellationRequested)
-                    await file.LoadSortAndRatingAsync(token, SidecarIndex, cache).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // 后发打开已接管：旧会话的排序/星级结果不发布。
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"加载文件 {file.Name} 元数据失败: {ex.Message}");
-            }
-            finally
-            {
-                semaphore.Release();
-            }
-        });
+        // 并发按介质画像：本地 SSD 8 路，USB/SMB 2–3 路，协议源 1 路；
+        // 挂载路径只承担访问地址，介质档位由目录画像给出。
+        int parallelism = ResolveMetadataParallelism(Folder?.Profile ?? snapshot[0].File.Profile);
+        var workers = new Task[parallelism];
+        for (int i = 0; i < workers.Length; i++)
+            workers[i] = Task.Run(() => LoadBackgroundMetadataWorkerAsync(cache));
 
         try
         {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            await Task.WhenAll(workers).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -237,6 +241,97 @@ internal sealed class FolderLoadSession : IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"发布文件元数据失败: {ex.Message}");
+        }
+    }
+
+    /// <summary>后台元数据扫描的并发上限：取当前介质的画像；非法值兜底 1。</summary>
+    private static int ResolveMetadataParallelism(StorageProfile profile)
+        => Math.Max(1, profile.MetadataParallelism);
+
+    /// <summary>
+    /// 后台元数据 worker：每轮取队首（当前图 → 可见窗 → 其余）。
+    /// 前台有 P0 主图或 P1 可见缩略图在途/排队时暂停启动新的存储读取，
+    /// 把带宽让给交互；返回后令牌可能已被后发打开取消。
+    /// </summary>
+    private async Task LoadBackgroundMetadataWorkerAsync(SessionMetadataCache? cache)
+    {
+        var token = Token;
+        while (true)
+        {
+            try
+            {
+                await DecodeScheduler.WaitForForegroundIdleAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            ImageFile file;
+            lock (_queueGate)
+            {
+                if (_pending.Count == 0) return;
+                file = _pending[0];
+                _pending.RemoveAt(0);
+            }
+
+            if (token.IsCancellationRequested) return;
+            try
+            {
+                await file.LoadSortAndRatingAsync(token, SidecarIndex, cache).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"加载文件 {file.Name} 元数据失败: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 重排队列：当前图 → 可见窗（保持窗内顺序）→ 其余（保持快照顺序）。
+    /// 调用方必须持有 <see cref="_queueGate"/>。
+    /// </summary>
+    private void ReorderPendingLocked()
+    {
+        if (_pending.Count <= 1) return;
+        _pending.Sort((left, right) =>
+        {
+            int leftRank = RankOf(left);
+            int rightRank = RankOf(right);
+            if (leftRank != rightRank) return leftRank.CompareTo(rightRank);
+            if (leftRank == 1 &&
+                _visibleOrder.TryGetValue(left.File.StorageId, out var leftVisible) &&
+                _visibleOrder.TryGetValue(right.File.StorageId, out var rightVisible))
+            {
+                return leftVisible.CompareTo(rightVisible);
+            }
+            return SnapshotIndexOf(left).CompareTo(SnapshotIndexOf(right));
+        });
+    }
+
+    private int RankOf(ImageFile file)
+    {
+        if (_priorityCurrent is { } current && current.File.StorageId == file.File.StorageId) return 0;
+        return _visibleIds.Contains(file.File.StorageId) ? 1 : 2;
+    }
+
+    private int SnapshotIndexOf(ImageFile file)
+        => _snapshotOrder.TryGetValue(file.File.StorageId, out var index) ? index : int.MaxValue;
+
+    private void SetVisibleWindowLocked(IReadOnlyList<ImageFile>? visibleWindow)
+    {
+        if (visibleWindow == null) return;
+        _visibleIds = new HashSet<StorageItemId>(visibleWindow.Count);
+        _visibleOrder = new Dictionary<StorageItemId, int>(visibleWindow.Count);
+        for (int i = 0; i < visibleWindow.Count; i++)
+        {
+            var id = visibleWindow[i].File.StorageId;
+            _visibleIds.Add(id);
+            _visibleOrder.TryAdd(id, i);
         }
     }
 

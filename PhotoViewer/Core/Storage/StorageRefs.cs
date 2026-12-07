@@ -13,6 +13,9 @@ public interface IStorageItemRef
     string? TryGetLocalPath();
 
     StorageCapabilities Capabilities => default;
+
+    /// <summary>介质访问画像；平台引用可按卷探测覆盖，默认按本机高速卷。</summary>
+    StorageProfile Profile => StorageProfile.LocalFast;
 }
 
 public interface IFileRef : IStorageItemRef

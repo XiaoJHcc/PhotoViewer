@@ -205,7 +205,9 @@ public static class DecodeScheduler
     /// </summary>
     private static void PumpAlongsideLocked()
     {
-        while (Volatile.Read(ref _runAlongsideP0Active) < Math.Max(1, MaxAlongsideParallelism))
+        // 0 是有效上限（整文件拉取代价极高的协议源禁止任何沿 P0 并行），不能在这里抬成 1。
+        // 该类项仍留在队列里，P0 空闲后由后台 worker 按普通优先级接手。
+        while (Volatile.Read(ref _runAlongsideP0Active) < Math.Max(0, MaxAlongsideParallelism))
         {
             WorkItem? next = null;
             foreach (var item in _queued.Values)

@@ -12,8 +12,8 @@
 |---|---|
 | [MainViewModel.cs](MainViewModel.cs) | 组合文件源、文件栏、控制栏、设置与工具 VM；维护当前/上一张、锚点高亮与整组评分写回（SHELL-04、FILM-06、RATING-04）。 |
 | [OpenCoordinator.cs](OpenCoordinator.cs) | 外部打开的唯一消费者：按投递顺序串行打开，重复激活与失败上报各走固定入口（OPEN-06、STATE-02）。 |
-| [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与 `AllFiles` 维护；首屏、空目录与目录不可用状态，事件驱动文件栏（OPEN-02–OPEN-04、STATE-05）。 |
-| [FolderLoadSession.cs](FolderLoadSession.cs) | 单次打开的会话：租约、取消源与工作列表；枚举成功后一次提交快照并建立 sidecar 索引（OPEN-08）。 |
+| [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与 `AllFiles` 维护；首屏、空目录与目录不可用状态，事件驱动文件栏（OPEN-02–OPEN-04、STATE-05）；探活周期与网络卷退避取目录 `StorageProfile`。 |
+| [FolderLoadSession.cs](FolderLoadSession.cs) | 单次打开的会话：租约、取消源与工作列表；枚举成功后一次提交快照并建立 sidecar 索引（OPEN-08）；后台元数据按当前图 → 可见胶片窗 → 其余排序，并随可见区滚动重排未开始项。 |
 | [RatingSourcesViewModel.cs](RatingSourcesViewModel.cs) | 评分来源浮窗与星级弹窗的共享状态：按组内真实来源生成条目，写入后按结果关闭（RATING-04、RATING-07）。 |
 | [PhotoMenuCatalog.cs](PhotoMenuCatalog.cs) | 主图上下文菜单唯一目录：给出项、分组与勾选态，各端只映射 `Id` 与分隔（MENU-01、MENU-02）。 |
 | [ControlViewModel.cs](ControlViewModel.cs) | 控制栏命令集合与 EXIF 摘要项：按快捷键绑定与显隐顺序生成，文本走共享格式化（TOOLBAR-04、TOOLBAR-05）。 |
