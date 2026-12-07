@@ -55,7 +55,7 @@
 
 ## 3. 分阶段实施方案
 
-### 阶段 1：设置页精简与预载收口（四端）— 已完成（自检与四端构建全通过）
+### 阶段 1：设置页精简与预载收口（四端）— 已完成（`9b0c772`）
 
 1. **设计规范先行**：原地更新 [Design/spec/settings.md](../Design/spec/settings.md)、[Design/platforms.md](../Design/platforms.md) 与 [Design/status.md](../Design/status.md)。
 2. **共享设置模型与调度**：
@@ -66,7 +66,14 @@
    - macOS（`MacSettingsUI.swift` / `MacNativeSettingsPresenter.cs`）、iOS（`iOSNativeSettingsPresenter.cs`）、Windows（`WindowsSettingsPages.File.cs`）、Android（`AndroidNativeSettingsPresenter.cs`）同步移除「软件解码线程」行并更新标题。
    - macOS（`MacMainWindow.cs`）与 iOS（`iOSFilmstripView.cs`）为 `ReportVisibleRange` 增加首尾索引去重，与 Windows / Android 一致，避免同一可见区间重复重置滚动防抖计时器。
 
-### 阶段 2：Android 硬件加速（省电优先）
+### 阶段 2：Android 硬件加速（省电优先）— 核心代码与模拟器验收已完成（`a315932`），待广色域/VPU 真机实测
+
+已完成并提交（`a315932`）：
+- **共享 HEIF 硬件瓦片底座**：`YuvImageConverter` 新增 NV12/NV21/P010 半平面交错（`ChromaPixelStride = 2`）与高位对齐右移（`SampleShift = 6`）；新增 `IHeifHardwareTileDecoder` 并接入 `FastHeifDecoder`（硬件失败自动回退 `pvhevc` CPU）；`ColorEngine.ToDisplayEncoding` 支持透传源几何与方向；`CoreContractCheck` 新增 25 项硬件/半平面契约测试（合计 2445 PASS / 0 FAIL）。
+- **Android 4:2:0 HEVC `MediaCodec` 常驻瓦片池**：新增 `AndroidHardwareHevcDecoder` 并接入 `AndroidNativeShell`（API 29+ 读系统硬件标志、严格排除软解器、8bit `YUV_420_888` / 10bit `YCBCR_P010` 逐帧核对、按 `(codecName, codedW, codedH, bitDepth, csdHash)` 常驻最多 2 实例、15 秒空闲或 `Caution+` 释放、4:2:2 与异常自动回退 `libpvhevc.so`）。
+- **Android GLES 3.0 离屏 FBO 色域转换与 JPEG 零额外拷贝**：`AndroidPhotoRenderer` 新增预乘安全的离屏 FBO 着色器转换（sRGB / Display P3 / Adobe RGB 间转换直走 GPU，复杂 ICC/线性空间保留后台 CPU 准备）；`AndroidPresentationDecoder` 合并 JPEG 转换与几何透传。
+- **本机验证结果**：Android Standard/AI Debug 均 0 错误 0 告警；`pv-api35` 模拟器实测 `perf` 74/74 PASS（24MP `DisplayP3 → sRGB` 离屏 FBO 转换 `submit=6.47–7.16 ms`、`maxDiff=1`）、`settings` 93/93 PASS、`color` 全部 105 项非 P3 表面检查（含 `P3 → sRGB` 预乘转换）通过。
+- **待真机补验**：广色域真机完整 `color` 回归、带硬件 HEVC VPU 真机的 4:2:0 `.heic` 实测与 Release AOT 500 连翻压测；视真机 4:2:2 `.hif` 代理耗时决定是否进一步下沉 HEIF YUV 直传 GPU Shader（2A 深化项）。
 
 分为两步，2A 零硬件碎片化风险且通吃全部格式，2B 进一步为 4:2:0 HEIF 引入 VPU 硬解。
 
@@ -88,7 +95,13 @@
 - **预期收益**：
   - 手机/相机 4:2:0 `.heic`（24–33MP）单张从 ~400–650 ms 降至 **~50–120 ms**，连续翻页功耗与机身温度显著下降。
 
-### 阶段 3：Windows 硬件加速（纯速度优先）
+### 阶段 3：Windows 硬件加速（纯速度优先）— 调研完成，待 Windows 真机环境执行
+
+> **当前阻塞**：关联的 Windows 主机 `DOUDOU-PC` 离线（`unreachable`），本机 macOS 因 `PhotoViewer.Windows` 依赖 WinUI 原生 PE 可执行文件 `XamlCompiler.exe` 无法完成编译与 GPU 验收，本阶段留待在 Windows 环境接续实施。
+> **已完成的管线调研要点**（供 Windows 端直接实施）：
+> - `WindowsPresentationEncodingPolicy`、`WindowsPresentationDecoder` 与 `WindowsPhotoView.SetImage` 当前全量强约束 `PixelEncoding.RgbaF16` + `ImageColorSpace.LinearSrgb`；所有 D3D11 着色器（`photo.hlsl` / `display-color.hlsl` / `glass-bridge.hlsl`）均为运行时 `D3DCompile`（`DirectNStandard` 1.17.3，`vs_5_0`/`ps_5_0`）。
+> - `WindowsColorAcceptance`、`WindowsUploadAcceptance`、`WindowsPerfProbe` 与 `WindowsRawProbe` 中有多处对 `RgbaF16` / `LinearSrgb` 与逐字节比对的显式断言，落地 3A 放开标准矩阵 8 位纹理直传 GPU 线性化时需同步调整对应上传/着色器验收断言。
+> - `PhotoViewer.Windows` 目前尚未引用 `ID3D11VideoDevice` 或 `d3d11va`，3B 可直接实现共享 `IHeifHardwareTileDecoder` 接口接入 `FastHeifDecoder.ConfigureHardwareDecoder`（已就绪）。
 
 #### 3A. D3D11 Shader 接管色彩线性化与缩放（JPG / RAW 立刻提速）
 - **核心改动**：
@@ -106,10 +119,14 @@
 - **预期收益**：
   - 所有硬件支持的 HEIF（无论台式机或轻薄本）稳态 **~20–50 ms/张**，较 CPU 提升 **4–10×**。
 
-### 阶段 4：Apple 端核验与四端统一回归
+### 阶段 4：Apple 端核验与四端统一回归 — Apple 端回归与文档同步已完成，待阶段 3 完成后做四端终验
 
-- macOS / iOS 保持现有 ImageIO + `CIContext` + `CIRawFilter` 主链路，仅承接阶段 1 的设置精简与移动端省电默认值，并用多品牌 JPG / 4:2:0 HEIC / 4:2:2 HIF 素材做回归核验。
-- 同步更新 [PhotoViewer/Core/Image/decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md) 与 [Design/architecture.md](../Design/architecture.md) 反映新解码链路。
+- macOS / iOS 保持现有 ImageIO + `CIContext` + `CIRawFilter` 主链路，已承接阶段 1 设置精简与移动端省电默认值。
+- **本机验证结果**：
+  - `Tools/CoreContractCheck`（2445 PASS / 0 FAIL）、`Tools/SettingsDefaultsCheck`（ALL PASS）。
+  - macOS Standard Debug 0 错误 0 告警；原生回归 `--pv-native-settings`、`--pv-native-texture-cache`、`--pv-native-filmstrip`、`--pv-native-layout` 全 PASS；`--pv-perf-probe` 跨 JPG / HEIC / ARW 夹具正常产出无回归。
+  - iOS Standard Debug（`iossimulator-arm64`）0 错误 0 告警。
+- 已同步更新 [PhotoViewer/Core/Image/decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md) 与 [Design/architecture.md](../Design/architecture.md) 反映阶段 1–2 的新预载边界、共享硬件瓦片底座与 Android 加速链路；待阶段 3（Windows）与真机验收完成后再补写阶段 3 文档并回填四端 `Design/status.md`。
 
 ---
 

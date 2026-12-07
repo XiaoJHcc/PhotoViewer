@@ -130,7 +130,7 @@
 - 沿 P0 并行的项一旦开跑就链应用令牌与文件夹令牌，不链轮次令牌，因此切图不取消在途解码；应用停止仍取消。
 - 应用活跃闸是静态状态：`SetApplicationActive(false)` 取消当前代际令牌并拒绝新投递；回前台换新代际，让弱引用登记的存活实例重排邻居。后台状态不写内存压力、不进入恢复观察期。
 - 压力响应：Caution 不收轮次、不停预载，只把窗口收窄到 ±3 核心窗口；Warning/Critical 取消在途轮次、工作项入口跳过，Warning 起后台并发降 1；从高压回 Normal 后等 `RecoveryHold + 50ms` 再重排，避开观察期右边界。
-- `PrefetchVisibleCenter` 入口先按 `Task.Delay(clamp(VisibleCenterDelayMs, 0, 2000))` 防抖，下一次滚动触发的取消会中断等待；随后只排可见区中心附近的代理。
+- `PrefetchVisibleCenter` 入口先检查 `VisibleCenterPreloadCount <= 0`（为 0 时直接返回，不触发预载），随后按 `Task.Delay(clamp(VisibleCenterDelayMs, 0, 2000))` 防抖，下一次滚动触发的取消会中断等待；防抖结束后只排可见区中心附近的代理。
 - 分析栏可见时，邻居解码完成后顺带算指纹与派生数据并写入 `AnalysisResultCache`，让前后切图成为纯 UI 交换。
 
 ## 5. 色彩/几何重采样与雾天增强
@@ -172,16 +172,17 @@ F16 表面是线性光，带负值与 >1 的扩展色域；Skia 画布即使把�
 - 变换按 `ipma` 顺序复合，折算成 EXIF 方向；`grid` 按 `dimg` 行优先排列瓦片，画布只取 `ispe` 有效区域。
 - 主图类型 `av01`/`iovl`/`iden`/`unci`、真正裁剪的 `clap`、尺寸不一的网格等超出支持面时返回 null 与具体原因，由调用方回落平台 HEIF 解码。
 
-`FastHeifDecoder` 在支持面内走自解析 + `pvhevc` 并行解瓦片：
+`FastHeifDecoder` 在支持面内走自解析 + 可插拔硬件瓦片解码（`IHeifHardwareTileDecoder`）或 `pvhevc` 并行解瓦片：
 
-- 一次 `ReadAllBytesAsync` 读稳定长度文件并复用给快速路径与回落路径；容器解析失败、位深/色度/传输特性超出支持面或原生库不可用时返回 null。
+- 一次 `ReadAllBytesAsync` 读稳定长度文件并复用给快速路径与回落路径；容器解析失败、位深/色度/传输特性超出支持面或原生库与硬件后端均不可用时返回 null。
+- 平台可通过 `ConfigureHardwareDecoder` 注入硬件瓦片解码后端（如 Android `MediaCodec` 4:2:0 VPU 池）；容器满足 `CanDecode` 时优先尝试硬件出 YUV 瓦片，任何不支持、异常或格式不符都释放租约并无感回退 `pvhevc` CPU 瓦片解码。
 - 准入分两道：同时在转换的图像数（默认 `max(2, 处理器数/4)`）与全局解码上下文（默认处理器数，P0 另有额外额度）；整幅图开跑前一次性预留全部瓦片上下文，避免多图各持一部分许可互相等待。
 - 排队按 `DecodeContext` 票面分 P0 / 沿 P0 并行 / 普通后台；P0 可越过排队中的后台并使用额外上下文，后台在 P0 在解时让位并收窄瓦片并行度。
 - 主图在入闸前按全部瓦片与 ICC 中间图估算临时内存；P0 豁免但记账，后台拒批抛 `OutOfMemoryException` 而不返回 null，避免再触发一次更大的回落分配。最终展示缓冲由调用方预留，容器 `thmb` 小图不加整幅预留。
 - 色彩以 ICC 优先，其次 `nclx`（缺失回落码流 VUI），再交给 `YuvImageConverter`；高位深源走半浮点中间图，不先量化到 8 位；PQ/HLG 等 HDR 传递特性如实拒绝，不做 tone map。
 - 产物未旋转并携带真实源尺寸与方向，由展示链路统一按容器方向摆正；分段耗时写入 `HeifDecodeStats`（gate/contexts/tiles/convert 与峰值在途图像数，按 P0/后台分列）。
 
-`YuvImageConverter` 把色度上采样、YCbCr 反矩阵、原色转换、Mitchell–Netravali 缩放与量化放在同一遍完成：
+`YuvImageConverter` 把色度上采样、YCbCr 反矩阵、原色转换、Mitchell–Netravali 缩放与量化放在同一遍完成，同时支持平面（`ChromaPixelStride = 0/1`）与半平面交错（NV12/NV21/P010，`ChromaPixelStride = 2`）以及高位对齐样本逻辑右移（`SampleShift`，如 P010 右移 6 位）：
 
 - 目标尺寸等于画布时逐像素直通；缩小时在 gamma 编码的 R'G'B' 上做可分离重采样，核支撑按缩放倍数展宽。
 - 按输出行带并行，每个线程只持有一行源与若干行横向结果，不物化全幅浮点中间图。
