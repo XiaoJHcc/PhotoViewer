@@ -339,14 +339,13 @@ public enum RatingSourceKind
 
 > 遵循产品设计纪律：**界面严禁堆砌解释性文字**，以自解释图标、清晰表头控件、状态标签与原生分组呈现；以下全部 UI 行为须先写入 `Design/spec/` 并获确认后再在四端实施。
 
-### 3.1 设置窗口（`Design/spec/settings.md` — `SETTINGS-06` 文件页）
+### 3.1 设置窗口（`Design/spec/settings.md` — `SETTINGS-09` EXIF 页）
 
-- **显示条件**：四端设置「文件」页新增「星级」分组（或置于现有评分安全模式旁）：
+- **显示条件**：四端设置「EXIF」页紧邻现有「安全修改文件星级」新增：
   1. 开关 **「星级数据库」**（默认关闭）。
   2. 分段/下拉 **「数据库写入方式」**（仅在「星级数据库」开启时可用，关闭时禁用或收起——按各端既有从属项规则）：
      - `同时写入文件与数据库`（默认）
      - `仅写入星级数据库`
-  3. 仅在「星级数据库」开启时显示轻量统计与维护行（如记录条数、导出/备份入口，与 AI 页清除特征库严格隔离）。
 
 ### 3.2 主屏来源浮窗与冲突态（`Design/spec/rating.md` — `RATING-01` / `RATING-04`）
 
@@ -383,7 +382,7 @@ public enum RatingSourceKind
 | [Design/architecture.md](../Design/architecture.md) | 增补 `StorageProfile`、慢速介质 I/O 链路、`library.db` / `features.db` 拆库、照片身份匹配与矩阵同步跨模块流程 |
 | [Design/spec/rating.md](../Design/spec/rating.md) | 扩展 `RATING-01` 四来源、`RATING-03`/`04`/`05` 星级库开关口径与 `RATING-06` 同步工具显式新建 sidecar 例外 |
 | [Design/spec/tools.md](../Design/spec/tools.md) | 修订 `TOOLS-01`/`02` 写操作工具边界，新增 `TOOLS-07` 星级同步矩阵规则 |
-| [Design/spec/settings.md](../Design/spec/settings.md) | `SETTINGS-06` 增加星级数据库开关与写入方式 |
+| [Design/spec/settings.md](../Design/spec/settings.md) | `SETTINGS-09` 增加星级数据库开关与写入方式 |
 | [Design/spec/open.md](../Design/spec/open.md) | `OPEN-08` 明确慢速介质 `io_cache` 失效与显式刷新语义 |
 | [Design/platforms.md](../Design/platforms.md) & [status.md](../Design/status.md) | 登记四端卷探测、工具表格控件选型与新设计 ID 实现状态 |
 | [Design/tokens.json](../Design/tokens.json) & [icons.json](../Design/icons.json) | 如有同步表格专用颜色/图标语义（如标准列标记、数据库来源图标），先入令牌并跑生成脚本校验 |

@@ -19,6 +19,7 @@
 | 存储身份 / 本地引用 | `StorageId` + 共享 `LocalFileRef`/`LocalFolderRef` | `StorageId` + 共享 `LocalFileRef`/`LocalFolderRef` | SAF `android-document:<authority>:<documentId>` / 本地 `file:<路径>`，`AndroidStorageRefs` | `StorageId` + 共享 `LocalFileRef`/`LocalFolderRef`（沙盒内外统一） |
 | 外部打开桥接 | `WindowsOpenPaths`（命令行/文件激活）+ `WindowsSingleInstance`（二次启动转发）→ `OpenRequestChannel` | `MacOpenPaths`（Finder / Dock / «打开方式» / 拖入）→ `OpenRequestChannel` | `AndroidBootstrapActivity` 转发 Intent（`ACTION_VIEW` / `ACTION_SEND` / `ACTION_SEND_MULTIPLE`）→ `AndroidNativeShell` → `OpenRequestChannel` | `iOSNativeAppDelegate` / scene → `iOSExternalOpenBridge` → `OpenRequestChannel`，主屏 `UIDropInteraction` 同路 |
 | 存储访问 | 本地 `LocalStorageAccessSessionFactory` | 本地 `LocalStorageAccessSessionFactory`（无安全作用域书签） | `AndroidStorageAccessSessionFactory` + `AndroidStorageAccessManager`（持久授权校验/补取） | `iOSStorageAccessSessionFactory` + `iOSStorageAccessSession`（沙盒自有目录走本地，外部 URL 成对 Start/Stop 安全作用域） |
+| 卷画像探测 | `WindowsStorageProfileProbe`（UNC / `GetDriveTypeW` / USB 总线） | `AppleStorageProfileProbe`（Darwin `statfs` + `NSUrl` 卷属性） | `AndroidStorageProfileProbe`（`StorageManager` / SAF authority） | `AppleStorageProfileProbe`（安全作用域内 `statfs` + `NSUrl` 卷属性） |
 
 ---
 
@@ -56,13 +57,16 @@
 
 > 来源模型、安全写入与事务规则以 [spec/rating.md](spec/rating.md)（RATING-01–06）为准；本节只描述跨模块接线。
 
-1. **动作**：键盘 `1`–`5`、清零叉或来源浮窗中的星级，作用于当前照片所属的 `PhotoGroup`（同名代表 + 伴侣 + 实际存在的 `<stem>.xmp`）。
-2. **逻辑**：`MainViewModel.SetRatingAsync` 取组后调用实例级 `RatingService.SetRatingAsync(group, rating, safeMode)`。
-3. **来源枚举**：`RatingService` 列出组的全部实际来源——每个文件的内嵌 XMP 位置各一个（无包记为缺失）、每个实际存在的 `<stem>.xmp` 各一个。不存在 sidecar 时不创建，存在时必须参与写入；来源之间没有读取或写入优先级，代表文件内嵌 Rating 只作为列表、控制栏与数字筛选的显示口径（RATING-01）。
-4. **预检**：逐来源由 `ContainerRatingStore` 按容器结构取 canonical XMP（JPEG APP1、HEIF `mime`/`iloc`、TIFF IFD0 tag 700、WebP `XMP ` chunk、sidecar 本体；容器适配器只做只读定位，PNG 写入不支持），包内区间由 `XmpRatingSpanLocator` 生成；无 canonical 包时不生成插入计划，按 `Unsupported` 处理；有包但缺 Rating 时，仅在结构唯一且空白足够时生成包内插入计划。核对区间最小、与容器其它数据不重叠/不共享、长度策略（等长 / Rating 附近局部空白吸收；远端 padding 移位、受控追加、整文件替换不支持）、容器记账字段、真实随机读写能力与安全模式字节/修订比对。禁止正则或全文搜索定位；任一来源无法证明非目标数据安全即 `Unsupported`，整组在首次修改前失败（RATING-02）。
-5. **写入**：固定顺序代表内嵌 → 其余文件内嵌（按格式优先级）→ 实际存在的 sidecar；每写入后回读 `xap:Rating` 做语义校验并核对记账字段与区间外字节。`NoChange` 同样以逐来源实读确认。写后确认覆盖全部来源与本次预检的来源集合（sidecar 未增删、内嵌包位置未被替换），集合变化不按整组成功报告。任一失败时，安全模式按逆序用回执补偿已写来源；安全模式关闭则停止后续写入。结果 `Applied` / `NoChange` / `Superseded` / `RolledBack` / `Partial` / `Canceled`；`Applied`（全部来源写入并校验）与 `NoChange`（全部来源本来已是目标值、未做物理写入）都算成功（`IsApplied`）；`Partial` 明示补偿未全部成功、来源可能不一致，**不承诺跨文件断电原子**。取消只在首次物理修改前生效。
-6. **刷新**：`Applied` 与 `NoChange` 直接使用事务最终校验得到的来源快照（共享 sidecar 回填到各成员），不再重开照片做第二次读取。先更新整组评分字段，再发通知和重算筛选，避免观察者把中间态误判为冲突；旧请求不能覆盖后发请求。同组排队时被取代的请求不另发起读取；失败仍重读磁盘真值，并发 `RatingWriteFailed`，按实际冲突状态和 STATE-03 提示收尾（RATING-04）。
-7. **数据库副本**：仅在 `Applied` 或 `NoChange` 后用代表文件指纹 `PhotoDatabase.UpdateRatingAsync(fp, rating)`。产品行为仍以文件为准，数据库评分只是给训练流水线取快照；指纹未入库时静默跳过，不主动占位。训练侧按实际选用文件的内部 Rating 取快照，不是有效 1–5 时不落值（RATING-05）。
+1. **动作**：键盘 `1`–`5`、清零叉或来源浮窗中的星级，作用于当前照片所属的 `PhotoGroup`（同名代表 + 伴侣 + 实际存在的 `<stem>.xmp`，及开启星级数据库后经身份匹配关联的 `library.db` 记录）。
+2. **介质感知与身份基础**：
+   - `Core/Storage` 提供与 `StorageCapabilities` 正交的 `StorageProfile`（`LocalFast` / `RemovableUsb` / `NetworkFile` / `RemoteProtocol`），驱动 `LocalFolderRef` 单次 `FileSystemEnumerable` 枚举、`BufferedHeaderStream` 头部顺序预读、`FolderLoadSession` 可见区优先后台扫描、`BitmapPrefetcher` / `DecodeScheduler` 并发与预取收口、`FolderViewModel` 探活退避及 `StorageRevision` 时间容差；`IPrefetchedMetadataProvider` / `IEmbeddedThumbnailProvider` / `MaterializedFileCache` 为远端协议源预留零整图开流与受控本地落地通道。
+   - **三库物理分离**：应用数据目录下永久用户资产库 `library.db`（`PhotoLibraryDatabase`，`PRAGMA user_version` 向前增量迁移、严禁删库）、可重建 AI/CV 特征缓存 `features.db`（`PhotoDatabase`，旧 `photos.db` 经 SQLite 在线备份原子迁移）与可重建 I/O 元数据加速缓存 `io_cache.db`（`IoMetadataCacheDatabase`）物理隔离。
+   - **确定性照片身份**：`ExifLoader` 与 `Core/Identity`（`PhotoIdentityProbe` / `PhotoIdentityMatcher`）基于 EXIF 拍摄墙钟、亚秒、主文件名/别名、机身与曝光参数按 L1→L2→L3→L4 确定性匹配并原地 `Enrich` 补齐缺失列，严禁 `ModifiedDate` 与视觉相似度参与身份判定。
+3. **来源枚举与逻辑**：`MainViewModel.SetRatingAsync` 取组后调用实例级 `RatingService.SetRatingAsync`。`RatingService` 列出组的全部实际来源（内嵌、已有 sidecar、协议只读源；星级数据库开启且已入库时纳入 `Database` 来源）。不存在 sidecar 时主屏不创建，存在时必须参与读取与写入；展示与筛选取值口径按 RATING-01 收口在 `PhotoGroup` 与 `PhotoListProjection`。
+4. **预检**：逐来源由 `ContainerRatingStore` 按容器结构取 canonical XMP（JPEG APP1、HEIF `mime`/`iloc`、TIFF IFD0 tag 700、WebP `XMP ` chunk、sidecar 本体；容器适配器只做只读定位，PNG 写入不支持），包内区间由 `XmpRatingSpanLocator` 生成；无 canonical 包时不生成插入计划，按 `Unsupported` 处理；有包但缺 Rating 时，仅在结构唯一且空白足够时生成包内插入计划。核对区间最小、与容器其它数据不重叠/不共享、长度策略（等长 / Rating 附近局部空白吸收；远端 padding 移位、受控追加、整文件替换不支持）、容器记账字段、真实随机读写能力与安全模式字节/修订比对（修改时间按 `StorageProfile.RevisionTimeTolerance` 容差）。禁止正则或全文搜索定位；任一来源无法证明非目标数据安全即 `Unsupported`，整组在首次修改前失败（RATING-02）。
+5. **写入**：星级数据库关闭时执行全磁盘来源事务；开启后按 `SETTINGS-09` 写入方式分支——「仅写入星级数据库」直接写 `library.db` 不改磁盘，「同时写入文件与数据库」对可写源先完成全来源文件事务再同步 `library.db`，只读源或无包不可写格式直接落入 `library.db` 并给非阻塞提示（RATING-03）。文件写入顺序固定为代表内嵌 → 其余文件内嵌（按格式优先级）→ 实际存在的 sidecar，含写后语义与集合校验及安全模式逆序补偿。
+6. **刷新与矩阵同步**：`Applied` 与 `NoChange` 直接使用事务最终校验得到的来源快照（共享 sidecar 回填到各成员），不再重开照片做第二次读取。先更新整组评分字段，再发通知和重算筛选；失败重读磁盘真值并发 `RatingWriteFailed`（RATING-04）。跨目录、跨格式、跨来源批量对齐由工具窗口「星级同步」（`TOOLS-07`）承载，通过 `PhotoIdentityMatcher` 归并逻辑行并按用户勾选的目标列复用底层安全写入（仅在显式勾选时允许为无内嵌包目标原子新建 `.xmp`）。
+7. **特征库训练快照**：仅在 `Applied` 或 `NoChange` 后用代表文件指纹更新 `features.db` 的 `photos.rating`（`PhotoDatabase.UpdateRatingAsync`）；它只给训练流水线取快照，不是产品行为真源（RATING-05）。
 
 ### 5.4 AI 特征提取与持久化（DINO/CV 索引）
 

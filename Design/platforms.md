@@ -70,7 +70,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## rating
 
-- **RATING-01、RATING-03**：来源枚举与全来源事务在共享 `PhotoViewer/Core/Exif/RatingService.cs`（按 `PhotoGroup.Id` 串行、预检、固定顺序写、逆序补偿、写后重新枚举来源集合并逐来源回读与结果枚举）；来源级读取状态（缺失 / 已评分 / 已拒绝 / 无效 / 冲突 / 不可读）在 `PhotoViewer/Core/Exif/XmpRatingReader.cs`，组级冲突判定在 `PhotoViewer/Core/Image/PhotoGroupMap.cs` 的 `PhotoGroup.HasRatingConflict`，列表与筛选投影在 `PhotoViewer/ViewModels/Main/File/PhotoListProjection.cs` 的 `MatchesRating`。
+- **RATING-01、RATING-03**：来源枚举与全来源事务在共享 `PhotoViewer/Core/Exif/RatingService.cs`（按 `PhotoGroup.Id` 串行、预检、固定顺序写、逆序补偿、写后重新枚举来源集合并逐来源回读与结果枚举；开启星级数据库后对接 `PhotoLibraryDatabase` 与只读/仅写库策略）；来源级读取状态（缺失 / 已评分 / 已拒绝 / 无效 / 冲突 / 不可读）在 `PhotoViewer/Core/Exif/XmpRatingReader.cs`，组级冲突判定在 `PhotoViewer/Core/Image/PhotoGroupMap.cs` 的 `PhotoGroup.HasRatingConflict`，列表与筛选投影在 `PhotoViewer/ViewModels/Main/File/PhotoListProjection.cs` 的 `MatchesRating`。四端卷画像与修订时间容差由 `StorageProfile` 提供（`AppleStorageProfileProbe` / `WindowsStorageProfileProbe` / `AndroidStorageProfileProbe`）。
 - **RATING-02、RATING-06**：评分写入只有一条正常路径：`PhotoViewer/Core/Exif/ContainerRatingStore.cs` 负责预检（以 ReadWrite 打开现有文件、在包偏移定位读取，验证真实可定位写能力且不写不截断）、revision 与整包/区间复核、提交和写后回读，`NoChange` 提交同样复核 revision 与目标值；包内 `xap:Rating` 的结构定位与等长改写由 `PhotoViewer/Core/Exif/XmpRatingSpanLocator.cs` 完成（值替换或按结构插入，近端空白吸收；远端 padding 移位、受控追加、整文件替换不支持）。容器适配器只承担 canonical 包的只读定位：`JpegXmpContainerAdapter`、`HeifXmpContainerAdapter`、`TiffXmpContainerAdapter`、`WebpXmpContainerAdapter`、`XmpFileContainerAdapter`（`<stem>.xmp` 本体与已有 sidecar）。按 RATING-02 拒绝与其它段、项、extent 或 IFD 条目重叠或共享的写入区间；无 canonical XMP 包（含 JPEG 无 APP1）时不新建或插入容器结构，按 `StorageError.Unsupported` 失败；已有包但缺 `xap:Rating` 时只在包结构唯一且空白足够时于包内插入。PNG 写入不支持（含标准 `iTXt`，需要维护容器级 CRC 事务）。来源枚举由 `PhotoGroupMap.RatingSources` 汇总，`XmpRatingStoreFactory` 为每个实际来源选择适配器；没有创建 sidecar 的入口。
   - **RATING-06@mac / @win / @ios**：只做等长与 Rating 附近局部空白吸收的原位写；远端 padding 移位、受控追加与整文件替换不支持。
   - **RATING-06@android**：SAF 目标先核对可定位原位写能力；不可定位句柄、云 Provider 或需要远端移位/扩容的写入在首次修改前失败，不做原位假成功。
@@ -380,19 +380,20 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 ## tools
 
 - **TOOLS-01、TOOLS-02**：外壳与入口。
-  - macOS：`PhotoViewer.Mac/Native/MacToolsWindow.cs`（独立 `NSWindow`，原生侧栏 + 详情；默认 EXIF，无可用 EXIF 时落 DINO）。
+  - macOS：`PhotoViewer.Mac/Native/MacToolsWindow.cs`（独立 `NSWindow`，原生侧栏 + 详情；顺序 EXIF 详情 / 诊断页 / 星级同步，默认 EXIF，无可用 EXIF 时落诊断页）。
   - iOS / iPadOS：`PhotoViewer.iOS/Native/iOSToolsPresenter.cs`（设置同款 `PageSheet` + `UINavigationController` 分组列表导航；主图菜单初次打开显示工具列表，控制栏 EXIF 入口直达 EXIF 详情）。
-  - Windows：`PhotoViewer.Windows/Native/WindowsToolsWindow.cs`（`NavigationView` 两分类，无首页）。
+  - Windows：`PhotoViewer.Windows/Native/WindowsToolsWindow.cs`（`NavigationView` 常驻三分类，无首页）。
   - Android：`PhotoViewer.Android/Native/AndroidToolsPresenter.cs`（设置同款 `BottomSheetDialog` + 分组列表导航；默认半屏收起展示，初次打开显示工具列表，系统返回先回列表再关闭浮层）。
   - **TOOLS-01@win**：工具窗口 960×720、最小 800×560，因常驻侧栏 240 + EXIF 表格 720；普通窗口（进任务栏/Alt-Tab、可最大化）。
-- **TOOLS-02@win**：无首页/返回，常驻两分类；分类顺序与其他端一致为 EXIF → DINO/CV 诊断。
-- **TOOLS-02@mac**：窗口外壳与设置共用同一 SwiftUI 侧栏组件与窗口样式（`PhotoViewer.Mac/Native/SwiftSettings/MacToolsUI.swift`），侧栏几何、选中态与工具栏不另行仿制；详情仍是 AppKit 页面。侧栏常驻、不设工具首页；默认 EXIF，无可用 EXIF 时落 DINO。
-- **TOOLS-02@ios / @android**：分组列表导航，主图菜单初次打开显示工具列表，不自动进入 DINO；两端控制栏 EXIF 入口都直达 EXIF 详情，已展示其他页也明确导航到 EXIF。无当前照片或 EXIF 详情不可用时退回列表。只读边界、生命周期、7 列 EXIF 与 3+2 瓦片不变；原生表格分隔线/分组材质可按 L4 取平台样式，业务列比例与内容不随之改变，也不新增功能。
+- **TOOLS-02@win**：无首页/返回，常驻三分类；分类顺序与其他端一致为 EXIF → DINO/CV 诊断 → 星级同步。
+- **TOOLS-02@mac**：窗口外壳与设置共用同一 SwiftUI 侧栏组件与窗口样式（`PhotoViewer.Mac/Native/SwiftSettings/MacToolsUI.swift`），侧栏几何、选中态与工具栏不另行仿制；详情仍是 AppKit 页面。侧栏常驻、不设工具首页；默认 EXIF，无可用 EXIF 时落诊断页。
+- **TOOLS-02@ios / @android**：分组列表导航，主图菜单初次打开显示工具列表，不自动进入诊断页；两端控制栏 EXIF 入口都直达 EXIF 详情，已展示其他页也明确导航到 EXIF。无当前照片或 EXIF 详情不可用时退回列表。页级写边界、生命周期、7 列 EXIF 与 3+2 瓦片不变；原生表格分隔线/分组材质可按 L4 取平台样式，业务列比例与内容不随之改变，也不新增功能。
 - **TOOLS-03、TOOLS-04**：EXIF 详情。macOS 为虚拟化 `NSTableView`（`PhotoViewer.Mac/Native/MacExifDetailView.cs`）：标签行自绘文本，点击时才在该文本上放置可选中文本框，行高按列宽缓存；iOS 为原生 `UITableViewController(InsetGrouped)`；Windows 7 列 `Grid`；Android 线性行 4 个内容列。
   - **TOOLS-03@ios**：采用原生 `UITableViewController(InsetGrouped)` 键值行（左列中文名 + 英文名/Tag ID，右列值最多 3 行尾部截断，AutoLayout 自适应行高 + 动态字体，保留系统默认卡片背景与发丝分隔线），多格式切换用原生 `UISegmentedControl`，长按行通过系统 `UIContextMenuConfiguration` 提供「拷贝值 / 拷贝名称 / 拷贝整行」。
   - **TOOLS-03@android**：4 个内容列承载 7 列几何，手机与平板同口径。
 - **TOOLS-05**：DINO 五瓦片。共享 `PhotoViewer/Core/AI/DinoDiagnosticPresenter.cs`；五瓦片 3+2，第六格留空，刚体拟合文本以整宽块置于网格下方（四端统一）。
 - **TOOLS-06**：计算时机。共享 presenter 先读库；离开页面或关闭窗口即取消在途任务（`ToolsViewModel.Deactivate()`，由 macOS `MacToolsWindow`、iOS `iOSToolsPresenter`、Windows `WindowsToolsWindow`、Android `AndroidToolsPresenter` 在离页与关闭时调用）。
+- **TOOLS-07**：星级同步矩阵。共享引擎与视图模型待实现（`Core/Rating/Sync` + `RatingSyncViewModel`）；桌面端以虚拟化表格承载矩阵与表头标准/目标选择，移动端在 `PageSheet` / Material 3 底部浮层内以紧凑矩阵承载，复用共享 Dry-Run 计划与精准列写入。
 - **TOOLS-01@web**：不实现工具窗口。
 
 ## scope
