@@ -10,12 +10,12 @@
 
 | 文件 | 职责 |
 |---|---|
-| [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`；元数据开流经 `OpenMetadataReadAsync`，禁止扫流的介质命中枚举元数据时零开流。 |
+| [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`、轻量 `LoadIdentityProbeAsync`（单次读取同时给出墙钟、身份探针与内嵌评分）；元数据开流经 `OpenMetadataReadAsync`，禁止扫流的介质命中枚举元数据时零开流。 |
 | [SessionMetadataCache.cs](SessionMetadataCache.cs) | 会话级拍摄时间与评分缓存。 |
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |
 | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / `RatingSidecarIndex`。 |
 | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | 结构化定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小改写，见 [RATING-01–06][rating] / [§5.3][arch]。 |
-| [ExifModels.cs](ExifModels.cs) | `ExifData` / `MetadataGroup` / `MetadataTag` POCO 与评分来源快照。 |
+| [ExifModels.cs](ExifModels.cs) | `ExifData` / `MetadataGroup` / `MetadataTag` POCO 与评分来源快照；`ExifData` 另含机身序列号、ImageUniqueID 与原始时区偏移。 |
 | [ExifMetadataGrouper.cs](ExifMetadataGrouper.cs) | 展开 MetadataExtractor 目录并按 `ExifChinese` / `ExifToolTags` / `ExifToolValues` 翻译。 |
 | [ExifChinese.cs](ExifChinese.cs) | 中文标签名覆盖表；生成基线见 `ExifChinese.Generated.cs`。 |
 | [ExifToolTags.cs](ExifToolTags.cs) | 英文标签名与品牌覆盖表；生成基线见 `ExifToolTags.Generated.cs`。 |

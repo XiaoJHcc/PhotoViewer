@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MetadataExtractor;
+using PhotoViewer.Core.Identity;
 
 namespace PhotoViewer.Core;
 
@@ -142,6 +143,18 @@ public class ExifData
 
     /// <summary>亚秒时间（用于精确到毫秒的时间戳）</summary>
     public string? SubSecTimeOriginal { get; set; }
+
+    /// <summary>机身序列号（EXIF 0xA431 BodySerialNumber）</summary>
+    public string? BodySerialNumber { get; set; }
+
+    /// <summary>图像唯一标识（EXIF 0xA420 ImageUniqueID）</summary>
+    public string? ImageUniqueId { get; set; }
+
+    /// <summary>原始拍摄时区偏移（EXIF 0x9011 OffsetTimeOriginal），如 "+08:00"</summary>
+    public string? OffsetTimeOriginal { get; set; }
+
+    /// <summary>与本次 EXIF 目录同源的身份探针。</summary>
+    public PhotoIdentityProbe? Identity { get; set; }
 
     /// <summary>文件类型名称（如 ARW、JPEG 等）</summary>
     public string? FileTypeName { get; set; }

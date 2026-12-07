@@ -2487,7 +2487,7 @@ internal sealed partial class WindowsMainWindow
             await WaitForSmokeAsync(() => _analysis.HasDiagnostics, "分析栏 DB 派生诊断", 90);
             RequireSmoke(!_analysis.DiagnosticsPlaceholderVisible, "已提取照片仍显示未提取占位");
             RequireSmoke(_analysis.ShakeLabel.Length > 0, "抖动判定标签为空");
-            checks.Add("PASS analysis panel DB path: extracted fixtures render diagnostics straight from photos.db (no immediate compute)");
+            checks.Add("PASS analysis panel DB path: extracted fixtures render diagnostics straight from features.db (no immediate compute)");
 #else
             // 标准版首次启动无数据库(EDITION-07):两侧开关都关时诊断保持「未提取」,且不起任何后台提取。
             // 用一张从未打开过的素材走真实的首图路径,而不是复用上一段即时计算留下的瓦片状态。

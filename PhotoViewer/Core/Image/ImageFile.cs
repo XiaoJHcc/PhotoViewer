@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Platform;
 using ReactiveUI;
@@ -133,6 +134,7 @@ public class ImageFile : ReactiveObject
             this.RaiseAndSetIfChanged(ref _exifData, value);
             if (!ReferenceEquals(oldValue, value))
             {
+                Identity = value?.Identity;
                 if (value != null) AdoptRating(value);
                 this.RaisePropertyChanged(nameof(PhotoDate));
                 this.RaisePropertyChanged(nameof(Rating));
@@ -590,7 +592,7 @@ public class ImageFile : ReactiveObject
             }
         }
 
-        if (cache == null || index == null || !IsExifLoaded || ExifData is not { } exif ||
+        if (cache == null || index == null || !IsExifLoaded || ExifData is not { } exif || Identity is null ||
             FileSize is not { } size || ModifiedDate is not { } modified ||
             !IsCurrentMetadataVersion(version))
         {
@@ -609,7 +611,7 @@ public class ImageFile : ReactiveObject
             File,
             size,
             modified,
-            new PhotoSummaryMetadata(exif.DateTimeOriginal, embedded, sources),
+            new PhotoSummaryMetadata(exif.DateTimeOriginal, embedded, sources, Identity),
             sidecar);
     }
 
@@ -642,6 +644,7 @@ public class ImageFile : ReactiveObject
     private void ApplySummary(PhotoSummaryMetadata summary)
     {
         Volatile.Write(ref _captureDateBinary, summary.CaptureDate?.ToBinary() ?? 0);
+        if (summary.Identity is { } identity) Identity = identity;
         ApplyRatingCore(summary.Embedded, summary.Sources);
     }
 
@@ -720,6 +723,12 @@ public class ImageFile : ReactiveObject
 
     /// <summary>全部实际评分来源（内嵌 + 已存在的 sidecar），供详情按来源展示。</summary>
     public IReadOnlyList<RatingSourceState> RatingSources => _ratingSources;
+
+    /// <summary>
+    /// 拍摄身份探针：与排序/评分在同一批目录解析中得到；未读取时为 null。
+    /// 拍摄墙钟只认 EXIF 或协议时间，缺失时仍可保留文件名与 L1 强键。
+    /// </summary>
+    public PhotoIdentityProbe? Identity { get; private set; }
 
     /// <summary>
     /// 文件夹枚举得到的 sidecar 索引；由 <see cref="ViewModels.Main.FolderLoadSession"/> 设置。

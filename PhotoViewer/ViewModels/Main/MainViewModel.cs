@@ -173,7 +173,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             .Switch()
             .Subscribe(_ => Tools.SyncCurrentFile(CurrentFile));
 
-        // 文件夹加载完成后,按指纹批量评估抖动判定 — 数据来自 photos.db 已有的 cv_grid + 尺寸,
+        // 文件夹加载完成后,按指纹批量评估抖动判定 — 数据来自 features.db 已有的 cv_grid + 尺寸,
         // 不触发任何图像解码或 ONNX 推理。未入库的文件 IsShake 保持 null(不挂徽标)。
         FolderVM.AllFilesChanged += TriggerShakeEvaluation;
 

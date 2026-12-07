@@ -14,7 +14,7 @@
 |---|---|
 | [ColorEngineLutCheck/](ColorEngineLutCheck/) | 对照串行 skcms 逐字节校验查表与通用色域转换 |
 | [ColorTestTool/](ColorTestTool/) | 共享色彩契约：跨色域、F16 几何与 JPEG 色域推断 |
-| [CoreContractCheck/](CoreContractCheck/) | 存储/XMP/评级/设置/布局契约自检，只写临时目录 |
+| [CoreContractCheck/](CoreContractCheck/) | 存储/XMP/评级/身份匹配/设置/布局契约自检，只写临时目录 |
 | [CvDebugTool/](CvDebugTool/) | CV 网格离线诊断：锐度图、抖动矢量场与判定报告 |
 | [ExifTestTool/](ExifTestTool/) | EXIF 全量提取对照与 RAW 指纹、加速度计诊断 |
 | [HeifFastDecodeTest/](HeifFastDecodeTest/) | HEIF 容器、YUV 转换与快速解码数值/性能验收 |

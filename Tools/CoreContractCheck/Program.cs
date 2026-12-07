@@ -28,11 +28,14 @@ internal static class Program
 
         Console.WriteLine("临时根目录：" + root);
         Directory.CreateDirectory(root);
-        // 先固定隔离数据库路径：评级写回等用例会经 MainViewModel 同步 photos 副本，
+        // 先固定隔离数据库路径：评级写回等用例会经 MainViewModel 同步特征库，
         // 若等到分析用例才初始化，默认路径已落到用户目录。
+        // 三个库分别落在临时根目录：library.db 为永久资产，features 库删除用例只作用于特征库。
         try
         {
             PhotoViewer.Core.Database.PhotoDatabase.Initialize(Path.Combine(root, "core-contract.db"));
+            PhotoViewer.Core.Database.PhotoLibraryDatabase.Initialize(Path.Combine(root, "library.db"));
+            PhotoViewer.Core.Database.IoMetadataCacheDatabase.Initialize(Path.Combine(root, "io_cache.db"));
         }
         catch (Exception exception)
         {
@@ -89,6 +92,8 @@ internal static class Program
             MemoryAdmissionChecks.Run(checks);
             HeifHardwareChecks.Run(checks);
             AnalysisEditionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            PhotoIdentityChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            PhotoLibraryChecks.RunAsync(checks, root).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {

@@ -9,8 +9,11 @@ using PhotoViewer.Core.Settings;
 namespace PhotoViewer.Core.Database;
 
 /// <summary>
-/// 照片缓存数据库静态门面。复用 <see cref="SettingsPathHelper"/> 的基准目录。
+/// 可重建的照片特征缓存库（生产默认 <c>features.db</c>，兼容旧名 <c>photos.db</c>）静态门面。
+/// 复用 <see cref="SettingsPathHelper"/> 的基准目录。
 /// 主键为 <see cref="PhotoFingerprint"/> 计算出的哈希，跨 RAW/JPG/HEIF 同次曝光共享同一指纹。
+/// 用户永久的照片身份与星级在 <see cref="PhotoLibraryDatabase"/> 的 <c>library.db</c>，
+/// 本库只承载可随时清除或重建的 AI/CV 派生数据。
 ///
 /// Schema 由三张表组成(Plan-2-3):
 /// 1. <c>photos</c> — 身份字段 + CV grid 单列(覆盖式,版本 bump 即作废)
@@ -45,6 +48,17 @@ public static class PhotoDatabase
             _dbPath = databasePath == null ? ResolvePath() : Path.GetFullPath(databasePath);
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
 
+            if (databasePath == null)
+            {
+                var directory = Path.GetDirectoryName(_dbPath)!;
+                if (!MigrateLegacyDefaultDatabase(directory) &&
+                    File.Exists(Path.Combine(directory, "photos.db")) &&
+                    !File.Exists(_dbPath))
+                {
+                    throw new InvalidOperationException("旧特征库迁移失败，已保留 photos.db 并停止初始化");
+                }
+            }
+
             if (ShouldResetDueToLegacySchema())
             {
                 DeleteDbFiles();
@@ -75,7 +89,8 @@ public static class PhotoDatabase
     }
 
     /// <summary>
-    /// 开发用:清空整个特征数据库(关闭连接 → 删 photos.db / -wal / -shm → 重新建空库)。
+    /// 开发用:清空特征缓存库(关闭连接 → 删当前 features.db / -wal / -shm → 重新建空库)。
+    /// 只操作 <see cref="_dbPath"/> 指向的当前特征库，绝不发现或删除 <c>library.db</c> / <c>io_cache.db</c>。
     /// AI 设置页的"清除特征数据库"按钮接通此入口。调用后 <see cref="DinoFeatureCache"/> 应同步清进程缓存。
     /// </summary>
     public static Task DeleteDatabaseAsync()
@@ -470,8 +485,19 @@ public static class PhotoDatabase
         if (!_initialized)
         {
             var path = _dbPath ?? ResolvePath();
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
-            Initialize(path);
+            if (string.IsNullOrEmpty(path)) return false;
+            if (!File.Exists(path))
+            {
+                if (_dbPath != null) return false;
+                var legacyPath = Path.Combine(Path.GetDirectoryName(path)!, "photos.db");
+                if (!File.Exists(legacyPath)) return false;
+                // 一次性迁移统一经 Initialize 的锁完成，大库备份不占用 UI 线程。
+                await Task.Run(() => Initialize()).ConfigureAwait(false);
+            }
+            else
+            {
+                Initialize(path);
+            }
         }
 
         await using var conn = OpenConnectionInternal();
@@ -524,7 +550,76 @@ public static class PhotoDatabase
         var settingsPath = SettingsPathHelper.GetDefaultPath("PhotoViewer");
         var dir = Path.GetDirectoryName(settingsPath)!;
         System.IO.Directory.CreateDirectory(dir);
-        return Path.Combine(dir, "photos.db");
+        return Path.Combine(dir, "features.db");
+    }
+
+    /// <summary>
+    /// 旧版本默认库名为 <c>photos.db</c>。仅在默认应用数据目录启用平滑迁移：
+    /// 通过 SQLite 在线备份把主文件与 WAL 中的一致快照写入 <c>features.db</c>，
+    /// 备份成功后才删除旧库。自定义初始化路径保持原样，不做探测或改名。
+    /// </summary>
+    private static bool MigrateLegacyDefaultDatabase(string directory)
+        => TryMigrateLegacyDatabase(directory);
+
+    /// <summary>契约自检专用迁移入口：对指定目录执行与生产默认路径相同的迁移。</summary>
+    internal static bool MigrateLegacyDefaultDatabaseForTest(string directory)
+        => TryMigrateLegacyDatabase(directory);
+
+    private static bool TryMigrateLegacyDatabase(string directory)
+    {
+        lock (_initLock)
+        {
+            string featuresPath = Path.Combine(directory, "features.db");
+            string legacyPath = Path.Combine(directory, "photos.db");
+            if (File.Exists(featuresPath) || !File.Exists(legacyPath)) return false;
+
+            try
+            {
+                using var source = new SqliteConnection($"Data Source={legacyPath};Mode=ReadOnly;Pooling=false");
+                source.Open();
+                using var destination = new SqliteConnection($"Data Source={featuresPath};Pooling=false");
+                destination.Open();
+                source.BackupDatabase(destination);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[PhotoDatabase] photos.db 在线备份到 features.db 失败，保留旧库: {ex.Message}");
+                DeleteFailedBackupFiles(featuresPath);
+                return false;
+            }
+
+            DeleteFileIfExists(legacyPath);
+            DeleteFileIfExists(legacyPath + "-wal");
+            DeleteFileIfExists(legacyPath + "-shm");
+            return true;
+        }
+    }
+
+    private static void DeleteFailedBackupFiles(string featuresPath)
+    {
+        try
+        {
+            if (File.Exists(featuresPath)) File.Delete(featuresPath);
+            if (File.Exists(featuresPath + "-wal")) File.Delete(featuresPath + "-wal");
+            if (File.Exists(featuresPath + "-shm")) File.Delete(featuresPath + "-shm");
+        }
+        catch (Exception cleanupFailure)
+        {
+            throw new InvalidOperationException(
+                "旧特征库仍保留，但不完整的新特征库无法清理，已停止初始化", cleanupFailure);
+        }
+    }
+
+    private static void DeleteFileIfExists(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[PhotoDatabase] 删除旧数据库文件失败 {path}: {ex.Message}");
+        }
     }
 
     /// <summary>

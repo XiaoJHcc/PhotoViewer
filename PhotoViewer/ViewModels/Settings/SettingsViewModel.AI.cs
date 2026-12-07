@@ -119,7 +119,7 @@ public partial class SettingsViewModel
 
     /// <summary>
     /// AI 设置页"清除特征数据库"按钮命令。
-    /// 首次点击进入确认态(3 秒内有效);确认态再次点击才真正执行 — 关闭连接、删 photos.db / -wal / -shm、
+    /// 首次点击进入确认态(3 秒内有效);确认态再次点击才真正执行 — 关闭连接、删 features.db / -wal / -shm、
     /// 清空 DINO（AI 版）、抖动判定与分析派生进程缓存,然后重建空库。
     /// 没有系统确认控件的壳使用本命令；有系统确认控件的壳改用
     /// <see cref="ClearFeatureDatabaseConfirmedAsync"/>，不进入对用户不可见的 arm 态。

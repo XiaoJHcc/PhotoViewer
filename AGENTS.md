@@ -46,6 +46,7 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer/Core/Color/](PhotoViewer/Core/Color/AGENTS.md) | 色彩标签与线性/显示编码转换 |
 | [PhotoViewer/Core/Database/](PhotoViewer/Core/Database/AGENTS.md) | SQLite 照片缓存、指纹与特征表 |
 | [PhotoViewer/Core/Exif/](PhotoViewer/Core/Exif/AGENTS.md) | EXIF/XMP 读写与标签解析 |
+| [PhotoViewer/Core/Identity/](PhotoViewer/Core/Identity/AGENTS.md) | 照片身份探针规范化、L1–L3 确定性匹配与 Enrich 补齐 |
 | [PhotoViewer/Core/Image/](PhotoViewer/Core/Image/AGENTS.md) | 解码、缓存、加载会话、预取与增强 |
 | [PhotoViewer/Core/Input/](PhotoViewer/Core/Input/AGENTS.md) | 平台中立手势与快捷键模型 |
 | [PhotoViewer/Core/Memory/](PhotoViewer/Core/Memory/AGENTS.md) | 内存压力状态机、预算与准入 |

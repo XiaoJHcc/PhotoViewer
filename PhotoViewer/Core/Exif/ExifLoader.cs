@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
@@ -18,7 +19,18 @@ namespace PhotoViewer.Core;
 public readonly record struct PhotoSummaryMetadata(
     DateTime? CaptureDate,
     XmpRatingSnapshot Embedded,
-    IReadOnlyList<RatingSourceState> Sources);
+    IReadOnlyList<RatingSourceState> Sources,
+    PhotoIdentityProbe? Identity = null);
+
+/// <summary>
+/// 单次头部读取得到的拍摄墙钟、身份探针与内嵌评分。
+/// 墙钟只来自 EXIF DateTimeOriginal 或枚举阶段的协议时间，缺失时为 null，
+/// 不以文件修改时间顶替。
+/// </summary>
+public readonly record struct PhotoIdentityProbeResult(
+    DateTime? CaptureWallTime,
+    PhotoIdentityProbe Identity,
+    XmpRatingSnapshot Embedded);
 
 /// <summary>
 /// EXIF 数据加载编排器：读取 MetadataExtractor 目录并拼装 <see cref="ExifData"/>。
@@ -26,6 +38,9 @@ public readonly record struct PhotoSummaryMetadata(
 /// </summary>
 public static class ExifLoader
 {
+    /// <summary>EXIF SubSecTimeOriginal (tag 37521)。</summary>
+    private const int TagSubSecTimeOriginal = 37521;
+
     /// <summary>
     /// 异步加载文件的完整 EXIF 数据（仅解析元数据，不解码像素）。
     /// </summary>
@@ -103,6 +118,17 @@ public static class ExifLoader
                 exifData.SonyFocusFrameSize = SonyMakernoteParser.ParseFocusFrameSize(sonyMakernote);
             }
 
+            try
+            {
+                exifData.Identity = BuildIdentityProbe(file.Name, exifSubIfd, exifIfd0);
+            }
+            catch
+            {
+                exifData.Identity = new PhotoIdentityProbe(
+                    captureWallTime: exifData.DateTimeOriginal,
+                    originalStem: file.Name);
+            }
+
             return exifData;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
@@ -131,6 +157,53 @@ public static class ExifLoader
         if (TryBuildPrefetchedSummary(file) is { } prefetched)
             return Task.FromResult((prefetched.Embedded, prefetched.Sources));
         return RatingSourceReader.ReadAsync(file, sidecarIndex, throwOnStorageFailure, cancellationToken);
+    }
+
+    /// <summary>
+    /// 轻量读取身份探针：单次 <see cref="StorageMetadataStream.OpenMetadataReadAsync"/> 与
+    /// <see cref="ImageMetadataReader.ReadMetadata(Stream)"/> 同时返回拍摄墙钟、完整身份探针与内嵌评分。
+    /// 拍摄时间只认 EXIF DateTimeOriginal（或枚举阶段的协议时间），缺失时保持 null，绝不以修改时间顶替。
+    /// </summary>
+    public static Task<PhotoIdentityProbeResult?> LoadIdentityProbeAsync(
+        IFileRef file,
+        CancellationToken cancellationToken = default)
+        => LoadIdentityProbeAsync(file, throwOnStorageFailure: false, cancellationToken);
+
+    internal static async Task<PhotoIdentityProbeResult?> LoadIdentityProbeAsync(
+        IFileRef file,
+        bool throwOnStorageFailure,
+        CancellationToken cancellationToken)
+    {
+        // 协议源等禁止全目录扫流的介质：枚举阶段已携带可信元数据，零开流直接组探针。
+        if (TryBuildPrefetchedSummary(file, out var metadata) is { } prefetched)
+        {
+            var identity = metadata?.ToIdentityProbe(file.Name)
+                ?? new PhotoIdentityProbe(originalStem: file.Name);
+            return new PhotoIdentityProbeResult(identity.CaptureWallTime, identity, prefetched.Embedded);
+        }
+
+        var filePath = file.StorageId.Value;
+        try
+        {
+            await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var directories = ImageMetadataReader.ReadMetadata(stream);
+
+            var identity = BuildIdentityProbe(
+                file.Name,
+                FindShootingExifSubIfd(directories),
+                directories.OfType<ExifIfd0Directory>().FirstOrDefault());
+            return new PhotoIdentityProbeResult(
+                identity.CaptureWallTime,
+                identity,
+                ReadEmbeddedSnapshot(directories));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
+                                   (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(ex)))
+        {
+            Console.WriteLine("Failed to read identity probe (" + filePath + "): " + ex.Message);
+            return null;
+        }
     }
 
     /// <summary>
@@ -197,7 +270,8 @@ public static class ExifLoader
         return new PhotoSummaryMetadata(
             metadata?.CaptureWallTime,
             rating,
-            [new RatingSourceState(XmpRatingSource.Embedded, file, rating)]);
+            [new RatingSourceState(XmpRatingSource.Embedded, file, rating)],
+            metadata?.ToIdentityProbe(file.Name) ?? new PhotoIdentityProbe(originalStem: file.Name));
     }
 
     /// <summary>只用协议已确认的字段构造 EXIF 视图；未提供的标签保持缺失，不伪造完整元数据。</summary>
@@ -209,10 +283,13 @@ public static class ExifLoader
         var exifData = new ExifData
         {
             FilePath = filePath,
+            Identity = summary.Identity,
             DateTimeOriginal = metadata?.CaptureWallTime,
             SubSecTimeOriginal = metadata?.CaptureSubSec,
             CameraMake = metadata?.CameraMake,
             CameraModel = metadata?.CameraModel,
+            BodySerialNumber = metadata?.CameraSerial,
+            OffsetTimeOriginal = PhotoIdentityText.FormatUtcOffset(metadata?.CaptureTzOffset),
             EmbeddedRating = summary.Embedded,
             RatingState = summary.Embedded.State,
             Rating = summary.Embedded.ValueOrNull,
@@ -246,6 +323,7 @@ public static class ExifLoader
             return prefetched;
 
         DateTime? captureDate = null;
+        PhotoIdentityProbe? identity = null;
         XmpRatingSnapshot embedded;
         try
         {
@@ -255,13 +333,19 @@ public static class ExifLoader
 
             try
             {
+                // 同一次目录解析先取排序键，再补可选身份标签；标签异常不影响拍摄时间。
                 captureDate = ReadCaptureDate(FindShootingExifSubIfd(directories));
+                identity = BuildIdentityProbe(
+                    file.Name,
+                    FindShootingExifSubIfd(directories),
+                    directories.OfType<ExifIfd0Directory>().FirstOrDefault());
+                captureDate = identity.CaptureWallTime;
             }
             catch (Exception exception)
             {
-                // 拍摄时间只是排序键：解析失败不能连带丢掉同一批目录里的评分。
-                Console.WriteLine("Failed to read capture date (" + file.StorageId.Value + "): " + exception.Message);
-                captureDate = null;
+                // 可选身份标签解析失败不覆盖已读到的拍摄时间，也不影响评分。
+                Console.WriteLine("Failed to read capture identity (" + file.StorageId.Value + "): " + exception.Message);
+                identity = new PhotoIdentityProbe(captureWallTime: captureDate, originalStem: file.Name);
             }
 
             embedded = XmpRatingReader.ReadDirectories(directories.OfType<XmpDirectory>());
@@ -297,7 +381,92 @@ public static class ExifLoader
             sources.Add(await RatingSourceReader.ReadSidecarAsync(sidecar, throwOnStorageFailure, cancellationToken)
                 .ConfigureAwait(false));
 
-        return new PhotoSummaryMetadata(captureDate, embedded, sources);
+        return new PhotoSummaryMetadata(captureDate, embedded, sources, identity);
+    }
+
+    /// <summary>
+    /// 从已解析目录构造身份探针：只读取可直接比较的拍摄事实，任何缺失字段保持 null。
+    /// </summary>
+    private static PhotoIdentityProbe BuildIdentityProbe(
+        string fileName,
+        ExifSubIfdDirectory? subIfd,
+        ExifIfd0Directory? ifd0)
+    {
+        string? cameraSerial = null;
+        string? imageUniqueId = null;
+        string? offsetTimeOriginal = null;
+        string? subSec = null;
+        int? focalLengthX100 = null;
+        int? apertureX100 = null;
+        long? exposureUs = null;
+        int? iso = null;
+
+        if (subIfd != null)
+        {
+            if (subIfd.HasTagName(ExifDirectoryBase.TagBodySerialNumber))
+                cameraSerial = subIfd.GetString(ExifDirectoryBase.TagBodySerialNumber);
+
+            if (subIfd.HasTagName(ExifDirectoryBase.TagImageUniqueId))
+                imageUniqueId = subIfd.GetString(ExifDirectoryBase.TagImageUniqueId);
+
+            if (subIfd.HasTagName(ExifDirectoryBase.TagTimeZoneOriginal))
+                offsetTimeOriginal = subIfd.GetString(ExifDirectoryBase.TagTimeZoneOriginal);
+
+            if (subIfd.HasTagName(TagSubSecTimeOriginal))
+                subSec = subIfd.GetString(TagSubSecTimeOriginal);
+
+            if (subIfd.TryGetRational(ExifDirectoryBase.TagFocalLength, out var focalLength))
+                focalLengthX100 = ToHundredths(focalLength);
+
+            if (subIfd.TryGetRational(ExifDirectoryBase.TagFNumber, out var aperture))
+                apertureX100 = ToHundredths(aperture);
+
+            if (subIfd.TryGetRational(ExifDirectoryBase.TagExposureTime, out var exposureTime))
+                exposureUs = ToMicroseconds(exposureTime);
+
+            if (subIfd.TryGetInt32(ExifDirectoryBase.TagIsoEquivalent, out var isoValue))
+                iso = isoValue;
+        }
+
+        string? cameraMake = null;
+        string? cameraModel = null;
+        if (ifd0 != null)
+        {
+            if (ifd0.HasTagName(ExifDirectoryBase.TagMake))
+                cameraMake = ifd0.GetDescription(ExifDirectoryBase.TagMake);
+            if (ifd0.HasTagName(ExifDirectoryBase.TagModel))
+                cameraModel = ifd0.GetDescription(ExifDirectoryBase.TagModel);
+        }
+
+        return new PhotoIdentityProbe(
+            imageUniqueId: imageUniqueId,
+            captureWallTime: ReadCaptureDate(subIfd),
+            captureTzOffset: offsetTimeOriginal,
+            captureSubSec: subSec,
+            originalStem: fileName,
+            cameraMake: cameraMake,
+            cameraModel: cameraModel,
+            cameraSerial: cameraSerial,
+            focalLengthX100: focalLengthX100,
+            apertureX100: apertureX100,
+            exposureUs: exposureUs,
+            iso: iso);
+    }
+
+    private static int? ToHundredths(Rational value)
+    {
+        if (value.Denominator == 0) return null;
+        double scaled = (double)value.Numerator / value.Denominator * 100;
+        if (!double.IsFinite(scaled) || scaled <= 0 || scaled > int.MaxValue) return null;
+        return (int)Math.Round(scaled, MidpointRounding.AwayFromZero);
+    }
+
+    private static long? ToMicroseconds(Rational value)
+    {
+        if (value.Denominator == 0) return null;
+        double scaled = (double)value.Numerator / value.Denominator * 1_000_000d;
+        if (!double.IsFinite(scaled) || scaled <= 0 || scaled > long.MaxValue) return null;
+        return (long)Math.Round(scaled, MidpointRounding.AwayFromZero);
     }
 
     private static DateTime? ReadCaptureDate(ExifSubIfdDirectory? subIfd)
@@ -488,8 +657,16 @@ public static class ExifLoader
         if (subIfd.HasTagName(ExifDirectoryBase.TagTimeZone))
             exifData.TimeZone = subIfd.GetDescription(ExifDirectoryBase.TagTimeZone);
 
+        if (subIfd.HasTagName(ExifDirectoryBase.TagBodySerialNumber))
+            exifData.BodySerialNumber = subIfd.GetString(ExifDirectoryBase.TagBodySerialNumber);
+
+        if (subIfd.HasTagName(ExifDirectoryBase.TagImageUniqueId))
+            exifData.ImageUniqueId = subIfd.GetString(ExifDirectoryBase.TagImageUniqueId);
+
+        if (subIfd.HasTagName(ExifDirectoryBase.TagTimeZoneOriginal))
+            exifData.OffsetTimeOriginal = subIfd.GetString(ExifDirectoryBase.TagTimeZoneOriginal);
+
         // SubSecTimeOriginal (tag 37521)
-        const int TagSubSecTimeOriginal = 37521;
         if (subIfd.HasTagName(TagSubSecTimeOriginal))
             exifData.SubSecTimeOriginal = subIfd.GetString(TagSubSecTimeOriginal);
     }

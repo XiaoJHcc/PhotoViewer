@@ -73,7 +73,7 @@ internal sealed partial class WindowsSettingsPages
 
         var clearRow = WindowsSettingsCard.Row(
             "清除已提取的 DINO / CV 特征(不可撤销)",
-            "删除 photos.db 中的特征与派生缓存，之后可重新提取",
+            "删除 features.db 中的特征与派生缓存，之后可重新提取",
             clearButton);
 
         var similarityGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };

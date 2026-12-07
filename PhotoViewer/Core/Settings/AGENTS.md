@@ -26,4 +26,4 @@
 | [NativeSettingsPresenter.cs](NativeSettingsPresenter.cs) | 原生设置展示器：`INativeSettingsPresenter` + `TryPresent`，四端各自实现原生弹窗/窗口，未注入返回 false。 |
 | [LayoutMode.cs](LayoutMode.cs) | 布局枚举：`Row`/`Col`/`Auto`/`Phone`；「手机」只在支持该形态的平台出现，其余平台按自动处理。 |
 | [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项。 |
-| [SettingsPathHelper.cs](SettingsPathHelper.cs) | 默认数据目录：Windows `%LOCALAPPDATA%`、Apple 沙盒 `Documents`、macOS `ApplicationData`、其他 XDG；`photos.db` 共用。 |
+| [SettingsPathHelper.cs](SettingsPathHelper.cs) | 默认数据目录：Windows `%LOCALAPPDATA%`、Apple 沙盒 `Documents`、macOS `ApplicationData`、其他 XDG；资产库、特征库与 I/O 缓存共用。 |

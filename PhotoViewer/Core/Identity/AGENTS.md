@@ -1,0 +1,24 @@
+# Core/Identity — 照片身份探针与确定性匹配
+
+## 定位与上游链接
+
+`namespace PhotoViewer.Core.Identity`
+
+按 [存储介质适配、照片身份库与星级同步架构计划 §2.2](../../../Plans/storage-identity-rating-sync-plan.md) 建立跨路径、跨格式的照片身份归一：
+只使用可核验的拍摄元数据，不参与视觉相似度聚类，也不以文件修改时间补拍摄时间。
+
+## 代码索引
+
+| 文件 | 职责 |
+|---|---|
+| [PhotoIdentityProbe.cs](PhotoIdentityProbe.cs) | 不可变身份探针：墙钟、时区、亚秒、原始主文件名、机身与曝光签名；构造时规范化，判定 L1 强唯一键，`Enrich` 只补空列。 |
+| [PhotoIdentityText.cs](PhotoIdentityText.cs) | 字段规范化唯一口径：墙钟秒精度并统一 `Unspecified`、亚秒 3 位毫秒、厂商/机型 trim + upper、主文件名小写、时区 `+08:00`。 |
+| [PhotoIdentityMatcher.cs](PhotoIdentityMatcher.cs) | 候选与匹配结果类型；严格按 L1 → L2 → L3 判定，多候选一律 `Ambiguous`，缺墙钟且无 L1 强键为 `Unidentifiable`。 |
+
+## 本模块硬约束
+
+- 拍摄墙钟只来自 EXIF `DateTimeOriginal` 或枚举阶段的协议时间；**不得**以 `ModifiedDate`、文件名中的时间或解码时间回退。
+- 匹配严格按 L1（UMID / 序列号 + ImageUniqueID / 序列号 + 快门计数）→ L2（同墙钟 + 同名或别名）→ L3（同墙钟 + 亚秒 + 机型 + 曝光签名）执行；同一层级命中多个候选返回 `Ambiguous`，不继续降级猜测。全零唯一串与零快门计数属于占位值，不参与 L1。
+- L2 只比较双方都有值的机型、序列号与亚秒，允许 PTP 无亚秒与本地 RAW 互补；L3 要求亚秒与机型双方非空且一致，序列号双方有值必须一致，焦距/光圈/快门/ISO 双方有值必须一致。
+- `Enrich` 只补空列，绝不覆盖已存非空真值；历史 v1 指纹只在存在 EXIF 拍摄墙钟时计算。
+- 严禁视觉相似度、文件名模糊匹配与文件修改时间参与身份判定。

@@ -39,7 +39,7 @@
 | [HeifOrientationReader.cs](HeifOrientationReader.cs) | 直读 HEIF 主项 irot 的方向兜底。 |
 | [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面：注入、代理口径、预旋转标记、CPU 预算与失败原因。 |
 | [RawLoader.cs](RawLoader.cs) | RAW 解码门面：扩展名识别、平台分发、代理缩渲染与预旋转标记。 |
-| [ImageFile.cs](ImageFile.cs) | 单文件状态：身份、EXIF、评分来源、缩略图查询视图与元数据世代。 |
+| [ImageFile.cs](ImageFile.cs) | 单文件状态：身份探针、EXIF、评分来源、缩略图查询视图与元数据世代；列表首读与排序/评分共用同一次目录解析。 |
 | [PhotoGroupMap.cs](PhotoGroupMap.cs) | 同名 RAW/HEIF/JPG 合并分组：代表 + 伴侣、索引与评分冲突聚合。 |
 | [ZoomPresets.cs](ZoomPresets.cs) | 预设缩放档位查询：取上/下最近一档，端点返回 null。 |
 | [Heif/HeifContainer.cs](Heif/HeifContainer.cs) | 纯托管 ISOBMFF 子集解析：主图/grid/thmb、属性、方向、色彩与位深。 |
