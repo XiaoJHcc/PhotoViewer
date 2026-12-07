@@ -393,7 +393,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **TOOLS-03@android**：4 个内容列承载 7 列几何，手机与平板同口径。
 - **TOOLS-05**：DINO 五瓦片。共享 `PhotoViewer/Core/AI/DinoDiagnosticPresenter.cs`；五瓦片 3+2，第六格留空，刚体拟合文本以整宽块置于网格下方（四端统一）。
 - **TOOLS-06**：计算时机。共享 presenter 先读库；离开页面或关闭窗口即取消在途任务（`ToolsViewModel.Deactivate()`，由 macOS `MacToolsWindow`、iOS `iOSToolsPresenter`、Windows `WindowsToolsWindow`、Android `AndroidToolsPresenter` 在离页与关闭时调用）。
-- **TOOLS-07**：星级同步矩阵。共享引擎与视图模型待实现（`Core/Rating/Sync` + `RatingSyncViewModel`）；桌面端以虚拟化表格承载矩阵与表头标准/目标选择，移动端在 `PageSheet` / Material 3 底部浮层内以紧凑矩阵承载，复用共享 Dry-Run 计划与精准列写入。
+- **TOOLS-07**：星级同步矩阵。共享引擎与视图模型在 `PhotoViewer/Core/Rating/Sync/`（`RatingSyncWorkspaceBuilder` / `RatingSyncPlanner` / `RatingSyncExecutor` / `MinimalXmpSidecarBuilder`）与 `PhotoViewer/ViewModels/Tools/RatingSyncViewModel.cs`。macOS 在 `PhotoViewer.Mac/Native/MacRatingSyncView.cs` 以顶部两行作用域/策略栏、与 `NSTableView.RectForColumn` 像素对齐的横向同步表头、虚拟化 `NSTableView` 及底部执行栏承载，并挂入 `MacToolsUI.swift` 三分类侧栏与系统「工具」菜单；Windows / iOS / Android 待接入。
 - **TOOLS-01@web**：不实现工具窗口。
 
 ## scope

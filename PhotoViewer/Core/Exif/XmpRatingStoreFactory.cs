@@ -26,7 +26,7 @@ public static class XmpRatingStoreFactory
         if (HasExtension(extension, ".png"))
             throw Unsupported(file.Name, extension, "PNG 写入需要同步重建 iTXt 长度与 CRC，不支持");
 
-        var adapter = CreateEmbeddedAdapter(extension)
+        var adapter = TryCreateEmbeddedAdapter(file.Name)
             ?? throw Unsupported(file.Name, extension);
         return new ContainerRatingStore(file, adapter);
     }
@@ -44,15 +44,17 @@ public static class XmpRatingStoreFactory
     {
         if (string.IsNullOrWhiteSpace(fileName)) return false;
         var extension = Path.GetExtension(fileName);
-        return HasExtension(extension, ".xmp") || CreateEmbeddedAdapter(extension) != null;
+        return HasExtension(extension, ".xmp") || TryCreateEmbeddedAdapter(fileName) != null;
     }
 
     /// <summary>该扩展名是否有内嵌 XMP 容器适配器（决定它能否作为一个可写的内嵌来源）。</summary>
     public static bool HasEmbeddedAdapter(string fileName) =>
-        CreateEmbeddedAdapter(Path.GetExtension(fileName)) != null;
+        TryCreateEmbeddedAdapter(fileName) != null;
 
-    private static IXmpContainerAdapter? CreateEmbeddedAdapter(string extension)
+    /// <summary>按文件名选择内嵌 XMP 容器适配器；不支持的格式返回 null。</summary>
+    internal static IXmpContainerAdapter? TryCreateEmbeddedAdapter(string fileName)
     {
+        var extension = Path.GetExtension(fileName);
         if (HasExtension(extension, ".jpg", ".jpeg", ".jpe", ".jfif"))
             return new JpegXmpContainerAdapter();
         if (HasExtension(extension, ".heic", ".heif", ".hif", ".avif", ".cr3"))

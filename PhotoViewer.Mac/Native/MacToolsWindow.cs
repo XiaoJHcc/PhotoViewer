@@ -18,6 +18,7 @@ internal sealed class MacToolsWindow : IDisposable
     private ToolsWindowDelegate? _windowDelegate;
     private MacExifDetailView? _exifPage;
     private MacDiagnosticView? _diagnosticPage;
+    private MacRatingSyncView? _ratingSyncPage;
     private bool _open;
     private bool _rendering;
     private bool _disposed;
@@ -66,6 +67,8 @@ internal sealed class MacToolsWindow : IDisposable
         }
         else if (row == 1 && !ReferenceEquals(_main.Tools.CurrentTool, _main.Tools.DiagnosticDebug))
             _main.Tools.OpenDiagnostic();
+        else if (row == 2 && _main.Tools.CurrentTool is not RatingSyncViewModel)
+            _main.Tools.OpenRatingSync();
         _selected = row;
         Render();
     }
@@ -93,12 +96,19 @@ internal sealed class MacToolsWindow : IDisposable
                 if (_main.Tools.IsExifDetailEnabled) _main.Tools.OpenExifDetail();
                 else _main.Tools.OpenDiagnostic();
             }
-            bool exif = _main.Tools.CurrentTool is ExifDetailViewModel;
-            _selected = exif ? 0 : 1;
+            var current = _main.Tools.CurrentTool;
+            bool exif = current is ExifDetailViewModel;
+            bool ratingSync = current is RatingSyncViewModel;
+            _selected = exif ? 0 : ratingSync ? 2 : 1;
             if (exif)
             {
                 _exifPage ??= AddPage(new MacExifDetailView());
-                _exifPage.Show((ExifDetailViewModel)_main.Tools.CurrentTool!);
+                _exifPage.Show((ExifDetailViewModel)current!);
+            }
+            else if (ratingSync)
+            {
+                _ratingSyncPage ??= AddPage(new MacRatingSyncView(_main.Tools.RatingSync));
+                _ratingSyncPage.Sync();
             }
             else
             {
@@ -110,7 +120,8 @@ internal sealed class MacToolsWindow : IDisposable
                 _diagnosticPage.Sync();
             }
             if (_exifPage != null) _exifPage.Hidden = !exif;
-            if (_diagnosticPage != null) _diagnosticPage.Hidden = exif;
+            if (_diagnosticPage != null) _diagnosticPage.Hidden = exif || ratingSync;
+            if (_ratingSyncPage != null) _ratingSyncPage.Hidden = !ratingSync;
             _detail.LayoutPages();
             PushState(_main.Tools.IsExifDetailEnabled);
         }
@@ -159,6 +170,7 @@ internal sealed class MacToolsWindow : IDisposable
         MacToolsNative.SelectSink = null;
         _exifPage?.Dispose();
         _diagnosticPage?.Dispose();
+        _ratingSyncPage?.Dispose();
         if (_window != null) { _window.Delegate = null; _window.Dispose(); }
         _windowDelegate?.Dispose();
     }

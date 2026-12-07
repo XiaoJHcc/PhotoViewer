@@ -48,7 +48,7 @@ macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=stand
 
 | 文件 | 职责 |
 |---|---|
-| [Native/MacToolsWindow.cs](Native/MacToolsWindow.cs) / [Native/MacExifDetailView.cs](Native/MacExifDetailView.cs) / [Native/MacDiagnosticView.cs](Native/MacDiagnosticView.cs) | 非模态单例工具窗：SwiftUI 双栏外壳 + EXIF 表格 / DINO·CV 诊断页。 |
+| [Native/MacToolsWindow.cs](Native/MacToolsWindow.cs) / [Native/MacExifDetailView.cs](Native/MacExifDetailView.cs) / [Native/MacDiagnosticView.cs](Native/MacDiagnosticView.cs) / [Native/MacRatingSyncView.cs](Native/MacRatingSyncView.cs) | 非模态单例工具窗：SwiftUI 三分类双栏外壳 + EXIF 表格 / DINO·CV 诊断页 / 星级同步矩阵页。 |
 | [Native/MacNativeSettingsPresenter.cs](Native/MacNativeSettingsPresenter.cs) / [Native/MacSettingsBridge.cs](Native/MacSettingsBridge.cs) | 设置工作副本、校验持久化与 SwiftUI 状态/动作桥；动态库 C ABI。 |
 | [Native/SwiftSettings/MacSettingsUI.swift](Native/SwiftSettings/MacSettingsUI.swift) | 设置窗口 SwiftUI 实现，以 `@_cdecl` 导出并按 JSON 动作回传。 |
 | [Native/SwiftSettings/MacToolsUI.swift](Native/SwiftSettings/MacToolsUI.swift) | 工具窗口 SwiftUI 外壳，详情栏挂 C# 拥有的 `NSView`。 |

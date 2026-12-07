@@ -95,6 +95,7 @@ internal static class Program
             PhotoIdentityChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PhotoLibraryChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingDatabaseIntegrationChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            RatingSyncChecks.RunAsync(checks, root).GetAwaiter().GetResult();
         }
         catch (Exception exception)
         {

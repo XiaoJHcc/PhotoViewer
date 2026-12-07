@@ -64,6 +64,41 @@ public interface IFolderRef : IStorageItemRef
 
     Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
         => throw StorageException.Unsupported("新建子文件");
+
+    /// <summary>
+    /// 原子新建子文件并写入内容：目标已存在时抛 <see cref="StorageError.ChangedExternally"/>，
+    /// 绝不覆盖已有文件；写入失败时尽力删除半成品后上抛。
+    /// </summary>
+    async Task<IFileRef> CreateFileWithContentAsync(
+        string name,
+        Func<Stream, CancellationToken, Task> writeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(writeAsync);
+        if (await FindFileAsync(name, cancellationToken).ConfigureAwait(false) is not null)
+            throw StorageException.ChangedExternally(name);
+
+        var file = await CreateFileAsync(name, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await file.AtomicWriteAsync(writeAsync, expectedRevision: null, cancellationToken).ConfigureAwait(false);
+            return file;
+        }
+        catch
+        {
+            try
+            {
+                await file.DeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                // 半成品清理属于收尾；删除失败不遮蔽原始写入错误。
+            }
+
+            throw;
+        }
+    }
 }
 
 public sealed class StorageItemBasicProperties

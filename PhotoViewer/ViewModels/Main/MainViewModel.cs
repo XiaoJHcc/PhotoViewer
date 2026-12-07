@@ -12,6 +12,7 @@ using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main.File;
@@ -562,6 +563,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         // 提取自己的存储访问租约由后台任务在收尾时归还,UI 线程不等它结束。
         FileVM.SimilarityPanel.Dispose();
 #endif
+        Tools.Dispose();
         FolderVM.Dispose();
         RatingSources.Dispose();
         Settings.Dispose();
@@ -1281,6 +1283,137 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         ControlVM.RaisePropertyChanged(nameof(ControlVM.CurrentExifData));
         FileVM.ThumbnailList.RefreshFilters(retainFile: CurrentFile);
+    }
+
+    /// <summary>
+    /// 星级同步工具写入后刷新主屏：受影响组先失效会话缓存并重读磁盘真实来源（能立刻发现新建的
+    /// <c>.xmp</c>）；星级库被修改时重查 <c>library.db</c>。全部结果在 UI 线程一次落位并通知，
+    /// 刷新卡片、控制栏、冲突三角、来源浮窗与筛选计数。
+    /// </summary>
+    internal async Task RefreshAfterRatingSyncAsync(
+        RatingSyncExecutionResult result,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (_disposed) return;
+
+        var allFiles = FolderVM.AllFiles;
+        if (allFiles.Count == 0) return;
+
+        var affectedFileIds = new HashSet<string>(result.AffectedFileIds, StringComparer.Ordinal);
+        bool currentFolderSidecarCreated = result.CreatedSidecarCount > 0
+            && FolderVM.CurrentFolder is { } currentFolder
+            && result.AffectedFolderIds.Contains(currentFolder.StorageId.Value, StringComparer.Ordinal);
+        bool databaseModified = result.DatabaseModified && Settings.EnableRatingDatabase;
+
+        var groups = new List<PhotoGroup>();
+        var groupIds = new HashSet<string>(StringComparer.Ordinal);
+        var databaseFiles = new List<ImageFile>();
+        foreach (var file in allFiles)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (file.FolderAccessToken.IsCancellationRequested) continue;
+            bool diskAffected = affectedFileIds.Contains(file.File.StorageId.Value)
+                || currentFolderSidecarCreated;
+            if (diskAffected)
+            {
+                var group = GetRatingGroup(file);
+                if (groupIds.Add(group.Id)) groups.Add(group);
+
+                if (Settings.EnableRatingDatabase) databaseFiles.Add(file);
+            }
+            else if (databaseModified && file.Identity is { HasValidCaptureIdentity: true })
+            {
+                databaseFiles.Add(file);
+            }
+        }
+
+        var reloadFiles = new List<ImageFile>();
+        var reloadIds = new HashSet<StorageItemId>();
+        var databaseIds = new HashSet<StorageItemId>(databaseFiles.Select(file => file.File.StorageId));
+        foreach (var group in groups)
+        {
+            foreach (var member in group.Files)
+            {
+                if (reloadIds.Add(member.File.StorageId)) reloadFiles.Add(member);
+                if (Settings.EnableRatingDatabase && databaseIds.Add(member.File.StorageId))
+                    databaseFiles.Add(member);
+            }
+        }
+
+        var readings = new Dictionary<StorageItemId, IReadOnlyList<RatingSourceState>>();
+        if (reloadFiles.Count > 0)
+        {
+            FolderVM.InvalidateMetadataCache(reloadFiles.Select(file => file.File.StorageId));
+            try
+            {
+                foreach (var file in reloadFiles)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var (_, sources) = await RatingSourceReader.ReadAsync(
+                            file.File,
+                            sidecarIndex: null,
+                            throwOnStorageFailure: false,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                    readings[file.File.StorageId] = sources;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (StorageException.IsAvailabilityFailure(exception))
+            {
+                Console.WriteLine("[Rating] 同步后重读评分来源失败，保留最近一次快照：" + exception.Message);
+                return;
+            }
+        }
+
+        if (databaseFiles.Count > 0 && Settings.EnableRatingDatabase)
+        {
+            long generation;
+            lock (_databaseRatingGate)
+            {
+                foreach (var file in databaseFiles) _databaseRatingQueried.Remove(file.File.StorageId);
+                generation = _databaseRatingGeneration;
+            }
+
+            foreach (var file in databaseFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await EnsureDatabaseRatingCoreAsync(file, generation, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var notifyFiles = new List<ImageFile>();
+        var notifyIds = new HashSet<StorageItemId>();
+        foreach (var file in reloadFiles)
+        {
+            if (notifyIds.Add(file.File.StorageId)) notifyFiles.Add(file);
+        }
+
+        foreach (var file in databaseFiles)
+        {
+            if (notifyIds.Add(file.File.StorageId)) notifyFiles.Add(file);
+        }
+
+        if (notifyFiles.Count == 0) return;
+
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            foreach (var file in reloadFiles)
+            {
+                // 新建/替换过 .xmp 后旧枚举索引不再可信，下一次元数据读取回退到逐文件查找。
+                file.RatingSidecarIndex = null;
+                if (readings.TryGetValue(file.File.StorageId, out var sources))
+                    file.ApplyRatingSourcesSilently(sources);
+            }
+
+            foreach (var file in notifyFiles) file.NotifyRatingSourcesChanged();
+            RefreshRatingDependentState();
+        }).ConfigureAwait(false);
     }
 
     /// <summary>

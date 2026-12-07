@@ -359,6 +359,66 @@ public sealed class LocalFolderRef : IFolderRef
         }
     }
 
+    /// <summary>
+    /// 同目录临时文件 + 原子改名落位：目标已存在时绝不覆盖，写入失败时清理临时文件。
+    /// </summary>
+    public async Task<IFileRef> CreateFileWithContentAsync(
+        string name,
+        Func<Stream, CancellationToken, Task> writeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(writeAsync);
+        var targetPath = GetChildPath(name);
+        if (File.Exists(targetPath))
+            throw StorageException.ChangedExternally(name);
+
+        var tempPath = System.IO.Path.Combine(
+            _localPath,
+            $".{name}.{Guid.NewGuid():N}.tmp");
+        bool moved = false;
+        try
+        {
+            await using (var stream = new FileStream(tempPath, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                BufferSize = 65536,
+                Options = FileOptions.Asynchronous | FileOptions.WriteThrough,
+            }))
+            {
+                await writeAsync(stream, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(tempPath, targetPath, overwrite: false);
+                moved = true;
+            }
+            catch (IOException) when (File.Exists(targetPath))
+            {
+                throw StorageException.ChangedExternally(name);
+            }
+
+            return new LocalFileRef(targetPath, StorageItemId.FromLocalPath(targetPath), _profile, null);
+        }
+        catch (Exception exception)
+        {
+            if (exception is OperationCanceledException) throw;
+            throw StorageException.From(exception, $"新建 {name}");
+        }
+        finally
+        {
+            if (!moved && File.Exists(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
+    }
+
     internal string LocalPath => _localPath;
 
     /// <summary>符号链接指向目录时保持旧行为按目录项返回；只对带重解析标记的项额外探测。</summary>

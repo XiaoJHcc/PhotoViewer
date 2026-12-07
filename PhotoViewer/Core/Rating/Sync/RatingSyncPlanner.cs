@@ -1,0 +1,481 @@
+using System.Globalization;
+using PhotoViewer.Core.Storage;
+
+namespace PhotoViewer.Core.Rating.Sync;
+
+/// <summary>
+/// 矩阵同步规划器：纯函数、零 I/O。按 TOOLS-07 与同步计划 §2.4 B 计算每行每目标格的
+/// 冲突结果、sidecar 新建/原位更新语义与 Dry-Run 预览徽标。
+/// </summary>
+public static class RatingSyncPlanner
+{
+    public static RatingSyncPlan BuildPlan(RatingSyncWorkspace workspace, RatingSyncPlanOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var visibleColumns = workspace.GetVisibleColumns(options.AllowCreateSidecar);
+        var visibleById = new Dictionary<string, RatingSyncColumn>(StringComparer.Ordinal);
+        foreach (var column in visibleColumns) visibleById[column.Id] = column;
+
+        RatingSyncColumn? standardColumn = options.StandardColumnId != null
+            && visibleById.TryGetValue(options.StandardColumnId, out var standard)
+                ? standard
+                : null;
+
+        var targetColumns = new List<RatingSyncColumn>();
+        foreach (var column in visibleColumns)
+        {
+            if (standardColumn != null && column.Id == standardColumn.Id) continue;
+            if (options.TargetColumnIds.Contains(column.Id)) targetColumns.Add(column);
+        }
+
+        var planned = new Dictionary<(string RowId, string ColumnId), RatingSyncPlannedCell>();
+        foreach (var row in workspace.Rows)
+        {
+            var standardCell = standardColumn is null ? null : FindCell(row, standardColumn.Id);
+            int? standardValue = standardCell?.Snapshot.ValueOrNull;
+
+            foreach (var column in targetColumns)
+            {
+                var cell = FindCell(row, column.Id);
+                var plan = BuildCellPlan(
+                    workspace, row, column, standardColumn, standardValue, cell, options);
+                planned[(row.RowId, column.Id)] = plan;
+            }
+        }
+
+        return new RatingSyncPlan(
+            workspace,
+            options,
+            visibleColumns,
+            planned,
+            BuildSummary(planned.Values));
+    }
+
+    private static RatingSyncPlannedCell BuildCellPlan(
+        RatingSyncWorkspace workspace,
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        RatingSyncColumn? standardColumn,
+        int? standardValue,
+        RatingSyncCell? cell,
+        RatingSyncPlanOptions options)
+    {
+        var before = cell?.Snapshot;
+        if (standardColumn is null || standardValue is not { } standard)
+        {
+            return Skip(
+                row, column, RatingSyncCellActionKind.SkipNoStandard, null, before,
+                "无标准", "标准列没有可用星级");
+        }
+
+        if (row.MatchKind == RatingSyncRowMatchKind.Ambiguous)
+        {
+            return Skip(
+                row, column, RatingSyncCellActionKind.SkipAmbiguous, standard, before,
+                "歧义", "身份歧义，不参与自动写入");
+        }
+
+        if (row.MatchKind == RatingSyncRowMatchKind.Unidentifiable)
+        {
+            if (column.Kind == RatingSyncColumnKind.Database)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedUnidentifiable, standard, before,
+                    "缺少拍摄时间与 L1 强唯一键，无法写入星级库");
+            }
+
+            if (!row.ScopeStems.ContainsKey(column.ScopeId))
+            {
+                return Skip(
+                    row, column, RatingSyncCellActionKind.SkipMissingFile, standard, before,
+                    "无文件", "该作用域没有此照片");
+            }
+        }
+
+        if (cell is null)
+        {
+            return Skip(
+                row, column, RatingSyncCellActionKind.SkipMissingFile, standard, before,
+                "无文件", "该作用域没有此照片");
+        }
+
+        if (!column.IsWritable || !cell.IsWritable)
+        {
+            var action = column.Kind switch
+            {
+                RatingSyncColumnKind.Protocol => RatingSyncCellActionKind.UnsupportedReadOnly,
+                RatingSyncColumnKind.SidecarXmp => RatingSyncCellActionKind.UnsupportedReadOnly,
+                RatingSyncColumnKind.EmbeddedFormat
+                    when cell.File != null
+                        && !XmpRatingStoreFactory.HasEmbeddedAdapter(cell.File.Name)
+                    => RatingSyncCellActionKind.UnsupportedFormat,
+                _ => RatingSyncCellActionKind.UnsupportedReadOnly,
+            };
+            return Unsupported(
+                row, column, action, standard, before,
+                action == RatingSyncCellActionKind.UnsupportedFormat
+                    ? "该格式不支持写入内嵌 XMP"
+                    : "目标作用域或格式只读");
+        }
+
+        if (column.Kind == RatingSyncColumnKind.Database)
+            return PlanDatabaseCell(row, column, standard, before, options.ConflictPolicy);
+
+        if (column.Kind == RatingSyncColumnKind.SidecarXmp)
+            return PlanSidecarCell(row, column, standard, before, cell, options);
+
+        if (column.Kind == RatingSyncColumnKind.EmbeddedFormat)
+            return PlanEmbeddedCell(workspace, row, column, standard, before, cell, options);
+
+        return Unsupported(
+            row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
+            "目标列不可写");
+    }
+
+    private static RatingSyncPlannedCell PlanDatabaseCell(
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        int standard,
+        XmpRatingSnapshot? before,
+        RatingSyncConflictPolicy policy)
+    {
+        var decision = Decide(standard, before?.ValueOrNull, policy);
+        return FromDecision(
+            row,
+            column,
+            decision,
+            standard,
+            before,
+            RatingSyncCellActionKind.WriteDatabase,
+            $"{FormatBefore(before)} → {FormatRating(standard)}",
+            detail: null);
+    }
+
+    private static RatingSyncPlannedCell PlanEmbeddedCell(
+        RatingSyncWorkspace workspace,
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        int standard,
+        XmpRatingSnapshot? before,
+        RatingSyncCell cell,
+        RatingSyncPlanOptions options)
+    {
+        if (cell.NoEmbeddedXmpPacket)
+        {
+            var sidecarCell = FindSidecarCell(workspace, row, column.ScopeId);
+            if (!options.AllowCreateSidecar)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedNoXmpPacket, standard, before,
+                    "目标文件没有 canonical XMP 包");
+            }
+
+            if (sidecarCell is not { Exists: true })
+            {
+                if ((cell.Folder?.Capabilities.CreateChild ?? StorageCapability.Unsupported)
+                    == StorageCapability.Unsupported)
+                {
+                    return Unsupported(
+                        row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
+                        standard, sidecarCell?.Snapshot,
+                        "目标目录不支持新建 .xmp");
+                }
+
+                var createDecision = Decide(standard, target: null, options.ConflictPolicy);
+                return FromDecision(
+                    row,
+                    column,
+                    createDecision,
+                    standard,
+                    sidecarCell?.Snapshot,
+                    RatingSyncCellActionKind.CreateSidecarFallback,
+                    $"+XMP → {FormatRating(standard)}",
+                    detail: "新建最小 canonical .xmp");
+            }
+
+            if ((sidecarCell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
+                == StorageCapability.Unsupported)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
+                    standard, sidecarCell.Snapshot,
+                    "目标 .xmp 不可写");
+            }
+
+            if (sidecarCell.Snapshot.State is
+                XmpRatingState.Invalid or XmpRatingState.Conflict or XmpRatingState.Unreadable)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, sidecarCell.Snapshot,
+                    "同名 .xmp 无法安全读取");
+            }
+
+            var fallbackDecision = Decide(standard, sidecarCell.Snapshot.ValueOrNull, options.ConflictPolicy);
+            return FromDecision(
+                row,
+                column,
+                fallbackDecision,
+                standard,
+                sidecarCell.Snapshot,
+                RatingSyncCellActionKind.UpdateExistingSidecarFallback,
+                $"XMP → {FormatRating(standard)}",
+                detail: "同名 .xmp 已存在，安全原位更新");
+        }
+
+        if (cell.DiagnosticDetail != null
+            || cell.Snapshot.State is
+                XmpRatingState.Invalid or XmpRatingState.Conflict or XmpRatingState.Unreadable)
+        {
+            return Unsupported(
+                row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, before,
+                "目标文件的内嵌 XMP 无法安全读取");
+        }
+
+        var decision = Decide(standard, before?.ValueOrNull, options.ConflictPolicy);
+        return FromDecision(
+            row,
+            column,
+            decision,
+            standard,
+            before,
+            RatingSyncCellActionKind.WriteEmbedded,
+            $"{FormatBefore(before)} → {FormatRating(standard)}",
+            detail: null);
+    }
+
+    private static RatingSyncPlannedCell PlanSidecarCell(
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        int standard,
+        XmpRatingSnapshot? before,
+        RatingSyncCell cell,
+        RatingSyncPlanOptions options)
+    {
+        if (cell.Exists)
+        {
+            if ((cell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
+                == StorageCapability.Unsupported)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
+                    "目标 .xmp 不可写");
+            }
+
+            if (cell.Snapshot.State is
+                XmpRatingState.Invalid or XmpRatingState.Conflict or XmpRatingState.Unreadable)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, before,
+                    ".xmp 无法安全读取");
+            }
+
+            var decision = Decide(standard, before?.ValueOrNull, options.ConflictPolicy);
+            return FromDecision(
+                row,
+                column,
+                decision,
+                standard,
+                before,
+                RatingSyncCellActionKind.WriteSidecar,
+                $"{FormatBefore(before)} → {FormatRating(standard)}",
+                detail: null);
+        }
+
+        if (options.AllowCreateSidecar)
+        {
+            if ((cell.Folder?.Capabilities.CreateChild ?? StorageCapability.Unsupported)
+                == StorageCapability.Unsupported)
+            {
+                return Unsupported(
+                    row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
+                    "目标目录不支持新建 .xmp");
+            }
+
+            var createDecision = Decide(standard, target: null, options.ConflictPolicy);
+            return FromDecision(
+                row,
+                column,
+                createDecision,
+                standard,
+                before,
+                RatingSyncCellActionKind.CreateSidecar,
+                $"+XMP → {FormatRating(standard)}",
+                detail: "新建最小 canonical .xmp");
+        }
+
+        return Skip(
+            row, column, RatingSyncCellActionKind.SkipMissingSidecar, standard, before,
+            "无 XMP", "未允许新建 .xmp");
+    }
+
+    private enum ConflictDecision
+    {
+        Write,
+        Same,
+        Conflict,
+        LowerOrEqual,
+    }
+
+    private static ConflictDecision Decide(
+        int standard,
+        int? target,
+        RatingSyncConflictPolicy policy)
+    {
+        if (target is { } current)
+        {
+            if (current == standard) return ConflictDecision.Same;
+            return policy switch
+            {
+                RatingSyncConflictPolicy.OverwriteTarget => ConflictDecision.Write,
+                RatingSyncConflictPolicy.FillMissingOnly =>
+                    current == 0 && standard != 0
+                        ? ConflictDecision.Write
+                        : ConflictDecision.Conflict,
+                RatingSyncConflictPolicy.KeepHigherRating =>
+                    standard > current
+                        ? ConflictDecision.Write
+                        : ConflictDecision.LowerOrEqual,
+                _ => ConflictDecision.Conflict,
+            };
+        }
+
+        return policy switch
+        {
+            RatingSyncConflictPolicy.OverwriteTarget => ConflictDecision.Write,
+            RatingSyncConflictPolicy.FillMissingOnly =>
+                standard != 0 ? ConflictDecision.Write : ConflictDecision.Same,
+            RatingSyncConflictPolicy.KeepHigherRating =>
+                standard > 0 ? ConflictDecision.Write : ConflictDecision.Same,
+            _ => ConflictDecision.Same,
+        };
+    }
+
+    private static RatingSyncPlannedCell FromDecision(
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        ConflictDecision decision,
+        int standard,
+        XmpRatingSnapshot? before,
+        RatingSyncCellActionKind writeAction,
+        string writePreview,
+        string? detail)
+    {
+        return decision switch
+        {
+            ConflictDecision.Write => new RatingSyncPlannedCell(
+                row.RowId, column.Id, writeAction, standard, before, writePreview, detail, IsExecutable: true),
+            ConflictDecision.Same => new RatingSyncPlannedCell(
+                row.RowId, column.Id, RatingSyncCellActionKind.AlreadySynced, standard, before,
+                "已同步", detail, IsExecutable: false),
+            ConflictDecision.Conflict => new RatingSyncPlannedCell(
+                row.RowId, column.Id, RatingSyncCellActionKind.SkipConflict, standard, before,
+                "冲突", "目标已有不同的非零星级", IsExecutable: false),
+            _ => new RatingSyncPlannedCell(
+                row.RowId, column.Id, RatingSyncCellActionKind.SkipLowerOrEqual, standard, before,
+                "跳过", "目标星级不低于标准", IsExecutable: false),
+        };
+    }
+
+    private static RatingSyncCell? FindCell(RatingSyncRow row, string columnId) =>
+        row.Cells.TryGetValue(columnId, out var cell) ? cell : null;
+
+    private static RatingSyncCell? FindSidecarCell(
+        RatingSyncWorkspace workspace,
+        RatingSyncRow row,
+        string scopeId)
+    {
+        foreach (var column in workspace.AllColumns)
+        {
+            if (column.Kind == RatingSyncColumnKind.SidecarXmp
+                && string.Equals(column.ScopeId, scopeId, StringComparison.Ordinal))
+            {
+                return FindCell(row, column.Id);
+            }
+        }
+
+        return null;
+    }
+
+    private static RatingSyncPlannedCell Skip(
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        RatingSyncCellActionKind action,
+        int? target,
+        XmpRatingSnapshot? before,
+        string badge,
+        string? detail) =>
+        new(row.RowId, column.Id, action, target, before, badge, detail, IsExecutable: false);
+
+    private static RatingSyncPlannedCell Unsupported(
+        RatingSyncRow row,
+        RatingSyncColumn column,
+        RatingSyncCellActionKind action,
+        int? target,
+        XmpRatingSnapshot? before,
+        string detail) =>
+        new(row.RowId, column.Id, action, target, before, "不支持", detail, IsExecutable: false);
+
+    private static string FormatBefore(XmpRatingSnapshot? before) =>
+        before?.ValueOrNull is { } value ? FormatRating(value) : "缺失";
+
+    private static string FormatRating(int rating) =>
+        rating < 0 ? "-1" : "★" + rating.ToString(CultureInfo.InvariantCulture);
+
+    private static RatingSyncPlanSummary BuildSummary(IEnumerable<RatingSyncPlannedCell> cells)
+    {
+        int inPlaceWriteCount = 0;
+        int createSidecarCount = 0;
+        int databaseWriteCount = 0;
+        int skippedCount = 0;
+        int conflictSkippedCount = 0;
+        int unsupportedOrAmbiguousCount = 0;
+
+        foreach (var cell in cells)
+        {
+            switch (cell.Action)
+            {
+                case RatingSyncCellActionKind.WriteEmbedded:
+                case RatingSyncCellActionKind.WriteSidecar:
+                case RatingSyncCellActionKind.UpdateExistingSidecarFallback:
+                    inPlaceWriteCount++;
+                    break;
+                case RatingSyncCellActionKind.CreateSidecar:
+                case RatingSyncCellActionKind.CreateSidecarFallback:
+                    createSidecarCount++;
+                    break;
+                case RatingSyncCellActionKind.WriteDatabase:
+                    databaseWriteCount++;
+                    break;
+                case RatingSyncCellActionKind.AlreadySynced:
+                case RatingSyncCellActionKind.SkipNoStandard:
+                case RatingSyncCellActionKind.SkipMissingFile:
+                case RatingSyncCellActionKind.SkipMissingSidecar:
+                    skippedCount++;
+                    break;
+                case RatingSyncCellActionKind.SkipConflict:
+                case RatingSyncCellActionKind.SkipLowerOrEqual:
+                    conflictSkippedCount++;
+                    break;
+                case RatingSyncCellActionKind.SkipAmbiguous:
+                case RatingSyncCellActionKind.UnsupportedNoXmpPacket:
+                case RatingSyncCellActionKind.UnsupportedFormat:
+                case RatingSyncCellActionKind.UnsupportedReadOnly:
+                case RatingSyncCellActionKind.UnsupportedUnidentifiable:
+                case RatingSyncCellActionKind.UnsupportedCorrupt:
+                    unsupportedOrAmbiguousCount++;
+                    break;
+            }
+        }
+
+        return new RatingSyncPlanSummary(
+            inPlaceWriteCount,
+            createSidecarCount,
+            databaseWriteCount,
+            skippedCount,
+            conflictSkippedCount,
+            unsupportedOrAmbiguousCount,
+            inPlaceWriteCount + createSidecarCount + databaseWriteCount);
+    }
+}

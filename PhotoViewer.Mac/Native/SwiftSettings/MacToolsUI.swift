@@ -86,13 +86,22 @@ struct ToolsRootView: View {
                     CategoryIcon(symbol: vm.diagnosticSymbol, color: .pink)
                 }
                 .tag(1)
+                Label {
+                    Text("星级同步")
+                } icon: {
+                    CategoryIcon(symbol: "arrow.triangle.2.circlepath", color: .blue)
+                }
+                .tag(2)
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 200, ideal: 210, max: 220)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             ToolsDetailHost(view: vm.detailView)
-                .navigationTitle(vm.selected == 0 ? "EXIF 详情" : vm.diagnosticTitle)
+                .navigationTitle(
+                    vm.selected == 0 ? "EXIF 详情"
+                        : vm.selected == 1 ? vm.diagnosticTitle
+                        : "星级同步")
         }
         .preferredColorScheme(.dark)
     }

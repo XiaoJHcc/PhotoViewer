@@ -3,6 +3,7 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Tools;
 #if PHOTOVIEWER_DINO
@@ -67,7 +68,7 @@ internal static class NativeToolsAcceptance
             if (Descendants(content).OfType<NSButton>().Any(button => button.Title == "返回"))
                 throw new InvalidOperationException("Mac 工具窗口仍有首页返回");
             await WaitAsync(() => tools.CurrentTool is ExifDetailViewModel, "默认 EXIF 落点");
-            checks.Add("window: lazy singleton, dark 880×720, unified toolbar, SwiftUI NSHostingController sidebar with two categories; default EXIF");
+            checks.Add("window: lazy singleton, dark 880×720, unified toolbar, SwiftUI NSHostingController sidebar with three categories (EXIF / diagnostic / rating sync); default EXIF");
 
             await WaitAsync(() => tools.ExifDetail?.Groups is { Count: > 0 }, "EXIF 分组加载");
             int groups = tools.ExifDetail!.Groups!.Count;
@@ -253,6 +254,102 @@ internal static class NativeToolsAcceptance
                 "无照片时控制栏 EXIF 入口回退 DINO");
             main.CurrentFile = file;
             checks.Add("entry: absent photo falls back to the platform default (DINO) instead of a tools home");
+
+            // TOOLS-02 / TOOLS-07：侧栏与系统菜单都能进入星级同步页；页面复用唯一工具窗口。
+            ClickCategory(host, 2);
+            await WaitAsync(() => tools.CurrentTool is RatingSyncViewModel && host.SelectedCategory == 2, "侧栏进入星级同步");
+            var ratingPage = Descendants(content).OfType<MacRatingSyncView>().Single();
+            if (ratingPage.Hidden || ratingPage.Superview == null) throw new InvalidOperationException("星级同步页不存在或不可见");
+            ClickCategory(host, 0);
+            await WaitAsync(() => tools.CurrentTool is ExifDetailViewModel && host.SelectedCategory == 0, "切回 EXIF");
+            window.ShowTools(2);
+            await WaitAsync(() => tools.CurrentTool is RatingSyncViewModel && host.SelectedCategory == 2, "系统菜单直达星级同步");
+            if (host.Window != sameWindow) throw new InvalidOperationException("星级同步入口创建了重复工具窗口");
+            var rating = tools.RatingSync;
+            await WaitAsync(() => !rating.IsScanning && rating.Workspace != null, "星级同步初始扫描");
+            checks.Add("rating sync: sidebar category 2 and tools menu direct action select the same RatingSyncViewModel page");
+
+            // TOOLS-01：星级同步页不因主屏切图清空工作区或勾选状态。
+            var workspaceBefore = rating.Workspace;
+            int rowsBefore = workspaceBefore?.Rows.Count ?? 0;
+            main.CurrentFile = null;
+            await Task.Delay(250);
+            if (tools.CurrentTool is not RatingSyncViewModel || host.SelectedCategory != 2)
+                throw new InvalidOperationException("无照片时离开了星级同步页");
+            if (!ReferenceEquals(rating.Workspace, workspaceBefore) || (rating.Workspace?.Rows.Count ?? 0) != rowsBefore)
+                throw new InvalidOperationException("主屏切图清空了星级同步工作区");
+            main.CurrentFile = file;
+            await Task.Delay(150);
+            if (tools.CurrentTool is not RatingSyncViewModel || !ReferenceEquals(rating.Workspace, workspaceBefore))
+                throw new InvalidOperationException("恢复照片后星级同步工作区被重置");
+            checks.Add("rating sync (TOOLS-01): photo changes keep the loaded workspace and stay on the rating page");
+
+            // 独立副本目录载入扫描；动态列、矩阵、标准/目标选择与 Dry-Run 摘要全部走真实数据。
+            string ratingFolder = Path.Combine(output, "native-tools-rating-sync");
+            if (Directory.Exists(ratingFolder)) Directory.Delete(ratingFolder, true);
+            Directory.CreateDirectory(ratingFolder);
+            string arwCopy = Path.Combine(ratingFolder, "A7C01489.ARW");
+            string heicCopy = Path.Combine(ratingFolder, "color-srgb.heic");
+            File.Copy(FixturePaths.Resolve("raw", "A7C01489.ARW"), arwCopy, true);
+            File.Copy(FixturePaths.Resolve("heif", "color-srgb.heic"), heicCopy, true);
+
+            await rating.AddFolderAsync(new LocalFolderRef(ratingFolder));
+            await WaitAsync(() => !rating.IsScanning && rating.Workspace is { Rows.Count: >= 1 }, "星级同步目录扫描", 180);
+            await WaitAsync(() => ratingPage.MatrixTable.RowCount >= 1
+                && ratingPage.MatrixTable.ColumnCount == rating.VisibleColumns.Count + 1, "星级同步矩阵渲染");
+            if (!rating.VisibleColumns.Any(column => column.Kind != RatingSyncColumnKind.Database))
+                throw new InvalidOperationException("星级同步矩阵缺少动态来源列");
+
+            // 表头随矩阵横向滚动同步偏移，固定表头与列内容始终对齐。
+            var matrixScroll = ratingPage.MatrixScroll;
+            double maxOffset = Math.Max(0, (double)matrixScroll.DocumentView!.Frame.Width - (double)matrixScroll.ContentView.Bounds.Width);
+            if (maxOffset > 1)
+            {
+                matrixScroll.ContentView.ScrollToPoint(new CGPoint(maxOffset, 0));
+                matrixScroll.ReflectScrolledClipView(matrixScroll.ContentView);
+                await Task.Delay(100);
+                if (Math.Abs((double)ratingPage.HeaderScroll.ContentView.Bounds.X - maxOffset) > 1)
+                    throw new InvalidOperationException("星级同步表头未跟随横向滚动");
+                matrixScroll.ContentView.ScrollToPoint(CGPoint.Empty);
+                matrixScroll.ReflectScrolledClipView(matrixScroll.ContentView);
+                await Task.Delay(50);
+            }
+
+            rating.AllowCreateSidecar = true;
+            await WaitAsync(() => rating.VisibleColumns.Any(column => column.Kind == RatingSyncColumnKind.SidecarXmp),
+                "星级同步 XMP 列");
+            var heicColumn = rating.VisibleColumns.First(column =>
+                column.Kind == RatingSyncColumnKind.EmbeddedFormat && column.FormatTag == "HEIC");
+            var sidecarColumn = rating.VisibleColumns.First(column =>
+                column.Kind == RatingSyncColumnKind.SidecarXmp && column.ScopeId == heicColumn.ScopeId);
+            rating.SelectStandardColumn(heicColumn.Id);
+            rating.SetTargetColumn(sidecarColumn.Id, true);
+            if (rating.StandardColumnId != heicColumn.Id || !rating.TargetColumnIds.Contains(sidecarColumn.Id))
+                throw new InvalidOperationException("星级同步标准列/目标列选择未生效");
+            await WaitAsync(() => rating.SummaryText.Contains("待写", StringComparison.Ordinal)
+                && ratingPage.ExecuteButton.Enabled, "星级同步 Dry-Run 摘要与执行按钮");
+            // 截屏聚焦临时副本目录，收起主屏当前目录作用域，让标准列、目标列与预览徽标同时可见。
+            var mainFolderScope = rating.Scopes.FirstOrDefault(scope =>
+                scope.Kind == RatingSyncScopeKind.Folder && scope.IsCurrentMainFolder);
+            if (mainFolderScope != null)
+            {
+                await rating.RemoveFolderAsync(mainFolderScope.Id);
+                await WaitAsync(() => ratingPage.MatrixTable.ColumnCount == rating.VisibleColumns.Count + 1
+                    && !rating.IsScanning, "星级同步收起主屏目录");
+            }
+            await SaveWindowAsync(host.Window, Path.Combine(output, "native-tools-rating-sync.png"));
+
+            await rating.ExecuteAsync();
+            await WaitAsync(() => !rating.IsExecuting && !rating.IsScanning, "星级同步执行完成", 180);
+            if (rating.ErrorMessage != null) throw new InvalidOperationException("星级同步执行失败：" + rating.ErrorMessage);
+            string sidecarPath = Path.Combine(ratingFolder, "color-srgb.xmp");
+            if (!File.Exists(sidecarPath)) throw new InvalidOperationException("星级同步未创建 canonical .xmp");
+            await WaitAsync(() => rating.Plan is { Summary.TotalExecutableCount: 0 }
+                && rating.FilteredRows.Any(row => row.Cells.Values.Any(cell =>
+                    cell.Kind == RatingSyncColumnKind.SidecarXmp && cell.Snapshot.ValueOrNull == 3)),
+                "星级同步写后重扫");
+            if (ratingPage.ExecuteButton.Enabled) throw new InvalidOperationException("写后重扫仍有可执行项");
+            checks.Add($"rating sync (TOOLS-07): temp folder with {rating.VisibleColumns.Count} visible columns, matrix {ratingPage.MatrixTable.RowCount} rows, Dry-Run summary + enabled sync button, canonical .xmp created and re-scan shows rating 3");
         }
         finally
         {
