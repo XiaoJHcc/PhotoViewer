@@ -259,6 +259,7 @@ public sealed class MacMainWindow : IDisposable
         _main.FitToViewRequested += OnFitToViewRequested;
         _main.OpenFailed += ShowToast;
         _main.RatingWriteFailedDetailed += OnRatingWriteFailed;
+        _main.RatingNotice += ShowToast;
         _photoPane.AddSubview(Photo);
         _detailHighlight = new PassThroughPane();
         _detailHighlight.Layer!.BorderColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisHighlight).CGColor;
@@ -2123,6 +2124,7 @@ public sealed class MacMainWindow : IDisposable
         _main.FitToViewRequested -= OnFitToViewRequested;
         _main.OpenFailed -= ShowToast;
         _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
+        _main.RatingNotice -= ShowToast;
         _main.PropertyChanged -= OnMainChanged; _main.Settings.PresentationChanged -= OnSettingsChanged; _main.FileVM.ThumbnailList.PropertyChanged -= OnFilesChanged; _main.ControlVM.PropertyChanged -= OnControlChanged;
         _main.FileVM.FilterBar.PropertyChanged -= OnFilterChanged;
 #if PHOTOVIEWER_DINO

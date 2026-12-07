@@ -100,6 +100,9 @@ struct SVExifState: Codable {
     var items: [SVExifItem]
     var showRating: Bool
     var safeSetRating: Bool
+    var enableRatingDatabase: Bool
+    var ratingDatabaseWriteModes: [String]
+    var ratingDatabaseWriteMode: Int
 }
 
 /// AI 分页状态。
@@ -142,7 +145,11 @@ struct SVState: Codable {
                 layoutModes: [], layoutIndex: 2, hotkeys: [], useAppleKeyboard: true,
                 mappingTargets: ["不映射", "Ctrl", "Alt", "Win"],
                 commandTarget: 1, optionTarget: 2, controlTarget: 1, recordingActive: false),
-            exif: SVExifState(items: [], showRating: true, safeSetRating: true),
+            exif: SVExifState(
+                items: [], showRating: true, safeSetRating: true,
+                enableRatingDatabase: false,
+                ratingDatabaseWriteModes: ["同时写入文件与数据库", "仅写入星级数据库"],
+                ratingDatabaseWriteMode: 0),
             ai: SVAiState(
                 dinoEnabled: false, similarityThreshold: 85, maxResults: 8,
                 immediateCompute: false, immediateCvCompute: false,
@@ -1163,6 +1170,14 @@ struct ExifSettingsPage: View {
                     }
                 }
                 .toggleStyle(.switch)
+                Toggle("星级数据库", isOn: vm.bindBool("exif.enableRatingDatabase") { vm.state.exif.enableRatingDatabase })
+                    .toggleStyle(.switch)
+                Picker("数据库写入方式", selection: vm.bindInt("exif.ratingDatabaseWriteMode") { vm.state.exif.ratingDatabaseWriteMode }) {
+                    ForEach(Array(exif.ratingDatabaseWriteModes.enumerated()), id: \.offset) { index, label in
+                        Text(label).tag(index)
+                    }
+                }
+                .disabled(!exif.enableRatingDatabase)
             }
         }
         .formStyle(.grouped)

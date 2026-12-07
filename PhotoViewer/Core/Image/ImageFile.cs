@@ -29,6 +29,7 @@ public class ImageFile : ReactiveObject
     private bool _basicPropsLoaded;
     private bool? _isShake;
     private XmpRatingSnapshot _rating = XmpRatingSnapshot.Missing(XmpRatingSource.Embedded);
+    private XmpRatingSnapshot? _databaseRating;
     private IReadOnlyList<RatingSourceState> _ratingSources = Array.Empty<RatingSourceState>();
 
     /// <summary>
@@ -194,6 +195,8 @@ public class ImageFile : ReactiveObject
             _group = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(DisplayName));
+            this.RaisePropertyChanged(nameof(Rating));
+            this.RaisePropertyChanged(nameof(RatingState));
             this.RaisePropertyChanged(nameof(HasRatingConflict));
         }
     }
@@ -201,7 +204,7 @@ public class ImageFile : ReactiveObject
     public string DisplayName => Group?.DisplayName ?? Name;
 
     /// <summary>
-    /// 所属组的实际评分来源是否冲突，包含内嵌、已有 sidecar 与单文件内部异常。
+    /// 所属组的实际评分来源是否冲突，包含内嵌、已有 sidecar、协议源与已入库的数据库来源。
     /// </summary>
     public bool HasRatingConflict => Group?.HasRatingConflict ?? false;
 
@@ -644,7 +647,12 @@ public class ImageFile : ReactiveObject
     private void ApplySummary(PhotoSummaryMetadata summary)
     {
         Volatile.Write(ref _captureDateBinary, summary.CaptureDate?.ToBinary() ?? 0);
-        if (summary.Identity is { } identity) Identity = identity;
+        if (summary.Identity is { } identity)
+        {
+            Identity = Identity is { HasValidCaptureIdentity: true } existing
+                ? PhotoIdentityProbe.Enrich(existing, identity)
+                : identity;
+        }
         ApplyRatingCore(summary.Embedded, summary.Sources);
     }
 
@@ -668,8 +676,38 @@ public class ImageFile : ReactiveObject
         ArgumentNullException.ThrowIfNull(sources);
         Interlocked.Increment(ref _metadataVersion);
         var embedded = sources.FirstOrDefault(source => source.Source == XmpRatingSource.Embedded)?.Snapshot
+            ?? sources.FirstOrDefault(source => source.Source == XmpRatingSource.Protocol)?.Snapshot
             ?? XmpRatingSnapshot.Missing(XmpRatingSource.Embedded);
         ApplyRatingCore(embedded, sources);
+    }
+
+    /// <summary>
+    /// 应用 <c>library.db</c> 的星级快照；null 表示该照片未入库或数据库关闭，绝不以 0 冒充。
+    /// 只改数据库来源，不触碰磁盘/协议来源；调用方负责在成组更新后统一通知与刷新。
+    /// </summary>
+    /// <param name="snapshot">数据库来源快照；null 表示清除内存中的数据库来源。</param>
+    /// <param name="notify">是否立即发布评分相关属性通知。</param>
+    internal void ApplyDatabaseRating(XmpRatingSnapshot? snapshot, bool notify = true)
+    {
+        if (snapshot is { } value && value.Source != XmpRatingSource.Database)
+            snapshot = value with { Source = XmpRatingSource.Database };
+
+        if (_databaseRating == snapshot) return;
+        _databaseRating = snapshot;
+        if (!notify) return;
+
+        this.RaisePropertyChanged(nameof(Rating));
+        this.RaisePropertyChanged(nameof(RatingState));
+        this.RaisePropertyChanged(nameof(RatingSources));
+        this.RaisePropertyChanged(nameof(HasRatingConflict));
+    }
+
+    /// <summary>把写回/读取路径解析到的身份探针回填到对象，供后续数据库来源查询复用。</summary>
+    internal void ApplyIdentityProbe(PhotoIdentityProbe identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        Identity = identity;
+        if (_exifData != null) _exifData.Identity = identity;
     }
 
     internal void NotifyRatingSourcesChanged()
@@ -713,15 +751,24 @@ public class ImageFile : ReactiveObject
     }
 
     /// <summary>
-    /// 星级（0~5，来自本文件内嵌 XMP；-1 表示已拒绝；缺失/无效/冲突为 0）。
-    /// 代表文件的该值就是胶片栏数字筛选的依据；sidecar 是独立来源，不参与此值。
+    /// 星级（按 RATING-01 的展示口径：未分组时取本文件内嵌/协议值，分组时取组展示值；
+    /// -1 表示已拒绝；缺失/无效/冲突按 0 呈现）。
     /// </summary>
-    public int Rating => _rating.NumericValue;
+    public int Rating => Group?.DisplayRatingSnapshot.NumericValue ?? _rating.NumericValue;
 
-    /// <summary>内嵌来源的完整状态；Missing 与 Rated 0 由此区分，不与数值混同。</summary>
-    public XmpRatingState RatingState => _rating.State;
+    /// <summary>内嵌/协议来源的完整状态；Missing 与 Rated 0 由此区分，不与数值混同。</summary>
+    public XmpRatingState RatingState => Group?.DisplayRatingSnapshot.State ?? _rating.State;
 
-    /// <summary>全部实际评分来源（内嵌 + 已存在的 sidecar），供详情按来源展示。</summary>
+    /// <summary>
+    /// <c>library.db</c> 中按确定性拍摄身份关联的星级快照；未入库或数据库关闭时为 null。
+    /// 与磁盘/协议来源相互独立，不覆盖 <see cref="RatingSources"/>。
+    /// </summary>
+    public XmpRatingSnapshot? DatabaseRating => _databaseRating;
+
+    /// <summary>本文件内嵌或协议来源的快照（不含 sidecar 与数据库）。</summary>
+    internal XmpRatingSnapshot EmbeddedRatingSnapshot => _rating;
+
+    /// <summary>全部实际磁盘/协议评分来源（内嵌 + 已存在的 sidecar + 协议源），供详情按来源展示。</summary>
     public IReadOnlyList<RatingSourceState> RatingSources => _ratingSources;
 
     /// <summary>

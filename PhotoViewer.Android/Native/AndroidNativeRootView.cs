@@ -519,6 +519,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _main.FileVM.SimilarityPanel.PropertyChanged += OnSimilarityPanelChanged;
 #endif
         _main.RatingWriteFailedDetailed += OnRatingWriteFailed;
+        _main.RatingNotice += OnOpenFailed;
         _main.OpenFailed += OnOpenFailed;
         _observedFile = _main.CurrentFile;
         if (_observedFile != null) _observedFile.PropertyChanged += OnCurrentFileChanged;
@@ -2347,6 +2348,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             _main.FileVM.SimilarityPanel.PropertyChanged -= OnSimilarityPanelChanged;
 #endif
             _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
+            _main.RatingNotice -= OnOpenFailed;
             _main.OpenFailed -= OnOpenFailed;
             if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
             _filmstrip.RateRequested -= OnRateRequested;

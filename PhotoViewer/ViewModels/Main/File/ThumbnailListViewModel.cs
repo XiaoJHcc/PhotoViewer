@@ -97,6 +97,12 @@ public class ThumbnailListViewModel : ReactiveObject
             .Subscribe(_ => ApplyFilter());
         _main.Settings.WhenAnyValue(s => s.SameNameAsOnePhoto)
             .Subscribe(_ => ApplyFilter());
+        _main.Settings.WhenAnyValue(s => s.EnableRatingDatabase)
+            .Skip(1)
+            .Subscribe(_ => ApplyFilter());
+        _main.Settings.WhenAnyValue(s => s.RatingDatabaseWriteMode)
+            .Skip(1)
+            .Subscribe(_ => ApplyFilter());
         _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
 
         _filter.FilterChanged += OnFilterChanged;

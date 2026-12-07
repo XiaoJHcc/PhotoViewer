@@ -26,6 +26,12 @@ public enum XmpRatingSource
 {
     Embedded,
     Sidecar,
+
+    /// <summary>相机 PTP 等协议源在枚举阶段给出的只读星级。</summary>
+    Protocol,
+
+    /// <summary>本地永久资产库 <c>library.db</c> 中按确定性拍摄身份关联的星级记录。</summary>
+    Database,
 }
 
 public readonly record struct XmpRatingSnapshot(

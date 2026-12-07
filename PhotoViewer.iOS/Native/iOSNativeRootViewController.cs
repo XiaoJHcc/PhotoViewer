@@ -408,6 +408,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         // STATE-03：评分写回失败统一由共享事件驱动提示条（共享层只对 RolledBack/Partial/异常发事件，
         // Superseded/Canceled 不发，因此快速连按不会弹虚假失败）。
         _main.RatingWriteFailedDetailed += OnRatingWriteFailed;
+        _main.RatingNotice += OnOpenFailed;
         // STATE-05：启动时把文件夹可用性交给展示会话；视图树就绪后再落位状态条。
         _session.SetStorageUnavailable(_main.FolderVM.IsFolderUnavailable);
         _observedFile = _main.CurrentFile;
@@ -737,6 +738,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
             _similarityPane.RatingAnchorMoved -= CloseCardPopup;
 #endif
             _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
+        _main.RatingNotice -= OnOpenFailed;
             _ratingPopup.Dispose();
             _traitRegistration = null;
             _photo.ViewportChanged -= ApplyDetailHighlight;

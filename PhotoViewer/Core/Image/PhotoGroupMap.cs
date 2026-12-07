@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using RatingDbWriteMode = PhotoViewer.Core.Settings.RatingDatabaseWriteMode;
 
 namespace PhotoViewer.Core.Image;
 
@@ -19,13 +21,17 @@ public sealed class PhotoGroup
         string id,
         ImageFile representative,
         IEnumerable<ImageFile> files,
-        IEnumerable<string> companionFormatNames)
+        IEnumerable<string> companionFormatNames,
+        bool enableRatingDatabase,
+        RatingDbWriteMode ratingDatabaseWriteMode)
     {
         Id = id;
         Representative = representative;
         Files = files.ToImmutableArray();
         Companions = Files.Where(file => !ReferenceEquals(file, representative)).ToImmutableArray();
         CompanionFormatNames = companionFormatNames.ToImmutableArray();
+        EnableRatingDatabase = enableRatingDatabase;
+        RatingDatabaseWriteMode = ratingDatabaseWriteMode;
     }
 
     public string Id { get; }
@@ -42,9 +48,41 @@ public sealed class PhotoGroup
         ? Representative.Name
         : $"{Representative.Name}({string.Join('/', CompanionFormatNames)})";
 
+    /// <summary>构建该组时星级数据库是否开启（SETTINGS-09）。</summary>
+    public bool EnableRatingDatabase { get; }
+
+    /// <summary>构建该组时的数据库写入方式；数据库关闭时保留但不生效。</summary>
+    public RatingDbWriteMode RatingDatabaseWriteMode { get; }
+
     /// <summary>
-    /// 组内全部实际评分来源（每个文件的内嵌 + 已存在的共享 sidecar，按存储身份去重）。
-    /// 详情按来源展示；数值筛选只用代表文件的内嵌值。
+    /// 组内全部文件来源只读：随机写入能力不可用，或文件本身是协议只读源。
+    /// 只读源优先展示数据库星级，数据库与只读来源的差异不构成组级错误冲突（RATING-01）。
+    /// </summary>
+    public bool IsReadOnlySourceGroup => Files.All(file =>
+        file.File.Capabilities.RandomAccessWrite == StorageCapability.Unsupported
+        || file.RatingSources.Any(source => source.Source == XmpRatingSource.Protocol));
+
+    /// <summary>
+    /// 数据库来源快照：仅数据库开启时取组内首个非 null 的 <see cref="ImageFile.DatabaseRating"/>（代表优先）；
+    /// 未入库的照片保持 null，不因开启开关而凭空产生来源。
+    /// </summary>
+    public XmpRatingSnapshot? DatabaseRatingSnapshot
+    {
+        get
+        {
+            if (!EnableRatingDatabase) return null;
+            if (Representative.DatabaseRating is { } representativeRating) return representativeRating;
+            foreach (var file in Files)
+            {
+                if (!ReferenceEquals(file, Representative) && file.DatabaseRating is { } rating) return rating;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 组内全部实际评分来源：先收磁盘/协议来源（按存储身份去重），数据库开启且有入库记录时再追加数据库来源。
     /// </summary>
     public IReadOnlyList<RatingSourceState> RatingSources
     {
@@ -60,7 +98,24 @@ public sealed class PhotoGroup
                 }
             }
 
+            if (DatabaseRatingSnapshot is { } database)
+                sources.Add(new RatingSourceState(XmpRatingSource.Database, Representative.File, database));
             return sources;
+        }
+    }
+
+    /// <summary>
+    /// 胶片栏、控制栏与星级筛选的展示快照（RATING-01）：
+    /// 数据库关闭取代表内嵌；只读源或「仅写入星级数据库」优先取数据库值，未入库回退代表内嵌。
+    /// </summary>
+    public XmpRatingSnapshot DisplayRatingSnapshot
+    {
+        get
+        {
+            if (!EnableRatingDatabase) return Representative.EmbeddedRatingSnapshot;
+            if (IsReadOnlySourceGroup || RatingDatabaseWriteMode == RatingDbWriteMode.DatabaseOnly)
+                return DatabaseRatingSnapshot ?? Representative.EmbeddedRatingSnapshot;
+            return Representative.EmbeddedRatingSnapshot;
         }
     }
 
@@ -68,6 +123,7 @@ public sealed class PhotoGroup
     /// 是否存在评分冲突：组内实际来源不处于“全部可读、全部带值且取值相同”的状态。
     /// 任一来源 Invalid/Unreadable/Conflict，多来源中有 Missing，或带值来源取值不同都为冲突；
     /// 只有单个来源且该来源只是 Missing/带值时不算冲突（没有可比较的第二份事实）。
+    /// 数据库开启且组内来源全部只读时，数据库与只读来源的取值差异不构成错误冲突。
     /// </summary>
     public bool HasRatingConflict
     {
@@ -81,10 +137,18 @@ public sealed class PhotoGroup
                 return true;
             }
 
-            if (sources.Count == 1) return false;
-            if (sources.Any(source => source.State == XmpRatingState.Missing)) return true;
-            var first = sources[0];
-            return sources.Any(source => source.Value != first.Value);
+            IReadOnlyList<RatingSourceState> comparison = sources;
+            if (EnableRatingDatabase && IsReadOnlySourceGroup)
+            {
+                comparison = sources
+                    .Where(source => source.Source != XmpRatingSource.Database)
+                    .ToArray();
+            }
+
+            if (comparison.Count <= 1) return false;
+            if (comparison.Any(source => source.State == XmpRatingState.Missing)) return true;
+            var first = comparison[0];
+            return comparison.Any(source => source.Value != first.Value);
         }
     }
 }
@@ -112,7 +176,9 @@ public sealed class PhotoGroupMap
     public static PhotoGroupMap Build(
         IEnumerable<ImageFile> source,
         bool mergeSameName,
-        IEnumerable<PhotoFormatRule> formatRules)
+        IEnumerable<PhotoFormatRule> formatRules,
+        bool enableRatingDatabase = false,
+        RatingDbWriteMode ratingDatabaseWriteMode = RatingDbWriteMode.FileAndDatabase)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(formatRules);
@@ -138,12 +204,14 @@ public sealed class PhotoGroupMap
                     .OrderBy(item => FormatPriority(item.file.Name, formats))
                     .ThenBy(item => item.index)
                     .First().file;
-                groups.Add(CreateGroup(members, representative, formats));
+                groups.Add(CreateGroup(members, representative, formats,
+                    enableRatingDatabase, ratingDatabaseWriteMode));
             }
         }
         else
         {
-            groups.AddRange(files.Select(file => CreateGroup([file], file, formats)));
+            groups.AddRange(files.Select(file => CreateGroup([file], file, formats,
+                enableRatingDatabase, ratingDatabaseWriteMode)));
         }
 
         var byFile = groups
@@ -177,7 +245,9 @@ public sealed class PhotoGroupMap
     private static PhotoGroup CreateGroup(
         ImageFile[] members,
         ImageFile representative,
-        PhotoFormatRule[] formats)
+        PhotoFormatRule[] formats,
+        bool enableRatingDatabase,
+        RatingDbWriteMode ratingDatabaseWriteMode)
     {
         members = members.OrderBy(file => FormatPriority(file.Name, formats)).ToArray();
         var companionNames = members
@@ -190,7 +260,8 @@ public sealed class PhotoGroupMap
         var id = string.Join("\n", members
             .Select(file => file.File.StorageId.Value)
             .OrderBy(value => value, StringComparer.Ordinal));
-        return new PhotoGroup(id, representative, members, companionNames);
+        return new PhotoGroup(id, representative, members, companionNames,
+            enableRatingDatabase, ratingDatabaseWriteMode);
     }
 
     private static int FormatPriority(string name, PhotoFormatRule[] formats)

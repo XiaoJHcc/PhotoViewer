@@ -82,14 +82,21 @@ public sealed class RatingSourcesViewModel : ReactiveObject, IDisposable
         var items = group.RatingSources
             .Select(source => new RatingSourceItem(
                 source.DisplayName,
-                source.Source == XmpRatingSource.Sidecar
-                    ? "XMP"
-                    : Path.GetExtension(source.File.Name).TrimStart('.').ToUpperInvariant(),
+                SourceKind(source),
                 StatusText(source),
                 source))
             .ToArray();
         if (!items.SequenceEqual(_items)) Items = items;
     }
+
+    /// <summary>RATING-04 来源标签：内嵌按容器扩展名，sidecar、协议源与数据库各用固定标签。</summary>
+    private static string SourceKind(RatingSourceState source) => source.Source switch
+    {
+        XmpRatingSource.Database => "DB",
+        XmpRatingSource.Sidecar => "XMP",
+        XmpRatingSource.Protocol => "相机",
+        _ => Path.GetExtension(source.File.Name).TrimStart('.').ToUpperInvariant(),
+    };
 
     public async Task SetRatingAsync(int rating)
     {

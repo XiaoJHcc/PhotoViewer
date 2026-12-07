@@ -22,8 +22,8 @@ public sealed record RatingSourceState(
 
     public string? Error => Snapshot.Error;
 
-    /// <summary>来源显示名：内嵌为文件名，sidecar 为 <c>&lt;stem&gt;.xmp</c>。</summary>
-    public string DisplayName => File.Name;
+    /// <summary>来源显示名：内嵌为文件名，sidecar 为 <c>&lt;stem&gt;.xmp</c>，数据库为「星级数据库」。</summary>
+    public string DisplayName => Source == XmpRatingSource.Database ? "星级数据库" : File.Name;
 }
 
 /// <summary>

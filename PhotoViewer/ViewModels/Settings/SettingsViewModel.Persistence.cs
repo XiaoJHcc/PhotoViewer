@@ -19,6 +19,8 @@ public partial class SettingsViewModel
         nameof(ScalePresets),
         nameof(ShowRating),
         nameof(SafeSetRating),
+        nameof(EnableRatingDatabase),
+        nameof(RatingDatabaseWriteMode),
         nameof(SameNameAsOnePhoto),
         nameof(FileFormats),
         nameof(ExifDisplayItems),
@@ -166,6 +168,8 @@ public partial class SettingsViewModel
             ScalePresets = ScalePresets.Select(preset => preset.Value).ToImmutableArray(),
             ShowRating = ShowRating,
             SafeSetRating = SafeSetRating,
+            EnableRatingDatabase = EnableRatingDatabase,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode,
             SameNameAsOnePhoto = SameNameAsOnePhoto,
             FileFormats = FileFormats
                 .Select(item => new FileFormatSetting(item.Id, item.IsEnabled))
@@ -216,6 +220,8 @@ public partial class SettingsViewModel
                     : settings.ScalePresets);
             ShowRating = settings.ShowRating;
             SafeSetRating = settings.SafeSetRating;
+            EnableRatingDatabase = settings.EnableRatingDatabase;
+            RatingDatabaseWriteMode = settings.RatingDatabaseWriteMode;
             SameNameAsOnePhoto = settings.SameNameAsOnePhoto;
             ResetFileFormats(settings.FileFormats.IsDefault
                 ? SettingsCatalog.DefaultFileFormats

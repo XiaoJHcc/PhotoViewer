@@ -286,6 +286,11 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 }).ToList(),
                 ShowRating = settings.ShowRating,
                 SafeSetRating = settings.SafeSetRating,
+                EnableRatingDatabase = settings.EnableRatingDatabase,
+                RatingDatabaseWriteModes = settings.RatingDatabaseWriteModes
+                    .Select(option => option.DisplayName)
+                    .ToList(),
+                RatingDatabaseWriteMode = IndexOfRatingDatabaseWriteMode(settings, settings.RatingDatabaseWriteMode),
             },
             Ai = new MacAiStateDto
             {
@@ -318,6 +323,17 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         }
 
         return -1;
+    }
+
+    /// <summary>数据库写入方式在选项列表中的索引。</summary>
+    private static int IndexOfRatingDatabaseWriteMode(SettingsViewModel settings, RatingDatabaseWriteMode mode)
+    {
+        for (int index = 0; index < settings.RatingDatabaseWriteModes.Count; index++)
+        {
+            if (settings.RatingDatabaseWriteModes[index].Value == mode) return index;
+        }
+
+        return 0;
     }
 
     /// <summary>处理 SwiftUI 回传动作；录制事件返回消费标记，其余返回 0。</summary>
@@ -400,6 +416,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             case "control.useAppleKeyboard": settings.UseAppleKeyboard = value; break;
             case "exif.showRating": settings.ShowRating = value; break;
             case "exif.safeSetRating": settings.SafeSetRating = value; break;
+            case "exif.enableRatingDatabase": settings.EnableRatingDatabase = value; break;
             case "ai.immediateCompute": settings.AnalysisImmediateCompute = value; break;
             case "ai.immediateCvCompute": settings.AnalysisImmediateCvCompute = value; break;
             default:
@@ -439,6 +456,10 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             case "control.mapCommand": settings.MapCommandTarget = (AppleMappingTarget)value; break;
             case "control.mapOption": settings.MapOptionTarget = (AppleMappingTarget)value; break;
             case "control.mapControl": settings.MapControlTarget = (AppleMappingTarget)value; break;
+            case "exif.ratingDatabaseWriteMode":
+                settings.RatingDatabaseWriteMode = settings.RatingDatabaseWriteModes[
+                    Math.Clamp(value, 0, settings.RatingDatabaseWriteModes.Count - 1)].Value;
+                break;
             case "ai.threshold": settings.SimilarityThreshold = value / 100.0; break;
             case "ai.maxResults": settings.SimilarityMaxResults = value; break;
             default: throw new InvalidOperationException("未知的整数设置键：" + key);

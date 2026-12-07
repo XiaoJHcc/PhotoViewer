@@ -120,6 +120,9 @@ public static class SettingsDocumentCodec
             MapCommandTarget = NormalizeMappingTarget(settings.MapCommandTarget, AppleMappingTarget.Ctrl),
             MapOptionTarget = NormalizeMappingTarget(settings.MapOptionTarget, AppleMappingTarget.Alt),
             MapControlTarget = NormalizeMappingTarget(settings.MapControlTarget, AppleMappingTarget.Ctrl),
+            RatingDatabaseWriteMode = Enum.IsDefined(settings.RatingDatabaseWriteMode)
+                ? settings.RatingDatabaseWriteMode
+                : RatingDatabaseWriteMode.FileAndDatabase,
             SimilarityThreshold = threshold,
             SimilarityMaxResults = Math.Clamp(
                 settings.SimilarityMaxResults,
@@ -161,6 +164,8 @@ public static class SettingsDocumentCodec
                 : document.ScalePresets.ToImmutableArray(),
             ShowRating = document.ShowRating ?? defaults.ShowRating,
             SafeSetRating = document.SafeSetRating ?? defaults.SafeSetRating,
+            EnableRatingDatabase = document.EnableRatingDatabase ?? defaults.EnableRatingDatabase,
+            RatingDatabaseWriteMode = ParseEnum(document.RatingDatabaseWriteMode, defaults.RatingDatabaseWriteMode),
             SameNameAsOnePhoto = document.SameNameAsOnePhoto ?? defaults.SameNameAsOnePhoto,
             FileFormats = document.FileFormats is null
                 ? defaults.FileFormats
@@ -433,6 +438,8 @@ public static class SettingsDocumentCodec
             ScalePresets = [.. settings.ScalePresets],
             ShowRating = settings.ShowRating,
             SafeSetRating = settings.SafeSetRating,
+            EnableRatingDatabase = settings.EnableRatingDatabase,
+            RatingDatabaseWriteMode = settings.RatingDatabaseWriteMode.ToString(),
             SameNameAsOnePhoto = settings.SameNameAsOnePhoto,
             FileFormats = [.. settings.FileFormats.Select(item => new FileFormatDto
             {

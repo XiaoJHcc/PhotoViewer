@@ -136,6 +136,8 @@ public class ControlViewModel : ReactiveObject
                     _ = Task.Run(async () => 
                     {
                         await currentFile.LoadExifDataAsync();
+                        // EXIF 加载完成后补齐只读数据库来源（数据库关闭时立即返回，不触碰 library.db）。
+                        await Main.EnsureDatabaseRatingAsync(currentFile, System.Threading.CancellationToken.None, notify: true);
                         // EXIF 加载完成后通知 UI 更新
                         this.RaisePropertyChanged(nameof(CurrentExifData));
                     });

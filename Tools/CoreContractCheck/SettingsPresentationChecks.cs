@@ -56,6 +56,12 @@ internal static class SettingsPresentationChecks
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.ShowZoomIndicator)));
         c.Equal("星级映射", SettingsChangeImpact.Rating,
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.ShowRating)));
+        c.Equal("星级数据库开关映射到星级与文件投影",
+            SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection,
+            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.EnableRatingDatabase)));
+        c.Equal("星级数据库写入方式映射到星级与文件投影",
+            SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection,
+            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.RatingDatabaseWriteMode)));
         c.Equal("EXIF 映射", SettingsChangeImpact.Exif,
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.EnabledExifItems)));
         c.Equal("快捷键表映射到命令与输入绑定", CommandsAndBindings,

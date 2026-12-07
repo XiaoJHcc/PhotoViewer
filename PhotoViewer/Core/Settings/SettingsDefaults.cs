@@ -75,6 +75,8 @@ public static class SettingsDefaults
             ScalePresets = SettingsCatalog.DefaultScalePresets,
             ShowRating = true,
             SafeSetRating = true,
+            EnableRatingDatabase = false,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode.FileAndDatabase,
             SameNameAsOnePhoto = true,
             FileFormats = SettingsCatalog.DefaultFileFormats,
             ExifFields = SettingsCatalog.DefaultExifFields,

@@ -46,6 +46,7 @@ internal static class Program
         failed += await CheckFreshAsync(8192, 45);
         failed += await CheckAutomaticPreloadDefaultsAsync();
         failed += CheckMobileControls();
+        failed += await CheckRatingDatabaseSettingsAsync();
         failed += await CheckSavedAsync();
         failed += CheckLegacyCpuParallelismIgnored();
         failed += await CheckZeroRoundtripAsync();
@@ -84,6 +85,76 @@ internal static class Program
             && restored is not null && saved.ContentEquals(restored);
         Console.WriteLine($"{(passed ? "PASS" : "FAIL")} SETTINGS-08: 移动端默认勾选、前三个、组合上下张、用户排序往返");
         return passed ? 0 : 1;
+    }
+
+    private static async Task<int> CheckRatingDatabaseSettingsAsync()
+    {
+        var budget = new WindowsLikeBudget(8192, null);
+        PerformanceBudget.Initialize(budget);
+        var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
+
+        var problems = 0;
+        problems += Require(!defaults.EnableRatingDatabase, "星级数据库默认应关闭");
+        problems += Require(
+            defaults.RatingDatabaseWriteMode == RatingDatabaseWriteMode.FileAndDatabase,
+            $"数据库写入方式默认不是 FileAndDatabase：{defaults.RatingDatabaseWriteMode}");
+
+        // 旧 schemaVersion 2 文档缺少新字段时按默认值补齐，不触发恢复或报错。
+        var legacyJson = $"{{\"schemaVersion\":{SettingsDocumentCodec.SchemaVersion},\"safeSetRating\":true}}";
+        var legacyRead = SettingsDocumentCodec.Read(legacyJson, defaults);
+        problems += Require(legacyRead.Status == SettingsDocumentReadStatus.Loaded,
+            $"缺星级库字段的旧文档读取失败：{legacyRead.Status}");
+        problems += Require(legacyRead.Settings is not null && !legacyRead.Settings.EnableRatingDatabase,
+            "旧文档缺少 EnableRatingDatabase 时未回退 false");
+        problems += Require(
+            legacyRead.Settings?.RatingDatabaseWriteMode == RatingDatabaseWriteMode.FileAndDatabase,
+            "旧文档缺少 RatingDatabaseWriteMode 时未回退 FileAndDatabase");
+
+        // 显式开启与 DatabaseOnly 往返保真；关闭数据库时写入方式仍保留。
+        var enabledDbOnly = defaults with
+        {
+            EnableRatingDatabase = true,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode.DatabaseOnly,
+        };
+        var roundtrip = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(enabledDbOnly), defaults);
+        problems += Require(
+            roundtrip.Status == SettingsDocumentReadStatus.Loaded
+            && roundtrip.Settings is not null
+            && enabledDbOnly.ContentEquals(roundtrip.Settings),
+            "EnableRatingDatabase / DatabaseOnly 序列化往返失真");
+
+        var disabledKeepMode = enabledDbOnly with { EnableRatingDatabase = false };
+        var keepModeRead = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(disabledKeepMode), defaults);
+        problems += Require(
+            keepModeRead.Settings is { EnableRatingDatabase: false, RatingDatabaseWriteMode: RatingDatabaseWriteMode.DatabaseOnly },
+            "关闭星级数据库时写入方式未保留");
+
+        // 非法枚举字符串回退默认值。
+        var invalidModeJson = $"{{\"schemaVersion\":{SettingsDocumentCodec.SchemaVersion},\"enableRatingDatabase\":true,\"ratingDatabaseWriteMode\":\"InvalidMode\"}}";
+        var invalidRead = SettingsDocumentCodec.Read(invalidModeJson, defaults);
+        problems += Require(
+            invalidRead.Status == SettingsDocumentReadStatus.Loaded
+            && invalidRead.Settings is { EnableRatingDatabase: true, RatingDatabaseWriteMode: RatingDatabaseWriteMode.FileAndDatabase },
+            "非法 RatingDatabaseWriteMode 字符串未回退 FileAndDatabase");
+
+        // VM 与 draft 同步。
+        using var context = await DraftContext.CreateAsync(defaults);
+        context.Settings.EnableRatingDatabase = true;
+        context.Settings.RatingDatabaseWriteMode = RatingDatabaseWriteMode.DatabaseOnly;
+        var snap = context.Settings.CreateSnapshot();
+        problems += Require(
+            snap.EnableRatingDatabase
+            && snap.RatingDatabaseWriteMode == RatingDatabaseWriteMode.DatabaseOnly
+            && context.Settings.Session?.Draft.ContentEquals(snap) == true,
+            "SettingsViewModel 未同步星级数据库设置到快照与草稿");
+        problems += Require(
+            context.Settings.RatingDatabaseWriteModes.Count == 2
+            && SettingsViewModel.GetRatingDatabaseWriteModeDisplayName(RatingDatabaseWriteMode.FileAndDatabase) == "同时写入文件与数据库"
+            && SettingsViewModel.GetRatingDatabaseWriteModeDisplayName(RatingDatabaseWriteMode.DatabaseOnly) == "仅写入星级数据库",
+            "数据库写入方式展示项文案不符合规范");
+
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-09: 星级数据库与写入方式默认值、schemaVersion 2 兼容往返与 VM 同步");
+        return problems;
     }
 
     private static async Task<int> CheckFreshAsync(int physicalMB, int? countOverride)

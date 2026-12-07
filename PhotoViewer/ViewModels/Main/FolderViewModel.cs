@@ -956,6 +956,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
         if (cancellationToken.IsCancellationRequested) return;
 
+        // 完整 EXIF 落地后身份才可用：补齐只读数据库来源，不改变磁盘/协议来源。
+        await Main.EnsureDatabaseRatingAsync(imageFile, cancellationToken, notify: true).ConfigureAwait(false);
+
         await UiDispatcher.InvokeAsync(() =>
         {
             if (cancellationToken.IsCancellationRequested) return;

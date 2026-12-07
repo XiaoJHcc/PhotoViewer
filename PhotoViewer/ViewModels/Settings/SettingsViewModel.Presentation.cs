@@ -49,6 +49,8 @@ public partial class SettingsViewModel
             nameof(ShowNavigationButtons) => SettingsChangeImpact.Layout,
             nameof(ShowZoomIndicator) => SettingsChangeImpact.Navigator,
             nameof(ShowRating) => SettingsChangeImpact.Rating,
+            nameof(EnableRatingDatabase) or nameof(RatingDatabaseWriteMode)
+                => SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection,
             nameof(EnabledExifItems) => SettingsChangeImpact.Exif,
             nameof(Hotkeys) => SettingsChangeImpact.Commands | SettingsChangeImpact.InputBindings,
             nameof(UseAppleKeyboard) or nameof(MapCommandTarget) or nameof(MapOptionTarget) or nameof(MapControlTarget)

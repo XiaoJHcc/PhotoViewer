@@ -68,6 +68,15 @@ public sealed record RatingWriteResult(
     public bool IsApplied => Outcome is RatingWriteOutcome.Applied or RatingWriteOutcome.NoChange;
 
     public bool AnyFileModified => Files.SelectMany(file => file.Sources).Any(source => source.Written);
+
+    /// <summary>
+    /// 本次失败是否只由容器不支持或只读造成（无 canonical XMP 包、格式/结构不支持、随机写能力不可用），
+    /// 且没有任何磁盘修改。I/O 错误、外部修改冲突与补偿失败都不算。
+    /// </summary>
+    public bool IsUnsupportedOnlyFailure =>
+        UnsupportedOnlyFailure && !IsApplied && !AnyFileModified;
+
+    internal bool UnsupportedOnlyFailure { get; init; }
 }
 
 /// <summary>
@@ -195,12 +204,16 @@ public sealed class RatingService
         {
             return new RatingWriteResult(
                 group.Id, rating, RatingWriteOutcome.RolledBack, PlannedOutcomes(group, []),
-                $"读取评分来源失败：{Describe(exception)}；未修改任何文件");
+                $"读取评分来源失败：{Describe(exception)}；未修改任何文件")
+            {
+                UnsupportedOnlyFailure = IsUnsupportedFailure(exception),
+            };
         }
 
         // 预检：只读，任一来源不支持就整组失败。
         var preparations = new List<(RatingWriteSource Source, XmpRatingPreparation Preparation)>(sources.Count);
         var precheckErrors = new List<string>();
+        var unsupportedOnlyFailure = true;
         foreach (var source in sources)
         {
             try
@@ -249,6 +262,7 @@ public sealed class RatingService
             catch (Exception exception)
             {
                 precheckErrors.Add($"{source.DisplayName}：{Describe(exception)}");
+                if (!IsUnsupportedFailure(exception)) unsupportedOnlyFailure = false;
             }
         }
 
@@ -259,7 +273,10 @@ public sealed class RatingService
                 rating,
                 RatingWriteOutcome.RolledBack,
                 PlannedOutcomes(group, preparations),
-                "预检未通过，未修改任何文件：" + string.Join("；", precheckErrors));
+                "预检未通过，未修改任何文件：" + string.Join("；", precheckErrors))
+            {
+                UnsupportedOnlyFailure = unsupportedOnlyFailure,
+            };
         }
 
         // 预检可能较慢，正式写盘前再确认一次：期间有更新的同组请求时直接让位。
@@ -679,6 +696,13 @@ public sealed class RatingService
     };
 
     private static string Describe(Exception exception) => Platform.StatusMessages.ReasonFor(exception);
+
+    /// <summary>容器不支持或无 canonical XMP 包/只读能力缺失：可安全回退为仅写数据库。</summary>
+    private static bool IsUnsupportedFailure(Exception exception) =>
+        exception is StorageException
+        {
+            Error: StorageError.Unsupported or StorageError.NotSeekable,
+        } or NotSupportedException;
 
     private static bool IsStale(GroupGate gate, long sequence) =>
         sequence != Volatile.Read(ref gate.LatestSequence);

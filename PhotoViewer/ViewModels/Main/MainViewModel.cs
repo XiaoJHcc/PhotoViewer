@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
@@ -39,6 +41,14 @@ public class MainViewModel : ViewModelBase, IDisposable
     private readonly object _ratingRefreshLock = new();
     private readonly Dictionary<StorageItemId, long> _ratingRefreshVersions = new();
     private long _ratingRefreshSequence;
+    private readonly object _databaseRatingGate = new();
+    private readonly HashSet<StorageItemId> _databaseRatingQueried = new();
+    private readonly Dictionary<StorageItemId, Task<bool>> _databaseRatingInFlight = new();
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _databaseWriteGates = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _databaseRatingBackfillCts;
+    private IDisposable? _ratingDatabaseSubscription;
+    private long _databaseRatingGeneration;
+    private bool _ratingDatabaseEnabled;
 
     public SettingsRepository SettingsRepository => Settings.Repository
         ?? throw new InvalidOperationException("当前设置未绑定持久化仓库");
@@ -55,6 +65,12 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// 旧 <see cref="RatingWriteFailed"/> 保留兼容，新界面应优先订阅本事件。
     /// </summary>
     public event Action<RatingWriteFailure>? RatingWriteFailedDetailed;
+
+    /// <summary>
+    /// 星级写入成功但未改动原文件（只写星级数据库），或文件写入成功却未能同步数据库时触发的非阻塞提示；
+    /// 由四端按 STATE-03 展示，不影响写入结果，也不替代 <see cref="RatingWriteFailedDetailed"/>。
+    /// </summary>
+    public event Action<string>? RatingNotice;
 
     /// <summary>
     /// 显式打开失败时触发(UI 线程);文案由共享层统一给出,界面据此显示 STATE-03 提示条(STATE-02)。
@@ -177,6 +193,13 @@ public class MainViewModel : ViewModelBase, IDisposable
         // 不触发任何图像解码或 ONNX 推理。未入库的文件 IsShake 保持 null(不挂徽标)。
         FolderVM.AllFilesChanged += TriggerShakeEvaluation;
 
+        // 星级数据库开启时补齐数据库来源；关闭时绝不访问 library.db，并清掉内存中的旧快照。
+        _ratingDatabaseEnabled = Settings.EnableRatingDatabase;
+        _ratingDatabaseSubscription = Settings.WhenAnyValue(s => s.EnableRatingDatabase)
+            .DistinctUntilChanged()
+            .Subscribe(OnRatingDatabaseEnabledChanged);
+        FolderVM.AllFilesChanged += OnAllFilesChangedForRatingDatabase;
+
         // AI 设置页清空特征数据库后,触发对当前文件列表的重新评估,徽标即时消失。
         ShakeFlagService.RecheckRequested += TriggerShakeEvaluation;
     }
@@ -211,6 +234,300 @@ public class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    ////////////////
+    /// 星级数据库
+    ////////////////
+
+    private void OnRatingDatabaseEnabledChanged(bool enabled)
+    {
+        if (_disposed || enabled == _ratingDatabaseEnabled) return;
+        _ratingDatabaseEnabled = enabled;
+        if (!enabled)
+        {
+            StopDatabaseRatingBackfill();
+            _ = ClearDatabaseRatingsAsync();
+            return;
+        }
+
+        // 由关变开：重新查询当前列表，库内已有记录才能成为实际来源。
+        lock (_databaseRatingGate)
+        {
+            _databaseRatingQueried.Clear();
+            _databaseRatingInFlight.Clear();
+        }
+        StartDatabaseRatingBackfill(FolderVM.AllFiles);
+    }
+
+    private void OnAllFilesChangedForRatingDatabase()
+    {
+        if (!Settings.EnableRatingDatabase) return;
+        StartDatabaseRatingBackfill(FolderVM.AllFiles);
+    }
+
+    /// <summary>
+    /// 启动一次数据库来源补齐：只读查询 <c>library.db</c>，未入库保持 null，绝不新建资产。
+    /// 后发请求取代在途请求，切目录/关闭开关后的旧结果按代际丢弃。
+    /// </summary>
+    private void StartDatabaseRatingBackfill(IReadOnlyList<ImageFile> files)
+    {
+        if (_disposed || !Settings.EnableRatingDatabase || files.Count == 0) return;
+
+        long generation;
+        CancellationToken token;
+        lock (_databaseRatingGate)
+        {
+            _databaseRatingBackfillCts?.Cancel();
+            _databaseRatingBackfillCts?.Dispose();
+            _databaseRatingBackfillCts = new CancellationTokenSource();
+            token = _databaseRatingBackfillCts.Token;
+            generation = ++_databaseRatingGeneration;
+
+            var current = new HashSet<StorageItemId>(files.Select(file => file.File.StorageId));
+            _databaseRatingQueried.RemoveWhere(id => !current.Contains(id));
+            _databaseRatingInFlight.Clear();
+        }
+
+        var snapshot = files.ToArray();
+        _ = Task.Run(() => BackfillDatabaseRatingsAsync(snapshot, generation, token), token);
+    }
+
+    private async Task BackfillDatabaseRatingsAsync(
+        IReadOnlyList<ImageFile> files,
+        long generation,
+        CancellationToken token)
+    {
+        var changed = new List<ImageFile>();
+        try
+        {
+            foreach (var file in files)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase) return;
+                if (await EnsureDatabaseRatingCoreAsync(file, generation, token).ConfigureAwait(false))
+                    changed.Add(file);
+            }
+
+            if (changed.Count == 0 || !IsDatabaseRatingGenerationCurrent(generation)) return;
+
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
+                    !Settings.EnableRatingDatabase) return;
+                foreach (var file in changed) file.NotifyRatingSourcesChanged();
+                RefreshRatingDependentState();
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine("[Rating] 星级数据库补齐失败：" + exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// 文件读取完成并拥有身份后补齐数据库来源。数据库关闭时立即返回，绝不触碰 <c>library.db</c>。
+    /// 默认静默写入字段，由批量回调统一通知；当前图读取路径可直接要求通知。
+    /// </summary>
+    internal async Task EnsureDatabaseRatingAsync(
+        ImageFile file,
+        CancellationToken cancellationToken,
+        bool notify = false)
+    {
+        if (_disposed || !Settings.EnableRatingDatabase) return;
+
+        long generation;
+        lock (_databaseRatingGate) generation = _databaseRatingGeneration;
+        var changed = await EnsureDatabaseRatingCoreAsync(file, generation, cancellationToken)
+            .ConfigureAwait(false);
+        if (!changed || !notify || !IsDatabaseRatingGenerationCurrent(generation)) return;
+
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
+                !Settings.EnableRatingDatabase) return;
+            file.NotifyRatingSourcesChanged();
+            RefreshRatingDependentState();
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 单文件查询：只在有有效拍摄身份时读取资产与星级记录；返回是否改变了内存快照。
+    /// 同一文件的并发请求合流到同一条在途任务，仅在结果落地后才记为已查询，
+    /// 避免调用方在后台补齐尚未写回内存时提前返回并读到空快照。
+    /// </summary>
+    private async Task<bool> EnsureDatabaseRatingCoreAsync(
+        ImageFile file,
+        long generation,
+        CancellationToken cancellationToken)
+    {
+        if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase) return false;
+        if (file.Identity is not { HasValidCaptureIdentity: true } identity)
+        {
+            lock (_databaseRatingGate) _databaseRatingQueried.Remove(file.File.StorageId);
+            return false;
+        }
+
+        Task<bool> inFlight;
+        var isOwner = false;
+        lock (_databaseRatingGate)
+        {
+            if (_databaseRatingQueried.Contains(file.File.StorageId)) return false;
+            if (!_databaseRatingInFlight.TryGetValue(file.File.StorageId, out inFlight!))
+            {
+                inFlight = QueryAndApplyDatabaseRatingAsync(file, identity, generation, cancellationToken);
+                _databaseRatingInFlight[file.File.StorageId] = inFlight;
+                isOwner = true;
+            }
+        }
+
+        if (isOwner)
+        {
+            try
+            {
+                return await inFlight.ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_databaseRatingGate)
+                {
+                    if (_databaseRatingInFlight.TryGetValue(file.File.StorageId, out var current) &&
+                        ReferenceEquals(current, inFlight))
+                    {
+                        _databaseRatingInFlight.Remove(file.File.StorageId);
+                    }
+                }
+            }
+        }
+
+        try
+        {
+            return await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            // 先前在途请求因旧代际取消：不让当前调用方误抛取消，若仍属有效代际可回退空结果。
+            return false;
+        }
+    }
+
+    private async Task<bool> QueryAndApplyDatabaseRatingAsync(
+        ImageFile file,
+        PhotoIdentityProbe identity,
+        long generation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var snapshot = await QueryDatabaseRatingAsync(identity, cancellationToken).ConfigureAwait(false);
+            if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase)
+                return false;
+
+            if (file.DatabaseRating == snapshot)
+            {
+                lock (_databaseRatingGate)
+                {
+                    if (generation == _databaseRatingGeneration)
+                        _databaseRatingQueried.Add(file.File.StorageId);
+                }
+                return false;
+            }
+
+            var applied = false;
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
+                    !Settings.EnableRatingDatabase) return;
+                file.ApplyDatabaseRating(snapshot, notify: false);
+                applied = true;
+            }).ConfigureAwait(false);
+
+            if (applied)
+            {
+                lock (_databaseRatingGate)
+                {
+                    if (generation == _databaseRatingGeneration)
+                        _databaseRatingQueried.Add(file.File.StorageId);
+                }
+            }
+
+            return applied;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[Rating] 读取星级数据库失败（{file.Name}）：{exception.Message}");
+            return false;
+        }
+    }
+
+    private static async Task<XmpRatingSnapshot?> QueryDatabaseRatingAsync(
+        PhotoIdentityProbe identity,
+        CancellationToken cancellationToken)
+    {
+        var match = await PhotoLibraryDatabase.FindAssetAsync(identity, cancellationToken).ConfigureAwait(false);
+        if (match.Candidate?.AssetId is not { } assetId) return null;
+        var record = await PhotoLibraryDatabase.GetRatingAsync(assetId, cancellationToken).ConfigureAwait(false);
+        return record is null ? null : ToDatabaseSnapshot(record);
+    }
+
+    private static XmpRatingSnapshot ToDatabaseSnapshot(PhotoRatingRecord record) => record.State switch
+    {
+        PhotoRatingState.Rated => new XmpRatingSnapshot(
+            XmpRatingState.Rated, record.Value, XmpRatingSource.Database),
+        PhotoRatingState.Rejected => new XmpRatingSnapshot(
+            XmpRatingState.Rejected, -1, XmpRatingSource.Database),
+        _ => XmpRatingSnapshot.Missing(XmpRatingSource.Database),
+    };
+
+    private bool IsDatabaseRatingGenerationCurrent(long generation)
+    {
+        lock (_databaseRatingGate) return generation == _databaseRatingGeneration;
+    }
+
+    private void StopDatabaseRatingBackfill()
+    {
+        lock (_databaseRatingGate)
+        {
+            _databaseRatingBackfillCts?.Cancel();
+            _databaseRatingBackfillCts?.Dispose();
+            _databaseRatingBackfillCts = null;
+            _databaseRatingQueried.Clear();
+            _databaseRatingInFlight.Clear();
+            _databaseRatingGeneration++;
+        }
+    }
+
+    private async Task ClearDatabaseRatingsAsync()
+    {
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || Settings.EnableRatingDatabase) return;
+            foreach (var file in FolderVM.AllFiles)
+            {
+                if (file.DatabaseRating is null) continue;
+                file.ApplyDatabaseRating(null, notify: false);
+                file.NotifyRatingSourcesChanged();
+            }
+
+            RefreshRatingDependentState();
+        }).ConfigureAwait(false);
+    }
+
+    private async Task RaiseRatingNoticeAsync(string message)
+    {
+        if (_disposed) return;
+        await UiDispatcher.InvokeAsync(() => RatingNotice?.Invoke(message)).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// 结束主视图模型的生命周期：取消外部打开消费者、在途打开会话与后台补齐，归还存储访问租约并释放设置。
     /// </summary>
@@ -219,14 +536,26 @@ public class MainViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         _disposed = true;
         lock (_ratingRefreshLock) _ratingRefreshVersions.Clear();
+        lock (_databaseRatingGate)
+        {
+            _databaseRatingBackfillCts?.Cancel();
+            _databaseRatingBackfillCts?.Dispose();
+            _databaseRatingBackfillCts = null;
+            _databaseRatingQueried.Clear();
+            _databaseRatingInFlight.Clear();
+            _databaseRatingGeneration++;
+        }
         lock (_shakeEvaluateLock)
         {
             _shakeEvaluateCts?.Cancel();
             _shakeEvaluateCts?.Dispose();
             _shakeEvaluateCts = null;
         }
+        _ratingDatabaseSubscription?.Dispose();
+        _ratingDatabaseSubscription = null;
         ShakeFlagService.RecheckRequested -= TriggerShakeEvaluation;
         FolderVM.AllFilesChanged -= TriggerShakeEvaluation;
+        FolderVM.AllFilesChanged -= OnAllFilesChangedForRatingDatabase;
         OpenCoordinator.Dispose();
 #if PHOTOVIEWER_DINO
         // 相似面板先取消自己的在途统计/计算与提取,再让文件源释放会话;
@@ -434,8 +763,20 @@ public class MainViewModel : ViewModelBase, IDisposable
         var formats = Settings.FileFormats
             .Select(item => new PhotoFormatRule(item.Id, item.DisplayName, item.Extensions, item.IsEnabled))
             .ToArray();
-        return PhotoGroupMap.Build(FolderVM.AllFiles, Settings.SameNameAsOnePhoto, formats).GroupFor(file)
-            ?? PhotoGroupMap.Build([file], false, formats).GroupFor(file)!;
+        return PhotoGroupMap.Build(
+                FolderVM.AllFiles,
+                Settings.SameNameAsOnePhoto,
+                formats,
+                Settings.EnableRatingDatabase,
+                Settings.RatingDatabaseWriteMode)
+            .GroupFor(file)
+            ?? PhotoGroupMap.Build(
+                [file],
+                false,
+                formats,
+                Settings.EnableRatingDatabase,
+                Settings.RatingDatabaseWriteMode)
+            .GroupFor(file)!;
     }
 
     public void ShowRatingSources(ImageFile file)
@@ -479,6 +820,19 @@ public class MainViewModel : ViewModelBase, IDisposable
                 foreach (var member in group.Files) _ratingRefreshVersions[member.File.StorageId] = sequence;
             }
             var storageToken = file.FolderAccessToken;
+            var origin = ResolveRatingOrigin(group);
+
+            // 仅写数据库，或组内文件来源全部只读：绝不触碰磁盘原文件。
+            if (Settings.EnableRatingDatabase &&
+                (Settings.RatingDatabaseWriteMode == RatingDatabaseWriteMode.DatabaseOnly ||
+                 group.IsReadOnlySourceGroup))
+            {
+                var databaseOnly = await SetRatingDatabaseOnlyAsync(
+                    file, group, rating, sequence, origin, storageToken).ConfigureAwait(false);
+                persisted = databaseOnly.Persisted;
+                return databaseOnly.Outcome;
+            }
+
             var result = await Rating.SetRatingAsync(group, rating, Settings.SafeSetRating,
                 cancellationToken: storageToken);
             LastRatingWriteOutcome = result.Outcome;
@@ -487,30 +841,82 @@ public class MainViewModel : ViewModelBase, IDisposable
             if (result.IsApplied)
             {
                 persisted = true;
-                if (await PublishRatingsAsync(group, sequence, result.VerifiedSources!))
+                var databaseSynced = !Settings.EnableRatingDatabase;
+                XmpRatingSnapshot? databaseSnapshot = null;
+                string? databaseReason = null;
+                if (Settings.EnableRatingDatabase)
+                {
+                    var (_, syncedSnapshot, syncedReason) = await WriteDatabaseRatingSerializedAsync(
+                        group, rating, sequence, origin, storageToken, dropIfSuperseded: false).ConfigureAwait(false);
+                    databaseSnapshot = syncedSnapshot;
+                    databaseReason = syncedReason;
+                    databaseSynced = databaseSnapshot is not null;
+                }
+
+                if (await PublishRatingsAsync(
+                        group,
+                        sequence,
+                        result.VerifiedSources!,
+                        databaseSnapshot,
+                        Settings.EnableRatingDatabase && databaseSynced))
+                {
                     _ = SyncRatingToDatabaseAsync(group.Representative, rating);
+                }
+
+                if (Settings.EnableRatingDatabase && !databaseSynced)
+                {
+                    await RaiseRatingNoticeAsync(
+                        "已写回原文件，但未能同步星级数据库：" + (databaseReason ?? "原因未知"))
+                        .ConfigureAwait(false);
+                }
+
                 return result.Outcome;
             }
 
             LastRatingWriteError = result.FailureReason;
             if (result.Outcome is RatingWriteOutcome.Canceled) return result.Outcome;
+
+            // 文件格式不支持或无 canonical XMP 包：回退为仅写入星级数据库。
+            var failureReason = result.FailureReason;
+            if (Settings.EnableRatingDatabase && result.IsUnsupportedOnlyFailure)
+            {
+                var (fallbackOutcome, snapshot, reason) = await WriteDatabaseRatingSerializedAsync(
+                    group, rating, sequence, origin, storageToken).ConfigureAwait(false);
+                if (fallbackOutcome == RatingWriteOutcome.Superseded)
+                {
+                    LastRatingWriteOutcome = RatingWriteOutcome.Superseded;
+                    return RatingWriteOutcome.Superseded;
+                }
+                if (fallbackOutcome == RatingWriteOutcome.Canceled)
+                {
+                    LastRatingWriteOutcome = RatingWriteOutcome.Canceled;
+                    return RatingWriteOutcome.Canceled;
+                }
+                if (snapshot is { } appliedSnapshot)
+                {
+                    persisted = true;
+                    await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
+                    LastRatingWriteOutcome = RatingWriteOutcome.Applied;
+                    _ = SyncRatingToDatabaseAsync(group.Representative, rating);
+                    await RaiseRatingNoticeAsync("原文件不支持内嵌写入，已仅写入星级数据库")
+                        .ConfigureAwait(false);
+                    return RatingWriteOutcome.Applied;
+                }
+
+                failureReason = CombineFailure(
+                    failureReason, "仅写入星级数据库也失败：" + (reason ?? "原因未知"));
+            }
+
+            LastRatingWriteError = failureReason;
             if (!storageToken.IsCancellationRequested)
             {
                 await UiDispatcher.InvokeAsync(FolderVM.CheckCurrentFolderAccessAsync).Unwrap().ConfigureAwait(false);
                 if (!storageToken.IsCancellationRequested)
                     await RefreshRatingsFromDiskAsync(group, sequence, storageToken);
             }
-            var failure = new RatingWriteFailure(
-                file,
-                rating,
-                result.Outcome,
-                result.FailureReason,
-                result.Outcome == RatingWriteOutcome.Partial);
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                RatingWriteFailed?.Invoke(file, rating);
-                RatingWriteFailedDetailed?.Invoke(failure);
-            });
+            await ReportRatingFailureAsync(
+                file, rating, result.Outcome, failureReason,
+                result.Outcome == RatingWriteOutcome.Partial).ConfigureAwait(false);
             return result.Outcome;
         }
         catch (Exception ex)
@@ -519,12 +925,8 @@ public class MainViewModel : ViewModelBase, IDisposable
             Console.WriteLine("Error setting rating for " + file.Name + ": " + ex);
             if (!persisted)
             {
-                var failure = new RatingWriteFailure(file, rating, null, LastRatingWriteError, IsPartial: false);
-                await UiDispatcher.InvokeAsync(() =>
-                {
-                    RatingWriteFailed?.Invoke(file, rating);
-                    RatingWriteFailedDetailed?.Invoke(failure);
-                });
+                await ReportRatingFailureAsync(file, rating, null, LastRatingWriteError, isPartial: false)
+                    .ConfigureAwait(false);
             }
 
             return null;
@@ -542,6 +944,240 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
             Console.WriteLine($"[Rating] === END SetRating({file.Name}): Total {ratingSw.ElapsedMilliseconds}ms ===");
         }
+    }
+
+    /// <summary>
+    /// 仅写入星级数据库（仅写库模式，或组内文件来源全部只读）：不碰磁盘原文件。
+    /// 同组写入串行并按请求代际执行 latest-wins，避免快速连按导致 SQLite 乱序覆盖；
+    /// 身份不可识别/歧义时不写库，按原有失败通道报告具体原因。
+    /// </summary>
+    private async Task<(RatingWriteOutcome Outcome, bool Persisted)> SetRatingDatabaseOnlyAsync(
+        ImageFile file,
+        PhotoGroup group,
+        int rating,
+        long sequence,
+        RatingOriginKind origin,
+        CancellationToken storageToken)
+    {
+        var (outcome, snapshot, reason) = await WriteDatabaseRatingSerializedAsync(
+            group, rating, sequence, origin, storageToken).ConfigureAwait(false);
+        if (outcome is RatingWriteOutcome.Canceled or RatingWriteOutcome.Superseded)
+        {
+            LastRatingWriteOutcome = outcome;
+            return (outcome, false);
+        }
+
+        if (snapshot is not { } appliedSnapshot)
+        {
+            LastRatingWriteOutcome = RatingWriteOutcome.RolledBack;
+            LastRatingWriteError = reason;
+            await ReportRatingFailureAsync(
+                file, rating, RatingWriteOutcome.RolledBack, reason, isPartial: false).ConfigureAwait(false);
+            return (RatingWriteOutcome.RolledBack, false);
+        }
+
+        await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
+        LastRatingWriteOutcome = RatingWriteOutcome.Applied;
+        _ = SyncRatingToDatabaseAsync(group.Representative, rating);
+        await RaiseRatingNoticeAsync("仅写入星级数据库").ConfigureAwait(false);
+        return (RatingWriteOutcome.Applied, true);
+    }
+
+    /// <summary>同组串行写库：进入闸门后若已被更新的评分请求取代（且允许让位）则直接返回，绝不把旧值写进 library.db。</summary>
+    private async Task<(RatingWriteOutcome Outcome, XmpRatingSnapshot? Snapshot, string? Reason)>
+        WriteDatabaseRatingSerializedAsync(
+            PhotoGroup group,
+            int rating,
+            long sequence,
+            RatingOriginKind origin,
+            CancellationToken storageToken,
+            bool dropIfSuperseded = true)
+    {
+        var gate = _databaseWriteGates.GetOrAdd(group.Id, static _ => new SemaphoreSlim(1, 1));
+        try
+        {
+            await gate.WaitAsync(storageToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+        {
+            return (RatingWriteOutcome.Canceled, null, null);
+        }
+
+        try
+        {
+            if (dropIfSuperseded && IsRatingRequestSuperseded(group, sequence))
+                return (RatingWriteOutcome.Superseded, null, null);
+
+            var (snapshot, reason) = await WriteDatabaseRatingAsync(group, rating, origin, storageToken)
+                .ConfigureAwait(false);
+            return (snapshot is not null ? RatingWriteOutcome.Applied : RatingWriteOutcome.RolledBack, snapshot, reason);
+        }
+        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+        {
+            return (RatingWriteOutcome.Canceled, null, null);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private bool IsRatingRequestSuperseded(PhotoGroup group, long sequence)
+    {
+        lock (_ratingRefreshLock)
+        {
+            if (_disposed) return true;
+            foreach (var member in group.Files)
+            {
+                if (!_ratingRefreshVersions.TryGetValue(member.File.StorageId, out var current) ||
+                    current != sequence)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 解析组内有效身份并写入 <c>library.db</c>：无资产时创建，身份歧义/不可识别时不落库。
+    /// 成功返回数据库来源快照；失败返回 null 与可读原因，绝不以 0 星冒充成功。
+    /// </summary>
+    private async Task<(XmpRatingSnapshot? Snapshot, string? Reason)> WriteDatabaseRatingAsync(
+        PhotoGroup group,
+        int rating,
+        RatingOriginKind origin,
+        CancellationToken storageToken)
+    {
+        var (probe, identityReason) = await ResolveGroupIdentityAsync(group, storageToken)
+            .ConfigureAwait(false);
+        if (probe is null) return (null, identityReason);
+
+        PhotoAssetResolution resolution;
+        try
+        {
+            resolution = await PhotoLibraryDatabase.ResolveAssetAsync(probe, storageToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return (null, "写入星级数据库失败：" + StatusMessages.ReasonFor(exception));
+        }
+
+        if (!resolution.HasAsset)
+        {
+            return (null, resolution.Kind == PhotoIdentityMatchKind.Ambiguous
+                ? "拍摄身份存在歧义，无法唯一定位星级库资产"
+                : "缺少可识别的拍摄身份，未写入星级数据库");
+        }
+
+        try
+        {
+            await PhotoLibraryDatabase
+                .SetRatingAsync(resolution.AssetId!, rating, origin, cancellationToken: storageToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return (null, "写入星级数据库失败：" + StatusMessages.ReasonFor(exception));
+        }
+
+        lock (_databaseRatingGate)
+        {
+            foreach (var member in group.Files) _databaseRatingQueried.Add(member.File.StorageId);
+        }
+
+        var snapshot = rating < 0
+            ? new XmpRatingSnapshot(XmpRatingState.Rejected, -1, XmpRatingSource.Database)
+            : new XmpRatingSnapshot(XmpRatingState.Rated, rating, XmpRatingSource.Database);
+        return (snapshot, null);
+    }
+
+    /// <summary>优先复用组内代表或伴侣已加载的身份；缺失时按代表优先顺序以单次头部读取补齐。</summary>
+    private static async Task<(PhotoIdentityProbe? Probe, string? Reason)> ResolveGroupIdentityAsync(
+        PhotoGroup group,
+        CancellationToken storageToken)
+    {
+        if (group.Representative.Identity is { HasValidCaptureIdentity: true } representativeIdentity)
+            return (representativeIdentity, null);
+
+        foreach (var member in group.Files)
+        {
+            if (!ReferenceEquals(member, group.Representative) &&
+                member.Identity is { HasValidCaptureIdentity: true } companionIdentity)
+            {
+                return (companionIdentity, null);
+            }
+        }
+
+        string? lastError = null;
+        var ordered = new List<ImageFile>(group.Files.Count) { group.Representative };
+        foreach (var member in group.Files)
+        {
+            if (!ReferenceEquals(member, group.Representative)) ordered.Add(member);
+        }
+
+        foreach (var member in ordered)
+        {
+            try
+            {
+                var loaded = await ExifLoader
+                    .LoadIdentityProbeAsync(member.File, storageToken)
+                    .ConfigureAwait(false);
+                if (loaded is { } value)
+                {
+                    member.ApplyIdentityProbe(value.Identity);
+                    if (value.Identity.HasValidCaptureIdentity) return (value.Identity, null);
+                }
+            }
+            catch (OperationCanceledException) when (storageToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                lastError ??= "读取拍摄身份失败：" + StatusMessages.ReasonFor(exception);
+            }
+        }
+
+        return (null, lastError ?? "缺少 EXIF 拍摄时间或唯一标识，未写入星级数据库");
+    }
+
+    private static RatingOriginKind ResolveRatingOrigin(PhotoGroup group) =>
+        group.Files.Any(file => file.RatingSources.Any(source =>
+            source.Source == XmpRatingSource.Protocol))
+            ? RatingOriginKind.PtpRate
+            : RatingOriginKind.Manual;
+
+    private static string CombineFailure(string? first, string? second)
+    {
+        if (string.IsNullOrEmpty(first)) return second ?? string.Empty;
+        if (string.IsNullOrEmpty(second)) return first;
+        return $"{first}；{second}";
+    }
+
+    private async Task ReportRatingFailureAsync(
+        ImageFile file,
+        int rating,
+        RatingWriteOutcome? outcome,
+        string? reason,
+        bool isPartial)
+    {
+        var failure = new RatingWriteFailure(file, rating, outcome, reason, isPartial);
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            RatingWriteFailed?.Invoke(file, rating);
+            RatingWriteFailedDetailed?.Invoke(failure);
+        }).ConfigureAwait(false);
     }
 
     private async Task RefreshRatingsFromDiskAsync(PhotoGroup group, long sequence, CancellationToken token)
@@ -571,7 +1207,9 @@ public class MainViewModel : ViewModelBase, IDisposable
     }
 
     private async Task<bool> PublishRatingsAsync(PhotoGroup group, long sequence,
-        IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>> readings)
+        IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>> readings,
+        XmpRatingSnapshot? databaseRating = null,
+        bool applyDatabaseRating = false)
     {
         var published = false;
         await UiDispatcher.InvokeAsync(() =>
@@ -586,14 +1224,54 @@ public class MainViewModel : ViewModelBase, IDisposable
                 foreach (var file in group.Files)
                 {
                     file.RatingSidecarIndex = null;
+                    if (applyDatabaseRating) file.ApplyDatabaseRating(databaseRating, notify: false);
                     file.ApplyRatingSourcesSilently(readings[file.File.StorageId]);
                 }
                 published = true;
             }
 
+            if (applyDatabaseRating)
+            {
+                lock (_databaseRatingGate)
+                {
+                    foreach (var member in group.Files) _databaseRatingQueried.Add(member.File.StorageId);
+                }
+            }
+
             foreach (var file in group.Files) file.NotifyRatingSourcesChanged();
             // 写后真值已落地：失效组内全部文件的会话缓存，切回目录时不得命中写前摘要。
             FolderVM.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
+            RefreshRatingDependentState();
+        });
+        return published;
+    }
+
+    /// <summary>把数据库来源快照发布到组内全部成员（不改磁盘来源），并刷新筛选、控制栏与来源浮窗。</summary>
+    private async Task<bool> PublishDatabaseRatingAsync(
+        PhotoGroup group,
+        XmpRatingSnapshot databaseRating,
+        long sequence)
+    {
+        var published = false;
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            lock (_ratingRefreshLock)
+            {
+                if (_disposed || group.Files.Any(file => file.FolderAccessToken.IsCancellationRequested ||
+                        !_ratingRefreshVersions.TryGetValue(file.File.StorageId, out var current) || current != sequence))
+                    return;
+
+                foreach (var file in group.Files) file.ApplyDatabaseRating(databaseRating, notify: false);
+                published = true;
+            }
+
+            if (!published) return;
+            lock (_databaseRatingGate)
+            {
+                foreach (var member in group.Files) _databaseRatingQueried.Add(member.File.StorageId);
+            }
+
+            foreach (var file in group.Files) file.NotifyRatingSourcesChanged();
             RefreshRatingDependentState();
         });
         return published;

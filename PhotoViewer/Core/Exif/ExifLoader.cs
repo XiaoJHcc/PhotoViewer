@@ -264,13 +264,13 @@ public static class ExifLoader
         if (file is not IPrefetchedMetadataProvider provider) return null;
         metadata = provider.TryGetPrefetchedMetadata();
 
-        var rating = metadata?.ProtocolRating ?? XmpRatingSnapshot.Missing(XmpRatingSource.Embedded);
-        if (rating.Source != XmpRatingSource.Embedded)
-            rating = rating with { Source = XmpRatingSource.Embedded };
+        var rating = metadata?.ProtocolRating ?? XmpRatingSnapshot.Missing(XmpRatingSource.Protocol);
+        if (rating.Source != XmpRatingSource.Protocol)
+            rating = rating with { Source = XmpRatingSource.Protocol };
         return new PhotoSummaryMetadata(
             metadata?.CaptureWallTime,
             rating,
-            [new RatingSourceState(XmpRatingSource.Embedded, file, rating)],
+            [new RatingSourceState(XmpRatingSource.Protocol, file, rating)],
             metadata?.ToIdentityProbe(file.Name) ?? new PhotoIdentityProbe(originalStem: file.Name));
     }
 

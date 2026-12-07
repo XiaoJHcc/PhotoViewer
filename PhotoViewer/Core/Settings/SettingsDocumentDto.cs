@@ -19,6 +19,10 @@ internal sealed class SettingsDocumentDto
 
     public bool? SafeSetRating { get; set; }
 
+    public bool? EnableRatingDatabase { get; set; }
+
+    public string? RatingDatabaseWriteMode { get; set; }
+
     public bool? SameNameAsOnePhoto { get; set; }
 
     public List<FileFormatDto>? FileFormats { get; set; }

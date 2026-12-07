@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using PhotoViewer.Core.Input;
+using RatingDbWriteMode = PhotoViewer.Core.Settings.RatingDatabaseWriteMode;
 
 namespace PhotoViewer.Core.Settings;
 
@@ -18,6 +19,13 @@ public sealed record AppSettings
     public bool ShowRating { get; init; } = true;
 
     public bool SafeSetRating { get; init; } = true;
+
+    /// <summary>是否启用本地永久星级库 <c>library.db</c>（SETTINGS-09）；关闭时行为与未引入数据库前完全一致。</summary>
+    public bool EnableRatingDatabase { get; init; }
+
+    /// <summary>星级数据库开启时的写入方式；关闭数据库时字段保留但不生效。</summary>
+    public RatingDbWriteMode RatingDatabaseWriteMode { get; init; } =
+        RatingDbWriteMode.FileAndDatabase;
 
     public bool SameNameAsOnePhoto { get; init; } = true;
 
@@ -69,6 +77,8 @@ public sealed record AppSettings
             && SequenceEquals(ScalePresets, other.ScalePresets)
             && ShowRating == other.ShowRating
             && SafeSetRating == other.SafeSetRating
+            && EnableRatingDatabase == other.EnableRatingDatabase
+            && RatingDatabaseWriteMode == other.RatingDatabaseWriteMode
             && SameNameAsOnePhoto == other.SameNameAsOnePhoto
             && SequenceEquals(FileFormats, other.FileFormats)
             && SequenceEquals(ExifFields, other.ExifFields)

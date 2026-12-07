@@ -421,6 +421,7 @@ internal sealed partial class WindowsMainWindow : Window
         _main.FolderVM.OpenStateChanged += UpdateHint;
         _main.FolderVM.FolderAvailabilityChanged += OnFolderAvailabilityChanged;
         _main.RatingWriteFailedDetailed += OnRatingWriteFailed;
+        _main.RatingNotice += OnOpenFailed;
         _main.OpenFailed += OnOpenFailed;
 #if PHOTOVIEWER_DINO
         _main.FileVM.SimilarityPanel.PropertyChanged += OnSimilarityPanelChanged;
@@ -498,6 +499,7 @@ internal sealed partial class WindowsMainWindow : Window
         _main.FolderVM.OpenStateChanged -= UpdateHint;
         _main.FolderVM.FolderAvailabilityChanged -= OnFolderAvailabilityChanged;
         _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
+        _main.RatingNotice -= OnOpenFailed;
         _main.OpenFailed -= OnOpenFailed;
 #if PHOTOVIEWER_DINO
         _main.FileVM.SimilarityPanel.PropertyChanged -= OnSimilarityPanelChanged;

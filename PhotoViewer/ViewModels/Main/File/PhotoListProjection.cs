@@ -66,7 +66,9 @@ public static class PhotoListProjection
         var groups = PhotoGroupMap.Build(
             allFiles,
             settings.SameNameAsOnePhoto,
-            BuildFormatRules(settings));
+            BuildFormatRules(settings),
+            settings.EnableRatingDatabase,
+            settings.RatingDatabaseWriteMode);
 
         var items = groups.Representatives
             .Where(file => ReferenceEquals(file, retainedFile) || MatchesAnyRating(file, ratingKeys))

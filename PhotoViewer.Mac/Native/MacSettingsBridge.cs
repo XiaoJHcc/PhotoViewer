@@ -170,6 +170,12 @@ internal sealed class MacExifStateDto
     public bool ShowRating { get; set; }
     /// <summary>安全修改文件星级。</summary>
     public bool SafeSetRating { get; set; }
+    /// <summary>是否启用星级数据库。</summary>
+    public bool EnableRatingDatabase { get; set; }
+    /// <summary>数据库写入方式选项文本。</summary>
+    public List<string> RatingDatabaseWriteModes { get; set; } = [];
+    /// <summary>数据库写入方式当前选中索引。</summary>
+    public int RatingDatabaseWriteMode { get; set; }
 }
 
 /// <summary>AI 分页状态。</summary>
