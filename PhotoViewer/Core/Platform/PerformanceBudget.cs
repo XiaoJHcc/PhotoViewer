@@ -19,17 +19,12 @@ public interface IPerformanceBudget
     int GetCpuCoreCount();
 
     /// <summary>
-    /// 获取原生解码路径建议的最大并行预载线程数。
+    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
     /// </summary>
     int GetNativePreloadThreadLimit();
 
-    /// <summary>
-    /// 获取 CPU 解码路径建议的最大并行预载线程数。
-    /// </summary>
-    int GetCpuPreloadThreadLimit();
-
     // ---- 设置页默认值建议 ----
-    // 以下四项都有默认实现（跨平台旧口径），平台只在实测口径不同时覆盖；
+    // 以下三项都有默认实现（跨平台旧口径），平台只在实测口径不同时覆盖；
     // 设置页的默认值只从这里取，不再各自维护一份公式。
 
     /// <summary>缓存内存上限的默认推荐值（MB）：设备内存上限的 50%，夹在 512–4096 之间。</summary>
@@ -47,17 +42,11 @@ public interface IPerformanceBudget
             ? Math.Min(cacheMemoryMB / LegacyPhotoMegabytes, DefaultCacheCount)
             : DefaultCacheCount;
 
-    /// <summary>原生解码路径的默认推荐预载线程数：内存不足 4 GB 时按比例缩放设备上限。</summary>
+    /// <summary>后台解码线程的默认推荐值：内存不足 4 GB 时按比例缩放设备上限。</summary>
     /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐原生解码线程数。</returns>
+    /// <returns>推荐后台解码线程数。</returns>
     int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
         => ScalePreloadThreadLimit(cacheMemoryMB, GetNativePreloadThreadLimit());
-
-    /// <summary>CPU 解码路径的默认推荐预载线程数：内存不足 4 GB 时按比例缩放设备上限。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐 CPU 解码线程数。</returns>
-    int GetRecommendedCpuPreloadParallelism(int cacheMemoryMB)
-        => ScalePreloadThreadLimit(cacheMemoryMB, GetCpuPreloadThreadLimit());
 
     /// <summary>默认口径按 4 GB 缓存内存对齐设备线程上限。</summary>
     private const int DefaultCacheMemoryCeilingMB = 4096;
@@ -110,14 +99,9 @@ public static class PerformanceBudget
     public static int CpuCoreCount => _budget.GetCpuCoreCount();
 
     /// <summary>
-    /// 获取原生解码路径建议的最大并行预载线程数。
+    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
     /// </summary>
     public static int NativePreloadThreadLimit => _budget.GetNativePreloadThreadLimit();
-
-    /// <summary>
-    /// 获取 CPU 解码路径建议的最大并行预载线程数。
-    /// </summary>
-    public static int CpuPreloadThreadLimit => _budget.GetCpuPreloadThreadLimit();
 
     /// <summary>缓存内存上限的默认推荐值（MB）。</summary>
     public static int RecommendedCacheMemoryMB => _budget.GetRecommendedCacheMemoryMB();
@@ -127,17 +111,11 @@ public static class PerformanceBudget
     /// <returns>推荐缓存数量上限（张）。</returns>
     public static int RecommendedCacheCount(int cacheMemoryMB) => _budget.GetRecommendedCacheCount(cacheMemoryMB);
 
-    /// <summary>原生解码路径的默认推荐预载线程数。</summary>
+    /// <summary>后台解码线程的默认推荐值。</summary>
     /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐原生解码线程数。</returns>
+    /// <returns>推荐后台解码线程数。</returns>
     public static int RecommendedNativePreloadParallelism(int cacheMemoryMB)
         => _budget.GetRecommendedNativePreloadParallelism(cacheMemoryMB);
-
-    /// <summary>CPU 解码路径的默认推荐预载线程数。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐 CPU 解码线程数。</returns>
-    public static int RecommendedCpuPreloadParallelism(int cacheMemoryMB)
-        => _budget.GetRecommendedCpuPreloadParallelism(cacheMemoryMB);
 }
 
 /// <summary>
@@ -200,14 +178,8 @@ public sealed class DefaultPerformanceBudget : IPerformanceBudget
         => Math.Max(1, Environment.ProcessorCount);
 
     /// <summary>
-    /// 获取原生解码路径建议的最大并行预载线程数。
+    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
     /// </summary>
     public int GetNativePreloadThreadLimit()
-        => Math.Min(GetCpuCoreCount(), 8);
-
-    /// <summary>
-    /// 获取 CPU 解码路径建议的最大并行预载线程数。
-    /// </summary>
-    public int GetCpuPreloadThreadLimit()
         => Math.Min(GetCpuCoreCount(), 8);
 }

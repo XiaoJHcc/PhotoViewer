@@ -56,8 +56,6 @@ internal sealed class SettingsDocumentDto
     public int? VisibleCenterDelayMs { get; set; }
 
     public int? NativePreloadParallelism { get; set; }
-
-    public int? CpuPreloadParallelism { get; set; }
 }
 
 internal sealed class FileFormatDto

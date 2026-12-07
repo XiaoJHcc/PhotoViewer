@@ -57,8 +57,6 @@ public sealed record AppSettings
 
     public int NativePreloadParallelism { get; init; } = 8;
 
-    public int CpuPreloadParallelism { get; init; } = 8;
-
     /// <summary>按字段内容比较两份快照（ImmutableArray 的默认相等性只比较底层数组引用）。</summary>
     public bool ContentEquals(AppSettings? other)
     {
@@ -89,8 +87,7 @@ public sealed record AppSettings
             && PreloadBackwardCount == other.PreloadBackwardCount
             && VisibleCenterPreloadCount == other.VisibleCenterPreloadCount
             && VisibleCenterDelayMs == other.VisibleCenterDelayMs
-            && NativePreloadParallelism == other.NativePreloadParallelism
-            && CpuPreloadParallelism == other.CpuPreloadParallelism;
+            && NativePreloadParallelism == other.NativePreloadParallelism;
     }
 
     private static bool SequenceEquals<T>(ImmutableArray<T> left, ImmutableArray<T> right)

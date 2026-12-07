@@ -15,10 +15,9 @@ namespace PhotoViewer.Windows.Core;
 /// 是预算的一半；实际容量仍受预算 × 55% 减主分区以外占用收窄，不保证完整容纳该默认上限。</item>
 /// <item>缓存张数按一张照片 2400 万像素 × 展示编码每像素字节（线性 RGBA16F = 8 B）估算，
 /// 与设置页提示行的口径一致；张数只作参考上限，实际淘汰按字节容量与保留排名。</item>
-/// <item>后台解码并行度：每个 HEIF 解码内部已用满瓦片线程，实测 20 线程机器上 6 与 8 的 p95 同级、
+/// <item>后台解码线程并行度：每个 HEIF 解码内部已用满瓦片线程，实测 20 线程机器上 6 与 8 的 p95 同级、
 /// 峰值私有内存低 15%–20%，所以按核数 / 3 收敛到 2–6，并保证每 1 GB 缓存内存至少 1 路。</item>
 /// </list>
-/// CPU 解码并行度不在此覆盖：它只门控 libheif 回落路径，沿用跨平台默认口径。
 /// </remarks>
 internal sealed class WindowsPerformanceBudget : IPerformanceBudget
 {
@@ -40,7 +39,7 @@ internal sealed class WindowsPerformanceBudget : IPerformanceBudget
     /// <summary>缓存张数的推荐上限（张）。</summary>
     private const int MaxCacheCount = 30;
 
-    /// <summary>后台解码并行度的推荐区间与核数分母。</summary>
+    /// <summary>后台解码线程并行度的推荐区间与核数分母。</summary>
     private const int MinPreloadParallelism = 2;
     private const int MaxPreloadParallelism = 6;
     private const int PreloadCoreDivisor = 3;
@@ -58,9 +57,6 @@ internal sealed class WindowsPerformanceBudget : IPerformanceBudget
 
     /// <inheritdoc/>
     public int GetNativePreloadThreadLimit() => _platform.GetNativePreloadThreadLimit();
-
-    /// <inheritdoc/>
-    public int GetCpuPreloadThreadLimit() => _platform.GetCpuPreloadThreadLimit();
 
     /// <inheritdoc/>
     public int GetRecommendedCacheMemoryMB()

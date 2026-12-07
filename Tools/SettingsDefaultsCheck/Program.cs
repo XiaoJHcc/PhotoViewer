@@ -44,8 +44,10 @@ internal static class Program
 
         failed += await CheckFreshAsync(8192, 30);
         failed += await CheckFreshAsync(8192, 45);
+        failed += await CheckAutomaticPreloadDefaultsAsync();
         failed += CheckMobileControls();
         failed += await CheckSavedAsync();
+        failed += CheckLegacyCpuParallelismIgnored();
         failed += await CheckZeroRoundtripAsync();
         failed += await CheckVisibleCenterDelayAsync();
         failed += await CheckDraftDoesNotWriteAsync();
@@ -123,6 +125,72 @@ internal static class Program
             problems += Require(settings.PreloadForwardCount > 0, "前预载默认值为 0");
         }
 
+        return problems;
+    }
+
+    /// <summary>
+    /// 自动缓存口径（移动端）的预载默认窗口：上限固定 10，默认下一张 5 / 上一张 3 / 列表滚动 3（SETTINGS-06）。
+    /// </summary>
+    private static async Task<int> CheckAutomaticPreloadDefaultsAsync()
+    {
+        var budget = new WindowsLikeBudget(8192, null);
+        PerformanceBudget.Initialize(budget);
+        var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false, automaticCacheLimit: true);
+
+        var problems = 0;
+        problems += Require(defaults.PreloadForwardCount == 5, $"自动口径下一张预载不是 5：{defaults.PreloadForwardCount}");
+        problems += Require(defaults.PreloadBackwardCount == 3, $"自动口径上一张预载不是 3：{defaults.PreloadBackwardCount}");
+        problems += Require(defaults.VisibleCenterPreloadCount == 3,
+            $"自动口径列表滚动预载不是 3：{defaults.VisibleCenterPreloadCount}");
+
+        bool previousAutomatic = BitmapLoader.AutomaticCacheLimit;
+        BitmapLoader.AutomaticCacheLimit = true;
+        try
+        {
+            using var context = await DraftContext.CreateAsync(defaults);
+            var settings = context.Settings;
+            problems += Require(settings.PreloadMaximum == 10, $"自动口径预载上限不是 10：{settings.PreloadMaximum}");
+            problems += Require(settings.PreloadForwardCount == 5, $"自动口径界面下一张预载不是 5：{settings.PreloadForwardCount}");
+            problems += Require(settings.PreloadBackwardCount == 3, $"自动口径界面上一张预载不是 3：{settings.PreloadBackwardCount}");
+            problems += Require(settings.VisibleCenterPreloadCount == 3,
+                $"自动口径界面列表滚动预载不是 3：{settings.VisibleCenterPreloadCount}");
+        }
+        finally
+        {
+            BitmapLoader.AutomaticCacheLimit = previousAutomatic;
+        }
+
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-06: 自动缓存口径预载默认 5 / 3 / 3、上限 10");
+        return problems;
+    }
+
+    /// <summary>
+    /// 旧文档仍带 schemaVersion 2 与已合并的 CpuPreloadParallelism：读取时忽略且不报错，
+    /// 后台解码线程继续取统一的 NativePreloadParallelism，再序列化不再写出旧字段（SETTINGS-14）。
+    /// </summary>
+    private static int CheckLegacyCpuParallelismIgnored()
+    {
+        var budget = new WindowsLikeBudget(8192, null);
+        PerformanceBudget.Initialize(budget);
+        var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
+        var saved = SettingsDocumentCodec.Serialize(defaults with { NativePreloadParallelism = 2 });
+        var legacy = saved.Insert(saved.IndexOf('{') + 1, "\"CpuPreloadParallelism\": 3,");
+
+        var read = SettingsDocumentCodec.Read(legacy, defaults);
+        var problems = 0;
+        problems += Require(read.Status == SettingsDocumentReadStatus.Loaded,
+            $"含旧 CpuPreloadParallelism 的 schemaVersion 2 文档读取状态为 {read.Status}");
+        problems += Require(read.Settings?.NativePreloadParallelism == 2,
+            $"旧字段影响了后台解码线程：{read.Settings?.NativePreloadParallelism}");
+
+        var serialized = read.Settings is null ? string.Empty : SettingsDocumentCodec.Serialize(read.Settings);
+        problems += Require(!serialized.Contains("CpuPreloadParallelism", StringComparison.Ordinal),
+            "再次序列化仍写出 CpuPreloadParallelism");
+        var roundtrip = SettingsDocumentCodec.Read(serialized, defaults);
+        problems += Require(roundtrip.Settings?.NativePreloadParallelism == 2,
+            $"统一字段再次往返后不是 2：{roundtrip.Settings?.NativePreloadParallelism}");
+
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-14: 旧 CpuPreloadParallelism 忽略、统一字段无损往返");
         return problems;
     }
 
@@ -717,7 +785,6 @@ internal static class Program
         settings.PreloadBackwardCount = 20;
         settings.VisibleCenterPreloadCount = 20;
         settings.NativePreloadParallelism = 2;
-        settings.CpuPreloadParallelism = 3;
         problems += Require(settings.BitmapCacheCountInfo == "可缓存 109 张适屏照片 / 32 张 3300 万像素照片",
             $"数量/线程/预载改变了张数：{settings.BitmapCacheCountInfo}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "数量/线程/预载改变了第一行");
@@ -931,7 +998,6 @@ internal static class Program
         private const int PhotoPixelCap = 24_000_000;
         private const int BytesPerPixel = 8;
 
-        private readonly DefaultPerformanceBudget _platform = new();
         private readonly int _physicalMB;
         private readonly int? _countOverride;
 
@@ -946,8 +1012,6 @@ internal static class Program
         public int GetCpuCoreCount() => 8;
 
         public int GetNativePreloadThreadLimit() => 8;
-
-        public int GetCpuPreloadThreadLimit() => 4;
 
         public int GetRecommendedCacheMemoryMB() => Math.Clamp(_physicalMB / CacheMemoryDivisor, 1024, 8192);
 
@@ -964,9 +1028,6 @@ internal static class Program
 
         public int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
             => Math.Min(Math.Clamp(GetCpuCoreCount() / 3, 2, 6), Math.Max(1, cacheMemoryMB / 1024));
-
-        public int GetRecommendedCpuPreloadParallelism(int cacheMemoryMB)
-            => ((IPerformanceBudget)_platform).GetRecommendedCpuPreloadParallelism(cacheMemoryMB);
     }
 
     /// <summary>固定读数的预算源替身：总内存/可用量/预算由用例给定，不走平台接口。</summary>

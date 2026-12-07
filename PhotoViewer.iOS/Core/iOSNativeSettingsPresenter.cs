@@ -1116,20 +1116,12 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
         var cacheRows = new List<UITableViewCell>
         {
             CreateStepperRow(
-                "原生解码线程",
+                "后台解码线程",
                 null,
                 () => Settings.NativePreloadParallelism,
                 value => Settings.NativePreloadParallelism = value,
                 () => 1,
                 () => Settings.NativePreloadParallelismMaximum,
-                valueFormatter: value => $"{value} 线程"),
-            CreateStepperRow(
-                "软件解码线程",
-                null,
-                () => Settings.CpuPreloadParallelism,
-                value => Settings.CpuPreloadParallelism = value,
-                () => 1,
-                () => Settings.CpuPreloadParallelismMaximum,
                 valueFormatter: value => $"{value} 线程"),
         };
         if (Settings.ShowsCacheLimits)

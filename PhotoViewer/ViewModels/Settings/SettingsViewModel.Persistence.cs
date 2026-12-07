@@ -38,7 +38,6 @@ public partial class SettingsViewModel
         nameof(VisibleCenterPreloadCount),
         nameof(VisibleCenterDelayMs),
         nameof(NativePreloadParallelism),
-        nameof(CpuPreloadParallelism),
     };
 
     private string? _persistenceStatus;
@@ -196,7 +195,6 @@ public partial class SettingsViewModel
             VisibleCenterPreloadCount = VisibleCenterPreloadCount,
             VisibleCenterDelayMs = VisibleCenterDelayMs,
             NativePreloadParallelism = NativePreloadParallelism,
-            CpuPreloadParallelism = CpuPreloadParallelism,
         };
     }
 
@@ -239,7 +237,6 @@ public partial class SettingsViewModel
             VisibleCenterPreloadCount = settings.VisibleCenterPreloadCount;
             VisibleCenterDelayMs = settings.VisibleCenterDelayMs;
             NativePreloadParallelism = settings.NativePreloadParallelism;
-            CpuPreloadParallelism = settings.CpuPreloadParallelism;
             SimilarityThreshold = settings.SimilarityThreshold;
             SimilarityMaxResults = settings.SimilarityMaxResults;
             AnalysisImmediateCompute = settings.AnalysisImmediateCompute;

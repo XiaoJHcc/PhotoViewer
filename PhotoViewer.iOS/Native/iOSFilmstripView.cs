@@ -146,6 +146,9 @@ internal sealed class iOSFilmstripView : UIView
     /// 引用不可变，滚动与布局期间不会看到半更新的列表。
     /// </summary>
     private ImageFile[] _displaySnapshot = [];
+    /// <summary>上一次上报的首尾可见索引；未变化时跳过上报，避免反复重置滚动预载防抖计时器。</summary>
+    private int _lastReportedFirst = -1;
+    private int _lastReportedLast = -1;
     /// <summary>显示链接回调目标必须由本类强引用：CADisplayLink 不 retain 自己的 target，被回收后动画静默停止。</summary>
     private readonly DisplayLinkTarget _animationTarget;
     private CADisplayLink? _animation;
@@ -329,6 +332,8 @@ internal sealed class iOSFilmstripView : UIView
     internal void ReloadData()
     {
         _displaySnapshot = _main.FileVM.ThumbnailList.FilteredFiles.ToArray();
+        _lastReportedFirst = -1;
+        _lastReportedLast = -1;
         _collection.ReloadData();
         _layout.InvalidateLayout();
         SetNeedsLayout();
@@ -390,7 +395,10 @@ internal sealed class iOSFilmstripView : UIView
         }
 
         if (visible.Count > 0) _main.FileVM.ThumbnailList.LoadVisibleThumbnails(visible);
-        if (first >= 0) _main.FileVM.ThumbnailList.ReportVisibleRange(first, last);
+        if (first < 0 || (first == _lastReportedFirst && last == _lastReportedLast)) return;
+        _lastReportedFirst = first;
+        _lastReportedLast = last;
+        _main.FileVM.ThumbnailList.ReportVisibleRange(first, last);
     }
 
     /// <summary>取某一项的卡片视图（未创建、超出可见区或不在显示快照内时为 null）。</summary>

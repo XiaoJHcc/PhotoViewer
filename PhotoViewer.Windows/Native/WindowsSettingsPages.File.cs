@@ -29,13 +29,6 @@ internal sealed partial class WindowsSettingsPages
         OnSetting(nameof(SettingsViewModel.NativePreloadParallelism),
             () => nativeThreads.Value = _settings.NativePreloadParallelism);
 
-        var cpuThreads = NewNumberBox(_settings.CpuPreloadParallelism,
-            1, _settings.CpuPreloadParallelismMaximum, 1,
-            value => _settings.CpuPreloadParallelism = (int)Math.Round(value));
-        cpuThreads.Value = _settings.CpuPreloadParallelism;
-        OnSetting(nameof(SettingsViewModel.CpuPreloadParallelism),
-            () => cpuThreads.Value = _settings.CpuPreloadParallelism);
-
         var memoryValue = WindowsSettingsCard.ValueText($"{_settings.BitmapCacheMaxMemory} MB");
         var memorySlider = NewSlider(0, 1, 0.01, _settings.BitmapCacheMaxMemoryExp,
             value => _settings.BitmapCacheMaxMemoryExp = value);
@@ -107,9 +100,7 @@ internal sealed partial class WindowsSettingsPages
 
         var cacheCards = CardGroup();
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "原生解码线程", "HEIF / RAW 解码并行度", NumberBoxWithUnit(nativeThreads, "线程")));
-        cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "软件解码线程", "JPEG / PNG 解码并行度", NumberBoxWithUnit(cpuThreads, "线程")));
+            "后台解码线程", null, NumberBoxWithUnit(nativeThreads, "线程")));
         cacheCards.Children.Add(WindowsSettingsCard.SliderRow("缓存内存上限", memorySlider, memoryValue));
         cacheCards.Children.Add(WindowsSettingsCard.SliderRow("缓存数量上限", countSlider, countValue));
         cacheCards.Children.Add(WindowsSettingsCard.Row(

@@ -135,10 +135,6 @@ public static class SettingsDocumentCodec
                 settings.NativePreloadParallelism,
                 MinimumParallelism,
                 MaximumParallelism),
-            CpuPreloadParallelism = Math.Clamp(
-                settings.CpuPreloadParallelism,
-                MinimumParallelism,
-                MaximumParallelism),
         };
     }
 
@@ -192,7 +188,6 @@ public static class SettingsDocumentCodec
             VisibleCenterPreloadCount = document.VisibleCenterPreloadCount ?? defaults.VisibleCenterPreloadCount,
             VisibleCenterDelayMs = document.VisibleCenterDelayMs ?? defaults.VisibleCenterDelayMs,
             NativePreloadParallelism = document.NativePreloadParallelism ?? defaults.NativePreloadParallelism,
-            CpuPreloadParallelism = document.CpuPreloadParallelism ?? defaults.CpuPreloadParallelism,
         };
     }
 
@@ -471,7 +466,6 @@ public static class SettingsDocumentCodec
             VisibleCenterPreloadCount = settings.VisibleCenterPreloadCount,
             VisibleCenterDelayMs = settings.VisibleCenterDelayMs,
             NativePreloadParallelism = settings.NativePreloadParallelism,
-            CpuPreloadParallelism = settings.CpuPreloadParallelism,
         };
     }
 

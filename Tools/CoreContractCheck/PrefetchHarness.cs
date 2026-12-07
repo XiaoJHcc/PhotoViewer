@@ -183,6 +183,17 @@ internal sealed class PrefetchHarness : IDisposable
     /// <summary>显式补触发一次邻居预取。</summary>
     public void Prefetch() => _main.FileVM.ThumbnailList.TriggerPrefetchAroundCurrent();
 
+    /// <summary>设置列表滚动预载份数与防抖延时（模拟设置页改动）。</summary>
+    public void SetVisibleCenterPreload(int count, int delayMs)
+    {
+        _main.Settings.VisibleCenterPreloadCount = count;
+        _main.Settings.VisibleCenterDelayMs = delayMs;
+    }
+
+    /// <summary>模拟缩略图滚动停止后上报可见范围。</summary>
+    public void ReportVisibleRange(int firstIndex, int lastIndex)
+        => _main.FileVM.ThumbnailList.ReportVisibleRange(firstIndex, lastIndex);
+
     /// <summary>把预算源驱动到指定压力级别（可用比例按新阈值取典型值），结束后把可用量放回未知哨兵。</summary>
     public void Drive(PressureLevel target)
     {

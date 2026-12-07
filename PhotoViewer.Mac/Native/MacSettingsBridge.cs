@@ -48,14 +48,10 @@ internal sealed class MacFileStateDto
     public bool SameNameAsOnePhoto { get; set; }
     /// <summary>支持的文件格式列表（顺序即优先级）。</summary>
     public List<MacFormatDto> Formats { get; set; } = [];
-    /// <summary>原生解码线程。</summary>
+    /// <summary>后台解码线程。</summary>
     public int NativeParallelism { get; set; }
-    /// <summary>原生解码线程上限。</summary>
+    /// <summary>后台解码线程上限。</summary>
     public int NativeParallelismMax { get; set; }
-    /// <summary>软件解码线程。</summary>
-    public int CpuParallelism { get; set; }
-    /// <summary>软件解码线程上限。</summary>
-    public int CpuParallelismMax { get; set; }
     /// <summary>缓存内存上限（MB）。</summary>
     public int CacheMemory { get; set; }
     /// <summary>缓存数量上限（张）。</summary>

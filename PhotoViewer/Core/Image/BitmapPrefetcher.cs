@@ -433,11 +433,13 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 滚动停止后调用:防抖后预取可见区域中心附近图片的代理。应用不活跃或视口未就绪时不排新一轮。
+    /// 滚动停止后调用:防抖后预取可见区域中心附近图片的代理。份数为 0、应用不活跃或视口未就绪时不排新一轮。
     /// </summary>
     public void PrefetchVisibleCenter(int firstIndex, int lastIndex)
     {
         _currentVisibleCenterCts?.Cancel();
+        // 份数为 0 即关闭列表滚动预载：不建延迟任务，滚动停止后也不解任何图。
+        if (_settings.VisibleCenterPreloadCount <= 0) return;
         _currentVisibleCenterCts = new CancellationTokenSource();
         var ct = _currentVisibleCenterCts.Token;
         if (!CanScheduleBackgroundWork()) return;
@@ -460,7 +462,8 @@ public class BitmapPrefetcher
                 if (lastIndex < firstIndex) return;
 
                 int center = (firstIndex + lastIndex) / 2;
-                int need = Math.Max(1, _settings.VisibleCenterPreloadCount);
+                int need = _settings.VisibleCenterPreloadCount;
+                if (need <= 0) return;
 
                 var selected = Enumerable.Range(firstIndex, lastIndex - firstIndex + 1)
                     .Select(i => (idx: i, dist: Math.Abs(i - center)))

@@ -37,13 +37,15 @@ public sealed class iOSPerformanceBudget : IPerformanceBudget
         => Math.Max(1, Environment.ProcessorCount);
 
     /// <summary>
-    /// 获取原生解码路径建议的最大并行预载线程数。
+    /// 获取后台解码线程的最大并行数：受核数上限约束。
     /// </summary>
     public int GetNativePreloadThreadLimit()
         => Math.Min(GetCpuCoreCount(), 4);
 
     /// <summary>
-    /// 获取 CPU 解码路径建议的最大并行预载线程数。
+    /// 后台解码线程的推荐并行数：最多 2 路，手机核数再多也以内存与热约束为先。
     /// </summary>
-    public int GetCpuPreloadThreadLimit() => 1;
+    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
+    public int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
+        => Math.Min(GetNativePreloadThreadLimit(), 2);
 }

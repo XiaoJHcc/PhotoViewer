@@ -33,16 +33,10 @@ public sealed class AndroidPerformanceBudget : IPerformanceBudget
         => Math.Max(1, Environment.ProcessorCount);
 
     /// <summary>
-    /// 获取原生解码路径建议的最大并行预载线程数。
+    /// 获取后台解码线程的最大并行数：受核数上限约束。
     /// </summary>
     public int GetNativePreloadThreadLimit()
         => Math.Min(GetCpuCoreCount(), 4);
-
-    /// <summary>
-    /// 获取 CPU 解码路径建议的最大并行预载线程数。
-    /// </summary>
-    public int GetCpuPreloadThreadLimit()
-        => 1;
 
     /// <summary>
     /// 缓存内存上限的推荐值（MB）：前台可见预算的 50%，夹在 512–4096。
@@ -59,18 +53,12 @@ public sealed class AndroidPerformanceBudget : IPerformanceBudget
         => Math.Clamp(cacheMemoryMB / 96, 3, 30);
 
     /// <summary>
-    /// 原生解码路径的推荐预载并行度：6 核及以上 2 路，否则 1 路。
+    /// 后台解码线程的推荐并行数：6 核及以上 2 路，否则 1 路。
     /// 手机核数再多也以内存与热约束为先，多路 Full 解码只涨驻留不涨吞吐。
     /// </summary>
     /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
     public int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
         => GetCpuCoreCount() >= 6 ? 2 : 1;
-
-    /// <summary>
-    /// CPU 解码路径的推荐预载并行度：恒为 1。
-    /// </summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    public int GetRecommendedCpuPreloadParallelism(int cacheMemoryMB) => 1;
 
     /// <summary>设备物理内存（MB），仅作预算源不可用时的兜底。</summary>
     private static int GetTotalMemoryMB()

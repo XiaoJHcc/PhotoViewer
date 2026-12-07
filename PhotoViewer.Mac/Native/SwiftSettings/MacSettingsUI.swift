@@ -61,8 +61,6 @@ struct SVFileState: Codable {
     var formats: [SVFormat]
     var nativeParallelism: Int
     var nativeParallelismMax: Int
-    var cpuParallelism: Int
-    var cpuParallelismMax: Int
     var cacheMemory: Int
     var cacheCount: Int
     var preloadForward: Int
@@ -135,7 +133,6 @@ struct SVState: Codable {
             file: SVFileState(
                 sameNameAsOnePhoto: true, formats: [],
                 nativeParallelism: 8, nativeParallelismMax: 8,
-                cpuParallelism: 8, cpuParallelismMax: 8,
                 cacheMemory: 2048, cacheCount: 30,
                 preloadForward: 10, preloadBackward: 5, preloadCenter: 5,
                 preloadDelay: 1000, preloadMax: 10,
@@ -794,17 +791,9 @@ struct FileSettingsPage: View {
                 Stepper(value: vm.bindInt("file.nativeParallelism") { vm.state.file.nativeParallelism },
                         in: 1...max(1, file.nativeParallelismMax)) {
                     HStack {
-                        Text("原生解码线程")
+                        Text("后台解码线程")
                         Spacer()
                         ValueText(text: "\(file.nativeParallelism) 线程")
-                    }
-                }
-                Stepper(value: vm.bindInt("file.cpuParallelism") { vm.state.file.cpuParallelism },
-                        in: 1...max(1, file.cpuParallelismMax)) {
-                    HStack {
-                        Text("软件解码线程")
-                        Spacer()
-                        ValueText(text: "\(file.cpuParallelism) 线程")
                     }
                 }
                 SliderRow(

@@ -101,8 +101,7 @@ internal static class WindowsSettingsAcceptance
             CheckDeviceCapability(window, checks);
             checks.Add(
                 $"PASS budget defaults: 缓存 {window.Settings.BitmapCacheMaxMemory} MB / {window.Settings.BitmapCacheMaxCount} 张"
-                + $"; 原生解码线程 {window.Settings.NativePreloadParallelism}/{window.Settings.NativePreloadParallelismMaximum}"
-                + $"; 软件解码线程 {window.Settings.CpuPreloadParallelism}/{window.Settings.CpuPreloadParallelismMaximum}"
+                + $"; 后台解码线程 {window.Settings.NativePreloadParallelism}/{window.Settings.NativePreloadParallelismMaximum}"
                 + $"; 提示 1: {window.Settings.PerformanceBudgetInfo}"
                 + $"; 提示 2: {window.Settings.BitmapCacheCountInfo}");
 

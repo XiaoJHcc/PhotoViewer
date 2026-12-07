@@ -233,8 +233,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 }).ToList(),
                 NativeParallelism = settings.NativePreloadParallelism,
                 NativeParallelismMax = settings.NativePreloadParallelismMaximum,
-                CpuParallelism = settings.CpuPreloadParallelism,
-                CpuParallelismMax = settings.CpuPreloadParallelismMaximum,
                 CacheMemory = settings.BitmapCacheMaxMemory,
                 CacheCount = settings.BitmapCacheMaxCount,
                 PreloadForward = settings.PreloadForwardCount,
@@ -431,7 +429,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         switch (key)
         {
             case "file.nativeParallelism": settings.NativePreloadParallelism = value; break;
-            case "file.cpuParallelism": settings.CpuPreloadParallelism = value; break;
             case "file.cacheMemory": settings.BitmapCacheMaxMemory = value; break;
             case "file.cacheCount": settings.BitmapCacheMaxCount = value; break;
             case "file.preloadForward": settings.PreloadForwardCount = value; break;

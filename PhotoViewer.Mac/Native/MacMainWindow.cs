@@ -99,6 +99,9 @@ public sealed class MacMainWindow : IDisposable
     private readonly NSObject _inputMonitor;
     private ImageFile? _observedFile;
     private ImageFile[] _displayedFiles = [];
+    /// <summary>上一次上报的首尾可见索引；未变化时跳过上报，避免反复重置滚动预载防抖计时器。</summary>
+    private int _lastReportedVisibleFirst = -1;
+    private int _lastReportedVisibleLast = -1;
     private string? _lastFullError;
     private bool _layingOut;
     private bool _refreshPending;
@@ -1567,6 +1570,8 @@ public sealed class MacMainWindow : IDisposable
         if ((impact & (SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection)) != 0)
         {
             _collection.ReloadData();
+            _lastReportedVisibleFirst = -1;
+            _lastReportedVisibleLast = -1;
             UpdateFilmstripLayout();
             ReportVisible();
         }
@@ -1599,6 +1604,8 @@ public sealed class MacMainWindow : IDisposable
                 // 列表重载会重新绑定卡片：卡片入口的静态锚点矩形不再指向同一张照片。
                 if (_ratingSources.IsOpen && !_ratingSources.IsAnchoredToControlBar) _ratingSources.Close();
                 _collection.ReloadData();
+                _lastReportedVisibleFirst = -1;
+                _lastReportedVisibleLast = -1;
                 UpdateFilmstripLayout();
             }
             Layout();
@@ -1854,7 +1861,12 @@ public sealed class MacMainWindow : IDisposable
         var indexes = _collection.IndexPathsForVisibleItems.ToArray<NSIndexPath>().Select(path => (int)path.Item).Order().ToArray();
         var files = _main.FileVM.ThumbnailList.FilteredFiles;
         _main.FileVM.ThumbnailList.LoadVisibleThumbnails(indexes.Where(index => index >= 0 && index < files.Count).Select(index => files[index]));
-        if (indexes.Length > 0) _main.FileVM.ThumbnailList.ReportVisibleRange(indexes[0], indexes[^1]);
+        if (indexes.Length == 0) return;
+        int first = indexes[0], last = indexes[^1];
+        if (first == _lastReportedVisibleFirst && last == _lastReportedVisibleLast) return;
+        _lastReportedVisibleFirst = first;
+        _lastReportedVisibleLast = last;
+        _main.FileVM.ThumbnailList.ReportVisibleRange(first, last);
     }
     /// <summary>取消尚未执行的定位请求及正在播放的动画，保持当前可见位置。</summary>
     private void CancelFilmstripScroll()

@@ -1,11 +1,12 @@
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 
 namespace CoreContractCheck;
 
 /// <summary>
 /// 预取规划契约：预取只解代理、视口未就绪不排工作、核心窗口按方向 +1/+2 → 反向 −1 → ±3 优先，
-/// 以及 RAW 提前窗口 <see cref="BitmapPrefetcher.SelectRawAlongsideIndex"/> 的边界。
+/// 列表滚动预载份数为 0 时完全不调度，以及 RAW 提前窗口 <see cref="BitmapPrefetcher.SelectRawAlongsideIndex"/> 的边界。
 /// 规划顺序用真实主 VM + 记录型展示解码器观察（P0 在途时后台池让位，只放行沿 P0 并行的前两张，顺序确定）。
 /// </summary>
 internal static class PrefetchPlanningChecks
@@ -14,6 +15,9 @@ internal static class PrefetchPlanningChecks
     {
         c.Section("邻居预取规划");
         await RunPlanningChecksAsync(c, root).ConfigureAwait(false);
+
+        c.Section("列表滚动预取");
+        await RunVisibleCenterChecksAsync(c, root).ConfigureAwait(false);
 
         c.Section("RAW 提前窗口选择");
         RunRawAlongsideChecks(c, root);
@@ -99,6 +103,44 @@ internal static class PrefetchPlanningChecks
             int beforeWarmDelay = harness.Decoder.Count;
             await Task.Delay(800).ConfigureAwait(false);
             c.Equal("预取完成后解码请求数保持稳定", beforeWarmDelay, harness.Decoder.Count);
+        }
+        finally
+        {
+            await harness.ResetAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 列表滚动预取：份数为正时按份数取可见区中心；份数为 0 时滚动停止后完全不调度任务（SETTINGS-06）。
+    /// 当前图保持为空，避免切换图触发的邻居预取污染观察。
+    /// </summary>
+    private static async Task RunVisibleCenterChecksAsync(Checks c, string root)
+    {
+        using var harness = PrefetchHarness.Create(c, root, "列表滚动预取");
+        if (harness == null) return;
+
+        try
+        {
+            harness.SetVisibleCenterPreload(2, SettingsDocumentCodec.MinimumVisibleCenterDelayMs);
+            harness.SetProxyTarget(PrefetchHarness.ProxyLongEdge);
+            c.Equal("滚动预取起跑前无解码请求", 0, harness.Decoder.Count);
+
+            harness.ReportVisibleRange(0, PrefetchHarness.FileCount - 1);
+            c.True("列表滚动份数为正时按份数预取",
+                await harness.WaitRequestsAsync(2).ConfigureAwait(false),
+                $"等待 8s 只完成 {harness.Decoder.Count}/2 次解码请求");
+            c.Equal("列表滚动预取数量与份数一致", 2, harness.Decoder.Count);
+            c.True("列表滚动预取只解代理",
+                harness.Decoder.Requests.All(request => request.MaxLongEdge == PrefetchHarness.ProxyLongEdge),
+                "请求长边 " + string.Join(",",
+                    harness.Decoder.Requests.Select(request => request.MaxLongEdge?.ToString() ?? "Full")));
+
+            await harness.ResetAsync().ConfigureAwait(false);
+            harness.SetVisibleCenterPreload(0, SettingsDocumentCodec.MinimumVisibleCenterDelayMs);
+            harness.ReportVisibleRange(0, PrefetchHarness.FileCount - 1);
+            await Task.Delay(SettingsDocumentCodec.MinimumVisibleCenterDelayMs + 400).ConfigureAwait(false);
+            c.Equal("列表滚动份数为 0 时不调度任何预取", 0, harness.Decoder.Count);
+            c.Equal("列表滚动份数为 0 时无在队/在途工作", 0, harness.ActiveSchedulerKeys);
         }
         finally
         {

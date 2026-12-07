@@ -459,11 +459,8 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _fileInfoLabels.Add(cache);
         var cacheRows = new List<View>
         {
-            StepperRow("原生解码线程", null, () => Settings.NativePreloadParallelism,
+            StepperRow("后台解码线程", null, () => Settings.NativePreloadParallelism,
                 value => Settings.NativePreloadParallelism = value, 1, () => Settings.NativePreloadParallelismMaximum,
-                1, value => $"{value} 线程"),
-            StepperRow("软件解码线程", null, () => Settings.CpuPreloadParallelism,
-                value => Settings.CpuPreloadParallelism = value, 1, () => Settings.CpuPreloadParallelismMaximum,
                 1, value => $"{value} 线程"),
         };
         // SETTINGS-06@android：缓存容量由实测预算自动推导，两项用户上限不显示（模型字段保留）。

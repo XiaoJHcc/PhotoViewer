@@ -29,22 +29,30 @@ public partial class SettingsViewModel
     ///////////////////
 
     private int _systemNativePreloadLimit = 8;
-    private int _systemCpuPreloadLimit = 8;
 
     /// <summary>自动口径下（缓存张数不参与运行时）的预载数量上限，与默认预载数量一致。</summary>
     private const int AutomaticPreloadMaximum = 10;
 
-    /// <summary>预载默认值的基准缓存张数：张数不少于它时直接用默认份数（上一张 10 / 下一张 5 / 列表滚动 5）。</summary>
+    /// <summary>预载默认值的基准缓存张数：张数不少于它时直接用默认份数（下一张 10 / 上一张 5 / 列表滚动 5）。</summary>
     private const int DefaultPreloadBaselineCount = 30;
 
-    /// <summary>基准张数下的上一张预载默认份数。</summary>
+    /// <summary>基准张数下的下一张预载默认份数。</summary>
     private const int DefaultPreloadForwardCount = 10;
 
-    /// <summary>基准张数下的下一张预载默认份数。</summary>
+    /// <summary>基准张数下的上一张预载默认份数。</summary>
     private const int DefaultPreloadBackwardCount = 5;
 
     /// <summary>基准张数下的列表滚动预载默认份数。</summary>
     private const int DefaultPreloadCenterCount = 5;
+
+    /// <summary>自动缓存口径下的下一张预载默认份数（移动端省电优先）。</summary>
+    private const int AutomaticPreloadForwardCount = 5;
+
+    /// <summary>自动缓存口径下的上一张预载默认份数。</summary>
+    private const int AutomaticPreloadBackwardCount = 3;
+
+    /// <summary>自动缓存口径下的列表滚动预载默认份数。</summary>
+    private const int AutomaticPreloadCenterCount = 3;
 
     /// <summary>最近一次读取的设备能力估算与判定阈值（超限只看设备阈值，用户上限只决定可编辑平台的两档张数）。</summary>
     private DeviceCacheEstimate _deviceCacheEstimate = new(0, -1, 0, null, null);
@@ -69,22 +77,21 @@ public partial class SettingsViewModel
         try
         {
             _systemNativePreloadLimit = Math.Max(1, PerformanceBudget.NativePreloadThreadLimit);
-            _systemCpuPreloadLimit = Math.Max(1, PerformanceBudget.CpuPreloadThreadLimit);
 
             BitmapCacheMaxMemory = PerformanceBudget.RecommendedCacheMemoryMB;
             BitmapCacheMaxCount = PerformanceBudget.RecommendedCacheCount(BitmapCacheMaxMemory);
             NativePreloadParallelism = PerformanceBudget.RecommendedNativePreloadParallelism(BitmapCacheMaxMemory);
-            CpuPreloadParallelism = PerformanceBudget.RecommendedCpuPreloadParallelism(BitmapCacheMaxMemory);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Failed to initialize performance budget: {ex.Message}");
             BitmapCacheMaxMemory = 2048;
             _systemNativePreloadLimit = Math.Min(Math.Max(1, Environment.ProcessorCount), 8);
-            _systemCpuPreloadLimit = Math.Min(Math.Max(1, Environment.ProcessorCount), 4);
             NativePreloadParallelism = _systemNativePreloadLimit;
-            CpuPreloadParallelism = Math.Min(_systemCpuPreloadLimit, 1);
         }
+
+        // 初始化即同步一次罕见 libheif 回落并发，之后随「后台解码线程」变化更新。
+        if (_applyRuntimeSettings) HeifLoader.SetCpuDecodeParallelism(HeifFallbackParallelism(NativePreloadParallelism));
 
         RefreshDeviceCacheCapability();
 
@@ -130,8 +137,12 @@ public partial class SettingsViewModel
         this.WhenAnyValue(v => v.IgnoreAlpha)
             .Subscribe(v => { if (_applyRuntimeSettings) BitmapLoader.IgnoreAlpha = v; });
 
-        this.WhenAnyValue(v => v.CpuPreloadParallelism)
-            .Subscribe(v => { if (_applyRuntimeSettings) HeifLoader.SetCpuDecodeParallelism(v); });
+        // 「后台解码线程」只门控全格式共享调度器；libheif 罕见回落按移动省电、桌面速度另外封顶。
+        this.WhenAnyValue(v => v.NativePreloadParallelism)
+            .Subscribe(v =>
+            {
+                if (_applyRuntimeSettings) HeifLoader.SetCpuDecodeParallelism(HeifFallbackParallelism(v));
+            });
 
         // 设备内存读数与视口代理尺寸随周期探测变化，探测本身 2s 一轮，这里再限流一次避免提示行抖动。
         _runtimeSubscriptions.Add(Observable
@@ -142,9 +153,9 @@ public partial class SettingsViewModel
     }
     
     /// <summary>
-    /// 全新设置的预载默认值：缓存张数达到基准（30 张）时即默认的上一张 10 / 下一张 5 / 列表滚动 5；
+    /// 全新设置的预载默认值：缓存张数达到基准（30 张）时即默认的下一张 10 / 上一张 5 / 列表滚动 5；
     /// 张数更少时按同一比例收敛到推荐张数，保证不超过预载上限，
-    /// 且「前后预载 + 当前 + 对比」不超过缓存张数。
+    /// 且「前后预载 + 当前 + 对比」不超过缓存张数。自动缓存口径默认 5 / 3 / 3，减少移动端后台耗电。
     /// 已保存的设置由 <see cref="SettingsViewModel.Persistence"/> 在之后覆盖，不走这里。
     /// </summary>
     private void InitializePreloadDefaults()
@@ -156,9 +167,9 @@ public partial class SettingsViewModel
         _freezePreloadExp = true;
         try
         {
-            PreloadForwardCount = ScalePreloadDefault(DefaultPreloadForwardCount);
-            PreloadBackwardCount = ScalePreloadDefault(DefaultPreloadBackwardCount);
-            VisibleCenterPreloadCount = ScalePreloadDefault(DefaultPreloadCenterCount);
+            PreloadForwardCount = ScalePreloadDefault(DefaultPreloadForwardCount, AutomaticPreloadForwardCount);
+            PreloadBackwardCount = ScalePreloadDefault(DefaultPreloadBackwardCount, AutomaticPreloadBackwardCount);
+            VisibleCenterPreloadCount = ScalePreloadDefault(DefaultPreloadCenterCount, AutomaticPreloadCenterCount);
 
             // 滑条位置按张数换算，与默认份数一致；缓存数量上限变化时继续按百分比保持
             _preloadForwardPercent = PreloadPercent(PreloadForwardCount);
@@ -170,14 +181,21 @@ public partial class SettingsViewModel
             _freezePreloadExp = false;
         }
 
-        // 自动口径下缓存张数不参与运行时，份数保持基准默认值。
-        int ScalePreloadDefault(int baseline) => !ShowsCacheLimits || count >= DefaultPreloadBaselineCount
-            ? Math.Min(baseline, maximum)
-            : Math.Clamp(
-                (int)Math.Round(baseline * (double)count / DefaultPreloadBaselineCount), 0, maximum);
+        // 自动口径下缓存张数不参与运行时，份数取省电默认值。
+        int ScalePreloadDefault(int desktopBaseline, int automaticBaseline)
+            => !ShowsCacheLimits
+                ? Math.Min(automaticBaseline, maximum)
+                : count >= DefaultPreloadBaselineCount
+                    ? Math.Min(desktopBaseline, maximum)
+                    : Math.Clamp(
+                        (int)Math.Round(desktopBaseline * (double)count / DefaultPreloadBaselineCount), 0, maximum);
 
         double PreloadPercent(int value) => Math.Min(33.3333333, value * 100.0 / count);
     }
+
+    /// <summary>罕见的 libheif 软件回落并发：移动端固定 1 路，桌面端至多 2 路。</summary>
+    private static int HeifFallbackParallelism(int backgroundParallelism)
+        => BitmapLoader.AutomaticCacheLimit ? 1 : Math.Min(2, Math.Max(1, backgroundParallelism));
 
     // 指数映射工具：t ∈ [0,1]
     private static double ToExp(double value, double min, double max)
@@ -471,6 +489,7 @@ public partial class SettingsViewModel
     }
 
     private int _nativePreloadParallelism = 8;
+    /// <summary>后台解码线程：全格式共享的后台解码/预载并发。</summary>
     public int NativePreloadParallelism
     {
         get => _nativePreloadParallelism;
@@ -488,25 +507,5 @@ public partial class SettingsViewModel
     {
         get => ToExp(NativePreloadParallelism, 1, 32);
         set => NativePreloadParallelism = FromExp(value, 1, 32);
-    }
-
-    private int _cpuPreloadParallelism = 8;
-    public int CpuPreloadParallelism
-    {
-        get => _cpuPreloadParallelism;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _cpuPreloadParallelism, Math.Clamp(value, 1, 32));
-            this.RaisePropertyChanged(nameof(CpuPreloadParallelismExp));
-        }
-    }
-
-    public int CpuPreloadParallelismMaximum => Math.Max(1, _systemCpuPreloadLimit);
-
-    // 0~1：1~32 的指数映射
-    public double CpuPreloadParallelismExp
-    {
-        get => ToExp(CpuPreloadParallelism, 1, 32);
-        set => CpuPreloadParallelism = FromExp(value, 1, 32);
     }
 }
