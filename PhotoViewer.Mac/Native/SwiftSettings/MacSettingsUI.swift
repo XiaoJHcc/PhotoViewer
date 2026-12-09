@@ -1170,14 +1170,6 @@ struct ExifSettingsPage: View {
                     }
                 }
                 .toggleStyle(.switch)
-                Toggle("星级数据库", isOn: vm.bindBool("exif.enableRatingDatabase") { vm.state.exif.enableRatingDatabase })
-                    .toggleStyle(.switch)
-                Picker("数据库写入方式", selection: vm.bindInt("exif.ratingDatabaseWriteMode") { vm.state.exif.ratingDatabaseWriteMode }) {
-                    ForEach(Array(exif.ratingDatabaseWriteModes.enumerated()), id: \.offset) { index, label in
-                        Text(label).tag(index)
-                    }
-                }
-                .disabled(!exif.enableRatingDatabase)
             }
         }
         .formStyle(.grouped)

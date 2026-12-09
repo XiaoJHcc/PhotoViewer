@@ -3,6 +3,8 @@
 > **定位**：统合解决 USB / 网络 SMB / 未来网络 PTP 等慢速或只读介质的文件访问瓶颈，建立不依赖路径的照片身份识别与持久化星级数据库，并构建跨目录、跨格式、跨来源的矩阵式「星级同步」工具。
 > **规范约束**：本文件为顶层架构与分期实施计划；涉及 UI 入口、设置开关、来源语义与工具窗口边界的改动须先合入 [Design/](../Design/README.md) 规范并经审批，再按四端一致落地。
 > **关联文档**：[Design/architecture.md](../Design/architecture.md) · [Design/spec/rating.md](../Design/spec/rating.md) · [Design/spec/tools.md](../Design/spec/tools.md) · [Design/spec/settings.md](../Design/spec/settings.md) · [Design/spec/open.md](../Design/spec/open.md) · [rating-storage-correction-plan-1.md](rating-storage-correction-plan-1.md) · [sony-wireless-research.md](sony-wireless-research.md)
+>
+> **当前开放范围**：阶段 1 的存储与 I/O 优化、阶段 2 的身份与分库底座保持启用，既有文件星级读取、显示与安全写回不变。阶段 4–5 的数据库、同步引擎、原生页面与契约自检保留，但产品入口暂缓开放：四端设置不展示「星级数据库」与「数据库写入方式」，设置加载统一关闭数据库；macOS 工具侧栏与系统菜单不展示「星级同步」，共享工具导航不挂载同步页。待阶段 6 的 PTP 无线连接正式接入后，再恢复这些入口，并按各端页面实现状态开放同步工具。
 
 ---
 
@@ -437,7 +439,7 @@ public enum RatingSourceKind
     4. 同步中途取消不破坏正在写的文件，完成后主屏卡片与冲突态实时刷新。
 
 ### 阶段 6（后续演进预留，天然挂接）
-- 接入平级仓库 `PtpRemote` 实现 `PtpCameraFolderRef` / `PtpCameraFileRef`（实现 `StorageProfile.RemoteProtocol` + `IPrefetchedMetadataProvider` + `IEmbeddedThumbnailProvider` + `MaterializedFileCache`），自动无缝接入星级库与同步工具。
+- 接入平级仓库 `PtpRemote` 实现 `PtpCameraFolderRef` / `PtpCameraFileRef`（实现 `StorageProfile.RemoteProtocol` + `IPrefetchedMetadataProvider` + `IEmbeddedThumbnailProvider` + `MaterializedFileCache`），恢复四端星级库设置入口，并按各端页面实现状态开放星级同步工具。
 - 扩展 `CatalogTransferEndpoint`（`library.db` 轻量增量导出/导入包），实现 iPad 现场选片后向桌面电脑传递星级并回写 NAS RAW。
 
 ---

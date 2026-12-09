@@ -1340,8 +1340,6 @@ internal sealed class iOSNativePreviewSettingsViewController : iOSNativeSettings
 internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFormViewController
 {
     private SettingsSection? _exifDisplaySection;
-    private UILabel? _writeModeLabel;
-    private UIButton? _writeModeButton;
 
     /// <summary>EXIF 显示分组的当前 section 索引（验收定位真实分组）。</summary>
     internal int ExifDisplaySectionIndex => SectionIndexOf(_exifDisplaySection);
@@ -1380,96 +1378,7 @@ internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFor
                 "安全修改文件星级",
                 "检验文件字节变化再写回，降低损坏原文件概率",
                 () => Settings.SafeSetRating,
-                value => Settings.SafeSetRating = value),
-            CreateSwitchRow(
-                "星级数据库",
-                null,
-                () => Settings.EnableRatingDatabase,
-                value =>
-                {
-                    Settings.EnableRatingDatabase = value;
-                    UpdateWriteModeEnabled();
-                }),
-            CreateWriteModeRow()));
-    }
-
-    private UITableViewCell CreateWriteModeRow()
-    {
-        var configuration = UIButtonConfiguration.PlainButtonConfiguration;
-        configuration.Indicator = UIButtonConfigurationIndicator.Popup;
-        configuration.BaseForegroundColor = UIColor.SecondaryLabel;
-        configuration.ContentInsets = new NSDirectionalEdgeInsets(6, 0, 6, 0);
-        var button = new UIButton(UIButtonType.System)
-        {
-            Configuration = configuration,
-            ShowsMenuAsPrimaryAction = true,
-            ChangesSelectionAsPrimaryAction = true,
-            AccessibilityLabel = "数据库写入方式",
-            TranslatesAutoresizingMaskIntoConstraints = false,
-        };
-        if (button.TitleLabel != null)
-        {
-            button.TitleLabel.AdjustsFontForContentSizeCategory = true;
-        }
-        button.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
-        button.Menu = UIMenu.Create(Settings.RatingDatabaseWriteModes.Select(option =>
-        {
-            var action = UIAction.Create(option.DisplayName, null, null, _ =>
-            {
-                Settings.RatingDatabaseWriteMode = option.Value;
-            });
-            action.State = option.Value == Settings.RatingDatabaseWriteMode
-                ? UIMenuElementState.On
-                : UIMenuElementState.Off;
-            return (UIMenuElement)action;
-        }).ToArray());
-
-        var label = new UILabel
-        {
-            Text = "数据库写入方式",
-            Font = UIFont.PreferredBody!,
-            AdjustsFontForContentSizeCategory = true,
-            TextColor = UIColor.Label,
-            TranslatesAutoresizingMaskIntoConstraints = false,
-        };
-        var cell = new UITableViewCell(UITableViewCellStyle.Default, null)
-        {
-            SelectionStyle = UITableViewCellSelectionStyle.None,
-        };
-        cell.ContentView.DirectionalLayoutMargins = new NSDirectionalEdgeInsets(4, 16, 4, 16);
-        cell.ContentView.AddSubview(label);
-        cell.ContentView.AddSubview(button);
-        var minHeight = cell.ContentView.HeightAnchor.ConstraintGreaterThanOrEqualTo(44);
-        minHeight.Priority = 999;
-        NSLayoutConstraint.ActivateConstraints(
-        [
-            minHeight,
-            label.LeadingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.LeadingAnchor),
-            label.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
-            label.TrailingAnchor.ConstraintLessThanOrEqualTo(button.LeadingAnchor, -12),
-            button.TrailingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.TrailingAnchor),
-            button.TopAnchor.ConstraintGreaterThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.TopAnchor),
-            button.BottomAnchor.ConstraintLessThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.BottomAnchor),
-            button.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
-        ]);
-        _writeModeLabel = label;
-        _writeModeButton = button;
-        UpdateWriteModeEnabled();
-        return cell;
-    }
-
-    private void UpdateWriteModeEnabled()
-    {
-        bool enabled = Settings.EnableRatingDatabase;
-        if (_writeModeButton != null)
-        {
-            _writeModeButton.Enabled = enabled;
-            _writeModeButton.Alpha = enabled ? 1f : 0.4f;
-        }
-        if (_writeModeLabel != null)
-        {
-            _writeModeLabel.TextColor = enabled ? UIColor.Label : UIColor.SecondaryLabel;
-        }
+                value => Settings.SafeSetRating = value)));
     }
 }
 

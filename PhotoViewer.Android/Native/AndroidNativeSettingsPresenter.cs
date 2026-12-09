@@ -764,51 +764,10 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             (from, to) => Settings.MoveExifDisplay(from, to));
         _exifList = items;
         Add(_content, SectionView("EXIF 显示/收纳", items));
-        var writeModeRow = NavigationRow(
-            "数据库写入方式",
-            null,
-            SettingsViewModel.GetRatingDatabaseWriteModeDisplayName(Settings.RatingDatabaseWriteMode),
-            ShowRatingDatabaseWriteModePicker);
-        void ApplyWriteModeEnabled()
-        {
-            bool enabled = Settings.EnableRatingDatabase;
-            writeModeRow.Enabled = enabled;
-            writeModeRow.Clickable = enabled;
-            writeModeRow.Alpha = enabled ? 1f : 0.38f;
-        }
-        ApplyWriteModeEnabled();
-
         Add(_content, Section("评分与写回",
             SwitchRow("显示星级评分", null, () => Settings.ShowRating, value => Settings.ShowRating = value),
             SwitchRow("安全修改文件星级", "检验文件字节变化再写回，降低损坏原文件概率",
-                () => Settings.SafeSetRating, value => Settings.SafeSetRating = value),
-            SwitchRow("星级数据库", null, () => Settings.EnableRatingDatabase, value =>
-            {
-                Settings.EnableRatingDatabase = value;
-                ApplyWriteModeEnabled();
-            }),
-            writeModeRow));
-    }
-
-    /// <summary>数据库写入方式选择对话框。</summary>
-    private void ShowRatingDatabaseWriteModePicker()
-    {
-        if (!Settings.EnableRatingDatabase) return;
-        var options = Settings.RatingDatabaseWriteModes;
-        var labels = options.Select(option => option.DisplayName).ToArray();
-        var builder = new AlertDialog.Builder(_activity);
-        builder.SetTitle("数据库写入方式");
-        builder.SetItems(labels, (_, args) =>
-        {
-            int which = args.Which;
-            if (which >= 0 && which < options.Count)
-            {
-                Settings.RatingDatabaseWriteMode = options[which].Value;
-                BuildPage("exif");
-            }
-        });
-        builder.SetNegativeButton("取消", (_, _) => { });
-        builder.Show();
+                () => Settings.SafeSetRating, value => Settings.SafeSetRating = value)));
     }
 
     /// <summary>AI 页：按版本提供相似聚类参数及相互独立的 DINO/CV 即时计算开关。</summary>

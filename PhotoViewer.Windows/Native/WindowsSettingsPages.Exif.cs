@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
@@ -25,62 +24,12 @@ internal sealed partial class WindowsSettingsPages
         var safeSetRating = NewToggle(_settings.SafeSetRating, value => _settings.SafeSetRating = value);
         OnSetting(nameof(SettingsViewModel.SafeSetRating), () => safeSetRating.IsOn = _settings.SafeSetRating);
 
-        var enableRatingDatabase = NewToggle(
-            _settings.EnableRatingDatabase,
-            value => _settings.EnableRatingDatabase = value);
-
-        var writeModeCombo = new ComboBox
-        {
-            Width = 240,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = _settings.EnableRatingDatabase,
-        };
-        foreach (var option in _settings.RatingDatabaseWriteModes)
-        {
-            writeModeCombo.Items.Add(new ComboBoxItem { Content = option.DisplayName, Tag = option.Value });
-        }
-
-        int IndexOfWriteMode(RatingDatabaseWriteMode mode)
-        {
-            for (var index = 0; index < _settings.RatingDatabaseWriteModes.Count; index++)
-            {
-                if (_settings.RatingDatabaseWriteModes[index].Value == mode) return index;
-            }
-            return 0;
-        }
-
-        var syncingWriteMode = true;
-        writeModeCombo.SelectedIndex = IndexOfWriteMode(_settings.RatingDatabaseWriteMode);
-        syncingWriteMode = false;
-        writeModeCombo.SelectionChanged += (_, _) =>
-        {
-            if (syncingWriteMode) return;
-            if (writeModeCombo.SelectedItem is ComboBoxItem item && item.Tag is RatingDatabaseWriteMode mode)
-            {
-                _settings.RatingDatabaseWriteMode = mode;
-            }
-        };
-
-        OnSetting(nameof(SettingsViewModel.EnableRatingDatabase), () =>
-        {
-            enableRatingDatabase.IsOn = _settings.EnableRatingDatabase;
-            writeModeCombo.IsEnabled = _settings.EnableRatingDatabase;
-        });
-        OnSetting(nameof(SettingsViewModel.RatingDatabaseWriteMode), () =>
-        {
-            syncingWriteMode = true;
-            writeModeCombo.SelectedIndex = IndexOfWriteMode(_settings.RatingDatabaseWriteMode);
-            syncingWriteMode = false;
-        });
-
         var ratingGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
         ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow("显示星级评分", null, showRating));
         ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow(
             "安全修改文件星级",
             "检验文件字节变化再写回，降低损坏原文件概率",
             safeSetRating));
-        ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow("星级数据库", null, enableRatingDatabase));
-        ratingGroup.Children.Add(WindowsSettingsCard.Row("数据库写入方式", null, writeModeCombo));
 
         return Page(
             "EXIF",

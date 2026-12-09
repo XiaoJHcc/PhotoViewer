@@ -164,7 +164,7 @@ public static class SettingsDocumentCodec
                 : document.ScalePresets.ToImmutableArray(),
             ShowRating = document.ShowRating ?? defaults.ShowRating,
             SafeSetRating = document.SafeSetRating ?? defaults.SafeSetRating,
-            EnableRatingDatabase = document.EnableRatingDatabase ?? defaults.EnableRatingDatabase,
+            EnableRatingDatabase = false,
             RatingDatabaseWriteMode = ParseEnum(document.RatingDatabaseWriteMode, defaults.RatingDatabaseWriteMode),
             SameNameAsOnePhoto = document.SameNameAsOnePhoto ?? defaults.SameNameAsOnePhoto,
             FileFormats = document.FileFormats is null

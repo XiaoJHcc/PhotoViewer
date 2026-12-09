@@ -1971,7 +1971,6 @@ public sealed class MacMainWindow : IDisposable
         tools.AddItem(exif);
         _menuAvailability.Add((exif, () => _main.Tools.IsExifDetailEnabled));
         tools.AddItem(Item($"{MacProductInfo.DiagnosticName}…", AppleSymbolNames.Menu.Analysis, () => ShowTools(1)));
-        tools.AddItem(Item("星级同步…", "arrow.triangle.2.circlepath", () => ShowTools(2)));
         menu.AddItem(new NSMenuItem("工具") { Submenu = tools });
         _actionsMenu = CreateMenu("操作");
         menu.AddItem(new NSMenuItem("操作") { Submenu = _actionsMenu });

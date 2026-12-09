@@ -110,7 +110,7 @@ internal static class Program
             legacyRead.Settings?.RatingDatabaseWriteMode == RatingDatabaseWriteMode.FileAndDatabase,
             "旧文档缺少 RatingDatabaseWriteMode 时未回退 FileAndDatabase");
 
-        // 显式开启与 DatabaseOnly 往返保真；关闭数据库时写入方式仍保留。
+        // 数据库入口未开放时忽略文档与快照中的启用值，写入方式仍保留。
         var enabledDbOnly = defaults with
         {
             EnableRatingDatabase = true,
@@ -119,9 +119,8 @@ internal static class Program
         var roundtrip = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(enabledDbOnly), defaults);
         problems += Require(
             roundtrip.Status == SettingsDocumentReadStatus.Loaded
-            && roundtrip.Settings is not null
-            && enabledDbOnly.ContentEquals(roundtrip.Settings),
-            "EnableRatingDatabase / DatabaseOnly 序列化往返失真");
+            && roundtrip.Settings is { EnableRatingDatabase: false, RatingDatabaseWriteMode: RatingDatabaseWriteMode.DatabaseOnly },
+            "星级数据库未在序列化往返中统一关闭，或写入方式未保留");
 
         var disabledKeepMode = enabledDbOnly with { EnableRatingDatabase = false };
         var keepModeRead = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(disabledKeepMode), defaults);
@@ -134,8 +133,8 @@ internal static class Program
         var invalidRead = SettingsDocumentCodec.Read(invalidModeJson, defaults);
         problems += Require(
             invalidRead.Status == SettingsDocumentReadStatus.Loaded
-            && invalidRead.Settings is { EnableRatingDatabase: true, RatingDatabaseWriteMode: RatingDatabaseWriteMode.FileAndDatabase },
-            "非法 RatingDatabaseWriteMode 字符串未回退 FileAndDatabase");
+            && invalidRead.Settings is { EnableRatingDatabase: false, RatingDatabaseWriteMode: RatingDatabaseWriteMode.FileAndDatabase },
+            "非法 RatingDatabaseWriteMode 字符串未回退 FileAndDatabase，或星级数据库未统一关闭");
 
         // VM 与 draft 同步。
         using var context = await DraftContext.CreateAsync(defaults);
@@ -153,7 +152,7 @@ internal static class Program
             && SettingsViewModel.GetRatingDatabaseWriteModeDisplayName(RatingDatabaseWriteMode.DatabaseOnly) == "仅写入星级数据库",
             "数据库写入方式展示项文案不符合规范");
 
-        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-09: 星级数据库与写入方式默认值、schemaVersion 2 兼容往返与 VM 同步");
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-09: 星级数据库入口关闭、写入方式保留、schemaVersion 2 兼容与 VM 同步");
         return problems;
     }
 

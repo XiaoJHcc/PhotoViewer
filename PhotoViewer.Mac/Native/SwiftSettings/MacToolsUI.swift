@@ -60,6 +60,7 @@ final class ToolsBridge: ObservableObject {
 
     /// 侧栏选择变化：本地即时更新并回传 C#；EXIF 不可用时忽略该分类。
     func requestSelection(_ index: Int) {
+        if index != 0 && index != 1 { return }
         if index == 0 && !exifEnabled { return }
         selected = index
         PVTools.selectHandler?(Int32(index))
@@ -86,22 +87,13 @@ struct ToolsRootView: View {
                     CategoryIcon(symbol: vm.diagnosticSymbol, color: .pink)
                 }
                 .tag(1)
-                Label {
-                    Text("星级同步")
-                } icon: {
-                    CategoryIcon(symbol: "arrow.triangle.2.circlepath", color: .blue)
-                }
-                .tag(2)
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 200, ideal: 210, max: 220)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             ToolsDetailHost(view: vm.detailView)
-                .navigationTitle(
-                    vm.selected == 0 ? "EXIF 详情"
-                        : vm.selected == 1 ? vm.diagnosticTitle
-                        : "星级同步")
+                .navigationTitle(vm.selected == 0 ? "EXIF 详情" : vm.diagnosticTitle)
         }
         .preferredColorScheme(.dark)
     }

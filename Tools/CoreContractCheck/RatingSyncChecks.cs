@@ -550,7 +550,7 @@ internal static class RatingSyncChecks
 
     private static async Task CheckViewModelIntegrationAsync(Checks c, string root)
     {
-        c.Section("场景 6：RatingSyncViewModel + ToolsViewModel + 主屏刷新");
+        c.Section("场景 6：RatingSyncViewModel + 主屏刷新");
         var workDir = CreateSubDir(root, "viewmodel-integration");
         var arwPath = CopyFixture("Fixtures/raw/A7C01489.ARW", workDir, "A7C01489.ARW");
         var arwBPath = CopyFixture("Fixtures/raw/A7C01495.ARW", workDir, "A7C01495.ARW");
@@ -584,14 +584,12 @@ internal static class RatingSyncChecks
         c.Equal("初始主屏读取 DB 5 星", 5, first.DatabaseRating?.Value);
         c.True("初始主屏标记冲突", first.HasRatingConflict);
 
-        main.Tools.OpenRatingSync();
-        c.True("进入工具页后当前工具为星级同步",
-            ReferenceEquals(main.Tools.CurrentTool, main.Tools.RatingSync));
+        using var ratingSync = new RatingSyncViewModel(main);
+        _ = ratingSync.EnsureInitializedAsync();
         var scanned = await WaitUntilAsync(
-            () => main.Tools.RatingSync.Workspace != null && !main.Tools.RatingSync.IsScanning,
+            () => ratingSync.Workspace != null && !ratingSync.IsScanning,
             TimeSpan.FromSeconds(30));
         c.True("星级同步首次扫描完成", scanned, "扫描超时");
-        var ratingSync = main.Tools.RatingSync;
         var workspaceBefore = ratingSync.Workspace;
         c.True("默认带入主屏当前目录",
             ratingSync.Scopes.Any(scope => scope.Kind == RatingSyncScopeKind.Folder
@@ -600,10 +598,8 @@ internal static class RatingSyncChecks
             string.Join(", ", ratingSync.Scopes.Select(scope => scope.DisambiguatedName)));
         c.Equal("DB 始终为第一作用域", RatingSyncScopeKind.Database, ratingSync.Scopes[0].Kind);
 
-        // 主屏切图：工具页对象与工作区均不得重置。
+        // 主屏切图：同步工作区与目录作用域不重置。
         main.CurrentFile = second;
-        c.True("切图后当前工具仍为星级同步",
-            ReferenceEquals(main.Tools.CurrentTool, ratingSync));
         c.True("切图后工作区未重置", ReferenceEquals(workspaceBefore, ratingSync.Workspace));
         c.True("切图后目录作用域未重置",
             ratingSync.Scopes.Any(scope => scope.Kind == RatingSyncScopeKind.Folder && scope.IsCurrentMainFolder));
