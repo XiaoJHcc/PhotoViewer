@@ -51,25 +51,31 @@ public sealed class MacUiDispatcher : IUiDispatcher
 /// <summary>原生文件/目录选择器。</summary>
 public sealed class MacFilePicker : IFilePickerService
 {
-    /// <summary>以原生 OpenPanel 选择一个目录。</summary>
-    public Task<IFolderRef?> PickFolderAsync(string title)
+    /// <summary>以原生 OpenPanel 从本机文稿目录选择一个目录，避免恢复不可达的网络位置。</summary>
+    public async Task<IFolderRef?> PickFolderAsync(string title)
     {
         using var panel = NSOpenPanel.OpenPanel;
+        using var initialDirectory = NSUrl.FromFilename(Environment.GetFolderPath(Environment.SpecialFolder.Personal));
         panel.Title = title;
+        panel.DirectoryUrl = initialDirectory;
         panel.CanChooseDirectories = true;
         panel.CanChooseFiles = false;
         panel.AllowsMultipleSelection = false;
-        return Task.FromResult<IFolderRef?>(panel.RunModal() == 1 && panel.Url?.Path is { } path ? new LocalFolderRef(path) : null);
+        if (panel.RunModal() != 1 || panel.Url?.Path is not { } path) return null;
+        return await Task.Run<IFolderRef?>(() => new LocalFolderRef(path)).ConfigureAwait(false);
     }
     /// <summary>选择图片文件，后续格式合法性由共享 FolderVM 按配置校验。</summary>
-    public Task<IFileRef?> PickFileAsync(string title, IReadOnlyList<FilePickFilter> filters)
+    public async Task<IFileRef?> PickFileAsync(string title, IReadOnlyList<FilePickFilter> filters)
     {
         using var panel = NSOpenPanel.OpenPanel;
+        using var initialDirectory = NSUrl.FromFilename(Environment.GetFolderPath(Environment.SpecialFolder.Personal));
         panel.Title = title;
+        panel.DirectoryUrl = initialDirectory;
         panel.CanChooseDirectories = false;
         panel.CanChooseFiles = true;
         panel.AllowsMultipleSelection = false;
-        return Task.FromResult<IFileRef?>(panel.RunModal() == 1 && panel.Url?.Path is { } path ? new LocalFileRef(path) : null);
+        if (panel.RunModal() != 1 || panel.Url?.Path is not { } path) return null;
+        return await Task.Run<IFileRef?>(() => new LocalFileRef(path)).ConfigureAwait(false);
     }
 }
 

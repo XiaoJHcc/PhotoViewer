@@ -23,9 +23,9 @@ public static class StatusMessages
     public static string PresentationFailed(string? fileName, string? reason = null)
         => Compose("无法显示", fileName, reason);
 
-    /// <summary>评分写回失败；部分来源补偿失败时明确数据可能不一致。</summary>
+    /// <summary>评分写回失败；部分文件未能恢复时明确相关文件的星级可能不一致。</summary>
     public static string RatingWriteFailed(string fileName, string? reason = null, bool partial = false)
-        => Compose(partial ? "星级写入不完整" : "无法写入星级", fileName, reason);
+        => Compose(partial ? "星级写入不完整" : "无法写入星级", fileName, WithoutRepeatedTarget(fileName, reason));
 
     /// <summary>屏上已有代理时全分辨率升级失败。</summary>
     public static string FullLoadFailed(string fileName, string? reason = null)
@@ -80,11 +80,16 @@ public static class StatusMessages
             StorageError.NotSeekable => "当前存储不支持随机读写",
             StorageError.Unsupported => "当前文件或存储不支持此操作",
             StorageError.ObjectGone => "目标已不存在或无法访问",
-            StorageError.ChangedExternally => "文件已被其他程序修改",
+            StorageError.ChangedExternally => "文件在操作期间被其他程序修改，请重试",
             StorageError.InvalidName => "文件名称无效",
             _ => "文件读写失败",
         };
     }
+
+    private static string? WithoutRepeatedTarget(string fileName, string? reason) =>
+        !string.IsNullOrWhiteSpace(fileName) && reason?.StartsWith(fileName + " ", StringComparison.Ordinal) == true
+            ? reason[(fileName.Length + 1)..]
+            : reason;
 
     private static string Compose(string action, string? target, string? reason)
     {

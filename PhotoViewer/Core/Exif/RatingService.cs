@@ -273,7 +273,7 @@ public sealed class RatingService
                 rating,
                 RatingWriteOutcome.RolledBack,
                 PlannedOutcomes(group, preparations),
-                "预检未通过，未修改任何文件：" + string.Join("；", precheckErrors))
+                "写入前检查未通过，未修改任何文件：" + string.Join("；", precheckErrors))
             {
                 UnsupportedOnlyFailure = unsupportedOnlyFailure,
             };
@@ -382,10 +382,10 @@ public sealed class RatingService
         var suffix = receipts.Count == 0
             ? "；未修改任何文件"
             : !safeMode
-                ? "；安全模式关闭，已写来源保持磁盘真值，整组可能不一致"
+                ? "；部分文件已写入，相关文件的星级可能不一致"
                 : compensationFailed
-                    ? "；部分来源补偿失败，磁盘状态可能不一致"
-                    : "；已按逆序恢复所有已写来源";
+                    ? "；部分文件未能恢复，相关文件的星级可能不一致，请检查后再试"
+                    : "；已恢复本次修改";
 
         return new RatingWriteResult(
             group.Id,
@@ -745,9 +745,7 @@ public sealed class RatingService
         XmpRatingSource Kind,
         IXmpRatingStore Store)
     {
-        public string DisplayName => Kind == XmpRatingSource.Embedded
-            ? Owner.Name + "（内嵌）"
-            : Target.Name + "（sidecar）";
+        public string DisplayName => Target.Name;
     }
 
     /// <summary>写入后整组校验的结果：<see cref="Problems"/> 非空即不能按成功收尾。</summary>

@@ -849,7 +849,7 @@ internal static class RatingChecks
 
         var result = await new RatingService().SetRatingAsync(group, 4, safeMode: true);
         c.Equal("预检不支持时整组失败", RatingWriteOutcome.RolledBack, result.Outcome);
-        c.True("失败原因指明预检", result.FailureReason?.Contains("预检", StringComparison.Ordinal) == true);
+        c.True("失败原因指明写入前检查", result.FailureReason?.Contains("写入前检查", StringComparison.Ordinal) == true);
         c.True("预检失败不产生物理修改", !result.AnyFileModified);
         c.Bytes("预检失败时 JPG 未改", jpgOriginal, await File.ReadAllBytesAsync(jpgPath));
         c.Bytes("预检失败时伴侣未改", tiffBytes, await File.ReadAllBytesAsync(tiffPath));
@@ -921,8 +921,8 @@ internal static class RatingChecks
         c.Equal("安全模式关闭时已写来源保持新值", 2,
             (await XmpRatingStoreFactory.Create(new LocalFileRef(noSafeJpgPath)).ReadAsync()).Value);
         c.Bytes("安全模式关闭时失败来源保持原字节", noSafeHeifOriginal, await File.ReadAllBytesAsync(noSafeHeifPath));
-        c.True("安全模式关闭时结果标明整组可能不一致",
-            noSafeResult.FailureReason?.Contains("安全模式关闭", StringComparison.Ordinal) == true);
+        c.True("安全模式关闭时结果标明相关文件星级可能不一致",
+            noSafeResult.FailureReason?.Contains("相关文件的星级可能不一致", StringComparison.Ordinal) == true);
     }
 
     // ---------------------------------------------------------------- 多 XMP / extended

@@ -7,7 +7,8 @@ namespace CoreContractCheck;
 
 /// <summary>
 /// 评分写入事务的回归项：预检写权限探测、同值 NoChange 的复核、写入后来源集合重发现、
-/// 多份内嵌 XMP 中 Rated 与 Missing 的冲突判定、Unreadable 状态与只读来源整组零修改。
+/// 多份内嵌 XMP 中 Rated 与 Missing 的冲突判定、Unreadable 状态与只读来源整组零修改，
+/// 以及网络盘在关闭写句柄时推进 mtime 后的连续评分收敛。
 /// </summary>
 internal static class RatingTransactionRegressionChecks
 {
@@ -20,6 +21,7 @@ internal static class RatingTransactionRegressionChecks
         await CheckFinalSetAddedAsync(c, root);
         await CheckFinalSetRemovedAsync(c, root);
         await CheckUnreadableStateAsync(c, root);
+        await CheckNetworkCloseRevisionAsync(c, root);
     }
 
     // ---------------------------------------------------------------- 只读来源预检
@@ -62,8 +64,8 @@ internal static class RatingTransactionRegressionChecks
                     ? File.GetAttributes(sidecarPath).HasFlag(FileAttributes.ReadOnly)
                     : File.GetUnixFileMode(sidecarPath) == UnixFileMode.UserRead,
                 "只读状态被写操作改写了");
-            c.True("只读 sidecar 失败原因指明预检",
-                result.FailureReason?.Contains("预检", StringComparison.Ordinal) == true);
+            c.True("只读 sidecar 失败原因指明写入前检查",
+                result.FailureReason?.Contains("写入前检查", StringComparison.Ordinal) == true);
         }
         finally
         {
@@ -346,6 +348,62 @@ internal static class RatingTransactionRegressionChecks
             PhotoGroupMap.Build([unreadableFile], false, rules).GroupFor(unreadableFile)!.HasRatingConflict);
     }
 
+    // ---------------------------------------------------------------- 网络盘关闭句柄推进 mtime
+
+    /// <summary>
+    /// SMB 在最后一个写句柄关闭时提交元数据，客户端拿到的 mtime 会向后跳一大步。预检的写权限探测
+    /// 同样是“打开再关闭”一个 ReadWrite 句柄，因此它记录的修订在关闭之后就可能已经过期；
+    /// 提交阶段若拿旧修订复核，会把自己刚关闭的句柄造成的时间推进误判成外部修改。
+    /// 这里在真实 HEIF + RAW 组上复现该行为：关闭 RW 句柄即把磁盘 mtime 推进 3 秒（超过网络盘 2 秒容差）。
+    /// </summary>
+    private static async Task CheckNetworkCloseRevisionAsync(Checks c, string root)
+    {
+        c.Section("网络盘关闭写句柄推进 mtime 后连续评分仍收敛");
+
+        const string stem = "network-close";
+        var heifPath = CopyFixture("Fixtures/heif/color-srgb.heic", root, stem + ".HIF");
+        var rawPath = CopyFixture("Fixtures/raw/A7C01489.ARW", root, stem + ".ARW");
+        var heifStorage = new CloseAdvancingFileRef(heifPath);
+        var rawStorage = new CloseAdvancingFileRef(rawPath);
+
+        var heif = new ImageFile(heifStorage);
+        var raw = new ImageFile(rawStorage);
+        var rules = Rules(("hif", "HEIF", ".hif"), ("arw", "RAW", ".arw"));
+        var group = PhotoGroupMap.Build([heif, raw], mergeSameName: true, rules).GroupFor(raw)!;
+        c.Equal("同 stem 的 HEIF 与 RAW 组成一个组", 2, group.Files.Count);
+        c.Equal("网络盘画像使用 2 秒时间容差", TimeSpan.FromSeconds(2), heifStorage.Profile.RevisionTimeTolerance);
+
+        var service = new RatingService();
+        var outcomes = new List<RatingWriteResult>();
+        foreach (var rating in new[] { 3, 4, 5 })
+            outcomes.Add(await service.SetRatingAsync(group, rating, safeMode: true));
+
+        c.True("模拟的 SMB 确实在关闭 RW 句柄时推进了 mtime",
+            heifStorage.CloseAdvanceCount + rawStorage.CloseAdvanceCount > 0,
+            "没有观察到关闭后推进，用例未覆盖目标路径");
+
+        for (var index = 0; index < outcomes.Count; index++)
+        {
+            var result = outcomes[index];
+            c.True($"第 {index + 1} 次请求不为 Partial/RolledBack",
+                result.Outcome is RatingWriteOutcome.Applied or RatingWriteOutcome.NoChange or RatingWriteOutcome.Superseded,
+                $"{result.Outcome}：{result.FailureReason}");
+        }
+
+        c.Equal("最后一次请求 Applied", RatingWriteOutcome.Applied, outcomes[^1].Outcome);
+
+        var heifOnDisk = await XmpRatingStoreFactory.Create(new LocalFileRef(heifPath)).ReadAsync();
+        var rawOnDisk = await XmpRatingStoreFactory.Create(new LocalFileRef(rawPath)).ReadAsync();
+        c.Equal("HEIF 磁盘状态", XmpRatingState.Rated, heifOnDisk.State);
+        c.Equal("HEIF 磁盘 Rating", 5, heifOnDisk.Value);
+        c.Equal("RAW 磁盘状态", XmpRatingState.Rated, rawOnDisk.State);
+        c.Equal("RAW 磁盘 Rating", 5, rawOnDisk.Value);
+
+        // 包装层的属性读数必须来自当前磁盘，而不是句柄打开时的快照。
+        var properties = await heifStorage.GetBasicPropertiesAsync();
+        c.Equal("关闭句柄后属性读数是磁盘真实 mtime",
+            new DateTimeOffset(File.GetLastWriteTimeUtc(heifPath), TimeSpan.Zero), properties.DateModified);
+    }
 
     /// <summary>按平台把文件置为只读/可写：Windows 用属性，其余用 unix 模式。</summary>
     private static void SetReadOnly(string path, bool readOnly)
@@ -393,6 +451,118 @@ internal static class RatingTransactionRegressionChecks
 
         public Task RestoreAsync(XmpRatingWriteReceipt receipt, CancellationToken cancellationToken = default) =>
             _inner.RestoreAsync(receipt, cancellationToken);
+    }
+
+    /// <summary>
+    /// 网络盘引用：读写仍走 <see cref="LocalFileRef"/>，画像换成 <see cref="StorageProfile.NetworkFile"/>，
+    /// 并把 ReadWrite 会话的关闭模拟成 SMB 提交元数据——关闭后磁盘 mtime 再推进 3 秒。
+    /// 只读会话不推进，读取不影响文件时间戳。
+    /// </summary>
+    private sealed class CloseAdvancingFileRef : IFileRef
+    {
+        private readonly LocalFileRef _inner;
+        private readonly string _path;
+
+        public CloseAdvancingFileRef(string path)
+        {
+            _inner = new LocalFileRef(path);
+            _path = path;
+        }
+
+        public int CloseAdvanceCount { get; private set; }
+
+        public string Name => _inner.Name;
+
+        public Uri Path => _inner.Path;
+
+        public StorageItemId StorageId => _inner.StorageId;
+
+        public StorageCapabilities Capabilities => _inner.Capabilities;
+
+        public StorageProfile Profile => StorageProfile.NetworkFile;
+
+        public string? TryGetLocalPath() => _inner.TryGetLocalPath();
+
+        public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() =>
+            _inner.TryGetEnumeratedBasicProperties();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+            _inner.OpenReadAsync(cancellationToken);
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(
+            CancellationToken cancellationToken = default) =>
+            _inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetParentAsync(cancellationToken);
+
+        public async Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode,
+            CancellationToken cancellationToken = default)
+        {
+            var session = await _inner.OpenRandomAccessAsync(mode, cancellationToken).ConfigureAwait(false);
+            return new CloseAdvancingSession(session, mode, _path, () => CloseAdvanceCount++);
+        }
+
+        public Task AtomicWriteAsync(
+            Func<Stream, CancellationToken, Task> writeAsync,
+            StorageRevision? expectedRevision = null,
+            CancellationToken cancellationToken = default) =>
+            _inner.AtomicWriteAsync(writeAsync, expectedRevision, cancellationToken);
+
+        public Task DeleteAsync(CancellationToken cancellationToken = default) =>
+            _inner.DeleteAsync(cancellationToken);
+    }
+
+    /// <summary>关闭 ReadWrite 会话时把磁盘 mtime 推进 3 秒，模拟 SMB 服务端的元数据提交时机。</summary>
+    private sealed class CloseAdvancingSession : IStorageRandomAccessSession
+    {
+        private const int CloseAdvanceSeconds = 3;
+
+        private readonly IStorageRandomAccessSession _inner;
+        private readonly StorageAccessMode _mode;
+        private readonly string _path;
+        private readonly Action _onClosed;
+
+        public CloseAdvancingSession(
+            IStorageRandomAccessSession inner,
+            StorageAccessMode mode,
+            string path,
+            Action onClosed)
+        {
+            _inner = inner;
+            _mode = mode;
+            _path = path;
+            _onClosed = onClosed;
+        }
+
+        public long Length => _inner.Length;
+
+        public StorageRevision? Revision => _inner.Revision;
+
+        public ValueTask<int> ReadAsync(long offset, Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(offset, buffer, cancellationToken);
+
+        public ValueTask WriteAsync(
+            long offset,
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default) =>
+            _inner.WriteAsync(offset, buffer, cancellationToken);
+
+        public ValueTask SetLengthAsync(long length, CancellationToken cancellationToken = default) =>
+            _inner.SetLengthAsync(length, cancellationToken);
+
+        public ValueTask FlushAsync(CancellationToken cancellationToken = default) =>
+            _inner.FlushAsync(cancellationToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            await _inner.DisposeAsync().ConfigureAwait(false);
+            if (_mode != StorageAccessMode.ReadWrite) return;
+
+            File.SetLastWriteTimeUtc(_path, File.GetLastWriteTimeUtc(_path).AddSeconds(CloseAdvanceSeconds));
+            _onClosed();
+        }
     }
 
     private static (int Offset, int Length) FindCanonicalXmpSegment(byte[] jpeg)

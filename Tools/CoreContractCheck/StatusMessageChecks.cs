@@ -27,5 +27,13 @@ internal static class StatusMessageChecks
             StatusMessages.RatingWriteFailed("a.jpg"));
         c.Equal("部分写入保留独立动作", "星级写入不完整：a.jpg",
             StatusMessages.RatingWriteFailed("a.jpg", partial: true));
+        c.Equal("外部修改提示说清结果与下一步", "无法写入星级：a.jpg（在操作期间被其他程序修改，请重试）",
+            StatusMessages.RatingWriteFailed("a.jpg",
+                StatusMessages.ReasonFor(StorageException.ChangedExternally("a.jpg"))));
+        c.Equal("部分恢复失败不使用内部事务术语",
+            "星级写入不完整：a.jpg（b.arw 在操作期间被其他程序修改，请重试；部分文件未能恢复，相关文件的星级可能不一致，请检查后再试）",
+            StatusMessages.RatingWriteFailed("a.jpg",
+                StatusMessages.ReasonFor(StorageException.ChangedExternally("b.arw")) + "；部分文件未能恢复，相关文件的星级可能不一致，请检查后再试",
+                partial: true));
     }
 }

@@ -27,7 +27,7 @@ public sealed class StorageException : IOException
         new(StorageError.NotSeekable, "当前存储不支持随机访问写入");
 
     public static StorageException ChangedExternally(string name) =>
-        new(StorageError.ChangedExternally, $"{name} 已被其他程序修改");
+        new(StorageError.ChangedExternally, $"{name} 在操作期间被其他程序修改，请重试");
 
     internal static bool IsAvailabilityFailure(Exception exception) => exception switch
     {

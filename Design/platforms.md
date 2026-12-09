@@ -321,7 +321,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 ## open
 
 - **OPEN-01、OPEN-06、OPEN-07**：入口与外部打开。外部打开、拖入与命令行入口先把目标转成 `IStorageItemRef`，再投递实例级 `OpenRequestChannel`，由 `OpenCoordinator` 单消费者按顺序处理（`PublishAndWaitAsync` 供验收等待本批完成）；一批只取首个可打开项。选择器直接进入同一 `FolderViewModel` 打开入口。
-  - macOS：`PhotoViewer.Mac/Native/MacMainWindow.cs`（`NSOpenPanel` / 拖入）、`PhotoViewer.Mac/Native/MacOpenPaths.cs`（命令行、Finder/Dock、URL → `LocalFileRef`/`LocalFolderRef`）、`PhotoViewer.Mac/Native/MacNativeApplication.cs`（消费 `OpenRequestChannel`）。
+  - macOS：`PhotoViewer.Mac/Native/MacUiServices.cs`（`NSOpenPanel` 以本机文稿目录为初始位置，选中后在后台建立存储引用）、`PhotoViewer.Mac/Native/MacMainWindow.cs`（拖入）、`PhotoViewer.Mac/Native/MacOpenPaths.cs`（命令行、Finder/Dock、URL → `LocalFileRef`/`LocalFolderRef`）、`PhotoViewer.Mac/Native/MacNativeApplication.cs`（消费 `OpenRequestChannel`）。
   - iOS：`PhotoViewer.iOS/Native/iOSNativeRootViewController.cs`（`UIDocumentPicker` / `UIDropInteraction`）、`PhotoViewer.iOS/Core/iOSExternalOpenBridge.cs`（URL → 本地引用 → 共享通道）。
   - Windows：`PhotoViewer.Windows/Native/WindowsMainWindow.cs`（选择器 / 拖入）、`PhotoViewer.Windows/Native/WindowsOpenPaths.cs`（命令行/文件激活）、`PhotoViewer.Windows/Native/WindowsSingleInstance.cs`（二次启动转发到主实例的通道；隔离验收不注册）。
   - Android：`PhotoViewer.Android/Native/AndroidNativeRootView.cs`（SAF）、`PhotoViewer.Android/Native/AndroidNativeShell.cs`（`ACTION_VIEW/SEND` 合并后投递共享通道）。

@@ -499,29 +499,36 @@ public sealed class ContainerRatingStore : IXmpRatingStore
     /// <summary>
     /// 预检的写权限/随机寻址探测：以 ReadWrite 打开同一文件的现有内容（不截断、不新建），
     /// 在包偏移处做一次定位读取，证明该来源现在确实可写且可按偏移定位；全程不写任何字节。
-    /// 返回会话 revision，供提交阶段复核。
+    /// 句柄关闭后重新读取 revision，供提交阶段复核；SMB 可能在关闭写句柄时才提交修改时间。
     /// </summary>
     private async Task<StorageRevision?> ProbeWriteAccessAsync(
         long packetOffset,
         CancellationToken cancellationToken)
     {
-        await using var session = await File
+        StorageRevision? sessionRevision;
+        await using (var session = await File
             .OpenRandomAccessAsync(StorageAccessMode.ReadWrite, cancellationToken)
-            .ConfigureAwait(false);
+            .ConfigureAwait(false))
+        {
+            if (session.Length <= 0)
+                throw new StorageException(StorageError.IoError, $"{File.Name} 为空，无法验证写入区间");
+            if (packetOffset < 0 || packetOffset >= session.Length)
+                throw StorageException.ChangedExternally(File.Name);
 
-        if (session.Length <= 0)
-            throw new StorageException(StorageError.IoError, $"{File.Name} 为空，无法验证写入区间");
-        if (packetOffset < 0 || packetOffset >= session.Length)
-            throw StorageException.ChangedExternally(File.Name);
+            var probe = new byte[1];
+            var read = await session
+                .ReadAsync(packetOffset, probe, cancellationToken)
+                .ConfigureAwait(false);
+            if (read != 1)
+                throw new StorageException(StorageError.IoError, $"{File.Name} 无法按偏移定位写入区间");
 
-        var probe = new byte[1];
-        var read = await session
-            .ReadAsync(packetOffset, probe, cancellationToken)
-            .ConfigureAwait(false);
-        if (read != 1)
-            throw new StorageException(StorageError.IoError, $"{File.Name} 无法按偏移定位写入区间");
+            sessionRevision = session.Revision;
+        }
 
-        return session.Revision;
+        var properties = await File.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
+        if (!properties.Exists)
+            throw new StorageException(StorageError.ObjectGone, $"{File.Name} 已不存在");
+        return properties.Revision ?? sessionRevision;
     }
 
     private XmpRatingSnapshot ParseOrInvalid(byte[] packet)
