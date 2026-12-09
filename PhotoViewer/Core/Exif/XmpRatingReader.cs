@@ -80,16 +80,16 @@ public static class XmpRatingReader
         if (xmp == null)
         {
             return new XmpRatingSnapshot(
-                XmpRatingState.Invalid, null, source, "XMP 目录没有可解析的元数据");
+                XmpRatingState.Invalid, null, source, "XMP 元数据为空或无法解析");
         }
 
         var property = xmp.GetProperty(XmpNamespace, "Rating");
         if (property?.Value == null) return XmpRatingSnapshot.Missing(source);
         if (!int.TryParse(property.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-            return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, "XMP Rating 不是整数");
+            return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, "XMP 评分格式无效（非整数）");
         if (value == -1) return new XmpRatingSnapshot(XmpRatingState.Rejected, -1, source);
         if (value is >= 0 and <= 5) return new XmpRatingSnapshot(XmpRatingState.Rated, value, source);
-        return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, $"XMP Rating 超出范围：{value}");
+        return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, "XMP 评分数值超出范围");
     }
 
     public static XmpRatingSnapshot ReadPacket(byte[] packet, XmpRatingSource source)
@@ -117,7 +117,7 @@ public static class XmpRatingReader
         var first = snapshots[0];
         return snapshots.All(snapshot => snapshot.State == first.State && snapshot.Value == first.Value)
             ? first
-            : new XmpRatingSnapshot(XmpRatingState.Conflict, null, source, "多个内嵌 XMP 包含不同的 Rating");
+            : new XmpRatingSnapshot(XmpRatingState.Conflict, null, source, "多份 XMP 的评分不一致");
     }
 
     /// <summary>单个目录的读取：包内容损坏（XML/XMP 解析失败）判 Invalid，不让一个坏目录吞掉其余信息。</summary>
@@ -129,8 +129,9 @@ public static class XmpRatingReader
         }
         catch (Exception exception) when (exception is XmpException or XmlException)
         {
+            Console.Error.WriteLine($"XMP 解析失败：{exception}");
             return new XmpRatingSnapshot(
-                XmpRatingState.Invalid, null, source, $"XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}");
+                XmpRatingState.Invalid, null, source, "XMP 元数据格式损坏或无法解析");
         }
     }
 
@@ -173,7 +174,7 @@ public static class XmpRatingReader
                 XmpRatingState.Conflict,
                 null,
                 XmpRatingSource.Embedded,
-                "同一文件存在多份 XMP 目录，无法证明唯一写入目标");
+                "XMP 中存在多份元数据，无法确定写入目标");
         }
         else if (hasNullMeta)
         {
@@ -181,7 +182,7 @@ public static class XmpRatingReader
                 XmpRatingState.Invalid,
                 null,
                 XmpRatingSource.Embedded,
-                "XMP 目录没有可解析的元数据");
+                "XMP 元数据为空或无法解析");
         }
         else
         {

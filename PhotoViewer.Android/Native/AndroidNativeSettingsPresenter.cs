@@ -921,7 +921,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         string text = input.Text?.Trim() ?? string.Empty;
         if (!TryParsePresetPercent(text, out double value) || !SettingsViewModel.IsValidScalePresetPercent(value))
         {
-            Toast.MakeText(_activity, "请输入大于 0 且不超过 1600 的数字", ToastLength.Short)?.Show();
+            Toast.MakeText(_activity, "请输入大于 0 且不超过 1600% 的数字", ToastLength.Short)?.Show();
             input.Text = original;
             input.SetSelection(input.Text?.Length ?? 0);
             return false;

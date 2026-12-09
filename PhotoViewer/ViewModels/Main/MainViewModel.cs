@@ -867,7 +867,7 @@ public class MainViewModel : ViewModelBase, IDisposable
                 if (Settings.EnableRatingDatabase && !databaseSynced)
                 {
                     await RaiseRatingNoticeAsync(
-                        "已写回原文件，但未能同步星级数据库：" + (databaseReason ?? "原因未知"))
+                        "已写回原文件，但未能同步到星级数据库：" + (databaseReason ?? "原因未知"))
                         .ConfigureAwait(false);
                 }
 
@@ -899,7 +899,7 @@ public class MainViewModel : ViewModelBase, IDisposable
                     await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
                     LastRatingWriteOutcome = RatingWriteOutcome.Applied;
                     _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-                    await RaiseRatingNoticeAsync("原文件不支持内嵌写入，已仅写入星级数据库")
+                    await RaiseRatingNoticeAsync("原文件不支持写入内嵌 XMP，已仅写入星级数据库")
                         .ConfigureAwait(false);
                     return RatingWriteOutcome.Applied;
                 }
@@ -980,7 +980,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
         LastRatingWriteOutcome = RatingWriteOutcome.Applied;
         _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-        await RaiseRatingNoticeAsync("仅写入星级数据库").ConfigureAwait(false);
+        await RaiseRatingNoticeAsync("已仅写入星级数据库").ConfigureAwait(false);
         return (RatingWriteOutcome.Applied, true);
     }
 
@@ -1073,8 +1073,8 @@ public class MainViewModel : ViewModelBase, IDisposable
         if (!resolution.HasAsset)
         {
             return (null, resolution.Kind == PhotoIdentityMatchKind.Ambiguous
-                ? "拍摄身份存在歧义，无法唯一定位星级库资产"
-                : "缺少可识别的拍摄身份，未写入星级数据库");
+                ? "存在多张拍摄信息相同的照片，无法唯一匹配星级数据库"
+                : "缺少拍摄时间等可识别信息，未写入星级数据库");
         }
 
         try
@@ -1150,7 +1150,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
         }
 
-        return (null, lastError ?? "缺少 EXIF 拍摄时间或唯一标识，未写入星级数据库");
+        return (null, lastError ?? "缺少 EXIF 拍摄时间或照片标识信息，未写入星级数据库");
     }
 
     private static RatingOriginKind ResolveRatingOrigin(PhotoGroup group) =>

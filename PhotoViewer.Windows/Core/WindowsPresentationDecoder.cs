@@ -524,7 +524,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
 
         var longEdge = (int)Math.Ceiling(Math.Max(decoded.Width, decoded.Height) * (double)minShortEdge / shortEdge);
         scaled = SkiaImageCodec.ScaleToLongEdge(decoded, longEdge)
-            ?? throw new UserFacingException("缩略图精缩失败");
+            ?? throw new UserFacingException("无法生成缩略图");
         return scaled;
     }
 

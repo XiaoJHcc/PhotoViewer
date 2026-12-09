@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.AI;
 
@@ -96,15 +97,15 @@ public sealed class FolderFeatureIndexer
 
         if (Interlocked.CompareExchange(ref _runClaim, 1, 0) != 0)
         {
-            Interlocked.CompareExchange(ref _lastError, "批量特征提取已在本实例运行中", null);
-            throw new InvalidOperationException("批量特征提取已在本实例运行中");
+            Interlocked.CompareExchange(ref _lastError, "特征提取正在进行中", null);
+            throw new InvalidOperationException("特征提取正在进行中");
         }
 
         if (!_pipelineGate.Wait(0))
         {
             Interlocked.Exchange(ref _runClaim, 0);
-            Interlocked.CompareExchange(ref _lastError, "已有另一条批量特征提取流水线在运行", null);
-            throw new InvalidOperationException("已有另一条批量特征提取流水线在运行");
+            Interlocked.CompareExchange(ref _lastError, "特征提取正在进行中", null);
+            throw new InvalidOperationException("特征提取正在进行中");
         }
 
         IsRunning = true;
@@ -126,7 +127,7 @@ public sealed class FolderFeatureIndexer
             catch (Exception ex)
             {
                 Console.WriteLine($"[FolderFeatureIndexer] aborted: {ex}");
-                Interlocked.CompareExchange(ref _lastError, ex.Message, null);
+                Interlocked.CompareExchange(ref _lastError, StatusMessages.ReasonFor(ex), null);
             }
         }
         finally
@@ -273,7 +274,7 @@ public sealed class FolderFeatureIndexer
         if (pipelineError != null)
         {
             Console.WriteLine($"[FolderFeatureIndexer] pipeline failed: {pipelineError}");
-            Interlocked.CompareExchange(ref _lastError, pipelineError.Message, null);
+            Interlocked.CompareExchange(ref _lastError, StatusMessages.ReasonFor(pipelineError), null);
         }
 
         // 取消不当作成功:交给调用方(VM)识别;内部故障取消不算调用方取消。

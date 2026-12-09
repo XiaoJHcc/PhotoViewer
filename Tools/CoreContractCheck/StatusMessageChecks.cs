@@ -13,10 +13,16 @@ internal static class StatusMessageChecks
             StatusMessages.OpenFailed("a.jpg", StatusMessages.ReasonFor(new UnauthorizedAccessException("Access denied"))));
         c.Equal("文件夹失败映射丢失目标", "无法读取文件夹：照片（文件或文件夹已不存在，或路径不可用）",
             StatusMessages.FolderOpenFailed("照片", StatusMessages.ReasonFor(new DirectoryNotFoundException("Could not find directory"))));
-        c.Equal("保留类型化存储原因", "无法打开：a.jpg（a.jpg 为只读文件）",
+        c.Equal("保留类型化存储原因并去重文件名前缀", "无法打开：a.jpg（为只读文件）",
             StatusMessages.OpenFailed("a.jpg", StatusMessages.ReasonFor(new StorageException(StorageError.AccessDenied, "a.jpg 为只读文件"))));
-        c.Equal("Full 失败包含对象与解码原因", "无法解码全分辨率图像：a.jpg（文件内容无效或已损坏）",
+        c.Equal("去重中文冒号文件名前缀", "无法写入星级：a.jpg（缺少 XMP 元数据，暂不支持新建）",
+            StatusMessages.RatingWriteFailed("a.jpg", "a.jpg：缺少 XMP 元数据，暂不支持新建"));
+        c.Equal("Full 失败包含对象与解码原因", "无法载入全分辨率：a.jpg（文件内容无效或已损坏）",
             StatusMessages.FullLoadFailed("a.jpg", StatusMessages.ReasonFor(new InvalidDataException("invalid image"))));
+        c.Equal("分享失败包含对象与原因", "无法分享：a.jpg（无法写入临时缓存）",
+            StatusMessages.ShareFailed("a.jpg", "无法写入临时缓存"));
+        c.Equal("主图失败详情不重复动作前缀", "a.jpg（文件内容无效或已损坏）",
+            StatusMessages.DecodeFailedDetail("a.jpg", StatusMessages.ReasonFor(new InvalidDataException("invalid image"))));
         c.Equal("XMP 错误不泄露解析器原文", "XMP 元数据格式无效或无法解析",
             StatusMessages.ReasonFor(new XmlException("Unexpected token at line 1")));
         c.Equal("未知异常不暴露类型和内部消息", "发生未预期错误",

@@ -39,10 +39,10 @@ const STATE_VALUES = new Set(Object.values(RATING_STATES));
 const PNG_NAME = /\.png$/i;
 
 const WRITE_BLOCK_REASONS = Object.freeze({
-    invalid: "XMP 包无法解析",
+    invalid: "XMP 元数据格式损坏或无法解析",
     conflict: "同一文件内多份 XMP 的星级不一致",
-    unreadable: "XMP 包不可读",
-    missing: "无 canonical XMP 包，不支持新建",
+    unreadable: "XMP 元数据无法读取",
+    missing: "缺少 XMP 元数据，暂不支持新建",
 });
 
 /** 记录归一：显式状态优先，缺失/非法取值按实际数字推断；未知状态按取值判定。 */
@@ -183,7 +183,7 @@ export function ratingWriteBlockReason(source) {
     if (!source) return "来源不存在";
     // RATING-06：PNG 内嵌 XMP 写入不支持，任何状态都不写；sidecar 仍按普通来源处理。
     if (source.kind === "embedded" && PNG_NAME.test(source.photo?.name ?? source.label ?? "")) {
-        return "PNG 内嵌 XMP 写入不支持";
+        return "PNG 格式暂不支持直接写入内嵌 XMP";
     }
     // RATING-05：已拒绝是已有 canonical XMP 的 -1，可原位改写为 0–5；缺失不新建。
     if (source.state === RATING_STATES.RATED || source.state === RATING_STATES.REJECTED) return null;

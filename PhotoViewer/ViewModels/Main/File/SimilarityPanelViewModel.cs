@@ -488,8 +488,8 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[SimilarityPanel] 存储访问租约建立失败: {ex.Message}");
-            IndexError = ex.Message;
+            Console.WriteLine($"[SimilarityPanel] 存储访问租约建立失败: {ex}");
+            IndexError = $"{StatusMessages.FolderUnavailable}：{StatusMessages.ReasonFor(ex)}";
             return;
         }
 
@@ -528,8 +528,8 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine("[SimilarityPanel] 批量提取异常: " + ex.Message);
-                error = ex.Message;
+                Console.WriteLine("[SimilarityPanel] 批量提取异常: " + ex);
+                error = StatusMessages.ReasonFor(ex);
             }
             finally
             {
@@ -555,7 +555,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
                     if (batch != _indexBatch) return;
 
                     IsStateIndexing = false;
-                    IndexError = error;
+                    IndexError = FormatIndexError(error);
                     if (IsPanelVisible) _ = RecomputeAsync(_anchorFile);
                 }).ConfigureAwait(false);
 
@@ -577,6 +577,18 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     /// <summary>取消语境的短原因:系统后台限制与宿主释放都不是成功(SIM-03)。</summary>
     private string CancelReason()
         => _lifetimeCts.IsCancellationRequested ? "提取已中断（应用退出）" : "提取已中断（应用进入后台）";
+
+    /// <summary>把本轮提取失败归并为可读整句;已有完整语境时不重复前缀。</summary>
+    private static string? FormatIndexError(string? error)
+    {
+        if (string.IsNullOrEmpty(error)) return error;
+
+        return error.StartsWith("特征提取", StringComparison.Ordinal)
+            || error.StartsWith(StatusMessages.FolderUnavailable, StringComparison.Ordinal)
+            || error.StartsWith("提取已中断", StringComparison.Ordinal)
+            ? error
+            : $"特征提取失败：{error}";
+    }
 
     /// <summary>建立本轮根存储访问租约(根取当前文件夹,单图模式回退首张文件);只有平台不支持的会话类型按无租约处理。</summary>
     private IStorageAccessSession? AcquireRunLease(IReadOnlyList<ImageFile> files)
@@ -614,8 +626,8 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SimilarityPanel] Attach 失败 {file.Name}: {ex.Message}");
-                error ??= ex.Message;
+                Console.WriteLine($"[SimilarityPanel] Attach 失败 {file.Name}: {ex}");
+                error ??= StatusMessages.ReasonFor(ex);
             }
         }
 

@@ -24,7 +24,7 @@ public static class XmpRatingStoreFactory
         if (HasExtension(extension, ".xmp"))
             return new ContainerRatingStore(file, new XmpFileContainerAdapter(), XmpRatingSource.Sidecar);
         if (HasExtension(extension, ".png"))
-            throw Unsupported(file.Name, extension, "PNG 写入需要同步重建 iTXt 长度与 CRC，不支持");
+            throw Unsupported(file.Name, extension, "PNG 格式暂不支持直接写入内嵌 XMP");
 
         var adapter = TryCreateEmbeddedAdapter(file.Name)
             ?? throw Unsupported(file.Name, extension);
@@ -74,6 +74,6 @@ public static class XmpRatingStoreFactory
             StorageError.Unsupported,
             reason ??
             (string.IsNullOrEmpty(extension)
-                ? $"{name} 没有扩展名，无法确定 XMP 评分写入方式"
-                : $"{name} 的格式 {extension} 不支持 XMP 评分读写"));
+                ? $"{name}：没有扩展名，无法判断文件格式，暂不支持写入 XMP"
+                : $"{name}：格式 {extension} 暂不支持写入 XMP"));
 }

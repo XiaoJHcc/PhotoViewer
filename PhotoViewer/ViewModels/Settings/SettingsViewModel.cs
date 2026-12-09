@@ -164,7 +164,8 @@ public partial class SettingsViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            SetPersistenceStatus($"读取设置失败：{ex.Message}");
+            Console.Error.WriteLine($"[Settings] 读取设置失败: {ex}");
+            SetPersistenceStatus($"读取设置失败：{StatusMessages.ReasonFor(ex)}");
             return;
         }
 

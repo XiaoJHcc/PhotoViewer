@@ -58,6 +58,7 @@ public sealed class iOSStorageAccessSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(url);
         var path = ResolvePath(url);
+        string pathName = string.IsNullOrWhiteSpace(url.LastPathComponent) ? "所选项目" : url.LastPathComponent;
 
         lock (_gate)
         {
@@ -75,12 +76,14 @@ public sealed class iOSStorageAccessSession : IDisposable
             }
             catch (Exception ex)
             {
-                throw new StorageException(StorageError.AccessDenied, $"无法获取 {path} 的访问权限：{ex.Message}", ex);
+                Console.Error.WriteLine($"[StorageAccess] 无法启动 {path} 的访问授权：{ex}");
+                throw new StorageException(StorageError.AccessDenied, $"无法获取 {pathName} 的访问权限", ex);
             }
 
             if (!started)
             {
-                throw new StorageException(StorageError.AccessDenied, $"无法获取 {path} 的访问权限");
+                Console.Error.WriteLine($"[StorageAccess] 系统拒绝了 {path} 的访问授权");
+                throw new StorageException(StorageError.AccessDenied, $"无法获取 {pathName} 的访问权限");
             }
 
             _entries[path] = new Entry(url);
@@ -101,7 +104,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (StorageException ex)
         {
-            Console.WriteLine($"[StorageAccess] {ex.Message}");
+            Console.Error.WriteLine($"[StorageAccess] {ex.Message}");
             return false;
         }
     }
@@ -191,7 +194,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[StorageAccess] iOS session release skipped: {ex.Message}");
+            Console.Error.WriteLine($"[StorageAccess] iOS session release skipped: {ex.Message}");
         }
     }
 
@@ -202,7 +205,8 @@ public sealed class iOSStorageAccessSession : IDisposable
     {
         if (!TryGetPath(url, out var path))
         {
-            throw new StorageException(StorageError.AccessDenied, $"不是可访问的本地文件 URL：{url}");
+            Console.Error.WriteLine($"[StorageAccess] 不是可访问的本地文件 URL：{url}");
+            throw new StorageException(StorageError.AccessDenied, "当前仅支持本地文件或文件夹");
         }
 
         return path;
@@ -227,7 +231,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[StorageAccess] iOS session ignored invalid path: {ex.Message}");
+            Console.Error.WriteLine($"[StorageAccess] iOS session ignored invalid path: {ex.Message}");
             return false;
         }
     }

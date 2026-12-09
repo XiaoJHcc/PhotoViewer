@@ -49,7 +49,7 @@ public sealed class iOSStorageAccessSessionFactory : IStorageAccessSessionFactor
             session.Dispose();
             // 作用域启动失败但路径位于沙盒内：系统本就不需要作用域（例如选择器选中了 App 自己的目录）。
             if (!RequiresSecurityScope(path)) return Local.Create(root);
-            throw new StorageException(StorageError.AccessDenied, $"{root.Name} 的系统访问授权已失效，请重新选择");
+            throw new StorageException(StorageError.AccessDenied, $"{root.Name} 的访问授权已失效，请重新选择");
         }
 
         if (!RequiresSecurityScope(path)) return Local.Create(root);
@@ -57,7 +57,7 @@ public sealed class iOSStorageAccessSessionFactory : IStorageAccessSessionFactor
         // 外部路径却没有系统交回的 URL：不猜一条重建 URL，直接按未授权上报（重新选择即可恢复）。
         throw new StorageException(
             StorageError.AccessDenied,
-            $"{root.Name} 缺少系统授予的文件 URL，无法启动安全作用域，请重新选择");
+            $"缺少 {root.Name} 的访问授权，请重新选择");
     }
 
     /// <summary>判断路径是否在 App 沙盒之外（沙盒内不需要系统作用域）。</summary>
@@ -125,7 +125,7 @@ public sealed class iOSStorageAccessSessionFactory : IStorageAccessSessionFactor
     {
         var path = item.TryGetLocalPath();
         if (string.IsNullOrWhiteSpace(path))
-            throw new StorageException(StorageError.Unsupported, $"{item.Name} 不是 iOS 本地文件 URL");
+            throw new StorageException(StorageError.Unsupported, $"{item.Name} 不是本地可读文件（如尚未下载的云端文件）");
         return Path.GetFullPath(path);
     }
 
@@ -146,11 +146,11 @@ public sealed class iOSStorageAccessSessionFactory : IStorageAccessSessionFactor
                     if (session.TryAcquire(url)) return;
                 }
 
-                throw new StorageException(StorageError.AccessDenied, $"{item.Name} 的系统访问授权已失效，请重新选择");
+                throw new StorageException(StorageError.AccessDenied, $"{item.Name} 的访问授权已失效，请重新选择");
             }
 
             if (item.TryGetLocalPath() == null)
-                throw new StorageException(StorageError.Unsupported, "iOS 存储会话只支持本地项");
+                throw new StorageException(StorageError.Unsupported, "当前仅支持本地文件或文件夹");
         }
 
         /// <summary>释放租约并结束本会话启动的全部系统作用域。</summary>

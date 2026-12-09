@@ -225,7 +225,7 @@ public static class MacNativeApplication
             {
                 Console.Error.WriteLine(exception);
                 if (args.Contains("--pv-native-smoke") || DecodeOptimizeDirectory(args) != null) { Environment.Exit(1); return; }
-                using var alert = new NSAlert { MessageText = "原生窗口启动失败", InformativeText = exception.Message };
+                using var alert = new NSAlert { MessageText = "无法启动应用", InformativeText = $"{StatusMessages.ReasonFor(exception)}。详细信息已写入启动日志。" };
                 alert.RunModal(); NSApplication.SharedApplication.Terminate(null);
             }
         }

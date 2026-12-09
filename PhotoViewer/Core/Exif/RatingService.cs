@@ -145,7 +145,7 @@ public sealed class RatingService
         ArgumentNullException.ThrowIfNull(group);
         // 核心全链路允许 -1（已拒绝）；UI 不提供该入口。
         if (rating is < -1 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(rating), rating, "XMP Rating 必须在 -1 到 5 之间");
+            throw new ArgumentOutOfRangeException(nameof(rating), rating, "XMP 评分必须在 -1 到 5 之间");
 
         var (gate, sequence) = Register(group.Id);
         var acquired = false;
@@ -230,21 +230,21 @@ public sealed class RatingService
                     {
                         throw new StorageException(
                             StorageError.Unsupported,
-                            $"{source.DisplayName} 存在多份 XMP 目录，无法证明唯一写入目标");
+                            $"{source.DisplayName}：包含多份 XMP 元数据，无法确定修改目标");
                     }
 
                     if (probe.HasExtendedXmp)
                     {
                         throw new StorageException(
                             StorageError.Unsupported,
-                            $"{source.DisplayName} 声明了 extended XMP，无法证明唯一写入目标");
+                            $"{source.DisplayName}：包含 Extended XMP，暂不支持修改");
                     }
 
                     if (probe.HasNullMeta)
                     {
                         throw new StorageException(
                             StorageError.Unsupported,
-                            $"{source.DisplayName} 的 XMP 目录没有可解析的元数据");
+                            $"{source.DisplayName}：XMP 元数据为空或无法解析");
                     }
                 }
 
@@ -261,7 +261,7 @@ public sealed class RatingService
             }
             catch (Exception exception)
             {
-                precheckErrors.Add($"{source.DisplayName}：{Describe(exception)}");
+                precheckErrors.Add(FormatSourceDetail(source, Describe(exception)));
                 if (!IsUnsupportedFailure(exception)) unsupportedOnlyFailure = false;
             }
         }
@@ -427,14 +427,14 @@ public sealed class RatingService
         foreach (var (source, _) in preparations)
         {
             if (currentByKey.ContainsKey(SourceKey(source))) continue;
-            problems.Add($"{source.DisplayName} 在预检后消失");
+            problems.Add($"{source.DisplayName} 在写入期间消失");
             failed ??= source;
         }
 
         foreach (var source in current)
         {
             if (plannedByKey.ContainsKey(SourceKey(source))) continue;
-            problems.Add($"{source.DisplayName} 在预检后新增，未参与本次写入");
+            problems.Add($"{source.DisplayName} 在写入期间新增，未参与本次写入");
             failed ??= source;
         }
 
@@ -457,14 +457,14 @@ public sealed class RatingService
                             preparation.Revision, properties.Revision,
                             source.Target.Profile.RevisionTimeTolerance))
                     {
-                        problems.Add($"{source.DisplayName} 在预检后被外部修改，不能算作无需写入");
+                        problems.Add($"{source.DisplayName} 在写入期间被其他程序修改");
                         failed ??= source;
                         continue;
                     }
                 }
                 catch (Exception exception)
                 {
-                    problems.Add($"{source.DisplayName} 无法复核修订：{Describe(exception)}");
+                    problems.Add($"{source.DisplayName} 无法复核文件状态：{WithoutSourcePrefix(source, Describe(exception))}");
                     failed ??= source;
                     continue;
                 }
@@ -477,7 +477,7 @@ public sealed class RatingService
             }
             catch (Exception exception)
             {
-                problems.Add($"{source.DisplayName} 重新读取失败：{Describe(exception)}");
+                problems.Add($"{source.DisplayName} 重新读取失败：{WithoutSourcePrefix(source, Describe(exception))}");
                 failed ??= source;
                 continue;
             }
@@ -509,7 +509,7 @@ public sealed class RatingService
             : snapshot.State == XmpRatingState.Rated && snapshot.Value == rating;
 
     private static string DescribeTarget(int rating) =>
-        rating == -1 ? "Rating -1（拒绝）" : $"Rating {rating}";
+        rating == -1 ? "已拒绝（-1）" : $"{rating} 星";
 
     private async Task<(List<RatingWriteSource> Sources, Dictionary<StorageItemId, List<RatingWriteSource>> Owners)>
         CollectSourcesAsync(PhotoGroup group, CancellationToken cancellationToken)
@@ -604,14 +604,14 @@ public sealed class RatingService
             }
             catch (Exception exception)
             {
-                error = Combine(error, "重新读取失败：" + Describe(exception));
+                error = Combine(error, "重新读取失败：" + WithoutSourcePrefix(source, Describe(exception)));
             }
 
             compensationErrors.TryGetValue(source, out var compensationError);
             if (verifyRestoration && written && compensationError is null && after is { } actual &&
                 !SameSemantics(preparation.Before, actual))
             {
-                compensationError = $"补偿后磁盘评分为 {Describe(actual)}，与写入前不一致";
+                compensationError = $"恢复后的磁盘评分为 {Describe(actual)}，与写入前不一致";
             }
 
             sourceOutcomes[source] = new RatingSourceOutcome(
@@ -687,8 +687,8 @@ public sealed class RatingService
     private static string Describe(XmpRatingSnapshot? snapshot) => snapshot switch
     {
         null => "未知",
-        { State: XmpRatingState.Rated } value => $"Rating {value.Value}",
-        { State: XmpRatingState.Rejected } => "Rating -1（拒绝）",
+        { State: XmpRatingState.Rated } value => $"{value.Value} 星",
+        { State: XmpRatingState.Rejected } => "已拒绝（-1）",
         { State: XmpRatingState.Missing } => "无评分",
         { State: XmpRatingState.Unreadable } value => value.Error ?? "来源无法读取",
         { State: XmpRatingState.Conflict } => "多个 XMP 评分冲突",
@@ -696,6 +696,24 @@ public sealed class RatingService
     };
 
     private static string Describe(Exception exception) => Platform.StatusMessages.ReasonFor(exception);
+
+    private static string FormatSourceDetail(RatingWriteSource source, string detail)
+    {
+        string name = source.DisplayName;
+        return detail.StartsWith(name + "：", StringComparison.Ordinal)
+            || detail.StartsWith(name + " ", StringComparison.Ordinal)
+            ? detail
+            : $"{name}：{detail}";
+    }
+
+    private static string WithoutSourcePrefix(RatingWriteSource source, string detail)
+    {
+        string name = source.DisplayName;
+        return detail.StartsWith(name + "：", StringComparison.Ordinal)
+            || detail.StartsWith(name + " ", StringComparison.Ordinal)
+            ? detail[(name.Length + 1)..].TrimStart()
+            : detail;
+    }
 
     /// <summary>容器不支持或无 canonical XMP 包/只读能力缺失：可安全回退为仅写数据库。</summary>
     private static bool IsUnsupportedFailure(Exception exception) =>

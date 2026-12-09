@@ -45,6 +45,9 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
     private const int MaxArrayValues = 1 << 20;
     private const int MaxArrayBytes = 64 << 20;
     private const int MaxPacketLength = 16 * 1024 * 1024;
+    private const string InvalidFileMessage = "不是有效的 TIFF/RAW 文件或文件已损坏";
+    private const string DirectoryStructureMessage = "文件元数据目录结构异常或包含多份 XMP，无法安全写入";
+    private const string XmpFormatMessage = "文件中的 XMP 元数据格式异常，无法安全写入";
 
     /// <inheritdoc />
     public Task<XmpContainerPacket?> ReadCanonicalPacketAsync(
@@ -98,17 +101,17 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         string name,
         CancellationToken cancellationToken)
     {
-        if (fileLength < HeaderSize) throw Unsupported(name, "文件短于 TIFF 头部");
+        if (fileLength < HeaderSize) throw Unsupported(name, InvalidFileMessage);
 
         var header = await read(0, HeaderSize, cancellationToken).ConfigureAwait(false);
         bool bigEndian;
         if (header[0] == (byte)'I' && header[1] == (byte)'I') bigEndian = false;
         else if (header[0] == (byte)'M' && header[1] == (byte)'M') bigEndian = true;
-        else throw Unsupported(name, "不是 TIFF/ARW/DNG 容器（缺少 II/MM 字节序标记）");
+        else throw Unsupported(name, InvalidFileMessage);
 
         var magic = ReadUInt16(header.AsSpan(2, 2), bigEndian);
-        if (magic == BigTiffMagic) throw Unsupported(name, "BigTIFF（magic 43）不受支持");
-        if (magic != TiffMagic) throw Unsupported(name, $"TIFF magic 不是 42（实际 {magic}）");
+        if (magic == BigTiffMagic) throw Unsupported(name, "BigTIFF 格式暂不支持写入 XMP");
+        if (magic != TiffMagic) throw Unsupported(name, InvalidFileMessage);
 
         var firstIfd = ReadUInt32(header.AsSpan(4, 4), bigEndian);
         var traversal = new Traversal(read, fileLength, name, bigEndian);
@@ -146,9 +149,12 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                 var (offset, root) = queue.Dequeue();
                 if (offset == 0) continue;
                 if (_visited.Count >= MaxIfdCount)
-                    throw Unsupported(_name, $"IFD 数量超过解析上限 {MaxIfdCount}");
+                    throw Unsupported(_name, DirectoryStructureMessage);
                 if (!_visited.Add(offset))
-                    throw Unsupported(_name, $"IFD 链存在循环或重复目录引用：{offset}");
+                {
+                    Console.Error.WriteLine($"IFD 链存在循环或重复目录引用：{offset}");
+                    throw Unsupported(_name, DirectoryStructureMessage);
+                }
 
                 var next = await ReadDirectoryAsync(offset, root, queue, cancellationToken)
                     .ConfigureAwait(false);
@@ -166,10 +172,10 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                 return new TiffLayout { BigEndian = _bigEndian, XmpEntry = null };
 
             if (entry.Type is not (TypeByte or TypeUndefined))
-                throw Unsupported(_name, $"tag 700 的类型 {entry.Type} 不受支持（只接受 BYTE/UNDEFINED）");
-            if (entry.Count == 0) throw Unsupported(_name, "tag 700 的 count 为 0");
+                throw Unsupported(_name, XmpFormatMessage);
+            if (entry.Count == 0) throw Unsupported(_name, XmpFormatMessage);
             if (entry.Count > MaxPacketLength)
-                throw Unsupported(_name, $"tag 700 的 count 异常：{entry.Count}");
+                throw Unsupported(_name, XmpFormatMessage);
 
             var layout = new TiffLayout { BigEndian = _bigEndian, XmpEntry = entry };
 
@@ -179,16 +185,18 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
             var offset = ValueOffset(_bigEndian, entry);
             var end = offset + entry.Count;
             if (offset < HeaderSize || end > _fileLength)
-                throw Unsupported(_name, $"tag 700 的数据偏移越界：{offset}+{entry.Count}");
+                throw Unsupported(_name, XmpFormatMessage);
 
             foreach (var range in _ranges)
             {
                 if (range.Start < end && range.End > offset)
                 {
+                    Console.Error.WriteLine(
+                        $"tag 700 的 XMP 数据范围 {offset}+{entry.Count} 与{range.Kind} " +
+                        $"{range.Start}+{range.End - range.Start} 共用字节");
                     throw Unsupported(
                         _name,
-                        $"tag 700 的 XMP 数据范围 {offset}+{entry.Count} 与{range.Kind} " +
-                        $"{range.Start}+{range.End - range.Start} 共用字节，拒绝在共享范围写入");
+                        $"XMP 与{range.Kind}共用数据区域，为防损坏拒绝写入");
                 }
             }
 
@@ -205,15 +213,15 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
             var countBytes = await _read(offset, 2, cancellationToken).ConfigureAwait(false);
             var entryCount = ReadUInt16(countBytes, _bigEndian);
             if (entryCount > MaxDirectoryEntries)
-                throw Unsupported(_name, $"目录条目数异常：{entryCount}");
+                throw Unsupported(_name, DirectoryStructureMessage);
             _totalEntries += entryCount;
             if (_totalEntries > MaxTotalEntries)
-                throw Unsupported(_name, $"目录条目总数超过解析上限 {MaxTotalEntries}");
+                throw Unsupported(_name, DirectoryStructureMessage);
 
             var tableOffset = offset + 2L;
             var tableLength = entryCount * (long)EntrySize + 4;
             if (tableOffset + tableLength > _fileLength)
-                throw Unsupported(_name, "IFD 条目表越过文件末尾");
+                throw Unsupported(_name, DirectoryStructureMessage);
             var table = await _read(tableOffset, (int)tableLength, cancellationToken).ConfigureAwait(false);
             _ranges.Add(new ProtectedRange(offset, tableOffset + tableLength, "目录表"));
 
@@ -231,9 +239,17 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                 if (entry.Tag == XmpTag)
                 {
                     if (!root)
-                        throw Unsupported(
-                            _name, $"非 IFD0 目录 {offset} 中出现 XMP tag 700，无法确定 canonical 包");
-                    if (_xmp is not null) throw Unsupported(_name, "IFD0 含重复的 XMP tag 700");
+                    {
+                        Console.Error.WriteLine($"非 IFD0 目录 {offset} 中出现 XMP tag 700");
+                        throw Unsupported(_name, DirectoryStructureMessage);
+                    }
+
+                    if (_xmp is not null)
+                    {
+                        Console.Error.WriteLine("IFD0 含重复的 XMP tag 700");
+                        throw Unsupported(_name, DirectoryStructureMessage);
+                    }
+
                     _xmp = entry;
                     continue;
                 }
@@ -305,7 +321,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         private void AddDataRange(TiffEntry entry, long totalSize)
         {
             var start = ReadUInt32(entry.Raw.AsSpan(8, 4), _bigEndian);
-            AddSharedRange(start, totalSize, $" tag {entry.Tag} 的外置数据");
+            AddSharedRange(start, totalSize, "其它元数据");
         }
 
         private void AddSharedRange(long start, long length, string kind)
@@ -320,17 +336,17 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
             CancellationToken cancellationToken)
         {
             if (entry.Count > MaxArrayValues)
-                throw Unsupported(_name, $"tag {entry.Tag} 的数组值数量超过解析上限 {MaxArrayValues}");
+                throw Unsupported(_name, DirectoryStructureMessage);
             var values = new List<long>();
             if (entry.Count == 0) return values;
 
             var entrySize = TypeSize(entry.Tag, entry.Type);
             var totalSize = entrySize * (long)entry.Count;
             if (totalSize is <= 0 or > int.MaxValue || totalSize > MaxArrayBytes)
-                throw Unsupported(_name, $"tag {entry.Tag} 的数组长度异常：{totalSize}");
+                throw Unsupported(_name, DirectoryStructureMessage);
             var baseOffset = ValueOffset(_bigEndian, entry);
             if (baseOffset < HeaderSize || totalSize > _fileLength - baseOffset)
-                throw Unsupported(_name, $"tag {entry.Tag} 的数组数据越界：{baseOffset}+{totalSize}");
+                throw Unsupported(_name, DirectoryStructureMessage);
 
             var bytes = await _read(baseOffset, (int)totalSize, cancellationToken).ConfigureAwait(false);
             for (var index = 0; index < entry.Count; index++)
@@ -349,7 +365,10 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         private void ValidateDirectoryOffset(long offset, string what)
         {
             if (offset < HeaderSize || (offset & 1) != 0 || offset + 2 > _fileLength)
-                throw Unsupported(_name, $"{what}偏移无效：{offset}");
+            {
+                Console.Error.WriteLine($"{what}偏移无效：{offset}");
+                throw Unsupported(_name, DirectoryStructureMessage);
+            }
         }
     }
 
@@ -365,7 +384,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         4 or 9 or 11 or 13 => 4,
         5 or 10 or 12 => 8,
         16 or 17 or 18 => 8,
-        _ => throw new StorageException(StorageError.Unsupported, $"tag {tag} 的字段类型 {type} 不受支持"),
+        _ => throw new StorageException(StorageError.Unsupported, DirectoryStructureMessage),
     };
 
     private static RangeReader ForSession(IStorageRandomAccessSession session) =>

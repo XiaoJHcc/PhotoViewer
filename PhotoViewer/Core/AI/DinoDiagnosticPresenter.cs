@@ -274,7 +274,8 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         }
         catch (Exception ex)
         {
-            Post(() => ClearAll($"失败: {ex.Message}"), ct);
+            Console.Error.WriteLine($"[DinoDiagnosticPresenter] 诊断计算失败: {ex}");
+            Post(() => ClearAll($"失败：{StatusMessages.ReasonFor(ex)}"), ct);
         }
         finally
         {

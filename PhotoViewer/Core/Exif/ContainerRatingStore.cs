@@ -50,7 +50,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         CancellationToken cancellationToken = default)
     {
         if (rating is < -1 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(rating), rating, "XMP Rating 必须在 -1 到 5 之间");
+            throw new ArgumentOutOfRangeException(nameof(rating), rating, "XMP 评分必须在 -1 到 5 之间");
 
         if (File.Capabilities.RandomAccessWrite == StorageCapability.Unsupported)
             throw StorageException.NotSeekable();
@@ -61,7 +61,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
 
         var packet = await ReadPacketAsync(cancellationToken).ConfigureAwait(false)
             ?? throw Unsupported(
-                $"{File.Name} 没有 canonical XMP。评分写入不新建 XMP，也不退化为 sidecar");
+                $"{File.Name}：缺少 XMP 元数据，暂不支持新建");
 
         // 只有严格语义可解析为 Rated/Rejected 且等于目标值才允许 NoChange。
         // 损坏、裸实体、重复 Rating 等不可读来源一律失败，不能当成功。
@@ -69,7 +69,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
 
         // 同一文件多份 XMP 冲突无法靠改一份收敛；语义无效的单一 Rating 允许被纠正。
         if (before.State == XmpRatingState.Conflict)
-            throw Unsupported($"{File.Name} 的内嵌 XMP 标注了多个互相冲突的 Rating：{Describe(before)}");
+            throw Unsupported($"{File.Name}：XMP 中存在多个互相冲突的评分");
 
         // 写权限与随机寻址是真写之前必须证明的能力：同值 NoChange 也要通过，
         // 否则只读来源会以“无需写入”冒充成功，而整组永远无法收敛。
@@ -99,7 +99,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         if (located)
         {
             if (!XmpRatingSpanLocator.TryCreateEdit(packet.Data, rating, out var valueEdit, out _, out var editReason))
-                throw Unsupported($"{File.Name}：{editReason ?? "无法在包内等长改写 Rating"}");
+                throw Unsupported($"{File.Name}：{editReason ?? "XMP 空间或格式受限，无法原位修改评分"}");
             edit = valueEdit;
         }
         else if (XmpRatingSpanLocator.TryCreateInsertion(packet.Data, rating, out var insertedEdit, out _, out var insertReason))
@@ -109,7 +109,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         }
         else
         {
-            throw Unsupported($"{File.Name}：{insertReason ?? locateReason ?? "无法在包内写入 Rating"}");
+            throw Unsupported($"{File.Name}：{insertReason ?? locateReason ?? "XMP 空间或格式受限，无法插入评分"}");
         }
 
         if (edit is not null)
@@ -118,7 +118,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
                 edit.Offset < 0 ||
                 edit.Offset + edit.Length > packet.Data.Length)
             {
-                throw Unsupported($"{File.Name} 的 Rating 改写区间无效");
+                throw Unsupported($"{File.Name}：XMP 评分写入位置校验失败，未修改文件");
             }
         }
 
@@ -166,7 +166,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
             {
                 throw new StorageException(
                     StorageError.ChangedExternally,
-                    $"{File.Name} 的 XMP Rating 在预检后已被外部修改为 {Describe(confirmed)}");
+                    $"{File.Name} 的 XMP 评分在操作期间被其他程序修改，请重试");
             }
 
             return new XmpRatingWriteReceipt
@@ -280,7 +280,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
                     editOffset,
                     originalEdit,
                     replacement,
-                    new StorageException(StorageError.IoError, $"{File.Name} 的 XMP Rating 写入后校验失败"))
+                    new StorageException(StorageError.IoError, $"{File.Name}：XMP 评分写入后验证未通过"))
                 .ConfigureAwait(false);
         }
 
@@ -396,22 +396,22 @@ public sealed class ContainerRatingStore : IXmpRatingStore
     {
         ArgumentNullException.ThrowIfNull(receipt);
         if (receipt.TargetFile.StorageId != File.StorageId)
-            throw new ArgumentException("回执与当前存储目标不一致", nameof(receipt));
+            throw new ArgumentException("恢复记录与当前存储目标不一致", nameof(receipt));
         if (receipt.NoChange)
-            throw new ArgumentException("同值写入没有可补偿的修改", nameof(receipt));
+            throw new ArgumentException("同值写入没有可恢复的修改", nameof(receipt));
 
         var originalPacket = receipt.OriginalPacket
-            ?? throw Unsupported($"{File.Name} 的回执缺少原始 XMP 包，无法补偿");
+            ?? throw Unsupported($"{File.Name}：缺少恢复所需的原始数据，未能自动撤销修改");
         var originalEdit = receipt.EditOriginalBytes
-            ?? throw Unsupported($"{File.Name} 的回执缺少原始区间，无法补偿");
+            ?? throw Unsupported($"{File.Name}：缺少恢复所需的原始数据，未能自动撤销修改");
         var writtenEdit = receipt.EditWrittenBytes
-            ?? throw Unsupported($"{File.Name} 的回执缺少写入区间，无法补偿");
+            ?? throw Unsupported($"{File.Name}：缺少恢复所需的原始数据，未能自动撤销修改");
         if (originalEdit.Length != writtenEdit.Length)
-            throw Unsupported($"{File.Name} 的回执区间长度不一致，无法补偿");
+            throw Unsupported($"{File.Name}：缺少恢复所需的原始数据，未能自动撤销修改");
 
         var properties = await File.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
         if (!properties.Exists)
-            throw new StorageException(StorageError.ObjectGone, $"{File.Name} 已不存在，无法补偿");
+            throw new StorageException(StorageError.ObjectGone, $"{File.Name} 已不存在，无法恢复");
         EnsureRevisionUnchanged(receipt.Revision, properties.Revision, File.Name);
 
         var currentPacket = await ReadPacketAsync(cancellationToken).ConfigureAwait(false)
@@ -452,13 +452,13 @@ public sealed class ContainerRatingStore : IXmpRatingStore
 
         var restored = await ReadPacketAsync(CancellationToken.None).ConfigureAwait(false);
         if (restored is null || !restored.Data.AsSpan().SequenceEqual(originalPacket.Data))
-            throw new StorageException(StorageError.IoError, $"{File.Name} 的 XMP 补偿后校验失败");
+            throw new StorageException(StorageError.IoError, $"{File.Name}：未能恢复修改前的 XMP 内容");
 
         var snapshot = ParseOrInvalid(restored.Data);
         if (!SameSnapshot(receipt.Before, snapshot))
         {
             throw new StorageException(
-                StorageError.IoError, $"{File.Name} 的 XMP 补偿后 Rating 与写入前不一致");
+                StorageError.IoError, $"{File.Name}：未能恢复修改前的 XMP 内容");
         }
     }
 
@@ -511,7 +511,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
             .ConfigureAwait(false))
         {
             if (session.Length <= 0)
-                throw new StorageException(StorageError.IoError, $"{File.Name} 为空，无法验证写入区间");
+                throw new StorageException(StorageError.IoError, $"{File.Name}：文件为空，无法写入");
             if (packetOffset < 0 || packetOffset >= session.Length)
                 throw StorageException.ChangedExternally(File.Name);
 
@@ -520,7 +520,7 @@ public sealed class ContainerRatingStore : IXmpRatingStore
                 .ReadAsync(packetOffset, probe, cancellationToken)
                 .ConfigureAwait(false);
             if (read != 1)
-                throw new StorageException(StorageError.IoError, $"{File.Name} 无法按偏移定位写入区间");
+                throw new StorageException(StorageError.IoError, $"{File.Name}：文件不支持定位写入");
 
             sessionRevision = session.Revision;
         }
@@ -551,12 +551,16 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         }
         catch (Exception exception) when (exception is XmpException or XmlException)
         {
-            throw Unsupported($"{File.Name} 的 XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}");
+            Console.Error.WriteLine($"{File.Name} 的 XMP 解析失败：{exception}");
+            throw Unsupported($"{File.Name}：XMP 元数据格式损坏或无法解析");
         }
     }
 
-    private XmpRatingSnapshot Invalid(Exception exception) =>
-        new(XmpRatingState.Invalid, null, Source, $"XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}");
+    private XmpRatingSnapshot Invalid(Exception exception)
+    {
+        Console.Error.WriteLine($"XMP 解析失败：{exception}");
+        return new(XmpRatingState.Invalid, null, Source, "XMP 元数据格式损坏或无法解析");
+    }
 
     private static bool IsSameRating(XmpRatingSnapshot snapshot, int rating) =>
         rating == -1
@@ -595,14 +599,6 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         if (StorageRevisionTolerance.IsChanged(expected, current, File.Profile.RevisionTimeTolerance))
             throw StorageException.ChangedExternally(name);
     }
-
-    private static string Describe(XmpRatingSnapshot snapshot) => snapshot.State switch
-    {
-        XmpRatingState.Invalid => snapshot.Error ?? "无效评分",
-        XmpRatingState.Unreadable => snapshot.Error ?? "来源无法读取",
-        XmpRatingState.Conflict => snapshot.Error ?? "多个 XMP 评分冲突",
-        _ => snapshot.State.ToString(),
-    };
 
     private StorageException Unsupported(string message) =>
         new(StorageError.Unsupported, message);

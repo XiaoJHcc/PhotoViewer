@@ -83,7 +83,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedUnidentifiable, standard, before,
-                    "缺少拍摄时间与 L1 强唯一键，无法写入星级库");
+                    "缺少拍摄时间等关键识别信息，无法匹配到星级库");
             }
 
             if (!row.ScopeStems.ContainsKey(column.ScopeId))
@@ -169,7 +169,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedNoXmpPacket, standard, before,
-                    "目标文件没有 canonical XMP 包");
+                    "目标文件缺少 XMP 元数据区域");
             }
 
             if (sidecarCell is not { Exists: true })
@@ -192,7 +192,7 @@ public static class RatingSyncPlanner
                     sidecarCell?.Snapshot,
                     RatingSyncCellActionKind.CreateSidecarFallback,
                     $"+XMP → {FormatRating(standard)}",
-                    detail: "新建最小 canonical .xmp");
+                    detail: "新建同名 .xmp 信息文件");
             }
 
             if ((sidecarCell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
@@ -302,7 +302,7 @@ public static class RatingSyncPlanner
                 before,
                 RatingSyncCellActionKind.CreateSidecar,
                 $"+XMP → {FormatRating(standard)}",
-                detail: "新建最小 canonical .xmp");
+                detail: "新建同名 .xmp 信息文件");
         }
 
         return Skip(

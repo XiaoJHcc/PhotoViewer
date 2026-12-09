@@ -372,7 +372,7 @@ final class WindowCloseDelegate: NSObject, NSWindowDelegate {
         PV.bridge?.commitPresets()
         if PV.bridge?.presetError == true {
             let alert = NSAlert()
-            alert.messageText = "请输入大于 0 且不超过 1600 的百分比"
+            alert.messageText = "请输入大于 0 且不超过 1600% 的数字"
             alert.runModal()
             PV.bridge?.presetError = false
         }
@@ -549,7 +549,7 @@ struct SettingsRootView: View {
         }
         .preferredColorScheme(.dark)
         .frame(minWidth: 760, minHeight: 540)
-        .alert("请输入大于 0 且不超过 1600 的百分比", isPresented: $vm.presetError) {
+        .alert("请输入大于 0 且不超过 1600% 的数字", isPresented: $vm.presetError) {
             Button("好", role: .cancel) {}
         }
     }
@@ -1227,7 +1227,7 @@ struct AiSettingsPage: View {
             Button("清除", role: .destructive) { vm.send(["type": "clearDatabase"]) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("已提取的 DINO/CV 特征将被清除，此操作不可撤销。")
+            Text("已提取的 DINO / CV 特征与缓存将被清除，此操作不可撤销。")
         }
     }
 }

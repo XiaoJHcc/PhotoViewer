@@ -120,7 +120,7 @@ internal sealed partial class WindowsSettingsPages
         var dialog = new ContentDialog
         {
             Title = "清除特征数据库",
-            Content = "已提取的 DINO / CV 特征与派生缓存会被删除，无法撤销。",
+            Content = "已提取的 DINO / CV 特征与缓存将被清除，此操作不可撤销。",
             PrimaryButtonText = "清除",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,

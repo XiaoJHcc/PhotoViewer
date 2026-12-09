@@ -105,7 +105,7 @@ public sealed class LocalFileRef : IFileRef
     {
         ArgumentNullException.ThrowIfNull(writeAsync);
         var directory = System.IO.Path.GetDirectoryName(_localPath)
-            ?? throw new StorageException(StorageError.ObjectGone, $"{Name} 没有可写的父目录");
+            ?? throw new StorageException(StorageError.ObjectGone, $"{Name} 所在目录不存在或不可写");
         var suffix = Guid.NewGuid().ToString("N");
         var tempPath = System.IO.Path.Combine(directory, $".{Name}.{suffix}.tmp");
         var backupPath = System.IO.Path.Combine(directory, $".{Name}.{suffix}.bak");

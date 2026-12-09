@@ -150,7 +150,8 @@ public partial class SettingsViewModel
             }
             catch (Exception ex)
             {
-                SetPersistenceStatus($"保存设置失败：{ex.Message}");
+                Console.Error.WriteLine($"[Settings] 保存设置失败: {ex}");
+                SetPersistenceStatus($"保存设置失败：{StatusMessages.ReasonFor(ex)}");
             }
 
             RefreshPersistenceStatus();

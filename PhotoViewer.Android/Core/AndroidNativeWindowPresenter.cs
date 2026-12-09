@@ -34,7 +34,7 @@ public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
     {
         if (_settings.TryPresent(settings)) return;
         Console.Error.WriteLine("[Native] 原生设置页未能展示");
-        Toast.MakeText(_activity, "设置页打开失败", ToastLength.Short)?.Show();
+        Toast.MakeText(_activity, "无法打开设置", ToastLength.Short)?.Show();
     }
 
     /// <summary>展示工具页（A5 之前的占位）。</summary>

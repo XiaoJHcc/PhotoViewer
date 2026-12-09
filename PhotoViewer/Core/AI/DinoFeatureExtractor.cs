@@ -9,6 +9,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.AI;
 
@@ -295,9 +296,10 @@ public static class DinoFeatureExtractor
         }
         if (!hasCls || !hasPatch)
         {
-            throw new InvalidOperationException(
-                $"DINOv3 ONNX 模型缺少必要输出端口：cls={hasCls}, patch={hasPatch}。" +
-                $"请用最新 Training/onnx/export_dinov3_onnx.py 重新导出（CLS + patch 双输出）。");
+            Console.Error.WriteLine(
+                $"[DinoFeatureExtractor] DINOv3 ONNX 模型缺少必要输出端口：cls={hasCls}, patch={hasPatch}。" +
+                "请用最新 Training/onnx/export_dinov3_onnx.py 重新导出（CLS + patch 双输出）。");
+            throw new UserFacingException("AI 模型文件不完整或版本不兼容");
         }
     }
 
@@ -451,7 +453,13 @@ public static class DinoFeatureExtractor
         try
         {
             var scaled = SkiaImageCodec.ScaleToExact(srgb ?? source, size, size);
-            if (scaled == null) throw new InvalidOperationException("模型输入缩放失败");
+            if (scaled == null)
+            {
+                Console.Error.WriteLine(
+                    $"[DinoFeatureExtractor] 模型输入缩放失败：{size}×{size}，SkiaImageCodec.ScaleToExact 返回 null");
+                throw new UserFacingException("图像预处理失败，无法用于 AI 分析");
+            }
+
             return scaled;
         }
         finally

@@ -38,6 +38,11 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     private const int MaxIlocItems = 65536;
 
     private const string RdfXmlContentType = "application/rdf+xml";
+    private const string MultipleMetadataMessage = "HEIF 包含多份元数据区，无法确定 XMP 写入目标";
+    private const string StructureDamagedMessage = "HEIF 容器结构不完整或已损坏，无法安全写入 XMP";
+    private const string UnsupportedStructureMessage = "该 HEIF 文件的 XMP 存储结构暂不支持原位修改";
+    private const string XmpTooLargeMessage = "HEIF 中的 XMP 数据过大，暂不支持修改";
+    private const string SharedStorageMessage = "XMP 与图像数据共用存储区域，为防损坏拒绝写入";
 
     /// <inheritdoc/>
     public async Task<XmpContainerPacket?> ReadCanonicalPacketAsync(
@@ -67,18 +72,18 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         {
             if (box.Type != BoxMeta) continue;
             if (metaBox is not null)
-                throw Unsupported("文件包含多个 meta 盒，无法确定 canonical XMP");
+                throw Unsupported(MultipleMetadataMessage);
             metaBox = box;
         }
 
         if (metaBox is not { } meta) return null;
 
         if (meta.PayloadLength < 4)
-            throw Unsupported("meta 盒长度不足");
+            throw Unsupported(StructureDamagedMessage);
         if (meta.PayloadLength > MaxMetaBytes)
-            throw Unsupported("meta 盒超过解析上限");
+            throw Unsupported(StructureDamagedMessage);
         if (meta.PayloadLength > int.MaxValue)
-            throw Unsupported("meta 盒过大");
+            throw Unsupported(StructureDamagedMessage);
 
         var metaPayload = await XmpContainerIO.ReadExactlyAsync(
             session,
@@ -86,8 +91,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             (int)meta.PayloadLength,
             cancellationToken).ConfigureAwait(false);
         if (metaPayload[0] != 0)
-            throw Unsupported(
-                "meta 版本 " + metaPayload[0].ToString(System.Globalization.CultureInfo.InvariantCulture));
+            throw Unsupported(StructureDamagedMessage);
 
         var children = ReadSpanBoxes(metaPayload, 4, metaPayload.Length);
         SpanBox? pitm = null;
@@ -99,30 +103,30 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             switch (child.Type)
             {
                 case BoxPitm:
-                    if (pitm is not null) throw Unsupported("meta 包含重复的 pitm 盒");
+                    if (pitm is not null) throw Unsupported(StructureDamagedMessage);
                     pitm = child;
                     break;
                 case BoxIinf:
-                    if (iinf is not null) throw Unsupported("meta 包含重复的 iinf 盒");
+                    if (iinf is not null) throw Unsupported(StructureDamagedMessage);
                     iinf = child;
                     break;
                 case BoxIloc:
-                    if (iloc is not null) throw Unsupported("meta 包含重复的 iloc 盒");
+                    if (iloc is not null) throw Unsupported(StructureDamagedMessage);
                     iloc = child;
                     break;
                 case BoxIdat:
-                    if (idat is not null) throw Unsupported("meta 包含重复的 idat 盒");
+                    if (idat is not null) throw Unsupported(StructureDamagedMessage);
                     idat = child;
                     break;
             }
         }
 
         if (pitm is null)
-            throw Unsupported("meta 缺少 pitm 主图声明");
+            throw Unsupported(StructureDamagedMessage);
         if (iinf is null)
-            throw Unsupported("meta 缺少 iinf 项信息");
+            throw Unsupported(StructureDamagedMessage);
         if (iloc is null)
-            throw Unsupported("meta 缺少 iloc 项位置");
+            throw Unsupported(StructureDamagedMessage);
 
         var primaryItemId = ParsePitm(metaPayload, pitm.Value);
         var items = ParseIinf(metaPayload, iinf.Value);
@@ -131,25 +135,25 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         var item = SelectXmpItem(items);
         if (item is null) return null;
         if (item.ItemId == primaryItemId)
-            throw Unsupported("XMP mime 项不能是 pitm 主图项");
+            throw Unsupported(UnsupportedStructureMessage);
 
         if (!locations.TryGetValue(item.ItemId, out var location))
-            throw Unsupported("XMP mime 项缺少 iloc 位置");
+            throw Unsupported(StructureDamagedMessage);
         if (location.ConstructionMethod != 0)
-            throw Unsupported("XMP 项使用 idat 或项间引用 construction method");
+            throw Unsupported(UnsupportedStructureMessage);
         if (location.Extents.Count != 1)
-            throw Unsupported("XMP 项包含多个 extent");
+            throw Unsupported(UnsupportedStructureMessage);
         var extent = location.Extents[0];
         if (extent.Length <= 0)
-            throw Unsupported("XMP 项 extent 长度未声明或为零");
+            throw Unsupported(StructureDamagedMessage);
         if (extent.Length > MaxXmpPacketBytes)
-            throw Unsupported("XMP 包超过解析上限");
+            throw Unsupported(XmpTooLargeMessage);
 
         var offset = AddOffset(location.BaseOffset, extent.Offset, "XMP 项 base offset 与 extent 偏移");
         if (offset > fileLength || extent.Length > fileLength - offset)
-            throw Unsupported("XMP 项数据范围超出文件");
+            throw Unsupported(StructureDamagedMessage);
         if (!IsInsideMdat(topLevel, offset, extent.Length))
-            throw Unsupported("XMP 项数据范围不在 mdat 内");
+            throw Unsupported(UnsupportedStructureMessage);
 
         var xmpEnd = AddLength(offset, extent.Length, "XMP 项范围");
         foreach (var other in locations.Values)
@@ -158,8 +162,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             if (other.ConstructionMethod == 2)
             {
                 // 项间引用（method 2）的数据由被引用项提供，无法逐 extent 证明与 XMP 不共享字节。
-                throw Unsupported(
-                    $"item {other.ItemId} 使用项间引用 construction method，无法证明与 XMP 范围独占");
+                throw Unsupported(UnsupportedStructureMessage);
             }
 
             foreach (var otherExtent in other.Extents)
@@ -168,9 +171,10 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
                     other, otherExtent, idat, meta.PayloadOffset, fileLength);
                 if (otherStart < xmpEnd && otherEnd > offset)
                 {
-                    throw Unsupported(
+                    Console.Error.WriteLine(
                         $"XMP 项范围 {offset}+{extent.Length} 与 item {other.ItemId} 的 " +
                         $"extent {otherStart}+{otherEnd - otherStart} 重叠或共享字节");
+                    throw Unsupported(SharedStorageMessage);
                 }
             }
         }
@@ -210,42 +214,48 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
                 break;
             case 1:
                 if (idat is not { } idatBox)
-                    throw Unsupported($"item {item.ItemId} 使用 idat 但 meta 中没有 idat 盒");
+                    throw Unsupported(StructureDamagedMessage);
                 var idatStart = AddOffset(metaAbsoluteOffset, idatBox.PayloadOffset, "idat 绝对偏移");
                 limit = AddLength(idatStart, idatBox.PayloadLength, "idat 绝对范围");
                 if (limit > fileLength)
-                    throw Unsupported("idat 盒范围超出文件");
+                    throw Unsupported(StructureDamagedMessage);
                 var relativeStart = AddOffset(
                     item.BaseOffset, extent.Offset, $"item {item.ItemId} 的 idat extent 偏移");
                 if (relativeStart > idatBox.PayloadLength)
-                    throw Unsupported($"item {item.ItemId} 的 idat extent 越界");
+                    throw Unsupported(StructureDamagedMessage);
                 start = AddOffset(idatStart, relativeStart, "idat extent 绝对偏移");
                 break;
             default:
-                throw Unsupported($"item {item.ItemId} 的 construction method {item.ConstructionMethod} 不受支持");
+                throw Unsupported(UnsupportedStructureMessage);
         }
 
         if (start < 0 || start > limit)
-            throw Unsupported($"item {item.ItemId} 的 extent 范围超出所在容器");
+            throw Unsupported(StructureDamagedMessage);
         if (extent.Length == 0) return (start, limit);
 
         var end = AddLength(start, extent.Length, $"item {item.ItemId} 的 extent 范围");
         if (end > limit)
-            throw Unsupported($"item {item.ItemId} 的 extent 范围超出所在容器");
+            throw Unsupported(StructureDamagedMessage);
         return (start, end);
     }
 
     private static long AddOffset(long left, long right, string what)
     {
         if (left < 0 || right < 0 || left > long.MaxValue - right)
-            throw Unsupported(what + " 相加溢出或为负");
+        {
+            Console.Error.WriteLine(what + " 相加溢出或为负");
+            throw Unsupported(StructureDamagedMessage);
+        }
         return left + right;
     }
 
     private static long AddLength(long start, long length, string what)
     {
         if (start < 0 || length < 0 || start > long.MaxValue - length)
-            throw Unsupported(what + " 相加溢出或为负");
+        {
+            Console.Error.WriteLine(what + " 相加溢出或为负");
+            throw Unsupported(StructureDamagedMessage);
+        }
         return start + length;
     }
 
@@ -272,7 +282,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         while (offset < length)
         {
             if (length - offset < 8)
-                throw Unsupported("文件末尾存在不完整的顶层盒");
+                throw Unsupported(StructureDamagedMessage);
             var headerLength = (int)Math.Min(16, length - offset);
             var header = await XmpContainerIO.ReadExactlyAsync(
                 session,
@@ -287,7 +297,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             if (size == 1)
             {
                 if (header.Length < 16)
-                    throw Unsupported("顶层盒 largesize 被截断");
+                    throw Unsupported(StructureDamagedMessage);
                 size = BinaryPrimitives.ReadUInt64BigEndian(header.AsSpan(8, 8));
                 boxHeaderLength = 16;
             }
@@ -300,17 +310,17 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             if (size < (ulong)boxHeaderLength ||
                 size > (ulong)(length - offset))
             {
-                throw Unsupported("顶层盒尺寸越界");
+                throw Unsupported(StructureDamagedMessage);
             }
 
             boxes.Add(new BoxInfo(type, offset, (long)size, boxHeaderLength, sizeToEnd));
             if (boxes.Count > MaxTopLevelBoxes)
-                throw Unsupported("顶层盒数量超过解析上限");
+                throw Unsupported(StructureDamagedMessage);
             offset += (long)size;
         }
 
         if (offset != length)
-            throw Unsupported("顶层盒未覆盖文件末尾");
+            throw Unsupported(StructureDamagedMessage);
         return boxes;
     }
 
@@ -321,7 +331,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         while (offset < end)
         {
             if (end - offset < 8)
-                throw Unsupported("盒末尾存在不完整子盒");
+                throw Unsupported(StructureDamagedMessage);
 
             ulong size = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(offset, 4));
             var type = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(offset + 4, 4));
@@ -329,7 +339,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             if (size == 1)
             {
                 if (end - offset < 16)
-                    throw Unsupported("子盒 largesize 被截断");
+                    throw Unsupported(StructureDamagedMessage);
                 size = BinaryPrimitives.ReadUInt64BigEndian(data.Slice(offset + 8, 8));
                 headerLength = 16;
             }
@@ -339,11 +349,11 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             }
 
             if (size < (ulong)headerLength || size > (ulong)(end - offset))
-                throw Unsupported("子盒尺寸越界");
+                throw Unsupported(StructureDamagedMessage);
 
             boxes.Add(new SpanBox(type, offset, (int)size, headerLength));
             if (boxes.Count > MaxTopLevelBoxes)
-                throw Unsupported("子盒数量超过解析上限");
+                throw Unsupported(StructureDamagedMessage);
             offset += (int)size;
         }
 
@@ -353,30 +363,30 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     private static int ParsePitm(ReadOnlySpan<byte> meta, SpanBox box)
     {
         if (box.PayloadLength < 6)
-            throw Unsupported("pitm 长度不足");
+            throw Unsupported(StructureDamagedMessage);
         var version = meta[box.PayloadOffset];
         var position = box.PayloadOffset + 4;
         if (version != 0 && box.PayloadLength < 8)
-            throw Unsupported("pitm 项编号被截断");
+            throw Unsupported(StructureDamagedMessage);
         var value = version == 0
             ? BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(position, 2))
             : BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(position, 4));
         if (value > int.MaxValue)
-            throw Unsupported("pitm 项编号越界");
+            throw Unsupported(StructureDamagedMessage);
         return (int)value;
     }
 
     private static List<ItemInfo> ParseIinf(ReadOnlySpan<byte> meta, SpanBox box)
     {
         if (box.PayloadLength < 6)
-            throw Unsupported("iinf 长度不足");
+            throw Unsupported(StructureDamagedMessage);
         var version = meta[box.PayloadOffset];
         if (version > 1)
-            throw Unsupported("iinf 版本 " + version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            throw Unsupported(StructureDamagedMessage);
 
         var countSize = version == 0 ? 2 : 4;
         if (box.PayloadLength < 4 + countSize)
-            throw Unsupported("iinf 项数被截断");
+            throw Unsupported(StructureDamagedMessage);
         var entryCount = version == 0
             ? BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(box.PayloadOffset + 4, 2))
             : BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(box.PayloadOffset + 4, 4));
@@ -384,7 +394,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         var start = box.PayloadOffset + 4 + countSize;
         var entries = ReadSpanBoxes(meta, start, box.End);
         if (entries.Count != entryCount)
-            throw Unsupported("iinf 声明项数与实际条目不符");
+            throw Unsupported(StructureDamagedMessage);
 
         var items = new List<ItemInfo>(4);
         var seenIds = new HashSet<int>();
@@ -395,16 +405,16 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             var position = entry.PayloadOffset;
             var end = entry.End;
             if (entry.PayloadLength < 8)
-                throw Unsupported("infe 长度不足");
+                throw Unsupported(StructureDamagedMessage);
             var infeVersion = meta[position];
             if (infeVersion > 3)
-                throw Unsupported("infe 版本 " + infeVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                throw Unsupported(StructureDamagedMessage);
             position += 4;
 
             var itemIdSize = infeVersion >= 3 ? 4 : 2;
             var itemId = ReadBigEndian(meta, ref position, itemIdSize, end);
             if (itemId > int.MaxValue)
-                throw Unsupported("infe 项编号越界");
+                throw Unsupported(StructureDamagedMessage);
             ReadBigEndian(meta, ref position, 2, end);
 
             var itemType = infeVersion >= 2
@@ -430,7 +440,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             }
 
             if (!seenIds.Add((int)itemId))
-                throw Unsupported("iinf 项编号重复");
+                throw Unsupported(StructureDamagedMessage);
 
             items.Add(new ItemInfo
             {
@@ -463,10 +473,11 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
 
         if (candidates.Count > 1)
         {
-            throw Unsupported(
+            Console.Error.WriteLine(
                 "存在 " + candidates.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 " 个 XML/RDF mime 项（" + string.Join(",", candidates.Select(item => item.ItemId)) +
-                "），无法确定 canonical XMP");
+                "）");
+            throw Unsupported(MultipleMetadataMessage);
         }
 
         return candidates.Count == 0 ? null : candidates[0];
@@ -490,10 +501,10 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         long fileLength)
     {
         if (box.PayloadLength < 8)
-            throw Unsupported("iloc 长度不足");
+            throw Unsupported(StructureDamagedMessage);
         var version = meta[box.PayloadOffset];
         if (version > 2)
-            throw Unsupported("iloc 版本 " + version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            throw Unsupported(StructureDamagedMessage);
 
         var sizes = BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(box.PayloadOffset + 4, 2));
         var offsetSize = (sizes >> 12) & 0xF;
@@ -501,13 +512,13 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         var baseOffsetSize = (sizes >> 4) & 0xF;
         var indexSize = version is 1 or 2 ? sizes & 0xF : 0;
         if (offsetSize > 8 || lengthSize > 8 || baseOffsetSize > 8 || indexSize > 8)
-            throw Unsupported("iloc 字段宽度超过 8 字节");
+            throw Unsupported(StructureDamagedMessage);
 
         var position = box.PayloadOffset + 6;
         var end = box.End;
         var itemCountValue = ReadBigEndian(meta, ref position, version < 2 ? 2 : 4, end);
         if (itemCountValue > MaxIlocItems)
-            throw Unsupported("iloc 项数超过解析上限");
+            throw Unsupported(StructureDamagedMessage);
         var itemCount = (int)itemCountValue;
 
         var items = new Dictionary<int, IlocItem>(itemCount);
@@ -518,29 +529,29 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         {
             var itemId = ReadBigEndian(meta, ref position, itemIdSize, end);
             if (itemId > int.MaxValue)
-                throw Unsupported("iloc 项编号越界");
+                throw Unsupported(StructureDamagedMessage);
 
             var constructionMethod = 0;
             if (version is 1 or 2)
                 constructionMethod = (int)(ReadBigEndian(meta, ref position, 2, end) & 0xF);
             var dataReferenceIndex = ReadBigEndian(meta, ref position, 2, end);
             if (dataReferenceIndex != 0)
-                throw Unsupported("iloc 使用外部数据引用");
+                throw Unsupported(UnsupportedStructureMessage);
 
             var baseOffsetValue = ReadBigEndian(meta, ref position, baseOffsetSize, end);
             if (baseOffsetValue > long.MaxValue)
-                throw Unsupported("iloc base offset 越界");
+                throw Unsupported(StructureDamagedMessage);
             var baseOffset = (long)baseOffsetValue;
 
             var extentCount = (int)ReadBigEndian(meta, ref position, 2, end);
             if (extentCount > MaxExtentCount)
-                throw Unsupported("iloc extent 数量超过解析上限");
+                throw Unsupported(StructureDamagedMessage);
             totalExtents += extentCount;
             if (totalExtents > MaxTotalExtents)
-                throw Unsupported("iloc extent 总数超过解析上限");
+                throw Unsupported(StructureDamagedMessage);
 
             if (baseOffset > fileLength)
-                throw Unsupported("iloc 项数据范围超出文件");
+                throw Unsupported(StructureDamagedMessage);
 
             var extents = new List<IlocExtent>(extentCount);
             for (var j = 0; j < extentCount; j++)
@@ -551,9 +562,9 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
                 var extentOffset = ReadBigEndian(meta, ref position, offsetSize, end);
                 var extentLength = ReadBigEndian(meta, ref position, lengthSize, end);
                 if (extentOffset > long.MaxValue || extentLength > long.MaxValue)
-                    throw Unsupported("iloc extent 字段越界");
+                    throw Unsupported(StructureDamagedMessage);
                 if ((long)extentOffset > fileLength - baseOffset)
-                    throw Unsupported("iloc extent 偏移超出文件");
+                    throw Unsupported(StructureDamagedMessage);
                 extents.Add(new IlocExtent((long)extentOffset, (long)extentLength));
             }
 
@@ -566,7 +577,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
             };
 
             if (!items.TryAdd(item.ItemId, item))
-                throw Unsupported("iloc 项编号重复");
+                throw Unsupported(StructureDamagedMessage);
         }
 
         return items;
@@ -579,7 +590,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         int end)
     {
         if (size < 0 || size > 8 || position < 0 || end - position < size)
-            throw Unsupported("盒字段被截断");
+            throw Unsupported(StructureDamagedMessage);
         ulong value = 0;
         for (var i = 0; i < size; i++)
             value = (value << 8) | data[position + i];
@@ -596,7 +607,10 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         var start = position;
         while (position < end && data[position] != 0) position++;
         if (position >= end)
-            throw Unsupported(what + "缺少终止符");
+        {
+            Console.Error.WriteLine(what + "缺少终止符");
+            throw Unsupported(StructureDamagedMessage);
+        }
         var value = Encoding.UTF8.GetString(data.Slice(start, position - start));
         position++;
         return value;
@@ -629,7 +643,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     }
 
     private static StorageException Unsupported(string reason) =>
-        new(StorageError.Unsupported, "HEIF 容器不支持：" + reason);
+        new(StorageError.Unsupported, reason);
 
     private sealed class HeifDocument
     {

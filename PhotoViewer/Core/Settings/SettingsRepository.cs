@@ -141,7 +141,7 @@ public sealed class SettingsRepository
                         case SettingsDocumentReadStatus.UnsupportedVersion:
                             outcome = SettingsLoadOutcome.UnsupportedVersion;
                             writable = false;
-                            LastLoadError = $"设置文件版本 {read.Version} 高于当前支持版本，已忽略";
+                            LastLoadError = $"设置文件版本（{read.Version}）高于当前支持版本，已使用默认设置（当前无法保存更改）";
                             break;
 
                         case SettingsDocumentReadStatus.UnsupportedLegacy:
@@ -150,11 +150,11 @@ public sealed class SettingsRepository
                             writable = backupPath is not null;
                             if (writable)
                             {
-                                LastLoadError = $"旧版设置已备份为 {backupPath}，已恢复默认设置";
+                                LastLoadError = $"旧版设置已备份为 {backupPath}，并已恢复默认设置";
                             }
                             else
                             {
-                                LastLoadError = "旧版设置文件未能备份，已进入不可写状态";
+                                LastLoadError = "旧版设置文件无法备份，当前无法保存更改";
                             }
                             break;
 
@@ -164,12 +164,12 @@ public sealed class SettingsRepository
                             {
                                 outcome = SettingsLoadOutcome.Unreadable;
                                 writable = false;
-                                LastLoadError = "设置文件已损坏，未能备份，已进入不可写状态";
+                                LastLoadError = "设置文件已损坏且无法备份，当前无法保存更改";
                             }
                             else
                             {
                                 outcome = SettingsLoadOutcome.Recovered;
-                                LastLoadError = $"设置文件已损坏，已备份为 {backupPath} 并恢复默认设置";
+                                LastLoadError = $"设置文件已损坏，已备份为 {backupPath}，并已恢复默认设置";
                             }
                             break;
                     }
@@ -183,7 +183,8 @@ public sealed class SettingsRepository
             {
                 outcome = SettingsLoadOutcome.Unreadable;
                 writable = false;
-                LastLoadError = $"读取设置失败：{ex.Message}";
+                Console.Error.WriteLine($"[SettingsRepository] 读取设置失败: {ex}");
+                LastLoadError = $"读取设置失败：{StatusMessages.ReasonFor(ex)}";
             }
 
             _current = settings;
@@ -219,7 +220,7 @@ public sealed class SettingsRepository
         {
             if (!_writable)
             {
-                LastSaveError = "设置处于不可写状态，未保存";
+                LastSaveError = "设置处于只读保护状态，未保存更改";
                 return false;
             }
 
@@ -242,7 +243,8 @@ public sealed class SettingsRepository
             }
             catch (Exception ex)
             {
-                LastSaveError = ex.Message;
+                Console.Error.WriteLine($"[SettingsRepository] 保存设置失败: {ex}");
+                LastSaveError = StatusMessages.ReasonFor(ex);
             }
         }
         finally
@@ -279,7 +281,8 @@ public sealed class SettingsRepository
         }
         catch (Exception ex)
         {
-            LastLoadError = $"备份设置文件失败：{ex.Message}";
+            Console.Error.WriteLine($"[SettingsRepository] 备份设置文件失败: {ex}");
+            LastLoadError = $"备份设置文件失败：{StatusMessages.ReasonFor(ex)}";
             return null;
         }
     }

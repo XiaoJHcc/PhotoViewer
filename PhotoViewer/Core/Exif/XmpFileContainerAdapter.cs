@@ -20,7 +20,7 @@ public sealed class XmpFileContainerAdapter : IXmpContainerAdapter
         if (properties.Size > MaxPacketBytes)
             throw new StorageException(
                 StorageError.Unsupported,
-                $"{file.Name} 的 XMP 包超过 {MaxPacketBytes / (1024 * 1024)}MB 上限");
+                $"{file.Name} 的 .xmp 文件超过 {MaxPacketBytes / (1024 * 1024)}MB 上限，暂不支持写入");
 
         await using var stream = await file.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
         using var buffer = new MemoryStream((int)properties.Size.Value);

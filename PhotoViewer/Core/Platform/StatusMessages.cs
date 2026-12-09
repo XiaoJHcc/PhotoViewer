@@ -29,7 +29,19 @@ public static class StatusMessages
 
     /// <summary>屏上已有代理时全分辨率升级失败。</summary>
     public static string FullLoadFailed(string fileName, string? reason = null)
-        => Compose("无法解码全分辨率图像", fileName, reason);
+        => Compose("无法载入全分辨率", fileName, reason);
+
+    /// <summary>移动端分享失败。</summary>
+    public static string ShareFailed(string? fileName, string? reason = null)
+        => Compose("无法分享", fileName, reason);
+
+    /// <summary>主图中央解码失败时的详情行（标题已固定为「无法打开该图片」，不再重复动作前缀）。</summary>
+    public static string DecodeFailedDetail(string? fileName, string? reason = null)
+    {
+        string subject = string.IsNullOrWhiteSpace(fileName) ? UnnamedTarget : fileName.Trim();
+        string detail = WithoutRepeatedTarget(subject, reason)?.Trim() ?? string.Empty;
+        return detail.Length > 0 ? $"{subject}（{detail}）" : subject;
+    }
 
     /// <summary>打开文件夹失败。</summary>
     public static string FolderOpenFailed(string folderName, string? reason = null)
@@ -86,15 +98,25 @@ public static class StatusMessages
         };
     }
 
-    private static string? WithoutRepeatedTarget(string fileName, string? reason) =>
-        !string.IsNullOrWhiteSpace(fileName) && reason?.StartsWith(fileName + " ", StringComparison.Ordinal) == true
-            ? reason[(fileName.Length + 1)..]
-            : reason;
+    private static string? WithoutRepeatedTarget(string fileName, string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(reason))
+            return reason;
+
+        if (reason.StartsWith(fileName + " ", StringComparison.Ordinal)
+            || reason.StartsWith(fileName + "：", StringComparison.Ordinal)
+            || reason.StartsWith(fileName + ":", StringComparison.Ordinal))
+        {
+            return reason[(fileName.Length + 1)..].TrimStart();
+        }
+
+        return reason;
+    }
 
     private static string Compose(string action, string? target, string? reason)
     {
         string subject = string.IsNullOrWhiteSpace(target) ? UnnamedTarget : target.Trim();
-        string detail = reason?.Trim() ?? string.Empty;
+        string detail = WithoutRepeatedTarget(subject, reason)?.Trim() ?? string.Empty;
         return detail.Length > 0 ? $"{action}：{subject}（{detail}）" : $"{action}：{subject}";
     }
 }

@@ -55,7 +55,13 @@ public static class XmpRatingSpanLocator
     private const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
     private const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private const string MetaNamespace = "adobe:ns:meta/";
-    private const string NoRatingReason = "XMP 中没有 xap:Rating";
+    private const string NoRatingReason = "XMP 中没有评分数据";
+    private const string MalformedReason = "XMP 元数据格式有误，无法安全修改";
+    private const string VerifyFailedReason = "XMP 写入后校验未通过，未修改文件";
+    private const string EntityReason = "XMP 包含不支持的声明或实体引用，出于安全考虑拒绝修改";
+    private const string NoEditSpaceReason = "XMP 可用空白空间不足，无法原位写入评分";
+    private const string NoInsertSpaceReason = "XMP 缺少可用的空闲空间，无法插入评分";
+    private const string DataAreaReason = "XMP 中缺少可写入评分的数据区，或存在多个数据区";
 
     /// <summary>按结构定位唯一的 <c>xap:Rating</c> 值区间。</summary>
     /// <returns>找到返回 true；结构复杂或不存在返回 false 并给出原因。</returns>
@@ -84,7 +90,7 @@ public static class XmpRatingSpanLocator
         updated = null;
         if (rating is < -1 or > 5)
         {
-            reason = $"Rating 超出 -1..5：{rating}";
+            reason = $"评分超出允许范围：{rating}";
             return false;
         }
 
@@ -94,7 +100,7 @@ public static class XmpRatingSpanLocator
         var markupEnd = span.MarkupEnd;
         if (markupEnd < span.ValueEnd || markupEnd > packet.Length)
         {
-            reason = "Rating 结束标记偏移无效";
+            reason = MalformedReason;
             return false;
         }
 
@@ -112,7 +118,7 @@ public static class XmpRatingSpanLocator
             replacement.AsSpan(replacement.Length - padding).Fill((byte)' ');
             if (!IsLegalPadding(replacement.AsSpan(replacement.Length - padding)))
             {
-                reason = "内部错误：补齐字节不是合法空白";
+                reason = NoEditSpaceReason;
                 return false;
             }
 
@@ -144,7 +150,7 @@ public static class XmpRatingSpanLocator
             }
             else
             {
-                reason = $"Rating 值需要增加 {delta} 字节，但 Rating 附近没有可安全吸收的局部空白";
+                reason = NoEditSpaceReason;
                 return false;
             }
         }
@@ -153,14 +159,14 @@ public static class XmpRatingSpanLocator
         edit.Replacement.CopyTo(candidate.AsSpan(edit.Offset));
         if (candidate.Length != packet.Length)
         {
-            reason = "内部错误：改写后包长度变化";
+            reason = VerifyFailedReason;
             return false;
         }
 
-        if (!Scan(candidate, out var verifySpan, out var verifyReason) ||
+        if (!Scan(candidate, out var verifySpan, out _) ||
             !candidate.AsSpan(verifySpan.ValueOffset, verifySpan.ValueLength).SequenceEqual(valueBytes))
         {
-            reason = "改写后的 Rating 结构回读不符：" + (verifyReason ?? "值不一致");
+            reason = VerifyFailedReason;
             return false;
         }
 
@@ -170,13 +176,14 @@ public static class XmpRatingSpanLocator
             var expectedState = rating == -1 ? XmpRatingState.Rejected : XmpRatingState.Rated;
             if (verify.State != expectedState || verify.Value != rating)
             {
-                reason = $"改写后的 XMP 语义回读为 {verify.State}/{verify.Value?.ToString(CultureInfo.InvariantCulture) ?? "-"}";
+                reason = VerifyFailedReason;
                 return false;
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            reason = "改写后的 XMP 无法解析：" + Platform.StatusMessages.ReasonFor(exception);
+            Console.Error.WriteLine($"改写后的 XMP 解析失败：{exception}");
+            reason = MalformedReason;
             return false;
         }
 
@@ -205,20 +212,20 @@ public static class XmpRatingSpanLocator
         updated = null;
         if (rating is < -1 or > 5)
         {
-            reason = $"Rating 超出 -1..5：{rating}";
+            reason = $"评分超出允许范围：{rating}";
             return false;
         }
 
         var anchors = new ScanAnchors();
         if (Scan(packet, out _, out var scanReason, anchors))
         {
-            reason = "XMP 中已存在 xap:Rating，不能通过插入再写一个";
+            reason = "XMP 中已存在评分，无法重复插入";
             return false;
         }
 
         if (scanReason != NoRatingReason)
         {
-            reason = scanReason ?? "XMP 结构无法安全解析";
+            reason = scanReason ?? MalformedReason;
             return false;
         }
 
@@ -252,12 +259,7 @@ public static class XmpRatingSpanLocator
 
         if (anchors.RdfCount != 1 || anchors.RdfEndTagOffset < 0 || anchors.RdfSelfClosing)
         {
-            reason = anchors.RdfCount switch
-            {
-                0 => "XMP 中没有可插入 Rating 的 rdf:RDF 容器",
-                > 1 => "XMP 中有多个 rdf:RDF，无法唯一确定插入位置",
-                _ => "rdf:RDF 没有可插入内容的结束标签",
-            };
+            reason = DataAreaReason;
             return false;
         }
 
@@ -280,7 +282,7 @@ public static class XmpRatingSpanLocator
         {
             reason = containerReason
                 ?? attributeReason
-                ?? "没有足够合法空白容纳插入内容";
+                ?? NoInsertSpaceReason;
             return false;
         }
 
@@ -301,7 +303,7 @@ public static class XmpRatingSpanLocator
         reason = null;
         if (insertAt < 0 || insertAt > packet.Length)
         {
-            reason = "Rating 插入位置无效";
+            reason = MalformedReason;
             return false;
         }
 
@@ -324,7 +326,7 @@ public static class XmpRatingSpanLocator
 
         if (runs.Count == 0)
         {
-            reason = "Rating 插入点附近没有可安全吸收的局部空白";
+            reason = NoInsertSpaceReason;
             return false;
         }
 
@@ -366,14 +368,14 @@ public static class XmpRatingSpanLocator
         edit.Replacement.CopyTo(candidate.AsSpan(edit.Offset));
         if (candidate.Length != packet.Length)
         {
-            reason = "内部错误：插入后包长度变化";
+            reason = VerifyFailedReason;
             return false;
         }
 
-        if (!Scan(candidate, out var verifySpan, out var verifyReason) ||
+        if (!Scan(candidate, out var verifySpan, out _) ||
             !candidate.AsSpan(verifySpan.ValueOffset, verifySpan.ValueLength).SequenceEqual(valueBytes))
         {
-            reason = "插入后的 Rating 结构回读不符：" + (verifyReason ?? "值不一致");
+            reason = VerifyFailedReason;
             return false;
         }
 
@@ -383,13 +385,14 @@ public static class XmpRatingSpanLocator
             var expectedState = rating == -1 ? XmpRatingState.Rejected : XmpRatingState.Rated;
             if (verify.State != expectedState || verify.Value != rating)
             {
-                reason = "插入后的 XMP 语义回读不符";
+                reason = VerifyFailedReason;
                 return false;
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            reason = "插入后的 XMP 无法解析：" + Platform.StatusMessages.ReasonFor(exception);
+            Console.Error.WriteLine($"插入后的 XMP 解析失败：{exception}");
+            reason = MalformedReason;
             return false;
         }
 
@@ -443,7 +446,7 @@ public static class XmpRatingSpanLocator
     private static XmpRatingEdit CreateEdit(ReadOnlySpan<byte> packet, int offset, byte[] replacement)
     {
         if (offset < 0 || replacement.Length == 0 || offset + replacement.Length > packet.Length)
-            throw new InvalidOperationException("Rating 改写区间超出包范围");
+            throw new InvalidOperationException("XMP 评分写入位置校验失败");
         return new XmpRatingEdit(offset, packet.Slice(offset, replacement.Length).ToArray(), replacement);
     }
 
@@ -458,14 +461,14 @@ public static class XmpRatingSpanLocator
 
         if (packet.Length == 0)
         {
-            reason = "XMP 包为空";
+            reason = "XMP 元数据为空或无法解析";
             return false;
         }
 
         if (packet.Length >= 2 &&
             ((packet[0] == 0xFF && packet[1] == 0xFE) || (packet[0] == 0xFE && packet[1] == 0xFF)))
         {
-            reason = "XMP 不是 UTF-8（检测到 UTF-16 字节序标记）";
+            reason = "XMP 编码为 UTF-16（非 UTF-8），暂不支持原位修改";
             return false;
         }
 
@@ -493,7 +496,7 @@ public static class XmpRatingSpanLocator
                 var textEnd = next < 0 ? packet.Length : position + next;
                 if (pendingName != null && !HandleValueText(packet, position, textEnd, ref pendingValueStart, ref pendingValueEnd, ref pendingComplex))
                 {
-                    reason = "Rating 元素内容无法安全解析（包含实体引用或重复文本）";
+                    reason = EntityReason;
                     return false;
                 }
 
@@ -514,7 +517,7 @@ public static class XmpRatingSpanLocator
                 var end = packet[(position + 4)..].IndexOf("-->"u8);
                 if (end < 0)
                 {
-                    reason = "XMP 注释未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -528,7 +531,7 @@ public static class XmpRatingSpanLocator
                 var end = packet[(position + 2)..].IndexOf("?>"u8);
                 if (end < 0)
                 {
-                    reason = "XMP 处理指令未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -543,7 +546,7 @@ public static class XmpRatingSpanLocator
                 var end = packet[(position + 9)..].IndexOf("]]>"u8);
                 if (end < 0)
                 {
-                    reason = "XMP CDATA 未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -553,7 +556,7 @@ public static class XmpRatingSpanLocator
 
             if (StartsWith(packet, position, "<!"u8))
             {
-                reason = "XMP 含 DOCTYPE/ENTITY 声明，拒绝改写";
+                reason = EntityReason;
                 return false;
             }
 
@@ -563,7 +566,7 @@ public static class XmpRatingSpanLocator
                 var nameEnd = SkipName(packet, nameStart);
                 if (nameEnd == nameStart)
                 {
-                    reason = "XMP 结束标签缺少名称";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -571,14 +574,14 @@ public static class XmpRatingSpanLocator
                 var close = packet[nameEnd..].IndexOf((byte)'>');
                 if (close < 0)
                 {
-                    reason = "XMP 结束标签未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
                 var tagEnd = nameEnd + close + 1;
                 if (elements.Count == 0 || !string.Equals(elements[^1], name, StringComparison.Ordinal))
                 {
-                    reason = "XMP 标签嵌套不匹配：" + name;
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -588,7 +591,7 @@ public static class XmpRatingSpanLocator
                     {
                         if (pendingComplex || pendingValueStart < 0)
                         {
-                            reason = "Rating 元素内容不是可安全改写的简单文本";
+                            reason = MalformedReason;
                             return false;
                         }
 
@@ -633,7 +636,7 @@ public static class XmpRatingSpanLocator
             var startNameEnd = SkipName(packet, cursor);
             if (startNameEnd == cursor)
             {
-                reason = "XMP 开始标签缺少名称";
+                reason = MalformedReason;
                 return false;
             }
 
@@ -647,7 +650,7 @@ public static class XmpRatingSpanLocator
                 cursor = SkipWhitespace(packet, cursor);
                 if (cursor >= packet.Length)
                 {
-                    reason = "XMP 开始标签未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -668,21 +671,21 @@ public static class XmpRatingSpanLocator
                 var attrNameEnd = SkipName(packet, cursor);
                 if (attrNameEnd == attrNameStart)
                 {
-                    reason = "XMP 属性名无效";
+                    reason = MalformedReason;
                     return false;
                 }
 
                 cursor = SkipWhitespace(packet, attrNameEnd);
                 if (cursor >= packet.Length || packet[cursor] != (byte)'=')
                 {
-                    reason = "XMP 属性缺少等号";
+                    reason = MalformedReason;
                     return false;
                 }
 
                 cursor = SkipWhitespace(packet, cursor + 1);
                 if (cursor >= packet.Length || (packet[cursor] != (byte)'"' && packet[cursor] != (byte)'\''))
                 {
-                    reason = "XMP 属性值缺少引号";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -693,7 +696,7 @@ public static class XmpRatingSpanLocator
                 {
                     if (packet[cursor] == (byte)'<')
                     {
-                        reason = "XMP 属性值包含非法字符";
+                        reason = MalformedReason;
                         return false;
                     }
 
@@ -702,7 +705,7 @@ public static class XmpRatingSpanLocator
 
                 if (cursor >= packet.Length)
                 {
-                    reason = "XMP 属性值未闭合";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -748,14 +751,14 @@ public static class XmpRatingSpanLocator
                 var raw = packet.Slice(attribute.ValueStart, attribute.ValueLength);
                 if (raw.IndexOf((byte)'&') >= 0)
                 {
-                    reason = "Rating 属性值包含实体引用，拒绝改写";
+                    reason = EntityReason;
                     return false;
                 }
 
                 var (valueStart, valueLength) = Trim(raw, attribute.ValueStart);
                 if (valueLength == 0)
                 {
-                    reason = "Rating 属性值为空";
+                    reason = MalformedReason;
                     return false;
                 }
 
@@ -810,7 +813,7 @@ public static class XmpRatingSpanLocator
             {
                 if (selfClosing)
                 {
-                    reason = "Rating 是空元素，无法安全写入值";
+                    reason = "XMP 评分节点为空标签格式，暂不支持原位写入";
                     return false;
                 }
 
@@ -829,7 +832,7 @@ public static class XmpRatingSpanLocator
 
         if (pendingName != null)
         {
-            reason = "Rating 元素未闭合";
+            reason = MalformedReason;
             return false;
         }
 
@@ -841,7 +844,7 @@ public static class XmpRatingSpanLocator
 
         if (spans.Count > 1)
         {
-            reason = "XMP 中存在多个 xap:Rating，无法确定改写目标";
+            reason = "XMP 中包含多个评分节点，无法确定写入目标";
             return false;
         }
 
@@ -934,7 +937,7 @@ public static class XmpRatingSpanLocator
         var raw = packet.Slice(attribute.ValueStart, attribute.ValueLength);
         if (raw.IndexOf((byte)'&') >= 0)
         {
-            reason = "命名空间声明包含实体引用，无法解析";
+            reason = EntityReason;
             return false;
         }
 

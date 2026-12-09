@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using ReactiveUI;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.ViewModels.Settings;
 
@@ -175,8 +176,8 @@ public partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            ClearDbStatus = $"失败:{ex.Message}";
-            Console.WriteLine($"[Settings] clear database failed: {ex.Message}");
+            ClearDbStatus = $"清除失败：{StatusMessages.ReasonFor(ex)}";
+            Console.Error.WriteLine($"[Settings] clear database failed: {ex}");
         }
         finally
         {

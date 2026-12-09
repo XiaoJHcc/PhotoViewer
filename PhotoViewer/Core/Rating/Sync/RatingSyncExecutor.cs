@@ -288,7 +288,7 @@ public static class RatingSyncExecutor
                     {
                         throw new StorageException(
                             StorageError.Unsupported,
-                            $"{file.Name} 的 XMP 结构不唯一，拒绝写入");
+                            $"{file.Name} 的 XMP 元数据包含多份记录，暂不支持自动修改");
                     }
 
                     var store = XmpRatingStoreFactory.Create(file);
@@ -302,7 +302,10 @@ public static class RatingSyncExecutor
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
+                    {
+                        Console.Error.WriteLine($"[RatingSync] {file.Name} 写入失败：{receipt.Failure}");
                         throw new StorageException(StorageError.IoError, receipt.Failure);
+                    }
 
                     after = receipt.After;
                     writtenFile = file;
@@ -325,7 +328,10 @@ public static class RatingSyncExecutor
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
+                    {
+                        Console.Error.WriteLine($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
                         throw new StorageException(StorageError.IoError, receipt.Failure);
+                    }
 
                     after = receipt.After;
                     writtenFile = sidecar;
@@ -373,7 +379,7 @@ public static class RatingSyncExecutor
                     {
                         throw new StorageException(
                             StorageError.IoError,
-                            $"{sidecarName} 写入后回读不一致");
+                            $"{sidecarName} 写入 .xmp 后验证未通过，请重试");
                     }
 
                     after = readBack.Snapshot;
@@ -383,7 +389,7 @@ public static class RatingSyncExecutor
                 }
 
                 default:
-                    throw new InvalidOperationException($"不支持的文件执行动作：{item.Plan.Action}");
+                    throw new InvalidOperationException("不支持执行当前同步操作");
             }
 
             try
@@ -457,7 +463,7 @@ public static class RatingSyncExecutor
         ExecutableItem item,
         RatingSyncDatabaseWriteOutcome? result)
     {
-        if (result is null) return FailedOutcome(item, "数据库批写未返回结果");
+        if (result is null) return FailedOutcome(item, "写入星级数据库未返回结果");
 
         var after = result.Succeeded
             ? new XmpRatingSnapshot(

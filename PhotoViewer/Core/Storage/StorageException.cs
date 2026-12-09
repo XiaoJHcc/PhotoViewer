@@ -24,7 +24,7 @@ public sealed class StorageException : IOException
         new(StorageError.Unsupported, $"当前存储不支持{operation}");
 
     public static StorageException NotSeekable() =>
-        new(StorageError.NotSeekable, "当前存储不支持随机访问写入");
+        new(StorageError.NotSeekable, "当前存储不支持直接修改文件内容");
 
     public static StorageException ChangedExternally(string name) =>
         new(StorageError.ChangedExternally, $"{name} 在操作期间被其他程序修改，请重试");
@@ -43,10 +43,10 @@ public sealed class StorageException : IOException
         if (exception is StorageException storage) return storage;
         return exception switch
         {
-            UnauthorizedAccessException => new StorageException(StorageError.AccessDenied, $"无权{operation}", exception),
+            UnauthorizedAccessException => new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception),
             FileNotFoundException or DirectoryNotFoundException => new StorageException(StorageError.ObjectGone, $"目标已不存在，无法{operation}", exception),
             NotSupportedException => new StorageException(StorageError.NotSeekable, $"当前存储不支持{operation}", exception),
-            _ => new StorageException(StorageError.IoError, $"无法{operation}：{exception.Message}", exception),
+            _ => new StorageException(StorageError.IoError, $"无法{operation}", exception),
         };
     }
 }

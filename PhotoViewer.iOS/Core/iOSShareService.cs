@@ -73,7 +73,9 @@ internal static class iOSShareService
         }
         catch (Exception ex)
         {
-            await UiDispatcher.InvokeAsync(() => showToast($"分享失败：{ex.Message}")).ConfigureAwait(false);
+            Console.Error.WriteLine($"[Share] 分享 {option.File.File.Name} 失败：{ex}");
+            await UiDispatcher.InvokeAsync(() =>
+                showToast(StatusMessages.ShareFailed(option.File.File.Name, StatusMessages.ReasonFor(ex)))).ConfigureAwait(false);
         }
     }
 }

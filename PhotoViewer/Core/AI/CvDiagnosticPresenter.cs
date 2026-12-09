@@ -148,7 +148,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Post(() => ClearAll($"失败: {ex.Message}"), ct);
+            Console.Error.WriteLine($"[CvDiagnosticPresenter] 诊断计算失败: {ex}");
+            Post(() => ClearAll($"失败：{StatusMessages.ReasonFor(ex)}"), ct);
         }
         finally
         {

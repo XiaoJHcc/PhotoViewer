@@ -27,7 +27,8 @@ internal static class AndroidShareService
         string? cacheRoot = activity.CacheDir?.AbsolutePath;
         if (string.IsNullOrWhiteSpace(cacheRoot))
         {
-            await UiDispatcher.InvokeAsync(() => showToast("分享失败：无法访问缓存目录")).ConfigureAwait(false);
+            await UiDispatcher.InvokeAsync(() =>
+                showToast(StatusMessages.ShareFailed(option.File.File.Name, "无法写入临时缓存"))).ConfigureAwait(false);
             return;
         }
 
@@ -64,10 +65,11 @@ internal static class AndroidShareService
         }
         catch (Exception ex)
         {
+            Console.Error.WriteLine($"[Share] 分享 {option.File.File.Name} 失败：{ex}");
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (!activity.IsFinishing && !activity.IsDestroyed)
-                    showToast($"分享失败：{ex.Message}");
+                    showToast(StatusMessages.ShareFailed(option.File.File.Name, StatusMessages.ReasonFor(ex)));
             }).ConfigureAwait(false);
         }
     }

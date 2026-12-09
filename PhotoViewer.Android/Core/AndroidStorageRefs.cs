@@ -323,26 +323,27 @@ internal static class AndroidStorageSupport
 
         string message = exception.Message ?? string.Empty;
         if (exception is Java.Nio.Channels.NonWritableChannelException)
-            return new StorageException(StorageError.ReadOnly, $"{operation}失败：通道只读", exception);
+            return new StorageException(StorageError.ReadOnly, "文件为只读，无法写入", exception);
         if (exception is Java.Nio.Channels.NonReadableChannelException || exception is Java.Lang.SecurityException)
-            return new StorageException(StorageError.AccessDenied, $"无权{operation}", exception);
+            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
         if (message.Contains("EROFS", StringComparison.Ordinal)
             || message.Contains("Read-only file system", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageError.ReadOnly, $"{operation}失败：目标只读", exception);
+            return new StorageException(StorageError.ReadOnly, "文件为只读，无法写入", exception);
         if (message.Contains("EACCES", StringComparison.Ordinal)
             || message.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageError.AccessDenied, $"无权{operation}", exception);
+            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
         if (IsSeekRejectionMessage(message))
-            return new StorageException(StorageError.NotSeekable, $"{operation}失败：目标不可定位", exception);
+            return new StorageException(StorageError.NotSeekable, "当前存储不支持直接定位读写", exception);
         if (exception is Java.IO.FileNotFoundException or FileNotFoundException or DirectoryNotFoundException
             || message.Contains("FileNotFoundException", StringComparison.Ordinal)
             || message.Contains("Missing file for ", StringComparison.Ordinal))
             return new StorageException(StorageError.ObjectGone, $"目标已不存在，无法{operation}", exception);
         if (exception is UnauthorizedAccessException)
-            return new StorageException(StorageError.AccessDenied, $"无权{operation}", exception);
+            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
         if (exception is NotSupportedException)
             return new StorageException(StorageError.NotSeekable, $"当前存储不支持{operation}", exception);
-        return new StorageException(StorageError.IoError, $"无法{operation}：{message}", exception);
+        Console.Error.WriteLine($"[Storage] {operation}失败：{exception}");
+        return new StorageException(StorageError.IoError, $"无法{operation}", exception);
     }
 
     internal static StorageCapability FromFlags(int? flags, DocumentContractFlags mask) => flags is not { } value
@@ -518,7 +519,7 @@ public sealed class AndroidFileRef : IFileRef
             try
             {
                 pending = _resolver.OpenInputStream(_uri)
-                    ?? throw new StorageException(StorageError.ObjectGone, $"{Name} 无法打开");
+                    ?? throw new StorageException(StorageError.ObjectGone, $"{Name} 无法打开（文件可能已移动或权限不足）");
                 // 取到流之后到交还调用方之间仍可能被取消：这条流还没有接手者，必须在这里关掉。
                 cancellationToken.ThrowIfCancellationRequested();
                 // Provider 的流可能来自管道（不可定位）：能定位的包一层 64KB 托管缓冲（减少 MetadataExtractor
@@ -1217,7 +1218,8 @@ public sealed class AndroidFolderRef : IFolderRef
         }
         catch (Exception exception) when (exception is Java.Lang.IllegalArgumentException)
         {
-            throw new StorageException(StorageError.InvalidName, $"无法新建 {name}：{exception.Message}", exception);
+            Console.Error.WriteLine($"[Storage] 新建 {name} 被拒绝：{exception}");
+            throw new StorageException(StorageError.InvalidName, $"无法新建 {name}（文件名无效或目标不允许创建）", exception);
         }
         catch (Exception exception)
         {
@@ -1246,14 +1248,14 @@ public sealed class AndroidFolderRef : IFolderRef
     private AndroidUri BuildChildrenUri()
     {
         if (_documentId == null)
-            throw new StorageException(StorageError.Unsupported, $"{Name} 无法枚举：缺少文档 ID");
+            throw new StorageException(StorageError.Unsupported, $"{Name} 当前存储目录不支持浏览子文件");
         try
         {
             AndroidUri? children = _treeUri != null
                 ? DocumentsContract.BuildChildDocumentsUriUsingTree(_treeUri, _documentId)
                 : DocumentsContract.BuildChildDocumentsUri(_uri.Authority!, _documentId);
             return children
-                ?? throw new StorageException(StorageError.Unsupported, $"{Name} 无法构造子项 Uri");
+                ?? throw new StorageException(StorageError.Unsupported, $"{Name} 当前存储目录不支持浏览子文件");
         }
         catch (StorageException)
         {
