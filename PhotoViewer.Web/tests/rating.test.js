@@ -179,8 +179,8 @@ test("RATING-06：无 canonical XMP 一律不支持新建（含 JPEG）", () => 
     assert.equal(ratingWriteBlockReason({ state: "rated", kind: "embedded" }), null);
     assert.equal(ratingWriteBlockReason({ state: "rejected", kind: "embedded" }), null);
     assert.equal(ratingWriteBlockReason({ state: "rejected", kind: "sidecar" }), null);
-    assert.match(ratingWriteBlockReason({ state: "missing", kind: "embedded" }), /缺少 XMP 元数据，暂不支持新建/);
-    assert.match(ratingWriteBlockReason({ state: "missing", kind: "sidecar" }), /缺少 XMP 元数据，暂不支持新建/);
+    assert.match(ratingWriteBlockReason({ state: "missing", kind: "embedded" }), /缺少XMP元数据，暂不支持新建/);
+    assert.match(ratingWriteBlockReason({ state: "missing", kind: "sidecar" }), /缺少XMP元数据，暂不支持新建/);
     assert.match(ratingWriteBlockReason({ state: "invalid", kind: "embedded" }), /无法解析/);
     assert.match(ratingWriteBlockReason({ state: "unreadable", kind: "embedded" }), /无法读取/);
     assert.match(ratingWriteBlockReason({ state: "conflict", kind: "embedded" }), /不一致/);
@@ -189,7 +189,7 @@ test("RATING-06：无 canonical XMP 一律不支持新建（含 JPEG）", () => 
 test("RATING-06：PNG 内嵌来源整体挂账，sidecar 不受限", () => {
     for (const state of ["rated", "rejected", "missing", "invalid"]) {
         const source = { state, kind: "embedded", photo: { name: "A.PNG" }, label: "A.PNG" };
-        assert.equal(ratingWriteBlockReason(source), "PNG 格式暂不支持直接写入内嵌 XMP", `PNG ${state} 未被拒绝`);
+        assert.equal(ratingWriteBlockReason(source), "PNG格式暂不支持直接写入内嵌XMP", `PNG ${state} 未被拒绝`);
     }
     assert.equal(ratingWriteBlockReason({ state: "rated", kind: "embedded", photo: { name: "A.JPG" } }), null);
     // sidecar 是独立来源，PNG 挂账只约束内嵌位置。
@@ -244,14 +244,14 @@ test("RATING-03：预检失败不写任何来源，提示来源与原因", async
     assert.equal(jpg.rating, 3);
     assert.equal(arw.rating, 5);
     assert.equal(clock.pendingTimers(), 0);
-    assert.deepEqual(toasts, ["无法写入星级：A.xmp（XMP 元数据格式损坏或无法解析）"]);
+    assert.deepEqual(toasts, ["无法写入星级：A.xmp（XMP元数据格式损坏或无法解析）"]);
 
     const missing = photo("B.ARW", { rating: null, ratingState: "missing" });
     const writing = writer.write(card(missing), 1);
     await settle(clock);
     assert.equal(await writing, false);
     assert.equal(missing.rating, null);
-    assert.match(toasts.at(-1), /^无法写入星级：B\.ARW（缺少 XMP 元数据，暂不支持新建）$/);
+    assert.match(toasts.at(-1), /^无法写入星级：B\.ARW（缺少XMP元数据，暂不支持新建）$/);
 
     // 缺包 JPEG 同样不可建：预检在首次修改前失败，不写任何字节。
     const jpegMissing = photo("C.JPG", { rating: null, ratingState: "missing" });
@@ -260,7 +260,7 @@ test("RATING-03：预检失败不写任何来源，提示来源与原因", async
     assert.equal(await jpegWrite, false);
     assert.equal(jpegMissing.rating, null);
     assert.equal(jpegMissing.sidecar, undefined);
-    assert.equal(toasts.at(-1), "无法写入星级：C.JPG（缺少 XMP 元数据，暂不支持新建）");
+    assert.equal(toasts.at(-1), "无法写入星级：C.JPG（缺少XMP元数据，暂不支持新建）");
 });
 
 test("RATING-06：PNG 组写入在预检失败，代表与伴侣零修改", async () => {
@@ -274,7 +274,7 @@ test("RATING-06：PNG 组写入在预检失败，代表与伴侣零修改", asyn
     assert.equal(arw.rating, 3);
     assert.equal(png.sidecar, undefined);
     assert.equal(clock.pendingTimers(), 0);
-    assert.deepEqual(toasts, ["无法写入星级：A.PNG（PNG 格式暂不支持直接写入内嵌 XMP）"]);
+    assert.deepEqual(toasts, ["无法写入星级：A.PNG（PNG格式暂不支持直接写入内嵌XMP）"]);
 
     // 全部来源已是目标值时仍按 RATING-03 不做物理写入（PNG 也不产生写入）。
     const noop = writer.write(card(photo("B.PNG", { rating: 2 })), 2);
@@ -318,7 +318,7 @@ test("RATING-05：已有 canonical 的已拒绝来源可写 0–5，缺失来源
     assert.equal(await blocked, false);
     assert.equal(mixed.rating, -1);
     assert.equal(missing.rating, null);
-    assert.match(toasts.at(-1), /^无法写入星级：B\.ARW（缺少 XMP 元数据，暂不支持新建）$/);
+    assert.match(toasts.at(-1), /^无法写入星级：B\.ARW（缺少XMP元数据，暂不支持新建）$/);
 });
 
 function makeLibrary() {

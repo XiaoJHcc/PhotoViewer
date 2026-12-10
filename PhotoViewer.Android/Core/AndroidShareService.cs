@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using AndroidX.Core.Content;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
@@ -28,7 +29,7 @@ internal static class AndroidShareService
         if (string.IsNullOrWhiteSpace(cacheRoot))
         {
             await UiDispatcher.InvokeAsync(() =>
-                showToast(StatusMessages.ShareFailed(option.File.File.Name, "无法写入临时缓存"))).ConfigureAwait(false);
+                showToast(StatusMessages.ShareFailed(option.File.File.Name, Strings.Reason.ShareTempCacheFailed))).ConfigureAwait(false);
             return;
         }
 

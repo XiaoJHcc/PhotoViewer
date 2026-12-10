@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using ReactiveUI;
@@ -65,10 +66,19 @@ public partial class SettingsViewModel
         if (_session is not null || _repository is null) return null;
 
         var load = _repository.LastLoadError;
-        var save = _repository.LastSaveError is { } error ? $"保存设置失败：{error}" : null;
+        var save = WrapSaveError(_repository.LastSaveError);
         if (load is null) return save;
         if (save is null) return load;
         return $"{load}；{save}";
+    }
+
+    /// <summary>保存失败归因补上动作前缀；仓库已经给出完整文案时原样透传，避免重复。</summary>
+    private static string? WrapSaveError(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return null;
+        return error.StartsWith(Strings.Action.SaveSettings, StringComparison.Ordinal)
+            ? error
+            : StatusMessages.PlainFailed(Strings.Action.SaveSettings, error);
     }
 
     private void SetPersistenceStatus(string? status)
@@ -151,7 +161,7 @@ public partial class SettingsViewModel
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"[Settings] 保存设置失败: {ex}");
-                SetPersistenceStatus($"保存设置失败：{StatusMessages.ReasonFor(ex)}");
+                SetPersistenceStatus(WrapSaveError(StatusMessages.ReasonFor(ex)));
             }
 
             RefreshPersistenceStatus();

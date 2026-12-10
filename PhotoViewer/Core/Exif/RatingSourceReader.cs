@@ -1,13 +1,14 @@
 using System.Xml;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
 
 namespace PhotoViewer.Core;
 
 /// <summary>
-/// 一个实际存在的评分来源：某个文件的内嵌 XMP，或一个已存在的同名 sidecar。
+/// 一个实际存在的星级来源：某个文件的内嵌 XMP，或一个已存在的同名 sidecar。
 /// <see cref="Snapshot"/> 保留 Missing / Rated / Rejected / Invalid / Conflict / Unreadable 原始语义，
-/// 详情不得用 <see cref="NumericValue"/> 把“无评分”和“0 星”混同。
+/// 详情不得用 <see cref="NumericValue"/> 把“无星级”和“0 星”混同。
 /// </summary>
 public sealed record RatingSourceState(
     XmpRatingSource Source,
@@ -23,11 +24,11 @@ public sealed record RatingSourceState(
     public string? Error => Snapshot.Error;
 
     /// <summary>来源显示名：内嵌为文件名，sidecar 为 <c>&lt;stem&gt;.xmp</c>，数据库为「星级数据库」。</summary>
-    public string DisplayName => Source == XmpRatingSource.Database ? "星级数据库" : File.Name;
+    public string DisplayName => Source == XmpRatingSource.Database ? Strings.Rating.SourceDatabase : File.Name;
 }
 
 /// <summary>
-/// 文件夹一次枚举得到的 <c>&lt;stem&gt;.xmp</c> 索引。传入该索引后，读取评分不再为每个文件
+/// 文件夹一次枚举得到的 <c>&lt;stem&gt;.xmp</c> 索引。传入该索引后，读取星级不再为每个文件
 /// 单独做整目录查找（SAF 上代价很高）；索引为空也表示“该目录确实没有 sidecar”。
 /// </summary>
 public sealed class RatingSidecarIndex
@@ -61,7 +62,7 @@ public sealed class RatingSidecarIndex
 }
 
 /// <summary>
-/// 读取一个照片的全部评分来源：内嵌 XMP（永不 sidecar 遮蔽）+ 已存在的同名 sidecar。
+/// 读取一个照片的全部星级来源：内嵌 XMP（永不 sidecar 遮蔽）+ 已存在的同名 sidecar。
 /// 每个来源独立保留状态；读不进来的来源（I/O、权限、超过解析上限、已消失）以
 /// <see cref="XmpRatingState.Unreadable"/> 呈现，包可读但内容不可用的来源以
 /// <see cref="XmpRatingState.Invalid"/> 呈现，都带原因，不静默归零。
@@ -124,13 +125,13 @@ public static class RatingSourceReader
                 XmpRatingState.Invalid,
                 null,
                 XmpRatingSource.Embedded,
-                $"内嵌 XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}");
+                Strings.Reason.EmbeddedXmpParseFailed(Platform.StatusMessages.ReasonFor(exception)));
         }
         catch (Exception exception) when (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(exception))
         {
             return XmpRatingSnapshot.Unreadable(
                 XmpRatingSource.Embedded,
-                $"读取内嵌 XMP 失败：{Platform.StatusMessages.ReasonFor(exception)}");
+                Strings.Reason.EmbeddedXmpReadFailed(Platform.StatusMessages.ReasonFor(exception)));
         }
     }
 
@@ -151,12 +152,12 @@ public static class RatingSourceReader
             if (!properties.Exists)
             {
                 if (throwOnStorageFailure)
-                    throw new StorageException(StorageError.ObjectGone, $"{sidecar.Name} 已不存在");
+                    throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileNotFound);
                 return new RatingSourceState(
                     XmpRatingSource.Sidecar,
                     sidecar,
                     XmpRatingSnapshot.Unreadable(
-                        XmpRatingSource.Sidecar, "sidecar 已不存在"));
+                        XmpRatingSource.Sidecar, Strings.Rating.SidecarMissing));
             }
 
             if (properties.Size is 0)
@@ -165,7 +166,7 @@ public static class RatingSourceReader
                     XmpRatingSource.Sidecar,
                     sidecar,
                     new XmpRatingSnapshot(
-                        XmpRatingState.Missing, null, XmpRatingSource.Sidecar, "同名 sidecar 为空，没有评分"));
+                        XmpRatingState.Missing, null, XmpRatingSource.Sidecar, Strings.Reason.SidecarEmpty));
             }
 
             if (properties.Size is { } size && size > MaxSidecarBytes)
@@ -174,7 +175,7 @@ public static class RatingSourceReader
                     XmpRatingSource.Sidecar,
                     sidecar,
                     XmpRatingSnapshot.Unreadable(
-                        XmpRatingSource.Sidecar, "sidecar 超过解析上限"));
+                        XmpRatingSource.Sidecar, Strings.Reason.SidecarTooLarge));
             }
 
             await using var stream = await sidecar.OpenMetadataReadAsync(cancellationToken).ConfigureAwait(false);
@@ -183,7 +184,7 @@ public static class RatingSourceReader
             var snapshot = XmpRatingReader.ReadPacket(buffer.ToArray(), XmpRatingSource.Sidecar);
             if (snapshot.State == XmpRatingState.Missing)
             {
-                snapshot = snapshot with { Error = "同名 sidecar 存在但没有 Rating" };
+                snapshot = snapshot with { Error = Strings.Reason.SidecarNoRating };
             }
 
             return new RatingSourceState(XmpRatingSource.Sidecar, sidecar, snapshot);
@@ -202,7 +203,7 @@ public static class RatingSourceReader
                     XmpRatingState.Invalid,
                     null,
                     XmpRatingSource.Sidecar,
-                    $"sidecar 的 XMP 无法解析：{Platform.StatusMessages.ReasonFor(exception)}"));
+                    Strings.Reason.SidecarParseFailed(Platform.StatusMessages.ReasonFor(exception))));
         }
         catch (Exception exception) when (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(exception))
         {
@@ -211,7 +212,7 @@ public static class RatingSourceReader
                 sidecar,
                 XmpRatingSnapshot.Unreadable(
                     XmpRatingSource.Sidecar,
-                    $"读取 sidecar 失败：{Platform.StatusMessages.ReasonFor(exception)}"));
+                    Strings.Reason.SidecarReadFailed(Platform.StatusMessages.ReasonFor(exception))));
         }
     }
 

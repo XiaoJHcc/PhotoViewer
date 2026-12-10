@@ -1,6 +1,7 @@
 using System;
 using Android.App;
 using Android.Runtime;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Android;
 
@@ -20,6 +21,8 @@ public sealed class AndroidApp : Application
     public AndroidApp(IntPtr javaReference, JniHandleOwnership transfer)
         : base(javaReference, transfer)
     {
+        // COPY-04：Android Minikin 默认不插入中英数光学间隙，启用 U+2009 窄空格对齐 Apple 视觉密度。
+        StringCatalog.CjkAutoSpacing = CjkAutoSpacingMode.ThinSpace;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             global::Android.Util.Log.Error("PhotoViewerCrash", $"Unhandled terminating={args.IsTerminating}: {args.ExceptionObject}");
         AndroidEnvironment.UnhandledExceptionRaiser += (_, args) =>

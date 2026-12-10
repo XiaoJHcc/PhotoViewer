@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
@@ -867,7 +868,7 @@ public class MainViewModel : ViewModelBase, IDisposable
                 if (Settings.EnableRatingDatabase && !databaseSynced)
                 {
                     await RaiseRatingNoticeAsync(
-                        "已写回原文件，但未能同步到星级数据库：" + (databaseReason ?? "原因未知"))
+                        StatusMessages.RatingDatabaseSyncFailed(group.Representative.Name, databaseReason))
                         .ConfigureAwait(false);
                 }
 
@@ -899,13 +900,12 @@ public class MainViewModel : ViewModelBase, IDisposable
                     await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
                     LastRatingWriteOutcome = RatingWriteOutcome.Applied;
                     _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-                    await RaiseRatingNoticeAsync("原文件不支持写入内嵌 XMP，已仅写入星级数据库")
+                    await RaiseRatingNoticeAsync(Strings.Status.RatingFallbackToDatabaseOnly)
                         .ConfigureAwait(false);
                     return RatingWriteOutcome.Applied;
                 }
 
-                failureReason = CombineFailure(
-                    failureReason, "仅写入星级数据库也失败：" + (reason ?? "原因未知"));
+                failureReason = CombineFailure(failureReason, reason ?? Strings.Reason.Unknown);
             }
 
             LastRatingWriteError = failureReason;
@@ -980,7 +980,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         await PublishDatabaseRatingAsync(group, appliedSnapshot, sequence).ConfigureAwait(false);
         LastRatingWriteOutcome = RatingWriteOutcome.Applied;
         _ = SyncRatingToDatabaseAsync(group.Representative, rating);
-        await RaiseRatingNoticeAsync("已仅写入星级数据库").ConfigureAwait(false);
+        await RaiseRatingNoticeAsync(Strings.Status.RatingSavedToDatabaseOnly).ConfigureAwait(false);
         return (RatingWriteOutcome.Applied, true);
     }
 
@@ -1067,14 +1067,14 @@ public class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception exception)
         {
-            return (null, "写入星级数据库失败：" + StatusMessages.ReasonFor(exception));
+            return (null, StatusMessages.ReasonFor(exception));
         }
 
         if (!resolution.HasAsset)
         {
             return (null, resolution.Kind == PhotoIdentityMatchKind.Ambiguous
-                ? "存在多张拍摄信息相同的照片，无法唯一匹配星级数据库"
-                : "缺少拍摄时间等可识别信息，未写入星级数据库");
+                ? Strings.Reason.DatabaseAmbiguousMatch
+                : Strings.Reason.DatabaseMissingPhotoInfo);
         }
 
         try
@@ -1089,7 +1089,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception exception)
         {
-            return (null, "写入星级数据库失败：" + StatusMessages.ReasonFor(exception));
+            return (null, StatusMessages.ReasonFor(exception));
         }
 
         lock (_databaseRatingGate)
@@ -1146,11 +1146,13 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
             catch (Exception exception)
             {
-                lastError ??= "读取拍摄身份失败：" + StatusMessages.ReasonFor(exception);
+                string reason = StatusMessages.ReasonFor(exception);
+                if (reason == Strings.Reason.Unknown) reason = Strings.Reason.DatabaseMetadataReadFailed;
+                lastError ??= reason;
             }
         }
 
-        return (null, lastError ?? "缺少 EXIF 拍摄时间或照片标识信息，未写入星级数据库");
+        return (null, lastError ?? Strings.Reason.DatabaseMissingExifInfo);
     }
 
     private static RatingOriginKind ResolveRatingOrigin(PhotoGroup group) =>

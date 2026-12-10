@@ -8,6 +8,7 @@
 import { el, place, setText, touches } from "./dom.js";
 import { orientationMatrix } from "../render/procedural.js";
 import { PhotoGesture, SwipeRecognizer } from "../core/input.js";
+import { formatString, getString } from "../strings.g.js";
 
 const REGIONS = ["layout", "window", "viewport", "image", "current", "toast", "folder", "analysis", "settings"];
 const DRAW_REGIONS = ["layout", "window", "viewport", "image", "current", "settings"];
@@ -17,12 +18,6 @@ const DETAIL_LINE_HEIGHT = 15;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_SLOP = 32;
 const TAP_SLOP = 6;
-const EMPTY_DETAIL_PREFIX = "点击打开文件";
-const EMPTY_DETAIL_SEPARATOR = "/";
-const EMPTY_DETAIL_SUFFIX = "拖拽照片到此处";
-const LOADING_TEXT = "正在载入…";
-const FOLDER_UNAVAILABLE_TEXT = "文件夹不可用";
-const FOLDER_REOPEN_TEXT = "重新打开…";
 const NO_LINE_START = "、。，．,.;:：；！？!?）)】」』》〉”’…—～";
 const IMAGE_FILE = /\.(jpe?g|png|heic|heif|hif|tiff?|dng|arw|cr2|cr3|nef|raf|orf|rw2)$/i;
 
@@ -47,15 +42,15 @@ export function mountPhoto(host, ctx) {
     const longPressDelay = t("input.longPress.delay");
     const longPressSlop = t("input.longPress.slop");
 
-    const canvas = el("canvas", { class: "pv-photo-canvas", role: "img", "aria-label": "主图" });
+    const canvas = el("canvas", { class: "pv-photo-canvas", role: "img", "aria-label": getString("hint.canvasLabel") });
     const highlight = el("div", { class: "pv-photo-highlight", hidden: true, "aria-hidden": "true" });
     const hintTitle = el("button", { type: "button", class: "pv-photo-hint-title", hidden: true });
     const hintPrefix = el("span");
     const hintSuffix = el("span");
     const hintDetail = el("div", { class: "pv-photo-hint-detail", hidden: true },
-        hintPrefix, el("span", { class: "pv-photo-hint-separator" }, EMPTY_DETAIL_SEPARATOR), hintSuffix);
+        hintPrefix, el("span", { class: "pv-photo-hint-separator" }, getString("hint.empty.separator")), hintSuffix);
     const hint = el("div", { class: "pv-photo-hint", hidden: true }, hintTitle, hintDetail);
-    const loading = el("div", { class: "pv-photo-loading", role: "status", hidden: true }, LOADING_TEXT);
+    const loading = el("div", { class: "pv-photo-loading", role: "status", hidden: true }, getString("hint.loading"));
     const errorTitle = el("div", { class: "pv-photo-error-title" });
     const errorDetail = el("div", { class: "pv-photo-error-detail" });
     const errorLayer = el("div", { class: "pv-photo-error", role: "alert", hidden: true }, errorTitle, errorDetail);
@@ -63,10 +58,10 @@ export function mountPhoto(host, ctx) {
     const navFrame = el("div", { class: "pv-photo-nav-frame" });
     const navLabel = el("div", { class: "pv-photo-nav-label" });
     const navEl = el("div", { class: "pv-photo-nav", hidden: true, "aria-hidden": "true" }, navThumb, navFrame, navLabel);
-    const busy = el("div", { class: "pv-photo-busy", role: "status", hidden: true }, "计算中…");
-    const folderAction = el("button", { type: "button", class: "pv-photo-folder-action" }, FOLDER_REOPEN_TEXT);
+    const busy = el("div", { class: "pv-photo-busy", role: "status", hidden: true }, getString("hint.computing"));
+    const folderAction = el("button", { type: "button", class: "pv-photo-folder-action" }, getString("status.reopenFolder"));
     const folderNotice = el("div", { class: "pv-photo-folder", role: "status", hidden: true },
-        el("span", { class: "pv-photo-folder-text" }, FOLDER_UNAVAILABLE_TEXT),
+        el("span", { class: "pv-photo-folder-text" }, getString("status.folderUnavailable")),
         folderAction);
     const toast = el("div", { class: "pv-photo-toast", role: "status", hidden: true });
 
@@ -188,9 +183,9 @@ export function mountPhoto(host, ctx) {
         hintDetail.hidden = !empty;
         if (!empty) return;
         const phone = state.layout.form === "phone";
-        setText(hintTitle, state.edition === "ai" ? "PhotoViewer AI" : "PhotoViewer");
-        setText(hintPrefix, phone ? "点击打开文件夹" : EMPTY_DETAIL_PREFIX);
-        setText(hintSuffix, phone ? "长按更多功能" : EMPTY_DETAIL_SUFFIX);
+        setText(hintTitle, state.edition === "ai" ? getString("app.name.ai") : getString("app.name.standard"));
+        setText(hintPrefix, phone ? getString("hint.empty.touchPrefix") : getString("hint.empty.desktopPrefix"));
+        setText(hintSuffix, phone ? getString("hint.empty.touchSuffix") : getString("hint.empty.desktopSuffix"));
         place(hint, pane);
         const frames = state.layout.overlays.hintFrames(pane);
         // STATE-01：产品名主标题与操作副标题作为整体居中，「/」单独使用三级文字色。
@@ -202,7 +197,8 @@ export function mountPhoto(host, ctx) {
         const visible = Boolean(state.photo) && state.session.loadingHint && !state.session.error;
         loading.hidden = !visible;
         if (!visible) return;
-        const width = Math.min(pane.w, Math.ceil(measureText(LOADING_TEXT, t("image.hint.detail.fontSize"))) + 16);
+        const loadingText = getString("hint.loading");
+        const width = Math.min(pane.w, Math.ceil(measureText(loadingText, t("image.hint.detail.fontSize"))) + 16);
         place(loading, {
             x: pane.x + (pane.w - width) / 2,
             y: pane.y + (pane.h - LOADING_LINE_HEIGHT) / 2,
@@ -304,9 +300,9 @@ export function mountPhoto(host, ctx) {
 
     function folderNoticeFrame(state, pane) {
         const fontSize = t("status.toast.fontSize");
-        const contentWidth = measureText(FOLDER_UNAVAILABLE_TEXT, fontSize)
+        const contentWidth = measureText(getString("status.folderUnavailable"), fontSize)
             + t("status.toast.stackGap")
-            + measureText(FOLDER_REOPEN_TEXT, fontSize);
+            + measureText(getString("status.reopenFolder"), fontSize);
         return state.layout.overlays.folderNoticeFrame(pane, contentWidth, TOAST_LINE_HEIGHT, state.session.busy);
     }
 
@@ -361,7 +357,8 @@ export function mountPhoto(host, ctx) {
         sizeCanvas(canvas, view.w, view.h, dpr);
         const photo = state.photo;
         host.dataset.fitRect = `${fit.x},${fit.y},${fit.w},${fit.h}`;
-        canvas.setAttribute("aria-label", photo ? `照片 ${photo.name}` : "主图");
+        canvas.setAttribute("aria-label",
+            photo ? formatString("hint.photoCanvasLabel", { name: photo.name }) : getString("hint.canvasLabel"));
         host.classList.toggle("is-zoomed", Boolean(photo) && state.viewport.hasImage && !state.viewport.isFit);
         syncHint(state, fit, state.isStartScreen);
         syncLoading(state, fit);

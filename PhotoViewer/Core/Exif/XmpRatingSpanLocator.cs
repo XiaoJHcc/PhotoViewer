@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Core;
 
@@ -41,7 +42,7 @@ public sealed record XmpRatingEdit(int Offset, byte[] Original, byte[] Replaceme
 /// UTF-8 XMP 包中 <c>xap:Rating</c> 的字节区间定位与等长改写。
 /// </summary>
 /// <remarks>
-/// <para>这是评分写入的正常路径：按 XML 结构扫描起止标签、属性、命名空间声明与注释，
+/// <para>这是星级写入的正常路径：按 XML 结构扫描起止标签、属性、命名空间声明与注释，
 /// 只按命名空间 URI（而不是前缀）识别 <c>xap:Rating</c>，不做全文搜索或正则启发式。</para>
 /// <para>改写保持整包长度不变：值等长时只改值本身；值变短时在结束标记之后补空格；
 /// 值变长时只消耗 Rating 标记附近可证明合法的局部空白（结束标记之后，或属性/元素之前的
@@ -55,13 +56,13 @@ public static class XmpRatingSpanLocator
     private const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
     private const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private const string MetaNamespace = "adobe:ns:meta/";
-    private const string NoRatingReason = "XMP 中没有评分数据";
-    private const string MalformedReason = "XMP 元数据格式有误，无法安全修改";
-    private const string VerifyFailedReason = "XMP 写入后校验未通过，未修改文件";
-    private const string EntityReason = "XMP 包含不支持的声明或实体引用，出于安全考虑拒绝修改";
-    private const string NoEditSpaceReason = "XMP 可用空白空间不足，无法原位写入评分";
-    private const string NoInsertSpaceReason = "XMP 缺少可用的空闲空间，无法插入评分";
-    private const string DataAreaReason = "XMP 中缺少可写入评分的数据区，或存在多个数据区";
+    private static string NoRatingReason => Strings.Reason.XmpNoRating;
+    private static string MalformedReason => Strings.Reason.XmpMalformed;
+    private static string VerifyFailedReason => Strings.Reason.XmpVerifyFailed;
+    private static string EntityReason => Strings.Reason.XmpEntityUnsupported;
+    private static string NoEditSpaceReason => Strings.Reason.XmpNoEditSpace;
+    private static string NoInsertSpaceReason => Strings.Reason.XmpNoInsertSpace;
+    private static string DataAreaReason => Strings.Reason.XmpDataAreaInvalid;
 
     /// <summary>按结构定位唯一的 <c>xap:Rating</c> 值区间。</summary>
     /// <returns>找到返回 true；结构复杂或不存在返回 false 并给出原因。</returns>
@@ -90,7 +91,7 @@ public static class XmpRatingSpanLocator
         updated = null;
         if (rating is < -1 or > 5)
         {
-            reason = $"评分超出允许范围：{rating}";
+            reason = Strings.Reason.XmpRatingOutOfRange;
             return false;
         }
 
@@ -212,14 +213,14 @@ public static class XmpRatingSpanLocator
         updated = null;
         if (rating is < -1 or > 5)
         {
-            reason = $"评分超出允许范围：{rating}";
+            reason = Strings.Reason.XmpRatingOutOfRange;
             return false;
         }
 
         var anchors = new ScanAnchors();
         if (Scan(packet, out _, out var scanReason, anchors))
         {
-            reason = "XMP 中已存在评分，无法重复插入";
+            reason = Strings.Reason.XmpRatingAlreadyExists;
             return false;
         }
 
@@ -446,7 +447,7 @@ public static class XmpRatingSpanLocator
     private static XmpRatingEdit CreateEdit(ReadOnlySpan<byte> packet, int offset, byte[] replacement)
     {
         if (offset < 0 || replacement.Length == 0 || offset + replacement.Length > packet.Length)
-            throw new InvalidOperationException("XMP 评分写入位置校验失败");
+            throw new InvalidOperationException(Strings.Reason.XmpWritePositionInvalid);
         return new XmpRatingEdit(offset, packet.Slice(offset, replacement.Length).ToArray(), replacement);
     }
 
@@ -461,14 +462,14 @@ public static class XmpRatingSpanLocator
 
         if (packet.Length == 0)
         {
-            reason = "XMP 元数据为空或无法解析";
+            reason = Strings.Reason.XmpEmpty;
             return false;
         }
 
         if (packet.Length >= 2 &&
             ((packet[0] == 0xFF && packet[1] == 0xFE) || (packet[0] == 0xFE && packet[1] == 0xFF)))
         {
-            reason = "XMP 编码为 UTF-16（非 UTF-8），暂不支持原位修改";
+            reason = Strings.Reason.XmpUtf16Unsupported;
             return false;
         }
 
@@ -813,7 +814,7 @@ public static class XmpRatingSpanLocator
             {
                 if (selfClosing)
                 {
-                    reason = "XMP 评分节点为空标签格式，暂不支持原位写入";
+                    reason = Strings.Reason.XmpEditLimited;
                     return false;
                 }
 
@@ -844,7 +845,7 @@ public static class XmpRatingSpanLocator
 
         if (spans.Count > 1)
         {
-            reason = "XMP 中包含多个评分节点，无法确定写入目标";
+            reason = Strings.Reason.XmpMultiplePackets;
             return false;
         }
 

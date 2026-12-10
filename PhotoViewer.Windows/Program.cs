@@ -1,4 +1,5 @@
 using System;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Windows;
 
@@ -15,6 +16,8 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // COPY-04：Windows DirectWrite 不自动在中英数交界插入光学间隙，启用 U+2009 窄空格对齐 Apple 视觉密度。
+        StringCatalog.CjkAutoSpacing = CjkAutoSpacingMode.ThinSpace;
         Native.WindowsNativeApplication.Run(args);
     }
 }

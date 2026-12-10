@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -38,11 +39,11 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     private const int MaxIlocItems = 65536;
 
     private const string RdfXmlContentType = "application/rdf+xml";
-    private const string MultipleMetadataMessage = "HEIF 包含多份元数据区，无法确定 XMP 写入目标";
-    private const string StructureDamagedMessage = "HEIF 容器结构不完整或已损坏，无法安全写入 XMP";
-    private const string UnsupportedStructureMessage = "该 HEIF 文件的 XMP 存储结构暂不支持原位修改";
-    private const string XmpTooLargeMessage = "HEIF 中的 XMP 数据过大，暂不支持修改";
-    private const string SharedStorageMessage = "XMP 与图像数据共用存储区域，为防损坏拒绝写入";
+    private static string MultipleMetadataMessage => Strings.Reason.HeifMultipleMetadata;
+    private static string StructureDamagedMessage => Strings.Reason.HeifStructureDamaged;
+    private static string UnsupportedStructureMessage => Strings.Reason.HeifUnsupportedStructure;
+    private static string XmpTooLargeMessage => Strings.Reason.HeifXmpTooLarge;
+    private static string SharedStorageMessage => Strings.Reason.HeifSharedStorage;
 
     /// <inheritdoc/>
     public async Task<XmpContainerPacket?> ReadCanonicalPacketAsync(

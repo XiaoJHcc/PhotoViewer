@@ -11,6 +11,7 @@
 | `spec/` | L0–L2 | 原则、分区、行为规则（按模块分文件） |
 | `tokens.json` | L3 | 尺寸、间距、动效、颜色语义、字号层级等数值的唯一来源；由 `python3 Tools/generate-design-tokens.py` 生成 `PhotoViewer/Core/Design/DesignTokens.g.cs`（共享程序集，四端与共享会话均可引用）与 Web 参考壳的 `PhotoViewer.Web/src/tokens.g.js`；`--check` 校验是否最新 |
 | `icons.json` | L3 | Apple / Windows / Android / Web 的语义图标与固定上游映射；由 `python3 Tools/generate-icons.py` 生成共享码位表、随包归一字体子集和 Apple / Fluent 对比报告；`--check` 校验覆盖与产物一致性 |
+| `strings/` | L3 | 全局文案令牌契约（`catalog.json`）、受控术语与禁用词规则（`glossary.json`）与多语言模板（`locales/<lang>.json`）；由 `python3 Tools/generate-strings.py` 生成 `PhotoViewer/Core/Design/Strings.g.cs` 与 `PhotoViewer.Web/src/strings.g.js`；`--check` 校验产物、占位符签名与术语/标点规范 |
 | `apple-native.md` | L4 原生基准 | 三级规范：一级产品设计标准、二级 Apple 原生行为基准（macOS 26/27 与 iOS 26/27 实机）、三级其他平台差异与取舍；Apple 平台直接交给系统控件，非 Apple 平台与 Web 须将二级完整对齐，仅排除三级已登记取舍 |
 | `platforms.md` | L4 | 各平台控件选型、原生能力融合、实现入口与已登记的平台差异 |
 | `status.md` | — | 按设计 ID 记录四端实现与验收状态；规则正文不写状态 |
@@ -71,6 +72,7 @@
 | `SCOPE` | 功能边界与隐式计算约束 |
 | `EDITION` | 标准版 / AI 版的能力边界、入口差异、独立计算门控与版本切换兼容 |
 | `ICON` | 图标语义、平台图标族、资产生成、对比与完整性验收 |
+| `COPY` | 全局文案态度、受控术语、分类句式、中英数光学间距、文案令牌与多语言就绪 |
 
 ## 5. 权威顺序
 

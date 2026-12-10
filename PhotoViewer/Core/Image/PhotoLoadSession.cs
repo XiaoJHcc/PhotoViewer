@@ -561,7 +561,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                     // 真解码失败时顶替预览不得冒充成功：与屏上无图同口径撤下并报错（STATE-02）。
                     if (initial && IsSubstitute) Replace(null, false);
                     // 屏上已有可用图时不报"无法打开该图片"；仅 Full 升级失败给出非阻塞提示，代理刷新失败保持静默。
-                    if (_image == null) Error = StatusMessages.DecodeFailedDetail(file.Name, "文件格式不受支持或内容已损坏");
+                    if (_image == null) Error = StatusMessages.DecodeFailedDetail(file.Name, Strings.Reason.UnsupportedOrCorrupted);
                     else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name); _fullFailed = true; }
                     IsLoadingVisible = false;
                     Changed?.Invoke();
@@ -592,8 +592,8 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
                     // 真解码被中断且屏上只有顶替预览时，顶替不得冒充成功（STATE-02）。
                     if (initial && IsSubstitute) Replace(null, false);
                     // IMAGE-03/IMAGE-10：屏上已有代理时升级失败只报非阻塞的 Full 提示，保留代理。
-                    if (_image == null) Error = StatusMessages.DecodeFailedDetail(file.Name, "加载已中断，请重新选择");
-                    else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name, "加载已中断"); _fullFailed = true; }
+                    if (_image == null) Error = StatusMessages.DecodeFailedDetail(file.Name, Strings.Reason.LoadInterrupted, Strings.Advice.Reselect);
+                    else if (!proxyRequested) { FullError = StatusMessages.FullLoadFailed(file.Name, Strings.Reason.LoadInterrupted); _fullFailed = true; }
                     IsLoadingVisible = false;
                     Changed?.Invoke();
                 }).ConfigureAwait(false);

@@ -17,6 +17,8 @@
     --pv-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
     --pv-accent: var(--pv-color-focus-ring);
     font-family: var(--pv-font);
+    /* COPY-04：Web 使用 CSS 标准 1/8 em 自动光学间隙，对齐 Apple 原生中英数视觉密度。 */
+    text-autospace: normal;
     -webkit-font-smoothing: antialiased;
 }
 

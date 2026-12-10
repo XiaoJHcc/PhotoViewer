@@ -8,6 +8,7 @@ using Android.App;
 using Android.Content;
 using Android.Database;
 using Android.Provider;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 
@@ -142,9 +143,9 @@ internal static class AndroidStorageSupport
         try
         {
             using var cursor = resolver.Query(uri, ProjectionColumns, null, null, null)
-                ?? throw new StorageException(StorageError.ObjectGone, $"{name} 无法读取属性");
+                ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.ObjectGone);
             if (!cursor.MoveToFirst())
-                throw new StorageException(StorageError.ObjectGone, $"{name} 已不存在");
+                throw new StorageException(StorageError.ObjectGone, Strings.Reason.ObjectGone);
             return ReadMetadata(cursor);
         }
         catch (StorageException)
@@ -278,7 +279,7 @@ internal static class AndroidStorageSupport
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".."
             || name.IndexOfAny(['/', '\\', '\0']) >= 0
             || name != name.Trim())
-            throw new StorageException(StorageError.InvalidName, $"无效文件名：{name}");
+            throw new StorageException(StorageError.InvalidName, Strings.Reason.InvalidName);
     }
 
     /// <summary>新建子文件的 MIME；XMP 侧车文件按 XML，其余按扩展名，未知回落 octet-stream。</summary>
@@ -323,27 +324,27 @@ internal static class AndroidStorageSupport
 
         string message = exception.Message ?? string.Empty;
         if (exception is Java.Nio.Channels.NonWritableChannelException)
-            return new StorageException(StorageError.ReadOnly, "文件为只读，无法写入", exception);
+            return new StorageException(StorageError.ReadOnly, Strings.Reason.FileReadOnly, exception);
         if (exception is Java.Nio.Channels.NonReadableChannelException || exception is Java.Lang.SecurityException)
-            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
+            return new StorageException(StorageError.AccessDenied, Strings.Reason.AccessOrWriteDenied, exception);
         if (message.Contains("EROFS", StringComparison.Ordinal)
             || message.Contains("Read-only file system", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageError.ReadOnly, "文件为只读，无法写入", exception);
+            return new StorageException(StorageError.ReadOnly, Strings.Reason.FileReadOnly, exception);
         if (message.Contains("EACCES", StringComparison.Ordinal)
             || message.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
+            return new StorageException(StorageError.AccessDenied, Strings.Reason.AccessOrWriteDenied, exception);
         if (IsSeekRejectionMessage(message))
-            return new StorageException(StorageError.NotSeekable, "当前存储不支持直接定位读写", exception);
+            return new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify, exception);
         if (exception is Java.IO.FileNotFoundException or FileNotFoundException or DirectoryNotFoundException
             || message.Contains("FileNotFoundException", StringComparison.Ordinal)
             || message.Contains("Missing file for ", StringComparison.Ordinal))
-            return new StorageException(StorageError.ObjectGone, $"目标已不存在，无法{operation}", exception);
+            return new StorageException(StorageError.ObjectGone, Strings.Reason.ObjectGone, exception);
         if (exception is UnauthorizedAccessException)
-            return new StorageException(StorageError.AccessDenied, $"没有{operation}的权限", exception);
+            return new StorageException(StorageError.AccessDenied, Strings.Reason.AccessOrWriteDenied, exception);
         if (exception is NotSupportedException)
-            return new StorageException(StorageError.NotSeekable, $"当前存储不支持{operation}", exception);
+            return new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify, exception);
         Console.Error.WriteLine($"[Storage] {operation}失败：{exception}");
-        return new StorageException(StorageError.IoError, $"无法{operation}", exception);
+        return new StorageException(StorageError.IoError, Strings.Reason.IoError, exception);
     }
 
     internal static StorageCapability FromFlags(int? flags, DocumentContractFlags mask) => flags is not { } value
@@ -519,7 +520,7 @@ public sealed class AndroidFileRef : IFileRef
             try
             {
                 pending = _resolver.OpenInputStream(_uri)
-                    ?? throw new StorageException(StorageError.ObjectGone, $"{Name} 无法打开（文件可能已移动或权限不足）");
+                    ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileOpenUnavailable);
                 // 取到流之后到交还调用方之间仍可能被取消：这条流还没有接手者，必须在这里关掉。
                 cancellationToken.ThrowIfCancellationRequested();
                 // Provider 的流可能来自管道（不可定位）：能定位的包一层 64KB 托管缓冲（减少 MetadataExtractor
@@ -695,7 +696,7 @@ public sealed class AndroidFileRef : IFileRef
                 throw AndroidStorageSupport.Wrap(exception, $"删除 {Name}");
             }
             if (!deleted)
-                throw new StorageException(StorageError.IoError, $"无法删除 {Name}");
+                throw new StorageException(StorageError.IoError, Strings.Reason.IoError);
         }, cancellationToken);
     }
 
@@ -1009,7 +1010,7 @@ public sealed class AndroidFolderRef : IFolderRef
             }
             using var cursor = _resolver.Query(BuildChildrenUri(), AndroidStorageSupport.ProjectionColumns,
                 null, null, null) ?? throw new StorageException(
-                StorageError.ObjectGone, $"{CachedName} 已不存在或无法访问");
+                StorageError.ObjectGone, Strings.Reason.ObjectGone);
         }, cancellationToken);
     }
 
@@ -1039,7 +1040,7 @@ public sealed class AndroidFolderRef : IFolderRef
         try
         {
             cursor = _resolver.Query(childrenUri, AndroidStorageSupport.ProjectionColumns, null, null, null)
-                ?? throw new StorageException(StorageError.ObjectGone, $"{CachedName} 已不存在或无法枚举");
+                ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.ObjectGone);
         }
         catch (StorageException)
         {
@@ -1111,7 +1112,7 @@ public sealed class AndroidFolderRef : IFolderRef
             return null;
         }
         if (!Directory.Exists(_localPath))
-            throw new StorageException(StorageError.ObjectGone, $"{CachedName} 已不存在");
+            throw new StorageException(StorageError.ObjectGone, Strings.Reason.ObjectGone);
         return null;
     }
 
@@ -1155,7 +1156,7 @@ public sealed class AndroidFolderRef : IFolderRef
 
             using var cursor = _resolver.Query(BuildChildrenUri(), AndroidStorageSupport.ProjectionColumns,
                 null, null, null) ?? throw new StorageException(
-                StorageError.ObjectGone, $"{CachedName} 已不存在或无法枚举");
+                StorageError.ObjectGone, Strings.Reason.ObjectGone);
             while (AndroidStorageSupport.MoveToNext(cursor, operation))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1219,14 +1220,14 @@ public sealed class AndroidFolderRef : IFolderRef
         catch (Exception exception) when (exception is Java.Lang.IllegalArgumentException)
         {
             Console.Error.WriteLine($"[Storage] 新建 {name} 被拒绝：{exception}");
-            throw new StorageException(StorageError.InvalidName, $"无法新建 {name}（文件名无效或目标不允许创建）", exception);
+            throw new StorageException(StorageError.InvalidName, Strings.Reason.InvalidNameOrCreateDenied, exception);
         }
         catch (Exception exception)
         {
             throw AndroidStorageSupport.Wrap(exception, $"新建 {name}");
         }
         if (created == null)
-            throw new StorageException(StorageError.IoError, $"无法新建 {name}");
+            throw new StorageException(StorageError.IoError, Strings.Reason.IoError);
         cancellationToken.ThrowIfCancellationRequested();
         return new AndroidFileRef(_resolver, created, _treeUri, name, 0UL, null, profile: _profile);
     }
@@ -1248,14 +1249,14 @@ public sealed class AndroidFolderRef : IFolderRef
     private AndroidUri BuildChildrenUri()
     {
         if (_documentId == null)
-            throw new StorageException(StorageError.Unsupported, $"{Name} 当前存储目录不支持浏览子文件");
+            throw new StorageException(StorageError.Unsupported, Strings.Reason.StorageNoBrowse);
         try
         {
             AndroidUri? children = _treeUri != null
                 ? DocumentsContract.BuildChildDocumentsUriUsingTree(_treeUri, _documentId)
                 : DocumentsContract.BuildChildDocumentsUri(_uri.Authority!, _documentId);
             return children
-                ?? throw new StorageException(StorageError.Unsupported, $"{Name} 当前存储目录不支持浏览子文件");
+                ?? throw new StorageException(StorageError.Unsupported, Strings.Reason.StorageNoBrowse);
         }
         catch (StorageException)
         {
@@ -1285,7 +1286,7 @@ public sealed class AndroidFolderRef : IFolderRef
     private string CachedName => Metadata.DisplayName
         ?? AndroidStorageSupport.NameFromDocumentId(_documentId)
         ?? _uri.LastPathSegment
-        ?? "文件夹";
+        ?? Strings.Status.FolderFallbackName;
 
     private AndroidDocumentMetadata Metadata
     {

@@ -306,7 +306,7 @@ test("OPEN-08：空态清空在途加载与提示，迟到结果不写入", asyn
     assert.equal(h.session.snapshot().loadingHint, false);
 });
 
-test("STATE-02：代理解码失败显示标题与文件名，不残留图像、不显示加载提示", async () => {
+test("STATE-02：代理解码失败显示标题、文件名与可求证原因，不残留图像、不显示加载提示", async () => {
     const h = harness();
     const a = fakePhoto("A.JPG");
     h.session.show(a);
@@ -315,7 +315,7 @@ test("STATE-02：代理解码失败显示标题与文件名，不残留图像、
     await flush();
 
     const snapshot = h.session.snapshot();
-    assert.deepEqual(snapshot.error, { title: "无法打开该图片", detail: "A.JPG" });
+    assert.deepEqual(snapshot.error, { title: "无法打开该图片", detail: "A.JPG（无法解码该图片）" });
     assert.equal(snapshot.surface, null);
     assert.equal(snapshot.original, null);
     assert.equal(snapshot.tier, "none");
@@ -732,7 +732,7 @@ test("FILM-06：伴侣写回失败时星级保持原值并提示失败文件", a
     assert.equal(await result, false);
     assert.equal(card.photo.rating, 2);
     assert.equal(card.companions[0].rating, 2);
-    assert.deepEqual(toasts, ["无法写入星级：A.ARW（文件只读）"]);
+    assert.deepEqual(toasts, ["无法写入星级：A.ARW（文件为只读，无法写入）"]);
 });
 
 test("FILM-06：代表写回失败即停止，不继续写伴侣", async () => {
@@ -749,7 +749,7 @@ test("FILM-06：代表写回失败即停止，不继续写伴侣", async () => {
     assert.equal(await result, false);
     assert.equal(clock.pendingTimers(), 0);
     assert.equal(card.photo.rating, 0);
-    assert.deepEqual(toasts, ["无法写入星级：A.JPG（文件只读）"]);
+    assert.deepEqual(toasts, ["无法写入星级：A.JPG（文件为只读，无法写入）"]);
 });
 
 test("FILM-06：写回期间第二次写入排队，按最后一次为准", async () => {

@@ -922,7 +922,7 @@ internal static class RatingChecks
             (await XmpRatingStoreFactory.Create(new LocalFileRef(noSafeJpgPath)).ReadAsync()).Value);
         c.Bytes("安全模式关闭时失败来源保持原字节", noSafeHeifOriginal, await File.ReadAllBytesAsync(noSafeHeifPath));
         c.True("安全模式关闭时结果标明相关文件星级可能不一致",
-            noSafeResult.FailureReason?.Contains("相关文件的星级可能不一致", StringComparison.Ordinal) == true);
+            noSafeResult.FailureReason?.Contains(PhotoViewer.Core.Design.Strings.Advice.PartialRatingInconsistent, StringComparison.Ordinal) == true);
     }
 
     // ---------------------------------------------------------------- 多 XMP / extended

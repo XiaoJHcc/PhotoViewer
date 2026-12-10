@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Xmp;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
 
@@ -80,16 +81,16 @@ public static class XmpRatingReader
         if (xmp == null)
         {
             return new XmpRatingSnapshot(
-                XmpRatingState.Invalid, null, source, "XMP 元数据为空或无法解析");
+                XmpRatingState.Invalid, null, source, Strings.Reason.XmpEmpty);
         }
 
         var property = xmp.GetProperty(XmpNamespace, "Rating");
         if (property?.Value == null) return XmpRatingSnapshot.Missing(source);
         if (!int.TryParse(property.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-            return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, "XMP 评分格式无效（非整数）");
+            return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, Strings.Reason.XmpRatingNotInteger);
         if (value == -1) return new XmpRatingSnapshot(XmpRatingState.Rejected, -1, source);
         if (value is >= 0 and <= 5) return new XmpRatingSnapshot(XmpRatingState.Rated, value, source);
-        return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, "XMP 评分数值超出范围");
+        return new XmpRatingSnapshot(XmpRatingState.Invalid, null, source, Strings.Reason.XmpRatingOutOfRange);
     }
 
     public static XmpRatingSnapshot ReadPacket(byte[] packet, XmpRatingSource source)
@@ -117,7 +118,7 @@ public static class XmpRatingReader
         var first = snapshots[0];
         return snapshots.All(snapshot => snapshot.State == first.State && snapshot.Value == first.Value)
             ? first
-            : new XmpRatingSnapshot(XmpRatingState.Conflict, null, source, "多份 XMP 的评分不一致");
+            : new XmpRatingSnapshot(XmpRatingState.Conflict, null, source, Strings.Reason.XmpConflictInFile);
     }
 
     /// <summary>单个目录的读取：包内容损坏（XML/XMP 解析失败）判 Invalid，不让一个坏目录吞掉其余信息。</summary>
@@ -131,7 +132,7 @@ public static class XmpRatingReader
         {
             Console.Error.WriteLine($"XMP 解析失败：{exception}");
             return new XmpRatingSnapshot(
-                XmpRatingState.Invalid, null, source, "XMP 元数据格式损坏或无法解析");
+                XmpRatingState.Invalid, null, source, Strings.Reason.XmpInvalid);
         }
     }
 
@@ -146,7 +147,7 @@ public static class XmpRatingReader
 
     /// <summary>
     /// 写入预检用：重新读取文件的内嵌 XMP 目录，返回目录数量、是否含 extended XMP、
-    /// 是否有无法解析的目录以及合并后的评分快照。调用方据此拒绝多目标/扩展 XMP。
+    /// 是否有无法解析的目录以及合并后的星级快照。调用方据此拒绝多目标/扩展 XMP。
     /// </summary>
     public static async Task<EmbeddedRatingProbe> ProbeEmbeddedAsync(
         IFileRef file,
@@ -174,7 +175,7 @@ public static class XmpRatingReader
                 XmpRatingState.Conflict,
                 null,
                 XmpRatingSource.Embedded,
-                "XMP 中存在多份元数据，无法确定写入目标");
+                Strings.Reason.XmpMultiplePackets);
         }
         else if (hasNullMeta)
         {
@@ -182,7 +183,7 @@ public static class XmpRatingReader
                 XmpRatingState.Invalid,
                 null,
                 XmpRatingSource.Embedded,
-                "XMP 元数据为空或无法解析");
+                Strings.Reason.XmpEmpty);
         }
         else
         {
@@ -193,7 +194,7 @@ public static class XmpRatingReader
     }
 
     /// <summary>
-    /// 读取文件自身的内嵌评分。内嵌是独立来源：sidecar 存在时也不会遮蔽这里的结果。
+    /// 读取文件自身的内嵌星级。内嵌是独立来源：sidecar 存在时也不会遮蔽这里的结果。
     /// </summary>
     public static async Task<XmpRatingSnapshot> ReadAsync(
         IFileRef file,

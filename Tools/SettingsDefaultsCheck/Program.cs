@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reactive.Concurrency;
 using System.Reflection;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -542,7 +543,7 @@ internal static class Program
         await WaitUntilAsync(() => store.SaveCalls >= 2);
         await Task.Delay(30);
         problems += Require(repository.Current.ContentEquals(good), "live 保存失败仍发布了运行时设置");
-        problems += Require(settings.PersistenceStatus?.Contains("保存设置失败", StringComparison.Ordinal) == true,
+        problems += Require(settings.PersistenceStatus?.Contains(Strings.Action.SaveSettings, StringComparison.Ordinal) == true,
             $"保存失败未刷新 PersistenceStatus：{settings.PersistenceStatus}");
         return problems;
     }
@@ -586,7 +587,7 @@ internal static class Program
 
         var problems = 0;
         problems += Require(corruptRepository.LoadOutcome == SettingsLoadOutcome.Recovered, "损坏文档未按恢复处理");
-        problems += Require(corruptSettings.PersistenceStatus?.Contains("已备份为 memory-backup", StringComparison.Ordinal) == true,
+        problems += Require(corruptSettings.PersistenceStatus?.Contains(Strings.Advice.BackedUpAndReset("memory-backup"), StringComparison.Ordinal) == true,
             $"损坏恢复状态未显示备份位置：{corruptSettings.PersistenceStatus}");
         problems += Require(corruptStore.SaveCalls == 0, "恢复默认值后未修改却写盘");
 
@@ -600,7 +601,7 @@ internal static class Program
         problems += Require(futureRepository.LoadOutcome == SettingsLoadOutcome.UnsupportedVersion && !futureRepository.CanCommit,
             "未来版本文档未进入不可写状态");
         problems += Require(futureStore.SaveCalls == 0, "未来版本文档被覆盖");
-        problems += Require(futureSettings.PersistenceStatus?.Contains("高于当前支持版本", StringComparison.Ordinal) == true,
+        problems += Require(futureSettings.PersistenceStatus?.Contains(Strings.Reason.SettingsVersionTooNew(3), StringComparison.Ordinal) == true,
             $"未来版本状态未显示：{futureSettings.PersistenceStatus}");
         return problems;
     }

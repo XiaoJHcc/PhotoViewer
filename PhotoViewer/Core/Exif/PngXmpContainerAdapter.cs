@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -9,7 +10,7 @@ namespace PhotoViewer.Core;
 /// 读取逐 chunk 校验边界与 CRC；tEXt/zTXt 中的 XMP 不视为 canonical。
 /// </summary>
 /// <remarks>
-/// 评分事务明确不支持 PNG 写入（iTXt 长度/CRC 事务未实现，裸写文本会写坏文件），
+/// 星级事务明确不支持 PNG 写入（iTXt 长度/CRC 事务未实现，裸写文本会写坏文件），
 /// 读取仍可用于完整 EXIF 展示。多个 iTXt XMP 包明确
 /// <see cref="StorageError.Unsupported"/>。
 /// </remarks>
@@ -40,7 +41,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
         var signature = new byte[Signature.Length];
         var signatureLength = await ReadAtMostAsync(stream, signature, cancellationToken).ConfigureAwait(false);
         if (signatureLength != Signature.Length || !signature.AsSpan().SequenceEqual(Signature))
-            throw new InvalidDataException("不是 PNG 文件");
+            throw Invalid("不是 PNG 文件");
 
         var buffer = new byte[81920];
         long position = Signature.Length;
@@ -55,17 +56,17 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
             var headerLength = await ReadAtMostAsync(stream, header, cancellationToken).ConfigureAwait(false);
             if (headerLength == 0) break;
             if (headerLength < header.Length)
-                throw new InvalidDataException($"PNG chunk 头不完整（偏移 {position}）");
+                throw Invalid("PNG chunk 头不完整", position);
 
             var chunkOffset = position;
             var length = BinaryPrimitives.ReadUInt32BigEndian(header);
             if (length > MaxChunkDataLength)
-                throw new InvalidDataException($"PNG chunk 长度非法（偏移 {chunkOffset}）");
+                throw Invalid("PNG chunk 长度非法", chunkOffset);
             var type = header[4..8];
             if (!IsChunkType(type))
-                throw new InvalidDataException($"PNG chunk 类型非法（偏移 {chunkOffset}）");
+                throw Invalid("PNG chunk 类型非法", chunkOffset);
             if (stream.CanSeek && chunkOffset + 12 + length > stream.Length)
-                throw new InvalidDataException($"PNG chunk 超出文件边界（偏移 {chunkOffset}）");
+                throw Invalid("PNG chunk 超出文件边界", chunkOffset);
 
             var dataLength = (int)length;
             var isITxt = type.SequenceEqual("iTXt"u8);
@@ -78,25 +79,25 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
             var crcBytes = new byte[4];
             await ReadFullyAsync(stream, crcBytes, cancellationToken).ConfigureAwait(false);
             if (BinaryPrimitives.ReadUInt32BigEndian(crcBytes) != payload.Crc)
-                throw new InvalidDataException($"PNG chunk CRC 校验失败（偏移 {chunkOffset}）");
+                throw Invalid("PNG chunk CRC 校验失败", chunkOffset);
 
             var chunk = new PngChunk(chunkOffset, 12 + dataLength);
             if (chunkIndex == 0 && (!type.SequenceEqual("IHDR"u8) || dataLength != 13))
-                throw new InvalidDataException("PNG 首个 chunk 必须是合法的 IHDR");
+                throw Invalid("PNG 首个 chunk 必须是合法的 IHDR");
 
             if (isITxt && payload.Data is { } itxt)
             {
                 if (itxt.Length < dataLength)
                 {
                     if (ClaimsXmpKeyword(itxt))
-                        throw new NotSupportedException("PNG iTXt XMP 超过支持的大小");
+                        throw new NotSupportedException(Strings.Reason.PngXmpTooLarge);
                 }
                 else if (ParseITxt(itxt, chunkOffset) is { } candidate)
                 {
                     if (candidate.Compressed)
-                        throw new NotSupportedException("PNG 的压缩 iTXt XMP 不受支持");
+                        throw new NotSupportedException(Strings.Reason.PngCompressedXmpUnsupported);
                     if (++xmpCount > 1)
-                        throw new InvalidDataException("PNG 包含多个 XMP 包，无法确定 canonical");
+                        throw Invalid("PNG 包含多个 XMP 包", reason: Strings.Reason.PngMultipleXmp);
                     xmp = new PngXmpChunk(chunkOffset, candidate.Prefix, candidate.Text);
                 }
             }
@@ -104,7 +105,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
             if (type.SequenceEqual("IEND"u8))
             {
                 if (dataLength != 0)
-                    throw new InvalidDataException("PNG IEND chunk 长度必须为零");
+                    throw Invalid("PNG IEND chunk 长度必须为零");
                 iend = chunk;
                 break;
             }
@@ -114,7 +115,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
         }
 
         if (iend is not { } iendChunk)
-            throw new InvalidDataException("PNG 缺少 IEND chunk");
+            throw Invalid("PNG 缺少 IEND chunk");
         return new PngLayout(iendChunk, xmp);
     }
 
@@ -154,27 +155,27 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
         if (keywordEnd <= 0 || !span[..keywordEnd].SequenceEqual(XmpKeywordBytes))
             return null;
         if (span.Length < keywordEnd + 5)
-            throw new InvalidDataException($"PNG iTXt XMP 结构不完整（偏移 {chunkOffset}）");
+            throw Invalid("PNG iTXt XMP 结构不完整", chunkOffset);
 
         var compressionFlag = span[keywordEnd + 1];
         var compressionMethod = span[keywordEnd + 2];
         if (compressionFlag == 1)
             return new ITxtCandidate(true, [], []);
         if (compressionFlag != 0 || compressionMethod != 0)
-            throw new InvalidDataException($"PNG iTXt XMP 压缩标记非法（偏移 {chunkOffset}）");
+            throw Invalid("PNG iTXt XMP 压缩标记非法", chunkOffset);
 
         var rest = span[(keywordEnd + 3)..];
         var languageEnd = rest.IndexOf((byte)0);
         if (languageEnd < 0)
-            throw new InvalidDataException($"PNG iTXt XMP 缺少语言标记（偏移 {chunkOffset}）");
+            throw Invalid("PNG iTXt XMP 缺少语言标记", chunkOffset);
         var translated = rest[(languageEnd + 1)..];
         var translatedEnd = translated.IndexOf((byte)0);
         if (translatedEnd < 0)
-            throw new InvalidDataException($"PNG iTXt XMP 缺少翻译关键字（偏移 {chunkOffset}）");
+            throw Invalid("PNG iTXt XMP 缺少翻译关键字", chunkOffset);
 
         var text = translated[(translatedEnd + 1)..];
         if (text.IsEmpty)
-            throw new InvalidDataException($"PNG iTXt XMP 包为空（偏移 {chunkOffset}）");
+            throw Invalid("PNG iTXt XMP 包为空", chunkOffset, Strings.Reason.XmpEmpty);
 
         var prefixLength = data.Length - text.Length;
         return new ITxtCandidate(false, span[..prefixLength].ToArray(), text.ToArray());
@@ -192,7 +193,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
         while (read < buffer.Length)
         {
             var count = await stream.ReadAsync(buffer[read..], cancellationToken).ConfigureAwait(false);
-            if (count == 0) throw new EndOfStreamException("PNG 数据提前结束");
+            if (count == 0) throw Truncated("PNG 数据提前结束");
             read += count;
         }
     }
@@ -207,6 +208,20 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
             read += count;
         }
         return read;
+    }
+
+    private static InvalidDataException Invalid(string detail, long? offset = null, string? reason = null)
+    {
+        Console.Error.WriteLine(offset is { } value
+            ? $"PNG XMP 解析失败（偏移 {value}）：{detail}"
+            : $"PNG XMP 解析失败：{detail}");
+        return new InvalidDataException(reason ?? Strings.Reason.PngInvalid);
+    }
+
+    private static EndOfStreamException Truncated(string detail)
+    {
+        Console.Error.WriteLine($"PNG XMP 解析失败：{detail}");
+        return new EndOfStreamException(Strings.Reason.PngInvalid);
     }
 
     private static bool IsChunkType(ReadOnlySpan<byte> type)

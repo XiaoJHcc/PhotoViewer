@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.Content;
 using Java.Nio.Channels;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 using JavaFileDescriptor = Java.IO.FileDescriptor;
@@ -113,12 +114,12 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
         {
             string accessMode = mode == StorageAccessMode.Read ? "r" : "rw";
             descriptor = resolver.OpenFileDescriptor(uri, accessMode)
-                ?? throw new StorageException(StorageError.ObjectGone, $"{name} 无法打开（文件可能已移动或权限不足）");
+                ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileOpenUnavailable);
             var fileDescriptor = descriptor.FileDescriptor;
             if (fileDescriptor == null)
             {
                 Console.Error.WriteLine($"[Storage] {name} 缺少文件描述符");
-                throw new StorageException(StorageError.IoError, $"{name} 无法打开（文件可能已移动或权限不足）");
+                throw new StorageException(StorageError.IoError, Strings.Reason.FileOpenUnavailable);
             }
 
             if (mode == StorageAccessMode.Read)
@@ -132,7 +133,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
                 if (readDescriptor == null)
                 {
                     Console.Error.WriteLine($"[Storage] {name} 无法复制文件描述符");
-                    throw new StorageException(StorageError.IoError, $"{name} 无法打开（文件可能已移动或权限不足）");
+                    throw new StorageException(StorageError.IoError, Strings.Reason.FileOpenUnavailable);
                 }
                 input = new ParcelFileDescriptor.AutoCloseInputStream(readDescriptor);
                 output = new ParcelFileDescriptor.AutoCloseOutputStream(descriptor);
@@ -143,12 +144,12 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             if (readChannel == null && writeChannel == null)
             {
                 Console.Error.WriteLine($"[Storage] {name} 缺少文件通道");
-                throw new StorageException(StorageError.IoError, $"{name} 当前不支持直接读写");
+                throw new StorageException(StorageError.IoError, Strings.Reason.StorageNoDirectModify);
             }
             if (mode != StorageAccessMode.Read && (readChannel == null || writeChannel == null))
             {
                 Console.Error.WriteLine($"[Storage] {name} 缺少读写通道");
-                throw new StorageException(StorageError.IoError, $"{name} 当前不支持直接读写");
+                throw new StorageException(StorageError.IoError, Strings.Reason.StorageNoDirectModify);
             }
 
             var lengthChannel = readChannel ?? writeChannel!;
@@ -162,7 +163,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             {
                 Console.Error.WriteLine($"[Storage] {name} 描述符不可定位：{exception}");
                 throw new StorageException(
-                    StorageError.NotSeekable, $"{name} 来自不支持直接定位读写的存储来源", exception);
+                    StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify, exception);
             }
 
             long? length = null;
@@ -290,7 +291,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
         ThrowIfDisposed();
         if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
         if (_mode == StorageAccessMode.Read)
-            throw new StorageException(StorageError.ReadOnly, $"{_name} 为只读文件，无法写入");
+            throw new StorageException(StorageError.ReadOnly, Strings.Reason.FileReadOnly);
         if (buffer.IsEmpty) return;
 
         await Task.Run(() => WriteCore(offset, buffer), cancellationToken).ConfigureAwait(false);
@@ -308,9 +309,9 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfDisposed();
         if (length < 0)
-            throw new StorageException(StorageError.IoError, $"无效的文件长度：{length}");
+            throw new StorageException(StorageError.IoError, Strings.Reason.IoError);
         if (_mode == StorageAccessMode.Read)
-            throw new StorageException(StorageError.ReadOnly, $"{_name} 为只读文件，无法写入");
+            throw new StorageException(StorageError.ReadOnly, Strings.Reason.FileReadOnly);
 
         await Task.Run(() => SetLengthCore(length), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
@@ -357,7 +358,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             try
             {
                 var channel = _readChannel
-                    ?? throw new StorageException(StorageError.NotSeekable, $"{_name} 当前不支持直接读写");
+                    ?? throw new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify);
                 // 容器头解析（HEIF/TIFF）连续发起大量小块读取：一次预读 32KB 到托管缓冲，后续小读零 JNI。
                 if (count <= ReadCacheSize / 2)
                 {
@@ -407,7 +408,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             try
             {
                 var channel = _writeChannel
-                    ?? throw new StorageException(StorageError.NotSeekable, $"{_name} 当前不支持直接读写");
+                    ?? throw new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify);
                 _cacheLength = 0;
                 channel.Position(offset);
                 _output!.Write(array, arrayOffset, count);
@@ -427,11 +428,11 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             try
             {
                 var channel = _writeChannel
-                    ?? throw new StorageException(StorageError.NotSeekable, $"{_name} 当前不支持直接读写");
+                    ?? throw new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify);
                 _cacheLength = 0;
                 global::Android.Systems.Os.Ftruncate(_fileDescriptor, length);
                 if (channel.Size() != length)
-                    throw new StorageException(StorageError.Unsupported, $"无法修改 {_name}（当前存储不支持此操作）");
+                    throw new StorageException(StorageError.Unsupported, Strings.Reason.StorageUnsupported);
                 channel.Force(true);
             }
             catch (Exception exception) when (exception is not StorageException)
@@ -445,17 +446,17 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
     private StorageException WrapSetLengthFailure(Exception exception)
     {
         if (exception is Java.Nio.Channels.NonWritableChannelException)
-            return new StorageException(StorageError.ReadOnly, $"{_name} 为只读文件，无法写入", exception);
+            return new StorageException(StorageError.ReadOnly, Strings.Reason.FileReadOnly, exception);
 
         string message = exception.Message ?? string.Empty;
         if (message.Contains("ENOTSUP", StringComparison.Ordinal)
             || message.Contains("EOPNOTSUPP", StringComparison.Ordinal)
             || message.Contains("Function not implemented", StringComparison.OrdinalIgnoreCase)
             || message.Contains("Operation not supported", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageError.Unsupported, $"无法修改 {_name}（当前存储不支持此操作）", exception);
+            return new StorageException(StorageError.Unsupported, Strings.Reason.StorageUnsupported, exception);
 
         Console.Error.WriteLine($"[Storage] 修改 {_name} 大小失败：{exception}");
-        return new StorageException(StorageError.IoError, $"无法写入 {_name}", exception);
+        return new StorageException(StorageError.IoError, Strings.Reason.IoError, exception);
     }
 
     private void FlushCore()

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -32,11 +33,11 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
         if (headerLength != header.Length ||
             !header.AsSpan(0, 4).SequenceEqual("RIFF"u8) ||
             !header.AsSpan(8, 4).SequenceEqual("WEBP"u8))
-            throw new InvalidDataException("不是 WebP 文件");
+            throw Invalid("不是 WebP 文件");
 
         var riffEnd = 8L + BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
         if (stream.CanSeek && riffEnd > stream.Length)
-            throw new InvalidDataException("WebP RIFF 长度超出文件");
+            throw Invalid("WebP RIFF 长度超出文件");
 
         var buffer = new byte[81920];
         WebpChunk? xmp = null;
@@ -47,36 +48,36 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
         while (position < riffEnd)
         {
             if (riffEnd - position < 8)
-                throw new InvalidDataException($"WebP chunk 头不完整（偏移 {position}）");
+                throw Invalid("WebP chunk 头不完整", position);
 
             var chunkHeader = new byte[8];
             await ReadFullyAsync(stream, chunkHeader, cancellationToken).ConfigureAwait(false);
             var fourCc = BinaryPrimitives.ReadUInt32LittleEndian(chunkHeader);
             var size = BinaryPrimitives.ReadUInt32LittleEndian(chunkHeader.AsSpan(4));
             if (size > int.MaxValue - 8)
-                throw new InvalidDataException($"WebP chunk 长度非法（偏移 {position}）");
+                throw Invalid("WebP chunk 长度非法", position);
 
             var payloadLength = (int)size;
             if (position + 8 + payloadLength > riffEnd)
-                throw new InvalidDataException($"WebP chunk 超出 RIFF 边界（偏移 {position}）");
+                throw Invalid("WebP chunk 超出 RIFF 边界", position);
             var totalLength = 8L + payloadLength + (payloadLength & 1);
             if (position + totalLength > riffEnd)
-                throw new InvalidDataException($"WebP chunk 缺少偶数对齐填充（偏移 {position}）");
+                throw Invalid("WebP chunk 缺少偶数对齐填充", position);
 
             if (fourCc == Vp8xFourCc)
             {
                 if (chunkIndex != 0)
-                    throw new InvalidDataException("WebP 的 VP8X 必须是第一个 chunk");
+                    throw Invalid("WebP 的 VP8X 必须是第一个 chunk");
                 if (payloadLength != 10)
-                    throw new InvalidDataException("WebP VP8X chunk 长度必须为 10");
+                    throw Invalid("WebP VP8X chunk 长度必须为 10");
             }
 
             if (fourCc == XmpFourCc)
             {
                 if (xmp != null)
-                    throw new InvalidDataException("WebP 包含多个 XMP chunk，无法确定 canonical");
+                    throw Invalid("WebP 包含多个 XMP chunk", reason: Strings.Reason.WebpMultipleXmp);
                 if (payloadLength == 0)
-                    throw new InvalidDataException("WebP XMP chunk 为空");
+                    throw Invalid("WebP XMP chunk 为空", reason: Strings.Reason.WebpEmptyXmp);
 
                 var payload = new byte[payloadLength];
                 await ReadFullyAsync(stream, payload, cancellationToken).ConfigureAwait(false);
@@ -96,7 +97,7 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
         }
 
         if (position != riffEnd)
-            throw new InvalidDataException("WebP RIFF 长度与 chunk 布局不一致");
+            throw Invalid("WebP RIFF 长度与 chunk 布局不一致");
 
         return new WebpLayout(xmp is { } chunk ? chunk.Offset + 8 : null, xmpPayload);
     }
@@ -107,7 +108,7 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
         while (read < buffer.Length)
         {
             var count = await stream.ReadAsync(buffer[read..], cancellationToken).ConfigureAwait(false);
-            if (count == 0) throw new EndOfStreamException("WebP 数据提前结束");
+            if (count == 0) throw Truncated("WebP 数据提前结束");
             read += count;
         }
     }
@@ -141,9 +142,23 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
             var read = await stream
                 .ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)), cancellationToken)
                 .ConfigureAwait(false);
-            if (read == 0) throw new EndOfStreamException("WebP 数据提前结束");
+            if (read == 0) throw Truncated("WebP 数据提前结束");
             remaining -= read;
         }
+    }
+
+    private static InvalidDataException Invalid(string detail, long? offset = null, string? reason = null)
+    {
+        Console.Error.WriteLine(offset is { } value
+            ? $"WebP XMP 解析失败（偏移 {value}）：{detail}"
+            : $"WebP XMP 解析失败：{detail}");
+        return new InvalidDataException(reason ?? Strings.Reason.WebpInvalid);
+    }
+
+    private static EndOfStreamException Truncated(string detail)
+    {
+        Console.Error.WriteLine($"WebP XMP 解析失败：{detail}");
+        return new EndOfStreamException(Strings.Reason.WebpInvalid);
     }
 
     private readonly record struct WebpChunk(long Offset, int PayloadLength, long TotalLength);

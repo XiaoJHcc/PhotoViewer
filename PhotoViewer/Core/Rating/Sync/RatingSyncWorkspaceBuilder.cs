@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Rating.Sync;
 
 /// <summary>
-/// 星级同步工作区扫描器：枚举目录、读取身份/内嵌评分/canonical XMP 包，并按
+/// 星级同步工作区扫描器：枚举目录、读取身份/内嵌星级/canonical XMP 包，并按
 /// <see cref="PhotoIdentityMatcher"/> 的确定性身份归并为逻辑照片行。
 /// 全程只读；单个文件读取失败降级为单元格诊断，不中断整个扫描。
 /// </summary>
@@ -178,7 +179,7 @@ public static class RatingSyncWorkspaceBuilder
             new(
                 RatingSyncScope.DatabaseScopeId,
                 RatingSyncScopeKind.Database,
-                "星级数据库",
+                Strings.Rating.SourceDatabase,
                 "DB",
                 Folder: null,
                 IsCurrentMainFolder: false,
@@ -304,7 +305,7 @@ public static class RatingSyncWorkspaceBuilder
         else
         {
             identity = new PhotoIdentityProbe(originalStem: file.Name);
-            embedded = XmpRatingSnapshot.Unreadable(XmpRatingSource.Embedded, "无法读取照片身份");
+            embedded = XmpRatingSnapshot.Unreadable(XmpRatingSource.Embedded, Strings.Reason.DatabaseMetadataReadFailed);
         }
 
         bool hasCanonicalPacket = false;
@@ -321,7 +322,7 @@ public static class RatingSyncWorkspaceBuilder
             }
             catch (Exception exception) when (exception is StorageException or IOException)
             {
-                diagnostic = "无法读取 canonical XMP 包";
+                diagnostic = Strings.Reason.XmpUnreadable;
                 if (embedded.State == XmpRatingState.Missing)
                     embedded = XmpRatingSnapshot.Unreadable(XmpRatingSource.Embedded, diagnostic);
             }
@@ -641,7 +642,7 @@ public static class RatingSyncWorkspaceBuilder
                         XmpRatingState.Missing,
                         null,
                         XmpRatingSource.Sidecar,
-                        "同名 sidecar 不存在");
+                        Strings.Rating.SidecarMissing);
                 }
 
                 cells[sidecarColumn.Id] = new RatingSyncCell(

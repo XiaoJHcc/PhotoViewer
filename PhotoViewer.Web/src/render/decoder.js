@@ -16,6 +16,7 @@
 import { systemClock } from "../core/clock.js";
 import { mulberry32 } from "../core/features.js";
 import { drawTile } from "./procedural.js";
+import { getString } from "../strings.g.js";
 
 const DEFAULT_LATENCY = {
     proxy: [40, 120],
@@ -73,7 +74,7 @@ function pickLatency(range, seed) {
 }
 
 function abortError() {
-    const error = new Error("已取消");
+    const error = new Error(getString("reason.canceled"));
     error.name = "AbortError";
     return error;
 }
@@ -135,7 +136,7 @@ export function createCanvas(width, height) {
         canvas.height = height;
         return canvas;
     }
-    throw new Error("当前环境不支持 Canvas 绘制");
+    throw new Error(getString("reason.canvasUnsupported"));
 }
 
 function transferCanvas(canvas) {
@@ -146,7 +147,7 @@ function transferCanvas(canvas) {
 function browserSurface({ width, height, paint }) {
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("无法取得 Canvas2D 上下文");
+    if (!ctx) throw new Error(getString("reason.canvasUnsupported"));
     paint(ctx);
     return transferCanvas(canvas);
 }
@@ -174,7 +175,7 @@ function browserEnhance(surface, { width, height }) {
     const h = Math.max(1, Math.round(toNumber(height, toNumber(surface.height, 1))));
     const canvas = createCanvas(w, h);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("无法取得 Canvas2D 上下文");
+    if (!ctx) throw new Error(getString("reason.canvasUnsupported"));
     const filterSupported = "filter" in ctx;
     if (filterSupported) ctx.filter = "contrast(1.16) saturate(1.45) brightness(1.03)";
     ctx.drawImage(surface, 0, 0, w, h);
@@ -187,7 +188,7 @@ function browserEnhance(surface, { width, height }) {
 }
 
 function decodeFailure(photo, tier) {
-    const error = new Error(tier === "full" ? "无法载入全分辨率" : "无法解码该图片");
+    const error = new Error(getString(tier === "full" ? "action.loadFull" : "reason.decodeFailed"));
     error.code = "decode-failed";
     error.tier = tier;
     error.photoId = photo ? photo.id : null;

@@ -1211,7 +1211,7 @@ struct AiSettingsPage: View {
             if ai.dinoEnabled {
                 Section("特征数据库") {
                     HStack {
-                        Text("清除已提取的 DINO / CV 特征（不可撤销）")
+                        Text("清除已提取的DINO / CV特征（不可撤销）")
                         Spacer()
                         Button(ai.clearButtonText) { confirmingClear = true }
                             .disabled(ai.clearBusy)
@@ -1223,11 +1223,11 @@ struct AiSettingsPage: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("清除特征数据库？", isPresented: $confirmingClear) {
+        .confirmationDialog("清除特征数据库", isPresented: $confirmingClear) {
             Button("清除", role: .destructive) { vm.send(["type": "clearDatabase"]) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("已提取的 DINO / CV 特征与缓存将被清除，此操作不可撤销。")
+            Text("已提取的DINO / CV特征与缓存将被清除，此操作不可撤销。")
         }
     }
 }

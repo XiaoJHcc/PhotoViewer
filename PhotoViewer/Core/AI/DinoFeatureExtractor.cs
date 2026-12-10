@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -104,10 +105,14 @@ public static class DinoFeatureExtractor
 
     private static InferenceSession CreateSession(bool useGpu)
     {
-        var bytes = _modelBytesOverride
-            ?? DinoModelResources.TryLoadModelBytes()
-            ?? throw new FileNotFoundException(
-                $"DINOv3 ONNX 模型未找到：{DinoModelResources.ModelAssetUri}。按 DEV.md「DINOv3 ONNX 模型」从独立仓 PhotoViewer-Training 导出到 PhotoViewer/Assets/Models/ 后重新构建。");
+        var bytes = _modelBytesOverride ?? DinoModelResources.TryLoadModelBytes();
+        if (bytes is null)
+        {
+            Console.Error.WriteLine(
+                $"[DinoFeatureExtractor] DINOv3 ONNX 模型未找到：{DinoModelResources.ModelAssetUri}。" +
+                "按 DEV.md「DINOv3 ONNX 模型」从独立仓 PhotoViewer-Training 导出到 PhotoViewer/Assets/Models/ 后重新构建。");
+            throw new FileNotFoundException(Strings.Reason.AiModelMissing);
+        }
 
         // 批量作用域内为本次构建申请准入:几 MB 的缩略图 root 盖不住模型 + 工作区。
         // 模型 blob 在 TryLoadModelBytes 返回时已分配(该 API 不暴露 size),故按"模型 + 工作区"整体入账;
@@ -151,7 +156,7 @@ public static class DinoFeatureExtractor
         long request = modelBytes + SessionWorkspaceBytes;
         if (MemoryGovernor.TryAcquire(request, DecodePriority.P3_Background, out var permit) && permit != null)
             return permit;
-        throw new AnalysisMemoryException("DINO 会话内存不足", request);
+        throw new AnalysisMemoryException(Strings.Reason.AiSessionOutOfMemory, request);
     }
 
     /// <summary>会话选项:图优化 + 单线程 inter-op、全核 intra-op;关闭线程自旋,把 CPU 让给其它并行段。</summary>
@@ -299,7 +304,7 @@ public static class DinoFeatureExtractor
             Console.Error.WriteLine(
                 $"[DinoFeatureExtractor] DINOv3 ONNX 模型缺少必要输出端口：cls={hasCls}, patch={hasPatch}。" +
                 "请用最新 Training/onnx/export_dinov3_onnx.py 重新导出（CLS + patch 双输出）。");
-            throw new UserFacingException("AI 模型文件不完整或版本不兼容");
+            throw new UserFacingException(Strings.Reason.AiModelIncompatible);
         }
     }
 
@@ -457,7 +462,7 @@ public static class DinoFeatureExtractor
             {
                 Console.Error.WriteLine(
                     $"[DinoFeatureExtractor] 模型输入缩放失败：{size}×{size}，SkiaImageCodec.ScaleToExact 返回 null");
-                throw new UserFacingException("图像预处理失败，无法用于 AI 分析");
+                throw new UserFacingException(Strings.Reason.AiPreprocessFailed);
             }
 
             return scaled;

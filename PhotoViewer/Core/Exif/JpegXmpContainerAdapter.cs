@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -52,11 +53,11 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
     {
         var fileLength = session.Length;
         if (fileLength < 4)
-            throw Malformed("JPEG 文件过短或已损坏");
+            throw Malformed(Strings.Reason.JpegTooShort);
 
         var header = await ReadBytesAsync(session, 0, 2, cancellationToken).ConfigureAwait(false);
         if (header[0] != 0xFF || header[1] != 0xD8)
-            throw Malformed("不是有效的 JPEG 文件");
+            throw Malformed(Strings.Reason.JpegInvalid);
 
         CanonicalSegment? canonical = null;
         long position = 2;
@@ -67,7 +68,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
             var marker = await ReadBytesAsync(session, position, 2, cancellationToken).ConfigureAwait(false);
             if (marker[0] != 0xFF)
                 throw Malformed(
-                    "JPEG 文件结构不完整或已损坏",
+                    Strings.Reason.JpegStructureDamaged,
                     $"偏移 {position} 处缺少 JPEG marker 前缀");
 
             var markerStart = position;
@@ -83,7 +84,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
 
             if (code == 0x00)
                 throw Malformed(
-                    "JPEG 文件结构不完整或已损坏",
+                    Strings.Reason.JpegStructureDamaged,
                     $"偏移 {markerStart} 处出现无效 marker 0x00");
 
             if (code == 0xD9)
@@ -93,7 +94,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
             }
 
             if (code == 0xD8)
-                throw Malformed("JPEG 文件结构不完整或已损坏", "JPEG 中出现重复的 SOI");
+                throw Malformed(Strings.Reason.JpegStructureDamaged, "JPEG 中出现重复的 SOI");
 
             if (code == 0xDA)
             {
@@ -101,7 +102,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
                     .ConfigureAwait(false);
                 var sosLength = (sosLengthBytes[0] << 8) | sosLengthBytes[1];
                 if (sosLength < 2 || position + sosLength > fileLength)
-                    throw Malformed("JPEG 文件结构不完整或已损坏", "JPEG SOS 段长度无效");
+                    throw Malformed(Strings.Reason.JpegStructureDamaged, "JPEG SOS 段长度无效");
                 terminated = true;
                 break;
             }
@@ -112,12 +113,12 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
             var lengthBytes = await ReadBytesAsync(session, position, 2, cancellationToken).ConfigureAwait(false);
             var length = (lengthBytes[0] << 8) | lengthBytes[1];
             if (length < 2)
-                throw Malformed("JPEG 文件结构不完整或已损坏", $"偏移 {markerStart} 处 JPEG 段长度无效");
+                throw Malformed(Strings.Reason.JpegStructureDamaged, $"偏移 {markerStart} 处 JPEG 段长度无效");
 
             var payloadOffset = position + 2;
             var payloadLength = length - 2;
             if (payloadLength > fileLength - payloadOffset)
-                throw Malformed("JPEG 文件结构不完整或已损坏", $"偏移 {markerStart} 处 JPEG 段被截断");
+                throw Malformed(Strings.Reason.JpegStructureDamaged, $"偏移 {markerStart} 处 JPEG 段被截断");
 
             if (code == 0xE1 && payloadLength >= CanonicalXmpIdentifier.Length)
             {
@@ -129,14 +130,14 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
                     if (canonical != null)
                     {
                         Console.Error.WriteLine("JPEG 中存在多个 canonical XMP APP1 段");
-                        throw Unsupported("JPEG 包含多份 XMP 元数据，无法确定写入目标");
+                        throw Unsupported(Strings.Reason.JpegMultipleXmp);
                     }
 
                     var packetLength = payloadLength - CanonicalXmpIdentifier.Length;
                     if (packetLength == 0)
                     {
                         Console.Error.WriteLine("JPEG canonical XMP 包为空");
-                        throw Malformed("JPEG 中的 XMP 数据为空");
+                        throw Malformed(Strings.Reason.JpegEmptyXmp);
                     }
 
                     canonical = new CanonicalSegment(
@@ -149,7 +150,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
         }
 
         if (!terminated)
-            throw Malformed("JPEG 文件结构不完整或已损坏", "JPEG 缺少 EOI 或 SOS，文件可能被截断");
+            throw Malformed(Strings.Reason.JpegStructureDamaged, "JPEG 缺少 EOI 或 SOS，文件可能被截断");
 
         return canonical;
     }
@@ -161,7 +162,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
         CancellationToken cancellationToken)
     {
         if (offset < 0 || length < 0 || length > session.Length - offset)
-            throw Malformed("JPEG 文件结构不完整或已损坏", "JPEG 结构被截断");
+            throw Malformed(Strings.Reason.JpegStructureDamaged, "JPEG 结构被截断");
         return await XmpContainerIO.ReadExactlyAsync(session, offset, length, cancellationToken)
             .ConfigureAwait(false);
     }

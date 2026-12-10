@@ -7,20 +7,24 @@ on:
       - "PhotoViewer.Web/**"
       - "Design/tokens.json"
       - "Design/icons.json"
+      - "Design/strings/**"
       - "PhotoViewer/Assets/Icons/**"
       - "PhotoViewer.Shared/IconCatalog.g.cs"
       - "Tools/generate-design-tokens.py"
       - "Tools/generate-icons.py"
+      - "Tools/generate-strings.py"
       - ".github/workflows/web-pages.yml"
   pull_request:
     paths:
       - "PhotoViewer.Web/**"
       - "Design/tokens.json"
       - "Design/icons.json"
+      - "Design/strings/**"
       - "PhotoViewer/Assets/Icons/**"
       - "PhotoViewer.Shared/IconCatalog.g.cs"
       - "Tools/generate-design-tokens.py"
       - "Tools/generate-icons.py"
+      - "Tools/generate-strings.py"
       - ".github/workflows/web-pages.yml"
   workflow_dispatch:
 
@@ -41,7 +45,9 @@ jobs:
       - name: Python 图标依赖
         run: python3 -m pip install fonttools brotli
       - name: 令牌产物最新
-        run: python3 Tools/generate-design-tokens.py --check
+        run: |
+          python3 Tools/generate-design-tokens.py --check
+          python3 Tools/generate-strings.py --check
       - name: 图标产物最新
         run: |
           python3 Tools/generate-icons.py --check

@@ -3,6 +3,7 @@ using System.Reactive.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
@@ -53,7 +54,7 @@ internal sealed partial class WindowsSettingsPages
         OnSetting(nameof(SettingsViewModel.SimilarityMaxResults),
             () => maxResults.Value = _settings.SimilarityMaxResults);
 
-        var clearButton = NewButton("清除特征数据库", () => _ = ClearDatabaseAsync());
+        var clearButton = NewButton(Strings.Dialog.ClearDatabaseTitle, () => _ = ClearDatabaseAsync());
         clearButton.IsEnabled = !_settings.ClearDbBusy;
         OnSetting(nameof(SettingsViewModel.ClearDbBusy),
             () => clearButton.IsEnabled = !_settings.ClearDbBusy);
@@ -72,8 +73,8 @@ internal sealed partial class WindowsSettingsPages
         });
 
         var clearRow = WindowsSettingsCard.Row(
-            "清除已提取的 DINO / CV 特征(不可撤销)",
-            "删除 features.db 中的特征与派生缓存，之后可重新提取",
+            Strings.Dialog.ClearDatabaseCardTitle,
+            null,
             clearButton);
 
         var similarityGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
@@ -119,10 +120,10 @@ internal sealed partial class WindowsSettingsPages
 
         var dialog = new ContentDialog
         {
-            Title = "清除特征数据库",
-            Content = "已提取的 DINO / CV 特征与缓存将被清除，此操作不可撤销。",
-            PrimaryButtonText = "清除",
-            CloseButtonText = "取消",
+            Title = Strings.Dialog.ClearDatabaseTitle,
+            Content = Strings.Dialog.ClearDatabaseBody,
+            PrimaryButtonText = Strings.Dialog.ClearDatabaseConfirm,
+            CloseButtonText = Strings.Dialog.Cancel,
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = root,
         };

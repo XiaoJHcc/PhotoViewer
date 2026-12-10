@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.Settings;
@@ -141,7 +142,11 @@ public sealed class SettingsRepository
                         case SettingsDocumentReadStatus.UnsupportedVersion:
                             outcome = SettingsLoadOutcome.UnsupportedVersion;
                             writable = false;
-                            LastLoadError = $"设置文件版本（{read.Version}）高于当前支持版本，已使用默认设置（当前无法保存更改）";
+                            LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                                read.Version is { } documentVersion
+                                    ? Strings.Reason.SettingsVersionTooNew(documentVersion)
+                                    : Strings.Reason.Unknown,
+                                Strings.Advice.DefaultsUsedReadOnly);
                             break;
 
                         case SettingsDocumentReadStatus.UnsupportedLegacy:
@@ -150,11 +155,13 @@ public sealed class SettingsRepository
                             writable = backupPath is not null;
                             if (writable)
                             {
-                                LastLoadError = $"旧版设置已备份为 {backupPath}，并已恢复默认设置";
+                                LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                                    Strings.Reason.SettingsLegacyReset, Strings.Advice.BackedUpAndReset(backupPath!));
                             }
                             else
                             {
-                                LastLoadError = "旧版设置文件无法备份，当前无法保存更改";
+                                LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                                    Strings.Reason.SettingsLegacyBackupFailed, Strings.Advice.CannotSaveChanges);
                             }
                             break;
 
@@ -164,12 +171,14 @@ public sealed class SettingsRepository
                             {
                                 outcome = SettingsLoadOutcome.Unreadable;
                                 writable = false;
-                                LastLoadError = "设置文件已损坏且无法备份，当前无法保存更改";
+                                LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                                    Strings.Reason.SettingsCorruptedBackupFailed, Strings.Advice.CannotSaveChanges);
                             }
                             else
                             {
                                 outcome = SettingsLoadOutcome.Recovered;
-                                LastLoadError = $"设置文件已损坏，已备份为 {backupPath}，并已恢复默认设置";
+                                LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                                    Strings.Reason.SettingsCorrupted, Strings.Advice.BackedUpAndReset(backupPath));
                             }
                             break;
                     }
@@ -184,7 +193,7 @@ public sealed class SettingsRepository
                 outcome = SettingsLoadOutcome.Unreadable;
                 writable = false;
                 Console.Error.WriteLine($"[SettingsRepository] 读取设置失败: {ex}");
-                LastLoadError = $"读取设置失败：{StatusMessages.ReasonFor(ex)}";
+                LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings, StatusMessages.ReasonFor(ex));
             }
 
             _current = settings;
@@ -220,7 +229,8 @@ public sealed class SettingsRepository
         {
             if (!_writable)
             {
-                LastSaveError = "设置处于只读保护状态，未保存更改";
+                LastSaveError = StatusMessages.PlainFailed(Strings.Action.SaveSettings,
+                    Strings.Reason.SettingsReadOnlyProtected, Strings.Advice.ChangesNotSaved);
                 return false;
             }
 
@@ -282,7 +292,7 @@ public sealed class SettingsRepository
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[SettingsRepository] 备份设置文件失败: {ex}");
-            LastLoadError = $"备份设置文件失败：{StatusMessages.ReasonFor(ex)}";
+            LastLoadError = StatusMessages.PlainFailed(Strings.Action.BackupSettings, StatusMessages.ReasonFor(ex));
             return null;
         }
     }

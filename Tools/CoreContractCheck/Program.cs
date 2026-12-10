@@ -73,6 +73,7 @@ internal static class Program
             RefreshRegressionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             MetadataSessionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StatusMessageChecks.Run(checks);
+            StringCatalogChecks.Run(checks);
             TooltipTextChecks.Run(checks);
             SettingsPresentationChecks.Run(checks);
             PhotoMenuCatalogChecks.Run(checks);

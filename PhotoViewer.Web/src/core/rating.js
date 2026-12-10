@@ -8,6 +8,8 @@
  * 表示磁盘上没有 sidecar（不预留来源），否则为 { rating, state } 记录。
  */
 
+import { formatPlural, getString } from "../strings.g.js";
+
 const RATING_STATES = Object.freeze({
     RATED: "rated",
     MISSING: "missing",
@@ -17,19 +19,18 @@ const RATING_STATES = Object.freeze({
     UNREADABLE: "unreadable",
 });
 
-const RATING_STATE_LABELS = Object.freeze({
-    rated: "已评分",
-    missing: "缺失",
-    rejected: "已拒绝",
-    invalid: "无效",
-    conflict: "冲突",
-    unreadable: "不可读",
-});
-
-const RATING_SOURCE_LABELS = Object.freeze({
-    embedded: "内嵌",
-    sidecar: "XMP",
-});
+/** RATING-01 状态标签；COPY-06 要求每次按当前语言查询，不在模块加载时冻结。 */
+function stateLabelOf(state) {
+    switch (state) {
+        case RATING_STATES.RATED: return getString("rating.state.rated");
+        case RATING_STATES.MISSING: return getString("rating.state.missing");
+        case RATING_STATES.REJECTED: return getString("rating.state.rejected");
+        case RATING_STATES.INVALID: return getString("rating.state.invalid");
+        case RATING_STATES.CONFLICT: return getString("rating.state.conflict");
+        case RATING_STATES.UNREADABLE: return getString("rating.state.unreadable");
+        default: return getString("rating.state.unknown");
+    }
+}
 
 const STATE_VALUES = new Set(Object.values(RATING_STATES));
 
@@ -38,11 +39,11 @@ const STATE_VALUES = new Set(Object.values(RATING_STATES));
 // PNG 内嵌 XMP 写入不支持，内嵌来源一律不写；sidecar 不受此限。
 const PNG_NAME = /\.png$/i;
 
-const WRITE_BLOCK_REASONS = Object.freeze({
-    invalid: "XMP 元数据格式损坏或无法解析",
-    conflict: "同一文件内多份 XMP 的星级不一致",
-    unreadable: "XMP 元数据无法读取",
-    missing: "缺少 XMP 元数据，暂不支持新建",
+const WRITE_BLOCK_REASON_KEYS = Object.freeze({
+    invalid: "reason.xmpInvalid",
+    conflict: "reason.xmpConflictInFile",
+    unreadable: "reason.xmpUnreadable",
+    missing: "reason.xmpMissingNoCreate",
 });
 
 /** 记录归一：显式状态优先，缺失/非法取值按实际数字推断；未知状态按取值判定。 */
@@ -77,7 +78,7 @@ export function displayStars(photo) {
 
 function sourceValueText(source) {
     if (!source) return "--";
-    if (source.state === RATING_STATES.RATED) return `${source.value} 星`;
+    if (source.state === RATING_STATES.RATED) return formatPlural("format.starCount", source.value);
     if (source.state === RATING_STATES.REJECTED) return "-1";
     return "--";
 }
@@ -88,10 +89,10 @@ function embeddedSourceOf(photo) {
         id: `embedded:${photo.id}`,
         kind: "embedded",
         label: photo.name,
-        type: RATING_SOURCE_LABELS.embedded,
+        type: getString("rating.source.embedded"),
         state: record.state,
         value: record.value,
-        stateLabel: RATING_STATE_LABELS[record.state],
+        stateLabel: stateLabelOf(record.state),
         valueText: sourceValueText(record),
         photo,
     };
@@ -103,10 +104,11 @@ function sidecarSourceOf(photo, record) {
         id: `sidecar:${photo.folderId}/${photo.stem}`.toLowerCase(),
         kind: "sidecar",
         label: `${photo.stem}.xmp`,
-        type: RATING_SOURCE_LABELS.sidecar,
+        // sidecar 以文件扩展名标识，不是界面文案。
+        type: "XMP",
         state: sidecar.state,
         value: sidecar.value,
-        stateLabel: RATING_STATE_LABELS[sidecar.state],
+        stateLabel: stateLabelOf(sidecar.state),
         valueText: sourceValueText(sidecar),
         photo,
         record,
@@ -180,14 +182,15 @@ export function matchesRatingFilters(card, values) {
 
 /** RATING-03 预检：返回该来源不能安全写入的原因；null 表示可写。 */
 export function ratingWriteBlockReason(source) {
-    if (!source) return "来源不存在";
+    if (!source) return getString("reason.ratingSourceMissing");
     // RATING-06：PNG 内嵌 XMP 写入不支持，任何状态都不写；sidecar 仍按普通来源处理。
     if (source.kind === "embedded" && PNG_NAME.test(source.photo?.name ?? source.label ?? "")) {
-        return "PNG 格式暂不支持直接写入内嵌 XMP";
+        return getString("reason.pngEmbeddedUnsupported");
     }
     // RATING-05：已拒绝是已有 canonical XMP 的 -1，可原位改写为 0–5；缺失不新建。
     if (source.state === RATING_STATES.RATED || source.state === RATING_STATES.REJECTED) return null;
-    return WRITE_BLOCK_REASONS[source.state] ?? "来源状态未知";
+    const key = WRITE_BLOCK_REASON_KEYS[source.state];
+    return key ? getString(key) : getString("reason.ratingSourceStateUnknown");
 }
 
 /** 把统一值写进一个来源记录（内存真值；不创建文件、不新增 sidecar）。 */

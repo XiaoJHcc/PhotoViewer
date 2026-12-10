@@ -663,8 +663,14 @@ internal static partial class AndroidNativeChecks
             string? backupKey = null;
             if (backupOk)
             {
-                int start = error!.IndexOf("已备份为 ", StringComparison.Ordinal);
-                if (start >= 0) backupKey = error[(start + "已备份为 ".Length)..].Split(' ')[0];
+                const string prefix = "已备份为";
+                int start = error!.IndexOf(prefix, StringComparison.Ordinal);
+                if (start >= 0)
+                {
+                    string rest = error[(start + prefix.Length)..].TrimStart(' ', '\u2009');
+                    int end = rest.IndexOfAny(new[] { '，', ',', ' ', '\u2009' });
+                    backupKey = end >= 0 ? rest[..end] : rest;
+                }
             }
             bool stored = backupKey != null && prefs.GetString(backupKey, null) != null;
             if (stored) backupKeys.Add(backupKey!);

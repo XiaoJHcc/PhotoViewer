@@ -4,6 +4,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using ReactiveUI;
@@ -165,7 +166,7 @@ public partial class SettingsViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[Settings] 读取设置失败: {ex}");
-            SetPersistenceStatus($"读取设置失败：{StatusMessages.ReasonFor(ex)}");
+            SetPersistenceStatus(StatusMessages.PlainFailed(Strings.Action.ReadSettings, StatusMessages.ReasonFor(ex)));
             return;
         }
 

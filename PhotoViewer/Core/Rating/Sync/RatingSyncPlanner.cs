@@ -1,4 +1,4 @@
-using System.Globalization;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Rating.Sync;
@@ -67,14 +67,14 @@ public static class RatingSyncPlanner
         {
             return Skip(
                 row, column, RatingSyncCellActionKind.SkipNoStandard, null, before,
-                "无标准", "标准列没有可用星级");
+                Strings.Sync.BadgeNoStandard, Strings.Sync.DetailNoStandard);
         }
 
         if (row.MatchKind == RatingSyncRowMatchKind.Ambiguous)
         {
             return Skip(
                 row, column, RatingSyncCellActionKind.SkipAmbiguous, standard, before,
-                "歧义", "身份歧义，不参与自动写入");
+                Strings.Sync.BadgeAmbiguous, Strings.Sync.DetailAmbiguous);
         }
 
         if (row.MatchKind == RatingSyncRowMatchKind.Unidentifiable)
@@ -83,14 +83,14 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedUnidentifiable, standard, before,
-                    "缺少拍摄时间等关键识别信息，无法匹配到星级库");
+                    Strings.Reason.DatabaseMissingPhotoInfo);
             }
 
             if (!row.ScopeStems.ContainsKey(column.ScopeId))
             {
                 return Skip(
                     row, column, RatingSyncCellActionKind.SkipMissingFile, standard, before,
-                    "无文件", "该作用域没有此照片");
+                    Strings.Sync.BadgeNoFile, Strings.Sync.DetailNoPhotoInScope);
             }
         }
 
@@ -98,7 +98,7 @@ public static class RatingSyncPlanner
         {
             return Skip(
                 row, column, RatingSyncCellActionKind.SkipMissingFile, standard, before,
-                "无文件", "该作用域没有此照片");
+                Strings.Sync.BadgeNoFile, Strings.Sync.DetailNoPhotoInScope);
         }
 
         if (!column.IsWritable || !cell.IsWritable)
@@ -116,8 +116,8 @@ public static class RatingSyncPlanner
             return Unsupported(
                 row, column, action, standard, before,
                 action == RatingSyncCellActionKind.UnsupportedFormat
-                    ? "该格式不支持写入内嵌 XMP"
-                    : "目标作用域或格式只读");
+                    ? Strings.Sync.DetailEmbeddedUnsupported
+                    : Strings.Sync.DetailReadOnlyTarget);
         }
 
         if (column.Kind == RatingSyncColumnKind.Database)
@@ -131,7 +131,7 @@ public static class RatingSyncPlanner
 
         return Unsupported(
             row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
-            "目标列不可写");
+            Strings.Sync.DetailTargetNotWritable);
     }
 
     private static RatingSyncPlannedCell PlanDatabaseCell(
@@ -169,7 +169,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedNoXmpPacket, standard, before,
-                    "目标文件缺少 XMP 元数据区域");
+                    Strings.Reason.XmpMissingArea);
             }
 
             if (sidecarCell is not { Exists: true })
@@ -180,7 +180,7 @@ public static class RatingSyncPlanner
                     return Unsupported(
                         row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
                         standard, sidecarCell?.Snapshot,
-                        "目标目录不支持新建 .xmp");
+                        Strings.Sync.DetailNoCreateSidecarInDir);
                 }
 
                 var createDecision = Decide(standard, target: null, options.ConflictPolicy);
@@ -192,7 +192,7 @@ public static class RatingSyncPlanner
                     sidecarCell?.Snapshot,
                     RatingSyncCellActionKind.CreateSidecarFallback,
                     $"+XMP → {FormatRating(standard)}",
-                    detail: "新建同名 .xmp 信息文件");
+                    detail: Strings.Sync.DetailCreateSidecar);
             }
 
             if ((sidecarCell.File?.Capabilities.RandomAccessWrite ?? StorageCapability.Unsupported)
@@ -201,7 +201,7 @@ public static class RatingSyncPlanner
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedReadOnly,
                     standard, sidecarCell.Snapshot,
-                    "目标 .xmp 不可写");
+                    Strings.Sync.DetailSidecarNotWritable);
             }
 
             if (sidecarCell.Snapshot.State is
@@ -209,7 +209,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, sidecarCell.Snapshot,
-                    "同名 .xmp 无法安全读取");
+                    Strings.Sync.DetailSidecarUnreadable);
             }
 
             var fallbackDecision = Decide(standard, sidecarCell.Snapshot.ValueOrNull, options.ConflictPolicy);
@@ -221,7 +221,7 @@ public static class RatingSyncPlanner
                 sidecarCell.Snapshot,
                 RatingSyncCellActionKind.UpdateExistingSidecarFallback,
                 $"XMP → {FormatRating(standard)}",
-                detail: "同名 .xmp 已存在，安全原位更新");
+                detail: Strings.Sync.DetailUpdateSidecar);
         }
 
         if (cell.DiagnosticDetail != null
@@ -230,7 +230,7 @@ public static class RatingSyncPlanner
         {
             return Unsupported(
                 row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, before,
-                "目标文件的内嵌 XMP 无法安全读取");
+                Strings.Sync.DetailEmbeddedUnreadable);
         }
 
         var decision = Decide(standard, before?.ValueOrNull, options.ConflictPolicy);
@@ -260,7 +260,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
-                    "目标 .xmp 不可写");
+                    Strings.Sync.DetailSidecarNotWritable);
             }
 
             if (cell.Snapshot.State is
@@ -268,7 +268,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedCorrupt, standard, before,
-                    ".xmp 无法安全读取");
+                    Strings.Sync.DetailSidecarUnreadable);
             }
 
             var decision = Decide(standard, before?.ValueOrNull, options.ConflictPolicy);
@@ -290,7 +290,7 @@ public static class RatingSyncPlanner
             {
                 return Unsupported(
                     row, column, RatingSyncCellActionKind.UnsupportedReadOnly, standard, before,
-                    "目标目录不支持新建 .xmp");
+                    Strings.Sync.DetailNoCreateSidecarInDir);
             }
 
             var createDecision = Decide(standard, target: null, options.ConflictPolicy);
@@ -302,12 +302,12 @@ public static class RatingSyncPlanner
                 before,
                 RatingSyncCellActionKind.CreateSidecar,
                 $"+XMP → {FormatRating(standard)}",
-                detail: "新建同名 .xmp 信息文件");
+                detail: Strings.Sync.DetailCreateSidecar);
         }
 
         return Skip(
             row, column, RatingSyncCellActionKind.SkipMissingSidecar, standard, before,
-            "无 XMP", "未允许新建 .xmp");
+            Strings.Sync.BadgeNoXmp, Strings.Sync.DetailSidecarCreationDisabled);
     }
 
     private enum ConflictDecision
@@ -368,13 +368,13 @@ public static class RatingSyncPlanner
                 row.RowId, column.Id, writeAction, standard, before, writePreview, detail, IsExecutable: true),
             ConflictDecision.Same => new RatingSyncPlannedCell(
                 row.RowId, column.Id, RatingSyncCellActionKind.AlreadySynced, standard, before,
-                "已同步", detail, IsExecutable: false),
+                Strings.Sync.BadgeSynced, detail, IsExecutable: false),
             ConflictDecision.Conflict => new RatingSyncPlannedCell(
                 row.RowId, column.Id, RatingSyncCellActionKind.SkipConflict, standard, before,
-                "冲突", "目标已有不同的非零星级", IsExecutable: false),
+                Strings.Sync.BadgeConflict, Strings.Sync.DetailTargetConflict, IsExecutable: false),
             _ => new RatingSyncPlannedCell(
                 row.RowId, column.Id, RatingSyncCellActionKind.SkipLowerOrEqual, standard, before,
-                "跳过", "目标星级不低于标准", IsExecutable: false),
+                Strings.Sync.BadgeSkip, Strings.Sync.DetailTargetHigherOrEqual, IsExecutable: false),
         };
     }
 
@@ -415,13 +415,14 @@ public static class RatingSyncPlanner
         int? target,
         XmpRatingSnapshot? before,
         string detail) =>
-        new(row.RowId, column.Id, action, target, before, "不支持", detail, IsExecutable: false);
+        new(row.RowId, column.Id, action, target, before, Strings.Sync.BadgeUnsupported, detail,
+            IsExecutable: false);
 
     private static string FormatBefore(XmpRatingSnapshot? before) =>
-        before?.ValueOrNull is { } value ? FormatRating(value) : "缺失";
+        before?.ValueOrNull is { } value ? FormatRating(value) : Strings.Rating.StateMissing;
 
     private static string FormatRating(int rating) =>
-        rating < 0 ? "-1" : "★" + rating.ToString(CultureInfo.InvariantCulture);
+        rating < 0 ? "-1" : "★" + rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static RatingSyncPlanSummary BuildSummary(IEnumerable<RatingSyncPlannedCell> cells)
     {

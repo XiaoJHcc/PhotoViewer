@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.Core.Storage;
 
 public enum StorageError
@@ -21,13 +23,13 @@ public sealed class StorageException : IOException
     public StorageError Error { get; }
 
     public static StorageException Unsupported(string operation) =>
-        new(StorageError.Unsupported, $"当前存储不支持{operation}");
+        new(StorageError.Unsupported, Strings.Reason.StorageOperationUnsupported(operation));
 
     public static StorageException NotSeekable() =>
-        new(StorageError.NotSeekable, "当前存储不支持直接修改文件内容");
+        new(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify);
 
     public static StorageException ChangedExternally(string name) =>
-        new(StorageError.ChangedExternally, $"{name} 在操作期间被其他程序修改，请重试");
+        new(StorageError.ChangedExternally, Strings.Reason.FileChangedExternally(name));
 
     internal static bool IsAvailabilityFailure(Exception exception) => exception switch
     {

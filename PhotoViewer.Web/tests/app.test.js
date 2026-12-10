@@ -734,7 +734,7 @@ test("STATE-03/FILM-06：星级写回失败保持原值并给出提示条", asyn
     assert.equal(await writing, false);
     assert.equal(app.state.photo.rating, 4);
     assert.equal(app.state.toolbar.rating.value, 4);
-    assert.equal(app.state.session.toast.text, "无法写入星级：D004.JPG（文件只读）");
+    assert.equal(app.state.session.toast.text, "无法写入星级：D004.JPG（文件为只读，无法写入）");
 });
 
 test("STATE-05：不可用保留主图/列表/评分，只允许缓存浏览并暂停写入与提取", async () => {

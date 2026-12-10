@@ -258,3 +258,14 @@
 | EDITION-06 | 新数据边界待实施：显式共享存储、跨进程合并与私有状态分类尚未验收；旧跨版往返证据不作新规则通过依据 | 一次性模拟器双包并存安装与同时运行通过；设置/数据库等逐类私有隔离仍待专项验收 | 单实例键与私有日志/状态目录已拆分；共享设置并发、共享 SQLite 与 MSIX 下显式共享区待实施 | 双 APK 独立沙盒与按包派生 authority 通过；逐类私有隔离与真机共存待验 |
 | EDITION-07 | 双版实包与本地 adhoc DMG 扫描通过，两版同时运行通过；Developer ID、公证、更新/卸载和共享数据未验 | 双版模拟器实包扫描、一次性模拟器并存安装与同时运行通过；真机、分发签名、TestFlight、更新/卸载未验 | EXE 45 项 + MSIX 21 项扫描自检及两版类型检查通过；真实 MSIX 打包签名、安装、双开、更新/卸载未验 | 27 项扫描自检及双 Debug APK 实包身份/authority/ABI 通过；真机并存、更新/卸载与正式归档未验 |
 | EDITION-08 | `cc.xiaojh.PhotoViewer` / `.AI` 实包确认，无 `.Mac`；正式签名发布待验 | 双 Bundle ID 实包确认；外部 App ID、双描述文件与 App Store Connect 记录待执行 | 双 MSIX 清单、PFN/AUMID 与单实例键静态确认；真实 Package Family 安装注册待验 | 双 ApplicationId 与组件 authority 实包确认；Play/AAB 渠道未实施、未验 |
+
+## copy
+
+| ID | macOS | iOS·iPadOS | Windows | Android |
+|---|---|---|---|---|
+| COPY-01 | 代码核对；报错/提示条与清库弹窗已对齐，主屏与设置其余项待后续阶段 | 代码核对；共享报错/提示条已对齐，主屏与设置其余项待后续阶段 | 代码核对；共享报错/提示条与 AI 清库页已对齐（移除 `features.db` 解释行），待 Windows 实跑 | 代码核对；共享报错/提示条与存储原因已对齐，待 Android 实跑 |
+| COPY-02 | 程序化通过；`generate-strings.py --check` 术语/黑名单校验通过，共享 Exif/Rating/Sync/DB 与 Mac 清库弹窗已对齐 | 程序化通过；共享层与 Apple 解码原因已对齐受控术语表 | 程序化通过；共享层与 Windows 清库页已对齐受控术语表 | 程序化通过；共享层与 Android 存储原因已对齐受控术语表 |
+| COPY-03 | 程序化通过；共享 `StatusMessages` / `PhotoHintText` 三段式与双行详情通过 `CoreContractCheck`，清库弹窗标题去问号 | 程序化通过；共享 `StatusMessages` / `PhotoHintText` 三段式与双行详情通过 `CoreContractCheck` | 程序化通过；共享三段式与 `SettingsDefaultsCheck` 通过，待 Windows 界面复核 | 程序化通过；共享三段式通过 `CoreContractCheck`，待 Android 界面复核 |
+| COPY-04 | 程序化通过；源文案零手写中英数空格，`CjkAutoSpacingMode.None` 交由 CoreText 原生 `1/8 em` 留白 | 程序化通过；同 macOS 交由 CoreText 原生 `1/8 em` 留白 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），运行时契约通过 `StringCatalogChecks`，界面实测待 Windows | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），运行时契约通过 `StringCatalogChecks`，界面实测待 Android |
+| COPY-05 | 程序化通过；`Design/strings/` 生成 `Strings.g.cs` + `strings.g.js` 且 `--check` 接入测试任务与 CI，阶段 1–2 报错/提示已迁移 | 程序化通过；同 macOS，共享报错/提示与 Apple 解码已迁移 | 程序化通过；共享报错/提示与 AI 清库页已迁移，其余设置/主屏待后续阶段 | 程序化通过；共享报错/提示与存储层已迁移，其余设置/主屏待后续阶段 |
+| COPY-06 | 程序化通过；运行时语言解析、复数、整句模板与错误边界通过 `StringCatalogChecks` / `StatusMessageChecks` | 程序化通过；同 macOS | 程序化通过；同 macOS | 程序化通过；同 macOS |

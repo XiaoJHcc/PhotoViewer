@@ -34,8 +34,17 @@
  *     write(card, rating) -> Promise<boolean>    整组全来源写入（RATING-03）
  */
 import { applyRatingToSource, ratingSources, ratingWriteBlockReason } from "./rating.js";
+import { formatDecodeDetail, formatFailure, getString } from "../strings.g.js";
 
 const DEFAULT_CACHE_LIMIT = 30;
+
+// COPY-06：解码器只把明确标定为用户可见的失败（code = decode-failed）交给展示层；
+// 其余内部错误消息仅用于诊断，换成受控用户原因后再上屏。
+function decodeReasonOf(error) {
+    return error && error.code === "decode-failed" && error.message
+        ? String(error.message)
+        : getString("reason.decodeFailed");
+}
 
 function positiveInt(value, fallback) {
     const number = Math.round(Number(value));
@@ -251,7 +260,7 @@ export class PhotoSession {
         this._enhance = false;
         this._cancelEnhance();
         this._surface = this._original;
-        this._setToast("内存不足，已关闭雾天增强");
+        this._setToast(getString("status.enhanceClosedForMemory"));
         this._emit();
         return true;
     }
@@ -261,13 +270,9 @@ export class PhotoSession {
     }
 
     openFailed(name, kind = "file", reason = null) {
-        // STATE-03：文案统一为「动作：对象（原因）」，原因不可得时省略括号。
-        const target = String(name ?? "");
-        const action = kind === "folder" || kind === "directory" ? "无法读取文件夹" : "无法打开";
-        const detail = reason === null || reason === undefined || String(reason).trim() === ""
-            ? ""
-            : `（${String(reason)}）`;
-        const text = `${action}：${target}${detail}`;
+        // STATE-03 / COPY-03：文案统一为「动作：对象（原因）」，原因不可得时省略括号。
+        const action = kind === "folder" || kind === "directory" ? "action.openFolder" : "action.openFile";
+        const text = formatFailure(action, name, reason);
         this.toast(text);
         return text;
     }
@@ -331,11 +336,11 @@ export class PhotoSession {
         this._surface = null;
         this._original = null;
         this._tier = "none";
-        const detail = this._photo && this._photo.name
-            ? this._photo.name
-            : String(error && error.message ? error.message : "");
-        // STATE-02：代理也失败时主图给失败提示，不显示伪造或残留图像
-        this._error = { title: "无法打开该图片", detail };
+        // STATE-02 / COPY-03：失败详情为「对象（可求证原因）」，原因不透传内部错误消息。
+        this._error = {
+            title: getString("hint.loadErrorTitle"),
+            detail: formatDecodeDetail(this._photo ? this._photo.name : "", decodeReasonOf(error)),
+        };
         this._emit();
     }
 
@@ -389,8 +394,8 @@ export class PhotoSession {
     }
 
     _fullFailed() {
-        // IMAGE-03：保留已上屏代理，不报 error，等下一次触发再试
-        this._setToast(`无法载入全分辨率：${this._photo ? this._photo.name : ""}`);
+        // IMAGE-03：保留已上屏代理，不报 error，等下一次触发再试；原因不可得时省略括号。
+        this._setToast(formatFailure("action.loadFull", this._photo ? this._photo.name : ""));
         this._emit();
     }
 
@@ -614,8 +619,8 @@ export class RatingWriter {
         if (sources.every((source) => source.state === "rated" && source.value === rating)) return true;
         for (const file of [card.photo, ...(card.companions ?? [])]) {
             if (file.fault && file.fault.write === true) {
-                // STATE-03：评分写回失败「无法写入星级：<文件名>（<原因>）」，合成故障原因写「文件只读」。
-                this._onToast(`无法写入星级：${file.name}（文件只读）`);
+                // STATE-03：评分写回失败按只读原因上报。
+                this._onToast(formatFailure("action.writeRating", file.name, getString("reason.fileReadOnly")));
                 return false;
             }
         }
@@ -623,7 +628,7 @@ export class RatingWriter {
         for (const source of sources) {
             const reason = ratingWriteBlockReason(source);
             if (!reason) continue;
-            this._onToast(`无法写入星级：${source.label}（${reason}）`);
+            this._onToast(formatFailure("action.writeRating", source.label, reason));
             return false;
         }
         for (const source of sources) {

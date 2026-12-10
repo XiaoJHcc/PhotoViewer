@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Settings;
 
@@ -596,11 +597,11 @@ public static class PhotoLibraryDatabase
         if (string.IsNullOrEmpty(assetId))
         {
             if (write.Identity is null)
-                return FailedDatabaseWrite(null, PhotoIdentityMatchKind.Unidentifiable, "缺少照片身份");
+                return FailedDatabaseWrite(null, PhotoIdentityMatchKind.Unidentifiable, Strings.Reason.DatabaseMissingPhotoInfo);
 
             var incoming = NormalizeProbe(write.Identity);
             if (!incoming.HasValidCaptureIdentity)
-                return FailedDatabaseWrite(null, PhotoIdentityMatchKind.Unidentifiable, "缺少拍摄时间与 L1 强唯一键");
+                return FailedDatabaseWrite(null, PhotoIdentityMatchKind.Unidentifiable, Strings.Reason.DatabaseMissingExifInfo);
 
             var candidates = await LoadCandidatesAsync(conn, tx, incoming, cancellationToken).ConfigureAwait(false);
             var match = PhotoIdentityMatcher.Match(incoming, candidates);
@@ -610,7 +611,7 @@ public static class PhotoLibraryDatabase
                 case PhotoIdentityMatchKind.FullSignature:
                 case PhotoIdentityMatchKind.RenamedExact:
                     if (match.Candidate is null)
-                        return FailedDatabaseWrite(null, match.Kind, "身份匹配结果缺少候选");
+                        return FailedDatabaseWrite(null, match.Kind, Strings.Reason.DatabaseAssetNotFound);
                     assetId = await ApplyIdentityMatchAsync(conn, tx, match, incoming, now, cancellationToken)
                         .ConfigureAwait(false);
                     matchKind = match.Kind;
@@ -623,12 +624,17 @@ public static class PhotoLibraryDatabase
                     break;
 
                 default:
-                    return FailedDatabaseWrite(null, match.Kind, "身份歧义或不可识别");
+                    return FailedDatabaseWrite(
+                        null,
+                        match.Kind,
+                        match.Kind == PhotoIdentityMatchKind.Ambiguous
+                            ? Strings.Reason.DatabaseAmbiguousMatch
+                            : Strings.Reason.DatabaseMissingPhotoInfo);
             }
         }
         else if (!await AssetExistsAsync(conn, tx, assetId, cancellationToken).ConfigureAwait(false))
         {
-            return FailedDatabaseWrite(assetId, PhotoIdentityMatchKind.NoMatch, "目标资产不存在");
+            return FailedDatabaseWrite(assetId, PhotoIdentityMatchKind.NoMatch, Strings.Reason.DatabaseAssetNotFound);
         }
 
         var before = await ReadRatingStateAsync(conn, tx, assetId, cancellationToken).ConfigureAwait(false);

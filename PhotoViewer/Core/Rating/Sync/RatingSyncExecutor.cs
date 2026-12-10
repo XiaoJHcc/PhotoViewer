@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Rating.Sync;
@@ -280,7 +281,7 @@ public static class RatingSyncExecutor
                 case RatingSyncCellActionKind.WriteEmbedded:
                 {
                     var file = FindCell(item.Row, item.Column.Id)?.File
-                        ?? throw new StorageException(StorageError.ObjectGone, "目标文件不存在");
+                        ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileNotFound);
                     var probe = await XmpRatingReader
                         .ProbeEmbeddedAsync(file, cancellationToken)
                         .ConfigureAwait(false);
@@ -288,7 +289,7 @@ public static class RatingSyncExecutor
                     {
                         throw new StorageException(
                             StorageError.Unsupported,
-                            $"{file.Name} 的 XMP 元数据包含多份记录，暂不支持自动修改");
+                            Strings.Reason.XmpMultiplePackets);
                     }
 
                     var store = XmpRatingStoreFactory.Create(file);
@@ -316,7 +317,7 @@ public static class RatingSyncExecutor
                 case RatingSyncCellActionKind.UpdateExistingSidecarFallback:
                 {
                     var sidecar = FindSidecarCell(item.Row, item.Column.ScopeId)?.File
-                        ?? throw new StorageException(StorageError.ObjectGone, "目标 .xmp 不存在");
+                        ?? throw new StorageException(StorageError.ObjectGone, Strings.Rating.SidecarTargetMissing);
                     var store = XmpRatingStoreFactory.CreateSidecar(sidecar);
                     var preparation = await store
                         .PrepareAsync(target, safeMode, cancellationToken)
@@ -343,7 +344,7 @@ public static class RatingSyncExecutor
                 {
                     var scope = ResolveScope(plan, item.Column.ScopeId);
                     var folder = scope.Folder
-                        ?? throw new StorageException(StorageError.ObjectGone, "目标目录不存在");
+                        ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FolderNotFound);
                     string sidecarName = ResolveStem(item.Row, item.Column) + ".xmp";
 
                     var existing = await folder
@@ -379,7 +380,7 @@ public static class RatingSyncExecutor
                     {
                         throw new StorageException(
                             StorageError.IoError,
-                            $"{sidecarName} 写入 .xmp 后验证未通过，请重试");
+                            Strings.Rating.SidecarVerifyFailed(sidecarName));
                     }
 
                     after = readBack.Snapshot;
@@ -389,7 +390,7 @@ public static class RatingSyncExecutor
                 }
 
                 default:
-                    throw new InvalidOperationException("不支持执行当前同步操作");
+                    throw new InvalidOperationException(Strings.Reason.StorageUnsupported);
             }
 
             try
@@ -463,7 +464,7 @@ public static class RatingSyncExecutor
         ExecutableItem item,
         RatingSyncDatabaseWriteOutcome? result)
     {
-        if (result is null) return FailedOutcome(item, "写入星级数据库未返回结果");
+        if (result is null) return FailedOutcome(item, Strings.Reason.DatabaseNoResult);
 
         var after = result.Succeeded
             ? new XmpRatingSnapshot(

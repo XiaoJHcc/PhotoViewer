@@ -3004,7 +3004,7 @@ const CHECKS = [
             const toast = h.dom(".pv-photo-toast");
             await h.until(() => toast.hidden === false, 4000);
             // STATE-03：文案统一为「动作：对象（原因）」。
-            h.assert(toast.textContent === `无法写入星级：${photo.name}（文件只读）`, `提示条文案不符：${toast.textContent}`);
+            h.assert(toast.textContent === `无法写入星级：${photo.name}（文件为只读，无法写入）`, `提示条文案不符：${toast.textContent}`);
             h.assert(getComputedStyle(toast).lineHeight === `${shell.t("image.hint.detail.lineHeight")}px`,
                 `提示条行高 ${getComputedStyle(toast).lineHeight}`);
             h.assert(app.state.photo.rating === original, `写回失败后星级变为 ${app.state.photo.rating}`);
@@ -5466,7 +5466,7 @@ const CHECKS = [
             h.click(h.ratingButton(5));
 
             const toast = h.dom(".pv-photo-toast");
-            const expected = `无法写入星级：${missing.photo.name}（缺少 XMP 元数据，暂不支持新建）`;
+            const expected = `无法写入星级：${missing.photo.name}（缺少XMP元数据，暂不支持新建）`;
             await h.until(() => toast.hidden === false && toast.textContent === expected, 4000);
             h.assert(app.state.photo.rating === null, "缺包 JPEG 被写入了评分");
             h.assert(ratingSources(h.cardByPhotoId(missing.photo.id)).every((source) => source.state === "missing"),
@@ -5492,7 +5492,7 @@ const CHECKS = [
 
             h.click(h.ratingButton(value));
             const toast = h.dom(".pv-photo-toast");
-            const expected = `无法写入星级：${target.photo.name}（PNG 格式暂不支持直接写入内嵌 XMP）`;
+            const expected = `无法写入星级：${target.photo.name}（PNG格式暂不支持直接写入内嵌XMP）`;
             await h.until(() => toast.hidden === false && toast.textContent === expected, 4000);
             h.assert(app.state.photo.rating === rating, `PNG 评分被改写：${app.state.photo.rating}`);
             h.assert(app.state.toolbar.rating.value === rating, "控制栏点亮星与磁盘真值不一致");

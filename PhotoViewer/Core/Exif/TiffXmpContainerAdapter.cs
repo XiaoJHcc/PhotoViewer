@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -45,9 +46,9 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
     private const int MaxArrayValues = 1 << 20;
     private const int MaxArrayBytes = 64 << 20;
     private const int MaxPacketLength = 16 * 1024 * 1024;
-    private const string InvalidFileMessage = "不是有效的 TIFF/RAW 文件或文件已损坏";
-    private const string DirectoryStructureMessage = "文件元数据目录结构异常或包含多份 XMP，无法安全写入";
-    private const string XmpFormatMessage = "文件中的 XMP 元数据格式异常，无法安全写入";
+    private static string InvalidFileMessage => Strings.Reason.TiffInvalid;
+    private static string DirectoryStructureMessage => Strings.Reason.TiffDirectoryDamaged;
+    private static string XmpFormatMessage => Strings.Reason.TiffXmpInvalid;
 
     /// <inheritdoc />
     public Task<XmpContainerPacket?> ReadCanonicalPacketAsync(
@@ -110,7 +111,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         else throw Unsupported(name, InvalidFileMessage);
 
         var magic = ReadUInt16(header.AsSpan(2, 2), bigEndian);
-        if (magic == BigTiffMagic) throw Unsupported(name, "BigTIFF 格式暂不支持写入 XMP");
+        if (magic == BigTiffMagic) throw Unsupported(name, Strings.Reason.BigTiffUnsupported);
         if (magic != TiffMagic) throw Unsupported(name, InvalidFileMessage);
 
         var firstIfd = ReadUInt32(header.AsSpan(4, 4), bigEndian);
@@ -196,7 +197,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                         $"{range.Start}+{range.End - range.Start} 共用字节");
                     throw Unsupported(
                         _name,
-                        $"XMP 与{range.Kind}共用数据区域，为防损坏拒绝写入");
+                        Strings.Reason.TiffSharedStorage(range.Kind));
                 }
             }
 
@@ -402,7 +403,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
             : BinaryPrimitives.ReadUInt32LittleEndian(source);
 
     private static StorageException Unsupported(string name, string reason) =>
-        new(StorageError.Unsupported, $"{name}：{reason}");
+        new(StorageError.Unsupported, Strings.Pattern.ItemDetail(name, reason));
 
     private delegate Task<byte[]> RangeReader(long offset, int length, CancellationToken cancellationToken);
 
