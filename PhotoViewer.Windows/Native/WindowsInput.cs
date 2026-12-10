@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using Windows.System;
 
@@ -148,7 +149,7 @@ internal static class WindowsInput
     /// 手势 → 设置页显示文本(Windows 键名,不使用 ⌘/⌥ 符号)。
     /// </summary>
     /// <param name="gesture">手势</param>
-    /// <returns>显示文本;未设置时为"未设置"</returns>
+    /// <returns>显示文本;空槽取 settings.hotkey.unset</returns>
     public static string FormatGesture(AppGesture? gesture)
     {
         if (gesture?.Key is { } key)
@@ -175,7 +176,7 @@ internal static class WindowsInput
             return string.Join("+", parts);
         }
 
-        return "未设置";
+        return Strings.Settings.HotkeyUnset;
     }
 
     /// <summary>把修饰键转成显示片段。</summary>

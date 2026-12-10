@@ -4,6 +4,7 @@ using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
@@ -64,7 +65,7 @@ internal sealed partial class WindowsSettingsPages
 
         var layoutCard = new SettingsCard
         {
-            Header = "布局模式",
+            Header = Strings.Settings.LayoutGroupTitle,
             Description = description,
             Content = combo,
         };
@@ -77,10 +78,10 @@ internal sealed partial class WindowsSettingsPages
         _detach.Add(hotkeys.Detach);
 
         return Page(
-            "控制",
-            WindowsSettingsCard.SectionHeader("边栏布局位置"),
+            Strings.Settings.CategoryControl,
+            WindowsSettingsCard.SectionHeader(Strings.Settings.LayoutSidebarTitle),
             layoutCard,
-            WindowsSettingsCard.SectionHeader("控制栏功能与快捷键"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.ControlCommandsGroup),
             WindowsSettingsCard.Card(hotkeys, new Thickness(4)));
     }
 
@@ -279,7 +280,7 @@ internal sealed partial class WindowsSettingsPages
             CornerRadius = new CornerRadius(WindowsLayout.SettingsCardCornerRadius),
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorPrimaryBrush"),
         };
-        ToolTipService.SetToolTip(button, "点击录制；Delete 清空，Esc 取消");
+        ToolTipService.SetToolTip(button, Strings.Settings.HotkeyRecordHint);
         ApplyHotkeyButtonColors(
             button,
             WindowsSettingsCard.ThemeBrush("ControlStrokeColorDefaultBrush"),
@@ -299,7 +300,7 @@ internal sealed partial class WindowsSettingsPages
         var recording = recorder.IsRecordingBinding(hotkey, primary);
         var conflict = primary ? hotkey.HasPrimaryConflict : hotkey.HasSecondaryConflict;
         var gesture = primary ? hotkey.PrimaryHotkey : hotkey.SecondaryHotkey;
-        text.Text = recording ? "按下按键…" : GestureText(gesture);
+        text.Text = recording ? Strings.Settings.HotkeyRecording : GestureText(gesture);
 
         if (recording)
         {

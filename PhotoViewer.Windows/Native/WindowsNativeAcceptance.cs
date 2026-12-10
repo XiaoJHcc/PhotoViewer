@@ -1292,7 +1292,7 @@ internal sealed partial class WindowsMainWindow
                 item.SecondaryHotkey != null ? WindowsInput.FormatGesture(item.SecondaryHotkey) : null);
             RequireSmoke(tooltip == expected, $"按钮「{item.Name}」提示格式不符: {tooltip} != {expected}");
             RequireSmoke(automationName == expected, $"按钮「{item.Name}」读屏名称与提示不同源: {automationName}");
-            RequireSmoke(!tooltip.Contains(" · ", StringComparison.Ordinal) && !tooltip.Contains("未设置", StringComparison.Ordinal),
+            RequireSmoke(!tooltip.Contains(" · ", StringComparison.Ordinal) && !tooltip.Contains(Strings.Settings.HotkeyUnset, StringComparison.Ordinal),
                 $"按钮「{item.Name}」提示仍是旧格式: {tooltip}");
         }
 

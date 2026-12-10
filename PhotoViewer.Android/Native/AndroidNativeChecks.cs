@@ -423,13 +423,13 @@ internal static partial class AndroidNativeChecks
                     + $" navRows={sheet.NavigationRowCountForChecks} "
                     + $"page={sheet.Page} form={root.Form} mode={sheet.LayoutModeNameForChecks()} "
                     + $"desc={sheet.LayoutModeDescriptionForChecks()}");
-                Check("手机布局模式显示为手机", sheet.LayoutModeNameForChecks() == "手机",
+                Check("手机布局模式显示为手机", sheet.LayoutModeNameForChecks() == Strings.Settings.LayoutPhoneName,
                     $"name={sheet.LayoutModeNameForChecks()} desc={sheet.LayoutModeDescriptionForChecks()}");
                 var navRow = sheet.NavigationRowLayoutForChecks();
                 var navSnapshot = sheet.NavigationRowSnapshotForChecks();
                 int compactRow = (int)AndroidUiTheme.Dp(_activity!, DesignTokens.SettingsAndroidListRowMinHeight);
                 Check("上下张为 Material 勾选行",
-                    navSnapshot is { } snapshot && snapshot.AccessibilityText.Contains("上一张/下一张"),
+                    navSnapshot is { } snapshot && snapshot.AccessibilityText.Contains(Strings.Toolbar.PreviousNext),
                     navSnapshot is { } value ? value.AccessibilityText : "row=null");
                 Check("上下张行单行紧凑行高",
                     navRow is { } layout && Math.Abs(layout.MinHeight - compactRow) <= 1,
@@ -747,7 +747,7 @@ internal static partial class AndroidNativeChecks
         Check("EXIF 入口直达详情", AndroidToolsPresenter.IsOpen && main.Tools.CurrentTool is ExifDetailViewModel
             && AndroidToolsPresenter.CurrentPageForChecks == "exif",
             $"tool={main.Tools.CurrentTool?.GetType().Name ?? "null"} page={AndroidToolsPresenter.CurrentPageForChecks}");
-        Check("EXIF 入口不触发诊断计算", !DiagnosticBusy(main) && DiagnosticStatus(main) == "未加载",
+        Check("EXIF 入口不触发诊断计算", !DiagnosticBusy(main) && DiagnosticStatus(main) == Strings.Tools.DiagStatusNotLoaded,
             $"busy={DiagnosticBusy(main)} status={DiagnosticStatus(main)}");
 
         // SETTINGS-04：工具半屏同样只在可见区域内布局；EXIF 长页滚到末尾后最后一项必须完整可见。
@@ -777,7 +777,7 @@ internal static partial class AndroidNativeChecks
         Check("已展示诊断时 EXIF 入口切回详情", main.Tools.CurrentTool is ExifDetailViewModel
             && AndroidToolsPresenter.CurrentPageForChecks == "exif",
             $"tool={main.Tools.CurrentTool?.GetType().Name ?? "null"} page={AndroidToolsPresenter.CurrentPageForChecks}");
-        Check("切到 EXIF 后取消在途诊断", !DiagnosticBusy(main) && DiagnosticStatus(main) == "未加载",
+        Check("切到 EXIF 后取消在途诊断", !DiagnosticBusy(main) && DiagnosticStatus(main) == Strings.Tools.DiagStatusNotLoaded,
             $"busy={DiagnosticBusy(main)} status={DiagnosticStatus(main)}");
 
         // 控制栏直达仍保留工具列表作为返回目标。

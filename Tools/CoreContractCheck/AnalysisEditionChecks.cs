@@ -132,8 +132,7 @@ internal static class AnalysisEditionChecks
 
         using var presenter = new CvDiagnosticPresenter();
         presenter.SetSource(file);
-        bool ready = await WaitAsync(() => presenter.SharpnessTile.Source != null
-            || presenter.Status.StartsWith("失败", StringComparison.Ordinal), 30000);
+        bool ready = await WaitAsync(() => !presenter.IsBusy, 30000);
         c.True("CV 诊断：P3/F16 展示图完成现算出图", ready && presenter.SharpnessTile.Source != null, presenter.Status);
         if (presenter.SharpnessTile.Source is { } tile)
         {
@@ -155,6 +154,11 @@ internal static class AnalysisEditionChecks
                 Math.Abs(presenter.AspectRatio - expectedRatio) < 1e-6,
                 $"实际 {presenter.AspectRatio:0.####}，期望 {expectedRatio:0.####}");
 
+            string[] rigidLines = presenter.RigidMotionText.Split('\n');
+            c.True("CV 诊断：抖动分析文本按「标签：数值」逐行输出",
+                rigidLines.Length == 8
+                    && rigidLines.All(line => line.Contains('：') && !line.Contains('=') && !line.Contains('Σ')),
+                presenter.RigidMotionText.Replace('\n', '/'));
         }
 
         string? fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(file, CancellationToken.None);

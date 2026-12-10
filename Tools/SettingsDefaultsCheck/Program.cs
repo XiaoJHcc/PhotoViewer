@@ -705,22 +705,22 @@ internal static class Program
 
         problems += Require(
             DeviceCacheCapability.DescribeCapacity(DeviceCacheCapability.Compute(system, 0, 3840, 4, 4))
-                == "可缓存 0 张适屏照片 / 0 张 3300 万像素照片",
+                == "可缓存0张适屏照片 / 0张3300万像素照片",
             "零容量文案不对");
 
         var unknown = DeviceCacheCapability.Compute(SystemMemoryInfo.Unknown, null, 0, 4, 4);
-        problems += Require(DeviceCacheCapability.DescribeSystemMemory(unknown) == "系统内存: 总 未知 / 当前可用 未知",
+        problems += Require(DeviceCacheCapability.DescribeSystemMemory(unknown) == "系统内存：总未知 / 当前可用未知",
             $"未知读数未显式未知：{DeviceCacheCapability.DescribeSystemMemory(unknown)}");
-        problems += Require(DeviceCacheCapability.DescribeCapacity(unknown) == "适屏照片：未知 / 3300 万像素照片：未知",
+        problems += Require(DeviceCacheCapability.DescribeCapacity(unknown) == "适屏照片：未知 / 3300万像素照片：未知",
             $"未知张数未显式未知：{DeviceCacheCapability.DescribeCapacity(unknown)}");
-        problems += Require(DeviceCacheCapability.DescribeCapacity(noViewport) == "适屏照片：未知 / 17 张 3300 万像素照片",
+        problems += Require(DeviceCacheCapability.DescribeCapacity(noViewport) == "适屏照片：未知 / 可缓存17张3300万像素照片",
             $"单项未知文案不对：{DeviceCacheCapability.DescribeCapacity(noViewport)}");
         problems += Require(
             DeviceCacheCapability.DescribeCapacity(DeviceCacheCapability.Compute(system, null, 3840, 8, 8))
-                == "适屏照片：未知 / 3300 万像素照片：未知",
+                == "适屏照片：未知 / 3300万像素照片：未知",
             "容量未知时两项都应未知");
 
-        problems += Require(DeviceCacheCapability.DescribeCapacity(f16) == "可缓存 60 张适屏照片 / 17 张 3300 万像素照片",
+        problems += Require(DeviceCacheCapability.DescribeCapacity(f16) == "可缓存60张适屏照片 / 17张3300万像素照片",
             $"正常文案不对：{DeviceCacheCapability.DescribeCapacity(f16)}");
         foreach (var banned in new[] { "缓存能力", "最大", "约", "3300 万像素照片：", "（3300" })
         {
@@ -824,9 +824,9 @@ internal static class Program
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
-        const string systemLine = "系统内存: 总 16 GB / 当前可用 7 GB";
+        const string systemLine = "系统内存：总16 GB / 当前可用7 GB";
         // 可编辑平台：张数按工作副本的 2048 MB 上限折算（4 B/像素，适屏 3840² × 2/3）
-        const string defaultCounts = "可缓存 54 张适屏照片 / 16 张 3300 万像素照片";
+        const string defaultCounts = "可缓存54张适屏照片 / 16张3300万像素照片";
 
         using var provider = new MemoryProviderScope(new FixedMemoryProvider(
             totalBytes: 16L * 1024 * 1024 * 1024,
@@ -854,7 +854,7 @@ internal static class Program
 
         // 内存上限翻倍：两档张数按同一比例变化。
         settings.BitmapCacheMaxMemory = 4096;
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 109 张适屏照片 / 32 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存109张适屏照片 / 32张3300万像素照片",
             $"内存翻倍后张数不对：{settings.BitmapCacheCountInfo}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "未超限却追加了警告");
 
@@ -864,7 +864,7 @@ internal static class Program
         settings.PreloadBackwardCount = 20;
         settings.VisibleCenterPreloadCount = 20;
         settings.NativePreloadParallelism = 2;
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 109 张适屏照片 / 32 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存109张适屏照片 / 32张3300万像素照片",
             $"数量/线程/预载改变了张数：{settings.BitmapCacheCountInfo}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "数量/线程/预载改变了第一行");
 
@@ -874,13 +874,13 @@ internal static class Program
             $"超过设备安全容量未告警：{settings.PerformanceBudgetInfoLevel}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过设备缓存上限）",
             $"设备缓存警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 173 张适屏照片 / 51 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存173张适屏照片 / 51张3300万像素照片",
             $"超限后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
         settings.BitmapCacheMaxMemory = 7500;
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过系统可用内存上限）",
             $"系统可用警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 200 张适屏照片 / 59 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存200张适屏照片 / 59张3300万像素照片",
             $"超可用内存后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
         settings.BitmapCacheMaxMemory = 9000;
@@ -892,7 +892,7 @@ internal static class Program
         settings.BitmapCacheMaxMemory = 20000;
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过系统总内存上限）",
             $"系统总内存警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存 533 张适屏照片 / 158 张 3300 万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存533张适屏照片 / 158张3300万像素照片",
             $"超总内存后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
         settings.BitmapCacheMaxMemory = 2048;
@@ -906,7 +906,7 @@ internal static class Program
         try
         {
             using var hidden = await DraftContext.CreateAsync(defaults);
-            const string deviceCounts = "可缓存 163 张适屏照片 / 48 张 3300 万像素照片";
+            const string deviceCounts = "可缓存163张适屏照片 / 48张3300万像素照片";
             problems += Require(!hidden.Settings.ShowsCacheLimits, "自动口径未隐藏两项上限");
             problems += Require(hidden.Settings.BitmapCacheCountInfo == deviceCounts,
                 $"自动口径张数不是设备最大安全容量：{hidden.Settings.BitmapCacheCountInfo}");
@@ -926,7 +926,7 @@ internal static class Program
         // 没有平台 budget 但用户内存已知：仍按用户上限给张数，未知读数不告警。
         using var noBudget = new MemoryProviderScope(new FixedMemoryProvider(0, -1, 0));
         using var unknownContext = await DraftContext.CreateAsync(defaults);
-        problems += Require(unknownContext.Settings.PerformanceBudgetInfo == "系统内存: 总 未知 / 当前可用 未知",
+        problems += Require(unknownContext.Settings.PerformanceBudgetInfo == "系统内存：总未知 / 当前可用未知",
             $"未知读数未显式未知：{unknownContext.Settings.PerformanceBudgetInfo}");
         problems += Require(unknownContext.Settings.BitmapCacheCountInfo == defaultCounts,
             $"无预算时未按用户上限给张数：{unknownContext.Settings.BitmapCacheCountInfo}");
@@ -978,7 +978,7 @@ internal static class Program
             admissionBytes = BitmapLoader.PresentationBytesPerPixel;
 
             using var context = await DraftContext.CreateAsync(defaults);
-            const string expected = "可缓存 27 张适屏照片 / 8 张 3300 万像素照片";
+            const string expected = "可缓存27张适屏照片 / 8张3300万像素照片";
             problems += Require(context.Settings.BitmapCacheCountInfo == expected,
                 $"压力级别改变了能力估算：{context.Settings.BitmapCacheCountInfo}");
         }

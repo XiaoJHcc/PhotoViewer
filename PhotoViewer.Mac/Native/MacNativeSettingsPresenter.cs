@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Reactive.Linq;
 using System.Text.Json;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
@@ -15,7 +16,11 @@ namespace PhotoViewer.Mac.Native;
 /// 淘汰此前用 AppKit 手搓的模拟设置界面，主窗口不受影响。</summary>
 public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
 {
-    private static readonly string[] CategoryNames = ["文件", "预览", "控制", "EXIF", "AI"];
+    private static readonly string[] CategoryNames =
+    [
+        Strings.Settings.CategoryFile, Strings.Settings.CategoryPreview, Strings.Settings.CategoryControl,
+        Strings.Settings.CategoryExif, Strings.Settings.CategoryAi,
+    ];
 
     private NativeSettingsSession? _session;
     private bool _presenting;
@@ -224,6 +229,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             Title = _category >= 0 ? CategoryNames[_category] : string.Empty,
             CanGoBack = _historyBack.Count > 0,
             CanGoForward = _historyForward.Count > 0,
+            Labels = BuildLabels(),
             File = new MacFileStateDto
             {
                 SameNameAsOnePhoto = settings.SameNameAsOnePhoto,
@@ -240,6 +246,13 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 PreloadCenter = settings.VisibleCenterPreloadCount,
                 PreloadDelay = settings.VisibleCenterDelayMs,
                 PreloadMax = settings.PreloadMaximum,
+                NativeParallelismText = Strings.Format.ThreadCount(settings.NativePreloadParallelism),
+                CacheMemoryText = Strings.Format.Megabytes(settings.BitmapCacheMaxMemory),
+                CacheCountText = Strings.Format.PhotoCount(settings.BitmapCacheMaxCount),
+                PreloadForwardText = Strings.Format.PhotoCount(settings.PreloadForwardCount),
+                PreloadBackwardText = Strings.Format.PhotoCount(settings.PreloadBackwardCount),
+                PreloadCenterText = Strings.Format.PhotoCount(settings.VisibleCenterPreloadCount),
+                PreloadDelayText = Strings.Format.Milliseconds(settings.VisibleCenterDelayMs),
                 BudgetInfo = settings.PerformanceBudgetInfo,
                 BudgetLevel = LevelName(settings.PerformanceBudgetInfoLevel),
                 CacheCountInfo = settings.BitmapCacheCountInfo,
@@ -272,7 +285,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                     Recording = _recordingIndex == index ? (_recordingPrimary ? "primary" : "secondary") : string.Empty,
                 }).ToList(),
                 UseAppleKeyboard = settings.UseAppleKeyboard,
-                MappingTargets = ["不映射", "Ctrl", "Alt", "Win"],
+                MappingTargets = [Strings.Settings.ControlMappingNone, "Ctrl", "Alt", "Win"],
                 CommandTarget = (int)settings.MapCommandTarget,
                 OptionTarget = (int)settings.MapOptionTarget,
                 ControlTarget = (int)settings.MapControlTarget,
@@ -299,6 +312,8 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
 #endif
                 SimilarityThreshold = (int)Math.Round(settings.SimilarityThreshold * 100),
                 MaxResults = settings.SimilarityMaxResults,
+                SimilarityThresholdText = ((int)Math.Round(settings.SimilarityThreshold * 100)).ToString(CultureInfo.InvariantCulture) + "%",
+                MaxResultsText = Strings.Format.PhotoCount(settings.SimilarityMaxResults),
                 ImmediateCompute = settings.AnalysisImmediateCompute,
                 ImmediateCvCompute = settings.AnalysisImmediateCvCompute,
                 ClearButtonText = settings.ClearDbButtonText,
@@ -307,6 +322,61 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             },
         };
     }
+
+    /// <summary>把设置界面的全部业务文案从共享令牌填进快照；SwiftUI 只渲染不持有文案。</summary>
+    private static MacSettingsLabelsDto BuildLabels() => new()
+    {
+        WindowTitle = Strings.Settings.WindowTitle(MacProductInfo.DisplayName),
+        CategoryFile = Strings.Settings.CategoryFile,
+        CategoryPreview = Strings.Settings.CategoryPreview,
+        CategoryControl = Strings.Settings.CategoryControl,
+        CategoryExif = Strings.Settings.CategoryExif,
+        CategoryAi = Strings.Settings.CategoryAi,
+        FileSameNameTitle = Strings.Settings.FileSameNameTitle,
+        FileSameNameSubtitle = Strings.Settings.FileSameNameSubtitle,
+        FileFormatsHeader = Strings.Settings.FileFormatsHeader,
+        FileCacheGroup = Strings.Settings.FileCacheGroup,
+        FileDecodeThreads = Strings.Settings.FileDecodeThreads,
+        FileCacheMemory = Strings.Settings.FileCacheMemory,
+        FileCacheCount = Strings.Settings.FileCacheCount,
+        FilePreloadForward = Strings.Settings.FilePreloadForward,
+        FilePreloadBackward = Strings.Settings.FilePreloadBackward,
+        FilePreloadCenter = Strings.Settings.FilePreloadCenter,
+        FilePreloadDelay = Strings.Settings.FilePreloadDelay,
+        PreviewZoomIndicator = Strings.Settings.PreviewZoomIndicator,
+        PreviewPresets = Strings.Settings.PreviewPresets,
+        PreviewAddPreset = Strings.Settings.PreviewAddPreset,
+        PreviewRemovePreset = Strings.Settings.PreviewRemovePreset,
+        PreviewPresetPercentLabel = Strings.Settings.PreviewPresetPercentLabel,
+        PreviewInvalidPreset = Strings.Settings.PreviewInvalidPreset,
+        LayoutGroupTitle = Strings.Settings.LayoutGroupTitle,
+        LayoutSidebarTitle = Strings.Settings.LayoutSidebarTitle,
+        ControlCommandsGroup = Strings.Settings.ControlCommandsGroup,
+        ControlAppleKeyboardGroup = Strings.Settings.ControlAppleKeyboardGroup,
+        ControlUseAppleKeyboard = Strings.Settings.ControlUseAppleKeyboard,
+        ControlMappingNone = Strings.Settings.ControlMappingNone,
+        HotkeyRecording = Strings.Settings.HotkeyRecording,
+        HotkeyUnset = Strings.Settings.HotkeyUnset,
+        HotkeyRecordHint = Strings.Settings.HotkeyRecordHintMac,
+        ExifGroupTitle = Strings.Settings.ExifGroupTitle,
+        ExifRatingGroup = Strings.Settings.ExifRatingGroup,
+        ExifShowRating = Strings.Settings.ExifShowRating,
+        ExifSafeRating = Strings.Settings.ExifSafeRating,
+        ExifSafeRatingSubtitle = Strings.Settings.ExifSafeRatingSubtitle,
+        AiSimilarityGroup = Strings.Settings.AiSimilarityGroup,
+        AiThreshold = Strings.Settings.AiThreshold,
+        AiMaxResults = Strings.Settings.AiMaxResults,
+        AiDiagnosisGroup = Strings.Settings.AiDiagnosisGroup,
+        AiImmediateDino = Strings.Settings.AiImmediateDino,
+        AiImmediateCv = Strings.Settings.AiImmediateCv,
+        AiDatabaseGroup = Strings.Settings.AiDatabaseGroup,
+        DialogClearDatabaseCardTitle = Strings.Dialog.ClearDatabaseCardTitle,
+        DialogClearDatabaseTitle = Strings.Dialog.ClearDatabaseTitle,
+        DialogClearDatabaseBody = Strings.Dialog.ClearDatabaseBody,
+        DialogClearDatabaseConfirm = Strings.Dialog.ClearDatabaseConfirm,
+        DialogCancel = Strings.Dialog.Cancel,
+        DialogOk = Strings.Dialog.Ok,
+    };
 
     /// <summary>把提示语义级别映射为 Swift 侧可读名称；验收按同一映射核对推送状态。</summary>
     internal static string LevelName(PerfInfoLevel level) => level switch

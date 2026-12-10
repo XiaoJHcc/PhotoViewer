@@ -17,14 +17,16 @@
 - 迁移平台与 Web 报错/提示：`ApplePresentationDecoder.cs`、`AndroidStorageRefs.cs`、`AndroidRandomAccessSession.cs`、`AndroidShareService.cs`、清库确认弹窗（`MacSettingsUI.swift`、`WindowsSettingsPages.Ai.cs` 统一标题无问号、移除 `features.db` 解释行）、Web `session.js` / `rating.js` / `photo.js` / `decoder.js`。
 - 验收证据：`generate-strings.py --check`（229 令牌 lint 通过）、`CoreContractCheck`（3176 PASS / 1 SKIP / 0 FAIL）、`SettingsDefaultsCheck`（ALL PASS）、Web `node --test`（385/385 PASS）、`PhotoViewer` Standard & AI 双版本构建 0 警告 0 错误。
 
-### 阶段 3：主屏 UI 文案跨端收敛（已完成，待作者验收后提交）
+### 阶段 3：主屏 UI 文案跨端收敛（已提交 `97fbacc4`）
 - 扩充 `Design/strings/` 至 357 条令牌，新增 `menu`、`command`、`exif`、`filter`、`similarity`、`toolbar`、`analysis`、`picker` 及 `rating` / `status` 补全项。
 - 共享层迁移 `PhotoMenuCatalog`、`SettingsCatalog`、`SettingsViewModel.Hotkeys`（`BuildDefaultHotkeys()` 直接投影 `SettingsCatalog.Commands`，彻底消除 17 条双份定义与 `ToggleEnhance` 空图标漂移）、`CommandTooltipText`、`FilterBarViewModel`、`SimilarityPanelViewModel`、`RatingSourcesViewModel`、`AnalysisPresenter`（统一直方图「计算中…」省略号）。
 - 四端原生壳（26 个主屏文件 + 7 个验收测试）与 Web 参考壳（14 个模块 + 4 个单测）全迁至统一令牌，消除跨端重复字面量、Core↔Web 重复、`评分`/`收纳` 混用、手打空格、`iOSFilterMenu` 半角括号、`WindowsAnalysisPanel` 半角逗号、`AndroidSimilarityPanel` 反向语序与 Web `计算失败` 不一致。
 
-### 阶段 4：设置页、工具页与诊断页收口（待后续执行）
-- 迁移四端设置页（含 `MacSettingsUI.swift` 通过 JSON 快照消费）、工具页与诊断页（重构多行公式拼接为结构化键值项，淘汰 `收纳` 等非规范词）。
-- 在 `generate-strings.py --check` 中为已迁移目录开启硬编码中文防回流检查。
+### 阶段 4：设置页、工具页与诊断页收口 + 防回流门禁（已完成）
+- 同步修订 `Design/spec/settings.md` 与 `Design/spec/tools.md`，扩充 `Design/strings/` 至 **500 条令牌**（新增 `settings.*`、`tools.*`、单位与相似中断令牌）。
+- 共享层迁移 `DeviceCacheCapability`、`SettingsViewModel.{Layout,Hotkeys,AI}`、`ShakeClassifier`、`SimilarityPanelViewModel`（消除中文字符串前缀判断）；新建 `DiagnosticTextFormatter` 合并 DINO/CV 重复公式，重构为 8 行结构化「标签：数值」。
+- 四端设置页、工具页与诊断页全面收口：macOS `MacSettingsUI.swift` / `MacToolsUI.swift` 经由 C# JSON 快照（50 项 `Labels`）消费统一令牌，移除启动弹窗日志提示句；iOS / Android / Windows 同步消除「评分」「收纳」「加载中…」「载入中…」「刚体拟合」「32×32 中心采样」、半角标点与冗余说明行。
+- `Tools/generate-strings.py --check` 新增 **58 个已收口文件的硬编码中文防回流扫描**，接入 `.vscode/tasks.json` 与 CI。
 
 ### 阶段 5：多语言包接入（未来按需启动）
 - 新增 `Design/strings/locales/en-US.json`、语言设置项与少量 OS 启动前元数据（`InfoPlist.strings` / `strings.xml` / `Resources.resw`），并在四端与 Web 验证长文案布局测量。

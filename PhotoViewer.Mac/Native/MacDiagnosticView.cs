@@ -2,6 +2,7 @@ using AppKit;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 
 namespace PhotoViewer.Mac.Native;
@@ -83,12 +84,12 @@ internal sealed class MacDiagnosticView : NSView
     private readonly NSTextField _title = SingleLineLabel(MacProductInfo.DiagnosticName, TitleFont, TitleColor);
     private readonly NSTextField _status = SingleLineLabel("", StatusFont, StatusColor);
 #if PHOTOVIEWER_DINO
-    private readonly NSTextField _patchHeader = SingleLineLabel("DINO patch (32×32，点击任意图设定参考点)", SectionFont, SectionColor);
+    private readonly NSTextField _patchHeader = SingleLineLabel(Strings.Tools.DiagDinoGridHeader, SectionFont, SectionColor);
     private readonly MacDiagnosticTile _pcaTile = Tile();
     private readonly MacDiagnosticTile _cosineTile = Tile();
 #endif
-    private readonly NSTextField _cvHeader = SingleLineLabel("CV 网格诊断（32×32 中心采样，像素单位）", SectionFont, SectionColor);
-    private readonly NSTextField _rigidTitle = SingleLineLabel("抖动分析（刚体拟合）", PanelTitleFont, PanelTitleColor);
+    private readonly NSTextField _cvHeader = SingleLineLabel(Strings.Tools.DiagCvGridHeader, SectionFont, SectionColor);
+    private readonly NSTextField _rigidTitle = SingleLineLabel(Strings.Tools.DiagShakeHeader, PanelTitleFont, PanelTitleColor);
     private readonly NSTextField _rigidMetrics = SingleLineLabel("|T| / |ω| / residual", PanelMetricsFont, PanelMetricsColor);
     private readonly NSTextField _rigidText = WrappedLabel("", RigidTextFont, RigidTextColor);
     private readonly MacDiagnosticTile _thumbnailTile = Tile();

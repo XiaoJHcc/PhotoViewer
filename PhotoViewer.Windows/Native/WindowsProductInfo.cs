@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Windows.Native;
 
@@ -19,7 +20,7 @@ internal static class WindowsProductInfo
 
 #if PHOTOVIEWER_DINO
     /// <summary>诊断工具页名与直达菜单名。</summary>
-    internal const string DiagnosticName = "DINO 诊断";
+    internal static string DiagnosticName => Strings.Tools.DiagDinoTitle;
 
     /// <summary>工具窗口分类键（导航图标查表用）。</summary>
     internal const string DiagnosticCategoryKey = "Dino";
@@ -30,8 +31,8 @@ internal static class WindowsProductInfo
     /// <summary>当前产物是否内置 DINO。</summary>
     internal const bool HasDino = true;
 #else
-    /// <summary>诊断工具页名：标准版保留三瓦片 CV 诊断，不得继续叫 DINO 诊断（EDITION-04）。</summary>
-    internal const string DiagnosticName = "CV 诊断";
+    /// <summary>诊断工具页名：标准版保留三瓦片 CV 诊断（EDITION-04）。</summary>
+    internal static string DiagnosticName => Strings.Tools.DiagCvTitle;
 
     /// <summary>工具窗口分类键（导航图标查表用）。</summary>
     internal const string DiagnosticCategoryKey = "Cv";

@@ -261,7 +261,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _back.SetTextSize(global::Android.Util.ComplexUnitType.Dip, 26);
         _back.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
         _back.Visibility = ViewStates.Invisible;
-        _title = Text("设置", 17, AndroidUiTheme.TextPrimary, bold: true);
+        _title = Text(Strings.Settings.Title, 17, AndroidUiTheme.TextPrimary, bold: true);
         _title.Gravity = GravityFlags.Center;
         var close = IconButton(IconCatalog.NavigationClose, 18, Dismiss);
         header.AddView(_back, new LinearLayout.LayoutParams((int)(44 * density), (int)(48 * density)));
@@ -397,12 +397,12 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _back.Visibility = page == "root" ? ViewStates.Invisible : ViewStates.Visible;
         _title.Text = page switch
         {
-            "files" => "文件",
-            "preview" => "预览",
-            "control" => "控制",
-            "exif" => "EXIF",
-            "ai" => "AI",
-            _ => "设置",
+            "files" => Strings.Settings.CategoryFile,
+            "preview" => Strings.Settings.CategoryPreview,
+            "control" => Strings.Settings.CategoryControl,
+            "exif" => Strings.Settings.CategoryExif,
+            "ai" => Strings.Settings.CategoryAi,
+            _ => Strings.Settings.Title,
         };
         switch (page)
         {
@@ -420,15 +420,15 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     {
         Add(_content, Card(new List<View>
         {
-            CategoryRow("文件", "同名合并、文件格式与缓存预加载", "files"),
-            CategoryRow("预览", "缩放指示器与缩放比例预设", "preview"),
-            CategoryRow("控制", "布局模式与控制栏显示", "control"),
-            CategoryRow("EXIF", "EXIF 显示项与评分写回策略", "exif"),
-            CategoryRow("AI",
+            CategoryRow(Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, "files"),
+            CategoryRow(Strings.Settings.CategoryPreview, Strings.Settings.CategoryPreviewSubtitle, "preview"),
+            CategoryRow(Strings.Settings.CategoryControl, Strings.Settings.CategoryControlAndroidSubtitle, "control"),
+            CategoryRow(Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, "exif"),
+            CategoryRow(Strings.Settings.CategoryAi,
 #if PHOTOVIEWER_DINO
-                "相似聚类阈值与即时计算",
+                Strings.Settings.CategoryAiSubtitle,
 #else
-                "即时分析计算",
+                Strings.Settings.CategoryAiStandardSubtitle,
 #endif
                 "ai"),
         }));
@@ -437,8 +437,8 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// <summary>文件页：同名合并、文件格式勾选/排序、缓存与预加载。</summary>
     private void BuildFilePage()
     {
-        Add(_content, Section(null, SwitchRow("同名文件视为同一张图片",
-            "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
+        Add(_content, Section(null, SwitchRow(Strings.Settings.FileSameNameTitle,
+            Strings.Settings.FileSameNameSubtitle,
             () => Settings.SameNameAsOnePhoto, value => Settings.SameNameAsOnePhoto = value)));
         var formats = new AndroidSettingsReorderList(_activity,
             () => Settings.FileFormats.Count,
@@ -451,7 +451,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             },
             (from, to) => Settings.MoveFileFormat(from, to));
         _formatList = formats;
-        Add(_content, SectionView("支持的文件格式", formats));
+        Add(_content, SectionView(Strings.Settings.FileFormatsHeader, formats));
         var info = new List<View>();
         var performance = InfoLabel(() => Settings.PerformanceBudgetInfo, () => Settings.PerformanceBudgetInfoLevel);
         var cache = InfoLabel(() => Settings.BitmapCacheCountInfo, () => Settings.BitmapCacheCountInfoLevel);
@@ -459,31 +459,31 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _fileInfoLabels.Add(cache);
         var cacheRows = new List<View>
         {
-            StepperRow("后台解码线程", null, () => Settings.NativePreloadParallelism,
+            StepperRow(Strings.Settings.FileDecodeThreads, null, () => Settings.NativePreloadParallelism,
                 value => Settings.NativePreloadParallelism = value, 1, () => Settings.NativePreloadParallelismMaximum,
-                1, value => $"{value} 线程"),
+                1, value => Strings.Format.ThreadCount(value)),
         };
         // SETTINGS-06@android：缓存容量由实测预算自动推导，两项用户上限不显示（模型字段保留）。
         if (Settings.ShowsCacheLimits)
         {
-            cacheRows.Add(StepperRow("缓存内存上限", null, () => Settings.BitmapCacheMaxMemory,
-                value => Settings.BitmapCacheMaxMemory = value, 512, () => 32768, 512, value => $"{value} MB"));
-            cacheRows.Add(StepperRow("缓存数量上限", null, () => Settings.BitmapCacheMaxCount,
-                value => Settings.BitmapCacheMaxCount = value, 1, () => 400, 10, value => $"{value} 张"));
+            cacheRows.Add(StepperRow(Strings.Settings.FileCacheMemory, null, () => Settings.BitmapCacheMaxMemory,
+                value => Settings.BitmapCacheMaxMemory = value, 512, () => 32768, 512, value => Strings.Format.Megabytes(value)));
+            cacheRows.Add(StepperRow(Strings.Settings.FileCacheCount, null, () => Settings.BitmapCacheMaxCount,
+                value => Settings.BitmapCacheMaxCount = value, 1, () => 400, 10, value => Strings.Format.PhotoCount(value)));
         }
-        cacheRows.Add(StepperRow("下一张预载数量", null, () => Settings.PreloadForwardCount,
-            value => Settings.PreloadForwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => $"{value} 张"));
-        cacheRows.Add(StepperRow("上一张预载数量", null, () => Settings.PreloadBackwardCount,
-            value => Settings.PreloadBackwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => $"{value} 张"));
-        cacheRows.Add(StepperRow("列表滚动预载数量", null, () => Settings.VisibleCenterPreloadCount,
-            value => Settings.VisibleCenterPreloadCount = value, 0, () => Settings.PreloadMaximum, 1, value => $"{value} 张"));
-        cacheRows.Add(StepperRow("滚动预载延时", null, () => Settings.VisibleCenterDelayMs,
+        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadForward, null, () => Settings.PreloadForwardCount,
+            value => Settings.PreloadForwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
+        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadBackward, null, () => Settings.PreloadBackwardCount,
+            value => Settings.PreloadBackwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
+        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadCenter, null, () => Settings.VisibleCenterPreloadCount,
+            value => Settings.VisibleCenterPreloadCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
+        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadDelay, null, () => Settings.VisibleCenterDelayMs,
             value => Settings.VisibleCenterDelayMs = value,
             SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
             () => SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
             SettingsDocumentCodec.VisibleCenterDelayStepMs,
-            value => $"{value} ms"));
-        Add(_content, Section("缓存与预加载", cacheRows.ToArray()));
+            value => Strings.Format.Milliseconds(value)));
+        Add(_content, Section(Strings.Settings.FileCacheGroup, cacheRows.ToArray()));
         Add(_content, performance);
         Add(_content, cache);
         RefreshDynamicTexts();
@@ -493,7 +493,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private void BuildPreviewPage()
     {
         _previewSwitchSection = Section(null,
-            SwitchRow("缩放时显示指示器", null, () => Settings.ShowZoomIndicator,
+            SwitchRow(Strings.Settings.PreviewZoomIndicator, null, () => Settings.ShowZoomIndicator,
                 value => Settings.ShowZoomIndicator = value));
         Add(_content, _previewSwitchSection);
         _scaleRows.Clear();
@@ -503,9 +503,9 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 10));
         _scaleCard.Background = background;
         _scaleCard.ClipToOutline = true;
-        _scaleAddRow = TextButtonRow("添加缩放比例", AddScalePreset);
+        _scaleAddRow = TextButtonRow(Strings.Settings.PreviewAddPreset, AddScalePreset);
         RebuildScaleCard();
-        Add(_content, SectionView("缩放比例预设", _scaleCard));
+        Add(_content, SectionView(Strings.Settings.PreviewPresets, _scaleCard));
     }
 
     /// <summary>按工作副本顺序原地重排预设行，保留已存在的输入框实例。</summary>
@@ -558,8 +558,8 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// </summary>
     private void BuildControlPage()
     {
-        _layoutSection = Section("边栏布局位置",
-            NavigationRow("布局模式", CurrentLayoutModeDescription(), CurrentLayoutModeName(), ShowLayoutModePicker));
+        _layoutSection = Section(Strings.Settings.LayoutSidebarTitle,
+            NavigationRow(Strings.Settings.LayoutGroupTitle, CurrentLayoutModeDescription(), CurrentLayoutModeName(), ShowLayoutModePicker));
         Add(_content, _layoutSection);
         // SETTINGS-08 / INPUT-13：快捷键编辑只在宽形态按外设能力显示；手机形态保留已持久化绑定但不提供编辑。
         bool phoneForm = AndroidScreenForm.IsPhoneForm(_activity, Settings.LayoutMode);
@@ -567,7 +567,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         var navigation = new AndroidSettingsReorderList(_activity,
             () => 1,
             _ => new AndroidSettingsReorderList.SettingsReorderItem(
-                "上一张/下一张", null, () => Settings.ShowNavigationButtons,
+                Strings.Toolbar.PreviousNext, null, () => Settings.ShowNavigationButtons,
                 value =>
                 {
                     Settings.ShowNavigationButtons = value;
@@ -575,7 +575,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
                 }, showHandle: false),
             (_, _) => { });
         _navigationList = navigation;
-        _navigationSection = SectionView("控制栏功能", navigation);
+        _navigationSection = SectionView(Strings.Settings.ControlCommandsGroup, navigation);
         Add(_content, _navigationSection);
         // SETTINGS-08：完整命令表紧接同一标题下的第二张无标题卡片，排序只作用于命令行，不可能越过组合开关。
         var hotkeys = new AndroidSettingsReorderList(_activity,
@@ -763,10 +763,10 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             },
             (from, to) => Settings.MoveExifDisplay(from, to));
         _exifList = items;
-        Add(_content, SectionView("EXIF 显示/收纳", items));
-        Add(_content, Section("评分与写回",
-            SwitchRow("显示星级评分", null, () => Settings.ShowRating, value => Settings.ShowRating = value),
-            SwitchRow("安全修改文件星级", "检验文件字节变化再写回，降低损坏原文件概率",
+        Add(_content, SectionView(Strings.Settings.ExifGroupTitle, items));
+        Add(_content, Section(Strings.Settings.ExifRatingGroup,
+            SwitchRow(Strings.Settings.ExifShowRating, null, () => Settings.ShowRating, value => Settings.ShowRating = value),
+            SwitchRow(Strings.Settings.ExifSafeRating, Strings.Settings.ExifSafeRatingSubtitle,
                 () => Settings.SafeSetRating, value => Settings.SafeSetRating = value)));
     }
 
@@ -774,26 +774,26 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private void BuildAiPage()
     {
 #if PHOTOVIEWER_DINO
-        Add(_content, Section("相似聚类",
-            StepperRow("相似度阈值", null, () => (int)Math.Round(Settings.SimilarityThreshold * 100),
+        Add(_content, Section(Strings.Settings.AiSimilarityGroup,
+            StepperRow(Strings.Settings.AiThreshold, null, () => (int)Math.Round(Settings.SimilarityThreshold * 100),
                 value => Settings.SimilarityThreshold = value / 100.0,
                 (int)Math.Round(SettingsViewModel.SimilarityThresholdMin * 100),
                 () => (int)Math.Round(SettingsViewModel.SimilarityThresholdMax * 100), 1, value => $"{value}%"),
-            StepperRow("最多数量", null, () => Settings.SimilarityMaxResults,
+            StepperRow(Strings.Settings.AiMaxResults, null, () => Settings.SimilarityMaxResults,
                 value => Settings.SimilarityMaxResults = value,
                 SettingsViewModel.SimilarityMaxResultsMin, () => SettingsViewModel.SimilarityMaxResultsMax,
-                1, value => $"{value} 张")));
+                1, value => Strings.Format.PhotoCount(value))));
 #endif
         var analysisRows = new List<View>
         {
 #if PHOTOVIEWER_DINO
-            SwitchRow("即时计算 DINO", null, () => Settings.AnalysisImmediateCompute,
+            SwitchRow(Strings.Settings.AiImmediateDino, null, () => Settings.AnalysisImmediateCompute,
                 value => Settings.AnalysisImmediateCompute = value),
 #endif
-            SwitchRow("即时计算 CV", null, () => Settings.AnalysisImmediateCvCompute,
+            SwitchRow(Strings.Settings.AiImmediateCv, null, () => Settings.AnalysisImmediateCvCompute,
                 value => Settings.AnalysisImmediateCvCompute = value),
         };
-        Add(_content, Section("分析诊断", analysisRows.ToArray()));
+        Add(_content, Section(Strings.Settings.AiDiagnosisGroup, analysisRows.ToArray()));
     }
 
     /// <summary>布局模式选择对话框。</summary>
@@ -810,7 +810,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             values.Add(item.Value);
         }
         var builder = new AlertDialog.Builder(_activity);
-        builder.SetTitle("布局模式");
+        builder.SetTitle(Strings.Settings.LayoutGroupTitle);
         builder.SetItems(modes.ToArray(), (_, args) =>
         {
             int which = args.Which;
@@ -820,7 +820,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
                 BuildPage("control");
             }
         });
-        builder.SetNegativeButton("取消", (_, _) => { });
+        builder.SetNegativeButton(Strings.Dialog.Cancel, (_, _) => { });
         builder.Show();
     }
 
@@ -877,7 +877,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         input.Background = inputBackground;
         input.SetPadding((int)(8 * density), (int)(6 * density), (int)(8 * density), (int)(6 * density));
         input.SetMinimumHeight((int)(40 * density));
-        input.ContentDescription = "缩放比例百分比";
+        input.ContentDescription = Strings.Settings.PreviewPresetPercentLabel;
         input.FocusChange += (_, args) =>
         {
             if (args.HasFocus || _committingScalePresets) return;
@@ -895,7 +895,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         percent.SetPadding((int)(4 * density), 0, (int)(4 * density), 0);
 
         var delete = IconButton(IconCatalog.SettingsRemove, 18, () => DeleteScalePreset(preset));
-        delete.ContentDescription = "删除缩放比例";
+        delete.ContentDescription = Strings.Settings.PreviewRemovePreset;
 
         // SETTINGS-07：输入框与 % 作为一组在整行水平居中；行尾删除按钮不挤偏中心。
         // 行首放一个与删除按钮等宽的透明平衡位，两侧权重相等，输入组中点正好落在行中点。
@@ -921,7 +921,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         string text = input.Text?.Trim() ?? string.Empty;
         if (!TryParsePresetPercent(text, out double value) || !SettingsViewModel.IsValidScalePresetPercent(value))
         {
-            Toast.MakeText(_activity, "请输入大于 0 且不超过 1600% 的数字", ToastLength.Short)?.Show();
+            Toast.MakeText(_activity, Strings.Settings.PreviewInvalidPreset, ToastLength.Short)?.Show();
             input.Text = original;
             input.SetSelection(input.Text?.Length ?? 0);
             return false;

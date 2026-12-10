@@ -1,4 +1,5 @@
 using Foundation;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Mac.Native;
 
@@ -19,17 +20,17 @@ internal static class MacProductInfo
         }
 
 #if PHOTOVIEWER_DINO
-        return "PhotoViewer AI";
+        return Strings.App.NameAi;
 #else
-        return "PhotoViewer";
+        return Strings.App.NameStandard;
 #endif
     }
 
 #if PHOTOVIEWER_DINO
-    public const string DiagnosticName = "DINO 诊断";
+    public static string DiagnosticName => Strings.Tools.DiagDinoTitle;
     public const string DiagnosticSymbol = "sparkles";
 #else
-    public const string DiagnosticName = "CV 诊断";
+    public static string DiagnosticName => Strings.Tools.DiagCvTitle;
     public const string DiagnosticSymbol = "waveform.path.ecg";
 #endif
 }

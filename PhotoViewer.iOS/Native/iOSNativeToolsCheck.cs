@@ -1,6 +1,7 @@
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -143,9 +144,9 @@ internal static class iOSNativeToolsCheck
             await UiDispatcher.InvokeAsync(() => navigation.PopViewController(true));
             await WaitAsync(() => navigation.TopViewController is iOSNativeToolsListViewController && !mainVm.Tools.CanGoBack, "从 EXIF 详情返回工具列表");
             var titles = list.Entries.ToArray();
-            if (!titles.Contains("EXIF 详情", StringComparer.Ordinal) || !titles.Contains(iOSAppCapabilities.DiagnosticName, StringComparer.Ordinal))
+            if (!titles.Contains(Strings.Tools.ExifTitle, StringComparer.Ordinal) || !titles.Contains(iOSAppCapabilities.DiagnosticName, StringComparer.Ordinal))
                 throw new InvalidOperationException($"工具列表页缺少入口按钮：{string.Join(" | ", titles)}");
-            string unexpected = iOSAppCapabilities.HasDino ? "CV 诊断" : "DINO 诊断";
+            string unexpected = iOSAppCapabilities.HasDino ? Strings.Tools.DiagCvTitle : Strings.Tools.DiagDinoTitle;
             if (titles.Contains(unexpected, StringComparer.Ordinal))
                 throw new InvalidOperationException($"工具列表页出现另一发行版的诊断入口：{unexpected}");
             lines.Add($"PASS 入口：控制栏 EXIF 信息块直达 EXIF 详情（列表页保留为返回目标），诊断未加载；工具 sheet 与设置页同配置；入口 = {string.Join(" / ", titles)}");
@@ -194,9 +195,9 @@ internal static class iOSNativeToolsCheck
                 var copyMenu = exif.BuildCopyMenuForChecks(firstPath)
                     ?? throw new InvalidOperationException("TOOLS-03：EXIF 行缺少原生长按拷贝菜单");
                 var actionTitles = copyMenu.Children.OfType<UIAction>().Select(action => action.Title).ToArray();
-                if (!actionTitles.Contains("拷贝值", StringComparer.Ordinal)
-                    || !actionTitles.Contains("拷贝名称", StringComparer.Ordinal)
-                    || !actionTitles.Contains("拷贝整行", StringComparer.Ordinal))
+                if (!actionTitles.Contains(Strings.Tools.ExifCopyValue, StringComparer.Ordinal)
+                    || !actionTitles.Contains(Strings.Tools.ExifCopyName, StringComparer.Ordinal)
+                    || !actionTitles.Contains(Strings.Tools.ExifCopyLine, StringComparer.Ordinal))
                     throw new InvalidOperationException($"TOOLS-03：EXIF 拷贝菜单项不完整：{string.Join(" / ", actionTitles)}");
             });
             lines.Add($"PASS EXIF 详情：{exif.GroupCount} 组 / {exif.TagCount} 标签，原生 InsetGrouped 键值行 + 原生长按拷贝菜单");

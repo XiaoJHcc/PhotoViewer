@@ -519,6 +519,10 @@ public static partial class Strings
         public static string ClearDatabaseCardTitle => StringCatalog.Get("dialog.clearDatabase.cardTitle");
         /// <summary>dialog.cancel (COPY-03)：通用取消按钮</summary>
         public static string Cancel => StringCatalog.Get("dialog.cancel");
+        /// <summary>dialog.ok (COPY-03)：通用确认按钮</summary>
+        public static string Ok => StringCatalog.Get("dialog.ok");
+        /// <summary>dialog.startupErrorTitle (STATE-03)：应用启动失败弹窗标题</summary>
+        public static string StartupErrorTitle => StringCatalog.Get("dialog.startupErrorTitle");
     }
 
     public static class Format
@@ -527,6 +531,16 @@ public static partial class Strings
         public static string PhotoCount(int count) => StringCatalog.FormatPlural("format.photoCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
         /// <summary>format.starCount (RATING-04)：星级数值文本</summary>
         public static string StarCount(int count) => StringCatalog.FormatPlural("format.starCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>format.threadCount (SETTINGS-06)：后台解码线程数</summary>
+        public static string ThreadCount(int count) => StringCatalog.FormatPlural("format.threadCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>format.megabytes (SETTINGS-06)：兆字节数值文本</summary>
+        public static string Megabytes(int value) => StringCatalog.Format("format.megabytes", ("value", value.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>format.milliseconds (SETTINGS-06)：毫秒数值文本</summary>
+        public static string Milliseconds(int value) => StringCatalog.Format("format.milliseconds", ("value", value.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>format.unit.thread (SETTINGS-06)：独立数值框单位词：线程</summary>
+        public static string UnitThread => StringCatalog.Get("format.unit.thread");
+        /// <summary>format.unit.photo (SETTINGS-06)：独立数值框单位词：张</summary>
+        public static string UnitPhoto => StringCatalog.Get("format.unit.photo");
     }
 
     public static class Menu
@@ -725,6 +739,12 @@ public static partial class Strings
         public static string ExtractingProgress(int done, int total) => StringCatalog.Format("similarity.extractingProgress", ("done", done.ToString(CultureInfo.InvariantCulture)), ("total", total.ToString(CultureInfo.InvariantCulture)));
         /// <summary>similarity.failedGroups (SIM-10)：批量特征提取部分失败提示</summary>
         public static string FailedGroups(int count) => StringCatalog.FormatPlural("similarity.failedGroups", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>similarity.error.interruptedExit (SIM-10)：应用退出导致特征提取中断</summary>
+        public static string ErrorInterruptedExit => StringCatalog.Get("similarity.error.interruptedExit");
+        /// <summary>similarity.error.interruptedBackground (SIM-10)：应用进入后台导致特征提取中断</summary>
+        public static string ErrorInterruptedBackground => StringCatalog.Get("similarity.error.interruptedBackground");
+        /// <summary>similarity.error.extractFailed (SIM-10)：特征提取失败提示</summary>
+        public static string ErrorExtractFailed(string reason) => StringCatalog.Format("similarity.error.extractFailed", ("reason", reason));
     }
 
     public static class Toolbar
@@ -799,6 +819,280 @@ public static partial class Strings
         public static string OpenFileTitle => StringCatalog.Get("picker.openFileTitle");
         /// <summary>picker.folderItemCount (OPEN-01)：Web 选择器文件夹项数读屏标签</summary>
         public static string FolderItemCount(string folder, int count) => StringCatalog.FormatPlural("picker.folderItemCount", count, ("folder", folder), ("count", count.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    public static class Settings
+    {
+        /// <summary>settings.title (SETTINGS-01)：设置窗口标题</summary>
+        public static string Title => StringCatalog.Get("settings.title");
+        /// <summary>settings.windowTitle (SETTINGS-01)：带产品名的设置窗口标题</summary>
+        public static string WindowTitle(string appName) => StringCatalog.Format("settings.windowTitle", ("appName", appName));
+        /// <summary>settings.category.file (SETTINGS-02)：设置分类：文件</summary>
+        public static string CategoryFile => StringCatalog.Get("settings.category.file");
+        /// <summary>settings.category.preview (SETTINGS-02)：设置分类：预览</summary>
+        public static string CategoryPreview => StringCatalog.Get("settings.category.preview");
+        /// <summary>settings.category.control (SETTINGS-02)：设置分类：控制</summary>
+        public static string CategoryControl => StringCatalog.Get("settings.category.control");
+        /// <summary>settings.category.exif (SETTINGS-02)：设置分类：EXIF</summary>
+        public static string CategoryExif => StringCatalog.Get("settings.category.exif");
+        /// <summary>settings.category.ai (SETTINGS-02)：设置分类：AI</summary>
+        public static string CategoryAi => StringCatalog.Get("settings.category.ai");
+        /// <summary>settings.category.fileSubtitle (SETTINGS-02)：移动端文件分类副标题</summary>
+        public static string CategoryFileSubtitle => StringCatalog.Get("settings.category.fileSubtitle");
+        /// <summary>settings.category.previewSubtitle (SETTINGS-02)：移动端预览分类副标题</summary>
+        public static string CategoryPreviewSubtitle => StringCatalog.Get("settings.category.previewSubtitle");
+        /// <summary>settings.category.controlSubtitle (SETTINGS-02)：iOS 移动端控制分类副标题</summary>
+        public static string CategoryControlSubtitle => StringCatalog.Get("settings.category.controlSubtitle");
+        /// <summary>settings.category.controlAndroidSubtitle (SETTINGS-02)：Android 移动端控制分类副标题</summary>
+        public static string CategoryControlAndroidSubtitle => StringCatalog.Get("settings.category.controlAndroidSubtitle");
+        /// <summary>settings.category.exifSubtitle (SETTINGS-02)：移动端 EXIF 分类副标题</summary>
+        public static string CategoryExifSubtitle => StringCatalog.Get("settings.category.exifSubtitle");
+        /// <summary>settings.category.aiSubtitle (SETTINGS-02)：移动端 AI 版分类副标题</summary>
+        public static string CategoryAiSubtitle => StringCatalog.Get("settings.category.aiSubtitle");
+        /// <summary>settings.category.aiStandardSubtitle (SETTINGS-02)：移动端标准版 AI 分类副标题</summary>
+        public static string CategoryAiStandardSubtitle => StringCatalog.Get("settings.category.aiStandardSubtitle");
+        /// <summary>settings.file.sameNameTitle (SETTINGS-02)：同名合并开关标题</summary>
+        public static string FileSameNameTitle => StringCatalog.Get("settings.file.sameNameTitle");
+        /// <summary>settings.file.sameNameSubtitle (SETTINGS-02)：同名合并开关说明</summary>
+        public static string FileSameNameSubtitle => StringCatalog.Get("settings.file.sameNameSubtitle");
+        /// <summary>settings.file.formatsHeader (SETTINGS-02)：支持的文件格式分组标题</summary>
+        public static string FileFormatsHeader => StringCatalog.Get("settings.file.formatsHeader");
+        /// <summary>settings.file.cacheGroup (SETTINGS-06)：缓存与预加载分组标题</summary>
+        public static string FileCacheGroup => StringCatalog.Get("settings.file.cacheGroup");
+        /// <summary>settings.file.decodeThreads (SETTINGS-06)：后台解码线程项</summary>
+        public static string FileDecodeThreads => StringCatalog.Get("settings.file.decodeThreads");
+        /// <summary>settings.file.cacheMemory (SETTINGS-06)：缓存内存上限项</summary>
+        public static string FileCacheMemory => StringCatalog.Get("settings.file.cacheMemory");
+        /// <summary>settings.file.cacheCount (SETTINGS-06)：缓存数量上限项</summary>
+        public static string FileCacheCount => StringCatalog.Get("settings.file.cacheCount");
+        /// <summary>settings.file.preloadForward (SETTINGS-06)：下一张预载数量项</summary>
+        public static string FilePreloadForward => StringCatalog.Get("settings.file.preloadForward");
+        /// <summary>settings.file.preloadBackward (SETTINGS-06)：上一张预载数量项</summary>
+        public static string FilePreloadBackward => StringCatalog.Get("settings.file.preloadBackward");
+        /// <summary>settings.file.preloadCenter (SETTINGS-06)：列表滚动预载数量项</summary>
+        public static string FilePreloadCenter => StringCatalog.Get("settings.file.preloadCenter");
+        /// <summary>settings.file.preloadDelay (SETTINGS-06)：滚动预载延时项</summary>
+        public static string FilePreloadDelay => StringCatalog.Get("settings.file.preloadDelay");
+        /// <summary>settings.file.cache.systemMemory (SETTINGS-06)：系统物理内存提示行</summary>
+        public static string FileCacheSystemMemory(string total, string available) => StringCatalog.Format("settings.file.cache.systemMemory", ("total", total), ("available", available));
+        /// <summary>settings.file.cache.capacityBoth (SETTINGS-06)：双档可缓存张数估算</summary>
+        public static string FileCacheCapacityBoth(string screen, string full) => StringCatalog.Format("settings.file.cache.capacityBoth", ("screen", screen), ("full", full));
+        /// <summary>settings.file.cache.capacityScreenOnly (SETTINGS-06)：仅适屏档可估算时的提示</summary>
+        public static string FileCacheCapacityScreenOnly(string screen) => StringCatalog.Format("settings.file.cache.capacityScreenOnly", ("screen", screen));
+        /// <summary>settings.file.cache.capacityFullOnly (SETTINGS-06)：仅完整档可估算时的提示</summary>
+        public static string FileCacheCapacityFullOnly(string full) => StringCatalog.Format("settings.file.cache.capacityFullOnly", ("full", full));
+        /// <summary>settings.file.cache.capacityUnknown (SETTINGS-06)：两档缓存容量均未知时的提示</summary>
+        public static string FileCacheCapacityUnknown => StringCatalog.Get("settings.file.cache.capacityUnknown");
+        /// <summary>settings.file.cache.unknown (SETTINGS-06)：内存或容量未知占位</summary>
+        public static string FileCacheUnknown => StringCatalog.Get("settings.file.cache.unknown");
+        /// <summary>settings.file.cache.overTotal (SETTINGS-06)：超过系统总内存上限警告</summary>
+        public static string FileCacheOverTotal => StringCatalog.Get("settings.file.cache.overTotal");
+        /// <summary>settings.file.cache.overBudget (SETTINGS-06)：超过应用内存上限警告</summary>
+        public static string FileCacheOverBudget => StringCatalog.Get("settings.file.cache.overBudget");
+        /// <summary>settings.file.cache.overAvailable (SETTINGS-06)：超过系统可用内存上限警告</summary>
+        public static string FileCacheOverAvailable => StringCatalog.Get("settings.file.cache.overAvailable");
+        /// <summary>settings.file.cache.overDevice (SETTINGS-06)：超过设备缓存上限警告</summary>
+        public static string FileCacheOverDevice => StringCatalog.Get("settings.file.cache.overDevice");
+        /// <summary>settings.preview.zoomIndicator (SETTINGS-07)：缩放时显示指示器开关</summary>
+        public static string PreviewZoomIndicator => StringCatalog.Get("settings.preview.zoomIndicator");
+        /// <summary>settings.preview.presets (SETTINGS-07)：缩放比例预设分组标题</summary>
+        public static string PreviewPresets => StringCatalog.Get("settings.preview.presets");
+        /// <summary>settings.preview.addPreset (SETTINGS-07)：添加缩放预设按钮</summary>
+        public static string PreviewAddPreset => StringCatalog.Get("settings.preview.addPreset");
+        /// <summary>settings.preview.removePreset (SETTINGS-07)：移除缩放预设按钮</summary>
+        public static string PreviewRemovePreset => StringCatalog.Get("settings.preview.removePreset");
+        /// <summary>settings.preview.presetPercentLabel (SETTINGS-07)：缩放预设输入框读屏标签</summary>
+        public static string PreviewPresetPercentLabel => StringCatalog.Get("settings.preview.presetPercentLabel");
+        /// <summary>settings.preview.presetInputHint (SETTINGS-07)：缩放预设输入框辅助提示</summary>
+        public static string PreviewPresetInputHint => StringCatalog.Get("settings.preview.presetInputHint");
+        /// <summary>settings.preview.invalidPreset (SETTINGS-07)：非法缩放预设输入校验提示</summary>
+        public static string PreviewInvalidPreset => StringCatalog.Get("settings.preview.invalidPreset");
+        /// <summary>settings.layout.groupTitle (SETTINGS-08)：布局模式分组标题</summary>
+        public static string LayoutGroupTitle => StringCatalog.Get("settings.layout.groupTitle");
+        /// <summary>settings.layout.sidebarTitle (SETTINGS-08)：边栏布局位置标题</summary>
+        public static string LayoutSidebarTitle => StringCatalog.Get("settings.layout.sidebarTitle");
+        /// <summary>settings.layout.rowName (SETTINGS-08)：布局模式：上下</summary>
+        public static string LayoutRowName => StringCatalog.Get("settings.layout.rowName");
+        /// <summary>settings.layout.rowDesc (SETTINGS-08)：上下布局说明</summary>
+        public static string LayoutRowDesc => StringCatalog.Get("settings.layout.rowDesc");
+        /// <summary>settings.layout.colName (SETTINGS-08)：布局模式：左右</summary>
+        public static string LayoutColName => StringCatalog.Get("settings.layout.colName");
+        /// <summary>settings.layout.colDesc (SETTINGS-08)：左右布局说明</summary>
+        public static string LayoutColDesc => StringCatalog.Get("settings.layout.colDesc");
+        /// <summary>settings.layout.autoName (SETTINGS-08)：布局模式：自动</summary>
+        public static string LayoutAutoName => StringCatalog.Get("settings.layout.autoName");
+        /// <summary>settings.layout.autoDesc (SETTINGS-08)：自动布局说明</summary>
+        public static string LayoutAutoDesc => StringCatalog.Get("settings.layout.autoDesc");
+        /// <summary>settings.layout.phoneName (SETTINGS-08)：布局模式：手机</summary>
+        public static string LayoutPhoneName => StringCatalog.Get("settings.layout.phoneName");
+        /// <summary>settings.layout.phoneDesc (SETTINGS-08)：手机布局说明</summary>
+        public static string LayoutPhoneDesc => StringCatalog.Get("settings.layout.phoneDesc");
+        /// <summary>settings.control.commandsGroup (SETTINGS-08)：控制栏功能分组标题</summary>
+        public static string ControlCommandsGroup => StringCatalog.Get("settings.control.commandsGroup");
+        /// <summary>settings.control.appleKeyboardGroup (SETTINGS-08)：macOS 苹果键盘映射分组标题</summary>
+        public static string ControlAppleKeyboardGroup => StringCatalog.Get("settings.control.appleKeyboardGroup");
+        /// <summary>settings.control.keyboardGroup (SETTINGS-08)：iOS 键盘映射分组标题</summary>
+        public static string ControlKeyboardGroup => StringCatalog.Get("settings.control.keyboardGroup");
+        /// <summary>settings.control.useAppleKeyboard (SETTINGS-08)：使用苹果键盘开关</summary>
+        public static string ControlUseAppleKeyboard => StringCatalog.Get("settings.control.useAppleKeyboard");
+        /// <summary>settings.control.mappingNone (SETTINGS-08)：修饰键映射：不映射</summary>
+        public static string ControlMappingNone => StringCatalog.Get("settings.control.mappingNone");
+        /// <summary>settings.control.checked (SETTINGS-08)：控制栏命令已勾选状态</summary>
+        public static string ControlChecked => StringCatalog.Get("settings.control.checked");
+        /// <summary>settings.control.checkedHiddenOnPhone (SETTINGS-08)：手机形态已勾选但不在控制栏显示状态</summary>
+        public static string ControlCheckedHiddenOnPhone => StringCatalog.Get("settings.control.checkedHiddenOnPhone");
+        /// <summary>settings.control.unchecked (SETTINGS-08)：控制栏命令未勾选状态</summary>
+        public static string ControlUnchecked => StringCatalog.Get("settings.control.unchecked");
+        /// <summary>settings.control.enabled (SETTINGS-08)：命令已启用读屏状态</summary>
+        public static string ControlEnabled => StringCatalog.Get("settings.control.enabled");
+        /// <summary>settings.control.disabled (SETTINGS-08)：命令未启用读屏状态</summary>
+        public static string ControlDisabled => StringCatalog.Get("settings.control.disabled");
+        /// <summary>settings.control.hiddenOnPhoneSuffix (SETTINGS-08)：手机形态未显示状态后缀</summary>
+        public static string ControlHiddenOnPhoneSuffix => StringCatalog.Get("settings.control.hiddenOnPhoneSuffix");
+        /// <summary>settings.hotkey.unset (SETTINGS-11)：快捷键槽位未设置占位</summary>
+        public static string HotkeyUnset => StringCatalog.Get("settings.hotkey.unset");
+        /// <summary>settings.hotkey.recording (SETTINGS-11)：快捷键录制中占位</summary>
+        public static string HotkeyRecording => StringCatalog.Get("settings.hotkey.recording");
+        /// <summary>settings.hotkey.recordHint (SETTINGS-11)：桌面快捷键录制提示</summary>
+        public static string HotkeyRecordHint => StringCatalog.Get("settings.hotkey.recordHint");
+        /// <summary>settings.hotkey.recordHintMac (SETTINGS-11)：macOS 快捷键录制提示</summary>
+        public static string HotkeyRecordHintMac => StringCatalog.Get("settings.hotkey.recordHintMac");
+        /// <summary>settings.hotkey.recordingAriaSuffix (SETTINGS-11)：快捷键录制中读屏提示后缀</summary>
+        public static string HotkeyRecordingAriaSuffix => StringCatalog.Get("settings.hotkey.recordingAriaSuffix");
+        /// <summary>settings.hotkey.clear (SETTINGS-11)：清空快捷键绑定动作</summary>
+        public static string HotkeyClear => StringCatalog.Get("settings.hotkey.clear");
+        /// <summary>settings.hotkey.clearPrimaryAria (SETTINGS-11)：清空主快捷键绑定读屏名</summary>
+        public static string HotkeyClearPrimaryAria(string name) => StringCatalog.Format("settings.hotkey.clearPrimaryAria", ("name", name));
+        /// <summary>settings.hotkey.clearSecondaryAria (SETTINGS-11)：清空次快捷键绑定读屏名</summary>
+        public static string HotkeyClearSecondaryAria(string name) => StringCatalog.Format("settings.hotkey.clearSecondaryAria", ("name", name));
+        /// <summary>settings.hotkey.primaryLabel (SETTINGS-11)：主快捷键槽位读屏前缀</summary>
+        public static string HotkeyPrimaryLabel(string binding) => StringCatalog.Format("settings.hotkey.primaryLabel", ("binding", binding));
+        /// <summary>settings.hotkey.secondaryLabel (SETTINGS-11)：次快捷键槽位读屏前缀</summary>
+        public static string HotkeySecondaryLabel(string binding) => StringCatalog.Format("settings.hotkey.secondaryLabel", ("binding", binding));
+        /// <summary>settings.hotkey.conflictSuffix (SETTINGS-11)：快捷键冲突读屏后缀</summary>
+        public static string HotkeyConflictSuffix => StringCatalog.Get("settings.hotkey.conflictSuffix");
+        /// <summary>settings.hotkey.moveUp (SETTINGS-15)：排序列表上移操作</summary>
+        public static string HotkeyMoveUp => StringCatalog.Get("settings.hotkey.moveUp");
+        /// <summary>settings.hotkey.moveDown (SETTINGS-15)：排序列表下移操作</summary>
+        public static string HotkeyMoveDown => StringCatalog.Get("settings.hotkey.moveDown");
+        /// <summary>settings.hotkey.reorderHandleAria (SETTINGS-15)：排序把手辅助提示</summary>
+        public static string HotkeyReorderHandleAria => StringCatalog.Get("settings.hotkey.reorderHandleAria");
+        /// <summary>settings.exif.groupTitle (SETTINGS-09)：EXIF 显示分组标题</summary>
+        public static string ExifGroupTitle => StringCatalog.Get("settings.exif.groupTitle");
+        /// <summary>settings.exif.ratingGroup (SETTINGS-09)：星级与写回分组标题</summary>
+        public static string ExifRatingGroup => StringCatalog.Get("settings.exif.ratingGroup");
+        /// <summary>settings.exif.showRating (SETTINGS-09)：显示星级开关</summary>
+        public static string ExifShowRating => StringCatalog.Get("settings.exif.showRating");
+        /// <summary>settings.exif.safeRating (SETTINGS-09)：安全修改文件星级开关</summary>
+        public static string ExifSafeRating => StringCatalog.Get("settings.exif.safeRating");
+        /// <summary>settings.exif.safeRatingSubtitle (SETTINGS-09)：安全修改文件星级说明</summary>
+        public static string ExifSafeRatingSubtitle => StringCatalog.Get("settings.exif.safeRatingSubtitle");
+        /// <summary>settings.ai.similarityGroup (SETTINGS-10)：AI 页相似聚类分组标题</summary>
+        public static string AiSimilarityGroup => StringCatalog.Get("settings.ai.similarityGroup");
+        /// <summary>settings.ai.threshold (SETTINGS-10)：相似度阈值项</summary>
+        public static string AiThreshold => StringCatalog.Get("settings.ai.threshold");
+        /// <summary>settings.ai.maxResults (SETTINGS-10)：相似聚类最多数量项</summary>
+        public static string AiMaxResults => StringCatalog.Get("settings.ai.maxResults");
+        /// <summary>settings.ai.diagnosisGroup (SETTINGS-10)：分析诊断分组标题</summary>
+        public static string AiDiagnosisGroup => StringCatalog.Get("settings.ai.diagnosisGroup");
+        /// <summary>settings.ai.immediateDino (SETTINGS-10)：即时计算 DINO 开关</summary>
+        public static string AiImmediateDino => StringCatalog.Get("settings.ai.immediateDino");
+        /// <summary>settings.ai.immediateCv (SETTINGS-10)：即时计算 CV 开关</summary>
+        public static string AiImmediateCv => StringCatalog.Get("settings.ai.immediateCv");
+        /// <summary>settings.ai.databaseGroup (SETTINGS-10)：特征数据库分组标题</summary>
+        public static string AiDatabaseGroup => StringCatalog.Get("settings.ai.databaseGroup");
+        /// <summary>settings.ai.clearConfirmAgain (SETTINGS-10)：二次点击确认清除按钮文案</summary>
+        public static string AiClearConfirmAgain => StringCatalog.Get("settings.ai.clearConfirmAgain");
+        /// <summary>settings.ai.clearing (SETTINGS-10)：清除特征数据库中状态</summary>
+        public static string AiClearing => StringCatalog.Get("settings.ai.clearing");
+        /// <summary>settings.ai.cleared (SETTINGS-10)：特征数据库已清除状态</summary>
+        public static string AiCleared => StringCatalog.Get("settings.ai.cleared");
+        /// <summary>settings.ai.clearFailed (SETTINGS-10)：清除特征数据库失败状态</summary>
+        public static string AiClearFailed(string reason) => StringCatalog.Format("settings.ai.clearFailed", ("reason", reason));
+    }
+
+    public static class Tools
+    {
+        /// <summary>tools.title (TOOLS-01)：工具窗口与导航标题</summary>
+        public static string Title => StringCatalog.Get("tools.title");
+        /// <summary>tools.exif.title (TOOLS-02)：EXIF 详情工具名</summary>
+        public static string ExifTitle => StringCatalog.Get("tools.exif.title");
+        /// <summary>tools.exif.subtitle (TOOLS-02)：EXIF 详情工具副标题</summary>
+        public static string ExifSubtitle => StringCatalog.Get("tools.exif.subtitle");
+        /// <summary>tools.exif.empty (TOOLS-02)：当前照片无可用 EXIF 数据</summary>
+        public static string ExifEmpty => StringCatalog.Get("tools.exif.empty");
+        /// <summary>tools.exif.copyValue (TOOLS-02)：EXIF 上下文菜单：拷贝值</summary>
+        public static string ExifCopyValue => StringCatalog.Get("tools.exif.copyValue");
+        /// <summary>tools.exif.copyName (TOOLS-02)：EXIF 上下文菜单：拷贝名称</summary>
+        public static string ExifCopyName => StringCatalog.Get("tools.exif.copyName");
+        /// <summary>tools.exif.copyLine (TOOLS-02)：EXIF 上下文菜单：拷贝整行</summary>
+        public static string ExifCopyLine => StringCatalog.Get("tools.exif.copyLine");
+        /// <summary>tools.exif.copyHint (TOOLS-02)：iOS EXIF 列表长按拷贝提示</summary>
+        public static string ExifCopyHint => StringCatalog.Get("tools.exif.copyHint");
+        /// <summary>tools.diag.dinoTitle (TOOLS-05)：AI 版 DINO 诊断工具名</summary>
+        public static string DiagDinoTitle => StringCatalog.Get("tools.diag.dinoTitle");
+        /// <summary>tools.diag.cvTitle (TOOLS-06)：标准版 CV 诊断工具名</summary>
+        public static string DiagCvTitle => StringCatalog.Get("tools.diag.cvTitle");
+        /// <summary>tools.diag.dinoSubtitle (TOOLS-05)：DINO 诊断工具副标题</summary>
+        public static string DiagDinoSubtitle => StringCatalog.Get("tools.diag.dinoSubtitle");
+        /// <summary>tools.diag.cvSubtitle (TOOLS-06)：CV 诊断工具副标题</summary>
+        public static string DiagCvSubtitle => StringCatalog.Get("tools.diag.cvSubtitle");
+        /// <summary>tools.diag.dinoGridHeader (TOOLS-05)：DINO 特征网格区标题</summary>
+        public static string DiagDinoGridHeader => StringCatalog.Get("tools.diag.dinoGridHeader");
+        /// <summary>tools.diag.cvGridHeader (TOOLS-06)：CV 网格诊断区标题</summary>
+        public static string DiagCvGridHeader => StringCatalog.Get("tools.diag.cvGridHeader");
+        /// <summary>tools.diag.shakeHeader (TOOLS-05)：抖动分析区标题</summary>
+        public static string DiagShakeHeader => StringCatalog.Get("tools.diag.shakeHeader");
+        /// <summary>tools.diag.statusNotLoaded (TOOLS-05)：诊断页未加载状态</summary>
+        public static string DiagStatusNotLoaded => StringCatalog.Get("tools.diag.statusNotLoaded");
+        /// <summary>tools.diag.statusComputing (TOOLS-05)：诊断页计算中状态</summary>
+        public static string DiagStatusComputing(string name) => StringCatalog.Format("tools.diag.statusComputing", ("name", name));
+        /// <summary>tools.diag.statusUndecodable (TOOLS-05)：诊断页无法解码图片状态</summary>
+        public static string DiagStatusUndecodable => StringCatalog.Get("tools.diag.statusUndecodable");
+        /// <summary>tools.diag.statusFailed (TOOLS-05)：诊断页分析失败状态</summary>
+        public static string DiagStatusFailed(string reason) => StringCatalog.Format("tools.diag.statusFailed", ("reason", reason));
+        /// <summary>tools.diag.tileThumbnail (TOOLS-05)：诊断瓦片：原图缩略图</summary>
+        public static string DiagTileThumbnail => StringCatalog.Get("tools.diag.tileThumbnail");
+        /// <summary>tools.diag.tilePca (TOOLS-05)：诊断瓦片：DINO PCA</summary>
+        public static string DiagTilePca => StringCatalog.Get("tools.diag.tilePca");
+        /// <summary>tools.diag.tileCosine (TOOLS-05)：诊断瓦片：Cosine 相似度说明</summary>
+        public static string DiagTileCosine(int x, int y) => StringCatalog.Format("tools.diag.tileCosine", ("x", x.ToString(CultureInfo.InvariantCulture)), ("y", y.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.diag.tileSharpness (TOOLS-05)：诊断瓦片：锐度</summary>
+        public static string DiagTileSharpness => StringCatalog.Get("tools.diag.tileSharpness");
+        /// <summary>tools.diag.tileShake (TOOLS-05)：诊断瓦片：抖动拖影</summary>
+        public static string DiagTileShake => StringCatalog.Get("tools.diag.tileShake");
+        /// <summary>tools.diag.rigid.samples (TOOLS-05)：抖动分析指标：样本格数</summary>
+        public static string DiagRigidSamples(int count, string percent) => StringCatalog.Format("tools.diag.rigid.samples", ("count", count.ToString(CultureInfo.InvariantCulture)), ("percent", percent));
+        /// <summary>tools.diag.rigid.weight (TOOLS-05)：抖动分析指标：权重和</summary>
+        public static string DiagRigidWeight(string value) => StringCatalog.Format("tools.diag.rigid.weight", ("value", value));
+        /// <summary>tools.diag.rigid.translation (TOOLS-05)：抖动分析指标：平移量</summary>
+        public static string DiagRigidTranslation(string px, string percent) => StringCatalog.Format("tools.diag.rigid.translation", ("px", px), ("percent", percent));
+        /// <summary>tools.diag.rigid.rotation (TOOLS-05)：抖动分析指标：旋转量</summary>
+        public static string DiagRigidRotation(string rad) => StringCatalog.Format("tools.diag.rigid.rotation", ("rad", rad));
+        /// <summary>tools.diag.rigid.residual (TOOLS-05)：抖动分析指标：残差</summary>
+        public static string DiagRigidResidual(string px) => StringCatalog.Format("tools.diag.rigid.residual", ("px", px));
+        /// <summary>tools.diag.rigid.consistencyGlobal (TOOLS-05)：抖动分析指标：全局一致性</summary>
+        public static string DiagRigidConsistencyGlobal(string value) => StringCatalog.Format("tools.diag.rigid.consistencyGlobal", ("value", value));
+        /// <summary>tools.diag.rigid.consistencyLocal (TOOLS-05)：抖动分析指标：局部一致性</summary>
+        public static string DiagRigidConsistencyLocal(string value) => StringCatalog.Format("tools.diag.rigid.consistencyLocal", ("value", value));
+        /// <summary>tools.diag.rigid.verdict (TOOLS-05)：抖动分析指标：判定结果</summary>
+        public static string DiagRigidVerdict(string label) => StringCatalog.Format("tools.diag.rigid.verdict", ("label", label));
+        /// <summary>tools.diag.verdict.insufficient (TOOLS-05)：抖动判定：信息不足</summary>
+        public static string DiagVerdictInsufficient => StringCatalog.Get("tools.diag.verdict.insufficient");
+        /// <summary>tools.diag.verdict.stationary (TOOLS-05)：抖动判定：静止纹理</summary>
+        public static string DiagVerdictStationary => StringCatalog.Get("tools.diag.verdict.stationary");
+        /// <summary>tools.diag.verdict.strongRotation (TOOLS-05)：抖动判定：强旋转抖动</summary>
+        public static string DiagVerdictStrongRotation => StringCatalog.Get("tools.diag.verdict.strongRotation");
+        /// <summary>tools.diag.verdict.rotation (TOOLS-05)：抖动判定：旋转抖动</summary>
+        public static string DiagVerdictRotation => StringCatalog.Get("tools.diag.verdict.rotation");
+        /// <summary>tools.diag.verdict.translation (TOOLS-05)：抖动判定：平移抖动</summary>
+        public static string DiagVerdictTranslation => StringCatalog.Get("tools.diag.verdict.translation");
+        /// <summary>tools.diag.verdict.chaotic (TOOLS-05)：抖动判定：混乱场景</summary>
+        public static string DiagVerdictChaotic => StringCatalog.Get("tools.diag.verdict.chaotic");
+        /// <summary>tools.diag.verdict.weak (TOOLS-05)：抖动判定：弱信号/难判</summary>
+        public static string DiagVerdictWeak => StringCatalog.Get("tools.diag.verdict.weak");
+        /// <summary>tools.diag.verdict.unknown (TOOLS-05)：抖动判定：未知</summary>
+        public static string DiagVerdictUnknown => StringCatalog.Get("tools.diag.verdict.unknown");
     }
 }
 
@@ -877,6 +1171,8 @@ internal static class GeneratedStringTables
                 ["dialog.clearDatabase.cardTitle"] = "清除已提取的DINO / CV特征（不可撤销）",
                 ["dialog.clearDatabase.confirm"] = "清除",
                 ["dialog.clearDatabase.title"] = "清除特征数据库",
+                ["dialog.ok"] = "好",
+                ["dialog.startupErrorTitle"] = "无法启动应用",
                 ["exif.aperture"] = "光圈",
                 ["exif.cameraModel"] = "相机型号",
                 ["exif.equivFocalLength"] = "等效焦距",
@@ -920,6 +1216,10 @@ internal static class GeneratedStringTables
                 ["filter.title.order"] = "排序方向",
                 ["filter.title.rating"] = "星级筛选",
                 ["filter.title.sort"] = "排序方式",
+                ["format.megabytes"] = "{value}MB",
+                ["format.milliseconds"] = "{value}ms",
+                ["format.unit.photo"] = "张",
+                ["format.unit.thread"] = "线程",
                 ["hint.canvasLabel"] = "主图",
                 ["hint.computing"] = "计算中…",
                 ["hint.empty.desktopPrefix"] = "点击打开文件",
@@ -1119,10 +1419,106 @@ internal static class GeneratedStringTables
                 ["reason.xmpVerifyFailed"] = "XMP写入后校验未通过",
                 ["reason.xmpWriteFailed"] = "写入XMP星级失败（{detail}）",
                 ["reason.xmpWritePositionInvalid"] = "XMP星级写入位置校验失败",
+                ["settings.ai.clearConfirmAgain"] = "再次点击确认清除",
+                ["settings.ai.clearFailed"] = "清除失败（{reason}）",
+                ["settings.ai.cleared"] = "已清除",
+                ["settings.ai.clearing"] = "清除中…",
+                ["settings.ai.databaseGroup"] = "特征数据库",
+                ["settings.ai.diagnosisGroup"] = "分析诊断",
+                ["settings.ai.immediateCv"] = "即时计算CV",
+                ["settings.ai.immediateDino"] = "即时计算DINO",
+                ["settings.ai.maxResults"] = "最多数量",
+                ["settings.ai.similarityGroup"] = "相似聚类",
+                ["settings.ai.threshold"] = "相似度阈值",
+                ["settings.category.ai"] = "AI",
+                ["settings.category.aiStandardSubtitle"] = "即时分析计算",
+                ["settings.category.aiSubtitle"] = "相似聚类阈值与即时计算",
+                ["settings.category.control"] = "控制",
+                ["settings.category.controlAndroidSubtitle"] = "布局、控制栏功能与快捷键",
+                ["settings.category.controlSubtitle"] = "布局、控制栏功能、快捷键与键盘映射",
+                ["settings.category.exif"] = "EXIF",
+                ["settings.category.exifSubtitle"] = "EXIF显示项与星级写回策略",
+                ["settings.category.file"] = "文件",
+                ["settings.category.fileSubtitle"] = "同名合并、文件格式与缓存预加载",
+                ["settings.category.preview"] = "预览",
+                ["settings.category.previewSubtitle"] = "缩放指示器与缩放比例预设",
+                ["settings.control.appleKeyboardGroup"] = "苹果键盘映射",
+                ["settings.control.checked"] = "已勾选",
+                ["settings.control.checkedHiddenOnPhone"] = "已勾选，未在手机控制栏显示",
+                ["settings.control.commandsGroup"] = "控制栏功能",
+                ["settings.control.disabled"] = "未启用",
+                ["settings.control.enabled"] = "已启用",
+                ["settings.control.hiddenOnPhoneSuffix"] = "，未在手机控制栏显示",
+                ["settings.control.keyboardGroup"] = "键盘映射",
+                ["settings.control.mappingNone"] = "不映射",
+                ["settings.control.unchecked"] = "未勾选",
+                ["settings.control.useAppleKeyboard"] = "使用苹果键盘",
+                ["settings.exif.groupTitle"] = "EXIF显示",
+                ["settings.exif.ratingGroup"] = "星级与写回",
+                ["settings.exif.safeRating"] = "安全修改文件星级",
+                ["settings.exif.safeRatingSubtitle"] = "写回前校验文件状态，降低损坏原文件风险",
+                ["settings.exif.showRating"] = "显示星级",
+                ["settings.file.cache.capacityBoth"] = "可缓存{screen}张适屏照片 / {full}张3300万像素照片",
+                ["settings.file.cache.capacityFullOnly"] = "适屏照片：未知 / 可缓存{full}张3300万像素照片",
+                ["settings.file.cache.capacityScreenOnly"] = "可缓存{screen}张适屏照片 / 3300万像素照片：未知",
+                ["settings.file.cache.capacityUnknown"] = "适屏照片：未知 / 3300万像素照片：未知",
+                ["settings.file.cache.overAvailable"] = "（当前设置超过系统可用内存上限）",
+                ["settings.file.cache.overBudget"] = "（当前设置超过应用内存上限）",
+                ["settings.file.cache.overDevice"] = "（当前设置超过设备缓存上限）",
+                ["settings.file.cache.overTotal"] = "（当前设置超过系统总内存上限）",
+                ["settings.file.cache.systemMemory"] = "系统内存：总{total} / 当前可用{available}",
+                ["settings.file.cache.unknown"] = "未知",
+                ["settings.file.cacheCount"] = "缓存数量上限",
+                ["settings.file.cacheGroup"] = "缓存与预加载",
+                ["settings.file.cacheMemory"] = "缓存内存上限",
+                ["settings.file.decodeThreads"] = "后台解码线程",
+                ["settings.file.formatsHeader"] = "支持的文件格式",
+                ["settings.file.preloadBackward"] = "上一张预载数量",
+                ["settings.file.preloadCenter"] = "列表滚动预载数量",
+                ["settings.file.preloadDelay"] = "滚动预载延时",
+                ["settings.file.preloadForward"] = "下一张预载数量",
+                ["settings.file.sameNameSubtitle"] = "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
+                ["settings.file.sameNameTitle"] = "同名文件视为同一张图片",
+                ["settings.hotkey.clear"] = "清空",
+                ["settings.hotkey.clearPrimaryAria"] = "清空{name}主绑定",
+                ["settings.hotkey.clearSecondaryAria"] = "清空{name}次绑定",
+                ["settings.hotkey.conflictSuffix"] = "（冲突）",
+                ["settings.hotkey.moveDown"] = "下移",
+                ["settings.hotkey.moveUp"] = "上移",
+                ["settings.hotkey.primaryLabel"] = "主{binding}",
+                ["settings.hotkey.recordHint"] = "点击录制；Delete清空，Esc取消",
+                ["settings.hotkey.recordHintMac"] = "点击录制；删除键清空，Escape取消",
+                ["settings.hotkey.recording"] = "按下按键…",
+                ["settings.hotkey.recordingAriaSuffix"] = "，正在录制，按Esc取消，Delete清空",
+                ["settings.hotkey.reorderHandleAria"] = "排序把手：轻点打开上移/下移菜单，长按拖动",
+                ["settings.hotkey.secondaryLabel"] = "次{binding}",
+                ["settings.hotkey.unset"] = "未设置",
+                ["settings.layout.autoDesc"] = "随窗口纵横比自动切换上下或左右布局",
+                ["settings.layout.autoName"] = "自动",
+                ["settings.layout.colDesc"] = "胶片栏在左侧，适合大屏或高窗口",
+                ["settings.layout.colName"] = "左右",
+                ["settings.layout.groupTitle"] = "布局模式",
+                ["settings.layout.phoneDesc"] = "按手机屏幕排布，操作区靠近手指",
+                ["settings.layout.phoneName"] = "手机",
+                ["settings.layout.rowDesc"] = "胶片栏在顶部，适合宽屏横向浏览",
+                ["settings.layout.rowName"] = "上下",
+                ["settings.layout.sidebarTitle"] = "边栏布局位置",
+                ["settings.preview.addPreset"] = "添加预设",
+                ["settings.preview.invalidPreset"] = "请输入大于0且不超过1600%的数字",
+                ["settings.preview.presetInputHint"] = "输入百分比，按Enter或失焦提交",
+                ["settings.preview.presetPercentLabel"] = "缩放比例百分比",
+                ["settings.preview.presets"] = "缩放比例预设",
+                ["settings.preview.removePreset"] = "移除预设",
+                ["settings.preview.zoomIndicator"] = "缩放时显示指示器",
+                ["settings.title"] = "设置",
+                ["settings.windowTitle"] = "{appName}设置",
                 ["similarity.action.extractAll"] = "提取全部",
                 ["similarity.action.fillAll"] = "补齐全部",
                 ["similarity.empty.none"] = "无相似照片",
                 ["similarity.empty.notExtracted"] = "尚未提取特征",
+                ["similarity.error.extractFailed"] = "特征提取失败（{reason}）",
+                ["similarity.error.interruptedBackground"] = "提取已中断（应用进入后台）",
+                ["similarity.error.interruptedExit"] = "提取已中断（应用退出）",
                 ["similarity.extracting"] = "提取中…",
                 ["similarity.extractingProgress"] = "提取中{done} / {total}",
                 ["similarity.panelLabel"] = "相似聚类面板",
@@ -1167,6 +1563,46 @@ internal static class GeneratedStringTables
                 ["toolbar.previousNext"] = "上一张/下一张",
                 ["toolbar.region"] = "控制栏",
                 ["toolbar.toolsTooltip"] = "工具",
+                ["tools.diag.cvGridHeader"] = "CV网格诊断",
+                ["tools.diag.cvSubtitle"] = "锐度与抖动网格诊断",
+                ["tools.diag.cvTitle"] = "CV诊断",
+                ["tools.diag.dinoGridHeader"] = "DINO特征网格（点击任意图设定参考点）",
+                ["tools.diag.dinoSubtitle"] = "DINO特征网格与CV诊断",
+                ["tools.diag.dinoTitle"] = "DINO诊断",
+                ["tools.diag.rigid.consistencyGlobal"] = "全局一致性：{value}",
+                ["tools.diag.rigid.consistencyLocal"] = "局部一致性p10：{value}",
+                ["tools.diag.rigid.residual"] = "残差：{px}px",
+                ["tools.diag.rigid.rotation"] = "旋转：{rad}rad",
+                ["tools.diag.rigid.samples"] = "样本格数：{count}（{percent}%）",
+                ["tools.diag.rigid.translation"] = "平移：{px}px（对角线{percent}%）",
+                ["tools.diag.rigid.verdict"] = "判定：{label}",
+                ["tools.diag.rigid.weight"] = "权重和：{value}",
+                ["tools.diag.shakeHeader"] = "抖动分析",
+                ["tools.diag.statusComputing"] = "计算中…（{name}）",
+                ["tools.diag.statusFailed"] = "分析失败（{reason}）",
+                ["tools.diag.statusNotLoaded"] = "未加载",
+                ["tools.diag.statusUndecodable"] = "无法解码图片",
+                ["tools.diag.tileCosine"] = "Cosine相似度（参考点：{x}，{y}）",
+                ["tools.diag.tilePca"] = "DINO PCA",
+                ["tools.diag.tileShake"] = "抖动拖影",
+                ["tools.diag.tileSharpness"] = "锐度",
+                ["tools.diag.tileThumbnail"] = "原图缩略图",
+                ["tools.diag.verdict.chaotic"] = "混乱场景",
+                ["tools.diag.verdict.insufficient"] = "信息不足",
+                ["tools.diag.verdict.rotation"] = "旋转抖动",
+                ["tools.diag.verdict.stationary"] = "静止纹理",
+                ["tools.diag.verdict.strongRotation"] = "强旋转抖动",
+                ["tools.diag.verdict.translation"] = "平移抖动",
+                ["tools.diag.verdict.unknown"] = "未知",
+                ["tools.diag.verdict.weak"] = "弱信号/难判",
+                ["tools.exif.copyHint"] = "长按可拷贝标签值或名称",
+                ["tools.exif.copyLine"] = "拷贝整行",
+                ["tools.exif.copyName"] = "拷贝名称",
+                ["tools.exif.copyValue"] = "拷贝值",
+                ["tools.exif.empty"] = "当前照片没有可显示的EXIF数据",
+                ["tools.exif.subtitle"] = "完整元数据与多格式切换",
+                ["tools.exif.title"] = "EXIF详情",
+                ["tools.title"] = "工具",
             },
         };
 
@@ -1186,6 +1622,10 @@ internal static class GeneratedStringTables
                 ["format.starCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {
                     ["other"] = "{count}星",
+                },
+                ["format.threadCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["other"] = "{count}线程",
                 },
                 ["picker.folderItemCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {

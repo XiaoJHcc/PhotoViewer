@@ -3,6 +3,7 @@ using Foundation;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.iOS.Core;
@@ -35,13 +36,13 @@ internal static class iOSNativeSettingsCheck
             var labels = Descendants(page.TableView).OfType<UILabel>().Select(label => label.Text ?? string.Empty).ToArray();
             if (labels.Contains("缩放位置显示"))
                 throw new InvalidOperationException("预览页仍显示“缩放位置显示”分组小标题");
-            if (!labels.Contains("缩放时显示指示器"))
+            if (!labels.Contains(Strings.Settings.PreviewZoomIndicator))
                 throw new InvalidOperationException("预览页缺少缩放指示器开关");
             if (page.NumberOfSections(page.TableView) < 2)
                 throw new InvalidOperationException("预览页分组数量不足");
             if (!string.IsNullOrEmpty(page.TitleForHeader(page.TableView, 0)))
                 throw new InvalidOperationException("缩放指示器开关仍带分组小标题");
-            if (page.TitleForHeader(page.TableView, 1) != "缩放比例预设")
+            if (page.TitleForHeader(page.TableView, 1) != Strings.Settings.PreviewPresets)
                 throw new InvalidOperationException("预览页缺少缩放比例预设分组标题");
         });
         lines.Add("PASS SETTINGS-07 预览页：原生 InsetGrouped，缩放指示器开关不带分组小标题，预设分组标题保留");
@@ -215,7 +216,7 @@ internal static class iOSNativeSettingsCheck
                 .OrderBy(toggle => (double)toggle.ConvertPointToView(CGPoint.Empty, page.TableView).Y)
                 .ToArray();
 #if PHOTOVIEWER_DINO
-            foreach (string expected in new[] { "相似聚类", "相似度阈值", "最多数量", "分析诊断", "即时计算 DINO", "即时计算 CV" })
+            foreach (string expected in new[] { Strings.Settings.AiSimilarityGroup, Strings.Settings.AiThreshold, Strings.Settings.AiMaxResults, Strings.Settings.AiDiagnosisGroup, Strings.Settings.AiImmediateDino, Strings.Settings.AiImmediateCv })
                 if (!labels.Contains(expected, StringComparer.Ordinal))
                     throw new InvalidOperationException($"AI 设置页缺少「{expected}」：{string.Join(" | ", labels)}");
             if (switches.Length != 2)
@@ -234,11 +235,10 @@ internal static class iOSNativeSettingsCheck
             settings.AnalysisImmediateCvCompute = cv;
             lines.Add("PASS AI 设置页：原生 InsetGrouped，相似聚类参数 + 即时计算 DINO / CV 两个独立开关（真实 ValueChanged 写工作副本）");
 #else
-            if (labels.Contains("相似聚类", StringComparer.Ordinal) || labels.Contains("相似度阈值", StringComparer.Ordinal)
-                || labels.Contains("最多数量", StringComparer.Ordinal) || labels.Contains("即时计算 DINO", StringComparer.Ordinal)
-                || labels.Contains("即时计算 DINO/CV", StringComparer.Ordinal))
+            if (labels.Contains(Strings.Settings.AiSimilarityGroup, StringComparer.Ordinal) || labels.Contains(Strings.Settings.AiThreshold, StringComparer.Ordinal)
+                || labels.Contains(Strings.Settings.AiMaxResults, StringComparer.Ordinal) || labels.Contains(Strings.Settings.AiImmediateDino, StringComparer.Ordinal))
                 throw new InvalidOperationException($"标准版设置页残留 DINO/相似聚类控件：{string.Join(" | ", labels)}");
-            foreach (string expected in new[] { "分析诊断", "即时计算 CV" })
+            foreach (string expected in new[] { Strings.Settings.AiDiagnosisGroup, Strings.Settings.AiImmediateCv })
                 if (!labels.Contains(expected, StringComparer.Ordinal))
                     throw new InvalidOperationException($"标准版设置页缺少「{expected}」：{string.Join(" | ", labels)}");
             if (switches.Length != 1)
@@ -266,12 +266,12 @@ internal static class iOSNativeSettingsCheck
         {
             foreach (double width in new double[] { 320, 480, 768 })
             {
-                var row = page.CreateSliderRowForChecks("缓存内存上限", "4096 MB");
+                var row = page.CreateSliderRowForChecks(Strings.Settings.FileCacheMemory, "4096 MB");
                 row.Frame = new CGRect(0, 0, (nfloat)width, 60);
                 row.LayoutIfNeeded();
 
                 var labels = Descendants(row).OfType<UILabel>().ToArray();
-                var title = labels.First(label => label.Text == "缓存内存上限");
+                var title = labels.First(label => label.Text == Strings.Settings.FileCacheMemory);
                 var value = labels.First(label => label.Text == "4096 MB");
                 var slider = Descendants(row).OfType<UISlider>().Single();
                 var titleFrame = title.ConvertRectToView(title.Bounds, row);
@@ -358,7 +358,7 @@ internal static class iOSNativeSettingsCheck
 
             var labels = Descendants(page.TableView).OfType<UILabel>().ToArray();
             var texts = labels.Select(label => label.Text ?? string.Empty).ToArray();
-            if (texts.Contains("缓存内存上限") || texts.Contains("缓存数量上限"))
+            if (texts.Contains(Strings.Settings.FileCacheMemory) || texts.Contains(Strings.Settings.FileCacheCount))
                 throw new InvalidOperationException("自动口径下仍显示缓存上限两项");
 
             // 能力提示按当前文本属性定位：第一行系统总内存/当前可用，第二行两档张数（均允许换行）
@@ -569,9 +569,9 @@ internal static class iOSNativeSettingsCheck
                 throw new InvalidOperationException("手机形态未创建可勾选排序的命令表");
             if (page.KeyboardMappingSectionIndex >= 0)
                 throw new InvalidOperationException("手机形态仍创建键盘映射分组");
-            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != "边栏布局位置")
+            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != Strings.Settings.LayoutSidebarTitle)
                 throw new InvalidOperationException("手机形态缺少「边栏布局位置」分组");
-            if (page.TitleForHeader(page.TableView, page.NavigationSectionIndex) != "控制栏功能")
+            if (page.TitleForHeader(page.TableView, page.NavigationSectionIndex) != Strings.Settings.ControlCommandsGroup)
                 throw new InvalidOperationException("手机形态缺少「控制栏功能」分组");
             if (Descendants(page.TableView).OfType<UISwitch>().Any())
                 throw new InvalidOperationException("上下张应使用勾选行，而不是系统开关控件");
@@ -587,7 +587,7 @@ internal static class iOSNativeSettingsCheck
                 page.TableView.LayoutIfNeeded();
                 var modeCell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, layoutSection))
                     ?? throw new InvalidOperationException("iPhone 未生成唯一的「手机」布局行");
-                if (!Descendants(modeCell).OfType<UILabel>().Any(label => label.Text == "手机")
+                if (!Descendants(modeCell).OfType<UILabel>().Any(label => label.Text == Strings.Settings.LayoutPhoneName)
                     || modeCell.Accessory != UITableViewCellAccessory.Checkmark)
                     throw new InvalidOperationException(
                         $"iPhone 布局位置不是单选并勾选的「手机」：accessory={modeCell.Accessory}");
@@ -685,7 +685,7 @@ internal static class iOSNativeSettingsCheck
         int hotkeySection = page.HotkeySectionIndex;
         if (navigationSection < 0 || hotkeySection != navigationSection + 1)
             throw new InvalidOperationException($"上下张与命令表未作为相邻原生分组排列：{navigationSection}/{hotkeySection}");
-        if (page.TitleForHeader(page.TableView, navigationSection) != "控制栏功能")
+        if (page.TitleForHeader(page.TableView, navigationSection) != Strings.Settings.ControlCommandsGroup)
             throw new InvalidOperationException("第一张分组卡片标题不是「控制栏功能」");
         if (page.TableView.NumberOfRowsInSection(navigationSection) != 1)
             throw new InvalidOperationException("上下张分组卡片混入了其他行");
@@ -710,7 +710,7 @@ internal static class iOSNativeSettingsCheck
         page.TableView.LayoutIfNeeded();
         var cell = page.TableView.CellAt(indexPath) as iOSNativeCheckableSettingsCell
             ?? throw new InvalidOperationException("未生成上一张/下一张真实列表行");
-        if (cell.TitleLabel.Text != "上一张/下一张" || cell.LeadingIconView.Hidden || cell.LeadingIconView.Image == null
+        if (cell.TitleLabel.Text != Strings.Toolbar.PreviousNext || cell.LeadingIconView.Hidden || cell.LeadingIconView.Image == null
             || cell.CheckmarkView.Hidden != !settings.ShowNavigationButtons)
             throw new InvalidOperationException("上一张/下一张行未保持文字、图标与蓝色勾选状态");
         if (cell.CheckmarkView.TintColor?.IsEqual(UIColor.SystemBlue) != true)
@@ -767,7 +767,7 @@ internal static class iOSNativeSettingsCheck
         {
             VerifyNativeInsetGroupedPage(page, "宽形态控制页");
             page.TableView.LayoutIfNeeded();
-            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != "边栏布局位置")
+            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != Strings.Settings.LayoutSidebarTitle)
                 throw new InvalidOperationException("控制页布局分组标题不是“边栏布局位置”");
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
@@ -946,7 +946,7 @@ internal static class iOSNativeSettingsCheck
             string expectedTitle = page.Recorder.Display(secondary ? item.SecondaryHotkey : item.PrimaryHotkey);
             var gesture = secondary ? item.SecondaryHotkey : item.PrimaryHotkey;
             bool conflict = gesture != null && (secondary ? item.HasSecondaryConflict : item.HasPrimaryConflict);
-            string expectedValue = conflict ? expectedTitle + "，冲突" : expectedTitle;
+            string expectedValue = conflict ? expectedTitle + Strings.Settings.HotkeyConflictSuffix : expectedTitle;
             if (TitleOf(button) != expectedTitle)
                 throw new InvalidOperationException($"绑定按钮标题不是当前手势：{TitleOf(button)}/{expectedTitle}");
             if (button.AccessibilityValue != expectedValue || !button.IsAccessibilityElement)
@@ -981,7 +981,7 @@ internal static class iOSNativeSettingsCheck
             if (!recorder.IsRecordingSlot(item, false))
                 throw new InvalidOperationException("点主绑定按钮未进入录制态");
             if (!page.IsFirstResponder) throw new InvalidOperationException("录制未让控制页成为按键响应者");
-            if (!buttons.IsTinted(false) || TitleOf(primary) != "按下按键…")
+            if (!buttons.IsTinted(false) || TitleOf(primary) != Strings.Settings.HotkeyRecording)
                 throw new InvalidOperationException($"录制槽位未显示按下按键…：{TitleOf(primary)}");
             if (buttons.IsTinted(true)) throw new InvalidOperationException("非录制槽位也换成了录制配色");
         });
@@ -1018,7 +1018,7 @@ internal static class iOSNativeSettingsCheck
             recorder.CaptureKey(42, 0);
             if (item.PrimaryHotkey != null || item.HasPrimaryConflict || other.HasPrimaryConflict)
                 throw new InvalidOperationException("Delete未清空或未重算冲突");
-            if (TitleOf(primary) != "未设置")
+            if (TitleOf(primary) != Strings.Settings.HotkeyUnset)
                 throw new InvalidOperationException($"清空后按钮未显示未设置：{TitleOf(primary)}");
 
             item.SecondaryHotkey = before;
@@ -1027,13 +1027,13 @@ internal static class iOSNativeSettingsCheck
             var secondary = buttons.SecondaryButton;
             var menu = secondary.Menu ?? throw new InvalidOperationException("绑定按钮缺少清空菜单");
             var actions = menu.Children.OfType<UIAction>().ToArray();
-            if (actions.Length != 1 || actions[0].Title != "清空"
+            if (actions.Length != 1 || actions[0].Title != Strings.Settings.HotkeyClear
                 || (actions[0].Attributes & UIMenuElementAttributes.Destructive) == 0)
                 throw new InvalidOperationException("清空菜单不是单条破坏性动作");
             if (secondary.ShowsMenuAsPrimaryAction)
                 throw new InvalidOperationException("清空菜单抢占了按钮主操作");
             buttons.ClearAction(true);
-            if (item.SecondaryHotkey != null || TitleOf(secondary) != "未设置")
+            if (item.SecondaryHotkey != null || TitleOf(secondary) != Strings.Settings.HotkeyUnset)
                 throw new InvalidOperationException("菜单清空未清掉次绑定");
             if (secondary.Menu != null)
                 throw new InvalidOperationException("未设置空槽仍保留了清空菜单");

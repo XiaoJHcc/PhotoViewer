@@ -577,18 +577,32 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 
     /// <summary>取消语境的短原因:系统后台限制与宿主释放都不是成功(SIM-03)。</summary>
     private string CancelReason()
-        => _lifetimeCts.IsCancellationRequested ? "提取已中断（应用退出）" : "提取已中断（应用进入后台）";
+        => _lifetimeCts.IsCancellationRequested
+            ? Strings.Similarity.ErrorInterruptedExit
+            : Strings.Similarity.ErrorInterruptedBackground;
+
+    /// <summary>本轮提取失败整句的动作前缀,由文案令牌本身派生,避免与译文各写一份。</summary>
+    private static readonly string ExtractFailurePrefix = BuildExtractFailurePrefix();
 
     /// <summary>把本轮提取失败归并为可读整句;已有完整语境时不重复前缀。</summary>
     private static string? FormatIndexError(string? error)
     {
         if (string.IsNullOrEmpty(error)) return error;
 
-        return error.StartsWith("特征提取", StringComparison.Ordinal)
+        return error.StartsWith(ExtractFailurePrefix, StringComparison.Ordinal)
             || error.StartsWith(StatusMessages.FolderUnavailable, StringComparison.Ordinal)
-            || error.StartsWith("提取已中断", StringComparison.Ordinal)
+            || error.StartsWith(Strings.Similarity.ErrorInterruptedExit, StringComparison.Ordinal)
+            || error.StartsWith(Strings.Similarity.ErrorInterruptedBackground, StringComparison.Ordinal)
             ? error
-            : $"特征提取失败：{error}";
+            : Strings.Similarity.ErrorExtractFailed(error);
+    }
+
+    private static string BuildExtractFailurePrefix()
+    {
+        const char reasonMarker = '\u0000';
+        string probe = Strings.Similarity.ErrorExtractFailed(reasonMarker.ToString());
+        int end = probe.IndexOf(reasonMarker);
+        return end > 0 ? probe[..end] : probe;
     }
 
     /// <summary>建立本轮根存储访问租约(根取当前文件夹,单图模式回退首张文件);只有平台不支持的会话类型按无租约处理。</summary>

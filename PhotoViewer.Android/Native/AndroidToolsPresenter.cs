@@ -193,7 +193,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         header.ImportantForAccessibility = ImportantForAccessibility.No;
         _back = IconButton(IconCatalog.NavigationBack, 22, () => { if (!HandleBack()) Dismiss(); });
         _back.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
-        _title = Text("工具", 17, AndroidUiTheme.TextPrimary, bold: true);
+        _title = Text(Strings.Tools.Title, 17, AndroidUiTheme.TextPrimary, bold: true);
         _title.Gravity = GravityFlags.Center;
         var close = IconButton(IconCatalog.NavigationClose, 18, Dismiss);
         header.AddView(_back, new LinearLayout.LayoutParams((int)(44 * density), (int)(48 * density)));
@@ -258,7 +258,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         switch (_tools.CurrentTool)
         {
             case ExifDetailViewModel exif:
-                _title.Text = "EXIF 详情";
+                _title.Text = Strings.Tools.ExifTitle;
                 BuildExifPage(exif);
                 break;
             case var tool when ReferenceEquals(tool, _tools.DiagnosticDebug):
@@ -266,7 +266,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
                 BuildDiagnosticPage();
                 break;
             default:
-                _title.Text = "工具";
+                _title.Text = Strings.Tools.Title;
                 BuildRootPage();
                 break;
         }
@@ -277,16 +277,16 @@ internal sealed class AndroidToolsSheetView : FrameLayout
     {
         var rows = new List<View>
         {
-            Category("EXIF 详情", "查看当前照片的完整元数据，可在同名 RAW/JPG 间切换", () =>
+            Category(Strings.Tools.ExifTitle, Strings.Tools.ExifSubtitle, () =>
             {
                 _tools.OpenExifDetail();
                 BuildPage();
             }),
             Category(AndroidAppCapabilities.DiagnosticName,
 #if PHOTOVIEWER_DINO
-                "PCA-RGB / Cosine / 锐度 / 抖动拖影与刚体拟合",
+                Strings.Tools.DiagDinoSubtitle,
 #else
-                "锐度 / 抖动拖影与刚体拟合",
+                Strings.Tools.DiagCvSubtitle,
 #endif
                 () =>
             {
@@ -325,12 +325,18 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         }
         Add(formats);
 
-        if (exif.IsLoading || exif.Groups == null)
+        var groups = exif.Groups;
+        if (exif.IsLoading || groups == null)
         {
-            Add(Text("载入中…", 13, AndroidUiTheme.TextSecondary));
+            Add(Text(Strings.Hint.Loading, 13, AndroidUiTheme.TextSecondary));
             return;
         }
-        foreach (var group in exif.Groups)
+        if (groups.Count == 0)
+        {
+            Add(Text(Strings.Tools.ExifEmpty, 13, AndroidUiTheme.TextSecondary));
+            return;
+        }
+        foreach (var group in groups)
         {
             Add(SectionHeader(group.Name));
             var card = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
@@ -376,7 +382,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         return row;
     }
 
-    /// <summary>诊断页：AI 版五瓦片，标准版三瓦片，刚体拟合文本保持在网格下方。</summary>
+    /// <summary>诊断页：AI 版五瓦片，标准版三瓦片，抖动分析文本保持在网格下方。</summary>
     private void BuildDiagnosticPage()
     {
 #if PHOTOVIEWER_DINO
@@ -387,7 +393,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         var status = Text(presenter.Status, 12, AndroidUiTheme.TextSecondary);
         status.SetPadding(0, 0, 0, (int)AndroidUiTheme.Dp(_activity, 10));
         Add(status);
-        if (presenter.IsBusy) Add(Text("计算中…", 12, AndroidUiTheme.TextSecondary));
+        if (presenter.IsBusy) Add(Text(Strings.Hint.Computing, 12, AndroidUiTheme.TextSecondary));
         var grid = new AndroidDiagnosticGridView(_activity, presenter);
         var height = (int)((_content.Width > 0 ? _content.Width : Resources?.DisplayMetrics?.WidthPixels ?? 1080) * .62);
         Add(grid, height);

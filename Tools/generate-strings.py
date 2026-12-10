@@ -27,6 +27,13 @@ TARGET_WEB = ROOT / "PhotoViewer.Web" / "src" / "strings.g.js"
 
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 CJK_ASCII_SPACE_RE = re.compile(r"[\u4e00-\u9fff] [A-Za-z0-9%]|[A-Za-z0-9%] [\u4e00-\u9fff]")
+CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`')
+LOG_OR_CONTRACT_LINE_RE = re.compile(
+    r"Console\.(?:WriteLine|Error)|Debug\.(?:WriteLine|Assert)|Log\.[A-Za-z]+"
+    r"|Argument(?:Null|OutOfRange)?Exception|InvalidOperationException|NotSupportedException"
+    r"|throw new (?:Error|TypeError|RangeError)\(|Promise\.reject\(new Error\("
+)
 
 CS_TYPE_MAP = {
     "string": "string",
@@ -400,12 +407,85 @@ def render_web(catalog: dict, locale_bundles: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
+def strip_comments_preserving_lines(source: str) -> list[str]:
+    """剥离 // 与 /* */ 注释但保持行号不变，便于定位硬编码中文 UI 字面量。"""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_block = False
+    in_quote: str | None = None
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if in_block:
+            if ch == "*" and nxt == "/":
+                in_block = False
+                i += 2
+            else:
+                if ch == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_quote:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            in_block = True
+            i += 2
+            continue
+        if ch in ('"', "'", "`"):
+            in_quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out).splitlines()
+
+
+def audit_guarded_files(catalog: dict) -> list[str]:
+    """扫描已收口模块，阻止新增硬编码中文 UI 文案回流（跳过注释、日志与内部开发契约异常）。"""
+    errors: list[str] = []
+    for rel in catalog.get("guardedFiles") or []:
+        path = ROOT / rel
+        if not path.exists():
+            errors.append(f"guardedFiles 登记文件不存在：{rel}")
+            continue
+        lines = strip_comments_preserving_lines(path.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(lines, start=1):
+            if LOG_OR_CONTRACT_LINE_RE.search(line):
+                continue
+            for m in STRING_LITERAL_RE.finditer(line):
+                lit = m.group(0)
+                if CJK_CHAR_RE.search(lit):
+                    errors.append(
+                        f"防回流门禁命中硬编码中文：{rel}:{lineno} → {lit}（请改用 Design/strings/ 文案令牌）"
+                    )
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="从 Design/strings/ 生成并校验多端文案令牌")
     parser.add_argument("--check", action="store_true", help="只校验规范、lint 与生成产物是否最新")
     args = parser.parse_args()
 
     catalog, _glossary, locale_bundles = load_and_validate()
+    guard_errors = audit_guarded_files(catalog)
+    if guard_errors:
+        for err in guard_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 1
     cs_output = render_cs(catalog, locale_bundles)
     web_output = render_web(catalog, locale_bundles)
 
@@ -422,7 +502,10 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        print(f"Strings.g.cs 与 Web strings.g.js 已是最新（{len(catalog['entries'])} 条令牌，{len(catalog['locales'])} 种语言，lint 通过）")
+        guarded_count = len(catalog.get("guardedFiles") or [])
+        print(
+            f"Strings.g.cs 与 Web strings.g.js 已是最新（{len(catalog['entries'])} 条令牌，{len(catalog['locales'])} 种语言，lint 与 {guarded_count} 个受护文件防回流检查通过）"
+        )
         return 0
 
     TARGET_CS.parent.mkdir(parents=True, exist_ok=True)

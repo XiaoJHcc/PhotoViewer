@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
@@ -12,9 +14,11 @@ internal static class iOSAppCapabilities
 #endif
 
 #if PHOTOVIEWER_DINO
-    internal const string DiagnosticName = "DINO 诊断";
+    internal static string DiagnosticName => Strings.Tools.DiagDinoTitle;
+    internal static string DiagnosticSubtitle => Strings.Tools.DiagDinoSubtitle;
 #else
-    internal const string DiagnosticName = "CV 诊断";
+    internal static string DiagnosticName => Strings.Tools.DiagCvTitle;
+    internal static string DiagnosticSubtitle => Strings.Tools.DiagCvSubtitle;
 #endif
 
     internal const string EditionName = HasDino ? "AI" : "standard";

@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
@@ -25,17 +26,17 @@ internal sealed partial class WindowsSettingsPages
         OnSetting(nameof(SettingsViewModel.SafeSetRating), () => safeSetRating.IsOn = _settings.SafeSetRating);
 
         var ratingGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
-        ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow("显示星级评分", null, showRating));
+        ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.ExifShowRating, null, showRating));
         ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow(
-            "安全修改文件星级",
-            "检验文件字节变化再写回，降低损坏原文件概率",
+            Strings.Settings.ExifSafeRating,
+            Strings.Settings.ExifSafeRatingSubtitle,
             safeSetRating));
 
         return Page(
-            "EXIF",
-            WindowsSettingsCard.SectionHeader("EXIF 显示/收纳"),
+            Strings.Settings.CategoryExif,
+            WindowsSettingsCard.SectionHeader(Strings.Settings.ExifGroupTitle),
             WindowsSettingsCard.Card(items, new Thickness(4)),
-            WindowsSettingsCard.SectionHeader("评分与写回"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.ExifRatingGroup),
             ratingGroup);
     }
 

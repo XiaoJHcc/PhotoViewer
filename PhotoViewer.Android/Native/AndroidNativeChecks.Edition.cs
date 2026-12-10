@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Android.Views;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 
@@ -47,7 +48,7 @@ internal static partial class AndroidNativeChecks
     {
         var android = typeof(AndroidNativeRootView).Assembly;
         var core = typeof(FingerprintGrouping).Assembly;
-        string expectedName = AndroidAppCapabilities.HasDino ? "DINO 诊断" : "CV 诊断";
+        string expectedName = AndroidAppCapabilities.HasDino ? Strings.Tools.DiagDinoTitle : Strings.Tools.DiagCvTitle;
         string expectedEdition = AndroidAppCapabilities.HasDino ? "ai" : "standard";
         Check("发行版诊断页名与能力一致",
             AndroidAppCapabilities.DiagnosticName == expectedName && AndroidAppCapabilities.EditionName == expectedEdition,
@@ -220,11 +221,11 @@ internal static partial class AndroidNativeChecks
         {
             sheet.ShowPageForChecks("ai");
             await Task.Delay(350);
-            bool hasCv = HasText(sheet, "即时计算 CV");
-            bool hasDino = HasText(sheet, "即时计算 DINO");
-            bool hasSimilarity = HasText(sheet, "相似聚类");
-            bool hasThreshold = HasText(sheet, "相似度阈值");
-            bool hasMax = HasText(sheet, "最多数量");
+            bool hasCv = HasText(sheet, Strings.Settings.AiImmediateCv);
+            bool hasDino = HasText(sheet, Strings.Settings.AiImmediateDino);
+            bool hasSimilarity = HasText(sheet, Strings.Settings.AiSimilarityGroup);
+            bool hasThreshold = HasText(sheet, Strings.Settings.AiThreshold);
+            bool hasMax = HasText(sheet, Strings.Settings.AiMaxResults);
 #if PHOTOVIEWER_DINO
             Check("AI 版设置页含相似聚类参数与 DINO/CV 两个开关",
                 hasCv && hasDino && hasSimilarity && hasThreshold && hasMax,

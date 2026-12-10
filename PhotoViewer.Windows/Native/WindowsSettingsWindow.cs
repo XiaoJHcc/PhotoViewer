@@ -4,6 +4,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 using Windows.UI;
 
@@ -18,11 +19,11 @@ internal sealed class WindowsSettingsWindow
     /// <summary>左侧分类：标题与图标键（按导航顺序）。</summary>
     internal static readonly (string Title, string Key)[] NavigationCategories =
     [
-        ("文件", "File"),
-        ("预览", "Preview"),
-        ("控制", "Control"),
-        ("EXIF", "Exif"),
-        ("AI", "Ai"),
+        (Strings.Settings.CategoryFile, "File"),
+        (Strings.Settings.CategoryPreview, "Preview"),
+        (Strings.Settings.CategoryControl, "Control"),
+        (Strings.Settings.CategoryExif, "Exif"),
+        (Strings.Settings.CategoryAi, "Ai"),
     ];
 
     private readonly Window _window;
@@ -58,7 +59,7 @@ internal sealed class WindowsSettingsWindow
 
         _window = new Window
         {
-            Title = "设置",
+            Title = Strings.Settings.Title,
             SystemBackdrop = new MicaBackdrop(),
             ExtendsContentIntoTitleBar = true,
         };
@@ -66,7 +67,7 @@ internal sealed class WindowsSettingsWindow
 
         _titleBar = new TitleBar
         {
-            Title = "设置",
+            Title = Strings.Settings.Title,
             IsBackButtonVisible = false,
             IsPaneToggleButtonVisible = false,
             IconSource = new FontIconSource

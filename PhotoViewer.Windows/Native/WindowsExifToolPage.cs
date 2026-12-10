@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Tools;
 
@@ -95,7 +96,7 @@ internal sealed class WindowsExifToolPage : Grid
         });
         _loading.Children.Add(new TextBlock
         {
-            Text = "加载中…",
+            Text = Strings.Hint.Loading,
             Style = WindowsSettingsCard.TextStyle("CaptionTextBlockStyle"),
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorSecondaryBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -119,7 +120,7 @@ internal sealed class WindowsExifToolPage : Grid
         body.Children.Add(_emptyState);
         body.Children.Add(_groupsHost);
 
-        Children.Add(WindowsSettingsCard.Page("EXIF 详情", body));
+        Children.Add(WindowsSettingsCard.Page(Strings.Tools.ExifTitle, body));
         _tools.PropertyChanged += OnToolsChanged;
         Rebind();
     }
@@ -265,7 +266,7 @@ internal sealed class WindowsExifToolPage : Grid
             _groupsHost.Children.Clear();
             GroupCount = 0;
             TagCount = 0;
-            SetEmpty("当前照片没有可显示的 EXIF 数据");
+            SetEmpty(Strings.Tools.ExifEmpty);
             return;
         }
 
@@ -295,7 +296,7 @@ internal sealed class WindowsExifToolPage : Grid
         }
         else if (GroupCount == 0)
         {
-            SetEmpty("没有可显示的 EXIF 数据");
+            SetEmpty(Strings.Tools.ExifEmpty);
         }
         else
         {

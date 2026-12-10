@@ -24,13 +24,13 @@ internal sealed partial class WindowsSettingsPages
             value => _settings.AnalysisImmediateCompute = value);
         OnSetting(nameof(SettingsViewModel.AnalysisImmediateCompute),
             () => dinoImmediate.IsOn = _settings.AnalysisImmediateCompute);
-        diagnosisGroup.Children.Add(WindowsSettingsCard.ToggleRow("即时计算 DINO", null, dinoImmediate));
+        diagnosisGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.AiImmediateDino, null, dinoImmediate));
 #endif
         var cvImmediate = NewToggle(_settings.AnalysisImmediateCvCompute,
             value => _settings.AnalysisImmediateCvCompute = value);
         OnSetting(nameof(SettingsViewModel.AnalysisImmediateCvCompute),
             () => cvImmediate.IsOn = _settings.AnalysisImmediateCvCompute);
-        diagnosisGroup.Children.Add(WindowsSettingsCard.ToggleRow("即时计算 CV", null, cvImmediate));
+        diagnosisGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.AiImmediateCv, null, cvImmediate));
 
 #if PHOTOVIEWER_DINO
         var thresholdValue = WindowsSettingsCard.ValueText(
@@ -78,26 +78,26 @@ internal sealed partial class WindowsSettingsPages
             clearButton);
 
         var similarityGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
-        similarityGroup.Children.Add(WindowsSettingsCard.SliderRow("相似度阈值", threshold, thresholdValue));
+        similarityGroup.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.AiThreshold, threshold, thresholdValue));
         similarityGroup.Children.Add(WindowsSettingsCard.Row(
-            "最多数量", "相似聚类面板最多显示的相似照片数", NumberBoxWithUnit(maxResults, "张")));
+            Strings.Settings.AiMaxResults, null, NumberBoxWithUnit(maxResults, PhotoUnit)));
 
         var databaseGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
         databaseGroup.Children.Add(clearRow);
         databaseGroup.Children.Add(statusBar);
 
         return Page(
-            "AI",
-            WindowsSettingsCard.SectionHeader("相似聚类"),
+            Strings.Settings.CategoryAi,
+            WindowsSettingsCard.SectionHeader(Strings.Settings.AiSimilarityGroup),
             similarityGroup,
-            WindowsSettingsCard.SectionHeader("分析诊断"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.AiDiagnosisGroup),
             diagnosisGroup,
-            WindowsSettingsCard.SectionHeader("特征数据库"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.AiDatabaseGroup),
             databaseGroup);
 #else
         return Page(
-            "AI",
-            WindowsSettingsCard.SectionHeader("分析诊断"),
+            Strings.Settings.CategoryAi,
+            WindowsSettingsCard.SectionHeader(Strings.Settings.AiDiagnosisGroup),
             diagnosisGroup);
 #endif
     }

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using ReactiveUI;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.ViewModels.Settings;
@@ -99,8 +100,10 @@ public partial class SettingsViewModel
         }
     }
 
-    /// <summary>清除按钮当前文案:首次为"清除特征数据库",确认态为"再次点击确认清除"。</summary>
-    public string ClearDbButtonText => _clearDbConfirming ? "再次点击确认清除" : "清除特征数据库";
+    /// <summary>清除按钮当前文案:首次取 dialog.clearDatabase.title,确认态取 settings.ai.clearConfirmAgain。</summary>
+    public string ClearDbButtonText => _clearDbConfirming
+        ? Strings.Settings.AiClearConfirmAgain
+        : Strings.Dialog.ClearDatabaseTitle;
 
     private string _clearDbStatus = "";
     /// <summary>清除完成后的状态文本(成功 / 失败 / 操作进行中);空字符串表示无状态。</summary>
@@ -163,7 +166,7 @@ public partial class SettingsViewModel
 
         ClearDbConfirming = false;
         ClearDbBusy = true;
-        ClearDbStatus = "清除中…";
+        ClearDbStatus = Strings.Settings.AiClearing;
         try
         {
             await PhotoDatabase.DeleteDatabaseAsync().ConfigureAwait(true);
@@ -172,11 +175,11 @@ public partial class SettingsViewModel
 #endif
             ShakeFlagService.InvalidateAll();
             AnalysisResultCache.InvalidateAll();
-            ClearDbStatus = "已清除";
+            ClearDbStatus = Strings.Settings.AiCleared;
         }
         catch (Exception ex)
         {
-            ClearDbStatus = $"清除失败：{StatusMessages.ReasonFor(ex)}";
+            ClearDbStatus = Strings.Settings.AiClearFailed(StatusMessages.ReasonFor(ex));
             Console.Error.WriteLine($"[Settings] clear database failed: {ex}");
         }
         finally

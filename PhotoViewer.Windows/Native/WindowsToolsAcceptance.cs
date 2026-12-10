@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Tools;
@@ -65,7 +66,7 @@ internal static class WindowsToolsAcceptance
             // TOOLS-02 / EDITION-04：分类顺序 EXIF → 诊断,诊断页名按发行版。
             var categories = window.Navigation.MenuItems.OfType<NavigationViewItem>()
                 .Select(item => item.Content?.ToString()).ToArray();
-            Require(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName }),
+            Require(categories.SequenceEqual(new[] { Strings.Tools.ExifTitle, WindowsProductInfo.DiagnosticName }),
                 $"工具窗口分类顺序不是 EXIF → {WindowsProductInfo.DiagnosticName}");
             Require(Math.Abs(windowWidth - WindowsLayout.ToolsWindowWidth) < 4,
                 $"工具窗口宽度不是 960 DIP: {windowWidth:0.0}");
@@ -183,7 +184,7 @@ internal static class WindowsToolsAcceptance
             var entryWindow = presenter.Window ?? throw new InvalidOperationException("控制栏 EXIF 入口未重开工具窗口");
             await WaitAsync(() => entryWindow.SelectedPage == ToolsPage.Exif && main.Tools.CurrentTool is ExifDetailViewModel,
                 "关闭后控制栏 EXIF 入口直达 EXIF");
-            Require(DiagnosticStatus(main) == "未加载", "控制栏 EXIF 入口先启动了诊断现算");
+            Require(DiagnosticStatus(main) == Strings.Tools.DiagStatusNotLoaded, "控制栏 EXIF 入口先启动了诊断现算");
             checks.Add("PASS TOOLBAR-06: closed window reopens directly at EXIF from the control bar entry");
 
             // 加载中不算缺 EXIF。

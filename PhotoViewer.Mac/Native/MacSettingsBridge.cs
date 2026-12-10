@@ -18,6 +18,8 @@ internal sealed class MacSettingsStateDto
     public bool CanGoBack { get; set; }
     /// <summary>历史前进是否可用。</summary>
     public bool CanGoForward { get; set; }
+    /// <summary>界面文案令牌（全部取自 <see cref="Strings"/>，Swift 侧不持有业务文案）。</summary>
+    public MacSettingsLabelsDto Labels { get; set; } = new();
     /// <summary>文件分页状态。</summary>
     public MacFileStateDto File { get; set; } = new();
     /// <summary>预览分页状态。</summary>
@@ -28,6 +30,111 @@ internal sealed class MacSettingsStateDto
     public MacExifStateDto Exif { get; set; } = new();
     /// <summary>AI 分页状态。</summary>
     public MacAiStateDto Ai { get; set; } = new();
+}
+
+/// <summary>设置窗口文案令牌：由 C# 用共享 <see cref="Strings"/> 填充，SwiftUI 只做渲染。</summary>
+internal sealed class MacSettingsLabelsDto
+{
+    /// <summary>设置窗口标题。</summary>
+    public string WindowTitle { get; set; } = string.Empty;
+    /// <summary>文件分类名。</summary>
+    public string CategoryFile { get; set; } = string.Empty;
+    /// <summary>预览分类名。</summary>
+    public string CategoryPreview { get; set; } = string.Empty;
+    /// <summary>控制分类名。</summary>
+    public string CategoryControl { get; set; } = string.Empty;
+    /// <summary>EXIF 分类名。</summary>
+    public string CategoryExif { get; set; } = string.Empty;
+    /// <summary>AI 分类名。</summary>
+    public string CategoryAi { get; set; } = string.Empty;
+    /// <summary>文件页：同名合并开关标题。</summary>
+    public string FileSameNameTitle { get; set; } = string.Empty;
+    /// <summary>文件页：同名合并开关说明。</summary>
+    public string FileSameNameSubtitle { get; set; } = string.Empty;
+    /// <summary>文件页：支持的文件格式分组标题。</summary>
+    public string FileFormatsHeader { get; set; } = string.Empty;
+    /// <summary>文件页：缓存与预加载分组标题。</summary>
+    public string FileCacheGroup { get; set; } = string.Empty;
+    /// <summary>文件页：后台解码线程。</summary>
+    public string FileDecodeThreads { get; set; } = string.Empty;
+    /// <summary>文件页：缓存内存上限。</summary>
+    public string FileCacheMemory { get; set; } = string.Empty;
+    /// <summary>文件页：缓存数量上限。</summary>
+    public string FileCacheCount { get; set; } = string.Empty;
+    /// <summary>文件页：下一张预载数量。</summary>
+    public string FilePreloadForward { get; set; } = string.Empty;
+    /// <summary>文件页：上一张预载数量。</summary>
+    public string FilePreloadBackward { get; set; } = string.Empty;
+    /// <summary>文件页：列表滚动预载数量。</summary>
+    public string FilePreloadCenter { get; set; } = string.Empty;
+    /// <summary>文件页：滚动预载延时。</summary>
+    public string FilePreloadDelay { get; set; } = string.Empty;
+    /// <summary>预览页：缩放时显示指示器。</summary>
+    public string PreviewZoomIndicator { get; set; } = string.Empty;
+    /// <summary>预览页：缩放比例预设分组标题。</summary>
+    public string PreviewPresets { get; set; } = string.Empty;
+    /// <summary>预览页：添加预设。</summary>
+    public string PreviewAddPreset { get; set; } = string.Empty;
+    /// <summary>预览页：移除预设。</summary>
+    public string PreviewRemovePreset { get; set; } = string.Empty;
+    /// <summary>预览页：缩放比例输入框读屏标签。</summary>
+    public string PreviewPresetPercentLabel { get; set; } = string.Empty;
+    /// <summary>预览页：非法缩放比例校验提示。</summary>
+    public string PreviewInvalidPreset { get; set; } = string.Empty;
+    /// <summary>控制页：布局模式选择器标题。</summary>
+    public string LayoutGroupTitle { get; set; } = string.Empty;
+    /// <summary>控制页：边栏布局位置分组标题。</summary>
+    public string LayoutSidebarTitle { get; set; } = string.Empty;
+    /// <summary>控制页：控制栏功能分组标题。</summary>
+    public string ControlCommandsGroup { get; set; } = string.Empty;
+    /// <summary>控制页：苹果键盘映射分组标题。</summary>
+    public string ControlAppleKeyboardGroup { get; set; } = string.Empty;
+    /// <summary>控制页：使用苹果键盘开关。</summary>
+    public string ControlUseAppleKeyboard { get; set; } = string.Empty;
+    /// <summary>控制页：修饰键映射的「不映射」项。</summary>
+    public string ControlMappingNone { get; set; } = string.Empty;
+    /// <summary>控制页：快捷键录制中占位。</summary>
+    public string HotkeyRecording { get; set; } = string.Empty;
+    /// <summary>控制页：快捷键槽位未设置占位。</summary>
+    public string HotkeyUnset { get; set; } = string.Empty;
+    /// <summary>控制页：快捷键录制提示。</summary>
+    public string HotkeyRecordHint { get; set; } = string.Empty;
+    /// <summary>EXIF 页：EXIF 显示分组标题。</summary>
+    public string ExifGroupTitle { get; set; } = string.Empty;
+    /// <summary>EXIF 页：星级与写回分组标题。</summary>
+    public string ExifRatingGroup { get; set; } = string.Empty;
+    /// <summary>EXIF 页：显示星级开关。</summary>
+    public string ExifShowRating { get; set; } = string.Empty;
+    /// <summary>EXIF 页：安全修改文件星级开关。</summary>
+    public string ExifSafeRating { get; set; } = string.Empty;
+    /// <summary>EXIF 页：安全修改文件星级说明。</summary>
+    public string ExifSafeRatingSubtitle { get; set; } = string.Empty;
+    /// <summary>AI 页：相似聚类分组标题。</summary>
+    public string AiSimilarityGroup { get; set; } = string.Empty;
+    /// <summary>AI 页：相似度阈值。</summary>
+    public string AiThreshold { get; set; } = string.Empty;
+    /// <summary>AI 页：最多数量。</summary>
+    public string AiMaxResults { get; set; } = string.Empty;
+    /// <summary>AI 页：分析诊断分组标题。</summary>
+    public string AiDiagnosisGroup { get; set; } = string.Empty;
+    /// <summary>AI 页：即时计算 DINO。</summary>
+    public string AiImmediateDino { get; set; } = string.Empty;
+    /// <summary>AI 页：即时计算 CV。</summary>
+    public string AiImmediateCv { get; set; } = string.Empty;
+    /// <summary>AI 页：特征数据库分组标题。</summary>
+    public string AiDatabaseGroup { get; set; } = string.Empty;
+    /// <summary>清库卡片标题。</summary>
+    public string DialogClearDatabaseCardTitle { get; set; } = string.Empty;
+    /// <summary>清库确认弹窗标题。</summary>
+    public string DialogClearDatabaseTitle { get; set; } = string.Empty;
+    /// <summary>清库确认弹窗正文。</summary>
+    public string DialogClearDatabaseBody { get; set; } = string.Empty;
+    /// <summary>清库确认按钮。</summary>
+    public string DialogClearDatabaseConfirm { get; set; } = string.Empty;
+    /// <summary>通用取消按钮。</summary>
+    public string DialogCancel { get; set; } = string.Empty;
+    /// <summary>通用确定按钮。</summary>
+    public string DialogOk { get; set; } = string.Empty;
 }
 
 /// <summary>文件格式条目。</summary>
@@ -66,6 +173,20 @@ internal sealed class MacFileStateDto
     public int PreloadDelay { get; set; }
     /// <summary>预载数量上限。</summary>
     public int PreloadMax { get; set; }
+    /// <summary>后台解码线程的格式化文本（`format.threadCount`）。</summary>
+    public string NativeParallelismText { get; set; } = string.Empty;
+    /// <summary>缓存内存上限的格式化文本（`format.megabytes`）。</summary>
+    public string CacheMemoryText { get; set; } = string.Empty;
+    /// <summary>缓存数量上限的格式化文本（`format.photoCount`）。</summary>
+    public string CacheCountText { get; set; } = string.Empty;
+    /// <summary>下一张预载数量的格式化文本（`format.photoCount`）。</summary>
+    public string PreloadForwardText { get; set; } = string.Empty;
+    /// <summary>上一张预载数量的格式化文本（`format.photoCount`）。</summary>
+    public string PreloadBackwardText { get; set; } = string.Empty;
+    /// <summary>列表滚动预载数量的格式化文本（`format.photoCount`）。</summary>
+    public string PreloadCenterText { get; set; } = string.Empty;
+    /// <summary>滚动预载延时的格式化文本（`format.milliseconds`）。</summary>
+    public string PreloadDelayText { get; set; } = string.Empty;
     /// <summary>系统内存说明（总内存/当前可用；用户上限超限时只在后面追加一句简短警告）。</summary>
     public string BudgetInfo { get; set; } = string.Empty;
     /// <summary>系统内存说明的语义级别。</summary>
@@ -166,7 +287,7 @@ internal sealed class MacExifStateDto
 {
     /// <summary>EXIF 显示项列表（顺序即显示顺序）。</summary>
     public List<MacExifItemDto> Items { get; set; } = [];
-    /// <summary>显示星级评分。</summary>
+    /// <summary>显示星级。</summary>
     public bool ShowRating { get; set; }
     /// <summary>安全修改文件星级。</summary>
     public bool SafeSetRating { get; set; }
@@ -185,6 +306,10 @@ internal sealed class MacAiStateDto
     public int SimilarityThreshold { get; set; }
     /// <summary>最多数量。</summary>
     public int MaxResults { get; set; }
+    /// <summary>相似度阈值的格式化文本。</summary>
+    public string SimilarityThresholdText { get; set; } = string.Empty;
+    /// <summary>最多数量的格式化文本（`format.photoCount`）。</summary>
+    public string MaxResultsText { get; set; } = string.Empty;
     /// <summary>是否显示 DINO 专属设置。</summary>
     public bool DinoEnabled { get; set; }
     /// <summary>即时计算 DINO。</summary>

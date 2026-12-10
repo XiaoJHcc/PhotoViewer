@@ -4,6 +4,7 @@ using PhotoViewer.Apple;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -225,7 +226,7 @@ public static class MacNativeApplication
             {
                 Console.Error.WriteLine(exception);
                 if (args.Contains("--pv-native-smoke") || DecodeOptimizeDirectory(args) != null) { Environment.Exit(1); return; }
-                using var alert = new NSAlert { MessageText = "无法启动应用", InformativeText = $"{StatusMessages.ReasonFor(exception)}。详细信息已写入启动日志。" };
+                using var alert = new NSAlert { MessageText = Strings.Dialog.StartupErrorTitle, InformativeText = StatusMessages.ReasonFor(exception) };
                 alert.RunModal(); NSApplication.SharedApplication.Terminate(null);
             }
         }

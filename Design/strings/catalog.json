@@ -2,6 +2,66 @@
   "version": 1,
   "defaultLocale": "zh-CN",
   "locales": ["zh-CN"],
+  "guardedFiles": [
+    "PhotoViewer/Core/Platform/StatusMessages.cs",
+    "PhotoViewer/Core/Platform/PhotoHintText.cs",
+    "PhotoViewer/Core/Input/CommandTooltipText.cs",
+    "PhotoViewer/Core/Image/DeviceCacheCapability.cs",
+    "PhotoViewer/Core/AI/AnalysisPresenter.cs",
+    "PhotoViewer/Core/AI/DiagnosticTextFormatter.cs",
+    "PhotoViewer/Core/AI/ShakeClassifier.cs",
+    "PhotoViewer/Core/AI/DinoDiagnosticPresenter.cs",
+    "PhotoViewer/Core/AI/CvDiagnosticPresenter.cs",
+    "PhotoViewer/Core/Settings/SettingsCatalog.cs",
+    "PhotoViewer/ViewModels/Main/PhotoMenuCatalog.cs",
+    "PhotoViewer/ViewModels/Main/RatingSourcesViewModel.cs",
+    "PhotoViewer/ViewModels/Main/File/FilterBarViewModel.cs",
+    "PhotoViewer/ViewModels/Main/File/SimilarityPanelViewModel.cs",
+    "PhotoViewer/ViewModels/Settings/SettingsViewModel.Layout.cs",
+    "PhotoViewer/ViewModels/Settings/SettingsViewModel.AI.cs",
+    "PhotoViewer/ViewModels/Settings/SettingsViewModel.Persistence.cs",
+    "PhotoViewer.Web/src/core/app.js",
+    "PhotoViewer.Web/src/core/settings.js",
+    "PhotoViewer.Web/src/core/filter.js",
+    "PhotoViewer.Web/src/core/rating.js",
+    "PhotoViewer.Web/src/core/similarity.js",
+    "PhotoViewer.Web/src/core/analysis.js",
+    "PhotoViewer.Web/src/core/session.js",
+    "PhotoViewer.Web/src/shell/photo.js",
+    "PhotoViewer.Web/src/shell/filterbar.js",
+    "PhotoViewer.Web/src/shell/similarity.js",
+    "PhotoViewer.Web/src/shell/analysis.js",
+    "PhotoViewer.Web/src/shell/controlbar.js",
+    "PhotoViewer.Web/src/shell/exifbar.js",
+    "PhotoViewer.Web/src/shell/card.js",
+    "PhotoViewer.Web/src/shell/ratingsources.js",
+    "PhotoViewer.Web/src/shell/picker.js",
+    "PhotoViewer.Web/src/render/decoder.js",
+    "PhotoViewer.Mac/Native/MacExifDetailView.cs",
+    "PhotoViewer.Mac/Native/MacDiagnosticView.cs",
+    "PhotoViewer.Mac/Native/MacProductInfo.cs",
+    "PhotoViewer.iOS/Native/iOSExifDetailView.cs",
+    "PhotoViewer.iOS/Native/iOSDinoDiagnosticView.cs",
+    "PhotoViewer.iOS/Native/iOSToolsPresenter.cs",
+    "PhotoViewer.iOS/Native/iOSAppCapabilities.cs",
+    "PhotoViewer.iOS/Native/iOSRatingControl.cs",
+    "PhotoViewer.iOS/Native/iOSRatingRow.cs",
+    "PhotoViewer.iOS/Native/iOSSimilarityPanel.cs",
+    "PhotoViewer.Android/Native/AndroidAppCapabilities.cs",
+    "PhotoViewer.Android/Native/AndroidSimilarityPanel.cs",
+    "PhotoViewer.Android/Native/AndroidRatingPopup.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsWindow.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.File.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.Preview.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.Control.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.Exif.cs",
+    "PhotoViewer.Windows/Native/WindowsSettingsPages.Ai.cs",
+    "PhotoViewer.Windows/Native/WindowsToolsWindow.cs",
+    "PhotoViewer.Windows/Native/WindowsExifToolPage.cs",
+    "PhotoViewer.Windows/Native/WindowsDinoToolPage.cs",
+    "PhotoViewer.Windows/Native/WindowsProductInfo.cs"
+  ],
   "entries": {
     "app.name.standard": { "group": "app", "spec": "EDITION-01", "desc": "标准版产品名称" },
     "app.name.ai": { "group": "app", "spec": "EDITION-01", "desc": "AI 版产品名称" },
@@ -351,6 +411,8 @@
     "dialog.clearDatabase.confirm": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库确认按钮" },
     "dialog.clearDatabase.cardTitle": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库设置行标题" },
     "dialog.cancel": { "group": "dialog", "spec": "COPY-03", "desc": "通用取消按钮" },
+    "dialog.ok": { "group": "dialog", "spec": "COPY-03", "desc": "通用确认按钮" },
+    "dialog.startupErrorTitle": { "group": "dialog", "spec": "STATE-03", "desc": "应用启动失败弹窗标题" },
 
     "format.photoCount": {
       "group": "format", "spec": "FILTER-02", "desc": "照片张数",
@@ -362,6 +424,21 @@
       "params": { "count": "int" },
       "plural": "count"
     },
+    "format.threadCount": {
+      "group": "format", "spec": "SETTINGS-06", "desc": "后台解码线程数",
+      "params": { "count": "int" },
+      "plural": "count"
+    },
+    "format.megabytes": {
+      "group": "format", "spec": "SETTINGS-06", "desc": "兆字节数值文本",
+      "params": { "value": "int" }
+    },
+    "format.milliseconds": {
+      "group": "format", "spec": "SETTINGS-06", "desc": "毫秒数值文本",
+      "params": { "value": "int" }
+    },
+    "format.unit.thread": { "group": "format", "spec": "SETTINGS-06", "desc": "独立数值框单位词：线程" },
+    "format.unit.photo": { "group": "format", "spec": "SETTINGS-06", "desc": "独立数值框单位词：张" },
 
     "menu.openFile": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件…" },
     "menu.openFolder": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件夹…" },
@@ -495,6 +572,12 @@
       "params": { "count": "int" },
       "plural": "count"
     },
+    "similarity.error.interruptedExit": { "group": "similarity", "spec": "SIM-10", "desc": "应用退出导致特征提取中断" },
+    "similarity.error.interruptedBackground": { "group": "similarity", "spec": "SIM-10", "desc": "应用进入后台导致特征提取中断" },
+    "similarity.error.extractFailed": {
+      "group": "similarity", "spec": "SIM-10", "desc": "特征提取失败提示",
+      "params": { "reason": "string" }
+    },
 
     "toolbar.region": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "控制栏区域读屏名" },
     "toolbar.previousNext": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "手机上下张导航胶囊读屏名" },
@@ -538,6 +621,211 @@
       "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件夹项数读屏标签",
       "params": { "folder": "string", "count": "int" },
       "plural": "count"
-    }
+    },
+
+    "settings.title": { "group": "settings", "spec": "SETTINGS-01", "desc": "设置窗口标题" },
+    "settings.windowTitle": {
+      "group": "settings", "spec": "SETTINGS-01", "desc": "带产品名的设置窗口标题",
+      "params": { "appName": "string" }
+    },
+    "settings.category.file": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：文件" },
+    "settings.category.preview": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：预览" },
+    "settings.category.control": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：控制" },
+    "settings.category.exif": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：EXIF" },
+    "settings.category.ai": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：AI" },
+    "settings.category.fileSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端文件分类副标题" },
+    "settings.category.previewSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端预览分类副标题" },
+    "settings.category.controlSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "iOS 移动端控制分类副标题" },
+    "settings.category.controlAndroidSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "Android 移动端控制分类副标题" },
+    "settings.category.exifSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端 EXIF 分类副标题" },
+    "settings.category.aiSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端 AI 版分类副标题" },
+    "settings.category.aiStandardSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端标准版 AI 分类副标题" },
+
+    "settings.file.sameNameTitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "同名合并开关标题" },
+    "settings.file.sameNameSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "同名合并开关说明" },
+    "settings.file.formatsHeader": { "group": "settings", "spec": "SETTINGS-02", "desc": "支持的文件格式分组标题" },
+    "settings.file.cacheGroup": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存与预加载分组标题" },
+    "settings.file.decodeThreads": { "group": "settings", "spec": "SETTINGS-06", "desc": "后台解码线程项" },
+    "settings.file.cacheMemory": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存内存上限项" },
+    "settings.file.cacheCount": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存数量上限项" },
+    "settings.file.preloadForward": { "group": "settings", "spec": "SETTINGS-06", "desc": "下一张预载数量项" },
+    "settings.file.preloadBackward": { "group": "settings", "spec": "SETTINGS-06", "desc": "上一张预载数量项" },
+    "settings.file.preloadCenter": { "group": "settings", "spec": "SETTINGS-06", "desc": "列表滚动预载数量项" },
+    "settings.file.preloadDelay": { "group": "settings", "spec": "SETTINGS-06", "desc": "滚动预载延时项" },
+    "settings.file.cache.systemMemory": {
+      "group": "settings", "spec": "SETTINGS-06", "desc": "系统物理内存提示行",
+      "params": { "total": "string", "available": "string" }
+    },
+    "settings.file.cache.capacityBoth": {
+      "group": "settings", "spec": "SETTINGS-06", "desc": "双档可缓存张数估算",
+      "params": { "screen": "string", "full": "string" }
+    },
+    "settings.file.cache.capacityScreenOnly": {
+      "group": "settings", "spec": "SETTINGS-06", "desc": "仅适屏档可估算时的提示",
+      "params": { "screen": "string" }
+    },
+    "settings.file.cache.capacityFullOnly": {
+      "group": "settings", "spec": "SETTINGS-06", "desc": "仅完整档可估算时的提示",
+      "params": { "full": "string" }
+    },
+    "settings.file.cache.capacityUnknown": { "group": "settings", "spec": "SETTINGS-06", "desc": "两档缓存容量均未知时的提示" },
+    "settings.file.cache.unknown": { "group": "settings", "spec": "SETTINGS-06", "desc": "内存或容量未知占位" },
+    "settings.file.cache.overTotal": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过系统总内存上限警告" },
+    "settings.file.cache.overBudget": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过应用内存上限警告" },
+    "settings.file.cache.overAvailable": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过系统可用内存上限警告" },
+    "settings.file.cache.overDevice": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过设备缓存上限警告" },
+
+    "settings.preview.zoomIndicator": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放时显示指示器开关" },
+    "settings.preview.presets": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放比例预设分组标题" },
+    "settings.preview.addPreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "添加缩放预设按钮" },
+    "settings.preview.removePreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "移除缩放预设按钮" },
+    "settings.preview.presetPercentLabel": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放预设输入框读屏标签" },
+    "settings.preview.presetInputHint": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放预设输入框辅助提示" },
+    "settings.preview.invalidPreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "非法缩放预设输入校验提示" },
+
+    "settings.layout.groupTitle": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式分组标题" },
+    "settings.layout.sidebarTitle": { "group": "settings", "spec": "SETTINGS-08", "desc": "边栏布局位置标题" },
+    "settings.layout.rowName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：上下" },
+    "settings.layout.rowDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "上下布局说明" },
+    "settings.layout.colName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：左右" },
+    "settings.layout.colDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "左右布局说明" },
+    "settings.layout.autoName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：自动" },
+    "settings.layout.autoDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "自动布局说明" },
+    "settings.layout.phoneName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：手机" },
+    "settings.layout.phoneDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机布局说明" },
+
+    "settings.control.commandsGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏功能分组标题" },
+    "settings.control.appleKeyboardGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "macOS 苹果键盘映射分组标题" },
+    "settings.control.keyboardGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "iOS 键盘映射分组标题" },
+    "settings.control.useAppleKeyboard": { "group": "settings", "spec": "SETTINGS-08", "desc": "使用苹果键盘开关" },
+    "settings.control.mappingNone": { "group": "settings", "spec": "SETTINGS-08", "desc": "修饰键映射：不映射" },
+    "settings.control.checked": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏命令已勾选状态" },
+    "settings.control.checkedHiddenOnPhone": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机形态已勾选但不在控制栏显示状态" },
+    "settings.control.unchecked": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏命令未勾选状态" },
+    "settings.control.enabled": { "group": "settings", "spec": "SETTINGS-08", "desc": "命令已启用读屏状态" },
+    "settings.control.disabled": { "group": "settings", "spec": "SETTINGS-08", "desc": "命令未启用读屏状态" },
+    "settings.control.hiddenOnPhoneSuffix": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机形态未显示状态后缀" },
+
+    "settings.hotkey.unset": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键槽位未设置占位" },
+    "settings.hotkey.recording": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键录制中占位" },
+    "settings.hotkey.recordHint": { "group": "settings", "spec": "SETTINGS-11", "desc": "桌面快捷键录制提示" },
+    "settings.hotkey.recordHintMac": { "group": "settings", "spec": "SETTINGS-11", "desc": "macOS 快捷键录制提示" },
+    "settings.hotkey.recordingAriaSuffix": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键录制中读屏提示后缀" },
+    "settings.hotkey.clear": { "group": "settings", "spec": "SETTINGS-11", "desc": "清空快捷键绑定动作" },
+    "settings.hotkey.clearPrimaryAria": {
+      "group": "settings", "spec": "SETTINGS-11", "desc": "清空主快捷键绑定读屏名",
+      "params": { "name": "string" }
+    },
+    "settings.hotkey.clearSecondaryAria": {
+      "group": "settings", "spec": "SETTINGS-11", "desc": "清空次快捷键绑定读屏名",
+      "params": { "name": "string" }
+    },
+    "settings.hotkey.primaryLabel": {
+      "group": "settings", "spec": "SETTINGS-11", "desc": "主快捷键槽位读屏前缀",
+      "params": { "binding": "string" }
+    },
+    "settings.hotkey.secondaryLabel": {
+      "group": "settings", "spec": "SETTINGS-11", "desc": "次快捷键槽位读屏前缀",
+      "params": { "binding": "string" }
+    },
+    "settings.hotkey.conflictSuffix": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键冲突读屏后缀" },
+    "settings.hotkey.moveUp": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序列表上移操作" },
+    "settings.hotkey.moveDown": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序列表下移操作" },
+    "settings.hotkey.reorderHandleAria": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序把手辅助提示" },
+
+    "settings.exif.groupTitle": { "group": "settings", "spec": "SETTINGS-09", "desc": "EXIF 显示分组标题" },
+    "settings.exif.ratingGroup": { "group": "settings", "spec": "SETTINGS-09", "desc": "星级与写回分组标题" },
+    "settings.exif.showRating": { "group": "settings", "spec": "SETTINGS-09", "desc": "显示星级开关" },
+    "settings.exif.safeRating": { "group": "settings", "spec": "SETTINGS-09", "desc": "安全修改文件星级开关" },
+    "settings.exif.safeRatingSubtitle": { "group": "settings", "spec": "SETTINGS-09", "desc": "安全修改文件星级说明" },
+
+    "settings.ai.similarityGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "AI 页相似聚类分组标题" },
+    "settings.ai.threshold": { "group": "settings", "spec": "SETTINGS-10", "desc": "相似度阈值项" },
+    "settings.ai.maxResults": { "group": "settings", "spec": "SETTINGS-10", "desc": "相似聚类最多数量项" },
+    "settings.ai.diagnosisGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "分析诊断分组标题" },
+    "settings.ai.immediateDino": { "group": "settings", "spec": "SETTINGS-10", "desc": "即时计算 DINO 开关" },
+    "settings.ai.immediateCv": { "group": "settings", "spec": "SETTINGS-10", "desc": "即时计算 CV 开关" },
+    "settings.ai.databaseGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "特征数据库分组标题" },
+    "settings.ai.clearConfirmAgain": { "group": "settings", "spec": "SETTINGS-10", "desc": "二次点击确认清除按钮文案" },
+    "settings.ai.clearing": { "group": "settings", "spec": "SETTINGS-10", "desc": "清除特征数据库中状态" },
+    "settings.ai.cleared": { "group": "settings", "spec": "SETTINGS-10", "desc": "特征数据库已清除状态" },
+    "settings.ai.clearFailed": {
+      "group": "settings", "spec": "SETTINGS-10", "desc": "清除特征数据库失败状态",
+      "params": { "reason": "string" }
+    },
+
+    "tools.title": { "group": "tools", "spec": "TOOLS-01", "desc": "工具窗口与导航标题" },
+    "tools.exif.title": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 详情工具名" },
+    "tools.exif.subtitle": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 详情工具副标题" },
+    "tools.exif.empty": { "group": "tools", "spec": "TOOLS-02", "desc": "当前照片无可用 EXIF 数据" },
+    "tools.exif.copyValue": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝值" },
+    "tools.exif.copyName": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝名称" },
+    "tools.exif.copyLine": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝整行" },
+    "tools.exif.copyHint": { "group": "tools", "spec": "TOOLS-02", "desc": "iOS EXIF 列表长按拷贝提示" },
+    "tools.diag.dinoTitle": { "group": "tools", "spec": "TOOLS-05", "desc": "AI 版 DINO 诊断工具名" },
+    "tools.diag.cvTitle": { "group": "tools", "spec": "TOOLS-06", "desc": "标准版 CV 诊断工具名" },
+    "tools.diag.dinoSubtitle": { "group": "tools", "spec": "TOOLS-05", "desc": "DINO 诊断工具副标题" },
+    "tools.diag.cvSubtitle": { "group": "tools", "spec": "TOOLS-06", "desc": "CV 诊断工具副标题" },
+    "tools.diag.dinoGridHeader": { "group": "tools", "spec": "TOOLS-05", "desc": "DINO 特征网格区标题" },
+    "tools.diag.cvGridHeader": { "group": "tools", "spec": "TOOLS-06", "desc": "CV 网格诊断区标题" },
+    "tools.diag.shakeHeader": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析区标题" },
+    "tools.diag.statusNotLoaded": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断页未加载状态" },
+    "tools.diag.statusComputing": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "诊断页计算中状态",
+      "params": { "name": "string" }
+    },
+    "tools.diag.statusUndecodable": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断页无法解码图片状态" },
+    "tools.diag.statusFailed": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "诊断页分析失败状态",
+      "params": { "reason": "string" }
+    },
+    "tools.diag.tileThumbnail": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：原图缩略图" },
+    "tools.diag.tilePca": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：DINO PCA" },
+    "tools.diag.tileCosine": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：Cosine 相似度说明",
+      "params": { "x": "int", "y": "int" }
+    },
+    "tools.diag.tileSharpness": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：锐度" },
+    "tools.diag.tileShake": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：抖动拖影" },
+    "tools.diag.rigid.samples": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：样本格数",
+      "params": { "count": "int", "percent": "string" }
+    },
+    "tools.diag.rigid.weight": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：权重和",
+      "params": { "value": "string" }
+    },
+    "tools.diag.rigid.translation": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：平移量",
+      "params": { "px": "string", "percent": "string" }
+    },
+    "tools.diag.rigid.rotation": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：旋转量",
+      "params": { "rad": "string" }
+    },
+    "tools.diag.rigid.residual": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：残差",
+      "params": { "px": "string" }
+    },
+    "tools.diag.rigid.consistencyGlobal": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：全局一致性",
+      "params": { "value": "string" }
+    },
+    "tools.diag.rigid.consistencyLocal": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：局部一致性",
+      "params": { "value": "string" }
+    },
+    "tools.diag.rigid.verdict": {
+      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：判定结果",
+      "params": { "label": "string" }
+    },
+    "tools.diag.verdict.insufficient": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：信息不足" },
+    "tools.diag.verdict.stationary": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：静止纹理" },
+    "tools.diag.verdict.strongRotation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：强旋转抖动" },
+    "tools.diag.verdict.rotation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：旋转抖动" },
+    "tools.diag.verdict.translation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：平移抖动" },
+    "tools.diag.verdict.chaotic": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：混乱场景" },
+    "tools.diag.verdict.weak": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：弱信号/难判" },
+    "tools.diag.verdict.unknown": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：未知" }
   }
 }

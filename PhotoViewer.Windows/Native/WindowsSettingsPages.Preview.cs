@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 using Windows.System;
 
@@ -16,8 +17,6 @@ namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsSettingsPages
 {
-    private const string PresetErrorText = "请输入大于 0 且不超过 1600% 的数字";
-
     private StackPanel? _presetHost;
     private InfoBar? _presetError;
     private Button? _presetAddButton;
@@ -50,9 +49,9 @@ internal sealed partial class WindowsSettingsPages
             Severity = InfoBarSeverity.Error,
             IsClosable = false,
             IsOpen = false,
-            Message = PresetErrorText,
+            Message = Strings.Settings.PreviewInvalidPreset,
         };
-        _presetAddButton = NewButton("添加预设", () =>
+        _presetAddButton = NewButton(Strings.Settings.PreviewAddPreset, () =>
         {
             CommitPendingEdits();
             _settings.AddScalePreset();
@@ -77,9 +76,9 @@ internal sealed partial class WindowsSettingsPages
         });
 
         var page = Page(
-            "预览",
-            WindowsSettingsCard.ToggleRow("缩放时显示指示器", null, showZoom),
-            WindowsSettingsCard.SectionHeader("缩放比例预设"),
+            Strings.Settings.CategoryPreview,
+            WindowsSettingsCard.ToggleRow(Strings.Settings.PreviewZoomIndicator, null, showZoom),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.PreviewPresets),
             _presetError,
             WindowsSettingsCard.Card(_presetHost, new Thickness(4)));
         page.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -224,8 +223,8 @@ internal sealed partial class WindowsSettingsPages
             AcceptsReturn = false,
             TextWrapping = TextWrapping.NoWrap,
         };
-        AutomationProperties.SetName(editor, "缩放比例预设");
-        AutomationProperties.SetHelpText(editor, "输入百分比,Enter 或失焦提交");
+        AutomationProperties.SetName(editor, Strings.Settings.PreviewPresetPercentLabel);
+        AutomationProperties.SetHelpText(editor, Strings.Settings.PreviewPresetInputHint);
 
         var percent = new TextBlock
         {
@@ -249,7 +248,8 @@ internal sealed partial class WindowsSettingsPages
         grid.Children.Add(editor);
         Grid.SetColumn(percent, 2);
         grid.Children.Add(percent);
-        var delete = WindowsSettingsCard.IconButton(WindowsIcons.RemoveGlyph, "移除预设", () => _settings.RemoveScalePreset(preset));
+        var delete = WindowsSettingsCard.IconButton(
+            WindowsIcons.RemoveGlyph, Strings.Settings.PreviewRemovePreset, () => _settings.RemoveScalePreset(preset));
         delete.IsEnabled = _settings.CanRemoveScalePreset;
         delete.HorizontalAlignment = HorizontalAlignment.Right;
         delete.VerticalAlignment = VerticalAlignment.Center;

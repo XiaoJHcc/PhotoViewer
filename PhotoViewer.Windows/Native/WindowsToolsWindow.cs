@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Tools;
 using Windows.UI;
 
@@ -21,7 +22,7 @@ internal sealed class WindowsToolsWindow
     /// <summary>左侧分类：标题、图标键与分类页（按导航顺序）。</summary>
     internal static readonly (string Title, string Key, ToolsPage Page)[] NavigationCategories =
     [
-        ("EXIF 详情", "Exif", ToolsPage.Exif),
+        (Strings.Tools.ExifTitle, "Exif", ToolsPage.Exif),
         (WindowsProductInfo.DiagnosticName, WindowsProductInfo.DiagnosticCategoryKey, ToolsPage.Diagnostic),
     ];
 
@@ -60,7 +61,7 @@ internal sealed class WindowsToolsWindow
 
         _window = new Window
         {
-            Title = "工具",
+            Title = Strings.Tools.Title,
             SystemBackdrop = new MicaBackdrop(),
             ExtendsContentIntoTitleBar = true,
         };
@@ -68,7 +69,7 @@ internal sealed class WindowsToolsWindow
 
         _titleBar = new TitleBar
         {
-            Title = "工具",
+            Title = Strings.Tools.Title,
             IsBackButtonVisible = false,
             IsPaneToggleButtonVisible = false,
             IconSource = new FontIconSource

@@ -11,15 +11,18 @@ import SwiftUI
 import AppKit
 
 /// 工具窗口状态（camelCase 与 C# 侧 DTO 对应）。
+/// 标题与工具项名称均由 C# 用共享 `Strings` 填充，Swift 侧不持有业务文案。
 struct SVToolsState: Codable {
     var selected: Int
     var exifEnabled: Bool
-    var diagnosticTitle: String
-    var diagnosticSymbol: String
+    var title: String = ""
+    var exifTitle: String = ""
+    var diagnosticTitle: String = ""
+    var diagnosticSymbol: String = ""
 
     static let empty = SVToolsState(
         selected: 0, exifEnabled: true,
-        diagnosticTitle: "CV 诊断", diagnosticSymbol: "waveform.path.ecg")
+        title: "", exifTitle: "", diagnosticTitle: "", diagnosticSymbol: "waveform.path.ecg")
 }
 
 /// 全局单例宿主：窗口、桥接模型与选择回调。
@@ -36,7 +39,9 @@ enum PVTools {
 final class ToolsBridge: ObservableObject {
     @Published var selected: Int = 0
     @Published var exifEnabled: Bool = true
-    @Published var diagnosticTitle: String = "CV 诊断"
+    @Published var title: String = ""
+    @Published var exifTitle: String = ""
+    @Published var diagnosticTitle: String = ""
     @Published var diagnosticSymbol: String = "waveform.path.ecg"
     let detailView: NSView
 
@@ -51,8 +56,11 @@ final class ToolsBridge: ObservableObject {
             let decoded = try JSONDecoder().decode(SVToolsState.self, from: data)
             selected = decoded.selected
             exifEnabled = decoded.exifEnabled
+            title = decoded.title
+            exifTitle = decoded.exifTitle
             diagnosticTitle = decoded.diagnosticTitle
             diagnosticSymbol = decoded.diagnosticSymbol
+            applyWindowTitle(decoded.title, to: PVTools.window)
         } catch {
             FileHandle.standardError.write(Data("[MacToolsUI] state decode failed: \(error)\n".utf8))
         }
@@ -75,7 +83,7 @@ struct ToolsRootView: View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             List(selection: selection) {
                 Label {
-                    Text("EXIF 详情")
+                    Text(vm.exifTitle)
                 } icon: {
                     CategoryIcon(symbol: "info.circle.fill", color: .orange)
                 }
@@ -93,7 +101,7 @@ struct ToolsRootView: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             ToolsDetailHost(view: vm.detailView)
-                .navigationTitle(vm.selected == 0 ? "EXIF 详情" : vm.diagnosticTitle)
+                .navigationTitle(vm.selected == 0 ? vm.exifTitle : vm.diagnosticTitle)
         }
         .preferredColorScheme(.dark)
     }
@@ -135,14 +143,13 @@ public func pv_tools_create(_ detailView: UnsafeMutableRawPointer?) -> UnsafeMut
             PVTools.bridge = bridge
             let hosting = NSHostingController(rootView: ToolsRootView(vm: bridge))
             let window = makeSidebarWindow(
-                title: "工具",
+                title: "",
                 size: NSSize(width: 880, height: 720),
                 minSize: NSSize(width: 560, height: 420),
                 content: hosting)
             let toolbar = NSToolbar(identifier: "PhotoViewer.Tools")
             toolbar.displayMode = .iconOnly
             window.toolbar = toolbar
-            (window as? SidebarWindow)?.pinnedTitle = "工具"
             PVTools.window = window
         }
         result = PVTools.window.map { Unmanaged.passUnretained($0).toOpaque() }

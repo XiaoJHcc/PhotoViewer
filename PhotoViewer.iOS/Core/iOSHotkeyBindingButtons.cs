@@ -1,4 +1,5 @@
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
 
@@ -112,7 +113,7 @@ internal sealed class iOSHotkeyBindingButtons : UIView
         var gesture = secondary ? _item.SecondaryHotkey : _item.PrimaryHotkey;
         bool conflict = gesture != null && (secondary ? _item.HasSecondaryConflict : _item.HasPrimaryConflict);
         bool recording = _recorder.IsRecordingSlot(_item, secondary);
-        string title = recording ? "按下按键…" : _recorder.Display(gesture);
+        string title = recording ? Strings.Settings.HotkeyRecording : _recorder.Display(gesture);
 
         var configuration = recording
             ? UIButtonConfiguration.TintedButtonConfiguration
@@ -134,7 +135,7 @@ internal sealed class iOSHotkeyBindingButtons : UIView
         // 仅在已有绑定时挂「清空」破坏性菜单；空槽不弹无意义的清空项。
         if (gesture != null)
         {
-            var clear = UIAction.Create("清空", UIImage.GetSystemImage("trash"), null, _ => Clear(secondary));
+            var clear = UIAction.Create(Strings.Settings.HotkeyClear, UIImage.GetSystemImage("trash"), null, _ => Clear(secondary));
             clear.Attributes = UIMenuElementAttributes.Destructive;
             button.Menu = UIMenu.Create([(UIMenuElement)clear]);
         }
@@ -144,6 +145,6 @@ internal sealed class iOSHotkeyBindingButtons : UIView
         }
 
         _tinted[secondary ? 1 : 0] = recording;
-        button.AccessibilityValue = conflict ? title + "，冲突" : title;
+        button.AccessibilityValue = conflict ? title + Strings.Settings.HotkeyConflictSuffix : title;
     }
 }

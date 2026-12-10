@@ -1,6 +1,7 @@
 using Foundation;
 using GameController;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
@@ -234,7 +235,7 @@ internal static class iOSHotkeyFormatter
     /// <param name="gesture">手势；null 显示"未设置"。</param>
     internal static string Format(SettingsViewModel settings, AppGesture? gesture)
     {
-        if (gesture == null) return "未设置";
+        if (gesture == null) return Strings.Settings.HotkeyUnset;
         var flags = gesture.Key?.Modifiers ?? gesture.Mouse!.Modifiers;
         string Modifier(GestureModifiers target)
         {

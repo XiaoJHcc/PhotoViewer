@@ -2,6 +2,7 @@ using CoreAnimation;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using UIKit;
 
@@ -33,10 +34,10 @@ internal sealed class iOSDinoDiagnosticView : UIViewController
     private readonly DocumentView _document;
     private readonly UILabel _status = WrappingLabel(string.Empty, UIFont.PreferredFootnote!, UIColor.SecondaryLabel);
 #if PHOTOVIEWER_DINO
-    private readonly UILabel _patchHeader = WrappingLabel("DINO patch（32×32，点击任意图设定参考点）", UIFont.PreferredSubheadline!, UIColor.SecondaryLabel);
+    private readonly UILabel _patchHeader = WrappingLabel(Strings.Tools.DiagDinoGridHeader, UIFont.PreferredSubheadline!, UIColor.SecondaryLabel);
 #endif
-    private readonly UILabel _cvHeader = WrappingLabel("CV 网格诊断（32×32 中心采样，像素单位）", UIFont.PreferredSubheadline!, UIColor.SecondaryLabel);
-    private readonly UILabel _rigidTitle = WrappingLabel("抖动分析（刚体拟合）", UIFont.PreferredSubheadline!, UIColor.Label);
+    private readonly UILabel _cvHeader = WrappingLabel(Strings.Tools.DiagCvGridHeader, UIFont.PreferredSubheadline!, UIColor.SecondaryLabel);
+    private readonly UILabel _rigidTitle = WrappingLabel(Strings.Tools.DiagShakeHeader, UIFont.PreferredSubheadline!, UIColor.Label);
     private readonly UILabel _rigidMetrics = WrappingLabel("|T| / |ω| / residual", UIFont.PreferredCaption1!, UIColor.SecondaryLabel);
     private readonly UIView _rigidCard = new()
     {

@@ -5,6 +5,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
@@ -15,6 +16,10 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed partial class WindowsSettingsPages
 {
+    private static string ThreadUnit => Strings.Format.UnitThread;
+
+    private static string PhotoUnit => Strings.Format.UnitPhoto;
+
     private readonly SettingsViewModel _settings;
     private readonly WindowsHotkeyRecorder _recorder;
     private readonly Window _window;

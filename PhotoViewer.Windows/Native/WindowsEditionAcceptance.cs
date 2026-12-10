@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
 using SkiaSharp;
 using Windows.Foundation;
@@ -480,7 +481,8 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(present.Length == (WindowsProductInfo.HasDino ? dinoTypes.Length : 0),
             $"发行版与 DINO 类型不一致: edition={WindowsProductInfo.EditionName} present=[{string.Join(",", present)}]");
         RequireSmoke(panel == WindowsProductInfo.HasDino, $"原生相似面板类型与发行版不一致: panel={panel}");
-        RequireSmoke(WindowsProductInfo.DiagnosticName == (WindowsProductInfo.HasDino ? "DINO 诊断" : "CV 诊断"),
+        RequireSmoke(WindowsProductInfo.DiagnosticName
+                == (WindowsProductInfo.HasDino ? Strings.Tools.DiagDinoTitle : Strings.Tools.DiagCvTitle),
             $"诊断页名与发行版不一致: {WindowsProductInfo.DiagnosticName}");
         return $"PASS edition capability: edition={WindowsProductInfo.EditionName} product={WindowsProductInfo.DisplayName}"
             + $" hasDino={WindowsProductInfo.HasDino} diagnostic={WindowsProductInfo.DiagnosticName}"
@@ -604,7 +606,7 @@ internal sealed partial class WindowsMainWindow
         {
             var categories = window.Navigation.MenuItems.OfType<NavigationViewItem>()
                 .Select(item => item.Content?.ToString()).ToArray();
-            RequireSmoke(categories.SequenceEqual(new[] { "EXIF 详情", WindowsProductInfo.DiagnosticName }),
+            RequireSmoke(categories.SequenceEqual(new[] { Strings.Tools.ExifTitle, WindowsProductInfo.DiagnosticName }),
                 $"工具分类不是 EXIF/{WindowsProductInfo.DiagnosticName}: [{string.Join(",", categories)}]");
 
             window.SelectPage(ToolsPage.Diagnostic, openShared: true);
@@ -661,7 +663,7 @@ internal sealed partial class WindowsMainWindow
             page.UpdateLayout();
             var texts = CollectTexts(page).ToList();
             var toggles = CollectOfType<ToggleSwitch>(page).ToList();
-            bool hasCv = texts.Any(text => text == "即时计算 CV");
+            bool hasCv = texts.Any(text => text == Strings.Settings.AiImmediateCv);
             bool hasDino = texts.Any(text => text.Contains("DINO", StringComparison.Ordinal));
             bool hasSimilarity = texts.Any(text => text.Contains("相似", StringComparison.Ordinal));
 #if PHOTOVIEWER_DINO
@@ -728,7 +730,7 @@ internal sealed partial class WindowsMainWindow
             _main.Settings.AnalysisImmediateCompute = false;
             _main.Settings.AnalysisImmediateCvCompute = false;
             AnalysisResultCache.InvalidateAll();
-            await WaitForSmokeAsync(() => _analysis.SharpnessPlaceholder == "未提取", "关闭现算后回到未提取", 90);
+            await WaitForSmokeAsync(() => _analysis.SharpnessPlaceholder == Strings.Analysis.StateNotExtracted, "关闭现算后回到未提取", 90);
             await Task.Delay(250);
             RequireSmoke(_analysis.DiagnosticViewsCleared,
                 $"关闭现算后诊断瓦片仍显示旧内容: {_analysis.DiagnosticViewStaleContent}");

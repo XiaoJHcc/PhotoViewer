@@ -2,6 +2,7 @@ using System.ComponentModel;
 using AppKit;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Tools;
@@ -124,7 +125,9 @@ internal sealed class MacToolsWindow : IDisposable
         if (_pushedSelected == _selected && _pushedExif == exifEnabled) return;
         _pushedSelected = _selected;
         _pushedExif = exifEnabled;
-        MacToolsNative.UpdateState($"{{\"selected\":{_selected},\"exifEnabled\":{(exifEnabled ? "true" : "false")},\"diagnosticTitle\":\"{MacProductInfo.DiagnosticName}\",\"diagnosticSymbol\":\"{MacProductInfo.DiagnosticSymbol}\"}}");
+        MacToolsNative.UpdateState($"{{\"selected\":{_selected},\"exifEnabled\":{(exifEnabled ? "true" : "false")},"
+            + $"\"title\":\"{Strings.Tools.Title}\",\"exifTitle\":\"{Strings.Tools.ExifTitle}\","
+            + $"\"diagnosticTitle\":\"{MacProductInfo.DiagnosticName}\",\"diagnosticSymbol\":\"{MacProductInfo.DiagnosticSymbol}\"}}");
     }
 
     private T AddPage<T>(T page) where T : NSView
@@ -138,7 +141,7 @@ internal sealed class MacToolsWindow : IDisposable
         nint pointer = MacToolsNative.Create(_detail.Handle);
         _window = ObjCRuntime.Runtime.GetNSObject<NSWindow>(pointer)
             ?? throw new InvalidOperationException("工具窗口创建失败");
-        _window.Title = "工具";
+        _window.Title = Strings.Tools.Title;
         _window.ContentMinSize = new CGSize(560, 420);
         _window.SetContentSize(new CGSize(880, 720));
         _windowDelegate = new ToolsWindowDelegate(this);

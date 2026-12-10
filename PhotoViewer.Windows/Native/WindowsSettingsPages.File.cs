@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
@@ -29,17 +30,17 @@ internal sealed partial class WindowsSettingsPages
         OnSetting(nameof(SettingsViewModel.NativePreloadParallelism),
             () => nativeThreads.Value = _settings.NativePreloadParallelism);
 
-        var memoryValue = WindowsSettingsCard.ValueText($"{_settings.BitmapCacheMaxMemory} MB");
+        var memoryValue = WindowsSettingsCard.ValueText(Strings.Format.Megabytes(_settings.BitmapCacheMaxMemory));
         var memorySlider = NewSlider(0, 1, 0.01, _settings.BitmapCacheMaxMemoryExp,
             value => _settings.BitmapCacheMaxMemoryExp = value);
         OnSetting(nameof(SettingsViewModel.BitmapCacheMaxMemory),
-            () => memoryValue.Text = $"{_settings.BitmapCacheMaxMemory} MB");
+            () => memoryValue.Text = Strings.Format.Megabytes(_settings.BitmapCacheMaxMemory));
 
-        var countValue = WindowsSettingsCard.ValueText($"{_settings.BitmapCacheMaxCount} 张");
+        var countValue = WindowsSettingsCard.ValueText(Strings.Format.PhotoCount(_settings.BitmapCacheMaxCount));
         var countSlider = NewSlider(0, 1, 0.01, _settings.BitmapCacheMaxCountExp,
             value => _settings.BitmapCacheMaxCountExp = value);
         OnSetting(nameof(SettingsViewModel.BitmapCacheMaxCount),
-            () => countValue.Text = $"{_settings.BitmapCacheMaxCount} 张");
+            () => countValue.Text = Strings.Format.PhotoCount(_settings.BitmapCacheMaxCount));
 
         var forward = NewNumberBox(_settings.PreloadForwardCount, 0, _settings.PreloadMaximum, 1,
             value => _settings.PreloadForwardCount = (int)Math.Round(value));
@@ -60,7 +61,7 @@ internal sealed partial class WindowsSettingsPages
             center.Maximum = _settings.PreloadMaximum;
         });
 
-        var delayValue = WindowsSettingsCard.ValueText($"{_settings.VisibleCenterDelayMs} ms");
+        var delayValue = WindowsSettingsCard.ValueText(Strings.Format.Milliseconds(_settings.VisibleCenterDelayMs));
         var delaySlider = NewSlider(
             PhotoViewer.Core.Settings.SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
             PhotoViewer.Core.Settings.SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
@@ -73,7 +74,7 @@ internal sealed partial class WindowsSettingsPages
         OnSetting(nameof(SettingsViewModel.VisibleCenterDelayMs), () =>
         {
             delaySlider.Value = _settings.VisibleCenterDelayMs;
-            delayValue.Text = $"{_settings.VisibleCenterDelayMs} ms";
+            delayValue.Text = Strings.Format.Milliseconds(_settings.VisibleCenterDelayMs);
         });
 
         var budgetHint = WindowsSettingsCard.Hint(
@@ -100,31 +101,31 @@ internal sealed partial class WindowsSettingsPages
 
         var cacheCards = CardGroup();
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "后台解码线程", null, NumberBoxWithUnit(nativeThreads, "线程")));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow("缓存内存上限", memorySlider, memoryValue));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow("缓存数量上限", countSlider, countValue));
+            Strings.Settings.FileDecodeThreads, null, NumberBoxWithUnit(nativeThreads, ThreadUnit)));
+        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FileCacheMemory, memorySlider, memoryValue));
+        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FileCacheCount, countSlider, countValue));
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "下一张预载数量", null, NumberBoxWithUnit(forward, "张")));
+            Strings.Settings.FilePreloadForward, null, NumberBoxWithUnit(forward, PhotoUnit)));
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "上一张预载数量", null, NumberBoxWithUnit(backward, "张")));
+            Strings.Settings.FilePreloadBackward, null, NumberBoxWithUnit(backward, PhotoUnit)));
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            "列表滚动预载数量", null, NumberBoxWithUnit(center, "张")));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow("滚动预载延时", delaySlider, delayValue));
+            Strings.Settings.FilePreloadCenter, null, NumberBoxWithUnit(center, PhotoUnit)));
+        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FilePreloadDelay, delaySlider, delayValue));
 
         var formatGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
         formatGroup.Children.Add(WindowsSettingsCard.Card(formats, new Thickness(4)));
 
         var sameNameCard = WindowsSettingsCard.ToggleRow(
-            "同名文件视为同一张图片",
-            "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
+            Strings.Settings.FileSameNameTitle,
+            Strings.Settings.FileSameNameSubtitle,
             sameName);
 
         return Page(
-            "文件",
+            Strings.Settings.CategoryFile,
             sameNameCard,
-            WindowsSettingsCard.SectionHeader("支持的文件格式"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.FileFormatsHeader),
             formatGroup,
-            WindowsSettingsCard.SectionHeader("缓存与预加载"),
+            WindowsSettingsCard.SectionHeader(Strings.Settings.FileCacheGroup),
             cacheCards,
             budgetHint,
             countHint);

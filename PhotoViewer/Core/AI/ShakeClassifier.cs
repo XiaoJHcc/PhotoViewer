@@ -1,4 +1,5 @@
 using System;
+using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Core.AI;
 
@@ -82,16 +83,16 @@ public static class ShakeClassifier
         || verdict == ShakeVerdict.Rotation
         || verdict == ShakeVerdict.StrongRotation;
 
-    /// <summary>把判定结果格式化为中文标签,DinoDebugViewModel 文本面板与潜在 ToolTip 共用。</summary>
+    /// <summary>把判定结果格式化为共享文案标签，诊断页文本面板与潜在 ToolTip 共用。</summary>
     public static string FormatLabel(ShakeVerdict verdict) => verdict switch
     {
-        ShakeVerdict.Insufficient => "信息不足",
-        ShakeVerdict.Stationary => "静止纹理",
-        ShakeVerdict.StrongRotation => "强旋转抖动",
-        ShakeVerdict.Rotation => "旋转抖动",
-        ShakeVerdict.Translation => "平移抖动",
-        ShakeVerdict.Chaotic => "混乱场景（车流 / 树叶 / 各向异性纹理）",
-        ShakeVerdict.Weak => "弱信号 / 难判",
-        _ => "未知",
+        ShakeVerdict.Insufficient => Strings.Tools.DiagVerdictInsufficient,
+        ShakeVerdict.Stationary => Strings.Tools.DiagVerdictStationary,
+        ShakeVerdict.StrongRotation => Strings.Tools.DiagVerdictStrongRotation,
+        ShakeVerdict.Rotation => Strings.Tools.DiagVerdictRotation,
+        ShakeVerdict.Translation => Strings.Tools.DiagVerdictTranslation,
+        ShakeVerdict.Chaotic => Strings.Tools.DiagVerdictChaotic,
+        ShakeVerdict.Weak => Strings.Tools.DiagVerdictWeak,
+        _ => Strings.Tools.DiagVerdictUnknown,
     };
 }

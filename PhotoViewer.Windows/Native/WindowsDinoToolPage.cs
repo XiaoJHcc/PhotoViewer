@@ -4,13 +4,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 工具窗口的诊断页。AI 版是原图缩略图 / PCA-RGB / Cosine 三张 DINO patch 瓦片加锐度 / 抖动拖影矢量两张 CV 瓦片,
-/// 标准版是原图缩略图 / 锐度 / 抖动拖影三张 CV 瓦片(同排三列),两版都带刚体拟合整宽文本(EDITION-04)。
+/// 标准版是原图缩略图 / 锐度 / 抖动拖影三张 CV 瓦片(同排三列),两版都带抖动分析整宽文本(EDITION-04)。
 /// 数据全部来自共享 presenter(AI 版 <see cref="DinoDiagnosticPresenter"/>,标准版 <see cref="CvDiagnosticPresenter"/>;
 /// 读库与现算都在那里完成),本页只做位图适配、瓦片布局与点击回传,绝不自行驱动推理。
 /// </summary>
@@ -67,9 +68,9 @@ internal sealed class WindowsDinoToolPage : Grid
             Margin = new Thickness(0, 0, 0, 4),
         };
 
-        _thumbnailTile = CreateTile("原图缩略图");
-        _sharpnessTile = CreateTile("锐度");
-        _shakeTile = CreateTile("抖动拖影");
+        _thumbnailTile = CreateTile(Strings.Tools.DiagTileThumbnail);
+        _sharpnessTile = CreateTile(Strings.Tools.DiagTileSharpness);
+        _shakeTile = CreateTile(Strings.Tools.DiagTileShake);
         _shakeTile.SetOverlay(_shakeOverlay);
 
         _rigidText = new TextBlock
@@ -83,8 +84,7 @@ internal sealed class WindowsDinoToolPage : Grid
         };
         var rigidCard = new SettingsCard
         {
-            Header = "抖动分析（刚体拟合）",
-            Description = "|T| / |ω| / residual",
+            Header = Strings.Tools.DiagShakeHeader,
             ContentAlignment = ContentAlignment.Vertical,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
@@ -95,8 +95,8 @@ internal sealed class WindowsDinoToolPage : Grid
         var body = new StackPanel();
         body.Children.Add(_status);
 #if PHOTOVIEWER_DINO
-        _pcaTile = CreateTile("DINO PCA");
-        _cosineTile = CreateTile("Cosine 16,16");
+        _pcaTile = CreateTile(Strings.Tools.DiagTilePca);
+        _cosineTile = CreateTile(Strings.Tools.DiagTileCosine(16, 16));
 
         var patchRow = new Grid
         {
@@ -118,9 +118,9 @@ internal sealed class WindowsDinoToolPage : Grid
         AddTile(cvRow, _sharpnessTile, 0, 0);
         AddTile(cvRow, _shakeTile, 1, 0);
 
-        body.Children.Add(WindowsSettingsCard.SectionHeader("DINO patch (32×32，点击任意图设定参考点)"));
+        body.Children.Add(WindowsSettingsCard.SectionHeader(Strings.Tools.DiagDinoGridHeader));
         body.Children.Add(patchRow);
-        body.Children.Add(WindowsSettingsCard.SectionHeader("CV 网格诊断（32×32 中心采样，像素单位）"));
+        body.Children.Add(WindowsSettingsCard.SectionHeader(Strings.Tools.DiagCvGridHeader));
         body.Children.Add(cvRow);
 #else
         var cvRow = new Grid
@@ -133,7 +133,7 @@ internal sealed class WindowsDinoToolPage : Grid
         AddTile(cvRow, _sharpnessTile, 1, 0);
         AddTile(cvRow, _shakeTile, 2, 0);
 
-        body.Children.Add(WindowsSettingsCard.SectionHeader("CV 网格诊断（32×32 中心采样，像素单位）"));
+        body.Children.Add(WindowsSettingsCard.SectionHeader(Strings.Tools.DiagCvGridHeader));
         body.Children.Add(cvRow);
 #endif
         body.Children.Add(rigidCard);

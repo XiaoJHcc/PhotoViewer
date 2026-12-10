@@ -1,4 +1,5 @@
 using System.Globalization;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Core.Image;
@@ -40,10 +41,10 @@ public static class DeviceCacheCapability
 
     public const int SafetyMarginPercent = 5;
 
-    private const string TotalMemoryWarning = "（当前设置超过系统总内存上限）";
-    private const string BudgetWarning = "（当前设置超过应用内存上限）";
-    private const string AvailableWarning = "（当前设置超过系统可用内存上限）";
-    private const string DeviceCapacityWarning = "（当前设置超过设备缓存上限）";
+    private static string TotalMemoryWarning => Strings.Settings.FileCacheOverTotal;
+    private static string BudgetWarning => Strings.Settings.FileCacheOverBudget;
+    private static string AvailableWarning => Strings.Settings.FileCacheOverAvailable;
+    private static string DeviceCapacityWarning => Strings.Settings.FileCacheOverDevice;
 
     // 33MP 按 3:2 折算所需长边（≈7036）：达到它直接取封顶值，也避免 int 长边平方后溢出
     private static readonly int CapLongEdge = (int)Math.Ceiling(Math.Sqrt(FullPhotoPixels * 3.0 / 2));
@@ -135,21 +136,30 @@ public static class DeviceCacheCapability
     }
 
     public static string DescribeSystemMemory(DeviceCacheEstimate estimate)
-        => $"系统内存: 总 {DescribeTotalBytes(estimate.TotalBytes)} / 当前可用 {DescribeAvailableBytes(estimate.AvailableBytes)}";
+        => Strings.Settings.FileCacheSystemMemory(
+            DescribeTotalBytes(estimate.TotalBytes),
+            DescribeAvailableBytes(estimate.AvailableBytes));
 
     public static string DescribeCapacity(DeviceCacheEstimate estimate)
     {
-        if (estimate is { ScreenPhotoCount: { } screen, FullPhotoCount: { } full })
-            return $"可缓存 {screen} 张适屏照片 / {full} 张 3300 万像素照片";
-
-        var screenText = estimate.ScreenPhotoCount is { } s ? $"{s} 张适屏照片" : "适屏照片：未知";
-        var fullText = estimate.FullPhotoCount is { } f ? $"{f} 张 3300 万像素照片" : "3300 万像素照片：未知";
-        return $"{screenText} / {fullText}";
+        return (estimate.ScreenPhotoCount, estimate.FullPhotoCount) switch
+        {
+            ({ } screen, { } full) => Strings.Settings.FileCacheCapacityBoth(
+                screen.ToString(CultureInfo.InvariantCulture),
+                full.ToString(CultureInfo.InvariantCulture)),
+            ({ } screen, null) => Strings.Settings.FileCacheCapacityScreenOnly(
+                screen.ToString(CultureInfo.InvariantCulture)),
+            (null, { } full) => Strings.Settings.FileCacheCapacityFullOnly(
+                full.ToString(CultureInfo.InvariantCulture)),
+            _ => Strings.Settings.FileCacheCapacityUnknown,
+        };
     }
 
-    public static string DescribeTotalBytes(long totalBytes) => totalBytes > 0 ? FormatBytes(totalBytes) : "未知";
+    public static string DescribeTotalBytes(long totalBytes)
+        => totalBytes > 0 ? FormatBytes(totalBytes) : Strings.Settings.FileCacheUnknown;
 
-    public static string DescribeAvailableBytes(long availableBytes) => availableBytes >= 0 ? FormatBytes(availableBytes) : "未知";
+    public static string DescribeAvailableBytes(long availableBytes)
+        => availableBytes >= 0 ? FormatBytes(availableBytes) : Strings.Settings.FileCacheUnknown;
 
     public static string FormatBytes(long bytes)
     {

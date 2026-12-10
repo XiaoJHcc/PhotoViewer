@@ -1,6 +1,7 @@
 using System.Globalization;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
 
@@ -9,13 +10,13 @@ namespace PhotoViewer.iOS.Core;
 /// <summary>
 /// 缩放比例预设的原生 <see cref="UITableViewStyle.InsetGrouped"/> 分组（SETTINGS-07）：
 /// 每条预设为独立原生单元格（无边框数值输入 + % + 行尾删除按钮 + 原生左滑删除），
-/// 末行为系统样式「添加缩放预设」操作行，校验错误显示在系统分组脚注中。
+/// 末行为系统样式「添加预设」操作行，校验错误显示在系统分组脚注中。
 /// 提交排序通过 <see cref="UITableView.MoveRow"/> 移动现有单元格，不销毁输入框、不抢焦点、不重弹键盘。
 /// </summary>
 internal sealed class iOSScalePresetSection : iOSNativeSettingsFormViewController.SettingsSection
 {
     private const string AddCellReuseId = "ScalePresetAddRow";
-    private const string ValidationMessage = "请输入大于 0 且不超过 1600% 的数字";
+    private static string ValidationMessage => Strings.Settings.PreviewInvalidPreset;
 
     private readonly SettingsViewModel _settings;
     private readonly iOSNativeSettingsFormViewController _host;
@@ -268,7 +269,7 @@ internal sealed class iOSScalePresetSection : iOSNativeSettingsFormViewControlle
         var cell = tableView.DequeueReusableCell(AddCellReuseId)
             ?? new UITableViewCell(UITableViewCellStyle.Default, AddCellReuseId);
         var config = UIListContentConfiguration.CellConfiguration;
-        config.Text = "添加缩放预设";
+        config.Text = Strings.Settings.PreviewAddPreset;
         config.TextProperties.Color = UIColor.SystemBlue;
         config.Image = UIImage.GetSystemImage("plus.circle.fill")
             ?.ApplyConfiguration((UIImageSymbolConfiguration)UIImageSymbolConfiguration.Create(20)

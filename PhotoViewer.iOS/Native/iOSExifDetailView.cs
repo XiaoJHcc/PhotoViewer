@@ -2,6 +2,7 @@ using System.ComponentModel;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Tools;
@@ -52,7 +53,7 @@ internal sealed class iOSExifDetailView : UITableViewController
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "EXIF 详情";
+        Title = Strings.Tools.ExifTitle;
         if (_onClose != null)
         {
             NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Close, (_, _) => _onClose());
@@ -146,11 +147,11 @@ internal sealed class iOSExifDetailView : UITableViewController
 
     internal static UIMenu BuildCopyMenu(MetadataTag tag)
     {
-        var copyValue = UIAction.Create("拷贝值", UIImage.GetSystemImage("doc.on.doc"), null, _ =>
+        var copyValue = UIAction.Create(Strings.Tools.ExifCopyValue, UIImage.GetSystemImage("doc.on.doc"), null, _ =>
             UIPasteboard.General.String = tag.Value);
-        var copyName = UIAction.Create("拷贝名称", UIImage.GetSystemImage("tag"), null, _ =>
+        var copyName = UIAction.Create(Strings.Tools.ExifCopyName, UIImage.GetSystemImage("tag"), null, _ =>
             UIPasteboard.General.String = tag.Name);
-        var copyLine = UIAction.Create("拷贝整行", UIImage.GetSystemImage("list.bullet.rectangle"), null, _ =>
+        var copyLine = UIAction.Create(Strings.Tools.ExifCopyLine, UIImage.GetSystemImage("list.bullet.rectangle"), null, _ =>
         {
             string label = string.IsNullOrWhiteSpace(tag.ChineseName)
                 ? $"{tag.TagIdHex} {tag.Name}"
@@ -338,7 +339,7 @@ internal sealed class iOSExifDetailView : UITableViewController
             _valueLabel.Text = tag.Value;
             AccessibilityLabel = hasChinese ? $"{tag.ChineseName}，{tag.Name}" : tag.Name;
             AccessibilityValue = tag.Value;
-            AccessibilityHint = "长按可拷贝标签值或名称";
+            AccessibilityHint = Strings.Tools.ExifCopyHint;
         }
     }
 
@@ -400,7 +401,7 @@ internal sealed class iOSExifDetailView : UITableViewController
             };
             var loadingLabel = new UILabel
             {
-                Text = "加载中…",
+                Text = Strings.Hint.Loading,
                 Font = UIFont.PreferredFootnote!,
                 AdjustsFontForContentSizeCategory = true,
                 TextColor = UIColor.SecondaryLabel,

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
@@ -186,10 +187,10 @@ internal static class iOSNativeEditionCheck
     private static void VerifyEditionIdentity(List<string> lines)
     {
 #if PHOTOVIEWER_DINO
-        if (!iOSAppCapabilities.HasDino || iOSAppCapabilities.DiagnosticName != "DINO 诊断")
+        if (!iOSAppCapabilities.HasDino || iOSAppCapabilities.DiagnosticName != Strings.Tools.DiagDinoTitle)
             throw new InvalidOperationException("AI 版能力常量与 PHOTOVIEWER_DINO 不一致");
 #else
-        if (iOSAppCapabilities.HasDino || iOSAppCapabilities.DiagnosticName != "CV 诊断")
+        if (iOSAppCapabilities.HasDino || iOSAppCapabilities.DiagnosticName != Strings.Tools.DiagCvTitle)
             throw new InvalidOperationException("标准版能力常量与编译条件不一致");
 #endif
         lines.Add($"PASS 发行版：{iOSAppCapabilities.EditionName}，诊断页 = {iOSAppCapabilities.DiagnosticName}");
@@ -291,7 +292,7 @@ internal static class iOSNativeEditionCheck
     private static async Task VerifyDinoEntriesAsync(iOSNativeRootViewController root, MainViewModel main, List<string> lines)
     {
         var entries = iOSNativeToolsListViewController.Titles;
-        if (!entries.Contains("DINO 诊断", StringComparer.Ordinal))
+        if (!entries.Contains(Strings.Tools.DiagDinoTitle, StringComparer.Ordinal))
             throw new InvalidOperationException($"AI 版工具列表缺少 DINO 诊断：{string.Join(" | ", entries)}");
         if (main.FileVM.SimilarityPanel == null || root.SimilarityPane == null)
             throw new InvalidOperationException("AI 版缺少相似聚类面板实例");
@@ -412,14 +413,14 @@ internal static class iOSNativeEditionCheck
         if (main.FileVM.FilterBar.IsSimilarityPanelOpen)
             throw new InvalidOperationException("标准版读取到相似面板展开态并生效");
         var entries = iOSNativeToolsListViewController.Titles;
-        if (!entries.Contains("CV 诊断", StringComparer.Ordinal) || entries.Contains("DINO 诊断", StringComparer.Ordinal))
+        if (!entries.Contains(Strings.Tools.DiagCvTitle, StringComparer.Ordinal) || entries.Contains(Strings.Tools.DiagDinoTitle, StringComparer.Ordinal))
             throw new InvalidOperationException($"标准版工具列表入口不符：{string.Join(" | ", entries)}");
         await UiDispatcher.InvokeAsync(() => main.IsAnalysisViewVisible = true);
         await WaitAsync(() => root.AnalysisPane.Presenter.Tiles.Count(tile => tile.Kind == AnalysisTileKind.Diagnostic) == 2,
             "标准版分析栏只有锐度/抖动两张诊断瓦片");
         if (root.AnalysisPane.Presenter.Tiles.Any(tile => tile.ShortLabel is "DINO PCA" or "Cosine 16,16"))
             throw new InvalidOperationException("标准版分析栏出现 DINO 瓦片");
-        lines.Add("PASS 标准入口：无相似面板/toggle、无 DINO 瓦片；工具列表 = EXIF 详情 / CV 诊断");
+        lines.Add($"PASS 标准入口：无相似面板/toggle、无 DINO 瓦片；工具列表 = {Strings.Tools.ExifTitle} / {Strings.Tools.DiagCvTitle}");
     }
 #endif
 

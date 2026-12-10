@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Tools;
@@ -253,7 +254,7 @@ internal sealed class iOSNativeToolsListViewController : UITableViewController
     private readonly ToolsViewModel _tools;
     private readonly iOSNativeToolsPresenter _owner;
 
-    internal static IReadOnlyList<string> Titles => ["EXIF 详情", iOSAppCapabilities.DiagnosticName];
+    internal static IReadOnlyList<string> Titles => [Strings.Tools.ExifTitle, iOSAppCapabilities.DiagnosticName];
     internal IReadOnlyList<string> Entries => Titles;
 
     internal iOSNativeToolsListViewController(ToolsViewModel tools, iOSNativeToolsPresenter owner)
@@ -266,7 +267,7 @@ internal sealed class iOSNativeToolsListViewController : UITableViewController
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "工具";
+        Title = Strings.Tools.Title;
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Close, (_, _) => _owner.Dismiss());
         TableView.BackgroundColor = UIColor.SystemGroupedBackground;
         TableView.CellLayoutMarginsFollowReadableWidth = false;
@@ -296,8 +297,8 @@ internal sealed class iOSNativeToolsListViewController : UITableViewController
         config.Text = Entries[(int)indexPath.Row];
         config.TextProperties.Color = enabled ? UIColor.Label : UIColor.TertiaryLabel;
         config.SecondaryText = isExif
-            ? (enabled ? "完整元数据与伴侣格式" : "当前照片无可用 EXIF")
-            : (iOSAppCapabilities.HasDino ? "DINO patch 与 CV 网格诊断" : "锐度与抖动网格诊断");
+            ? (enabled ? Strings.Tools.ExifSubtitle : Strings.Tools.ExifEmpty)
+            : iOSAppCapabilities.DiagnosticSubtitle;
         config.SecondaryTextProperties.Color = enabled ? UIColor.SecondaryLabel : UIColor.TertiaryLabel;
         config.Image = UIImage.GetSystemImage(isExif ? "info.circle" : "square.grid.3x3");
         config.ImageProperties.TintColor = enabled ? UIColor.SystemBlue : UIColor.TertiaryLabel;

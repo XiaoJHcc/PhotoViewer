@@ -551,11 +551,11 @@ internal static class NativeInputAcceptance
         string[] expectedDisplaySymbols = [AppleSymbolNames.Menu.Filmstrip, AppleSymbolNames.Menu.Analysis, AppleSymbolNames.Menu.Control, AppleSymbolNames.Menu.Enhance];
         if (!displayItems.Select(item => item.Image?.AccessibilityDescription).SequenceEqual(expectedDisplaySymbols))
             throw new InvalidOperationException("系统显示菜单图标不符");
-        string[] expectedMenus = [MacProductInfo.DisplayName, "文件", "显示", "工具", "操作"];
+        string[] expectedMenus = [MacProductInfo.DisplayName, Strings.Menu.MacFile, Strings.Menu.MacView, Strings.Menu.MacTools, Strings.Menu.MacActions];
         if (!mainMenu.Items.Select(item => item.Submenu?.Title).SequenceEqual(expectedMenus))
             throw new InvalidOperationException("系统菜单栏缺少工具/操作菜单或顺序错误");
-        var tools = mainMenu.Items.Select(item => item.Submenu).Single(submenu => submenu?.Title == "工具")!;
-        string[] expectedTools = ["EXIF详情…", $"{MacProductInfo.DiagnosticName}…"];
+        var tools = mainMenu.Items.Select(item => item.Submenu).Single(submenu => submenu?.Title == Strings.Menu.MacTools)!;
+        string[] expectedTools = [$"{Strings.Tools.ExifTitle}…", $"{MacProductInfo.DiagnosticName}…"];
         if (!tools.Items.Select(item => item.Title).SequenceEqual(expectedTools)) throw new InvalidOperationException("系统工具菜单结构不符");
         if (tools.Items[0].Enabled || !tools.Items[1].Enabled) throw new InvalidOperationException("空照片时工具菜单可用性错误");
         var actions = mainMenu.Items.Select(item => item.Submenu).Single(submenu => submenu?.Title == "操作")!;

@@ -232,11 +232,11 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
         _settings = session.WorkingSettings;
         _items =
         [
-            ("文件", "同名合并、文件格式与缓存预加载", () => new iOSNativeFileSettingsViewController(_settings)),
-            ("预览", "缩放指示器与缩放比例预设", () => new iOSNativePreviewSettingsViewController(_settings)),
-            ("控制", "布局、控制栏显示、快捷键与键盘映射", () => new iOSNativeControlSettingsViewController(_settings)),
-            ("EXIF", "EXIF 显示项与评分写回策略", () => new iOSNativeExifSettingsViewController(_settings)),
-            ("AI", null, () => new iOSNativeAiSettingsViewController(_settings)),
+            (Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, () => new iOSNativeFileSettingsViewController(_settings)),
+            (Strings.Settings.CategoryPreview, Strings.Settings.CategoryPreviewSubtitle, () => new iOSNativePreviewSettingsViewController(_settings)),
+            (Strings.Settings.CategoryControl, Strings.Settings.CategoryControlSubtitle, () => new iOSNativeControlSettingsViewController(_settings)),
+            (Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, () => new iOSNativeExifSettingsViewController(_settings)),
+            (Strings.Settings.CategoryAi, null, () => new iOSNativeAiSettingsViewController(_settings)),
         ];
     }
 
@@ -267,7 +267,7 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
-        Title = "设置";
+        Title = Strings.Settings.Title;
         NavigationItem.RightBarButtonItem = new UIBarButtonItem(UIBarButtonSystemItem.Close, (_, _) =>
         {
             _ = CloseAsync();
@@ -1000,7 +1000,7 @@ internal abstract class iOSNativeSettingsFormViewController : UITableViewControl
             var actions = new List<UIAccessibilityCustomAction>(2);
             if (row > 0)
             {
-                actions.Add(new UIAccessibilityCustomAction("上移", (UIAccessibilityCustomActionHandler)(_ =>
+                actions.Add(new UIAccessibilityCustomAction(Strings.Settings.HotkeyMoveUp, (UIAccessibilityCustomActionHandler)(_ =>
                 {
                     PerformMove(tableView, sectionIndex, row, row - 1);
                     return true;
@@ -1008,7 +1008,7 @@ internal abstract class iOSNativeSettingsFormViewController : UITableViewControl
             }
             if (row + 1 < count)
             {
-                actions.Add(new UIAccessibilityCustomAction("下移", (UIAccessibilityCustomActionHandler)(_ =>
+                actions.Add(new UIAccessibilityCustomAction(Strings.Settings.HotkeyMoveDown, (UIAccessibilityCustomActionHandler)(_ =>
                 {
                     PerformMove(tableView, sectionIndex, row, row + 1);
                     return true;
@@ -1082,7 +1082,7 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
 
     protected override void BuildSections(List<SettingsSection> sections)
     {
-        Title = "文件";
+        Title = Strings.Settings.CategoryFile;
 
         var performanceInfo = CreateInfoLabel();
         var cacheInfo = CreateInfoLabel();
@@ -1094,13 +1094,13 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
             null,
             null,
             CreateSwitchRow(
-                "同名文件视为同一张图片",
-                "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
+                Strings.Settings.FileSameNameTitle,
+                Strings.Settings.FileSameNameSubtitle,
                 () => Settings.SameNameAsOnePhoto,
                 value => Settings.SameNameAsOnePhoto = value)));
 
         _fileFormatSection = new CheckableListSection<SettingsViewModel.FileFormatItem>(
-            headerTitle: "支持的文件格式",
+            headerTitle: Strings.Settings.FileFormatsHeader,
             itemsProvider: () => Settings.FileFormats,
             titleSelector: item => item.DisplayName,
             subtitleSelector: item => item.ExtensionsText,
@@ -1116,73 +1116,73 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
         var cacheRows = new List<UITableViewCell>
         {
             CreateStepperRow(
-                "后台解码线程",
+                Strings.Settings.FileDecodeThreads,
                 null,
                 () => Settings.NativePreloadParallelism,
                 value => Settings.NativePreloadParallelism = value,
                 () => 1,
                 () => Settings.NativePreloadParallelismMaximum,
-                valueFormatter: value => $"{value} 线程"),
+                valueFormatter: Strings.Format.ThreadCount),
         };
         if (Settings.ShowsCacheLimits)
         {
             cacheRows.Add(CreateSliderRow(
-                "缓存内存上限",
+                Strings.Settings.FileCacheMemory,
                 null,
                 () => Settings.BitmapCacheMaxMemory,
                 value => Settings.BitmapCacheMaxMemory = value,
                 512,
                 32768,
-                valueFormatter: value => $"{value} MB",
+                valueFormatter: Strings.Format.Megabytes,
                 onValueChanged: RefreshInfoLabels,
                 onEditingCompleted: RebuildContent));
             cacheRows.Add(CreateSliderRow(
-                "缓存数量上限",
+                Strings.Settings.FileCacheCount,
                 null,
                 () => Settings.BitmapCacheMaxCount,
                 value => Settings.BitmapCacheMaxCount = value,
                 1,
                 400,
-                valueFormatter: value => $"{value} 张",
+                valueFormatter: Strings.Format.PhotoCount,
                 onValueChanged: RefreshInfoLabels,
                 onEditingCompleted: RebuildContent));
         }
         cacheRows.Add(CreateStepperRow(
-            "下一张预载数量",
+            Strings.Settings.FilePreloadForward,
             null,
             () => Settings.PreloadForwardCount,
             value => Settings.PreloadForwardCount = value,
             () => 0,
             () => Settings.PreloadMaximum,
-            valueFormatter: value => $"{value} 张"));
+            valueFormatter: Strings.Format.PhotoCount));
         cacheRows.Add(CreateStepperRow(
-            "上一张预载数量",
+            Strings.Settings.FilePreloadBackward,
             null,
             () => Settings.PreloadBackwardCount,
             value => Settings.PreloadBackwardCount = value,
             () => 0,
             () => Settings.PreloadMaximum,
-            valueFormatter: value => $"{value} 张"));
+            valueFormatter: Strings.Format.PhotoCount));
         cacheRows.Add(CreateStepperRow(
-            "列表滚动预载数量",
+            Strings.Settings.FilePreloadCenter,
             null,
             () => Settings.VisibleCenterPreloadCount,
             value => Settings.VisibleCenterPreloadCount = value,
             () => 0,
             () => Settings.PreloadMaximum,
-            valueFormatter: value => $"{value} 张"));
+            valueFormatter: Strings.Format.PhotoCount));
         cacheRows.Add(CreateSliderRow(
-            "滚动预载延时",
+            Strings.Settings.FilePreloadDelay,
             null,
             () => Settings.VisibleCenterDelayMs,
             value => Settings.VisibleCenterDelayMs = value,
             SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
             SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
             SettingsDocumentCodec.VisibleCenterDelayStepMs,
-            valueFormatter: value => $"{value} ms"));
+            valueFormatter: Strings.Format.Milliseconds));
 
         var footer = CreateCacheFooterView(performanceInfo, cacheInfo);
-        sections.Add(CreateSection("缓存与预加载", footer, cacheRows.ToArray()));
+        sections.Add(CreateSection(Strings.Settings.FileCacheGroup, footer, cacheRows.ToArray()));
         RefreshInfoLabels();
     }
 
@@ -1318,18 +1318,18 @@ internal sealed class iOSNativePreviewSettingsViewController : iOSNativeSettings
 
     protected override void BuildSections(List<SettingsSection> sections)
     {
-        Title = "预览";
+        Title = Strings.Settings.CategoryPreview;
 
         sections.Add(CreateSection(
             null,
             null,
             CreateSwitchRow(
-                "缩放时显示指示器",
+                Strings.Settings.PreviewZoomIndicator,
                 null,
                 () => Settings.ShowZoomIndicator,
                 value => Settings.ShowZoomIndicator = value)));
 
-        _presetSection = new iOSScalePresetSection("缩放比例预设", Settings, this);
+        _presetSection = new iOSScalePresetSection(Strings.Settings.PreviewPresets, Settings, this);
         sections.Add(_presetSection);
     }
 }
@@ -1351,10 +1351,10 @@ internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFor
 
     protected override void BuildSections(List<SettingsSection> sections)
     {
-        Title = "EXIF";
+        Title = Strings.Settings.CategoryExif;
 
         _exifDisplaySection = new CheckableListSection<SettingsViewModel.ExifDisplayItem>(
-            headerTitle: "EXIF 显示/收纳",
+            headerTitle: Strings.Settings.ExifGroupTitle,
             itemsProvider: () => Settings.ExifDisplayItems,
             titleSelector: item => item.DisplayName,
             subtitleSelector: _ => null,
@@ -1367,16 +1367,16 @@ internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFor
         sections.Add(_exifDisplaySection);
 
         sections.Add(CreateSection(
-            "评分与写回",
+            Strings.Settings.ExifRatingGroup,
             null,
             CreateSwitchRow(
-                "显示星级评分",
+                Strings.Settings.ExifShowRating,
                 null,
                 () => Settings.ShowRating,
                 value => Settings.ShowRating = value),
             CreateSwitchRow(
-                "安全修改文件星级",
-                "检验文件字节变化再写回，降低损坏原文件概率",
+                Strings.Settings.ExifSafeRating,
+                Strings.Settings.ExifSafeRatingSubtitle,
                 () => Settings.SafeSetRating,
                 value => Settings.SafeSetRating = value)));
     }
@@ -1438,14 +1438,14 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
 
     protected override void BuildSections(List<SettingsSection> sections)
     {
-        Title = "控制";
+        Title = Strings.Settings.CategoryControl;
         _phoneForm = PhoneForm;
-        _layoutModeSection = new LayoutModeSection("边栏布局位置", Settings, IsPhoneDevice);
+        _layoutModeSection = new LayoutModeSection(Strings.Settings.LayoutSidebarTitle, Settings, IsPhoneDevice);
         sections.Add(_layoutModeSection);
 
         _navigationSection = new CheckableListSection<string>(
-            headerTitle: "控制栏功能",
-            itemsProvider: () => ["上一张/下一张"],
+            headerTitle: Strings.Settings.ControlCommandsGroup,
+            itemsProvider: () => [Strings.Toolbar.PreviousNext],
             titleSelector: item => item,
             subtitleSelector: _ => null,
             isEnabledGetter: _ => Settings.ShowNavigationButtons,
@@ -1495,9 +1495,9 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         }
 
         _mappingSection = new StaticRowsSection(
-            "键盘映射",
+            Strings.Settings.ControlKeyboardGroup,
             [
-                CreateSwitchRow("使用苹果键盘", null, () => Settings.UseAppleKeyboard, value => Settings.UseAppleKeyboard = value, RefreshHotkeyRows),
+                CreateSwitchRow(Strings.Settings.ControlUseAppleKeyboard, null, () => Settings.UseAppleKeyboard, value => Settings.UseAppleKeyboard = value, RefreshHotkeyRows),
                 CreateMappingRow("Command", () => Settings.MapCommandTarget, value => Settings.MapCommandTarget = value),
                 CreateMappingRow("Option", () => Settings.MapOptionTarget, value => Settings.MapOptionTarget = value),
                 CreateMappingRow("Control", () => Settings.MapControlTarget, value => Settings.MapControlTarget = value),
@@ -1522,8 +1522,8 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     /// <summary>手机形态命令行的读屏值：区分已勾选、已勾选但未在控制栏显示、未勾选。</summary>
     private string PhoneCommandAccessibilityValue(SettingsViewModel.HotkeyItem item)
         => item.IsDisplay
-            ? (IsPhoneCommandActive(item) ? "已勾选" : "已勾选，未在手机控制栏显示")
-            : "未勾选";
+            ? (IsPhoneCommandActive(item) ? Strings.Settings.ControlChecked : Strings.Settings.ControlCheckedHiddenOnPhone)
+            : Strings.Settings.ControlUnchecked;
 
     /// <summary>布局模式在页内改成「手机」或改回宽形态时，按新形态重建分组（工作副本，不影响主屏）。</summary>
     private void OnLayoutModeChanged(object? sender, PropertyChangedEventArgs args)
@@ -1603,6 +1603,10 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         if (!_recorder.IsRecording) base.PressesEnded(presses, evt!);
     }
 
+    /// <summary>修饰键映射选项显示名：「不映射」取共享令牌，其余为修饰键名。</summary>
+    private static string MappingTargetLabel(PhotoViewer.Core.Input.AppleMappingTarget target)
+        => target == PhotoViewer.Core.Input.AppleMappingTarget.None ? Strings.Settings.ControlMappingNone : target.ToString();
+
     private UITableViewCell CreateMappingRow(
         string title,
         Func<PhotoViewer.Core.Input.AppleMappingTarget> getter,
@@ -1627,7 +1631,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         button.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
         button.Menu = UIMenu.Create(Settings.AppleMappingTargets.Select(target =>
         {
-            var action = UIAction.Create(target.ToString(), null, null, _ =>
+            var action = UIAction.Create(MappingTargetLabel(target), null, null, _ =>
             {
                 setter(target);
                 RefreshHotkeyRows();
@@ -1772,14 +1776,14 @@ internal sealed class iOSNativeAiSettingsViewController : iOSNativeSettingsFormV
 
     protected override void BuildSections(List<SettingsSection> sections)
     {
-        Title = "AI";
+        Title = Strings.Settings.CategoryAi;
 
 #if PHOTOVIEWER_DINO
         sections.Add(CreateSection(
-            "相似聚类",
+            Strings.Settings.AiSimilarityGroup,
             null,
             CreateSliderRow(
-                "相似度阈值",
+                Strings.Settings.AiThreshold,
                 null,
                 () => (int)Math.Round(Settings.SimilarityThreshold * 100),
                 value => Settings.SimilarityThreshold = value / 100.0,
@@ -1787,27 +1791,27 @@ internal sealed class iOSNativeAiSettingsViewController : iOSNativeSettingsFormV
                 (int)Math.Round(SettingsViewModel.SimilarityThresholdMax * 100),
                 valueFormatter: value => $"{value}%"),
             CreateSliderRow(
-                "最多数量",
+                Strings.Settings.AiMaxResults,
                 null,
                 () => Settings.SimilarityMaxResults,
                 value => Settings.SimilarityMaxResults = value,
                 SettingsViewModel.SimilarityMaxResultsMin,
                 SettingsViewModel.SimilarityMaxResultsMax,
-                valueFormatter: value => $"{value} 张")));
+                valueFormatter: Strings.Format.PhotoCount)));
 #endif
 
         sections.Add(CreateSection(
-            "分析诊断",
+            Strings.Settings.AiDiagnosisGroup,
             null,
 #if PHOTOVIEWER_DINO
             CreateSwitchRow(
-                "即时计算 DINO",
+                Strings.Settings.AiImmediateDino,
                 null,
                 () => Settings.AnalysisImmediateCompute,
                 value => Settings.AnalysisImmediateCompute = value),
 #endif
             CreateSwitchRow(
-                "即时计算 CV",
+                Strings.Settings.AiImmediateCv,
                 null,
                 () => Settings.AnalysisImmediateCvCompute,
                 value => Settings.AnalysisImmediateCvCompute = value)));

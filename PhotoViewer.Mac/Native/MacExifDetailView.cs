@@ -4,6 +4,7 @@ using CoreGraphics;
 using Foundation;
 using ObjCRuntime;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Tools;
 
@@ -167,7 +168,7 @@ internal sealed class MacExifDetailView : NSView
             Width = 100,
         };
         _table.AddColumn(_column);
-        ((NSView)_table).AccessibilityLabel = "EXIF 详情";
+        ((NSView)_table).AccessibilityLabel = Strings.Tools.ExifTitle;
         _source = new ExifTableSource(this);
         _table.Source = _source;
 
@@ -286,7 +287,7 @@ internal sealed class MacExifDetailView : NSView
             SelectedFormat = viewModel.HasMultipleFormats ? viewModel.Formats.IndexOf(viewModel.SelectedFormat) : 0,
             Extension = viewModel.HasMultipleFormats ? null : viewModel.SelectedFormat.Label,
         });
-        if (viewModel.IsLoading) _rows.Add(new ExifRow { Kind = ExifRowKind.Loading, Text = "加载中…" });
+        if (viewModel.IsLoading) _rows.Add(new ExifRow { Kind = ExifRowKind.Loading, Text = Strings.Hint.Loading });
         foreach (var group in viewModel.Groups ?? [])
         {
             _rows.Add(new ExifRow { Kind = ExifRowKind.GroupTitle, Text = group.Name });

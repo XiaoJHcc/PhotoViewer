@@ -113,6 +113,7 @@ internal static class NativeSettingsAcceptance
         // SETTINGS-01：控制栏功能行的命令图标与 iOS/控制栏同源（AppleSymbolNames.ForCommand），
         // 勾选→图标→名称的间距由 SwiftUI 渲染，这里只核对推送状态，实际外观由下方截图取证。
         var state = presenter.BuildState();
+        AssertLabels(state);
         if (state.Control.Hotkeys.Count != presenter.WorkingSettings.Hotkeys.Count)
             throw new InvalidOperationException("控制栏功能状态行数与工作副本不一致");
         for (int index = 0; index < state.Control.Hotkeys.Count; index++)
@@ -328,6 +329,34 @@ internal static class NativeSettingsAcceptance
         await presenter.CloseWindowAsync();
         checks.Add("close applies working copy / reopen restores all rows");
         await File.WriteAllLinesAsync(Path.Combine(output, "settings-ui-checks.txt"), checks);
+    }
+
+    /// <summary>界面文案必须全部取自共享令牌：任何一项为空或与令牌不符都视为漏迁。</summary>
+    private static void AssertLabels(MacSettingsStateDto state)
+    {
+        var labels = state.Labels;
+        string[] missing = typeof(MacSettingsLabelsDto).GetProperties()
+            .Where(property => property.PropertyType == typeof(string))
+            .Where(property => string.IsNullOrEmpty((string?)property.GetValue(labels)))
+            .Select(property => property.Name)
+            .ToArray();
+        if (missing.Length > 0) throw new InvalidOperationException("设置文案有空白项：" + string.Join(", ", missing));
+        string[] categories =
+        [
+            labels.CategoryFile, labels.CategoryPreview, labels.CategoryControl, labels.CategoryExif, labels.CategoryAi,
+        ];
+        if (state.Category < 0 || state.Category >= categories.Length || state.Title != categories[state.Category])
+            throw new InvalidOperationException("分页标题未取共享令牌：" + state.Title);
+        if (labels.WindowTitle != Strings.Settings.WindowTitle(MacProductInfo.DisplayName)
+            || labels.FileSameNameTitle != Strings.Settings.FileSameNameTitle
+            || labels.FileFormatsHeader != Strings.Settings.FileFormatsHeader
+            || labels.PreviewPresets != Strings.Settings.PreviewPresets
+            || labels.ControlCommandsGroup != Strings.Settings.ControlCommandsGroup
+            || labels.ExifGroupTitle != Strings.Settings.ExifGroupTitle
+            || labels.ExifRatingGroup != Strings.Settings.ExifRatingGroup
+            || labels.AiThreshold != Strings.Settings.AiThreshold
+            || labels.DialogClearDatabaseBody != Strings.Dialog.ClearDatabaseBody)
+            throw new InvalidOperationException("设置文案未取自共享令牌");
     }
 
     /// <summary>系统内存提示必须给出总物理内存与系统当前可用内存，且与平台读数同源。</summary>

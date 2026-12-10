@@ -46,11 +46,11 @@ internal static partial class AndroidNativeChecks
     {
         sheet.ShowPageForChecks("ai");
         await Task.Delay(350);
-        bool hasCv = HasText(sheet, "即时计算 CV");
-        bool hasDino = HasText(sheet, "即时计算 DINO");
-        bool hasSimilarity = HasText(sheet, "相似聚类");
-        bool hasThreshold = HasText(sheet, "相似度阈值");
-        bool hasMax = HasText(sheet, "最多数量");
+        bool hasCv = HasText(sheet, Strings.Settings.AiImmediateCv);
+        bool hasDino = HasText(sheet, Strings.Settings.AiImmediateDino);
+        bool hasSimilarity = HasText(sheet, Strings.Settings.AiSimilarityGroup);
+        bool hasThreshold = HasText(sheet, Strings.Settings.AiThreshold);
+        bool hasMax = HasText(sheet, Strings.Settings.AiMaxResults);
 #if PHOTOVIEWER_DINO
         Check("AI 版设置页含相似聚类参数与 DINO/CV 两个开关",
             hasCv && hasDino && hasSimilarity && hasThreshold && hasMax,
@@ -98,7 +98,7 @@ internal static partial class AndroidNativeChecks
         int checkHit = (int)AndroidUiTheme.Dp(activity, AndroidSettingsReorderList.CheckHitSizeDp);
 
         // 分类导航：标准行高（两行文本随系统字体增高），20dp 居中箭头，右留白为卡片内边距。
-        var categoryTitle = FindDescendant<TextView>(sheet, view => view.Text == "文件");
+        var categoryTitle = FindDescendant<TextView>(sheet, view => view.Text == Strings.Settings.CategoryFile);
         var categoryRow = categoryTitle?.Parent?.Parent as ViewGroup;
         var chevron = categoryRow == null ? null : FindDescendant<TextView>(categoryRow, view => view.Text == AndroidIcons.Forward);
         int categoryContentHeight = Math.Max((categoryTitle?.Parent as View)?.Height ?? 0, chevron?.Height ?? 0);
@@ -138,8 +138,8 @@ internal static partial class AndroidNativeChecks
         Check("settings 控制页两张独立卡片只保留一个标题",
             navigationCard != null && commandCard != null && !ReferenceEquals(navigationCard, commandCard)
             && navSection is ViewGroup navGroup
-            && navGroup.GetChildAt(0) is TextView navTitle && navTitle.Text == "控制栏功能"
-            && sheet.NavigationSectionTitleForChecks() == "控制栏功能"
+            && navGroup.GetChildAt(0) is TextView navTitle && navTitle.Text == Strings.Settings.ControlCommandsGroup
+            && sheet.NavigationSectionTitleForChecks() == Strings.Settings.ControlCommandsGroup
             && sheet.CommandSectionTitleForChecks() == string.Empty,
             $"navChildren={(navSection as ViewGroup)?.ChildCount ?? -1}"
                 + $" navTitle=\"{sheet.NavigationSectionTitleForChecks()}\""
@@ -160,7 +160,7 @@ internal static partial class AndroidNativeChecks
                 + $" commandRows={sheet.OptionalCommandRowCountForChecks}/{expectedCommands}");
         Check("settings 组合开关行无排序把手、命令行保留把手",
             sheet.NavigationRowSnapshotForChecks() is { HandleVisible: false } navRow
-            && navRow.AccessibilityText.Contains("上一张/下一张")
+            && navRow.AccessibilityText.Contains(Strings.Toolbar.PreviousNext)
             && sheet.HotkeyRowSnapshotForChecks(0) is { HandleVisible: true },
             $"navRow={sheet.NavigationRowSnapshotForChecks()?.HandleVisible}"
                 + $" commandRow={sheet.HotkeyRowSnapshotForChecks(0)?.HandleVisible}");
@@ -179,7 +179,7 @@ internal static partial class AndroidNativeChecks
                 $"rows={sheet.OptionalCommandRowCountForChecks} expected={settings.Hotkeys.Count}");
             Check("settings 手机上下张为 Material 勾选行",
                 navLayout is { } nav && nav.MinHeight == compactRow
-                && navSnapshot is { } snapshot && snapshot.AccessibilityText.Contains("上一张/下一张"),
+                && navSnapshot is { } snapshot && snapshot.AccessibilityText.Contains(Strings.Toolbar.PreviousNext),
                 navLayout is { } layout ? $"minHeight={layout.MinHeight}px snapshot={navSnapshot?.AccessibilityText}" : "row=null");
             Check("settings 手机布局说明复用 LayoutModes",
                 phoneMode != null && sheet.LayoutModeDescriptionForChecks() == phoneMode.Description,
@@ -207,7 +207,7 @@ internal static partial class AndroidNativeChecks
                     bool actual = row is { CheckInactive: true }
                         && row.Value.CheckAlpha <= DesignTokens.SettingsPhoneInactiveCheckOpacity + .01;
                     if (expected != actual) marked = false;
-                    if (expected && row is { } value && !value.AccessibilityText.Contains("未在手机控制栏显示"))
+                    if (expected && row is { } value && !value.AccessibilityText.Contains(Strings.Settings.ControlHiddenOnPhoneSuffix))
                         marked = false;
                     detail += $"{item.Command}:{expected}/{actual} ";
                 }
@@ -380,7 +380,7 @@ internal static partial class AndroidNativeChecks
         string countText = infoLabels.Count > 1 ? infoLabels[1].Text ?? string.Empty : string.Empty;
         Check("内存提示为系统读数与两档张数",
             budgetText.Contains("系统内存") && budgetText.Contains("当前可用")
-            && countText.Contains("适屏照片") && countText.Contains("3300 万像素照片")
+            && countText.Contains("适屏照片") && countText.Contains("3300") && countText.Contains("万像素照片")
             && !countText.Contains("最大") && !countText.Contains("缓存能力"),
             budgetText + " / " + countText);
         string infoText = budgetText + " / " + countText;

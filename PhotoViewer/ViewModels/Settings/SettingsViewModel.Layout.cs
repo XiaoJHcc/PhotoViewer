@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
 using ReactiveUI;
 
@@ -31,11 +32,11 @@ public partial class SettingsViewModel
 
     private void InitializeLayoutModes()
     {
-        LayoutModes.Add(new LayoutModeItem(LayoutMode.Row, "上下", "缩略图和控制栏位于上下侧，适合竖屏"));
-        LayoutModes.Add(new LayoutModeItem(LayoutMode.Col, "左右", "缩略图和控制栏位于左右侧，适合横屏"));
-        LayoutModes.Add(new LayoutModeItem(LayoutMode.Auto, "自动", "根据屏幕方向自动选择空间较多两侧"));
+        LayoutModes.Add(new LayoutModeItem(LayoutMode.Row, Strings.Settings.LayoutRowName, Strings.Settings.LayoutRowDesc));
+        LayoutModes.Add(new LayoutModeItem(LayoutMode.Col, Strings.Settings.LayoutColName, Strings.Settings.LayoutColDesc));
+        LayoutModes.Add(new LayoutModeItem(LayoutMode.Auto, Strings.Settings.LayoutAutoName, Strings.Settings.LayoutAutoDesc));
         if (LayoutCapabilities.PhoneLayoutSupported)
-            LayoutModes.Add(new LayoutModeItem(LayoutMode.Phone, "手机", "按手机屏幕排布，操作区靠近手指"));
+            LayoutModes.Add(new LayoutModeItem(LayoutMode.Phone, Strings.Settings.LayoutPhoneName, Strings.Settings.LayoutPhoneDesc));
     }
 
     public class LayoutModeItem

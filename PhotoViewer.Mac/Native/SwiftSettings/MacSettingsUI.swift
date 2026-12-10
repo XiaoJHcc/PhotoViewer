@@ -68,6 +68,14 @@ struct SVFileState: Codable {
     var preloadCenter: Int
     var preloadDelay: Int
     var preloadMax: Int
+    /// 数值行的显示文本由 C# 按格式化令牌给出，Swift 不拼单位。
+    var nativeParallelismText: String = ""
+    var cacheMemoryText: String = ""
+    var cacheCountText: String = ""
+    var preloadForwardText: String = ""
+    var preloadBackwardText: String = ""
+    var preloadCenterText: String = ""
+    var preloadDelayText: String = ""
     var budgetInfo: String
     var budgetLevel: String
     var cacheCountInfo: String
@@ -110,11 +118,72 @@ struct SVAiState: Codable {
     var dinoEnabled: Bool
     var similarityThreshold: Int
     var maxResults: Int
+    var similarityThresholdText: String = ""
+    var maxResultsText: String = ""
     var immediateCompute: Bool
     var immediateCvCompute: Bool
     var clearButtonText: String
     var clearStatus: String
     var clearBusy: Bool
+}
+
+/// 设置界面文案令牌：全部由 C# 用共享 `Strings` 填充，本文件不持有业务文案。
+struct SVSettingsLabels: Codable {
+    var windowTitle: String = ""
+    var categoryFile: String = ""
+    var categoryPreview: String = ""
+    var categoryControl: String = ""
+    var categoryExif: String = ""
+    var categoryAi: String = ""
+    var fileSameNameTitle: String = ""
+    var fileSameNameSubtitle: String = ""
+    var fileFormatsHeader: String = ""
+    var fileCacheGroup: String = ""
+    var fileDecodeThreads: String = ""
+    var fileCacheMemory: String = ""
+    var fileCacheCount: String = ""
+    var filePreloadForward: String = ""
+    var filePreloadBackward: String = ""
+    var filePreloadCenter: String = ""
+    var filePreloadDelay: String = ""
+    var previewZoomIndicator: String = ""
+    var previewPresets: String = ""
+    var previewAddPreset: String = ""
+    var previewRemovePreset: String = ""
+    var previewPresetPercentLabel: String = ""
+    var previewInvalidPreset: String = ""
+    var layoutGroupTitle: String = ""
+    var layoutSidebarTitle: String = ""
+    var controlCommandsGroup: String = ""
+    var controlAppleKeyboardGroup: String = ""
+    var controlUseAppleKeyboard: String = ""
+    var controlMappingNone: String = ""
+    var hotkeyRecording: String = ""
+    var hotkeyUnset: String = ""
+    var hotkeyRecordHint: String = ""
+    var exifGroupTitle: String = ""
+    var exifRatingGroup: String = ""
+    var exifShowRating: String = ""
+    var exifSafeRating: String = ""
+    var exifSafeRatingSubtitle: String = ""
+    var aiSimilarityGroup: String = ""
+    var aiThreshold: String = ""
+    var aiMaxResults: String = ""
+    var aiDiagnosisGroup: String = ""
+    var aiImmediateDino: String = ""
+    var aiImmediateCv: String = ""
+    var aiDatabaseGroup: String = ""
+    var dialogClearDatabaseCardTitle: String = ""
+    var dialogClearDatabaseTitle: String = ""
+    var dialogClearDatabaseBody: String = ""
+    var dialogClearDatabaseConfirm: String = ""
+    var dialogCancel: String = ""
+    var dialogOk: String = ""
+
+    /// 侧栏分类顺序（SETTINGS-02）。
+    var categoryTitles: [String] {
+        [categoryFile, categoryPreview, categoryControl, categoryExif, categoryAi]
+    }
 }
 
 /// 设置窗口完整状态。
@@ -123,6 +192,7 @@ struct SVState: Codable {
     var title: String
     var canGoBack: Bool
     var canGoForward: Bool
+    var labels: SVSettingsLabels = SVSettingsLabels()
     var file: SVFileState
     var preview: SVPreviewState
     var control: SVControlState
@@ -132,7 +202,8 @@ struct SVState: Codable {
     /// 解码失败时的安全占位，避免窗口空白崩溃。
     static var empty: SVState {
         SVState(
-            category: 0, title: "文件", canGoBack: false, canGoForward: false,
+            category: 0, title: "", canGoBack: false, canGoForward: false,
+            labels: SVSettingsLabels(),
             file: SVFileState(
                 sameNameAsOnePhoto: true, formats: [],
                 nativeParallelism: 8, nativeParallelismMax: 8,
@@ -143,32 +214,31 @@ struct SVState: Codable {
             preview: SVPreviewState(showZoomIndicator: true, presets: []),
             control: SVControlState(
                 layoutModes: [], layoutIndex: 2, hotkeys: [], useAppleKeyboard: true,
-                mappingTargets: ["不映射", "Ctrl", "Alt", "Win"],
+                mappingTargets: [],
                 commandTarget: 1, optionTarget: 2, controlTarget: 1, recordingActive: false),
             exif: SVExifState(
                 items: [], showRating: true, safeSetRating: true,
                 enableRatingDatabase: false,
-                ratingDatabaseWriteModes: ["同时写入文件与数据库", "仅写入星级数据库"],
+                ratingDatabaseWriteModes: [],
                 ratingDatabaseWriteMode: 0),
             ai: SVAiState(
                 dinoEnabled: false, similarityThreshold: 85, maxResults: 8,
                 immediateCompute: false, immediateCvCompute: false,
-                clearButtonText: "清除特征数据库", clearStatus: "", clearBusy: false))
+                clearButtonText: "", clearStatus: "", clearBusy: false))
     }
 }
 
-/// 侧栏分类的静态定义（标题 / SF Symbol / 系统设置风格底板颜色）。
+/// 侧栏分类的静态外观（SF Symbol / 系统设置风格底板颜色）；标题取 `labels.categoryTitles`。
 struct SVCategory {
-    let title: String
     let symbol: String
     let color: Color
 
     static let all: [SVCategory] = [
-        SVCategory(title: "文件", symbol: "folder.fill", color: .blue),
-        SVCategory(title: "预览", symbol: "photo.fill", color: .purple),
-        SVCategory(title: "控制", symbol: "keyboard.fill", color: .gray),
-        SVCategory(title: "EXIF", symbol: "info.circle.fill", color: .orange),
-        SVCategory(title: "AI", symbol: "sparkles", color: .pink),
+        SVCategory(symbol: "folder.fill", color: .blue),
+        SVCategory(symbol: "photo.fill", color: .purple),
+        SVCategory(symbol: "keyboard.fill", color: .gray),
+        SVCategory(symbol: "info.circle.fill", color: .orange),
+        SVCategory(symbol: "sparkles", color: .pink),
     ]
 }
 
@@ -316,6 +386,13 @@ final class SidebarWindow: NSWindow {
     }
 }
 
+/// 把 C# 推送的标题固定到窗口上，阻止 SwiftUI 用分页标题覆盖窗口标题。
+func applyWindowTitle(_ title: String, to window: NSWindow?) {
+    guard let window, !title.isEmpty else { return }
+    (window as? SidebarWindow)?.pinnedTitle = title
+    window.title = title
+}
+
 /// 设置与工具窗口共用的双栏窗口外观：统一标题栏、深色外观与工具栏样式。
 func makeSidebarWindow(title: String, size: NSSize, minSize: NSSize, content: NSViewController) -> NSWindow {
     let window = SidebarWindow(
@@ -339,7 +416,7 @@ private func ensureWindow() {
     let bridge = SettingsBridge()
     PV.bridge = bridge
     let hosting = NSHostingController(rootView: SettingsRootView(vm: bridge))
-    let window = makeSidebarWindow(title: "PhotoViewer 设置", size: NSSize(width: 880, height: 720), minSize: NSSize(width: 760, height: 540), content: hosting)
+    let window = makeSidebarWindow(title: "", size: NSSize(width: 880, height: 720), minSize: NSSize(width: 760, height: 540), content: hosting)
     let delegate = WindowCloseDelegate()
     PV.windowDelegate = delegate
     window.delegate = delegate
@@ -372,7 +449,7 @@ final class WindowCloseDelegate: NSObject, NSWindowDelegate {
         PV.bridge?.commitPresets()
         if PV.bridge?.presetError == true {
             let alert = NSAlert()
-            alert.messageText = "请输入大于 0 且不超过 1600% 的数字"
+            alert.messageText = PV.bridge?.state.labels.previewInvalidPreset ?? ""
             alert.runModal()
             PV.bridge?.presetError = false
         }
@@ -414,6 +491,7 @@ final class SettingsBridge: ObservableObject {
             selectedCategory = decoded.category
             let ids = Set(decoded.preview.presets.map(\.id))
             presetDrafts = presetDrafts.filter { ids.contains($0.key) }
+            applyWindowTitle(decoded.labels.windowTitle, to: PV.window)
         } catch {
             FileHandle.standardError.write(Data("[MacSettingsUI] state decode failed: \(error)\n".utf8))
         }
@@ -534,7 +612,7 @@ struct SettingsRootView: View {
             List(selection: selection) {
                 ForEach(Array(SVCategory.all.enumerated()), id: \.offset) { index, category in
                     Label {
-                        Text(category.title)
+                        Text(vm.state.labels.categoryTitles[index])
                     } icon: {
                         CategoryIcon(symbol: category.symbol, color: category.color)
                     }
@@ -549,8 +627,8 @@ struct SettingsRootView: View {
         }
         .preferredColorScheme(.dark)
         .frame(minWidth: 760, minHeight: 540)
-        .alert("请输入大于 0 且不超过 1600% 的数字", isPresented: $vm.presetError) {
-            Button("好", role: .cancel) {}
+        .alert(vm.state.labels.previewInvalidPreset, isPresented: $vm.presetError) {
+            Button(vm.state.labels.dialogOk, role: .cancel) {}
         }
     }
 
@@ -760,14 +838,15 @@ struct ValueText: View {
 struct FileSettingsPage: View {
     @ObservedObject var vm: SettingsBridge
     private var file: SVFileState { vm.state.file }
+    private var labels: SVSettingsLabels { vm.state.labels }
 
     var body: some View {
         Form {
             Section {
                 Toggle(isOn: vm.bindBool("file.sameName") { vm.state.file.sameNameAsOnePhoto }) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("同名文件视为同一张图片")
-                        Text("按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件")
+                        Text(labels.fileSameNameTitle)
+                        Text(labels.fileSameNameSubtitle)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -775,7 +854,7 @@ struct FileSettingsPage: View {
                 .toggleStyle(.switch)
             }
 
-            Section("支持的文件格式") {
+            Section(labels.fileFormatsHeader) {
                 List {
                     ForEach(Array(file.formats.enumerated()), id: \.element.name) { index, format in
                         CheckableRow(
@@ -798,53 +877,53 @@ struct FileSettingsPage: View {
                 Stepper(value: vm.bindInt("file.nativeParallelism") { vm.state.file.nativeParallelism },
                         in: 1...max(1, file.nativeParallelismMax)) {
                     HStack {
-                        Text("后台解码线程")
+                        Text(labels.fileDecodeThreads)
                         Spacer()
-                        ValueText(text: "\(file.nativeParallelism) 线程")
+                        ValueText(text: file.nativeParallelismText)
                     }
                 }
                 SliderRow(
-                    title: "缓存内存上限",
+                    title: labels.fileCacheMemory,
                     value: vm.bindIntAsDouble("file.cacheMemory") { vm.state.file.cacheMemory },
                     range: 512...32768,
-                    valueText: "\(file.cacheMemory) MB")
+                    valueText: file.cacheMemoryText)
                 SliderRow(
-                    title: "缓存数量上限",
+                    title: labels.fileCacheCount,
                     value: vm.bindIntAsDouble("file.cacheCount") { vm.state.file.cacheCount },
                     range: 1...400,
-                    valueText: "\(file.cacheCount) 张")
+                    valueText: file.cacheCountText)
                 Stepper(value: vm.bindInt("file.preloadForward") { vm.state.file.preloadForward },
                         in: 0...max(0, file.preloadMax)) {
                     HStack {
-                        Text("下一张预载数量")
+                        Text(labels.filePreloadForward)
                         Spacer()
-                        ValueText(text: "\(file.preloadForward) 张")
+                        ValueText(text: file.preloadForwardText)
                     }
                 }
                 Stepper(value: vm.bindInt("file.preloadBackward") { vm.state.file.preloadBackward },
                         in: 0...max(0, file.preloadMax)) {
                     HStack {
-                        Text("上一张预载数量")
+                        Text(labels.filePreloadBackward)
                         Spacer()
-                        ValueText(text: "\(file.preloadBackward) 张")
+                        ValueText(text: file.preloadBackwardText)
                     }
                 }
                 Stepper(value: vm.bindInt("file.preloadCenter") { vm.state.file.preloadCenter },
                         in: 0...max(0, file.preloadMax)) {
                     HStack {
-                        Text("列表滚动预载数量")
+                        Text(labels.filePreloadCenter)
                         Spacer()
-                        ValueText(text: "\(file.preloadCenter) 张")
+                        ValueText(text: file.preloadCenterText)
                     }
                 }
                 SliderRow(
-                    title: "滚动预载延时",
+                    title: labels.filePreloadDelay,
                     value: vm.bindIntAsDouble("file.preloadDelay") { vm.state.file.preloadDelay },
                     range: 100...2000,
-                    valueText: "\(file.preloadDelay) ms",
+                    valueText: file.preloadDelayText,
                     step: 100)
             } header: {
-                Text("缓存与预加载")
+                Text(labels.fileCacheGroup)
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(file.budgetInfo).foregroundStyle(levelColor(file.budgetLevel, file.warningColor))
@@ -905,14 +984,15 @@ struct SliderRow: View {
 struct PreviewSettingsPage: View {
     @ObservedObject var vm: SettingsBridge
     private var preview: SVPreviewState { vm.state.preview }
+    private var labels: SVSettingsLabels { vm.state.labels }
 
     var body: some View {
         Form {
             Section {
-                Toggle("缩放时显示指示器", isOn: vm.bindBool("preview.showZoom") { vm.state.preview.showZoomIndicator })
+                Toggle(labels.previewZoomIndicator, isOn: vm.bindBool("preview.showZoom") { vm.state.preview.showZoomIndicator })
                     .toggleStyle(.switch)
             }
-            Section("缩放比例预设") {
+            Section(labels.previewPresets) {
                 ForEach(preview.presets, id: \.id) { preset in
                     ZStack {
                         HStack(spacing: 6) {
@@ -929,7 +1009,7 @@ struct PreviewSettingsPage: View {
                             }
                             .buttonStyle(.borderless)
                             .disabled(preview.presets.count <= 1)
-                            .help("移除预设").accessibilityLabel("移除预设")
+                            .help(labels.previewRemovePreset).accessibilityLabel(labels.previewRemovePreset)
                         }
                     }
                 }
@@ -939,7 +1019,7 @@ struct PreviewSettingsPage: View {
                         Image(systemName: "plus.circle.fill").symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green).font(.system(size: 17))
                     }
-                    .buttonStyle(.borderless).help("添加预设").accessibilityLabel("添加预设")
+                    .buttonStyle(.borderless).help(labels.previewAddPreset).accessibilityLabel(labels.previewAddPreset)
                 }
             }
         }
@@ -963,7 +1043,7 @@ struct PresetField: NSViewRepresentable {
         field.delegate = context.coordinator
         field.target = context.coordinator
         field.action = #selector(Coordinator.submit(_:))
-        field.setAccessibilityLabel("缩放比例预设")
+        field.setAccessibilityLabel(vm.state.labels.previewPresetPercentLabel)
         return field
     }
     func updateNSView(_ field: NSTextField, context: Context) {
@@ -990,24 +1070,25 @@ struct PresetField: NSViewRepresentable {
 struct ControlSettingsPage: View {
     @ObservedObject var vm: SettingsBridge
     private var control: SVControlState { vm.state.control }
+    private var labels: SVSettingsLabels { vm.state.labels }
 
     var body: some View {
         Form {
             Section {
-                Picker("布局模式", selection: vm.bindInt("control.layout") { vm.state.control.layoutIndex }) {
+                Picker(labels.layoutGroupTitle, selection: vm.bindInt("control.layout") { vm.state.control.layoutIndex }) {
                     ForEach(Array(control.layoutModes.enumerated()), id: \.offset) { index, mode in
                         Text(mode.name).tag(index)
                     }
                 }
             } header: {
-                Text("边栏布局位置")
+                Text(labels.layoutSidebarTitle)
             } footer: {
                 if control.layoutIndex >= 0, control.layoutIndex < control.layoutModes.count {
                     Text(control.layoutModes[control.layoutIndex].description).font(.callout).foregroundStyle(.secondary)
                 }
             }
 
-            Section("控制栏功能与快捷键") {
+            Section(labels.controlCommandsGroup) {
                 List {
                     ForEach(Array(control.hotkeys.enumerated()), id: \.element.name) { index, hotkey in
                         HotkeyRow(
@@ -1026,8 +1107,8 @@ struct ControlSettingsPage: View {
                 .settingsReorderList(rows: control.hotkeys.count, rowHeight: SettingsMetrics.rowHeight)
             }
 
-            Section("苹果键盘映射") {
-                Toggle("使用苹果键盘", isOn: vm.bindBool("control.useAppleKeyboard") { vm.state.control.useAppleKeyboard })
+            Section(labels.controlAppleKeyboardGroup) {
+                Toggle(labels.controlUseAppleKeyboard, isOn: vm.bindBool("control.useAppleKeyboard") { vm.state.control.useAppleKeyboard })
                     .toggleStyle(.switch)
                 if control.useAppleKeyboard {
                     MappingPicker(vm: vm, title: "⌘ Command", key: "control.mapCommand", selected: control.commandTarget, targets: control.mappingTargets)
@@ -1046,6 +1127,7 @@ struct HotkeyRow: View {
     let index: Int
     let hotkey: SVHotkey
     let isEnabled: Binding<Bool>
+    private var labels: SVSettingsLabels { vm.state.labels }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1063,7 +1145,9 @@ struct HotkeyRow: View {
                 text: hotkey.primary,
                 conflict: hotkey.primaryConflict,
                 recording: hotkey.recording == "primary",
-                tooltip: "点击录制；删除键清空，Escape 取消"
+                recordingText: labels.hotkeyRecording,
+                unsetText: labels.hotkeyUnset,
+                tooltip: labels.hotkeyRecordHint
             ) {
                 vm.send(["type": "beginRecord", "index": index, "intValue": 1])
             }
@@ -1071,7 +1155,9 @@ struct HotkeyRow: View {
                 text: hotkey.secondary,
                 conflict: hotkey.secondaryConflict,
                 recording: hotkey.recording == "secondary",
-                tooltip: "点击录制；删除键清空，Escape 取消"
+                recordingText: labels.hotkeyRecording,
+                unsetText: labels.hotkeyUnset,
+                tooltip: labels.hotkeyRecordHint
             ) {
                 vm.send(["type": "beginRecord", "index": index, "intValue": 0])
             }
@@ -1085,12 +1171,14 @@ struct RecordButton: View {
     let text: String
     let conflict: Bool
     let recording: Bool
+    let recordingText: String
+    let unsetText: String
     let tooltip: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(recording ? "按下按键…" : (text.isEmpty ? "未设置" : text))
+            Text(recording ? recordingText : (text.isEmpty ? unsetText : text))
                 .font(.system(size: 11))
                 .lineLimit(1)
                 .frame(width: 108)
@@ -1138,10 +1226,11 @@ struct MappingPicker: View {
 struct ExifSettingsPage: View {
     @ObservedObject var vm: SettingsBridge
     private var exif: SVExifState { vm.state.exif }
+    private var labels: SVSettingsLabels { vm.state.labels }
 
     var body: some View {
         Form {
-            Section("EXIF 显示/收纳") {
+            Section(labels.exifGroupTitle) {
                 List {
                     ForEach(Array(exif.items.enumerated()), id: \.element.name) { index, item in
                         CheckableRow(
@@ -1158,13 +1247,13 @@ struct ExifSettingsPage: View {
                 }
                 .settingsReorderList(rows: exif.items.count, rowHeight: SettingsMetrics.rowHeight)
             }
-            Section("评分与写回") {
-                Toggle("显示星级评分", isOn: vm.bindBool("exif.showRating") { vm.state.exif.showRating })
+            Section(labels.exifRatingGroup) {
+                Toggle(labels.exifShowRating, isOn: vm.bindBool("exif.showRating") { vm.state.exif.showRating })
                     .toggleStyle(.switch)
                 Toggle(isOn: vm.bindBool("exif.safeSetRating") { vm.state.exif.safeSetRating }) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("安全修改文件星级")
-                        Text("检验文件字节变化再写回，降低损坏原文件概率")
+                        Text(labels.exifSafeRating)
+                        Text(labels.exifSafeRatingSubtitle)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -1182,36 +1271,37 @@ struct ExifSettingsPage: View {
 struct AiSettingsPage: View {
     @ObservedObject var vm: SettingsBridge
     private var ai: SVAiState { vm.state.ai }
+    private var labels: SVSettingsLabels { vm.state.labels }
     @State private var confirmingClear = false
 
     var body: some View {
         Form {
             if ai.dinoEnabled {
-                Section("相似聚类") {
+                Section(labels.aiSimilarityGroup) {
                     SliderRow(
-                        title: "相似度阈值",
+                        title: labels.aiThreshold,
                         value: vm.bindIntAsDouble("ai.threshold") { vm.state.ai.similarityThreshold },
                         range: 75...95,
-                        valueText: "\(ai.similarityThreshold)%")
+                        valueText: ai.similarityThresholdText)
                     SliderRow(
-                        title: "最多数量",
+                        title: labels.aiMaxResults,
                         value: vm.bindIntAsDouble("ai.maxResults") { vm.state.ai.maxResults },
                         range: 1...32,
-                        valueText: "\(ai.maxResults) 张")
+                        valueText: ai.maxResultsText)
                 }
             }
-            Section("分析诊断") {
+            Section(labels.aiDiagnosisGroup) {
                 if ai.dinoEnabled {
-                    Toggle("即时计算 DINO", isOn: vm.bindBool("ai.immediateCompute") { vm.state.ai.immediateCompute })
+                    Toggle(labels.aiImmediateDino, isOn: vm.bindBool("ai.immediateCompute") { vm.state.ai.immediateCompute })
                         .toggleStyle(.switch)
                 }
-                Toggle("即时计算 CV", isOn: vm.bindBool("ai.immediateCvCompute") { vm.state.ai.immediateCvCompute })
+                Toggle(labels.aiImmediateCv, isOn: vm.bindBool("ai.immediateCvCompute") { vm.state.ai.immediateCvCompute })
                     .toggleStyle(.switch)
             }
             if ai.dinoEnabled {
-                Section("特征数据库") {
+                Section(labels.aiDatabaseGroup) {
                     HStack {
-                        Text("清除已提取的DINO / CV特征（不可撤销）")
+                        Text(labels.dialogClearDatabaseCardTitle)
                         Spacer()
                         Button(ai.clearButtonText) { confirmingClear = true }
                             .disabled(ai.clearBusy)
@@ -1223,11 +1313,11 @@ struct AiSettingsPage: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("清除特征数据库", isPresented: $confirmingClear) {
-            Button("清除", role: .destructive) { vm.send(["type": "clearDatabase"]) }
-            Button("取消", role: .cancel) {}
+        .confirmationDialog(labels.dialogClearDatabaseTitle, isPresented: $confirmingClear) {
+            Button(labels.dialogClearDatabaseConfirm, role: .destructive) { vm.send(["type": "clearDatabase"]) }
+            Button(labels.dialogCancel, role: .cancel) {}
         } message: {
-            Text("已提取的DINO / CV特征与缓存将被清除，此操作不可撤销。")
+            Text(labels.dialogClearDatabaseBody)
         }
     }
 }

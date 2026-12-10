@@ -1,6 +1,7 @@
 using AppKit;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -54,7 +55,7 @@ internal static class NativeToolsAcceptance
             await WaitAsync(() => MacToolsWindowRegistry.Current is { IsOpen: true }, "工具窗口显示");
             var host = MacToolsWindowRegistry.Current!;
             var content = host.Window.ContentView!;
-            if (host.Window.Appearance?.Name != NSAppearance.NameDarkAqua || host.Window.Title != "工具")
+            if (host.Window.Appearance?.Name != NSAppearance.NameDarkAqua || host.Window.Title != Strings.Tools.Title)
                 throw new InvalidOperationException($"工具窗口标题或深色外观异常: title={host.Window.Title} appearance={host.Window.Appearance?.Name}");
             if (Math.Abs((double)content.Bounds.Width - 880) > 2 || Math.Abs((double)content.Bounds.Height - 720) > 2)
                 throw new InvalidOperationException($"工具窗口内容尺寸异常：{content.Bounds}");
@@ -264,7 +265,7 @@ internal static class NativeToolsAcceptance
             if (Descendants(content).OfType<MacRatingSyncView>().Any())
                 throw new InvalidOperationException("工具窗口仍挂载星级同步页");
             var toolsMenu = NSApplication.SharedApplication.MainMenu?.Items
-                .FirstOrDefault(item => item.Title == "工具")?.Submenu;
+                .FirstOrDefault(item => item.Title == Strings.Menu.MacTools)?.Submenu;
             if (toolsMenu?.Items.Any(item => item.Title == "星级同步…") == true)
                 throw new InvalidOperationException("系统工具菜单仍包含星级同步入口");
             checks.Add("deferred entries: rating sync has no sidebar page, direct category action, or tools menu item");

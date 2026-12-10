@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 
@@ -60,7 +61,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     public AnalysisTile ShakeTile => _shakeTile;
 
     /// <summary>状态文本。</summary>
-    public string Status { get; private set; } = "未加载";
+    public string Status { get; private set; } = Strings.Tools.DiagStatusNotLoaded;
 
     /// <summary>是否正在后台计算。</summary>
     public bool IsBusy { get; private set; }
@@ -81,7 +82,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     public int RefGridY { get; private set; } = PatchGridPixels / 2;
 
     /// <summary>刚体拟合的多行文本结果。</summary>
-    public string RigidMotionText { get; private set; } = "未加载";
+    public string RigidMotionText { get; private set; } = Strings.Tools.DiagStatusNotLoaded;
 
     /// <summary>任一瓦片或文本变化后触发。</summary>
     public event Action? Changed;
@@ -92,11 +93,11 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     /// <summary>构造瓦片列表。</summary>
     public DinoDiagnosticPresenter()
     {
-        _thumbnailTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "原图缩略图") { Caption = "原图缩略图", Placeholder = null };
-        _pcaTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "PCA-RGB") { Caption = "PCA-RGB (前 3 主成分)", Placeholder = null };
-        _cosineTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "Cosine") { Caption = FormatCosineCaption(RefGridX, RefGridY), Placeholder = null };
-        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "锐度") { Caption = "锐度 (edge_width_p20, 1.5-10 px)", Placeholder = null };
-        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "抖动拖影") { Caption = "抖动拖影矢量 (drag_width / direction)", Placeholder = null };
+        _thumbnailTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileThumbnail) { Caption = Strings.Tools.DiagTileThumbnail, Placeholder = null };
+        _pcaTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTilePca) { Caption = Strings.Tools.DiagTilePca, Placeholder = null };
+        _cosineTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileCosine(RefGridX, RefGridY)) { Caption = Strings.Tools.DiagTileCosine(RefGridX, RefGridY), Placeholder = null };
+        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileSharpness) { Caption = Strings.Tools.DiagTileSharpness, Placeholder = null };
+        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileShake) { Caption = Strings.Tools.DiagTileShake, Placeholder = null };
         _tiles = [_thumbnailTile, _pcaTile, _cosineTile, _sharpnessTile, _shakeTile];
     }
 
@@ -122,9 +123,9 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         cts?.Dispose();
 
         if (UiDispatcher.CheckAccess())
-            ClearAll("未加载");
+            ClearAll(Strings.Tools.DiagStatusNotLoaded);
         else
-            UiDispatcher.Post(() => ClearAll("未加载"));
+            UiDispatcher.Post(() => ClearAll(Strings.Tools.DiagStatusNotLoaded));
     }
 
     /// <summary>点击任意瓦片:落十字准星 + 以点击位置作 cosine 参考点(映射到 32×32)。</summary>
@@ -150,7 +151,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         var old = _cosine;
         _cosine = HeatmapBitmapBuilder.BuildViridis(cos, PatchGridPixels, PatchGridPixels);
         _cosineTile.Source = _cosine;
-        _cosineTile.Caption = FormatCosineCaption(gx, gy);
+        _cosineTile.Caption = Strings.Tools.DiagTileCosine(gx, gy);
         old?.Dispose();
         Changed?.Invoke();
     }
@@ -169,7 +170,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     {
         if (file == null)
         {
-            Post(() => ClearAll("未加载"), ct);
+            Post(() => ClearAll(Strings.Tools.DiagStatusNotLoaded), ct);
             return;
         }
 
@@ -177,7 +178,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         {
             if (ct.IsCancellationRequested) return;
             IsBusy = true;
-            Status = $"计算中…  {file.Name}";
+            Status = Strings.Tools.DiagStatusComputing(file.Name);
             Changed?.Invoke();
         });
 
@@ -198,7 +199,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
 
             if (dinoBitmap == null)
             {
-                Post(() => ClearAll("无法解码图片"), ct);
+                Post(() => ClearAll(Strings.Tools.DiagStatusUndecodable), ct);
                 return;
             }
 
@@ -225,7 +226,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
             float diagonal = MathF.Sqrt((float)cvW * cvW + (float)cvH * cvH);
             sharpness = HeatmapBitmapBuilder.BuildViridis(CvHeatmap.BuildSharpness(cv), CvGridPixels, CvGridPixels);
             var shakeField = CvHeatmap.BuildShakeField(cv, diagonal);
-            var rigidText = FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
+            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
 
             int rx = PatchGridPixels / 2;
             int ry = PatchGridPixels / 2;
@@ -260,7 +261,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
                 SwapPca(pca);
                 SwapCosine(cosine);
                 _shakeTile.ShakeField = shakeField;
-                _cosineTile.Caption = FormatCosineCaption(rx, ry);
+                _cosineTile.Caption = Strings.Tools.DiagTileCosine(rx, ry);
                 RigidMotionText = rigidText;
                 Status = file.Name;
                 IsBusy = false;
@@ -275,7 +276,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[DinoDiagnosticPresenter] 诊断计算失败: {ex}");
-            Post(() => ClearAll($"失败：{StatusMessages.ReasonFor(ex)}"), ct);
+            Post(() => ClearAll(Strings.Tools.DiagStatusFailed(StatusMessages.ReasonFor(ex))), ct);
         }
         finally
         {
@@ -301,7 +302,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         var old = _sharpness;
         _sharpness = next;
         _sharpnessTile.Source = next;
-        _sharpnessTile.Placeholder = next == null ? "未提取" : null;
+        _sharpnessTile.Placeholder = next == null ? Strings.Analysis.StateNotExtracted : null;
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
@@ -311,7 +312,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         var old = _pca;
         _pca = next;
         _pcaTile.Source = next;
-        _pcaTile.Placeholder = next == null ? "未提取" : null;
+        _pcaTile.Placeholder = next == null ? Strings.Analysis.StateNotExtracted : null;
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
@@ -321,7 +322,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         var old = _cosine;
         _cosine = next;
         _cosineTile.Source = next;
-        _cosineTile.Placeholder = next == null ? "未提取" : null;
+        _cosineTile.Placeholder = next == null ? Strings.Analysis.StateNotExtracted : null;
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
@@ -333,7 +334,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         SwapPca(null);
         SwapCosine(null);
         _shakeTile.ShakeField = null;
-        RigidMotionText = "未加载";
+        RigidMotionText = Strings.Tools.DiagStatusNotLoaded;
         _patchTokens = null;
         CrosshairU = null;
         CrosshairV = null;
@@ -359,27 +360,6 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         if (ct.IsCancellationRequested) return;
         action();
     });
-
-    /// <summary>
-    /// 把 v5 加权刚体拟合结果格式化为多行文本(研发判断用)。判定逻辑走 <see cref="ShakeClassifier"/>,
-    /// 与缩略图卡片的"抖"徽标同一份判定。
-    /// </summary>
-    private static string FormatRigidMotion(RigidMotionResult rigid, float diagonal)
-    {
-        float translateR = diagonal > 0 ? rigid.TranslationMagnitude / diagonal : 0f;
-        string label = ShakeClassifier.FormatLabel(ShakeClassifier.Classify(rigid, diagonal));
-
-        return $"样本 {rigid.SampleCount} 格 ({rigid.MaskRatio * 100f:F1}%)\n" +
-               $"Σw   = {rigid.WeightSum:F1}\n" +
-               $"|T|  = {rigid.TranslationMagnitude:F2} px  ({translateR * 100f:F3}% D)\n" +
-               $"|ω|  = {rigid.RotationMagnitude:F3} rad\n" +
-               $"残差 = {rigid.ResidualRms:F2} px\n" +
-               $"R_global = {rigid.DirectionalConsistency:F2}  R_local p10 = {rigid.RLocalP10:F2}\n" +
-               $"判定:{label}";
-    }
-
-    /// <summary>cosine 瓦片说明文字(含当前参考点)。</summary>
-    private static string FormatCosineCaption(int x, int y) => $"Cosine 相似度  参考点: {x}, {y}";
 
     /// <summary>取消在途任务并释放本 presenter 持有的全部位图。</summary>
     public void Dispose()

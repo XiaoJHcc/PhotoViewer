@@ -263,9 +263,9 @@
 
 | ID | macOS | iOS·iPadOS | Windows | Android |
 |---|---|---|---|---|
-| COPY-01 | 代码核对；主屏全分区、报错/提示条与清库弹窗已对齐，设置与工具页其余项待阶段 4 | 代码核对；主屏全分区与共享报错/提示条已对齐，设置与工具页待阶段 4 | 代码核对；主屏全分区、报错/提示条与 AI 清库页已对齐（移除 `features.db` 解释行），待 Windows 实跑 | 代码核对；主屏全分区、报错/提示条与存储原因已对齐，待 Android 实跑 |
-| COPY-02 | 程序化通过；`generate-strings.py --check`（357 令牌）零违规，主屏与共享层已清除「评分」「收纳」「canonical」「L1」等禁词 | 程序化通过；共享层、主屏与 Apple 解码已对齐受控术语表 | 程序化通过；共享层、主屏与 Windows 清库页已对齐受控术语表 | 程序化通过；共享层、主屏与 Android 存储层已对齐受控术语表 |
-| COPY-03 | 程序化通过；三段式报错、双行失败态、命令/菜单与分析/相似空态通过 `CoreContractCheck` | 程序化通过；同 macOS，iOS 筛选计数括号与星级控件已对齐 | 程序化通过；同 macOS，`SettingsDefaultsCheck` 通过，待 Windows 界面复核 | 程序化通过；同 macOS，修复相似面板未提取语序，待 Android 界面复核 |
-| COPY-04 | 程序化通过；源文案零手写中英数空格，`CjkAutoSpacingMode.None` 交由 CoreText 原生 `1/8 em` 留白 | 程序化通过；同 macOS 交由 CoreText 原生 `1/8 em` 留白，菜单计数改全角括号 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），分析页半角逗号已修正，界面实测待 Windows | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），运行时契约通过 `StringCatalogChecks`，界面实测待 Android |
-| COPY-05 | 程序化通过；`Design/strings/`（357 令牌）生成 `Strings.g.cs` + `strings.g.js` 且 `--check` 接入任务与 CI，阶段 1–3 主屏与报错已全迁 | 程序化通过；同 macOS，主屏与报错已迁移且 iOS 模拟器构建 0 警告 0 错误 | 程序化通过；共享层与主屏已迁移，设置/工具页待阶段 4 | 程序化通过；共享层与主屏已迁移，设置/工具页待阶段 4 |
+| COPY-01 | 代码核对；主屏、设置（含 SwiftUI 快照）、工具、诊断与报错全收口，移除启动日志句与内部术语 | 代码核对；主屏、设置、工具、诊断与报错全收口 | 代码核对；主屏、设置、工具、诊断与报错全收口，移除 `features.db` 与冗余解释行，待 Windows 实跑 | 代码核对；主屏、设置、工具、诊断与报错全收口，待 Android 实跑 |
+| COPY-02 | 程序化通过；`generate-strings.py --check`（500 令牌 + 58 受护文件）零违规，全端清除「评分」「收纳」「刚体拟合」「canonical」「L1」等禁词 | 程序化通过；同 macOS，双版模拟器构建通过 | 程序化通过；同 macOS，待 Windows 实跑 | 程序化通过；同 macOS，待 Android 实跑 |
+| COPY-03 | 程序化通过；三段式报错、双行失败态、结构化 8 行抖动分析、加载态统一「正在载入…」通过 `CoreContractCheck` / `SettingsDefaultsCheck` | 程序化通过；同 macOS | 程序化通过；同 macOS，待 Windows 实跑 | 程序化通过；同 macOS，待 Android 实跑 |
+| COPY-04 | 程序化通过；源文案零手写中英数空格，`CjkAutoSpacingMode.None` 交由 CoreText 原生 `1/8 em` 留白 | 程序化通过；同 macOS 交由 CoreText 原生 `1/8 em` 留白 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），半角标点全修正，待 Windows 实测 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），运行时契约通过，待 Android 实测 |
+| COPY-05 | 程序化通过；`Design/strings/`（500 令牌）生成 `Strings.g.cs` + `strings.g.js`，SwiftUI 经 JSON 快照消费，58 受护文件防回流门禁接入任务与 CI | 程序化通过；同 macOS，双版模拟器构建 0 警告 0 错误 | 程序化通过；共享层、主屏、设置与工具页全迁，58 受护文件含 Windows 全部设置与工具页 | 程序化通过；共享层、主屏、设置与工具页全迁 |
 | COPY-06 | 程序化通过；运行时语言解析、复数、整句模板与错误边界通过 `StringCatalogChecks` / `StatusMessageChecks` | 程序化通过；同 macOS | 程序化通过；同 macOS | 程序化通过；同 macOS |

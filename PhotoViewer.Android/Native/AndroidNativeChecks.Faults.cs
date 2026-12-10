@@ -16,6 +16,7 @@ using PhotoViewer.Android.Core;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -825,7 +826,7 @@ internal static partial class AndroidNativeChecks
             await WaitAsync(() => presenter.ThumbnailTile.Source != null && presenter.SharpnessTile.Source != null
                 && presenter.ShakeTile.ShakeField != null, "CV 诊断三瓦片出图", 90000);
             Check("CV 诊断三瓦片可现算",
-                presenter.Status == file.Name && !presenter.IsBusy && presenter.RigidMotionText != "未加载",
+                presenter.Status == file.Name && !presenter.IsBusy && presenter.RigidMotionText != Strings.Tools.DiagStatusNotLoaded,
                 $"status={presenter.Status} busy={presenter.IsBusy} rigid={presenter.RigidMotionText}");
             Check("CV 诊断无 DINO/模型错误状态",
                 !presenter.Status.Contains("DINO", StringComparison.Ordinal)

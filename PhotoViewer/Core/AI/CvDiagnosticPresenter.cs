@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 
@@ -25,9 +26,9 @@ public sealed class CvDiagnosticPresenter : IDisposable
 
     public CvDiagnosticPresenter()
     {
-        _thumbnailTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "原图缩略图") { Caption = "原图缩略图", Placeholder = null };
-        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "锐度") { Caption = "锐度 (edge_width_p20, 1.5-10 px)", Placeholder = null };
-        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "抖动拖影") { Caption = "抖动拖影矢量 (drag_width / direction)", Placeholder = null };
+        _thumbnailTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileThumbnail) { Caption = Strings.Tools.DiagTileThumbnail, Placeholder = null };
+        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileSharpness) { Caption = Strings.Tools.DiagTileSharpness, Placeholder = null };
+        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Tools.DiagTileShake) { Caption = Strings.Tools.DiagTileShake, Placeholder = null };
         _tiles = [_thumbnailTile, _sharpnessTile, _shakeTile];
     }
 
@@ -35,12 +36,12 @@ public sealed class CvDiagnosticPresenter : IDisposable
     public AnalysisTile ThumbnailTile => _thumbnailTile;
     public AnalysisTile SharpnessTile => _sharpnessTile;
     public AnalysisTile ShakeTile => _shakeTile;
-    public string Status { get; private set; } = "未加载";
+    public string Status { get; private set; } = Strings.Tools.DiagStatusNotLoaded;
     public bool IsBusy { get; private set; }
     public double AspectRatio { get; private set; } = 1.0;
     public double? CrosshairU { get; private set; }
     public double? CrosshairV { get; private set; }
-    public string RigidMotionText { get; private set; } = "未加载";
+    public string RigidMotionText { get; private set; } = Strings.Tools.DiagStatusNotLoaded;
     public event Action? Changed;
     public event Action? CrosshairChanged;
 
@@ -58,8 +59,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
         _cts = null;
         cts?.Cancel();
         cts?.Dispose();
-        if (UiDispatcher.CheckAccess()) ClearAll("未加载");
-        else UiDispatcher.Post(() => ClearAll("未加载"));
+        if (UiDispatcher.CheckAccess()) ClearAll(Strings.Tools.DiagStatusNotLoaded);
+        else UiDispatcher.Post(() => ClearAll(Strings.Tools.DiagStatusNotLoaded));
     }
 
     public void OnTileClicked(double u, double v)
@@ -81,7 +82,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
     {
         if (file == null)
         {
-            Post(() => ClearAll("未加载"), ct);
+            Post(() => ClearAll(Strings.Tools.DiagStatusNotLoaded), ct);
             return;
         }
 
@@ -89,7 +90,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
         {
             if (ct.IsCancellationRequested) return;
             IsBusy = true;
-            Status = $"计算中…  {file.Name}";
+            Status = Strings.Tools.DiagStatusComputing(file.Name);
             Changed?.Invoke();
         });
 
@@ -107,7 +108,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
             cvBitmap = cvTask.Result;
             if (thumbnail == null)
             {
-                Post(() => ClearAll("无法解码图片"), ct);
+                Post(() => ClearAll(Strings.Tools.DiagStatusUndecodable), ct);
                 return;
             }
 
@@ -119,7 +120,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
             float diagonal = MathF.Sqrt((float)cvW * cvW + (float)cvH * cvH);
             sharpness = HeatmapBitmapBuilder.BuildViridis(CvHeatmap.BuildSharpness(cv), CvGridPixels, CvGridPixels);
             var shakeField = CvHeatmap.BuildShakeField(cv, diagonal);
-            var rigidText = FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
+            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
             double ratio = thumbnail.Height > 0 ? (double)thumbnail.Width / thumbnail.Height : 1.0;
 
             var ownedThumbnail = thumbnail;
@@ -149,7 +150,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[CvDiagnosticPresenter] 诊断计算失败: {ex}");
-            Post(() => ClearAll($"失败：{StatusMessages.ReasonFor(ex)}"), ct);
+            Post(() => ClearAll(Strings.Tools.DiagStatusFailed(StatusMessages.ReasonFor(ex))), ct);
         }
         finally
         {
@@ -172,7 +173,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
         var old = _sharpness;
         _sharpness = next;
         _sharpnessTile.Source = next;
-        _sharpnessTile.Placeholder = next == null ? "未提取" : null;
+        _sharpnessTile.Placeholder = next == null ? Strings.Analysis.StateNotExtracted : null;
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
@@ -185,7 +186,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
         oldThumbnail?.Dispose();
         SwapSharpness(null);
         _shakeTile.ShakeField = null;
-        RigidMotionText = "未加载";
+        RigidMotionText = Strings.Tools.DiagStatusNotLoaded;
         CrosshairU = null;
         CrosshairV = null;
         Status = status;
@@ -200,19 +201,6 @@ public sealed class CvDiagnosticPresenter : IDisposable
         action();
     });
 
-    private static string FormatRigidMotion(RigidMotionResult rigid, float diagonal)
-    {
-        float translateR = diagonal > 0 ? rigid.TranslationMagnitude / diagonal : 0f;
-        string label = ShakeClassifier.FormatLabel(ShakeClassifier.Classify(rigid, diagonal));
-        return $"样本 {rigid.SampleCount} 格 ({rigid.MaskRatio * 100f:F1}%)\n" +
-               $"Σw   = {rigid.WeightSum:F1}\n" +
-               $"|T|  = {rigid.TranslationMagnitude:F2} px  ({translateR * 100f:F3}% D)\n" +
-               $"|ω|  = {rigid.RotationMagnitude:F3} rad\n" +
-               $"残差 = {rigid.ResidualRms:F2} px\n" +
-               $"R_global = {rigid.DirectionalConsistency:F2}  R_local p10 = {rigid.RLocalP10:F2}\n" +
-               $"判定:{label}";
-    }
-
     public void Dispose()
     {
         if (_disposed) return;
@@ -220,6 +208,6 @@ public sealed class CvDiagnosticPresenter : IDisposable
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
-        ClearAll("未加载");
+        ClearAll(Strings.Tools.DiagStatusNotLoaded);
     }
 }

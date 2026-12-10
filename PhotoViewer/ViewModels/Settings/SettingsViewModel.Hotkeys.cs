@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Linq;
 using ReactiveUI;
 using System.Reactive;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 
@@ -352,8 +353,8 @@ public partial class SettingsViewModel
             set => this.RaiseAndSetIfChanged(ref _secondaryHotkey, value);
         }
 
-        public string PrimaryHotkeyText => PrimaryHotkey?.ToDisplayString() ?? "未设置";
-        public string SecondaryHotkeyText => SecondaryHotkey?.ToDisplayString() ?? "未设置";
+        public string PrimaryHotkeyText => PrimaryHotkey?.ToDisplayString() ?? Strings.Settings.HotkeyUnset;
+        public string SecondaryHotkeyText => SecondaryHotkey?.ToDisplayString() ?? Strings.Settings.HotkeyUnset;
 
         private bool _hasPrimaryConflict;
         public bool HasPrimaryConflict

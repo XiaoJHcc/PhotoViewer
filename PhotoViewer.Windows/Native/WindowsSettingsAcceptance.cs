@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -11,6 +12,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Shared;
@@ -95,12 +97,13 @@ internal static class WindowsSettingsAcceptance
 
             Require(window.Settings.PerformanceBudgetInfo.Contains("系统内存")
                 && window.Settings.PerformanceBudgetInfo.Contains("可用"), "设备提示缺少系统总内存或可用内存");
-            Require(window.Settings.BitmapCacheCountInfo.StartsWith("可缓存 ")
-                && window.Settings.BitmapCacheCountInfo.Contains("张适屏照片 / ")
-                && window.Settings.BitmapCacheCountInfo.Contains("张 3300 万像素照片"), "缓存提示缺少两档照片张数");
+            Require(window.Settings.BitmapCacheCountInfo.Contains("适屏照片")
+                && window.Settings.BitmapCacheCountInfo.Contains("3300")
+                && window.Settings.BitmapCacheCountInfo.Contains("万像素照片"), "缓存提示缺少两档照片张数");
             CheckDeviceCapability(window, checks);
             checks.Add(
-                $"PASS budget defaults: 缓存 {window.Settings.BitmapCacheMaxMemory} MB / {window.Settings.BitmapCacheMaxCount} 张"
+                $"PASS budget defaults: 缓存 {Strings.Format.Megabytes(window.Settings.BitmapCacheMaxMemory)}"
+                + $" / {Strings.Format.PhotoCount(window.Settings.BitmapCacheMaxCount)}"
                 + $"; 后台解码线程 {window.Settings.NativePreloadParallelism}/{window.Settings.NativePreloadParallelismMaximum}"
                 + $"; 提示 1: {window.Settings.PerformanceBudgetInfo}"
                 + $"; 提示 2: {window.Settings.BitmapCacheCountInfo}");
@@ -150,10 +153,10 @@ internal static class WindowsSettingsAcceptance
             var aiTexts = FindDescendants<TextBlock>(window.Pages[4])
                 .Select(text => text.Text)
                 .ToList();
-            Require(aiTexts.Any(text => text == "即时计算 CV"), "标准版设置 AI 页缺少即时计算 CV 开关");
+            Require(aiTexts.Any(text => text == Strings.Settings.AiImmediateCv), "标准版设置 AI 页缺少即时计算 CV 开关");
             Require(!aiTexts.Any(text => text.Contains("DINO", StringComparison.Ordinal)
                 || text.Contains("相似", StringComparison.Ordinal)
-                || text.Contains("特征数据库", StringComparison.Ordinal)),
+                || text.Contains(Strings.Settings.AiDatabaseGroup, StringComparison.Ordinal)),
                 "标准版设置 AI 页仍有 DINO / 相似聚类 / 特征数据库文案");
             checks.Add($"PASS edition settings AI page ({WindowsProductInfo.EditionName}): only 即时计算 CV; no similarity parameters, no DINO toggle, no feature-database entry");
 #endif
@@ -166,7 +169,7 @@ internal static class WindowsSettingsAcceptance
             // SETTINGS-02/06：同名文件开关固定为第一项且不带分组小标题。
             var fileStack = (StackPanel)((ScrollViewer)window.Pages[0]).Content;
             Require(fileStack.Children.Count > 1 && fileStack.Children[1] is SettingsCard sameNameCard
-                && sameNameCard.Header?.ToString() == "同名文件视为同一张图片"
+                && sameNameCard.Header?.ToString() == Strings.Settings.FileSameNameTitle
                 && sameNameCard.Content is ToggleSwitch,
                 "同名文件开关不是文件页第一项");
             Require(!FindDescendants<TextBlock>(window.Pages[0]).Any(text => text.Text == "同名文件"),
@@ -177,7 +180,7 @@ internal static class WindowsSettingsAcceptance
 
             // SETTINGS-16：标题、右半区拉条与固定宽数值保持同行。
             var memoryTitle = FindDescendants<TextBlock>(window.Pages[0])
-                .FirstOrDefault(text => text.Text == "缓存内存上限")
+                .FirstOrDefault(text => text.Text == Strings.Settings.FileCacheMemory)
                 ?? throw new InvalidOperationException("文件页没有“缓存内存上限”行");
             var memoryRow = VisualTreeHelper.GetParent(memoryTitle) as FrameworkElement
                 ?? throw new InvalidOperationException("缓存内存行缺少内容容器");
@@ -185,7 +188,7 @@ internal static class WindowsSettingsAcceptance
             var memorySlider = FindDescendant<Slider>(memoryRow)
                 ?? throw new InvalidOperationException("缓存内存行没有拉条");
             var memoryValue = FindDescendants<TextBlock>(memoryRow)
-                .FirstOrDefault(text => text.Text == $"{window.Settings.BitmapCacheMaxMemory} MB")
+                .FirstOrDefault(text => text.Text == Strings.Format.Megabytes(window.Settings.BitmapCacheMaxMemory))
                 ?? throw new InvalidOperationException("缓存内存行没有当前值文本");
             var rowBounds = BoundsOf(memoryRow, window.Root);
             var titleBounds = BoundsOf(memoryTitle, window.Root);
@@ -270,7 +273,7 @@ internal static class WindowsSettingsAcceptance
             var presetPercent = FindDescendants<TextBlock>(presetRow).FirstOrDefault(text => text.Text == "%")
                 ?? throw new InvalidOperationException("预设行没有 % 单位");
             var presetDelete = FindDescendants<Button>(presetRow)
-                .FirstOrDefault(button => (ToolTipService.GetToolTip(button) as string) == "移除预设")
+                .FirstOrDefault(button => (ToolTipService.GetToolTip(button) as string) == Strings.Settings.PreviewRemovePreset)
                 ?? throw new InvalidOperationException("预设行没有删除按钮");
             var presetRowBounds = BoundsOf(presetRow, window.Root);
             var presetGroupLeft = BoundsOf(presetEditors[0], window.Root).Left;
@@ -371,11 +374,10 @@ internal static class WindowsSettingsAcceptance
                 throw new InvalidOperationException("快捷键列表没有可重排的行集合");
             }
 
-            // SETTINGS-08：布局分组标题固定为「边栏布局位置」，控制栏功能分组不改名。
+            // SETTINGS-08：布局分组标题与控制栏功能分组标题取同一套分类文案。
             var controlTexts = FindDescendants<TextBlock>(window.Pages[2]).Select(text => text.Text).ToArray();
-            Require(controlTexts.Contains("边栏布局位置"), "控制页布局分组标题不是“边栏布局位置”");
-            Require(!controlTexts.Contains("控制栏布局位置"), "控制页仍用旧标题“控制栏布局位置”");
-            Require(controlTexts.Contains("控制栏功能与快捷键"), "控制栏功能分组标题被改名");
+            Require(controlTexts.Contains(Strings.Settings.LayoutSidebarTitle), "控制页缺少布局分组标题");
+            Require(controlTexts.Contains(Strings.Settings.ControlCommandsGroup), "控制页缺少控制栏功能分组标题");
             Require(!FindDescendants<TextBlock>(window.Pages[3]).Any(text => text.Text.Length == 0 && text.ActualWidth > 0),
                 "EXIF 页出现空标题");
 
@@ -420,7 +422,8 @@ internal static class WindowsSettingsAcceptance
                 .Count(icon => icon.Width == WindowsSettingsPages.HotkeyIconSize);
             Require(exifIcons == 0, $"EXIF 显示表不应带命令图标槽: {exifIcons}");
             checks.Add(
-                $"PASS SETTINGS-01/08: 布局分组标题为“边栏布局位置”、控制栏功能分组未改名; 快捷键行 勾选→图标({iconBounds.Right - iconBounds.Left:0} 宽)→命令名 间距 8/8, EXIF 表无命令图标");
+                $"PASS SETTINGS-01/08: 布局分组标题为“{Strings.Settings.LayoutSidebarTitle}”、控制栏功能分组为“{Strings.Settings.ControlCommandsGroup}”;"
+                + $" 快捷键行 勾选→图标({iconBounds.Right - iconBounds.Left:0} 宽)→命令名 间距 8/8, EXIF 表无命令图标");
 
             var firstRow = rows[0];
             rows.RemoveAt(0);
@@ -435,10 +438,10 @@ internal static class WindowsSettingsAcceptance
             recordPeer.Invoke();
             await Task.Delay(40);
             var recordText = FindDescendant<TextBlock>(recordButton);
-            Require(recordText?.Text == "按下按键…", "录制态按钮文本未切换");
+            Require(recordText?.Text == Strings.Settings.HotkeyRecording, "录制态按钮文本未切换");
             window.Recorder.Cancel();
             await Task.Delay(40);
-            Require(recordText?.Text != "按下按键…", "取消录制后按钮文本未复位");
+            Require(recordText?.Text != Strings.Settings.HotkeyRecording, "取消录制后按钮文本未复位");
             checks.Add("PASS hotkey record: begin/cancel updates button state");
 
             // 关闭时提交尚未失焦的预设编辑。
@@ -523,7 +526,9 @@ internal static class WindowsSettingsAcceptance
                 long screenCount = bytes / (pixels * PhotoViewer.Core.Image.BitmapLoader.ProxyBytesPerPixel);
                 long fullCount = bytes / (PhotoViewer.Core.Image.DeviceCacheCapability.FullPhotoPixels
                     * PhotoViewer.Core.Image.BitmapLoader.NormalFullBytesPerPixel);
-                capacityText = $"可缓存 {screenCount} 张适屏照片 / {fullCount} 张 3300 万像素照片";
+                capacityText = Strings.Settings.FileCacheCapacityBoth(
+                    screenCount.ToString(CultureInfo.InvariantCulture),
+                    fullCount.ToString(CultureInfo.InvariantCulture));
                 foreach (var count in new[] { 1, 400 })
                 {
                     settings.BitmapCacheMaxCount = count;
@@ -617,7 +622,8 @@ internal static class WindowsSettingsAcceptance
                                 for (var delay = 100; delay <= 2000; delay += 100)
                                 {
                                     slider.Value = delay;
-                                    Require(window.Settings.VisibleCenterDelayMs == delay && value.Text == $"{delay} ms",
+                                    Require(window.Settings.VisibleCenterDelayMs == delay
+                                        && value.Text == Strings.Format.Milliseconds(delay),
                                         $"SETTINGS-06 延时挡位未同步: {delay}, actual={window.Settings.VisibleCenterDelayMs}/{value.Text}");
                                 }
                                 Require(Math.Abs(BoundsOf(slider, window.Root).Right - bounds.Right) < .5,

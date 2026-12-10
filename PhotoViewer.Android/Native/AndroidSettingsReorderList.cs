@@ -178,7 +178,8 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         bool CheckInactive,
         double CheckAlpha);
 
-    private static string HotkeyBinding(string text, bool conflict) => conflict ? $"{text}（冲突）" : text;
+    private static string HotkeyBinding(string text, bool conflict)
+        => conflict ? $"{text}{Strings.Settings.HotkeyConflictSuffix}" : text;
 
     /// <summary>开始拖动指定行。</summary>
     internal void StartDrag(View row)
@@ -194,9 +195,9 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         int count = _count();
         if (position == NoPosition) return;
         var menu = new PopupMenu(Context!, row.HandleView);
-        var up = menu.Menu!.Add(0, 0, 0, "上移")!;
+        var up = menu.Menu!.Add(0, 0, 0, Strings.Settings.HotkeyMoveUp)!;
         up.SetEnabled(position > 0);
-        var down = menu.Menu!.Add(0, 1, 1, "下移")!;
+        var down = menu.Menu!.Add(0, 1, 1, Strings.Settings.HotkeyMoveDown)!;
         down.SetEnabled(position < count - 1);
         menu.MenuItemClick += (_, args) =>
         {
@@ -361,7 +362,7 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
             _handle.Clickable = true;
             _handle.Focusable = true;
             _handle.LongClickable = true;
-            _handle.ContentDescription = "排序把手：轻点打开上移/下移菜单，长按拖动";
+            _handle.ContentDescription = Strings.Settings.HotkeyReorderHandleAria;
             _handle.Click += (_, _) => _owner.ShowMoveMenu(this);
             _handle.LongClick += (_, args) =>
             {
@@ -516,27 +517,29 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
             _subtitle.Visibility = ViewStates.Gone;
             bool primaryRecording = item.IsRecording?.Invoke(true) ?? false;
             bool secondaryRecording = item.IsRecording?.Invoke(false) ?? false;
-            string primary = primaryRecording ? "按下按键…" : hotkey.PrimaryHotkeyText;
-            string secondary = secondaryRecording ? "按下按键…" : hotkey.SecondaryHotkeyText;
-            _primaryChip.Text = $"主 {HotkeyBinding(primary, hotkey.HasPrimaryConflict && !primaryRecording)}";
+            string primary = primaryRecording ? Strings.Settings.HotkeyRecording : hotkey.PrimaryHotkeyText;
+            string secondary = secondaryRecording ? Strings.Settings.HotkeyRecording : hotkey.SecondaryHotkeyText;
+            string primaryLabel = Strings.Settings.HotkeyPrimaryLabel(
+                HotkeyBinding(primary, hotkey.HasPrimaryConflict && !primaryRecording));
+            string secondaryLabel = Strings.Settings.HotkeySecondaryLabel(
+                HotkeyBinding(secondary, hotkey.HasSecondaryConflict && !secondaryRecording));
+            _primaryChip.Text = primaryLabel;
             _primaryChip.SetTextColor(primaryRecording ? AndroidUiTheme.Accent
                 : hotkey.HasPrimaryConflict ? AndroidUiTheme.ErrorText : AndroidUiTheme.TextPrimary);
-            _primaryChip.ContentDescription = $"{hotkey.Name} 主绑定 {primary}"
-                + (hotkey.HasPrimaryConflict ? "，冲突" : "")
-                + (primaryRecording ? "，正在录制，按 Esc 取消，Delete 清空" : "，点按开始录制");
+            _primaryChip.ContentDescription = $"{hotkey.Name} {primaryLabel}"
+                + (primaryRecording ? Strings.Settings.HotkeyRecordingAriaSuffix : string.Empty);
             _primaryClear.Enabled = !primaryRecording;
             _primaryClear.Alpha = primaryRecording ? .35f : 1f;
-            _primaryClear.ContentDescription = $"清空 {hotkey.Name} 主绑定";
+            _primaryClear.ContentDescription = Strings.Settings.HotkeyClearPrimaryAria(hotkey.Name);
 
-            _secondaryChip.Text = $"次 {HotkeyBinding(secondary, hotkey.HasSecondaryConflict && !secondaryRecording)}";
+            _secondaryChip.Text = secondaryLabel;
             _secondaryChip.SetTextColor(secondaryRecording ? AndroidUiTheme.Accent
                 : hotkey.HasSecondaryConflict ? AndroidUiTheme.ErrorText : AndroidUiTheme.TextPrimary);
-            _secondaryChip.ContentDescription = $"{hotkey.Name} 次绑定 {secondary}"
-                + (hotkey.HasSecondaryConflict ? "，冲突" : "")
-                + (secondaryRecording ? "，正在录制，按 Esc 取消，Delete 清空" : "，点按开始录制");
+            _secondaryChip.ContentDescription = $"{hotkey.Name} {secondaryLabel}"
+                + (secondaryRecording ? Strings.Settings.HotkeyRecordingAriaSuffix : string.Empty);
             _secondaryClear.Enabled = !secondaryRecording;
             _secondaryClear.Alpha = secondaryRecording ? .35f : 1f;
-            _secondaryClear.ContentDescription = $"清空 {hotkey.Name} 次绑定";
+            _secondaryClear.ContentDescription = Strings.Settings.HotkeyClearSecondaryAria(hotkey.Name);
             UpdateDescription();
         }
 
@@ -545,19 +548,19 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         {
             if (_item == null) return;
             string description = _item.AccessibilityDescription
-                ?? $"{_item.Title}，{(_item.GetChecked() ? "已启用" : "未启用")}";
+                ?? $"{_item.Title}，{(_item.GetChecked() ? Strings.Settings.ControlEnabled : Strings.Settings.ControlDisabled)}";
             if (_item.GetChecked() && _item.InactiveCheck?.Invoke() == true)
-                description += "，未在手机控制栏显示";
+                description += Strings.Settings.ControlHiddenOnPhoneSuffix;
             bool editable = _item.RecordingEnabled?.Invoke() ?? false;
             if (editable && _item.Hotkey is { } hotkey)
             {
-                description += $"，主绑定 {HotkeyBinding(hotkey.PrimaryHotkeyText, hotkey.HasPrimaryConflict)}"
-                    + $"，次绑定 {HotkeyBinding(hotkey.SecondaryHotkeyText, hotkey.HasSecondaryConflict)}";
+                description += $"，{Strings.Settings.HotkeyPrimaryLabel(HotkeyBinding(hotkey.PrimaryHotkeyText, hotkey.HasPrimaryConflict))}"
+                    + $"，{Strings.Settings.HotkeySecondaryLabel(HotkeyBinding(hotkey.SecondaryHotkeyText, hotkey.HasSecondaryConflict))}";
             }
             ContentDescription = description;
             _check.ContentDescription = description;
             _handle.ContentDescription = _item.ShowHandle
-                ? $"{_item.Title} 排序把手：轻点打开上移/下移菜单，长按拖动"
+                ? $"{_item.Title} {Strings.Settings.HotkeyReorderHandleAria}"
                 : string.Empty;
         }
 
