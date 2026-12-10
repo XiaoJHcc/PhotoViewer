@@ -15,7 +15,8 @@
 | `apple-native.md` | L4 原生基准 | 三级规范：一级产品设计标准、二级 Apple 原生行为基准（macOS 26/27 与 iOS 26/27 实机）、三级其他平台差异与取舍；Apple 平台直接交给系统控件，非 Apple 平台与 Web 须将二级完整对齐，仅排除三级已登记取舍 |
 | `platforms.md` | L4 | 各平台控件选型、原生能力融合、实现入口与已登记的平台差异 |
 | `status.md` | — | 按设计 ID 记录四端实现与验收状态；规则正文不写状态 |
-| [architecture.md](architecture.md) | — | 非 UI 的跨模块架构与流程（不在本规范分层内） |
+| [backend/](backend/README.md) | — | 后台系统架构分层与行为规范（与 `spec/` 平行，不属 UI 分层） |
+| [architecture.md](architecture.md) | — | 非 UI 的跨模块流程概览与端侧链路说明（约束性契约以 `backend/` 为准） |
 
 ## 2. 分层
 

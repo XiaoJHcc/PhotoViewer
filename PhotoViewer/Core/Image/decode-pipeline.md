@@ -1,6 +1,6 @@
 # Core/Image 解码流水线内部契约
 
-> 模块内部机制与并发不变量。跨模块端到端流程见[架构 §5.1 图片加载流水线](../../../Design/architecture.md#51-图片加载流水线)；返回 [AGENTS.md](AGENTS.md)。
+> 模块内部机制与并发不变量。正式后台规范契约见 [Design/backend/04-decode-cache.md](../../../Design/backend/04-decode-cache.md)；跨模块端到端流程见[架构 §5.1 图片加载流水线](../../../Design/architecture.md#51-图片加载流水线)；返回 [AGENTS.md](AGENTS.md)。
 
 ## 1. 解码产物与租约
 

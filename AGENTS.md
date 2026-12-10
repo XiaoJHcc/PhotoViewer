@@ -11,6 +11,7 @@ PhotoViewer 是面向摄影师的跨平台选片应用（JPG/HEIF 浏览、评�
 - 产品范围、截图与支持格式：[README.md](README.md)
 - 构建、运行与发布：[DEV.md](DEV.md)（统一使用 VS Code Tasks）
 - 跨模块架构、平台差异与关键流程：[Design/architecture.md](Design/architecture.md)
+- **后台系统架构与行为规范（B0–B4 分层、存储/身份/三库/评分/解码/缓存/内存/AI/设置/装配）**：[Design/backend/README.md](Design/backend/README.md)
 - **设计规范总则（UI 改动先改设计再四端执行、设计 ID、令牌、Web 参考壳）**：[Design/README.md](Design/README.md)
 - UI 行为规则、平台实现与验收状态：[Design/spec/](Design/spec/00-principles.md) · [Design/platforms.md](Design/platforms.md) · [Design/status.md](Design/status.md)
 - 当前重构进度、分支与下一步：[Plans/native-rebuild-handoff.md](Plans/native-rebuild-handoff.md) · 收尾阶段：[Plans/native-rebuild-phase-6.md](Plans/native-rebuild-phase-6.md)
