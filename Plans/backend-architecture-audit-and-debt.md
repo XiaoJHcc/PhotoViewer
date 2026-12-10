@@ -74,7 +74,7 @@
 | **P0** | `AI-06`<br>`ARCH-05` | **Standard 版 CV 抖动徽标数据断链**<br>1. [PhotoViewer.csproj:35](../PhotoViewer/PhotoViewer.csproj) 在 `PhotoViewerEdition == standard` 时 `<Compile Remove="Core/AI/FolderFeatureIndexer.cs" />`。<br>2. [CvDiagnosticPresenter.cs:12](../PhotoViewer/Core/AI/CvDiagnosticPresenter.cs) 明确不落库；[PhotoDatabase.cs:273](../PhotoViewer/Core/Database/PhotoDatabase.cs) 的 `WriteCvGridAsync` 为零调用死方法；而 `ShakeFlagService` 只从 `features.db` 读取 `cv_grid`。 | Standard 版自身无法向 `features.db` 写入 `cv_grid`；在移动端独立沙盒或未运行过 AI 版桌面端的环境中，胶片栏/主图抖动徽标永久无数据。 |
 | **P1** | `EXIF-04`<br>`EXIF-05` | **星级写路径策略快照滞后与 Sidecar 索引竞态**<br>1. [PhotoGroupMap.cs:33-34](../PhotoViewer/Core/Image/PhotoGroupMap.cs) 在构造 `PhotoGroup` 时快照 `EnableRatingDatabase` 与 `RatingDatabaseWriteMode`，[MainViewModel.cs:762-764](../PhotoViewer/ViewModels/Main/MainViewModel.cs) 的 `GetRatingGroup` 直接返回 `file.Group`，依赖列表重投影隐式刷新。<br>2. `RatingSidecarIndex` 仅支持 `Add`/`Find` 而不支持单条目失效或更新；新建 `.xmp` sidecar 后，[FolderLoadSession.cs:281](../PhotoViewer/ViewModels/Main/FolderLoadSession.cs) 中仍在运行的后台元数据首读会持旧索引与 `RefreshAfterRatingSyncAsync` 发生竞态。 | 设置切换或同步后存在短暂读取到过时写入策略快照的窗口；后台首读在并发新建 sidecar 时可能用旧快照覆盖最新星级状态。 |
 | **P1** | `AI-04` | **`DinoFeatureCache` 共享单飞取消污染与双输入口径**<br>1. [DinoFeatureCache.cs:52-54](../PhotoViewer/Core/AI/DinoFeatureCache.cs) 使用 `Lazy<Task<float[]?>>` 在首次进入时捕获首个调用方的 `CancellationToken`。<br>2. 批量索引路径走 `BitmapLoader.AcquireAnalysisThumbnailAsync(file, 560)`，而单张懒加载走 `ThumbnailService.GetThumbnailAsync(file, 560)`，两条 560 短边获取路径缺乏统一的数值/缩放契约校验。 | 首个调用方取消任务时，会导致 `_inflight` 中共享同一 `Lazy` 的其余并发等待方无辜连带取消；两条取图链路在色彩/插值/朝向细节上存在静默漂移风险。 |
-| **P1** | `CONF-01`<br>`CONF-02` | **设置编解码隐式开关覆写与事件线程脱离**<br>1. [SettingsDocumentCodec.cs:167](../PhotoViewer/Core/Settings/SettingsDocumentCodec.cs) 在反序列化时硬编码 `EnableRatingDatabase = false`（而序列化 `L441` 正常写出 `settings.EnableRatingDatabase`），与 `SETTINGS-09`、`TOOLS-07` 口径矛盾。<br>2. [SettingsRepository.cs:212,266](../PhotoViewer/Core/Settings/SettingsRepository.cs) 在 `await ...ConfigureAwait(false)` 之后直接触发 `StateChanged`，导致回调落在线程池线程。 | 即使用户或配置曾开启星级数据库，重启加载也会被静默重置为 `false`；订阅 `StateChanged` 的上层对象若未显式切回 UI 线程，易产生跨线程访问异常。 |
+| **P1** | `CONF-01`<br>`CONF-02`<br>`ARCH-09` | **设置编解码隐式开关覆写与事件线程脱离**<br>1. [SettingsDocumentCodec.cs:167](../PhotoViewer/Core/Settings/SettingsDocumentCodec.cs) 在反序列化时硬编码 `EnableRatingDatabase = false`（而序列化 `L441` 正常写出 `settings.EnableRatingDatabase`），与 `SETTINGS-09`、`TOOLS-07` 口径矛盾。<br>2. [SettingsRepository.cs:212,266](../PhotoViewer/Core/Settings/SettingsRepository.cs) 在 `await ...ConfigureAwait(false)` 之后触发 `StateChanged`。按 `ARCH-09`，B1 事件允许在任意线程触发，需核查并修正的是未经 `IUiDispatcher` 封送的 B3 订阅方。 | 即使用户或配置曾开启星级数据库，重启加载也会被静默重置为 `false`；未封送的订阅方易产生跨线程访问异常。 |
 | **P1** | `APP-06`<br>`DEC-04`<br>`DEC-07` | **前后台活跃闸割裂、废弃开关残留、缩放语义混用与进程级错误竞态**<br>1. `BitmapPrefetcher.SetApplicationActive` 与 `BatchAnalysisContext.SetApplicationActive` 为两套独立静态开关：Android 双调、iOS 只调后者、桌面端均未调用。<br>2. [BitmapLoader.cs:200](../PhotoViewer/Core/Image/BitmapLoader.cs) 的 `IgnoreAlpha` 在四端注入编码策略后对生产主路径实际无效果，且变更该标志不会触发缓存失效。<br>3. [ThumbnailService.cs:374](../PhotoViewer/Core/Image/ThumbnailService.cs) 仍将目标短边 `120` 传给 `HeifLoader.DecodeAsync(file, target)`（该参数实际按长边口径解码）。<br>4. `HeifLoader.LastDecodeError` 为进程级 `volatile string?`，多线程并发解码时会互相覆盖错误上下文。 | 移动端前后台节流行为不一致；HEIF 宽幅/竖幅缩略图在 120 口径下尺寸偏小导致二次模糊或重采样浪费；保留无实际效用的开关与全局错误字段增加排查误导。 |
 
 ---
@@ -135,43 +135,48 @@
 ### 6.1 分阶段清理路线图
 
 #### Phase A：P0 数据安全与止血（改动面小、收益直接）
-1. **修补 `features.db` 并发与清库竞态**：在 `PhotoDatabase.OpenConnectionInternal()` 连接配置补齐 `busy_timeout=5000`；为 `DeleteDatabaseAsync` 引入与 `FolderFeatureIndexer`、`DinoFeatureCache`、`SyncRatingToDatabaseAsync` 共享的写门与代数取消门，杜绝删库后幽灵回写。
-2. **收口 Standard 版清库后端守卫**：在 `SettingsViewModel.AI.cs` 与底层库清理入口增加 edition 守卫（或编译/运行时显式拒绝），不依赖 UI 隐藏作为唯一安全边界。
-3. **修复 `DinoFeatureCache` 取消污染**：使共享 `Lazy` 内部解耦首个调用方的 `CancellationToken`（或按等待者独立取消语义实现单飞），确保单个调用方取消不波及同指纹并发等待者。
-4. **统一应用前后台活跃闸**：将 `BitmapPrefetcher.SetApplicationActive` 与 `BatchAnalysisContext.SetApplicationActive` 收口为统一的应用生命周期信号，补齐桌面端与 iOS/Android 一致接线。
-5. **止损空转 I/O 与无效代码**：停止 `RatingSyncExecutor` 在无生产读写时无条件调用 `IoMetadataCacheDatabase.InvalidateStorageAsync` 建空库（或视拍板决定补齐读写）；移除零调用死方法 `PhotoDatabase.WriteCvGridAsync` 及生产无效的 `BitmapLoader.IgnoreAlpha`；修正 `ThumbnailService.cs:374` 向 `HeifLoader.DecodeAsync` 传入 `120` 时的长/短边语义对齐，并消除 `HeifLoader.LastDecodeError` 静态竞态字段。
+1. **修补 `features.db` 并发与清库竞态**：在 `PhotoDatabase.OpenConnectionInternal()` 补齐 `busy_timeout=5000`；按 `DATA-04` 在门面内引入写入代际与库重置事件，`FolderFeatureIndexer`、`DinoFeatureCache`、`SyncRatingToDatabaseAsync` 的写入统一经代际门控，派生缓存改为订阅重置事件。
+2. **收口 Standard 版清库后端守卫**：按 `ARCH-05` 使标准版不存在或显式拒绝清库接口。
+3. **修复 `DinoFeatureCache` 取消污染**：按 `ARCH-09` 单飞取消约定重写共享 `Lazy`；按 `AI-04` 合并批量与单图两条 560 取图路径为同一入口。
+4. **统一应用活跃闸**：按 `APP-06` 在 `Core.Platform` 建立唯一活跃闸，去掉 `BitmapPrefetcher` 与 `BatchAnalysisContext` 各自的静态开关，补齐 iOS/Android 一致接线。
+5. **止损空转 I/O 与无效代码**：`io_cache.db` 按 `DATA-05` 改为首次写入时惰性建库、对不存在的库失效为空操作；移除零调用 `PhotoDatabase.WriteCvGridAsync` 的独立入口，改为按 `AI-03` 将分析栏原图 CV 回退经串行写入路径与代际门控接线（两版统一，写后触发抖动重判），并移除 `BitmapLoader.IgnoreAlpha`；修正 `ThumbnailService.cs:374` 尺寸语义（`DEC-07`）；消除 `HeifLoader.LastDecodeError` 静态字段（`ARCH-07`、`DEC-05`）。
+6. **准入拒绝类型统一**：按 `MEM-03` 新增 `MemoryAdmissionException`，替换 `FastHeifDecoder` 自行抛出的 `OutOfMemoryException` 并合并 `AnalysisMemoryException`。
+7. **永久库加固**：按 `DATA-02/03` 为 `library.db` 迁移前在线备份、`synchronous=FULL`、版本过高时的不可打开降级。
+8. **退出序列**：按 `APP-06` 有界等待评分事务、同步单文件写入与特征库写入，iOS 退后台申请后台执行时间。
+9. **星级数据库屏蔽方式归位**：移除 `SettingsDocumentCodec.cs:167` 对 `EnableRatingDatabase` 的强制改写，改由功能开放策略在本版本屏蔽设置入口与写库分支（`CONF-01`），待 PTP 版本开放时只需翻转策略。
 
 #### Phase B：破除 `Core → ViewModels` 逆向依赖与命名空间归位
-1. **引入窄端口接口隔离 VM**：为 `BitmapPrefetcher`、`NativeWindowPresenter`、`NativeSettingsPresenter` / `NativeSettingsSession` 定义 Core 层纯端口/状态快照接口，彻底清除 `Core/` 下所有 `using PhotoViewer.ViewModels.*`。
+0. **分层自检先行**：在 `Tools/CoreContractCheck` 实现按 `ARCH-01` 归属表的命名空间依赖方向检查（基于编译产物类型引用），先以白名单登记现存违规，随每步迁移收缩白名单。
+1. **宿主端口上移与窄端口**：`NativeWindowPresenter`、`NativeSettingsPresenter` / `NativeSettingsSession`、`OpenRequestChannel` 迁入 `ViewModels.Hosting`；`BitmapPrefetcher` 改为经只读端口消费列表、游标与设置，分析预热经回调端口。
 2. **迁回 `Core/Exif` 命名空间**：将 `Core/Exif/` 中 29 个占用 `PhotoViewer.Core` 的文件统一迁入 `PhotoViewer.Core.Exif`，显式暴露真实跨模块依赖。
-3. **下沉基础设施依赖**：将 `SettingsPathHelper` 与 `PhotoFingerprint` 计算逻辑下沉至 B0 基础设施/身份层，解除 `Core/Database`、`Core/Memory` 对 `Core/Settings` 以及 `Core/Identity` 对 `Core/Database` 的逆向环。
+3. **下沉基础设施依赖与按版别数据根**：按 `ARCH-08` 在 `Core.Platform` 建立数据根原语（取代 `SettingsPathHelper`，按产品键派生目录），三库、日志与 `memory-events.jsonl` 统一从数据根取路径；桌面端现有共用目录的数据按发布任务迁移到对应版别数据根（含旧版 `photos.db` → `features.db` 改名逻辑的去留）。`PhotoFingerprint` 迁入 `Core.Identity` 并按 `IDEN-05` 核对输入口径（EXIF 墙钟是否始终以 `Unspecified` 进入）。
 4. **解除 VM 越权停机**：移除 `ThumbnailListViewModel.StopThumbnailLoading()` 对 `DecodeScheduler.Shutdown()` 的调用，改由会话级 `CancellationTokenSource` 与键前缀清理控制任务回收。
-5. **修复星级索引与策略快照时序**：为 `RatingSidecarIndex` 补齐单文件增删/失效能力；消除 `PhotoGroup` 上缓存过时写入策略快照导致的延迟生效，确保读取实时策略或显式版本失效。
+5. **修复星级索引与策略快照时序**：为 `RatingSidecarIndex` 补齐单文件增删/失效能力并按 `EXIF-05` 收口写后失效扇出；消除 `PhotoGroup` 上缓存过时写入策略快照导致的延迟生效。
 
 #### Phase C：拆解 God Class 与收口编排层
-1. **迁出领域实体**：将 `ImageFile` 与 `PhotoGroup` / `PhotoGroupMap` 从 `Core/Image` 独立为领域层模块，打破 `Core/Image` 引力黑洞及 `Exif ↔ Image`、`AI ↔ Image`、`Memory ↔ Image`、`Color ↔ Image` 双向环。
+1. **按 `ARCH-01` 归属表重组命名空间**：`ImageFile` / `PhotoGroupMap` 迁入 `Core.Library`；`Core/Image` 拆为 `Core.Imaging`（B0 像素与几何）、`Core.Decoding`（B1 调度与编解码）与 `Core.Image`（B2 流水线）；`ImageBufferPool`、`DecodePriority`、`DecodeContext`、分析作用域迁入 `Core.Memory`；`RatingService` 迁入 `Core.Rating`；`Core/Storage` 实现类迁入 `Core.Storage.IO`。以此打破 `Exif ↔ Image`、`AI ↔ Image`、`Memory ↔ Image`、`Color ↔ Image` 双向环。
 2. **拆解三大上帝类**：
    - 将 `MainViewModel` 684 行 `#region Rating` 抽离为 B2 `PhotoRatingCoordinator`；
    - 拆出 `FolderViewModel` 的目录探活与加载状态机；
    - 拆分 `BitmapLoader` 为缓存存储、淘汰/容量策略、在途去重协调与分析取图门面。
 3. **打平 `MainViewModel ↔ FolderViewModel / ToolsViewModel` 环**：改为单向命令/状态流或组合根协调。
-4. **收口启动校验与结构化日志**：建立统一的四端 Bootstrap 注入完整性自检器（取代散落静态槽隐式顺序）与跨平台结构化日志抽象，逐步替换共享层 147+ 处 `Console.Write*`。
+4. **收口启动校验与结构化日志**：按 `APP-04/05` 建立装配结束时的注入完整性自检；按 `ARCH-07` 引入 `Microsoft.Extensions.Logging.Abstractions` 日志抽象与四端输出端（私有日志文件带大小上限与滚动），逐步替换共享层 147+ 处 `Console.Write*`。
 
 #### Phase D：工程卫生与历史包袱清零
 1. **条件隔离压测工具**：将 `StressFlipDriver` 通过构建配置（Debug / Benchmark 符号）从正式发行包中剥离。
 2. **清理过期签名与属性**：移除四端 `IPresentationImageDecoder` 旧 `int? maxLongEdge` 兼容重载及 `BitmapLoader.ProxyTargetLongEdge`（迁移设置估算到 `FitBox`）。
-3. **理顺模块与命名遗留**：归并 `PhotoViewer.Heif` 与 `PhotoViewer/Core/Image/Heif` 命名空间与工程边界；将 `avares://` 逻辑资源 URI 替换为平台中立的资源标识（如 `appres://` 或逻辑键）；评估将 `#if PHOTOVIEWER_DINO` 收口为版别能力策略，并消除 `PhotoViewer.csproj` 的隐式默认 edition。
+3. **理顺模块与命名遗留**：`PhotoViewer.Heif` 按 `ARCH-01` 定位为 B4 共享源，改用自身命名空间并实现 `Core.Decoding` 回落端口；将 `avares://` 资源 URI 替换为平台中立逻辑标识（`AI-07`）；消除 `PhotoViewer.csproj` 的隐式默认 edition（`ARCH-05`），并评估将 `#if PHOTOVIEWER_DINO` 收口。
+4. **平台实现核对**：Android 推理加速由 NNAPI（Android 15 起弃用）切换为 XNNPACK 并做性能对比（`APP-05`）；Windows 身份归一确认使用 `ToUpperInvariant`、macOS 实测拖入路径与枚举路径的 Unicode 规范化一致（`STOR-01`）；8 位 Skia 路径缩小 ≥ 2× 时补齐预滤波（`DEC-03`）；清理 [decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md) 中与 `DEC-01` 重复的载体契约及旧单值长边口径描述。
 
 ---
 
-### 6.2 需作者明确拍板的 3 项产品 / 排期决策
+### 6.2 产品 / 排期决策
 
-在推进 Phase A–D（尤其是 P0 问题落地与 `Design/` 契约对齐）前，以下 3 项涉及产品口径与版本隔离边界，需作者明确裁定：
+**已裁定（2026-12-10）**，已写入 `Design/backend/` 与 `Design/spec/`：
 
-1. **Standard 版 CV 抖动徽标的最终口径**：
-   - *选项 1*：允许 Standard 版拥有仅写入 `cv_grid` 的轻量持久化路径（补齐 `WriteCvGridAsync` 或独立轻量库接线），使列表抖动徽标在两版均可用；
-   - *选项 2*：在 `EDITION-01` 中明确规定 Standard 版仅在诊断页即时计算单张 CV、**不**维护持久化库且列表不显示依赖 `features.db` 的抖动徽标（或仅对内存会话有效）。
-2. **同机双版（Standard / AI）数据目录策略**：
-   - 在 Windows 解包版与未沙盒化的 macOS 环境中，是否按版别共享目录规则保留共享 `features.db` 并补充跨进程文件锁/显式版别标识，还是彻底改为按 Edition 隔离各自应用数据目录（彻底消除双开抢锁）？
-3. **`library.db` / 星级同步与 `io_cache.db` 的开放排期**：
-   - `SETTINGS-09`、`TOOLS-01/02/07` 仍把星级数据库与同步入口列为正式规范，而代码通过 `SettingsDocumentCodec.cs:167` 暂缓隐藏；同时 `io_cache.db` 仅有失效调用无读写。需确认：是在 `Design/spec/` 中明确标注两者的阶段性隐藏条件，还是在近期阶段补全 `io_cache.db` 生产读写与 `library.db` 正式开放？
+- **同机双版数据目录**：四端两版各自使用独立数据根，桌面端不设产品族共享区（`ARCH-06`、`ARCH-08`、`EDITION-06`）。设置文件跨进程合并问题随之消解。
+- **规范抽象层级**：规范正文只绑定长期契约名；契约参数以 `Design/backend/` 为真源并由 `CoreContractCheck` 断言，实现调参留在模块文档（`Design/backend/README.md` §4）。
+- **层级与命名空间对齐**：每个命名空间恰属一层，依赖方向由 `CoreContractCheck` 自动校验（`ARCH-01` 归属表）。
+- **标准版 CV 持久化**：两版分析栏在「即时计算 CV」授权下对全分辨率原图的 CV 未提取回退结果写入 `cv_grid`（雾天增强图不写），标准版抖徽标随浏览逐步可用；诊断页保持只读；标准版不增加批量提取入口（`SCOPE-03`、`ANALYSIS-09`、`EDITION-01/05`、`AI-03`、`DATA-07`）。
+- **星级数据库与星级同步的开放排期**：随 PTP 无线连接相机在下个版本开放；`SETTINGS-09`、`TOOLS-01/02/07` 作为目标规范保留，当前版本的入口屏蔽状态记录在 `Design/status.md`。本版本内的屏蔽必须改由功能开放策略实现，不得继续在 `SettingsDocumentCodec` 中改写持久化值（`CONF-01`）。`io_cache.db` 的生产读写与远端协议源一并排期，在此之前按 `DATA-05` 惰性建库，不产生空库。
+

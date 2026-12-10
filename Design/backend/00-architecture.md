@@ -1,106 +1,144 @@
 # 系统分层与全局架构契约（ARCH）
 
-**意图**：以单向无环的分层架构、明确的状态所有权与严格的平台/版本隔离，约束共享核心与四端宿主之间的耦合边界，确保任何平台能力、存储源或发行版本变化不会破坏核心不变量。
+**意图**：以按命名空间可机检的单向无环分层、明确的状态所有权、按版别隔离的数据根与统一的并发约定，约束共享核心与四端宿主之间的耦合边界，使平台能力、存储源或发行版本变化不破坏核心不变量。
 
-## 1. B0–B4 分层总图与模块归属
+## 1. B0–B4 分层与命名空间归属
 
 ```mermaid
 flowchart TD
-    B4["B4 平台适配与启动装配 (四端头工程 / PhotoViewer.Apple / Tools)"]
-    B3["B3 应用编排与 ViewModels (PhotoViewer/ViewModels)"]
-    B2["B2 领域模型、流水线与业务服务 (ImageFile / RatingService / RatingSync / Core.AI)"]
-    B1["B1 资源治理与底层引擎 (Core.Memory / Core.Database / Core.Settings / 解码与容器引擎)"]
-    B0["B0 基础原语与纯契约 (Core.Design / Core.Storage / Core.Identity / Core.Color / 几何与像素原语 / PhotoViewer.Shared)"]
+    B4["B4 平台适配与启动装配 (四端头工程 / PhotoViewer.Apple / PhotoViewer.Shared / PhotoViewer.Heif)"]
+    B3["B3 应用编排 (PhotoViewer.ViewModels.*)"]
+    B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI)"]
+    B1["B1 资源治理与底层引擎 (Core.Memory / Core.Database / Core.Settings / Core.Color / Core.Decoding / Core.Exif / Core.Storage.IO)"]
+    B0["B0 基础原语与纯契约 (Core.Design / Core.Platform / Core.Diagnostics / Core.Storage / Core.Identity / Core.Imaging / Core.Input)"]
 
     B4 --> B3
-    B4 --> B2
-    B4 --> B1
-    B4 --> B0
     B3 --> B2
-    B3 --> B1
-    B3 --> B0
     B2 --> B1
-    B2 --> B0
     B1 --> B0
 ```
 
-| 层级 | 归属模块与关键抽象 | 职责定位 |
-|---|---|---|
-| **B0** | `Core/Design`（`DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog`）；`Core/Storage` 纯契约（`StorageItemId`、`IStorageItemRef`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、`IPrefetchedMetadataProvider`、`IEmbeddedThumbnailProvider`、`IFileMaterializer`）；`Core/Identity`（`PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher` 及兼容指纹原语 `PhotoFingerprint`）；`Core/Color` 纯标签（`ImageColorSpace`）；`Core/Input`；`Core/Platform` 纯契约（应用数据路径基础原语、`UserFacingException`、`StatusMessages`、`IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、`OpenRequestChannel`）；`Core/Image` 纯原语（`DecodedImage`、`PixelEncoding`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`DisplayCrop`、`ZoomPresets`）；`PhotoViewer.Shared` | 零业务编排、零 I/O、零 UI 框架依赖的基础值类型、纯数学几何计算与跨层稳定接口契约 |
-| **B1** | `Core/Memory`（`MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`）；`Core/Storage` 流与缓存实现（`LocalFileRef`、`LocalFolderRef`、`BufferedHeaderStream`、`MaterializedFileCache`）；`Core/Database`（`PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase`）；`Core/Settings`（`AppSettings`、`SettingsDocumentCodec`、`SettingsRepository`、`ISettingsStore`、`IViewStateStore`、`FileSettingsStore`）；`Core/Color` 引擎（`ColorEngine`、`SkColorSpaces`、`JpegColorMetadata`）；`Core/Image` 底层引擎（`ImageBufferPool`、`DecodeScheduler`、`SkiaImageCodec`、`HeifLoader`、`FastHeifDecoder`、`HeifContainer`、`YuvImageConverter`、`RawLoader`、`ImageEnhancer`、`HistogramRenderer`、`PhotoShareJpegExporter`）；`PhotoViewer.Heif`；`Core/Exif` 容器与读取引擎（`ExifLoader`、`SessionMetadataCache`、`ContainerRatingStore`、`XmpRatingSpanLocator`、各格式 `XmpContainerAdapter`、`RatingSourceReader`） | 进程级资源池、调度队列、数据库与设置持久化引擎、编解码/色彩引擎与容器结构原语 |
-| **B2** | 照片目录领域实体（`ImageFile`、`PhotoGroupMap`）；媒体缓存与加载流水线（`BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、基于只读端口解耦的 `BitmapPrefetcher`、`BatchAnalysisContext`、`AnalysisImageLease`）；评分与同步服务（`RatingService`、`ExifMetadataGrouper`、`ExifDisplayConverters`、`Core/Rating/Sync`）；`Core/AI`（`DinoFeatureExtractor`、`DinoFeatureCache`、`CvGridExtractor`、`FolderFeatureIndexer`、`SimilarityService`、`ShakeFlagService`、`AnalysisComputer`、`AnalysisResultCache`、`AnalysisPresenter`、`DinoDiagnosticPresenter`、`CvDiagnosticPresenter`） | 围绕照片资产、评分事务、浏览会话与 AI/CV 分析的多阶段领域模型与业务服务 |
-| **B3** | `ViewModels/`（`ViewModelBase`、`MainViewModel`、`FolderViewModel`、`FolderLoadSession`、`OpenCoordinator`、`ControlViewModel`、`RatingSourcesViewModel`、`FileViewModel`、`FilterBarViewModel`、`PhotoListProjection`、`SimilarityPanelViewModel`、`ThumbnailListViewModel`、`SettingsViewModel`、`SettingsSession`、`ToolsViewModel`、`RatingSyncViewModel`、`ExifDetailViewModel`、`DinoDebugViewModel`、`CvDebugViewModel`） | 连接业务流水线与原生界面的状态投影、命令绑定、打开与目录加载编排 |
-| **B4** | `PhotoViewer.Apple`；`PhotoViewer.Windows`、`PhotoViewer.Mac`、`PhotoViewer.iOS`、`PhotoViewer.Android`（含 `PhotoViewer.Android.Backdrop`）；`Tools/`（`CoreContractCheck` 等独立自检与生成工具） | 平台原生解码/渲染/卷探测/权限租约/外部打开实现、宿主启动装配与离线契约校验 |
+层级按**命名空间**归属：每个命名空间（含其子命名空间，另有登记者除外）恰属一层，同一目录不得混放不同层级的类型。下表「代表类型」只用于定位，不构成对实现拆分方式的约束。
+
+| 层级 | 命名空间（`PhotoViewer.` 前缀省略） | 职责 | 代表类型 |
+|---|---|---|---|
+| **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
+| | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸（`APP-06`）、`UserFacingException`、`StatusMessages` |
+| | `Core.Diagnostics` | 日志与性能轨迹端口（`ARCH-07`） | 日志抽象、`PerfTrace` |
+| | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、协议源扩展接口、文件选择端口 |
+| | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
+| | `Core.Imaging` | 像素载体与纯几何 | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`DisplayCrop`、`ZoomPresets`、`DecodeSizeHint` |
+| | `Core.Input` | 平台中立手势模型 | `GestureKey`、`GestureModifiers`、`AppGesture` |
+| **B1** | `Core.Storage.IO` | 存储实现与流 | `LocalFileRef`、`LocalFolderRef`、本地卷画像探测槽、`LocalStorageAccessSessionFactory`、`BufferedHeaderStream`、`MaterializedFileCache` |
+| | `Core.Memory` | 内存治理、缓冲池与准入票面 | `MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`、`DecodeContext`、分析作用域（`BatchAnalysisContext`）、`MemoryAdmissionException`、`ImageBufferPool` |
+| | `Core.Database` | 三库门面 | `PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase` |
+| | `Core.Settings` | 设置模型、持久化与命令目录 | `AppSettings`、`SettingsDocumentCodec`、`SettingsRepository`、`SettingsSession`、`ISettingsStore`、`IViewStateStore`、`SettingsCatalog`、`LayoutCapabilities` |
+| | `Core.Color` | 色彩引擎 | `ColorEngine`、`JpegColorMetadata` |
+| | `Core.Decoding`（含 `.Heif`） | 调度器、编解码器与解码端口 | `DecodeScheduler`、`SkiaImageCodec`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`FastHeifDecoder`、`HeifContainer`、`YuvImageConverter`、`ImageEnhancer`、`HistogramRenderer` |
+| | `Core.Exif`（含 `.Sony`） | 元数据读取与容器结构原语 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`ExifMetadataGrouper` |
+| **B2** | `Core.Library` | 照片目录领域实体 | `ImageFile`、`PhotoGroup`、`PhotoGroupMap` |
+| | `Core.Image` | 展示缓存与加载流水线 | `BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal` |
+| | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
+| | `Core.AI` | 特征提取、相似、分析展示 | `FolderFeatureIndexer`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisPresenter` |
+| **B3** | `ViewModels.*` | 状态投影、命令绑定、打开与目录加载编排 | `MainViewModel`、`FolderViewModel`、`FolderLoadSession`、`OpenCoordinator`、`PhotoListProjection`、`SettingsViewModel`、`ToolsViewModel` |
+| | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器端口与 `NativeSettingsSession`、原生窗口展示器端口 |
+| **B4** | 四端头工程、`PhotoViewer.Apple` | 原生解码/渲染/卷探测/权限租约/外部打开实现与启动装配 | — |
+| | `PhotoViewer.Shared` | 跨壳共享源（只链接进头工程）：纯几何、布局与输入命令派发 | `InputCommandMap`、各布局几何 |
+| | `PhotoViewer.Heif` | 跨壳共享源（只链接进 Windows/Android 头与诊断工具）：`Core.Decoding` libheif 回落端口的实现 | `LibHeifColorDecoder` |
+
+`Tools/` 不参与分层：可引用任意层，不得被任何层引用。
 
 ## 2. 架构契约
 
 ### ARCH-01 单向无环依赖 · 必须
 
-- **规则意图 / 不变量**：依赖方向严格满足 `B(n)` 仅可引用 `B(0..n-1)` 及同层经显式声明的契约接口，禁止任何逆向依赖或跨层循环引用。
-- **触发与边界**：
-  - B0–B2 层严禁引用 B3 `ViewModels` 或感知任何界面视图模型类型。
-  - 业务领域实体（如 `ImageFile` 与 `PhotoGroupMap`）归属 B2，不得下沉冒充底层解码原语；像素载体（`DecodedImage`）、路径解析基础原语与存储/身份契约归属 B0。
-  - 禁止 B1 资源/数据库层向上依赖高层设置会话或解码层；三库门面若需解析应用数据基准目录，必须依赖 B0 路径基础原语或经 B4 装配注入。
-- **并发 / 故障语义与禁止事项**：
-  - 严禁在底层 `Core` 中使用隐式根命名空间（`PhotoViewer.Core`）跨越模块边界规避目录依赖。
-  - 禁止以动态反射或未登记的全局事件总线绕过编译期单向依赖约束。
+- **意图**：依赖方向可由工具自动校验，任何逆向或循环依赖在构建期暴露。
+- **规则**：
+  - `B(n)` 只可引用 `B(0..n-1)` 与同层命名空间；同层命名空间之间的依赖图同样必须无环。
+  - 依赖方向由 `Tools/CoreContractCheck` 基于编译产物的类型引用按 §1 归属表校验；新增命名空间须先登记归属。
+  - 同层或跨层需要反向通知时，由下层定义端口或事件、上层实现或订阅。
+- **禁止与故障**：
+  - 禁止在 `Core` 中使用根命名空间 `PhotoViewer.Core` 承载模块类型，禁止以动态反射或未登记的全局事件绕过编译期依赖方向。
 
-### ARCH-02 平台中立与依赖注入边界 · 必须
+### ARCH-02 平台中立与注入边界 · 必须
 
-- **规则意图 / 不变量**：共享工程 `PhotoViewer` 保持纯粹跨平台能力，所有平台差异均在启动装配阶段通过显式接口由 B4 注入。
-- **触发与边界**：
-  - 共享工程 `PhotoViewer`（除经平台抽象接口隔离的底层明确契约外）不得引用任何原生 UI 框架（WinUI、AppKit、UIKit、AndroidX/Material），核心业务与领域流水线不得包含 `OperatingSystem.Is*()` 运行时平台分支。
-  - 平台能力（展示解码器、编码策略、内存预算提供器、性能预算、设置与视图存储、文件选择器、卷画像探测、访问会话工厂、外部打开桥接、ONNX 执行提供器）必须在宿主启动阶段一次性装配注入。
-- **并发 / 故障语义与禁止事项**：
-  - 平台头工程严禁向共享静态字段直接写入未登记或越权的状态；缺失可选平台服务时必须按显式契约回退或记录结构化诊断，不得静默吞没异常。
-  - 装配完成后运行时不得热替换全局核心引擎策略，避免在途异步任务观测到撕裂的平台能力视图。
+- **意图**：共享工程保持纯跨平台，平台差异只在启动装配时经显式端口注入。
+- **规则**：
+  - 共享工程不引用任何原生 UI 框架（WinUI、AppKit、UIKit、AndroidX/Material），核心业务与领域流水线不含 `OperatingSystem.Is*()` 运行时平台分支。
+  - 平台能力（展示解码器、编码策略、内存预算、性能预算、设置与视图状态存储、文件选择器、卷画像探测、访问会话工厂、外部打开桥接、推理执行提供器、日志输出端）在宿主启动阶段一次性注入，注入清单与必需性见 `APP-04`、`APP-05`。
+- **禁止与故障**：
+  - 必需端口缺失时启动期 fail-fast；可选端口缺失时按该端口登记的回退契约运行并记录诊断，不得静默吞没。
+  - 装配完成后不得热替换全局引擎策略，避免在途异步任务观测到撕裂的平台能力视图。
 
 ### ARCH-03 状态所有权与单工作区前提 · 必须
 
-- **规则意图 / 不变量**：清晰划分进程级共享基础设施与工作区/会话级实例状态的所有权与生命周期，防止多会话交叉污染或误终止共享调度器。
-- **触发与边界**：
-  - **进程级基础设施状态**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一解码缓存、`DecodeScheduler`、三库 SQLite 句柄（`PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase`）、ONNX 推理会话以及进程级特征/分析缓存。
-  - **工作区 / 会话实例状态**：`OpenRequestChannel`、`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`RatingService`、`SettingsRepository`、`SettingsSession` 以及全部 `ViewModels` 实例。
-  - 当前架构以**单活动主窗口 / 单主列表进程**为约束边界；不假设同一进程内并发运行多个独立主浏览器实例。
-- **并发 / 故障语义与禁止事项**：
-  - 凡进程级静态基础设施均须具备明确的启动初始化校验与进程退出回收入口。
-  - 严禁任何单个 ViewModel 或单次打开会话在 `Dispose` 或目录切换时越权终止或销毁进程级调度器（`DecodeScheduler`）或共享数据库连接。
+- **意图**：区分进程级基础设施与工作区级实例的生命周期，防止交叉污染或越权终止共享设施。
+- **规则**：
+  - **进程级**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面与连接池、`SettingsRepository`、推理会话、进程级特征与分析缓存、日志端。
+  - **工作区级**：`OpenRequestChannel`、`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`SessionMetadataCache`、全部 ViewModel 实例。
+  - 架构以**单活动主窗口 / 单主列表**为前提，不支持同一进程内并发多个独立主浏览实例。
+  - 进程级设施具备明确的初始化校验与退出回收入口，回收只由宿主关闭序列执行（`APP-06`）。
+- **禁止与故障**：
+  - 工作区级对象不得在 `Dispose`、目录切换或列表停止时关停或销毁进程级设施（如 `DecodeScheduler.Shutdown()`、关闭共享数据库连接）；只能取消自身提交的工作。
 
-### ARCH-04 模块命名空间与程序集边界 · 必须
+### ARCH-04 命名空间与程序集边界 · 必须
 
-- **规则意图 / 不变量**：物理目录结构与 C# 命名空间保持一一对应，生产分发程序集与离线测试/压测代码严格隔离。
-- **触发与边界**：
-  - 命名空间遵循 `PhotoViewer.Core.<模块>` 与 `PhotoViewer.ViewModels.<模块>` 约定；禁止跨目录共享同一命名空间或将子模块文件散落至根命名空间。
-  - `PhotoViewer.Shared` 仅承载纯几何、布局与命令表计算；`PhotoViewer.Heif` 仅链接至非 Apple 平台及桌面诊断工具，Apple 平台不得链接。
-- **并发 / 故障语义与禁止事项**：
-  - 生产应用主程序集在发行构建中不得无条件混入压测驱动或验收固件逻辑（须经独立工具工程如 `Tools/CoreContractCheck` 或显式条件编译隔离承载）。
+- **意图**：物理目录、命名空间与层级一一对应，生产程序集与测试/压测代码隔离。
+- **规则**：
+  - 目录与命名空间一一对应，遵循 `PhotoViewer.Core.<模块>` 与 `PhotoViewer.ViewModels.<模块>`；禁止跨目录共享命名空间。
+  - `PhotoViewer.Shared` 只承载纯几何、布局与输入派发；`PhotoViewer.Heif` 不链接进 Apple 平台。
+- **禁止与故障**：
+  - 发行程序集不得无条件包含压测驱动或验收固件（隔离方式见 `APP-07`）。
 
-### ARCH-05 双版本能力边界（`standard` vs `ai`） · 必须
+### ARCH-05 版别能力边界 · 必须
 
-- **规则意图 / 不变量**：以单一构建期开关划分标准版（`standard`）与 AI 版（`ai`），在产品入口与后台核心双层彻底隔离 DINO 能力（外部行为与发行矩阵见 [../spec/editions.md](../spec/editions.md)）。
-- **触发与边界**：
-  - 唯一编译开关为 `PhotoViewerEdition`（取值 `standard` 或 `ai`），构建入口必须显式传入，不依赖未声明的隐式默认或第二套手工开关。
-  - `standard` 构建在编译期移除 DINO 提取、特征缓存、相似服务、批量特征索引与 DINO 诊断类型及 ONNX/MathNet 推理依赖，仅保留本地 CV 提取、派生分析与只读 CV 能力。
-- **并发 / 故障语义与禁止事项**：
-  - 标准版运行时不得注册或触发任何 DINO 模型加载、特征推理、相似聚类计算或批量特征库写入，亦不得因版本差异清理、修改或破坏已有的 AI 持久数据。
+- **意图**：以单一构建期开关划分标准版与 AI 版，在入口与后台双层隔离 DINO 能力（产品行为见 [editions.md](../spec/editions.md)）。
+- **规则**：
+  - 唯一开关为 `PhotoViewerEdition`（`standard` | `ai`），构建入口必须显式传入；工程文件不提供隐式默认值，也不设第二套手工开关。
+  - `standard` 在编译期移除 DINO 提取、特征缓存、相似服务、批量特征索引、DINO 诊断类型及 ONNX/MathNet 依赖，保留 CV 提取、派生分析与特征库 CV 数据读写。
+- **禁止与故障**：
+  - 标准版不得注册或触发 DINO 模型加载、推理、相似计算或批量特征写入；不提供特征库清除入口，后台清库接口在标准版中不得存在或必须显式拒绝，不以界面隐藏作为唯一边界。
 
-### ARCH-06 多进程与同机双版数据隔离 · 必须
+### ARCH-06 进程与版别数据隔离 · 必须
 
-- **规则意图 / 不变量**：规范同一设备多进程或标准版/AI 版并存时对设置文件与 SQLite 数据库的并发访问保护，消除静默覆盖与数据损坏风险。
-- **触发与边界**：
-  - 移动端（iOS/iPadOS、Android）各版位于完全独立的应用沙盒，严禁通过共享 UID、跨包私有目录或同包名复用持久文件。
-  - 桌面端（Windows、macOS）通过显式产品族共享区复用通用设置与共享数据库时，私有运行时状态（窗口位置、单实例锁、日志、崩溃报告、临时/后台任务状态）必须按产品键隔离。
-  - 验收与契约自检运行必须注入隔离的临时根目录，严禁触碰用户生产数据目录。
-- **并发 / 故障语义与禁止事项**：
-  - 跨进程共享的设置文件写入必须采用同目录唯一临时文件原子替换与字段级变更合并，禁止最后关闭者全量覆盖；共享 SQLite 库必须启用 WAL 与跨连接忙等超时（参见 `DATA-03`）。
-  - 禁止因路径巧合形成无锁竞争；双开同版二次激活经单实例桥接转发至同版主实例，跨版严禁互相转发激活。
+- **意图**：每个产品只读写自己的数据根，消除跨进程静默覆盖与库锁争用。
+- **规则**：
+  - 标准版与 AI 版在四端都使用各自独立的数据根（`ARCH-08`）：设置、视图状态、三库、日志与缓存互不共享；移动端由应用沙盒天然保证，桌面端由产品键派生的独立目录或独立偏好域保证。
+  - 同版二次启动经单实例桥接转发给主实例；跨版不转发激活。因此同一数据根在正常运行时只有一个应用进程写入。
+  - 验收、契约自检与压测运行必须注入隔离的临时数据根。
+- **禁止与故障**：
+  - 禁止通过共享 UID、跨包私有目录、相同包身份或路径巧合访问另一产品的数据根。
+  - 设置文件采用唯一临时文件原子替换（`CONF-02`），SQLite 启用 WAL 与忙等超时（`DATA-03`），以容忍工具进程与崩溃重启造成的并发访问。
 
-### ARCH-07 错误语义与结构化诊断 · 必须
+### ARCH-07 错误语义与结构化日志 · 必须
 
-- **规则意图 / 不变量**：明确区分面向用户的可理解故障、可恢复领域错误与内部诊断日志，保证跨异步边界的错误传递线程安全且可追溯。
-- **触发与边界**：
-  - 面向界面的错误状态通过 `UserFacingException` 与受控字符串映射（`StatusMessages` / `StringCatalog`）逐层传递至展示层（对应前端提示见 [../spec/state.md](../spec/state.md)）。
-  - 存储域错误统一封装为类型化 `StorageException`（携带明确 `StorageError` 枚举：如不支持、拒绝访问、对象消失、外部修改等），由调用方决定重试、降级单图模式或中止事务。
-- **并发 / 故障语义与禁止事项**：
-  - 严禁跨请求或跨线程通过进程级可变“最后错误”静态字段传递失败原因。
-  - 核心层非预期异常与结构化性能轨迹应经统一诊断日志出口（如 `PerfTrace` 或受控日志通道）记录，严禁将面向开发者的散落调试打印直接当作用户提示。
+- **意图**：区分用户可理解故障、可恢复领域错误与内部诊断，错误跨异步边界传递可追溯。
+- **规则**：
+  - 面向界面的错误经 `UserFacingException` 与受控文案映射（`StatusMessages` / `StringCatalog`）传递至展示层（前端提示见 [state.md](../spec/state.md)）。
+  - 存储错误统一为 `StorageException` + `StorageError`，由调用方决定重试、降级或中止；内存准入拒绝统一为 `MemoryAdmissionException`（`MEM-03`）。
+  - 共享层诊断统一经 `Core.Diagnostics` 日志抽象输出：采用 `Microsoft.Extensions.Logging.Abstractions` 的 `ILogger` 契约，按类别与级别记录，输出端由 B4 注入；结构化事件流（如内存事件，`MEM-06`）写入产品私有日志目录（`ARCH-08`），单文件有大小上限并滚动保留。
+- **禁止与故障**：
+  - 禁止经进程级可变「最后错误」静态字段跨请求或跨线程传递失败原因。
+  - 共享层与平台适配层禁止直接 `Console.Write*`；禁止把开发者诊断文本直接当作用户提示。
+
+### ARCH-08 应用数据根与目录布局 · 必须
+
+- **意图**：所有持久文件的位置由单一原语按产品键推导，路径不在各模块散落硬编码。
+- **规则**：
+  - `Core.Platform` 的数据根原语按产品键（[editions.md](../spec/editions.md) EDITION-08：`photoviewer.standard` / `photoviewer.ai`）与平台惯例解析数据根；宿主可在启动期注入覆盖根（验收与压测必须注入）。
+  - 数据根内的固定布局：设置文档（或平台偏好域）、视图状态、`library.db`、`features.db`、`io_cache.db`、日志目录、可重建缓存目录（物化缓存等）。
+  - 偏好载体（macOS/iOS `NSUserDefaults`、Android `SharedPreferences`）以产品包身份为域，与文件型数据根同属该产品。
+- **禁止与故障**：
+  - 模块不得自行拼接应用目录名或依赖设置模块解析路径；三库、日志与缓存只从数据根原语取路径。
+  - 数据根不可写时按 `UserFacingException` 报告并进入只读运行，不回退到其它产品或公共目录。
+
+### ARCH-09 通用并发约定 · 必须
+
+- **意图**：统一线程、取消与订阅生命周期规则，各模块条目只引用本条，不各自重复陈述。
+- **规则**：
+  - **事件线程**：B0–B2 的事件可在任意线程触发；B3 订阅方负责经 `IUiDispatcher` 封送。B3 暴露给宿主的事件与可绑定属性只在 UI 线程触发。
+  - **单飞共享任务**：多个调用方合并到同一在途任务时，共享任务不得捕获任何单个调用方的 `CancellationToken`；单个调用方取消只结束自己的等待；共享任务仅在全部等待方退出且无其它消费者时才可取消。
+  - **订阅与注册对称**：工作区级对象订阅进程级事件或向 `MemoryGovernor` 注册 `IMemoryClient` 时，必须在 `Dispose` 中对称注销；进程级发布方不得延长工作区对象生命周期。
+  - **不可取消区间**：已开始的物理写盘区间（评分写入、星级同步单文件写入、SQLite 事务提交）使用不可取消上下文执行至完成或补偿结束。
+- **禁止与故障**：
+  - 禁止在 UI 线程同步等待异步任务；禁止以 `ConfigureAwait(false)` 作为规避死锁的隐式前提。

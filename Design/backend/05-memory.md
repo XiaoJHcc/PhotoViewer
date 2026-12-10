@@ -1,82 +1,84 @@
 # 内存治理与压力响应（MEM）
 
-> **规范定位**：本规范定义跨端内存预算实测口径、四级迟滞压力状态机、在途内存准入控制、主分区有效缓存容量推导、全局唯一客户端修剪矩阵及观测隔离边界；跨模块总体联动见 [architecture.md §5.5](../architecture.md#55-内存压力响应)。
+**意图**：以同口径的平台实测预算、带迟滞的四级压力状态机、非阻塞的在途准入与唯一信源的修剪矩阵，使四端在内存受限时有序让出资源而不崩溃、不卡顿。
 
----
+> **分工**：跨模块联动概览见 [architecture.md §5.5](../architecture.md#55-内存压力响应)；各平台预算的实现细节见 [platforms.md](../platforms.md)。
 
-## MEM-01 四级迟滞压力状态机 · 必须
+### MEM-01 四级迟滞压力状态机 · 必须
 
-- **双通道感知**：`MemoryGovernor` 结合 **2 秒周期探测** 与 **平台 OS 告警直报** 驱动状态迁移：
-  - **iOS**：接入 UIKit 内存告警及 `DispatchSource.MemoryPressure`（`Warn` 直报映射至 `Warning`，`Critical` 直报映射至 `Critical`）；
-  - **Android**：接入周期探测及系统 `OnTrimMemory` 映射，严禁将 `TrimMemory.UiHidden` 视为内存压力或写入降级状态。
-- **迟滞阈值与逐级回退**：压力级别分为 `Normal`、`Caution`、`Warning`、`Critical`：
-  - **进入阈值**：可用预算占比 `< 20%` 进入 `Caution`、`< 12%` 进入 `Warning`、`< 6%` 进入 `Critical`。
-  - **退出迟滞**：各受压级别退出必须满足 `+5%` 迟滞余量（即脱离 `Critical` 需可用 `≥ 11%`、脱离 `Warning` 需 `≥ 17%`、脱离 `Caution` 需 `≥ 25%`）；状态好转时必须逐级回退，严禁跨级直跳。
-- **恢复观察期**：从 `Warning` 或 `Critical` 恢复回 `Normal` 时，必须进入 **`RecoveryHold`（5 秒）** 恢复观察期；观察期内允许正常浏览当前图，但维持全量预取与易失纹理/源缓存暂停状态，期满且仍稳定处于 `Normal` 方可恢复全量预载。
-- **前后台状态隔离**：应用退入后台仅暂停预载与后台轮次，不得把后台挂起记为内存压力或触发恢复观察期。
+- **意图**：压力等级随实测可用预算平滑迁移，不抖动、不跨级跳变。
+- **规则**：
+  - `MemoryGovernor` 结合 **2 秒周期探测** 与 **平台 OS 告警直报** 驱动迁移：
+    - **iOS**：UIKit 内存告警与 `DispatchSource.MemoryPressure`（`Warn` → `Warning`，`Critical` → `Critical`）；
+    - **Android**：周期探测为主；`onTrimMemory` 映射 `RUNNING_LOW` → `Caution`、`RUNNING_CRITICAL` → `Warning`、`BACKGROUND` 及以上 → `Critical`（API 34 起系统不再投递 `RUNNING_*`，以周期探测覆盖）。
+  - 等级 `Normal` / `Caution` / `Warning` / `Critical`：可用预算占比 `< 20%` 进入 `Caution`、`< 12%` 进入 `Warning`、`< 6%` 进入 `Critical`；退出需 `+5%` 迟滞余量（`≥ 11%` 离开 `Critical`、`≥ 17%` 离开 `Warning`、`≥ 25%` 离开 `Caution`），好转时逐级回退。
+  - 从 `Warning` 或 `Critical` 回到 `Normal` 时进入 **5 秒恢复观察期**：期间可正常浏览当前图，但预取与易失纹理/源缓存保持暂停，期满仍为 `Normal` 才恢复。
+- **禁止与故障**：
+  - 禁止把 `TRIM_MEMORY_UI_HIDDEN` 或应用退入后台记为内存压力或触发恢复观察期（前后台由 `APP-06` 处理）。
 
----
+### MEM-02 平台实测预算口径 · 必须
 
-## MEM-02 平台实测预算口径 · 必须
+- **意图**：治理器与缓存系统使用同一组平台权威读数。
+- **规则**：
+  - `IMemoryBudgetProvider` 提供四项读数：`BudgetBytes`（应用可用预算上限）、`AvailableBytes`（当前可用预算）、`FootprintBytes`（进程实测驻留）、`TotalSystemMemoryBytes`（物理内存总量）。
 
-- **统一读数契约**：`IMemoryBudgetProvider` 必须向治理器与缓存系统提供同口径的四项实测读数：`BudgetBytes`（应用可用预算上限）、`AvailableBytes`（当前可用预算）、`FootprintBytes`（进程实测物理驻留）与 `TotalSystemMemoryBytes`（系统物理内存总量）。
-- **四端权威口径**：
-
-| 平台 | `BudgetBytes` 权威口径 | `FootprintBytes` 权威口径 | `AvailableBytes` 计算与收窄 |
+| 平台 | `BudgetBytes` | `FootprintBytes` | `AvailableBytes` |
 |---|---|---|---|
-| **iOS** | `phys_footprint + os_proc_available_memory`（含 Metal 纹理与 IOSurface 的真实 Jetsam 上限；不可用时回退物理内存 × `50%`） | `phys_footprint` | `os_proc_available_memory`（回退 `max(0, BudgetBytes − FootprintBytes)`） |
-| **macOS** | 系统物理内存 × `50%` | `phys_footprint` | `max(0, BudgetBytes − FootprintBytes)` |
-| **Windows** | 系统物理内存 × `50%` | 进程私有提交（Private Bytes） | `max(0, BudgetBytes − FootprintBytes)` |
-| **Android** | 按 `MemTotal` 查 AOSP `MemoryLimiter` 前台可见档（3.2–4.8 GB → 2 GB、4.8–6.8 GB → 4 GB、6.8–9 GB → 5 GB、9–14 GB → 8 GB、14–18 GB → 10 GB，档外按 `45%`/`62.5%` 外推）；若存在厂商前台红线（如小米 Sentinel PSS 红线取 `90%`）取两者较小值 | `RssAnon + VmSwap + GL 纹理` | `max(0, BudgetBytes − FootprintBytes)`，并受系统 `availMem − threshold` 进一步收窄 |
+| **iOS** | `phys_footprint + os_proc_available_memory`（不可用时物理内存 × `50%`） | `phys_footprint` | `os_proc_available_memory`（不可用时 `max(0, Budget − Footprint)`） |
+| **macOS** | 物理内存 × `50%` | `phys_footprint` | `max(0, Budget − Footprint)` |
+| **Windows** | 物理内存 × `50%` | 进程私有提交 | `max(0, Budget − Footprint)` |
+| **Android** | 前台可见进程匿名内存上限：按 `MemTotal` 取 AOSP Memory Limiter 可见档（未搭载 Memory Limiter 的系统按同一档位推算），存在经登记的厂商前台红线时取较小者 | `RssAnon + VmSwap + GL 纹理` | `max(0, Budget − Footprint)`，再受系统 `availMem − threshold` 收窄 |
 
----
+  - 档位数值与厂商红线登记见 [platforms.md](../platforms.md)（`SETTINGS-06@android`）。
+- **禁止与故障**：
+  - 产品壳禁止回退未登记的默认预算实现（`APP-05`）。
 
-## MEM-03 在途准入控制 · 必须
+### MEM-03 在途准入控制 · 必须
 
-- **全路径 CAS 准入**：一切图像解码、缩略图、预取、RAW 开发、HEVC 解码、CV 与 DINO 分析计算前，必须先通过 `MemoryGovernor.TryAcquire(estimateBytes, priority)` 申请在途预留许可（底层采用无锁 CAS 累计）。
-- **P0 豁免与非 P0 快速拒绝**：
-  - `P0` 当前图请求无条件豁免放行，但必须将估算字节如实计入在途预留总量。
-  - 非 `P0` 请求若导致在途预留总量超出当前级别上限，必须立即返回拒绝，严禁在准入处排队阻塞：
-    - `Normal`：`50%` 预算；
-    - `Caution`：`35%` 预算；
-    - `Warning`：`20%` 预算；
-    - `Critical`：`10%` 预算。
-- **实际字节复核与幂等释放**：实际像素或工作集分配完成后，必须按真实 `ByteCount` 调用 `SetActual` 或 `TryGrow` 精确校正预留差额；许可 `Dispose` 必须保证幂等归零，防止在途预留泄漏。
+- **意图**：所有大块内存工作在分配前取得许可，非当前图请求在超额时立即放弃而非排队。
+- **规则**：
+  - 图像解码、缩略图、预取、RAW 开发、HEVC 解码、CV 与 DINO 计算在分配前调用 `MemoryGovernor.TryAcquire(estimateBytes, priority)` 申请在途预留（无锁 CAS 累计）。
+  - `P0` 无条件放行但如实计入在途预留；非 `P0` 若使在途预留总量超出当前等级上限则立即拒绝：`Normal` `50%`、`Caution` `35%`、`Warning` `20%`、`Critical` `10%`（均为占 `BudgetBytes` 的比例）。
+  - 准入拒绝统一以 `MemoryAdmissionException` 表达（分析取图的拒绝同属此类，`AI-02`），调用方按优先级静默跳过或上报。
+  - 实际分配完成后按真实 `ByteCount` 调用 `SetActual` 或 `TryGrow` 校正预留；许可 `Dispose` 幂等归零。
+- **禁止与故障**：
+  - 禁止在准入处排队阻塞；禁止自行抛出 `OutOfMemoryException` 表达准入拒绝。
 
----
+### MEM-04 有效缓存容量推导 · 必须
 
-## MEM-04 有效缓存容量推导 · 必须
+- **意图**：主分区缓存上限随实测预算与非缓存占用动态收放。
+- **规则**：
+  - 每轮探测后重算：`EffectiveCacheCapacityBytes = max(256 MB, min(UserMaxBytes, BudgetBytes × (1 − (CautionEnterThreshold + 5) / 100) − NonCacheFootprintBytes))`（默认进入阈值 `20%` 时系数为 `75%`）。
+  - `NonCacheFootprintBytes = max(0, FootprintBytes − MainCacheBytes)`，涵盖缩略图分区、缓冲池空闲、原生/GPU 纹理与分析缓存；预算或驻留未知时退回用户上限。
+  - 移动端开启自动缓存上限时忽略用户内存与张数上限，主分区张数上限为 `400`；缩略图分区独立受控，不计入主分区容量账。
 
-- **动态推导公式**：每轮 `MemoryGovernor` 探测完成后，必须按实测预算与非缓存占用重新推导主分区有效缓存上限：
-  `EffectiveCacheCapacityBytes = max(256 MB, min(UserMaxBytes, BudgetBytes × (1 − (CautionEnterThreshold + 5) / 100) − NonCacheFootprintBytes))`
-  （默认 `Caution` 进入阈值 `20%` 时，安全留白系数为 `75%`）。
-- **非缓存占用定义**：`NonCacheFootprintBytes = max(0, FootprintBytes − MainCacheBytes)`，涵盖缩略图分区、像素缓冲池空闲字节、原生/GPU 纹理及分析缓存等一切非主分区驻留；预算或驻留读数未知时退回用户设置上限。
-- **移动端自动上限与独立分区**：移动端开启 `BitmapLoader.AutomaticCacheLimit` 时忽略用户设置的内存与张数上限，主分区张数上限视为 `400`；缩略图分区独立按张数/字节上限受控，不计入主分区容量账。
+### MEM-05 四级客户端修剪矩阵 · 必须
 
----
+- **意图**：压力等级下各客户端的必达行为只在本表定义，其它条目一律引用本表。
+- **规则**：
+  - 等级变化或处于受压态时，`MemoryGovernor` 向全部已注册 `IMemoryClient` 派发 `Trim(level)`；注册与注销遵循 `ARCH-09`。
 
-## MEM-05 四级客户端修剪矩阵 · 必须
-
-- **唯一信源矩阵**：当压力等级变化或处于受压态时，`MemoryGovernor` 必须向所有已注册 `IMemoryClient` 派发 `Trim(level)`，各客户端必达行为如下表：
-
-| 客户端 (`IMemoryClient`) | `Normal` | `Caution` | `Warning` | `Critical` |
+| 客户端 | `Normal` | `Caution` | `Warning` | `Critical` |
 |---|---|---|---|---|
-| `BitmapLoader` | 满额按有效容量运行 | 仅淘汰未入排名的远期主缓存与缩略图（完整保留 `±3` 窗口与排名内项） | 主分区仅留排名 `0–3`（当前 / 上一张 / 方向 `+1`/`−1`），缩略图只留排名内项 | 全库仅留当前图（排名 `0`）；无排名时仅留最近访问的一张 `Full` |
-| `ImageBufferPool` | 正常池化（受 `MaxIdleBytes` 封顶） | 清空 `≥ 1 MB` 空闲缓冲并拒绝 `≥ 1 MB` 归还入池 | 清空 `≥ 1 MB` 空闲缓冲并拒绝 `≥ 1 MB` 归还入池 | 清空全部空闲缓冲并拒绝全部规格缓冲归还入池 |
-| `PhotoLoadSession` | 正常维持雾天增强与对比缓存 | 保持 | 异步切至 UI 线程自动关闭雾天增强、释放全部增强产物并发一次提示 | 同 `Warning` |
-| GPU 最近纹理缓存（四端宿主） | 保留当前 + `±3` 最近纹理与空纹理复用 | 保留最近纹理窗口（受平台显存字节上限约束） | 清空非当前最近 GPU 纹理与多余空纹理（恢复观察期内保持清空） | 全清非当前 GPU 纹理，仅保留当前展示所需最小纹理 |
-| 硬件 HEVC 解码池（Windows / Android） | 保留常驻池（上限 2 会话，15s 空闲回收） | 释放空闲硬解会话实例 | 释放所有可释放硬解会话实例 | 全清非在解硬解会话实例 |
-| `FastHeifDecoder` | 全并发上下文与门控运行 | 维持运行（P0 优先、后台让位） | 释放空闲上下文并收窄后台并行度 | 释放全部空闲上下文、拒绝非 P0 预留 |
-| `WindowsRawSourceCache` | 保留最多 1 份全幅源缓存（3s TTL，`min(256 MiB, 预算/32)`） | 立即清空并停止保留 | 立即清空并停止保留 | 立即清空并停止保留 |
-| `BitmapPrefetcher` / `DecodeScheduler` | 全窗口代理预载；全配置后台并发 | 预载窗口收窄至 `±3` 核心窗口 | 取消在途预载轮次、暂停新预载；后台并发降为 `1` | 暂停所有预载，拒绝非 P0 调度推进 |
-| `AnalysisResultCache` / `DinoFeatureCache` / `ShakeFlagService` / `DinoFeatureExtractor` | 正常缓存与 ONNX 会话常驻 | 保持 | 清空全部进程内分析派生缓存、特征缓存、抖动状态缓存并释放 ONNX 会话 | 同 `Warning` |
-| `iOSPresentationEncodingPolicy` | 代理协商 `RgbaF16` | 代理保持 `RgbaF16` | 代理降级协商 8 位 `Rgba8`（Display P3） | 代理降级协商 8 位 `Rgba8`（Display P3） |
+| 展示缓存（`BitmapLoader`） | 按有效容量运行 | 只淘汰未入排名的主分区与缩略图条目（保留 `±3` 窗口与排名内项） | 主分区只留排名 `0–3`，缩略图只留排名内项 | 只留排名 `0`；无排名时只留最近访问的一张 `Full` |
+| 缓冲池（`ImageBufferPool`） | 正常池化 | 清空并拒收 `≥ 1 MB` 空闲缓冲 | 同 `Caution` | 清空并拒收全部 |
+| 主图会话（`PhotoLoadSession`） | 维持雾天增强 | 保持 | 在 UI 线程关闭雾天增强、释放增强产物并提示一次 | 同 `Warning` |
+| GPU 最近纹理（四端宿主） | 当前 + `±3` 与空纹理复用 | 保持，受显存字节上限 | 清空非当前纹理与多余空纹理，恢复观察期内保持清空 | 只保留当前展示所需纹理 |
+| 硬件 HEVC 会话池（Windows / Android） | 有上限的常驻池，空闲回收 | 释放空闲会话 | 释放全部可释放会话 | 释放全部非在解会话 |
+| `FastHeifDecoder` | 全并发 | 保持（P0 优先、后台让位） | 释放空闲上下文，收窄后台并行度 | 释放全部空闲上下文，拒绝非 P0 预留 |
+| RAW 开发源缓存（Windows） | 有上限的短时保留 | 清空并停止保留 | 同 `Caution` | 同 `Caution` |
+| 预取与调度（`BitmapPrefetcher` / `DecodeScheduler`） | 全窗口代理预载，全配置并发 | 窗口收窄至 `±3` | 取消在途预载轮次并暂停，后台并发降为 `1` | 暂停全部预载，只推进 P0 |
+| 分析与推理（`AnalysisResultCache` / `DinoFeatureCache` / `ShakeFlagService` / 推理会话） | 正常缓存，会话常驻 | 保持 | 清空进程内分析、特征与抖动缓存，待在途推理退出临界区后卸载推理会话 | 同 `Warning` |
+| 展示编码策略（iOS） | 代理 `RgbaF16` | 代理 `RgbaF16` | 代理降为 8 位 Display P3 | 同 `Warning` |
 
-- **非阻塞修剪纪律**：`Trim(level)` 在探测或系统告警线程上调用，所有 `IMemoryClient` 实现必须保证**线程安全、非阻塞**，且严禁在 `Trim` 内调用同步 `GC.Collect` 或同步阻塞等待 UI 线程；涉及 UI 状态修改（如关闭雾天增强）必须异步派发至 UI 线程执行。
+- **禁止与故障**：
+  - `Trim` 在探测或系统告警线程调用，实现必须线程安全、非阻塞；禁止在 `Trim` 内同步 GC 或同步等待 UI 线程，UI 状态修改异步派发。
 
----
+### MEM-06 诊断观测与 UI 刷新隔离 · 必须
 
-## MEM-06 诊断观测与 UI 刷新隔离 · 必须
-
-- **诊断日志落盘**：启动完成首次预算探测后必须立即写入 `init` 预算快照（包含 `budgetMB`、`availMB`、`footprintMB`）；后续所有压力级别迁移、非 P0 准入拒批及各客户端占用统计必须结构化追加写入应用设置目录下的 `memory-events.jsonl`。
-- **UI 刷新隔离**：周期探测事件 `MemoryGovernor.Probed` 仅允许刷新设置页诊断信息文本与主分区有效缓存容量推导，严禁触发 `PresentationChanged` 通知或导致主屏结构、控件树与正在交互视图的重建。
+- **意图**：内存事件可追溯，周期探测不扰动界面。
+- **规则**：
+  - 首次预算探测后写入 `init` 快照（`budgetMB`、`availMB`、`footprintMB`）；之后的等级迁移、非 P0 准入拒绝与客户端占用统计作为结构化事件写入产品私有日志目录下的 `memory-events.jsonl`（`ARCH-07`、`ARCH-08`）。
+  - `MemoryGovernor.Probed` 只允许刷新设置页诊断文本与有效容量推导。
+- **禁止与故障**：
+  - 探测事件禁止触发 `PresentationChanged` 或导致主屏结构、控件树与交互中视图的重建（`CONF-04`）。

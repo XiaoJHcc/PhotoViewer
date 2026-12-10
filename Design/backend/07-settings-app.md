@@ -1,119 +1,149 @@
 # 设置持久化、打开编排与平台装配规范（CONF / APP）
 
-**意图**：规定设置持久化模型、展示失效通道、输入契约、实例级外部打开流程、视图模型职责边界以及四端确定性启动与关闭序列，确保跨平台共享核心可独立验证且无隐式平台差异。
+**意图**：规定设置持久化模型、展示失效通道、输入契约、外部打开流程、ViewModel 职责边界以及四端确定性的启动与关闭序列，使共享核心可独立验证且无隐式平台差异。
 
-用户可见设置行为与打开规则见 [settings.md](../spec/settings.md)、[input.md](../spec/input.md)、[open.md](../spec/open.md) 与 [scope.md](../spec/scope.md)；跨模块流程索引见 [architecture.md](../architecture.md)。
+> **分工**：用户可见设置行为、文档格式、版本与损坏恢复以 [settings.md](../spec/settings.md)（尤其 SETTINGS-05、SETTINGS-14）为准；打开与范围规则见 [open.md](../spec/open.md)、[input.md](../spec/input.md) 与 [scope.md](../spec/scope.md)。
 
----
+## 1. 设置系统（CONF）
 
-## 第一部分：设置系统（CONF）
+### CONF-01 不可变设置模型与编解码 · 必须
 
-### CONF-01 不可变设置文档与编解码契约 · 必须
+- **意图**：运行时只消费不可变快照，编解码层只做纯结构映射，版本号只为不兼容变更而提升。
+- **规则**：
+  - `AppSettings` 为不可变 `sealed record`，集合属性使用 `ImmutableArray`，判重经 `ContentEquals`。文档只持久化行为设置；窗口几何、栏位显隐、相似面板展开等视图状态归 `IViewStateStore`。
+  - `SettingsDocumentCodec` 按 SETTINGS-14 执行版本判定、默认值补全（`SettingsDefaults` 按 `IPerformanceBudget` 推导）、未知字段忽略、三张表按稳定 ID 保序合并与数值夹取。
+  - **版本策略**：新增字段、新增表项与放宽取值范围属于前向兼容变更，不提升 `schemaVersion`；只有改名、删除语义或改变结构等不兼容变更才提升版本（旧文档按 SETTINGS-14 备份后以默认值启动）。
+- **禁止与故障**：
+  - 编解码层禁止夹带篡改、强制覆盖或丢弃持久化字段值的特性开关；功能开放策略与持久化模型分离（[scope.md](../spec/scope.md) SCOPE-01）。
 
-- `AppSettings` 为不可变 `sealed record`，集合属性统一使用 `ImmutableArray`，值语义判重通过 `ContentEquals` 完成；文档仅持久化行为设置，窗口几何、栏位显隐或相似面板展开等轻量视图状态归 `IViewStateStore` 独立存储。
-- `SettingsDocumentCodec` 负责 `schemaVersion 2` 文档的读写与归一化：
-  - **版本校验**：高于支持版本判定为 `UnsupportedVersion`，缺失版本或低于支持版本判定为 `UnsupportedLegacy`；
-  - **默认值补全**：缺失字段取 `SettingsDefaults`（按平台 `IPerformanceBudget` 推导缓存内存、缓存张数、预载线程数与预载份数）；
-  - **前向容错与保序合并**：忽略未知 JSON 字段与未知条目 ID；文件格式、EXIF 字段与命令快捷键三张列表按稳定 ID 与默认目录合并并保留用户排序；
-  - **数值夹取**：严格夹取缩放预设、缓存张数（1–400）、缓存内存（512–32768 MB）、滚动预载延时（100–2000 ms，步进 100）、解码并发（1–32）以及相似聚类阈值/数量；
-  - **策略隔离**：编解码层**必须**只作纯结构映射与归一化，严禁夹带静默篡改或丢弃持久化字段值的临时特性开关；功能开放策略与持久化模型保持分离（见 [scope.md](../spec/scope.md) SCOPE-01）。
+### CONF-02 单写者仓库 · 必须
 
-### CONF-02 单写者仓库与损坏恢复 · 必须
-
-- `SettingsRepository` 为设置持久化的唯一写者，初始化读取与提交写入通过内部写锁（`_writeGate`）严格串行化。
-- 提交前先对比目标快照与当前 `Current` 的 `ContentEquals`，无实质变化时不触发磁盘写入；未修改的默认配置启动时不得自动生成配置文件。
-- 有效提交**必须**严格按固定三步执行：归一化 → 原子持久化（`FileSettingsStore` 通过唯一临时文件与原子替换落盘；平台原生存储如 `AppleSettingsStore`、`AndroidSettingsStorage` 必须确认写入提交完成）→ 保存成功后发布新 `Current`。
-- **损坏与只读保护**：
-  - 读取遇到 JSON 解析失败（`Corrupted`）或旧版 schema（`UnsupportedLegacy`）时，先保留最近最多 3 份备份文件，再以默认值启动（`Recovered` / `UnsupportedLegacy`）；
-  - 当读取/备份失败（`Unreadable`）或文档版本高于当前支持版本（`UnsupportedVersion`）时，置 `CanCommit = false`，此后所有提交必须失败且**必须**禁止覆盖原文件。
-- 对外通知事件 `StateChanged` **必须**具备显式的线程调度契约：要么在仓库内部统一封送至 UI 线程触发，要么在契约上明确要求并由所有调用方在订阅侧调度，严禁无契约地在线程池直接回调触碰 UI 状态的订阅方。
+- **意图**：设置只有一个写者，写入串行、原子，失败不覆盖原文。
+- **规则**：
+  - `SettingsRepository` 是唯一写者，初始化读取与提交经内部写锁串行。
+  - 提交前比较目标快照与 `Current`（`ContentEquals`），无变化不写盘；未修改的默认配置不生成配置文件。
+  - 有效提交按序执行：归一化 → 原子持久化（文件载体唯一临时文件 + 原子替换；偏好载体同步提交并检查结果）→ 成功后发布新 `Current`。
+  - 损坏、旧版、不可读与版本过高的处理按 SETTINGS-14；进入不可写状态后 `CanCommit = false`，所有提交失败且不覆盖原文。
+  - `StateChanged` 可在任意线程触发，订阅方负责封送（`ARCH-09`）。
 
 ### CONF-03 草稿会话与一次性提交 · 必须
 
-- 设置窗口或原生设置页编辑期仅操作隔离的工作副本（`SettingsSession` / `NativeSettingsSession` 持有的 draft），编辑过程不向磁盘实时落盘；确认或关闭设置页时执行一次性校验并调用 `ApplyAsync` / `CommitAsync` 提交（见 [settings.md](../spec/settings.md) SETTINGS-05）。
-- 平台设置展示器端口（`INativeSettingsPresenter`）**应当**以纯配置状态与回调契约定义端口边界，避免反向强耦合具体的 `SettingsViewModel` 内部实现细节。
+- **意图**：设置编辑期隔离于已生效设置，关闭时一次提交（[settings.md](../spec/settings.md) SETTINGS-05）。
+- **规则**：
+  - 设置窗口或原生设置页只编辑 `SettingsSession` / `NativeSettingsSession` 持有的草稿，编辑过程不落盘；确认或关闭时一次校验并提交，重复提交幂等。
+  - 原生设置与窗口展示器端口定义在 `ViewModels.Hosting`（`ARCH-01` 归属表），由 B4 实现；端口以配置状态与回调表达，不暴露 `SettingsViewModel` 内部实现细节（应当）。
 
 ### CONF-04 展示失效正向白名单 · 必须
 
-- 主屏原生壳结构刷新的唯一通道为 `SettingsViewModel.PresentationChanged(SettingsChangeImpact)`，影响位涵盖：`Layout`、`Navigator`、`Rating`、`Exif`、`Commands`、`InputBindings`、`FileProjection`、`Analysis`、`Similarity`。
-- `GetPresentationImpact` **必须**保持正向白名单语义：未显式登记的属性返回 `SettingsChangeImpact.None`；周期性内存探测与诊断文本属性（`MEM-06` / `MemoryGovernor.Probed`）只触发普通属性通知，严禁触发 `PresentationChanged`。
-- 整份快照回填（`ApplySnapshot`）、三张可排序表修改以及快捷键子项变更**必须**进入批次合并，仅在最外层结束时发射一次合并后的 `SettingsChangeImpact`。
-- 各平台壳在 UI 线程消费 `PresentationChanged`，仅按受影响标志位局部更新对应区域，不得因无关设置变更重建主屏或替换用户正在交互的控件。
+- **意图**：只有显式登记的设置变化才触发主屏结构刷新，且每批变化只通知一次。
+- **规则**：
+  - 主屏结构刷新的唯一通道为 `SettingsViewModel.PresentationChanged(SettingsChangeImpact)`，影响位：`Layout`、`Navigator`、`Rating`、`Exif`、`Commands`、`InputBindings`、`FileProjection`、`Analysis`、`Similarity`；事件在 UI 线程触发（`ARCH-09`）。
+  - `GetPresentationImpact` 为正向白名单：未登记属性返回 `None`；内存探测与诊断文本只触发普通属性通知（`MEM-06`）。
+  - 整份快照回填、三张可排序表修改与快捷键子项变更进入批次合并，只在最外层结束时发射一次合并后的影响位。
+  - 宿主只按受影响标志局部更新对应区域。
+- **禁止与故障**：
+  - 禁止因无关设置变化重建主屏或替换用户正在交互的控件。
 
 ### CONF-05 快捷键与命令契约 · 必须
 
-- `Core/Input` 中 `GestureKey` 与 `GestureModifiers` 的枚举成员名称与底层数值为冻结的持久化契约，**必须**保持稳定，严禁改名、重排或复用数值。
-- 输入处理**必须**遵循清晰的单向四段链路：
-  1. 平台中立手势模型（`Core/Input`）；
-  2. 跨壳共享命令目录映射（`PhotoViewer.Shared/InputCommandMap`）；
-  3. 设置页绑定校验与冲突检测（[settings.md](../spec/settings.md) SETTINGS-11）；
-  4. 四端原生键码到 `AppGesture` 的映射（`WindowsInput`、`MacInput`、`AppleInputMapping`、`AndroidInputMapping`）。
-- 严禁各平台或视图模型绕过该模型与命令表硬编码快捷键分支。
+- **意图**：手势与命令的持久化契约冻结，输入链路单向且无平台硬编码。
+- **规则**：
+  - `GestureKey` 与 `GestureModifiers` 的成员名与数值是冻结的持久化契约。
+  - 输入链路：
+    1. 平台中立手势模型（`Core.Input`）与命令目录（`Core.Settings` 的 `SettingsCatalog`）；
+    2. 设置页绑定校验与冲突检测（B3，[settings.md](../spec/settings.md) SETTINGS-11）；
+    3. 宿主把原生键码映射为 `AppGesture`（`WindowsInput`、`MacInput`、`AppleInputMapping`、`AndroidInputMapping`），再经 `PhotoViewer.Shared` 的 `InputCommandMap` 按用户绑定查得命令并派发。
+- **禁止与故障**：
+  - 禁止改名、重排或复用手势枚举数值；禁止平台或 ViewModel 绕过该链路硬编码快捷键分支。
 
----
+## 2. 应用编排与四端装配（APP）
 
-## 第二部分：应用编排与四端装配（APP）
+### APP-01 外部打开通道与协调器 · 必须
 
-### APP-01 实例级外部打开通道与协调器 · 必须
+- **意图**：外部打开与拖入有唯一、有序、不丢失的消费路径。
+- **规则**：
+  - 外部打开与拖入统一经实例级 `OpenRequestChannel` 与唯一消费者 `OpenCoordinator` 调度。
+  - UI 就绪前请求持续入队不丢弃；就绪后按投递顺序逐个 `await` 处理。
+  - 去重：无完成句柄且与队列中待处理无句柄请求目标完全一致的请求合并；带显式完成句柄的请求永不合并。
+  - 单次请求含多项时取首个可打开目标；每次显式打开执行 [open.md](../spec/open.md) OPEN-08 的重枚举、元数据缓存失效与全量刷新。
+  - 打开文件优先进入父目录并选中；父目录受限或枚举失败时回退单图模式；失败经 `MainViewModel.OpenFailed` 上报，不破坏打开前的列表与当前照片。
+- **禁止与故障**：
+  - 禁止全局静态请求队列或静态处理器。
 
-- 外部打开与拖入统一通过实例级 `OpenRequestChannel` 与唯一消费者 `OpenCoordinator` 调度，禁止使用全局静态请求队列或静态处理器。
-- 通道在 UI 就绪前允许请求持续入队而不丢弃；就绪后由单一消费者按投递顺序逐个 `await` 处理。
-- 投递去重规则：不携带完成句柄（`Completion` 为 null）且与队列中待处理无句柄请求目标完全一致（`HasSameTargets`）的请求予以合并丢弃；携带显式 `TaskCompletionSource` 完成句柄的调用永不去重合并。
-- 单次请求含多项时仅按投递顺序取首个可打开目标；每次显式打开**必须**严格遵循 [open.md](../spec/open.md)（OPEN-08）执行磁盘重枚举、元数据缓存失效与全量刷新。
-- 打开文件优先进入其父目录并选中目标；父目录受限或枚举失败时回退至单图模式；任何打开失败统一经 `MainViewModel.OpenFailed` 上报，且不破坏打开前的列表与当前照片。
+### APP-02 目录加载会话 · 必须
 
-### APP-02 目录加载会话生命周期 · 必须
+- **意图**：每次打开是一个可原子提交、可整体丢弃的会话。
+- **规则**：
+  - 每次打开创建独立 `FolderLoadSession`，封装访问会话（`STOR-06`）、取消令牌、工作列表、代际、sidecar 索引与后台元数据优先级队列。
+  - 枚举成功前工作列表与 sidecar 索引不对外生效；成功后一次性向 `FolderViewModel` 提交新快照并按 `STOR-06` 交接租约；失败或被后发请求取消时释放自身租约，旧列表完整保留。
+  - 后台元数据扫描按当前图 → 可见胶片窗 → 其余项推进，接受可见区更新并只重排未开始的项；写回遵循 `EXIF-05` 版本校验。
 
-- 每次打开操作创建独立的 `FolderLoadSession`，封装本次打开的存储访问租约（`STOR-06` / `IStorageAccessSession`）、取消令牌源、工作列表、代际标识、sidecar 索引以及后台元数据优先级队列。
-- **原子提交与租约交接**：枚举成功完成前，工作列表与 `SidecarIndex` 不对外部列表与读取路径生效；枚举成功后一次性向 `FolderViewModel` 提交新快照并接管存储访问租约，同时释放被取代的旧会话租约；打开失败或被后发请求取消时，立即释放自身所持租约并保持旧列表完整无损。
-- **可见区优先重排**：后台元数据（EXIF 与星级）扫描默认按当前图 → 可见胶片窗 → 其余项顺序推进，并接受来自胶片栏滚动或切图的可见区更新请求，仅重排尚未开始的排队项。
+### APP-03 ViewModel 编排边界 · 必须
 
-### APP-03 ViewModel 编排层职责边界 · 必须
+- **意图**：ViewModel 只做界面编排，持久化状态机下沉到领域服务。
+- **规则**：
+  - `MainViewModel` 只负责当前/上一张状态、导航与子模块连线；星级写回与库回填、特征库同步、多来源磁盘事务等状态机归 B2 服务。
+  - 格式过滤、同名合并、展示代表文件选择、星级筛选与排序唯一收口于无状态的 `PhotoListProjection`。
+  - 子 ViewModel 之间经窄接口、命令或事件交互。
+- **禁止与故障**：
+  - 禁止 ViewModel 之间构造期循环引用（如 `MainViewModel ↔ FolderViewModel`、`MainViewModel ↔ ToolsViewModel`）；禁止 ViewModel 调用进程级设施的销毁接口（`ARCH-03`）。
 
-- `MainViewModel` 仅作为主屏顶层协调者，负责当前/上一张状态、导航跳转与子模块事件连线，**必须**将复杂的底层持久化状态机（如星级库回填、特征库同步、多来源磁盘事务）下沉至 Core 服务层，严禁在 `MainViewModel` 内堆砌底层 I/O 状态机。
-- 子 ViewModel 之间禁止构造期循环引用（例如 `MainViewModel ↔ FolderViewModel`、`MainViewModel ↔ ToolsViewModel`），跨层交互**必须**通过窄接口、命令或事件解耦。
-- 格式过滤、同名合并、代表文件选择、星级筛选与排序逻辑**必须**唯一收口于无状态的 `PhotoListProjection`，供文件列表与首图选择共用。
-- 任何 ViewModel **必须**禁止直接调用进程级基础设施的销毁接口（如 `DecodeScheduler.Shutdown()`），此类释放归宿主关闭序列统一执行。
+### APP-04 四端五段启动装配 · 必须
 
-### APP-04 四端确定性五段启动装配契约 · 必须
+- **意图**：四端以相同顺序完成注入，缺失必需注入时启动即失败。
+- **规则**：
+  1. **进程环境**：数据根解析与覆盖根注入（`ARCH-08`）、日志输出端（`ARCH-07`）、文案与环境参数、卷画像探测、单实例仲裁（桌面端）与崩溃钩子；
+  2. **UI 调度**：注入 `IUiDispatcher`，建立主线程同步上下文并绑定 ReactiveUI 调度器；
+  3. **平台基础设施**：文件选择器、`IAppResourceProvider`、性能预算、内存预算源、缓冲池空闲上限、解码器族与编码策略、布局能力、自动缓存上限，以及 AI 版推理加速提供器；
+  4. **持久化与根会话**：异步初始化 `SettingsRepository`，建立 `IViewStateStore`、`OpenRequestChannel`、访问会话工厂、`MainViewModel` 与 `PhotoLoadSession`；
+  5. **宿主接线**：挂载主窗口或根视图控制器、注入原生设置与窗口展示器、接入外部打开桥接（命令行、单实例转发、Finder/Dock、Intent、Scene、拖放）、系统内存告警与前后台信号。
+  - 装配结束时执行一次注入完整性自检，按 `APP-05` 的必需性逐项校验。
+- **禁止与故障**：
+  - 禁止在 UI 线程无界同步等待设置初始化（`ARCH-09`）。
 
-四端应用启动**必须**严格按以下五段有序阶段完成注入与装配；缺失必要前置注入时**必须**在启动期立即 fail-fast：
+### APP-05 四端平台注入矩阵 · 必须
 
-1. **进程环境与基础原语**：配置文案排版与环境参数、`LocalStorageProfile.Configure`（存储卷探测）、单实例仲裁（桌面端）与崩溃/诊断钩子；
-2. **UI 调度与响应式框架**：注入平台 `IUiDispatcher`（`UiDispatcher.Initialize`）、建立主线程 `SynchronizationContext` 并绑定 ReactiveUI 调度器；
-3. **平台基础设施门面**：注入 `FilePicker`、`AppResources`（`IAppResourceProvider`）、性能预算（`PerformanceBudget`）与内存预算源（`MemoryGovernor`）、`ImageBufferPool.MaxIdleBytes`、解码器族（`FastHeifDecoder`、`HeifLoader`、`RawLoader`、`BitmapLoader.InitializePresentationDecoder` 与编码策略）、`LayoutCapabilities`（含 `PhoneLayoutSupported`）、`BitmapLoader.AutomaticCacheLimit`，以及 AI 版 ONNX Execution Provider（`DinoFeatureExtractor.ConfigureSession`）；
-4. **持久化与根会话**：异步初始化 `SettingsRepository`（禁止在 UI 线程无界同步死等或隐式依赖 `ConfigureAwait(false)` 规避死锁）、建立 `IViewStateStore`、`OpenRequestChannel`、`IStorageAccessSessionFactory`、`MainViewModel` 与 `PhotoLoadSession`；
-5. **原生宿主与外部入口接线**：挂载主窗口/根视图控制器、注入原生设置/工具窗口展示器（`NativeSettingsPresenter`、`NativeWindowPresenter`）、接入外部打开桥接（命令行、单实例转发、Finder/Dock、Intent、Scene、拖放）以及系统内存告警与前后台生命周期信号。
+- **意图**：每项平台能力在每个平台上的实现与必需性有唯一登记。
+- **规则**：
 
-### APP-05 四端平台注入能力矩阵 · 必须
+| 注入能力 | 必需性 | Windows | macOS | iOS / iPadOS | Android |
+|---|---|---|---|---|---|
+| 卷画像探测 | 必需 | `WindowsStorageProfileProbe` | `AppleStorageProfileProbe` | `AppleStorageProfileProbe` | `AndroidStorageProfileProbe` |
+| 存储访问会话工厂 | 必需 | `LocalStorageAccessSessionFactory` | `LocalStorageAccessSessionFactory` | `iOSStorageAccessSessionFactory` | `AndroidStorageAccessSessionFactory` |
+| 展示解码 + 编码策略 | 必需 | `WindowsPresentationDecoder` + `WindowsPresentationEncodingPolicy` | `ApplePresentationDecoder` + `MacPresentationEncodingPolicy` | `ApplePresentationDecoder` + `iOSPresentationEncodingPolicy` | `AndroidPresentationDecoder` + `AndroidPresentationEncodingPolicy` |
+| HEIF / RAW 后端 | 必需 | `FastHeifDecoder` + libheif 回落 + `WindowsRawDecoder` | `MacHeifDecoder` + `MacRawDecoder` | `iOSHeifDecoder` + `iOSRawDecoder` | `FastHeifDecoder` + libheif 回落 + `AndroidRawDecoder` |
+| 性能预算 | 必需 | `WindowsPerformanceBudget` | `DefaultPerformanceBudget`（显式注入） | `iOSPerformanceBudget` | `AndroidPerformanceBudget` |
+| 内存预算与 OS 压力源 | 必需 | `WindowsMemoryBudgetProvider` | `MacMemoryBudgetProvider` | `iOSMemoryBudgetProvider` + UIKit / `DispatchSource` | `AndroidMemoryBudgetProvider` + `onTrimMemory` |
+| 设置 / 视图状态存储 | 必需 | `FileSettingsStore` + `WindowsNativeViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AndroidSettingsStorage` + `AndroidViewStateStore` |
+| 日志输出端 | 必需 | 平台日志 + 私有日志文件 | 统一日志 + 私有日志文件 | 统一日志 + 私有日志文件 | Logcat + 私有日志文件 |
+| 推理加速提供器（仅 AI 版） | 可选，缺省 CPU | DirectML | CoreML | 无（CPU） | XNNPACK |
+| 手机布局能力 | 必需 | `false` | `false` | `true` | `true` |
+| 自动缓存上限 | 必需 | `false` | `false` | `true` | `true` |
+| 外部打开与单实例桥接 | 必需 | `WindowsOpenPaths` + `WindowsSingleInstance` | `MacOpenPaths` | `iOSExternalOpenBridge` | `AndroidBootstrapActivity` → `AndroidNativeShell` |
 
-| 注入能力 / 契约 | Windows | macOS | iOS / iPadOS | Android |
-|---|---|---|---|---|
-| 卷画像探测 (`LocalStorageProfile`) | 必须：`WindowsStorageProfileProbe` | 必须：`AppleStorageProfileProbe` | 必须：`AppleStorageProfileProbe` | 必须：`AndroidStorageProfileProbe` |
-| 存储访问会话 (`IStorageAccessSessionFactory`) | 必须：`LocalStorageAccessSessionFactory` | 必须：`LocalStorageAccessSessionFactory` | 必须：`iOSStorageAccessSessionFactory` | 必须：`AndroidStorageAccessSessionFactory` |
-| 展示解码与编码策略 (`BitmapLoader`) | 必须：`WindowsPresentationDecoder` + `WindowsPresentationEncodingPolicy` | 必须：`ApplePresentationDecoder` + `MacPresentationEncodingPolicy` | 必须：`ApplePresentationDecoder` + `iOSPresentationEncodingPolicy` | 必须：`AndroidPresentationDecoder` + `AndroidPresentationEncodingPolicy` |
-| HEIF / RAW 解码后端 | `FastHeifDecoder` + `LibHeifDecoder` + `WindowsRawDecoder` | `MacHeifDecoder` + `MacRawDecoder` | `iOSHeifDecoder` + `iOSRawDecoder`（主图走 `CIRawFilter`） | `FastHeifDecoder` + `AndroidLibHeifDecoder` + `AndroidRawDecoder` |
-| 性能预算 (`IPerformanceBudget`) | 必须：`WindowsPerformanceBudget` | 必须：`DefaultPerformanceBudget` | 必须：`iOSPerformanceBudget` | 必须：`AndroidPerformanceBudget` |
-| 内存预算与 OS 压力源 (`IMemoryBudgetProvider`) | 必须：`WindowsMemoryBudgetProvider` | 必须：`MacMemoryBudgetProvider` | 必须：`iOSMemoryBudgetProvider` + UIKit/`DispatchSource` | 必须：`AndroidMemoryBudgetProvider` + `OnTrimMemory` |
-| 设置与视图状态存储 (`ISettingsStore` / `IViewStateStore`) | `FileSettingsStore` + `WindowsNativeViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AndroidSettingsStorage` + `AndroidViewStateStore` |
-| ONNX EP（仅 AI 版） | DirectML EP | CoreML EP | CPU | NNAPI EP |
-| 手机布局能力 (`LayoutCapabilities.PhoneLayoutSupported`) | `false` | `false` | `true` | `true` |
-| 自动缓存上限 (`BitmapLoader.AutomaticCacheLimit`) | `false` | `false` | `true` | `true` |
-| 外部打开与单实例桥接 | `WindowsOpenPaths` + `WindowsSingleInstance` | `MacOpenPaths` | `iOSExternalOpenBridge` | `AndroidBootstrapActivity` → `AndroidNativeShell` |
+- **禁止与故障**：
+  - 必需能力未注入时禁止依赖静态注入槽的隐式默认值或回退未登记的实现（如 `DefaultMemoryBudgetProvider`）；只有隔离验收与压测驱动可替换为内存或隔离存储实现（`APP-07`）。
 
-- 表内标记「必须」的接口未注入时禁止回退至未登记的隐式实现（例如产品壳禁止回退 `DefaultMemoryBudgetProvider`）；仅隔离验收与压测驱动可替换为内存/隔离存储实现。
+### APP-06 前后台与关闭生命周期 · 必须
 
-### APP-06 应用前后台与关闭生命周期 · 必须
-
-- **移动端前后台切换**：Android `OnStop` 与 iOS `DidEnterBackground` 退后台信号**必须**统一经单一应用活跃闸（`BatchAnalysisContext.SetApplicationActive(false)` 及预取暂停控制）同步暂停邻居预取并中止在途批量特征提取（已落盘分组保留）；回到前台时推进新代际并恢复常规预取，严禁隐式重启已中止的批量提取任务。桌面端窗口失焦不触发该中止。
-- **进程与主窗口退出**：退出序列**必须**取消在途打开与解码（不弹窗、不补写评分），并严格按依赖逆序释放资源：
-  1. 释放当前图加载会话 `PhotoLoadSession`；
-  2. 释放 `MainViewModel`、工具/设置窗口及其持有的活跃存储访问租约；
-  3. 调用 `SettingsRepository.FlushAsync` 刷盘尚未落地的设置变更；
-  4. 调用 `DecodeScheduler.Shutdown()` 停止后台解码调度线程；
-  5. 释放原生像素缓冲池（`ImageBufferPool`）与内存压力探针资源（`MemoryGovernor`）。
+- **意图**：移动端退后台时有序暂停后台工作，退出时不打断写盘、按依赖逆序回收。
+- **规则**：
+  - **应用活跃闸**：`Core.Platform` 提供唯一的应用活跃闸（活跃状态 + 应用代际），邻居预取与批量特征提取都只订阅该闸。Android `onStop` 与 iOS `DidEnterBackground` 置为非活跃：推进代际、取消在途预取与批量提取（已落盘分组保留）；回到前台时以新代际恢复常规预取，不隐式重启已中止的批量提取。桌面端窗口失焦不改变活跃状态。
+  - **后台写盘**：退后台时已进入不可取消区间（`ARCH-09`）的写入继续执行至完成；iOS 为此申请后台执行时间。
+  - **退出序列**：
+    1. 停止受理新请求，取消在途打开、解码与预取（不弹窗、不补写评分）；
+    2. 有界等待不可取消区间完成：评分事务、星级同步单文件写入、特征库写入；
+    3. 释放 `PhotoLoadSession`；
+    4. 释放 `MainViewModel`、工具与设置窗口及其持有的访问租约；
+    5. 等待 `SettingsRepository` 在途提交完成并刷写视图状态存储；
+    6. 停止 `DecodeScheduler`；
+    7. 释放 `ImageBufferPool`、`MemoryGovernor` 探针与日志输出端。
 
 ### APP-07 契约自检与压测隔离 · 必须
 
-- 后台核心不变量（包括设置编解码归一化与默认值、展示影响白名单、打开请求通道、指纹与分版边界、存储画像、数据库隔离与内存准入等）统一由 `Tools/CoreContractCheck` 承载自动化回归验证。
-- 压测驱动器（`StressFlipDriver`）与各平台端侧验收检查器**必须**与生产业务主路径保持严格隔离：验收或压测模式必须显式使用隔离的数据目录、设置存储与视图状态存储，严禁通过可变全局静态配置污染常规产品运行语义。
+- **意图**：后台不变量可自动回归，验收与压测不污染产品运行。
+- **规则**：
+  - 后台契约（设置编解码与默认值、展示影响白名单、打开请求通道、指纹与版别边界、存储画像、分层依赖方向、数据库隔离、内存准入等）由 `Tools/CoreContractCheck` 承载回归。
+  - 压测驱动（`StressFlipDriver`）与端侧验收检查器经独立工具工程或显式条件编译从发行程序集剥离；运行时显式使用隔离数据根（`ARCH-06`、`ARCH-08`）。
+- **禁止与故障**：
+  - 禁止通过可变全局静态配置改变常规产品运行语义。
