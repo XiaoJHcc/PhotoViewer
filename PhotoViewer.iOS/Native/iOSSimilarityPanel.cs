@@ -3,6 +3,7 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
@@ -124,8 +125,8 @@ internal sealed class iOSSimilarityPanel : UIView
         Layer.CornerRadius = (nfloat)CornerRadius;
         ClipsToBounds = true;
 
-        _notExtracted = WrappedLabel("尚未提取特征", 11, PlaceholderColor);
-        _noSimilar = WrappedLabel("无相似照片", 11, PlaceholderColor);
+        _notExtracted = WrappedLabel(Strings.Similarity.EmptyNotExtracted, 11, PlaceholderColor);
+        _noSimilar = WrappedLabel(Strings.Similarity.EmptyNone, 11, PlaceholderColor);
         _indexError = WrappedLabel("", 10, IndexErrorColor);
         _dockError = WrappedLabel("", 10, IndexErrorColor);
         _unindexed = WrappedLabel("", 10, UnindexedColor);
@@ -193,7 +194,7 @@ internal sealed class iOSSimilarityPanel : UIView
         _emptyAction.Hidden = !_panel.ShowActionArea;
         _listDock.Hidden = !_panel.ShowActionArea;
         _unindexed.Hidden = !_panel.HasUnindexed;
-        if (!_unindexed.Hidden) _unindexed.Text = _panel.UnindexedCount + " 张未提取";
+        if (!_unindexed.Hidden) _unindexed.Text = Strings.Similarity.CaptionUnextracted(_panel.UnindexedCount);
         _notExtracted.Hidden = !_panel.ShowUnindexedPlaceholder;
         _noSimilar.Hidden = !_panel.ShowFullPlaceholder;
         _indexError.Hidden = !_panel.HasIndexError;
@@ -412,7 +413,8 @@ internal sealed class iOSSimilarityPanel : UIView
     {
         area.ShowButton = _panel.ShowActionButton;
         area.ShowProgress = _panel.IsStateIndexing;
-        if (_panel.ShowActionButton) area.Title = _panel.ActionButtonText;
+        if (_panel.ShowActionButton)
+            area.Title = _panel.HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
         if (_panel.IsStateIndexing) area.SetProgress(_panel.IndexProgress, _panel.IndexTotal, _panel.IsIndexTotalUnknown);
     }
 
@@ -559,7 +561,9 @@ internal sealed class iOSSimilarityPanel : UIView
         internal void SetProgress(int done, int total, bool unknown)
         {
             _progress.Progress = unknown ? 0 : Math.Clamp(done / (float)Math.Max(1, total), 0f, 1f);
-            _progressText.Text = done + " / " + total;
+            _progressText.Text = unknown
+                ? Strings.Similarity.Extracting
+                : Strings.Similarity.Progress(done, total);
         }
 
         /// <summary>动作区内的原生按钮（验收触发真实点击）。</summary>

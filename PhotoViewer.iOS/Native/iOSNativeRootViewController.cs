@@ -464,7 +464,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _navigationHost.AddGestureRecognizer(new UIPanGestureRecognizer(OnNavigationPan));
         _navigationHost.AddGestureRecognizer(new UITapGestureRecognizer(OnNavigationPan));
         // 增强计算提示：开关立即生效、增强图随后替换，这里把等待显式化。
-        _enhanceBusy.Text = "计算中…";
+        _enhanceBusy.Text = Strings.Hint.Computing;
         _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium)!;
         _enhanceBusy.TextColor = UIColor.White;
         _enhanceBusy.TextAlignment = UITextAlignment.Center;
@@ -1439,16 +1439,16 @@ internal sealed class iOSNativeRootViewController : UIViewController
     private void BuildPhoneControls(UIView host)
     {
         _phoneFilterGlass = new iOSGlassButtonGroup { SegmentLength = DesignTokens.ShellGlassButtonSize };
-        _phoneFilter = _phoneFilterGlass.AddMenu("line.3.horizontal.decrease", "筛选", centersDismissalPreview: true);
+        _phoneFilter = _phoneFilterGlass.AddMenu("line.3.horizontal.decrease", Strings.Filter.TitleFilter, centersDismissalPreview: true);
         iOSFilterMenu.Attach(_phoneFilter, _main.FileVM.FilterBar);
-        _phoneMore = iOSGlassButtons.RoundMenu("ellipsis", "更多");
+        _phoneMore = iOSGlassButtons.RoundMenu("ellipsis", Strings.Filter.TitleMore);
         iOSMenuButton.Pair(_phoneFilter, _phoneMore);
         _phoneMore.Menu = BuildMoreMenu();
 
         _phoneFilterMore = new iOSGlassButtonGroup();
-        _phoneFilterSegment = _phoneFilterMore.AddMenu("line.3.horizontal.decrease", "筛选");
+        _phoneFilterSegment = _phoneFilterMore.AddMenu("line.3.horizontal.decrease", Strings.Filter.TitleFilter);
         iOSFilterMenu.Attach(_phoneFilterSegment, _main.FileVM.FilterBar);
-        _phoneMoreSegment = _phoneFilterMore.AddMenu("ellipsis", "更多");
+        _phoneMoreSegment = _phoneFilterMore.AddMenu("ellipsis", Strings.Filter.TitleMore);
         iOSMenuButton.Pair(_phoneFilterSegment, _phoneMoreSegment);
         _phoneMoreSegment.Menu = BuildMoreMenu();
 

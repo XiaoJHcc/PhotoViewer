@@ -148,12 +148,12 @@ internal static class PhotoMenuCatalogChecks
         c.Equal("单张 JPG 仅 1 项且直接分享", "JPG", string.Join("/", singleJpgOpts.Select(o => o.Title)));
         c.True("单张 JPG 不展开二级菜单", !PhotoShareMenuCatalog.RequiresSubmenu(singleJpgOpts));
 
-        // HIF + ARW：主文件 HIF 居首，伴侣 ARW 紧随，并追加转换 JPG。
+        // HIF + ARW：主文件 HIF 居首，伴侣 ARW 紧随，并追加转换JPG。
         var hif = MakeFile("DSC0001.HIF", 8_808_038);
         var arw1 = MakeFile("DSC0001.ARW", 44_354_560);
         PhotoGroupMap.Build([arw1, hif], true, rules);
         var hifArwOpts = PhotoShareMenuCatalog.Build(hif);
-        c.Equal("HIF+ARW 顺序固定且含转换 JPG", "HIF/ARW/转换 JPG",
+        c.Equal("HIF+ARW 顺序固定且含转换JPG", "HIF/ARW/转换JPG",
             string.Join("/", hifArwOpts.Select(o => o.Title)));
         c.Equal("HIF+ARW 副标题带文件大小", "8.4 MB/42.3 MB/",
             string.Join("/", hifArwOpts.Select(o => o.Subtitle ?? string.Empty)));
@@ -163,20 +163,20 @@ internal static class PhotoMenuCatalogChecks
             && hifArwOpts[2].Kind == PhotoShareOptionKind.ConvertToJpg
             && ReferenceEquals(hifArwOpts[2].File, hif));
 
-        // JPG + ARW：已有 JPG，不显示转换 JPG。
+        // JPG + ARW：已有 JPG，不显示转换JPG。
         var jpg3 = MakeFile("DSC0003.JPG", 46_796);
         var arw3 = MakeFile("DSC0003.ARW", 44_354_560);
         PhotoGroupMap.Build([jpg3, arw3], true, rules);
         var jpgArwOpts = PhotoShareMenuCatalog.Build(jpg3);
-        c.Equal("JPG+ARW 不显示转换 JPG", "JPG/ARW",
+        c.Equal("JPG+ARW 不显示转换JPG", "JPG/ARW",
             string.Join("/", jpgArwOpts.Select(o => o.Title)));
         c.True("JPG+ARW 展开二级菜单", PhotoShareMenuCatalog.RequiresSubmenu(jpgArwOpts));
 
-        // 单张 ARW：展开二级菜单（ARW + 转换 JPG）。
+        // 单张 ARW：展开二级菜单（ARW + 转换JPG）。
         var singleArw = MakeFile("DSC0004.ARW", 44_354_560);
         PhotoGroupMap.Build([singleArw], true, rules);
         var singleArwOpts = PhotoShareMenuCatalog.Build(singleArw);
-        c.Equal("单张 ARW 展开原文件与转换 JPG", "ARW/转换 JPG",
+        c.Equal("单张 ARW 展开原文件与转换JPG", "ARW/转换JPG",
             string.Join("/", singleArwOpts.Select(o => o.Title)));
         c.True("单张 ARW 展开二级菜单", PhotoShareMenuCatalog.RequiresSubmenu(singleArwOpts));
 

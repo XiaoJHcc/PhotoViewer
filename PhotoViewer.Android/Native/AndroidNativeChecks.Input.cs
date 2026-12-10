@@ -351,8 +351,8 @@ internal static partial class AndroidNativeChecks
             ? ratingNodes.OrderBy(node => node.Y).ThenBy(node => node.X).ToList()
             : ratingNodes.OrderBy(node => node.X).ThenBy(node => node.Y).ToList();
         var expected = row
-            ? new[] { "无星级", "1 星", "2 星", "3 星", "4 星", "5 星" }
-            : new[] { "5 星", "4 星", "3 星", "2 星", "1 星", "无星级" };
+            ? new[] { "无星级", "1星", "2星", "3星", "4星", "5星" }
+            : new[] { "5星", "4星", "3星", "2星", "1星", "无星级" };
         bool ratingOrder = ordered.Count == expected.Length && ordered.Select(node => node.Name).SequenceEqual(expected);
 
         var commandNodes = nodes.Where(node => node.Kind == nameof(ControlBarGroupKind.Command)).ToList();

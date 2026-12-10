@@ -27,6 +27,7 @@
  */
 import { PATCH_DIM } from "./types.js";
 import { cosine } from "./features.js";
+import { formatString, getString } from "../strings.g.js";
 
 const DETAIL_KINDS = ["focus", "center"];
 // ANALYSIS-09：让位等待同时观察主图上屏与缩略图通道，轮询间隔只需覆盖肉眼可辨的变化。
@@ -435,7 +436,7 @@ export class AnalysisPresenter {
 
     failLibrary() {
         this.libraryState = "done";
-        this.libraryError = "计算失败";
+        this.libraryError = getString("analysis.state.failed");
         for (const kind of ["dino", "cv"]) {
             const side = this.sideFor(kind);
             side.render = null;
@@ -538,7 +539,7 @@ export class AnalysisPresenter {
         const side = this.sideFor(kind);
         side.render = null;
         side.state = "failed";
-        side.error = "计算失败";
+        side.error = getString("analysis.state.failed");
         this.updateDiagnostics();
         this.emit();
     }
@@ -638,7 +639,9 @@ export class AnalysisPresenter {
     detailTile(kind, ready) {
         return {
             kind,
-            label: kind === "focus" ? "对焦点" : "中心",
+            label: kind === "focus"
+                ? getString("analysis.tile.focus")
+                : getString("analysis.tile.center"),
             state: ready ? "content" : "empty",
             message: null,
         };
@@ -652,32 +655,32 @@ export class AnalysisPresenter {
                 state = "content";
             } else if (this.histogramPending) {
                 state = "pending";
-                message = "计算中…";
+                message = getString("hint.computing");
             }
         }
-        return { kind: "histogram", label: "直方图", state, message };
+        return { kind: "histogram", label: getString("analysis.tile.histogram"), state, message };
     }
 
     diagnosticTile(kind) {
         const side = this.sideFor(kind);
         let state = "empty";
-        let message = "未提取";
+        let message = getString("analysis.state.notExtracted");
         if (!this.photo) {
             return { kind, label: this.labelFor(kind), state, message };
         }
         if (side.state === "failed") {
             state = "failed";
-            message = side.error ?? "计算失败";
+            message = side.error ?? getString("analysis.state.failed");
         } else if (side.state === "loading" && side.route !== "library") {
             state = "pending";
-            message = "计算中…";
+            message = getString("hint.computing");
         } else if (side.render) {
             // ANALYSIS-10：只读库读取期间保留上一张瓦片直到新数据就绪；计算路径不保留。
             state = "content";
             message = null;
         } else if (side.state === "loading") {
             state = "pending";
-            message = "计算中…";
+            message = getString("hint.computing");
         }
         return { kind, label: this.labelFor(kind), state, message };
     }
@@ -685,20 +688,20 @@ export class AnalysisPresenter {
     labelFor(kind) {
         switch (kind) {
             case "focus":
-                return "对焦点";
+                return getString("analysis.tile.focus");
             case "center":
-                return "中心";
+                return getString("analysis.tile.center");
             case "histogram":
-                return "直方图";
+                return getString("analysis.tile.histogram");
             case "pca":
-                return "DINO PCA";
+                return getString("analysis.tile.dinoPca");
             case "cosine":
                 // ANALYSIS-02：Cosine 角标写参考点网格坐标。
-                return `Cosine ${this.cosineRef.x},${this.cosineRef.y}`;
+                return formatString("analysis.tile.cosine", { x: this.cosineRef.x, y: this.cosineRef.y });
             case "sharpness":
-                return "锐度";
+                return getString("analysis.tile.sharpness");
             case "shake":
-                return this.cvSide.render?.verdict ?? "抖动拖影";
+                return this.cvSide.render?.verdict ?? getString("analysis.tile.shake");
             default:
                 return kind;
         }

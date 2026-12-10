@@ -5,6 +5,7 @@
  * 打开期间调用 app.setPickerOpen(true) 抑制照片命令（INPUT-02 模态），关闭后恢复并归还焦点。
  */
 import { el, setText, touches } from "./dom.js";
+import { formatPlural, getString } from "../strings.g.js";
 
 const SIZE_UNITS = ["B", "KB", "MB", "GB"];
 const PRIMARY_ZONE = { folder: "folders", file: "files" };
@@ -54,21 +55,21 @@ export function mountPicker(windowEl, ctx, library) {
     const sidebar = el("div", {
         class: "pv-picker-sidebar",
         role: "listbox",
-        "aria-label": "文件夹",
+        "aria-label": getString("picker.folder"),
         tabindex: "0",
     });
     const header = el("div", { class: "pv-picker-header", "aria-hidden": "true" },
-        el("span", {}, "名称"),
-        el("span", {}, "大小"),
-        el("span", {}, "修改日期"));
+        el("span", {}, getString("picker.colName")),
+        el("span", {}, getString("picker.colSize")),
+        el("span", {}, getString("picker.colModified")));
     const list = el("div", {
         class: "pv-picker-list",
         role: "listbox",
-        "aria-label": "文件",
+        "aria-label": getString("picker.file"),
         tabindex: "0",
     });
-    const cancelButton = el("button", { class: "pv-picker-button pv-glass", type: "button" }, "取消");
-    const openButton = el("button", { class: "pv-picker-button is-primary pv-glass", type: "button", disabled: true }, "打开");
+    const cancelButton = el("button", { class: "pv-picker-button pv-glass", type: "button" }, getString("dialog.cancel"));
+    const openButton = el("button", { class: "pv-picker-button is-primary pv-glass", type: "button", disabled: true }, getString("picker.open"));
     const sheet = el("div", { class: "pv-picker-sheet pv-glass" },
         title,
         el("div", { class: "pv-picker-body" },
@@ -138,7 +139,7 @@ export function mountPicker(windowEl, ctx, library) {
                 role: "option",
                 tabindex: "-1",
                 "aria-selected": "false",
-                "aria-label": `${folder.name}，${count} 项`,
+                "aria-label": formatPlural("picker.folderItemCount", count, { folder: folder.name }),
                 dataset: { id: folder.id },
             },
             el("span", { class: "pv-picker-folder-name" }, folder.name),
@@ -270,7 +271,9 @@ export function mountPicker(windowEl, ctx, library) {
         if (!isOpen) {
             returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         }
-        setText(title, kind === "folder" ? "打开文件夹" : "打开文件");
+        setText(title, kind === "folder"
+            ? getString("picker.openFolderTitle")
+            : getString("picker.openFileTitle"));
         const current = app.state.folder?.id ?? null;
         const initial = folderById(current) ? current : (library.folders[0]?.id ?? null);
         renderSidebar();

@@ -90,7 +90,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _footerError.SetMaxWidth(AndroidUiTheme.DpPx(this, DesignTokens.SimErrorMaxWidth));
         _footerError.Visibility = ViewStates.Gone;
         _status = Text("", 10, AndroidUiTheme.SimCaption);
-        _actionSlot = ActionButton("提取全部", () =>
+        _actionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
             Console.WriteLine("[Native] 相似聚类：开始提取全部");
             _panel.StartIndexingCommand();
@@ -105,11 +105,11 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _emptyHost.SetGravity(GravityFlags.Center);
         int emptyMargin = AndroidUiTheme.DpPx(this, DesignTokens.SimEmptyMargin);
         _emptyHost.SetPadding(emptyMargin, emptyMargin, emptyMargin, emptyMargin);
-        _empty = Text("无相似照片", 11, AndroidUiTheme.SimPlaceholder);
+        _empty = Text(Strings.Similarity.EmptyNone, 11, AndroidUiTheme.SimPlaceholder);
         _empty.Gravity = GravityFlags.Center;
         _error = Text("", 10, AndroidUiTheme.SimError);
         _error.Gravity = GravityFlags.Center;
-        _emptyActionSlot = ActionButton("提取全部", () =>
+        _emptyActionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
             Console.WriteLine("[Native] 相似聚类：开始提取全部（空态）");
             _panel.StartIndexingCommand();
@@ -189,7 +189,9 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         bool hasItems = _panel.HasItems;
         _list.Visibility = hasItems ? ViewStates.Visible : ViewStates.Gone;
         _emptyHost.Visibility = hasItems ? ViewStates.Gone : ViewStates.Visible;
-        _empty.Text = _panel.ShowFullPlaceholder ? "无相似照片" : "尚未提取特征";
+        _empty.Text = _panel.ShowFullPlaceholder
+            ? Strings.Similarity.EmptyNone
+            : Strings.Similarity.EmptyNotExtracted;
         _error.Text = _panel.IndexError ?? "";
         _error.Visibility = _panel.HasIndexError ? ViewStates.Visible : ViewStates.Gone;
         bool listState = hasItems;
@@ -197,18 +199,24 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _footerError.Text = _panel.IndexError ?? "";
         _footerError.Visibility = listState && _panel.ShowActionAreaError ? ViewStates.Visible : ViewStates.Gone;
         _actionSlot.Visibility = listState && _panel.ShowActionButton ? ViewStates.Visible : ViewStates.Gone;
-        _actionSlot.Text = _panel.ActionButtonText;
+        _actionSlot.Text = _panel.HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
         _emptyActionSlot.Visibility = !listState && _panel.ShowActionButton ? ViewStates.Visible : ViewStates.Gone;
-        _emptyActionSlot.Text = _panel.ActionButtonText;
+        _emptyActionSlot.Text = _panel.HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
         // SIM-03：文本进度保留，提取中用进度色，未提取计数用说明色。
         _status.SetTextColor(_panel.IsStateIndexing ? AndroidUiTheme.SimProgress : AndroidUiTheme.SimCaption);
         _status.Text = _panel.IsStateIndexing
-            ? (_panel.IsIndexTotalUnknown ? "提取中…" : $"{_panel.IndexProgress}/{_panel.IndexTotal}")
-            : (_panel.HasUnindexed ? $"未提取 {_panel.UnindexedCount} 张" : "");
+            ? (_panel.IsIndexTotalUnknown
+                ? Strings.Similarity.Extracting
+                : Strings.Similarity.Progress(_panel.IndexProgress, _panel.IndexTotal))
+            : (_panel.HasUnindexed ? Strings.Similarity.CaptionUnextracted(_panel.UnindexedCount) : "");
         if (!listState && _panel.IsStateIndexing)
-            _empty.Text = _panel.IsIndexTotalUnknown ? "提取中…" : $"提取中 {_panel.IndexProgress}/{_panel.IndexTotal}";
+            _empty.Text = _panel.IsIndexTotalUnknown
+                ? Strings.Similarity.Extracting
+                : Strings.Similarity.ExtractingProgress(_panel.IndexProgress, _panel.IndexTotal);
         else if (!listState)
-            _empty.Text = _panel.ShowFullPlaceholder ? "无相似照片" : "尚未提取特征";
+            _empty.Text = _panel.ShowFullPlaceholder
+                ? Strings.Similarity.EmptyNone
+                : Strings.Similarity.EmptyNotExtracted;
         _adapter.NotifyDataSetChanged();
         RequestLayout();
     }

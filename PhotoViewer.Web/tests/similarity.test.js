@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createTokens } from "../src/core/tokens.js";
 import { manualClock } from "../src/core/clock.js";
 import { SimilarityPanel, countUnextracted } from "../src/core/similarity.js";
+import { formatPlural } from "../src/strings.g.js";
 
 const t = createTokens();
 
@@ -503,7 +504,7 @@ test("SIM-10：提取失败给出可读文案、跳过失败组并可重试", as
 
     await panel.extractAll();
     assert.equal(panel.snapshot().progress, null);
-    assert.match(panel.snapshot().error, /1 组提取失败/);
+    assert.equal(panel.snapshot().error, formatPlural("similarity.failedGroups", 1));
     assert.equal(panel.snapshot().unextracted, 1);
     assert.equal(panel.snapshot().action.visible, true);
 

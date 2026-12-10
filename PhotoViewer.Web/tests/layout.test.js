@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTokens } from "../src/core/tokens.js";
 import { computeLayout, approximateTextWidth } from "../src/core/layout/index.js";
+import { formatPlural } from "../src/strings.g.js";
 import { resolveScreenForm, normalizeSafeArea, COMPACT_WIDTH } from "../src/core/layout/form.js";
 import { computeControlBar, groupMainLength, ratingMainLength, compactRatingGlyphCenters } from "../src/core/layout/controlbar.js";
 import { analysisTileSize, analysisCrossSize, analysisGeometry } from "../src/core/layout/analysis.js";
@@ -297,10 +298,11 @@ test("SIM-07：行布局按大档卡片与停靠区切宽，列布局加外边�
     const wideText = rowSimilarityWidth({
         availableWidth: 900,
         itemCount: 1,
-        dockTexts: ["12 组提取失败，可再次尝试"],
+        dockTexts: [formatPlural("similarity.failedGroups", 12)],
         measureText: approximateTextWidth,
     }, t);
-    const expectedDock = Math.max(t("sim.action.width"), approximateTextWidth("12 组提取失败，可再次尝试", t("sim.dock.fontSize"))) + 6;
+    const expectedDock = Math.max(t("sim.action.width"),
+        approximateTextWidth(formatPlural("similarity.failedGroups", 12), t("sim.dock.fontSize"))) + 6;
     assert.equal(wideText.dockWidth, expectedDock);
     const capped = rowSimilarityWidth({ availableWidth: 600, itemCount: 8 }, t);
     assert.equal(capped.maxWidth, 300);

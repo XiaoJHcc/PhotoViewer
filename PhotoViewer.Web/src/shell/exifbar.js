@@ -1,4 +1,5 @@
 import { el, place, setText, touches } from "./dom.js";
+import { getString } from "../strings.g.js";
 
 /**
  * EXIF 摘要（TOOLBAR-05）：宽形态横排有衬底块、左右布局无衬底纵排，手机竖屏顶行块、手机横屏无衬底。
@@ -6,7 +7,11 @@ import { el, place, setText, touches } from "./dom.js";
  * 手机竖屏挂在全窗 EXIF 层；项坐标相对宿主块。
  */
 export function mountExifBar(initialHost) {
-    const block = el("div", { class: "pv-control-exif-block", role: "group", "aria-label": "EXIF 摘要" });
+    const block = el("div", {
+        class: "pv-control-exif-block",
+        role: "group",
+        "aria-label": getString("toolbar.exifSummary"),
+    });
     let host = initialHost;
     host.append(block);
     const items = [];

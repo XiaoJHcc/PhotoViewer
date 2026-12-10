@@ -555,7 +555,7 @@ internal static class NativeInputAcceptance
         if (!mainMenu.Items.Select(item => item.Submenu?.Title).SequenceEqual(expectedMenus))
             throw new InvalidOperationException("系统菜单栏缺少工具/操作菜单或顺序错误");
         var tools = mainMenu.Items.Select(item => item.Submenu).Single(submenu => submenu?.Title == "工具")!;
-        string[] expectedTools = ["EXIF 详情…", $"{MacProductInfo.DiagnosticName}…"];
+        string[] expectedTools = ["EXIF详情…", $"{MacProductInfo.DiagnosticName}…"];
         if (!tools.Items.Select(item => item.Title).SequenceEqual(expectedTools)) throw new InvalidOperationException("系统工具菜单结构不符");
         if (tools.Items[0].Enabled || !tools.Items[1].Enabled) throw new InvalidOperationException("空照片时工具菜单可用性错误");
         var actions = mainMenu.Items.Select(item => item.Submenu).Single(submenu => submenu?.Title == "操作")!;

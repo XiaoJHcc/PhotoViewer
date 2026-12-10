@@ -112,7 +112,7 @@ internal sealed class WindowsControlBar : Grid
         _exifHost.Children.Add(_exifPanel);
         if (_openTools != null)
         {
-            ToolTipService.SetToolTip(_exifHost, "工具");
+            ToolTipService.SetToolTip(_exifHost, Strings.Toolbar.ToolsTooltip);
         }
 
         // RATING-07：评分组是可点的胶囊外框，六个槽位按钮直接排在胶囊内容区上。
@@ -1002,8 +1002,8 @@ internal sealed class WindowsControlBar : Grid
             slot.Glyph.Opacity = hasFile ? 1 : WindowsLayout.DisabledContentAlpha;
 
             var label = value == 0
-                ? hasConflict ? "评分来源冲突" : "无星级"
-                : $"{value} 星";
+                ? hasConflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing
+                : Strings.Format.StarCount(value);
             if (!Equals(ToolTipService.GetToolTip(slot.Button), label))
             {
                 ToolTipService.SetToolTip(slot.Button, label);

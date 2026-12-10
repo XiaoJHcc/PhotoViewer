@@ -6,26 +6,27 @@
  * 星级条件张数（FILTER-04）按当前同名合并后的分组单遍统计，与筛选结果无关。
  */
 import { hasRatingConflict, matchesRatingFilter, matchesRatingFilters } from "./rating.js";
+import { getString } from "../strings.g.js";
 
 export const RATING_FILTERS = Object.freeze([
-    { value: "all", label: "全部", icon: "filter.all" },
-    { value: "none", label: "无星级", icon: "filter.unrated" },
-    { value: "1", label: "一星", icon: "filter.rating1" },
-    { value: "2", label: "二星", icon: "filter.rating2" },
-    { value: "3", label: "三星", icon: "filter.rating3" },
-    { value: "4", label: "四星", icon: "filter.rating4" },
-    { value: "5", label: "五星", icon: "filter.rating5" },
-    { value: "rejected", label: "已拒绝", icon: "filter.rejected" },
-    { value: "conflict", label: "星级冲突", icon: "filter.conflict" },
+    { value: "all", label: getString("filter.rating.all"), icon: "filter.all" },
+    { value: "none", label: getString("filter.rating.none"), icon: "filter.unrated" },
+    { value: "1", label: getString("filter.rating.one"), icon: "filter.rating1" },
+    { value: "2", label: getString("filter.rating.two"), icon: "filter.rating2" },
+    { value: "3", label: getString("filter.rating.three"), icon: "filter.rating3" },
+    { value: "4", label: getString("filter.rating.four"), icon: "filter.rating4" },
+    { value: "5", label: getString("filter.rating.five"), icon: "filter.rating5" },
+    { value: "rejected", label: getString("filter.rating.rejected"), icon: "filter.rejected" },
+    { value: "conflict", label: getString("filter.rating.conflict"), icon: "filter.conflict" },
 ]);
 
 // FILTER-03：桌面端星级快捷区（组内互斥）；移动端与兼容路径仍使用上面的 9 项扁平条件。
 export const DESKTOP_RATING_QUICK_FILTERS = Object.freeze([
-    { id: "all", label: "全部", icon: "filter.all", targets: [] },
-    { id: "gte1", label: "一星以上", icon: "filter.rating1", targets: ["1", "2", "3", "4", "5"] },
-    { id: "gte2", label: "二星以上", icon: "filter.rating2", targets: ["2", "3", "4", "5"] },
-    { id: "gte3", label: "三星以上", icon: "filter.rating3", targets: ["3", "4", "5"] },
-    { id: "gte4", label: "四星以上", icon: "filter.rating4", targets: ["4", "5"] },
+    { id: "all", label: getString("filter.rating.all"), icon: "filter.all", targets: [] },
+    { id: "gte1", label: getString("filter.rating.gte1"), icon: "filter.rating1", targets: ["1", "2", "3", "4", "5"] },
+    { id: "gte2", label: getString("filter.rating.gte2"), icon: "filter.rating2", targets: ["2", "3", "4", "5"] },
+    { id: "gte3", label: getString("filter.rating.gte3"), icon: "filter.rating3", targets: ["3", "4", "5"] },
+    { id: "gte4", label: getString("filter.rating.gte4"), icon: "filter.rating4", targets: ["4", "5"] },
 ]);
 
 export const DESKTOP_RATING_MULTI_FILTERS = Object.freeze(
@@ -58,7 +59,7 @@ export function ratingFilterLabel(filters) {
     if (list.length === 1) {
         return RATING_FILTERS.find((entry) => entry.value === list[0])?.label ?? "";
     }
-    return "多选";
+    return getString("filter.multiSelect");
 }
 
 /** FILTER-04：快捷项按对应数字档求并集张数，其余条件直接取该条件张数。 */
@@ -71,14 +72,14 @@ export function ratingFilterCount(counts, id) {
 }
 
 export const SORT_KEYS = Object.freeze([
-    { value: "name", label: "文件名", icon: "filter.sortName" },
-    { value: "taken", label: "拍摄时间", icon: "filter.sortDate" },
-    { value: "size", label: "文件大小", icon: "filter.sortSize" },
+    { value: "name", label: getString("filter.sort.name"), icon: "filter.sortName" },
+    { value: "taken", label: getString("filter.sort.date"), icon: "filter.sortDate" },
+    { value: "size", label: getString("filter.sort.size"), icon: "filter.sortSize" },
 ]);
 
 export const SORT_ORDERS = Object.freeze([
-    { value: "asc", label: "升序", icon: "filter.ascending" },
-    { value: "desc", label: "降序", icon: "filter.descending" },
+    { value: "asc", label: getString("filter.order.asc"), icon: "filter.ascending" },
+    { value: "desc", label: getString("filter.order.desc"), icon: "filter.descending" },
 ]);
 
 const RATING_VALUES = new Set(RATING_FILTERS.map((entry) => entry.value));

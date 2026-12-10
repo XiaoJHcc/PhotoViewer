@@ -6,6 +6,7 @@
 import { el, place, setText, touches } from "./dom.js";
 import { colorToCss } from "../core/tokens.js";
 import { rectToStored } from "../render/procedural.js";
+import { getString } from "../strings.g.js";
 
 const DETAIL_KINDS = new Set(["focus", "center"]);
 const DIAGNOSTIC_KINDS = new Set(["pca", "cosine", "sharpness", "shake"]);
@@ -52,9 +53,9 @@ function fitRect(areaW, areaH, aspect) {
 function statusOf(tile) {
     if (tile.state === "content") return "";
     if (tile.message) return tile.message;
-    if (tile.state === "pending") return "计算中…";
-    if (tile.state === "failed") return "计算失败";
-    return "未提取";
+    if (tile.state === "pending") return getString("hint.computing");
+    if (tile.state === "failed") return getString("analysis.state.failed");
+    return getString("analysis.state.notExtracted");
 }
 
 function maxOf(values) {
@@ -86,7 +87,7 @@ export function mountAnalysis(host, ctx) {
     const { app, t } = ctx;
 
     host.setAttribute("role", "group");
-    host.setAttribute("aria-label", "分析栏");
+    host.setAttribute("aria-label", getString("analysis.region"));
 
     const nodes = new Map();
     const refIds = new WeakMap();

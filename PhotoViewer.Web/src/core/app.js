@@ -35,6 +35,7 @@ import { CommandMap, KeyDispatcher, WheelInterpreter, gestureFromMouse, tooltipT
 import { defaultSettings, phoneCommandSelection, commandDefaultDisplay } from "./settings.js";
 import { computeLayout, approximateTextWidth, resolveScreenForm } from "./layout/index.js";
 import { formatExifDetail, formatExifValue } from "./exifformat.js";
+import { formatPlural, getString } from "../strings.g.js";
 
 const SETTINGS_KEY = "PhotoViewer.Settings";
 const SHOW_FILM_KEY = "PhotoViewer.Native.ShowFilm";
@@ -1018,10 +1019,10 @@ class MainApp {
     }
 
     // STATE-05：Web 没有真实目录，按目录自身访问检查失败注入不可用快照（演示与页内检查用）。
-    simulateFolderLoss(reason = "目录不可访问") {
+    simulateFolderLoss(reason = getString("status.folderUnavailable")) {
         if (!this._folder || this._folderUnavailable) return false;
         this._folderUnavailable = true;
-        this._folderUnavailableReason = String(reason || "目录不可访问");
+        this._folderUnavailableReason = String(reason || getString("status.folderUnavailable"));
         this._photoSession.setSuspended(true);
         this._invalidate(["folder"]);
         return true;
@@ -1070,15 +1071,15 @@ class MainApp {
         // MENU-01@web / SCOPE-01@web：Web 壳不实现工具与设置窗口，因此不返回这两项及其分组。
         // MENU-06：主图菜单不显示快捷键列；各入口复用 Design/icons.json 的稳定语义 ID。
         return [
-            { id: "open-file", group: "open", label: "打开文件…", type: "command", enabled: true, icon: "menu.openFile" },
-            { id: "open-folder", group: "open", label: "打开文件夹…", type: "command", enabled: true, icon: "command.open" },
-            { id: "film", group: "panes", label: "胶片栏", type: "check", checked: this._panes.film, enabled: true, icon: "menu.filmstrip" },
-            { id: "analysis", group: "panes", label: "分析栏", type: "check", checked: this._panes.analysis, enabled: true, icon: "command.analysis" },
-            { id: "control", group: "panes", label: "控制栏", type: "check", checked: this._panes.control, enabled: true, icon: "menu.control" },
+            { id: "open-file", group: "open", label: getString("menu.openFile"), type: "command", enabled: true, icon: "menu.openFile" },
+            { id: "open-folder", group: "open", label: getString("menu.openFolder"), type: "command", enabled: true, icon: "command.open" },
+            { id: "film", group: "panes", label: getString("menu.filmstrip"), type: "check", checked: this._panes.film, enabled: true, icon: "menu.filmstrip" },
+            { id: "analysis", group: "panes", label: getString("menu.analysis"), type: "check", checked: this._panes.analysis, enabled: true, icon: "command.analysis" },
+            { id: "control", group: "panes", label: getString("menu.controlBar"), type: "check", checked: this._panes.control, enabled: true, icon: "menu.control" },
             ...(this._layout?.form === "phone"
-                ? [{ id: "exif", group: "panes", label: "EXIF", type: "check", checked: this._panes.exif, enabled: true, icon: "menu.exif" }]
+                ? [{ id: "exif", group: "panes", label: getString("menu.exif"), type: "check", checked: this._panes.exif, enabled: true, icon: "menu.exif" }]
                 : []),
-            { id: "enhance", group: "preview", label: "雾天增强", type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "command.enhance" },
+            { id: "enhance", group: "preview", label: getString("menu.enhance"), type: "check", checked: Boolean(this._sessionSnap.enhance), enabled: Boolean(photo), icon: "command.enhance" },
         ];
     }
 
@@ -1295,7 +1296,7 @@ class MainApp {
         const orderWidth = Math.max(minWidth, ...SORT_ORDERS.map((option) => textWidth(option.label)));
         const currentRatingLabel = ratingFilterLabel(this._fileList.ratingFilters);
         const ratingText = Math.ceil(this._measureText(currentRatingLabel ?? "", fontSize));
-        const countText = `${this._fileList.count}张`;
+        const countText = formatPlural("format.photoCount", this._fileList.count);
         const countWidth = Math.ceil(this._measureText(countText, this._t("filter.count.fontSize")));
         const ratingWidth = Math.ceil(
             ratingText + this._t("filter.count.spacing") + countWidth + chrome,
@@ -1309,7 +1310,9 @@ class MainApp {
         // SIM-07：行布局停靠区文本（列表态才有）参与面板宽计算。
         const similarityDockTexts = [];
         if (similarity.state === "list") {
-            if (similarity.unextracted > 0) similarityDockTexts.push(`${similarity.unextracted} 张未提取`);
+            if (similarity.unextracted > 0) {
+                similarityDockTexts.push(formatPlural("similarity.caption.unextracted", similarity.unextracted));
+            }
             if (similarity.error) similarityDockTexts.push(similarity.error);
         }
         return {

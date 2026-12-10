@@ -251,7 +251,9 @@ internal sealed class AndroidThumbnailCard : View
             ContentDescription = null;
             return;
         }
-        string rating = _file.HasRatingConflict ? "星级冲突" : _file.Rating > 0 ? $"{_file.Rating} 星" : "无星级";
+        string rating = _file.HasRatingConflict
+            ? Strings.Filter.RatingConflict
+            : _file.Rating > 0 ? Strings.Format.StarCount(_file.Rating) : Strings.Rating.StateMissing;
         ContentDescription = $"{_file.DisplayName}，{rating}";
     }
 
@@ -347,7 +349,7 @@ internal sealed class AndroidThumbnailCard : View
         {
             var badge = new RectF((float)(67 * d), (float)(67 * d), (float)(83 * d), (float)(83 * d));
             AndroidUiTheme.DrawRounded(canvas, badge, 2 * d, AndroidUiTheme.ShakeBadge);
-            AndroidUiTheme.DrawCentered(canvas, "抖", _badgeTextPaint, badge.CenterX(),
+            AndroidUiTheme.DrawCentered(canvas, Strings.Rating.CardShake, _badgeTextPaint, badge.CenterX(),
                 badge.CenterY() + _badgeTextPaint.TextSize * .36f, badge.Width());
         }
 
@@ -682,8 +684,8 @@ internal sealed class AndroidThumbnailCard : View
             }
             bool conflict = file.HasRatingConflict;
             node.ContentDescription = virtualViewId == 0
-                ? (conflict ? "星级冲突" : "无星级")
-                : $"{virtualViewId} 星";
+                ? (conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing)
+                : Strings.Format.StarCount(virtualViewId);
             node.ClassName = "android.widget.Button";
             node.Focusable = true;
             node.Enabled = true;

@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 
@@ -113,13 +114,13 @@ public sealed class AnalysisPresenter : IDisposable
     public AnalysisPresenter(IAnalysisHost host)
     {
         _host = host;
-        _focusTile = new AnalysisTile(AnalysisTileKind.Detail, "对焦点") { Placeholder = null };
-        _centerTile = new AnalysisTile(AnalysisTileKind.Detail, "中心") { Placeholder = null };
-        _histogramTile = new AnalysisTile(AnalysisTileKind.Histogram, "直方图") { Placeholder = null };
-        _pcaTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "DINO PCA");
+        _focusTile = new AnalysisTile(AnalysisTileKind.Detail, Strings.Analysis.TileFocus) { Placeholder = null };
+        _centerTile = new AnalysisTile(AnalysisTileKind.Detail, Strings.Analysis.TileCenter) { Placeholder = null };
+        _histogramTile = new AnalysisTile(AnalysisTileKind.Histogram, Strings.Analysis.TileHistogram) { Placeholder = null };
+        _pcaTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileDinoPca);
         _cosineTile = new AnalysisTile(AnalysisTileKind.Diagnostic, FormatCosineLabel(RefGridX, RefGridY));
-        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "锐度");
-        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, "抖动拖影");
+        _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileSharpness);
+        _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileShake);
 #if PHOTOVIEWER_DINO
         _tiles = [_centerTile, _histogramTile, _pcaTile, _cosineTile, _sharpnessTile, _shakeTile];
         FolderFeatureIndexer.FeaturesWritten += Refresh;
@@ -260,7 +261,7 @@ public sealed class AnalysisPresenter : IDisposable
         bool computeDino = dino && (enhanced ? immediate.Patches == null : merged.Patches == null);
         bool computeCv = cv && (enhanced ? immediate.SharpnessBmp == null : merged.SharpnessBmp == null);
         if (!computeDino && !computeCv) return;
-        SetPlaceholder("计算中…", computeDino, computeCv);
+        SetPlaceholder(Strings.Hint.Computing, computeDino, computeCv);
         _ = RunImmediateAsync(file, key, baseline, immediate, enhanced, computeDino, computeCv, ct);
     }
 
@@ -288,7 +289,7 @@ public sealed class AnalysisPresenter : IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[Analysis] load failed: {ex.Message}");
-            PostFailure("分析失败", ct);
+            PostFailure(Strings.Analysis.StateFailed, ct);
         }
     }
 
@@ -303,11 +304,11 @@ public sealed class AnalysisPresenter : IDisposable
     {
         AspectRatio = entry.AspectRatio;
         _sharpnessTile.Source = entry.SharpnessBmp;
-        _sharpnessTile.Placeholder = entry.SharpnessBmp == null ? "未提取" : null;
+        _sharpnessTile.Placeholder = entry.SharpnessBmp == null ? Strings.Analysis.StateNotExtracted : null;
 #if PHOTOVIEWER_DINO
         _patchTokens = entry.Patches;
         _pcaTile.Source = entry.PcaBmp;
-        _pcaTile.Placeholder = entry.PcaBmp == null ? "未提取" : null;
+        _pcaTile.Placeholder = entry.PcaBmp == null ? Strings.Analysis.StateNotExtracted : null;
         var oldCustom = _customCosine;
         _customCosine = null;
         int rx = PatchGridPixels / 2;
@@ -315,13 +316,13 @@ public sealed class AnalysisPresenter : IDisposable
         RefGridX = rx;
         RefGridY = ry;
         _cosineTile.Source = entry.CenterCosineBmp;
-        _cosineTile.Placeholder = entry.CenterCosineBmp == null ? "未提取" : null;
+        _cosineTile.Placeholder = entry.CenterCosineBmp == null ? Strings.Analysis.StateNotExtracted : null;
         _cosineTile.ShortLabel = FormatCosineLabel(rx, ry);
         oldCustom?.Dispose();
 #endif
         _shakeTile.ShakeField = entry.ShakeField;
         _shakeTile.ShortLabel = entry.ShakeLabel;
-        _shakeTile.Placeholder = entry.ShakeField == null ? "未提取" : null;
+        _shakeTile.Placeholder = entry.ShakeField == null ? Strings.Analysis.StateNotExtracted : null;
         TilesChanged?.Invoke();
     }
 
@@ -365,7 +366,7 @@ public sealed class AnalysisPresenter : IDisposable
             }).ConfigureAwait(false);
             if (image == null)
             {
-                PostPlaceholder("未提取", ct, dino, cv);
+                PostPlaceholder(Strings.Analysis.StateNotExtracted, ct, dino, cv);
                 return;
             }
             var source = image;
@@ -376,7 +377,7 @@ public sealed class AnalysisPresenter : IDisposable
         catch (Exception ex)
         {
             Console.WriteLine($"[Analysis] immediate compute failed: {ex.Message}");
-            PostFailure("分析失败", ct, dino, cv);
+            PostFailure(Strings.Analysis.StateFailed, ct, dino, cv);
         }
         finally { image?.Release(); }
     }
@@ -438,7 +439,7 @@ public sealed class AnalysisPresenter : IDisposable
         {
             if (ct.IsCancellationRequested) return;
             ApplyEntry(result);
-            if (cvFailed || dinoFailed) SetFailure("分析失败", dinoFailed, cvFailed);
+            if (cvFailed || dinoFailed) SetFailure(Strings.Analysis.StateFailed, dinoFailed, cvFailed);
         }, UiPriority.Background);
     }
 
@@ -481,9 +482,9 @@ public sealed class AnalysisPresenter : IDisposable
             ClearHistogram(disposeCache: false);
             return;
         }
-        if (_histogramTile.Placeholder != "计算中")
+        if (_histogramTile.Placeholder != Strings.Hint.Computing)
         {
-            _histogramTile.Placeholder = "计算中";
+            _histogramTile.Placeholder = Strings.Hint.Computing;
             TilesChanged?.Invoke();
         }
 
@@ -630,7 +631,7 @@ public sealed class AnalysisPresenter : IDisposable
         var old = _histogram;
         _histogram = null;
         _histogramTile.Source = null;
-        _histogramTile.Placeholder = "分析失败";
+        _histogramTile.Placeholder = Strings.Analysis.StateFailed;
         TilesChanged?.Invoke();
         if (old != null && !IsHistogramCached(old)) UiDispatcher.Post(old.Dispose);
     }
@@ -665,16 +666,16 @@ public sealed class AnalysisPresenter : IDisposable
         CrosshairU = null;
         CrosshairV = null;
         _sharpnessTile.Source = null;
-        _sharpnessTile.Placeholder = "未提取";
+        _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
         _shakeTile.ShakeField = null;
-        _shakeTile.ShortLabel = "抖动拖影";
-        _shakeTile.Placeholder = "未提取";
+        _shakeTile.ShortLabel = Strings.Analysis.TileShake;
+        _shakeTile.Placeholder = Strings.Analysis.StateNotExtracted;
         AspectRatio = 1.0;
 #if PHOTOVIEWER_DINO
         _pcaTile.Source = null;
         _cosineTile.Source = null;
-        _pcaTile.Placeholder = "未提取";
-        _cosineTile.Placeholder = "未提取";
+        _pcaTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        _cosineTile.Placeholder = Strings.Analysis.StateNotExtracted;
         _cosineTile.ShortLabel = FormatCosineLabel(RefGridX, RefGridY);
         var old = _customCosine;
         _customCosine = null;
@@ -736,7 +737,7 @@ public sealed class AnalysisPresenter : IDisposable
         {
             _sharpnessTile.Source = null;
             _shakeTile.ShakeField = null;
-            _shakeTile.ShortLabel = "抖动拖影";
+            _shakeTile.ShortLabel = Strings.Analysis.TileShake;
         }
         SetPlaceholder(text, dino, cv);
     }
@@ -818,7 +819,7 @@ public sealed class AnalysisPresenter : IDisposable
     }
 
     /// <summary>cosine 角标格式:省略"参考点"前缀,只留坐标,与"中心"/"对焦点"风格对齐。</summary>
-    private static string FormatCosineLabel(int x, int y) => $"Cosine {x},{y}";
+    private static string FormatCosineLabel(int x, int y) => Strings.Analysis.TileCosine(x, y);
 
     /// <summary>取消在途任务并释放 presenter 持有的位图(含直方图缓存)。</summary>
     public void Dispose()

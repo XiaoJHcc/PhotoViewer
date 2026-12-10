@@ -254,8 +254,8 @@ internal static partial class AndroidNativeChecks
             double density = AndroidUiTheme.Density(root.Context!);
             var items = main.RatingSources.Items;
             bool twoSources = items.Count == 2
-                && items[0].Name == "conflict.jpg" && items[0].Kind == "JPG" && items[0].Status == "2 星"
-                && items[1].Name == "conflict.xmp" && items[1].Kind == "XMP" && items[1].Status == "4 星"
+                && items[0].Name == "conflict.jpg" && items[0].Kind == "JPG" && items[0].Status == "2星"
+                && items[1].Name == "conflict.xmp" && items[1].Kind == "XMP" && items[1].Status == "4星"
                 && popup.ModeForChecks == RatingPopupMode.Sources;
             // 打开浮窗不写评分、不切图：主图身份与两个来源的磁盘字节都必须原样保留。
             bool unchanged = ReferenceEquals(main.CurrentFile, file) && file.Rating == 2

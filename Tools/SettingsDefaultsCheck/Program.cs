@@ -300,6 +300,14 @@ internal static class Program
         problems += Require(settings.Hotkeys[0].Tooltip == "雾天增强", "快捷键提示未按 Command 取当前命令目录");
         problems += Require(settings.Hotkeys[0].DisplaySymbol == "\uf406", "雾天增强图标未按命令目录恢复为对比度半圆");
 
+        // 命令文案随设计令牌统一：分析栏取显示/隐藏措辞，星级命令名与提示分别取命令名/星级令牌。
+        var analysisCommand = SettingsCatalog.Commands.Single(definition => definition.Id == "ToggleAnalysisView");
+        problems += Require(analysisCommand.Name == "显示/隐藏分析栏",
+            $"分析栏命令名不是「显示/隐藏分析栏」：{analysisCommand.Name}");
+        var starCommand = SettingsCatalog.Commands.Single(definition => definition.Id == "SetRating3");
+        problems += Require(starCommand.Name == "设为3星" && starCommand.Tooltip == "3星",
+            $"星级命令名/提示未取统一文案：{starCommand.Name}/{starCommand.Tooltip}");
+
         var json = SettingsDocumentCodec.Serialize(settings.CreateSnapshot());
         problems += Require(!json.Contains("displayName", StringComparison.OrdinalIgnoreCase), "文件格式显示名仍被持久化");
         problems += Require(!json.Contains("extensions", StringComparison.OrdinalIgnoreCase), "文件格式扩展名仍被持久化");

@@ -11,11 +11,12 @@ import {
     ratingFilterCount,
     ratingFilterLabel,
 } from "../core/filter.js";
+import { formatPlural, formatString, getString } from "../strings.g.js";
 
 const MENU_GROUPS = [
-    { kind: "sort", label: "排序方式", options: SORT_KEYS, selected: (state) => [state.sortKey] },
-    { kind: "order", label: "排序方向", options: SORT_ORDERS, selected: (state) => [state.sortOrder] },
-    { kind: "rating", label: "星级筛选", options: RATING_FILTERS, selected: (state) => state.ratingFilters },
+    { kind: "sort", label: getString("filter.title.sort"), options: SORT_KEYS, selected: (state) => [state.sortKey] },
+    { kind: "order", label: getString("filter.title.order"), options: SORT_ORDERS, selected: (state) => [state.sortOrder] },
+    { kind: "rating", label: getString("filter.title.rating"), options: RATING_FILTERS, selected: (state) => state.ratingFilters },
 ];
 
 const RATING_LABELS = new Map(RATING_FILTERS.map((entry) => [entry.value, entry.label]));
@@ -114,11 +115,12 @@ function menuItemsFor(state, group) {
 }
 
 function ratingConditionText(state) {
-    return state.ratingFilters.map((value) => RATING_LABELS.get(value) ?? value).join("、");
+    const separator = getString("filter.multiSeparator");
+    return state.ratingFilters.map((value) => RATING_LABELS.get(value) ?? value).join(separator);
 }
 
-function ratingAriaLabel(state) {
-    return `${ratingConditionText(state)}，${state.count}张`;
+function photoCountText(count) {
+    return formatPlural("format.photoCount", count);
 }
 
 function quickOrBaseId(id) {
@@ -172,14 +174,14 @@ export function mountFilterBar(host, ctx) {
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
-        "aria-label": "筛选",
+        "aria-label": getString("filter.title.filter"),
     }, entryGlyph, entryStack, entryChevron);
     const more = el("button", {
         class: "pv-filter-more",
         type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": "false",
-        "aria-label": "更多",
+        "aria-label": getString("filter.title.more"),
     }, icon("filter.more", "pv-filter-glyph"));
     const capsule = el("div", { class: "pv-filter-capsule pv-glass" });
 
@@ -189,9 +191,9 @@ export function mountFilterBar(host, ctx) {
             type: "button",
             role: "switch",
             "aria-checked": "false",
-            "aria-label": "相似聚类",
-            "data-tooltip": "展开/关闭相似聚类面板",
-        }, el("span", { class: "pv-filter-toggle-label" }, "相似聚类"))
+            "aria-label": getString("menu.similarity"),
+            "data-tooltip": getString("similarity.toggleTooltip"),
+        }, el("span", { class: "pv-filter-toggle-label" }, getString("menu.similarity")))
         : null;
     if (toggle) {
         toggle.addEventListener("click", () => {
@@ -262,7 +264,7 @@ export function mountFilterBar(host, ctx) {
             style: "dropdown",
             mobile: model.mobile,
             sortGrid: model.sortGrid,
-            label: "筛选",
+            label: getString("filter.title.filter"),
             returnFocus: button,
             keepOpen: true,
             items: () => filterMenuModel().items,
@@ -284,7 +286,7 @@ export function mountFilterBar(host, ctx) {
         button.setAttribute("aria-expanded", "true");
         app.setDropdownOpen(true);
         menu.open(mainMenuItems(app), { rect: filter.more, element: button }, {
-            label: "更多",
+            label: getString("filter.title.more"),
             mobile: app.state.layout?.form === "phone",
             returnFocus: button,
             onSelect: (id) => app.runMenu(id),
@@ -383,15 +385,18 @@ export function mountFilterBar(host, ctx) {
         const phone = state.layout?.form === "phone";
         if (!phone) {
             const label = ratingFilterLabel(state.ratingFilters);
-            const count = `${state.count}张`;
+            const count = photoCountText(state.count);
             setText(entryLabel, label);
             setText(entryCount, count);
-            entry.setAttribute("aria-label", `筛选：${ratingAriaLabel(state)}`);
+            entry.setAttribute("aria-label", formatString("filter.entryAria", {
+                condition: ratingConditionText(state),
+                count,
+            }));
             return;
         }
         setText(entryLabel, "");
         setText(entryCount, "");
-        entry.setAttribute("aria-label", "筛选");
+        entry.setAttribute("aria-label", getString("filter.title.filter"));
     }
 
     function renderSegmentLabels(state) {
@@ -399,17 +404,23 @@ export function mountFilterBar(host, ctx) {
             if (item.group.kind === "rating") {
                 const label = ratingFilterLabel(state.ratingFilters);
                 setText(item.text, label);
-                if (item.count) setText(item.count, `${state.count}张`);
-                item.button.setAttribute("aria-label", `星级筛选：${ratingAriaLabel(state)}`);
+                if (item.count) setText(item.count, photoCountText(state.count));
+                item.button.setAttribute("aria-label", formatString("filter.ratingAria", {
+                    condition: ratingConditionText(state),
+                    count: photoCountText(state.count),
+                }));
                 continue;
             }
             const selected = item.group.selected(state);
             const labels = item.group.options
                 .filter((option) => selected.includes(option.value))
                 .map((option) => option.label);
-            const label = labels.length > 1 ? "多选" : labels[0] ?? "";
+            const label = labels.length > 1 ? getString("filter.multiSelect") : labels[0] ?? "";
             setText(item.text, label);
-            item.button.setAttribute("aria-label", `${item.group.label}：${labels.join("、")}`);
+            item.button.setAttribute("aria-label", formatString("filter.sectionAria", {
+                title: item.group.label,
+                value: labels.join(getString("filter.multiSeparator")),
+            }));
         }
     }
 

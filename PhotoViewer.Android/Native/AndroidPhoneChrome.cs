@@ -1232,8 +1232,10 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
 
     private void UpdateAccessibilityName()
         => ContentDescription = !_enabled
-            ? "无照片"
-            : _conflict ? "星级冲突" : _rating <= 0 ? "无星级" : $"星级 {_rating}";
+            ? Strings.Status.NoPhoto
+            : _conflict
+                ? Strings.Filter.RatingConflict
+                : _rating <= 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(_rating);
 
     /// <summary>读屏：六格各为一个按钮节点，整体带 0–5 的整数范围与增减动作（RATING-07）。</summary>
     private sealed class RatingAccessibilityHelper : ExploreByTouchHelper
@@ -1295,8 +1297,8 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
                 return;
             }
             node.ContentDescription = virtualViewId == 0
-                ? (_owner._conflict ? "星级冲突" : "无星级")
-                : $"{virtualViewId} 星";
+                ? (_owner._conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing)
+                : Strings.Format.StarCount(virtualViewId);
             node.ClassName = "android.widget.RadioButton";
             node.Focusable = true;
             node.Enabled = _owner._enabled;
@@ -1395,7 +1397,7 @@ internal sealed class AndroidExifBlock : View
             : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground));
         Clickable = true;
         Focusable = true;
-        ContentDescription = "EXIF 详情";
+        ContentDescription = Strings.Toolbar.ExifDetail;
         Click += (_, _) => ExifActivated?.Invoke();
     }
 

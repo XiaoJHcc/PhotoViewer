@@ -1817,9 +1817,9 @@ internal static class iOSNativeRatingControlCheck
                 RefreshControl(control);
                 if (control.AccessibilityValue != "3 星")
                     throw new InvalidOperationException($"写回后读屏值 {control.AccessibilityValue} ≠ 「3 星」");
-                if (control.Row.AccessibilityValue != "3 星")
-                    throw new InvalidOperationException($"星排读屏值 {control.Row.AccessibilityValue} ≠ 「3 星」");
-                _lines.Add("PASS RATING-07 读屏：控件 traits 含 Adjustable，从 2 星增量写回 1 次（值 3），控件与星排读屏值均为「3 星」");
+                if (control.Row.AccessibilityValue != "3星")
+                    throw new InvalidOperationException($"星排读屏值 {control.Row.AccessibilityValue} ≠ 「3星」");
+                _lines.Add("PASS RATING-07 读屏：控件 traits 含 Adjustable，从 2 星增量写回 1 次（值 3），控件读屏值为「3 星」、星排读屏值为「3星」");
             }
             finally
             {

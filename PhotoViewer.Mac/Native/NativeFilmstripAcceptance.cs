@@ -626,7 +626,7 @@ internal static class NativeFilmstripAcceptance
     private static void VerifyClearStarColor(MacThumbnailItem card)
     {
         var clear = Descendants(card.View).OfType<NSButton>()
-            .FirstOrDefault(button => button.ToolTip is "无星级" or "评分来源冲突");
+            .FirstOrDefault(button => button.ToolTip is "无星级" or "星级冲突");
         if (clear?.ContentTintColor == null) throw new InvalidOperationException("卡片缺少 0 号评分槽位");
         var color = clear.ContentTintColor;
         int red = (int)Math.Round((double)color.RedComponent * 255);

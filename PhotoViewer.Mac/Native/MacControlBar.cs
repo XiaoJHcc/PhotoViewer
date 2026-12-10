@@ -197,7 +197,9 @@ internal sealed class MacControlBar : NSView
     /// <param name="rating">评分值。</param>
     /// <param name="conflict">是否为冲突入口。</param>
     private static string RatingTooltip(int rating, bool conflict)
-        => rating == 0 ? (conflict ? "评分来源冲突" : "无星级") : rating + " 星";
+        => rating == 0
+            ? conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing
+            : Strings.Format.StarCount(rating);
 
     /// <summary>评分值、冲突与可用态就地刷新，不替换槽位按钮（TOOLBAR-03、RATING-04）。</summary>
     internal void UpdateRatingDisplay()

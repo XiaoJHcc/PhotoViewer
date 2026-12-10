@@ -703,7 +703,7 @@ internal static class NativeToolbarAcceptance
 
             window.Main.FileVM.ThumbnailList.ScrollToCurrent();
             var card = await WaitForCardAsync(window, file);
-            var star = Descendants(card.View).OfType<NSButton>().SingleOrDefault(button => button.ToolTip == $"{target} 星")
+            var star = Descendants(card.View).OfType<NSButton>().SingleOrDefault(button => button.ToolTip == $"{target}星")
                 ?? throw new InvalidOperationException("胶片栏卡片缺少目标星级的按钮");
             if (star.Hidden) throw new InvalidOperationException("胶片栏卡片星级按钮未按设置显示");
             var starCenter = new CGPoint(star.Bounds.Width / 2, star.Bounds.Height / 2);
@@ -890,16 +890,16 @@ internal static class NativeToolbarAcceptance
             if (clear.Image?.Template != false)
                 throw new InvalidOperationException("控制栏冲突三角未使用原生层级着色");
             RequireColor(clear.ContentTintColor, MacDesignColors.Argb(DesignTokens.ColorStarConflict), "控制栏冲突三角");
-            if (clear.ToolTip != "评分来源冲突")
+            if (clear.ToolTip != "星级冲突")
                 throw new InvalidOperationException($"控制栏冲突入口提示错误：{clear.ToolTip}");
 
             window.Main.RatingWriteFailed += OnFailed;
             var currentBefore = window.Main.CurrentFile;
             var popover = window.RatingSourcesPopover;
             var sources = window.Main.RatingSources.Items;
-            string[] starTips = ["无星级", "1 星", "2 星", "3 星", "4 星", "5 星"];
+            string[] starTips = ["无星级", "1星", "2星", "3星", "4星", "5星"];
             static double MidY(CGRect frame) => (double)(frame.Y + frame.Height / 2);
-            var shortLayout = MacRatingSourcesPopover.MeasureEntryLayout("A6702544.ARW", "ARW", "1 星");
+            var shortLayout = MacRatingSourcesPopover.MeasureEntryLayout("A6702544.ARW", "ARW", "1星");
             if (shortLayout.TwoLines
                 || Math.Abs(MidY(shortLayout.NameFrame) - MidY(shortLayout.StatusFrame)) > .5
                 || Math.Abs(MidY(shortLayout.BadgeFrame) - MidY(shortLayout.StatusFrame)) > .5
@@ -909,7 +909,7 @@ internal static class NativeToolbarAcceptance
                     - MacRatingSourcesPopover.EntryContentWidth) > .01)
                 throw new InvalidOperationException("来源三信息没有按文件名居左、来源与状态居右同行排列");
             var longLayout = MacRatingSourcesPopover.MeasureEntryLayout(
-                "rating-conflict-source-with-a-deliberately-long-name.jpg", "JPG", "1 星");
+                "rating-conflict-source-with-a-deliberately-long-name.jpg", "JPG", "1星");
             if (!longLayout.TwoLines
                 || Math.Abs((double)longLayout.NameFrame.Width - MacRatingSourcesPopover.EntryContentWidth) > .01
                 || (double)longLayout.NameFrame.Y >= (double)longLayout.BadgeFrame.Y
@@ -1109,7 +1109,7 @@ internal static class NativeToolbarAcceptance
             clear = window.ControlBar.Ratings[0];
             clear.PerformClick(clear);
             await WaitAsync(() => popover.IsOpen, "写入前来源浮窗展开");
-            var targetStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "3 星");
+            var targetStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "3星");
             targetStar.PerformClick(targetStar);
             await WaitAsync(() => window.Main.RatingSources.Items.Count == 2
                 && window.Main.RatingSources.Items.All(item => item.State.Value == 3), "浮窗来源统一写回 3 星");
@@ -1299,12 +1299,12 @@ internal static class NativeToolbarAcceptance
             await WaitAsync(() => popover.IsOpen && ReferenceEquals(window.Main.RatingSources.Target, fail), "失败用例打开来源浮窗");
             var failItemsBefore = window.Main.RatingSources.Items
                 .Select(item => (item.Name, item.Status, item.State.State)).ToArray();
-            if (failItemsBefore.Single(item => item.Name == "fail.jpg").Status != "3 星"
+            if (failItemsBefore.Single(item => item.Name == "fail.jpg").Status != "3星"
                 || failItemsBefore.Single(item => item.Name == "fail.png").Status != "未设置"
-                || failItemsBefore.Single(item => item.Name == "fail.xmp").Status != "1 星")
+                || failItemsBefore.Single(item => item.Name == "fail.xmp").Status != "1星")
                 throw new InvalidOperationException($"来源状态没有区分已评分与未设置：{string.Join(";", failItemsBefore)}");
             int failuresBefore = failures;
-            var failStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "4 星");
+            var failStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "4星");
             failStar.PerformClick(failStar);
             await WaitAsync(() => failures > failuresBefore, "只读 PNG 成员让整组写回失败");
             await Task.Delay(200);
@@ -1331,7 +1331,7 @@ internal static class NativeToolbarAcceptance
                     failCompanion.File,
                     new XmpRatingSnapshot(XmpRatingState.Rated, 5, XmpRatingSource.Embedded))]);
             await WaitAsync(() => window.Main.RatingSources.Items.Any(item =>
-                item.Name == "fail.png" && item.Status == "5 星"), "组内伴侣来源变化实时更新");
+                item.Name == "fail.png" && item.Status == "5星"), "组内伴侣来源变化实时更新");
             observations.Add("RATING-04: a failed whole-group write keeps the popover open with refreshed disk truth and a STATE-03 notice");
 
             // 3) 写入成功但刷新后冲突仍未解除：保留浮窗并显示刷新后的来源。
@@ -1360,10 +1360,10 @@ internal static class NativeToolbarAcceptance
             successTarget.PropertyChanged += InjectLateSource;
             try
             {
-                var successStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "3 星");
+                var successStar = popover.EntryViews[0].Stars.Single(button => button.ToolTip == "3星");
                 successStar.PerformClick(successStar);
                 await WaitAsync(() => window.Main.RatingSources.Items.Any(item =>
-                    item.Name == "external.xmp" && item.Status == "5 星"), "写入成功但刷新后冲突仍在");
+                    item.Name == "external.xmp" && item.Status == "5星"), "写入成功但刷新后冲突仍在");
                 await Task.Delay(200);
                 if (!popover.IsOpen || !ReferenceEquals(window.Main.RatingSources.Target, successTarget))
                     throw new InvalidOperationException("写入成功但冲突仍未解除时关闭了来源浮窗");

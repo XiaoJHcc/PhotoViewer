@@ -172,7 +172,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
         _shake = Label(new CGRect(67, 67, 16, 16), 11, UIFontWeight.Bold);
-        _shake.Text = "抖";
+        _shake.Text = Strings.Rating.CardShake;
         _shake.TextColor = UIColor.White;
         _shake.BackgroundColor = UIColor.FromRGB(255, 85, 0);
         _shake.Layer.CornerRadius = 2;
@@ -180,7 +180,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _select = new UIButton(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
             FilmCardGeometry.Height(FilmCardTier.Large)));
         _select.BackgroundColor = UIColor.Clear;
-        _select.AccessibilityLabel = "选择照片";
+        _select.AccessibilityLabel = Strings.Rating.CardSelect;
         _stars = new UIImageView[RatingControlGeometry.SlotCount];
         for (int rating = 0; rating < _stars.Length; rating++)
         {

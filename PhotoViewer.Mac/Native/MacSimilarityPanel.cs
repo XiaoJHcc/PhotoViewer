@@ -116,8 +116,8 @@ internal sealed class MacSimilarityPanel : NSView
         Layer.CornerRadius = (nfloat)CornerRadius;
         Layer.MasksToBounds = true;
 
-        _notExtracted = WrappedLabel("尚未提取特征", 11, PlaceholderColor);
-        _noSimilar = WrappedLabel("无相似照片", 11, PlaceholderColor);
+        _notExtracted = WrappedLabel(Strings.Similarity.EmptyNotExtracted, 11, PlaceholderColor);
+        _noSimilar = WrappedLabel(Strings.Similarity.EmptyNone, 11, PlaceholderColor);
         _indexError = WrappedLabel("", 10, IndexErrorColor);
         _dockError = WrappedLabel("", 10, IndexErrorColor);
         _unindexed = WrappedLabel("", 10, UnindexedColor);
@@ -194,7 +194,7 @@ internal sealed class MacSimilarityPanel : NSView
         _emptyAction.Hidden = !_panel.ShowActionArea;
         _listDock.Hidden = !_panel.ShowActionArea;
         _unindexed.Hidden = !_panel.HasUnindexed;
-        if (!_unindexed.Hidden) _unindexed.StringValue = _panel.UnindexedCount + " 张未提取";
+        if (!_unindexed.Hidden) _unindexed.StringValue = Strings.Similarity.CaptionUnextracted(_panel.UnindexedCount);
         _notExtracted.Hidden = !_panel.ShowUnindexedPlaceholder;
         _noSimilar.Hidden = !_panel.ShowFullPlaceholder;
         _indexError.Hidden = !_panel.HasIndexError;
@@ -410,7 +410,8 @@ internal sealed class MacSimilarityPanel : NSView
     {
         area.ShowButton = _panel.ShowActionButton;
         area.ShowProgress = _panel.IsStateIndexing;
-        if (_panel.ShowActionButton) area.Title = _panel.ActionButtonText;
+        if (_panel.ShowActionButton)
+            area.Title = _panel.HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
         if (_panel.IsStateIndexing) area.SetProgress(_panel.IndexProgress, _panel.IndexTotal, _panel.IsIndexTotalUnknown);
     }
 
@@ -568,7 +569,9 @@ internal sealed class MacSimilarityPanel : NSView
             _progress.Indeterminate = unknown;
             _progress.MaxValue = Math.Max(1, total);
             _progress.DoubleValue = Math.Clamp(done, 0, Math.Max(1, total));
-            _progressText.StringValue = done + " / " + total;
+            _progressText.StringValue = unknown
+                ? Strings.Similarity.Extracting
+                : Strings.Similarity.Progress(done, total);
         }
 
         /// <summary>按钮标题按动作按钮样式绘制:11 点、<c>color.sim.action.foreground</c>、居中。</summary>

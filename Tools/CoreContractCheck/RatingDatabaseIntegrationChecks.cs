@@ -139,7 +139,7 @@ internal static class RatingDatabaseIntegrationChecks
         main.ShowRatingSources(file);
         var dbItem = main.RatingSources.Items.FirstOrDefault(item => item.State.Source == XmpRatingSource.Database);
         c.True("来源浮窗包含星级数据库条目",
-            dbItem is { Name: "星级数据库", Kind: "DB", Status: "4 星" },
+            dbItem is { Name: "星级数据库", Kind: "DB", Status: "4星" },
             dbItem?.ToString() ?? "缺失");
 
         // 通过浮窗写入 5 星：磁盘与库一起收敛为 5 星，冲突解除并关闭浮窗，无异常提示。
@@ -303,9 +303,9 @@ internal static class RatingDatabaseIntegrationChecks
         // 来源浮窗标签：相机 + DB 独立共存。
         main.ShowRatingSources(ptpImage);
         c.True("来源浮窗展示协议来源标签「相机」",
-            main.RatingSources.Items.Any(i => i.Kind == "相机" && i.Status == "2 星"));
+            main.RatingSources.Items.Any(i => i.Kind == "相机" && i.Status == "2星"));
         c.True("来源浮窗展示数据库来源标签「DB」",
-            main.RatingSources.Items.Any(i => i.Kind == "DB" && i.Status == "5 星"));
+            main.RatingSources.Items.Any(i => i.Kind == "DB" && i.Status == "5星"));
         main.RatingSources.Close();
 
         // FILTER-03：按展示星级 5 命中，不命中 Conflict。

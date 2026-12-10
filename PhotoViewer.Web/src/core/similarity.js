@@ -18,6 +18,7 @@
  */
 import { cosine } from "./features.js";
 import { defaultSettings } from "./settings.js";
+import { formatPlural, getString } from "../strings.g.js";
 
 const PARAM_THROTTLE_MS = 150;
 
@@ -110,7 +111,7 @@ export class DisabledSimilarityPanel {
             emptyText: null,
             items: [],
             unextracted: 0,
-            action: { label: "提取全部", visible: false },
+            action: { label: getString("similarity.action.extractAll"), visible: false },
             progress: null,
             error: null,
             calculating: false,
@@ -386,7 +387,7 @@ export class SimilarityPanel {
         }
         this.progress = null;
         // SIM-10：失败组跳过，结束时给出可读文案并恢复按钮。
-        this.error = failures > 0 ? `${failures} 组提取失败，可再次尝试` : null;
+        this.error = failures > 0 ? formatPlural("similarity.failedGroups", failures) : null;
         this.recount();
         if (this.visible) this.requestCompute();
         this.emit();
@@ -412,10 +413,12 @@ export class SimilarityPanel {
         if (items.length === 0) {
             // SIM-06：没有上一次结果时按 SIM-02 显示空态文案，不留白；有上一次结果则保留到新结果落地。
             if (!hasAnchor || this.pool.length === 0) {
-                emptyText = "无相似照片";
+                emptyText = getString("similarity.empty.none");
             } else {
                 // SIM-02：两种空态互斥。
-                emptyText = this.unextracted > 0 ? "尚未提取特征" : "无相似照片";
+                emptyText = this.unextracted > 0
+                    ? getString("similarity.empty.notExtracted")
+                    : getString("similarity.empty.none");
             }
         }
         const actionable = this.visible && hasAnchor && this.pool.length > 0 && this.progress === null;
@@ -427,7 +430,9 @@ export class SimilarityPanel {
             items,
             unextracted: this.unextracted,
             action: {
-                label: items.length > 0 ? "补齐全部" : "提取全部",
+                label: items.length > 0
+                    ? getString("similarity.action.fillAll")
+                    : getString("similarity.action.extractAll"),
                 visible: actionable && hasWork,
             },
             progress: this.progress ? { done: this.progress.done, total: this.progress.total } : null,

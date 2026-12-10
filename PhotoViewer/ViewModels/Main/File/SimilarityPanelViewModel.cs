@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -167,7 +168,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     public bool ShowActionButton => HasUnindexed && !IsStateIndexing;
 
     /// <summary>按钮文案:已有列表则为"补齐全部",否则"提取全部"。</summary>
-    public string ActionButtonText => HasItems ? "补齐全部" : "提取全部";
+    public string ActionButtonText => HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
 
     /// <summary>
     /// "无相似照片"占位:无列表项 且 无未提取(全部已入库的空结果)。

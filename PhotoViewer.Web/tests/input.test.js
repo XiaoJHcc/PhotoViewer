@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HOTKEYS } from "../src/core/settings.js";
+import { getString } from "../src/strings.g.js";
 import { createTokens } from "../src/core/tokens.js";
 import { manualClock } from "../src/core/clock.js";
 import {
@@ -418,7 +419,8 @@ test("TOOLBAR-04：提示格式「名称（主 / 次）」，空槽省略并去�
     const map = new CommandMap(HOTKEYS);
     assert.equal(tooltipText("Previous", "上一张", map), "上一张（← / 滚轮上）");
     assert.equal(tooltipText("ZoomInPreset", "放大（预设）", map), "放大（预设）（Ctrl++）");
-    assert.equal(tooltipText("ToggleAnalysisView", "分析栏展开/收纳", map), "分析栏展开/收纳");
+    assert.equal(tooltipText("ToggleAnalysisView", getString("command.toggleAnalysis"), map),
+        getString("command.toggleAnalysis"));
     assert.equal(tooltipText("Fit", "缩放适应", map, { apple: true }), "缩放适应（⌘0 / F）");
     assert.equal(tooltipText("NoSuchCommand", "未知", map), "未知");
 

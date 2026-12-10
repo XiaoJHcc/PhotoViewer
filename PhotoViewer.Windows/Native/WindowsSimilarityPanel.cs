@@ -64,8 +64,8 @@ internal sealed class WindowsSimilarityPanel : Grid
         _emptyActions = new SimilarityActionView(StartIndexing, showUnindexedCount: false);
         _dockedActions = new SimilarityActionView(StartIndexing, showUnindexedCount: true);
 
-        _unindexedPlaceholder = Placeholder("尚未提取特征");
-        _fullPlaceholder = Placeholder("无相似照片");
+        _unindexedPlaceholder = Placeholder(Strings.Similarity.EmptyNotExtracted);
+        _fullPlaceholder = Placeholder(Strings.Similarity.EmptyNone);
         _errorText = new TextBlock
         {
             FontSize = WindowsLayout.SimilarityErrorFontSize,
@@ -481,11 +481,11 @@ internal sealed class WindowsSimilarityPanel : Grid
         /// <param name="panel">相似聚类面板视图模型</param>
         public void Refresh(SimilarityPanelViewModel panel)
         {
-            _caption.Text = $"{panel.UnindexedCount} 张未提取";
+            _caption.Text = Strings.Similarity.CaptionUnextracted(panel.UnindexedCount);
             _caption.Visibility = _showUnindexedCount && panel.HasUnindexed
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            _button.Content = panel.ActionButtonText;
+            _button.Content = panel.HasItems ? Strings.Similarity.ActionFillAll : Strings.Similarity.ActionExtractAll;
             _button.Visibility = panel.ShowActionButton ? Visibility.Visible : Visibility.Collapsed;
             _progressHost.Visibility = panel.IsStateIndexing ? Visibility.Visible : Visibility.Collapsed;
 
@@ -493,13 +493,13 @@ internal sealed class WindowsSimilarityPanel : Grid
             if (panel.IsIndexTotalUnknown)
             {
                 _progressFill.Width = Math.Max(0, WindowsLayout.SimilarityActionWidth - 2);
-                _progressText.Text = "提取中…";
+                _progressText.Text = Strings.Similarity.Extracting;
                 return;
             }
 
             double fraction = Math.Clamp(panel.IndexProgress / (double)Math.Max(1, panel.IndexTotal), 0, 1);
             _progressFill.Width = Math.Max(0, (WindowsLayout.SimilarityActionWidth - 2) * fraction);
-            _progressText.Text = $"{panel.IndexProgress} / {panel.IndexTotal}";
+            _progressText.Text = Strings.Similarity.Progress(panel.IndexProgress, panel.IndexTotal);
         }
     }
 

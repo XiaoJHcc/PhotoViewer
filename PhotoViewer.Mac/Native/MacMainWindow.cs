@@ -299,7 +299,7 @@ public sealed class MacMainWindow : IDisposable
         _zoomLabel.Font = NSFont.SystemFontOfSize(12, NSFontWeight.Semibold) ?? throw new InvalidOperationException("系统字体不可用");
         _navigationHost.AddSubview(_navigationImage); _navigationHost.AddSubview(_navigationFrame); _navigationHost.AddSubview(_zoomLabel);
         _photoPane.AddSubview(_navigationHost); _navigationHost.Hidden = true;
-        _busyPill = Label("计算中…", 13);
+        _busyPill = Label(Strings.Hint.Computing, 13);
         _busyPill.Alignment = NSTextAlignment.Center;
         _busyPill.Font = NSFont.SystemFontOfSize(13, NSFontWeight.Medium) ?? throw new InvalidOperationException("系统字体不可用");
         _busyPill.TextColor = NSColor.White;
@@ -351,7 +351,7 @@ public sealed class MacMainWindow : IDisposable
         };
         SyncFilterEntry();
 #if PHOTOVIEWER_DINO
-        _similarityToggle = new FilterToggleButton("相似聚类", "展开/关闭相似聚类面板")
+        _similarityToggle = new FilterToggleButton(Strings.Menu.Similarity, Strings.Similarity.ToggleTooltip)
         {
             IsOn = _main.FileVM.FilterBar.IsSimilarityPanelOpen,
         };
@@ -1017,7 +1017,7 @@ public sealed class MacMainWindow : IDisposable
     /// <summary>FILTER-04：星级胶囊按当前条件与当前张数自然增宽，条件与张数之间留共享计数间距。</summary>
     private static double RatingFilterWidth(string label, int count)
         => FilterTextWidth(label, DesignTokens.DropdownFontSize) + DesignTokens.FilterCountSpacing
-            + FilterTextWidth($"{count}张", DesignTokens.FilterCountFontSize)
+            + FilterTextWidth(Strings.Format.PhotoCount(count), DesignTokens.FilterCountFontSize)
             + FilterButtonTextPadding + FilterButtonArrowSpace;
 
     /// <summary>用系统字体实测单行文字宽并向上取整，不经过原生控件 SizeToFit 的外框膨胀。</summary>
@@ -1057,18 +1057,18 @@ public sealed class MacMainWindow : IDisposable
         SetFilterPopupTitle(_ratingPopup, string.Empty);
         _ratingLabel.StringValue = filter.RatingFilterLabel;
         _capsuleRatingLabel.StringValue = filter.RatingFilterLabel;
-        string count = $"{filter.FilteredCount}张";
+        string count = Strings.Format.PhotoCount(filter.FilteredCount);
         _ratingCountLabel.StringValue = count;
         _capsuleCountLabel.StringValue = count;
-        ((NSView)_sortPopup).AccessibilityLabel = new NSString("排序方式");
+        ((NSView)_sortPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleSort);
         ((NSView)_sortPopup).AccessibilityValue = new NSString(sortTitle);
-        ((NSView)_orderPopup).AccessibilityLabel = new NSString("排序方向");
+        ((NSView)_orderPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleOrder);
         ((NSView)_orderPopup).AccessibilityValue = new NSString(orderTitle);
-        ((NSView)_ratingPopup).AccessibilityLabel = new NSString("星级筛选");
+        ((NSView)_ratingPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleRating);
         ((NSView)_ratingPopup).AccessibilityValue = new NSString($"{filter.RatingFilterSelectionText}，{count}");
-        ((NSView)_capsule).AccessibilityLabel = new NSString("筛选");
+        ((NSView)_capsule).AccessibilityLabel = new NSString(Strings.Filter.TitleFilter);
         ((NSView)_capsule).AccessibilityValue = new NSString(
-            $"排序方式：{sortTitle}，排序方向：{orderTitle}，星级筛选：{filter.RatingFilterSelectionText}，{count}");
+            Strings.Filter.CapsuleAria(sortTitle, orderTitle, filter.RatingFilterSelectionText, count));
     }
 
     /// <summary>弹出按钮的标题来自单元格 MenuItem，菜单本身只保留真实选项。</summary>
@@ -1089,14 +1089,14 @@ public sealed class MacMainWindow : IDisposable
         _filterChecks.Clear();
         _ratingMenuItems.Clear();
         _filterActions.Clear();
-        var sort = FilterMenu("排序方式");
-        var order = FilterMenu("排序方向");
-        var rating = FilterMenu("星级筛选");
+        var sort = FilterMenu(Strings.Filter.TitleSort);
+        var order = FilterMenu(Strings.Filter.TitleOrder);
+        var rating = FilterMenu(Strings.Filter.TitleRating);
         AddSortOptions(sort);
         AddOrderOptions(order);
         AddRatingOptions(rating);
 
-        var capsule = FilterMenu("筛选");
+        var capsule = FilterMenu(Strings.Filter.TitleFilter);
         // 单胶囊用 MenuItem 提供空标题；菜单从第一项起就是真实分组，没有占位项和前导分隔线。
         AddSortOptions(capsule);
         capsule.AddItem(NSMenuItem.SeparatorItem);
@@ -1944,15 +1944,15 @@ public sealed class MacMainWindow : IDisposable
     {
         var menu = CreateMenu();
         var app = CreateMenu(MacProductInfo.DisplayName);
-        app.AddItem(Item("设置…", AppleSymbolNames.Menu.Settings, ShowSettings, ","));
+        app.AddItem(Item(Strings.Menu.Settings, AppleSymbolNames.Menu.Settings, ShowSettings, ","));
         app.AddItem(NSMenuItem.SeparatorItem);
         app.AddItem(Item($"退出 {MacProductInfo.DisplayName}", AppleSymbolNames.Menu.Quit, () => NSApplication.SharedApplication.Terminate(null), "q"));
         menu.AddItem(new NSMenuItem(MacProductInfo.DisplayName) { Submenu = app });
-        var file = CreateMenu("文件");
-        file.AddItem(Item("打开文件…", AppleSymbolNames.Menu.OpenFile, () => _ = OpenPickerAsync(false)));
-        file.AddItem(Item("打开文件夹…", AppleSymbolNames.Menu.OpenFolder, () => _ = OpenPickerAsync(true)));
-        menu.AddItem(new NSMenuItem("文件") { Submenu = file });
-        var view = CreateMenu("显示");
+        var file = CreateMenu(Strings.Menu.MacFile);
+        file.AddItem(Item(Strings.Menu.OpenFile, AppleSymbolNames.Menu.OpenFile, () => _ = OpenPickerAsync(false)));
+        file.AddItem(Item(Strings.Menu.OpenFolder, AppleSymbolNames.Menu.OpenFolder, () => _ = OpenPickerAsync(true)));
+        menu.AddItem(new NSMenuItem(Strings.Menu.MacFile) { Submenu = file });
+        var view = CreateMenu(Strings.Menu.MacView);
         int displayGroup = -1;
         foreach (var entry in PhotoMenuCatalog.Build(MenuState, includeOpenFile: false))
         {
@@ -1965,15 +1965,15 @@ public sealed class MacMainWindow : IDisposable
             AddCheck(view, entry.Text, () => IsMenuChecked(entry.Id), () => ExecuteMenu(entry.Id),
                 () => IsMenuEnabled(entry.Id), MenuSymbol(entry.Id));
         }
-        menu.AddItem(new NSMenuItem("显示") { Submenu = view });
-        var tools = CreateMenu("工具");
-        var exif = Item("EXIF 详情…", AppleSymbolNames.Menu.Tools, () => ShowTools(0));
+        menu.AddItem(new NSMenuItem(Strings.Menu.MacView) { Submenu = view });
+        var tools = CreateMenu(Strings.Menu.MacTools);
+        var exif = Item(Strings.Menu.MacExifDetails, AppleSymbolNames.Menu.Tools, () => ShowTools(0));
         tools.AddItem(exif);
         _menuAvailability.Add((exif, () => _main.Tools.IsExifDetailEnabled));
         tools.AddItem(Item($"{MacProductInfo.DiagnosticName}…", AppleSymbolNames.Menu.Analysis, () => ShowTools(1)));
-        menu.AddItem(new NSMenuItem("工具") { Submenu = tools });
-        _actionsMenu = CreateMenu("操作");
-        menu.AddItem(new NSMenuItem("操作") { Submenu = _actionsMenu });
+        menu.AddItem(new NSMenuItem(Strings.Menu.MacTools) { Submenu = tools });
+        _actionsMenu = CreateMenu(Strings.Menu.MacActions);
+        menu.AddItem(new NSMenuItem(Strings.Menu.MacActions) { Submenu = _actionsMenu });
         RebuildActionMenu();
         NSApplication.SharedApplication.MainMenu = menu;
         UpdateMenuChecks();

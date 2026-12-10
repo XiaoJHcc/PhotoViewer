@@ -115,6 +115,8 @@ public static partial class Strings
         public static string RatingSavedToDatabaseOnly => StringCatalog.Get("status.ratingSavedToDatabaseOnly");
         /// <summary>status.ratingFallbackToDatabaseOnly (RATING-03)：原文件不支持内嵌 XMP，已仅写入星级数据库</summary>
         public static string RatingFallbackToDatabaseOnly => StringCatalog.Get("status.ratingFallbackToDatabaseOnly");
+        /// <summary>status.noPhoto (TOOLBAR-01)：当前无照片时的状态标签</summary>
+        public static string NoPhoto => StringCatalog.Get("status.noPhoto");
     }
 
     public static class Advice
@@ -431,6 +433,20 @@ public static partial class Strings
         public static string SourceEmbedded => StringCatalog.Get("rating.source.embedded");
         /// <summary>rating.source.database (RATING-04)：星级来源标签：星级数据库</summary>
         public static string SourceDatabase => StringCatalog.Get("rating.source.database");
+        /// <summary>rating.source.camera (RATING-04)：星级来源标签：相机</summary>
+        public static string SourceCamera => StringCatalog.Get("rating.source.camera");
+        /// <summary>rating.state.unset (RATING-04)：星级状态：未设置</summary>
+        public static string StateUnset => StringCatalog.Get("rating.state.unset");
+        /// <summary>rating.popupTitle (RATING-04)：星级选择弹窗与区域标题</summary>
+        public static string PopupTitle => StringCatalog.Get("rating.popupTitle");
+        /// <summary>rating.clear (RATING-04)：清除星级操作标签</summary>
+        public static string Clear => StringCatalog.Get("rating.clear");
+        /// <summary>rating.sourcesTitle (RATING-04)：星级来源浮窗标题</summary>
+        public static string SourcesTitle => StringCatalog.Get("rating.sourcesTitle");
+        /// <summary>rating.cardShake (FILM-05)：胶片卡片抖动角标</summary>
+        public static string CardShake => StringCatalog.Get("rating.cardShake");
+        /// <summary>rating.cardSelect (FILM-01)：胶片卡片多选框读屏标签</summary>
+        public static string CardSelect => StringCatalog.Get("rating.cardSelect");
         /// <summary>rating.sidecarMissing (RATING-04)：同名 .xmp 文件不存在</summary>
         public static string SidecarMissing => StringCatalog.Get("rating.sidecarMissing");
         /// <summary>rating.sidecarTargetMissing (RATING-04)：目标.xmp文件不存在</summary>
@@ -512,6 +528,278 @@ public static partial class Strings
         /// <summary>format.starCount (RATING-04)：星级数值文本</summary>
         public static string StarCount(int count) => StringCatalog.FormatPlural("format.starCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
     }
+
+    public static class Menu
+    {
+        /// <summary>menu.openFile (MENU-06)：主图菜单：打开文件…</summary>
+        public static string OpenFile => StringCatalog.Get("menu.openFile");
+        /// <summary>menu.openFolder (MENU-06)：主图菜单：打开文件夹…</summary>
+        public static string OpenFolder => StringCatalog.Get("menu.openFolder");
+        /// <summary>menu.share (MENU-06)：主图菜单：分享</summary>
+        public static string Share => StringCatalog.Get("menu.share");
+        /// <summary>menu.convertJpg (MENU-06)：分享二级菜单：转换JPG</summary>
+        public static string ConvertJpg => StringCatalog.Get("menu.convertJpg");
+        /// <summary>menu.filmstrip (MENU-06)：主图菜单：胶片栏</summary>
+        public static string Filmstrip => StringCatalog.Get("menu.filmstrip");
+        /// <summary>menu.similarity (MENU-06)：主图菜单与筛选开关：相似聚类</summary>
+        public static string Similarity => StringCatalog.Get("menu.similarity");
+        /// <summary>menu.analysis (MENU-06)：主图菜单：分析栏</summary>
+        public static string Analysis => StringCatalog.Get("menu.analysis");
+        /// <summary>menu.controlBar (MENU-06)：主图菜单：控制栏</summary>
+        public static string ControlBar => StringCatalog.Get("menu.controlBar");
+        /// <summary>menu.exif (MENU-06)：主图菜单：EXIF</summary>
+        public static string Exif => StringCatalog.Get("menu.exif");
+        /// <summary>menu.enhance (MENU-06)：主图菜单：雾天增强</summary>
+        public static string Enhance => StringCatalog.Get("menu.enhance");
+        /// <summary>menu.tools (MENU-06)：主图菜单：工具…</summary>
+        public static string Tools => StringCatalog.Get("menu.tools");
+        /// <summary>menu.settings (MENU-06)：主图菜单：设置…</summary>
+        public static string Settings => StringCatalog.Get("menu.settings");
+        /// <summary>menu.panelLabel (MENU-06)：弹出菜单读屏名称</summary>
+        public static string PanelLabel => StringCatalog.Get("menu.panelLabel");
+        /// <summary>menu.mac.file (SHELL-01)：macOS 顶栏：文件</summary>
+        public static string MacFile => StringCatalog.Get("menu.mac.file");
+        /// <summary>menu.mac.view (SHELL-01)：macOS 顶栏：显示</summary>
+        public static string MacView => StringCatalog.Get("menu.mac.view");
+        /// <summary>menu.mac.tools (SHELL-01)：macOS 顶栏：工具</summary>
+        public static string MacTools => StringCatalog.Get("menu.mac.tools");
+        /// <summary>menu.mac.actions (SHELL-01)：macOS 顶栏：操作</summary>
+        public static string MacActions => StringCatalog.Get("menu.mac.actions");
+        /// <summary>menu.mac.exifDetails (TOOLS-01)：macOS 工具菜单：EXIF详情…</summary>
+        public static string MacExifDetails => StringCatalog.Get("menu.mac.exifDetails");
+    }
+
+    public static class Command
+    {
+        /// <summary>command.open (TOOLBAR-04)：命令名：打开文件</summary>
+        public static string Open => StringCatalog.Get("command.open");
+        /// <summary>command.previous (TOOLBAR-04)：命令名：上一张</summary>
+        public static string Previous => StringCatalog.Get("command.previous");
+        /// <summary>command.next (TOOLBAR-04)：命令名：下一张</summary>
+        public static string Next => StringCatalog.Get("command.next");
+        /// <summary>command.exchange (TOOLBAR-04)：命令名：切换上一张</summary>
+        public static string Exchange => StringCatalog.Get("command.exchange");
+        /// <summary>command.fit (TOOLBAR-04)：命令名：缩放适应</summary>
+        public static string Fit => StringCatalog.Get("command.fit");
+        /// <summary>command.zoomInPreset (TOOLBAR-04)：命令名：放大（预设）</summary>
+        public static string ZoomInPreset => StringCatalog.Get("command.zoomInPreset");
+        /// <summary>command.zoomOutPreset (TOOLBAR-04)：命令名：缩小（预设）</summary>
+        public static string ZoomOutPreset => StringCatalog.Get("command.zoomOutPreset");
+        /// <summary>command.zoomInScale (TOOLBAR-04)：命令名：放大（比例）</summary>
+        public static string ZoomInScale => StringCatalog.Get("command.zoomInScale");
+        /// <summary>command.zoomOutScale (TOOLBAR-04)：命令名：缩小（比例）</summary>
+        public static string ZoomOutScale => StringCatalog.Get("command.zoomOutScale");
+        /// <summary>command.zoomInTooltip (TOOLBAR-04)：放大命令工具提示</summary>
+        public static string ZoomInTooltip => StringCatalog.Get("command.zoomInTooltip");
+        /// <summary>command.zoomOutTooltip (TOOLBAR-04)：缩小命令工具提示</summary>
+        public static string ZoomOutTooltip => StringCatalog.Get("command.zoomOutTooltip");
+        /// <summary>command.toggleAnalysis (COPY-03)：命令名：显示/隐藏分析栏</summary>
+        public static string ToggleAnalysis => StringCatalog.Get("command.toggleAnalysis");
+        /// <summary>command.toggleAnalysisTooltip (TOOLBAR-04)：分析栏命令工具提示</summary>
+        public static string ToggleAnalysisTooltip => StringCatalog.Get("command.toggleAnalysisTooltip");
+        /// <summary>command.toggleEnhance (TOOLBAR-04)：命令名：雾天增强</summary>
+        public static string ToggleEnhance => StringCatalog.Get("command.toggleEnhance");
+        /// <summary>command.setRating (COPY-02)：设置星级快捷键命令名</summary>
+        public static string SetRating(int count) => StringCatalog.FormatPlural("command.setRating", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>command.tooltipWithBindings (TOOLBAR-04)：带快捷键绑定的悬停提示模板</summary>
+        public static string TooltipWithBindings(string name, string bindings) => StringCatalog.Format("command.tooltipWithBindings", ("name", name), ("bindings", bindings));
+        /// <summary>command.bindingSeparator (TOOLBAR-04)：主次快捷键绑定分隔符</summary>
+        public static string BindingSeparator => StringCatalog.Get("command.bindingSeparator");
+    }
+
+    public static class Exif
+    {
+        /// <summary>exif.aperture (SETTINGS-09)：EXIF 字段：光圈</summary>
+        public static string Aperture => StringCatalog.Get("exif.aperture");
+        /// <summary>exif.shutter (SETTINGS-09)：EXIF 字段：快门</summary>
+        public static string Shutter => StringCatalog.Get("exif.shutter");
+        /// <summary>exif.iso (SETTINGS-09)：EXIF 字段：ISO</summary>
+        public static string Iso => StringCatalog.Get("exif.iso");
+        /// <summary>exif.equivFocalLength (SETTINGS-09)：EXIF 字段：等效焦距</summary>
+        public static string EquivFocalLength => StringCatalog.Get("exif.equivFocalLength");
+        /// <summary>exif.focalLength (SETTINGS-09)：EXIF 字段：实际焦距</summary>
+        public static string FocalLength => StringCatalog.Get("exif.focalLength");
+        /// <summary>exif.cameraModel (SETTINGS-09)：EXIF 字段：相机型号</summary>
+        public static string CameraModel => StringCatalog.Get("exif.cameraModel");
+        /// <summary>exif.lensModel (SETTINGS-09)：EXIF 字段：镜头型号</summary>
+        public static string LensModel => StringCatalog.Get("exif.lensModel");
+        /// <summary>exif.shotTime (SETTINGS-09)：EXIF 字段：拍摄时间</summary>
+        public static string ShotTime => StringCatalog.Get("exif.shotTime");
+        /// <summary>exif.exposureBias (SETTINGS-09)：EXIF 字段：曝光补偿</summary>
+        public static string ExposureBias => StringCatalog.Get("exif.exposureBias");
+        /// <summary>exif.whiteBalance (SETTINGS-09)：EXIF 字段：白平衡</summary>
+        public static string WhiteBalance => StringCatalog.Get("exif.whiteBalance");
+        /// <summary>exif.flash (SETTINGS-09)：EXIF 字段：闪光灯</summary>
+        public static string Flash => StringCatalog.Get("exif.flash");
+    }
+
+    public static class Filter
+    {
+        /// <summary>filter.sort.name (FILTER-01)：排序方式：文件名</summary>
+        public static string SortName => StringCatalog.Get("filter.sort.name");
+        /// <summary>filter.sort.date (FILTER-01)：排序方式：拍摄时间</summary>
+        public static string SortDate => StringCatalog.Get("filter.sort.date");
+        /// <summary>filter.sort.size (FILTER-01)：排序方式：文件大小</summary>
+        public static string SortSize => StringCatalog.Get("filter.sort.size");
+        /// <summary>filter.order.asc (FILTER-01)：排序方向：升序</summary>
+        public static string OrderAsc => StringCatalog.Get("filter.order.asc");
+        /// <summary>filter.order.desc (FILTER-01)：排序方向：降序</summary>
+        public static string OrderDesc => StringCatalog.Get("filter.order.desc");
+        /// <summary>filter.rating.all (FILTER-02)：星级筛选：全部</summary>
+        public static string RatingAll => StringCatalog.Get("filter.rating.all");
+        /// <summary>filter.rating.none (FILTER-02)：星级筛选：无星级</summary>
+        public static string RatingNone => StringCatalog.Get("filter.rating.none");
+        /// <summary>filter.rating.one (FILTER-02)：星级筛选：一星</summary>
+        public static string RatingOne => StringCatalog.Get("filter.rating.one");
+        /// <summary>filter.rating.two (FILTER-02)：星级筛选：二星</summary>
+        public static string RatingTwo => StringCatalog.Get("filter.rating.two");
+        /// <summary>filter.rating.three (FILTER-02)：星级筛选：三星</summary>
+        public static string RatingThree => StringCatalog.Get("filter.rating.three");
+        /// <summary>filter.rating.four (FILTER-02)：星级筛选：四星</summary>
+        public static string RatingFour => StringCatalog.Get("filter.rating.four");
+        /// <summary>filter.rating.five (FILTER-02)：星级筛选：五星</summary>
+        public static string RatingFive => StringCatalog.Get("filter.rating.five");
+        /// <summary>filter.rating.rejected (FILTER-02)：星级筛选：已拒绝</summary>
+        public static string RatingRejected => StringCatalog.Get("filter.rating.rejected");
+        /// <summary>filter.rating.conflict (FILTER-02)：星级筛选与紧凑标签：星级冲突</summary>
+        public static string RatingConflict => StringCatalog.Get("filter.rating.conflict");
+        /// <summary>filter.rating.gte1 (FILTER-02)：快捷筛选：一星以上</summary>
+        public static string RatingGte1 => StringCatalog.Get("filter.rating.gte1");
+        /// <summary>filter.rating.gte2 (FILTER-02)：快捷筛选：二星以上</summary>
+        public static string RatingGte2 => StringCatalog.Get("filter.rating.gte2");
+        /// <summary>filter.rating.gte3 (FILTER-02)：快捷筛选：三星以上</summary>
+        public static string RatingGte3 => StringCatalog.Get("filter.rating.gte3");
+        /// <summary>filter.rating.gte4 (FILTER-02)：快捷筛选：四星以上</summary>
+        public static string RatingGte4 => StringCatalog.Get("filter.rating.gte4");
+        /// <summary>filter.multiSelect (FILTER-02)：多选摘要标签</summary>
+        public static string MultiSelect => StringCatalog.Get("filter.multiSelect");
+        /// <summary>filter.multiSeparator (FILTER-02)：多选条件连接符</summary>
+        public static string MultiSeparator => StringCatalog.Get("filter.multiSeparator");
+        /// <summary>filter.title.sort (FILTER-01)：分组标题：排序方式</summary>
+        public static string TitleSort => StringCatalog.Get("filter.title.sort");
+        /// <summary>filter.title.order (FILTER-01)：分组标题：排序方向</summary>
+        public static string TitleOrder => StringCatalog.Get("filter.title.order");
+        /// <summary>filter.title.rating (FILTER-01)：分组标题：星级筛选</summary>
+        public static string TitleRating => StringCatalog.Get("filter.title.rating");
+        /// <summary>filter.title.filter (FILTER-01)：筛选入口名称</summary>
+        public static string TitleFilter => StringCatalog.Get("filter.title.filter");
+        /// <summary>filter.title.more (FILTER-01)：更多菜单入口名称</summary>
+        public static string TitleMore => StringCatalog.Get("filter.title.more");
+        /// <summary>filter.itemWithCount (FILTER-02)：带张数的筛选项标签</summary>
+        public static string ItemWithCount(string label, int count) => StringCatalog.Format("filter.itemWithCount", ("label", label), ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>filter.entrySummary (FILTER-02)：筛选入口条件与张数摘要</summary>
+        public static string EntrySummary(string condition, string count) => StringCatalog.Format("filter.entrySummary", ("condition", condition), ("count", count));
+        /// <summary>filter.entryAria (FILTER-02)：筛选入口读屏标签</summary>
+        public static string EntryAria(string condition, string count) => StringCatalog.Format("filter.entryAria", ("condition", condition), ("count", count));
+        /// <summary>filter.ratingAria (FILTER-02)：星级筛选入口读屏标签</summary>
+        public static string RatingAria(string condition, string count) => StringCatalog.Format("filter.ratingAria", ("condition", condition), ("count", count));
+        /// <summary>filter.sectionAria (FILTER-02)：筛选分组当前值读屏标签</summary>
+        public static string SectionAria(string title, string value) => StringCatalog.Format("filter.sectionAria", ("title", title), ("value", value));
+        /// <summary>filter.capsuleAria (FILTER-02)：桌面合并筛选胶囊读屏值</summary>
+        public static string CapsuleAria(string sort, string order, string rating, string count) => StringCatalog.Format("filter.capsuleAria", ("sort", sort), ("order", order), ("rating", rating), ("count", count));
+        /// <summary>filter.iosHint (FILTER-01)：iOS 筛选控件辅助提示</summary>
+        public static string IosHint => StringCatalog.Get("filter.iosHint");
+    }
+
+    public static class Similarity
+    {
+        /// <summary>similarity.panelLabel (SIM-01)：相似聚类面板区域读屏名</summary>
+        public static string PanelLabel => StringCatalog.Get("similarity.panelLabel");
+        /// <summary>similarity.toggleTooltip (SIM-01)：相似聚类开关工具提示</summary>
+        public static string ToggleTooltip => StringCatalog.Get("similarity.toggleTooltip");
+        /// <summary>similarity.empty.notExtracted (SIM-02)：相似聚类面板未提取空态</summary>
+        public static string EmptyNotExtracted => StringCatalog.Get("similarity.empty.notExtracted");
+        /// <summary>similarity.empty.none (SIM-02)：相似聚类面板无结果空态</summary>
+        public static string EmptyNone => StringCatalog.Get("similarity.empty.none");
+        /// <summary>similarity.action.extractAll (SIM-03)：相似聚类空态提取按钮</summary>
+        public static string ActionExtractAll => StringCatalog.Get("similarity.action.extractAll");
+        /// <summary>similarity.action.fillAll (SIM-03)：相似聚类列表态补齐按钮</summary>
+        public static string ActionFillAll => StringCatalog.Get("similarity.action.fillAll");
+        /// <summary>similarity.caption.unextracted (SIM-02)：未提取照片张数说明</summary>
+        public static string CaptionUnextracted(int count) => StringCatalog.FormatPlural("similarity.caption.unextracted", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>similarity.progress (SIM-03)：特征提取进度文本</summary>
+        public static string Progress(int done, int total) => StringCatalog.Format("similarity.progress", ("done", done.ToString(CultureInfo.InvariantCulture)), ("total", total.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>similarity.extracting (SIM-03)：总数未知时的提取中状态</summary>
+        public static string Extracting => StringCatalog.Get("similarity.extracting");
+        /// <summary>similarity.extractingProgress (SIM-03)：带进度的提取中状态</summary>
+        public static string ExtractingProgress(int done, int total) => StringCatalog.Format("similarity.extractingProgress", ("done", done.ToString(CultureInfo.InvariantCulture)), ("total", total.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>similarity.failedGroups (SIM-10)：批量特征提取部分失败提示</summary>
+        public static string FailedGroups(int count) => StringCatalog.FormatPlural("similarity.failedGroups", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    public static class Toolbar
+    {
+        /// <summary>toolbar.region (TOOLBAR-01)：控制栏区域读屏名</summary>
+        public static string Region => StringCatalog.Get("toolbar.region");
+        /// <summary>toolbar.previousNext (TOOLBAR-01)：手机上下张导航胶囊读屏名</summary>
+        public static string PreviousNext => StringCatalog.Get("toolbar.previousNext");
+        /// <summary>toolbar.commands (TOOLBAR-01)：命令胶囊与分组读屏名</summary>
+        public static string Commands => StringCatalog.Get("toolbar.commands");
+        /// <summary>toolbar.exifSummary (TOOLBAR-02)：EXIF 摘要块读屏名</summary>
+        public static string ExifSummary => StringCatalog.Get("toolbar.exifSummary");
+        /// <summary>toolbar.exifDetail (TOOLBAR-02)：EXIF 详情入口标签</summary>
+        public static string ExifDetail => StringCatalog.Get("toolbar.exifDetail");
+        /// <summary>toolbar.toolsTooltip (TOOLBAR-02)：EXIF 块打开工具的提示</summary>
+        public static string ToolsTooltip => StringCatalog.Get("toolbar.toolsTooltip");
+    }
+
+    public static class Analysis
+    {
+        /// <summary>analysis.region (ANALYSIS-01)：分析栏区域读屏名</summary>
+        public static string Region => StringCatalog.Get("analysis.region");
+        /// <summary>analysis.tile.focus (ANALYSIS-01)：分析瓦片：对焦点</summary>
+        public static string TileFocus => StringCatalog.Get("analysis.tile.focus");
+        /// <summary>analysis.tile.center (ANALYSIS-01)：分析瓦片：中心</summary>
+        public static string TileCenter => StringCatalog.Get("analysis.tile.center");
+        /// <summary>analysis.tile.histogram (ANALYSIS-01)：分析瓦片：直方图</summary>
+        public static string TileHistogram => StringCatalog.Get("analysis.tile.histogram");
+        /// <summary>analysis.tile.dinoPca (ANALYSIS-01)：分析瓦片：DINO PCA</summary>
+        public static string TileDinoPca => StringCatalog.Get("analysis.tile.dinoPca");
+        /// <summary>analysis.tile.cosine (ANALYSIS-08)：分析瓦片：Cosine 坐标标题</summary>
+        public static string TileCosine(int x, int y) => StringCatalog.Format("analysis.tile.cosine", ("x", x.ToString(CultureInfo.InvariantCulture)), ("y", y.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>analysis.tile.sharpness (ANALYSIS-01)：分析瓦片：锐度</summary>
+        public static string TileSharpness => StringCatalog.Get("analysis.tile.sharpness");
+        /// <summary>analysis.tile.shake (ANALYSIS-01)：分析瓦片：抖动拖影</summary>
+        public static string TileShake => StringCatalog.Get("analysis.tile.shake");
+        /// <summary>analysis.state.notExtracted (ANALYSIS-07)：分析瓦片未提取占位</summary>
+        public static string StateNotExtracted => StringCatalog.Get("analysis.state.notExtracted");
+        /// <summary>analysis.state.failed (ANALYSIS-10)：分析瓦片失败占位</summary>
+        public static string StateFailed => StringCatalog.Get("analysis.state.failed");
+        /// <summary>analysis.previewLabel (ANALYSIS-06)：细节预览瓦片读屏名</summary>
+        public static string PreviewLabel(string label) => StringCatalog.Format("analysis.previewLabel", ("label", label));
+        /// <summary>analysis.greenFrame.hidden (ANALYSIS-04)：绿框未显示读屏状态</summary>
+        public static string GreenFrameHidden => StringCatalog.Get("analysis.greenFrame.hidden");
+        /// <summary>analysis.greenFrame.shown (ANALYSIS-04)：绿框已显示读屏状态</summary>
+        public static string GreenFrameShown => StringCatalog.Get("analysis.greenFrame.shown");
+        /// <summary>analysis.greenFrame.helpToggle (ANALYSIS-04)：细节预览绿框操作提示（初始）</summary>
+        public static string GreenFrameHelpToggle => StringCatalog.Get("analysis.greenFrame.helpToggle");
+        /// <summary>analysis.greenFrame.helpShow (ANALYSIS-04)：细节预览绿框操作提示（显示）</summary>
+        public static string GreenFrameHelpShow => StringCatalog.Get("analysis.greenFrame.helpShow");
+        /// <summary>analysis.greenFrame.helpClear (ANALYSIS-04)：细节预览绿框操作提示（清除）</summary>
+        public static string GreenFrameHelpClear => StringCatalog.Get("analysis.greenFrame.helpClear");
+    }
+
+    public static class Picker
+    {
+        /// <summary>picker.folder (OPEN-01)：Web 选择器文件夹栏标签</summary>
+        public static string Folder => StringCatalog.Get("picker.folder");
+        /// <summary>picker.file (OPEN-01)：Web 选择器文件栏标签</summary>
+        public static string File => StringCatalog.Get("picker.file");
+        /// <summary>picker.colName (OPEN-01)：Web 选择器表头：名称</summary>
+        public static string ColName => StringCatalog.Get("picker.colName");
+        /// <summary>picker.colSize (OPEN-01)：Web 选择器表头：大小</summary>
+        public static string ColSize => StringCatalog.Get("picker.colSize");
+        /// <summary>picker.colModified (OPEN-01)：Web 选择器表头：修改日期</summary>
+        public static string ColModified => StringCatalog.Get("picker.colModified");
+        /// <summary>picker.open (OPEN-01)：Web 选择器确认打开按钮</summary>
+        public static string Open => StringCatalog.Get("picker.open");
+        /// <summary>picker.openFolderTitle (OPEN-01)：Web 选择器打开文件夹标题</summary>
+        public static string OpenFolderTitle => StringCatalog.Get("picker.openFolderTitle");
+        /// <summary>picker.openFileTitle (OPEN-01)：Web 选择器打开文件标题</summary>
+        public static string OpenFileTitle => StringCatalog.Get("picker.openFileTitle");
+        /// <summary>picker.folderItemCount (OPEN-01)：Web 选择器文件夹项数读屏标签</summary>
+        public static string FolderItemCount(string folder, int count) => StringCatalog.FormatPlural("picker.folderItemCount", count, ("folder", folder), ("count", count.ToString(CultureInfo.InvariantCulture)));
+    }
 }
 
 internal static class GeneratedStringTables
@@ -550,13 +838,88 @@ internal static class GeneratedStringTables
                 ["advice.partialRatingInconsistentCheck"] = "部分文件未能恢复，相关文件星级可能不一致，请检查后再试",
                 ["advice.reselect"] = "请重新选择",
                 ["advice.retry"] = "请重试",
+                ["analysis.greenFrame.helpClear"] = "按Enter或空格清除绿框，Esc也可清除",
+                ["analysis.greenFrame.helpShow"] = "按Enter或空格显示绿框",
+                ["analysis.greenFrame.helpToggle"] = "按Enter或空格显示绿框，再按一次或Esc清除",
+                ["analysis.greenFrame.hidden"] = "绿框未显示",
+                ["analysis.greenFrame.shown"] = "绿框已显示",
+                ["analysis.previewLabel"] = "{label}细节预览",
+                ["analysis.region"] = "分析栏",
+                ["analysis.state.failed"] = "分析失败",
+                ["analysis.state.notExtracted"] = "未提取",
+                ["analysis.tile.center"] = "中心",
+                ["analysis.tile.cosine"] = "Cosine {x},{y}",
+                ["analysis.tile.dinoPca"] = "DINO PCA",
+                ["analysis.tile.focus"] = "对焦点",
+                ["analysis.tile.histogram"] = "直方图",
+                ["analysis.tile.shake"] = "抖动拖影",
+                ["analysis.tile.sharpness"] = "锐度",
                 ["app.name.ai"] = "PhotoViewer AI",
                 ["app.name.standard"] = "PhotoViewer",
+                ["command.bindingSeparator"] = " / ",
+                ["command.exchange"] = "切换上一张",
+                ["command.fit"] = "缩放适应",
+                ["command.next"] = "下一张",
+                ["command.open"] = "打开文件",
+                ["command.previous"] = "上一张",
+                ["command.toggleAnalysis"] = "显示/隐藏分析栏",
+                ["command.toggleAnalysisTooltip"] = "分析栏",
+                ["command.toggleEnhance"] = "雾天增强",
+                ["command.tooltipWithBindings"] = "{name}（{bindings}）",
+                ["command.zoomInPreset"] = "放大（预设）",
+                ["command.zoomInScale"] = "放大（比例）",
+                ["command.zoomInTooltip"] = "放大",
+                ["command.zoomOutPreset"] = "缩小（预设）",
+                ["command.zoomOutScale"] = "缩小（比例）",
+                ["command.zoomOutTooltip"] = "缩小",
                 ["dialog.cancel"] = "取消",
                 ["dialog.clearDatabase.body"] = "已提取的DINO / CV特征与缓存将被清除，此操作不可撤销。",
                 ["dialog.clearDatabase.cardTitle"] = "清除已提取的DINO / CV特征（不可撤销）",
                 ["dialog.clearDatabase.confirm"] = "清除",
                 ["dialog.clearDatabase.title"] = "清除特征数据库",
+                ["exif.aperture"] = "光圈",
+                ["exif.cameraModel"] = "相机型号",
+                ["exif.equivFocalLength"] = "等效焦距",
+                ["exif.exposureBias"] = "曝光补偿",
+                ["exif.flash"] = "闪光灯",
+                ["exif.focalLength"] = "实际焦距",
+                ["exif.iso"] = "ISO",
+                ["exif.lensModel"] = "镜头型号",
+                ["exif.shotTime"] = "拍摄时间",
+                ["exif.shutter"] = "快门",
+                ["exif.whiteBalance"] = "白平衡",
+                ["filter.capsuleAria"] = "排序方式：{sort}，排序方向：{order}，星级筛选：{rating}，{count}",
+                ["filter.entryAria"] = "筛选：{condition}，{count}",
+                ["filter.entrySummary"] = "{condition}，{count}",
+                ["filter.iosHint"] = "下拉选择排序、方向与星级筛选",
+                ["filter.itemWithCount"] = "{label}（{count}）",
+                ["filter.multiSelect"] = "多选",
+                ["filter.multiSeparator"] = "、",
+                ["filter.order.asc"] = "升序",
+                ["filter.order.desc"] = "降序",
+                ["filter.rating.all"] = "全部",
+                ["filter.rating.conflict"] = "星级冲突",
+                ["filter.rating.five"] = "五星",
+                ["filter.rating.four"] = "四星",
+                ["filter.rating.gte1"] = "一星以上",
+                ["filter.rating.gte2"] = "二星以上",
+                ["filter.rating.gte3"] = "三星以上",
+                ["filter.rating.gte4"] = "四星以上",
+                ["filter.rating.none"] = "无星级",
+                ["filter.rating.one"] = "一星",
+                ["filter.rating.rejected"] = "已拒绝",
+                ["filter.rating.three"] = "三星",
+                ["filter.rating.two"] = "二星",
+                ["filter.ratingAria"] = "星级筛选：{condition}，{count}",
+                ["filter.sectionAria"] = "{title}：{value}",
+                ["filter.sort.date"] = "拍摄时间",
+                ["filter.sort.name"] = "文件名",
+                ["filter.sort.size"] = "文件大小",
+                ["filter.title.filter"] = "筛选",
+                ["filter.title.more"] = "更多",
+                ["filter.title.order"] = "排序方向",
+                ["filter.title.rating"] = "星级筛选",
+                ["filter.title.sort"] = "排序方式",
                 ["hint.canvasLabel"] = "主图",
                 ["hint.computing"] = "计算中…",
                 ["hint.empty.desktopPrefix"] = "点击打开文件",
@@ -567,6 +930,24 @@ internal static class GeneratedStringTables
                 ["hint.loadErrorTitle"] = "无法打开该图片",
                 ["hint.loading"] = "正在载入…",
                 ["hint.photoCanvasLabel"] = "照片{name}",
+                ["menu.analysis"] = "分析栏",
+                ["menu.controlBar"] = "控制栏",
+                ["menu.convertJpg"] = "转换JPG",
+                ["menu.enhance"] = "雾天增强",
+                ["menu.exif"] = "EXIF",
+                ["menu.filmstrip"] = "胶片栏",
+                ["menu.mac.actions"] = "操作",
+                ["menu.mac.exifDetails"] = "EXIF详情…",
+                ["menu.mac.file"] = "文件",
+                ["menu.mac.tools"] = "工具",
+                ["menu.mac.view"] = "显示",
+                ["menu.openFile"] = "打开文件…",
+                ["menu.openFolder"] = "打开文件夹…",
+                ["menu.panelLabel"] = "菜单",
+                ["menu.settings"] = "设置…",
+                ["menu.share"] = "分享",
+                ["menu.similarity"] = "相似聚类",
+                ["menu.tools"] = "工具…",
                 ["pattern.detail.targetAdvice"] = "{target}，{advice}",
                 ["pattern.detail.targetReason"] = "{target}（{reason}）",
                 ["pattern.detail.targetReasonAdvice"] = "{target}（{reason}），{advice}",
@@ -579,11 +960,25 @@ internal static class GeneratedStringTables
                 ["pattern.failure.targetReasonAdvice"] = "{action}：{target}（{reason}），{advice}",
                 ["pattern.itemDetail"] = "{name}：{detail}",
                 ["pattern.listSeparator"] = "；",
+                ["picker.colModified"] = "修改日期",
+                ["picker.colName"] = "名称",
+                ["picker.colSize"] = "大小",
+                ["picker.file"] = "文件",
+                ["picker.folder"] = "文件夹",
+                ["picker.open"] = "打开",
+                ["picker.openFileTitle"] = "打开文件",
+                ["picker.openFolderTitle"] = "打开文件夹",
+                ["rating.cardSelect"] = "选择照片",
+                ["rating.cardShake"] = "抖",
+                ["rating.clear"] = "清除星级",
+                ["rating.popupTitle"] = "星级",
                 ["rating.sidecarMissing"] = "同名.xmp文件不存在",
                 ["rating.sidecarTargetMissing"] = "目标.xmp文件不存在",
                 ["rating.sidecarVerifyFailed"] = "{name}写入后校验未通过",
+                ["rating.source.camera"] = "相机",
                 ["rating.source.database"] = "星级数据库",
                 ["rating.source.embedded"] = "内嵌",
+                ["rating.sourcesTitle"] = "星级来源",
                 ["rating.state.conflict"] = "冲突",
                 ["rating.state.invalid"] = "无效",
                 ["rating.state.invalidRating"] = "无效星级",
@@ -594,6 +989,7 @@ internal static class GeneratedStringTables
                 ["rating.state.sourceUnreadable"] = "来源无法读取",
                 ["rating.state.unknown"] = "未知",
                 ["rating.state.unreadable"] = "不可读",
+                ["rating.state.unset"] = "未设置",
                 ["reason.accessDenied"] = "没有访问权限",
                 ["reason.accessOrWriteDenied"] = "没有访问或写入权限",
                 ["reason.accessRevoked"] = "访问授权已失效",
@@ -723,9 +1119,19 @@ internal static class GeneratedStringTables
                 ["reason.xmpVerifyFailed"] = "XMP写入后校验未通过",
                 ["reason.xmpWriteFailed"] = "写入XMP星级失败（{detail}）",
                 ["reason.xmpWritePositionInvalid"] = "XMP星级写入位置校验失败",
+                ["similarity.action.extractAll"] = "提取全部",
+                ["similarity.action.fillAll"] = "补齐全部",
+                ["similarity.empty.none"] = "无相似照片",
+                ["similarity.empty.notExtracted"] = "尚未提取特征",
+                ["similarity.extracting"] = "提取中…",
+                ["similarity.extractingProgress"] = "提取中{done} / {total}",
+                ["similarity.panelLabel"] = "相似聚类面板",
+                ["similarity.progress"] = "{done} / {total}",
+                ["similarity.toggleTooltip"] = "展开/关闭相似聚类面板",
                 ["status.enhanceClosedForMemory"] = "内存不足，已关闭雾天增强",
                 ["status.folderFallbackName"] = "文件夹",
                 ["status.folderUnavailable"] = "文件夹不可用",
+                ["status.noPhoto"] = "无照片",
                 ["status.ratingFallbackToDatabaseOnly"] = "原文件不支持写入内嵌XMP，已仅写入星级数据库",
                 ["status.ratingSavedToDatabaseOnly"] = "已仅写入星级数据库",
                 ["status.reopenFolder"] = "重新打开…",
@@ -755,6 +1161,12 @@ internal static class GeneratedStringTables
                 ["sync.detail.targetHigherOrEqual"] = "目标星级不低于标准",
                 ["sync.detail.targetNotWritable"] = "目标列不可写",
                 ["sync.detail.updateSidecar"] = "同名.xmp文件已存在，将原位更新",
+                ["toolbar.commands"] = "命令",
+                ["toolbar.exifDetail"] = "EXIF详情",
+                ["toolbar.exifSummary"] = "EXIF摘要",
+                ["toolbar.previousNext"] = "上一张/下一张",
+                ["toolbar.region"] = "控制栏",
+                ["toolbar.toolsTooltip"] = "工具",
             },
         };
 
@@ -763,6 +1175,10 @@ internal static class GeneratedStringTables
         {
             ["zh-CN"] = new Dictionary<string, IReadOnlyDictionary<string, string>>(System.StringComparer.Ordinal)
             {
+                ["command.setRating"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["other"] = "设为{count}星",
+                },
                 ["format.photoCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {
                     ["other"] = "{count}张",
@@ -770,6 +1186,18 @@ internal static class GeneratedStringTables
                 ["format.starCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {
                     ["other"] = "{count}星",
+                },
+                ["picker.folderItemCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["other"] = "{folder}，{count}项",
+                },
+                ["similarity.caption.unextracted"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["other"] = "{count}张未提取",
+                },
+                ["similarity.failedGroups"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["other"] = "{count}组提取失败，可再次尝试",
                 },
             },
         };

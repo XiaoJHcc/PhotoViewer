@@ -126,7 +126,7 @@ internal sealed class WindowsThumbnailCard : Grid
             Visibility = Visibility.Collapsed,
             Child = new TextBlock
             {
-                Text = "抖",
+                Text = Strings.Rating.CardShake,
                 FontSize = WindowsLayout.ShakeBadgeFontSize,
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),

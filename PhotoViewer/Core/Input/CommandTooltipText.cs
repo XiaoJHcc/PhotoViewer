@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.Core.Input;
 
 /// <summary>
@@ -7,9 +9,6 @@ namespace PhotoViewer.Core.Input;
 /// </summary>
 public static class CommandTooltipText
 {
-    /// <summary>主/次绑定之间的分隔符。</summary>
-    private const string SlotSeparator = " / ";
-
     /// <summary>按提交顺序拼出提示文案；格式化后的主次绑定可为空串或 null。</summary>
     /// <param name="name">业务命令名，例如「下一张」。</param>
     /// <param name="primary">已格式化的主绑定文本，未设置时为 null 或空。</param>
@@ -27,7 +26,10 @@ public static class CommandTooltipText
         }
 
         if (first.Length == 0) return name;
-        return $"{name}（{(second.Length == 0 ? first : first + SlotSeparator + second)}）";
+        string bindings = second.Length == 0
+            ? first
+            : first + Strings.Command.BindingSeparator + second;
+        return Strings.Command.TooltipWithBindings(name, bindings);
     }
 
     /// <summary>空白绑定等同于未设置，避免各端用空串拼出空槽。</summary>

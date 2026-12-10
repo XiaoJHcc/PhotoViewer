@@ -4,6 +4,7 @@ using Android.Content;
 using Android.Graphics;
 using Android.Views;
 using Android.Widget;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
@@ -145,7 +146,7 @@ internal sealed class AndroidFilterBar : FrameLayout
         menu.AddGroup(sort, preferCompact: true);
         menu.AddGroup(rating);
         menu.AddGroup(order);
-        _dropdown = menu.Show(layer, anchor, "筛选", entry, OnDropdownClosed, anchoredToButton: true);
+        _dropdown = menu.Show(layer, anchor, Strings.Filter.TitleFilter, entry, OnDropdownClosed, anchoredToButton: true);
         if (_dropdown == null) _dropdownRows.Clear();
     }
 
@@ -157,11 +158,12 @@ internal sealed class AndroidFilterBar : FrameLayout
     {
         _main = main;
         _glassLayer = glassLayer;
-        _filterButton = new AndroidGlassButton(context, AndroidIcons.Filter, "筛选");
+        _filterButton = new AndroidGlassButton(context, AndroidIcons.Filter, Strings.Filter.TitleFilter);
         _filterButton.Click += (_, _) => OpenGroupedMenu(_filterButton);
         _filterButton.Visibility = ViewStates.Gone;
         AddView(_filterButton);
-        _combo = new AndroidGlassCombo(context, AndroidIcons.Filter, "筛选", AndroidIcons.More, "更多");
+        _combo = new AndroidGlassCombo(context, AndroidIcons.Filter, Strings.Filter.TitleFilter,
+            AndroidIcons.More, Strings.Filter.TitleMore);
         _combo.First.Click += (_, _) => OpenGroupedMenu(_combo.First);
         _combo.Second.Click += (_, _) => MoreRequested?.Invoke(_combo.Second);
         _combo.Visibility = ViewStates.Gone;

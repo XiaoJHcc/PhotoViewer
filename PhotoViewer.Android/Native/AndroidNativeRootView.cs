@@ -344,13 +344,13 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             bar.Visibility = ViewStates.Gone;
             _sceneLayer.AddView(bar, 1);
         }
-        _phoneMoreButton = new AndroidGlassButton(activity, AndroidIcons.More, "更多");
+        _phoneMoreButton = new AndroidGlassButton(activity, AndroidIcons.More, Strings.Filter.TitleMore);
         _phoneMoreButton.Click += (_, _) => ShowPhotoMenuAt(_phoneMoreButton);
         _phoneMoreButton.Visibility = ViewStates.Gone;
         _sceneLayer.AddView(_phoneMoreButton);
         _glassLayer.Register(_phoneMoreButton);
-        _phoneNavigation = new AndroidGlassCombo(activity, AndroidIcons.Previous, "上一张",
-            AndroidIcons.Next, "下一张");
+        _phoneNavigation = new AndroidGlassCombo(activity, AndroidIcons.Previous, Strings.Command.Previous,
+            AndroidIcons.Next, Strings.Command.Next);
         _phoneNavigation.First.Click += (_, _) => Execute("Previous");
         _phoneNavigation.Second.Click += (_, _) => Execute("Next");
         _phoneNavigation.Visibility = ViewStates.Gone;
@@ -407,7 +407,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 
         _enhanceBusy = new TextView(activity)
         {
-            Text = "计算中…",
+            Text = Strings.Hint.Computing,
             TextSize = 13,
             Gravity = GravityFlags.Center,
             Visibility = ViewStates.Gone,
@@ -1441,7 +1441,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 }, item.Enabled));
         }
         menu.AddGroup(rows);
-        _photoMenu = menu.Show(_popupLayer, anchor, "菜单", entry ?? _photo, () => _photoMenu = null,
+        _photoMenu = menu.Show(_popupLayer, anchor, Strings.Menu.PanelLabel, entry ?? _photo, () => _photoMenu = null,
             anchoredToButton: entry != null);
     }
 
@@ -1454,7 +1454,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         var submenu = new AndroidGlassMenu(_popupLayer, parentFrame);
         var header = new List<AndroidGlassMenu.Row>
         {
-            new(Context!, "分享", AndroidIcons.Share, null, () => _popupLayer.DismissSubmenu(),
+            new(Context!, Strings.Menu.Share, AndroidIcons.Share, null, () => _popupLayer.DismissSubmenu(),
                 enabled: true, trailingGlyph: AndroidIcons.ChevronDown, omitCheckSlot: true, boldLabel: true),
         };
         submenu.AddGroup(header);
@@ -1488,7 +1488,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         }
         submenu.AddGroup(fileRows);
         if (convertRows.Count > 0) submenu.AddGroup(convertRows);
-        submenu.ShowAsSubmenu(_popupLayer, anchorRow, parentFrame, "分享");
+        submenu.ShowAsSubmenu(_popupLayer, anchorRow, parentFrame, Strings.Menu.Share);
     }
 
     private void SharePhotoOption(PhotoShareOption option)

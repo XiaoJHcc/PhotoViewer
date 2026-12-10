@@ -425,7 +425,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
                 Content = new Grid { Children = { halo, text } },
             };
             WindowsControlStyles.ApplyRatingSlot(button, halo);
-            string label = rating == 0 ? "无星级" : $"{rating} 星";
+            string label = rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating);
             ToolTipService.SetToolTip(button, label);
             AutomationProperties.SetName(button, label);
             button.Click += (_, _) => SetRating(value);

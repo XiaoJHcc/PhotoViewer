@@ -6,6 +6,7 @@ import { AnalysisPresenter, isValidFocus } from "../src/core/analysis.js";
 import { featuresFor } from "../src/core/features.js";
 import { createStore } from "../src/render/store.js";
 import { GRID } from "../src/core/types.js";
+import { getString } from "../src/strings.g.js";
 
 const t = createTokens();
 
@@ -431,7 +432,7 @@ test("ANALYSIS-10：单张读取失败回落到可区分的失败状态并可恢
     await flush();
     assert.equal(failingStore.calls.read.length, 1);
     assert.equal(tile(presenter, "pca").state, "failed");
-    assert.equal(tile(presenter, "pca").message, "计算失败");
+    assert.equal(tile(presenter, "pca").message, getString("analysis.state.failed"));
 
     const outcomeStore = makeStore(clock, { features: new Map([["b", null]]) });
     const ok = new AnalysisPresenter({ t, clock, store: outcomeStore });
@@ -694,7 +695,7 @@ test("EDITION-03：一侧现算失败不影响另一侧结果，失败可区分"
     clock.advance(500);
     await flush();
     assert.equal(tile(presenter, "pca").state, "failed");
-    assert.equal(tile(presenter, "pca").message, "计算失败");
+    assert.equal(tile(presenter, "pca").message, getString("analysis.state.failed"));
     assert.equal(tile(presenter, "sharpness").state, "content");
     assert.equal(tile(presenter, "shake").state, "content");
 });

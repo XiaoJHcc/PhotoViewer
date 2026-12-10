@@ -8,6 +8,7 @@
  * 公开 API：gestureFromKey / gestureFromMouse / WheelInterpreter / CommandMap / isRepeatable /
  * KeyDispatcher / gestureText / tooltipText / SwipeRecognizer / LongPressRecognizer / PhotoGesture。
  */
+import { formatString, getString } from "../strings.g.js";
 
 const MODIFIER_ORDER = ["ctrl", "alt", "shift", "meta"];
 const MODIFIER_LABELS = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Meta" };
@@ -179,7 +180,11 @@ export function tooltipText(command, name, commandMap, opts = {}) {
         const text = gestureText(bindings[slot], opts);
         if (text && !texts.includes(text)) texts.push(text);
     }
-    return texts.length > 0 ? `${name}（${texts.join(" / ")}）` : name;
+    if (texts.length === 0) return name;
+    return formatString("command.tooltipWithBindings", {
+        name,
+        bindings: texts.join(getString("command.bindingSeparator")),
+    });
 }
 
 export class CommandMap {

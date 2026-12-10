@@ -1,6 +1,6 @@
-using System.Globalization;
 using Foundation;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using UIKit;
@@ -31,7 +31,7 @@ internal static class iOSFilterMenu
         var rating = Group(RatingGroup, false, filter.RatingFilters.Select(option =>
             new Option(option.Key, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(option.Key),
                 filter.IsRatingFilterSelected(option.Key), () => filter.ToggleRatingFilter(option.Key),
-                filter.GetDisplayRatingFilterCount(option.Key)?.ToString(CultureInfo.InvariantCulture))),
+                filter.GetDisplayRatingFilterCount(option.Key))),
             handlers, selectionChanged);
 
         var order = Group(OrderGroup, true, filter.SortOrders.Select(option =>
@@ -77,7 +77,7 @@ internal static class iOSFilterMenu
         => TryApplySelection(menu, States(filter), out _);
 
     private sealed record Option(string Value, string Title, string Symbol, bool Selected, Action Apply,
-        string? Count = null);
+        int? Count = null);
 
     private static UIMenu Group(string group, bool singleSelection, IEnumerable<Option> options,
         Dictionary<string, Action> handlers, Action? selectionChanged)
@@ -86,7 +86,7 @@ internal static class iOSFilterMenu
         foreach (var option in options)
         {
             string key = $"{group}:{option.Value}";
-            string title = option.Count is { } count ? $"{option.Title} ({count})" : option.Title;
+            string title = option.Count is { } count ? Strings.Filter.ItemWithCount(option.Title, count) : option.Title;
             var action = UIAction.Create(title, iOSSymbols.Symbol(option.Symbol), key, _ =>
             {
                 option.Apply();

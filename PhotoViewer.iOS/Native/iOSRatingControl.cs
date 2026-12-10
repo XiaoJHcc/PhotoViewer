@@ -29,7 +29,7 @@ internal sealed class iOSRatingControl : UIView
     {
         BackgroundColor = UIColor.Clear;
         IsAccessibilityElement = true;
-        AccessibilityLabel = "星级";
+        AccessibilityLabel = Strings.Rating.PopupTitle;
         AccessibilityTraits = UIAccessibilityTrait.Adjustable;
 
         _capsule = new UIVisualEffectView(new UIGlassEffect { Interactive = true })
@@ -246,7 +246,7 @@ internal sealed class iOSRatingControl : UIView
         _row.Enabled = _enabled;
         _row.ForceCommit = _conflict;
         _row.ZeroOpensPopup = _conflict;
-        AccessibilityValue = _conflict ? "星级冲突" : _value <= 0 ? "无星级" : $"{_value} 星";
+        AccessibilityValue = _conflict ? Strings.Filter.RatingConflict : _value <= 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(_value);
     }
 
     /// <summary>按形态切换展开态星排与紧凑星簇、接管方式与读屏语义。</summary>

@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
@@ -75,12 +76,12 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         _setHighlight = setHighlight;
         _previewTracker = new PreviewHighlightTracker(ApplyPreviewTarget);
 
-        var focusTile = new AnalysisPreviewTile("对焦点", focusImagePoint, Highlight);
+        var focusTile = new AnalysisPreviewTile(Strings.Analysis.TileFocus, focusImagePoint, Highlight);
         focusTile.PinToggleRequested = () => _previewTracker.TogglePinned(focusTile);
         focusTile.PinClearRequested = () => _previewTracker.ClearPinned();
         _focusTile = focusTile;
 
-        var centerTile = new AnalysisPreviewTile("中心", focusImagePoint, Highlight);
+        var centerTile = new AnalysisPreviewTile(Strings.Analysis.TileCenter, focusImagePoint, Highlight);
         centerTile.PinToggleRequested = () => _previewTracker.TogglePinned(centerTile);
         centerTile.PinClearRequested = () => _previewTracker.ClearPinned();
         _centerTile = centerTile;
@@ -1060,9 +1061,9 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
 
             IsTabStop = true;
             UseSystemFocusVisuals = true;
-            AutomationProperties.SetName(this, label + "细节预览");
-            AutomationProperties.SetHelpText(this, "Enter 或空格显示绿框,再按一次或 Esc 清除");
-            AutomationProperties.SetItemStatus(this, "绿框未显示");
+            AutomationProperties.SetName(this, Strings.Analysis.PreviewLabel(label));
+            AutomationProperties.SetHelpText(this, Strings.Analysis.GreenFrameHelpToggle);
+            AutomationProperties.SetItemStatus(this, Strings.Analysis.GreenFrameHidden);
             KeyDown += (_, e) =>
             {
                 if (e.Key is VirtualKey.Enter or VirtualKey.Space)
@@ -1183,10 +1184,11 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         public void SetHighlighted(bool highlighted)
         {
             _isHighlighted = highlighted;
-            AutomationProperties.SetItemStatus(this, highlighted ? "绿框已显示" : "绿框未显示");
+            AutomationProperties.SetItemStatus(this,
+                highlighted ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden);
             AutomationProperties.SetHelpText(this, highlighted
-                ? "按 Enter 或空格清除绿框,Esc 也可清除"
-                : "按 Enter 或空格显示绿框");
+                ? Strings.Analysis.GreenFrameHelpClear
+                : Strings.Analysis.GreenFrameHelpShow);
         }
 
         private void FocusCenter() => _focus(_centerU, _centerV);

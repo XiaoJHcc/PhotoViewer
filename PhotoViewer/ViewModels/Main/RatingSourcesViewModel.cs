@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using ReactiveUI;
 
@@ -94,7 +95,7 @@ public sealed class RatingSourcesViewModel : ReactiveObject, IDisposable
     {
         XmpRatingSource.Database => "DB",
         XmpRatingSource.Sidecar => "XMP",
-        XmpRatingSource.Protocol => "相机",
+        XmpRatingSource.Protocol => Strings.Rating.SourceCamera,
         _ => Path.GetExtension(source.File.Name).TrimStart('.').ToUpperInvariant(),
     };
 
@@ -164,17 +165,17 @@ public sealed class RatingSourcesViewModel : ReactiveObject, IDisposable
 
     /// <summary>
     /// 来源状态的业务文案：Rated 0 与 Missing / Invalid / Unreadable 各不相同，
-    /// 不把"无星级"和"未设置""无效""不可读"混成同一个词。
+    /// 不把「无星级」和「未设置」「无效」「来源无法读取」混成同一个词。
     /// </summary>
     private static string StatusText(RatingSourceState source) => source.State switch
     {
-        XmpRatingState.Rated when source.Value == 0 => "无星级",
-        XmpRatingState.Rated => $"{source.Value} 星",
-        XmpRatingState.Rejected => "已拒绝",
-        XmpRatingState.Missing => "未设置",
-        XmpRatingState.Conflict => "多份评分冲突",
-        XmpRatingState.Invalid => "无效",
-        XmpRatingState.Unreadable => "无法读取",
-        _ => "无法读取",
+        XmpRatingState.Rated when source.Value == 0 => Strings.Rating.StateMissing,
+        XmpRatingState.Rated => Strings.Format.StarCount(source.Value ?? 0),
+        XmpRatingState.Rejected => Strings.Rating.StateRejected,
+        XmpRatingState.Missing => Strings.Rating.StateUnset,
+        XmpRatingState.Conflict => Strings.Reason.XmpConflictInFile,
+        XmpRatingState.Invalid => Strings.Rating.StateInvalid,
+        XmpRatingState.Unreadable => Strings.Rating.StateSourceUnreadable,
+        _ => Strings.Rating.StateSourceUnreadable,
     };
 }

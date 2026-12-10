@@ -103,7 +103,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         _filter = filter;
 
-        _sortGroup = new FilterRadioGroup("排序方式",
+        _sortGroup = new FilterRadioGroup(Strings.Filter.TitleSort,
             _filter.SortModes.Select(option => option.DisplayName).ToArray(),
             _filter.SortModes.Select(option => option.Value).ToArray(),
             () => _filter.SortMode,
@@ -112,7 +112,7 @@ internal sealed class WindowsFilterBar : Panel
                 if (!_syncing) _filter.SortMode = (SortMode)_filter.SortModes[index].Value;
             },
             index => SortModeGlyph((SortMode)_filter.SortModes[index].Value));
-        _orderGroup = new FilterRadioGroup("排序方向",
+        _orderGroup = new FilterRadioGroup(Strings.Filter.TitleOrder,
             _filter.SortOrders.Select(option => option.DisplayName).ToArray(),
             _filter.SortOrders.Select(option => option.Value).ToArray(),
             () => _filter.SortOrder,
@@ -430,7 +430,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         double scale = CurrentRasterizationScale();
         string ratingLabel = _filter.RatingFilterLabel;
-        string countText = $"{_filter.FilteredCount}张";
+        string countText = Strings.Format.PhotoCount(_filter.FilteredCount);
         if (!_naturalWidthsMeasured
             || Math.Abs(_measuredScale - scale) > 0.001
             || !string.Equals(_measuredRatingLabel, ratingLabel, StringComparison.Ordinal)
@@ -452,7 +452,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         double scale = CurrentRasterizationScale();
         string ratingLabel = _filter.RatingFilterLabel;
-        string countText = $"{_filter.FilteredCount}张";
+        string countText = Strings.Format.PhotoCount(_filter.FilteredCount);
         bool live = useLiveProbe && IsLoaded && XamlRoot is not null;
         double chrome = RowEntryChromeForScale(scale);
         bool scaleChanged = !_naturalWidthsMeasured
@@ -972,7 +972,7 @@ internal sealed class WindowsFilterBar : Panel
     {
         var toggle = new ToggleButton
         {
-            Content = "相似聚类",
+            Content = Strings.Menu.Similarity,
             MinWidth = 0,
             MinHeight = 0,
             FontSize = DesignTokens.FilterToggleFontSize,
@@ -984,7 +984,7 @@ internal sealed class WindowsFilterBar : Panel
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         WindowsControlStyles.ApplyGlassToggleButton(toggle);
-        ToolTipService.SetToolTip(toggle, "展开/关闭相似聚类面板");
+        ToolTipService.SetToolTip(toggle, Strings.Similarity.ToggleTooltip);
         toggle.Checked += (_, _) =>
         {
             if (!_syncing) _filter.IsSimilarityPanelOpen = true;
@@ -1033,7 +1033,7 @@ internal sealed class WindowsFilterBar : Panel
             _orderGroup.SyncChecks();
             _ratingGroup.SyncChecks();
             _capsuleLabel.Text = _filter.RatingFilterLabel;
-            string count = $"{_filter.FilteredCount}张";
+            string count = Strings.Format.PhotoCount(_filter.FilteredCount);
             _ratingCount.Text = count;
             _capsuleCount.Text = count;
             if (IsLoaded && XamlRoot is not null)
@@ -1057,12 +1057,12 @@ internal sealed class WindowsFilterBar : Panel
     private void UpdateAutomationNames()
     {
         string rating = _filter.RatingFilterSelectionText;
-        string count = $"{_filter.FilteredCount}张";
-        AutomationProperties.SetName(_sortEntry, $"{_sortGroup.AutomationLabel}：{_sortGroup.Label.Text}");
-        AutomationProperties.SetName(_orderEntry, $"{_orderGroup.AutomationLabel}：{_orderGroup.Label.Text}");
-        AutomationProperties.SetName(_ratingEntry, $"{_ratingGroup.AutomationLabel}：{rating}，{count}");
+        string count = Strings.Format.PhotoCount(_filter.FilteredCount);
+        AutomationProperties.SetName(_sortEntry, Strings.Filter.SectionAria(_sortGroup.AutomationLabel, _sortGroup.Label.Text));
+        AutomationProperties.SetName(_orderEntry, Strings.Filter.SectionAria(_orderGroup.AutomationLabel, _orderGroup.Label.Text));
+        AutomationProperties.SetName(_ratingEntry, Strings.Filter.RatingAria(rating, count));
         AutomationProperties.SetName(_capsuleEntry,
-            $"筛选，排序方式：{_sortGroup.Label.Text}，排序方向：{_orderGroup.Label.Text}，星级筛选：{rating}，{count}");
+            Strings.Filter.CapsuleAria(_sortGroup.Label.Text, _orderGroup.Label.Text, rating, count));
     }
 
     /// <summary>排序键的语义前置图标（FILTER-08）。</summary>
@@ -1273,7 +1273,7 @@ internal sealed class WindowsFilterBar : Panel
         }
 
         /// <summary>读屏名称里的组名。</summary>
-        internal string AutomationLabel => "星级筛选";
+        internal string AutomationLabel => Strings.Filter.TitleRating;
 
         /// <summary>段按钮上的当前条件摘要（全部 / 快捷预设 / 单条件 / 多选）。</summary>
         internal TextBlock Label { get; }

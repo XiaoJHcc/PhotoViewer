@@ -233,7 +233,8 @@ internal sealed class MacRatingSourcesPopover : IDisposable
             var color = MacDesignColors.Argb(rating == 0 ? DesignTokens.ColorStarClear
                 : rating <= (rated ?? 0) ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff);
             var button = MacControlBar.ToolbarButton.Create(symbol,
-                rating == 0 ? "无星级" : rating + " 星", () => _ = _main.RatingSources.SetRatingAsync(target), StarSize, false);
+                rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating),
+                () => _ = _main.RatingSources.SetRatingAsync(target), StarSize, false);
             button.Frame = new CGRect(padding + rating * (StarSize + StarSpacing), layout.StarsY, StarSize, StarSize);
             button.RefusesFirstResponder = true;
             button.ContentTintColor = color;

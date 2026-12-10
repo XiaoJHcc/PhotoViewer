@@ -1,4 +1,5 @@
 using System.Globalization;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 
 namespace PhotoViewer.ViewModels.Main;
@@ -73,7 +74,7 @@ public enum PhotoShareOptionKind
 
 /// <summary>移动端分享菜单的一项：既可用于单文件直接分享，也可构成二级菜单子项。</summary>
 /// <param name="Kind">原文件或转换 JPG。</param>
-/// <param name="Title">显示标题（原文件取大写扩展名，转换项固定为「转换 JPG」）。</param>
+/// <param name="Title">显示标题（原文件取大写扩展名，转换项固定为「转换JPG」）。</param>
 /// <param name="Subtitle">可选副标题（原文件已知大小时给出，如 8.4 MB）。</param>
 /// <param name="File">目标原文件（转换项指向主文件）。</param>
 /// <param name="IsRaw">是否为 RAW 原文件（供平台区分成片/文档图标）。</param>
@@ -86,7 +87,7 @@ public sealed record PhotoShareOption(
 
 /// <summary>
 /// 移动端分享选项目录：根据当前照片组生成主文件优先的原文件列表；
-/// 组内全部为不便传播格式（HEIF / RAW / TIFF 等、不含通用成片格式）时追加「转换 JPG」。
+/// 组内全部为不便传播格式（HEIF / RAW / TIFF 等、不含通用成片格式）时追加「转换JPG」。
 /// 选项数为 1 时一级入口直接触发，≥ 2 时由平台呈现原生二级菜单。
 /// </summary>
 public static class PhotoShareMenuCatalog
@@ -135,7 +136,7 @@ public static class PhotoShareMenuCatalog
 
         if (!hasShareFriendly)
         {
-            options.Add(new PhotoShareOption(PhotoShareOptionKind.ConvertToJpg, "转换 JPG", null, primary, IsRaw: false));
+            options.Add(new PhotoShareOption(PhotoShareOptionKind.ConvertToJpg, Strings.Menu.ConvertJpg, null, primary, IsRaw: false));
         }
 
         return options;
@@ -218,18 +219,18 @@ public static class PhotoMenuCatalog
         bool includeSimilarity = false)
     {
         var items = new List<PhotoMenuItem>(11);
-        if (includeOpenFile) items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFile, "打开文件…", OpenGroup, false, false, true));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFolder, "打开文件夹…", OpenGroup, false, false, true));
-        if (includeShare) items.Add(new PhotoMenuItem(PhotoMenuItemId.Share, "分享", OpenGroup, false, false, state.HasPhoto));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.Filmstrip, "胶片栏", PaneGroup, true, state.FilmVisible, true));
-        if (includeSimilarity) items.Add(new PhotoMenuItem(PhotoMenuItemId.Similarity, "相似聚类", PaneGroup, true, state.SimilarityVisible, state.FilmVisible));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.Analysis, "分析栏", PaneGroup, true, state.AnalysisVisible, true));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.ControlBar, "控制栏", PaneGroup, true, state.ControlVisible, true));
-        if (includeExif) items.Add(new PhotoMenuItem(PhotoMenuItemId.Exif, "EXIF", PaneGroup, true, state.ExifVisible, true));
+        if (includeOpenFile) items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFile, Strings.Menu.OpenFile, OpenGroup, false, false, true));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.OpenFolder, Strings.Menu.OpenFolder, OpenGroup, false, false, true));
+        if (includeShare) items.Add(new PhotoMenuItem(PhotoMenuItemId.Share, Strings.Menu.Share, OpenGroup, false, false, state.HasPhoto));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.Filmstrip, Strings.Menu.Filmstrip, PaneGroup, true, state.FilmVisible, true));
+        if (includeSimilarity) items.Add(new PhotoMenuItem(PhotoMenuItemId.Similarity, Strings.Menu.Similarity, PaneGroup, true, state.SimilarityVisible, state.FilmVisible));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.Analysis, Strings.Menu.Analysis, PaneGroup, true, state.AnalysisVisible, true));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.ControlBar, Strings.Menu.ControlBar, PaneGroup, true, state.ControlVisible, true));
+        if (includeExif) items.Add(new PhotoMenuItem(PhotoMenuItemId.Exif, Strings.Menu.Exif, PaneGroup, true, state.ExifVisible, true));
         // MENU-07：无当前照片时雾天增强置灰，其余项照常可用。
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.Enhance, "雾天增强", PreviewGroup, true, state.Enhanced, state.HasPhoto));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.Tools, "工具…", WindowGroup, false, false, true));
-        items.Add(new PhotoMenuItem(PhotoMenuItemId.Settings, "设置…", WindowGroup, false, false, true));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.Enhance, Strings.Menu.Enhance, PreviewGroup, true, state.Enhanced, state.HasPhoto));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.Tools, Strings.Menu.Tools, WindowGroup, false, false, true));
+        items.Add(new PhotoMenuItem(PhotoMenuItemId.Settings, Strings.Menu.Settings, WindowGroup, false, false, true));
         return items;
     }
 }

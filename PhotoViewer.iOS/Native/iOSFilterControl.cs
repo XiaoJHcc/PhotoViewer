@@ -1,4 +1,5 @@
 using CoreGraphics;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Main;
 using UIKit;
 
@@ -39,10 +40,10 @@ internal sealed class iOSFilterControl : UIView
         _main = main;
         BackgroundColor = UIColor.Clear;
         _group = new iOSGlassButtonGroup { SegmentLength = MobileFilterLayout.SegmentWidth };
-        _filter = _group.AddMenu("line.3.horizontal.decrease", "筛选");
+        _filter = _group.AddMenu("line.3.horizontal.decrease", Strings.Filter.TitleFilter);
         iOSFilterMenu.Attach(_filter, _main.FileVM.FilterBar);
-        _filter.AccessibilityHint = "下拉选择排序、方向与星级筛选";
-        _more = _group.AddMenu("ellipsis", "更多");
+        _filter.AccessibilityHint = Strings.Filter.IosHint;
+        _more = _group.AddMenu("ellipsis", Strings.Filter.TitleMore);
         iOSMenuButton.Pair(_filter, _more);
         AddSubview(_group);
         Refresh();

@@ -249,7 +249,7 @@ internal sealed partial class WindowsMainWindow : Window
             IsHitTestVisible = false,
             Child = new TextBlock
             {
-                Text = "计算中…",
+                Text = Strings.Hint.Computing,
                 FontSize = WindowsLayout.StatusToastFontSize,
                 Foreground = new SolidColorBrush(WindowsLayout.StatusToastForeground),
                 HorizontalAlignment = HorizontalAlignment.Center,

@@ -10,6 +10,7 @@ import { el, setText } from "./dom.js";
 import { icon } from "./icons.js";
 import { hasRatingConflict, ratingSources, representativeRating } from "../core/rating.js";
 import { formatTakenShort } from "../core/exifformat.js";
+import { formatPlural, getString } from "../strings.g.js";
 import {
     RATING_SELECTOR_COUNT,
     placeRatingSources,
@@ -57,7 +58,9 @@ export function mountRatingPopover(host, ctx) {
     }
 
     function createStarButton(source, value) {
-        const label = value === 0 ? "无星级" : `${value} 星`;
+        const label = value === 0
+            ? getString("rating.state.missing")
+            : formatPlural("format.starCount", value);
         const button = el("button", {
             type: "button",
             class: value === 0 ? "pv-rating-source-star is-clear" : "pv-rating-source-star",
@@ -404,7 +407,7 @@ export function mountRatingPopover(host, ctx) {
         const root = el("div", {
             class: "pv-rating-sources pv-glass",
             role: "group",
-            "aria-label": "评分来源",
+            "aria-label": getString("rating.sourcesTitle"),
         });
         const body = el("div", { class: "pv-rating-sources-body" });
         root.append(body);
@@ -566,7 +569,7 @@ export function mountRatingPopover(host, ctx) {
         const root = el("div", {
             class: "pv-rating-selector pv-glass",
             role: "dialog",
-            "aria-label": "星级",
+            "aria-label": getString("rating.popupTitle"),
             tabindex: "-1",
         });
         root.classList.toggle("is-vertical", axis === "vertical");
@@ -581,7 +584,9 @@ export function mountRatingPopover(host, ctx) {
             const slot = el("button", {
                 type: "button",
                 class: "pv-rating-selector-slot",
-                "aria-label": value === 0 ? "无星级" : `${value} 星`,
+                "aria-label": value === 0
+                    ? getString("rating.state.missing")
+                    : formatPlural("format.starCount", value),
                 "aria-pressed": rating.value === value ? "true" : "false",
             });
             slot.dataset.rating = String(value);

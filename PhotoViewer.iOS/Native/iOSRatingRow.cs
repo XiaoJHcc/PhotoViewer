@@ -140,7 +140,7 @@ internal sealed class iOSRatingRow : UIView
         _haptics = new iOSRatingHaptics(this);
         IsAccessibilityElement = true;
         AccessibilityTraits = UIAccessibilityTrait.Adjustable;
-        AccessibilityLabel = "星级";
+        AccessibilityLabel = Strings.Rating.PopupTitle;
         LiveCount++;
         Render();
     }
@@ -496,7 +496,9 @@ internal sealed class iOSRatingRow : UIView
             slot.TintColor = lit ? iOSColors.FromToken(DesignTokens.ColorStarOn) : UIColor.SecondaryLabel;
             slot.Alpha = (nfloat)((lit && _pending ? .5 : 1) * contentAlpha);
         }
-        AccessibilityValue = _conflict ? "星级冲突" : display <= 0 ? "无星级" : $"{display} 星";
+        AccessibilityValue = _conflict
+            ? Strings.Filter.RatingConflict
+            : display <= 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(display);
     }
 
     /// <summary>被按住的格放大到令牌比例，松手回弹；减少动态效果时不做缩放。</summary>

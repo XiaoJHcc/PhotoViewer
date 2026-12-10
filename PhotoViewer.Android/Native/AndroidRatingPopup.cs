@@ -113,7 +113,7 @@ internal sealed class AndroidRatingPopup : IDisposable
         AndroidGlassPopupSession? opened = null;
         opened = _popupLayer.Show(new AndroidGlassPopupRequest(panel, frame,
             CornerRadius(frame), AndroidUiTheme.FromToken(DesignTokens.ColorPopupBackground),
-            Color.Transparent!, 0, "星级", entry, () => OnClosed(opened)));
+            Color.Transparent!, 0, Strings.Rating.PopupTitle, entry, () => OnClosed(opened)));
         if (opened == null)
         {
             _panel = null;
@@ -447,7 +447,7 @@ internal sealed class AndroidRatingPopup : IDisposable
             };
             AddView(_content);
             ClipToOutline = true;
-            ViewCompat.SetAccessibilityPaneTitle(this, "星级");
+            ViewCompat.SetAccessibilityPaneTitle(this, Strings.Rating.PopupTitle);
         }
 
         internal (double Width, double Height) Bind(Entry[] entries, bool selector, bool horizontal, double maxWidth, double maxHeight)
@@ -544,7 +544,7 @@ internal sealed class AndroidRatingPopup : IDisposable
                 int value = _horizontal ? j : StarCount - 1 - j;
                 var button = new MaterialButton(Context!, null, Resource.Attribute.pvGlassButtonStyle)
                 {
-                    ContentDescription = value == 0 ? "清除星级" : $"{value} 星",
+                    ContentDescription = value == 0 ? Strings.Rating.Clear : Strings.Format.StarCount(value),
                     BackgroundTintList = ColorStateList.ValueOf(Color.Transparent),
                     CornerRadius = Px(Pitch / 2),
                 };

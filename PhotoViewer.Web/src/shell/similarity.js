@@ -1,5 +1,6 @@
 import { el, place, setText, touches } from "./dom.js";
 import { createCard } from "./card.js";
+import { formatPlural, formatString, getString } from "../strings.g.js";
 
 const KEYBOARD_STEP = 40;
 
@@ -10,7 +11,7 @@ export function mountSimilarity(host, ctx) {
         class: "pv-sim-list",
         role: "list",
         tabindex: "0",
-        "aria-label": "相似照片",
+        "aria-label": getString("similarity.panelLabel"),
     });
     const emptyText = el("div", { class: "pv-sim-empty-text", "aria-live": "polite" });
     const empty = el("div", { class: "pv-sim-empty" }, emptyText);
@@ -22,7 +23,7 @@ export function mountSimilarity(host, ctx) {
     const progress = el("div", {
         class: "pv-sim-progress",
         role: "progressbar",
-        "aria-label": "提取进度",
+        "aria-label": getString("similarity.extracting"),
         "aria-valuemin": "0",
     }, progressFill, progressText);
     const error = el("div", { class: "pv-sim-error", role: "status" });
@@ -32,7 +33,7 @@ export function mountSimilarity(host, ctx) {
     const panel = el("div", {
         class: "pv-sim",
         role: "region",
-        "aria-label": "相似照片",
+        "aria-label": getString("similarity.panelLabel"),
     }, list, empty, dock);
     host.append(panel);
 
@@ -117,7 +118,10 @@ export function mountSimilarity(host, ctx) {
             const known = Number.isFinite(total) && total > 0;
             progress.classList.toggle("is-indeterminate", !known);
             progressFill.style.width = known ? `${Math.min(1, done / total) * 100}%` : "";
-            setText(progressText, known ? `${done} / ${total}` : `${done} / —`);
+            setText(progressText, formatString("similarity.progress", {
+                done,
+                total: known ? total : "—",
+            }));
             if (known) {
                 progress.setAttribute("aria-valuenow", String(done));
                 progress.setAttribute("aria-valuemax", String(total));
@@ -133,7 +137,9 @@ export function mountSimilarity(host, ctx) {
 
         const showCaption = inList && snapshot.unextracted > 0;
         caption.hidden = !showCaption;
-        if (showCaption) setText(caption, `${snapshot.unextracted} 张未提取`);
+        if (showCaption) {
+            setText(caption, formatPlural("similarity.caption.unextracted", snapshot.unextracted));
+        }
 
         const hasAction = snapshot.action.visible || extracting || message !== "";
         dock.hidden = !inList || !(showCaption || hasAction);

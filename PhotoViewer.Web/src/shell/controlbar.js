@@ -3,6 +3,7 @@ import { icon } from "./icons.js";
 import { tooltipText } from "../core/input.js";
 import { controlRatingPopoverDirection } from "../core/layout/ratingpopover.js";
 import { compactRatingGlyphCenters } from "../core/layout/controlbar.js";
+import { formatPlural, getString } from "../strings.g.js";
 
 const REGIONS = ["layout", "toolbar", "current", "settings", "panes", "window", "viewport"];
 const RATING_COUNT = 6;
@@ -90,7 +91,7 @@ export function mountControlBar(host, ctx) {
     const scroll = el("div", {
         class: "pv-control-scroll is-row",
         role: "group",
-        "aria-label": "控制栏",
+        "aria-label": getString("toolbar.region"),
     });
     const documentLayer = el("div", { class: "pv-control-document" });
     const indicator = el("div", { class: "pv-control-indicator", "aria-hidden": "true" });
@@ -101,12 +102,12 @@ export function mountControlBar(host, ctx) {
     const navCapsule = el("div", {
         class: "pv-control-capsule is-nav pv-glass",
         role: "group",
-        "aria-label": "上一张/下一张",
+        "aria-label": getString("toolbar.previousNext"),
     });
     const commandCapsule = el("div", {
         class: "pv-control-capsule is-command pv-glass",
         role: "group",
-        "aria-label": "命令",
+        "aria-label": getString("toolbar.commands"),
     });
     navCapsule.hidden = true;
     commandCapsule.hidden = true;
@@ -140,7 +141,9 @@ export function mountControlBar(host, ctx) {
         if (!node) {
             node = el("div", { class: `pv-control-group pv-control-${kind}` });
             node.setAttribute("role", "group");
-            node.setAttribute("aria-label", kind === "rating" ? "评分" : "命令");
+            node.setAttribute("aria-label", kind === "rating"
+                ? getString("rating.popupTitle")
+                : getString("toolbar.commands"));
             if (kind === "rating") node.classList.add("pv-control-rating", "pv-glass");
             groups.set(kind, node);
             documentLayer.append(node);
@@ -149,7 +152,9 @@ export function mountControlBar(host, ctx) {
     }
 
     function createRatingButton(value) {
-        const label = value === 0 ? "无星级" : `${value} 星`;
+        const label = value === 0
+            ? getString("rating.state.missing")
+            : formatPlural("format.starCount", value);
         const glyph = value === 0
             ? [createClearGlyph(), createConflictGlyph()]
             : createStarGlyph();
@@ -235,7 +240,9 @@ export function mountControlBar(host, ctx) {
         const zero = ratingButtons[0];
         zero.classList.toggle("is-conflict", ratingConflict);
         zero.classList.toggle("is-clear", !ratingConflict);
-        const label = ratingConflict ? "星级冲突" : "无星级";
+        const label = ratingConflict
+            ? getString("filter.rating.conflict")
+            : getString("rating.state.missing");
         zero.setAttribute("aria-label", label);
         zero.dataset.tooltip = label;
         compactTrigger.classList.toggle("is-conflict", ratingConflict);
@@ -252,7 +259,11 @@ export function mountControlBar(host, ctx) {
         }
         compactTrigger.disabled = !rating.enabled;
         const conflict = Boolean(rating.conflict);
-        const label = conflict ? "星级冲突" : rating.value > 0 ? `${rating.value} 星` : "无星级";
+        const label = conflict
+            ? getString("filter.rating.conflict")
+            : (rating.value > 0
+                ? formatPlural("format.starCount", rating.value)
+                : getString("rating.state.missing"));
         compactTrigger.setAttribute("aria-label", label);
         compactTrigger.dataset.tooltip = label;
         const length = Math.max(0, axis === "vertical" ? visual.h : visual.w);

@@ -4,6 +4,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;
@@ -24,40 +25,40 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>排序方式下拉选项</summary>
     public List<SortOption> SortModes { get; } =
     [
-        new() { DisplayName = "文件名", Value = SortMode.Name },
-        new() { DisplayName = "拍摄时间", Value = SortMode.Date },
-        new() { DisplayName = "文件大小", Value = SortMode.Size }
+        new() { DisplayName = Strings.Filter.SortName, Value = SortMode.Name },
+        new() { DisplayName = Strings.Filter.SortDate, Value = SortMode.Date },
+        new() { DisplayName = Strings.Filter.SortSize, Value = SortMode.Size }
     ];
 
     /// <summary>排序方向下拉选项</summary>
     public List<SortOption> SortOrders { get; } =
     [
-        new() { DisplayName = "升序", Value = SortOrder.Ascending },
-        new() { DisplayName = "降序", Value = SortOrder.Descending }
+        new() { DisplayName = Strings.Filter.OrderAsc, Value = SortOrder.Ascending },
+        new() { DisplayName = Strings.Filter.OrderDesc, Value = SortOrder.Descending }
     ];
 
     /// <summary>星级筛选基础选项（9 项）：首项「全部」表示不限条件，其余条件可多选并按并集命中。</summary>
     public List<RatingFilterOption> RatingFilters { get; } =
     [
-        new() { DisplayName = "全部", Key = PhotoListProjection.AllRatings },
-        new() { DisplayName = "无星级", Key = "None" },
-        new() { DisplayName = "一星", Key = "Eq1" },
-        new() { DisplayName = "二星", Key = "Eq2" },
-        new() { DisplayName = "三星", Key = "Eq3" },
-        new() { DisplayName = "四星", Key = "Eq4" },
-        new() { DisplayName = "五星", Key = "Eq5" },
-        new() { DisplayName = "已拒绝", Key = "Rejected" },
-        new() { DisplayName = "星级冲突", Key = "Conflict" },
+        new() { DisplayName = Strings.Filter.RatingAll, Key = PhotoListProjection.AllRatings },
+        new() { DisplayName = Strings.Filter.RatingNone, Key = "None" },
+        new() { DisplayName = Strings.Filter.RatingOne, Key = "Eq1" },
+        new() { DisplayName = Strings.Filter.RatingTwo, Key = "Eq2" },
+        new() { DisplayName = Strings.Filter.RatingThree, Key = "Eq3" },
+        new() { DisplayName = Strings.Filter.RatingFour, Key = "Eq4" },
+        new() { DisplayName = Strings.Filter.RatingFive, Key = "Eq5" },
+        new() { DisplayName = Strings.Filter.RatingRejected, Key = "Rejected" },
+        new() { DisplayName = Strings.Filter.RatingConflict, Key = "Conflict" },
     ];
 
     /// <summary>FILTER-03：桌面端星级筛选快捷区（组内互斥，语义联动覆盖下方多选区）。</summary>
     public IReadOnlyList<RatingQuickFilterOption> DesktopRatingQuickFilters { get; } =
     [
-        new(PhotoListProjection.AllRatings, "全部", []),
-        new("Gte1", "一星以上", ["Eq1", "Eq2", "Eq3", "Eq4", "Eq5"]),
-        new("Gte2", "二星以上", ["Eq2", "Eq3", "Eq4", "Eq5"]),
-        new("Gte3", "三星以上", ["Eq3", "Eq4", "Eq5"]),
-        new("Gte4", "四星以上", ["Eq4", "Eq5"]),
+        new(PhotoListProjection.AllRatings, Strings.Filter.RatingAll, []),
+        new("Gte1", Strings.Filter.RatingGte1, ["Eq1", "Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte2", Strings.Filter.RatingGte2, ["Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte3", Strings.Filter.RatingGte3, ["Eq3", "Eq4", "Eq5"]),
+        new("Gte4", Strings.Filter.RatingGte4, ["Eq4", "Eq5"]),
     ];
 
     /// <summary>FILTER-03：桌面端星级筛选多选区（除「全部」外的 8 个独立条件）。</summary>
@@ -109,7 +110,7 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>是否有生效的星级条件。</summary>
     public bool IsRatingFilterActive => _selectedRatingFilters.Count > 0;
 
-    public string RatingFilterSelectionText => string.Join("、", RatingFilters
+    public string RatingFilterSelectionText => string.Join(Strings.Filter.MultiSeparator, RatingFilters
         .Where(option => IsRatingFilterSelected(option.Key))
         .Select(option => option.DisplayName));
 
@@ -129,7 +130,7 @@ public class FilterBarViewModel : ReactiveObject
     }
 
     public string RatingFilterLabel => ActiveQuickRatingFilter?.DisplayName
-        ?? (_selectedRatingFilters.Count > 1 ? "多选" : RatingFilterSelectionText);
+        ?? (_selectedRatingFilters.Count > 1 ? Strings.Filter.MultiSelect : RatingFilterSelectionText);
 
     /// <summary>按 key 查找桌面快捷预设；非快捷项返回 null。</summary>
     public RatingQuickFilterOption? FindQuickRatingFilter(string key)

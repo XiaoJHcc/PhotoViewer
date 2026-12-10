@@ -4,6 +4,7 @@
  * （"ArrowLeft"、"KeyN"、"Digit0"、"Equal"、"Minus"、"Backquote"、"Numpad0"）或鼠标动作
  * （"WheelUp"、"WheelDown"、"MiddleClick"）。例："Ctrl+KeyN"、"Ctrl+WheelUp"。
  */
+import { formatPlural, getString } from "../strings.g.js";
 
 export const FORMATS = Object.freeze([
     { id: "JPG", exts: [".jpg", ".jpeg"], enabled: true },
@@ -17,17 +18,17 @@ export const FORMATS = Object.freeze([
 ]);
 
 export const EXIF_ITEMS = Object.freeze([
-    { id: "aperture", label: "光圈", enabled: true },
-    { id: "exposure", label: "快门", enabled: true },
-    { id: "iso", label: "ISO", enabled: true },
-    { id: "equivFocal", label: "等效焦距", enabled: true },
-    { id: "focal", label: "实际焦距", enabled: false },
-    { id: "camera", label: "相机型号", enabled: false },
-    { id: "lens", label: "镜头型号", enabled: false },
-    { id: "taken", label: "拍摄时间", enabled: false },
-    { id: "ev", label: "曝光补偿", enabled: false },
-    { id: "wb", label: "白平衡", enabled: false },
-    { id: "flash", label: "闪光灯", enabled: false },
+    { id: "aperture", label: getString("exif.aperture"), enabled: true },
+    { id: "exposure", label: getString("exif.shutter"), enabled: true },
+    { id: "iso", label: getString("exif.iso"), enabled: true },
+    { id: "equivFocal", label: getString("exif.equivFocalLength"), enabled: true },
+    { id: "focal", label: getString("exif.focalLength"), enabled: false },
+    { id: "camera", label: getString("exif.cameraModel"), enabled: false },
+    { id: "lens", label: getString("exif.lensModel"), enabled: false },
+    { id: "taken", label: getString("exif.shotTime"), enabled: false },
+    { id: "ev", label: getString("exif.exposureBias"), enabled: false },
+    { id: "wb", label: getString("exif.whiteBalance"), enabled: false },
+    { id: "flash", label: getString("exif.flash"), enabled: false },
 ]);
 
 export const PHONE_COMMAND_LIMIT = 3;
@@ -38,23 +39,23 @@ export const PHONE_COMMAND_DEFAULTS = Object.freeze([
 ]);
 
 export const HOTKEYS = Object.freeze([
-    { command: "Open", name: "打开文件", display: false, primary: "Ctrl+KeyN", secondary: "Ctrl+KeyO" },
-    { command: "Previous", name: "上一张", display: true, primary: "ArrowLeft", secondary: "WheelUp" },
-    { command: "Next", name: "下一张", display: true, primary: "ArrowRight", secondary: "WheelDown" },
-    { command: "Exchange", name: "切换上一张", display: true, primary: "KeyZ", secondary: "MiddleClick" },
-    { command: "Fit", name: "缩放适应", display: true, primary: "Ctrl+Digit0", secondary: "KeyF" },
-    { command: "ZoomInPreset", name: "放大（预设）", display: true, primary: "Ctrl+Equal", secondary: null },
-    { command: "ZoomOutPreset", name: "缩小（预设）", display: true, primary: "Ctrl+Minus", secondary: null },
-    { command: "ZoomInScale", name: "放大（比例）", display: false, primary: "Ctrl+WheelUp", secondary: null },
-    { command: "ZoomOutScale", name: "缩小（比例）", display: false, primary: "Ctrl+WheelDown", secondary: null },
-    { command: "ToggleAnalysisView", name: "分析栏展开/收纳", display: false, primary: null, secondary: null },
-    { command: "ToggleEnhance", name: "雾天增强", display: true, primary: "KeyE", secondary: null },
-    { command: "SetRating0", name: "评分 0 星", display: false, primary: "Backquote", secondary: "Numpad0" },
-    { command: "SetRating1", name: "评分 1 星", display: false, primary: "Digit1", secondary: "Numpad1" },
-    { command: "SetRating2", name: "评分 2 星", display: false, primary: "Digit2", secondary: "Numpad2" },
-    { command: "SetRating3", name: "评分 3 星", display: false, primary: "Digit3", secondary: "Numpad3" },
-    { command: "SetRating4", name: "评分 4 星", display: false, primary: "Digit4", secondary: "Numpad4" },
-    { command: "SetRating5", name: "评分 5 星", display: false, primary: "Digit5", secondary: "Numpad5" },
+    { command: "Open", name: getString("command.open"), display: false, primary: "Ctrl+KeyN", secondary: "Ctrl+KeyO" },
+    { command: "Previous", name: getString("command.previous"), display: true, primary: "ArrowLeft", secondary: "WheelUp" },
+    { command: "Next", name: getString("command.next"), display: true, primary: "ArrowRight", secondary: "WheelDown" },
+    { command: "Exchange", name: getString("command.exchange"), display: true, primary: "KeyZ", secondary: "MiddleClick" },
+    { command: "Fit", name: getString("command.fit"), display: true, primary: "Ctrl+Digit0", secondary: "KeyF" },
+    { command: "ZoomInPreset", name: getString("command.zoomInPreset"), display: true, primary: "Ctrl+Equal", secondary: null },
+    { command: "ZoomOutPreset", name: getString("command.zoomOutPreset"), display: true, primary: "Ctrl+Minus", secondary: null },
+    { command: "ZoomInScale", name: getString("command.zoomInScale"), display: false, primary: "Ctrl+WheelUp", secondary: null },
+    { command: "ZoomOutScale", name: getString("command.zoomOutScale"), display: false, primary: "Ctrl+WheelDown", secondary: null },
+    { command: "ToggleAnalysisView", name: getString("command.toggleAnalysis"), display: false, primary: null, secondary: null },
+    { command: "ToggleEnhance", name: getString("command.toggleEnhance"), display: true, primary: "KeyE", secondary: null },
+    { command: "SetRating0", name: formatPlural("command.setRating", 0), display: false, primary: "Backquote", secondary: "Numpad0" },
+    { command: "SetRating1", name: formatPlural("command.setRating", 1), display: false, primary: "Digit1", secondary: "Numpad1" },
+    { command: "SetRating2", name: formatPlural("command.setRating", 2), display: false, primary: "Digit2", secondary: "Numpad2" },
+    { command: "SetRating3", name: formatPlural("command.setRating", 3), display: false, primary: "Digit3", secondary: "Numpad3" },
+    { command: "SetRating4", name: formatPlural("command.setRating", 4), display: false, primary: "Digit4", secondary: "Numpad4" },
+    { command: "SetRating5", name: formatPlural("command.setRating", 5), display: false, primary: "Digit5", secondary: "Numpad5" },
 ]);
 
 const WIDE_COMMAND_DISPLAY = new Map(HOTKEYS.map((row) => [row.command, row.display]));

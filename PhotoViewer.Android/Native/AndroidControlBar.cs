@@ -576,8 +576,8 @@ internal sealed class AndroidControlBar : FrameLayout
             ? ""
             : $"{child.Exif.DisplayName} {child.Exif.DisplayValue}",
         ControlBarGroupKind.Rating => child.Rating == 0
-            ? (child.Conflict ? "星级冲突" : "无星级")
-            : $"{child.Rating} 星",
+            ? (child.Conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing)
+            : Strings.Format.StarCount(child.Rating),
         _ => child.Binding ?? child.Label ?? child.Command ?? "",
     };
 

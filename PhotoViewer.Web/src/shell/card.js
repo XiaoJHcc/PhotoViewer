@@ -4,9 +4,15 @@ import { cardFrames, smallBadgeFrame } from "../core/layout/card.js";
 import { formatTakenFull, formatTakenShort } from "../core/exifformat.js";
 import { LongPressRecognizer } from "../core/input.js";
 import { displayStars, hasRatingConflict } from "../core/rating.js";
+import { formatPlural, getString } from "../strings.g.js";
 
-const RATING_LABELS = ["无星级", "1 星", "2 星", "3 星", "4 星", "5 星"];
 const PRIORITY_RANK = { visible: 0, near: 1, far: 2 };
+
+function ratingLabelOf(value) {
+    return value === 0
+        ? getString("rating.state.missing")
+        : formatPlural("format.starCount", value);
+}
 
 function takenOf(photo) {
     return photo.taken ?? photo.modified;
@@ -41,7 +47,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const placeholder = icon("common.photoPlaceholder", "pv-card-placeholder");
     const loading = el("div", { class: "pv-card-loading", "aria-hidden": "true" });
     loading.hidden = true;
-    const badge = el("div", { class: "pv-card-badge" }, "抖");
+    const badge = el("div", { class: "pv-card-badge" }, getString("rating.cardShake"));
     const smallWarning = icon("rating.warning", "pv-card-small-warning");
     const smallStar = icon("rating.starFilled", "pv-card-small-star");
     const smallNumber = el("span", { class: "pv-card-small-number" });
@@ -68,7 +74,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const stars = [];
     for (let index = 0; index < 6 && !small; index += 1) {
         const button = el("button", { type: "button", class: "pv-card-star", tabindex: "-1" });
-        const label = index === 0 ? "无星级" : `${index} 星`;
+        const label = ratingLabelOf(index);
         button.setAttribute("aria-label", label);
         button.dataset.tooltip = label;
         button.dataset.rating = String(index);
@@ -342,7 +348,9 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
             : `${card.displayName}\n${formatTakenFull(taken, photo.tzOffset)}`;
         name.dataset.tooltip = tooltip;
         dateText.dataset.tooltip = tooltip;
-        const ratingLabel = conflict ? "星级冲突" : RATING_LABELS[rating];
+        const ratingLabel = conflict
+            ? getString("filter.rating.conflict")
+            : ratingLabelOf(rating);
         const label = `${card.displayName}，${ratingLabel}`;
         if (root.getAttribute("aria-label") !== label) root.setAttribute("aria-label", label);
 
@@ -386,7 +394,9 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
             const zero = stars[0];
             zero.classList.toggle("is-conflict", conflict);
             zero.classList.toggle("is-clear", !conflict);
-            const zeroLabel = conflict ? "星级冲突" : "无星级";
+            const zeroLabel = conflict
+                ? getString("filter.rating.conflict")
+                : getString("rating.state.missing");
             zero.setAttribute("aria-label", zeroLabel);
             zero.dataset.tooltip = zeroLabel;
             // 冲突解除后星级可能仍是 0：此时星级分支不会重跑，0 号需在这里恢复按下态。

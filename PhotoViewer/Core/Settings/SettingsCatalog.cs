@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 
 namespace PhotoViewer.Core.Settings;
@@ -23,7 +24,7 @@ public sealed record CommandDefinition(
     AppGesture? PrimaryGesture = null,
     AppGesture? SecondaryGesture = null);
 
-/// <summary>三张可排序表与命令绑定的稳定目录；显示名、图标、扩展名只在这里维护。</summary>
+/// <summary>三张可排序表与命令绑定的稳定目录；图标与扩展名只在这里维护，显示名与提示取 <see cref="Strings"/> 文案令牌。</summary>
 public static class SettingsCatalog
 {
     public static ImmutableArray<FileFormatDefinition> FileFormats { get; } =
@@ -40,63 +41,63 @@ public static class SettingsCatalog
 
     public static ImmutableArray<ExifFieldDefinition> ExifFields { get; } =
     [
-        new("Aperture", "光圈", true),
-        new("ExposureTime", "快门", true),
-        new("Iso", "ISO", true),
-        new("EquivFocalLength", "等效焦距", true),
-        new("FocalLength", "实际焦距", false),
-        new("CameraModel", "相机型号", false),
-        new("LensModel", "镜头型号", false),
-        new("DateTimeOriginal", "拍摄时间", false),
-        new("ExposureBias", "曝光补偿", false),
-        new("WhiteBalance", "白平衡", false),
-        new("Flash", "闪光灯", false),
+        new("Aperture", Strings.Exif.Aperture, true),
+        new("ExposureTime", Strings.Exif.Shutter, true),
+        new("Iso", Strings.Exif.Iso, true),
+        new("EquivFocalLength", Strings.Exif.EquivFocalLength, true),
+        new("FocalLength", Strings.Exif.FocalLength, false),
+        new("CameraModel", Strings.Exif.CameraModel, false),
+        new("LensModel", Strings.Exif.LensModel, false),
+        new("DateTimeOriginal", Strings.Exif.ShotTime, false),
+        new("ExposureBias", Strings.Exif.ExposureBias, false),
+        new("WhiteBalance", Strings.Exif.WhiteBalance, false),
+        new("Flash", Strings.Exif.Flash, false),
     ];
 
     public static ImmutableArray<CommandDefinition> Commands { get; } =
     [
-        new("Open", "打开文件", "\uf6b5", "打开文件", false,
+        new("Open", Strings.Command.Open, "\uf6b5", Strings.Command.Open, false,
             Key(GestureKey.N, GestureModifiers.Control),
             Key(GestureKey.O, GestureModifiers.Control)),
-        new("Previous", "上一张", "\uf151", "上一张", true,
+        new("Previous", Strings.Command.Previous, "\uf151", Strings.Command.Previous, true,
             Key(GestureKey.Left),
             Mouse(MouseAction.WheelUp)),
-        new("Next", "下一张", "\uf152", "下一张", true,
+        new("Next", Strings.Command.Next, "\uf152", Strings.Command.Next, true,
             Key(GestureKey.Right),
             Mouse(MouseAction.WheelDown)),
-        new("Exchange", "切换上一张", "\uf5ea", "切换上一张", true,
+        new("Exchange", Strings.Command.Exchange, "\uf5ea", Strings.Command.Exchange, true,
             Key(GestureKey.Z),
             Mouse(MouseAction.MiddleClick)),
-        new("Fit", "缩放适应", "\uf1b2", "缩放适应", true,
+        new("Fit", Strings.Command.Fit, "\uf1b2", Strings.Command.Fit, true,
             Key(GestureKey.D0, GestureModifiers.Control),
             Key(GestureKey.F)),
-        new("ZoomInPreset", "放大（预设）", "\ufaac", "放大", true,
+        new("ZoomInPreset", Strings.Command.ZoomInPreset, "\ufaac", Strings.Command.ZoomInTooltip, true,
             Key(GestureKey.OemPlus, GestureModifiers.Control)),
-        new("ZoomOutPreset", "缩小（预设）", "\uf94e", "缩小", true,
+        new("ZoomOutPreset", Strings.Command.ZoomOutPreset, "\uf94e", Strings.Command.ZoomOutTooltip, true,
             Key(GestureKey.OemMinus, GestureModifiers.Control)),
-        new("ZoomInScale", "放大（比例）", "\ufaac", "放大", false,
+        new("ZoomInScale", Strings.Command.ZoomInScale, "\ufaac", Strings.Command.ZoomInTooltip, false,
             Mouse(MouseAction.WheelUp, GestureModifiers.Control)),
-        new("ZoomOutScale", "缩小（比例）", "\uf94e", "缩小", false,
+        new("ZoomOutScale", Strings.Command.ZoomOutScale, "\uf94e", Strings.Command.ZoomOutTooltip, false,
             Mouse(MouseAction.WheelDown, GestureModifiers.Control)),
-        new("ToggleAnalysisView", "分析栏展开/收纳", "\ufad2", "分析栏", false),
-        new("ToggleEnhance", "雾天增强", "\uf406", "雾天增强", true,
+        new("ToggleAnalysisView", Strings.Command.ToggleAnalysis, "\ufad2", Strings.Command.ToggleAnalysisTooltip, false),
+        new("ToggleEnhance", Strings.Command.ToggleEnhance, "\uf406", Strings.Command.ToggleEnhance, true,
             Key(GestureKey.E)),
-        new("SetRating0", "评分 0 星", "\uf4f4", "0 星", false,
+        new("SetRating0", Strings.Command.SetRating(0), "\uf4f4", Strings.Format.StarCount(0), false,
             Key(GestureKey.OemTilde),
             Key(GestureKey.NumPad0)),
-        new("SetRating1", "评分 1 星", "\uf3ea", "1 星", false,
+        new("SetRating1", Strings.Command.SetRating(1), "\uf3ea", Strings.Format.StarCount(1), false,
             Key(GestureKey.D1),
             Key(GestureKey.NumPad1)),
-        new("SetRating2", "评分 2 星", "\uf3eb", "2 星", false,
+        new("SetRating2", Strings.Command.SetRating(2), "\uf3eb", Strings.Format.StarCount(2), false,
             Key(GestureKey.D2),
             Key(GestureKey.NumPad2)),
-        new("SetRating3", "评分 3 星", "\uf3ec", "3 星", false,
+        new("SetRating3", Strings.Command.SetRating(3), "\uf3ec", Strings.Format.StarCount(3), false,
             Key(GestureKey.D3),
             Key(GestureKey.NumPad3)),
-        new("SetRating4", "评分 4 星", "\uf3ed", "4 星", false,
+        new("SetRating4", Strings.Command.SetRating(4), "\uf3ed", Strings.Format.StarCount(4), false,
             Key(GestureKey.D4),
             Key(GestureKey.NumPad4)),
-        new("SetRating5", "评分 5 星", "\uf3ee", "5 星", false,
+        new("SetRating5", Strings.Command.SetRating(5), "\uf3ee", Strings.Format.StarCount(5), false,
             Key(GestureKey.D5),
             Key(GestureKey.NumPad5)),
     ];

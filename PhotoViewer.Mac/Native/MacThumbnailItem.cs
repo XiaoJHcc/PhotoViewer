@@ -105,7 +105,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
         _shake = Label(new CGRect(67, 67, 16, 16), 11);
-        _shake.StringValue = "抖";
+        _shake.StringValue = Strings.Rating.CardShake;
         _shake.WantsLayer = true;
         _shake.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmShakeBadge).CGColor;
         _shake.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardBadgeCornerRadius;
@@ -114,7 +114,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         {
             int value = rating;
             NSButton? button = null;
-            button = MacSymbols.Button(rating == 0 ? "xmark" : "star", rating == 0 ? "无星级" : rating + " 星", () =>
+            button = MacSymbols.Button(rating == 0 ? "xmark" : "star",
+                rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating), () =>
             {
                 if (_file == null) return;
                 // RATING-04：冲突时 0 号槽位是来源浮窗入口，不当作清零写入。
@@ -192,7 +193,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         var clearSlot = _stars[0];
         clearSlot.Image = MacSymbols.Get(conflict ? MacSymbols.RatingConflict : "xmark");
         clearSlot.ContentTintColor = MacDesignColors.Argb(conflict ? DesignTokens.ColorStarConflict : DesignTokens.ColorStarClear);
-        clearSlot.ToolTip = conflict ? "评分来源冲突" : "无星级";
+        clearSlot.ToolTip = conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing;
         ((NSView)clearSlot).AccessibilityLabel = clearSlot.ToolTip;
         clearSlot.SymbolConfiguration = NSImageSymbolConfiguration.Create(
             (nfloat)(conflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize), (double)NSFontWeight.Regular);

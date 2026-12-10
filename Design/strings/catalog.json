@@ -86,6 +86,7 @@
     "status.reopenFolder": { "group": "status", "spec": "STATE-05", "desc": "重新打开文件夹按钮" },
     "status.ratingSavedToDatabaseOnly": { "group": "status", "spec": "RATING-03", "desc": "仅写入星级数据库成功提示" },
     "status.ratingFallbackToDatabaseOnly": { "group": "status", "spec": "RATING-03", "desc": "原文件不支持内嵌 XMP，已仅写入星级数据库" },
+    "status.noPhoto": { "group": "status", "spec": "TOOLBAR-01", "desc": "当前无照片时的状态标签" },
 
     "advice.reselect": { "group": "advice", "spec": "COPY-03", "desc": "建议重新选择" },
     "advice.retry": { "group": "advice", "spec": "COPY-03", "desc": "建议重试" },
@@ -282,6 +283,13 @@
     "rating.state.unknown": { "group": "rating", "spec": "RATING-04", "desc": "星级描述：未知" },
     "rating.source.embedded": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：内嵌" },
     "rating.source.database": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：星级数据库" },
+    "rating.source.camera": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：相机" },
+    "rating.state.unset": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：未设置" },
+    "rating.popupTitle": { "group": "rating", "spec": "RATING-04", "desc": "星级选择弹窗与区域标题" },
+    "rating.clear": { "group": "rating", "spec": "RATING-04", "desc": "清除星级操作标签" },
+    "rating.sourcesTitle": { "group": "rating", "spec": "RATING-04", "desc": "星级来源浮窗标题" },
+    "rating.cardShake": { "group": "rating", "spec": "FILM-05", "desc": "胶片卡片抖动角标" },
+    "rating.cardSelect": { "group": "rating", "spec": "FILM-01", "desc": "胶片卡片多选框读屏标签" },
     "rating.sidecarMissing": { "group": "rating", "spec": "RATING-04", "desc": "同名 .xmp 文件不存在" },
     "rating.sidecarTargetMissing": { "group": "rating", "spec": "RATING-04", "desc": "目标.xmp文件不存在" },
     "rating.sidecarVerifyFailed": {
@@ -352,6 +360,183 @@
     "format.starCount": {
       "group": "format", "spec": "RATING-04", "desc": "星级数值文本",
       "params": { "count": "int" },
+      "plural": "count"
+    },
+
+    "menu.openFile": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件…" },
+    "menu.openFolder": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件夹…" },
+    "menu.share": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：分享" },
+    "menu.convertJpg": { "group": "menu", "spec": "MENU-06", "desc": "分享二级菜单：转换JPG" },
+    "menu.filmstrip": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：胶片栏" },
+    "menu.similarity": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单与筛选开关：相似聚类" },
+    "menu.analysis": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：分析栏" },
+    "menu.controlBar": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：控制栏" },
+    "menu.exif": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：EXIF" },
+    "menu.enhance": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：雾天增强" },
+    "menu.tools": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：工具…" },
+    "menu.settings": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：设置…" },
+    "menu.panelLabel": { "group": "menu", "spec": "MENU-06", "desc": "弹出菜单读屏名称" },
+    "menu.mac.file": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：文件" },
+    "menu.mac.view": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：显示" },
+    "menu.mac.tools": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：工具" },
+    "menu.mac.actions": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：操作" },
+    "menu.mac.exifDetails": { "group": "menu", "spec": "TOOLS-01", "desc": "macOS 工具菜单：EXIF详情…" },
+
+    "command.open": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：打开文件" },
+    "command.previous": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：上一张" },
+    "command.next": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：下一张" },
+    "command.exchange": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：切换上一张" },
+    "command.fit": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩放适应" },
+    "command.zoomInPreset": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：放大（预设）" },
+    "command.zoomOutPreset": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩小（预设）" },
+    "command.zoomInScale": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：放大（比例）" },
+    "command.zoomOutScale": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩小（比例）" },
+    "command.zoomInTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "放大命令工具提示" },
+    "command.zoomOutTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "缩小命令工具提示" },
+    "command.toggleAnalysis": { "group": "command", "spec": "COPY-03", "desc": "命令名：显示/隐藏分析栏" },
+    "command.toggleAnalysisTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "分析栏命令工具提示" },
+    "command.toggleEnhance": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：雾天增强" },
+    "command.setRating": {
+      "group": "command", "spec": "COPY-02", "desc": "设置星级快捷键命令名",
+      "params": { "count": "int" },
+      "plural": "count"
+    },
+    "command.tooltipWithBindings": {
+      "group": "command", "spec": "TOOLBAR-04", "desc": "带快捷键绑定的悬停提示模板",
+      "params": { "name": "string", "bindings": "string" }
+    },
+    "command.bindingSeparator": { "group": "command", "spec": "TOOLBAR-04", "desc": "主次快捷键绑定分隔符" },
+
+    "exif.aperture": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：光圈" },
+    "exif.shutter": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：快门" },
+    "exif.iso": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：ISO" },
+    "exif.equivFocalLength": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：等效焦距" },
+    "exif.focalLength": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：实际焦距" },
+    "exif.cameraModel": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：相机型号" },
+    "exif.lensModel": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：镜头型号" },
+    "exif.shotTime": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：拍摄时间" },
+    "exif.exposureBias": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：曝光补偿" },
+    "exif.whiteBalance": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：白平衡" },
+    "exif.flash": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：闪光灯" },
+
+    "filter.sort.name": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：文件名" },
+    "filter.sort.date": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：拍摄时间" },
+    "filter.sort.size": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：文件大小" },
+    "filter.order.asc": { "group": "filter", "spec": "FILTER-01", "desc": "排序方向：升序" },
+    "filter.order.desc": { "group": "filter", "spec": "FILTER-01", "desc": "排序方向：降序" },
+    "filter.rating.all": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：全部" },
+    "filter.rating.none": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：无星级" },
+    "filter.rating.one": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：一星" },
+    "filter.rating.two": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：二星" },
+    "filter.rating.three": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：三星" },
+    "filter.rating.four": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：四星" },
+    "filter.rating.five": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：五星" },
+    "filter.rating.rejected": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：已拒绝" },
+    "filter.rating.conflict": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选与紧凑标签：星级冲突" },
+    "filter.rating.gte1": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：一星以上" },
+    "filter.rating.gte2": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：二星以上" },
+    "filter.rating.gte3": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：三星以上" },
+    "filter.rating.gte4": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：四星以上" },
+    "filter.multiSelect": { "group": "filter", "spec": "FILTER-02", "desc": "多选摘要标签" },
+    "filter.multiSeparator": { "group": "filter", "spec": "FILTER-02", "desc": "多选条件连接符" },
+    "filter.title.sort": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：排序方式" },
+    "filter.title.order": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：排序方向" },
+    "filter.title.rating": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：星级筛选" },
+    "filter.title.filter": { "group": "filter", "spec": "FILTER-01", "desc": "筛选入口名称" },
+    "filter.title.more": { "group": "filter", "spec": "FILTER-01", "desc": "更多菜单入口名称" },
+    "filter.itemWithCount": {
+      "group": "filter", "spec": "FILTER-02", "desc": "带张数的筛选项标签",
+      "params": { "label": "string", "count": "int" }
+    },
+    "filter.entrySummary": {
+      "group": "filter", "spec": "FILTER-02", "desc": "筛选入口条件与张数摘要",
+      "params": { "condition": "string", "count": "string" }
+    },
+    "filter.entryAria": {
+      "group": "filter", "spec": "FILTER-02", "desc": "筛选入口读屏标签",
+      "params": { "condition": "string", "count": "string" }
+    },
+    "filter.ratingAria": {
+      "group": "filter", "spec": "FILTER-02", "desc": "星级筛选入口读屏标签",
+      "params": { "condition": "string", "count": "string" }
+    },
+    "filter.sectionAria": {
+      "group": "filter", "spec": "FILTER-02", "desc": "筛选分组当前值读屏标签",
+      "params": { "title": "string", "value": "string" }
+    },
+    "filter.capsuleAria": {
+      "group": "filter", "spec": "FILTER-02", "desc": "桌面合并筛选胶囊读屏值",
+      "params": { "sort": "string", "order": "string", "rating": "string", "count": "string" }
+    },
+    "filter.iosHint": { "group": "filter", "spec": "FILTER-01", "desc": "iOS 筛选控件辅助提示" },
+
+    "similarity.panelLabel": { "group": "similarity", "spec": "SIM-01", "desc": "相似聚类面板区域读屏名" },
+    "similarity.toggleTooltip": { "group": "similarity", "spec": "SIM-01", "desc": "相似聚类开关工具提示" },
+    "similarity.empty.notExtracted": { "group": "similarity", "spec": "SIM-02", "desc": "相似聚类面板未提取空态" },
+    "similarity.empty.none": { "group": "similarity", "spec": "SIM-02", "desc": "相似聚类面板无结果空态" },
+    "similarity.action.extractAll": { "group": "similarity", "spec": "SIM-03", "desc": "相似聚类空态提取按钮" },
+    "similarity.action.fillAll": { "group": "similarity", "spec": "SIM-03", "desc": "相似聚类列表态补齐按钮" },
+    "similarity.caption.unextracted": {
+      "group": "similarity", "spec": "SIM-02", "desc": "未提取照片张数说明",
+      "params": { "count": "int" },
+      "plural": "count"
+    },
+    "similarity.progress": {
+      "group": "similarity", "spec": "SIM-03", "desc": "特征提取进度文本",
+      "params": { "done": "int", "total": "int" }
+    },
+    "similarity.extracting": { "group": "similarity", "spec": "SIM-03", "desc": "总数未知时的提取中状态" },
+    "similarity.extractingProgress": {
+      "group": "similarity", "spec": "SIM-03", "desc": "带进度的提取中状态",
+      "params": { "done": "int", "total": "int" }
+    },
+    "similarity.failedGroups": {
+      "group": "similarity", "spec": "SIM-10", "desc": "批量特征提取部分失败提示",
+      "params": { "count": "int" },
+      "plural": "count"
+    },
+
+    "toolbar.region": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "控制栏区域读屏名" },
+    "toolbar.previousNext": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "手机上下张导航胶囊读屏名" },
+    "toolbar.commands": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "命令胶囊与分组读屏名" },
+    "toolbar.exifSummary": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 摘要块读屏名" },
+    "toolbar.exifDetail": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 详情入口标签" },
+    "toolbar.toolsTooltip": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 块打开工具的提示" },
+
+    "analysis.region": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析栏区域读屏名" },
+    "analysis.tile.focus": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：对焦点" },
+    "analysis.tile.center": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：中心" },
+    "analysis.tile.histogram": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：直方图" },
+    "analysis.tile.dinoPca": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：DINO PCA" },
+    "analysis.tile.cosine": {
+      "group": "analysis", "spec": "ANALYSIS-08", "desc": "分析瓦片：Cosine 坐标标题",
+      "params": { "x": "int", "y": "int" }
+    },
+    "analysis.tile.sharpness": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：锐度" },
+    "analysis.tile.shake": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：抖动拖影" },
+    "analysis.state.notExtracted": { "group": "analysis", "spec": "ANALYSIS-07", "desc": "分析瓦片未提取占位" },
+    "analysis.state.failed": { "group": "analysis", "spec": "ANALYSIS-10", "desc": "分析瓦片失败占位" },
+    "analysis.previewLabel": {
+      "group": "analysis", "spec": "ANALYSIS-06", "desc": "细节预览瓦片读屏名",
+      "params": { "label": "string" }
+    },
+    "analysis.greenFrame.hidden": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "绿框未显示读屏状态" },
+    "analysis.greenFrame.shown": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "绿框已显示读屏状态" },
+    "analysis.greenFrame.helpToggle": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（初始）" },
+    "analysis.greenFrame.helpShow": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（显示）" },
+    "analysis.greenFrame.helpClear": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（清除）" },
+
+    "picker.folder": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件夹栏标签" },
+    "picker.file": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件栏标签" },
+    "picker.colName": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：名称" },
+    "picker.colSize": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：大小" },
+    "picker.colModified": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：修改日期" },
+    "picker.open": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器确认打开按钮" },
+    "picker.openFolderTitle": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器打开文件夹标题" },
+    "picker.openFileTitle": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器打开文件标题" },
+    "picker.folderItemCount": {
+      "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件夹项数读屏标签",
+      "params": { "folder": "string", "count": "int" },
       "plural": "count"
     }
   }

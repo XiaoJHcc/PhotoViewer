@@ -43,64 +43,19 @@ public partial class SettingsViewModel
 
     /// <summary>
     /// 构建出厂默认热键列表（也是"合并缺失默认项"的来源，见 Persistence.ResetHotkeys）。
+    /// 名称、图标与提示按 <see cref="SettingsCatalog.Commands"/> 派生，手势取目录里的默认主/次绑定。
     /// </summary>
-    public static System.Collections.Generic.List<HotkeyItem> BuildDefaultHotkeys() => new()
-    {
-            new("打开文件", "Open", "\uf6b5", "打开文件", false, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.N, GestureModifiers.Control)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.O, GestureModifiers.Control))),
-            new("上一张", "Previous", "\uf151", "上一张", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.Left)), 
-                AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelUp))),
-            new("下一张", "Next", "\uf152", "下一张", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.Right)), 
-                AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelDown))),
-            new("切换上一张", "Exchange", "\uf5ea", "切换上一张", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.Z)), 
-                AppGesture.FromMouse(new MouseGestureEx(MouseAction.MiddleClick))),
-            new("缩放适应", "Fit", "\uf1b2", "缩放适应", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D0, GestureModifiers.Control)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.F))),
-            new("放大（预设）", "ZoomInPreset", "\ufaac", "放大", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.OemPlus, GestureModifiers.Control)), 
-                null),
-            new("缩小（预设）", "ZoomOutPreset", "\uf94e", "缩小", true, 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.OemMinus, GestureModifiers.Control)), 
-                null),
-            new("放大（比例）", "ZoomInScale", "\ufaac", "放大", false, 
-                AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelUp, GestureModifiers.Control)), 
-                null),
-            new("缩小（比例）", "ZoomOutScale", "\uf94e", "缩小", false, 
-                AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelDown, GestureModifiers.Control)), 
-                null),
-            new("分析栏展开/收纳", "ToggleAnalysisView", "\ufad2", "分析栏", false,
-                null,
-                null),
-
-            new("雾天增强", "ToggleEnhance", "", "雾天增强", true,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.E)),
-                null),
-
-            // ===== 新增：评分热键（默认不在控制栏显示） =====
-            new("评分 0 星", "SetRating0", "\uf4f4", "0 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.OemTilde)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad0))),
-            new("评分 1 星", "SetRating1", "\uf3ea", "1 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D1)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad1))),
-            new("评分 2 星", "SetRating2", "\uf3eb", "2 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D2)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad2))),
-            new("评分 3 星", "SetRating3", "\uf3ec", "3 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D3)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad3))),
-            new("评分 4 星", "SetRating4", "\uf3ed", "4 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D4)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad4))),
-            new("评分 5 星", "SetRating5", "\uf3ee", "5 星", false,
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.D5)), 
-                AppGesture.FromKey(new AppKeyGesture(GestureKey.NumPad5))),
-    };
+    public static System.Collections.Generic.List<HotkeyItem> BuildDefaultHotkeys() =>
+        SettingsCatalog.Commands
+            .Select(definition => new HotkeyItem(
+                definition.Name,
+                definition.Id,
+                definition.Icon,
+                definition.Tooltip,
+                definition.IsVisibleByDefault,
+                definition.PrimaryGesture,
+                definition.SecondaryGesture))
+            .ToList();
 
     /// <summary>
     /// 订阅热键集合 / 各项变化，并把当前映射同步到全局映射器（仅 live）。
