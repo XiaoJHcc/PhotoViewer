@@ -134,6 +134,8 @@
 
 ### 6.1 分阶段清理路线图
 
+> **可执行实施手册**：本节为路线图纲要；逐里程碑的精确改造点、断环顺序、四端同步义务、验证命令矩阵与阶段验收闸门见 [backend-cleanup-execution-plan.md](./backend-cleanup-execution-plan.md)（`A1–A4` / `B0–B3` / `C1–C4` / `D1–D3`，共 15 个原子里程碑）。
+
 #### Phase A：P0 数据安全与止血（改动面小、收益直接）
 1. **修补 `features.db` 并发与清库竞态**：在 `PhotoDatabase.OpenConnectionInternal()` 补齐 `busy_timeout=5000`；按 `DATA-04` 在门面内引入写入代际与库重置事件，`FolderFeatureIndexer`、`DinoFeatureCache`、`SyncRatingToDatabaseAsync` 的写入统一经代际门控，派生缓存改为订阅重置事件。
 2. **收口 Standard 版清库后端守卫**：按 `ARCH-05` 使标准版不存在或显式拒绝清库接口。
