@@ -116,7 +116,7 @@
 | 内存预算与 OS 压力源 | 必需 | `WindowsMemoryBudgetProvider` | `MacMemoryBudgetProvider` | `iOSMemoryBudgetProvider` + UIKit / `DispatchSource` | `AndroidMemoryBudgetProvider` + `onTrimMemory` |
 | 设置 / 视图状态存储 | 必需 | `FileSettingsStore` + `WindowsNativeViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AppleSettingsStore` + `AppleViewStateStore` | `AndroidSettingsStorage` + `AndroidViewStateStore` |
 | 日志输出端 | 必需 | 平台日志 + 私有日志文件 | 统一日志 + 私有日志文件 | 统一日志 + 私有日志文件 | Logcat + 私有日志文件 |
-| 推理加速提供器（仅 AI 版） | 可选，缺省 CPU | DirectML | CoreML | 无（CPU） | XNNPACK |
+| 推理加速提供器（仅 AI 版） | 可选，缺省 CPU | DirectML | CoreML | 无（CPU） | XNNPACK 或平台实测加速器 |
 | 手机布局能力 | 必需 | `false` | `false` | `true` | `true` |
 | 自动缓存上限 | 必需 | `false` | `false` | `true` | `true` |
 | 外部打开与单实例桥接 | 必需 | `WindowsOpenPaths` + `WindowsSingleInstance` | `MacOpenPaths` | `iOSExternalOpenBridge` | `AndroidBootstrapActivity` → `AndroidNativeShell` |

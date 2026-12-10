@@ -58,7 +58,7 @@
   - **资产身份**：`PhotoIdentityProbe` + `asset_id`（UUIDv7），服务于 `library.db` 的资产追踪与星级同步。
   - **特征缓存键**：`PhotoFingerprint = lower_hex(SHA1(UTF8("v1\0" + stem + "\0" + time + "\0" + subsec)))`，只服务于 `features.db` 与进程内派生分析缓存，以共享同次曝光 RAW+JPG/HEIF 的特征。
     - `stem`：去扩展名后 `ToLowerInvariant`；
-    - `time`：优先 EXIF 拍摄墙钟，按原值格式化为 `yyyy-MM-ddTHH:mm:ss`（不做时区换算）；无 EXIF 拍摄时间时允许回退文件修改时间，回退值先转为 UTC 再格式化；两者皆无为空串；
+    - `time`：优先 EXIF 拍摄墙钟，按原值格式化为 `yyyy-MM-ddTHH:mm:ss`（不做时区换算）；无 EXIF 拍摄时间时统一回退文件修改时间（先转为 UTC 再格式化）；两者皆无则视为无法计算指纹，不写入 `features.db`；
     - `subsec`：同 `IDEN-01` 的 3 位规则，无则空串。
   - `photo_identities.legacy_fingerprint` 只由真实拍摄墙钟计算（不含修改时间回退），作为兼容检索列。
 - **禁止与故障**：

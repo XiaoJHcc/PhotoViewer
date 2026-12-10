@@ -139,7 +139,7 @@
 2. **收口 Standard 版清库后端守卫**：按 `ARCH-05` 使标准版不存在或显式拒绝清库接口。
 3. **修复 `DinoFeatureCache` 取消污染**：按 `ARCH-09` 单飞取消约定重写共享 `Lazy`；按 `AI-04` 合并批量与单图两条 560 取图路径为同一入口。
 4. **统一应用活跃闸**：按 `APP-06` 在 `Core.Platform` 建立唯一活跃闸，去掉 `BitmapPrefetcher` 与 `BatchAnalysisContext` 各自的静态开关，补齐 iOS/Android 一致接线。
-5. **止损空转 I/O 与无效代码**：`io_cache.db` 按 `DATA-05` 改为首次写入时惰性建库、对不存在的库失效为空操作；移除零调用 `PhotoDatabase.WriteCvGridAsync` 的独立入口，改为按 `AI-03` 将分析栏原图 CV 回退经串行写入路径与代际门控接线（两版统一，写后触发抖动重判），并移除 `BitmapLoader.IgnoreAlpha`；修正 `ThumbnailService.cs:374` 尺寸语义（`DEC-07`）；消除 `HeifLoader.LastDecodeError` 静态字段（`ARCH-07`、`DEC-05`）。
+5. **止损空转 I/O 与无效代码**：`io_cache.db` 按 `DATA-05` 改为首次写入时惰性建库、对不存在的库失效为空操作；移除零调用 `PhotoDatabase.WriteCvGridAsync` 的独立入口，改为按 `AI-03` 将分析栏原图 CV 回退经串行写入路径与代际门控接线（两版统一；特征写入通知迁至两版共有契约，避免依赖标准版排除的 `FolderFeatureIndexer`，且对触发帧防自触发重路由闪烁），并移除 `BitmapLoader.IgnoreAlpha`；修正 `ThumbnailService.cs:374` 尺寸语义（`DEC-07`）；消除 `HeifLoader.LastDecodeError` 静态字段（`ARCH-07`、`DEC-05`）。
 6. **准入拒绝类型统一**：按 `MEM-03` 新增 `MemoryAdmissionException`，替换 `FastHeifDecoder` 自行抛出的 `OutOfMemoryException` 并合并 `AnalysisMemoryException`。
 7. **永久库加固**：按 `DATA-02/03` 为 `library.db` 迁移前在线备份、`synchronous=FULL`、版本过高时的不可打开降级。
 8. **退出序列**：按 `APP-06` 有界等待评分事务、同步单文件写入与特征库写入，iOS 退后台申请后台执行时间。
@@ -149,12 +149,12 @@
 0. **分层自检先行**：在 `Tools/CoreContractCheck` 实现按 `ARCH-01` 归属表的命名空间依赖方向检查（基于编译产物类型引用），先以白名单登记现存违规，随每步迁移收缩白名单。
 1. **宿主端口上移与窄端口**：`NativeWindowPresenter`、`NativeSettingsPresenter` / `NativeSettingsSession`、`OpenRequestChannel` 迁入 `ViewModels.Hosting`；`BitmapPrefetcher` 改为经只读端口消费列表、游标与设置，分析预热经回调端口。
 2. **迁回 `Core/Exif` 命名空间**：将 `Core/Exif/` 中 29 个占用 `PhotoViewer.Core` 的文件统一迁入 `PhotoViewer.Core.Exif`，显式暴露真实跨模块依赖。
-3. **下沉基础设施依赖与按版别数据根**：按 `ARCH-08` 在 `Core.Platform` 建立数据根原语（取代 `SettingsPathHelper`，按产品键派生目录），三库、日志与 `memory-events.jsonl` 统一从数据根取路径；桌面端现有共用目录的数据按发布任务迁移到对应版别数据根（含旧版 `photos.db` → `features.db` 改名逻辑的去留）。`PhotoFingerprint` 迁入 `Core.Identity` 并按 `IDEN-05` 核对输入口径（EXIF 墙钟是否始终以 `Unspecified` 进入）。
+3. **下沉基础设施依赖与按版别数据根**：按 `ARCH-08` 在 `Core.Platform` 建立数据根原语（取代 `SettingsPathHelper`，按产品键派生目录），三库、日志与 `memory-events.jsonl` 统一从数据根取路径；桌面端现有共用目录的数据按发布任务迁移到对应版别数据根（含旧版 `photos.db` → `features.db` 改名逻辑的去留）。`PhotoFingerprint` 迁入 `Core.Identity`，同时将其依赖 B1 `ExifData` 的 `BuildInput` 工厂重载迁出至 `Core.Exif`，保证 B0 无向上依赖，并按 `IDEN-05` 核对输入口径（EXIF 墙钟是否始终以 `Unspecified` 进入）。
 4. **解除 VM 越权停机**：移除 `ThumbnailListViewModel.StopThumbnailLoading()` 对 `DecodeScheduler.Shutdown()` 的调用，改由会话级 `CancellationTokenSource` 与键前缀清理控制任务回收。
 5. **修复星级索引与策略快照时序**：为 `RatingSidecarIndex` 补齐单文件增删/失效能力并按 `EXIF-05` 收口写后失效扇出；消除 `PhotoGroup` 上缓存过时写入策略快照导致的延迟生效。
 
 #### Phase C：拆解 God Class 与收口编排层
-1. **按 `ARCH-01` 归属表重组命名空间**：`ImageFile` / `PhotoGroupMap` 迁入 `Core.Library`；`Core/Image` 拆为 `Core.Imaging`（B0 像素与几何）、`Core.Decoding`（B1 调度与编解码）与 `Core.Image`（B2 流水线）；`ImageBufferPool`、`DecodePriority`、`DecodeContext`、分析作用域迁入 `Core.Memory`；`RatingService` 迁入 `Core.Rating`；`Core/Storage` 实现类迁入 `Core.Storage.IO`。以此打破 `Exif ↔ Image`、`AI ↔ Image`、`Memory ↔ Image`、`Color ↔ Image` 双向环。
+1. **按 `ARCH-01` 归属表重组命名空间并补齐隐性断环**：`ImageFile` / `PhotoGroupMap` 迁入 `Core.Library`，同步将 `ImageFile` 中直接调用 `BitmapLoader` / `ThumbnailService` 的缩略图缓存视图与加载方法剥离至 `Core.Image`（防止产生 `Core.Library ↔ Core.Image` B2 同层环）；`Core/Image` 拆为 `Core.Imaging`（B0 像素与几何，`DecodedImage` 经构造注入归还契约与 B1 `ImageBufferPool` 解耦）、`Core.Decoding`（B1 调度与编解码）与 `Core.Image`（B2 流水线）；移除 `ColorEngine.cs:109,157` 对 `SkiaImageCodec` 的 2 处反向调用（防止产生 `Core.Color ↔ Core.Decoding` B1 同层环）；`ImageBufferPool`、`DecodePriority`、`DecodeContext`、分析作用域迁入 `Core.Memory`；`RatingService` 迁入 `Core.Rating`。以此彻底打破 `Exif ↔ Image`、`AI ↔ Image`、`Memory ↔ Image`、`Color ↔ Decoding`、`Library ↔ Image` 全部双向环（`Core.Storage.IO` 无环且改动面波及四端，留至 Phase D 末尾执行）。
 2. **拆解三大上帝类**：
    - 将 `MainViewModel` 684 行 `#region Rating` 抽离为 B2 `PhotoRatingCoordinator`；
    - 拆出 `FolderViewModel` 的目录探活与加载状态机；
@@ -165,7 +165,7 @@
 #### Phase D：工程卫生与历史包袱清零
 1. **条件隔离压测工具**：将 `StressFlipDriver` 通过构建配置（Debug / Benchmark 符号）从正式发行包中剥离。
 2. **清理过期签名与属性**：移除四端 `IPresentationImageDecoder` 旧 `int? maxLongEdge` 兼容重载及 `BitmapLoader.ProxyTargetLongEdge`（迁移设置估算到 `FitBox`）。
-3. **理顺模块与命名遗留**：`PhotoViewer.Heif` 按 `ARCH-01` 定位为 B4 共享源，改用自身命名空间并实现 `Core.Decoding` 回落端口；将 `avares://` 资源 URI 替换为平台中立逻辑标识（`AI-07`）；消除 `PhotoViewer.csproj` 的隐式默认 edition（`ARCH-05`），并评估将 `#if PHOTOVIEWER_DINO` 收口。
+3. **理顺模块与命名遗留**：`PhotoViewer.Heif` 按 `ARCH-01` 定位为 B4 共享源，改用自身命名空间并实现 `Core.Decoding` 回落端口；视重构节奏将 `Core/Storage` 的 I/O 实现迁入 `Core.Storage.IO` 并收敛 Phase B 白名单；将 `avares://` 资源 URI 替换为平台中立逻辑标识（`AI-07`）；消除 `PhotoViewer.csproj` 的隐式默认 edition（`ARCH-05`），并评估将 `#if PHOTOVIEWER_DINO` 收口。
 4. **平台实现核对**：Android 推理加速由 NNAPI（Android 15 起弃用）切换为 XNNPACK 并做性能对比（`APP-05`）；Windows 身份归一确认使用 `ToUpperInvariant`、macOS 实测拖入路径与枚举路径的 Unicode 规范化一致（`STOR-01`）；8 位 Skia 路径缩小 ≥ 2× 时补齐预滤波（`DEC-03`）；清理 [decode-pipeline.md](../PhotoViewer/Core/Image/decode-pipeline.md) 中与 `DEC-01` 重复的载体契约及旧单值长边口径描述。
 
 ---
