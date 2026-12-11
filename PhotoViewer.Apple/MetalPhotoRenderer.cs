@@ -5,6 +5,7 @@ using Metal;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Shared;
 
 namespace PhotoViewer.Apple;
 
@@ -30,7 +31,7 @@ public sealed class MetalPhotoRenderer : IDisposable
     ];
 
     /// <summary>最近纹理份数：覆盖当前 + ±3 浏览窗口，邻近回切免去重新上传。</summary>
-    private const int RecentCapacity = 7;
+    private const int RecentCapacity = TextureCacheGeometry.RecentCapacity;
     /// <summary>空纹理复用池上限：只留同尺寸可复用纹理，避免为连翻常驻过多 GPU 内存。</summary>
     private const int SpareCapacity = 2;
 

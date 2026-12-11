@@ -458,7 +458,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private const uint BufferCount = 2;
 
     /// <summary>除当前纹理外保留的最近帧纹理张数:与当前帧一起覆盖 ±3 浏览窗口,窗口内回切不必重传。</summary>
-    private const int RecentTextureCapacity = 7;
+    private const int RecentTextureCapacity = TextureCacheGeometry.RecentCapacity;
 
     /// <summary>最近纹理字节上限:最多 768 MB,且不超过当期预算的 1/6;当前帧另计。</summary>
     private const long RecentTextureBytesCap = 768L * 1024 * 1024;

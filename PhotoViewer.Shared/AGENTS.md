@@ -35,6 +35,7 @@
 | [AnalysisPanelGeometry.cs](AnalysisPanelGeometry.cs) | ANALYSIS-03/05 分析栏瓦片：边长、主轴槽位与独立面板交叉轴。 |
 | [SimilarityPanelGeometry.cs](SimilarityPanelGeometry.cs) | SIM-07 相似面板几何：最小尺寸、内边距与从胶片栏右侧切出的宽度。 |
 | [ExifTableGeometry.cs](ExifTableGeometry.cs) | TOOLS-03 EXIF 详情 7 列：Tag ID 60、2:2:3 文本列、1 点分隔线。 |
+| [TextureCacheGeometry.cs](TextureCacheGeometry.cs) | CACHE-08 GPU 最近纹理窗口：当前 + 前后各 3 张，共 7 份，四端渲染宿主共用。 |
 | [InputCommandMap.cs](InputCommandMap.cs) | INPUT-05 手势→命令查询：`CommandForGesture`、`IsCommandKnown`、`IsRepeatable`。 |
 | [ToolbarCommandState.cs](ToolbarCommandState.cs) | TOOLBAR-12 三类有状态命令的共享启用态判定。 |
 | [IconCatalog.g.cs](IconCatalog.g.cs) | `Design/icons.json` 生成的语义 ID、SF Symbols、Fluent 码位与墨迹边界。 |

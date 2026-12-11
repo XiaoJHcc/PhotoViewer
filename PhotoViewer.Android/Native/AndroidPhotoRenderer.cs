@@ -135,7 +135,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         [1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f];
 
     /// <summary>最近纹理槽数：覆盖当前 + ±3 浏览窗口，窗口内回切直接复用已有纹理。</summary>
-    private const int RecentTextureCapacity = 7;
+    private const int RecentTextureCapacity = TextureCacheGeometry.RecentCapacity;
     private const long SpareTextureByteLimit = 32L * 1024 * 1024;
     private const int MipChainNumerator = 4;
     private const int MipChainDenominator = 3;

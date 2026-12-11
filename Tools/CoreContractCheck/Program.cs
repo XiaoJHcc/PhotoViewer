@@ -45,6 +45,8 @@ internal static class Program
 
         try
         {
+            ArchitectureDependencyChecks.Run(checks);
+            BackendSpecParameterChecks.Run(checks);
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             ProxyFitExactChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
