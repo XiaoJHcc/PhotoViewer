@@ -122,6 +122,32 @@ internal static class SettingsChecks
         c.True("退出等待普通写盘完成", await idleWait.ConfigureAwait(false));
         await writeTask.ConfigureAwait(false);
 
+        // 归零瞬间再进新写盘：等待方被空闲信号唤醒后必须进锁复核，不能把首次空闲当成全部完成。
+        var requeuedStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IDisposable? requeuedScope = null;
+        DiskWriteTracker.IdleSignalObservedForTest = () =>
+        {
+            DiskWriteTracker.IdleSignalObservedForTest = null;
+            requeuedScope = DiskWriteTracker.Begin();
+            requeuedStarted.TrySetResult();
+            return Task.CompletedTask;
+        };
+        try
+        {
+            var firstScope = DiskWriteTracker.Begin();
+            var requeuedWait = DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(5));
+            firstScope.Dispose();
+            await requeuedStarted.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            c.True("归零瞬间再进新写盘时退出等待继续等待", !requeuedWait.IsCompleted);
+            requeuedScope!.Dispose();
+            c.True("新写盘结束后退出等待返回空闲", await requeuedWait.ConfigureAwait(false));
+        }
+        finally
+        {
+            DiskWriteTracker.IdleSignalObservedForTest = null;
+            requeuedScope?.Dispose();
+        }
+
         using (DiskWriteTracker.Begin())
         {
             var watch = Stopwatch.StartNew();

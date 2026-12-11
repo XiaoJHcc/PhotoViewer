@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,9 @@ public static class DiskWriteTracker
     private static readonly object Gate = new();
     private static int _active;
     private static TaskCompletionSource _idle = NewIdleSource();
+
+    /// <summary>契约自检同步点：空闲信号唤醒后、复核活跃计数前触发；生产为 null。</summary>
+    internal static Func<Task>? IdleSignalObservedForTest { get; set; }
 
     /// <summary>当前活跃的不可取消写盘区间数。</summary>
     public static int ActiveCount
@@ -36,21 +40,31 @@ public static class DiskWriteTracker
     public static async Task<bool> WaitForIdleAsync(
         TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        Task idle;
-        lock (Gate)
+        var clock = Stopwatch.StartNew();
+        while (true)
         {
-            if (_active == 0) return true;
-            idle = _idle.Task;
-        }
+            Task idle;
+            lock (Gate)
+            {
+                if (_active == 0) return true;
+                idle = _idle.Task;
+            }
 
-        try
-        {
-            await idle.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
+            TimeSpan remaining = timeout - clock.Elapsed;
+            if (remaining <= TimeSpan.Zero) return false;
+            try
+            {
+                await idle.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
+
+            if (IdleSignalObservedForTest is { } observer)
+                await observer().ConfigureAwait(false);
+
+            // 空闲信号可能在归零瞬间被新写盘区间重新占住：必须在锁内复核后继续等下一轮。
         }
     }
 

@@ -335,7 +335,6 @@ public partial class SettingsViewModel
         _ => PerfInfoLevel.Normal,
     };
 
-
     /// <summary>第二行：可编辑平台按用户上限、自动平台按设备最大安全容量算出的两档可缓存张数。</summary>
     public string BitmapCacheCountInfo => DeviceCacheCapability.DescribeCapacity(_deviceCacheEstimate);
 

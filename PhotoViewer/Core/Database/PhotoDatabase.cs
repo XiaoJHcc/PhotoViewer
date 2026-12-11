@@ -241,37 +241,6 @@ public static class PhotoDatabase
     }
 
     /// <summary>
-    /// 仅 Upsert 身份字段(filename_noext / capture_time / capture_subsec)。
-    /// 给"还没跑特征但想先占位"的极少数路径用,主调用方仍是 <see cref="WriteFeatureAsync"/> 等。
-    /// </summary>
-    public static async Task UpsertIdentityAsync(PhotoFingerprintInput input, string fingerprint)
-    {
-        Initialize();
-        using var writeScope = DiskWriteTracker.Begin();
-        await _writeGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            await using var conn = OpenConnectionInternal();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec, updated_at)
-                VALUES ($fp, $fn, $ct, $cs, $ts)
-                ON CONFLICT(fingerprint) DO UPDATE SET
-                    filename_noext = excluded.filename_noext,
-                    capture_time   = excluded.capture_time,
-                    capture_subsec = excluded.capture_subsec,
-                    updated_at     = excluded.updated_at;";
-            BindIdentity(cmd, fingerprint, input);
-            cmd.Parameters.AddWithValue("$ts", FormatTime(DateTime.UtcNow));
-            await cmd.ExecuteNonQueryAsync();
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    /// <summary>
     /// 写入 DINO CLS 向量(纵表)。会先 INSERT OR IGNORE 一行 photos 以满足外键。
     /// <paramref name="writeGeneration"/> 为计算前捕获的代际；库已重置时丢弃写入并返回 false。
     /// </summary>
@@ -329,44 +298,6 @@ public static class PhotoDatabase
         cmd.Parameters.AddWithValue("$m", modelId);
         var result = await cmd.ExecuteScalarAsync();
         return result is byte[] b ? b : null;
-    }
-
-    /// <summary>写入 DINO patch token blob(纵表)。要求 photos 主行已存在(由 indexer 路径保证)。</summary>
-    public static async Task WritePatchesAsync(
-        PhotoFingerprintInput input, string fingerprint, string modelId, byte[] patchBlob)
-    {
-        Initialize();
-        using var writeScope = DiskWriteTracker.Begin();
-        await _writeGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            await using var conn = OpenConnectionInternal();
-            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
-
-            await EnsurePhotoRowAsync(conn, tx, fingerprint, input);
-
-            await using (var cmd = conn.CreateCommand())
-            {
-                cmd.Transaction = tx;
-                cmd.CommandText = @"
-                    INSERT INTO photo_patches (fingerprint, model_id, patch_tokens, computed_at)
-                    VALUES ($fp, $m, $v, $t)
-                    ON CONFLICT(fingerprint, model_id) DO UPDATE SET
-                        patch_tokens = excluded.patch_tokens,
-                        computed_at  = excluded.computed_at;";
-                cmd.Parameters.AddWithValue("$fp", fingerprint);
-                cmd.Parameters.AddWithValue("$m", modelId);
-                cmd.Parameters.AddWithValue("$v", patchBlob);
-                cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-                await cmd.ExecuteNonQueryAsync();
-            }
-
-            await tx.CommitAsync();
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
     }
 
     /// <summary>读取 DINO patch token blob,不命中返回 null。</summary>

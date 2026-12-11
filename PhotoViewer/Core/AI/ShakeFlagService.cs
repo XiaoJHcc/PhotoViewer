@@ -23,6 +23,12 @@ public static class ShakeFlagService
     /// <summary>指纹 → 判定结果。指纹相同的 RAW/HEIF/JPG 共享同一判定。</summary>
     private static readonly ConcurrentDictionary<string, ShakeVerdict> _cache = new();
 
+    /// <summary>判定缓存写入锁：代际检查与写入在同一把锁内完成，避免清库瞬间回填旧判定。</summary>
+    private static readonly object _cacheLock = new();
+
+    /// <summary>缓存代际，每次全量失效递增；评估方携带捕获值，锁内不一致即丢弃。</summary>
+    private static long _cacheEpoch;
+
     /// <summary>
     /// 通知订阅者(FolderViewModel)对当前 AllFiles 重新评估。
     /// 库被清空后触发,让"抖"徽标在不重开文件夹的情况下立即消失。
@@ -92,8 +98,10 @@ public static class ShakeFlagService
 
             try
             {
+                // 查库前捕获缓存代际：清库期间算出的旧判定不得回填。
+                long cacheEpoch = CaptureCacheEpoch();
                 ShakeVerdict? verdict = null;
-                if (_cache.TryGetValue(group.Fingerprint, out var cached))
+                if (TryGetCached(group.Fingerprint, out var cached))
                 {
                     verdict = cached;
                 }
@@ -112,7 +120,7 @@ public static class ShakeFlagService
                             var field = CvHeatmap.BuildShakeField(cv, diagonal);
                             var rigid = CvHeatmap.FitRigidMotion(field);
                             verdict = ShakeClassifier.Classify(rigid, diagonal);
-                            _cache[group.Fingerprint] = verdict.Value;
+                            TryPutCache(group.Fingerprint, verdict.Value, cacheEpoch);
                         }
                     }
                 }
@@ -131,8 +139,38 @@ public static class ShakeFlagService
     /// 由特征库重置事件调用 — 库被清空后,所有 IsShake 会被重置为 null,"抖"徽标即时消失。</summary>
     public static void InvalidateAll()
     {
-        _cache.Clear();
+        lock (_cacheLock)
+        {
+            _cacheEpoch++;
+            _cache.Clear();
+        }
         RecheckRequested?.Invoke();
+    }
+
+    /// <summary>取得当前缓存代际；评估任务在查库前捕获，回填时校验。</summary>
+    internal static long CaptureCacheEpoch()
+    {
+        lock (_cacheLock) return _cacheEpoch;
+    }
+
+    /// <summary>锁内校验代际后回填判定；清库后旧代际结果返回 false 且不写入。</summary>
+    internal static bool TryPutCache(string fingerprint, ShakeVerdict verdict, long capturedEpoch)
+    {
+        lock (_cacheLock)
+        {
+            if (_cacheEpoch != capturedEpoch) return false;
+            _cache[fingerprint] = verdict;
+            return true;
+        }
+    }
+
+    /// <summary>契约自检：检查指定指纹是否仍在判定缓存中。</summary>
+    internal static bool ContainsCacheForTest(string fingerprint)
+        => _cache.ContainsKey(fingerprint);
+
+    private static bool TryGetCached(string fingerprint, out ShakeVerdict verdict)
+    {
+        lock (_cacheLock) return _cache.TryGetValue(fingerprint, out verdict);
     }
 
     // ---- 统一内存管控 ----
@@ -148,7 +186,7 @@ public static class ShakeFlagService
     private static void OnFeatureWritten(PhotoFeatureWriteNotice notice)
     {
         if (string.IsNullOrEmpty(notice.Fingerprint)) return;
-        _cache.TryRemove(notice.Fingerprint, out _);
+        lock (_cacheLock) _cache.TryRemove(notice.Fingerprint, out _);
         try
         {
             FingerprintRecheckRequested?.Invoke(notice.Fingerprint);
@@ -166,7 +204,8 @@ public static class ShakeFlagService
         public long FootprintBytes => _cache.Count * 512L;
         public void Trim(PressureLevel level)
         {
-            if (level >= PressureLevel.Warning) _cache.Clear();
+            if (level < PressureLevel.Warning) return;
+            lock (_cacheLock) _cache.Clear();
         }
     }
 

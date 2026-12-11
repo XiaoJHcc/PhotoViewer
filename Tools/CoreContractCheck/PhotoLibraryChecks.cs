@@ -470,7 +470,8 @@ internal static class PhotoLibraryChecks
         long staleGeneration = PhotoDatabase.CaptureWriteGeneration();
         c.True("写入代际可捕获", staleGeneration > 0, staleGeneration.ToString());
 
-        DinoFeatureCache.PutMemoryCache(fingerprint, [0.5f]);
+        DinoFeatureCache.TryPutMemoryCache(
+            fingerprint, [0.5f], staleGeneration, DinoFeatureCache.CaptureCacheEpoch());
         AnalysisResultCache.PutImmediate("a1-reset-cache", new AnalysisResultCache.Entry());
         int recheckRequests = 0;
         Action onRecheck = () => recheckRequests++;

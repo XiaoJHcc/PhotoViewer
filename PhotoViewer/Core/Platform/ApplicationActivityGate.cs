@@ -40,8 +40,8 @@ public static class ApplicationActivityGate
     /// </summary>
     public static event Action<bool>? Changed
     {
-        add => _changed += value;
-        remove => _changed -= value;
+        add { lock (Gate) _changed += value; }
+        remove { lock (Gate) _changed -= value; }
     }
 
     /// <summary>

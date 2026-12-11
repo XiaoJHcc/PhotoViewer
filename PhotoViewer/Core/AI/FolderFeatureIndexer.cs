@@ -707,7 +707,9 @@ public sealed class FolderFeatureIndexer
             return null;
         }
 
-        if (result.ClsVector != null) DinoFeatureCache.PutMemoryCache(ticket.Group.Fingerprint, result.ClsVector);
+        if (result.ClsVector != null)
+            DinoFeatureCache.TryPutMemoryCache(
+                ticket.Group.Fingerprint, result.ClsVector, ticket.WriteGeneration, ticket.CacheEpoch);
 
         AnalysisResultCache.Invalidate(ticket.Group.Fingerprint);
 
@@ -846,6 +848,7 @@ public sealed class FolderFeatureIndexer
             PendingPaths = (NeedDino ? 1 : 0) + (NeedCv ? 1 : 0);
             HoldsInflight = true;
             WriteGeneration = PhotoDatabase.CaptureWriteGeneration();
+            CacheEpoch = DinoFeatureCache.CaptureCacheEpoch();
         }
 
         private GroupTicket(FingerprintGroup group, bool verified)
@@ -889,6 +892,9 @@ public sealed class FolderFeatureIndexer
 
         /// <summary>组创建时捕获的特征库写入代际；提交时由门面复核，清库后丢弃。</summary>
         public readonly long WriteGeneration;
+
+        /// <summary>组创建时捕获的派生缓存代际；写库后回填内存缓存时锁内复核。</summary>
+        public readonly long CacheEpoch;
     }
 
     /// <summary>一条路径结束时的不可变快照:只由产出它的 worker 填写,交接后只读。</summary>

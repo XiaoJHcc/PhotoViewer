@@ -477,7 +477,7 @@ public static class iOSNativeShell
     /// </summary>
     private static void BeginBackgroundWriteDrain()
     {
-        nint taskId;
+        nint taskId = UIApplication.BackgroundTaskInvalid;
         lock (BackgroundTaskGate)
         {
             if (_backgroundTaskId != UIApplication.BackgroundTaskInvalid) return;

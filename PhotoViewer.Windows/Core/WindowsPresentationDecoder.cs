@@ -242,7 +242,11 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         }
 
         LogFallback(file, reason);
-        return await LibHeifDecoder.DecodePresentationAsync(bytes, target, cancellationToken).ConfigureAwait(false);
+        var result = await LibHeifDecoder
+            .DecodePresentationWithDiagnosticsAsync(bytes, target, cancellationToken).ConfigureAwait(false);
+        if (result.Image == null && result.FailureReason != null)
+            Console.WriteLine($"[WindowsPresentationDecoder] libheif 回落失败({file.Name}):{result.FailureReason}");
+        return result.Image;
     }
 
     /// <summary>

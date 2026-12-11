@@ -30,6 +30,12 @@ public static class DinoFeatureCache
     /// </summary>
     private static readonly ConcurrentDictionary<string, float[]> _memoryCache = new();
 
+    /// <summary>内存缓存写入锁：代际检查与写入在同一把锁内完成，避免清库瞬间回填旧结果。</summary>
+    private static readonly object _cacheLock = new();
+
+    /// <summary>缓存代际，每次全量失效递增；回填方携带捕获值，锁内不一致即丢弃。</summary>
+    private static long _cacheEpoch;
+
     /// <summary>
     /// 按指纹单飞:底层任务使用独立聚合取消源,不捕获首个调用方的令牌;
     /// 每个调用方只取消自己的等待,最后一个等待者退出时才取消共享任务。
@@ -139,11 +145,34 @@ public static class DinoFeatureCache
     /// <summary>
     /// 将外部计算好的向量写入进程内存缓存(不写数据库)。
     /// 供 <see cref="FolderFeatureIndexer"/> 在批量写库后同步内存缓存,避免下次查询再走数据库。
+    /// 写库代际或缓存代际在等待期间变化时不写入并返回 false。
     /// </summary>
-    public static void PutMemoryCache(string fingerprint, float[] vector)
+    /// <param name="fingerprint">照片指纹</param>
+    /// <param name="vector">L2 归一化向量</param>
+    /// <param name="writeGeneration">组创建时捕获的写入代际</param>
+    /// <param name="capturedEpoch">计算开始前捕获的缓存代际</param>
+    /// <returns>是否真正写入</returns>
+    internal static bool TryPutMemoryCache(
+        string fingerprint, float[] vector, long writeGeneration, long capturedEpoch)
     {
-        _memoryCache[fingerprint] = vector;
+        lock (_cacheLock)
+        {
+            if (_cacheEpoch != capturedEpoch) return false;
+            if (!PhotoDatabase.IsWriteGenerationCurrent(writeGeneration)) return false;
+            _memoryCache[fingerprint] = vector;
+            return true;
+        }
     }
+
+    /// <summary>取得当前缓存代际；计算任务在开始前捕获，回填时校验。</summary>
+    internal static long CaptureCacheEpoch()
+    {
+        lock (_cacheLock) return _cacheEpoch;
+    }
+
+    /// <summary>契约自检：检查指定指纹是否仍在进程缓存中。</summary>
+    internal static bool ContainsMemoryCacheForTest(string fingerprint)
+        => _memoryCache.ContainsKey(fingerprint);
 
     /// <summary>
     /// 清空进程内存缓存与计算闸门。由特征库重置事件调用，
@@ -151,7 +180,11 @@ public static class DinoFeatureCache
     /// </summary>
     public static void InvalidateAll()
     {
-        _memoryCache.Clear();
+        lock (_cacheLock)
+        {
+            _cacheEpoch++;
+            _memoryCache.Clear();
+        }
 
         InflightEntry[] entries;
         lock (_inflightLock)
@@ -189,7 +222,8 @@ public static class DinoFeatureCache
         public long FootprintBytes => (long)_memoryCache.Count * DinoModelResources.FeatureDim * sizeof(float);
         public void Trim(PressureLevel level)
         {
-            if (level >= PressureLevel.Warning) _memoryCache.Clear();
+            if (level < PressureLevel.Warning) return;
+            lock (_cacheLock) _memoryCache.Clear();
         }
     }
 
@@ -218,9 +252,10 @@ public static class DinoFeatureCache
 
         ct.ThrowIfCancellationRequested();
         long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
+        long cacheEpoch = CaptureCacheEpoch();
         var vector = await ReadFromDatabaseAsync(fingerprint).ConfigureAwait(false);
-        if (vector != null && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
-            _memoryCache[fingerprint] = vector;
+        if (vector != null)
+            TryPutMemoryCache(fingerprint, vector, writeGeneration, cacheEpoch);
         return vector;
     }
 
@@ -263,14 +298,15 @@ public static class DinoFeatureCache
     /// </summary>
     private static async Task<float[]?> ComputeAndStoreAsync(string fingerprint, ImageFile file, CancellationToken ct)
     {
-        // 计算开始前捕获写入代际：清库后本次结果既不能落盘，也不能回填进程缓存。
+        // 计算开始前捕获写入代际与缓存代际：清库后本次结果既不能落盘，也不能回填进程缓存。
         long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
+        long cacheEpoch = CaptureCacheEpoch();
 
         var dbVector = await ReadFromDatabaseAsync(fingerprint).ConfigureAwait(false);
         if (dbVector != null)
         {
-            if (!ct.IsCancellationRequested && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
-                _memoryCache[fingerprint] = dbVector;
+            if (!ct.IsCancellationRequested)
+                TryPutMemoryCache(fingerprint, dbVector, writeGeneration, cacheEpoch);
             return dbVector;
         }
 
@@ -305,11 +341,8 @@ public static class DinoFeatureCache
                 Console.WriteLine($"[DinoFeatureCache] persist failed for {file.Name}: {ex.Message}");
             }
 
-            if (persisted && !ct.IsCancellationRequested
-                && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
-            {
-                _memoryCache[fingerprint] = vector;
-            }
+            if (persisted && !ct.IsCancellationRequested)
+                TryPutMemoryCache(fingerprint, vector, writeGeneration, cacheEpoch);
 
             return vector;
         }

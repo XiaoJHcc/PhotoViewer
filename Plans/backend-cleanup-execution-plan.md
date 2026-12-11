@@ -101,10 +101,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 | 状态 | 里程碑 | 名称 | 对应规范 ID | 提交 SHA | 验证状态 |
 |---|---|---|---|---|---|
-| `[ ]` | **A1** | 三库并发安全、清库代际门控与标准版守卫 | `DATA-02/03/04/05/07`、`ARCH-05` | — | — |
-| `[ ]` | **A2** | 单飞取消隔离与单图 CV 落库闭环 | `AI-03/04/06`、`ARCH-09` | — | — |
-| `[ ]` | **A3** | 统一应用活跃闸、退出写盘有界等待与设置功能开放策略 | `APP-06`、`CONF-01/02`、`ARCH-09` | — | — |
-| `[ ]` | **A4** | 准入异常统一与解码管线语义修补 | `MEM-03`、`DEC-04/05/07`、`ARCH-07` | — | — |
+| `[x]` | **A1** | 三库并发安全、清库代际门控与标准版守卫 | `DATA-02/03/04/05/07`、`ARCH-05` | `6dfc8ef` | 双版 `CoreContractCheck`（除基线既有 2 项符号链接身份用例外通过） |
+| `[x]` | **A2** | 单飞取消隔离与单图 CV 落库闭环 | `AI-03/04/06`、`ARCH-09` | `eedda3e` | 双版 `CoreContractCheck`（同上） |
+| `[x]` | **A3** | 统一应用活跃闸、退出写盘有界等待与设置功能开放策略 | `APP-06`、`CONF-01/02`、`ARCH-09` | `6dbff8d` | 双版 `CoreContractCheck`（同上）、`SettingsDefaultsCheck` 与 Windows 双版构建通过 |
+| `[x]` | **A4** | 准入异常统一与解码管线语义修补 | `MEM-03`、`DEC-04/05/07`、`ARCH-07` | `630ff28` | 双版 `CoreContractCheck`（同上）、`HeifFastDecodeTest` `selftest`/`e2e`、Windows 双版构建与原生冒烟通过 |
 | `[ ]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | — | — |
 | `[ ]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | — | — |
 | `[ ]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | — | — |
@@ -116,6 +116,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[ ]` | **D1** | 压测隔离、废弃签名与构建卫生清理 | `APP-07`、`ARCH-04/05`、`AI-07` | — | — |
 | `[ ]` | **D2** | `PhotoViewer.Heif` 对齐、`Core.Storage.IO` 拆分与 0 白名单收官 | `ARCH-01/04` | — | — |
 | `[ ]` | **D3** | 算法收口与长期文档同步 | `DEC-03`、`STOR-01` | — | — |
+
+> Phase A 复审收口（iOS `CS0165` 修复、派生缓存锁内 epoch 防回填竞态、删除零调用无门控写入口、单图 CV 落库异常隔离及 `DiskWriteTracker`/`ApplicationActivityGate` 并发加固）已完成验收，正式放行 Phase B。
+
+> 本机启用符号链接权限时，`StorageProfileChecks` 的 2 项符号链接目录身份用例在基线 `630ff28` 即失败（Windows 本地身份只做大小写归一），与 Phase A 改动无关。
 
 ### 2.2 阶段依赖图
 

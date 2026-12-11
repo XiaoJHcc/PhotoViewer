@@ -46,6 +46,7 @@ internal static class AnalysisEditionChecks
                 return;
             }
 
+            await RunCacheEpochChecksAsync(c);
 #if PHOTOVIEWER_DINO
             await RunSingleFlightChecksAsync(c);
 #endif
@@ -65,6 +66,47 @@ internal static class AnalysisEditionChecks
             resources.Restore();
             presentation.Restore();
         }
+    }
+
+    // ---------------------------------------------------------------
+    // 0) 清库代际门控：旧代际派生结果不得回填内存缓存
+    // ---------------------------------------------------------------
+
+    private static async Task RunCacheEpochChecksAsync(Checks c)
+    {
+        long analysisEpoch = AnalysisResultCache.CaptureEpoch();
+        long shakeEpoch = ShakeFlagService.CaptureCacheEpoch();
+#if PHOTOVIEWER_DINO
+        long dinoEpoch = DinoFeatureCache.CaptureCacheEpoch();
+        long dinoGeneration = PhotoDatabase.CaptureWriteGeneration();
+        // 真实清库路径：数据库重置事件驱动三个派生缓存整体失效。
+        await PhotoDatabase.DeleteDatabaseAsync();
+#else
+        // 标准版不提供清库入口，直接走同一全量失效路径。
+        AnalysisResultCache.InvalidateAll();
+        ShakeFlagService.InvalidateAll();
+#endif
+
+        var ghost = new AnalysisResultCache.Entry();
+        AnalysisResultCache.Put("epoch-ghost", ghost, analysisEpoch);
+        AnalysisResultCache.PutImmediate("epoch-ghost-immediate", ghost, analysisEpoch);
+        c.True("清库后旧代际分析缓存不回填（指纹）", AnalysisResultCache.TryGet("epoch-ghost") == null);
+        c.True("清库后旧代际分析缓存不回填（即时）", AnalysisResultCache.TryGetImmediate("epoch-ghost-immediate") == null);
+
+        c.True("清库后旧代际抖动判定不回填",
+            !ShakeFlagService.TryPutCache("epoch-ghost", ShakeVerdict.Stationary, shakeEpoch));
+        c.True("清库后抖动判定缓存仍为空", !ShakeFlagService.ContainsCacheForTest("epoch-ghost"));
+
+#if PHOTOVIEWER_DINO
+        c.True("清库后旧代际 DINO 向量不回填",
+            !DinoFeatureCache.TryPutMemoryCache("epoch-ghost", [0.5f], dinoGeneration, dinoEpoch));
+        c.True("清库后 DINO 进程缓存仍为空", !DinoFeatureCache.ContainsMemoryCacheForTest("epoch-ghost"));
+#endif
+
+        // 当前代际写入仍正常，确认门控只丢弃旧代际而非永久关闭缓存。
+        AnalysisResultCache.Put("epoch-current", ghost, AnalysisResultCache.CaptureEpoch());
+        c.True("当前代际分析缓存正常写入", AnalysisResultCache.TryGet("epoch-current") != null);
+        AnalysisResultCache.InvalidateAll();
     }
 
     // ---------------------------------------------------------------
@@ -343,6 +385,52 @@ internal static class AnalysisEditionChecks
             }
         }
 
+        // --- 3.2c 单图 CV 落库失败：已算出的即时诊断仍入缓存并正常上屏 ---
+        {
+            string path = CopyFixture(directory, fixture, "presenter-persist-failure.jpg");
+            var file = new ImageFile(new LocalFileRef(path));
+            await file.LoadExifDataAsync();
+            await file.LoadBasicPropertiesAsync();
+            AnalysisResultCache.InvalidateAll();
+            using var display = CreatePattern(288, 192, invert: true);
+            var host = new FakeHost
+            {
+                CurrentFile = file,
+                DisplayImage = display,
+                EnhancedDisplay = false,
+                ImmediateCvCompute = true,
+            };
+            string databasePath = PhotoDatabase.DatabasePath;
+            bool databaseSealed = false;
+            try
+            {
+                using var presenter = new AnalysisPresenter(host);
+                presenter.SingleCvPersistBarrierForTest = () =>
+                {
+                    // 封住库文件，令下一次写库在打开连接时失败，模拟 SQLite/IO 异常。
+                    SqliteConnection.ClearAllPools();
+                    File.SetAttributes(databasePath, FileAttributes.ReadOnly);
+                    databaseSealed = true;
+                    return Task.CompletedTask;
+                };
+                presenter.Refresh();
+                string key = AnalysisResultCache.ImmediateKey(file.File.StorageId.Value, false, false, true);
+                var entry = await WaitForImmediateAsync(key, 20000);
+                c.True("单图 CV 落库失败：即时缓存仍保留已算结果",
+                    entry is { SharpnessBmp: not null, ShakeField: not null }, "即时缓存缺失");
+                c.True("单图 CV 落库失败：锐度/抖动瓦片仍正常展示",
+                    await WaitAsync(
+                        () => presenter.SharpnessTile.Source is not null && presenter.ShakeTile.ShakeField is not null,
+                        20000),
+                    $"锐度占位={presenter.SharpnessTile.Placeholder}");
+            }
+            finally
+            {
+                if (databaseSealed) File.SetAttributes(databasePath, FileAttributes.Normal);
+                SqliteConnection.ClearAllPools();
+            }
+        }
+
         // --- 3.2b 代理/顶替预览即使尺寸恰好等于源尺寸也不写库 ---
         foreach (bool substitute in new[] { false, true })
         {
@@ -594,8 +682,9 @@ internal static class AnalysisEditionChecks
                 releasePersist.TrySetResult();
 
                 string key = AnalysisResultCache.ImmediateKey(file.File.StorageId.Value, false, false, true);
-                var entry = await WaitForImmediateAsync(key, 20000);
-                c.True("清库期间 CV：现算结果仍产出", entry is { SharpnessBmp: not null });
+                await Task.Delay(1000);
+                c.True("清库期间 CV：旧代际结果不回填即时缓存",
+                    AnalysisResultCache.TryGetImmediate(key) == null, "检测到旧代际缓存回填");
                 c.Equal("清库期间 CV：旧代际结果不写新库", 0L, await PhotoDatabase.CountAsync());
                 c.True("清库期间 CV：指纹行不存在", await PhotoDatabase.GetAsync(fingerprint) == null);
             }

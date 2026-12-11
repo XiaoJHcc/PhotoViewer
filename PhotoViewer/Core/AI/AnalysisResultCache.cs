@@ -61,6 +61,15 @@ public static class AnalysisResultCache
     private static readonly LinkedList<KeyValuePair<string, Entry>> _order = new();
     private static readonly Dictionary<string, LinkedListNode<KeyValuePair<string, Entry>>> _index = new();
 
+    /// <summary>缓存代际，每次全量失效递增；回填方携带捕获值，锁内不一致即丢弃。</summary>
+    private static long _cacheEpoch;
+
+    /// <summary>取得当前缓存代际；读取/计算任务在开始前捕获，回填时校验。</summary>
+    internal static long CaptureEpoch()
+    {
+        lock (_lock) return _cacheEpoch;
+    }
+
     /// <summary>增强变体的即时缓存 key 后缀。</summary>
     private const string EnhancedSuffix = "#enhanced";
 
@@ -100,10 +109,18 @@ public static class AnalysisResultCache
 
     /// <summary>写入即时缓存;同 key 覆盖,位图引用沉默丢弃(GC 兜底,与指纹缓存同语义)。</summary>
     public static void PutImmediate(string key, Entry entry)
+        => PutImmediate(key, entry, CaptureEpoch());
+
+    /// <summary>
+    /// 写入即时缓存,并确认缓存代际仍是 <paramref name="capturedEpoch"/>；
+    /// 计算期间发生全量失效时丢弃结果，避免清库瞬间回填旧数据。
+    /// </summary>
+    public static void PutImmediate(string key, Entry entry, long capturedEpoch)
     {
         if (string.IsNullOrEmpty(key) || entry == null) return;
         lock (_lock)
         {
+            if (_cacheEpoch != capturedEpoch) return;
             _immediate[key] = entry;
         }
     }
@@ -129,11 +146,20 @@ public static class AnalysisResultCache
     /// 写入缓存;同 key 已存在则覆盖,超出容量则淘汰最久未访问项。位图引用沉默丢弃,GC 兜底回收。
     /// </summary>
     public static void Put(string fingerprint, Entry entry)
+        => Put(fingerprint, entry, CaptureEpoch());
+
+    /// <summary>
+    /// 写入缓存,并确认缓存代际仍是 <paramref name="capturedEpoch"/>；
+    /// 计算期间发生全量失效时丢弃结果，避免清库瞬间回填旧数据。
+    /// </summary>
+    public static void Put(string fingerprint, Entry entry, long capturedEpoch)
     {
         if (string.IsNullOrEmpty(fingerprint) || entry == null) return;
 
         lock (_lock)
         {
+            if (_cacheEpoch != capturedEpoch) return;
+
             if (_index.TryGetValue(fingerprint, out var existing))
             {
                 _order.Remove(existing);
@@ -161,6 +187,7 @@ public static class AnalysisResultCache
     {
         lock (_lock)
         {
+            _cacheEpoch++;
             _order.Clear();
             _index.Clear();
             _immediate.Clear();

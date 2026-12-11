@@ -64,8 +64,8 @@ public sealed class AnalysisPresenter : IDisposable
     private bool _disposed;
     private bool _focusInserted;
 
-    /// <summary>本 presenter 正在落库的单图 CV 指纹；自身回写通知只失效派生，不重路由。</summary>
-    private readonly Dictionary<string, int> _selfCvWrites = new(StringComparer.Ordinal);
+    /// <summary>本 presenter 正在落库的单图 CV 键（存储身份 + 指纹）；自身回写通知只失效派生，不重路由。</summary>
+    private readonly Dictionary<(string StorageId, string Fingerprint), int> _selfCvWrites = new();
     private readonly object _selfCvLock = new();
 
     /// <summary>契约自检同步点：在单图 CV 写库前等待测试放行；生产为 null。</summary>
@@ -149,9 +149,15 @@ public sealed class AnalysisPresenter : IDisposable
 
         if (notice.Source == FeatureWriteSource.SingleCv)
         {
-            lock (_selfCvLock)
+            // 同次曝光的多个文件共享指纹：只有当前活动文件的存储身份与写入方一致时才抑制，
+            // 避免 RAW 写完瞬间切到伴侣 JPG 时把 JPG 的刷新一并吞掉。
+            string? storageId = _host.CurrentFile?.File.StorageId.Value;
+            if (!string.IsNullOrEmpty(storageId))
             {
-                if (_selfCvWrites.ContainsKey(notice.Fingerprint)) return;
+                lock (_selfCvLock)
+                {
+                    if (_selfCvWrites.ContainsKey((storageId, notice.Fingerprint))) return;
+                }
             }
         }
 
@@ -296,6 +302,7 @@ public sealed class AnalysisPresenter : IDisposable
     {
         try
         {
+            long cacheEpoch = AnalysisResultCache.CaptureEpoch();
             var fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(file, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var entry = AnalysisResultCache.TryGet(fingerprint);
@@ -307,7 +314,7 @@ public sealed class AnalysisPresenter : IDisposable
                 ct.ThrowIfCancellationRequested();
                 entry = await Task.Run(() => AnalysisComputer.Compute(data), ct).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
-                if (!string.IsNullOrEmpty(fingerprint)) AnalysisResultCache.Put(fingerprint, entry);
+                if (!string.IsNullOrEmpty(fingerprint)) AnalysisResultCache.Put(fingerprint, entry, cacheEpoch);
             }
             var baseline = entry;
             UiDispatcher.Post(() => RouteEntry(file, baseline, ct), UiPriority.Background);
@@ -418,8 +425,9 @@ public sealed class AnalysisPresenter : IDisposable
         AnalysisResultCache.Entry baseline, AnalysisResultCache.Entry immediate,
         bool allowPersist, bool dino, bool cv, CancellationToken ct)
     {
-        // 计算开始前捕获写入代际：清库期间完成的 CV 结果不得以新代际写回新库。
+        // 计算开始前捕获写入代际与缓存代际：清库期间完成的 CV 结果不得以新代际写回新库或回填缓存。
         long writeGeneration = allowPersist && cv ? PhotoDatabase.CaptureWriteGeneration() : 0;
+        long cacheEpoch = AnalysisResultCache.CaptureEpoch();
 
         ct.ThrowIfCancellationRequested();
         using var analysis = ColorEngine.ToAnalysisSrgb8(image);
@@ -474,7 +482,7 @@ public sealed class AnalysisPresenter : IDisposable
                 .ConfigureAwait(false);
 
         if (successful.Patches != null || successful.SharpnessBmp != null)
-            AnalysisResultCache.PutImmediate(cacheKey, successful);
+            AnalysisResultCache.PutImmediate(cacheKey, successful, cacheEpoch);
         var result = MergeEntries(baseline, successful, aspect);
         UiDispatcher.Post(() =>
         {
@@ -485,41 +493,51 @@ public sealed class AnalysisPresenter : IDisposable
     }
 
     /// <summary>
-    /// 单图 CV 回写：仅当前展示图确为全分辨率原图时调用；写入受 A1 代际门控，
-    /// 成功发布共有特征写入事件。自身通知由 <see cref="_selfCvWrites"/> 抑制二次重路由。
+    /// 单图 CV 回写：仅当前展示图确为全分辨率原图时调用；写入受代际门控，
+    /// 成功发布共有特征写入事件。失败只记诊断，不影响已算出的即时诊断上屏与缓存。
+    /// 自身通知由 <see cref="_selfCvWrites"/> 抑制二次重路由。
     /// </summary>
     private async Task PersistSingleCvAsync(
         ImageFile file, CvGridResult grid, int width, int height, long writeGeneration)
     {
-        string? fingerprint = await AnalysisDataReader
-            .ComputeFingerprintAsync(file, CancellationToken.None).ConfigureAwait(false);
-        if (fingerprint == null) return;
-
-        if (SingleCvPersistBarrierForTest is { } barrier)
-            await barrier().ConfigureAwait(false);
-
-        var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
-        lock (_selfCvLock)
-        {
-            _selfCvWrites.TryGetValue(fingerprint, out int active);
-            _selfCvWrites[fingerprint] = active + 1;
-        }
-
         try
         {
-            await PhotoDatabase.WriteSingleCvAsync(
-                input, fingerprint, grid.Encode(), CvGridResult.CurrentVersion,
-                width, height, writeGeneration).ConfigureAwait(false);
-        }
-        finally
-        {
+            string? fingerprint = await AnalysisDataReader
+                .ComputeFingerprintAsync(file, CancellationToken.None).ConfigureAwait(false);
+            if (fingerprint == null) return;
+
+            if (SingleCvPersistBarrierForTest is { } barrier)
+                await barrier().ConfigureAwait(false);
+
+            var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            var key = (file.File.StorageId.Value, fingerprint);
             lock (_selfCvLock)
             {
-                if (_selfCvWrites.TryGetValue(fingerprint, out int active) && active > 1)
-                    _selfCvWrites[fingerprint] = active - 1;
-                else
-                    _selfCvWrites.Remove(fingerprint);
+                _selfCvWrites.TryGetValue(key, out int active);
+                _selfCvWrites[key] = active + 1;
             }
+
+            try
+            {
+                await PhotoDatabase.WriteSingleCvAsync(
+                    input, fingerprint, grid.Encode(), CvGridResult.CurrentVersion,
+                    width, height, writeGeneration).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_selfCvLock)
+                {
+                    if (_selfCvWrites.TryGetValue(key, out int active) && active > 1)
+                        _selfCvWrites[key] = active - 1;
+                    else
+                        _selfCvWrites.Remove(key);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // 单图 CV 落库失败不得影响已算好的即时诊断上屏与即时缓存写入。
+            Console.WriteLine($"[Analysis] single CV persist failed for {file.Name}: {ex.Message}");
         }
     }
 
