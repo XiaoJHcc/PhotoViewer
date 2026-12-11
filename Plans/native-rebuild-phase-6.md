@@ -60,7 +60,7 @@
 | 6E-4 | ◐ App Store 合规冲刺。**已完成 2026-10-19**：`PrivacyInfo.xcprivacy`（不追踪/不收集；FileTimestamp C617.1+3B52.1、SystemBootTime 35F9.1、DiskSpace E174.1、UserDefaults CA92.1）、`ITSAppUsesNonExemptEncryption=false`、设备能力 arm64；核对确认不访问相册/相机/定位/网络，无需用途字符串与 ATS 例外。**2026-10-31 TestFlight 链路已通**：`publish-testflight.sh` 归档/分发签名/上传，归档校验与真机冷启动巡检脚本入库；`0.8.8 (89)` 经 TestFlight 真机连续 5 次冷启动无新增崩溃（构建 89 起修复 AOT 启动崩溃，详见 `6a95ffe`）。**余项**：App Store 审核材料与提审（作者）；后续版本仍需按 `AppBuildNumber` 递增上传。批量评分写回：产品目前没有多选批量评分入口（评分只作用于单张及其同名伴侣，失败已走 STATE-03 提示条），此项待出现批量入口时再立 | iOS | 总纲 §4.5 |
 | 6E-5 | ✅ **已完成 2026-10-19**（`df16c77`）：`Microsoft.Data.Sqlite` 10.0.13 → SQLitePCLRaw 2.1.13，GHSA-2m69-gcr7-jv3q 消除，`dotnet list --vulnerable` 无 | 全部 | Mac smoke 39、iOS similarity 9、Android main 14 / similarity 15、Windows 类型检查 0/0 |
 | 6E-6 | Release 签名材料、真机冒烟 | Android | `signing.json` 本机配置 |
-| 6E-7 | `ValidateXcodeVersion=false` 在 workload 支持 Xcode 27.1 后移除 | Mac/iOS | 非阻塞 |
+| 6E-7 | ✅ **已完成 2026-12-11**：升级 Xcode 27.2 并恢复标准 Xcode 校验，iOS 补齐 Scene 清单 | Mac/iOS | 默认 .NET 10.0.402 + workload 27.2.10029 发布验证通过；macOS DMG 公证 Accepted，iOS 本地归档签名与 dSYM 校验通过 |
 
 ## 5. 遗留事项（6C 审查前的已知项）
 

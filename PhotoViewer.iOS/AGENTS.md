@@ -70,7 +70,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [Info.plist](Info.plist) / [Entitlements.plist](Entitlements.plist) / [PrivacyInfo.xcprivacy](PrivacyInfo.xcprivacy) | 源模板身份/深色/方向；`increased-memory-limit`；隐私清单原因码。 |
+| [Info.plist](Info.plist) / [Entitlements.plist](Entitlements.plist) / [PrivacyInfo.xcprivacy](PrivacyInfo.xcprivacy) | 源模板身份/Scene 生命周期/深色/方向；`increased-memory-limit`；隐私清单原因码。 |
 | [Linker.xml](Linker.xml) / [PhotoViewer.iOS.csproj](PhotoViewer.iOS.csproj) / [edition-identity.sh](edition-identity.sh) | 保留反射程序集；edition 校验、共享源链接、Info.plist 与 ONNX 切片。 |
 | [publish.sh](publish.sh) / [publish-testflight.sh](publish-testflight.sh) / [sample](ExportOptions.AppStore.Local.sample.plist) | 完整 `dotnet publish` 验包；TestFlight 归档；描述文件映射样例。 |
 | [validate-testflight-archive.sh](validate-testflight-archive.sh) / [check-testflight-device.sh](check-testflight-device.sh) / [form-check-shots.sh](form-check-shots.sh) | 归档身份核对；设备身份/冷启动巡检；截图。 |

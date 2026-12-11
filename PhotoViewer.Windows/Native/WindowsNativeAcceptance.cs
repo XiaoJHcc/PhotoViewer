@@ -1838,8 +1838,9 @@ internal sealed partial class WindowsMainWindow
         await WaitForSmokeAsync(() => _main.FileVM.ThumbnailList.FilteredFiles.Count == 0, "五星筛选空列表");
         await Task.Delay(150);
         _root.UpdateLayout();
-        RequireSmoke(_filterBar.FilteredCountText == "0张" && _filterBar.RatingLabel == "五星",
-            $"空结果筛选没有同步显示 0张: {_filterBar.RatingLabel}/{_filterBar.FilteredCountText}");
+        string expectedEmptyCount = Strings.Format.PhotoCount(0);
+        RequireSmoke(_filterBar.FilteredCountText == expectedEmptyCount && _filterBar.RatingLabel == "五星",
+            $"空结果筛选没有同步显示 {expectedEmptyCount}: {_filterBar.RatingLabel}/{_filterBar.FilteredCountText}");
         RequireSmoke(_filmstrip.VisibleViewport.ActualWidth > 1 && _filmstrip.VisibleViewport.ActualHeight > 1,
             "空列表断言时胶片条视口无效");
         var visibleText = DescribeTextBlocks(_filmstrip, _filmstrip.VisibleViewport, out var visibleCount);
@@ -3694,7 +3695,7 @@ internal sealed partial class WindowsMainWindow
                 && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.ColumnHeight) < 0.001,
                 $"左栏筛选不是固定 90×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
 
-            string expectedCount = $"{filter.FilteredCount}张";
+            string expectedCount = Strings.Format.PhotoCount(filter.FilteredCount);
             RequireSmoke(_filterBar.FilteredCountText == expectedCount
                 && _filterBar.RatingAutomationName.Contains(expectedCount, StringComparison.Ordinal),
                 $"筛选结果张数未同步: {_filterBar.FilteredCountText}, expected={expectedCount}");
@@ -3996,7 +3997,7 @@ internal sealed partial class WindowsMainWindow
             int eq2Index = MultiIndex("Eq2");
             RequireSmoke(multi[eq2Index].IsChecked && quick.All(item => !item.IsChecked)
                 && _filterBar.RatingLabel == "二星", "共享状态变化未回填星级勾选");
-            RequireSmoke(_filterBar.FilteredCountText == $"{filter.FilteredCount}张"
+            RequireSmoke(_filterBar.FilteredCountText == Strings.Format.PhotoCount(filter.FilteredCount)
                 && _filterBar.CapsuleRatingLabel == "二星",
                 "共享状态变化后单按钮条件或张数未同步");
             var menu = _filterBar.RatingMenu;

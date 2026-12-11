@@ -14,6 +14,8 @@
              把分发名注入程序集/EXE 名，扫描器按实际产物核对。 -->
         <AssemblyName Condition="'$(WindowsReleaseAssemblyName)' != ''">$(WindowsReleaseAssemblyName)</AssemblyName>
         <Nullable>enable</Nullable>
+        <!-- System.Reactive 的 WindowsBase 6.0.2 引用由 .NET 10 主引用统一。 -->
+        <NoWarn>$(NoWarn);MSB3277</NoWarn>
         <ImplicitUsings>enable</ImplicitUsings>
         <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>

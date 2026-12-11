@@ -12,8 +12,6 @@
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <AppIcon>AppIcon</AppIcon>
-        <!-- ios workload 27.0.10722 的精确版本校验不认已验证的 Xcode 27.1。 -->
-        <ValidateXcodeVersion>false</ValidateXcodeVersion>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
