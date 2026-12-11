@@ -488,18 +488,9 @@ internal static class MetadataSessionChecks
             ImageColorSpace.Legacy, sourceWidth, sourceHeight);
     }
 
-    /// <summary>反射注入统一缓存的 Proxy 档条目；缓存键与产品解码路径完全一致。</summary>
+    /// <summary>注入统一缓存的 Proxy 档条目；缓存键与产品解码路径完全一致。</summary>
     private static void InjectCacheItem(IFileRef file, DecodedImage image, ImageSizeClass sizeClass)
-    {
-        const System.Reflection.BindingFlags Flags =
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
-        var cacheField = typeof(BitmapLoader).GetField("_cache", Flags)!;
-        var cache = cacheField.GetValue(null)!;
-        var keyType = cacheField.FieldType.GetGenericArguments()[0];
-        var key = Activator.CreateInstance(keyType, new object[] { file.StorageId.Value, sizeClass })!;
-        var indexer = cacheField.FieldType.GetProperty("Item", new[] { keyType })!;
-        indexer.SetValue(cache, new BitmapCacheItem(image, file.StorageId.Value, sizeClass), new[] { key });
-    }
+        => BitmapLoader.InjectCacheEntryForTest(file.StorageId.Value, sizeClass, image);
 
     private static async Task VerifyMergedReadAsync(Checks c, string root)
     {

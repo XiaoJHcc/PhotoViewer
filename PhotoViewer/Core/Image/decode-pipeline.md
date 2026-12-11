@@ -25,7 +25,7 @@
 
 ## 2. 缓存键、跨档复用与保留排名
 
-`BitmapLoader` 的缓存键是 `(StorageId.Value, ImageSizeClass)`，尺寸档只有 `Thumb`/`Proxy`/`Full`。像素编码不进键：同一键至多一条条目，编码变化靠复用判据或原地替换吸收，因此压力升降不会派生同档多份副本。
+`BitmapCacheStore` 的缓存键是 `(StorageId.Value, ImageSizeClass)`，尺寸档只有 `Thumb`/`Proxy`/`Full`。像素编码不进键：同一键至多一条条目，编码变化靠复用判据或原地替换吸收，因此压力升降不会派生同档多份副本。
 
 复用与替换判据：
 
@@ -43,7 +43,7 @@
 - 跨档命中只借原实例并沿用它自己的缓存租约：不复制像素、不为对方档新建条目、不改动预取档位与编码协商。
 - `TryAcquireCached(file, hint)` 与异步请求同判据，只查缓存、命中携调用方租约返回，不解码、不排队，供加载会话决定“保留前一张”。
 
-在途去重与准入：
+在途去重与准入（`InflightDecodeCoordinator`）：
 
 - 键为存储身份；代理键再拼 `#fit宽x高`（适应区框）或 `#proxy长边`（旧口径）。同键请求合并到同一条 `Lazy<Task>`，登记项携带可提升的 `DecodeTicket`；合并结果返回前按 `Reusable` 复核，不满足目标的小产物会被丢弃并补解。
 - 合并进来的更高优先级请求就地提升该解码的票面（只升不降）；P0 翻到后台已开跑的预取时，解码在原任务内按 P0 排队。
@@ -52,7 +52,7 @@
 - 准入估算按本次目标档实际协商的 `PixelEncoding` 计算每像素字节：代理按适应区框的 3:2 适屏像素（横竖两种朝向取较大者，上限 3300 万）`× bpp`，旧长边口径仍按 `targetLongEdge × max(1, targetLongEdge × 2/3) × bpp`（解码完成后 `SetActual` 精确校正），Full 按源像素 × 本次编码；`EstimateDecodedSizeAsync` 接受编码参数，避免 F16 代理被按 8 位 Full 口径低估。
 - 代理解码失败时 P0 回退 Full 以保证正确性；Full 与代理都失败才向会话报错。
 
-容量与淘汰：
+容量与淘汰（`BitmapEvictionPolicy`）：
 
 - `EffectiveCacheCapacityBytes = max(256 MB, min(用户上限, 预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用))`；默认 Caution 进入阈值 20% 时系数为 75%。非缓存占用 = `max(0, footprint − 主分区缓存)`，含缩略图分区与池空闲字节。每轮 Governor 探测后重算。
 - `AutomaticCacheLimit` 为 true 时忽略用户内存/数量上限，主分区张数按 400；预算或 footprint 未知时退回用户上限。
@@ -62,7 +62,7 @@
 - 缩略图分区独立按张数/字节上限修剪，不参与主分区容量账；文件夹切换可整批 `ClearThumbnailClass`。
 - 压力矩阵：Caution 只淘汰未入排名的主分区与缩略图条目（完整保留 ±3 窗口与排名内项）；Warning 主分区保留排名 ≤3（当前/上一张/方向 ±1），缩略图只留排名内；Critical 全库只留排名 0；无排名时退回“只留最近访问的一张 Full”。
 
-批量分析取图：
+批量分析取图（`AnalysisImageFacade`）：
 
 - `AcquireAnalysisImageAsync` 在后台线程完成元数据读取、预留、回收与解码，自进 `BatchAnalysisContext` 与 P3 票面；产物经 `ColorEngine.ToAnalysisSrgb8` 统一为 sRGB8、显示朝向，不进入展示 LRU。
 - 命中展示 Full 或已达源分辨率的代理时只借原实例；缓存候选不是全分辨率时丢弃并重解一次，仍不是则按伪 Full 抛 `InvalidOperationException`（与容器/EXIF 逻辑尺寸按 95% 容差比对）。

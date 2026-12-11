@@ -33,8 +33,6 @@ internal static class MemoryAdmissionChecks
         typeof(MemoryGovernor).GetField("_wasHighPressure", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException("MemoryGovernor._wasHighPressure 字段不存在，恢复观察期无法复位。");
 
-    private const BindingFlags CacheFlags = BindingFlags.NonPublic | BindingFlags.Static;
-
     private static readonly MethodInfo AdmissionCapRatioMethod =
         typeof(MemoryGovernor).GetMethod("AdmissionCapRatio", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException("MemoryGovernor.AdmissionCapRatio 方法不存在，额度比例无法校验。");
@@ -641,16 +639,9 @@ internal static class MemoryAdmissionChecks
         WasHighPressureField.SetValue(null, false);
     }
 
-    /// <summary>反射注入统一缓存的合成条目：缓存键与产品路径一致，尺寸档任选。</summary>
+    /// <summary>注入统一缓存的合成条目：缓存键与产品路径一致，尺寸档任选。</summary>
     private static void InjectCacheItem(string path, ImageSizeClass sizeClass)
-    {
-        var cacheField = typeof(BitmapLoader).GetField("_cache", CacheFlags)!;
-        var cache = cacheField.GetValue(null)!;
-        var keyType = cacheField.FieldType.GetGenericArguments()[0];
-        var key = Activator.CreateInstance(keyType, [path, sizeClass])!;
-        var indexer = cacheField.FieldType.GetProperty("Item", [keyType])!;
-        indexer.SetValue(cache, new BitmapCacheItem(CreateSyntheticImage(), path, sizeClass), [key]);
-    }
+        => BitmapLoader.InjectCacheEntryForTest(path, sizeClass, CreateSyntheticImage());
 
     /// <summary>确定性合成展示图：小尺寸只为驱动缓存修剪，不占预算。</summary>
     private static DecodedImage CreateSyntheticImage()

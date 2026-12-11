@@ -327,18 +327,7 @@ internal static class ProxyFitExactChecks
             edge is { Left: 200, Top: 200, Width: 800, Height: 600, Snapped: true });
     }
 
-    private static List<string> InFlightKeys()
-    {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        var field = typeof(BitmapLoader).GetField("_inFlight", flags)
-            ?? throw new InvalidOperationException("BitmapLoader._inFlight 字段不存在");
-        var dictionary = field.GetValue(null)!;
-        var keys = (System.Collections.IEnumerable)dictionary.GetType().GetProperty("Keys")!.GetValue(dictionary)!;
-        var result = new List<string>();
-        foreach (var key in keys)
-            if (key is string text) result.Add(text);
-        return result;
-    }
+    private static List<string> InFlightKeys() => BitmapLoader.InFlightKeysForTest.ToList();
 
     /// <summary>合成适应区解码器：按目标解析出的长边等比缩小源图，并保留完整源尺寸与方向元数据。</summary>
     private sealed class FitDecoder : IPresentationImageDecoder

@@ -10,7 +10,11 @@
 
 | 文件 | 职责 |
 |---|---|
-| [BitmapLoader.cs](BitmapLoader.cs) | 统一 LRU + 分级解码：准入、在途去重、跨档复用、排名淘汰、分析取图。 |
+| [BitmapLoader.cs](BitmapLoader.cs) | 稳定门面：统一 LRU 与分级解码的对外入口，只做组合与转发（解码器注入、代理适应区框与显示尺寸查询、预取/离线/缩略图/统计入口）。 |
+| [BitmapCacheStore.cs](BitmapCacheStore.cs) | 统一缓存存储：主/缩略图分区、`(StorageId.Value, ImageSizeClass)` 统一键、原子 `TryAdd`/`TryUpdate` 与 `Supersedes`、跨档借用与保真判定、单图/整类失效与 `CacheStatusChanged` 发布。 |
+| [BitmapEvictionPolicy.cs](BitmapEvictionPolicy.cs) | 缓存淘汰策略：`IMemoryClient` 登记、有效容量推导、保留排名与 LRU 淘汰序、`EnsureCapacityAsync`（先释放池空闲再按权限淘汰）、缩略图分区修剪与四级压力 `Trim`。 |
+| [InflightDecodeCoordinator.cs](InflightDecodeCoordinator.cs) | 在途解码协调：去重与 `DecodeTicket` 单调提权、取消/准入拒绝自动重发、代理与 Full 解码本体、准入估算与 `SetActual` 实际字节复核。 |
+| [AnalysisImageFacade.cs](AnalysisImageFacade.cs) | 批量分析取图：全分辨率/缩略图租约、`BatchAnalysisContext` 作用域、短命 sRGB8 转换、工作集准入与 `ReclaimForAnalysis` 定向回收。 |
 | [BitmapListThumbnails.cs](BitmapListThumbnails.cs) | 列表缩略图端口的缓存实现：Thumb 档查询/写入/移出与 `ThumbnailService` 解码，供 `ImageFile` 经 `IListThumbnailAccess` 消费。 |
 | [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖；统一消费 `ApplicationActivityGate` 并保留诊断计数，按当前文件 `StorageProfile` 收口预取半径、后台并发与沿 P0 深度；当前图/列表/设置经只读端口、分析预热经回调端口消费（CACHE-06）。 |
 | [IPrefetchPorts.cs](IPrefetchPorts.cs) | 预取只读端口：浏览侧当前照片/列表快照/翻页方向/分析栏可见性，设置侧窗口份数与后台并发及变化通知，另含分析预热回调；实现与注入在 B3 编排层。 |
@@ -24,6 +28,7 @@
 
 - **全平台中立**：只用 `DecodedImage`、`IFileRef` 与纯托管像素；不引用 UI 框架或平台位图类型。
 - **租约配对**：每次成功 `TryAcquire` 恰好一次 `Release`；缓存淘汰只释放自己那份，归零才回池。
+- **锁边界**：全清、容量清理、压力修剪与定向回收共用缓存闸；容量保障由容量信号量串行，缩略图超限修剪独立执行，在途解码使用并发字典。持缓存闸期间只做字典操作与纯托管租约归还，不等待解码、不调用外部回调。
 - **100% 必走 Full**：放大到物理 100% 及细节预览只消费 Full；代理仅用于适应态与快速上屏。
 - **色彩语义单源**：产物色彩只由 `SkiaImageCodec` 的 `ColorSpace`/`IccProfile` 声明，下游不按扩展名或位深猜色域。
 - **准入与代际**：一切解码先经 `MemoryGovernor.TryAcquire`（P0 豁免但记账），结果仅在代际仍当前时上屏。

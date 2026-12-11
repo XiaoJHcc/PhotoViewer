@@ -308,18 +308,9 @@ internal static class PresentationCacheChecks
             ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation: 1, iccProfile: IccProfile);
     }
 
-    /// <summary>反射把条目放进统一缓存：默认 Bgra32 产物无法经策略协商路径产出。</summary>
+    /// <summary>注入统一缓存：默认 Bgra32 产物无法经策略协商路径产出。</summary>
     private static void InjectCacheItem(IFileRef file, DecodedImage image, ImageSizeClass sizeClass)
-    {
-        const System.Reflection.BindingFlags Flags =
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
-        var cacheField = typeof(BitmapLoader).GetField("_cache", Flags)!;
-        var cache = cacheField.GetValue(null)!;
-        var keyType = cacheField.FieldType.GetGenericArguments()[0];
-        var key = Activator.CreateInstance(keyType, [file.StorageId.Value, sizeClass])!;
-        var indexer = cacheField.FieldType.GetProperty("Item", [keyType])!;
-        indexer.SetValue(cache, new BitmapCacheItem(image, file.StorageId.Value, sizeClass), [key]);
-    }
+        => BitmapLoader.InjectCacheEntryForTest(file.StorageId.Value, sizeClass, image);
 
     /// <summary>BitmapLoader / ThumbnailService 的注入状态快照：测试注入后按原样恢复，不给后续用例留残留。</summary>
     private sealed class PresentationInjection

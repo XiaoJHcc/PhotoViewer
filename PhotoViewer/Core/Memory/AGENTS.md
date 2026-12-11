@@ -22,5 +22,5 @@
 | [ImageBufferPool.cs](ImageBufferPool.cs) | 分档像素池：租用/归还、空闲上限、压力拒收、定向释放、退出清空与后台 GC；`CreateImage` 把租用与归还回调成对交给像素载体。 |
 | [DecodeContext.cs](DecodeContext.cs) | 解码优先级 `DecodePriority`、AsyncLocal 解码票面 `DecodeContext` 与只升不降的 `DecodeTicket`。 |
 | [BatchAnalysisContext.cs](BatchAnalysisContext.cs) | 批量分析意图：内存 CAS 准入、共享 CPU 调度器、取消代际与 root 背压。 |
-| [PerfTrace.cs](PerfTrace.cs) | 解码计时环形缓冲（200 样本）：`BitmapLoader` P0 命中/miss 埋点，快照携带 miss p50/mean。 |
+| [PerfTrace.cs](PerfTrace.cs) | 解码计时环形缓冲（200 样本）：展示缓存 P0 命中/miss 埋点，快照携带 miss p50/mean。 |
 | [PressureLevel.cs](PressureLevel.cs) | `Normal`/`Caution`/`Warning`/`Critical` 四级；进入阈值 20/12/6%、退出 +5%（可用占预算比），公开静态属性可调。 |
