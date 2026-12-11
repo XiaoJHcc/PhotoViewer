@@ -21,6 +21,19 @@ public sealed class FileSettingsStore : ISettingsStore
 
     public string FilePath { get; }
 
+    /// <summary>
+    /// 本载体是否正指向当前进程只读的数据根设置文档；仓库据此在初始化时直接进入不可写状态。
+    /// </summary>
+    internal bool TargetsReadOnlyDefaultRoot
+        => AppDataRoot.IsInitialized && AppDataRoot.IsReadOnly && TargetsDefaultRoot;
+
+    /// <summary>按规范化绝对路径判断是否落在数据根设置文档；Windows 忽略大小写，其余平台按序数比较。</summary>
+    private bool TargetsDefaultRoot
+        => string.Equals(
+            Path.GetFullPath(FilePath),
+            Path.GetFullPath(AppDataRoot.SettingsFilePath),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     public async Task<SettingsStoreLoadResult> LoadAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -71,11 +84,11 @@ public sealed class FileSettingsStore : ISettingsStore
         return Task.FromResult<string?>(backupPath);
     }
 
-    /// <summary>设置文档正好落在进程数据根时，写入前执行数据根只读守卫。</summary>
+    /// <summary>设置文档经规范化后正好落在进程数据根时，写入前执行数据根只读守卫。</summary>
     private void EnsureDefaultRootWritable()
     {
         if (!AppDataRoot.IsInitialized) return;
-        if (string.Equals(FilePath, AppDataRoot.SettingsFilePath, StringComparison.Ordinal))
+        if (TargetsDefaultRoot)
             AppDataRoot.EnsureWritable();
     }
 

@@ -65,7 +65,7 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer", Layer.B4, IncludesSubnamespaces: false),
     ];
 
-    /// <summary>根 PhotoViewer.Core 的现存类型清单；Exif 命名空间归位后应为空。</summary>
+    /// <summary>根 <c>PhotoViewer.Core</c> 不承载类型。</summary>
     private static readonly string[] BaselineRootCoreTypes = [];
 
     /// <summary>根 PhotoViewer 的现存类型清单；压测隔离后删除。</summary>
@@ -106,7 +106,7 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Core.Exif.RatingWriteFailure", "PhotoViewer.Core.Image.ImageFile",
             "评分结果仍携带 Core.Image 照片实体；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
         new("PhotoViewer.Core.Storage.PrefetchedPhotoMetadata", "PhotoViewer.Core.Exif.XmpRatingSnapshot",
-            "预取元数据仍携带 Core.Exif 评分快照；待预取摘要与评分口径拆分后清除"),
+            "预取元数据仍携带 Core.Exif 评分快照；待 C1 拆分预取摘要与评分快照后清除"),
     ];
 
     public static void Run(Checks c)
@@ -712,6 +712,10 @@ internal static class ArchitectureDependencyChecks
         public PrimitiveTypeCode GetUnderlyingEnumType(AttributeType type)
         {
             var resolved = type.FullName is { } name ? Type.GetType(name, throwOnError: false) : null;
+            // 同一程序集内的枚举不会被 Type.GetType（只按 mscorlib/调用方程序集解析）命中，回退到被扫描程序集查找。
+            resolved ??= type.FullName is { } scannedName
+                ? typeof(PhotoViewer.Core.Design.StringCatalog).Assembly.GetType(scannedName, throwOnError: false)
+                : null;
             if (resolved is not { IsEnum: true })
                 throw new InvalidOperationException($"无法解析自定义特性枚举类型 {type.FullName ?? "（未知）"} 的底层类型。");
 

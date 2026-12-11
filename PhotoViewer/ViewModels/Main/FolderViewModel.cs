@@ -5,8 +5,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -213,6 +213,39 @@ public class FolderViewModel : ReactiveObject, IDisposable
     internal void InvalidateMetadataCache(IEnumerable<StorageItemId> ids)
     {
         foreach (var id in ids) _metadataCache.Invalidate(id);
+    }
+
+    /// <summary>显式刷新时同步失效照片与已知 sidecar 的 io_cache 条目；缓存不可用不影响刷新。</summary>
+    private static async Task InvalidateIoMetadataCacheAsync(
+        IEnumerable<ImageFile> files,
+        RatingSidecarIndex? sidecarIndex)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            ids.Add(file.File.StorageId.Value);
+            foreach (var source in file.RatingSources)
+            {
+                if (source.Source == XmpRatingSource.Sidecar)
+                    ids.Add(source.File.StorageId.Value);
+            }
+
+            if (sidecarIndex?.Find(file.Name) is { } indexedSidecar)
+                ids.Add(indexedSidecar.StorageId.Value);
+        }
+
+        foreach (var id in ids)
+        {
+            try
+            {
+                await IoMetadataCacheDatabase.InvalidateStorageAsync(id, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Folder] 失效 IO 元数据缓存失败（{id}）：{ex.Message}");
+            }
+        }
     }
 
     /// <summary>显式刷新后按磁盘真值更新 sidecar 索引，并把索引重新挂回文件对象。</summary>
@@ -1096,8 +1129,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
         bool markRatingsLoaded,
         RatingSidecarIndex? sidecarIndex)
     {
-        // 显式刷新永远重新读盘：先失效这些文件的会话缓存，避免刷新成功后又命中旧摘要。
+        // 显式刷新永远重新读盘：先失效这些文件的会话缓存与 IO 元数据缓存，避免刷新成功后又命中旧摘要。
         InvalidateMetadataCache(files.Select(file => file.File.StorageId));
+        await InvalidateIoMetadataCacheAsync(files, sidecarIndex).ConfigureAwait(false);
 
         var profile = _currentFolder?.Profile ?? (files.Count > 0 ? files[0].File.Profile : StorageProfile.LocalFast);
         int parallelism = Math.Max(1, profile.MetadataParallelism);

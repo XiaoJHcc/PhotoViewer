@@ -159,6 +159,29 @@ internal static class AppDataRootChecks
             failures.Add("默认设置写入异常类型不符：" + exception.GetType().Name);
         }
 
+        // 只读数据根下仓库初始化即不可提交，提交被拒绝且不会落盘。
+        try
+        {
+            var repository = new PhotoViewer.Core.Settings.SettingsRepository(
+                new PhotoViewer.Core.Settings.FileSettingsStore(AppDataRoot.SettingsFilePath),
+                new PhotoViewer.Core.Platform.DefaultPerformanceBudget(),
+                appleKeyboard: false);
+            repository.InitializeAsync().GetAwaiter().GetResult();
+            if (repository.CanCommit) failures.Add("只读数据根初始化后 CanCommit 仍为 true");
+            if (string.IsNullOrWhiteSpace(repository.LastLoadError))
+                failures.Add("只读数据根初始化未记录只读错误");
+            if (repository.CommitAsync(repository.Current).GetAwaiter().GetResult())
+                failures.Add("只读数据根提交未被拒绝");
+            if (repository.CanCommit) failures.Add("只读提交被拒后 CanCommit 仍为 true");
+            if (string.IsNullOrWhiteSpace(repository.LastSaveError))
+                failures.Add("只读数据根提交未记录保存错误");
+            if (File.Exists(AppDataRoot.SettingsFilePath)) failures.Add("只读数据根落盘了设置文件");
+        }
+        catch (Exception exception)
+        {
+            failures.Add("只读数据根的设置仓库异常：" + exception);
+        }
+
         PhotoViewer.Core.Database.PhotoDatabase.Initialize();
         try
         {

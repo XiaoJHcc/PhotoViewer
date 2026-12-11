@@ -18,8 +18,8 @@
 
 ## 本模块硬约束
 
-- 拍摄墙钟只来自 EXIF `DateTimeOriginal` 或枚举阶段的协议时间；**不得**以 `ModifiedDate`、文件名中的时间或解码时间回退。
+- 身份探针与匹配（`PhotoIdentityProbe`/`PhotoIdentityMatcher`）严禁以 `ModifiedDate` 回退；`PhotoFingerprint` 按 `IDEN-05` 作为 `features.db` 兼容指纹例外，允许无 EXIF 时使用 UTC `ModifiedDate` 回退。
 - 匹配严格按 L1（UMID / 序列号 + ImageUniqueID / 序列号 + 快门计数）→ L2（同墙钟 + 同名或别名）→ L3（同墙钟 + 亚秒 + 机型 + 曝光签名）执行；同一层级命中多个候选返回 `Ambiguous`，不继续降级猜测。全零唯一串与零快门计数属于占位值，不参与 L1。
 - L2 只比较双方都有值的机型、序列号与亚秒，允许 PTP 无亚秒与本地 RAW 互补；L3 要求亚秒与机型双方非空且一致，序列号双方有值必须一致，焦距/光圈/快门/ISO 双方有值必须一致。
-- `Enrich` 只补空列，绝不覆盖已存非空真值；历史 v1 指纹只在存在 EXIF 拍摄墙钟时计算。
+- `Enrich` 只补空列，绝不覆盖已存非空真值；历史 v1 指纹在无 EXIF 墙钟时按 `IDEN-05` 使用 UTC 文件修改时间回退。
 - 严禁视觉相似度、文件名模糊匹配与文件修改时间参与身份判定。

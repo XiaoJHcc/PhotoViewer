@@ -13,7 +13,7 @@ namespace PhotoViewer.Core.AI;
 /// 分析栏只读门面:从 <see cref="ImageFile"/> 出发计算指纹,AI 版并行读 photo_patches + photos.cv_grid,
 /// 标准版只读 photos.cv_grid;返回反序列化后的 patch token（AI）与 <see cref="CvGridResult"/>(含 CV 实际解码尺寸)。
 ///
-/// 抽自 <see cref="PhotoViewer.ViewModels.Tools.DinoDebugViewModel"/>.TryReadCachedAsync,差别在于:
+/// 抽自诊断页的只读缓存读取路径,差别在于:
 /// 仅做读库,不触发任何解码 / ONNX 推理 / CV 重算 — 缺失即为缺失,由调用方决定如何呈现(显示"未提取"占位)。
 ///
 /// 切分两步:<see cref="ComputeFingerprintAsync"/> 同步算指纹给 <see cref="AnalysisResultCache"/> 命中检查用,

@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Settings;
@@ -16,7 +15,7 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// 主缩略图列表的视图模型。
 /// 职责:筛选/排序文件源、提供 <see cref="FilteredFiles"/> 给 UI、调度可见区域的缩略图加载与位图预取。
 /// </summary>
-public class ThumbnailListViewModel : ReactiveObject
+public class ThumbnailListViewModel : ReactiveObject, IDisposable
 {
     private readonly MainViewModel _main;
     private readonly FolderViewModel _folder;
@@ -51,6 +50,8 @@ public class ThumbnailListViewModel : ReactiveObject
     internal event Action? FilterProjectionChanged;
 
     private readonly BitmapPrefetcher _bitmapPrefetcher;
+    private readonly PrefetchSettingsSource _prefetchSettingsSource;
+    private bool _disposed;
 
     /// <summary>本列表的缩略图会话令牌；停止加载时取消并换新，只影响自身提交的工作。</summary>
     private CancellationTokenSource _thumbnailSession = new();
@@ -122,9 +123,10 @@ public class ThumbnailListViewModel : ReactiveObject
 
         BitmapLoader.CacheStatusChanged += OnCacheStatusChanged;
 
+        _prefetchSettingsSource = new PrefetchSettingsSource(_main.Settings);
         _bitmapPrefetcher = new BitmapPrefetcher(
             new PrefetchBrowseSource(_main, this),
-            new PrefetchSettingsSource(_main.Settings),
+            _prefetchSettingsSource,
             new PrefetchAnalysisPrewarmer());
 
         _main.WhenAnyValue(m => m.CurrentFile)
@@ -615,4 +617,16 @@ public class ThumbnailListViewModel : ReactiveObject
     }
 
     #endregion
+
+    /// <summary>停止本列表的预取与缩略图会话，并释放设置端口订阅；由主视图模型关闭序列调用。</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        BitmapLoader.CacheStatusChanged -= OnCacheStatusChanged;
+        _bitmapPrefetcher.Dispose();
+        _prefetchSettingsSource.Dispose();
+        _thumbnailSession.Cancel();
+        _thumbnailSession.Dispose();
+    }
 }

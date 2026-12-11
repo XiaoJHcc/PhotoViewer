@@ -1,4 +1,3 @@
-using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
 using PhotoViewer.ViewModels.Main;

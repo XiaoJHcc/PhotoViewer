@@ -37,6 +37,7 @@ internal static class MetadataSessionChecks
             await VerifyThumbnailCancellationReleasesAsync(c, root);
             await VerifySidecarIndexRaceAsync(c, root);
             await VerifyContinuousIndexChangeAsync(c, root);
+            await VerifyWriteBackIndexGuardAsync(c, root);
             await VerifyNoExifCompletionAsync(c, root);
             await VerifyThumbnailSingleOpenAsync(c, root);
             await VerifyEstimateDecodedSizeReusesProxyCacheAsync(c, root);
@@ -276,6 +277,37 @@ internal static class MetadataSessionChecks
         var ratingSidecar = ratingImage.RatingSources
             .SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
         c.True("连续变化后仅星级读取也按磁盘真值收官", ratingSidecar is { Value: 5 });
+    }
+
+    /// <summary>
+    /// 读取结果定格后推进 sidecar 索引：写回临界区必须拒绝旧来源快照，保留已发布的新状态。
+    /// </summary>
+    private static async Task VerifyWriteBackIndexGuardAsync(Checks c, string root)
+    {
+        c.Section("读取完成到写回前的索引版本校验");
+        var directory = Path.Combine(root, "rating-writeback-guard");
+        Directory.CreateDirectory(directory);
+        var photoPath = Path.Combine(directory, "guarded.jpg");
+        var sidecarPath = Path.ChangeExtension(photoPath, ".xmp");
+        await File.WriteAllBytesAsync(photoPath, Jpeg(5));
+        await File.WriteAllBytesAsync(sidecarPath, Packet(2));
+
+        var index = new RatingSidecarIndex();
+        index.Register(new LocalFileRef(sidecarPath));
+        var image = new ImageFile(new LocalFileRef(photoPath));
+        image.UpdateCachedRating(4);
+        long readVersion = index.Version;
+        index.Invalidate("guarded.jpg");
+
+        var stale = new XmpRatingSnapshot(XmpRatingState.Rated, 2, XmpRatingSource.Embedded);
+        image.ApplyRatingSnapshotIfCurrent(
+            stale,
+            [new RatingSourceState(XmpRatingSource.Embedded, image.File, stale)],
+            index,
+            readVersion);
+
+        c.True("读取返回后索引推进时不写回旧快照",
+            image.Rating == 4 && image.RatingSources is [{ Value: 4 }]);
     }
 
     /// <summary>完整 EXIF 读取返回 null 时仍完成加载态，列表不永久停在加载中。</summary>

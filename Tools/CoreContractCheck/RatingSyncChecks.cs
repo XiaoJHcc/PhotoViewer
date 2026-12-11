@@ -43,6 +43,7 @@ internal static class RatingSyncChecks
         await CheckPreciseColumnWriteAsync(c, dir);
         await CheckCancellationAsync(c, dir);
         await CheckViewModelIntegrationAsync(c, dir);
+        await CheckExplicitRefreshInvalidatesIoCacheAsync(c, dir);
 
         Console.WriteLine();
         Console.WriteLine($"  星级同步新增 {c.Passed - startPassed} 项断言");
@@ -1246,7 +1247,40 @@ internal static class RatingSyncChecks
         transaction.Commit();
     }
 
+    // ------------------------------------------------------------------ EXIF-05 显式刷新 io_cache 扇出
+
+    /// <summary>显式刷新同时失效照片与已存在 sidecar 的 io_cache 条目；无库时为空操作。</summary>
+    private static async Task CheckExplicitRefreshInvalidatesIoCacheAsync(Checks c, string root)
+    {
+        c.Section("EXIF-05 显式刷新失效 io_cache");
+        string dir = CreateSubDir(root, "refresh-io-cache");
+        string photoPath = Path.Combine(dir, "refresh-cache.jpg");
+        string sidecarPath = Path.ChangeExtension(photoPath, ".xmp");
+        CopyFixture("Fixtures/jpeg/color-srgb.jpg", dir, "refresh-cache.jpg");
+        await File.WriteAllBytesAsync(sidecarPath, Packet(4));
+
+        using var main = new MainViewModel();
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(dir));
+        var photo = main.FolderVM.AllFiles.Single();
+        for (int i = 0; i < 250 && !main.FolderVM.AreRatingsLoaded; i++)
+            await Task.Delay(20);
+
+        var sidecar = new LocalFileRef(sidecarPath);
+        await IoMetadataCacheDatabase.WriteAsync(photo.File.StorageId.Value, 1, 1, [1]);
+        await IoMetadataCacheDatabase.WriteAsync(sidecar.StorageId.Value, 1, 1, [2]);
+
+        // 同目录重开走复用对象的显式刷新路径：读完即失效会话缓存并重建 sidecar 索引。
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(dir));
+
+        c.True("显式刷新失效照片与 sidecar 的 io_cache 条目",
+            await IoMetadataCacheDatabase.ReadAsync(photo.File.StorageId.Value, 1, 1) == null
+            && await IoMetadataCacheDatabase.ReadAsync(sidecar.StorageId.Value, 1, 1) == null);
+    }
+
     // ------------------------------------------------------------------ sidecar 文本
+
+    private static byte[] Packet(int value) => Encoding.UTF8.GetBytes(
+        $"<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:Rating='{value}'/></rdf:RDF></x:xmpmeta>");
 
     private static byte[] AddDcTitle(byte[] minimalSidecar, string title)
     {

@@ -200,6 +200,15 @@ public sealed class SettingsRepository
             _loadOutcome = outcome;
             _writable = writable;
             _corruptBackupPath = backupPath;
+
+            // 数据根只读时读取仍可成功，但设置文档不可能落盘：初始化即进入不可写态，CanCommit 立即为 false。
+            if (_store is FileSettingsStore { TargetsReadOnlyDefaultRoot: true })
+            {
+                _writable = false;
+                LastLoadError ??= StatusMessages.PlainFailed(Strings.Action.ReadSettings,
+                    Strings.Reason.ReadOnly, Strings.Advice.DefaultsUsedReadOnly);
+            }
+
             _initialized = true;
             state = SnapshotState();
         }
@@ -251,6 +260,16 @@ public sealed class SettingsRepository
             {
                 throw;
             }
+            catch (UserFacingException ex) when (IsReadOnlyDefaultRoot)
+            {
+                // 只读数据根下的写入失败意味着设置文档永远不可落盘：进入不可写态，锁外发布一次状态。
+                Console.Error.WriteLine($"[SettingsRepository] 保存设置失败（只读数据根）: {ex}");
+                var (reason, advice) = StatusMessages.ReasonAndAdviceFor(ex);
+                LastSaveError = StatusMessages.PlainFailed(Strings.Action.SaveSettings, reason,
+                    advice ?? Strings.Advice.ChangesNotSaved);
+                _writable = false;
+                state = SnapshotState();
+            }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"[SettingsRepository] 保存设置失败: {ex}");
@@ -299,4 +318,10 @@ public sealed class SettingsRepository
 
     private SettingsRepositoryStateChangedEventArgs SnapshotState()
         => new(_current, _loadOutcome, _writable, _corruptBackupPath);
+
+    /// <summary>设置文档是否落在当前只读的数据根：只读根一旦确认，任何 UserFacingException 都视为永久不可写。</summary>
+    private bool IsReadOnlyDefaultRoot
+        => _store is FileSettingsStore fs
+            ? fs.TargetsReadOnlyDefaultRoot
+            : AppDataRoot.IsInitialized && AppDataRoot.IsReadOnly;
 }

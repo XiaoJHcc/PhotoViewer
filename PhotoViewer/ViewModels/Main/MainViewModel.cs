@@ -605,6 +605,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         // 提取自己的存储访问租约由后台任务在收尾时归还,UI 线程不等它结束。
         FileVM.SimilarityPanel.Dispose();
 #endif
+        FileVM.ThumbnailList.Dispose();
         FolderVM.Dispose();
         RatingSources.Dispose();
         Settings.Dispose();

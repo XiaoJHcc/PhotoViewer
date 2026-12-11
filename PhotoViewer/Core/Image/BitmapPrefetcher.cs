@@ -22,7 +22,7 @@ namespace PhotoViewer.Core.Image;
 /// 预取邻居后,若分析栏可见,经分析预热端口为该邻居预热分析缓存(读 DB + 派生层现算)。
 /// PCA SVD 是切图卡顿的主因 — 邻居预热后切图变成纯 UI 线程 swap。
 /// </summary>
-public class BitmapPrefetcher
+public class BitmapPrefetcher : IDisposable
 {
     private readonly IPrefetchBrowseSource _browse;
     private readonly IPrefetchSettingsSource _settings;
@@ -30,13 +30,15 @@ public class BitmapPrefetcher
 
     private CancellationTokenSource? _currentAroundCts;
     private CancellationTokenSource? _currentVisibleCenterCts;
+    private bool _disposed;
     private int _normalParallelism = 2; // 设置值镜像;Warning 起被 Governor 指令覆盖为 1
     // 当前文件介质画像给定的后台解码上限（null = 沿用设置值）；用于目录切换时恢复正确并发度。
     private int? _profileParallelismLimit;
 
     // ── 存活实例与诊断计数 ──────────────────────────────────────────────────────
-    // 应用活跃状态由 Core.Platform.ApplicationActivityGate 统一维护；本类只保留存活实例的弱引用，
-    // 并在闸门事件中记账/重排。实例不订阅静态事件，不产生退出后残留的强引用。
+    // 应用活跃状态由 Core.Platform.ApplicationActivityGate 统一维护；实例只以弱引用登记，
+    // 闸门与代理目标就绪的静态事件由类型级处理器遍历存活实例。实例级订阅（内存压力与设置端口）
+    // 在 Dispose 中对称注销，存活实例表随释放同步收缩。
     private static readonly object InstanceGate = new();
     private static readonly List<WeakReference<BitmapPrefetcher>> LiveInstances = new();
     private static bool _proxyTargetReadyHooked;
@@ -166,17 +168,60 @@ public class BitmapPrefetcher
         // 调度器静态化后拿不到设置实例,这里一次性挂钩同步并发度上限
         _normalParallelism = Math.Max(1, _settings.NativePreloadParallelism);
         DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
-        _settings.NativePreloadParallelismChanged += v =>
-        {
-            _normalParallelism = Math.Max(1, v);
-            // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
-            if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
-                DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
-                    _normalParallelism, _profileParallelismLimit, pressureWarning: false);
-        };
+        _settings.NativePreloadParallelismChanged += OnNativePreloadParallelismChanged;
 
         // 压力响应:Caution 收窄预取窗口;Warning/Critical 取消在途轮次;Normal 且过恢复观察期后恢复
         MemoryGovernor.LevelChanged += OnMemoryPressureChanged;
+    }
+
+    /// <summary>
+    /// 注销实例级订阅、移出存活实例表并取消在途轮次；可由宿主在关闭序列中安全重复调用。
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _settings.NativePreloadParallelismChanged -= OnNativePreloadParallelismChanged;
+        MemoryGovernor.LevelChanged -= OnMemoryPressureChanged;
+
+        lock (InstanceGate)
+        {
+            for (int i = LiveInstances.Count - 1; i >= 0; i--)
+            {
+                if (!LiveInstances[i].TryGetTarget(out var target)) LiveInstances.RemoveAt(i);
+                else if (ReferenceEquals(target, this)) LiveInstances.RemoveAt(i);
+            }
+
+            // 最后一个实例释放后同步摘除类型级代理就绪回调，避免静态事件长期指向已空集合。
+            if (LiveInstances.Count == 0 && _proxyTargetReadyHooked)
+            {
+                BitmapLoader.ProxyTargetReady -= OnProxyTargetReady;
+                _proxyTargetReadyHooked = false;
+            }
+        }
+
+        CancelAndDispose(ref _currentAroundCts);
+        CancelAndDispose(ref _currentVisibleCenterCts);
+        GC.SuppressFinalize(this);
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? source)
+    {
+        source?.Cancel();
+        source?.Dispose();
+        source = null;
+    }
+
+    /// <summary>设置端口的后台解码并发变化：压力下由内存治理接管，不覆盖调度器上限。</summary>
+    private void OnNativePreloadParallelismChanged(int value)
+    {
+        if (_disposed) return;
+        _normalParallelism = Math.Max(1, value);
+        // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
+        if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
+            DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
+                _normalParallelism, _profileParallelismLimit, pressureWarning: false);
     }
 
     /// <summary>
@@ -262,6 +307,7 @@ public class BitmapPrefetcher
     /// <summary>压力级别变化响应:Caution 只收窄预取窗口;Warning/Critical 取消在途轮次并降并发;回 Normal 过观察期后恢复。</summary>
     private void OnMemoryPressureChanged(PressureLevel level)
     {
+        if (_disposed) return;
         // Caution 不取消、不停止预载:规划时把窗口收窄到 ±3 核心窗口即可。
         if (level >= PressureLevel.Warning)
         {
@@ -279,6 +325,7 @@ public class BitmapPrefetcher
             {
                 // 略过观察期右边界,避免与状态机时间戳的毫秒级抖动撞在边界上误判仍在观察期。
                 await Task.Delay(MemoryGovernor.RecoveryHold + TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
+                if (_disposed) return;
                 if (MemoryGovernor.CurrentLevel == PressureLevel.Normal && !MemoryGovernor.InRecoveryHold)
                     PrefetchAroundCurrent();
             });
@@ -307,6 +354,7 @@ public class BitmapPrefetcher
     /// </summary>
     public void PrefetchAroundCurrent()
     {
+        if (_disposed) return;
         _currentAroundCts?.Cancel();
         _currentAroundCts = new CancellationTokenSource();
         var ct = _currentAroundCts.Token;
@@ -472,6 +520,7 @@ public class BitmapPrefetcher
     /// </summary>
     public void PrefetchVisibleCenter(int firstIndex, int lastIndex)
     {
+        if (_disposed) return;
         _currentVisibleCenterCts?.Cancel();
         // 份数为 0 即关闭列表滚动预载：不建延迟任务，滚动停止后也不解任何图。
         if (_settings.VisibleCenterPreloadCount <= 0) return;

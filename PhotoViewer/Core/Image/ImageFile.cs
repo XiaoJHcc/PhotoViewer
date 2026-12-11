@@ -523,8 +523,9 @@ public class ImageFile : ReactiveObject
     /// <summary>
     /// 连续索引变化下的有界重试：每次读取前捕获版本，读取后版本变化则重试；
     /// 一旦发生过变化，重试结果也可能是失效后的残缺集合，最终改为逐文件读取磁盘真值。
+    /// 返回值附带结果定格时观察到的索引版本，供调用方在写回前复核读取返回后的再次变化。
     /// </summary>
-    private async Task<(XmpRatingSnapshot Embedded, IReadOnlyList<RatingSourceState> Sources)>
+    private async Task<(XmpRatingSnapshot Embedded, IReadOnlyList<RatingSourceState> Sources, long IndexVersion)>
         ReadRatingSourcesWithIndexGuardAsync(
             RatingSidecarIndex? index,
             bool throwOnStorageFailure,
@@ -536,10 +537,11 @@ public class ImageFile : ReactiveObject
             long version = index?.Version ?? 0;
             var result = await ExifLoader.LoadRatingSourcesAsync(
                 File, index, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
-            if (index == null || index.Version == version)
+            long finalVersion = index?.Version ?? 0;
+            if (index == null || finalVersion == version)
             {
                 // 索引从未变化时才可信；一旦变化过，重试结果也可能是失效/缺失后的残缺集合。
-                if (!sawChange) return result;
+                if (!sawChange) return (result.Embedded, result.Sources, finalVersion);
                 break;
             }
 
@@ -548,8 +550,9 @@ public class ImageFile : ReactiveObject
         }
 
         // 索引发生过变化，不再可信：逐文件核实来源真值。
-        return await ExifLoader.LoadRatingSourcesAsync(
+        var fallback = await ExifLoader.LoadRatingSourcesAsync(
             File, sidecarIndex: null, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
+        return (fallback.Embedded, fallback.Sources, index?.Version ?? 0);
     }
 
     /// <summary>保留完整 EXIF 的其余字段，只按当前磁盘真值覆盖评分来源。</summary>
@@ -559,7 +562,7 @@ public class ImageFile : ReactiveObject
         bool throwOnStorageFailure,
         CancellationToken cancellationToken)
     {
-        var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+        var (embedded, sources, _) = await ReadRatingSourcesWithIndexGuardAsync(
             index, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
         exifData.EmbeddedRating = embedded;
         exifData.RatingState = embedded.State;
@@ -584,10 +587,10 @@ public class ImageFile : ReactiveObject
         if (IsExifLoading) return;
 
         var version = Volatile.Read(ref _metadataVersion);
+        var index = sidecarIndex ?? RatingSidecarIndex;
         try
         {
-            var index = sidecarIndex ?? RatingSidecarIndex;
-            var (embedded, sources) = await Task.Run(
+            var (embedded, sources, readIndexVersion) = await Task.Run(
                 () => ReadRatingSourcesWithIndexGuardAsync(
                     index, FolderAccessToken.CanBeCanceled, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
@@ -598,9 +601,9 @@ public class ImageFile : ReactiveObject
             // 期间已有刷新或评分写入接管：旧的来源结果（含已删除的 sidecar）不得写回。
             if (!IsCurrentMetadataVersion(version)) return;
 
-            // 直接写入字段（不触发 RaisePropertyChanged），避免 1000+ 个 UiDispatcher.InvokeAsync。
-            // 调用方在全部加载完成后统一在 UI 线程批量通知。
-            ApplyRatingCore(embedded, sources);
+            // 写回临界区再复核 sidecar 索引版本：读取返回后又被外部推进时丢弃旧快照。
+            // 只写字段而不触发 RaisePropertyChanged，调用方在全部加载完成后统一在 UI 线程批量通知。
+            ApplyRatingSnapshotIfCurrent(embedded, sources, index, readIndexVersion);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -682,20 +685,25 @@ public class ImageFile : ReactiveObject
             bool sourcesStale = index != null && index.Version != indexVersion;
             if (sourcesStale)
             {
-                var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+                var (embedded, sources, readVersion) = await ReadRatingSourcesWithIndexGuardAsync(
                     index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
                 summary = summary with { Embedded = embedded, Sources = sources };
+                indexVersion = readVersion;
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            if (!sourcesStale && index != null && index.Version != indexVersion)
+            // 读取返回后、写回前索引再次推进：重读最新磁盘真值；连续变化时放弃旧快照。
+            for (int attempt = 0; index != null && index.Version != indexVersion && attempt < 2; attempt++)
             {
-                var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+                var (embedded, sources, readVersion) = await ReadRatingSourcesWithIndexGuardAsync(
                     index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
                 summary = summary with { Embedded = embedded, Sources = sources };
+                indexVersion = readVersion;
                 sourcesStale = true;
                 cancellationToken.ThrowIfCancellationRequested();
             }
+
+            if (!IsRatingSnapshotCurrent(index, indexVersion)) return;
 
             if (!IsCurrentMetadataVersion(version)) return;
 
@@ -771,11 +779,13 @@ public class ImageFile : ReactiveObject
         if (index.Version != indexVersion)
         {
             // 等待期间来源集合已变化：有界重试并按磁盘真值更新来源，旧来源集合不落地。
-            (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+            var reread = await ReadRatingSourcesWithIndexGuardAsync(
                 index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
+            embedded = reread.Embedded;
+            sources = reread.Sources;
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsCurrentMetadataVersion(version)) return;
-            indexVersion = index.Version;
+            indexVersion = reread.IndexVersion;
         }
 
         var sidecar = await CaptureSidecarAsync(index, cancellationToken).ConfigureAwait(false);
@@ -955,6 +965,22 @@ public class ImageFile : ReactiveObject
     /// 为 null 时读取才回退到逐文件查找同名 sidecar。
     /// </summary>
     public RatingSidecarIndex? RatingSidecarIndex { get; set; }
+
+    /// <summary>
+    /// 写回前复核评分来源快照：读取结果定格后 sidecar 索引又推进时，旧来源集合与当前状态不一致，直接丢弃。
+    /// </summary>
+    internal void ApplyRatingSnapshotIfCurrent(
+        XmpRatingSnapshot embedded,
+        IReadOnlyList<RatingSourceState> sources,
+        RatingSidecarIndex? index,
+        long readVersion)
+    {
+        if (!IsRatingSnapshotCurrent(index, readVersion)) return;
+        ApplyRatingCore(embedded, sources);
+    }
+
+    private static bool IsRatingSnapshotCurrent(RatingSidecarIndex? index, long readVersion)
+        => index is null || index.Version == readVersion;
 
     private void ApplyRatingCore(XmpRatingSnapshot embedded, IReadOnlyList<RatingSourceState> sources)
     {

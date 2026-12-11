@@ -107,8 +107,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **A4** | 准入异常统一与解码管线语义修补 | `MEM-03`、`DEC-04/05/07`、`ARCH-07` | `630ff28` | 双版 `CoreContractCheck`（同上）、`HeifFastDecodeTest` `selftest`/`e2e`、Windows 双版构建与原生冒烟通过 |
 | `[x]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | `4ebc5faf` | 双版 `CoreContractCheck` 门禁通过（未登记/逆向/成环/陈旧均为 0）；全量契约仍只有基线既有 2/3 FAIL（AI 版 2、标准版 3，均为只读临时库与 `/private` 路径） |
 | `[x]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | `02ed8222` | 双版 `CoreContractCheck` 门禁通过；`SettingsDefaultsCheck` 全过；全量契约保持基线既有 2/3 FAIL |
-| `[x]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | `c9685e66` | 双版 `CoreContractCheck` AI 3334 / Standard 2990 PASS，保持基线既有 2/3 FAIL；macOS / Android / iOS 模拟器双版构建与 `WindowsTypeCheck` 双版通过 |
-| `[x]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | `f549b9e6` | 双版 `CoreContractCheck` 门禁通过（AI 3379 / Standard 3035 PASS，保持基线既有 2/3 FAIL）；`SettingsDefaultsCheck` 全过；macOS / Android / iOS 模拟器双版构建、`WindowsTypeCheck` 双版与 macOS 双版纹理缓存冒烟通过 |
+| `[x]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | `c9685e66` | 双版 `CoreContractCheck` AI 3334 / Standard 2990 PASS，保持基线既有 2/3 FAIL；本机 Windows `PhotoViewer.Windows` 双版 Debug 0 警告 0 错误、双版 `--pv-native-smoke` 与 Standard `--pv-native-color` 均 PASS、Windows 双版 `CoreContractCheck` 3377 / 3344 PASS（新增回归断言后 3379 / 3346 PASS，仅余既有 2 项符号链接失败）；macOS / Android / iOS 模拟器双版构建与 `WindowsTypeCheck` 双版通过 |
+| `[x]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | `f549b9e6` | 双版 `CoreContractCheck` 门禁通过（AI 3379 / Standard 3035 PASS，保持基线既有 2/3 FAIL）；本机 Windows `PhotoViewer.Windows` 双版 Debug 0 警告 0 错误、双版 `--pv-native-smoke` 与 Standard `--pv-native-color` 均 PASS、Windows 双版 `CoreContractCheck` 3377 / 3344 PASS（新增回归断言后 3379 / 3346 PASS，仅余既有 2 项符号链接失败）；`SettingsDefaultsCheck` 全过；macOS / Android / iOS 模拟器双版构建、`WindowsTypeCheck` 双版与 macOS 双版纹理缓存冒烟通过 |
 | `[ ]` | **C1** | 按 `ARCH-01` 归属表重组命名空间并补齐 4 处隐性断环 | `ARCH-01/04`、`DEC-01` | — | — |
 | `[ ]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | — | — |
 | `[ ]` | **C3** | 拆解 `MainViewModel` 与 `FolderViewModel`，打平 VM 环 | `APP-02/03`、`EXIF-04` | — | — |
@@ -539,11 +539,12 @@ flowchart LR
    - 将 [ImageFile.cs](../PhotoViewer/Core/Image/ImageFile.cs) 与 [PhotoGroupMap.cs](../PhotoViewer/Core/Image/PhotoGroupMap.cs)（`PhotoGroup`、`PhotoGroupMap`、`PhotoFormatRule`）迁入 `PhotoViewer/Core/Library/`（`namespace PhotoViewer.Core.Library;`）。
    - **关键断环**：[ImageFile.cs:88–107, 359](../PhotoViewer/Core/Image/ImageFile.cs) 直接调用 `BitmapLoader.TryGetCached`/`StoreThumbnail`/`RemoveCached` 与 `ThumbnailService.GetThumbnailAsync`。必须将列表缩略图的缓存查询视图、存储与异步加载职责从 `ImageFile` 剥离至 B2 `Core.Image`（或由 `Core.Image` 提供静态/实例扩展与 `ThumbnailListViewModel` 消费，或由 `ImageFile` 通过 B2 `Core.Image` 注册的缩略图状态端口/弱缓存视图访问而不直接引用 `BitmapLoader`/`ThumbnailService`），确保 **`Core.Image → Core.Library` 单向无环**。
    - 将 [RatingService.cs](../PhotoViewer/Core/Exif/RatingService.cs) 迁入 `PhotoViewer/Core/Rating/`（`namespace PhotoViewer.Core.Rating;`），与 `Core/Rating/Sync/` 共属 B2 `Core.Rating`（解除 B1 `Core.Exif → Core.Library/Core.Image` 的跨层逆向）。
+   - 拆分 [PrefetchedPhotoMetadata](../PhotoViewer/Core/Storage/PrefetchedMetadata.cs) 对 `Core.Exif.XmpRatingSnapshot` 的 B0→B1 依赖：将纯值评分摘要下沉至 B0，或拆成不依赖 Exif 的 DTO，消除该类型对白名单的依赖。
    - 保留 `Core.Image`（B2）：`BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal`。
 5. **全仓调用点同步与收缩 B0 白名单**：
    - 全仓（`PhotoViewer/`、四端原生壳、`PhotoViewer.Apple`、`PhotoViewer.Shared`、`PhotoViewer.Heif`、`Tools/`）更新命名空间 `using`。
    - **特别检查反射调用点**：[AndroidNativeChecks.Harness.cs:375](../PhotoViewer.Android/Native/AndroidNativeChecks.Harness.cs) 对 `BitmapLoader` 私有字段的反射，若类型所在命名空间不变则兼容，仍须核对。
-   - **B0 棘轮白名单收口**：除 `Core.Storage` 中本地 I/O 实现（保留至 `D2` 拆出 `Core.Storage.IO`）外，其余全部模块间逆向与循环依赖白名单**全部清零删除**。
+   - **C1 达成 Core 层全部白名单清零**：仅余 4 条 B3 VM 双向边留 C3、3 条压测根类型留 D1、`Core.Storage.IO` 拆分留 D2。
 
 #### 实现红线与避坑
 - 切忌一次性移动文件后再改命名空间——必须按上述 1→2→3→4 顺序边解耦边迁移，每步保证共享工程编译概念清晰。
@@ -551,11 +552,11 @@ flowchart LR
 - 核对 `Core/AI` 与 `Core/Image`：`BitmapPrefetcher`（`Core.Image`）已于 B1 移除对 `Core.AI` 的引用；此时检查 `Core.AI` 是否需要调用 `Core.Image`（`BitmapLoader.AcquireAnalysisImageAsync`）与 `Core.Library`（`ImageFile`），形成 `Core.AI → Core.Image → Core.Library` 的纯 DAG 无环路径。
 
 #### 验证与新增断言
-- 运行 `CoreContractCheck`（`ai` + `standard`）：B0 架构门禁**零新增违规、除 `Core.Storage.IO` 外白名单全清零**、全契约通过。
+- 运行 `CoreContractCheck`（`ai` + `standard`）：B0 架构门禁**零新增违规、Core 层白名单全部清零**（仅余 4 条 B3 VM 双向边留 C3、3 条压测根类型留 D1、`Core.Storage.IO` 留 D2），全契约通过。
 - 运行 `HeifFastDecodeTest`（全子命令）、`ColorTestTool`、`ColorEngineLutCheck`、`SettingsDefaultsCheck`、Windows 双版构建与 `Check Windows Native` / `Check Windows Color`。
 
 #### 完成标准
-- `B0–B3` 分层命名空间与 [00-architecture.md §1](../Design/backend/00-architecture.md#1-b0b4-分层与命名空间归属) 归属表完全对齐（仅 `Core.Storage.IO` 待 D2 收官）；全仓库模块间循环依赖清零。
+- `B0–B3` 分层命名空间与 [00-architecture.md §1](../Design/backend/00-architecture.md#1-b0b4-分层与命名空间归属) 归属表完全对齐（`Core.Storage.IO` 拆分留 D2）；`PrefetchedPhotoMetadata` 仅携带纯值评分摘要（不依赖 `Core.Exif.XmpRatingSnapshot`，纯值摘要下沉 B0 或拆分 DTO）；全仓库模块间循环依赖清零。
 
 ---
 

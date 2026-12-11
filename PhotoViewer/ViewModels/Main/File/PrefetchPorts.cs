@@ -35,16 +35,17 @@ internal sealed class PrefetchBrowseSource : IPrefetchBrowseSource
 
 /// <summary>
 /// 预取设置端口：转发设置页的预取窗口、滚动预载与后台并发，并把并发上限变化通知预取器。
-/// 订阅随适配器存活，与预取器同生命周期。
+/// 订阅由适配器自身持有，随 <see cref="Dispose"/> 与预取器一同释放。
 /// </summary>
-internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource
+internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource, IDisposable
 {
     private readonly SettingsViewModel _settings;
+    private readonly IDisposable _parallelismSubscription;
 
     public PrefetchSettingsSource(SettingsViewModel settings)
     {
         _settings = settings;
-        _settings.WhenAnyValue(s => s.NativePreloadParallelism)
+        _parallelismSubscription = _settings.WhenAnyValue(s => s.NativePreloadParallelism)
             .Subscribe(value => NativePreloadParallelismChanged?.Invoke(value));
     }
 
@@ -59,6 +60,8 @@ internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource
     public int VisibleCenterDelayMs => _settings.VisibleCenterDelayMs;
 
     public event Action<int>? NativePreloadParallelismChanged;
+
+    public void Dispose() => _parallelismSubscription.Dispose();
 }
 
 /// <summary>
@@ -86,7 +89,7 @@ internal sealed class PrefetchAnalysisPrewarmer : IPrefetchAnalysisPrewarmer
         catch (OperationCanceledException) { /* 取消正常 */ }
         catch (Exception ex)
         {
-            Console.WriteLine($"[BitmapPrefetcher] analysis prewarm failed for {file.Name}: {ex.Message}");
+            Console.WriteLine($"[PrefetchAnalysis] analysis prewarm failed for {file.Name}: {ex.Message}");
         }
     }
 }

@@ -2,7 +2,7 @@
 
 ## 定位与上游链接
 
-`namespace PhotoViewer.Core.Exif`（与目录一一对应）。
+`namespace PhotoViewer.Core.Exif`（与目录一一对应，`Sony/` 子目录归属同一命名空间）。
 评分来源、写入与事务口径见 [RATING-01–06](../../../Design/spec/rating.md)，跨模块接线见 [架构 §5.3](../../../Design/architecture.md#53-评分与元数据同步)，
 字段命名规则见 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称)。
 

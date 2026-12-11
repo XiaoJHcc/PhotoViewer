@@ -4,7 +4,6 @@ using CoreImage;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
