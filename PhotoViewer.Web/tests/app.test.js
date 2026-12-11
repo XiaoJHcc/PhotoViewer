@@ -1209,11 +1209,11 @@ test("EDITION-03：两个即时计算开关独立持久化", () => {
     assert.equal(second.app.settings.analysisImmediateCvCompute, true);
 });
 
-test("SETTINGS-08：移动端默认命令表勾选六项，宽形态默认不变", () => {
+test("SETTINGS-08：移动端默认命令表勾选五项，宽形态默认不变", () => {
     const wide = defaultSettings();
     const phone = defaultSettings({ form: "phone" });
     const checked = (settings) => settings.hotkeys.filter((row) => row.display).map((row) => row.command);
-    assert.deepEqual(checked(phone), ["Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance"]);
+    assert.deepEqual(checked(phone), ["Previous", "Next", "Exchange", "Fit", "ToggleEnhance"]);
     assert.ok(checked(wide).includes("ZoomInPreset") && checked(wide).includes("ToggleEnhance"));
     assert.equal(checked(wide).includes("ToggleAnalysisView"), false, "宽形态默认被移动端勾选改写");
 });
@@ -1221,7 +1221,7 @@ test("SETTINGS-08：移动端默认命令表勾选六项，宽形态默认不变
 test("SETTINGS-08：手机命令按设置顺序筛勾选、组合开关跳过独立上下张、最多三项", () => {
     const rows = defaultSettings({ form: "phone" }).hotkeys;
     const ids = (list) => list.map((row) => row.command);
-    assert.deepEqual(ids(phoneCommandSelection(rows, true)), ["Exchange", "Fit", "ToggleAnalysisView"]);
+    assert.deepEqual(ids(phoneCommandSelection(rows, true)), ["Exchange", "Fit", "ToggleEnhance"]);
     const all = rows.map((row) => ({ ...row, display: true }));
     assert.deepEqual(ids(phoneCommandSelection(all, true)), ["Open", "Exchange", "Fit"]);
     assert.deepEqual(ids(phoneCommandSelection(all, false)), ["Open", "Previous", "Next"]);
@@ -1236,10 +1236,10 @@ test("SETTINGS-08：手机形态使用移动端默认；显式命令配置在两
     const phone = harness({ width: 390, height: 844 });
     const checked = (settings) => settings.hotkeys.filter((row) => row.display).map((row) => row.command);
     assert.equal(phone.app.state.layout.form, "phone");
-    assert.deepEqual(checked(phone.app.settings), ["Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance"]);
+    assert.deepEqual(checked(phone.app.settings), ["Previous", "Next", "Exchange", "Fit", "ToggleEnhance"]);
     assert.deepEqual(
         phone.app.state.toolbar.phoneCommands.map((item) => item.command),
-        ["Exchange", "Fit", "ToggleAnalysisView"],
+        ["Exchange", "Fit", "ToggleEnhance"],
     );
     assert.deepEqual(
         phone.app.state.layout.control.slots.commandSegments.map((segment) => segment.w),
@@ -1277,11 +1277,11 @@ test("SETTINGS-08：手机形态使用移动端默认；显式命令配置在两
     const wideChecked = checked(switched.app.settings);
     switched.app.setWindowSize(390, 844);
     assert.deepEqual(checked(switched.app.settings),
-        ["Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance"],
+        ["Previous", "Next", "Exchange", "Fit", "ToggleEnhance"],
         "切到手机形态后未采用移动端默认勾选");
     assert.deepEqual(
         switched.app.state.toolbar.phoneCommands.map((item) => item.command),
-        ["Exchange", "Fit", "ToggleAnalysisView"],
+        ["Exchange", "Fit", "ToggleEnhance"],
     );
     switched.app.setWindowSize(1200, 850);
     assert.deepEqual(checked(switched.app.settings), wideChecked, "回到宽形态后未恢复宽形态默认");
@@ -1306,10 +1306,10 @@ test("SETTINGS-08：未改动命令表时不持久化默认勾选，重开按实
     const phone = harness({ storage, width: 390, height: 844 });
     const checked = phone.app.settings.hotkeys.filter((row) => row.display).map((row) => row.command);
     assert.deepEqual(checked,
-        ["Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance"],
+        ["Previous", "Next", "Exchange", "Fit", "ToggleEnhance"],
         "重开为手机形态后未重新采用移动端默认");
     assert.deepEqual(
         phone.app.state.toolbar.phoneCommands.map((item) => item.command),
-        ["Exchange", "Fit", "ToggleAnalysisView"],
+        ["Exchange", "Fit", "ToggleEnhance"],
     );
 });

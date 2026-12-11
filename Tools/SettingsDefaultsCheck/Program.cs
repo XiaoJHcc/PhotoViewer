@@ -77,10 +77,10 @@ internal static class Program
         var saved = mobile with { ShowNavigationButtons = false, Hotkeys = reordered };
         var restored = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(saved), mobile).Settings;
         bool passed = mobile.ShowNavigationButtons
-            && checkedIds.SequenceEqual(new[] { "Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance" })
-            && PhoneControlCommands.Resolve(checkedIds, true).SequenceEqual(new[] { "Exchange", "Fit", "ToggleAnalysisView" })
+            && checkedIds.SequenceEqual(new[] { "Previous", "Next", "Exchange", "Fit", "ToggleEnhance" })
+            && PhoneControlCommands.Resolve(checkedIds, true).SequenceEqual(new[] { "Exchange", "Fit", "ToggleEnhance" })
             && PhoneControlCommands.Resolve(checkedIds, false).SequenceEqual(new[] { "Previous", "Next", "Exchange" })
-            && PhoneControlCommands.Resolve(checkedIds.Reverse(), true).SequenceEqual(new[] { "ToggleEnhance", "ToggleAnalysisView", "Fit" })
+            && PhoneControlCommands.Resolve(checkedIds.Reverse(), true).SequenceEqual(new[] { "ToggleEnhance", "Fit", "Exchange" })
             && PhoneControlCommands.Resolve(new[] { "Previous", "Next" }, true).Length == 0
             && desktop.Hotkeys.SequenceEqual(SettingsCatalog.DefaultHotkeys)
             && restored is not null && saved.ContentEquals(restored);

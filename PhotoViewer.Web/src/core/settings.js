@@ -33,9 +33,9 @@ export const EXIF_ITEMS = Object.freeze([
 
 export const PHONE_COMMAND_LIMIT = 3;
 
-// SETTINGS-08：移动端默认在命令表中勾选这六项，沿用目录顺序；宽形态沿用各自原有默认。
+// SETTINGS-08：移动端默认在命令表中勾选这五项，沿用目录顺序；宽形态沿用各自原有默认。
 export const PHONE_COMMAND_DEFAULTS = Object.freeze([
-    "Previous", "Next", "Exchange", "Fit", "ToggleAnalysisView", "ToggleEnhance",
+    "Previous", "Next", "Exchange", "Fit", "ToggleEnhance",
 ]);
 
 export const HOTKEYS = Object.freeze([

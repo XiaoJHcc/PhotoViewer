@@ -122,7 +122,7 @@ public static class SettingsCatalog
     public static ImmutableArray<HotkeySetting> DefaultMobileHotkeys { get; } =
         DefaultHotkeys.Select(setting => setting with
         {
-            IsDisplay = setting.CommandId is "Previous" or "Next" or "Exchange" or "Fit" or "ToggleAnalysisView" or "ToggleEnhance",
+            IsDisplay = setting.CommandId is "Previous" or "Next" or "Exchange" or "Fit" or "ToggleEnhance",
         }).ToImmutableArray();
 
     private static readonly IReadOnlyDictionary<string, FileFormatDefinition> FileFormatsById =
