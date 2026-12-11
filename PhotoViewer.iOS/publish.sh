@@ -113,6 +113,7 @@ fi
 [[ -f "${PROJECT_PATH}" ]] || fail "未找到工程文件：${PROJECT_PATH}"
 command -v python3 >/dev/null 2>&1 || fail "包扫描需要 python3"
 [[ -f "${SCANNER}" ]] || fail "缺少包扫描工具：${SCANNER}"
+python3 "${REPO_ROOT}/Tools/generate-app-icons.py"
 
 write_evidence() {
     local report_path="$1"

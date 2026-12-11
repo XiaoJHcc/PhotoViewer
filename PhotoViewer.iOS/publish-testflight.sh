@@ -108,6 +108,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 [[ -n "${VERSION}" && -n "${BUILD}" ]] || fail "未能从 Directory.Build.props 读取 AppVersion / AppBuildNumber"
+command -v python3 >/dev/null 2>&1 || fail "应用图标生成需要 python3"
+python3 "${REPO_ROOT}/Tools/generate-app-icons.py"
 if [[ "${ARCHIVE_ONLY}" -eq 0 && ! -f "${EXPORT_OPTIONS}" ]]; then
     fail "缺少 ${EXPORT_OPTIONS}；请从同目录 .sample.plist 复制，为两个 Bundle ID 填写描述文件并填入本机 Team ID。"
 fi

@@ -63,10 +63,14 @@ function Resolve-PythonExecutable {
             }
         }
     }
-    throw 'Android 包扫描需要可用的 Python（python3、python 或 py）；已排除 WindowsApps 的 Microsoft Store 空壳别名。'
+    throw '应用图标生成与 Android 包扫描需要可用的 Python（python3、python 或 py）；已排除 WindowsApps 的 Microsoft Store 空壳别名。'
 }
 
 $pythonPath = Resolve-PythonExecutable
+& $pythonPath (Join-Path $repoRoot 'Tools\generate-app-icons.py')
+if ($LASTEXITCODE -ne 0) {
+    throw "应用图标生成失败，退出码：$LASTEXITCODE"
+}
 
 # edition → 包名/显示名/分发前缀/DINO 能力全部来自根 Directory.Build.props，脚本不另写产品判断。
 function Get-EditionIdentity {

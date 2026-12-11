@@ -35,6 +35,7 @@
 | [check-windows-package.py](check-windows-package.py) | MSIX/单文件 EXE 身份、载荷与分版资产扫描 |
 | [clean-artifacts.sh](clean-artifacts.sh) | 预览/清理可再生产物与过期归档（--yes 执行） |
 | [compare-layout-geometry.py](compare-layout-geometry.py) | 比对 Web JSON 与 macOS 文本的窗口几何差异 |
+| [generate-app-icons.py](generate-app-icons.py) | Assets/ 双源图生成四端应用图标，--check 校验，发布前自动执行 |
 | [generate-chinese-template.py](generate-chinese-template.py) | 由 ExifTool 源码生成 EXIF 中文名模板 |
 | [generate-design-tokens.py](generate-design-tokens.py) | Design/tokens.json 生成 C# 与 Web 令牌，--check 校验 |
 | [generate-exiftool-tags.py](generate-exiftool-tags.py) | 由 ExifTool 源码生成 tag 名称映射 C# |

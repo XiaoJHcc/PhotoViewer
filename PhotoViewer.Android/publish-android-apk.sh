@@ -88,6 +88,7 @@ fail() {
 command -v dotnet >/dev/null 2>&1 || fail "未找到 dotnet"
 command -v python3 >/dev/null 2>&1 || fail "Android 包扫描需要 python3"
 [[ -f "$SCANNER" ]] || fail "缺少包扫描工具：$SCANNER"
+python3 "$REPO_ROOT/Tools/generate-app-icons.py"
 
 # ──────────────────────────────────────────────────────────────
 # 1. 读取版本号，并按 edition 读取根 props 的产品身份映射

@@ -148,6 +148,9 @@ if [[ ! -f "${SCANNER}" ]]; then
     echo "缺少包扫描工具：${SCANNER}"
     exit 1
 fi
+if [[ "${STAPLE_ONLY}" -eq 0 ]]; then
+    python3 "${REPO_ROOT}/Tools/generate-app-icons.py"
+fi
 
 IDENTITY=""
 if [[ "${STAPLE_ONLY}" -eq 0 && "${LOCAL_ONLY}" -eq 0 ]]; then

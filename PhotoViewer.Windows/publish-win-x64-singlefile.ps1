@@ -217,10 +217,14 @@ function Resolve-PythonExecutable {
             }
         }
     }
-    throw 'Windows 包扫描需要可用的 Python（python3、python 或 py）；已排除 WindowsApps 的 Microsoft Store 空壳别名。'
+    throw '应用图标生成与 Windows 包扫描需要可用的 Python（python3、python 或 py）；已排除 WindowsApps 的 Microsoft Store 空壳别名。'
 }
 
 $pythonPath = Resolve-PythonExecutable
+& $pythonPath (Join-Path $repoRoot 'Tools\generate-app-icons.py')
+if ($LASTEXITCODE -ne 0) {
+    throw "应用图标生成失败，退出码：$LASTEXITCODE"
+}
 $scanner = Join-Path $repoRoot 'Tools\check-windows-package.py'
 $editions = if ($Edition -eq 'both') { @('standard', 'ai') } else { @($Edition) }
 $runId = [guid]::NewGuid().ToString('N')
