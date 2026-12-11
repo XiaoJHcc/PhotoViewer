@@ -774,7 +774,7 @@ internal static partial class AndroidNativeChecks
                 file, FixtureProxyLongEdge, target, CancellationToken.None);
             if (fallback == null)
             {
-                Check($"color HEIF 回落 {label} {exitLabel} 出口", false, $"共享 libheif 返回 null（{HeifLoader.LastDecodeError}）");
+                Check($"color HEIF 回落 {label} {exitLabel} 出口", false, "共享 libheif 返回 null");
                 continue;
             }
 
@@ -815,7 +815,7 @@ internal static partial class AndroidNativeChecks
             file, Math.Max(compat.Width, compat.Height), ImageColorSpace.Srgb, CancellationToken.None);
         if (reference == null)
         {
-            Check($"color HEIF 兼容入口 {label} 色块参考", false, $"共享 libheif sRGB 出口返回 null（{HeifLoader.LastDecodeError}）");
+            Check($"color HEIF 兼容入口 {label} 色块参考", false, "共享 libheif sRGB 出口返回 null");
             return;
         }
 
@@ -825,8 +825,8 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
-    /// 容器声明改成 PQ/HLG 时必须拒绝：走真实展示解码入口（快速路径→共享 libheif），
-    /// 返回 null 且 <see cref="HeifLoader.LastDecodeError"/> 明确是 HDR —— 任何一段都不许按 SDR 输出。
+    /// 容器声明改成 PQ/HLG 时必须拒绝：真实展示解码入口（快速路径→共享 libheif）返回 null 且一次开流；
+    /// 另以独立文件引用经 IHeifDecoder 诊断入口确认原因是 HDR —— 任何一段都不许按 SDR 输出。
     /// </summary>
     /// <param name="decoder">展示解码器。</param>
     private static async Task CheckHeifHdrDeclarationsAsync(IPresentationImageDecoder decoder)
@@ -852,12 +852,21 @@ internal static partial class AndroidNativeChecks
             using var decoded = await decoder.DecodeAsync(counted, FixtureProxyLongEdge,
                 PixelEncoding.Rgba8, CancellationToken.None);
             Check($"color HEIF {label} 回落复用文件字节", counted.Opens == 1, $"opens={counted.Opens}");
-            var lastError = HeifLoader.LastDecodeError ?? string.Empty;
-            Check($"color HEIF {label} 声明拒绝",
-                decoded == null && lastError.Contains("HDR", StringComparison.Ordinal),
+            Check($"color HEIF {label} 展示入口拒绝 HDR",
+                decoded == null,
                 decoded == null
-                    ? $"入口拒绝，原因={lastError}"
+                    ? "展示入口返回 null"
                     : $"入口返回了产物 {decoded.Width}x{decoded.Height}（HDR 被当 SDR 输出）");
+
+            var diagnosed = await new AndroidLibHeifDecoder()
+                .DecodeWithDiagnosticsAsync(new AndroidFileRef(patchedPath), FixtureProxyLongEdge);
+            diagnosed.Image?.Release();
+            var diagnosticReason = diagnosed.FailureReason ?? string.Empty;
+            Check($"color HEIF {label} 诊断原因独立",
+                diagnosed.Image == null && diagnosticReason.Contains("HDR", StringComparison.Ordinal),
+                diagnosed.Image == null
+                    ? $"诊断入口拒绝，原因={diagnosticReason}"
+                    : "诊断入口返回了产物");
         }
     }
 
@@ -896,7 +905,7 @@ internal static partial class AndroidNativeChecks
             new AndroidFileRef(patchedPath), FixtureProxyLongEdge, ImageColorSpace.Srgb, CancellationToken.None);
         if (rotated == null || proxy == null)
         {
-            Check("color HEIF irot 回落方向", false, $"回落解码失败（{HeifLoader.LastDecodeError}）");
+            Check("color HEIF irot 回落方向", false, "回落解码失败");
             return;
         }
 
@@ -964,7 +973,7 @@ internal static partial class AndroidNativeChecks
             using var proxy = await decoder.DecodeAsync(new AndroidFileRef(patched), FixtureProxyLongEdge);
             if (proxy == null)
             {
-                Check($"color HEIF irot={angle}", false, $"IHeif 入口返回 null（{HeifLoader.LastDecodeError}）");
+                Check($"color HEIF irot={angle}", false, "IHeif 入口返回 null");
                 continue;
             }
 

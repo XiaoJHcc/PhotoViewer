@@ -353,7 +353,7 @@ public sealed class FolderFeatureIndexer
                         {
                             throw;
                         }
-                        catch (AnalysisMemoryException ex)
+                        catch (MemoryAdmissionException ex)
                         {
                             preparationError = "DINO 会话内存不足";
                             Console.WriteLine($"[FolderFeatureIndexer] session refused: {ex.Message}");
@@ -406,7 +406,7 @@ public sealed class FolderFeatureIndexer
                         if (lease != null) break;
                         Console.WriteLine($"[FolderFeatureIndexer] thumbnail miss {file.Name}");
                     }
-                    catch (AnalysisMemoryException ex)
+                    catch (MemoryAdmissionException ex)
                     {
                         // 资源不足与解码失败不同:不再拿别的伴侣反复试。
                         error = "内存不足";
@@ -475,7 +475,7 @@ public sealed class FolderFeatureIndexer
             {
                 // 取消:只交已经算好的部分,不补造结果。
             }
-            catch (AnalysisMemoryException ex)
+            catch (MemoryAdmissionException ex)
             {
                 result.Error = "内存不足";
                 Console.WriteLine($"[FolderFeatureIndexer] dino refused {ticket.Group.Representative.Name}: {ex.Message}");
@@ -519,7 +519,7 @@ public sealed class FolderFeatureIndexer
                         if (lease != null) break;
                         Console.WriteLine($"[FolderFeatureIndexer] full decode miss {file.Name}");
                     }
-                    catch (AnalysisMemoryException ex)
+                    catch (MemoryAdmissionException ex)
                     {
                         error = "内存不足";
                         Console.WriteLine($"[FolderFeatureIndexer] full decode refused {file.Name}: {ex.Message}");
@@ -583,7 +583,7 @@ public sealed class FolderFeatureIndexer
             {
                 // 取消:只交已经算好的部分。
             }
-            catch (AnalysisMemoryException ex)
+            catch (MemoryAdmissionException ex)
             {
                 result.Error = "内存不足";
                 Console.WriteLine($"[FolderFeatureIndexer] cv refused {ticket.Group.Representative.Name}: {ex.Message}");

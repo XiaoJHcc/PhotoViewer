@@ -149,14 +149,14 @@ public static class DinoFeatureExtractor
         }
     }
 
-    /// <summary>批量作用域内为本次建会话申请模型 + 工作区准入;真实内存不足抛 <see cref="AnalysisMemoryException"/>。</summary>
+    /// <summary>批量作用域内为本次建会话申请模型 + 工作区准入;真实内存不足抛 <see cref="MemoryAdmissionException"/>。</summary>
     private static MemoryGovernor.AdmissionPermit? AdmitSession(long modelBytes)
     {
         if (!BatchAnalysisContext.IsActive) return null;
         long request = modelBytes + SessionWorkspaceBytes;
         if (MemoryGovernor.TryAcquire(request, DecodePriority.P3_Background, out var permit) && permit != null)
             return permit;
-        throw new AnalysisMemoryException(Strings.Reason.AiSessionOutOfMemory, request);
+        throw new MemoryAdmissionException(Strings.Reason.AiSessionOutOfMemory, request);
     }
 
     /// <summary>会话选项:图优化 + 单线程 inter-op、全核 intra-op;关闭线程自旋,把 CPU 让给其它并行段。</summary>
@@ -221,7 +221,7 @@ public static class DinoFeatureExtractor
                     await Task.Run(() => GetSession(), ct).ConfigureAwait(false);
                     return;
                 }
-                catch (AnalysisMemoryException ex)
+                catch (MemoryAdmissionException ex)
                 {
                     // 闸已随 using 释放：等内存与回收缓存都不在推理临界区内进行。
                     if (MemoryGovernor.CurrentLevel == PressureLevel.Critical) throw;
@@ -399,7 +399,7 @@ public static class DinoFeatureExtractor
         }
         catch (Exception ex) when (!_gpuFailed
             && ex is not OperationCanceledException
-            && ex is not AnalysisMemoryException
+            && ex is not MemoryAdmissionException
             && ex is not TaskSchedulerException)
         {
             Console.WriteLine($"[DinoFeatureExtractor] GPU 推理失败，回退 CPU 重试: {ex.Message}");

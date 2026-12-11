@@ -12,7 +12,7 @@
 | 文件 | 职责 |
 |---|---|
 | [MemoryGovernor.cs](MemoryGovernor.cs) | 统一内存管家：client 登记、压力状态机、解码准入与在途账本、事件快照、`Probed` 通知与退出 `Shutdown`；详见 §5.5。 |
-| [AnalysisMemoryException.cs](AnalysisMemoryException.cs) | 分析批次准入被拒异常：携带可展示短原因 `Reason` 与被拒字节数 `Bytes`，与解码失败严格区分。 |
+| [MemoryAdmissionException.cs](MemoryAdmissionException.cs) | 内存准入被拒异常（含分析、HEIF 原生平面等）：携带可展示短原因 `Reason` 与被拒字节数 `Bytes`，与解码失败/真实 OOM 严格区分。 |
 | [IMemoryClient.cs](IMemoryClient.cs) | 客户端契约：`Name`/`FootprintBytes`/`Trim(level)`；实现须线程安全，`Trim` 不阻塞（探测线程调用）。 |
 | [IMemoryBudgetProvider.cs](IMemoryBudgetProvider.cs) | 预算源契约：预算/可用/驻留/系统内存四读数，前三者同口径；平台实测口径见 §5.5 与 [platforms.md](../../../Design/platforms.md)。 |
 | [SystemMemoryInfo.cs](SystemMemoryInfo.cs) | 系统物理内存读数 `(TotalBytes, AvailableBytes)`；`Unknown = (0, -1)`，设置页把未知显式显示为「未知」。 |

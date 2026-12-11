@@ -13,7 +13,7 @@ namespace PhotoViewer.Core.Image;
 /// 并给出批次共用的取消令牌与全局 CPU 调度器。
 ///
 /// 作用域随执行流向下传递；准入拒绝原因记在**本操作自己进入的作用域**上（不跨并行 stage 共享），
-/// 由取图入口在退出作用域前抛 <see cref="AnalysisMemoryException"/>。
+/// 由取图入口在退出作用域前抛 <see cref="MemoryAdmissionException"/>。
 /// 应用活跃闸独立于内存状态：进后台取消当前代际，回前台换新代际，已取消的批次不自动恢复。
 /// </summary>
 public static class BatchAnalysisContext
@@ -87,16 +87,16 @@ public static class BatchAnalysisContext
     internal static void ClearAdmissionRefusal() => Ambient.Value?.ClearRefusal();
 
     /// <summary>取走本操作作用域的拒绝记录；没有则返回 null。</summary>
-    internal static AnalysisMemoryException? TakeRefusal()
+    internal static MemoryAdmissionException? TakeRefusal()
         => Ambient.Value is { } scope && scope.TryTakeRefusal(out long bytes, out string reason)
-            ? new AnalysisMemoryException(reason, bytes)
+            ? new MemoryAdmissionException(reason, bytes)
             : null;
 
     /// <summary>准入被拒异常：优先用本操作记录的原因，缺失时用兜底原因。</summary>
     /// <param name="bytes">本次工作集字节数。</param>
     /// <param name="fallbackReason">无记录时的短原因。</param>
-    internal static AnalysisMemoryException RefusalException(long bytes, string fallbackReason = DefaultRefusalReason)
-        => TakeRefusal() ?? new AnalysisMemoryException(fallbackReason, Math.Max(1, bytes));
+    internal static MemoryAdmissionException RefusalException(long bytes, string fallbackReason = DefaultRefusalReason)
+        => TakeRefusal() ?? new MemoryAdmissionException(fallbackReason, Math.Max(1, bytes));
 
     /// <summary>当前执行流是否已在一次取图内部（嵌套取图不再等新 root，避免与外层所持 root 成环）。</summary>
     internal static bool InNestedAcquire => Ambient.Value?.IsAcquiring == true;

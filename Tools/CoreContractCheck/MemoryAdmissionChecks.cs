@@ -1,6 +1,7 @@
 using System.Reflection;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 
@@ -105,6 +106,18 @@ internal static class MemoryAdmissionChecks
         var reused = ImageBufferPool.Rent(1024);
         c.True("缓冲池 Shutdown 后仍可重新租用", reused.Length >= 1024);
         ImageBufferPool.Return(reused);
+
+        bool admissionRefused = false;
+        try
+        {
+            FastHeifDecoder.EnsurePlaneBudgetForTest(Budget * 8);
+        }
+        catch (MemoryAdmissionException refusal)
+        {
+            admissionRefused = refusal.Reason.Contains("内存预算不足", StringComparison.Ordinal)
+                && refusal.Bytes == Budget * 8;
+        }
+        c.True("FastHeif 预算拒绝统一抛 MemoryAdmissionException", admissionRefused);
 
         string logPath = Path.Combine(
             Path.GetTempPath(), "pv-memory-shutdown-" + Guid.NewGuid().ToString("N") + ".jsonl");
@@ -656,14 +669,14 @@ internal static class MemoryAdmissionChecks
     private const long AnalysisRequest = 4 * Mib;
 
     /// <summary>取走本执行流作用域上记录的准入拒因（没有则 null）；与取图入口同一语义，取出即清空。</summary>
-    private static AnalysisMemoryException? TakeRefusal()
+    private static MemoryAdmissionException? TakeRefusal()
     {
         try
         {
             BatchAnalysisContext.ThrowIfAdmissionRefused();
             return null;
         }
-        catch (AnalysisMemoryException refusal)
+        catch (MemoryAdmissionException refusal)
         {
             return refusal;
         }

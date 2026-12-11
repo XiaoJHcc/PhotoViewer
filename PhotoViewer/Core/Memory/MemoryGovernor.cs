@@ -19,7 +19,7 @@ namespace PhotoViewer.Core.Memory;
 /// - Warning 起拒绝 P2/P3,Critical 拒绝一切非 P0;批量索引走 P3,被拒绝即自然暂停。
 /// - 显式分析批次(<see cref="BatchAnalysisContext.IsActive"/>)的非 P0 请求改按实测预算/可用量/在途做 CAS 检查,
 ///   不按 Caution/Warning 拒绝(Critical 仍拒);被拒原因记在分析作用域上,由取图入口转成
-///   <see cref="AnalysisMemoryException"/>。背压(等在途 work set 释放)只在取图入口做,本方法从不等待。
+///   <see cref="MemoryAdmissionException"/>。背压(等在途 work set 释放)只在取图入口做,本方法从不等待。
 /// </summary>
 public static class MemoryGovernor
 {
@@ -262,7 +262,7 @@ public static class MemoryGovernor
 
     /// <summary>
     /// 分析口准入口:按实测预算/可用量/在途做原子检查,不按 Caution/Warning 拒绝,只保留 Critical 安全拒绝。
-    /// 被拒时把短原因记到当前操作作用域,由取图入口在退出作用域前抛 <see cref="AnalysisMemoryException"/>。
+    /// 被拒时把短原因记到当前操作作用域,由取图入口在退出作用域前抛 <see cref="MemoryAdmissionException"/>。
     /// </summary>
     private static bool TryAcquireForAnalysis(
         long bytes, DecodePriority priority, IMemoryBudgetProvider provider, out AdmissionPermit? permit)

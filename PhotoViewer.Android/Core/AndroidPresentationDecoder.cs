@@ -10,6 +10,7 @@ using PhotoViewer.Core;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
 using AndroidUri = Android.Net.Uri;
@@ -207,7 +208,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     /// <summary>
     /// HEIF 主图回落：共享 libheif 软解，产物为显示朝向（方向 1）的 8 位 RGBA、色彩按文件真实声明转成捕获的目标色域。
     /// libheif 默认应用容器 <c>irot</c>/<c>imir</c>，源几何是全幅变换后的尺寸；PQ/HLG 与超出支持面的声明由共享解码器
-    /// 拒绝并写 <see cref="HeifLoader.LastDecodeError"/>，不按 SDR 输出。
+    /// 拒绝并随本次结果返回原因，不按 SDR 输出。
     /// </summary>
     private static DecodedImage? DecodeHeifLibHeif(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
         CancellationToken cancellationToken, byte[]? bytes = null)
@@ -225,7 +226,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
                 return image;
             }, cancellationToken)).GetAwaiter().GetResult();
             if (decoded == null)
-                LogHeifFallback(file, "共享 libheif 回落：" + (reason ?? HeifLoader.LastDecodeError ?? "未知原因"));
+                LogHeifFallback(file, "共享 libheif 回落：" + (reason ?? "未知原因"));
             return decoded;
         }
         catch (OperationCanceledException) { throw; }
@@ -297,6 +298,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             LogHeifFallback(file, reason);
         }
         catch (OperationCanceledException) { throw; }
+        catch (MemoryAdmissionException) { throw; }
         catch (Exception exception)
         {
             LogHeifFallback(file, $"{exception.GetType().Name}: {exception.Message}");
@@ -316,6 +318,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             LogHeifFallback(file, reason);
         }
         catch (OperationCanceledException) { throw; }
+        catch (MemoryAdmissionException) { throw; }
         catch (Exception exception)
         {
             LogHeifFallback(file, $"{exception.GetType().Name}: {exception.Message}");

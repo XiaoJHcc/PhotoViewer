@@ -33,11 +33,11 @@
 | [AnalysisImageLease.cs](AnalysisImageLease.cs) | 分析图租约：sRGB8 产物与工作集许可一次归还，推理期计入 root。 |
 | [BatchAnalysisContext.cs](BatchAnalysisContext.cs) | 批量分析意图：内存 CAS 准入、共享 CPU 调度器、取消代际与 root 背压。 |
 | [DeviceCacheCapability.cs](DeviceCacheCapability.cs) | 设备缓存能力纯计算：张数估算、超限判定与固定文案。 |
-| [ThumbnailService.cs](ThumbnailService.cs) | 缩略图来源枚举与按短边选源：方向对齐 + letterbox，出口统一 sRGB8。 |
+| [ThumbnailService.cs](ThumbnailService.cs) | 缩略图来源枚举与按短边选源：HEIF 回退按容器/EXIF 比例换算长边，方向对齐 + letterbox，出口统一 sRGB8。 |
 | [ThumbnailSource.cs](ThumbnailSource.cs) | 缩略图来源 POCO：字节尺寸、类别、预旋转标记与加载闭包。 |
 | [JpegDimensionReader.cs](JpegDimensionReader.cs) | 字节级 JPEG SOF 解析真实宽高。 |
 | [HeifOrientationReader.cs](HeifOrientationReader.cs) | 直读 HEIF 主项 irot 的方向兜底。 |
-| [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面：注入、代理口径、预旋转标记、CPU 预算与失败原因。 |
+| [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面：注入、代理口径、预旋转标记、CPU 预算与每请求独立诊断结果。 |
 | [RawLoader.cs](RawLoader.cs) | RAW 解码门面：扩展名识别、平台分发、代理缩渲染与预旋转标记。 |
 | [ImageFile.cs](ImageFile.cs) | 单文件状态：身份探针、EXIF、评分来源、缩略图查询视图与元数据世代；列表首读与排序/评分共用同一次目录解析。 |
 | [PhotoGroupMap.cs](PhotoGroupMap.cs) | 同名 RAW/HEIF/JPG 合并分组：代表 + 伴侣、索引与评分冲突聚合。 |

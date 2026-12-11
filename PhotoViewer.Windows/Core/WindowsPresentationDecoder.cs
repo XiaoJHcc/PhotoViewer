@@ -217,7 +217,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// 回落路径不再经 <see cref="HeifLoader"/> 的 sRGB8 产物,而是用
     /// <see cref="LibHeifDecoder.DecodePresentationAsync"/> 直接拿到**按文件真实色彩声明转换**的
     /// 线性 RGBA16F:广色域内容不会先在 8 位 sRGB 上被裁掉;色彩无法如实解释(例如 HDR PQ/HLG)
-    /// 时返回 null 并在 <see cref="HeifLoader.LastDecodeError"/> 给出原因,不伪造 SDR。
+    /// 时返回 null,不伪造 SDR。
     /// </remarks>
     /// <param name="file">文件引用。</param>
     /// <param name="target">解码目标;快速路径按容器方向解析适应区,libheif 回落产物已是显示朝向。</param>

@@ -117,8 +117,10 @@ internal sealed partial class WindowsMainWindow
                         + $"lastHardware={hevcHardware.LastUsedHardware}");
                 }
 
-                using var fallback = await LibHeifDecoder.DecodePresentationAsync(file, 600, CancellationToken.None)
-                    ?? throw new InvalidOperationException("HEIF 强制回落失败: " + HeifLoader.LastDecodeError);
+                var fallbackResult = await LibHeifDecoder.DecodePresentationWithDiagnosticsAsync(
+                    file, ProxyDecodeTarget.LongEdge(600), CancellationToken.None);
+                using var fallback = fallbackResult.Image
+                    ?? throw new InvalidOperationException("HEIF 强制回落失败: " + fallbackResult.FailureReason);
                 foreach (var uv in new[] { (1.0 / 6, 0.175), (0.5, 0.175), (5.0 / 6, 0.175), (0.5, 0.8) })
                     Near(Pixel(fast, uv.Item1, uv.Item2), Pixel(fallback, uv.Item1, uv.Item2), 0.025f, "HEIF fast/fallback " + name);
                 RequireSmoke(fallback.ColorSpace == ImageColorSpace.LinearSrgb && fallback.Encoding == PixelEncoding.RgbaF16,
@@ -253,9 +255,10 @@ internal sealed partial class WindowsMainWindow
             paths.Add(RequireFitExact(fast, fitBox, "heif-fast"));
         }
 
-        using (var fallback = await LibHeifDecoder.DecodePresentationAsync(
-            new LocalFileRef(WindowsAcceptanceFixtures.GetFile("heif/color-p3.heic")), target, CancellationToken.None)
-            ?? throw new InvalidOperationException("HEIF 回落适应区解码失败: " + HeifLoader.LastDecodeError))
+        var fallbackResult = await LibHeifDecoder.DecodePresentationWithDiagnosticsAsync(
+            new LocalFileRef(WindowsAcceptanceFixtures.GetFile("heif/color-p3.heic")), target, CancellationToken.None);
+        using (var fallback = fallbackResult.Image
+            ?? throw new InvalidOperationException("HEIF 回落适应区解码失败: " + fallbackResult.FailureReason))
         {
             paths.Add(RequireFitExact(fallback, fitBox, "heif-fallback"));
         }

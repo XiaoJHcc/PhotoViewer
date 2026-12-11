@@ -44,7 +44,7 @@ internal enum LibHeifColorVerdict
 /// 色彩:libheif 回落的像素是**源色彩空间内的编码值**(它只做 YCbCr 反矩阵,不做色域映射),
 /// 所以先按文件真实声明打标签(ICC 优先,其次 <c>nclx</c>),再经共享 <see cref="ColorEngine"/> 转到目标口径;
 /// 共享标签词汇表达不了的组合(BT.2020 原色、BT.709 / 伽马曲线)用同一套 skcms 机制换算,不自造矩阵。
-/// PQ/HLG 不做 tone map,显式拒绝并记录原因(<see cref="HeifLoader.SetLastDecodeError"/>),绝不按 SDR 输出。
+/// PQ/HLG 不做 tone map,显式拒绝并随本次结果返回原因,绝不按 SDR 输出。
 ///
 /// 位深契约:8 位源走交错 RGB24 → BGRA32;10/12 位源请求 libheif 的 16 位交错平面
 /// (<c>InterleavedRgb48LE</c>),直接转成"源空间编码值"的半浮点缓冲再进色彩转换,不先量化到 8 位。
@@ -65,7 +65,7 @@ internal static class LibHeifColorDecoder
     /// <param name="output">产物口径。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <param name="reason">返回 null 时的原因(成功时为 null)。</param>
-    /// <returns>显示朝向的解码产物;色彩不能如实解释或解码失败返回 null(原因同时写入 <see cref="HeifLoader.LastDecodeError"/>)。</returns>
+    /// <returns>显示朝向的解码产物;色彩不能如实解释或解码失败返回 null,原因经 <paramref name="reason"/> 返回。</returns>
     internal static DecodedImage? Decode(byte[] data, int? maxLongEdge, LibHeifOutput output,
         CancellationToken cancellationToken, out string? reason)
         => Decode(data, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
@@ -95,7 +95,6 @@ internal static class LibHeifColorDecoder
             if (imageHandle == null)
             {
                 reason = "HEIF 文件中没有可解码的主图像";
-                HeifLoader.SetLastDecodeError(reason);
                 return null;
             }
 
@@ -103,7 +102,6 @@ internal static class LibHeifColorDecoder
             if (tag.Refusal is not null)
             {
                 reason = "色彩超出支持面:" + tag.Refusal;
-                HeifLoader.SetLastDecodeError(reason);
                 Console.WriteLine("[LibHeifColorDecoder] " + reason);
                 return null;
             }
@@ -116,7 +114,6 @@ internal static class LibHeifColorDecoder
             if (image == null)
             {
                 reason = "libheif 解码返回空图";
-                HeifLoader.SetLastDecodeError(reason);
                 return null;
             }
 
@@ -131,7 +128,6 @@ internal static class LibHeifColorDecoder
             if (coded is null)
             {
                 reason = wide ? "高位深 libheif 解码失败:" + (wideReason ?? "未知原因") : "libheif 像素转换失败";
-                HeifLoader.SetLastDecodeError(reason);
                 Console.WriteLine("[LibHeifColorDecoder] " + reason);
                 return null;
             }
@@ -149,7 +145,6 @@ internal static class LibHeifColorDecoder
             if (full is null)
             {
                 reason = "色彩转换失败";
-                HeifLoader.SetLastDecodeError(reason);
                 Console.WriteLine("[LibHeifColorDecoder] " + reason);
                 return null;
             }
@@ -203,7 +198,6 @@ internal static class LibHeifColorDecoder
         catch (Exception ex)
         {
             reason = "libheif 解码失败:" + ex.Message;
-            HeifLoader.SetLastDecodeError(reason);
             Console.WriteLine("[LibHeifColorDecoder] " + reason);
             return null;
         }

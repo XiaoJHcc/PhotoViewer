@@ -58,6 +58,9 @@ public sealed class LibHeifDecoder : IHeifDecoder
     /// 仍按全解码 + Skia Mitchell 精缩,画质红线禁止最近邻)。
     /// </summary>
     public async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    public async Task<HeifDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
     {
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file).ConfigureAwait(false);
 
@@ -72,7 +75,10 @@ public sealed class LibHeifDecoder : IHeifDecoder
                 .ConfigureAwait(false);
             if (thumbnail is not null)
             {
-                return ToDisplayOriented(thumbnail);
+                var display = ToDisplayOriented(thumbnail);
+                return display is not null
+                    ? new HeifDecodeResult(display, null)
+                    : new HeifDecodeResult(null, "容器缩略图方向变换失败");
             }
 
             if (thumbnailReason is not null)
@@ -87,16 +93,23 @@ public sealed class LibHeifDecoder : IHeifDecoder
             .ConfigureAwait(false);
         if (fast is not null)
         {
-            return ToDisplayOriented(fast);
+            var display = ToDisplayOriented(fast);
+            return display is not null
+                ? new HeifDecodeResult(display, null)
+                : new HeifDecodeResult(null, "快速解码方向变换失败");
         }
 
         Console.WriteLine($"[LibHeifDecoder] 回落 libheif({file.Name}):{reason ?? "未知原因"}");
-        return await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
+        string? libHeifReason = null;
+        var decoded = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
         {
-            var decoded = LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
-                CancellationToken.None, out _);
-            return decoded;
+            var image = LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
+                CancellationToken.None, out libHeifReason);
+            return image;
         })).ConfigureAwait(false);
+        return new HeifDecodeResult(decoded, decoded == null
+            ? (libHeifReason ?? reason ?? "libheif 解码返回空")
+            : null);
     }
 
     /// <summary>
@@ -105,7 +118,7 @@ public sealed class LibHeifDecoder : IHeifDecoder
     /// <param name="file">文件引用。</param>
     /// <param name="maxLongEdge">代理长边上限;null 表示全分辨率。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>显示朝向的线性 F16;色彩不能如实解释或解码失败返回 null(原因写入 <see cref="HeifLoader.LastDecodeError"/>)。</returns>
+    /// <returns>显示朝向的线性 F16;色彩不能如实解释或解码失败返回 null,原因随结果返回。</returns>
     internal static Task<DecodedImage?> DecodePresentationAsync(IFileRef file, int? maxLongEdge, CancellationToken cancellationToken)
         => DecodePresentationAsync(
             file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, cancellationToken);
@@ -116,22 +129,32 @@ public sealed class LibHeifDecoder : IHeifDecoder
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>显示朝向的线性 F16;失败返回 null。</returns>
     internal static async Task<DecodedImage?> DecodePresentationAsync(IFileRef file, ProxyDecodeTarget target, CancellationToken cancellationToken)
+        => (await DecodePresentationWithDiagnosticsAsync(file, target, cancellationToken).ConfigureAwait(false)).Image;
+
+    internal static async Task<HeifDecodeResult> DecodePresentationWithDiagnosticsAsync(
+        IFileRef file, ProxyDecodeTarget target, CancellationToken cancellationToken)
     {
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-        return await DecodePresentationAsync(bytes, target, cancellationToken).ConfigureAwait(false);
+        return await DecodePresentationWithDiagnosticsAsync(bytes, target, cancellationToken).ConfigureAwait(false);
     }
 
     internal static Task<DecodedImage?> DecodePresentationAsync(byte[] bytes, int? maxLongEdge, CancellationToken cancellationToken)
         => DecodePresentationAsync(
             bytes, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, cancellationToken);
 
-    internal static Task<DecodedImage?> DecodePresentationAsync(byte[] bytes, ProxyDecodeTarget target,
+    internal static async Task<DecodedImage?> DecodePresentationAsync(byte[] bytes, ProxyDecodeTarget target,
         CancellationToken cancellationToken)
+        => (await DecodePresentationWithDiagnosticsAsync(bytes, target, cancellationToken).ConfigureAwait(false)).Image;
+
+    internal static async Task<HeifDecodeResult> DecodePresentationWithDiagnosticsAsync(
+        byte[] bytes, ProxyDecodeTarget target, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return HeifLoader.RunCpuDecodeAsync(
+        string? reason = null;
+        var image = await HeifLoader.RunCpuDecodeAsync(
             () => Task.Run(() => LibHeifColorDecoder.Decode(bytes, target, LibHeifOutput.RgbaF16ScRgb,
-                cancellationToken, out _), cancellationToken));
+                cancellationToken, out reason), cancellationToken)).ConfigureAwait(false);
+        return new HeifDecodeResult(image, image == null ? (reason ?? "libheif 解码返回空") : null);
     }
 
     /// <summary>
@@ -169,7 +192,7 @@ public sealed class LibHeifDecoder : IHeifDecoder
     /// <summary>把未旋转的快速路径产物按容器方向摆到显示朝向(旋转/镜像在缩小后的小图上完成)。</summary>
     /// <param name="source">未旋转的 sRGB8 产物。</param>
     /// <returns>显示朝向的图像;调用方持有其租约。</returns>
-    private static DecodedImage ToDisplayOriented(DecodedImage source)
+    private static DecodedImage? ToDisplayOriented(DecodedImage source)
     {
         var (rotationCw, mirror) = ImageOrientationMapping.ToDisplay(source.Orientation);
         if (rotationCw == 0 && !mirror) return source;
@@ -179,6 +202,17 @@ public sealed class LibHeifDecoder : IHeifDecoder
         {
             rotated = SkiaImageCodec.ApplyOrientation(source, rotationCw, mirror);
             return rotated ?? source;
+        }
+        catch (OutOfMemoryException)
+        {
+            source.Release();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Console.WriteLine($"[LibHeifDecoder] 方向变换失败: {exception.Message}");
+            source.Release();
+            return null;
         }
         finally
         {

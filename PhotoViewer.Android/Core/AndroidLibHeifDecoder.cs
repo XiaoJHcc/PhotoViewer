@@ -117,6 +117,9 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
     /// 产物统一摆到显示朝向（方向 1）。
     /// </summary>
     public async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    public async Task<HeifDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
     {
         var reasons = new System.Text.StringBuilder();
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file).ConfigureAwait(false);
@@ -134,7 +137,7 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
             if (thumbnail != null)
             {
                 var display = ToDisplayOriented(thumbnail);
-                if (display != null) return display;
+                if (display != null) return new HeifDecodeResult(display, null);
                 reasons.AppendLine("① 容器缩略图项: 方向变换失败");
             }
             else
@@ -152,7 +155,7 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
         if (fast != null)
         {
             var display = ToDisplayOriented(fast);
-            if (display != null) return display;
+            if (display != null) return new HeifDecodeResult(display, null);
             reasons.AppendLine("② 快速解码: 方向变换失败");
         }
         else
@@ -163,19 +166,19 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
 
         // 3) 快速路径不可用时走共享 libheif 软解（产物已显示朝向）。
         //    共享出口按文件真实声明（ICC 优先，其次 nclx）打标签再转 sRGB8，高位深源不先量化；
-        //    PQ/HLG 由它如实拒绝并写 HeifLoader.LastDecodeError，不按 SDR 输出。
+        //    PQ/HLG 由它如实拒绝并随本次结果返回原因，不按 SDR 输出。
         if (!_libHeifAvailable)
         {
             var reason = string.IsNullOrEmpty(_libHeifUnavailableReason)
                 ? "libheif.so 未能加载（原因未知）"
                 : _libHeifUnavailableReason;
             reasons.AppendLine($"④ libheif 软件解码器: {reason}");
-            HeifLoader.SetLastDecodeError(reasons.ToString().TrimEnd());
-            return null;
+            return new HeifDecodeResult(null, reasons.ToString().TrimEnd());
         }
 
         try
         {
+            string? libHeifReason = null;
             var result = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
             {
                 // 缩略图请求优先用容器内的 JPEG item（相机自己渲染的小图），避免全图软解；
@@ -186,22 +189,21 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
                     if (thumb != null) return thumb;
                 }
                 return LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
-                    CancellationToken.None, out _);
+                    CancellationToken.None, out libHeifReason);
             }));
             if (result == null)
             {
                 reasons.AppendLine("④ libheif 软件解码器: "
-                    + (HeifLoader.LastDecodeError ?? "解码返回 null（格式或色彩声明超出支持面）"));
-                HeifLoader.SetLastDecodeError(reasons.ToString().TrimEnd());
+                    + (libHeifReason ?? "解码返回 null（格式或色彩声明超出支持面）"));
+                return new HeifDecodeResult(null, reasons.ToString().TrimEnd());
             }
-            return result;
+            return new HeifDecodeResult(result, null);
         }
         catch (Exception ex)
         {
             reasons.AppendLine($"④ libheif 软件解码器: 解码失败（{ex.GetType().Name}: {ex.Message}）");
-            HeifLoader.SetLastDecodeError(reasons.ToString().TrimEnd());
             Console.WriteLine($"[AndroidLibHeifDecoder] libheif 解码也失败: {ex.Message}");
-            return null;
+            return new HeifDecodeResult(null, reasons.ToString().TrimEnd());
         }
     }
 

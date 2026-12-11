@@ -60,6 +60,8 @@ internal static class E2E
         failures += RunLeaseAndCancellation(files);
         failures += RunScratchAdmission(files);
         failures += RunOrientationContract(files);
+        failures += RunThumbnailShortSide(files);
+        failures += RunConcurrentDiagnostics(files);
         foreach (var file in files)
         {
             var fileFailures = RunFile(file, report);
@@ -116,7 +118,7 @@ internal static class E2E
         using var coded = LibHeifDecoder.ConvertRgb48ToCodeValuesForTest(image, declaredBitDepth: 8);
         if (coded is null)
         {
-            Console.WriteLine($"  ! 码值转换失败: {HeifLoader.LastDecodeError}");
+            Console.WriteLine("  ! 码值转换失败");
             return 1;
         }
 
@@ -305,22 +307,20 @@ internal static class E2E
             var container = HeifContainer.TryParse(patched, out var parseReason);
             var patchedOk = container is not null && container.Color.Transfer == transfer;
             var verdict = LibHeifColorDecoder.InspectColor(patched, out var verdictReason);
-            HeifLoader.SetLastDecodeError(null);
             using var decoded = LibHeifColorDecoder.Decode(patched, null, LibHeifOutput.Rgba8Srgb, CancellationToken.None, out var decodeReason);
             var fast = FastHeifDecoder.TryDecode(patched, null, PixelEncoding.Rgba8, CancellationToken.None, out var fastReason);
             fast?.Release();
 
-            var lastError = HeifLoader.LastDecodeError ?? string.Empty;
             var ok = patchedOk
                 && verdict == LibHeifColorVerdict.Rejected
                 && decoded is null
                 && decodeReason is not null
-                && lastError.Contains("HDR", StringComparison.Ordinal)
+                && decodeReason.Contains("HDR", StringComparison.Ordinal)
                 && fast is null;
             if (!ok) failures++;
             Console.WriteLine($"  {(ok ? "ok" : "! ")} {Path.GetFileName(target)} 声明 {label}({transfer}):"
                 + $" 容器={(patchedOk ? "已改" : "未改成:" + parseReason)} 判定={verdict}({verdictReason}) "
-                + $"回落={(decoded is null ? "拒绝" : "返回产物")} 原因={decodeReason} 最后错误={lastError} "
+                + $"回落={(decoded is null ? "拒绝" : "返回产物")} 原因={decodeReason} "
                 + $"快速路径={(fast is null ? "拒绝" : "返回产物")}({fastReason})");
         }
 
@@ -479,8 +479,7 @@ internal static class E2E
         var failures = 0;
         Console.WriteLine("租约与取消:");
 
-        // 1) 预取消:必须是取消异常,不能静默返回 null 或把它记成解码错误。
-        HeifLoader.SetLastDecodeError("sentinel");
+        // 1) 预取消:必须是取消异常,不能静默返回 null。
         using (var cancelled = new CancellationTokenSource())
         {
             cancelled.Cancel();
@@ -493,17 +492,91 @@ internal static class E2E
             {
                 thrown = true;
             }
-            var lastError = HeifLoader.LastDecodeError;
-            var ok = thrown && lastError == "sentinel";
+            var ok = thrown;
             if (!ok) failures++;
-            Console.WriteLine($"  {(ok ? "ok" : "! ")} 预取消令牌:{(thrown ? "抛取消" : "未抛取消")}"
-                + $" LastDecodeError={(lastError == "sentinel" ? "未被改写" : lastError)}");
+            Console.WriteLine($"  {(ok ? "ok" : "! ")} 预取消令牌:{(thrown ? "抛取消" : "未抛取消")}");
         }
 
         // 2) 成功路径的租约回收:清空池后按产物字节核对回到池里的增量。
         failures += CheckLeaseReturn(source, 600, "代理");
         failures += CheckLeaseReturn(source, null, "全幅");
         return failures;
+    }
+
+    /// <summary>
+    /// 并发解码「正常 HEIF + HDR 拒绝 HEIF」：每次调用的诊断结果独立，成功侧没有失败原因，
+    /// HDR 侧返回自身拒绝原因，互不覆盖（ARCH-07）。
+    /// </summary>
+    private static int RunConcurrentDiagnostics(List<string> files)
+    {
+        Console.WriteLine("并发诊断隔离:");
+        string? path = files.FirstOrDefault(candidate =>
+            Path.GetFileName(candidate).Contains("srgb", StringComparison.OrdinalIgnoreCase));
+        if (path is null)
+        {
+            Console.WriteLine("  ! 缺少 sRGB HEIF 夹具");
+            return 1;
+        }
+
+        string temp = Path.Combine(Path.GetTempPath(), "pv-hdr-" + Guid.NewGuid().ToString("N") + ".heic");
+        try
+        {
+            File.WriteAllBytes(temp, PatchNclxTransfer(File.ReadAllBytes(path), 16));
+            var normalTask = HeifLoader.DecodeWithDiagnosticsAsync(new LocalFileRef(path), 600);
+            var hdrTask = HeifLoader.DecodeWithDiagnosticsAsync(new LocalFileRef(temp), 600);
+            Task.WaitAll(normalTask, hdrTask);
+            var normal = normalTask.Result;
+            var hdr = hdrTask.Result;
+            using var normalImage = normal.Image;
+            bool ok = normalImage is not null
+                && normal.FailureReason is null
+                && hdr.Image is null
+                && hdr.FailureReason is not null
+                && hdr.FailureReason.Contains("HDR", StringComparison.Ordinal)
+                && !(normal.FailureReason ?? string.Empty).Contains("HDR", StringComparison.Ordinal);
+            if (!ok)
+            {
+                Console.WriteLine($"  ! 并发诊断串线: normal={(normalImage is null ? "null" : "image")}/"
+                    + $"{normal.FailureReason ?? "no-error"} hdr={(hdr.Image is null ? "null" : "image")}/"
+                    + $"{hdr.FailureReason ?? "no-error"}");
+            }
+            else
+            {
+                Console.WriteLine("  ok 正常侧成功无错误，HDR 侧独立返回自身拒绝原因");
+            }
+            return ok ? 0 : 1;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// 宽幅 HEIF 经 ThumbnailService 回退 HeifLoader 时，目标短边必须按容器/EXIF 比例换算成长边，
+    /// 不能被按长边 390 缩成 260 短边。真实编码器入口，不直接调用尺寸换算 helper。
+    /// </summary>
+    private static int RunThumbnailShortSide(List<string> files)
+    {
+        Console.WriteLine("缩略图短边语义:");
+        var file = files.FirstOrDefault(candidate =>
+            Path.GetFileName(candidate).Contains("srgb", StringComparison.OrdinalIgnoreCase))
+            ?? files.First();
+        const int targetShort = 390;
+        using var thumbnail = ThumbnailService
+            .GetThumbnailAsync(new LocalFileRef(file), targetShort, DecodePriority.P1_HighValue)
+            .GetAwaiter().GetResult();
+        if (thumbnail is null)
+        {
+            Console.WriteLine($"  ! {Path.GetFileName(file)}: 缩略图解码返回 null");
+            return 1;
+        }
+
+        int shortSide = Math.Min(thumbnail.Width, thumbnail.Height);
+        bool ok = shortSide >= targetShort;
+        Console.WriteLine($"  {(ok ? "ok" : "! ")} {Path.GetFileName(file)}: 目标短边 {targetShort},"
+            + $" 产物 {thumbnail.Width}x{thumbnail.Height}(短边 {shortSide})");
+        return ok ? 0 : 1;
     }
 
     /// <summary>解一张并释放,核对缓冲真的回到池(增量 ≥ 产物字节)。</summary>
@@ -542,7 +615,7 @@ internal static class E2E
     /// 估值口径按**全部瓦片**的原生 YUV 平面算(解码始终是全瓦片,与最终展示面积无关),
     /// 每块含 16 像素码流对齐、64 字节行距对齐与两份表面(解码帧 + 解码器保留表面),
     /// 携带 ICC 的源另加转换中间图,最终展示缓冲不重复预留。
-    /// 拒批语义:非 P0 预算不足抛 <see cref="OutOfMemoryException"/>,不返回 null ——
+    /// 拒批语义:非 P0 预算不足抛 <see cref="MemoryAdmissionException"/>,不返回 null ——
     /// 返回 null 会让调用方回落 libheif,再分配一份同量级原生内存。
     /// </remarks>
     /// <param name="files">夹具文件。</param>
@@ -611,7 +684,7 @@ internal static class E2E
 
     /// <summary>
     /// 拒批与豁免:预算上限压到 512KB(64MB 预算的 50% 之类都远超它)后,
-    /// 非 P0 必须抛 <see cref="OutOfMemoryException"/> 且在途预留不增长(不回落 libheif);
+    /// 非 P0 必须抛 <see cref="MemoryAdmissionException"/> 且在途预留不增长(不回落 libheif);
     /// P0 在同一预算下照常产出,且借用结束后 <see cref="MemoryGovernor.ReservedBytes"/> 归零。
     /// 用例结束还原预算源为 null,保证工具其余用例仍走"未初始化全放行"。
     /// </summary>
@@ -653,7 +726,7 @@ internal static class E2E
             var estimate = Estimate(source);
             Console.WriteLine($"  色卡原生平面估值 {estimate >> 10}KB,预算上限压到 512KB");
 
-            // 1) 非 P0:预算不足 → OutOfMemoryException(不是 null,不回落 libheif)
+            // 1) 非 P0:预算不足 → MemoryAdmissionException(不是 null,不回落 libheif)
             var reservedBefore = MemoryGovernor.ReservedBytes;
             var refused = false;
             try
@@ -663,12 +736,12 @@ internal static class E2E
                 Console.WriteLine($"  ! 非 P0 预算不足未抛异常:产物={(image is null ? "null" : "有")} 原因={reason}");
                 failures++;
             }
-            catch (OutOfMemoryException exception)
+            catch (MemoryAdmissionException exception)
             {
                 refused = exception.Message.Contains("内存预算不足", StringComparison.Ordinal)
                     && MemoryGovernor.ReservedBytes == reservedBefore;
                 if (!refused) failures++;
-                Console.WriteLine($"  {(refused ? "ok" : "! ")} 非 P0 预算不足抛 OutOfMemoryException"
+                Console.WriteLine($"  {(refused ? "ok" : "! ")} 非 P0 预算不足抛 MemoryAdmissionException"
                     + $"({(MemoryGovernor.ReservedBytes == reservedBefore ? "在途预留未增长" : "在途预留被改动")}):{exception.Message}");
             }
             catch (Exception exception)
@@ -791,7 +864,7 @@ internal static class E2E
                 using var full = decoder.DecodeAsync(new LocalFileRef(path), null).GetAwaiter().GetResult();
                 if (proxy is null || full is null)
                 {
-                    Console.WriteLine($"  ! irot={angle}: 解码失败（{HeifLoader.LastDecodeError}）");
+                    Console.WriteLine($"  ! irot={angle}: 解码失败");
                     failures++;
                     continue;
                 }
@@ -1033,12 +1106,13 @@ internal static class E2E
         }
 
         // Windows libheif 主图回落(显示朝向;夹具方向为 1,尺寸可直接对齐)。
-        var fallback = LibHeifDecoder.DecodePresentationAsync(new LocalFileRef(file), null, CancellationToken.None)
-            .GetAwaiter().GetResult();
+        var fallbackResult = LibHeifDecoder.DecodePresentationWithDiagnosticsAsync(
+            new LocalFileRef(file), ProxyDecodeTarget.Full, CancellationToken.None).GetAwaiter().GetResult();
+        var fallback = fallbackResult.Image;
         if (fallback is null)
         {
             fast.Release();
-            Console.WriteLine($"  ! libheif 回落失败: {HeifLoader.LastDecodeError}");
+            Console.WriteLine($"  ! libheif 回落失败: {fallbackResult.FailureReason}");
             return 1;
         }
 

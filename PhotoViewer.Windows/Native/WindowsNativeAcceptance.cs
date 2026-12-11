@@ -2024,8 +2024,11 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(emptyTexts.Count(text => text == "提取全部") == 1,
                 $"空态提取按钮不是恰好一处: {string.Join(" | ", emptyTexts)}");
 
-            // 从 Caution 起跑真实的「提取全部」:可用量裁到预算 30%(不改系统、不实际分配这些字节)。
-            pressure.AvailablePermille = 300;
+            // APP-06 统一应用活跃闸后，后台态同时禁止批量提取；本场景验证前台 Caution 下的提取，先恢复活跃。
+            ApplicationActivityGate.SetActive(true);
+
+            // 从 Caution 起跑真实的「提取全部」:可用量裁到预算 18%(不改系统、不实际分配这些字节)。
+            pressure.AvailablePermille = 180;
             MemoryGovernor.Initialize(pressure, BatchPressureLogPath);
             var pressureStart = PressureText(pressure);
             RequireSmoke(MemoryGovernor.CurrentLevel is PressureLevel.Caution or PressureLevel.Warning,
@@ -2078,7 +2081,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(ReferenceEquals(listBefore, panel.SimilarItems), "点选相似项触发了相似列表重排");
 
             // 中途加压使用 8 份 6000×4000 P3 夹具副本，覆盖全幅分析工作集与短命解码。
-            // 从真实余量(Normal)起跑,首个组完成时把可用量压到预算 20%(Warning),流水线必须继续推进到完成。
+            // 从真实余量(Normal)起跑,首个组完成时把可用量压到预算 10%(Warning),流水线必须继续推进到完成。
             pressure.AvailablePermille = -1;
             MemoryGovernor.EvaluateNow();
             var midrunStart = PressureText(pressure);
@@ -2118,7 +2121,7 @@ internal sealed partial class WindowsMainWindow
                 }
 
                 if (!switchNow) return;
-                pressure.AvailablePermille = 200;
+                pressure.AvailablePermille = 100;
                 MemoryGovernor.EvaluateNow();
                 levelAfterSwitch = MemoryGovernor.CurrentLevel;
             }
@@ -2133,7 +2136,7 @@ internal sealed partial class WindowsMainWindow
 
                 RequireSmoke(switchedAtFirstGroup, "中途加压没有在首个组完成时触发");
                 RequireSmoke(levelAfterSwitch == PressureLevel.Warning,
-                    $"首个组完成时把可用量压到预算 20% 后级别不是 Warning: level={levelAfterSwitch}, {PressureText(pressure)}");
+                    $"首个组完成时把可用量压到预算 10% 后级别不是 Warning: level={levelAfterSwitch}, {PressureText(pressure)}");
                 RequireSmoke(MemoryGovernor.CurrentLevel == PressureLevel.Warning,
                     $"中途加压后级别没有保持 Warning: {PressureText(pressure)}");
                 RequireSmoke(indexer.LastError == null, $"中途加压提取失败: {indexer.LastError}");
@@ -2226,7 +2229,7 @@ internal sealed partial class WindowsMainWindow
     {
         private int _availablePermille = -1;
 
-        /// <summary>可用量相对预算的千分比(300 = 预算 30%);负值表示不裁剪、如实使用真机余量。整数读写,探测线程与提取线程之间不会读到撕裂值。</summary>
+        /// <summary>可用量相对预算的千分比(100 = 预算 10%);负值表示不裁剪、如实使用真机余量。整数读写,探测线程与提取线程之间不会读到撕裂值。</summary>
         internal int AvailablePermille
         {
             get => System.Threading.Volatile.Read(ref _availablePermille);

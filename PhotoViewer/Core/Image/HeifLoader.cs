@@ -6,6 +6,13 @@ using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;
 
+/// <summary>单次 HEIF 解码的不可变结果：图像与本次请求的失败原因，绝不跨请求共享。</summary>
+public readonly record struct HeifDecodeResult(DecodedImage? Image, string? FailureReason)
+{
+    /// <summary>本次解码是否产出图像。</summary>
+    public bool Success => Image != null;
+}
+
 public interface IHeifDecoder
 {
     bool IsSupported { get; }
@@ -15,10 +22,19 @@ public interface IHeifDecoder
 
     /// <summary>
     /// 解码 HEIF 图像;<paramref name="maxSize"/> 非空时代理缩解码(长边上限像素,质量不低于 Mitchell 级重采样),
-    /// null 时全分辨率。失败返回 null,原因记录到 <see cref="HeifLoader.LastDecodeError"/>。
+    /// null 时全分辨率。失败返回 null。
     /// </summary>
     Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize);
 
+    /// <summary>
+    /// 带诊断结果的解码。默认实现包装 <see cref="DecodeAsync"/>，无法细分原因时返回通用原因；
+    /// 有具体失败信息的平台解码器应覆盖本方法。
+    /// </summary>
+    async Task<HeifDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
+    {
+        var image = await DecodeAsync(file, maxSize).ConfigureAwait(false);
+        return new HeifDecodeResult(image, image == null ? "HEIF 解码器返回空（未提供细分原因）" : null);
+    }
 }
 
 public static class HeifLoader
@@ -26,23 +42,6 @@ public static class HeifLoader
     private static IHeifDecoder _decoder = new NoopHeifDecoder();
     private static SemaphoreSlim _cpuDecodeSemaphore = new(8, 8);
     private static volatile int _cpuDecodeParallelism = 8;
-
-    /// <summary>
-    /// 最近一次 HEIF 解码失败时各回退级别的详细原因。
-    /// 由平台解码器（如 AndroidLibHeifDecoder）在解码失败时写入；成功时清空。
-    /// </summary>
-    private static volatile string? _lastDecodeError;
-
-    /// <summary>
-    /// 最近一次 HEIF 解码失败时各回退级别的详细错误描述。
-    /// 当 DecodeAsync 返回 null 时可读取此属性辅助诊断。
-    /// </summary>
-    public static string? LastDecodeError => _lastDecodeError;
-
-    /// <summary>
-    /// 由各平台解码器调用，记录解码失败的详细原因。
-    /// </summary>
-    public static void SetLastDecodeError(string? error) => _lastDecodeError = error;
 
     // 由各平台启动时注入具体实现
     public static void Initialize(IHeifDecoder decoder)
@@ -79,16 +78,21 @@ public static class HeifLoader
 
     /// <summary>
     /// 解码 HEIF;<paramref name="maxSize"/> 为代理长边上限(null = 全分辨率)。
+    /// 只需图像时使用此便捷包装；需要本次失败原因时用 <see cref="DecodeWithDiagnosticsAsync"/>。
     /// </summary>
-    public static Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize = null)
+    public static async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize = null)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    /// <summary>带本次请求独立诊断结果的 HEIF 解码。</summary>
+    public static Task<HeifDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize = null)
     {
-        _lastDecodeError = null;
         if (!_decoder.IsSupported)
         {
-            _lastDecodeError = "HEIF 解码器不可用（未初始化或当前平台不支持）";
-            return Task.FromResult<DecodedImage?>(null);
+            return Task.FromResult(new HeifDecodeResult(
+                null, "HEIF 解码器不可用（未初始化或当前平台不支持）"));
         }
-        return _decoder.DecodeAsync(file, maxSize);
+
+        return _decoder.DecodeWithDiagnosticsAsync(file, maxSize);
     }
 
     /// <summary>

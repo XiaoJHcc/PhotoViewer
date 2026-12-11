@@ -45,9 +45,10 @@ public static class ThumbnailService
             }
 
             bool isHeif = HeifLoader.IsHeifFile(file);
+            var orientation = ImageOrientationInfo.FromDirectories(directories, isHeif);
             // 诊断出口返回的来源可能在流关闭后由外部调用：不交出复用流，来源闭包自行开流。
             return isHeif
-                ? await EnumerateHeifSourcesAsync(file, directories, null, CancellationToken.None).ConfigureAwait(false)
+                ? await EnumerateHeifSourcesAsync(file, directories, orientation, null, CancellationToken.None).ConfigureAwait(false)
                 : EnumerateNonHeifSources(file, directories, null, CancellationToken.None);
         }
         catch (Exception ex)
@@ -161,7 +162,7 @@ public static class ThumbnailService
 
             var reusableStream = probeStream.CanSeek ? probeStream : null;
             var sources = isHeif
-                ? await EnumerateHeifSourcesAsync(file, directories, reusableStream, ct).ConfigureAwait(false)
+                ? await EnumerateHeifSourcesAsync(file, directories, orientation, reusableStream, ct).ConfigureAwait(false)
                 : EnumerateNonHeifSources(file, directories, reusableStream, ct);
             if (sources.Count > 0)
             {
@@ -306,6 +307,7 @@ public static class ThumbnailService
     private static async Task<IReadOnlyList<ThumbnailSource>> EnumerateHeifSourcesAsync(
         IFileRef file,
         IReadOnlyList<MetadataExtractor.Directory> directories,
+        ImageOrientationInfo orientation,
         Stream? reusableStream,
         CancellationToken ct)
     {
@@ -371,9 +373,25 @@ public static class ThumbnailService
         result.Add(new ThumbnailSource(
             width: 0, height: 0, origin: ThumbnailOrigin.HeifEmbedded,
             isPreRotated: HeifLoader.OutputPreRotated,
-            loaderAsync: target => HeifLoader.DecodeAsync(file, target)));
+            loaderAsync: target => HeifLoader.DecodeAsync(
+                file, ShortSideToLongEdge(target, orientation.SensorWidth, orientation.SensorHeight))));
 
         return result;
+    }
+
+    /// <summary>
+    /// 把目标短边换算成 HEIF 解码器的长边上限。容器/EXIF 尺寸已知时按真实宽高比换算，
+    /// 未知时取 2 倍短边保守上限，避免把宽幅/竖幅缩略图按短边数值当长边缩死。
+    /// </summary>
+    private static int ShortSideToLongEdge(int targetShortSide, int width, int height)
+    {
+        if (targetShortSide <= 0) return 0;
+        double ratio = width > 0 && height > 0
+            ? Math.Max(width, height) / (double)Math.Min(width, height)
+            : 2.0;
+        if (!double.IsFinite(ratio) || ratio < 1) ratio = 1;
+        double longEdge = targetShortSide * ratio;
+        return longEdge >= int.MaxValue ? int.MaxValue : (int)Math.Ceiling(longEdge);
     }
 
     /// <summary>

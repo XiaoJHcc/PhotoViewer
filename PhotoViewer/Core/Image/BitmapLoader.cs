@@ -68,7 +68,7 @@ public static class BitmapLoader
     /// </summary>
     /// <param name="sizeClass">尺寸档。</param>
     public static int PresentationBytesPerPixelFor(ImageSizeClass sizeClass) => _presentationDecoder == null
-        ? (IgnoreAlpha ? 3 : 4)
+        ? 4
         : DecodedImage.BytesPerPixel(PresentationEncoding(sizeClass));
 
     /// <summary>
@@ -82,7 +82,7 @@ public static class BitmapLoader
     /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
     public static int ProxyBytesPerPixel => _presentationDecoder == null
-        ? (IgnoreAlpha ? 3 : 4)
+        ? 4
         : DecodedImage.BytesPerPixel(
             (_encodingPolicy ?? throw new InvalidOperationException("展示编码策略未注入"))
                 .Select(ImageSizeClass.Proxy, PressureLevel.Normal));
@@ -93,7 +93,7 @@ public static class BitmapLoader
     /// 未注入展示解码器时保留原透明度口径。
     /// </summary>
     public static int NormalFullBytesPerPixel => _presentationDecoder == null
-        ? (IgnoreAlpha ? 3 : 4)
+        ? 4
         : DecodedImage.BytesPerPixel(
             (_encodingPolicy ?? throw new InvalidOperationException("展示编码策略未注入"))
                 .Select(ImageSizeClass.Full, PressureLevel.Normal));
@@ -195,9 +195,6 @@ public static class BitmapLoader
     // 再按排名从最不重要到最重要淘汰；volatile 整体替换，读侧无锁。
     private static volatile string[] _retentionRanking = [];
     private static volatile Dictionary<string, int> _retentionRank = new(StringComparer.Ordinal);
-
-    // 新增：忽略透明度（默认 false）
-    public static bool IgnoreAlpha { get; set; } = false;
 
     // 缓存配置(主分区:Full/Proxy)
     private static int _maxCacheCount = 30;
@@ -387,10 +384,10 @@ public static class BitmapLoader
             _ => false,
         };
 
-    /// <summary>Full 请求所需编码：注入策略时按 Full 档协商，未注入策略时沿用忽略透明度口径（与 <see cref="ConvertToDesiredFormat"/> 一致）。</summary>
+    /// <summary>Full 请求所需编码：注入策略时按 Full 档协商，未注入策略时使用 BGRA32。</summary>
     private static PixelEncoding FullRequestEncoding()
         => _encodingPolicy == null
-            ? (IgnoreAlpha ? PixelEncoding.Rgb24 : PixelEncoding.Bgra32)
+            ? PixelEncoding.Bgra32
             : PresentationEncoding(ImageSizeClass.Full);
 
     /// <summary>
@@ -1227,7 +1224,7 @@ public static class BitmapLoader
             // 只有 3/6/8 需要旋转，其余（包括 0、1 及未知值）均视为无旋转
             if (orientation != 3 && orientation != 6 && orientation != 8)
             {
-                return ConvertToDesiredFormat(originalImage);
+                return originalImage;
             }
             
             // 应用EXIF旋转，此过程会直接生成最终格式的图像
@@ -1248,60 +1245,6 @@ public static class BitmapLoader
         }
     }
 
-    // 将图像按设置转为 Rgb24（忽略透明度）或原样返回；成功转换时释放传入图像
-    private static DecodedImage ConvertToDesiredFormat(DecodedImage source)
-    {
-        // 未开启忽略透明度或源格式已符合要求，则原样返回
-        if (!IgnoreAlpha || source.Encoding == PixelEncoding.Rgb24)
-        {
-            return source;
-        }
-
-        // 仅处理 Bgra32 来源
-        if (source.Encoding != PixelEncoding.Bgra32)
-        {
-            return source;
-        }
-
-        try
-        {
-            var w = source.Width;
-            var h = source.Height;
-            // 元数据先取出：转换成功后源图像随即释放
-            var colorSpace = source.ColorSpace;
-            var sourceWidth = source.SourceWidth;
-            var sourceHeight = source.SourceHeight;
-            var orientation = source.Orientation;
-            var iccProfile = source.IccProfile.IsEmpty ? null : source.IccProfile.ToArray();
-            // 缓冲池租用:归还时回池而非丢 GC
-            var rgb = DecodedImage.RentPixels(w * h * 3);
-            for (int y = 0; y < h; y++)
-            {
-                var srcRow = (long)y * source.Stride;
-                var destRow = (long)y * w * 3;
-                for (int x = 0; x < w; x++)
-                {
-                    var si = srcRow + x * 4;
-                    var di = destRow + x * 3;
-                    // BGRA8888: B=p[0], G=p[1], R=p[2]
-                    rgb[di] = source.Pixels[si + 2];     // R
-                    rgb[di + 1] = source.Pixels[si + 1]; // G
-                    rgb[di + 2] = source.Pixels[si];     // B
-                }
-            }
-
-            source.Dispose();
-            // 只改通道布局,色彩语义原样带走(色彩标签/ICC/源尺寸/方向)
-            return DecodedImage.CreatePooled(rgb, w, h, w * 3, PixelEncoding.Rgb24, colorSpace,
-                sourceWidth, sourceHeight, orientation, iccProfile);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to convert image to Rgb24: {ex.Message}");
-            return source;
-        }
-    }
-    
     /// <summary>
     /// 获取EXIF方向值
     /// </summary>
@@ -1338,15 +1281,6 @@ public static class BitmapLoader
             {
                 // 旋转失败时返回 null，由调用方处理
                 return null;
-            }
-
-            // 检查是否需要移除 Alpha 通道
-            bool needsConversion = IgnoreAlpha && rotatedImage.Encoding == PixelEncoding.Bgra32;
-
-            if (needsConversion)
-            {
-                // ConvertToDesiredFormat 会在成功后 Dispose 传入的 rotatedImage
-                return ConvertToDesiredFormat(rotatedImage);
             }
 
             return rotatedImage;
@@ -1499,7 +1433,7 @@ public static class BitmapLoader
     /// <summary>
     /// 取一张分析用全分辨率图的租约：sRGB8、显示朝向、不入展示缓存，工作集许可覆盖到调用方算完。
     /// 命中展示缓存的 Full（或已达源分辨率的代理）只借原实例，未命中按 Full 口径直接解码。
-    /// 准入被拒抛 <see cref="AnalysisMemoryException"/>；解码失败或只有内嵌预览的伪 Full 抛
+    /// 准入被拒抛 <see cref="MemoryAdmissionException"/>；解码失败或只有内嵌预览的伪 Full 抛
     /// <see cref="InvalidOperationException"/>（调用方可换同组伴侣再试）；取消抛 <see cref="OperationCanceledException"/>。
     /// </summary>
     /// <param name="file">文件引用。</param>
@@ -1722,15 +1656,8 @@ public static class BitmapLoader
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
-        catch (AnalysisMemoryException) { throw; }
-        catch (OutOfMemoryException ex)
-        {
-            // 解码器内部的嵌套准入被拒（如 HEIF 快速路径）：按内存受限上报，不当作解码失败
-            var refusal = BatchAnalysisContext.TakeRefusal();
-            throw refusal == null
-                ? new AnalysisMemoryException("内存不足（解码器准入被拒）", 1, ex)
-                : new AnalysisMemoryException(refusal.Reason, refusal.Bytes, ex);
-        }
+        catch (MemoryAdmissionException) { throw; }
+        catch (OutOfMemoryException) { throw; }
         catch (Exception ex)
         {
             Console.WriteLine($"Failed to decode analysis image ({file.Name}): {ex.Message}");

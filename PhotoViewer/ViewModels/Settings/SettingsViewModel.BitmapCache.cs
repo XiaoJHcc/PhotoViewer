@@ -133,10 +133,6 @@ public partial class SettingsViewModel
                 RefreshDeviceCacheCapability();
             });
 
-        // 新增：监听“忽略透明度”设置变化同步到 BitmapLoader
-        this.WhenAnyValue(v => v.IgnoreAlpha)
-            .Subscribe(v => { if (_applyRuntimeSettings) BitmapLoader.IgnoreAlpha = v; });
-
         // 「后台解码线程」只门控全格式共享调度器；libheif 罕见回落按移动省电、桌面速度另外封顶。
         this.WhenAnyValue(v => v.NativePreloadParallelism)
             .Subscribe(v =>
@@ -339,14 +335,6 @@ public partial class SettingsViewModel
         _ => PerfInfoLevel.Normal,
     };
 
-    // 忽略透明度通道
-    private bool _ignoreAlpha = false;
-    public bool IgnoreAlpha
-    {
-        get => _ignoreAlpha;
-        // 存在内存泄漏，暂停使用
-        // set => this.RaiseAndSetIfChanged(ref _ignoreAlpha, value);
-    }
 
     /// <summary>第二行：可编辑平台按用户上限、自动平台按设备最大安全容量算出的两档可缓存张数。</summary>
     public string BitmapCacheCountInfo => DeviceCacheCapability.DescribeCapacity(_deviceCacheEstimate);

@@ -376,8 +376,10 @@ internal static class WindowsPerfProbe
         DecodedImage? eight = null;
         Time(collector, record, "heifDecode" + TargetLongEdgeA, () =>
         {
-            var image = HeifLoader.DecodeAsync(file, TargetLongEdgeA).GetAwaiter().GetResult()
-                ?? throw new InvalidOperationException("libheif 解码返回空: " + HeifLoader.LastDecodeError);
+            var decodedResult = HeifLoader.DecodeWithDiagnosticsAsync(file, TargetLongEdgeA)
+                .GetAwaiter().GetResult();
+            var image = decodedResult.Image
+                ?? throw new InvalidOperationException("libheif 解码返回空: " + decodedResult.FailureReason);
             eight?.Dispose();
             eight = image;
             return (image.Width, image.Height, $"enc={image.Encoding} preRotated={HeifLoader.OutputPreRotated}");

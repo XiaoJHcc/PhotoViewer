@@ -426,7 +426,7 @@ public static partial class FastHeifDecoder
 
     /// <summary>
     /// 为整幅主图的瓦片解码申请原生平面临时内存(入解码闸门前):P0 由 Governor 豁免放行,
-    /// 非 P0 预算不足抛 <see cref="OutOfMemoryException"/> 而不返回 null——返回 null 会让调用方回落 libheif,
+    /// 非 P0 预算不足抛 <see cref="PhotoViewer.Core.Memory.MemoryAdmissionException"/> 而不返回 null——返回 null 会让调用方回落 libheif,
     /// 再分配一份同量级原生内存。未注入预算源时全放行。
     /// </summary>
     private static MemoryGovernor.AdmissionPermit? AcquirePlaneBudget(
@@ -440,10 +440,25 @@ public static partial class FastHeifDecoder
 
         if (MemoryGovernor.TryAcquire(estimate.TotalBytes, DecodeContext.Priority, out var permit)) return permit;
 
-        throw new OutOfMemoryException(
-            "HEIF 原生解码内存预算不足:需预留 " + (estimate.TotalBytes >> 20) + "MB"
-            + "(瓦片平面 " + (estimate.PlaneBytes >> 20) + "MB + ICC 中间图 " + (estimate.IccIntermediateBytes >> 20) + "MB),"
-            + "级别 " + MemoryGovernor.CurrentLevel + ",优先级 " + DecodeContext.Priority);
+        throw AdmissionDenied(estimate.TotalBytes);
+    }
+
+    private static PhotoViewer.Core.Memory.MemoryAdmissionException AdmissionDenied(long totalBytes)
+        => new(
+            "HEIF 原生解码内存预算不足:需预留 " + (totalBytes >> 20) + "MB,"
+            + "级别 " + MemoryGovernor.CurrentLevel + ",优先级 " + DecodeContext.Priority,
+            totalBytes);
+
+    /// <summary>契约自检入口：按真实 P3 准入语义验证预算拒绝抛 <see cref="PhotoViewer.Core.Memory.MemoryAdmissionException"/>。</summary>
+    internal static void EnsurePlaneBudgetForTest(long totalBytes)
+    {
+        if (MemoryGovernor.TryAcquire(totalBytes, DecodePriority.P3_Background, out var permit))
+        {
+            permit!.Dispose();
+            return;
+        }
+
+        throw AdmissionDenied(totalBytes);
     }
 
     // ------------------------------------------------------------------
