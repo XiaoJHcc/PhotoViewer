@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 
 namespace PhotoViewer.Core.Database;
@@ -195,6 +196,7 @@ public static class PhotoDatabase
     {
         if (string.IsNullOrEmpty(fingerprint)) return false;
         Initialize();
+        using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -245,6 +247,7 @@ public static class PhotoDatabase
     public static async Task UpsertIdentityAsync(PhotoFingerprintInput input, string fingerprint)
     {
         Initialize();
+        using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -277,6 +280,7 @@ public static class PhotoDatabase
         long? writeGeneration = null)
     {
         Initialize();
+        using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -332,6 +336,7 @@ public static class PhotoDatabase
         PhotoFingerprintInput input, string fingerprint, string modelId, byte[] patchBlob)
     {
         Initialize();
+        using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -441,6 +446,7 @@ public static class PhotoDatabase
     {
         Initialize();
         bool written;
+        using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {

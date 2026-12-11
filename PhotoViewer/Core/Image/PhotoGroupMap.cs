@@ -182,6 +182,8 @@ public sealed class PhotoGroupMap
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(formatRules);
+        // 产品开放策略与持久化设置分离：未开放的版本即使调用方传入开启也按纯文件组构建。
+        enableRatingDatabase = FeatureExposurePolicy.IsRatingDatabaseAvailable && enableRatingDatabase;
         var formats = formatRules.Where(rule => rule.IsEnabled).ToArray();
         var allFiles = source.ToArray();
         var files = allFiles.Where(file => FindFormat(file.Name, formats) != null).ToArray();

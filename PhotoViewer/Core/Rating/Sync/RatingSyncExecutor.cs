@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Rating.Sync;
@@ -299,6 +300,7 @@ public static class RatingSyncExecutor
                     if (cancellationToken.IsCancellationRequested)
                         return FileItemResult.Canceled(item);
 
+                    using var writeScope = DiskWriteTracker.Begin();
                     var receipt = await store
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);
@@ -325,6 +327,7 @@ public static class RatingSyncExecutor
                     if (cancellationToken.IsCancellationRequested)
                         return FileItemResult.Canceled(item);
 
+                    using var writeScope = DiskWriteTracker.Begin();
                     var receipt = await store
                         .CommitAsync(preparation, CancellationToken.None)
                         .ConfigureAwait(false);

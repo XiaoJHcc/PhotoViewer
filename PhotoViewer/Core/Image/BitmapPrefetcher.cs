@@ -39,18 +39,21 @@ public class BitmapPrefetcher
     // 当前文件介质画像给定的后台解码上限（null = 沿用设置值）；用于目录切换时恢复正确并发度。
     private int? _profileParallelismLimit;
 
-    // ── 应用活跃状态 ────────────────────────────────────────────────────────────
-    // 静态:活跃状态属于进程/应用,不属于某一轮预取。默认活跃,未上报的宿主行为完全不变。
-    // 实例只以弱引用登记(不订阅静态事件),因此不会长出退出后仍在的强引用或订阅。
-    private static readonly object ApplicationGate = new();
+    // ── 存活实例与诊断计数 ──────────────────────────────────────────────────────
+    // 应用活跃状态由 Core.Platform.ApplicationActivityGate 统一维护；本类只保留存活实例的弱引用，
+    // 并在闸门事件中记账/重排。实例不订阅静态事件，不产生退出后残留的强引用。
+    private static readonly object InstanceGate = new();
     private static readonly List<WeakReference<BitmapPrefetcher>> LiveInstances = new();
-    private static CancellationTokenSource _applicationLifetime = new();
-    private static bool _applicationActive = true;
     private static bool _proxyTargetReadyHooked;
     private static int _backgroundPauseCount;
     private static int _foregroundResumeCount;
     private static int _foregroundReplanCount;
     private static int _suspendedScheduleCount;
+
+    static BitmapPrefetcher()
+    {
+        ApplicationActivityGate.Changed += OnApplicationActivityChanged;
+    }
 
     /// <summary>
     /// 翻页方向上以「可沿 P0 并行」通道预取的邻图张数：比 P0 更早/同时开跑，
@@ -114,47 +117,29 @@ public class BitmapPrefetcher
     public static int RawAlongsideLookahead { get; set; } = 2;
 
     /// <summary>
-    /// 应用是否处于活跃状态。默认 true（桌面端与不上报生命周期的宿主行为不变）；
-    /// false 时后台预取不投递新工作，已投递/在途的后台工作随 <see cref="ApplicationLifetimeToken"/> 一并取消。
+    /// 应用是否处于活跃状态，统一来自 <see cref="ApplicationActivityGate"/>。
+    /// 不活跃时后台预取不投递新工作，已投递/在途的后台工作随代际令牌一并取消。
     /// </summary>
-    public static bool IsApplicationActive
-    {
-        get { lock (ApplicationGate) return _applicationActive; }
-    }
+    public static bool IsApplicationActive => ApplicationActivityGate.IsActive;
 
     /// <summary>
     /// 当前活跃代际的取消令牌。一切后台预取工作（轮次、工作项）都必须链接它：
     /// 应用停止时一次性取消尚未开跑与在途的后台工作；恢复后换新代际，旧令牌保持已取消，迟到的旧轮次不会复活。
     /// 沿 P0 并行的项平常切图不取消，但同样链接它——应用停止仍然取消。
     /// </summary>
-    public static CancellationToken ApplicationLifetimeToken
-    {
-        get { lock (ApplicationGate) return _applicationLifetime.Token; }
-    }
+    public static CancellationToken ApplicationLifetimeToken => ApplicationActivityGate.Token;
 
     /// <summary>累计进入后台次数（宿主上报 false 的次数），验收观察用。</summary>
-    public static int BackgroundPauseCount
-    {
-        get { lock (ApplicationGate) return _backgroundPauseCount; }
-    }
+    public static int BackgroundPauseCount => Interlocked.CompareExchange(ref _backgroundPauseCount, 0, 0);
 
     /// <summary>累计回到前台次数（宿主上报 true 的次数），验收观察用。</summary>
-    public static int ForegroundResumeCount
-    {
-        get { lock (ApplicationGate) return _foregroundResumeCount; }
-    }
+    public static int ForegroundResumeCount => Interlocked.CompareExchange(ref _foregroundResumeCount, 0, 0);
 
     /// <summary>累计回前台时重新计划的实例次数（每个存活预取器重排一次邻居预取算一次），验收观察用。</summary>
-    public static int ForegroundReplanCount
-    {
-        get { lock (ApplicationGate) return _foregroundReplanCount; }
-    }
+    public static int ForegroundReplanCount => Interlocked.CompareExchange(ref _foregroundReplanCount, 0, 0);
 
     /// <summary>累计被后台状态拦下的预取投递次数（轮次与工作项各计一次），验收观察"后台确实没排新工作"用。</summary>
-    public static int SuspendedScheduleCount
-    {
-        get { lock (ApplicationGate) return _suspendedScheduleCount; }
-    }
+    public static int SuspendedScheduleCount => Interlocked.CompareExchange(ref _suspendedScheduleCount, 0, 0);
 
     /// <summary>
     /// 构造位图预取器,绑定到主视图模型与缩略图列表视图模型。
@@ -169,7 +154,7 @@ public class BitmapPrefetcher
 
         // 应用活跃闸只按弱引用登记:回前台时按存活实例重新计划,不给实例增加静态订阅。
         // 代理目标首次就绪同理:静态回调只遍历弱引用存活实例,补排一次邻居预取。
-        lock (ApplicationGate)
+        lock (InstanceGate)
         {
             LiveInstances.Add(new WeakReference<BitmapPrefetcher>(this));
             if (!_proxyTargetReadyHooked)
@@ -197,50 +182,21 @@ public class BitmapPrefetcher
     }
 
     /// <summary>
-    /// 上报应用活跃状态（宿主 Activity 的 OnStart/OnStop 或等价生命周期）。幂等：状态未变化时返回 false 且无副作用。
-    /// false 取消一切后台预取工作并拒绝新的投递——走的是预取自己的活跃闸，<b>不借用内存压力通道</b>：
-    /// 不改 <see cref="MemoryGovernor"/> 级别、不进入恢复观察期，回前台可立即重新预取。
-    /// true 换一代令牌，并让每个存活实例重新计划邻居预取。
+    /// 应用活跃闸变化：进后台只记暂停计数（不借用内存压力通道）；回前台按存活实例重新计划邻居预取。
+    /// 预取工作本身的取消由统一闸的代际令牌完成。
     /// </summary>
-    /// <param name="active">true 回前台，false 进后台。</param>
-    /// <returns>状态真的发生变化返回 true；重复上报同一状态返回 false。</returns>
-    public static bool SetApplicationActive(bool active)
+    private static void OnApplicationActivityChanged(bool active)
     {
-        BitmapPrefetcher[] replan;
-        CancellationTokenSource? suspended = null;
-        lock (ApplicationGate)
+        if (!active)
         {
-            if (_applicationActive == active) return false;
-            _applicationActive = active;
-            if (active)
-            {
-                _foregroundResumeCount++;
-                // 换新代际:旧令牌保持已取消,仍在跑的旧轮次不会因为恢复而复活
-                _applicationLifetime = new CancellationTokenSource();
-                replan = CollectLiveInstancesLocked();
-                _foregroundReplanCount += replan.Length;
-            }
-            else
-            {
-                _backgroundPauseCount++;
-                replan = Array.Empty<BitmapPrefetcher>();
-                suspended = _applicationLifetime;
-            }
+            Interlocked.Increment(ref _backgroundPauseCount);
+            return;
         }
 
-        // 锁外执行:取消回调只落在后台工作自己的链接令牌与等待任务上,不在锁内回调外部代码
-        if (suspended != null)
-        {
-            try
-            {
-                suspended.Cancel();
-            }
-            catch (AggregateException ex)
-            {
-                // 单个取消回调抛异常不能把宿主的上报入口(Android OnStop)带崩
-                Console.WriteLine($"[BitmapPrefetcher] suspend callback failed: {ex.GetBaseException().Message}");
-            }
-        }
+        Interlocked.Increment(ref _foregroundResumeCount);
+        BitmapPrefetcher[] replan;
+        lock (InstanceGate) replan = CollectLiveInstancesLocked();
+        Interlocked.Add(ref _foregroundReplanCount, replan.Length);
 
         foreach (var instance in replan)
         {
@@ -253,8 +209,6 @@ public class BitmapPrefetcher
                 Console.WriteLine($"[BitmapPrefetcher] resume replan failed: {ex.Message}");
             }
         }
-
-        return true;
     }
 
     /// <summary>取存活实例并顺手剔除已被回收的弱引用（不持强引用，退出/配置重建不留残留订阅）。</summary>
@@ -275,7 +229,7 @@ public class BitmapPrefetcher
     private static void OnProxyTargetReady()
     {
         BitmapPrefetcher[] live;
-        lock (ApplicationGate) live = CollectLiveInstancesLocked();
+        lock (InstanceGate) live = CollectLiveInstancesLocked();
         foreach (var instance in live)
         {
             try
@@ -296,12 +250,9 @@ public class BitmapPrefetcher
     /// <returns>允许投递返回 true。</returns>
     private static bool CanScheduleBackgroundWork()
     {
-        lock (ApplicationGate)
-        {
-            if (_applicationActive) return true;
-            _suspendedScheduleCount++;
-            return false;
-        }
+        if (ApplicationActivityGate.IsActive) return true;
+        Interlocked.Increment(ref _suspendedScheduleCount);
+        return false;
     }
 
     /// <summary>

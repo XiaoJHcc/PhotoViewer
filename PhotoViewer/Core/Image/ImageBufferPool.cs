@@ -141,6 +141,12 @@ public static class ImageBufferPool
     }
 
     /// <summary>
+    /// 退出时清空空闲缓冲池：从大档开始释放全部空闲数组，可重复调用；
+    /// 后续运行仍可正常 Rent/Return（不清静态尺寸类与内存客户端登记）。
+    /// </summary>
+    public static void Shutdown() => ReleaseIdle(long.MaxValue);
+
+    /// <summary>
     /// 累计因超帽丢弃的缓冲字节;达到阈值时在线程池触发一次非阻塞 gen2 并清零。
     /// iOS 是 Mono SGen,丢弃的大数组要等 major GC 才把内存还给系统。
     /// </summary>

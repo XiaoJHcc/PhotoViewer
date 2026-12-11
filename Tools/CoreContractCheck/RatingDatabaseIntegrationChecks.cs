@@ -30,6 +30,8 @@ internal static class RatingDatabaseIntegrationChecks
         UiDispatcher.Initialize(new InlineDispatcher());
 
         await CheckDisabledZeroDatabaseTouchAsync(c, dir);
+        await CheckPolicyClosedEvenWhenSettingEnabledAsync(c, dir);
+        using var exposure = FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(true);
         await CheckEnabledUnrecordedNoSpuriousConflictAsync(c, dir);
         await CheckWritableFileAndDatabaseModeAsync(c, dir);
         await CheckWritableDatabaseOnlyModeAsync(c, dir);
@@ -73,6 +75,39 @@ internal static class RatingDatabaseIntegrationChecks
         c.Equal("开关关闭写入磁盘成功", RatingWriteOutcome.Applied, outcome);
         var dbAfter = await PhotoLibraryDatabase.GetRatingAsync(resolved.AssetId!);
         c.Equal("开关关闭写入不触碰 library.db", 5, dbAfter?.Value);
+    }
+
+    /// <summary>
+    /// 产品开放策略关闭时：即使设置文档/界面把开关置为开启，主屏仍走纯文件路径，
+    /// 不读也不写 <c>library.db</c>。
+    /// </summary>
+    private static async Task CheckPolicyClosedEvenWhenSettingEnabledAsync(Checks c, string root)
+    {
+        var workDir = CreateSubDir(root, "policy-closed-enabled");
+        var rawPath = CopyFixture("Fixtures/raw/A7C01489.ARW", workDir, "policy-closed.ARW");
+
+        var probeResult = await ExifLoader.LoadIdentityProbeAsync(new LocalFileRef(rawPath));
+        var resolved = await PhotoLibraryDatabase.ResolveAssetAsync(probeResult!.Value.Identity);
+        await PhotoLibraryDatabase.SetRatingAsync(resolved.AssetId!, 5, RatingOriginKind.Manual);
+
+        using var main = new MainViewModel();
+        main.Settings.EnableRatingDatabase = true;
+        c.True("策略关闭时设置界面仍可持有启用值", main.Settings.EnableRatingDatabase);
+
+        await main.FolderVM.OpenFolderAsync(new LocalFolderRef(workDir));
+        var file = main.FolderVM.AllFiles.Single();
+        await file.LoadSortAndRatingAsync(CancellationToken.None, null, null);
+        await main.EnsureDatabaseRatingAsync(file, CancellationToken.None, notify: true);
+        main.FileVM.ThumbnailList.ApplyFilter();
+
+        c.Equal("策略关闭时不读取库内星级", null, file.DatabaseRating);
+        c.True("策略关闭时不出现 Database 来源",
+            file.Group!.RatingSources.All(s => s.Source != XmpRatingSource.Database));
+
+        var outcome = await main.SetRatingWithResultAsync(file, 2);
+        c.Equal("策略关闭时写星级走磁盘成功", RatingWriteOutcome.Applied, outcome);
+        var dbAfter = await PhotoLibraryDatabase.GetRatingAsync(resolved.AssetId!);
+        c.Equal("策略关闭时写入不触碰 library.db", 5, dbAfter?.Value);
     }
 
     /// <summary>

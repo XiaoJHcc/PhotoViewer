@@ -111,7 +111,7 @@ internal static class Program
             legacyRead.Settings?.RatingDatabaseWriteMode == RatingDatabaseWriteMode.FileAndDatabase,
             "旧文档缺少 RatingDatabaseWriteMode 时未回退 FileAndDatabase");
 
-        // 数据库入口未开放时忽略文档与快照中的启用值，写入方式仍保留。
+        // 文档忠实往返启用值；产品开放策略独立关闭入口，写入方式保留。
         var enabledDbOnly = defaults with
         {
             EnableRatingDatabase = true,
@@ -120,8 +120,11 @@ internal static class Program
         var roundtrip = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(enabledDbOnly), defaults);
         problems += Require(
             roundtrip.Status == SettingsDocumentReadStatus.Loaded
-            && roundtrip.Settings is { EnableRatingDatabase: false, RatingDatabaseWriteMode: RatingDatabaseWriteMode.DatabaseOnly },
-            "星级数据库未在序列化往返中统一关闭，或写入方式未保留");
+            && roundtrip.Settings is { EnableRatingDatabase: true, RatingDatabaseWriteMode: RatingDatabaseWriteMode.DatabaseOnly },
+            "星级数据库启用值未忠实往返，或写入方式未保留");
+        problems += Require(!FeatureExposurePolicy.IsRatingDatabaseExposed
+            && !FeatureExposurePolicy.IsRatingDatabaseAvailable,
+            "产品开放策略仍开放星级数据库入口");
 
         var disabledKeepMode = enabledDbOnly with { EnableRatingDatabase = false };
         var keepModeRead = SettingsDocumentCodec.Read(SettingsDocumentCodec.Serialize(disabledKeepMode), defaults);
@@ -134,8 +137,8 @@ internal static class Program
         var invalidRead = SettingsDocumentCodec.Read(invalidModeJson, defaults);
         problems += Require(
             invalidRead.Status == SettingsDocumentReadStatus.Loaded
-            && invalidRead.Settings is { EnableRatingDatabase: false, RatingDatabaseWriteMode: RatingDatabaseWriteMode.FileAndDatabase },
-            "非法 RatingDatabaseWriteMode 字符串未回退 FileAndDatabase，或星级数据库未统一关闭");
+            && invalidRead.Settings is { EnableRatingDatabase: true, RatingDatabaseWriteMode: RatingDatabaseWriteMode.FileAndDatabase },
+            "非法 RatingDatabaseWriteMode 字符串未回退 FileAndDatabase，或启用值未保留");
 
         // VM 与 draft 同步。
         using var context = await DraftContext.CreateAsync(defaults);

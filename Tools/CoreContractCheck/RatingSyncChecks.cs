@@ -551,6 +551,8 @@ internal static class RatingSyncChecks
     private static async Task CheckViewModelIntegrationAsync(Checks c, string root)
     {
         c.Section("场景 6：RatingSyncViewModel + 主屏刷新");
+        // 产品开放策略默认关闭；该场景显式覆盖以验证底层 library.db 集成仍可测。
+        using var exposure = FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(true);
         var workDir = CreateSubDir(root, "viewmodel-integration");
         var arwPath = CopyFixture("Fixtures/raw/A7C01489.ARW", workDir, "A7C01489.ARW");
         var arwBPath = CopyFixture("Fixtures/raw/A7C01495.ARW", workDir, "A7C01495.ARW");

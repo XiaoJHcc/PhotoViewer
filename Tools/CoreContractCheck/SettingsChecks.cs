@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Reactive.Concurrency;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Settings;
 
 namespace CoreContractCheck;
 
@@ -100,6 +103,182 @@ internal static class SettingsChecks
         c.True("保存失败返回 false", !await saveFailureRepository.CommitAsync(changed));
         c.True("保存失败保留 last good", before.ContentEquals(saveFailureRepository.Current));
         c.True("保存失败状态可见", saveFailureRepository.LastSaveError != null);
+
+        // 写盘有界等待：普通写入等到完成；卡死写入在超时上限内放行。
+        var writeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writeTask = Task.Run(async () =>
+        {
+            using var scope = DiskWriteTracker.Begin();
+            writeStarted.TrySetResult();
+            await releaseWrite.Task.ConfigureAwait(false);
+        });
+        await writeStarted.Task.ConfigureAwait(false);
+        c.Equal("写盘追踪并发计数 +1", 1, DiskWriteTracker.ActiveCount);
+        var idleWait = DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(2));
+        await Task.Delay(50).ConfigureAwait(false);
+        c.True("普通写盘在途时退出等待保持等待", !idleWait.IsCompleted);
+        releaseWrite.TrySetResult();
+        c.True("退出等待普通写盘完成", await idleWait.ConfigureAwait(false));
+        await writeTask.ConfigureAwait(false);
+
+        using (DiskWriteTracker.Begin())
+        {
+            var watch = Stopwatch.StartNew();
+            bool idle = await DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromMilliseconds(150))
+                .ConfigureAwait(false);
+            c.True("卡死写盘在超时上限内放行",
+                !idle && watch.ElapsedMilliseconds < 2000,
+                $"idle={idle} elapsed={watch.ElapsedMilliseconds}ms");
+        }
+
+        // 设置文档忠实往返启用值，产品开放策略独立关闭。
+        var ratingDefaults = new AppSettings();
+        var enabledRating = ratingDefaults with
+        {
+            EnableRatingDatabase = true,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode.DatabaseOnly,
+        };
+        var ratingJson = SettingsDocumentCodec.Serialize(enabledRating);
+        var ratingRoundtrip = SettingsDocumentCodec.Read(ratingJson, ratingDefaults).Settings!;
+        c.True("enableRatingDatabase=true 序列化往返仍为 true",
+            ratingRoundtrip.EnableRatingDatabase
+            && ratingRoundtrip.RatingDatabaseWriteMode == RatingDatabaseWriteMode.DatabaseOnly
+            && SettingsDocumentCodec.Serialize(ratingRoundtrip)
+                .Contains("\"enableRatingDatabase\": true", StringComparison.Ordinal));
+        c.True("产品开放策略关闭星级数据库入口",
+            !FeatureExposurePolicy.IsRatingDatabaseExposed && !FeatureExposurePolicy.IsRatingDatabaseAvailable);
+
+        // B3 线程封送：仓库在后台线程触发 StateChanged，SettingsViewModel 只经 UI 调度器更新。
+        var threadingStore = new MemorySettingsStore(SettingsDocumentCodec.Serialize(ratingDefaults));
+        var threadingRepository = new SettingsRepository(
+            threadingStore, new DefaultPerformanceBudget(), appleKeyboard: false);
+        await threadingRepository.InitializeAsync().ConfigureAwait(false);
+        var dispatcher = new QueuedDispatcher();
+        UiDispatcher.Initialize(dispatcher);
+        try
+        {
+            using var viewModel = new SettingsViewModel(threadingRepository);
+            await Task.Delay(50).ConfigureAwait(false);
+            dispatcher.Pump();
+            int beforeSimilarity = viewModel.SimilarityMaxResults;
+            int targetSimilarity = beforeSimilarity == SettingsViewModel.SimilarityMaxResultsMax
+                ? SettingsViewModel.SimilarityMaxResultsMin
+                : beforeSimilarity + 1;
+            await Task.Run(() => threadingRepository.CommitAsync(
+                threadingRepository.Current with { SimilarityMaxResults = targetSimilarity }))
+                .ConfigureAwait(false);
+            c.Equal("非 UI 线程 StateChanged 不直接改可绑定属性",
+                beforeSimilarity, viewModel.SimilarityMaxResults);
+            c.True("StateChanged 回调已封送到 UI 调度器", dispatcher.PendingCount > 0);
+            dispatcher.Pump();
+            c.Equal("封送后 SettingsViewModel 更新可绑定属性",
+                targetSimilarity, viewModel.SimilarityMaxResults);
+        }
+        finally
+        {
+            UiDispatcher.Initialize(new InlineDispatcher());
+        }
+    }
+
+    private sealed class MemorySettingsStore(string? content) : ISettingsStore
+    {
+        public Task<SettingsStoreLoadResult> LoadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(content == null
+                ? SettingsStoreLoadResult.Absent
+                : SettingsStoreLoadResult.FromContent(content));
+
+        public Task SaveAsync(string json, CancellationToken cancellationToken = default)
+        {
+            content = json;
+            return Task.CompletedTask;
+        }
+
+        public Task<string?> BackupCorruptAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>("memory-backup");
+    }
+
+    private sealed class InlineDispatcher : IUiDispatcher
+    {
+        public IScheduler MainThreadScheduler => ImmediateScheduler.Instance;
+        public bool CheckAccess() => true;
+        public void Post(Action action, UiPriority priority = UiPriority.Normal) => action();
+        public Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        public Task<T> InvokeAsync<T>(Func<T> func, UiPriority priority = UiPriority.Normal)
+            => Task.FromResult(func());
+    }
+
+    private sealed class QueuedDispatcher : IUiDispatcher
+    {
+        private readonly Queue<Action> _pending = new();
+
+        public IScheduler MainThreadScheduler => ImmediateScheduler.Instance;
+
+        public bool CheckAccess() => false;
+
+        public int PendingCount
+        {
+            get { lock (_pending) return _pending.Count; }
+        }
+
+        public void Post(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            lock (_pending) _pending.Enqueue(action);
+        }
+
+        public Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() =>
+            {
+                try
+                {
+                    action();
+                    completion.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            }, priority);
+            return completion.Task;
+        }
+
+        public Task<T> InvokeAsync<T>(Func<T> func, UiPriority priority = UiPriority.Normal)
+        {
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() =>
+            {
+                try
+                {
+                    completion.TrySetResult(func());
+                }
+                catch (Exception ex)
+                {
+                    completion.TrySetException(ex);
+                }
+            }, priority);
+            return completion.Task;
+        }
+
+        public void Pump()
+        {
+            while (true)
+            {
+                Action? action;
+                lock (_pending)
+                {
+                    if (_pending.Count == 0) return;
+                    action = _pending.Dequeue();
+                }
+                action();
+            }
+        }
     }
 
     private sealed class FailingStore : ISettingsStore

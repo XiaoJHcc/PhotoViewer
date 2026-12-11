@@ -249,29 +249,37 @@ public static class MacNativeApplication
         }
         /// <summary>关闭最后窗口后退出 app。</summary>
         public override bool ApplicationShouldTerminateAfterLastWindowClosed(NSApplication sender) => true;
-        /// <summary>退出前关闭设置工作副本并完成持久化，再释放原生展示，避免保存节流来不及执行。</summary>
+        /// <summary>
+        /// 退出按 APP-06 顺序回收：停止后台工作并等待不可取消写盘 → 释放原生展示会话 →
+        /// 关闭设置/工具窗口并释放主视图模型 → 刷写设置仓库 → 停解码调度器 →
+        /// 清空缓冲池与内存管家。
+        /// </summary>
         public override void WillTerminate(NSNotification notification)
         {
+            ApplicationActivityGate.SetActive(false);
             try
             {
+                if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
+                    Console.Error.WriteLine(
+                        $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+
+                // 原生窗口持有展示会话：先释放窗口/会话，再关闭设置/工具窗口与主 VM。
+                _mainWindow?.Dispose();
                 _settings?.CloseWindowAsync().GetAwaiter().GetResult();
                 _presenter?.Dispose();
-                if (_mainWindow != null)
-                {
-                    // 同一仓库：等所有在途写入真正完成（设置会话的关闭回写也在其中）。
-                    settingsRepository.FlushAsync().GetAwaiter().GetResult();
-                }
+                _main?.Dispose();
+
+                // 同一仓库：等所有在途写入真正完成。
+                settingsRepository.FlushAsync().GetAwaiter().GetResult();
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine("[Native] 退出保存设置失败：" + exception);
+                Console.Error.WriteLine("[Native] 退出回收失败：" + exception);
             }
-            finally
-            {
-                // 界面资源先归还，再结束主视图模型（外部打开消费者、文件源会话与设置订阅）。
-                _mainWindow?.Dispose();
-                _main?.Dispose();
-            }
+
+            DecodeScheduler.Shutdown();
+            ImageBufferPool.Shutdown();
+            MemoryGovernor.Shutdown();
         }
     }
 

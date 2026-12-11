@@ -1,5 +1,6 @@
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core;
@@ -308,6 +309,7 @@ public sealed class RatingService
                     started = true;
                 }
 
+                using var writeScope = DiskWriteTracker.Begin();
                 var receipt = await source.Store.CommitAsync(preparation, CancellationToken.None)
                     .ConfigureAwait(false);
                 receipts.Add((source, receipt));

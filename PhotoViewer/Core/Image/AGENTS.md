@@ -15,7 +15,7 @@
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
 | [IDisplayLoadSignal.cs](IDisplayLoadSignal.cs) | 上屏完成信号：代理/编码/同步缓存命中快照、订阅句柄与完成阶段。 |
 | [DecodedImage.cs](DecodedImage.cs) | 平台中立像素载体：编码、色彩、源尺寸、方向、ICC 与引用租约。 |
-| [ImageBufferPool.cs](ImageBufferPool.cs) | 分档像素池：租用/归还、空闲上限、压力拒收、定向释放与后台 GC。 |
+| [ImageBufferPool.cs](ImageBufferPool.cs) | 分档像素池：租用/归还、空闲上限、压力拒收、定向释放、退出清空与后台 GC。 |
 | [ImageSizeClass.cs](ImageSizeClass.cs) | Thumb / Proxy / Full 尺寸档，统一缓存键的一维。 |
 | [DecodeSizeHint.cs](DecodeSizeHint.cs) | Full、ProxyTo(maxLongEdge) 或 ProxyFit(ProxyFitBox) 尺寸档提示，统一归一为 `ProxyDecodeTarget`。 |
 | [ProxyFitBox.cs](ProxyFitBox.cs) | 代理适应区像素框与解码目标：按单图显示朝向解析长边、3:2 适屏像素估算（封顶 3300 万）。 |
@@ -28,7 +28,7 @@
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比直方图 + 保色度重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图；分区并行统计、F16 查表、支持取消。 |
 | [BitmapLoader.cs](BitmapLoader.cs) | 统一 LRU + 分级解码：准入、在途去重、跨档复用、排名淘汰、分析取图。 |
-| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖与应用活跃闸；按当前文件 `StorageProfile` 收口预取半径、后台并发与沿 P0 深度。 |
+| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖；统一消费 `ApplicationActivityGate` 并保留诊断计数，按当前文件 `StorageProfile` 收口预取半径、后台并发与沿 P0 深度。 |
 | [PhotoLoadSession.cs](PhotoLoadSession.cs) | 展示会话：代际闸、代理↔Full 单调升级、顶替预览、增强与状态出口。 |
 | [AnalysisImageLease.cs](AnalysisImageLease.cs) | 分析图租约：sRGB8 产物与工作集许可一次归还，推理期计入 root。 |
 | [BatchAnalysisContext.cs](BatchAnalysisContext.cs) | 批量分析意图：内存 CAS 准入、共享 CPU 调度器、取消代际与 root 背压。 |

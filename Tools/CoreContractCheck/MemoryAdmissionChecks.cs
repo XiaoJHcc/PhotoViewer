@@ -2,6 +2,7 @@ using System.Reflection;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 
 namespace CoreContractCheck;
 
@@ -67,6 +68,7 @@ internal static class MemoryAdmissionChecks
             RunBatchAnalysisAdmissionChecks(c, provider);
             RunBatchAnalysisFlowChecks(c, provider);
             RunAnalysisSchedulerChecks(c);
+            RunShutdownChecks(c, provider);
         }
         finally
         {
@@ -85,6 +87,39 @@ internal static class MemoryAdmissionChecks
             {
                 ProviderField.SetValue(null, previousProvider);
             }
+        }
+    }
+
+    /// <summary>进程退出入口：缓冲池可清空且可复用；内存管家停探针后预算归零、重新 Initialize 可恢复。</summary>
+    private static void RunShutdownChecks(Checks c, FakeBudgetProvider provider)
+    {
+        DriveToLevel(provider, PressureLevel.Normal);
+        var rented = ImageBufferPool.Rent((int)(64 * 1024));
+        ImageBufferPool.Return(rented);
+        c.True("Shutdown 前缓冲池存在空闲缓冲", ImageBufferPool.IdleBytes > 0,
+            $"idle={ImageBufferPool.IdleBytes}");
+        ImageBufferPool.Shutdown();
+        c.Equal("ImageBufferPool.Shutdown 清空空闲字节", 0L, ImageBufferPool.IdleBytes);
+        ImageBufferPool.Shutdown();
+        c.Equal("ImageBufferPool.Shutdown 可重复调用", 0L, ImageBufferPool.IdleBytes);
+        var reused = ImageBufferPool.Rent(1024);
+        c.True("缓冲池 Shutdown 后仍可重新租用", reused.Length >= 1024);
+        ImageBufferPool.Return(reused);
+
+        string logPath = Path.Combine(
+            Path.GetTempPath(), "pv-memory-shutdown-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        try
+        {
+            MemoryGovernor.Shutdown();
+            c.Equal("MemoryGovernor.Shutdown 后预算归零", 0L, MemoryGovernor.BudgetBytes);
+            MemoryGovernor.Initialize(provider, logPath);
+            c.Equal("MemoryGovernor 再次 Initialize 恢复预算", Budget, MemoryGovernor.BudgetBytes);
+            MemoryGovernor.Shutdown();
+            ProviderField.SetValue(null, provider);
+        }
+        finally
+        {
+            try { if (File.Exists(logPath)) File.Delete(logPath); } catch { }
         }
     }
 
@@ -840,7 +875,7 @@ internal static class MemoryAdmissionChecks
             BatchAnalysisContext.IsApplicationActive && !activeGeneration.IsCancellationRequested);
         try
         {
-            BatchAnalysisContext.SetApplicationActive(false);
+            ApplicationActivityGate.SetActive(false);
             c.True("进后台立即报告为非活跃并取消当前代际",
                 !BatchAnalysisContext.IsApplicationActive && activeGeneration.IsCancellationRequested);
 
@@ -850,7 +885,7 @@ internal static class MemoryAdmissionChecks
         }
         finally
         {
-            BatchAnalysisContext.SetApplicationActive(true);
+            ApplicationActivityGate.SetActive(true);
         }
 
         c.True("回前台换新代际且未取消",

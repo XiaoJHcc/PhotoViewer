@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.Image;
 
@@ -18,14 +19,11 @@ namespace PhotoViewer.Core.Image;
 public static class BatchAnalysisContext
 {
     private static readonly AsyncLocal<ScopeState?> Ambient = new();
-    private static readonly object ApplicationGate = new();
     private static readonly object RootGate = new();
     private static readonly List<Waiter> RootWaiters = new();
     private static readonly Lazy<ConcurrentExclusiveSchedulerPair> SharedCpuScheduler = new(() =>
         new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, Math.Max(1, Environment.ProcessorCount)));
 
-    private static System.Threading.CancellationTokenSource _generation = new();
-    private static bool _applicationActive = true;
     private static int _rootCount;
 
     static BatchAnalysisContext()
@@ -45,17 +43,11 @@ public static class BatchAnalysisContext
 
     public static TaskScheduler CpuExclusiveScheduler => SharedCpuScheduler.Value.ExclusiveScheduler;
 
-    /// <summary>应用是否在前台（默认 true），只由宿主生命周期上报驱动，与内存压力无关。</summary>
-    public static bool IsApplicationActive
-    {
-        get { lock (ApplicationGate) return _applicationActive; }
-    }
+    /// <summary>应用是否在前台，统一由 <see cref="ApplicationActivityGate"/> 提供。</summary>
+    public static bool IsApplicationActive => ApplicationActivityGate.IsActive;
 
     /// <summary>当前应用代际的取消令牌：进后台即取消，回前台换成新代际（旧代际保持已取消）。</summary>
-    public static System.Threading.CancellationToken ApplicationToken
-    {
-        get { lock (ApplicationGate) return _generation.Token; }
-    }
+    public static System.Threading.CancellationToken ApplicationToken => ApplicationActivityGate.Token;
 
     /// <summary>进入分析作用域（可嵌套，令牌链在调用方令牌、外层作用域令牌与应用代际上）。</summary>
     /// <param name="ct">调用方的取消令牌。</param>
@@ -64,7 +56,7 @@ public static class BatchAnalysisContext
     {
         var parent = Ambient.Value;
         var linked = parent == null
-            ? System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct, ApplicationToken)
+            ? System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct, ApplicationActivityGate.Token)
             : System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct, parent.Token);
         var scope = new ScopeState(parent, linked);
         Ambient.Value = scope;
@@ -73,24 +65,6 @@ public static class BatchAnalysisContext
 
     /// <summary>当前作用域的取消令牌；不在作用域内时返回 <c>default</c>。</summary>
     public static System.Threading.CancellationToken CancellationToken() => Ambient.Value?.Token ?? default;
-
-    /// <summary>
-    /// 上报应用前后台切换：进后台取消当前代际（在途批次一并取消），回前台换新代际；
-    /// 被取消的批次保持取消状态，不因回前台自动续跑。
-    /// </summary>
-    /// <param name="active">是否在前台。</param>
-    public static void SetApplicationActive(bool active)
-    {
-        System.Threading.CancellationTokenSource? cancel = null;
-        lock (ApplicationGate)
-        {
-            if (_applicationActive == active) return;
-            _applicationActive = active;
-            if (active) _generation = new System.Threading.CancellationTokenSource();
-            else cancel = _generation;
-        }
-        cancel?.Cancel();
-    }
 
     /// <summary>记录一次准入拒绝（字节数），供本操作的取图入口抛出。</summary>
     /// <param name="bytes">本次被拒的工作集字节数。</param>

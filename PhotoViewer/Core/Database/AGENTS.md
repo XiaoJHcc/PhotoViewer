@@ -20,6 +20,6 @@
 
 **连接纪律**：`journal_mode=WAL` 是库级持久设置，只在各库 `Initialize` / 重建的单连接上写一次；每条连接统一设 `PRAGMA busy_timeout=5000; foreign_keys=ON;`，`library.db` 另设 `synchronous=FULL`，特征库与 `io_cache.db` 用 `synchronous=NORMAL`。禁止在每条新连接上写 `journal_mode`：并发连接会互相抢库锁（`SQLITE_BUSY` 重试），大图库里表现为面板/索引长时间卡死。`FindSimilarAsync` 等批量读受连接池上限约束，调用方必须自带并发度上限。
 
-**特征库写入与清库**：所有特征库写入经单一写入闸串行提交；批量索引、单图 CLS 回写、单图 CV 回写与评分快照在计算前捕获写入代际，提交时门面复核，库已重置则丢弃。`WriteSingleCvAsync` 是两版共用的单图 CV 回写入口，只更新 `cv_grid` / spec / 显示朝向尺寸与基础身份列，已有 EXIF 与 rating 保留。批量入库与单图 CV 回写成功后在写闸外发布 `FeatureWritten`（带指纹与来源）；`DeleteDatabaseAsync` 在同一写闸与初始化锁内推进代际、清池、删本库三文件并重建空库，锁外发布 `DatabaseReset`；进程内派生缓存各自订阅事件失效，特征库门面不反向引用 AI 缓存。
+**特征库写入与清库**：所有特征库写入经单一写入闸串行提交；批量索引、单图 CLS 回写、单图 CV 回写与评分快照在计算前捕获写入代际，提交时门面复核，库已重置则丢弃。`WriteSingleCvAsync` 是两版共用的单图 CV 回写入口，只更新 `cv_grid` / spec / 显示朝向尺寸与基础身份列，已有 EXIF 与 rating 保留。物理写入区间登记 `DiskWriteTracker`，供宿主退出有界等待。批量入库与单图 CV 回写成功后在写闸外发布 `FeatureWritten`（带指纹与来源）；`DeleteDatabaseAsync` 在同一写闸与初始化锁内推进代际、清池、删本库三文件并重建空库，锁外发布 `DatabaseReset`；进程内派生缓存各自订阅事件失效，特征库门面不反向引用 AI 缓存。
 
 `io_cache.db` 的 `user_version` 不一致时整库重建；`features.db` 启动时检测旧 schema（`feature_vector` / `heatmap` 列残留，或缺 `cv_image_width/height`，或缺 `focal_length`）自动删库重建。两者的重建都只触碰自身文件。

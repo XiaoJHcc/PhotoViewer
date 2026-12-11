@@ -23,7 +23,7 @@ flowchart TD
 | 层级 | 命名空间（`PhotoViewer.` 前缀省略） | 职责 | 代表类型 |
 |---|---|---|---|
 | **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
-| | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸（`APP-06`）、`UserFacingException`、`StatusMessages` |
+| | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
 | | `Core.Diagnostics` | 日志与性能轨迹端口（`ARCH-07`） | 日志抽象、`PerfTrace` |
 | | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、协议源扩展接口、文件选择端口 |
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |

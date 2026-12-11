@@ -134,6 +134,22 @@ public static class MemoryGovernor
         WriteSnapshot("init", "startup");
     }
 
+    /// <summary>
+    /// 退出时停止周期探测并清空预算源与日志路径，使后续 <see cref="Initialize"/> 可重新注入。
+    /// 静态客户端登记保留（静态缓存跨测试/进程阶段仍注册），不清 <see cref="LevelChanged"/> /
+    /// <see cref="Probed"/> 等全局事件，避免其它静态类型失效。
+    /// </summary>
+    public static void Shutdown()
+    {
+        lock (_gate)
+        {
+            _timer?.Dispose();
+            _timer = null;
+            _provider = null;
+            _logPath = null;
+        }
+    }
+
     /// <summary>登记内存客户端。重复登记同一实例无效。</summary>
     public static void Register(IMemoryClient client)
     {

@@ -3,10 +3,12 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Windows.Core;
-using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
@@ -302,22 +304,23 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 关闭窗口:先关设置/工具窗口并统一落盘,再释放界面资源与订阅,
-    /// 最后结束主视图模型(取消外部打开消费者、在途打开与设置订阅);两段释放互不重叠。
+    /// 关闭窗口按 APP-06 顺序回收：停止后台工作并等待不可取消写盘 → 释放展示会话 →
+    /// 关闭设置/工具窗口并释放主视图模型与租约 → 刷写设置仓库 → 停解码调度器 →
+    /// 清空缓冲池与内存管家。
     /// </summary>
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        ApplicationActivityGate.SetActive(false);
         try
         {
-            // 设置窗口关闭即提交工作副本;提交全部走 ConfigureAwait(false),此处同步等待不会死锁。
-            _settingsPresenter?.CloseIfOpenAsync().GetAwaiter().GetResult();
-            _toolsPresenter?.CloseIfOpen();
-            _settingsRepository?.FlushAsync().GetAwaiter().GetResult();
+            if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
+                NativeStartupLog.Write(
+                    $"exit write drain timeout: active={DiskWriteTracker.ActiveCount}");
         }
         catch (Exception ex)
         {
-            NativeStartupLog.Fail("退出时回写设置", ex);
+            NativeStartupLog.Fail("退出时等待写盘", ex);
         }
 
         try
@@ -334,17 +337,31 @@ public partial class App : Application
             NativeStartupLog.Fail("退出时释放界面资源", ex);
         }
 
-        // 界面资源先归还,再结束视图模型与单实例键:两者释放对象不重叠。
         try
         {
+            // 设置/工具窗口可能持有主 VM 的视图模型，先关闭再释放主 VM。
+            _settingsPresenter?.CloseIfOpenAsync().GetAwaiter().GetResult();
+            _toolsPresenter?.CloseIfOpen();
             _main?.Dispose();
-            WindowsSingleInstance.Shutdown();
         }
         catch (Exception ex)
         {
             NativeStartupLog.Fail("退出时释放主视图模型", ex);
         }
 
+        try
+        {
+            _settingsRepository?.FlushAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("退出时回写设置", ex);
+        }
+
+        DecodeScheduler.Shutdown();
+        ImageBufferPool.Shutdown();
+        MemoryGovernor.Shutdown();
+        WindowsSingleInstance.Shutdown();
         NativeStartupLog.Write("window closed");
     }
 

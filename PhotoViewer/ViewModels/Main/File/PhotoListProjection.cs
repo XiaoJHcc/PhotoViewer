@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;
@@ -67,7 +68,7 @@ public static class PhotoListProjection
             allFiles,
             settings.SameNameAsOnePhoto,
             BuildFormatRules(settings),
-            settings.EnableRatingDatabase,
+            FeatureExposurePolicy.IsRatingDatabaseAvailable && settings.EnableRatingDatabase,
             settings.RatingDatabaseWriteMode);
 
         var items = groups.Representatives

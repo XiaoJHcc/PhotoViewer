@@ -1,5 +1,6 @@
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 
 namespace CoreContractCheck;
@@ -28,7 +29,7 @@ internal static class PrefetchLifecycleChecks
         finally
         {
             // 不把暂停态留给后续用例
-            BitmapPrefetcher.SetApplicationActive(true);
+            ApplicationActivityGate.SetActive(true);
         }
     }
 
@@ -38,22 +39,25 @@ internal static class PrefetchLifecycleChecks
         c.True("默认代际令牌未取消", !BitmapPrefetcher.ApplicationLifetimeToken.IsCancellationRequested);
 
         var baselineToken = BitmapPrefetcher.ApplicationLifetimeToken;
+        var baselineBatchToken = BatchAnalysisContext.ApplicationToken;
         int pauses = BitmapPrefetcher.BackgroundPauseCount;
         int resumes = BitmapPrefetcher.ForegroundResumeCount;
         var levelBefore = MemoryGovernor.CurrentLevel;
         bool holdBefore = MemoryGovernor.InRecoveryHold;
 
         // 活跃 → 后台
-        c.True("首次进入后台报告状态变化", BitmapPrefetcher.SetApplicationActive(false));
+        c.True("首次进入后台报告状态变化", ApplicationActivityGate.SetActive(false));
         c.True("后台状态生效", !BitmapPrefetcher.IsApplicationActive);
         c.Equal("暂停计数 +1", pauses + 1, BitmapPrefetcher.BackgroundPauseCount);
         c.True("后台时代际令牌已取消", baselineToken.IsCancellationRequested);
+        c.True("统一闸同时驱动批量分析失活",
+            !BatchAnalysisContext.IsApplicationActive && baselineBatchToken.IsCancellationRequested);
         c.True("后台期间没有可用代际令牌", BitmapPrefetcher.ApplicationLifetimeToken.IsCancellationRequested);
         c.Equal("暂停不改内存压力级别（不谎报系统压力）", levelBefore, MemoryGovernor.CurrentLevel);
         c.Equal("暂停不进恢复观察期（回前台不会多等）", holdBefore, MemoryGovernor.InRecoveryHold);
 
         // 幂等
-        c.True("重复进入后台返回 false（幂等）", !BitmapPrefetcher.SetApplicationActive(false));
+        c.True("重复进入后台返回 false（幂等）", !ApplicationActivityGate.SetActive(false));
         c.Equal("重复上报不重复计数", pauses + 1, BitmapPrefetcher.BackgroundPauseCount);
         c.Equal("重复上报不再改压力级别", levelBefore, MemoryGovernor.CurrentLevel);
 
@@ -67,13 +71,20 @@ internal static class PrefetchLifecycleChecks
 
             // 回到前台：换新代际令牌并按存活实例重新计划邻居预取
             int replanBefore = BitmapPrefetcher.ForegroundReplanCount;
-            c.True("回到前台报告状态变化", BitmapPrefetcher.SetApplicationActive(true));
+            c.True("回到前台报告状态变化", ApplicationActivityGate.SetActive(true));
             c.True("回前台后状态活跃", BitmapPrefetcher.IsApplicationActive);
             c.Equal("恢复计数 +1", resumes + 1, BitmapPrefetcher.ForegroundResumeCount);
             c.True("回前台按存活实例重新计划邻居预取",
                 BitmapPrefetcher.ForegroundReplanCount >= replanBefore + 1,
                 $"期望至少 +1，实际 {BitmapPrefetcher.ForegroundReplanCount - replanBefore}");
             c.True("旧代际令牌保持已取消，迟到的旧轮次不复活", baselineToken.IsCancellationRequested);
+            c.True("回前台批量分析不隐式重启旧代际",
+                baselineBatchToken.IsCancellationRequested
+                && BatchAnalysisContext.IsApplicationActive
+                && !BatchAnalysisContext.ApplicationToken.IsCancellationRequested);
+            using (var resumedScope = BatchAnalysisContext.Enter())
+                c.True("回前台新批量作用域令牌可用",
+                    !BatchAnalysisContext.CancellationToken().IsCancellationRequested);
             c.True("新代际令牌可用", !BitmapPrefetcher.ApplicationLifetimeToken.IsCancellationRequested);
 
             // 恢复后同一入口不再被活跃闸拦下

@@ -36,6 +36,8 @@ public static class iOSNativeShell
     private static PhotoLoadSession? _session;
     // 系统内存压力源:必须由静态字段持有,否则托管对象被回收后 dispatch source 即失效
     private static DispatchSource.MemoryPressure? _memoryPressureSource;
+    private static readonly object BackgroundTaskGate = new();
+    private static nint _backgroundTaskId = UIApplication.BackgroundTaskInvalid;
 
     /// <summary>当前原生壳的共享主 VM；未启动时为 null。</summary>
     public static MainViewModel? Main => _main;
@@ -437,26 +439,76 @@ public static class iOSNativeShell
         void Flush() => main.SettingsRepository.FlushAsync().GetAwaiter().GetResult();
         UIApplication.Notifications.ObserveDidEnterBackground((_, _) =>
         {
-            BatchAnalysisContext.SetApplicationActive(false);
+            ApplicationActivityGate.SetActive(false);
+            BeginBackgroundWriteDrain();
             Flush();
         });
         UIApplication.Notifications.ObserveWillEnterForeground((_, _) =>
-            BatchAnalysisContext.SetApplicationActive(true));
+            ApplicationActivityGate.SetActive(true));
         UIApplication.Notifications.ObserveWillTerminate((_, _) =>
         {
+            var main = _main;
+            var repository = main?.SettingsRepository;
+            ApplicationActivityGate.SetActive(false);
             try
             {
-                Flush();
+                if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
+                    Console.Error.WriteLine(
+                        $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+                DisposeMain();
+                repository?.FlushAsync().GetAwaiter().GetResult();
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine("[Native] 退出保存设置失败：" + exception);
+                Console.Error.WriteLine("[Native] 退出回收失败：" + exception);
             }
-            finally
-            {
-                DisposeMain();
-            }
+
+            DecodeScheduler.Shutdown();
+            ImageBufferPool.Shutdown();
+            MemoryGovernor.Shutdown();
+            _memoryPressureSource?.Dispose();
+            _memoryPressureSource = null;
         });
+    }
+
+    /// <summary>
+    /// 退后台时向系统申请后台执行时间，有界等待不可取消写盘区间；完成或到期都成对 EndBackgroundTask。
+    /// 到期回调与完成路径通过同一把锁重置 task id，重复调用安全。
+    /// </summary>
+    private static void BeginBackgroundWriteDrain()
+    {
+        nint taskId;
+        lock (BackgroundTaskGate)
+        {
+            if (_backgroundTaskId != UIApplication.BackgroundTaskInvalid) return;
+            taskId = UIApplication.SharedApplication.BeginBackgroundTask(
+                "PhotoViewer.WriteDrain", () => EndBackgroundWriteDrain(taskId));
+            if (taskId == UIApplication.BackgroundTaskInvalid) return;
+            _backgroundTaskId = taskId;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            bool completed = await DiskWriteTracker
+                .WaitForIdleAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            if (!completed)
+                Console.Error.WriteLine(
+                    $"[Native] 退后台等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+            EndBackgroundWriteDrain(taskId);
+        });
+    }
+
+    /// <summary>结束后台执行时间；到期回调与完成路径二选一真正调用 EndBackgroundTask。</summary>
+    private static void EndBackgroundWriteDrain(nint taskId)
+    {
+        lock (BackgroundTaskGate)
+        {
+            if (_backgroundTaskId != taskId) return;
+            _backgroundTaskId = UIApplication.BackgroundTaskInvalid;
+        }
+
+        if (taskId != UIApplication.BackgroundTaskInvalid)
+            UIApplication.SharedApplication.EndBackgroundTask(taskId);
     }
 
     /// <summary>
@@ -471,9 +523,10 @@ public static class iOSNativeShell
         _main = null;
         var session = _session;
         _session = null;
+        // APP-06：先释放展示会话，再释放根视图与主视图模型。
+        session?.Dispose();
         root?.Dispose();
         main?.Dispose();
-        session?.Dispose();
         _openBridge = null;
         _openRequests = null;
     }

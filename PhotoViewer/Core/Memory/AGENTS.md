@@ -7,10 +7,11 @@
 - **P0 准入豁免**：`TryAcquire` 对 P0 放行但记账；非 P0 预算不足直接拒绝、不排队，额度检查与预留用 CAS 原子提交；Warning 拒 P2/P3、Critical 拒一切非 P0。
 - **租约归零归还**：在途许可解码后按实际字节复核，`Dispose` 归还至零；本方法从不等待，背压只在取图入口做。
 - **5s 恢复观察期**：仅从 Warning/Critical 恢复回 Normal 时经 `RecoveryHold` 暂停预取，打断告警→回填循环；短暂 Caution 退回 Normal 不进入观察期。
+- **退出**：`Shutdown` 在锁内停周期探针并清预算源/日志路径，后续 `Initialize` 可重新注入；静态客户端与压力/探测事件保留，不清全局订阅。
 
 | 文件 | 职责 |
 |---|---|
-| [MemoryGovernor.cs](MemoryGovernor.cs) | 统一内存管家：client 登记、压力状态机、解码准入与在途账本、事件快照、`Probed` 通知；详见 §5.5。 |
+| [MemoryGovernor.cs](MemoryGovernor.cs) | 统一内存管家：client 登记、压力状态机、解码准入与在途账本、事件快照、`Probed` 通知与退出 `Shutdown`；详见 §5.5。 |
 | [AnalysisMemoryException.cs](AnalysisMemoryException.cs) | 分析批次准入被拒异常：携带可展示短原因 `Reason` 与被拒字节数 `Bytes`，与解码失败严格区分。 |
 | [IMemoryClient.cs](IMemoryClient.cs) | 客户端契约：`Name`/`FootprintBytes`/`Trim(level)`；实现须线程安全，`Trim` 不阻塞（探测线程调用）。 |
 | [IMemoryBudgetProvider.cs](IMemoryBudgetProvider.cs) | 预算源契约：预算/可用/驻留/系统内存四读数，前三者同口径；平台实测口径见 §5.5 与 [platforms.md](../../../Design/platforms.md)。 |

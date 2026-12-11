@@ -1999,8 +1999,8 @@ internal sealed partial class WindowsMainWindow
         // 真实预算源只包一层:预算/占用/系统内存如实委托,可用量裁到预算的固定比例,让真实状态机进入目标级别。
         var realProvider = WindowsNativeApplication.MemoryBudgetProvider;
         var pressure = new SuiteBudgetProvider(realProvider);
-        var prefetchActive = BitmapPrefetcher.IsApplicationActive;
-        BitmapPrefetcher.SetApplicationActive(false);
+        var prefetchActive = ApplicationActivityGate.IsActive;
+        ApplicationActivityGate.SetActive(false);
         try
         {
             _main.FileVM.FilterBar.IsSimilarityPanelOpen = true;
@@ -2180,8 +2180,7 @@ internal sealed partial class WindowsMainWindow
             // 无论成败都恢复真实预算源(显式隔离日志路径,不写用户目录)、应用活跃闸与套件自有的缓存。
             pressure.AvailablePermille = -1;
             MemoryGovernor.Initialize(realProvider, Path.Combine(SmokeOutputDirectory, "memory-events.jsonl"));
-            BatchAnalysisContext.SetApplicationActive(true);
-            BitmapPrefetcher.SetApplicationActive(prefetchActive);
+            ApplicationActivityGate.SetActive(prefetchActive);
             AnalysisResultCache.InvalidateAll();
             DinoFeatureCache.InvalidateAll();
             _main.FileVM.FilterBar.IsSimilarityPanelOpen = false;

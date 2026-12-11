@@ -198,7 +198,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         FolderVM.AllFilesChanged += TriggerShakeEvaluation;
 
         // 星级数据库开启时补齐数据库来源；关闭时绝不访问 library.db，并清掉内存中的旧快照。
-        _ratingDatabaseEnabled = Settings.EnableRatingDatabase;
+        _ratingDatabaseEnabled = RatingDatabaseAvailable;
         _ratingDatabaseSubscription = Settings.WhenAnyValue(s => s.EnableRatingDatabase)
             .DistinctUntilChanged()
             .Subscribe(OnRatingDatabaseEnabledChanged);
@@ -273,11 +273,16 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// 星级数据库
     ////////////////
 
+    /// <summary>产品运行入口实际可用的星级数据库能力；设置关闭或策略未开放时一律走纯文件路径。</summary>
+    private bool RatingDatabaseAvailable
+        => FeatureExposurePolicy.IsRatingDatabaseAvailable && Settings.EnableRatingDatabase;
+
     private void OnRatingDatabaseEnabledChanged(bool enabled)
     {
-        if (_disposed || enabled == _ratingDatabaseEnabled) return;
-        _ratingDatabaseEnabled = enabled;
-        if (!enabled)
+        bool available = FeatureExposurePolicy.IsRatingDatabaseAvailable && enabled;
+        if (_disposed || available == _ratingDatabaseEnabled) return;
+        _ratingDatabaseEnabled = available;
+        if (!available)
         {
             StopDatabaseRatingBackfill();
             _ = ClearDatabaseRatingsAsync();
@@ -295,7 +300,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
     private void OnAllFilesChangedForRatingDatabase()
     {
-        if (!Settings.EnableRatingDatabase) return;
+        if (!RatingDatabaseAvailable) return;
         StartDatabaseRatingBackfill(FolderVM.AllFiles);
     }
 
@@ -305,7 +310,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void StartDatabaseRatingBackfill(IReadOnlyList<ImageFile> files)
     {
-        if (_disposed || !Settings.EnableRatingDatabase || files.Count == 0) return;
+        if (_disposed || !RatingDatabaseAvailable || files.Count == 0) return;
 
         long generation;
         CancellationToken token;
@@ -337,7 +342,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
-                if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase) return;
+                if (!IsDatabaseRatingGenerationCurrent(generation) || !RatingDatabaseAvailable) return;
                 if (await EnsureDatabaseRatingCoreAsync(file, generation, token).ConfigureAwait(false))
                     changed.Add(file);
             }
@@ -347,7 +352,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
-                    !Settings.EnableRatingDatabase) return;
+                    !RatingDatabaseAvailable) return;
                 foreach (var file in changed) file.NotifyRatingSourcesChanged();
                 RefreshRatingDependentState();
             }).ConfigureAwait(false);
@@ -370,7 +375,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken,
         bool notify = false)
     {
-        if (_disposed || !Settings.EnableRatingDatabase) return;
+        if (_disposed || !RatingDatabaseAvailable) return;
 
         long generation;
         lock (_databaseRatingGate) generation = _databaseRatingGeneration;
@@ -381,7 +386,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         await UiDispatcher.InvokeAsync(() =>
         {
             if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
-                !Settings.EnableRatingDatabase) return;
+                !RatingDatabaseAvailable) return;
             file.NotifyRatingSourcesChanged();
             RefreshRatingDependentState();
         }).ConfigureAwait(false);
@@ -397,7 +402,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         long generation,
         CancellationToken cancellationToken)
     {
-        if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase) return false;
+        if (!IsDatabaseRatingGenerationCurrent(generation) || !RatingDatabaseAvailable) return false;
         if (file.Identity is not { HasValidCaptureIdentity: true } identity)
         {
             lock (_databaseRatingGate) _databaseRatingQueried.Remove(file.File.StorageId);
@@ -460,7 +465,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         try
         {
             var snapshot = await QueryDatabaseRatingAsync(identity, cancellationToken).ConfigureAwait(false);
-            if (!IsDatabaseRatingGenerationCurrent(generation) || !Settings.EnableRatingDatabase)
+            if (!IsDatabaseRatingGenerationCurrent(generation) || !RatingDatabaseAvailable)
                 return false;
 
             if (file.DatabaseRating == snapshot)
@@ -477,7 +482,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed || !IsDatabaseRatingGenerationCurrent(generation) ||
-                    !Settings.EnableRatingDatabase) return;
+                    !RatingDatabaseAvailable) return;
                 file.ApplyDatabaseRating(snapshot, notify: false);
                 applied = true;
             }).ConfigureAwait(false);
@@ -545,7 +550,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         await UiDispatcher.InvokeAsync(() =>
         {
-            if (_disposed || Settings.EnableRatingDatabase) return;
+            if (_disposed || RatingDatabaseAvailable) return;
             foreach (var file in FolderVM.AllFiles)
             {
                 if (file.DatabaseRating is null) continue;
@@ -803,14 +808,14 @@ public class MainViewModel : ViewModelBase, IDisposable
                 FolderVM.AllFiles,
                 Settings.SameNameAsOnePhoto,
                 formats,
-                Settings.EnableRatingDatabase,
+                RatingDatabaseAvailable,
                 Settings.RatingDatabaseWriteMode)
             .GroupFor(file)
             ?? PhotoGroupMap.Build(
                 [file],
                 false,
                 formats,
-                Settings.EnableRatingDatabase,
+                RatingDatabaseAvailable,
                 Settings.RatingDatabaseWriteMode)
             .GroupFor(file)!;
     }
@@ -859,7 +864,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             var origin = ResolveRatingOrigin(group);
 
             // 仅写数据库，或组内文件来源全部只读：绝不触碰磁盘原文件。
-            if (Settings.EnableRatingDatabase &&
+            if (RatingDatabaseAvailable &&
                 (Settings.RatingDatabaseWriteMode == RatingDatabaseWriteMode.DatabaseOnly ||
                  group.IsReadOnlySourceGroup))
             {
@@ -877,10 +882,10 @@ public class MainViewModel : ViewModelBase, IDisposable
             if (result.IsApplied)
             {
                 persisted = true;
-                var databaseSynced = !Settings.EnableRatingDatabase;
+                var databaseSynced = !RatingDatabaseAvailable;
                 XmpRatingSnapshot? databaseSnapshot = null;
                 string? databaseReason = null;
-                if (Settings.EnableRatingDatabase)
+                if (RatingDatabaseAvailable)
                 {
                     var (_, syncedSnapshot, syncedReason) = await WriteDatabaseRatingSerializedAsync(
                         group, rating, sequence, origin, storageToken, dropIfSuperseded: false).ConfigureAwait(false);
@@ -894,12 +899,12 @@ public class MainViewModel : ViewModelBase, IDisposable
                         sequence,
                         result.VerifiedSources!,
                         databaseSnapshot,
-                        Settings.EnableRatingDatabase && databaseSynced))
+                        RatingDatabaseAvailable && databaseSynced))
                 {
                     _ = SyncRatingToDatabaseAsync(group.Representative, rating);
                 }
 
-                if (Settings.EnableRatingDatabase && !databaseSynced)
+                if (RatingDatabaseAvailable && !databaseSynced)
                 {
                     await RaiseRatingNoticeAsync(
                         StatusMessages.RatingDatabaseSyncFailed(group.Representative.Name, databaseReason))
@@ -914,7 +919,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
             // 文件格式不支持或无 canonical XMP 包：回退为仅写入星级数据库。
             var failureReason = result.FailureReason;
-            if (Settings.EnableRatingDatabase && result.IsUnsupportedOnlyFailure)
+            if (RatingDatabaseAvailable && result.IsUnsupportedOnlyFailure)
             {
                 var (fallbackOutcome, snapshot, reason) = await WriteDatabaseRatingSerializedAsync(
                     group, rating, sequence, origin, storageToken).ConfigureAwait(false);
@@ -1339,7 +1344,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         bool currentFolderSidecarCreated = result.CreatedSidecarCount > 0
             && FolderVM.CurrentFolder is { } currentFolder
             && result.AffectedFolderIds.Contains(currentFolder.StorageId.Value, StringComparer.Ordinal);
-        bool databaseModified = result.DatabaseModified && Settings.EnableRatingDatabase;
+        bool databaseModified = result.DatabaseModified && RatingDatabaseAvailable;
 
         var groups = new List<PhotoGroup>();
         var groupIds = new HashSet<string>(StringComparer.Ordinal);
@@ -1355,7 +1360,7 @@ public class MainViewModel : ViewModelBase, IDisposable
                 var group = GetRatingGroup(file);
                 if (groupIds.Add(group.Id)) groups.Add(group);
 
-                if (Settings.EnableRatingDatabase) databaseFiles.Add(file);
+                if (RatingDatabaseAvailable) databaseFiles.Add(file);
             }
             else if (databaseModified && file.Identity is { HasValidCaptureIdentity: true })
             {
@@ -1371,7 +1376,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             foreach (var member in group.Files)
             {
                 if (reloadIds.Add(member.File.StorageId)) reloadFiles.Add(member);
-                if (Settings.EnableRatingDatabase && databaseIds.Add(member.File.StorageId))
+                if (RatingDatabaseAvailable && databaseIds.Add(member.File.StorageId))
                     databaseFiles.Add(member);
             }
         }
@@ -1405,7 +1410,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if (databaseFiles.Count > 0 && Settings.EnableRatingDatabase)
+        if (databaseFiles.Count > 0 && RatingDatabaseAvailable)
         {
             long generation;
             lock (_databaseRatingGate)

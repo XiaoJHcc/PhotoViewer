@@ -5,6 +5,7 @@
 `namespace PhotoViewer.Core.Settings`
 
 - 版本、归一化、唯一写者与失败保留 last good 的口径见 [SETTINGS-14](../../../Design/spec/settings.md)；文档只存行为设置，视图状态走 `IViewStateStore`。
+- 编解码只做忠实结构映射，不以特性开关篡改持久化字段；产品功能开放由 `FeatureExposurePolicy` 独立控制（当前 `IsRatingDatabaseExposed = false`），底层设置模型与库门面保持可测。
 - 本模块独有的 codec 范围：缓存张数 1–400、缓存内存 512–32768 MB、滚动预载延时 100–2000 ms（步进 100）；延时的输入与文档读写统一走 `NormalizeVisibleCenterDelayMs`。
 - 仓库并发：初始化读取与提交写入经同一写锁串行；提交 = 归一化 → `SaveAsync` → 成功后发布 `Current`，未修改不写盘；不可写状态绝不覆盖原文件。
 
@@ -14,7 +15,8 @@
 | [SettingsCatalog.cs](SettingsCatalog.cs) | 文件格式、EXIF 字段与命令目录及默认表；命令名、提示、图标、扩展名按 id 派生，展示字段不进文档。 |
 | [PhoneControlCommands.cs](PhoneControlCommands.cs) | 手机控制栏有效命令投影：跳过被组合上下张覆盖的单项，按勾选顺序最多三项。 |
 | [SettingsDefaults.cs](SettingsDefaults.cs) | 首次运行默认值：按 `IPerformanceBudget` 推导缓存内存/张数与解码并发，预载份数随推荐张数收敛。 |
-| [SettingsDocumentCodec.cs](SettingsDocumentCodec.cs) | 文档编解码与归一化：缺字段取默认、未知项忽略、三表按 id 合并保序、数值夹取；范围见上方条目。 |
+| [SettingsDocumentCodec.cs](SettingsDocumentCodec.cs) | 文档编解码与归一化：缺字段取默认、未知项忽略、三表按 id 合并保序、数值夹取；持久化字段忠实往返。 |
+| [FeatureExposurePolicy.cs](FeatureExposurePolicy.cs) | 产品功能开放策略：当前不暴露星级数据库产品入口；产品运行入口受其门控，未来只翻策略常量。 |
 | [SettingsDocumentDto.cs](SettingsDocumentDto.cs) / [SettingsDocumentJsonContext.cs](SettingsDocumentJsonContext.cs) | 文档 DTO 与源生成上下文：可空字段只表示 JSON 缺失，序列化走源生成避免反射。 |
 | [SettingsRepository.cs](SettingsRepository.cs) | 唯一写者：读写经写锁串行；损坏/旧版先备份（最多 3 份）再以默认值启动；并发口径见上方条目。 |
 | [SettingsSession.cs](SettingsSession.cs) | 编辑会话：持有独立 draft，`CommitAsync` 一次提交，首次成功后重复调用直接返回 true。 |

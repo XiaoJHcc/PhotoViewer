@@ -65,10 +65,9 @@ public static class AndroidNativeShell
     /// <returns>状态真的发生变化返回 true；重复上报同一状态返回 false。</returns>
     public static bool SetApplicationActive(bool active)
     {
-        bool changed = BitmapPrefetcher.SetApplicationActive(active);
-        BatchAnalysisContext.SetApplicationActive(active);
+        bool changed = ApplicationActivityGate.SetActive(active);
         if (changed)
-            Console.WriteLine($"[Native] 后台预取{(active ? "恢复" : "暂停")}：active={active}"
+            Console.WriteLine($"[Native] 应用活跃状态：active={active}"
                 + $" replan={BitmapPrefetcher.ForegroundReplanCount} suspended={BitmapPrefetcher.SuspendedScheduleCount}");
         return changed;
     }
@@ -284,11 +283,31 @@ public static class AndroidNativeShell
         var main = _main;
         _main = null;
         _openRequests = null;
-        root?.Dispose();
-        main?.Dispose();
         var session = _session;
         _session = null;
+
+        ApplicationActivityGate.SetActive(false);
+        if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
+            Console.Error.WriteLine(
+                $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+
+        // APP-06：先释放展示会话，再释放根视图与主视图模型。
         session?.Dispose();
+        root?.Dispose();
+        main?.Dispose();
+
+        try
+        {
+            main?.SettingsRepository.FlushAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine("[Native] 退出保存设置失败：" + exception);
+        }
+
+        DecodeScheduler.Shutdown();
+        ImageBufferPool.Shutdown();
+        MemoryGovernor.Shutdown();
     }
 
     /// <summary>
