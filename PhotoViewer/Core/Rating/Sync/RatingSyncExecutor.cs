@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
@@ -396,17 +397,6 @@ public static class RatingSyncExecutor
                     throw new InvalidOperationException(Strings.Reason.StorageUnsupported);
             }
 
-            try
-            {
-                await IoMetadataCacheDatabase
-                    .InvalidateStorageAsync(writtenFile.StorageId.Value, CancellationToken.None)
-                    .ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // 缓存失效属于刷新提示；写盘成功不因缓存数据库不可用而回退。
-            }
-
             foreach (var cell in item.Row.Cells.Values)
             {
                 if (!string.Equals(cell.ScopeId, item.Column.ScopeId, StringComparison.Ordinal)) continue;
@@ -414,6 +404,21 @@ public static class RatingSyncExecutor
             }
 
             affectedFiles.Add(writtenFile.StorageId.Value);
+
+            // 先收齐本行受影响的文件（含同作用域其它来源与新建 sidecar），再统一失效缓存。
+            foreach (var fileId in affectedFiles)
+            {
+                try
+                {
+                    await IoMetadataCacheDatabase
+                        .InvalidateStorageAsync(fileId, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // 缓存失效属于刷新提示；写盘成功不因缓存数据库不可用而回退。
+                }
+            }
             var outcome = new RatingSyncItemOutcome(
                 item.Row.RowId,
                 item.Column.Id,

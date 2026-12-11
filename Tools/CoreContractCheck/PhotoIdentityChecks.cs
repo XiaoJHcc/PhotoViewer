@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;

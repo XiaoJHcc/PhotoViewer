@@ -6,7 +6,7 @@ using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 public enum XmpRatingState
 {

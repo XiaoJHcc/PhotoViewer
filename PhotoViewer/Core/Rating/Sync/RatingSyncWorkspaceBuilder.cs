@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
 

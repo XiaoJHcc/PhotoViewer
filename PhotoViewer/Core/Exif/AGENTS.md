@@ -2,7 +2,7 @@
 
 ## 定位与上游链接
 
-`namespace PhotoViewer.Core`（Exif 文件沿用根命名空间）。
+`namespace PhotoViewer.Core.Exif`（与目录一一对应）。
 评分来源、写入与事务口径见 [RATING-01–06](../../../Design/spec/rating.md)，跨模块接线见 [架构 §5.3](../../../Design/architecture.md#53-评分与元数据同步)，
 字段命名规则见 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称)。
 
@@ -13,7 +13,7 @@
 | [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`、轻量 `LoadIdentityProbeAsync`（单次读取同时给出墙钟、身份探针与内嵌评分）；元数据开流经 `OpenMetadataReadAsync`，禁止扫流的介质命中枚举元数据时零开流。 |
 | [SessionMetadataCache.cs](SessionMetadataCache.cs) | 会话级拍摄时间与评分缓存。 |
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |
-| [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / `RatingSidecarIndex`。 |
+| [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / 线程安全 `RatingSidecarIndex`（单条目注册/失效与单调版本）。 |
 | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | 结构化定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小改写，见 [RATING-01–06][rating] / [§5.3][arch]。 |
 | [ExifModels.cs](ExifModels.cs) | `ExifData` / `MetadataGroup` / `MetadataTag` POCO 与评分来源快照；`ExifData` 另含机身序列号、ImageUniqueID 与原始时区偏移。 |
 | [ExifMetadataGrouper.cs](ExifMetadataGrouper.cs) | 展开 MetadataExtractor 目录并按 `ExifChinese` / `ExifToolTags` / `ExifToolValues` 翻译。 |

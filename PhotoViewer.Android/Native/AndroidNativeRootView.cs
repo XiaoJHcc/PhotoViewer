@@ -17,6 +17,7 @@ using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Platform;

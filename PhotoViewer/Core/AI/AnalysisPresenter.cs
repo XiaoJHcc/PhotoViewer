@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 

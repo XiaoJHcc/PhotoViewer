@@ -3,7 +3,7 @@ using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 一个实际存在的星级来源：某个文件的内嵌 XMP，或一个已存在的同名 sidecar。
@@ -30,26 +30,99 @@ public sealed record RatingSourceState(
 /// <summary>
 /// 文件夹一次枚举得到的 <c>&lt;stem&gt;.xmp</c> 索引。传入该索引后，读取星级不再为每个文件
 /// 单独做整目录查找（SAF 上代价很高）；索引为空也表示“该目录确实没有 sidecar”。
+/// 索引只服务目录打开期的读取优化，不代表磁盘真值：写入或来源变化后由上层按单条目注册/失效。
+/// 所有成员线程安全；<see cref="Version"/> 在条目集合变化时单调递增，供在途读取复核。
 /// </summary>
 public sealed class RatingSidecarIndex
 {
+    private readonly object _gate = new();
     private readonly Dictionary<string, Storage.IFileRef> _byStem = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _readOnly;
+    private long _version;
 
-    public static RatingSidecarIndex Empty { get; } = new();
+    public RatingSidecarIndex() : this(readOnly: false)
+    {
+    }
 
-    public int Count => _byStem.Count;
+    private RatingSidecarIndex(bool readOnly) => _readOnly = readOnly;
+
+    /// <summary>共享空索引：所有写入都是安全空操作，读取恒为空。</summary>
+    public static RatingSidecarIndex Empty { get; } = new(readOnly: true);
+
+    /// <summary>条目集合的单调版本；任何增删或替换都会推进。</summary>
+    public long Version => Volatile.Read(ref _version);
+
+    public int Count
+    {
+        get
+        {
+            lock (_gate) return _byStem.Count;
+        }
+    }
 
     /// <summary>枚举到一个文件；只有 <c>.xmp</c> 会进入索引。共享的 <see cref="Empty"/> 不可写入。</summary>
     /// <returns>确实作为 sidecar 收录时返回 true。</returns>
-    public bool Add(Storage.IFileRef file)
+    public bool Add(Storage.IFileRef file) => Register(file);
+
+    /// <summary>
+    /// 注册一个已存在的 sidecar：同 stem 的旧条目被替换，条目集合变化时推进 <see cref="Version"/>。
+    /// 共享的 <see cref="Empty"/> 上为安全空操作。
+    /// </summary>
+    /// <returns>传入的是可收录的 <c>.xmp</c> 时返回 true。</returns>
+    public bool Register(Storage.IFileRef file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        if (ReferenceEquals(this, Empty)) return false;
+        if (_readOnly) return false;
         if (!string.Equals(Path.GetExtension(file.Name), ".xmp", StringComparison.OrdinalIgnoreCase))
             return false;
         var stem = Path.GetFileNameWithoutExtension(file.Name);
         if (string.IsNullOrEmpty(stem)) return false;
-        return _byStem.TryAdd(stem, file);
+
+        lock (_gate)
+        {
+            if (_byStem.TryGetValue(stem, out var existing) &&
+                existing.StorageId == file.StorageId)
+            {
+                return true;
+            }
+
+            _byStem[stem] = file;
+            Interlocked.Increment(ref _version);
+            return true;
+        }
+    }
+
+    /// <summary>按 sidecar 文件移除索引条目；当前条目不是该文件时不做任何修改。</summary>
+    /// <returns>确实移除了该 sidecar 时返回 true。</returns>
+    public bool Remove(Storage.IFileRef file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (_readOnly) return false;
+        var stem = Path.GetFileNameWithoutExtension(file.Name);
+        if (string.IsNullOrEmpty(stem)) return false;
+        lock (_gate)
+        {
+            if (!_byStem.TryGetValue(stem, out var existing) || existing.StorageId != file.StorageId)
+                return false;
+            _byStem.Remove(stem);
+            Interlocked.Increment(ref _version);
+            return true;
+        }
+    }
+
+    /// <summary>照片名（或 sidecar 文件名）对应的条目失效；不存在时不做修改。</summary>
+    /// <returns>确实移除了条目时返回 true。</returns>
+    public bool Invalidate(string photoName)
+    {
+        if (_readOnly || string.IsNullOrEmpty(photoName)) return false;
+        var stem = Path.GetFileNameWithoutExtension(photoName);
+        if (string.IsNullOrEmpty(stem)) return false;
+        lock (_gate)
+        {
+            if (!_byStem.Remove(stem)) return false;
+            Interlocked.Increment(ref _version);
+            return true;
+        }
     }
 
     /// <summary>照片名对应的已存在 sidecar；没有返回 null。</summary>
@@ -57,7 +130,8 @@ public sealed class RatingSidecarIndex
     {
         if (string.IsNullOrEmpty(photoName)) return null;
         var stem = Path.GetFileNameWithoutExtension(photoName);
-        return stem.Length > 0 && _byStem.TryGetValue(stem, out var file) ? file : null;
+        if (stem.Length == 0) return null;
+        lock (_gate) return _byStem.TryGetValue(stem, out var file) ? file : null;
     }
 }
 

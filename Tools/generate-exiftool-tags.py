@@ -144,7 +144,7 @@ def generate_cs(module_tags: "list[tuple[str, dict[int, str]]]", ref: str) -> st
         "",
         "using System.Collections.Generic;",
         "",
-        "namespace PhotoViewer.Core;",
+        "namespace PhotoViewer.Core.Exif;",
         "",
         "internal static partial class ExifToolTags",
         "{",

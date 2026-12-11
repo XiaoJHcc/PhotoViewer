@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
@@ -805,19 +806,18 @@ public class MainViewModel : ViewModelBase, IDisposable
         var formats = Settings.FileFormats
             .Select(item => new PhotoFormatRule(item.Id, item.DisplayName, item.Extensions, item.IsEnabled))
             .ToArray();
+        var policy = new SettingsRatingPolicySource(Settings);
         return PhotoGroupMap.Build(
                 FolderVM.AllFiles,
                 Settings.SameNameAsOnePhoto,
                 formats,
-                RatingDatabaseAvailable,
-                Settings.RatingDatabaseWriteMode)
+                policy)
             .GroupFor(file)
             ?? PhotoGroupMap.Build(
                 [file],
                 false,
                 formats,
-                RatingDatabaseAvailable,
-                Settings.RatingDatabaseWriteMode)
+                policy)
             .GroupFor(file)!;
     }
 
@@ -1266,9 +1266,10 @@ public class MainViewModel : ViewModelBase, IDisposable
                 // Subscribers compute conflict from the whole group, so notify only after all members are staged.
                 foreach (var file in group.Files)
                 {
-                    file.RatingSidecarIndex = null;
                     if (applyDatabaseRating) file.ApplyDatabaseRating(databaseRating, notify: false);
-                    file.ApplyRatingSourcesSilently(readings[file.File.StorageId]);
+                    var sources = readings[file.File.StorageId];
+                    file.ApplyRatingSourcesSilently(sources);
+                    UpdateSidecarIndex(file, sources);
                 }
                 published = true;
             }
@@ -1286,7 +1287,54 @@ public class MainViewModel : ViewModelBase, IDisposable
             FolderVM.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
             RefreshRatingDependentState();
         });
+
+        if (published)
+        {
+            await InvalidateIoMetadataCacheAsync(group.Files, readings).ConfigureAwait(false);
+        }
+
         return published;
+    }
+
+    /// <summary>
+    /// 用写后重读的来源集合更新目录 sidecar 索引：存在 sidecar 时按 StorageId 注册，缺失时使对应照片条目失效。
+    /// 索引只是读取优化，真正来源仍以磁盘为准。
+    /// </summary>
+    private void UpdateSidecarIndex(ImageFile file, IReadOnlyList<RatingSourceState> sources)
+    {
+        var index = file.RatingSidecarIndex ?? FolderVM.CurrentSidecarIndex;
+        if (index == null) return;
+        var sidecar = sources.FirstOrDefault(source => source.Source == XmpRatingSource.Sidecar)?.File;
+        if (sidecar != null) index.Register(sidecar);
+        else index.Invalidate(file.Name);
+    }
+
+    /// <summary>写后失效组内照片与其 sidecar 的 IO 元数据缓存；缓存不可用不回退评分结果。</summary>
+    private static async Task InvalidateIoMetadataCacheAsync(
+        IEnumerable<ImageFile> photos,
+        IReadOnlyDictionary<StorageItemId, IReadOnlyList<RatingSourceState>> readings)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var photo in photos) ids.Add(photo.File.StorageId.Value);
+        foreach (var sources in readings.Values)
+        {
+            foreach (var source in sources)
+            {
+                if (source.Source == XmpRatingSource.Sidecar) ids.Add(source.File.StorageId.Value);
+            }
+        }
+
+        foreach (var id in ids)
+        {
+            try
+            {
+                await IoMetadataCacheDatabase.InvalidateStorageAsync(id, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Rating] 失效 IO 元数据缓存失败（{id}）：{ex.Message}");
+            }
+        }
     }
 
     /// <summary>把数据库来源快照发布到组内全部成员（不改磁盘来源），并刷新筛选、控制栏与来源浮窗。</summary>
@@ -1446,15 +1494,20 @@ public class MainViewModel : ViewModelBase, IDisposable
             if (_disposed) return;
             foreach (var file in reloadFiles)
             {
-                // 新建/替换过 .xmp 后旧枚举索引不再可信，下一次元数据读取回退到逐文件查找。
-                file.RatingSidecarIndex = null;
-                if (readings.TryGetValue(file.File.StorageId, out var sources))
-                    file.ApplyRatingSourcesSilently(sources);
+                if (!readings.TryGetValue(file.File.StorageId, out var sources)) continue;
+                file.ApplyRatingSourcesSilently(sources);
+                // 新建/替换/删除过 .xmp 后按重读真值更新共享索引，旧枚举状态不再残留。
+                UpdateSidecarIndex(file, sources);
             }
 
             foreach (var file in notifyFiles) file.NotifyRatingSourcesChanged();
             RefreshRatingDependentState();
         }).ConfigureAwait(false);
+
+        if (reloadFiles.Count > 0)
+        {
+            await InvalidateIoMetadataCacheAsync(reloadFiles, readings).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

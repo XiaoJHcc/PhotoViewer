@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using MetadataExtractor.Formats.Exif.Makernotes;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// Sony 加密 MakerNote tag 解码器。

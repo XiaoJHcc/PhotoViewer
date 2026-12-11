@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// TIFF 家族容器（TIFF / ARW / DNG 等经典 TIFF 结构）的 XMP 容器适配器。

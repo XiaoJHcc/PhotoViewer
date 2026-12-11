@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 按文件扩展名选择内嵌 XMP 评分来源。RAW 也写回内嵌（ARW/CR2/NEF/ORF/RW2/SRW 为 TIFF，

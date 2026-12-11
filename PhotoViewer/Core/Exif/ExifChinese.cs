@@ -12,7 +12,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// EXIF 字段中文名称查询（手动覆盖表 + 自动生成表）。

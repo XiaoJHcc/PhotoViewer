@@ -36,14 +36,14 @@ if (args.Length >= 2 && args[0] == "accel")
     if (sony == null) { Console.WriteLine("无 Sony Makernote"); return 2; }
     var obj = sony.GetObject(0x940F);
     Console.WriteLine($"0x940F: {(obj is byte[] b ? $"{b.Length} bytes" : obj?.GetType().Name ?? "absent")}");
-    if (PhotoViewer.Core.SonyAttitudeDecoder.TryDecode(sony, model, out var att))
+    if (PhotoViewer.Core.Exif.SonyAttitudeDecoder.TryDecode(sony, model, out var att))
     {
         Console.WriteLine($"TryDecode: raw=({att.RawX},{att.RawY},{att.RawZ}) " +
                           $"ms2=({att.Ax:F3},{att.Ay:F3},{att.Az:F3}) " +
                           $"pitch={(att.PitchDeg?.ToString("F2") ?? "-")} roll={(att.RollDeg?.ToString("F2") ?? "-")}");
     }
     else Console.WriteLine("TryDecode: false（tag 缺失/过短或 |raw|<1）");
-    var raw = PhotoViewer.Core.SonyAttitudeDecoder.DecryptRaw(sony);
+    var raw = PhotoViewer.Core.Exif.SonyAttitudeDecoder.DecryptRaw(sony);
     if (raw != null)
     {
         Console.WriteLine($"解密块全长 {raw.Length} 字节；非零行（int16 LE 成对可读）:");

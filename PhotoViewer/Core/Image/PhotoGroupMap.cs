@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using RatingDbWriteMode = PhotoViewer.Core.Settings.RatingDatabaseWriteMode;
@@ -15,23 +16,44 @@ public sealed record PhotoFormatRule(
         item => string.Equals(item, extension, StringComparison.OrdinalIgnoreCase));
 }
 
+/// <summary>
+/// 星级数据库的当前生效策略来源。组对象只持有该只读来源，属性每次读取当前值，
+/// 不做构造期快照；生产实现直接读取设置，测试可用显式快照来源。
+/// </summary>
+public interface IRatingPolicySource
+{
+    bool EnableRatingDatabase { get; }
+
+    RatingDatabaseWriteMode RatingDatabaseWriteMode { get; }
+}
+
+/// <summary>固定策略快照：仅供测试与显式快照场景，生产不得用它固化构造期设置。</summary>
+public sealed class FixedRatingPolicySource(
+    bool enableRatingDatabase,
+    RatingDatabaseWriteMode ratingDatabaseWriteMode) : IRatingPolicySource
+{
+    public bool EnableRatingDatabase { get; } = enableRatingDatabase;
+
+    public RatingDatabaseWriteMode RatingDatabaseWriteMode { get; } = ratingDatabaseWriteMode;
+}
+
 public sealed class PhotoGroup
 {
+    private readonly IRatingPolicySource _ratingPolicy;
+
     internal PhotoGroup(
         string id,
         ImageFile representative,
         IEnumerable<ImageFile> files,
         IEnumerable<string> companionFormatNames,
-        bool enableRatingDatabase,
-        RatingDbWriteMode ratingDatabaseWriteMode)
+        IRatingPolicySource ratingPolicy)
     {
         Id = id;
         Representative = representative;
         Files = files.ToImmutableArray();
         Companions = Files.Where(file => !ReferenceEquals(file, representative)).ToImmutableArray();
         CompanionFormatNames = companionFormatNames.ToImmutableArray();
-        EnableRatingDatabase = enableRatingDatabase;
-        RatingDatabaseWriteMode = ratingDatabaseWriteMode;
+        _ratingPolicy = ratingPolicy;
     }
 
     public string Id { get; }
@@ -48,11 +70,12 @@ public sealed class PhotoGroup
         ? Representative.Name
         : $"{Representative.Name}({string.Join('/', CompanionFormatNames)})";
 
-    /// <summary>构建该组时星级数据库是否开启（SETTINGS-09）。</summary>
-    public bool EnableRatingDatabase { get; }
+    /// <summary>当前生效的星级数据库开放状态（SETTINGS-09），同时受功能开放策略门控。</summary>
+    public bool EnableRatingDatabase =>
+        FeatureExposurePolicy.IsRatingDatabaseAvailable && _ratingPolicy.EnableRatingDatabase;
 
-    /// <summary>构建该组时的数据库写入方式；数据库关闭时保留但不生效。</summary>
-    public RatingDbWriteMode RatingDatabaseWriteMode { get; }
+    /// <summary>当前生效的数据库写入方式；数据库关闭时保留但不生效。</summary>
+    public RatingDbWriteMode RatingDatabaseWriteMode => _ratingPolicy.RatingDatabaseWriteMode;
 
     /// <summary>
     /// 组内全部文件来源只读：随机写入能力不可用，或文件本身是协议只读源。
@@ -179,11 +202,21 @@ public sealed class PhotoGroupMap
         IEnumerable<PhotoFormatRule> formatRules,
         bool enableRatingDatabase = false,
         RatingDbWriteMode ratingDatabaseWriteMode = RatingDbWriteMode.FileAndDatabase)
+        => Build(source, mergeSameName, formatRules,
+            new FixedRatingPolicySource(enableRatingDatabase, ratingDatabaseWriteMode));
+
+    /// <summary>
+    /// 按当前生效策略源构建分组；组对象保留来源引用，切换写入方式或开放策略后属性立即生效。
+    /// </summary>
+    public static PhotoGroupMap Build(
+        IEnumerable<ImageFile> source,
+        bool mergeSameName,
+        IEnumerable<PhotoFormatRule> formatRules,
+        IRatingPolicySource ratingPolicy)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(formatRules);
-        // 产品开放策略与持久化设置分离：未开放的版本即使调用方传入开启也按纯文件组构建。
-        enableRatingDatabase = FeatureExposurePolicy.IsRatingDatabaseAvailable && enableRatingDatabase;
+        ArgumentNullException.ThrowIfNull(ratingPolicy);
         var formats = formatRules.Where(rule => rule.IsEnabled).ToArray();
         var allFiles = source.ToArray();
         var files = allFiles.Where(file => FindFormat(file.Name, formats) != null).ToArray();
@@ -206,14 +239,12 @@ public sealed class PhotoGroupMap
                     .OrderBy(item => FormatPriority(item.file.Name, formats))
                     .ThenBy(item => item.index)
                     .First().file;
-                groups.Add(CreateGroup(members, representative, formats,
-                    enableRatingDatabase, ratingDatabaseWriteMode));
+                groups.Add(CreateGroup(members, representative, formats, ratingPolicy));
             }
         }
         else
         {
-            groups.AddRange(files.Select(file => CreateGroup([file], file, formats,
-                enableRatingDatabase, ratingDatabaseWriteMode)));
+            groups.AddRange(files.Select(file => CreateGroup([file], file, formats, ratingPolicy)));
         }
 
         var byFile = groups
@@ -248,8 +279,7 @@ public sealed class PhotoGroupMap
         ImageFile[] members,
         ImageFile representative,
         PhotoFormatRule[] formats,
-        bool enableRatingDatabase,
-        RatingDbWriteMode ratingDatabaseWriteMode)
+        IRatingPolicySource ratingPolicy)
     {
         members = members.OrderBy(file => FormatPriority(file.Name, formats)).ToArray();
         var companionNames = members
@@ -262,8 +292,7 @@ public sealed class PhotoGroupMap
         var id = string.Join("\n", members
             .Select(file => file.File.StorageId.Value)
             .OrderBy(value => value, StringComparer.Ordinal));
-        return new PhotoGroup(id, representative, members, companionNames,
-            enableRatingDatabase, ratingDatabaseWriteMode);
+        return new PhotoGroup(id, representative, members, companionNames, ratingPolicy);
     }
 
     private static int FormatPriority(string name, PhotoFormatRule[] formats)

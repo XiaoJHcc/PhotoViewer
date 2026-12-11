@@ -3,7 +3,7 @@ using System.Text;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// HEIF/HEIC/HIF/AVIF/CR3 等 ISOBMFF 容器的 XMP 读取适配器。

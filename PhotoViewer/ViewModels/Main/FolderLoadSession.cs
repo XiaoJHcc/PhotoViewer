@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Storage;
@@ -111,7 +112,7 @@ internal sealed class FolderLoadSession : IDisposable
             token.ThrowIfCancellationRequested();
             if (item is not IFileRef file) continue;
             // sidecar 不是照片，但它是独立评分来源：一次枚举内建好索引。
-            if (_sidecarIndex.Add(file)) continue;
+            if (_sidecarIndex.Register(file)) continue;
             if (!_owner.IsImageFile(file.Name)) continue;
             if (!seen.Add(file.StorageId)) continue;
             enumerated.Add(new ImageFile(file)

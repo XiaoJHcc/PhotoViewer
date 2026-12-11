@@ -10,7 +10,7 @@ using MetadataExtractor.Formats.Exif.Makernotes;
 using MetadataExtractor.Formats.FileType;
 using MetadataExtractor.Formats.Xmp;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 列表后台一次读取的排序与评分摘要：拍摄时间与全部评分来源来自同一次文件读取，

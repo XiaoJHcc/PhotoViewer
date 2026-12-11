@@ -8,7 +8,7 @@
 
 using System.Collections.Generic;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 internal static partial class ExifToolTags
 {

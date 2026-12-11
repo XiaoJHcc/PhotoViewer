@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Platform;
@@ -282,6 +283,8 @@ public class ImageFile : ReactiveObject
         BeginMetadataRead();
         try
         {
+            var index = RatingSidecarIndex;
+            long indexVersion = index?.Version ?? 0;
             var (properties, exifData) = await Task.Run(async () =>
             {
                 var basic = await File.GetBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
@@ -289,7 +292,7 @@ public class ImageFile : ReactiveObject
                 if (!basic.Exists)
                     throw new StorageException(StorageError.ObjectGone, $"{Name} 已不存在");
                 var exif = await ExifLoader.LoadExifDataAsync(
-                    File, RatingSidecarIndex, throwOnStorageFailure: true, cancellationToken).ConfigureAwait(false);
+                    File, index, throwOnStorageFailure: true, cancellationToken).ConfigureAwait(false);
                 if (exif == null)
                 {
                     var (embedded, sources) = await RatingSourceReader.ReadAsync(
@@ -308,23 +311,51 @@ public class ImageFile : ReactiveObject
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            var applied = false;
-            await UiDispatcher.InvokeAsync(() =>
+            void Apply()
             {
-                if (!IsCurrentMetadataVersion(version)) return;
-                applied = true;
-
                 _modifiedDate = properties.DateModified;
                 _fileSize = properties.Size;
                 _basicPropsLoaded = true;
                 this.RaisePropertyChanged(nameof(ModifiedDate));
                 this.RaisePropertyChanged(nameof(FileSize));
                 this.RaisePropertyChanged(nameof(PhotoDate));
-
                 ExifData = exifData;
                 IsExifLoaded = true;
-            });
+            }
 
+            var applied = false;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                bool stale = false;
+                await UiDispatcher.InvokeAsync(() =>
+                {
+                    if (!IsCurrentMetadataVersion(version)) return;
+                    if (index != null && index.Version != indexVersion)
+                    {
+                        stale = true;
+                        return;
+                    }
+
+                    applied = true;
+                    Apply();
+                });
+
+                if (!stale) return applied;
+
+                // 读取完成到回写之间来源集合又变化：只更新评分来源，保留其它 EXIF 字段。
+                await RefreshExifRatingSourcesAsync(exifData, index, throwOnStorageFailure: true, cancellationToken)
+                    .ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                indexVersion = index!.Version;
+            }
+
+            // 多次连续变化：以最后一次重读的磁盘真值完成唯一一次剩余回写。
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                if (!IsCurrentMetadataVersion(version)) return;
+                applied = true;
+                Apply();
+            });
             return applied;
         }
         finally
@@ -347,9 +378,15 @@ public class ImageFile : ReactiveObject
 
     private bool IsCurrentMetadataVersion(int version) => Volatile.Read(ref _metadataVersion) == version;
 
-    public async Task LoadThumbnailAsync()
+    /// <summary>
+    /// 加载列表缩略图。列表停止时传入自己的会话令牌，与目录访问令牌一起协作取消在途读取，
+    /// 不触碰共享解码调度器。
+    /// </summary>
+    /// <param name="cancellationToken">列表会话取消令牌；与 <see cref="FolderAccessToken"/> 链接。</param>
+    public async Task LoadThumbnailAsync(CancellationToken cancellationToken = default)
     {
-        var token = FolderAccessToken;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, FolderAccessToken);
+        var token = linked.Token;
         if (token.IsCancellationRequested || Thumbnail != null || IsThumbnailLoading) return;
 
         IsThumbnailLoading = true;
@@ -358,14 +395,16 @@ public class ImageFile : ReactiveObject
             // 在后台线程中生成缩略图：约 120 短边的列表用缩略图。
             var bitmap = await Task.Run(() => ThumbnailService.GetThumbnailAsync(File, ListThumbnailShortSide, ct: token), token);
             
-            // 在UI线程中设置结果
+            // 在UI线程中设置结果；取消后必须释放已解码的租约，不能直接跳过赋值。
             await UiDispatcher.InvokeAsync(() =>
             {
-                if (bitmap != null)
-                {
-                    Thumbnail = bitmap;
-                }
+                if (bitmap == null) return;
+                if (token.IsCancellationRequested) bitmap.Dispose();
+                else Thumbnail = bitmap;
             });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
@@ -401,12 +440,15 @@ public class ImageFile : ReactiveObject
         BeginMetadataRead();
         try
         {
+            var index = RatingSidecarIndex;
+            long indexVersion = index?.Version ?? 0;
+
             // 在后台线程中读取EXIF数据
             var exifData = await Task.Run(async () =>
             {
                 try
                 {
-                    return await ExifLoader.LoadExifDataAsync(File, RatingSidecarIndex,
+                    return await ExifLoader.LoadExifDataAsync(File, index,
                         throwOnStorageFailure: token.CanBeCanceled, token);
                 }
                 catch (Exception ex)
@@ -416,13 +458,50 @@ public class ImageFile : ReactiveObject
                 }
             });
 
-            // 在UI线程中设置结果；期间已刷新或被评分写入取代时整批丢弃，绝不让旧来源复活。
-            await UiDispatcher.InvokeAsync(() =>
+            bool applied = false;
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                if (token.IsCancellationRequested || !IsCurrentMetadataVersion(version)) return;
-                if (exifData != null) ExifData = exifData;
-                IsExifLoaded = true;
-            });
+                // 读取期间来源集合变化：保留其它元数据，只按磁盘真值更新评分来源。
+                if (exifData != null && index != null && index.Version != indexVersion)
+                {
+                    await RefreshExifRatingSourcesAsync(exifData, index, token.CanBeCanceled, token)
+                        .ConfigureAwait(false);
+                    indexVersion = index.Version;
+                }
+
+                bool stale = false;
+                await UiDispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || !IsCurrentMetadataVersion(version)) return;
+                    if (exifData != null && index != null && index.Version != indexVersion)
+                    {
+                        stale = true;
+                        return;
+                    }
+
+                    if (exifData != null) ExifData = exifData;
+                    IsExifLoaded = true;
+                    applied = true;
+                });
+
+                if (!stale) break;
+            }
+
+            if (!applied && !token.IsCancellationRequested && IsCurrentMetadataVersion(version))
+            {
+                if (exifData != null && index != null)
+                {
+                    await RefreshExifRatingSourcesAsync(exifData, index, token.CanBeCanceled, token)
+                        .ConfigureAwait(false);
+                }
+
+                await UiDispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || !IsCurrentMetadataVersion(version)) return;
+                    if (exifData != null) ExifData = exifData;
+                    IsExifLoaded = true;
+                });
+            }
 
             return IsCurrentMetadataVersion(version) ? ExifData : null;
         }
@@ -439,6 +518,53 @@ public class ImageFile : ReactiveObject
                 _exifLoadTask = null;
             }
         }
+    }
+
+    /// <summary>
+    /// 连续索引变化下的有界重试：每次读取前捕获版本，读取后版本变化则重试；
+    /// 一旦发生过变化，重试结果也可能是失效后的残缺集合，最终改为逐文件读取磁盘真值。
+    /// </summary>
+    private async Task<(XmpRatingSnapshot Embedded, IReadOnlyList<RatingSourceState> Sources)>
+        ReadRatingSourcesWithIndexGuardAsync(
+            RatingSidecarIndex? index,
+            bool throwOnStorageFailure,
+            CancellationToken cancellationToken)
+    {
+        bool sawChange = false;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            long version = index?.Version ?? 0;
+            var result = await ExifLoader.LoadRatingSourcesAsync(
+                File, index, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
+            if (index == null || index.Version == version)
+            {
+                // 索引从未变化时才可信；一旦变化过，重试结果也可能是失效/缺失后的残缺集合。
+                if (!sawChange) return result;
+                break;
+            }
+
+            sawChange = true;
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        // 索引发生过变化，不再可信：逐文件核实来源真值。
+        return await ExifLoader.LoadRatingSourcesAsync(
+            File, sidecarIndex: null, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>保留完整 EXIF 的其余字段，只按当前磁盘真值覆盖评分来源。</summary>
+    private async Task RefreshExifRatingSourcesAsync(
+        ExifData exifData,
+        RatingSidecarIndex? index,
+        bool throwOnStorageFailure,
+        CancellationToken cancellationToken)
+    {
+        var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+            index, throwOnStorageFailure, cancellationToken).ConfigureAwait(false);
+        exifData.EmbeddedRating = embedded;
+        exifData.RatingState = embedded.State;
+        exifData.Rating = embedded.ValueOrNull;
+        exifData.RatingSources = sources.ToList();
     }
 
     /// <summary>
@@ -462,8 +588,8 @@ public class ImageFile : ReactiveObject
         {
             var index = sidecarIndex ?? RatingSidecarIndex;
             var (embedded, sources) = await Task.Run(
-                () => ExifLoader.LoadRatingSourcesAsync(File, index,
-                    throwOnStorageFailure: FolderAccessToken.CanBeCanceled, cancellationToken),
+                () => ReadRatingSourcesWithIndexGuardAsync(
+                    index, FolderAccessToken.CanBeCanceled, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
 
             // 读取期间已被取消：不写入本次会话的旧结果。
@@ -501,6 +627,7 @@ public class ImageFile : ReactiveObject
         await LoadBasicPropertiesAsync(cancellationToken, allowEnumeratedSnapshot: true).ConfigureAwait(false);
 
         var index = sidecarIndex ?? RatingSidecarIndex;
+        long indexVersion = index?.Version ?? 0;
         var version = Volatile.Read(ref _metadataVersion);
 
         // 完整 EXIF 已加载或正在加载时，评分与拍摄时间由那条流水线负责；正在加载则等它落地，
@@ -525,13 +652,16 @@ public class ImageFile : ReactiveObject
             {
                 var cached = await cache.TryGetAsync(File, size, modified, index, cancellationToken)
                     .ConfigureAwait(false);
-                if (cached is { } cachedSummary)
+                if (cached is { } cachedSummary && index.Version == indexVersion)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!IsCurrentMetadataVersion(version)) return;
                     ApplySummary(cachedSummary);
                     return;
                 }
+
+                // 缓存查找期间索引变化：本次改为重新读盘，并从当前版本起算。
+                if (index.Version != indexVersion) indexVersion = index.Version;
             }
 
             // sidecar 身份在读取前捕获：读取期间若被改写，旧大小/修改时间会让下一次复核自然失效。
@@ -546,15 +676,42 @@ public class ImageFile : ReactiveObject
                 cancellationToken).ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
+
+            // 读取期间 sidecar 索引变化：有界重试并按磁盘真值更新来源；连续变化时兜底逐文件读取。
+            // 过期摘要一律不写回会话缓存。
+            bool sourcesStale = index != null && index.Version != indexVersion;
+            if (sourcesStale)
+            {
+                var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+                    index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
+                summary = summary with { Embedded = embedded, Sources = sources };
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (!sourcesStale && index != null && index.Version != indexVersion)
+            {
+                var (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+                    index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
+                summary = summary with { Embedded = embedded, Sources = sources };
+                sourcesStale = true;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (!IsCurrentMetadataVersion(version)) return;
 
             ApplySummary(summary);
 
-            if (cache != null && index != null &&
-                FileSize is { } currentSize && ModifiedDate is { } currentModified &&
-                (index.Find(Name) == null || sidecar != null))
+            if (!sourcesStale && cache != null && index != null &&
+                FileSize is { } currentSize && ModifiedDate is { } currentModified)
             {
-                cache.Store(File, currentSize, currentModified, summary, sidecar);
+                // Store 前重新捕获 sidecar 并复核版本：读取期间新建/改写/删除来源时放弃缓存，
+                // 避免把旧来源与新 sidecar revision 配对。
+                var confirmedSidecar = await CaptureSidecarAsync(index, cancellationToken).ConfigureAwait(false);
+                if (index.Version == indexVersion && confirmedSidecar == sidecar &&
+                    (index.Find(Name) == null || confirmedSidecar != null))
+                {
+                    cache.Store(File, currentSize, currentModified, summary, confirmedSidecar);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -578,6 +735,8 @@ public class ImageFile : ReactiveObject
         CancellationToken cancellationToken,
         bool waitForPending)
     {
+        // 索引版本在等待/读取前捕获；等待完整 EXIF 落地期间来源集合可能被新建 sidecar 改写。
+        long indexVersion = index?.Version ?? 0;
         if (waitForPending)
         {
             Task<ExifData?>? pending;
@@ -603,13 +762,27 @@ public class ImageFile : ReactiveObject
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var sidecar = await CaptureSidecarAsync(index, cancellationToken).ConfigureAwait(false);
-        if (index.Find(Name) != null && sidecar == null) return;
 
         var embedded = exif.EmbeddedRating ?? XmpRatingSnapshot.Missing(XmpRatingSource.Embedded);
         IReadOnlyList<RatingSourceState> sources = exif.RatingSources.Count > 0
             ? exif.RatingSources
             : [new RatingSourceState(XmpRatingSource.Embedded, File, embedded)];
+
+        if (index.Version != indexVersion)
+        {
+            // 等待期间来源集合已变化：有界重试并按磁盘真值更新来源，旧来源集合不落地。
+            (embedded, sources) = await ReadRatingSourcesWithIndexGuardAsync(
+                index, FolderAccessToken.CanBeCanceled, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsCurrentMetadataVersion(version)) return;
+            indexVersion = index.Version;
+        }
+
+        var sidecar = await CaptureSidecarAsync(index, cancellationToken).ConfigureAwait(false);
+        // CaptureSidecar 之后再次核对：期间第二次变化则放弃本次缓存写入。
+        if (index.Version != indexVersion) return;
+        if (index.Find(Name) != null && sidecar == null) return;
+
         cache.Store(
             File,
             size,

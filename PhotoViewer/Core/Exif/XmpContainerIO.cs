@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 评分写入只做定长原位覆盖：包范围由适配器定位，容器结构本身不被改写

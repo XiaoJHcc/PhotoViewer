@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
@@ -205,10 +206,23 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// <summary>会话级跨目录元数据缓存（诊断与验收用）。</summary>
     internal SessionMetadataCache MetadataCache => _metadataCache;
 
+    /// <summary>当前已提交会话的 sidecar 索引；单图或枚举完成前为 null。</summary>
+    internal RatingSidecarIndex? CurrentSidecarIndex => _committedSession?.SidecarIndex;
+
     /// <summary>在评分写回/刷新前失效指定照片的会话缓存，确保下一次读取看到磁盘真值。</summary>
     internal void InvalidateMetadataCache(IEnumerable<StorageItemId> ids)
     {
         foreach (var id in ids) _metadataCache.Invalidate(id);
+    }
+
+    /// <summary>显式刷新后按磁盘真值更新 sidecar 索引，并把索引重新挂回文件对象。</summary>
+    private static void ApplySidecarIndex(ImageFile file, RatingSidecarIndex? index)
+    {
+        if (index == null) return;
+        var sidecar = file.RatingSources.FirstOrDefault(source => source.Source == XmpRatingSource.Sidecar)?.File;
+        if (sidecar != null) index.Register(sidecar);
+        else index.Invalidate(file.Name);
+        file.RatingSidecarIndex = index;
     }
 
     private readonly SessionMetadataCache _metadataCache = new();
@@ -1065,19 +1079,22 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// 后发打开接管后结果不再发布，刷新完成时统一重算筛选并刷新控制栏 EXIF。
     /// </summary>
     private Task ReloadRatingsAsync(FolderLoadSession session, IReadOnlyList<ImageFile> files)
-        => ReloadMetadataAsync(files, session.Token, () => IsSessionActive(session), markRatingsLoaded: false);
+        => ReloadMetadataAsync(files, session.Token, () => IsSessionActive(session),
+            markRatingsLoaded: false, session.SidecarIndex);
 
     /// <summary>
     /// 没有会话的刷新（目录枚举失败后只刷新仍可访问的对象）：不取消，只受文件源释放约束。
     /// </summary>
     private Task ReloadRatingsAsync(IReadOnlyList<ImageFile> files)
-        => ReloadMetadataAsync(files, CancellationToken.None, () => !_disposed, markRatingsLoaded: true);
+        => ReloadMetadataAsync(files, CancellationToken.None, () => !_disposed,
+            markRatingsLoaded: true, CurrentSidecarIndex);
 
     private async Task ReloadMetadataAsync(
         IReadOnlyList<ImageFile> files,
         CancellationToken token,
         Func<bool> isStillValid,
-        bool markRatingsLoaded)
+        bool markRatingsLoaded,
+        RatingSidecarIndex? sidecarIndex)
     {
         // 显式刷新永远重新读盘：先失效这些文件的会话缓存，避免刷新成功后又命中旧摘要。
         InvalidateMetadataCache(files.Select(file => file.File.StorageId));
@@ -1102,7 +1119,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
                 {
                     if (!isStillValid()) return;
                     // Task.Run 包住整个读取：Task.Run 返回的任务在后台完成，UI 线程不做同步解析。
-                    await Task.Run(() => file.RefreshMetadataAsync(token), token).ConfigureAwait(false);
+                    if (await Task.Run(() => file.RefreshMetadataAsync(token), token).ConfigureAwait(false))
+                        ApplySidecarIndex(file, sidecarIndex);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1158,7 +1176,8 @@ public class FolderViewModel : ReactiveObject, IDisposable
         InvalidateMetadataCache([imageFile.File.StorageId]);
         try
         {
-            await Task.Run(() => imageFile.RefreshMetadataAsync()).ConfigureAwait(false);
+            if (await Task.Run(() => imageFile.RefreshMetadataAsync()).ConfigureAwait(false))
+                ApplySidecarIndex(imageFile, CurrentSidecarIndex);
         }
         catch (OperationCanceledException)
         {

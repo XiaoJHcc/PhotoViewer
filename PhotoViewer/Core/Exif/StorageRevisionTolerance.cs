@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 评分写入的可空修订复核：大小与版本必须精确一致，修改时间只在介质容差内视为同一修订。

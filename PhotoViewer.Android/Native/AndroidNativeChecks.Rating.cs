@@ -9,6 +9,7 @@ using Android.OS;
 using Android.Views;
 using Android.Widget;
 using PhotoViewer.Android.Core;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;

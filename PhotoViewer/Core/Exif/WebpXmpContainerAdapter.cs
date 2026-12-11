@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// WebP 内嵌 XMP 容器适配器：RIFF little-endian 的 <c>XMP </c> chunk。

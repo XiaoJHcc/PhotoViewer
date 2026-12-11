@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using MetadataExtractor;
 using PhotoViewer.Core.Identity;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 元数据标签（目录中的一个字段）

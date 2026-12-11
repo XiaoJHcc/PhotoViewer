@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// ExifTool 补充 tag 名称查询，用于给 MetadataExtractor 无法识别的 tag 补充名称。

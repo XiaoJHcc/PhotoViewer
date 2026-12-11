@@ -1,4 +1,5 @@
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Rating.Sync;

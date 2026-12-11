@@ -1,5 +1,6 @@
 using System.Reactive.Concurrency;
 using System.Text;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;

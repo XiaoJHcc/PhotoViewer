@@ -1,4 +1,5 @@
 using System.Reactive.Concurrency;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;

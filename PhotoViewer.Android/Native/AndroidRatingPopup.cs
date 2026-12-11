@@ -16,6 +16,7 @@ using Android.Widget;
 using AndroidX.Core.View;
 using Google.Android.Material.Button;
 using Google.Android.Material.Shape;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;

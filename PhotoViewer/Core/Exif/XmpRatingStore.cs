@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 public sealed record XmpContainerPacket(long Offset, int Length, byte[] Data);
 

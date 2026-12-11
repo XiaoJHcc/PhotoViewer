@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;

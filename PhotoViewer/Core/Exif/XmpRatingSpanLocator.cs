@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using PhotoViewer.Core.Design;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>XMP Rating 在包内的书写形态。</summary>
 public enum XmpRatingForm

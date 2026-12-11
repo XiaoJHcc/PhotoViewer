@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 独立的 <c>.xmp</c> 文件（已存在的同名 sidecar 或用户直接打开的文件）作为评分来源。

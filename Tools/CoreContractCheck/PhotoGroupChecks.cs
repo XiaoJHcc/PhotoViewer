@@ -2,6 +2,7 @@ using System.Reactive.Concurrency;
 using ReactiveUI.Builder;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -66,6 +67,63 @@ internal static class PhotoGroupChecks
         c.Equal("筛选结果同样使用组代表", jpg, projection.Items[0]);
         var conflict = PhotoListProjection.Project([raw, jpg, heif, other], settings, "Conflict");
         c.Equal("冲突筛选与组语义一致", jpg, conflict.Items.Single());
+
+        VerifyLiveRatingPolicy(c, root);
+    }
+
+    /// <summary>
+    /// 组对象不固化构造期策略：切换数据库写入方式或功能开放策略后，同一组立即读到最新值。
+    /// </summary>
+    private static void VerifyLiveRatingPolicy(Checks c, string root)
+    {
+        c.Section("EXIF-04 组策略实时读取");
+        var jpg = new ImageFile(new LocalFileRef(Path.Combine(root, "policy.jpg")));
+        var rules = new[] { new PhotoFormatRule("jpg", "JPG", [".jpg"]) };
+        var policy = new MutableRatingPolicySource
+        {
+            EnableRatingDatabase = true,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode.FileAndDatabase,
+        };
+        var group = PhotoGroupMap.Build([jpg], false, rules, policy).GroupFor(jpg)!;
+
+        using (FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(true))
+        {
+            c.True("开放策略下组读取开启", group.EnableRatingDatabase);
+            policy.RatingDatabaseWriteMode = RatingDatabaseWriteMode.DatabaseOnly;
+            c.Equal("切换写模式后同一组立即生效", RatingDatabaseWriteMode.DatabaseOnly,
+                group.RatingDatabaseWriteMode);
+            policy.EnableRatingDatabase = false;
+            c.True("关闭设置后同一组立即关闭", !group.EnableRatingDatabase);
+        }
+
+        using (FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(false))
+        {
+            policy.EnableRatingDatabase = true;
+            c.True("功能未开放时设置开启也不生效", !group.EnableRatingDatabase);
+        }
+
+        using var settings = new SettingsViewModel
+        {
+            SameNameAsOnePhoto = false,
+            EnableRatingDatabase = true,
+            RatingDatabaseWriteMode = RatingDatabaseWriteMode.FileAndDatabase,
+        };
+        var projected = PhotoListProjection.Project(
+            [new ImageFile(new LocalFileRef(Path.Combine(root, "policy-projected.jpg")))], settings);
+        var projectedGroup = projected.Groups.Groups.Single();
+        using (FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(true))
+        {
+            c.True("列表投影注入实时设置源", projectedGroup.EnableRatingDatabase);
+            settings.RatingDatabaseWriteMode = RatingDatabaseWriteMode.DatabaseOnly;
+            c.Equal("设置切换不重建组即生效", RatingDatabaseWriteMode.DatabaseOnly,
+                projectedGroup.RatingDatabaseWriteMode);
+        }
+    }
+
+    private sealed class MutableRatingPolicySource : IRatingPolicySource
+    {
+        public bool EnableRatingDatabase { get; set; }
+        public RatingDatabaseWriteMode RatingDatabaseWriteMode { get; set; }
     }
 
     private sealed class InlineDispatcher : IUiDispatcher

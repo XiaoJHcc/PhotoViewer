@@ -1,7 +1,7 @@
 using System;
 using MetadataExtractor.Formats.Exif.Makernotes;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// Sony 0x940F 静照加速度计的姿态解码结果（数值版）。

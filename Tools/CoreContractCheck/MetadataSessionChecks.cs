@@ -1,6 +1,7 @@
 using System.Reactive.Concurrency;
 using System.Runtime.CompilerServices;
 using System.Text;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
@@ -32,6 +33,11 @@ internal static class MetadataSessionChecks
             await VerifyRatingLoadingStateAsync(c, root);
             await VerifyEmptyDbShakeShortCircuitAsync(c, root);
             await VerifyForegroundYieldAndProviderScanAsync(c, root);
+            await VerifyThumbnailSessionStopAsync(c, root);
+            await VerifyThumbnailCancellationReleasesAsync(c, root);
+            await VerifySidecarIndexRaceAsync(c, root);
+            await VerifyContinuousIndexChangeAsync(c, root);
+            await VerifyNoExifCompletionAsync(c, root);
             await VerifyThumbnailSingleOpenAsync(c, root);
             await VerifyEstimateDecodedSizeReusesProxyCacheAsync(c, root);
         }
@@ -153,6 +159,216 @@ internal static class MetadataSessionChecks
         {
             session.Dispose();
         }
+    }
+
+    /// <summary>
+    /// 列表停止只取消自身会话：不关停共享解码调度器，P1/P2 自身排队项被清理，停止后新任务照常完成。
+    /// </summary>
+    private static async Task VerifyThumbnailSessionStopAsync(Checks c, string root)
+    {
+        c.Section("ARCH-03 列表停止不关停共享解码调度器");
+        using var main = new MainViewModel();
+        var list = main.FileVM.ThumbnailList;
+        DecodeScheduler.ClearQueuedByKeySuffix("#thumb");
+        c.True("前置：无遗留前台工作", await WaitForAsync(() => !DecodeScheduler.HasForegroundWork, 5000));
+
+        int started = 0;
+        var afterStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (DecodeScheduler.TrackP0())
+        {
+            DecodeScheduler.Submit("b2/stop-p1#thumb", DecodePriority.P1_HighValue,
+                _ => { Interlocked.Increment(ref started); return Task.CompletedTask; });
+            DecodeScheduler.Submit("b2/stop-p2#thumb", DecodePriority.P2_Prefetch,
+                _ => { Interlocked.Increment(ref started); return Task.CompletedTask; });
+            c.Equal("P1 缩略图排队项就绪", 1, DecodeScheduler.GetQueuedCount(DecodePriority.P1_HighValue));
+            c.True("P2 缩略图排队项就绪", DecodeScheduler.GetQueuedCount(DecodePriority.P2_Prefetch) >= 1);
+
+            list.StopThumbnailLoading();
+
+            c.Equal("停止后 P1 自身排队项清空", 0, DecodeScheduler.GetQueuedCount(DecodePriority.P1_HighValue));
+            c.Equal("停止后 P2 自身排队项清空", 0, DecodeScheduler.GetQueuedCount(DecodePriority.P2_Prefetch));
+            c.Equal("被清理的排队项未开跑", 0, Volatile.Read(ref started));
+        }
+
+        DecodeScheduler.Submit("b2/after-stop", DecodePriority.P2_Prefetch,
+            _ => { afterStop.TrySetResult(); return Task.CompletedTask; });
+        bool completed;
+        try
+        {
+            await afterStop.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            completed = true;
+        }
+        catch (TimeoutException)
+        {
+            completed = false;
+        }
+
+        c.True("停止后新任务仍调度完成（共享 worker 未关停）", completed);
+    }
+
+    /// <summary>取消发生在解码完成、UI 回写之前：已解码租约必须释放且不得进入统一缓存。</summary>
+    private static async Task VerifyThumbnailCancellationReleasesAsync(Checks c, string root)
+    {
+        c.Section("缩略图取消释放已解码租约");
+        var directory = Path.Combine(root, "thumbnail-cancel");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "cancel.jpg");
+        File.Copy("Fixtures/jpeg/color-srgb.jpg", path);
+        var image = new ImageFile(new LocalFileRef(path));
+        var dispatcher = new GatedDispatcher();
+        UiDispatcher.Initialize(dispatcher);
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var loading = image.LoadThumbnailAsync(cts.Token);
+            await dispatcher.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            cts.Cancel();
+            dispatcher.Release.TrySetResult();
+            await loading.WaitAsync(TimeSpan.FromSeconds(10));
+
+            c.True("取消后不发布缩略图", image.Thumbnail == null && !image.IsThumbnailLoading);
+            c.True("取消后缩略图未进入统一缓存",
+                BitmapLoader.TryGetCached(image.File.StorageId.Value, ImageSizeClass.Thumb) == null);
+        }
+        finally
+        {
+            UiDispatcher.Initialize(new InlineDispatcher());
+            BitmapLoader.RemoveCached(image.File.StorageId.Value, ImageSizeClass.Thumb);
+        }
+    }
+
+    /// <summary>连续两次索引变化：第二次发生在重试读取期间，最终必须按磁盘真值收官且不写旧缓存。</summary>
+    private static async Task VerifyContinuousIndexChangeAsync(Checks c, string root)
+    {
+        c.Section("连续索引变化不落旧来源");
+        var directory = Path.Combine(root, "index-change-twice");
+        Directory.CreateDirectory(directory);
+        var photoPath = Path.Combine(directory, "continuous.jpg");
+        var sidecarPath = Path.ChangeExtension(photoPath, ".xmp");
+        await File.WriteAllBytesAsync(photoPath, Jpeg(0));
+        await File.WriteAllBytesAsync(sidecarPath, Packet(5));
+
+        // 合并首读：第一次变化在首读开流时注册“旧值”sidecar，第二次变化在重试开流时使索引失效。
+        var index = new RatingSidecarIndex();
+        var lying = new LyingSidecarRef(new LocalFileRef(sidecarPath), Packet(0));
+        var photoRef = new HookFileRef(new LocalFileRef(photoPath), open =>
+        {
+            if (open == 1) index.Register(lying);
+            else if (open == 2) index.Invalidate("continuous.jpg");
+        });
+        var image = new ImageFile(photoRef) { RatingSidecarIndex = index };
+        var cache = new SessionMetadataCache();
+        await image.LoadSortAndRatingAsync(CancellationToken.None, index, cache);
+        var sidecar = image.RatingSources.SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
+        c.True("连续变化后合并首读按磁盘真值收官", sidecar is { Value: 5 });
+        c.True("连续变化后不写旧缓存", !CacheHasEntry(cache, image.File.StorageId));
+
+        // 仅星级读取：同样的两次变化必须回落到 sidecarIndex:null 的逐文件真值。
+        var ratingIndex = new RatingSidecarIndex();
+        var ratingLying = new LyingSidecarRef(new LocalFileRef(sidecarPath), Packet(0));
+        var ratingPhotoRef = new HookFileRef(new LocalFileRef(photoPath), open =>
+        {
+            if (open == 1) ratingIndex.Register(ratingLying);
+            else if (open == 2) ratingIndex.Invalidate("continuous.jpg");
+        });
+        var ratingImage = new ImageFile(ratingPhotoRef) { RatingSidecarIndex = ratingIndex };
+        await ratingImage.LoadRatingOnlyAsync(CancellationToken.None, ratingIndex);
+        var ratingSidecar = ratingImage.RatingSources
+            .SingleOrDefault(source => source.Source == XmpRatingSource.Sidecar);
+        c.True("连续变化后仅星级读取也按磁盘真值收官", ratingSidecar is { Value: 5 });
+    }
+
+    /// <summary>完整 EXIF 读取返回 null 时仍完成加载态，列表不永久停在加载中。</summary>
+    private static async Task VerifyNoExifCompletionAsync(Checks c, string root)
+    {
+        c.Section("无 EXIF 的完整读取完成加载态");
+        var directory = Path.Combine(root, "no-exif-completion");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "unreadable.jpg");
+        await File.WriteAllBytesAsync(path, Jpeg(0));
+        var image = new ImageFile(new FailingFileRef(new LocalFileRef(path)));
+        var exif = await image.LoadExifDataAsync();
+        c.True("读取失败返回空 EXIF", exif == null);
+        c.True("读取失败仍完成加载态", image.IsExifLoaded && !image.IsExifLoading);
+    }
+
+    /// <summary>
+    /// sidecar 索引版本与并发来源变化：旧首读不得覆盖新建 sidecar，过期结果不写回会话缓存。
+    /// </summary>
+    private static async Task VerifySidecarIndexRaceAsync(Checks c, string root)
+    {
+        c.Section("EXIF-05 sidecar 索引版本与并发来源变化");
+        var directory = Path.Combine(root, "sidecar-index-race");
+        Directory.CreateDirectory(directory);
+        var photoPath = Path.Combine(directory, "race.jpg");
+        var sidecarPath = Path.ChangeExtension(photoPath, ".xmp");
+        await File.WriteAllBytesAsync(photoPath, Jpeg(3));
+
+        var index = new RatingSidecarIndex();
+        var sidecarRef = new LocalFileRef(sidecarPath);
+        var v0 = index.Version;
+        c.True("sidecar 注册成功", index.Register(sidecarRef));
+        c.True("注册推进版本", index.Version > v0);
+        c.Equal("单条目可按照片名查询", sidecarRef.StorageId, index.Find("race.jpg")!.StorageId);
+        var v1 = index.Version;
+        c.True("重复注册同一身份不推进版本", index.Register(sidecarRef) && index.Version == v1);
+        c.True("按照片名失效成功", index.Invalidate("race.jpg"));
+        c.True("失效后查询为空", index.Find("race.jpg") == null);
+        c.True("失效推进版本", index.Version > v1);
+        c.Equal("共享空索引版本保持 0", 0L, RatingSidecarIndex.Empty.Version);
+        c.True("共享空索引写入安全", !RatingSidecarIndex.Empty.Register(sidecarRef));
+
+        // 新建 sidecar：完整 EXIF 已读完、UI 回写尚未执行时来源集合变化，旧快照不得覆盖新来源。
+        var gated = new GatedDispatcher();
+        UiDispatcher.Initialize(gated);
+        try
+        {
+            var createIndex = new RatingSidecarIndex();
+            var image = new ImageFile(new LocalFileRef(photoPath)) { RatingSidecarIndex = createIndex };
+            var loading = image.LoadExifDataAsync();
+            await gated.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await File.WriteAllBytesAsync(sidecarPath, Packet(4));
+            c.True("并发新建 sidecar 注册成功", createIndex.Register(new LocalFileRef(sidecarPath)));
+            gated.Release.TrySetResult();
+            await loading.WaitAsync(TimeSpan.FromSeconds(10));
+            c.Equal("旧首读不覆盖新建 sidecar", 4, image.RatingSources
+                .Single(source => source.Source == XmpRatingSource.Sidecar).Value);
+            c.True("内嵌来源保持独立", image.RatingSources.Any(source =>
+                source.Source == XmpRatingSource.Embedded && source.Value == 3));
+            c.True("索引指向新建 sidecar", createIndex.Find("race.jpg") != null);
+        }
+        finally
+        {
+            UiDispatcher.Initialize(new InlineDispatcher());
+            File.Delete(sidecarPath);
+        }
+
+        // 删除 sidecar：首读在 sidecar 开流时被挂起，期间来源集合变化；旧结果必须丢弃且不写缓存。
+        await File.WriteAllBytesAsync(sidecarPath, Packet(4));
+        var removeIndex = new RatingSidecarIndex();
+        var gatedSidecar = new GatedOpenFileRef(new LocalFileRef(sidecarPath));
+        c.True("移除竞态前置：sidecar 进入索引", removeIndex.Register(gatedSidecar));
+        var raceImage = new ImageFile(new LocalFileRef(photoPath)) { RatingSidecarIndex = removeIndex };
+        var cache = new SessionMetadataCache();
+        var sortTask = raceImage.LoadSortAndRatingAsync(CancellationToken.None, removeIndex, cache);
+        await gatedSidecar.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        File.Delete(sidecarPath);
+        c.True("竞态中使 sidecar 索引失效", removeIndex.Invalidate("race.jpg"));
+        gatedSidecar.Release.TrySetResult();
+        await sortTask.WaitAsync(TimeSpan.FromSeconds(10));
+        c.Equal("过期首读丢弃旧 sidecar 来源", 1, raceImage.RatingSources.Count);
+        c.True("过期首读不写回旧会话缓存", !CacheHasEntry(cache, raceImage.File.StorageId));
+        c.True("重新枚举后索引为空", removeIndex.Find("race.jpg") == null);
+    }
+
+    /// <summary>会话缓存是否仍持有指定照片的条目（用于断言过期读取未写回）。</summary>
+    private static bool CacheHasEntry(SessionMetadataCache cache, StorageItemId id)
+    {
+        const System.Reflection.BindingFlags Flags =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var entries = typeof(SessionMetadataCache).GetField("_entries", Flags)?.GetValue(cache)
+            ?? throw new InvalidOperationException("SessionMetadataCache._entries 字段不存在。");
+        return ((System.Collections.IDictionary)entries).Contains(id);
     }
 
     /// <summary>
@@ -728,6 +944,126 @@ internal static class MetadataSessionChecks
             => _inner.FindFileAsync(name, cancellationToken);
         public Task<IFileRef> CreateFileAsync(string name, CancellationToken cancellationToken = default)
             => _inner.CreateFileAsync(name, cancellationToken);
+    }
+
+    /// <summary>每次开流前触发回调的引用，用于在读取中途推进 sidecar 索引版本。</summary>
+    private sealed class HookFileRef(IFileRef inner, Action<int> onOpen) : IFileRef
+    {
+        private int _opens;
+
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public StorageProfile Profile => inner.Profile;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+        {
+            onOpen(Interlocked.Increment(ref _opens));
+            return inner.OpenReadAsync(cancellationToken);
+        }
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => inner.GetParentAsync(cancellationToken);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode, CancellationToken cancellationToken = default)
+            => inner.OpenRandomAccessAsync(mode, cancellationToken);
+    }
+
+    /// <summary>属性取真实 sidecar，内容返回指定的旧快照；用于制造“索引已变化但重试读到旧值”。</summary>
+    private sealed class LyingSidecarRef(IFileRef inner, byte[] bytes) : IFileRef
+    {
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public StorageProfile Profile => inner.Profile;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+
+        public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false));
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => inner.GetParentAsync(cancellationToken);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode, CancellationToken cancellationToken = default)
+            => inner.OpenRandomAccessAsync(mode, cancellationToken);
+    }
+
+    /// <summary>首个 UI 回写被挂起，用于在读取完成与结果落地之间制造真实的来源变化窗口。</summary>
+    private sealed class GatedDispatcher : IUiDispatcher
+    {
+        private int _gated;
+        public TaskCompletionSource Entered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool CheckAccess() => true;
+        public IScheduler MainThreadScheduler => ImmediateScheduler.Instance;
+        public void Post(Action action, UiPriority priority = UiPriority.Normal) => action();
+
+        public Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            if (Interlocked.Exchange(ref _gated, 1) == 0)
+            {
+                Entered.TrySetResult();
+                return RunAfterReleaseAsync();
+            }
+
+            action();
+            return Task.CompletedTask;
+
+            async Task RunAfterReleaseAsync()
+            {
+                await Release.Task.ConfigureAwait(false);
+                action();
+            }
+        }
+
+        public Task<T> InvokeAsync<T>(Func<T> func, UiPriority priority = UiPriority.Normal)
+            => Task.FromResult(func());
+    }
+
+    /// <summary>在 sidecar 开流时通知并挂起，供竞态用例在读取中途改变来源集合。</summary>
+    private sealed class GatedOpenFileRef(IFileRef inner) : IFileRef
+    {
+        public TaskCompletionSource Started { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string Name => inner.Name;
+        public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
+        public StorageCapabilities Capabilities => inner.Capabilities;
+        public string? TryGetLocalPath() => inner.TryGetLocalPath();
+
+        public async Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await inner.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default)
+            => inner.GetBasicPropertiesAsync(cancellationToken);
+
+        public Task<IFolderRef?> GetParentAsync(CancellationToken cancellationToken = default)
+            => inner.GetParentAsync(cancellationToken);
+
+        public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
+            StorageAccessMode mode, CancellationToken cancellationToken = default)
+            => inner.OpenRandomAccessAsync(mode, cancellationToken);
     }
 
     private sealed class InlineDispatcher : IUiDispatcher

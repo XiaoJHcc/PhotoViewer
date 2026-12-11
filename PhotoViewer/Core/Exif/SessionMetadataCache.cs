@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 照片在打开会话内一次读取得到的评分来源身份。大小或修改时间不可得时不建立缓存条目，

@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 
 namespace PhotoViewer.Core.Storage;

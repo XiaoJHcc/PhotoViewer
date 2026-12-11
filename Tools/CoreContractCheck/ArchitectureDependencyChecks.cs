@@ -61,66 +61,12 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Shared", Layer.B4),
         new("PhotoViewer.Heif", Layer.B4),
 
-        // 棘轮例外：根 Core 现仅承载 Core/Exif 类型，待 Exif 命名空间归位后连同类型白名单一起删除。
-        new("PhotoViewer.Core", Layer.B1, IncludesSubnamespaces: false),
         // 棘轮例外：压测驱动器暂留根命名空间，待从发行程序集剥离后删除。
         new("PhotoViewer", Layer.B4, IncludesSubnamespaces: false),
     ];
 
-    /// <summary>根 PhotoViewer.Core 的现存类型清单；出现未登记类型即失败，待命名空间归位后整体删除。</summary>
-    private static readonly string[] BaselineRootCoreTypes =
-    [
-        "PhotoViewer.Core.AccelAttitude",
-        "PhotoViewer.Core.CachedSidecar",
-        "PhotoViewer.Core.ContainerRatingStore",
-        "PhotoViewer.Core.EmbeddedRatingProbe",
-        "PhotoViewer.Core.ExifChinese",
-        "PhotoViewer.Core.ExifData",
-        "PhotoViewer.Core.ExifLoader",
-        "PhotoViewer.Core.ExifMetadataGrouper",
-        "PhotoViewer.Core.ExifToolTags",
-        "PhotoViewer.Core.ExifToolValues",
-        "PhotoViewer.Core.HeifXmpContainerAdapter",
-        "PhotoViewer.Core.IXmpContainerAdapter",
-        "PhotoViewer.Core.IXmpRatingStore",
-        "PhotoViewer.Core.JpegXmpContainerAdapter",
-        "PhotoViewer.Core.MetadataGroup",
-        "PhotoViewer.Core.MetadataTag",
-        "PhotoViewer.Core.PhotoIdentityProbeResult",
-        "PhotoViewer.Core.PhotoSummaryMetadata",
-        "PhotoViewer.Core.PngXmpContainerAdapter",
-        "PhotoViewer.Core.RatingFileOutcome",
-        "PhotoViewer.Core.RatingService",
-        "PhotoViewer.Core.RatingSidecarIndex",
-        "PhotoViewer.Core.RatingSourceOutcome",
-        "PhotoViewer.Core.RatingSourceReader",
-        "PhotoViewer.Core.RatingSourceState",
-        "PhotoViewer.Core.RatingWriteFailure",
-        "PhotoViewer.Core.RatingWriteOutcome",
-        "PhotoViewer.Core.RatingWriteResult",
-        "PhotoViewer.Core.SessionMetadataCache",
-        "PhotoViewer.Core.SonyAttitudeDecoder",
-        "PhotoViewer.Core.SonyCipherTags",
-        "PhotoViewer.Core.SonyMakernoteParser",
-        "PhotoViewer.Core.StorageRevisionTolerance",
-        "PhotoViewer.Core.TiffXmpContainerAdapter",
-        "PhotoViewer.Core.WebpXmpContainerAdapter",
-        "PhotoViewer.Core.XmpContainerIO",
-        "PhotoViewer.Core.XmpContainerPacket",
-        "PhotoViewer.Core.XmpFileContainerAdapter",
-        "PhotoViewer.Core.XmpRatingEdit",
-        "PhotoViewer.Core.XmpRatingForm",
-        "PhotoViewer.Core.XmpRatingPreparation",
-        "PhotoViewer.Core.XmpRatingReader",
-        "PhotoViewer.Core.XmpRatingSnapshot",
-        "PhotoViewer.Core.XmpRatingSource",
-        "PhotoViewer.Core.XmpRatingSpan",
-        "PhotoViewer.Core.XmpRatingSpanLocator",
-        "PhotoViewer.Core.XmpRatingState",
-        "PhotoViewer.Core.XmpRatingStoreExtensions",
-        "PhotoViewer.Core.XmpRatingStoreFactory",
-        "PhotoViewer.Core.XmpRatingWriteReceipt",
-    ];
+    /// <summary>根 PhotoViewer.Core 的现存类型清单；Exif 命名空间归位后应为空。</summary>
+    private static readonly string[] BaselineRootCoreTypes = [];
 
     /// <summary>根 PhotoViewer 的现存类型清单；压测隔离后删除。</summary>
     private static readonly string[] BaselineRootTypes =
@@ -152,17 +98,17 @@ internal static class ArchitectureDependencyChecks
             "工具区回引主屏外壳；待拆分命令/投影端口后清除"),
     ];
 
-    /// <summary>根命名空间源的逆向边必须精确到类型对：源类型 → 目标类型。</summary>
+    /// <summary>精确到类型对的棘轮边：源类型 → 目标类型；根与非根命名空间都先按类型对匹配。</summary>
     private static readonly TypePairAllowance[] BaselineTypePairAllowances =
     [
-        new("PhotoViewer.Core.RatingService", "PhotoViewer.Core.Image.ImageFile",
-            "评分事务在根 Exif 命名空间读写 Core.Image 照片实体；待命名空间归位后清除"),
-        new("PhotoViewer.Core.RatingService", "PhotoViewer.Core.Image.PhotoGroup",
-            "评分事务在根 Exif 命名空间读写 Core.Image 照片分组；待命名空间归位后清除"),
-        new("PhotoViewer.Core.RatingWriteFailure", "PhotoViewer.Core.Image.ImageFile",
-            "评分结果仍携带 Core.Image 照片实体；待命名空间归位后清除"),
-        new("PhotoViewer.Core.Storage.PrefetchedPhotoMetadata", "PhotoViewer.Core.XmpRatingSnapshot",
-            "预取元数据仍携带根 Exif 的评分快照；待命名空间归位后清除"),
+        new("PhotoViewer.Core.Exif.RatingService", "PhotoViewer.Core.Image.ImageFile",
+            "评分事务仍读写 Core.Image 照片实体；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
+        new("PhotoViewer.Core.Exif.RatingService", "PhotoViewer.Core.Image.PhotoGroup",
+            "评分事务仍读写 Core.Image 照片分组；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
+        new("PhotoViewer.Core.Exif.RatingWriteFailure", "PhotoViewer.Core.Image.ImageFile",
+            "评分结果仍携带 Core.Image 照片实体；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
+        new("PhotoViewer.Core.Storage.PrefetchedPhotoMetadata", "PhotoViewer.Core.Exif.XmpRatingSnapshot",
+            "预取元数据仍携带 Core.Exif 评分快照；待预取摘要与评分口径拆分后清除"),
     ];
 
     public static void Run(Checks c)
@@ -937,18 +883,16 @@ internal static class ArchitectureDependencyChecks
         HashSet<NamespaceAllowance> usedNamespaceAllowances,
         HashSet<TypePairAllowance> usedTypePairAllowances)
     {
-        bool rootInvolved = IsRootNamespace(edge.SourceNamespace) || IsRootNamespace(edge.TargetNamespace);
-        if (rootInvolved)
+        // 根命名空间与非根命名空间都先匹配精确类型对：命名空间级白名单不得放行其它类型。
+        foreach (var allowance in typePairAllowances)
         {
-            foreach (var allowance in typePairAllowances)
-            {
-                if (allowance.SourceType != edge.SourceType || allowance.TargetType != edge.TargetType) continue;
-                usedTypePairAllowances.Add(allowance);
-                return true;
-            }
-
-            return false;
+            if (allowance.SourceType != edge.SourceType || allowance.TargetType != edge.TargetType) continue;
+            usedTypePairAllowances.Add(allowance);
+            return true;
         }
+
+        if (IsRootNamespace(edge.SourceNamespace) || IsRootNamespace(edge.TargetNamespace))
+            return false;
 
         foreach (var allowance in namespaceAllowances)
         {
@@ -1130,6 +1074,49 @@ internal static class ArchitectureDependencyChecks
         SelfTest(c, "正向基线：已登记逆向依赖不报错",
             allowedReport.ReverseDependencies.Count == 0 && allowedReport.StaleAllowances.Count == 0,
             DescribeReport(allowedReport));
+
+        var exactPair = new TypePairAllowance(
+            "PhotoViewer.Core.Exif.RatingService",
+            "PhotoViewer.Core.Image.ImageFile",
+            "自测精确类型对");
+        var exactAllowed = new ScanResult(
+            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
+            new SortedSet<string>(StringComparer.Ordinal),
+            new SortedSet<string>(StringComparer.Ordinal),
+            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.RatingService",
+                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.ImageFile", "字段")]);
+        var exactReport = Validate(
+            exactAllowed,
+            NamespaceRegistry,
+            [],
+            [],
+            [],
+            [exactPair]);
+        SelfTest(c, "正向：非根逆向边按精确类型对放行",
+            exactReport.ReverseDependencies.Count == 0
+            && exactReport.StaleAllowances.Count == 0
+            && exactReport.UsedTypePairAllowances == 1,
+            DescribeReport(exactReport));
+
+        var exactEscape = new ScanResult(
+            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
+            new SortedSet<string>(StringComparer.Ordinal),
+            new SortedSet<string>(StringComparer.Ordinal),
+            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.SessionMetadataCache",
+                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.ImageFile", "字段")]);
+        var exactEscapeReport = Validate(
+            exactEscape,
+            NamespaceRegistry,
+            [],
+            [],
+            [],
+            [exactPair]);
+        SelfTest(c, "负向：同命名空间的其它类型不能借用精确类型对白名单",
+            exactEscapeReport.ReverseDependencies.Count == 1
+            && exactEscapeReport.ReverseDependencies[0].Contains(
+                "PhotoViewer.Core.Exif.SessionMetadataCache", StringComparison.Ordinal)
+            && exactEscapeReport.StaleAllowances.Count == 1,
+            DescribeReport(exactEscapeReport));
 
         var stale = new ScanResult(
             new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),

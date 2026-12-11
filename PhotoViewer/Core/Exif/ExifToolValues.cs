@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// ExifTool 补充值映射查询，用于将 MetadataExtractor 无法解码的数值 tag 值

@@ -832,7 +832,7 @@ def generate_cs(decipher: list[int],
     out.append("")
     out.append("using System.Collections.Generic;")
     out.append("")
-    out.append("namespace PhotoViewer.Core;")
+    out.append("namespace PhotoViewer.Core.Exif;")
     out.append("")
     out.append("internal static partial class SonyCipherTags")
     out.append("{")

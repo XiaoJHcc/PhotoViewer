@@ -2,6 +2,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Settings;
@@ -68,8 +69,7 @@ public static class PhotoListProjection
             allFiles,
             settings.SameNameAsOnePhoto,
             BuildFormatRules(settings),
-            FeatureExposurePolicy.IsRatingDatabaseAvailable && settings.EnableRatingDatabase,
-            settings.RatingDatabaseWriteMode);
+            new SettingsRatingPolicySource(settings));
 
         var items = groups.Representatives
             .Where(file => ReferenceEquals(file, retainedFile) || MatchesAnyRating(file, ratingKeys))
@@ -193,4 +193,12 @@ public static class PhotoListProjection
         settings.FileFormats
             .Select(item => new PhotoFormatRule(item.Id, item.DisplayName, item.Extensions, item.IsEnabled))
             .ToArray();
+}
+
+/// <summary>生产策略来源：每次读取当前设置，组对象不固化构造期快照（EXIF-04）。</summary>
+public sealed class SettingsRatingPolicySource(SettingsViewModel settings) : IRatingPolicySource
+{
+    public bool EnableRatingDatabase => settings.EnableRatingDatabase;
+
+    public RatingDatabaseWriteMode RatingDatabaseWriteMode => settings.RatingDatabaseWriteMode;
 }

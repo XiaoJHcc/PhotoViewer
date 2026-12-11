@@ -266,7 +266,7 @@ def generate_cs(module_values: list[tuple[str, dict[int, tuple[str, dict[str, st
         "",
         "using System.Collections.Generic;",
         "",
-        "namespace PhotoViewer.Core;",
+        "namespace PhotoViewer.Core.Exif;",
         "",
         "internal static partial class ExifToolValues",
         "{",

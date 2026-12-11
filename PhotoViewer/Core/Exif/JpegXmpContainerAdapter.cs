@@ -1,7 +1,7 @@
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// JPEG 内嵌 XMP 容器适配器：只把标准 APP1 <c>http://ns.adobe.com/xap/1.0/\0</c>

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
@@ -50,6 +51,9 @@ public class ThumbnailListViewModel : ReactiveObject
     internal event Action? FilterProjectionChanged;
 
     private readonly BitmapPrefetcher _bitmapPrefetcher;
+
+    /// <summary>本列表的缩略图会话令牌；停止加载时取消并换新，只影响自身提交的工作。</summary>
+    private CancellationTokenSource _thumbnailSession = new();
     private ImageFile? _metadataPriorityCurrent;
     private ImageFile[] _metadataVisibleFiles = [];
     private int _metadataVisibleFirst = -1;
@@ -475,10 +479,11 @@ public class ThumbnailListViewModel : ReactiveObject
     {
         if (_folder.IsFolderUnavailable || imageFile.Thumbnail != null || imageFile.IsThumbnailLoading) return;
 
+        var token = _thumbnailSession.Token;
         DecodeScheduler.Submit(
             imageFile.File.StorageId.Value + "#thumb",
             priority ? DecodePriority.P1_HighValue : DecodePriority.P2_Prefetch,
-            _ => imageFile.LoadThumbnailAsync());
+            _ => imageFile.LoadThumbnailAsync(token));
     }
 
     /// <summary>
@@ -550,19 +555,25 @@ public class ThumbnailListViewModel : ReactiveObject
     }
 
     /// <summary>
-    /// 清空缩略图加载队列(调度器中全部待执行的 "#thumb" 工作项;在途项不受影响)。
+    /// 清空调度器中本列表尚未开跑的 "#thumb" 排队项；在途项不受影响。
     /// </summary>
     public void ClearThumbnailQueue()
     {
-        DecodeScheduler.ClearQueuedByKeySuffix("#thumb");
+        DecodeScheduler.PruneQueued(
+            key => key.EndsWith("#thumb", StringComparison.Ordinal),
+            DecodePriority.P1_HighValue);
     }
 
     /// <summary>
-    /// 停止缩略图加载后台任务(全局停止调度器,取消所有在途工作项)。
+    /// 停止本列表的缩略图加载：取消并重置自身会话令牌，清理尚未开跑的 "#thumb" 排队项。
+    /// 共享解码调度器与其它列表的工作保持运行；停止后新提交的缩略图任务照常调度。
     /// </summary>
     public void StopThumbnailLoading()
     {
-        DecodeScheduler.Shutdown();
+        var previous = _thumbnailSession;
+        _thumbnailSession = new CancellationTokenSource();
+        previous.Cancel();
+        ClearThumbnailQueue();
     }
 
     #endregion

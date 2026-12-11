@@ -323,12 +323,13 @@ public static class DecodeScheduler
     }
 
     /// <summary>
-    /// 清理队列中满足 <paramref name="shouldRemove"/> 且优先级不高于 <paramref name="minPriority"/> 的未开跑工作项
-    /// （同时从在途键集合移除），返回清理数量；在途项与更高优先级（P1 及 P0）不受影响。
-    /// 预取翻页时据此清掉已滑出新窗口的旧 P2 排队项，避免积压。
+    /// 清理队列中满足 <paramref name="shouldRemove"/> 且优先级不低于 <paramref name="minPriority"/> 的未开跑工作项
+    /// （同时从在途键集合移除），返回清理数量；在途项与更高优先级（数值更小）不受影响。
+    /// 预取翻页时默认据此清掉旧 P2 排队项；列表停止缩略图加载时传 <see cref="DecodePriority.P1_HighValue"/>
+    /// 一并回收自身已排队但未开跑的 P1/P2 缩略图任务。
     /// </summary>
     /// <param name="shouldRemove">按键判断是否移除。</param>
-    /// <param name="minPriority">可移除的最低优先级（数值不小于该值才移除，默认 P2 预取，P3 一并清理）。</param>
+    /// <param name="minPriority">可移除的最低优先级（数值不小于该值才移除；默认 P2 预取，P3 一并清理）。</param>
     /// <returns>被移除的排队项数量。</returns>
     public static int PruneQueued(Func<string, bool> shouldRemove, DecodePriority minPriority = DecodePriority.P2_Prefetch)
     {

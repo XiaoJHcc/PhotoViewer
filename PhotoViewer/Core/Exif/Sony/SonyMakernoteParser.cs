@@ -4,7 +4,7 @@ using System.Linq;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif.Makernotes;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// Sony MakerNote 专属解析：对焦点位置、对焦框尺寸、镜头规格 BCD 解码、加密 tag 调度等。

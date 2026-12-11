@@ -3,7 +3,7 @@ using System.Text;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// PNG 内嵌 XMP 容器适配器：iTXt keyword <c>XML:com.adobe.xmp</c>，仅未压缩文本。

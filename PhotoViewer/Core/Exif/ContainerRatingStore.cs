@@ -3,7 +3,7 @@ using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
 
-namespace PhotoViewer.Core;
+namespace PhotoViewer.Core.Exif;
 
 /// <summary>
 /// 单个 XMP 星级来源（文件内嵌容器，或一个已存在的 <c>.xmp</c>）的星级存储。

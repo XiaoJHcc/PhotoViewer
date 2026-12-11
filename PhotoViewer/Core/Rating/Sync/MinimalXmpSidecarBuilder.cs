@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PhotoViewer.Core.Exif;
 
 namespace PhotoViewer.Core.Rating.Sync;
 

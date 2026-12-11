@@ -10,6 +10,7 @@ using Android.Content.PM;
 using Android.OS;
 using Android.Provider;
 using PhotoViewer.Android.Core;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;

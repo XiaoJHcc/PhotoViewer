@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MetadataExtractor;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;

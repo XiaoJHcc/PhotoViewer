@@ -1,5 +1,6 @@
 using AppKit;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Hosting;

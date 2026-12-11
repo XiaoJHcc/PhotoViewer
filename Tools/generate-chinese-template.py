@@ -557,7 +557,7 @@ def generate_cs(module_tag_names, ref: str) -> str:
         "using System;",
         "using System.Collections.Generic;",
         "",
-        "namespace PhotoViewer.Core;",
+        "namespace PhotoViewer.Core.Exif;",
         "",
         "/// <summary>",
         "/// EXIF 字段中文名称映射表（自动生成部分）。",
