@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 using SkiaSharp;
 

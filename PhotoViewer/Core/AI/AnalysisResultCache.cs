@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Core.AI;

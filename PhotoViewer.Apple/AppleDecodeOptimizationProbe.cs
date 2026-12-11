@@ -7,7 +7,8 @@ using CoreImage;
 using Foundation;
 using ImageIO;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Apple;

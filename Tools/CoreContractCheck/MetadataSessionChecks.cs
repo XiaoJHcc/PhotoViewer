@@ -1,14 +1,18 @@
 using System.Reactive.Concurrency;
 using System.Runtime.CompilerServices;
 using System.Text;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -215,7 +219,7 @@ internal static class MetadataSessionChecks
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "cancel.jpg");
         File.Copy("Fixtures/jpeg/color-srgb.jpg", path);
-        var image = new ImageFile(new LocalFileRef(path));
+        var image = new ImageFile(new LocalFileRef(path), new BitmapListThumbnails());
         var dispatcher = new GatedDispatcher();
         UiDispatcher.Initialize(dispatcher);
         try
@@ -432,7 +436,7 @@ internal static class MetadataSessionChecks
         var imageCounting = new CountingFileRef(new LocalFileRef(imagePath));
         try
         {
-            var image = new ImageFile(imageCounting);
+            var image = new ImageFile(imageCounting, new BitmapListThumbnails());
             await image.LoadThumbnailAsync();
             c.True("列表缩略图就绪", image.Thumbnail != null);
             await Task.Delay(50);
@@ -478,9 +482,9 @@ internal static class MetadataSessionChecks
     private static DecodedImage CreateSyntheticImage(int width, int height, int sourceWidth, int sourceHeight)
     {
         int stride = width * DecodedImage.BytesPerPixel(PixelEncoding.Bgra32);
-        var pixels = DecodedImage.RentPixels(stride * height);
+        var pixels = ImageBufferPool.Rent(stride * height);
         for (int i = 0; i < stride * height; i++) pixels[i] = (byte)(i * 7 + 11);
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Bgra32,
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Bgra32,
             ImageColorSpace.Legacy, sourceWidth, sourceHeight);
     }
 

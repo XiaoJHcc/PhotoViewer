@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Text;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Apple;

@@ -5,6 +5,8 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Memory;
 
 namespace CoreContractCheck;
 
@@ -45,7 +47,6 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Core.Color", Layer.B1),
         new("PhotoViewer.Core.Decoding", Layer.B1),
         new("PhotoViewer.Core.Decoding.Heif", Layer.B1),
-        // 现存 Core.Image.Heif 不单列，按 Core.Image 子命名空间继承 B2，待迁入 Core.Decoding.Heif。
         new("PhotoViewer.Core.Exif", Layer.B1),
 
         new("PhotoViewer.Core.Library", Layer.B2),
@@ -82,10 +83,6 @@ internal static class ArchitectureDependencyChecks
     /// </summary>
     private static readonly NamespaceAllowance[] BaselineNamespaceAllowances =
     [
-        new("PhotoViewer.Core.Color", "PhotoViewer.Core.Image",
-            "ColorEngine 仍消费像素载体与展示解码；待像素载体与色彩空间归位 Core.Imaging 后清除"),
-        new("PhotoViewer.Core.Memory", "PhotoViewer.Core.Image",
-            "MemoryGovernor 仍引用 BatchAnalysisContext 与 DecodePriority；待准入类型下移后清除"),
         new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Main.File",
             "主屏外壳与文件栏双向持引用；待拆分命令/投影端口后清除"),
         new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Tools",
@@ -97,17 +94,7 @@ internal static class ArchitectureDependencyChecks
     ];
 
     /// <summary>精确到类型对的棘轮边：源类型 → 目标类型；根与非根命名空间都先按类型对匹配。</summary>
-    private static readonly TypePairAllowance[] BaselineTypePairAllowances =
-    [
-        new("PhotoViewer.Core.Exif.RatingService", "PhotoViewer.Core.Image.ImageFile",
-            "评分事务仍读写 Core.Image 照片实体；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
-        new("PhotoViewer.Core.Exif.RatingService", "PhotoViewer.Core.Image.PhotoGroup",
-            "评分事务仍读写 Core.Image 照片分组；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
-        new("PhotoViewer.Core.Exif.RatingWriteFailure", "PhotoViewer.Core.Image.ImageFile",
-            "评分结果仍携带 Core.Image 照片实体；待 C1 与 ImageFile/PhotoGroupMap 协同断环后清除"),
-        new("PhotoViewer.Core.Storage.PrefetchedPhotoMetadata", "PhotoViewer.Core.Exif.XmpRatingSnapshot",
-            "预取元数据仍携带 Core.Exif 评分快照；待 C1 拆分预取摘要与评分快照后清除"),
-    ];
+    private static readonly TypePairAllowance[] BaselineTypePairAllowances = [];
 
     public static void Run(Checks c)
     {
@@ -993,7 +980,7 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.DecodedImage",
+            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader",
                 "PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.DecodePriority", "方法签名")]);
 
         var cleanReport = Validate(clean, NamespaceRegistry, [], [], [], []);
@@ -1006,17 +993,17 @@ internal static class ArchitectureDependencyChecks
 
         var layerIssues = new List<string>();
         var layerMap = ResolveLayers(
-            ["PhotoViewer.Core.Image.Heif", "PhotoViewer.Core.Decoding.Heif"],
+            ["PhotoViewer.Core.Imaging.Pixels", "PhotoViewer.Core.Storage.IO"],
             NamespaceRegistry,
             layerIssues);
-        SelfTest(c, "命名空间归属：Core.Image.Heif 继承 Core.Image(B2)，Core.Decoding.Heif 为 B1",
+        SelfTest(c, "命名空间归属：未登记的二级命名空间继承父层级，显式登记的二级命名空间覆盖父层级",
             layerIssues.Count == 0
-            && layerMap.TryGetValue("PhotoViewer.Core.Image.Heif", out var imageHeifLayer)
-            && imageHeifLayer == Layer.B2
-            && layerMap.TryGetValue("PhotoViewer.Core.Decoding.Heif", out var decodingHeifLayer)
-            && decodingHeifLayer == Layer.B1,
-            $"Core.Image.Heif={(layerMap.TryGetValue("PhotoViewer.Core.Image.Heif", out var imageLayer) ? imageLayer : "未登记")}，"
-            + $"Core.Decoding.Heif={(layerMap.TryGetValue("PhotoViewer.Core.Decoding.Heif", out var decodingLayer) ? decodingLayer : "未登记")}");
+            && layerMap.TryGetValue("PhotoViewer.Core.Imaging.Pixels", out var inheritedLayer)
+            && inheritedLayer == Layer.B0
+            && layerMap.TryGetValue("PhotoViewer.Core.Storage.IO", out var registeredLayer)
+            && registeredLayer == Layer.B1,
+            $"Core.Imaging.Pixels（未登记，父级 B0）={(layerMap.TryGetValue("PhotoViewer.Core.Imaging.Pixels", out var inheritedResolved) ? inheritedResolved : "未登记")}，"
+            + $"Core.Storage.IO（显式登记 B1，父级 B0）={(layerMap.TryGetValue("PhotoViewer.Core.Storage.IO", out var registeredResolved) ? registeredResolved : "未登记")}");
 
         var unregistered = new ScanResult(
             new SortedSet<string>(["PhotoViewer.Core.MysteryModule"], StringComparer.Ordinal),
@@ -1035,12 +1022,12 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             [new TypeEdge("PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.MemoryGovernor",
-                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.DecodedImage", "IL 引用")]);
+                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader", "IL 引用")]);
         var reverseReport = Validate(reverse, NamespaceRegistry, [], [], [], []);
         SelfTest(c, "负向：新逆向依赖明确失败并报源类型→目标类型",
             reverseReport.ReverseDependencies.Count == 1
             && reverseReport.ReverseDependencies[0].Contains("PhotoViewer.Core.Memory.MemoryGovernor", StringComparison.Ordinal)
-            && reverseReport.ReverseDependencies[0].Contains("→ PhotoViewer.Core.Image.DecodedImage", StringComparison.Ordinal)
+            && reverseReport.ReverseDependencies[0].Contains("→ PhotoViewer.Core.Image.BitmapLoader", StringComparison.Ordinal)
             && reverseReport.ReverseDependencies[0].Contains("逆向 B1→B2", StringComparison.Ordinal),
             DescribeReport(reverseReport));
 
@@ -1065,7 +1052,7 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             [new TypeEdge("PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.MemoryGovernor",
-                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.DecodedImage", "IL 引用")]);
+                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader", "IL 引用")]);
         var allowedReport = Validate(
             allowedReverse,
             NamespaceRegistry,
@@ -1078,15 +1065,15 @@ internal static class ArchitectureDependencyChecks
             DescribeReport(allowedReport));
 
         var exactPair = new TypePairAllowance(
-            "PhotoViewer.Core.Exif.RatingService",
-            "PhotoViewer.Core.Image.ImageFile",
+            "PhotoViewer.Core.Exif.ExifLoader",
+            "PhotoViewer.Core.Library.ImageFile",
             "自测精确类型对");
         var exactAllowed = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
+            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Library"], StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.RatingService",
-                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.ImageFile", "字段")]);
+            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.ExifLoader",
+                "PhotoViewer.Core.Library", "PhotoViewer.Core.Library.ImageFile", "字段")]);
         var exactReport = Validate(
             exactAllowed,
             NamespaceRegistry,
@@ -1101,11 +1088,11 @@ internal static class ArchitectureDependencyChecks
             DescribeReport(exactReport));
 
         var exactEscape = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
+            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Library"], StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.SessionMetadataCache",
-                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.ImageFile", "字段")]);
+                "PhotoViewer.Core.Library", "PhotoViewer.Core.Library.ImageFile", "字段")]);
         var exactEscapeReport = Validate(
             exactEscape,
             NamespaceRegistry,
@@ -1124,7 +1111,7 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.DecodedImage",
+            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader",
                 "PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.DecodePriority", "方法签名")]);
         var staleReport = Validate(
             stale,

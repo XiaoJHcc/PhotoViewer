@@ -1,7 +1,8 @@
 using Foundation;
 using System.Diagnostics.CodeAnalysis;
 using PhotoViewer.Apple;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -9,6 +10,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;

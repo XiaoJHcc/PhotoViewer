@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Android.Graphics;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Android.Native;
 

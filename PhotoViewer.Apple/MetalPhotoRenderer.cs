@@ -2,8 +2,7 @@ using CoreAnimation;
 using CoreGraphics;
 using Foundation;
 using Metal;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Shared;
 
@@ -407,9 +406,9 @@ public sealed class MetalPhotoRenderer : IDisposable
             EncodeFrame(command, target, transform); command.Commit(); command.WaitUntilCompleted();
             if (command.Error != null) throw new InvalidOperationException(command.Error.LocalizedDescription);
             int stride = checked(width * 8);
-            var buffer = DecodedImage.RentPixels(checked(stride * height));
+            var buffer = ImageBufferPool.Rent(checked(stride * height));
             fixed (byte* pixels = buffer) target.GetBytes((IntPtr)pixels, (nuint)stride, MTLRegion.Create2D(0, 0, (nuint)width, (nuint)height), 0);
-            return DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb);
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb);
         }
     }
 

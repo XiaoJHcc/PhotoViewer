@@ -1,7 +1,7 @@
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 
 namespace CoreContractCheck;
@@ -119,7 +119,7 @@ internal static class StorageSchedulingChecks
             PixelSize: new PhotoPixelSize(6000, 4000),
             CameraMake: "SONY",
             CameraModel: "ILCE-7CM2",
-            ProtocolRating: new XmpRatingSnapshot(XmpRatingState.Rated, 5, XmpRatingSource.Embedded));
+            ProtocolRating: new PrefetchedRating(5));
 
         var remote = new PrefetchedFileRef(StorageProfile.RemoteProtocol, metadata);
         var summary = await ExifLoader.LoadSortAndRatingAsync(

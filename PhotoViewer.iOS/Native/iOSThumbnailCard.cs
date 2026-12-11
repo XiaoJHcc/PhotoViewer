@@ -1,7 +1,8 @@
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Shared;
 using System.ComponentModel;

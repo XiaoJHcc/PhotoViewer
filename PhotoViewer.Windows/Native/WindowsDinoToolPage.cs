@@ -1,11 +1,11 @@
 using System;
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Windows.Native;
 

@@ -6,12 +6,14 @@ using System.Threading.Tasks;
 using Android.App;
 using Android.Graphics;
 using Android.Media;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
+using PhotoViewer.Heif;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
 using AndroidUri = Android.Net.Uri;
 

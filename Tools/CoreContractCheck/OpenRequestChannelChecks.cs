@@ -1,11 +1,14 @@
 using System.Reactive.Concurrency;
 using System.Runtime.CompilerServices;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 

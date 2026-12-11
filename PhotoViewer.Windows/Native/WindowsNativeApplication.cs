@@ -4,17 +4,18 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
-using ReactiveUI;
 using ReactiveUI.Builder;
+using ReactiveUI;
 
 namespace PhotoViewer.Windows.Native;
 

@@ -9,6 +9,8 @@ using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Core.AI;

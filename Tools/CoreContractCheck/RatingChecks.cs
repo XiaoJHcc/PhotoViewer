@@ -1,16 +1,17 @@
 using System.Reactive.Concurrency;
 using System.Text;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
-using XmpCore;
 using XmpCore.Options;
+using XmpCore;
 
 namespace CoreContractCheck;
 

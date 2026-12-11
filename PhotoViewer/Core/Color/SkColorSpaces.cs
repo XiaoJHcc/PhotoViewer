@@ -1,5 +1,6 @@
 using System;
 using SkiaSharp;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Core.Color;
 

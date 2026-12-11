@@ -5,9 +5,8 @@ using System.Linq;
 using System.Reactive;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
 

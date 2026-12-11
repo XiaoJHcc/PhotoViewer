@@ -1,6 +1,8 @@
 using AppKit;
 using PhotoViewer.Apple;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -8,6 +10,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.Mac.Core;
 using PhotoViewer.ViewModels.Settings;
 

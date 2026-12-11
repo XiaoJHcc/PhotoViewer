@@ -1,7 +1,9 @@
 using System.Reactive.Concurrency;
 using System.Reflection;
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -405,9 +407,9 @@ internal sealed class PrefetchHarness : IDisposable
         public static DecodedImage CreateImage(int width, int height, PixelEncoding encoding = PixelEncoding.Rgba8)
         {
             int stride = width * DecodedImage.BytesPerPixel(encoding);
-            var pixels = DecodedImage.RentPixels(stride * height);
+            var pixels = ImageBufferPool.Rent(stride * height);
             for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(i * 7 + 11);
-            return DecodedImage.CreatePooled(pixels, width, height, stride, encoding,
+            return ImageBufferPool.CreateImage(pixels, width, height, stride, encoding,
                 ImageColorSpace.Srgb, width, height, orientation: 1);
         }
     }

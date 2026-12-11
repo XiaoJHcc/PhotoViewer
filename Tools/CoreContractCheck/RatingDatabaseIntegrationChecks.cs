@@ -1,12 +1,13 @@
 using System.Reactive.Concurrency;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -305,7 +306,7 @@ internal static class RatingDatabaseIntegrationChecks
             CameraMake: "Sony",
             CameraModel: "ILCE-7CM2",
             ProtocolUniqueId: "ptp-umid-readonly-001",
-            ProtocolRating: new XmpRatingSnapshot(XmpRatingState.Rated, 2, XmpRatingSource.Protocol));
+            ProtocolRating: new PrefetchedRating(2));
 
         var ptpFileRef = new FakeProtocolFileRef(new LocalFileRef(backingPath), "PTP0001.JPG", prefetched);
         var ptpImage = new ImageFile(ptpFileRef);

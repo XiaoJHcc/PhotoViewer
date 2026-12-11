@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using AdmissionPermit = PhotoViewer.Core.Memory.MemoryGovernor.AdmissionPermit;
 

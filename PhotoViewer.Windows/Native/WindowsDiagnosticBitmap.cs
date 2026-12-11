@@ -1,6 +1,6 @@
 using System;
 using Microsoft.UI.Xaml.Media.Imaging;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 
 namespace PhotoViewer.Windows.Native;

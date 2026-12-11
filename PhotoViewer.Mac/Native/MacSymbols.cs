@@ -1,6 +1,6 @@
 using AppKit;
 using Foundation;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 
 namespace PhotoViewer.Mac.Native;

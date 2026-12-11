@@ -4,7 +4,9 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 

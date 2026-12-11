@@ -5,8 +5,9 @@ using Android.Graphics;
 using Android.Views;
 using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Android.Core;
-using PhotoViewer.Core.Image;
-using ImageColorSpace = PhotoViewer.Core.Color.ImageColorSpace;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
+using ImageColorSpace = PhotoViewer.Core.Imaging.ImageColorSpace;
 using IOPath = System.IO.Path;
 
 namespace PhotoViewer.Android.Native;
@@ -802,7 +803,7 @@ internal static partial class AndroidNativeChecks
             : [0x3C3CD2, 0xD2783C, 0x3CD2D2, 0xDC3C5A];
 
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         for (int y = 0; y < height; y++)
         {
             int row = y * stride;
@@ -816,7 +817,7 @@ internal static partial class AndroidNativeChecks
                 pixels[offset + 3] = 255;
             }
         }
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace, width, height);
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace, width, height);
     }
 
     /// <summary>实色合成图（层归属对照用：任何内部点的颜色都相同）。</summary>
@@ -831,7 +832,7 @@ internal static partial class AndroidNativeChecks
         ImageColorSpace colorSpace)
     {
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         for (int offset = 0; offset < pixels.Length; offset += 4)
         {
             pixels[offset] = red;
@@ -839,6 +840,6 @@ internal static partial class AndroidNativeChecks
             pixels[offset + 2] = blue;
             pixels[offset + 3] = 255;
         }
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace, width, height);
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace, width, height);
     }
 }

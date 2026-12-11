@@ -10,6 +10,7 @@ using Android.Graphics;
 using Android.OS;
 using Android.Views;
 using PhotoViewer.Android.Core;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
 using PhotoViewer.ViewModels.Main;
 using IOPath = System.IO.Path;

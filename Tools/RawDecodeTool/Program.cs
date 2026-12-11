@@ -1,4 +1,6 @@
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Mac.Core;
 

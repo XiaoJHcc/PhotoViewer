@@ -5,12 +5,13 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;

@@ -5,7 +5,7 @@ using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;

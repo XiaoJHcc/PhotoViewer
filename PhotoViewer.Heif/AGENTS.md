@@ -3,7 +3,7 @@
 > 纯源文件目录，**不是独立程序集**。由 [PhotoViewer.Windows](../PhotoViewer.Windows/AGENTS.md)、[PhotoViewer.Android](../PhotoViewer.Android/AGENTS.md) 与
 > [Tools/HeifFastDecodeTest](../Tools/AGENTS.md) 用 `Compile Include` 显式链接；Apple 头（Mac/iOS）不链接，走 ImageIO。
 
-`namespace PhotoViewer.Core.Image.Heif`；只依赖 `PhotoViewer`（Core）、`LibHeifSharp` 与 `SkiaSharp`，不得出现任何平台类型（WinUI/AndroidX/AppKit）。
+`namespace PhotoViewer.Heif`；只依赖 `PhotoViewer`（Core）、`LibHeifSharp` 与 `SkiaSharp`，不得出现任何平台类型（WinUI/AndroidX/AppKit）。
 
 | 文件 | 职责 |
 |---|---|

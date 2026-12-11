@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using Windows.Foundation;
 

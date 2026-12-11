@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using Android.Content;
 using Android.Content.Res;
+using Android.Content;
 using Android.Graphics;
 using Android.Views;
 using Android.Widget;
@@ -10,7 +10,7 @@ using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.Button;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;

@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -496,7 +497,7 @@ public static class StressFlipDriver
     }
 
     /// <summary>等待文件夹枚举出图片(最长 15s),返回当前文件列表快照。</summary>
-    private static async Task<IReadOnlyList<PhotoViewer.Core.Image.ImageFile>> WaitForFilesAsync(MainViewModel vm)
+    private static async Task<IReadOnlyList<PhotoViewer.Core.Library.ImageFile>> WaitForFilesAsync(MainViewModel vm)
     {
         for (var attempt = 0; attempt < 150; attempt++)
         {
@@ -511,7 +512,7 @@ public static class StressFlipDriver
             await Task.Delay(100);
         }
 
-        return Array.Empty<PhotoViewer.Core.Image.ImageFile>();
+        return Array.Empty<PhotoViewer.Core.Library.ImageFile>();
     }
 
     /// <summary>最近邻秩 percentile;空序列返回 -1。</summary>

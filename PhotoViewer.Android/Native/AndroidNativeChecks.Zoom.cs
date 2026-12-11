@@ -7,8 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.OS;
 using PhotoViewer.Android.Core;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using IOPath = System.IO.Path;
 
 namespace PhotoViewer.Android.Native;
@@ -80,13 +81,13 @@ internal static partial class AndroidNativeChecks
                 + $" encoding={full.Encoding} color={full.ColorSpace} decodeMs={proxyMs:F1}/{fullMs:F1}");
             await CheckZoomUploadAsync("HIF", proxy, full, 3);
             await CheckLiveHifZoomAsync(path);
-            int parallelism = PhotoViewer.Core.Image.Heif.YuvImageConverter.MaxDegreeOfParallelism;
+            int parallelism = PhotoViewer.Core.Decoding.Heif.YuvImageConverter.MaxDegreeOfParallelism;
             int cores = Math.Max(1, System.Environment.ProcessorCount);
             Check("HIF 转换使用有界并行", parallelism >= 1 && (cores == 1 || parallelism < cores),
                 $"parallelism={parallelism} cores={cores}");
             try
             {
-                PhotoViewer.Core.Image.Heif.YuvImageConverter.MaxDegreeOfParallelism = 1;
+                PhotoViewer.Core.Decoding.Heif.YuvImageConverter.MaxDegreeOfParallelism = 1;
                 using var serial = await decoder.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
                     ?? throw new InvalidOperationException("HIF serial full=null");
                 var compared = await Task.Run(() => CompareFullDecodes(full, serial, full.ColorSpace));
@@ -96,7 +97,7 @@ internal static partial class AndroidNativeChecks
             }
             finally
             {
-                PhotoViewer.Core.Image.Heif.YuvImageConverter.MaxDegreeOfParallelism = parallelism;
+                PhotoViewer.Core.Decoding.Heif.YuvImageConverter.MaxDegreeOfParallelism = parallelism;
             }
         });
         await RunStepAsync("主图顶点缓冲复用", CheckVertexBufferReuseAsync);
@@ -257,7 +258,7 @@ internal static partial class AndroidNativeChecks
     private static DecodedImage CreateSolidColorImage(int width, int height, int index)
     {
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         byte red = (byte)(40 + index * 35), green = (byte)(200 - index * 25), blue = (byte)(80 + index * 20);
         for (int offset = 0; offset < pixels.Length; offset += 4)
         {
@@ -267,7 +268,7 @@ internal static partial class AndroidNativeChecks
             pixels[offset + 3] = 255;
         }
         var colorSpace = _root!.Photo.SurfaceIsP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8,
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8,
             colorSpace, width, height);
     }
 
@@ -409,7 +410,7 @@ internal static partial class AndroidNativeChecks
     private static DecodedImage CreateZoomPattern(int width, int height, int sourceWidth, int sourceHeight, int seed, int rowPadding = 0)
     {
         int stride = checked(width * 4 + rowPadding);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
         {
@@ -420,14 +421,14 @@ internal static partial class AndroidNativeChecks
             pixels[offset + 3] = 255;
         }
         var colorSpace = _root!.Photo.SurfaceIsP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8,
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8,
             colorSpace, sourceWidth, sourceHeight, orientation: seed == 2 ? 6 : 1);
     }
 
     private static DecodedImage CreateOrientationPattern(int orientation, int width, int height)
     {
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
         {
@@ -439,7 +440,7 @@ internal static partial class AndroidNativeChecks
             pixels[offset + 3] = 255;
         }
         var colorSpace = _root!.Photo.SurfaceIsP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8,
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8,
             colorSpace, width, height, orientation: orientation);
     }
 

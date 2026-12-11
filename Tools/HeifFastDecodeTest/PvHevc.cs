@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
 
 namespace HeifFastDecodeTest;
 

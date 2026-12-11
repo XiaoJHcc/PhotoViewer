@@ -1,5 +1,7 @@
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.ViewModels.Main;
 
 namespace PhotoViewer.Mac.Native;

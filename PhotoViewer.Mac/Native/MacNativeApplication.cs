@@ -1,7 +1,7 @@
 using AppKit;
 using Foundation;
 using PhotoViewer.Apple;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -9,13 +9,14 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.Mac.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
-using ReactiveUI;
 using ReactiveUI.Builder;
+using ReactiveUI;
 
 namespace PhotoViewer.Mac.Native;
 

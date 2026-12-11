@@ -5,10 +5,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.AI;

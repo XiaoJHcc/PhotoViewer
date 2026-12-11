@@ -6,7 +6,8 @@ using Android.Graphics;
 using Java.Interop;
 using SkiaSharp;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
 using JavaByteBuffer = Java.Nio.ByteBuffer;
 
@@ -126,12 +127,12 @@ internal static class AndroidBitmapPixels
         if (source.Encoding != PixelEncoding.Rgba8) return null;
         int width = source.Width, height = source.Height;
         int stride = checked(width * 4);
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             for (int y = 0; y < height; y++)
                 Buffer.BlockCopy(source.Pixels, checked(y * source.Stride), buffer, y * stride, stride);
-            return DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.Rgba8, colorSpace,
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.Rgba8, colorSpace,
                 Math.Max(sourceWidth, width), Math.Max(sourceHeight, height), orientation,
                 colorSpace == ImageColorSpace.Icc ? source.IccProfile.ToArray() : null);
         }
@@ -149,7 +150,7 @@ internal static class AndroidBitmapPixels
     {
         if (source.Encoding != PixelEncoding.Rgba8) return null;
         int width = source.Width, height = source.Height;
-        var buffer = DecodedImage.RentPixels(checked(width * height * 4));
+        var buffer = ImageBufferPool.Rent(checked(width * height * 4));
         try
         {
             var src = source.Pixels;
@@ -167,7 +168,7 @@ internal static class AndroidBitmapPixels
                     buffer[di + 3] = src[si + 3]; // A
                 }
             }
-            return DecodedImage.CreatePooled(buffer, width, height, checked(width * 4), PixelEncoding.Bgra32,
+            return ImageBufferPool.CreateImage(buffer, width, height, checked(width * 4), PixelEncoding.Bgra32,
                 source.ColorSpace, source.SourceWidth, source.SourceHeight, source.Orientation);
         }
         catch
@@ -201,7 +202,7 @@ internal static class AndroidBitmapPixels
     }
 
     /// <summary>
-    /// RGBA8 直接按长边精缩（Mitchell 三次滤波，与 <see cref="SkiaImageCodec.ScaleToLongEdge"/> 同一采样口径）。
+    /// RGBA8 直接按长边精缩（Mitchell 三次滤波，与 <see cref="PhotoViewer.Core.Decoding.SkiaImageCodec.ScaleToLongEdge"/> 同一采样口径）。
     /// 不走 Bgra32 往返：RAW 代理常见 25MP→4800px，四次整图拷贝的代价比缩放本身还大。
     /// </summary>
     /// <param name="source">源图像（RGBA8，不透明），所有权不转移。</param>
@@ -245,11 +246,11 @@ internal static class AndroidBitmapPixels
                             new SKSamplingOptions(SKCubicResampler.Mitchell), new SKPaint());
                     }
 
-                    outBuffer = DecodedImage.RentPixels(checked(width * height * 4));
+                    outBuffer = ImageBufferPool.Rent(checked(width * height * 4));
                     Marshal.Copy(target.GetPixels(), outBuffer, 0, width * height * 4);
                 }
             }
-            var result = DecodedImage.CreatePooled(outBuffer, width, height, width * 4, PixelEncoding.Rgba8,
+            var result = ImageBufferPool.CreateImage(outBuffer, width, height, width * 4, PixelEncoding.Rgba8,
                 colorSpace, sourceWidth, sourceHeight, orientation);
             outBuffer = null;   // 所有权已转移
             return result;
@@ -332,7 +333,7 @@ internal static class AndroidBitmapPixels
     {
         int width = bitmap.Width, height = bitmap.Height;
         int stride = checked(width * 4);
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             if (!CopyRawPixels(bitmap, buffer, width, height))
@@ -340,7 +341,7 @@ internal static class AndroidBitmapPixels
                 ImageBufferPool.Return(buffer);
                 return null;
             }
-            return DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.Rgba8, colorSpace,
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.Rgba8, colorSpace,
                 Math.Max(sourceWidth, width), Math.Max(sourceHeight, height), orientation);
         }
         catch

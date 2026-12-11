@@ -8,7 +8,10 @@ using ImageIO;
 using Metal;
 using ObjCRuntime;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Shared;
 
@@ -322,7 +325,7 @@ public static class ApplePerfProbe
         byte[]? buffer = null;
         try
         {
-            buffer = DecodedImage.RentPixels(checked(stride * height));
+            buffer = ImageBufferPool.Rent(checked(stride * height));
             var target = buffer;
             Metric metric = Measure(_ =>
             {
@@ -333,9 +336,9 @@ public static class ApplePerfProbe
             report.AppendLine(metric.Format(name));
             if (metric.Error != null) return null;
             var decoded = encoding == PixelEncoding.RgbaF16
-                ? DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.RgbaF16,
+                ? ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.RgbaF16,
                     ImageColorSpace.LinearSrgb, sourceWidth, sourceHeight, orientation)
-                : DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.Rgba8,
+                : ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.Rgba8,
                     ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation);
             buffer = null;
             return decoded;
@@ -418,9 +421,9 @@ public static class ApplePerfProbe
             float scale = (float)TargetLongEdge / Math.Max(nativeWidth, nativeHeight);
             int scaledWidth = Math.Max(1, (int)Math.Round(nativeWidth * scale));
             int scaledHeight = Math.Max(1, (int)Math.Round(nativeHeight * scale));
-            var pixels8 = DecodedImage.RentPixels(checked(nativeWidth * 4 * nativeHeight));
+            var pixels8 = ImageBufferPool.Rent(checked(nativeWidth * 4 * nativeHeight));
             buffer8 = pixels8;
-            var pixels16 = DecodedImage.RentPixels(checked(scaledWidth * 8 * scaledHeight));
+            var pixels16 = ImageBufferPool.Rent(checked(scaledWidth * 8 * scaledHeight));
             buffer16 = pixels16;
             Array.Clear(pixels8);
             Array.Clear(pixels16);
@@ -553,7 +556,7 @@ public static class ApplePerfProbe
         report.AppendLine($"== rawPipe {Path.GetFileName(path)} native={native.Width:0}x{native.Height:0} " +
             $"orientation={(int)probeFilter.Orientation} T={TargetLongEdge} scale={scale:0.0000} proxy={proxyWidth}x{proxyHeight}");
 
-        var buffer = DecodedImage.RentPixels(checked(nativeLongEdge * 4 * nativeLongEdge));
+        var buffer = ImageBufferPool.Rent(checked(nativeLongEdge * 4 * nativeLongEdge));
         try
         {
             // —— 单段分解：同一实例上逐段计时（顺序执行，后续段能看到前段的副作用） ——

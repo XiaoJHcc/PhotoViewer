@@ -2,7 +2,8 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 
 namespace ColorEngineLutCheck;

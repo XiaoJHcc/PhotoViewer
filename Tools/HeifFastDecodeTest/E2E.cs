@@ -1,11 +1,13 @@
 using System.Reflection;
 using System.Text.Json;
 using LibHeifSharp;
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Heif;
 using PhotoViewer.Windows.Core;
 using SkiaSharp;
 

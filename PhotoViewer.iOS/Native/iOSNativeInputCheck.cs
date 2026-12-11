@@ -1,12 +1,13 @@
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.Shared;

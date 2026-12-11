@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 
 namespace ColorEngineLutCheck;
 
@@ -327,7 +329,7 @@ internal static class GeneralChecks
         Console.WriteLine($"[6] Display P3 -> sRGB at {width}x{height} ({(long)width * height / 1e6:F1} Mpx, above the "
             + $"{BandThresholdPixels / 1e6:F3} Mpx threshold → general path uses ForEachRowBand, serial reference one pixmap)");
         Console.WriteLine($"    {Environment.ProcessorCount} cores, bands = min(cores*4, height/32). "
-            + "Timing = CPU colour conversion only (skcms), includes pooled RentPixels rental + SKPixmap setup on both sides; "
+            + "Timing = CPU colour conversion only (skcms), includes pooled ImageBufferPool.Rent rental + SKPixmap setup on both sides; "
             + "median of 5 runs after one warm-up each; no decode, no upload.");
 
         {

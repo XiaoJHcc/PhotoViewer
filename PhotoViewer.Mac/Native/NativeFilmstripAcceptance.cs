@@ -3,6 +3,8 @@ using Foundation;
 using CoreGraphics;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;

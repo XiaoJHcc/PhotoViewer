@@ -10,7 +10,7 @@ using Android.Opengl;
 using Android.Views;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Android.Native;
 

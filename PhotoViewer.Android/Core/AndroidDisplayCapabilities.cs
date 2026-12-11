@@ -1,6 +1,6 @@
 using System;
 using Android.App;
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Android.Core;
 

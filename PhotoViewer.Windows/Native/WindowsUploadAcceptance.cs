@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
@@ -496,7 +496,7 @@ internal sealed partial class WindowsMainWindow
         int orientation, bool verticalStripes)
     {
         int stride = checked(width * 8);
-        var bytes = DecodedImage.RentPixels(checked(stride * height));
+        var bytes = ImageBufferPool.Rent(checked(stride * height));
         var values = MemoryMarshal.Cast<byte, Half>(bytes.AsSpan(0, stride * height));
         for (int y = 0; y < height; y++)
         {
@@ -509,7 +509,7 @@ internal sealed partial class WindowsMainWindow
             }
         }
 
-        return DecodedImage.CreatePooled(bytes, width, height, stride, PixelEncoding.RgbaF16,
+        return ImageBufferPool.CreateImage(bytes, width, height, stride, PixelEncoding.RgbaF16,
             ImageColorSpace.LinearSrgb, sourceWidth, sourceHeight, orientation);
     }
 
@@ -556,14 +556,14 @@ internal sealed partial class WindowsMainWindow
     private static DecodedImage UploadFixture(int width, int height, float value)
     {
         int stride = checked(width * 8);
-        var bytes = DecodedImage.RentPixels(checked(stride * height));
+        var bytes = ImageBufferPool.Rent(checked(stride * height));
         var values = MemoryMarshal.Cast<byte, Half>(bytes.AsSpan(0, stride * height));
         for (int i = 0; i < values.Length; i += 4)
         {
             values[i] = values[i + 1] = values[i + 2] = (Half)value;
             values[i + 3] = (Half)1;
         }
-        return DecodedImage.CreatePooled(bytes, width, height, stride, PixelEncoding.RgbaF16,
+        return ImageBufferPool.CreateImage(bytes, width, height, stride, PixelEncoding.RgbaF16,
             ImageColorSpace.LinearSrgb, width, height);
     }
 
@@ -578,7 +578,7 @@ internal sealed partial class WindowsMainWindow
     private static DecodedImage SolidRgba8(int width, int height, byte r, byte g, byte b, ImageColorSpace colorSpace)
     {
         int stride = checked(width * 4);
-        var bytes = DecodedImage.RentPixels(checked(stride * height));
+        var bytes = ImageBufferPool.Rent(checked(stride * height));
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
@@ -591,7 +591,7 @@ internal sealed partial class WindowsMainWindow
             }
         }
 
-        return DecodedImage.CreatePooled(bytes, width, height, stride, PixelEncoding.Rgba8,
+        return ImageBufferPool.CreateImage(bytes, width, height, stride, PixelEncoding.Rgba8,
             colorSpace, width, height);
     }
 

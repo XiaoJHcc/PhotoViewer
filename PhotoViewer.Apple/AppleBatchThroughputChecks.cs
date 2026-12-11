@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 

@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.OS;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android.Native;

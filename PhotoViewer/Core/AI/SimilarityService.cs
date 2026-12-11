@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 
 namespace PhotoViewer.Core.AI;
 

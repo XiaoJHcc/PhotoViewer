@@ -1,5 +1,5 @@
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.ViewModels.Main;
 using ReactiveUI;
 

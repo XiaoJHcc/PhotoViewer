@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
 
 namespace HeifFastDecodeTest;
 

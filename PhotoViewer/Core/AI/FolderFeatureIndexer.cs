@@ -6,8 +6,10 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 

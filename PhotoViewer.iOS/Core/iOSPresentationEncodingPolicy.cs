@@ -1,4 +1,5 @@
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.iOS.Core;

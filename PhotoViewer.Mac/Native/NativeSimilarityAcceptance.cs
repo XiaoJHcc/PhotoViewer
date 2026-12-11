@@ -1,7 +1,7 @@
 using AppKit;
 using CoreGraphics;
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;

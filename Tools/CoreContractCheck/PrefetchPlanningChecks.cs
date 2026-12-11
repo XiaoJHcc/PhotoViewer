@@ -1,4 +1,6 @@
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 

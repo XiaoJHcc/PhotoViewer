@@ -3,7 +3,8 @@ using System.Globalization;
 using System.Text;
 using Foundation;
 using ImageIO;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Apple;

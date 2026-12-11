@@ -3,7 +3,7 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using UIKit;
 
 namespace PhotoViewer.iOS.Native;

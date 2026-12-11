@@ -5,8 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
 using PhotoViewer.Android.Core;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using IOPath = System.IO.Path;
 

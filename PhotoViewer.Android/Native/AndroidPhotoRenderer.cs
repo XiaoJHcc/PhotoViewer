@@ -9,7 +9,7 @@ using Android.Views;
 using Java.Nio;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 
 namespace PhotoViewer.Android.Native;

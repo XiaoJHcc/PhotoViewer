@@ -2,7 +2,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using SkiaSharp;
 
 namespace PhotoViewer.Core.Color;
@@ -101,13 +102,37 @@ public static class ColorEngine
     public static DecodedImage ToAnalysisSrgb8(DecodedImage source, int orientation)
         => RotateForAnalysis(ToSrgb8(source), orientation);
 
-    /// <summary>按 EXIF 方向旋转已转换的图像；方向 1 直通。</summary>
+    /// <summary>按 EXIF 方向旋转已转换的图像；方向 1 直通。像素置换在 <see cref="PixelTransform"/>，不经解码器。</summary>
     private static DecodedImage RotateForAnalysis(DecodedImage converted, int orientation)
     {
         var (rotationCw, mirror) = ImageOrientationMapping.ToDisplay(orientation);
         if (rotationCw == 0 && !mirror) return converted;
-        try { return SkiaImageCodec.ApplyOrientation(converted, rotationCw, mirror) ?? throw new InvalidOperationException("分析图方向变换失败"); }
-        finally { converted.Release(); }
+        try
+        {
+            int bpp = DecodedImage.BytesPerPixel(converted.Encoding);
+            var (width, height) = PixelTransform.RotatedSize(converted, rotationCw);
+            int stride = checked(width * bpp);
+            var buffer = ImageBufferPool.Rent(checked(stride * height));
+            try
+            {
+                PixelTransform.RotateInto(converted, buffer, stride, rotationCw, mirror);
+                return ImageBufferPool.CreateImage(buffer, width, height, stride, converted.Encoding,
+                    converted.ColorSpace,
+                    rotationCw is 90 or 270 ? converted.SourceHeight : converted.SourceWidth,
+                    rotationCw is 90 or 270 ? converted.SourceWidth : converted.SourceHeight,
+                    orientation: 1,
+                    converted.IccProfile.IsEmpty ? null : converted.IccProfile.ToArray());
+            }
+            catch
+            {
+                ImageBufferPool.Return(buffer);
+                throw;
+            }
+        }
+        finally
+        {
+            converted.Release();
+        }
     }
 
     /// <summary>在 pinned 像素间进行色域与位深转换，失败显式抛出并归还目标缓冲。</summary>
@@ -154,13 +179,13 @@ public static class ColorEngine
             if (TryConvertSamePrimaries(source, encoding, colorSpace, sourceWidth, sourceHeight, orientation, cancellationToken) is { } converted)
                 return converted;
 
-            using var rgbConverted = source.Encoding == PixelEncoding.Rgb24 ? SkiaImageCodec.ToBgra32(source) : null;
+            using var rgbConverted = source.Encoding == PixelEncoding.Rgb24 ? Rgb24ToBgra32(source) : null;
             var original = rgbConverted ?? source;
             using var packed = original.Stride % DecodedImage.BytesPerPixel(original.Encoding) != 0 ? PackRows(original) : null;
             var effective = packed ?? original;
             using var sourceSpace = SkColorSpaces.Resolve(source.ColorSpace, source.IccProfile);
             int stride = checked(source.Width * DecodedImage.BytesPerPixel(encoding));
-            var buffer = DecodedImage.RentPixels(checked(stride * source.Height));
+            var buffer = ImageBufferPool.Rent(checked(stride * source.Height));
             try
             {
                 fixed (byte* sourcePixels = effective.Pixels)
@@ -185,7 +210,7 @@ public static class ColorEngine
                         ConvertRows(0, source.Height);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                return DecodedImage.CreatePooled(buffer, source.Width, source.Height, stride, encoding,
+                return ImageBufferPool.CreateImage(buffer, source.Width, source.Height, stride, encoding,
                     colorSpace,
                     sourceWidth ?? source.SourceWidth,
                     sourceHeight ?? source.SourceHeight,
@@ -219,9 +244,28 @@ public static class ColorEngine
     private static DecodedImage PackRows(DecodedImage source)
     {
         int stride = checked(source.Width * DecodedImage.BytesPerPixel(source.Encoding));
-        var buffer = DecodedImage.RentPixels(checked(stride * source.Height));
+        var buffer = ImageBufferPool.Rent(checked(stride * source.Height));
         for (int row = 0; row < source.Height; row++) Array.Copy(source.Pixels, row * source.Stride, buffer, row * stride, stride);
-        return DecodedImage.CreatePooled(buffer, source.Width, source.Height, stride, source.Encoding, source.ColorSpace);
+        return ImageBufferPool.CreateImage(buffer, source.Width, source.Height, stride, source.Encoding, source.ColorSpace);
+    }
+
+    /// <summary>Rgb24 → Bgra32 的纯字节序适配（alpha 置 255）：不重采样、不改色彩语义，色彩标签与 ICC 原样带到产物。</summary>
+    private static DecodedImage Rgb24ToBgra32(DecodedImage source)
+    {
+        int stride = checked(source.Width * 4);
+        var buffer = ImageBufferPool.Rent(checked(stride * source.Height));
+        try
+        {
+            PixelTransform.Rgb24ToBgra32(source, buffer, stride);
+            return ImageBufferPool.CreateImage(buffer, source.Width, source.Height, stride, PixelEncoding.Bgra32,
+                source.ColorSpace, source.SourceWidth, source.SourceHeight, source.Orientation,
+                source.IccProfile.IsEmpty ? null : source.IccProfile.ToArray());
+        }
+        catch
+        {
+            ImageBufferPool.Return(buffer);
+            throw;
+        }
     }
 
     /// <summary>同原色的线性 sRGB ↔ sRGB 配对走查表快通道；不适用或 alpha 非不透明时返回 null 交回 skcms。</summary>
@@ -259,7 +303,7 @@ public static class ColorEngine
         int height = source.Height;
         int sourceStride = source.Stride;
         int targetStride = checked(width * 4);
-        var buffer = DecodedImage.RentPixels(checked(targetStride * height));
+        var buffer = ImageBufferPool.Rent(checked(targetStride * height));
         int opaqueBreach = 0;
         try
         {
@@ -314,7 +358,7 @@ public static class ColorEngine
             ImageBufferPool.Return(buffer);
             return null;
         }
-        return DecodedImage.CreatePooled(buffer, width, height, targetStride, encoding, ImageColorSpace.Srgb,
+        return ImageBufferPool.CreateImage(buffer, width, height, targetStride, encoding, ImageColorSpace.Srgb,
             sourceWidth ?? source.SourceWidth, sourceHeight ?? source.SourceHeight, orientation ?? source.Orientation);
     }
 
@@ -329,7 +373,7 @@ public static class ColorEngine
         int height = source.Height;
         int sourceStride = source.Stride;
         int targetStride = checked(width * 8);
-        var buffer = DecodedImage.RentPixels(checked(targetStride * height));
+        var buffer = ImageBufferPool.Rent(checked(targetStride * height));
         int opaqueBreach = 0;
         try
         {
@@ -394,7 +438,7 @@ public static class ColorEngine
             ImageBufferPool.Return(buffer);
             return null;
         }
-        return DecodedImage.CreatePooled(buffer, width, height, targetStride, PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb,
+        return ImageBufferPool.CreateImage(buffer, width, height, targetStride, PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb,
             sourceWidth ?? source.SourceWidth, sourceHeight ?? source.SourceHeight, orientation ?? source.Orientation);
     }
 

@@ -6,9 +6,9 @@ using Android.Graphics;
 using Android.Views;
 using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Android.Core;
-using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using IOPath = System.IO.Path;
 
 namespace PhotoViewer.Android.Native;
@@ -1777,7 +1777,7 @@ internal static partial class AndroidNativeChecks
         ImageColorSpace colorSpace, int edgeX = -1, int edgeY = 0)
     {
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             for (int y = 0; y < height; y++)
@@ -1803,7 +1803,7 @@ internal static partial class AndroidNativeChecks
                     pixels[at + 3] = 255;
                 }
             }
-            return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace,
+            return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace,
                 width, height, 1);
         }
         catch

@@ -1,6 +1,6 @@
 using System.Reactive.Concurrency;
 using ReactiveUI.Builder;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;

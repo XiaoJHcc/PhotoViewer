@@ -22,7 +22,6 @@
 | [ExifToolTags.cs](ExifToolTags.cs) | 英文标签名与品牌覆盖表；生成基线见 `ExifToolTags.Generated.cs`。 |
 | [ExifToolValues.cs](ExifToolValues.cs) | EXIF 取值翻译；生成基线见 `ExifToolValues.Generated.cs`。 |
 | [ExifDisplayConverters.cs](ExifDisplayConverters.cs) | `ExifDisplayFormat`：控制栏 EXIF 摘要格式（TOOLBAR-05），缺失为 `--`。 |
-| [RatingService.cs](RatingService.cs) | 评分写入事务入口 `SetRatingAsync`，按 `PhotoGroup.Id` 串行；见 [RATING-01–06][rating] / [§5.3][arch]。 |
 | [XmpRatingStore.cs](XmpRatingStore.cs) | `IXmpRatingStore` 契约与预检/提交/回执模型；适配器只读 canonical 包。 |
 | [XmpRatingStoreFactory.cs](XmpRatingStoreFactory.cs) | 按格式选择内嵌存储：JPEG / HEIF / WebP / TIFF / RAW。 |
 | [ContainerRatingStore.cs](ContainerRatingStore.cs) | canonical 包来源存储：读写预检、revision 复核与失败回执；见 [RATING-01–06][rating] / [§5.3][arch]。 |
@@ -45,7 +44,7 @@
 - 容器适配器只读：只按格式结构定位 canonical XMP 包（偏移 + 长度），不提供写或恢复入口。
 - 禁止用正则、字符串搜索或全文扫描定位 XMP 与 `xap:Rating`；结构不唯一按 `Unsupported` 处理。
 - 内嵌 XMP 与已存在的 `<stem>.xmp` 是独立来源；不存在的 sidecar 不创建，存在时参与读写。
-- 评分写回只经 `RatingService`；事务、补偿与结果状态以 RATING-01–06 为准。
+- 评分写回只经 `Core.Rating` 的 `RatingService`；本模块只提供来源读取与容器写入原语，事务、补偿与结果状态以 RATING-01–06 为准。
 - 预检与写入前的 revision 复核保持大小/版本精确，修改时间按 `StorageProfile.RevisionTimeTolerance` 比较；安全模式仍以原始 XMP 包逐字节校验为准。
 - EXIF / Sony 覆盖表只改非生成 companion，字段名称按 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称) 执行。
 - PNG 内嵌只读；`XmpRatingStoreFactory` 对 PNG 写入返回 `Unsupported`。

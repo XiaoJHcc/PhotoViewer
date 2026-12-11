@@ -7,8 +7,8 @@ using System.Text;
 using System.Threading;
 using DirectN;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Windows.Core;
@@ -1020,9 +1020,9 @@ internal sealed partial class WindowsHardwareHevcDecoder : IHeifHardwareImageDec
             if (wantsIcc)
             {
                 int stride = checked(targetWidth * 8);
-                rented = DecodedImage.RentPixels(checked(stride * targetHeight));
+                rented = ImageBufferPool.Rent(checked(stride * targetHeight));
                 ReadBack(staging, rented, stride);
-                coded = DecodedImage.CreatePooled(
+                coded = ImageBufferPool.CreateImage(
                     rented,
                     targetWidth,
                     targetHeight,
@@ -1047,9 +1047,9 @@ internal sealed partial class WindowsHardwareHevcDecoder : IHeifHardwareImageDec
             {
                 int bytesPerPixel = encoding == PixelEncoding.RgbaF16 ? 8 : 4;
                 int stride = checked(targetWidth * bytesPerPixel);
-                rented = DecodedImage.RentPixels(checked(stride * targetHeight));
+                rented = ImageBufferPool.Rent(checked(stride * targetHeight));
                 ReadBack(staging, rented, stride);
-                result = DecodedImage.CreatePooled(
+                result = ImageBufferPool.CreateImage(
                     rented,
                     targetWidth,
                     targetHeight,

@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Apple;
@@ -594,7 +593,7 @@ public static class AppleTextureCacheChecks
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference Weak, bool PixelsEmpty, long Uploads) UploadThenDrop(MetalPhotoRenderer renderer)
     {
-        var image = DecodedImage.CreatePooled(DecodedImage.RentPixels(64 * 48 * 8), 64, 48, 64 * 8,
+        var image = ImageBufferPool.CreateImage(ImageBufferPool.Rent(64 * 48 * 8), 64, 48, 64 * 8,
             PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb);
         renderer.SetTexture(image);
         image.Release();

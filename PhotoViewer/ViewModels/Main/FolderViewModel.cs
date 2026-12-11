@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main.File;

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Windows.Native;

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 
 namespace PhotoViewer.Core.AI;
 

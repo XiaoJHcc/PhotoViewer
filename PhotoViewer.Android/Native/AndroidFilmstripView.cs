@@ -5,7 +5,7 @@ using Android.Graphics;
 using Android.Provider;
 using Android.Views;
 using AndroidX.RecyclerView.Widget;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;

@@ -8,7 +8,10 @@ using Android.Graphics;
 using Java.Nio;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using IOPath = System.IO.Path;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
 
@@ -1245,7 +1248,7 @@ internal static partial class AndroidNativeChecks
         int height = SyntheticImageSize, int orientation = 1)
     {
         int stride = checked(width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * height));
+        var pixels = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             for (int y = 0; y < height; y++)
@@ -1262,7 +1265,7 @@ internal static partial class AndroidNativeChecks
                     pixels[at + 3] = color.A;
                 }
             }
-            return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace,
+            return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8, colorSpace,
                 width, height, orientation);
         }
         catch

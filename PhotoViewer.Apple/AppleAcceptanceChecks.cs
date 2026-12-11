@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Apple;
 

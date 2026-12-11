@@ -5,8 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Media;
 using Java.Nio;
-using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android.Core;
@@ -173,7 +172,7 @@ internal sealed class AndroidHardwareHevcDecoder : IHeifHardwareTileDecoder, IMe
 
             // staging 先按能容纳 planar 与 semi-planar 两种布局的最大字节数分配，再交给流水线写入。
             int perTileBytes = StagingBytesPerTile(tileWidth, tileHeight, bitDepth);
-            staging = DecodedImage.RentPixels(checked(perTileBytes * payloads.Length));
+            staging = ImageBufferPool.Rent(checked(perTileBytes * payloads.Length));
 
             session = RentSession(key, colorFormat, maxPayload, csd);
             if (session == null)

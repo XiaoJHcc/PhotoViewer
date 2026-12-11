@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 
 namespace PhotoViewer.Windows.Core;

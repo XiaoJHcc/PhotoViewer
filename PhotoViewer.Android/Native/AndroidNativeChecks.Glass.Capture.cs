@@ -8,7 +8,7 @@ using Android.App;
 using Android.Graphics;
 using Android.OS;
 using Android.Views;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
 using AndroidActivity = Android.App.Activity;
 using JavaByteBuffer = Java.Nio.ByteBuffer;

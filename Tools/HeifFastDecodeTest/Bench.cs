@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
 
 namespace HeifFastDecodeTest;
 

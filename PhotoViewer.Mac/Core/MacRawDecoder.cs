@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Mac.Core;

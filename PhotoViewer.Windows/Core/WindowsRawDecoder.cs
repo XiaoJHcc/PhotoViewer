@@ -5,10 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using DirectN;
-using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
+using MetadataExtractor;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using WicNet;
 
 namespace PhotoViewer.Windows.Core;
@@ -138,7 +140,7 @@ internal static class WindowsRawDecoder
             cancellationToken.ThrowIfCancellationRequested();
 
             int stride = checked(crop.Width * 4);
-            var buffer = DecodedImage.RentPixels(checked(stride * crop.Height));
+            var buffer = ImageBufferPool.Rent(checked(stride * crop.Height));
             try
             {
                 fixed (byte* target = buffer)
@@ -149,7 +151,7 @@ internal static class WindowsRawDecoder
                 cancellationToken.ThrowIfCancellationRequested();
 
                 // 像素是文件里的编码值（格式转换只换布局、不做色彩管理），色域由 WIC 声明的标签说明。
-                return DecodedImage.CreatePooled(buffer, crop.Width, crop.Height, stride, encoding,
+                return ImageBufferPool.CreateImage(buffer, crop.Width, crop.Height, stride, encoding,
                     colorSpace, crop.Width, crop.Height, orientation ?? fallbackOrientation, iccProfile);
             }
             catch

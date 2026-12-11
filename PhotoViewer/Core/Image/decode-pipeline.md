@@ -9,9 +9,9 @@
 租约规则：
 
 - 创建即持 1 份租约（通常归缓存）；`TryAcquire` 用 CAS 增租约，归零后返回 false，调用方按 miss 处理。
-- 每份成功 `TryAcquire` 恰好配对一次 `Release`；最后一份释放时池化缓冲归还 `ImageBufferPool` 并清空 `Pixels`，非池化缓冲交给 GC。
+- 每份成功 `TryAcquire` 恰好配对一次 `Release`；最后一份释放时先把池化缓冲交给创建时注入的归还回调（`ImageBufferPool` 在借出时提供），再清空 `Pixels`，非池化缓冲交给 GC。
 - 缓存淘汰只释放缓存自己那份；仍被展示或分析借用的缓冲在租约归零前保持有效。
-- 解码主路径的大图一律 `RentPixels` + `CreatePooled`；小图与工具图允许直接 `new`，避免为小额分配引入池开销。
+- 解码主路径的大图一律 `ImageBufferPool.Rent` + `ImageBufferPool.CreateImage`；小图与工具图允许直接 `new`，避免为小额分配引入池开销。
 
 `ImageBufferPool` 的边界：
 

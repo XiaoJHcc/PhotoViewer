@@ -4,7 +4,7 @@
 
 本目录是设置页的共享视图模型：`SettingsViewModel` 按分类拆 10 个 partial、共享同一实例，`MoveCommandParameter` 承载排序命令参数。五个分页为文件 / 预览 / 控制 / EXIF / AI；live 构造经单一保存循环提交 `SettingsRepository`，draft 只写 `SettingsSession.Draft`，隔离构造不读文件。四个平台的设置页均为原生实现，共用本 VM。
 
-上游与相关文档：[SETTINGS](../../../Design/spec/settings.md) · [RATING](../../../Design/spec/rating.md) · [EDITION](../../../Design/spec/editions.md) · [platforms.md](../../../Design/platforms.md) · [架构 §5.5](../../../Design/architecture.md#55-内存压力响应) · [DeviceCacheCapability.cs](../../Core/Image/DeviceCacheCapability.cs)
+上游与相关文档：[SETTINGS](../../../Design/spec/settings.md) · [RATING](../../../Design/spec/rating.md) · [EDITION](../../../Design/spec/editions.md) · [platforms.md](../../../Design/platforms.md) · [架构 §5.5](../../../Design/architecture.md#55-内存压力响应) · [DeviceCacheCapability.cs](../../Core/Decoding/DeviceCacheCapability.cs)
 
 ## 2. 代码索引
 

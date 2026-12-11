@@ -1,11 +1,13 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core;
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
+using PhotoViewer.Heif;
 using SkiaSharp;
 
 namespace PhotoViewer.Windows.Core;

@@ -2,7 +2,7 @@ using AppKit;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Tools;

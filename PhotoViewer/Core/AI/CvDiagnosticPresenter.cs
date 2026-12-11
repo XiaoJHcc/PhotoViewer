@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.AI;

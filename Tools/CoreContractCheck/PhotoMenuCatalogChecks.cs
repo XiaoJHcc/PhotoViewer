@@ -1,4 +1,6 @@
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 
@@ -190,7 +192,7 @@ internal static class PhotoMenuCatalogChecks
                 pixels[i] = 40; pixels[i + 1] = 160; pixels[i + 2] = 220; pixels[i + 3] = 255;
             }
             var src = new DecodedImage(pixels, 4, 2, 16, PixelEncoding.Bgra32,
-                PhotoViewer.Core.Color.ImageColorSpace.DisplayP3, 4, 2, orientation: 6);
+                PhotoViewer.Core.Imaging.ImageColorSpace.DisplayP3, 4, 2, orientation: 6);
             try
             {
                 string outPath = PhotoShareJpegExporter.EncodeDecodedToJpeg(src, "DSC0001.HIF", exportRoot);

@@ -3,9 +3,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using Foundation;
-using PhotoViewer.Core;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 
 namespace PhotoViewer.Mac.Core;
 
@@ -117,7 +119,7 @@ public sealed class MacHeifDecoder : IHeifDecoder
 
             // 输出即显示朝向(WithTransform 已由 ImageIO 应用):1:1 画入 BGRA 缓冲
             var bytesPerRow = w * 4;
-            buffer = DecodedImage.RentPixels(h * bytesPerRow);
+            buffer = ImageBufferPool.Rent(h * bytesPerRow);
 
             unsafe
             {
@@ -309,7 +311,7 @@ public sealed class MacHeifDecoder : IHeifDecoder
             }
 
             var bytesPerRow = targetW * 4;
-            var buffer = DecodedImage.RentPixels(targetH * bytesPerRow);   // 缓冲池租用
+            var buffer = ImageBufferPool.Rent(targetH * bytesPerRow);   // 缓冲池租用
 
             IntPtr colorSpace = IntPtr.Zero;
             IntPtr ctx = IntPtr.Zero;
@@ -551,10 +553,10 @@ public sealed class MacHeifDecoder : IHeifDecoder
     {
         try
         {
-            // 缓冲为池化租用(调用方经 RentPixels 取得),随图像租约归零归还池
+            // 缓冲为池化租用(调用方经 ImageBufferPool.Rent 取得),随图像租约归零经回调归还池
             var expected = (long)width * height * 4;
             if (bgraData.Length < expected) return null;
-            return DecodedImage.CreatePooled(bgraData, width, height, width * 4, PixelEncoding.Bgra32);
+            return ImageBufferPool.CreateImage(bgraData, width, height, width * 4, PixelEncoding.Bgra32);
         }
         catch (Exception ex)
         {

@@ -11,7 +11,10 @@ using System.Threading.Tasks;
 using Android.OS;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Android.Native;

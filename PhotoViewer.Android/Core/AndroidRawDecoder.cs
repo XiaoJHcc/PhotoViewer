@@ -2,8 +2,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Graphics;
-using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
@@ -364,7 +364,7 @@ public static partial class AndroidRawDecoder
             int width = processed.Width, height = processed.Height;
             if (width <= 0 || height <= 0) return null;
 
-            var buffer = DecodedImage.RentPixels(checked(width * height * 4));
+            var buffer = ImageBufferPool.Rent(checked(width * height * 4));
             int copyRc;
             unsafe
             {
@@ -380,7 +380,7 @@ public static partial class AndroidRawDecoder
             DecodedImage image;
             try
             {
-                image = DecodedImage.CreatePooled(buffer, width, height, width * 4, PixelEncoding.Rgba8,
+                image = ImageBufferPool.CreateImage(buffer, width, height, width * 4, PixelEncoding.Rgba8,
                     space, fullWidth, fullHeight, orientation);
             }
             catch

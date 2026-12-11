@@ -1,4 +1,5 @@
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 
 namespace PhotoViewer.Core.AI;
 

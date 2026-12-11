@@ -1,8 +1,9 @@
 using System.Text;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 
 namespace CoreContractCheck;
 

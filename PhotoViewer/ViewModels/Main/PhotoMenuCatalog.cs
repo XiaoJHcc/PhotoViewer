@@ -1,6 +1,7 @@
 using System.Globalization;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 
 namespace PhotoViewer.ViewModels.Main;
 

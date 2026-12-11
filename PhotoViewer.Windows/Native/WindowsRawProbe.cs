@@ -4,12 +4,13 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.Windows.Core;
 
 namespace PhotoViewer.Windows.Native;

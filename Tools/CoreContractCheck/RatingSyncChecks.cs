@@ -3,13 +3,14 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Tools;
 

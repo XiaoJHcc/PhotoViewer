@@ -2,6 +2,9 @@ using AppKit;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Hosting;
@@ -9,11 +12,11 @@ using PhotoViewer.ViewModels.Settings;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core;
 
 namespace PhotoViewer.Mac.Native;
 

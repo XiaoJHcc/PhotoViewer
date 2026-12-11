@@ -1,7 +1,7 @@
 using System.Reflection;
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 
@@ -658,8 +658,8 @@ internal static class MemoryAdmissionChecks
         const int width = 8;
         const int height = 8;
         int stride = width * DecodedImage.BytesPerPixel(PixelEncoding.Rgba8);
-        var pixels = DecodedImage.RentPixels(stride * height);
-        return DecodedImage.CreatePooled(pixels, width, height, stride, PixelEncoding.Rgba8,
+        var pixels = ImageBufferPool.Rent(stride * height);
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, PixelEncoding.Rgba8,
             ImageColorSpace.Srgb, width, height);
     }
 

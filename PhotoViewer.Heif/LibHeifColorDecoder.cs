@@ -3,10 +3,13 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using LibHeifSharp;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using SkiaSharp;
 
-namespace PhotoViewer.Core.Image.Heif;
+namespace PhotoViewer.Heif;
 
 /// <summary>libheif 软件解码的产物口径(显示朝向,方向恒为 1)。</summary>
 internal enum LibHeifOutput
@@ -441,7 +444,7 @@ internal static class LibHeifColorDecoder
             _ => SKColorType.Rgba8888,
         };
         var stride = checked(coded.Width * targetBytes);
-        var buffer = DecodedImage.RentPixels(checked(stride * coded.Height));
+        var buffer = ImageBufferPool.Rent(checked(stride * coded.Height));
         try
         {
             fixed (byte* sourcePixels = coded.Pixels)
@@ -469,7 +472,7 @@ internal static class LibHeifColorDecoder
                 }
             }
 
-            return DecodedImage.CreatePooled(
+            return ImageBufferPool.CreateImage(
                 buffer,
                 coded.Width,
                 coded.Height,
@@ -585,7 +588,7 @@ internal static class LibHeifColorDecoder
         var scaleCode = (1 << codeBits) - 1;
         var inverse = 1f / scaleCode;
         var stride = checked(width * 8);
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             fixed (byte* targetPixels = buffer)
@@ -604,7 +607,7 @@ internal static class LibHeifColorDecoder
                 }
             }
 
-            return DecodedImage.CreatePooled(
+            return ImageBufferPool.CreateImage(
                 buffer,
                 width,
                 height,
@@ -692,7 +695,7 @@ internal static class LibHeifColorDecoder
             var rowBytes = checked(width * bytesPerPixel);
             if (stride < rowBytes) return null;
 
-            var buffer = DecodedImage.RentPixels(checked(width * height * 4));
+            var buffer = ImageBufferPool.Rent(checked(width * height * 4));
             try
             {
                 unsafe
@@ -719,7 +722,7 @@ internal static class LibHeifColorDecoder
                     }
                 }
 
-                return DecodedImage.CreatePooled(
+                return ImageBufferPool.CreateImage(
                     buffer,
                     width,
                     height,

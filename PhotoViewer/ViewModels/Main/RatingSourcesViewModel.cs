@@ -1,7 +1,8 @@
 using System.ComponentModel;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Rating;
 using ReactiveUI;
 
 namespace PhotoViewer.ViewModels.Main;

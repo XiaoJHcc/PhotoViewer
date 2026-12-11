@@ -1,4 +1,4 @@
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Storage;
 
 namespace HeifFastDecodeTest;

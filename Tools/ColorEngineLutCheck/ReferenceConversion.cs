@@ -1,5 +1,7 @@
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using SkiaSharp;
 
 namespace ColorEngineLutCheck;
@@ -64,7 +66,7 @@ internal static class ReferenceConversion
 
             int width = original.Width, height = original.Height;
             int stride = checked(width * DecodedImage.BytesPerPixel(encoding));
-            buffer = pooled ? DecodedImage.RentPixels(checked(stride * height)) : new byte[checked(stride * height)];
+            buffer = pooled ? ImageBufferPool.Rent(checked(stride * height)) : new byte[checked(stride * height)];
             fixed (byte* sourcePixels = original.Pixels)
             fixed (byte* targetPixels = buffer)
             {
@@ -79,7 +81,7 @@ internal static class ReferenceConversion
             int sw = sourceWidth ?? source.SourceWidth, sh = sourceHeight ?? source.SourceHeight;
             int orient = orientation ?? source.Orientation;
             var result = pooled
-                ? DecodedImage.CreatePooled(buffer, width, height, stride, encoding, colorSpace, sw, sh, orient, icc)
+                ? ImageBufferPool.CreateImage(buffer, width, height, stride, encoding, colorSpace, sw, sh, orient, icc)
                 : new DecodedImage(buffer, width, height, stride, encoding, colorSpace, sw, sh, orient, icc);
             buffer = null;
             return result;

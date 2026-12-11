@@ -12,14 +12,15 @@ using Android.Views;
 using Microsoft.ML.OnnxRuntime;
 #endif
 using PhotoViewer.Android.Core;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 using ReactiveUI.Builder;

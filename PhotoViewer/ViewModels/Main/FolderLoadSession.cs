@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 
 namespace PhotoViewer.ViewModels.Main;
 
@@ -33,6 +35,9 @@ internal sealed class FolderLoadSession : IDisposable
     private ImageFile? _targetImage;
     private bool _disposed;
     private volatile bool _enumerationCompleted;
+
+    /// <summary>列表项共用的缩略图缓存视图：由 Core.Image 实现，列表项只消费端口。</summary>
+    private static readonly BitmapListThumbnails ListThumbnails = new();
 
     /// <summary>
     /// 本次打开的 sidecar 索引：只有枚举<b>成功完成</b>后才暴露；枚举前/枚举中返回 null，
@@ -78,7 +83,7 @@ internal sealed class FolderLoadSession : IDisposable
     {
         if (TargetFile == null || _targetImage != null) return _targetImage;
         if (!_owner.IsImageFile(TargetFile.Name)) return null;
-        _targetImage = new ImageFile(TargetFile)
+        _targetImage = new ImageFile(TargetFile, ListThumbnails)
         {
             RatingSidecarIndex = SidecarIndex,
         };
@@ -115,7 +120,7 @@ internal sealed class FolderLoadSession : IDisposable
             if (_sidecarIndex.Register(file)) continue;
             if (!_owner.IsImageFile(file.Name)) continue;
             if (!seen.Add(file.StorageId)) continue;
-            enumerated.Add(new ImageFile(file)
+            enumerated.Add(new ImageFile(file, ListThumbnails)
             {
                 RatingSidecarIndex = SidecarIndex,
             });

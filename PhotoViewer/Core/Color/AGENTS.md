@@ -1,10 +1,9 @@
 # Core/Color — 色彩解释与转换
 
-`namespace PhotoViewer.Core.Color`；无 UI 框架引用。原生主图流程见[架构文档](../../../Design/architecture.md) §5.6。
+`namespace PhotoViewer.Core.Color`；无 UI 框架引用。色彩标签 `ImageColorSpace` 归 B0 `Core.Imaging`，本模块只做标签到 skcms 色彩空间的映射与像素转换。原生主图流程见[架构文档](../../../Design/architecture.md) §5.6。
 
 | 文件 | 职责 |
 |---|---|
-| [ImageColorSpace.cs](ImageColorSpace.cs) | 与像素编码正交的色彩标签：`Legacy`/sRGB/Display P3/Adobe RGB/Linear sRGB/ICC。 |
 | [SkColorSpaces.cs](SkColorSpaces.cs) | `ImageColorSpace` + ICC → `SKColorSpace` 的唯一映射；常用空间共享，ICC 每次新建并按句柄释放。 |
 | [JpegColorMetadata.cs](JpegColorMetadata.cs) | JPEG 容器色彩元数据：只扫标记段拼回 APP2 ICC 并校验，读 APP1 EXIF `ColorSpace`/`R0x`。 |
 | [ColorEngine.cs](ColorEngine.cs) | skcms 转换：F16/scRGB、sRGB8 分析口径、Display P3 与展示编码回写；按行带并行、可取消。 |

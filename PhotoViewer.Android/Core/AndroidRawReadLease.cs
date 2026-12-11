@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using AdmissionPermit = PhotoViewer.Core.Memory.MemoryGovernor.AdmissionPermit;
@@ -309,7 +308,7 @@ internal sealed class AndroidRawReadLease
             byte[] resolved;
             if (size > 0)
             {
-                resolved = DecodedImage.RentPixels((int)size);
+                resolved = ImageBufferPool.Rent((int)size);
                 buffer = resolved;
                 length = await FillAsync(stream, resolved, (int)size, token).ConfigureAwait(false);
                 if (length < 0) return Settle(AndroidRawReadStatus.Failed, "读取不完整（流提前结束）");
@@ -433,7 +432,7 @@ internal sealed class AndroidRawReadLease
         }
         permits.Add(final);
 
-        var buffer = DecodedImage.RentPixels((int)length);
+        var buffer = ImageBufferPool.Rent((int)length);
         try
         {
             copy.Position = 0;

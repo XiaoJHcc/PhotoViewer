@@ -17,7 +17,7 @@
 | [StorageItemId.cs](StorageItemId.cs) | 唯一身份 | `StorageItemId` 的本地/提供者构造与 URI 归一化；比较一律用它，不用路径字符串。 |
 | [LocalStorageIdentity.cs](LocalStorageIdentity.cs) | 本地身份规范化 | `file:` 身份串构造：Windows 大写；macOS `realpath(3)` 取实际拼写（最终项链接不跟随）；失败退回词法身份。目录枚举复用一次父目录规范化。 |
 | [StorageCapabilities.cs](StorageCapabilities.cs) | 能力与修订 | `Unknown`/`Supported`/`Unsupported` × 随机写、原子替换、子项新建、删除、持久授权；含写入复核用 `StorageRevision` 与容差比较。 |
-| [PrefetchedMetadata.cs](PrefetchedMetadata.cs) | 预取元数据 | 枚举阶段已知的拍摄时间、尺寸、机身与协议星级，可转身份探针；`IPrefetchedMetadataProvider` 可选能力，拍摄时间未知时为 null。 |
+| [PrefetchedMetadata.cs](PrefetchedMetadata.cs) | 预取元数据 | 枚举阶段已知的拍摄时间、尺寸、机身与协议星级（`PrefetchedRating` 纯值读数，不依赖 Exif 评分快照），可转身份探针；`IPrefetchedMetadataProvider` 可选能力，拍摄时间未知时为 null。 |
 | [EmbeddedThumbnail.cs](EmbeddedThumbnail.cs) | 内嵌缩略图 | `EmbeddedThumbnailTier` 与 `IEmbeddedThumbnailProvider`：协议源按档直接给出缩略图流。 |
 | [BufferedHeaderStream.cs](BufferedHeaderStream.cs) | 头部预读流 | 只读可 Seek 包装：首次顺序预读 192 KB，窗口后按 128 KB 块回退；窗口内 Seek/小读零底层往返。 |
 | [StorageMetadataStream.cs](StorageMetadataStream.cs) | 元数据打开门面 | `OpenMetadataReadAsync`：`Profile.PreferBufferedHeaderRead` 时包装头部预读流，否则返回原流。 |

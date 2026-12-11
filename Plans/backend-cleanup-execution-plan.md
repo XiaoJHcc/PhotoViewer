@@ -525,7 +525,7 @@ flowchart LR
 #### 改造范围与同步点（严格按断环前置顺序执行）
 1. **步骤 1 — `Core.Imaging`（B0）落位与 `DecodedImage` 解耦**：
    - 将纯像素载体与纯几何类型迁入 `PhotoViewer/Core/Imaging/`（`namespace PhotoViewer.Core.Imaging;`）：
-     - `DecodedImage`（含 `PixelEncoding`）、`ImageSizeClass`、`ImageOrientationInfo`、`ImageOrientationMapping`、`ProxyFitBox`、`DisplayCrop`、`ZoomPresets`、`DecodeSizeHint`、`JpegDimensionReader`、`HeifOrientationReader`。
+     - `DecodedImage`（含 `PixelEncoding`）、`ImageSizeClass`、`ImageOrientationInfo`、`ImageOrientationMapping`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint`、`JpegDimensionReader`、`HeifOrientationReader`。
    - 将 `ImageColorSpace` 明确放在 B0 `Core.Imaging`（使 `DecodedImage` 无需向下或反向引用 B1 `Core.Color`；`ColorEngine`、`JpegColorMetadata` 留在 B1 `Core.Color` 向下消费 `Core.Imaging`）。
    - **切断 `DecodedImage → ImageBufferPool` 静态依赖（`DEC-01`）**：将 `DecodedImage.CreatePooled` 与最后一份租约释放时的归还逻辑改为接收构造注入的归还委托/接口（如 `Action<byte[]>? returnToPool`），由 B1 `ImageBufferPool` 在借出/创建池化 `DecodedImage` 时传入该归还回调。B0 `Core.Imaging` 零引用 B1 `Core.Memory`。
 2. **步骤 2 — 打破 `Core.Color ↔ Core.Decoding`（B1 同层环）**：
@@ -534,13 +534,13 @@ flowchart LR
 3. **步骤 3 — `Core.Memory`（B1）与 `Core.Decoding`（B1，含 `.Heif`）落位**：
    - 将 [ImageBufferPool.cs](../PhotoViewer/Core/Image/ImageBufferPool.cs)、[DecodePriority.cs / DecodeContext.cs](../PhotoViewer/Core/Image/DecodeContext.cs)、[BatchAnalysisContext.cs](../PhotoViewer/Core/Image/BatchAnalysisContext.cs) 迁入 `PhotoViewer/Core/Memory/`（`namespace PhotoViewer.Core.Memory;`）。
    - 将调度器、编解码器与解码端口迁入 `PhotoViewer/Core/Decoding/`（`namespace PhotoViewer.Core.Decoding;`，子目录 `Heif/` 使用 `namespace PhotoViewer.Core.Decoding.Heif;`）：
-     - `DecodeScheduler`、`SkiaImageCodec`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`ImageEnhancer`、`HistogramRenderer`、`PhotoShareJpegExporter`、`ThumbnailSource`、`DeviceCacheCapability`、`Heif/*`（`FastHeifDecoder`、`HeifContainer`、`HeifDecodeStats`、`IHeifHardwareTileDecoder`、`YuvImageConverter`）。
+     - `DecodeScheduler`、`SkiaImageCodec`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`ImageEnhancer`、`HistogramRenderer`、`DisplayCrop`（依赖 `SkiaImageCodec` 与 `ColorEngine`，属解码侧像素门面）、`ThumbnailSource`、`DeviceCacheCapability`、`Heif/*`（`FastHeifDecoder`、`HeifContainer`、`HeifDecodeStats`、`IHeifHardwareTileDecoder`、`YuvImageConverter`）。
 4. **步骤 4 — `Core.Library`（B2）与 `Core.Rating`（B2）落位并防止 `Core.Library ↔ Core.Image` 成环**：
    - 将 [ImageFile.cs](../PhotoViewer/Core/Image/ImageFile.cs) 与 [PhotoGroupMap.cs](../PhotoViewer/Core/Image/PhotoGroupMap.cs)（`PhotoGroup`、`PhotoGroupMap`、`PhotoFormatRule`）迁入 `PhotoViewer/Core/Library/`（`namespace PhotoViewer.Core.Library;`）。
    - **关键断环**：[ImageFile.cs:88–107, 359](../PhotoViewer/Core/Image/ImageFile.cs) 直接调用 `BitmapLoader.TryGetCached`/`StoreThumbnail`/`RemoveCached` 与 `ThumbnailService.GetThumbnailAsync`。必须将列表缩略图的缓存查询视图、存储与异步加载职责从 `ImageFile` 剥离至 B2 `Core.Image`（或由 `Core.Image` 提供静态/实例扩展与 `ThumbnailListViewModel` 消费，或由 `ImageFile` 通过 B2 `Core.Image` 注册的缩略图状态端口/弱缓存视图访问而不直接引用 `BitmapLoader`/`ThumbnailService`），确保 **`Core.Image → Core.Library` 单向无环**。
    - 将 [RatingService.cs](../PhotoViewer/Core/Exif/RatingService.cs) 迁入 `PhotoViewer/Core/Rating/`（`namespace PhotoViewer.Core.Rating;`），与 `Core/Rating/Sync/` 共属 B2 `Core.Rating`（解除 B1 `Core.Exif → Core.Library/Core.Image` 的跨层逆向）。
    - 拆分 [PrefetchedPhotoMetadata](../PhotoViewer/Core/Storage/PrefetchedMetadata.cs) 对 `Core.Exif.XmpRatingSnapshot` 的 B0→B1 依赖：将纯值评分摘要下沉至 B0，或拆成不依赖 Exif 的 DTO，消除该类型对白名单的依赖。
-   - 保留 `Core.Image`（B2）：`BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal`。
+   - 保留 `Core.Image`（B2）：`BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal`、`PhotoShareJpegExporter`（入口消费 `BitmapLoader`）。
 5. **全仓调用点同步与收缩 B0 白名单**：
    - 全仓（`PhotoViewer/`、四端原生壳、`PhotoViewer.Apple`、`PhotoViewer.Shared`、`PhotoViewer.Heif`、`Tools/`）更新命名空间 `using`。
    - **特别检查反射调用点**：[AndroidNativeChecks.Harness.cs:375](../PhotoViewer.Android/Native/AndroidNativeChecks.Harness.cs) 对 `BitmapLoader` 私有字段的反射，若类型所在命名空间不变则兼容，仍须核对。

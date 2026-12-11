@@ -1,5 +1,6 @@
-using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -301,9 +302,9 @@ internal static class PresentationCacheChecks
         int width, int height, int sourceWidth, int sourceHeight, PixelEncoding encoding)
     {
         int stride = width * DecodedImage.BytesPerPixel(encoding);
-        var pixels = DecodedImage.RentPixels(stride * height);
+        var pixels = ImageBufferPool.Rent(stride * height);
         for (int i = 0; i < stride * height; i++) pixels[i] = (byte)(i * 7 + 11);
-        return DecodedImage.CreatePooled(pixels, width, height, stride, encoding,
+        return ImageBufferPool.CreateImage(pixels, width, height, stride, encoding,
             ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation: 1, iccProfile: IccProfile);
     }
 

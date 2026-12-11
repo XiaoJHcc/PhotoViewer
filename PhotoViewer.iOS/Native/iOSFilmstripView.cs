@@ -2,7 +2,7 @@ using CoreAnimation;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using UIKit;

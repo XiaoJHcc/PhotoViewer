@@ -1,4 +1,5 @@
 using System;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;

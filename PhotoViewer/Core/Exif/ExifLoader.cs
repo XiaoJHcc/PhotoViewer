@@ -4,11 +4,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Storage;
-using MetadataExtractor;
-using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.Exif.Makernotes;
+using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.FileType;
 using MetadataExtractor.Formats.Xmp;
+using MetadataExtractor;
 
 namespace PhotoViewer.Core.Exif;
 
@@ -264,15 +264,22 @@ public static class ExifLoader
         if (file is not IPrefetchedMetadataProvider provider) return null;
         metadata = provider.TryGetPrefetchedMetadata();
 
-        var rating = metadata?.ProtocolRating ?? XmpRatingSnapshot.Missing(XmpRatingSource.Protocol);
-        if (rating.Source != XmpRatingSource.Protocol)
-            rating = rating with { Source = XmpRatingSource.Protocol };
+        var rating = ProtocolRatingSnapshot(metadata?.ProtocolRating);
         return new PhotoSummaryMetadata(
             metadata?.CaptureWallTime,
             rating,
             [new RatingSourceState(XmpRatingSource.Protocol, file, rating)],
             metadata?.ToIdentityProbe(file.Name) ?? new PhotoIdentityProbe(originalStem: file.Name));
     }
+
+    /// <summary>协议枚举读数 → 协议来源评分快照；缺失按 Missing，拒绝标记按 -1。</summary>
+    private static XmpRatingSnapshot ProtocolRatingSnapshot(PrefetchedRating? rating) => rating switch
+    {
+        null => XmpRatingSnapshot.Missing(XmpRatingSource.Protocol),
+        { Rejected: true } => new XmpRatingSnapshot(XmpRatingState.Rejected, -1, XmpRatingSource.Protocol),
+        { Value: { } value } => new XmpRatingSnapshot(XmpRatingState.Rated, value, XmpRatingSource.Protocol),
+        _ => XmpRatingSnapshot.Missing(XmpRatingSource.Protocol),
+    };
 
     /// <summary>只用协议已确认的字段构造 EXIF 视图；未提供的标签保持缺失，不伪造完整元数据。</summary>
     private static ExifData BuildPrefetchedExifData(

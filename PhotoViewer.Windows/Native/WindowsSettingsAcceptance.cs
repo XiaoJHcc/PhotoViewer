@@ -6,12 +6,13 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Input;
@@ -522,10 +523,10 @@ internal static class WindowsSettingsAcceptance
             {
                 settings.BitmapCacheMaxMemory = memory;
                 long bytes = memory * 1024L * 1024L;
-                long pixels = PhotoViewer.Core.Image.DeviceCacheCapability.ScreenPhotoPixels(
+                long pixels = PhotoViewer.Core.Decoding.DeviceCacheCapability.ScreenPhotoPixels(
                     PhotoViewer.Core.Image.BitmapLoader.ProxyFitTarget);
                 long screenCount = bytes / (pixels * PhotoViewer.Core.Image.BitmapLoader.ProxyBytesPerPixel);
-                long fullCount = bytes / (PhotoViewer.Core.Image.DeviceCacheCapability.FullPhotoPixels
+                long fullCount = bytes / (PhotoViewer.Core.Decoding.DeviceCacheCapability.FullPhotoPixels
                     * PhotoViewer.Core.Image.BitmapLoader.NormalFullBytesPerPixel);
                 capacityText = Strings.Settings.FileCacheCapacityBoth(
                     screenCount.ToString(CultureInfo.InvariantCulture),

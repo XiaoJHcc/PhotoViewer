@@ -2,7 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Memory;
 using SkiaSharp;
 
 namespace PhotoViewer.Android.Native;
@@ -52,7 +53,7 @@ internal static partial class AndroidNativeChecks
         using var sourceSpace = SKColorSpace.CreateRgb(SKColorSpaceTransferFn.Srgb, SKColorSpaceXyz.DisplayP3);
         using var targetSpace = SKColorSpace.CreateSrgb();
         int stride = checked(source.Width * 4);
-        var pixels = DecodedImage.RentPixels(checked(stride * source.Height));
+        var pixels = ImageBufferPool.Rent(checked(stride * source.Height));
         try
         {
             fixed (byte* sourcePixels = source.Pixels)
@@ -64,7 +65,7 @@ internal static partial class AndroidNativeChecks
                 if (!pixmap.ReadPixels(targetInfo, (IntPtr)targetPixels, stride))
                     throw new InvalidOperationException("串行色彩参考转换失败");
             }
-            return DecodedImage.CreatePooled(pixels, source.Width, source.Height, stride, PixelEncoding.Rgba8,
+            return ImageBufferPool.CreateImage(pixels, source.Width, source.Height, stride, PixelEncoding.Rgba8,
                 ImageColorSpace.Srgb, source.SourceWidth, source.SourceHeight, source.Orientation);
         }
         catch

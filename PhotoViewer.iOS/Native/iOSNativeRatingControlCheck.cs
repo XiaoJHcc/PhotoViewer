@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using CoreGraphics;
 using Foundation;
-using PhotoViewer.Core;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using UIKit;

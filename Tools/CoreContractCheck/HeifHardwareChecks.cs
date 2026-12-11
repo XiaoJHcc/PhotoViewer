@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Threading;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Image.Heif;
+using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Imaging;
 
 namespace CoreContractCheck;
 

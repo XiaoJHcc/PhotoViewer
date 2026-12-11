@@ -1,13 +1,12 @@
 using System;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Image;
+using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 using Windows.Foundation;
 using Windows.UI;
@@ -367,10 +366,10 @@ internal sealed class WindowsNavigator : Grid
         owned = null;
         return image.ColorSpace switch
         {
-            PhotoViewer.Core.Color.ImageColorSpace.LinearSrgb => LinearSrgbSpace,
-            PhotoViewer.Core.Color.ImageColorSpace.DisplayP3 => DisplayP3Space,
-            PhotoViewer.Core.Color.ImageColorSpace.AdobeRgb => AdobeRgbSpace,
-            PhotoViewer.Core.Color.ImageColorSpace.Icc when !image.IccProfile.IsEmpty =>
+            PhotoViewer.Core.Imaging.ImageColorSpace.LinearSrgb => LinearSrgbSpace,
+            PhotoViewer.Core.Imaging.ImageColorSpace.DisplayP3 => DisplayP3Space,
+            PhotoViewer.Core.Imaging.ImageColorSpace.AdobeRgb => AdobeRgbSpace,
+            PhotoViewer.Core.Imaging.ImageColorSpace.Icc when !image.IccProfile.IsEmpty =>
                 owned = SKColorSpace.CreateIcc(image.IccProfile.Span) ?? SrgbSpace,
             _ => SrgbSpace,
         };

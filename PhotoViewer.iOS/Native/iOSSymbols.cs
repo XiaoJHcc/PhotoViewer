@@ -1,6 +1,6 @@
 using CoreGraphics;
 using Foundation;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 using UIKit;
 

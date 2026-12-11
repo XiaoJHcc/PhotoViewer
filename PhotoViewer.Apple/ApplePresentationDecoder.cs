@@ -3,8 +3,9 @@ using CoreImage;
 using Foundation;
 using ImageIO;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -348,7 +349,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     {
         bool linear = encoding == PixelEncoding.RgbaF16;
         int stride = checked(width * (linear ? 8 : 4));
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         CGColorSpace? ownedSpace = null;
         try
         {
@@ -372,7 +373,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             fixed (byte* pixels = buffer)
                 context.RenderToBitmap(output, (IntPtr)pixels, stride, extent, format, space);
             cancellationToken.ThrowIfCancellationRequested();
-            return DecodedImage.CreatePooled(buffer, width, height, stride, encoding,
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, encoding,
                 linear ? ImageColorSpace.LinearSrgb : ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation);
         }
         catch
@@ -407,7 +408,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     private static unsafe DecodedImage DecodeLinearF16(CGImage image, int width, int height, int sourceWidth, int sourceHeight, int orientation, CancellationToken cancellationToken)
     {
         int stride = checked(width * 8);
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             using var linearSpace = CGColorSpace.CreateWithName(CGColorSpaceNames.ExtendedLinearSrgb)
@@ -420,7 +421,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
                 context.DrawImage(new CGRect(0, 0, width, height), image);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.RgbaF16,
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.RgbaF16,
                 ImageColorSpace.LinearSrgb, sourceWidth, sourceHeight, orientation);
         }
         catch
@@ -439,7 +440,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
         int orientation, int bands, CancellationToken cancellationToken)
     {
         int stride = checked(width * 4);
-        var buffer = DecodedImage.RentPixels(checked(stride * height));
+        var buffer = ImageBufferPool.Rent(checked(stride * height));
         try
         {
             Volatile.Write(ref LastParallelBands, 0);
@@ -466,7 +467,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return DecodedImage.CreatePooled(buffer, width, height, stride, PixelEncoding.Rgba8,
+            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.Rgba8,
                 ImageColorSpace.DisplayP3, sourceWidth, sourceHeight, orientation);
         }
         catch
