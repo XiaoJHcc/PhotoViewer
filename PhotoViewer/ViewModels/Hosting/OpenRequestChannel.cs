@@ -1,6 +1,6 @@
 using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core.Platform;
+namespace PhotoViewer.ViewModels.Hosting;
 
 public enum OpenRequestSource
 {

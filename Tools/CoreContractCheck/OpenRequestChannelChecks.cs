@@ -5,6 +5,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 
 namespace CoreContractCheck;

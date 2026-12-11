@@ -341,7 +341,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## settings
 
-- **SETTINGS-01、SETTINGS-02**：工作副本 `PhotoViewer/Core/Settings/NativeSettingsSession.cs`；分类与行由各端设置宿主实现。
+- **SETTINGS-01、SETTINGS-02**：工作副本 `PhotoViewer/ViewModels/Hosting/NativeSettingsSession.cs`；分类与行由各端设置宿主实现。
   - macOS：`PhotoViewer.Mac/Native/MacNativeSettingsPresenter.cs` + SwiftUI `PhotoViewer.Mac/Native/SwiftSettings/MacSettingsUI.swift`。
   - iOS：`PhotoViewer.iOS/Core/iOSNativeSettingsPresenter.cs`（`PageSheet`）。
   - Windows：`PhotoViewer.Windows/Native/WindowsSettingsWindow.cs`（`NavigationView` + `SettingsCard`）。

@@ -1,6 +1,6 @@
 # Core/Settings — 设置持久化
 
-> 模块内手册。设置页 VM（10 个 partial + `MoveCommandParameter`）在 [ViewModels/Settings/](../../ViewModels/Settings/)，四个平台均原生实现并共享同一份 VM。
+> 模块内手册。设置页 VM（10 个 partial + `MoveCommandParameter`）在 [ViewModels/Settings/](../../ViewModels/Settings/)，原生设置展示器与会话端口在 [ViewModels/Hosting/](../../ViewModels/Hosting/)；四个平台均原生实现并共享同一份 VM。
 
 `namespace PhotoViewer.Core.Settings`
 
@@ -20,12 +20,10 @@
 | [SettingsDocumentDto.cs](SettingsDocumentDto.cs) / [SettingsDocumentJsonContext.cs](SettingsDocumentJsonContext.cs) | 文档 DTO 与源生成上下文：可空字段只表示 JSON 缺失，序列化走源生成避免反射。 |
 | [SettingsRepository.cs](SettingsRepository.cs) | 唯一写者：读写经写锁串行；损坏/旧版先备份（最多 3 份）再以默认值启动；并发口径见上方条目。 |
 | [SettingsSession.cs](SettingsSession.cs) | 编辑会话：持有独立 draft，`CommitAsync` 一次提交，首次成功后重复调用直接返回 true。 |
-| [NativeSettingsSession.cs](NativeSettingsSession.cs) | 原生设置会话：从 live VM 建工作副本，编辑期不写盘，关闭时 `ApplyAsync` 一次提交，`Dispose` 释放。 |
 | [ISettingsStore.cs](ISettingsStore.cs) | 存储契约：只负责原始 JSON 文本的读取/保存/损坏备份；解析、版本分类与备份时机归仓库。 |
 | [FileSettingsStore.cs](FileSettingsStore.cs) | 本地文件载体：`LocalFileRef.AtomicWriteAsync` 原子替换；损坏备份按创建时间保留最近 3 份。 |
 | [InMemorySettingsStore.cs](InMemorySettingsStore.cs) / [InMemorySettingsDocumentStore.cs](InMemorySettingsDocumentStore.cs) | 内存载体：隔离验收与工具场景；`InMemorySettingsStore` 同时实现 `IViewStateStore`。 |
 | [IViewStateStore.cs](IViewStateStore.cs) | 轻量视图状态：跨会话保留但不入设置文档（当前 `SimilarityPanelExpanded`），缺失键与显式 false 区分。 |
-| [NativeSettingsPresenter.cs](NativeSettingsPresenter.cs) | 原生设置展示器：`INativeSettingsPresenter` + `TryPresent`，四端各自实现原生弹窗/窗口，未注入返回 false。 |
 | [LayoutMode.cs](LayoutMode.cs) | 布局枚举：`Row`/`Col`/`Auto`/`Phone`；「手机」只在支持该形态的平台出现，其余平台按自动处理。 |
 | [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项。 |
 | [SettingsPathHelper.cs](SettingsPathHelper.cs) | 默认数据目录：Windows `%LOCALAPPDATA%`、Apple 沙盒 `Documents`、macOS `ApplicationData`、其他 XDG；资产库、特征库与 I/O 缓存共用。 |

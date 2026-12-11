@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Image;
+using PhotoViewer.ViewModels.Settings;
+using ReactiveUI;
+
+namespace PhotoViewer.ViewModels.Main.File;
+
+/// <summary>
+/// 预取浏览端口：把主屏当前照片、筛选列表快照、翻页方向与分析栏可见性投影给
+/// <see cref="BitmapPrefetcher"/>，共享预取器不持有任何视图模型类型（CACHE-06）。
+/// </summary>
+internal sealed class PrefetchBrowseSource : IPrefetchBrowseSource
+{
+    private readonly MainViewModel _main;
+    private readonly ThumbnailListViewModel _list;
+
+    public PrefetchBrowseSource(MainViewModel main, ThumbnailListViewModel list)
+    {
+        _main = main;
+        _list = list;
+    }
+
+    public ImageFile? CurrentFile => _main.CurrentFile;
+
+    public IReadOnlyList<ImageFile> GetVisibleFiles() => _list.FilteredFiles;
+
+    public int FlipDirection => _list.FlipDirection;
+
+    public bool IsAnalysisViewVisible => _main.IsAnalysisViewVisible;
+}
+
+/// <summary>
+/// 预取设置端口：转发设置页的预取窗口、滚动预载与后台并发，并把并发上限变化通知预取器。
+/// 订阅随适配器存活，与预取器同生命周期。
+/// </summary>
+internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource
+{
+    private readonly SettingsViewModel _settings;
+
+    public PrefetchSettingsSource(SettingsViewModel settings)
+    {
+        _settings = settings;
+        _settings.WhenAnyValue(s => s.NativePreloadParallelism)
+            .Subscribe(value => NativePreloadParallelismChanged?.Invoke(value));
+    }
+
+    public int NativePreloadParallelism => _settings.NativePreloadParallelism;
+
+    public int PreloadForwardCount => _settings.PreloadForwardCount;
+
+    public int PreloadBackwardCount => _settings.PreloadBackwardCount;
+
+    public int VisibleCenterPreloadCount => _settings.VisibleCenterPreloadCount;
+
+    public int VisibleCenterDelayMs => _settings.VisibleCenterDelayMs;
+
+    public event Action<int>? NativePreloadParallelismChanged;
+}
+
+/// <summary>
+/// 分析预热端口：命中即返回，miss 则读库 + 派生层现算 + 落缓存；任一阶段失败静默跳过。
+/// PCA SVD 是切图卡顿的主因，邻居预取后提前算好，切图变成纯 UI 线程 swap。
+/// </summary>
+internal sealed class PrefetchAnalysisPrewarmer : IPrefetchAnalysisPrewarmer
+{
+    public async Task PrewarmAsync(ImageFile file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(file, cancellationToken)
+                .ConfigureAwait(false);
+            if (string.IsNullOrEmpty(fingerprint)) return;
+            if (AnalysisResultCache.TryGet(fingerprint) != null) return;
+
+            var data = await AnalysisDataReader.ReadByFingerprintAsync(fingerprint, cancellationToken)
+                .ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested) return;
+
+            var entry = AnalysisComputer.Compute(data);
+            AnalysisResultCache.Put(fingerprint, entry);
+        }
+        catch (OperationCanceledException) { /* 取消正常 */ }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[BitmapPrefetcher] analysis prewarm failed for {file.Name}: {ex.Message}");
+        }
+    }
+}

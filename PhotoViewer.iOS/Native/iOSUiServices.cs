@@ -3,6 +3,7 @@ using Foundation;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
@@ -199,20 +200,24 @@ public sealed class iOSWindowPresenter : INativeWindowPresenter
 {
     private readonly iOSNativeSettingsPresenter _settings;
     private readonly iOSNativeToolsPresenter _tools = new();
+    private readonly Func<ToolsViewModel> _toolsModel;
 
-    /// <summary>绑定原生设置展示器。</summary>
+    /// <summary>绑定原生设置展示器与当前工作区工具壳。</summary>
     /// <param name="settings">原生设置半屏浮窗展示器。</param>
-    public iOSWindowPresenter(iOSNativeSettingsPresenter settings) => _settings = settings;
+    /// <param name="toolsModel">当前工作区的工具壳 ViewModel（界面就绪后才解析）。</param>
+    public iOSWindowPresenter(iOSNativeSettingsPresenter settings, Func<ToolsViewModel> toolsModel)
+    {
+        _settings = settings;
+        _toolsModel = toolsModel;
+    }
 
     /// <summary>展示原生设置页。</summary>
     /// <param name="viewModel">共享设置 ViewModel。</param>
     public void ShowSettingsWindow(SettingsViewModel viewModel) => _settings.TryPresent(viewModel);
 
     /// <summary>展示或前置原生工具页（主图菜单入口：保留当前页）。</summary>
-    /// <param name="tools">工具壳 ViewModel。</param>
-    public void ShowOrActivateToolsWindow(ToolsViewModel tools) => _tools.ShowOrActivate(tools);
+    public void ShowOrActivateToolsWindow() => _tools.ShowOrActivate(_toolsModel());
 
     /// <summary>展示或前置原生工具页并进入 EXIF 详情（控制栏 EXIF 整组入口）。</summary>
-    /// <param name="tools">工具壳 ViewModel。</param>
-    public void ShowExifToolsWindow(ToolsViewModel tools) => _tools.ShowOrActivate(tools, openExif: true);
+    public void ShowExifToolsWindow() => _tools.ShowOrActivate(_toolsModel(), openExif: true);
 }

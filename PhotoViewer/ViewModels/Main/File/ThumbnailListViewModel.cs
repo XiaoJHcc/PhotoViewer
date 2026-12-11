@@ -118,7 +118,10 @@ public class ThumbnailListViewModel : ReactiveObject
 
         BitmapLoader.CacheStatusChanged += OnCacheStatusChanged;
 
-        _bitmapPrefetcher = new BitmapPrefetcher(_main, this);
+        _bitmapPrefetcher = new BitmapPrefetcher(
+            new PrefetchBrowseSource(_main, this),
+            new PrefetchSettingsSource(_main.Settings),
+            new PrefetchAnalysisPrewarmer());
 
         _main.WhenAnyValue(m => m.CurrentFile)
             .Subscribe(file =>

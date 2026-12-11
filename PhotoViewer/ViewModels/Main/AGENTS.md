@@ -20,6 +20,7 @@
 | [File/FileViewModel.cs](File/FileViewModel.cs) | 文件栏容器：组合筛选条、缩略图列表与 AI 版相似面板，暴露分区与让位状态（FILTER-01、SIM-07）。 |
 | [File/FilterBarViewModel.cs](File/FilterBarViewModel.cs) | 排序方式/方向与星级筛选、相似面板开关；变化经事件通知下游（FILTER-02–FILTER-06）。 |
 | [File/ThumbnailListViewModel.cs](File/ThumbnailListViewModel.cs) | 缩略图列表、可见区域与定位；上报有序淘汰排名，翻页方向驱动预取（FILM-01、FILTER-05）。 |
+| [File/PrefetchPorts.cs](File/PrefetchPorts.cs) | 预取端口适配：把当前照片、筛选列表快照、翻页方向、分析栏可见性与五项设置投影给 `BitmapPrefetcher`，并承担分析栏缓存预热。 |
 | [File/SimilarityPanelViewModel.cs](File/SimilarityPanelViewModel.cs) | 相似面板三态、覆盖统计与批量提取；仅面板展开且文件栏可见时随锚点重算（SIM-01、SIM-06、SCOPE-01）。 |
 | [File/PhotoListProjection.cs](File/PhotoListProjection.cs) | 格式过滤、同名合并、代表选择、星级筛选与排序的唯一实现，供列表与首图共用（FILTER-03、OPEN-04）。 |
 

@@ -2,7 +2,7 @@ using AppKit;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Settings;
-using PhotoViewer.Core.Platform;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
 using System.Diagnostics;
 using System.Text.Json;

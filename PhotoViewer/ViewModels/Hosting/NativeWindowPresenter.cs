@@ -1,12 +1,12 @@
 using System;
 using PhotoViewer.ViewModels.Settings;
-using PhotoViewer.ViewModels.Tools;
 
-namespace PhotoViewer.Core.Platform;
+namespace PhotoViewer.ViewModels.Hosting;
 
 /// <summary>
 /// 原生窗口展示器接口。
 /// 由 UI 层实现具体的窗口创建与展示逻辑,ViewModel 只负责发起调用,不直接引用窗口类型。
+/// 工具窗口是工作区单例,实现方自行取得当前工作区的工具壳 ViewModel;调用前共享层已选好落点。
 /// </summary>
 public interface INativeWindowPresenter
 {
@@ -19,15 +19,13 @@ public interface INativeWindowPresenter
     /// <summary>
     /// 展示工具窗口(桌面端单例);已打开时直接前置,不重复创建。
     /// </summary>
-    /// <param name="tools">工具壳 ViewModel。</param>
-    void ShowOrActivateToolsWindow(ToolsViewModel tools);
+    void ShowOrActivateToolsWindow();
 
     /// <summary>
     /// 展示工具窗口并明确进入 EXIF 详情(TOOLBAR-06):已打开其他工具页时也切到 EXIF。
     /// EXIF 不可用时按平台回退:分组列表回列表页,常驻侧栏落默认可用页。
     /// </summary>
-    /// <param name="tools">工具壳 ViewModel;调用前已由共享层选定 EXIF 或回退状态。</param>
-    void ShowExifToolsWindow(ToolsViewModel tools);
+    void ShowExifToolsWindow();
 }
 
 /// <summary>
@@ -60,12 +58,10 @@ public static class NativeWindowPresenter
     /// <summary>
     /// 展示工具窗口(桌面端单例);已打开时直接前置,不重复创建。
     /// </summary>
-    /// <param name="tools">工具壳 ViewModel。</param>
-    public static void ShowOrActivateToolsWindow(ToolsViewModel tools) => Impl.ShowOrActivateToolsWindow(tools);
+    public static void ShowOrActivateToolsWindow() => Impl.ShowOrActivateToolsWindow();
 
     /// <summary>
     /// 展示工具窗口并明确进入 EXIF 详情(TOOLBAR-06)。
     /// </summary>
-    /// <param name="tools">工具壳 ViewModel。</param>
-    public static void ShowExifToolsWindow(ToolsViewModel tools) => Impl.ShowExifToolsWindow(tools);
+    public static void ShowExifToolsWindow() => Impl.ShowExifToolsWindow();
 }

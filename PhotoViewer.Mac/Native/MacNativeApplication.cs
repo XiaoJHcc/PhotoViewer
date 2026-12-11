@@ -11,6 +11,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Mac.Core;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
@@ -290,7 +291,7 @@ public static class MacNativeApplication
         /// <summary>显示原生设置。</summary>
         public void ShowSettingsWindow(SettingsViewModel viewModel) => settings.TryPresent(viewModel);
         /// <summary>显示或前置唯一的原生工具窗口；打开前把当前照片同步给工具页。</summary>
-        public void ShowOrActivateToolsWindow(ToolsViewModel tools)
+        public void ShowOrActivateToolsWindow()
         {
             EnsureToolsWindow();
             _tools!.SyncCurrentFile();
@@ -298,7 +299,7 @@ public static class MacNativeApplication
         }
 
         /// <summary>控制栏 EXIF 整组入口：同一窗口内明确进入 EXIF 详情（TOOLBAR-06）。</summary>
-        public void ShowExifToolsWindow(ToolsViewModel tools)
+        public void ShowExifToolsWindow()
         {
             EnsureToolsWindow();
             _tools!.SyncCurrentFile();

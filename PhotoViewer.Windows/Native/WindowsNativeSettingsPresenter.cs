@@ -1,6 +1,6 @@
 using System;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;

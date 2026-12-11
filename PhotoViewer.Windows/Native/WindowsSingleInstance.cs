@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Windows.AppLifecycle;
-using PhotoViewer.Core.Platform;
+using PhotoViewer.ViewModels.Hosting;
 
 namespace PhotoViewer.Windows.Native;
 

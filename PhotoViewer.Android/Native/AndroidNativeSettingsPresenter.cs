@@ -19,6 +19,7 @@ using Google.Android.Material.SwitchMaterial;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Android.Native;
@@ -28,7 +29,7 @@ namespace PhotoViewer.Android.Native;
 /// 同口径（文件 / 预览 / 控制 / EXIF / AI）。编辑走共享 <see cref="NativeSettingsSession"/> 工作副本，
 /// 关闭（关闭按钮、下滑、返回）统一回写一次。
 /// </summary>
-public sealed class AndroidNativeSettingsPresenter : PhotoViewer.Core.Settings.INativeSettingsPresenter
+public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
 {
     private readonly Activity _activity;
     private BottomSheetDialog? _dialog;

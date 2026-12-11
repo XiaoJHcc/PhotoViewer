@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 
 namespace PhotoViewer.ViewModels.Main;
 

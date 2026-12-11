@@ -132,7 +132,6 @@ internal static class ArchitectureDependencyChecks
 
     /// <summary>
     /// 当前基线的跨层逆向 / 同层环边；模块级条目按命名空间对登记，随重构只缩不扩。
-    /// AI 与图像的这两条双向边在标准版仍由 CV 分析路径产生，故不按版别裁剪；
     /// 仅 DINO 专属类型才会触发的条目须放进 <c>#if PHOTOVIEWER_DINO</c>，避免标准版误报陈旧。
     /// </summary>
     private static readonly NamespaceAllowance[] BaselineNamespaceAllowances =
@@ -141,24 +140,8 @@ internal static class ArchitectureDependencyChecks
             "ColorEngine 仍消费像素载体与展示解码；待像素载体与色彩空间归位 Core.Imaging 后清除"),
         new("PhotoViewer.Core.Identity", "PhotoViewer.Core.Database",
             "PhotoIdentityProbe 仍引用 PhotoFingerprint；待指纹归位 Core.Identity 后清除"),
-        new("PhotoViewer.Core.Image", "PhotoViewer.ViewModels.Main",
-            "BitmapPrefetcher 仍直连 MainViewModel；待改经窄只读端口与回调后清除"),
-        new("PhotoViewer.Core.Image", "PhotoViewer.ViewModels.Main.File",
-            "BitmapPrefetcher 仍直连 ThumbnailListViewModel；待改经窄只读端口与回调后清除"),
-        new("PhotoViewer.Core.Image", "PhotoViewer.ViewModels.Settings",
-            "BitmapPrefetcher 仍直连 SettingsViewModel；待改经窄只读端口与回调后清除"),
         new("PhotoViewer.Core.Memory", "PhotoViewer.Core.Image",
             "MemoryGovernor 仍引用 BatchAnalysisContext 与 DecodePriority；待准入类型下移后清除"),
-        new("PhotoViewer.Core.Platform", "PhotoViewer.ViewModels.Settings",
-            "原生窗口展示器仍直连 SettingsViewModel；待迁入 ViewModels.Hosting 后清除"),
-        new("PhotoViewer.Core.Platform", "PhotoViewer.ViewModels.Tools",
-            "原生窗口展示器仍直连 ToolsViewModel；待迁入 ViewModels.Hosting 后清除"),
-        new("PhotoViewer.Core.Settings", "PhotoViewer.ViewModels.Settings",
-            "原生设置展示器与会话仍直连 SettingsViewModel；待迁入 ViewModels.Hosting 后清除"),
-        new("PhotoViewer.Core.AI", "PhotoViewer.Core.Image",
-            "分析流水线仍消费像素载体与展示缓存；待分析端口与像素载体归位后清除"),
-        new("PhotoViewer.Core.Image", "PhotoViewer.Core.AI",
-            "预取器仍触达分析预热；待改经回调端口后清除"),
         new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Main.File",
             "主屏外壳与文件栏双向持引用；待拆分命令/投影端口后清除"),
         new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Tools",

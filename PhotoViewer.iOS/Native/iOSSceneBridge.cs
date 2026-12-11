@@ -1,5 +1,5 @@
 using Foundation;
-using PhotoViewer.Core.Platform;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using UIKit;
 

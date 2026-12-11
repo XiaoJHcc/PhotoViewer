@@ -28,7 +28,8 @@
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比直方图 + 保色度重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图；分区并行统计、F16 查表、支持取消。 |
 | [BitmapLoader.cs](BitmapLoader.cs) | 统一 LRU + 分级解码：准入、在途去重、跨档复用、排名淘汰、分析取图。 |
-| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖；统一消费 `ApplicationActivityGate` 并保留诊断计数，按当前文件 `StorageProfile` 收口预取半径、后台并发与沿 P0 深度。 |
+| [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：浏览窗口排序、队列剪枝、沿 P0 并行、滚动防抖；统一消费 `ApplicationActivityGate` 并保留诊断计数，按当前文件 `StorageProfile` 收口预取半径、后台并发与沿 P0 深度；当前图/列表/设置经只读端口、分析预热经回调端口消费（CACHE-06）。 |
+| [IPrefetchPorts.cs](IPrefetchPorts.cs) | 预取只读端口：浏览侧当前照片/列表快照/翻页方向/分析栏可见性，设置侧窗口份数与后台并发及变化通知，另含分析预热回调；实现与注入在 B3 编排层。 |
 | [PhotoLoadSession.cs](PhotoLoadSession.cs) | 展示会话：代际闸、代理↔Full 单调升级、顶替预览、增强与状态出口。 |
 | [AnalysisImageLease.cs](AnalysisImageLease.cs) | 分析图租约：sRGB8 产物与工作集许可一次归还，推理期计入 root。 |
 | [BatchAnalysisContext.cs](BatchAnalysisContext.cs) | 批量分析意图：内存 CAS 准入、共享 CPU 调度器、取消代际与 root 背压。 |

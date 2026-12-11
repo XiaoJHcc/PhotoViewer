@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Foundation;
-using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 
 namespace PhotoViewer.iOS.Core;

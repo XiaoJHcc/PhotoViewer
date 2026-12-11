@@ -20,6 +20,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 using ReactiveUI.Builder;
 
@@ -168,7 +169,7 @@ public static class AndroidNativeShell
         }
         _session ??= new PhotoLoadSession();
         _toolsPresenter = new AndroidToolsPresenter(activity, _main);
-        NativeWindowPresenter.Initialize(new AndroidNativeWindowPresenter(activity, _settingsPresenter!, _toolsPresenter));
+        NativeWindowPresenter.Initialize(new AndroidNativeWindowPresenter(activity, _settingsPresenter!, _toolsPresenter, _main.Tools));
 
         Console.WriteLine($"[Native] Android 原生壳就绪；intent action={intent?.Action}");
         _root?.Dispose();

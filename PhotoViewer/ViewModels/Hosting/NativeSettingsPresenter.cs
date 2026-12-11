@@ -1,7 +1,7 @@
 using System;
 using PhotoViewer.ViewModels.Settings;
 
-namespace PhotoViewer.Core.Settings;
+namespace PhotoViewer.ViewModels.Hosting;
 
 /// <summary>
 /// 原生设置页展示器接口。

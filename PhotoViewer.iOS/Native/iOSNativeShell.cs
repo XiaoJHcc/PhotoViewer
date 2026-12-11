@@ -13,6 +13,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
@@ -307,7 +308,7 @@ public static class iOSNativeShell
         MemoryGovernor.Initialize(new iOSMemoryBudgetProvider());
         _settingsPresenter = new iOSNativeSettingsPresenter();
         NativeSettingsPresenter.Initialize(_settingsPresenter);
-        NativeWindowPresenter.Initialize(new iOSWindowPresenter(_settingsPresenter));
+        NativeWindowPresenter.Initialize(new iOSWindowPresenter(_settingsPresenter, () => _main!.Tools));
 #if PHOTOVIEWER_DINO
         InstallOnnxRuntimeStaticResolver();
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_CoreML());

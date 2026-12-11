@@ -8,6 +8,7 @@ using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
@@ -93,7 +94,7 @@ public partial class App : Application
                 _openRequests);
             _settingsPresenter = new WindowsNativeSettingsPresenter(() => WindowsNativeApplication.WindowHandle);
             _toolsPresenter = new WindowsNativeToolsPresenter(() => WindowsNativeApplication.WindowHandle);
-            NativeWindowPresenter.Initialize(new NativeWindowPresenterImpl(_settingsPresenter, _toolsPresenter));
+            NativeWindowPresenter.Initialize(new NativeWindowPresenterImpl(_settingsPresenter, _toolsPresenter, _main.Tools));
             _window = new WindowsMainWindow(_main, viewState);
             _window.Closed += OnWindowClosed;
             _window.Activate();
@@ -372,27 +373,31 @@ public partial class App : Application
     {
         private readonly WindowsNativeSettingsPresenter _settings;
         private readonly WindowsNativeToolsPresenter _tools;
+        private readonly ToolsViewModel _toolsModel;
 
         /// <summary>
         /// 创建窗口门面。
         /// </summary>
         /// <param name="settings">设置窗口展示器</param>
         /// <param name="tools">工具窗口展示器</param>
+        /// <param name="toolsModel">当前工作区的工具壳 ViewModel</param>
         public NativeWindowPresenterImpl(
             WindowsNativeSettingsPresenter settings,
-            WindowsNativeToolsPresenter tools)
+            WindowsNativeToolsPresenter tools,
+            ToolsViewModel toolsModel)
         {
             _settings = settings;
             _tools = tools;
+            _toolsModel = toolsModel;
         }
 
         /// <inheritdoc/>
         public void ShowSettingsWindow(SettingsViewModel settings) => _settings.TryPresent(settings);
 
         /// <inheritdoc/>
-        public void ShowOrActivateToolsWindow(ToolsViewModel tools) => _tools.TryPresent(tools);
+        public void ShowOrActivateToolsWindow() => _tools.TryPresent(_toolsModel);
 
         /// <inheritdoc/>
-        public void ShowExifToolsWindow(ToolsViewModel tools) => _tools.TryPresentExif(tools);
+        public void ShowExifToolsWindow() => _tools.TryPresentExif(_toolsModel);
     }
 }

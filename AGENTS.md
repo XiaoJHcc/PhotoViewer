@@ -51,12 +51,13 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer/Core/Image/](PhotoViewer/Core/Image/AGENTS.md) | 解码、缓存、加载会话、预取与增强 |
 | [PhotoViewer/Core/Input/](PhotoViewer/Core/Input/AGENTS.md) | 平台中立手势与快捷键模型 |
 | [PhotoViewer/Core/Memory/](PhotoViewer/Core/Memory/AGENTS.md) | 内存压力状态机、预算与准入 |
-| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、外部打开与平台能力抽象 |
-| [PhotoViewer/Core/Settings/](PhotoViewer/Core/Settings/AGENTS.md) | JSON 设置持久化与原生设置会话 |
+| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、应用活跃闸与平台能力抽象 |
+| [PhotoViewer/Core/Settings/](PhotoViewer/Core/Settings/AGENTS.md) | JSON 设置持久化、命令目录与功能开放策略 |
 | [PhotoViewer/Core/Storage/](PhotoViewer/Core/Storage/AGENTS.md) | 存储引用与文件选择器抽象 |
 | [PhotoViewer/ViewModels/Main/](PhotoViewer/ViewModels/Main/AGENTS.md) | 主窗口外壳、文件源、胶片栏/筛选/相似聚类与命令视图模型 |
 | [PhotoViewer/ViewModels/Settings/](PhotoViewer/ViewModels/Settings/AGENTS.md) | 设置页视图模型（partial 分文件） |
 | [PhotoViewer/ViewModels/Tools/](PhotoViewer/ViewModels/Tools/AGENTS.md) | 工具页视图模型 |
+| [PhotoViewer/ViewModels/Hosting/](PhotoViewer/ViewModels/Hosting/AGENTS.md) | 由四端实现的宿主端口：外部打开通道、原生窗口/设置展示器与设置草稿会话 |
 | [PhotoViewer.Apple/](PhotoViewer.Apple/AGENTS.md) | Apple 专属共享源：展示解码、Metal 渲染、Apple 验收与输入映射 |
 | [PhotoViewer.Shared/](PhotoViewer.Shared/AGENTS.md) | 跨壳纯 C# 共享源：视口/主屏/胶片栏/控制栏/分析栏/相似面板/EXIF 表几何与命令表 |
 | [PhotoViewer.Heif/](PhotoViewer.Heif/AGENTS.md) | 共享源：libheif 软件解码的色彩/位深口径（ICC 优先、nclx、48 位平面、PQ/HLG 拒绝）与显示朝向几何 |

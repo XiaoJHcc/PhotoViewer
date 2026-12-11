@@ -11,6 +11,7 @@ using PhotoViewer.Core.Image.Heif;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
 using ReactiveUI;
 using ReactiveUI.Builder;

@@ -3,8 +3,8 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Tools;
 #if PHOTOVIEWER_DINO
 using DiagnosticViewModel = PhotoViewer.ViewModels.Tools.DinoDebugViewModel;
@@ -51,7 +51,7 @@ internal static class NativeToolsAcceptance
         try
         {
             if (MacToolsWindowRegistry.Current != null) throw new InvalidOperationException("工具窗口未懒创建");
-            NativeWindowPresenter.ShowOrActivateToolsWindow(tools);
+            NativeWindowPresenter.ShowOrActivateToolsWindow();
             await WaitAsync(() => MacToolsWindowRegistry.Current is { IsOpen: true }, "工具窗口显示");
             var host = MacToolsWindowRegistry.Current!;
             var content = host.Window.ContentView!;

@@ -9,6 +9,7 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
 

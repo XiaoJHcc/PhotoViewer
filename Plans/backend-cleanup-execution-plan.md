@@ -105,7 +105,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **A2** | 单飞取消隔离与单图 CV 落库闭环 | `AI-03/04/06`、`ARCH-09` | `eedda3e` | 双版 `CoreContractCheck`（同上） |
 | `[x]` | **A3** | 统一应用活跃闸、退出写盘有界等待与设置功能开放策略 | `APP-06`、`CONF-01/02`、`ARCH-09` | `6dbff8d` | 双版 `CoreContractCheck`（同上）、`SettingsDefaultsCheck` 与 Windows 双版构建通过 |
 | `[x]` | **A4** | 准入异常统一与解码管线语义修补 | `MEM-03`、`DEC-04/05/07`、`ARCH-07` | `630ff28` | 双版 `CoreContractCheck`（同上）、`HeifFastDecodeTest` `selftest`/`e2e`、Windows 双版构建与原生冒烟通过 |
-| `[ ]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | — | — |
+| `[x]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | `4ebc5faf` | 双版 `CoreContractCheck` 门禁通过（未登记/逆向/成环/陈旧均为 0）；全量契约仍只有基线既有 2/3 FAIL（AI 版 2、标准版 3，均为只读临时库与 `/private` 路径） |
 | `[ ]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | — | — |
 | `[ ]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | — | — |
 | `[ ]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | — | — |

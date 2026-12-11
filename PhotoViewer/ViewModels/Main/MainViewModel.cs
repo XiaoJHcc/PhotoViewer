@@ -16,6 +16,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
@@ -626,7 +627,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         if (!Tools.IsPresented)
             Tools.ShowList();
-        NativeWindowPresenter.ShowOrActivateToolsWindow(Tools);
+        NativeWindowPresenter.ShowOrActivateToolsWindow();
     }
 
     /// <summary>
@@ -639,7 +640,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             Tools.OpenExifDetail();
         else if (!Tools.IsPresented)
             Tools.ShowList();
-        NativeWindowPresenter.ShowExifToolsWindow(Tools);
+        NativeWindowPresenter.ShowExifToolsWindow();
     }
 
     /// <summary>

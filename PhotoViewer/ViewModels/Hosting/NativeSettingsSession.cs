@@ -1,9 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 
-namespace PhotoViewer.Core.Settings;
+namespace PhotoViewer.ViewModels.Hosting;
 
 /// <summary>原生设置共用工作副本：编辑独立 draft，关闭时提交一次。</summary>
 public sealed class NativeSettingsSession : IDisposable

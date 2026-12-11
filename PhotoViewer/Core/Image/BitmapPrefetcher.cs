@@ -3,14 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.ViewModels.Main;
-using PhotoViewer.ViewModels.Main.File;
-using PhotoViewer.ViewModels.Settings;
-using ReactiveUI;
 
 namespace PhotoViewer.Core.Image;
 
@@ -22,16 +17,16 @@ namespace PhotoViewer.Core.Image;
 /// 4. 应用活跃闸:宿主上报"应用进入后台"后不再投递也不执行任何后台预取,回前台重新计划邻居
 ///
 /// 每张邻居代理的"准入 + 解码 + 分析栏预热"作为 P2 工作项投递给 <see cref="DecodeScheduler"/>,
-/// 并发度与 P0 让位由调度器统一负责(本类构造时把 Settings.NativePreloadParallelism 同步给调度器)。
+/// 并发度与 P0 让位由调度器统一负责(本类构造时把设置端口的 NativePreloadParallelism 同步给调度器)。
 /// 预取只解代理:Full 仅在放大超出代理能力或分析栏可见时由展示会话按需解码。
-/// 预取邻居后,若分析栏可见,顺手为该邻居预热 <see cref="AnalysisResultCache"/>(读 DB + 派生层现算)。
+/// 预取邻居后,若分析栏可见,经分析预热端口为该邻居预热分析缓存(读 DB + 派生层现算)。
 /// PCA SVD 是切图卡顿的主因 — 邻居预热后切图变成纯 UI 线程 swap。
 /// </summary>
 public class BitmapPrefetcher
 {
-    private readonly MainViewModel _main;
-    private readonly ThumbnailListViewModel _list;
-    private readonly SettingsViewModel _settings;
+    private readonly IPrefetchBrowseSource _browse;
+    private readonly IPrefetchSettingsSource _settings;
+    private readonly IPrefetchAnalysisPrewarmer _analysisPrewarmer;
 
     private CancellationTokenSource? _currentAroundCts;
     private CancellationTokenSource? _currentVisibleCenterCts;
@@ -142,15 +137,19 @@ public class BitmapPrefetcher
     public static int SuspendedScheduleCount => Interlocked.CompareExchange(ref _suspendedScheduleCount, 0, 0);
 
     /// <summary>
-    /// 构造位图预取器,绑定到主视图模型与缩略图列表视图模型。
+    /// 构造位图预取器,绑定只读浏览/设置端口与分析预热端口。
     /// </summary>
-    /// <param name="main">主视图模型(读取当前图、设置)</param>
-    /// <param name="list">主缩略图列表视图模型(提供 FilteredFiles 与忙碌状态)</param>
-    public BitmapPrefetcher(MainViewModel main, ThumbnailListViewModel list)
+    /// <param name="browse">当前照片、可见列表快照、翻页方向与分析栏可见性来源</param>
+    /// <param name="settings">预取窗口、滚动预载与后台并发设置来源</param>
+    /// <param name="analysisPrewarmer">分析栏缓存预热端口</param>
+    public BitmapPrefetcher(
+        IPrefetchBrowseSource browse,
+        IPrefetchSettingsSource settings,
+        IPrefetchAnalysisPrewarmer analysisPrewarmer)
     {
-        _main = main;
-        _list = list;
-        _settings = main.Settings;
+        _browse = browse;
+        _settings = settings;
+        _analysisPrewarmer = analysisPrewarmer;
 
         // 应用活跃闸只按弱引用登记:回前台时按存活实例重新计划,不给实例增加静态订阅。
         // 代理目标首次就绪同理:静态回调只遍历弱引用存活实例,补排一次邻居预取。
@@ -164,18 +163,17 @@ public class BitmapPrefetcher
             }
         }
 
-        // 调度器静态化后拿不到 settings 实例,这里一次性挂钩同步并发度上限
+        // 调度器静态化后拿不到设置实例,这里一次性挂钩同步并发度上限
         _normalParallelism = Math.Max(1, _settings.NativePreloadParallelism);
         DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
-        _settings.WhenAnyValue(s => s.NativePreloadParallelism)
-            .Subscribe(v =>
-            {
-                _normalParallelism = Math.Max(1, v);
-                // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
-                if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
-                    DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
-                        _normalParallelism, _profileParallelismLimit, pressureWarning: false);
-            });
+        _settings.NativePreloadParallelismChanged += v =>
+        {
+            _normalParallelism = Math.Max(1, v);
+            // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
+            if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
+                DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
+                    _normalParallelism, _profileParallelismLimit, pressureWarning: false);
+        };
 
         // 压力响应:Caution 收窄预取窗口;Warning/Critical 取消在途轮次;Normal 且过恢复观察期后恢复
         MemoryGovernor.LevelChanged += OnMemoryPressureChanged;
@@ -313,7 +311,7 @@ public class BitmapPrefetcher
         _currentAroundCts = new CancellationTokenSource();
         var ct = _currentAroundCts.Token;
         // 画像限制先于视口就绪生效：协议/网络源的后台解码并发不必等第一轮预取才收口。
-        if (_main.CurrentFile is { } active)
+        if (_browse.CurrentFile is { } active)
         {
             ApplyProfileParallelism(active.File.Profile);
         }
@@ -337,13 +335,12 @@ public class BitmapPrefetcher
                 if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
                 var fitBox = BitmapLoader.ProxyFitTarget;
                 if (!fitBox.IsValid) return;
-                if (_main.CurrentFile == null) return;
-                var files = _list.FilteredFiles;
-                if (files.Count == 0) return;
-                int idx = files.IndexOf(_main.CurrentFile);
+                if (_browse.CurrentFile is not { } current) return;
+                var files = _browse.GetVisibleFiles();
+                int idx = IndexOf(files, current);
                 if (idx < 0) return;
 
-                var profile = _main.CurrentFile.File.Profile;
+                var profile = current.File.Profile;
                 ApplyProfileParallelism(profile);
                 var profilePlan = ResolvePrefetchPlan(
                     profile, _settings.PreloadForwardCount, _settings.PreloadBackwardCount);
@@ -355,7 +352,7 @@ public class BitmapPrefetcher
                     forward = Math.Min(forward, 3);
                     backward = Math.Min(backward, 3);
                 }
-                int direction = _list.FlipDirection >= 0 ? 1 : -1;
+                int direction = _browse.FlipDirection >= 0 ? 1 : -1;
 
                 // 先固定核心顺序：方向 +1、+2 → 反方向 −1 → 方向 +3 → 反方向 −2、−3；
                 // 其余邻居按"方向 d 计 d、反方向 d 计 2d"加权铺满。
@@ -462,6 +459,14 @@ public class BitmapPrefetcher
         return -1;
     }
 
+    /// <summary>列表中的照片位置；列表为筛选排序快照，身份按引用比较。</summary>
+    private static int IndexOf(IReadOnlyList<ImageFile> files, ImageFile file)
+    {
+        for (int i = 0; i < files.Count; i++)
+            if (ReferenceEquals(files[i], file)) return i;
+        return -1;
+    }
+
     /// <summary>
     /// 滚动停止后调用:防抖后预取可见区域中心附近图片的代理。份数为 0、应用不活跃或视口未就绪时不排新一轮。
     /// </summary>
@@ -485,7 +490,7 @@ public class BitmapPrefetcher
                 if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning || MemoryGovernor.InRecoveryHold) return;
                 var fitBox = BitmapLoader.ProxyFitTarget;
                 if (!fitBox.IsValid) return;
-                var files = _list.FilteredFiles;
+                var files = _browse.GetVisibleFiles();
                 if (files.Count == 0) return;
                 firstIndex = Math.Max(0, Math.Min(firstIndex, files.Count - 1));
                 lastIndex = Math.Max(0, Math.Min(lastIndex, files.Count - 1));
@@ -494,7 +499,7 @@ public class BitmapPrefetcher
                 int center = (firstIndex + lastIndex) / 2;
                 int need = _settings.VisibleCenterPreloadCount;
                 if (need <= 0) return;
-                if (_main.CurrentFile is { } current)
+                if (_browse.CurrentFile is { } current)
                 {
                     ApplyProfileParallelism(current.File.Profile);
                     if (current.File.Profile.MaxPrefetchRadius is { } radius)
@@ -588,27 +593,10 @@ public class BitmapPrefetcher
     /// 为单张邻居预热分析栏缓存:仅在分析栏可见时执行(避免无谓的 PCA SVD)。
     /// 计算指纹 → 命中即返回 → miss 则读库 + 派生层现算 + 落 cache。任一阶段失败静默跳过。
     /// </summary>
-    private async Task PrewarmAnalysisAsync(ImageFile file, CancellationToken ct)
+    private Task PrewarmAnalysisAsync(ImageFile file, CancellationToken ct)
     {
-        if (!_main.IsAnalysisViewVisible) return;
-        if (ct.IsCancellationRequested) return;
-
-        try
-        {
-            var fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(file, ct).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(fingerprint)) return;
-            if (AnalysisResultCache.TryGet(fingerprint) != null) return;
-
-            var data = await AnalysisDataReader.ReadByFingerprintAsync(fingerprint, ct).ConfigureAwait(false);
-            if (ct.IsCancellationRequested) return;
-
-            var entry = AnalysisComputer.Compute(data);
-            AnalysisResultCache.Put(fingerprint, entry);
-        }
-        catch (OperationCanceledException) { /* 取消正常 */ }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[BitmapPrefetcher] analysis prewarm failed for {file.Name}: {ex.Message}");
-        }
+        if (!_browse.IsAnalysisViewVisible) return Task.CompletedTask;
+        if (ct.IsCancellationRequested) return Task.CompletedTask;
+        return _analysisPrewarmer.PrewarmAsync(file, ct);
     }
 }
