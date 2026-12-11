@@ -108,7 +108,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | `4ebc5faf` | 双版 `CoreContractCheck` 门禁通过（未登记/逆向/成环/陈旧均为 0）；全量契约仍只有基线既有 2/3 FAIL（AI 版 2、标准版 3，均为只读临时库与 `/private` 路径） |
 | `[x]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | `02ed8222` | 双版 `CoreContractCheck` 门禁通过；`SettingsDefaultsCheck` 全过；全量契约保持基线既有 2/3 FAIL |
 | `[x]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | `c9685e66` | 双版 `CoreContractCheck` AI 3334 / Standard 2990 PASS，保持基线既有 2/3 FAIL；macOS / Android / iOS 模拟器双版构建与 `WindowsTypeCheck` 双版通过 |
-| `[ ]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | — | — |
+| `[x]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | `f549b9e6` | 双版 `CoreContractCheck` 门禁通过（AI 3379 / Standard 3035 PASS，保持基线既有 2/3 FAIL）；`SettingsDefaultsCheck` 全过；macOS / Android / iOS 模拟器双版构建、`WindowsTypeCheck` 双版与 macOS 双版纹理缓存冒烟通过 |
 | `[ ]` | **C1** | 按 `ARCH-01` 归属表重组命名空间并补齐 4 处隐性断环 | `ARCH-01/04`、`DEC-01` | — | — |
 | `[ ]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | — | — |
 | `[ ]` | **C3** | 拆解 `MainViewModel` 与 `FolderViewModel`，打平 VM 环 | `APP-02/03`、`EXIF-04` | — | — |
