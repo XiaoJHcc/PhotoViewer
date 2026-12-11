@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Buffers.Binary;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
@@ -123,6 +125,8 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
     /// <summary>按 TIFF 结构有界遍历全部目录，并收集受保护范围。</summary>
     private sealed class Traversal
     {
+    private static readonly ILogger Log = AppLog.For<Traversal>();
+
         private readonly RangeReader _read;
         private readonly long _fileLength;
         private readonly string _name;
@@ -153,7 +157,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                     throw Unsupported(_name, DirectoryStructureMessage);
                 if (!_visited.Add(offset))
                 {
-                    Console.Error.WriteLine($"IFD 链存在循环或重复目录引用：{offset}");
+                    Log.LogError($"IFD 链存在循环或重复目录引用：{offset}");
                     throw Unsupported(_name, DirectoryStructureMessage);
                 }
 
@@ -192,7 +196,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
             {
                 if (range.Start < end && range.End > offset)
                 {
-                    Console.Error.WriteLine(
+                    Log.LogError(
                         $"tag 700 的 XMP 数据范围 {offset}+{entry.Count} 与{range.Kind} " +
                         $"{range.Start}+{range.End - range.Start} 共用字节");
                     throw Unsupported(
@@ -241,13 +245,13 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
                 {
                     if (!root)
                     {
-                        Console.Error.WriteLine($"非 IFD0 目录 {offset} 中出现 XMP tag 700");
+                        Log.LogError($"非 IFD0 目录 {offset} 中出现 XMP tag 700");
                         throw Unsupported(_name, DirectoryStructureMessage);
                     }
 
                     if (_xmp is not null)
                     {
-                        Console.Error.WriteLine("IFD0 含重复的 XMP tag 700");
+                        Log.LogError("IFD0 含重复的 XMP tag 700");
                         throw Unsupported(_name, DirectoryStructureMessage);
                     }
 
@@ -367,7 +371,7 @@ public sealed class TiffXmpContainerAdapter : IXmpContainerAdapter
         {
             if (offset < HeaderSize || (offset & 1) != 0 || offset + 2 > _fileLength)
             {
-                Console.Error.WriteLine($"{what}偏移无效：{offset}");
+                Log.LogError($"{what}偏移无效：{offset}");
                 throw Unsupported(_name, DirectoryStructureMessage);
             }
         }

@@ -4,11 +4,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
 using PhotoViewer.ViewModels.Main;
@@ -89,10 +91,12 @@ public partial class App : Application
             var settingsRepository = await CreateSettingsRepositoryAsync();
             _settingsRepository = settingsRepository;
             var viewState = WindowsNativePreferences.CreateStore();
+            AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
             _main = new MainViewModel(
                 settingsRepository,
                 viewState,
-                _openRequests);
+                _openRequests,
+                new LocalStorageAccessSessionFactory());
             _settingsPresenter = new WindowsNativeSettingsPresenter(() => WindowsNativeApplication.WindowHandle);
             _toolsPresenter = new WindowsNativeToolsPresenter(() => WindowsNativeApplication.WindowHandle);
             NativeWindowPresenter.Initialize(new NativeWindowPresenterImpl(_settingsPresenter, _toolsPresenter, _main.Tools));
@@ -105,6 +109,17 @@ public partial class App : Application
             // 重复激活(再次打开当前目录/当前图片):前置窗口,并由协调器按 OPEN-08 原地刷新并保留视口;无路径的二次启动只走前置动作。
             _main.OpenCoordinator.RepeatActivation += OnRepeatActivation;
             WindowsSingleInstance.AttachForeground(BringMainWindowToFront);
+
+            // APP-05 外部打开与单实例桥接：通道与两条入口（命令行/转发、二次激活）都已接线。
+            AppPlatformRegistry.Register(
+                AppPlatformSlot.ExternalOpenBridge,
+                new ExternalOpenBridge(
+                    "Windows",
+                    nameof(WindowsOpenPaths) + "+" + nameof(WindowsSingleInstance),
+                    WindowsNativeApplication.OpenRequests));
+
+            // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
+            AppPlatformRegistry.VerifyAssemblyComplete("Windows");
 
             if (LaunchArgs.Contains("--pv-native-color"))
             {
@@ -292,12 +307,14 @@ public partial class App : Application
     private static async Task<SettingsRepository> CreateSettingsRepositoryAsync()
     {
         var path = WindowsNativeApplication.SettingsFilePath;
+        var store = new FileSettingsStore(path);
         var repository = new SettingsRepository(
-            new FileSettingsStore(path),
+            store,
             new WindowsPerformanceBudget(),
             appleKeyboard: false,
             automaticCacheLimit: false);
         await repository.InitializeAsync();
+        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store);
         NativeStartupLog.Write(
             $"settings: path={path} outcome={repository.LoadOutcome}"
             + $" canCommit={repository.CanCommit}"
@@ -364,6 +381,8 @@ public partial class App : Application
         ImageBufferPool.Shutdown();
         MemoryGovernor.Shutdown();
         WindowsSingleInstance.Shutdown();
+        // APP-06 第 7 步：释放日志输出端，关闭后不再重开。
+        WindowsNativeApplication.ShutdownLogging();
         NativeStartupLog.Write("window closed");
     }
 

@@ -569,7 +569,7 @@ internal static class RatingSyncChecks
         await PhotoLibraryDatabase.SetRatingAsync(arwAsset.AssetId!, 5, RatingOriginKind.Manual);
         await PhotoLibraryDatabase.SetRatingAsync(arwBAsset.AssetId!, 4, RatingOriginKind.Manual);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         main.Settings.EnableRatingDatabase = true;
         main.Settings.RatingDatabaseWriteMode = RatingDatabaseWriteMode.FileAndDatabase;
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(workDir));
@@ -1260,7 +1260,7 @@ internal static class RatingSyncChecks
         CopyFixture("Fixtures/jpeg/color-srgb.jpg", dir, "refresh-cache.jpg");
         await File.WriteAllBytesAsync(sidecarPath, Packet(4));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(dir));
         var photo = main.FolderVM.AllFiles.Single();
         for (int i = 0; i < 250 && !main.FolderVM.AreRatingsLoaded; i++)

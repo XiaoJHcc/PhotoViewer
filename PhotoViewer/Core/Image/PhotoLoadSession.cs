@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,6 +17,8 @@ namespace PhotoViewer.Core.Image;
 /// <summary>原生展示加载会话；只管理代际、代理/Full、增强态与租约，不保存任何 UI 缩放/平移状态。</summary>
 public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadSignal
 {
+    private static readonly ILogger Log = AppLog.For<PhotoLoadSession>();
+
     private IFileRef? _file;
     private DecodedImage? _image;
     private DecodedImage? _enhanced;
@@ -243,7 +247,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         catch (Exception exception)
         {
             // 顶替预览是可选优化：失败只影响首帧，绝不升级为解码错误（STATE-02 的失败仍由真解码给出）。
-            Console.Error.WriteLine($"[PhotoLoadSession] 顶替预览解码失败: {exception.Message}");
+            Log.LogWarning(exception, "[PhotoLoadSession] 顶替预览解码失败");
         }
         finally { result?.Release(); }
     }
@@ -298,7 +302,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[PhotoLoadSession] 增强失败: {exception.Message}");
+            Log.LogWarning(exception, "[PhotoLoadSession] 增强失败");
         }
         finally
         {
@@ -603,7 +607,7 @@ public sealed class PhotoLoadSession : IDisposable, IMemoryClient, IDisplayLoadS
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[PhotoLoadSession] 加载失败: {exception}");
+            Log.LogWarning(exception, "[PhotoLoadSession] 加载失败");
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (generation != _generation || cancellationToken.IsCancellationRequested) return;

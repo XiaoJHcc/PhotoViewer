@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,6 +28,8 @@ public class MainViewModel : ViewModelBase, IDisposable,
     IFilePaneHost, IToolsHost, IFolderHost,
     IRatingGroupSource, IRatingSourceContext, IRatingSettings, IRatingProjectionSink
 {
+    private static readonly ILogger Log = AppLog.For<MainViewModel>();
+
     public FolderViewModel FolderVM { get; }
     public FileViewModel FileVM { get; }
     public ControlViewModel ControlVM { get; }
@@ -90,7 +94,7 @@ public class MainViewModel : ViewModelBase, IDisposable,
                 cached.Release();
             }
             // 切图取证(常驻,一行):与展示会话的加载日志对表可还原错位/丢显事故
-            Console.WriteLine($"CurrentFile => {(value?.Name ?? "null")}");
+            Log.LogDebug($"CurrentFile => {(value?.Name ?? "null")}");
             if (_currentFile != null) _currentFile.IsCurrentImage = false;
             if (_currentFile != value) LastFile = _currentFile;
             this.RaiseAndSetIfChanged(ref _currentFile, value);
@@ -135,12 +139,15 @@ public class MainViewModel : ViewModelBase, IDisposable,
         Settings = new SettingsViewModel(
             settingsRepository ?? new SettingsRepository(
                 new InMemorySettingsDocumentStore(),
-                new DefaultPerformanceBudget(),
+                PerformanceBudget.Current,
                 OperatingSystem.IsMacOS() || OperatingSystem.IsIOS(),
                 BitmapLoader.AutomaticCacheLimit),
             viewState);
         OpenRequests = openRequests ?? new OpenRequestChannel();
-        StorageAccess = storageAccess ?? new LocalStorageAccessSessionFactory();
+        // APP-05：访问会话工厂由装配显式注入，缺项立即失败而不是静默换成通用本地实现。
+        ArgumentNullException.ThrowIfNull(storageAccess);
+        StorageAccess = storageAccess;
+        AppPlatformRegistry.Register(AppPlatformSlot.StorageAccessSessionFactory, storageAccess);
         Tools = new ToolsViewModel(this);
         // 创建子 ViewModel
         FolderVM = new FolderViewModel(this);
@@ -233,7 +240,7 @@ public class MainViewModel : ViewModelBase, IDisposable,
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("[Shake] evaluate failed: " + ex.Message);
+                    Log.LogWarning(ex, "[Shake] evaluate failed");
                 }
             }
         }

@@ -58,7 +58,7 @@ internal static class RatingDatabaseIntegrationChecks
         c.True("预置资产成功", resolved.HasAsset);
         await PhotoLibraryDatabase.SetRatingAsync(resolved.AssetId!, 5, RatingOriginKind.Manual);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         c.True("默认关闭星级数据库", !main.Settings.EnableRatingDatabase);
 
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(workDir));
@@ -92,7 +92,7 @@ internal static class RatingDatabaseIntegrationChecks
         var resolved = await PhotoLibraryDatabase.ResolveAssetAsync(probeResult!.Value.Identity);
         await PhotoLibraryDatabase.SetRatingAsync(resolved.AssetId!, 5, RatingOriginKind.Manual);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         main.Settings.EnableRatingDatabase = true;
         c.True("策略关闭时设置界面仍可持有启用值", main.Settings.EnableRatingDatabase);
 
@@ -121,7 +121,7 @@ internal static class RatingDatabaseIntegrationChecks
         var rawPath = CopyFixture("Fixtures/raw/A7C01495.ARW", workDir, "unrecorded.ARW");
 
         // 确保未入库（A7C01495 与 A7C01489 拍摄时间/文件名均不同）。
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         main.Settings.EnableRatingDatabase = true;
 
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(workDir));
@@ -156,7 +156,7 @@ internal static class RatingDatabaseIntegrationChecks
         c.True("预置磁盘 1 星成功", prep.IsApplied);
         await PhotoLibraryDatabase.SetRatingAsync(resolved.AssetId!, 4, RatingOriginKind.Manual);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var notices = new List<string>();
         main.RatingNotice += notices.Add;
         main.Settings.EnableRatingDatabase = true;
@@ -207,7 +207,7 @@ internal static class RatingDatabaseIntegrationChecks
         await new RatingService().SetRatingAsync(initGroup, 2, safeMode: true);
         var originalBytes = await File.ReadAllBytesAsync(rawPath);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var notices = new List<string>();
         main.RatingNotice += notices.Add;
         main.Settings.EnableRatingDatabase = true;
@@ -254,7 +254,7 @@ internal static class RatingDatabaseIntegrationChecks
         await File.WriteAllBytesAsync(pngPath, PlainPng);
         var originalBytes = await File.ReadAllBytesAsync(pngPath);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var notices = new List<string>();
         var failures = new List<RatingWriteFailure>();
         main.RatingNotice += notices.Add;
@@ -317,7 +317,7 @@ internal static class RatingDatabaseIntegrationChecks
             ptpImage.RatingSources.Single().Source);
         c.Equal("未入库时展示回退协议星级 2", 2, ptpImage.Rating);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var notices = new List<string>();
         main.RatingNotice += notices.Add;
         main.Settings.EnableRatingDatabase = true;
@@ -369,7 +369,7 @@ internal static class RatingDatabaseIntegrationChecks
         var resolved = await PhotoLibraryDatabase.ResolveAssetAsync(probe!.Value.Identity);
         await PhotoLibraryDatabase.SetRatingAsync(resolved.AssetId!, 5, RatingOriginKind.Manual);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         main.Settings.EnableRatingDatabase = true;
         main.Settings.RatingDatabaseWriteMode = RatingDatabaseWriteMode.FileAndDatabase;
 
@@ -401,7 +401,7 @@ internal static class RatingDatabaseIntegrationChecks
         var pngPath = Path.Combine(workDir, "no-exif.png");
         await File.WriteAllBytesAsync(pngPath, PlainPng);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var failures = new List<RatingWriteFailure>();
         main.RatingWriteFailedDetailed += failures.Add;
         main.Settings.EnableRatingDatabase = true;

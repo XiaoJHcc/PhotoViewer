@@ -24,7 +24,7 @@ flowchart TD
 |---|---|---|---|
 | **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
 | | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
-| | `Core.Diagnostics` | 日志与性能轨迹端口（`ARCH-07`） | 日志抽象、`PerfTrace` |
+| | `Core.Diagnostics` | 日志与性能轨迹端口（`ARCH-07`） | `AppLog`、`AppLogFactory`、`RollingLogFile`、`PerfTrace` |
 | | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、协议源扩展接口、文件选择端口 |
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
 | | `Core.Imaging` | 像素载体与纯几何 | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
@@ -68,6 +68,7 @@ flowchart TD
   - 平台能力（展示解码器、编码策略、内存预算、性能预算、设置与视图状态存储、文件选择器、卷画像探测、访问会话工厂、外部打开桥接、推理执行提供器、日志输出端）在宿主启动阶段一次性注入，注入清单与必需性见 `APP-04`、`APP-05`。
 - **禁止与故障**：
   - 必需端口缺失时启动期 fail-fast；可选端口缺失时按该端口登记的回退契约运行并记录诊断，不得静默吞没。
+  - 装配自检通过后冻结平台策略注册槽：常规运行中再次注入抛 `InvalidOperationException`；隔离验收与压测只能在已注入覆盖数据根的运行里经显式窗口临时替换，产品路径不存在解冻入口。
   - 装配完成后不得热替换全局引擎策略，避免在途异步任务观测到撕裂的平台能力视图。
 
 ### ARCH-03 状态所有权与单工作区前提 · 必须
@@ -116,7 +117,7 @@ flowchart TD
 - **规则**：
   - 面向界面的错误经 `UserFacingException` 与受控文案映射（`StatusMessages` / `StringCatalog`）传递至展示层（前端提示见 [state.md](../spec/state.md)）。
   - 存储错误统一为 `StorageException` + `StorageError`，由调用方决定重试、降级或中止；内存准入拒绝统一为 `MemoryAdmissionException`（`MEM-03`）。
-  - 共享层诊断统一经 `Core.Diagnostics` 日志抽象输出：采用 `Microsoft.Extensions.Logging.Abstractions` 的 `ILogger` 契约，按类别与级别记录，输出端由 B4 注入；结构化事件流（如内存事件，`MEM-06`）写入产品私有日志目录（`ARCH-08`），单文件有大小上限并滚动保留。
+  - 共享层诊断统一经 `Core.Diagnostics` 日志抽象输出：采用 `Microsoft.Extensions.Logging.Abstractions` 的 `ILogger` 契约，按类别与级别记录，输出端由 B4 注入；结构化事件流（如内存事件，`MEM-06`）写入产品私有日志目录（`ARCH-08`），单文件 2–5 MB、滚动保留 2–3 份，写入失败不得阻断业务流程。
 - **禁止与故障**：
   - 禁止经进程级可变「最后错误」静态字段跨请求或跨线程传递失败原因。
   - 共享层与平台适配层禁止直接 `Console.Write*`；禁止把开发者诊断文本直接当作用户提示。

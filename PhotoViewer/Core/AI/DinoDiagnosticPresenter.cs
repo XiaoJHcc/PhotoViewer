@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -20,6 +22,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public sealed class DinoDiagnosticPresenter : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<DinoDiagnosticPresenter>();
+
     /// <summary>DINO 推理输入短边(与 <see cref="FolderFeatureIndexer"/> 一致)。</summary>
     private const int DinoShortSide = 560;
 
@@ -277,7 +281,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[DinoDiagnosticPresenter] 诊断计算失败: {ex}");
+            Log.LogError(ex, "[DinoDiagnosticPresenter] 诊断计算失败");
             Post(() => ClearAll(Strings.Tools.DiagStatusFailed(StatusMessages.ReasonFor(ex))), ct);
         }
         finally

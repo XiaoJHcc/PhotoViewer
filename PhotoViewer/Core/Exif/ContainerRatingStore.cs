@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Xml;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
@@ -23,6 +25,8 @@ namespace PhotoViewer.Core.Exif;
 /// </remarks>
 public sealed class ContainerRatingStore : IXmpRatingStore
 {
+    private static readonly ILogger Log = AppLog.For<ContainerRatingStore>();
+
     public ContainerRatingStore(IFileRef file, IXmpContainerAdapter adapter, XmpRatingSource source = XmpRatingSource.Embedded)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -548,14 +552,14 @@ public sealed class ContainerRatingStore : IXmpRatingStore
         }
         catch (Exception exception) when (exception is XmpException or XmlException)
         {
-            Console.Error.WriteLine($"{File.Name} 的 XMP 解析失败：{exception}");
+            Log.LogError(exception, "{FileName} 的 XMP 解析失败：", File.Name);
             throw Unsupported(Strings.Reason.XmpInvalid);
         }
     }
 
     private XmpRatingSnapshot Invalid(Exception exception)
     {
-        Console.Error.WriteLine($"XMP 解析失败：{exception}");
+        Log.LogError(exception, "XMP 解析失败：");
         return new(XmpRatingState.Invalid, null, Source, Strings.Reason.XmpInvalid);
     }
 

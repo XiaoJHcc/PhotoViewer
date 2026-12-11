@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +21,8 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 internal sealed class FolderLoadSession : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<FolderLoadSession>();
+
     private readonly FolderViewModel _owner;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly List<Task> _backgroundTasks = new();
@@ -246,7 +250,7 @@ internal sealed class FolderLoadSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"发布文件元数据失败: {ex.Message}");
+            Log.LogWarning(ex, "发布文件元数据失败");
         }
     }
 
@@ -294,7 +298,7 @@ internal sealed class FolderLoadSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"加载文件 {file.Name} 元数据失败: {ex.Message}");
+                Log.LogWarning(ex, "加载文件 {FileName} 元数据失败", file.Name);
             }
         }
     }

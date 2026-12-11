@@ -70,7 +70,10 @@ public static class UiDispatcher
     /// <param name="impl">UI 层调度器实现。</param>
     public static void Initialize(IUiDispatcher impl)
     {
-        _impl = impl ?? throw new ArgumentNullException(nameof(impl));
+        ArgumentNullException.ThrowIfNull(impl);
+        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
+        AppPlatformRegistry.Register(AppPlatformSlot.UiDispatcher, impl);
+        _impl = impl;
     }
 
     /// <summary>当前注入的实现;未初始化时抛出异常(暴露接线遗漏,而非静默错线程执行)。</summary>

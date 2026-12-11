@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Globalization;
 using System.Text;
 using PhotoViewer.Core.Platform;
@@ -8,6 +10,8 @@ namespace PhotoViewer.Core.Settings;
 /// <summary>本地文件实现，写入走 <see cref="LocalFileRef.AtomicWriteAsync"/>（唯一临时名 + 原子替换）。</summary>
 public sealed class FileSettingsStore : ISettingsStore
 {
+    private static readonly ILogger Log = AppLog.For<FileSettingsStore>();
+
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly LocalFileRef _file;
@@ -108,7 +112,7 @@ public sealed class FileSettingsStore : ISettingsStore
             try { info.Delete(); }
             catch (Exception exception)
             {
-                Console.WriteLine($"清理旧设置备份失败（{info.FullName}）：{exception.Message}");
+                Log.LogWarning(exception, "清理旧设置备份失败（{InfoFullName}）：", info.FullName);
             }
         }
     }

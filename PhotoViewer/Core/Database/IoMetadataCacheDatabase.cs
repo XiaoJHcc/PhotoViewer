@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Globalization;
 using System.IO;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Core.Database;
 /// </summary>
 public static class IoMetadataCacheDatabase
 {
+    private static readonly ILogger Log = AppLog.For(typeof(IoMetadataCacheDatabase));
+
     /// <summary>当前 schema 版本；升级时整库重建即可，条目不承载用户数据。</summary>
     public const int CurrentSchemaVersion = 1;
 
@@ -249,7 +253,7 @@ public static class IoMetadataCacheDatabase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[IoMetadataCacheDatabase] schema 探测失败，将重建缓存库: {ex.Message}");
+            Log.LogWarning(ex, "[IoMetadataCacheDatabase] schema 探测失败，将重建缓存库");
             return -1;
         }
     }
@@ -265,7 +269,7 @@ public static class IoMetadataCacheDatabase
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[IoMetadataCacheDatabase] 删除缓存文件失败 {path}: {ex.Message}");
+                Log.LogWarning(ex, "[IoMetadataCacheDatabase] 删除缓存文件失败 {Path}", path);
             }
         }
     }

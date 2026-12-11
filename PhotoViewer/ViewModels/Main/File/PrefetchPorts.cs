@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -71,6 +73,8 @@ internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource, IDisposa
 /// </summary>
 internal sealed class PrefetchAnalysisPrewarmer : IPrefetchAnalysisPrewarmer
 {
+    private static readonly ILogger Log = AppLog.For<PrefetchAnalysisPrewarmer>();
+
     public async Task PrewarmAsync(ImageFile file, CancellationToken cancellationToken)
     {
         try
@@ -90,7 +94,7 @@ internal sealed class PrefetchAnalysisPrewarmer : IPrefetchAnalysisPrewarmer
         catch (OperationCanceledException) { /* 取消正常 */ }
         catch (Exception ex)
         {
-            Console.WriteLine($"[PrefetchAnalysis] analysis prewarm failed for {file.Name}: {ex.Message}");
+            Log.LogWarning(ex, "[PrefetchAnalysis] analysis prewarm failed for {FileName}", file.Name);
         }
     }
 }

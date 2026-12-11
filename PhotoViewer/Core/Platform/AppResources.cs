@@ -29,21 +29,21 @@ public static class AppResources
     /// <param name="impl">资源访问实现。</param>
     public static void Initialize(IAppResourceProvider impl)
     {
-        _impl = impl ?? throw new ArgumentNullException(nameof(impl));
+        ArgumentNullException.ThrowIfNull(impl);
+        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
+        AppPlatformRegistry.Register(AppPlatformSlot.AppResourceProvider, impl);
+        _impl = impl;
     }
 
     /// <summary>
-    /// 打开资源流;未初始化或资源不存在时返回 null。
+    /// 打开资源流;资源不存在时返回 null。未注入实现属于装配缺项,直接抛错。
     /// </summary>
     /// <param name="uri">资源 URI。</param>
-    /// <returns>资源流或 null。</returns>
+    /// <returns>资源流;不存在返回 null。</returns>
     public static Stream? OpenAsset(Uri uri)
     {
-        if (_impl == null)
-        {
-            Console.WriteLine("AppResources 未初始化:请在应用启动时调用 AppResources.Initialize。");
-            return null;
-        }
-        return _impl.OpenAsset(uri);
+        var impl = _impl ?? throw new InvalidOperationException(
+            "AppResources 未初始化:请在应用启动装配阶段调用 AppResources.Initialize。");
+        return impl.OpenAsset(uri);
     }
 }

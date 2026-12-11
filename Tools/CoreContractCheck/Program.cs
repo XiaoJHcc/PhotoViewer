@@ -24,6 +24,7 @@ internal static class Program
         if (!CheckRequiredFixtures()) return 1;
 
         var checks = new Checks();
+        var assemblyGateRan = false;
         var root = Path.Combine(
             Path.GetTempPath(),
             "PhotoViewer.CoreContractCheck",
@@ -51,6 +52,9 @@ internal static class Program
             PhotoViewer.Core.Database.PhotoDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.FeatureDatabasePath);
             PhotoViewer.Core.Database.PhotoLibraryDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.LibraryDatabasePath);
             PhotoViewer.Core.Database.IoMetadataCacheDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.IoCacheDatabasePath);
+
+            // APP-05：自检进程的平台端口一律显式注入测试替身，不依赖共享层默认回退。
+            TestPlatform.RegisterAssemblyDoubles(PhotoViewer.Core.Platform.AppDataRoot.LogsDirectory);
         }
         catch (Exception exception)
         {
@@ -115,6 +119,8 @@ internal static class Program
             PhotoLibraryChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingDatabaseIntegrationChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingSyncChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            BootstrapAssemblyChecks.Run(checks, root);
+            assemblyGateRan = true;
         }
         catch (Exception exception)
         {
@@ -122,6 +128,19 @@ internal static class Program
         }
         finally
         {
+            // 装配与日志门禁不依赖其它用例的结论：即使前面的用例抛异常，门禁仍要在本轮执行。
+            if (!assemblyGateRan)
+            {
+                try
+                {
+                    BootstrapAssemblyChecks.Run(checks, root);
+                }
+                catch (Exception gateFailure)
+                {
+                    checks.Fail("装配门禁执行", gateFailure.ToString());
+                }
+            }
+
             // 连接池可能仍持有临时库文件句柄，先清池再删临时目录。
             try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); }
             catch (Exception poolFailure) { Console.WriteLine("清理数据库连接池失败：" + poolFailure.Message); }

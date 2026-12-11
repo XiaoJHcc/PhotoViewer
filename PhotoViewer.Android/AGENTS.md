@@ -21,7 +21,8 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 |---|---|
 | [App](AndroidApp.cs) · [BootstrapActivity](AndroidBootstrapActivity.cs) · [NativeActivity](AndroidNativeActivity.cs) | 进程入口、唯一 launcher 与壳 Activity。 |
 | [SystemBars](AndroidSystemBars.cs) | 横屏隐系统栏与手势条，竖屏恢复。 |
-| [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、门面注入、缓存预算与外部打开收口。 |
+| [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、门面注入、日志输出端、外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与缓存预算收口。进程级装配（数据根/日志门面/平台门面/请求通道）只做一次；Activity 重建只重绑文件选择器并重建视图，端口一律复用已登记实例；日志门面由 OS 随进程回收，不在 Activity 销毁时关闭。 |
+| [AndroidLogProvider.cs](Core/AndroidLogProvider.cs) | 平台日志输出端：按级别写 Logcat，与数据根私有滚动日志文件一起构成 `Core.Diagnostics` 的输出端。 |
 | [NativeRootView](Native/AndroidNativeRootView.cs) | 形态落位、三层取样接线与提示条。 |
 | [MainScreenLayout](Native/AndroidMainScreenLayout.cs) · [ScreenForm](Native/AndroidScreenForm.cs) | Insets/安全区派生与形态判定输入。 |
 | [PhoneChrome](Native/AndroidPhoneChrome.cs) | 手机栏底与玻璃按钮/星级/EXIF 锚点。 |

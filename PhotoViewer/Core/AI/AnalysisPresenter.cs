@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -34,6 +36,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public sealed class AnalysisPresenter : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<AnalysisPresenter>();
+
     /// <summary>DINO patch 图像素边长(32);也用于 cosine 参考点坐标系。</summary>
     public const int PatchGridPixels = AnalysisComputer.PatchGridPixels;
 
@@ -326,7 +330,7 @@ public sealed class AnalysisPresenter : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Analysis] load failed: {ex.Message}");
+            Log.LogWarning(ex, "[Analysis] load failed");
             PostFailure(Strings.Analysis.StateFailed, ct);
         }
     }
@@ -419,7 +423,7 @@ public sealed class AnalysisPresenter : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Analysis] immediate compute failed: {ex.Message}");
+            Log.LogWarning(ex, "[Analysis] immediate compute failed");
             PostFailure(Strings.Analysis.StateFailed, ct, dino, cv);
         }
         finally { image?.Release(); }
@@ -456,7 +460,7 @@ public sealed class AnalysisPresenter : IDisposable
             catch (Exception ex)
             {
                 cvFailed = true;
-                Console.WriteLine($"[Analysis] immediate CV failed: {ex.Message}");
+                Log.LogWarning(ex, "[Analysis] immediate CV failed");
             }
         }
 #if PHOTOVIEWER_DINO
@@ -476,7 +480,7 @@ public sealed class AnalysisPresenter : IDisposable
             catch (Exception ex)
             {
                 dinoFailed = true;
-                Console.WriteLine($"[Analysis] immediate DINO failed: {ex.Message}");
+                Log.LogWarning(ex, "[Analysis] immediate DINO failed");
             }
         }
 #endif
@@ -542,7 +546,7 @@ public sealed class AnalysisPresenter : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 单图 CV 落库失败不得影响已算好的即时诊断上屏与即时缓存写入。
-            Console.WriteLine($"[Analysis] single CV persist failed for {file.Name}: {ex.Message}");
+            Log.LogWarning(ex, "[Analysis] single CV persist failed for {FileName}", file.Name);
         }
     }
 
@@ -614,7 +618,7 @@ public sealed class AnalysisPresenter : IDisposable
             {
                 var error = task.Exception?.GetBaseException();
                 if (error is OperationCanceledException) return;
-                Console.WriteLine($"[Analysis] histogram failed: {error?.Message}");
+                Log.LogWarning(error, "[Analysis] histogram failed");
                 UiDispatcher.Post(() => FailHistogram(token));
                 return;
             }

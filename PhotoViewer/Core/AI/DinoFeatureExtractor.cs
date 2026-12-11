@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +24,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public static class DinoFeatureExtractor
 {
+    private static readonly ILogger Log = AppLog.For(typeof(DinoFeatureExtractor));
+
     private static InferenceSession? _session;
     private const long SessionWorkspaceBytes = 128L * 1024 * 1024;
     private static readonly object _sessionLock = new();
@@ -110,7 +114,7 @@ public static class DinoFeatureExtractor
         var bytes = _modelBytesOverride ?? DinoModelResources.TryLoadModelBytes();
         if (bytes is null)
         {
-            Console.Error.WriteLine(
+            Log.LogError(
                 $"[DinoFeatureExtractor] DINOv3 ONNX 模型未找到：{DinoModelResources.ModelAssetUri}。" +
                 "按 DEV.md「DINOv3 ONNX 模型」从独立仓 PhotoViewer-Training 导出到 PhotoViewer/Assets/Models/ 后重新构建。");
             throw new FileNotFoundException(Strings.Reason.AiModelMissing);
@@ -133,7 +137,7 @@ public static class DinoFeatureExtractor
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[DinoFeatureExtractor] GPU EP 注册失败，回退 CPU: {ex.Message}");
+                    Log.LogWarning(ex, "[DinoFeatureExtractor] GPU EP 注册失败，回退 CPU");
                     _gpuFailed = true;
                     UsesGpuExecutionProvider = false;
                     options.Dispose();
@@ -285,7 +289,7 @@ public static class DinoFeatureExtractor
             && meta.Dimensions.Length == 4 && meta.Dimensions[2] > 0)
         {
             _inputSize = meta.Dimensions[2];
-            Console.WriteLine($"[DinoFeatureExtractor] 模型输入边长 = {_inputSize}（按 ONNX 元数据）");
+            Log.LogDebug($"[DinoFeatureExtractor] 模型输入边长 = {_inputSize}（按 ONNX 元数据）");
         }
     }
 
@@ -303,7 +307,7 @@ public static class DinoFeatureExtractor
         }
         if (!hasCls || !hasPatch)
         {
-            Console.Error.WriteLine(
+            Log.LogError(
                 $"[DinoFeatureExtractor] DINOv3 ONNX 模型缺少必要输出端口：cls={hasCls}, patch={hasPatch}。" +
                 "请用最新 Training/onnx/export_dinov3_onnx.py 重新导出（CLS + patch 双输出）。");
             throw new UserFacingException(Strings.Reason.AiModelIncompatible);
@@ -404,7 +408,7 @@ public static class DinoFeatureExtractor
             && ex is not MemoryAdmissionException
             && ex is not TaskSchedulerException)
         {
-            Console.WriteLine($"[DinoFeatureExtractor] GPU 推理失败，回退 CPU 重试: {ex.Message}");
+            Log.LogWarning(ex, "[DinoFeatureExtractor] GPU 推理失败，回退 CPU 重试");
             InvalidateSessionForGpuFallback();
             session = GetSession();
             outputs = RunSession(session, inputs);
@@ -462,7 +466,7 @@ public static class DinoFeatureExtractor
             var scaled = SkiaImageCodec.ScaleToExact(srgb ?? source, size, size);
             if (scaled == null)
             {
-                Console.Error.WriteLine(
+                Log.LogError(
                     $"[DinoFeatureExtractor] 模型输入缩放失败：{size}×{size}，SkiaImageCodec.ScaleToExact 返回 null");
                 throw new UserFacingException(Strings.Reason.AiPreprocessFailed);
             }

@@ -118,7 +118,7 @@ internal static class MetadataSessionChecks
         var providerFolder = new ProviderFolderRef("provider-scan", new Uri("saf://provider/scan"), providerFiles);
 
         // 直接驱动阶段 3 会话：不经过阶段 2 的当前图上屏，避免当前图 EXIF/缩略图预取干扰并发观测。
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var session = new FolderLoadSession(main.FolderVM, providerFolder, target: null);
         try
         {
@@ -172,7 +172,7 @@ internal static class MetadataSessionChecks
     private static async Task VerifyThumbnailSessionStopAsync(Checks c, string root)
     {
         c.Section("ARCH-03 列表停止不关停共享解码调度器");
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var list = main.FileVM.ThumbnailList;
         DecodeScheduler.ClearQueuedByKeySuffix("#thumb");
         c.True("前置：无遗留前台工作", await WaitForAsync(() => !DecodeScheduler.HasForegroundWork, 5000));
@@ -579,7 +579,7 @@ internal static class MetadataSessionChecks
         var path = Path.Combine(directory, "photo.jpg");
         await File.WriteAllBytesAsync(path, Jpeg(3));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
         var photo = main.FolderVM.AllFiles.Single();
         c.True("首读完成", await WaitForAsync(() => main.FolderVM.AreRatingsLoaded, 5000));
@@ -615,7 +615,7 @@ internal static class MetadataSessionChecks
         var path = Path.Combine(directory, "rated.jpg");
         await File.WriteAllBytesAsync(path, Jpeg(5));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
         var photo = main.FolderVM.AllFiles.Single();
         c.True("写回前星级就绪", await WaitForAsync(() => main.FolderVM.AreRatingsLoaded, 5000));
@@ -712,7 +712,7 @@ internal static class MetadataSessionChecks
         File.SetLastWriteTimeUtc(middlePath, new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         File.SetLastWriteTimeUtc(secondPath, new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var filter = main.FileVM.FilterBar;
         c.Equal("未打开时条件计数为 9 项", 9, filter.RatingCounts.Count);
         c.True("未打开时星级视为就绪", filter.AreRatingsLoaded);

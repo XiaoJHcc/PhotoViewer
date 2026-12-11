@@ -65,14 +65,34 @@ public interface IFilePickerService
 public static class FilePicker
 {
     private static IFilePickerService? _impl;
+    private static Func<IFilePickerService, bool>? s_replacementGuard;
 
     /// <summary>
-    /// 注入 UI 层的文件选择器实现。
+    /// 安装可替换性守卫（由 Core.Platform 在进程启动时注册）：返回 false 表示装配已冻结，
+    /// 本门面保持旧实现并抛错。Storage 只持有委托，不反向依赖 Platform。
+    /// </summary>
+    /// <param name="guard">守卫；入参为待注入实现，返回是否允许替换。</param>
+    public static void InstallReplacementGuard(Func<IFilePickerService, bool> guard)
+    {
+        System.ArgumentNullException.ThrowIfNull(guard);
+        Volatile.Write(ref s_replacementGuard, guard);
+    }
+
+    /// <summary>
+    /// 注入 UI 层的文件选择器实现；装配冻结后拒绝替换并保持旧实现。
     /// </summary>
     /// <param name="impl">选择器实现。</param>
     public static void Initialize(IFilePickerService impl)
     {
-        _impl = impl ?? throw new System.ArgumentNullException(nameof(impl));
+        System.ArgumentNullException.ThrowIfNull(impl);
+        var guard = Volatile.Read(ref s_replacementGuard);
+        if (guard != null && !guard(impl))
+        {
+            throw new System.InvalidOperationException(
+                "文件选择器已在启动装配自检后冻结，禁止在常规运行中替换（ARCH-02）。");
+        }
+
+        _impl = impl;
     }
 
     /// <summary>当前注入的实现;未初始化时抛出异常(暴露接线遗漏)。</summary>

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 
@@ -53,6 +55,8 @@ public sealed class SettingsRepositoryStateChangedEventArgs : EventArgs
 /// </summary>
 public sealed class SettingsRepository
 {
+    private static readonly ILogger Log = AppLog.For<SettingsRepository>();
+
     private readonly ISettingsStore _store;
     private readonly AppSettings _defaults;
     private readonly bool _automaticCacheLimit;
@@ -192,7 +196,7 @@ public sealed class SettingsRepository
             {
                 outcome = SettingsLoadOutcome.Unreadable;
                 writable = false;
-                Console.Error.WriteLine($"[SettingsRepository] 读取设置失败: {ex}");
+                Log.LogError(ex, "[SettingsRepository] 读取设置失败");
                 LastLoadError = StatusMessages.PlainFailed(Strings.Action.ReadSettings, StatusMessages.ReasonFor(ex));
             }
 
@@ -263,7 +267,7 @@ public sealed class SettingsRepository
             catch (UserFacingException ex) when (IsReadOnlyDefaultRoot)
             {
                 // 只读数据根下的写入失败意味着设置文档永远不可落盘：进入不可写态，锁外发布一次状态。
-                Console.Error.WriteLine($"[SettingsRepository] 保存设置失败（只读数据根）: {ex}");
+                Log.LogError(ex, "[SettingsRepository] 保存设置失败（只读数据根）");
                 var (reason, advice) = StatusMessages.ReasonAndAdviceFor(ex);
                 LastSaveError = StatusMessages.PlainFailed(Strings.Action.SaveSettings, reason,
                     advice ?? Strings.Advice.ChangesNotSaved);
@@ -272,7 +276,7 @@ public sealed class SettingsRepository
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"[SettingsRepository] 保存设置失败: {ex}");
+                Log.LogError(ex, "[SettingsRepository] 保存设置失败");
                 LastSaveError = StatusMessages.ReasonFor(ex);
             }
         }
@@ -310,7 +314,7 @@ public sealed class SettingsRepository
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[SettingsRepository] 备份设置文件失败: {ex}");
+            Log.LogError(ex, "[SettingsRepository] 备份设置文件失败");
             LastLoadError = StatusMessages.PlainFailed(Strings.Action.BackupSettings, StatusMessages.ReasonFor(ex));
             return null;
         }

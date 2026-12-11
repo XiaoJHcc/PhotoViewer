@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
@@ -25,6 +27,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public static class DinoFeatureCache
 {
+    private static readonly ILogger Log = AppLog.For(typeof(DinoFeatureCache));
+
     /// <summary>喂给 DINO 的图片短边像素(大于模型输入边长即可,留余量给中心裁剪/缩放)。</summary>
     private const int FeaturingShortSide = 560;
 
@@ -322,7 +326,7 @@ public static class DinoFeatureCache
             bitmap = lease.Image;
             if (bitmap == null)
             {
-                Console.WriteLine($"[DinoFeatureCache] no thumbnail for {file.Name}, skip");
+                Log.LogDebug($"[DinoFeatureCache] no thumbnail for {file.Name}, skip");
                 return null;
             }
 
@@ -341,7 +345,7 @@ public static class DinoFeatureCache
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[DinoFeatureCache] persist failed for {file.Name}: {ex.Message}");
+                Log.LogWarning(ex, "[DinoFeatureCache] persist failed for {FileName}", file.Name);
             }
 
             if (persisted && !ct.IsCancellationRequested)
@@ -351,7 +355,7 @@ public static class DinoFeatureCache
         }
         catch (FileNotFoundException fnf)
         {
-            Console.WriteLine($"[DinoFeatureCache] model missing: {fnf.Message}");
+            Log.LogWarning(fnf, "[DinoFeatureCache] model missing");
             return null;
         }
         catch (OperationCanceledException)
@@ -360,7 +364,7 @@ public static class DinoFeatureCache
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DinoFeatureCache] extract failed for {file.Name}: {ex.Message}");
+            Log.LogWarning(ex, "[DinoFeatureCache] extract failed for {FileName}", file.Name);
             return null;
         }
         finally
@@ -381,7 +385,7 @@ public static class DinoFeatureCache
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DinoFeatureCache] db read failed ({fingerprint}): {ex.Message}");
+            Log.LogWarning(ex, "[DinoFeatureCache] db read failed ({Fingerprint})", fingerprint);
             return null;
         }
     }

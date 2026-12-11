@@ -28,7 +28,7 @@ internal static class RefreshRegressionChecks
         a.UpdateCachedRating(5);
         b.UpdateCachedRating(5);
         PhotoGroupMap.Build([a, b], false, [new PhotoFormatRule("jpg", "JPG", [".jpg"])]);
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var dispatcher = new DelayedDispatcher();
         UiDispatcher.Initialize(dispatcher);
         try
@@ -94,7 +94,7 @@ internal static class RefreshRegressionChecks
         await File.WriteAllBytesAsync(photoPath, Jpeg(3));
         await File.WriteAllBytesAsync(sidecarPath, Packet(3));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var folder = new LocalFolderRef(directory);
         await main.FolderVM.OpenFolderAsync(folder);
         var photo = main.FolderVM.AllFiles.Single();
@@ -145,7 +145,7 @@ internal static class RefreshRegressionChecks
     private static async Task VerifyFilterSessionAsync(Checks c, string root)
     {
         c.Section("FILTER-02 / FILTER-03：默认拍摄时间与星级多选");
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var filter = main.FileVM.FilterBar;
         c.Equal("新会话默认拍摄时间", SortMode.Date, filter.SortMode);
         c.Equal("新会话默认升序", SortOrder.Ascending, filter.SortOrder);

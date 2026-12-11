@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using ReactiveUI;
 using System;
 using System.Collections.Generic;
@@ -27,6 +29,8 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// </summary>
 public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<SimilarityPanelViewModel>();
+
     private readonly IFilePaneHost _host;
     private readonly ThumbnailListViewModel _thumbnailList;
     private readonly IFolderSource _folder;
@@ -392,7 +396,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine("相似度计算失败: " + ex.Message);
+            Log.LogWarning(ex, "相似度计算失败");
         }
     }
 

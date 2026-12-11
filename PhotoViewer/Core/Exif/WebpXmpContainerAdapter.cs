@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Buffers.Binary;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
@@ -12,6 +14,8 @@ namespace PhotoViewer.Core.Exif;
 /// </summary>
 public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
 {
+    private static readonly ILogger Log = AppLog.For<WebpXmpContainerAdapter>();
+
     private static readonly uint XmpFourCc = BinaryPrimitives.ReadUInt32LittleEndian("XMP "u8);
     private static readonly uint Vp8xFourCc = BinaryPrimitives.ReadUInt32LittleEndian("VP8X"u8);
 
@@ -149,7 +153,7 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
 
     private static InvalidDataException Invalid(string detail, long? offset = null, string? reason = null)
     {
-        Console.Error.WriteLine(offset is { } value
+        Log.LogError(offset is { } value
             ? $"WebP XMP 解析失败（偏移 {value}）：{detail}"
             : $"WebP XMP 解析失败：{detail}");
         return new InvalidDataException(reason ?? Strings.Reason.WebpInvalid);
@@ -157,7 +161,7 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
 
     private static EndOfStreamException Truncated(string detail)
     {
-        Console.Error.WriteLine($"WebP XMP 解析失败：{detail}");
+        Log.LogError($"WebP XMP 解析失败：{detail}");
         return new EndOfStreamException(Strings.Reason.WebpInvalid);
     }
 

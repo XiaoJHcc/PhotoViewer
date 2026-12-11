@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,6 +19,8 @@ namespace PhotoViewer.Core.Decoding;
 /// </summary>
 public static class DecodeScheduler
 {
+    private static readonly ILogger Log = AppLog.For(typeof(DecodeScheduler));
+
     private sealed class WorkItem
     {
         public required string Key;
@@ -137,7 +141,7 @@ public static class DecodeScheduler
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[DecodeScheduler] P0 work failed ({key}): {ex.Message}");
+                    Log.LogWarning(ex, "[DecodeScheduler] P0 work failed ({Key})", key);
                 }
                 finally
                 {
@@ -231,7 +235,7 @@ public static class DecodeScheduler
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DecodeScheduler] work failed ({item.Key}): {ex.Message}");
+            Log.LogWarning(ex, "[DecodeScheduler] work failed ({ItemKey})", item.Key);
         }
         finally
         {

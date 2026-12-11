@@ -19,6 +19,8 @@
     <PackageVersion Include="LibHeif.Native.win-x64" Version="1.15.1" />
     <PackageVersion Include="MetadataExtractor" Version="2.9.3" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.5" />
+    <!-- 共享层结构化日志契约（ARCH-07）：只引 Abstractions，输出端由四端注入 -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.5" />
     <PackageVersion Include="WicNet" Version="1.8.4.1" />
     <!-- Android 原生壳：Material 3 主题/控件、RecyclerView 胶片栏、Window insets、BottomSheet Fragment -->
     <PackageVersion Include="Xamarin.AndroidX.Fragment" Version="1.9.0" />

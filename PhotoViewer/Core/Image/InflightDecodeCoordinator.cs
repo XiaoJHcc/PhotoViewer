@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 internal sealed class InflightDecodeCoordinator
 {
+    private static readonly ILogger Log = AppLog.For<InflightDecodeCoordinator>();
+
     private readonly BitmapCacheStore _cache;
     private readonly BitmapEvictionPolicy _eviction;
     private readonly Func<IPresentationImageDecoder?> _presentationDecoder;
@@ -338,7 +342,7 @@ internal sealed class InflightDecodeCoordinator
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to decode proxy ({file.Name}): {ex.Message}");
+                Log.LogWarning(ex, "Failed to decode proxy ({FileName})", file.Name);
                 return null;   // 代理失败不抛出,调用方回退 Full
             }
         }
@@ -473,7 +477,7 @@ internal sealed class InflightDecodeCoordinator
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to load image ({file.Name}): {ex.Message}");
+                Log.LogWarning(ex, "Failed to load image ({FileName})", file.Name);
                 throw;
             }
         }
@@ -520,7 +524,7 @@ internal sealed class InflightDecodeCoordinator
             // 验证原始图像是否有效
             if (originalImage == null || originalImage.Width <= 0 || originalImage.Height <= 0)
             {
-                Console.WriteLine($"Invalid image loaded from file: {file.Name}");
+                Log.LogWarning($"Invalid image loaded from file: {file.Name}");
                 originalImage?.Dispose();
                 return null;
             }
@@ -547,7 +551,7 @@ internal sealed class InflightDecodeCoordinator
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to load and rotate image ({file.Name}): {ex.Message}");
+            Log.LogWarning(ex, "Failed to load and rotate image ({FileName})", file.Name);
             throw;
         }
     }
@@ -564,7 +568,7 @@ internal sealed class InflightDecodeCoordinator
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to read EXIF orientation for {file.Name}: {ex.Message}");
+            Log.LogWarning(ex, "Failed to read EXIF orientation for {FileName}", file.Name);
             return 1;
         }
     }
@@ -592,7 +596,7 @@ internal sealed class InflightDecodeCoordinator
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to apply EXIF rotation (orientation: {orientation}): {ex.Message}");
+            Log.LogWarning(ex, "Failed to apply EXIF rotation (orientation: {Orientation})", orientation);
             return null; // 旋转失败时返回null，由调用方处理
         }
     }

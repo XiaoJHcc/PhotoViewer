@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +24,8 @@ namespace PhotoViewer.Core.Memory;
 /// </summary>
 public static class MemoryGovernor
 {
+    private static readonly ILogger Log = AppLog.For(typeof(MemoryGovernor));
+
     // ---- 进入阈值(可用内存占预算百分比);退出阈值 = 进入 + 迟滞带宽 ----
     /// <summary>Caution 进入阈值(%)。高级调节项,后续进设置页。</summary>
     public static double CautionEnterPercent { get; set; } = 20;
@@ -49,7 +53,7 @@ public static class MemoryGovernor
     // 本轮高压是否真的到过 Warning/Critical;只有从高压恢复才进入观察期,短暂 Caution 不触发。
     private static bool _wasHighPressure;
     private static long _reservedBytes;
-    private static string? _logPath;
+    private static RollingLogFile? _eventSink;
     private static long _lastRefusalLogTicks;
 
     /// <summary>当前压力级别。</summary>
@@ -120,10 +124,34 @@ public static class MemoryGovernor
     /// </summary>
     public static void Initialize(IMemoryBudgetProvider provider, string? logPath = null)
     {
+        ArgumentNullException.ThrowIfNull(provider);
+        var eventsPath = logPath ?? AppDataRoot.MemoryEventsPath;
+        // 路径在登记前规范化：裸文件名或缺目录时回落到数据根 logs/，避免登记成功后才抛参数异常。
+        var directory = Path.GetDirectoryName(eventsPath);
+        if (string.IsNullOrWhiteSpace(directory)) directory = AppDataRoot.LogsDirectory;
+        var fileName = Path.GetFileName(eventsPath);
+        if (string.IsNullOrWhiteSpace(fileName)) fileName = "memory-events.jsonl";
+        // MEM-06 事件流按 ARCH-07 统一滚动：单文件 4 MB、保留 3 份；超限整条丢弃，绝不写出半条 JSON。
+        var sink = new RollingLogFile(
+            directory, fileName, RollingLogFile.DefaultMaxFileBytes, RollingLogFile.DefaultRetainedFiles,
+            dropOversizedRecords: true);
+
+        try
+        {
+            // 先登记后启动：冻结拒绝时预算源、探测计时器与事件流都保持原状；路径问题已在登记前排除。
+            AppPlatformRegistry.Register(AppPlatformSlot.MemoryBudgetProvider, provider);
+        }
+        catch
+        {
+            sink.Dispose();
+            throw;
+        }
+
         lock (_gate)
         {
-            _provider = provider ?? throw new ArgumentNullException(nameof(provider));
-            _logPath = logPath ?? AppDataRoot.MemoryEventsPath;
+            _provider = provider;
+            _eventSink?.Dispose();
+            _eventSink = sink;
             _timer?.Dispose();
             _timer = new Timer(_ => SafeEvaluate(), null, ProbeInterval, ProbeInterval);
         }
@@ -144,7 +172,8 @@ public static class MemoryGovernor
             _timer?.Dispose();
             _timer = null;
             _provider = null;
-            _logPath = null;
+            _eventSink?.Dispose();
+            _eventSink = null;
         }
     }
 
@@ -398,7 +427,7 @@ public static class MemoryGovernor
 
         // 每轮探测都通知容量推导(预算/驻留会随缓存与系统水位漂移,2s 粒度足够)
         try { Probed?.Invoke(); }
-        catch (Exception ex) { Console.WriteLine($"[MemoryGovernor] Probed subscriber failed: {ex.Message}"); }
+        catch (Exception ex) { Log.LogWarning(ex, "[MemoryGovernor] Probed subscriber failed"); }
     }
 
     /// <summary>
@@ -447,18 +476,18 @@ public static class MemoryGovernor
             foreach (var client in clients)
             {
                 try { client.Trim(next); }
-                catch (Exception ex) { Console.WriteLine($"[MemoryGovernor] client {client.Name} Trim({next}) failed: {ex.Message}"); }
+                catch (Exception ex) { Log.LogWarning(ex, "[MemoryGovernor] client {ClientName} Trim({Next}) failed", client.Name, next); }
             }
         }
 
         try { LevelChanged?.Invoke(next); }
-        catch (Exception ex) { Console.WriteLine($"[MemoryGovernor] LevelChanged subscriber failed: {ex.Message}"); }
+        catch (Exception ex) { Log.LogWarning(ex, "[MemoryGovernor] LevelChanged subscriber failed"); }
     }
 
     private static void SafeEvaluate()
     {
         try { EvaluateNow(); }
-        catch (Exception ex) { Console.WriteLine($"[MemoryGovernor] probe failed: {ex.Message}"); }
+        catch (Exception ex) { Log.LogWarning(ex, "[MemoryGovernor] probe failed"); }
     }
 
     // ---- 账本 ----
@@ -485,14 +514,14 @@ public static class MemoryGovernor
     {
         try
         {
-            string? path;
+            RollingLogFile? sink;
             IMemoryClient[] clients;
             lock (_gate)
             {
-                path = _logPath;
+                sink = _eventSink;
                 clients = _clients.ToArray();
             }
-            if (path == null) return;
+            if (sink == null) return;
 
             var (missCount, missP50, missMean) = PerfTrace.RecentMissStats();
             var sb = new StringBuilder(512);
@@ -519,7 +548,7 @@ public static class MemoryGovernor
                 sb.Append("{\"").Append(clients[i].Name).Append("\":").Append(fp / 1048576).Append('}');
             }
             sb.Append("]}");
-            File.AppendAllText(path, sb.ToString() + Environment.NewLine);
+            sink.Write(sb.ToString());
         }
         catch
         {

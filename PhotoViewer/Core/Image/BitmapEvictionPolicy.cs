@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,6 +19,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 internal sealed class BitmapEvictionPolicy : IMemoryClient
 {
+    private static readonly ILogger Log = AppLog.For<BitmapEvictionPolicy>();
+
     /// <summary>有效主分区字节下限。</summary>
     private const long MinimumCacheBytes = 256L * 1024 * 1024;
 
@@ -315,12 +319,12 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
 
                 _cache.PublishRemoved(removed);
 
-                Console.WriteLine($"Cache cleanup completed: removed {removed.Count} items, " +
+                Log.LogDebug($"Cache cleanup completed: removed {removed.Count} items, " +
                                   $"current cache: {_cache.FullCount} items, {_cache.FullSize / (1024 * 1024)} MB");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Cache cleanup failed: {ex.Message}");
+                Log.LogWarning(ex, "Cache cleanup failed");
             }
         }
     }
@@ -383,7 +387,7 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BitmapLoader] Trim({level}) failed: {ex.Message}");
+                Log.LogWarning(ex, "[BitmapLoader] Trim({Level}) failed", level);
             }
         }
     }

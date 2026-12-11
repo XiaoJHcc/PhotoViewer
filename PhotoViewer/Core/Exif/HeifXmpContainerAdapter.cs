@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Buffers.Binary;
 using System.Text;
 using PhotoViewer.Core.Design;
@@ -22,6 +24,8 @@ namespace PhotoViewer.Core.Exif;
 /// </remarks>
 public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
 {
+    private static readonly ILogger Log = AppLog.For<HeifXmpContainerAdapter>();
+
     private const uint BoxMeta = 0x6D657461;
     private const uint BoxPitm = 0x7069746D;
     private const uint BoxIinf = 0x69696E66;
@@ -172,7 +176,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
                     other, otherExtent, idat, meta.PayloadOffset, fileLength);
                 if (otherStart < xmpEnd && otherEnd > offset)
                 {
-                    Console.Error.WriteLine(
+                    Log.LogError(
                         $"XMP 项范围 {offset}+{extent.Length} 与 item {other.ItemId} 的 " +
                         $"extent {otherStart}+{otherEnd - otherStart} 重叠或共享字节");
                     throw Unsupported(SharedStorageMessage);
@@ -244,7 +248,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     {
         if (left < 0 || right < 0 || left > long.MaxValue - right)
         {
-            Console.Error.WriteLine(what + " 相加溢出或为负");
+            Log.LogError(what + " 相加溢出或为负");
             throw Unsupported(StructureDamagedMessage);
         }
         return left + right;
@@ -254,7 +258,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
     {
         if (start < 0 || length < 0 || start > long.MaxValue - length)
         {
-            Console.Error.WriteLine(what + " 相加溢出或为负");
+            Log.LogError(what + " 相加溢出或为负");
             throw Unsupported(StructureDamagedMessage);
         }
         return start + length;
@@ -474,7 +478,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
 
         if (candidates.Count > 1)
         {
-            Console.Error.WriteLine(
+            Log.LogError(
                 "存在 " + candidates.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +
                 " 个 XML/RDF mime 项（" + string.Join(",", candidates.Select(item => item.ItemId)) +
                 "）");
@@ -609,7 +613,7 @@ public sealed class HeifXmpContainerAdapter : IXmpContainerAdapter
         while (position < end && data[position] != 0) position++;
         if (position >= end)
         {
-            Console.Error.WriteLine(what + "缺少终止符");
+            Log.LogError(what + "缺少终止符");
             throw Unsupported(StructureDamagedMessage);
         }
         var value = Encoding.UTF8.GetString(data.Slice(start, position - start));

@@ -13,6 +13,7 @@ using Microsoft.ML.OnnxRuntime;
 #endif
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
@@ -143,6 +144,14 @@ public static class AndroidNativeShell
             activity.FilesDir!.AbsolutePath,
             AppDataRootProfile.Mobile,
             rootOverride);
+        // ARCH-07：数据根就绪后立即装配 Logcat 与私有滚动日志文件。
+        // 进程级一次性装配：进程存活期间日志门面不关闭（Activity 重建/退出后重进都沿用同一输出端）。
+        if (!AppLog.IsInitialized) AppLog.InitializePlatform(AppDataRoot.LogsDirectory, new AndroidLogProvider());
+        if (rootOverride != null)
+        {
+            // 验收/压测是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
+            if (!AppPlatformRegistry.IsAcceptanceIsolationActive) _ = AppPlatformRegistry.BeginAcceptanceIsolation("Android 隔离运行");
+        }
         if (string.Equals(intent?.GetStringExtra("pv-check"), "color", StringComparison.OrdinalIgnoreCase))
             AndroidSettingsStorage.UseIsolatedProfile("color");
         else if (!string.IsNullOrWhiteSpace(intent?.GetStringExtra("pv-stress")))
@@ -178,29 +187,30 @@ public static class AndroidNativeShell
         if (!string.IsNullOrWhiteSpace(perfProbeFolder))
             return RunPerfProbe(activity, perfProbeFolder, intent?.GetIntExtra("pv-perf-probe-target", 0) ?? 0);
 
-        if (_main == null)
-        {
-            // SHELL-07：Android 实现手机形态；能力位在共享 VM 读取布局模式列表之前置位。
-            LayoutCapabilities.PhoneLayoutSupported = true;
-            var settingsRepository = CreateSettingsRepository();
-            // 打开请求通道先于 VM 建立：外部打开在界面就绪前即可投递，由 OpenCoordinator 顺序消费。
-            _openRequests ??= new OpenRequestChannel();
-            // 存储访问租约走 Android SAF 实现（校验/补取持久授权），不再用默认 Local（对 content:// 不校验）。
-            var storageAccess = new AndroidStorageAccessSessionFactory(
-                new AndroidStorageAccessManager(activity.ContentResolver ?? Application.Context.ContentResolver!));
-            _main = new MainViewModel(settingsRepository, new AndroidViewStateStore(), _openRequests, storageAccess);
-            Console.WriteLine("[Native] 共享 MainViewModel 就绪");
-        }
+        EnsureMainViewModel(activity);
+        var main = _main ?? throw new InvalidOperationException("共享 MainViewModel 未就绪");
         _session ??= new PhotoLoadSession();
-        _toolsPresenter = new AndroidToolsPresenter(activity, _main);
-        NativeWindowPresenter.Initialize(new AndroidNativeWindowPresenter(activity, _settingsPresenter!, _toolsPresenter, _main.Tools));
+        var session = _session;
+        _toolsPresenter = new AndroidToolsPresenter(activity, main);
+        NativeWindowPresenter.Initialize(new AndroidNativeWindowPresenter(activity, _settingsPresenter!, _toolsPresenter, main.Tools));
 
         Console.WriteLine($"[Native] Android 原生壳就绪；intent action={intent?.Action}");
         _root?.Dispose();
-        _root = new AndroidNativeRootView(activity, _main, _session);
+        _root = new AndroidNativeRootView(activity, main, session);
+
+        // APP-05 外部打开与单实例桥接：启动 Intent/SAF 打开统一投递到本进程通道。
+        if (_openRequests is { } externalInbox)
+        {
+            AppPlatformRegistry.Register(
+                AppPlatformSlot.ExternalOpenBridge,
+                new ExternalOpenBridge("Android", "AndroidBootstrapActivity→AndroidNativeShell", externalInbox));
+        }
+
+        // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
+        AppPlatformRegistry.VerifyAssemblyComplete("Android");
         HandleIntent(intent);
-        AndroidNativeChecks.MaybeStart(activity, _main, _session, _root, intent?.GetStringExtra("pv-check"));
-        if (intent != null) MaybeStartStress(activity, intent, _main, _session);
+        AndroidNativeChecks.MaybeStart(activity, main, session, _root, intent?.GetStringExtra("pv-check"));
+        if (intent != null) MaybeStartStress(activity, intent, main, session);
         return _root;
     }
 
@@ -305,7 +315,6 @@ public static class AndroidNativeShell
         _root = null;
         var main = _main;
         _main = null;
-        _openRequests = null;
         var session = _session;
         _session = null;
 
@@ -331,6 +340,47 @@ public static class AndroidNativeShell
         DecodeScheduler.Shutdown();
         ImageBufferPool.Shutdown();
         MemoryGovernor.Shutdown();
+        // 日志门面与请求通道属进程级：Activity 退出后同进程再次进入仍要沿用，由 OS 在进程结束时回收。
+    }
+
+    /// <summary>
+    /// 建立（或重建）共享 VM：进程级端口一律复用已登记实例，Activity 重建或退出重进都不会再注入新实现。
+    /// </summary>
+    /// <param name="activity">当前 Activity（提供 ContentResolver）。</param>
+    private static void EnsureMainViewModel(Activity activity)
+    {
+        if (_main != null) return;
+
+        // SHELL-07：Android 实现手机形态；等值写入在注册表里是幂等的，重建时不会触发冻结异常。
+        LayoutCapabilities.PhoneLayoutSupported = true;
+
+        var store = AppPlatformRegistry.Get(AppPlatformSlot.SettingsStore) as ISettingsStore
+            ?? new AndroidSettingsStorage();
+        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store);
+        var settingsRepository = CreateSettingsRepository(store);
+
+        // 打开请求通道先于 VM 建立：外部打开在界面就绪前即可投递，由 OpenCoordinator 顺序消费；
+        // 通道跨 Activity 生命周期保留，外部打开桥接登记因此保持等值。
+        _openRequests ??= new OpenRequestChannel();
+
+        // 存储访问租约走 Android SAF 实现（校验/补取持久授权）；重建时复用已登记工厂，不再替换全局策略。
+        var storageAccess = AppPlatformRegistry.Get(AppPlatformSlot.StorageAccessSessionFactory) as IStorageAccessSessionFactory
+            ?? new AndroidStorageAccessSessionFactory(
+                new AndroidStorageAccessManager(activity.ContentResolver ?? Application.Context.ContentResolver!));
+
+        var viewState = AppPlatformRegistry.Get(AppPlatformSlot.ViewStateStore) as IViewStateStore
+            ?? new AndroidViewStateStore();
+        AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
+
+        // Activity 退出时内存管家按 APP-06 停探针；同进程重进时用已登记预算源重建，避免准入退化成全放行。
+        if (AppPlatformRegistry.Get(AppPlatformSlot.MemoryBudgetProvider) is IMemoryBudgetProvider budget
+            && MemoryGovernor.BudgetBytes == 0)
+        {
+            MemoryGovernor.Initialize(budget, AppDataRoot.MemoryEventsPath);
+        }
+
+        _main = new MainViewModel(settingsRepository, viewState, _openRequests, storageAccess);
+        Console.WriteLine("[Native] 共享 MainViewModel 就绪");
     }
 
     /// <summary>
@@ -339,10 +389,11 @@ public static class AndroidNativeShell
     /// （SharedPreferences 读取不依赖 UI 线程，不会死锁）。
     /// </summary>
     /// <returns>已完成初始化的设置仓库。</returns>
-    private static SettingsRepository CreateSettingsRepository()
+    /// <param name="store">已登记的设置存储（重建时复用同一实例）。</param>
+    private static SettingsRepository CreateSettingsRepository(ISettingsStore store)
     {
         var repository = new SettingsRepository(
-            new AndroidSettingsStorage(),
+            store,
             new AndroidPerformanceBudget(),
             appleKeyboard: false,
             automaticCacheLimit: true);
@@ -376,6 +427,9 @@ public static class AndroidNativeShell
         _initialized = true;
         // 本地存储引用的卷画像必须早于任何引用建立：主存储与外置 SD/USB 按卷特征归类，子项继承。
         LocalStorageProfile.Configure(AndroidStorageProfileProbe.Detect);
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.StorageProfileProbe,
+            (Func<string, StorageProfile>)AndroidStorageProfileProbe.Detect);
         AndroidDisplayCapabilities.Detect(activity);
         var dispatcher = new AndroidUiDispatcher();
         dispatcher.InstallSynchronizationContext();
@@ -386,8 +440,11 @@ public static class AndroidNativeShell
         reactiveBuilder.WithMainThreadScheduler(dispatcher.MainThreadScheduler);
         reactiveBuilder.BuildApp();
 
-        _filePicker = new AndroidFilePicker(activity);
-        FilePicker.Initialize(_filePicker);
+        var filePicker = new AndroidFilePicker(activity);
+        // 先登记后赋值：装配冻结拒绝时门面与字段都保持旧实现。
+        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
+        FilePicker.Initialize(filePicker);
+        _filePicker = filePicker;
         AppResources.Initialize(new AndroidAppResourceProvider());
 #if PHOTOVIEWER_DINO
         using (var model = AppResources.OpenAsset(PhotoViewer.Core.AI.DinoModelResources.ModelAssetUri))
@@ -402,6 +459,10 @@ public static class AndroidNativeShell
         PerformanceBudget.Initialize(new AndroidPerformanceBudget());
         MemoryGovernor.Initialize(new AndroidMemoryBudgetProvider());
         // Android 14+ 前台不再收到 RUNNING_* trim 回调，缓存容量改由实测预算推导（忽略用户两项上限）。
+        // 先登记布局口径，再由 setter 写入同一注册记录（两者同受装配冻结约束）。
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.LayoutCapabilities,
+            new PlatformLayoutCapabilities(PhoneLayout: true, AutomaticCacheLimit: true));
         BitmapLoader.AutomaticCacheLimit = true;
         // 空闲像素缓冲按预算的 1/8 封顶（模拟器 ~1.1GB 预算 → ~140MB），大图缓冲不长期占着不还。
         long governorBudget = MemoryGovernor.BudgetBytes;
@@ -413,6 +474,9 @@ public static class AndroidNativeShell
         NativeSettingsPresenter.Initialize(_settingsPresenter);
 #if PHOTOVIEWER_DINO
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_Nnapi());
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.InferenceAccelerator,
+            new InferenceAcceleration("NNAPI"));
 #endif
         Console.WriteLine($"[Native] 平台门面就绪（dispatcher/heif/decode/budget/governor/storage/settings，edition={AndroidAppCapabilities.EditionName}）");
     }

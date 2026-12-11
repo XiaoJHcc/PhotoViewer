@@ -46,6 +46,7 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 |---|---|
 | [PhotoViewer/Core/AI/](PhotoViewer/Core/AI/AGENTS.md) | DINOv3、CV、相似聚类与分析展示器 |
 | [PhotoViewer/Core/Color/](PhotoViewer/Core/Color/AGENTS.md) | 色彩标签与线性/显示编码转换 |
+| [PhotoViewer/Core/Diagnostics/](PhotoViewer/Core/Diagnostics/AGENTS.md) | 结构化日志门面、日志工厂与私有滚动文件输出端 |
 | [PhotoViewer/Core/Database/](PhotoViewer/Core/Database/AGENTS.md) | SQLite 照片缓存、指纹与特征表 |
 | [PhotoViewer/Core/Decoding/](PhotoViewer/Core/Decoding/AGENTS.md) | 解码调度、编解码器、HEIF/RAW 门面与解码端口 |
 | [PhotoViewer/Core/Exif/](PhotoViewer/Core/Exif/AGENTS.md) | EXIF/XMP 读写与标签解析 |
@@ -55,7 +56,7 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer/Core/Input/](PhotoViewer/Core/Input/AGENTS.md) | 平台中立手势与快捷键模型 |
 | [PhotoViewer/Core/Library/](PhotoViewer/Core/Library/AGENTS.md) | 照片目录领域实体：`ImageFile`、`PhotoGroupMap` 与列表缩略图端口 |
 | [PhotoViewer/Core/Memory/](PhotoViewer/Core/Memory/AGENTS.md) | 内存压力状态机、缓冲池、解码票面、预算与准入 |
-| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、应用活跃闸与平台能力抽象 |
+| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、应用活跃闸、平台能力抽象与启动装配注册表 |
 | [PhotoViewer/Core/Rating/](PhotoViewer/Core/Rating/AGENTS.md) | 全来源评分事务与星级同步 |
 | [PhotoViewer/Core/Settings/](PhotoViewer/Core/Settings/AGENTS.md) | JSON 设置持久化、命令目录与功能开放策略 |
 | [PhotoViewer/Core/Storage/](PhotoViewer/Core/Storage/AGENTS.md) | 存储引用与文件选择器抽象 |

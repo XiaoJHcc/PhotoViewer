@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Reactive;
 using System.Threading.Tasks;
@@ -176,7 +178,7 @@ public partial class SettingsViewModel
         catch (Exception ex)
         {
             ClearDbStatus = Strings.Settings.AiClearFailed(StatusMessages.ReasonFor(ex));
-            Console.Error.WriteLine($"[Settings] clear database failed: {ex}");
+            Log.LogError(ex, "[Settings] clear database failed");
         }
         finally
         {

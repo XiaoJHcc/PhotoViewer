@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -14,6 +16,8 @@ namespace PhotoViewer.Core.AI;
 /// <summary>标准版 CV 诊断页：只读既有 CV 或对当前照片显式现算，不写数据库。</summary>
 public sealed class CvDiagnosticPresenter : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<CvDiagnosticPresenter>();
+
     private const int ThumbnailShortSide = 560;
     public const int CvGridPixels = CvGridResult.GridSize;
 
@@ -151,7 +155,7 @@ public sealed class CvDiagnosticPresenter : IDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[CvDiagnosticPresenter] 诊断计算失败: {ex}");
+            Log.LogError(ex, "[CvDiagnosticPresenter] 诊断计算失败");
             Post(() => ClearAll(Strings.Tools.DiagStatusFailed(StatusMessages.ReasonFor(ex))), ct);
         }
         finally

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Threading;
 
@@ -10,6 +12,8 @@ namespace PhotoViewer.Core.Platform;
 /// </summary>
 public static class ApplicationActivityGate
 {
+    private static readonly ILogger Log = AppLog.For(typeof(ApplicationActivityGate));
+
     private static readonly object Gate = new();
     private static bool _isActive = true;
     private static long _generation;
@@ -79,7 +83,7 @@ public static class ApplicationActivityGate
             }
             catch (AggregateException ex)
             {
-                Console.WriteLine($"[ApplicationActivityGate] cancel callback failed: {ex.GetBaseException().Message}");
+                Log.LogWarning(ex, "[ApplicationActivityGate] cancel callback failed");
             }
         }
 
@@ -92,7 +96,7 @@ public static class ApplicationActivityGate
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ApplicationActivityGate] changed handler failed: {ex}");
+                Log.LogWarning(ex, "[ApplicationActivityGate] changed handler failed");
             }
         }
 

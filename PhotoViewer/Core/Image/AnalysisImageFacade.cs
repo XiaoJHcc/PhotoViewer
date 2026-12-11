@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -19,6 +21,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 internal sealed class AnalysisImageFacade
 {
+    private static readonly ILogger Log = AppLog.For<AnalysisImageFacade>();
+
     /// <summary>分析工作集估算里源编码之外的每像素字节：sRGB8 产物 + 方向变换第二份缓冲 + float 亮度平面。</summary>
     private const int AnalysisExtraBytesPerPixel = 12;
 
@@ -255,7 +259,7 @@ internal sealed class AnalysisImageFacade
         catch (OutOfMemoryException) { throw; }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to decode analysis image ({file.Name}): {ex.Message}");
+            Log.LogWarning(ex, "Failed to decode analysis image ({FileName})", file.Name);
             return null;
         }
     }

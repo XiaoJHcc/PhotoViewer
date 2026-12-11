@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Decoding;
@@ -28,7 +29,7 @@ public interface IRawDecoder
 /// </summary>
 public static class RawLoader
 {
-    private static IRawDecoder _decoder = new NoopRawDecoder();
+    private static IRawDecoder? _decoder;
 
     /// <summary>
     /// 最近一次 RAW 解码失败的原因。当 DecodeAsync 返回 null 时可读取此属性辅助诊断。
@@ -39,17 +40,20 @@ public static class RawLoader
 
     public static void SetLastDecodeError(string? error) => _lastDecodeError = error;
 
-    // 由各平台启动时注入具体实现
+    // 由各平台启动时注入具体实现；未注入即视为当前平台不支持 RAW，不回退到空实现实例。
     public static void Initialize(IRawDecoder decoder)
     {
-        _decoder = decoder ?? new NoopRawDecoder();
+        ArgumentNullException.ThrowIfNull(decoder);
+        // 先登记后赋值：冻结拒绝时解码后端保持旧实现。
+        AppPlatformRegistry.Register(AppPlatformSlot.RawDecoder, decoder);
+        _decoder = decoder;
     }
 
     /// <summary>当前平台是否有可用的 RAW 解码器。</summary>
-    public static bool IsSupported => _decoder.IsSupported;
+    public static bool IsSupported => _decoder?.IsSupported == true;
 
     /// <summary>当前解码器产物是否已是显示朝向。</summary>
-    public static bool OutputPreRotated => _decoder.IsSupported && _decoder.OutputPreRotated;
+    public static bool OutputPreRotated => _decoder?.IsSupported == true && _decoder.OutputPreRotated;
 
     // 与设置页「RAW」格式组的扩展名保持一致
     public static bool IsRawFile(string filePath)
@@ -83,18 +87,12 @@ public static class RawLoader
     public static Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
     {
         _lastDecodeError = null;
-        if (!_decoder.IsSupported)
+        var decoder = _decoder;
+        if (decoder?.IsSupported != true)
         {
             _lastDecodeError = "RAW 解码器不可用（未初始化或当前平台不支持）";
             return Task.FromResult<DecodedImage?>(null);
         }
-        return _decoder.DecodeAsync(file, maxSize);
-    }
-
-    private sealed class NoopRawDecoder : IRawDecoder
-    {
-        public bool IsSupported => false;
-        public bool OutputPreRotated => false;
-        public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize) => Task.FromResult<DecodedImage?>(null);
+        return decoder.DecodeAsync(file, maxSize);
     }
 }

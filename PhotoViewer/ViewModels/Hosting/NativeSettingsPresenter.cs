@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using PhotoViewer.ViewModels.Settings;
 
@@ -23,6 +25,8 @@ public interface INativeSettingsPresenter
 /// </summary>
 public static class NativeSettingsPresenter
 {
+    private static readonly ILogger Log = AppLog.For(typeof(NativeSettingsPresenter));
+
     private static INativeSettingsPresenter? _presenter;
 
     /// <summary>
@@ -47,7 +51,7 @@ public static class NativeSettingsPresenter
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"NativeSettingsPresenter.TryPresent failed: {ex.Message}");
+            Log.LogWarning(ex, "NativeSettingsPresenter.TryPresent failed");
             return false;
         }
     }

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,6 +41,8 @@ namespace PhotoViewer.Core.Decoding.Heif;
 /// </remarks>
 public static partial class FastHeifDecoder
 {
+    private static readonly ILogger Log = AppLog.For(typeof(FastHeifDecoder));
+
     private const string LibraryName = "pvhevc";
 
     /// <summary>当前生效的并发与排队参数(由 <see cref="Configure"/> 一次性写入,默认值等同 Windows 头历史口径)。</summary>
@@ -1648,7 +1652,7 @@ public static partial class FastHeifDecoder
             catch (Exception exception) when (exception is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
             {
                 s_available = false;
-                Console.WriteLine("[FastHeifDecoder] pvhevc.dll 不可用:" + exception.Message);
+                Log.LogWarning(exception, "[FastHeifDecoder] pvhevc.dll 不可用");
             }
 
             MemoryGovernor.Register(s_memoryClient);
@@ -1673,7 +1677,7 @@ public static partial class FastHeifDecoder
         }
         catch (InvalidOperationException exception)
         {
-            Console.WriteLine("[FastHeifDecoder] 程序集已有 DllImport 解析器,改用默认探测:" + exception.Message);
+            Log.LogDebug("[FastHeifDecoder] 程序集已有 DllImport 解析器,改用默认探测:" + exception.Message);
         }
     }
 

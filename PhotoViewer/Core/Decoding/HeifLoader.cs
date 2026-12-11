@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Decoding;
@@ -40,18 +41,24 @@ public interface IHeifDecoder
 
 public static class HeifLoader
 {
-    private static IHeifDecoder _decoder = new NoopHeifDecoder();
+    private static IHeifDecoder? _decoder;
     private static SemaphoreSlim _cpuDecodeSemaphore = new(8, 8);
     private static volatile int _cpuDecodeParallelism = 8;
 
-    // 由各平台启动时注入具体实现
+    // 由各平台启动时注入具体实现；未注入即视为当前平台不支持 HEIF，不回退到空实现实例。
     public static void Initialize(IHeifDecoder decoder)
     {
-        _decoder = decoder ?? new NoopHeifDecoder();
+        ArgumentNullException.ThrowIfNull(decoder);
+        // 先登记后赋值：冻结拒绝时解码后端保持旧实现。
+        AppPlatformRegistry.Register(AppPlatformSlot.HeifDecoder, decoder);
+        _decoder = decoder;
     }
 
+    /// <summary>当前平台是否有可用的 HEIF 解码器。</summary>
+    public static bool IsSupported => _decoder?.IsSupported == true;
+
     /// <summary>当前解码器产物是否已是显示朝向。</summary>
-    public static bool OutputPreRotated => _decoder.IsSupported && _decoder.OutputPreRotated;
+    public static bool OutputPreRotated => _decoder?.IsSupported == true && _decoder.OutputPreRotated;
 
     public static bool IsHeifFile(string filePath)
     {
@@ -87,13 +94,14 @@ public static class HeifLoader
     /// <summary>带本次请求独立诊断结果的 HEIF 解码。</summary>
     public static Task<HeifDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize = null)
     {
-        if (!_decoder.IsSupported)
+        var decoder = _decoder;
+        if (decoder?.IsSupported != true)
         {
             return Task.FromResult(new HeifDecodeResult(
                 null, "HEIF 解码器不可用（未初始化或当前平台不支持）"));
         }
 
-        return _decoder.DecodeWithDiagnosticsAsync(file, maxSize);
+        return decoder.DecodeWithDiagnosticsAsync(file, maxSize);
     }
 
     /// <summary>
@@ -128,13 +136,4 @@ public static class HeifLoader
         }
     }
 
-}
-
-// 为空
-internal sealed class NoopHeifDecoder : IHeifDecoder
-{
-    public bool IsSupported => false;
-    public bool OutputPreRotated => false;
-
-    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize) => Task.FromResult<DecodedImage?>(null);
 }

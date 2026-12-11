@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public sealed class FolderFeatureIndexSession : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<FolderFeatureIndexSession>();
+
     private readonly IStorageAccessSessionFactory _storageAccess;
     private readonly Func<IReadOnlyList<ImageFile>> _currentFiles;
     private readonly CancellationTokenSource _lifetime = new();
@@ -133,7 +137,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine("[SimilarityPanel] 未提取统计失败: " + ex.Message);
+            Log.LogWarning(ex, "[SimilarityPanel] 未提取统计失败");
         }
         finally
         {
@@ -174,7 +178,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SimilarityPanel] EvaluateUnindexed skip {group.Representative.Name}: {ex.Message}");
+                Log.LogDebug($"[SimilarityPanel] EvaluateUnindexed skip {group.Representative.Name}: {ex.Message}");
                 unindexed++;
             }
         }
@@ -201,7 +205,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[SimilarityPanel] 存储访问租约建立失败: {ex}");
+            Log.LogWarning(ex, "[SimilarityPanel] 存储访问租约建立失败");
             Error = $"{StatusMessages.FolderUnavailable}：{StatusMessages.ReasonFor(ex)}";
             PublishState();
             return false;
@@ -253,7 +257,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine("[SimilarityPanel] 批量提取异常: " + ex);
+                Log.LogWarning(ex, "[SimilarityPanel] 批量提取异常");
                 error = StatusMessages.ReasonFor(ex);
             }
             finally
@@ -285,7 +289,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine("[SimilarityPanel] 提取收尾失败: " + ex.Message);
+                Log.LogWarning(ex, "[SimilarityPanel] 提取收尾失败");
             }
         }
         finally
@@ -360,7 +364,7 @@ public sealed class FolderFeatureIndexSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SimilarityPanel] Attach 失败 {file.Name}: {ex}");
+                Log.LogWarning(ex, "[SimilarityPanel] Attach 失败 {FileName}", file.Name);
                 error ??= StatusMessages.ReasonFor(ex);
             }
         }

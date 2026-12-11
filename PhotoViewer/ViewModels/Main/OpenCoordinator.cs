@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +19,8 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 public sealed class OpenCoordinator : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<OpenCoordinator>();
+
     private readonly MainViewModel _main;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Task _consumer;
@@ -96,7 +100,7 @@ public sealed class OpenCoordinator : IDisposable
         if (target == null)
         {
             // 不支持的类型、空批次或无法识别的 URL：忽略并保持现状（OPEN-06）。
-            Console.WriteLine($"[Open] 请求没有可打开目标（{request.Source}）");
+            Log.LogWarning($"[Open] 请求没有可打开目标（{request.Source}）");
             return;
         }
 
@@ -153,7 +157,7 @@ public sealed class OpenCoordinator : IDisposable
     /// <summary>失败统一出口：日志 + UI 线程上的 STATE-03 文案，不静默、不产生未观察异常。</summary>
     private void ReportFailure(OpenRequest? request, Exception exception)
     {
-        Console.Error.WriteLine($"[Open] 外部打开失败（{request?.Source.ToString() ?? "unknown"}）：{exception}");
+        Log.LogError(exception, "[Open] 外部打开失败（{Value0}）：", request?.Source.ToString() ?? "unknown");
         var name = request == null ? null : TargetName(request);
         try
         {
@@ -161,7 +165,7 @@ public sealed class OpenCoordinator : IDisposable
         }
         catch (Exception dispatchFailure)
         {
-            Console.Error.WriteLine($"[Open] 失败提示无法投递：{dispatchFailure.Message}");
+            Log.LogError(dispatchFailure, "[Open] 失败提示无法投递：");
         }
     }
 

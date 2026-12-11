@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 public class BitmapPrefetcher : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<BitmapPrefetcher>();
+
     private readonly IPrefetchBrowseSource _browse;
     private readonly IPrefetchSettingsSource _settings;
     private readonly IPrefetchAnalysisPrewarmer _analysisPrewarmer;
@@ -252,7 +256,7 @@ public class BitmapPrefetcher : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BitmapPrefetcher] resume replan failed: {ex.Message}");
+                Log.LogWarning(ex, "[BitmapPrefetcher] resume replan failed");
             }
         }
     }
@@ -284,7 +288,7 @@ public class BitmapPrefetcher : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BitmapPrefetcher] proxy-ready replan failed: {ex.Message}");
+                Log.LogWarning(ex, "[BitmapPrefetcher] proxy-ready replan failed");
             }
         }
     }
@@ -478,7 +482,7 @@ public class BitmapPrefetcher : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BitmapPrefetcher] plan failed: {ex.Message}");
+                Log.LogWarning(ex, "[BitmapPrefetcher] plan failed");
             }
         });
     }
@@ -575,7 +579,7 @@ public class BitmapPrefetcher : IDisposable
             catch (OperationCanceledException) { /* 下一次滚动已取代本轮 */ }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BitmapPrefetcher] visible-center prefetch failed: {ex.Message}");
+                Log.LogWarning(ex, "[BitmapPrefetcher] visible-center prefetch failed");
             }
         }, ct);
     }
@@ -635,7 +639,7 @@ public class BitmapPrefetcher : IDisposable
                 catch (OperationCanceledException) { /* 取消正常 */ }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[BitmapPrefetcher] preload failed for {target.Name}: {ex.Message}");
+                    Log.LogWarning(ex, "[BitmapPrefetcher] preload failed for {TargetName}", target.Name);
                 }
             }, runAlongsideP0: alongside);
         }

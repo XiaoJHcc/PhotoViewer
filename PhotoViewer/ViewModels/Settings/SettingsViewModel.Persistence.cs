@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -160,7 +162,7 @@ public partial class SettingsViewModel
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"[Settings] 保存设置失败: {ex}");
+                Log.LogError(ex, "[Settings] 保存设置失败");
                 SetPersistenceStatus(WrapSaveError(StatusMessages.ReasonFor(ex)));
             }
 

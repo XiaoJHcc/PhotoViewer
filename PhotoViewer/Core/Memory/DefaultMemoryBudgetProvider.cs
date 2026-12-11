@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 
 namespace PhotoViewer.Core.Memory;
@@ -9,6 +11,8 @@ namespace PhotoViewer.Core.Memory;
 /// </summary>
 public sealed class DefaultMemoryBudgetProvider : IMemoryBudgetProvider
 {
+    private static readonly ILogger Log = AppLog.For<DefaultMemoryBudgetProvider>();
+
     /// <summary>桌面预算占物理内存的比例。</summary>
     private const double BudgetRatio = 0.5;
 
@@ -24,7 +28,7 @@ public sealed class DefaultMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[MemoryBudget] GetBudgetBytes failed: {ex.Message}");
+            Log.LogWarning(ex, "[MemoryBudget] GetBudgetBytes failed");
             return 0;
         }
     }

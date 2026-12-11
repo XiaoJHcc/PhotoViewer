@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Buffers.Binary;
 using System.Threading;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public static class AnalysisDataReader
 {
+    private static readonly ILogger Log = AppLog.For(typeof(AnalysisDataReader));
+
     /// <summary>
     /// 已成功读到的部分缓存。任一字段可能为 null,代表对应数据不在库或 schema 不匹配。
     /// </summary>
@@ -105,7 +109,7 @@ public static class AnalysisDataReader
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AnalysisDataReader] read failed for {fingerprint}: {ex.Message}");
+            Log.LogWarning(ex, "[AnalysisDataReader] read failed for {Fingerprint}", fingerprint);
             return new Result();
         }
     }

@@ -23,6 +23,7 @@
 | [AppleViewStateStore.cs](AppleViewStateStore.cs) | `IViewStateStore` 的 Apple 实现：每个视图状态一个独立偏好键，缺失返回 null。 |
 | [AppleMemoryFootprint.cs](AppleMemoryFootprint.cs) | 进程 `phys_footprint` 与整机可用内存的 P/Invoke 读取；ABI 依据见硬约束。 |
 | [AppleStorageProfileProbe.cs](AppleStorageProfileProbe.cs) | 本地卷画像：`statfs` 文件系统类型 + `NSUrl` 卷属性归入本机高速/可移除/网络档；Mac 与 iOS 启动期注入共享探测。 |
+| [ApplePlatformLogProvider.cs](ApplePlatformLogProvider.cs) | 平台日志输出端：Foundation `NSLog`（固定单参调用、消息内 `%` 转义为 `%%`，不进可变参数 ABI），写失败只停用该输出端；私有滚动文件由 `Core.Diagnostics` 组合。 |
 
 ## 验收与探针
 

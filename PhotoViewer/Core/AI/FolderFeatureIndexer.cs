@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public sealed class FolderFeatureIndexer
 {
+    private static readonly ILogger Log = AppLog.For<FolderFeatureIndexer>();
+
     /// <summary>喂给 DINO 的图片短边像素,与 <see cref="DinoFeatureCache"/> 保持一致。</summary>
     private const int FeaturingShortSide = 560;
 
@@ -123,7 +127,7 @@ public sealed class FolderFeatureIndexer
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[FolderFeatureIndexer] aborted: {ex}");
+                Log.LogWarning(ex, "[FolderFeatureIndexer] aborted");
                 Interlocked.CompareExchange(ref _lastError, StatusMessages.ReasonFor(ex), null);
             }
         }
@@ -159,11 +163,11 @@ public sealed class FolderFeatureIndexer
 
         _total = groups.Count;
         try { ProgressChanged?.Invoke(new IndexProgress(0, _total, 0)); }
-        catch (Exception ex) { Console.WriteLine($"[FolderFeatureIndexer] progress handler: {ex}"); }
-        Console.WriteLine($"[FolderFeatureIndexer] batch start groups={_total} files={files.Count}");
+        catch (Exception ex) { Log.LogWarning(ex, "[FolderFeatureIndexer] progress handler"); }
+        Log.LogDebug($"[FolderFeatureIndexer] batch start groups={_total} files={files.Count}");
         if (groups.Count == 0)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] batch end groups=0 elapsed={batchClock.ElapsedMilliseconds}ms");
+            Log.LogDebug($"[FolderFeatureIndexer] batch end groups=0 elapsed={batchClock.ElapsedMilliseconds}ms");
             return;
         }
 
@@ -262,7 +266,7 @@ public sealed class FolderFeatureIndexer
             while (fullReady.Reader.TryRead(out var full)) full.Lease.Dispose();
             inflight.Dispose();
 
-            Console.WriteLine(
+            Log.LogWarning(
                 $"[FolderFeatureIndexer] batch end groups={_total} ok={_completed - _failed} failed={_failed} " +
                 $"elapsed={batchClock.ElapsedMilliseconds}ms dino={Interlocked.Read(ref _dinoMs)}ms " +
                 $"cv={Interlocked.Read(ref _cvMs)}ms write={Interlocked.Read(ref _writeMs)}ms");
@@ -270,7 +274,7 @@ public sealed class FolderFeatureIndexer
 
         if (pipelineError != null)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] pipeline failed: {pipelineError}");
+            Log.LogWarning(pipelineError, "[FolderFeatureIndexer] pipeline failed");
             Interlocked.CompareExchange(ref _lastError, StatusMessages.ReasonFor(pipelineError), null);
         }
 
@@ -359,12 +363,12 @@ public sealed class FolderFeatureIndexer
                         catch (MemoryAdmissionException ex)
                         {
                             preparationError = "DINO 会话内存不足";
-                            Console.WriteLine($"[FolderFeatureIndexer] session refused: {ex.Message}");
+                            Log.LogWarning(ex, "[FolderFeatureIndexer] session refused");
                         }
                         catch (Exception ex)
                         {
                             preparationError = "DINO 初始化失败";
-                            Console.WriteLine($"[FolderFeatureIndexer] session failed: {ex}");
+                            Log.LogWarning(ex, "[FolderFeatureIndexer] session failed");
                         }
                     }
 
@@ -407,18 +411,18 @@ public sealed class FolderFeatureIndexer
                         lease = await BitmapLoader.AcquireAnalysisThumbnailAsync(
                             file.File, FeaturingShortSide, ct).ConfigureAwait(false);
                         if (lease != null) break;
-                        Console.WriteLine($"[FolderFeatureIndexer] thumbnail miss {file.Name}");
+                        Log.LogDebug($"[FolderFeatureIndexer] thumbnail miss {file.Name}");
                     }
                     catch (MemoryAdmissionException ex)
                     {
                         // 资源不足与解码失败不同:不再拿别的伴侣反复试。
                         error = "内存不足";
-                        Console.WriteLine($"[FolderFeatureIndexer] thumbnail refused {file.Name}: {ex.Message}");
+                        Log.LogWarning(ex, "[FolderFeatureIndexer] thumbnail refused {FileName}", file.Name);
                         break;
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        Console.WriteLine($"[FolderFeatureIndexer] thumbnail failed {file.Name}: {ex}");
+                        Log.LogWarning(ex, "[FolderFeatureIndexer] thumbnail failed {FileName}", file.Name);
                     }
                 }
             }
@@ -481,12 +485,12 @@ public sealed class FolderFeatureIndexer
             catch (MemoryAdmissionException ex)
             {
                 result.Error = "内存不足";
-                Console.WriteLine($"[FolderFeatureIndexer] dino refused {ticket.Group.Representative.Name}: {ex.Message}");
+                Log.LogWarning(ex, "[FolderFeatureIndexer] dino refused {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             }
             catch (Exception ex)
             {
                 result.Error = "DINO 推理失败";
-                Console.WriteLine($"[FolderFeatureIndexer] dino failed {ticket.Group.Representative.Name}: {ex}");
+                Log.LogWarning(ex, "[FolderFeatureIndexer] dino failed {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             }
             finally
             {
@@ -520,17 +524,17 @@ public sealed class FolderFeatureIndexer
                     {
                         lease = await BitmapLoader.AcquireAnalysisImageAsync(file.File, ct).ConfigureAwait(false);
                         if (lease != null) break;
-                        Console.WriteLine($"[FolderFeatureIndexer] full decode miss {file.Name}");
+                        Log.LogDebug($"[FolderFeatureIndexer] full decode miss {file.Name}");
                     }
                     catch (MemoryAdmissionException ex)
                     {
                         error = "内存不足";
-                        Console.WriteLine($"[FolderFeatureIndexer] full decode refused {file.Name}: {ex.Message}");
+                        Log.LogWarning(ex, "[FolderFeatureIndexer] full decode refused {FileName}", file.Name);
                         break;
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        Console.WriteLine($"[FolderFeatureIndexer] full decode failed {file.Name}: {ex}");
+                        Log.LogWarning(ex, "[FolderFeatureIndexer] full decode failed {FileName}", file.Name);
                     }
                 }
             }
@@ -589,12 +593,12 @@ public sealed class FolderFeatureIndexer
             catch (MemoryAdmissionException ex)
             {
                 result.Error = "内存不足";
-                Console.WriteLine($"[FolderFeatureIndexer] cv refused {ticket.Group.Representative.Name}: {ex.Message}");
+                Log.LogWarning(ex, "[FolderFeatureIndexer] cv refused {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             }
             catch (Exception ex)
             {
                 result.Error = "CV 计算失败";
-                Console.WriteLine($"[FolderFeatureIndexer] cv failed {ticket.Group.Representative.Name}: {ex}");
+                Log.LogWarning(ex, "[FolderFeatureIndexer] cv failed {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             }
             finally
             {
@@ -620,7 +624,7 @@ public sealed class FolderFeatureIndexer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[FolderFeatureIndexer] writer {result.Ticket.Group.Representative.Name}: {ex}");
+                    Log.LogWarning(ex, "[FolderFeatureIndexer] writer {ResultTicketGroupRepresentativeName}", result.Ticket.Group.Representative.Name);
                 }
             }
         }
@@ -661,7 +665,7 @@ public sealed class FolderFeatureIndexer
         if (failed) Interlocked.CompareExchange(ref _lastError, slot.Error ?? "部分数据未能落库", null);
         ReportProgress(failed);
 
-        Console.WriteLine(
+        Log.LogWarning(
             $"[FolderFeatureIndexer] group {ticket.Group.Representative.Name} " +
             $"dino={slot.DinoMs:F0}ms cv={slot.CvMs:F0}ms write={slot.WriteMs:F0}ms => " +
             (failed ? $"failed: {slot.Error ?? "部分数据未能落库"}" : "ok"));
@@ -685,14 +689,14 @@ public sealed class FolderFeatureIndexer
                 FeatureWriteSource.BatchIndex).ConfigureAwait(false);
             if (!written)
             {
-                Console.WriteLine(
+                Log.LogDebug(
                     $"[FolderFeatureIndexer] drop stale {ticket.Group.Representative.Name}: 特征库已在计算期间重置");
                 return null;
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] write {ticket.Group.Representative.Name}: {ex}");
+            Log.LogWarning(ex, "[FolderFeatureIndexer] write {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             return "写库失败";
         }
         finally
@@ -705,7 +709,7 @@ public sealed class FolderFeatureIndexer
         // 写库与后续缓存/事件之间可能发生清库：代际已变则不再回填内存缓存。
         if (!PhotoDatabase.IsWriteGenerationCurrent(ticket.WriteGeneration))
         {
-            Console.WriteLine(
+            Log.LogDebug(
                 $"[FolderFeatureIndexer] skip cache {ticket.Group.Representative.Name}: 特征库已在写库后重置");
             return null;
         }
@@ -731,7 +735,7 @@ public sealed class FolderFeatureIndexer
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] verify {ticket.Group.Representative.Name}: {ex}");
+            Log.LogWarning(ex, "[FolderFeatureIndexer] verify {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
             return true;
         }
     }
@@ -745,7 +749,7 @@ public sealed class FolderFeatureIndexer
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] decode stage: {ex}");
+            Log.LogWarning(ex, "[FolderFeatureIndexer] decode stage");
         }
         writer.TryComplete();
     }
@@ -779,7 +783,7 @@ public sealed class FolderFeatureIndexer
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[FolderFeatureIndexer] progress handler: {ex}");
+            Log.LogWarning(ex, "[FolderFeatureIndexer] progress handler");
         }
     }
 

@@ -1,6 +1,6 @@
 # Core/Storage — 平台中立存储抽象
 
-> 模块内手册。本地路径统一用 [LocalStorageRefs.cs](LocalStorageRefs.cs) 的 `LocalFileRef`/`LocalFolderRef`；Android SAF 在 [AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)。存储访问统一经 `IStorageAccessSessionFactory` 注入；macOS 无安全作用域书签，直接走本地路径。文件选择器启动期注入 `IFilePickerService`。
+> 模块内手册。本地路径统一用 [LocalStorageRefs.cs](LocalStorageRefs.cs) 的 `LocalFileRef`/`LocalFolderRef`；Android SAF 在 [AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)。存储访问统一经 `IStorageAccessSessionFactory` 注入；macOS 无安全作用域书签，直接走本地路径。文件选择器启动期注入 `IFilePickerService`；头工程先登记到 `AppPlatformRegistry` 的 `FilePicker` 槽再调用 `FilePicker.Initialize`（登记被冻结拒绝时门面保持旧实现），`LocalStorageProfile` 的卷探测同样由头工程登记。
 
 `namespace PhotoViewer.Core.Storage`
 

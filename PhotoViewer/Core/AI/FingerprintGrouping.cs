@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,6 +24,8 @@ public sealed class FingerprintGroup
 /// <summary>只读指纹分组，供批量索引与抖动徽标共用。</summary>
 public static class FingerprintGrouping
 {
+    private static readonly ILogger Log = AppLog.For(typeof(FingerprintGrouping));
+
     public static async Task<IReadOnlyList<FingerprintGroup>> GroupByFingerprintAsync(
         IReadOnlyList<ImageFile> files, CancellationToken cancellationToken = default)
     {
@@ -66,7 +70,7 @@ public static class FingerprintGrouping
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[FingerprintGrouping] group skip {file.Name}: {ex.Message}");
+                Log.LogDebug($"[FingerprintGrouping] group skip {file.Name}: {ex.Message}");
                 orphans.Add(new FingerprintGroup
                 {
                     Fingerprint = "",

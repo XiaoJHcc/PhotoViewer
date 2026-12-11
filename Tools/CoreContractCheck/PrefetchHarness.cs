@@ -116,7 +116,7 @@ internal sealed class PrefetchHarness : IDisposable
             }
 
             EnsureUi();
-            _main = new MainViewModel();
+            _main = TestPlatform.CreateMainViewModel();
 
             // 缩略图先入缓存：切当前图时 PreloadNearbyFiles 会短路，P1 缩略图不会插到 P2 预取之前。
             foreach (var file in _files)

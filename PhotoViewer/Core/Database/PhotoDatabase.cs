@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Core.Database;
 /// </summary>
 public static class PhotoDatabase
 {
+    private static readonly ILogger Log = AppLog.For(typeof(PhotoDatabase));
+
     private static readonly object _initLock = new();
     private static readonly SemaphoreSlim _writeGate = new(1, 1);
     private static string? _dbPath;
@@ -202,7 +206,7 @@ public static class PhotoDatabase
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PhotoDatabase] reset handler failed: {ex}");
+                Log.LogWarning(ex, "[PhotoDatabase] reset handler failed");
             }
         }
     }
@@ -551,7 +555,7 @@ public static class PhotoDatabase
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PhotoDatabase] feature-written handler failed: {ex}");
+                Log.LogWarning(ex, "[PhotoDatabase] feature-written handler failed");
             }
         }
     }
@@ -720,7 +724,7 @@ public static class PhotoDatabase
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PhotoDatabase] photos.db 在线备份到 features.db 失败，保留旧库: {ex.Message}");
+                Log.LogWarning(ex, "[PhotoDatabase] photos.db 在线备份到 features.db 失败，保留旧库");
                 DeleteFailedBackupFiles(migratingPath);
                 return false;
             }
@@ -738,12 +742,12 @@ public static class PhotoDatabase
             {
                 if (File.Exists(legacyPath))
                 {
-                    Console.WriteLine($"[PhotoDatabase] 删除旧特征库失败，回退到迁移前状态: {ex.Message}");
+                    Log.LogWarning(ex, "[PhotoDatabase] 删除旧特征库失败，回退到迁移前状态");
                     DeleteFailedBackupFiles(featuresPath);
                     return false;
                 }
 
-                Console.WriteLine($"[PhotoDatabase] 旧特征库侧文件清理失败，已保留完整的新库: {ex.Message}");
+                Log.LogWarning(ex, "[PhotoDatabase] 旧特征库侧文件清理失败，已保留完整的新库");
             }
 
             return true;
@@ -792,7 +796,7 @@ public static class PhotoDatabase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[PhotoDatabase] legacy schema probe failed, will recreate: {ex.Message}");
+            Log.LogWarning(ex, "[PhotoDatabase] legacy schema probe failed, will recreate");
             return true;
         }
     }
@@ -821,7 +825,7 @@ public static class PhotoDatabase
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[PhotoDatabase] failed to delete {path}: {ex.Message}");
+                Log.LogWarning(ex, "[PhotoDatabase] failed to delete {Path}", path);
             }
         }
     }

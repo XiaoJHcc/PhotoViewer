@@ -93,7 +93,7 @@ internal static class OpenRequestChannelChecks
 
         await CheckStartScreenAsync(c, root);
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var repeats = 0;
         main.OpenCoordinator.RepeatActivation += () => repeats++;
         var fits = 0;
@@ -651,7 +651,7 @@ internal static class OpenRequestChannelChecks
     private static async Task CheckStartScreenAsync(Checks c, string root)
     {
         c.Section("首屏打开入口");
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var source = main.FolderVM;
         var pickerResult = new TaskCompletionSource<IFileRef?>(TaskCreationOptions.RunContinuationsAsynchronously);
         FilePicker.Initialize(new StubPicker { PendingFile = pickerResult.Task });

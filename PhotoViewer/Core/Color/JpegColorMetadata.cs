@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.IO;
 using SkiaSharp;
@@ -12,6 +14,8 @@ namespace PhotoViewer.Core.Color;
 /// </summary>
 public readonly struct JpegColorMetadata
 {
+    private static readonly ILogger Log = AppLog.For<JpegColorMetadata>();
+
     /// <summary>ICC profile 的最小长度（128 字节头）。</summary>
     private const int IccHeaderLength = 128;
 
@@ -80,7 +84,7 @@ public readonly struct JpegColorMetadata
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"JpegColorMetadata.Read failed: {ex.Message}");
+            Log.LogWarning(ex, "JpegColorMetadata.Read failed");
             return Empty;
         }
         finally
@@ -102,7 +106,7 @@ public readonly struct JpegColorMetadata
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"JpegColorMetadata.Read failed: {ex.Message}");
+            Log.LogWarning(ex, "JpegColorMetadata.Read failed");
             return Empty;
         }
     }

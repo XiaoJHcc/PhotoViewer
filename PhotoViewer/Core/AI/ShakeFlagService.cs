@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -20,6 +22,8 @@ namespace PhotoViewer.Core.AI;
 /// </summary>
 public static class ShakeFlagService
 {
+    private static readonly ILogger Log = AppLog.For(typeof(ShakeFlagService));
+
     /// <summary>指纹 → 判定结果。指纹相同的 RAW/HEIF/JPG 共享同一判定。</summary>
     private static readonly ConcurrentDictionary<string, ShakeVerdict> _cache = new();
 
@@ -61,7 +65,7 @@ public static class ShakeFlagService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ShakeFlagService] cv grid probe failed: {ex.Message}");
+            Log.LogWarning(ex, "[ShakeFlagService] cv grid probe failed");
             hasAnyCvGrid = false;
         }
         if (!hasAnyCvGrid)
@@ -82,7 +86,7 @@ public static class ShakeFlagService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ShakeFlagService] group failed: {ex.Message}");
+            Log.LogWarning(ex, "[ShakeFlagService] group failed");
             return;
         }
 
@@ -129,7 +133,7 @@ public static class ShakeFlagService
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ShakeFlagService] evaluate failed for {group.Representative.Name}: {ex.Message}");
+                Log.LogWarning(ex, "[ShakeFlagService] evaluate failed for {GroupRepresentativeName}", group.Representative.Name);
                 ApplyVerdict(group.Files, null);
             }
         }
@@ -193,7 +197,7 @@ public static class ShakeFlagService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ShakeFlagService] fingerprint recheck handler failed: {ex}");
+            Log.LogWarning(ex, "[ShakeFlagService] fingerprint recheck handler failed");
         }
     }
 

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -23,6 +25,8 @@ namespace PhotoViewer.Core.Decoding;
 /// </remarks>
 public static class SkiaImageCodec
 {
+    private static readonly ILogger Log = AppLog.For(typeof(SkiaImageCodec));
+
     /// <summary>ICC profile 的最小长度(128 字节头)。</summary>
     private const int IccMinimumLength = 128;
 
@@ -188,7 +192,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.DecodeToFit failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.DecodeToFit failed");
             return null;
         }
     }
@@ -276,7 +280,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec: ICC 导出失败: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec: ICC 导出失败");
             return null;
         }
     }
@@ -327,7 +331,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.ScaleToLongEdge failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.ScaleToLongEdge failed");
             return null;
         }
         finally
@@ -636,7 +640,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.ToBgra32 failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.ToBgra32 failed");
             return null;
         }
     }
@@ -685,7 +689,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.ApplyOrientation failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.ApplyOrientation failed");
             return null;
         }
     }
@@ -795,7 +799,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.ScaleToExact failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.ScaleToExact failed");
             return null;
         }
     }
@@ -818,7 +822,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.SavePng failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.SavePng failed");
             return false;
         }
     }
@@ -842,7 +846,7 @@ public static class SkiaImageCodec
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"SkiaImageCodec.SaveJpeg failed: {ex.Message}");
+            Log.LogWarning(ex, "SkiaImageCodec.SaveJpeg failed");
             return false;
         }
     }

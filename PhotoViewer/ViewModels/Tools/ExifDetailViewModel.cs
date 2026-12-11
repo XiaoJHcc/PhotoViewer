@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -64,6 +66,8 @@ public class FormatEntry : ReactiveObject
 /// </summary>
 public class ExifDetailViewModel : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For<ExifDetailViewModel>();
+
     private static readonly HashSet<string> RawExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         "ARW", "CR2", "CR3", "NEF", "NRW", "RAF", "ORF", "RW2", "PEF",
@@ -237,7 +241,7 @@ public class ExifDetailViewModel : ReactiveObject
                 try { return await ExifLoader.LoadExifDataAsync(file); }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[ExifDetail] 加载失败 {entry.Label}: {ex.Message}");
+                    Log.LogWarning(ex, "[ExifDetail] 加载失败 {EntryLabel}", entry.Label);
                     return null;
                 }
             });
@@ -256,7 +260,7 @@ public class ExifDetailViewModel : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ExifDetail] 异常 {entry.Label}: {ex.Message}");
+            Log.LogWarning(ex, "[ExifDetail] 异常 {EntryLabel}", entry.Label);
             await UiDispatcher.InvokeAsync(() => { entry.IsLoading = false; });
         }
     }

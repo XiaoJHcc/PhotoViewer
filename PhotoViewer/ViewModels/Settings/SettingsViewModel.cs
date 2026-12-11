@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Reactive.Disposables;
@@ -13,6 +15,8 @@ namespace PhotoViewer.ViewModels.Settings;
 
 public partial class SettingsViewModel : ReactiveObject, IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<SettingsViewModel>();
+
     private readonly bool _applyRuntimeSettings;
     private readonly IViewStateStore _viewState;
     private readonly SettingsRepository? _repository;
@@ -53,7 +57,7 @@ public partial class SettingsViewModel : ReactiveObject, IDisposable
     public SettingsViewModel()
         : this(
             SettingsDefaults.CreateDefault(
-                new DefaultPerformanceBudget(),
+                PerformanceBudget.Current,
                 OperatingSystem.IsMacOS() || OperatingSystem.IsIOS(),
                 BitmapLoader.AutomaticCacheLimit,
                 mobileControls: OperatingSystem.IsIOS() || OperatingSystem.IsAndroid()),
@@ -165,7 +169,7 @@ public partial class SettingsViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[Settings] 读取设置失败: {ex}");
+            Log.LogError(ex, "[Settings] 读取设置失败");
             SetPersistenceStatus(StatusMessages.PlainFailed(Strings.Action.ReadSettings, StatusMessages.ReasonFor(ex)));
             return;
         }

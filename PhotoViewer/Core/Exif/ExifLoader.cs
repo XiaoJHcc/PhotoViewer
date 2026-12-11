@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +40,8 @@ public readonly record struct PhotoIdentityProbeResult(
 /// </summary>
 public static class ExifLoader
 {
+    private static readonly ILogger Log = AppLog.For(typeof(ExifLoader));
+
     /// <summary>EXIF SubSecTimeOriginal (tag 37521)。</summary>
     private const int TagSubSecTimeOriginal = 37521;
 
@@ -134,7 +138,7 @@ public static class ExifLoader
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
                                    (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(ex)))
         {
-            Console.WriteLine("Failed to read EXIF data (" + filePath + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to read EXIF data ({FilePath})", filePath);
             return null;
         }
     }
@@ -201,7 +205,7 @@ public static class ExifLoader
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested &&
                                    (!throwOnStorageFailure || !StorageException.IsAvailabilityFailure(ex)))
         {
-            Console.WriteLine("Failed to read identity probe (" + filePath + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to read identity probe ({FilePath})", filePath);
             return null;
         }
     }
@@ -232,7 +236,7 @@ public static class ExifLoader
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to read rating data (" + filePath + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to read rating data ({FilePath})", filePath);
             return 0;
         }
     }
@@ -351,7 +355,7 @@ public static class ExifLoader
             catch (Exception exception)
             {
                 // 可选身份标签解析失败不覆盖已读到的拍摄时间，也不影响评分。
-                Console.WriteLine("Failed to read capture identity (" + file.StorageId.Value + "): " + exception.Message);
+                Log.LogWarning(exception, "Failed to read capture identity ({FileStorageIdValue})", file.StorageId.Value);
                 identity = new PhotoIdentityProbe(captureWallTime: captureDate, originalStem: file.Name);
             }
 

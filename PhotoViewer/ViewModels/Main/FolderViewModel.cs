@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using ReactiveUI;
 using System;
 using System.Collections.Generic;
@@ -24,6 +26,8 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
 {
+    private static readonly ILogger Log = AppLog.For<FolderViewModel>();
+
     private readonly IFolderHost _host;
 
     /// <summary>组合根端口：打开会话经此读取设置、存储工厂与数据库来源补齐。</summary>
@@ -188,7 +192,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Folder] 失效 IO 元数据缓存失败（{id}）：{ex.Message}");
+                Log.LogWarning(ex, "[Folder] 失效 IO 元数据缓存失败（{Id}）：", id);
             }
         }
     }
@@ -305,7 +309,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
         catch (Exception exception)
         {
             // STATE-02/STATE-03：选择器失败要留下可见原因，不得静默无响应（OPEN-01）。
-            Console.Error.WriteLine($"[Open] 选择器失败：{exception.Message}");
+            Log.LogError(exception, "[Open] 选择器失败：");
             _host.ReportOpenFailure(StatusMessages.OpenFailed(null, exception));
             return;
         }
@@ -481,7 +485,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Open] 获取父目录失败：{file.Name} — {exception.Message}");
+            Log.LogError(exception, "[Open] 获取父目录失败：{FileName} —", file.Name);
         }
 
         return await UiDispatcher
@@ -662,7 +666,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
 
         var session = BeginSession(folder, recovering && isRefresh ? null : preferredFile);
         var stopwatch = Stopwatch.StartNew();
-        Console.WriteLine("[Folder] === BEGIN OpenFolder: " + folder.StorageId.Value);
+        Log.LogDebug("[Folder] === BEGIN OpenFolder: " + folder.StorageId.Value);
 
         // ── 阶段 1:优先显示目标图片（刷新不发布临时快照，但新目标仍先读好评分/来源） ──
         var targetFile = session.EnsureTargetImage();
@@ -709,7 +713,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
                     return false;
                 }
 
-                Console.WriteLine($"[Folder] Phase1 (first image): {stopwatch.ElapsedMilliseconds}ms");
+                Log.LogDebug($"[Folder] Phase1 (first image): {stopwatch.ElapsedMilliseconds}ms");
             }
         }
 
@@ -741,7 +745,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
             return false;
         }
 
-        Console.WriteLine($"[Folder] Phase2 (enumerate {session.WorkFiles.Count} files): {stopwatch.ElapsedMilliseconds}ms");
+        Log.LogDebug($"[Folder] Phase2 (enumerate {session.WorkFiles.Count} files): {stopwatch.ElapsedMilliseconds}ms");
 
         var snapshot = session.WorkFiles.ToList();
         if (recovering)
@@ -811,7 +815,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
                 _host.CurrentFile,
                 _host.VisibleWindowAround(_host.CurrentFile));
 
-            Console.WriteLine($"[Folder] Phase2 (UI updated): {stopwatch.ElapsedMilliseconds}ms");
+            Log.LogDebug($"[Folder] Phase2 (UI updated): {stopwatch.ElapsedMilliseconds}ms");
         });
 
         // 返回前完成复用对象的属性/EXIF/评分/sidecar 重读：调用方 await 打开即可读到新值。
@@ -841,7 +845,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
             return false;
         }
 
-        Console.Error.WriteLine($"[Folder] 枚举文件夹失败: {folder.StorageId.Value} — {exception.Message}");
+        Log.LogError(exception, "[Folder] 枚举文件夹失败: {FolderStorageIdValue} —", folder.StorageId.Value);
         // STATE-02：打开失败必须让用户看见对象与原因，不能只写日志。
         _host.ReportOpenFailure(StatusMessages.FolderOpenFailed(folder.Name, exception));
 
@@ -943,7 +947,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Folder] 当前图 EXIF 加载失败: {imageFile.Name} — {exception.Message}");
+            Log.LogWarning(exception, "[Folder] 当前图 EXIF 加载失败: {ImageFileName} —", imageFile.Name);
             return;
         }
 
@@ -1108,7 +1112,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
                 catch (Exception exception)
                 {
                     // 单个文件元数据不可读只记录；列表与当前照片保持刷新前状态。
-                    Console.WriteLine($"[Folder] 刷新元数据失败: {file.Name} — {exception.Message}");
+                    Log.LogWarning(exception, "[Folder] 刷新元数据失败: {FileName} —", file.Name);
                 }
                 finally
                 {
@@ -1259,7 +1263,7 @@ public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
     /// <summary>打开链路的意外异常统一出口：日志 + STATE-03 文案（STATE-02）。</summary>
     private void ReportUnexpectedOpenFailure(string? name, Exception exception)
     {
-        Console.Error.WriteLine($"[Open] 打开失败：{name} — {exception}");
+        Log.LogError(exception, "[Open] 打开失败：{Name} —", name);
         _host.ReportOpenFailure(StatusMessages.OpenFailed(name, exception));
     }
 

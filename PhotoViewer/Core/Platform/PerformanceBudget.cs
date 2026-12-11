@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Runtime.InteropServices;
 
@@ -78,44 +80,53 @@ public interface IPerformanceBudget
 /// </summary>
 public static class PerformanceBudget
 {
-    private static IPerformanceBudget _budget = new DefaultPerformanceBudget();
+    private static IPerformanceBudget? _budget;
 
     /// <summary>
-    /// 由各平台启动时注入具体实现。
+    /// 由各平台启动时注入具体实现；未注入前任何读取都抛错，禁止回退到跨平台默认实例。
     /// </summary>
+    /// <param name="budget">平台性能预算实现。</param>
     public static void Initialize(IPerformanceBudget budget)
     {
-        _budget = budget ?? new DefaultPerformanceBudget();
+        ArgumentNullException.ThrowIfNull(budget);
+        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
+        AppPlatformRegistry.Register(AppPlatformSlot.PerformanceBudget, budget);
+        _budget = budget;
     }
+
+    /// <summary>当前注入的性能预算；未注入时抛错（暴露接线遗漏）。</summary>
+    public static IPerformanceBudget Current
+        => _budget ?? throw new InvalidOperationException(
+            "PerformanceBudget 未初始化:请在应用启动装配阶段调用 PerformanceBudget.Initialize。");
 
     /// <summary>
     /// 获取应用可用的内存上限（MB）。
     /// </summary>
-    public static int AppMemoryLimitMB => _budget.GetAppMemoryLimitMB();
+    public static int AppMemoryLimitMB => Current.GetAppMemoryLimitMB();
 
     /// <summary>
     /// 获取当前平台可用于解码任务的 CPU 并行能力。
     /// </summary>
-    public static int CpuCoreCount => _budget.GetCpuCoreCount();
+    public static int CpuCoreCount => Current.GetCpuCoreCount();
 
     /// <summary>
     /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
     /// </summary>
-    public static int NativePreloadThreadLimit => _budget.GetNativePreloadThreadLimit();
+    public static int NativePreloadThreadLimit => Current.GetNativePreloadThreadLimit();
 
     /// <summary>缓存内存上限的默认推荐值（MB）。</summary>
-    public static int RecommendedCacheMemoryMB => _budget.GetRecommendedCacheMemoryMB();
+    public static int RecommendedCacheMemoryMB => Current.GetRecommendedCacheMemoryMB();
 
     /// <summary>缓存数量上限的默认推荐值（张）。</summary>
     /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
     /// <returns>推荐缓存数量上限（张）。</returns>
-    public static int RecommendedCacheCount(int cacheMemoryMB) => _budget.GetRecommendedCacheCount(cacheMemoryMB);
+    public static int RecommendedCacheCount(int cacheMemoryMB) => Current.GetRecommendedCacheCount(cacheMemoryMB);
 
     /// <summary>后台解码线程的默认推荐值。</summary>
     /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
     /// <returns>推荐后台解码线程数。</returns>
     public static int RecommendedNativePreloadParallelism(int cacheMemoryMB)
-        => _budget.GetRecommendedNativePreloadParallelism(cacheMemoryMB);
+        => Current.GetRecommendedNativePreloadParallelism(cacheMemoryMB);
 }
 
 /// <summary>
@@ -123,6 +134,8 @@ public static class PerformanceBudget
 /// </summary>
 public sealed class DefaultPerformanceBudget : IPerformanceBudget
 {
+    private static readonly ILogger Log = AppLog.For<DefaultPerformanceBudget>();
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private struct MemoryStatusEx
     {
@@ -166,7 +179,7 @@ public sealed class DefaultPerformanceBudget : IPerformanceBudget
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to get performance budget memory limit: {ex.Message}");
+            Log.LogWarning(ex, "Failed to get performance budget memory limit");
             return 0;
         }
     }

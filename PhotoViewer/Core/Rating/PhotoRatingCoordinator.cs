@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using PhotoViewer.Core.Database;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Core.Rating;
 /// </summary>
 public sealed class PhotoRatingCoordinator : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<PhotoRatingCoordinator>();
+
     private readonly IRatingGroupSource _groups;
     private readonly IRatingSourceContext _sources;
     private readonly IRatingSettings _settings;
@@ -101,7 +105,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         if (_sources.IsSourceUnavailable || file.FolderAccessToken.IsCancellationRequested)
             return RatingWriteOutcome.Canceled;
         var ratingSw = Stopwatch.StartNew();
-        Console.WriteLine($"[Rating] === BEGIN SetRating({file.Name}, {rating}) ===");
+        Log.LogDebug($"[Rating] === BEGIN SetRating({file.Name}, {rating}) ===");
         LastRatingWriteError = null;
         LastRatingWriteOutcome = null;
         var persisted = false;
@@ -220,7 +224,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         catch (Exception ex)
         {
             LastRatingWriteError = StatusMessages.ReasonFor(ex);
-            Console.WriteLine("Error setting rating for " + file.Name + ": " + ex);
+            Log.LogWarning(ex, "Error setting rating for {FileName}", file.Name);
             if (!persisted)
             {
                 await ReportRatingFailureAsync(file, rating, null, LastRatingWriteError, isPartial: false)
@@ -240,7 +244,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
                             _ratingRefreshVersions.Remove(member.File.StorageId);
                 }
             }
-            Console.WriteLine($"[Rating] === END SetRating({file.Name}): Total {ratingSw.ElapsedMilliseconds}ms ===");
+            Log.LogDebug($"[Rating] === END SetRating({file.Name}): Total {ratingSw.ElapsedMilliseconds}ms ===");
         }
     }
 
@@ -500,7 +504,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (Exception ex) when (StorageException.IsAvailabilityFailure(ex))
         {
-            Console.WriteLine($"[Rating] 无法核对整组评分，保留最近一次快照：{ex.Message}");
+            Log.LogWarning(ex, "[Rating] 无法核对整组评分，保留最近一次快照：");
             return;
         }
         await PublishRatingsAsync(group, sequence, readings);
@@ -589,7 +593,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Rating] 失效 IO 元数据缓存失败（{id}）：{ex.Message}");
+                Log.LogWarning(ex, "[Rating] 失效 IO 元数据缓存失败（{Id}）：", id);
             }
         }
     }
@@ -705,7 +709,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
             }
             catch (Exception exception) when (StorageException.IsAvailabilityFailure(exception))
             {
-                Console.WriteLine("[Rating] 同步后重读评分来源失败，保留最近一次快照：" + exception.Message);
+                Log.LogWarning(exception, "[Rating] 同步后重读评分来源失败，保留最近一次快照：");
                 return;
             }
         }
@@ -779,7 +783,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Rating] DB sync failed for {file.Name}: {ex.Message}");
+            Log.LogWarning(ex, "[Rating] DB sync failed for {FileName}", file.Name);
         }
     }
 
@@ -874,7 +878,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         }
         catch (Exception exception)
         {
-            Console.WriteLine("[Rating] 星级数据库补齐失败：" + exception.Message);
+            Log.LogWarning(exception, "[Rating] 星级数据库补齐失败：");
         }
     }
 
@@ -1016,7 +1020,7 @@ public sealed class PhotoRatingCoordinator : IDisposable
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Rating] 读取星级数据库失败（{file.Name}）：{exception.Message}");
+            Log.LogWarning(exception, "[Rating] 读取星级数据库失败（{FileName}）：", file.Name);
             return false;
         }
     }

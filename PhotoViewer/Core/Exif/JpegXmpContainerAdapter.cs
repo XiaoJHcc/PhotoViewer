@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 
@@ -14,6 +16,8 @@ namespace PhotoViewer.Core.Exif;
 /// </remarks>
 public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
 {
+    private static readonly ILogger Log = AppLog.For<JpegXmpContainerAdapter>();
+
     private static readonly byte[] CanonicalXmpIdentifier = "http://ns.adobe.com/xap/1.0/\0"u8.ToArray();
 
     public async Task<XmpContainerPacket?> ReadCanonicalPacketAsync(
@@ -129,14 +133,14 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
                 {
                     if (canonical != null)
                     {
-                        Console.Error.WriteLine("JPEG 中存在多个 canonical XMP APP1 段");
+                        Log.LogError("JPEG 中存在多个 canonical XMP APP1 段");
                         throw Unsupported(Strings.Reason.JpegMultipleXmp);
                     }
 
                     var packetLength = payloadLength - CanonicalXmpIdentifier.Length;
                     if (packetLength == 0)
                     {
-                        Console.Error.WriteLine("JPEG canonical XMP 包为空");
+                        Log.LogError("JPEG canonical XMP 包为空");
                         throw Malformed(Strings.Reason.JpegEmptyXmp);
                     }
 
@@ -170,7 +174,7 @@ public sealed class JpegXmpContainerAdapter : IXmpContainerAdapter
     private static StorageException Malformed(string message, string? detail = null)
     {
         if (detail is not null)
-            Console.Error.WriteLine($"JPEG XMP 解析失败：{detail}");
+            Log.LogError($"JPEG XMP 解析失败：{detail}");
         return new(StorageError.Unsupported, message);
     }
 

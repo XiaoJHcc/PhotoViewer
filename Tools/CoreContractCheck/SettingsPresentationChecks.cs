@@ -443,7 +443,7 @@ internal static class SettingsPresentationChecks
     private static void RunMainViewModelChecks(Checks c)
     {
         // 默认仓库是内存实现，构造返回时设置已初始化并完成首轮回填；先建立稳定基线再订阅。
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         var control = main.ControlVM;
         var settings = main.Settings;
 

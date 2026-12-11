@@ -6,6 +6,7 @@ using Microsoft.ML.OnnxRuntime;
 #endif
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
@@ -34,6 +35,9 @@ public static class iOSNativeShell
     private static MainViewModel? _main;
     private static iOSNativeSettingsPresenter? _settingsPresenter;
     private static iOSNativeRootViewController? _rootViewController;
+
+    /// <summary>诊断日志工厂（私有滚动文件 + NSLog 桥）；退出第 7 步随门面一起释放。</summary>
+    private static AppLogFactory? s_logFactory;
     private static PhotoLoadSession? _session;
     // 系统内存压力源:必须由静态字段持有,否则托管对象被回收后 dispatch source 即失效
     private static DispatchSource.MemoryPressure? _memoryPressureSource;
@@ -87,6 +91,14 @@ public static class iOSNativeShell
         _session = new PhotoLoadSession();
         _rootViewController = new iOSNativeRootViewController(main, _session, _openBridge, IsAutomatedValidation(args));
         if (IsAutomatedValidation(args)) UIApplication.SharedApplication.IdleTimerDisabled = true;
+
+        // APP-05 外部打开与单实例桥接：Scene/URL/拖放统一经应用委托的外部打开桥投递。
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.ExternalOpenBridge,
+            new ExternalOpenBridge("iOS", nameof(iOSExternalOpenBridge), _openRequests));
+
+        // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
+        AppPlatformRegistry.VerifyAssemblyComplete("iOS");
         Console.WriteLine("[Native] UIKit 原生壳就绪");
         iOSNativePhotoCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeGestureCheck.MaybeStart(args, _rootViewController, _session);
@@ -224,6 +236,7 @@ public static class iOSNativeShell
             store = new AppleSettingsStore();
         }
 
+        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store);
         return new SettingsRepository(
             store,
             new iOSPerformanceBudget(),
@@ -301,6 +314,13 @@ public static class iOSNativeShell
         const string productKey = AppDataRootProductKeys.Standard;
 #endif
         AppDataRoot.Initialize(productKey, documents, AppDataRootProfile.Mobile, rootOverride);
+        // ARCH-07：数据根就绪后立即装配平台日志桥（stderr 由 launchd 汇入统一日志）与私有滚动日志文件。
+        if (!AppLog.IsInitialized) s_logFactory = AppLog.InitializePlatform(AppDataRoot.LogsDirectory, new ApplePlatformLogProvider());
+        if (rootOverride != null)
+        {
+            // 验收/压测是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
+            if (!AppPlatformRegistry.IsAcceptanceIsolationActive) _ = AppPlatformRegistry.BeginAcceptanceIsolation("iOS 隔离运行");
+        }
     }
 
     /// <summary>
@@ -321,7 +341,10 @@ public static class iOSNativeShell
         reactiveBuilder.WithCoreServices();
         reactiveBuilder.WithMainThreadScheduler(dispatcher.MainThreadScheduler);
         reactiveBuilder.BuildApp();
-        FilePicker.Initialize(new iOSFilePicker());
+        var filePicker = new iOSFilePicker();
+        // 先登记后赋值：装配冻结拒绝时门面保持旧实现。
+        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
+        FilePicker.Initialize(filePicker);
         AppResources.Initialize(new iOSAppResources());
         HeifLoader.Initialize(new iOSHeifDecoder());
         RawLoader.Initialize(new iOSRawDecoder());
@@ -329,6 +352,10 @@ public static class iOSNativeShell
         BitmapPrefetcher.RawAlongsideLookahead = 4;
         PerformanceBudget.Initialize(new iOSPerformanceBudget());
         // 主屏形态能力：iOS 实现了手机形态，布局模式在设置页出现「手机」，自动模式按尺寸类别进入手机形态。
+        // 先登记布局口径，再由 setter 写入同一注册记录（两者同受装配冻结约束）。
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.LayoutCapabilities,
+            new PlatformLayoutCapabilities(PhoneLayout: true, AutomaticCacheLimit: true));
         LayoutCapabilities.PhoneLayoutSupported = true;
         // iPad 的缓存容量由实测预算推导,忽略用户缓存上限(自动口径在 BitmapLoader 内生效)
         BitmapLoader.AutomaticCacheLimit = true;
@@ -339,6 +366,9 @@ public static class iOSNativeShell
 #if PHOTOVIEWER_DINO
         InstallOnnxRuntimeStaticResolver();
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_CoreML());
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.InferenceAccelerator,
+            new InferenceAcceleration("CoreML"));
 #endif
         BootTrace.Mark("native shell: platform facades ready");
     }
@@ -372,6 +402,7 @@ public static class iOSNativeShell
         IViewStateStore viewState = iOSNativeEditionCheck.IsRoundtripStage(args)
             ? new AppleViewStateStore(iOSNativeEditionCheck.ViewStatePrefix)
             : IsAutomatedValidation(args) ? new InMemorySettingsStore() : new AppleViewStateStore();
+        AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
         var main = new MainViewModel(
             repository,
             viewState,
@@ -496,6 +527,10 @@ public static class iOSNativeShell
             MemoryGovernor.Shutdown();
             _memoryPressureSource?.Dispose();
             _memoryPressureSource = null;
+            // APP-06 第 7 步：释放日志输出端，关闭后不再重开。
+            s_logFactory?.Dispose();
+            s_logFactory = null;
+            AppLog.Shutdown();
         });
     }
 

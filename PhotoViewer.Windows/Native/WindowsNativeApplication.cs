@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
@@ -89,6 +90,20 @@ internal static class WindowsNativeApplication
 
     /// <summary>本进程的预算源(含低内存监视线程);重复注入只创建一次。</summary>
     private static WindowsMemoryBudgetProvider? s_memoryBudgetProvider;
+
+    /// <summary>诊断日志工厂(私有滚动文件 + 调试输出);进程退出时随托管资源一并回收。</summary>
+    internal static AppLogFactory? LogFactory { get; private set; }
+
+    /// <summary>退出第 7 步：释放日志工厂并关闭日志门面（关闭后不可重开）。</summary>
+    internal static void ShutdownLogging()
+    {
+        LogFactory?.Dispose();
+        LogFactory = null;
+        AppLog.Shutdown();
+    }
+
+    /// <summary>验收隔离窗口:隔离运行在装配自检后仍可替换端口,常规运行没有该窗口。</summary>
+    internal static IDisposable? AcceptanceIsolation { get; private set; }
     internal static IMemoryBudgetProvider MemoryBudgetProvider => s_memoryBudgetProvider
         ?? throw new InvalidOperationException("内存预算尚未初始化");
 
@@ -100,6 +115,7 @@ internal static class WindowsNativeApplication
     {
         // 本地存储引用的卷画像必须早于任何引用建立：UNC/映射盘与可移动盘按卷属性归类，子项继承。
         LocalStorageProfile.Configure(WindowsStorageProfileProbe.Detect);
+        AppPlatformRegistry.Register(AppPlatformSlot.StorageProfileProbe, (Func<string, StorageProfile>)WindowsStorageProfileProbe.Detect);
         var smoke = args.Contains("--pv-native-smoke");
         var settingsCheck = args.Contains("--pv-native-settings");
         var settingsHold = args.Contains("--pv-native-settings-hold");
@@ -174,6 +190,14 @@ internal static class WindowsNativeApplication
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             AppDataRootProfile.Desktop,
             IsolatedMode ? WindowsMainWindow.SmokeOutputDirectory : null);
+
+        // ARCH-07：数据根就绪后立即装配日志输出端，后续装配与运行期诊断统一走结构化日志门面。
+        LogFactory = AppLog.InitializePlatform(AppDataRoot.LogsDirectory, new WindowsDebugLogProvider());
+        if (AppDataRoot.IsOverridden)
+        {
+            // 验收/压测/探针是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
+            AcceptanceIsolation = AppPlatformRegistry.BeginAcceptanceIsolation("Windows 隔离运行");
+        }
 
         if (fixtureFailure != null)
         {
@@ -259,9 +283,12 @@ internal static class WindowsNativeApplication
     /// <param name="isolated">是否使用验收专用设置和数据库(验收 / 压测 / 性能探针)。</param>
     internal static void InitializeFacades(bool isolated)
     {
-        FilePicker.Initialize(new WindowsFilePicker(() => WindowHandle != IntPtr.Zero
+        var filePicker = new WindowsFilePicker(() => WindowHandle != IntPtr.Zero
             ? WindowHandle
-            : throw new InvalidOperationException("窗口句柄尚未就绪,无法弹出文件选择器。")));
+            : throw new InvalidOperationException("窗口句柄尚未就绪,无法弹出文件选择器。"));
+        // 先登记后赋值：装配冻结拒绝时门面保持旧实现。
+        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
+        FilePicker.Initialize(filePicker);
         AppResources.Initialize(new WindowsAppResources());
         var budgetProvider = s_memoryBudgetProvider ??= new WindowsMemoryBudgetProvider(StressBudgetBytes);
         long budget = budgetProvider.GetBudgetBytes();
@@ -284,6 +311,9 @@ internal static class WindowsNativeApplication
         HeifLoader.Initialize(new LibHeifDecoder());
         BitmapLoader.InitializePresentationDecoder(new WindowsPresentationDecoder(), new WindowsPresentationEncodingPolicy());
         PerformanceBudget.Initialize(new WindowsPerformanceBudget());
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.LayoutCapabilities,
+            new PlatformLayoutCapabilities(PhoneLayout: false, AutomaticCacheLimit: false));
         InitializeMemoryBudget(budgetProvider);
         // 评分回写由共享 RatingService + XmpRatingStoreFactory 走强类型路径,旧 IXmpPlatformWriter 门面不再注入。
         if (isolated)
@@ -296,6 +326,9 @@ internal static class WindowsNativeApplication
 #if PHOTOVIEWER_DINO
         // 标准版不注册推理后端：产物里没有 ONNX Runtime / DirectML，也不配置会话(EDITION-01)。
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_DML());
+        AppPlatformRegistry.Register(
+            AppPlatformSlot.InferenceAccelerator,
+            new InferenceAcceleration("DirectML"));
 #endif
         NativeStartupLog.Write("facades ready");
     }

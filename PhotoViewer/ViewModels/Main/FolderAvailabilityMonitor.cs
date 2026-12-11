@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +16,8 @@ namespace PhotoViewer.ViewModels.Main;
 /// </summary>
 internal sealed class FolderAvailabilityMonitor : IDisposable
 {
+    private static readonly ILogger Log = AppLog.For<FolderAvailabilityMonitor>();
+
     private readonly IFolderRef _folder;
     private readonly StorageProfile _profile;
     private readonly Action _onUnavailable;
@@ -77,7 +81,7 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { Console.Error.WriteLine($"[Folder] 访问检查失败：{error.Message}"); }
+        catch (Exception error) { Log.LogWarning(error, "[Folder] 访问检查失败："); }
     }
 
     /// <summary>单次探活（单飞）：成功一次即复位退避，连续失败达到画像阈值才判不可用。</summary>
@@ -100,7 +104,7 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
 
             await MarkUnavailableAsync(token).ConfigureAwait(false);
         }
-        catch (Exception error) { Console.Error.WriteLine($"[Folder] 访问检查失败：{error.Message}"); }
+        catch (Exception error) { Log.LogWarning(error, "[Folder] 访问检查失败："); }
         finally { Volatile.Write(ref _probeInFlight, 0); }
     }
 

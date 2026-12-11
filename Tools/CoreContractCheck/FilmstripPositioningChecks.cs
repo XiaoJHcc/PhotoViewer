@@ -26,7 +26,7 @@ internal static class FilmstripPositioningChecks
             foreach (var name in new[] { "c.jpg", "a.jpg", "b.jpg" })
                 File.Copy("Fixtures/jpeg/color-srgb.jpg", Path.Combine(directory, name));
 
-            using var main = new MainViewModel();
+            using var main = TestPlatform.CreateMainViewModel();
             await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
             var list = main.FileVM.ThumbnailList;
             var filter = main.FileVM.FilterBar;

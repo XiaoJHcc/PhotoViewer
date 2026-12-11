@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -56,6 +58,8 @@ internal readonly struct BitmapCacheKey : IEquatable<BitmapCacheKey>
 /// </summary>
 internal sealed class BitmapCacheStore
 {
+    private static readonly ILogger Log = AppLog.For<BitmapCacheStore>();
+
     private readonly ConcurrentDictionary<BitmapCacheKey, BitmapCacheItem> _cache = new();
 
     private int _thumbMaxCount = 2000;
@@ -281,11 +285,11 @@ internal sealed class BitmapCacheStore
                 var items = _cache.ToList();
                 _cache.Clear();
                 PublishRemoved(items.Select(kv => (kv.Key, kv.Value)).ToList());
-                Console.WriteLine("Cache cleared");
+                Log.LogDebug("Cache cleared");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to clear cache: {ex.Message}");
+                Log.LogWarning(ex, "Failed to clear cache");
             }
         }
     }

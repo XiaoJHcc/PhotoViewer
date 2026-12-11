@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Buffers.Binary;
 using System.Text;
 using PhotoViewer.Core.Design;
@@ -16,6 +18,8 @@ namespace PhotoViewer.Core.Exif;
 /// </remarks>
 public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
 {
+    private static readonly ILogger Log = AppLog.For<PngXmpContainerAdapter>();
+
     public const string XmpKeyword = "XML:com.adobe.xmp";
 
     private const int MaxChunkDataLength = int.MaxValue - 12;
@@ -212,7 +216,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
 
     private static InvalidDataException Invalid(string detail, long? offset = null, string? reason = null)
     {
-        Console.Error.WriteLine(offset is { } value
+        Log.LogError(offset is { } value
             ? $"PNG XMP 解析失败（偏移 {value}）：{detail}"
             : $"PNG XMP 解析失败：{detail}");
         return new InvalidDataException(reason ?? Strings.Reason.PngInvalid);
@@ -220,7 +224,7 @@ public sealed class PngXmpContainerAdapter : IXmpContainerAdapter
 
     private static EndOfStreamException Truncated(string detail)
     {
-        Console.Error.WriteLine($"PNG XMP 解析失败：{detail}");
+        Log.LogError($"PNG XMP 解析失败：{detail}");
         return new EndOfStreamException(Strings.Reason.PngInvalid);
     }
 

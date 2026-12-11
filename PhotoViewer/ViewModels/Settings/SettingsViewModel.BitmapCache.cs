@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using ReactiveUI;
 
@@ -85,7 +87,7 @@ public partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to initialize performance budget: {ex.Message}");
+            Log.LogWarning(ex, "Failed to initialize performance budget");
             BitmapCacheMaxMemory = 2048;
             _systemNativePreloadLimit = Math.Min(Math.Max(1, Environment.ProcessorCount), 8);
             NativePreloadParallelism = _systemNativePreloadLimit;

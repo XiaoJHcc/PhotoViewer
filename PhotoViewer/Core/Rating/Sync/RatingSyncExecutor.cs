@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Collections.Concurrent;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
@@ -14,6 +16,8 @@ namespace PhotoViewer.Core.Rating.Sync;
 /// </summary>
 public static class RatingSyncExecutor
 {
+    private static readonly ILogger LogChannel = AppLog.For(typeof(RatingSyncExecutor));
+
     public static async Task<RatingSyncExecutionResult> ExecuteAsync(
         RatingSyncPlan plan,
         bool safeMode,
@@ -307,7 +311,7 @@ public static class RatingSyncExecutor
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
                     {
-                        Console.Error.WriteLine($"[RatingSync] {file.Name} 写入失败：{receipt.Failure}");
+                        LogChannel.LogError($"[RatingSync] {file.Name} 写入失败：{receipt.Failure}");
                         throw new StorageException(StorageError.IoError, receipt.Failure);
                     }
 
@@ -334,7 +338,7 @@ public static class RatingSyncExecutor
                         .ConfigureAwait(false);
                     if (receipt.Failure != null)
                     {
-                        Console.Error.WriteLine($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
+                        LogChannel.LogError($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
                         throw new StorageException(StorageError.IoError, receipt.Failure);
                     }
 

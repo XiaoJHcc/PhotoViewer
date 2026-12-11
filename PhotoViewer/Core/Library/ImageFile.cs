@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -13,6 +15,8 @@ namespace PhotoViewer.Core.Library;
 
 public class ImageFile : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For<ImageFile>();
+
     /// <summary>列表用缩略图的目标短边像素值。</summary>
     private const int ListThumbnailShortSide = 120;
 
@@ -264,7 +268,7 @@ public class ImageFile : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to load basic properties for {Name}: {ex.Message}");
+            Log.LogWarning(ex, "Failed to load basic properties for {Name}", Name);
         }
     }
 
@@ -419,7 +423,7 @@ public class ImageFile : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to load thumbnail (" + Name + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to load thumbnail ({Name})", Name);
         }
         finally
         {
@@ -464,7 +468,7 @@ public class ImageFile : ReactiveObject
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("Failed to read EXIF data (" + Name + "): " + ex.Message);
+                    Log.LogWarning(ex, "Failed to read EXIF data ({Name})", Name);
                     return null;
                 }
             });
@@ -518,7 +522,7 @@ public class ImageFile : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to load EXIF data (" + Name + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to load EXIF data ({Name})", Name);
             return null;
         }
         finally
@@ -622,7 +626,7 @@ public class ImageFile : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to load rating (" + Name + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to load rating ({Name})", Name);
         }
     }
 
@@ -739,7 +743,7 @@ public class ImageFile : ReactiveObject
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to load sort/rating metadata (" + Name + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to load sort/rating metadata ({Name})", Name);
         }
     }
 

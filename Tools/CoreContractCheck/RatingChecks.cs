@@ -1034,7 +1034,7 @@ internal static class RatingChecks
         CopyFixture("Fixtures/raw/A7C01489.ARW", folderPath, "shared.ARW");
         await File.WriteAllBytesAsync(Path.Combine(folderPath, "shared.xmp"), Sidecar("5"));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
         main.Settings.SameNameAsOnePhoto = true;
 
         // 阶段 1：显式目标在枚举之前读取评分，此时索引必须回退到逐文件查找。
@@ -1151,7 +1151,7 @@ internal static class RatingChecks
         image.UpdateCachedRating(5);
         PhotoGroupMap.Build([image], false, Rules(("jpg", "JPG", ".jpg")));
 
-        using var main = new MainViewModel();
+        using var main = TestPlatform.CreateMainViewModel();
 
         var dispatcher = new DelayedFirstDispatcher();
         UiDispatcher.Initialize(dispatcher);

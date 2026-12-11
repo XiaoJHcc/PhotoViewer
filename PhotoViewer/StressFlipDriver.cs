@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -47,6 +49,8 @@ public readonly record struct StressFlipStep(int TargetIndex, string Action, int
 /// </summary>
 public static class StressFlipDriver
 {
+    private static readonly ILogger LogChannel = AppLog.For(typeof(StressFlipDriver));
+
     /// <summary>待压测文件夹绝对路径(头工程启动参数注入;null = 不激活)。</summary>
     public static string? PendingFolderPath;
 
@@ -276,7 +280,7 @@ public static class StressFlipDriver
         void Log(string line)
         {
             try { File.AppendAllText(logPath, line + "\n"); }
-            catch (Exception ex) { Console.WriteLine($"[StressFlip] log failed: {ex.Message}"); }
+            catch (Exception ex) { LogChannel.LogWarning(ex, "[StressFlip] log failed"); }
         }
 
         var runSw = Stopwatch.StartNew();
@@ -482,7 +486,7 @@ public static class StressFlipDriver
                 + (TextureBytesProvider is null ? "" : ",\"textureSampledPeakMB\":" + (peakTexture ?? 0) / 1048576)
                 + "}");
             if (timeouts > 0) Environment.ExitCode = 1;
-            Console.WriteLine($"[StressFlip] done: {flips} flips, {timeouts} timeouts");
+            LogChannel.LogDebug($"[StressFlip] done: {flips} flips, {timeouts} timeouts");
         }
         catch (Exception ex)
         {
@@ -492,7 +496,7 @@ public static class StressFlipDriver
         finally
         {
             try { Completed?.Invoke(); }
-            catch (Exception ex) { Console.WriteLine($"[StressFlip] completed hook failed: {ex.Message}"); }
+            catch (Exception ex) { LogChannel.LogWarning(ex, "[StressFlip] completed hook failed"); }
         }
     }
 

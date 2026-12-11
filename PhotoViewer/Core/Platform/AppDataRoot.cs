@@ -119,6 +119,7 @@ public static class AppDataRoot
 {
     private static readonly object Gate = new();
     private static AppDataRootLayout? _layout;
+    private static bool _isOverridden;
     private static bool _isReadOnly;
     private static string? _readOnlyReason;
 
@@ -136,6 +137,12 @@ public static class AppDataRoot
             lock (Gate)
                 return _layout ?? throw new InvalidOperationException("应用数据根尚未初始化，禁止回退到用户目录或产品默认目录");
         }
+    }
+
+    /// <summary>数据根是否由启动期覆盖根解析（验收、压测与契约自检的隔离运行）。</summary>
+    public static bool IsOverridden
+    {
+        get { lock (Gate) return _isOverridden; }
     }
 
     /// <summary>数据根写入探针是否失败；只读状态下产品仍可启动，但默认写入路径会报告失败。</summary>
@@ -192,6 +199,7 @@ public static class AppDataRoot
             }
 
             _layout = layout;
+            _isOverridden = !string.IsNullOrWhiteSpace(overrideRoot);
             var probe = ProbeWritable(layout);
             _isReadOnly = !probe.Writable;
             _readOnlyReason = probe.Reason;

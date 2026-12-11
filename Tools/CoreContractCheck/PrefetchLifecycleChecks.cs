@@ -62,7 +62,7 @@ internal static class PrefetchLifecycleChecks
         c.Equal("重复上报不再改压力级别", levelBefore, MemoryGovernor.CurrentLevel);
 
         PrefetchHarness.EnsureUi();
-        using (var main = new MainViewModel())
+        using (var main = TestPlatform.CreateMainViewModel())
         {
             // 后台：真实实例的公开入口不排新工作（拦下并记账），而不是靠内存压力去挡
             int suspendedBefore = BitmapPrefetcher.SuspendedScheduleCount;

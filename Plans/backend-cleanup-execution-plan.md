@@ -639,7 +639,7 @@ flowchart LR
 1. **启动装配校验与装配冻结（`APP-04`、`APP-05`、`ARCH-02`）**：
    - 在共享层建立统一的启动装配校验入口（如 `AppBootstrapValidator` / `AppPlatformRegistry`，跨 B0–B3 完成各注册槽检查）：
      - 在四端第 5 段装配结束时调用一次 `VerifyAssemblyComplete(...)`：
-     - **必需项**（按 `APP-05` 表：卷画像探测、访问会话工厂、展示解码器、编码策略、HEIF/RAW 后端、性能预算、内存预算源、设置/视图状态存储、日志输出端、布局/自动缓存能力、UI 调度器、`IAppResourceProvider`、文件选择器）若未显式注入，**立即抛出明确的启动失败异常（fail-fast）**；
+     - **必需项**（按 `APP-05` 表：卷画像探测、访问会话工厂、展示解码器、编码策略、HEIF/RAW 后端、性能预算、内存预算源、设置/视图状态存储、日志输出端、布局/自动缓存能力、UI 调度器、`IAppResourceProvider`、文件选择器、外部打开与单实例桥接）若未显式注入，**立即抛出明确的启动失败异常（fail-fast）**；
      - **可选项**（仅 AI 版推理加速提供器）未注入时记录明确结构化诊断日志并按 CPU 回退；
      - **移除未登记静默默认回退**（如 `MemoryGovernor` / `IPerformanceBudget` 等禁止隐式回退 `DefaultMemoryBudgetProvider` 掩盖漏注；`CoreContractCheck` 自身可显式注入测试替身）。
      - **装配冻结标志**：装配校验通过后锁定注册槽，之后在常规产品运行中若再次修改全局引擎/策略端口，抛出 `InvalidOperationException`（测试/验收隔离入口须在初始化前注入或使用明确测试替身）。

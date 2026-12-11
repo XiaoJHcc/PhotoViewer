@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -5,6 +7,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Image;
@@ -23,6 +26,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 public static class BitmapLoader
 {
+    private static readonly ILogger Log = AppLog.For(typeof(BitmapLoader));
+
     private static IPresentationImageDecoder? _presentationDecoder;
     private static IPresentationEncodingPolicy? _encodingPolicy;
 
@@ -71,8 +76,14 @@ public static class BitmapLoader
     {
         if (!Store.IsEmpty || !Decode.IsEmpty)
             throw new InvalidOperationException("主图解码器必须在加载前注入");
-        _presentationDecoder = decoder ?? throw new ArgumentNullException(nameof(decoder));
-        _encodingPolicy = policy ?? throw new ArgumentNullException(nameof(policy));
+        ArgumentNullException.ThrowIfNull(decoder);
+        ArgumentNullException.ThrowIfNull(policy);
+        // 两槽整体登记：任一项被冻结拒绝时都不留下只换了一半的解释口径。
+        AppPlatformRegistry.RegisterAll(
+            (AppPlatformSlot.PresentationDecoder, decoder),
+            (AppPlatformSlot.PresentationEncodingPolicy, policy));
+        _presentationDecoder = decoder;
+        _encodingPolicy = policy;
         ThumbnailService.InitializeMissingPreviewDecoder(decoder);
     }
 
@@ -242,7 +253,12 @@ public static class BitmapLoader
     public static bool AutomaticCacheLimit
     {
         get => Eviction.AutomaticCacheLimit;
-        set => Eviction.AutomaticCacheLimit = value;
+        set
+        {
+            // 与手机布局能力同一装配槽：先过冻结判定，被拒绝时缓存容量口径保持不变。
+            AppPlatformRegistry.UpdateLayoutCapabilities(current => current with { AutomaticCacheLimit = value });
+            Eviction.AutomaticCacheLimit = value;
+        }
     }
 
     /// <summary>
@@ -274,7 +290,7 @@ public static class BitmapLoader
             if (!previousBox.IsValid && value.IsValid)
             {
                 try { ProxyTargetReady?.Invoke(); }
-                catch (Exception ex) { Console.WriteLine($"[BitmapLoader] ProxyTargetReady subscriber failed: {ex.Message}"); }
+                catch (Exception ex) { Log.LogWarning(ex, "[BitmapLoader] ProxyTargetReady subscriber failed"); }
             }
         }
     }
@@ -378,7 +394,7 @@ public static class BitmapLoader
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to preload image ({file.Name}): {ex.Message}");
+            Log.LogWarning(ex, "Failed to preload image ({FileName})", file.Name);
         }
     }
 

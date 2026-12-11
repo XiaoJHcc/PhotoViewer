@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Core.Image;
 /// </summary>
 public static class ThumbnailService
 {
+    private static readonly ILogger Log = AppLog.For(typeof(ThumbnailService));
+
     private static IPresentationImageDecoder? _missingPreviewDecoder;
     /// <summary>注入原生缩略子采样通道，仅在用户图片没有内嵌预览来源时使用。</summary>
     public static void InitializeMissingPreviewDecoder(IPresentationImageDecoder decoder) => _missingPreviewDecoder = decoder;
@@ -55,7 +59,7 @@ public static class ThumbnailService
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to enumerate thumbnail sources (" + file.Name + "): " + ex.Message);
+            Log.LogWarning(ex, "Failed to enumerate thumbnail sources ({FileName})", file.Name);
             return Array.Empty<ThumbnailSource>();
         }
     }
@@ -112,7 +116,7 @@ public static class ThumbnailService
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: failed to read metadata (" + file.Name + "): " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: failed to read metadata ({FileName})", file.Name);
             return null;
         }
 
@@ -129,7 +133,7 @@ public static class ThumbnailService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Console.WriteLine("ThumbnailService: failed to read metadata (" + file.Name + "): " + ex.Message);
+                Log.LogWarning(ex, "ThumbnailService: failed to read metadata ({FileName})", file.Name);
                 return null;
             }
 
@@ -185,7 +189,7 @@ public static class ThumbnailService
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex)
                     {
-                        Console.WriteLine("ThumbnailService: source " + src.Origin + " failed for " + file.Name + ": " + ex.Message);
+                        Log.LogWarning(ex, "ThumbnailService: source {SrcOrigin} failed for {FileName}", src.Origin, file.Name);
                     }
                 }
                 return null;
@@ -244,7 +248,7 @@ public static class ThumbnailService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Console.WriteLine($"ThumbnailService: provided thumbnail ({tier}) failed: {ex.Message}");
+                Log.LogWarning(ex, "ThumbnailService: provided thumbnail ({Tier}) failed", tier);
             }
         }
 
@@ -282,7 +286,7 @@ public static class ThumbnailService
         }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: sRGB 出口转换失败，丢弃该来源: " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: sRGB 出口转换失败，丢弃该来源");
             image.Dispose();
             return null;
         }
@@ -426,7 +430,7 @@ public static class ThumbnailService
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: read range failed (" + file.Name + "): " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: read range failed ({FileName})", file.Name);
             return null;
         }
     }
@@ -572,7 +576,7 @@ public static class ThumbnailService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                Console.WriteLine("Failed to extract thumbnail by offset (" + file.Name + "): " + ex.Message);
+                Log.LogWarning(ex, "Failed to extract thumbnail by offset ({FileName})", file.Name);
             }
         }
 
@@ -622,7 +626,7 @@ public static class ThumbnailService
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: scan SOI failed (" + file.Name + "): " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: scan SOI failed ({FileName})", file.Name);
             return null;
         }
     }
@@ -666,7 +670,7 @@ public static class ThumbnailService
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Failed to decode thumbnail bytes: " + ex.Message);
+            Log.LogWarning(ex, "Failed to decode thumbnail bytes");
             return null;
         }
     }
@@ -713,7 +717,7 @@ public static class ThumbnailService
         }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: orientation align failed: " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: orientation align failed");
             return raw;
         }
     }
@@ -763,7 +767,7 @@ public static class ThumbnailService
         }
         catch (Exception ex)
         {
-            Console.WriteLine("ThumbnailService: letterbox crop failed: " + ex.Message);
+            Log.LogWarning(ex, "ThumbnailService: letterbox crop failed");
             return aligned;
         }
     }

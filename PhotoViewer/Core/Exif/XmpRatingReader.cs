@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Globalization;
 using System.Xml;
 using MetadataExtractor;
@@ -73,6 +75,8 @@ public sealed record EmbeddedRatingProbe(
 
 public static class XmpRatingReader
 {
+    private static readonly ILogger Log = AppLog.For(typeof(XmpRatingReader));
+
     public const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
     public const string XmpNoteNamespace = "http://ns.adobe.com/xmp/note/";
 
@@ -130,7 +134,7 @@ public static class XmpRatingReader
         }
         catch (Exception exception) when (exception is XmpException or XmlException)
         {
-            Console.Error.WriteLine($"XMP 解析失败：{exception}");
+            Log.LogError(exception, "XMP 解析失败：");
             return new XmpRatingSnapshot(
                 XmpRatingState.Invalid, null, source, Strings.Reason.XmpInvalid);
         }

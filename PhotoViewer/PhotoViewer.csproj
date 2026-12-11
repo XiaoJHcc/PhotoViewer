@@ -18,6 +18,7 @@
         <PackageReference Include="SkiaSharp" />
         <PackageReference Include="MetadataExtractor" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
         <PackageReference Include="Microsoft.Data.Sqlite" />
         <PackageReference Include="XmpCore" />
     </ItemGroup>

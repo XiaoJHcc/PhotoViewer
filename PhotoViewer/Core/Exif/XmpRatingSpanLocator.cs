@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Globalization;
 using System.Text;
 using PhotoViewer.Core.Design;
@@ -53,6 +55,8 @@ public sealed record XmpRatingEdit(int Offset, byte[] Original, byte[] Replaceme
 /// </remarks>
 public static class XmpRatingSpanLocator
 {
+    private static readonly ILogger Log = AppLog.For(typeof(XmpRatingSpanLocator));
+
     private const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
     private const string RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     private const string MetaNamespace = "adobe:ns:meta/";
@@ -183,7 +187,7 @@ public static class XmpRatingSpanLocator
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"改写后的 XMP 解析失败：{exception}");
+            Log.LogError(exception, "改写后的 XMP 解析失败：");
             reason = MalformedReason;
             return false;
         }
@@ -392,7 +396,7 @@ public static class XmpRatingSpanLocator
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"插入后的 XMP 解析失败：{exception}");
+            Log.LogError(exception, "插入后的 XMP 解析失败：");
             reason = MalformedReason;
             return false;
         }
