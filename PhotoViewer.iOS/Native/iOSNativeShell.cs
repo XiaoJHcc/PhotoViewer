@@ -7,7 +7,6 @@ using Microsoft.ML.OnnxRuntime;
 using PhotoViewer.Apple;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -79,13 +78,8 @@ public static class iOSNativeShell
         _openBridge = openBridge ?? throw new ArgumentNullException(nameof(openBridge));
 
         BootTrace.Mark("native shell: bootstrap begin");
+        InitializeAppDataRoot(args);
         InitializePlatform();
-        if (iOSNativeEditionCheck.IsRoundtripStage(args))
-            PhotoDatabase.Initialize(iOSNativeEditionCheck.DatabasePath);
-#if PHOTOVIEWER_DINO
-        else if (iOSNativeBatchCheck.DatabasePath(args) is { } batchDatabase)
-            PhotoDatabase.Initialize(batchDatabase);
-#endif
         var main = InitializeMainViewModel(args);
         ApplyLaunchLayoutMode(args, main);
         ApplyLaunchAnalysisOpen(args, main);
@@ -222,10 +216,7 @@ public static class iOSNativeShell
         }
         else if (IsAutomatedValidation(args))
         {
-            string directory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "acceptance");
-            Directory.CreateDirectory(directory);
-            store = new FileSettingsStore(Path.Combine(directory, "settings.json"));
+            store = new FileSettingsStore(AppDataRoot.SettingsFilePath);
         }
         else
         {
@@ -274,6 +265,41 @@ public static class iOSNativeShell
         if (!args.Contains("--pv-analysis-open", StringComparer.Ordinal)) return;
         main.IsAnalysisViewVisible = true;
         Console.WriteLine("[Native] --pv-analysis-open：分析栏启动即展开（验收会话）");
+    }
+
+    /// <summary>
+    /// 启动第 1 段注入应用数据根：产物数据落 <c>Documents/PhotoViewer</c>；验收/压测切到固定覆盖根，
+    /// 不读写用户真实设置、数据库与日志。重复调用保持同一布局。
+    /// </summary>
+    internal static void InitializeAppDataRoot(string[] args)
+    {
+        string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        string? rootOverride = null;
+        if (iOSNativeEditionCheck.IsRoundtripStage(args))
+        {
+            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "edition");
+        }
+#if PHOTOVIEWER_DINO
+        else if (args.Contains("--pv-native-batch-check", StringComparer.Ordinal))
+        {
+            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "batch-throughput");
+        }
+#endif
+        else if (args.Any(argument => argument.StartsWith("--pv-stress=", StringComparison.Ordinal)))
+        {
+            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "stress");
+        }
+        else if (IsAutomatedValidation(args))
+        {
+            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance");
+        }
+
+#if PHOTOVIEWER_DINO
+        const string productKey = AppDataRootProductKeys.Ai;
+#else
+        const string productKey = AppDataRootProductKeys.Standard;
+#endif
+        AppDataRoot.Initialize(productKey, documents, AppDataRootProfile.Mobile, rootOverride);
     }
 
     /// <summary>

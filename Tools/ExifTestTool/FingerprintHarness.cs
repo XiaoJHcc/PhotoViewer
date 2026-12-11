@@ -5,6 +5,7 @@ using System.Linq;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Identity;
 
 namespace ExifTestTool;
 
@@ -150,7 +151,7 @@ internal static class FingerprintHarness
             }
         }
 
-        capture ??= File.GetLastWriteTime(path);
+        capture ??= File.GetLastWriteTimeUtc(path);
 
         return new PhotoFingerprintInput
         {

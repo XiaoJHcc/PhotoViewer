@@ -4,8 +4,8 @@
 #   release/testflight/   standard/、ai/ 各自只保留最近一个 .xcarchive；旧布局最新归档在
 #                         新变体归档出现前保留一份（其余旧布局与导出目录删除）
 #   artifacts/scratch/    清空
-#   artifacts/acceptance/ 删除 photos-smoke.db*、settings-smoke.json、corrupt-*、
-#                         rating-service.xmp、fixtures/、*-fixtures/
+#   artifacts/acceptance/ 删除 features/library/io_cache.db*、settings.json、native-ui.json、
+#                         logs/、cache/、corrupt-*、rating-service.xmp、fixtures/、*-fixtures/
 #   轮次目录              mac/ios/android-acceptance-<日期> 每个平台只保留最近 2 份
 #
 # 用法：
@@ -58,12 +58,16 @@ if [[ -d "$ARTIFACTS/acceptance" ]]; then
     while IFS= read -r -d '' entry; do
         remove "$entry"
     done < <(find "$ARTIFACTS/acceptance" -maxdepth 2 -type f \
-        \( -name 'photos-smoke.db' -o -name 'photos-smoke.db-wal' -o -name 'photos-smoke.db-shm' \
+        \( -name 'features.db' -o -name 'features.db-wal' -o -name 'features.db-shm' \
+        -o -name 'library.db' -o -name 'library.db-wal' -o -name 'library.db-shm' \
+        -o -name 'io_cache.db' -o -name 'io_cache.db-wal' -o -name 'io_cache.db-shm' \
+        -o -name 'settings.json' -o -name 'native-ui.json' \
+        -o -name 'photos-smoke.db' -o -name 'photos-smoke.db-wal' -o -name 'photos-smoke.db-shm' \
         -o -name 'photos-legacy-layout.db' -o -name 'photos-legacy-layout.db-wal' -o -name 'photos-legacy-layout.db-shm' \
         -o -name 'settings-smoke.json' -o -name 'corrupt-*' -o -name 'rating-service.xmp' \) -print0)
     while IFS= read -r -d '' entry; do
         remove "$entry"
-    done < <(find "$ARTIFACTS/acceptance" -maxdepth 2 -type d \( -name 'fixtures' -o -name '*-fixtures' \) -print0)
+    done < <(find "$ARTIFACTS/acceptance" -maxdepth 2 -type d \( -name 'fixtures' -o -name '*-fixtures' -o -name 'logs' -o -name 'cache' \) -print0)
 fi
 
 echo "== 清理 release/testflight 旧归档 =="

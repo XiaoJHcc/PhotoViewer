@@ -8,15 +8,6 @@ internal static class iOSNativeBatchCheck
 {
     private const string Switch = "--pv-native-batch-check";
 
-    internal static string? DatabasePath(string[] args)
-    {
-        if (!args.Contains(Switch, StringComparer.Ordinal)) return null;
-        string directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "acceptance");
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, "batch-throughput.db");
-    }
-
     public static void MaybeStart(string[] args)
     {
         string? source = null;

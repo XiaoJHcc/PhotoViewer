@@ -21,7 +21,7 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 |---|---|
 | [App](AndroidApp.cs) · [BootstrapActivity](AndroidBootstrapActivity.cs) · [NativeActivity](AndroidNativeActivity.cs) | 进程入口、唯一 launcher 与壳 Activity。 |
 | [SystemBars](AndroidSystemBars.cs) | 横屏隐系统栏与手势条，竖屏恢复。 |
-| [NativeShell](Native/AndroidNativeShell.cs) | 门面注入、缓存预算与外部打开收口。 |
+| [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、门面注入、缓存预算与外部打开收口。 |
 | [NativeRootView](Native/AndroidNativeRootView.cs) | 形态落位、三层取样接线与提示条。 |
 | [MainScreenLayout](Native/AndroidMainScreenLayout.cs) · [ScreenForm](Native/AndroidScreenForm.cs) | Insets/安全区派生与形态判定输入。 |
 | [PhoneChrome](Native/AndroidPhoneChrome.cs) | 手机栏底与玻璃按钮/星级/EXIF 锚点。 |

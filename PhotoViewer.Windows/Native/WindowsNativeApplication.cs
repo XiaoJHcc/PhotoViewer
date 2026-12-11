@@ -80,23 +80,11 @@ internal static class WindowsNativeApplication
     /// <summary>隔离产物目录(设置、数据库、日志、报告都在这里)。</summary>
     internal static string IsolatedOutputDirectory => WindowsMainWindow.SmokeOutputDirectory;
 
-    /// <summary>隔离运行的设置文档：与数据库、日志同在本轮验收输出目录。</summary>
-    internal static string IsolatedSettingsFilePath => Path.Combine(
-        WindowsMainWindow.SmokeOutputDirectory,
-        "settings-smoke.json");
-
     /// <summary>
-    /// 本进程的设置文档路径：隔离运行落在验收输出目录(启动时每轮重置)，普通运行落在用户本地应用数据。
-    /// 通用设置是两版共用的产品族数据，跨进程并发与显式共享区按共享存储方案另行接入
-    /// （MSIX 打包运行时 AppData 写入由系统按包重定向，不等于产品族共享）；
-    /// 日志、界面状态与诊断文件则落在 <see cref="WindowsProductInfo.PrivateStateDirectory"/>，各版私有。
+    /// 本进程的设置文档路径：由启动期注入的数据根派生，隔离运行落在本轮验收输出目录。
+    /// Windows 桌面标准版为 <c>%LOCALAPPDATA%\PhotoViewer</c>，AI 版为 <c>%LOCALAPPDATA%\PhotoViewer AI</c>。
     /// </summary>
-    internal static string SettingsFilePath => IsolatedMode
-        ? IsolatedSettingsFilePath
-        : Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PhotoViewer",
-            "settings.json");
+    internal static string SettingsFilePath => AppDataRoot.SettingsFilePath;
 
     /// <summary>本进程的预算源(含低内存监视线程);重复注入只创建一次。</summary>
     private static WindowsMemoryBudgetProvider? s_memoryBudgetProvider;
@@ -169,6 +157,7 @@ internal static class WindowsNativeApplication
             : thumbProbe ? "native-startup-thumb-probe.log"
             : "native-startup.log";
 
+        // 覆盖根与素材根重叠时必须在创建数据根之前拒绝：否则 logs/、cache/ 会落进只读素材目录。
         if (IsolatedMode && WindowsAcceptanceFixtures.IsInsideRoot(WindowsMainWindow.SmokeOutputDirectory))
         {
             Environment.ExitCode = 1;
@@ -178,14 +167,18 @@ internal static class WindowsNativeApplication
             return;
         }
 
+        // 数据根必须早于设置、数据库、日志与验收文件：隔离模式覆盖到本轮输出目录，普通运行按产品键派生。
+        AppDataRoot.Initialize(
+            WindowsProductInfo.ProductId,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            AppDataRootProfile.Desktop,
+            IsolatedMode ? WindowsMainWindow.SmokeOutputDirectory : null);
+
         if (fixtureFailure != null)
         {
             // 预检失败在 WinUI 启动之前结束进程:没有窗口、没有视图模型,也不会弹框或抛未处理异常。
             Environment.ExitCode = 1;
-            if (IsolatedMode)
-            {
-                NativeStartupLog.BeginSession(args, Path.Combine(WindowsMainWindow.SmokeOutputDirectory, logName));
-            }
+            NativeStartupLog.BeginSession(args, Path.Combine(AppDataRoot.LogsDirectory, logName));
 
             NativeStartupLog.InstallHooks();
             NativeStartupLog.Write("fixture preflight FAIL: " + fixtureFailure);
@@ -198,9 +191,7 @@ internal static class WindowsNativeApplication
             return;
         }
 
-        NativeStartupLog.BeginSession(
-            args,
-            IsolatedMode ? Path.Combine(WindowsMainWindow.SmokeOutputDirectory, logName) : null);
+        NativeStartupLog.BeginSession(args, Path.Combine(AppDataRoot.LogsDirectory, logName));
         NativeStartupLog.InstallHooks();
         NativeStartupLog.Write(
             $"edition: {WindowsProductInfo.EditionName} hasDino={WindowsProductInfo.HasDino}"
@@ -310,16 +301,8 @@ internal static class WindowsNativeApplication
 
     internal static void InitializeMemoryBudget(IMemoryBudgetProvider provider)
     {
-        // 内存事件是诊断日志，普通运行也落在产品私有目录，两版同时运行不互相追加/覆盖。
-        var logPath = IsolatedMode
-            ? Path.Combine(IsolatedOutputDirectory, "memory-events.jsonl")
-            : Path.Combine(WindowsProductInfo.PrivateStateDirectory, "memory-events.jsonl");
-        if (IsolatedMode)
-        {
-            Directory.CreateDirectory(IsolatedOutputDirectory);
-        }
-
-        MemoryGovernor.Initialize(provider, logPath);
+        // 内存事件是诊断日志，统一落在数据根 logs/；隔离运行由覆盖根与用户档分离。
+        MemoryGovernor.Initialize(provider, AppDataRoot.MemoryEventsPath);
     }
 
     /// <summary>解析 <c>--pv-stress-native-threads=N</c>(只用于压测并行度扫描)。</summary>

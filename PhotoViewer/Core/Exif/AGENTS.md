@@ -15,6 +15,7 @@
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |
 | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 的全部来源，产出 `RatingSourceState` / 线程安全 `RatingSidecarIndex`（单条目注册/失效与单调版本）。 |
 | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | 结构化定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小改写，见 [RATING-01–06][rating] / [§5.3][arch]。 |
+| [ExifFingerprintFactory.cs](ExifFingerprintFactory.cs) | 从 `ExifData` 构建 `Core.Identity.PhotoFingerprintInput`：EXIF 墙钟原值直用，无 EXIF 时把文件修改时间先转 UTC，两者皆无返回 null / false。 |
 | [ExifModels.cs](ExifModels.cs) | `ExifData` / `MetadataGroup` / `MetadataTag` POCO 与评分来源快照；`ExifData` 另含机身序列号、ImageUniqueID 与原始时区偏移。 |
 | [ExifMetadataGrouper.cs](ExifMetadataGrouper.cs) | 展开 MetadataExtractor 目录并按 `ExifChinese` / `ExifToolTags` / `ExifToolValues` 翻译。 |
 | [ExifChinese.cs](ExifChinese.cs) | 中文标签名覆盖表；生成基线见 `ExifChinese.Generated.cs`。 |

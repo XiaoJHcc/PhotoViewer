@@ -4,6 +4,7 @@
 
 `namespace PhotoViewer.Core.Settings`
 
+- 默认设置文件路径来自 `Core.Platform.AppDataRoot`（`settings.json`），由核心平台原语统一解析应用目录。
 - 版本、归一化、唯一写者与失败保留 last good 的口径见 [SETTINGS-14](../../../Design/spec/settings.md)；文档只存行为设置，视图状态走 `IViewStateStore`。
 - 编解码只做忠实结构映射，不以特性开关篡改持久化字段；产品功能开放由 `FeatureExposurePolicy` 独立控制（当前 `IsRatingDatabaseExposed = false`），底层设置模型与库门面保持可测。
 - 本模块独有的 codec 范围：缓存张数 1–400、缓存内存 512–32768 MB、滚动预载延时 100–2000 ms（步进 100）；延时的输入与文档读写统一走 `NormalizeVisibleCenterDelayMs`。
@@ -26,4 +27,3 @@
 | [IViewStateStore.cs](IViewStateStore.cs) | 轻量视图状态：跨会话保留但不入设置文档（当前 `SimilarityPanelExpanded`），缺失键与显式 false 区分。 |
 | [LayoutMode.cs](LayoutMode.cs) | 布局枚举：`Row`/`Col`/`Auto`/`Phone`；「手机」只在支持该形态的平台出现，其余平台按自动处理。 |
 | [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项。 |
-| [SettingsPathHelper.cs](SettingsPathHelper.cs) | 默认数据目录：Windows `%LOCALAPPDATA%`、Apple 沙盒 `Documents`、macOS `ApplicationData`、其他 XDG；资产库、特征库与 I/O 缓存共用。 |

@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using PhotoViewer.Core.Settings;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.Database;
 
@@ -28,6 +28,8 @@ public static class IoMetadataCacheDatabase
     private static string? _dbPath;
     private static bool _initialized;
     private static bool _schemaReady;
+    private static bool _usesAppDataRoot;
+    private static bool _readOnly;
 
     /// <summary>固定缓存库路径；不在此处创建库文件，首次写入时再建库建表。</summary>
     public static void Initialize(string? databasePath = null)
@@ -48,7 +50,15 @@ public static class IoMetadataCacheDatabase
                 return;
             }
 
-            _dbPath = databasePath == null ? ResolveDefaultPath() : Path.GetFullPath(databasePath);
+            _usesAppDataRoot = databasePath == null;
+            _dbPath = databasePath == null ? AppDataRoot.IoCacheDatabasePath : Path.GetFullPath(databasePath);
+            _readOnly = _usesAppDataRoot && AppDataRoot.IsReadOnly;
+            if (_readOnly)
+            {
+                _initialized = true;
+                return;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
 
             if (File.Exists(_dbPath) && ReadUserVersionOrDefault() != CurrentSchemaVersion)
@@ -75,6 +85,7 @@ public static class IoMetadataCacheDatabase
     public static SqliteConnection OpenConnection()
     {
         Initialize();
+        if (_readOnly) AppDataRoot.EnsureWritable();
         EnsureDatabase();
         return OpenConnectionInternal();
     }
@@ -88,7 +99,7 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
-        if (!DatabaseExists) return null;
+        if (_readOnly || !DatabaseExists) return null;
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -115,6 +126,7 @@ public static class IoMetadataCacheDatabase
         ArgumentNullException.ThrowIfNull(payload);
         cancellationToken.ThrowIfCancellationRequested();
         Initialize();
+        if (_usesAppDataRoot) AppDataRoot.EnsureWritable();
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -140,7 +152,7 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
-        if (!DatabaseExists) return false;
+        if (_readOnly || !DatabaseExists) return false;
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -158,7 +170,7 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
-        if (!DatabaseExists) return 0;
+        if (_readOnly || !DatabaseExists) return 0;
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -172,7 +184,7 @@ public static class IoMetadataCacheDatabase
     public static async Task<int> ClearAsync(CancellationToken cancellationToken = default)
     {
         Initialize();
-        if (!DatabaseExists) return 0;
+        if (_readOnly || !DatabaseExists) return 0;
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -185,7 +197,7 @@ public static class IoMetadataCacheDatabase
     public static async Task<long> CountAsync(CancellationToken cancellationToken = default)
     {
         Initialize();
-        if (!DatabaseExists) return 0L;
+        if (_readOnly || !DatabaseExists) return 0L;
         EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
@@ -202,6 +214,7 @@ public static class IoMetadataCacheDatabase
     private static void EnsureDatabase()
     {
         if (_schemaReady) return;
+        if (_readOnly) AppDataRoot.EnsureWritable();
         lock (_initLock)
         {
             if (_schemaReady) return;
@@ -266,21 +279,14 @@ public static class IoMetadataCacheDatabase
 
     private static SqliteConnection OpenConnectionInternal()
     {
-        if (_dbPath == null) _dbPath = ResolveDefaultPath();
+        if (_readOnly) AppDataRoot.EnsureWritable();
+        if (_dbPath == null) _dbPath = AppDataRoot.IoCacheDatabasePath;
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var pragma = conn.CreateCommand();
         pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
         pragma.ExecuteNonQuery();
         return conn;
-    }
-
-    private static string ResolveDefaultPath()
-    {
-        string settingsPath = SettingsPathHelper.GetDefaultPath("PhotoViewer");
-        string dir = Path.GetDirectoryName(settingsPath)!;
-        Directory.CreateDirectory(dir);
-        return Path.Combine(dir, "io_cache.db");
     }
 
     private static void EnsureSchema(SqliteConnection conn)

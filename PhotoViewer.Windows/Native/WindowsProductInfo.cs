@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Reflection;
 using PhotoViewer.Core.Design;
 
@@ -11,7 +10,7 @@ namespace PhotoViewer.Windows.Native;
 /// 显示名、规范包 ID、内部产品键与分发名来自根 <c>Directory.Build.props</c> 按
 /// <c>PhotoViewerEdition</c> 派生的 <see cref="AssemblyMetadataAttribute"/>，这里不再各写一套映射；
 /// DINO 能力与标准版/AI 版的界面差异仍由 <c>PHOTOVIEWER_DINO</c> 编译符号决定。
-/// 两个产品是并列安装身份：包 ID、单实例键、私有运行状态各自独立，只有适合共用的产品族数据按设计共享。
+/// 两个产品是并列安装身份：包 ID、单实例键与数据根各自独立，设置、视图状态、三库、日志与缓存互不共享。
 /// </summary>
 internal static class WindowsProductInfo
 {
@@ -62,14 +61,6 @@ internal static class WindowsProductInfo
     internal static string SiblingPackageId => PackageId.EndsWith(AiPackageIdSuffix, StringComparison.Ordinal)
         ? PackageId[..^AiPackageIdSuffix.Length]
         : PackageId + AiPackageIdSuffix;
-
-    /// <summary>
-    /// 本产品的私有运行状态目录：日志、界面状态与临时诊断各版独立。
-    /// 产品族共享数据（通用设置、CV/DINO 特征库）不在这里，按共享存储规则另行接入。
-    /// </summary>
-    internal static string PrivateStateDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        DisplayName);
 
     private static string Value(string key)
         => Identity.TryGetValue(key, out var value) && value.Length > 0

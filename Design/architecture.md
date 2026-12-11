@@ -73,7 +73,7 @@
 > 三类原始数据(DINO CLS / DINO patch token / CV grid 7 标量)由同一批次按指纹组生成，成功部分立即入库，后续仅补缺失项。派生层(锐度热力图 / 抖动矢量场 / 刚体拟合 / PCA-RGB / 参考点 cosine)全部现算,阈值常量从不入库。详见 [Plans/dinov3-photo-ranking-plan-2-3-persistence.md](../Plans/dinov3-photo-ranking-plan-2-3-persistence.md)。
 
 **指纹与数据库结构**：
-- 指纹 = SHA1(`filename_noext` + `DateTimeOriginal` + `SubSecTimeOriginal`),同次曝光的 RAW/HIF/JPG 共享同一指纹(见 [PhotoFingerprint](../PhotoViewer/Core/Database/PhotoFingerprint.cs))。
+- 指纹 = SHA1(`filename_noext` + `DateTimeOriginal` + `SubSecTimeOriginal`),同次曝光的 RAW/HIF/JPG 共享同一指纹(见 [PhotoFingerprint](../PhotoViewer/Core/Identity/PhotoFingerprint.cs))。
 - 三表:`photos`(身份 + `rating` + EXIF 拍摄参数 4 列 + `cv_grid` BLOB + `cv_grid_spec` 覆盖式)、`photo_features`(CLS 纵表 `(fingerprint, model_id)`)、`photo_patches`(patch token 纵表同主键)。`model_id` 与 `cv_grid_spec` 不匹配视为缓存未命中，改算法 = 提升版本字符串即整库失效。
 - EXIF 列(Plan-2-4):`focal_length` / `aperture` / `shutter_speed` 存原始值;`crop_factor = EquivFocalLength / FocalLength`,缺失为 NULL。等效焦距/光圈不入库,训练脚本自行换算。
 
@@ -123,7 +123,7 @@
    - **Warning（可用 6%–12% 预算或 OS 告警）**：`BitmapLoader` 主分区保留核心对比窗口（排名 0–3：当前 + 上一张 + 方向 +1/−1）、缩略图只留排名内；清空 `AnalysisResultCache` / `DinoFeatureCache` / `ShakeFlagService` / ONNX 会话并关闭雾天增强；清空最近 GPU 纹理缓存；`BitmapPrefetcher` 暂停预载、`DecodeScheduler.MaxBackgroundParallelism` 降为 1；iOS 代理编码降 8 位 P3；准入拒绝 P2/P3、在途预留上限 20% 预算。
    - **Critical（可用 < 6% 预算或 OS Critical）**：保命红线，`BitmapLoader` 全库只留当前图（排名 0），`ImageBufferPool` 全清空且拒收全部归还，准入拒绝一切非 P0（P0 仍豁免放行并记账），在途预留上限 10% 预算。
 3. **准入、容量推导与恢复观察期**：一切解码（主图/缩略图/预取/索引/CV·DINO）先 `MemoryGovernor.TryAcquire` 拿在途许可（P0 豁免，非 P0 预算不足直接拒绝不排队，完成按实际字节复核）；显式 `FolderFeatureIndexer` 不按压力级别暂停，而按实际工作集准入和有界队列背压推进。**缓存容量由实测预算推导**（每轮探测后重算）：`有效主分区上限 = max(256MB, min(用户上限, 预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用))`（默认 `75% × 预算 − 非缓存占用`），iPad/Android 置 `BitmapLoader.AutomaticCacheLimit`（忽略用户上限，张数视为 400）。腾容量时先 `ImageBufferPool.ReleaseIdle`，再按排名淘汰缓存条目，且在途预留不阻塞 P0 腾挪容量；缓冲池累计超帽丢弃 ≥256 MB 时在线程池触发一次 gen2。从 Warning / Critical 恢复回 Normal 后经 **`RecoveryHold`（5s）** 短观察期即可恢复全量预取。
-4. **观测**:级别迁移、拒批与启动上限落 `memory-events.jsonl`(settings 同目录;iOS 真机为沙盒 `Documents/PhotoViewer/`,devicectl copy 可取回),含各客户端占用、footprint 与近期解码未命中统计。
+4. **观测**:级别迁移、拒批与启动上限落数据根 `logs/memory-events.jsonl`（Windows `%LOCALAPPDATA%\PhotoViewer*\logs`、macOS `~/Library/Application Support/PhotoViewer*\logs`、iOS 沙盒 `Documents/PhotoViewer/logs`、Android `files/PhotoViewer/logs`；验收覆盖根同理），含各客户端占用、footprint 与近期解码未命中统计。
 5. **诊断与展示通知隔离**：`MemoryGovernor.Probed` 可以持续更新 `SettingsViewModel` 的预算与缓存说明属性，但不表示用户设置或主屏结构改变。原生主屏消费共享 `PresentationChanged(SettingsChangeImpact)`，由共享层以正向映射给出布局、导航图、评分、EXIF、命令、输入绑定、文件投影、分析与相似面板的影响；未登记属性不触发展示刷新。普通 `PropertyChanged` 仍供说明文本和精确业务绑定使用，不得据任意属性通知全量重建主屏。整份快照回填合并展示影响，快捷键子项与集合变化也进入同一通道；平台只负责在 UI 线程按影响范围更新，重复布局或未变内容不替换正在交互的控件。
 
 ---

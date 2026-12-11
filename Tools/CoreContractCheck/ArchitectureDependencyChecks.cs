@@ -84,8 +84,6 @@ internal static class ArchitectureDependencyChecks
     [
         new("PhotoViewer.Core.Color", "PhotoViewer.Core.Image",
             "ColorEngine 仍消费像素载体与展示解码；待像素载体与色彩空间归位 Core.Imaging 后清除"),
-        new("PhotoViewer.Core.Identity", "PhotoViewer.Core.Database",
-            "PhotoIdentityProbe 仍引用 PhotoFingerprint；待指纹归位 Core.Identity 后清除"),
         new("PhotoViewer.Core.Memory", "PhotoViewer.Core.Image",
             "MemoryGovernor 仍引用 BatchAnalysisContext 与 DecodePriority；待准入类型下移后清除"),
         new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Main.File",

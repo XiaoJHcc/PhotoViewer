@@ -1,13 +1,14 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.iOS;
 
 /// <summary>
 /// iOS 启动期崩溃取证(2026-10-13 真机间歇 SIGABRT/SIGSEGV 调查):Main 最早期挂载
 /// UnhandledException / UnobservedTaskException,异常全文与启动里程碑追加写入
-/// 沙盒 Documents/PhotoViewer/ios-crash.log(devicectl copy 可取回;写盘失败静默)。
+/// 数据根 logs/ios-crash.log(devicectl copy 可取回;写盘失败静默)。
 /// </summary>
 internal static class BootTrace
 {
@@ -18,7 +19,7 @@ internal static class BootTrace
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+            var dir = AppDataRoot.LogsDirectory;
             Directory.CreateDirectory(dir);
             _logPath = Path.Combine(dir, "ios-crash.log");
 

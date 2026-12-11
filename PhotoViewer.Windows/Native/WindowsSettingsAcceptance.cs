@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Shared;
@@ -465,7 +466,7 @@ internal static class WindowsSettingsAcceptance
                 "关闭设置没有提交尚未失焦的预设编辑");
 
             // SETTINGS-05/07：关闭提交后缩放预设随设置文档落盘（隔离目录）。
-            var settingsPath = Path.Combine(WindowsMainWindow.SmokeOutputDirectory, "settings-smoke.json");
+            var settingsPath = AppDataRoot.SettingsFilePath;
             var persisted = false;
             for (var attempt = 0; attempt < 40 && !persisted; attempt++)
             {
@@ -488,7 +489,7 @@ internal static class WindowsSettingsAcceptance
             }
 
             Require(persisted, "关闭设置后缩放预设没有落盘");
-            checks.Add("PASS lifecycle: work copy applied exactly once on close; focused preset edit committed and persisted to settings-smoke.json");
+            checks.Add("PASS lifecycle: work copy applied exactly once on close; focused preset edit committed and persisted to settings.json");
 
             Environment.ExitCode = 0;
         }

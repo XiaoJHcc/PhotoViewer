@@ -3,7 +3,6 @@ using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core;
 using PhotoViewer.Core.AI;
-using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
@@ -30,6 +29,24 @@ public static class MacNativeApplication
         args = args.Select(argument => argument.StartsWith("--", StringComparison.Ordinal) ? argument : System.IO.Path.GetFullPath(argument, workingDirectory)).ToArray();
         NSApplication.Init();
         Directory.SetCurrentDirectory(workingDirectory);
+        // 数据根必须早于设置、数据库、日志与验收文件：验收/探针/压测覆盖到固定 artifacts 目录。
+        string? rootOverride = DecodeOptimizeDirectory(args) != null
+            ? System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization")
+            : args.Contains("--pv-native-smoke")
+                ? System.IO.Path.GetFullPath("artifacts/acceptance/native-p2-acceptance")
+                : IsAutomatedValidation(args)
+                    ? System.IO.Path.GetFullPath("artifacts/acceptance/native-mac-acceptance")
+                    : null;
+#if PHOTOVIEWER_DINO
+        const string productKey = AppDataRootProductKeys.Ai;
+#else
+        const string productKey = AppDataRootProductKeys.Standard;
+#endif
+        AppDataRoot.Initialize(
+            productKey,
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            AppDataRootProfile.Desktop,
+            rootOverride);
         // 本地存储引用的卷画像必须早于任何引用建立：网络卷与外置盘按卷属性归类，子项继承。
         LocalStorageProfile.Configure(AppleStorageProfileProbe.Detect);
         ObjCRuntime.Runtime.MarshalManagedException += (_, exception) => Console.Error.WriteLine("[NativeManagedException] " + exception.Exception);
@@ -51,18 +68,8 @@ public static class MacNativeApplication
         PerformanceBudget.Initialize(new DefaultPerformanceBudget());
         MemoryGovernor.Initialize(new MacMemoryBudgetProvider());
         bool decodeOptimize = DecodeOptimizeDirectory(args) != null;
-        if (decodeOptimize)
-        {
-            Directory.CreateDirectory("artifacts/acceptance/apple-decode-optimization");
-            PhotoDatabase.Initialize(System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization/photos-probe.db"));
-        }
-        else if (args.Contains("--pv-native-smoke"))
-        {
-            Directory.CreateDirectory("artifacts/acceptance/native-p2-acceptance");
-            PhotoDatabase.Initialize(System.IO.Path.GetFullPath("artifacts/acceptance/native-p2-acceptance/photos-smoke.db"));
-        }
         var settingsRepository = new SettingsRepository(
-            CreateSettingsStore(args),
+            CreateSettingsStore(args, decodeOptimize),
             new DefaultPerformanceBudget(),
             appleKeyboard: true,
             BitmapLoader.AutomaticCacheLimit);
@@ -70,7 +77,7 @@ public static class MacNativeApplication
         bool editionRoundtrip = args.Any(argument => argument.StartsWith("--pv-native-edition-", StringComparison.Ordinal));
         IViewStateStore viewState = editionRoundtrip
             ? new AppleViewStateStore(NativeEditionAcceptance.ViewStatePrefix)
-            : decodeOptimize || args.Contains("--pv-native-smoke")
+            : IsAutomatedValidation(args)
                 ? new InMemorySettingsStore()
                 : new AppleViewStateStore();
 #if PHOTOVIEWER_DINO
@@ -81,14 +88,15 @@ public static class MacNativeApplication
         application.Run();
     }
 
-    /// <summary>生产走 Apple 偏好单键；验收会话走各自的固定隔离文件，绝不触碰用户真实设置。</summary>
-    private static ISettingsStore CreateSettingsStore(string[] args)
-    {
-        if (DecodeOptimizeDirectory(args) != null)
-            return new FileSettingsStore(System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization/settings-probe.json"));
-        if (!args.Contains("--pv-native-smoke")) return new AppleSettingsStore();
-        return new FileSettingsStore(System.IO.Path.GetFullPath("artifacts/acceptance/native-p2-acceptance/settings-smoke.json"));
-    }
+    /// <summary>生产走 Apple 偏好单键；验收会话走覆盖数据根下的设置文件，绝不触碰用户真实设置。</summary>
+    private static ISettingsStore CreateSettingsStore(string[] args, bool decodeOptimize)
+        => decodeOptimize || IsAutomatedValidation(args)
+            ? new FileSettingsStore(AppDataRoot.SettingsFilePath)
+            : new AppleSettingsStore();
+
+    /// <summary>是否程序化验收/压测会话：带 <c>--pv-*</c> 启动参数时使用覆盖数据根与隔离设置。</summary>
+    private static bool IsAutomatedValidation(string[] args)
+        => args.Any(argument => argument.StartsWith("--pv-", StringComparison.Ordinal));
 
     /// <summary>验收专用性能探针目录（<c>--pv-perf-probe</c> 的值）；未指定时为 null。</summary>
     private static string? PerfProbeDirectory(string[] args)
@@ -202,9 +210,7 @@ public static class MacNativeApplication
                 }
                 if (PerfProbeDirectory(args) is { } probeDirectory)
                 {
-                    string reportPath = System.IO.Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        "Library", "Application Support", "PhotoViewer", "perf-probe.txt");
+                    string reportPath = System.IO.Path.Combine(AppDataRoot.Root, "perf-probe.txt");
                     Console.WriteLine($"[PerfProbe] start {probeDirectory} -> {reportPath}");
                     await ApplePerfProbe.RunAsync(probeDirectory, reportPath, () => (Environment.WorkingSet, -1L));
                     Console.WriteLine($"[PerfProbe] done {reportPath}");
@@ -213,9 +219,7 @@ public static class MacNativeApplication
 
                 if (RawCompareDirectory(args) is { } rawCompareDirectory)
                 {
-                    string reportPath = System.IO.Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        "Library", "Application Support", "PhotoViewer", "raw-acceptance.txt");
+                    string reportPath = System.IO.Path.Combine(AppDataRoot.Root, "raw-acceptance.txt");
                     string workDirectory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pv-raw-acceptance");
                     Console.WriteLine($"[RawAcceptance] start {rawCompareDirectory} -> {reportPath}");
                     bool passed = await ApplePerfProbe.RunRawAcceptanceAsync(rawCompareDirectory, workDirectory, reportPath);

@@ -5,6 +5,8 @@ using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
@@ -720,8 +722,8 @@ internal static class AnalysisEditionChecks
     {
         var exifData = await file.LoadExifDataAsync();
         if (!file.ModifiedDate.HasValue) await file.LoadBasicPropertiesAsync();
-        var input = PhotoFingerprint.BuildInput(file.Name, exifData, file.ModifiedDate?.UtcDateTime);
-        if (!input.CaptureTime.HasValue) throw new InvalidOperationException("夹具缺少可计算指纹的时间戳");
+        var input = ExifFingerprintFactory.BuildInput(file.Name, exifData, file.ModifiedDate?.UtcDateTime)
+            ?? throw new InvalidOperationException("夹具缺少可计算指纹的时间戳");
         string fingerprint = PhotoFingerprint.Compute(input);
         await PhotoDatabase.WriteIndexedAsync(input, fingerprint, ModelId, null, patchBlob,
             cv?.Encode(), cv == null ? null : CvGridResult.CurrentVersion, cvWidth, cvHeight, exif);
@@ -733,8 +735,8 @@ internal static class AnalysisEditionChecks
         var file = new ImageFile(new LocalFileRef(path));
         var exif = await file.LoadExifDataAsync();
         if (!file.ModifiedDate.HasValue) await file.LoadBasicPropertiesAsync();
-        var input = PhotoFingerprint.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
-        if (!input.CaptureTime.HasValue) throw new InvalidOperationException("夹具缺少可计算指纹的时间戳");
+        var input = ExifFingerprintFactory.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime)
+            ?? throw new InvalidOperationException("夹具缺少可计算指纹的时间戳");
         return PhotoFingerprint.Compute(input);
     }
 

@@ -119,6 +119,29 @@ public static class AndroidNativeShell
     {
         AndroidDisplayCapabilities.ForceSrgb = intent?.GetBooleanExtra("pv-srgb", false) == true
             || intent?.GetBooleanExtra("pv-p3", true) == false;
+        string? checkMode = intent?.GetStringExtra("pv-check");
+        string? stressFolder = intent?.GetStringExtra("pv-stress");
+        bool automated = !string.IsNullOrWhiteSpace(checkMode)
+            || !string.IsNullOrWhiteSpace(stressFolder)
+            || intent?.HasExtra("pv-perf-probe") == true;
+        string? rootOverride = null;
+        if (automated)
+        {
+            string profile = !string.IsNullOrWhiteSpace(checkMode) ? checkMode!
+                : !string.IsNullOrWhiteSpace(stressFolder) ? "stress"
+                : "perf";
+            var sanitized = new System.Text.StringBuilder(profile.Length);
+            foreach (char c in profile)
+                sanitized.Append(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_');
+            profile = sanitized.Length == 0 ? "check" : sanitized.ToString();
+            rootOverride = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer", "acceptance", profile);
+        }
+
+        AppDataRoot.Initialize(
+            AndroidAppCapabilities.HasDino ? AppDataRootProductKeys.Ai : AppDataRootProductKeys.Standard,
+            activity.FilesDir!.AbsolutePath,
+            AppDataRootProfile.Mobile,
+            rootOverride);
         if (string.Equals(intent?.GetStringExtra("pv-check"), "color", StringComparison.OrdinalIgnoreCase))
             AndroidSettingsStorage.UseIsolatedProfile("color");
         else if (!string.IsNullOrWhiteSpace(intent?.GetStringExtra("pv-stress")))
@@ -183,7 +206,7 @@ public static class AndroidNativeShell
     /// <summary>
     /// 压测入口：Intent extras（<c>pv-stress</c> / <c>pv-stress-count</c> / <c>pv-stress-mode</c> /
     /// <c>pv-stress-seed</c> / <c>pv-stress-think-ms</c>）映射到共享 <see cref="StressFlipDriver"/> 参数；
-    /// 日志与 pv-check 报告同目录（内部 <c>files/PhotoViewer/</c>），
+    /// 压测日志写数据根私有 <c>logs/stress-flip.jsonl</c>（验收时在独立覆盖根下），
     /// 汇总行补上传统计、<c>/proc/self/status</c> 内存读数与 GC 次数。素材只读，不写回照片文件夹。
     /// </summary>
     /// <param name="activity">宿主 Activity（收尾用）。</param>
@@ -206,9 +229,7 @@ public static class AndroidNativeShell
             args.Add("--pv-stress-think-ms=" + intent.GetIntExtra("pv-stress-think-ms", 0));
         if (!StressFlipDriver.TryParseArgs(args, path => ResolveLaunchPath(path) ?? path)) return;
 
-        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer");
-        Directory.CreateDirectory(reportDirectory);
-        StressFlipDriver.LogDirectory = reportDirectory;
+        StressFlipDriver.LogDirectory = AppDataRoot.LogsDirectory;
         AndroidUploadStats.Reset();
         // 压测期间不跑后台特征索引：索引会解 560 缩略图并抢占解码与 CPU，把翻页延迟混成"索引延迟"。
         main.Settings.SimilarityPanelExpanded = false;

@@ -4,6 +4,8 @@
 
 `namespace PhotoViewer.Core.Memory`
 
+- 压力事件流默认写入 `Core.Platform.AppDataRoot.MemoryEventsPath`（数据根 `logs/memory-events.jsonl`）；验收可显式传入隔离路径。
+
 - **P0 准入豁免**：`TryAcquire` 对 P0 放行但记账；非 P0 预算不足直接拒绝、不排队，额度检查与预留用 CAS 原子提交；Warning 拒 P2/P3、Critical 拒一切非 P0。
 - **租约归零归还**：在途许可解码后按实际字节复核，`Dispose` 归还至零；本方法从不等待，背压只在取图入口做。
 - **5s 恢复观察期**：仅从 Warning/Critical 恢复回 Normal 时经 `RecoveryHold` 暂停预取，打断告警→回填循环；短暂 Caution 退回 Normal 不进入观察期。

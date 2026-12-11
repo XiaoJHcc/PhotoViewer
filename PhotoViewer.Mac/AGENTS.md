@@ -17,7 +17,7 @@ macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=stand
 | 文件 | 职责 |
 |---|---|
 | [Program.cs](Program.cs) | 原生 AppKit 启动入口，直接交给 `MacNativeApplication.Run`。 |
-| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、平台门面与 `--pv-stress` / `--pv-perf-probe` 入口。 |
+| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、应用数据根（`~/Library/Application Support/PhotoViewer` / `PhotoViewer AI`，验收覆盖 `artifacts/`）、平台门面与 `--pv-stress` / `--pv-perf-probe` 入口。 |
 | [Native/MacUiServices.cs](Native/MacUiServices.cs) | AppKit/.NET/Rx 调度、`NSOpenPanel` 与 bundle 模型资源。 |
 | [Native/MacOpenPaths.cs](Native/MacOpenPaths.cs) | 命令行、Finder/Dock/打开方式与拖入路径 → 共享存储引用，投递 `OpenRequestChannel`。 |
 | [Native/MacProductInfo.cs](Native/MacProductInfo.cs) | 显示名取 `.app` 的 `CFBundleDisplayName`，缺省按编译能力回退。 |

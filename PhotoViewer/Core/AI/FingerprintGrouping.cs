@@ -4,6 +4,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 
 namespace PhotoViewer.Core.AI;
@@ -37,10 +39,15 @@ public static class FingerprintGrouping
                 if (!file.ModifiedDate.HasValue)
                     await file.LoadBasicPropertiesAsync(cancellationToken).ConfigureAwait(false);
 
-                var input = PhotoFingerprint.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
-                if (!input.CaptureTime.HasValue)
+                var input = ExifFingerprintFactory.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
+                if (input is null)
                 {
-                    orphans.Add(new FingerprintGroup { Fingerprint = "", Input = input, Files = new[] { file } });
+                    orphans.Add(new FingerprintGroup
+                    {
+                        Fingerprint = "",
+                        Input = new PhotoFingerprintInput { FilenameNoExt = file.Name },
+                        Files = new[] { file },
+                    });
                     continue;
                 }
 
@@ -60,8 +67,12 @@ public static class FingerprintGrouping
             catch (Exception ex)
             {
                 Console.WriteLine($"[FingerprintGrouping] group skip {file.Name}: {ex.Message}");
-                var fallbackInput = PhotoFingerprint.BuildInput(file.Name, null, null);
-                orphans.Add(new FingerprintGroup { Fingerprint = "", Input = fallbackInput, Files = new[] { file } });
+                orphans.Add(new FingerprintGroup
+                {
+                    Fingerprint = "",
+                    Input = new PhotoFingerprintInput { FilenameNoExt = file.Name },
+                    Files = new[] { file },
+                });
             }
         }
         cancellationToken.ThrowIfCancellationRequested();

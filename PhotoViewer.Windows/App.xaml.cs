@@ -87,7 +87,7 @@ public partial class App : Application
 
             var settingsRepository = await CreateSettingsRepositoryAsync();
             _settingsRepository = settingsRepository;
-            var viewState = WindowsNativePreferences.CreateStore(WindowsNativeApplication.IsolatedMode);
+            var viewState = WindowsNativePreferences.CreateStore();
             _main = new MainViewModel(
                 settingsRepository,
                 viewState,
@@ -230,7 +230,7 @@ public partial class App : Application
                 WindowsUploadStats.Reset();
                 StressFlipDriver.TextureHitCountProvider = static () => WindowsUploadStats.HitCount;
                 HeifDecodeStats.Reset();
-                StressFlipDriver.LogDirectory = WindowsNativeApplication.IsolatedOutputDirectory;
+                StressFlipDriver.LogDirectory = AppDataRoot.LogsDirectory;
                 // 汇总行补三项进程级指标:后台预取并发、第二轮 GC 次数增量(长尾归因)、私有内存与峰值工作集。
                 var stressThreadsEffective = _main.Settings.NativePreloadParallelism;
                 var gc2AtStart = GC.CollectionCount(2);

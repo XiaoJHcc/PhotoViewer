@@ -15,8 +15,11 @@ internal static class Program
         ("Fixtures/raw/A7C01495.ARW", "第二张真实 RAW，用于 0..5/-1 往返"),
     ];
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--app-data-root-readonly-probe")
+            return AppDataRootChecks.RunReadOnlyProbe(args[1]);
+
         Console.WriteLine("Core 存储契约自检");
         if (!CheckRequiredFixtures()) return 1;
 
@@ -28,18 +31,30 @@ internal static class Program
 
         Console.WriteLine("临时根目录：" + root);
         Directory.CreateDirectory(root);
-        // 先固定隔离数据库路径：评级写回等用例会经 MainViewModel 同步特征库，
-        // 若等到分析用例才初始化，默认路径已落到用户目录。
-        // 三个库分别落在临时根目录：library.db 为永久资产，features 库删除用例只作用于特征库。
+        // 数据根必须先于任何数据库、压测与内存日志类型：进程只初始化一次，全部验收文件落临时根。
+#if PHOTOVIEWER_DINO
+        const string productKey = PhotoViewer.Core.Platform.AppDataRootProductKeys.Ai;
+#else
+        const string productKey = PhotoViewer.Core.Platform.AppDataRootProductKeys.Standard;
+#endif
         try
         {
-            PhotoViewer.Core.Database.PhotoDatabase.Initialize(Path.Combine(root, "core-contract.db"));
-            PhotoViewer.Core.Database.PhotoLibraryDatabase.Initialize(Path.Combine(root, "library.db"));
-            PhotoViewer.Core.Database.IoMetadataCacheDatabase.Initialize(Path.Combine(root, "io_cache.db"));
+            PhotoViewer.Core.Platform.AppDataRoot.Initialize(
+                productKey,
+                root,
+                PhotoViewer.Core.Platform.AppDataRootProfile.Desktop,
+                Path.Combine(root, "app-data"));
+
+            // 先固定隔离数据库路径：评级写回等用例会经 MainViewModel 同步特征库，
+            // 若等到分析用例才初始化，默认路径已落到用户目录。
+            // 三个库分别落在临时根目录：library.db 为永久资产，features 库删除用例只作用于特征库。
+            PhotoViewer.Core.Database.PhotoDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.FeatureDatabasePath);
+            PhotoViewer.Core.Database.PhotoLibraryDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.LibraryDatabasePath);
+            PhotoViewer.Core.Database.IoMetadataCacheDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.IoCacheDatabasePath);
         }
         catch (Exception exception)
         {
-            Console.WriteLine("隔离数据库初始化失败：" + exception);
+            Console.WriteLine("隔离数据根或数据库初始化失败：" + exception);
             return 1;
         }
 
@@ -47,6 +62,7 @@ internal static class Program
         {
             ArchitectureDependencyChecks.Run(checks);
             BackendSpecParameterChecks.Run(checks);
+            AppDataRootChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             ProxyFitExactChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();

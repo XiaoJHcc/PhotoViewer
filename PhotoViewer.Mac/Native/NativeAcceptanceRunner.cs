@@ -2,6 +2,7 @@ using AppKit;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
@@ -207,7 +208,7 @@ public static class NativeAcceptanceRunner
             if (decoded.Status != SettingsDocumentReadStatus.Loaded || !decoded.Settings!.ContentEquals(snapshot))
                 throw new InvalidOperationException("设置序列化失败");
             await Task.Delay(800);
-            string persisted = await File.ReadAllTextAsync(System.IO.Path.Combine(output, "settings-smoke.json"));
+            string persisted = await File.ReadAllTextAsync(AppDataRoot.SettingsFilePath);
             var restored = SettingsDocumentCodec.Read(persisted, snapshot, BitmapLoader.AutomaticCacheLimit);
             if (restored.Status != SettingsDocumentReadStatus.Loaded || !restored.Settings!.ContentEquals(snapshot))
                 throw new InvalidOperationException("设置落盘与关闭回写不一致");

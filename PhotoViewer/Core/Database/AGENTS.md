@@ -5,13 +5,12 @@
 
 `namespace PhotoViewer.Core.Database`
 
-三个库物理分离，均位于应用数据目录（`SettingsPathHelper` 基准目录）：`library.db` 是永久用户资产，`features.db` 与 `io_cache.db` 可随时清除重建。两个可重建库都禁止探测、迁移或删除其他库文件；`PhotoDatabase.DeleteDatabaseAsync` 只作用于当前特征库路径。
+三个库物理分离，默认路径只从 `Core.Platform.AppDataRoot` 取得：`library.db` 是永久用户资产，`features.db` 与 `io_cache.db` 可随时清除重建。两个可重建库都禁止探测、迁移或删除其他库文件；`PhotoDatabase.DeleteDatabaseAsync` 只作用于当前特征库路径。
 
 | 文件 | 职责 |
 |---|---|
 | [PhotoLibraryDatabase.cs](PhotoLibraryDatabase.cs) | 永久资产库 `library.db`：`photo_assets` / `photo_identities` / `photo_name_aliases` / `asset_ratings` / `rating_sync_log`。严格 `PRAGMA user_version` 向前增量迁移，迁移前在同目录生成 `.v{源版本}.bak` 在线备份；高版本进入受控不可用态并抛 `UserFacingException`；无删库路径。 |
-| [PhotoDatabase.cs](PhotoDatabase.cs) | 可重建特征缓存 `features.db`：`photos` 身份/EXIF/评分/CV、`photo_features` CLS、`photo_patches` patch。生产默认路径为 `features.db`；默认目录内已有的旧名 `photos.db` 在初始化时经 SQLite 在线备份迁移。写入经写入闸与代际门控，清库后旧代际写入丢弃；标准版不提供清库入口。 |
-| [PhotoFingerprint.cs](PhotoFingerprint.cs) | 文件名 + 拍摄时间 + 亚秒毫秒的规范化 SHA1；同次曝光多格式同指纹，作为 `photo_identities.legacy_fingerprint` 的兼容键。 |
+| [PhotoDatabase.cs](PhotoDatabase.cs) | 可重建特征缓存 `features.db`：`photos` 身份/EXIF/评分/CV、`photo_features` CLS、`photo_patches` patch。默认路径来自数据根；同一数据根内已有的旧名 `photos.db` 在初始化时经 SQLite 在线备份迁移，不跨目录探测。`capture_time` 与指纹共用 EXIF 墙钟字面值，缺失时间拒绝写入。写入经写入闸与代际门控，清库后旧代际写入丢弃；标准版不提供清库入口。 |
 | [IoMetadataCacheDatabase.cs](IoMetadataCacheDatabase.cs) | 可重建 I/O 加速缓存 `io_cache.db`：按 `(storage_id, size, mtime_ticks)` 存元数据 payload，支持按键失效、按存储引用失效与整表清空。库文件在首次实际写入时才创建，无库读取/失效为空操作。 |
 
 **身份解析**：`PhotoLibraryDatabase.ResolveAssetAsync` 在单个立即事务内读取候选、调用 `PhotoIdentityMatcher.Match`，唯一命中时 `Enrich` 补齐空列并登记改名别名，无命中才创建新资产；`Ambiguous` / `Unidentifiable` 不落库。`asset_id` 使用 UUIDv7；身份库只补空列，不覆盖已有非空真值。`capture_wall_time` 可为 NULL，用于只靠 L1 强唯一键识别的无墙钟资产。

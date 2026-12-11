@@ -793,7 +793,7 @@ internal sealed partial class WindowsMainWindow
     /// <returns>落盘完成后的任务。</returns>
     private static async Task WaitForSettingsFileAsync(Func<JsonDocument, bool> predicate, string stage, int timeoutSeconds)
     {
-        var path = WindowsNativeApplication.IsolatedSettingsFilePath;
+        var path = WindowsNativeApplication.SettingsFilePath;
         await WaitForSmokeAsync(() =>
         {
             if (!File.Exists(path)) return false;
@@ -870,7 +870,7 @@ internal sealed partial class WindowsMainWindow
     /// <returns>文档;文件不存在时抛错。</returns>
     private static JsonDocument ReadSettingsDocument()
     {
-        var path = WindowsNativeApplication.IsolatedSettingsFilePath;
+        var path = WindowsNativeApplication.SettingsFilePath;
         if (!File.Exists(path)) throw new InvalidOperationException($"设置文档不存在: {path}");
         return JsonDocument.Parse(File.ReadAllText(path));
     }
@@ -946,7 +946,7 @@ internal sealed partial class WindowsMainWindow
     /// <returns>取值;缺失或非法为 false。</returns>
     private static bool ReadViewStateBool(string key)
     {
-        var path = WindowsNativePreferences.IsolatedFilePath;
+        var path = WindowsNativePreferences.FilePath;
         if (!File.Exists(path)) return false;
         try
         {

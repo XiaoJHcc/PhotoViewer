@@ -7,6 +7,7 @@ using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 
@@ -510,7 +511,8 @@ public sealed class AnalysisPresenter : IDisposable
             if (SingleCvPersistBarrierForTest is { } barrier)
                 await barrier().ConfigureAwait(false);
 
-            var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            var input = ExifFingerprintFactory.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            if (input is null) return;
             var key = (file.File.StorageId.Value, fingerprint);
             lock (_selfCvLock)
             {
@@ -918,9 +920,8 @@ public sealed class AnalysisPresenter : IDisposable
         var exif = file.ExifData;
         if (!file.ModifiedDate.HasValue && exif?.DateTimeOriginal == null) return null;
         var fallback = file.ModifiedDate?.UtcDateTime;
-        var input = PhotoFingerprint.BuildInput(file.Name, exif, fallback);
-        if (!input.CaptureTime.HasValue) return null;
-        return PhotoFingerprint.Compute(input);
+        var input = ExifFingerprintFactory.BuildInput(file.Name, exif, fallback);
+        return input is null ? null : PhotoFingerprint.Compute(input);
     }
 
     /// <summary>cosine 角标格式:省略"参考点"前缀,只留坐标,与"中心"/"对焦点"风格对齐。</summary>

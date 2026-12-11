@@ -107,7 +107,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **A4** | 准入异常统一与解码管线语义修补 | `MEM-03`、`DEC-04/05/07`、`ARCH-07` | `630ff28` | 双版 `CoreContractCheck`（同上）、`HeifFastDecodeTest` `selftest`/`e2e`、Windows 双版构建与原生冒烟通过 |
 | `[x]` | **B0** | 建立 `ARCH-01` 编译产物命名空间依赖门禁与契约参数断言 | `ARCH-01`、`Design/backend/README.md §4` | `4ebc5faf` | 双版 `CoreContractCheck` 门禁通过（未登记/逆向/成环/陈旧均为 0）；全量契约仍只有基线既有 2/3 FAIL（AI 版 2、标准版 3，均为只读临时库与 `/private` 路径） |
 | `[x]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | `02ed8222` | 双版 `CoreContractCheck` 门禁通过；`SettingsDefaultsCheck` 全过；全量契约保持基线既有 2/3 FAIL |
-| `[ ]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | — | — |
+| `[x]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | `c9685e66` | 双版 `CoreContractCheck` AI 3334 / Standard 2990 PASS，保持基线既有 2/3 FAIL；macOS / Android / iOS 模拟器双版构建与 `WindowsTypeCheck` 双版通过 |
 | `[ ]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | — | — |
 | `[ ]` | **C1** | 按 `ARCH-01` 归属表重组命名空间并补齐 4 处隐性断环 | `ARCH-01/04`、`DEC-01` | — | — |
 | `[ ]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | — | — |
@@ -476,8 +476,8 @@ flowchart LR
    - **已拍板数据根目录规则（严格硬约束，禁止偏离）**：
      - **桌面端（Windows / macOS）**：按显示名/产品键派生独立目录——
        - **Standard 版**（`photoviewer.standard`）：`PhotoViewer`（Windows 为 `%LocalApplicationData%\PhotoViewer`，macOS 为 `~/Library/Application Support/PhotoViewer`）——与既有标准版一致，零迁移；
-       - **AI 版**（`photoviewer.ai`）：`PhotoViewer AI`（Windows 为 `%LocalApplicationData%\PhotoViewer AI`，与 [WindowsProductInfo.cs:70-72](../PhotoViewer.Windows/Native/WindowsProductInfo.cs) `PrivateStateDirectory` 一致；macOS 为 `~/Library/Application Support/PhotoViewer AI`）。
-     - **移动端（iOS / Android）**：应用沙盒已按 Bundle ID / ApplicationId（`cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`）天然隔离，继续使用沙盒内 `PhotoViewer`（保留既有用户数据路径及 `DEV.md` 约定的验收报告/压测日志路径 `Documents/PhotoViewer/` 与 `files/PhotoViewer/`）。
+       - **AI 版**（`photoviewer.ai`）：`PhotoViewer AI`（Windows 为 `%LocalApplicationData%\PhotoViewer AI`，与 Windows 显示名/产品键派生目录一致；macOS 为 `~/Library/Application Support/PhotoViewer AI`）。
+     - **移动端（iOS / Android）**：应用沙盒已按 Bundle ID / ApplicationId（`cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`）天然隔离；用户数据保留沙盒内 `PhotoViewer` 根（`Documents/PhotoViewer/` / `files/PhotoViewer/`），验收与压测写入该根下的隔离覆盖根，日志统一落在覆盖根 `logs/`（压测为 `acceptance/stress/logs/`）。
      - **旧共享目录边界（`ARCH-06`）**：桌面 AI 版**严禁**在运行时跨目录读取、探测或自动迁移 Standard 的 `PhotoViewer/` 数据根（完全干净隔离；历史数据搬迁属于发布外部运维任务，不在应用内执行）。
    - **覆盖根注入**：支持宿主启动第 1 段（`APP-04`）通过 `AppDataRoot.Initialize(...)` 显式注入产品键与可选覆盖根目录（验收、压测、`CoreContractCheck` 必须注入隔离临时根）；运行中不可变更。
    - **固定子目录布局（`ARCH-08`）**：统一导出设置文件（`settings.json`）、视图状态路径、`library.db`、`features.db`、`io_cache.db`、日志目录（`logs/`，将 `MemoryGovernor` 的 `memory-events.jsonl` 迁入私有日志目录）、可重建缓存目录（`cache/`，供 `MaterializedFileCache` 等使用）。

@@ -3,6 +3,8 @@ using PhotoViewer.Apple;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
@@ -96,8 +98,8 @@ internal static class NativeEditionAnalysisChecks
         var file = new ImageFile(new LocalFileRef(path));
         await file.LoadExifDataAsync();
         await file.LoadBasicPropertiesAsync();
-        var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
-        if (!input.CaptureTime.HasValue) throw new InvalidOperationException("DINO-only 探针图无法计算指纹");
+        var input = ExifFingerprintFactory.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime)
+            ?? throw new InvalidOperationException("DINO-only 探针图无法计算指纹");
         string fingerprint = PhotoFingerprint.Compute(input);
 
         using var baselineImage = CreatePattern(400, 300, invert: true);

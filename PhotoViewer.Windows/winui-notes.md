@@ -55,7 +55,7 @@ Windows 壳长期有效的 WinUI 3 框架事实与工程陷阱。设计规则与
 - 控制栏按钮的提示与读屏名同源，统一走共享 `CommandTooltipText.Format`；键名由 `WindowsInput.FormatGesture` 给出。
 - DirectML 即时推理串行执行；后台分析持有图像租约，热替换后仍能安全访问像素。
 - `PhotoViewer.Windows` 命名空间遮蔽 `Windows.*`，用文件级 using 或 `global::Windows` 消歧；`DispatcherQueueTimer` 用完整限定名。
-- WinUI 的跨 COM 异常不一定会触发 `Application.UnhandledException`；诊断先看 `%LOCALAPPDATA%\PhotoViewer\native-startup.log`，验收模式使用隔离日志。
+- WinUI 的跨 COM 异常不一定会触发 `Application.UnhandledException`；诊断先看 `%LOCALAPPDATA%\PhotoViewer\logs\native-startup.log`（AI 版为 `PhotoViewer AI\logs`），验收模式使用隔离日志。
 
 ## 打包与构建陷阱
 

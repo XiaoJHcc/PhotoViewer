@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using PhotoViewer.Core.Image;
-using PhotoViewer.Core.Settings;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.Memory;
 
@@ -124,8 +124,7 @@ public static class MemoryGovernor
         lock (_gate)
         {
             _provider = provider ?? throw new ArgumentNullException(nameof(provider));
-            _logPath = logPath ?? Path.Combine(Path.GetDirectoryName(SettingsPathHelper.GetDefaultPath("PhotoViewer"))!,
-                "memory-events.jsonl");
+            _logPath = logPath ?? AppDataRoot.MemoryEventsPath;
             _timer?.Dispose();
             _timer = new Timer(_ => SafeEvaluate(), null, ProbeInterval, ProbeInterval);
         }

@@ -3,6 +3,8 @@ using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 
 namespace PhotoViewer.Core.AI;
@@ -51,9 +53,8 @@ public static class AnalysisDataReader
         if (!file.ModifiedDate.HasValue)
             await file.LoadBasicPropertiesAsync().ConfigureAwait(false);
 
-        var input = PhotoFingerprint.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
-        if (!input.CaptureTime.HasValue) return null;
-        return PhotoFingerprint.Compute(input);
+        var input = ExifFingerprintFactory.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
+        return input is null ? null : PhotoFingerprint.Compute(input);
     }
 
     /// <summary>

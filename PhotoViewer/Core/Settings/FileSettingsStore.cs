@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Settings;
@@ -41,6 +42,7 @@ public sealed class FileSettingsStore : ISettingsStore
     public async Task SaveAsync(string json, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(json);
+        EnsureDefaultRootWritable();
 
         var directory = System.IO.Path.GetDirectoryName(FilePath);
         if (!string.IsNullOrEmpty(directory))
@@ -58,6 +60,7 @@ public sealed class FileSettingsStore : ISettingsStore
     public Task<string?> BackupCorruptAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        EnsureDefaultRootWritable();
         if (!File.Exists(FilePath))
             throw new IOException($"没有可备份的设置文件：{FilePath}");
 
@@ -66,6 +69,14 @@ public sealed class FileSettingsStore : ISettingsStore
         File.Copy(FilePath, backupPath, overwrite: false);
         TrimCorruptBackups(backupPath);
         return Task.FromResult<string?>(backupPath);
+    }
+
+    /// <summary>设置文档正好落在进程数据根时，写入前执行数据根只读守卫。</summary>
+    private void EnsureDefaultRootWritable()
+    {
+        if (!AppDataRoot.IsInitialized) return;
+        if (string.Equals(FilePath, AppDataRoot.SettingsFilePath, StringComparison.Ordinal))
+            AppDataRoot.EnsureWritable();
     }
 
     private void TrimCorruptBackups(string newBackupPath)

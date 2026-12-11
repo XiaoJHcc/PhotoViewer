@@ -7,7 +7,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
-using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
@@ -39,7 +38,7 @@ public readonly record struct StressFlipStep(int TargetIndex, string Action, int
 /// 覆盖真实 P0 解码链路而非空跑。
 /// 逐张记录 P0 上屏延迟、压力级别、在途内存、进程 footprint、展示缓存与缓冲池空闲字节,
 /// JSONL 手写落盘(规避 AOT 裁剪下反射序列化),
-/// 日志默认位于 settings 同目录 stress-flip.jsonl(头工程可改到隔离目录),供真机 42MP 连翻验收回放。
+/// 日志默认位于应用数据根私有 logs/stress-flip.jsonl(头工程可改到隔离目录),供真机 42MP 连翻验收回放。
 /// 内存读数在计时结束后采样,不进上屏延迟;done 行给这些逐翻采样的最大值(字段名带 SampledPeak,不声称真实瞬时峰值)。
 /// 配套参数:--pv-stress=&lt;文件夹路径&gt;(相对路径由头工程解析)、--pv-stress-count=N、
 /// --pv-stress-warn=N、--pv-stress-mode=sequential|ab|browse、
@@ -76,7 +75,7 @@ public static class StressFlipDriver
         set => Mode = value ? StressFlipMode.Ab : StressFlipMode.Sequential;
     }
 
-    /// <summary>日志目录覆盖(头工程给隔离目录);null = settings 同目录。</summary>
+    /// <summary>日志目录覆盖(头工程给隔离目录)；null = 应用数据根私有 logs/。</summary>
     public static string? LogDirectory;
 
     /// <summary>
@@ -259,8 +258,17 @@ public static class StressFlipDriver
     /// <summary>压测主流程:开文件夹 → 清空当前选中 → 按计划逐张翻页计时 → 写汇总行。</summary>
     private static async Task RunAsync(MainViewModel vm, IDisplayLoadSignal signal, string folderPath)
     {
-        var logDirectory = LogDirectory
-            ?? Path.GetDirectoryName(SettingsPathHelper.GetDefaultPath("PhotoViewer"))!;
+        string logDirectory;
+        if (LogDirectory is { Length: > 0 } explicitDirectory)
+        {
+            logDirectory = explicitDirectory;
+        }
+        else
+        {
+            AppDataRoot.EnsureWritable();
+            logDirectory = AppDataRoot.LogsDirectory;
+        }
+
         Directory.CreateDirectory(logDirectory);
         var logPath = Path.Combine(logDirectory, "stress-flip.jsonl");
 

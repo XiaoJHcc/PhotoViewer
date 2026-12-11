@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Reactive.Concurrency;
 using System.Reflection;
@@ -30,6 +31,11 @@ internal static class Program
 
     private static async Task<int> Main()
     {
+        string appDataRoot = Path.Combine(
+            Path.GetTempPath(), "PhotoViewer.SettingsDefaultsCheck", Guid.NewGuid().ToString("N"));
+        AppDataRoot.Initialize(
+            AppDataRootProductKeys.Standard, appDataRoot, AppDataRootProfile.Desktop, appDataRoot);
+
         var dispatcher = new InlineDispatcher();
         UiDispatcher.Initialize(dispatcher);
         var reactiveBuilder = ReactiveUI.Builder.RxAppBuilder.CreateReactiveUIBuilder();
@@ -65,6 +71,8 @@ internal static class Program
         failed += await CheckNormalPressureBytesPerPixelAsync();
 
         Console.WriteLine(failed == 0 ? "ALL PASS" : $"{failed} FAIL");
+        try { Directory.Delete(appDataRoot, recursive: true); }
+        catch { /* 临时数据根清理失败不影响自检结论 */ }
         return failed == 0 ? 0 : 1;
     }
 

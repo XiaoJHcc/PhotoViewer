@@ -3,12 +3,13 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 原生壳启动期诊断：把启动/未处理异常落盘到产品私有目录
-/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\native-startup.log</c>。
+/// 原生壳启动期诊断：把启动/未处理异常落盘到数据根私有日志目录
+/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\logs\native-startup.log</c>。
 /// WinUI 的原生启动失败会以 stowed exception(0xC000027B)结束进程且无控制台输出，
 /// 没有这份日志就无法区分"起不来"与"起来后崩"。
 /// </summary>
@@ -16,10 +17,10 @@ internal static class NativeStartupLog
 {
     private static readonly object Gate = new();
 
-    /// <summary>日志文件路径。</summary>
-    public static string LogPath { get; private set; } = Path.Combine(
-        WindowsProductInfo.PrivateStateDirectory,
-        "native-startup.log");
+    private static string? _logPath;
+
+    /// <summary>当前日志文件路径；未开始会话或数据根未注入时为 null。</summary>
+    public static string? LogPath => _logPath;
 
     /// <summary>写入一条带时间戳的阶段记录。</summary>
     /// <param name="message">记录内容</param>
@@ -30,15 +31,22 @@ internal static class NativeStartupLog
     /// <param name="logPath">可选的隔离日志路径，仅验收入口指定。</param>
     public static void BeginSession(string[] args, string? logPath = null)
     {
-        if (logPath != null)
+        if (!AppDataRoot.IsInitialized)
         {
-            LogPath = Path.GetFullPath(logPath);
+            _logPath = null;
+            Console.Error.WriteLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] native shell start: {string.Join(' ', args)}");
+            return;
         }
+
+        string path = !string.IsNullOrWhiteSpace(logPath)
+            ? Path.GetFullPath(logPath)
+            : Path.Combine(AppDataRoot.LogsDirectory, "native-startup.log");
+        _logPath = path;
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.WriteAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] native shell start: {string.Join(' ', args)}{Environment.NewLine}", Encoding.UTF8);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] native shell start: {string.Join(' ', args)}{Environment.NewLine}", Encoding.UTF8);
         }
         catch
         {
@@ -105,10 +113,16 @@ internal static class NativeStartupLog
     {
         lock (Gate)
         {
+            if (_logPath == null)
+            {
+                Console.Error.WriteLine(message);
+                return;
+            }
+
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                File.AppendAllText(LogPath, message + Environment.NewLine, Encoding.UTF8);
+                Directory.CreateDirectory(Path.GetDirectoryName(_logPath)!);
+                File.AppendAllText(_logPath, message + Environment.NewLine, Encoding.UTF8);
             }
             catch
             {

@@ -6,6 +6,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 
@@ -287,10 +289,8 @@ public static class DinoFeatureCache
         }
 
         var fallback = file.ModifiedDate?.UtcDateTime;
-        var input = PhotoFingerprint.BuildInput(file.Name, exif, fallback);
-        if (!input.CaptureTime.HasValue) return null;
-
-        return PhotoFingerprint.Compute(input);
+        var input = ExifFingerprintFactory.BuildInput(file.Name, exif, fallback);
+        return input is null ? null : PhotoFingerprint.Compute(input);
     }
 
     /// <summary>
@@ -328,7 +328,8 @@ public static class DinoFeatureCache
 
             // 最后一个等待者已取消则不再落库；写库本身按不可取消的物理提交执行。
             ct.ThrowIfCancellationRequested();
-            var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            var input = ExifFingerprintFactory.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            if (input is null) return vector;
             bool persisted = false;
             try
             {

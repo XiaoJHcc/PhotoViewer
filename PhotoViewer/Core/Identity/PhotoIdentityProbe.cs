@@ -1,5 +1,3 @@
-using PhotoViewer.Core.Database;
-
 namespace PhotoViewer.Core.Identity;
 
 /// <summary>

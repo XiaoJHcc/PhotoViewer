@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Platform;
-using PhotoViewer.Core.Settings;
 
 namespace PhotoViewer.Core.Database;
 
@@ -31,9 +30,11 @@ public static class PhotoLibraryDatabase
     private static readonly object _initLock = new();
     private static string? _dbPath;
     private static bool _initialized;
+    private static bool _usesAppDataRoot;
+    private static bool _readOnly;
 
     /// <summary>初始化数据库与 schema；可在首次使用前指定隔离路径，后续调用保持同一路径。</summary>
-    /// <param name="databasePath">可选数据库路径；为空时使用应用标准数据目录下的 <c>library.db</c>。</param>
+    /// <param name="databasePath">可选数据库路径；为空时使用应用数据根下的 <c>library.db</c>。</param>
     public static void Initialize(string? databasePath = null)
     {
         if (_initialized)
@@ -52,7 +53,16 @@ public static class PhotoLibraryDatabase
                 return;
             }
 
-            _dbPath = databasePath == null ? ResolveDefaultPath() : Path.GetFullPath(databasePath);
+            _usesAppDataRoot = databasePath == null;
+            _dbPath = databasePath == null ? AppDataRoot.LibraryDatabasePath : Path.GetFullPath(databasePath);
+            _readOnly = _usesAppDataRoot && AppDataRoot.IsReadOnly;
+            if (_readOnly)
+            {
+                // 只读数据根不创建、不打开 SQLite；读入口返回空结果，写入口经 EnsureWritable 报告失败。
+                _initialized = true;
+                return;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
 
             using var conn = OpenConnectionInternal();
@@ -93,6 +103,7 @@ public static class PhotoLibraryDatabase
             return new PhotoIdentityMatch(PhotoIdentityMatchKind.Unidentifiable, null);
 
         Initialize();
+        if (_readOnly) return new PhotoIdentityMatch(PhotoIdentityMatchKind.Unidentifiable, null);
         await using var conn = OpenConnectionInternal();
         var candidates = await LoadCandidatesAsync(conn, null, incoming, cancellationToken).ConfigureAwait(false);
         return PhotoIdentityMatcher.Match(incoming, candidates);
@@ -114,6 +125,8 @@ public static class PhotoLibraryDatabase
             return new PhotoAssetResolution(null, PhotoIdentityMatchKind.Unidentifiable, Created: false);
 
         Initialize();
+        if (_readOnly)
+            return new PhotoAssetResolution(null, PhotoIdentityMatchKind.Unidentifiable, Created: false);
         await using var conn = OpenConnectionInternal();
         using var tx = conn.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
         try
@@ -186,6 +199,7 @@ public static class PhotoLibraryDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(assetId);
         Initialize();
+        if (_readOnly) return null;
 
         await using var conn = OpenConnectionInternal();
         PhotoIdentityProbe identity;
@@ -221,6 +235,7 @@ public static class PhotoLibraryDatabase
     public static async Task<long> CountAssetsAsync(CancellationToken cancellationToken = default)
     {
         Initialize();
+        if (_readOnly) return 0;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM photo_assets;";
@@ -237,6 +252,7 @@ public static class PhotoLibraryDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(assetId);
         Initialize();
+        if (_readOnly) return null;
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -272,6 +288,7 @@ public static class PhotoLibraryDatabase
         CancellationToken cancellationToken = default)
     {
         ValidateRating(state, value);
+        EnsureWritableForWrite();
         return SetRatingCoreAsync(assetId, state, value, origin, originDevice, cancellationToken);
     }
 
@@ -317,7 +334,7 @@ public static class PhotoLibraryDatabase
         ArgumentNullException.ThrowIfNull(targetLabel);
         ValidateRating(beforeState, beforeValue);
         ValidateRating(afterState, afterValue);
-        Initialize();
+        EnsureWritableForWrite();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -348,6 +365,7 @@ public static class PhotoLibraryDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(assetId);
         Initialize();
+        if (_readOnly) return Array.Empty<RatingSyncLogRecord>();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -388,6 +406,7 @@ public static class PhotoLibraryDatabase
         CancellationToken cancellationToken = default)
     {
         Initialize();
+        if (_readOnly) return Array.Empty<PhotoLibraryAssetRatingEntry>();
         await using var conn = OpenConnectionInternal();
 
         var rows = new List<PhotoLibraryAssetRatingEntry>();
@@ -464,6 +483,7 @@ public static class PhotoLibraryDatabase
         if (ids.Length == 0) return result;
 
         Initialize();
+        if (_readOnly) return new Dictionary<string, PhotoRatingRecord>(StringComparer.Ordinal);
         await using var conn = OpenConnectionInternal();
         const int batchSize = 500;
         for (int offset = 0; offset < ids.Length; offset += batchSize)
@@ -505,6 +525,7 @@ public static class PhotoLibraryDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(batchId);
         Initialize();
+        if (_readOnly) return Array.Empty<RatingSyncLogRecord>();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -553,7 +574,7 @@ public static class PhotoLibraryDatabase
         var outcomes = new List<RatingSyncDatabaseWriteOutcome>(databaseWrites.Count);
         if (databaseWrites.Count == 0 && additionalLogs is not { Count: > 0 }) return outcomes;
 
-        Initialize();
+        EnsureWritableForWrite();
         await using var conn = OpenConnectionInternal();
         using var tx = conn.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
         try
@@ -1239,7 +1260,8 @@ public static class PhotoLibraryDatabase
 
     private static SqliteConnection OpenConnectionInternal()
     {
-        if (_dbPath == null) _dbPath = ResolveDefaultPath();
+        if (_readOnly) AppDataRoot.EnsureWritable();
+        if (_dbPath == null) _dbPath = AppDataRoot.LibraryDatabasePath;
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var pragma = conn.CreateCommand();
@@ -1248,12 +1270,10 @@ public static class PhotoLibraryDatabase
         return conn;
     }
 
-    private static string ResolveDefaultPath()
+    private static void EnsureWritableForWrite()
     {
-        var settingsPath = SettingsPathHelper.GetDefaultPath("PhotoViewer");
-        var dir = Path.GetDirectoryName(settingsPath)!;
-        Directory.CreateDirectory(dir);
-        return Path.Combine(dir, "library.db");
+        Initialize();
+        if (_usesAppDataRoot) AppDataRoot.EnsureWritable();
     }
 
     private static long ReadUserVersion(SqliteConnection conn)

@@ -19,7 +19,7 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 发行版验收：单版 smoke，以及 AI → 标准 → AI 的跨进程设置、视图状态与特征库往返。
-/// 三阶段共用 Documents/PhotoViewer/acceptance/photos-smoke.db，不清理数据库。
+/// 三阶段共用 Documents/PhotoViewer/acceptance/edition 覆盖数据根，不清理数据库。
 /// </summary>
 internal static class iOSNativeEditionCheck
 {
@@ -52,8 +52,6 @@ internal static class iOSNativeEditionCheck
             return Path.Combine(container, "Library", "Preferences", bundleId + ".plist");
         }
     }
-
-    internal static string DatabasePath => Path.Combine(OutputRoot, "acceptance", "photos-smoke.db");
 
     private enum EditionStage { Local, Prepare, Standard, Ai }
 

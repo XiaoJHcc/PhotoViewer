@@ -14,7 +14,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 ### Native/ — 启动与窗口
 | 文件 | 职责 |
 |---|---|
-| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器与平台门面注入。 |
+| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器、应用数据根（`%LOCALAPPDATA%\PhotoViewer` / `PhotoViewer AI`）与平台门面注入。 |
 | [WindowsMainWindow.cs](Native/WindowsMainWindow.cs)、[WindowsMainWindow.Color.cs](Native/WindowsMainWindow.Color.cs) | 主窗口外壳、共享分区落位与显示器色彩接线。 |
 | [WindowsTitleBar.cs](Native/WindowsTitleBar.cs)、[WindowsTitleBarBackdrop.cs](Native/WindowsTitleBarBackdrop.cs) | 桌面标题栏、caption 拖动区与标题栏材质。 |
 | [WindowsLayout.cs](Native/WindowsLayout.cs)、[WindowsWorkArea.cs](Native/WindowsWorkArea.cs) | Windows 专属布局补充与显示器工作区换算。 |

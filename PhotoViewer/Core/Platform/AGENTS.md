@@ -6,6 +6,7 @@
 
 | 文件 | 职责 |
 |---|---|
+| [AppDataRoot.cs](AppDataRoot.cs) | 进程唯一应用数据根（ARCH-06/08）：产品键、桌面/移动目录惯例与覆盖根解析；固定 `settings.json`、视图状态、三库、`logs/`、`cache/`；启动期创建目录与写探针，不可写记录只读状态，默认写入路径经 `EnsureWritable` 抛 `UserFacingException`。 |
 | [PerformanceBudget.cs](PerformanceBudget.cs) | 性能预算静态门面：内存上限、CPU 核数、原生预载线程上限与设置页推荐默认值（`GetRecommended*`，接口默认实现）。 |
 | [UiDispatcher.cs](UiDispatcher.cs) | UI 线程调度门面：`IUiDispatcher` + 静态门面，启动期注入；附 Rx 用 `MainThreadScheduler`，Core/VM 不直接引用平台调度器。 |
 | [ApplicationActivityGate.cs](ApplicationActivityGate.cs) | 进程唯一应用活跃闸：活跃状态、单调代际、失活取消/回前台重建令牌与状态变化事件；预取与批量分析只消费此闸。 |

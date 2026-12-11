@@ -57,11 +57,11 @@ internal sealed partial class WindowsMainWindow
     {
         Directory.CreateDirectory(SmokeOutputDirectory);
         // 设置仓库在 App 创建视图模型前建立；删除上一轮的文档即回到平台默认值，未修改时也不会重新创建。
-        File.Delete(WindowsNativeApplication.IsolatedSettingsFilePath);
-        File.Delete(WindowsNativePreferences.IsolatedFilePath);
+        File.Delete(WindowsNativeApplication.SettingsFilePath);
+        File.Delete(WindowsNativePreferences.FilePath);
         // 每轮从空库开始:上一轮的 DINO/CV 特征会让"相似聚类空态"与"即时计算"分支走不到
         DeleteSmokeDatabase();
-        PhotoDatabase.Initialize(Path.Combine(SmokeOutputDirectory, "photos-smoke.db"));
+        PhotoDatabase.Initialize();
     }
 
     /// <summary>
@@ -71,13 +71,13 @@ internal sealed partial class WindowsMainWindow
     internal static void EnsureSmokeStorage()
     {
         Directory.CreateDirectory(SmokeOutputDirectory);
-        PhotoDatabase.Initialize(Path.Combine(SmokeOutputDirectory, "photos-smoke.db"));
+        PhotoDatabase.Initialize();
     }
 
     /// <summary>删除隔离数据库文件(含 WAL/SHM)。</summary>
     private static void DeleteSmokeDatabase()
     {
-        var databasePath = Path.Combine(SmokeOutputDirectory, "photos-smoke.db");
+        var databasePath = AppDataRoot.FeatureDatabasePath;
         foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
         {
             if (File.Exists(databasePath + suffix))
@@ -2183,7 +2183,7 @@ internal sealed partial class WindowsMainWindow
         {
             // 无论成败都恢复真实预算源(显式隔离日志路径,不写用户目录)、应用活跃闸与套件自有的缓存。
             pressure.AvailablePermille = -1;
-            MemoryGovernor.Initialize(realProvider, Path.Combine(SmokeOutputDirectory, "memory-events.jsonl"));
+            MemoryGovernor.Initialize(realProvider, AppDataRoot.MemoryEventsPath);
             ApplicationActivityGate.SetActive(prefetchActive);
             AnalysisResultCache.InvalidateAll();
             DinoFeatureCache.InvalidateAll();
@@ -2220,7 +2220,7 @@ internal sealed partial class WindowsMainWindow
     private const int UiHeartbeatMaxGapMs = 2000;
 
     /// <summary>套件自有的内存事件日志:批量提取的压力试验单独落一份,不写用户目录。</summary>
-    private static string BatchPressureLogPath => Path.Combine(SmokeOutputDirectory, "memory-events-batch.jsonl");
+    private static string BatchPressureLogPath => Path.Combine(AppDataRoot.LogsDirectory, "memory-events-batch.jsonl");
 
     /// <summary>
     /// 验收专用预算源:预算/占用/系统内存如实委托真实 provider,只把可用量裁到「预算 × 千分比」。

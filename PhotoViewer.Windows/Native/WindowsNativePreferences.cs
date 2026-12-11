@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 主窗口栏位显隐的键名(SHELL-04)：与设置文档分开，普通运行存于产品私有目录
-/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\native-ui.json</c>；隔离运行改存验收输出目录，不碰用户档。
+/// 主窗口栏位显隐的键名(SHELL-04)：与设置文档分开，普通运行存于数据根
+/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\native-ui.json</c>；隔离运行由覆盖根改存验收输出目录。
 /// 窗口状态属于各产品私有，两版同时运行时不会互相覆盖。
 /// </summary>
 internal static class WindowsNativePreferences
@@ -16,21 +17,13 @@ internal static class WindowsNativePreferences
     internal const string ShowFilmKey = "PhotoViewer.Native.ShowFilm";
     internal const string ShowControlsKey = "PhotoViewer.Native.ShowControls";
 
-    /// <summary>普通运行的界面状态文件：产品私有目录下的 <c>native-ui.json</c>。</summary>
-    internal static string DefaultFilePath => Path.Combine(
-        WindowsProductInfo.PrivateStateDirectory,
-        "native-ui.json");
+    /// <summary>界面状态文件：数据根下的 <c>native-ui.json</c>；隔离运行由覆盖根指向验收输出目录。</summary>
+    internal static string FilePath => AppDataRoot.ViewStateFilePath;
 
-    /// <summary>隔离运行的界面状态文件：与设置、数据库同在本轮验收输出目录。</summary>
-    internal static string IsolatedFilePath => Path.Combine(
-        WindowsMainWindow.SmokeOutputDirectory,
-        "native-ui-smoke.json");
-
-    /// <summary>按运行模式创建界面状态存储。</summary>
-    /// <param name="isolated">是否使用隔离目录。</param>
+    /// <summary>创建界面状态存储。</summary>
     /// <returns>界面状态存储。</returns>
-    internal static WindowsNativeViewStateStore CreateStore(bool isolated)
-        => new(isolated ? IsolatedFilePath : DefaultFilePath);
+    internal static WindowsNativeViewStateStore CreateStore()
+        => new(FilePath);
 }
 
 /// <summary>

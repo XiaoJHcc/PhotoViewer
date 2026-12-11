@@ -5,14 +5,14 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
+using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Platform;
-using PhotoViewer.Core.Settings;
 
 namespace PhotoViewer.Core.Database;
 
 /// <summary>
 /// 可重建的照片特征缓存库（生产默认 <c>features.db</c>，兼容旧名 <c>photos.db</c>）静态门面。
-/// 复用 <see cref="SettingsPathHelper"/> 的基准目录。
+/// 默认路径只从 <see cref="AppDataRoot"/> 取得；显式 <see cref="Initialize(string?)"/> 仅供验收与工具注入隔离路径。
 /// 主键为 <see cref="PhotoFingerprint"/> 计算出的哈希，跨 RAW/JPG/HEIF 同次曝光共享同一指纹。
 /// 用户永久的照片身份与星级在 <see cref="PhotoLibraryDatabase"/> 的 <c>library.db</c>，
 /// 本库只承载可随时清除或重建的 AI/CV 派生数据。
@@ -31,6 +31,8 @@ public static class PhotoDatabase
     private static readonly SemaphoreSlim _writeGate = new(1, 1);
     private static string? _dbPath;
     private static bool _initialized;
+    private static bool _usesAppDataRoot;
+    private static bool _readOnly;
     private static long _writeGeneration;
 
     private static Action? _databaseResetHandlers;
@@ -63,6 +65,15 @@ public static class PhotoDatabase
     public static bool IsWriteGenerationCurrent(long generation)
         => Interlocked.Read(ref _writeGeneration) == generation;
 
+    /// <summary>默认数据根只读时的写入守卫；显式注入路径不经过进程数据根。</summary>
+    private static void EnsureDefaultRootWritable()
+    {
+        if (_usesAppDataRoot) AppDataRoot.EnsureWritable();
+    }
+
+    private static bool RejectMissingCaptureTime(PhotoFingerprintInput input)
+        => input.CaptureTime is null;
+
     /// <summary>初始化数据库与 schema；可在启动期指定隔离目录，后续调用保持同一路径。</summary>
     /// <param name="databasePath">可选数据库路径；为空时使用应用标准数据目录。</param>
     public static void Initialize(string? databasePath = null)
@@ -79,7 +90,16 @@ public static class PhotoDatabase
                 if (databasePath != null && Path.GetFullPath(databasePath) != _dbPath) throw new InvalidOperationException("数据库路径必须在首次读取前配置");
                 return;
             }
-            _dbPath = databasePath == null ? ResolvePath() : Path.GetFullPath(databasePath);
+            _usesAppDataRoot = databasePath == null;
+            _dbPath = databasePath == null ? AppDataRoot.FeatureDatabasePath : Path.GetFullPath(databasePath);
+            _readOnly = _usesAppDataRoot && AppDataRoot.IsReadOnly;
+            if (_readOnly)
+            {
+                // 只读数据根不创建、不打开 SQLite；浏览仍可启动，写入口经 EnsureWritable 报告失败。
+                _initialized = true;
+                return;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
 
             if (databasePath == null)
@@ -135,6 +155,8 @@ public static class PhotoDatabase
     public static Task DeleteDatabaseAsync()
     {
 #if PHOTOVIEWER_DINO
+        Initialize();
+        EnsureDefaultRootWritable();
         return Task.Run(DeleteDatabaseCoreAsync);
 #else
         throw new NotSupportedException("标准版不提供特征数据库清除入口");
@@ -196,6 +218,7 @@ public static class PhotoDatabase
     {
         if (string.IsNullOrEmpty(fingerprint)) return false;
         Initialize();
+        EnsureDefaultRootWritable();
         using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
@@ -227,6 +250,7 @@ public static class PhotoDatabase
     public static async Task<PhotoCacheRecord?> GetAsync(string fingerprint)
     {
         Initialize();
+        if (_readOnly) return null;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -249,6 +273,8 @@ public static class PhotoDatabase
         long? writeGeneration = null)
     {
         Initialize();
+        if (RejectMissingCaptureTime(input)) return false;
+        EnsureDefaultRootWritable();
         using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
@@ -289,6 +315,7 @@ public static class PhotoDatabase
     public static async Task<byte[]?> ReadFeatureAsync(string fingerprint, string modelId)
     {
         Initialize();
+        if (_readOnly) return null;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -304,6 +331,7 @@ public static class PhotoDatabase
     public static async Task<byte[]?> ReadPatchesAsync(string fingerprint, string modelId)
     {
         Initialize();
+        if (_readOnly) return null;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -337,6 +365,7 @@ public static class PhotoDatabase
     public static async Task<CvGridRecord?> ReadCvGridAsync(string fingerprint)
     {
         Initialize();
+        if (_readOnly) return null;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
@@ -376,6 +405,8 @@ public static class PhotoDatabase
         FeatureWriteSource source = FeatureWriteSource.None)
     {
         Initialize();
+        if (RejectMissingCaptureTime(input)) return false;
+        EnsureDefaultRootWritable();
         bool written;
         using var writeScope = DiskWriteTracker.Begin();
         await _writeGate.WaitAsync().ConfigureAwait(false);
@@ -532,6 +563,7 @@ public static class PhotoDatabase
     public static async Task<MissingParts> EvaluateMissingPartsAsync(string fingerprint, string modelId, string cvSpec)
     {
         Initialize();
+        if (_readOnly) return new MissingParts(true, true, true);
         await using var conn = OpenConnectionInternal();
 
         bool needCv = true;
@@ -579,7 +611,7 @@ public static class PhotoDatabase
     {
         if (!_initialized)
         {
-            var path = _dbPath ?? ResolvePath();
+            var path = _dbPath ?? AppDataRoot.FeatureDatabasePath;
             if (string.IsNullOrEmpty(path)) return false;
             if (!File.Exists(path))
             {
@@ -595,6 +627,7 @@ public static class PhotoDatabase
             }
         }
 
+        if (_readOnly) return false;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT 1 FROM photos WHERE cv_grid IS NOT NULL LIMIT 1;";
@@ -605,6 +638,7 @@ public static class PhotoDatabase
     public static async Task<long> CountAsync()
     {
         Initialize();
+        if (_readOnly) return 0;
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM photos;";
@@ -626,7 +660,8 @@ public static class PhotoDatabase
 
     private static SqliteConnection OpenConnectionInternal()
     {
-        if (_dbPath == null) _dbPath = ResolvePath();
+        if (_readOnly) AppDataRoot.EnsureWritable();
+        if (_dbPath == null) _dbPath = AppDataRoot.FeatureDatabasePath;
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         // journal_mode 是持久化到库文件的设置,只能在 Initialize 的单连接上设一次;
@@ -642,10 +677,9 @@ public static class PhotoDatabase
 
     private static string ResolvePath()
     {
-        var settingsPath = SettingsPathHelper.GetDefaultPath("PhotoViewer");
-        var dir = Path.GetDirectoryName(settingsPath)!;
-        System.IO.Directory.CreateDirectory(dir);
-        return Path.Combine(dir, "features.db");
+        var path = AppDataRoot.FeatureDatabasePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path;
     }
 
     /// <summary>
@@ -861,6 +895,8 @@ public static class PhotoDatabase
 
     private static void BindIdentity(SqliteCommand cmd, string fingerprint, PhotoFingerprintInput input)
     {
+        if (input.CaptureTime is null)
+            throw new ArgumentException("特征库写入拒绝空拍摄时间", nameof(input));
         cmd.Parameters.AddWithValue("$fp", fingerprint);
         cmd.Parameters.AddWithValue("$fn", input.FilenameNoExt ?? "");
         cmd.Parameters.AddWithValue("$ct", FormatTime(input.CaptureTime));
@@ -869,11 +905,8 @@ public static class PhotoDatabase
 
     private static string FormatTime(DateTime? t)
     {
-        if (!t.HasValue) return "";
-        var utc = t.Value.Kind == DateTimeKind.Utc
-            ? t.Value
-            : t.Value.Kind == DateTimeKind.Local ? t.Value.ToUniversalTime() : DateTime.SpecifyKind(t.Value, DateTimeKind.Utc);
-        return utc.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        if (!t.HasValue) throw new ArgumentException("特征库时间列拒绝空值", nameof(t));
+        return PhotoFingerprint.FormatWallClock(t.Value);
     }
 
     private static PhotoCacheRecord ReadRecord(SqliteDataReader r)

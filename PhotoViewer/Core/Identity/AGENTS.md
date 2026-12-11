@@ -13,6 +13,7 @@
 |---|---|
 | [PhotoIdentityProbe.cs](PhotoIdentityProbe.cs) | 不可变身份探针：墙钟、时区、亚秒、原始主文件名、机身与曝光签名；构造时规范化，判定 L1 强唯一键，`Enrich` 只补空列。 |
 | [PhotoIdentityText.cs](PhotoIdentityText.cs) | 字段规范化唯一口径：墙钟秒精度并统一 `Unspecified`、亚秒 3 位毫秒、厂商/机型 trim + upper、主文件名小写、时区 `+08:00`。 |
+| [PhotoFingerprint.cs](PhotoFingerprint.cs) | `features.db` 特征缓存键（IDEN-05）：文件名 + 拍摄墙钟 + 亚秒的 v1 SHA1；EXIF 墙钟按字面值格式化、不做时区换算，无 EXIF 时由调用方传入 UTC 文件修改时间，两者皆无则 `TryCompute` 返回 false、`Compute` 拒绝计算。 |
 | [PhotoIdentityMatcher.cs](PhotoIdentityMatcher.cs) | 候选与匹配结果类型；严格按 L1 → L2 → L3 判定，多候选一律 `Ambiguous`，缺墙钟且无 L1 强键为 `Unidentifiable`。 |
 
 ## 本模块硬约束
