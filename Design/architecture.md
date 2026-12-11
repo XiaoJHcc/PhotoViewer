@@ -110,7 +110,7 @@
 - **入库后失效与重路由**:`FolderFeatureIndexer` 每写成功一组特征就 `AnalysisResultCache.Invalidate(fingerprint)` 并抛出 `FeaturesWritten`(静态,库内容变化是全局事实);分析栏展示器订阅它(以及 `ShakeFlagService.RecheckRequested`)后对当前照片重新路由 —— 否则入库前算出的空条目（「未提取」）会一直贴在诊断瓦片上,直到 LRU 淘汰才恢复。`Refresh` 自身也归位到 UI 线程再触碰瓦片与宿主视图。
 
 **清除入口**(开发者用):
-- AI 设置页"清除特征数据库"按钮 → 二次确认 → `PhotoDatabase.DeleteDatabaseAsync` 删 `features.db`/`-wal`/`-shm` 重建空库 → `DinoFeatureCache.InvalidateAll` + `ShakeFlagService.InvalidateAll` + `AnalysisResultCache.InvalidateAll` 清进程缓存,徽标与分析栏派生数据即时失效。永久资产 `library.db` 与 I/O 缓存 `io_cache.db` 不参与该清除入口。
+- AI 设置页"清除特征数据库"按钮 → 二次确认 → `PhotoDatabase.DeleteDatabaseAsync` 推进写入代际并在写闸与初始化锁内删 `features.db`/`-wal`/`-shm` 重建空库,锁外发布库重置事件 → `DinoFeatureCache` / `ShakeFlagService` / `AnalysisResultCache` 各自订阅事件清进程缓存,徽标与分析栏派生数据即时失效;在途写入持有旧代际,提交时被丢弃。永久资产 `library.db` 与 I/O 缓存 `io_cache.db` 不参与该清除入口;标准版不提供该入口。
 - 启动时检测旧 schema(残留 `feature_vector` / `heatmap` 列,或缺 `cv_image_width/height`,或缺 `focal_length`)自动删库重建,无需手动清理。
 
 ### 5.5 内存压力响应

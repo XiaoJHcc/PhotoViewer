@@ -14,7 +14,10 @@ namespace PhotoViewer.Core.Database;
 /// 只允许触碰本库文件，不感知也无法访问 <c>library.db</c> 或特征库。
 ///
 /// 连接纪律与其余库一致：<c>journal_mode=WAL</c> 只在首次建库连接上写一次；
-/// 每条连接仅设 <c>PRAGMA synchronous=NORMAL; foreign_keys=ON;</c>。
+/// 每条连接仅设 <c>PRAGMA synchronous=NORMAL; foreign_keys=ON; busy_timeout=5000;</c>。
+///
+/// 库文件在第一次真实写入时才惰性创建；无库时读取返回未命中、失效为空操作，
+/// 不为探测或失效产生任何磁盘副作用。
 /// </summary>
 public static class IoMetadataCacheDatabase
 {
@@ -24,8 +27,9 @@ public static class IoMetadataCacheDatabase
     private static readonly object _initLock = new();
     private static string? _dbPath;
     private static bool _initialized;
+    private static bool _schemaReady;
 
-    /// <summary>初始化缓存库；可在首次使用前指定隔离路径，后续调用保持同一路径。</summary>
+    /// <summary>固定缓存库路径；不在此处创建库文件，首次写入时再建库建表。</summary>
     public static void Initialize(string? databasePath = null)
     {
         if (_initialized)
@@ -53,14 +57,11 @@ public static class IoMetadataCacheDatabase
                 DeleteDbFiles();
             }
 
-            using var conn = OpenConnectionInternal();
-            EnsureWalMode(conn);
-            EnsureSchema(conn);
             _initialized = true;
         }
     }
 
-    /// <summary>数据库文件的绝对路径（初始化后可用）。</summary>
+    /// <summary>数据库文件的绝对路径（初始化后可用；文件可能尚未创建）。</summary>
     public static string DatabasePath
     {
         get
@@ -70,14 +71,15 @@ public static class IoMetadataCacheDatabase
         }
     }
 
-    /// <summary>打开一个新连接。调用方负责释放。</summary>
+    /// <summary>打开一个新连接；首次显式打开时按需建库建表。调用方负责释放。</summary>
     public static SqliteConnection OpenConnection()
     {
         Initialize();
+        EnsureDatabase();
         return OpenConnectionInternal();
     }
 
-    /// <summary>按文件修订键读取元数据 payload；键不匹配返回 null。</summary>
+    /// <summary>按文件修订键读取元数据 payload；库未创建或键不匹配返回 null。</summary>
     public static async Task<byte[]?> ReadAsync(
         string storageId,
         long size,
@@ -86,6 +88,8 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
+        if (!DatabaseExists) return null;
+        EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -99,7 +103,7 @@ public static class IoMetadataCacheDatabase
         return value is byte[] payload ? payload : null;
     }
 
-    /// <summary>写入或覆盖同一文件修订键的元数据 payload。</summary>
+    /// <summary>写入或覆盖同一文件修订键的元数据 payload；首次写入时惰性建库。</summary>
     public static async Task WriteAsync(
         string storageId,
         long size,
@@ -109,7 +113,9 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         ArgumentNullException.ThrowIfNull(payload);
+        cancellationToken.ThrowIfCancellationRequested();
         Initialize();
+        EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -125,7 +131,7 @@ public static class IoMetadataCacheDatabase
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>失效单个文件修订键（如显式刷新或无变更写入后主动失效）。</summary>
+    /// <summary>失效单个文件修订键（如显式刷新或无变更写入后主动失效）；库不存在时为空操作。</summary>
     public static async Task<bool> InvalidateAsync(
         string storageId,
         long size,
@@ -134,6 +140,8 @@ public static class IoMetadataCacheDatabase
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
+        if (!DatabaseExists) return false;
+        EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -144,12 +152,14 @@ public static class IoMetadataCacheDatabase
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
-    /// <summary>失效某存储引用下的全部修订键（文件被判定外部改变时使用）。</summary>
+    /// <summary>失效某存储引用下的全部修订键（文件被判定外部改变时使用）；库不存在时为空操作。</summary>
     public static async Task<int> InvalidateStorageAsync(
         string storageId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(storageId);
         Initialize();
+        if (!DatabaseExists) return 0;
+        EnsureDatabase();
 
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
@@ -158,25 +168,49 @@ public static class IoMetadataCacheDatabase
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>清空全部缓存条目，保留空表；任何时间调用都不影响用户资产库。</summary>
+    /// <summary>清空全部缓存条目，保留空表；库不存在时为空操作，不影响用户资产库。</summary>
     public static async Task<int> ClearAsync(CancellationToken cancellationToken = default)
     {
         Initialize();
+        if (!DatabaseExists) return 0;
+        EnsureDatabase();
+
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM io_metadata_cache;";
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>缓存条目数，诊断与契约自检使用。</summary>
+    /// <summary>缓存条目数，诊断与契约自检使用；库不存在时为 0。</summary>
     public static async Task<long> CountAsync(CancellationToken cancellationToken = default)
     {
         Initialize();
+        if (!DatabaseExists) return 0L;
+        EnsureDatabase();
+
         await using var conn = OpenConnectionInternal();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM io_metadata_cache;";
         object? value = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return value is long count ? count : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>库文件是否已生成；初始化只固定路径，不产生文件。</summary>
+    private static bool DatabaseExists => _dbPath != null && File.Exists(_dbPath);
+
+    /// <summary>首次写入前在初始化锁内建库：WAL 与 schema 只写一次，并发首写不会重复建表。</summary>
+    private static void EnsureDatabase()
+    {
+        if (_schemaReady) return;
+        lock (_initLock)
+        {
+            if (_schemaReady) return;
+            Initialize();
+            using var conn = OpenConnectionInternal();
+            EnsureWalMode(conn);
+            EnsureSchema(conn);
+            _schemaReady = true;
+        }
     }
 
     private static void BindKey(SqliteCommand cmd, string storageId, long size, long mtimeTicks)

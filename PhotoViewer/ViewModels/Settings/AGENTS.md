@@ -20,7 +20,7 @@
 | [SettingsViewModel.Hotkeys.cs](SettingsViewModel.Hotkeys.cs) | 控制 | 快捷键主/次绑定与冲突检测；录制由原生控件完成（SETTINGS-11）。 |
 | [SettingsViewModel.Rating.cs](SettingsViewModel.Rating.cs) | 控制 | 星级显隐与安全写回开关；写入归共享 `RatingService`（RATING-01–RATING-04）。 |
 | [SettingsViewModel.ExifDisplay.cs](SettingsViewModel.ExifDisplay.cs) | EXIF | EXIF 详情字段显隐与汉化偏好（SETTINGS-09）。 |
-| [SettingsViewModel.AI.cs](SettingsViewModel.AI.cs) | AI | 相似阈值与数量、两类即时计算开关、清除特征数据库（SETTINGS-10、EDITION-06）。 |
+| [SettingsViewModel.AI.cs](SettingsViewModel.AI.cs) | AI | 相似阈值与数量、两类即时计算开关、清除特征数据库（仅 AI 版构建；SETTINGS-10、EDITION-06）。 |
 | [SettingsViewModel.Persistence.cs](SettingsViewModel.Persistence.cs) | 共用 | 快照读写与单一保存循环；`SimilarityPanelExpanded` 走 `IViewStateStore`（SETTINGS-14）。 |
 
 ## 3. 本模块硬约束

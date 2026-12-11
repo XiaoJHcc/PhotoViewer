@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.Settings;
@@ -26,8 +27,30 @@ namespace PhotoViewer.Core.Database;
 public static class PhotoDatabase
 {
     private static readonly object _initLock = new();
+    private static readonly SemaphoreSlim _writeGate = new(1, 1);
     private static string? _dbPath;
     private static bool _initialized;
+    private static long _writeGeneration;
+
+    private static Action? _databaseResetHandlers;
+
+    /// <summary>特征库删除并重建后发布（在初始化锁与写入闸释放之后）；派生缓存订阅后自行全量失效。</summary>
+    public static event Action DatabaseReset
+    {
+        add => _databaseResetHandlers += value;
+        remove => _databaseResetHandlers -= value;
+    }
+
+    /// <summary>取得当前写入代际。写入任务在计算开始前捕获，提交时由门面复核。</summary>
+    public static long CaptureWriteGeneration()
+    {
+        Initialize();
+        return Interlocked.Read(ref _writeGeneration);
+    }
+
+    /// <summary>判断捕获的代际是否仍为当前代际；库已重置则返回 false。</summary>
+    public static bool IsWriteGenerationCurrent(long generation)
+        => Interlocked.Read(ref _writeGeneration) == generation;
 
     /// <summary>初始化数据库与 schema；可在启动期指定隔离目录，后续调用保持同一路径。</summary>
     /// <param name="databasePath">可选数据库路径；为空时使用应用标准数据目录。</param>
@@ -67,6 +90,7 @@ public static class PhotoDatabase
             using var conn = OpenConnectionInternal();
             EnsureWalMode(conn);
             EnsureSchema(conn);
+            Interlocked.Increment(ref _writeGeneration);
             _initialized = true;
         }
     }
@@ -89,49 +113,99 @@ public static class PhotoDatabase
     }
 
     /// <summary>
-    /// 开发用:清空特征缓存库(关闭连接 → 删当前 features.db / -wal / -shm → 重新建空库)。
+    /// 清空特征缓存库(关闭连接 → 删当前 features.db / -wal / -shm → 重新建空库)。
     /// 只操作 <see cref="_dbPath"/> 指向的当前特征库，绝不发现或删除 <c>library.db</c> / <c>io_cache.db</c>。
-    /// AI 设置页的"清除特征数据库"按钮接通此入口。调用后 <see cref="DinoFeatureCache"/> 应同步清进程缓存。
+    /// AI 设置页的"清除特征数据库"按钮接通此入口。
+    ///
+    /// 写入闸与初始化锁按「先写闸、后初始化锁」的固定顺序获取：推进代际后所有持有旧代际的写入在提交时被丢弃；
+    /// 删库完成后释放两把锁再发布 <see cref="DatabaseReset"/>，订阅方不会在锁内回调。
+    /// 标准版不提供该入口，显式抛出 <see cref="NotSupportedException"/>。
     /// </summary>
     public static Task DeleteDatabaseAsync()
     {
-        return Task.Run(() =>
+#if PHOTOVIEWER_DINO
+        return Task.Run(DeleteDatabaseCoreAsync);
+#else
+        throw new NotSupportedException("标准版不提供特征数据库清除入口");
+#endif
+    }
+
+#if PHOTOVIEWER_DINO
+    private static async Task DeleteDatabaseCoreAsync()
+    {
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
         {
             lock (_initLock)
             {
+                Interlocked.Increment(ref _writeGeneration);
                 _initialized = false;
                 _dbPath ??= ResolvePath();
 
                 // SQLite 连接池里可能仍持有文件句柄(macOS / Windows 都会因此拒绝删除)
                 SqliteConnection.ClearAllPools();
                 DeleteDbFiles();
+                if (File.Exists(_dbPath) || File.Exists(_dbPath + "-wal") || File.Exists(_dbPath + "-shm"))
+                    throw new IOException("特征库文件仍被占用，清除已中止并保留原库");
 
                 using var conn = OpenConnectionInternal();
                 EnsureWalMode(conn);
                 EnsureSchema(conn);
                 _initialized = true;
             }
-        });
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
+        var handlers = _databaseResetHandlers;
+        if (handlers == null) return;
+        foreach (Action handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[PhotoDatabase] reset handler failed: {ex}");
+            }
+        }
     }
+#endif
 
     /// <summary>
     /// 用户写星级时同步刷新 DB 副本(产品行为以文件为准,DB rating 仅给训练 pipeline 取快照)。
     /// 指纹未入库时静默跳过 — 不主动 INSERT 占位行,等用户跑过 indexer 才有 EXIF/CV 数据可用。
+    /// <paramref name="writeGeneration"/> 为计算开始前捕获的代际；库已重置时丢弃本次写入并返回 false。
     /// </summary>
-    public static async Task UpdateRatingAsync(string fingerprint, int rating)
+    public static async Task<bool> UpdateRatingAsync(
+        string fingerprint, int rating, long? writeGeneration = null)
     {
-        if (string.IsNullOrEmpty(fingerprint)) return;
+        if (string.IsNullOrEmpty(fingerprint)) return false;
         Initialize();
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            UPDATE photos
-            SET rating = $r, updated_at = $t
-            WHERE fingerprint = $fp;";
-        cmd.Parameters.AddWithValue("$fp", fingerprint);
-        cmd.Parameters.AddWithValue("$r", rating);
-        cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-        await cmd.ExecuteNonQueryAsync();
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (IsGenerationStale(writeGeneration)) return false;
+
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                UPDATE photos
+                SET rating = $r, updated_at = $t
+                WHERE fingerprint = $fp;";
+            cmd.Parameters.AddWithValue("$fp", fingerprint);
+            cmd.Parameters.AddWithValue("$r", rating);
+            cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
+            await cmd.ExecuteNonQueryAsync();
+            return true;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>
@@ -161,50 +235,71 @@ public static class PhotoDatabase
     public static async Task UpsertIdentityAsync(PhotoFingerprintInput input, string fingerprint)
     {
         Initialize();
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec, updated_at)
-            VALUES ($fp, $fn, $ct, $cs, $ts)
-            ON CONFLICT(fingerprint) DO UPDATE SET
-                filename_noext = excluded.filename_noext,
-                capture_time   = excluded.capture_time,
-                capture_subsec = excluded.capture_subsec,
-                updated_at     = excluded.updated_at;";
-        BindIdentity(cmd, fingerprint, input);
-        cmd.Parameters.AddWithValue("$ts", FormatTime(DateTime.UtcNow));
-        await cmd.ExecuteNonQueryAsync();
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec, updated_at)
+                VALUES ($fp, $fn, $ct, $cs, $ts)
+                ON CONFLICT(fingerprint) DO UPDATE SET
+                    filename_noext = excluded.filename_noext,
+                    capture_time   = excluded.capture_time,
+                    capture_subsec = excluded.capture_subsec,
+                    updated_at     = excluded.updated_at;";
+            BindIdentity(cmd, fingerprint, input);
+            cmd.Parameters.AddWithValue("$ts", FormatTime(DateTime.UtcNow));
+            await cmd.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>
     /// 写入 DINO CLS 向量(纵表)。会先 INSERT OR IGNORE 一行 photos 以满足外键。
+    /// <paramref name="writeGeneration"/> 为计算前捕获的代际；库已重置时丢弃写入并返回 false。
     /// </summary>
-    public static async Task WriteFeatureAsync(
-        PhotoFingerprintInput input, string fingerprint, string modelId, byte[] clsBlob)
+    public static async Task<bool> WriteFeatureAsync(
+        PhotoFingerprintInput input, string fingerprint, string modelId, byte[] clsBlob,
+        long? writeGeneration = null)
     {
         Initialize();
-        await using var conn = OpenConnectionInternal();
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
-
-        await EnsurePhotoRowAsync(conn, tx, fingerprint, input);
-
-        await using (var cmd = conn.CreateCommand())
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            cmd.Transaction = tx;
-            cmd.CommandText = @"
-                INSERT INTO photo_features (fingerprint, model_id, cls_vector, computed_at)
-                VALUES ($fp, $m, $v, $t)
-                ON CONFLICT(fingerprint, model_id) DO UPDATE SET
-                    cls_vector  = excluded.cls_vector,
-                    computed_at = excluded.computed_at;";
-            cmd.Parameters.AddWithValue("$fp", fingerprint);
-            cmd.Parameters.AddWithValue("$m", modelId);
-            cmd.Parameters.AddWithValue("$v", clsBlob);
-            cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-            await cmd.ExecuteNonQueryAsync();
-        }
+            if (IsGenerationStale(writeGeneration)) return false;
 
-        await tx.CommitAsync();
+            await using var conn = OpenConnectionInternal();
+            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
+
+            await EnsurePhotoRowAsync(conn, tx, fingerprint, input);
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
+                    INSERT INTO photo_features (fingerprint, model_id, cls_vector, computed_at)
+                    VALUES ($fp, $m, $v, $t)
+                    ON CONFLICT(fingerprint, model_id) DO UPDATE SET
+                        cls_vector  = excluded.cls_vector,
+                        computed_at = excluded.computed_at;";
+                cmd.Parameters.AddWithValue("$fp", fingerprint);
+                cmd.Parameters.AddWithValue("$m", modelId);
+                cmd.Parameters.AddWithValue("$v", clsBlob);
+                cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await tx.CommitAsync();
+            return true;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>读取 DINO CLS 向量(纵表),不命中返回 null。</summary>
@@ -227,28 +322,36 @@ public static class PhotoDatabase
         PhotoFingerprintInput input, string fingerprint, string modelId, byte[] patchBlob)
     {
         Initialize();
-        await using var conn = OpenConnectionInternal();
-        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
-
-        await EnsurePhotoRowAsync(conn, tx, fingerprint, input);
-
-        await using (var cmd = conn.CreateCommand())
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            cmd.Transaction = tx;
-            cmd.CommandText = @"
-                INSERT INTO photo_patches (fingerprint, model_id, patch_tokens, computed_at)
-                VALUES ($fp, $m, $v, $t)
-                ON CONFLICT(fingerprint, model_id) DO UPDATE SET
-                    patch_tokens = excluded.patch_tokens,
-                    computed_at  = excluded.computed_at;";
-            cmd.Parameters.AddWithValue("$fp", fingerprint);
-            cmd.Parameters.AddWithValue("$m", modelId);
-            cmd.Parameters.AddWithValue("$v", patchBlob);
-            cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-            await cmd.ExecuteNonQueryAsync();
-        }
+            await using var conn = OpenConnectionInternal();
+            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
 
-        await tx.CommitAsync();
+            await EnsurePhotoRowAsync(conn, tx, fingerprint, input);
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = @"
+                    INSERT INTO photo_patches (fingerprint, model_id, patch_tokens, computed_at)
+                    VALUES ($fp, $m, $v, $t)
+                    ON CONFLICT(fingerprint, model_id) DO UPDATE SET
+                        patch_tokens = excluded.patch_tokens,
+                        computed_at  = excluded.computed_at;";
+                cmd.Parameters.AddWithValue("$fp", fingerprint);
+                cmd.Parameters.AddWithValue("$m", modelId);
+                cmd.Parameters.AddWithValue("$v", patchBlob);
+                cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await tx.CommitAsync();
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>读取 DINO patch token blob,不命中返回 null。</summary>
@@ -275,27 +378,35 @@ public static class PhotoDatabase
         int imageWidth, int imageHeight)
     {
         Initialize();
-        await using var conn = OpenConnectionInternal();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = @"
-            INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec,
-                                cv_grid, cv_grid_spec, cv_computed_at,
-                                cv_image_width, cv_image_height, updated_at)
-            VALUES ($fp, $fn, $ct, $cs, $cv, $cs2, $t, $cw, $ch, $t)
-            ON CONFLICT(fingerprint) DO UPDATE SET
-                cv_grid          = excluded.cv_grid,
-                cv_grid_spec     = excluded.cv_grid_spec,
-                cv_computed_at   = excluded.cv_computed_at,
-                cv_image_width   = excluded.cv_image_width,
-                cv_image_height  = excluded.cv_image_height,
-                updated_at       = excluded.updated_at;";
-        BindIdentity(cmd, fingerprint, input);
-        cmd.Parameters.AddWithValue("$cv", gridBlob);
-        cmd.Parameters.AddWithValue("$cs2", spec);
-        cmd.Parameters.AddWithValue("$cw", imageWidth);
-        cmd.Parameters.AddWithValue("$ch", imageHeight);
-        cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-        await cmd.ExecuteNonQueryAsync();
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec,
+                                    cv_grid, cv_grid_spec, cv_computed_at,
+                                    cv_image_width, cv_image_height, updated_at)
+                VALUES ($fp, $fn, $ct, $cs, $cv, $cs2, $t, $cw, $ch, $t)
+                ON CONFLICT(fingerprint) DO UPDATE SET
+                    cv_grid          = excluded.cv_grid,
+                    cv_grid_spec     = excluded.cv_grid_spec,
+                    cv_computed_at   = excluded.cv_computed_at,
+                    cv_image_width   = excluded.cv_image_width,
+                    cv_image_height  = excluded.cv_image_height,
+                    updated_at       = excluded.updated_at;";
+            BindIdentity(cmd, fingerprint, input);
+            cmd.Parameters.AddWithValue("$cv", gridBlob);
+            cmd.Parameters.AddWithValue("$cs2", spec);
+            cmd.Parameters.AddWithValue("$cw", imageWidth);
+            cmd.Parameters.AddWithValue("$ch", imageHeight);
+            cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
+            await cmd.ExecuteNonQueryAsync();
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     /// <summary>读取 CV grid blob、spec 与解码尺寸;blob 缺失或 spec 不一致由调用方判定 cache miss。
@@ -326,8 +437,9 @@ public static class PhotoDatabase
     /// 必须给出 CV 实际解码用的原图分辨率;后续抖动判定不需再重新解码。
     /// <paramref name="exif"/> 非 null 时同时刷新 EXIF 拍摄参数与 rating 快照(Plan-2-4),
     /// 任一字段为 null 时 COALESCE 保留旧值;为 null 时整体不动 EXIF 列。
+    /// <paramref name="writeGeneration"/> 为计算开始前捕获的代际；库已重置时丢弃写入并返回 false。
     /// </summary>
-    public static async Task WriteIndexedAsync(
+    public static async Task<bool> WriteIndexedAsync(
         PhotoFingerprintInput input,
         string fingerprint,
         string modelId,
@@ -337,9 +449,38 @@ public static class PhotoDatabase
         string? cvSpec,
         int cvImageWidth = 0,
         int cvImageHeight = 0,
-        ExifSnapshot? exif = null)
+        ExifSnapshot? exif = null,
+        long? writeGeneration = null)
     {
         Initialize();
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await WriteIndexedCoreAsync(
+                input, fingerprint, modelId, clsBlob, patchBlob, cvGridBlob, cvSpec,
+                cvImageWidth, cvImageHeight, exif, writeGeneration).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private static async Task<bool> WriteIndexedCoreAsync(
+        PhotoFingerprintInput input,
+        string fingerprint,
+        string modelId,
+        byte[]? clsBlob,
+        byte[]? patchBlob,
+        byte[]? cvGridBlob,
+        string? cvSpec,
+        int cvImageWidth,
+        int cvImageHeight,
+        ExifSnapshot? exif,
+        long? writeGeneration)
+    {
+        if (IsGenerationStale(writeGeneration)) return false;
+
         await using var conn = OpenConnectionInternal();
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
 
@@ -428,7 +569,12 @@ public static class PhotoDatabase
         }
 
         await tx.CommitAsync();
+        return true;
     }
+
+    /// <summary>捕获代际与当前代际不一致时视为库已重置；null 表示调用方未参与门控。</summary>
+    private static bool IsGenerationStale(long? writeGeneration)
+        => writeGeneration.HasValue && !IsWriteGenerationCurrent(writeGeneration.Value);
 
     /// <summary>
     /// 检查某指纹三路数据齐备程度,supply indexer 与相似聚类面板使用。
@@ -536,10 +682,10 @@ public static class PhotoDatabase
         conn.Open();
         // journal_mode 是持久化到库文件的设置,只能在 Initialize 的单连接上设一次;
         // 每次开连接都设它会要求库级写锁 — 并发开几十上百个连接时互相 SQLITE_BUSY,
-        // 表现为面板/索引整窗卡死。这里只留连接级(不需要库锁)的两个 pragma。
+        // 表现为面板/索引整窗卡死。这里只留连接级(不需要库锁)的三个 pragma。
         using (var pragma = conn.CreateCommand())
         {
-            pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;";
+            pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
             pragma.ExecuteNonQuery();
         }
         return conn;
@@ -596,9 +742,27 @@ public static class PhotoDatabase
                 return false;
             }
 
-            DeleteFileIfExists(legacyPath);
-            DeleteFileIfExists(legacyPath + "-wal");
-            DeleteFileIfExists(legacyPath + "-shm");
+            // 连接池可能仍持有旧库句柄（本进程历史上的默认连接池），先清池再删；
+            // 删除失败必须保留旧库并清理不完整的新库，不能把迁移报告为成功。
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                DeleteFileStrict(legacyPath);
+                DeleteFileStrict(legacyPath + "-wal");
+                DeleteFileStrict(legacyPath + "-shm");
+            }
+            catch (Exception ex)
+            {
+                if (File.Exists(legacyPath))
+                {
+                    Console.WriteLine($"[PhotoDatabase] 删除旧特征库失败，回退到迁移前状态: {ex.Message}");
+                    DeleteFailedBackupFiles(featuresPath);
+                    return false;
+                }
+
+                Console.WriteLine($"[PhotoDatabase] 旧特征库侧文件清理失败，已保留完整的新库: {ex.Message}");
+            }
+
             return true;
         }
     }
@@ -618,16 +782,9 @@ public static class PhotoDatabase
         }
     }
 
-    private static void DeleteFileIfExists(string path)
+    private static void DeleteFileStrict(string path)
     {
-        try
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[PhotoDatabase] 删除旧数据库文件失败 {path}: {ex.Message}");
-        }
+        if (File.Exists(path)) File.Delete(path);
     }
 
     /// <summary>

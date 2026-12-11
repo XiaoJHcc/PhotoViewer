@@ -316,9 +316,11 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 MaxResultsText = Strings.Format.PhotoCount(settings.SimilarityMaxResults),
                 ImmediateCompute = settings.AnalysisImmediateCompute,
                 ImmediateCvCompute = settings.AnalysisImmediateCvCompute,
+#if PHOTOVIEWER_DINO
                 ClearButtonText = settings.ClearDbButtonText,
                 ClearStatus = settings.ClearDbStatus,
                 ClearBusy = settings.ClearDbBusy,
+#endif
             },
         };
     }
@@ -464,10 +466,12 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 _recordingPrimary = action.IntValue != 0;
                 PushState();
                 return 0;
+#if PHOTOVIEWER_DINO
             case "clearDatabase":
                 _ = ClearDatabaseAsync();
                 PushState();
                 return 0;
+#endif
             case "recordEvent":
                 return HandleRecordEvent(action);
             default:
@@ -553,12 +557,14 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         Settings.ApplyScalePreset();
     }
 
+#if PHOTOVIEWER_DINO
     /// <summary>系统确认后直接走共享"已确认"入口，不再调用不可见的 arm 命令（SETTINGS-10）。</summary>
     private async Task ClearDatabaseAsync()
     {
         await Settings.ClearFeatureDatabaseConfirmedAsync();
         PushState();
     }
+#endif
 
     /// <summary>录制态处理真实事件：Escape 取消、Delete/Backspace 清空，其余复用共享手势映射。返回消费标记。</summary>
     private int HandleRecordEvent(MacSettingsActionDto action)

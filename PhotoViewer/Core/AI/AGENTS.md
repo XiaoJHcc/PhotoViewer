@@ -12,8 +12,8 @@
 |---|---|
 | [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量：ONNX URI、518 输入规格、patch 网格与 `ModelId`。 |
 | [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
-| [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、`Lazy` 单飞与写库，`InvalidateAll` 供清库。 |
-| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库。 |
+| [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、`Lazy` 单飞与代际门控写库；订阅特征库重置事件清缓存。 |
+| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库；组创建时捕获写入代际，清库后的在途结果丢弃。 |
 | [FingerprintGrouping.cs](FingerprintGrouping.cs) | 只读指纹分组：批量索引与抖动徽标共用；组内按解码代价排序，代表取最低代价。 |
 | [SimilarityService.cs](SimilarityService.cs) | DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣（[SIM-08](../../../Design/spec/similarity.md)）。 |
 | [CvGridResult.cs](CvGridResult.cs) | CV 网格 POCO：32×32 格 × 7 标量，`cv_grid_v5_contrast` 小端 BLOB。 |
@@ -36,6 +36,7 @@
 
 - 能力只由 `PhotoViewerEdition=standard|ai` 派生：AI 版含 DINO 源、ONNX/MathNet 与相似面板，标准版保留 CV、直方图、指纹分组与抖动徽标。
 - 派生层现算不入库：PCA、锐度与抖动判定只进内存；写库只走 `FolderFeatureIndexer`。
+- 进程内派生缓存（`DinoFeatureCache` / `ShakeFlagService` / `AnalysisResultCache`）订阅 `PhotoDatabase.DatabaseReset` 整体失效；特征库门面不反向引用这些缓存。
 - 即时缓存随主图缓存失效：`BitmapLoader.CacheStatusChanged` 淘汰或清空时同步移除。
 - 位图所有权归 cache、presenter 或平台展示层；展示器只读，释放由拥有者完成。
 - DINO 输入固定 sRGB8：`RenderInputImage` 先规范色域再采样，向量不随文件源色域漂移。

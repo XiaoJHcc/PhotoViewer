@@ -73,7 +73,7 @@ public static class DinoFeatureCache
     }
 
     /// <summary>
-    /// 清空进程内存缓存与计算闸门。AI 设置页"清除特征数据库"按钮调用本方法,
+    /// 清空进程内存缓存与计算闸门。由特征库重置事件调用，
     /// 避免库被清空后仍从内存里命中老向量。
     /// </summary>
     public static void InvalidateAll()
@@ -86,6 +86,7 @@ public static class DinoFeatureCache
 
     static DinoFeatureCache()
     {
+        PhotoDatabase.DatabaseReset += InvalidateAll;
         MemoryGovernor.Register(new CacheMemoryClient());
     }
 
@@ -124,8 +125,10 @@ public static class DinoFeatureCache
         if (_memoryCache.TryGetValue(fingerprint, out var cached)) return cached;
 
         ct.ThrowIfCancellationRequested();
+        long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
         var vector = await ReadFromDatabaseAsync(fingerprint).ConfigureAwait(false);
-        if (vector != null) _memoryCache[fingerprint] = vector;
+        if (vector != null && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+            _memoryCache[fingerprint] = vector;
         return vector;
     }
 
@@ -168,10 +171,14 @@ public static class DinoFeatureCache
     /// </summary>
     private static async Task<float[]?> ComputeAndStoreAsync(string fingerprint, ImageFile file, CancellationToken ct)
     {
+        // 计算开始前捕获写入代际：清库后本次结果既不能落盘，也不能回填进程缓存。
+        long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
+
         var dbVector = await ReadFromDatabaseAsync(fingerprint).ConfigureAwait(false);
         if (dbVector != null)
         {
-            _memoryCache[fingerprint] = dbVector;
+            if (PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+                _memoryCache[fingerprint] = dbVector;
             return dbVector;
         }
 
@@ -186,21 +193,23 @@ public static class DinoFeatureCache
             }
 
             var vector = await DinoFeatureExtractor.ExtractAsync(bitmap, ct).ConfigureAwait(false);
-            _memoryCache[fingerprint] = vector;
 
-            // 写库不阻塞调用方(异步写入出错只记日志,不影响当次聚类)。
-            _ = Task.Run(async () =>
+            // 先落库、后进内存缓存：写入被代际门控丢弃或失败时不留旧向量。
+            var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+            bool persisted = false;
+            try
             {
-                try
-                {
-                    var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
-                    await PhotoDatabase.WriteFeatureAsync(input, fingerprint, DinoModelResources.ModelId, EncodeVector(vector)).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[DinoFeatureCache] persist failed for {file.Name}: {ex.Message}");
-                }
-            });
+                persisted = await PhotoDatabase
+                    .WriteFeatureAsync(input, fingerprint, DinoModelResources.ModelId, EncodeVector(vector), writeGeneration)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DinoFeatureCache] persist failed for {file.Name}: {ex.Message}");
+            }
+
+            if (persisted && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+                _memoryCache[fingerprint] = vector;
 
             return vector;
         }

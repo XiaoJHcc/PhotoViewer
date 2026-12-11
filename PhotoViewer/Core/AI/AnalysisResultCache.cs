@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 
@@ -21,7 +22,7 @@ namespace PhotoViewer.Core.AI;
 ///   (含增强变体)的即时缓存项。即时计算依赖已解码主图,故项数天然受主图缓存容量约束。
 /// - key 同时包含增强变体与启用的 DINO/CV 能力；项内只保留成功现算侧，不混入只读基线或失败状态。
 ///
-/// AI 设置页"清除特征数据库"按钮通过 <see cref="InvalidateAll"/> 整体清空(指纹缓存与即时缓存一并清,
+/// 特征库重置事件通过 <see cref="InvalidateAll"/> 整体清空(指纹缓存与即时缓存一并清,
 /// 仍只清引用,不 Dispose)。
 /// </summary>
 public static class AnalysisResultCache
@@ -69,6 +70,7 @@ public static class AnalysisResultCache
     /// <summary>挂主图缓存失效事件:主图位图(Full 档)被淘汰 / 清空时,同步移除该路径(含增强变体)的即时缓存项。</summary>
     static AnalysisResultCache()
     {
+        PhotoDatabase.DatabaseReset += InvalidateAll;
         MemoryGovernor.Register(new CacheMemoryClient());
 
         BitmapLoader.CacheStatusChanged += (path, cls, inCache) =>
@@ -153,7 +155,7 @@ public static class AnalysisResultCache
     }
 
     /// <summary>
-    /// 清空全部缓存项(指纹缓存与即时缓存);由 AI 设置页"清除特征数据库"按钮调用。仅清引用,不 Dispose。
+    /// 清空全部缓存项(指纹缓存与即时缓存);由特征库重置事件调用。仅清引用,不 Dispose。
     /// </summary>
     public static void InvalidateAll()
     {

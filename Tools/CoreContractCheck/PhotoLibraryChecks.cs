@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;
 
@@ -20,16 +21,21 @@ internal static class PhotoLibraryChecks
         try
         {
             await VerifySchemaAsync(c);
+            await VerifyConnectionPragmasAsync(c);
             await VerifyResolveAsync(c);
             await VerifyConcurrentResolveAsync(c);
             await VerifyAmbiguityAsync(c);
             await VerifyUnidentifiableAsync(c);
             await VerifyRatingsAsync(c);
             await VerifyPersistenceAsync(c);
+            await VerifyMigrationBackupAsync(c, directory);
+            await VerifyHighSchemaVersionAsync(c, directory);
+            await VerifyIoCacheLazyCreationAsync(c);
             await VerifyIoCacheAsync(c);
             await VerifyLegacyMigrationAsync(c, directory);
             await VerifyLegacyWalMigrationAsync(c, directory);
             await VerifyConcurrentLegacyMigrationAsync(c, directory);
+            await VerifyFeatureWriteGenerationAsync(c);
             await VerifyFeatureDeleteKeepsLibraryAsync(c);
         }
         finally
@@ -338,6 +344,166 @@ internal static class PhotoLibraryChecks
             rating == null ? "无记录" : $"state={rating.State}, revision={rating.Revision}");
     }
 
+    private static async Task VerifyConnectionPragmasAsync(Checks c)
+    {
+        await using var conn = PhotoLibraryDatabase.OpenConnection();
+        c.Equal("library.db synchronous=FULL", 2L, await ScalarAsync<long>(conn, "PRAGMA synchronous;"));
+        c.Equal("library.db foreign_keys=ON", 1L, await ScalarAsync<long>(conn, "PRAGMA foreign_keys;"));
+        c.Equal("library.db busy_timeout=5000", 5000L, await ScalarAsync<long>(conn, "PRAGMA busy_timeout;"));
+
+        await using var featureConn = PhotoDatabase.OpenConnection();
+        c.Equal("features.db busy_timeout=5000", 5000L, await ScalarAsync<long>(featureConn, "PRAGMA busy_timeout;"));
+    }
+
+    private static async Task VerifyMigrationBackupAsync(Checks c, string directory)
+    {
+        string backupDirectory = Path.Combine(directory, "migration-backup");
+        Directory.CreateDirectory(backupDirectory);
+        string databasePath = Path.Combine(backupDirectory, "library.db");
+        SqliteConnection.ClearAllPools();
+
+        await using (var seed = new SqliteConnection($"Data Source={databasePath};Pooling=false"))
+        {
+            await seed.OpenAsync();
+            await using var cmd = seed.CreateCommand();
+            cmd.CommandText = @"
+                PRAGMA journal_mode=DELETE;
+                PRAGMA user_version=1;
+                CREATE TABLE photo_assets (asset_id TEXT PRIMARY KEY);
+                INSERT INTO photo_assets (asset_id) VALUES ('backup-row');";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        string backupPath;
+        await using (var conn = new SqliteConnection($"Data Source={databasePath};Pooling=false"))
+        {
+            await conn.OpenAsync();
+            backupPath = PhotoLibraryDatabase.BackupBeforeMigrationForTest(conn, 1);
+        }
+
+        string expectedPath = databasePath + ".v1.bak";
+        c.Equal("迁移前备份落在同目录带源版本号", expectedPath, backupPath);
+        c.True("迁移前备份文件存在", File.Exists(expectedPath));
+        await using (var backup = new SqliteConnection($"Data Source={expectedPath};Pooling=false"))
+        {
+            await backup.OpenAsync();
+            c.Equal("迁移前备份数据完整", "backup-row",
+                await ScalarAsync<string>(backup, "SELECT asset_id FROM photo_assets;"));
+        }
+    }
+
+    private static async Task VerifyHighSchemaVersionAsync(Checks c, string directory)
+    {
+        string highDirectory = Path.Combine(directory, "high-version");
+        Directory.CreateDirectory(highDirectory);
+        string databasePath = Path.Combine(highDirectory, "library.db");
+        SqliteConnection.ClearAllPools();
+
+        await using (var seed = new SqliteConnection($"Data Source={databasePath};Pooling=false"))
+        {
+            await seed.OpenAsync();
+            await using var cmd = seed.CreateCommand();
+            cmd.CommandText = @"
+                PRAGMA journal_mode=DELETE;
+                PRAGMA user_version=99;
+                CREATE TABLE photo_assets (asset_id TEXT PRIMARY KEY);
+                INSERT INTO photo_assets (asset_id) VALUES ('high-version-row');";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        byte[] before = File.ReadAllBytes(databasePath);
+        await c.ThrowsAssignableAsync<PhotoViewer.Core.Platform.UserFacingException>(
+            "library.db 高版本迁移返回用户可见错误",
+            async () =>
+            {
+                await using var conn = new SqliteConnection($"Data Source={databasePath};Pooling=false");
+                await conn.OpenAsync();
+                PhotoLibraryDatabase.MigrateSchemaForTest(conn);
+            });
+
+        SqliteConnection.ClearAllPools();
+        byte[] after = File.ReadAllBytes(databasePath);
+        c.Bytes("library.db 高版本不改写原库字节", before, after);
+        await using (var conn = new SqliteConnection($"Data Source={databasePath};Pooling=false"))
+        {
+            await conn.OpenAsync();
+            c.Equal("library.db 高版本数据保持原样", "high-version-row",
+                await ScalarAsync<string>(conn, "SELECT asset_id FROM photo_assets;"));
+            c.Equal("library.db 高版本号保持原样", 99L, await ScalarAsync<long>(conn, "PRAGMA user_version;"));
+        }
+    }
+
+    private static async Task VerifyIoCacheLazyCreationAsync(Checks c)
+    {
+        string path = IoMetadataCacheDatabase.DatabasePath;
+        c.True("io_cache 初始化不创建空库", !File.Exists(path), path);
+
+        c.True("io_cache 无库读取为未命中",
+            await IoMetadataCacheDatabase.ReadAsync("lazy-storage", 1, 1) == null);
+        c.Equal("io_cache 无库按存储失效为空操作",
+            0, await IoMetadataCacheDatabase.InvalidateStorageAsync("lazy-storage"));
+        c.True("io_cache 无库按键失效为空操作",
+            !await IoMetadataCacheDatabase.InvalidateAsync("lazy-storage", 1, 1));
+        c.Equal("io_cache 无库清空为空操作", 0, await IoMetadataCacheDatabase.ClearAsync());
+        c.Equal("io_cache 无库计数为零", 0L, await IoMetadataCacheDatabase.CountAsync());
+        c.True("io_cache 读/失效后仍不生成库文件", !File.Exists(path), path);
+
+        await IoMetadataCacheDatabase.WriteAsync("lazy-storage", 1, 1, [1]);
+        c.True("io_cache 首次写入后生成库文件", File.Exists(path), path);
+        c.Equal("io_cache 首次写入后可读", 1,
+            (await IoMetadataCacheDatabase.ReadAsync("lazy-storage", 1, 1))?.Length ?? -1);
+        c.True("io_cache 首次写入后可按键失效",
+            await IoMetadataCacheDatabase.InvalidateAsync("lazy-storage", 1, 1));
+    }
+
+    private static async Task VerifyFeatureWriteGenerationAsync(Checks c)
+    {
+#if PHOTOVIEWER_DINO
+        string fingerprint = "a1-generation-stale";
+        var input = new PhotoFingerprintInput
+        {
+            FilenameNoExt = "a1-generation",
+            CaptureTime = WallTime.AddHours(5),
+            CaptureSubSec = "111",
+        };
+
+        long staleGeneration = PhotoDatabase.CaptureWriteGeneration();
+        c.True("写入代际可捕获", staleGeneration > 0, staleGeneration.ToString());
+
+        DinoFeatureCache.PutMemoryCache(fingerprint, [0.5f]);
+        AnalysisResultCache.PutImmediate("a1-reset-cache", new AnalysisResultCache.Entry());
+        int recheckRequests = 0;
+        Action onRecheck = () => recheckRequests++;
+        ShakeFlagService.RecheckRequested += onRecheck;
+        try
+        {
+            await PhotoDatabase.DeleteDatabaseAsync();
+        }
+        finally
+        {
+            ShakeFlagService.RecheckRequested -= onRecheck;
+        }
+
+        c.True("清库推进写入代际", !PhotoDatabase.IsWriteGenerationCurrent(staleGeneration));
+        bool applied = await PhotoDatabase.WriteIndexedAsync(
+            input, fingerprint, "a1-test-model", [1, 2, 3], null, null, null,
+            writeGeneration: staleGeneration);
+        c.True("旧代际写入被静默丢弃", !applied);
+        c.True("旧代际写入未回写磁盘", await PhotoDatabase.GetAsync(fingerprint) == null);
+        c.Equal("清库后特征库保持干净", 0L, await PhotoDatabase.CountAsync());
+
+        c.True("清库后 DINO 进程缓存失效", await DinoFeatureCache.ReadAsync(fingerprint) == null);
+        c.True("清库后分析派生缓存失效", AnalysisResultCache.TryGetImmediate("a1-reset-cache") == null);
+        c.True("清库后抖动判定请求重新评估", recheckRequests > 0, recheckRequests.ToString());
+
+        long currentGeneration = PhotoDatabase.CaptureWriteGeneration();
+        bool currentApplied = await PhotoDatabase.WriteIndexedAsync(
+            input, fingerprint, "a1-test-model", [4, 5, 6], null, null, null,
+            writeGeneration: currentGeneration);
+        c.True("当前代际写入正常落库", currentApplied && await PhotoDatabase.GetAsync(fingerprint) != null);
+#endif
+    }
+
     private static async Task VerifyIoCacheAsync(Checks c)
     {
         byte[] payload = [1, 2, 3, 4, 5];
@@ -501,7 +667,27 @@ internal static class PhotoLibraryChecks
         string assetId = (await PhotoLibraryDatabase.ResolveAssetAsync(probe)).AssetId!;
         await PhotoLibraryDatabase.SetRatingAsync(assetId, 5, RatingOriginKind.Manual);
 
+        var featureInput = new PhotoFingerprintInput
+        {
+            FilenameNoExt = "a1-delete-guard",
+            CaptureTime = WallTime.AddHours(6),
+            CaptureSubSec = "222",
+        };
+        const string featureFingerprint = "a1-delete-guard";
+        await PhotoDatabase.WriteIndexedAsync(
+            featureInput, featureFingerprint, "a1-test-model", [7, 8, 9], null, null, null);
+
+#if PHOTOVIEWER_DINO
         await PhotoDatabase.DeleteDatabaseAsync();
+        c.Equal("清库后特征库为空", 0L, await PhotoDatabase.CountAsync());
+#else
+        long beforeCount = await PhotoDatabase.CountAsync();
+        await c.ThrowsAssignableAsync<NotSupportedException>(
+            "标准版清库入口显式拒绝", () => PhotoDatabase.DeleteDatabaseAsync());
+        c.Equal("标准版清库被拒后特征库不变", beforeCount, await PhotoDatabase.CountAsync());
+        c.True("标准版清库被拒后记录仍在",
+            await PhotoDatabase.GetAsync(featureFingerprint) != null);
+#endif
 
         c.True("删除特征库不会发现 library.db", File.Exists(libraryPath));
         c.True("删除特征库不会发现 io_cache.db", File.Exists(ioCachePath));

@@ -680,11 +680,17 @@ public sealed class FolderFeatureIndexer
         try
         {
             // 顺手带 EXIF + rating 快照(Plan-2-4):代表文件 ExifData 在 GroupByFingerprintAsync 已加载
-            await PhotoDatabase.WriteIndexedAsync(
+            bool written = await PhotoDatabase.WriteIndexedAsync(
                 ticket.Group.Input, ticket.Group.Fingerprint, DinoModelResources.ModelId,
                 result.ClsBlob, result.PatchBlob, result.CvBlob, result.CvSpec,
                 result.CvWidth, result.CvHeight,
-                BuildExifSnapshot(ticket.Group.Representative)).ConfigureAwait(false);
+                BuildExifSnapshot(ticket.Group.Representative), ticket.WriteGeneration).ConfigureAwait(false);
+            if (!written)
+            {
+                Console.WriteLine(
+                    $"[FolderFeatureIndexer] drop stale {ticket.Group.Representative.Name}: 特征库已在计算期间重置");
+                return null;
+            }
         }
         catch (Exception ex)
         {
@@ -696,6 +702,14 @@ public sealed class FolderFeatureIndexer
             var ms = clock.ElapsedMilliseconds;
             slot.WriteMs += ms;
             Interlocked.Add(ref _writeMs, ms);
+        }
+
+        // 写库与后续缓存/事件之间可能发生清库：代际已变则不再回填内存缓存。
+        if (!PhotoDatabase.IsWriteGenerationCurrent(ticket.WriteGeneration))
+        {
+            Console.WriteLine(
+                $"[FolderFeatureIndexer] skip cache {ticket.Group.Representative.Name}: 特征库已在写库后重置");
+            return null;
         }
 
         if (result.ClsVector != null) DinoFeatureCache.PutMemoryCache(ticket.Group.Fingerprint, result.ClsVector);
@@ -838,6 +852,7 @@ public sealed class FolderFeatureIndexer
             NeedDino = missing.NeedCls || missing.NeedPatches;
             PendingPaths = (NeedDino ? 1 : 0) + (NeedCv ? 1 : 0);
             HoldsInflight = true;
+            WriteGeneration = PhotoDatabase.CaptureWriteGeneration();
         }
 
         private GroupTicket(FingerprintGroup group, bool verified)
@@ -878,6 +893,9 @@ public sealed class FolderFeatureIndexer
 
         /// <summary>在途组许可由 writer 归还。</summary>
         public readonly bool HoldsInflight;
+
+        /// <summary>组创建时捕获的特征库写入代际；提交时由门面复核，清库后丢弃。</summary>
+        public readonly long WriteGeneration;
     }
 
     /// <summary>一条路径结束时的不可变快照:只由产出它的 worker 填写,交接后只读。</summary>

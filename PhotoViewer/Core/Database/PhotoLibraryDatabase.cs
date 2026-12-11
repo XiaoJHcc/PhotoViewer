@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 
 namespace PhotoViewer.Core.Database;
@@ -17,7 +18,7 @@ namespace PhotoViewer.Core.Database;
 /// 不存在删库重建路径。
 ///
 /// 连接纪律与特征库一致：<c>journal_mode=WAL</c> 只在本类首次建库连接上写一次；
-/// 每条连接仅设 <c>PRAGMA synchronous=NORMAL; foreign_keys=ON;</c>。
+/// 每条连接设 <c>PRAGMA synchronous=FULL; foreign_keys=ON; busy_timeout=5000;</c>（永久资产优先保证落盘）。
 /// </summary>
 public static class PhotoLibraryDatabase
 {
@@ -55,8 +56,9 @@ public static class PhotoLibraryDatabase
             Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
 
             using var conn = OpenConnectionInternal();
-            EnsureWalMode(conn);
+            // 先做版本判定与迁移：高版本库在切换 WAL 之前就以用户可见错误停止，不改写原库。
             MigrateSchema(conn);
+            EnsureWalMode(conn);
             _initialized = true;
         }
     }
@@ -1241,7 +1243,7 @@ public static class PhotoLibraryDatabase
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
+        pragma.CommandText = "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
         pragma.ExecuteNonQuery();
         return conn;
     }
@@ -1267,9 +1269,13 @@ public static class PhotoLibraryDatabase
         long version = ReadUserVersion(conn);
         if (version > CurrentSchemaVersion)
         {
-            throw new InvalidOperationException(
-                $"library.db schema 版本 {version} 高于当前支持的 {CurrentSchemaVersion}，拒绝降级打开");
+            throw new UserFacingException(
+                $"星级数据库版本 {version} 高于当前支持的 {CurrentSchemaVersion}，已停止使用该库");
         }
+
+        // 向前迁移前先在同目录留下带源版本号的完整在线备份；备份失败中止迁移，原库保持不变。
+        if (version > 0 && version < CurrentSchemaVersion)
+            BackupBeforeMigration(conn, version);
 
         while (version < CurrentSchemaVersion)
         {
@@ -1288,6 +1294,36 @@ public static class PhotoLibraryDatabase
             tx.Commit();
         }
     }
+
+    /// <summary>
+    /// 迁移前在线备份：在同一目录生成 <c>library.db.v{源版本}.bak</c>。
+    /// SQLite 在线备份包含 WAL 中已提交内容；备份失败抛出用户可见错误，调用方不得继续迁移。
+    /// </summary>
+    private static string BackupBeforeMigration(SqliteConnection conn, long version)
+    {
+        string sourcePath = conn.DataSource
+            ?? throw new UserFacingException("星级数据库迁移前无法确定库文件路径，已停止迁移");
+        string backupPath = sourcePath + ".v" + version.ToString(CultureInfo.InvariantCulture) + ".bak";
+        try
+        {
+            using var destination = new SqliteConnection($"Data Source={backupPath};Pooling=false");
+            destination.Open();
+            conn.BackupDatabase(destination);
+        }
+        catch (Exception ex)
+        {
+            throw new UserFacingException("星级数据库迁移前备份失败，已停止迁移并保留原库", ex);
+        }
+
+        return backupPath;
+    }
+
+    /// <summary>契约自检入口：按生产路径执行 schema 迁移判定。</summary>
+    internal static void MigrateSchemaForTest(SqliteConnection conn) => MigrateSchema(conn);
+
+    /// <summary>契约自检入口：按生产路径生成迁移前在线备份，返回备份文件路径。</summary>
+    internal static string BackupBeforeMigrationForTest(SqliteConnection conn, long version)
+        => BackupBeforeMigration(conn, version);
 
     private static void SetUserVersion(SqliteConnection conn, SqliteTransaction tx, long version)
     {

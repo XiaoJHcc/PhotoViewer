@@ -2,7 +2,6 @@ using System;
 using System.Reactive;
 using System.Threading.Tasks;
 using ReactiveUI;
-using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
@@ -83,7 +82,8 @@ public partial class SettingsViewModel
         set => this.RaiseAndSetIfChanged(ref _analysisImmediateCvCompute, value);
     }
 
-    // ── 清除特征数据库(开发者用)─────────────────────────────────────────────
+    // ── 清除特征数据库(仅 AI 版)────────────────────────────────────────────
+#if PHOTOVIEWER_DINO
 
     private bool _clearDbConfirming;
     /// <summary>
@@ -169,12 +169,8 @@ public partial class SettingsViewModel
         ClearDbStatus = Strings.Settings.AiClearing;
         try
         {
+            // 门面推进代际并发布重置事件；DINO / 抖动 / 分析缓存各自订阅失效。
             await PhotoDatabase.DeleteDatabaseAsync().ConfigureAwait(true);
-#if PHOTOVIEWER_DINO
-            DinoFeatureCache.InvalidateAll();
-#endif
-            ShakeFlagService.InvalidateAll();
-            AnalysisResultCache.InvalidateAll();
             ClearDbStatus = Strings.Settings.AiCleared;
         }
         catch (Exception ex)
@@ -187,4 +183,5 @@ public partial class SettingsViewModel
             ClearDbBusy = false;
         }
     }
+#endif
 }

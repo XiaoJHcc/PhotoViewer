@@ -125,7 +125,7 @@ public static class ShakeFlagService
     }
 
     /// <summary>清空进程缓存,并广播重新评估请求(订阅者通常是 FolderViewModel,会带上当前 AllFiles 调回 <see cref="EvaluateAsync"/>)。
-    /// AI 设置页"清除特征数据库"按钮调用 — 库被清空后,所有 IsShake 会被重置为 null,"抖"徽标即时消失。</summary>
+    /// 由特征库重置事件调用 — 库被清空后,所有 IsShake 会被重置为 null,"抖"徽标即时消失。</summary>
     public static void InvalidateAll()
     {
         _cache.Clear();
@@ -136,6 +136,7 @@ public static class ShakeFlagService
 
     static ShakeFlagService()
     {
+        PhotoDatabase.DatabaseReset += InvalidateAll;
         MemoryGovernor.Register(new CacheMemoryClient());
     }
 

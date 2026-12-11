@@ -1425,11 +1425,13 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         try
         {
+            // 指纹计算前捕获代际：清库后完成的计算不得把评分写回新库。
+            long writeGeneration = PhotoDatabase.CaptureWriteGeneration();
             var exif = await file.LoadExifDataAsync().ConfigureAwait(false);
             var input = PhotoFingerprint.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
             if (!input.CaptureTime.HasValue) return;
             var fp = PhotoFingerprint.Compute(input);
-            await PhotoDatabase.UpdateRatingAsync(fp, rating).ConfigureAwait(false);
+            await PhotoDatabase.UpdateRatingAsync(fp, rating, writeGeneration).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
