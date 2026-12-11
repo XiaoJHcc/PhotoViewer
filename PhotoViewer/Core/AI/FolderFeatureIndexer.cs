@@ -62,12 +62,6 @@ public sealed class FolderFeatureIndexer
     public event Action<IndexProgress>? ProgressChanged;
 
     /// <summary>
-    /// 每次成功写入一组特征后触发（静态，库内容变化是全局事实）；
-    /// 分析栏据此对当前照片重新路由，避免把「提取全部」之前的空结果继续贴在诊断瓦片上。
-    /// </summary>
-    public static event Action? FeaturesWritten;
-
-    /// <summary>
     /// 把文件列表按指纹聚合:同指纹的多个文件合并为一组,代表文件按解码代价升序,
     /// 无法计算指纹的文件每个独占一组且 <see cref="FingerprintGroup.Fingerprint"/> 为空字符串。
     /// </summary>
@@ -684,7 +678,8 @@ public sealed class FolderFeatureIndexer
                 ticket.Group.Input, ticket.Group.Fingerprint, DinoModelResources.ModelId,
                 result.ClsBlob, result.PatchBlob, result.CvBlob, result.CvSpec,
                 result.CvWidth, result.CvHeight,
-                BuildExifSnapshot(ticket.Group.Representative), ticket.WriteGeneration).ConfigureAwait(false);
+                BuildExifSnapshot(ticket.Group.Representative), ticket.WriteGeneration,
+                FeatureWriteSource.BatchIndex).ConfigureAwait(false);
             if (!written)
             {
                 Console.WriteLine(
@@ -715,8 +710,6 @@ public sealed class FolderFeatureIndexer
         if (result.ClsVector != null) DinoFeatureCache.PutMemoryCache(ticket.Group.Fingerprint, result.ClsVector);
 
         AnalysisResultCache.Invalidate(ticket.Group.Fingerprint);
-        try { FeaturesWritten?.Invoke(); }
-        catch (Exception ex) { Console.WriteLine($"[FolderFeatureIndexer] features-written handler: {ex}"); }
 
         return null;
     }

@@ -64,6 +64,13 @@ public sealed class AnalysisPresenter : IDisposable
     private bool _disposed;
     private bool _focusInserted;
 
+    /// <summary>本 presenter 正在落库的单图 CV 指纹；自身回写通知只失效派生，不重路由。</summary>
+    private readonly Dictionary<string, int> _selfCvWrites = new(StringComparer.Ordinal);
+    private readonly object _selfCvLock = new();
+
+    /// <summary>契约自检同步点：在单图 CV 写库前等待测试放行；生产为 null。</summary>
+    internal Func<Task>? SingleCvPersistBarrierForTest { get; set; }
+
     /// <summary>瓦片列表:对焦点(仅有 Sony 对焦数据时存在)/ 中心 / 直方图 / DINO PCA / Cosine / 锐度 / 抖动拖影。</summary>
     public IReadOnlyList<AnalysisTile> Tiles => _tiles;
 
@@ -123,12 +130,32 @@ public sealed class AnalysisPresenter : IDisposable
         _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileShake);
 #if PHOTOVIEWER_DINO
         _tiles = [_centerTile, _histogramTile, _pcaTile, _cosineTile, _sharpnessTile, _shakeTile];
-        FolderFeatureIndexer.FeaturesWritten += Refresh;
 #else
         _tiles = [_centerTile, _histogramTile, _sharpnessTile, _shakeTile];
 #endif
+        PhotoDatabase.FeatureWritten += OnFeatureWritten;
         _host.HostChanged += Refresh;
         ShakeFlagService.RecheckRequested += Refresh;
+    }
+
+    /// <summary>
+    /// 特征写入通知：批量入库重路由当前图；自身单图 CV 回写只失效指纹缓存，
+    /// 当前瓦片已是本次结果，不再清屏或二次 Refresh。
+    /// </summary>
+    private void OnFeatureWritten(PhotoFeatureWriteNotice notice)
+    {
+        if (_disposed) return;
+        AnalysisResultCache.Invalidate(notice.Fingerprint);
+
+        if (notice.Source == FeatureWriteSource.SingleCv)
+        {
+            lock (_selfCvLock)
+            {
+                if (_selfCvWrites.ContainsKey(notice.Fingerprint)) return;
+            }
+        }
+
+        Refresh();
     }
 
     /// <summary>
@@ -356,13 +383,17 @@ public sealed class AnalysisPresenter : IDisposable
                     await Task.Delay(120, ct).ConfigureAwait(false);
                 }
             }
+            bool allowPersist = false;
             image = await UiDispatcher.InvokeAsync(() =>
             {
                 ct.ThrowIfCancellationRequested();
                 if (!ReferenceEquals(file, _host.CurrentFile) || !_host.AnalysisVisible
                     || enhanced != _host.EnhancedDisplay) return null;
                 var source = _host.DisplayImage;
-                return source?.TryAcquire() == true ? source : null;
+                if (source == null || source.TryAcquire() != true) return null;
+                // 即时计算照旧执行；只有确认为非增强的全分辨率原图才允许回写特征库。
+                allowPersist = !enhanced && !_host.DisplayIsSubstituteOrProxy && IsSourceResolution(source);
+                return source;
             }).ConfigureAwait(false);
             if (image == null)
             {
@@ -370,7 +401,8 @@ public sealed class AnalysisPresenter : IDisposable
                 return;
             }
             var source = image;
-            await Task.Run(() => ComputeDiagnosticsAsync(source, cacheKey, baseline, immediate, dino, cv, ct), ct)
+            await Task.Run(() => ComputeDiagnosticsAsync(
+                    file, source, cacheKey, baseline, immediate, allowPersist, dino, cv, ct), ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
@@ -382,21 +414,26 @@ public sealed class AnalysisPresenter : IDisposable
         finally { image?.Release(); }
     }
 
-    private async Task ComputeDiagnosticsAsync(DecodedImage image, string cacheKey,
+    private async Task ComputeDiagnosticsAsync(ImageFile file, DecodedImage image, string cacheKey,
         AnalysisResultCache.Entry baseline, AnalysisResultCache.Entry immediate,
-        bool dino, bool cv, CancellationToken ct)
+        bool allowPersist, bool dino, bool cv, CancellationToken ct)
     {
+        // 计算开始前捕获写入代际：清库期间完成的 CV 结果不得以新代际写回新库。
+        long writeGeneration = allowPersist && cv ? PhotoDatabase.CaptureWriteGeneration() : 0;
+
         ct.ThrowIfCancellationRequested();
         using var analysis = ColorEngine.ToAnalysisSrgb8(image);
         double aspect = (double)analysis.Width / analysis.Height;
         var successful = immediate;
         bool cvFailed = false;
         bool dinoFailed = false;
+        CvGridResult? cvGrid = null;
         if (cv)
         {
             try
             {
                 var grid = await CvGridExtractor.ExtractAsync(analysis, ct).ConfigureAwait(false);
+                cvGrid = grid;
                 var computed = AnalysisComputer.Compute(new AnalysisDataReader.Result
                 {
                     Cv = grid, CvImageWidth = analysis.Width, CvImageHeight = analysis.Height,
@@ -432,6 +469,10 @@ public sealed class AnalysisPresenter : IDisposable
         }
 #endif
         ct.ThrowIfCancellationRequested();
+        if (allowPersist && cvGrid != null)
+            await PersistSingleCvAsync(file, cvGrid, analysis.Width, analysis.Height, writeGeneration)
+                .ConfigureAwait(false);
+
         if (successful.Patches != null || successful.SharpnessBmp != null)
             AnalysisResultCache.PutImmediate(cacheKey, successful);
         var result = MergeEntries(baseline, successful, aspect);
@@ -442,6 +483,51 @@ public sealed class AnalysisPresenter : IDisposable
             if (cvFailed || dinoFailed) SetFailure(Strings.Analysis.StateFailed, dinoFailed, cvFailed);
         }, UiPriority.Background);
     }
+
+    /// <summary>
+    /// 单图 CV 回写：仅当前展示图确为全分辨率原图时调用；写入受 A1 代际门控，
+    /// 成功发布共有特征写入事件。自身通知由 <see cref="_selfCvWrites"/> 抑制二次重路由。
+    /// </summary>
+    private async Task PersistSingleCvAsync(
+        ImageFile file, CvGridResult grid, int width, int height, long writeGeneration)
+    {
+        string? fingerprint = await AnalysisDataReader
+            .ComputeFingerprintAsync(file, CancellationToken.None).ConfigureAwait(false);
+        if (fingerprint == null) return;
+
+        if (SingleCvPersistBarrierForTest is { } barrier)
+            await barrier().ConfigureAwait(false);
+
+        var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
+        lock (_selfCvLock)
+        {
+            _selfCvWrites.TryGetValue(fingerprint, out int active);
+            _selfCvWrites[fingerprint] = active + 1;
+        }
+
+        try
+        {
+            await PhotoDatabase.WriteSingleCvAsync(
+                input, fingerprint, grid.Encode(), CvGridResult.CurrentVersion,
+                width, height, writeGeneration).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_selfCvLock)
+            {
+                if (_selfCvWrites.TryGetValue(fingerprint, out int active) && active > 1)
+                    _selfCvWrites[fingerprint] = active - 1;
+                else
+                    _selfCvWrites.Remove(fingerprint);
+            }
+        }
+    }
+
+    /// <summary>展示图是否已达源分辨率（长短边分别不小于源尺寸；源尺寸未知时为 false）。</summary>
+    private static bool IsSourceResolution(DecodedImage image)
+        => image.SourceWidth > 0 && image.SourceHeight > 0
+            && Math.Max(image.Width, image.Height) >= Math.Max(image.SourceWidth, image.SourceHeight)
+            && Math.Min(image.Width, image.Height) >= Math.Min(image.SourceWidth, image.SourceHeight);
 
     /// <summary>
     /// 从当前展示图现算 RGB 直方图。同一展示位图实例只算一次:已出结果直接换图,正在计算则不重复投递;
@@ -827,9 +913,7 @@ public sealed class AnalysisPresenter : IDisposable
         if (_disposed) return;
         _disposed = true;
         _host.HostChanged -= Refresh;
-#if PHOTOVIEWER_DINO
-        FolderFeatureIndexer.FeaturesWritten -= Refresh;
-#endif
+        PhotoDatabase.FeatureWritten -= OnFeatureWritten;
         ShakeFlagService.RecheckRequested -= Refresh;
         ObserveFile(null);
         _cts?.Cancel();

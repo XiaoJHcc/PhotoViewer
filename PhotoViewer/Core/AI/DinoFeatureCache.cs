@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,9 +31,24 @@ public static class DinoFeatureCache
     private static readonly ConcurrentDictionary<string, float[]> _memoryCache = new();
 
     /// <summary>
-    /// 按指纹互斥的计算闸门:同一指纹并发进来时,只跑一次推理,其余等结果。
+    /// 按指纹单飞:底层任务使用独立聚合取消源,不捕获首个调用方的令牌;
+    /// 每个调用方只取消自己的等待,最后一个等待者退出时才取消共享任务。
     /// </summary>
-    private static readonly ConcurrentDictionary<string, Lazy<Task<float[]?>>> _inflight = new();
+    private static readonly Dictionary<string, InflightEntry> _inflight = new(StringComparer.Ordinal);
+    private static readonly object _inflightLock = new();
+
+    private sealed class InflightEntry
+    {
+        public InflightEntry(CancellationTokenSource cts, Task<float[]?> task)
+        {
+            Cts = cts;
+            Task = task;
+        }
+
+        public CancellationTokenSource Cts { get; }
+        public Task<float[]?> Task { get; }
+        public int Waiters;
+    }
 
     /// <summary>
     /// 取得 <paramref name="file"/> 的 [CLS] 特征向量(L2 归一化)。
@@ -48,18 +64,75 @@ public static class DinoFeatureCache
 
         if (_memoryCache.TryGetValue(fingerprint, out var cached)) return cached;
 
-        // 用 Lazy 实现同一指纹的"只跑一次"语义;共用同一 Task 的 awaiter 自然并发等待。
-        var lazy = _inflight.GetOrAdd(fingerprint, fp => new Lazy<Task<float[]?>>(
-            () => ComputeAndStoreAsync(fp, file, ct),
-            LazyThreadSafetyMode.ExecutionAndPublication));
+        return await SingleFlightAsync(
+            fingerprint,
+            token => ComputeAndStoreAsync(fingerprint, file, token),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>契约自检入口：用同一单飞协调器运行受控计算，验证等待者取消隔离。</summary>
+    internal static Task<float[]?> ComputeSingleFlightForTestAsync(
+        string fingerprint,
+        Func<CancellationToken, Task<float[]?>> compute,
+        CancellationToken ct)
+        => SingleFlightAsync(fingerprint, compute, ct);
+
+    private static async Task<float[]?> SingleFlightAsync(
+        string fingerprint,
+        Func<CancellationToken, Task<float[]?>> compute,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        InflightEntry entry;
+        lock (_inflightLock)
+        {
+            if (!_inflight.TryGetValue(fingerprint, out entry!))
+            {
+                var cts = new CancellationTokenSource();
+                // 共享任务只使用聚合令牌；各等待者通过 WaitAsync(ct) 独立取消。
+                var task = Task.Run(() => compute(cts.Token), CancellationToken.None);
+                entry = new InflightEntry(cts, task);
+                _inflight[fingerprint] = entry;
+                _ = task.ContinueWith(
+                    _ => cts.Dispose(), CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            entry.Waiters++;
+        }
 
         try
         {
-            return await lazy.Value.ConfigureAwait(false);
+            return await entry.Task.WaitAsync(ct).ConfigureAwait(false);
         }
         finally
         {
-            _inflight.TryRemove(fingerprint, out _);
+            LeaveSingleFlight(fingerprint, entry);
+        }
+    }
+
+    private static void LeaveSingleFlight(string fingerprint, InflightEntry entry)
+    {
+        bool cancelShared = false;
+        lock (_inflightLock)
+        {
+            if (--entry.Waiters > 0) return;
+            if (_inflight.TryGetValue(fingerprint, out var current)
+                && ReferenceEquals(current, entry))
+            {
+                _inflight.Remove(fingerprint);
+            }
+            cancelShared = true;
+        }
+
+        if (!cancelShared) return;
+        try
+        {
+            entry.Cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 共享任务已经结束并释放了取消源。
         }
     }
 
@@ -79,7 +152,26 @@ public static class DinoFeatureCache
     public static void InvalidateAll()
     {
         _memoryCache.Clear();
-        _inflight.Clear();
+
+        InflightEntry[] entries;
+        lock (_inflightLock)
+        {
+            entries = new InflightEntry[_inflight.Count];
+            _inflight.Values.CopyTo(entries, 0);
+            _inflight.Clear();
+        }
+
+        foreach (var entry in entries)
+        {
+            try
+            {
+                entry.Cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 该共享任务已经结束。
+            }
+        }
     }
 
     // ---- 统一内存管控 ----
@@ -177,15 +269,19 @@ public static class DinoFeatureCache
         var dbVector = await ReadFromDatabaseAsync(fingerprint).ConfigureAwait(false);
         if (dbVector != null)
         {
-            if (PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+            if (!ct.IsCancellationRequested && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
                 _memoryCache[fingerprint] = dbVector;
             return dbVector;
         }
 
         DecodedImage? bitmap = null;
+        AnalysisImageLease? lease = null;
         try
         {
-            bitmap = await ThumbnailService.GetThumbnailAsync(file.File, FeaturingShortSide).ConfigureAwait(false);
+            lease = await BitmapLoader
+                .AcquireAnalysisThumbnailAsync(file.File, FeaturingShortSide, ct)
+                .ConfigureAwait(false);
+            bitmap = lease.Image;
             if (bitmap == null)
             {
                 Console.WriteLine($"[DinoFeatureCache] no thumbnail for {file.Name}, skip");
@@ -194,7 +290,8 @@ public static class DinoFeatureCache
 
             var vector = await DinoFeatureExtractor.ExtractAsync(bitmap, ct).ConfigureAwait(false);
 
-            // 先落库、后进内存缓存：写入被代际门控丢弃或失败时不留旧向量。
+            // 最后一个等待者已取消则不再落库；写库本身按不可取消的物理提交执行。
+            ct.ThrowIfCancellationRequested();
             var input = PhotoFingerprint.BuildInput(file.Name, file.ExifData, file.ModifiedDate?.UtcDateTime);
             bool persisted = false;
             try
@@ -208,8 +305,11 @@ public static class DinoFeatureCache
                 Console.WriteLine($"[DinoFeatureCache] persist failed for {file.Name}: {ex.Message}");
             }
 
-            if (persisted && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+            if (persisted && !ct.IsCancellationRequested
+                && PhotoDatabase.IsWriteGenerationCurrent(writeGeneration))
+            {
                 _memoryCache[fingerprint] = vector;
+            }
 
             return vector;
         }
@@ -229,7 +329,7 @@ public static class DinoFeatureCache
         }
         finally
         {
-            bitmap?.Dispose();
+            lease?.Dispose();
         }
     }
 

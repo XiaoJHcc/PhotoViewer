@@ -217,6 +217,7 @@ internal static class NativeEditionAnalysisChecks
         public ImageFile? CurrentFile { get; set; }
         public DecodedImage? DisplayImage { get; set; }
         public bool EnhancedDisplay { get; set; }
+        public bool DisplayIsSubstituteOrProxy { get; set; }
         public bool ThumbnailsBusy => false;
         public event Action? HostChanged;
 

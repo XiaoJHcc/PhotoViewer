@@ -155,6 +155,9 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     public bool EnhancedDisplay => _session.EnhancedDisplay;
 
     /// <inheritdoc/>
+    public bool DisplayIsSubstituteOrProxy => _session.IsProxy || _session.IsSubstitute;
+
+    /// <inheritdoc/>
     public bool ThumbnailsBusy => _main.FileVM.ThumbnailList.IsThumbnailLoadingBusy();
 
     /// <inheritdoc/>

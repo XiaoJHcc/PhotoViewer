@@ -402,6 +402,7 @@ internal static class iOSNativeEditionCheck
         public ImageFile? CurrentFile { get; init; }
         public DecodedImage? DisplayImage { get; init; }
         public bool EnhancedDisplay => false;
+        public bool DisplayIsSubstituteOrProxy { get; init; }
         public bool ThumbnailsBusy => false;
         public event Action? HostChanged;
 

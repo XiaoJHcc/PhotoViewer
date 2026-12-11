@@ -40,6 +40,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     private readonly object _shakeEvaluateLock = new();
     private CancellationTokenSource? _shakeEvaluateCts;
+    private int _shakeEvaluationPending;
+    private int _shakeEvaluationRunning;
     private readonly object _ratingRefreshLock = new();
     private readonly Dictionary<StorageItemId, long> _ratingRefreshVersions = new();
     private long _ratingRefreshSequence;
@@ -204,35 +206,66 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         // AI 设置页清空特征数据库后,触发对当前文件列表的重新评估,徽标即时消失。
         ShakeFlagService.RecheckRequested += TriggerShakeEvaluation;
+        // 批量入库与单图 CV 回写共用的特征写入通知：只作废受影响指纹并合并重判。
+        ShakeFlagService.FingerprintRecheckRequested += OnFingerprintRecheckRequested;
     }
 
+    private void OnFingerprintRecheckRequested(string fingerprint) => TriggerShakeEvaluation();
+
     /// <summary>
-    /// 重新评估抖动徽标。后发请求取代在途评估:先取消并释放旧令牌源,再以新令牌启动,
-    /// 旧评估静默退出,不会把过期结果写回正在展示的文件。
+    /// 重新评估抖动徽标。写入事件可能密集到达：用 pending 标记合并为一次在途评估，
+    /// 评估期间再次到达的通知只保证结束后再跑一轮，不堆积任务。
     /// </summary>
     private void TriggerShakeEvaluation()
     {
-        CancellationToken token;
-        lock (_shakeEvaluateLock)
+        // 特征写入事件来自后台线程；文件列表与 UI 状态只在 UI 线程读取。
+        if (!UiDispatcher.CheckAccess())
         {
-            _shakeEvaluateCts?.Cancel();
-            _shakeEvaluateCts?.Dispose();
-            _shakeEvaluateCts = new CancellationTokenSource();
-            token = _shakeEvaluateCts.Token;
+            UiDispatcher.Post(TriggerShakeEvaluation);
+            return;
         }
 
-        _ = EvaluateShakeFlagsAsync(token);
+        Interlocked.Exchange(ref _shakeEvaluationPending, 1);
+        if (Interlocked.CompareExchange(ref _shakeEvaluationRunning, 1, 0) != 0) return;
+        _ = RunShakeEvaluationLoopAsync();
     }
 
-    private async Task EvaluateShakeFlagsAsync(CancellationToken token)
+    private async Task RunShakeEvaluationLoopAsync()
     {
         try
         {
-            await ShakeFlagService.EvaluateAsync(FolderVM.AllFiles, token).ConfigureAwait(false);
+            while (!_disposed && Interlocked.Exchange(ref _shakeEvaluationPending, 0) == 1)
+            {
+                CancellationToken token;
+                lock (_shakeEvaluateLock)
+                {
+                    _shakeEvaluateCts?.Cancel();
+                    _shakeEvaluateCts?.Dispose();
+                    _shakeEvaluateCts = new CancellationTokenSource();
+                    token = _shakeEvaluateCts.Token;
+                }
+
+                try
+                {
+                    var files = await UiDispatcher
+                        .InvokeAsync(() => FolderVM.AllFiles.ToArray()).ConfigureAwait(false);
+                    await ShakeFlagService.EvaluateAsync(files, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    // 已被后发评估或视图模型释放取代。
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[Shake] evaluate failed: " + ex.Message);
+                }
+            }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        finally
         {
-            // 已被后发评估或视图模型释放取代。
+            Interlocked.Exchange(ref _shakeEvaluationRunning, 0);
+            if (!_disposed && Interlocked.Exchange(ref _shakeEvaluationPending, 0) == 1)
+                TriggerShakeEvaluation();
         }
     }
 
@@ -556,6 +589,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _ratingDatabaseSubscription?.Dispose();
         _ratingDatabaseSubscription = null;
         ShakeFlagService.RecheckRequested -= TriggerShakeEvaluation;
+        ShakeFlagService.FingerprintRecheckRequested -= OnFingerprintRecheckRequested;
         FolderVM.AllFilesChanged -= TriggerShakeEvaluation;
         FolderVM.AllFilesChanged -= OnAllFilesChangedForRatingDatabase;
         OpenCoordinator.Dispose();

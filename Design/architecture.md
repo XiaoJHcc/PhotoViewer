@@ -87,16 +87,16 @@
 7. **进度与生命周期**:按指纹组推进而非文件，错误与资源不足如实记失败，进度合并投递 UI。统计以最新目录/特征代际提交，完成后再恢复按钮；换目录继续并独立持有访问租约，移动端退后台和宿主释放结束本轮，已入库部分保留，回前台不隐式重启。
 
 **单图懒加载**(相似聚类切图时锚点没入库):
-- `DinoFeatureCache.GetOrComputeAsync` → 进程缓存 → 数据库 → 解码缩略图 → ONNX 推理 → 后台 `WriteFeatureAsync`(只写 CLS,不写 patch);`Lazy` 闸门保证同指纹并发只算一次。
+- `DinoFeatureCache.GetOrComputeAsync` → 进程缓存 → 数据库 → 分析缩略图（`BitmapLoader.AcquireAnalysisThumbnailAsync`，560 短边、显示朝向 sRGB8）→ ONNX 推理 → 代际门控 `WriteFeatureAsync`(只写 CLS,不写 patch)。同一指纹单飞：共享任务只使用聚合取消源，单个等待者取消只结束自身等待，最后一个等待者退出才取消共享任务；持久化成功后才进内存缓存。
 - **触发条件(SCOPE-01)**:`SimilarityPanelViewModel` 只在面板展开且文件栏可见时随 `CurrentFile` / 筛选池 / 阈值变化重算;收起即取消在途计算,切图不再隐式推理。面板重新展开时按当前图重算一次。
 
 **诊断页读库快路径**(DINO 诊断工具页):
-- `TryReadCachedAsync` 同时取 patch token 与 cv_grid 7 标量;命中即跳过推理与 CV 计算，不回写库（回写归索引器主路径）。
+- `TryReadCachedAsync` 同时取 patch token 与 cv_grid 7 标量;命中即跳过推理与 CV 计算，不回写库（诊断页只读；单图 CV 回写归分析栏未提取回退路径）。
 - 派生层(`BuildSharpness` / `BuildShakeField` / `FitRigidMotion` / `ComputePcaRgb` / `ComputeRefCosine`)从原始数据现算 — 改阈值常量立刻见效,不需要重提整库。
 - 对角线长度仍由 CV 大图的 `PixelSize` 推出，所以即使缓存命中也要 `BitmapLoader` 解码（LRU 通常已被主视图填充）。
 
 **抖动徽标回填**:
-- `ShakeFlagService.EvaluateAsync` 由 `MainViewModel` 在 `FolderVM.AllFilesChanged` 时调用、由 `SimilarityPanelViewModel` 在批量索引完成后调用 — 完全不解码、不推理,只读 `cv_grid` + 尺寸算判定 → 回填 `ImageFile.IsShake` → 缩略图卡片渲染徽标。
+- `ShakeFlagService.EvaluateAsync` 由 `MainViewModel` 在 `FolderVM.AllFilesChanged` 时调用；批量入库与单图 CV 回写经共有的 `PhotoDatabase.FeatureWritten` 通知，按受影响指纹作废判定并合并触发重判 — 完全不解码、不推理,只读 `cv_grid` + 尺寸算判定 → 回填 `ImageFile.IsShake` → 缩略图卡片渲染徽标。
 
 **分析栏派生缓存**(切图无卡顿):
 - `AnalysisResultCache` 按指纹 LRU 缓存"读库 + 派生层现算"的全部产物(4 张诊断位图 + ShakeField + 判定文字 + patch tokens),容量 32 项 ≈ 50 MB。
@@ -105,9 +105,10 @@
 - PCA SVD 是切图卡顿主因（几十 ms），下沉进缓存后变成纯位图引用切换。
 - 用户点击诊断瓦片重算 cosine 时产生的位图归展示器所有，切图或还原中心时显式释放；缓存拥有的位图由展示器只引用，不调用 Dispose。
 - **雾天增强例外**(需开启设置"分析诊断 / 即时计算DINO/CV",默认关):展示图已是雾天增强图时分析栏不再只读库 —— 直方图(`HistogramRenderer`,新增瓦片,直接支持 F16 线性表面)与细节预览随主图自动跟随雾天增强图;4 张 DINO/CV 诊断瓦片改对雾天增强图**实时重算**(`AnalysisPresenter.ComputeDiagnosticsAsync` 跑 `CvGridExtractor` + `DinoFeatureExtractor` → 复用 `AnalysisComputer.Compute`),重算期间占位"计算中…",产物落 `AnalysisResultCache` 即时缓存(`StorageId` + `#enhanced` 键,不入库),再次切到该图雾天增强态直接命中;关闭雾天增强(或关闭即时计算)即回落到数据库只读路径。直方图位图始终归展示器所有，按竞态闸随主图重算。
-- **未提取回退**(需开启同一设置):库/缓存均无该照片提取结果时（含快路径命中空条目）,不再显示"未提取",改走 `AnalysisPresenter` 的未提取回退对当前主图位图立即计算(与雾天增强联动共用 `ComputeDiagnosticsAsync`)——先延迟 500ms 再等主图解码与缩略图通道空闲,期间占位"计算中…";快速翻页在延迟内即被取消,零推理开销,主图浏览性能优先。产物落即时缓存(`StorageId` 键,不入库),翻回已算过的照片直接切换。未开启设置时未提取照片保持"未提取"占位。
+- **未提取回退**(需开启同一设置):库/缓存均无该照片提取结果时（含快路径命中空条目）,不再显示"未提取",改走 `AnalysisPresenter` 的未提取回退对当前主图位图立即计算(与雾天增强联动共用 `ComputeDiagnosticsAsync`)——先延迟 500ms 再等主图解码与缩略图通道空闲,期间占位"计算中…";快速翻页在延迟内即被取消,零推理开销,主图浏览性能优先。产物落即时缓存(`StorageId` 键),翻回已算过的照片直接切换；其中 CV 在全分辨率原图上按单图回写规则入库，DINO 与增强产物只进即时缓存。未开启设置时未提取照片保持"未提取"占位。
 - **即时计算缓存**:`AnalysisResultCache` 内按 `StorageId` 键的独立存储(雾天增强变体加 `#enhanced` 后缀),与指纹缓存同条目形状、同「不主动 Dispose」语义;不走 LRU — 生命周期跟随主图缓存:`BitmapLoader.CacheStatusChanged` 报某 `StorageId` 失效(淘汰/清空/内存告警精简)时同步移除该身份含雾天增强变体的即时项;"清除特征数据库"(`InvalidateAll`)也一并清空。
-- **入库后失效与重路由**:`FolderFeatureIndexer` 每写成功一组特征就 `AnalysisResultCache.Invalidate(fingerprint)` 并抛出 `FeaturesWritten`(静态,库内容变化是全局事实);分析栏展示器订阅它(以及 `ShakeFlagService.RecheckRequested`)后对当前照片重新路由 —— 否则入库前算出的空条目（「未提取」）会一直贴在诊断瓦片上,直到 LRU 淘汰才恢复。`Refresh` 自身也归位到 UI 线程再触碰瓦片与宿主视图。
+- **单图 CV 回写**:非增强、当前展示确为全分辨率原图（`IAnalysisHost.DisplayIsSubstituteOrProxy` 为假且像素尺寸达源分辨率）时,回退算出的 CV 网格经 `PhotoDatabase.WriteSingleCvAsync` 走同一写闸与写入代际落库,并发布共有特征写入事件；增强图、代理/顶替预览与无法计算指纹的照片不回写。自身回写通知只失效相关派生,不重复清屏或重路由。
+- **入库后失效与重路由**:批量入库成功经 `PhotoDatabase.FeatureWritten`（`BatchIndex` 来源）发布；分析栏展示器订阅后先 `AnalysisResultCache.Invalidate(fingerprint)` 再重路由当前照片。单图 CV 回写（`SingleCv` 来源）由发起者按指纹抑制自身刷新,其他订阅方正常更新派生与抖动徽标。`Refresh` 自身归位到 UI 线程再触碰瓦片与宿主视图。
 
 **清除入口**(开发者用):
 - AI 设置页"清除特征数据库"按钮 → 二次确认 → `PhotoDatabase.DeleteDatabaseAsync` 推进写入代际并在写闸与初始化锁内删 `features.db`/`-wal`/`-shm` 重建空库,锁外发布库重置事件 → `DinoFeatureCache` / `ShakeFlagService` / `AnalysisResultCache` 各自订阅事件清进程缓存,徽标与分析栏派生数据即时失效;在途写入持有旧代际,提交时被丢弃。永久资产 `library.db` 与 I/O 缓存 `io_cache.db` 不参与该清除入口;标准版不提供该入口。

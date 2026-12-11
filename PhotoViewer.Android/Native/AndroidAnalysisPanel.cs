@@ -42,6 +42,8 @@ internal sealed class AndroidAnalysisHost : IAnalysisHost
     public DecodedImage? DisplayImage => _session.Image;
     /// <summary>当前展示图是否增强图。</summary>
     public bool EnhancedDisplay => _session.EnhancedDisplay;
+    /// <summary>当前展示图是否为代理或顶替预览（单图 CV 回写闸）。</summary>
+    public bool DisplayIsSubstituteOrProxy => _session.IsProxy || _session.IsSubstitute;
     /// <summary>缩略图通道是否忙（未提取回退让位）。</summary>
     public bool ThumbnailsBusy => _main.FileVM.ThumbnailList.IsThumbnailLoadingBusy();
 

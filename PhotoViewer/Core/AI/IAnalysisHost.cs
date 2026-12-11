@@ -26,6 +26,12 @@ public interface IAnalysisHost
     /// <summary><see cref="DisplayImage"/> 当前是否已是增强图;增强联动重算的判据。</summary>
     bool EnhancedDisplay { get; }
 
+    /// <summary>
+    /// 当前展示图是否为代理或低分辨率顶替预览（含尺寸恰好相同的代理）。
+    /// 单图 CV 回写只接受全分辨率原图；默认实现供无代理概念的宿主沿用。
+    /// </summary>
+    bool DisplayIsSubstituteOrProxy => false;
+
     /// <summary>缩略图通道是否忙;未提取回退让位判断使用。</summary>
     bool ThumbnailsBusy { get; }
 

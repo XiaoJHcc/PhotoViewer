@@ -33,12 +33,22 @@ public static class PhotoDatabase
     private static long _writeGeneration;
 
     private static Action? _databaseResetHandlers;
+    private static Action<PhotoFeatureWriteNotice>? _featureWrittenHandlers;
 
     /// <summary>特征库删除并重建后发布（在初始化锁与写入闸释放之后）；派生缓存订阅后自行全量失效。</summary>
     public static event Action DatabaseReset
     {
         add => _databaseResetHandlers += value;
         remove => _databaseResetHandlers -= value;
+    }
+
+    /// <summary>
+    /// 特征写入成功后在写闸外发布（批量索引与单图 CV 回写）；两版共有，订阅方按指纹更新派生状态。
+    /// </summary>
+    public static event Action<PhotoFeatureWriteNotice> FeatureWritten
+    {
+        add => _featureWrittenHandlers += value;
+        remove => _featureWrittenHandlers -= value;
     }
 
     /// <summary>取得当前写入代际。写入任务在计算开始前捕获，提交时由门面复核。</summary>
@@ -369,44 +379,20 @@ public static class PhotoDatabase
         return result is byte[] b ? b : null;
     }
 
-    /// <summary>写入 CV grid blob 与版本字符串(覆盖式)。同样会先确保 photos 主行存在。
-    /// 同时把 CV 实际解码用的原图分辨率(<paramref name="imageWidth"/>/<paramref name="imageHeight"/>)落库,
-    /// 后续抖动判定不再依赖图像加载即可算出 diagonal。
+    /// <summary>
+    /// 分析栏单图 CV 回写：写入 cv_grid / spec 与实际解码尺寸，并补齐代表文件的基础身份列；
+    /// 已有 EXIF 与 rating 经 WriteIndexed 的 COALESCE 路径保留。标准版与 AI 版均可用。
     /// </summary>
-    public static async Task WriteCvGridAsync(
-        PhotoFingerprintInput input, string fingerprint, byte[] gridBlob, string spec,
-        int imageWidth, int imageHeight)
+    public static Task<bool> WriteSingleCvAsync(
+        PhotoFingerprintInput input, string fingerprint, byte[] cvGridBlob, string cvSpec,
+        int imageWidth, int imageHeight, long? writeGeneration = null)
     {
-        Initialize();
-        await _writeGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            await using var conn = OpenConnectionInternal();
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = @"
-                INSERT INTO photos (fingerprint, filename_noext, capture_time, capture_subsec,
-                                    cv_grid, cv_grid_spec, cv_computed_at,
-                                    cv_image_width, cv_image_height, updated_at)
-                VALUES ($fp, $fn, $ct, $cs, $cv, $cs2, $t, $cw, $ch, $t)
-                ON CONFLICT(fingerprint) DO UPDATE SET
-                    cv_grid          = excluded.cv_grid,
-                    cv_grid_spec     = excluded.cv_grid_spec,
-                    cv_computed_at   = excluded.cv_computed_at,
-                    cv_image_width   = excluded.cv_image_width,
-                    cv_image_height  = excluded.cv_image_height,
-                    updated_at       = excluded.updated_at;";
-            BindIdentity(cmd, fingerprint, input);
-            cmd.Parameters.AddWithValue("$cv", gridBlob);
-            cmd.Parameters.AddWithValue("$cs2", spec);
-            cmd.Parameters.AddWithValue("$cw", imageWidth);
-            cmd.Parameters.AddWithValue("$ch", imageHeight);
-            cmd.Parameters.AddWithValue("$t", FormatTime(DateTime.UtcNow));
-            await cmd.ExecuteNonQueryAsync();
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
+        return WriteIndexedAsync(
+            input, fingerprint, modelId: string.Empty,
+            clsBlob: null, patchBlob: null, cvGridBlob: cvGridBlob, cvSpec: cvSpec,
+            cvImageWidth: imageWidth, cvImageHeight: imageHeight,
+            exif: null, writeGeneration: writeGeneration,
+            source: FeatureWriteSource.SingleCv);
     }
 
     /// <summary>读取 CV grid blob、spec 与解码尺寸;blob 缺失或 spec 不一致由调用方判定 cache miss。
@@ -450,13 +436,15 @@ public static class PhotoDatabase
         int cvImageWidth = 0,
         int cvImageHeight = 0,
         ExifSnapshot? exif = null,
-        long? writeGeneration = null)
+        long? writeGeneration = null,
+        FeatureWriteSource source = FeatureWriteSource.None)
     {
         Initialize();
+        bool written;
         await _writeGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await WriteIndexedCoreAsync(
+            written = await WriteIndexedCoreAsync(
                 input, fingerprint, modelId, clsBlob, patchBlob, cvGridBlob, cvSpec,
                 cvImageWidth, cvImageHeight, exif, writeGeneration).ConfigureAwait(false);
         }
@@ -464,6 +452,10 @@ public static class PhotoDatabase
         {
             _writeGate.Release();
         }
+
+        if (written && source != FeatureWriteSource.None)
+            PublishFeatureWritten(fingerprint, source);
+        return written;
     }
 
     private static async Task<bool> WriteIndexedCoreAsync(
@@ -575,6 +567,26 @@ public static class PhotoDatabase
     /// <summary>捕获代际与当前代际不一致时视为库已重置；null 表示调用方未参与门控。</summary>
     private static bool IsGenerationStale(long? writeGeneration)
         => writeGeneration.HasValue && !IsWriteGenerationCurrent(writeGeneration.Value);
+
+    /// <summary>在写闸外逐个调用订阅方，单个处理器失败不影响其余订阅与写入结果。</summary>
+    private static void PublishFeatureWritten(string fingerprint, FeatureWriteSource source)
+    {
+        var handlers = _featureWrittenHandlers;
+        if (handlers == null) return;
+
+        var notice = new PhotoFeatureWriteNotice(fingerprint, source);
+        foreach (Action<PhotoFeatureWriteNotice> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(notice);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[PhotoDatabase] feature-written handler failed: {ex}");
+            }
+        }
+    }
 
     /// <summary>
     /// 检查某指纹三路数据齐备程度,supply indexer 与相似聚类面板使用。

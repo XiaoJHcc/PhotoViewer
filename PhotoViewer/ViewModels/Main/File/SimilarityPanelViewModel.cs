@@ -543,25 +543,21 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
             // 已入库特征先失效重扫覆盖度:等待最新计数提交到 UI 之后才结束"提取中"。
             await EvaluateUnindexedAsync(invalidate: true).ConfigureAwait(false);
 
-            // 结束动作、抖动徽标与面板重算在同一次 UI 回合:后台不读面板字段、不改 _computeCts。
+            // 结束动作与面板重算在同一次 UI 回合:后台不读面板字段、不改 _computeCts。
+            // 抖动徽标由特征写入事件统一驱动，不在这里重复调用。
             try
             {
-                IReadOnlyList<ImageFile>? shakeTarget = null;
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     FlushIndexProgress();
                     if (_disposed) return;
 
-                    shakeTarget = _folder.AllFiles;
                     if (batch != _indexBatch) return;
 
                     IsStateIndexing = false;
                     IndexError = FormatIndexError(error);
                     if (IsPanelVisible) _ = RecomputeAsync(_anchorFile);
                 }).ConfigureAwait(false);
-
-                if (shakeTarget != null)
-                    await ShakeFlagService.EvaluateAsync(shakeTarget).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

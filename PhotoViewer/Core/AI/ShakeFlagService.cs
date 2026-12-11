@@ -29,6 +29,9 @@ public static class ShakeFlagService
     /// </summary>
     public static event Action? RecheckRequested;
 
+    /// <summary>特征写入后按受影响指纹通知重判；与批量索引解耦，Standard 版同样可用。</summary>
+    public static event Action<string>? FingerprintRecheckRequested;
+
     /// <summary>
     /// 批量评估文件列表:按指纹分组、查 DB、回填 <see cref="ImageFile.IsShake"/>。
     /// 主要触发点:文件夹加载完成、批量索引结束。多次调用安全(幂等)。
@@ -137,7 +140,23 @@ public static class ShakeFlagService
     static ShakeFlagService()
     {
         PhotoDatabase.DatabaseReset += InvalidateAll;
+        PhotoDatabase.FeatureWritten += OnFeatureWritten;
         MemoryGovernor.Register(new CacheMemoryClient());
+    }
+
+    /// <summary>特征写入后只作废该指纹判定，并通知编排方重判对应文件。</summary>
+    private static void OnFeatureWritten(PhotoFeatureWriteNotice notice)
+    {
+        if (string.IsNullOrEmpty(notice.Fingerprint)) return;
+        _cache.TryRemove(notice.Fingerprint, out _);
+        try
+        {
+            FingerprintRecheckRequested?.Invoke(notice.Fingerprint);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[ShakeFlagService] fingerprint recheck handler failed: {ex}");
+        }
     }
 
     /// <summary>内存客户端:判定缓存(条数 × ~512B 估算);Warning 起清缓存(判定可随时从 DB 重算,不触发 RecheckRequested)。</summary>

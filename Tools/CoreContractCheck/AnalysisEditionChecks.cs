@@ -46,6 +46,9 @@ internal static class AnalysisEditionChecks
                 return;
             }
 
+#if PHOTOVIEWER_DINO
+            await RunSingleFlightChecksAsync(c);
+#endif
             await RunColorChecksAsync(c);
             await RunCvDiagnosticChecksAsync(c, directory);
             await RunPresenterChecksAsync(c, directory, counting);
@@ -63,6 +66,47 @@ internal static class AnalysisEditionChecks
             presentation.Restore();
         }
     }
+
+    // ---------------------------------------------------------------
+    // 0) 单飞取消隔离：等待者 A 取消只结束自身，B 仍取得共享结果
+    // ---------------------------------------------------------------
+
+#if PHOTOVIEWER_DINO
+    private static async Task RunSingleFlightChecksAsync(Checks c)
+    {
+        const string fingerprint = "a2-single-flight";
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int computes = 0;
+
+        Func<CancellationToken, Task<float[]?>> compute = async token =>
+        {
+            Interlocked.Increment(ref computes);
+            started.TrySetResult();
+            await release.Task.WaitAsync(token).ConfigureAwait(false);
+            return [0.25f, 0.5f];
+        };
+
+        using var aCts = new CancellationTokenSource();
+        var a = DinoFeatureCache.ComputeSingleFlightForTestAsync(fingerprint, compute, aCts.Token);
+        await started.Task.ConfigureAwait(false);
+
+        var b = DinoFeatureCache.ComputeSingleFlightForTestAsync(fingerprint, compute, CancellationToken.None);
+        aCts.Cancel();
+
+        await c.ThrowsAssignableAsync<OperationCanceledException>(
+            "单飞：A 取消只结束自身等待", () => a);
+        c.Equal("单飞：共享计算只运行一次", 1, Volatile.Read(ref computes));
+
+        release.TrySetResult();
+        float[]? vector = await b.ConfigureAwait(false);
+        c.True("单飞：B 正常取得共享特征",
+            vector is { Length: 2 } && vector[0] == 0.25f && vector[1] == 0.5f,
+            vector == null ? "null" : string.Join(",", vector));
+
+        DinoFeatureCache.InvalidateAll();
+    }
+#endif
 
     // ---------------------------------------------------------------
     // 1) 分析口径：ToAnalysisSrgb8 的 F16 / P3 / 方向 / 尺寸
@@ -226,7 +270,8 @@ internal static class AnalysisEditionChecks
             var file = new ImageFile(new LocalFileRef(path));
             await file.LoadExifDataAsync();
             await file.LoadBasicPropertiesAsync();
-            string fingerprint = await SeedAsync(file, CreatePatchBlob(11), null, 0, 0);
+            string fingerprint = await SeedAsync(file, CreatePatchBlob(11), null, 0, 0,
+                new ExifSnapshot { Rating = 4, FocalLength = 50 });
 
             AnalysisResultCache.InvalidateAll();
             using var display = CreatePattern(288, 192, invert: true);
@@ -237,27 +282,97 @@ internal static class AnalysisEditionChecks
                 EnhancedDisplay = false,
                 ImmediateCvCompute = true,
             };
+            var rechecked = new List<string>();
+            Action<string> onRecheck = fingerprint =>
+            {
+                lock (rechecked) rechecked.Add(fingerprint);
+            };
+            ShakeFlagService.FingerprintRecheckRequested += onRecheck;
+            try
+            {
+                int tileChanges = 0;
+                using var presenter = new AnalysisPresenter(host);
+                presenter.TilesChanged += () => Interlocked.Increment(ref tileChanges);
+                presenter.Refresh();
+                string key = AnalysisResultCache.ImmediateKey(file.File.StorageId.Value, false, false, true);
+                var entry = await WaitForImmediateAsync(key, 20000);
+                c.True("未增强回退：只补齐开启且缺失的 CV 侧", entry is { SharpnessBmp: not null }, "未生成 CV 结果");
+                if (entry?.SharpnessBmp is { } first)
+                {
+                    await WaitAsync(() => ReferenceEquals(presenter.SharpnessTile.Source, first));
+                    await WaitAsync(() => Volatile.Read(ref tileChanges) > 0);
+                    int appliedChanges = Volatile.Read(ref tileChanges);
+                    using var expected = await ExpectedHeatmapAsync(display);
+                    c.True("未增强回退：CV 结果来自当前展示图", SamePixels(first, expected), "与参考运算不一致");
+#if PHOTOVIEWER_DINO
+                    c.True("未增强回退：库内 DINO 基线保留", presenter.PcaTile.Source != null);
+#endif
+
+                    using var expectedAnalysis = ColorEngine.ToAnalysisSrgb8(display);
+                    var expectedGrid = await CvGridExtractor.ExtractAsync(expectedAnalysis);
+                    var stored = await ReadCvRecordAsync(fingerprint);
+                    c.True("单图原图回退：CV 网格写入特征库",
+                        stored is { } record
+                        && record.Spec == CvGridResult.CurrentVersion
+                        && record.Blob.AsSpan().SequenceEqual(expectedGrid.Encode()),
+                        "cv_grid 缺失或与展示图运算不一致");
+                    c.Equal("单图原图回退：写入显示朝向宽高", (288, 192),
+                        stored is { } sizes ? (sizes.Width, sizes.Height) : (0, 0));
+                    c.Equal("单图 CV 回写保留已有 rating 快照", 4,
+                        (await PhotoDatabase.GetAsync(fingerprint))?.Rating);
+
+                    lock (rechecked)
+                        c.True("单图原图回退：发布共有特征写入通知", rechecked.Contains(fingerprint), string.Join(",", rechecked));
+                    await ShakeFlagService.EvaluateAsync([file]);
+                    c.True("单图原图回退：抖动徽标由新 cv_grid 重判", file.IsShake.HasValue);
+
+                    await Task.Delay(500);
+                    c.Equal("单图回写：同一触发帧不二次重载", appliedChanges, Volatile.Read(ref tileChanges));
+
+                    presenter.Refresh();
+                    await Task.Delay(400);
+                    var again = AnalysisResultCache.TryGetImmediate(key);
+                    c.True("未增强回退：刷新复用成功侧（不再重算）",
+                        again?.SharpnessBmp is not null && ReferenceEquals(again.SharpnessBmp, first),
+                        "成功侧被重新计算");
+                }
+            }
+            finally
+            {
+                ShakeFlagService.FingerprintRecheckRequested -= onRecheck;
+            }
+        }
+
+        // --- 3.2b 代理/顶替预览即使尺寸恰好等于源尺寸也不写库 ---
+        foreach (bool substitute in new[] { false, true })
+        {
+            string path = CopyFixture(directory, fixture,
+                substitute ? "presenter-substitute.jpg" : "presenter-proxy.jpg");
+            var file = new ImageFile(new LocalFileRef(path));
+            await file.LoadExifDataAsync();
+            await file.LoadBasicPropertiesAsync();
+            string fingerprint = await FingerprintOfAsync(path);
+
+            AnalysisResultCache.InvalidateAll();
+            using var display = CreatePattern(288, 192, invert: false);
+            var host = new FakeHost
+            {
+                CurrentFile = file,
+                DisplayImage = display,
+                EnhancedDisplay = false,
+                DisplayIsSubstituteOrProxy = true,
+                ImmediateCvCompute = true,
+            };
             using var presenter = new AnalysisPresenter(host);
             presenter.Refresh();
             string key = AnalysisResultCache.ImmediateKey(file.File.StorageId.Value, false, false, true);
             var entry = await WaitForImmediateAsync(key, 20000);
-            c.True("未增强回退：只补齐开启且缺失的 CV 侧", entry is { SharpnessBmp: not null }, "未生成 CV 结果");
-            if (entry?.SharpnessBmp is { } first)
-            {
-                await WaitAsync(() => ReferenceEquals(presenter.SharpnessTile.Source, first));
-                using var expected = await ExpectedHeatmapAsync(display);
-                c.True("未增强回退：CV 结果来自当前展示图", SamePixels(first, expected), "与参考运算不一致");
-#if PHOTOVIEWER_DINO
-                c.True("未增强回退：库内 DINO 基线保留", presenter.PcaTile.Source != null);
-#endif
-                presenter.Refresh();
-                await Task.Delay(400);
-                var again = AnalysisResultCache.TryGetImmediate(key);
-                c.True("未增强回退：刷新复用成功侧（不再重算）",
-                    again?.SharpnessBmp is not null && ReferenceEquals(again.SharpnessBmp, first),
-                    "成功侧被重新计算");
-            }
-            c.True("未增强回退：只读库不被即时计算写回", await CountCvRowsAsync(fingerprint) == 0);
+            c.True((substitute ? "顶替预览" : "代理图") + "：即时 CV 仍正常现算",
+                entry is { SharpnessBmp: not null }
+                && await WaitAsync(() => presenter.SharpnessTile.Source is not null),
+                "即时计算未发生或被禁止");
+            c.True((substitute ? "顶替预览" : "代理图") + "：即使尺寸相同也不写特征库",
+                await CountCvRowsAsync(fingerprint) == 0, "检测到 cv_grid 写入");
         }
 
 #if PHOTOVIEWER_DINO
@@ -441,6 +556,55 @@ internal static class AnalysisEditionChecks
             c.True($"只读库保留：{fingerprint[..8]} cv_grid 字节未变",
                 stored != null && stored.AsSpan().SequenceEqual(expectedBytes), "cv_grid 被改写或丢失");
         }
+
+#if PHOTOVIEWER_DINO
+        // --- 3.7 清库发生在 CV 计算期间：旧代际结果不得以新代际写回 ---
+        {
+            string path = CopyFixture(directory, fixture, "presenter-reset-during-cv.jpg");
+            var file = new ImageFile(new LocalFileRef(path));
+            await file.LoadExifDataAsync();
+            await file.LoadBasicPropertiesAsync();
+            string fingerprint = await FingerprintOfAsync(path);
+
+            AnalysisResultCache.InvalidateAll();
+            using var display = CreatePattern(288, 192, invert: false);
+            var host = new FakeHost
+            {
+                CurrentFile = file,
+                DisplayImage = display,
+                EnhancedDisplay = false,
+                ImmediateCvCompute = true,
+            };
+            var persistReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releasePersist = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                using var presenter = new AnalysisPresenter(host);
+                presenter.SingleCvPersistBarrierForTest = async () =>
+                {
+                    persistReached.TrySetResult();
+                    await releasePersist.Task.ConfigureAwait(false);
+                };
+                presenter.Refresh();
+                await persistReached.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                // 先隐藏分析栏，避免清库重置事件让同一张图再发起一轮持有新代际的合法现算。
+                host.AnalysisVisible = false;
+                host.Raise();
+                await PhotoDatabase.DeleteDatabaseAsync();
+                releasePersist.TrySetResult();
+
+                string key = AnalysisResultCache.ImmediateKey(file.File.StorageId.Value, false, false, true);
+                var entry = await WaitForImmediateAsync(key, 20000);
+                c.True("清库期间 CV：现算结果仍产出", entry is { SharpnessBmp: not null });
+                c.Equal("清库期间 CV：旧代际结果不写新库", 0L, await PhotoDatabase.CountAsync());
+                c.True("清库期间 CV：指纹行不存在", await PhotoDatabase.GetAsync(fingerprint) == null);
+            }
+            finally
+            {
+                releasePersist.TrySetResult();
+            }
+        }
+#endif
     }
 
     // ---------------------------------------------------------------
@@ -462,15 +626,16 @@ internal static class AnalysisEditionChecks
     }
 
     private static async Task<string> SeedAsync(
-        ImageFile file, byte[]? patchBlob, CvGridResult? cv, int cvWidth, int cvHeight)
+        ImageFile file, byte[]? patchBlob, CvGridResult? cv, int cvWidth, int cvHeight,
+        ExifSnapshot? exif = null)
     {
-        var exif = await file.LoadExifDataAsync();
+        var exifData = await file.LoadExifDataAsync();
         if (!file.ModifiedDate.HasValue) await file.LoadBasicPropertiesAsync();
-        var input = PhotoFingerprint.BuildInput(file.Name, exif, file.ModifiedDate?.UtcDateTime);
+        var input = PhotoFingerprint.BuildInput(file.Name, exifData, file.ModifiedDate?.UtcDateTime);
         if (!input.CaptureTime.HasValue) throw new InvalidOperationException("夹具缺少可计算指纹的时间戳");
         string fingerprint = PhotoFingerprint.Compute(input);
         await PhotoDatabase.WriteIndexedAsync(input, fingerprint, ModelId, null, patchBlob,
-            cv?.Encode(), cv == null ? null : CvGridResult.CurrentVersion, cvWidth, cvHeight);
+            cv?.Encode(), cv == null ? null : CvGridResult.CurrentVersion, cvWidth, cvHeight, exif);
         return fingerprint;
     }
 
@@ -518,6 +683,24 @@ internal static class AnalysisEditionChecks
         object? value = await command.ExecuteScalarAsync();
         return value is byte[] blob ? blob : null;
     }
+
+    private static async Task<CvRow?> ReadCvRecordAsync(string fingerprint)
+    {
+        await using var connection = PhotoDatabase.OpenConnection();
+        await using var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT cv_grid, cv_grid_spec, cv_image_width, cv_image_height
+            FROM photos WHERE fingerprint = $fp LIMIT 1;";
+        command.Parameters.AddWithValue("$fp", fingerprint);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync() || reader.IsDBNull(0) || reader.IsDBNull(1)) return null;
+        return new CvRow(
+            (byte[])reader.GetValue(0), reader.GetString(1),
+            reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+            reader.IsDBNull(3) ? 0 : reader.GetInt32(3));
+    }
+
+    private readonly record struct CvRow(byte[] Blob, string Spec, int Width, int Height);
 
     private static string CopyFixture(string directory, string fixture, string name)
     {
@@ -633,6 +816,7 @@ internal static class AnalysisEditionChecks
         public ImageFile? CurrentFile { get; set; }
         public DecodedImage? DisplayImage { get; set; }
         public bool EnhancedDisplay { get; set; }
+        public bool DisplayIsSubstituteOrProxy { get; set; }
         public bool ThumbnailsBusy => false;
         public event Action? HostChanged;
 
