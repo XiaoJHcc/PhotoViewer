@@ -80,18 +80,9 @@ internal static class ArchitectureDependencyChecks
     /// <summary>
     /// 当前基线的跨层逆向 / 同层环边；模块级条目按命名空间对登记，随重构只缩不扩。
     /// 仅 DINO 专属类型才会触发的条目须放进 <c>#if PHOTOVIEWER_DINO</c>，避免标准版误报陈旧。
+    /// B3 子视图模型经窄端口向组合根发请求，命名空间边无登记项。
     /// </summary>
-    private static readonly NamespaceAllowance[] BaselineNamespaceAllowances =
-    [
-        new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Main.File",
-            "主屏外壳与文件栏双向持引用；待拆分命令/投影端口后清除"),
-        new("PhotoViewer.ViewModels.Main", "PhotoViewer.ViewModels.Tools",
-            "主屏外壳与工具区双向持引用；待拆分命令/投影端口后清除"),
-        new("PhotoViewer.ViewModels.Main.File", "PhotoViewer.ViewModels.Main",
-            "文件栏回引主屏外壳；待拆分命令/投影端口后清除"),
-        new("PhotoViewer.ViewModels.Tools", "PhotoViewer.ViewModels.Main",
-            "工具区回引主屏外壳；待拆分命令/投影端口后清除"),
-    ];
+    private static readonly NamespaceAllowance[] BaselineNamespaceAllowances = [];
 
     /// <summary>精确到类型对的棘轮边：源类型 → 目标类型；根与非根命名空间都先按类型对匹配。</summary>
     private static readonly TypePairAllowance[] BaselineTypePairAllowances = [];
@@ -128,6 +119,9 @@ internal static class ArchitectureDependencyChecks
                 + $"{report.UsedNamespaceAllowances}/{BaselineNamespaceAllowances.Length} 条命名空间白名单命中 / "
                 + $"{report.UsedTypePairAllowances}/{BaselineTypePairAllowances.Length} 条类型对白名单命中 / "
                 + $"{BaselineRootCoreTypes.Length} 个根 Core 类型 / {BaselineRootTypes.Length} 个根类型");
+            ViewModelBoundaryChecks(c);
+            ViewModelNamespaceEdgeChecks(c, scan);
+            RatingCoordinatorBoundaryChecks(c, scan);
         }
         catch (Exception exception)
         {
@@ -147,6 +141,182 @@ internal static class ArchitectureDependencyChecks
         c.Fail(item, $"{details.Count} 项：" + details[0]);
         foreach (var detail in details.Skip(1))
             Console.WriteLine("       " + detail);
+    }
+
+    /// <summary>
+    /// APP-03 视图模型端口边界：主屏组合根单向持有子视图模型，子视图模型只经窄端口回请求。
+    /// 指定子视图模型不得持有 <c>MainViewModel</c> 字段/属性/构造参数；文件栏与工具页的声明成员不得回引主屏命名空间。
+    /// </summary>
+    private static void ViewModelBoundaryChecks(Checks c)
+    {
+        c.Section("APP-03 ViewModel 端口边界");
+        var assembly = typeof(PhotoViewer.Core.Memory.MemoryGovernor).Assembly;
+        var shell = assembly.GetType("PhotoViewer.ViewModels.Main.MainViewModel", throwOnError: false);
+        if (shell is null)
+        {
+            c.Fail("主屏组合根类型存在性", "程序集内找不到 PhotoViewer.ViewModels.Main.MainViewModel");
+            return;
+        }
+
+        var shellOwned = new List<string>
+        {
+            "PhotoViewer.ViewModels.Main.FolderViewModel",
+            "PhotoViewer.ViewModels.Tools.ToolsViewModel",
+            "PhotoViewer.ViewModels.Main.File.ThumbnailListViewModel",
+        };
+        var ported = new List<string>
+        {
+            "PhotoViewer.ViewModels.Main.File.FileViewModel",
+            "PhotoViewer.ViewModels.Main.File.FilterBarViewModel",
+            "PhotoViewer.ViewModels.Main.File.ThumbnailListViewModel",
+            "PhotoViewer.ViewModels.Main.File.PrefetchBrowseSource",
+            "PhotoViewer.ViewModels.Tools.ToolsViewModel",
+            "PhotoViewer.ViewModels.Tools.RatingSyncViewModel",
+        };
+#if PHOTOVIEWER_DINO
+        shellOwned.Add("PhotoViewer.ViewModels.Main.File.SimilarityPanelViewModel");
+        ported.Add("PhotoViewer.ViewModels.Main.File.SimilarityPanelViewModel");
+#endif
+
+        foreach (var name in shellOwned)
+        {
+            var type = assembly.GetType(name, throwOnError: false);
+            if (type is null)
+            {
+                c.Fail($"{name} 端口边界", "程序集内找不到该类型（分版排除或已改名）");
+                continue;
+            }
+
+            var field = DeclaredFields(type).FirstOrDefault(member => member.FieldType == shell);
+            var property = type
+                .GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+                    | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .FirstOrDefault(member => member.PropertyType == shell);
+            var parameter = type
+                .GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .SelectMany(constructor => constructor.GetParameters())
+                .FirstOrDefault(member => member.ParameterType == shell);
+
+            c.True($"{type.Name} 不持有 MainViewModel 成员",
+                field is null && property is null,
+                field is not null ? $"字段 {field.Name}" : property is not null ? $"属性 {property.Name}" : string.Empty);
+            c.True($"{type.Name} 构造参数不含 MainViewModel",
+                parameter is null,
+                parameter is null ? string.Empty : $"参数 {parameter.Name}");
+        }
+
+        foreach (var name in ported)
+        {
+            var type = assembly.GetType(name, throwOnError: false);
+            if (type is null)
+            {
+                c.Fail($"{name} 端口边界", "程序集内找不到该类型（分版排除或已改名）");
+                continue;
+            }
+
+            var offenders = ReferencedTypes(type)
+                .Where(reference => IsShellNamespace(reference.Namespace, type.Namespace))
+                .Select(reference => reference.FullName ?? reference.Name)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            c.True($"{type.Name} 不回引主屏命名空间", offenders.Length == 0, string.Join(", ", offenders));
+        }
+    }
+
+    /// <summary>
+    /// APP-03 主屏命名空间反向边：文件栏与工具页到主屏本体的类型边必须为零（直接读扫描结果，不依赖成环间接证据）。
+    /// </summary>
+    private static void ViewModelNamespaceEdgeChecks(Checks c, ScanResult scan)
+    {
+        c.Section("APP-03 主屏命名空间反向边");
+        foreach (var source in new[] { "PhotoViewer.ViewModels.Main.File", "PhotoViewer.ViewModels.Tools" })
+        {
+            var edges = scan.Edges
+                .Where(edge => edge.SourceNamespace == source
+                    && edge.TargetNamespace == "PhotoViewer.ViewModels.Main")
+                .Select(edge => $"{edge.SourceType} → {edge.TargetType}")
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            c.True($"{source} → PhotoViewer.ViewModels.Main 类型边为 0",
+                edges.Length == 0,
+                edges.Length == 0 ? string.Empty : string.Join(", ", edges));
+        }
+    }
+
+    /// <summary>
+    /// APP-03 / RSYNC-05 评分协调器边界：`Core.Rating` 只向下依赖数据与文件层，不引用 `Core.AI` 或界面层。
+    /// 同层 B2 之间的引用不会形成环时也能通过命名空间门禁，因此在此单独锁死。
+    /// </summary>
+    private static void RatingCoordinatorBoundaryChecks(Checks c, ScanResult scan)
+    {
+        c.Section("APP-03 评分协调器边界");
+        var violations = scan.Edges
+            .Where(edge => IsRatingNamespace(edge.SourceNamespace)
+                && (edge.TargetNamespace == "PhotoViewer.Core.AI"
+                    || edge.TargetNamespace.StartsWith("PhotoViewer.ViewModels", StringComparison.Ordinal)))
+            .Select(edge => $"{edge.SourceType} → {edge.TargetType}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        c.True("Core.Rating 仅向下依赖（Core.AI 与界面层零引用）", violations.Length == 0, string.Join(", ", violations));
+    }
+
+    private static bool IsRatingNamespace(string value)
+        => value is "PhotoViewer.Core.Rating" or "PhotoViewer.Core.Rating.Sync";
+
+    private static IEnumerable<FieldInfo> DeclaredFields(Type type)
+        => type.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+            | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+
+    /// <summary>声明成员（字段/属性/构造参数/方法签名）直接引用的类型，含泛型实参与数组元素类型。</summary>
+    private static IEnumerable<Type> ReferencedTypes(Type type)
+    {
+        const BindingFlags declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+            | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        foreach (var field in DeclaredFields(type))
+            foreach (var reference in Flatten(field.FieldType)) yield return reference;
+
+        foreach (var property in type.GetProperties(declared))
+            foreach (var reference in Flatten(property.PropertyType)) yield return reference;
+
+        foreach (var constructor in type.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            foreach (var parameter in constructor.GetParameters())
+                foreach (var reference in Flatten(parameter.ParameterType)) yield return reference;
+
+        foreach (var method in type.GetMethods(declared))
+        {
+            if (method.IsSpecialName) continue;
+            foreach (var reference in Flatten(method.ReturnType)) yield return reference;
+            foreach (var parameter in method.GetParameters())
+                foreach (var reference in Flatten(parameter.ParameterType)) yield return reference;
+        }
+    }
+
+    private static IEnumerable<Type> Flatten(Type type)
+    {
+        if (type.HasElementType && type.GetElementType() is { } element)
+        {
+            foreach (var reference in Flatten(element)) yield return reference;
+        }
+        else
+        {
+            yield return type;
+        }
+
+        if (!type.IsGenericType) yield break;
+        foreach (var argument in type.GetGenericArguments())
+            foreach (var reference in Flatten(argument)) yield return reference;
+    }
+
+    /// <summary>
+    /// 文件栏（Main.File）不得引用主屏命名空间本体；工具页（Tools）不得引用主屏命名空间及其子命名空间。
+    /// </summary>
+    private static bool IsShellNamespace(string? referenced, string? declaring)
+    {
+        if (referenced is null) return false;
+        if (referenced == "PhotoViewer.ViewModels.Main") return true;
+        if (declaring?.StartsWith("PhotoViewer.ViewModels.Main.", StringComparison.Ordinal) == true) return false;
+        return referenced.StartsWith("PhotoViewer.ViewModels.Main.", StringComparison.Ordinal);
     }
 
     // ---- 扫描 ----

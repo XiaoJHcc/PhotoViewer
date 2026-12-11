@@ -1,6 +1,5 @@
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Library;
-using PhotoViewer.ViewModels.Main;
 using ReactiveUI;
 
 namespace PhotoViewer.ViewModels.Tools;
@@ -45,7 +44,7 @@ public class ToolsViewModel : ViewModelBase
 
     public bool CanGoBack => _currentTool != null;
 
-    public ToolsViewModel(MainViewModel main)
+    public ToolsViewModel(IToolsHost host)
     {
 #if PHOTOVIEWER_DINO
         DinoPresenter = new DinoDiagnosticPresenter();
@@ -54,11 +53,11 @@ public class ToolsViewModel : ViewModelBase
         CvPresenter = new CvDiagnosticPresenter();
         CvDebug = new CvDebugViewModel(CvPresenter);
 #endif
-        _main = main;
-        SyncCurrentFile(main.CurrentFile);
+        _host = host;
+        SyncCurrentFile(host.CurrentFile);
     }
 
-    private readonly MainViewModel _main;
+    private readonly IToolsHost _host;
 
     public void OpenExifDetail()
     {
@@ -70,7 +69,7 @@ public class ToolsViewModel : ViewModelBase
     public void OpenDiagnostic()
     {
         CurrentTool = DiagnosticDebug;
-        SetDiagnosticSource(_main.CurrentFile);
+        SetDiagnosticSource(_host.CurrentFile);
     }
 
 #if PHOTOVIEWER_DINO

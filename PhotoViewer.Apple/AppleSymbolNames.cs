@@ -1,5 +1,6 @@
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.ViewModels.Main.File;
 
 namespace PhotoViewer.Apple;
 

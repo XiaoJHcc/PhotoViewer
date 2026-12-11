@@ -9,6 +9,19 @@ using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;
 
+/// <summary>排序下拉选项(显示名 + 枚举值)</summary>
+public class SortOption
+{
+    public string DisplayName { get; set; } = null!;
+    public object Value { get; set; } = null!;
+}
+
+/// <summary>排序方式</summary>
+public enum SortMode { Name, Date, Rating, Size }
+
+/// <summary>排序方向</summary>
+public enum SortOrder { Ascending, Descending }
+
 /// <summary>一次列表投影的结果：组信息与筛选排序后的代表文件列表。</summary>
 /// <param name="Groups">按当前设置构建的同名合并组；每个参与分组的文件都回链到自己的组。</param>
 /// <param name="Items">排序后的代表文件列表（已按格式与星级筛选）。</param>

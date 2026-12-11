@@ -2,6 +2,7 @@ using System.Reactive.Concurrency;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.ViewModels.Main.File;
 using ReactiveUI;
 using ReactiveUI.Builder;
 

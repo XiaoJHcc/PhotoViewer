@@ -38,8 +38,8 @@ flowchart TD
 | | `Core.Exif`（含 `.Sony`） | 元数据读取与容器结构原语 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`ExifMetadataGrouper` |
 | **B2** | `Core.Library` | 照片目录领域实体 | `ImageFile`、`PhotoGroup`、`PhotoGroupMap` |
 | | `Core.Image` | 展示缓存与加载流水线 | `BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal` |
-| | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
-| | `Core.AI` | 特征提取、相似、分析展示 | `FolderFeatureIndexer`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisPresenter` |
+| | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`PhotoRatingCoordinator`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
+| | `Core.AI` | 特征提取、相似、分析展示 | `FolderFeatureIndexer`、`FolderFeatureIndexSession`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisPresenter` |
 | **B3** | `ViewModels.*` | 状态投影、命令绑定、打开与目录加载编排 | `MainViewModel`、`FolderViewModel`、`FolderLoadSession`、`OpenCoordinator`、`PhotoListProjection`、`SettingsViewModel`、`ToolsViewModel` |
 | | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器端口与 `NativeSettingsSession`、原生窗口展示器端口 |
 | **B4** | 四端头工程、`PhotoViewer.Apple` | 原生解码/渲染/卷探测/权限租约/外部打开实现与启动装配 | — |

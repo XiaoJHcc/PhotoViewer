@@ -15,8 +15,8 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// </summary>
 public class FilterBarViewModel : ReactiveObject
 {
-    private readonly MainViewModel _main;
-    private readonly FolderViewModel _folder;
+    private readonly IFilePaneHost _host;
+    private readonly IFolderSource _folder;
     private Func<int> _filteredCountProvider = () => 0;
 
     public const SortMode DefaultSortMode = SortMode.Date;
@@ -183,15 +183,15 @@ public class FilterBarViewModel : ReactiveObject
     public bool IsSimilarityPanelOpen
     {
 #if PHOTOVIEWER_DINO
-        get => _main.Settings.SimilarityPanelExpanded;
+        get => _host.Settings.SimilarityPanelExpanded;
 #else
         get => false;
 #endif
         set
         {
 #if PHOTOVIEWER_DINO
-            if (_main.Settings.SimilarityPanelExpanded == value) return;
-            _main.Settings.SimilarityPanelExpanded = value;
+            if (_host.Settings.SimilarityPanelExpanded == value) return;
+            _host.Settings.SimilarityPanelExpanded = value;
             this.RaisePropertyChanged();
             SimilarityPanelToggled?.Invoke(value);
 #endif
@@ -252,10 +252,10 @@ public class FilterBarViewModel : ReactiveObject
     }
 
     /// <summary>当前布局是否为行布局（分栏位于上下，决定筛选条横排/纵排）</summary>
-    public bool IsRowLayout => _main.IsRowLayout;
+    public bool IsRowLayout => _host.IsRowLayout;
 
     /// <summary>设置引用，用于绑定显示星级开关</summary>
-    public SettingsViewModel Settings => _main.Settings;
+    public SettingsViewModel Settings => _host.Settings;
 
     /// <summary>排序模式或星级筛选发生变化时触发，由 ThumbnailListViewModel 订阅以重算筛选/排序</summary>
     public event Action? FilterChanged;
@@ -271,20 +271,20 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>
     /// 构造筛选条视图模型。
     /// </summary>
-    /// <param name="main">主视图模型，用于读取布局/设置</param>
-    /// <param name="folder">文件源视图模型，用于读取文件夹名</param>
-    public FilterBarViewModel(MainViewModel main, FolderViewModel folder)
+    /// <param name="host">组合根端口，用于读取布局/设置</param>
+    /// <param name="folder">文件源端口，用于读取文件夹名与星级就绪态</param>
+    public FilterBarViewModel(IFilePaneHost host, IFolderSource folder)
     {
-        _main = main;
+        _host = host;
         _folder = folder;
 
-        _main.WhenAnyValue(x => x.IsRowLayout)
+        _host.IsRowLayoutChanged
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IsRowLayout)));
 
-        _folder.WhenAnyValue(x => x.FolderName)
+        _folder.FolderNameChanged
             .Subscribe(_ => this.RaisePropertyChanged(nameof(FolderName)));
 
-        _folder.WhenAnyValue(x => x.AreRatingsLoaded)
+        _folder.RatingsLoadedChanged
             .Subscribe(_ => this.RaisePropertyChanged(nameof(AreRatingsLoaded)));
 
         this.WhenAnyValue(x => x.SortMode, x => x.SortOrder)
@@ -296,7 +296,7 @@ public class FilterBarViewModel : ReactiveObject
             .Subscribe(_ => FilterChanged?.Invoke());
 
         // 当 Settings 里的值被外部（如 ApplyModel）改变时，同步通知 UI
-        _main.Settings.WhenAnyValue(x => x.SimilarityPanelExpanded)
+        _host.Settings.WhenAnyValue(x => x.SimilarityPanelExpanded)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IsSimilarityPanelOpen)));
     }
 

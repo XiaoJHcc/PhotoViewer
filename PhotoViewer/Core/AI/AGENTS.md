@@ -14,6 +14,7 @@
 | [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
 | [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、单飞等待者取消隔离、统一 560 分析缩略图入口与代际门控写库；订阅特征库重置事件清缓存。 |
 | [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库；组创建时捕获写入代际，写成功经共有特征写入事件通知。 |
+| [FolderFeatureIndexSession.cs](FolderFeatureIndexSession.cs) | 批量索引会话协调：目录租赁、退后台取消、批次进度合并与覆盖率单飞统计；界面只绑定状态（标准版不编译）。 |
 | [FingerprintGrouping.cs](FingerprintGrouping.cs) | 只读指纹分组：批量索引与抖动徽标共用；组内按解码代价排序，代表取最低代价。 |
 | [SimilarityService.cs](SimilarityService.cs) | DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣（[SIM-08](../../../Design/spec/similarity.md)）。 |
 | [CvGridResult.cs](CvGridResult.cs) | CV 网格 POCO：32×32 格 × 7 标量，`cv_grid_v5_contrast` 小端 BLOB。 |
@@ -42,6 +43,7 @@
 - 位图所有权归 cache、presenter 或平台展示层；展示器只读，释放由拥有者完成。
 - DINO 输入固定 sRGB8：`RenderInputImage` 先规范色域再采样，向量不随文件源色域漂移。
 - 索引与推理共用 `BatchAnalysisContext`：准入与 CPU 调度统一，交互请求优先于批量。
+- 批量索引的编排状态（租赁、取消链、代际进度、覆盖率）只在 `FolderFeatureIndexSession`；批处理 UI 只绑定其状态。
 - 诊断页只读：`DinoDiagnosticPresenter` 与 `CvDiagnosticPresenter` 不回写特征库。
 
 ## 4. 延伸文档

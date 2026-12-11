@@ -286,7 +286,7 @@ internal sealed class FolderLoadSession : IDisposable
             {
                 await file.LoadSortAndRatingAsync(token, SidecarIndex, cache).ConfigureAwait(false);
                 // 身份读取完成后补齐只读数据库来源；数据库关闭时该方法立即返回，不触碰 library.db。
-                await _owner.Main.EnsureDatabaseRatingAsync(file, token).ConfigureAwait(false);
+                await _owner.Host.EnsureDatabaseRatingAsync(file, token, notify: false).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -365,7 +365,7 @@ internal sealed class FolderLoadSession : IDisposable
         IStorageAccessSession? lease = null;
         try
         {
-            lease = _owner.Main.StorageAccess.Create(root);
+            lease = _owner.Host.StorageAccess.Create(root);
             return lease;
         }
         catch (StorageException ex) when (ex.Error == StorageError.Unsupported)

@@ -13,7 +13,7 @@ using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
 using SkiaSharp;
 using System.ComponentModel;
-using SortOrder = PhotoViewer.ViewModels.Main.SortOrder;
+using SortOrder = PhotoViewer.ViewModels.Main.File.SortOrder;
 
 namespace PhotoViewer.Mac.Native;
 

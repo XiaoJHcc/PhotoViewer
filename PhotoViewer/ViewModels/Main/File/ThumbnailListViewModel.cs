@@ -21,8 +21,8 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// </summary>
 public class ThumbnailListViewModel : ReactiveObject, IDisposable
 {
-    private readonly MainViewModel _main;
-    private readonly FolderViewModel _folder;
+    private readonly IFilePaneHost _host;
+    private readonly IFolderSource _folder;
     private readonly FilterBarViewModel _filter;
 
     private List<ImageFile> _filteredFiles = new();
@@ -40,13 +40,10 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     private PhotoGroupMap _groups = PhotoGroupMap.Empty;
 
     /// <summary>当前布局是否为行布局（分栏位于上下，影响列表方向、滚动条朝向、对齐方式）</summary>
-    public bool IsRowLayout => _main.IsRowLayout;
+    public bool IsRowLayout => _host.IsRowLayout;
 
     /// <summary>设置引用,用于绑定 ShowRating 等</summary>
-    public SettingsViewModel Settings => _main.Settings;
-
-    /// <summary>主视图模型引用,模板内绑定 IsCurrent 高亮等</summary>
-    public MainViewModel Main => _main;
+    public SettingsViewModel Settings => _host.Settings;
 
     /// <summary>滚动到当前图片的事件,由 View 订阅</summary>
     public event Action? ScrollToCurrentRequested;
@@ -88,31 +85,31 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// <summary>
     /// 构造主缩略图列表视图模型。
     /// </summary>
-    /// <param name="main">主视图模型</param>
-    /// <param name="folder">文件源视图模型</param>
+    /// <param name="host">组合根端口，用于读取布局/设置与切换当前照片</param>
+    /// <param name="folder">文件源端口</param>
     /// <param name="filter">筛选条视图模型</param>
-    public ThumbnailListViewModel(MainViewModel main, FolderViewModel folder, FilterBarViewModel filter)
+    public ThumbnailListViewModel(IFilePaneHost host, IFolderSource folder, FilterBarViewModel filter)
     {
-        _main = main;
+        _host = host;
         _folder = folder;
         _filter = filter;
 
         _filter.BindFilteredCountProvider(() => _filteredFiles.Count);
 
-        _main.WhenAnyValue(x => x.IsRowLayout)
+        _host.IsRowLayoutChanged
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IsRowLayout)));
 
-        _main.Settings.WhenAnyValue(s => s.SelectedFormats)
+        _host.Settings.WhenAnyValue(s => s.SelectedFormats)
             .Subscribe(_ => ApplyFilter());
-        _main.Settings.WhenAnyValue(s => s.SameNameAsOnePhoto)
+        _host.Settings.WhenAnyValue(s => s.SameNameAsOnePhoto)
             .Subscribe(_ => ApplyFilter());
-        _main.Settings.WhenAnyValue(s => s.EnableRatingDatabase)
+        _host.Settings.WhenAnyValue(s => s.EnableRatingDatabase)
             .Skip(1)
             .Subscribe(_ => ApplyFilter());
-        _main.Settings.WhenAnyValue(s => s.RatingDatabaseWriteMode)
+        _host.Settings.WhenAnyValue(s => s.RatingDatabaseWriteMode)
             .Skip(1)
             .Subscribe(_ => ApplyFilter());
-        _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
+        _host.Settings.PresentationChanged += OnSettingsPresentationChanged;
 
         _filter.FilterChanged += OnFilterChanged;
         _filter.SortChanged += ApplySort;
@@ -127,13 +124,13 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
 
         BitmapLoader.CacheStatusChanged += OnCacheStatusChanged;
 
-        _prefetchSettingsSource = new PrefetchSettingsSource(_main.Settings);
+        _prefetchSettingsSource = new PrefetchSettingsSource(_host.Settings);
         _bitmapPrefetcher = new BitmapPrefetcher(
-            new PrefetchBrowseSource(_main, this),
+            new PrefetchBrowseSource(_host, this),
             _prefetchSettingsSource,
             new PrefetchAnalysisPrewarmer());
 
-        _main.WhenAnyValue(m => m.CurrentFile)
+        _host.CurrentFileChanged
             .Subscribe(file =>
             {
                 // FILTER-05：切图后锚点失效，翻页重新以当前照片的列表索引为准。
@@ -169,7 +166,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// </summary>
     private void UpdateRetentionRanking(ImageFile? currentFile)
     {
-        var settings = _main.Settings;
+        var settings = _host.Settings;
         int backward = Math.Max(0, settings.PreloadBackwardCount);
         int forward = Math.Max(0, settings.PreloadForwardCount);
         int window = backward + forward;
@@ -256,11 +253,11 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// <param name="file">被点击的缩略图项</param>
     public void SelectImageCommand(ImageFile file)
     {
-        _main.CurrentFile = file;
+        _host.CurrentFile = file;
     }
 
     /// <summary>
-    /// 显式补触发一次当前图邻图预取(由 <see cref="FolderViewModel"/> 在列表补全后调用,
+    /// 显式补触发一次当前图邻图预取(由文件源在列表补全后经组合根端口调用,
     /// 避免打开单个文件时阶段1 列表仅 1 项导致预取空跑)。
     /// </summary>
     public void TriggerPrefetchAroundCurrent() => _bitmapPrefetcher.PrefetchAroundCurrent();
@@ -300,7 +297,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     {
         // FILTER-05：记录重算前当前照片在旧列表中的索引；只有它仍在旧列表中时才更新锚点，
         // 这样连续改筛选时锚点始终指向当前照片被排除前的位置。
-        if (_main.CurrentFile is { } anchorFile)
+        if (_host.CurrentFile is { } anchorFile)
         {
             var oldIndex = _filteredFiles.IndexOf(anchorFile);
             if (oldIndex >= 0)
@@ -312,7 +309,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
 
         var projection = PhotoListProjection.Project(
             _folder.AllFiles,
-            _main.Settings,
+            _host.Settings,
             _filter.SelectedRatingFilters,
             _filter.SortMode,
             _filter.SortOrder,
@@ -326,12 +323,12 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
 
         // 同名合并后，文件夹打开时可能把“被隐藏”的 ARW/HIF 设为 CurrentFile；
         // 主图与卡片会因此不是同一张。把当前文件映射回它所在组的代表文件。
-        if (_main.CurrentFile is { } current && !_filteredFiles.Contains(current))
+        if (_host.CurrentFile is { } current && !_filteredFiles.Contains(current))
         {
             var representative = _groups.RepresentativeFor(current);
             if (representative != null && _filteredFiles.Contains(representative))
             {
-                _main.CurrentFile = representative;
+                _host.CurrentFile = representative;
             }
         }
 
@@ -377,7 +374,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// <summary>
     /// 在当前筛选结果中移动当前照片（上一张/下一张）。
     /// 当前照片已被筛选排除时，以它在重算前列表中的索引为参照，落到新列表中最近的前/后项，
-    /// 不从列表首尾重新开始；端点不环绕。成功后设置 <see cref="MainViewModel.CurrentFile"/> 并滚动到该项。
+    /// 不从列表首尾重新开始；端点不环绕。成功后设置 <see cref="IFilePaneHost.CurrentFile"/> 并滚动到该项。
     /// </summary>
     /// <param name="offset">方向偏移（-1 上一张，+1 下一张）。</param>
     /// <returns>是否发生了移动。</returns>
@@ -386,8 +383,8 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         var target = ResolveMoveTarget(offset);
         if (target == null) return false;
 
-        _main.CurrentFile = target;
-        if (!ReferenceEquals(_main.CurrentFile, target)) return false;
+        _host.CurrentFile = target;
+        if (!ReferenceEquals(_host.CurrentFile, target)) return false;
         ScrollToCurrent();
         return true;
     }
@@ -400,7 +397,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     {
         if (offset == 0) return null;
 
-        var current = _main.CurrentFile;
+        var current = _host.CurrentFile;
         if (current == null || _filteredFiles.Count == 0) return null;
 
         int index = _filteredFiles.IndexOf(current);
@@ -441,9 +438,9 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// </summary>
     public void PreloadNearbyFiles()
     {
-        if (_main.CurrentFile == null || _filteredFiles.Count == 0) return;
+        if (_host.CurrentFile == null || _filteredFiles.Count == 0) return;
 
-        var index = _filteredFiles.IndexOf(_main.CurrentFile);
+        var index = _filteredFiles.IndexOf(_host.CurrentFile);
         if (index < 0) return;
 
         var start = Math.Max(0, index - 1);
@@ -505,7 +502,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
             QueueThumbnailLoad(file, priority: true);
         }
 
-        if (_main.CurrentFile is { } current &&
+        if (_host.CurrentFile is { } current &&
             (!ReferenceEquals(current, _metadataPriorityCurrent) || !visible.SequenceEqual(_metadataVisibleFiles)))
         {
             var window = ExpandVisibleWindow(visible);
@@ -597,7 +594,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         if (_filteredFiles.Count == 0) return;
         if (firstIndex >= _filteredFiles.Count) return;
         if (lastIndex >= _filteredFiles.Count) lastIndex = _filteredFiles.Count - 1;
-        if (_main.CurrentFile is { } current &&
+        if (_host.CurrentFile is { } current &&
             (!ReferenceEquals(current, _metadataPriorityCurrent) ||
              firstIndex != _metadataVisibleFirst || lastIndex != _metadataVisibleLast))
         {

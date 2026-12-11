@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
@@ -15,27 +16,18 @@ using PhotoViewer.ViewModels.Main.File;
 
 namespace PhotoViewer.ViewModels.Main;
 
-/// <summary>排序下拉选项(显示名 + 枚举值)</summary>
-public class SortOption
-{
-    public string DisplayName { get; set; } = null!;
-    public object Value { get; set; } = null!;
-}
-
-/// <summary>排序方式</summary>
-public enum SortMode { Name, Date, Rating, Size }
-/// <summary>排序方向</summary>
-public enum SortOrder { Ascending, Descending }
-
 /// <summary>
 /// 文件源视图模型:仅负责打开/加载文件夹与单文件,维护 <see cref="AllFiles"/> 原始集合。
 /// 筛选、排序、缩略图队列、位图预取等由 <see cref="File.ThumbnailListViewModel"/> 订阅本 VM 的事件后完成。
 /// 每次打开由一次 <see cref="FolderLoadSession"/> 承担：它持有访问租约、取消源与工作列表，
 /// 后发打开取消先发，只有提交成功的快照才替换 <see cref="AllFiles"/>。
 /// </summary>
-public class FolderViewModel : ReactiveObject, IDisposable
+public class FolderViewModel : ReactiveObject, IDisposable, IFolderSource
 {
-    public MainViewModel Main { get; }
+    private readonly IFolderHost _host;
+
+    /// <summary>组合根端口：打开会话经此读取设置、存储工厂与数据库来源补齐。</summary>
+    internal IFolderHost Host => _host;
 
     private List<ImageFile> _allFiles = new();
     /// <summary>原始文件集合(未筛选、未排序),写入星级后同步刷新</summary>
@@ -45,43 +37,22 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// <summary>当前已提交的图片目录;单图模式为 null。</summary>
     public IFolderRef? CurrentFolder => _currentFolder;
 
-    private CancellationTokenSource? _folderMonitor;
-    private CancellationTokenSource? _folderAccess;
+    private readonly FolderLoadStateProjection _loadState = new();
+    private FolderAvailabilityMonitor? _availability;
     private FolderLoadSession? _committedSession;
-    private FolderAccessMonitor? _accessMonitor;
-
-    private sealed class FolderAccessMonitor(IFolderRef folder, CancellationToken token)
-    {
-        public IFolderRef Folder { get; } = folder;
-        public CancellationToken Token { get; } = token;
-        public StorageProfile Profile { get; } = folder.Profile;
-        public int ProbeInFlight;
-        public int ConsecutiveFailures;
-    }
-    private volatile bool _isFolderUnavailable;
     private bool _reopeningFolder;
 
     /// <summary>STATE-05：当前已提交目录不可访问；选择新来源成功后才恢复。</summary>
-    public bool IsFolderUnavailable => _isFolderUnavailable;
-    public event Action? FolderAvailabilityChanged;
-    internal CancellationToken FolderAccessToken { get; private set; }
+    public bool IsFolderUnavailable => _loadState.IsFolderUnavailable;
 
-    /// <summary>
-    /// 目录探活周期：协议源没有固定周期（会话事件驱动）时不建定时器；
-    /// 非法或非正间隔同样视为关闭。
-    /// </summary>
-    internal static TimeSpan? ResolveHealthCheckInterval(StorageProfile profile)
+    /// <summary>目录可用性变化（状态落定、依赖面板收口后触发）。</summary>
+    public event Action? FolderAvailabilityChanged
     {
-        var interval = profile.HealthCheckInterval;
-        return interval > TimeSpan.Zero && interval != Timeout.InfiniteTimeSpan ? interval : null;
+        add => _loadState.AvailabilityChanged += value;
+        remove => _loadState.AvailabilityChanged -= value;
     }
 
-    /// <summary>
-    /// 连续可用性失败到第几次才判不可用：网络卷容忍一次 Wi-Fi 抖动，
-    /// 本地/USB 仍按首次失败立即上报。
-    /// </summary>
-    internal static int ResolveHealthFailureThreshold(StorageProfile profile)
-        => profile.Tier == StorageAccessTier.NetworkFile ? 2 : 1;
+    internal CancellationToken FolderAccessToken { get; private set; }
 
     public async Task ReopenFolderAsync()
     {
@@ -93,9 +64,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
     internal async Task CheckCurrentFolderAccessAsync()
     {
-        var monitor = _accessMonitor;
-        if (_disposed || monitor == null || IsFolderUnavailable) return;
-        await CheckFolderAccessAsync(monitor).ConfigureAwait(false);
+        var availability = _availability;
+        if (_disposed || availability == null || IsFolderUnavailable) return;
+        await availability.CheckAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -108,100 +79,73 @@ public class FolderViewModel : ReactiveObject, IDisposable
         _committedSession?.PrioritizeBackgroundMetadata(current, visibleWindow);
     }
 
-    private void SetFolderMonitor(FolderLoadSession session, IFolderRef? folder)
+    // ── IFolderSource 端口：文件栏子视图模型只经这些成员读取本 VM ──
+
+    IObservable<string> IFolderSource.FolderNameChanged => _loadState.WhenAnyValue(x => x.FolderName);
+
+    IObservable<bool> IFolderSource.RatingsLoadedChanged => _loadState.WhenAnyValue(x => x.AreRatingsLoaded);
+
+    string IFolderSource.FolderName => FolderName;
+
+    bool IFolderSource.AreRatingsLoaded => AreRatingsLoaded;
+
+    bool IFolderSource.IsFolderUnavailable => IsFolderUnavailable;
+
+    IReadOnlyList<ImageFile> IFolderSource.AllFiles => _allFiles;
+
+    IFolderRef? IFolderSource.CurrentFolder => _currentFolder;
+
+    CancellationToken IFolderSource.FolderAccessToken => FolderAccessToken;
+
+    void IFolderSource.PrioritizeBackgroundMetadata(ImageFile? current, IReadOnlyList<ImageFile> visibleWindow)
+        => PrioritizeBackgroundMetadata(current, visibleWindow);
+
+    private void SetAvailabilityMonitor(FolderLoadSession session, IFolderRef? folder)
     {
-        _folderMonitor?.Cancel();
-        _folderMonitor?.Dispose();
-        _folderMonitor = null;
-        _accessMonitor = null;
-        _folderAccess?.Dispose();
-        _folderAccess = folder == null ? null : new CancellationTokenSource();
-        FolderAccessToken = _folderAccess?.Token ?? default;
+        _availability?.Dispose();
+        _availability = null;
         _committedSession = session;
-        if (folder != null)
+        if (folder == null)
         {
-            _folderMonitor = new CancellationTokenSource();
-            _accessMonitor = new FolderAccessMonitor(folder, _folderMonitor.Token);
-            _ = MonitorFolderAsync(_accessMonitor);
+            FolderAccessToken = default;
+            return;
         }
+
+        _availability = new FolderAvailabilityMonitor(folder, OnFolderUnavailable);
+        FolderAccessToken = _availability.AccessToken;
+        _availability.Start();
     }
 
-    private async Task MonitorFolderAsync(FolderAccessMonitor monitor)
+    /// <summary>探活判定不可用（UI 线程）：取消在途会话并让依赖面板与工具页离页。</summary>
+    private void OnFolderUnavailable()
     {
-        var token = monitor.Token;
-        // 协议源不建固定周期探活：其可用性由会话事件驱动；3s 轮询只会和整图拉取抢通道。
-        if (ResolveHealthCheckInterval(monitor.Profile) is not { } interval) return;
-        try
-        {
-            using var timer = new PeriodicTimer(interval);
-            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
-            {
-                if (!BitmapPrefetcher.IsApplicationActive) continue;
-                await CheckFolderAccessAsync(monitor).ConfigureAwait(false);
-                if (IsFolderUnavailable) break;
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) { Console.Error.WriteLine($"[Folder] 访问检查失败：{error.Message}"); }
-    }
-
-    private async Task CheckFolderAccessAsync(FolderAccessMonitor monitor)
-    {
-        var token = monitor.Token;
-        if (Interlocked.Exchange(ref monitor.ProbeInFlight, 1) != 0) return;
-        try
-        {
-            await Task.Run(() => monitor.Folder.CheckAccessAsync(token), token).ConfigureAwait(false);
-            // 成功一次即复位退避：网络抖动后的下一次探活从零重新计数。
-            Interlocked.Exchange(ref monitor.ConsecutiveFailures, 0);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception error) when (StorageException.IsAvailabilityFailure(error))
-        {
-            int failures = Interlocked.Increment(ref monitor.ConsecutiveFailures);
-            if (failures < ResolveHealthFailureThreshold(monitor.Profile)) return;
-
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                if (_disposed || token.IsCancellationRequested || !ReferenceEquals(_accessMonitor, monitor)) return;
-                SetFolderUnavailable(true);
-            }).ConfigureAwait(false);
-        }
-        catch (Exception error) { Console.Error.WriteLine($"[Folder] 访问检查失败：{error.Message}"); }
-        finally { Volatile.Write(ref monitor.ProbeInFlight, 0); }
+        if (_disposed) return;
+        _committedSession?.Cancel();
+        SetFolderUnavailable(true);
     }
 
     private void SetFolderUnavailable(bool unavailable)
     {
-        if (_isFolderUnavailable == unavailable) return;
-        _isFolderUnavailable = unavailable;
-        if (unavailable)
-        {
-            _committedSession?.Cancel();
-            _folderAccess?.Cancel();
-            Main.RatingSources.Close();
-            Main.Tools.Deactivate();
-        }
-        FolderAvailabilityChanged?.Invoke();
+        if (!_loadState.SetUnavailable(unavailable)) return;
+        if (unavailable) _host.OnFolderBecameUnavailable();
+        _loadState.NotifyAvailabilityChanged();
     }
 
-    private string _folderName = "";
     /// <summary>当前文件夹名称(若为单图模式则为文件名)</summary>
     public string FolderName
     {
-        get => _folderName;
-        set => this.RaiseAndSetIfChanged(ref _folderName, value);
+        get => _loadState.FolderName;
+        set => _loadState.FolderName = value;
     }
 
-    private bool _areRatingsLoaded = true;
     /// <summary>
     /// 当前快照的全部卡片评分是否已就绪。阶段 1 的临时单图快照与阶段 3 后台加载期间为 false，
     /// 首屏、空目录、单图模式与后台加载完成后为 true；筛选条据此隐藏未就绪的 8 个条件计数。
     /// </summary>
     public bool AreRatingsLoaded
     {
-        get => _areRatingsLoaded;
-        private set => this.RaiseAndSetIfChanged(ref _areRatingsLoaded, value);
+        get => _loadState.AreRatingsLoaded;
+        private set => _loadState.SetRatingsLoaded(value);
     }
 
     /// <summary>会话级跨目录元数据缓存（诊断与验收用）。</summary>
@@ -283,7 +227,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     private int _openOperations;
 
     /// <summary>OPEN-01：只有尚未打开文件源且没有在途打开的首屏可通过主图点按调用选择器。</summary>
-    public bool IsStartScreen => !_disposed && _openOperations == 0 && _currentFolder == null && Main.CurrentFile == null;
+    public bool IsStartScreen => !_disposed && _openOperations == 0 && _currentFolder == null && _host.CurrentFile == null;
 
     /// <summary>选择器或文件源打开操作开始/结束；当前照片变化另由主 VM 通知。</summary>
     public event Action? OpenStateChanged;
@@ -300,10 +244,12 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// <summary>
     /// 构造文件源视图模型。
     /// </summary>
-    /// <param name="main">主视图模型</param>
-    public FolderViewModel(MainViewModel main)
+    /// <param name="host">组合根端口</param>
+    internal FolderViewModel(IFolderHost host)
     {
-        Main = main;
+        _host = host;
+        // 状态投影是唯一持有者：转发对象自身的变更通知，外部绑定与 WhenAnyValue 仍观察本 VM。
+        _loadState.PropertyChanged += (_, args) => this.RaisePropertyChanged(args.PropertyName);
     }
 
     /// <summary>
@@ -318,10 +264,9 @@ public class FolderViewModel : ReactiveObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _folderMonitor?.Cancel();
-        _folderMonitor?.Dispose();
-        _folderAccess?.Cancel();
-        _folderAccess?.Dispose();
+        _availability?.CancelAccess();
+        _availability?.Dispose();
+        _availability = null;
         _activeSession = null;
         foreach (var session in _liveSessions.ToList()) session.Dispose();
         _liveSessions.Clear();
@@ -336,7 +281,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
     /// <summary>
     /// 打开文件选择器。平台通过 <see cref="IFilePickerService.PreferFolderPicker"/> 声明主入口是目录选择
-    /// （触屏），否则为单文件选择；选择器自身失败经 <see cref="MainViewModel.OpenFailed"/> 上报。
+    /// （触屏），否则为单文件选择；选择器自身失败经组合根以 STATE-03 提示条上报。
     /// </summary>
     /// <param name="pickFolder">显式指定文件或文件夹；为 null 时取平台默认入口。</param>
     public async Task OpenFilePickerAsync(bool? pickFolder = null)
@@ -361,7 +306,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
         {
             // STATE-02/STATE-03：选择器失败要留下可见原因，不得静默无响应（OPEN-01）。
             Console.Error.WriteLine($"[Open] 选择器失败：{exception.Message}");
-            Main.ReportOpenFailure(StatusMessages.OpenFailed(null, exception));
+            _host.ReportOpenFailure(StatusMessages.OpenFailed(null, exception));
             return;
         }
 
@@ -415,7 +360,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
         using var operation = BeginOpen();
         // OPEN-05：新目标回到适应态；当前目标（含同组伴侣）只刷新，保留当前视口。
-        if (resetView && !IsCurrentTarget(file)) Main.RequestFitToView();
+        if (resetView && !IsCurrentTarget(file)) _host.RequestFitToView();
 
         try
         {
@@ -435,7 +380,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     /// <summary>目标是否就是当前照片（或它的同组伴侣）：这类显式打开属于刷新，不重新 Fit。</summary>
     private bool IsCurrentTarget(IFileRef file)
     {
-        var current = Main.CurrentFile;
+        var current = _host.CurrentFile;
         return current != null &&
                (HasSameStorageId(file, current.File) ||
                 current.Group?.Files.Any(member => HasSameStorageId(file, member.File)) == true);
@@ -454,12 +399,12 @@ public class FolderViewModel : ReactiveObject, IDisposable
         using var operation = BeginOpen();
         // 只有切到新目录才是新的观片（OPEN-05）；同目录入口重复打开属于刷新，保留视口。
         var isSameFolder = HasSameStorageId(folder, _currentFolder);
-        if (resetView && !isSameFolder) Main.RequestFitToView();
+        if (resetView && !isSameFolder) _host.RequestFitToView();
 
         // OPEN-08：同目录重开视为刷新,以当前照片为首选目标,且保留缩略图缓存。
         var hasExistingList = isSameFolder && _allFiles.Count > 0;
-        var preferredFile = hasExistingList && Main.CurrentFile != null && _allFiles.Contains(Main.CurrentFile)
-            ? Main.CurrentFile.File
+        var preferredFile = hasExistingList && _host.CurrentFile != null && _allFiles.Contains(_host.CurrentFile)
+            ? _host.CurrentFile.File
             : null;
 
         try
@@ -493,13 +438,13 @@ public class FolderViewModel : ReactiveObject, IDisposable
     {
         var filters = new List<FilePickFilter>
         {
-            new("所有图片", Main.Settings.SelectedFormats.Select(format => $"*{format}").ToArray())
+            new("所有图片", _host.Settings.SelectedFormats.Select(format => $"*{format}").ToArray())
             {
                 IsGenericImage = true
             }
         };
 
-        foreach (var formatItem in Main.Settings.FileFormats.Where(f => f.IsEnabled))
+        foreach (var formatItem in _host.Settings.FileFormats.Where(f => f.IsEnabled))
         {
             filters.Add(new FilePickFilter($"{formatItem.DisplayName} 文件",
                 formatItem.Extensions.Select(ext => $"*{ext}").ToArray()));
@@ -554,7 +499,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
             var opened = refresh && FindLoadedFile(file) is { } loaded
                 ? await ReloadFileAsync(loaded)
                 : await OpenSingleImageAsync(file);
-            if (opened && refresh) Main.ReportOpenFailure(StatusMessages.SinglePhotoRefreshed);
+            if (opened && refresh) _host.ReportOpenFailure(StatusMessages.SinglePhotoRefreshed);
             return opened;
         }
 
@@ -857,14 +802,14 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
             // 阶段 2 定下的当前照片不再被后续阶段改写（OPEN-02）。
             SetCurrentFile(selection, session);
-            Main.FileVM.ThumbnailList.TriggerPrefetchAroundCurrent();
+            _host.PrefetchAroundCurrent();
 
             _ = session.LoadBackgroundMetadataAsync(
                 backgroundFiles,
                 _metadataCache,
                 CreateMetadataLoadedCallback(session, backgroundFiles),
-                Main.CurrentFile,
-                Main.FileVM.ThumbnailList.VisibleWindowAround(Main.CurrentFile));
+                _host.CurrentFile,
+                _host.VisibleWindowAround(_host.CurrentFile));
 
             Console.WriteLine($"[Folder] Phase2 (UI updated): {stopwatch.ElapsedMilliseconds}ms");
         });
@@ -898,7 +843,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
         Console.Error.WriteLine($"[Folder] 枚举文件夹失败: {folder.StorageId.Value} — {exception.Message}");
         // STATE-02：打开失败必须让用户看见对象与原因，不能只写日志。
-        Main.ReportOpenFailure(StatusMessages.FolderOpenFailed(folder.Name, exception));
+        _host.ReportOpenFailure(StatusMessages.FolderOpenFailed(folder.Name, exception));
 
         if (!ReferenceEquals(_committedSession, session) && HasSameStorageId(folder, _currentFolder)
             && StorageException.IsAvailabilityFailure(exception))
@@ -953,7 +898,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
         _allFiles = files;
         _currentFolder = folder;
         FolderName = folderName;
-        SetFolderMonitor(session, retireSuperseded ? folder : null);
+        SetAvailabilityMonitor(session, retireSuperseded ? folder : null);
         foreach (var file in files) file.FolderAccessToken = FolderAccessToken;
         SetFolderUnavailable(false);
 
@@ -978,7 +923,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     {
         if (session != null && !IsSessionActive(session)) return;
 
-        Main.CurrentFile = imageFile;
+        _host.CurrentFile = imageFile;
         if (imageFile == null) return;
 
         _ = LoadCurrentExifAsync(imageFile, session?.Token ?? CancellationToken.None);
@@ -1005,16 +950,15 @@ public class FolderViewModel : ReactiveObject, IDisposable
         if (cancellationToken.IsCancellationRequested) return;
 
         // 完整 EXIF 落地后身份才可用：补齐只读数据库来源，不改变磁盘/协议来源。
-        await Main.EnsureDatabaseRatingAsync(imageFile, cancellationToken, notify: true).ConfigureAwait(false);
+        await _host.EnsureDatabaseRatingAsync(imageFile, cancellationToken, notify: true).ConfigureAwait(false);
 
         await UiDispatcher.InvokeAsync(() =>
         {
             if (cancellationToken.IsCancellationRequested) return;
-            if (!ReferenceEquals(Main.CurrentFile, imageFile)) return;
+            if (!ReferenceEquals(_host.CurrentFile, imageFile)) return;
 
             imageFile.RaisePropertyChanged(nameof(imageFile.PhotoDate));
-            Main.ControlVM.RaisePropertyChanged(nameof(Main.ControlVM.CurrentExifData));
-            Main.ControlVM.RaisePropertyChanged(nameof(Main.ControlVM.StarOpacity));
+            _host.RefreshCurrentFileMetadata();
         });
     }
 
@@ -1185,12 +1129,11 @@ public class FolderViewModel : ReactiveObject, IDisposable
             if (!isStillValid()) return;
 
             // 当前照片的 EXIF 摘要与星级按钮随刷新后的数据重画。
-            var current = Main.CurrentFile;
+            var current = _host.CurrentFile;
             if (current != null)
             {
                 current.RaisePropertyChanged(nameof(ImageFile.PhotoDate));
-                Main.ControlVM.RaisePropertyChanged(nameof(Main.ControlVM.CurrentExifData));
-                Main.ControlVM.RaisePropertyChanged(nameof(Main.ControlVM.StarOpacity));
+                _host.RefreshCurrentFileMetadata();
             }
 
             // 没有并行的阶段 3 时，这次刷新本身就是全量元数据落地，可以恢复星级就绪态。
@@ -1265,15 +1208,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
 
     /// <summary>按当前筛选条与排序设置投影一组文件（与文件栏同一份实现）。</summary>
     private PhotoListProjectionResult ProjectCurrent(IReadOnlyList<ImageFile> files)
-    {
-        var filter = Main.FileVM.FilterBar;
-        return PhotoListProjection.Project(
-            files,
-            Main.Settings,
-            filter.SelectedRatingFilters,
-            filter.SortMode,
-            filter.SortOrder);
-    }
+        => _host.ProjectFiles(files);
 
     /// <summary>开启新会话并把取消链指向它；已发布快照的旧会话保留访问租约。</summary>
     private FolderLoadSession BeginSession(IFolderRef? folder, IFileRef? target)
@@ -1325,7 +1260,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     private void ReportUnexpectedOpenFailure(string? name, Exception exception)
     {
         Console.Error.WriteLine($"[Open] 打开失败：{name} — {exception}");
-        Main.ReportOpenFailure(StatusMessages.OpenFailed(name, exception));
+        _host.ReportOpenFailure(StatusMessages.OpenFailed(name, exception));
     }
 
     /// <summary>两个存储项是否指向同一个底层对象（只比较 StorageId）。</summary>
@@ -1340,7 +1275,7 @@ public class FolderViewModel : ReactiveObject, IDisposable
     {
         if (IsHiddenFile(fileName)) return false;
         var extension = System.IO.Path.GetExtension(fileName)?.ToLowerInvariant();
-        return extension != null && Main.Settings.SelectedFormats.Contains(extension);
+        return extension != null && _host.Settings.SelectedFormats.Contains(extension);
     }
 
     /// <summary>

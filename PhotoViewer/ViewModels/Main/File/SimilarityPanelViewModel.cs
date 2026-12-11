@@ -10,59 +10,35 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
-using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;
 
 /// <summary>
 /// 相似聚类面板的视图模型。
-/// 仅当面板展开且文件栏可见时,才在 <see cref="MainViewModel.CurrentFile"/> 切换后异步调用
+/// 仅当面板展开且文件栏可见时,才在 <see cref="IFilePaneHost.CurrentFile"/> 切换后异步调用
 /// <see cref="SimilarityService"/> 计算相似项(切图不隐式推理,SCOPE-01),并暴露给
 /// <c>SimilarityListView</c>;同时通过 <see cref="ThumbnailListViewModel"/> 的加载队列,
 /// 触发相似项的缩略图加载。面板关闭时取消在途计算,重新展开后按当前图重算。
 /// 面板由两组正交开关驱动:<see cref="HasItems"/> 控制列表/占位,
 /// <see cref="ShowActionArea"/>(= <see cref="HasUnindexed"/> 或 <see cref="IsStateIndexing"/>) 控制按钮/进度条区域。
-/// 批量提取每轮自带文件快照、取消源(链接应用活跃代际与本 VM 生命周期)与根存储访问租约:
-/// 关闭面板、换目录与桌面窗口失焦都不中断,只有应用进入后台(系统后台限制)或宿主释放才终止,
-/// 已写入的部分保留、回前台不隐式续跑(SIM-03)。
+/// 批量索引的目录租赁、退后台取消、代际进度汇总与覆盖率统计由
+/// <see cref="FolderFeatureIndexSession"/> 承担;本 VM 只绑定其状态并触发命令。
 /// </summary>
 public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 {
-    private readonly MainViewModel _main;
+    private readonly IFilePaneHost _host;
     private readonly ThumbnailListViewModel _thumbnailList;
-    private readonly FolderViewModel _folder;
-
-    /// <summary>本 VM 生命周期取消源:释放即取消在途统计与提取,UI 线程不等任务结束。</summary>
-    private readonly CancellationTokenSource _lifetimeCts = new();
-
-    private readonly object _unindexedGate = new();
-    private readonly object _progressGate = new();
+    private readonly IFolderSource _folder;
+    private readonly FolderFeatureIndexSession _session;
 
     private CancellationTokenSource? _computeCts;
     private bool _disposed;
 
-    /// <summary>统计单飞:非空即有一轮在跑,新请求复用它;完成与清空在同一次 UI 提交内落定。</summary>
-    private TaskCompletionSource<bool>? _unindexedRun;
-
-    /// <summary>统计代际:目录变化与提取落库只递增它,旧代际的结果不落字段。</summary>
-    private int _unindexedVersion;
-
-    /// <summary>已提交到 UI 字段的代际。</summary>
-    private int _unindexedCommitted;
-
-    private IndexProgress? _pendingProgress;
-    private int _pendingProgressBatch;
-    private bool _progressPostScheduled;
-
-    /// <summary>提取批次代际(UI 线程推进):上一轮迟到的进度投递据此丢弃。</summary>
-    private int _indexBatch;
-
     /// <summary>
     /// 一次性抑制位:由 <see cref="SelectItemCommand"/> 置位,
     /// 目的是让"点击相似项切换主图"这一动作不反过来刷新相似面板本身(避免锚点漂移)。
-    /// 只对"由自身触发的那一次 <see cref="MainViewModel.CurrentFile"/> 变更"生效,随即复位。
+    /// 只对"由自身触发的那一次 <see cref="IFilePaneHost.CurrentFile"/> 变更"生效,随即复位。
     /// </summary>
     private bool _suppressNextRecompute;
 
@@ -73,7 +49,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     private ImageFile? _anchorFile;
 
     /// <summary>面板是否展开且文件栏可见（面板真正可见的唯一判据；不可见时不触发任何隐式推理）。</summary>
-    private bool IsPanelVisible => _main.Settings.SimilarityPanelExpanded && _main.IsThumbnailViewVisible;
+    private bool IsPanelVisible => _host.Settings.SimilarityPanelExpanded && _host.IsThumbnailViewVisible;
 
     private IReadOnlyList<SimilarityItem> _similarItems = Array.Empty<SimilarityItem>();
     /// <summary>当前相似项列表(已按分数降序),绑定到 SimilarityListView 的 ItemsSource。</summary>
@@ -94,13 +70,10 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     public bool HasItems => _similarItems.Count > 0;
 
     /// <summary>当前布局是否为行布局(分栏位于上下,决定列表方向、对齐)。</summary>
-    public bool IsRowLayout => _main.IsRowLayout;
-
-    /// <summary>主视图模型引用,模板内绑定 IsCurrent / Settings 用。</summary>
-    public MainViewModel Main => _main;
+    public bool IsRowLayout => _host.IsRowLayout;
 
     /// <summary>设置引用,供模板绑定 ShowRating 等。</summary>
-    public SettingsViewModel Settings => _main.Settings;
+    public SettingsViewModel Settings => _host.Settings;
 
     // ── 进度与覆盖度 ───────────────────────────────────────────────────────
 
@@ -212,20 +185,26 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     /// <summary>
     /// 构造相似聚类面板视图模型。
     /// </summary>
-    /// <param name="main">主视图模型</param>
+    /// <param name="host">组合根端口：布局、设置、当前照片与存储访问工厂</param>
     /// <param name="thumbnailList">主缩略图列表 VM,候选池取自其 <see cref="ThumbnailListViewModel.FilteredFiles"/></param>
-    /// <param name="folder">文件源 VM,用于获取全文件夹列表</param>
-    public SimilarityPanelViewModel(MainViewModel main, ThumbnailListViewModel thumbnailList, FolderViewModel folder)
+    /// <param name="folder">文件源端口,用于获取全文件夹列表与目录访问令牌</param>
+    public SimilarityPanelViewModel(
+        IFilePaneHost host,
+        ThumbnailListViewModel thumbnailList,
+        IFolderSource folder)
     {
-        _main = main;
+        _host = host;
         _thumbnailList = thumbnailList;
         _folder = folder;
+        _session = new FolderFeatureIndexSession(host.StorageAccess, () => _folder.AllFiles);
+        _session.StateChanged += OnIndexStateChanged;
+        _session.RunCompleted += OnIndexRunCompleted;
 
-        _main.WhenAnyValue(x => x.IsRowLayout)
+        _host.IsRowLayoutChanged
             .Subscribe(_ => this.RaisePropertyChanged(nameof(IsRowLayout)));
 
         // 切图只在面板展开且可见时重算;关闭状态下仅记住锚点,不触发任何解码或推理。
-        _main.WhenAnyValue(x => x.CurrentFile)
+        _host.CurrentFileChanged
             .Subscribe(file =>
             {
                 if (_suppressNextRecompute)
@@ -243,24 +222,21 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
         _thumbnailList.FilterProjectionChanged += OnFilterProjectionChanged;
 
         // 设置变化（阈值 / 最多数量）即时重算当前列表。
-        _main.Settings.WhenAnyValue(x => x.SimilarityThreshold, x => x.SimilarityMaxResults)
+        _host.Settings.WhenAnyValue(x => x.SimilarityThreshold, x => x.SimilarityMaxResults)
             .Skip(1)
             .Throttle(TimeSpan.FromMilliseconds(150))
             .ObserveOn(UiDispatcher.MainThreadScheduler)
             .Subscribe(tuple => { if (IsPanelVisible) _ = RecomputeAsync(_anchorFile); });
 
         // 面板展开/收起与文件栏显隐都由可见性变化统一处理(展开即按当前图重算并统计)。
-        _main.Settings.PropertyChanged += (_, args) =>
+        _host.Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.SimilarityPanelExpanded))
                 OnPanelVisibilityChanged();
         };
 
-        _main.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(MainViewModel.IsThumbnailViewVisible))
-                OnPanelVisibilityChanged();
-        };
+        _host.ThumbnailViewVisibilityChanged
+            .Subscribe(_ => OnPanelVisibilityChanged());
 
         // 目录变化:先让在途统计失效(不得提交旧目录),面板可见时立刻重扫。
         _folder.AllFilesChanged += () =>
@@ -268,7 +244,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
             if (IsPanelVisible)
                 _ = EvaluateUnindexedAsync(invalidate: true);
             else
-                Interlocked.Increment(ref _unindexedVersion);
+                _session.InvalidateCoverage();
         };
     }
 
@@ -279,7 +255,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 
     /// <summary>
     /// 释放:只取消在途相似度计算与批量提取,不阻塞 UI 线程等任务结束。
-    /// 在途提取的收尾(归还存储租约、已入库部分保留)由后台任务自己完成。
+    /// 在途提取的收尾(归还存储租约、已入库部分保留)由批处理会话自己完成。
     /// </summary>
     public void Dispose()
     {
@@ -289,36 +265,24 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 
         _computeCts?.Cancel();
         _computeCts = null;
-        // 不释放令牌源:在途任务仍要读 token 才能自己收尾。
-        _lifetimeCts.Cancel();
-
-        lock (_unindexedGate)
-        {
-            _unindexedRun?.TrySetResult(false);
-            _unindexedRun = null;
-        }
-        lock (_progressGate)
-        {
-            _pendingProgress = null;
-            _progressPostScheduled = false;
-        }
+        _session.Dispose();
     }
 
     // ── 公共命令 ────────────────────────────────────────────────────────────
 
     /// <summary>
     /// 选中相似项(命令绑定),切换主视图当前图片但保留主缩略图列表的锚点高亮。
-    /// 同时抑制本次 <see cref="MainViewModel.CurrentFile"/> 变更对相似面板的反向刷新,
+    /// 同时抑制本次 <see cref="IFilePaneHost.CurrentFile"/> 变更对相似面板的反向刷新,
     /// 保持原锚点对应的相似列表不被重排,避免操作混乱。
     /// </summary>
     /// <param name="item">被点击的相似项</param>
     public void SelectItemCommand(SimilarityItem item)
     {
         if (item?.File == null) return;
-        if (ReferenceEquals(item.File, _main.CurrentFile)) return;
+        if (ReferenceEquals(item.File, _host.CurrentFile)) return;
 
         _suppressNextRecompute = true;
-        _main.SetCurrentImageKeepAnchor(item.File);
+        _host.SetCurrentImageKeepAnchor(item.File);
     }
 
     /// <summary>面板展开时按当前图重算，并重新核对可能在面板关闭期间变化的特征覆盖度。</summary>
@@ -326,7 +290,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
     {
         if (_disposed || !IsPanelVisible) return;
 
-        _anchorFile = _main.CurrentFile;
+        _anchorFile = _host.CurrentFile;
         _ = EvaluateUnindexedAsync(invalidate: true);
         _ = RecomputeAsync(_anchorFile);
     }
@@ -351,346 +315,38 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
 
     /// <summary>
     /// 触发全文件夹批量特征提取("提取全部" / "补齐全部" 按钮)。
+    /// 目录租赁、退后台取消与进度汇总由批处理会话承担。
     /// </summary>
     public void StartIndexingCommand()
     {
-        if (IsStateIndexing) return;
-        _ = RunIndexingAsync();
+        if (IsStateIndexing || _folder.IsFolderUnavailable) return;
+        _session.TryStart(_folder.AllFiles, _folder.CurrentFolder, _folder.FolderAccessToken);
     }
 
-    // ── 未提取统计 ──────────────────────────────────────────────────────────
+    // ── 批处理会话投影 ──────────────────────────────────────────────────────
 
-    /// <summary>
-    /// 请求未提取统计:单飞(在途一轮复用)。<paramref name="invalidate"/> 只用于目录变化与提取落库,
-    /// 面板正常打开复用已提交或正在跑的一轮,不触发无谓重扫。
-    /// </summary>
+    /// <summary>批处理会话状态提交（UI 线程）：把运行态、进度、错误与覆盖率映射到绑定字段。</summary>
+    private void OnIndexStateChanged()
+    {
+        if (_disposed) return;
+        IsStateIndexing = _session.IsRunning;
+        IndexProgress = _session.Completed;
+        IndexTotal = _session.Total;
+        UnindexedCount = _session.UnindexedCount;
+        IndexError = _session.Error;
+    }
+
+    /// <summary>一轮提取收尾（UI 线程）：面板可见时按最新覆盖度重算展示。</summary>
+    private void OnIndexRunCompleted()
+    {
+        if (_disposed) return;
+        if (IsPanelVisible) _ = RecomputeAsync(_anchorFile);
+    }
+
     private Task EvaluateUnindexedAsync(bool invalidate = false)
     {
         if (_disposed || _folder.IsFolderUnavailable) return Task.CompletedTask;
-        if (invalidate) Interlocked.Increment(ref _unindexedVersion);
-
-        lock (_unindexedGate)
-        {
-            if (_unindexedRun != null) return _unindexedRun.Task;
-            if (_unindexedCommitted == Volatile.Read(ref _unindexedVersion)) return Task.CompletedTask;
-
-            var run = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _unindexedRun = run;
-            _ = RunUnindexedAsync(run);
-            return run.Task;
-        }
-    }
-
-    private async Task RunUnindexedAsync(TaskCompletionSource<bool> run)
-    {
-        using var access = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token, _folder.FolderAccessToken);
-        var token = access.Token;
-        try
-        {
-            while (!_disposed && !token.IsCancellationRequested)
-            {
-                var request = await UiDispatcher.InvokeAsync(() =>
-                    (Version: Volatile.Read(ref _unindexedVersion), Files: _folder.AllFiles.ToArray()))
-                    .ConfigureAwait(false);
-                int count = await Task.Run(() => CountUnindexedAsync(request.Files, token), token)
-                    .ConfigureAwait(false);
-                bool committed = await UiDispatcher.InvokeAsync(() =>
-                {
-                    lock (_unindexedGate)
-                    {
-                        if (!ReferenceEquals(_unindexedRun, run)) return true;
-                        if (_disposed || request.Version != Volatile.Read(ref _unindexedVersion)) return false;
-                        UnindexedCount = count;
-                        _unindexedCommitted = request.Version;
-                        run.TrySetResult(true);
-                        _unindexedRun = null;
-                        return true;
-                    }
-                }).ConfigureAwait(false);
-                if (committed) return;
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("[SimilarityPanel] 未提取统计失败: " + ex.Message);
-        }
-        finally
-        {
-            lock (_unindexedGate)
-            {
-                run.TrySetResult(false);
-                if (ReferenceEquals(_unindexedRun, run)) _unindexedRun = null;
-            }
-        }
-    }
-
-    /// <summary>
-    /// 按指纹分组统计待提取张数:同次曝光的 RAW/HEIF/JPG 只计一张,三路齐备才算已提取。
-    /// 纯后台执行(不触碰面板字段),取消按文件边界透传。
-    /// </summary>
-    private static async Task<int> CountUnindexedAsync(IReadOnlyList<ImageFile> files, CancellationToken ct)
-    {
-        var groups = await FolderFeatureIndexer.GroupByFingerprintAsync(files, ct).ConfigureAwait(false);
-
-        int unindexed = 0;
-
-        foreach (var group in groups)
-        {
-            ct.ThrowIfCancellationRequested();
-
-            try
-            {
-                // 无拍摄时间或加载异常的孤立文件也算"未提取"以保持按钮可见
-                if (string.IsNullOrEmpty(group.Fingerprint))
-                {
-                    unindexed++;
-                    continue;
-                }
-
-                // 三路齐备才算已提取:DINO CLS + patch + CV grid 任一缺失即需补齐。
-                var missing = await FolderFeatureIndexer.EvaluateMissingPartsAsync(group.Fingerprint).ConfigureAwait(false);
-                if (missing.AnyMissing) unindexed++;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[SimilarityPanel] EvaluateUnindexed skip {group.Representative.Name}: {ex.Message}");
-                unindexed++;
-            }
-        }
-
-        return unindexed;
-    }
-
-    // ── 批量提取 ────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// 启动一轮批量特征提取(入口在 UI 线程):入口快照 + 根存储租约;取消源链接应用活跃代际与本 VM 生命周期,
-    /// 只有应用进入后台或宿主释放才终止,已入库部分保留(SIM-03)。
-    /// </summary>
-    private async Task RunIndexingAsync()
-    {
-        if (_disposed || IsStateIndexing || _folder.IsFolderUnavailable) return;
-
-        var files = _folder.AllFiles;
-        if (files == null || files.Count == 0) return;
-
-        // 应用在后台时系统会立刻取消本轮:入口直接拒绝,不留"提取中"假状态。
-        if (!BatchAnalysisContext.IsApplicationActive) return;
-
-        var snapshot = files.ToArray();
-
-        IStorageAccessSession? lease;
-        try
-        {
-            // 租约在 UI 线程同步建立,必须早于换目录释放旧会话。
-            lease = AcquireRunLease(snapshot);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[SimilarityPanel] 存储访问租约建立失败: {ex}");
-            IndexError = $"{StatusMessages.FolderUnavailable}：{StatusMessages.ReasonFor(ex)}";
-            return;
-        }
-
-        try
-        {
-            int batch = ++_indexBatch;
-            ResetPendingProgress();
-            IndexProgress = 0;
-            IndexTotal = 0; // 分组总数尚未统计:先按不定态显示,由首个进度事件给出
-            IndexError = null;
-            IsStateIndexing = true;
-
-            var indexer = new FolderFeatureIndexer();
-            var folderToken = _folder.FolderAccessToken;
-            using var runCts = CancellationTokenSource.CreateLinkedTokenSource(
-                _lifetimeCts.Token, BatchAnalysisContext.ApplicationToken, folderToken);
-            var token = runCts.Token;
-
-            void OnProgress(IndexProgress progress) => QueueIndexProgress(batch, progress);
-            indexer.ProgressChanged += OnProgress;
-
-            string? error = null;
-            try
-            {
-                // Attach 是平台权限准入(binder 调用),放后台;未附加成功的文件不进本轮。
-                var attached = await Task.Run(() => AttachAll(lease, snapshot, token), token)
-                    .ConfigureAwait(false);
-                error = attached.Error;
-
-                if (attached.Files.Count > 0)
-                    await indexer.RunAsync(attached.Files, token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                // 取消语境在下面按令牌来源判定短原因,不保留异常原文。
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("[SimilarityPanel] 批量提取异常: " + ex);
-                error = StatusMessages.ReasonFor(ex);
-            }
-            finally
-            {
-                indexer.ProgressChanged -= OnProgress;
-                error ??= token.IsCancellationRequested
-                    ? folderToken.IsCancellationRequested ? StatusMessages.FolderUnavailable : CancelReason()
-                    : indexer.LastError;
-            }
-
-            // 已入库特征先失效重扫覆盖度:等待最新计数提交到 UI 之后才结束"提取中"。
-            await EvaluateUnindexedAsync(invalidate: true).ConfigureAwait(false);
-
-            // 结束动作与面板重算在同一次 UI 回合:后台不读面板字段、不改 _computeCts。
-            // 抖动徽标由特征写入事件统一驱动，不在这里重复调用。
-            try
-            {
-                await UiDispatcher.InvokeAsync(() =>
-                {
-                    FlushIndexProgress();
-                    if (_disposed) return;
-
-                    if (batch != _indexBatch) return;
-
-                    IsStateIndexing = false;
-                    IndexError = FormatIndexError(error);
-                    if (IsPanelVisible) _ = RecomputeAsync(_anchorFile);
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("[SimilarityPanel] 提取收尾失败: " + ex.Message);
-            }
-        }
-        finally
-        {
-            // 根租约持到收尾之后:RunAsync、统计与 UI 投递任一步失败都在这里归还。
-            lease?.Dispose();
-        }
-    }
-
-    /// <summary>取消语境的短原因:系统后台限制与宿主释放都不是成功(SIM-03)。</summary>
-    private string CancelReason()
-        => _lifetimeCts.IsCancellationRequested
-            ? Strings.Similarity.ErrorInterruptedExit
-            : Strings.Similarity.ErrorInterruptedBackground;
-
-    /// <summary>本轮提取失败整句的动作前缀,由文案令牌本身派生,避免与译文各写一份。</summary>
-    private static readonly string ExtractFailurePrefix = BuildExtractFailurePrefix();
-
-    /// <summary>把本轮提取失败归并为可读整句;已有完整语境时不重复前缀。</summary>
-    private static string? FormatIndexError(string? error)
-    {
-        if (string.IsNullOrEmpty(error)) return error;
-
-        return error.StartsWith(ExtractFailurePrefix, StringComparison.Ordinal)
-            || error.StartsWith(StatusMessages.FolderUnavailable, StringComparison.Ordinal)
-            || error.StartsWith(Strings.Similarity.ErrorInterruptedExit, StringComparison.Ordinal)
-            || error.StartsWith(Strings.Similarity.ErrorInterruptedBackground, StringComparison.Ordinal)
-            ? error
-            : Strings.Similarity.ErrorExtractFailed(error);
-    }
-
-    private static string BuildExtractFailurePrefix()
-    {
-        const char reasonMarker = '\u0000';
-        string probe = Strings.Similarity.ErrorExtractFailed(reasonMarker.ToString());
-        int end = probe.IndexOf(reasonMarker);
-        return end > 0 ? probe[..end] : probe;
-    }
-
-    /// <summary>建立本轮根存储访问租约(根取当前文件夹,单图模式回退首张文件);只有平台不支持的会话类型按无租约处理。</summary>
-    private IStorageAccessSession? AcquireRunLease(IReadOnlyList<ImageFile> files)
-    {
-        IStorageItemRef? root = _folder.CurrentFolder;
-        if (root == null && files.Count > 0) root = files[0].File;
-        if (root == null) return null;
-
-        try
-        {
-            return _main.StorageAccess.Create(root);
-        }
-        catch (StorageException ex) when (ex.Error == StorageError.Unsupported)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>为本轮文件建立访问准入:只返回附加成功的项,首个失败原因一并返回,不在整批上假装通过。</summary>
-    private static (IReadOnlyList<ImageFile> Files, string? Error) AttachAll(
-        IStorageAccessSession? lease, IReadOnlyList<ImageFile> files, CancellationToken token)
-    {
-        if (lease == null) return (files, null);
-
-        string? error = null;
-        var attached = new List<ImageFile>(files.Count);
-
-        foreach (var file in files)
-        {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                lease.Attach(file.File);
-                attached.Add(file);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[SimilarityPanel] Attach 失败 {file.Name}: {ex}");
-                error ??= StatusMessages.ReasonFor(ex);
-            }
-        }
-
-        return (attached, error);
-    }
-
-    /// <summary>清空上一轮遗留的待投递进度(新批次从 0 开始)。</summary>
-    private void ResetPendingProgress()
-    {
-        lock (_progressGate)
-        {
-            _pendingProgress = null;
-            _progressPostScheduled = false;
-        }
-    }
-
-    /// <summary>登记最新进度并合并投递:一轮里 UI 线程最多排一次落字段,迟到批次直接丢弃。</summary>
-    private void QueueIndexProgress(int batch, IndexProgress progress)
-    {
-        if (_disposed) return;
-
-        lock (_progressGate)
-        {
-            if (_disposed || batch != Volatile.Read(ref _indexBatch)) return;
-
-            _pendingProgress = progress;
-            _pendingProgressBatch = batch;
-            if (_progressPostScheduled) return;
-            _progressPostScheduled = true;
-        }
-
-        UiDispatcher.Post(FlushIndexProgress);
-    }
-
-    /// <summary>把最新的待投递进度落到 UI 字段;不属于当前批次的迟到值丢弃。</summary>
-    private void FlushIndexProgress()
-    {
-        IndexProgress? pending;
-        int pendingBatch;
-        lock (_progressGate)
-        {
-            pending = _pendingProgress;
-            pendingBatch = _pendingProgressBatch;
-            _pendingProgress = null;
-            _progressPostScheduled = false;
-        }
-
-        if (pending == null || _disposed || pendingBatch != _indexBatch) return;
-
-        IndexProgress = pending.Value.Completed;
-        IndexTotal = pending.Value.Total;
+        return _session.RefreshCoverageAsync(_folder.FolderAccessToken, invalidate);
     }
 
     // ── 相似度计算 ──────────────────────────────────────────────────────────
@@ -721,8 +377,8 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
             var results = await SimilarityService.FindSimilarAsync(
                     current,
                     pool,
-                    threshold: _main.Settings.SimilarityThreshold,
-                    maxResults: _main.Settings.SimilarityMaxResults,
+                    threshold: _host.Settings.SimilarityThreshold,
+                    maxResults: _host.Settings.SimilarityMaxResults,
                     ct: token)
                 .ConfigureAwait(false);
 

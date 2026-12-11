@@ -1,7 +1,6 @@
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.ViewModels.Main;
 using ReactiveUI;
 
 namespace PhotoViewer.ViewModels.Tools;
@@ -13,7 +12,7 @@ namespace PhotoViewer.ViewModels.Tools;
 /// </summary>
 public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
 {
-    private readonly MainViewModel _main;
+    private readonly IToolsHost _host;
     private readonly object _initGate = new();
     private readonly object _folderGate = new();
     private readonly object _scanGate = new();
@@ -45,9 +44,9 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
     /// <summary>整体状态（矩阵、计划、过滤、进度或结果）完成一次重算后触发，供原生视图单次刷新。</summary>
     public event Action? StateChanged;
 
-    public RatingSyncViewModel(MainViewModel main)
+    public RatingSyncViewModel(IToolsHost host)
     {
-        _main = main ?? throw new ArgumentNullException(nameof(main));
+        _host = host ?? throw new ArgumentNullException(nameof(host));
     }
 
     public IReadOnlyList<RatingSyncScope> Scopes
@@ -194,7 +193,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             _initialized = true;
         }
 
-        if (_main.FolderVM.CurrentFolder is { } currentFolder)
+        if (_host.CurrentFolder is { } currentFolder)
         {
             lock (_folderGate)
             {
@@ -285,7 +284,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
 
         IFolderRef[] folders;
         lock (_folderGate) folders = _folders.ToArray();
-        var currentFolder = _main.FolderVM.CurrentFolder;
+        var currentFolder = _host.CurrentFolder;
 
         try
         {
@@ -407,7 +406,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             var result = await Task.Run(
                 () => RatingSyncExecutor.ExecuteAsync(
                     plan,
-                    _main.Settings.SafeSetRating,
+                    _host.SafeSetRating,
                     progress,
                     token),
                 token);
@@ -422,7 +421,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
                 PublishStateChanged();
             });
 
-            await _main.RefreshAfterRatingSyncAsync(result).ConfigureAwait(false);
+            await _host.RefreshAfterRatingSyncAsync(result).ConfigureAwait(false);
             await RefreshAsync().ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

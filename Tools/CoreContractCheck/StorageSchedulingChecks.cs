@@ -64,23 +64,23 @@ internal static class StorageSchedulingChecks
     private static void HealthCheckChecks(Checks c)
     {
         c.Equal("本机卷探活周期取画像 3s", TimeSpan.FromSeconds(3),
-            FolderViewModel.ResolveHealthCheckInterval(StorageProfile.LocalFast));
+            FolderAvailabilityMonitor.ResolveHealthCheckInterval(StorageProfile.LocalFast));
         c.Equal("网络卷探活周期取画像 12s", TimeSpan.FromSeconds(12),
-            FolderViewModel.ResolveHealthCheckInterval(StorageProfile.NetworkFile));
+            FolderAvailabilityMonitor.ResolveHealthCheckInterval(StorageProfile.NetworkFile));
         c.True("协议源无固定周期时不建定时探活",
-            FolderViewModel.ResolveHealthCheckInterval(StorageProfile.RemoteProtocol) is null);
+            FolderAvailabilityMonitor.ResolveHealthCheckInterval(StorageProfile.RemoteProtocol) is null);
         c.True("负间隔视为关闭探活",
-            FolderViewModel.ResolveHealthCheckInterval(StorageProfile.LocalFast with
+            FolderAvailabilityMonitor.ResolveHealthCheckInterval(StorageProfile.LocalFast with
             {
                 HealthCheckInterval = TimeSpan.FromMilliseconds(-1),
             }) is null);
 
         c.Equal("网络卷连续 2 次失败才不可用", 2,
-            FolderViewModel.ResolveHealthFailureThreshold(StorageProfile.NetworkFile));
+            FolderAvailabilityMonitor.ResolveHealthFailureThreshold(StorageProfile.NetworkFile));
         c.Equal("本地卷首次失败即不可用", 1,
-            FolderViewModel.ResolveHealthFailureThreshold(StorageProfile.LocalFast));
+            FolderAvailabilityMonitor.ResolveHealthFailureThreshold(StorageProfile.LocalFast));
         c.Equal("USB 首次失败即不可用", 1,
-            FolderViewModel.ResolveHealthFailureThreshold(StorageProfile.RemovableUsb));
+            FolderAvailabilityMonitor.ResolveHealthFailureThreshold(StorageProfile.RemovableUsb));
     }
 
     private static void RevisionToleranceChecks(Checks c)

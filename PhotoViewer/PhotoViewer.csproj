@@ -33,6 +33,7 @@
         <Compile Remove="Core/AI/DinoFeatureExtractor.cs" />
         <Compile Remove="Core/AI/DinoModelResources.cs" />
         <Compile Remove="Core/AI/FolderFeatureIndexer.cs" />
+        <Compile Remove="Core/AI/FolderFeatureIndexSession.cs" />
         <Compile Remove="Core/AI/PatchHeatmap.cs" />
         <Compile Remove="Core/AI/SimilarityService.cs" />
         <Compile Remove="ViewModels/Main/File/SimilarityPanelViewModel.cs" />

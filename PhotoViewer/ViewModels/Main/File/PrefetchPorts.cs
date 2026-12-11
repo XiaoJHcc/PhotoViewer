@@ -16,22 +16,22 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// </summary>
 internal sealed class PrefetchBrowseSource : IPrefetchBrowseSource
 {
-    private readonly MainViewModel _main;
+    private readonly IFilePaneHost _host;
     private readonly ThumbnailListViewModel _list;
 
-    public PrefetchBrowseSource(MainViewModel main, ThumbnailListViewModel list)
+    public PrefetchBrowseSource(IFilePaneHost host, ThumbnailListViewModel list)
     {
-        _main = main;
+        _host = host;
         _list = list;
     }
 
-    public ImageFile? CurrentFile => _main.CurrentFile;
+    public ImageFile? CurrentFile => _host.CurrentFile;
 
     public IReadOnlyList<ImageFile> GetVisibleFiles() => _list.FilteredFiles;
 
     public int FlipDirection => _list.FlipDirection;
 
-    public bool IsAnalysisViewVisible => _main.IsAnalysisViewVisible;
+    public bool IsAnalysisViewVisible => _host.IsAnalysisViewVisible;
 }
 
 /// <summary>
