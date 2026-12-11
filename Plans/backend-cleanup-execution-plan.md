@@ -109,10 +109,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **B1** | 破除全部 4 处 `Core → ViewModels` 逆向依赖 | `ARCH-01`、`APP-01` | `02ed8222` | 双版 `CoreContractCheck` 门禁通过；`SettingsDefaultsCheck` 全过；全量契约保持基线既有 2/3 FAIL |
 | `[x]` | **B2** | `Core/Exif` 命名空间归位、解除 VM 越权停机与星级索引/策略快照修复 | `ARCH-01/03/04`、`EXIF-04/05` | `c9685e66` | 双版 `CoreContractCheck` AI 3334 / Standard 2990 PASS，保持基线既有 2/3 FAIL；本机 Windows `PhotoViewer.Windows` 双版 Debug 0 警告 0 错误、双版 `--pv-native-smoke` 与 Standard `--pv-native-color` 均 PASS、Windows 双版 `CoreContractCheck` 3377 / 3344 PASS（新增回归断言后 3379 / 3346 PASS，仅余既有 2 项符号链接失败）；macOS / Android / iOS 模拟器双版构建与 `WindowsTypeCheck` 双版通过 |
 | `[x]` | **B3** | 按版别独立数据根原语与 `PhotoFingerprint` 归位 B0 | `ARCH-06/08`、`IDEN-05`、`EDITION-06/08` | `f549b9e6` | 双版 `CoreContractCheck` 门禁通过（AI 3379 / Standard 3035 PASS，保持基线既有 2/3 FAIL）；本机 Windows `PhotoViewer.Windows` 双版 Debug 0 警告 0 错误、双版 `--pv-native-smoke` 与 Standard `--pv-native-color` 均 PASS、Windows 双版 `CoreContractCheck` 3377 / 3344 PASS（新增回归断言后 3379 / 3346 PASS，仅余既有 2 项符号链接失败）；`SettingsDefaultsCheck` 全过；macOS / Android / iOS 模拟器双版构建、`WindowsTypeCheck` 双版与 macOS 双版纹理缓存冒烟通过 |
-| `[ ]` | **C1** | 按 `ARCH-01` 归属表重组命名空间并补齐 4 处隐性断环 | `ARCH-01/04`、`DEC-01` | — | — |
-| `[ ]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | — | — |
-| `[ ]` | **C3** | 拆解 `MainViewModel` 与 `FolderViewModel`，打平 VM 环 | `APP-02/03`、`EXIF-04` | — | — |
-| `[ ]` | **C4** | 启动装配完整性自检与结构化日志 | `APP-04/05`、`ARCH-02/07` | — | — |
+| `[x]` | **C1** | 按 `ARCH-01` 归属表重组命名空间并补齐 4 处隐性断环 | `ARCH-01/04`、`DEC-01` | `70a1c01c` | 双版 `CoreContractCheck` AI 3381 / Standard 3036 PASS，保持基线既有 2/3 FAIL；Core 白名单全部清零，仅余 4 条 B3 VM 边、3 个压测根类型与 D2 `Core.Storage.IO` 登记；色彩/LUT/设置检查、macOS/Android 双版构建与 `WindowsTypeCheck` 双版通过，iOS C# 编译通过（签名环境失败） |
+| `[x]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | `a83d3531` | `BitmapLoader` 1857→458 行，四个协作组件落地；双版 `CoreContractCheck` AI 3381 / Standard 3036 PASS，保持基线既有 2/3 FAIL；macOS/Android 双版、`WindowsTypeCheck` 双版与 HEIF 工具构建通过，Windows 原生运行与 HEIF 全子命令待补验 |
+| `[x]` | **C3** | 拆解 `MainViewModel` 与 `FolderViewModel`，打平 VM 环 | `APP-02/03`、`EXIF-04` | `7ae5c0b9` | 双版 `CoreContractCheck` AI 3399 / Standard 3051 PASS，保持基线既有 2/3 FAIL；4 条 B3 VM 边全部清零，命名空间与类型对白名单均为 0；评分/同步/刷新回归、设置检查、macOS/iOS/Android 双版构建与 `WindowsTypeCheck` 双版通过 |
+| `[x]` | **C4** | 启动装配完整性自检与结构化日志 | `APP-04/05`、`ARCH-02/07` | `d9d16424` | 双版 `CoreContractCheck` AI 3500 / Standard 3152 PASS，保持基线既有 2/3 FAIL；共享源码与 IL `Console.Write*` 清零；设置检查、macOS/iOS/Android 双版构建与 `WindowsTypeCheck` 双版通过；macOS 真实进程 Standard 16/17、AI 17/17 槽装配冻结成功，Windows 原生、Android 重建与 Apple 设备日志待补验 |
 | `[ ]` | **D1** | 压测隔离、废弃签名与构建卫生清理 | `APP-07`、`ARCH-04/05`、`AI-07` | — | — |
 | `[ ]` | **D2** | `PhotoViewer.Heif` 对齐、`Core.Storage.IO` 拆分与 0 白名单收官 | `ARCH-01/04` | — | — |
 | `[ ]` | **D3** | 算法收口与长期文档同步 | `DEC-03`、`STOR-01` | — | — |
