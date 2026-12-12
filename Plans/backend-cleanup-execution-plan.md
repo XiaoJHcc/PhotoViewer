@@ -113,11 +113,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 | `[x]` | **C2** | 拆解 `BitmapLoader`（1,927 行上帝类） | `CACHE-01..08` | `a83d3531` | `BitmapLoader` 1857→458 行，四个协作组件落地；双版 `CoreContractCheck` AI 3381 / Standard 3036 PASS，保持基线既有 2/3 FAIL；macOS/Android 双版、`WindowsTypeCheck` 双版与 HEIF 工具构建通过，Windows 双版本原生冒烟与 HEIF `selftest`/`e2e` 通过 |
 | `[x]` | **C3** | 拆解 `MainViewModel` 与 `FolderViewModel`，打平 VM 环 | `APP-02/03`、`EXIF-04` | `7ae5c0b9` | 双版 `CoreContractCheck` AI 3399 / Standard 3051 PASS，保持基线既有 2/3 FAIL；4 条 B3 VM 边全部清零，命名空间与类型对白名单均为 0；评分/同步/刷新回归、设置检查、macOS/iOS/Android 双版构建与 `WindowsTypeCheck` 双版通过 |
 | `[x]` | **C4** | 启动装配完整性自检与结构化日志 | `APP-04/05`、`ARCH-02/07` | `d9d16424` | 双版 `CoreContractCheck` AI 3500 / Standard 3152 PASS，保持基线既有 2/3 FAIL；共享源码与 IL `Console.Write*` 清零；设置检查、macOS/iOS/Android 双版构建与 `WindowsTypeCheck` 双版通过；macOS 真实进程 Standard 16/17、AI 17/17 槽装配冻结成功；Windows 双版本原生冒烟与 Standard 色彩实测通过，Android 重建与 Apple 设备日志待补验 |
-| `[ ]` | **D1** | 压测隔离、废弃签名与构建卫生清理 | `APP-07`、`ARCH-04/05`、`AI-07` | — | — |
-| `[ ]` | **D2** | `PhotoViewer.Heif` 对齐、`Core.Storage.IO` 拆分与 0 白名单收官 | `ARCH-01/04` | — | — |
-| `[ ]` | **D3** | 算法收口与长期文档同步 | `DEC-03`、`STOR-01` | — | — |
+| `[x]` | **D1** | 压测隔离、废弃签名与构建卫生清理 | `APP-07`、`ARCH-04/05`、`AI-07` | `91cb871c` | macOS Release 双版 `CoreContractCheck` AI 3527 / Standard 3179 PASS，仅余既定 2/3 项基线失败；设置、色彩/LUT、HEIF 编译、Windows 双版类型检查与 Mac/iOS/Android 双版编译通过 |
+| `[x]` | **D2** | `PhotoViewer.Heif` 对齐、`Core.Storage.IO` 拆分与 0 白名单收官 | `ARCH-01/04` | `cc41d569` | 0 豁免硬门禁生效；Release 双版 AI 3526 / Standard 3178 PASS、Debug AI 3577 PASS，仅余既定基线失败；设置、HEIF 编译、Windows 双版类型检查与 Mac/iOS/Android 双版编译通过 |
+| `[x]` | **D3** | 算法收口与长期文档同步 | `DEC-03`、`STOR-01` | `28bd251f` | macOS Release 双版 AI 3579 / Standard 3231 PASS、5 SKIP，仅余既定 2/3 项基线失败；53 项缩放回归通过，Windows 身份断言按平台待验；设置、色彩/LUT、HEIF 编译、Windows 双版类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release 通过 |
 
 > Phase C C1–C4 本机 Windows 收口：`PhotoViewer.Windows` 双版 Debug 0 警告 0 错误；`CoreContractCheck` AI 3503 / Standard 3467 PASS、2 SKIP，仅余 2 项符号链接目录身份基线失败；`SettingsDefaultsCheck` ALL PASS；`HeifFastDecodeTest` `selftest`/`e2e` PASS；`ColorTestTool` 68 项 PASS、`ColorEngineLutCheck` 全部对照逐字节一致（缺少本地样本的检查项 SKIP）；双版 `--pv-native-smoke`（Standard 61 / AI 64 项）与 Standard `--pv-native-color`（27 项）均 0 失败、退出码 0。
+>
+> Phase D D1–D3 本机 macOS 收口：`CoreContractCheck` Release AI 3579 / Standard 3231 PASS、5 SKIP，仅余既定 2/3 项临时 SQLite 只读与 `/private` 路径基线失败；`SettingsDefaultsCheck`、`ColorTestTool`、`ColorEngineLutCheck`、`HeifFastDecodeTest` Release 编译、Windows 双版类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release 通过。iOS 完整签名受本机 `codesign` 时间戳错误阻塞；Windows 原生、HEIF 四子命令运行与各端真机项目按第 7 章交接。
 
 > Phase A 复审收口（iOS `CS0165` 修复、派生缓存锁内 epoch 防回填竞态、删除零调用无门控写入口、单图 CV 落库异常隔离及 `DiskWriteTracker`/`ApplicationActivityGate` 并发加固）已完成验收，正式放行 Phase B。
 
@@ -793,17 +795,22 @@ flowchart LR
 
 ---
 
-## 7. 非 Windows 端（macOS / iOS / Android）真机补验交接清单
+## 7. 平台构建与真机补验交接清单
 
-由于本执行计划面向 Windows 工作站落地，Apple 端（macOS / iOS）无法在 Windows 编译运行，Android 真机依赖实体设备/对应构建机验证。Phase A–D 全部提交在本机只完成静态源码对齐与 Windows/共享 Core 实测；后续移交 macOS / 真机环境时，须按以下清单逐项运行并关闭：
+Phase A–D 已在 macOS 完成共享 Core 实测、Windows C# 类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release。以下项目须在对应平台运行并关闭；编译结果不能替代原生运行与真机验收。
 
-| 状态 | 平台 | 补验项目 | 关联里程碑与规范 ID | 建议验证命令 / 依据（按 `DEV.md`） |
+| 状态 | 平台 | 补验项目 | 关联里程碑与规范 ID | 当前证据与验证命令 / 依据（按 `DEV.md`） |
 |---|---|---|---|---|
-| `[ ]` | **macOS** | Standard & AI 双版全量编译 + 原生套件冒烟（验证 Phase A–D 全部命名空间、端口迁入 `ViewModels.Hosting`、结构化日志与按显示名派生独立数据根 `PhotoViewer` / `PhotoViewer AI`） | `A1–D3`、`ARCH-01/06/08`、`APP-04/05/06` | `dotnet build PhotoViewer.Mac -c Debug -p:PhotoViewerEdition=standard` / `ai` + `--pv-native-smoke` 全套件 |
-| `[ ]` | **macOS** | 实测 Finder 拖入路径与目录枚举路径的 Unicode 规范化一致（含 NFD/NFC 与大小写不敏感/敏感卷） | `D3`、`STOR-01` | 运行 `MacOpenPaths` 拖入与目录枚举实测对照 `StorageItemId` 一致性 |
-| `[ ]` | **macOS** | 8 位 Skia ≥ 2× 预滤波与 `ColorEngine` 解耦后，双版色彩与缩略图观感核对 | `C1`、`D3`、`DEC-03` | macOS 原生验收及实际样本目视核对 |
-| `[ ]` | **iOS / iPadOS** | Standard & AI 双版编译（模拟器 & 真机）+ 核心验收套件（验证 `ViewModels.Hosting`、沙盒内 `PhotoViewer` 数据根、`IAnalysisHost` 代理标记接线、`AppBootstrapValidator`） | `A1–D3`、`ARCH-01/08`、`APP-04/05` | `dotnet build PhotoViewer.iOS -c Debug -p:PhotoViewerEdition=standard` / `ai` + `simctl` / `devicectl` 跑 `--pv-native-{photo,analysis,similarity,tools,settings,faults,edition}-check` |
-| `[ ]` | **iOS / iPadOS** | 退后台 `DidEnterBackground`：统一应用活跃闸置非活跃、取消在途预取/批量提取，并实测 `BeginBackgroundTask` 申请后台执行时间保护在途不可取消写盘区间 | `A3`、`APP-06`、`ARCH-09` | 真机触发评分写入/特征写库瞬间按 Home 退后台，核对写盘完成与日志收尾 |
-| `[ ]` | **iOS / iPadOS** | APFS 真机实测 `library.db` 启用 `PRAGMA synchronous=FULL` 后连续按键评分事务延迟（确认无可见卡顿） | `A1`、`DATA-03` | iPhone / iPad 真机 `--pv-native-rating-control-check` 与连续快捷键/点选实测 |
-| `[ ]` | **Android** | Standard & AI 双版编译 + 真机/模拟器 `pv-check` 全套件（含 `all`、`background`、`color`、`storage`、`rating-perf`、`edition`、`faults`） | `A1–D3`、`APP-05/06`、`DEC-05/07` | `dotnet build PhotoViewer.Android`（含 `-p:PhotoViewerAndroidStorageChecks=true`）+ `adb shell am start ... --es pv-check <mode>` |
-| `[ ]` | **Android** | NNAPI（Android 15 起弃用）对比 XNNPACK / CPU 推理性能真机实测并落地切换推理加速提供器 | `C4`、`APP-05`、`AI-07` | AI 版真机对照 `dinov3_vits16.onnx` 在 NNAPI / XNNPACK / CPU 下的单次耗时与 `cos_mean` 数值一致性 |
+| `[ ]` | **Windows** | Standard & AI 双版 Debug/Release 原生构建与原生冒烟，Standard 原生色彩检查；覆盖展示解码目标、资源逻辑标识、结构化日志与独立数据根 | `A1–D3`、`ARCH-05/06/08`、`APP-04/05` | 双版 `WindowsTypeCheck` 已通过；执行 `dotnet build PhotoViewer.Windows -c Debug -p:PhotoViewerEdition=standard` / `ai`，再跑双版 `--pv-native-smoke` 与 Standard `--pv-native-color` |
+| `[ ]` | **Windows** | `HeifFastDecodeTest` 的 `selftest` / `e2e` / `smoke` / `read` 全运行，覆盖新 libheif 回落端口与既有色彩/租约契约 | `D2`、`DEC-02/05/06` | Release 编译已通过；运行 `dotnet run --project Tools/HeifFastDecodeTest -c Release -- <子命令>` |
+| `[ ]` | **Windows** | 实跑 STOR-01 大小写身份断言：混合大小写、`file:` URI、目录枚举拼接与缺失文件身份一致 | `D3`、`STOR-01` | macOS 对应 5 项均为显式 SKIP；在 Windows 跑双版 `CoreContractCheck`，确认 Windows 分支实际 PASS |
+| `[ ]` | **macOS** | Standard & AI 原生套件冒烟，验证命名空间、宿主端口、结构化日志与独立数据根 `PhotoViewer` / `PhotoViewer AI` | `A1–D3`、`ARCH-01/06/08`、`APP-04/05/06` | 双版 Release 构建已通过；从包内可执行文件运行 `--pv-native-smoke` 全套件 |
+| `[ ]` | **macOS** | 实测 Finder 拖入与目录枚举的 Unicode 规范化一致（NFD/NFC、大小写不敏感/敏感卷） | `D3`、`STOR-01` | 运行 `MacOpenPaths` 拖入与目录枚举实测，对照 `StorageItemId` 一致性 |
+| `[ ]` | **macOS / Windows** | 8 位 ≥2× 预滤波后的色彩、导航图与缩略图观感；核对 DINO 新旧预处理输入及既有特征向量的 cosine 影响 | `C1`、`D3`、`DEC-03`、`AI-04` | 53 项共享缩放回归与 `ColorTestTool` / `ColorEngineLutCheck` 已通过；用真实 P3/RAW/透明样本做原生验收，并抽样重算既有特征向量 |
+| `[ ]` | **iOS / iPadOS** | Standard & AI 模拟器/真机完整签名构建与核心验收套件，验证沙盒数据根、代理标记与启动装配 | `A1–D3`、`ARCH-01/08`、`APP-04/05` | 双版 Release C# Compile 已通过；完整签名受本机 `codesign` 时间戳错误阻塞。修复签名环境后以 `simctl` / `devicectl` 跑 `--pv-native-{photo,analysis,similarity,tools,settings,faults,edition}-check` |
+| `[ ]` | **iOS / iPadOS** | 退后台活跃闸、预取/批量取消与 `BeginBackgroundTask` 保护不可取消写盘区间 | `A3`、`APP-06`、`ARCH-09` | 真机触发评分写入/特征写库瞬间按 Home，核对写盘完成与日志收尾 |
+| `[ ]` | **iOS / iPadOS** | APFS 上 `library.db` 的 `synchronous=FULL` 连续评分事务延迟 | `A1`、`DATA-03` | 真机运行 `--pv-native-rating-control-check` 并连续点选/快捷键评分 |
+| `[ ]` | **Android** | Standard & AI 真机/模拟器 `pv-check` 全套件（`all`、`background`、`color`、`storage`、`rating-perf`、`edition`、`faults`），并核对 RAW 代理预滤波观感 | `A1–D3`、`APP-05/06`、`DEC-03/05/07` | 双版 Release 完整构建已通过；按 DEV 构建验收包后用 `adb shell am start ... --es pv-check <mode>` |
+| `[ ]` | **Android** | NNAPI 对比 XNNPACK / CPU 推理性能与数值一致性，落地推理加速提供器切换 | `C4`、`APP-05`、`AI-07` | AI 版真机对照 `dinov3_vits16.onnx` 在 NNAPI / XNNPACK / CPU 下的单次耗时与 `cos_mean` |
+
+独立仓 `Training/DatasetBuilder` 直接引用共享工程，需在其仓库显式绑定并透传 `PhotoViewerEdition=ai`；预滤波口径变化后，训练渲染缓存与既有特征库应按抽样 cosine 结果决定是否重建。

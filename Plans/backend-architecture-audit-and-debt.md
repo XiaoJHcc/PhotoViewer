@@ -1,7 +1,7 @@
 # 后台架构现状审计、跨系统耦合与分阶段清理路线图
 
 > **文档定位**：本文属于 `Plans/` 任务与重构待办层，基于 **2026-12-10** 代码基线（`HEAD 0d5c1ff`，累计 690 commits）对后台架构开展现状审计、跨边界耦合诊断、高风险并发与正确性缺陷盘点、年久失修欠账测绘、历史计划漂移核对，并给出分阶段清理路线图。  
-> **与 `Design/backend/` 的分工**：`Design/backend/` 维护纯净的长期目标架构与后台行为契约（`ARCH-*`、`DATA-*`、`STOR-*`、`AI-*`、`EXIF-*`、`CONF-*`、`APP-*`、`DEC-*`）；本文只记录现行实现相对目标契约的差距与清理待办，不在 `Design/` 中堆砌任务补丁或现状抱怨。
+> **与 `Design/backend/` 的分工**：`Design/backend/` 维护纯净的长期目标架构与后台行为契约（`ARCH-*`、`DATA-*`、`STOR-*`、`AI-*`、`EXIF-*`、`CONF-*`、`APP-*`、`DEC-*`）；本文记录基线差距、清理路线图与执行结果，不在 `Design/` 中堆砌任务补丁或现状抱怨。第 2–5 章保留基线审计证据，里程碑收口状态见第 7 章。
 
 ---
 
@@ -182,3 +182,35 @@
 - **标准版 CV 持久化**：两版分析栏在「即时计算 CV」授权下对全分辨率原图的 CV 未提取回退结果写入 `cv_grid`（雾天增强图不写），标准版抖徽标随浏览逐步可用；诊断页保持只读；标准版不增加批量提取入口（`SCOPE-03`、`ANALYSIS-09`、`EDITION-01/05`、`AI-03`、`DATA-07`）。
 - **星级数据库与星级同步的开放排期**：随 PTP 无线连接相机在下个版本开放；`SETTINGS-09`、`TOOLS-01/02/07` 作为目标规范保留，当前版本的入口屏蔽状态记录在 `Design/status.md`。本版本内的屏蔽必须改由功能开放策略实现，不得继续在 `SettingsDocumentCodec` 中改写持久化值（`CONF-01`）。`io_cache.db` 的生产读写与远端协议源一并排期，在此之前按 `DATA-05` 惰性建库，不产生空库。
 
+---
+
+## 7. 清理执行收口与后续事项
+
+A1–D3 均按 [backend-cleanup-execution-plan.md](./backend-cleanup-execution-plan.md) 独立提交并通过对应验证。提交与最终状态如下：
+
+| 里程碑 | 提交 SHA | 收口结果 |
+|---|---|---|
+| A1 | `6dfc8ef` | 三库并发、清库代际与标准版后台守卫落地 |
+| A2 | `eedda3e` | 单飞取消隔离与两版单图 CV 落库闭环落地 |
+| A3 | `6dbff8d` | 统一活跃闸、退出有界等待与设置开放策略落地 |
+| A4 | `630ff28` | 准入异常、HEIF 尺寸语义与每请求诊断结果落地 |
+| B0 | `4ebc5faf` | 编译产物命名空间依赖门禁与契约参数断言落地 |
+| B1 | `02ed8222` | Core 对 ViewModels 的四处逆向依赖清零 |
+| B2 | `c9685e66` | Exif 命名空间归位、VM 越权停机解除、星级索引与策略时序修复 |
+| B3 | `f549b9e6` | 双版独立数据根与 B0 指纹原语落地 |
+| C1 | `70a1c01c` | B0–B3 类型归位与模块循环依赖清零 |
+| C2 | `a83d3531` | `BitmapLoader` 拆为四个协作组件与薄门面 |
+| C3 | `7ae5c0b9` | 评分协调下沉、目录编排拆分与 VM 环清零 |
+| C4 | `d9d16424` | 启动装配自检、冻结与结构化日志落地 |
+| D1 | `91cb871c` | Release 压测剥离、废弃签名清理、显式版别与中立资源标识落地 |
+| D2 | `cc41d569` | `Core.Storage` 纯契约化、`Core.Storage.IO` 与 HEIF 回落端口落地，架构门禁物理删除全部豁免 |
+| D3 | `28bd251f` | 8 位大倍率预滤波、Windows 身份回归与长期文档同步落地 |
+
+最终 macOS 验证为 `CoreContractCheck` Release AI 3579 / Standard 3231 PASS、5 SKIP，仅余既定 2/3 项临时 SQLite 只读与 `/private` 路径基线失败；设置、色彩/LUT、HEIF 编译、Windows 双版类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release 通过。平台原生运行与真机项目见执行计划第 7 章。
+
+后续事项：
+
+- `RawLoader.LastDecodeError` 仍是进程级可变错误字段；HEIF 已改为每请求结果对象，RAW 可按同一契约另行收敛。
+- `MaterializedFileCache` / `IFileMaterializer`、`IPrefetchedMetadataProvider` 与 `IEmbeddedThumbnailProvider` 等待远端协议源生产接线；`io_cache.db` 的生产读写随该排期开放。
+- Android 推理加速提供器的 NNAPI / XNNPACK / CPU 真机对比与切换尚未执行。
+- `Training/DatasetBuilder` 独立仓需显式透传 AI 版别；DINO 预滤波变化后的训练缓存与既有特征向量需抽样评估。

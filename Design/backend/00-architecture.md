@@ -25,7 +25,7 @@ flowchart TD
 | **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
 | | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
 | | `Core.Diagnostics` | 日志门面与私有滚动输出端（`ARCH-07`） | `AppLog`、`AppLogFactory`、`RollingLogFile` |
-| | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、协议源扩展接口、文件选择端口 |
+| | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`IMaterializedFile`、`StorageException`、协议源扩展接口、文件选择端口 |
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
 | | `Core.Imaging` | 像素载体与纯几何 | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
 | | `Core.Input` | 平台中立手势模型 | `GestureKey`、`GestureModifiers`、`AppGesture` |
@@ -45,6 +45,7 @@ flowchart TD
 | **B4** | 四端头工程、`PhotoViewer.Apple` | 原生解码/渲染/卷探测/权限租约/外部打开实现与启动装配 | — |
 | | `PhotoViewer.Shared` | 跨壳共享源（只链接进头工程）：纯几何、布局与输入命令派发 | `InputCommandMap`、各布局几何 |
 | | `PhotoViewer.Heif` | 跨壳共享源（只链接进 Windows/Android 头与诊断工具）：`Core.Decoding` libheif 回落端口的实现 | `LibHeifColorDecoder` |
+| | `PhotoViewer.Benchmark` | 仅在 `DEBUG` 或 `PHOTOVIEWER_BENCHMARK` 构型编译的压测驱动；正式 Release 程序集不包含 | `StressFlipDriver` |
 
 `Tools/` 不参与分层：可引用任意层，不得被任何层引用。
 
