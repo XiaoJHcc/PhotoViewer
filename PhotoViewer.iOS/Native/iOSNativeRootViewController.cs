@@ -2465,7 +2465,9 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _sessionStarted = true;
         ReportViewport();
         _session.SetFile(_main.CurrentFile?.File);
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         StressFlipDriver.MaybeStart(_main, _session);
+#endif
     }
 
     /// <summary>会话产物变化：产物直接交 Metal 上传（不建第二份主图缓冲），并刷新空态/加载/错误提示。</summary>

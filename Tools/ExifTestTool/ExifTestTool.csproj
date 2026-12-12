@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- 单版工具绑定 AI 版共享 Core；命令行 -p:PhotoViewerEdition=standard|ai 仍可覆盖。 -->
+    <PhotoViewerEdition>ai</PhotoViewerEdition>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,7 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\PhotoViewer\PhotoViewer.csproj" />
+    <ProjectReference Include="..\..\PhotoViewer\PhotoViewer.csproj"
+                      AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />
   </ItemGroup>
 
 </Project>

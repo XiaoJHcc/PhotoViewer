@@ -62,19 +62,23 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Shared", Layer.B4),
         new("PhotoViewer.Heif", Layer.B4),
 
-        // 棘轮例外：压测驱动器暂留根命名空间，待从发行程序集剥离后删除。
+        // 压测驱动器只在 Debug 与压测构建中参与编译，根命名空间登记随构型保留。
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         new("PhotoViewer", Layer.B4, IncludesSubnamespaces: false),
+#endif
     ];
 
     /// <summary>根 <c>PhotoViewer.Core</c> 不承载类型。</summary>
     private static readonly string[] BaselineRootCoreTypes = [];
 
-    /// <summary>根 PhotoViewer 的现存类型清单；压测隔离后删除。</summary>
+    /// <summary>根 PhotoViewer 的现存类型清单；仅在压测驱动器参与编译的构型下存在。</summary>
     private static readonly string[] BaselineRootTypes =
     [
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         "PhotoViewer.StressFlipDriver",
         "PhotoViewer.StressFlipMode",
         "PhotoViewer.StressFlipStep",
+#endif
     ];
 
     /// <summary>

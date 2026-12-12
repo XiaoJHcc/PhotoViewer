@@ -349,23 +349,23 @@ internal static class PresentationCacheChecks
         public int Calls => Volatile.Read(ref _calls);
 
         public Task<DecodedImage?> DecodeAsync(
-            IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+            IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
             var (sourceWidth, sourceHeight) = Sources.TryGetValue(file.Name, out var source) ? source : (1200, 800);
             var (width, height) = DisplayOverrides.TryGetValue(file.Name, out var display)
                 ? display
-                : ScaleToTarget(sourceWidth, sourceHeight, maxLongEdge);
+                : ScaleToTarget(sourceWidth, sourceHeight, target);
             return Task.FromResult<DecodedImage?>(CreateImage(width, height, sourceWidth, sourceHeight, encoding));
         }
 
         public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)
             => Task.FromResult<DecodedImage?>(null);
 
-        private static (int Width, int Height) ScaleToTarget(int sourceWidth, int sourceHeight, int? maxLongEdge)
+        private static (int Width, int Height) ScaleToTarget(int sourceWidth, int sourceHeight, ProxyDecodeTarget target)
         {
             int sourceLongEdge = Math.Max(sourceWidth, sourceHeight);
-            if (maxLongEdge is not { } edge || sourceLongEdge <= edge) return (sourceWidth, sourceHeight);
+            if (target.ResolveMaxLongEdge(sourceWidth, sourceHeight) is not { } edge) return (sourceWidth, sourceHeight);
             double scale = (double)edge / sourceLongEdge;
             return (Math.Max(1, (int)Math.Round(sourceWidth * scale)),
                 Math.Max(1, (int)Math.Round(sourceHeight * scale)));

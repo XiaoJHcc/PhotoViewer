@@ -64,7 +64,9 @@ public partial class App : Application
             var toolsCheck = LaunchArgs.Contains("--pv-native-tools");
             var toolsHold = LaunchArgs.Contains("--pv-native-tools-hold");
             var activationCheck = LaunchArgs.Contains("--pv-native-activation-check");
+#if DEBUG || PHOTOVIEWER_BENCHMARK
             var stress = WindowsNativeApplication.StressRequested;
+#endif
             var perfProbeFolder = WindowsNativeApplication.PerfProbeFolder;
             var thumbProbePaths = WindowsHeifThumbProbe.ParsePaths(LaunchArgs);
             DebugSettings.XamlResourceReferenceFailed += (_, e) =>
@@ -229,6 +231,7 @@ public partial class App : Application
             NativeStartupLog.Write("startup complete");
 
             // 压测在窗口与 PhotoLoadSession 就绪后启动(与 Mac 同一注入点)。
+#if DEBUG || PHOTOVIEWER_BENCHMARK
             if (stress)
             {
                 // 压测期间不跑后台特征索引:索引会解 560 缩略图并抢占解码与 CPU,把翻页延迟混成"索引延迟"。
@@ -269,6 +272,7 @@ public partial class App : Application
                 NativeStartupLog.Write("stress: start, similarity panel collapsed, feature indexing off");
                 StressFlipDriver.MaybeStart(_main, _window);
             }
+#endif
         }
         catch (Exception ex)
         {

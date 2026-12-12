@@ -35,19 +35,6 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
     /// <summary>顶替预览的目标长边(约 2 MP,与各平台内嵌预览口径一致);只补空窗,不冒充代理。</summary>
     private const int QuickPreviewLongEdge = 2048;
 
-    /// <summary>旧单值长边入口:按长边上限转发到 <see cref="ProxyDecodeTarget"/> 目标版本。</summary>
-    /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限;null 表示全分辨率。</param>
-    /// <param name="encoding">本次请求的像素编码。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
-    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-        => DecodeAsync(
-            file,
-            maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
-            encoding,
-            cancellationToken);
-
     /// <summary>Windows 主图解码支持线性 RGBA16F 与可由 GPU 线性化的 8 位 RGBA;其它编码显式拒绝,不做隐式降级。</summary>
     /// <remarks>
     /// 适应区目标按各路径的源图与显示朝向解析:HEIF 快速路径取容器方向、libheif 回落取显示朝向,

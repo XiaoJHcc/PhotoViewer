@@ -92,7 +92,7 @@ internal sealed class InflightDecodeCoordinator
                 return cached;
             }
 
-            // 在途键区分适应区框与旧长边口径：不同框的请求不得互相合并。
+            // 在途键区分适应区框与长边上限口径：不同框的请求不得互相合并。
             var flightKey = hint.FitBox.IsValid
                 ? $"{filePath}#fit{hint.FitBox.Width}x{hint.FitBox.Height}"
                 : $"{filePath}#proxy{hint.MaxLongEdge}";
@@ -300,7 +300,7 @@ internal sealed class InflightDecodeCoordinator
     {
         var totalSw = Stopwatch.StartNew();
 
-        // 适应区目标按框内 3:2 常规画幅取两种朝向较大者估算；旧长边口径沿用 3:2 横图公式。
+        // 适应区目标按框内 3:2 常规画幅取两种朝向较大者估算；长边上限口径沿用 3:2 横图公式。
         // 解码完成后 permit.SetActual 精确校正，编码必须取本次目标档的实际字节数。
         long estimate;
         if (hint.FitBox.IsValid)
@@ -365,7 +365,7 @@ internal sealed class InflightDecodeCoordinator
         }
         DecodedImage? proxy;
         bool preRotated;
-        // 适应区目标要按显示朝向解析长边，先读方向；旧长边口径对 90° 旋转对称，不需要提前读。
+        // 适应区目标要按显示朝向解析长边，先读方向；长边上限口径对 90° 旋转对称，不需要提前读。
         int orientation = target.HasFitBox ? await GetExifOrientationAsync(file).ConfigureAwait(false) : 1;
 
         if (HeifLoader.IsHeifFile(file))
@@ -493,7 +493,7 @@ internal sealed class InflightDecodeCoordinator
         if (decoder != null)
         {
             using var _ = DecodeContext.Enter(ticket);
-            return await decoder.DecodeAsync(file, null, encoding, ct).ConfigureAwait(false);
+            return await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, encoding, ct).ConfigureAwait(false);
         }
         try
         {

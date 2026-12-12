@@ -235,19 +235,12 @@ public partial class SettingsViewModel
             : _deviceSafeCapacityBytes;
 
         var fitBox = BitmapLoader.ProxyFitTarget;
-        _deviceCacheEstimate = fitBox.IsValid
-            ? DeviceCacheCapability.Compute(
-                MemoryGovernor.GetSystemMemoryInfo(),
-                capacityBytes,
-                fitBox,
-                BitmapLoader.ProxyBytesPerPixel,
-                BitmapLoader.NormalFullBytesPerPixel)
-            : DeviceCacheCapability.Compute(
-                MemoryGovernor.GetSystemMemoryInfo(),
-                capacityBytes,
-                BitmapLoader.ProxyTargetLongEdge,
-                BitmapLoader.ProxyBytesPerPixel,
-                BitmapLoader.NormalFullBytesPerPixel);
+        _deviceCacheEstimate = DeviceCacheCapability.Compute(
+            MemoryGovernor.GetSystemMemoryInfo(),
+            capacityBytes,
+            fitBox,
+            BitmapLoader.ProxyBytesPerPixel,
+            BitmapLoader.NormalFullBytesPerPixel);
 
         RefreshCacheLimitWarning();
         this.RaisePropertyChanged(nameof(BitmapCacheCountInfo));

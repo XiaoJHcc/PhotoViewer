@@ -120,7 +120,7 @@ internal static class TestPlatform
     internal sealed class AssemblyDoublePresentationDecoder : IPresentationImageDecoder
     {
         public Task<DecodedImage?> DecodeAsync(
-            IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+            IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
             => Task.FromResult<DecodedImage?>(null);
 
         public Task<DecodedImage?> DecodeThumbnailAsync(
@@ -166,6 +166,6 @@ internal static class TestPlatform
 
     internal sealed class AssemblyDoubleResourceProvider : IAppResourceProvider
     {
-        public Stream? OpenAsset(Uri uri) => null;
+        public Stream? OpenAsset(string logicalPath) => null;
     }
 }

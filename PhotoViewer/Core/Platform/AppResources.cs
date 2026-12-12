@@ -4,16 +4,16 @@ using System.IO;
 namespace PhotoViewer.Core.Platform;
 
 /// <summary>
-/// 应用打包资源访问接口(如内嵌 ONNX 模型)。由 UI 层实现,Core 经 <see cref="AppResources"/> 门面调用。
+/// 应用打包资源访问接口(如内嵌 ONNX 模型)。由各平台头工程实现,Core 经 <see cref="AppResources"/> 门面调用。
 /// </summary>
 public interface IAppResourceProvider
 {
     /// <summary>
-    /// 打开资源流。调用方负责释放。
+    /// 按平台中立逻辑标识打开资源流。调用方负责释放。
     /// </summary>
-    /// <param name="uri">资源 URI。</param>
+    /// <param name="logicalPath">包内相对路径,例如 <c>models/dinov3_vits16.onnx</c>。</param>
     /// <returns>资源流;不存在返回 null。</returns>
-    Stream? OpenAsset(Uri uri);
+    Stream? OpenAsset(string logicalPath);
 }
 
 /// <summary>
@@ -36,14 +36,15 @@ public static class AppResources
     }
 
     /// <summary>
-    /// 打开资源流;资源不存在时返回 null。未注入实现属于装配缺项,直接抛错。
+    /// 按逻辑标识打开资源流;资源不存在时返回 null。未注入实现属于装配缺项,直接抛错。
     /// </summary>
-    /// <param name="uri">资源 URI。</param>
+    /// <param name="logicalPath">包内相对路径,例如 <c>models/dinov3_vits16.onnx</c>。</param>
     /// <returns>资源流;不存在返回 null。</returns>
-    public static Stream? OpenAsset(Uri uri)
+    public static Stream? OpenAsset(string logicalPath)
     {
+        ArgumentException.ThrowIfNullOrEmpty(logicalPath);
         var impl = _impl ?? throw new InvalidOperationException(
             "AppResources 未初始化:请在应用启动装配阶段调用 AppResources.Initialize。");
-        return impl.OpenAsset(uri);
+        return impl.OpenAsset(logicalPath);
     }
 }

@@ -5,9 +5,16 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>latest</LangVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <PhotoViewerEdition Condition="'$(PhotoViewerEdition)' == ''">ai</PhotoViewerEdition>
         <DefineConstants Condition="'$(PhotoViewerEdition)' == 'ai'">$(DefineConstants);PHOTOVIEWER_DINO</DefineConstants>
     </PropertyGroup>
+
+    <!-- 版别只由外部传入：头工程与工具工程经 ProjectReference 的 AdditionalProperties 透传，工程文件不落默认值。 -->
+    <Target Name="_RequireExplicitEdition"
+            BeforeTargets="Restore;PrepareForBuild"
+            Condition="'$(DesignTimeBuild)' != 'true'">
+        <Error Condition="'$(PhotoViewerEdition)' != 'standard' And '$(PhotoViewerEdition)' != 'ai'"
+               Text="构建共享工程必须显式指定发行版本：-p:PhotoViewerEdition=standard（标准版）或 -p:PhotoViewerEdition=ai（AI 版）。头工程与工具工程通过 ProjectReference 的 AdditionalProperties 传入版别，运行命令见 DEV.md。" />
+    </Target>
 
     <ItemGroup>
         <InternalsVisibleTo Include="CoreContractCheck" />

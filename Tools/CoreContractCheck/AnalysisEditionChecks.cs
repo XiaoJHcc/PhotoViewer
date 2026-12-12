@@ -33,6 +33,7 @@ internal static class AnalysisEditionChecks
     public static async Task RunAsync(Checks c, string root)
     {
         c.Section("分析栏即时计算 / CV 诊断口径");
+        CvHeatmapChecks.Run(c);
         UiDispatcher.Initialize(new InlineDispatcher());
         var presentation = PresentationInjection.Capture();
         var resources = ResourceInjection.Capture();
@@ -952,7 +953,7 @@ internal static class AnalysisEditionChecks
         }
 
         public Task<DecodedImage?> DecodeAsync(
-            IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+            IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
             => Task.FromResult<DecodedImage?>(CreateFullImage());
 
         public Task<DecodedImage?> DecodeThumbnailAsync(
@@ -987,9 +988,9 @@ internal static class AnalysisEditionChecks
 
         public int ModelRequests => Volatile.Read(ref _modelRequests);
 
-        public Stream? OpenAsset(Uri uri)
+        public Stream? OpenAsset(string logicalPath)
         {
-            if (uri.AbsolutePath.EndsWith("dinov3_vits16.onnx", StringComparison.Ordinal))
+            if (logicalPath.EndsWith("dinov3_vits16.onnx", StringComparison.Ordinal))
                 Interlocked.Increment(ref _modelRequests);
             return null;
         }

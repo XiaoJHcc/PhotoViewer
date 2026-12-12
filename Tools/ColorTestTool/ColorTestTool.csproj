@@ -5,8 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 本工具含 DINO 输入对拍，仅绑定 AI 版共享 Core。 -->
+    <PhotoViewerEdition>ai</PhotoViewerEdition>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../PhotoViewer/PhotoViewer.csproj" />
+    <ProjectReference Include="../../PhotoViewer/PhotoViewer.csproj"
+                      AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />
   </ItemGroup>
 </Project>

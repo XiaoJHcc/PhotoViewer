@@ -61,8 +61,8 @@ public readonly record struct ProxyDecodeTarget(int MaxLongEdge, ProxyFitBox Fit
     public bool IsFull => !HasFitBox && MaxLongEdge <= 0;
 
     /// <summary>
-    /// 旧解码器只接受单值长边上限时的回退值：有适应区取框的长边，否则取长边上限；
-    /// 全分辨率返回 null。
+    /// 只接受单值长边上限的解码门面（HEIF/RAW 回落）可用的回退值：有适应区取框的长边，
+    /// 否则取长边上限；全分辨率返回 null。
     /// </summary>
     public int? FallbackMaxLongEdge => HasFitBox ? FitBox.LongEdge : (MaxLongEdge > 0 ? MaxLongEdge : null);
 

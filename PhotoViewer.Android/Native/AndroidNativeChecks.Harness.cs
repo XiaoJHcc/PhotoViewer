@@ -225,14 +225,15 @@ internal static partial class AndroidNativeChecks
     private static string EnsureFaultFullFailJpeg(Activity activity)
     {
         var path = IOPath.Combine(EnsureFaultsFolder(activity), "fault-full-fail.jpg");
-        int longEdge = Math.Max(4200, BitmapLoader.ProxyTargetLongEdge + 800);
+        int proxyLongEdge = BitmapLoader.ProxyFitTarget.LongEdge;
+        int longEdge = Math.Max(4200, proxyLongEdge + 800);
         int width = longEdge, height = Math.Max(1, longEdge * 2 / 3);
         if (File.Exists(path) && new FileInfo(path).Length > 0)
         {
             // 视口变大（横屏/高密度）后旧素材可能已不再触发代理，按需重写。
             var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
             BitmapFactory.DecodeFile(path, bounds);
-            if (bounds.OutWidth > 0 && Math.Max(bounds.OutWidth, bounds.OutHeight) > BitmapLoader.ProxyTargetLongEdge)
+            if (bounds.OutWidth > 0 && Math.Max(bounds.OutWidth, bounds.OutHeight) > proxyLongEdge)
                 return path;
         }
         WriteCheckJpeg(path, width, height);

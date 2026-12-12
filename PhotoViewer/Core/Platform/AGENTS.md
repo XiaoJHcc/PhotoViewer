@@ -11,7 +11,7 @@
 | [UiDispatcher.cs](UiDispatcher.cs) | UI 线程调度门面：`IUiDispatcher` + 静态门面，启动期注入；附 Rx 用 `MainThreadScheduler`，Core/VM 不直接引用平台调度器。 |
 | [ApplicationActivityGate.cs](ApplicationActivityGate.cs) | 进程唯一应用活跃闸：活跃状态、单调代际、失活取消/回前台重建令牌与状态变化事件；预取与批量分析只消费此闸。 |
 | [DiskWriteTracker.cs](DiskWriteTracker.cs) | 不可取消写盘区间追踪：评分写回、星级同步单文件写入与特征库事务登记；提供有界等待入口，写盘不接收生命周期取消。 |
-| [AppResources.cs](AppResources.cs) | 应用打包资源访问：`IAppResourceProvider` + `AppResources` 门面，启动期注入；资源不存在时返回 null，未注入即抛 `InvalidOperationException`（装配缺项）。 |
+| [AppResources.cs](AppResources.cs) | 应用打包资源访问：`IAppResourceProvider` + `AppResources` 门面，启动期注入，按平台中立逻辑标识（如 `models/…`）取流；资源不存在时返回 null，未注入即抛 `InvalidOperationException`（装配缺项）。 |
 | [StatusMessages.cs](StatusMessages.cs) / [UserFacingException.cs](UserFacingException.cs) | 提示条文案与异常归类（STATE-03）；规则见 [state.md](../../../Design/spec/state.md)。 |
 | [PhotoHintText.cs](PhotoHintText.cs) | 主图区提示与拍摄时间（STATE-01/02、IMAGE-10）；见 [state.md](../../../Design/spec/state.md)、[image.md](../../../Design/spec/image.md)。 |
 | [AppPlatformRegistry.cs](AppPlatformRegistry.cs) | 启动装配注册表（APP-04/05、ARCH-02）：按槽登记平台能力（含外部打开与单实例桥接），`VerifyAssemblyComplete` 校验必需项、冻结并冻结日志门面，冻结后常规运行的再次注入抛 `InvalidOperationException`；`RegisterAll` 保证多槽整体替换；隔离运行经 `BeginAcceptanceIsolation`（须已注入覆盖数据根）临时替换端口。 |

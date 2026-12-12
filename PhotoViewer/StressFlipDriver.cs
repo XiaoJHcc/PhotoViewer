@@ -1,3 +1,4 @@
+#if DEBUG || PHOTOVIEWER_BENCHMARK
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
 using System;
@@ -548,3 +549,4 @@ public static class StressFlipDriver
     /// <summary>布尔字面量。</summary>
     private static string B(bool v) => v ? "true" : "false";
 }
+#endif

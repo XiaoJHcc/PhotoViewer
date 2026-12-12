@@ -63,7 +63,7 @@
 
     <!--
       AI 版：DINOv3 模型与许可证作为 AndroidAsset 打进 APK（模型约 +83MB）；
-      原生资源提供器按 avares://PhotoViewer/Assets/Models/... 的路径部分读取 Assets/Models/...
+      原生资源提供器把共享逻辑标识 models/... 映射到 APK 内 assets/Models/...
       标准版不引用 ONNX Runtime、不打模型与许可证。
     -->
     <ItemGroup Condition="'$(PhotoViewerEnableDino)' == 'true'">

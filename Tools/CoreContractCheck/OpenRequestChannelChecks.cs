@@ -963,14 +963,14 @@ internal static class OpenRequestChannelChecks
     {
         public async Task<DecodedImage?> DecodeAsync(
             IFileRef file,
-            int? maxLongEdge,
+            ProxyDecodeTarget target,
             PixelEncoding encoding,
             CancellationToken cancellationToken)
         {
             await using var stream = await file.OpenReadAsync(cancellationToken).ConfigureAwait(false);
-            return maxLongEdge is { } edge
-                ? SkiaImageCodec.DecodeToLongEdge(stream, edge)
-                : SkiaImageCodec.Decode(stream);
+            return target.IsFull
+                ? SkiaImageCodec.Decode(stream)
+                : SkiaImageCodec.DecodeToTarget(stream, target);
         }
 
         public Task<DecodedImage?> DecodeThumbnailAsync(

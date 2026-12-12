@@ -418,6 +418,7 @@ public static class iOSNativeShell
         // 压测参数（devicectl/simctl 注入 --pv-stress 系）；相对路径按沙盒 Documents 解析。
         // 激活期间禁止自动锁屏，避免压测中途被系统挂起；纹理字节与命中计数采样只在这条路径注入，
         // 普通运行不额外读渲染器状态。
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         if (StressFlipDriver.TryParseArgs(NSProcessInfo.ProcessInfo.Arguments, ResolveDocumentsPath))
         {
             StressFlipDriver.TextureBytesProvider = static () => _rootViewController?.Photo.TextureBytes ?? 0;
@@ -431,6 +432,7 @@ public static class iOSNativeShell
             };
             UIApplication.SharedApplication.IdleTimerDisabled = true;
         }
+#endif
 
         // 验收专用入口（非产品行为）：--pv-open <路径> 直接投递进共享打开通道。
         PublishLaunchArgumentOpenPaths(args);

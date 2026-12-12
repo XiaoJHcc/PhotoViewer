@@ -260,23 +260,29 @@ internal sealed class WindowsFilePicker : IFilePickerService
 }
 
 /// <summary>
-/// 原生壳的资源读取：将共享 avares URI 映射到 Windows 头工程的清单资源。
+/// 原生壳的资源读取：将共享逻辑资源标识映射到 Windows 头工程的清单资源。
 /// 不依赖运行目录、松散文件或单文件发布的解压位置。
 /// </summary>
 internal sealed class WindowsAppResources : IAppResourceProvider
 {
+    /// <summary>模型资产在共享工程中的逻辑目录。</summary>
+    private const string ModelLogicalDirectory = "models/";
+
+    /// <summary>模型资产在本头工程的清单资源前缀：csproj 以 <c>Assets/Models/</c> 打包。</summary>
+    private const string ModelResourcePrefix = "PhotoViewer.Windows.NativeAssets.Assets.Models.";
+
     /// <inheritdoc/>
-    public Stream? OpenAsset(Uri uri)
+    public Stream? OpenAsset(string logicalPath)
     {
-        ArgumentNullException.ThrowIfNull(uri);
-        if (!uri.IsAbsoluteUri || !uri.Scheme.Equals("avares", StringComparison.OrdinalIgnoreCase)
-            || !uri.Host.Equals("PhotoViewer", StringComparison.OrdinalIgnoreCase))
+        ArgumentException.ThrowIfNullOrEmpty(logicalPath);
+        string relative = logicalPath.Replace('\\', '/').TrimStart('/');
+        if (!relative.StartsWith(ModelLogicalDirectory, StringComparison.Ordinal))
         {
-            NativeStartupLog.Write($"[资源] 不支持的应用资源 URI:{uri}");
+            NativeStartupLog.Write($"[资源] 不支持的应用资源标识:{logicalPath}");
             return null;
         }
 
-        var resourceName = "PhotoViewer.Windows.NativeAssets." + uri.AbsolutePath.TrimStart('/').Replace('/', '.');
+        var resourceName = ModelResourcePrefix + relative[ModelLogicalDirectory.Length..].Replace('/', '.');
         var stream = typeof(WindowsAppResources).Assembly.GetManifestResourceStream(resourceName);
         if (stream == null)
         {

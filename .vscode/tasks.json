@@ -227,7 +227,7 @@
     {
       "label": "Debug iOS (Standard)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=standard && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=standard -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer",
       "group": "test",
       "problemMatcher": "$msCompile"
     },
@@ -262,7 +262,7 @@
     {
       "label": "Debug iOS (AI)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=ai && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer.AI",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=ai -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer.AI",
       "group": "test",
       "problemMatcher": "$msCompile"
     },

@@ -153,7 +153,7 @@ internal static class WindowsRawProbe
         try
         {
             var watch = Stopwatch.StartNew();
-            proxy = product.DecodeAsync(file, WindowsPerfProbe.TargetLongEdgeA, PixelEncoding.RgbaF16, CancellationToken.None)
+            proxy = product.DecodeAsync(file, ProxyDecodeTarget.LongEdge(WindowsPerfProbe.TargetLongEdgeA), PixelEncoding.RgbaF16, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("产品解码器 RAW 代理返回空");
             watch.Stop();
             var coldProxyMs = watch.Elapsed.TotalMilliseconds;
@@ -163,7 +163,7 @@ internal static class WindowsRawProbe
                 + " retained=" + WindowsPerfProbe.Megabytes(WindowsRawSourceCache.RetainedBytesForChecks), record);
 
             watch.Restart();
-            full = product.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None)
+            full = product.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("产品解码器 RAW Full 返回空");
             watch.Stop();
             var fullMs = watch.Elapsed.TotalMilliseconds;

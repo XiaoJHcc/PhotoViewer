@@ -391,9 +391,9 @@ internal sealed class PrefetchHarness : IDisposable
         }
 
         public Task<DecodedImage?> DecodeAsync(
-            IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
+            IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
         {
-            lock (_gate) _requests.Add(new DecodeRequest(file.Name, maxLongEdge));
+            lock (_gate) _requests.Add(new DecodeRequest(file.Name, target.FallbackMaxLongEdge));
             return Task.FromResult<DecodedImage?>(CreateImage(64, 64, encoding));
         }
 

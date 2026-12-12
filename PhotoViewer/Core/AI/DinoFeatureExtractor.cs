@@ -115,7 +115,7 @@ public static class DinoFeatureExtractor
         if (bytes is null)
         {
             Log.LogError(
-                $"[DinoFeatureExtractor] DINOv3 ONNX 模型未找到：{DinoModelResources.ModelAssetUri}。" +
+                $"[DinoFeatureExtractor] DINOv3 ONNX 模型未找到：{DinoModelResources.ModelAssetPath}。" +
                 "按 DEV.md「DINOv3 ONNX 模型」从独立仓 PhotoViewer-Training 导出到 PhotoViewer/Assets/Models/ 后重新构建。");
             throw new FileNotFoundException(Strings.Reason.AiModelMissing);
         }

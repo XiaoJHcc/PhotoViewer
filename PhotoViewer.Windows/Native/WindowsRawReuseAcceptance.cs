@@ -33,9 +33,9 @@ internal sealed partial class WindowsMainWindow
 
             long sourceBytes;
             string reuseSummary;
-            using (var proxy = await decoder.DecodeAsync(file, 2560, PixelEncoding.RgbaF16, CancellationToken.None)
+            using (var proxy = await decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(2560), PixelEncoding.RgbaF16, CancellationToken.None)
                 ?? throw new InvalidOperationException("RAW 代理解码失败"))
-            using (var full = await decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None)
+            using (var full = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                 ?? throw new InvalidOperationException("RAW Full 解码失败"))
             {
                 var developments = WindowsRawSourceCache.DevelopmentCount;
@@ -79,11 +79,11 @@ internal sealed partial class WindowsMainWindow
             // 并发同文件:先到的那条在开发,后到的那条等闸门时被取消;取消不打断开发、不触发第二次开发。
             WindowsRawSourceCache.Drop();
             var beforeConcurrent = WindowsRawSourceCache.DevelopmentCount;
-            var first = decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None);
+            var first = decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None);
             var cancelledObserved = false;
             using (var cancelled = new CancellationTokenSource())
             {
-                var second = decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, cancelled.Token);
+                var second = decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, cancelled.Token);
                 cancelled.CancelAfter(TimeSpan.FromMilliseconds(100));
                 try
                 {
@@ -116,7 +116,7 @@ internal sealed partial class WindowsMainWindow
                 + "trim drops only the retained lease");
 
             // 保留 ≤ 3 秒:独立定时器到期释放,之后再请求必须重新开发。
-            using (var warm = await decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None)
+            using (var warm = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                 ?? throw new InvalidOperationException("RAW 重新解码失败"))
             {
                 RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 1, "RAW 源像素未重新进入复用");
@@ -130,7 +130,7 @@ internal sealed partial class WindowsMainWindow
             }
 
             RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 0, "RAW 保留项超过保留时长仍未释放");
-            using (var expired = await decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None)
+            using (var expired = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                 ?? throw new InvalidOperationException("RAW 过期后重新解码失败"))
             {
                 RequireSmoke(WindowsRawSourceCache.DevelopmentCount == beforeExpiry + 1, "过期后仍命中了保留项");
@@ -144,7 +144,7 @@ internal sealed partial class WindowsMainWindow
             var beforeCaution = WindowsRawSourceCache.DevelopmentCount;
             for (var round = 0; round < 2; round++)
             {
-                await DecodeOnceAsync(decoder, file, null, "Caution 下的 RAW 解码失败");
+                await DecodeOnceAsync(decoder, file, "Caution 下的 RAW 解码失败");
             }
 
             RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 0, "Caution 持续期间仍保留了 RAW 源像素");
@@ -152,11 +152,11 @@ internal sealed partial class WindowsMainWindow
                 $"Caution 持续期间命中了保留项:{WindowsRawSourceCache.DevelopmentCount - beforeCaution} 次开发");
 
             WindowsRawSourceCache.SnapshotForChecks = Injected(recoveryHold: true);
-            await DecodeOnceAsync(decoder, file, null, "恢复观察期下的 RAW 解码失败");
+            await DecodeOnceAsync(decoder, file, "恢复观察期下的 RAW 解码失败");
             RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 0, "恢复观察期仍保留了 RAW 源像素");
 
             WindowsRawSourceCache.SnapshotForChecks = Injected(budgetBytes: 1L << 30);
-            await DecodeOnceAsync(decoder, file, null, "预算不足时的 RAW 解码失败");
+            await DecodeOnceAsync(decoder, file, "预算不足时的 RAW 解码失败");
             RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 0, "预算 1/32 上限未拦住 RAW 保留");
             checks.Add("PASS WIC RAW retention gates on the real cache: sustained Caution, recovery hold and budget/32 ceiling "
                 + "all keep the source out of the cache");
@@ -170,12 +170,12 @@ internal sealed partial class WindowsMainWindow
             File.Copy(path, copyPath, true);
             File.SetLastWriteTimeUtc(copyPath, DateTime.UtcNow.AddMinutes(-5));
             var copyFile = new LocalFileRef(copyPath);
-            await DecodeOnceAsync(decoder, copyFile, null, "RAW 副本首次解码失败");
+            await DecodeOnceAsync(decoder, copyFile, "RAW 副本首次解码失败");
 
             RequireSmoke(WindowsRawSourceCache.RetainedCountForChecks == 1, "RAW 副本未进入复用");
             var copyDevelopments = WindowsRawSourceCache.DevelopmentCount;
             File.SetLastWriteTimeUtc(copyPath, DateTime.UtcNow);
-            await DecodeOnceAsync(decoder, copyFile, null, "RAW 副本修改时间后解码失败");
+            await DecodeOnceAsync(decoder, copyFile, "RAW 副本修改时间后解码失败");
             RequireSmoke(WindowsRawSourceCache.DevelopmentCount == copyDevelopments + 1, "修改时间变化后仍命中了保留项");
 
             if (WindowsRawSourceCache.TryCreateKey(copyFile, copyPath) is not { } copyKey)
@@ -199,7 +199,7 @@ internal sealed partial class WindowsMainWindow
             var otherPath = WindowsAcceptanceFixtures.GetFile("raw/A7C01495.ARW");
             var other = new LocalFileRef(otherPath);
             var beforeOther = WindowsRawSourceCache.DevelopmentCount;
-            using (var otherFull = await decoder.DecodeAsync(other, null, PixelEncoding.RgbaF16, CancellationToken.None)
+            using (var otherFull = await decoder.DecodeAsync(other, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                 ?? throw new InvalidOperationException("第二份 RAW 解码失败"))
             {
                 RequireSmoke(WindowsRawSourceCache.DevelopmentCount == beforeOther + 1, "不同文件命中了别的文件的保留项");
@@ -231,9 +231,9 @@ internal sealed partial class WindowsMainWindow
         PressureLevel level = PressureLevel.Normal, bool recoveryHold = false, long budgetBytes = 8L << 30)
         => new(budgetBytes, level, recoveryHold, long.MaxValue);
 
-    private static async Task DecodeOnceAsync(WindowsPresentationDecoder decoder, IFileRef file, int? maxLongEdge, string stage)
+    private static async Task DecodeOnceAsync(WindowsPresentationDecoder decoder, IFileRef file, string stage)
     {
-        var image = await decoder.DecodeAsync(file, maxLongEdge, PixelEncoding.RgbaF16, CancellationToken.None)
+        var image = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
             ?? throw new InvalidOperationException(stage);
         image.Release();
     }

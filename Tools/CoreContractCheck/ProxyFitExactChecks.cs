@@ -58,6 +58,7 @@ internal static class ProxyFitExactChecks
         c.Equal("无效框解析长边为 null", (int?)null, ProxyFitBox.Empty.ResolveMaxLongEdge(4000, 3000));
 
         var wide = new ProxyFitBox(2000, 1000);
+        c.Equal("横图框长边取宽边", 2000, wide.LongEdge);
         c.Equal("横图 3000×2000 适配 2000×1000 长边", (int?)1500, wide.ResolveMaxLongEdge(3000, 2000));
         c.Equal("竖图 2000×3000 适配 2000×1000 长边", (int?)1000, wide.ResolveMaxLongEdge(2000, 3000));
         c.Equal("EXIF 6 交换宽高后适配长边", (int?)1000, wide.ResolveMaxLongEdge(3000, 2000, orientation: 6));
@@ -74,8 +75,8 @@ internal static class ProxyFitExactChecks
     {
         c.True("默认目标为全分辨率", ProxyDecodeTarget.Full.IsFull);
         c.Equal("全分辨率无回退长边", (int?)null, ProxyDecodeTarget.Full.FallbackMaxLongEdge);
-        c.Equal("旧长边口径解析：源图小于上限不缩小", (int?)null, ProxyDecodeTarget.LongEdge(4000).ResolveMaxLongEdge(1200, 800));
-        c.Equal("旧长边口径解析：超上限截到长边", (int?)4000, ProxyDecodeTarget.LongEdge(4000).ResolveMaxLongEdge(5000, 3000));
+        c.Equal("长边口径解析：源图小于上限不缩小", (int?)null, ProxyDecodeTarget.LongEdge(4000).ResolveMaxLongEdge(1200, 800));
+        c.Equal("长边口径解析：超上限截到长边", (int?)4000, ProxyDecodeTarget.LongEdge(4000).ResolveMaxLongEdge(5000, 3000));
         var fit = ProxyDecodeTarget.Fit(2000, 1000);
         c.True("适应区目标非全分辨率", !fit.IsFull && fit.HasFitBox);
         c.Equal("适应区目标回退长边为框长边", (int?)2000, fit.FallbackMaxLongEdge);
@@ -107,9 +108,9 @@ internal static class ProxyFitExactChecks
             c.Equal("已有效再发布不重复触发事件", 1, ready);
             c.Equal("有效框更新宽高", new ProxyFitBox(900, 700), BitmapLoader.ProxyFitTarget);
 
-            BitmapLoader.ProxyTargetLongEdge = 3840;
-            c.Equal("旧单值口径按正方形框发布", new ProxyFitBox(3840, 3840), BitmapLoader.ProxyFitTarget);
-            c.Equal("旧单值口径读回长边", 3840, BitmapLoader.ProxyTargetLongEdge);
+            BitmapLoader.ProxyFitTarget = new ProxyFitBox(3840, 3840);
+            c.Equal("正方形适应区框按原值发布", new ProxyFitBox(3840, 3840), BitmapLoader.ProxyFitTarget);
+            c.Equal("正方形适应区框长边即边长", 3840, BitmapLoader.ProxyFitTarget.LongEdge);
 
             BitmapLoader.ProxyFitTarget = ProxyFitBox.Empty;
             BitmapLoader.ProxyFitTarget = new ProxyFitBox(640, 480);
@@ -348,12 +349,6 @@ internal static class ProxyFitExactChecks
         public TaskCompletionSource? Started { get; set; }
 
         public int Calls => Volatile.Read(ref _calls);
-
-        public Task<DecodedImage?> DecodeAsync(
-            IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-            => DecodeAsync(file,
-                maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
-                encoding, cancellationToken);
 
         public async Task<DecodedImage?> DecodeAsync(
             IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)

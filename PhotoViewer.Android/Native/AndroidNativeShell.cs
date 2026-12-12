@@ -210,10 +210,13 @@ public static class AndroidNativeShell
         AppPlatformRegistry.VerifyAssemblyComplete("Android");
         HandleIntent(intent);
         AndroidNativeChecks.MaybeStart(activity, main, session, _root, intent?.GetStringExtra("pv-check"));
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         if (intent != null) MaybeStartStress(activity, intent, main, session);
+#endif
         return _root;
     }
 
+#if DEBUG || PHOTOVIEWER_BENCHMARK
     /// <summary>
     /// 压测入口：Intent extras（<c>pv-stress</c> / <c>pv-stress-count</c> / <c>pv-stress-mode</c> /
     /// <c>pv-stress-seed</c> / <c>pv-stress-think-ms</c>）映射到共享 <see cref="StressFlipDriver"/> 参数；
@@ -260,6 +263,7 @@ public static class AndroidNativeShell
             + $" seed={StressFlipDriver.Seed} thinkMs={StressFlipDriver.ThinkMs}");
         StressFlipDriver.MaybeStart(main, session);
     }
+#endif
 
     /// <summary>
     /// 性能探针：目标长边取屏幕物理长边 × 2（无主图视口可比），跑完写 <c>files/PhotoViewer/perf-probe.txt</c>
@@ -451,7 +455,7 @@ public static class AndroidNativeShell
         _filePicker = filePicker;
         AppResources.Initialize(new AndroidAppResourceProvider());
 #if PHOTOVIEWER_DINO
-        using (var model = AppResources.OpenAsset(PhotoViewer.Core.AI.DinoModelResources.ModelAssetUri))
+        using (var model = AppResources.OpenAsset(PhotoViewer.Core.AI.DinoModelResources.ModelAssetPath))
         {
             Console.WriteLine($"[Native] DINO 模型资源={(model != null ? "ok" : "missing")}");
         }

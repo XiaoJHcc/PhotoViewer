@@ -67,11 +67,11 @@ internal static partial class AndroidNativeChecks
             var decoder = new AndroidPresentationDecoder();
             var file = new AndroidFileRef(path);
             var watch = Stopwatch.StartNew();
-            using var proxy = await decoder.DecodeAsync(file, 2496, PixelEncoding.Rgba8, CancellationToken.None)
+            using var proxy = await decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(2496), PixelEncoding.Rgba8, CancellationToken.None)
                 ?? throw new InvalidOperationException("HIF proxy=null");
             double proxyMs = watch.Elapsed.TotalMilliseconds;
             watch.Restart();
-            using var full = await decoder.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
+            using var full = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                 ?? throw new InvalidOperationException("HIF full=null");
             double fullMs = watch.Elapsed.TotalMilliseconds;
             Check("HIF 26MP 全分辨率解码", full.Width == full.SourceWidth && full.Height == full.SourceHeight
@@ -88,7 +88,7 @@ internal static partial class AndroidNativeChecks
             try
             {
                 PhotoViewer.Core.Decoding.Heif.YuvImageConverter.MaxDegreeOfParallelism = 1;
-                using var serial = await decoder.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
+                using var serial = await decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                     ?? throw new InvalidOperationException("HIF serial full=null");
                 var compared = await Task.Run(() => CompareFullDecodes(full, serial, full.ColorSpace));
                 Check("HIF 有界并行与串行Full全像素一致", compared.Geometry && compared.Orientation

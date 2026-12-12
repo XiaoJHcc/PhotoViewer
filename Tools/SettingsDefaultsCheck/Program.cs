@@ -44,7 +44,8 @@ internal static class Program
         reactiveBuilder.WithCoreServices();
         reactiveBuilder.WithMainThreadScheduler(dispatcher.MainThreadScheduler);
         reactiveBuilder.BuildApp();
-        BitmapLoader.ProxyTargetLongEdge = 3840;
+        // 主图适应区按 3840 长边上报：正方形框的长边即边长。
+        BitmapLoader.ProxyFitTarget = new ProxyFitBox(3840, 3840);
 
         var failed = 0;
         foreach (var physicalMB in new[] { 4096, 8192, 16384, 32768, 65536 })
@@ -630,7 +631,7 @@ internal static class Program
 
     /// <summary>
     /// 设备能力估算的纯计算口径：容量由调用方给出（可编辑平台 = 用户上限，自动平台 = 设备最大安全容量 =
-    /// 预算 × 55%），适屏按适应区框（或旧长边）的 3:2 口径且不超过 3300 万像素、完整 3300 万像素，
+    /// 预算 × 55%），适屏按适应区框（或长边上限）的 3:2 口径且不超过 3300 万像素、完整 3300 万像素，
     /// 两档各按 Normal 压力的每像素字节数换算（F16 = 8、8 位 = 4），未知读数给未知。
     /// </summary>
     private static int CheckDeviceCacheEstimate()
@@ -1153,7 +1154,7 @@ internal static class Program
     private sealed class NullPresentationDecoder : IPresentationImageDecoder
     {
         public Task<DecodedImage?> DecodeAsync(
-            PhotoViewer.Core.Storage.IFileRef file, int? maxLongEdge, PixelEncoding encoding,
+            PhotoViewer.Core.Storage.IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding,
             System.Threading.CancellationToken cancellationToken)
             => throw new NotSupportedException("SettingsDefaultsCheck 不解码");
 

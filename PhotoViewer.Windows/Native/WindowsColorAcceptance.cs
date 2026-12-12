@@ -41,9 +41,9 @@ internal sealed partial class WindowsMainWindow
                 string path = Path.Combine(folder, "color-" + name + ".jpg");
                 File.Copy(original, path, true);
                 var file = new LocalFileRef(path);
-                foreach (int? edge in new int?[] { 600, null })
+                foreach (var target in new[] { ProxyDecodeTarget.LongEdge(600), ProxyDecodeTarget.Full })
                 {
-                    using var image = await decoder.DecodeAsync(file, edge, PixelEncoding.RgbaF16, CancellationToken.None)
+                    using var image = await decoder.DecodeAsync(file, target, PixelEncoding.RgbaF16, CancellationToken.None)
                         ?? throw new InvalidOperationException("JPEG 色卡解码失败: " + name);
                     var red = Pixel(image, 1.0 / 6, 0.175);
                     var expected = name switch
@@ -60,7 +60,7 @@ internal sealed partial class WindowsMainWindow
 
                     // 同一夹具的 8 位源必须直传 GPU,由着色器完成 EOTF 与广色域矩阵,
                     // 颜色要与上面的 CPU F16 参考一致(ICC 夹具同样不能退回 CPU)。
-                    using var image8 = await decoder.DecodeAsync(file, edge, PixelEncoding.Rgba8, CancellationToken.None)
+                    using var image8 = await decoder.DecodeAsync(file, target, PixelEncoding.Rgba8, CancellationToken.None)
                         ?? throw new InvalidOperationException("JPEG 色卡 8 位解码失败: " + name);
                     RequireSmoke(image8.Encoding == PixelEncoding.Rgba8,
                         $"{name} 未走 8 位 GPU 线性化直传: {image8.Encoding}, cs={image8.ColorSpace}");
@@ -70,7 +70,7 @@ internal sealed partial class WindowsMainWindow
                     _photo.FitToView();
                     RequireSmoke(_photo.TryReadDisplayPixel(1.0 / 6, 0.175, out var gpu8), "无法读取 8 位 GPU 色块");
                     Near(gpu8, red, 0.003f, name + " 8-bit GPU linearization matches CPU F16");
-                    checks.Add($"PASS JPEG {name} {(edge is null ? "Full" : "Proxy")}: F16 red={red}; GPU={gpu}; "
+                    checks.Add($"PASS JPEG {name} {(target.IsFull ? "Full" : "Proxy")}: F16 red={red}; GPU={gpu}; "
                         + $"8bit enc={image8.Encoding} cs={image8.ColorSpace} GPU={gpu8}");
                 }
                 using var thumbnail = await decoder.DecodeThumbnailAsync(file, 120, CancellationToken.None)
@@ -109,7 +109,7 @@ internal sealed partial class WindowsMainWindow
             {
                 var file = new LocalFileRef(WindowsAcceptanceFixtures.GetFile("heif/color-" + name + ".heic"));
                 long hardwareBefore = hevc8Bit420 ? hevcHardware.HardwareDecodeCount : 0;
-                using var fast = await decoder.DecodeAsync(file, 600, PixelEncoding.RgbaF16, CancellationToken.None)
+                using var fast = await decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(600), PixelEncoding.RgbaF16, CancellationToken.None)
                     ?? throw new InvalidOperationException("HEIF 主图解码失败");
 
                 // 默认注册的就是 D3D11VA 常驻硬解池:命中时必须真的走完整图硬解,而不是静默软解。
@@ -137,7 +137,7 @@ internal sealed partial class WindowsMainWindow
                     FastHeifDecoder.ConfigureHardwareDecoder(null);
                     try
                     {
-                        cpuRef = await decoder.DecodeAsync(file, 600, PixelEncoding.RgbaF16, CancellationToken.None)
+                        cpuRef = await decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(600), PixelEncoding.RgbaF16, CancellationToken.None)
                             ?? throw new InvalidOperationException("HEIF CPU pvhevc 参考解码失败: " + name);
                     }
                     finally
@@ -225,7 +225,7 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>四通路按 <see cref="ProxyDecodeTarget.Fit(ProxyFitBox)"/> 精准解码的尺寸验收(<c>--pv-native-color</c>),只读夹具。</summary>
     /// <remarks>
-    /// 800×400 适应区的高 400 是 3:2 横图的约束边,解析出的长边是 600 而非旧长边口径的 800:
+    /// 800×400 适应区的高 400 是 3:2 横图的约束边,解析出的长边是 600 而非框长边的 800:
     /// 产物长边落在 600 才证明走的是 FitExact。RAW 通路仅在对应 WIC 解码器在位时执行。
     /// </remarks>
     private static async Task CheckFitExactDecodersAsync(string rawPath, WindowsPresentationDecoder decoder, List<string> checks)

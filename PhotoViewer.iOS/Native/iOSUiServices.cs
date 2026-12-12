@@ -180,15 +180,31 @@ public sealed class iOSFilePicker : IFilePickerService
 /// </summary>
 public sealed class iOSAppResources : IAppResourceProvider
 {
+    /// <summary>模型资产在共享工程中的逻辑目录。</summary>
+    private const string ModelLogicalDirectory = "models/";
+
+    /// <summary>模型资产在 app bundle 内的相对路径：csproj 以 <c>Assets/Models/</c> 拷入 bundle。</summary>
+    private const string ModelBundleDirectory = "Assets/Models/";
+
     /// <summary>读取 app bundle 内资源，缺失由共享模型资源服务报告。</summary>
-    /// <param name="uri">共享资源 URI（avares:// 形式，路径部分即 bundle 内相对路径）。</param>
+    /// <param name="logicalPath">平台中立逻辑资源标识（如 <c>models/dinov3_vits16.onnx</c>）。</param>
     /// <returns>资源流；不存在返回 null。</returns>
-    public Stream? OpenAsset(Uri uri)
+    public Stream? OpenAsset(string logicalPath)
     {
+        ArgumentException.ThrowIfNullOrEmpty(logicalPath);
         if (NSBundle.MainBundle.ResourcePath is not { } resourcePath) return null;
-        string relative = uri.AbsolutePath.TrimStart('/');
+        if (!TryResolveBundlePath(logicalPath, out string relative)) return null;
         string path = System.IO.Path.Combine(resourcePath, relative);
         return File.Exists(path) ? File.OpenRead(path) : null;
+    }
+
+    /// <summary>把逻辑资源标识解析为 bundle 内相对路径；不支持的逻辑目录返回 false。</summary>
+    private static bool TryResolveBundlePath(string logicalPath, out string relative)
+    {
+        relative = logicalPath.Replace('\\', '/').TrimStart('/');
+        if (!relative.StartsWith(ModelLogicalDirectory, StringComparison.Ordinal)) return false;
+        relative = ModelBundleDirectory + relative[ModelLogicalDirectory.Length..];
+        return true;
     }
 }
 

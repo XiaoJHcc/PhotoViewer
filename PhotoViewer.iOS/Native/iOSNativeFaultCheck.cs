@@ -339,7 +339,7 @@ internal static class iOSNativeFaultCheck
         string arw = Path.Combine(directory, "A7C01489.ARW");
         if (File.Exists(arw))
         {
-            using var full = await decoder.DecodeAsync(new LocalFileRef(arw), null, PixelEncoding.Rgba8, CancellationToken.None)
+            using var full = await decoder.DecodeAsync(new LocalFileRef(arw), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                 ?? throw new InvalidOperationException("ARW 未能解码");
             int longEdge = Math.Max(full.SourceWidth, full.SourceHeight);
             if (longEdge < 6000)
@@ -355,9 +355,9 @@ internal static class iOSNativeFaultCheck
         string jpeg = Path.Combine(work, "fault-good.jpg");
         string fallbackPath = Path.Combine(work, "fault-raw-fallback.arw");
         File.Copy(jpeg, fallbackPath, true);
-        using var expected = await decoder.DecodeAsync(new LocalFileRef(jpeg), null, PixelEncoding.Rgba8, CancellationToken.None)
+        using var expected = await decoder.DecodeAsync(new LocalFileRef(jpeg), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
             ?? throw new InvalidOperationException("RAW 回退对拍基准未能解码");
-        using var fallback = await decoder.DecodeAsync(new LocalFileRef(fallbackPath), null, PixelEncoding.Rgba8, CancellationToken.None)
+        using var fallback = await decoder.DecodeAsync(new LocalFileRef(fallbackPath), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
             ?? throw new InvalidOperationException("RAW 引擎失败后没有回退结果");
         if (fallback.SourceWidth != expected.SourceWidth || fallback.SourceHeight != expected.SourceHeight)
             throw new InvalidOperationException(
@@ -501,10 +501,10 @@ internal static class iOSNativeFaultCheck
 
     private sealed class FullFailingDecoder(IPresentationImageDecoder inner) : IPresentationImageDecoder
     {
-        public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-            => maxLongEdge == null && file.Name.Contains("fault-full-fail", StringComparison.Ordinal)
+        public Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
+            => target.IsFull && file.Name.Contains("fault-full-fail", StringComparison.Ordinal)
                 ? Task.FromException<DecodedImage?>(new InvalidOperationException("injected full decode failure"))
-                : inner.DecodeAsync(file, maxLongEdge, encoding, cancellationToken);
+                : inner.DecodeAsync(file, target, encoding, cancellationToken);
 
         public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)
             => inner.DecodeThumbnailAsync(file, minShortEdge, cancellationToken);

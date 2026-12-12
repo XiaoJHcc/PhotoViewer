@@ -191,10 +191,10 @@ public static class AppleDecodeOptimizationProbe
         DecodedImage? candidate = null;
         try
         {
-            baseline = serial.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
+            baseline = serial.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("P2 基线解码返回空");
             using (DecodeContext.Enter(DecodePriority.P2_Prefetch))
-                candidate = actual.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
+                candidate = actual.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("P2 默认解码返回空");
             int observedBands = Volatile.Read(ref ApplePresentationDecoder.LastParallelBands);
             if (candidate.Width != baseline.Width || candidate.Height != baseline.Height ||
@@ -234,7 +234,7 @@ public static class AppleDecodeOptimizationProbe
         var baseline = new ApplePresentationDecoder(useCoreImage: false);
         var accelerated = new ApplePresentationDecoder();
         var file = new LocalFileRef(path);
-        int? limit = full ? null : TargetLongEdge;
+        var target = full ? ProxyDecodeTarget.Full : ProxyDecodeTarget.LongEdge(TargetLongEdge);
         long beforeFootprint = Footprint();
         long beforePool = ImageBufferPool.IdleBytes;
         var productTimes = new double[Runs];
@@ -260,7 +260,7 @@ public static class AppleDecodeOptimizationProbe
             product?.Dispose();
             product = null;
             var watch = Stopwatch.StartNew();
-            product = baseline.DecodeAsync(file, limit, plan.Encoding, CancellationToken.None)
+            product = baseline.DecodeAsync(file, target, plan.Encoding, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("baseline 解码返回空");
             productTimes[run] = watch.Elapsed.TotalMilliseconds;
             productWidth = product.Width;
@@ -274,7 +274,7 @@ public static class AppleDecodeOptimizationProbe
             acceleratedImage?.Dispose();
             acceleratedImage = null;
             var watch = Stopwatch.StartNew();
-            acceleratedImage = accelerated.DecodeAsync(file, limit, plan.Encoding, CancellationToken.None)
+            acceleratedImage = accelerated.DecodeAsync(file, target, plan.Encoding, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("默认产品解码返回空");
             acceleratedTimes[run] = watch.Elapsed.TotalMilliseconds;
             acceleratedWidth = acceleratedImage.Width;

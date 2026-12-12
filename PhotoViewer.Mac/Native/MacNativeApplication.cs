@@ -240,6 +240,7 @@ public static class MacNativeApplication
                 }
                 Console.WriteLine("[Native] AppKit + Metal 主窗口启动成功，打开路径：" + string.Join(" | ", openTargets));
                 if (args.Contains("--pv-native-smoke")) _ = NativeAcceptanceRunner.RunAsync(_mainWindow, _settings, args);
+#if DEBUG || PHOTOVIEWER_BENCHMARK
                 if (StressFlipDriver.TryParseArgs(args, relative => System.IO.Path.GetFullPath(relative)))
                 {
                     // 纹理字节与命中计数只在压测路径注入，普通运行不额外读渲染器状态。
@@ -247,6 +248,7 @@ public static class MacNativeApplication
                     StressFlipDriver.TextureHitCountProvider = () => _mainWindow?.Photo.TextureHitCount ?? 0;
                     StressFlipDriver.MaybeStart(_main, _mainWindow.Session);
                 }
+#endif
                 if (PerfProbeDirectory(args) is { } probeDirectory)
                 {
                     string reportPath = System.IO.Path.Combine(AppDataRoot.Root, "perf-probe.txt");

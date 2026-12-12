@@ -63,7 +63,7 @@ public static class DeviceCacheCapability
     /// </summary>
     public static long ScreenPhotoPixels(ProxyFitBox box) => box.Estimate3By2Pixels();
 
-    /// <summary>旧单值长边口径的适屏像素：长边² × 2/3，封顶 3300 万；非正长边返回 0。</summary>
+    /// <summary>单值长边口径的适屏像素：长边² × 2/3，封顶 3300 万；非正长边返回 0。</summary>
     public static long ScreenPhotoPixels(int proxyLongEdge)
     {
         if (proxyLongEdge <= 0) return 0;
@@ -92,7 +92,7 @@ public static class DeviceCacheCapability
             PhotoCount(capacityBytes, FullPhotoPixels, fullBytesPerPixel));
     }
 
-    /// <summary>旧单值长边口径的估算重载；保留给尚未上报适应区框的调用方与既有工具。</summary>
+    /// <summary>单值长边口径的估算重载；供工具按长边上限估算。</summary>
     public static DeviceCacheEstimate Compute(
         SystemMemoryInfo system,
         long? capacityBytes,

@@ -126,7 +126,9 @@ internal static class WindowsNativeApplication
         // 让设置、数据库、启动日志与报告都落在隔离目录,不碰用户的真实设置与照片文件夹。
         PerfProbeFolder = WindowsPerfProbe.ParseFolder(args);
         if (PerfProbeFolder != null) PerfProbeFolder = Path.GetFullPath(PerfProbeFolder);
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         StressRequested = StressFlipDriver.TryParseArgs(args, relative => Path.GetFullPath(relative));
+#endif
         StressNativeThreads = ParseNativeThreads(args);
         var thumbProbe = WindowsHeifThumbProbe.ParsePaths(args).Length > 0;
         ActivationCheckRequested = args.Contains("--pv-native-activation-check");

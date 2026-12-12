@@ -224,7 +224,7 @@ internal static class WindowsPerfProbe
             // 展示解码器直连(与壳注入的 WindowsPresentationDecoder 同一实现,绕过 BitmapLoader 缓存与准入)
             Time(collector, record, "proxy" + TargetLongEdgeA, () =>
             {
-                var image = decoder.DecodeAsync(file, TargetLongEdgeA, PixelEncoding.RgbaF16, CancellationToken.None)
+                var image = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdgeA), PixelEncoding.RgbaF16, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("解码返回空");
                 proxy?.Dispose();
                 proxy = image;
@@ -235,14 +235,14 @@ internal static class WindowsPerfProbe
             // 第二个代理目标只测时间,不留产物
             Time(collector, record, "proxy" + TargetLongEdgeB, () =>
             {
-                using var image = decoder.DecodeAsync(file, TargetLongEdgeB, PixelEncoding.RgbaF16, CancellationToken.None)
+                using var image = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdgeB), PixelEncoding.RgbaF16, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("解码返回空");
                 return (image.Width, image.Height, $"src={image.SourceWidth}x{image.SourceHeight}");
             });
 
             Time(collector, record, "full", () =>
             {
-                var image = decoder.DecodeAsync(file, null, PixelEncoding.RgbaF16, CancellationToken.None)
+                var image = decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("解码返回空");
                 full?.Dispose();
                 full = image;
@@ -260,7 +260,7 @@ internal static class WindowsPerfProbe
                 Time(collector, record, "proxy8_" + TargetLongEdgeA, () =>
                 {
                     proxy8?.Dispose();
-                    var decoded = decoder.DecodeAsync(file, TargetLongEdgeA, productionEncoding, CancellationToken.None)
+                    var decoded = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdgeA), productionEncoding, CancellationToken.None)
                         .GetAwaiter().GetResult() ?? throw new InvalidOperationException("解码返回空");
                     proxy8 = decoded;
                     return (decoded.Width, decoded.Height,
@@ -339,7 +339,7 @@ internal static class WindowsPerfProbe
             Time(collector, record, "rawColdProxy8", () =>
             {
                 image?.Dispose();
-                var decoded = decoder.DecodeAsync(file, TargetLongEdgeA, PixelEncoding.Rgba8, CancellationToken.None)
+                var decoded = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdgeA), PixelEncoding.Rgba8, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("RAW 8 位冷代理解码返回空");
                 image = decoded;
                 return (decoded.Width, decoded.Height,

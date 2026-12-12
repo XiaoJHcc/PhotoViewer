@@ -200,7 +200,7 @@ internal static class NativeFilmstripAcceptance
                 window.Main.CurrentFile = first;
                 if (window.Session.Generation != generation + 1) throw new InvalidOperationException("缓存命中切图未推进展示会话代际");
                 if (!ReferenceEquals(window.Session.Image, cached))
-                    throw new InvalidOperationException($"缓存命中切图未在 SetFile 返回时换上缓存产物：image={Describe(window.Session.Image)} proxy={window.Session.IsProxy} cached={Describe(cached)} target={BitmapLoader.ProxyTargetLongEdge} fullCached={BitmapLoader.TryGetCached(first.File.StorageId.Value, ImageSizeClass.Full) != null}");
+                    throw new InvalidOperationException($"缓存命中切图未在 SetFile 返回时换上缓存产物：image={Describe(window.Session.Image)} proxy={window.Session.IsProxy} cached={Describe(cached)} target={BitmapLoader.ProxyFitTarget} fullCached={BitmapLoader.TryGetCached(first.File.StorageId.Value, ImageSizeClass.Full) != null}");
                 if (window.Photo.DisplayedGeneration != window.Session.Generation)
                     throw new InvalidOperationException("宿主未按切图语义认到缓存命中切图");
                 if (!window.Photo.IsFit) throw new InvalidOperationException("缓存命中切图没有保持适应态");

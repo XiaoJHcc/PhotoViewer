@@ -216,7 +216,7 @@ internal static class BootstrapAssemblyChecks
 
         c.True("资源提供器拒绝后旧实例仍生效", ThrowsInvalidOperation(
             () => AppResources.Initialize(new MarkerResourceProvider("second"))));
-        c.Equal("资源提供器仍是旧实现", "first", MarkerResourceProvider.ReadTag(AppResources.OpenAsset(new Uri("res://probe"))));
+        c.Equal("资源提供器仍是旧实现", "first", MarkerResourceProvider.ReadTag(AppResources.OpenAsset("models/probe")));
 
         c.True("文件选择器拒绝后旧实例仍生效", ThrowsInvalidOperation(
             () => AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, new MarkerPicker("second"))));
@@ -762,7 +762,7 @@ internal static class BootstrapAssemblyChecks
 
         public MarkerResourceProvider(string tag) => _tag = tag;
 
-        public Stream? OpenAsset(Uri uri) => new MarkerStream(_tag);
+        public Stream? OpenAsset(string logicalPath) => new MarkerStream(_tag);
 
         public static string ReadTag(Stream? stream)
         {

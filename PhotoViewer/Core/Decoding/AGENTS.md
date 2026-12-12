@@ -7,7 +7,7 @@
 | [DecodeScheduler.cs](DecodeScheduler.cs) | P0–P3 统一调度：去重/提优先级、P0 让位、沿 P0 并行独立通道（上限可为 0）、按轮次剪枝排队项。 |
 | [DisplayCrop.cs](DisplayCrop.cs) | 显示朝向 1:1 方形细节裁剪：坐标反映射后只裁小块（`SkiaImageCodec.Crop` + `ColorEngine` + 方向置换）。 |
 | [SkiaImageCodec.cs](SkiaImageCodec.cs) | 唯一像素原语：解码、代理缩放、方向、裁剪、保存；保留源色域与元数据。 |
-| [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按 `ProxyDecodeTarget`（适应区框/长边/Full）与编码产出，旧长边签名继续兼容；另提供已旋转 sRGB8 缩略子采样。 |
+| [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按 `ProxyDecodeTarget`（适应区框/长边/Full）与编码产出；另提供已旋转 sRGB8 缩略子采样。 |
 | [IPresentationEncodingPolicy.cs](IPresentationEncodingPolicy.cs) | 按尺寸档与压力协商展示编码；平台注入，Core 不判平台。 |
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
 | [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面与 `IHeifDecoder` 端口：注入、代理口径、预旋转标记、CPU 预算与每请求独立诊断结果。 |

@@ -65,13 +65,16 @@ internal static class Program
         try
         {
             ArchitectureDependencyChecks.Run(checks);
+            BuildHygieneChecks.Run(checks);
             BackendSpecParameterChecks.Run(checks);
             AppDataRootChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             ProxyFitExactChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchLifecycleChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+#if DEBUG || PHOTOVIEWER_BENCHMARK
             StressFlipDriverChecks.Run(checks);
+#endif
             StorageItemIdChecks.Run(checks, root);
             StorageProfileChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StorageSchedulingChecks.RunAsync(checks, root).GetAwaiter().GetResult();

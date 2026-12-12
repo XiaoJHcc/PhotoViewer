@@ -190,7 +190,7 @@ internal static class AndroidPerfProbe
         {
             Time(collector, record, "proxy" + proxyLongEdge, () =>
             {
-                var image = decoder.DecodeAsync(file, proxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None)
+                var image = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(proxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("展示解码返回空（null result）");
                 proxy?.Dispose();
                 proxy = image;
@@ -201,7 +201,7 @@ internal static class AndroidPerfProbe
 
             Time(collector, record, "full", () =>
             {
-                var image = decoder.DecodeAsync(file, null, PixelEncoding.Rgba8, CancellationToken.None)
+                var image = decoder.DecodeAsync(file, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("展示解码返回空（null result）");
                 full?.Dispose();
                 full = image;

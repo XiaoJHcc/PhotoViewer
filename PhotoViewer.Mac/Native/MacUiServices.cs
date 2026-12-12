@@ -79,15 +79,31 @@ public sealed class MacFilePicker : IFilePickerService
     }
 }
 
-/// <summary>原生壳打包资源读取，模型路径沿用共享资源 URI。</summary>
+/// <summary>原生壳打包资源读取，模型按共享逻辑资源标识从 app bundle 取。</summary>
 public sealed class MacAppResources : IAppResourceProvider
 {
+    /// <summary>模型资产在共享工程中的逻辑目录。</summary>
+    private const string ModelLogicalDirectory = "models/";
+
+    /// <summary>模型资产在 app bundle 内的相对路径：csproj 以 <c>Assets/Models/</c> 拷入 bundle。</summary>
+    private const string ModelBundleDirectory = "Assets/Models/";
+
     /// <summary>读取 app bundle 内资源，缺失由共享模型资源服务报告。</summary>
-    public Stream? OpenAsset(Uri uri)
+    public Stream? OpenAsset(string logicalPath)
     {
+        ArgumentException.ThrowIfNullOrEmpty(logicalPath);
         if (NSBundle.MainBundle.ResourcePath is not { } resourcePath) return null;
-        string relative = uri.AbsolutePath.TrimStart('/');
+        if (!TryResolveBundlePath(logicalPath, out string relative)) return null;
         string path = System.IO.Path.Combine(resourcePath, relative);
         return File.Exists(path) ? File.OpenRead(path) : null;
+    }
+
+    /// <summary>把逻辑资源标识解析为 bundle 内相对路径；不支持的逻辑目录返回 false。</summary>
+    private static bool TryResolveBundlePath(string logicalPath, out string relative)
+    {
+        relative = logicalPath.Replace('\\', '/').TrimStart('/');
+        if (!relative.StartsWith(ModelLogicalDirectory, StringComparison.Ordinal)) return false;
+        relative = ModelBundleDirectory + relative[ModelLogicalDirectory.Length..];
+        return true;
     }
 }

@@ -406,7 +406,7 @@ internal static partial class AndroidNativeChecks
         {
             if (decoder != null && path != null)
             {
-                decoded = await decoder.DecodeAsync(new AndroidFileRef(path), FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None);
+                decoded = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None);
                 sourceName = IOPath.GetFileName(path);
             }
             else
@@ -546,7 +546,7 @@ internal static partial class AndroidNativeChecks
         }
 
         var target = AndroidDisplayCapabilities.PresentationColorSpace;
-        using (var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None))
+        using (var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None))
         {
             Check($"color 夹具 {label} 代理解码", proxy != null, proxy == null ? "解码返回 null" : $"{proxy.Width}x{proxy.Height} 标签={proxy.ColorSpace}");
             if (proxy != null)
@@ -562,7 +562,7 @@ internal static partial class AndroidNativeChecks
             }
         }
 
-        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), null, PixelEncoding.Rgba8, CancellationToken.None);
+        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None);
         Check($"color 夹具 {label} 全分辨率解码", full != null,
             full == null ? "解码返回 null" : $"{full.Width}x{full.Height} 源={full.SourceWidth}x{full.SourceHeight} 方向={full.Orientation}");
         if (full == null) return;
@@ -586,7 +586,7 @@ internal static partial class AndroidNativeChecks
             return;
         }
 
-        using (var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None))
+        using (var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None))
         {
             Check("color 夹具 大图代理解码", proxy != null, proxy == null ? "解码返回 null" : $"{proxy.Width}x{proxy.Height}");
             if (proxy != null)
@@ -598,7 +598,7 @@ internal static partial class AndroidNativeChecks
             }
         }
 
-        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), null, PixelEncoding.Rgba8, CancellationToken.None);
+        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None);
         Check("color 夹具 大图全分辨率几何",
             full != null && full.Width == full.SourceWidth && full.Height == full.SourceHeight,
             full == null ? "解码返回 null" : $"{full.Width}x{full.Height} 源={full.SourceWidth}x{full.SourceHeight} 标签={full.ColorSpace}");
@@ -667,8 +667,8 @@ internal static partial class AndroidNativeChecks
         }
 
         var target = AndroidDisplayCapabilities.PresentationColorSpace;
-        using var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None);
-        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), null, PixelEncoding.Rgba8, CancellationToken.None);
+        using var proxy = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None);
+        using var full = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.Full, PixelEncoding.Rgba8, CancellationToken.None);
         Check($"color 夹具 {label} proxy/full 解码", proxy != null && full != null,
             $"proxy={(proxy == null ? "null" : $"{proxy.Width}x{proxy.Height}")} full={(full == null ? "null" : $"{full.Width}x{full.Height}")}");
         if (proxy == null || full == null) return;
@@ -759,7 +759,7 @@ internal static partial class AndroidNativeChecks
 
         var file = new AndroidFileRef(path);
         var deviceTarget = AndroidDisplayCapabilities.PresentationColorSpace;
-        using var reference = await decoder.DecodeAsync(file, FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None);
+        using var reference = await decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None);
         if (reference == null)
         {
             Check($"color HEIF 回落 {label} 参照解码", false, "主图解入口返回 null");
@@ -852,7 +852,7 @@ internal static partial class AndroidNativeChecks
             }
 
             var counted = new CountedHeifFile(new AndroidFileRef(patchedPath));
-            using var decoded = await decoder.DecodeAsync(counted, FixtureProxyLongEdge,
+            using var decoded = await decoder.DecodeAsync(counted, ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge),
                 PixelEncoding.Rgba8, CancellationToken.None);
             Check($"color HEIF {label} 回落复用文件字节", counted.Opens == 1, $"opens={counted.Opens}");
             Check($"color HEIF {label} 展示入口拒绝 HDR",
@@ -1132,7 +1132,7 @@ internal static partial class AndroidNativeChecks
             {
                 string? path = ResolveColorFixture(candidates);
                 if (decoder == null || path == null) continue;
-                source = await decoder.DecodeAsync(new AndroidFileRef(path), FixtureProxyLongEdge, PixelEncoding.Rgba8, CancellationToken.None);
+                source = await decoder.DecodeAsync(new AndroidFileRef(path), ProxyDecodeTarget.LongEdge(FixtureProxyLongEdge), PixelEncoding.Rgba8, CancellationToken.None);
                 if (source == null) continue;
                 name = IOPath.GetFileName(path);
                 break;

@@ -41,16 +41,6 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     /// <summary>RAW 开发是否可用（libpvraw 加载失败后不再重试，也不会静默回退内嵌预览）。</summary>
     private static bool RawAvailable => Volatile.Read(ref _rawAvailability) != 2;
 
-    /// <summary>在线程池解码；旧单值长边口径转发为解码目标，不使用容器内的小缩略图。</summary>
-    /// <param name="file">文件引用。</param>
-    /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
-    /// <param name="encoding">本次必须产出的编码（Android 只支持 Rgba8）。</param>
-    /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>携带源尺寸、色彩与待应用方向的解码产物。</returns>
-    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-        => DecodeAsync(file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full,
-            encoding, cancellationToken);
-
     /// <summary>
     /// 在线程池解码；适应区目标按每张照片的显示朝向适配源图、不放大，代理像素与 Fit 态绘制矩形一致。
     /// </summary>

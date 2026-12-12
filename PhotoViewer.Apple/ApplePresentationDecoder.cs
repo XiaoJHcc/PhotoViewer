@@ -53,10 +53,6 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
     public Task<DecodedImage?> DecodeAsync(IFileRef file, ProxyDecodeTarget target, PixelEncoding encoding, CancellationToken cancellationToken)
         => DecodeAdmittedAsync(file, target, encoding, cancellationToken);
 
-    /// <summary>旧单值长边口径：转发为长边上限目标，null 表示全分辨率。</summary>
-    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxLongEdge, PixelEncoding encoding, CancellationToken cancellationToken)
-        => DecodeAsync(file, maxLongEdge is { } edge ? ProxyDecodeTarget.LongEdge(edge) : ProxyDecodeTarget.Full, encoding, cancellationToken);
-
     /// <summary>无内嵌预览的用户图片按短边缩解码，保持 ICC 与方向正确，不走原图全尺寸路径。</summary>
     public Task<DecodedImage?> DecodeThumbnailAsync(IFileRef file, int minShortEdge, CancellationToken cancellationToken)
         => DecodeThumbnailAdmittedAsync(file, minShortEdge, cancellationToken);

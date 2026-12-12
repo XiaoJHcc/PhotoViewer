@@ -1,3 +1,4 @@
+#if DEBUG || PHOTOVIEWER_BENCHMARK
 using PhotoViewer;
 
 namespace CoreContractCheck;
@@ -209,3 +210,4 @@ internal static class StressFlipDriverChecks
             single.All(step => step.DeltaFromPrevious == 0));
     }
 }
+#endif

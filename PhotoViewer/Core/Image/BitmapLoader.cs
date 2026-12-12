@@ -149,11 +149,6 @@ public static class BitmapLoader
         return Store.HasReusableProxy(filePath, hint, encoding);
     }
 
-    /// <summary>旧长边口径的无副作用复用查询；转发为 <see cref="DecodeSizeHint.ProxyTo"/>。</summary>
-    public static bool HasReusableProxy(string filePath, int requiredLongEdge, PixelEncoding? requiredEncoding = null)
-        => requiredLongEdge > 0
-            && HasReusableProxy(filePath, DecodeSizeHint.ProxyTo(requiredLongEdge), requiredEncoding);
-
     /// <summary>无副作用代理复用查询的默认编码：未注入策略时退回 Full 口径的 BGRA32。</summary>
     private static PixelEncoding DefaultProxyReuseEncoding
         => _encodingPolicy == null ? Decode.FullRequestEncoding : Decode.EncodingFor(ImageSizeClass.Proxy);
@@ -293,14 +288,6 @@ public static class BitmapLoader
                 catch (Exception ex) { Log.LogWarning(ex, "[BitmapLoader] ProxyTargetReady subscriber failed"); }
             }
         }
-    }
-
-    /// <summary>当前代理目标长边（适应区框的长边；兼容旧单值口径，0 = 未知）。</summary>
-    public static int ProxyTargetLongEdge
-    {
-        get => ProxyFitTarget.LongEdge;
-        // 旧口径只上报单值：按正方形适应区发布，长边语义与旧实现一致。
-        set => ProxyFitTarget = value > 0 ? new ProxyFitBox(value, value) : ProxyFitBox.Empty;
     }
 
     /// <summary>

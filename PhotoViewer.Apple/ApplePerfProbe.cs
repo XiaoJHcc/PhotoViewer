@@ -792,7 +792,7 @@ public static class ApplePerfProbe
 
         void DecodeOnce()
         {
-            var image = decoder.DecodeAsync(file, TargetLongEdge, PixelEncoding.RgbaF16, CancellationToken.None)
+            var image = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdge), PixelEncoding.RgbaF16, CancellationToken.None)
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException("代理解码返回空");
             image.Release();
         }
@@ -811,7 +811,7 @@ public static class ApplePerfProbe
                     tasks[lane] = Task.Run(() =>
                     {
                         var sw = Stopwatch.StartNew();
-                        var image = decoder.DecodeAsync(file, TargetLongEdge, PixelEncoding.RgbaF16, CancellationToken.None)
+                        var image = decoder.DecodeAsync(file, ProxyDecodeTarget.LongEdge(TargetLongEdge), PixelEncoding.RgbaF16, CancellationToken.None)
                             .GetAwaiter().GetResult() ?? throw new InvalidOperationException("并发解码返回空");
                         sw.Stop();
                         long bytes = image.ByteCount;
@@ -836,14 +836,18 @@ public static class ApplePerfProbe
     /// </summary>
     private static void MeasureRawProduct(StringBuilder report, string path)
     {
-        foreach (var (name, maxLongEdge) in new (string, int?)[] { ("rawProductFull8", null), ("rawProductProxy8", TargetLongEdge) })
+        foreach (var (name, target) in new (string, ProxyDecodeTarget)[]
+                 {
+                     ("rawProductFull8", ProxyDecodeTarget.Full),
+                     ("rawProductProxy8", ProxyDecodeTarget.LongEdge(TargetLongEdge)),
+                 })
         {
             DecodedImage? decoded = null;
             Metric metric = Measure(_ =>
             {
                 decoded?.Dispose();
                 decoded = new ApplePresentationDecoder()
-                    .DecodeAsync(new LocalFileRef(path), maxLongEdge, PixelEncoding.Rgba8, CancellationToken.None)
+                    .DecodeAsync(new LocalFileRef(path), target, PixelEncoding.Rgba8, CancellationToken.None)
                     .GetAwaiter().GetResult() ?? throw new InvalidOperationException("产品解码器返回空");
                 return (decoded.Width, decoded.Height,
                     $"source={decoded.SourceWidth}x{decoded.SourceHeight} orientation={decoded.Orientation}");
@@ -942,7 +946,7 @@ public static class ApplePerfProbe
             }
 
             if (wanted == 6) portraitVariant = variant;
-            using var decoded = DecodeProduct(variant, null, PixelEncoding.Rgba8, out string decodeError);
+            using var decoded = DecodeProduct(variant, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, out string decodeError);
             if (decoded == null)
             {
                 Check($"orientation {wanted} 解码", false, decodeError);
@@ -998,7 +1002,7 @@ public static class ApplePerfProbe
         ref int fullWidth, ref int fullHeight, ref int sourceWidth, ref int sourceHeight, ref int orientation)
     {
         string name = Path.GetFileName(path);
-        using var newFull8 = DecodeProduct(path, null, PixelEncoding.Rgba8, out string error8);
+        using var newFull8 = DecodeProduct(path, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, out string error8);
         if (newFull8 == null)
         {
             check($"{name} Full 8 位解码", false, error8);
@@ -1029,7 +1033,7 @@ public static class ApplePerfProbe
                 $"mean={mean:0.0000} max={max} over2={over2 * 100:0.000}%");
         }
 
-        using (var newFull16 = DecodeProduct(path, null, PixelEncoding.RgbaF16, out string error16))
+        using (var newFull16 = DecodeProduct(path, ProxyDecodeTarget.Full, PixelEncoding.RgbaF16, out string error16))
         {
             if (newFull16 == null)
             {
@@ -1053,7 +1057,7 @@ public static class ApplePerfProbe
             }
         }
 
-        using var newProxy = DecodeProduct(path, TargetLongEdge, PixelEncoding.Rgba8, out string errorProxy);
+        using var newProxy = DecodeProduct(path, ProxyDecodeTarget.LongEdge(TargetLongEdge), PixelEncoding.Rgba8, out string errorProxy);
         if (newProxy == null)
         {
             check($"{name} 代理解码", false, errorProxy);
@@ -1147,13 +1151,13 @@ public static class ApplePerfProbe
         => newHeight == oldHeight ? row : (int)Math.Round(row * (oldHeight - 1.0) / (newHeight - 1.0));
 
     /// <summary>走产品解码器；失败时把异常原因交给调用方，不中断整轮对拍。</summary>
-    private static DecodedImage? DecodeProduct(string path, int? maxLongEdge, PixelEncoding encoding, out string error)
+    private static DecodedImage? DecodeProduct(string path, ProxyDecodeTarget target, PixelEncoding encoding, out string error)
     {
         try
         {
             error = "";
             return new ApplePresentationDecoder()
-                .DecodeAsync(new LocalFileRef(path), maxLongEdge, encoding, CancellationToken.None)
+                .DecodeAsync(new LocalFileRef(path), target, encoding, CancellationToken.None)
                 .GetAwaiter().GetResult();
         }
         catch (Exception exception)

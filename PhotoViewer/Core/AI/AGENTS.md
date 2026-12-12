@@ -10,7 +10,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量：ONNX URI、518 输入规格、patch 网格与 `ModelId`。 |
+| [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量：平台中立逻辑资源标识、518 输入规格、patch 网格与 `ModelId`。 |
 | [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
 | [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、单飞等待者取消隔离、统一 560 分析缩略图入口与代际门控写库；订阅特征库重置事件清缓存。 |
 | [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库；组创建时捕获写入代际，写成功经共有特征写入事件通知。 |

@@ -86,7 +86,7 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 - `TextureView` 尺寸切换先交一帧旧缓冲：`OnSizeChanged` 保留 `CenterUV`、同步 `SurfaceTexture` 尺寸并补帧。
 - `ApplyFilter` 须把被同名合并隐藏的 `CurrentFile` 映射回组代表，否则星级错位。
 - 无衬底 EXIF 纵排按固有块高排项目、再按可见高度裁外框；手机竖屏 EXIF 完整复用栏底材质，宽形态横排取块底色。
-- `AndroidAsset` 落在 `assets/…`，`avares://PhotoViewer/Assets/...` 解析前去掉 `Assets/`；打包前 `_PvRemoveLinuxOnnxFromApk` 移除 `runtimes/linux-arm64/native/*.so`，只留 AAR 的 `libonnxruntime.so`。
+- `AndroidAsset` 落在 `assets/…`，共享逻辑标识 `models/…` 由 `AndroidAppResourceProvider` 映射到 `assets/Models/…`；打包前 `_PvRemoveLinuxOnnxFromApk` 移除 `runtimes/linux-arm64/native/*.so`，只留 AAR 的 `libonnxruntime.so`。
 
 ## 构建、验收与压测
 

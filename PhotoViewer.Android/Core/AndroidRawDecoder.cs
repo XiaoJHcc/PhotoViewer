@@ -101,7 +101,7 @@ public static partial class AndroidRawDecoder
     #endregion
 
     /// <summary>
-    /// 全分辨率或代理解码 RAW（旧单值长边口径）。
+    /// 全分辨率或代理解码 RAW（单值长边口径）。
     /// </summary>
     /// <param name="file">文件引用；同一对象的并发调用共享一次文件读取。</param>
     /// <param name="maxLongEdge">代理长边上限；null 表示全分辨率。</param>
