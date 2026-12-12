@@ -6,7 +6,7 @@
 |---|---|
 | [DecodeScheduler.cs](DecodeScheduler.cs) | P0–P3 统一调度：去重/提优先级、P0 让位、沿 P0 并行独立通道（上限可为 0）、按轮次剪枝排队项。 |
 | [DisplayCrop.cs](DisplayCrop.cs) | 显示朝向 1:1 方形细节裁剪：坐标反映射后只裁小块（`SkiaImageCodec.Crop` + `ColorEngine` + 方向置换）。 |
-| [SkiaImageCodec.cs](SkiaImageCodec.cs) | 唯一像素原语：解码、代理缩放、方向、裁剪、保存；保留源色域与元数据。 |
+| [SkiaImageCodec.cs](SkiaImageCodec.cs) | 唯一像素原语：解码、代理缩放、方向、裁剪、保存；8 位缩小 ≥2× 先做级联盒式预滤波；保留源色域与元数据。 |
 | [IPresentationImageDecoder.cs](IPresentationImageDecoder.cs) | 平台主图解码注入：按 `ProxyDecodeTarget`（适应区框/长边/Full）与编码产出；另提供已旋转 sRGB8 缩略子采样。 |
 | [IPresentationEncodingPolicy.cs](IPresentationEncodingPolicy.cs) | 按尺寸档与压力协商展示编码；平台注入，Core 不判平台。 |
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
@@ -28,6 +28,7 @@
 - **单向**：本命名空间可引用 `Core.Color`；`Core.Color` 零引用本命名空间（方向与字节序适配走 `Core.Imaging.PixelTransform`）。
 - **色彩语义单源**：产物色彩只由 `SkiaImageCodec` 的 `ColorSpace`/`IccProfile` 声明，下游不按扩展名或位深猜色域。
 - **F16 纯数值**：F16 缩放走面积平均/Mitchell、方向走 `PixelTransform` 整数置换，不经 Skia 画布；8 位仍走 canvas。
+- **8 位预滤波**：缩小 ≥2× 的轴逐级减半（阶段尺寸 `max(dst, cur/2)`，低于 2× 的轴保持原长留给最终精修），严格 2:1 / 1:1 的级走 Linear 快路径、其余级面积平均，直到各轴 <2×，再由 Mitchell（代理）或 Linear（模型输入）精修；预滤波每次缩放只执行一次，行带并行与单线程共用同一输入、逐像素一致。
 - **准入与票面**：解码入口按 `DecodeContext` 票面排队，准入统一经 `MemoryGovernor`（P0 豁免但记账）。
 - **回落端口**：libheif 软件回落只经 `ILibHeifFallbackDecoder`（B1 契约），实现方是 B4 `PhotoViewer.Heif`；Apple 端不链接，本命名空间不引用 B4 类型。
 - **方向契约**：产物若已预旋转（ImageIO / libheif）则 `Orientation` 恒 1，并声明 `OutputPreRotated`，`BitmapLoader` 不再二次旋转。

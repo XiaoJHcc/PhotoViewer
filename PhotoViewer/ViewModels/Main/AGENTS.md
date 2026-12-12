@@ -31,7 +31,7 @@
 ## 3. 本模块硬约束
 
 - 只持业务状态与命令；UI 类型与平台位图留在原生壳。
-- 文件身份只比 `StorageId`，被合并的伴侣文件经组映射到代表文件。
+- 文件身份只比 `StorageItemId`（引用上的 `StorageId` 属性），被合并的伴侣文件经组映射到代表文件。
 - 打开只经 `OpenCoordinator` 与 `FolderLoadSession`：后发请求作废旧结果，成功后一次提交快照。
 - 筛选、排序、星级与同名合并只在 `PhotoListProjection` 收口，视图模型不各自重算。
 - 评分事务归 `Core.Rating.PhotoRatingCoordinator`（写回、取代与库同步），本层只投影结果与事件。

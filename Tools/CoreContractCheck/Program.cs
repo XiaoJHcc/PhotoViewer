@@ -72,6 +72,7 @@ internal static class Program
             AppDataRootChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PresentationCacheChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             ProxyFitExactChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            DecodeScaleChecks.Run(checks);
             PrefetchPlanningChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PrefetchLifecycleChecks.RunAsync(checks, root).GetAwaiter().GetResult();
 #if DEBUG || PHOTOVIEWER_BENCHMARK

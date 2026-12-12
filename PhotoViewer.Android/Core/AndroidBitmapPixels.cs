@@ -6,6 +6,7 @@ using Android.Graphics;
 using Java.Interop;
 using SkiaSharp;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
@@ -237,14 +238,16 @@ internal static class AndroidBitmapPixels
 
                     var targetInfo = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
                     using var target = new SKBitmap(targetInfo);
-                    using (var canvas = new SKCanvas(target))
+                    // 大倍率缩小先走共享级联预滤波，再按原有 Mitchell 口径精修。
+                    SkiaImageCodec.WithPrefilteredSource(sourceImage, target, effective =>
                     {
+                        using var canvas = new SKCanvas(target);
                         canvas.Clear(SKColors.Black);
-                        canvas.DrawImage(sourceImage,
-                            SKRect.Create(0, 0, source.Width, source.Height),
+                        canvas.DrawImage(effective,
+                            SKRect.Create(0, 0, effective.Width, effective.Height),
                             SKRect.Create(0, 0, width, height),
                             new SKSamplingOptions(SKCubicResampler.Mitchell), new SKPaint());
-                    }
+                    });
 
                     outBuffer = ImageBufferPool.Rent(checked(width * height * 4));
                     Marshal.Copy(target.GetPixels(), outBuffer, 0, width * height * 4);

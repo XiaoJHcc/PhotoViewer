@@ -342,50 +342,321 @@ public static class SkiaImageCodec
 
     /// <summary>
     /// 用 Skia <c>Mitchell</c> 三次核将只读 <paramref name="source"/> 精缩到 <paramref name="destination"/>；
-    /// 大图（≥1 MP）按输出水平行带并行绘制到各独立 <see cref="SKSurface"/>，与单线程逐像素一致且显著缩短高分辨率 JPEG/RAW 代理缩放耗时。
+    /// 缩小 ≥2× 时先做一次级联盒式预滤波，再按输出水平行带并行绘制（每带独立表面，只裁剪到自己那些行）。
+    /// 预滤波只执行一次，单线程与并行绘制共用同一缩小后的源，结果与行带数无关。
     /// </summary>
-    private static void DrawMitchellScaled(SKImage source, SKBitmap destination, SKBlendMode blendMode)
+    /// <param name="source">源图像，所有权不转移。</param>
+    /// <param name="destination">目标位图。</param>
+    /// <param name="blendMode">绘制混合模式。</param>
+    /// <param name="maxBands">显式的行带数；null 按目标面积与处理器数取生产默认。</param>
+    private static void DrawMitchellScaled(SKImage source, SKBitmap destination, SKBlendMode blendMode,
+        int? maxBands = null)
     {
         int dstW = destination.Width;
         int dstH = destination.Height;
-        var srcRect = SKRect.Create(0, 0, source.Width, source.Height);
-        var dstRect = SKRect.Create(0, 0, dstW, dstH);
-        var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-
-        int maxBands = Math.Min(Math.Min(Environment.ProcessorCount, 8), dstH / 128);
-        if ((long)dstW * dstH < 1_000_000 || maxBands <= 1)
+        WithPrefilteredSource(source, destination, effective =>
         {
-            using var canvas = new SKCanvas(destination);
-            canvas.Clear(SKColors.Transparent);
-            using var paint = new SKPaint { BlendMode = blendMode };
-            canvas.DrawImage(source, srcRect, dstRect, sampling, paint);
-            return;
-        }
+            var srcRect = SKRect.Create(0, 0, effective.Width, effective.Height);
+            var dstRect = SKRect.Create(0, 0, dstW, dstH);
+            var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
 
-        IntPtr basePixels = destination.GetPixels();
-        int rowBytes = destination.RowBytes;
-        var baseInfo = destination.Info;
-        System.Threading.Tasks.Parallel.For(0, maxBands, band =>
-        {
-            int y0 = (int)((long)band * dstH / maxBands);
-            int y1 = (int)((long)(band + 1) * dstH / maxBands);
-            int bandHeight = y1 - y0;
-            if (bandHeight <= 0) return;
-
-            var bandInfo = baseInfo.WithSize(dstW, bandHeight);
-            IntPtr bandPixels = IntPtr.Add(basePixels, checked(y0 * rowBytes));
-            using var surface = SKSurface.Create(bandInfo, bandPixels, rowBytes);
-            if (surface == null)
+            int bands = maxBands ?? Math.Min(Math.Min(Environment.ProcessorCount, 8), dstH / 128);
+            if ((long)dstW * dstH < 1_000_000 || bands <= 1)
             {
-                throw new InvalidOperationException("无法创建并行 Mitchell 缩放行带表面");
+                using var canvas = new SKCanvas(destination);
+                canvas.Clear(SKColors.Transparent);
+                using var paint = new SKPaint { BlendMode = blendMode };
+                canvas.DrawImage(effective, srcRect, dstRect, sampling, paint);
+                return;
             }
 
-            var canvas = surface.Canvas;
-            canvas.Clear(SKColors.Transparent);
-            canvas.Translate(0, -y0);
-            using var paint = new SKPaint { BlendMode = blendMode };
-            canvas.DrawImage(source, srcRect, dstRect, sampling, paint);
+            IntPtr basePixels = destination.GetPixels();
+            int rowBytes = destination.RowBytes;
+            var baseInfo = destination.Info;
+
+            // 目标先整幅清透明一次：行带只写自己那些行，SrcOver 不会叠到未初始化内存上。
+            using (var clearCanvas = new SKCanvas(destination))
+            {
+                clearCanvas.Clear(SKColors.Transparent);
+            }
+
+            System.Threading.Tasks.Parallel.For(0, bands, band =>
+            {
+                int y0 = (int)((long)band * dstH / bands);
+                int y1 = (int)((long)(band + 1) * dstH / bands);
+                if (y1 <= y0) return;
+
+                // 每个行带用整幅目标表面 + 行带裁剪：绘制矩阵与单线程完全相同，
+                // 平移画布会让 Skia 的采样坐标在低位取整上产生 ±1 差异。
+                using var surface = SKSurface.Create(baseInfo, basePixels, rowBytes);
+                if (surface == null)
+                {
+                    throw new InvalidOperationException("无法创建并行 Mitchell 缩放行带表面");
+                }
+
+                var canvas = surface.Canvas;
+                canvas.ClipRect(SKRect.Create(0, y0, dstW, y1 - y0));
+                using var paint = new SKPaint { BlendMode = blendMode };
+                canvas.DrawImage(effective, srcRect, dstRect, sampling, paint);
+            });
         });
+    }
+
+    /// <summary>一轴是否需要先做盒式预滤波：缩小倍率仍 ≥ 2×。</summary>
+    /// <param name="current">当前轴长度。</param>
+    /// <param name="target">目标轴长度。</param>
+    /// <returns>需要预滤波时返回 true。</returns>
+    private static bool NeedsBoxPrefilter(int current, int target) => current >= 2L * target;
+
+    /// <summary>
+    /// 级联盒式预滤波的下一级长度：只有该轴仍 ≥ 2× 目标时才减半（<c>current / 2</c>，向下取整，且不小于目标），
+    /// 其余轴保持原长留给最终精修——各向异性缩小时，低于 2× 的轴不提前改变采样核。
+    /// </summary>
+    /// <param name="current">当前轴长度。</param>
+    /// <param name="target">目标轴长度。</param>
+    /// <returns>下一级轴长度。</returns>
+    private static int BoxPrefilterStageLength(int current, int target)
+        => current >= 2L * target ? Math.Max(target, current / 2) : current;
+
+    /// <summary>阶段是否可以走 Skia 线性快路径：该轴严格 2:1 或 1:1。</summary>
+    /// <param name="current">当前轴长度。</param>
+    /// <param name="next">下一级轴长度。</param>
+    /// <returns>严格 2:1 或 1:1 时返回 true。</returns>
+    private static bool IsBoxFastPath(int current, int next) => current == next || current == 2L * next;
+
+    /// <summary>8 位四通道光栅类型（预滤波与面积平均的适用面）。</summary>
+    /// <param name="colorType">Skia 色彩类型。</param>
+    /// <returns>是 Bgra8888 或 Rgba8888 时返回 true。</returns>
+    private static bool IsEightBitFourChannel(SKColorType colorType)
+        => colorType is SKColorType.Bgra8888 or SKColorType.Rgba8888;
+
+    /// <summary>
+    /// 8 位表面的级联盒式预滤波：任一轴仍 ≥ 2× 目标时逐级减半，直到两轴都 &lt; 2×（等于目标即可）。
+    /// 阶段位图沿用源的编码、alpha 与色彩空间，只在尺寸上向目标收敛——面积平均因此在源色彩空间里进行，
+    /// 到目标色域的转换仍由最终那次绘制一次性完成。
+    /// **严格 2:1 或 1:1 的轴走 Skia 线性快路径**（<see cref="SKFilterMode.Linear"/> + <see cref="SKMipmapMode.None"/> +
+    /// <see cref="SKBlendMode.Src"/>，2 抽样点即盒式平均，无需 mip 全局缓存）；
+    /// 任一轴不是严格 2:1/1:1 时该阶段改走**面积平均**，避免非整数倍率只平均 2 个抽样点留下的拍频。
+    /// 中间级位图两两交替、画完即释放。
+    /// </summary>
+    /// <param name="source">源图像，所有权不转移。</param>
+    /// <param name="destinationInfo">目标位图信息（提供本次缩放的尺寸上界）。</param>
+    /// <returns>最后一级位图（调用方释放）；不适用 8 位四通道或两轴都无需预滤波时返回 null。</returns>
+    private static SKBitmap? PrefilterByBoxHalving(SKImage source, SKImageInfo destinationInfo)
+    {
+        if (!IsEightBitFourChannel(destinationInfo.ColorType) || !IsEightBitFourChannel(source.ColorType))
+            return null;
+
+        int targetW = destinationInfo.Width;
+        int targetH = destinationInfo.Height;
+        int currentW = source.Width;
+        int currentH = source.Height;
+        if (!NeedsBoxPrefilter(currentW, targetW) && !NeedsBoxPrefilter(currentH, targetH)) return null;
+
+        SKImage stageSource = source;
+        SKBitmap? stageBitmap = null;
+        SKImage? stageImage = null;
+        try
+        {
+            while (NeedsBoxPrefilter(currentW, targetW) || NeedsBoxPrefilter(currentH, targetH))
+            {
+                int nextW = BoxPrefilterStageLength(currentW, targetW);
+                int nextH = BoxPrefilterStageLength(currentH, targetH);
+                var stageInfo = new SKImageInfo(nextW, nextH, source.ColorType, source.AlphaType, source.ColorSpace);
+                var next = new SKBitmap(stageInfo);
+                try
+                {
+                    if (IsBoxFastPath(currentW, nextW) && IsBoxFastPath(currentH, nextH))
+                    {
+                        using var canvas = new SKCanvas(next);
+                        canvas.Clear(SKColors.Transparent);
+                        using var paint = new SKPaint { BlendMode = SKBlendMode.Src };
+                        canvas.DrawImage(stageSource,
+                            SKRect.Create(0, 0, currentW, currentH),
+                            SKRect.Create(0, 0, nextW, nextH),
+                            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+                    }
+                    else
+                    {
+                        AreaAverageStage(stageSource, next);
+                    }
+                }
+                catch
+                {
+                    next.Dispose();
+                    throw;
+                }
+
+                // 上一级只服务这一遍绘制：画完即释放（先释放引用它的图像，再释放位图）。
+                stageImage?.Dispose();
+                stageBitmap?.Dispose();
+                stageBitmap = next;
+                // 标记不可变后 SKImage 直接共享像素，避免可变位图被再拷一份。
+                next.SetImmutable();
+                stageImage = SKImage.FromBitmap(next);
+                stageSource = stageImage;
+                currentW = nextW;
+                currentH = nextH;
+            }
+
+            var result = stageBitmap;
+            stageBitmap = null;
+            return result;
+        }
+        finally
+        {
+            stageImage?.Dispose();
+            stageBitmap?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 用二维面积平均把 8 位源填进阶段目标位图；目标位图沿用调用方的 <see cref="SKImageInfo"/>
+    /// （色彩类型、alpha 语义与行距），调用方负责其生命周期。
+    /// </summary>
+    /// <param name="source">源图像（需可读取光栅像素），所有权不转移。</param>
+    /// <param name="target">阶段目标位图。</param>
+    private static unsafe void AreaAverageStage(SKImage source, SKBitmap target)
+    {
+        using var pixmap = source.PeekPixels();
+        if (pixmap == null || pixmap.GetPixels() == IntPtr.Zero
+            || !IsEightBitFourChannel(pixmap.ColorType) || pixmap.ColorType != target.ColorType)
+        {
+            throw new InvalidOperationException(
+                $"级联盒式预滤波需要可读取的同格式 8 位源：{pixmap?.ColorType} → {target.ColorType}");
+        }
+
+        AreaAverage((byte*)pixmap.GetPixels(), pixmap.Width, pixmap.Height, pixmap.RowBytes,
+            (byte*)target.GetPixels(), target.Width, target.Height, target.RowBytes,
+            target.Info.AlphaType == SKAlphaType.Opaque);
+    }
+
+    /// <summary>
+    /// 8 位预乘像素的二维面积平均：按 1-D 权重直接逐输出像素累加，不分配整图浮点中间缓冲；
+    /// 输出行之间互不相交，可按行并行且无全局状态。逐像素求和顺序固定，结果确定。
+    /// </summary>
+    /// <param name="source">源像素起点。</param>
+    /// <param name="sourceWidth">源宽。</param>
+    /// <param name="sourceHeight">源高。</param>
+    /// <param name="sourceStride">源行距。</param>
+    /// <param name="target">目标像素起点。</param>
+    /// <param name="targetWidth">目标宽。</param>
+    /// <param name="targetHeight">目标高。</param>
+    /// <param name="targetStride">目标行距。</param>
+    /// <param name="opaque">目标为不透明表面时忽略源 alpha 字节并写满 alpha。</param>
+    private static unsafe void AreaAverage(byte* source, int sourceWidth, int sourceHeight, int sourceStride,
+        byte* target, int targetWidth, int targetHeight, int targetStride, bool opaque)
+    {
+        var horizontal = BuildAreaWeights(sourceWidth, targetWidth);
+        var vertical = BuildAreaWeights(sourceHeight, targetHeight);
+        IntPtr sourceBase = (IntPtr)source;
+        IntPtr targetBase = (IntPtr)target;
+
+        void WriteRow(int y)
+        {
+            byte* sourceRoot = (byte*)sourceBase;
+            byte* targetRow = (byte*)targetBase + (long)y * targetStride;
+            int verticalStart = vertical.Start[y];
+            int verticalCount = vertical.Taps[y];
+            for (int x = 0; x < targetWidth; x++)
+            {
+                int horizontalStart = horizontal.Start[x];
+                int horizontalCount = horizontal.Taps[x];
+                double b = 0, g = 0, r = 0, a = 0;
+                for (int v = 0; v < verticalCount; v++)
+                {
+                    double verticalWeight = vertical.Values[verticalStart + v];
+                    byte* sourceRow = sourceRoot + (long)vertical.Index[verticalStart + v] * sourceStride;
+                    for (int h = 0; h < horizontalCount; h++)
+                    {
+                        double weight = verticalWeight * horizontal.Values[horizontalStart + h];
+                        byte* pixel = sourceRow + horizontal.Index[horizontalStart + h] * 4;
+                        b += pixel[0] * weight;
+                        g += pixel[1] * weight;
+                        r += pixel[2] * weight;
+                        a += pixel[3] * weight;
+                    }
+                }
+
+                byte alpha = opaque ? byte.MaxValue : ToByte(a);
+                byte* targetPixel = targetRow + x * 4;
+                // 预乘像素保持 color ≤ alpha：四舍五入可能让颜色比 alpha 高 1，钳到 alpha 内。
+                targetPixel[0] = opaque ? ToByte(b) : Math.Min(ToByte(b), alpha);
+                targetPixel[1] = opaque ? ToByte(g) : Math.Min(ToByte(g), alpha);
+                targetPixel[2] = opaque ? ToByte(r) : Math.Min(ToByte(r), alpha);
+                targetPixel[3] = alpha;
+            }
+        }
+
+        if ((long)targetWidth * targetHeight < 262_144)
+        {
+            for (int y = 0; y < targetHeight; y++) WriteRow(y);
+        }
+        else
+        {
+            System.Threading.Tasks.Parallel.For(0, targetHeight, WriteRow);
+        }
+    }
+
+    /// <summary>四舍五入到字节并夹取（权重已归一，正常不会越界）。</summary>
+    /// <param name="value">加权和。</param>
+    /// <returns>0–255 的字节。</returns>
+    private static byte ToByte(double value) => (byte)Math.Clamp((int)(value + 0.5), 0, 255);
+
+    /// <summary>
+    /// 面积平均阶段的 1-D 权重：等长轴逐像素直通；缩小轴复用 <see cref="BuildWeights"/>
+    /// （ratio ≥ 2 取面积权重，其余取 Mitchell）。
+    /// </summary>
+    /// <param name="sourceLength">源长度。</param>
+    /// <param name="targetLength">目标长度。</param>
+    /// <returns>权重表。</returns>
+    private static ResampleWeights BuildAreaWeights(int sourceLength, int targetLength)
+    {
+        if (sourceLength != targetLength) return BuildWeights(sourceLength, targetLength);
+
+        var start = new int[targetLength];
+        var taps = new int[targetLength];
+        var index = new int[targetLength];
+        var values = new float[targetLength];
+        for (var i = 0; i < targetLength; i++)
+        {
+            start[i] = i;
+            taps[i] = 1;
+            index[i] = i;
+            values[i] = 1f;
+        }
+
+        return new ResampleWeights(start, taps, index, values);
+    }
+
+    /// <summary>
+    /// 把源（缩小 ≥2× 时先经一次级联盒式预滤波）交给绘制回调，回调结束即释放中间位图。
+    /// 预滤波因此对每次缩放只执行一次，单线程与行带并行、Mitchell 与 Linear 精修共用同一输入。
+    /// 平台壳的零拷贝 8 位导航/代理缩放也复用本入口；源或目标不是 8 位四通道时回调直接拿到原源。
+    /// </summary>
+    /// <param name="source">源图像，所有权不转移。</param>
+    /// <param name="destination">目标位图（提供阶段位图的格式）。</param>
+    /// <param name="draw">用有效源执行绘制。</param>
+    internal static void WithPrefilteredSource(SKImage source, SKBitmap destination, Action<SKImage> draw)
+    {
+        var prefiltered = PrefilterByBoxHalving(source, destination.Info);
+        SKImage? prefilteredImage = null;
+        try
+        {
+            var effective = source;
+            if (prefiltered != null)
+            {
+                prefilteredImage = SKImage.FromBitmap(prefiltered);
+                effective = prefilteredImage;
+            }
+
+            draw(effective);
+        }
+        finally
+        {
+            prefilteredImage?.Dispose();
+            prefiltered?.Dispose();
+        }
     }
 
     /// <summary>
@@ -770,14 +1041,16 @@ public static class SkiaImageCodec
     };
 
     /// <summary>
-    /// 拉伸缩放到精确尺寸(可改变纵横比;线性采样,
-    /// DINO 模型输入等像素契约场景依赖此口径)。缓冲池租用。
-    /// 只重采样、不做色彩转换:编码、色彩标签、ICC、源尺寸与方向原样保留。
+    /// 拉伸缩放到精确尺寸（可改变纵横比；线性采样，
+    /// DINO 模型输入等像素契约场景依赖此口径）。缓冲池租用。
+    /// 缩小 ≥2× 的轴先做同一套级联盒式预滤波，再由既有的 Linear 采样收尾，
+    /// 避免大倍率下线性点采样漏掉细节；低于 2× 的档位保持原有采样核。
+    /// 只重采样、不做色彩转换：编码、色彩标签、ICC、源尺寸与方向原样保留。
     /// </summary>
-    /// <param name="src">源图像,所有权不转移。</param>
+    /// <param name="src">源图像，所有权不转移。</param>
     /// <param name="width">目标宽。</param>
     /// <param name="height">目标高。</param>
-    /// <returns>缩放结果;失败返回 null。</returns>
+    /// <returns>缩放结果；失败返回 null。</returns>
     public static DecodedImage? ScaleToExact(DecodedImage src, int width, int height)
     {
         if (src.Encoding != PixelEncoding.Bgra32 || width <= 0 || height <= 0) return null;
@@ -786,20 +1059,54 @@ public static class SkiaImageCodec
         {
             using var space = SkColorSpaces.Resolve(src.ColorSpace, src.IccProfile);
             using var dst = new SKBitmap(InfoFor(PixelEncoding.Bgra32, width, height, space.Space));
-            using (var canvas = new SKCanvas(dst))
+            using (var sourceImage = FromBytes(src))
             {
-                canvas.Clear(SKColors.Transparent);
-                var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
-                canvas.DrawImage(FromBytes(src),
-                    SKRect.Create(0, 0, src.Width, src.Height),
-                    SKRect.Create(0, 0, width, height),
-                    sampling, new SKPaint());
+                WithPrefilteredSource(sourceImage, dst, effective =>
+                {
+                    using var canvas = new SKCanvas(dst);
+                    canvas.Clear(SKColors.Transparent);
+                    var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+                    canvas.DrawImage(effective,
+                        SKRect.Create(0, 0, effective.Width, effective.Height),
+                        SKRect.Create(0, 0, width, height),
+                        sampling, new SKPaint());
+                });
             }
             return FromSkBitmap(dst, src.SourceWidth, src.SourceHeight, src.ColorSpace, IccOf(src), src.Orientation);
         }
         catch (Exception ex)
         {
             Log.LogWarning(ex, "SkiaImageCodec.ScaleToExact failed");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 测试专用入口：按显式行带数执行与代理缩放相同的 8 位 Mitchell 缩放（SrcOver 合成），
+    /// 供契约自检核对"预滤波只做一次、单线程与行带并行逐像素一致"。生产路径不经过本方法。
+    /// </summary>
+    /// <param name="src">源图像，所有权不转移。</param>
+    /// <param name="width">目标宽。</param>
+    /// <param name="height">目标高。</param>
+    /// <param name="maxBands">显式行带数；null 为生产默认。</param>
+    /// <returns>缩放结果；失败返回 null。</returns>
+    internal static DecodedImage? ScaleMitchellForTest(DecodedImage src, int width, int height, int? maxBands)
+    {
+        if (src.Encoding is not (PixelEncoding.Bgra32 or PixelEncoding.Rgba8) || width <= 0 || height <= 0) return null;
+
+        try
+        {
+            using var space = SkColorSpaces.Resolve(src.ColorSpace, src.IccProfile);
+            using var dst = new SKBitmap(InfoFor(src.Encoding, width, height, space.Space));
+            using (var sourceImage = FromBytes(src))
+            {
+                DrawMitchellScaled(sourceImage, dst, SKBlendMode.SrcOver, maxBands);
+            }
+            return FromSkBitmap(dst, src.SourceWidth, src.SourceHeight, src.ColorSpace, IccOf(src), src.Orientation);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "SkiaImageCodec.ScaleMitchellForTest failed");
             return null;
         }
     }

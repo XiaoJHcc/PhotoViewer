@@ -11,7 +11,7 @@
 | 文件 | 职责 |
 |---|---|
 | [BitmapLoader.cs](BitmapLoader.cs) | 稳定门面：统一 LRU 与分级解码的对外入口，只做组合与转发（解码器注入、代理适应区框与显示尺寸查询、预取/离线/缩略图/统计入口）。 |
-| [BitmapCacheStore.cs](BitmapCacheStore.cs) | 统一缓存存储：主/缩略图分区、`(StorageId.Value, ImageSizeClass)` 统一键、原子 `TryAdd`/`TryUpdate` 与 `Supersedes`、跨档借用与保真判定、单图/整类失效与 `CacheStatusChanged` 发布。 |
+| [BitmapCacheStore.cs](BitmapCacheStore.cs) | 统一缓存存储：主/缩略图分区、`(StorageItemId 身份值, ImageSizeClass)` 统一键、原子 `TryAdd`/`TryUpdate` 与 `Supersedes`、跨档借用与保真判定、单图/整类失效与 `CacheStatusChanged` 发布。 |
 | [BitmapEvictionPolicy.cs](BitmapEvictionPolicy.cs) | 缓存淘汰策略：`IMemoryClient` 登记、有效容量推导、保留排名与 LRU 淘汰序、`EnsureCapacityAsync`（先释放池空闲再按权限淘汰）、缩略图分区修剪与四级压力 `Trim`。 |
 | [InflightDecodeCoordinator.cs](InflightDecodeCoordinator.cs) | 在途解码协调：去重与 `DecodeTicket` 单调提权、取消/准入拒绝自动重发、代理与 Full 解码本体、准入估算与 `SetActual` 实际字节复核。 |
 | [AnalysisImageFacade.cs](AnalysisImageFacade.cs) | 批量分析取图：全分辨率/缩略图租约、`BatchAnalysisContext` 作用域、短命 sRGB8 转换、工作集准入与 `ReclaimForAnalysis` 定向回收。 |
@@ -36,7 +36,7 @@
 - **预取只解代理**：邻居只预载代理，当前图也不预热 Full；Full 只在放大超出代理能力或分析栏可见时按需解码。
 - **预取不挤重要条目**：P2/P3 只淘汰排名更差的条目；已开跑的沿 P0 并行项不随轮次取消。
 - **领域实体不反向依赖**：`ImageFile`（`Core.Library`）只经 `IListThumbnailAccess` 消费列表缩略图，本模块持有实现；`Core.Library` 零引用本命名空间。
-- **压测驱动器位置**：`StressFlipDriver.cs` 在 `PhotoViewer/` 工程根，经 `IDisplayLoadSignal` 计时；本目录只提供契约。
+- **压测驱动器位置**：`StressFlipDriver.cs` 在 `PhotoViewer/` 工程根、命名空间 `PhotoViewer.Benchmark`，只在 `DEBUG` 或 `PHOTOVIEWER_BENCHMARK`（`-p:PhotoViewerBenchmark=true`）构建中编译，经 `IDisplayLoadSignal` 计时；本目录只提供契约。
 
 ## 4. 延伸文档
 

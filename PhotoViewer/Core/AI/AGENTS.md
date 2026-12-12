@@ -19,7 +19,7 @@
 | [SimilarityService.cs](SimilarityService.cs) | DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣（[SIM-08](../../../Design/spec/similarity.md)）。 |
 | [CvGridResult.cs](CvGridResult.cs) | CV 网格 POCO：32×32 格 × 7 标量，`cv_grid_v5_contrast` 小端 BLOB。 |
 | [CvGridExtractor.cs](CvGridExtractor.cs) | CV 标量提取：纯托管 Sobel/结构张量、边宽与块对比度。 |
-| [CvHeatmap.cs](CvHeatmap.cs) | 诊断图纯函数：锐度/抖动场、刚体拟合与唯一配色。 |
+| [CvHeatmap.cs](CvHeatmap.cs) | 诊断图纯函数：锐度/抖动场、刚体拟合与唯一配色；四个核心函数的数值回归见 [CoreContractCheck/CvHeatmapChecks.cs](../../../Tools/CoreContractCheck/CvHeatmapChecks.cs)。 |
 | [ShakeClassifier.cs](ShakeClassifier.cs) | 刚体结果映射为 `ShakeVerdict` 与标签，阈值仍集中 `CvHeatmap`。 |
 | [ShakeFlagService.cs](ShakeFlagService.cs) | 按指纹读 `cv_grid` 回填 `ImageFile.IsShake`，不触发解码或推理；订阅共有特征写入事件按受影响指纹重判（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
 | [PatchHeatmap.cs](PatchHeatmap.cs) | patch 诊断图：SVD 前 3 主成分 RGB 与参考点 cosine。 |

@@ -18,6 +18,12 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="CoreContractCheck" />
+        <InternalsVisibleTo Include="WindowsTypeCheck" />
+        <InternalsVisibleTo Include="PhotoViewer.Android" />
+        <InternalsVisibleTo Include="PhotoViewer.Windows" />
+        <!-- Windows 发布把程序集改名为分发名-版本-win-x64；名字由同一条根属性派生，随版本自动跟随。 -->
+        <InternalsVisibleTo Include="$(PhotoViewerDistributionName)-$(AppVersion)-win-x64"
+                            Condition="'$(PhotoViewerDistributionName)' != '' And '$(AppVersion)' != ''" />
     </ItemGroup>
 
     <ItemGroup>

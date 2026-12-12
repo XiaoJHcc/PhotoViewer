@@ -32,6 +32,8 @@ internal static class StorageIdentityRegressionChecks
         c.Equal("身份保留文件名", OperatingSystem.IsWindows() ? "A.JPG" : "a.jpg",
             Path.GetFileName(IdentityPath(member.StorageId)));
 
+        await VerifyWindowsIdentityAsync(c, root);
+
         if (!OperatingSystem.IsMacOS())
         {
             c.Skip("macOS 文件系统拼写身份", "只有 macOS 用 realpath 取实际拼写；其余平台保持词法身份");
@@ -195,6 +197,62 @@ internal static class StorageIdentityRegressionChecks
             $"链接 {link.StorageId.Value} / 目标 {target.StorageId.Value}");
         c.Equal("符号链接身份保留链接自身文件名", "link.jpg",
             Path.GetFileName(IdentityPath(link.StorageId)));
+    }
+
+    /// <summary>
+    /// Windows 本地身份只做整条路径大写归一：混合大小写、file URI、目录枚举子项与
+    /// 尚不存在的文件都必须落到同一 <see cref="StorageItemId"/>，地址仍保留调用方拼写。
+    /// 非 Windows 显式跳过，不在本机冒充验证。
+    /// </summary>
+    private static async Task VerifyWindowsIdentityAsync(Checks c, string root)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            c.Skip("Windows 本地身份大写归一", "当前非 Windows，不在本机冒充验证");
+            return;
+        }
+
+        var directory = Path.Combine(root, "identity-windows");
+        Directory.CreateDirectory(directory);
+        var actualPath = Path.Combine(directory, "Photo.JPG");
+        File.WriteAllText(actualPath, "windows");
+        var mixedPath = Path.Combine(directory, "photo.jpg");
+        var upperPath = Path.Combine(directory, "PHOTO.JPG");
+
+        var explicitRef = new LocalFileRef(actualPath);
+        var expectedUpper = "file:" + Path.GetFullPath(actualPath).ToUpperInvariant();
+        c.Equal("Windows 身份为整条路径大写", expectedUpper, explicitRef.StorageId.Value);
+        c.SameId("Windows 混合大小写与磁盘拼写同一身份",
+            explicitRef.StorageId, new LocalFileRef(mixedPath).StorageId);
+        c.SameId("Windows 全大写与磁盘拼写同一身份",
+            explicitRef.StorageId, LocalStorageIdentity.FromLocalPath(upperPath));
+        c.SameId("Windows file URI 与磁盘拼写同一身份",
+            explicitRef.StorageId, LocalStorageIdentity.FromUri(new Uri(mixedPath)));
+        c.SameId("Windows 枚举子项与磁盘拼写同一身份",
+            explicitRef.StorageId, LocalStorageIdentity.FromLocalChildPath(directory, "Photo.JPG"));
+
+        var folder = new LocalFolderRef(directory);
+        var member = (await EnumerateAsync(folder))
+            .Single(item => string.Equals(item.Name, "Photo.JPG", StringComparison.OrdinalIgnoreCase));
+        c.SameId("Windows 目录枚举成员与显式引用同一身份", explicitRef.StorageId, member.StorageId);
+        c.Equal("Windows 枚举成员保留磁盘文件名", "Photo.JPG", member.Name);
+        c.Equal("Windows 身份文件名整段大写", "PHOTO.JPG",
+            Path.GetFileName(IdentityPath(explicitRef.StorageId)));
+        c.Equal("Windows 引用地址保留调用方拼写", mixedPath, new LocalFileRef(mixedPath).TryGetLocalPath());
+
+        var missingPath = Path.Combine(directory, "Missing.XMP");
+        var missingId = new LocalFileRef(missingPath).StorageId;
+        c.Equal("Windows 缺失文件身份为大写绝对路径",
+            "file:" + Path.GetFullPath(missingPath).ToUpperInvariant(), missingId.Value);
+        c.SameId("Windows 缺失文件大小写不同同一身份",
+            missingId, new LocalFileRef(Path.Combine(directory, "missing.xmp")).StorageId);
+        c.SameId("Windows 缺失文件与枚举子项同一身份",
+            missingId, LocalStorageIdentity.FromLocalChildPath(directory, "Missing.XMP"));
+        c.SameId("Windows 缺失文件与 file URI 同一身份",
+            missingId, LocalStorageIdentity.FromUri(new Uri(missingPath)));
+
+        File.WriteAllText(missingPath, "created");
+        c.SameId("Windows 文件创建后身份不变", missingId, new LocalFileRef(missingPath).StorageId);
     }
 
     private static async Task<List<IStorageItemRef>> EnumerateAsync(IFolderRef folder)

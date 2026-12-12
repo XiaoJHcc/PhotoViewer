@@ -67,7 +67,7 @@ Release 正式构建不编译压测驱动；Release 下压测须显式传 `-p:Ph
 | **Debug Android (Standard / AI)** | 构建、安装、启动对应版本，并打开 Logcat。 |
 | **Install Android (Standard / AI)** | 仅安装已有对应版本构建。 |
 
-两个产品各自使用 `PhotoViewer.Android/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或传入非法值时报错。ApplicationId 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两版可并存安装且沙盒各自独立；显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；APK 文件名仍用 `PhotoViewer-AI`），只构建 `android-arm64`。
+两个产品各自使用 `PhotoViewer.Android/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或传入非法值时报错。ApplicationId 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两版可并存安装且沙盒各自独立、数据根各自落在沙盒 `files/PhotoViewer`；显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；APK 文件名仍用 `PhotoViewer-AI`），只构建 `android-arm64`。
 
 原生库产物在 `PhotoViewer.Android/NativeLibs/arm64-v8a/`：`PhotoViewer.Android/build-native-android-raw.sh` 生成 `libpvraw.so`（LibRaw 静态编入，附 `pvraw.txt` 与 LibRaw 许可证），`PhotoViewer.Android/build-native-android-hevc.sh` 生成 `libpvhevc.so`（仅 HEVC 解码的静态 FFmpeg，附 `pvhevc.txt` 与 FFmpeg 许可证），`PhotoViewer.Android/build-native-android-libheif.ps1` 生成 `libheif.so`（静态 `libde265` + 共享 `libheif`）；均已随仓入库。缺 `.so` 时对应路径自动回退（RAW 停用、HEIF 回落共享 libheif），不阻塞构建。
 
@@ -119,7 +119,7 @@ Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际Appli
 | **Debug Mac AI** | 构建、签名并启动 `PhotoViewer AI.app`，内置 DINO 模型与 ONNX Runtime。 |
 | **Run Mac AI** | 启动已有 AI 版构建，不重新编译。 |
 
-两个产品各自使用 `PhotoViewer.Mac/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离 `bin/obj`，两版不复用还原资产与中间文件。命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录；上面的 Tasks 已带该参数。Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，不使用 `.Mac` 后缀。构建只改写 `obj/<edition>/…/Info.plist` 副本，仓库内的 `PhotoViewer.Mac/Info.plist` 保持原样。
+两个产品各自使用 `PhotoViewer.Mac/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离 `bin/obj`，两版不复用还原资产与中间文件。命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录；上面的 Tasks 已带该参数。Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，不使用 `.Mac` 后缀。两版三库、日志与缓存各自落在 `~/Library/Application Support/PhotoViewer` / `~/Library/Application Support/PhotoViewer AI`，设置与视图状态走各自 Bundle ID 的偏好域。构建只改写 `obj/<edition>/…/Info.plist` 副本，仓库内的 `PhotoViewer.Mac/Info.plist` 保持原样。
 
 原生验收统一用 `--pv-native-smoke` 加一个套件参数，多数套件需要当前照片，启动时一并给照片或目录路径；从仓库根直接启动包内可执行文件，报告固定落 `artifacts/acceptance/native-p2-acceptance/`：
 
@@ -187,7 +187,7 @@ python3 Tools/generate-design-tokens.py --check   # 只校验是否最新
 | **Install iOS Stable (Standard / AI, Release)** | 安装 `release/ios-stable/<standard\|ai>/` 中归档的稳定应用。 |
 | **Refresh iOS Profile (Standard / AI)** | 通过 Xcode 分别续期两个产品的开发预配文件。 |
 
-两个产品各自使用 `PhotoViewer.iOS/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录。上面的 Tasks 已带该参数。`.app` 目录名与主执行文件在两端固定为 `PhotoViewer.iOS.app` / `PhotoViewer.iOS`，`CFBundleName` / `CFBundleDisplayName` 随变体为 `PhotoViewer` 或 `PhotoViewer AI`（空格；IPA 文件名仍用 `PhotoViewer-AI`），Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两个 App Store Connect App、签名资料和 TestFlight 轨道各自独立。
+两个产品各自使用 `PhotoViewer.iOS/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录。上面的 Tasks 已带该参数。`.app` 目录名与主执行文件在两端固定为 `PhotoViewer.iOS.app` / `PhotoViewer.iOS`，`CFBundleName` / `CFBundleDisplayName` 随变体为 `PhotoViewer` 或 `PhotoViewer AI`（空格；IPA 文件名仍用 `PhotoViewer-AI`），Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两个 App Store Connect App、签名资料和 TestFlight 轨道各自独立；两版数据根各自落在沙盒 `Documents/PhotoViewer`，随包身份隔离。
 
 设备选项在 `.vscode/tasks.json` 的 `inputs[iosDevice]` 中维护。首次真机运行须在系统设置中信任开发者证书。
 
@@ -206,7 +206,7 @@ xcrun simctl launch --console <udid> cc.xiaojh.PhotoViewer \
 | `--pv-native-sheet-shots <目录>`、`--pv-native-ui-snapshots` | 设置/工具页截图检查点与阶段文件（`PhotoViewer.iOS/form-check-shots.sh` 据此截图） |
 | `--pv-perf-probe <目录>`、`--pv-stress=<目录> [--pv-stress-count=N] [--pv-stress-mode=sequential\|ab\|browse] [--pv-stress-seed=N] [--pv-stress-think-ms=N]` | 分段计时探针、连翻压测 |
 
-报告写沙盒 `Documents/PhotoViewer/`：`native-*-checks.txt`、`perf-probe.txt`、`dino-check.txt`；压测写 `acceptance/stress/logs/stress-flip.jsonl`，取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译，**Debug iOS** 任务已带该参数。
+报告写沙盒 `Documents/PhotoViewer/`：`native-*-checks.txt`、`perf-probe.txt`、`dino-check.txt`；压测写 `acceptance/stress/logs/stress-flip.jsonl`，取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；真机任务 **Debug iOS (Standard / AI)** 构建的就是 arm64 Release，已带该参数。
 
 真机用 `devicectl`：`xcrun devicectl device install app --device <设备> <app>` 安装后，以 `xcrun devicectl device process launch --device <设备> --console --terminate-existing <实际BundleID> <参数…>` 启动（`--console` 等进程退出，脚本里用后台进程轮询报告）；素材 `xcrun devicectl device copy to --device <设备> --domain-type appDataContainer --domain-identifier <实际BundleID> --source <本地> --destination Documents/<子目录>`，报告用同参数 `copy from` 取回。设备需解锁才能挂载 DDI。架构与代码入口见 [iOS 模块手册](PhotoViewer.iOS/AGENTS.md)。
 
@@ -325,6 +325,13 @@ bash PhotoViewer.Android/setup-android-signing.sh
 
 ## 维护工具
 
+.NET 诊断与契约工具的工程文件显式绑定 AI 版共享 Core（`PhotoViewerEdition=ai`，并经 `ProjectReference` 的 `AdditionalProperties` 透传；`Directory.Build.props` 据此隔离共享工程 `bin/ai/`、`obj/ai/`），需要对照标准版时在命令上加 `-p:PhotoViewerEdition=standard` 覆盖。`Tools/ColorTestTool` 含 DINO 输入对拍，固定 AI 版。`Tools/CoreContractCheck` 常规运行为整库契约自检、不带子命令，双版各跑一次：
+
+```bash
+dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=standard
+dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=ai
+```
+
 ### 设计令牌与几何
 
 `Design/tokens.json` 是设计数值的唯一来源；生成的 C# / Web 令牌文件不得手改：
@@ -362,7 +369,7 @@ dotnet msbuild Tools/WindowsTypeCheck/WindowsTypeCheck.csproj -restore -t:Compil
 ### Windows HEVC 解码库
 
 `PhotoViewer.Windows/NativeLibs/win-x64/pvhevc.dll`（静态链接「仅 HEVC 解码器」LGPL FFmpeg）已入库；更换 FFmpeg 版本或工具链后用 MSYS2 CLANG64 重建 `PhotoViewer.Windows/build-native-windows-hevc.ps1`，并把 `pvhevc.dll` 与 `pvhevc.txt` 一起更新。
-重建后在 `Tools/HeifTileBench/` 目录执行 `python pvhevc_check.py`（逐瓦片对照 `heif_tile_extract.py` 的 Annex-B 产物与耗时）复核二进制；托管侧容器解析与 YUV 转换的对照验证用 `Tools/HeifFastDecodeTest`（`selftest`/`smoke`/`parse`/`extract`/`validate`/`e2e`/`bench`）。改动 HEIF 色彩链、F16 几何或 libheif 码值归一化后至少跑：
+重建后在 `Tools/HeifTileBench/` 目录执行 `python pvhevc_check.py`（逐瓦片对照 `heif_tile_extract.py` 的 Annex-B 产物与耗时）复核二进制；托管侧容器解析与 YUV 转换的对照验证用 `Tools/HeifFastDecodeTest`（`selftest`/`read`/`smoke`/`probe`/`parse`/`extract`/`validate`/`e2e`/`bench`）。改动 HEIF 色彩链、F16 几何或 libheif 码值归一化后至少跑：
 
 ```bash
 dotnet run --project Tools/HeifFastDecodeTest -c Release -- selftest # 容器契约、共享转换调度上限、多幅并发与串行全像素一致性

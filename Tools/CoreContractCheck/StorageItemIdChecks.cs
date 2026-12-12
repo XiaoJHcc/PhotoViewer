@@ -37,10 +37,18 @@ internal static class StorageItemIdChecks
         {
             var upper = "file:" + Path.GetFullPath(expectedPath).ToUpperInvariant();
             c.Equal("Windows 本地路径大写归一", upper, id.Value);
+            c.SameId("Windows 大小写不同写法同一身份", id,
+                LocalStorageIdentity.FromLocalPath(Path.Combine(root, "A", "B", "PHOTO.JPG")));
+            c.SameId("Windows file URI 与本地路径同一身份", id, LocalStorageIdentity.FromUri(new Uri(expectedPath)));
+            c.SameId("Windows 枚举子项与绝对路径同一身份", id,
+                LocalStorageIdentity.FromLocalChildPath(Path.Combine(root, "A"), Path.Combine("b", "photo.jpg")));
         }
         else
         {
             c.Skip("Windows 本地路径大写归一", "当前非 Windows，不在本机冒充验证");
+            c.Skip("Windows 大小写不同写法同一身份", "当前非 Windows，不在本机冒充验证");
+            c.Skip("Windows file URI 与本地路径同一身份", "当前非 Windows，不在本机冒充验证");
+            c.Skip("Windows 枚举子项与绝对路径同一身份", "当前非 Windows，不在本机冒充验证");
         }
 
         var localUri = new Uri(expectedPath);

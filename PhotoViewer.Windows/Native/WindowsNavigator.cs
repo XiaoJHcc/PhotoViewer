@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 using Windows.Foundation;
@@ -328,17 +329,20 @@ internal sealed class WindowsNavigator : Grid
                 // 像素存活由 DecodedImage 的租约保证(finally 里归还)。
                 using var source = SKImage.FromPixels(info, (IntPtr)pixels, image.Stride)
                     ?? throw new InvalidOperationException("导航图源帧无法包装为 Skia 图像");
-                using (var canvas = new SKCanvas(target))
+                // 8 位帧的大倍率缩小先走共享级联预滤波；16F 帧不进预滤波，仍按原 Mitchell 口径绘制。
+                SkiaImageCodec.WithPrefilteredSource(source, target, effective =>
                 {
+                    using var canvas = new SKCanvas(target);
                     canvas.Clear(SKColors.Black);
-                    var matrix = BuildOrientationMatrix(image, pixelWidth, pixelHeight);
+                    var matrix = BuildOrientationMatrix(
+                        effective.Width, effective.Height, image.Orientation, pixelWidth, pixelHeight);
                     canvas.Concat(in matrix);
                     var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-                    canvas.DrawImage(source,
-                        SKRect.Create(0, 0, image.Width, image.Height),
-                        SKRect.Create(0, 0, image.Width, image.Height),
+                    canvas.DrawImage(effective,
+                        SKRect.Create(0, 0, effective.Width, effective.Height),
+                        SKRect.Create(0, 0, effective.Width, effective.Height),
                         sampling, new SKPaint { IsAntialias = true });
-                }
+                });
             }
 
             _bitmap = WindowsImageAdapter.ToSource(pixelWidth, pixelHeight, target.GetPixelSpan());
@@ -379,24 +383,25 @@ internal sealed class WindowsNavigator : Grid
     /// EXIF 方向的绘制矩阵:把源(未旋转)像素坐标映射到显示朝向的目标像素坐标,
     /// 与主图顶点着色器的 UV 置换口径一致(2..8 依次为镜像/翻转/转置/90°…)。
     /// </summary>
-    /// <param name="image">会话帧(携带源尺寸与方向)。</param>
+    /// <param name="sourceWidth">参与绘制的源像素宽(预滤波后可能已缩小)。</param>
+    /// <param name="sourceHeight">参与绘制的源像素高。</param>
+    /// <param name="orientation">会话帧方向码。</param>
     /// <param name="targetWidth">目标像素宽。</param>
     /// <param name="targetHeight">目标像素高。</param>
-    private static SKMatrix BuildOrientationMatrix(DecodedImage image, int targetWidth, int targetHeight)
+    private static SKMatrix BuildOrientationMatrix(int sourceWidth, int sourceHeight, int orientation,
+        int targetWidth, int targetHeight)
     {
         // 先按显示朝向铺满目标,再把源像素坐标映射进去:目标宽高已按方向交换。
-        int sourceWidth = image.Width;
-        int sourceHeight = image.Height;
-        float scale = Math.Min(targetWidth / (float)(image.Orientation >= 5 ? sourceHeight : sourceWidth),
-            targetHeight / (float)(image.Orientation >= 5 ? sourceWidth : sourceHeight));
-        float drawnWidth = (image.Orientation >= 5 ? sourceHeight : sourceWidth) * scale;
-        float drawnHeight = (image.Orientation >= 5 ? sourceWidth : sourceHeight) * scale;
+        float scale = Math.Min(targetWidth / (float)(orientation >= 5 ? sourceHeight : sourceWidth),
+            targetHeight / (float)(orientation >= 5 ? sourceWidth : sourceHeight));
+        float drawnWidth = (orientation >= 5 ? sourceHeight : sourceWidth) * scale;
+        float drawnHeight = (orientation >= 5 ? sourceWidth : sourceHeight) * scale;
         float offsetX = (targetWidth - drawnWidth) / 2;
         float offsetY = (targetHeight - drawnHeight) / 2;
 
         float width = drawnWidth;
         float height = drawnHeight;
-        var orientation = image.Orientation switch
+        var matrix = orientation switch
         {
             2 => new SKMatrix(-scale, 0, offsetX + width, 0, scale, offsetY, 0, 0, 1),
             3 => new SKMatrix(-scale, 0, offsetX + width, 0, -scale, offsetY + height, 0, 0, 1),
@@ -407,6 +412,6 @@ internal sealed class WindowsNavigator : Grid
             8 => new SKMatrix(0, scale, offsetX, -scale, 0, offsetY + height, 0, 0, 1),
             _ => new SKMatrix(scale, 0, offsetX, 0, scale, offsetY, 0, 0, 1),
         };
-        return orientation;
+        return matrix;
     }
 }
