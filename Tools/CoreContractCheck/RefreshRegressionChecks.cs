@@ -5,7 +5,6 @@ using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;

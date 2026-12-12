@@ -1,7 +1,6 @@
 using System.Globalization;
-using PhotoViewer.Core.Design;
 
-namespace PhotoViewer.Core.Platform;
+namespace PhotoViewer.Core.Design;
 
 /// <summary>
 /// 主图区空态/加载/失败提示文案（STATE-01/STATE-02/IMAGE-10/COPY-05）：四端共用同一套文案令牌，

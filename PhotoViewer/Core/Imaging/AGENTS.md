@@ -13,8 +13,6 @@
 | [ImageOrientationInfo.cs](ImageOrientationInfo.cs) | 统一 HEIF 旋转与 EXIF 方向的显示几何及传感器原始尺寸。 |
 | [ImageOrientationMapping.cs](ImageOrientationMapping.cs) | 容器方向码→显示旋转/镜像，及显示点→容器点的唯一映射。 |
 | [ZoomPresets.cs](ZoomPresets.cs) | 预设缩放档位查询：取上/下最近一档，端点返回 null。 |
-| [JpegDimensionReader.cs](JpegDimensionReader.cs) | 字节级 JPEG SOF 解析真实宽高。 |
-| [HeifOrientationReader.cs](HeifOrientationReader.cs) | 直读 HEIF 主项 irot 的方向兜底。 |
 
 ## 硬约束
 

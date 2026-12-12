@@ -56,7 +56,7 @@
 
 - **意图**：分析栏切图不阻塞主图，缓存通道互不干扰，位图所有权清晰。
 - **规则**：
-  - 四端原生分析栏共用 `AnalysisPresenter`；数据库读取、派生计算与即时重算推迟至后台优先级，不阻塞 `PhotoLoadSession`。
+  - 四端原生分析栏共用位于 B3 `ViewModels.Analysis` 的 `AnalysisPresenter`（及宿主契约 `IAnalysisHost`、`AnalysisTile`）；数据库读取、派生计算与即时重算推迟至后台优先级，不阻塞 `PhotoLoadSession`。
   - 切图：EXIF 已就绪且命中缓存时同步切换；否则异步读库或现算，期间保留旧图展示至新数据就绪（边界见 [analysis.md](../spec/analysis.md) ANALYSIS-10），后台读取展示位图前先取得位图租约。
   - `AnalysisResultCache` 两条通道：
     1. **指纹 LRU**：按 `PhotoFingerprint` 索引「读库 + 现算」结果，容量 `32` 项；

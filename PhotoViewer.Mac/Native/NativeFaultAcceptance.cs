@@ -10,7 +10,6 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.Mac.Core;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.Core.Storage.IO;

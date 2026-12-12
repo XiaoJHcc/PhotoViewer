@@ -4,7 +4,6 @@ using AppKit;
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.ViewModels.Tools;

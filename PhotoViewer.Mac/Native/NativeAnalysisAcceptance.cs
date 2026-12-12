@@ -9,6 +9,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.Core.Storage.IO;

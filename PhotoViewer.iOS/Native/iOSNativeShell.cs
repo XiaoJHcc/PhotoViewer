@@ -5,6 +5,7 @@ using Foundation;
 using Microsoft.ML.OnnxRuntime;
 #endif
 using PhotoViewer.Apple;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.AI;
@@ -13,7 +14,6 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Main;
@@ -96,12 +96,11 @@ public static class iOSNativeShell
         if (IsAutomatedValidation(args)) UIApplication.SharedApplication.IdleTimerDisabled = true;
 
         // APP-05 外部打开与单实例桥接：Scene/URL/拖放统一经应用委托的外部打开桥投递。
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.ExternalOpenBridge,
+        AppBootstrap.RegisterExternalOpenBridge(
             new ExternalOpenBridge("iOS", nameof(iOSExternalOpenBridge), _openRequests));
 
         // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
-        AppPlatformRegistry.VerifyAssemblyComplete("iOS");
+        AppBootstrap.VerifyAssemblyComplete("iOS");
         Console.WriteLine("[Native] UIKit 原生壳就绪");
         iOSNativePhotoCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeGestureCheck.MaybeStart(args, _rootViewController, _session);
@@ -239,7 +238,7 @@ public static class iOSNativeShell
             store = new AppleSettingsStore();
         }
 
-        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store);
+        AppBootstrap.RegisterSettingsStore(store);
         return new SettingsRepository(
             store,
             new iOSPerformanceBudget(),
@@ -322,7 +321,7 @@ public static class iOSNativeShell
         if (rootOverride != null)
         {
             // 验收/压测是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
-            if (!AppPlatformRegistry.IsAcceptanceIsolationActive) _ = AppPlatformRegistry.BeginAcceptanceIsolation("iOS 隔离运行");
+            if (!AppBootstrap.IsAcceptanceIsolationActive) _ = AppBootstrap.BeginAcceptanceIsolation("iOS 隔离运行");
         }
     }
 
@@ -339,39 +338,28 @@ public static class iOSNativeShell
         _initialized = true;
         var dispatcher = new iOSUiDispatcher();
         dispatcher.InstallSynchronizationContext();
-        UiDispatcher.Initialize(dispatcher);
+        AppBootstrap.RegisterUiDispatcher(dispatcher);
         var reactiveBuilder = RxAppBuilder.CreateReactiveUIBuilder();
         reactiveBuilder.WithCoreServices();
         reactiveBuilder.WithMainThreadScheduler(dispatcher.MainThreadScheduler);
         reactiveBuilder.BuildApp();
-        var filePicker = new iOSFilePicker();
-        // 先登记后赋值：装配冻结拒绝时门面保持旧实现。
-        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
-        FilePicker.Initialize(filePicker);
-        AppResources.Initialize(new iOSAppResources());
-        HeifLoader.Initialize(new iOSHeifDecoder());
-        RawLoader.Initialize(new iOSRawDecoder());
-        BitmapLoader.InitializePresentationDecoder(new ApplePresentationDecoder(), new iOSPresentationEncodingPolicy());
+        AppBootstrap.RegisterFilePicker(new iOSFilePicker());
+        AppBootstrap.RegisterAppResources(new iOSAppResources());
+        AppBootstrap.RegisterHeifDecoder(new iOSHeifDecoder());
+        AppBootstrap.RegisterRawDecoder(new iOSRawDecoder());
+        AppBootstrap.RegisterPresentationDecoder(new ApplePresentationDecoder(), new iOSPresentationEncodingPolicy());
         BitmapPrefetcher.RawAlongsideLookahead = 4;
-        PerformanceBudget.Initialize(new iOSPerformanceBudget());
-        // 主屏形态能力：iOS 实现了手机形态，布局模式在设置页出现「手机」，自动模式按尺寸类别进入手机形态。
-        // 先登记布局口径，再由 setter 写入同一注册记录（两者同受装配冻结约束）。
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.LayoutCapabilities,
-            new PlatformLayoutCapabilities(PhoneLayout: true, AutomaticCacheLimit: true));
-        LayoutCapabilities.PhoneLayoutSupported = true;
-        // iPad 的缓存容量由实测预算推导,忽略用户缓存上限(自动口径在 BitmapLoader 内生效)
-        BitmapLoader.AutomaticCacheLimit = true;
-        MemoryGovernor.Initialize(new iOSMemoryBudgetProvider());
+        AppBootstrap.RegisterPerformanceBudget(new iOSPerformanceBudget());
+        // 主屏形态能力：iOS 实现了手机形态，布局模式在设置页出现「手机」，自动模式按尺寸类别进入手机形态；
+        // iPad 的缓存容量由实测预算推导，忽略用户缓存上限（自动口径在 BitmapLoader 内生效）。
+        AppBootstrap.RegisterLayoutCapabilities(phoneLayout: true, automaticCacheLimit: true);
+        AppBootstrap.RegisterMemoryBudgetProvider(new iOSMemoryBudgetProvider());
         _settingsPresenter = new iOSNativeSettingsPresenter();
-        NativeSettingsPresenter.Initialize(_settingsPresenter);
         NativeWindowPresenter.Initialize(new iOSWindowPresenter(_settingsPresenter, () => _main!.Tools));
 #if PHOTOVIEWER_DINO
         InstallOnnxRuntimeStaticResolver();
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_CoreML());
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.InferenceAccelerator,
-            new InferenceAcceleration("CoreML"));
+        AppBootstrap.RegisterInferenceAccelerator(new InferenceAcceleration("CoreML"));
 #endif
         BootTrace.Mark("native shell: platform facades ready");
     }
@@ -405,7 +393,7 @@ public static class iOSNativeShell
         IViewStateStore viewState = iOSNativeEditionCheck.IsRoundtripStage(args)
             ? new AppleViewStateStore(iOSNativeEditionCheck.ViewStatePrefix)
             : IsAutomatedValidation(args) ? new InMemorySettingsStore() : new AppleViewStateStore();
-        AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
+        AppBootstrap.RegisterViewStateStore(viewState);
         var main = new MainViewModel(
             repository,
             viewState,

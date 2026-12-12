@@ -7,7 +7,6 @@ using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.Shared;
@@ -411,8 +410,7 @@ internal static class iOSNativeInputCheck
 
         // 兼容回归：旧设置可能已持久化数字键盘的 Add/Subtract，运行时统一产出 OemPlus/OemMinus。
         // 等价比较（冲突检测与命令查询同源）必须双向成立，否则老用户的预设缩放会静默失效；结束时恢复用户原绑定。
-        var controlModifiers = AppleKeyboardMapping.ApplyForRuntime(GestureModifiers.Control, main.Settings.UseAppleKeyboard,
-            main.Settings.MapCommandTarget, main.Settings.MapOptionTarget, main.Settings.MapControlTarget);
+        var controlModifiers = AppleKeyboardMapping.ApplyForRuntime(GestureModifiers.Control, main.Settings.AppleMapping);
         AppGesture Pair(GestureKey key) => AppGesture.FromKey(new AppKeyGesture(key, controlModifiers));
         var zoomInItem = main.Settings.Hotkeys.Single(item => item.Command == "ZoomInPreset");
         var zoomOutItem = main.Settings.Hotkeys.Single(item => item.Command == "ZoomOutPreset");
@@ -460,8 +458,7 @@ internal static class iOSNativeInputCheck
         {
             await UiDispatcher.InvokeAsync(() => main.Settings.UseAppleKeyboard = true);
             var mapped = AppleInputMapping.FromHidUsage(80, AppleInputMapping.CommandMask, main.Settings);
-            var expected = AppleKeyboardMapping.ApplyForRuntime(GestureModifiers.Meta, main.Settings.UseAppleKeyboard,
-                main.Settings.MapCommandTarget, main.Settings.MapOptionTarget, main.Settings.MapControlTarget);
+            var expected = AppleKeyboardMapping.ApplyForRuntime(GestureModifiers.Meta, main.Settings.AppleMapping);
             if (mapped?.Key?.Modifiers != expected) throw new InvalidOperationException($"Cmd 映射未按用户设置生效：{mapped?.Key?.Modifiers} != {expected}");
             if (InputCommandMap.CommandForGesture(mapped, main.Settings) != null)
                 throw new InvalidOperationException("映射后的 Cmd+← 不应命中默认无修饰的上一张绑定");

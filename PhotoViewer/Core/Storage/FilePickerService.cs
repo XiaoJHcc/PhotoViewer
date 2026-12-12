@@ -67,11 +67,14 @@ public static class FilePicker
     private static IFilePickerService? _impl;
     private static Func<IFilePickerService, bool>? s_replacementGuard;
 
+    /// <summary>当前注入的实现；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IFilePickerService? CurrentOrNull => _impl;
+
     /// <summary>
-    /// 安装可替换性守卫（仅由 Core.Platform 在进程启动时安装一次）：返回 false 表示装配已冻结，
-    /// 本门面保持旧实现并抛错。Storage 只持有委托，不反向依赖 Platform。
+    /// 安装可替换性守卫（仅由 B3 启动装配在进程启动时安装一次）：返回 false 表示等值幂等，
+    /// 冻结后的非等值替换由守卫直接抛错，本门面保持旧实现。Storage 只持有委托，不反向依赖 Platform。
     /// </summary>
-    /// <param name="guard">守卫；入参为待注入实现，返回是否允许替换。</param>
+    /// <param name="guard">守卫；入参为待注入实现，返回是否需要写入。</param>
     internal static void InstallReplacementGuard(Func<IFilePickerService, bool> guard)
     {
         System.ArgumentNullException.ThrowIfNull(guard);
@@ -87,12 +90,8 @@ public static class FilePicker
     {
         System.ArgumentNullException.ThrowIfNull(impl);
         var guard = Volatile.Read(ref s_replacementGuard);
-        if (guard != null && !guard(impl))
-        {
-            throw new System.InvalidOperationException(
-                "文件选择器已在启动装配自检后冻结，禁止在常规运行中替换（ARCH-02）。");
-        }
-
+        // 守卫返回 false 只表示等值幂等；冻结后的非等值替换已在守卫内抛错。
+        if (guard != null && !guard(impl)) return;
         _impl = impl;
     }
 

@@ -1,8 +1,8 @@
-# Core/AI — 特征索引、CV 判定与分析呈现
+# Core/AI — 特征索引与 CV 判定
 
 ## 1. 定位与上游链接
 
-本目录是 AI 能力与诊断的共享实现：DINOv3 特征提取与持久化、CV 网格与抖动判定、相似聚类、分析栏与诊断页状态机。能力开关统一为 `PhotoViewerEdition=standard|ai`：`Directory.Build.props` 由 edition 派生产品身份，`PhotoViewer.csproj` 按 edition 排除 DINO 源与 ONNX/MathNet 包。
+本目录是 AI 能力与派生计算的共享实现：DINOv3 特征提取与持久化、CV 网格与抖动判定、相似聚类。分析栏与诊断页呈现器在 [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md)。能力开关统一为 `PhotoViewerEdition=standard|ai`：`Directory.Build.props` 由 edition 派生产品身份，`PhotoViewer.csproj` 按 edition 排除 DINO 源与 ONNX/MathNet 包。
 
 上游与相关文档：[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引) · [架构 §5.5](../../../Design/architecture.md#55-内存压力响应) · [SIM](../../../Design/spec/similarity.md) · [ANALYSIS](../../../Design/spec/analysis.md) · [EDITION](../../../Design/spec/editions.md) · [SCOPE](../../../Design/spec/scope.md) · [Training/AGENTS.md](../../../Training/AGENTS.md)
 
@@ -23,11 +23,6 @@
 | [ShakeClassifier.cs](ShakeClassifier.cs) | 刚体结果映射为 `ShakeVerdict` 与标签，阈值仍集中 `CvHeatmap`。 |
 | [ShakeFlagService.cs](ShakeFlagService.cs) | 按指纹读 `cv_grid` 回填 `ImageFile.IsShake`，不触发解码或推理；订阅共有特征写入事件按受影响指纹重判（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
 | [PatchHeatmap.cs](PatchHeatmap.cs) | patch 诊断图：SVD 前 3 主成分 RGB 与参考点 cosine。 |
-| [AnalysisTile.cs](AnalysisTile.cs) | 平台中立瓦片状态：类型/角标/位图/矢量场；位图归拥有者。 |
-| [IAnalysisHost.cs](IAnalysisHost.cs) | 分析栏宿主契约：可见性、即时开关、当前图、展示位图、增强态与代理/顶替标记。 |
-| [AnalysisPresenter.cs](AnalysisPresenter.cs) | 分析栏状态机：只读快路径、增强现算与回退、单图 CV 回写、直方图与瓦片清理（[ANALYSIS-07/10](../../../Design/spec/analysis.md)）。 |
-| [CvDiagnosticPresenter.cs](CvDiagnosticPresenter.cs) | 标准版 CV 诊断页：只读已有 CV 或显式现算，现算不写库。 |
-| [DinoDiagnosticPresenter.cs](DinoDiagnosticPresenter.cs) | DINO 诊断页状态机：读库与两路推理，结果不回写库。 |
 | [HeatmapBitmapBuilder.cs](HeatmapBitmapBuilder.cs) | 把 [0,1] 平面或 RGB 渲成 `DecodedImage`，放大交原生最近邻。 |
 | [AnalysisDataReader.cs](AnalysisDataReader.cs) | 分析只读门面：指纹与 patch/CV 并行读取，不触发解码或推理。 |
 | [AnalysisComputer.cs](AnalysisComputer.cs) | 派生层现算：PCA/中心 cosine/锐度/抖动 → `AnalysisResultCache.Entry`。 |
@@ -36,7 +31,7 @@
 ## 3. 本模块硬约束
 
 - 能力只由 `PhotoViewerEdition=standard|ai` 派生：AI 版含 DINO 源、ONNX/MathNet 与相似面板，标准版保留 CV、直方图、指纹分组与抖动徽标。
-- 派生层现算不入库：PCA、锐度与抖动判定只进内存；特征库写入只经 `FolderFeatureIndexer` 批量路径与 `AnalysisPresenter` 单图 CV 回写（后者仅限非增强的全分辨率原图）。
+- 派生层现算不入库：PCA、锐度与抖动判定只进内存；特征库写入只经 `FolderFeatureIndexer` 批量路径与 [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md) 分析呈现器发起的单图 CV 回写（后者仅限非增强的全分辨率原图）。
 - 特征写入通知由 `PhotoDatabase.FeatureWritten` 两版共有；批量来源驱动分析栏重路由，单图 CV 来源由发起者按指纹抑制自身刷新，避免同一触发帧二次重载。
 - 进程内派生缓存（`DinoFeatureCache` / `ShakeFlagService` / `AnalysisResultCache`）订阅 `PhotoDatabase.DatabaseReset` 整体失效；特征库门面不反向引用这些缓存。
 - 即时缓存随主图缓存失效：`BitmapLoader.CacheStatusChanged` 淘汰或清空时同步移除。
@@ -44,9 +39,9 @@
 - DINO 输入固定 sRGB8：`RenderInputImage` 先规范色域再采样，向量不随文件源色域漂移。
 - 索引与推理共用 `BatchAnalysisContext`：准入与 CPU 调度统一，交互请求优先于批量。
 - 批量索引的编排状态（租赁、取消链、代际进度、覆盖率）只在 `FolderFeatureIndexSession`；批处理 UI 只绑定其状态。
-- 诊断页只读：`DinoDiagnosticPresenter` 与 `CvDiagnosticPresenter` 不回写特征库。
 
 ## 4. 延伸文档
 
+- [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md)：分析栏与诊断页呈现器、瓦片状态与宿主端口。
 - [Tools/CvDebugTool](../../../Tools/AGENTS.md)：CV 网格离线诊断、锐度图与抖动判定报告。
 - [Tools/CoreContractCheck](../../../Tools/AGENTS.md)：分析、分版与数据库契约自检。

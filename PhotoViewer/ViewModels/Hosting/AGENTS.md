@@ -8,7 +8,7 @@
 |---|---|
 | [OpenRequestChannel.cs](OpenRequestChannel.cs) | 外部打开请求通道：实例级队列，同目标 pending 去重合并、单消费者按序处理、异常隔离后继续；就绪前请求排队不丢（APP-01）。 |
 | [NativeWindowPresenter.cs](NativeWindowPresenter.cs) | 原生窗口展示门面：`INativeWindowPresenter` 由各端 UI 注入；工具窗口区分「仅前置保留当前页」与「明确切到 EXIF」（TOOLBAR-06）。 |
-| [NativeSettingsPresenter.cs](NativeSettingsPresenter.cs) | 原生设置展示器：`INativeSettingsPresenter` + `TryPresent`，四端各自实现原生弹窗/窗口，未注入返回 false。 |
+| [NativeSettingsPresenter.cs](NativeSettingsPresenter.cs) | 原生设置展示器端口 `INativeSettingsPresenter`：四端各自实现原生弹窗/窗口，调用方直接持有实现实例。 |
 | [NativeSettingsSession.cs](NativeSettingsSession.cs) | 原生设置会话：从 live VM 建工作副本，编辑期不写盘，关闭时 `ApplyAsync` 一次提交，`Dispose` 释放（CONF-03）。 |
 
 ## 约束

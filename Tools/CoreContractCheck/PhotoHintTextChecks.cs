@@ -1,5 +1,5 @@
 using System.Globalization;
-using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Design;
 
 namespace CoreContractCheck;
 

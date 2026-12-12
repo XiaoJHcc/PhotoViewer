@@ -69,7 +69,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 - 主图纹理按 `DecodedImage` 实例弱引用复用；大图 staging 由后台写，D3D/COM 调用只在 UI 线程。
 - 设置变化只消费 `SettingsViewModel.PresentationChanged` 的 `SettingsChangeImpact` 位，按影响位刷新。
 - 几何、尺寸与颜色取 `PhotoViewer.Shared` 和 `DesignTokens`，壳内不复制设计规则。
-- 分析栏实现 `IAnalysisHost` 并消费共享 `AnalysisPresenter`，诊断页分别用 DINO/CV 诊断呈现器。
+- 分析栏实现 `ViewModels/Analysis` 的 `IAnalysisHost` 并消费共享 `AnalysisPresenter`，诊断页分别用 DINO/CV 诊断呈现器。
 - HEIF 色彩、位深与方向口径归 `PhotoViewer.Heif`；Windows 头只注入原生库与并发参数。
 - 构建、restore 与运行显式传 `PhotoViewerEdition=standard|ai`，RID 固定 `win-x64`，两版身份与私有状态隔离。
 - 设置用 `NativeSettingsSession` 工作副本一次提交；`FileSettingsStore` 原子替换，`SettingsRepository` 是唯一写者。

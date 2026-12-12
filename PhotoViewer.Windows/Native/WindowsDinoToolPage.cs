@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.ViewModels.Analysis;
 
 namespace PhotoViewer.Windows.Native;
 

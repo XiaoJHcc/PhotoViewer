@@ -7,7 +7,6 @@ using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
-using PhotoViewer.Core;
 using System.Reactive.Linq;
 
 namespace PhotoViewer.ViewModels.Settings;

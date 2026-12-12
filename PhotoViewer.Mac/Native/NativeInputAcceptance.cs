@@ -403,7 +403,7 @@ internal static class NativeInputAcceptance
             using (nativeEvent)
             {
                 AppGesture? gesture;
-                try { gesture = MacInput.FromEvent(nativeEvent); }
+                try { gesture = MacInput.FromEvent(nativeEvent, settings); }
                 catch (Exception exception) { throw new InvalidOperationException($"{label} FromEvent 抛异常：{exception.Message}"); }
                 bool matched = matches == null ? gesture == null : gesture != null && matches(gesture);
                 if (!matched) throw new InvalidOperationException($"{label} 未映射到预期手势");
@@ -459,8 +459,7 @@ internal static class NativeInputAcceptance
         foreach (var (keyCode, key, label) in specials)
             Expect($"KeyDown keyCode {keyCode}（{label}）", Key("", keyCode), gesture => gesture.Key is { } actual && actual.Key == key);
 
-        GestureModifiers Modifiers(GestureModifiers raw) => AppleKeyboardMapping.ApplyForRuntime(raw, settings.UseAppleKeyboard,
-            settings.MapCommandTarget, settings.MapOptionTarget, settings.MapControlTarget);
+        GestureModifiers Modifiers(GestureModifiers raw) => AppleKeyboardMapping.ApplyForRuntime(raw, settings.AppleMapping);
         AppGesture? WithControl(ushort keyCode)
             => AppleInputMapping.FromRaw(AppleInputMapping.KeyDown, keyCode, AppleInputMapping.ControlMask, 0, 0, false, "", settings);
         foreach (var (keypad, row, command, label) in new[]

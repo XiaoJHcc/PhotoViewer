@@ -52,7 +52,9 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Core.Rating.Sync", Layer.B2),
         new("PhotoViewer.Core.AI", Layer.B2),
 
+        new("PhotoViewer.Bootstrap", Layer.B3),
         new("PhotoViewer.ViewModels", Layer.B3),
+        new("PhotoViewer.ViewModels.Analysis", Layer.B3),
         new("PhotoViewer.ViewModels.Hosting", Layer.B3),
 
         new("PhotoViewer.Apple", Layer.B4),
@@ -88,7 +90,10 @@ internal static class ArchitectureDependencyChecks
             Console.WriteLine($"  扫描统计：{scan.Namespaces.Count} 个命名空间 / {scan.Edges.Count} 条类型级依赖（源类型→目标类型已归并）");
             ViewModelBoundaryChecks(c);
             ViewModelNamespaceEdgeChecks(c, scan);
+            AnalysisPresenterBoundaryChecks(c, scan);
             RatingCoordinatorBoundaryChecks(c, scan);
+            BootstrapBoundaryChecks(c, scan);
+            PlatformReflectionBypassChecks(c);
         }
         catch (Exception exception)
         {
@@ -211,6 +216,24 @@ internal static class ArchitectureDependencyChecks
     }
 
     /// <summary>
+    /// APP-03 分析呈现器边界：`ViewModels.Analysis` 只向下依赖 Core，不得回引主屏或工具页视图模型，避免 B3 同层成环。
+    /// </summary>
+    private static void AnalysisPresenterBoundaryChecks(Checks c, ScanResult scan)
+    {
+        c.Section("APP-03 分析呈现器边界");
+        var edges = scan.Edges
+            .Where(edge => edge.SourceNamespace == "PhotoViewer.ViewModels.Analysis"
+                && (edge.TargetNamespace == "PhotoViewer.ViewModels.Tools"
+                    || edge.TargetNamespace.StartsWith("PhotoViewer.ViewModels.Main", StringComparison.Ordinal)))
+            .Select(edge => $"{edge.SourceType} → {edge.TargetType}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        c.True("ViewModels.Analysis → ViewModels.Main* 与 ViewModels.Tools 类型边为 0",
+            edges.Length == 0,
+            edges.Length == 0 ? string.Empty : string.Join(", ", edges));
+    }
+
+    /// <summary>
     /// APP-03 / RSYNC-05 评分协调器边界：`Core.Rating` 只向下依赖数据与文件层，不引用 `Core.AI` 或界面层。
     /// 同层 B2 之间的引用不会形成环时也能通过命名空间门禁，因此在此单独锁死。
     /// </summary>
@@ -225,6 +248,82 @@ internal static class ArchitectureDependencyChecks
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         c.True("Core.Rating 仅向下依赖（Core.AI 与界面层零引用）", violations.Length == 0, string.Join(", ", violations));
+    }
+
+    /// <summary>
+    /// APP-04 装配层边界：强类型启动装配只向下依赖 B0–B2，不得引用任何视图模型
+    /// （装配早于界面、也不得参与 B3 同层环）。
+    /// </summary>
+    private static void BootstrapBoundaryChecks(Checks c, ScanResult scan)
+    {
+        c.Section("APP-04 装配层边界");
+        var edges = scan.Edges
+            .Where(edge => edge.SourceNamespace == "PhotoViewer.Bootstrap"
+                && edge.TargetNamespace.StartsWith("PhotoViewer.ViewModels", StringComparison.Ordinal))
+            .Select(edge => $"{edge.SourceType} → {edge.TargetType}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        c.True("PhotoViewer.Bootstrap → PhotoViewer.ViewModels* 类型边为 0",
+            edges.Length == 0,
+            edges.Length == 0 ? string.Empty : string.Join(", ", edges));
+    }
+
+    /// <summary>
+    /// B0 零反射绕过：核心平台层不得保留弱类型装配注册表，也不得用反射字符串解析跨层类型；
+    /// 跨层强类型装配只允许出现在 B3 <c>PhotoViewer.Bootstrap</c>。
+    /// </summary>
+    private static void PlatformReflectionBypassChecks(Checks c)
+    {
+        c.Section("B0 零反射绕过");
+        var assembly = typeof(PhotoViewer.Core.Memory.MemoryGovernor).Assembly;
+        c.True("PhotoViewer.Core.Platform 不含 AppPlatformRegistry",
+            assembly.GetType("PhotoViewer.Core.Platform.AppPlatformRegistry", throwOnError: false) is null);
+
+        var repoRoot = FindRepoRoot();
+        if (repoRoot == null)
+        {
+            c.Fail("定位仓库根目录", "未找到含 PhotoViewer/PhotoViewer.csproj 的祖先目录");
+            return;
+        }
+
+        string[] crossLayerNames =
+        [
+            "PhotoViewer.Core.Decoding.",
+            "PhotoViewer.Core.Memory.",
+            "PhotoViewer.Core.Settings.",
+        ];
+        var offenders = new List<string>();
+        foreach (var directory in new[] { Path.Combine("PhotoViewer", "Core", "Platform"), Path.Combine("PhotoViewer", "Core", "Storage") })
+        {
+            var full = Path.Combine(repoRoot, directory);
+            if (!Directory.Exists(full)) continue;
+            foreach (var path in Directory.EnumerateFiles(full, "*.cs", SearchOption.TopDirectoryOnly))
+            {
+                var text = File.ReadAllText(path);
+                foreach (var name in crossLayerNames)
+                {
+                    if (text.Contains(name, StringComparison.Ordinal))
+                        offenders.Add($"{Path.GetRelativePath(repoRoot, path)}:{name}");
+                }
+            }
+        }
+
+        c.True("B0 平台/存储层不含跨层类型名字符串", offenders.Count == 0, string.Join("、", offenders));
+    }
+
+    private static string? FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var depth = 0; depth < 8 && directory != null; depth++)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "PhotoViewer", "PhotoViewer.csproj")))
+                return directory.FullName;
+            directory = directory.Parent;
+        }
+
+        return File.Exists(Path.Combine("PhotoViewer", "PhotoViewer.csproj"))
+            ? Path.GetFullPath(".")
+            : null;
     }
 
     private static bool IsRatingNamespace(string value)

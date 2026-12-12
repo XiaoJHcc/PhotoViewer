@@ -416,7 +416,7 @@ public partial class SettingsViewModel
             SettingsChangeImpact.Commands | SettingsChangeImpact.InputBindings);
     }
 
-    private static List<HotkeyItem> BuildHotkeyItems(IEnumerable<HotkeySetting> hotkeys)
+    private List<HotkeyItem> BuildHotkeyItems(IEnumerable<HotkeySetting> hotkeys)
     {
         var items = new List<HotkeyItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -436,6 +436,7 @@ public partial class SettingsViewModel
                 definition.Icon,
                 definition.Tooltip,
                 hotkey.IsDisplay,
+                () => AppleMapping,
                 hotkey.PrimaryGesture,
                 hotkey.SecondaryGesture));
         }
@@ -450,6 +451,7 @@ public partial class SettingsViewModel
                 definition.Icon,
                 definition.Tooltip,
                 definition.IsVisibleByDefault,
+                () => AppleMapping,
                 definition.PrimaryGesture,
                 definition.SecondaryGesture));
         }

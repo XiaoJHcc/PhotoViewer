@@ -12,23 +12,23 @@ public static class MacInput
 {
     /// <summary>把原生事件转为现有键盘/鼠标手势；不支持的事件返回 null。</summary>
     /// <param name="nativeEvent">AppKit 事件。</param>
-    /// <param name="captureSettings">录制所用的工作副本，决定苹果键盘映射口径。</param>
+    /// <param name="settings">当前设置快照，决定苹果键盘映射口径。</param>
     /// <returns>匹配到的共享手势；不支持的事件返回 null。</returns>
-    public static AppGesture? FromEvent(NSEvent nativeEvent, SettingsViewModel? captureSettings = null)
+    public static AppGesture? FromEvent(NSEvent nativeEvent, SettingsViewModel settings)
     {
         switch (nativeEvent.Type)
         {
             case NSEventType.ScrollWheel:
                 return AppleInputMapping.FromRaw(AppleInputMapping.ScrollWheel, 0, (ulong)nativeEvent.ModifierFlags, 0,
-                    nativeEvent.ScrollingDeltaY, nativeEvent.HasPreciseScrollingDeltas, null, captureSettings);
+                    nativeEvent.ScrollingDeltaY, nativeEvent.HasPreciseScrollingDeltas, null, settings);
             case NSEventType.LeftMouseDown:
             case NSEventType.RightMouseDown:
             case NSEventType.OtherMouseDown:
                 return AppleInputMapping.FromRaw(AppKitMouseType(nativeEvent.Type), 0, (ulong)nativeEvent.ModifierFlags, nativeEvent.ButtonNumber,
-                    0, false, null, captureSettings);
+                    0, false, null, settings);
             case NSEventType.KeyDown:
                 return AppleInputMapping.FromRaw(AppleInputMapping.KeyDown, nativeEvent.KeyCode, (ulong)nativeEvent.ModifierFlags, 0,
-                    0, false, nativeEvent.CharactersIgnoringModifiers, captureSettings);
+                    0, false, nativeEvent.CharactersIgnoringModifiers, settings);
             default:
                 return null;
         }
@@ -49,7 +49,7 @@ public static class MacInput
     /// <param name="settings">当前设置。</param>
     /// <returns>匹配到的命令标识；没有绑定返回 null。</returns>
     public static string? ResolveCommand(NSEvent nativeEvent, SettingsViewModel settings)
-        => InputCommandMap.CommandForGesture(FromEvent(nativeEvent), settings);
+        => InputCommandMap.CommandForGesture(FromEvent(nativeEvent, settings), settings);
 
     /// <summary>按当前设置工作副本生成 macOS 快捷键符号，显示转换不改变持久化手势。</summary>
     /// <param name="gesture">共享手势。</param>

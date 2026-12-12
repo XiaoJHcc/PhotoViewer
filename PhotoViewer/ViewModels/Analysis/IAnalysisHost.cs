@@ -1,7 +1,7 @@
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 
-namespace PhotoViewer.Core.AI;
+namespace PhotoViewer.ViewModels.Analysis;
 
 /// <summary>
 /// 分析栏宿主状态。平台展示层把可见性、布局、当前图与展示位图上报给 <see cref="AnalysisPresenter"/>;

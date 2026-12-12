@@ -149,17 +149,24 @@ public sealed class MouseGestureEx
     }
 
     /// <summary>
-    /// 生成显示文本(如 "⌘ 滚轮上" / "左键")。
+    /// 按默认映射配置生成显示文本(如 "⌘ 滚轮上" / "左键")。
     /// </summary>
     /// <returns>显示文本。</returns>
-    public string ToDisplayString()
+    public string ToDisplayString() => ToDisplayString(AppleMappingConfig.Default);
+
+    /// <summary>
+    /// 按显式映射配置生成显示文本(如 "⌘ 滚轮上" / "左键")。
+    /// </summary>
+    /// <param name="config">苹果键盘映射配置。</param>
+    /// <returns>显示文本。</returns>
+    public string ToDisplayString(in AppleMappingConfig config)
     {
         var mods = Modifiers;
         var parts = new List<string>();
-        if (mods.HasFlag(GestureModifiers.Shift)) parts.Add(AppleKeyboardMapping.GetShiftDisplay());
-        if (mods.HasFlag(GestureModifiers.Control)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Control));
-        if (mods.HasFlag(GestureModifiers.Alt)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Alt));
-        if (mods.HasFlag(GestureModifiers.Meta)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Meta));
+        if (mods.HasFlag(GestureModifiers.Shift)) parts.Add(AppleKeyboardMapping.GetShiftDisplay(config.UseAppleKeyboard));
+        if (mods.HasFlag(GestureModifiers.Control)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Control, config));
+        if (mods.HasFlag(GestureModifiers.Alt)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Alt, config));
+        if (mods.HasFlag(GestureModifiers.Meta)) parts.Add(AppleKeyboardMapping.GetDisplayForModifier(GestureModifiers.Meta, config));
 
         string actionName = Action switch
         {
@@ -208,16 +215,23 @@ public sealed class AppGesture
     public static AppGesture FromMouse(MouseGestureEx mouse) => new AppGesture(null, mouse);
 
     /// <summary>
-    /// 生成显示文本;未设置时返回"未设置"。
+    /// 按默认映射配置生成显示文本;未设置时返回"未设置"。
     /// </summary>
     /// <returns>显示文本。</returns>
-    public string ToDisplayString()
+    public string ToDisplayString() => ToDisplayString(AppleMappingConfig.Default);
+
+    /// <summary>
+    /// 按显式映射配置生成显示文本;未设置时返回"未设置"。
+    /// </summary>
+    /// <param name="config">苹果键盘映射配置。</param>
+    /// <returns>显示文本。</returns>
+    public string ToDisplayString(in AppleMappingConfig config)
     {
         if (Key != null)
         {
             return Key.ToDisplayString();
         }
-        if (Mouse != null) return Mouse.ToDisplayString();
+        if (Mouse != null) return Mouse.ToDisplayString(config);
         return "未设置";
     }
 }
@@ -238,38 +252,49 @@ public enum AppleMappingTarget
 }
 
 /// <summary>
-/// 全局苹果键盘映射器:开启"使用苹果键盘"后,把 Cmd/Option/Ctrl 按配置映射到目标修饰键。
+/// 苹果键盘映射配置：是否启用映射，以及 Cmd / Option / Ctrl 各自的映射目标。
+/// </summary>
+public readonly record struct AppleMappingConfig(
+    bool UseAppleKeyboard,
+    AppleMappingTarget MapCommandTarget,
+    AppleMappingTarget MapOptionTarget,
+    AppleMappingTarget MapControlTarget)
+{
+    /// <summary>
+    /// 无显式设置快照时的默认映射配置：不启用苹果键盘映射，Cmd→Ctrl、Option→Alt、Ctrl→Win(Meta)。
+    /// 运行时实际配置由 <c>SettingsViewModel.AppleMapping</c> 提供。
+    /// </summary>
+    public static readonly AppleMappingConfig Default =
+        new(false, AppleMappingTarget.Ctrl, AppleMappingTarget.Alt, AppleMappingTarget.Win);
+}
+
+/// <summary>
+/// 苹果键盘映射纯函数：开启"使用苹果键盘"后，把 Cmd/Option/Ctrl 按显式配置映射到目标修饰键。
 /// </summary>
 public static class AppleKeyboardMapping
 {
-    /// <summary>是否启用苹果键盘映射。</summary>
-    public static bool UseAppleKeyboard { get; set; }
-
-    /// <summary>Cmd(Meta)的映射目标。</summary>
-    public static AppleMappingTarget MapCommandTarget { get; set; }
-
-    /// <summary>Option(Alt)的映射目标。</summary>
-    public static AppleMappingTarget MapOptionTarget { get; set; }
-
-    /// <summary>Ctrl 的映射目标。</summary>
-    public static AppleMappingTarget MapControlTarget { get; set; }
-
-    /// <summary>映射配置变化事件。</summary>
-    public static event Action? MappingChanged;
-
-    /// <summary>触发映射配置变化通知。</summary>
-    public static void RaiseChanged() => MappingChanged?.Invoke();
-
     /// <summary>
-    /// 运行时映射:把事件携带的修饰键按配置转换。
+    /// 运行时映射:把事件携带的修饰键按显式配置转换。
     /// </summary>
     /// <param name="mods">原始修饰键。</param>
+    /// <param name="config">苹果键盘映射配置。</param>
     /// <returns>映射后的修饰键。</returns>
-    public static GestureModifiers ApplyForRuntime(GestureModifiers mods)
-        => ApplyForRuntime(mods, UseAppleKeyboard, MapCommandTarget, MapOptionTarget, MapControlTarget);
+    public static GestureModifiers ApplyForRuntime(GestureModifiers mods, in AppleMappingConfig config)
+        => ApplyForRuntime(mods, config.UseAppleKeyboard, config.MapCommandTarget, config.MapOptionTarget, config.MapControlTarget);
 
-    /// <summary>用指定设置映射修饰键，供工作副本录制使用，不临时改写全局键盘配置。</summary>
-    public static GestureModifiers ApplyForRuntime(GestureModifiers mods, bool useAppleKeyboard, AppleMappingTarget command, AppleMappingTarget option, AppleMappingTarget control)
+    /// <summary>用指定设置映射修饰键。</summary>
+    /// <param name="mods">原始修饰键。</param>
+    /// <param name="useAppleKeyboard">是否启用苹果键盘映射。</param>
+    /// <param name="command">Cmd(Meta) 的映射目标。</param>
+    /// <param name="option">Option(Alt) 的映射目标。</param>
+    /// <param name="control">Ctrl 的映射目标。</param>
+    /// <returns>映射后的修饰键。</returns>
+    public static GestureModifiers ApplyForRuntime(
+        GestureModifiers mods,
+        bool useAppleKeyboard,
+        AppleMappingTarget command,
+        AppleMappingTarget option,
+        AppleMappingTarget control)
     {
         if (!useAppleKeyboard) return mods;
 
@@ -281,18 +306,12 @@ public static class AppleKeyboardMapping
     }
 
     /// <summary>
-    /// 捕获时映射(与运行时同口径)。
-    /// </summary>
-    /// <param name="mods">原始修饰键。</param>
-    /// <returns>映射后的修饰键。</returns>
-    public static GestureModifiers ApplyForCapture(GestureModifiers mods) => ApplyForRuntime(mods);
-
-    /// <summary>
     /// 显示目标修饰键的文本(若有映射到此目标则按 Cmd ⌘ → Option ⌥ → Ctrl ⌃ 优先展示符号)。
     /// </summary>
     /// <param name="targetFlag">目标修饰键。</param>
+    /// <param name="config">苹果键盘映射配置。</param>
     /// <returns>显示文本。</returns>
-    public static string GetDisplayForModifier(GestureModifiers targetFlag)
+    public static string GetDisplayForModifier(GestureModifiers targetFlag, in AppleMappingConfig config)
     {
         string defaultName = targetFlag switch
         {
@@ -302,11 +321,11 @@ public static class AppleKeyboardMapping
             _ => targetFlag.ToString()
         };
 
-        if (!UseAppleKeyboard) return defaultName;
+        if (!config.UseAppleKeyboard) return defaultName;
 
-        bool cmd = ToModifiers(MapCommandTarget) == targetFlag;
-        bool opt = ToModifiers(MapOptionTarget) == targetFlag;
-        bool ctl = ToModifiers(MapControlTarget) == targetFlag;
+        bool cmd = ToModifiers(config.MapCommandTarget) == targetFlag;
+        bool opt = ToModifiers(config.MapOptionTarget) == targetFlag;
+        bool ctl = ToModifiers(config.MapControlTarget) == targetFlag;
 
         if (cmd) return "⌘";
         if (opt) return "⌥";
@@ -317,8 +336,9 @@ public static class AppleKeyboardMapping
     /// <summary>
     /// Shift 的显示文本(开启苹果键盘时显示 ⇧)。
     /// </summary>
+    /// <param name="useAppleKeyboard">是否启用苹果键盘映射。</param>
     /// <returns>显示文本。</returns>
-    public static string GetShiftDisplay() => UseAppleKeyboard ? "⇧" : "Shift";
+    public static string GetShiftDisplay(bool useAppleKeyboard) => useAppleKeyboard ? "⇧" : "Shift";
 
     /// <summary>把来源修饰键替换为目标映射。</summary>
     private static GestureModifiers ApplySource(GestureModifiers current, GestureModifiers sourceFlag, AppleMappingTarget target)

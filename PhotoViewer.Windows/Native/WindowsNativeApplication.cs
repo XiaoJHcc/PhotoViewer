@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
@@ -12,7 +13,6 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
 using ReactiveUI.Builder;
@@ -118,8 +118,7 @@ internal static class WindowsNativeApplication
     public static void Run(string[] args)
     {
         // 本地存储引用的卷画像必须早于任何引用建立：UNC/映射盘与可移动盘按卷属性归类，子项继承。
-        LocalStorageProfile.Configure(WindowsStorageProfileProbe.Detect);
-        AppPlatformRegistry.Register(AppPlatformSlot.StorageProfileProbe, (Func<string, StorageProfile>)WindowsStorageProfileProbe.Detect);
+        AppBootstrap.RegisterStorageProfileProbe(WindowsStorageProfileProbe.Detect);
         var smoke = args.Contains("--pv-native-smoke");
         var settingsCheck = args.Contains("--pv-native-settings");
         var settingsHold = args.Contains("--pv-native-settings-hold");
@@ -202,7 +201,7 @@ internal static class WindowsNativeApplication
         if (AppDataRoot.IsOverridden)
         {
             // 验收/压测/探针是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
-            AcceptanceIsolation = AppPlatformRegistry.BeginAcceptanceIsolation("Windows 隔离运行");
+            AcceptanceIsolation = AppBootstrap.BeginAcceptanceIsolation("Windows 隔离运行");
         }
 
         if (fixtureFailure != null)
@@ -263,7 +262,7 @@ internal static class WindowsNativeApplication
                 var queue = DispatcherQueue.GetForCurrentThread();
                 SynchronizationContext.SetSynchronizationContext(new WindowsSynchronizationContext(queue));
                 var dispatcher = new WindowsUiDispatcher(queue);
-                UiDispatcher.Initialize(dispatcher);
+                AppBootstrap.RegisterUiDispatcher(dispatcher);
                 NativeStartupLog.Write("dispatcher installed");
 
                 RxAppBuilder.CreateReactiveUIBuilder()
@@ -284,7 +283,7 @@ internal static class WindowsNativeApplication
     }
 
     /// <summary>
-    /// 注入平台门面。顺序要求:<see cref="UiDispatcher.Initialize"/> 必须早于 MainViewModel 构造。
+    /// 注入平台门面。顺序要求:<see cref="AppBootstrap.RegisterUiDispatcher"/> 必须早于 MainViewModel 构造。
     /// </summary>
     /// <param name="isolated">是否使用验收专用设置和数据库(验收 / 压测 / 性能探针)。</param>
     internal static void InitializeFacades(bool isolated)
@@ -292,10 +291,8 @@ internal static class WindowsNativeApplication
         var filePicker = new WindowsFilePicker(() => WindowHandle != IntPtr.Zero
             ? WindowHandle
             : throw new InvalidOperationException("窗口句柄尚未就绪,无法弹出文件选择器。"));
-        // 先登记后赋值：装配冻结拒绝时门面保持旧实现。
-        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
-        FilePicker.Initialize(filePicker);
-        AppResources.Initialize(new WindowsAppResources());
+        AppBootstrap.RegisterFilePicker(filePicker);
+        AppBootstrap.RegisterAppResources(new WindowsAppResources());
         var budgetProvider = s_memoryBudgetProvider ??= new WindowsMemoryBudgetProvider(StressBudgetBytes);
         long budget = budgetProvider.GetBudgetBytes();
         if (budget > 0) ImageBufferPool.MaxIdleBytes = Math.Min(512L << 20, budget / 32);
@@ -314,13 +311,11 @@ internal static class WindowsNativeApplication
         });
         // HEIF 主图优先走整图 D3D11VA 硬解:硬解瓦片在显存内拼接、色彩转换与缩放,失败自动回退 pvhevc CPU。
         FastHeifDecoder.ConfigureHardwareDecoder(WindowsHardwareHevcDecoder.Instance);
-        HeifLoader.Initialize(new LibHeifDecoder());
-        RawLoader.Initialize(new WindowsRawDecoderAdapter());
-        BitmapLoader.InitializePresentationDecoder(new WindowsPresentationDecoder(), new WindowsPresentationEncodingPolicy());
-        PerformanceBudget.Initialize(new WindowsPerformanceBudget());
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.LayoutCapabilities,
-            new PlatformLayoutCapabilities(PhoneLayout: false, AutomaticCacheLimit: false));
+        AppBootstrap.RegisterHeifDecoder(new LibHeifDecoder());
+        AppBootstrap.RegisterRawDecoder(new WindowsRawDecoderAdapter());
+        AppBootstrap.RegisterPresentationDecoder(new WindowsPresentationDecoder(), new WindowsPresentationEncodingPolicy());
+        AppBootstrap.RegisterPerformanceBudget(new WindowsPerformanceBudget());
+        AppBootstrap.RegisterLayoutCapabilities(phoneLayout: false, automaticCacheLimit: false);
         InitializeMemoryBudget(budgetProvider);
         // 评分回写由共享 RatingService + XmpRatingStoreFactory 走强类型路径,旧 IXmpPlatformWriter 门面不再注入。
         if (isolated)
@@ -333,9 +328,7 @@ internal static class WindowsNativeApplication
 #if PHOTOVIEWER_DINO
         // 标准版不注册推理后端：产物里没有 ONNX Runtime / DirectML，也不配置会话(EDITION-01)。
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_DML());
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.InferenceAccelerator,
-            new InferenceAcceleration("DirectML"));
+        AppBootstrap.RegisterInferenceAccelerator(new InferenceAcceleration("DirectML"));
 #endif
         NativeStartupLog.Write("facades ready");
     }
@@ -343,7 +336,7 @@ internal static class WindowsNativeApplication
     internal static void InitializeMemoryBudget(IMemoryBudgetProvider provider)
     {
         // 内存事件是诊断日志，统一落在数据根 logs/；隔离运行由覆盖根与用户档分离。
-        MemoryGovernor.Initialize(provider, AppDataRoot.MemoryEventsPath);
+        AppBootstrap.RegisterMemoryBudgetProvider(provider, AppDataRoot.MemoryEventsPath);
     }
 
     /// <summary>解析 <c>--pv-stress-native-threads=N</c>(只用于压测并行度扫描)。</summary>

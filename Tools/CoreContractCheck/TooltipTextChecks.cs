@@ -1,4 +1,4 @@
-using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Design;
 
 namespace CoreContractCheck;
 

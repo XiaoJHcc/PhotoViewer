@@ -23,6 +23,9 @@ public static class AppResources
 {
     private static IAppResourceProvider? _impl;
 
+    /// <summary>当前注入的资源访问实现；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IAppResourceProvider? CurrentOrNull => _impl;
+
     /// <summary>
     /// 注入 UI 层的资源访问实现。
     /// </summary>
@@ -30,8 +33,8 @@ public static class AppResources
     public static void Initialize(IAppResourceProvider impl)
     {
         ArgumentNullException.ThrowIfNull(impl);
-        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
-        AppPlatformRegistry.Register(AppPlatformSlot.AppResourceProvider, impl);
+        // 先过冻结闸再赋值：被拒绝时旧实现继续生效，不留半替换状态。
+        if (!PlatformFreezeGate.GuardReplace("AppResourceProvider", _impl, impl)) return;
         _impl = impl;
     }
 

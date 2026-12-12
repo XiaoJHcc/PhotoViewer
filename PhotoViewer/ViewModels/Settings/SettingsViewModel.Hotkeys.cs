@@ -37,16 +37,18 @@ public partial class SettingsViewModel
     {
         MoveHotkeyCommand = ReactiveCommand.Create<MoveCommandParameter>(OnMoveHotkey);
         
-        Hotkeys = new ObservableCollection<HotkeyItem>(BuildDefaultHotkeys());
+        Hotkeys = new ObservableCollection<HotkeyItem>(BuildDefaultHotkeys(() => AppleMapping));
 
-        SubscribeAndInitHotkeyMapping();
+        SubscribeHotkeyItems();
     }
 
     /// <summary>
-    /// 构建出厂默认热键列表（也是"合并缺失默认项"的来源，见 Persistence.ResetHotkeys）。
+    /// 构建出厂默认热键列表。
     /// 名称、图标与提示按 <see cref="SettingsCatalog.Commands"/> 派生，手势取目录里的默认主/次绑定。
     /// </summary>
-    public static System.Collections.Generic.List<HotkeyItem> BuildDefaultHotkeys() =>
+    /// <param name="appleMapping">快捷键显示所用的苹果键盘映射快照；缺省按无映射配置显示。</param>
+    public static System.Collections.Generic.List<HotkeyItem> BuildDefaultHotkeys(
+        Func<AppleMappingConfig>? appleMapping = null) =>
         SettingsCatalog.Commands
             .Select(definition => new HotkeyItem(
                 definition.Name,
@@ -54,27 +56,18 @@ public partial class SettingsViewModel
                 definition.Icon,
                 definition.Tooltip,
                 definition.IsVisibleByDefault,
+                appleMapping ?? (() => AppleMappingConfig.Default),
                 definition.PrimaryGesture,
                 definition.SecondaryGesture))
             .ToList();
 
     /// <summary>
-    /// 订阅热键集合 / 各项变化，并把当前映射同步到全局映射器（仅 live）。
+    /// 订阅热键集合 / 各项变化。
     /// </summary>
-    private void SubscribeAndInitHotkeyMapping()
+    private void SubscribeHotkeyItems()
     {
         // 集合与子项订阅走同一挂接点，重复调用不会叠加订阅。
         AttachHotkeyItems(Hotkeys);
-
-        // 同步到全局映射器
-        if (_applyRuntimeSettings)
-        {
-            AppleKeyboardMapping.UseAppleKeyboard = UseAppleKeyboard;
-            AppleKeyboardMapping.MapCommandTarget = MapCommandTarget;
-            AppleKeyboardMapping.MapOptionTarget  = MapOptionTarget;
-            AppleKeyboardMapping.MapControlTarget = MapControlTarget;
-            AppleKeyboardMapping.RaiseChanged();
-        }
     }
 
     private void AttachHotkeyItems(ObservableCollection<HotkeyItem> collection)
@@ -353,8 +346,17 @@ public partial class SettingsViewModel
             set => this.RaiseAndSetIfChanged(ref _secondaryHotkey, value);
         }
 
-        public string PrimaryHotkeyText => PrimaryHotkey?.ToDisplayString() ?? Strings.Settings.HotkeyUnset;
-        public string SecondaryHotkeyText => SecondaryHotkey?.ToDisplayString() ?? Strings.Settings.HotkeyUnset;
+        private readonly Func<AppleMappingConfig> _appleMapping;
+
+        public string PrimaryHotkeyText => PrimaryHotkey?.ToDisplayString(_appleMapping()) ?? Strings.Settings.HotkeyUnset;
+        public string SecondaryHotkeyText => SecondaryHotkey?.ToDisplayString(_appleMapping()) ?? Strings.Settings.HotkeyUnset;
+
+        /// <summary>苹果键盘映射变化后重发主/次绑定显示文本通知。</summary>
+        public void RefreshMappingDisplay()
+        {
+            this.RaisePropertyChanged(nameof(PrimaryHotkeyText));
+            this.RaisePropertyChanged(nameof(SecondaryHotkeyText));
+        }
 
         private bool _hasPrimaryConflict;
         public bool HasPrimaryConflict
@@ -370,19 +372,30 @@ public partial class SettingsViewModel
             set => this.RaiseAndSetIfChanged(ref _hasSecondaryConflict, value);
         }
 
-        public HotkeyItem(string name, string command, string displaySymbol, string tooltip, bool isDisplay = true, AppGesture? primaryHotkey = null, AppGesture? secondaryHotkey = null)
+        public HotkeyItem(
+            string name,
+            string command,
+            string displaySymbol,
+            string tooltip,
+            bool isDisplay,
+            Func<AppleMappingConfig> appleMapping,
+            AppGesture? primaryHotkey = null,
+            AppGesture? secondaryHotkey = null)
         {
             _name = name;
             _command = command;
             _displaySymbol = displaySymbol;
             _tooltip = tooltip;
             _isDisplay = isDisplay;
+            _appleMapping = appleMapping;
             _primaryHotkey = primaryHotkey;
             _secondaryHotkey = secondaryHotkey;
         }
     }
 
-    // ========= 新增：映射设置属性 =========
+    /// <summary>当前设置的苹果键盘映射快照，供输入解码与显示格式化按显式配置取值。</summary>
+    public AppleMappingConfig AppleMapping => new(UseAppleKeyboard, MapCommandTarget, MapOptionTarget, MapControlTarget);
+
     public AppleMappingTarget[] AppleMappingTargets { get; } = Enum.GetValues<AppleMappingTarget>();
 
     private bool _useAppleKeyboard;
@@ -391,8 +404,9 @@ public partial class SettingsViewModel
         get => _useAppleKeyboard;
         set
         {
+            if (_useAppleKeyboard == value) return;
             this.RaiseAndSetIfChanged(ref _useAppleKeyboard, value);
-            if (_applyRuntimeSettings) { AppleKeyboardMapping.UseAppleKeyboard = value; AppleKeyboardMapping.RaiseChanged(); }
+            OnAppleMappingChanged();
         }
     }
 
@@ -402,8 +416,9 @@ public partial class SettingsViewModel
         get => _mapCommandTarget;
         set
         {
+            if (_mapCommandTarget == value) return;
             this.RaiseAndSetIfChanged(ref _mapCommandTarget, value);
-            if (_applyRuntimeSettings) { AppleKeyboardMapping.MapCommandTarget = value; AppleKeyboardMapping.RaiseChanged(); }
+            OnAppleMappingChanged();
         }
     }
 
@@ -413,8 +428,9 @@ public partial class SettingsViewModel
         get => _mapOptionTarget;
         set
         {
+            if (_mapOptionTarget == value) return;
             this.RaiseAndSetIfChanged(ref _mapOptionTarget, value);
-            if (_applyRuntimeSettings) { AppleKeyboardMapping.MapOptionTarget = value; AppleKeyboardMapping.RaiseChanged(); }
+            OnAppleMappingChanged();
         }
     }
 
@@ -424,8 +440,19 @@ public partial class SettingsViewModel
         get => _mapControlTarget;
         set
         {
+            if (_mapControlTarget == value) return;
             this.RaiseAndSetIfChanged(ref _mapControlTarget, value);
-            if (_applyRuntimeSettings) { AppleKeyboardMapping.MapControlTarget = value; AppleKeyboardMapping.RaiseChanged(); }
+            OnAppleMappingChanged();
+        }
+    }
+
+    /// <summary>映射快照变化后刷新派生的映射通知与全部快捷键显示文本。</summary>
+    private void OnAppleMappingChanged()
+    {
+        this.RaisePropertyChanged(nameof(AppleMapping));
+        foreach (var item in Hotkeys)
+        {
+            item.RefreshMappingDisplay();
         }
     }
 }

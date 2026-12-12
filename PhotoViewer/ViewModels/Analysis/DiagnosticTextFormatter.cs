@@ -1,7 +1,8 @@
 using System.Globalization;
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 
-namespace PhotoViewer.Core.AI;
+namespace PhotoViewer.ViewModels.Analysis;
 
 /// <summary>
 /// 诊断页共用文本格式化：DINO 与 CV 两个 presenter 输出同一份「标签：数值」刚体拟合文本，

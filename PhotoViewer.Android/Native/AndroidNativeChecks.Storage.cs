@@ -16,7 +16,6 @@ using PhotoViewer.Core.Rating;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using AndroidUri = Android.Net.Uri;
 using IOPath = System.IO.Path;
 

@@ -42,7 +42,7 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(PhotoViewerEdition)' == 'standard'">
-        <Compile Remove="Core/AI/DinoDiagnosticPresenter.cs" />
+        <Compile Remove="ViewModels/Analysis/DinoDiagnosticPresenter.cs" />
         <Compile Remove="Core/AI/DinoFeatureCache.cs" />
         <Compile Remove="Core/AI/DinoFeatureExtractor.cs" />
         <Compile Remove="Core/AI/DinoModelResources.cs" />

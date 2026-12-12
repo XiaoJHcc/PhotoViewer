@@ -45,12 +45,15 @@ public static class HeifLoader
     private static SemaphoreSlim _cpuDecodeSemaphore = new(8, 8);
     private static volatile int _cpuDecodeParallelism = 8;
 
+    /// <summary>当前注入的 HEIF 解码器；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IHeifDecoder? CurrentOrNull => _decoder;
+
     // 由各平台启动时注入具体实现；未注入即视为当前平台不支持 HEIF，不回退到空实现实例。
     public static void Initialize(IHeifDecoder decoder)
     {
         ArgumentNullException.ThrowIfNull(decoder);
-        // 先登记后赋值：冻结拒绝时解码后端保持旧实现。
-        AppPlatformRegistry.Register(AppPlatformSlot.HeifDecoder, decoder);
+        // 先过冻结闸再赋值：被拒绝时解码后端保持旧实现。
+        if (!PlatformFreezeGate.GuardReplace("HeifDecoder", _decoder, decoder)) return;
         _decoder = decoder;
     }
 

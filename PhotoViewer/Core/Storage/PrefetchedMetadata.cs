@@ -1,5 +1,3 @@
-using PhotoViewer.Core.Identity;
-
 namespace PhotoViewer.Core.Storage;
 
 /// <summary>拍摄像素尺寸。</summary>
@@ -24,22 +22,7 @@ public sealed record PrefetchedPhotoMetadata(
     string? CameraModel = null,
     string? CameraSerial = null,
     string? ProtocolUniqueId = null,
-    PrefetchedRating? ProtocolRating = null)
-{
-    /// <summary>
-    /// 转成身份探针；协议未提供的字段保持 null，不以文件修改时间补拍摄时间。
-    /// </summary>
-    public PhotoIdentityProbe ToIdentityProbe(string fileName)
-        => new(
-            ptpUmid: ProtocolUniqueId,
-            captureWallTime: CaptureWallTime,
-            captureTzOffset: PhotoIdentityText.FormatUtcOffset(CaptureTzOffset),
-            captureSubSec: CaptureSubSec,
-            originalStem: fileName,
-            cameraMake: CameraMake,
-            cameraModel: CameraModel,
-            cameraSerial: CameraSerial);
-}
+    PrefetchedRating? ProtocolRating = null);
 
 /// <summary>可选能力：引用在枚举阶段已携带可信元数据时实现本接口。</summary>
 public interface IPrefetchedMetadataProvider

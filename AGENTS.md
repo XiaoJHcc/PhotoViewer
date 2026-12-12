@@ -44,7 +44,7 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 
 | 目录 | 职责 |
 |---|---|
-| [PhotoViewer/Core/AI/](PhotoViewer/Core/AI/AGENTS.md) | DINOv3、CV、相似聚类与分析展示器 |
+| [PhotoViewer/Core/AI/](PhotoViewer/Core/AI/AGENTS.md) | DINOv3 特征索引、CV 网格与相似聚类 |
 | [PhotoViewer/Core/Color/](PhotoViewer/Core/Color/AGENTS.md) | 色彩标签与线性/显示编码转换 |
 | [PhotoViewer/Core/Diagnostics/](PhotoViewer/Core/Diagnostics/AGENTS.md) | 结构化日志门面、日志工厂与私有滚动文件输出端 |
 | [PhotoViewer/Core/Database/](PhotoViewer/Core/Database/AGENTS.md) | SQLite 照片缓存、指纹与特征表 |
@@ -56,11 +56,13 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | [PhotoViewer/Core/Input/](PhotoViewer/Core/Input/AGENTS.md) | 平台中立手势与快捷键模型 |
 | [PhotoViewer/Core/Library/](PhotoViewer/Core/Library/AGENTS.md) | 照片目录领域实体：`ImageFile`、`PhotoGroupMap` 与列表缩略图端口 |
 | [PhotoViewer/Core/Memory/](PhotoViewer/Core/Memory/AGENTS.md) | 内存压力状态机、缓冲池、解码票面、预算与准入 |
-| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、应用活跃闸、平台能力抽象与启动装配注册表 |
+| [PhotoViewer/Core/Platform/](PhotoViewer/Core/Platform/AGENTS.md) | 性能预算、应用活跃闸、平台能力抽象与端口冻结闸 |
 | [PhotoViewer/Core/Rating/](PhotoViewer/Core/Rating/AGENTS.md) | 全来源评分事务与星级同步 |
 | [PhotoViewer/Core/Settings/](PhotoViewer/Core/Settings/AGENTS.md) | JSON 设置持久化、命令目录与功能开放策略 |
 | [PhotoViewer/Core/Storage/](PhotoViewer/Core/Storage/AGENTS.md) | 存储引用与文件选择器抽象 |
+| [PhotoViewer/Bootstrap/](PhotoViewer/Bootstrap/AGENTS.md) | 强类型启动装配：平台端口注册、装配自检与冻结 |
 | [PhotoViewer/ViewModels/Main/](PhotoViewer/ViewModels/Main/AGENTS.md) | 主窗口外壳、文件源、胶片栏/筛选/相似聚类与命令视图模型 |
+| [PhotoViewer/ViewModels/Analysis/](PhotoViewer/ViewModels/Analysis/AGENTS.md) | 分析栏与诊断页呈现器：瓦片状态、宿主端口与诊断文本 |
 | [PhotoViewer/ViewModels/Settings/](PhotoViewer/ViewModels/Settings/AGENTS.md) | 设置页视图模型（partial 分文件） |
 | [PhotoViewer/ViewModels/Tools/](PhotoViewer/ViewModels/Tools/AGENTS.md) | 工具页视图模型 |
 | [PhotoViewer/ViewModels/Hosting/](PhotoViewer/ViewModels/Hosting/AGENTS.md) | 由四端实现的宿主端口：外部打开通道、原生窗口/设置展示器与设置草稿会话 |

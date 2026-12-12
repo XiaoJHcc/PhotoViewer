@@ -1,6 +1,7 @@
 using AppKit;
 using Foundation;
 using PhotoViewer.Apple;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.AI;
@@ -10,7 +11,6 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.Mac.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
@@ -61,40 +61,32 @@ public static class MacNativeApplication
         if (rootOverride != null)
         {
             // 验收/探针/压测是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
-            if (!AppPlatformRegistry.IsAcceptanceIsolationActive) _ = AppPlatformRegistry.BeginAcceptanceIsolation("macOS 隔离运行");
+            if (!AppBootstrap.IsAcceptanceIsolationActive) _ = AppBootstrap.BeginAcceptanceIsolation("macOS 隔离运行");
         }
         // 本地存储引用的卷画像必须早于任何引用建立：网络卷与外置盘按卷属性归类，子项继承。
-        LocalStorageProfile.Configure(AppleStorageProfileProbe.Detect);
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.StorageProfileProbe,
-            (Func<string, StorageProfile>)AppleStorageProfileProbe.Detect);
+        AppBootstrap.RegisterStorageProfileProbe(AppleStorageProfileProbe.Detect);
         ObjCRuntime.Runtime.MarshalManagedException += (_, exception) => Console.Error.WriteLine("[NativeManagedException] " + exception.Exception);
         ObjCRuntime.Runtime.MarshalObjectiveCException += (_, exception) => Console.Error.WriteLine("[NativeObjCException] " + exception.Exception.Reason);
         var application = NSApplication.SharedApplication;
         application.ActivationPolicy = NSApplicationActivationPolicy.Regular;
         var dispatcher = new MacUiDispatcher();
         dispatcher.InstallSynchronizationContext();
-        UiDispatcher.Initialize(dispatcher);
+        AppBootstrap.RegisterUiDispatcher(dispatcher);
         var reactiveBuilder = RxAppBuilder.CreateReactiveUIBuilder();
         reactiveBuilder.WithCoreServices();
         reactiveBuilder.WithMainThreadScheduler(dispatcher.MainThreadScheduler);
         reactiveBuilder.BuildApp();
-        var filePicker = new MacFilePicker();
-        // 先登记后赋值：装配冻结拒绝时门面保持旧实现。
-        AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, filePicker);
-        FilePicker.Initialize(filePicker);
-        AppResources.Initialize(new MacAppResources());
-        HeifLoader.Initialize(new MacHeifDecoder());
-        RawLoader.Initialize(new MacRawDecoder());
-        BitmapLoader.InitializePresentationDecoder(new ApplePresentationDecoder(), new MacPresentationEncodingPolicy());
-        PerformanceBudget.Initialize(new DefaultPerformanceBudget());
-        MemoryGovernor.Initialize(new MacMemoryBudgetProvider());
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.LayoutCapabilities,
-            new PlatformLayoutCapabilities(PhoneLayout: false, AutomaticCacheLimit: false));
+        AppBootstrap.RegisterFilePicker(new MacFilePicker());
+        AppBootstrap.RegisterAppResources(new MacAppResources());
+        AppBootstrap.RegisterHeifDecoder(new MacHeifDecoder());
+        AppBootstrap.RegisterRawDecoder(new MacRawDecoder());
+        AppBootstrap.RegisterPresentationDecoder(new ApplePresentationDecoder(), new MacPresentationEncodingPolicy());
+        AppBootstrap.RegisterPerformanceBudget(new DefaultPerformanceBudget());
+        AppBootstrap.RegisterMemoryBudgetProvider(new MacMemoryBudgetProvider());
+        AppBootstrap.RegisterLayoutCapabilities(phoneLayout: false, automaticCacheLimit: false);
         bool decodeOptimize = DecodeOptimizeDirectory(args) != null;
         var settingsStore = CreateSettingsStore(args, decodeOptimize);
-        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, settingsStore);
+        AppBootstrap.RegisterSettingsStore(settingsStore);
         var settingsRepository = new SettingsRepository(
             settingsStore,
             new DefaultPerformanceBudget(),
@@ -107,12 +99,10 @@ public static class MacNativeApplication
             : IsAutomatedValidation(args)
                 ? new InMemorySettingsStore()
                 : new AppleViewStateStore();
-        AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
+        AppBootstrap.RegisterViewStateStore(viewState);
 #if PHOTOVIEWER_DINO
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_CoreML());
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.InferenceAccelerator,
-            new InferenceAcceleration("CoreML"));
+        AppBootstrap.RegisterInferenceAccelerator(new InferenceAcceleration("CoreML"));
 #endif
         using var appDelegate = new NativeDelegate(args, settingsRepository, viewState);
         application.Delegate = appDelegate;
@@ -223,17 +213,15 @@ public static class MacNativeApplication
                 _mainWindow = new MacMainWindow(_main, args.Contains("--pv-native-smoke"));
                 _settings = new MacNativeSettingsPresenter();
                 _mainWindow.SetSettingsPresenter(_settings);
-                NativeSettingsPresenter.Initialize(_settings);
                 _presenter = new WindowPresenter(_settings, _mainWindow);
                 NativeWindowPresenter.Initialize(_presenter);
 
                 // APP-05 外部打开与单实例桥接：Finder/Dock/命令行统一投递到本进程通道。
-                AppPlatformRegistry.Register(
-                    AppPlatformSlot.ExternalOpenBridge,
+                AppBootstrap.RegisterExternalOpenBridge(
                     new ExternalOpenBridge("macOS", nameof(MacOpenPaths), _openRequests));
 
                 // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
-                AppPlatformRegistry.VerifyAssemblyComplete("macOS");
+                AppBootstrap.VerifyAssemblyComplete("macOS");
                 if (OperatingSystem.IsMacOSVersionAtLeast(14)) NSApplication.SharedApplication.Activate();
                 else NSApplication.SharedApplication.ActivateIgnoringOtherApps(true);
                 var openTargets = OpenTargets(args).ToArray();

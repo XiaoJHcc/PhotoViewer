@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -11,7 +12,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 
-namespace PhotoViewer.Core.AI;
+namespace PhotoViewer.ViewModels.Analysis;
 
 /// <summary>
 /// 平台中立的 DINO 诊断页状态机(工具窗口的"DINO 诊断"页)。一次性对当前图片并行跑 CV 网格与 DINO 双输出推理,
@@ -27,7 +28,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     /// <summary>DINO 推理输入短边(与 <see cref="FolderFeatureIndexer"/> 一致)。</summary>
     private const int DinoShortSide = 560;
 
-    /// <summary>CV 网格可视化像素边长(16),展示层放大显示。</summary>
+    /// <summary>CV 网格可视化像素边长(32),展示层放大显示。</summary>
     public const int CvGridPixels = CvGridResult.GridSize;
 
     /// <summary>DINO patch 图像素边长(32)。</summary>

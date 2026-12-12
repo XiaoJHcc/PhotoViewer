@@ -15,7 +15,6 @@ using Android.Views;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
-using PhotoViewer.Core;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using IOPath = System.IO.Path;

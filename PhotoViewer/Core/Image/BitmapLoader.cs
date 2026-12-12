@@ -31,6 +31,12 @@ public static class BitmapLoader
     private static IPresentationImageDecoder? _presentationDecoder;
     private static IPresentationEncodingPolicy? _encodingPolicy;
 
+    /// <summary>当前注入的展示解码器；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IPresentationImageDecoder? PresentationDecoderOrNull => _presentationDecoder;
+
+    /// <summary>当前注入的展示编码策略；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IPresentationEncodingPolicy? EncodingPolicyOrNull => _encodingPolicy;
+
     private static readonly BitmapCacheStore Store = new();
     private static readonly BitmapEvictionPolicy Eviction = new(Store);
     private static readonly InflightDecodeCoordinator Decode =
@@ -78,10 +84,14 @@ public static class BitmapLoader
             throw new InvalidOperationException("主图解码器必须在加载前注入");
         ArgumentNullException.ThrowIfNull(decoder);
         ArgumentNullException.ThrowIfNull(policy);
-        // 两槽整体登记：任一项被冻结拒绝时都不留下只换了一半的解释口径。
-        AppPlatformRegistry.RegisterAll(
-            (AppPlatformSlot.PresentationDecoder, decoder),
-            (AppPlatformSlot.PresentationEncodingPolicy, policy));
+        // 两槽整体过闸：任一被冻结拒绝时都不留下只换了一半的解释口径。
+        if (!PlatformFreezeGate.GuardReplaceAll(
+                ("PresentationDecoder", _presentationDecoder, decoder),
+                ("PresentationEncodingPolicy", _encodingPolicy, policy)))
+        {
+            return;
+        }
+
         _presentationDecoder = decoder;
         _encodingPolicy = policy;
         ThumbnailService.InitializeMissingPreviewDecoder(decoder);
@@ -250,11 +260,19 @@ public static class BitmapLoader
         get => Eviction.AutomaticCacheLimit;
         set
         {
-            // 与手机布局能力同一装配槽：先过冻结判定，被拒绝时缓存容量口径保持不变。
-            AppPlatformRegistry.UpdateLayoutCapabilities(current => current with { AutomaticCacheLimit = value });
+            // 与手机布局能力同一装配口径：先过冻结判定，被拒绝时缓存容量口径保持不变。
+            if (!PlatformFreezeGate.GuardReplace(
+                    "LayoutCapabilities.AutomaticCacheLimit", Eviction.AutomaticCacheLimit, value))
+            {
+                return;
+            }
+
             Eviction.AutomaticCacheLimit = value;
         }
     }
+
+    /// <summary>启动装配一次写入自动缓存口径；冻结判定已由 <c>AppBootstrap</c> 对两项统一完成。</summary>
+    internal static void SetAutomaticCacheLimitFromBootstrap(bool value) => Eviction.AutomaticCacheLimit = value;
 
     /// <summary>
     /// 按最新预算与实测占用重算有效上限。footprint 未知（如 Android 系统水位口径）时不按预算推导，

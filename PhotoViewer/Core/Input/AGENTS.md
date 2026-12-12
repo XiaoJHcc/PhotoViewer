@@ -7,11 +7,10 @@
 
 `namespace PhotoViewer.Core.Input`
 
-`AppleKeyboardMapping.ApplyForRuntime` 提供显式配置重载，原生设置副本录制不临时改写全局映射；键/修饰键的 JSON 名值不变。
+`AppleKeyboardMapping` 是纯函数：`AppleMappingConfig` 由设置快照显式传入，运行与录制共用同一映射口径，鼠标手势显示按同一配置格式化，不持有全局可变状态；键名显示仍由各端负责。键/修饰键的 JSON 名值不变。
 
 | 文件 | 职责 |
 |---|---|
 | [GestureModels.cs](GestureModels.cs) | `GestureKey` / `GestureModifiers` 等手势模型与 Apple 修饰键映射。 |
-| [CommandTooltipText.cs](CommandTooltipText.cs) | `Format` 产出 `名称（主 / 次）`；空槽省略，各端提示共用。 |
 
 **成员名与数值是冻结的持久化契约：改动即丢失用户快捷键配置，禁止。**

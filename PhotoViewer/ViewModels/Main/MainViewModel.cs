@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Rating;
@@ -147,7 +148,7 @@ public class MainViewModel : ViewModelBase, IDisposable,
         // APP-05：访问会话工厂由装配显式注入，缺项立即失败而不是静默换成通用本地实现。
         ArgumentNullException.ThrowIfNull(storageAccess);
         StorageAccess = storageAccess;
-        AppPlatformRegistry.Register(AppPlatformSlot.StorageAccessSessionFactory, storageAccess);
+        AppBootstrap.RegisterStorageAccessSessionFactory(storageAccess);
         Tools = new ToolsViewModel(this);
         // 创建子 ViewModel
         FolderVM = new FolderViewModel(this);

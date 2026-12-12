@@ -129,7 +129,7 @@ internal sealed class WindowsHotkeyRecorder
             return;
         }
 
-        var gesture = WindowsInput.FromKey(args.Key);
+        var gesture = WindowsInput.FromKey(args.Key, _settings.AppleMapping);
         if (gesture != null)
         {
             Assign(gesture);
@@ -153,7 +153,7 @@ internal sealed class WindowsHotkeyRecorder
         }
 
         args.Handled = true;
-        Assign(WindowsInput.FromWheel(delta));
+        Assign(WindowsInput.FromWheel(delta, _settings.AppleMapping));
     }
 
     /// <summary>中键录制;左/右键留给界面操作。</summary>
@@ -172,7 +172,7 @@ internal sealed class WindowsHotkeyRecorder
         }
 
         args.Handled = true;
-        Assign(WindowsInput.FromMouse(MouseAction.MiddleClick));
+        Assign(WindowsInput.FromMouse(MouseAction.MiddleClick, _settings.AppleMapping));
     }
 
     /// <summary>把录制到的手势写入当前行并重算冲突。</summary>

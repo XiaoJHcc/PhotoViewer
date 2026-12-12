@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -11,7 +12,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 
-namespace PhotoViewer.Core.AI;
+namespace PhotoViewer.ViewModels.Analysis;
 
 /// <summary>标准版 CV 诊断页：只读既有 CV 或对当前照片显式现算，不写数据库。</summary>
 public sealed class CvDiagnosticPresenter : IDisposable

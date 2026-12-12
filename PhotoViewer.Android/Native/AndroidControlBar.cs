@@ -252,7 +252,7 @@ internal sealed class AndroidControlBar : FrameLayout
             bool ratingCommand = IsRatingCommand(hotkey.Command);
             string? number = RatingNumber(hotkey.Command);
             string glyph = CommandGlyph(hotkey);
-            string description = CommandDescription(hotkey);
+            string description = CommandDescription(hotkey, _main.Settings.AppleMapping);
             bool enabled = IsCommandEnabled(_main, hotkey.Command);
             bool active = enabled && commandState.IsActive(hotkey.Command);
             commands.Add(new Child
@@ -310,10 +310,11 @@ internal sealed class AndroidControlBar : FrameLayout
     /// 本端只负责把绑定格式化成可读键名（TOOLBAR-04）。移动端不设长按浮层。
     /// </summary>
     /// <param name="hotkey">共享快捷键项。</param>
+    /// <param name="mapping">苹果键盘映射配置。</param>
     /// <returns>读屏文本。</returns>
-    internal static string CommandDescription(SettingsViewModel.HotkeyItem hotkey)
-        => CommandTooltipText.Format(hotkey.Name, hotkey.PrimaryHotkey?.ToDisplayString(),
-            hotkey.SecondaryHotkey?.ToDisplayString());
+    internal static string CommandDescription(SettingsViewModel.HotkeyItem hotkey, in AppleMappingConfig mapping)
+        => CommandTooltipText.Format(hotkey.Name, hotkey.PrimaryHotkey?.ToDisplayString(mapping),
+            hotkey.SecondaryHotkey?.ToDisplayString(mapping));
 
     /// <summary>是否评分快捷命令（<c>SetRating0</c>–<c>SetRating5</c>）。</summary>
     /// <param name="command">共享命令标识。</param>
@@ -365,7 +366,7 @@ internal sealed class AndroidControlBar : FrameLayout
     {
         string? number = RatingNumber(hotkey.Command);
         bool enabled = IsCommandEnabled(main, hotkey.Command);
-        return new GlassComboSegment(CommandGlyph(hotkey), CommandDescription(hotkey), hotkey.Command,
+        return new GlassComboSegment(CommandGlyph(hotkey), CommandDescription(hotkey, main.Settings.AppleMapping), hotkey.Command,
             enabled, IsRatingCommand(hotkey.Command) && number != "0", number,
             enabled && state.IsActive(hotkey.Command));
     }

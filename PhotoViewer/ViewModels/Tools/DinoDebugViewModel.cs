@@ -1,5 +1,6 @@
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Library;
+using PhotoViewer.ViewModels.Analysis;
 using ReactiveUI;
 
 namespace PhotoViewer.ViewModels.Tools;
@@ -10,7 +11,7 @@ namespace PhotoViewer.ViewModels.Tools;
 /// </summary>
 public sealed class DinoDebugViewModel : ReactiveObject
 {
-    /// <summary>CV 网格可视化像素边长(16)。</summary>
+    /// <summary>CV 网格可视化像素边长(32)。</summary>
     public const int CvGridPixels = DinoDiagnosticPresenter.CvGridPixels;
 
     /// <summary>DINO patch 图像素边长(32)。</summary>

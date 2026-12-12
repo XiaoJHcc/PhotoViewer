@@ -751,7 +751,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _recordingPrimary = false;
         Settings.CheckHotkeyConflicts();
         _hotkeyList?.NotifyAllRowsChanged();
-        Console.WriteLine($"[Native] 快捷键录制：{item.Name} {(gesture == null ? "已清空" : gesture.ToDisplayString())}");
+        Console.WriteLine($"[Native] 快捷键录制：{item.Name} {(gesture == null ? "已清空" : gesture.ToDisplayString(Settings.AppleMapping))}");
     }
 
     /// <summary>EXIF 页：显示项勾选/排序、评分显示与安全写回。</summary>

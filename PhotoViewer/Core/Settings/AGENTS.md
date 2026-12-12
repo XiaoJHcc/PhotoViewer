@@ -26,4 +26,4 @@
 | [InMemorySettingsStore.cs](InMemorySettingsStore.cs) / [InMemorySettingsDocumentStore.cs](InMemorySettingsDocumentStore.cs) | 内存载体：隔离验收与工具场景；`InMemorySettingsStore` 同时实现 `IViewStateStore`。 |
 | [IViewStateStore.cs](IViewStateStore.cs) | 轻量视图状态：跨会话保留但不入设置文档（当前 `SimilarityPanelExpanded`），缺失键与显式 false 区分。 |
 | [LayoutMode.cs](LayoutMode.cs) | 布局枚举：`Row`/`Col`/`Auto`/`Phone`；「手机」只在支持该形态的平台出现，其余平台按自动处理。 |
-| [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项；写入与 `BitmapLoader.AutomaticCacheLimit` 共用 `AppPlatformRegistry.UpdateLayoutCapabilities`，冻结后抛错且值不变。 |
+| [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项；写入经 `PlatformFreezeGate` 冻结判定，冻结后抛错且值不变；B3 `AppBootstrap.RegisterLayoutCapabilities` 把本项与 `BitmapLoader.AutomaticCacheLimit` 作为同一装配口径整体写入。 |

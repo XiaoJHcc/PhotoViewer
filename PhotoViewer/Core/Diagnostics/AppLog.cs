@@ -10,7 +10,7 @@ namespace PhotoViewer.Core.Diagnostics;
 /// <para>静态字段可在类型加载时调用 <see cref="For{T}"/>，通道随后在 <see cref="Initialize"/> 时绑定真实工厂，
 /// 因此先于启动装配创建的日志器不会退化成空实现。</para>
 /// <para>未注入输出端时（工具、单元场景）通道写入 <see cref="NullLogger"/>：诊断不阻塞业务流程，
-/// 装配完整性由 <c>AppPlatformRegistry</c> 的必需槽校验负责。</para>
+/// 装配完整性由 <c>AppBootstrap</c> 的必需端口校验负责。</para>
 /// </summary>
 public static class AppLog
 {
@@ -116,7 +116,7 @@ public static class AppLog
         return factory;
     }
 
-    /// <summary>装配自检通过后冻结输出端；只由 <see cref="AppPlatformRegistry"/> 在自检结束时调用。</summary>
+    /// <summary>装配自检通过后冻结输出端；只由 <c>AppBootstrap</c> 在自检结束时调用。</summary>
     internal static void Freeze()
     {
         lock (Gate) _frozen = true;

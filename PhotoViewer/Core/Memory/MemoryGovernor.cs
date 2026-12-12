@@ -47,6 +47,7 @@ public static class MemoryGovernor
     private static readonly object _gate = new();
     private static readonly List<IMemoryClient> _clients = new();
     private static IMemoryBudgetProvider? _provider;
+    private static IMemoryBudgetProvider? _budgetProvider;
     private static Timer? _timer;
     private static PressureLevel _level = PressureLevel.Normal;
     private static DateTimeOffset _returnedToNormalAt = DateTimeOffset.MinValue;
@@ -79,6 +80,12 @@ public static class MemoryGovernor
 
     /// <summary>在途解码预留总额(字节)。</summary>
     public static long ReservedBytes => Interlocked.Read(ref _reservedBytes);
+
+    /// <summary>最近一次被接受的预算源；停止后仍保留，供同实例重建与装配快照读取。</summary>
+    internal static IMemoryBudgetProvider? BudgetProviderOrNull
+    {
+        get { lock (_gate) return _budgetProvider; }
+    }
 
     /// <summary>当前预算(字节);未注入预算源时为 0。</summary>
     public static long BudgetBytes
@@ -121,6 +128,7 @@ public static class MemoryGovernor
 
     /// <summary>
     /// 注入平台预算源并启动周期探测(2s,带水位迟滞防抖)。重复调用以最后一次为准。
+    /// 同一实例的重复注入是幂等的重建：停止后重开的宿主用同一预算源恢复探针与事件流，不视为替换。
     /// </summary>
     public static void Initialize(IMemoryBudgetProvider provider, string? logPath = null)
     {
@@ -136,10 +144,11 @@ public static class MemoryGovernor
             directory, fileName, RollingLogFile.DefaultMaxFileBytes, RollingLogFile.DefaultRetainedFiles,
             dropOversizedRecords: true);
 
+        bool replaceProvider;
         try
         {
-            // 先登记后启动：冻结拒绝时预算源、探测计时器与事件流都保持原状；路径问题已在登记前排除。
-            AppPlatformRegistry.Register(AppPlatformSlot.MemoryBudgetProvider, provider);
+            // 先过冻结闸再启动：冻结拒绝时预算源、探测计时器与事件流都保持原状；路径问题已在登记前排除。
+            replaceProvider = PlatformFreezeGate.GuardReplace("MemoryBudgetProvider", _budgetProvider, provider);
         }
         catch
         {
@@ -149,6 +158,7 @@ public static class MemoryGovernor
 
         lock (_gate)
         {
+            if (replaceProvider) _budgetProvider = provider;
             _provider = provider;
             _eventSink?.Dispose();
             _eventSink = sink;
@@ -161,7 +171,8 @@ public static class MemoryGovernor
     }
 
     /// <summary>
-    /// 退出时停止周期探测并清空预算源与日志路径，使后续 <see cref="Initialize"/> 可重新注入。
+    /// 退出时停止周期探测并清空活动预算源与日志路径，使后续 <see cref="Initialize"/> 可重新注入。
+    /// 最近一次被接受的预算源保留，供同实例重建判定与装配快照读取；
     /// 静态客户端登记保留（静态缓存跨测试/进程阶段仍注册），不清 <see cref="LevelChanged"/> /
     /// <see cref="Probed"/> 等全局事件，避免其它静态类型失效。
     /// </summary>
@@ -175,9 +186,7 @@ public static class MemoryGovernor
             _eventSink?.Dispose();
             _eventSink = null;
         }
-    }
-
-    /// <summary>登记内存客户端。重复登记同一实例无效。</summary>
+    }    /// <summary>登记内存客户端。重复登记同一实例无效。</summary>
     public static void Register(IMemoryClient client)
     {
         lock (_gate)

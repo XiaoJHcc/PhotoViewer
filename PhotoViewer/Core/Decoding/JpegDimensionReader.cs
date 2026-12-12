@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace PhotoViewer.Core.Imaging;
+namespace PhotoViewer.Core.Decoding;
 
 /// <summary>
 /// JPEG 字节段尺寸解析：从 SOF0/SOF1/SOF2/SOF9... 的开头 9 字节读出真实图像高×宽。

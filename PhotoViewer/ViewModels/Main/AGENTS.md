@@ -2,7 +2,7 @@
 
 ## 1. 定位与上游链接
 
-本目录是四端原生壳共享的主屏视图模型：主图加载编排在 `Core/Image/PhotoLoadSession`，视口缩放与平移由原生壳持有，分析栏编排在 `Core/AI/AnalysisPresenter`。
+本目录是四端原生壳共享的主屏视图模型：主图加载编排在 `Core/Image/PhotoLoadSession`，视口缩放与平移由原生壳持有，分析栏编排在 `ViewModels/Analysis/AnalysisPresenter`。
 
 上游与相关文档：[架构 §5.2–§5.3 打开与评分](../../../Design/architecture.md#52-外部文件打开) · [架构 §5.6–§5.9 原生看图链路](../../../Design/architecture.md#56-macos-原生看图链路) · [OPEN](../../../Design/spec/open.md) · [FILM](../../../Design/spec/film.md) · [FILTER](../../../Design/spec/filter.md) · [SIM](../../../Design/spec/similarity.md) · [RATING](../../../Design/spec/rating.md) · [MENU](../../../Design/spec/menu.md) · [TOOLBAR](../../../Design/spec/toolbar.md) · [PhotoViewer.Shared](../../../PhotoViewer.Shared/AGENTS.md)
 

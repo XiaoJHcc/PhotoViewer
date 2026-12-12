@@ -1,6 +1,6 @@
 # Core/Storage — 平台中立存储抽象
 
-> 模块内手册。纯契约在 `namespace PhotoViewer.Core.Storage`（B0），本地实现与 I/O 流在 [IO/](IO/) 的 `namespace PhotoViewer.Core.Storage.IO`（B1）。本地路径统一用 [IO/LocalStorageRefs.cs](IO/LocalStorageRefs.cs) 的 `LocalFileRef`/`LocalFolderRef`；Android SAF 在 [AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)。存储访问统一经 `IStorageAccessSessionFactory` 注入；macOS 无安全作用域书签，直接走本地路径。文件选择器启动期注入 `IFilePickerService`；头工程先登记到 `AppPlatformRegistry` 的 `FilePicker` 槽再调用 `FilePicker.Initialize`（登记被冻结拒绝时门面保持旧实现），`LocalStorageProfile` 的卷探测同样由头工程登记。
+> 模块内手册。纯契约在 `namespace PhotoViewer.Core.Storage`（B0），本地实现与 I/O 流在 [IO/](IO/) 的 `namespace PhotoViewer.Core.Storage.IO`（B1）。本地路径统一用 [IO/LocalStorageRefs.cs](IO/LocalStorageRefs.cs) 的 `LocalFileRef`/`LocalFolderRef`；Android SAF 在 [AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)。存储访问统一经 `IStorageAccessSessionFactory` 注入；macOS 无安全作用域书签，直接走本地路径。文件选择器启动期注入 `IFilePickerService`：头工程经 B3 `AppBootstrap.RegisterFilePicker` 注入，替换守卫由 `AppBootstrap` 静态构造器安装（冻结后拒绝替换并保持旧实现）；`LocalStorageProfile` 的卷探测同样经 `AppBootstrap.RegisterStorageProfileProbe` 注入。
 
 `namespace PhotoViewer.Core.Storage`（B0）· `namespace PhotoViewer.Core.Storage.IO`（B1）
 
@@ -17,7 +17,7 @@
 | [StorageItemId.cs](StorageItemId.cs) | 唯一身份 | `StorageItemId` 的提供者构造与非 `file:` URI 归一化；比较一律用它，不用路径字符串。本地 `file:` 身份由 `LocalStorageIdentity` 构造。 |
 | [IO/LocalStorageIdentity.cs](IO/LocalStorageIdentity.cs) | 本地身份规范化 | `file:` 身份的公开工厂（本地路径 / 已解析路径 / 枚举子项 / `file:` URI）：Windows 大写；macOS `realpath(3)` 取实际拼写（最终项链接不跟随）；失败退回词法身份。目录枚举复用一次父目录规范化。 |
 | [StorageCapabilities.cs](StorageCapabilities.cs) | 能力与修订 | `Unknown`/`Supported`/`Unsupported` × 随机写、原子替换、子项新建、删除、持久授权；含写入复核用 `StorageRevision` 与容差比较。 |
-| [PrefetchedMetadata.cs](PrefetchedMetadata.cs) | 预取元数据 | 枚举阶段已知的拍摄时间、尺寸、机身与协议星级（`PrefetchedRating` 纯值读数，不依赖 Exif 评分快照），可转身份探针；`IPrefetchedMetadataProvider` 可选能力，拍摄时间未知时为 null。 |
+| [PrefetchedMetadata.cs](PrefetchedMetadata.cs) | 预取元数据 | 枚举阶段已知的拍摄时间、尺寸、机身与协议星级（`PrefetchedRating` 纯值读数，不依赖 Exif 评分快照）；身份探针转换在 `Core.Exif.PrefetchedMetadataExtensions`。`IPrefetchedMetadataProvider` 可选能力，拍摄时间未知时为 null。 |
 | [EmbeddedThumbnail.cs](EmbeddedThumbnail.cs) | 内嵌缩略图 | `EmbeddedThumbnailTier` 与 `IEmbeddedThumbnailProvider`：协议源按档直接给出缩略图流。 |
 | [IO/BufferedHeaderStream.cs](IO/BufferedHeaderStream.cs) | 头部预读流 | 只读可 Seek 包装：首次顺序预读 192 KB，窗口后按 128 KB 块回退；窗口内 Seek/小读零底层往返。 |
 | [IO/StorageMetadataStream.cs](IO/StorageMetadataStream.cs) | 元数据打开门面 | `OpenMetadataReadAsync`：`Profile.PreferBufferedHeaderRead` 时包装头部预读流，否则返回原流。 |

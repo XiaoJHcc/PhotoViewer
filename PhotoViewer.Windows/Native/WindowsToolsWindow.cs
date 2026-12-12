@@ -4,8 +4,8 @@ using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Tools;
 using Windows.UI;
 

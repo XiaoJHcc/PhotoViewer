@@ -109,8 +109,9 @@ internal static class WindowsInput
     /// 由键盘事件构造手势。
     /// </summary>
     /// <param name="key">虚拟键</param>
+    /// <param name="mapping">苹果键盘映射配置</param>
     /// <returns>手势;无法映射时返回 null</returns>
-    public static AppGesture? FromKey(VirtualKey key)
+    public static AppGesture? FromKey(VirtualKey key, in AppleMappingConfig mapping)
     {
         var mapped = FromVirtualKey(key);
         if (mapped == null || mapped == GestureKey.None)
@@ -118,7 +119,7 @@ internal static class WindowsInput
             return null;
         }
 
-        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers());
+        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers(), mapping);
         return AppGesture.FromKey(new AppKeyGesture(mapped.Value, modifiers));
     }
 
@@ -126,10 +127,11 @@ internal static class WindowsInput
     /// 由滚轮事件构造手势(应用整数增量与高精度滚动统一走这里)。
     /// </summary>
     /// <param name="delta">滚动增量,正为上</param>
+    /// <param name="mapping">苹果键盘映射配置</param>
     /// <returns>手势</returns>
-    public static AppGesture FromWheel(int delta)
+    public static AppGesture FromWheel(int delta, in AppleMappingConfig mapping)
     {
-        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers());
+        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers(), mapping);
         return AppGesture.FromMouse(new MouseGestureEx(
             delta > 0 ? MouseAction.WheelUp : MouseAction.WheelDown, modifiers));
     }
@@ -138,10 +140,11 @@ internal static class WindowsInput
     /// 由鼠标按键构造手势。
     /// </summary>
     /// <param name="action">鼠标动作</param>
+    /// <param name="mapping">苹果键盘映射配置</param>
     /// <returns>手势</returns>
-    public static AppGesture FromMouse(MouseAction action)
+    public static AppGesture FromMouse(MouseAction action, in AppleMappingConfig mapping)
     {
-        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers());
+        var modifiers = AppleKeyboardMapping.ApplyForRuntime(CurrentModifiers(), mapping);
         return AppGesture.FromMouse(new MouseGestureEx(action, modifiers));
     }
 

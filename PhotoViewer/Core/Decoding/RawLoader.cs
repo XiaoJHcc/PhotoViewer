@@ -31,6 +31,9 @@ public static class RawLoader
 {
     private static IRawDecoder? _decoder;
 
+    /// <summary>当前注入的 RAW 解码器；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IRawDecoder? CurrentOrNull => _decoder;
+
     /// <summary>
     /// 最近一次 RAW 解码失败的原因。当 DecodeAsync 返回 null 时可读取此属性辅助诊断。
     /// </summary>
@@ -44,8 +47,8 @@ public static class RawLoader
     public static void Initialize(IRawDecoder decoder)
     {
         ArgumentNullException.ThrowIfNull(decoder);
-        // 先登记后赋值：冻结拒绝时解码后端保持旧实现。
-        AppPlatformRegistry.Register(AppPlatformSlot.RawDecoder, decoder);
+        // 先过冻结闸再赋值：被拒绝时解码后端保持旧实现。
+        if (!PlatformFreezeGate.GuardReplace("RawDecoder", _decoder, decoder)) return;
         _decoder = decoder;
     }
 

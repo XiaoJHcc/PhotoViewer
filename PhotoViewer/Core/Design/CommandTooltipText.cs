@@ -1,6 +1,4 @@
-using PhotoViewer.Core.Design;
-
-namespace PhotoViewer.Core.Input;
+namespace PhotoViewer.Core.Design;
 
 /// <summary>
 /// 命令悬停提示与读屏名称（TOOLBAR-04）：统一为 <c>名称（主 / 次）</c>。

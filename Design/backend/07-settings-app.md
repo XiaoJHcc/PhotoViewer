@@ -54,7 +54,7 @@
     2. 设置页绑定校验与冲突检测（B3，[settings.md](../spec/settings.md) SETTINGS-11）；
     3. 宿主把原生键码映射为 `AppGesture`（`WindowsInput`、`MacInput`、`AppleInputMapping`、`AndroidInputMapping`），再经 `PhotoViewer.Shared` 的 `InputCommandMap` 按用户绑定查得命令并派发。
 - **禁止与故障**：
-  - 禁止改名、重排或复用手势枚举数值；禁止平台或 ViewModel 绕过该链路硬编码快捷键分支。
+  - 禁止改名、重排或复用手势枚举数值；禁止平台或 ViewModel 绕过该链路硬编码快捷键分支，禁止以全局可变静态键盘映射状态替代设置快照传参。
 
 ## 2. 应用编排与四端装配（APP）
 
@@ -97,7 +97,7 @@
   3. **平台基础设施**：文件选择器、`IAppResourceProvider`、性能预算、内存预算源、缓冲池空闲上限、解码器族与编码策略、布局能力、自动缓存上限，以及 AI 版推理加速提供器；
   4. **持久化与根会话**：异步初始化 `SettingsRepository`，建立 `IViewStateStore`、`OpenRequestChannel`、访问会话工厂、`MainViewModel` 与 `PhotoLoadSession`；
   5. **宿主接线**：挂载主窗口或根视图控制器、注入原生设置与窗口展示器、接入外部打开桥接（命令行、单实例转发、Finder/Dock、Intent、Scene、拖放）、系统内存告警与前后台信号。
-  - 装配结束时执行一次注入完整性自检，按 `APP-05` 的必需性逐项校验；通过后冻结平台策略注册槽（`ARCH-02`），缺项一次性列出并中止启动。
+  - 装配结束时由 B3 `PhotoViewer.Bootstrap.AppBootstrap` 执行一次强类型注入完整性自检，按 `APP-05` 的必需性逐项校验；通过后经 B0 `PlatformFreezeGate` 冻结平台策略注册槽（`ARCH-02`），缺项一次性列出并中止启动；B0 不得使用反射或弱类型容器承担跨层槽位校验。
 - **禁止与故障**：
   - 禁止在 UI 线程无界同步等待设置初始化（`ARCH-09`）。
 

@@ -199,7 +199,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## analysis
 
-- **ANALYSIS-01、ANALYSIS-05**：编排 `PhotoViewer/Core/AI/AnalysisPresenter.cs`；几何 `PhotoViewer.Shared/AnalysisPanelGeometry.cs`。
+- **ANALYSIS-01、ANALYSIS-05**：编排 `PhotoViewer/ViewModels/Analysis/AnalysisPresenter.cs`；几何 `PhotoViewer.Shared/AnalysisPanelGeometry.cs`。
   - macOS：`PhotoViewer.Mac/Native/MacAnalysisPanel.cs`、`MacDetailPreview`、`MacDiagnosticTile`。
   - iOS：`PhotoViewer.iOS/Native/iOSAnalysisPanel.cs`、`iOSDiagnosticTile`。
   - Windows：`PhotoViewer.Windows/Native/WindowsAnalysisPanel.cs`（`Grid` + `IAnalysisHost`）、`WindowsAnalysisTilePanel`。
@@ -230,7 +230,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **TOOLBAR-03**：评分组。自绘控件禁用不换底色、只降内容强调；原生控件可用系统禁用外观但保持可辨、不近似隐藏（与 TOOLBAR-10 同一口径）；评分快捷命令统一画数字（0=叉）。冲突时 0 号换警示三角，字形、浮窗宿主与整组写入见 [rating](#rating)（RATING-04）。
   - **TOOLBAR-03@ios**：评分组就是 RATING-07 的 `iOSRatingControl`（宽形态控制栏、手机竖屏底行与横屏控制栏同一实例类型），不再按 30×30 按钮口径；横屏控制栏里它排在 EXIF 之下的剩余长度上，关闭「显示评分」时控件与槽位一并移除（横屏把长度让给 EXIF 并重新居中，竖屏其余按钮位置不变）。
   - **TOOLBAR-03@mac**：桌面横竖两向评分恒使用 `RatingControlView`（`NSGlassEffectView` Regular 玻璃半圆端胶囊）的 224 点展开态，内容区承载六个 36×44 原生圆形悬停 `NSButton` 槽位，空间不足由整组换列或滚动吸收；系统负责悬停、按下与焦点外观，星形以 hierarchicalColor 着色；几何与星色统一取共享 `RatingControlGeometry` 和 `color.star.*`。
-- **TOOLBAR-04**：命令组。桌面 tooltip 与移动端命令读屏名称统一为 `命令名（主 / 次）`，四端 C# 壳共用 `PhotoViewer/Core/Input/CommandTooltipText.cs` 拼接，键名仍由各端输入映射格式化；Web 在 `src/core/input.js` 实现同一文案。INPUT-13 只控制设置中的键鼠配置可见性；移动端不另造长按浮层。
+- **TOOLBAR-04**：命令组。桌面 tooltip 与移动端命令读屏名称统一为 `命令名（主 / 次）`，四端 C# 壳共用 `PhotoViewer/Core/Design/CommandTooltipText.cs` 拼接，键名仍由各端输入映射格式化；Web 在 `src/core/input.js` 实现同一文案。INPUT-13 只控制设置中的键鼠配置可见性；移动端不另造长按浮层。
   - 图标语义统一取 `Design/icons.json`：Apple 使用 SF Symbols，Windows / Android / Web 使用共享 Fluent 归一字体；Web 由 `PhotoViewer.Web/tools/subset-icons.py` 生成语义码位表与 Regular / Filled WOFF2 子集。
   - **TOOLBAR-04@mac / @ios**：命令图标与评分星用 SF Symbols（`PhotoViewer.Apple/AppleSymbolNames.cs`），语义取 `Design/icons.json`。评分快捷命令为 `star.fill` 内叠数字（`PhotoViewer.Mac/Native/MacControlBar.cs`、`PhotoViewer.iOS/Native/iOSGlassButtonGroup.cs` 的 `iOSRatingDigitLabel`；iOS 宽形态命令为 `GlassButtonConfiguration` 圆按钮，手机可选命令为 44 点原生按钮，共用交互式玻璃胶囊，Mac 命令为 `NSGlassEffectView` 承载的 `NSBezelStyle.Rounded` + `NSControlBorderShape.Circle` 圆钮，`ShowsBorderOnlyWhileMouseInside` 提供系统悬停边框），0 为 `xmark`。
   - **TOOLBAR-04@win**：命令与评分图标由 `PhotoViewer.Windows/Native/WindowsIcons.cs` 按 `Design/icons.json` 取共享 Fluent 字形；评分快捷命令为 `rating.starFilled` 内叠数字（0=清零叉）。tooltip 绑定经 `WindowsInput.FormatGesture` 显示可读键名（`D2`→`2`、`Oem3`→`` ` ``，并补 Oem1–Oem8 别名），不出现枚举名。
@@ -283,7 +283,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **MENU-03@android**：`AndroidGlassMenu` 共用 iOS 取向的圆角、内缩发丝分隔线及行列布局；面板取 `menu.android.*` 的 G2 大圆角、行高和留白，组间一条内缩的低对比发丝线，组内不画线；普通行勾选与文本同色，勾选列、图标与标签同一列对齐；悬停、键盘焦点与按压状态色取 `color.menu.item.*`，普通行高亮为胶囊，两端半径取实际行高的一半，排序小块沿用自身选中轮廓。主窗口的实际安全区定位，按钮菜单锚定实际按钮，优先向下、不足时尝试上方，最终夹在当前窗口安全区内，超高可滚。API 33+ 且系统动画开启时，面板整块玻璃沿用与 Android 玻璃按钮同源的按压响应（同一弹簧与跟手位置），只在面板层绘制一次：整面提亮取 `menu.android.press.surface.color`，触点径向高光取 `menu.android.press.radial.color`，半径取面板短边 × `menu.android.press.radial.radius`，径向高光在触点附近衰减；普通行独立保留胶囊状态底，松手后消退且不推迟菜单动作；API 32 及以下或减少动态效果时只显示圆角状态色。屏幕层取样和菜单光学配方由 `AndroidGlassPopupMaterial` 绘制，`popup.glass.android.menu.*` 单独定义折射、深色表面与边缘高光；点面板外（非自身入口）关闭并透传该次点击、点自身入口只关闭不重开、读屏模态与焦点归还由共享弹层宿主承担。
   - **MENU-04@ios**：卡片星级弹窗不抬升卡片、不移动列表布局。
 - **MENU-05**：卡片没有独立菜单项集合。移动端长按与辅助点按打开星级弹窗（RATING-07）；桌面用 tooltip + 星级按钮，辅助点按允许继承主图菜单。
-  - **MENU-05@android**：卡片长按不再有 `PopupMenu`，改为打开星级弹窗并把同一次触摸转发给弹窗星排；完整文件名与拍摄时间由弹窗条目的文件名/时间行承担，拍摄时间取 `ShotTimeText.FormatShortShotTime`（`PhotoViewer/Core/Platform/PhotoHintText.cs`），不使用桌面悬停提示的完整格式。
+  - **MENU-05@android**：卡片长按不再有 `PopupMenu`，改为打开星级弹窗并把同一次触摸转发给弹窗星排；完整文件名与拍摄时间由弹窗条目的文件名/时间行承担，拍摄时间取 `ShotTimeText.FormatShortShotTime`（`PhotoViewer/Core/Design/PhotoHintText.cs`），不使用桌面悬停提示的完整格式。
 - **MENU-06**：主图菜单与 macOS 系统菜单栏均有前置图标。
   - **MENU-06@mac / @ios**：使用 SF Symbols，共用 `PhotoViewer.Apple/AppleSymbolNames.cs` 的 `Menu` 映射；Mac 独有「打开文件…」用 `doc`、应用菜单「退出 PhotoViewer」用 `power`，系统菜单栏与右键菜单一样显示图标。
   - **MENU-06@win**：`WindowsIcons` 按 `Design/icons.json` 提供共享 Fluent 字形，普通项与勾选项都保留图标和原生勾选态。
@@ -334,7 +334,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## state
 
-- **STATE-01、STATE-02**：空态、加载与解码失败的提示文案由共享 `PhotoViewer/Core/Platform/PhotoHintText.cs` 按会话状态给出，显示入口同 IMAGE-10。切图方案由共享加载会话选定：缓存命中同步换图（保留前一张），四端主图视图以 `PhotoLoadSession.Generation` 判定切图；未命中清图并以 `IsLoadingVisible`（`status.loading.delay` 300ms）提示。程序化覆盖：Mac `--pv-native-filmstrip`、iOS `--pv-native-photo-check`、Android `pv-check main`，Web `?check=state`。
+- **STATE-01、STATE-02**：空态、加载与解码失败的提示文案由共享 `PhotoViewer/Core/Design/PhotoHintText.cs` 按会话状态给出，显示入口同 IMAGE-10。切图方案由共享加载会话选定：缓存命中同步换图（保留前一张），四端主图视图以 `PhotoLoadSession.Generation` 判定切图；未命中清图并以 `IsLoadingVisible`（`status.loading.delay` 300ms）提示。程序化覆盖：Mac `--pv-native-filmstrip`、iOS `--pv-native-photo-check`、Android `pv-check main`，Web `?check=state`。
 - **STATE-03**：操作结果提示。四端统一为 4 s 非模态提示条：macOS `PhotoViewer.Mac/Native/MacStatusToast.cs`（`MacMainWindow` 订阅 `Session.Notice`）、iOS `PhotoViewer.iOS/Native/iOSStatusToast.cs`（`iOSNativeRootViewController` 调用）、Windows `PhotoViewer.Windows/Native/WindowsMainWindow.cs`、Android `PhotoViewer.Android/Native/AndroidNativeRootView.cs`。评分写回与"部分来源写入失败（补偿未完成）"分列文案（RATING-03）；后者必须按磁盘真值展示每个来源与冲突状态，不把部分成功当整组成功。
 - **STATE-04**：模型/推理/数据库不可用由共享 `AnalysisPresenter`、`SimilarityPanelViewModel` 与设置清库路径承担。
 - **STATE-05**：`FolderViewModel` 确认当前目录可达性，`PhotoLoadSession` 持有已显示的画面并停止磁盘加载。各端原生主图宿主呈现持续状态和文件夹选择器入口；Web 用合成目录注入不可用状态（`?check=state`）。
@@ -391,7 +391,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **TOOLS-03、TOOLS-04**：EXIF 详情。macOS 为虚拟化 `NSTableView`（`PhotoViewer.Mac/Native/MacExifDetailView.cs`）：标签行自绘文本，点击时才在该文本上放置可选中文本框，行高按列宽缓存；iOS 为原生 `UITableViewController(InsetGrouped)`；Windows 7 列 `Grid`；Android 线性行 4 个内容列。
   - **TOOLS-03@ios**：采用原生 `UITableViewController(InsetGrouped)` 键值行（左列中文名 + 英文名/Tag ID，右列值最多 3 行尾部截断，AutoLayout 自适应行高 + 动态字体，保留系统默认卡片背景与发丝分隔线），多格式切换用原生 `UISegmentedControl`，长按行通过系统 `UIContextMenuConfiguration` 提供「拷贝值 / 拷贝名称 / 拷贝整行」。
   - **TOOLS-03@android**：4 个内容列承载 7 列几何，手机与平板同口径。
-- **TOOLS-05**：DINO 五瓦片。共享 `PhotoViewer/Core/AI/DinoDiagnosticPresenter.cs`；五瓦片 3+2，第六格留空，刚体拟合文本以整宽块置于网格下方（四端统一）。
+- **TOOLS-05**：DINO 五瓦片。共享 `PhotoViewer/ViewModels/Analysis/DinoDiagnosticPresenter.cs`；五瓦片 3+2，第六格留空，刚体拟合文本以整宽块置于网格下方（四端统一）。
 - **TOOLS-06**：计算时机。共享 presenter 先读库；离开页面或关闭窗口即取消在途任务（`ToolsViewModel.Deactivate()`，由 macOS `MacToolsWindow`、iOS `iOSToolsPresenter`、Windows `WindowsToolsWindow`、Android `AndroidToolsPresenter` 在离页与关闭时调用）。
 - **TOOLS-07**：星级同步矩阵。共享引擎与视图模型在 `PhotoViewer/Core/Rating/Sync/`（`RatingSyncWorkspaceBuilder` / `RatingSyncPlanner` / `RatingSyncExecutor` / `MinimalXmpSidecarBuilder`）与 `PhotoViewer/ViewModels/Tools/RatingSyncViewModel.cs`。macOS 在 `PhotoViewer.Mac/Native/MacRatingSyncView.cs` 以顶部两行作用域/策略栏、与 `NSTableView.RectForColumn` 像素对齐的横向同步表头、虚拟化 `NSTableView` 及底部执行栏承载，并挂入 `MacToolsUI.swift` 三分类侧栏与系统「工具」菜单；Windows / iOS / Android 待接入。
 - **TOOLS-01@web**：不实现工具窗口。

@@ -1,6 +1,5 @@
 using System.Text;
 using PhotoViewer.Core.Exif;
-using PhotoViewer.Core;
 using XmpCore;
 
 namespace CoreContractCheck;

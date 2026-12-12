@@ -4,6 +4,7 @@ using Foundation;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.ViewModels.Analysis;
 using UIKit;
 
 namespace PhotoViewer.iOS.Native;

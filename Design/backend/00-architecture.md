@@ -7,7 +7,7 @@
 ```mermaid
 flowchart TD
     B4["B4 平台适配与启动装配 (四端头工程 / PhotoViewer.Apple / PhotoViewer.Shared / PhotoViewer.Heif)"]
-    B3["B3 应用编排 (PhotoViewer.ViewModels.*)"]
+    B3["B3 应用编排与启动装配 (PhotoViewer.ViewModels.* / PhotoViewer.Bootstrap)"]
     B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI)"]
     B1["B1 资源治理与底层引擎 (Core.Memory / Core.Database / Core.Settings / Core.Color / Core.Decoding / Core.Exif / Core.Storage.IO)"]
     B0["B0 基础原语与纯契约 (Core.Design / Core.Platform / Core.Diagnostics / Core.Storage / Core.Identity / Core.Imaging / Core.Input)"]
@@ -22,26 +22,28 @@ flowchart TD
 
 | 层级 | 命名空间（`PhotoViewer.` 前缀省略） | 职责 | 代表类型 |
 |---|---|---|---|
-| **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
-| | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
+| **B0** | `Core.Design` | 生成令牌、文案目录与纯显示文案格式化 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog`、`PhotoHintText`、`ShotTimeText`、`CommandTooltipText` |
+| | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、`PlatformFreezeGate`、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
 | | `Core.Diagnostics` | 日志门面与私有滚动输出端（`ARCH-07`） | `AppLog`、`AppLogFactory`、`RollingLogFile` |
 | | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`IMaterializedFile`、`StorageException`、协议源扩展接口、文件选择端口 |
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
-| | `Core.Imaging` | 像素载体与纯几何 | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
-| | `Core.Input` | 平台中立手势模型 | `GestureKey`、`GestureModifiers`、`AppGesture` |
+| | `Core.Imaging` | 像素载体与纯几何（零 I/O） | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
+| | `Core.Input` | 平台中立手势模型与无状态键盘映射 | `GestureKey`、`GestureModifiers`、`AppGesture`、`AppleMappingConfig`、`AppleKeyboardMapping` |
 | **B1** | `Core.Storage.IO` | 存储实现与流 | `LocalFileRef`、`LocalFolderRef`、本地卷画像探测槽、`LocalStorageAccessSessionFactory`、`BufferedHeaderStream`、`MaterializedFileCache` |
 | | `Core.Memory` | 内存治理、缓冲池与准入票面 | `MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`、`DecodeContext`、分析作用域（`BatchAnalysisContext`）、`MemoryAdmissionException`、`ImageBufferPool`、`PerfTrace` |
 | | `Core.Database` | 三库门面 | `PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase` |
 | | `Core.Settings` | 设置模型、持久化与命令目录 | `AppSettings`、`SettingsDocumentCodec`、`SettingsRepository`、`SettingsSession`、`ISettingsStore`、`IViewStateStore`、`SettingsCatalog`、`LayoutCapabilities` |
 | | `Core.Color` | 色彩引擎 | `ColorEngine`、`JpegColorMetadata` |
-| | `Core.Decoding`（含 `.Heif`） | 调度器、编解码器与解码端口 | `DecodeScheduler`、`SkiaImageCodec`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`FastHeifDecoder`、`HeifContainer`、`YuvImageConverter`、`ImageEnhancer`、`HistogramRenderer`、`DisplayCrop` |
+| | `Core.Decoding`（含 `.Heif`） | 调度器、编解码器、容器嗅探与解码端口 | `DecodeScheduler`、`SkiaImageCodec`、`JpegDimensionReader`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`FastHeifDecoder`、`HeifContainer`、`HeifOrientationReader`、`YuvImageConverter`、`ImageEnhancer`、`HistogramRenderer`、`DisplayCrop` |
 | | `Core.Exif`（含 `.Sony`） | 元数据读取与容器结构原语 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`ExifMetadataGrouper` |
 | **B2** | `Core.Library` | 照片目录领域实体 | `ImageFile`、`PhotoGroup`、`PhotoGroupMap` |
 | | `Core.Image` | 展示缓存与加载流水线 | `BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal` |
 | | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`PhotoRatingCoordinator`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
-| | `Core.AI` | 特征提取、相似、分析展示 | `FolderFeatureIndexer`、`FolderFeatureIndexSession`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisPresenter` |
+| | `Core.AI` | 特征提取、相似与派生分析计算 | `FolderFeatureIndexer`、`FolderFeatureIndexSession`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisComputer`、`AnalysisDataReader` |
 | **B3** | `ViewModels.*` | 状态投影、命令绑定、打开与目录加载编排 | `MainViewModel`、`FolderViewModel`、`FolderLoadSession`、`OpenCoordinator`、`PhotoListProjection`、`SettingsViewModel`、`ToolsViewModel` |
-| | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器端口与 `NativeSettingsSession`、原生窗口展示器端口 |
+| | `ViewModels.Analysis` | 跨端分析栏与诊断页展示状态机及宿主端口 | `AnalysisPresenter`、`DinoDiagnosticPresenter`、`CvDiagnosticPresenter`、`IAnalysisHost`、`AnalysisTile` |
+| | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器接口与 `NativeSettingsSession`、原生窗口展示器端口 |
+| | `Bootstrap` | 强类型跨层启动装配与完整性校验 | `AppBootstrap`、`AppPlatformSlot`、`AppPlatformAssemblyReport`、`AppAssemblyIncompleteException`、`ExternalOpenBridge`、`PlatformLayoutCapabilities`、`InferenceAcceleration` |
 | **B4** | 四端头工程、`PhotoViewer.Apple` | 原生解码/渲染/卷探测/权限租约/外部打开实现与启动装配 | — |
 | | `PhotoViewer.Shared` | 跨壳共享源（只链接进头工程）：纯几何、布局与输入命令派发 | `InputCommandMap`、各布局几何 |
 | | `PhotoViewer.Heif` | 跨壳共享源（只链接进 Windows/Android 头与诊断工具）：`Core.Decoding` libheif 回落端口的实现 | `LibHeifColorDecoder` |
@@ -87,7 +89,7 @@ flowchart TD
 
 - **意图**：物理目录、命名空间与层级一一对应，生产程序集与测试/压测代码隔离。
 - **规则**：
-  - 目录与命名空间一一对应，遵循 `PhotoViewer.Core.<模块>` 与 `PhotoViewer.ViewModels.<模块>`；禁止跨目录共享命名空间。
+  - 目录与命名空间一一对应，遵循 `PhotoViewer.Core.<模块>`、`PhotoViewer.ViewModels.<模块>` 与 `PhotoViewer.Bootstrap`；禁止跨目录共享命名空间。
   - `PhotoViewer.Shared` 只承载纯几何、布局与输入派发；`PhotoViewer.Heif` 不链接进 Apple 平台。
 - **禁止与故障**：
   - 发行程序集不得无条件包含压测驱动或验收固件（隔离方式见 `APP-07`）。

@@ -32,12 +32,10 @@ public sealed class FileSettingsStore : ISettingsStore
     internal bool TargetsReadOnlyDefaultRoot
         => AppDataRoot.IsInitialized && AppDataRoot.IsReadOnly && TargetsDefaultRoot;
 
-    /// <summary>按规范化绝对路径判断是否落在数据根设置文档；Windows 忽略大小写，其余平台按序数比较。</summary>
+    /// <summary>按本地存储身份判断是否落在数据根设置文档，大小写与链接口径由身份规范化统一承担。</summary>
     private bool TargetsDefaultRoot
-        => string.Equals(
-            Path.GetFullPath(FilePath),
-            Path.GetFullPath(AppDataRoot.SettingsFilePath),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        => LocalStorageIdentity.FromLocalPath(FilePath)
+            == LocalStorageIdentity.FromLocalPath(AppDataRoot.SettingsFilePath);
 
     public async Task<SettingsStoreLoadResult> LoadAsync(CancellationToken cancellationToken = default)
     {

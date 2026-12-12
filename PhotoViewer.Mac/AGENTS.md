@@ -40,7 +40,7 @@ macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=stand
 | [Native/MacStatusToast.cs](Native/MacStatusToast.cs) | STATE-03 非模态结果提示条，按令牌停留后自动消失且不参与命中。 |
 | [Native/MacFolderUnavailableBar.cs](Native/MacFolderUnavailableBar.cs) | STATE-05 文件夹不可用持续状态与原生「重新打开…」按钮。 |
 | [Native/MacSymbols.cs](Native/MacSymbols.cs) / [Native/MacInput.cs](Native/MacInput.cs) | SF Symbol 生命周期/着色；`NSEvent` → 共享手势映射的宿主入口。 |
-| [Native/MacAnalysisHost.cs](Native/MacAnalysisHost.cs) | 把分析栏可见性、即时计算与展示位图上报共享 `AnalysisPresenter`。 |
+| [Native/MacAnalysisHost.cs](Native/MacAnalysisHost.cs) | 把分析栏可见性、即时计算与展示位图上报共享 `ViewModels/Analysis/AnalysisPresenter`。 |
 | [Native/MacAnalysisPanel.cs](Native/MacAnalysisPanel.cs) / [Native/MacDetailPreview.cs](Native/MacDetailPreview.cs) | 分析栏瓦片排布与细节预览：共享几何、物理倍率裁剪、hover 绿框。 |
 | [Native/MacDiagnosticTile.cs](Native/MacDiagnosticTile.cs) / [Native/MacShakeFieldView.cs](Native/MacShakeFieldView.cs) | 诊断瓦片外观与准星命中；抖动矢量场定长线段绘制。 |
 

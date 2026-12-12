@@ -2661,7 +2661,7 @@ internal sealed partial class WindowsMainWindow : Window
     internal bool HandleShortcutKey(VirtualKey key, bool wasKeyDown)
     {
         var route = WindowsKeyDispatch.Resolve(
-            WindowsInput.FromKey(key),
+            WindowsInput.FromKey(key, _main.Settings.AppleMapping),
             _main.Settings,
             IsTextEditingFocus(),
             wasKeyDown);
@@ -2709,7 +2709,7 @@ internal sealed partial class WindowsMainWindow : Window
             return;
         }
 
-        var gesture = WindowsInput.FromWheel(delta);
+        var gesture = WindowsInput.FromWheel(delta, _main.Settings.AppleMapping);
         var command = _main.Settings.GetCommandByGesture(gesture);
         bool commandAvailable = command != null && InputCommandMap.IsCommandKnown(command);
         // INPUT-04：带修饰键的用户绑定优先于精确/离散分流（如 Ctrl+滚轮缩放）。

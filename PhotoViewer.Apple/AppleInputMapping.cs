@@ -38,12 +38,12 @@ public static class AppleInputMapping
     /// <param name="scrollingDeltaY">滚轮纵向增量。</param>
     /// <param name="hasPreciseScrollingDeltas">是否为精确滚轮事件。</param>
     /// <param name="charactersIgnoringModifiers">忽略修饰键后的字符；仅保留原生调用契约，不参与键位判定。</param>
-    /// <param name="captureSettings">录制所用的工作副本，决定苹果键盘映射口径。</param>
+    /// <param name="settings">当前设置快照，决定苹果键盘映射口径。</param>
     /// <returns>匹配到的共享手势；不支持的事件返回 null。</returns>
     public static AppGesture? FromRaw(int eventType, ushort keyCode, ulong modifierFlags, nint buttonNumber, double scrollingDeltaY,
-        bool hasPreciseScrollingDeltas, string? charactersIgnoringModifiers, SettingsViewModel? captureSettings = null)
+        bool hasPreciseScrollingDeltas, string? charactersIgnoringModifiers, SettingsViewModel settings)
     {
-        GestureModifiers modifiers = DecodeModifiers(modifierFlags, captureSettings);
+        GestureModifiers modifiers = DecodeModifiers(modifierFlags, settings);
         if (eventType == ScrollWheel)
         {
             if ((hasPreciseScrollingDeltas && modifiers == 0) || scrollingDeltaY == 0) return null;
@@ -69,12 +69,12 @@ public static class AppleInputMapping
     /// </summary>
     /// <param name="usage">HID usage（USB HID Usage Tables 0x07 键盘页）。</param>
     /// <param name="modifierFlags">原生修饰键掩码。</param>
-    /// <param name="captureSettings">录制所用的工作副本，决定苹果键盘映射口径。</param>
+    /// <param name="settings">当前设置快照，决定苹果键盘映射口径。</param>
     /// <returns>匹配到的共享手势；未登记的 usage 返回 null。</returns>
-    public static AppGesture? FromHidUsage(int usage, ulong modifierFlags, SettingsViewModel? captureSettings = null)
+    public static AppGesture? FromHidUsage(int usage, ulong modifierFlags, SettingsViewModel settings)
     {
         GestureKey? key = KeyFromHidUsage(usage);
-        return key.HasValue ? AppGesture.FromKey(new AppKeyGesture(key.Value, DecodeModifiers(modifierFlags, captureSettings))) : null;
+        return key.HasValue ? AppGesture.FromKey(new AppKeyGesture(key.Value, DecodeModifiers(modifierFlags, settings))) : null;
     }
 
     /// <summary>
@@ -123,18 +123,16 @@ public static class AppleInputMapping
 
     /// <summary>把原生修饰键掩码还原为共享修饰键（含苹果键盘映射，各事件类型共用一份）。</summary>
     /// <param name="modifierFlags">原生修饰键掩码。</param>
-    /// <param name="captureSettings">录制所用的工作副本；null 时用全局运行时映射。</param>
+    /// <param name="settings">当前设置快照，决定苹果键盘映射口径。</param>
     /// <returns>映射后的共享修饰键。</returns>
-    private static GestureModifiers DecodeModifiers(ulong modifierFlags, SettingsViewModel? captureSettings)
+    private static GestureModifiers DecodeModifiers(ulong modifierFlags, SettingsViewModel settings)
     {
         GestureModifiers modifiers = 0;
         if ((modifierFlags & ShiftMask) != 0) modifiers |= GestureModifiers.Shift;
         if ((modifierFlags & ControlMask) != 0) modifiers |= GestureModifiers.Control;
         if ((modifierFlags & AlternateMask) != 0) modifiers |= GestureModifiers.Alt;
         if ((modifierFlags & CommandMask) != 0) modifiers |= GestureModifiers.Meta;
-        return captureSettings == null ? AppleKeyboardMapping.ApplyForRuntime(modifiers)
-            : AppleKeyboardMapping.ApplyForRuntime(modifiers, captureSettings.UseAppleKeyboard, captureSettings.MapCommandTarget,
-                captureSettings.MapOptionTarget, captureSettings.MapControlTarget);
+        return AppleKeyboardMapping.ApplyForRuntime(modifiers, settings.AppleMapping);
     }
 
     /// <summary>

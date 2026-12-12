@@ -10,7 +10,6 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Tools;
 using PhotoViewer.Core.Storage.IO;

@@ -64,6 +64,9 @@ public static class UiDispatcher
 {
     private static IUiDispatcher? _impl;
 
+    /// <summary>当前注入的调度器；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IUiDispatcher? CurrentOrNull => _impl;
+
     /// <summary>
     /// 注入 UI 层的调度器实现,必须在任何调度调用之前完成。
     /// </summary>
@@ -71,8 +74,8 @@ public static class UiDispatcher
     public static void Initialize(IUiDispatcher impl)
     {
         ArgumentNullException.ThrowIfNull(impl);
-        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
-        AppPlatformRegistry.Register(AppPlatformSlot.UiDispatcher, impl);
+        // 先过冻结闸再赋值：被拒绝时旧实现继续生效，不留半替换状态。
+        if (!PlatformFreezeGate.GuardReplace("UiDispatcher", _impl, impl)) return;
         _impl = impl;
     }
 

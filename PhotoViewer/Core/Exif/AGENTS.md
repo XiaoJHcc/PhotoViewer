@@ -10,6 +10,7 @@
 
 | 文件 | 职责 |
 |---|---|
+| [PrefetchedMetadataExtensions.cs](PrefetchedMetadataExtensions.cs) | 枚举阶段元数据转身份探针：只透传协议已给字段，不以文件修改时间补拍摄时间。 |
 | [ExifLoader.cs](ExifLoader.cs) | EXIF/XMP 顶层编排：`LoadExifDataAsync`、`LoadRatingSourcesAsync`、`LoadCaptureDateAsync`、轻量 `LoadIdentityProbeAsync`（单次读取同时给出墙钟、身份探针与内嵌评分）；元数据开流经 `OpenMetadataReadAsync`，禁止扫流的介质命中枚举元数据时零开流。 |
 | [SessionMetadataCache.cs](SessionMetadataCache.cs) | 会话级拍摄时间与评分缓存。 |
 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 解析唯一口径：Missing / Rated / Rejected / Invalid / Conflict / Unreadable。 |

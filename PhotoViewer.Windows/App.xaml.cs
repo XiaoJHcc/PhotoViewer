@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
@@ -97,7 +98,7 @@ public partial class App : Application
             var settingsRepository = await CreateSettingsRepositoryAsync();
             _settingsRepository = settingsRepository;
             var viewState = WindowsNativePreferences.CreateStore();
-            AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState);
+            AppBootstrap.RegisterViewStateStore(viewState);
             _main = new MainViewModel(
                 settingsRepository,
                 viewState,
@@ -117,15 +118,14 @@ public partial class App : Application
             WindowsSingleInstance.AttachForeground(BringMainWindowToFront);
 
             // APP-05 外部打开与单实例桥接：通道与两条入口（命令行/转发、二次激活）都已接线。
-            AppPlatformRegistry.Register(
-                AppPlatformSlot.ExternalOpenBridge,
+            AppBootstrap.RegisterExternalOpenBridge(
                 new ExternalOpenBridge(
                     "Windows",
                     nameof(WindowsOpenPaths) + "+" + nameof(WindowsSingleInstance),
                     WindowsNativeApplication.OpenRequests));
 
             // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
-            AppPlatformRegistry.VerifyAssemblyComplete("Windows");
+            AppBootstrap.VerifyAssemblyComplete("Windows");
 
             if (LaunchArgs.Contains("--pv-native-color"))
             {
@@ -322,7 +322,7 @@ public partial class App : Application
             appleKeyboard: false,
             automaticCacheLimit: false);
         await repository.InitializeAsync();
-        AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store);
+        AppBootstrap.RegisterSettingsStore(store);
         NativeStartupLog.Write(
             $"settings: path={path} outcome={repository.LoadOutcome}"
             + $" canCommit={repository.CanCommit}"

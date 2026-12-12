@@ -3,6 +3,7 @@ using PhotoViewer.Apple;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
@@ -16,7 +17,6 @@ using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Database;
-using PhotoViewer.Core;
 using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
@@ -195,16 +195,57 @@ public static class NativeAcceptanceRunner
             }
             int memoryBefore = window.Main.Settings.BitmapCacheMaxMemory;
             bool keyboardBefore = window.Main.Settings.UseAppleKeyboard;
+            var mappingBefore = window.Main.Settings.AppleMapping;
+            var liveHotkey = window.Main.Settings.Hotkeys.FirstOrDefault(item => item.PrimaryHotkey != null)
+                ?? throw new InvalidOperationException("验收需要至少一条主快捷键绑定");
+            string liveHotkeyTextBefore = liveHotkey.PrimaryHotkeyText;
+            var workingHotkey = settings.WorkingSettings.Hotkeys.FirstOrDefault(
+                item => item.Command == liveHotkey.Command && item.PrimaryHotkey != null)
+                ?? throw new InvalidOperationException("工作副本缺少对应主快捷键绑定");
             settings.WorkingSettings.BitmapCacheMaxMemory = memoryBefore + 1;
-            settings.WorkingSettings.UseAppleKeyboard = !keyboardBefore;
-            if (window.Main.Settings.BitmapCacheMaxMemory != memoryBefore || BitmapLoader.MaxCacheSize != memoryBefore * 1024L * 1024L || PhotoViewer.Core.Input.AppleKeyboardMapping.UseAppleKeyboard != keyboardBefore)
-                throw new InvalidOperationException("设置工作副本提前影响运行时配置");
+            settings.WorkingSettings.MapCommandTarget = AppleMappingTarget.Ctrl;
+            var workingMapping = new AppleMappingConfig(
+                !keyboardBefore,
+                AppleMappingTarget.Ctrl,
+                settings.WorkingSettings.MapOptionTarget,
+                settings.WorkingSettings.MapControlTarget);
+            int mappingNotifications = 0;
+            void OnWorkingHotkeyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(SettingsViewModel.HotkeyItem.PrimaryHotkeyText)) mappingNotifications++;
+            }
+
+            workingHotkey.PropertyChanged += OnWorkingHotkeyChanged;
+            try
+            {
+                settings.WorkingSettings.UseAppleKeyboard = !keyboardBefore;
+            }
+            finally
+            {
+                workingHotkey.PropertyChanged -= OnWorkingHotkeyChanged;
+            }
+
+            if (window.Main.Settings.BitmapCacheMaxMemory != memoryBefore
+                || BitmapLoader.MaxCacheSize != memoryBefore * 1024L * 1024L
+                || window.Main.Settings.UseAppleKeyboard != keyboardBefore
+                || window.Main.Settings.AppleMapping != mappingBefore
+                || liveHotkey.PrimaryHotkeyText != liveHotkeyTextBefore
+                || mappingNotifications == 0
+                || workingHotkey.PrimaryHotkey is not { } workingGesture
+                || workingHotkey.PrimaryHotkeyText != workingGesture.ToDisplayString(workingMapping))
+                throw new InvalidOperationException("设置工作副本提前影响运行时配置或派生显示");
             await settings.CloseWindowAsync();
             await WaitAsync(
                 () => window.Main.Settings.BitmapCacheMaxMemory == memoryBefore + 1
                     && BitmapLoader.MaxCacheSize == (memoryBefore + 1) * 1024L * 1024L
-                    && PhotoViewer.Core.Input.AppleKeyboardMapping.UseAppleKeyboard != keyboardBefore,
+                    && window.Main.Settings.UseAppleKeyboard != keyboardBefore
+                    && window.Main.Settings.AppleMapping.UseAppleKeyboard != keyboardBefore
+                    && window.Main.Settings.AppleMapping.MapCommandTarget == AppleMappingTarget.Ctrl,
                 "设置关闭回写未应用运行时配置");
+            var liveHotkeyAfter = window.Main.Settings.Hotkeys.FirstOrDefault(item => item.Command == liveHotkey.Command);
+            if (liveHotkeyAfter?.PrimaryHotkey is not { } liveGestureAfter
+                || liveHotkeyAfter.PrimaryHotkeyText != liveGestureAfter.ToDisplayString(window.Main.Settings.AppleMapping))
+                throw new InvalidOperationException("关闭回写后快捷键显示未按设置快照刷新");
             results.Add(new NativeCheck { Check = "settings-working-copy-isolation", JsonRoundTrip = true });
             var snapshot = window.Main.Settings.CreateSnapshot();
             string serialized = SettingsDocumentCodec.Serialize(snapshot, BitmapLoader.AutomaticCacheLimit);

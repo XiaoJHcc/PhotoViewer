@@ -13,7 +13,6 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Memory;
-using PhotoViewer.Core;
 using PhotoViewer.Shared;
 
 namespace PhotoViewer.Android.Native;

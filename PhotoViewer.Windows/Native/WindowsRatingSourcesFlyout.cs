@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Design;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using Windows.Foundation;
 

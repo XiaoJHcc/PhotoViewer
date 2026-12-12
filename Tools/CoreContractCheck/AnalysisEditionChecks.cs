@@ -15,6 +15,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using SkiaSharp;
 using PhotoViewer.Core.Storage.IO;
+using PhotoViewer.ViewModels.Analysis;
 
 namespace CoreContractCheck;
 

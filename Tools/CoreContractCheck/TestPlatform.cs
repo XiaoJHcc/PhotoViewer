@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
@@ -19,7 +20,10 @@ namespace CoreContractCheck;
 internal static class TestPlatform
 {
     /// <summary>通用本地访问会话工厂（桌面口径）。</summary>
-    internal static IStorageAccessSessionFactory StorageAccessFactory => new LocalStorageAccessSessionFactory();
+    internal static IStorageAccessSessionFactory StorageAccessFactory { get; } = new LocalStorageAccessSessionFactory();
+
+    /// <summary>通用卷画像探测替身：稳定委托，供装配自检与重复登记复用。</summary>
+    internal static Func<string, StorageProfile> LocalFastProbe { get; } = static _ => StorageProfile.LocalFast;
 
     /// <summary>构造共享主 VM：显式传入访问会话工厂，不使用隐藏默认值。</summary>
     /// <param name="settingsRepository">可选设置仓库。</param>
@@ -32,18 +36,16 @@ internal static class TestPlatform
         OpenRequestChannel? openRequests = null)
         => new(settingsRepository, viewState, openRequests, new LocalStorageAccessSessionFactory());
 
-    /// <summary>注入装配自检需要的平台替身；已由产品实现或其它用例注入的槽保持不变。</summary>
+    /// <summary>注入装配自检需要的平台替身；已由产品实现或其它用例注入的端口保持不变。</summary>
     internal static void RegisterAssemblyDoubles(string logsDirectory)
     {
-        if (AppPlatformRegistry.Get(AppPlatformSlot.PerformanceBudget) == null)
+        if (AppBootstrap.PerformanceBudget is null)
         {
-            PerformanceBudget.Initialize(new DefaultPerformanceBudget());
+            AppBootstrap.RegisterPerformanceBudget(new DefaultPerformanceBudget());
         }
 
-        Func<string, StorageProfile> probe = static _ => StorageProfile.LocalFast;
-        LocalStorageProfile.Configure(probe);
-        RegisterIfAbsent(AppPlatformSlot.StorageProfileProbe, probe);
-        RegisterIfAbsent(AppPlatformSlot.FilePicker, new AssemblyDoublePicker());
+        if (AppBootstrap.StorageProfileProbe is null) AppBootstrap.RegisterStorageProfileProbe(LocalFastProbe);
+        if (AppBootstrap.FilePicker is null) AppBootstrap.RegisterFilePicker(new AssemblyDoublePicker());
 
         if (!AppLog.IsInitialized)
         {
@@ -54,7 +56,7 @@ internal static class TestPlatform
     }
 
     /// <summary>
-    /// 装配门禁自包含：逐个补齐缺失的必需槽，全部显式注入替身，不依赖本进程此前跑过哪些用例。
+    /// 装配门禁自包含：逐个补齐缺失的必需端口，全部显式注入替身，不依赖本进程此前跑过哪些用例。
     /// </summary>
     /// <param name="logsDirectory">日志目录（日志输出端未初始化时使用）。</param>
     internal static void EnsureAllRequiredSlots(string logsDirectory)
@@ -62,32 +64,33 @@ internal static class TestPlatform
         ArgumentException.ThrowIfNullOrWhiteSpace(logsDirectory);
         RegisterAssemblyDoubles(logsDirectory);
 
-        if (AppPlatformRegistry.Get(AppPlatformSlot.StorageAccessSessionFactory) == null)
-            AppPlatformRegistry.Register(AppPlatformSlot.StorageAccessSessionFactory, StorageAccessFactory);
-        if (AppPlatformRegistry.Get(AppPlatformSlot.PresentationDecoder) == null
-            || AppPlatformRegistry.Get(AppPlatformSlot.PresentationEncodingPolicy) == null)
+        if (AppBootstrap.StorageAccessSessionFactory is null)
+            AppBootstrap.RegisterStorageAccessSessionFactory(StorageAccessFactory);
+        if (AppBootstrap.PresentationDecoder is null || AppBootstrap.PresentationEncodingPolicy is null)
         {
-            AppPlatformRegistry.RegisterAll(
-                (AppPlatformSlot.PresentationDecoder, new AssemblyDoublePresentationDecoder()),
-                (AppPlatformSlot.PresentationEncodingPolicy, new AssemblyDoubleEncodingPolicy()));
+            AppBootstrap.RegisterPresentationDecoder(
+                new AssemblyDoublePresentationDecoder(),
+                new AssemblyDoubleEncodingPolicy());
         }
 
-        RegisterIfAbsent(AppPlatformSlot.HeifDecoder, new AssemblyDoubleHeifDecoder());
-        RegisterIfAbsent(AppPlatformSlot.RawDecoder, new AssemblyDoubleRawDecoder());
-        RegisterIfAbsent(AppPlatformSlot.MemoryBudgetProvider, new AssemblyDoubleMemoryBudgetProvider());
-        RegisterIfAbsent(AppPlatformSlot.SettingsStore, new InMemorySettingsDocumentStore());
-        RegisterIfAbsent(AppPlatformSlot.ViewStateStore, new InMemorySettingsStore());
-        RegisterIfAbsent(AppPlatformSlot.LayoutCapabilities, new PlatformLayoutCapabilities(false, false));
-        RegisterIfAbsent(AppPlatformSlot.UiDispatcher, new AssemblyDoubleDispatcher());
-        RegisterIfAbsent(AppPlatformSlot.AppResourceProvider, new AssemblyDoubleResourceProvider());
-        RegisterIfAbsent(
-            AppPlatformSlot.ExternalOpenBridge,
-            new ExternalOpenBridge("CoreContractCheck", "TestPlatform", new object()));
-    }
+        if (AppBootstrap.HeifDecoder is null) AppBootstrap.RegisterHeifDecoder(new AssemblyDoubleHeifDecoder());
+        if (AppBootstrap.RawDecoder is null) AppBootstrap.RegisterRawDecoder(new AssemblyDoubleRawDecoder());
+        if (AppBootstrap.MemoryBudgetProvider is null)
+        {
+            AppBootstrap.RegisterMemoryBudgetProvider(
+                new AssemblyDoubleMemoryBudgetProvider(),
+                Path.Combine(logsDirectory, "assembly-memory-events.jsonl"));
+        }
 
-    private static void RegisterIfAbsent(AppPlatformSlot slot, object implementation)
-    {
-        if (AppPlatformRegistry.Get(slot) == null) AppPlatformRegistry.Register(slot, implementation);
+        if (AppBootstrap.SettingsStore is null) AppBootstrap.RegisterSettingsStore(new InMemorySettingsDocumentStore());
+        if (AppBootstrap.ViewStateStore is null) AppBootstrap.RegisterViewStateStore(new InMemorySettingsStore());
+        if (AppBootstrap.LayoutCapabilities is null) AppBootstrap.RegisterLayoutCapabilities(false, false);
+        if (AppBootstrap.UiDispatcher is null) AppBootstrap.RegisterUiDispatcher(new AssemblyDoubleDispatcher());
+        if (AppBootstrap.AppResourceProvider is null)
+            AppBootstrap.RegisterAppResources(new AssemblyDoubleResourceProvider());
+        if (AppBootstrap.ExternalOpenBridge is null)
+            AppBootstrap.RegisterExternalOpenBridge(
+                new ExternalOpenBridge("CoreContractCheck", "TestPlatform", new object()));
     }
 
     /// <summary>装配门禁用的文件选择器替身：自检不弹任何系统选择器。</summary>

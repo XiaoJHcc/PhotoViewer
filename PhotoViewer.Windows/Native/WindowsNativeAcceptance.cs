@@ -36,7 +36,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
@@ -111,7 +111,7 @@ internal sealed partial class WindowsMainWindow
             await CheckIconInkAlignmentAsync(checks);
 
             // WinRT 的 NumberPad* 与共享 GestureKey.NumPad* 名称不同;默认次级评分热键依赖这张显式映射。
-            var numpadGesture = WindowsInput.FromKey(VirtualKey.NumberPad3);
+            var numpadGesture = WindowsInput.FromKey(VirtualKey.NumberPad3, _main.Settings.AppleMapping);
             RequireSmoke(numpadGesture != null && _main.Settings.GetCommandByGesture(numpadGesture) == "SetRating3",
                 "小键盘评分热键未映射到 SetRating3");
             checks.Add("PASS input: NumberPad3 maps through the shared gesture table to SetRating3");
@@ -371,11 +371,11 @@ internal sealed partial class WindowsMainWindow
         string DescribeEntry(VirtualKey key, bool wasKeyDown)
         {
             var textEditingFocus = IsTextEditingFocus();
-            var gesture = WindowsInput.FromKey(key);
+            var gesture = WindowsInput.FromKey(key, settings.AppleMapping);
             var route = WindowsKeyDispatch.Resolve(gesture, settings, textEditingFocus, wasKeyDown);
             return $"key={key} wasKeyDown={wasKeyDown} focused={FocusedElementName()}"
                 + $" textEditingFocus={textEditingFocus} modifiers={WindowsInput.CurrentModifiers()}"
-                + $" gesture={gesture?.ToDisplayString() ?? "null"} gestureModifiers={gesture?.Key?.Modifiers.ToString() ?? "null"}"
+                + $" gesture={gesture?.ToDisplayString(settings.AppleMapping) ?? "null"} gestureModifiers={gesture?.Key?.Modifiers.ToString() ?? "null"}"
                 + $" route=(command={route.Command ?? "null"}, consume={route.Consume}, execute={route.ShouldExecute})";
         }
 
@@ -393,11 +393,11 @@ internal sealed partial class WindowsMainWindow
         }
 
         // 小键盘 +/- 必须并入主键盘 +/- 的手势,默认 Ctrl+/- 缩放才对小键盘生效;Enter 仍按共享名 Return 映射。
-        var add = WindowsInput.FromKey(VirtualKey.Add)?.Key;
-        var subtract = WindowsInput.FromKey(VirtualKey.Subtract)?.Key;
+        var add = WindowsInput.FromKey(VirtualKey.Add, settings.AppleMapping)?.Key;
+        var subtract = WindowsInput.FromKey(VirtualKey.Subtract, settings.AppleMapping)?.Key;
         RequireSmoke(add is { Key: GestureKey.OemPlus }, $"小键盘加号未映射为 OemPlus: {add?.Key}");
         RequireSmoke(subtract is { Key: GestureKey.OemMinus }, $"小键盘减号未映射为 OemMinus: {subtract?.Key}");
-        RequireSmoke(WindowsInput.FromKey(VirtualKey.Enter)?.Key is { Key: GestureKey.Return }, "回车未映射为 Return");
+        RequireSmoke(WindowsInput.FromKey(VirtualKey.Enter, settings.AppleMapping)?.Key is { Key: GestureKey.Return }, "回车未映射为 Return");
         RequireSmoke(Resolve(GestureKey.OemPlus, GestureModifiers.Control, false).Command == "ZoomInPreset",
             "Ctrl+小键盘加号未解析到 ZoomInPreset");
         RequireSmoke(Resolve(GestureKey.OemMinus, GestureModifiers.Control, false).Command == "ZoomOutPreset",
@@ -4521,7 +4521,7 @@ internal sealed partial class WindowsMainWindow
         var core = typeof(AnalysisPresenter).Assembly;
         string[] dinoTypes =
         [
-            "PhotoViewer.Core.AI.DinoDiagnosticPresenter",
+            "PhotoViewer.ViewModels.Analysis.DinoDiagnosticPresenter",
             "PhotoViewer.Core.AI.DinoFeatureCache",
             "PhotoViewer.Core.AI.DinoFeatureExtractor",
             "PhotoViewer.Core.AI.DinoModelResources",

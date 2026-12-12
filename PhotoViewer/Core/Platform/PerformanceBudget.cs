@@ -82,6 +82,9 @@ public static class PerformanceBudget
 {
     private static IPerformanceBudget? _budget;
 
+    /// <summary>当前注入的预算实现；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static IPerformanceBudget? CurrentOrNull => _budget;
+
     /// <summary>
     /// 由各平台启动时注入具体实现；未注入前任何读取都抛错，禁止回退到跨平台默认实例。
     /// </summary>
@@ -89,8 +92,8 @@ public static class PerformanceBudget
     public static void Initialize(IPerformanceBudget budget)
     {
         ArgumentNullException.ThrowIfNull(budget);
-        // 先登记后赋值：冻结拒绝时不得留下半替换状态。
-        AppPlatformRegistry.Register(AppPlatformSlot.PerformanceBudget, budget);
+        // 先过冻结闸再赋值：被拒绝时旧实现继续生效，不留半替换状态。
+        if (!PlatformFreezeGate.GuardReplace("PerformanceBudget", _budget, budget)) return;
         _budget = budget;
     }
 

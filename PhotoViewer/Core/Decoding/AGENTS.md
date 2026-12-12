@@ -16,6 +16,8 @@
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比直方图 + 保色度重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图；分区并行统计、F16 查表、支持取消。 |
 | [ThumbnailSource.cs](ThumbnailSource.cs) | 缩略图来源 POCO：字节尺寸、类别、预旋转标记与加载闭包。 |
+| [JpegDimensionReader.cs](JpegDimensionReader.cs) | 字节级 JPEG SOF 解析真实宽高。 |
+| [Heif/HeifOrientationReader.cs](Heif/HeifOrientationReader.cs) | 直读 HEIF 主项 irot 的方向兜底。 |
 | [DeviceCacheCapability.cs](DeviceCacheCapability.cs) | 设备缓存能力纯计算：张数估算、超限判定与固定文案。 |
 | [Heif/HeifContainer.cs](Heif/HeifContainer.cs) | 纯托管 ISOBMFF 子集解析：主图/grid/thmb、属性、方向、色彩与位深。 |
 | [Heif/FastHeifDecoder.cs](Heif/FastHeifDecoder.cs) | 自解析容器 + pvhevc 并行解瓦片；P0 优先的双闸与准入。 |

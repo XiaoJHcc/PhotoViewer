@@ -1,5 +1,6 @@
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Library;
+using PhotoViewer.ViewModels.Analysis;
 using ReactiveUI;
 
 namespace PhotoViewer.ViewModels.Tools;

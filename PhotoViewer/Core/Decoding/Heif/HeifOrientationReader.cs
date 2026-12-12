@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace PhotoViewer.Core.Imaging;
+namespace PhotoViewer.Core.Decoding.Heif;
 
 /// <summary>
 /// 直接从 HEIF 容器头部读取 Primary Item 的 <c>irot</c>。

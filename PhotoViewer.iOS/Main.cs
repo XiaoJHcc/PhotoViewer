@@ -1,4 +1,5 @@
 using PhotoViewer.Apple;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.iOS.Core;
@@ -24,10 +25,7 @@ public class Application
         BootTrace.Mark("Main enter");
 
         // 本地存储引用的卷画像必须早于任何引用建立：网络外置盘按卷属性归类，子项继承。
-        LocalStorageProfile.Configure(AppleStorageProfileProbe.Detect);
-        AppPlatformRegistry.Register(
-            AppPlatformSlot.StorageProfileProbe,
-            (Func<string, StorageProfile>)AppleStorageProfileProbe.Detect);
+        AppBootstrap.RegisterStorageProfileProbe(AppleStorageProfileProbe.Detect);
 
         BootTrace.Mark("args: " + string.Join(" ", launchArguments));
 

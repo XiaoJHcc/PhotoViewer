@@ -8,7 +8,6 @@ using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 
 namespace PhotoViewer.iOS.Core;
 

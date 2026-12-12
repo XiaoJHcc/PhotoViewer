@@ -7,6 +7,7 @@ using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;

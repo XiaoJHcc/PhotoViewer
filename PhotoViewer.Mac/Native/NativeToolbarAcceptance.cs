@@ -8,7 +8,6 @@ using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
 using SkiaSharp;

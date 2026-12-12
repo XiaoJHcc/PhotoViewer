@@ -1,6 +1,7 @@
+using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Imaging;
 
-namespace PhotoViewer.Core.AI;
+namespace PhotoViewer.ViewModels.Analysis;
 
 /// <summary>诊断瓦片类型:细节预览 / 直方图 / DINO-CV 诊断图。</summary>
 public enum AnalysisTileKind

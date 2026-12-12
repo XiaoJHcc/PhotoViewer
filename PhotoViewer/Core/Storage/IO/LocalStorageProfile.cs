@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Storage.IO;
@@ -11,9 +12,22 @@ public static class LocalStorageProfile
 {
     private static Func<string, StorageProfile>? s_detector;
 
+    /// <summary>复位默认口径的替换标记：只用于冻结判定，不会被写入。</summary>
+    private static readonly object DefaultProbe = new DefaultProbeMarker();
+
+    /// <summary>当前注入的卷探测；未注入为 null（装配快照与自检查询口径）。</summary>
+    internal static Func<string, StorageProfile>? DetectorOrNull => Volatile.Read(ref s_detector);
+
     /// <summary>注入卷探测；传 null 恢复默认。平台探测器必须同步、幂等且不抛异常。</summary>
     public static void Configure(Func<string, StorageProfile>? detector)
-        => Volatile.Write(ref s_detector, detector);
+    {
+        var current = Volatile.Read(ref s_detector);
+        if (detector is null && current is null) return;
+        // 先过冻结闸再写入：被拒绝时既有探测保持不变。
+        if (!PlatformFreezeGate.GuardReplace("StorageProfileProbe", current, detector ?? DefaultProbe))
+            return;
+        Volatile.Write(ref s_detector, detector);
+    }
 
     /// <summary>探测单个本地路径的画像；探测不可用时退回本机高速卷。</summary>
     public static StorageProfile Detect(string localPath)
@@ -31,5 +45,10 @@ public static class LocalStorageProfile
             // 画像只影响调度与读取策略：任何探测异常都不该让引用构造失败。
             return StorageProfile.LocalFast;
         }
+    }
+
+    /// <summary>复位默认口径的替换标记类型：仅用于冻结判定。</summary>
+    private sealed class DefaultProbeMarker
+    {
     }
 }

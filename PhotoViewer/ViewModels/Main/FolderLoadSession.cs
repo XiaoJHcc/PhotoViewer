@@ -10,7 +10,6 @@ using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
-using PhotoViewer.Core;
 
 namespace PhotoViewer.ViewModels.Main;
 

@@ -13,6 +13,7 @@ using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
+using PhotoViewer.ViewModels.Analysis;
 using SkiaSharp;
 using Windows.Foundation;
 
@@ -469,7 +470,7 @@ internal sealed partial class WindowsMainWindow
         var shell = typeof(WindowsMainWindow).Assembly;
         string[] dinoTypes =
         [
-            "PhotoViewer.Core.AI.DinoDiagnosticPresenter",
+            "PhotoViewer.ViewModels.Analysis.DinoDiagnosticPresenter",
             "PhotoViewer.Core.AI.DinoFeatureExtractor",
             "PhotoViewer.Core.AI.FolderFeatureIndexer",
             "PhotoViewer.Core.AI.SimilarityService",

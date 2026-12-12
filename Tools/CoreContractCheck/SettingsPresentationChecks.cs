@@ -349,7 +349,7 @@ internal static class SettingsPresentationChecks
     {
         var oldCollection = settings.Hotkeys;
         var replacement = new ObservableCollection<SettingsViewModel.HotkeyItem>(
-            oldCollection.Select(CopyHotkey));
+            oldCollection.Select(item => CopyHotkey(item, settings)));
 
         recorder.Reset();
         settings.Hotkeys = settings.Hotkeys;
@@ -377,13 +377,13 @@ internal static class SettingsPresentationChecks
         c.Equal("清空后已移除子项改动不发布", 0, recorder.Count);
 
         recorder.Reset();
-        settings.Hotkeys.Add(new SettingsViewModel.HotkeyItem("测试项", "Next", "N", "测试", true));
+        settings.Hotkeys.Add(new SettingsViewModel.HotkeyItem("测试项", "Next", "N", "测试", true, () => settings.AppleMapping));
         Single(c, "清空后新增子项发布一次", recorder, CommandsAndBindings);
     }
 
-    private static SettingsViewModel.HotkeyItem CopyHotkey(SettingsViewModel.HotkeyItem item)
+    private static SettingsViewModel.HotkeyItem CopyHotkey(SettingsViewModel.HotkeyItem item, SettingsViewModel owner)
         => new(item.Name, item.Command, item.DisplaySymbol, item.Tooltip, item.IsDisplay,
-            item.PrimaryHotkey, item.SecondaryHotkey);
+            () => owner.AppleMapping, item.PrimaryHotkey, item.SecondaryHotkey);
 
     private static void RunPeriodicProbeCheck(Checks c)
     {

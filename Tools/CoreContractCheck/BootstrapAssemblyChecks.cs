@@ -3,6 +3,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Image;
@@ -18,7 +19,7 @@ namespace CoreContractCheck;
 
 /// <summary>
 /// APP-04/APP-05/ARCH-02/ARCH-07 门禁：装配缺项 fail-fast、装配完成冻结与重复覆盖拒绝、
-/// 冻结后真实门面保持旧实例、直接可写策略的冻结语义、私有日志滚动上限、
+/// 冻结后真实门面保持旧实例、布局口径的冻结语义、私有日志滚动上限、
 /// 结构化事件流滚动与关闭，以及共享程序集 <c>Console.Write*</c> 零残留。
 /// </summary>
 internal static class BootstrapAssemblyChecks
@@ -40,22 +41,21 @@ internal static class BootstrapAssemblyChecks
             c.Section("APP-04/APP-05/ARCH-02 启动装配自检与冻结");
             RunValidationChecks(c);
 
-            // 门禁自包含：不依赖此前用例跑过哪些，缺失的必需槽在这里显式补齐替身。
+            // 门禁自包含：不依赖此前用例跑过哪些，缺失的必需端口在这里显式补齐替身。
             TestPlatform.EnsureAllRequiredSlots(AppDataRoot.LogsDirectory);
 
             var budget = new FixedPerformanceBudget(4242);
-            PerformanceBudget.Initialize(budget);
+            AppBootstrap.RegisterPerformanceBudget(budget);
             var dispatcher = new MarkerDispatcher();
-            UiDispatcher.Initialize(dispatcher);
+            AppBootstrap.RegisterUiDispatcher(dispatcher);
             var resources = new MarkerResourceProvider("first");
-            AppResources.Initialize(resources);
+            AppBootstrap.RegisterAppResources(resources);
             var picker = new MarkerPicker("first");
-            AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, picker);
-            FilePicker.Initialize(picker);
-            HeifLoader.Initialize(new SupportedHeifDecoder());
-            RawLoader.Initialize(new SupportedRawDecoder());
+            AppBootstrap.RegisterFilePicker(picker);
+            AppBootstrap.RegisterHeifDecoder(new SupportedHeifDecoder());
+            AppBootstrap.RegisterRawDecoder(new SupportedRawDecoder());
             var budgetProvider = new FixedBudgetProvider(777);
-            MemoryGovernor.Initialize(budgetProvider, Path.Combine(root, "memory-events.jsonl"));
+            AppBootstrap.RegisterMemoryBudgetProvider(budgetProvider, Path.Combine(root, "memory-events.jsonl"));
 
             RunFreezeChecks(c, budget, dispatcher, resources, picker, budgetProvider);
             RunReentryIdempotencyChecks(c);
@@ -72,7 +72,7 @@ internal static class BootstrapAssemblyChecks
         catch (Exception exception)
         {
             // 子 section 的意外异常收口为本轮失败，不再向 Program 抛出：避免 Program 的兜底逻辑
-            // 在已冻结的注册表上重跑整套门禁（重注入必需端口必然被冻结拒绝，反而掩盖真实失败）。
+            // 在已冻结的装配上重跑整套门禁（重注入必需端口必然被冻结拒绝，反而掩盖真实失败）。
             c.Fail("装配门禁执行", exception.ToString());
         }
         finally
@@ -92,8 +92,8 @@ internal static class BootstrapAssemblyChecks
                 return;
             }
 
-            using var window = AppPlatformRegistry.IsFrozen && !AppPlatformRegistry.IsAcceptanceIsolationActive
-                ? AppPlatformRegistry.BeginAcceptanceIsolation("CoreContractCheck 布局口径还原")
+            using var window = AppBootstrap.IsFrozen && !AppBootstrap.IsAcceptanceIsolationActive
+                ? AppBootstrap.BeginAcceptanceIsolation("CoreContractCheck 布局口径还原")
                 : null;
             LayoutCapabilities.PhoneLayoutSupported = phoneLayout;
             BitmapLoader.AutomaticCacheLimit = automaticCacheLimit;
@@ -106,37 +106,32 @@ internal static class BootstrapAssemblyChecks
 
     private static void RunValidationChecks(Checks c)
     {
-        var required = AppPlatformRegistry.RequiredSlotsView;
-        var empty = new Dictionary<AppPlatformSlot, object>();
+        var required = AppBootstrap.RequiredSlotsView;
         try
         {
-            AppPlatformRegistry.ValidateAssembly(empty, logSinkReady: false);
-            c.Fail("必需槽全缺时校验失败", "校验意外通过");
+            AppBootstrap.ValidateAssembly(EmptySnapshot());
+            c.Fail("必需端口全缺时校验失败", "校验意外通过");
         }
         catch (AppAssemblyIncompleteException exception)
         {
-            c.Equal("必需槽全缺时一次性列出全部缺项", required.Count, exception.MissingSlots.Count);
+            c.Equal("必需端口全缺时一次性列出全部缺项", required.Count, exception.MissingSlots.Count);
             c.True("缺项异常是明确的启动失败类型", exception is InvalidOperationException);
         }
 
-        var partial = FullSlots();
-        partial.Remove(AppPlatformSlot.PresentationEncodingPolicy);
         try
         {
-            AppPlatformRegistry.ValidateAssembly(partial, logSinkReady: true);
+            AppBootstrap.ValidateAssembly(FullSnapshot() with { PresentationEncodingPolicy = null });
             c.Fail("缺编码策略时校验失败", "校验意外通过");
         }
         catch (AppAssemblyIncompleteException exception)
         {
-            c.Equal("缺一项时只点名该槽", 1, exception.MissingSlots.Count);
+            c.Equal("缺一项时只点名该端口", 1, exception.MissingSlots.Count);
             c.Equal("缺项消息点名具体端口", AppPlatformSlot.PresentationEncodingPolicy, exception.MissingSlots[0]);
         }
 
-        var noBridge = FullSlots();
-        noBridge.Remove(AppPlatformSlot.ExternalOpenBridge);
         try
         {
-            AppPlatformRegistry.ValidateAssembly(noBridge, logSinkReady: true);
+            AppBootstrap.ValidateAssembly(FullSnapshot() with { ExternalOpenBridge = null });
             c.Fail("缺外部打开桥接时校验失败", "校验意外通过");
         }
         catch (AppAssemblyIncompleteException exception)
@@ -146,7 +141,7 @@ internal static class BootstrapAssemblyChecks
 
         try
         {
-            AppPlatformRegistry.ValidateAssembly(FullSlots(), logSinkReady: false);
+            AppBootstrap.ValidateAssembly(FullSnapshot() with { LogSinkReady = false });
             c.Fail("日志输出端缺失时校验失败", "校验意外通过");
         }
         catch (AppAssemblyIncompleteException exception)
@@ -154,29 +149,12 @@ internal static class BootstrapAssemblyChecks
             c.Equal("日志输出端按必需项参与校验", AppPlatformSlot.LogSink, exception.MissingSlots[0]);
         }
 
-        var report = AppPlatformRegistry.ValidateAssembly(FullSlots(), logSinkReady: true);
-        c.Equal("必需槽齐全时校验通过", 0, report.MissingRequired.Count);
+        var report = AppBootstrap.ValidateAssembly(FullSnapshot());
+        c.Equal("必需端口齐全时校验通过", 0, report.MissingRequired.Count);
         c.Equal("推理加速缺失按可选回退登记", AppPlatformSlot.InferenceAccelerator, report.OptionalFallbacks[0]);
-        c.Equal("逐槽结论覆盖全部注册槽", Enum.GetValues<AppPlatformSlot>().Length, report.Slots.Count);
-        c.True("必需槽清单包含外部打开桥接", required.Contains(AppPlatformSlot.ExternalOpenBridge));
-        c.True("必需槽清单是只读视图", required is not AppPlatformSlot[]);
-
-        var wrongType = FullSlots();
-        wrongType[AppPlatformSlot.RawDecoder] = new object();
-        try
-        {
-            AppPlatformRegistry.ValidateAssembly(wrongType, logSinkReady: true);
-            c.Fail("槽类型不符时校验失败", "校验意外通过");
-        }
-        catch (InvalidOperationException exception)
-        {
-            c.True("槽类型不符时校验失败并点名契约",
-                exception is not AppAssemblyIncompleteException
-                && exception.Message.Contains(nameof(AppPlatformSlot.RawDecoder), StringComparison.Ordinal));
-        }
-
-        c.True("注册槽拒绝不符合契约的实现", ThrowsInvalidOperation(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.RawDecoder, new object())));
+        c.Equal("逐槽结论覆盖全部注册端口", Enum.GetValues<AppPlatformSlot>().Length, report.Slots.Count);
+        c.True("必需端口清单包含外部打开桥接", required.Contains(AppPlatformSlot.ExternalOpenBridge));
+        c.True("必需端口清单是只读视图", required is not AppPlatformSlot[]);
     }
 
     private static void RunFreezeChecks(
@@ -187,15 +165,15 @@ internal static class BootstrapAssemblyChecks
         MarkerPicker picker,
         FixedBudgetProvider budgetProvider)
     {
-        var report = AppPlatformRegistry.VerifyAssemblyComplete("CoreContractCheck");
-        c.True("装配自检通过后冻结注册槽", report.Frozen);
-        c.True("注册表报告冻结状态", AppPlatformRegistry.IsFrozen);
+        var report = AppBootstrap.VerifyAssemblyComplete("CoreContractCheck");
+        c.True("装配自检通过后冻结端口", report.Frozen);
+        c.True("装配门面报告冻结状态", AppBootstrap.IsFrozen);
         c.True("日志输出端随装配一同冻结", AppLog.IsFrozen);
         c.Equal("产品装配无缺项", 0, report.MissingRequired.Count);
 
         try
         {
-            AppPlatformRegistry.Register(AppPlatformSlot.UiDispatcher, new MarkerDispatcher());
+            AppBootstrap.RegisterUiDispatcher(new MarkerDispatcher());
             c.Fail("冻结后再次注入抛错", "冻结后仍允许替换全局策略端口");
         }
         catch (InvalidOperationException exception)
@@ -205,49 +183,49 @@ internal static class BootstrapAssemblyChecks
 
         // 真实门面：抛错后旧实例仍生效，且不留下半替换状态。
         c.True("性能预算拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => PerformanceBudget.Initialize(new FixedPerformanceBudget(9))));
+            () => AppBootstrap.RegisterPerformanceBudget(new FixedPerformanceBudget(9))));
         c.Equal("性能预算旧读数未被改写", 4242, PerformanceBudget.AppMemoryLimitMB);
         c.True("性能预算引用未变", ReferenceEquals(PerformanceBudget.Current, budget));
 
         c.True("UI 调度器拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => UiDispatcher.Initialize(new MarkerDispatcher())));
+            () => AppBootstrap.RegisterUiDispatcher(new MarkerDispatcher())));
         var dispatched = dispatcher.Calls;
         UiDispatcher.CheckAccess();
         c.Equal("UI 调度器仍是旧实现", dispatched + 1, dispatcher.Calls);
 
         c.True("资源提供器拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => AppResources.Initialize(new MarkerResourceProvider("second"))));
+            () => AppBootstrap.RegisterAppResources(new MarkerResourceProvider("second"))));
         c.Equal("资源提供器仍是旧实现", "first", MarkerResourceProvider.ReadTag(AppResources.OpenAsset("models/probe")));
 
         c.True("文件选择器拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.FilePicker, new MarkerPicker("second"))));
+            () => AppBootstrap.RegisterFilePicker(new MarkerPicker("second"))));
         c.True("文件选择器门面直接替换被拒绝", ThrowsInvalidOperation(
             () => FilePicker.Initialize(new MarkerPicker("third"))));
         c.Equal("文件选择器门面仍是旧实现", "first",
             FilePicker.PickFolderAsync("probe").GetAwaiter().GetResult() is MarkerFolder folder ? folder.Tag : "missing");
 
         c.True("HEIF 后端拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => HeifLoader.Initialize(new TestPlatform.AssemblyDoubleHeifDecoder())));
+            () => AppBootstrap.RegisterHeifDecoder(new TestPlatform.AssemblyDoubleHeifDecoder())));
         c.True("HEIF 旧后端仍可用", HeifLoader.IsSupported);
 
         c.True("RAW 后端拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => RawLoader.Initialize(new TestPlatform.AssemblyDoubleRawDecoder())));
+            () => AppBootstrap.RegisterRawDecoder(new TestPlatform.AssemblyDoubleRawDecoder())));
         c.True("RAW 旧后端仍可用", RawLoader.IsSupported);
 
         c.True("内存预算拒绝后旧实例仍生效", ThrowsInvalidOperation(
-            () => MemoryGovernor.Initialize(new FixedBudgetProvider(888))));
+            () => AppBootstrap.RegisterMemoryBudgetProvider(new FixedBudgetProvider(888))));
         c.Equal("内存预算旧读数未被改写", 777L, MemoryGovernor.BudgetBytes);
-        c.True("内存管家持有旧预算源", ReferenceEquals(budgetProvider, AppPlatformRegistry.Get(AppPlatformSlot.MemoryBudgetProvider)));
+        c.True("内存管家持有旧预算源", ReferenceEquals(budgetProvider, AppBootstrap.MemoryBudgetProvider));
 
-        var decoderBefore = AppPlatformRegistry.Get(AppPlatformSlot.PresentationDecoder);
-        var policyBefore = AppPlatformRegistry.Get(AppPlatformSlot.PresentationEncodingPolicy);
-        c.True("解码器与编码策略整体拒绝", ThrowsInvalidOperation(() => AppPlatformRegistry.RegisterAll(
-            (AppPlatformSlot.PresentationDecoder, new TestPlatform.AssemblyDoublePresentationDecoder()),
-            (AppPlatformSlot.PresentationEncodingPolicy, new TestPlatform.AssemblyDoubleEncodingPolicy()))));
-        c.True("解码器槽未半替换", ReferenceEquals(decoderBefore, AppPlatformRegistry.Get(AppPlatformSlot.PresentationDecoder)));
-        c.True("编码策略槽未半替换", ReferenceEquals(policyBefore, AppPlatformRegistry.Get(AppPlatformSlot.PresentationEncodingPolicy)));
+        var decoderBefore = AppBootstrap.PresentationDecoder;
+        var policyBefore = AppBootstrap.PresentationEncodingPolicy;
+        c.True("解码器与编码策略整体拒绝", ThrowsInvalidOperation(() => AppBootstrap.RegisterPresentationDecoder(
+            new TestPlatform.AssemblyDoublePresentationDecoder(),
+            new TestPlatform.AssemblyDoubleEncodingPolicy())));
+        c.True("解码器端口未半替换", ReferenceEquals(decoderBefore, AppBootstrap.PresentationDecoder));
+        c.True("编码策略端口未半替换", ReferenceEquals(policyBefore, AppBootstrap.PresentationEncodingPolicy));
 
-        var bridge = AppPlatformRegistry.Get(AppPlatformSlot.ExternalOpenBridge) as ExternalOpenBridge;
+        var bridge = AppBootstrap.ExternalOpenBridge;
         c.True("外部打开桥接已登记", bridge is { Inbox: not null });
         c.True("外部打开桥接描述可追溯", bridge is { Platform.Length: > 0, Wiring.Length: > 0 });
     }
@@ -255,31 +233,28 @@ internal static class BootstrapAssemblyChecks
     private static void RunReentryIdempotencyChecks(Checks c)
     {
         c.Section("APP-04 同进程二次进入（Activity/场景重建）的等值登记");
-        var replacements = AppPlatformRegistry.PostFreezeReplacementCount;
-        var bridge = (ExternalOpenBridge)AppPlatformRegistry.Get(AppPlatformSlot.ExternalOpenBridge)!;
+        var replacements = AppBootstrap.PostFreezeReplacementCount;
+        var bridge = AppBootstrap.ExternalOpenBridge!;
         var sameBridge = new ExternalOpenBridge(bridge.Platform, bridge.Wiring, bridge.Inbox);
         c.True("重建重复登记等值外部桥接不抛错", !ThrowsAny(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.ExternalOpenBridge, sameBridge)));
-        c.Equal("等值登记不计入冻结后替换", replacements, AppPlatformRegistry.PostFreezeReplacementCount);
+            () => AppBootstrap.RegisterExternalOpenBridge(sameBridge)));
+        c.Equal("等值登记不计入冻结后替换", replacements, AppBootstrap.PostFreezeReplacementCount);
 
-        var layout = (PlatformLayoutCapabilities)AppPlatformRegistry.Get(AppPlatformSlot.LayoutCapabilities)!;
-        c.True("重建重复登记等值布局口径不抛错", !ThrowsAny(() => AppPlatformRegistry.RegisterAll(
-            (AppPlatformSlot.LayoutCapabilities, new PlatformLayoutCapabilities(layout.PhoneLayout, layout.AutomaticCacheLimit)))));
-        c.True("等值布局口径不改变注册内容",
-            ReferenceEquals(layout, AppPlatformRegistry.Get(AppPlatformSlot.LayoutCapabilities)));
+        var layout = AppBootstrap.LayoutCapabilities!;
+        c.True("重建重复登记等值布局口径不抛错", !ThrowsAny(
+            () => AppBootstrap.RegisterLayoutCapabilities(layout.PhoneLayout, layout.AutomaticCacheLimit)));
+        c.Equal("等值布局口径不改变实际值", layout, AppBootstrap.LayoutCapabilities);
 
-        var store = AppPlatformRegistry.Get(AppPlatformSlot.SettingsStore);
-        c.True("重建复用同一设置存储不抛错", !ThrowsAny(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.SettingsStore, store!)));
-        var viewState = AppPlatformRegistry.Get(AppPlatformSlot.ViewStateStore);
-        c.True("重建复用同一界面状态存储不抛错", !ThrowsAny(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.ViewStateStore, viewState!)));
-        var access = AppPlatformRegistry.Get(AppPlatformSlot.StorageAccessSessionFactory);
+        var store = AppBootstrap.SettingsStore!;
+        c.True("重建复用同一设置存储不抛错", !ThrowsAny(() => AppBootstrap.RegisterSettingsStore(store)));
+        var viewState = AppBootstrap.ViewStateStore!;
+        c.True("重建复用同一界面状态存储不抛错", !ThrowsAny(() => AppBootstrap.RegisterViewStateStore(viewState)));
+        var access = AppBootstrap.StorageAccessSessionFactory!;
         c.True("重建复用同一访问会话工厂不抛错", !ThrowsAny(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.StorageAccessSessionFactory, access!)));
+            () => AppBootstrap.RegisterStorageAccessSessionFactory(access)));
 
         c.True("换绑到新外部通道仍被拒绝", ThrowsInvalidOperation(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.ExternalOpenBridge,
+            () => AppBootstrap.RegisterExternalOpenBridge(
                 new ExternalOpenBridge(bridge.Platform, bridge.Wiring, new object()))));
     }
 
@@ -302,12 +277,12 @@ internal static class BootstrapAssemblyChecks
 
         var text = File.ReadAllText(path);
         c.True("Activity 退出不关闭进程级日志门面", !text.Contains("AppLog.Shutdown", StringComparison.Ordinal));
-        c.True("重建复用已登记的访问会话工厂",
-            text.Contains("AppPlatformRegistry.Get(AppPlatformSlot.StorageAccessSessionFactory)", StringComparison.Ordinal));
-        c.True("重建复用已登记的设置存储",
-            text.Contains("AppPlatformRegistry.Get(AppPlatformSlot.SettingsStore)", StringComparison.Ordinal));
-        c.True("重建复用已登记的界面状态存储",
-            text.Contains("AppPlatformRegistry.Get(AppPlatformSlot.ViewStateStore)", StringComparison.Ordinal));
+        c.True("重建复用强类型访问会话工厂",
+            text.Contains("AppBootstrap.StorageAccessSessionFactory", StringComparison.Ordinal));
+        c.True("重建复用强类型设置存储",
+            text.Contains("AppBootstrap.SettingsStore", StringComparison.Ordinal));
+        c.True("重建复用强类型界面状态存储",
+            text.Contains("AppBootstrap.ViewStateStore", StringComparison.Ordinal));
         c.True("重建路径复用同一打开请求通道", text.Contains("_openRequests ??= new OpenRequestChannel()", StringComparison.Ordinal));
         c.True("文件选择器按当前 Activity 重绑", text.Contains("_filePicker?.Rebind(activity)", StringComparison.Ordinal));
     }
@@ -363,21 +338,20 @@ internal static class BootstrapAssemblyChecks
 
     private static void RunAcceptanceWindowChecks(Checks c)
     {
-        var before = AppPlatformRegistry.PostFreezeReplacementCount;
-        var current = (PlatformLayoutCapabilities)AppPlatformRegistry.Get(AppPlatformSlot.LayoutCapabilities)!;
-        var flipped = new PlatformLayoutCapabilities(!current.PhoneLayout, !current.AutomaticCacheLimit);
-        using (AppPlatformRegistry.BeginAcceptanceIsolation("CoreContractCheck 装配门禁"))
+        var before = AppBootstrap.PostFreezeReplacementCount;
+        var current = AppBootstrap.LayoutCapabilities!;
+        using (AppBootstrap.BeginAcceptanceIsolation("CoreContractCheck 装配门禁"))
         {
-            c.True("隔离运行可打开验收窗口", AppPlatformRegistry.IsAcceptanceIsolationActive);
-            AppPlatformRegistry.Register(AppPlatformSlot.LayoutCapabilities, flipped);
-            c.Equal("验收窗口内允许替换端口", before + 1, AppPlatformRegistry.PostFreezeReplacementCount);
+            c.True("隔离运行可打开验收窗口", AppBootstrap.IsAcceptanceIsolationActive);
+            AppBootstrap.RegisterLayoutCapabilities(!current.PhoneLayout, !current.AutomaticCacheLimit);
+            c.Equal("验收窗口内允许替换端口", before + 1, AppBootstrap.PostFreezeReplacementCount);
             // 还原到冻结时的口径，后续用例从一致状态起跑。
-            AppPlatformRegistry.Register(AppPlatformSlot.LayoutCapabilities, current);
+            AppBootstrap.RegisterLayoutCapabilities(current.PhoneLayout, current.AutomaticCacheLimit);
         }
 
-        c.True("窗口关闭后仍是冻结状态", AppPlatformRegistry.IsFrozen);
+        c.True("窗口关闭后仍是冻结状态", AppBootstrap.IsFrozen);
         c.True("窗口关闭后不再允许替换端口", ThrowsInvalidOperation(
-            () => AppPlatformRegistry.Register(AppPlatformSlot.LayoutCapabilities, flipped)));
+            () => AppBootstrap.RegisterLayoutCapabilities(!current.PhoneLayout, !current.AutomaticCacheLimit)));
     }
 
     private static void SectionLayoutMutation(Checks c)
@@ -391,15 +365,15 @@ internal static class BootstrapAssemblyChecks
         c.True("冻结后自动缓存开关不可写", ThrowsInvalidOperation(() => BitmapLoader.AutomaticCacheLimit = !automatic));
         c.Equal("自动缓存开关保持原值", automatic, BitmapLoader.AutomaticCacheLimit);
 
-        using (AppPlatformRegistry.BeginAcceptanceIsolation("CoreContractCheck 布局口径"))
+        using (AppBootstrap.BeginAcceptanceIsolation("CoreContractCheck 布局口径"))
         {
             LayoutCapabilities.PhoneLayoutSupported = !phone;
             BitmapLoader.AutomaticCacheLimit = !automatic;
-            var record = (PlatformLayoutCapabilities)AppPlatformRegistry.Get(AppPlatformSlot.LayoutCapabilities)!;
+            var record = AppBootstrap.LayoutCapabilities!;
             c.Equal("验收窗口内手机布局开关可写", !phone, LayoutCapabilities.PhoneLayoutSupported);
             c.Equal("验收窗口内自动缓存开关可写", !automatic, BitmapLoader.AutomaticCacheLimit);
-            c.True("注册记录与手机布局实际值一致", record.PhoneLayout == LayoutCapabilities.PhoneLayoutSupported);
-            c.True("注册记录与自动缓存实际值一致", record.AutomaticCacheLimit == BitmapLoader.AutomaticCacheLimit);
+            c.True("装配口径与手机布局实际值一致", record.PhoneLayout == LayoutCapabilities.PhoneLayoutSupported);
+            c.True("装配口径与自动缓存实际值一致", record.AutomaticCacheLimit == BitmapLoader.AutomaticCacheLimit);
 
             LayoutCapabilities.PhoneLayoutSupported = phone;
             BitmapLoader.AutomaticCacheLimit = automatic;
@@ -501,19 +475,20 @@ internal static class BootstrapAssemblyChecks
         c.Equal("关闭后事件流不再增长", sizeBefore, new FileInfo(path).Length);
 
         // 事件流与日志文件同属滚动写入器：隔离窗口内再注入一次即可继续写（常规运行已冻结）。
-        using (AppPlatformRegistry.BeginAcceptanceIsolation("CoreContractCheck 内存事件流"))
+        using (AppBootstrap.BeginAcceptanceIsolation("CoreContractCheck 内存事件流"))
         {
-            MemoryGovernor.Initialize(new FixedBudgetProvider(777), path);
+            AppBootstrap.RegisterMemoryBudgetProvider(new FixedBudgetProvider(777), path);
         }
 
         c.True("重新注入后可继续写事件流",
             new FileInfo(path).Length > sizeBefore);
 
         // 裸文件名（Android/iOS 历史调用口径）：登记前规范化到数据根 logs/，不得在登记后抛参数异常。
-        using (AppPlatformRegistry.BeginAcceptanceIsolation("CoreContractCheck 裸文件名事件流"))
+        using (AppBootstrap.BeginAcceptanceIsolation("CoreContractCheck 裸文件名事件流"))
         {
             c.True("裸文件名事件流不抛参数异常", !ThrowsAny(
-                () => MemoryGovernor.Initialize(new FixedBudgetProvider(777), "bare-memory-events.jsonl")));
+                () => AppBootstrap.RegisterMemoryBudgetProvider(
+                    new FixedBudgetProvider(777), "bare-memory-events.jsonl")));
         }
 
         c.True("裸文件名事件流落在数据根日志目录",
@@ -645,40 +620,45 @@ internal static class BootstrapAssemblyChecks
             : null;
     }
 
-    private static Dictionary<AppPlatformSlot, object> FullSlots()
-    {
-        var slots = new Dictionary<AppPlatformSlot, object>();
-        foreach (var slot in Enum.GetValues<AppPlatformSlot>())
-        {
-            // 日志槽由 AppLog 注入状态判定，推理加速是唯一可选槽。
-            if (slot is AppPlatformSlot.LogSink or AppPlatformSlot.InferenceAccelerator) continue;
-            slots[slot] = CreateSlotDouble(slot);
-        }
+    /// <summary>全部端口缺失的空快照。</summary>
+    private static AppPlatformSnapshot EmptySnapshot() => new(
+        StorageProfileProbe: null,
+        StorageAccessSessionFactory: null,
+        PresentationDecoder: null,
+        PresentationEncodingPolicy: null,
+        HeifDecoder: null,
+        RawDecoder: null,
+        PerformanceBudget: null,
+        MemoryBudgetProvider: null,
+        SettingsStore: null,
+        ViewStateStore: null,
+        LogSinkReady: false,
+        LayoutCapabilities: null,
+        UiDispatcher: null,
+        AppResourceProvider: null,
+        FilePicker: null,
+        ExternalOpenBridge: null,
+        InferenceAccelerator: null);
 
-        return slots;
-    }
-
-    /// <summary>为每个必需槽构造满足其运行时类型契约的替身（装配校验会核对实际类型）。</summary>
-    private static object CreateSlotDouble(AppPlatformSlot slot) => slot switch
-    {
-        AppPlatformSlot.StorageProfileProbe =>
-            (Func<string, StorageProfile>)(static _ => StorageProfile.LocalFast),
-        AppPlatformSlot.StorageAccessSessionFactory => TestPlatform.StorageAccessFactory,
-        AppPlatformSlot.PresentationDecoder => new TestPlatform.AssemblyDoublePresentationDecoder(),
-        AppPlatformSlot.PresentationEncodingPolicy => new TestPlatform.AssemblyDoubleEncodingPolicy(),
-        AppPlatformSlot.HeifDecoder => new TestPlatform.AssemblyDoubleHeifDecoder(),
-        AppPlatformSlot.RawDecoder => new TestPlatform.AssemblyDoubleRawDecoder(),
-        AppPlatformSlot.PerformanceBudget => new FixedPerformanceBudget(4242),
-        AppPlatformSlot.MemoryBudgetProvider => new FixedBudgetProvider(777),
-        AppPlatformSlot.SettingsStore => new InMemorySettingsDocumentStore(),
-        AppPlatformSlot.ViewStateStore => new InMemorySettingsStore(),
-        AppPlatformSlot.LayoutCapabilities => new PlatformLayoutCapabilities(false, false),
-        AppPlatformSlot.UiDispatcher => new MarkerDispatcher(),
-        AppPlatformSlot.AppResourceProvider => new MarkerResourceProvider("slots"),
-        AppPlatformSlot.FilePicker => new MarkerPicker("slots"),
-        AppPlatformSlot.ExternalOpenBridge => new ExternalOpenBridge("CoreContractCheck", "FullSlots", new object()),
-        _ => throw new ArgumentOutOfRangeException(nameof(slot), slot, "未登记替身的必需槽"),
-    };
+    /// <summary>必需端口齐全、推理加速缺省的可选回退快照。</summary>
+    private static AppPlatformSnapshot FullSnapshot() => new(
+        StorageProfileProbe: TestPlatform.LocalFastProbe,
+        StorageAccessSessionFactory: TestPlatform.StorageAccessFactory,
+        PresentationDecoder: new TestPlatform.AssemblyDoublePresentationDecoder(),
+        PresentationEncodingPolicy: new TestPlatform.AssemblyDoubleEncodingPolicy(),
+        HeifDecoder: new TestPlatform.AssemblyDoubleHeifDecoder(),
+        RawDecoder: new TestPlatform.AssemblyDoubleRawDecoder(),
+        PerformanceBudget: new FixedPerformanceBudget(4242),
+        MemoryBudgetProvider: new FixedBudgetProvider(777),
+        SettingsStore: new InMemorySettingsDocumentStore(),
+        ViewStateStore: new InMemorySettingsStore(),
+        LogSinkReady: true,
+        LayoutCapabilities: new PlatformLayoutCapabilities(false, false),
+        UiDispatcher: new MarkerDispatcher(),
+        AppResourceProvider: new MarkerResourceProvider("slots"),
+        FilePicker: new MarkerPicker("slots"),
+        ExternalOpenBridge: new ExternalOpenBridge("CoreContractCheck", "FullSnapshot", new object()),
+        InferenceAccelerator: null);
 
     private static bool ThrowsInvalidOperation(Action action)
     {

@@ -6,6 +6,7 @@ using PhotoViewer.Android.Core;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
 
 namespace PhotoViewer.Android.Native;
