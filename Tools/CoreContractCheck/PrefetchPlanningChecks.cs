@@ -3,6 +3,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

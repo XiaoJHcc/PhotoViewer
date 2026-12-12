@@ -8,7 +8,8 @@ public interface IStorageItemRef
 
     Uri Path { get; }
 
-    StorageItemId StorageId => StorageItemId.FromUri(Path);
+    /// <summary>唯一身份；由引用建立时缓存，读取不再访问存储。平台实现必须显式给出。</summary>
+    StorageItemId StorageId { get; }
 
     string? TryGetLocalPath();
 

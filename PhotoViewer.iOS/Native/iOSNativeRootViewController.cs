@@ -22,6 +22,9 @@ using System.ComponentModel;
 using ReactiveUI;
 using UIKit;
 using UniformTypeIdentifiers;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.iOS.Native;
 

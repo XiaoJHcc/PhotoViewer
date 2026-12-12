@@ -7,6 +7,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Shared;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

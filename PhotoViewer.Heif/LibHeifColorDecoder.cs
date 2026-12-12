@@ -44,6 +44,9 @@ internal enum LibHeifColorVerdict
 /// libheif 软件解码的共享色彩出口:Windows 主图回落与 Android 主图/缩略图回落共用同一份实现。
 /// </summary>
 /// <remarks>
+/// 端口:B1 <see cref="ILibHeifFallbackDecoder"/> 的实现,把(编码,色彩空间)映射到既有产物口径,
+/// 生产回落经端口实例取 <see cref="HeifDecodeResult"/>;静态 <c>Decode</c>/<c>InspectColor</c> 出口保留给验证工具。
+///
 /// 色彩:libheif 回落的像素是**源色彩空间内的编码值**(它只做 YCbCr 反矩阵,不做色域映射),
 /// 所以先按文件真实声明打标签(ICC 优先,其次 <c>nclx</c>),再经共享 <see cref="ColorEngine"/> 转到目标口径;
 /// 共享标签词汇表达不了的组合(BT.2020 原色、BT.709 / 伽马曲线)用同一套 skcms 机制换算,不自造矩阵。
@@ -58,8 +61,38 @@ internal enum LibHeifColorVerdict
 /// (<see cref="DecodedImage.SourceWidth"/>/<see cref="DecodedImage.SourceHeight"/>),代理缩放后保持不变。
 /// 不按 EXIF 猜 HEIF 方向。
 /// </remarks>
-internal static class LibHeifColorDecoder
+internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
 {
+    /// <summary>
+    /// 端口实现:把目标(编码, 色彩空间)映射到既有产物口径,失败原因随本次结果返回。
+    /// </summary>
+    /// <exception cref="ArgumentException">组合不在支持面内。</exception>
+    HeifDecodeResult ILibHeifFallbackDecoder.Decode(byte[] data, ProxyDecodeTarget target, PixelEncoding encoding,
+        ImageColorSpace colorSpace, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var output = OutputOf(encoding, colorSpace);
+        var image = Decode(data, target, output, cancellationToken, out var reason);
+        return new HeifDecodeResult(image, image is null ? (reason ?? "libheif 解码返回空") : null);
+    }
+
+    /// <summary>
+    /// 端口口径(编码 + 色彩空间) → 既有产物口径:只接受四种明确组合,其余显式拒绝。
+    /// </summary>
+    /// <param name="encoding">目标像素编码。</param>
+    /// <param name="colorSpace">目标色彩空间。</param>
+    /// <returns>对应的产物口径。</returns>
+    private static LibHeifOutput OutputOf(PixelEncoding encoding, ImageColorSpace colorSpace)
+        => (encoding, colorSpace) switch
+        {
+            (PixelEncoding.Bgra32, ImageColorSpace.Srgb) => LibHeifOutput.Bgra32Srgb,
+            (PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb) => LibHeifOutput.RgbaF16ScRgb,
+            (PixelEncoding.Rgba8, ImageColorSpace.Srgb) => LibHeifOutput.Rgba8Srgb,
+            (PixelEncoding.Rgba8, ImageColorSpace.DisplayP3) => LibHeifOutput.Rgba8DisplayP3,
+            _ => throw new ArgumentException(
+                $"libheif 回落不支持 {encoding} + {colorSpace} 的产物组合。"),
+        };
+
     /// <summary>
     /// 解码 HEIF 主图并转成目标口径。
     /// </summary>

@@ -3,6 +3,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -165,6 +166,8 @@ internal static class StorageSchedulingChecks
         public string Name => "DSC0001.JPG";
 
         public Uri Path { get; } = new("file:///virtual/DSC0001.JPG");
+
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(Path.LocalPath);
 
         public StorageProfile Profile { get; }
 

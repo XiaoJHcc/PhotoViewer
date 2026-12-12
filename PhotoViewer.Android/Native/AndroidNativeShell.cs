@@ -25,6 +25,10 @@ using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Main;
 using ReactiveUI.Builder;
+using PhotoViewer.Core.Storage.IO;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.Android.Native;
 

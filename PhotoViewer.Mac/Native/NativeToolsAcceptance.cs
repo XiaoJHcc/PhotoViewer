@@ -6,6 +6,7 @@ using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Tools;
+using PhotoViewer.Core.Storage.IO;
 #if PHOTOVIEWER_DINO
 using DiagnosticViewModel = PhotoViewer.ViewModels.Tools.DinoDebugViewModel;
 #else

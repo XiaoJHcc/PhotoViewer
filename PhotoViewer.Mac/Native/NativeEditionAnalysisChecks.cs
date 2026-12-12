@@ -10,6 +10,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
 

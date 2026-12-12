@@ -21,8 +21,8 @@ namespace PhotoViewer.Android.Core;
 
 /// <summary>
 /// Android 原生主图解码器（A2）：RAW 走 LibRaw（<see cref="AndroidRawDecoder"/>，全分辨率开发 + 内嵌预览顶替）；
-/// HEIF 先走共享快速路径（容器自解析 + <c>pvhevc</c> 并行解 HEVC 瓦片），不可用时直接回落共享
-/// <see cref="LibHeifColorDecoder"/> 产出目标色域的 8 位 RGBA（ICC 优先、nclx、高位深不先量化），
+/// HEIF 先走共享快速路径（容器自解析 + <c>pvhevc</c> 并行解 HEVC 瓦片），不可用时直接回落 B1
+/// <see cref="ILibHeifFallbackDecoder"/> 产出目标色域的 8 位 RGBA（ICC 优先、nclx、高位深不先量化），
 /// 不经系统 <c>BitmapFactory</c>（其 HEIF 输出即使读到 P3 ICC 也有灰阶偏差，不能当色彩出口）；
 /// 其余格式走系统解码链。
 /// 代理解码目标按每张照片的显示朝向适配源图：JPEG 统一走共享 <see cref="SkiaImageCodec"/>（codec 子采样 + Mitchell 精缩，
@@ -40,6 +40,9 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
 
     /// <summary>RAW 开发是否可用（libpvraw 加载失败后不再重试，也不会静默回退内嵌预览）。</summary>
     private static bool RawAvailable => Volatile.Read(ref _rawAvailability) != 2;
+
+    /// <summary>B1 回落端口实例：主图 libheif 段的色彩与代理缩放都经它，产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
+    private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
 
     /// <summary>
     /// 在线程池解码；适应区目标按每张照片的显示朝向适配源图、不放大，代理像素与 Fit 态绘制矩形一致。
@@ -205,21 +208,17 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     private static DecodedImage? DecodeHeifLibHeif(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget,
         CancellationToken cancellationToken, byte[]? bytes = null)
     {
-        var output = colorTarget == ImageColorSpace.DisplayP3 ? LibHeifOutput.Rgba8DisplayP3 : LibHeifOutput.Rgba8Srgb;
+        var colorSpace = colorTarget == ImageColorSpace.DisplayP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
         try
         {
             bytes ??= FastHeifDecoder.ReadAllBytesAsync(file, cancellationToken).GetAwaiter().GetResult();
             cancellationToken.ThrowIfCancellationRequested();
-            string? reason = null;
-            var decoded = HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
-            {
-                var image = LibHeifColorDecoder.Decode(bytes, target, output, cancellationToken, out var failure);
-                reason = failure;
-                return image;
-            }, cancellationToken)).GetAwaiter().GetResult();
-            if (decoded == null)
-                LogHeifFallback(file, "共享 libheif 回落：" + (reason ?? "未知原因"));
-            return decoded;
+            var result = HeifLoader.RunCpuDecodeAsync(() => Task.Run(
+                () => LibHeifFallback.Decode(bytes, target, PixelEncoding.Rgba8, colorSpace, cancellationToken),
+                cancellationToken)).GetAwaiter().GetResult();
+            if (!result.Success)
+                LogHeifFallback(file, "共享 libheif 回落：" + (result.FailureReason ?? "未知原因"));
+            return result.Image;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

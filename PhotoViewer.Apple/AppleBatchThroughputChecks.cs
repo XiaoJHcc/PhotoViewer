@@ -5,6 +5,7 @@ using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Apple;
 

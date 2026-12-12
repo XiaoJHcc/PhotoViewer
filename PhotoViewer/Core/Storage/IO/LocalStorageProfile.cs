@@ -1,4 +1,6 @@
-namespace PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage;
+
+namespace PhotoViewer.Core.Storage.IO;
 
 /// <summary>
 /// 本地路径的介质画像入口：平台在启动期注入卷探测，本地引用构造时只探测一次并缓存结果。

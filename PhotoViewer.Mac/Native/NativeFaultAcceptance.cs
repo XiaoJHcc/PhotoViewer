@@ -13,6 +13,7 @@ using PhotoViewer.Core.Storage;
 using PhotoViewer.Core;
 using PhotoViewer.Mac.Core;
 using PhotoViewer.ViewModels.Settings;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
 
@@ -413,6 +414,7 @@ public static class NativeFaultAcceptance
     {
         public string Name => inner.Name;
         public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
         public string? TryGetLocalPath() => inner.TryGetLocalPath();
         public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) => inner.OpenReadAsync(cancellationToken);
         public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken cancellationToken = default) => inner.GetBasicPropertiesAsync(cancellationToken);
@@ -424,6 +426,7 @@ public static class NativeFaultAcceptance
     {
         public string Name => name;
         public Uri Path { get; } = new(path);
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(path);
         public string? TryGetLocalPath() => path;
 
         public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(
@@ -445,6 +448,7 @@ public static class NativeFaultAcceptance
 
         public string Name => inner.Name;
         public Uri Path => inner.Path;
+        public StorageItemId StorageId => inner.StorageId;
         public string? TryGetLocalPath() => inner.TryGetLocalPath();
 
         public async IAsyncEnumerable<IStorageItemRef> GetItemsAsync(

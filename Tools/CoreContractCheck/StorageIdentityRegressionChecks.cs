@@ -1,4 +1,5 @@
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -25,7 +26,7 @@ internal static class StorageIdentityRegressionChecks
         var folder = new LocalFolderRef(directory);
         var member = (await EnumerateAsync(folder)).Single(item => item.Name == "a.jpg");
         c.SameId("枚举成员与显式引用身份一致", lowerRef.StorageId, member.StorageId);
-        c.SameId("目录引用身份与 FromLocalPath 一致", StorageItemId.FromLocalPath(directory), folder.StorageId);
+        c.SameId("目录引用身份与 FromLocalPath 一致", LocalStorageIdentity.FromLocalPath(directory), folder.StorageId);
         c.True("身份路径仍是绝对路径", Path.IsPathFullyQualified(IdentityPath(member.StorageId)),
             member.StorageId.Value);
         c.Equal("身份保留文件名", OperatingSystem.IsWindows() ? "A.JPG" : "a.jpg",
@@ -44,16 +45,16 @@ internal static class StorageIdentityRegressionChecks
         {
             c.SameId("不区分大小写卷：显式目标与枚举成员同一身份", member.StorageId, explicitUpper.StorageId);
             c.SameId("不区分大小写卷：FromLocalPath 与枚举成员同一身份",
-                member.StorageId, StorageItemId.FromLocalPath(upperPath));
+                member.StorageId, LocalStorageIdentity.FromLocalPath(upperPath));
             c.SameId("不区分大小写卷：file URI 与枚举成员同一身份",
-                member.StorageId, StorageItemId.FromUri(new Uri(upperPath)));
+                member.StorageId, LocalStorageIdentity.FromUri(new Uri(upperPath)));
 
             var spellings = new[]
             {
                 member.StorageId,
                 explicitUpper.StorageId,
-                StorageItemId.FromLocalPath(upperPath),
-                StorageItemId.FromUri(new Uri(upperPath)),
+                LocalStorageIdentity.FromLocalPath(upperPath),
+                LocalStorageIdentity.FromUri(new Uri(upperPath)),
             };
             c.Equal("不区分大小写卷：四种写法只算一个身份", 1, spellings.Distinct().Count());
             c.Equal("显式目标保留调用方地址拼写", upperPath, explicitUpper.TryGetLocalPath());
@@ -68,7 +69,7 @@ internal static class StorageIdentityRegressionChecks
                 explicitUpper.StorageId != member.StorageId,
                 $"两者都是 {member.StorageId.Value}");
             c.SameId("区分大小写卷：显式目标与自身拼写身份一致",
-                StorageItemId.FromLocalPath(upperPath), explicitUpper.StorageId);
+                LocalStorageIdentity.FromLocalPath(upperPath), explicitUpper.StorageId);
             c.Equal("区分大小写卷：枚举到两个成员", 2, (await EnumerateAsync(folder)).Count);
         }
 

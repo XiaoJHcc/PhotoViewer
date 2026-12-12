@@ -29,6 +29,9 @@ namespace PhotoViewer.Windows.Core;
 /// </remarks>
 public sealed class LibHeifDecoder : IHeifDecoder
 {
+    /// <summary>B1 回落端口实例:色彩、位深与代理缩放都经它,产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
+    private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
+
     /// <summary>
     /// 走容器 <c>thmb</c> 缩略图项的请求上限(目标长边,像素)。
     /// </summary>
@@ -102,16 +105,16 @@ public sealed class LibHeifDecoder : IHeifDecoder
         }
 
         Console.WriteLine($"[LibHeifDecoder] 回落 libheif({file.Name}):{reason ?? "未知原因"}");
-        string? libHeifReason = null;
-        var decoded = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
-        {
-            var image = LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
-                CancellationToken.None, out libHeifReason);
-            return image;
-        })).ConfigureAwait(false);
-        return new HeifDecodeResult(decoded, decoded == null
-            ? (libHeifReason ?? reason ?? "libheif 解码返回空")
-            : null);
+        var fallback = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(
+            () => LibHeifFallback.Decode(
+                bytes,
+                maxSize is int size ? ProxyDecodeTarget.LongEdge(size) : ProxyDecodeTarget.Full,
+                PixelEncoding.Bgra32,
+                ImageColorSpace.Srgb,
+                CancellationToken.None))).ConfigureAwait(false);
+        return fallback.Success
+            ? fallback
+            : new HeifDecodeResult(null, fallback.FailureReason ?? reason ?? "libheif 解码返回空");
     }
 
     /// <summary>
@@ -152,11 +155,9 @@ public sealed class LibHeifDecoder : IHeifDecoder
         byte[] bytes, ProxyDecodeTarget target, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        string? reason = null;
-        var image = await HeifLoader.RunCpuDecodeAsync(
-            () => Task.Run(() => LibHeifColorDecoder.Decode(bytes, target, LibHeifOutput.RgbaF16ScRgb,
-                cancellationToken, out reason), cancellationToken)).ConfigureAwait(false);
-        return new HeifDecodeResult(image, image == null ? (reason ?? "libheif 解码返回空") : null);
+        return await HeifLoader.RunCpuDecodeAsync(() => Task.Run(
+            () => LibHeifFallback.Decode(bytes, target, PixelEncoding.RgbaF16, ImageColorSpace.LinearSrgb,
+                cancellationToken), cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>

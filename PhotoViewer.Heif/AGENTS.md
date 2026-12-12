@@ -7,7 +7,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [LibHeifColorDecoder.cs](LibHeifColorDecoder.cs) | `internal static` 软解出口：声明→标签→`ColorEngine` 转换，`InspectColor` 只读。 |
+| [LibHeifColorDecoder.cs](LibHeifColorDecoder.cs) | `internal sealed` 软解出口：实现 B1 `ILibHeifFallbackDecoder`（端口把编码 + 色彩空间映射到产物口径），声明→标签→`ColorEngine` 转换；静态 `Decode`/`InspectColor` 与测试辅助入口保留给验证工具。 |
 
 ## 解码口径
 
@@ -20,7 +20,8 @@
 
 `LibHeifOutput` 决定产物：`Bgra32Srgb`（缩略图/分析）、`RgbaF16ScRgb`（Windows 主图线性表面）、`Rgba8Srgb` / `Rgba8DisplayP3`（Android 8 位展示档）。
 
-- 不是解码器入口：`IHeifDecoder` 实现（快速路径、`thmb` 项、并发许可）留在平台头工程；这里只管交给 libheif 之后的色彩与位深。
+- 不是解码器入口：`IHeifDecoder` 实现（快速路径、`thmb` 项、并发许可）留在平台头工程；这里实现 B1 `ILibHeifFallbackDecoder` 端口，只管交给 libheif 之后的色彩与位深。
+- 端口口径：`Bgra32` + sRGB、`RgbaF16` + `LinearSrgb`、`Rgba8` + sRGB / Display P3；其余编码与色彩空间组合抛参数异常。生产回落（Windows 主图/缩略图、Android 主图/缩略图、验证工具）经端口实例取 `HeifDecodeResult`，失败原因随本次结果返回。
 - 产物方向恒为 1（libheif 已应用 `irot`/`imir`）：链接本模块的 `IHeifDecoder` 声明 `OutputPreRotated = true`，`ThumbnailService`/`BitmapLoader` 按最终朝向直接使用。
 - 不扩 HDR；产物不透明，不做 alpha 预乘或透传；Android 系统 HEIF 解码不在本模块支持面内。
 - 新增色彩标签或原色/传递函数只改这一处；验证入口 `Tools/HeifFastDecodeTest e2e`，Windows 解码库见 [DEV.md](../DEV.md#windows-hevc-解码库)。

@@ -9,6 +9,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

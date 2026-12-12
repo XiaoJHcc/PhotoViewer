@@ -16,6 +16,10 @@ using PhotoViewer.Windows.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
+using PhotoViewer.Core.Storage.IO;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.Windows.Native;
 

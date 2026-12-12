@@ -27,6 +27,9 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidLibHeifDecoder : IHeifDecoder
 {
+    /// <summary>B1 回落端口实例:libheif 软件段的色彩、位深与代理缩放都经它,产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
+    private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
+
     /// <summary>
     /// 程序启动时一次性检测 libheif 原生库是否可用，结果缓存。
     /// </summary>
@@ -181,26 +184,29 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
 
         try
         {
-            string? libHeifReason = null;
-            var result = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
+            var fallback = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
             {
                 // 缩略图请求优先用容器内的 JPEG item（相机自己渲染的小图），避免全图软解；
                 // 该 item 的存储方向未知，只在容器方向恒等时才用。
                 if (identity && maxSize is <= ContainerThumbnailMaxLongEdge)
                 {
                     var thumb = LoadEmbeddedJpegThumbnail(bytes);
-                    if (thumb != null) return thumb;
+                    if (thumb != null) return new HeifDecodeResult(thumb, null);
                 }
-                return LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
-                    CancellationToken.None, out libHeifReason);
+                return LibHeifFallback.Decode(
+                    bytes,
+                    maxSize is int size ? ProxyDecodeTarget.LongEdge(size) : ProxyDecodeTarget.Full,
+                    PixelEncoding.Bgra32,
+                    ImageColorSpace.Srgb,
+                    CancellationToken.None);
             }));
-            if (result == null)
+            if (!fallback.Success)
             {
                 reasons.AppendLine("④ libheif 软件解码器: "
-                    + (libHeifReason ?? "解码返回 null（格式或色彩声明超出支持面）"));
+                    + (fallback.FailureReason ?? "解码返回 null（格式或色彩声明超出支持面）"));
                 return new HeifDecodeResult(null, reasons.ToString().TrimEnd());
             }
-            return new HeifDecodeResult(result, null);
+            return fallback;
         }
         catch (Exception ex)
         {

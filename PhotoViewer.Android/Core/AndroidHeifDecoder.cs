@@ -10,6 +10,9 @@ namespace PhotoViewer.Android.Core;
 
 public sealed class AndroidHeifDecoder : IHeifDecoder
 {
+    /// <summary>B1 回落端口实例:libheif 软件段的色彩、位深与代理缩放都经它,产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
+    private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
+
     public bool IsSupported => OperatingSystem.IsAndroid();
     public bool OutputPreRotated => true;
 
@@ -20,10 +23,12 @@ public sealed class AndroidHeifDecoder : IHeifDecoder
     {
         if (!IsSupported || file is null) return new HeifDecodeResult(null, "Android HEIF 解码不可用");
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file).ConfigureAwait(false);
-        string? reason = null;
-        var image = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
-            LibHeifColorDecoder.Decode(bytes, maxSize, LibHeifOutput.Bgra32Srgb,
-                CancellationToken.None, out reason))).ConfigureAwait(false);
-        return new HeifDecodeResult(image, image == null ? (reason ?? "libheif 解码返回空") : null);
+        return await HeifLoader.RunCpuDecodeAsync(() => Task.Run(
+            () => LibHeifFallback.Decode(
+                bytes,
+                maxSize is int size ? ProxyDecodeTarget.LongEdge(size) : ProxyDecodeTarget.Full,
+                PixelEncoding.Bgra32,
+                ImageColorSpace.Srgb,
+                CancellationToken.None))).ConfigureAwait(false);
     }
 }

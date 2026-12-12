@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

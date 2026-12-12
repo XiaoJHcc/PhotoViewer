@@ -14,6 +14,7 @@ using ReactiveUI;
 using SkiaSharp;
 using System.ComponentModel;
 using SortOrder = PhotoViewer.ViewModels.Main.File.SortOrder;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
 

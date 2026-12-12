@@ -9,6 +9,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using IOPath = System.IO.Path;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Android.Native;
 
@@ -107,6 +108,8 @@ internal static partial class AndroidNativeChecks
         public string Name => "raw-read-probe.bin";
 
         public Uri Path { get; } = new("file:///pv-check/raw-read-probe.bin");
+
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(Path.LocalPath);
 
         public string? TryGetLocalPath() => null;
 

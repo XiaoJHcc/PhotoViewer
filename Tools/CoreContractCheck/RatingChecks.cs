@@ -12,6 +12,7 @@ using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
 using XmpCore.Options;
 using XmpCore;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

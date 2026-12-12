@@ -11,6 +11,7 @@ using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Windows.Core;
 using SkiaSharp;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Windows.Native;
 

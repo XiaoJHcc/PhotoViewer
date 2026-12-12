@@ -1,4 +1,6 @@
-namespace PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage;
+
+namespace PhotoViewer.Core.Storage.IO;
 
 /// <summary>
 /// 元数据读取入口：慢速介质按 <see cref="StorageProfile.PreferBufferedHeaderRead"/> 包装

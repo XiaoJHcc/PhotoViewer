@@ -11,6 +11,7 @@ using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
 using UIKit;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.iOS.Native;
 

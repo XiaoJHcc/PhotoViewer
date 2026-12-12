@@ -1,5 +1,6 @@
 using System.Text;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -24,8 +25,8 @@ internal static class LocalFileRefChecks
         c.Equal("TryGetLocalPath", path, file.TryGetLocalPath());
         c.True("Path 为 file Uri", file.Path.IsFile, file.Path.ToString());
         c.Equal("Path.LocalPath 往返", path, file.Path.LocalPath);
-        c.SameId("StorageId 为本地路径身份", StorageItemId.FromLocalPath(path), file.StorageId);
-        c.SameId("Uri 往返 StorageId（含空格/非 ASCII）", file.StorageId, StorageItemId.FromUri(file.Path));
+        c.SameId("StorageId 为本地路径身份", LocalStorageIdentity.FromLocalPath(path), file.StorageId);
+        c.SameId("Uri 往返 StorageId（含空格/非 ASCII）", file.StorageId, LocalStorageIdentity.FromUri(file.Path));
         c.Equal("Capabilities 为本地能力", StorageCapabilities.Local, file.Capabilities);
 
         var properties = file.GetBasicPropertiesAsync().GetAwaiter().GetResult();

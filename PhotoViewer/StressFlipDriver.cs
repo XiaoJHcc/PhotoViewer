@@ -14,8 +14,9 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.Core.Storage.IO;
 
-namespace PhotoViewer;
+namespace PhotoViewer.Benchmark;
 
 /// <summary>压测翻页模式。</summary>
 public enum StressFlipMode

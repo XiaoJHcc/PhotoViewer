@@ -7,27 +7,21 @@ public readonly record struct StorageItemId
     public string Value { get; }
 
     /// <summary>
-    /// 本地路径身份：绝对化后再取文件系统认得的拼写（见 <see cref="LocalStorageIdentity"/>），
-    /// macOS 上不区分大小写卷的 <c>a.jpg</c> / <c>A.JPG</c> 因此是同一身份。
-    /// 路径不存在或最终项是符号链接时只规范父目录，最终项保留调用方拼写。
+    /// 非本地 URI 的身份：取绝对 URI 串，适用于 <c>content:</c>、<c>https:</c> 等协议源。
+    /// 本地 <c>file:</c> URI 的身份需要文件系统规范化，由
+    /// <c>PhotoViewer.Core.Storage.IO.LocalStorageIdentity.FromUri</c> 构造。
     /// </summary>
-    /// <param name="path">本地路径。</param>
-    /// <returns>本地存储身份。</returns>
-    public static StorageItemId FromLocalPath(string path)
-        => new(LocalStorageIdentity.CreateValueFromFullPath(Path.GetFullPath(path)));
-
-    /// <summary>使用调用方已在所需访问作用域内解析的绝对路径建立身份。</summary>
-    internal static StorageItemId FromResolvedLocalPath(string path)
-        => new(LocalStorageIdentity.CreateValueFromResolvedFullPath(Path.GetFullPath(path)));
-
-    /// <summary>目录枚举时由父目录规范前缀与磁盘名拼出子项身份，避免逐项路径探测。</summary>
-    internal static StorageItemId FromLocalChildPath(string canonicalDirectory, string name)
-        => new(LocalStorageIdentity.CreateValueFromChildPath(canonicalDirectory, name));
-
+    /// <param name="uri">存储项地址。</param>
+    /// <returns>存储身份。</returns>
+    /// <exception cref="ArgumentException"><paramref name="uri"/> 是本地 <c>file:</c> URI。</exception>
     public static StorageItemId FromUri(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
-        return uri.IsFile ? FromLocalPath(uri.LocalPath) : new StorageItemId(uri.AbsoluteUri);
+        if (uri.IsFile)
+            throw new ArgumentException(
+                "本地 file URI 身份由 PhotoViewer.Core.Storage.IO.LocalStorageIdentity.FromUri 构造。",
+                nameof(uri));
+        return new StorageItemId(uri.AbsoluteUri);
     }
 
     public static StorageItemId FromProvider(string provider, string id)

@@ -11,6 +11,7 @@ using Android.Provider;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Android.Core;
 
@@ -56,11 +57,11 @@ internal static class AndroidStorageSupport
     /// </summary>
     internal static StorageItemId CreateStorageId(Uri path, AndroidUri? documentUri, string? documentId, string? localPath)
     {
-        if (localPath != null) return StorageItemId.FromLocalPath(localPath);
+        if (localPath != null) return LocalStorageIdentity.FromLocalPath(localPath);
         string? authority = documentUri?.Authority;
         if (documentId != null && !string.IsNullOrEmpty(authority) && IsContentUri(path))
             return StorageItemId.FromProvider(DocumentProvider, authority + ":" + documentId);
-        return StorageItemId.FromUri(path);
+        return LocalStorageIdentity.FromUri(path);
     }
 
     /// <summary>文档 ID；非 DocumentsProvider 的 content URI 返回 null（此类 Uri 不应被当作文档寻址）。</summary>
@@ -433,7 +434,7 @@ public sealed class AndroidFileRef : IFileRef
         _uri = AndroidUri.FromFile(new Java.IO.File(full))!;
         Path = new Uri(full);
         _metadata = new AndroidDocumentMetadata(System.IO.Path.GetFileName(full), null, null, null, null);
-        _storageId = StorageItemId.FromLocalPath(full);
+        _storageId = LocalStorageIdentity.FromLocalPath(full);
         _profile = profile ?? LocalStorageProfile.Detect(full);
     }
 
@@ -918,7 +919,7 @@ public sealed class AndroidFolderRef : IFolderRef
         _uri = AndroidUri.FromFile(new Java.IO.File(_localPath))!;
         _metadata = new AndroidDocumentMetadata(System.IO.Path.GetFileName(_localPath), null, null, null, null);
         Path = new Uri(_localPath);
-        _storageId = StorageItemId.FromLocalPath(_localPath);
+        _storageId = LocalStorageIdentity.FromLocalPath(_localPath);
         _profile = profile ?? LocalStorageProfile.Detect(_localPath);
     }
 

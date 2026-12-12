@@ -16,6 +16,7 @@ using PhotoViewer.Core;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using PhotoViewer.ViewModels.Settings;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -883,6 +884,7 @@ internal static class MetadataSessionChecks
 
         public string Name { get; }
         public Uri Path { get; }
+        public StorageItemId StorageId => StorageItemId.FromUri(Path);
         public int OpenCount => Volatile.Read(ref _openCount);
         public int BasicPropertiesCalls => Volatile.Read(ref _basicPropertiesCalls);
 
@@ -931,6 +933,7 @@ internal static class MetadataSessionChecks
 
         public string Name { get; }
         public Uri Path { get; }
+        public StorageItemId StorageId => StorageItemId.FromUri(Path);
         public StorageProfile Profile => StorageProfile.RemovableUsb;
         public string? TryGetLocalPath() => null;
 

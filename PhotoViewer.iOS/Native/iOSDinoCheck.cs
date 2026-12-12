@@ -6,6 +6,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.iOS.Core;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.iOS.Native;
 

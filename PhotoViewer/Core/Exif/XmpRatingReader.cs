@@ -7,6 +7,7 @@ using MetadataExtractor.Formats.Xmp;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
 using XmpCore;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Exif;
 

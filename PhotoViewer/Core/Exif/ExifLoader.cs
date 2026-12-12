@@ -11,6 +11,7 @@ using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.FileType;
 using MetadataExtractor.Formats.Xmp;
 using MetadataExtractor;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Exif;
 

@@ -17,6 +17,10 @@ using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.Windows.Core;
 using ReactiveUI.Builder;
 using ReactiveUI;
+using PhotoViewer.Core.Storage.IO;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.Windows.Native;
 

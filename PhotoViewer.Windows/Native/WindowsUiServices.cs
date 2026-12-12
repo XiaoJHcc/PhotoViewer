@@ -8,6 +8,7 @@ using Microsoft.UI.Dispatching;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using Windows.Storage.Pickers;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Windows.Native;
 

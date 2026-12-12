@@ -5,16 +5,13 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
-using PhotoViewer.Core.Library;
-using PhotoViewer.Core.Memory;
 
 namespace CoreContractCheck;
 
 /// <summary>
 /// ARCH-01 编译产物命名空间依赖门禁：直接读取实际加载的 <c>PhotoViewer.dll</c> 元数据，
 /// 覆盖类型基类、接口、字段、方法/属性/事件签名、泛型约束、自定义特性、方法体 IL 与 catch 类型，
-/// 按 <c>Design/backend/00-architecture.md §1</c> 的 B0–B4 归属表校验跨层方向与同层无环，
-/// 并以双刃棘轮白名单锁住当前基线违规：新违规失败，已消失的旧条目同样失败。
+/// 按 <c>Design/backend/00-architecture.md §1</c> 的 B0–B4 归属表硬校验跨层方向、同层无环与根命名空间不承载类型。
 /// </summary>
 internal static class ArchitectureDependencyChecks
 {
@@ -27,8 +24,8 @@ internal static class ArchitectureDependencyChecks
         B4 = 4,
     }
 
-    /// <summary>命名空间归属；父命名空间默认覆盖子命名空间，根 PhotoViewer / PhotoViewer.Core 仅精确匹配。</summary>
-    private sealed record NamespaceRule(string Namespace, Layer Layer, bool IncludesSubnamespaces = true);
+    /// <summary>命名空间归属；父命名空间覆盖其全部子命名空间，更长的登记项优先。</summary>
+    private sealed record NamespaceRule(string Namespace, Layer Layer);
 
     private static readonly NamespaceRule[] NamespaceRegistry =
     [
@@ -62,34 +59,11 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Shared", Layer.B4),
         new("PhotoViewer.Heif", Layer.B4),
 
-        // 压测驱动器只在 Debug 与压测构建中参与编译，根命名空间登记随构型保留。
+        // 压测驱动器只随 Debug 与压测构建参与编译，Release 程序集不含该命名空间。
 #if DEBUG || PHOTOVIEWER_BENCHMARK
-        new("PhotoViewer", Layer.B4, IncludesSubnamespaces: false),
+        new("PhotoViewer.Benchmark", Layer.B4),
 #endif
     ];
-
-    /// <summary>根 <c>PhotoViewer.Core</c> 不承载类型。</summary>
-    private static readonly string[] BaselineRootCoreTypes = [];
-
-    /// <summary>根 PhotoViewer 的现存类型清单；仅在压测驱动器参与编译的构型下存在。</summary>
-    private static readonly string[] BaselineRootTypes =
-    [
-#if DEBUG || PHOTOVIEWER_BENCHMARK
-        "PhotoViewer.StressFlipDriver",
-        "PhotoViewer.StressFlipMode",
-        "PhotoViewer.StressFlipStep",
-#endif
-    ];
-
-    /// <summary>
-    /// 当前基线的跨层逆向 / 同层环边；模块级条目按命名空间对登记，随重构只缩不扩。
-    /// 仅 DINO 专属类型才会触发的条目须放进 <c>#if PHOTOVIEWER_DINO</c>，避免标准版误报陈旧。
-    /// B3 子视图模型经窄端口向组合根发请求，命名空间边无登记项。
-    /// </summary>
-    private static readonly NamespaceAllowance[] BaselineNamespaceAllowances = [];
-
-    /// <summary>精确到类型对的棘轮边：源类型 → 目标类型；根与非根命名空间都先按类型对匹配。</summary>
-    private static readonly TypePairAllowance[] BaselineTypePairAllowances = [];
 
     public static void Run(Checks c)
     {
@@ -100,29 +74,18 @@ internal static class ArchitectureDependencyChecks
             RunNegativeSelfTests(c);
 
             var scan = Scan(context);
-            var report = Validate(
-                scan,
-                NamespaceRegistry,
-                BaselineRootCoreTypes,
-                BaselineRootTypes,
-                BaselineNamespaceAllowances,
-                BaselineTypePairAllowances);
+            var report = Validate(scan, NamespaceRegistry);
 
             Report(c, "未登记命名空间", report.UnregisteredNamespaces,
                 report.UnregisteredNamespaces.Count == 0 ? "全部 PhotoViewer.* 命名空间均已登记归属" : "新增命名空间须先登记层级");
-            Report(c, "根命名空间类型清单", report.RootTypeViolations,
-                report.RootTypeViolations.Count == 0 ? "根 PhotoViewer.Core 与 PhotoViewer 类型均在棘轮清单内" : "根命名空间出现未登记类型或旧白名单已失效");
+            Report(c, "根命名空间类型", report.RootTypeViolations,
+                report.RootTypeViolations.Count == 0 ? "根 PhotoViewer 与 PhotoViewer.Core 不承载类型" : "根命名空间出现类型，须归入已登记的子命名空间");
             Report(c, "跨层逆向依赖", report.ReverseDependencies,
-                report.ReverseDependencies.Count == 0 ? "无 B(n)→B(更高层) 逆向引用" : "存在未登记或已登记待清除的逆向依赖");
+                report.ReverseDependencies.Count == 0 ? "无 B(n)→B(更高层) 逆向引用" : "存在逆向依赖，须改为端口或事件反向通知");
             Report(c, "同层命名空间成环", report.CycleDependencies,
                 report.CycleDependencies.Count == 0 ? "同层命名空间依赖图无环" : "同层命名空间依赖图存在强连通分量");
-            Report(c, "棘轮白名单陈旧条目", report.StaleAllowances,
-                report.StaleAllowances.Count == 0 ? "白名单与现存违规一一对应" : "已修复的旧条目仍留在白名单");
 
-            Console.WriteLine($"  扫描统计：{scan.Namespaces.Count} 个命名空间 / {scan.Edges.Count} 条类型级依赖（源类型→目标类型已归并） / "
-                + $"{report.UsedNamespaceAllowances}/{BaselineNamespaceAllowances.Length} 条命名空间白名单命中 / "
-                + $"{report.UsedTypePairAllowances}/{BaselineTypePairAllowances.Length} 条类型对白名单命中 / "
-                + $"{BaselineRootCoreTypes.Length} 个根 Core 类型 / {BaselineRootTypes.Length} 个根类型");
+            Console.WriteLine($"  扫描统计：{scan.Namespaces.Count} 个命名空间 / {scan.Edges.Count} 条类型级依赖（源类型→目标类型已归并）");
             ViewModelBoundaryChecks(c);
             ViewModelNamespaceEdgeChecks(c, scan);
             RatingCoordinatorBoundaryChecks(c, scan);
@@ -909,28 +872,15 @@ internal static class ArchitectureDependencyChecks
 
     // ---- 校验 ----
 
-    private sealed record NamespaceAllowance(string SourceNamespace, string TargetNamespace, string Reason);
-
-    private sealed record TypePairAllowance(string SourceType, string TargetType, string Reason);
-
     private sealed class ValidationReport
     {
         public List<string> UnregisteredNamespaces { get; } = [];
         public List<string> RootTypeViolations { get; } = [];
         public List<string> ReverseDependencies { get; } = [];
         public List<string> CycleDependencies { get; } = [];
-        public List<string> StaleAllowances { get; } = [];
-        public int UsedNamespaceAllowances { get; set; }
-        public int UsedTypePairAllowances { get; set; }
     }
 
-    private static ValidationReport Validate(
-        ScanResult scan,
-        IReadOnlyList<NamespaceRule> registry,
-        IReadOnlyList<string> rootCoreAllowance,
-        IReadOnlyList<string> rootTypeAllowance,
-        IReadOnlyList<NamespaceAllowance> namespaceAllowances,
-        IReadOnlyList<TypePairAllowance> typePairAllowances)
+    private static ValidationReport Validate(ScanResult scan, IReadOnlyList<NamespaceRule> registry)
     {
         var report = new ValidationReport();
         var allNamespaces = new SortedSet<string>(scan.Namespaces, StringComparer.Ordinal);
@@ -942,11 +892,9 @@ internal static class ArchitectureDependencyChecks
 
         var layers = ResolveLayers(allNamespaces, registry, report.UnregisteredNamespaces);
 
-        ValidateRootTypes(scan, "PhotoViewer.Core", rootCoreAllowance, report);
-        ValidateRootTypes(scan, "PhotoViewer", rootTypeAllowance, report);
+        ValidateRootTypes(scan, "PhotoViewer.Core", report);
+        ValidateRootTypes(scan, "PhotoViewer", report);
 
-        var usedNamespaceAllowances = new HashSet<NamespaceAllowance>();
-        var usedTypePairAllowances = new HashSet<TypePairAllowance>();
         var sameLevelEdges = new HashSet<(string Source, string Target)>();
 
         foreach (var edge in scan.Edges.OrderBy(static edge => edge.SourceType, StringComparer.Ordinal)
@@ -957,14 +905,9 @@ internal static class ArchitectureDependencyChecks
                 continue;
 
             if (sourceLayer < targetLayer)
-            {
-                if (!TryAllow(edge, namespaceAllowances, typePairAllowances, usedNamespaceAllowances, usedTypePairAllowances))
-                    report.ReverseDependencies.Add(Describe(edge, $"逆向 B{(int)sourceLayer}→B{(int)targetLayer}"));
-            }
+                report.ReverseDependencies.Add(Describe(edge, $"逆向 B{(int)sourceLayer}→B{(int)targetLayer}"));
             else if (sourceLayer == targetLayer)
-            {
                 sameLevelEdges.Add((edge.SourceNamespace, edge.TargetNamespace));
-            }
         }
 
         var cyclePairs = FindCycleEdges(sameLevelEdges).ToHashSet();
@@ -972,21 +915,8 @@ internal static class ArchitectureDependencyChecks
                      .Where(candidate => cyclePairs.Contains((candidate.SourceNamespace, candidate.TargetNamespace)))
                      .OrderBy(static candidate => candidate.SourceType, StringComparer.Ordinal)
                      .ThenBy(static candidate => candidate.TargetType, StringComparer.Ordinal))
-        {
-            if (!TryAllow(edge, namespaceAllowances, typePairAllowances, usedNamespaceAllowances, usedTypePairAllowances))
-                report.CycleDependencies.Add(Describe(edge, $"同层 B{(int)layers[edge.SourceNamespace]} 成环"));
-        }
+            report.CycleDependencies.Add(Describe(edge, $"同层 B{(int)layers[edge.SourceNamespace]} 成环"));
 
-        foreach (var allowance in namespaceAllowances)
-            if (!usedNamespaceAllowances.Contains(allowance))
-                report.StaleAllowances.Add($"命名空间对 {allowance.SourceNamespace} → {allowance.TargetNamespace}：{allowance.Reason}");
-
-        foreach (var allowance in typePairAllowances)
-            if (!usedTypePairAllowances.Contains(allowance))
-                report.StaleAllowances.Add($"类型对 {allowance.SourceType} → {allowance.TargetType}：{allowance.Reason}");
-
-        report.UsedNamespaceAllowances = usedNamespaceAllowances.Count;
-        report.UsedTypePairAllowances = usedTypePairAllowances.Count;
         return report;
     }
 
@@ -998,11 +928,13 @@ internal static class ArchitectureDependencyChecks
         var layers = new Dictionary<string, Layer>(StringComparer.Ordinal);
         foreach (var ns in namespaces)
         {
+            // 根 PhotoViewer 与 PhotoViewer.Core 只作命名空间容器，承载类型由 ValidateRootTypes 直接判负。
+            if (ns is "PhotoViewer" or "PhotoViewer.Core") continue;
+
             NamespaceRule? match = null;
             foreach (var rule in registry.OrderByDescending(static rule => rule.Namespace.Length))
             {
-                if (ns == rule.Namespace
-                    || (rule.IncludesSubnamespaces && ns.StartsWith(rule.Namespace + ".", StringComparison.Ordinal)))
+                if (ns == rule.Namespace || ns.StartsWith(rule.Namespace + ".", StringComparison.Ordinal))
                 {
                     match = rule;
                     break;
@@ -1021,55 +953,16 @@ internal static class ArchitectureDependencyChecks
         return layers;
     }
 
+    /// <summary>根 <c>PhotoViewer</c> 与 <c>PhotoViewer.Core</c> 只作命名空间容器，出现任何类型即失败。</summary>
     private static void ValidateRootTypes(
         ScanResult scan,
         string rootNamespace,
-        IReadOnlyList<string> allowance,
         ValidationReport report)
     {
         var actual = rootNamespace == "PhotoViewer.Core" ? scan.RootCoreTypes : scan.RootTypes;
-        var allowed = allowance.ToHashSet(StringComparer.Ordinal);
-
         foreach (var type in actual)
-            if (!allowed.Contains(type))
-                report.RootTypeViolations.Add($"{type}（根命名空间 {rootNamespace} 出现未登记类型）");
-
-        foreach (var type in allowed)
-            if (!actual.Contains(type))
-                report.RootTypeViolations.Add($"{type}（白名单类型已不存在，应删除该棘轮条目）");
+            report.RootTypeViolations.Add($"{type}（根命名空间 {rootNamespace} 不得承载类型）");
     }
-
-    private static bool TryAllow(
-        TypeEdge edge,
-        IReadOnlyList<NamespaceAllowance> namespaceAllowances,
-        IReadOnlyList<TypePairAllowance> typePairAllowances,
-        HashSet<NamespaceAllowance> usedNamespaceAllowances,
-        HashSet<TypePairAllowance> usedTypePairAllowances)
-    {
-        // 根命名空间与非根命名空间都先匹配精确类型对：命名空间级白名单不得放行其它类型。
-        foreach (var allowance in typePairAllowances)
-        {
-            if (allowance.SourceType != edge.SourceType || allowance.TargetType != edge.TargetType) continue;
-            usedTypePairAllowances.Add(allowance);
-            return true;
-        }
-
-        if (IsRootNamespace(edge.SourceNamespace) || IsRootNamespace(edge.TargetNamespace))
-            return false;
-
-        foreach (var allowance in namespaceAllowances)
-        {
-            if (allowance.SourceNamespace != edge.SourceNamespace
-                || allowance.TargetNamespace != edge.TargetNamespace) continue;
-            usedNamespaceAllowances.Add(allowance);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsRootNamespace(string ns) =>
-        ns is "PhotoViewer.Core" or "PhotoViewer";
 
     private static string Describe(TypeEdge edge, string kind) =>
         $"{edge.SourceType} → {edge.TargetType}（{kind}，{edge.SourceNamespace} → {edge.TargetNamespace}，引用位置：{edge.Reason}）";
@@ -1143,26 +1036,26 @@ internal static class ArchitectureDependencyChecks
     // ---- 负向自测 ----
 
     /// <summary>
-    /// 用合成扫描结果走真实校验路径：未登记命名空间、未登记逆向依赖、陈旧白名单都必须失败，
-    /// 同层无环与已登记逆向依赖的基线必须通过。
+    /// 用合成扫描结果走真实校验路径：合规的低层依赖必须通过，
+    /// 未登记命名空间、根命名空间承载类型、逆向依赖与同层成环都必须失败。
     /// </summary>
     private static void RunNegativeSelfTests(Checks c)
     {
         c.Section("ARCH-01 校验器负向自测");
 
         var clean = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
+            new SortedSet<string>(["PhotoViewer.Core.Library", "PhotoViewer.Core.Memory"], StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
             new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader",
+            [new TypeEdge("PhotoViewer.Core.Library", "PhotoViewer.Core.Library.ImageFile",
                 "PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.DecodePriority", "方法签名")]);
 
-        var cleanReport = Validate(clean, NamespaceRegistry, [], [], [], []);
-        SelfTest(c, "正向基线：已登记低层依赖不报错",
+        var cleanReport = Validate(clean, NamespaceRegistry);
+        SelfTest(c, "正向基线：B2 领域层依赖 B1 资源层通过",
             cleanReport.UnregisteredNamespaces.Count == 0
+            && cleanReport.RootTypeViolations.Count == 0
             && cleanReport.ReverseDependencies.Count == 0
-            && cleanReport.CycleDependencies.Count == 0
-            && cleanReport.StaleAllowances.Count == 0,
+            && cleanReport.CycleDependencies.Count == 0,
             DescribeReport(cleanReport));
 
         var layerIssues = new List<string>();
@@ -1185,11 +1078,25 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(StringComparer.Ordinal),
             [new TypeEdge("PhotoViewer.Core.MysteryModule", "PhotoViewer.Core.MysteryModule.MysteryType",
                 "PhotoViewer.Core.MysteryModule", "PhotoViewer.Core.MysteryModule.MysteryType", "字段")]);
-        var unregisteredReport = Validate(unregistered, NamespaceRegistry, [], [], [], []);
+        var unregisteredReport = Validate(unregistered, NamespaceRegistry);
         SelfTest(c, "负向：未登记命名空间明确失败",
             unregisteredReport.UnregisteredNamespaces.Count == 1
             && unregisteredReport.UnregisteredNamespaces[0].Contains("PhotoViewer.Core.MysteryModule", StringComparison.Ordinal),
             DescribeReport(unregisteredReport));
+
+        var rootTypes = new ScanResult(
+            new SortedSet<string>(["PhotoViewer", "PhotoViewer.Core"], StringComparer.Ordinal),
+            new SortedSet<string>(["PhotoViewer.Core.RootScratch"], StringComparer.Ordinal),
+            new SortedSet<string>(["PhotoViewer.StressScratch"], StringComparer.Ordinal),
+            []);
+        var rootTypeReport = Validate(rootTypes, NamespaceRegistry);
+        SelfTest(c, "负向：根 PhotoViewer 与根 PhotoViewer.Core 承载类型明确失败",
+            rootTypeReport.RootTypeViolations.Count == 2
+            && rootTypeReport.RootTypeViolations.Any(detail => detail.Contains("PhotoViewer.StressScratch", StringComparison.Ordinal))
+            && rootTypeReport.RootTypeViolations.Any(detail => detail.Contains("PhotoViewer.Core.RootScratch", StringComparison.Ordinal))
+            && rootTypeReport.ReverseDependencies.Count == 0
+            && rootTypeReport.CycleDependencies.Count == 0,
+            DescribeReport(rootTypeReport));
 
         var reverse = new ScanResult(
             new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
@@ -1197,8 +1104,8 @@ internal static class ArchitectureDependencyChecks
             new SortedSet<string>(StringComparer.Ordinal),
             [new TypeEdge("PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.MemoryGovernor",
                 "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader", "IL 引用")]);
-        var reverseReport = Validate(reverse, NamespaceRegistry, [], [], [], []);
-        SelfTest(c, "负向：新逆向依赖明确失败并报源类型→目标类型",
+        var reverseReport = Validate(reverse, NamespaceRegistry);
+        SelfTest(c, "负向：逆向依赖明确失败并报源类型→目标类型",
             reverseReport.ReverseDependencies.Count == 1
             && reverseReport.ReverseDependencies[0].Contains("PhotoViewer.Core.Memory.MemoryGovernor", StringComparison.Ordinal)
             && reverseReport.ReverseDependencies[0].Contains("→ PhotoViewer.Core.Image.BitmapLoader", StringComparison.Ordinal)
@@ -1215,89 +1122,11 @@ internal static class ArchitectureDependencyChecks
                 new TypeEdge("PhotoViewer.Core.AI", "PhotoViewer.Core.AI.AnalysisResultCache",
                     "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader", "IL 引用"),
             ]);
-        var cycleReport = Validate(cycle, NamespaceRegistry, [], [], [], []);
-        SelfTest(c, "负向：新的同层成环明确失败",
+        var cycleReport = Validate(cycle, NamespaceRegistry);
+        SelfTest(c, "负向：同层成环明确失败",
             cycleReport.CycleDependencies.Count == 2
             && cycleReport.CycleDependencies.All(detail => detail.Contains("同层 B2 成环", StringComparison.Ordinal)),
             DescribeReport(cycleReport));
-
-        var allowedReverse = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.MemoryGovernor",
-                "PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader", "IL 引用")]);
-        var allowedReport = Validate(
-            allowedReverse,
-            NamespaceRegistry,
-            [],
-            [],
-            [new NamespaceAllowance("PhotoViewer.Core.Memory", "PhotoViewer.Core.Image", "自测登记")],
-            []);
-        SelfTest(c, "正向基线：已登记逆向依赖不报错",
-            allowedReport.ReverseDependencies.Count == 0 && allowedReport.StaleAllowances.Count == 0,
-            DescribeReport(allowedReport));
-
-        var exactPair = new TypePairAllowance(
-            "PhotoViewer.Core.Exif.ExifLoader",
-            "PhotoViewer.Core.Library.ImageFile",
-            "自测精确类型对");
-        var exactAllowed = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Library"], StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.ExifLoader",
-                "PhotoViewer.Core.Library", "PhotoViewer.Core.Library.ImageFile", "字段")]);
-        var exactReport = Validate(
-            exactAllowed,
-            NamespaceRegistry,
-            [],
-            [],
-            [],
-            [exactPair]);
-        SelfTest(c, "正向：非根逆向边按精确类型对放行",
-            exactReport.ReverseDependencies.Count == 0
-            && exactReport.StaleAllowances.Count == 0
-            && exactReport.UsedTypePairAllowances == 1,
-            DescribeReport(exactReport));
-
-        var exactEscape = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Exif", "PhotoViewer.Core.Library"], StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Exif", "PhotoViewer.Core.Exif.SessionMetadataCache",
-                "PhotoViewer.Core.Library", "PhotoViewer.Core.Library.ImageFile", "字段")]);
-        var exactEscapeReport = Validate(
-            exactEscape,
-            NamespaceRegistry,
-            [],
-            [],
-            [],
-            [exactPair]);
-        SelfTest(c, "负向：同命名空间的其它类型不能借用精确类型对白名单",
-            exactEscapeReport.ReverseDependencies.Count == 1
-            && exactEscapeReport.ReverseDependencies[0].Contains(
-                "PhotoViewer.Core.Exif.SessionMetadataCache", StringComparison.Ordinal)
-            && exactEscapeReport.StaleAllowances.Count == 1,
-            DescribeReport(exactEscapeReport));
-
-        var stale = new ScanResult(
-            new SortedSet<string>(["PhotoViewer.Core.Memory", "PhotoViewer.Core.Image"], StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            new SortedSet<string>(StringComparer.Ordinal),
-            [new TypeEdge("PhotoViewer.Core.Image", "PhotoViewer.Core.Image.BitmapLoader",
-                "PhotoViewer.Core.Memory", "PhotoViewer.Core.Memory.DecodePriority", "方法签名")]);
-        var staleReport = Validate(
-            stale,
-            NamespaceRegistry,
-            [],
-            [],
-            [new NamespaceAllowance("PhotoViewer.Core.Memory", "PhotoViewer.Core.Image", "自测陈旧")],
-            []);
-        SelfTest(c, "负向：已不存在的旧白名单条目明确失败",
-            staleReport.StaleAllowances.Count == 1
-            && staleReport.StaleAllowances[0].Contains("PhotoViewer.Core.Memory → PhotoViewer.Core.Image", StringComparison.Ordinal),
-            DescribeReport(staleReport));
     }
 
     private static void SelfTest(Checks c, string item, bool passed, string evidence)
@@ -1320,7 +1149,6 @@ internal static class ArchitectureDependencyChecks
         if (report.RootTypeViolations.Count > 0) parts.Add("根类型：" + string.Join("；", report.RootTypeViolations));
         if (report.ReverseDependencies.Count > 0) parts.Add("逆向：" + string.Join("；", report.ReverseDependencies));
         if (report.CycleDependencies.Count > 0) parts.Add("成环：" + string.Join("；", report.CycleDependencies));
-        if (report.StaleAllowances.Count > 0) parts.Add("陈旧：" + string.Join("；", report.StaleAllowances));
         return parts.Count == 0 ? "无违规" : string.Join(" | ", parts);
     }
 }

@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Storage.IO;
+
 namespace CoreContractCheck;
 
 /// <summary>

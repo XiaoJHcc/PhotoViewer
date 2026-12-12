@@ -2,6 +2,7 @@ using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 using PhotoViewer.Mac.Core;
 
 // ========================================================

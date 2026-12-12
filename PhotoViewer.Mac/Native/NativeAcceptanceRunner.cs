@@ -17,6 +17,7 @@ using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
 

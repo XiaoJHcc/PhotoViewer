@@ -12,6 +12,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -802,6 +803,8 @@ internal static class BootstrapAssemblyChecks
         public string Name => Tag;
 
         public Uri Path => new("file:///marker/" + Tag);
+
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(Path.LocalPath);
 
         public string? TryGetLocalPath() => null;
 

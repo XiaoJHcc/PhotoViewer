@@ -13,6 +13,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Image;
 

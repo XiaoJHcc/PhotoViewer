@@ -14,6 +14,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Shared;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Apple;
 

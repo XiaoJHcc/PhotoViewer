@@ -1,5 +1,5 @@
 #if DEBUG || PHOTOVIEWER_BENCHMARK
-using PhotoViewer;
+using PhotoViewer.Benchmark;
 
 namespace CoreContractCheck;
 

@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Text;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Exif;
 

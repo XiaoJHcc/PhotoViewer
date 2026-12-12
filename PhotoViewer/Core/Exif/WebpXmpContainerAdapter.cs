@@ -3,6 +3,7 @@ using PhotoViewer.Core.Diagnostics;
 using System.Buffers.Binary;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Exif;
 

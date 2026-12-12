@@ -1,20 +1,15 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core.Storage;
-
-/// <summary>把远端只读文件落到本地可解码的缓存文件；返回的租约在释放前保证文件不被回收。</summary>
-public interface IFileMaterializer
-{
-    Task<MaterializedFile> MaterializeAsync(IFileRef file, CancellationToken cancellationToken = default);
-}
+namespace PhotoViewer.Core.Storage.IO;
 
 /// <summary>
 /// 落地缓存租约：<see cref="LocalPath"/> 指向完整文件，<see cref="OpenRead"/> 只提供只读流。
 /// 使用期间必须持有本对象，释放后缓存才可能按 LRU 回收对应文件。
 /// </summary>
-public sealed class MaterializedFile : IDisposable
+public sealed class MaterializedFile : IMaterializedFile
 {
     private readonly MaterializedFileCache _cache;
     private readonly MaterializedEntry _entry;
@@ -84,7 +79,7 @@ public sealed class MaterializedFileCache : IFileMaterializer, IDisposable
         TrimLocked();
     }
 
-    public async Task<MaterializedFile> MaterializeAsync(
+    public async Task<IMaterializedFile> MaterializeAsync(
         IFileRef file,
         CancellationToken cancellationToken = default)
     {

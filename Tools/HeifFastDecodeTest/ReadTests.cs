@@ -1,5 +1,6 @@
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace HeifFastDecodeTest;
 
@@ -87,6 +88,7 @@ internal static class ReadTests
     {
         public string Name => "read.heic";
         public Uri Path => new("file:///read.heic");
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(Path.LocalPath);
         public string? TryGetLocalPath() => null;
         public int Opens { get; private set; }
         public CancellationToken OpenToken { get; private set; }

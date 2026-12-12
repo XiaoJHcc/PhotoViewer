@@ -1,4 +1,5 @@
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -172,7 +173,7 @@ internal static class StorageProfileChecks
             : directory;
         var resolvedFolder = new LocalFolderRef(
             lexicalDirectory,
-            StorageItemId.FromLocalPath(directory),
+            LocalStorageIdentity.FromLocalPath(directory),
             StorageProfile.LocalFast);
         var resolvedChild = (await EnumerateAsync(resolvedFolder))
             .OfType<LocalFileRef>()
@@ -321,6 +322,7 @@ internal static class StorageProfileChecks
 
         public string Name => name;
         public Uri Path => new($"ptp://camera/{name}");
+        public StorageItemId StorageId => StorageItemId.FromUri(Path);
         public StorageProfile Profile => StorageProfile.RemoteProtocol;
         public string? TryGetLocalPath() => null;
 
@@ -352,6 +354,8 @@ internal static class StorageProfileChecks
         public string Name => "default";
 
         public Uri Path => new("provider://default/item");
+
+        public StorageItemId StorageId => StorageItemId.FromUri(Path);
 
         public string? TryGetLocalPath() => null;
     }

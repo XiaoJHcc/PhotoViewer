@@ -10,6 +10,7 @@ using PhotoViewer.Core.Storage;
 using PhotoViewer.Heif;
 using PhotoViewer.Windows.Core;
 using SkiaSharp;
+using PhotoViewer.Core.Storage.IO;
 
 namespace HeifFastDecodeTest;
 
@@ -28,6 +29,9 @@ internal static class E2E
 {
     private const int ChartWidth = 1200;
     private const int ChartHeight = 800;
+
+    /// <summary>B1 回落端口实例:8 位出口按(编码, 色彩空间)选择,与产品回落同一份接线。</summary>
+    private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
 
     /// <summary>色卡上 6 块纯色块按码值排列(左→右、上→下)。</summary>
     private static readonly (string Name, int R, int G, int B)[] Patches =
@@ -194,12 +198,19 @@ internal static class E2E
             var sourceSpace = SourceSpaceOf(container.Color, container.Color.IccProfile);
             Console.WriteLine($"{name}: 共享回落 8 位出口(source={(container.Color.HasIccProfile ? "ICC" : "nclx")})");
 
-            using var bgra = LibHeifColorDecoder.Decode(bytes, null, LibHeifOutput.Bgra32Srgb, CancellationToken.None, out var bgraReason);
-            using var rgbaSrgb = LibHeifColorDecoder.Decode(bytes, null, LibHeifOutput.Rgba8Srgb, CancellationToken.None, out var srgbReason);
-            using var rgbaP3 = LibHeifColorDecoder.Decode(bytes, null, LibHeifOutput.Rgba8DisplayP3, CancellationToken.None, out var p3Reason);
+            var bgraResult = LibHeifFallback.Decode(
+                bytes, ProxyDecodeTarget.Full, PixelEncoding.Bgra32, ImageColorSpace.Srgb, CancellationToken.None);
+            var srgbResult = LibHeifFallback.Decode(
+                bytes, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, ImageColorSpace.Srgb, CancellationToken.None);
+            var p3Result = LibHeifFallback.Decode(
+                bytes, ProxyDecodeTarget.Full, PixelEncoding.Rgba8, ImageColorSpace.DisplayP3, CancellationToken.None);
+            using var bgra = bgraResult.Image;
+            using var rgbaSrgb = srgbResult.Image;
+            using var rgbaP3 = p3Result.Image;
             if (bgra is null || rgbaSrgb is null || rgbaP3 is null)
             {
-                Console.WriteLine($"  ! 解码失败 bgra={bgraReason} srgb={srgbReason} p3={p3Reason}");
+                Console.WriteLine($"  ! 解码失败 bgra={bgraResult.FailureReason} "
+                    + $"srgb={srgbResult.FailureReason} p3={p3Result.FailureReason}");
                 failures++;
                 continue;
             }

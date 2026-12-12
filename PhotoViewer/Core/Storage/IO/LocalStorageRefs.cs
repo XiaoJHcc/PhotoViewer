@@ -1,7 +1,8 @@
 using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
+using PhotoViewer.Core.Storage;
 
-namespace PhotoViewer.Core.Storage;
+namespace PhotoViewer.Core.Storage.IO;
 
 public sealed class LocalFileRef : IFileRef
 {
@@ -11,7 +12,7 @@ public sealed class LocalFileRef : IFileRef
     private readonly StorageItemBasicProperties? _enumeratedProperties;
 
     public LocalFileRef(string localPath)
-        : this(localPath, StorageItemId.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)), null)
+        : this(localPath, LocalStorageIdentity.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)), null)
     {
     }
 
@@ -80,7 +81,7 @@ public sealed class LocalFileRef : IFileRef
         var parent = System.IO.Path.GetDirectoryName(_localPath);
         return Task.FromResult<IFolderRef?>(parent == null
             ? null
-            : new LocalFolderRef(parent, StorageItemId.FromLocalPath(parent), _profile));
+            : new LocalFolderRef(parent, LocalStorageIdentity.FromLocalPath(parent), _profile));
     }
 
     public Task<IStorageRandomAccessSession> OpenRandomAccessAsync(
@@ -219,7 +220,7 @@ public sealed class LocalFolderRef : IFolderRef
     private readonly StorageProfile _profile;
 
     public LocalFolderRef(string localPath)
-        : this(localPath, StorageItemId.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)))
+        : this(localPath, LocalStorageIdentity.FromLocalPath(localPath), LocalStorageProfile.Detect(System.IO.Path.GetFullPath(localPath)))
     {
     }
 
@@ -291,7 +292,7 @@ public sealed class LocalFolderRef : IFolderRef
         {
             cancellationToken.ThrowIfCancellationRequested();
             var fullPath = System.IO.Path.Combine(_localPath, entry.Name);
-            var storageId = StorageItemId.FromLocalChildPath(_childIdentityDirectory, entry.Name);
+            var storageId = LocalStorageIdentity.FromLocalChildPath(_childIdentityDirectory, entry.Name);
             if (entry.IsDirectory || IsDirectoryLink(entry, fullPath))
             {
                 // 普通目录直接拼父规范前缀；符号链接目录沿用旧规则，子项身份按链接目标解析。
@@ -328,7 +329,7 @@ public sealed class LocalFolderRef : IFolderRef
             {
                 var attributes = File.GetAttributes(path);
                 return Task.FromResult<IFileRef?>((attributes & FileAttributes.Directory) == 0
-                    ? new LocalFileRef(path, StorageItemId.FromLocalPath(path), _profile, null) : null);
+                    ? new LocalFileRef(path, LocalStorageIdentity.FromLocalPath(path), _profile, null) : null);
             }
             catch (FileNotFoundException)
             {
@@ -351,7 +352,7 @@ public sealed class LocalFolderRef : IFolderRef
         try
         {
             using (new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read)) { }
-            return Task.FromResult<IFileRef>(new LocalFileRef(path, StorageItemId.FromLocalPath(path), _profile, null));
+            return Task.FromResult<IFileRef>(new LocalFileRef(path, LocalStorageIdentity.FromLocalPath(path), _profile, null));
         }
         catch (Exception exception)
         {
@@ -403,7 +404,7 @@ public sealed class LocalFolderRef : IFolderRef
                 throw StorageException.ChangedExternally(name);
             }
 
-            return new LocalFileRef(targetPath, StorageItemId.FromLocalPath(targetPath), _profile, null);
+            return new LocalFileRef(targetPath, LocalStorageIdentity.FromLocalPath(targetPath), _profile, null);
         }
         catch (Exception exception)
         {

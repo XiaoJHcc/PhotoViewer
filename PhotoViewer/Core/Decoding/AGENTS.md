@@ -1,6 +1,6 @@
 # Core/Decoding — 调度器、编解码器与解码端口（B1）
 
-`namespace PhotoViewer.Core.Decoding`（`Heif/` 为 `PhotoViewer.Core.Decoding.Heif`）。向下消费 `Core.Imaging` 的像素载体与纯几何、`Core.Memory` 的缓冲池与票面、`Core.Color` 的色彩转换；平台编解码实现（ImageIO / WIC / MediaCodec / libheif 回落）由四端在启动期注入。
+`namespace PhotoViewer.Core.Decoding`（`Heif/` 为 `PhotoViewer.Core.Decoding.Heif`）。向下消费 `Core.Imaging` 的像素载体与纯几何、`Core.Memory` 的缓冲池与票面、`Core.Color` 的色彩转换；平台编解码实现（ImageIO / WIC / MediaCodec）由四端在启动期注入，libheif 软件回落经本命名空间的回落端口由 B4 `PhotoViewer.Heif` 实现。
 
 | 文件 | 职责 |
 |---|---|
@@ -11,6 +11,7 @@
 | [IPresentationEncodingPolicy.cs](IPresentationEncodingPolicy.cs) | 按尺寸档与压力协商展示编码；平台注入，Core 不判平台。 |
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览：只判格式不 I/O；产物须报全分辨率源尺寸与待应用方向。 |
 | [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面与 `IHeifDecoder` 端口：注入、代理口径、预旋转标记、CPU 预算与每请求独立诊断结果。 |
+| [ILibHeifFallbackDecoder.cs](ILibHeifFallbackDecoder.cs) | libheif 软件回落端口：完整文件字节 → 目标（编码, 色彩空间）产物，同步返回 `HeifDecodeResult`；由 B4 `PhotoViewer.Heif` 实现，链接进 Windows / Android / 验证工具。 |
 | [RawLoader.cs](RawLoader.cs) | RAW 解码门面：扩展名识别、平台分发、代理缩渲染与预旋转标记。 |
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比直方图 + 保色度重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图；分区并行统计、F16 查表、支持取消。 |
@@ -28,4 +29,5 @@
 - **色彩语义单源**：产物色彩只由 `SkiaImageCodec` 的 `ColorSpace`/`IccProfile` 声明，下游不按扩展名或位深猜色域。
 - **F16 纯数值**：F16 缩放走面积平均/Mitchell、方向走 `PixelTransform` 整数置换，不经 Skia 画布；8 位仍走 canvas。
 - **准入与票面**：解码入口按 `DecodeContext` 票面排队，准入统一经 `MemoryGovernor`（P0 豁免但记账）。
+- **回落端口**：libheif 软件回落只经 `ILibHeifFallbackDecoder`（B1 契约），实现方是 B4 `PhotoViewer.Heif`；Apple 端不链接，本命名空间不引用 B4 类型。
 - **方向契约**：产物若已预旋转（ImageIO / libheif）则 `Orientation` 恒 1，并声明 `OutputPreRotated`，`BitmapLoader` 不再二次旋转。

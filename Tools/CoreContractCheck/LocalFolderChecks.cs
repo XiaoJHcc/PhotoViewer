@@ -1,4 +1,5 @@
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -31,7 +32,7 @@ internal static class LocalFolderChecks
         c.Equal("Name", "folder", folder.Name);
         c.Equal("本地路径为绝对路径", directory, folder.TryGetLocalPath());
         c.True("Path 为 file Uri", folder.Path.IsFile, folder.Path.ToString());
-        c.SameId("StorageId 为本地路径身份", StorageItemId.FromLocalPath(directory), folder.StorageId);
+        c.SameId("StorageId 为本地路径身份", LocalStorageIdentity.FromLocalPath(directory), folder.StorageId);
         c.Equal("Capabilities 为本地能力", StorageCapabilities.Local, folder.Capabilities);
 
         var items = new List<IStorageItemRef>();
@@ -89,7 +90,7 @@ internal static class LocalFolderChecks
 
         var createdPath = Path.Combine(directory, "new.jpg");
         var created = await folder.CreateFileAsync("new.jpg");
-        c.SameId("CreateFileAsync 身份", StorageItemId.FromLocalPath(createdPath), created.StorageId);
+        c.SameId("CreateFileAsync 身份", LocalStorageIdentity.FromLocalPath(createdPath), created.StorageId);
         c.True("CreateFileAsync 创建空文件",
             File.Exists(createdPath) && new FileInfo(createdPath).Length == 0);
         await c.ThrowsExactAsync<StorageException>("重复 CreateFileAsync 抛 StorageException",
@@ -124,6 +125,7 @@ internal static class LocalFolderChecks
     {
         public string Name => "provider";
         public Uri Path => new("content://provider/item");
+        public StorageItemId StorageId => StorageItemId.FromUri(Path);
         public string? TryGetLocalPath() => null;
     }
 

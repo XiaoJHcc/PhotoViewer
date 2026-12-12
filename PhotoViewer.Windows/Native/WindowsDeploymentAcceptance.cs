@@ -10,6 +10,7 @@ using LibHeifSharp;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.Windows.Core;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Windows.Native;
 

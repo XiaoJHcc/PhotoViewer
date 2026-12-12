@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace PhotoViewer.Core.Storage;
+namespace PhotoViewer.Core.Storage.IO;
 
 /// <summary>
 /// 元数据头部预读流：首次读取顺序预读 192 KB，窗口内的 Seek / 小读不再触碰底层流；

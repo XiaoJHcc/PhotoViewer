@@ -31,6 +31,7 @@ using PhotoViewer.ViewModels.Settings;
 using AndroidUri = Android.Net.Uri;
 using IOPath = System.IO.Path;
 using JavaFile = Java.IO.File;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Android.Native;
 
@@ -1401,6 +1402,8 @@ internal static partial class AndroidNativeChecks
         public string Name => inner.Name;
         /// <summary>平台路径。</summary>
         public Uri Path => inner.Path;
+        /// <summary>存储身份。</summary>
+        public StorageItemId StorageId => inner.StorageId;
         /// <summary>本地路径。</summary>
         public string? TryGetLocalPath() => inner.TryGetLocalPath();
         /// <summary>读取流。</summary>
@@ -1420,6 +1423,8 @@ internal static partial class AndroidNativeChecks
         public string Name => name;
         /// <summary>平台路径。</summary>
         public Uri Path { get; } = new(path);
+        /// <summary>存储身份。</summary>
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(path);
         /// <summary>本地路径。</summary>
         public string? TryGetLocalPath() => path;
 

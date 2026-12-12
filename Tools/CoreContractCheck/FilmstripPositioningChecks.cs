@@ -5,6 +5,7 @@ using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
 using ReactiveUI;
 using ReactiveUI.Builder;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 

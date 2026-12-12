@@ -45,6 +45,7 @@ using SkiaSharp;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Windows.Native;
 

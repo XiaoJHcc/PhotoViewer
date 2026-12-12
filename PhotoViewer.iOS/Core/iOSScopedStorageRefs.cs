@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.iOS.Core;
 
@@ -94,7 +95,7 @@ internal static class iOSStorageRefs
                 path,
                 isDirectory,
                 false,
-                StorageItemId.FromResolvedLocalPath(identityPath),
+                LocalStorageIdentity.FromResolvedLocalPath(identityPath),
                 AppleStorageProfileProbe.Detect(url, path));
             return true;
         }, out bool started);
@@ -238,7 +239,7 @@ internal sealed class iOSScopedFileRef : IFileRef, IIOSScopedStorageItem
             {
                 using var entries = Directory.EnumerateFileSystemEntries(directory).GetEnumerator();
                 entries.MoveNext();
-                resolved = StorageItemId.FromResolvedLocalPath(
+                resolved = LocalStorageIdentity.FromResolvedLocalPath(
                     LocalStorageIdentity.ResolvePathForIdentity(directory));
                 resolvedProfile = AppleStorageProfileProbe.Detect(url, directory);
                 return true;
@@ -283,7 +284,7 @@ internal sealed class iOSScopedFolderRef : IFolderRef, IIOSScopedStorageItem
         _inner = storageId is { } id
             ? new LocalFolderRef(localPath, id, profile ?? LocalStorageProfile.Detect(localPath))
             : profile is { } explicitProfile
-                ? new LocalFolderRef(localPath, StorageItemId.FromLocalPath(localPath), explicitProfile)
+                ? new LocalFolderRef(localPath, LocalStorageIdentity.FromLocalPath(localPath), explicitProfile)
                 : new LocalFolderRef(localPath);
         SecurityScopedUrls = [.. scopedUrls];
         _scope = scope ?? PlatformSecurityScopeAccess.Instance;

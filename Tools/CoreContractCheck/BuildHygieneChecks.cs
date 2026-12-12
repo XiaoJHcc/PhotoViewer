@@ -88,16 +88,16 @@ internal static class BuildHygieneChecks
 #else
         var stressCompiled = false;
 #endif
-        var stressType = typeof(MainViewModel).Assembly.GetType("PhotoViewer.StressFlipDriver", throwOnError: false);
+        var stressType = typeof(MainViewModel).Assembly.GetType("PhotoViewer.Benchmark.StressFlipDriver", throwOnError: false);
         if (stressCompiled)
         {
             c.True("压测构型共享程序集含压测驱动", stressType != null,
-                "PhotoViewer.dll 中缺少 PhotoViewer.StressFlipDriver");
+                "PhotoViewer.dll 中缺少 PhotoViewer.Benchmark.StressFlipDriver");
         }
         else
         {
             c.True("正式构型共享程序集不含压测驱动", stressType == null,
-                "PhotoViewer.dll 仍含 PhotoViewer.StressFlipDriver");
+                "PhotoViewer.dll 仍含 PhotoViewer.Benchmark.StressFlipDriver");
         }
 
         var driverSource = File.ReadAllText(Path.Combine(repoRoot, "PhotoViewer", "StressFlipDriver.cs"));
@@ -108,6 +108,9 @@ internal static class BuildHygieneChecks
             guardIndex >= 0 && guardIndex < usingIndex && guardIndex < typeIndex
             && driverSource.TrimEnd().EndsWith("#endif", StringComparison.Ordinal),
             "StressFlipDriver.cs 的 using、类型声明与文件尾不在同一压测守卫内");
+        c.True("压测驱动归位 PhotoViewer.Benchmark 命名空间",
+            driverSource.Contains("namespace PhotoViewer.Benchmark;", StringComparison.Ordinal),
+            "StressFlipDriver.cs 未声明 PhotoViewer.Benchmark 命名空间，压测类型会落回根命名空间");
 
         var buildProps = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
         c.True("压测构建开关映射 PHOTOVIEWER_BENCHMARK",

@@ -3,6 +3,7 @@ using Foundation;
 using System.Reactive.Concurrency;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Mac.Native;
 

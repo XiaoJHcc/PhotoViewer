@@ -8,7 +8,7 @@ namespace PhotoViewer.Windows.Core;
 /// <summary>
 /// Windows 卷画像探测：UNC 共享与映射网络盘归入网络文件档；
 /// 可移动盘及 USB 总线外置固定盘归入可移除卷档，其余本地固定盘为本地高速档。
-/// 启动期注入 <see cref="LocalStorageProfile.Configure"/>，每个存储引用只探测一次。
+/// 启动期注入 <see cref="PhotoViewer.Core.Storage.IO.LocalStorageProfile.Configure"/>，每个存储引用只探测一次。
 /// </summary>
 internal static class WindowsStorageProfileProbe
 {

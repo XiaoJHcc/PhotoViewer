@@ -21,6 +21,9 @@ using PhotoViewer.ViewModels.Settings;
 using ReactiveUI.Builder;
 using ReactiveUI;
 using UIKit;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.iOS.Native;
 

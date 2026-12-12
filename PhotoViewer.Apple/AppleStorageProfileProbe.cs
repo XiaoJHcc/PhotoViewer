@@ -8,7 +8,7 @@ namespace PhotoViewer.Apple;
 /// <summary>
 /// 按卷属性把本地绝对路径归类为存储画像：网络卷（SMB/AFP/NFS/WebDAV 等）→ 网络文件，
 /// 可移除外置卷 → USB 档，其余本机卷 → 本地高速档。Mac 与 iOS 共用同一套卷探测，
-/// 启动期由各自壳注入 <see cref="LocalStorageProfile.Configure"/>，每个存储引用只探测一次。
+/// 启动期由各自壳注入 <see cref="PhotoViewer.Core.Storage.IO.LocalStorageProfile.Configure"/>，每个存储引用只探测一次。
 /// </summary>
 internal static class AppleStorageProfileProbe
 {

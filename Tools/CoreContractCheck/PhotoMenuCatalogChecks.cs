@@ -3,6 +3,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -218,6 +219,7 @@ internal static class PhotoMenuCatalogChecks
     {
         public string Name { get; } = name;
         public Uri Path { get; } = new($"file:///stub/{name}");
+        public StorageItemId StorageId => LocalStorageIdentity.FromLocalPath(Path.LocalPath);
         public string? TryGetLocalPath() => null;
         public StorageItemBasicProperties? TryGetEnumeratedBasicProperties() => new(size, DateTimeOffset.UtcNow);
         public Task<StorageItemBasicProperties> GetBasicPropertiesAsync(CancellationToken ct = default)

@@ -4,6 +4,7 @@ using System.IO;
 using Microsoft.Windows.AppLifecycle;
 using PhotoViewer.Core.Storage;
 using Windows.ApplicationModel.Activation;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Windows.Native;
 

@@ -18,6 +18,10 @@ using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
 using ReactiveUI.Builder;
 using ReactiveUI;
+using PhotoViewer.Core.Storage.IO;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+using PhotoViewer.Benchmark;
+#endif
 
 namespace PhotoViewer.Mac.Native;
 
