@@ -18,9 +18,9 @@ namespace PhotoViewer.Windows.Native;
 /// 主图缩放指示器(导航图):右下角缩略图 + 白色可见框 + 缩放百分比
 /// (设计见 IMAGE-06,几何见 <see cref="WindowsLayout"/>)。
 ///
-/// 缩略图由当前主图会话的线性 RGBA16F 代理帧经 Skia 直接缩到导航尺寸并转 sRGB8
-/// (与 macOS 的 <c>MetalPhotoView.CaptureLinearFrame(navigation: true)</c> 同口径:
-/// 只处理导航尺寸的像素,不做全分辨率 CPU 转换),白框与百分比由原生控件绘制。
+/// 缩略图由当前主图会话帧(线性 RGBA16F 或 8 位展示编码)经 Skia 缩到导航尺寸并转 sRGB8;
+/// 8 位帧的大倍率缩小先走共享级联预滤波,只对导航尺寸的像素做绘制与色彩转换,不做全分辨率 CPU 转换。
+/// 白框与百分比由原生控件绘制。
 /// 白框可拖动定位(IMAGE-06):按下框内保留抓取偏移,按在缩略图其他位置先把框心移到该点;
 /// 滚轮仍冒泡给主图做缩放。
 /// </summary>
@@ -294,6 +294,8 @@ internal sealed class WindowsNavigator : Grid
     /// <summary>
     /// 把会话帧缩到导航图尺寸并转 sRGB8:按源帧实际编码与色彩空间包装后绘制到目标 sRGB 位图,
     /// EXIF 方向在绘制矩阵里应用。只对导航尺寸的像素做色彩转换,开销与照片分辨率无关;
+    /// 8 位帧缩小时先按源朝向的目标尺寸做共享级联预滤波,方向矩阵仍按原始源图尺寸,
+    /// 预滤波源映射回整幅源图坐标再缩放,所以整数取整与 EXIF 5–8 的宽高互换都不影响铺满度。
     /// 源像素是零拷贝包装,<c>fixed</c> pin 必须一直活到 <c>DrawImage</c> 返回。
     /// </summary>
     /// <param name="image">会话帧(线性 RGBA16F 或 8 位展示编码、未旋转)。</param>
@@ -330,17 +332,23 @@ internal sealed class WindowsNavigator : Grid
                 using var source = SKImage.FromPixels(info, (IntPtr)pixels, image.Stride)
                     ?? throw new InvalidOperationException("导航图源帧无法包装为 Skia 图像");
                 // 8 位帧的大倍率缩小先走共享级联预滤波；16F 帧不进预滤波，仍按原 Mitchell 口径绘制。
-                SkiaImageCodec.WithPrefilteredSource(source, target, effective =>
+                // 预滤波目标是源朝向尺寸：EXIF 5–8 的显示朝向与源像素宽高互换。
+                int prefilterWidth = image.Orientation >= 5 ? pixelHeight : pixelWidth;
+                int prefilterHeight = image.Orientation >= 5 ? pixelWidth : pixelHeight;
+                SkiaImageCodec.WithPrefilteredSource(source, prefilterWidth, prefilterHeight,
+                    target.ColorType, effective =>
                 {
                     using var canvas = new SKCanvas(target);
                     canvas.Clear(SKColors.Black);
+                    // 方向矩阵按原始源图尺寸：预滤波只改采样密度，绘制再把预滤波源映射回整幅源图坐标，
+                    // 宽高比与铺满度因此不受各级阶段尺寸取整影响。
                     var matrix = BuildOrientationMatrix(
-                        effective.Width, effective.Height, image.Orientation, pixelWidth, pixelHeight);
+                        image.Width, image.Height, image.Orientation, pixelWidth, pixelHeight);
                     canvas.Concat(in matrix);
                     var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
                     canvas.DrawImage(effective,
                         SKRect.Create(0, 0, effective.Width, effective.Height),
-                        SKRect.Create(0, 0, effective.Width, effective.Height),
+                        SKRect.Create(0, 0, image.Width, image.Height),
                         sampling, new SKPaint { IsAntialias = true });
                 });
             }
@@ -383,8 +391,8 @@ internal sealed class WindowsNavigator : Grid
     /// EXIF 方向的绘制矩阵:把源(未旋转)像素坐标映射到显示朝向的目标像素坐标,
     /// 与主图顶点着色器的 UV 置换口径一致(2..8 依次为镜像/翻转/转置/90°…)。
     /// </summary>
-    /// <param name="sourceWidth">参与绘制的源像素宽(预滤波后可能已缩小)。</param>
-    /// <param name="sourceHeight">参与绘制的源像素高。</param>
+    /// <param name="sourceWidth">源图未旋转像素宽（始终是原始源尺寸，不随预滤波缩小）。</param>
+    /// <param name="sourceHeight">源图未旋转像素高（始终是原始源尺寸）。</param>
     /// <param name="orientation">会话帧方向码。</param>
     /// <param name="targetWidth">目标像素宽。</param>
     /// <param name="targetHeight">目标像素高。</param>

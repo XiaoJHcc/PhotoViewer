@@ -294,6 +294,20 @@ public static class SkiaImageCodec
     /// <param name="targetLongEdge">目标长边像素。</param>
     /// <returns>缩放结果;不需要缩放(源已在目标内)返回 null。</returns>
     public static DecodedImage? ScaleToLongEdge(DecodedImage src, int targetLongEdge)
+        => ScaleToLongEdge(src, targetLongEdge, maxBands: null);
+
+    /// <summary>
+    /// 测试专用入口：与 <see cref="ScaleToLongEdge"/> 走同一路径（<see cref="SKBlendMode.Src"/>），
+    /// 可指定行带数，供契约自检核对行带并行与单线程逐像素一致。生产路径不经过本方法。
+    /// </summary>
+    /// <param name="src">源图像，所有权不转移。</param>
+    /// <param name="targetLongEdge">目标长边像素。</param>
+    /// <param name="maxBands">显式行带数；null 为生产默认。</param>
+    /// <returns>缩放结果；失败返回 null。</returns>
+    internal static DecodedImage? ScaleToLongEdgeForTest(DecodedImage src, int targetLongEdge, int? maxBands)
+        => ScaleToLongEdge(src, targetLongEdge, maxBands);
+
+    private static DecodedImage? ScaleToLongEdge(DecodedImage src, int targetLongEdge, int? maxBands)
     {
         if (targetLongEdge <= 0) return null;
         int longEdge = Math.Max(src.Width, src.Height);
@@ -325,7 +339,7 @@ public static class SkiaImageCodec
             using var dst = new SKBitmap(InfoFor(effective.Encoding, targetW, targetH, space.Space));
             using (var sourceImage = FromBytes(effective))
             {
-                DrawMitchellScaled(sourceImage, dst, SKBlendMode.Src);
+                DrawMitchellScaled(sourceImage, dst, SKBlendMode.Src, maxBands);
             }
             return FromSkBitmap(dst, src.SourceWidth, src.SourceHeight, src.ColorSpace, IccOf(src), src.Orientation);
         }
@@ -513,6 +527,8 @@ public static class SkiaImageCodec
     /// <summary>
     /// 用二维面积平均把 8 位源填进阶段目标位图；目标位图沿用调用方的 <see cref="SKImageInfo"/>
     /// （色彩类型、alpha 语义与行距），调用方负责其生命周期。
+    /// 仅接受 <see cref="SKAlphaType.Premul"/> / <see cref="SKAlphaType.Opaque"/> 的 8 位表面：
+    /// 预乘 alpha 的面积平均语义明确，其它位深与 alpha 语义不走级联盒式预滤波。
     /// </summary>
     /// <param name="source">源图像（需可读取光栅像素），所有权不转移。</param>
     /// <param name="target">阶段目标位图。</param>
@@ -633,13 +649,19 @@ public static class SkiaImageCodec
     /// 把源（缩小 ≥2× 时先经一次级联盒式预滤波）交给绘制回调，回调结束即释放中间位图。
     /// 预滤波因此对每次缩放只执行一次，单线程与行带并行、Mitchell 与 Linear 精修共用同一输入。
     /// 平台壳的零拷贝 8 位导航/代理缩放也复用本入口；源或目标不是 8 位四通道时回调直接拿到原源。
+    /// 目标尺寸按**源朝向**给出（预滤波表面自身的宽高），与回调最终绘制到的显示朝向目标无关。
+    /// 仅接受 <see cref="SKAlphaType.Premul"/> / <see cref="SKAlphaType.Opaque"/> 的 8 位表面。
     /// </summary>
     /// <param name="source">源图像，所有权不转移。</param>
-    /// <param name="destination">目标位图（提供阶段位图的格式）。</param>
+    /// <param name="targetWidth">预滤波阶段目标宽（源朝向像素）。</param>
+    /// <param name="targetHeight">预滤波阶段目标高（源朝向像素）。</param>
+    /// <param name="targetColorType">阶段位图的色彩类型（8 位四通道时才预滤波）。</param>
     /// <param name="draw">用有效源执行绘制。</param>
-    internal static void WithPrefilteredSource(SKImage source, SKBitmap destination, Action<SKImage> draw)
+    internal static void WithPrefilteredSource(SKImage source, int targetWidth, int targetHeight,
+        SKColorType targetColorType, Action<SKImage> draw)
     {
-        var prefiltered = PrefilterByBoxHalving(source, destination.Info);
+        var prefiltered = PrefilterByBoxHalving(source,
+            new SKImageInfo(targetWidth, targetHeight, targetColorType));
         SKImage? prefilteredImage = null;
         try
         {
@@ -658,6 +680,13 @@ public static class SkiaImageCodec
             prefiltered?.Dispose();
         }
     }
+
+    /// <summary>目标位图版本：阶段尺寸取位图宽高，色彩类型取位图类型。</summary>
+    /// <param name="source">源图像，所有权不转移。</param>
+    /// <param name="destination">目标位图（提供阶段位图的尺寸与格式）。</param>
+    /// <param name="draw">用有效源执行绘制。</param>
+    internal static void WithPrefilteredSource(SKImage source, SKBitmap destination, Action<SKImage> draw)
+        => WithPrefilteredSource(source, destination.Width, destination.Height, destination.ColorType, draw);
 
     /// <summary>
     /// F16 线性表面的数值重采样(纯托管、不经过 Skia 画布):扩展色域(负值 / &gt;1)逐位保留。

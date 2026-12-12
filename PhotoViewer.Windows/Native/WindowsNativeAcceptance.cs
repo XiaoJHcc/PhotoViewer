@@ -1379,7 +1379,77 @@ internal sealed partial class WindowsMainWindow
             _photo.FitToView();
         }
 
+        await CheckLargeNavigatorFillAsync(checks);
+
         checks.Add("PASS EXIF/orientation fixtures: 1..8 orientation verified on the GPU surface and the navigator (4-corner readback); orientation-6 DisplayCrop preview quadrant; orientation-6 enhanced frame keeps GPU orientation; EXIF block shows f/2.8, 1/250, ISO 400, 75mm");
+    }
+
+    /// <summary>
+    /// 导航图 8 位大图回归:1200×800、EXIF 6 的缩略图必须铺满整个目标(四边无黑带、四角按显示朝向着色),
+    /// 覆盖预滤波目标按源朝向换算、方向矩阵按原始源图尺寸的绘制口径。
+    /// </summary>
+    /// <param name="checks">验收结果收集器</param>
+    private async Task CheckLargeNavigatorFillAsync(List<string> checks)
+    {
+        var path = Path.Combine(SmokeOutputDirectory, "fixtures", "orientations", "orientation-6-large.jpg");
+        await OpenPathsAsync(new[] { path });
+        await WaitForSmokeAsync(() => _main.CurrentFile?.Name == "orientation-6-large.jpg"
+            && _session.Image is { SourceWidth: 1200, SourceHeight: 800, Orientation: 6 }, "大图方向 6 解码");
+        await Task.Delay(120);
+
+        _photo.FitToView();
+        _photo.ZoomBy(1.6);
+        await Task.Delay(120);
+        RequireSmoke(_navigator.Visibility == Visibility.Visible, "大图方向 6 导航图未显示");
+        var pixels = _navigator.ReadThumbnailPixels()
+            ?? throw new InvalidOperationException("大图方向 6 导航图无像素");
+        var width = _navigator.ThumbnailPixelWidth;
+        var height = pixels.Length / 4 / Math.Max(1, width);
+        RequireSmoke(height > width, $"大图方向 6 导航图缩略图未按显示朝向渲染: {width}x{height}");
+
+        var darkest = 255;
+        for (var x = 0; x < width; x++)
+        {
+            var top = x * 4;
+            darkest = Math.Min(darkest, Math.Max(pixels[top + 2], Math.Max(pixels[top + 1], pixels[top])));
+            var bottom = (((height - 1) * width) + x) * 4;
+            darkest = Math.Min(darkest,
+                Math.Max(pixels[bottom + 2], Math.Max(pixels[bottom + 1], pixels[bottom])));
+        }
+
+        for (var y = 0; y < height; y++)
+        {
+            var left = y * width * 4;
+            darkest = Math.Min(darkest,
+                Math.Max(pixels[left + 2], Math.Max(pixels[left + 1], pixels[left])));
+            var right = ((y * width) + width - 1) * 4;
+            darkest = Math.Min(darkest,
+                Math.Max(pixels[right + 2], Math.Max(pixels[right + 1], pixels[right])));
+        }
+
+        // 0.5px 取整造成的半覆盖仍属内容色;真正的黑带会明显低于该阈值。
+        RequireSmoke(darkest >= 32, $"大图方向 6 导航图出现黑带(四边最暗 {darkest})");
+
+        // 缩略图已应用显示器输出转换,颜色分类按当前设备映射比对。
+        string[] expected = ["蓝", "红", "黄", "绿"];
+        (int X, int Y)[] corners = [(1, 1), (width - 2, 1), (1, height - 2), (width - 2, height - 2)];
+        var cornerColors = new string[corners.Length];
+        for (var index = 0; index < corners.Length; index++)
+        {
+            var offset = ((corners[index].Y * width) + corners[index].X) * 4;
+            cornerColors[index] = ClassifyManagedColor(
+                pixels[offset + 2] / 255f, pixels[offset + 1] / 255f, pixels[offset] / 255f, false);
+        }
+
+        for (var index = 0; index < corners.Length; index++)
+        {
+            RequireSmoke(cornerColors[index] == expected[index],
+                $"大图方向 6 导航图第 {index + 1} 角应为{expected[index]},实际{cornerColors[index]}"
+                + $"(size={width}x{height})");
+        }
+
+        checks.Add($"PASS navigator large image: 1200x800 EXIF 6 at {width}x{height}px fills all four edges (darkest {darkest}) with display-oriented corners");
+        _photo.FitToView();
     }
 
     /// <summary>
@@ -1493,7 +1563,7 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(actual == "蓝", $"方向 6 的细节预览裁剪象限应为蓝，实际{actual}");
     }
 
-    /// <summary>生成八个方向的 JPEG(带方向/光圈/快门/ISO/焦距的最小 EXIF APP1)。</summary>
+    /// <summary>生成八个方向的 JPEG(带方向/光圈/快门/ISO/焦距的最小 EXIF APP1),另加一张方向 6 的大图。</summary>
     /// <param name="folder">目标文件夹</param>
     private static void CreateExifFixtures(string folder)
     {
@@ -1502,26 +1572,33 @@ internal sealed partial class WindowsMainWindow
         {
             CreateExifFixture(Path.Combine(folder, $"orientation-{orientation}.jpg"), orientation);
         }
+
+        // 导航图 8 位大图回归:1200×800 方向 6 覆盖源/显示宽高互换与级联预滤波路径。
+        CreateExifFixture(Path.Combine(folder, "orientation-6-large.jpg"), 6, 1200, 800);
     }
 
     /// <summary>写出一张四象限标记照片并拼上最小 EXIF APP1 段(便于肉眼核对朝向)。</summary>
     /// <param name="path">目标路径</param>
     /// <param name="orientation">EXIF 方向(1-8)</param>
-    internal static void CreateExifFixture(string path, int orientation)
+    /// <param name="width">像素宽</param>
+    /// <param name="height">像素高</param>
+    internal static void CreateExifFixture(string path, int orientation, int width = 400, int height = 300)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var bitmap = new SKBitmap(400, 300);
+        using var bitmap = new SKBitmap(width, height);
         using (var canvas = new SKCanvas(bitmap))
         {
+            var halfWidth = width / 2;
+            var halfHeight = height / 2;
             using var paint = new SKPaint();
             paint.Color = SKColors.Red;
-            canvas.DrawRect(0, 0, 200, 150, paint);
+            canvas.DrawRect(0, 0, halfWidth, halfHeight, paint);
             paint.Color = SKColors.Lime;
-            canvas.DrawRect(200, 0, 200, 150, paint);
+            canvas.DrawRect(halfWidth, 0, width - halfWidth, halfHeight, paint);
             paint.Color = SKColors.Blue;
-            canvas.DrawRect(0, 150, 200, 150, paint);
+            canvas.DrawRect(0, halfHeight, halfWidth, height - halfHeight, paint);
             paint.Color = SKColors.Yellow;
-            canvas.DrawRect(200, 150, 200, 150, paint);
+            canvas.DrawRect(halfWidth, halfHeight, width - halfWidth, height - halfHeight, paint);
         }
 
         using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 92);

@@ -27,7 +27,7 @@
 - `PresentationFidelity`：`RgbaF16` 为 2，`Rgba8` 为 1；其他编码调用即抛出，调用方不得自行猜通道布局的保真度。
 - 代理档并发入库用 `Supersedes`：新产物长边更大，或长边相同而保真度更高才替换；否则保留已有条目并释放新产物，避免压力波动导致来回解码。
 - 代理档写入用 `TryUpdate`/`TryAdd` 原子循环；未占优时归还新产物的租约并返回已有条目，已有条目的缓存租约不被覆盖丢失。Full 档写入同样走原子循环：同键并发收尾时替换旧条目并 `Release` 旧缓存租约，不把旧像素泄漏在缓存之外。
-- `HasReusableProxy(filePath, hint, requiredEncoding?)` 只按代理复用规则查 Proxy 与 Full 档，不刷新 `LastAccessTime`、不获取租约，供预取跳过判断使用；以长边上限入参的重载转发为 `DecodeSizeHint.ProxyTo`。
+- `HasReusableProxy(filePath, hint, requiredEncoding?)` 只按代理复用规则查 Proxy 与 Full 档，不刷新 `LastAccessTime`、不获取租约，供预取跳过判断使用；长边上限口径由 `DecodeSizeHint.ProxyTo` 表达。
 
 跨档规则（双向）：
 

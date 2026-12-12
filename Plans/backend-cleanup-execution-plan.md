@@ -797,20 +797,23 @@ flowchart LR
 
 ## 7. 平台构建与真机补验交接清单
 
-Phase A–D 已在 macOS 完成共享 Core 实测、Windows C# 类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release。以下项目须在对应平台运行并关闭；编译结果不能替代原生运行与真机验收。
+Phase A–D 已在 macOS 完成共享 Core 实测、Windows C# 类型检查、macOS 双版 Release、iOS 双版 C# Compile 与 Android 双版 Release。以下项目须在对应平台运行并关闭；编译结果不能替代原生运行与真机验收。本轮已在 Windows 本机完成构建、原生冒烟、色彩专项与 HEIF 子命令实跑，结果见下表。
 
 | 状态 | 平台 | 补验项目 | 关联里程碑与规范 ID | 当前证据与验证命令 / 依据（按 `DEV.md`） |
 |---|---|---|---|---|
-| `[ ]` | **Windows** | Standard & AI 双版 Debug/Release 原生构建与原生冒烟，Standard 原生色彩检查；覆盖展示解码目标、资源逻辑标识、结构化日志与独立数据根 | `A1–D3`、`ARCH-05/06/08`、`APP-04/05` | 双版 `WindowsTypeCheck` 已通过；执行 `dotnet build PhotoViewer.Windows -c Debug -p:PhotoViewerEdition=standard` / `ai`，再跑双版 `--pv-native-smoke` 与 Standard `--pv-native-color` |
-| `[ ]` | **Windows** | `HeifFastDecodeTest` 的 `selftest` / `e2e` / `smoke` / `read` 全运行，覆盖新 libheif 回落端口与既有色彩/租约契约 | `D2`、`DEC-02/05/06` | Release 编译已通过；运行 `dotnet run --project Tools/HeifFastDecodeTest -c Release -- <子命令>` |
-| `[ ]` | **Windows** | 实跑 STOR-01 大小写身份断言：混合大小写、`file:` URI、目录枚举拼接与缺失文件身份一致 | `D3`、`STOR-01` | macOS 对应 5 项均为显式 SKIP；在 Windows 跑双版 `CoreContractCheck`，确认 Windows 分支实际 PASS |
+| `[x]` | **Windows** | Standard & AI 双版 Debug/Release 原生构建与原生冒烟，Standard 原生色彩检查；覆盖展示解码目标、资源逻辑标识、结构化日志与独立数据根 | `A1–D3`、`ARCH-05/06/08`、`APP-04/05` | Debug/Release 双版四构建均 0 警告 0 错误；Standard `--pv-native-smoke` 62 PASS / 0 FAIL、AI 65 PASS / 0 FAIL；Standard `--pv-native-color` 26 PASS + 1 BOUNDARY / 0 FAIL |
+| `[x]` | **Windows** | `HeifFastDecodeTest` 的 `selftest` / `e2e` / `smoke` / `read` 全运行，覆盖新 libheif 回落端口与既有色彩/租约契约 | `D2`、`DEC-02/05/06` | `selftest` / `e2e` / `smoke` / `read` 全部 PASS；`e2e` 快速路径与 libheif 回落逐色块最大 Δ≈0.0005（容差 0.020），48 位通道与 8 位逐色块一致 |
+| `[x]` | **Windows** | 实跑 STOR-01 大小写身份断言：混合大小写、`file:` URI、目录枚举拼接与缺失文件身份一致 | `D3`、`STOR-01` | 双版 `CoreContractCheck` 的 STOR-01 18 项 Windows 断言全部 PASS（混合大小写、全大写、`file:` URI、枚举拼接、缺失文件与创建后身份不变） |
+| `[ ]` | **Windows** | D1 压测构型运行：`-p:PhotoViewerBenchmark=true` 下核对 `--pv-stress` 的 browse / sequential / ab 与 `--pv-perf-probe` | `D1`、`APP-07` | 构建通过不等于运行通过；按 `DEV.md` 构建后以真实照片目录运行，核对 `logs/stress-flip.jsonl` 的完成阶段、`pixelsReadyMs` 与内存账 |
 | `[ ]` | **macOS** | Standard & AI 原生套件冒烟，验证命名空间、宿主端口、结构化日志与独立数据根 `PhotoViewer` / `PhotoViewer AI` | `A1–D3`、`ARCH-01/06/08`、`APP-04/05/06` | 双版 Release 构建已通过；从包内可执行文件运行 `--pv-native-smoke` 全套件 |
 | `[ ]` | **macOS** | 实测 Finder 拖入与目录枚举的 Unicode 规范化一致（NFD/NFC、大小写不敏感/敏感卷） | `D3`、`STOR-01` | 运行 `MacOpenPaths` 拖入与目录枚举实测，对照 `StorageItemId` 一致性 |
-| `[ ]` | **macOS / Windows** | 8 位 ≥2× 预滤波后的色彩、导航图与缩略图观感；核对 DINO 新旧预处理输入及既有特征向量的 cosine 影响 | `C1`、`D3`、`DEC-03`、`AI-04` | 53 项共享缩放回归与 `ColorTestTool` / `ColorEngineLutCheck` 已通过；用真实 P3/RAW/透明样本做原生验收，并抽样重算既有特征向量 |
+| `[ ]` | **macOS / Windows** | 8 位 ≥2× 预滤波后的色彩、导航图与缩略图观感；核对 DINO 新旧预处理输入及既有特征向量的 cosine 影响 | `C1`、`D3`、`DEC-03`、`AI-04` | 53 项共享缩放回归与 `ColorTestTool` / `ColorEngineLutCheck` 已通过；Windows 导航图 EXIF 5–8 大图回归随 `--pv-native-smoke` 通过（1200×800 方向 6 → 150×225，四边最暗 123，四角按显示朝向）；P3 / RAW / 透明原生观感与 DINO 特征 cosine 仍待核 |
 | `[ ]` | **iOS / iPadOS** | Standard & AI 模拟器/真机完整签名构建与核心验收套件，验证沙盒数据根、代理标记与启动装配 | `A1–D3`、`ARCH-01/08`、`APP-04/05` | 双版 Release C# Compile 已通过；完整签名受本机 `codesign` 时间戳错误阻塞。修复签名环境后以 `simctl` / `devicectl` 跑 `--pv-native-{photo,analysis,similarity,tools,settings,faults,edition}-check` |
 | `[ ]` | **iOS / iPadOS** | 退后台活跃闸、预取/批量取消与 `BeginBackgroundTask` 保护不可取消写盘区间 | `A3`、`APP-06`、`ARCH-09` | 真机触发评分写入/特征写库瞬间按 Home，核对写盘完成与日志收尾 |
 | `[ ]` | **iOS / iPadOS** | APFS 上 `library.db` 的 `synchronous=FULL` 连续评分事务延迟 | `A1`、`DATA-03` | 真机运行 `--pv-native-rating-control-check` 并连续点选/快捷键评分 |
 | `[ ]` | **Android** | Standard & AI 真机/模拟器 `pv-check` 全套件（`all`、`background`、`color`、`storage`、`rating-perf`、`edition`、`faults`），并核对 RAW 代理预滤波观感 | `A1–D3`、`APP-05/06`、`DEC-03/05/07` | 双版 Release 完整构建已通过；按 DEV 构建验收包后用 `adb shell am start ... --es pv-check <mode>` |
 | `[ ]` | **Android** | NNAPI 对比 XNNPACK / CPU 推理性能与数值一致性，落地推理加速提供器切换 | `C4`、`APP-05`、`AI-07` | AI 版真机对照 `dinov3_vits16.onnx` 在 NNAPI / XNNPACK / CPU 下的单次耗时与 `cos_mean` |
+
+本机双版 `CoreContractCheck` 合计 3613 / 3577 PASS、各 2 SKIP（macOS 专有 realpath 与 Windows 活动 WAL 迁移降级路径），另有 2 项既有的符号链接子项身份断言失败：Windows 身份按设计只做大小写归一、不跟随链接，这两条断言按 macOS realpath 口径编写，与本轮改动无关，待统一平台口径后单独处理。
 
 独立仓 `Training/DatasetBuilder` 直接引用共享工程，需在其仓库显式绑定并透传 `PhotoViewerEdition=ai`；预滤波口径变化后，训练渲染缓存与既有特征库应按抽样 cosine 结果决定是否重建。

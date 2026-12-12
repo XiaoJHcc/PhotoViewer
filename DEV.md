@@ -26,7 +26,7 @@
 | **Check Windows Native (Standard / AI)** | 构建并运行对应版本的隔离冒烟，结束后自动关闭；失败退出码为 1。 |
 | **Check Windows Color (Standard / AI)** | 构建并运行对应版本的隔离色彩专项（真实 JPEG/HEIF/RAW、显示器 ICC、GPU 输出切换），报告 `color-checks.json`；不改系统显示配置，真屏/跨屏结论另验。 |
 
-两个产品各自使用 `PhotoViewer.Windows/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离。命令行构建、restore、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或非法值直接报错；Tasks 已带参数。两版只支持 `win-x64`，应用 ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，单实例键、激活目标和私有状态各自独立；设置、视图状态、三库、日志与缓存各自落在 `%LOCALAPPDATA%\PhotoViewer` / `%LOCALAPPDATA%\PhotoViewer AI`。显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；分发包文件名仍用 `PhotoViewer-AI`）。
+两个产品各自使用 `PhotoViewer.Windows/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离。命令行构建、restore、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或非法值直接报错；直接构建或还原 `PhotoViewer.sln` 同样须显式传入该参数。Tasks 已带参数。两版只支持 `win-x64`，应用 ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，单实例键、激活目标和私有状态各自独立；设置、视图状态、三库、日志与缓存各自落在 `%LOCALAPPDATA%\PhotoViewer` / `%LOCALAPPDATA%\PhotoViewer AI`。显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；分发包文件名仍用 `PhotoViewer-AI`）。
 
 从仓库根直接打开图片或文件夹：
 
@@ -325,7 +325,7 @@ bash PhotoViewer.Android/setup-android-signing.sh
 
 ## 维护工具
 
-.NET 诊断与契约工具的工程文件显式绑定 AI 版共享 Core（`PhotoViewerEdition=ai`，并经 `ProjectReference` 的 `AdditionalProperties` 透传；`Directory.Build.props` 据此隔离共享工程 `bin/ai/`、`obj/ai/`），需要对照标准版时在命令上加 `-p:PhotoViewerEdition=standard` 覆盖。`Tools/ColorTestTool` 含 DINO 输入对拍，固定 AI 版。`Tools/CoreContractCheck` 常规运行为整库契约自检、不带子命令，双版各跑一次：
+.NET 诊断与契约工具的工程文件显式绑定 AI 版共享 Core（`PhotoViewerEdition=ai`，并经 `ProjectReference` 的 `AdditionalProperties` 透传；`Directory.Build.props` 据此隔离共享工程 `bin/ai/`、`obj/ai/`），需要对照标准版时在命令上加 `-p:PhotoViewerEdition=standard` 覆盖。`Tools/ColorTestTool` 含 DINO 输入对拍，默认 AI 版。`Tools/CoreContractCheck` 常规运行为整库契约自检、不带子命令，双版各跑一次：
 
 ```bash
 dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=standard
@@ -360,10 +360,11 @@ python3 PhotoViewer.Web/tools/subset-icons.py --check # 校验 Web 生成物与�
 
 ### 在 macOS 类型检查 Windows 壳
 
-WinUI XAML 编译器只能在 Windows 上运行。跨平台修改后可先检查 C# 类型，但不能代替 Windows 本机构建和运行：
+WinUI XAML 编译器只能在 Windows 上运行。跨平台修改后可先检查 C# 类型，但不能代替 Windows 本机构建和运行；标准版与 AI 版各编译一次：
 
 ```bash
-dotnet msbuild Tools/WindowsTypeCheck/WindowsTypeCheck.csproj -restore -t:Compile -v:m
+dotnet msbuild Tools/WindowsTypeCheck/WindowsTypeCheck.csproj -restore -t:Compile -v:m -p:PhotoViewerEdition=standard
+dotnet msbuild Tools/WindowsTypeCheck/WindowsTypeCheck.csproj -restore -t:Compile -v:m -p:PhotoViewerEdition=ai
 ```
 
 ### Windows HEVC 解码库

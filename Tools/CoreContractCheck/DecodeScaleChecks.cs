@@ -27,6 +27,8 @@ internal static class DecodeScaleChecks
         CheckMetadataAndAlpha(c);
         CheckIccProfilePath(c);
         CheckBandConsistency(c);
+        CheckSrcBlendBandConsistency(c);
+        CheckNavigatorOrientationFill(c);
     }
 
     /// <summary>8× 1px 黑白条纹：预滤波后每个目标像素都是多列（多行）平均，不再是非黑即白。</summary>
@@ -333,6 +335,260 @@ internal static class DecodeScaleChecks
         var reference = Snapshot(singleBand);
         c.Bytes($"{label}：默认行带与单线程逐像素一致", reference, Snapshot(defaultBands));
         c.Bytes($"{label}：2 行带与单线程逐像素一致", reference, Snapshot(twoBands));
+    }
+
+    /// <summary>
+    /// 真实 <see cref="SKBlendMode.Src"/> 代理缩放（<see cref="SkiaImageCodec.ScaleToLongEdge"/>）同样在预滤波之后
+    /// 按水平行带并行绘制；默认行带与显式 2 带都必须和单线程逐字节一致。
+    /// </summary>
+    private static void CheckSrcBlendBandConsistency(Checks c)
+    {
+        using var source = CreatePattern(2800, 2200);
+        using var defaultBands = SkiaImageCodec.ScaleToLongEdgeForTest(source, 1200, maxBands: null);
+        using var twoBands = SkiaImageCodec.ScaleToLongEdgeForTest(source, 1200, maxBands: 2);
+        using var singleBand = SkiaImageCodec.ScaleToLongEdgeForTest(source, 1200, maxBands: 1);
+        if (defaultBands == null || twoBands == null || singleBand == null)
+        {
+            c.Fail("ScaleToLongEdge（Src）行带一致性产物", "缩放返回 null");
+            return;
+        }
+
+        var reference = Snapshot(singleBand);
+        c.Bytes("ScaleToLongEdge（Src）：默认行带与单线程逐像素一致", reference, Snapshot(defaultBands));
+        c.Bytes("ScaleToLongEdge（Src）：2 行带与单线程逐像素一致", reference, Snapshot(twoBands));
+    }
+
+    /// <summary>
+    /// Windows 导航图 8 位大图回归：未旋转 1200×900 源图 + EXIF 6/8 + 显示朝向目标 180×240 / 225×301。
+    /// 预滤波目标按源朝向换算，方向矩阵始终用原始源图尺寸，绘制把预滤波源映射回整幅源图坐标。
+    /// 因此四边与四角必须全是内容色（无黑带、无压扁），四象限颜色位置按显示朝向正确；
+    /// 225×301 会让某一轴在整数取整处少减半一次，是验证源图坐标映射的关键尺寸。
+    /// </summary>
+    private static void CheckNavigatorOrientationFill(Checks c)
+    {
+        (int Width, int Height)[] targets = [(180, 240), (225, 301)];
+        foreach (var orientation in new[] { 6, 8 })
+        {
+            string[] expected = orientation == 6
+                ? ["蓝", "红", "黄", "绿"]
+                : ["绿", "黄", "红", "蓝"];
+            foreach (var (width, height) in targets)
+            {
+                string label = $"导航图 EXIF {orientation} {width}×{height}";
+                using var source = CreateQuadrants(1200, 900, orientation);
+                using var rendered = RenderNavigatorThumbnail(source, width, height);
+                if (rendered == null)
+                {
+                    c.Fail($"{label} 渲染", "返回 null");
+                    continue;
+                }
+
+                int darkest = 255;
+                for (var x = 0; x < width; x++)
+                {
+                    darkest = Math.Min(darkest, Brightness(rendered, x, 0));
+                    darkest = Math.Min(darkest, Brightness(rendered, x, height - 1));
+                }
+
+                for (var y = 0; y < height; y++)
+                {
+                    darkest = Math.Min(darkest, Brightness(rendered, 0, y));
+                    darkest = Math.Min(darkest, Brightness(rendered, width - 1, y));
+                }
+
+                // 0.5px 取整造成的半覆盖仍属内容色；真正的黑带会明显低于该阈值。
+                c.True($"{label} 四边无黑带（最暗 {darkest}）", darkest >= 32);
+
+                (int X, int Y)[] corners =
+                    [(1, 1), (width - 2, 1), (1, height - 2), (width - 2, height - 2)];
+                var cornerColors = new string[corners.Length];
+                var cornersOk = true;
+                for (var i = 0; i < corners.Length; i++)
+                {
+                    cornerColors[i] = ClassifyQuadrant(rendered, corners[i].X, corners[i].Y);
+                    if (cornerColors[i] != expected[i]) cornersOk = false;
+                }
+
+                c.True($"{label} 四角按显示朝向着色（{string.Join("/", cornerColors)}）", cornersOk);
+
+                (double X, double Y)[] points = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
+                var quadrantColors = new string[points.Length];
+                var quadrantsOk = true;
+                for (var i = 0; i < points.Length; i++)
+                {
+                    var x = Math.Clamp((int)(points[i].X * width), 0, width - 1);
+                    var y = Math.Clamp((int)(points[i].Y * height), 0, height - 1);
+                    quadrantColors[i] = ClassifyQuadrant(rendered, x, y);
+                    if (quadrantColors[i] != expected[i]) quadrantsOk = false;
+                }
+
+                c.True($"{label} 四象限位置正确（{string.Join("/", quadrantColors)}）", quadrantsOk);
+
+                // 中线从左到右、从上到下都必须落在内容里：源朝向与显示朝向不一致时会在这里露出黑带。
+                int left = 0, right = width - 1, top = 0, bottom = height - 1;
+                while (left < width && Brightness(rendered, left, height / 2) < 64) left++;
+                while (right >= 0 && Brightness(rendered, right, height / 2) < 64) right--;
+                while (top < height && Brightness(rendered, width / 2, top) < 64) top++;
+                while (bottom >= 0 && Brightness(rendered, width / 2, bottom) < 64) bottom--;
+                c.True($"{label} 内容铺满目标（X {left}–{right} / Y {top}–{bottom}）",
+                    left <= 1 && right >= width - 2 && top <= 1 && bottom >= height - 2);
+            }
+        }
+
+        // 真实 Windows 会话帧：1200×800 Rgba8 源 + EXIF 6 + 150×225 导航目标（长边 150 逻辑像素 @1.5）。
+        using (var source = CreateQuadrants(1200, 800, 6, PixelEncoding.Rgba8))
+        using (var rendered = RenderNavigatorThumbnail(source, 150, 225))
+        {
+            if (rendered == null)
+            {
+                c.Fail("导航图 1200×800 Rgba8 方向 6", "渲染返回 null");
+                return;
+            }
+
+            (int X, int Y)[] corners = [(1, 1), (148, 1), (1, 223), (148, 223)];
+            string[] expected = ["蓝", "红", "黄", "绿"];
+            var colors = new string[corners.Length];
+            var cornersOk = true;
+            for (var i = 0; i < corners.Length; i++)
+            {
+                colors[i] = ClassifyQuadrant(rendered, corners[i].X, corners[i].Y);
+                if (colors[i] != expected[i]) cornersOk = false;
+            }
+
+            c.True($"导航图 1200×800 Rgba8 方向 6 四角铺满（{string.Join("/", colors)}）", cornersOk);
+        }
+    }
+
+    /// <summary>
+    /// 按 Windows 导航图口径渲染：8 位源零拷贝包装、按源朝向预滤波、原图尺寸方向矩阵、
+    /// 把预滤波源映射回整幅源图坐标后 Mitchell 绘制。断言只读真实像素。
+    /// </summary>
+    private static DecodedImage? RenderNavigatorThumbnail(DecodedImage image, int pixelWidth, int pixelHeight)
+    {
+        using var space = SKColorSpace.CreateSrgb();
+        using var target = new SKBitmap(new SKImageInfo(pixelWidth, pixelHeight,
+            SKColorType.Bgra8888, SKAlphaType.Opaque, space));
+        var sourceColorType = image.Encoding == PixelEncoding.Rgba8
+            ? SKColorType.Rgba8888
+            : SKColorType.Bgra8888;
+        var info = new SKImageInfo(image.Width, image.Height, sourceColorType,
+            SKAlphaType.Opaque, space);
+        using var data = SKData.CreateCopy(image.Pixels);
+        using var source = SKImage.FromPixels(info, data, image.Stride);
+        if (source == null) return null;
+
+        var prefilterWidth = image.Orientation >= 5 ? pixelHeight : pixelWidth;
+        var prefilterHeight = image.Orientation >= 5 ? pixelWidth : pixelHeight;
+        SkiaImageCodec.WithPrefilteredSource(source, prefilterWidth, prefilterHeight,
+            target.ColorType, effective =>
+            {
+                using var canvas = new SKCanvas(target);
+                canvas.Clear(SKColors.Black);
+                var matrix = NavigatorOrientationMatrix(image.Width, image.Height,
+                    image.Orientation, pixelWidth, pixelHeight);
+                canvas.Concat(in matrix);
+                var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
+                canvas.DrawImage(effective,
+                    SKRect.Create(0, 0, effective.Width, effective.Height),
+                    SKRect.Create(0, 0, image.Width, image.Height),
+                    sampling, new SKPaint { IsAntialias = true });
+            });
+
+        return SkiaImageCodec.FromSkBitmap(target, colorSpace: ImageColorSpace.Srgb);
+    }
+
+    /// <summary>与 Windows 导航图相同的 EXIF 方向矩阵（源宽高始终是原始源图尺寸）。</summary>
+    private static SKMatrix NavigatorOrientationMatrix(int sourceWidth, int sourceHeight, int orientation,
+        int targetWidth, int targetHeight)
+    {
+        var scale = Math.Min(targetWidth / (float)(orientation >= 5 ? sourceHeight : sourceWidth),
+            targetHeight / (float)(orientation >= 5 ? sourceWidth : sourceHeight));
+        var drawnWidth = (orientation >= 5 ? sourceHeight : sourceWidth) * scale;
+        var drawnHeight = (orientation >= 5 ? sourceWidth : sourceHeight) * scale;
+        var offsetX = (targetWidth - drawnWidth) / 2;
+        var offsetY = (targetHeight - drawnHeight) / 2;
+
+        var width = drawnWidth;
+        var height = drawnHeight;
+        return orientation switch
+        {
+            2 => new SKMatrix(-scale, 0, offsetX + width, 0, scale, offsetY, 0, 0, 1),
+            3 => new SKMatrix(-scale, 0, offsetX + width, 0, -scale, offsetY + height, 0, 0, 1),
+            4 => new SKMatrix(scale, 0, offsetX, 0, -scale, offsetY + height, 0, 0, 1),
+            5 => new SKMatrix(0, scale, offsetX, scale, 0, offsetY, 0, 0, 1),
+            6 => new SKMatrix(0, -scale, offsetX + width, scale, 0, offsetY, 0, 0, 1),
+            7 => new SKMatrix(0, -scale, offsetX + width, -scale, 0, offsetY + height, 0, 0, 1),
+            8 => new SKMatrix(0, scale, offsetX, -scale, 0, offsetY + height, 0, 0, 1),
+            _ => new SKMatrix(scale, 0, offsetX, 0, scale, offsetY, 0, 0, 1),
+        };
+    }
+
+    /// <summary>四象限素材（未旋转）：左上红、右上绿、左下蓝、右下黄。</summary>
+    private static DecodedImage CreateQuadrants(int width, int height, int orientation,
+        PixelEncoding encoding = PixelEncoding.Bgra32)
+    {
+        var stride = width * DecodedImage.BytesPerPixel(encoding);
+        var pixels = new byte[checked(stride * height)];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var at = y * stride + x * 4;
+                var right = x >= width / 2;
+                var bottom = y >= height / 2;
+                byte blue, green, red;
+                if (!bottom && !right)
+                {
+                    (blue, green, red) = ((byte)0, (byte)0, (byte)255);
+                }
+                else if (!bottom)
+                {
+                    (blue, green, red) = ((byte)0, (byte)255, (byte)0);
+                }
+                else if (!right)
+                {
+                    (blue, green, red) = ((byte)255, (byte)0, (byte)0);
+                }
+                else
+                {
+                    (blue, green, red) = ((byte)0, (byte)255, (byte)255);
+                }
+
+                if (encoding == PixelEncoding.Rgba8)
+                {
+                    pixels[at] = red;
+                    pixels[at + 1] = green;
+                    pixels[at + 2] = blue;
+                }
+                else
+                {
+                    pixels[at] = blue;
+                    pixels[at + 1] = green;
+                    pixels[at + 2] = red;
+                }
+
+                pixels[at + 3] = 255;
+            }
+        }
+
+        return new DecodedImage(pixels, width, height, stride, encoding,
+            ImageColorSpace.Srgb, orientation: orientation);
+    }
+
+    private static int Brightness(DecodedImage image, int x, int y)
+    {
+        var at = y * image.Stride + x * 4;
+        return Math.Max(image.Pixels[at], Math.Max(image.Pixels[at + 1], image.Pixels[at + 2]));
+    }
+
+    private static string ClassifyQuadrant(DecodedImage image, int x, int y)
+    {
+        var at = y * image.Stride + x * 4;
+        byte blue = image.Pixels[at], green = image.Pixels[at + 1], red = image.Pixels[at + 2];
+        if (red > 110 && green > 110) return "黄";
+        if (red > 110) return "红";
+        if (green > 110) return "绿";
+        return "蓝";
     }
 
     private static DecodedImage CreateStripes(int width, int height, bool horizontal)
