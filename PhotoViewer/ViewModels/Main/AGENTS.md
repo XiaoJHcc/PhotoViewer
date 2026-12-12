@@ -35,7 +35,7 @@
 - 打开只经 `OpenCoordinator` 与 `FolderLoadSession`：后发请求作废旧结果，成功后一次提交快照。
 - 筛选、排序、星级与同名合并只在 `PhotoListProjection` 收口，视图模型不各自重算。
 - 评分事务归 `Core.Rating.PhotoRatingCoordinator`（写回、取代与库同步），本层只投影结果与事件。
-- 子视图模型不持有 `MainViewModel`：对组合根只经 `IFilePaneHost` / `IFolderSource` / `IFolderHost` 窄端口，组合根单向持有（`CoreContractCheck` 的 APP-03 断言锁死）。
+- 子视图模型不持有 `MainViewModel`：`FolderViewModel` / `ToolsViewModel` / `ThumbnailListViewModel` / `SimilarityPanelViewModel` 经 `IFilePaneHost` / `IFolderSource` / `IFolderHost` 窄端口与组合根交互，组合根单向持有；同命名空间内 `ControlViewModel` / `RatingSourcesViewModel` / `OpenCoordinator` 仍保留组合根引用（`CoreContractCheck` 的 APP-03 断言锁死已解耦部分）。
 - 相似聚类只在面板展开且文件栏可见时触发，收起即取消在途计算。
 - 栏位显隐与命令由 VM 暴露，原生壳只做绑定与落位。
 

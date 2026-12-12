@@ -199,6 +199,8 @@ public sealed class RollingLogFile : IDisposable
             try
             {
                 if (_currentBytes + payload.Length > MaxFileBytes) Rotate();
+                // 滚动失败可能已把输出端标记为停用：此时不再尝试重新打开文件写入。
+                if (_disabled) return;
                 var stream = _stream ??= OpenCurrent();
                 stream.Write(payload, 0, payload.Length);
                 stream.Flush();
@@ -263,7 +265,9 @@ public sealed class RollingLogFile : IDisposable
     private FileStream OpenCurrent()
     {
         Directory.CreateDirectory(_directory);
-        var stream = new FileStream(CurrentPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        // 允许并发只读与删除：日志查看器/验收工具可在写入端存活期间读取当前文件。
+        var stream = new FileStream(CurrentPath, FileMode.Append, FileAccess.Write,
+            FileShare.ReadWrite | FileShare.Delete);
         _currentBytes = stream.Length;
         return stream;
     }
@@ -289,7 +293,8 @@ public sealed class RollingLogFile : IDisposable
             if (RetainedFiles <= 1)
             {
                 // 只保留当前文件：直接截断，否则下一次追加会继续越过单文件上限。
-                using var truncate = new FileStream(CurrentPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+                using var truncate = new FileStream(CurrentPath, FileMode.Create, FileAccess.Write,
+                    FileShare.ReadWrite | FileShare.Delete);
                 _currentBytes = 0;
                 return;
             }
@@ -318,7 +323,8 @@ public sealed class RollingLogFile : IDisposable
     {
         try
         {
-            using var stream = new FileStream(CurrentPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            using var stream = new FileStream(CurrentPath, FileMode.Create, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete);
         }
         catch (Exception)
         {

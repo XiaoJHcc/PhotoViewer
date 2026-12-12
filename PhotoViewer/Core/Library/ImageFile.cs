@@ -976,7 +976,7 @@ public class ImageFile : ReactiveObject
     public PhotoIdentityProbe? Identity { get; private set; }
 
     /// <summary>
-    /// 文件夹枚举得到的 sidecar 索引；由 <see cref="ViewModels.Main.FolderLoadSession"/> 设置。
+    /// 文件夹枚举得到的 sidecar 索引；由上层目录加载会话设置。
     /// 为 null 时读取才回退到逐文件查找同名 sidecar。
     /// </summary>
     public RatingSidecarIndex? RatingSidecarIndex { get; set; }
@@ -1043,7 +1043,7 @@ public class ImageFile : ReactiveObject
 
     /// <summary>
     /// 抖动判定:null = 未判定(无 CV 缓存或解码失败,不挂徽标);true = 平移/旋转/强旋转抖动;false = 静止/纹理/混乱/弱信号。
-    /// 由 <see cref="PhotoViewer.Core.AI.ShakeFlagService"/> 在文件夹加载完成与批量索引完成后回填。
+    /// 由上层批量分析在文件夹加载完成与索引完成后回填。
     /// </summary>
     public bool? IsShake
     {

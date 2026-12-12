@@ -68,14 +68,15 @@ public static class FilePicker
     private static Func<IFilePickerService, bool>? s_replacementGuard;
 
     /// <summary>
-    /// 安装可替换性守卫（由 Core.Platform 在进程启动时注册）：返回 false 表示装配已冻结，
+    /// 安装可替换性守卫（仅由 Core.Platform 在进程启动时安装一次）：返回 false 表示装配已冻结，
     /// 本门面保持旧实现并抛错。Storage 只持有委托，不反向依赖 Platform。
     /// </summary>
     /// <param name="guard">守卫；入参为待注入实现，返回是否允许替换。</param>
-    public static void InstallReplacementGuard(Func<IFilePickerService, bool> guard)
+    internal static void InstallReplacementGuard(Func<IFilePickerService, bool> guard)
     {
         System.ArgumentNullException.ThrowIfNull(guard);
-        Volatile.Write(ref s_replacementGuard, guard);
+        // 首个守卫生效，后续安装不覆盖，避免运行期替换冻结判定。
+        Interlocked.CompareExchange(ref s_replacementGuard, guard, null);
     }
 
     /// <summary>

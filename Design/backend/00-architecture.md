@@ -24,13 +24,13 @@ flowchart TD
 |---|---|---|---|
 | **B0** | `Core.Design` | 生成令牌与文案目录 | `DesignTokens.g.cs`、`Strings.g.cs`、`StringCatalog` |
 | | `Core.Platform` | 平台端口与进程级纯原语 | `IUiDispatcher`、`IPerformanceBudget`、`IAppResourceProvider`、数据根原语（`ARCH-08`）、统一应用活跃闸与不可取消写盘追踪（`APP-06`）、`UserFacingException`、`StatusMessages` |
-| | `Core.Diagnostics` | 日志与性能轨迹端口（`ARCH-07`） | `AppLog`、`AppLogFactory`、`RollingLogFile`、`PerfTrace` |
+| | `Core.Diagnostics` | 日志门面与私有滚动输出端（`ARCH-07`） | `AppLog`、`AppLogFactory`、`RollingLogFile` |
 | | `Core.Storage` | 存储纯契约 | `StorageItemId`、`IFileRef`、`IFolderRef`、`StorageCapabilities`、`StorageProfile`、`StorageRevision`、`IStorageAccessSession`、`StorageException`、协议源扩展接口、文件选择端口 |
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
 | | `Core.Imaging` | 像素载体与纯几何 | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
 | | `Core.Input` | 平台中立手势模型 | `GestureKey`、`GestureModifiers`、`AppGesture` |
 | **B1** | `Core.Storage.IO` | 存储实现与流 | `LocalFileRef`、`LocalFolderRef`、本地卷画像探测槽、`LocalStorageAccessSessionFactory`、`BufferedHeaderStream`、`MaterializedFileCache` |
-| | `Core.Memory` | 内存治理、缓冲池与准入票面 | `MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`、`DecodeContext`、分析作用域（`BatchAnalysisContext`）、`MemoryAdmissionException`、`ImageBufferPool` |
+| | `Core.Memory` | 内存治理、缓冲池与准入票面 | `MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`、`DecodeContext`、分析作用域（`BatchAnalysisContext`）、`MemoryAdmissionException`、`ImageBufferPool`、`PerfTrace` |
 | | `Core.Database` | 三库门面 | `PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase` |
 | | `Core.Settings` | 设置模型、持久化与命令目录 | `AppSettings`、`SettingsDocumentCodec`、`SettingsRepository`、`SettingsSession`、`ISettingsStore`、`IViewStateStore`、`SettingsCatalog`、`LayoutCapabilities` |
 | | `Core.Color` | 色彩引擎 | `ColorEngine`、`JpegColorMetadata` |

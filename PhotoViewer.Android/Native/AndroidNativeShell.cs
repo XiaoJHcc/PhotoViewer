@@ -351,6 +351,9 @@ public static class AndroidNativeShell
     {
         if (_main != null) return;
 
+        // 上一次真正退出关闭过调度器：同进程重开时先恢复停止源与后台 worker，否则新任务永远排不到执行。
+        DecodeScheduler.Restart();
+
         // SHELL-07：Android 实现手机形态；等值写入在注册表里是幂等的，重建时不会触发冻结异常。
         LayoutCapabilities.PhoneLayoutSupported = true;
 
@@ -419,8 +422,9 @@ public static class AndroidNativeShell
     {
         if (_initialized)
         {
-            // Activity 重建（字体/语言等）后选择器要指向新实例；旧请求按取消收口。
+            // Activity 重建（字体/语言等）后选择器与设置展示器要指向新实例；旧请求按取消收口。
             _filePicker?.Rebind(activity);
+            _settingsPresenter?.Rebind(activity);
             return;
         }
 
@@ -454,6 +458,7 @@ public static class AndroidNativeShell
 #endif
         ConfigureHeifFastDecoder();
         HeifLoader.Initialize(new AndroidLibHeifDecoder());
+        RawLoader.Initialize(new AndroidRawDecoderAdapter());
         _presentationDecoder = new AndroidPresentationDecoder();
         BitmapLoader.InitializePresentationDecoder(_presentationDecoder, new AndroidPresentationEncodingPolicy());
         PerformanceBudget.Initialize(new AndroidPerformanceBudget());

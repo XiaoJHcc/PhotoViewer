@@ -22,6 +22,7 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
     private readonly StorageProfile _profile;
     private readonly Action _onUnavailable;
     private readonly CancellationTokenSource _probeLifetime = new();
+    private readonly CancellationToken _probeToken;
     private readonly CancellationTokenSource _access = new();
 
     private int _probeInFlight;
@@ -36,6 +37,8 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
         _folder = folder ?? throw new ArgumentNullException(nameof(folder));
         _profile = folder.Profile;
         _onUnavailable = onUnavailable ?? throw new ArgumentNullException(nameof(onUnavailable));
+        // 构造期缓存令牌：Dispose 释放令牌源后，在途 CheckAsync 仍能安全读取取消状态而不是触碰已释放的源。
+        _probeToken = _probeLifetime.Token;
     }
 
     /// <summary>目录访问令牌：照片对象与打开会话共享，目录判定不可用或文件源释放即取消。</summary>
@@ -68,7 +71,7 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
 
     private async Task MonitorAsync(TimeSpan interval)
     {
-        var token = _probeLifetime.Token;
+        var token = _probeToken;
         // 协议源不建固定周期探活：其可用性由会话事件驱动；3s 轮询只会和整图拉取抢通道。
         try
         {
@@ -89,7 +92,7 @@ internal sealed class FolderAvailabilityMonitor : IDisposable
     {
         if (_disposed || _unavailable) return;
         if (Interlocked.Exchange(ref _probeInFlight, 1) != 0) return;
-        var token = _probeLifetime.Token;
+        var token = _probeToken;
         try
         {
             await Task.Run(() => _folder.CheckAccessAsync(token), token).ConfigureAwait(false);

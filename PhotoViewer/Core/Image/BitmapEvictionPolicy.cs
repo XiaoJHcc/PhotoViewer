@@ -33,9 +33,21 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
     private readonly SemaphoreSlim _capacitySemaphore = new(1, 1);
 
     // 淘汰保留排名：越靠前的路径越重要（0 = 当前图）。淘汰选择时先淘汰未入排名的 LRU，
-    // 再按排名从最不重要到最重要淘汰；volatile 整体替换，读侧无锁。
-    private volatile string[] _retentionRanking = [];
-    private volatile Dictionary<string, int> _retentionRank = new(StringComparer.Ordinal);
+    // 再按排名从最不重要到最重要淘汰；顺序与查表放在同一不可变快照里整体替换，读侧无锁且不会读到半更新状态。
+    private volatile RetentionSnapshot _retention = RetentionSnapshot.Empty;
+
+    /// <summary>保留排名的不可变快照：有序路径与路径到排名的查表必须来自同一次设置。</summary>
+    private sealed class RetentionSnapshot(string[] ordered, Dictionary<string, int> rank)
+    {
+        public static readonly RetentionSnapshot Empty =
+            new([], new Dictionary<string, int>(StringComparer.Ordinal));
+
+        /// <summary>最重要在前的路径序列。</summary>
+        public string[] Ordered { get; } = ordered;
+
+        /// <summary>路径到排名（0 = 当前图）的查表。</summary>
+        public Dictionary<string, int> Rank { get; } = rank;
+    }
 
     // 用户配置的主分区上限(自动口径下仅张数上限失效，见 EffectiveCacheCount)
     private int _maxCacheCount = 30;
@@ -153,16 +165,18 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
             index++;
         }
         if (index != ordered.Length) Array.Resize(ref ordered, index);
-        _retentionRank = rank;
-        _retentionRanking = ordered;
+        _retention = new RetentionSnapshot(ordered, rank);
     }
 
     /// <summary>路径在保留排名中的位置；未入排名返回 <see cref="int.MaxValue"/>（最不重要）。</summary>
     internal int RetentionRankOf(string path)
-        => _retentionRank.TryGetValue(path, out int rank) ? rank : int.MaxValue;
+    {
+        var snapshot = _retention;
+        return RetentionRankOf(snapshot, path);
+    }
 
-    /// <summary>路径是否在保留排名内（缩略图分区 Caution 修剪只看这个）。</summary>
-    internal bool IsRetained(string path) => _retentionRank.ContainsKey(path);
+    private static int RetentionRankOf(RetentionSnapshot snapshot, string path)
+        => snapshot.Rank.TryGetValue(path, out int rank) ? rank : int.MaxValue;
 
     /// <summary>
     /// 淘汰选择序列（第一个最先淘汰）：
@@ -172,8 +186,9 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
     /// <param name="thumbScope">true = 只在 Thumb 分区选;false = 只在主分区(Full/Proxy)选。</param>
     internal List<KeyValuePair<BitmapCacheKey, BitmapCacheItem>> OrderForEviction(bool thumbScope)
     {
+        var snapshot = _retention;
         var list = _cache.Snapshot(thumbScope);
-        list.Sort(new EvictionOrderComparer(_retentionRank));
+        list.Sort(new EvictionOrderComparer(snapshot.Rank));
         return list;
     }
 
@@ -275,9 +290,10 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
     private KeyValuePair<BitmapCacheKey, BitmapCacheItem>? FindEvictable(
         bool thumbScope, int targetRank, bool canEvictAny)
     {
+        var snapshot = _retention;
         foreach (var kv in OrderForEviction(thumbScope))
         {
-            int rank = RetentionRankOf(kv.Key.Path);
+            int rank = RetentionRankOf(snapshot, kv.Key.Path);
             if (rank == 0) continue;                        // 当前图不因容量被淘汰
             if (canEvictAny || rank > targetRank || (targetRank == int.MaxValue && rank == int.MaxValue))
                 return kv;
@@ -345,31 +361,35 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
                 {
                     case PressureLevel.Caution:
                     {
+                        // 同一轮修剪只读一份快照：排序与“是否在排名内”不会来自两次设置。
+                        var retention = _retention;
                         var victims = OrderForEviction(thumbScope: true)
-                            .Where(kv => !IsRetained(kv.Key.Path))
+                            .Where(kv => !retention.Rank.ContainsKey(kv.Key.Path))
                             .ToList();
                         victims.AddRange(OrderForEviction(thumbScope: false)
-                            .Where(kv => !IsRetained(kv.Key.Path)));
+                            .Where(kv => !retention.Rank.ContainsKey(kv.Key.Path)));
                         _cache.Evict(victims);
                         break;
                     }
                     case PressureLevel.Warning:
                     {
+                        var retention = _retention;
                         var victims = OrderForEviction(thumbScope: false)
-                            .Where(kv => RetentionRankOf(kv.Key.Path) > 3)
+                            .Where(kv => RetentionRankOf(retention, kv.Key.Path) > 3)
                             .ToList();
                         victims.AddRange(OrderForEviction(thumbScope: true)
-                            .Where(kv => !IsRetained(kv.Key.Path)));
+                            .Where(kv => !retention.Rank.ContainsKey(kv.Key.Path)));
                         _cache.Evict(victims);
                         break;
                     }
                     case PressureLevel.Critical:
                     {
+                        var retention = _retention;
                         var all = _cache.Snapshot();
                         if (all.Count == 0) break;
-                        if (_retentionRanking.Length > 0)
+                        if (retention.Ordered.Length > 0)
                         {
-                            _cache.Evict(all.Where(kv => RetentionRankOf(kv.Key.Path) != 0).ToList());
+                            _cache.Evict(all.Where(kv => RetentionRankOf(retention, kv.Key.Path) != 0).ToList());
                         }
                         else
                         {

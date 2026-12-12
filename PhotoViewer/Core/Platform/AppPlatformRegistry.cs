@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Storage;
@@ -183,6 +184,7 @@ public static class AppPlatformRegistry
     public static void Register(AppPlatformSlot slot, object implementation)
     {
         ArgumentNullException.ThrowIfNull(implementation);
+        EnsureSlotContract(slot, implementation);
         bool replacedAfterFreeze = false;
         lock (Gate)
         {
@@ -220,6 +222,8 @@ public static class AppPlatformRegistry
     {
         ArgumentNullException.ThrowIfNull(registrations);
         foreach (var (_, implementation) in registrations) ArgumentNullException.ThrowIfNull(implementation);
+        // 先整体校验类型契约，再做冻结判定与写入：任一槽不符时不得留下半替换状态。
+        foreach (var (slot, implementation) in registrations) EnsureSlotContract(slot, implementation);
 
         bool replacedAfterFreeze = false;
         lock (Gate)
@@ -354,6 +358,13 @@ public static class AppPlatformRegistry
         bool logSinkReady)
     {
         ArgumentNullException.ThrowIfNull(slots);
+        // 槽契约按运行时类型校验：注册了无关对象时不得被当作“已注入”通过必需性检查。
+        foreach (var (slot, value) in slots)
+        {
+            if (slot == AppPlatformSlot.LogSink || value == null) continue;
+            EnsureSlotContract(slot, value);
+        }
+
         var statuses = new List<AppPlatformSlotStatus>(RequiredSlots.Length + 1);
         foreach (var slot in AllSlots)
         {
@@ -434,7 +445,7 @@ public static class AppPlatformRegistry
     ];
 
     /// <summary>APP-05 必需槽清单（装配自检查询口径）。</summary>
-    public static IReadOnlyList<AppPlatformSlot> RequiredSlotsView => RequiredSlots;
+    public static IReadOnlyList<AppPlatformSlot> RequiredSlotsView { get; } = Array.AsReadOnly(RequiredSlots);
 
     private static readonly AppPlatformSlot[] AllSlots =
     [
@@ -459,6 +470,58 @@ public static class AppPlatformRegistry
             }
         });
         return true;
+    }
+
+    /// <summary>
+    /// 槽契约表：注册与装配校验都按实际运行时类型核对，防止把无关对象登记成平台能力。
+    /// B0 不得静态引用 B1 的端口接口（ARCH-01），跨层契约按类型名在运行时解析。
+    /// </summary>
+    private static readonly Lazy<Dictionary<AppPlatformSlot, Type>> SlotContracts =
+        new(BuildSlotContracts, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static Dictionary<AppPlatformSlot, Type> BuildSlotContracts()
+    {
+        var contracts = new Dictionary<AppPlatformSlot, Type>
+        {
+            [AppPlatformSlot.StorageProfileProbe] =
+                typeof(Func<,>).MakeGenericType(typeof(string), typeof(StorageProfile)),
+            [AppPlatformSlot.StorageAccessSessionFactory] = typeof(IStorageAccessSessionFactory),
+            [AppPlatformSlot.PerformanceBudget] = typeof(IPerformanceBudget),
+            [AppPlatformSlot.LayoutCapabilities] = typeof(PlatformLayoutCapabilities),
+            [AppPlatformSlot.UiDispatcher] = typeof(IUiDispatcher),
+            [AppPlatformSlot.AppResourceProvider] = typeof(IAppResourceProvider),
+            [AppPlatformSlot.FilePicker] = typeof(IFilePickerService),
+            [AppPlatformSlot.ExternalOpenBridge] = typeof(ExternalOpenBridge),
+            [AppPlatformSlot.InferenceAccelerator] = typeof(InferenceAcceleration),
+        };
+
+        var crossLayer = new Dictionary<AppPlatformSlot, string>
+        {
+            [AppPlatformSlot.PresentationDecoder] = "PhotoViewer.Core.Decoding.IPresentationImageDecoder",
+            [AppPlatformSlot.PresentationEncodingPolicy] = "PhotoViewer.Core.Decoding.IPresentationEncodingPolicy",
+            [AppPlatformSlot.HeifDecoder] = "PhotoViewer.Core.Decoding.IHeifDecoder",
+            [AppPlatformSlot.RawDecoder] = "PhotoViewer.Core.Decoding.IRawDecoder",
+            [AppPlatformSlot.MemoryBudgetProvider] = "PhotoViewer.Core.Memory.IMemoryBudgetProvider",
+            [AppPlatformSlot.SettingsStore] = "PhotoViewer.Core.Settings.ISettingsStore",
+            [AppPlatformSlot.ViewStateStore] = "PhotoViewer.Core.Settings.IViewStateStore",
+        };
+
+        var assembly = typeof(AppPlatformRegistry).Assembly;
+        foreach (var (slot, typeName) in crossLayer)
+        {
+            if (assembly.GetType(typeName, throwOnError: false) is { } type) contracts[slot] = type;
+        }
+
+        return contracts;
+    }
+
+    /// <summary>校验实现符合槽契约；没有登记契约的槽不限制。</summary>
+    private static void EnsureSlotContract(AppPlatformSlot slot, object implementation)
+    {
+        if (!SlotContracts.Value.TryGetValue(slot, out var contract)) return;
+        if (contract.IsInstanceOfType(implementation)) return;
+        throw new InvalidOperationException(
+            $"平台注册槽 {slot} 需要 {contract} 类型的实现，收到 {implementation.GetType().FullName}（APP-05）。");
     }
 
     /// <summary>

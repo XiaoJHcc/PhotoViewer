@@ -253,13 +253,21 @@ internal sealed class BitmapCacheStore
         PublishAdded(filePath, ImageSizeClass.Full);
     }
 
-    /// <summary>写入缩略图分区（替换同键旧条目）；分区上限修剪由 <see cref="BitmapEvictionPolicy"/> 执行。</summary>
+    /// <summary>写入缩略图分区（原子替换同键旧条目，旧条目的缓存租约恰好归还一次）。</summary>
     internal void StoreThumbnail(string filePath, DecodedImage image)
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Thumb);
-        if (_cache.TryRemove(key, out var old))
-            old.Image.Dispose();
-        _cache[key] = new BitmapCacheItem(image, filePath, ImageSizeClass.Thumb);
+        var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Thumb);
+        while (true)
+        {
+            if (_cache.TryGetValue(key, out var old))
+            {
+                if (!_cache.TryUpdate(key, replacement, old)) continue;
+                old.Image.Release();
+                break;
+            }
+            if (_cache.TryAdd(key, replacement)) break;
+        }
         PublishAdded(filePath, ImageSizeClass.Thumb);
     }
 
@@ -282,9 +290,9 @@ internal sealed class BitmapCacheStore
         {
             try
             {
-                var items = _cache.ToList();
-                _cache.Clear();
-                PublishRemoved(items.Select(kv => (kv.Key, kv.Value)).ToList());
+                // 逐项走 TryRemove：与并发写入/淘汰竞争时只有真正移除成功的条目会归还租约，
+                // 不会出现“先快照 Clear 再统一释放”导致的重复归还。
+                Evict(_cache.ToList());
                 Log.LogDebug("Cache cleared");
             }
             catch (Exception ex)
@@ -313,13 +321,20 @@ internal sealed class BitmapCacheStore
     internal void PublishRemoved(List<(BitmapCacheKey Key, BitmapCacheItem Item)> removed)
     {
         if (removed.Count == 0) return;
-        UiDispatcher.Post(() =>
+        try
         {
-            foreach (var (key, _) in removed)
-                CacheStatusChanged?.Invoke(key.Path, key.Class, false);
-        });
-        foreach (var (_, item) in removed)
-            item.Image.Release();
+            UiDispatcher.Post(() =>
+            {
+                foreach (var (key, _) in removed)
+                    CacheStatusChanged?.Invoke(key.Path, key.Class, false);
+            });
+        }
+        finally
+        {
+            // 已从字典移除的租约无论事件投递是否成功都必须归还，否则这张缓存项永远回不了池。
+            foreach (var (_, item) in removed)
+                item.Image.Release();
+        }
     }
 
     private void PublishAdded(string filePath, ImageSizeClass sizeClass)

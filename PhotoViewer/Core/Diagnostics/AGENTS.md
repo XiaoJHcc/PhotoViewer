@@ -19,4 +19,4 @@
 - 默认最低级别 `Debug`：常驻切图、开目录等诊断真实落盘；文件按 4 MB × 3 份滚动，`RollingLogFile` 关闭后不再重开，单条超限记录与只保留一份的配置都不越过上限。
 - 结构化事件流（JSONL）用 `dropOversizedRecords: true`：单条超限整条丢弃，不做省略号截断，保证每行仍是完整 JSON。
 - 装配自检后 `AppLog.Freeze` 拒绝更换工厂（被拒绝的工厂立即释放）；宿主退出第 7 步调用 `AppLog.Shutdown` 释放工厂并关闭门面，关闭后不可重开。
-- 平台输出端：Windows 走 `Trace` + `OutputDebugString`（Release 也有平台日志）；Apple 走 Foundation `NSLog`（固定单参调用 + `%%` 转义，不进可变参数 ABI）；Android 走 Logcat。
+- 平台输出端：Windows 走 `Trace.WriteLine`（默认侦听器转到调试器输出，Release 同样有效）；Apple 走 Foundation `NSLog`（固定单参调用 + `%%` 转义，不进可变参数 ABI）；Android 走 Logcat。

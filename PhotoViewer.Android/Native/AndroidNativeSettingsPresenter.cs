@@ -31,7 +31,7 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
 {
-    private readonly Activity _activity;
+    private Activity _activity;
     private BottomSheetDialog? _dialog;
     private static AndroidSettingsSheetView? _current;
     private static BottomSheetDialog? _currentDialog;
@@ -39,6 +39,10 @@ public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
     /// <summary>绑定宿主 Activity。</summary>
     /// <param name="activity">原生壳 Activity。</param>
     public AndroidNativeSettingsPresenter(Activity activity) => _activity = activity;
+
+    /// <summary>Activity 重建后把设置展示器重新绑定到新宿主。</summary>
+    /// <param name="activity">新的原生壳 Activity。</param>
+    internal void Rebind(Activity activity) => _activity = activity;
 
     /// <summary>当前是否已有打开中的设置 sheet。</summary>
     public static bool IsOpen => _current != null;

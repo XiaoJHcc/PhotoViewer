@@ -36,9 +36,11 @@ public static class DecodeScheduler
     private static readonly Dictionary<string, WorkItem> _queued = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> _activeKeys = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim _signal = new(0);
-    private static readonly CancellationTokenSource _shutdownCts = new();
+    // 可重建的全局停止源：宿主同进程退出再进入时由 Restart 换新，旧任务的 token 仍保持已取消。
+    private static CancellationTokenSource _shutdownCts = new();
     private static long _seqCounter;
     private static int _workerCount;
+    private static int _workerGeneration;
     private static int _p0InFlight;
     // 「可沿 P0 并行」通道当前在执行几个（上限 MaxAlongsideParallelism）
     private static int _runAlongsideP0Active;
@@ -346,7 +348,37 @@ public static class DecodeScheduler
     /// <summary>
     /// 全局停止:取消所有在途工作项的 token,worker 循环退出。
     /// </summary>
-    public static void Shutdown() => _shutdownCts.Cancel();
+    public static void Shutdown()
+    {
+        CancellationTokenSource source;
+        lock (_gate) source = _shutdownCts;
+        source.Cancel();
+    }
+
+    /// <summary>
+    /// 同进程重新进入时的幂等恢复入口：仅在当前已处于关闭态时重建停止源、清掉上一轮生命周期的排队项，
+    /// 并允许后续提交重新拉起后台 worker；运行态下为空操作。在途项仍按各自的旧 token 收尾。
+    /// </summary>
+    public static void Restart()
+    {
+        lock (_gate)
+        {
+            if (!_shutdownCts.IsCancellationRequested) return;
+
+            // 上一代 worker 已按旧 token 退出或正在退出：重置计数并推进代数，避免它们回落后误减新一代码。
+            _workerGeneration++;
+            _workerCount = 0;
+
+            // 排队项属于已结束的会话，不能再在新会话里执行；在途项继续保持登记直到自身收尾。
+            int droppedForeground = _queued.Values.Count(item => item.Priority == DecodePriority.P1_HighValue);
+            foreach (var key in _queued.Keys) _activeKeys.Remove(key);
+            _queued.Clear();
+            _p1QueuedCount = Math.Max(0, _p1QueuedCount - droppedForeground);
+            SignalForegroundIdleIfReadyLocked();
+
+            _shutdownCts = new CancellationTokenSource();
+        }
+    }
 
     private static void EnsureWorkersLocked()
     {
@@ -354,7 +386,8 @@ public static class DecodeScheduler
         while (_workerCount < target)
         {
             _workerCount++;
-            _ = Task.Run(WorkerLoopAsync);
+            int generation = _workerGeneration;
+            _ = Task.Run(() => WorkerLoopAsync(generation));
         }
     }
 
@@ -363,19 +396,23 @@ public static class DecodeScheduler
     /// 「可沿 P0 并行」的项由 <see cref="PumpAlongsideLocked"/> 在独立通道执行,这里只在 P0 空闲时兜底接到它们。
     /// 工作项异常吞掉并记日志,绝不弄死循环。并发度下调时超额 worker 自行退出。
     /// </summary>
-    private static async Task WorkerLoopAsync()
+    /// <param name="generation">创建该 worker 时的代数；关闭后重建会推进代数，旧 worker 看到代数不符即退出。</param>
+    private static async Task WorkerLoopAsync(int generation)
     {
-        while (!_shutdownCts.IsCancellationRequested)
+        while (true)
         {
             WorkItem? item = null;
+            CancellationToken token;
             lock (_gate)
             {
+                if (generation != _workerGeneration) return;
                 if (_workerCount > Math.Max(1, MaxBackgroundParallelism))
                 {
                     _workerCount--;
                     return;
                 }
-                if (Volatile.Read(ref _p0InFlight) == 0)
+                token = _shutdownCts.Token;
+                if (!token.IsCancellationRequested && Volatile.Read(ref _p0InFlight) == 0)
                     item = DequeueNextLocked();
             }
 
@@ -383,7 +420,7 @@ public static class DecodeScheduler
             {
                 try
                 {
-                    await _signal.WaitAsync(50, _shutdownCts.Token).ConfigureAwait(false);
+                    await _signal.WaitAsync(50, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
