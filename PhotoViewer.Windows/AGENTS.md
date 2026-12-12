@@ -1,9 +1,10 @@
-# PhotoViewer.Windows — WinUI 3 原生壳
+# PhotoViewer.Windows — WinUI 3 原生壳（B4）
 
 ## 定位与上游链接
 
-Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享工程接到 Windows 平台能力上。
+Windows 头工程属 **B4 层**原生壳，用 WinUI 3、D3D11 与 DXGI 构建原生界面，并向 B3 [PhotoViewer.Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md) 注册 17 槽平台能力（16 必需 + AI 版可选 DirectML 推理加速），启动完成执行 `VerifyAssemblyComplete` 自检并冻结平台注册槽。
 
+- 后台分层与装配：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md) · [07-settings-app.md](../Design/backend/07-settings-app.md)（APP-04/05） · [Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md)
 - 架构：[architecture.md §5.8](../Design/architecture.md#58-windows-原生看图链路)
 - 设计规则与状态：[platforms.md](../Design/platforms.md) · [Design/README.md](../Design/README.md)
 - 运行、验收与发布：[DEV.md § Windows](../DEV.md#windows)
@@ -14,7 +15,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 ### Native/ — 启动与窗口
 | 文件 | 职责 |
 |---|---|
-| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器、应用数据根（`%LOCALAPPDATA%\PhotoViewer` / `PhotoViewer AI`）、平台门面注入、外部打开与单实例桥接登记、`VerifyAssemblyComplete` 装配自检与退出第 7 步释放日志输出端。 |
+| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器、应用数据根（`%LOCALAPPDATA%\PhotoViewer` / `PhotoViewer AI`）、向 B3 `AppBootstrap` 注册平台能力、外部打开与单实例桥接登记、`VerifyAssemblyComplete` 装配自检与冻结，以及退出第 7 步释放日志输出端。 |
 | [WindowsDebugLogProvider.cs](Native/WindowsDebugLogProvider.cs) | 平台日志输出端：单一路径写 `Trace`（默认侦听器转调试器输出，Release 同样有效），与数据根私有滚动日志文件一起构成 `Core.Diagnostics` 的输出端。 |
 | [WindowsMainWindow.cs](Native/WindowsMainWindow.cs)、[WindowsMainWindow.Color.cs](Native/WindowsMainWindow.Color.cs) | 主窗口外壳、共享分区落位与显示器色彩接线。 |
 | [WindowsTitleBar.cs](Native/WindowsTitleBar.cs)、[WindowsTitleBarBackdrop.cs](Native/WindowsTitleBarBackdrop.cs) | 桌面标题栏、caption 拖动区与标题栏材质。 |
@@ -48,7 +49,7 @@ Windows 头工程用 WinUI 3、D3D11 与 DXGI 构建原生界面，并把共享�
 | 文件 | 职责 |
 |---|---|
 | [WindowsPresentationDecoder.cs](Core/WindowsPresentationDecoder.cs)、[WindowsPresentationEncodingPolicy.cs](Core/WindowsPresentationEncodingPolicy.cs)、[WindowsGpuColor.cs](Core/WindowsGpuColor.cs)、[WindowsHardwareHevcDecoder.cs](Core/WindowsHardwareHevcDecoder.cs)、[LibHeifDecoder.cs](Core/LibHeifDecoder.cs) | 展示解码入口、8 位优先编码策略、D3D11 GPU 色彩线性化契约、常驻 D3D11VA HEIF 硬解池与 libheif 回落。 |
-| [WindowsRawDecoder.cs](Core/WindowsRawDecoder.cs)、[WindowsRawSourceCache.cs](Core/WindowsRawSourceCache.cs) | WIC RAW 解码与开发源缓存。 |
+| [WindowsRawDecoder.cs](Core/WindowsRawDecoder.cs)、[WindowsRawDecoderAdapter.cs](Core/WindowsRawDecoderAdapter.cs)、[WindowsRawSourceCache.cs](Core/WindowsRawSourceCache.cs) | WIC RAW 解码、`IRawDecoder` 适配器（WIC 不可用/失败时退回整幅内嵌 JPEG、`OutputPreRotated = false` 与代理长边缩放）与开发源缓存。 |
 | [WindowsMemoryBudgetProvider.cs](Core/WindowsMemoryBudgetProvider.cs)、[WindowsPerformanceBudget.cs](Core/WindowsPerformanceBudget.cs) | 内存预算与性能默认值。 |
 | [WindowsStorageProfileProbe.cs](Core/WindowsStorageProfileProbe.cs) | 本地卷画像：UNC/映射网络盘、可移动盘与 USB 总线外置盘分类，启动期注入共享探测。 |
 

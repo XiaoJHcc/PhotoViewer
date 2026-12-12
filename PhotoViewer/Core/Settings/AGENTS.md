@@ -1,29 +1,42 @@
-# Core/Settings — 设置持久化
+# Core/Settings — 设置快照、编解码与单写者持久化（B1）
 
-> 模块内手册。设置页 VM（10 个 partial + `MoveCommandParameter`）在 [ViewModels/Settings/](../../ViewModels/Settings/)，原生设置展示器与会话端口在 [ViewModels/Hosting/](../../ViewModels/Hosting/)；四个平台均原生实现并共享同一份 VM。
+## 定位与上游链接
 
-`namespace PhotoViewer.Core.Settings`
+`namespace PhotoViewer.Core.Settings`。管理不可变应用设置快照、源生成 JSON 编解码、单写者仓库、编辑会话与功能开放策略；上游见 [docs/backend-architecture.md](../../../docs/backend-architecture.md)、[00-architecture.md](../../../Design/backend/00-architecture.md)、[07-settings-app.md](../../../Design/backend/07-settings-app.md)（CONF-01–05）与 [settings.md](../../../Design/spec/settings.md)（SETTINGS-05/09/14）。
 
-- 默认设置文件路径来自 `Core.Platform.AppDataRoot`（`settings.json`），由核心平台原语统一解析应用目录。
-- 版本、归一化、唯一写者与失败保留 last good 的口径见 [SETTINGS-14](../../../Design/spec/settings.md)；文档只存行为设置，视图状态走 `IViewStateStore`。
-- 编解码只做忠实结构映射，不以特性开关篡改持久化字段；产品功能开放由 `FeatureExposurePolicy` 独立控制（当前 `IsRatingDatabaseExposed = false`），底层设置模型与库门面保持可测。
-- 本模块独有的 codec 范围：缓存张数 1–400、缓存内存 512–32768 MB、滚动预载延时 100–2000 ms（步进 100）；延时的输入与文档读写统一走 `NormalizeVisibleCenterDelayMs`。
-- 仓库并发：初始化读取与提交写入经同一写锁串行；提交 = 归一化 → `SaveAsync` → 成功后发布 `Current`，未修改不写盘；不可写状态绝不覆盖原文件。
+## 依赖与消费边界
+
+- **依赖**：B0 `Core.Design`、`Core.Diagnostics`、`Core.Input`、`Core.Platform`、`Core.Storage`；B1 `Core.Storage.IO`。
+- **主要消费方**：B2 `Core.Library`、`Core.Rating`；B3 `ViewModels.Settings`、`ViewModels.Main`（含 `.File`）、`ViewModels.Hosting`、`Bootstrap`；B4 四端头工程、`PhotoViewer.Apple`、`PhotoViewer.Shared`。
+- **硬边界**：禁止依赖 B2/B3/B4，同层仅单向消费 `Core.Storage.IO`；设置页 VM（[ViewModels/Settings/](../../ViewModels/Settings/)）与宿主端口（[ViewModels/Hosting/](../../ViewModels/Hosting/)）不在本模块。
+
+## 代码文件索引
 
 | 文件 | 职责 |
 |---|---|
-| [AppSettings.cs](AppSettings.cs) | 不可变快照：`sealed record` + `ImmutableArray`，`with` 派生，`ContentEquals` 判定是否写盘；只含行为设置。 |
-| [SettingsCatalog.cs](SettingsCatalog.cs) | 文件格式、EXIF 字段与命令目录及默认表；命令名、提示、图标、扩展名按 id 派生，展示字段不进文档。 |
-| [PhoneControlCommands.cs](PhoneControlCommands.cs) | 手机控制栏有效命令投影：跳过被组合上下张覆盖的单项，按勾选顺序最多三项。 |
-| [SettingsDefaults.cs](SettingsDefaults.cs) | 首次运行默认值：按 `IPerformanceBudget` 推导缓存内存/张数与解码并发，预载份数随推荐张数收敛。 |
-| [SettingsDocumentCodec.cs](SettingsDocumentCodec.cs) | 文档编解码与归一化：缺字段取默认、未知项忽略、三表按 id 合并保序、数值夹取；持久化字段忠实往返。 |
-| [FeatureExposurePolicy.cs](FeatureExposurePolicy.cs) | 产品功能开放策略：当前不暴露星级数据库产品入口；产品运行入口受其门控，未来只翻策略常量。 |
-| [SettingsDocumentDto.cs](SettingsDocumentDto.cs) / [SettingsDocumentJsonContext.cs](SettingsDocumentJsonContext.cs) | 文档 DTO 与源生成上下文：可空字段只表示 JSON 缺失，序列化走源生成避免反射。 |
-| [SettingsRepository.cs](SettingsRepository.cs) | 唯一写者：读写经写锁串行；损坏/旧版先备份（最多 3 份）再以默认值启动；并发口径见上方条目。 |
-| [SettingsSession.cs](SettingsSession.cs) | 编辑会话：持有独立 draft，`CommitAsync` 一次提交，首次成功后重复调用直接返回 true。 |
-| [ISettingsStore.cs](ISettingsStore.cs) | 存储契约：只负责原始 JSON 文本的读取/保存/损坏备份；解析、版本分类与备份时机归仓库。 |
-| [FileSettingsStore.cs](FileSettingsStore.cs) | 本地文件载体：`LocalFileRef.AtomicWriteAsync` 原子替换；损坏备份按创建时间保留最近 3 份。 |
-| [InMemorySettingsStore.cs](InMemorySettingsStore.cs) / [InMemorySettingsDocumentStore.cs](InMemorySettingsDocumentStore.cs) | 内存载体：隔离验收与工具场景；`InMemorySettingsStore` 同时实现 `IViewStateStore`。 |
-| [IViewStateStore.cs](IViewStateStore.cs) | 轻量视图状态：跨会话保留但不入设置文档（当前 `SimilarityPanelExpanded`），缺失键与显式 false 区分。 |
-| [LayoutMode.cs](LayoutMode.cs) | 布局枚举：`Row`/`Col`/`Auto`/`Phone`；「手机」只在支持该形态的平台出现，其余平台按自动处理。 |
-| [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入（默认 false），设置页据此提供「手机」选项；写入经 `PlatformFreezeGate` 冻结判定，冻结后抛错且值不变；B3 `AppBootstrap.RegisterLayoutCapabilities` 把本项与 `BitmapLoader.AutomaticCacheLimit` 作为同一装配口径整体写入。 |
+| [AppSettings.cs](AppSettings.cs) | 不可变行为设置快照：`sealed record` + `ImmutableArray`，`with` 派生与 `ContentEquals` 判重。 |
+| [SettingsCatalog.cs](SettingsCatalog.cs) | 文件格式、EXIF 字段与命令目录及默认表；展示字段按 id 派生，不写入持久化文档。 |
+| [PhoneControlCommands.cs](PhoneControlCommands.cs) | 手机控制栏有效命令投影：跳过被组合上下张覆盖的单项，按勾选顺序最多取三项。 |
+| [SettingsDefaults.cs](SettingsDefaults.cs) | 首次运行默认值：按 `IPerformanceBudget` 推导缓存内存/张数、解码并发与预载份数。 |
+| [SettingsDocumentCodec.cs](SettingsDocumentCodec.cs) | JSON 文档编解码与归一化：缺字段补默认、未知项忽略、三表按 id 合并保序、数值夹取。 |
+| [SettingsDocumentDto.cs](SettingsDocumentDto.cs) | 文档序列化 DTO：可空字段只表达 JSON 缺失，不承担运行时业务语义。 |
+| [SettingsDocumentJsonContext.cs](SettingsDocumentJsonContext.cs) | `System.Text.Json` 源生成上下文，避免运行时反射序列化。 |
+| [FeatureExposurePolicy.cs](FeatureExposurePolicy.cs) | 产品功能开放策略门控（当前 `IsRatingDatabaseExposed = false`），与底层模型解耦。 |
+| [RatingDatabaseWriteMode.cs](RatingDatabaseWriteMode.cs) | 星级数据库开启时的写入方式枚举：`FileAndDatabase` 与 `DatabaseOnly`（SETTINGS-09）。 |
+| [SettingsRepository.cs](SettingsRepository.cs) | 唯一写者仓库：初始化与提交经写锁串行；损坏/旧版先备份再以默认值启动。 |
+| [SettingsSession.cs](SettingsSession.cs) | 设置编辑会话：维护独立 draft，`CommitAsync` 一次提交且首次成功后幂等返回 true。 |
+| [ISettingsStore.cs](ISettingsStore.cs) | 原始 JSON 文本存储契约（读取/保存/损坏备份）；版本分类与备份策略归仓库。 |
+| [FileSettingsStore.cs](FileSettingsStore.cs) | 本地文件载体：经 `LocalFileRef.AtomicWriteAsync` 原子替换；损坏备份按创建时间留最近 3 份。 |
+| [InMemorySettingsStore.cs](InMemorySettingsStore.cs) | 内存设置载体（兼实现 `IViewStateStore`），供隔离验收与工具测试注入。 |
+| [InMemorySettingsDocumentStore.cs](InMemorySettingsDocumentStore.cs) | 轻量内存 JSON 文档载体，支持直接读写与篡改原始文本的回归验证。 |
+| [IViewStateStore.cs](IViewStateStore.cs) | 跨会话轻量视图状态契约（如 `SimilarityPanelExpanded`），区分缺失键与显式 false。 |
+| [LayoutMode.cs](LayoutMode.cs) | 布局模式枚举：`Row`/`Col`/`Auto`/`Phone`；不支持手机形态的平台将 `Phone` 按 `Auto` 处理。 |
+| [LayoutCapabilities.cs](LayoutCapabilities.cs) | 平台布局能力开关：`PhoneLayoutSupported` 启动期注入并经 `PlatformFreezeGate` 冻结守卫。 |
+
+## 本模块硬约束
+
+- **路径与隔离**：默认配置文件固定为 `Core.Platform.AppDataRoot` 下的 `settings.json`；视图状态走 `IViewStateStore`，不混入设置文档。
+- **忠实编解码**：`SettingsDocumentCodec` 只做结构映射与归一化，禁止夹带特性开关篡改持久化字段。
+- **数值夹取口径**：缓存张数 1–400、缓存内存 512–32768 MB、滚动预载延时 100–2000 ms（步进 100），延时输入与读写统一走 `NormalizeVisibleCenterDelayMs`。
+- **单写者与防覆盖**：读取与提交经同一写锁串行（归一化 → `SaveAsync` → 成功后发布 `Current`）；`ContentEquals` 未变化不落盘，不可写状态绝不覆盖原文件。
+- **冻结注册**：`LayoutCapabilities.PhoneLayoutSupported` 写入走 `PlatformFreezeGate` 守卫（冻结后抛错且值不变）；B3 `AppBootstrap.RegisterLayoutCapabilities` 将本项与 `BitmapLoader.AutomaticCacheLimit` 作为同一装配口径整体写入。

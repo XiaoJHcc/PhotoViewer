@@ -1,7 +1,7 @@
 # PhotoViewer 架构与跨模块流程
 
 > 从根 `AGENTS.md` 移出的长期说明，按需阅读。入口与文档索引见 [AGENTS.md](../AGENTS.md)。
-> 正式后台架构分层与约束性行为契约见 [Design/backend/README.md](backend/README.md)；短期重构进度、分支与下一步见 [Plans/native-rebuild-handoff.md](../Plans/native-rebuild-handoff.md)。
+> 后台分层导览、依赖拓扑与代码落点地图见 [docs/backend-architecture.md](../docs/backend-architecture.md)；正式后台约束性行为契约见 [Design/backend/README.md](backend/README.md)；短期重构进度、分支与下一步见 [Plans/native-rebuild-handoff.md](../Plans/native-rebuild-handoff.md)。
 > 章节编号沿用原根文档（4–6），以便模块手册中的「架构文档 §4/§5/§6」引用继续有效。
 
 ## 4. 平台差异化实现

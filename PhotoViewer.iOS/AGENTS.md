@@ -1,8 +1,9 @@
-# PhotoViewer.iOS — iOS / iPadOS 原生壳
+# PhotoViewer.iOS — iOS / iPadOS 原生壳（B4）
 
 ## 定位与上游链接
 
-- 职责：UIKit + Metal 原生壳，双版本由 `PhotoViewerEdition=standard|ai` 派生。
+- 职责：**B4 层** UIKit + Metal 原生壳，双版本由 `PhotoViewerEdition=standard|ai` 派生；向 B3 [PhotoViewer.Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md) 注册 17 槽平台能力（16 必需 + AI 版可选 CoreML 推理加速），启动完成执行 `VerifyAssemblyComplete` 自检并冻结。
+- 后台分层与装配：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md) · [07-settings-app.md](../Design/backend/07-settings-app.md)（APP-04/05） · [Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md)
 - 看图链路：[architecture §5.7](../Design/architecture.md#57-ios-原生看图链路)
 - 平台与规范：[platforms](../Design/platforms.md) · [shell](../Design/spec/shell.md) · [image](../Design/spec/image.md)
 - 构建、运行与发布：[DEV.md · iOS / iPadOS](../DEV.md#ios--ipados)
@@ -14,7 +15,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [Main.cs](Main.cs) / [iOSNativeShell.cs](Native/iOSNativeShell.cs) | 入口读 `NSProcessInfo` 参数并注入数据根；`BootTrace` 与启动顺序接线门面、日志输出端、`iOSExternalOpenBridge` 外部打开登记、`VerifyAssemblyComplete` 装配自检、退出第 7 步释放日志输出端与验收参数。 |
+| [Main.cs](Main.cs) / [iOSNativeShell.cs](Native/iOSNativeShell.cs) | 入口读 `NSProcessInfo` 参数并注入数据根；`BootTrace` 与向 B3 `AppBootstrap` 注册平台能力、日志输出端、`iOSExternalOpenBridge` 外部打开登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端与验收参数。 |
 | [iOSNativeAppDelegate.cs](Native/iOSNativeAppDelegate.cs) / [iOSSceneBridge.cs](Native/iOSSceneBridge.cs) | app delegate（openURL、scene 配置）；scene 恢复、URLContexts 投递与固定深色。 |
 | [iOSNativeRootViewController.cs](Native/iOSNativeRootViewController.cs) | 主屏宿主：形态分区、栏位浮层、会话启动、输入接线与设置影响位刷新。 |
 | [iOSPhotoView.cs](Native/iOSPhotoView.cs) | Metal 主图 + `UIScrollView` 缩放真源：视口派生、双击/Fit、导航图与纹理字节。 |
@@ -56,6 +57,7 @@
 | [iOSSheetScrollGuard.cs](Core/iOSSheetScrollGuard.cs) / [iOSScalePresetEditor.cs](Core/iOSScalePresetEditor.cs) | 未到顶下拉不误关；缩放预设分组、就地校验与排序。 |
 | [iOSInputCapabilities.cs](Core/iOSInputCapabilities.cs) / [iOSHotkeyRecorder.cs](Core/iOSHotkeyRecorder.cs) / [iOSHotkeyBindingButtons.cs](Core/iOSHotkeyBindingButtons.cs) | 外设连接判定；快捷键录制状态机；行尾主/次绑定按钮。 |
 | [iOSHotkeyCaptureView.cs](Core/iOSHotkeyCaptureView.cs) | 录制捕获层：吞触摸、提交后留层到抬起、Esc 取消。 |
+| [iOSShareService.cs](Core/iOSShareService.cs) | 移动端分享执行服务（MENU-09@ios）：原文件直传/缓存复制或后台全分辨率导出 sRGB JPEG，唤起原生 `UIActivityViewController`。 |
 
 ### 验收与探针
 

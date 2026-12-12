@@ -1,9 +1,10 @@
-# PhotoViewer.Android — Android 原生壳
+# PhotoViewer.Android — Android 原生壳（B4）
 
 ## 定位与上游链接
 
-Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半屏设置、SAF 存储、键鼠与窗口内玻璃弹层；`PhotoViewerEdition=standard|ai` 派生两个独立 ApplicationId。
+Android 原生壳属 **B4 层**原生宿主：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半屏设置、SAF 存储、键鼠与窗口内玻璃弹层；`PhotoViewerEdition=standard|ai` 派生两个独立 ApplicationId，并向 B3 [PhotoViewer.Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md) 注册 17 槽平台能力（16 必需 + AI 版可选 NNAPI 推理加速），启动完成执行 `VerifyAssemblyComplete` 自检并冻结。
 
+- 后台分层与装配：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md) · [07-settings-app.md](../Design/backend/07-settings-app.md)（APP-04/05） · [Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md)
 - 架构 §5.9 与后台生命周期：[architecture.md](../Design/architecture.md#59-android-原生壳)
 - 平台与材质参数：[platforms.md](../Design/platforms.md)
 - 构建/发布/验收：[DEV.md#android](../DEV.md#android)
@@ -21,7 +22,7 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 |---|---|
 | [App](AndroidApp.cs) · [BootstrapActivity](AndroidBootstrapActivity.cs) · [NativeActivity](AndroidNativeActivity.cs) | 进程入口、唯一 launcher 与壳 Activity。 |
 | [SystemBars](AndroidSystemBars.cs) | 横屏隐系统栏与手势条，竖屏恢复。 |
-| [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、门面注入、日志输出端、外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与缓存预算收口。进程级装配（数据根/日志门面/平台门面/请求通道）只做一次；Activity 重建只重绑文件选择器并重建视图，端口一律复用已登记实例；日志门面由 OS 随进程回收，不在 Activity 销毁时关闭。 |
+| [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、向 B3 `AppBootstrap` 注册平台能力、日志输出端、外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与冻结及缓存预算收口。进程级装配（数据根/日志门面/平台门面/请求通道）只做一次；Activity 重建只重绑文件选择器并重建视图，端口一律复用已登记实例（等值注册幂等）；日志门面由 OS 随进程回收，不在 Activity 销毁时关闭。 |
 | [AndroidLogProvider.cs](Core/AndroidLogProvider.cs) | 平台日志输出端：按级别写 Logcat，与数据根私有滚动日志文件一起构成 `Core.Diagnostics` 的输出端。 |
 | [NativeRootView](Native/AndroidNativeRootView.cs) | 形态落位、三层取样接线与提示条。 |
 | [MainScreenLayout](Native/AndroidMainScreenLayout.cs) · [ScreenForm](Native/AndroidScreenForm.cs) | Insets/安全区派生与形态判定输入。 |
@@ -51,15 +52,15 @@ Android 原生壳：`TextureView` + EGL14/GLES 主图、Material 3 主屏与半�
 
 | 文件 | 职责 |
 |---|---|
-| [PresentationDecoder](Core/AndroidPresentationDecoder.cs) · [RawDecoder](Core/AndroidRawDecoder.cs) · [BitmapPixels](Core/AndroidBitmapPixels.cs) | 展示/RAW 解码、代理缩放与色域协商。 |
-| [LibHeifDecoder](Core/AndroidLibHeifDecoder.cs) · [HeifDecoder](Core/AndroidHeifDecoder.cs) · [HeifJpegThumbnailExtractor](Core/HeifJpegThumbnailExtractor.cs) | HEIF 缩略图/兜底链与内嵌 JPEG。 |
+| [PresentationDecoder](Core/AndroidPresentationDecoder.cs) · [RawDecoder](Core/AndroidRawDecoder.cs) · [RawDecoderAdapter](Core/AndroidRawDecoderAdapter.cs) · [RawReadLease](Core/AndroidRawReadLease.cs) · [BitmapPixels](Core/AndroidBitmapPixels.cs) | 展示/RAW 解码、`IRawDecoder` 适配器（LibRaw 全分辨率/代理开发、`OutputPreRotated = false`）、同次加载 RAW 文件字节共享租约、代理缩放与色域协商。 |
+| [LibHeifDecoder](Core/AndroidLibHeifDecoder.cs) · [HeifDecoder](Core/AndroidHeifDecoder.cs) · [HardwareHevcDecoder](Core/AndroidHardwareHevcDecoder.cs) · [HeifJpegThumbnailExtractor](Core/HeifJpegThumbnailExtractor.cs) | HEIF 缩略图/兜底链、SoC VPU `MediaCodec` 4:2:0 8/10 位 HEVC 硬件瓦片解码池（失败回落 CPU）与内嵌 JPEG。 |
 | [StorageRefs](Core/AndroidStorageRefs.cs) · [RandomAccessSession](Core/AndroidRandomAccessSession.cs) · [FilePicker](Core/AndroidFilePicker.cs) | SAF 身份、属性新鲜度、随机访问与选择器。 |
 | [StorageProfileProbe](Core/AndroidStorageProfileProbe.cs) | 本地路径与 SAF 文档的卷画像：私有/主存储、外置 SD/USB、第三方网络 Provider 分类，打开时固定并由子项继承。 |
 | [StorageAccessSessionFactory](Core/AndroidStorageAccessSessionFactory.cs) · [StorageAccessManager](Core/AndroidStorageAccessManager.cs) | 访问准入与持久授权补取。 |
 | [UiDispatcher](Core/AndroidUiDispatcher.cs) · [AppResourceProvider](Core/AndroidAppResourceProvider.cs) · [NativeWindowPresenter](Core/AndroidNativeWindowPresenter.cs) | 线程调度、资产解析与窗口展示门面。 |
 | [PresentationEncodingPolicy](Core/AndroidPresentationEncodingPolicy.cs) · [DisplayCapabilities](Core/AndroidDisplayCapabilities.cs) | 编码协商与设备色域能力。 |
 | [SettingsStorage](Core/AndroidSettingsStorage.cs) | schemaVersion 2 JSON 存储与损坏备份。 |
-| [PerformanceBudget](Core/AndroidPerformanceBudget.cs) · [MemoryBudgetProvider](Core/AndroidMemoryBudgetProvider.cs) · [DebugTestDocumentsProvider](Core/DebugTestDocumentsProvider.cs) | 预算/footprint 与验收 Provider。 |
+| [PerformanceBudget](Core/AndroidPerformanceBudget.cs) · [MemoryBudgetProvider](Core/AndroidMemoryBudgetProvider.cs) · [ShareService](Core/AndroidShareService.cs) · [DebugTestDocumentsProvider](Core/DebugTestDocumentsProvider.cs) | 预算/footprint、移动端分享执行服务（MENU-09@android：后台准备原文件缓存或导出 sRGB JPEG 并经 `FileProvider` 唤起 `ACTION_SEND`）与验收 Provider。 |
 
 ### 验收、脚本与关键资源
 

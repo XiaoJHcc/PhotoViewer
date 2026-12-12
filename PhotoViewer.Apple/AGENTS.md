@@ -1,9 +1,10 @@
-# PhotoViewer.Apple — Apple 平台共享源
+# PhotoViewer.Apple — Apple 平台共享源（B4）
 
 ## 定位与上游链接
 
-`PhotoViewer.Apple/` 是纯源目录：`PhotoViewer.Mac` 与 `PhotoViewer.iOS` 都以 `<Compile Include="..\PhotoViewer.Apple\**\*.cs"/>` 链接编译，命名空间统一 `PhotoViewer.Apple`。
-平台差异见 [Design/platforms.md](../Design/platforms.md)，主图口径见 [IMAGE-01–06](../Design/spec/image.md)，跨模块接线见 [Design/architecture.md](../Design/architecture.md) §5.6/5.7。
+`PhotoViewer.Apple/` 属 **B4 层** Apple 平台共享纯源目录（不是独立程序集）：`PhotoViewer.Mac` 与 `PhotoViewer.iOS` 都以 `<Compile Include="..\PhotoViewer.Apple\**\*.cs"/>` 链接编译，命名空间统一 `PhotoViewer.Apple`。只承载两端共用的展示解码、Metal 渲染、Apple 输入/平台设施与验收探针，AppKit / UIKit 类型留在各自原生头工程。
+
+后台分层与边界：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md) · 平台差异见 [Design/platforms.md](../Design/platforms.md)，主图口径见 [IMAGE-01–06](../Design/spec/image.md)，跨模块接线见 [Design/architecture.md](../Design/architecture.md) §5.6/5.7。
 
 ## 解码与渲染
 

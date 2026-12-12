@@ -1,9 +1,10 @@
-# PhotoViewer.Mac — macOS 原生壳
+# PhotoViewer.Mac — macOS 原生壳（B4）
 
 ## 定位与上游链接
 
-macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=standard|ai`；本壳只做 AppKit 宿主与事件接线，共享源由 csproj 链接编译。
+macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=standard|ai`；本壳只做 AppKit 宿主、事件接线与向 B3 [PhotoViewer.Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md) 注册 17 槽平台能力（16 必需 + AI 版可选 CoreML 推理加速）并经 `VerifyAssemblyComplete` 自检冻结，共享源由 csproj 链接编译。
 
+- 后台分层与装配：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md) · [07-settings-app.md](../Design/backend/07-settings-app.md)（APP-04/05） · [Bootstrap](../PhotoViewer/Bootstrap/AGENTS.md)
 - macOS 原生看图链路：[architecture §5.6](../Design/architecture.md#56-macos-原生看图链路)
 - 平台差异与实现状态：[platforms.md](../Design/platforms.md)
 - 构建、运行与发包：[DEV.md#macos](../DEV.md#macos)
@@ -17,7 +18,7 @@ macOS 头工程：AppKit + Metal 原生壳，双版本 `PhotoViewerEdition=stand
 | 文件 | 职责 |
 |---|---|
 | [Program.cs](Program.cs) | 原生 AppKit 启动入口，直接交给 `MacNativeApplication.Run`。 |
-| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、应用数据根（`~/Library/Application Support/PhotoViewer` / `PhotoViewer AI`，验收覆盖 `artifacts/`）、日志输出端、平台门面、`MacOpenPaths` 外部打开桥接登记、`VerifyAssemblyComplete` 装配自检、退出第 7 步释放日志输出端，以及 `--pv-stress` / `--pv-perf-probe` 入口。 |
+| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、应用数据根（`~/Library/Application Support/PhotoViewer` / `PhotoViewer AI`，验收覆盖 `artifacts/`）、日志输出端、向 B3 `AppBootstrap` 注册平台能力、`MacOpenPaths` 外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端，以及 `--pv-stress` / `--pv-perf-probe` 入口。 |
 | [Native/MacUiServices.cs](Native/MacUiServices.cs) | AppKit/.NET/Rx 调度、`NSOpenPanel` 与 bundle 模型资源。 |
 | [Native/MacOpenPaths.cs](Native/MacOpenPaths.cs) | 命令行、Finder/Dock/打开方式与拖入路径 → 共享存储引用，投递 `OpenRequestChannel`。 |
 | [Native/MacProductInfo.cs](Native/MacProductInfo.cs) | 显示名取 `.app` 的 `CFBundleDisplayName`，缺省按编译能力回退。 |

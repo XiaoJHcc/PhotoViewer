@@ -1,7 +1,9 @@
-# PhotoViewer.Heif — libheif 色彩解码共享源
+# PhotoViewer.Heif — libheif 色彩解码共享源（B4）
 
-> 纯源文件目录，**不是独立程序集**。由 [PhotoViewer.Windows](../PhotoViewer.Windows/AGENTS.md)、[PhotoViewer.Android](../PhotoViewer.Android/AGENTS.md) 与
-> [Tools/HeifFastDecodeTest](../Tools/AGENTS.md) 用 `Compile Include` 显式链接；Apple 头（Mac/iOS）不链接，走 ImageIO。
+> **B4 层**纯源文件目录，**不是独立程序集**。由 [PhotoViewer.Windows](../PhotoViewer.Windows/AGENTS.md)、[PhotoViewer.Android](../PhotoViewer.Android/AGENTS.md) 与
+> [Tools/HeifFastDecodeTest](../Tools/AGENTS.md)（及 `Tools/WindowsTypeCheck`）用 `Compile Include` 显式链接；Apple 头（Mac/iOS）不链接，走 ImageIO。实现 B1 端口 `Core.Decoding.ILibHeifFallbackDecoder`。
+
+上游规范：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md)（ARCH-04） · [04-decode-cache.md](../Design/backend/04-decode-cache.md)
 
 `namespace PhotoViewer.Heif`；只依赖 `PhotoViewer`（Core）、`LibHeifSharp` 与 `SkiaSharp`，不得出现任何平台类型（WinUI/AndroidX/AppKit）。
 

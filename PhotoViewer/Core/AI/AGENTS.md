@@ -1,47 +1,44 @@
-# Core/AI — 特征索引与 CV 判定
+# Core/AI — 特征提取、相似聚类与派生分析计算（B2）
 
 ## 1. 定位与上游链接
 
-本目录是 AI 能力与派生计算的共享实现：DINOv3 特征提取与持久化、CV 网格与抖动判定、相似聚类。分析栏与诊断页呈现器在 [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md)。能力开关统一为 `PhotoViewerEdition=standard|ai`：`Directory.Build.props` 由 edition 派生产品身份，`PhotoViewer.csproj` 按 edition 排除 DINO 源与 ONNX/MathNet 包。
+`namespace PhotoViewer.Core.AI`
 
-上游与相关文档：[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引) · [架构 §5.5](../../../Design/architecture.md#55-内存压力响应) · [SIM](../../../Design/spec/similarity.md) · [ANALYSIS](../../../Design/spec/analysis.md) · [EDITION](../../../Design/spec/editions.md) · [SCOPE](../../../Design/spec/scope.md) · [Training/AGENTS.md](../../../Training/AGENTS.md)
+DINOv3 特征提取与相似聚类、CV 网格与抖动判定、分析派生现算与特征缓存；能力按 `PhotoViewerEdition=standard|ai` 在编译期分版。
 
-## 2. 代码索引
+上游链接：[docs/backend-architecture.md](../../../docs/backend-architecture.md) · [Design/backend/06-ai-analysis.md](../../../Design/backend/06-ai-analysis.md)（AI-01–07）· [Design/architecture.md §5.4/§5.5](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引) · [Design/spec/analysis.md](../../../Design/spec/analysis.md) · [Design/spec/similarity.md](../../../Design/spec/similarity.md) · [Design/spec/editions.md](../../../Design/spec/editions.md) · [Design/spec/scope.md](../../../Design/spec/scope.md)
+
+## 2. 依赖与消费边界
+
+- **依赖**：B0 `Core.Design`、`Core.Diagnostics`、`Core.Identity`、`Core.Imaging`、`Core.Platform`、`Core.Storage`；B1 `Core.Color`、`Core.Database`、`Core.Decoding`、`Core.Exif`、`Core.Memory`；B2 `Core.Library`、`Core.Image`。
+- **主要消费方**：B3 `ViewModels.Analysis`、`ViewModels.Main*`、`ViewModels.Tools`；B4 `PhotoViewer.Apple` 与四端原生壳；`Tools/CvDebugTool`、`Tools/CoreContractCheck`。
+- **硬边界**：严禁反向引用 `ViewModels*`；`PhotoViewer.csproj` 在标准版（`PhotoViewerEdition=standard`）下移除 7 个 DINO 源与 ONNX/MathNet 包，保留 CV、指纹分组与抖动徽标。
+
+## 3. 代码文件索引
 
 | 文件 | 职责 |
 |---|---|
-| [DinoModelResources.cs](DinoModelResources.cs) | 模型资源常量：平台中立逻辑资源标识、518 输入规格、patch 网格与 `ModelId`。 |
-| [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | DINOv3 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
-| [DinoFeatureCache.cs](DinoFeatureCache.cs) | CLS 向量缓存：指纹索引、单飞等待者取消隔离、统一 560 分析缩略图入口与代际门控写库；订阅特征库重置事件清缓存。 |
-| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | 全文件夹批量索引：按指纹组补 CLS/patch/CV，有界通道与单路写库；组创建时捕获写入代际，写成功经共有特征写入事件通知。 |
-| [FolderFeatureIndexSession.cs](FolderFeatureIndexSession.cs) | 批量索引会话协调：目录租赁、退后台取消、批次进度合并与覆盖率单飞统计；界面只绑定状态（标准版不编译）。 |
-| [FingerprintGrouping.cs](FingerprintGrouping.cs) | 只读指纹分组：批量索引与抖动徽标共用；组内按解码代价排序，代表取最低代价。 |
-| [SimilarityService.cs](SimilarityService.cs) | DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣（[SIM-08](../../../Design/spec/similarity.md)）。 |
-| [CvGridResult.cs](CvGridResult.cs) | CV 网格 POCO：32×32 格 × 7 标量，`cv_grid_v5_contrast` 小端 BLOB。 |
-| [CvGridExtractor.cs](CvGridExtractor.cs) | CV 标量提取：纯托管 Sobel/结构张量、边宽与块对比度。 |
-| [CvHeatmap.cs](CvHeatmap.cs) | 诊断图纯函数：锐度/抖动场、刚体拟合与唯一配色；四个核心函数的数值回归见 [CoreContractCheck/CvHeatmapChecks.cs](../../../Tools/CoreContractCheck/CvHeatmapChecks.cs)。 |
-| [ShakeClassifier.cs](ShakeClassifier.cs) | 刚体结果映射为 `ShakeVerdict` 与标签，阈值仍集中 `CvHeatmap`。 |
-| [ShakeFlagService.cs](ShakeFlagService.cs) | 按指纹读 `cv_grid` 回填 `ImageFile.IsShake`，不触发解码或推理；订阅共有特征写入事件按受影响指纹重判（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
-| [PatchHeatmap.cs](PatchHeatmap.cs) | patch 诊断图：SVD 前 3 主成分 RGB 与参考点 cosine。 |
-| [HeatmapBitmapBuilder.cs](HeatmapBitmapBuilder.cs) | 把 [0,1] 平面或 RGB 渲成 `DecodedImage`，放大交原生最近邻。 |
+| [DinoModelResources.cs](DinoModelResources.cs) | **仅 AI 版**：模型逻辑资源标识、518 输入规格、patch 网格与 `ModelId` 常量。 |
+| [DinoFeatureExtractor.cs](DinoFeatureExtractor.cs) | **仅 AI 版**：DINOv3 ONNX 推理门面：平台 EP 注入、延迟会话、sRGB8 输入与 CLS/patch 输出。 |
+| [DinoFeatureCache.cs](DinoFeatureCache.cs) | **仅 AI 版**：CLS 向量缓存：指纹索引、单飞取消隔离、560 分析缩略图入口、代际门控写库与清库失效。 |
+| [FolderFeatureIndexer.cs](FolderFeatureIndexer.cs) | **仅 AI 版**：全文件夹有界批量索引：按指纹组补 CLS/patch/CV，单路写库并发布 `FeatureWritten`。 |
+| [FolderFeatureIndexSession.cs](FolderFeatureIndexSession.cs) | **仅 AI 版**：批量索引会话编排：目录租赁、退后台取消、批次进度合并与覆盖率统计。 |
+| [PatchHeatmap.cs](PatchHeatmap.cs) | **仅 AI 版**：patch 诊断图纯计算：SVD 前 3 主成分 RGB 与参考点 cosine。 |
+| [SimilarityService.cs](SimilarityService.cs) | **仅 AI 版**：DINO CLS cosine 聚类：阈值/数量取设置，锚点必算、剔除同次曝光伴侣。 |
+| [FingerprintGrouping.cs](FingerprintGrouping.cs) | 只读指纹分组：批量索引与抖动徽标共用，组内按解码代价升序选分析代表。 |
+| [CvGridResult.cs](CvGridResult.cs) | CV 网格数据模型：32×32×7 标量与 `cv_grid_v5_contrast` 小端 BLOB 编解码。 |
+| [CvGridExtractor.cs](CvGridExtractor.cs) | CV 标量提取：纯托管 Sobel/结构张量、边宽与块对比度计算。 |
+| [CvHeatmap.cs](CvHeatmap.cs) | CV 诊断图与刚体拟合纯函数：锐度/抖动场、刚体拟合与唯一配色（回归见 `CvHeatmapChecks`）。 |
+| [ShakeClassifier.cs](ShakeClassifier.cs) | 刚体拟合结果映射为 `ShakeVerdict` 与共享判定标签，阈值集中于 `CvHeatmap`。 |
+| [ShakeFlagService.cs](ShakeFlagService.cs) | 按指纹只读 `cv_grid` 回填 `ImageFile.IsShake`，订阅 `PhotoDatabase.FeatureWritten`/`DatabaseReset`。 |
+| [HeatmapBitmapBuilder.cs](HeatmapBitmapBuilder.cs) | 将 [0,1] 平面或 RGB 渲成 `DecodedImage`，放大交原生最近邻。 |
 | [AnalysisDataReader.cs](AnalysisDataReader.cs) | 分析只读门面：指纹与 patch/CV 并行读取，不触发解码或推理。 |
 | [AnalysisComputer.cs](AnalysisComputer.cs) | 派生层现算：PCA/中心 cosine/锐度/抖动 → `AnalysisResultCache.Entry`。 |
-| [AnalysisResultCache.cs](AnalysisResultCache.cs) | 分析 LRU 与即时计算缓存：命中即 UI swap，即时项随主图缓存失效（[架构 §5.4](../../../Design/architecture.md#54-ai-特征提取与持久化dinocv-索引)）。 |
+| [AnalysisResultCache.cs](AnalysisResultCache.cs) | 分析指纹 LRU（32 项）与即时计算缓存；随 `DatabaseReset` 与 `BitmapLoader.CacheStatusChanged` 失效。 |
 
-## 3. 本模块硬约束
+## 4. 本模块硬约束与延伸文档
 
-- 能力只由 `PhotoViewerEdition=standard|ai` 派生：AI 版含 DINO 源、ONNX/MathNet 与相似面板，标准版保留 CV、直方图、指纹分组与抖动徽标。
-- 派生层现算不入库：PCA、锐度与抖动判定只进内存；特征库写入只经 `FolderFeatureIndexer` 批量路径与 [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md) 分析呈现器发起的单图 CV 回写（后者仅限非增强的全分辨率原图）。
-- 特征写入通知由 `PhotoDatabase.FeatureWritten` 两版共有；批量来源驱动分析栏重路由，单图 CV 来源由发起者按指纹抑制自身刷新，避免同一触发帧二次重载。
-- 进程内派生缓存（`DinoFeatureCache` / `ShakeFlagService` / `AnalysisResultCache`）订阅 `PhotoDatabase.DatabaseReset` 整体失效；特征库门面不反向引用这些缓存。
-- 即时缓存随主图缓存失效：`BitmapLoader.CacheStatusChanged` 淘汰或清空时同步移除。
-- 位图所有权归 cache、presenter 或平台展示层；展示器只读，释放由拥有者完成。
-- DINO 输入固定 sRGB8：`RenderInputImage` 先规范色域再采样，向量不随文件源色域漂移。
-- 索引与推理共用 `BatchAnalysisContext`：准入与 CPU 调度统一，交互请求优先于批量。
-- 批量索引的编排状态（租赁、取消链、代际进度、覆盖率）只在 `FolderFeatureIndexSession`；批处理 UI 只绑定其状态。
-
-## 4. 延伸文档
-
-- [ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md)：分析栏与诊断页呈现器、瓦片状态与宿主端口。
-- [Tools/CvDebugTool](../../../Tools/AGENTS.md)：CV 网格离线诊断、锐度图与抖动判定报告。
-- [Tools/CoreContractCheck](../../../Tools/AGENTS.md)：分析、分版与数据库契约自检。
+- **原始入库、派生现算**：PCA、锐度、刚体拟合与抖动判定只进内存；特征库写入只经 `FolderFeatureIndexer` 与 `AnalysisPresenter` 发起的非增强原图单图 CV 回写。
+- **事件解耦与缓存失效**：派生缓存各自订阅 `PhotoDatabase.DatabaseReset` 整体失效，即时项随主图缓存淘汰同步移除；`PhotoDatabase.FeatureWritten` 驱动抖动重判，单图 CV 来源由发起者抑制自身重复重路由。
+- **输入与准入一致**：DINO 两路统一走 560 短边显示朝向 sRGB8；索引与推理共用 `BatchAnalysisContext` 与 `MemoryGovernor`，交互请求优先于批量；编排状态只在 `FolderFeatureIndexSession`。
+- **延伸文档**：[ViewModels/Analysis](../../ViewModels/Analysis/AGENTS.md) · [Tools/AGENTS.md](../../../Tools/AGENTS.md) · [Training/AGENTS.md](../../../Training/AGENTS.md)

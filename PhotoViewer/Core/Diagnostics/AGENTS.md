@@ -1,22 +1,30 @@
-# Core/Diagnostics — 结构化日志门面
+# Core/Diagnostics — 结构化日志门面与私有滚动输出端（B0）
 
-> 模块内手册。日志契约见 [ARCH-07](../../../Design/backend/00-architecture.md#arch-07-错误语义与结构化日志--必须)，输出端由四端启动装配注入（[APP-05](../../../Design/backend/07-settings-app.md)）。
+## 定位与上游链接
 
-`namespace PhotoViewer.Core.Diagnostics`
+`namespace PhotoViewer.Core.Diagnostics`（B0 基础原语）。提供进程级类别日志门面、多输出端广播工厂及私有滚动日志文件写入器。
 
-| 文件 | 职责 |
-|---|---|
-| [AppLog.cs](AppLog.cs) | 日志门面：`AppLog.For<T>()` / `For(Type)` / `For(string)` 按类别取 `ILogger`；`InitializePlatform` 组合私有滚动文件与平台输出端。 |
-| [AppLogFactory.cs](AppLogFactory.cs) | 轻量 `ILoggerFactory`：按最低级别把记录广播到全部 `ILoggerProvider`，单个输出端异常不外溢。 |
-| [AppLogFileSink.cs](AppLogFileSink.cs) | 私有日志文件输出端：`AppLogFileProvider` + `RollingLogFile`（单文件 4 MB、保留 3 份、写失败静默降级）。 |
+- 架构导览：[docs/backend-architecture.md](../../../docs/backend-architecture.md) · [Design/backend/00-architecture.md](../../../Design/backend/00-architecture.md)（ARCH-07）
+- 上游规范：[Design/backend/07-settings-app.md](../../../Design/backend/07-settings-app.md)（APP-05/06）
+
+## 依赖与消费边界
+
+- **依赖**：零内部依赖汇点（仅依赖 `Microsoft.Extensions.Logging.Abstractions` 与 BCL）。
+- **主要消费方**：B0 `Core.Platform`；B1–B3 全部模块（`Core.*`、`ViewModels.*`、`Bootstrap`）；B4 四端原生壳与 `PhotoViewer.Apple`；`Tools/`。
+- **硬边界**：禁止反向依赖 `Core.Platform`（日志目录由外部从 `AppDataRoot.LogsDirectory` 传入，`Freeze`/`Shutdown` 由宿主装配与退出序列调用）；共享层诊断严禁使用 `Console.Write*`。
+
+## 代码文件索引
+
+| 文件 | 核心类型 | 职责 |
+|---|---|---|
+| [AppLog.cs](AppLog.cs) | `AppLog` | 日志门面：`For<T>()` / `For(Type)` / `For(string)` 返回稳定通道，`InitializePlatform` 组合滚动文件与平台输出端，支持 `Freeze` 与 `Shutdown`。 |
+| [AppLogFactory.cs](AppLogFactory.cs) | `AppLogFactory` | 轻量 `ILoggerFactory`：按最低级别广播记录至所有已注册 `ILoggerProvider`，单个输出端异常隔离不外溢。 |
+| [AppLogFileSink.cs](AppLogFileSink.cs) | `AppLogFileProvider`、`RollingLogFile` | 私有滚动日志文件输出端（默认单文件 4 MB、保留 3 份），写失败静默停用而不阻断业务。 |
 
 ## 本模块硬约束
 
-- 共享层诊断只经本门面输出，禁止 `Console.Write*`；工具自己的控制台输出不属于本约束。
-- 通道是稳定对象：类型加载期取得的日志器在 `AppLog.Initialize` 之前与之后都可用（先绑 `NullLogger`，注入后改绑），因此静态字段声明顺序不影响输出。
-- 日志目录只从 `Core.Platform.AppDataRoot.LogsDirectory` 取（ARCH-08），测试与工具显式注入隔离目录。
-- 输出端写失败只停用该输出端，不抛出、不阻断业务流程；应用日志单条记录超长按上限截断。
-- 默认最低级别 `Debug`：常驻切图、开目录等诊断真实落盘；文件按 4 MB × 3 份滚动，`RollingLogFile` 关闭后不再重开，单条超限记录与只保留一份的配置都不越过上限。
-- 结构化事件流（JSONL）用 `dropOversizedRecords: true`：单条超限整条丢弃，不做省略号截断，保证每行仍是完整 JSON。
-- 装配自检后 `AppLog.Freeze` 拒绝更换工厂（被拒绝的工厂立即释放）；宿主退出第 7 步调用 `AppLog.Shutdown` 释放工厂并关闭门面，关闭后不可重开。
-- 平台输出端：Windows 走 `Trace.WriteLine`（默认侦听器转到调试器输出，Release 同样有效）；Apple 走 Foundation `NSLog`（固定单参调用 + `%%` 转义，不进可变参数 ABI）；Android 走 Logcat。
+- **稳定通道**：`AppLog.For*` 在未初始化时绑定 `NullLogger`，`Initialize` 后即时改绑已有与新建通道，因此静态字段初始化顺序不影响落盘。
+- **默认级别与滚动上限**：默认最低级别为 `Debug`；`RollingLogFile` 默认 4 MB × 3 份滚动，关闭后不可重开，单条超限记录按上限截断（单份配置与总保留字节不越限）。
+- **JSONL 完整性**：供 `memory-events.jsonl` 等结构化事件流复用时须启用 `dropOversizedRecords: true`，单条超限整条丢弃而不做省略号截断，确保每行保持完整 JSON。
+- **生命周期冻结与关闭**：`AppLog.Freeze` 后拒绝更换工厂并立即释放被拒工厂；宿主退出序列调用 `AppLog.Shutdown` 释放工厂并关闭门面，关闭后不可重开。
+- **平台输出端**：Windows 走 `Trace.WriteLine`（Release 有效）；Apple 走 `NSLog` 固定单参调用并转义 `%%`；Android 走 Logcat。

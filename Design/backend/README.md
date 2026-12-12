@@ -1,6 +1,6 @@
 # PhotoViewer 后台系统规范总则
 
-本目录是 PhotoViewer 四端（Windows / macOS / iOS·iPadOS / Android）共享后台与平台适配边界的**架构与行为规范唯一基准**，与 [spec/](../spec/00-principles.md)（UI 与交互设计规范）平行。跨模块端到端流程概览见 [architecture.md](../architecture.md)；凡涉及后台约束性不变量、分层依赖方向、并发与故障语义，以本目录为准。
+本目录是 PhotoViewer 四端（Windows / macOS / iOS·iPadOS / Android）共享后台与平台适配边界的**架构与行为规范唯一基准**，与 [spec/](../spec/00-principles.md)（UI 与交互设计规范）平行。代码分层导览、依赖拓扑与逻辑落点地图见 [docs/backend-architecture.md](../../docs/backend-architecture.md)；跨模块端到端流程概览见 [architecture.md](../architecture.md)；凡涉及后台约束性不变量、分层依赖方向、并发与故障语义，以本目录为准。
 
 ## 1. 文档组成
 

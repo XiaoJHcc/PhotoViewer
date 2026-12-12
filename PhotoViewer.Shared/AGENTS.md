@@ -1,13 +1,14 @@
-# PhotoViewer.Shared — 跨壳共享源（几何 / 命令表）
+# PhotoViewer.Shared — 跨壳共享源（B4 / 几何与命令表）
 
 ## 定位与上游链接
 
-`PhotoViewer.Shared/` 是纯源目录（不是独立 csproj/程序集），命名空间统一 `PhotoViewer.Shared`。`PhotoViewer.Mac`、`PhotoViewer.iOS`、`PhotoViewer.Android`、`PhotoViewer.Windows` 四个头都以 `<Compile Include="..\PhotoViewer.Shared\**\*.cs"/>` 链接编译，并以 `<Using Include="PhotoViewer.Shared"/>` 引入命名空间。
+`PhotoViewer.Shared/` 属 **B4 层**跨壳纯源目录（不是独立 csproj/程序集），命名空间统一 `PhotoViewer.Shared`。由 `PhotoViewer.Mac`、`PhotoViewer.iOS`、`PhotoViewer.Android`、`PhotoViewer.Windows` 四个原生头工程与 `Tools/CoreContractCheck`（以及 `Tools/WindowsTypeCheck`）以 `<Compile Include="..\PhotoViewer.Shared\**\*.cs"/>` 链接编译，并以 `<Using Include="PhotoViewer.Shared"/>` 引入命名空间；只包含纯几何、布局与输入命令表（`InputCommandMap`、`ToolbarCommandState`、`IconCatalog.g.cs`）。
 
+后台分层与边界：[docs/backend-architecture.md](../docs/backend-architecture.md) · [00-architecture.md](../Design/backend/00-architecture.md)（ARCH-04） · 平台差异见 [platforms.md](../Design/platforms.md)。
 设计口径：[shell.md](../Design/spec/shell.md) SHELL · [film.md](../Design/spec/film.md) FILM · [toolbar.md](../Design/spec/toolbar.md) TOOLBAR
 [filter.md](../Design/spec/filter.md) FILTER · [rating.md](../Design/spec/rating.md) RATING · [image.md](../Design/spec/image.md) IMAGE
 [input.md](../Design/spec/input.md) INPUT · [analysis.md](../Design/spec/analysis.md) ANALYSIS · [similarity.md](../Design/spec/similarity.md) SIM
-[tools.md](../Design/spec/tools.md) TOOLS；平台差异见 [platforms.md](../Design/platforms.md)。
+[tools.md](../Design/spec/tools.md) TOOLS。
 
 ## 代码索引
 
