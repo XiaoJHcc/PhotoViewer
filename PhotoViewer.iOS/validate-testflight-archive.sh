@@ -132,6 +132,8 @@ python3 "${SCANNER}" "${APP_PATH}" \
     --build-number "${BUILD}" \
     --output "${REPORT_DIR}/${EDITION}-testflight-scan.json"
 
-[[ "$(sips -g hasAlpha "${SCRIPT_DIR}/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png")" == *"hasAlpha: no"* ]] || fail "App Store 图标仍含 alpha 通道"
+[[ "$(sips -g hasAlpha "${REPO_ROOT}/PhotoViewer.Apple/AppIcon.icon/Assets/background.png")" == *"hasAlpha: no"* ]] || fail "App Store 图标背景层含 alpha 通道"
+[[ -f "${APP_PATH}/Assets.car" ]] || fail "归档 .app 缺少编译后的 Assets.car"
+xcrun assetutil --info "${APP_PATH}/Assets.car" | grep -q '"Name" : "AppIcon"' || fail "Assets.car 缺少 AppIcon 条目"
 
 echo "PASS: ${DISPLAY_NAME} ${VERSION} (${BUILD}) ${EDITION} 归档、签名、entitlements、能力符号、dSYM 与图标检查通过"

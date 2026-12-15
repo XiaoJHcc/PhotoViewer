@@ -53,9 +53,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <AndroidResource Include="Icon.png">
-            <Link>Resources\drawable\Icon.png</Link>
-        </AndroidResource>
         <!-- 验收 Provider 的 intent-filter 覆盖层：只随 opt-in 的 Debug 验收构建合并。 -->
         <AndroidManifestOverlay Condition="'$(PhotoViewerAndroidStorageChecks)' == 'true' And '$(Configuration)' == 'Debug'"
             Include="Properties\AndroidManifest.Debug.xml" />

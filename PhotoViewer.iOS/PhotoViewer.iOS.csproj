@@ -11,7 +11,6 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <AppIcon>AppIcon</AppIcon>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
@@ -34,11 +33,28 @@
         <AutomaticProvisioning>true</AutomaticProvisioning>
     </PropertyGroup>
 
-    <ItemGroup>
-        <ImageAsset Include="Resources\Assets.xcassets\Contents.json" />
-        <ImageAsset Include="Resources\Assets.xcassets\AppIcon.appiconset\Contents.json" />
-        <ImageAsset Include="Resources\Assets.xcassets\AppIcon.appiconset\icon-1024.png" />
-    </ItemGroup>
+    <!--
+      iOS / iPadOS 26+ 原生分层应用图标：
+      与 macOS 共用 PhotoViewer.Apple/AppIcon.icon（Icon Composer 规范），构建时经 xcrun actool
+      按真机/模拟器平台编译成 Assets.car 与回落图标并落入 .app 根目录，在签名之前完成。
+    -->
+    <Target Name="_CompileAppIcon"
+            BeforeTargets="_CodesignAppBundle"
+            Inputs="$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/icon.json;$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/Assets/background.png;$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/Assets/foreground.png"
+            Outputs="$(AppBundleDir.TrimEnd('/'))/Assets.car;$(AppBundleDir.TrimEnd('/'))/AppIcon60x60@2x.png;$(AppBundleDir.TrimEnd('/'))/AppIcon76x76@2x~ipad.png"
+            Condition="$([MSBuild]::IsOSPlatform('osx'))">
+        <PropertyGroup>
+            <_AppIconSource>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', 'PhotoViewer.Apple', 'AppIcon.icon'))</_AppIconSource>
+            <_AppIconOutDir>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppBundleDir)'))</_AppIconOutDir>
+            <_AppIconPartialPlist>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'AppIcon-partial.plist'))</_AppIconPartialPlist>
+            <_ActoolPlatform>iphoneos</_ActoolPlatform>
+            <_ActoolPlatform Condition="'$(SdkPlatform)' == 'iPhoneSimulator' Or $(RuntimeIdentifier.StartsWith('iossimulator'))">iphonesimulator</_ActoolPlatform>
+        </PropertyGroup>
+        <MakeDir Directories="$(_AppIconOutDir);$(IntermediateOutputPath)" />
+        <Exec Command="xcrun actool &quot;$(_AppIconSource)&quot; --compile &quot;$(_AppIconOutDir)&quot; --output-format human-readable-text --notices --warnings --errors --output-partial-info-plist &quot;$(_AppIconPartialPlist)&quot; --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 26.0 --platform $(_ActoolPlatform)"
+              IgnoreExitCode="false" />
+        <Message Importance="high" Text="[应用图标] 编译 PhotoViewer.Apple/AppIcon.icon ($(_ActoolPlatform)) → Assets.car" />
+    </Target>
 
     <ItemGroup Condition="'$(PhotoViewerEdition)' == 'ai'">
         <PackageReference Include="Microsoft.ML.OnnxRuntime" />

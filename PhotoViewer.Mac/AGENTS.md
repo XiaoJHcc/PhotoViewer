@@ -54,7 +54,7 @@ macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerE
 | [Native/MacNativeSettingsPresenter.cs](Native/MacNativeSettingsPresenter.cs) / [Native/MacSettingsBridge.cs](Native/MacSettingsBridge.cs) | 设置工作副本、校验持久化与 SwiftUI 状态/动作桥；动态库 C ABI。 |
 | [Native/SwiftSettings/MacSettingsUI.swift](Native/SwiftSettings/MacSettingsUI.swift) | 设置窗口 SwiftUI 实现，以 `@_cdecl` 导出并按 JSON 动作回传。 |
 | [Native/SwiftSettings/MacToolsUI.swift](Native/SwiftSettings/MacToolsUI.swift) | 工具窗口 SwiftUI 外壳，详情栏挂 C# 拥有的 `NSView`。 |
-| [PhotoViewer.Mac.csproj](PhotoViewer.Mac.csproj) / [Info.plist](Info.plist) / [Entitlements.plist](Entitlements.plist) / [icon.icns](icon.icns) | 双版编译与打包输入；构建只改写 obj 下的 Info.plist 副本。 |
+| [PhotoViewer.Mac.csproj](PhotoViewer.Mac.csproj) / [Info.plist](Info.plist) / [Entitlements.plist](Entitlements.plist) | 双版编译与打包输入；构建只改写 obj 下的 Info.plist 副本，并经 `actool` 将共享 [AppIcon.icon](../PhotoViewer.Apple/AppIcon.icon/icon.json) 编译为 `Assets.car`。 |
 | [publish.sh](publish.sh) | 按 `--edition` 的 standard/ai/both 发布变体，版本取根 `Directory.Build.props`。 |
 
 ### 验收与探针

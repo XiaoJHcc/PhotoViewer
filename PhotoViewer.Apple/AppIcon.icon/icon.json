@@ -1,0 +1,40 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.42353,0.32941,0.60000,1.00000",
+      "srgb:0.99216,0.79608,0.47843,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "specular": false,
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "foreground.png",
+          "name": "Foreground",
+          "position": {
+            "scale": 0.92,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "specular": false,
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "background.png",
+          "name": "Background"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

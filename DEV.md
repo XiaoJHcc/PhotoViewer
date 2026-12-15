@@ -253,7 +253,7 @@ bash Tools/clean-artifacts.sh            # 预览可清理项；加 --yes 执行
 
 版本号由根目录 `Directory.Build.props` 的 `AppVersion` / `AppBuildNumber` 统一控制，发布脚本不另行改版本；分发包位于 `release/packages/`，打包过程产物位于 `release/ios-stable/` 与 `release/testflight/`。
 
-应用图标源图固定为 `Assets/icon-transparent.png` 与 `Assets/icon-background.png`（至少 1024×1024 的正方形 PNG）。透明版生成 Windows ICO / MSIX、Android 与 macOS 资产，有色版生成无 Alpha 的 iOS 1024 px 图标；各发布脚本在构建前自动运行 `python3 Tools/generate-app-icons.py`，需要 Pillow 9.1 或更新版本。手动更新后可用 `python3 Tools/generate-app-icons.py --check` 校验全部产物。
+应用图标源图固定为 `Assets/icon-transparent.png`（透明前景，至少 1024×1024）与 `Assets/icon-background.png`（纯 2D 背景图层，至少 512×512 正方形 PNG）。透明前景生成 Windows ICO / MSIX 与 Android API 24–25 Legacy 图标；透明前景与纯 2D 背景分层组合生成 Android API 26+ 自适应图标（`mipmap-anydpi-v26/ic_launcher.xml` 及五档密度前景/2D 边界延展背景）和 macOS/iOS 26+ 共享分层图标包（`PhotoViewer.Apple/AppIcon.icon`，构建时由两端工程分别经 `actool` 编译进 `Assets.car`）。各发布脚本在构建前自动运行 `python3 Tools/generate-app-icons.py`，需要 Pillow 9.1 或更新版本。手动更新后可用 `python3 Tools/generate-app-icons.py --check` 校验全部产物。
 
 **产品名与打包命名**：用户可见的产品名标准版是 `PhotoViewer`、AI 版是 `PhotoViewer AI`（空格），用于窗口标题与菜单、macOS `.app` 目录名与 DMG 卷名、`CFBundleName` / `CFBundleDisplayName`、Android `android:label`、Windows 版本资源 `ProductName`；横线只出现在打包命名上——`release/packages/<PhotoViewer|PhotoViewer-AI>-<版本>-<平台后缀>`、Windows 程序集/EXE 名、TestFlight `.xcarchive` 名。`PhotoViewer-AI` 不得作为显示名重新出现在界面或包身份里。
 

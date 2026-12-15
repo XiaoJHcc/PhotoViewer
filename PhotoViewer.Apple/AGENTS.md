@@ -25,6 +25,7 @@
 | [AppleMemoryFootprint.cs](AppleMemoryFootprint.cs) | 进程 `phys_footprint` 与整机可用内存的 P/Invoke 读取；ABI 依据见硬约束。 |
 | [AppleStorageProfileProbe.cs](AppleStorageProfileProbe.cs) | 本地卷画像：`statfs` 文件系统类型 + `NSUrl` 卷属性归入本机高速/可移除/网络档；Mac 与 iOS 启动期注入共享探测。 |
 | [ApplePlatformLogProvider.cs](ApplePlatformLogProvider.cs) | 平台日志输出端：Foundation `NSLog`（固定单参调用、消息内 `%` 转义为 `%%`，不进可变参数 ABI），写失败只停用该输出端；私有滚动文件由 `Core.Diagnostics` 组合。 |
+| [AppIcon.icon](AppIcon.icon/icon.json) | macOS / iOS 26+ 共享 Icon Composer 分层图标包（由 `Tools/generate-app-icons.py` 生成），两端构建时分别经 `actool` 编译进 `Assets.car`。 |
 
 ## 验收与探针
 

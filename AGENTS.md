@@ -21,7 +21,7 @@ PhotoViewer 是面向摄影师的跨平台选片应用（JPG/HEIF 浏览、评�
 ## 项目结构
 
 ```text
-Assets/                       # 应用图标双源图（透明版与有色背景版）
+Assets/                       # 应用图标双源图（透明前景与纯背景图层）
 docs/                         # 架构导览与代码落点文档（docs/backend-architecture.md）
 PhotoViewer/                  # 共享工程（net10.0）：B0–B3 核心/视图模型/Bootstrap + Debug/压测专属 StressFlipDriver.cs（无 UI 框架依赖）
 PhotoViewer.Windows/          # B4 Windows 头工程：WinUI 3 原生壳

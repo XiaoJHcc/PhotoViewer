@@ -8,12 +8,11 @@ namespace PhotoViewer.Android;
 /// <summary>
 /// 唯一 launcher / 外部打开入口：转发到原生壳。
 /// 自身不初始化任何 UI 框架，也不承载界面，启动 <see cref="AndroidNativeActivity"/> 后立即结束。
-/// 不写 Activity label：显示名只由 application label（根 props 的 PhotoViewerDisplayName）决定。
+/// 不写 Activity label 与 Icon：显示名与自适应图标只由 application 节点统一提供。
 /// </summary>
 [Activity(
     Name = "cc.xiaojh.PhotoViewer.AndroidBootstrapActivity",
     Theme = "@style/Theme.PhotoViewer.Native",
-    Icon = "@drawable/icon",
     MainLauncher = true,
     Exported = true,
     LaunchMode = LaunchMode.SingleTask,

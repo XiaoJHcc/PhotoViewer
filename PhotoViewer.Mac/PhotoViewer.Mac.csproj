@@ -60,7 +60,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <BundleResource Include="icon.icns"/>
         <BundleResource Condition="'$(PhotoViewerEnableDino)' == 'true'" Include="../PhotoViewer/Assets/Models/*.onnx" Link="Assets/Models/%(Filename)%(Extension)" />
         <BundleResource Condition="'$(PhotoViewerEnableDino)' == 'true'" Include="../PhotoViewer/Assets/Models/DINOv3-LICENSE.md" Link="Assets/Models/DINOv3-LICENSE.md" />
     </ItemGroup>
@@ -72,6 +71,28 @@
             <_StandardDinoAssets Condition="'$(PhotoViewerEnableDino)' != 'true'" Include="$(AppBundleDir.TrimEnd('/'))/Contents/**/MathNet.Numerics.dll" />
         </ItemGroup>
         <Delete Files="@(_NonMacOnnxRuntimeAssets);@(_StandardDinoAssets)" />
+    </Target>
+
+    <!--
+      macOS 26+ 原生分层应用图标：
+      共享包 PhotoViewer.Apple/AppIcon.icon（Icon Composer 规范）由 Tools/generate-app-icons.py
+      从 Assets/ 透明前景与纯背景图层生成，构建时经 xcrun actool 编译成
+      Contents/Resources/Assets.car 与回落 AppIcon.icns，供 Info.plist 加载，并在签名之前落位。
+    -->
+    <Target Name="_CompileAppIcon"
+            BeforeTargets="_CodesignAppBundle"
+            Inputs="$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/icon.json;$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/Assets/background.png;$(MSBuildProjectDirectory)/../PhotoViewer.Apple/AppIcon.icon/Assets/foreground.png"
+            Outputs="$(AppBundleDir.TrimEnd('/'))/Contents/Resources/Assets.car;$(AppBundleDir.TrimEnd('/'))/Contents/Resources/AppIcon.icns"
+            Condition="$([MSBuild]::IsOSPlatform('osx'))">
+        <PropertyGroup>
+            <_AppIconSource>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '..', 'PhotoViewer.Apple', 'AppIcon.icon'))</_AppIconSource>
+            <_AppIconResourcesDir>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppBundleDir)', 'Contents', 'Resources'))</_AppIconResourcesDir>
+            <_AppIconPartialPlist>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'AppIcon-partial.plist'))</_AppIconPartialPlist>
+        </PropertyGroup>
+        <MakeDir Directories="$(_AppIconResourcesDir);$(IntermediateOutputPath)" />
+        <Exec Command="xcrun actool &quot;$(_AppIconSource)&quot; --compile &quot;$(_AppIconResourcesDir)&quot; --output-format human-readable-text --notices --warnings --errors --output-partial-info-plist &quot;$(_AppIconPartialPlist)&quot; --app-icon AppIcon --include-all-app-icons --enable-on-demand-resources NO --development-region en --target-device mac --minimum-deployment-target 26.0 --platform macosx"
+              IgnoreExitCode="false" />
+        <Message Importance="high" Text="[应用图标] 编译 PhotoViewer.Apple/AppIcon.icon → Contents/Resources/Assets.car" />
     </Target>
 
     <!--
