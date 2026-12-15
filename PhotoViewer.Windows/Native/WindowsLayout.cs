@@ -7,7 +7,7 @@ namespace PhotoViewer.Windows.Native;
 /// <summary>
 /// 原生壳几何与配色常量(唯一来源)。
 /// 数值优先引用共享几何(<see cref="FilmstripGeometry"/>/<see cref="SimilarityPanelGeometry"/>/
-/// <see cref="ExifTableGeometry"/>/<see cref="AnalysisPanelGeometry"/>)与 <see cref="DesignTokens"/>;
+/// <see cref="ExifTableGeometry"/>/<see cref="AnalysisPanelGeometry"/>/<see cref="NavigationIndicatorGeometry"/>)与 <see cref="DesignTokens"/>;
 /// 主屏分区、筛选与控制栏几何直接取 <see cref="ShellPaneLayout"/>、<see cref="WideFilterLayout"/>、<see cref="ToolbarFlowLayout"/>；Windows 专属口径(标题栏、设置/工具窗口)
 /// 仍留在这里。harness 与实现都从这里取值，避免断言与实现一起漂移。
 /// </summary>
@@ -128,35 +128,20 @@ internal static class WindowsLayout
 
     // ===== 缩放指示器(导航图) =====
 
+    /// <summary>导航图缩略图样式(宽形态,IMAGE-06;尺寸、圆角、线宽与字号取自共享几何)。</summary>
+    public static readonly NavigationIndicatorStyle NavigatorStyle = NavigationIndicatorGeometry.Wide;
+
     /// <summary>导航图长边(缩放指示器缩略图上限)。</summary>
     public const double NavigatorLongEdge = DesignTokens.NavLongEdge;
 
-    /// <summary>导航图距主图区右下角的边距。</summary>
+    /// <summary>导航图距主图适应区右下角的边距。</summary>
     public const double NavigatorMargin = DesignTokens.NavMargin;
 
-    /// <summary>导航图外框内边距(<c>nav.padding</c>)。</summary>
-    public const double NavigatorPadding = DesignTokens.NavPadding;
-
-    /// <summary>导航图外框圆角。</summary>
-    public const double NavigatorCornerRadius = DesignTokens.NavCornerRadius;
-
-    /// <summary>导航图可见框描边厚度。</summary>
-    public const double NavigatorFrameThickness = DesignTokens.NavFrameThickness;
-
-    /// <summary>导航图百分比字号。</summary>
-    public const double NavigatorPercentFontSize = DesignTokens.NavPercentFontSize;
-
-    /// <summary>导航图百分比与缩略图的上间距(8 点)。</summary>
-    public const double NavigatorPercentTopMargin = DesignTokens.NavPercentTopGap;
-
-    /// <summary>导航图百分比的下间距。</summary>
-    public const double NavigatorPercentBottomMargin = DesignTokens.NavPercentBottomGap;
-
-    /// <summary>导航图外框底色(IMAGE-01:#222222 按 60% 不透明度叠加)。</summary>
-    public static readonly Color NavigatorBackground = Token(DesignTokens.ColorNavBackground, DesignTokens.ColorNavBackgroundAlpha);
-
-    /// <summary>导航图可见框与百分比文字色(IMAGE-01:白色)。</summary>
+    /// <summary>导航图可见框与百分比文字色(IMAGE-06:白色)。</summary>
     public static readonly Color NavigatorFrameForeground = Token(DesignTokens.ColorNavFrame);
+
+    /// <summary>导航图底部渐暗保护层底端色(IMAGE-06)。</summary>
+    public static readonly Color NavigatorScrim = Token(DesignTokens.ColorNavScrim);
 
     // ===== 窗口内状态提示(星级写回失败等可见反馈,FILM-06) =====
 

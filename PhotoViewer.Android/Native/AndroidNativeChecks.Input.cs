@@ -41,6 +41,7 @@ internal static partial class AndroidNativeChecks
         await Task.Delay(400);
 
         await RunStepAsync("INPUT-04 精确滚动", CheckPreciseScrollAsync);
+        await RunStepAsync("IMAGE-06 导航图几何", CheckNavigationIndicatorAsync);
         await RunStepAsync("INPUT-04 离散滚轮", CheckDiscreteWheelAsync);
         await RunStepAsync("INPUT-03 修饰键滚轮优先", CheckModifierWheelAsync);
         await RunStepAsync("INPUT-05 按键重复", CheckKeyRepeatAsync);
@@ -91,6 +92,65 @@ internal static partial class AndroidNativeChecks
         finally
         {
             root.Photo.WheelCommand = previousWheel;
+        }
+    }
+
+    /// <summary>
+    /// IMAGE-06：导航图宿主直接等于缩略图（无边框内边距与外挂文字高度），贴主图适应区右下角距边
+    /// <c>nav.margin</c>；长边随主屏形态取 150/100，可见框与百分比取共享视口与当前倍率。
+    /// </summary>
+    private static async Task CheckNavigationIndicatorAsync()
+    {
+        var root = _root!;
+        var main = _main!;
+        var session = _session!;
+        await SelectFirstFileAsync();
+        bool saved = main.Settings.ShowZoomIndicator;
+        main.Settings.ShowZoomIndicator = true;
+        try
+        {
+            if (root.Photo.IsFit) root.Photo.ZoomToPhysical(2);
+            await WaitAsync(() => !root.Photo.IsFit && session.Image != null, "导航图放大态", 10000);
+            await Task.Delay(400);
+
+            double density = root.Photo.Density;
+            bool compact = root.Form != ScreenForm.Wide;
+            var navSize = root.Photo.NavigationSize;
+            var (hostWidth, hostHeight) = AndroidNavigationOverlay.HostSizeFor(navSize.Width, navSize.Height);
+            var overlaySize = root.Navigation.NavSize;
+            var pane = root.FitArea;
+            var frame = FrameOf(root.Navigation, root, density);
+
+            Check("IMAGE-06 导航图宿主即缩略图",
+                root.Navigation.Visibility == ViewStates.Visible
+                    && Near(hostWidth, navSize.Width) && Near(hostHeight, navSize.Height)
+                    && Near(frame.Width, hostWidth) && Near(frame.Height, hostHeight)
+                    && Near(overlaySize.Width, navSize.Width) && Near(overlaySize.Height, navSize.Height),
+                $"visible={root.Navigation.Visibility} host={hostWidth:0.#}x{hostHeight:0.#} "
+                + $"frame={frame.Width:0.#}x{frame.Height:0.#} nav={navSize.Width:0.#}x{navSize.Height:0.#}");
+            Check("IMAGE-06 导航图贴适应区右下角",
+                Near(frame.X, pane.MaxX - hostWidth - DesignTokens.NavMargin)
+                    && Near(frame.Y, pane.MaxY - hostHeight - DesignTokens.NavMargin),
+                $"frame=({frame.X:0.#},{frame.Y:0.#}) pane=({pane.MaxX:0.#},{pane.MaxY:0.#}) "
+                + $"size={hostWidth:0.#}x{hostHeight:0.#} margin={DesignTokens.NavMargin}");
+            Check("IMAGE-06 导航图长边随形态",
+                Near(Math.Max(navSize.Width, navSize.Height), NavigationIndicatorGeometry.LongEdgeFor(compact)),
+                $"longEdge={Math.Max(navSize.Width, navSize.Height):0.#} "
+                + $"expected={NavigationIndicatorGeometry.LongEdgeFor(compact):0.#} compact={compact} form={root.Form}");
+
+            var viewport = root.Photo.NavigationViewport;
+            var shown = root.Navigation.ViewportRect;
+            string zoom = $"{root.Photo.PhysicalScale * 100:0.#}%";
+            Check("IMAGE-06 导航图可见框与百分比",
+                Near(shown.X, viewport.X) && Near(shown.Y, viewport.Y)
+                    && Near(shown.Width, viewport.Width) && Near(shown.Height, viewport.Height)
+                    && string.Equals(root.Navigation.ZoomText, zoom, StringComparison.Ordinal),
+                $"frame={shown} viewport={viewport} text={root.Navigation.ZoomText} expected={zoom}");
+        }
+        finally
+        {
+            main.Settings.ShowZoomIndicator = saved;
+            if (!root.Photo.IsFit) root.Photo.FitToView();
         }
     }
 

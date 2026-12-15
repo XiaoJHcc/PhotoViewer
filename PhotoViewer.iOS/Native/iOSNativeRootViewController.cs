@@ -97,14 +97,8 @@ internal sealed class iOSNativeRootViewController : UIViewController
     private readonly UILabel _hintLabel = new();
     private readonly UILabel _hintDetail = new();
     private bool _showsStartHint;
-    /// <summary>导航图宿主：非适应态时显示在主图区右下角（半透明 #222、圆角 6）。</summary>
-    private readonly UIView _navigationHost = new();
-    /// <summary>导航图小图（GPU 小目标渲染 → sRGB8 → PNG）。</summary>
-    private readonly UIImageView _navigationImage = new();
-    /// <summary>导航图内的可见区域白框（1 点描边）。</summary>
-    private readonly UIView _navigationFrame = new();
-    /// <summary>当前物理缩放百分比标签。</summary>
-    private readonly UILabel _zoomLabel = new();
+    /// <summary>导航图宿主：非适应态时显示在主图适应区右下角（无边框圆角缩略图 + 同心圆角白框 + 底部叠字）。</summary>
+    private readonly iOSNavigationIndicator _navigation = new();
     /// <summary>增强计算中的提示（真机解释器模式下 24MP 档需要约 1–2 秒，必须给可见反馈）。</summary>
     private readonly UILabel _enhanceBusy = new();
     /// <summary>STATE-03 提示条：评分写回失败、Full 升级失败与内存自动关闭增强共用。</summary>
@@ -113,10 +107,11 @@ internal sealed class iOSNativeRootViewController : UIViewController
     private readonly iOSFolderUnavailableBar _folderUnavailable = new();
     private string _lastFullError = string.Empty;
     private UIImage? _navigationBitmap;
+    private CGSize _navigationBitmapSize;
     private DecodedImage? _navigationSource;
     private bool _navDragging;
-    private double _navGrabX;
-    private double _navGrabY;
+    private double _navGrabOffsetX;
+    private double _navGrabOffsetY;
     private readonly iOSContextMenuDelegate _photoMenu;
     private readonly UIDropInteraction _drop;
     private readonly HashSet<NSObject> _editingTextInputs = new(ReferenceEqualityComparer.Instance);
@@ -322,14 +317,16 @@ internal sealed class iOSNativeRootViewController : UIViewController
     internal UIView DetailHighlightView => _detailHighlight;
     /// <summary>主图绿框当前是否可见。</summary>
     internal bool DetailHighlightVisible => !_detailHighlight.Hidden;
+    /// <summary>导航图控件（验收读取可见性、位置、尺寸与子层）。</summary>
+    internal iOSNavigationIndicator NavigationIndicator => _navigation;
     /// <summary>导航图宿主（验收读取可见性、位置与尺寸）。</summary>
-    internal UIView NavigationHost => _navigationHost;
+    internal UIView NavigationHost => _navigation;
     /// <summary>导航图小图视图（验收核对与导航几何一致的显示尺寸）。</summary>
-    internal UIImageView NavigationImageView => _navigationImage;
-    /// <summary>导航图可见区域白框（验收核对矩形与共享 NavigationViewport 一致）。</summary>
-    internal UIView NavigationFrameView => _navigationFrame;
+    internal UIImageView NavigationImageView => _navigation.ImageView;
+    /// <summary>导航图可见区域白框视图（验收核对矩形与共享 NavigationViewport 一致）。</summary>
+    internal UIView NavigationFrameView => _navigation.ViewportFrameView;
     /// <summary>物理缩放百分比标签（验收核对文本）。</summary>
-    internal UILabel ZoomLabel => _zoomLabel;
+    internal UILabel ZoomLabel => _navigation.ZoomLabel;
     /// <summary>增强计算中的提示标签（验收核对 500ms 门槛后的可见性）。</summary>
     internal UILabel EnhanceBusyLabel => _enhanceBusy;
     /// <summary>STATE-03 提示条（验收读取当前文本与可见性）。</summary>
@@ -450,26 +447,21 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _detailHighlight.Layer.BorderWidth = 3;
         _detailHighlight.Hidden = true;
         _photoPane.AddSubview(_detailHighlight);
-        // 导航图（缩略图 + 可见框 + 百分比）：缩略图来自 GPU 小目标渲染（与 Mac 同一份共享代码路径），
-        // 只在非适应态显示；白框可拖动定位（IMAGE-06），按下框内保留抓取偏移。
-        _navigationHost.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorNavBackground, DesignTokens.ColorNavBackgroundAlpha);
-        _navigationHost.Layer.CornerRadius = (nfloat)DesignTokens.NavCornerRadius;
-        _navigationHost.ClipsToBounds = true;
-        _navigationHost.Hidden = true;
-        _navigationImage.ContentMode = UIViewContentMode.ScaleToFill;
-        _navigationFrame.BackgroundColor = UIColor.Clear;
-        _navigationFrame.UserInteractionEnabled = false;
-        _navigationFrame.Layer.BorderColor = iOSColors.FromToken(DesignTokens.ColorNavFrame).CGColor;
-        _navigationFrame.Layer.BorderWidth = (nfloat)DesignTokens.NavFrameThickness;
-        _zoomLabel.TextColor = UIColor.White;
-        _zoomLabel.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.NavPercentFontSize, UIFontWeight.Semibold)!;
-        _zoomLabel.TextAlignment = UITextAlignment.Center;
-        _navigationHost.AddSubview(_navigationImage);
-        _navigationHost.AddSubview(_navigationFrame);
-        _navigationHost.AddSubview(_zoomLabel);
-        _photoPane.AddSubview(_navigationHost);
-        _navigationHost.AddGestureRecognizer(new UIPanGestureRecognizer(OnNavigationPan));
-        _navigationHost.AddGestureRecognizer(new UITapGestureRecognizer(OnNavigationPan));
+        // 导航图（无边框连续圆角缩略图 + 同心圆角白框 + 内部底部等宽倍率数字）：
+        // 缩略图来自 GPU 小目标渲染，只在非适应态显示；单指拖动定位（IMAGE-06），双指让位给主图捏合缩放。
+        _photoPane.AddSubview(_navigation);
+        var navPan = new UIPanGestureRecognizer(OnNavigationPan)
+        {
+            MinimumNumberOfTouches = 1,
+            MaximumNumberOfTouches = 1,
+            Delegate = new NavigationGestureDelegate(),
+        };
+        var navTap = new UITapGestureRecognizer(OnNavigationPan)
+        {
+            NumberOfTouchesRequired = 1,
+        };
+        _navigation.AddGestureRecognizer(navPan);
+        _navigation.AddGestureRecognizer(navTap);
         // 增强计算提示：开关立即生效、增强图随后替换，这里把等待显式化。
         _enhanceBusy.Text = Strings.Hint.Computing;
         _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium)!;
@@ -796,6 +788,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
                 UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone,
                 _main.Settings.LayoutMode,
                 LayoutCapabilities.PhoneLayoutSupported);
+            _photo.NavigationLongEdge = iOSNavigationIndicator.LongEdgeFor(_form != ScreenForm.Wide);
             _photoPane.Frame = bounds;
             _photo.Frame = bounds;
             if (_form == ScreenForm.Wide) LayoutWide(width, height, safe);
@@ -1616,57 +1609,48 @@ internal sealed class iOSNativeRootViewController : UIViewController
     {
         if (!show)
         {
-            _navigationHost.Hidden = true;
+            _navigation.Hidden = true;
             return;
         }
+        bool compact = _form != ScreenForm.Wide;
+        _photo.NavigationLongEdge = iOSNavigationIndicator.LongEdgeFor(compact);
         var size = _photo.NavigationSize;
-        double width = (double)size.Width, height = (double)size.Height;
-        double padding = DesignTokens.NavPadding;
-        double hostWidth = width + padding * 2;
-        double hostHeight = height + padding * 2 + DesignTokens.NavPercentTopGap + DesignTokens.NavLabelHeight + DesignTokens.NavPercentBottomGap;
+        var rectangle = _photo.NavigationViewport;
         // 导航图贴主图适应区右下角：适应区已扣掉栏位与裸按钮，不再额外避让安全区。
-        var fit = FitArea();
-        _navigationHost.Frame = new CGRect(
-            (double)fit.X + Math.Max(0, (double)fit.Width - hostWidth - DesignTokens.NavMargin),
-            (double)fit.Y + Math.Max(0, (double)fit.Height - hostHeight - DesignTokens.NavMargin), hostWidth, hostHeight);
-        _navigationImage.Frame = new CGRect(padding, padding, width, height);
-        _zoomLabel.Frame = new CGRect(padding, height + padding * 2, width, DesignTokens.NavLabelHeight);
-        if (!ReferenceEquals(_navigationSource, _session.Image))
+        _navigation.ApplyLayout(FitArea(), size, rectangle, $"{_photo.PhysicalScale * 100:0.##}%", compact);
+        if (!ReferenceEquals(_navigationSource, _session.Image) || _navigationBitmapSize != size)
         {
             using var frame = _photo.CaptureLinearFrame(navigation: true);
             using var srgb = ColorEngine.ToSrgb8(frame);
             var previous = _navigationBitmap;
             _navigationBitmap = iOSSymbols.CreateThumbnail(srgb);
-            _navigationImage.Image = _navigationBitmap;
+            _navigation.ImageView.Image = _navigationBitmap;
             previous?.Dispose();
             _navigationSource = _session.Image;
+            _navigationBitmapSize = size;
         }
-        var rectangle = _photo.NavigationViewport;
-        _navigationFrame.Frame = new CGRect(padding + (double)rectangle.X, padding + (double)rectangle.Y,
-            (double)rectangle.Width, (double)rectangle.Height);
-        _zoomLabel.Text = $"{_photo.PhysicalScale * 100:0.##}%";
         // 几何与小图都就位后再显示：首次出现的宿主已停在右下角，不会从 (0,0) 补间。
-        _navigationHost.Hidden = false;
+        _navigation.Hidden = false;
     }
 
     /// <summary>
-    /// 导航图点按/拖动：白框可拖动定位（IMAGE-06）。按下框内保留抓取偏移，
-    /// 按在缩略图其他位置先把框心移到该点；仍经滚动视图位移，视口由回调派生。
+    /// 导航图点按/拖动：放大区白框可单指拖动定位（IMAGE-06）。按下区域内保留抓取偏移，
+    /// 按在缩略图其他位置先把框心移到该点；拖动中出现双指或主图进入缩放时立即取消拖动。
     /// </summary>
     /// <param name="recognizer">导航图手势识别器。</param>
     private void OnNavigationPan(UIGestureRecognizer recognizer)
     {
-        if (recognizer.State is UIGestureRecognizerState.Cancelled or UIGestureRecognizerState.Failed)
+        if (recognizer.State is UIGestureRecognizerState.Cancelled or UIGestureRecognizerState.Failed
+            || recognizer.NumberOfTouches > 1 || _photo.ScrollView.Zooming)
         {
             _navDragging = false;
             return;
         }
 
-        var point = recognizer.LocationInView(_navigationImage);
+        var point = recognizer.LocationInView(_navigation.ImageView);
         var navSize = _photo.NavigationSize;
         bool outside = (double)point.X < 0 || (double)point.Y < 0
             || (double)point.X > (double)navSize.Width || (double)point.Y > (double)navSize.Height;
-        // 起手落在百分比标签或宿主内边距：不属于缩略图拖动区域；拖动中越出缩略图则继续按边界夹取。
         bool starting = recognizer is UITapGestureRecognizer || recognizer.State == UIGestureRecognizerState.Began;
         if (outside && starting)
         {
@@ -1674,16 +1658,17 @@ internal sealed class iOSNativeRootViewController : UIViewController
             return;
         }
 
+        var rect = _photo.NavigationViewport;
+        var visualRect = iOSNavigationIndicator.ComputeVisualViewportRect(rect, navSize, _form != ScreenForm.Wide);
+
         if (recognizer is UITapGestureRecognizer)
         {
-            // 点按（UIKit 的 Recognized 与拖动的 Ended 同值，按识别器类型区分）：框外点按把框心移到该点；框内点按保持原位置。
-            var tapRect = _photo.NavigationViewport;
-            bool tapInside = (double)point.X >= (double)tapRect.X && (double)point.X <= (double)tapRect.X + (double)tapRect.Width
-                && (double)point.Y >= (double)tapRect.Y && (double)point.Y <= (double)tapRect.Y + (double)tapRect.Height;
+            // 点按：落在放大区外时把框心移到该点；落在放大区内保持原位置。
+            bool tapInside = visualRect.Contains(point);
             if (!tapInside)
             {
-                _navGrabX = (double)tapRect.Width / 2;
-                _navGrabY = (double)tapRect.Height / 2;
+                _navGrabOffsetX = 0;
+                _navGrabOffsetY = 0;
                 CenterNavigatorAt(point);
             }
 
@@ -1693,11 +1678,9 @@ internal sealed class iOSNativeRootViewController : UIViewController
 
         if (recognizer.State == UIGestureRecognizerState.Began)
         {
-            var rect = _photo.NavigationViewport;
-            bool inside = (double)point.X >= (double)rect.X && (double)point.X <= (double)rect.X + (double)rect.Width
-                && (double)point.Y >= (double)rect.Y && (double)point.Y <= (double)rect.Y + (double)rect.Height;
-            _navGrabX = inside ? (double)point.X - (double)rect.X : (double)rect.Width / 2;
-            _navGrabY = inside ? (double)point.Y - (double)rect.Y : (double)rect.Height / 2;
+            bool inside = visualRect.Contains(point);
+            _navGrabOffsetX = inside ? (double)point.X - ((double)rect.X + (double)rect.Width / 2) : 0;
+            _navGrabOffsetY = inside ? (double)point.Y - ((double)rect.Y + (double)rect.Height / 2) : 0;
             _navDragging = true;
             if (!inside)
             {
@@ -1718,7 +1701,7 @@ internal sealed class iOSNativeRootViewController : UIViewController
         }
     }
 
-    /// <summary>把白框拖到触点位置，并把框心换算成归一化图像点。</summary>
+    /// <summary>把放大区域拖到触点位置，并把框心换算成归一化图像点。</summary>
     /// <param name="point">导航图内的触点。</param>
     private void CenterNavigatorAt(CGPoint point)
     {
@@ -1729,8 +1712,10 @@ internal sealed class iOSNativeRootViewController : UIViewController
             return;
         }
 
-        double left = Math.Clamp((double)point.X - _navGrabX, 0, Math.Max(0, (double)size.Width - (double)rect.Width));
-        double top = Math.Clamp((double)point.Y - _navGrabY, 0, Math.Max(0, (double)size.Height - (double)rect.Height));
+        double centerX = (double)point.X - _navGrabOffsetX;
+        double centerY = (double)point.Y - _navGrabOffsetY;
+        double left = Math.Clamp(centerX - (double)rect.Width / 2, 0, Math.Max(0, (double)size.Width - (double)rect.Width));
+        double top = Math.Clamp(centerY - (double)rect.Height / 2, 0, Math.Max(0, (double)size.Height - (double)rect.Height));
         _photo.CenterOnNormalizedPoint(
             (left + (double)rect.Width / 2) / (double)size.Width,
             (top + (double)rect.Height / 2) / (double)size.Height);
@@ -2634,5 +2619,12 @@ internal sealed class iOSNativeRootViewController : UIViewController
         /// <param name="interaction">拖放交互。</param>
         /// <param name="session">拖入会话。</param>
         public override void PerformDrop(UIDropInteraction interaction, IUIDropSession session) => _ = owner.HandleDropSessionAsync(session);
+    }
+
+    /// <summary>导航图单指拖动委托：允许与主图捏合缩放同时识别，双指介入时让位给主图缩放（IMAGE-06）。</summary>
+    private sealed class NavigationGestureDelegate : UIGestureRecognizerDelegate
+    {
+        public override bool ShouldRecognizeSimultaneously(UIGestureRecognizer gestureRecognizer, UIGestureRecognizer otherGestureRecognizer)
+            => otherGestureRecognizer is UIPinchGestureRecognizer;
     }
 }

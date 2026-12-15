@@ -69,15 +69,18 @@ internal static class iOSNativeGestureCheck
     {
         string? directory = null;
         IStorageItemRef? launchTarget = null;
-        for (int index = 0; index + 1 < args.Length; index++)
+        bool snapshots = false;
+        for (int index = 0; index < args.Length; index++)
         {
+            if (string.Equals(args[index], "--pv-native-ui-snapshots", StringComparison.Ordinal)) snapshots = true;
+            if (index + 1 >= args.Length) continue;
             if (string.Equals(args[index], Switch, StringComparison.Ordinal)) directory = args[index + 1];
             if (!string.Equals(args[index], "--pv-open", StringComparison.Ordinal)) continue;
             string path = ResolveDocumentsPath(args[index + 1]);
             launchTarget = Directory.Exists(path) ? new LocalFolderRef(path) : new LocalFileRef(path);
         }
         if (directory == null) return;
-        _ = RunAsync(root, session, ResolveDocumentsPath(directory), launchTarget);
+        _ = RunAsync(root, session, ResolveDocumentsPath(directory), launchTarget, snapshots);
     }
 
     /// <summary>相对路径按沙盒 Documents 解析（iOS 无启动工作目录语义）。</summary>
@@ -95,7 +98,8 @@ internal static class iOSNativeGestureCheck
         iOSNativeRootViewController root,
         PhotoLoadSession session,
         string directory,
-        IStorageItemRef? launchTarget)
+        IStorageItemRef? launchTarget,
+        bool snapshots)
     {
         var lines = new List<string>();
         string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
@@ -208,11 +212,14 @@ internal static class iOSNativeGestureCheck
                 if (Math.Abs((double)navigation.ImageSize.Width - (double)navigation.Size.Width) > SizeTolerance
                     || Math.Abs((double)navigation.ImageSize.Height - (double)navigation.Size.Height) > SizeTolerance)
                     throw new InvalidOperationException($"导航图显示尺寸 {navigation.ImageSize} 与共享 NavigationSize {navigation.Size} 不符");
-                if (Math.Abs((double)navigation.Frame.X - (8 + (double)navigation.Viewport.X)) > SizeTolerance
-                    || Math.Abs((double)navigation.Frame.Y - (8 + (double)navigation.Viewport.Y)) > SizeTolerance
-                    || Math.Abs((double)navigation.Frame.Width - (double)navigation.Viewport.Width) > SizeTolerance
-                    || Math.Abs((double)navigation.Frame.Height - (double)navigation.Viewport.Height) > SizeTolerance)
-                    throw new InvalidOperationException($"导航图可见框 {navigation.Frame} 与共享 NavigationViewport {navigation.Viewport}（+8 内边距）不符");
+                var expectedFrame = iOSNavigationIndicator.ComputeVisualViewportRect(navigation.Viewport, navigation.Size, root.Form != ScreenForm.Wide);
+                if (Math.Abs((double)navigation.Frame.X - (double)expectedFrame.X) > SizeTolerance
+                    || Math.Abs((double)navigation.Frame.Y - (double)expectedFrame.Y) > SizeTolerance
+                    || Math.Abs((double)navigation.Frame.Width - (double)expectedFrame.Width) > SizeTolerance
+                    || Math.Abs((double)navigation.Frame.Height - (double)expectedFrame.Height) > SizeTolerance)
+                    throw new InvalidOperationException($"导航图可见框 {navigation.Frame} 与期望视觉矩形 {expectedFrame}（共享 {navigation.Viewport}）不符");
+                if (root.NavigationIndicator.ViewportFrameView.Layer.BorderWidth <= 0)
+                    throw new InvalidOperationException("导航图放大区域未配置白色圆角边框");
                 string expectedLabel = $"{navigation.Physical * 100:0.##}%";
                 if (!string.Equals(navigation.Label, expectedLabel, StringComparison.Ordinal))
                     throw new InvalidOperationException($"缩放百分比标签 '{navigation.Label}' 应为 '{expectedLabel}'");
@@ -550,14 +557,15 @@ internal static class iOSNativeGestureCheck
                 if (!zoomAnimating)
                     throw new InvalidOperationException("双击缩放动画未在播放：隐式动作被全局关闭，误伤了主图缩放动画");
                 var revealState = await UiDispatcher.InvokeAsync(() => (Fit: root.Photo.IsFit, Hidden: root.NavigationHost.Hidden,
-                    Frame: root.NavigationFrameView.Frame, Viewport: root.Photo.NavigationViewport));
+                    Frame: root.NavigationFrameView.Frame, Viewport: root.Photo.NavigationViewport, Size: root.Photo.NavigationSize));
                 if (revealState.Fit || revealState.Hidden)
                     throw new InvalidOperationException($"双击后导航图状态错误：fit={revealState.Fit} hidden={revealState.Hidden}");
-                if (Math.Abs((double)revealState.Frame.X - (DesignTokens.NavPadding + (double)revealState.Viewport.X)) > SizeTolerance
-                    || Math.Abs((double)revealState.Frame.Y - (DesignTokens.NavPadding + (double)revealState.Viewport.Y)) > SizeTolerance)
-                    throw new InvalidOperationException($"导航图白框没有当帧落到共享几何：{revealState.Frame} vs {revealState.Viewport}");
+                var expectedReveal = iOSNavigationIndicator.ComputeVisualViewportRect(revealState.Viewport, revealState.Size, root.Form != ScreenForm.Wide);
+                if (Math.Abs((double)revealState.Frame.X - (double)expectedReveal.X) > SizeTolerance
+                    || Math.Abs((double)revealState.Frame.Y - (double)expectedReveal.Y) > SizeTolerance)
+                    throw new InvalidOperationException($"导航图液态玻璃放大区没有当帧落到共享几何：{revealState.Frame} vs {expectedReveal}");
 
-                // 白框换到另一个位置（旧实现会得到约 1 秒的缓慢位移）。
+                // 放大区换到另一个位置（旧实现会得到约 1 秒的缓慢位移）。
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     UIView.Animate(0.9, () =>
@@ -565,14 +573,15 @@ internal static class iOSNativeGestureCheck
                         root.Photo.CenterOnNormalizedPoint(.72, .3);
                         root.UpdateNavigationIndicator();
                     });
-                    AssertNavigationIndicatorStatic(root, "白框换位置");
+                    AssertNavigationIndicatorStatic(root, "放大区换位置");
                     var viewport = root.Photo.NavigationViewport;
+                    var expectedMoved = iOSNavigationIndicator.ComputeVisualViewportRect(viewport, root.Photo.NavigationSize, root.Form != ScreenForm.Wide);
                     var frame = root.NavigationFrameView.Frame;
-                    if (Math.Abs((double)frame.X - (DesignTokens.NavPadding + (double)viewport.X)) > SizeTolerance
-                        || Math.Abs((double)frame.Y - (DesignTokens.NavPadding + (double)viewport.Y)) > SizeTolerance
-                        || Math.Abs((double)frame.Width - (double)viewport.Width) > SizeTolerance
-                        || Math.Abs((double)frame.Height - (double)viewport.Height) > SizeTolerance)
-                        throw new InvalidOperationException($"白框换位置后没有当帧到位：{frame} vs 共享 {viewport}（+{DesignTokens.NavPadding} 内边距）");
+                    if (Math.Abs((double)frame.X - (double)expectedMoved.X) > SizeTolerance
+                        || Math.Abs((double)frame.Y - (double)expectedMoved.Y) > SizeTolerance
+                        || Math.Abs((double)frame.Width - (double)expectedMoved.Width) > SizeTolerance
+                        || Math.Abs((double)frame.Height - (double)expectedMoved.Height) > SizeTolerance)
+                        throw new InvalidOperationException($"放大区换位置后没有当帧到位：{frame} vs 期望 {expectedMoved}（共享 {viewport}）");
                 });
 
                 // 回适应态：隐藏同样立即生效，不得淡出或从画面滑走。
@@ -595,6 +604,11 @@ internal static class iOSNativeGestureCheck
 
                 await File.WriteAllLinesAsync(report, lines);
                 Console.WriteLine($"[NativeSmoke] PASS gesture ({lines.Count} checks)");
+
+                if (snapshots)
+                {
+                    await CaptureNavigationSnapshotsAsync(root, session, main);
+                }
             }
             finally
             {
@@ -609,6 +623,60 @@ internal static class iOSNativeGestureCheck
             await File.WriteAllLinesAsync(report, lines);
             Console.Error.WriteLine("[NativeSmoke] FAIL gesture " + exception);
         }
+    }
+
+    /// <summary>按固定检查点依次停留并写阶段文件，供外部脚本截取导航图在多倍率与贴角状态下的真实画面。</summary>
+    private static async Task CaptureNavigationSnapshotsAsync(iOSNativeRootViewController root, PhotoLoadSession session, MainViewModel main)
+    {
+        string stagePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "PhotoViewer", "native-ui-snapshot-stage.txt");
+
+        async Task HoldStageAsync(string stage)
+        {
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                root.UpdateNavigationIndicator();
+                root.View!.LayoutIfNeeded();
+            });
+            await Task.Delay(450);
+            await File.WriteAllTextAsync(stagePath, stage);
+            await Task.Delay(1200);
+        }
+
+        var photo = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "focus-a.ARW"));
+        var colorChart = await UiDispatcher.InvokeAsync(() => main.FolderVM.AllFiles.First(item => item.Name == "color-p3-large.jpg"));
+
+        await SelectFileAsync(main, session, photo, "实拍照片上屏");
+        await Task.Delay(300);
+
+        // 1) 实拍照片 50% 居中（放大区域大小适中）
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.45, 0.42, 0.5));
+        await HoldStageAsync("nav-photo-50-center");
+
+        // 2) 实拍照片 50% 贴右下角（验证顶角同心圆角零裁切）
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.99, 0.99, 0.5));
+        await HoldStageAsync("nav-photo-50-corner");
+
+        // 3) 实拍照片 50% 贴底边且右边缘距右边约 3.5pt（真正进入外层 12pt 圆角区间，检验是否被裁切）
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.81, 0.99, 0.5));
+        await HoldStageAsync("nav-photo-50-near-corner");
+
+        // 4) 实拍照片 100% 居中
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.5, 0.45, 1.0));
+        await HoldStageAsync("nav-photo-100-center");
+
+        // 5) 实拍照片 800% 高倍率（最小 12x12pt 圆角白框）
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.52, 0.46, 8.0));
+        await HoldStageAsync("nav-photo-800-high");
+
+        // 6) 亮色大色卡 75% 贴左上角（验证高对比彩色与贴边白框圆角）
+        await SelectFileAsync(main, session, colorChart, "色卡上屏");
+        await Task.Delay(300);
+        await UiDispatcher.InvokeAsync(() => root.Photo.FocusOnPoint(0.01, 0.01, 0.75));
+        await HoldStageAsync("nav-chart-75-corner");
+
+        await File.WriteAllTextAsync(stagePath, "done");
+        await Task.Delay(400);
     }
 
     /// <summary>
@@ -1185,16 +1253,18 @@ internal static class iOSNativeGestureCheck
     /// <param name="stage">阶段名（报错用）。</param>
     private static void AssertNavigationIndicatorStatic(iOSNativeRootViewController root, string stage)
     {
-        (string Name, UIView View)[] parts =
+        (string Name, CoreAnimation.CALayer Layer)[] parts =
         [
-            ("宿主", root.NavigationHost),
-            ("小图", root.NavigationImageView),
-            ("可见框", root.NavigationFrameView),
-            ("百分比", root.ZoomLabel),
+            ("宿主", root.NavigationHost.Layer),
+            ("裁切面", root.NavigationIndicator.SurfaceView.Layer),
+            ("小图", root.NavigationImageView.Layer),
+            ("可见框", root.NavigationFrameView.Layer),
+            ("底渐暗", root.NavigationIndicator.BottomScrimLayer),
+            ("百分比", root.ZoomLabel.Layer),
         ];
-        foreach (var (name, view) in parts)
+        foreach (var (name, layer) in parts)
         {
-            var keys = view.Layer.AnimationKeys;
+            var keys = layer.AnimationKeys;
             if (keys == null || keys.Length == 0) continue;
             throw new InvalidOperationException(
                 $"{stage}：导航图{name}仍有运行中的隐式动画 [{string.Join(",", keys)}]（表现为飞入或缓慢位移）");

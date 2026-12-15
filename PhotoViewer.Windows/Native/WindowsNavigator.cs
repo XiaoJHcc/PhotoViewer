@@ -1,13 +1,16 @@
 using System;
+using System.Numerics;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Shared;
 using SkiaSharp;
 using Windows.Foundation;
 using Windows.UI;
@@ -15,20 +18,23 @@ using Windows.UI;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 主图缩放指示器(导航图):右下角缩略图 + 白色可见框 + 缩放百分比
-/// (设计见 IMAGE-06,几何见 <see cref="WindowsLayout"/>)。
+/// 主图缩放指示器(导航图):右下角圆角缩略图 + 白色同心圆角可见框 + 内部底部缩放百分比
+/// (设计见 IMAGE-06,几何与形态规格见共享 <see cref="NavigationIndicatorGeometry"/>)。
 ///
+/// 缩略图本身即宿主外轮廓:无外框底色、无内边距,按连续圆角裁切并带轻柔投影;
+/// 底部叠极轻渐暗保护层,白色可见框四角按容器同心圆角贴合缩略图外圆角,百分比叠在缩略图内部底部居中。
 /// 缩略图由当前主图会话帧(线性 RGBA16F 或 8 位展示编码)经 Skia 缩到导航尺寸并转 sRGB8;
 /// 8 位帧的大倍率缩小先走共享级联预滤波,只对导航尺寸的像素做绘制与色彩转换,不做全分辨率 CPU 转换。
-/// 白框与百分比由原生控件绘制。
-/// 白框可拖动定位(IMAGE-06):按下框内保留抓取偏移,按在缩略图其他位置先把框心移到该点;
+/// 白框可拖动定位(IMAGE-06):按下视觉框内保留相对真实视口中心的抓取偏移,按在缩略图其他位置先把框心移到该点;
 /// 滚轮仍冒泡给主图做缩放。
 /// </summary>
 internal sealed class WindowsNavigator : Grid
 {
+    private readonly Border _surface;
     private readonly Canvas _canvas;
     private readonly Image _image;
-    private readonly Rectangle _frame;
+    private readonly Rectangle _scrim;
+    private readonly Border _frame;
     private readonly TextBlock _percent;
     private DecodedImage? _source;
     private WriteableBitmap? _bitmap;
@@ -37,6 +43,10 @@ internal sealed class WindowsNavigator : Grid
     private bool _dragging;
     private double _grabX;
     private double _grabY;
+    private double _viewportX;
+    private double _viewportY;
+    private double _viewportWidth;
+    private double _viewportHeight;
     /// <summary>上次重建缩略图时的 XamlRoot 光栅化比例;跨屏或系统缩放变化即重建。</summary>
     private double _rasterization;
 
@@ -49,57 +59,93 @@ internal sealed class WindowsNavigator : Grid
         VerticalAlignment = VerticalAlignment.Bottom;
         Margin = new Thickness(WindowsLayout.NavigatorMargin);
         Visibility = Visibility.Collapsed;
+        // 无边框缩略图本体投影:ThemeShadow 需要宿主自身有 Z 轴偏移才会投射到后方的照片上。
+        Shadow = new ThemeShadow();
+        Translation = new Vector3(0, 0, 16);
+
+        var style = WindowsLayout.NavigatorStyle;
 
         _image = new Image
         {
             Stretch = Stretch.Fill,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
         };
-        _frame = new Rectangle
+
+        var scrimBrush = new LinearGradientBrush
         {
-            Fill = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
-            Stroke = new SolidColorBrush(WindowsLayout.NavigatorFrameForeground),
-            StrokeThickness = WindowsLayout.NavigatorFrameThickness,
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+        };
+        scrimBrush.GradientStops.Add(new GradientStop
+        {
+            Offset = 0,
+            Color = Color.FromArgb(0, 0, 0, 0),
+        });
+        scrimBrush.GradientStops.Add(new GradientStop
+        {
+            Offset = 1,
+            Color = WindowsLayout.NavigatorScrim,
+        });
+        _scrim = new Rectangle
+        {
+            Fill = scrimBrush,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+        };
+
+        _frame = new Border
+        {
+            BorderBrush = new SolidColorBrush(WindowsLayout.NavigatorFrameForeground),
+            BorderThickness = new Thickness(style.FrameThickness),
+            Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
+        // 白框配轻暗影,亮画面上仍能分辨出可见区域边界。
+        _frame.Shadow = new ThemeShadow();
+        _frame.Translation = new Vector3(0, 0, 8);
+
+        // 透明底让整块缩略图（含圆角外的透明角）都参与命中测试，按在框外也能定位。
         _canvas = new Canvas
         {
-            // 透明底让整个缩略图区域参与命中测试（按下框外也能定位）。
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
         };
         _canvas.Children.Add(_image);
+        _canvas.Children.Add(_scrim);
         _canvas.Children.Add(_frame);
-        _canvas.PointerPressed += OnPointerPressed;
-        _canvas.PointerMoved += OnPointerMoved;
-        _canvas.PointerReleased += OnPointerReleased;
-        _canvas.PointerCaptureLost += (_, _) => Release();
 
         _percent = new TextBlock
         {
-            FontSize = WindowsLayout.NavigatorPercentFontSize,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            FontSize = style.PercentFontSize,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = new SolidColorBrush(WindowsLayout.NavigatorFrameForeground),
-            HorizontalAlignment = HorizontalAlignment.Center,
             TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, WindowsLayout.NavigatorPercentTopMargin, 0, WindowsLayout.NavigatorPercentBottomMargin),
+            LineHeight = style.LabelHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            IsHitTestVisible = false,
         };
+        Typography.SetNumeralAlignment(_percent, FontNumeralAlignment.Tabular);
+        _canvas.Children.Add(_percent);
 
-        var stack = new StackPanel();
-        stack.Children.Add(_canvas);
-        stack.Children.Add(_percent);
+        _canvas.PointerPressed += OnPointerPressed;
+        _canvas.PointerMoved += OnPointerMoved;
+        _canvas.PointerReleased += OnPointerReleased;
+        _canvas.PointerCanceled += (_, _) => Release();
+        _canvas.PointerCaptureLost += (_, _) => Release();
 
-        // Border 在 WinUI 3 里是 sealed(不能继承),外框用组合而不是派生。
-        var frameBorder = new Border
+        // 内层圆角裁切容器:透明底不留第二层底色,Border 的 CornerRadius 把缩略图裁成连续圆角。
+        _surface = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.NavigatorBackground),
-            CornerRadius = new CornerRadius(WindowsLayout.NavigatorCornerRadius),
-            Padding = new Thickness(WindowsLayout.NavigatorPadding),
-            Child = stack,
+            Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
+            CornerRadius = new CornerRadius(style.CornerRadius),
+            Child = _canvas,
         };
-        Children.Add(frameBorder);
+        Children.Add(_surface);
     }
 
     /// <summary>
@@ -112,6 +158,9 @@ internal sealed class WindowsNavigator : Grid
 
     /// <summary>可见框在导航图逻辑坐标内的位置与尺寸(逻辑单位);隐藏时为空。</summary>
     public Rect FrameBounds => new(Canvas.GetLeft(_frame), Canvas.GetTop(_frame), _frame.Width, _frame.Height);
+
+    /// <summary>可见框四角独立圆角(容器同心,供验收核对)。</summary>
+    internal CornerRadius FrameCornerRadius => _frame.CornerRadius;
 
     /// <summary>百分比文本(含 % 号)。</summary>
     public string PercentageText => _percent.Text;
@@ -130,22 +179,23 @@ internal sealed class WindowsNavigator : Grid
     /// <returns>白框可见且尺寸有效时为 true。</returns>
     internal bool PressAt(double x, double y)
     {
-        if (_frame.Visibility != Visibility.Visible)
+        if (_frame.Visibility != Visibility.Visible || _viewportWidth <= 0 || _viewportHeight <= 0)
         {
             return false;
         }
 
-        double frameX = Canvas.GetLeft(_frame);
-        double frameY = Canvas.GetTop(_frame);
-        double frameWidth = _frame.Width, frameHeight = _frame.Height;
-        if (frameWidth <= 0 || frameHeight <= 0)
+        var frame = FrameBounds;
+        if (frame.Width <= 0 || frame.Height <= 0)
         {
             return false;
         }
 
-        bool inside = x >= frameX && x <= frameX + frameWidth && y >= frameY && y <= frameY + frameHeight;
-        _grabX = inside ? x - frameX : frameWidth / 2;
-        _grabY = inside ? y - frameY : frameHeight / 2;
+        bool inside = x >= frame.X && x <= frame.X + frame.Width
+            && y >= frame.Y && y <= frame.Y + frame.Height;
+        // 抓取偏移相对真实视口中心而非视觉框:高倍率下视觉框会被扩到最小边长并可能贴边，
+        // 以真实视口为基准才能保证拖动中视口中心的相对位移与手指一致。
+        _grabX = inside ? x - (_viewportX + _viewportWidth / 2) : 0;
+        _grabY = inside ? y - (_viewportY + _viewportHeight / 2) : 0;
         _dragging = true;
         if (!inside)
         {
@@ -166,15 +216,17 @@ internal sealed class WindowsNavigator : Grid
         }
 
         double width = _canvas.Width, height = _canvas.Height;
-        double frameWidth = _frame.Width, frameHeight = _frame.Height;
-        if (width <= 0 || height <= 0 || frameWidth <= 0 || frameHeight <= 0)
+        double viewportWidth = _viewportWidth, viewportHeight = _viewportHeight;
+        if (width <= 0 || height <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return;
         }
 
-        double left = Math.Clamp(x - _grabX, 0, Math.Max(0, width - frameWidth));
-        double top = Math.Clamp(y - _grabY, 0, Math.Max(0, height - frameHeight));
-        CenterRequested?.Invoke((left + frameWidth / 2) / width, (top + frameHeight / 2) / height);
+        double centerX = x - _grabX;
+        double centerY = y - _grabY;
+        double left = Math.Clamp(centerX - viewportWidth / 2, 0, Math.Max(0, width - viewportWidth));
+        double top = Math.Clamp(centerY - viewportHeight / 2, 0, Math.Max(0, height - viewportHeight));
+        CenterRequested?.Invoke((left + viewportWidth / 2) / width, (top + viewportHeight / 2) / height);
     }
 
     /// <summary>结束拖动。</summary>
@@ -238,7 +290,7 @@ internal sealed class WindowsNavigator : Grid
 
     /// <summary>
     /// 更新导航图内容与几何:
-    /// 会话帧、光栅化比例或目标像素尺寸变化时重建缩略图,其余情况只移动白框、刷新百分比(拖动平移时每帧调用)。
+    /// 会话帧、光栅化比例或目标像素尺寸变化时重建缩略图,其余情况只移动可见框、刷新百分比(拖动平移时每帧调用)。
     /// </summary>
     /// <param name="image">当前主图会话帧(线性 RGBA16F);null 表示无图。</param>
     /// <param name="navigationSize">导航图逻辑尺寸(长边 150,按显示朝向比例)。</param>
@@ -252,28 +304,67 @@ internal sealed class WindowsNavigator : Grid
             return;
         }
 
-        _canvas.Width = navigationSize.Width;
-        _canvas.Height = navigationSize.Height;
-        _image.Width = navigationSize.Width;
-        _image.Height = navigationSize.Height;
+        var style = WindowsLayout.NavigatorStyle;
+        double width = navigationSize.Width;
+        double height = navigationSize.Height;
+        _viewportX = viewport.X;
+        _viewportY = viewport.Y;
+        _viewportWidth = viewport.Width;
+        _viewportHeight = viewport.Height;
+
+        Width = width;
+        Height = height;
+        _surface.Width = width;
+        _surface.Height = height;
+        _canvas.Width = width;
+        _canvas.Height = height;
+        _image.Width = width;
+        _image.Height = height;
+
+        double scrimHeight = Math.Min(style.ScrimHeight, height);
+        _scrim.Width = width;
+        _scrim.Height = scrimHeight;
+        Canvas.SetLeft(_scrim, 0);
+        Canvas.SetTop(_scrim, height - scrimHeight);
+
+        double labelInset = Math.Min(style.PercentHorizontalInset, width / 2);
+        _percent.Width = Math.Max(0, width - labelInset * 2);
+        _percent.Height = style.LabelHeight;
+        _percent.FontSize = style.PercentFontSize;
+        _percent.LineHeight = style.LabelHeight;
+        Canvas.SetLeft(_percent, labelInset);
+        Canvas.SetTop(_percent, Math.Max(0, height - style.LabelHeight - style.PercentBottomInset));
 
         // 缩略图按物理像素创建:XamlRoot 的 RasterizationScale 在跨屏或系统缩放后会变,
         // 此时源帧引用常常完全没变,所以必须连同目标像素尺寸一起参与重建判定。
         double raster = XamlRoot?.RasterizationScale ?? 1;
-        var pixelWidth = Math.Max(1, (int)Math.Round(navigationSize.Width * raster));
-        var pixelHeight = Math.Max(1, (int)Math.Round(navigationSize.Height * raster));
+        var pixelWidth = Math.Max(1, (int)Math.Round(width * raster));
+        var pixelHeight = Math.Max(1, (int)Math.Round(height * raster));
         if (!ReferenceEquals(_source, image) || _bitmap == null
             || _rasterization != raster || _pixelWidth != pixelWidth || _pixelHeight != pixelHeight)
         {
             SetThumbnail(image, raster, pixelWidth, pixelHeight);
+            // 缩略图不可得时保持收起,不以空壳冒充当前位置。
+            if (_bitmap == null)
+            {
+                return;
+            }
         }
 
-        _frame.Width = viewport.Width;
-        _frame.Height = viewport.Height;
-        Canvas.SetLeft(_frame, viewport.X);
-        Canvas.SetTop(_frame, viewport.Y);
+        // 视觉框:常规倍率下与真实视口一致;高倍率下以真实视口中心扩到最小视觉边长并钳制在缩略图内。
+        var visual = NavigationIndicatorGeometry.ComputeVisualViewportRect(
+            viewport.X, viewport.Y, viewport.Width, viewport.Height,
+            width, height, style.FrameMinExtent);
+        var radii = NavigationIndicatorGeometry.ComputeConcentricCornerRadii(
+            visual, width, height, style.CornerRadius, style.FrameMinCornerRadius);
+        _frame.Width = visual.Width;
+        _frame.Height = visual.Height;
+        Canvas.SetLeft(_frame, visual.X);
+        Canvas.SetTop(_frame, visual.Y);
+        _frame.CornerRadius = new CornerRadius(radii.TopLeft, radii.TopRight, radii.BottomRight, radii.BottomLeft);
         _frame.Visibility = Visibility.Visible;
         _percent.Text = $"{ratio * 100:0.##}%";
+        Visibility = Visibility.Visible;
     }
 
     /// <summary>清空并隐藏(无图、适应态或设置关闭时)。</summary>
@@ -284,10 +375,16 @@ internal sealed class WindowsNavigator : Grid
         _bitmap = null;
         _image.Source = null;
         _percent.Text = string.Empty;
+        _frame.Width = 0;
+        _frame.Height = 0;
         _frame.Visibility = Visibility.Collapsed;
         _pixelWidth = 0;
         _pixelHeight = 0;
         _rasterization = 0;
+        _viewportX = 0;
+        _viewportY = 0;
+        _viewportWidth = 0;
+        _viewportHeight = 0;
         Visibility = Visibility.Collapsed;
     }
 

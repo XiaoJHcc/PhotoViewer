@@ -36,6 +36,7 @@ using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
@@ -1821,6 +1822,23 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(frame.X >= -0.5 && frame.Y >= -0.5
             && frame.X + frame.Width <= size.Width + 0.5 && frame.Y + frame.Height <= size.Height + 0.5,
             $"导航图可见框越界: {frame} vs {size.Width}x{size.Height}");
+        var navViewport = _photo.NavigationViewport;
+        var visual = NavigationIndicatorGeometry.ComputeVisualViewportRect(
+            navViewport.X, navViewport.Y, navViewport.Width, navViewport.Height,
+            size.Width, size.Height, WindowsLayout.NavigatorStyle.FrameMinExtent);
+        RequireSmoke(Math.Abs(frame.X - visual.X) <= 0.51 && Math.Abs(frame.Y - visual.Y) <= 0.51
+            && Math.Abs(frame.Width - visual.Width) <= 0.51 && Math.Abs(frame.Height - visual.Height) <= 0.51,
+            $"导航图可见框未取共享视觉框几何: {frame} vs {visual}");
+        var radii = NavigationIndicatorGeometry.ComputeConcentricCornerRadii(
+            visual, size.Width, size.Height,
+            WindowsLayout.NavigatorStyle.CornerRadius,
+            WindowsLayout.NavigatorStyle.FrameMinCornerRadius);
+        var corners = _navigator.FrameCornerRadius;
+        RequireSmoke(Math.Abs(corners.TopLeft - radii.TopLeft) <= 0.01
+            && Math.Abs(corners.TopRight - radii.TopRight) <= 0.01
+            && Math.Abs(corners.BottomRight - radii.BottomRight) <= 0.01
+            && Math.Abs(corners.BottomLeft - radii.BottomLeft) <= 0.01,
+            $"导航图白框未使用容器同心四角圆角: {corners} vs {radii}");
 
         // IMAGE-06：白框拖动定位——框内按下并拖动后，视口中心朝目标归一化点移动。
         var beforeCenter = _photo.ViewCenter;

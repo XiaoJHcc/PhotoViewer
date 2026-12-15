@@ -16,6 +16,7 @@ import { cardFrames, cardNodes } from "./card.js";
 import { analysisGeometry } from "./analysis.js";
 import { similarityGeometry } from "./similarity.js";
 import { approximateTextWidth } from "./text.js";
+import { navigationStyle } from "../navigation.js";
 
 export { approximateTextWidth } from "./text.js";
 export { resolveScreenForm, normalizeSafeArea } from "./form.js";
@@ -372,7 +373,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         control.slots.next = { ...nav.next };
     }
 
-    const overlays = createOverlays(t, profile, form.mode, panes);
+    const overlays = createOverlays(t, profile, form.mode, panes, form.form === "phone");
     const frames = cardFrames(t, adaptiveTier);
     const cards = [];
     if (film) {
@@ -695,32 +696,29 @@ function computeExif(spec, t) {
     };
 }
 
-function createOverlays(t, profile, layout, panes) {
+function createOverlays(t, profile, layout, panes, compact) {
     const fit = panes.fitRect;
     const photoPane = fit;
 
     function navigatorFrame(pane, thumbW, thumbH) {
-        const padding = t("nav.padding");
-        const scale = t("nav.longEdge") / Math.max(thumbW, thumbH);
+        const style = navigationStyle(t, compact);
+        const scale = style.longEdge / Math.max(thumbW, thumbH);
         const thumbWidth = thumbW * scale;
         const thumbHeight = thumbH * scale;
-        const topGap = t("nav.percent.topGap");
-        const labelHeight = t("nav.label.height");
-        const hostWidth = thumbWidth + padding * 2;
-        const hostHeight = padding * 2 + thumbHeight + topGap + labelHeight + t("nav.percent.bottomGap");
-        const x = pane.x + pane.w - t("nav.margin") - hostWidth;
-        const y = pane.y + pane.h - t("nav.margin") - hostHeight;
+        // IMAGE-06：宿主即缩略图本体，无内边距；百分比文字叠在缩略图内部底部居中。
+        const x = pane.x + pane.w - t("nav.margin") - thumbWidth;
+        const y = pane.y + pane.h - t("nav.margin") - thumbHeight;
         return {
             x,
             y,
-            w: hostWidth,
-            h: hostHeight,
-            thumb: { x: x + padding, y: y + padding, w: thumbWidth, h: thumbHeight },
+            w: thumbWidth,
+            h: thumbHeight,
+            thumb: { x, y, w: thumbWidth, h: thumbHeight },
             label: {
-                x: x + padding,
-                y: y + padding + thumbHeight + topGap,
-                w: thumbWidth,
-                h: labelHeight,
+                x: x + style.percentHorizontalInset,
+                y: y + thumbHeight - style.percentBottomInset - style.labelHeight,
+                w: Math.max(0, thumbWidth - style.percentHorizontalInset * 2),
+                h: style.labelHeight,
             },
         };
     }

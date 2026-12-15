@@ -422,7 +422,8 @@ internal static partial class AndroidNativeChecks
             }
 
             double density = AndroidUiTheme.Density(root.Context!);
-            using var bitmap = await AndroidNavigationDecoder.CreateFromDisplayAsync(decoded, density, CancellationToken.None);
+            using var bitmap = await AndroidNavigationDecoder.CreateFromDisplayAsync(decoded, density,
+                root.Form != ScreenForm.Wide, CancellationToken.None);
             Check("color 导航图出图", bitmap != null, $"源={sourceName} 长边={Math.Max(decoded.Width, decoded.Height)}");
             if (bitmap != null)
             {
@@ -472,7 +473,8 @@ internal static partial class AndroidNativeChecks
             Check("color 导航图方向", false, "带方向的合成图创建失败");
             return;
         }
-        using var oriented = await AndroidNavigationDecoder.CreateFromDisplayAsync(rotated, AndroidUiTheme.Density(root.Context!), CancellationToken.None);
+        using var oriented = await AndroidNavigationDecoder.CreateFromDisplayAsync(rotated,
+            AndroidUiTheme.Density(root.Context!), root.Form != ScreenForm.Wide, CancellationToken.None);
         Check("color 导航图方向", oriented != null && oriented.Height > oriented.Width,
             oriented == null ? "导航位图为空" : $"源 120x60 方向6 → 导航 {oriented.Width}x{oriented.Height}（应为竖图）");
     }

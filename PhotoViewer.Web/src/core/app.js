@@ -1375,6 +1375,8 @@ class MainApp {
         const view = this._layout.panes.photoView;
         this._viewport.setViewSize(view.w, view.h);
         this._viewport.setFitRect(this._layout.panes.fitRect);
+        // IMAGE-06：手机形态取紧凑版导航图尺寸与样式。
+        this._viewport.setCompact(this._layout.form === "phone");
         // FILTER-07：手机形态没有相似聚类入口与面板，开关状态保留但不工作。
         if (this._similarity && this._capabilities.similarity) {
             this._similarity.setFilebarVisible(this._panes.film && this._layout.form === "wide");

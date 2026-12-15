@@ -2426,10 +2426,39 @@ const CHECKS = [
             const nav = h.dom(".pv-photo-nav");
             h.assert(nav.hidden === false, "放大态未显示导航图");
             h.assert(getComputedStyle(nav).pointerEvents !== "none", "导航图不吃指针，无法拖动");
+            const thumbNode = h.dom(".pv-photo-nav-thumb");
+            const labelNode = h.dom(".pv-photo-nav-label");
+            const navBox = nav.getBoundingClientRect();
+            const thumbBox = thumbNode.getBoundingClientRect();
+            // IMAGE-06：宿主无内边距，尺寸等于缩略图，外层只承接圆角与投影。
+            h.assert(Math.abs(navBox.width - thumbBox.width) <= 0.5 && Math.abs(navBox.height - thumbBox.height) <= 0.5,
+                `导航图宿主 ${navBox.width}×${navBox.height} ≠ 缩略图 ${thumbBox.width}×${thumbBox.height}`);
+            h.assert(getComputedStyle(nav).backgroundColor === "rgba(0, 0, 0, 0)", "导航图宿主自绘底色");
+            h.assert(getComputedStyle(nav).paddingTop === "0px", "导航图宿主仍有内边距");
+            h.assert(getComputedStyle(h.dom(".pv-photo-nav-surface")).overflow === "hidden", "缩略图裁切容器未裁切");
+            const labelBox = labelNode.getBoundingClientRect();
+            h.assert(Math.abs((thumbBox.bottom - labelBox.bottom) - shell.t("nav.percent.bottomInset")) <= 0.6,
+                `百分比距底 ${thumbBox.bottom - labelBox.bottom}`);
+            h.assert(Math.abs(parseFloat(getComputedStyle(labelNode).fontSize) - shell.t("nav.percent.fontSize")) <= 0.01,
+                "百分比字号未取导航图令牌");
             const percent = app.state.viewport.percentText;
             const before = { ...app.state.viewport.navigator.frame };
 
             const frame = h.dom(".pv-photo-nav-frame").getBoundingClientRect();
+            const frameNode = h.dom(".pv-photo-nav-frame");
+            const frameStyle = getComputedStyle(frameNode);
+            h.assert(parseFloat(frameNode.style.borderWidth) === shell.t("nav.frame.thickness"),
+                `可见框线宽 ${frameNode.style.borderWidth}`);
+            const radii = app.state.viewport.navigator.radii;
+            for (const [property, key] of [
+                ["borderTopLeftRadius", "topLeft"],
+                ["borderTopRightRadius", "topRight"],
+                ["borderBottomRightRadius", "bottomRight"],
+                ["borderBottomLeftRadius", "bottomLeft"],
+            ]) {
+                h.assert(Math.abs(parseFloat(frameStyle[property]) - radii[key]) <= 0.1,
+                    `可见框 ${key} 圆角 ${frameStyle[property]} ≠ ${radii[key]}`);
+            }
             const startX = frame.left + frame.width / 2;
             const startY = frame.top + frame.height / 2;
             h.pointer(nav, "pointerdown", startX, startY);
@@ -2498,6 +2527,23 @@ const CHECKS = [
             h.pointer(canvas, "pointerdown", canvasX, canvasY);
             h.pointer(canvas, "pointerup", canvasX, canvasY);
             await h.tick(20);
+
+            // IMAGE-06：手机形态取紧凑令牌，宿主仍等于缩略图并保持最小视觉边长。
+            app.setLayoutModeOverride("phone");
+            shell.setWindowSize(844, 390);
+            await h.tick(160);
+            const compactNav = h.dom(".pv-photo-nav");
+            h.assert(compactNav.hidden === false, "手机紧凑形态未显示导航图");
+            const compact = app.state.viewport.navigator;
+            h.assert(compact.compact === true, "手机形态未切紧凑导航图");
+            h.assert(Math.abs(Math.max(compact.thumbWidth, compact.thumbHeight) - shell.t("nav.compact.longEdge")) <= 0.5,
+                `紧凑长边 ${Math.max(compact.thumbWidth, compact.thumbHeight)}`);
+            const compactBox = compactNav.getBoundingClientRect();
+            h.assert(Math.abs(compactBox.width - compact.thumbWidth) <= 1 && Math.abs(compactBox.height - compact.thumbHeight) <= 1,
+                `紧凑宿主 ${compactBox.width}×${compactBox.height} ≠ 缩略图 ${compact.thumbWidth}×${compact.thumbHeight}`);
+            h.assert(compact.frame.w >= shell.t("nav.compact.frame.minExtent") - 0.01
+                && compact.frame.h >= shell.t("nav.compact.frame.minExtent") - 0.01,
+            `紧凑最小视觉框 ${compact.frame.w}×${compact.frame.h}`);
         },
     },
     {

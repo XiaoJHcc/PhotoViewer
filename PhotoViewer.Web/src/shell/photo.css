@@ -116,22 +116,26 @@
     text-overflow: ellipsis;
 }
 
-/* IMAGE-06：导航图可拖动白框；滚轮/捏合仍归主图（事件继续冒泡，拖动事件在组件内截断） */
+/* IMAGE-06：导航图宿主即圆角缩略图本体，外层承接投影、内层裁切；滚轮/捏合仍归主图 */
 .pv-photo-nav {
     position: absolute;
-    overflow: hidden;
-    border-radius: var(--pv-nav-cornerRadius);
     pointer-events: auto;
     cursor: grab;
     touch-action: none;
-    background-color: color-mix(in srgb, var(--pv-color-nav-background) calc(var(--pv-color-nav-background-alpha) * 100%), transparent);
 }
 
 .pv-photo-nav.is-dragging {
     cursor: grabbing;
 }
 
+.pv-photo-nav-surface {
+    position: absolute;
+    overflow: hidden;
+}
+
 .pv-photo-nav-thumb,
+.pv-photo-nav-surface,
+.pv-photo-nav-scrim,
 .pv-photo-nav-frame,
 .pv-photo-nav-label {
     pointer-events: none;
@@ -142,10 +146,17 @@
     display: block;
 }
 
+.pv-photo-nav-scrim {
+    position: absolute;
+    background: linear-gradient(to top, var(--pv-color-nav-scrim), transparent);
+}
+
 .pv-photo-nav-frame {
     position: absolute;
     box-sizing: border-box;
-    border: var(--pv-nav-frame-thickness) solid var(--pv-color-nav-frame);
+    border-style: solid;
+    border-color: var(--pv-color-nav-frame);
+    box-shadow: 0 0 3px var(--pv-color-nav-shadow);
 }
 
 .pv-photo-nav-label {
@@ -153,13 +164,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: var(--pv-nav-percent-fontSize);
     font-weight: 600;
-    line-height: 1;
     color: var(--pv-color-nav-frame);
     font-variant-numeric: tabular-nums;
     text-align: center;
     white-space: nowrap;
+    text-shadow: 0 1px 3px var(--pv-color-nav-shadow);
 }
 
 /* IMAGE-07：计算中药丸，不遮挡主图主体 */

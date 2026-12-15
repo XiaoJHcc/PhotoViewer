@@ -8,6 +8,7 @@
 import { el, place, setText, touches } from "./dom.js";
 import { orientationMatrix } from "../render/procedural.js";
 import { PhotoGesture, SwipeRecognizer } from "../core/input.js";
+import { navigationStyle } from "../core/navigation.js";
 import { formatString, getString } from "../strings.g.js";
 
 const REGIONS = ["layout", "window", "viewport", "image", "current", "toast", "folder", "analysis", "settings"];
@@ -55,9 +56,13 @@ export function mountPhoto(host, ctx) {
     const errorDetail = el("div", { class: "pv-photo-error-detail" });
     const errorLayer = el("div", { class: "pv-photo-error", role: "alert", hidden: true }, errorTitle, errorDetail);
     const navThumb = el("canvas", { class: "pv-photo-nav-thumb" });
+    const navScrim = el("div", { class: "pv-photo-nav-scrim" });
     const navFrame = el("div", { class: "pv-photo-nav-frame" });
     const navLabel = el("div", { class: "pv-photo-nav-label" });
-    const navEl = el("div", { class: "pv-photo-nav", hidden: true, "aria-hidden": "true" }, navThumb, navFrame, navLabel);
+    // IMAGE-06：外层承载圆角与投影，内层裁切缩略图；层序从下到上为缩略图、渐暗、可见框、百分比。
+    const navSurface = el("div", { class: "pv-photo-nav-surface" },
+        navThumb, navScrim, navFrame, navLabel);
+    const navEl = el("div", { class: "pv-photo-nav", hidden: true, "aria-hidden": "true" }, navSurface);
     const busy = el("div", { class: "pv-photo-busy", role: "status", hidden: true }, getString("hint.computing"));
     const folderAction = el("button", { type: "button", class: "pv-photo-folder-action" }, getString("status.reopenFolder"));
     const folderNotice = el("div", { class: "pv-photo-folder", role: "status", hidden: true },
@@ -78,7 +83,7 @@ export function mountPhoto(host, ctx) {
     let gestureScale = 1;
     let latest = null;
     let frame = 0;
-    let navSurface = null;
+    let drawnNavSurface = null;
     let navSignature = "";
     let longPress = null;
     let suppressClick = false;
@@ -128,8 +133,8 @@ export function mountPhoto(host, ctx) {
         const photo = state.photo;
         const view = state.viewport;
         const signature = `${Math.round(thumb.w)}x${Math.round(thumb.h)}@${dpr}:${photo ? photo.orientation : 1}`;
-        if (surface === navSurface && signature === navSignature) return;
-        navSurface = surface;
+        if (surface === drawnNavSurface && signature === navSignature) return;
+        drawnNavSurface = surface;
         navSignature = signature;
         sizeCanvas(navThumb, thumb.w, thumb.h, dpr);
         const g = navThumb.getContext("2d");
@@ -230,22 +235,35 @@ export function mountPhoto(host, ctx) {
         const visible = navigator.visible && Boolean(state.photo) && Boolean(state.session.surface);
         navEl.hidden = !visible;
         if (!visible) {
-            navSurface = null;
+            drawnNavSurface = null;
             return;
         }
+        const style = navigationStyle(t, state.layout.form === "phone");
         const hostFrame = state.layout.overlays.navigatorFrame(pane, navigator.thumbWidth, navigator.thumbHeight);
         place(navEl, hostFrame);
-        place(navThumb, {
-            x: hostFrame.thumb.x - hostFrame.x,
-            y: hostFrame.thumb.y - hostFrame.y,
-            w: hostFrame.thumb.w,
-            h: hostFrame.thumb.h,
-        });
+        navEl.style.borderRadius = `${style.cornerRadius}px`;
+        navEl.style.boxShadow = `0 ${style.shadowOffsetY}px ${style.shadowBlur}px var(--pv-color-nav-shadow)`;
+        place(navSurface, { x: 0, y: 0, w: hostFrame.w, h: hostFrame.h });
+        navSurface.style.borderRadius = `${style.cornerRadius}px`;
+        place(navThumb, { x: 0, y: 0, w: hostFrame.thumb.w, h: hostFrame.thumb.h });
         place(navFrame, {
-            x: hostFrame.thumb.x - hostFrame.x + navigator.frame.x,
-            y: hostFrame.thumb.y - hostFrame.y + navigator.frame.y,
+            x: navigator.frame.x,
+            y: navigator.frame.y,
             w: navigator.frame.w,
             h: navigator.frame.h,
+        });
+        navFrame.style.borderWidth = `${style.frameThickness}px`;
+        navFrame.style.borderRadius = [
+            navigator.radii.topLeft,
+            navigator.radii.topRight,
+            navigator.radii.bottomRight,
+            navigator.radii.bottomLeft,
+        ].map((radius) => `${radius}px`).join(" ");
+        place(navScrim, {
+            x: 0,
+            y: hostFrame.h - style.scrimHeight,
+            w: hostFrame.w,
+            h: style.scrimHeight,
         });
         place(navLabel, {
             x: hostFrame.label.x - hostFrame.x,
@@ -253,6 +271,8 @@ export function mountPhoto(host, ctx) {
             w: hostFrame.label.w,
             h: hostFrame.label.h,
         });
+        navLabel.style.fontSize = `${style.percentFontSize}px`;
+        navLabel.style.lineHeight = `${style.labelHeight}px`;
         setText(navLabel, state.viewport.percentText);
         drawNavigator(state, hostFrame.thumb, state.viewport.dpr || 1);
     }
@@ -284,8 +304,8 @@ export function mountPhoto(host, ctx) {
         const frame = point.navigator.frame;
         const inside = point.localX >= frame.x && point.localX <= frame.x + frame.w
             && point.localY >= frame.y && point.localY <= frame.y + frame.h;
-        const centerU = (frame.x + frame.w / 2) / point.navigator.thumbWidth;
-        const centerV = (frame.y + frame.h / 2) / point.navigator.thumbHeight;
+        const centerU = point.navigator.center.u;
+        const centerV = point.navigator.center.v;
         return {
             point,
             offsetU: inside ? point.u - centerU : 0,

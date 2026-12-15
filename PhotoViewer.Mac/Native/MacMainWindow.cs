@@ -87,12 +87,11 @@ public sealed class MacMainWindow : IDisposable
     private readonly MacStatusToast _toast = new();
     private readonly MacFolderUnavailableBar _folderUnavailable = new();
     private readonly MacRatingSourcesPopover _ratingSources;
-    private readonly NavigatorHostView _navigationHost;
-    private readonly NSImageView _navigationImage;
-    private readonly NSView _navigationFrame;
-    private readonly NSTextField _zoomLabel;
+    private readonly MacNavigationIndicator _navigation;
     private NSImage? _navigationBitmap;
     private DecodedImage? _navigationSource;
+    private int _navigationOrientation = -1;
+    private CGSize _navigationSize;
     private readonly List<(NSMenuItem Item, Func<bool> Checked, Func<bool>? Enabled)> _menuChecks = [];
     private readonly List<(NSMenuItem Item, Func<bool> Enabled)> _menuAvailability = [];
     private NSMenu? _actionsMenu;
@@ -291,18 +290,8 @@ public sealed class MacMainWindow : IDisposable
         _hintDetail.MaximumNumberOfLines = 4;
         _photoPane.AddSubview(_hint);
         _photoPane.AddSubview(_hintDetail);
-        _navigationHost = new NavigatorHostView { WantsLayer = true, CenterRequested = OnNavigatorCenterRequested };
-        _navigationHost.Layer!.BackgroundColor = MacDesignColors.Argb(
-            DesignTokens.ColorNavBackground, DesignTokens.ColorNavBackgroundAlpha).CGColor;
-        _navigationHost.Layer!.CornerRadius = (nfloat)DesignTokens.NavCornerRadius;
-        _navigationImage = new NSImageView { ImageScaling = NSImageScale.ProportionallyUpOrDown };
-        _navigationFrame = Pane(NSColor.Clear);
-        _navigationFrame.Layer!.BorderColor = MacDesignColors.Argb(DesignTokens.ColorNavFrame).CGColor;
-        _navigationFrame.Layer.BorderWidth = (nfloat)DesignTokens.NavFrameThickness;
-        _zoomLabel = Label("", 12); _zoomLabel.Alignment = NSTextAlignment.Center;
-        _zoomLabel.Font = NSFont.SystemFontOfSize(12, NSFontWeight.Semibold) ?? throw new InvalidOperationException("系统字体不可用");
-        _navigationHost.AddSubview(_navigationImage); _navigationHost.AddSubview(_navigationFrame); _navigationHost.AddSubview(_zoomLabel);
-        _photoPane.AddSubview(_navigationHost); _navigationHost.Hidden = true;
+        _navigation = new MacNavigationIndicator { GestureTarget = Photo, CenterRequested = OnNavigatorCenterRequested };
+        _photoPane.AddSubview(_navigation);
         _busyPill = Label(Strings.Hint.Computing, 13);
         _busyPill.Alignment = NSTextAlignment.Center;
         _busyPill.Font = NSFont.SystemFontOfSize(13, NSFontWeight.Medium) ?? throw new InvalidOperationException("系统字体不可用");
@@ -1767,31 +1756,25 @@ public sealed class MacMainWindow : IDisposable
         Session.UpdateViewport((double)Photo.FitArea.Width * backing, (double)Photo.FitArea.Height * backing, Photo.NeedsFull || _main.IsAnalysisViewVisible);
         _controlPane.ApplyCommandState(CommandState());
         if (_analysisPane != null) RefreshDetailHighlight();
-        if (_navigationHost == null) return;
         bool show = _main.Settings.ShowZoomIndicator && !Photo.IsFit && Session.Image != null;
-        _navigationHost.Hidden = !show;
+        _navigation.Hidden = !show;
         if (!show) return;
+        var image = Session.Image!;
         var size = Photo.NavigationSize;
-        double width = (double)size.Width, height = (double)size.Height;
-        double hostWidth = width + 16, hostHeight = height + 16 + 8 + 15 + 2;
-        _navigationHost.Frame = new CGRect(
-            Math.Max(0, (double)_fitArea.MaxX - hostWidth - 12),
-            Math.Max(0, (double)_fitArea.MaxY - hostHeight - 12), hostWidth, hostHeight);
-        _navigationImage.Frame = new CGRect(8, 8, width, height);
-        _zoomLabel.Frame = new CGRect(8, height + 16, width, 15);
-        if (!ReferenceEquals(_navigationSource, Session.Image))
+        // 缩略图只在展示产物、方向或导航图尺寸变化时重出，保证小图始终对应当前位置（IMAGE-06）。
+        if (!ReferenceEquals(_navigationSource, image) || _navigationOrientation != image.Orientation || _navigationSize != size)
         {
             using var frame = Photo.CaptureLinearFrame(navigation: true);
             using var srgb = PhotoViewer.Core.Color.ColorEngine.ToSrgb8(frame);
             var previous = _navigationBitmap;
-            _navigationBitmap = MacSymbols.CreateThumbnail(srgb); _navigationImage.Image = _navigationBitmap;
-            previous?.Dispose(); _navigationSource = Session.Image;
+            _navigationBitmap = MacSymbols.CreateThumbnail(srgb);
+            _navigation.SetThumbnail(_navigationBitmap);
+            previous?.Dispose();
+            _navigationSource = image;
+            _navigationOrientation = image.Orientation;
+            _navigationSize = size;
         }
-        var rectangle = Photo.NavigationViewport;
-        _navigationFrame.Frame = new CGRect(rectangle.X + 8, rectangle.Y + 8, rectangle.Width, rectangle.Height);
-        _navigationHost.ContentSize = new CGSize(width, height);
-        _navigationHost.FrameRect = _navigationFrame.Frame;
-        _zoomLabel.StringValue = $"{Photo.PhysicalScale * 100:0.##}%";
+        _navigation.ApplyLayout(FitArea, size, Photo.NavigationViewport, $"{Photo.PhysicalScale * 100:0.##}%");
     }
 
     /// <summary>导航图拖动定位（IMAGE-06）：保持当前缩放，把框心移到指针下的归一化图像点。</summary>
@@ -2199,74 +2182,6 @@ public sealed class MacMainWindow : IDisposable
 
     /// <summary>文件与控制分区采用顶部为原点的布局坐标。</summary>
     private sealed class FlippedPane : NSView { public override bool IsFlipped => true; }
-
-    /// <summary>
-    /// 缩放指示器宿主（IMAGE-06）：白框可拖动定位。
-    /// 按下框内保留抓取偏移，按在缩略图其他位置先把框心移到该点；拖动中把框心换算成归一化图像点回传。
-    /// </summary>
-    private sealed class NavigatorHostView : NSView
-    {
-        /// <summary>白框拖动请求（归一化图像坐标）。</summary>
-        public Action<double, double>? CenterRequested { get; set; }
-
-        /// <summary>白框在宿主坐标内的 frame。</summary>
-        public CGRect FrameRect { get; set; }
-
-        /// <summary>缩略图逻辑尺寸。</summary>
-        public CGSize ContentSize { get; set; }
-
-        /// <summary>缩略图距宿主左上角的内边距（nav.padding）。</summary>
-        private const double ContentInset = 8;
-
-        private bool _dragging;
-        private double _grabX;
-        private double _grabY;
-
-        /// <summary>顶部为原点，与导航图几何一致。</summary>
-        public override bool IsFlipped => true;
-
-        /// <inheritdoc/>
-        public override void MouseDown(NSEvent e)
-        {
-            var point = ConvertPointFromView(e.LocationInWindow, null);
-            Begin(point.X - ContentInset, point.Y - ContentInset);
-        }
-
-        /// <inheritdoc/>
-        public override void MouseDragged(NSEvent e)
-        {
-            if (!_dragging) return;
-            var point = ConvertPointFromView(e.LocationInWindow, null);
-            Emit(point.X - ContentInset, point.Y - ContentInset);
-        }
-
-        /// <inheritdoc/>
-        public override void MouseUp(NSEvent e) => _dragging = false;
-
-        private void Begin(double x, double y)
-        {
-            double contentWidth = ContentSize.Width, contentHeight = ContentSize.Height;
-            if (x < 0 || y < 0 || x > contentWidth || y > contentHeight) return;
-            double left = FrameRect.X - ContentInset, top = FrameRect.Y - ContentInset;
-            double width = FrameRect.Width, height = FrameRect.Height;
-            if (width <= 0 || height <= 0) return;
-            bool inside = x >= left && x <= left + width && y >= top && y <= top + height;
-            _grabX = inside ? x - left : width / 2;
-            _grabY = inside ? y - top : height / 2;
-            _dragging = true;
-            if (!inside) Emit(x, y);
-        }
-
-        private void Emit(double x, double y)
-        {
-            double contentWidth = ContentSize.Width, contentHeight = ContentSize.Height;
-            double frameWidth = FrameRect.Width, frameHeight = FrameRect.Height;
-            if (contentWidth <= 0 || contentHeight <= 0 || frameWidth <= 0 || frameHeight <= 0) return;
-            double left = Math.Clamp(x - _grabX, 0, Math.Max(0, contentWidth - frameWidth));
-            double top = Math.Clamp(y - _grabY, 0, Math.Max(0, contentHeight - frameHeight));
-            CenterRequested?.Invoke((left + frameWidth / 2) / contentWidth, (top + frameHeight / 2) / contentHeight);
-        }
-    }
 
     /// <summary>透明叠加层（细节预览绿框）：顶边为原点且不拦截鼠标，事件透传给下层主图。</summary>
     private sealed class PassThroughPane : NSView

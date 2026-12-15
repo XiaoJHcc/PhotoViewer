@@ -8,6 +8,7 @@
  * 导出：
  *   new Viewport(t, { dpr, allowBelowFit })          t = createTokens() 返回的令牌函数
  *   vp.setViewSize(width, height) / vp.setDpr(dpr)
+ *   vp.setCompact(compact)                         主屏是否处于手机紧凑形态（IMAGE-06）
  *   vp.setImage({ width, height, focus }, { mode })  mode："batch"（切图，默认）| "reset"（显式打开）
  *   vp.setFocus({ x, y } | null)
  *   vp.scale / vp.physicalScale / vp.fitScale / vp.isFit / vp.followsFocus / vp.hasImage
@@ -20,12 +21,13 @@
  *   vp.imageRect() → { x, y, w, h }
  *   vp.viewToImage(x, y) → { u, v }；vp.imageToView(u, v) → { x, y }
  *   vp.percentText() → string
- *   vp.navigator() → { visible, thumbWidth, thumbHeight, frame: { x, y, w, h } }
+ *   vp.navigator() → { visible, compact, thumbWidth, thumbHeight, frame, center, radii }
  *   vp.needsFull(proxyLongEdgePx) → boolean
  *   vp.proxyTargetLongEdge() → number             适应区物理像素框按单图显示朝向适配 × overscan，向上取整
  *   vp.snapshot() → 可序列化状态
  *   displaySize(width, height, orientation) → { width, height }   方向码 ≥5 宽高换轴
  */
+import { computeConcentricCornerRadii, computeVisualViewportRect, navigationStyle } from "./navigation.js";
 
 const EPS = 1e-9;
 const PRESET_EPS = 1e-7;
@@ -54,6 +56,7 @@ export class Viewport {
         this._t = t;
         this._dpr = finite(dpr) && dpr > 0 ? dpr : 1;
         this._allowBelowFit = Boolean(allowBelowFit);
+        this._compact = false;
         this._viewW = 0;
         this._viewH = 0;
         this._fitRect = null;
@@ -89,6 +92,13 @@ export class Viewport {
 
     get followsFocus() {
         return this._follow;
+    }
+
+    setCompact(compact) {
+        const next = Boolean(compact);
+        if (next === this._compact) return false;
+        this._compact = next;
+        return true;
     }
 
     setViewSize(width, height) {
@@ -342,33 +352,69 @@ export class Viewport {
     }
 
     navigator() {
+        const compact = this._compact;
+        const style = navigationStyle(this._t, compact);
         if (!this.hasImage) {
-            return { visible: false, thumbWidth: 0, thumbHeight: 0, frame: { x: 0, y: 0, w: 0, h: 0 } };
+            return {
+                visible: false,
+                compact,
+                thumbWidth: 0,
+                thumbHeight: 0,
+                frame: { x: 0, y: 0, w: 0, h: 0 },
+                center: { u: 0, v: 0 },
+                radii: { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 },
+            };
         }
-        const longEdge = this._t("nav.longEdge");
+        const longEdge = style.longEdge;
         const portrait = this._srcH > this._srcW;
         const thumbWidth = portrait ? longEdge * (this._srcW / this._srcH) : longEdge;
         const thumbHeight = portrait ? longEdge : longEdge * (this._srcH / this._srcW);
         const rect = this.imageRect();
         if (!(rect.w > 0) || !(rect.h > 0)) {
-            return { visible: false, thumbWidth, thumbHeight, frame: { x: 0, y: 0, w: 0, h: 0 } };
+            return {
+                visible: false,
+                compact,
+                thumbWidth,
+                thumbHeight,
+                frame: { x: 0, y: 0, w: 0, h: 0 },
+                center: { u: 0, v: 0 },
+                radii: { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 },
+            };
         }
         const fit = this._fitRectOrDefault();
         const u0 = clamp((fit.x - rect.x) / rect.w, 0, 1);
         const u1 = clamp((fit.x + fit.w - rect.x) / rect.w, 0, 1);
         const v0 = clamp((fit.y - rect.y) / rect.h, 0, 1);
         const v1 = clamp((fit.y + fit.h - rect.y) / rect.h, 0, 1);
+        // IMAGE-06：可见框在缩略图坐标系内按真实视口取形，不足最小视觉边长时居中扩展。
+        const frame = computeVisualViewportRect(
+            u0 * thumbWidth,
+            v0 * thumbHeight,
+            (u1 - u0) * thumbWidth,
+            (v1 - v0) * thumbHeight,
+            thumbWidth,
+            thumbHeight,
+            style.frameMinExtent,
+        );
         return {
             // IMAGE-06：可见框只表达非适应态，设置开关由集成方叠加。
             visible: !this._fit,
+            compact,
             thumbWidth,
             thumbHeight,
-            frame: {
-                x: u0 * thumbWidth,
-                y: v0 * thumbHeight,
-                w: (u1 - u0) * thumbWidth,
-                h: (v1 - v0) * thumbHeight,
+            frame,
+            // IMAGE-06：抓取偏移相对真实视口中心，而非可能被最小边长/边界挪动的视觉框中心。
+            center: {
+                u: clamp((fit.x + fit.w / 2 - rect.x) / rect.w, 0, 1),
+                v: clamp((fit.y + fit.h / 2 - rect.y) / rect.h, 0, 1),
             },
+            radii: computeConcentricCornerRadii(
+                frame,
+                thumbWidth,
+                thumbHeight,
+                style.cornerRadius,
+                style.frameMinCornerRadius,
+            ),
         };
     }
 

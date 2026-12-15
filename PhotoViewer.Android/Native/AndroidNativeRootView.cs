@@ -112,6 +112,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
     private ImageFile? _observedFile;
     private DecodedImage? _navigationSource;
     private Bitmap? _navigationBitmap;
+    private (double Width, double Height) _navigationSize;
     private int _navigationToken;
     private string _lastFullError = string.Empty;
     private bool _photoReady;
@@ -697,6 +698,9 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 CloseRatingPopup();
                 _phoneMoreButton.Visibility = ViewStates.Gone;
             }
+            // IMAGE-06：导航图长边随主屏形态切换（宽形态 150dp、手机形态 100dp），
+            // 在本轮布局读取导航尺寸前写入，宿主与缩略图都按新形态落位。
+            _photo.Viewport.NavigationLongEdge = NavigationIndicatorGeometry.LongEdgeFor(_form != ScreenForm.Wide);
             // 三层录制容器与玻璃控件层都铺满窗口；场景内容与照片仍按原有根坐标落位。
             var fullRect = new LayoutRect(0, 0, widthDp, heightDp);
             LayoutChild(_screenLayer, fullRect, density);
@@ -2155,9 +2159,14 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         builder.SetSpan(new GapSpan(gapPx), start, start + 1, SpanTypes.ExclusiveExclusive);
     }
 
-    /// <summary>导航图缩略图取当前展示产物（含增强），只在产物引用变化时重出；可见框与百分比每帧更新。</summary>
+    /// <summary>
+    /// 导航图缩略图取当前展示产物（含增强），只在产物引用或形态尺寸变化时按当前形态长边重出；
+    /// 可见框与百分比每帧更新。
+    /// </summary>
     private void UpdateNavigationIndicator()
     {
+        bool compact = _form != ScreenForm.Wide;
+        _photo.Viewport.NavigationLongEdge = NavigationIndicatorGeometry.LongEdgeFor(compact);
         bool show = _session.Image != null && _main.Settings.ShowZoomIndicator && !_photo.IsFit;
         if (_navigationShown != show)
         {
@@ -2166,10 +2175,12 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             RequestLayout();
         }
         if (!show) return;
+        var (navWidth, navHeight) = _photo.NavigationSize;
         var image = _session.Image;
-        if (!ReferenceEquals(_navigationSource, image))
+        if (!ReferenceEquals(_navigationSource, image) || _navigationSize != (navWidth, navHeight))
         {
             _navigationSource = image;
+            _navigationSize = (navWidth, navHeight);
             var previous = _navigationBitmap;
             _navigationBitmap = null;
             previous?.Dispose();
@@ -2177,7 +2188,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             int token = ++_navigationToken;
             if (image != null)
             {
-                _ = AndroidNavigationDecoder.CreateFromDisplayAsync(image, AndroidUiTheme.Density(Context!), CancellationToken.None)
+                _ = AndroidNavigationDecoder.CreateFromDisplayAsync(image, AndroidUiTheme.Density(Context!),
+                        compact, CancellationToken.None)
                     .ContinueWith(task =>
                     {
                         var bitmap = task.IsFaulted || task.IsCanceled ? null : task.Result;
@@ -2192,15 +2204,14 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                             var (width, height) = _photo.NavigationSize;
                             if (bitmap != null)
                                 _navigation.SetState(bitmap, width, height, _photo.NavigationViewport,
-                                    $"{_photo.PhysicalScale * 100:0.#}%");
+                                    $"{_photo.PhysicalScale * 100:0.#}%", compact);
                             RequestLayout();
                         });
                     }, TaskScheduler.Default);
             }
         }
-        var (navWidth, navHeight) = _photo.NavigationSize;
         _navigation.SetState(null, navWidth, navHeight, _photo.NavigationViewport,
-            $"{_photo.PhysicalScale * 100:0.#}%");
+            $"{_photo.PhysicalScale * 100:0.#}%", compact);
     }
 
     /// <summary>摆好空态提示、增强提示、状态提示与导航图；提示都落在主图适应区内。</summary>
@@ -2285,6 +2296,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _navigation.Visibility = show ? ViewStates.Visible : ViewStates.Gone;
         if (show)
         {
+            bool compact = _form != ScreenForm.Wide;
             var (navWidth, navHeight) = _photo.NavigationSize;
             var (hostWidth, hostHeight) = AndroidNavigationOverlay.HostSizeFor(navWidth, navHeight);
             var rect = new LayoutRect(
@@ -2293,7 +2305,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 hostWidth, hostHeight);
             LayoutChild(_navigation, rect, density);
             _navigation.SetState(null, navWidth, navHeight, _photo.NavigationViewport,
-                $"{_photo.PhysicalScale * 100:0.#}%");
+                $"{_photo.PhysicalScale * 100:0.#}%", compact);
         }
     }
 

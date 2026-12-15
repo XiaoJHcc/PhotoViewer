@@ -1,3 +1,5 @@
+using PhotoViewer.Core.Design;
+
 namespace PhotoViewer.Shared;
 
 /// <summary>
@@ -11,9 +13,10 @@ namespace PhotoViewer.Shared;
 /// </summary>
 public sealed class PhotoViewport
 {
-    /// <summary>导航图长边逻辑点（缩放指示器缩略图上限）。</summary>
-    private const double NavigationLongEdge = 150;
+    /// <summary>默认导航图长边逻辑点（宽形态缩放指示器缩略图上限）。</summary>
+    public const double DefaultNavigationLongEdge = DesignTokens.NavLongEdge;
 
+    private double _navigationLongEdge = DefaultNavigationLongEdge;
     private double _relativePanX;
     private double _relativePanY;
 
@@ -100,14 +103,22 @@ public sealed class PhotoViewport
         }
     }
 
-    /// <summary>导航图逻辑点尺寸：长边 150、按显示朝向照片比例缩小，不补方形衬边；无照片时为 150 方形占位。</summary>
+    /// <summary>导航图长边逻辑点（默认 150；手机形态可设为更紧凑的长边）。</summary>
+    public double NavigationLongEdge
+    {
+        get => _navigationLongEdge;
+        set => _navigationLongEdge = value > 0 ? value : DefaultNavigationLongEdge;
+    }
+
+    /// <summary>导航图逻辑点尺寸：按 <see cref="NavigationLongEdge"/> 与显示朝向照片比例缩小，不补方形衬边；无照片时为方形占位。</summary>
     public (double Width, double Height) NavigationSize
     {
         get
         {
+            double edge = _navigationLongEdge;
             double imageWidth = ImageWidth, imageHeight = ImageHeight;
-            if (imageWidth <= 0 || imageHeight <= 0) return (NavigationLongEdge, NavigationLongEdge);
-            double factor = NavigationLongEdge / Math.Max(imageWidth, imageHeight);
+            if (imageWidth <= 0 || imageHeight <= 0) return (edge, edge);
+            double factor = edge / Math.Max(imageWidth, imageHeight);
             return (imageWidth * factor, imageHeight * factor);
         }
     }

@@ -12,7 +12,7 @@
 | 胶片栏 | `NSCollectionView` + `MacFilmstripLayout` | `UICollectionView` + `iOSFilmstripLayout` | `ItemsRepeater` + `StackLayout` + `ScrollViewer` | `RecyclerView` + `AndroidFilmstripView` |
 | 筛选条 | 顶栏三枚独立 28pt `MacGlassEffectView` + `NSPopUpButton`（`NSGlassEffectContainerView` 分组）+ 窄宽 28pt 单行回退胶囊 / 左栏 90×44 双行胶囊 + 原生 `FilterToggleButton` | 单个玻璃胶囊内筛选 / 更多两段（行布局浮叠主胶片列表右上角）+ `UIMenu` | 顶栏三枚独立 28pt 胶囊 `Button` + 窄宽 28pt 单行回退 / 左栏 90×44 双行胶囊 + `MenuFlyout` + 原生 `ToggleButton` | 单个玻璃胶囊内筛选 / 更多两段（行布局浮叠主胶片列表右上角）+ 自绘 `PopupWindow` |
 | 主图 | `MetalPhotoView`（`CAMetalLayer`）+ 共享 `MetalPhotoRenderer` | `UIScrollView` + 透明 `CAMetalLayer` 子层 | `SwapChainPanel` + D3D11 F16 | `TextureView` + `SurfaceTexture` + EGL14/GLES |
-| 导航图 | 自绘 `NSView`（`NavigatorHostView`），白框可拖动定位 | 自绘 `UIView`，白框可拖动定位 | `WindowsNavigator`，白框可拖动定位 | `AndroidNavigationOverlay`，白框可拖动定位 |
+| 导航图 | `MacNavigationIndicator`（`NSView` + `CAShapeLayer` 同心圆角白框），白框可拖动定位 | `iOSNavigationIndicator`（`UIView` + `UICornerRadius.CreateContainerConcentric`），白框可拖动定位 | `WindowsNavigator`（`Border` 四角同心圆角白框），白框可拖动定位 | `AndroidNavigationOverlay`（`Canvas` + `Path.AddRoundRect` 四角同心圆角白框），白框可拖动定位 |
 | 分析栏 | `MacAnalysisPanel`（`NSView`） | `iOSAnalysisPanel`（`UIView`） | `WindowsAnalysisPanel`（`Grid` + `IAnalysisHost`） | `AndroidAnalysisPanel`（自绘 `View`） |
 | 控制栏 | `MacControlBar`（`NSView`） | `iOSToolbarView`（`UIView`） | `WindowsControlBar`（`Grid` + `ScrollViewer` + `ToolbarFlowLayout` 文档面板） | `AndroidControlBar`（`FrameLayout`：命令 `MaterialButton` + 自绘 EXIF / 星级子视图） |
 | 相似面板 | `MacSimilarityPanel` + `NSCollectionView` | `iOSSimilarityPanel` + `UICollectionView` | `WindowsSimilarityPanel`（`Grid`） | `AndroidSimilarityPanel`（`LinearLayout` + `RecyclerView`） |
@@ -187,11 +187,15 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **IMAGE-02**：`PhotoViewport.ToggleFit` / `ApplyImage`。
   - **IMAGE-04@ios / @android**：触屏最小缩放为适应态，小图/RAW 预览夹回适应。
 - **IMAGE-04**：缩放范围 `PhotoViewport.ZoomTo` / `ZoomBy` / `ClampPan`；预设与比例缩放入口为各端主屏的 `ZoomPreset`（`MacMainWindow`、`iOSNativeRootViewController`、`WindowsMainWindow`、`AndroidNativeRootView`）。
-- **IMAGE-06**：导航图。macOS `PhotoViewer.Mac/Native/MacMainWindow.cs`（`NavigatorHostView`）+ `MetalPhotoView.CenterOnNormalizedPoint`；iOS `PhotoViewer.iOS/Native/iOSNativeRootViewController.cs` 的 `UpdateNavigationIndicator`/`OnNavigationPan`；Windows `PhotoViewer.Windows/Native/WindowsNavigator.cs`（`PressAt`/`DragTo`）+ `WindowsPhotoView.CenterOnNormalizedPoint`；Android `PhotoViewer.Android/Native/AndroidNavigationOverlay.cs`（`OnTouchEvent`）+ `AndroidPhotoView.CenterOnNormalizedPoint`。
+- **IMAGE-06**：导航图。共享形态规格、最小视觉框与四角同心圆角算法见 `PhotoViewer.Shared/NavigationIndicatorGeometry.cs`。
+  - macOS：`PhotoViewer.Mac/Native/MacNavigationIndicator.cs`（`MacMainWindow` 承载）+ `MetalPhotoView.CenterOnNormalizedPoint`，外层 `CALayer` 柔和投影、内层圆角裁切缩略图 + 底部渐暗 + `CAShapeLayer` 四角同心圆角白框 + 等宽数字标签。
+  - iOS：`PhotoViewer.iOS/Native/iOSNavigationIndicator.cs`（`iOSNativeRootViewController.UpdateNavigationIndicator`/`OnNavigationPan` 承载），使用 iOS 26 原生 `UICornerConfiguration` 与 `UICornerRadius.CreateContainerConcentric` 实现同心圆角；手机形态（`ScreenForm != Wide`）切 100pt 紧凑版。
+  - Windows：`PhotoViewer.Windows/Native/WindowsNavigator.cs`（`PressAt`/`DragTo`）+ `WindowsPhotoView.CenterOnNormalizedPoint`，外层阴影 + 内层圆角裁切缩略图 + 底部线性渐暗 + `Border` 四角独立同心 `CornerRadius` 白框 + 内部底部居中百分比。
+  - Android：`PhotoViewer.Android/Native/AndroidNavigationOverlay.cs`（`OnTouchEvent`）+ `AndroidPhotoView.CenterOnNormalizedPoint`，原生圆角 `ViewOutlineProvider` + `Elevation` 投影、`Canvas.ClipPath` 圆角裁切缩略图 + 底部渐暗 + `Path.AddRoundRect` 四角同心圆角白框；手机形态（`ScreenForm != Wide`）切 100dp 紧凑版。
   - 四端白框都可拖动定位（桌面鼠标 / 触屏手指）；拖框只改视口中心，滚轮与捏合仍归主图缩放松手。
   - **IMAGE-06@android**：点按 = 把该点直接移到视口中心（`AndroidNavigationOverlay` 的 Down/Move 同一路径）。
-  - Android 导航缩略图取当前展示产物（代理/Full/增强），按显示朝向抽样，不再二次解码原文件（`AndroidNavigationDecoder.CreateFromDisplayAsync`）。
-  - **IMAGE-06@web**：导航图为 Canvas 缩略图 + DOM 可见框（`PhotoViewer.Web/src/shell/photo.js`），长边、内边距、圆角、位置与百分比取 `nav.*`；可见框可拖动，按在框内保留抓取偏移、按在缩略图其他位置先把框心移到该点，拖动只改视口中心、不改倍率。
+  - Android 导航缩略图取当前展示产物（代理/Full/增强），按显示朝向与当前形态长边抽样，不再二次解码原文件（`AndroidNavigationDecoder.CreateFromDisplayAsync`）。
+  - **IMAGE-06@web**：导航图为无边框圆角 Canvas 缩略图 + 外投影 + 底部渐暗 + DOM 四角同心圆角白框 + 内部底部居中百分比（`PhotoViewer.Web/src/shell/photo.js`），手机形态同步切 `nav.compact.*` 紧凑版；可见框可拖动，按在视觉框内保留抓取偏移、按在缩略图其他位置先把框心移到该点，拖动只改视口中心、不改倍率。
 - **IMAGE-07**：增强状态 `PhotoViewer/Core/Image/PhotoLoadSession.cs`；药丸 `image.busy.*`、门槛 `image.busy.delay`（500ms）四端同一：macOS `MacMainWindow` 的 `_busyPill`、iOS `PhotoViewer.iOS/Native/iOSNativeRootViewController.cs` 的 `EnhanceBusyLabel`、Windows `PhotoViewer.Windows/Native/WindowsMainWindow.cs` 的 `_busyPill`、Android `PhotoViewer.Android/Native/AndroidNativeRootView.cs` 的药丸标签。
 - **IMAGE-09**：定位入口 macOS `MacMainWindow.FocusDetailPoint`、iOS `iOSNativeRootViewController.FocusDetailPoint`、Windows `WindowsPhotoView.FocusOnImagePoint`、Android `AndroidPhotoView.FocusOnPoint`。
 - **IMAGE-10**：空态/加载/失败提示块由各端主图区标签显示（macOS `MacMainWindow.OnImageChanged`、iOS `iOSNativeRootViewController.UpdateHint`、Windows `WindowsMainWindow.UpdateHint`、Android `AndroidNativeRootView` 的提示刷新）。首屏的字号、行盒、间距与三级基准色统一取 STATE-01；原生标签通过富文本或分段布局给「/」着色并留白，Web 使用 CSS。

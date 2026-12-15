@@ -3,8 +3,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.Graphics;
 using PhotoViewer.Core.Color;
-using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Shared;
 
 namespace PhotoViewer.Android.Native;
 
@@ -14,19 +14,22 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidNavigationDecoder
 {
-    /// <summary>与屏幕物理像素的倍率：导航图显示长边 150dp，位图按 2× 生成以保证清晰度。</summary>
+    /// <summary>与屏幕物理像素的倍率：导航图显示长边按形态取 150 / 100dp，位图按 2× 生成以保证清晰度。</summary>
     private const int BitmapOverscan = 2;
 
     /// <summary>把当前展示产物转成显示朝向的导航图位图。</summary>
     /// <param name="image">当前展示产物（会话持有所有权；本方法先取得租约再转后台执行）。</param>
     /// <param name="density">屏幕密度（dp → px）。</param>
+    /// <param name="compact">是否处于手机紧凑形态（长边 100dp，否则 150dp）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>位图（调用方负责释放）；产物不可用或不支持该编码时返回 null。</returns>
-    internal static Task<Bitmap?> CreateFromDisplayAsync(DecodedImage image, double density, CancellationToken cancellationToken)
+    internal static Task<Bitmap?> CreateFromDisplayAsync(DecodedImage image, double density, bool compact,
+        CancellationToken cancellationToken)
     {
         // 在调用线程先借一份租约，避免后台转换期间会话替换产物后缓冲被归还。
         if (!image.TryAcquire()) return Task.FromResult<Bitmap?>(null);
-        int longEdge = Math.Max(1, (int)Math.Round(DesignTokens.NavLongEdge * BitmapOverscan * density));
+        int longEdge = Math.Max(1, (int)Math.Round(
+            NavigationIndicatorGeometry.LongEdgeFor(compact) * BitmapOverscan * density));
         return Task.Run<Bitmap?>(() =>
         {
             try

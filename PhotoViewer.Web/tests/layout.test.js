@@ -596,19 +596,34 @@ test("STATE-05：文件夹不可用状态条贴底，提示条叠放在状态条
     assert.equal(pane.y + pane.h - (toastAbovePill.y + toastAbovePill.h), 60 + abovePill.h + 8);
 });
 
-test("IMAGE-06：导航图贴适应区右下 12 点，长边 150 并含百分比行", () => {
+test("IMAGE-06：导航图贴适应区右下 12 点，宿主等于缩略图且百分比叠在内部底部", () => {
     const pane = { x: 100, y: 50, w: 600, h: 400 };
     const nav = layout().overlays.navigatorFrame(pane, 300, 200);
     assert.equal(nav.thumb.w, 150);
     assert.equal(nav.thumb.h, 100);
-    assert.equal(nav.w, 150 + 16);
+    assert.equal(nav.w, 150);
+    assert.equal(nav.h, 100);
     assert.equal(pane.x + pane.w - (nav.x + nav.w), 12);
     assert.equal(pane.y + pane.h - (nav.y + nav.h), 12);
     assert.equal(nav.label.h, 15);
-    assert.equal(nav.label.y - (nav.thumb.y + nav.thumb.h), 8);
+    assert.equal(nav.label.x - nav.x, 6);
+    assert.equal(nav.label.w, 150 - 12);
+    assert.equal(nav.thumb.y + nav.thumb.h - (nav.label.y + nav.label.h), 5);
     const portrait = layout().overlays.navigatorFrame(pane, 100, 300);
     assert.equal(portrait.thumb.h, 150);
     assert.equal(portrait.thumb.w, 50);
+
+    const compact = layout({ width: 390, height: 844, layoutMode: "auto" }).overlays.navigatorFrame(pane, 300, 200);
+    assert.equal(compact.thumb.w, 100);
+    assert.ok(Math.abs(compact.thumb.h - 100 * 2 / 3) < 1e-9, `紧凑缩略图高 ${compact.thumb.h}`);
+    assert.equal(compact.w, compact.thumb.w);
+    assert.equal(compact.h, compact.thumb.h);
+    assert.equal(pane.x + pane.w - (compact.x + compact.w), 12);
+    assert.equal(pane.y + pane.h - (compact.y + compact.h), 12);
+    assert.equal(compact.label.h, 13);
+    assert.equal(compact.label.x - compact.x, 4);
+    assert.equal(compact.label.w, 100 - 8);
+    assert.equal(compact.thumb.y + compact.thumb.h - (compact.label.y + compact.label.h), 3);
 });
 
 test("IMAGE-07：计算中药丸居中贴底 24", () => {

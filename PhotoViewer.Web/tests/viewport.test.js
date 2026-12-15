@@ -451,6 +451,36 @@ test("IMAGE-06：可见框与视口比例一致并夹在缩略图内", () => {
     near(corner.frame.h, 30);
     assert.ok(corner.frame.x + corner.frame.w <= 150 + 1e-9);
     assert.ok(corner.frame.y + corner.frame.h <= 112.5 + 1e-9);
+    assert.deepEqual(corner.radii, { topLeft: 12, topRight: 4, bottomRight: 4, bottomLeft: 4 });
+});
+
+test("IMAGE-06：手机紧凑形态取紧凑长边、最小视觉框与四角同心圆角", () => {
+    const viewport = open(make());
+    viewport.setCompact(true);
+    viewport.toggleFit();
+    const nav = viewport.navigator();
+    assert.equal(nav.compact, true);
+    near(nav.thumbWidth, 100);
+    near(nav.thumbHeight, 75);
+
+    viewport.zoomBy(4);
+    const zoomed = viewport.navigator();
+    near(zoomed.frame.w, 10);
+    near(zoomed.frame.h, 10);
+    near(zoomed.frame.x, 45);
+    near(zoomed.frame.y, 32.5);
+    near(zoomed.center.u, 0.5);
+    near(zoomed.center.v, 0.5);
+
+    viewport.centerOnNormalized(0, 0);
+    const corner = viewport.navigator();
+    near(corner.frame.x, 0);
+    near(corner.frame.y, 0);
+    near(corner.frame.w, 10);
+    near(corner.frame.h, 10);
+    near(corner.center.u, 500 / 16000);
+    near(corner.center.v, 400 / 12000);
+    assert.deepEqual(corner.radii, { topLeft: 5, topRight: 3, bottomRight: 3, bottomLeft: 3 });
 });
 
 test("IMAGE-03：适应态不因倍率升级；非适应态按物理 100% 与代理覆盖", () => {

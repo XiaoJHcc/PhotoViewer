@@ -16,6 +16,7 @@
 |---|---|
 | [GlobalUsings.cs](GlobalUsings.cs) | 为 Android 头补齐 `System` 与 `System.Collections.Generic` 全局 using。 |
 | [PhotoViewport.cs](PhotoViewport.cs) | `PhotoViewport` 视口数学；API 清单与语义见 [IMAGE-01/02/05](../Design/spec/image.md)。 |
+| [NavigationIndicatorGeometry.cs](NavigationIndicatorGeometry.cs) | IMAGE-06 导航图宽/紧凑形态样式、高倍率最小视觉框与四角同心圆角。 |
 | [PhotoRenderSnap.cs](PhotoRenderSnap.cs) | 适应态绘制矩形物理整像素吸附与边缘夹取（IMAGE-03）。 |
 | [MainScreenLayout.cs](MainScreenLayout.cs) | 主屏分区常量、主轴长度与两向分区矩形。 |
 | [ShellPaneLayout.cs](ShellPaneLayout.cs) | SHELL-01/11 宽形态分区：栏位背景/内容、分隔线、主图、分析栏与工具区八矩形。 |

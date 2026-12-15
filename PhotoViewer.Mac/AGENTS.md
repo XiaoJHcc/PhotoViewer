@@ -33,6 +33,7 @@ macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerE
 |---|---|
 | [Native/MetalPhotoView.cs](Native/MetalPhotoView.cs) | `MetalPhotoRenderer.Layer` 的 AppKit 宿主，原生事件包成 `PhotoViewport` 操作。 |
 | [Native/MacMainWindow.cs](Native/MacMainWindow.cs) | 主窗口宿主：按共享几何挂载主图、胶片栏、筛选、控制栏、分析栏与相似面板。 |
+| [Native/MacNavigationIndicator.cs](Native/MacNavigationIndicator.cs) | IMAGE-06 放大指示器：无边框圆角缩略图、底部渐暗保护层、四角容器同心圆角白框、等宽百分比与拖动定位。 |
 | [Native/MacControlBar.cs](Native/MacControlBar.cs) | EXIF、评分与命令三个原生分组及滚动宿主，测量取共享 `ToolbarFlowLayout`。 |
 | [Native/MacRatingSourcesPopover.cs](Native/MacRatingSourcesPopover.cs) | RATING-04 来源浮窗：`NSPopover` + 共享布局/VM，每窗口复用唯一实例。 |
 | [Native/MacFilmstripView.cs](Native/MacFilmstripView.cs) | 单行/单列 `NSCollectionView` 布局、可中断缓出滚动与滚轮接管。 |

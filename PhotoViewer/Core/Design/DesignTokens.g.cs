@@ -157,12 +157,12 @@ public static class DesignTokens
     public const uint ColorMenuSortSelectedHover = 0x40FFFFFFu;
     /// <summary>color.menu.sort.selected.pressed（color）：手机形态筛选菜单排序网格选中项按下底色（白 30%）。</summary>
     public const uint ColorMenuSortSelectedPressed = 0x4DFFFFFFu;
-    /// <summary>color.nav.background（color） IMAGE-01：导航图宿主底色（半透明，见 color.nav.background.alpha）。</summary>
-    public const uint ColorNavBackground = 0xFF222222u;
-    /// <summary>color.nav.background.alpha（ratio） IMAGE-01：导航图宿主底色不透明度。</summary>
-    public const double ColorNavBackgroundAlpha = 0.6;
-    /// <summary>color.nav.frame（color） IMAGE-01：导航图内可见框描边色。</summary>
+    /// <summary>color.nav.frame（color） IMAGE-06：导航图可见框描边与百分比前景色。</summary>
     public const uint ColorNavFrame = 0xFFFFFFFFu;
+    /// <summary>color.nav.scrim（color） IMAGE-06：导航图底部渐暗保护层底端色（黑 38%）。</summary>
+    public const uint ColorNavScrim = 0x61000000u;
+    /// <summary>color.nav.shadow（color） IMAGE-06：导航图外投影与白框轻暗影基准色（黑 45%）。</summary>
+    public const uint ColorNavShadow = 0x73000000u;
     /// <summary>color.picker.backdrop（color） OPEN-01：Web 打开选择器的模态遮罩色（黑 45%）。</summary>
     public const uint ColorPickerBackdrop = 0x73000000u;
     /// <summary>color.popup.background（color） MENU-03：弹层底色；macOS 由系统绘制，Web 取本令牌。</summary>
@@ -641,24 +641,56 @@ public static class DesignTokens
     public const int MotionTooltipChainDelay = 100;
     /// <summary>motion.tooltip.delay（ms） TOOLBAR-04：悬停到提示出现的延迟；macOS 由系统管理，Web 取本值。</summary>
     public const int MotionTooltipDelay = 400;
-    /// <summary>nav.cornerRadius（pt） IMAGE-01：导航图半透明宿主圆角。</summary>
-    public const double NavCornerRadius = 6.0;
-    /// <summary>nav.frame.thickness（pt） IMAGE-01：导航图内白色可见框描边厚度。</summary>
-    public const double NavFrameThickness = 1.0;
-    /// <summary>nav.label.height（pt） IMAGE-01：导航图下方缩放百分比文本行高。</summary>
+    /// <summary>nav.compact.cornerRadius（pt） IMAGE-06：手机形态（紧凑版）导航图缩略图连续圆角。</summary>
+    public const double NavCompactCornerRadius = 9.0;
+    /// <summary>nav.compact.frame.minCornerRadius（pt） IMAGE-06：手机形态（紧凑版）可见框内侧最小圆角。</summary>
+    public const double NavCompactFrameMinCornerRadius = 3.0;
+    /// <summary>nav.compact.frame.minExtent（pt） IMAGE-06：手机形态（紧凑版）高倍率下可见框最小视觉边长。</summary>
+    public const double NavCompactFrameMinExtent = 10.0;
+    /// <summary>nav.compact.frame.thickness（pt） IMAGE-06：手机形态（紧凑版）可见框白色描边厚度。</summary>
+    public const double NavCompactFrameThickness = 1.25;
+    /// <summary>nav.compact.label.height（pt） IMAGE-06：手机形态（紧凑版）导航图缩放百分比文本行高。</summary>
+    public const double NavCompactLabelHeight = 13.0;
+    /// <summary>nav.compact.longEdge（pt） IMAGE-06：手机形态（紧凑版）导航图缩略图长边，按显示朝向比例缩小。</summary>
+    public const double NavCompactLongEdge = 100.0;
+    /// <summary>nav.compact.percent.bottomInset（pt） IMAGE-06：手机形态（紧凑版）百分比文本距缩略图底部的内边距。</summary>
+    public const double NavCompactPercentBottomInset = 3.0;
+    /// <summary>nav.compact.percent.fontSize（pt） IMAGE-06：手机形态（紧凑版）导航图缩放百分比字号（等宽半粗）。</summary>
+    public const double NavCompactPercentFontSize = 10.0;
+    /// <summary>nav.compact.percent.horizontalInset（pt） IMAGE-06：手机形态（紧凑版）百分比文本左右最小内边距。</summary>
+    public const double NavCompactPercentHorizontalInset = 4.0;
+    /// <summary>nav.compact.scrim.height（pt） IMAGE-06：手机形态（紧凑版）导航图底部渐暗保护层高度。</summary>
+    public const double NavCompactScrimHeight = 18.0;
+    /// <summary>nav.compact.shadow.blur（pt） IMAGE-06：手机形态（紧凑版）导航图外投影模糊半径。</summary>
+    public const double NavCompactShadowBlur = 8.0;
+    /// <summary>nav.compact.shadow.offsetY（pt） IMAGE-06：手机形态（紧凑版）导航图外投影纵向偏移。</summary>
+    public const double NavCompactShadowOffsetY = 3.0;
+    /// <summary>nav.cornerRadius（pt） IMAGE-06：宽形态导航图缩略图连续圆角。</summary>
+    public const double NavCornerRadius = 12.0;
+    /// <summary>nav.frame.minCornerRadius（pt） IMAGE-06：宽形态可见框内侧最小圆角。</summary>
+    public const double NavFrameMinCornerRadius = 4.0;
+    /// <summary>nav.frame.minExtent（pt） IMAGE-06：宽形态高倍率下可见框最小视觉边长。</summary>
+    public const double NavFrameMinExtent = 12.0;
+    /// <summary>nav.frame.thickness（pt） IMAGE-06：宽形态导航图可见框白色描边厚度。</summary>
+    public const double NavFrameThickness = 1.5;
+    /// <summary>nav.label.height（pt） IMAGE-06：宽形态导航图缩放百分比文本行高。</summary>
     public const double NavLabelHeight = 15.0;
-    /// <summary>nav.longEdge（pt） IMAGE-01：缩放指示器（导航图）缩略图长边，按显示朝向比例缩小。</summary>
+    /// <summary>nav.longEdge（pt） IMAGE-06：宽形态导航图缩略图长边，按显示朝向比例缩小。</summary>
     public const double NavLongEdge = 150.0;
-    /// <summary>nav.margin（pt） IMAGE-01：导航图宿主距主图区右下角的边距（iOS/Android 另叠加安全区让位）。</summary>
+    /// <summary>nav.margin（pt） IMAGE-06：导航图缩略图距主图适应区右下角的边距。</summary>
     public const double NavMargin = 12.0;
-    /// <summary>nav.padding（pt） IMAGE-01：导航图外框内边距（缩略图与百分比相对宿主的内缩）。</summary>
-    public const double NavPadding = 8.0;
-    /// <summary>nav.percent.bottomGap（pt） IMAGE-01：百分比文本下方余量（宿主高度计算的尾距）。</summary>
-    public const double NavPercentBottomGap = 2.0;
-    /// <summary>nav.percent.fontSize（pt） IMAGE-01：导航图缩放百分比字号（半粗）。</summary>
-    public const double NavPercentFontSize = 12.0;
-    /// <summary>nav.percent.topGap（pt） IMAGE-01：百分比文本与缩略图之间的上间距。</summary>
-    public const double NavPercentTopGap = 8.0;
+    /// <summary>nav.percent.bottomInset（pt） IMAGE-06：宽形态百分比文本距缩略图底部的内边距。</summary>
+    public const double NavPercentBottomInset = 5.0;
+    /// <summary>nav.percent.fontSize（pt） IMAGE-06：宽形态导航图缩放百分比字号（等宽半粗）。</summary>
+    public const double NavPercentFontSize = 11.5;
+    /// <summary>nav.percent.horizontalInset（pt） IMAGE-06：宽形态百分比文本左右最小内边距。</summary>
+    public const double NavPercentHorizontalInset = 6.0;
+    /// <summary>nav.scrim.height（pt） IMAGE-06：宽形态导航图底部渐暗保护层高度。</summary>
+    public const double NavScrimHeight = 24.0;
+    /// <summary>nav.shadow.blur（pt） IMAGE-06：宽形态导航图外投影模糊半径。</summary>
+    public const double NavShadowBlur = 12.0;
+    /// <summary>nav.shadow.offsetY（pt） IMAGE-06：宽形态导航图外投影纵向偏移。</summary>
+    public const double NavShadowOffsetY = 4.0;
     /// <summary>picker.button.cornerRadius（pt） OPEN-01：Web 打开选择器底部按钮圆角。</summary>
     public const double PickerButtonCornerRadius = 6.0;
     /// <summary>picker.button.height（pt） OPEN-01：Web 打开选择器底部按钮高。</summary>

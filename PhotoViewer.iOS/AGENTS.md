@@ -18,7 +18,7 @@
 | [Main.cs](Main.cs) / [iOSNativeShell.cs](Native/iOSNativeShell.cs) | 入口读 `NSProcessInfo` 参数并注入数据根；`BootTrace` 与向 B3 `AppBootstrap` 注册平台能力、日志输出端、`iOSExternalOpenBridge` 外部打开登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端与验收参数。 |
 | [iOSNativeAppDelegate.cs](Native/iOSNativeAppDelegate.cs) / [iOSSceneBridge.cs](Native/iOSSceneBridge.cs) | app delegate（openURL、scene 配置）；scene 恢复、URLContexts 投递与固定深色。 |
 | [iOSNativeRootViewController.cs](Native/iOSNativeRootViewController.cs) | 主屏宿主：形态分区、栏位浮层、会话启动、输入接线与设置影响位刷新。 |
-| [iOSPhotoView.cs](Native/iOSPhotoView.cs) | Metal 主图 + `UIScrollView` 缩放真源：视口派生、双击/Fit、导航图与纹理字节。 |
+| [iOSPhotoView.cs](Native/iOSPhotoView.cs) / [iOSNavigationIndicator.cs](Native/iOSNavigationIndicator.cs) | Metal 主图 + `UIScrollView` 缩放真源；无边框圆角导航图、原生同心圆角白框与紧凑形态。 |
 | [iOSContextMenus.cs](Native/iOSContextMenus.cs) / [iOSAppCapabilities.cs](Native/iOSAppCapabilities.cs) / [iOSNativeEditionCheck.cs](Native/iOSNativeEditionCheck.cs) | 主图上下文菜单；edition 能力与版本入口验收。 |
 | [iOSUiServices.cs](Native/iOSUiServices.cs) / [iOSColors.cs](Native/iOSColors.cs) / [iOSSymbols.cs](Native/iOSSymbols.cs) | 主线程调度、文件选择器与窗口展示；令牌转色与 SF Symbols。 |
 

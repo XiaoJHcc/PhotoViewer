@@ -107,7 +107,13 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal UIEdgeInsets FitInsets => _fitInsets;
     /// <summary>主图适应区（视图坐标）：适应态照片放进这个矩形，放大后的平移边界也取它的边缘。</summary>
     internal CGRect FitRect => new(_fitInsets.Left, _fitInsets.Top, (nfloat)_viewport.FitWidth, (nfloat)_viewport.FitHeight);
-    /// <summary>导航图逻辑点尺寸（长边 150、按显示朝向比例缩小，不补方形衬边）。</summary>
+    /// <summary>导航图长边逻辑点（宽形态 150，手机形态 100）。</summary>
+    internal double NavigationLongEdge
+    {
+        get => _viewport.NavigationLongEdge;
+        set => _viewport.NavigationLongEdge = value;
+    }
+    /// <summary>导航图逻辑点尺寸（按显示朝向比例缩小，不补方形衬边）。</summary>
     internal CGSize NavigationSize
     {
         get
