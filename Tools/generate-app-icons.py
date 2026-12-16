@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageCms, PngImagePlugin
 except ImportError as error:
     raise SystemExit("应用图标生成需要 Pillow：python3 -m pip install Pillow") from error
 
@@ -50,6 +50,31 @@ ANDROID_ADAPTIVE_ICON_XML = (
 ).encode("utf-8")
 # Apple 26+ Icon Composer (.icon) 前景缩放比例：在 macOS/iOS 原生超椭圆内保留均衡呼吸边距
 APPLE_ICON_FOREGROUND_SCALE = 0.92
+# 四端品牌图标统一以标准 sRGB（IEC 61966-2.1）为唯一色彩空间真源
+SRGB_PROFILE = ImageCms.createProfile("sRGB")
+# PNG sRGB chunk 渲染意图：0 = Perceptual（ISO/IEC 15948）
+PNG_SRGB_RENDERING_INTENT = b"\x00"
+
+
+def normalize_to_srgb_rgba(image: Image.Image) -> Image.Image:
+    """将源图像素规范化到标准 sRGB RGBA，并清除旧 ICC 等元数据残留。"""
+    icc_profile = image.info.get("icc_profile")
+    rgba = image.convert("RGBA")
+    if icc_profile:
+        try:
+            source_profile = ImageCms.ImageCmsProfile(io.BytesIO(icc_profile))
+            rgba = ImageCms.profileToProfile(
+                rgba,
+                source_profile,
+                SRGB_PROFILE,
+                renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC,
+                outputMode="RGBA",
+                flags=ImageCms.Flags.BLACKPOINTCOMPENSATION,
+            )
+        except (OSError, ImageCms.PyCMSError) as error:
+            raise ValueError(f"应用图标源图 ICC 色彩配置无效：{error}") from error
+    rgba.info.clear()
+    return rgba
 
 
 def read_source(path: Path, min_size: int) -> Image.Image:
@@ -61,7 +86,7 @@ def read_source(path: Path, min_size: int) -> Image.Image:
             raise ValueError(f"应用图标源图必须是 PNG：{path}")
         if image.width != image.height or image.width < min_size:
             raise ValueError(f"应用图标源图必须是至少 {min_size}×{min_size} 的正方形：{path}")
-        rgba = image.convert("RGBA")
+        rgba = normalize_to_srgb_rgba(image)
     return rgba
 
 
@@ -70,8 +95,11 @@ def resized(image: Image.Image, size: tuple[int, int]) -> Image.Image:
 
 
 def png_bytes(image: Image.Image) -> bytes:
+    """输出带标准 PNG sRGB chunk 的 PNG 字节流，确保四端与开发机预览色彩标签一致。"""
+    pnginfo = PngImagePlugin.PngInfo()
+    pnginfo.add(b"sRGB", PNG_SRGB_RENDERING_INTENT)
     output = io.BytesIO()
-    image.save(output, format="PNG")
+    image.save(output, format="PNG", pnginfo=pnginfo, icc_profile=None)
     return output.getvalue()
 
 
