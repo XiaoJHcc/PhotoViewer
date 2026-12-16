@@ -29,8 +29,14 @@ internal static class AndroidUiTheme
     internal static readonly Color ControlFill = Color.ParseColor("#262626")!;
     /// <summary>控件描边。</summary>
     internal static readonly Color ControlBorder = Color.ParseColor("#444444")!;
-    /// <summary>胶片卡片底色（FILM-05）：<c>color.film.card.background</c>。</summary>
+    /// <summary>胶片卡片未选中底色（FILM-05）：<c>color.film.card.background</c>。</summary>
     internal static readonly Color CardBackground = FromToken(DesignTokens.ColorFilmCardBackground);
+    /// <summary>胶片卡片选中底色（FILM-05）：<c>color.film.card.selected.background</c>。</summary>
+    internal static readonly Color CardSelectedBackground = FromToken(DesignTokens.ColorFilmCardSelectedBackground);
+    /// <summary>胶片卡片未选中文件名与第二行文字色（FILM-05）：<c>color.film.card.name</c>。</summary>
+    internal static readonly Color CardName = FromToken(DesignTokens.ColorFilmCardName);
+    /// <summary>胶片卡片选中文件名与第二行文字色（FILM-05）：<c>color.film.card.selected.name</c>。</summary>
+    internal static readonly Color CardSelectedName = FromToken(DesignTokens.ColorFilmCardSelectedName);
     /// <summary>主文字。</summary>
     internal static readonly Color TextPrimary = FromToken(DesignTokens.ColorTextPrimary);
     /// <summary>次要文字。</summary>
@@ -39,8 +45,8 @@ internal static class AndroidUiTheme
     internal static readonly Color TextTertiary = FromToken(DesignTokens.ColorTextTertiary);
     /// <summary>启用态命令图标（TOOLBAR-12：系统蓝）。</summary>
     internal static readonly Color CommandActiveForeground = FromToken(DesignTokens.ColorToolbarCommandActiveForeground);
-    /// <summary>蓝色高亮（当前卡片）。</summary>
-    internal static readonly Color Accent = FromToken(DesignTokens.ColorFilmCardCurrentBorder);
+    /// <summary>系统蓝高亮（焦点环与强调控件）：<c>color.focusRing</c>。</summary>
+    internal static readonly Color Accent = FromToken(DesignTokens.ColorFocusRing);
     /// <summary>星级金色（FILM-05）。</summary>
     internal static readonly Color StarActive = FromToken(DesignTokens.ColorStarOn);
     /// <summary>星级未点亮（FILM-05）。</summary>

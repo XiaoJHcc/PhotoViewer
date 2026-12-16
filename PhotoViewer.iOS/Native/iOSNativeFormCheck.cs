@@ -461,9 +461,8 @@ internal static class iOSNativeFormCheck
                 $"{scope} 卡片档位 {film.Tier} 与共享选档 {tier} 不一致（胶片条主轴 {mainLength:0.##}）");
         if (film.Horizontal != portrait)
             throw new InvalidOperationException($"{scope} 胶片条轴向 {(film.Horizontal ? "横" : "纵")} 与形态 {root.Form} 不符");
-        // 手机形态两侧各一份行内间距（8），带厚 = 卡片交叉轴长度 + 2 × FilmOuterPad。
-        double band = (portrait ? FilmCardGeometry.Height(tier) : FilmCardGeometry.Width(tier))
-            + root.PhoneSlotsInput.FilmOuterPad * 2;
+        // 手机形态两侧各一份行内间距（8）：带厚 = 卡片交叉轴长度 + 2 × shell.phone.rowInset。
+        double band = FilmCardGeometry.BandThickness(tier, portrait, phone: true);
         if (Math.Abs((double)root.PhoneSlotsInput.FilmBand - band) > Tolerance)
             throw new InvalidOperationException(
                 $"{scope} 槽位输入带厚 {root.PhoneSlotsInput.FilmBand:0.##} ≠ 手机带厚 {band:0.##}（{tier}）");
@@ -566,7 +565,7 @@ internal static class iOSNativeFormCheck
                 throw new InvalidOperationException($"{scope} 大档卡片显示了小档角标/抖动点");
             if (main.Settings.ShowRating && card.StarViews.All(star => star.Hidden))
                 throw new InvalidOperationException($"{scope} 大档卡片显示评分时星排却全部隐藏");
-            detail = "大档 90×138，六格星排";
+            detail = "大档 90×135，六格星排";
         }
         lines.Add($"PASS {scope} 胶片条：主轴 {mainLength:0.##} → {tier}（可见容量 {capacity}、带厚 {band:0.##}），" +
             $"首个可见卡片 {Size(frame)}、{detail}");
@@ -1391,10 +1390,10 @@ internal static class iOSNativeFormCheck
             var first = CardStageFrame(root, 0)
                 ?? throw new InvalidOperationException($"{scope} 胶片条滚动到起点后没有首张卡片几何");
             double start = portrait ? (double)first.X : (double)first.Y;
-            // 首卡只停靠一次：留白与该档主轴前导取较大者（大档前导 10 大于竖屏 8 时由前导决定）。
+            // 首卡只停靠一次：留白与该档手机形态主轴前导取较大者（两档同取 shell.phone.rowInset 8）。
             double expectedStart = portrait
-                ? Math.Max(lead, FilmCardGeometry.MainLead(root.Filmstrip.Tier, true))
-                : Math.Max(lead, FilmCardGeometry.MainLead(root.Filmstrip.Tier, false));
+                ? Math.Max(lead, FilmCardGeometry.MainLead(root.Filmstrip.Tier, true, phone: true))
+                : Math.Max(lead, FilmCardGeometry.MainLead(root.Filmstrip.Tier, false, phone: true));
             if (Math.Abs(start - expectedStart) > Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 首张卡片起点 {start:0.#} 未停在停靠线 {expectedStart:0.#}（越过即滚入栏位下方）");

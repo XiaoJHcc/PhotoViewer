@@ -10,7 +10,7 @@
 
 | 分区 | 列布局 | 行布局 | 显隐 |
 |---|---|---|---|
-| 文件栏 | 左列，内容宽 `shell.filebar.content.width`（110）+ `shell.divider.thickness`（1）分隔线 | 顶行：桌面端为筛选条 + 胶片栏带 `film.band.height`（158）+ `shell.divider.thickness`（1）分隔线；移动端宽形态为胶片栏带 `film.band.height`（158）+ 分隔线，筛选/更多合体浮叠在主胶片列表右上角 | 可隐藏 |
+| 文件栏 | 左列，内容宽 `shell.filebar.content.width`（110）+ `shell.divider.thickness`（1）分隔线 | 顶行：桌面端为筛选条 + 胶片栏带 `film.band.height`（155）+ `shell.divider.thickness`（1）分隔线；移动端宽形态为胶片栏带 `film.band.height`（155）+ 分隔线，筛选/更多合体浮叠在主胶片列表右上角 | 可隐藏 |
 | 相似面板 | 扩宽文件栏 | 从胶片栏右侧切出 | 随筛选条开关 |
 | 主图 | 剩余空间 | 剩余空间 | 恒显示 |
 | 分析栏 | 主图右侧 | 主图下方 | 菜单/命令 |

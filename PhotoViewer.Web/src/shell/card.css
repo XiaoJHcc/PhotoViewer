@@ -18,8 +18,14 @@
     border-radius: var(--pv-film-card-cornerRadius);
 }
 
+/* FILM-05：舍弃描边，选中态用更浅的中灰底色与亮色文字表达。 */
 .pv-card-surface.is-current {
-    box-shadow: inset 0 0 0 var(--pv-film-card-border-width) var(--pv-color-film-card-currentBorder);
+    background: var(--pv-color-film-card-selected-background);
+}
+
+.pv-card-surface.is-current .pv-card-name,
+.pv-card-surface.is-current .pv-card-date {
+    color: var(--pv-color-film-card-selected-name);
 }
 
 .pv-card-well {
@@ -27,6 +33,14 @@
     overflow: hidden;
     border-radius: var(--pv-film-thumb-cornerRadius);
     background: var(--pv-color-film-thumbnail-well);
+}
+
+.pv-card-small .pv-card-surface {
+    border-radius: var(--pv-film-card-small-cornerRadius);
+}
+
+.pv-card-small .pv-card-well {
+    border-radius: var(--pv-film-card-small-thumb-cornerRadius);
 }
 
 .pv-card-image {
@@ -43,7 +57,10 @@
     border-radius: var(--pv-film-card-badge-cornerRadius);
     color: var(--pv-color-film-card-badge-foreground);
     font-size: var(--pv-film-card-badge-fontSize);
+    font-weight: 600;
     line-height: 1;
+    text-align: center;
+    pointer-events: none;
 }
 
 .pv-card-name {
@@ -237,7 +254,7 @@
     line-height: 1.1;
 }
 
-/* FILM-05：小档卡片星级角标带 60% 黑胶囊底衬，金星与独立数字共用同一底衬。 */
+/* FILM-05：小档卡片星级角标带 60% 黑胶囊底衬，圆角为胶囊高的一半以与缩略图同心。 */
 .pv-card-small-badge {
     position: absolute;
     box-sizing: border-box;
@@ -247,7 +264,7 @@
     gap: 1px;
     padding: 0 3px;
     background: var(--pv-color-film-card-smallBadge-background);
-    border-radius: 999px;
+    border-radius: calc(var(--pv-film-card-small-badge-height) * 0.5);
     color: var(--pv-color-text-primary);
     font-size: var(--pv-film-card-small-badge-fontSize);
     line-height: 1;

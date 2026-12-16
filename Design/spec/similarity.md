@@ -44,8 +44,8 @@
 
 ## SIM-04 卡片第二行：相似度与柱状条 · 必须
 
-- 面板卡片复用胶片栏卡片（FILM-05），只把第二行由拍摄时间换成相似度：百分比文本 + 柱状占比条。文件名、缩略图、当前项描边、评分星仍按卡片规则。
-- 百分比为分数四舍五入到整数（如「93%」）。柱状条宽度取卡片照片宽 `film.thumb.size`（80），底槽 `color.film.card.secondLine.track`（#444444），填充 `color.film.card.secondLine.fill`（#991E90FF）。
+- 面板卡片复用胶片栏卡片（FILM-05），只把第二行由拍摄时间换成相似度：百分比文本 + 柱状占比条。文件名、缩略图、当前项选中态、评分星仍按卡片规则。
+- 百分比为分数四舍五入到整数（如「93%」）。柱状条宽度取卡片照片宽 `film.thumb.size`（80），底槽 `color.film.card.secondLine.track`（#59000000），填充 `color.film.card.secondLine.fill`（#991E90FF）。
 - 占比 = `clamp((分数 − sim.score.lowerBound（0.75）) / (1 − sim.score.lowerBound), 0, 1)`：75% 以下为空、100% 满格。柱条刻度固定以 `sim.score.lowerBound` 为下限，不随相似度阈值变化；阈值高于下限时柱长整体变短，以百分比数字为准。它只拉开高分段的视觉差异，不改变显示百分比，也不是"已提取比例"。
 - 分数文本压在柱状条之上居中，在底槽与填充两种背景上都必须可读；分数只以数字 + 条双通道表达，不依赖条长推断。
 - 相似项的缩略图走与胶片栏同一加载队列（高优先级），卡片身份与几何不等缩略图与分数；分数到达即显示，不等待缩略图。
@@ -71,7 +71,7 @@
 - 列布局：面板接在 110 宽文件栏右侧、与胶片栏同顶（筛选条下方）到文件栏底，右侧留 `sim.panel.margin`（4）；文件栏整体加宽 = 面板宽 + 外边距，主图让出等宽空间；面板宽 `sim.panel.width`（110 = 卡片步长 96 + 4 + 列表内边距 8 + 两侧描边 2），不小于 `sim.panel.minWidth`（106）。
 - 行布局：从胶片栏右端切出一段，右侧留 `sim.panel.margin`。面板宽 = `clamp(内容宽, sim.panel.minWidth（106）, 可用宽度 × sim.panel.maxWidthRatio（0.5）)`，胶片栏让出的占位宽 = 面板宽 + `sim.panel.margin`（4）；内容宽 = 卡片数 × 卡片步长 96 + `sim.list.padding`（8）+ 2 × `sim.panel.border.width`（1）+ 停靠区宽（列表态动作区在列表右侧停靠，宽 = max(`sim.action.width`, 文本自然宽) + 2 × `sim.dock.margin`，文本按 `sim.dock.fontSize` 测量；空态无停靠区）。可用宽度一半小于最小宽时以可用宽度一半为准（宁可窄，也不挤占主图）。项目数与停靠区内容变化必须重算。
 - 行布局面板宽由共享 `RowWidth` 按上式计算（含停靠区）：上限为可用宽一半、下限 `sim.panel.minWidth`；四端同一公式。
-- 面板交叉轴：列布局 = 面板宽；行布局 = 胶片带高 `sim.list.cross`（158 = `film.band.height`），卡片在描边内交叉轴居中，空态同高。外观：底色 `color.sim.panel.background`（#1E1E1E）、1 点描边 `color.sim.panel.border`（#404040）、圆角 `sim.panel.cornerRadius`（6）。
+- 面板交叉轴：列布局 = 面板宽；行布局 = 胶片带高 `sim.list.cross`（155 = `film.band.height`），卡片在描边内交叉轴居中，空态同高。外观：底色 `color.sim.panel.background`（#1E1E1E）、1 点描边 `color.sim.panel.border`（#404040）、圆角 `sim.panel.cornerRadius`（6）。
 - 收起后分区几何逐项还原到展开前状态，不留空槽、不改变当前照片与主图缩放。让位只改分区宽度：胶片栏偏移只被夹到新宽度内的合法范围，不主动居中。
 - 列表单轴排列：行布局横排、横向滚动；列布局竖排、纵向滚动。顺序严格等于分数降序；普通鼠标滚轮在行布局里滚横向列表，与 FILM-04 同口径。
 - **应当**：列表整体替换后回到起点（最高分在首）；列表内容不变（改星、缩略图就绪）时不抢用户滚动位置。窄屏手机的入口与几何按平台差异处理，见 platforms.md（SIM-07@android）。

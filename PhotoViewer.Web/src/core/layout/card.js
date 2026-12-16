@@ -13,32 +13,33 @@ export function cardFrames(t, tier = "large", measureText = approximateTextWidth
 export function smallBadgeFrame(frames, t, { rating = 0, conflict = false } = {}, measureText = approximateTextWidth) {
     const fontSize = t("film.card.small.badge.fontSize");
     const height = t("film.card.small.badge.height");
+    const badgeInset = t("film.card.small.badge.inset");
     const value = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
     const padX = 3;
     const gap = 1;
     const contentWidth = (conflict ? fontSize : 0)
         + (conflict && value > 0 ? gap : 0)
         + (value > 0 ? fontSize + gap + measureText(String(value), fontSize, 700) : 0);
-    const width = contentWidth > 0 ? Math.ceil(contentWidth + padX * 2) : 0;
+    // FILM-05：胶囊宽不小于高，仅警示三角时自然退化为与胶囊同高的同心圆。
+    const width = contentWidth > 0 ? Math.max(height, Math.ceil(contentWidth + padX * 2)) : 0;
     return {
-        x: frames.image.x + frames.image.w - width,
-        y: frames.image.y + frames.image.h - height,
+        x: frames.image.x + frames.image.w - width - badgeInset,
+        y: frames.image.y + frames.image.h - height - badgeInset,
         w: width,
         h: height,
     };
 }
 
 function largeFrames(t) {
-    const inset = t("film.card.inset");
-    const surfaceWidth = t("film.card.surface.width");
-    const surfaceHeight = t("film.card.surface.height");
+    const width = t("film.card.width");
+    const height = t("film.card.height");
     const thumb = t("film.thumb.size");
     const thumbInset = t("film.card.thumb.inset");
 
     const image = { x: thumbInset, y: thumbInset, w: thumb, h: thumb };
     const nameWidth = t("film.card.name.width");
     const name = {
-        x: (surfaceWidth - nameWidth) / 2,
+        x: (width - nameWidth) / 2,
         y: t("film.card.name.y"),
         w: nameWidth,
         h: t("film.card.name.height"),
@@ -46,23 +47,24 @@ function largeFrames(t) {
 
     const secondLineWidth = t("film.card.secondLine.width");
     const date = {
-        x: (surfaceWidth - secondLineWidth) / 2,
+        x: (width - secondLineWidth) / 2,
         y: t("film.card.secondLine.y"),
         w: secondLineWidth,
         h: t("film.card.secondLine.height"),
     };
 
+    // FILM-05：大档抖动标记位于缩略图右上角，内缩与圆角与缩略图同心。
     const badge = t("film.card.badge.size");
     const badgeInset = t("film.card.badge.inset");
     const shake = {
         x: image.x + thumb - badge - badgeInset,
-        y: image.y + thumb - badge - badgeInset,
+        y: image.y + badgeInset,
         w: badge,
         h: badge,
     };
 
     const starSize = t("film.card.star.size");
-    const starStart = (surfaceWidth - starSize * 6) / 2;
+    const starStart = (width - starSize * 6) / 2;
     const starY = t("film.card.star.y");
     const stars = [];
     for (let index = 0; index < 6; index++) {
@@ -71,8 +73,8 @@ function largeFrames(t) {
 
     return {
         tier: "large",
-        root: { x: 0, y: 0, w: t("film.card.width"), h: t("film.card.height") },
-        surface: { x: inset, y: inset, w: surfaceWidth, h: surfaceHeight },
+        root: { x: 0, y: 0, w: width, h: height },
+        surface: { x: 0, y: 0, w: width, h: height },
         image,
         name,
         date,
@@ -82,18 +84,18 @@ function largeFrames(t) {
 }
 
 function smallFrames(t, measureText = approximateTextWidth) {
-    const inset = t("film.card.small.inset");
     const thumbInset = t("film.card.small.thumb.inset");
     const thumb = t("film.card.small.thumb.size");
     const width = t("film.card.small.width");
     const height = t("film.card.small.height");
-    const surface = { x: inset, y: inset, w: width - inset * 2, h: height - inset * 2 };
+    const surface = { x: 0, y: 0, w: width, h: height };
     const image = { x: thumbInset, y: thumbInset, w: thumb, h: thumb };
+    const nameWidth = t("film.card.small.name.width");
     const nameHeight = t("film.card.small.name.height");
     const name = {
-        x: 0,
+        x: (width - nameWidth) / 2,
         y: t("film.card.small.name.y"),
-        w: surface.w,
+        w: nameWidth,
         h: nameHeight,
     };
     // FILM-05：静态导出按一位数字估算；实际节点由 smallBadgeFrame 按当前测量与冲突态收口。

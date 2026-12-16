@@ -1179,11 +1179,12 @@ internal sealed class iOSNativeRootViewController : UIViewController
                 _filmstrip.ScrollToCurrent();
             }
         }
-        // 胶片条贯穿整个主轴，卡片停在栏位内缘：把「停靠线 − 该档主轴内边距」交给布局当额外的两端主轴留白。
+        // 胶片条贯穿整个主轴，卡片停在栏位内缘：把「停靠线 − 手机形态主轴内边距（shell.phone.rowInset 8）」
+        // 交给布局当额外的两端主轴留白。
         var padding = slots.FilmstripPadding;
         _filmstrip.SetEdgePadding(
-            (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait),
-            (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait), rowInset);
+            (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait, phone: true),
+            (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait, phone: true), rowInset);
         // 横屏胶片条从筛选/更多与上下张两组控件下方滚过，由系统滚动边缘效果压暗，不手调模糊；
         // 竖向指示器同步退让到首卡停靠线与可见上下张上缘，竖屏与无上下张时底端不额外退让。
         bool hasBottomNav = filmVisible && Has(slots.Navigation);

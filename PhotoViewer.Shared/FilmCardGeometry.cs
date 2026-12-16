@@ -2,120 +2,101 @@ using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Shared;
 
-/// <summary>胶片卡片档位（FILM-05）：大档 90×138，小档为 60×72 的紧凑卡片。</summary>
+/// <summary>胶片卡片档位（FILM-05）：大档 90×135，小档 60×72。</summary>
 public enum FilmCardTier
 {
-    /// <summary>大档：90×138 实际卡片，含 80 方形照片区、文件名、拍摄时间、星级与抖动徽标。</summary>
+    /// <summary>大档：90×135 单层卡片，含 80 方形照片区、右上「抖」标、文件名、第二行与六格星级。</summary>
     Large,
 
-    /// <summary>小档：60×72 实际卡片，含 54 方形照片区、一行文件名、星级角标与抖动点。</summary>
+    /// <summary>小档：60×72 单层卡片，含 54 方形照片区、右下星级胶囊、右上抖动圆与一行文件名。</summary>
     Small,
 }
 
 /// <summary>
-/// 胶片卡片两档的平台中立几何（FILM-02 / FILM-05）：卡片实际尺寸、透明占位内缩、主轴与交叉轴内边距、
-/// 显式卡片间距、步长、选档与可见容量，以及单轴列表的文档尺寸与卡片矩形。卡片外框即实际卡片，
-/// 大档 90×138、小档 60×72，沿主轴分别留 6 / 4 点显式间距（步长仍为 96 / 64 与 144 / 76）。
-/// 大档逐位等于 <see cref="FilmstripGeometry"/>（Windows 继续用旧类型）；可见范围与居中偏移
-/// 直接复用 <see cref="FilmstripGeometry.VisibleRange"/> 与 <see cref="FilmstripGeometry.CenterOffset"/>。
+/// 胶片卡片两档的平台中立几何（FILM-02 / FILM-05）：卡片公式派生尺寸、同心圆角、显式卡片间距、
+/// 步长、选档与可见容量，以及按形态分层的容器内边距与单轴列表文档/卡片矩形。
+/// 卡片自身外边距与间距按卡片档位定（大档 6、小档 4），容器内边距按形态定（宽形态 10、手机形态 8）。
 /// </summary>
 public static class FilmCardGeometry
 {
     /// <summary>胶片条主轴至少要放下的卡片数；放不下 5 张大档即改用小档。</summary>
     public const int MinVisible = 5;
 
-    /// <summary>卡片实际外框宽度：大档 90，小档 60。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <returns>外框宽。</returns>
+    /// <summary>卡片宽（缩略图边长 + 2 × 上左右边距）：大档 90，小档 60。</summary>
     public static double Width(FilmCardTier tier)
         => tier == FilmCardTier.Large ? DesignTokens.FilmCardWidth : DesignTokens.FilmCardSmallWidth;
 
-    /// <summary>卡片实际外框高度：大档 138，小档 72。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <returns>外框高。</returns>
+    /// <summary>卡片高（上边距 + 缩略图边长 + 底部信息区高）：大档 135，小档 72。</summary>
     public static double Height(FilmCardTier tier)
         => tier == FilmCardTier.Large ? DesignTokens.FilmCardHeight : DesignTokens.FilmCardSmallHeight;
 
-    /// <summary>卡片底板相对外框的内缩。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <returns>内缩。</returns>
-    public static double Inset(FilmCardTier tier)
-        => tier == FilmCardTier.Large ? DesignTokens.FilmCardInset : DesignTokens.FilmCardSmallInset;
+    /// <summary>核心缩略图正方形边长：大档 80，小档 54。</summary>
+    public static double ThumbSize(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmThumbSize : DesignTokens.FilmCardSmallThumbSize;
+
+    /// <summary>卡片上、左、右等宽边距：大档 5，小档 3。</summary>
+    public static double ThumbInset(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmCardThumbInset : DesignTokens.FilmCardSmallThumbInset;
+
+    /// <summary>缩略图区圆角（与叠压角标同心）：大档 8，小档 8。</summary>
+    public static double ThumbCornerRadius(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmThumbCornerRadius : DesignTokens.FilmCardSmallThumbCornerRadius;
+
+    /// <summary>卡片底板圆角（与缩略图区同心）：大档 13，小档 11。</summary>
+    public static double CornerRadius(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmCardCornerRadius : DesignTokens.FilmCardSmallCornerRadius;
+
+    /// <summary>文件名文本宽（与缩略图同宽）：大档 80，小档 54。</summary>
+    public static double NameWidth(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmCardNameWidth : DesignTokens.FilmCardSmallNameWidth;
 
     /// <summary>相邻卡片沿主轴的显式间距：大档 6、小档 4。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <returns>卡片间距。</returns>
     public static double Spacing(FilmCardTier tier)
         => tier == FilmCardTier.Large ? DesignTokens.FilmCardSpacing : DesignTokens.FilmCardSmallSpacing;
 
-    /// <summary>
-    /// 主轴前导内边距：大档横向 10、纵向 10；小档两向两端都是 6（手机端再按停靠线补足到 8）。
-    /// </summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>首项之前的主轴内边距，也是横向首项居中的下限。</returns>
-    public static double MainLead(FilmCardTier tier, bool horizontal)
-        => tier == FilmCardTier.Large
-            ? FilmstripGeometry.HorizontalPadding
-            : DesignTokens.FilmListSmallPadMain;
+    /// <summary>主轴前导内边距：宽形态 10，手机形态 8（<c>shell.phone.rowInset</c>）。</summary>
+    public static double MainLead(FilmCardTier tier, bool horizontal, bool? phone = null)
+        => (phone ?? (tier == FilmCardTier.Small))
+            ? DesignTokens.ShellPhoneRowInset
+            : (horizontal ? FilmstripGeometry.HorizontalPadding : FilmstripGeometry.TopPadding);
 
-    /// <summary>主轴尾随内边距：大档 10；小档 6。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>末项之后的主轴内边距。</returns>
-    public static double MainTrail(FilmCardTier tier, bool horizontal)
-        => tier == FilmCardTier.Large
-            ? FilmstripGeometry.HorizontalPadding
-            : DesignTokens.FilmListSmallPadMain;
+    /// <summary>主轴尾随内边距：宽形态 10，手机形态 8（<c>shell.phone.rowInset</c>）。</summary>
+    public static double MainTrail(FilmCardTier tier, bool horizontal, bool? phone = null)
+        => (phone ?? (tier == FilmCardTier.Small))
+            ? DesignTokens.ShellPhoneRowInset
+            : (horizontal ? FilmstripGeometry.HorizontalPadding : FilmstripGeometry.BottomPadding);
 
-    /// <summary>
-    /// 交叉轴前导内边距：大档横向 10、纵向 10（卡片在 110 栏内居中）；小档两向都是 8
-    /// （与手机形态行距同值，横屏卡片缘与按钮列缘对齐）。
-    /// </summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>卡片之前的交叉轴内边距。</returns>
-    public static double CrossLead(FilmCardTier tier, bool horizontal)
-        => tier == FilmCardTier.Large
-            ? (horizontal ? FilmstripGeometry.TopPadding : CenteredInset)
-            : DesignTokens.FilmListSmallPadCross;
+    /// <summary>交叉轴前导内边距：宽形态 10，手机形态 8（<c>shell.phone.rowInset</c>）。</summary>
+    public static double CrossLead(FilmCardTier tier, bool horizontal, bool? phone = null)
+        => (phone ?? (tier == FilmCardTier.Small))
+            ? DesignTokens.ShellPhoneRowInset
+            : (horizontal ? FilmstripGeometry.TopPadding : CenteredInset);
 
-    /// <summary>交叉轴尾随内边距：大档横向 10、纵向 10；小档两向都是 8。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>卡片之后的交叉轴内边距。</returns>
-    public static double CrossTrail(FilmCardTier tier, bool horizontal)
-        => tier == FilmCardTier.Large
-            ? (horizontal ? FilmstripGeometry.BottomPadding : CenteredInset)
-            : DesignTokens.FilmListSmallPadCross;
+    /// <summary>交叉轴尾随内边距：宽形态 10，手机形态 8（<c>shell.phone.rowInset</c>）。</summary>
+    public static double CrossTrail(FilmCardTier tier, bool horizontal, bool? phone = null)
+        => (phone ?? (tier == FilmCardTier.Small))
+            ? DesignTokens.ShellPhoneRowInset
+            : (horizontal ? FilmstripGeometry.BottomPadding : CenteredInset);
 
     /// <summary>
-    /// 胶片条带厚（交叉轴总长）：大档横向 158、纵向 110（与 <see cref="MainScreenLayout.FilmstripBand"/>
-    /// 和 <see cref="MainScreenLayout.FileBarContentWidth"/> 一致）；小档横向 88、纵向 76。
+    /// 胶片条带厚（交叉轴总长 = 卡片对应轴尺寸 + 容器交叉轴两侧内边距）：
+    /// 宽形态大档横 155 / 纵 110；手机形态大档横 151 / 纵 106，小档横 88 / 纵 76。
     /// </summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>带厚。</returns>
-    public static double BandThickness(FilmCardTier tier, bool horizontal)
-        => (horizontal ? Height(tier) : Width(tier)) + CrossLead(tier, horizontal) + CrossTrail(tier, horizontal);
+    public static double BandThickness(FilmCardTier tier, bool horizontal, bool? phone = null)
+        => (horizontal ? Height(tier) : Width(tier)) + CrossLead(tier, horizontal, phone) + CrossTrail(tier, horizontal, phone);
 
     /// <summary>主轴步长：卡片长度 + 显式间距。</summary>
-    /// <param name="tier">卡片档位。</param>
-    /// <param name="horizontal">列表是否横向。</param>
-    /// <returns>相邻卡片的中心距。</returns>
     public static double Step(FilmCardTier tier, bool horizontal)
         => (horizontal ? Width(tier) : Height(tier)) + Spacing(tier);
 
     /// <summary>
-    /// 手机形态按胶片条主轴长度选档：扣掉大档的主轴两端内边距后仍放得下 <see cref="MinVisible"/> 张大档卡片就用大档，
-    /// 否则用小档。宽形态由宿主固定使用大档。比较带 1e-6 容差，正好放下时取大档。
+    /// 手机形态按胶片条主轴长度选档：扣掉手机形态主轴两端内边距（2 × <c>shell.phone.rowInset</c>）后
+    /// 仍放得下 <see cref="MinVisible"/> 张大档卡片步长就用大档，否则用小档。
     /// </summary>
-    /// <param name="mainLength">胶片条沿主轴的整条长度。</param>
-    /// <param name="horizontal">胶片条是否横向。</param>
-    /// <returns>卡片档位。</returns>
     public static FilmCardTier ResolveTier(double mainLength, bool horizontal)
     {
-        double usable = mainLength - MainLead(FilmCardTier.Large, horizontal) - MainTrail(FilmCardTier.Large, horizontal);
+        double usable = mainLength - MainLead(FilmCardTier.Large, horizontal, phone: true)
+            - MainTrail(FilmCardTier.Large, horizontal, phone: true);
         return usable >= MinVisible * Step(FilmCardTier.Large, horizontal) - 1e-6
             ? FilmCardTier.Large
             : FilmCardTier.Small;

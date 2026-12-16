@@ -15,7 +15,7 @@ internal static class WindowsLayout
 {
     // ===== 胶片条 =====
 
-    /// <summary>胶片条滚动区最小高度(FILM-04 带宽:卡片 138 + 顶 10 + 底 10 = 158)。</summary>
+    /// <summary>胶片条滚动区最小高度(FILM-04 带宽:卡片 135 + 顶 10 + 底 10 = 155)。</summary>
     public const double FilmstripMinHeight = DesignTokens.FilmBandHeight;
 
     /// <summary>胶片条列表左内边距。</summary>
@@ -30,23 +30,20 @@ internal static class WindowsLayout
     /// <summary>胶片条列表下内边距。</summary>
     public const double FilmstripPadBottom = FilmstripGeometry.BottomPadding;
 
-    /// <summary>卡片实际宽度(卡片外框即实际卡片;步进见 <see cref="CardPitchHorizontal"/>)。</summary>
+    /// <summary>卡片实际宽度(卡片即实际可见矩形;步进见 <see cref="CardPitchHorizontal"/>)。</summary>
     public const double CardWidth = DesignTokens.FilmCardWidth;
 
-    /// <summary>卡片实际高度(卡片外框即实际卡片;步进见 <see cref="CardPitchVertical"/>)。</summary>
+    /// <summary>卡片实际高度(卡片即实际可见矩形;步进见 <see cref="CardPitchVertical"/>)。</summary>
     public const double CardHeight = DesignTokens.FilmCardHeight;
 
     /// <summary>相邻卡片沿主轴的显式间距。</summary>
     public const double CardSpacing = DesignTokens.FilmCardSpacing;
 
-    /// <summary>卡片内容面相对外框的内缩(外框即实际卡片时为 0)。</summary>
-    public const double CardMargin = DesignTokens.FilmCardInset;
-
-    /// <summary>卡片外框圆角。</summary>
+    /// <summary>卡片底板圆角。</summary>
     public const double CardCornerRadius = DesignTokens.FilmCardCornerRadius;
 
-    /// <summary>卡片外框描边厚度(当前项/缓存态)。</summary>
-    public const double CardBorderThickness = DesignTokens.FilmCardBorderWidth;
+    /// <summary>卡片上、左、右三侧相对缩略图的等宽内缩。</summary>
+    public const double CardThumbInset = DesignTokens.FilmCardThumbInset;
 
     /// <summary>缩略图方形边长。</summary>
     public const double ThumbnailSize = DesignTokens.FilmThumbSize;
@@ -54,11 +51,26 @@ internal static class WindowsLayout
     /// <summary>缩略图圆角。</summary>
     public const double ThumbnailCornerRadius = DesignTokens.FilmThumbCornerRadius;
 
-    /// <summary>卡片文件名行高(字号 10)。</summary>
+    /// <summary>卡片文件名文本宽(与缩略图同宽,在卡片内水平居中)。</summary>
+    public const double CardNameWidth = DesignTokens.FilmCardNameWidth;
+
+    /// <summary>卡片文件名字号(行高见 <see cref="CardNameHeight"/>)。</summary>
     public const double CardNameFontSize = DesignTokens.FilmCardNameFontSize;
+
+    /// <summary>卡片文件名行高。</summary>
+    public const double CardNameHeight = DesignTokens.FilmCardNameHeight;
+
+    /// <summary>卡片文件名顶端相对卡片顶边的距离。</summary>
+    public const double CardNameY = DesignTokens.FilmCardNameY;
 
     /// <summary>卡片第二行宽度(日期/相似度条)。</summary>
     public const double CardSecondLineWidth = DesignTokens.FilmCardSecondLineWidth;
+
+    /// <summary>卡片第二行行高(日期/相似度条)。</summary>
+    public const double CardSecondLineHeight = DesignTokens.FilmCardSecondLineHeight;
+
+    /// <summary>卡片第二行顶端相对卡片顶边的距离。</summary>
+    public const double CardSecondLineY = DesignTokens.FilmCardSecondLineY;
 
     /// <summary>卡片第二行字号。</summary>
     public const double CardSecondLineFontSize = DesignTokens.FilmCardSecondLineFontSize;
@@ -66,11 +78,20 @@ internal static class WindowsLayout
     /// <summary>卡片星级按钮边长。</summary>
     public const double CardStarSize = DesignTokens.FilmCardStarSize;
 
+    /// <summary>卡片星级行顶端相对卡片顶边的距离。</summary>
+    public const double CardStarY = DesignTokens.FilmCardStarY;
+
     /// <summary>卡片星级字号。</summary>
     public const double CardStarFontSize = DesignTokens.FilmCardStarFontSize;
 
     /// <summary>抖动徽标边长。</summary>
     public const double ShakeBadgeSize = DesignTokens.FilmCardBadgeSize;
+
+    /// <summary>抖动徽标圆角。</summary>
+    public const double ShakeBadgeCornerRadius = DesignTokens.FilmCardBadgeCornerRadius;
+
+    /// <summary>抖动徽标贴缩略图右上角的内缩。</summary>
+    public const double ShakeBadgeInset = DesignTokens.FilmCardBadgeInset;
 
     /// <summary>抖动徽标字号。</summary>
     public const double ShakeBadgeFontSize = DesignTokens.FilmCardBadgeFontSize;
@@ -78,7 +99,7 @@ internal static class WindowsLayout
     /// <summary>横向卡片步进(卡片宽 90 + 显式间距 6)。</summary>
     public const double CardPitchHorizontal = FilmstripGeometry.CardWidth + FilmstripGeometry.Spacing;
 
-    /// <summary>纵向卡片步进(卡片高 138 + 显式间距 6)。</summary>
+    /// <summary>纵向卡片步进(卡片高 135 + 显式间距 6)。</summary>
     public const double CardPitchVertical = FilmstripGeometry.CardHeight + FilmstripGeometry.Spacing;
 
     // ===== 评分来源浮窗 =====
@@ -392,14 +413,14 @@ internal static class WindowsLayout
     /// <summary>胶片卡片底色(<c>color.film.card.background</c>)。</summary>
     public static readonly Color BlockBackground = Token(DesignTokens.ColorFilmCardBackground);
 
+    /// <summary>当前项胶片卡片底色(<c>color.film.card.selected.background</c>)。</summary>
+    public static readonly Color CardSelectedBackground = Token(DesignTokens.ColorFilmCardSelectedBackground);
+
     /// <summary>边栏内横排 EXIF 块的浅白半透叠色(<c>color.toolbar.exif.overlay</c>)。</summary>
     public static readonly Color ExifBlockBackground = Token(DesignTokens.ColorToolbarExifOverlay);
 
     /// <summary>卡片缩略图槽底色。</summary>
     public static readonly Color ThumbnailWell = Token(DesignTokens.ColorFilmThumbnailWell);
-
-    /// <summary>当前项描边(清晰蓝)。</summary>
-    public static readonly Color CurrentBorder = Token(DesignTokens.ColorFilmCardCurrentBorder);
 
     /// <summary>抖动徽标底色(橙)。</summary>
     public static readonly Color ShakeBadgeBackground = Token(DesignTokens.ColorFilmShakeBadge);
@@ -455,8 +476,11 @@ internal static class WindowsLayout
     /// <summary>卡片第二行柱状进度填充(<c>color.film.card.secondLine.fill</c>)。</summary>
     public static readonly Color SecondLineFill = Token(DesignTokens.ColorFilmCardSecondLineFill);
 
-    /// <summary>文件名文字色。</summary>
+    /// <summary>卡片文件名与第二行默认文字色。</summary>
     public static readonly Color CardNameForeground = Token(DesignTokens.ColorFilmCardName);
+
+    /// <summary>当前项文件名与第二行文字色。</summary>
+    public static readonly Color CardSelectedNameForeground = Token(DesignTokens.ColorFilmCardSelectedName);
 
     /// <summary>EXIF 标签文字色。</summary>
     public static readonly Color ExifLabelForeground = Token(DesignTokens.ColorTextSecondary);

@@ -43,7 +43,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 ## film
 
-胶片栏共享几何与动画在 `PhotoViewer.Shared/FilmstripGeometry.cs`：`FilmstripGeometry`（外框 `CardWidth`/`CardHeight`、内边距、居中偏移 `CenterOffset`）与 `FilmstripAnimation`（350 ms 三次缓出 `EaseOutCubic`）。卡片内层占位面 90×138 见 `MacThumbnailItem.InitializeView`、`iOSThumbnailCard`、`WindowsLayout.CardWidth` 等（转接 `film.card.*` 令牌）。
+胶片栏共享几何与动画在 `PhotoViewer.Shared/FilmstripGeometry.cs` 与 `PhotoViewer.Shared/FilmCardGeometry.cs`（两档外框尺寸、公式派生、居中偏移 `CenterOffset` 与 350 ms 三次缓出 `FilmstripAnimation`）。卡片视图见 `MacThumbnailItem`、`iOSThumbnailCard`、`WindowsThumbnailCard`、`AndroidThumbnailCard`（转接 `film.card.*` 与 `color.film.*` 令牌）。
 
 - **FILM-01、FILM-02、FILM-03**：定位请求与动画入口。
   - macOS：`PhotoViewer.Mac/Native/MacMainWindow.cs` 的 `Filmstrip`（`NSCollectionView`）、`PhotoViewer.Mac/Native/MacFilmstripView.cs` 的 `MacFilmstripLayout`；用户接管与减少动态效果在同一视图。
@@ -52,7 +52,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Android：`PhotoViewer.Android/Native/AndroidFilmstripView.cs` 的 `AndroidFilmstripView`（`RecyclerView`）、`ScrollToCurrent`（定位与缓动）。
 - **FILM-04**：方向与滚轮。行/列方向由各宿主切换；普通纵向滚轮在横向列表上滚列表，见各平台滚轮入口（macOS `PhotoViewer.Mac/Native/MacMainWindow.cs` 的 `ScrollWheel`、iOS 的 `UIScrollView` 委托、Windows `PhotoViewer.Windows/Native/WindowsMainWindow.cs`、Android `PhotoViewer.Android/Native/AndroidNativeRootView.cs`）。
   - **FILM-04@mac / @ios**：重新显示胶片栏、切换列表方向时显式定位当前项。
-  - **FILM-04@ios**：手机竖屏胶片条左右贯通窗口，两端各留一份 `shell.phone.rowInset`（8）作卡片停靠线，卡片外框到相邻内容/背景只取这一份内边距、不叠加栏位与列表两层（卡片自身另有 `film.card.small.inset` 2 点内缩，视觉间距不是严格 8）；横向胶片栏滚动指示器由系统按默认位置绘制。
+  - **FILM-04@ios**：手机竖屏胶片条左右贯通窗口，两端各留一份 `shell.phone.rowInset`（8）作卡片停靠线，卡片底板到相邻内容/背景只取这一份内边距、不叠加栏位与列表两层；横向胶片栏滚动指示器由系统按默认位置绘制。
 - **FILM-04@web**：浏览器胶片栏用原生 `overflow` 滚动并隐藏原生滚动条，按 `scrollbar.*` / `color.scrollbar.*` 绘制悬浮滑块（粗细、内缩、圆角、最短长度、淡出延迟与时长取令牌，减少动态效果时直接隐藏）；横向列表把鼠标纵向滚轮映射为横向滚动，用户滚动或拖动滑块时取消未完成的定位动画。纵向胶片栏（宽形态列布局与手机横屏）在列表之上、按钮之下用 `backdrop-filter: blur(film.topEdgeBlur.radius)` 与渐变 mask 实现顶部渐糊（覆盖 `film.lead`，自底缘向上过渡 `film.topEdgeBlur.transitionHeight`，命中透传），手机横屏上下张按钮可见时对称启用底部渐糊（覆盖 `film.trail`，自顶缘向下过渡 `film.topEdgeBlur.transitionHeight`）；竖向滚动条顶端从 `film.lead` 以下开始，手机横屏上下张按钮可见时底端退让至 `film.trail` 以上。菜单、相似列表与选择器使用浏览器滚动条，粗细和颜色按同一令牌近似，不套用自绘滑块的最短长度与淡出参数；`platform=mac` 只覆盖交通灯让位等几何。
 - **FILM-07@ios**：iPad 左右布局与手机横屏的纵向胶片栏纵贯窗口上下缘，前导/尾随内容留白对齐首/末卡停靠线，卡片滚动时从浮动按钮下方经过；边缘模糊使用原生 `UIScrollEdgeElementContainerInteraction` 与显式 `UIScrollEdgeEffectStyle.SoftStyle`（iPad 列布局挂顶端 `_filterBar`，手机横屏挂顶端入口合体并在上下张可见时挂底端上下张合体，非启用边隐藏边缘效果，不自绘）。`iOSFilmstripView` 关闭 `AutomaticallyAdjustsScrollIndicatorInsets`，通过 `VerticalScrollIndicatorInsets` 将竖向指示器顶端退让至首卡停靠线（iPad 为 `filterMain`，手机横屏为 `FilmstripPadding.Top`），手机横屏上下张可见时底端同步退让至 `FilmstripPadding.Bottom`（上下张按钮上方）。
 - **FILM-07@android**：宽形态列布局与手机横屏的纵向胶片栏纵贯全高、从入口合体与手机横屏可见上下张下方滚过；竖向滚动条保持原生 `SCROLLBARS_INSIDE_OVERLAY`，轨道落在内容 padding 盒内，随首/末卡停靠线自然避开顶部筛选合体与手机横屏底部上下张按钮。列表之上、`_glassLayer` 之下由 `PhotoViewer.Android/Native/AndroidFilmstripEdgeBlur.cs` 承载窗口内边缘渐糊（取样 `_sceneLayer`，API 33+ 为 `Blur(film.topEdgeBlur.radius)` + AGSL smoothstep 渐变遮罩，API 31–32 为 `Blur(film.topEdgeBlur.radius)` + `LinearGradient` `DstIn` 渐变遮罩，过渡高 `film.topEdgeBlur.transitionHeight`（40），命中透传，API 24–30 无 `RenderEffect` 时隐藏）；宽列布局启用顶部渐糊（高 = `filterMain`），手机横屏启用顶部渐糊（高 = `FilmstripPadding.Top`）并在上下张可见时对称启用底部渐糊（高 = `FilmstripPadding.Bottom`）。

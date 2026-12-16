@@ -21,7 +21,6 @@ namespace PhotoViewer.Windows.Native;
 internal sealed class WindowsThumbnailCard : Grid
 {
     private readonly Border _surface;
-    private readonly Border _surfaceFrame;
     private readonly Border _photoWell;
     private readonly Image _photo;
     private readonly Border _loading;
@@ -38,8 +37,10 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly SolidColorBrush _starConflictBrush;
     private readonly SolidColorBrush _starOnBrush;
     private readonly SolidColorBrush _starOffBrush;
-    private readonly SolidColorBrush _currentBorderBrush;
-    private readonly SolidColorBrush _transparentBorderBrush;
+    private readonly SolidColorBrush _cardBackgroundBrush;
+    private readonly SolidColorBrush _cardSelectedBackgroundBrush;
+    private readonly SolidColorBrush _nameBrush;
+    private readonly SolidColorBrush _selectedNameBrush;
     private readonly Action<ImageFile> _select;
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
@@ -66,27 +67,31 @@ internal sealed class WindowsThumbnailCard : Grid
         _rate = rate;
         _showSources = showSources;
 
-        // 星级与描边只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用,不再逐次分配。
+        // 星级、卡片底色与文字色只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用,不再逐次分配。
         _starClearBrush = new SolidColorBrush(WindowsLayout.StarClear);
         _starConflictBrush = new SolidColorBrush(WindowsLayout.StarConflict);
         _starOnBrush = new SolidColorBrush(WindowsLayout.StarOn);
         _starOffBrush = new SolidColorBrush(WindowsLayout.StarOff);
-        _currentBorderBrush = new SolidColorBrush(WindowsLayout.CurrentBorder);
-        _transparentBorderBrush = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
+        _cardBackgroundBrush = new SolidColorBrush(WindowsLayout.BlockBackground);
+        _cardSelectedBackgroundBrush = new SolidColorBrush(WindowsLayout.CardSelectedBackground);
+        _nameBrush = new SolidColorBrush(WindowsLayout.CardNameForeground);
+        _selectedNameBrush = new SolidColorBrush(WindowsLayout.CardSelectedNameForeground);
 
-        // 卡片外框即实际卡片 90×138;相邻卡片的 6 点间距由列表的 StackLayout.Spacing 给出。
+        // FILM-05:卡片即实际可见的 90×135 单层底板,相邻卡片的 6 点间距由列表的 StackLayout.Spacing 给出。
         Width = WindowsLayout.CardWidth;
         Height = WindowsLayout.CardHeight;
 
-        // 90×138 是卡片本身的可见尺寸,必须整块可见:WinUI 的 Border.Width 含 BorderThickness,
-        // 若把 2 DIP 当前项描边画在 _surface 上,内容会被压成 86×134,且描边透明时那一圈露出栏位底色,
-        // 未选中卡片看起来比选中卡片小一圈(2026-10-18 作者目视发现)。描边因此改为叠加层,不占布局。
-        // 纵向节奏对齐 macOS 卡片坐标:照片 5..85、文件名 89(高 12)、第二行 103(高 11)、星级 116(高 14),底部留 8。
+        // 纵向节奏取卡片坐标:照片 5..85、文件名 89(高 12)、第二行 103(高 11)、星级 116(高 14),底部留 5。
         var content = new StackPanel
         {
-            Margin = new Thickness(0, (WindowsLayout.CardWidth - WindowsLayout.ThumbnailSize) / 2, 0, 0),
+            Margin = new Thickness(0, WindowsLayout.CardThumbInset, 0, 0),
             Spacing = 0,
         };
+        double nameGap = WindowsLayout.CardNameY - WindowsLayout.CardThumbInset - WindowsLayout.ThumbnailSize;
+        double secondLineGap =
+            WindowsLayout.CardSecondLineY - WindowsLayout.CardNameY - WindowsLayout.CardNameHeight;
+        double starGap =
+            WindowsLayout.CardStarY - WindowsLayout.CardSecondLineY - WindowsLayout.CardSecondLineHeight;
 
         _photo = new Image
         {
@@ -120,10 +125,11 @@ internal sealed class WindowsThumbnailCard : Grid
             Width = WindowsLayout.ShakeBadgeSize,
             Height = WindowsLayout.ShakeBadgeSize,
             Background = new SolidColorBrush(WindowsLayout.ShakeBadgeBackground),
-            CornerRadius = new CornerRadius(DesignTokens.FilmCardBadgeCornerRadius),
+            CornerRadius = new CornerRadius(WindowsLayout.ShakeBadgeCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 2, 2),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, WindowsLayout.ShakeBadgeInset,
+                WindowsLayout.ShakeBadgeInset, 0),
             Visibility = Visibility.Collapsed,
             Child = new TextBlock
             {
@@ -133,6 +139,7 @@ internal sealed class WindowsThumbnailCard : Grid
                 Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
             },
         };
 
@@ -158,15 +165,17 @@ internal sealed class WindowsThumbnailCard : Grid
 
         _name = new TextBlock
         {
+            Width = WindowsLayout.CardNameWidth,
             FontSize = WindowsLayout.CardNameFontSize,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(WindowsLayout.CardNameForeground),
+            Foreground = _nameBrush,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.Center,
-            MaxWidth = WindowsLayout.CardWidth,
+            LineHeight = WindowsLayout.CardNameHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 照片底边 85 → 文件名顶 89(macOS 卡片坐标)。
-            Margin = new Thickness(0, 4, 0, 0),
+            // 照片底边 85 → 文件名顶 89。
+            Margin = new Thickness(0, nameGap, 0, 0),
         };
         content.Children.Add(_name);
 
@@ -175,7 +184,9 @@ internal sealed class WindowsThumbnailCard : Grid
             Width = WindowsLayout.CardSecondLineWidth,
             FontSize = WindowsLayout.CardSecondLineFontSize,
             FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(WindowsLayout.CardNameForeground),
+            Foreground = _nameBrush,
+            LineHeight = WindowsLayout.CardSecondLineHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -201,9 +212,10 @@ internal sealed class WindowsThumbnailCard : Grid
         var secondLineHost = new Grid
         {
             Width = WindowsLayout.CardSecondLineWidth,
+            Height = WindowsLayout.CardSecondLineHeight,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 文件名行(约 13.3 高)之后落到 macOS 的 103。
-            Margin = new Thickness(0, 1, 0, 0),
+            // 文件名行(高 12)之后落到 103。
+            Margin = new Thickness(0, secondLineGap, 0, 0),
         };
         secondLineHost.Children.Add(_secondLineTrack);
         secondLineHost.Children.Add(_secondLineFill);
@@ -214,9 +226,10 @@ internal sealed class WindowsThumbnailCard : Grid
         {
             Orientation = Orientation.Horizontal,
             Spacing = 0,
+            Height = WindowsLayout.CardStarSize,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 第二行(约 12 高)之后落到 macOS 的星级 116;底部余 8,不压 7 DIP 圆角。
-            Margin = new Thickness(0, 1, 0, 0),
+            // 第二行(高 11)之后落到星级 116;底部余 5,不压 13 点圆角。
+            Margin = new Thickness(0, starGap, 0, 0),
         };
         for (var star = 0; star <= 5; star++)
         {
@@ -249,27 +262,14 @@ internal sealed class WindowsThumbnailCard : Grid
 
         content.Children.Add(_stars);
 
-        // 当前项描边单独一层:2 DIP 描边画在 90×138 内边缘,不参与布局(否则内容被压成 86×134,
-        // 且描边透明时外圈露出栏位底色,未选中卡片看起来更小)。
-        _surfaceFrame = new Border
-        {
-            BorderThickness = new Thickness(WindowsLayout.CardBorderThickness),
-            CornerRadius = new CornerRadius(WindowsLayout.CardCornerRadius),
-            BorderBrush = _transparentBorderBrush,
-            IsHitTestVisible = false,
-        };
-
-        var surfaceHost = new Grid();
-        surfaceHost.Children.Add(content);
-        surfaceHost.Children.Add(_surfaceFrame);
-
         _surface = new Border
         {
             Width = WindowsLayout.CardWidth,
             Height = WindowsLayout.CardHeight,
-            Background = new SolidColorBrush(WindowsLayout.BlockBackground),
+            Background = _cardBackgroundBrush,
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(WindowsLayout.CardCornerRadius),
-            Child = surfaceHost,
+            Child = content,
         };
 
         Children.Add(_surface);
@@ -283,7 +283,7 @@ internal sealed class WindowsThumbnailCard : Grid
     /// <param name="showRating">是否显示星级</param>
     /// <param name="secondLineText">第二行文本(默认显示拍摄时间;相似聚类传分数)</param>
     /// <param name="secondLineProgress">第二行柱状进度 0-1;null 不显示柱条</param>
-    /// <param name="highlightMainImage">选中描边是否按"当前主图"而不是"主列表锚点"</param>
+    /// <param name="highlightMainImage">选中态是否按"当前主图"而不是"主列表锚点"</param>
     public void Bind(ImageFile file, bool showRating, string? secondLineText = null, double? secondLineProgress = null,
         bool highlightMainImage = false)
     {
@@ -348,7 +348,10 @@ internal sealed class WindowsThumbnailCard : Grid
             : 0;
 
         var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
-        _surfaceFrame.BorderBrush = isCurrent ? _currentBorderBrush : _transparentBorderBrush;
+        _surface.Background = isCurrent ? _cardSelectedBackgroundBrush : _cardBackgroundBrush;
+        var nameBrush = isCurrent ? _selectedNameBrush : _nameBrush;
+        _name.Foreground = nameBrush;
+        _secondLine.Foreground = nameBrush;
 
         _shakeBadge.Visibility = file.IsShake == true ? Visibility.Visible : Visibility.Collapsed;
         _loading.Visibility = file.IsThumbnailLoading && file.Thumbnail == null

@@ -745,9 +745,10 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         bool analysisVisible = _main.IsAnalysisViewVisible;
         _analysisPane.Visibility = analysisVisible ? ViewStates.Visible : ViewStates.Gone;
         var tier = FilmCardTier.Large;
-        double bandCross = FilmCardGeometry.BandThickness(tier, false);
-        var filmSide = FilmSideGeometry.Measure(_insets.Left, bandCross, FilmCardGeometry.CrossLead(tier, false),
-            FilmCardGeometry.CrossTrail(tier, false), FilmCardGeometry.Width(tier));
+        double bandCross = FilmCardGeometry.BandThickness(tier, false, phone: false);
+        var filmSide = FilmSideGeometry.Measure(_insets.Left, bandCross,
+            FilmCardGeometry.CrossLead(tier, false, phone: false),
+            FilmCardGeometry.CrossTrail(tier, false, phone: false), FilmCardGeometry.Width(tier));
         // FILTER-07：列布局的首控件让出该列位置上的顶部遮挡（此处为系统栏/状态栏）再留一份外边距；
         // 行布局的内容区已从安全区顶边开始，只留一份外边距。
         double leadingInset = (row ? 0 : _insets.Top) + MainScreenLayout.FilterMargin;
@@ -773,7 +774,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 #endif
         double fileMain = filmVisible
             ? (row
-                ? filterMain + FilmCardGeometry.BandThickness(tier, true) + MainScreenLayout.Divider
+                ? filterMain + FilmCardGeometry.BandThickness(tier, true, phone: false) + MainScreenLayout.Divider
                 : filmSide.Width + MainScreenLayout.Divider + similarityColumn)
             : 0;
         _controlBar.SetJoinedToAnalysis(analysisVisible);
@@ -857,9 +858,10 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 new LayoutRect(content.X, content.Y, filmWidth, Math.Max(1, Math.Min(filterMain, content.Height))), density);
             bool axisChanged = _filmstrip.IsHorizontal != row;
             _filmstrip.SetAxis(row);
+            _filmstrip.SetPhone(false);
             _filmstrip.SetTier(tier);
             _filmstrip.SetEdgePadding(
-                row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
+                row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false, phone: false)),
                 row ? MobileFilterLayout.RowTrailingEdgePadding(tier) : 0);
             if (axisChanged) _filmstrip.ScrollToCurrent();
 #if PHOTOVIEWER_DINO
@@ -903,7 +905,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         var tier = FilmCardGeometry.ResolveTier(portrait ? widthDp : heightDp, portrait);
         // 手机形态的卡片交叉轴两侧各留一份行内间距（8），两档同值：带厚 = 卡片交叉轴长度 + 2 × 8。
         double phoneFilmPad = rowInset;
-        double filmBand = (portrait ? FilmCardGeometry.Height(tier) : FilmCardGeometry.Width(tier)) + phoneFilmPad * 2;
+        double filmBand = FilmCardGeometry.BandThickness(tier, portrait, phone: true);
         var enabledExif = _main.ControlVM.EnabledExifItems;
         var (exifWidth, exifHeight) = portrait
             ? ExifBlockGeometry.Size(enabledExif.Count, horizontal: true)
@@ -1038,11 +1040,13 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             LayoutChild(_filmstrip, slots.Filmstrip, density);
             bool axisChanged = _filmstrip.IsHorizontal != portrait;
             _filmstrip.SetAxis(portrait);
+            _filmstrip.SetPhone(true);
             _filmstrip.SetTier(tier);
             var padding = slots.FilmstripPadding;
             _filmstrip.SetEdgePadding(
-                (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait),
-                (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait), rowInset);
+                (portrait ? padding.Left : padding.Top) - FilmCardGeometry.MainLead(tier, portrait, phone: true),
+                (portrait ? padding.Right : padding.Bottom) - FilmCardGeometry.MainTrail(tier, portrait, phone: true),
+                rowInset);
             if (axisChanged) _filmstrip.ScrollToCurrent();
         }
 

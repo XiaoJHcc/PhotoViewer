@@ -59,9 +59,9 @@ test("FILM-02：按令牌推导卡片宽高、步长与列表内边距", () => {
     const m = filmMetrics(t);
     assert.deepEqual(m, {
         cardWidth: 90,
-        cardHeight: 138,
+        cardHeight: 135,
         stepX: 96,
-        stepY: 144,
+        stepY: 141,
         padLeft: 10,
         padTop: 10,
         padRight: 10,
@@ -72,7 +72,7 @@ test("FILM-02：按令牌推导卡片宽高、步长与列表内边距", () => {
 
 test("FILM-02：横向与纵向内容长度分别取各自的前后内边距", () => {
     assert.equal(contentLength(3, "x", t), 10 + 3 * 90 + 2 * 6 + 10);
-    assert.equal(contentLength(3, "y", t), 10 + 3 * 138 + 2 * 6 + 10);
+    assert.equal(contentLength(3, "y", t), 10 + 3 * 135 + 2 * 6 + 10);
     assert.equal(contentLength(0, "x", t), 20);
     assert.equal(contentLength(0, "y", t), 20);
 });
@@ -86,7 +86,7 @@ test("FILM-02：横向短列表整段居中，首项起点不越过 padLeft；�
     assert.equal(itemStart(2, 3, "x", 500, t), 109 + 2 * 96);
     assert.equal(itemStart(2, 10, "x", 500, t), 10 + 2 * 96);
     assert.equal(itemStart(0, 1, "y", 500, t), 10);
-    assert.equal(itemStart(1, 3, "y", 500, t), 10 + 144);
+    assert.equal(itemStart(1, 3, "y", 500, t), 10 + 141);
 });
 
 test("FILM-02：可见区间按卡片实际覆盖范围给出，含部分可见卡片", () => {
@@ -103,8 +103,8 @@ test("FILM-02：定位目标 = 卡片起点 + (卡片长 − 视口长) / 2，�
     assert.equal(centerOffset(0, 10, "x", 500, t), 0);
     assert.equal(centerOffset(5, 10, "x", 500, t), 285);
     assert.equal(centerOffset(9, 10, "x", 500, t), 474);
-    assert.equal(centerOffset(5, 10, "y", 500, t), 549);
-    assert.equal(centerOffset(9, 10, "y", 500, t), 954);
+    assert.equal(centerOffset(5, 10, "y", 500, t), 532.5);
+    assert.equal(centerOffset(9, 10, "y", 500, t), 924);
 });
 
 test("FILM-02：短列表不制造滚动空白，目标恒为 0", () => {
@@ -259,7 +259,7 @@ test("FILM-02：requestCentered 按几何算目标并夹取", () => {
     const vertical = createScroller();
     vertical.scroller.requestCentered(geometry(5, 10, "y", 500));
     vertical.clock.advance(350);
-    assert.equal(vertical.state.offset, 549);
+    assert.equal(vertical.state.offset, 532.5);
 });
 
 test("FILM-01：点选卡片只撤销定位，不发出请求", () => {

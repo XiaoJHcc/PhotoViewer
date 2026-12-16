@@ -16,14 +16,12 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private NSImageView _thumbnail = null!;
     private NSImageView _placeholder = null!;
     private NSProgressIndicator _progress = null!;
-    private NSView _surface = null!;
     private NSTextField _name = null!;
     private NSTextField _date = null!;
     private NSView _secondLineBar = null!;
     private NSView _secondLineFill = null!;
-    private NSTextField _shake = null!;
-    /// <summary>第二行柱状条宽度,与卡片第二行文字宽度一致。</summary>
-    private const double SecondLineWidth = 80;
+    private NSView _shake = null!;
+    private NSTextField _shakeText = null!;
     private static readonly HashSet<MacThumbnailItem> LiveItems = [];
     private NSButton[] _stars = null!;
     private CardView? _card;
@@ -40,7 +38,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     /// <summary>当前绑定身份供原生复用回归核对，避免视图索引与文件顺序错位。</summary>
     internal ImageFile? BoundFile => _file;
 
-    /// <summary>卡片是否处于选中描边状态（胶片栏取列表锚点，相似面板取主图身份），供回归核对高亮语义。</summary>
+    /// <summary>卡片是否处于选中底色状态（胶片栏取列表锚点，相似面板取主图身份），供回归核对高亮语义。</summary>
     internal bool IsHighlighted { get; private set; }
 
     /// <summary>0 号槽位按钮：非冲突为清零叉，冲突为警示三角，供回归核对字形、颜色与命中。</summary>
@@ -65,18 +63,23 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     {
         LiveItems.Add(this);
         if (_card != null) return;
-        // FILM-05：底板尺寸为 90×138，胶片条布局设置卡间距。
+        // FILM-05：单层底板 90×135，缩略图、文字与星级直接落在卡片根视图上。
         double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
         double cardHeight = FilmCardGeometry.Height(FilmCardTier.Large);
-        double inset = FilmCardGeometry.Inset(FilmCardTier.Large);
-        _card = new CardView(new CGRect(0, 0, cardWidth, cardHeight));
+        double thumbInset = DesignTokens.FilmCardThumbInset;
+        double thumbSize = DesignTokens.FilmThumbSize;
+        double badgeSize = DesignTokens.FilmCardBadgeSize;
+        _card = new CardView(new CGRect(0, 0, cardWidth, cardHeight)) { WantsLayer = true };
         View = _card;
-        _surface = new FlippedView(new CGRect(inset, inset, cardWidth - inset * 2, cardHeight - inset * 2)) { WantsLayer = true };
-        _surface.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
-        _surface.Layer.BorderWidth = (nfloat)DesignTokens.FilmCardBorderWidth;
-        _surface.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardCornerRadius;
-        _card.AddSubview(_surface);
-        _thumbnail = new NSImageView(new CGRect(5, 5, 80, 80)) { ImageScaling = NSImageScale.ProportionallyUpOrDown, WantsLayer = true };
+        _card.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
+        _card.Layer.BorderWidth = 0;
+        _card.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardCornerRadius;
+        _card.Layer.MasksToBounds = true;
+        _thumbnail = new NSImageView(new CGRect(thumbInset, thumbInset, thumbSize, thumbSize))
+        {
+            ImageScaling = NSImageScale.ProportionallyUpOrDown,
+            WantsLayer = true,
+        };
         _thumbnail.Layer!.CornerRadius = (nfloat)DesignTokens.FilmThumbCornerRadius;
         _thumbnail.Layer.MasksToBounds = true;
         _thumbnail.Layer.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmThumbnailWell).CGColor;
@@ -84,33 +87,65 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         // 尺寸居中落在 80 方形照片区——等比缩放不拉伸变形，照片区与卡片外框都不变。
         var placeholder = MacSymbols.Get("photo", DesignTokens.FilmCardPlaceholderGlyphFontSize);
         _placeholder = new NSImageView(new CGRect(
-            5 + (80 - (double)placeholder.Size.Width) / 2,
-            5 + (80 - (double)placeholder.Size.Height) / 2,
+            thumbInset + (thumbSize - (double)placeholder.Size.Width) / 2,
+            thumbInset + (thumbSize - (double)placeholder.Size.Height) / 2,
             placeholder.Size.Width, placeholder.Size.Height))
         {
             Image = placeholder,
             ImageScaling = NSImageScale.ProportionallyUpOrDown,
             ContentTintColor = NSColor.TertiaryLabel,
         };
-        _progress = new NSProgressIndicator(new CGRect(37, 37, 16, 16)) { Style = NSProgressIndicatorStyle.Spinning, Indeterminate = true };
-        _name = Label(new CGRect(2, 89, 86, 12), 10);
-        _date = Label(new CGRect(5, 103, 80, 11), 9);
-        _name.Font = NSFont.SystemFontOfSize(10, NSFontWeight.Semibold) ?? throw new InvalidOperationException("系统字体不可用");
-        _date.Font = NSFont.SystemFontOfSize(9, NSFontWeight.Bold) ?? throw new InvalidOperationException("系统字体不可用");
-        _secondLineBar = new FlippedView(new CGRect(5, 103, SecondLineWidth, 11)) { WantsLayer = true };
+        double loadingSize = DesignTokens.FilmCardLoadingSize;
+        _progress = new NSProgressIndicator(new CGRect(
+            thumbInset + (thumbSize - loadingSize) / 2,
+            thumbInset + (thumbSize - loadingSize) / 2,
+            loadingSize, loadingSize))
+        { Style = NSProgressIndicatorStyle.Spinning, Indeterminate = true };
+        _name = Label(new CGRect(thumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight), DesignTokens.FilmCardNameFontSize);
+        _date = Label(new CGRect(thumbInset, DesignTokens.FilmCardSecondLineY,
+            DesignTokens.FilmCardSecondLineWidth, DesignTokens.FilmCardSecondLineHeight), DesignTokens.FilmCardSecondLineFontSize);
+        _name.Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardNameFontSize, NSFontWeight.Semibold)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        _date.Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardSecondLineFontSize, NSFontWeight.Bold)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        _secondLineBar = new FlippedView(new CGRect(thumbInset, DesignTokens.FilmCardSecondLineY,
+            DesignTokens.FilmCardSecondLineWidth, DesignTokens.FilmCardSecondLineHeight)) { WantsLayer = true };
         _secondLineBar.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSecondLineTrack).CGColor;
         _secondLineBar.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardSecondLineBarCornerRadius;
         _secondLineBar.Layer.MasksToBounds = true;
-        _secondLineFill = new FlippedView(new CGRect(0, 0, 0, 11)) { WantsLayer = true };
+        _secondLineFill = new FlippedView(new CGRect(0, 0, 0, DesignTokens.FilmCardSecondLineHeight)) { WantsLayer = true };
         _secondLineFill.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSecondLineFill).CGColor;
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        _shake = Label(new CGRect(67, 67, 16, 16), 11);
-        _shake.StringValue = Strings.Rating.CardShake;
-        _shake.WantsLayer = true;
+        // FILM-05：抖动徽标贴缩略图右上角，16 点方框内水平与垂直严格居中。
+        _shake = new FlippedView(new CGRect(
+            thumbInset + thumbSize - badgeSize - DesignTokens.FilmCardBadgeInset,
+            thumbInset + DesignTokens.FilmCardBadgeInset,
+            badgeSize, badgeSize)) { WantsLayer = true };
         _shake.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmShakeBadge).CGColor;
         _shake.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardBadgeCornerRadius;
+        _shake.Layer.MasksToBounds = true;
+        _shakeText = new NSTextField(CGRect.Empty)
+        {
+            Editable = false,
+            Selectable = false,
+            Bordered = false,
+            DrawsBackground = false,
+            Alignment = NSTextAlignment.Center,
+            Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardBadgeFontSize)
+                ?? throw new InvalidOperationException("系统字体不可用"),
+            TextColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBadgeForeground),
+            LineBreakMode = NSLineBreakMode.TruncatingTail,
+            StringValue = Strings.Rating.CardShake,
+        };
+        // 文本行盒高度与方框同宽测量后等高居中，避免 NSTextField 默认顶部对齐。
+        double badgeLineHeight = (double)_shakeText.Cell!.CellSizeForBounds(new CGRect(0, 0, badgeSize, badgeSize)).Height;
+        _shakeText.Frame = new CGRect(0, (badgeSize - badgeLineHeight) / 2, badgeSize, badgeLineHeight);
+        _shake.AddSubview(_shakeText);
         _stars = new NSButton[6];
+        double starSize = DesignTokens.FilmCardStarSize;
+        double starX = (cardWidth - _stars.Length * starSize) / 2;
         for (int rating = 0; rating < 6; rating++)
         {
             int value = rating;
@@ -124,16 +159,16 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
                 else _rate?.Invoke(_file, value);
             }, DesignTokens.FilmCardStarSize,
                 rating == 0 ? DesignTokens.FilmCardClearGlyphSize : DesignTokens.FilmCardStarFontSize, false);
-            button.Frame = new CGRect(3 + rating * 14, 116, 14, 14);
+            button.Frame = new CGRect(starX + rating * starSize, DesignTokens.FilmCardStarY, starSize, starSize);
             // FILM-05：清零叉固定中性色 color.star.clear，不取系统次级色。
             button.ContentTintColor = rating == 0
                 ? MacDesignColors.Argb(DesignTokens.ColorStarClear)
                 : NSColor.SecondaryLabel;
             _stars[rating] = button;
-            _surface.AddSubview(button);
+            _card.AddSubview(button);
         }
-        _surface.AddSubview(_thumbnail); _surface.AddSubview(_placeholder); _surface.AddSubview(_progress);
-        _surface.AddSubview(_name); _surface.AddSubview(_secondLineBar); _surface.AddSubview(_date); _surface.AddSubview(_shake);
+        _card.AddSubview(_thumbnail); _card.AddSubview(_placeholder); _card.AddSubview(_progress);
+        _card.AddSubview(_name); _card.AddSubview(_secondLineBar); _card.AddSubview(_date); _card.AddSubview(_shake);
         _card.SelectedByUser = () => { if (_file != null) _select?.Invoke(_file); };
     }
 
@@ -170,7 +205,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private void OnFileChanged(object? sender, PropertyChangedEventArgs args)
         => PhotoViewer.Core.Platform.UiDispatcher.Post(() => { if (ReferenceEquals(sender, _file)) Refresh(); });
 
-    /// <summary>更新当前描边、文字、评级和已有抖动结果，不触发任何推理。</summary>
+    /// <summary>更新当前选中底色、文字、评级和已有抖动结果，不触发任何推理。</summary>
     private void Refresh()
     {
         if (_file == null) return;
@@ -180,10 +215,18 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _date.ToolTip = ShotTimeText.FormatShotTime(_file.PhotoDate);
         _secondLineBar.Hidden = _secondLineProgress == null;
         if (_secondLineProgress is { } fraction)
-            _secondLineFill.Frame = new CGRect(0, 0, (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * SecondLineWidth), _secondLineBar.Bounds.Height);
-        _surface.Layer!.BorderColor = (_selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent)
-            ? NSColor.SystemBlue.CGColor : NSColor.Clear.CGColor;
-        IsHighlighted = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
+            _secondLineFill.Frame = new CGRect(0, 0,
+                (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * DesignTokens.FilmCardSecondLineWidth), _secondLineBar.Bounds.Height);
+        bool selected = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
+        IsHighlighted = selected;
+        _card!.Layer!.BackgroundColor = MacDesignColors.Argb(selected
+            ? DesignTokens.ColorFilmCardSelectedBackground
+            : DesignTokens.ColorFilmCardBackground).CGColor;
+        var nameColor = MacDesignColors.Argb(selected
+            ? DesignTokens.ColorFilmCardSelectedName
+            : DesignTokens.ColorFilmCardName);
+        _name.TextColor = nameColor;
+        _date.TextColor = _secondLineProgress == null ? nameColor : MacDesignColors.Argb(DesignTokens.ColorFilmCardName);
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;
         _progress.Hidden = !loading;
@@ -226,6 +269,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     {
         if (_file != null) _file.PropertyChanged -= OnFileChanged;
         _file = null; _thumbnail.Image = null; _nativeThumbnail?.Dispose(); _nativeThumbnail = null; _lastThumbnail = null;
+        IsHighlighted = false;
+        _card!.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
         _showSources = null;
         _secondLineText = null; _secondLineProgress = null; _secondLineBar.Hidden = true;
         _progress.StopAnimation(null);

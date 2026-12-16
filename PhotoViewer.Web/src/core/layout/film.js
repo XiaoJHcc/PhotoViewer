@@ -6,18 +6,19 @@
  * 主轴两端内边距、交叉轴内边距与卡片档位由布局按形态给出，本模块不读平台私有补偿。
  */
 
-export function filmMetrics(t, tier = "large") {
+export function filmMetrics(t, tier = "large", form = "wide") {
     const size = filmTierSizes(t, tier);
-    const small = tier === "small";
+    const phone = form === "phone";
+    const rowInset = t("shell.phone.rowInset");
     return {
         cardWidth: size.width,
         cardHeight: size.height,
         stepX: size.width + size.spacing,
         stepY: size.height + size.spacing,
-        padLeft: small ? t("film.list.small.padMain") : t("film.list.padLeft"),
-        padTop: small ? t("film.list.small.padCross") : t("film.list.padTop"),
-        padRight: small ? t("film.list.small.padMain") : t("film.list.padRight"),
-        padBottom: small ? t("film.list.small.padCross") : t("film.list.padBottom"),
+        padLeft: phone ? rowInset : t("film.list.padLeft"),
+        padTop: phone ? rowInset : t("film.list.padTop"),
+        padRight: phone ? rowInset : t("film.list.padRight"),
+        padBottom: phone ? rowInset : t("film.list.padBottom"),
     };
 }
 

@@ -11,9 +11,9 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// 胶片栏卡片（[FILM-05]）两档共用一套外观：
-/// 大档 90×138 实际卡片、80 方形照片区、文件名、第二行（拍摄时间）、六格星级、抖动徽标；
-/// 小档 60×72 实际卡片、54 方形照片区、一行文件名、照片区右下角星级角标与右上角抖动点。
+/// 胶片栏卡片（[FILM-05]）两档共用一套外观：单层圆角底板、无描边。
+/// 大档 90×135 卡片、80 方形照片区、文件名、第二行（拍摄时间）、六格星级、右上角「抖」标；
+/// 小档 60×72 卡片、54 方形照片区、一行文件名、照片区右下角星级胶囊与右上角抖动圆。
 /// 几何全部取共享 <see cref="FilmCardGeometry"/> 的固定内部 frame 与 <see cref="DesignTokens"/>，便于程序化对拍。
 /// <para>输入分流：大档星排只挂收间接指针、且只在星排矩形内接收的点按识别器——指针点星写值不选中卡片，
 /// 手指落在星排上落到整卡选择按钮只选中不写值；小档没有逐星目标。</para>
@@ -24,10 +24,10 @@ namespace PhotoViewer.iOS.Native;
 [Register("PViOSThumbnailCard")]
 internal sealed class iOSThumbnailCard : UICollectionViewCell
 {
-    /// <summary>大档内部尺寸（80 方形图、星级 14 点、六格星排在内层宽内居中的左缘 3 点）。</summary>
-    private const double ImageSize = 80, StarSize = 14, StarInset = 3;
+    /// <summary>大档内部尺寸（80 方形图、星级 14 点；六格星排与文件名同轴、在卡片内水平居中）。</summary>
+    private const double ImageSize = DesignTokens.FilmThumbSize, StarSize = DesignTokens.FilmCardStarSize;
     /// <summary>大档第二行柱状条宽度（与第二行文字同宽）。</summary>
-    private const double SecondLineWidth = 80;
+    private const double SecondLineWidth = DesignTokens.FilmCardSecondLineWidth;
     /// <summary>
     /// 小档角标与抖动点的内容留白与字形间距；<see cref="BadgeGlyph"/> 是角标字形的设计槽位，
     /// 与角标字号同为 8 点——字形按自身点数居中放进槽位，不因方框小而缩图。
@@ -91,7 +91,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     internal UIButton SelectButton => _select;
     /// <summary>0–5 星级字形，索引即星级（大档纯显示，指针点按经识别器分流）。</summary>
     internal IReadOnlyList<UIImageView> StarViews => _stars;
-    /// <summary>卡片内容面（大档 90×138，小档 60×72；外框即实际卡片）。</summary>
+    /// <summary>卡片内容面即整张底板（大档 90×135，小档 60×72）。</summary>
     internal UIView Surface => _surface;
     /// <summary>照片区（大档 80 方形，小档 54 方形）。</summary>
     internal UIView ThumbnailView => _thumbnail;
@@ -140,15 +140,13 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         ContentView.BackgroundColor = UIColor.Clear;
         _surface = new UIView(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
             FilmCardGeometry.Height(FilmCardTier.Large)));
-        _surface.BackgroundColor = UIColor.FromWhiteAlpha(2f / 15, 1);
-        _surface.Layer.BorderWidth = 2;
-        _surface.Layer.CornerRadius = 7;
+        _surface.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmCardBackground);
+        _surface.Layer.BorderWidth = 0;
         _surface.Layer.MasksToBounds = true;
         ContentView.AddSubview(_surface);
-        _thumbnail = new UIImageView(new CGRect(5, 5, ImageSize, ImageSize));
+        _thumbnail = new UIImageView(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardThumbInset, ImageSize, ImageSize));
         _thumbnail.ContentMode = UIViewContentMode.ScaleAspectFit;
-        _thumbnail.BackgroundColor = UIColor.FromWhiteAlpha(.2f, 1);
-        _thumbnail.Layer.CornerRadius = 4;
+        _thumbnail.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmThumbnailWell);
         _thumbnail.Layer.MasksToBounds = true;
         // FILM-05：占位字形取桌面同一字号（film.card.placeholderGlyph.fontSize），并按字形自身尺寸居中落在
         // 照片区：ScaleToFill 会把非方形字形拉伸变形，AspectFit 会因方框比字形窄而缩小；
@@ -163,20 +161,29 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         {
             HidesWhenStopped = true,
         };
-        _name = Label(new CGRect(2, 89, 86, 12), 10, UIFontWeight.Semibold);
-        _date = Label(new CGRect(5, 103, SecondLineWidth, 11), 9, UIFontWeight.Bold);
-        _secondLineBar = new UIView(new CGRect(5, 103, SecondLineWidth, 11));
-        _secondLineBar.BackgroundColor = UIColor.FromRGB(0x44, 0x44, 0x44);
-        _secondLineBar.Layer.CornerRadius = 4;
+        _name = Label(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight),
+            DesignTokens.FilmCardNameFontSize, UIFontWeight.Semibold);
+        _date = Label(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardSecondLineY,
+            SecondLineWidth, DesignTokens.FilmCardSecondLineHeight),
+            DesignTokens.FilmCardSecondLineFontSize, UIFontWeight.Bold);
+        _secondLineBar = new UIView(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardSecondLineY,
+            SecondLineWidth, DesignTokens.FilmCardSecondLineHeight));
+        _secondLineBar.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmCardSecondLineTrack);
+        _secondLineBar.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardSecondLineBarCornerRadius;
         _secondLineBar.Layer.MasksToBounds = true;
-        _secondLineFill = new UIView(new CGRect(0, 0, 0, 11)) { BackgroundColor = UIColor.FromRGBA(0x1E, 0x90, 0xFF, 0x99) };
+        _secondLineFill = new UIView(new CGRect(0, 0, 0, DesignTokens.FilmCardSecondLineHeight))
+        {
+            BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmCardSecondLineFill),
+        };
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        _shake = Label(new CGRect(67, 67, 16, 16), 11, UIFontWeight.Bold);
+        _shake = Label(new CGRect(0, 0, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize),
+            DesignTokens.FilmCardBadgeFontSize, UIFontWeight.Bold);
         _shake.Text = Strings.Rating.CardShake;
-        _shake.TextColor = UIColor.White;
-        _shake.BackgroundColor = UIColor.FromRGB(255, 85, 0);
-        _shake.Layer.CornerRadius = 2;
+        _shake.TextColor = iOSColors.FromToken(DesignTokens.ColorFilmCardBadgeForeground);
+        _shake.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmShakeBadge);
+        _shake.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardBadgeCornerRadius;
         _shake.Layer.MasksToBounds = true;
         _select = new UIButton(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
             FilmCardGeometry.Height(FilmCardTier.Large)));
@@ -196,7 +203,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         // 小档角标：黑色半透明胶囊，内容为冲突三角（可选）+ 金星 + 数字。
         _smallBadge = new UIView(CGRect.Empty)
         {
-            BackgroundColor = UIColor.FromWhiteAlpha(0, .6f),
+            BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmCardSmallBadgeBackground),
             UserInteractionEnabled = false,
         };
         _smallBadge.Layer.CornerRadius = (nfloat)(DesignTokens.FilmCardSmallBadgeHeight / 2);
@@ -324,12 +331,19 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _name.Text = _file.DisplayName;
         _date.Text = _secondLineText ?? _file.PhotoDate?.ToString("MM-dd HH:mm") ?? "";
         _secondLineBar.Hidden = small || _secondLineProgress == null;
+        _date.Hidden = small;
         if (_secondLineProgress is { } fraction)
-            _secondLineFill.Frame = new CGRect(0, 0, (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * SecondLineWidth), 11);
+            _secondLineFill.Frame = new CGRect(0, 0, (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * SecondLineWidth), DesignTokens.FilmCardSecondLineHeight);
         IsHighlighted = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
-        _surface.Layer.BorderColor = IsHighlighted
-            ? iOSColors.FromToken(DesignTokens.ColorFilmCardCurrentBorder).CGColor
-            : UIColor.Clear.CGColor;
+        // FILM-05：单层底板无描边，选中态只切换底板与文字深浅。
+        _surface.BackgroundColor = iOSColors.FromToken(IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedBackground
+            : DesignTokens.ColorFilmCardBackground);
+        var textColor = iOSColors.FromToken(IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedName
+            : DesignTokens.ColorFilmCardName);
+        _name.TextColor = textColor;
+        _date.TextColor = textColor;
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;
         if (loading) _progress.StartAnimating();
@@ -363,6 +377,9 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             : null;
         _smallBadgeTriangle.TintColor = iOSColors.FromToken(DesignTokens.ColorStarConflict);
         _smallBadgeDigit.Text = rating.ToString();
+        // 0 星冲突时胶囊只余警示三角（正圆）；0 星无冲突时整枚隐藏。
+        _smallBadgeStar.Hidden = rating <= 0;
+        _smallBadgeDigit.Hidden = rating <= 0;
         ApplyTierLayout();
         var thumbnail = _file.Thumbnail;
         if (ReferenceEquals(thumbnail, _lastThumbnail)) return;
@@ -378,18 +395,27 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         previous?.Dispose();
     }
 
-    /// <summary>按档位落位内部几何：外框即实际卡片（大档 90×138、小档 60×72），透明内缩为 0。</summary>
+    /// <summary>
+    /// 按档位落位内部几何：外框即卡片底板（大档 90×135、小档 60×72），圆角半径与缩略图区同心。
+    /// 大档缩略图 80 方形落在 (5, 5)，文件名与第二行同宽居中，六格星排水平居中；
+    /// 小档缩略图 54 方形落在 (3, 3)，文件名与缩略图同宽，星级胶囊贴缩略图右下角、抖动圆贴右上角。
+    /// </summary>
     private void ApplyTierLayout()
     {
         if (_surface == null) return;
         bool small = _tier == FilmCardTier.Small;
         double cardWidth = FilmCardGeometry.Width(_tier), cardHeight = FilmCardGeometry.Height(_tier);
-        double inset = FilmCardGeometry.Inset(_tier);
-        _surface.Frame = new CGRect(inset, inset, cardWidth - inset * 2, cardHeight - inset * 2);
+        _surface.Frame = new CGRect(0, 0, cardWidth, cardHeight);
+        _surface.Layer.CornerRadius = (nfloat)(small
+            ? DesignTokens.FilmCardSmallCornerRadius
+            : DesignTokens.FilmCardCornerRadius);
         _select.Frame = _surface.Bounds;
-        double thumbInset = small ? DesignTokens.FilmCardSmallThumbInset : 5;
-        double thumbSize = small ? DesignTokens.FilmCardSmallThumbSize : ImageSize;
+        double thumbInset = FilmCardGeometry.ThumbInset(_tier);
+        double thumbSize = FilmCardGeometry.ThumbSize(_tier);
         _thumbnail.Frame = new CGRect(thumbInset, thumbInset, thumbSize, thumbSize);
+        _thumbnail.Layer.CornerRadius = (nfloat)(small
+            ? DesignTokens.FilmCardSmallThumbCornerRadius
+            : DesignTokens.FilmThumbCornerRadius);
         // 占位字形按自身实测尺寸居中落在照片区，不做任何缩放（照片区 80/54 方形不变）。
         var placeholder = _placeholder.Image?.Size
             ?? new CGSize(PlaceholderGlyphFallback, PlaceholderGlyphFallback);
@@ -400,39 +426,51 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _progress.Frame = new CGRect(thumbInset + thumbSize / 2 - 8, thumbInset + thumbSize / 2 - 8, 16, 16);
         if (small)
         {
-            _name.Frame = new CGRect(2, DesignTokens.FilmCardSmallNameY, _surface.Bounds.Width - 4,
-                DesignTokens.FilmCardSmallNameHeight);
+            _name.Frame = new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallNameY,
+                DesignTokens.FilmCardSmallNameWidth, DesignTokens.FilmCardSmallNameHeight);
             _name.Font = SmallNameFont;
-            LayoutSmallBadge(thumbInset + thumbSize, thumbInset);
+            LayoutSmallBadge(thumbInset + thumbSize, thumbInset + thumbSize);
             _shakeDot.Frame = new CGRect(thumbInset + thumbSize - DesignTokens.FilmCardSmallShakeDotInset
                 - DesignTokens.FilmCardSmallShakeDotSize, thumbInset + DesignTokens.FilmCardSmallShakeDotInset,
                 DesignTokens.FilmCardSmallShakeDotSize, DesignTokens.FilmCardSmallShakeDotSize);
             return;
         }
-        _name.Frame = new CGRect(2, DesignTokens.FilmCardNameY, DesignTokens.FilmCardNameWidth,
-            DesignTokens.FilmCardNameHeight);
+        _name.Frame = new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight);
         _name.Font = LargeNameFont;
-        _date.Frame = new CGRect(5, DesignTokens.FilmCardSecondLineY, SecondLineWidth, DesignTokens.FilmCardSecondLineHeight);
+        _date.Frame = new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardSecondLineY,
+            SecondLineWidth, DesignTokens.FilmCardSecondLineHeight);
         _secondLineBar.Frame = _date.Frame;
         _secondLineFill.Frame = new CGRect(0, 0, _secondLineFill.Frame.Width, DesignTokens.FilmCardSecondLineHeight);
-        _shake.Frame = new CGRect(67, 67, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize);
+        // 「抖」标落在缩略图区右上角内缩 3 点处，尺寸 16 见方、圆角 5；UILabel 默认在行框内垂直居中。
+        _shake.Frame = new CGRect(
+            thumbInset + thumbSize - DesignTokens.FilmCardBadgeSize - DesignTokens.FilmCardBadgeInset,
+            thumbInset + DesignTokens.FilmCardBadgeInset,
+            DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize);
+        double starLead = StarLead;
         for (int rating = 0; rating < _stars.Length; rating++)
-            _stars[rating].Frame = new CGRect(StarInset + rating * StarSize, DesignTokens.FilmCardStarY, StarSize, StarSize);
+            _stars[rating].Frame = new CGRect(starLead + rating * StarSize, DesignTokens.FilmCardStarY, StarSize, StarSize);
     }
 
-    /// <summary>小档角标：贴在照片区右下角内缩 2 点，宽度按内容（可选三角 + 金星 + 数字）量出。</summary>
-    /// <param name="thumbRight">照片区右缘（占位区坐标）。</param>
-    /// <param name="thumbBottom">照片区上缘（占位区坐标，加边长得到下缘）。</param>
-    private void LayoutSmallBadge(double thumbRight, double thumbTop)
+    /// <summary>
+    /// 小档星级胶囊：贴在照片区右下角内缩 2 点，高固定、圆角为高的一半，宽度按可见内容
+    /// （可选警示三角 + 金星 + 数字）量出且不小于高——0 星冲突只余三角时即为与缩略图圆角同心的正圆。
+    /// </summary>
+    /// <param name="thumbRight">照片区右缘（卡片坐标）。</param>
+    /// <param name="thumbBottom">照片区下缘（卡片坐标）。</param>
+    private void LayoutSmallBadge(double thumbRight, double thumbBottom)
     {
         double height = DesignTokens.FilmCardSmallBadgeHeight;
-        double inset = DesignTokens.FilmCardBadgeInset;
-        double bottom = thumbTop + DesignTokens.FilmCardSmallThumbSize - inset;
-        double digitWidth = Math.Max(BadgeGlyph,
-            Math.Ceiling((double)_smallBadgeDigit.SizeThatFits(new CGSize(64, height)).Width));
-        double width = BadgePadding * 2 + BadgeGlyph + BadgeGap + digitWidth
-            + (_smallBadgeTriangle.Hidden ? 0 : BadgeGlyph + BadgeGap);
-        var frame = new CGRect(thumbRight - inset - width, bottom - height, width, height);
+        double inset = DesignTokens.FilmCardSmallBadgeInset;
+        double digitWidth = _smallBadgeDigit.Hidden
+            ? 0
+            : Math.Max(BadgeGlyph, Math.Ceiling((double)_smallBadgeDigit.SizeThatFits(new CGSize(64, height)).Width));
+        int glyphs = (_smallBadgeTriangle.Hidden ? 0 : 1) + (_smallBadgeStar.Hidden ? 0 : 1);
+        int gaps = (_smallBadgeTriangle.Hidden || _smallBadgeStar.Hidden ? 0 : 1)
+            + (_smallBadgeStar.Hidden || _smallBadgeDigit.Hidden ? 0 : 1);
+        double width = Math.Max(height,
+            BadgePadding * 2 + glyphs * BadgeGlyph + digitWidth + gaps * BadgeGap);
+        var frame = new CGRect(thumbRight - inset - width, thumbBottom - inset - height, width, height);
         _smallBadge.Frame = frame;
         double x = BadgePadding;
         double y = (height - BadgeGlyph) / 2;
@@ -441,9 +479,12 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             _smallBadgeTriangle.Frame = BadgeGlyphRect(x, y, _smallBadgeTriangle.Image?.Size);
             x += BadgeGlyph + BadgeGap;
         }
-        _smallBadgeStar.Frame = BadgeGlyphRect(x, y, _smallBadgeStar.Image?.Size);
-        x += BadgeGlyph + BadgeGap;
-        _smallBadgeDigit.Frame = new CGRect(x, 0, digitWidth, height);
+        if (!_smallBadgeStar.Hidden)
+        {
+            _smallBadgeStar.Frame = BadgeGlyphRect(x, y, _smallBadgeStar.Image?.Size);
+            x += BadgeGlyph + BadgeGap;
+        }
+        _smallBadgeDigit.Frame = _smallBadgeDigit.Hidden ? CGRect.Empty : new CGRect(x, 0, digitWidth, height);
     }
 
     /// <summary>
@@ -501,9 +542,12 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _ratingPopupRequested?.Invoke(_file, this);
     }
 
-    /// <summary>星排的显示矩形（占位区坐标）：0 号在最左，六格等宽。</summary>
+    /// <summary>六格星排在卡片内水平居中的左缘（(90 − 6 × 14) / 2 = 3）。</summary>
+    private double StarLead => (DesignTokens.FilmCardWidth - _stars.Length * StarSize) / 2;
+
+    /// <summary>星排的显示矩形（卡片坐标）：0 号在最左，六格等宽。</summary>
     private CGRect StarRowRect()
-        => new(StarInset, DesignTokens.FilmCardStarY, _stars.Length * StarSize, StarSize);
+        => new(StarLead, DesignTokens.FilmCardStarY, _stars.Length * StarSize, StarSize);
 
     /// <summary>识别器只在大档、显示评分且触点落在星排矩形内时接收触摸。</summary>
     /// <param name="recognizer">星排点按识别器。</param>
@@ -518,7 +562,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     {
         if (recognizer.State != UIGestureRecognizerState.Ended) return;
         var point = recognizer.LocationInView(_surface);
-        int value = Math.Clamp((int)Math.Floor(((double)point.X - StarInset) / StarSize), 0, _stars.Length - 1);
+        int value = Math.Clamp((int)Math.Floor(((double)point.X - StarLead) / StarSize), 0, _stars.Length - 1);
         HandleStarTap(value, indirectPointer: true);
     }
 

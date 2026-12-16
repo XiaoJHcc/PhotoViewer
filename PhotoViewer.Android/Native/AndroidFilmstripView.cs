@@ -30,6 +30,7 @@ internal sealed class AndroidFilmstripView : RecyclerView
     private bool _axisInitialized;
     private bool _horizontal = true;
     private FilmCardTier _tier = FilmCardTier.Large;
+    private bool _phone;
     private bool _userTouching;
     private int _lastReportedFirst = -1;
     private int _lastReportedLast = -1;
@@ -126,6 +127,18 @@ internal sealed class AndroidFilmstripView : RecyclerView
         _tier = tier;
         _adapter.SetTier(tier);
         UpdatePadding(notify: false);
+    }
+
+    /// <summary>
+    /// 设置是否手机形态（FILM-05/FILM-07）：卡片容器内边距按形态取值（宽形态 10、手机形态
+    /// <c>shell.phone.rowInset</c> 8），与档位无关。
+    /// </summary>
+    /// <param name="phone">是否手机形态。</param>
+    internal void SetPhone(bool phone)
+    {
+        if (_phone == phone) return;
+        _phone = phone;
+        UpdatePadding(notify: true);
     }
 
     /// <summary>
@@ -241,10 +254,10 @@ internal sealed class AndroidFilmstripView : RecyclerView
     {
         int count = _main.FileVM.ThumbnailList.FilteredFiles.Count;
         double density = AndroidUiTheme.Density(Context!);
-        double crossLead = _crossInset ?? FilmCardGeometry.CrossLead(_tier, _horizontal);
-        double crossTrail = _crossInset ?? FilmCardGeometry.CrossTrail(_tier, _horizontal);
-        double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal) + _extraLead;
-        double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal) + _extraTrail;
+        double crossLead = _crossInset ?? FilmCardGeometry.CrossLead(_tier, _horizontal, _phone);
+        double crossTrail = _crossInset ?? FilmCardGeometry.CrossTrail(_tier, _horizontal, _phone);
+        double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal, _phone) + _extraLead;
+        double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal, _phone) + _extraTrail;
         int left, top, right, bottom;
         if (_horizontal)
         {
@@ -284,8 +297,8 @@ internal sealed class AndroidFilmstripView : RecyclerView
         double document = _horizontal ? ComputeHorizontalScrollRange() / density : ComputeVerticalScrollRange() / density;
         double step = FilmCardGeometry.Step(_tier, _horizontal);
         double span = files.Count == 0 ? 0 : files.Count * step - FilmCardGeometry.Spacing(_tier);
-        double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal) + _extraLead;
-        double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal) + _extraTrail;
+        double mainLead = FilmCardGeometry.MainLead(_tier, _horizontal, _phone) + _extraLead;
+        double mainTrail = FilmCardGeometry.MainTrail(_tier, _horizontal, _phone) + _extraTrail;
         // 与 UpdatePadding 的落位同源：横向短列表在「前导留白..尾随留白」的内视口里整组居中，纵向从顶边起排。
         double itemStart = _horizontal
             ? mainLead + Math.Max(0, viewport - mainLead - mainTrail - span) / 2

@@ -792,11 +792,13 @@ internal static class NativeMainLayoutAcceptance
     private static async Task VerifyFilmstripAsync(MacMainWindow window, bool row, string scope, NSView filePane,
         ShellPaneFrames panes, List<string> geometry)
     {
-        if (FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 138
-            || FilmCardGeometry.Spacing(FilmCardTier.Large) != 6 || FilmCardGeometry.Inset(FilmCardTier.Large) != 0
+        if (FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 135
+            || FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != 155
+            || FilmCardGeometry.Spacing(FilmCardTier.Large) != 6
+            || FilmCardGeometry.ThumbInset(FilmCardTier.Large) != 5 || FilmCardGeometry.ThumbSize(FilmCardTier.Large) != 80
             || FilmCardGeometry.MainLead(FilmCardTier.Large, true) != 10 || FilmCardGeometry.MainLead(FilmCardTier.Large, false) != 10
             || FilmCardGeometry.MainTrail(FilmCardTier.Large, false) != 10)
-            throw new InvalidOperationException($"{scope} 胶片大档必须使用 90×138、6 点显式间距与两向 10 点内边距");
+            throw new InvalidOperationException($"{scope} 胶片大档必须使用 90×135、155 点横带、5 点缩略图内缩、80 方形缩略图与两向 10 点内边距");
         var scroll = window.FilmstripScroll;
         var layout = window.Filmstrip.CollectionViewLayout as MacFilmstripLayout ?? throw new InvalidOperationException($"{scope} 胶片栏布局类型改变");
         if (layout.Horizontal != row) throw new InvalidOperationException($"{scope} 胶片栏方向未跟随布局");
@@ -879,27 +881,49 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>核对单张卡片根视图、占位区、80 方形图片、文字与星级几何，并写入几何报告。</summary>
+    /// <summary>核对单张卡片单层底板、选中底色、80 方形图片、文字、抖动徽标与星级几何，并写入几何报告。</summary>
     private static void VerifyCard(MacThumbnailItem card, int index, string scope, List<string> geometry)
     {
-        var surface = card.View.Subviews.SingleOrDefault(view => view.Subviews.OfType<NSTextField>().Any())
-            ?? throw new InvalidOperationException($"{scope} 第 {index} 卡找不到承载文字/星级的占位视图");
+        var surface = card.View;
         Record(geometry, scope, $"card{index}.root", card.View.Frame);
-        Record(geometry, scope, $"card{index}.surface", surface.Frame);
-        RequireFrame(surface.Frame, new CGRect(0, 0, 90, 138), $"{scope} 第 {index} 卡内容面（外框即实际卡片）");
+        if (Math.Abs((double)surface.Frame.Width - 90) > Exact || Math.Abs((double)surface.Frame.Height - 135) > Exact)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡单层底板不是 90×135：{surface.Frame}");
+        var layer = surface.Layer ?? throw new InvalidOperationException($"{scope} 第 {index} 卡缺少图层");
+        if (layer.BorderWidth != 0)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡不应带描边：{layer.BorderWidth}");
+        if (Math.Abs((double)layer.CornerRadius - DesignTokens.FilmCardCornerRadius) > Exact)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡底板圆角 {layer.CornerRadius} ≠ {DesignTokens.FilmCardCornerRadius}");
+        bool selected = card.BoundFile?.IsCurrent == true;
+        if (card.IsHighlighted != selected)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡高亮状态与当前照片不符：{card.IsHighlighted}/{selected}");
+        RequireLayerBackground(surface, selected
+            ? DesignTokens.ColorFilmCardSelectedBackground
+            : DesignTokens.ColorFilmCardBackground, $"{scope} 第 {index} 卡底色");
         var image = surface.Subviews.OfType<NSImageView>().Single(view => Math.Abs((double)view.Frame.Width - 80) < Exact);
         Record(geometry, scope, $"card{index}.image", image.Frame);
         RequireFrame(image.Frame, new CGRect(5, 5, 80, 80), $"{scope} 第 {index} 卡图片非 80 正方形");
         var texts = surface.Subviews.OfType<NSTextField>().ToArray();
         var name = texts.Single(field => Math.Abs((double)field.Frame.Y - 89) < Exact);
         var date = texts.Single(field => Math.Abs((double)field.Frame.Y - 103) < Exact);
-        var shake = texts.Single(field => Math.Abs((double)field.Frame.Y - 67) < Exact);
+        var shake = surface.Subviews.OfType<NSView>().Single(view => view is not NSTextField
+            && Math.Abs((double)view.Frame.X - 66) < Exact && Math.Abs((double)view.Frame.Y - 8) < Exact
+            && Math.Abs((double)view.Frame.Width - 16) < Exact && Math.Abs((double)view.Frame.Height - 16) < Exact);
         Record(geometry, scope, $"card{index}.name", name.Frame);
         Record(geometry, scope, $"card{index}.date", date.Frame);
         Record(geometry, scope, $"card{index}.shake", shake.Frame);
-        RequireFrame(name.Frame, new CGRect(2, 89, 86, 12), $"{scope} 第 {index} 卡文件名");
+        RequireFrame(name.Frame, new CGRect(5, 89, 80, 12), $"{scope} 第 {index} 卡文件名");
         RequireFrame(date.Frame, new CGRect(5, 103, 80, 11), $"{scope} 第 {index} 卡日期");
-        RequireFrame(shake.Frame, new CGRect(67, 67, 16, 16), $"{scope} 第 {index} 卡抖动徽标");
+        RequireFrame(shake.Frame, new CGRect(66, 8, 16, 16), $"{scope} 第 {index} 卡抖动徽标");
+        uint textColor = selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorFilmCardName;
+        RequireTextColor(name, textColor, $"{scope} 第 {index} 卡文件名颜色");
+        RequireTextColor(date, textColor, $"{scope} 第 {index} 卡第二行颜色");
+        var shakeText = shake.Subviews.OfType<NSTextField>().Single();
+        if (shakeText.Alignment != NSTextAlignment.Center)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标未水平居中");
+        double glyphCenter = (double)shakeText.Frame.Y + (double)shakeText.Frame.Height / 2;
+        if (Math.Abs(glyphCenter - (double)shake.Bounds.Height / 2) > .5)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标未垂直居中：{shakeText.Frame}");
+        RequireLayerBackground(shake, DesignTokens.ColorFilmShakeBadge, $"{scope} 第 {index} 卡抖动徽标底色");
         var stars = surface.Subviews.OfType<NSButton>().ToArray();
         if (stars.Length != 6) throw new InvalidOperationException($"{scope} 第 {index} 卡星级数量为 {stars.Length}，预期 6");
         for (int rating = 0; rating < stars.Length; rating++)
@@ -908,6 +932,26 @@ internal static class NativeMainLayoutAcceptance
             RequireFrame(stars[rating].Frame, new CGRect(3 + rating * 14, 116, 14, 14), $"{scope} 第 {index} 卡星级 {rating}");
             if (stars[rating].Hidden) throw new InvalidOperationException($"{scope} 第 {index} 卡星级未随 ShowRating 展示");
         }
+    }
+
+    /// <summary>核对视图图层底色与设计令牌一致（sRGB 分量逐通道比较）。</summary>
+    private static void RequireLayerBackground(NSView view, uint argb, string context)
+    {
+        var expected = MacDesignColors.Argb(argb).UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
+        var actual = view.Layer?.BackgroundColor?.Components;
+        if (expected == null || actual == null || actual.Length != expected.Length
+            || actual.Zip(expected).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .004))
+            throw new InvalidOperationException($"{context}不符：{view.Layer?.BackgroundColor}");
+    }
+
+    /// <summary>核对文字颜色与设计令牌一致（sRGB 分量逐通道比较）。</summary>
+    private static void RequireTextColor(NSTextField field, uint argb, string context)
+    {
+        var expected = MacDesignColors.Argb(argb).UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
+        var actual = field.TextColor?.UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
+        if (expected == null || actual == null || actual.Length != expected.Length
+            || actual.Zip(expected).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .004))
+            throw new InvalidOperationException($"{context}不符：{field.TextColor}");
     }
 
     /// <summary>核对导航图长边 150 与照片比例、物理 100% 升级 Full 后的视口包含关系，并用真实 Fit 按钮恢复。</summary>

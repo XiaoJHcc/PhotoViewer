@@ -411,10 +411,8 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
 
 function choosePhoneTier({ orientation, width, height, t }) {
     const main = orientation === "portrait" ? width : height;
-    // FILM-05：扣掉大档主轴两端内边距后仍放得下 5 张大档卡片就用大档。
-    const mainPadding = orientation === "portrait"
-        ? t("film.list.padLeft") + t("film.list.padRight")
-        : t("film.list.padTop") + t("film.list.padBottom");
+    // FILM-05：容器内边距按形态取两份 shell.phone.rowInset，扣除后放得下 5 张大档步长即取大档。
+    const mainPadding = t("shell.phone.rowInset") * 2;
     const large = orientation === "portrait" ? t("film.card.width") : t("film.card.height");
     return main - mainPadding >= LARGE_TIER_MIN_CARDS * (large + t("film.card.spacing"))
         ? "large"

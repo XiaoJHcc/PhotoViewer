@@ -90,7 +90,7 @@ internal sealed class WindowsFilmstripView : Grid
             VerticalScrollMode = ScrollMode.Disabled,
             // ZoomMode 默认 Enabled,会让 ScrollViewer 用无限尺寸测量内容,虚拟化容器的测量因此失败
             ZoomMode = ZoomMode.Disabled,
-            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 158 点
+            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 155 点
             MinHeight = WindowsLayout.FilmstripMinHeight,
         };
         _scroll.ViewChanged += (_, _) => ReportVisibleRange();

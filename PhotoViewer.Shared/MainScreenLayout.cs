@@ -17,7 +17,7 @@ public readonly record struct LayoutRect(double X, double Y, double Width, doubl
 
 /// <summary>
 /// 主屏分区几何（平台中立）：文件栏/控制栏/分析栏的主轴长度、筛选条五个控件的位置与两向分区矩形。
-/// 尺寸口径（文件栏内容宽 110、卡片 90×138、筛选控件 90×32（行布局 28）、
+/// 尺寸口径（文件栏内容宽 110、卡片 90×135、筛选控件 90×32（行布局 28）、
 /// 相似聚类 toggle 90×27、间距 5、外边距 10）；四端原生壳的分区都经 ShellPaneLayout、筛选经 WideFilterLayout /
 /// MobileFilterLayout；共享契约仍覆盖 FilterBarFrames / FilterBarMainLength。
 /// </summary>
@@ -40,7 +40,7 @@ public static class MainScreenLayout
     /// <summary>计数文本槽高（12 点字号的量得值）。</summary>
     public const double FilterCountHeight = 17;
 
-    /// <summary>胶片栏带宽：卡片高 138 + 顶 10 + 底 10 = 158。</summary>
+    /// <summary>胶片栏带宽：卡片高 135 + 顶 10 + 底 10 = 155。</summary>
     public static double FilmstripBand => FilmstripGeometry.CardHeight + FilmstripGeometry.TopPadding + FilmstripGeometry.BottomPadding;
 
     /// <summary>筛选条五个控件的矩形（相对文件栏内容原点，行布局为横向居中排布，列布局为 110 栏内纵向排布）。</summary>

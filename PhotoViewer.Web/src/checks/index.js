@@ -565,10 +565,48 @@ const CHECKS = [
                     `${card.displayName} 抖动徽标可见性 ${!badge.hidden} 与 shake=${card.photo.shake} 不符`);
             }
 
-            // FILM-05：第二行与文件名同色粗体；0 号槽位按组级冲突显示清零叉或警示三角。
+            // FILM-05：无描边，选中态用更浅的中灰底色与亮色文字；大档圆角三级同心，抖动标位于缩略图右上角。
+            const t = (name) => shell.t(name);
             const styleCard = currentCard;
+            const currentSurface = styleCard.querySelector(".pv-card-surface");
+            const currentSurfaceStyle = getComputedStyle(currentSurface);
+            h.assert(currentSurfaceStyle.boxShadow === "none", `选中卡片不应带描边：${currentSurfaceStyle.boxShadow}`);
+            h.assert(colorMatches(currentSurfaceStyle.backgroundColor, t("color.film.card.selected.background")),
+                `选中卡片底色 ${currentSurfaceStyle.backgroundColor}`);
+            h.assert(currentSurfaceStyle.borderTopLeftRadius === `${t("film.card.cornerRadius")}px`,
+                `大档卡片圆角 ${currentSurfaceStyle.borderTopLeftRadius}`);
+            const wellStyle = getComputedStyle(styleCard.querySelector(".pv-card-well"));
+            h.assert(wellStyle.borderTopLeftRadius === `${t("film.thumb.cornerRadius")}px`,
+                `大档缩略图圆角 ${wellStyle.borderTopLeftRadius}`);
+            const unselectedCard = h.domAll(".pv-card", h.filmScroller())
+                .find((node) => node.querySelector(".pv-card-surface.is-current") === null);
+            if (unselectedCard) {
+                const unselectedStyle = getComputedStyle(unselectedCard.querySelector(".pv-card-surface"));
+                h.assert(colorMatches(unselectedStyle.backgroundColor, t("color.film.card.background")),
+                    `未选中卡片底色 ${unselectedStyle.backgroundColor}`);
+                h.assert(colorMatches(getComputedStyle(unselectedCard.querySelector(".pv-card-name")).color, t("color.film.card.name")),
+                    "未选中文件名色不符");
+            }
+            const shakeCard = h.domAll(".pv-card", h.filmScroller())
+                .find((node) => !node.querySelector(".pv-card-badge").hidden);
+            if (shakeCard) {
+                const badgeEl = shakeCard.querySelector(".pv-card-badge");
+                const badgeRect = badgeEl.getBoundingClientRect();
+                const imageRect = shakeCard.querySelector(".pv-card-image").getBoundingClientRect();
+                const inset = t("film.card.badge.inset");
+                h.assert(Math.abs((imageRect.right - badgeRect.right) - inset) <= 1,
+                    `大档抖动标右内缩不符：${imageRect.right - badgeRect.right}`);
+                h.assert(Math.abs((badgeRect.top - imageRect.top) - inset) <= 1,
+                    `大档抖动标上内缩不符：${badgeRect.top - imageRect.top}`);
+                h.assert(getComputedStyle(badgeEl).borderTopLeftRadius === `${t("film.card.badge.cornerRadius")}px`,
+                    `大档抖动标圆角 ${getComputedStyle(badgeEl).borderTopLeftRadius}`);
+            }
+
+            // FILM-05：第二行与文件名同色粗体；0 号槽位按组级冲突显示清零叉或警示三角。
             const dateStyle = getComputedStyle(styleCard.querySelector(".pv-card-date"));
             h.assert(dateStyle.fontWeight === "700", `第二行字重 ${dateStyle.fontWeight}`);
+            h.assert(colorMatches(getComputedStyle(styleCard.querySelector(".pv-card-name")).color, t("color.film.card.selected.name")),
+                "选中卡片文件名颜色不符");
             h.assert(dateStyle.color === getComputedStyle(styleCard.querySelector(".pv-card-name")).color,
                 "第二行颜色与文件名不一致");
             const zero = styleCard.querySelector('.pv-card-star[data-rating="0"]');
@@ -592,7 +630,7 @@ const CHECKS = [
     },
     {
         id: "FILM-05c",
-        title: "小档卡片角标为金星+白色独立数字，冲突前置 rating.warning，右缘贴照片区",
+        title: "小档卡片角标与抖动圆同高且与缩略图、卡片三级同心，冲突前置 rating.warning",
         async run(shell, h) {
             const { app } = shell;
             app.updateSettings({ layoutMode: "phone" });
@@ -606,6 +644,12 @@ const CHECKS = [
             await h.tick(160);
             const node = h.filmCardByKey(rated.key);
             h.assert(node && node.classList.contains("pv-card-small"), "目标未渲染为小档卡片");
+            const surface = node.querySelector(".pv-card-surface");
+            const well = node.querySelector(".pv-card-well");
+            h.assert(getComputedStyle(surface).borderTopLeftRadius === `${t("film.card.small.cornerRadius")}px`,
+                `小档卡片圆角 ${getComputedStyle(surface).borderTopLeftRadius}`);
+            h.assert(getComputedStyle(well).borderTopLeftRadius === `${t("film.card.small.thumb.cornerRadius")}px`,
+                `小档缩略图圆角 ${getComputedStyle(well).borderTopLeftRadius}`);
             const badge = node.querySelector(".pv-card-small-badge");
             const star = badge.querySelector(".pv-card-small-star");
             const number = badge.querySelector(".pv-card-small-number");
@@ -622,12 +666,34 @@ const CHECKS = [
             h.assert(warning.hidden, "无冲突时仍显示警示三角");
             const badgeRect = badge.getBoundingClientRect();
             const imageRect = node.querySelector(".pv-card-image").getBoundingClientRect();
-            h.assert(Math.abs(badgeRect.right - imageRect.right) <= 1, `角标未贴照片区右缘：${badgeRect.right} ≠ ${imageRect.right}`);
-            h.assert(Math.abs(badgeRect.bottom - imageRect.bottom) <= 1, `角标未贴照片区下缘：${badgeRect.bottom} ≠ ${imageRect.bottom}`);
-            // 静态导出只按一位数字估宽，不作为实际冲突/字体宽度的精确比对；
-            // DOM 只核对由核心 badge frame 给出的外框与内容，不在这里反推新宽度。
-            h.assert(badgeRect.width >= t("film.card.small.badge.fontSize"),
-                `角标宽度 ${badgeRect.width} 小于字形令牌`);
+            const inset = t("film.card.small.badge.inset");
+            h.assert(Math.abs((imageRect.right - badgeRect.right) - inset) <= 1,
+                `小档角标右内缩不符：${imageRect.right - badgeRect.right}`);
+            h.assert(Math.abs((imageRect.bottom - badgeRect.bottom) - inset) <= 1,
+                `小档角标下内缩不符：${imageRect.bottom - badgeRect.bottom}`);
+            h.assert(badgeRect.width >= t("film.card.small.badge.height"),
+                `角标宽度 ${badgeRect.width} 小于高度`);
+
+            const shakeCard = app.state.cards.find((card) => card.photo.shake === true);
+            if (shakeCard) {
+                app.openFolder("harbor", { target: shakeCard.photo.id });
+                await h.tick(160);
+                const shakeNode = h.filmCardByKey(shakeCard.key);
+                const dot = shakeNode?.querySelector(".pv-card-shake-dot");
+                h.assert(dot && !dot.hidden, "抖动小档卡片未显示抖动圆");
+                const dotRect = dot.getBoundingClientRect();
+                const dotImg = shakeNode.querySelector(".pv-card-image").getBoundingClientRect();
+                const dotSize = t("film.card.small.shakeDot.size");
+                const dotInset = t("film.card.small.shakeDot.inset");
+                h.assert(Math.abs(dotRect.width - dotSize) <= 0.5
+                    && Math.abs(dotRect.height - dotSize) <= 0.5,
+                    `小档抖动圆尺寸 ${dotRect.width}×${dotRect.height} 与令牌 ${dotSize} 不符`);
+                h.assert(Math.abs((dotImg.right - dotRect.right) - dotInset) <= 1
+                    && Math.abs((dotRect.top - dotImg.top) - dotInset) <= 1,
+                    "小档抖动圆右上内缩与同心边距不符");
+                h.assert(Math.abs(dotSize / 2 + dotInset - t("film.card.small.thumb.cornerRadius")) <= 0.01,
+                    "小档抖动圆与缩略图圆角不同心");
+            }
 
             const conflict = app.state.cards.find((card) => hasRatingConflict(card));
             if (conflict) {
@@ -3126,7 +3192,7 @@ const CHECKS = [
                 h.assert(noticeStyle.lineHeight === `${shell.t("image.hint.detail.lineHeight")}px`,
                     `状态条行高 ${noticeStyle.lineHeight}`);
                 const actionStyle = getComputedStyle(action);
-                h.assert(colorMatches(actionStyle.color, shell.t("color.film.card.currentBorder")),
+                h.assert(colorMatches(actionStyle.color, shell.t("color.focus.ring")),
                     `重新打开文字色 ${actionStyle.color}`);
                 h.assert(actionStyle.fontWeight === "600", `重新打开字重 ${actionStyle.fontWeight}`);
                 const actionHover = computedState(action, ".pv-photo-folder-action:hover");

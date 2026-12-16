@@ -339,16 +339,24 @@ internal static partial class AndroidNativeChecks
         {
             smallCard.SetTier(FilmCardTier.Small);
             var small = smallCard.SmallFramesForChecks();
+            var smallBadge = smallCard.SmallBadgeFrameForChecks(conflict: false, rating: 5);
+            var smallConflictBadge = smallCard.SmallBadgeFrameForChecks(conflict: true, rating: 0);
             Check("小档内部节点基准（底板/照片/文件名/抖动点）",
                 Near(small.Surface.X, 0) && Near(small.Surface.Y, 0)
                 && Near(small.Surface.Width, 60) && Near(small.Surface.Height, 72)
                 && Near(small.Image.X, 3) && Near(small.Image.Y, 3)
                 && Near(small.Image.Width, 54) && Near(small.Image.Height, 54)
-                && Near(small.Name.X, 0) && Near(small.Name.Y, 59)
-                && Near(small.Name.Width, 60) && Near(small.Name.Height, 11)
-                && Near(small.ShakeDot.X, 46) && Near(small.ShakeDot.Y, 6)
+                && Near(small.Name.X, 3) && Near(small.Name.Y, 59)
+                && Near(small.Name.Width, 54) && Near(small.Name.Height, 11)
+                && Near(small.ShakeDot.X, 45) && Near(small.ShakeDot.Y, 7)
                 && Near(small.ShakeDot.Width, 8) && Near(small.ShakeDot.Height, 8),
                 $"surface={small.Surface} image={small.Image} name={small.Name} dot={small.ShakeDot}");
+            Check("小档星级胶囊贴右下角、高 12 且 0 星冲突为正圆",
+                Near(smallBadge.MaxX, 55) && Near(smallBadge.MaxY, 55)
+                && Near(smallBadge.Height, 12) && smallBadge.Width >= smallBadge.Height
+                && Near(smallConflictBadge.Width, smallConflictBadge.Height)
+                && Near(smallConflictBadge.MaxX, 55) && Near(smallConflictBadge.MaxY, 55),
+                $"badge={smallBadge} conflictBadge={smallConflictBadge}");
         }
         finally
         {
@@ -497,10 +505,10 @@ internal static partial class AndroidNativeChecks
         double filterLeading = (row ? 0 : root.SafeInsets.Top) + MainScreenLayout.FilterMargin;
         double filterContent = row
             ? Math.Max(1, widthDp - root.SafeInsets.Left - root.SafeInsets.Right)
-            : FilmCardGeometry.BandThickness(FilmCardTier.Large, false);
+            : FilmCardGeometry.BandThickness(FilmCardTier.Large, false, phone: false);
         var filmSide = FilmSideGeometry.Measure(root.SafeInsets.Left, filterContent,
-            FilmCardGeometry.CrossLead(FilmCardTier.Large, false), FilmCardGeometry.CrossTrail(FilmCardTier.Large, false),
-            MobileFilterLayout.GroupWidth);
+            FilmCardGeometry.CrossLead(FilmCardTier.Large, false, phone: false),
+            FilmCardGeometry.CrossTrail(FilmCardTier.Large, false, phone: false), MobileFilterLayout.GroupWidth);
         // 行布局的合体按主胶片列表宽度落位（展开相似面板时列表变窄）。
         double filterSurface = row ? Math.Max(1, root.Filmstrip.Width / density) : filterContent;
         var expectedFilter = MobileFilterLayout.Compute(row, filterSurface, filterLeading,
@@ -519,8 +527,8 @@ internal static partial class AndroidNativeChecks
             + $"more={filter.PhoneMoreFrame} main={filter.MainLengthForChecks:0.#}/{expectedFilter.MainLength:0.#} row={row}");
 
         var card = root.Filmstrip.CardAt(0);
-        Check($"{phase} 宽形态卡片大档 90×138", card != null && card.Tier == FilmCardTier.Large
-                && Near(card.Width / density, 90) && Near(card.Height / density, 138),
+        Check($"{phase} 宽形态卡片大档 90×135", card != null && card.Tier == FilmCardTier.Large
+                && Near(card.Width / density, 90) && Near(card.Height / density, 135),
             card == null ? "首卡未创建" : $"{card.Width / density:0.#}×{card.Height / density:0.#} tier={card.Tier}");
         double filterMain = MobileFilterLayout.MainLength(row, row ? 0 : filterLeading);
         var filmFrame = FrameOf(root.Filmstrip, root, density);
@@ -528,7 +536,7 @@ internal static partial class AndroidNativeChecks
         {
             var cardFrame = FrameOf(card, root, density);
             double expectedCardY = row
-                ? panes.FileContent.Y + FilmCardGeometry.CrossLead(FilmCardTier.Large, true)
+                ? panes.FileContent.Y + FilmCardGeometry.CrossLead(FilmCardTier.Large, true, phone: false)
                 : panes.FileContent.Y + filterMain;
             Check($"{phase} 宽形态首卡 Y 与筛选外框相接", Near(cardFrame.Y, expectedCardY),
                 $"cardY={cardFrame.Y:0.#} expected={expectedCardY:0.#} filterMain={filterMain:0.#} row={row}");

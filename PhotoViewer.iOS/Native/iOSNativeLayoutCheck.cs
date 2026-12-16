@@ -22,7 +22,7 @@ namespace PhotoViewer.iOS.Native;
 /// 上下布局顶部胶片栏直抵窗口顶边（左右与底部内容仍收在安全区，横屏不为底部手势条保留安全区）、
 /// 左右布局栏位内容纵贯窗口且窗口控件只推筛选按钮）、
 /// 栏位显隐把对应一侧内边距退回安全区并释放适应区长度、宽形态固定大档的胶片卡片几何（带厚 / 可见容量 ≥5 /
-/// 90×138 实际卡片）、宽形态筛选控件（两段合体胶囊 2 × 45）与控制栏（EXIF 块按方向取浅白叠色/无衬底变体 / 星级控件 / 44 点圆按钮），
+/// 90×135 单层底板）、宽形态筛选控件（两段合体胶囊 2 × 45）与控制栏（EXIF 块按方向取浅白叠色/无衬底变体 / 星级控件 / 44 点圆按钮），
 /// 以及 [FILM-01–06] 的交互语义（点选不居中、显式定位的中间帧与终点、用户接管、减少动态效果直接到终点、
 /// 点星写回自有副本且不切主图、改星后筛选暂留）、卡片输入分流（指针点星写值 / 触摸只选中）、
 /// 卡片长按与辅助点按的星级弹窗（方向、落位、原地抬手保持、滑动提交一次、越界不写），
@@ -890,8 +890,8 @@ internal static class iOSNativeLayoutCheck
             ControlBand: new EdgeInsets(0, 18, 0, 0),
             FilmVisible: true, ControlVisible: true, ExifVisible: true, AnalysisVisible: true, ShowNavigation: true,
             FilterWidth: DesignTokens.ShellGlassButtonSize,
-            FilmBand: FilmCardGeometry.BandThickness(FilmCardTier.Small, false),
-            FilmOuterPad: FilmCardGeometry.CrossLead(FilmCardTier.Small, false),
+            FilmBand: FilmCardGeometry.BandThickness(FilmCardTier.Small, false, phone: true),
+            FilmOuterPad: FilmCardGeometry.CrossLead(FilmCardTier.Small, false, phone: true),
             AnalysisCross: 67, ExifCount: 4, ExifWidth: exif.Width, ExifHeight: exif.Height,
             ExifItemSpacing: ExifBlockGeometry.ItemSpacing, RatingMinLength: RatingControlGeometry.CompactMinLength,
             ButtonSize: DesignTokens.ShellGlassButtonSize, EdgeMargin: DesignTokens.ShellPhoneEdgeMargin,
@@ -1319,7 +1319,7 @@ internal static class iOSNativeLayoutCheck
     /// <summary>
     /// 核对宽形态卡片几何（[FILM-05]）：固定大档、带厚等于共享
     /// <see cref="FilmCardGeometry.BandThickness"/>、可见容量不少于 5 张；卡片矩形取共享
-    /// <see cref="FilmCardGeometry.ItemFrame"/>，内部几何按档位（大档 90×138 / 80 方形 / 六格星级，
+    /// <see cref="FilmCardGeometry.ItemFrame"/>，内部几何按档位（大档 90×135 / 80 方形 / 六格星级，
     /// 小档 60×72 / 54 方形 / 一行文件名 / 星级角标与抖动点）与身份绑定逐项核对。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
@@ -1335,11 +1335,11 @@ internal static class iOSNativeLayoutCheck
             FilmstripGeometry.HorizontalPadding != DesignTokens.FilmListPadLeft ||
             FilmstripGeometry.TopPadding != DesignTokens.FilmListPadTop ||
             FilmstripGeometry.BottomPadding != DesignTokens.FilmListPadBottom ||
-            FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 138 ||
-            FilmCardGeometry.Spacing(FilmCardTier.Large) != 6 || FilmCardGeometry.Inset(FilmCardTier.Large) != 0 ||
-            FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != 158 ||
+            FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 135 ||
+            FilmCardGeometry.Spacing(FilmCardTier.Large) != 6 ||
+            FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != 155 ||
             FilmCardGeometry.BandThickness(FilmCardTier.Large, false) != 110)
-            throw new InvalidOperationException($"{scope} 胶片栏应使用 90×138 卡片、6 点显式间距与两向 10 点内边距");
+            throw new InvalidOperationException($"{scope} 胶片栏应使用 90×135 卡片、6 点显式间距与两向 10 点内边距");
         var filmstrip = root.Filmstrip;
         bool horizontal = filmstrip.Horizontal;
         if (horizontal != row) throw new InvalidOperationException($"{scope} 胶片栏方向未跟随布局（行布局横向单行、列布局纵向单列）");
@@ -1406,49 +1406,57 @@ internal static class iOSNativeLayoutCheck
         string detail;
         if (tier == FilmCardTier.Large)
         {
-            RequireFrame(cell.Surface.Frame, new CGRect(DesignTokens.FilmCardInset, DesignTokens.FilmCardInset,
-                DesignTokens.FilmCardWidth - DesignTokens.FilmCardInset * 2,
-                DesignTokens.FilmCardHeight - DesignTokens.FilmCardInset * 2), $"{scope} 卡片内容面（外框即实际卡片）");
+            RequireFrame(cell.Surface.Frame, new CGRect(0, 0, DesignTokens.FilmCardWidth, DesignTokens.FilmCardHeight),
+                $"{scope} 卡片底板（整卡单层底板）");
             RequireFrame(cell.ThumbnailView.Frame, new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardThumbInset,
-                DesignTokens.FilmCardSurfaceWidth - DesignTokens.FilmCardThumbInset * 2,
-                DesignTokens.FilmCardSurfaceWidth - DesignTokens.FilmCardThumbInset * 2), $"{scope} 卡片照片区非 80 方形");
+                DesignTokens.FilmThumbSize, DesignTokens.FilmThumbSize), $"{scope} 卡片照片区非 80 方形");
             var name = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardNameY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 卡片文件名缺失");
             var date = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSecondLineY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 卡片第二行（拍摄时间）缺失");
-            var shake = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - 67) < Exact)
+            double shakeY = DesignTokens.FilmCardThumbInset + DesignTokens.FilmCardBadgeInset;
+            var shake = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - shakeY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 卡片抖动徽标缺失");
-            RequireFrame(name.Frame, new CGRect(2, DesignTokens.FilmCardNameY, DesignTokens.FilmCardNameWidth,
+            RequireFrame(name.Frame, new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardNameY,
+                DesignTokens.FilmCardNameWidth,
                 DesignTokens.FilmCardNameHeight), $"{scope} 卡片文件名");
-            RequireFrame(date.Frame, new CGRect(5, DesignTokens.FilmCardSecondLineY, DesignTokens.FilmCardSecondLineWidth,
+            RequireFrame(date.Frame, new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardSecondLineY,
+                DesignTokens.FilmCardSecondLineWidth,
                 DesignTokens.FilmCardSecondLineHeight), $"{scope} 卡片日期");
-            RequireFrame(shake.Frame, new CGRect(67, 67, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize),
-                $"{scope} 卡片抖动徽标");
+            RequireFrame(shake.Frame, new CGRect(
+                DesignTokens.FilmCardThumbInset + DesignTokens.FilmThumbSize
+                    - DesignTokens.FilmCardBadgeSize - DesignTokens.FilmCardBadgeInset,
+                shakeY, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize), $"{scope} 卡片抖动徽标");
+            if (shake.TextAlignment != UITextAlignment.Center)
+                throw new InvalidOperationException($"{scope} 卡片抖动徽标「抖」未水平居中：{shake.TextAlignment}");
             if (name.LineBreakMode != UILineBreakMode.TailTruncation) throw new InvalidOperationException($"{scope} 卡片文件名未按尾部截断显示");
-            double starLead = (DesignTokens.FilmCardSurfaceWidth - cell.StarViews.Count * DesignTokens.FilmCardStarSize) / 2;
+            double starLead = (DesignTokens.FilmCardWidth - cell.StarViews.Count * DesignTokens.FilmCardStarSize) / 2;
             for (int rating = 0; rating < cell.StarViews.Count; rating++)
                 RequireFrame(cell.StarViews[rating].Frame, new CGRect(starLead + rating * DesignTokens.FilmCardStarSize,
                     DesignTokens.FilmCardStarY, DesignTokens.FilmCardStarSize, DesignTokens.FilmCardStarSize), $"{scope} 卡片星级 {rating}");
+            RequireCardSurfaceStyle(cell, DesignTokens.FilmCardCornerRadius, DesignTokens.FilmThumbCornerRadius,
+                name, date, $"{scope} 大档卡片");
             if (!cell.SmallRatingBadge.Hidden) throw new InvalidOperationException($"{scope} 大档卡片显示了小档星级角标");
             if (!cell.ShakeDot.Hidden) throw new InvalidOperationException($"{scope} 大档卡片显示了小档抖动点");
-            detail = "卡片 90×138/(0,0,90,138)/照片 80 方形/星级 14 点";
+            detail = "卡片 90×135/(0,0,90,135)/照片 80 方形/星级 14 点";
         }
         else
         {
-            RequireFrame(cell.Surface.Frame, new CGRect(DesignTokens.FilmCardSmallInset, DesignTokens.FilmCardSmallInset,
-                DesignTokens.FilmCardSmallWidth - DesignTokens.FilmCardSmallInset * 2,
-                DesignTokens.FilmCardSmallHeight - DesignTokens.FilmCardSmallInset * 2), $"{scope} 小档卡片内容面（外框即实际卡片）");
+            RequireFrame(cell.Surface.Frame, new CGRect(0, 0, DesignTokens.FilmCardSmallWidth, DesignTokens.FilmCardSmallHeight),
+                $"{scope} 小档卡片底板（整卡单层底板）");
             RequireFrame(cell.ThumbnailView.Frame, new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallThumbInset,
                 DesignTokens.FilmCardSmallThumbSize, DesignTokens.FilmCardSmallThumbSize), $"{scope} 小档卡片照片区非 54 方形");
             var name = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSmallNameY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 小档卡片文件名缺失");
-            double surfaceWidth = DesignTokens.FilmCardSmallWidth - DesignTokens.FilmCardSmallInset * 2;
-            RequireFrame(name.Frame, new CGRect(2, DesignTokens.FilmCardSmallNameY, surfaceWidth - 4,
-                DesignTokens.FilmCardSmallNameHeight), $"{scope} 小档卡片文件名");
+            RequireFrame(name.Frame, new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallNameY,
+                DesignTokens.FilmCardSmallNameWidth, DesignTokens.FilmCardSmallNameHeight), $"{scope} 小档卡片文件名");
             if (Math.Abs((double)name.Font.PointSize - DesignTokens.FilmCardSmallNameFontSize) > .01)
                 throw new InvalidOperationException($"{scope} 小档文件名未使用 9 点字号");
             if (name.LineBreakMode != UILineBreakMode.TailTruncation) throw new InvalidOperationException($"{scope} 小档文件名未按尾部截断显示");
-            if (labels.Any(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSecondLineY) < Exact))
+            RequireCardSurfaceStyle(cell, DesignTokens.FilmCardSmallCornerRadius,
+                DesignTokens.FilmCardSmallThumbCornerRadius, name, null, $"{scope} 小档卡片");
+            if (labels.Any(label => !label.Hidden
+                && Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSecondLineY) < Exact))
                 throw new InvalidOperationException($"{scope} 小档卡片仍显示第二行");
             if (cell.StarViews.Any(star => !star.Hidden)) throw new InvalidOperationException($"{scope} 小档卡片仍显示六格星排");
             RequireFrame(cell.ShakeDot.Frame, new CGRect(
@@ -1466,12 +1474,19 @@ internal static class iOSNativeLayoutCheck
             if (badgeVisible)
             {
                 double thumbRight = DesignTokens.FilmCardSmallThumbInset + DesignTokens.FilmCardSmallThumbSize;
-                double bottom = thumbRight - DesignTokens.FilmCardBadgeInset;
-                if (Math.Abs((double)cell.SmallRatingBadge.Frame.GetMaxX() - (thumbRight - DesignTokens.FilmCardBadgeInset)) > Exact
+                double bottom = thumbRight - DesignTokens.FilmCardSmallBadgeInset;
+                if (Math.Abs((double)cell.SmallRatingBadge.Frame.GetMaxX() - (thumbRight - DesignTokens.FilmCardSmallBadgeInset)) > Exact
                     || Math.Abs((double)cell.SmallRatingBadge.Frame.GetMaxY() - bottom) > Exact)
                     throw new InvalidOperationException($"{scope} 小档星级角标未贴在照片区右下角内缩 2 点：{cell.SmallRatingBadge.Frame}");
                 if (Math.Abs((double)cell.SmallRatingBadge.Frame.Height - DesignTokens.FilmCardSmallBadgeHeight) > .01)
                     throw new InvalidOperationException($"{scope} 小档星级角标高度不是 12 点：{cell.SmallRatingBadge.Frame.Height}");
+                if (Math.Abs((double)cell.SmallRatingBadge.Layer.CornerRadius
+                    - DesignTokens.FilmCardSmallBadgeHeight / 2) > .01)
+                    throw new InvalidOperationException(
+                        $"{scope} 小档星级胶囊圆角 {cell.SmallRatingBadge.Layer.CornerRadius} 不是高的一半");
+                if ((double)cell.SmallRatingBadge.Frame.Width + Exact < DesignTokens.FilmCardSmallBadgeHeight)
+                    throw new InvalidOperationException(
+                        $"{scope} 小档星级胶囊宽 {cell.SmallRatingBadge.Frame.Width} 小于高，无法形成正圆");
             }
             if (cell.SmallRatingDigit.Text != rating.ToString())
                 throw new InvalidOperationException($"{scope} 小档角标数字与共享星级不一致：{cell.SmallRatingDigit.Text}");
@@ -2393,6 +2408,41 @@ internal static class iOSNativeLayoutCheck
         var right = expected.CGColor.Components ?? [];
         if (actual == null || left.Length != right.Length || left.Zip(right).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .01))
             throw new InvalidOperationException($"{context}：实际 {actual?.ToString() ?? "null"}（{left.Length} 分量），预期令牌 0x{token:X8}（{right.Length} 分量）");
+    }
+
+    /// <summary>
+    /// 核对卡片单层底板的视觉规范（FILM-05）：无描边、同心圆角、底板与文件名随选中态切换深浅、
+    /// 缩略图槽保持深色。
+    /// </summary>
+    /// <param name="cell">卡片视图。</param>
+    /// <param name="cardRadius">该档卡片圆角。</param>
+    /// <param name="thumbRadius">该档缩略图区圆角。</param>
+    /// <param name="name">文件名标签。</param>
+    /// <param name="secondLine">第二行标签（小档为 null）。</param>
+    /// <param name="context">失败信息前缀。</param>
+    private static void RequireCardSurfaceStyle(iOSThumbnailCard cell, double cardRadius, double thumbRadius,
+        UILabel name, UILabel? secondLine, string context)
+    {
+        if ((double)cell.Surface.Layer.BorderWidth > Exact)
+            throw new InvalidOperationException($"{context} 不应带描边：{cell.Surface.Layer.BorderWidth}");
+        if (Math.Abs((double)cell.Surface.Layer.CornerRadius - cardRadius) > Exact)
+            throw new InvalidOperationException(
+                $"{context} 底板圆角 {cell.Surface.Layer.CornerRadius:0.##} ≠ {cardRadius:0.##}");
+        if (Math.Abs((double)cell.ThumbnailView.Layer.CornerRadius - thumbRadius) > Exact)
+            throw new InvalidOperationException(
+                $"{context} 缩略图区圆角 {cell.ThumbnailView.Layer.CornerRadius:0.##} ≠ {thumbRadius:0.##}");
+        RequireColor(cell.Surface.BackgroundColor, cell.IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedBackground
+            : DesignTokens.ColorFilmCardBackground, $"{context} 底板底色");
+        RequireColor(cell.ThumbnailView.BackgroundColor, DesignTokens.ColorFilmThumbnailWell,
+            $"{context} 缩略图槽底色");
+        uint nameToken = cell.IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedName
+            : DesignTokens.ColorFilmCardName;
+        RequireColor(name.TextColor, nameToken, $"{context} 文件名颜色");
+        if (secondLine != null) RequireColor(secondLine.TextColor, nameToken, $"{context} 第二行颜色");
+        RequireColor(cell.SmallRatingBadge.BackgroundColor, DesignTokens.ColorFilmCardSmallBadgeBackground,
+            $"{context} 小档星级胶囊底色");
     }
 
     /// <summary>轮询条件并设有限超时，失败即抛出不输出虚假通过。</summary>

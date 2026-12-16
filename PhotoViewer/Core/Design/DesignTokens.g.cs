@@ -77,18 +77,20 @@ public static class DesignTokens
     public const uint ColorDropdownBorderHover = 0xCCFFFFFFu;
     /// <summary>color.dropdown.chevron（color） FILTER-08：下拉箭头色（白 80%）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const uint ColorDropdownChevron = 0xCCFFFFFFu;
-    /// <summary>color.film.card.background（color） FILM-05：卡片内层占位区底色。</summary>
+    /// <summary>color.film.card.background（color） FILM-05：未选中卡片底色（深灰；无描边）。</summary>
     public const uint ColorFilmCardBackground = 0xFF222222u;
     /// <summary>color.film.card.badge.foreground（color） FILM-05：大档抖动徽标文字与小档星级数字的颜色。</summary>
     public const uint ColorFilmCardBadgeForeground = 0xFFFFFFFFu;
-    /// <summary>color.film.card.currentBorder（color） FILM-05：当前项高亮描边（Apple 暗色 SystemBlue 同值）。</summary>
-    public const uint ColorFilmCardCurrentBorder = 0xFF0A84FFu;
-    /// <summary>color.film.card.name（color） FILM-05：卡片文件名与第二行文字色。</summary>
+    /// <summary>color.film.card.name（color） FILM-05：未选中卡片文件名与第二行文字色。</summary>
     public const uint ColorFilmCardName = 0xFFEEEEEEu;
     /// <summary>color.film.card.secondLine.fill（color） SIM-01：相似度柱状条填充（60% 不透明的清晰蓝）。</summary>
     public const uint ColorFilmCardSecondLineFill = 0x991E90FFu;
-    /// <summary>color.film.card.secondLine.track（color） SIM-01：相似度柱状条槽底色。</summary>
-    public const uint ColorFilmCardSecondLineTrack = 0xFF444444u;
+    /// <summary>color.film.card.secondLine.track（color） SIM-04：相似度柱状条槽底色（35% 黑，在未选中与选中底板上均形成清晰凹槽）。</summary>
+    public const uint ColorFilmCardSecondLineTrack = 0x59000000u;
+    /// <summary>color.film.card.selected.background（color） FILM-05：选中卡片底色（较浅中灰，无描边，与未选中深灰拉开层次）。</summary>
+    public const uint ColorFilmCardSelectedBackground = 0xFF444444u;
+    /// <summary>color.film.card.selected.name（color） FILM-05：选中卡片文件名与第二行文字色。</summary>
+    public const uint ColorFilmCardSelectedName = 0xFFFFFFFFu;
     /// <summary>color.film.card.smallBadge.background（color） FILM-05：小档卡片星级角标的胶囊底衬（黑 60%，对齐 iOS 小档卡片）。</summary>
     public const uint ColorFilmCardSmallBadgeBackground = 0x99000000u;
     /// <summary>color.film.shakeBadge（color） FILM-05：抖动徽标橙色底；仅 IsShake == true 显示。</summary>
@@ -275,26 +277,24 @@ public static class DesignTokens
     public const double ExiftableIdWidth = 60.0;
     /// <summary>exiftable.value.maxLines（count） TOOLS-03：值列最多显示行数，超出尾部截断。</summary>
     public const int ExiftableValueMaxLines = 3;
-    /// <summary>film.band.height（pt） FILM-04：宽形态胶片带高：138 点卡片与上下各 10 点的留白。</summary>
-    public const double FilmBandHeight = 158.0;
-    /// <summary>film.card.badge.cornerRadius（pt） FILM-05：抖动徽标圆角。</summary>
-    public const double FilmCardBadgeCornerRadius = 2.0;
-    /// <summary>film.card.badge.fontSize（pt） FILM-05：抖动徽标“抖”字号。</summary>
+    /// <summary>film.band.height（pt） FILM-05：宽形态横向胶片带高：大档卡片高 135 加宽形态上下内边距各 10。</summary>
+    public const double FilmBandHeight = 155.0;
+    /// <summary>film.card.badge.cornerRadius（pt） FILM-05：大档抖动标记圆角矩形圆角。</summary>
+    public const double FilmCardBadgeCornerRadius = 5.0;
+    /// <summary>film.card.badge.fontSize（pt） FILM-05：大档抖动标记「抖」字号（水平与垂直严格居中）。</summary>
     public const double FilmCardBadgeFontSize = 11.0;
-    /// <summary>film.card.badge.inset（pt） FILM-05：抖动徽标相对照片区右下角的内缩。</summary>
-    public const double FilmCardBadgeInset = 2.0;
-    /// <summary>film.card.badge.size（pt） FILM-05：抖动徽标正方形边长，位于照片区右下角。</summary>
+    /// <summary>film.card.badge.inset（pt） FILM-05：大档抖动标记相对缩略图区右上角的等距内缩。</summary>
+    public const double FilmCardBadgeInset = 3.0;
+    /// <summary>film.card.badge.size（pt） FILM-05：大档抖动标记边长，位于缩略图区右上角。</summary>
     public const double FilmCardBadgeSize = 16.0;
-    /// <summary>film.card.border.width（pt） FILM-05：内层占位区描边厚度（当前项蓝色高亮；未选中透明）。</summary>
-    public const double FilmCardBorderWidth = 2.0;
     /// <summary>film.card.clearGlyph.size（pt） FILM-05：卡片清零叉字形大小（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardClearGlyphSize = 8.0;
-    /// <summary>film.card.cornerRadius（pt） FILM-05：内层占位区圆角。</summary>
-    public const double FilmCardCornerRadius = 7.0;
-    /// <summary>film.card.height（pt） FILM-05：大档卡片可见底板高度。</summary>
-    public const double FilmCardHeight = 138.0;
-    /// <summary>film.card.inset（pt） FILM-05：大档卡片底板与布局边界重合。</summary>
-    public const double FilmCardInset = 0.0;
+    /// <summary>film.card.cornerRadius（pt） FILM-05：大档卡片底板圆角（与缩略图区同心）。</summary>
+    public const double FilmCardCornerRadius = 13.0;
+    /// <summary>film.card.height（pt） FILM-05：大档卡片高。</summary>
+    public const double FilmCardHeight = 135.0;
+    /// <summary>film.card.infoHeight（pt） FILM-05：大档底部信息区固定高度（4 + 文件名 12 + 2 + 第二行 11 + 2 + 星级行 14 + 底留白 5）。</summary>
+    public const double FilmCardInfoHeight = 50.0;
     /// <summary>film.card.loading.size（pt） FILM-05：胶片卡片缩略图加载指示器直径。</summary>
     public const double FilmCardLoadingSize = 16.0;
     /// <summary>film.card.loading.thickness（pt） FILM-05：胶片卡片缩略图加载指示器线宽。</summary>
@@ -303,9 +303,9 @@ public static class DesignTokens
     public const double FilmCardNameFontSize = 10.0;
     /// <summary>film.card.name.height（pt） FILM-05：文件名行高。</summary>
     public const double FilmCardNameHeight = 12.0;
-    /// <summary>film.card.name.width（pt） FILM-05：文件名文本宽（内层占位区 90 左右各留 2）。</summary>
-    public const double FilmCardNameWidth = 86.0;
-    /// <summary>film.card.name.y（pt） FILM-05：文件名行相对内层占位面的纵坐标。</summary>
+    /// <summary>film.card.name.width（pt） FILM-05：大档文件名宽（与缩略图同宽，水平居中）。</summary>
+    public const double FilmCardNameWidth = 80.0;
+    /// <summary>film.card.name.y（pt） FILM-05：大档文件名相对卡片顶边的纵坐标。</summary>
     public const double FilmCardNameY = 89.0;
     /// <summary>film.card.placeholderGlyph.fontSize（pt） FILM-05：缩略图未就绪或解码失败的占位字形字号（Web 参考壳取缩略图边长 × 0.32 的现值）。</summary>
     public const double FilmCardPlaceholderGlyphFontSize = 25.6;
@@ -315,51 +315,55 @@ public static class DesignTokens
     public const double FilmCardSecondLineFontSize = 9.0;
     /// <summary>film.card.secondLine.height（pt） FILM-05：第二行（拍摄时间/相似度柱条）行高。</summary>
     public const double FilmCardSecondLineHeight = 11.0;
-    /// <summary>film.card.secondLine.width（pt） FILM-05：卡片第二行（拍摄时间/相似度）宽，也是相似度柱状条宽。</summary>
+    /// <summary>film.card.secondLine.width（pt） FILM-05：大档第二行（拍摄时间 / 相似度条）宽（与缩略图同宽）。</summary>
     public const double FilmCardSecondLineWidth = 80.0;
-    /// <summary>film.card.secondLine.y（pt） FILM-05：第二行相对内层占位区原点的纵坐标（Android 在外框坐标画 106，内层占位从 3 起算即同一位置）。</summary>
+    /// <summary>film.card.secondLine.y（pt） FILM-05：大档第二行相对卡片顶边的纵坐标。</summary>
     public const double FilmCardSecondLineY = 103.0;
-    /// <summary>film.card.small.badge.fontSize（pt） FILM-05：小档星级角标字号。</summary>
+    /// <summary>film.card.small.badge.fontSize（pt） FILM-05：小档星级胶囊字号。</summary>
     public const double FilmCardSmallBadgeFontSize = 8.0;
-    /// <summary>film.card.small.badge.height（pt） FILM-05：小档星级角标高。</summary>
+    /// <summary>film.card.small.badge.height（pt） FILM-05：小档右下角星级胶囊高度（圆角半径为高的一半）。</summary>
     public const double FilmCardSmallBadgeHeight = 12.0;
-    /// <summary>film.card.small.height（pt） FILM-05：小档卡片可见底板高度。</summary>
+    /// <summary>film.card.small.badge.inset（pt） FILM-05：小档星级胶囊相对缩略图区右下角的等距内缩。</summary>
+    public const double FilmCardSmallBadgeInset = 2.0;
+    /// <summary>film.card.small.cornerRadius（pt） FILM-05：小档卡片底板圆角（与缩略图区同心）。</summary>
+    public const double FilmCardSmallCornerRadius = 11.0;
+    /// <summary>film.card.small.height（pt） FILM-05：小档卡片高。</summary>
     public const double FilmCardSmallHeight = 72.0;
-    /// <summary>film.card.small.inset（pt） FILM-05：小档卡片底板与布局边界重合。</summary>
-    public const double FilmCardSmallInset = 0.0;
+    /// <summary>film.card.small.infoHeight（pt） FILM-05：小档底部信息区固定高度（2 + 文件名 11 + 底留白 2）。</summary>
+    public const double FilmCardSmallInfoHeight = 15.0;
     /// <summary>film.card.small.name.fontSize（pt） FILM-05：小档文件名字号。</summary>
     public const double FilmCardSmallNameFontSize = 9.0;
     /// <summary>film.card.small.name.height（pt） FILM-05：小档文件名行高。</summary>
     public const double FilmCardSmallNameHeight = 11.0;
-    /// <summary>film.card.small.name.y（pt） FILM-05：小档文件名行相对占位面的纵坐标。</summary>
+    /// <summary>film.card.small.name.width（pt） FILM-05：小档文件名宽（与缩略图同宽，水平居中）。</summary>
+    public const double FilmCardSmallNameWidth = 54.0;
+    /// <summary>film.card.small.name.y（pt） FILM-05：小档文件名相对卡片顶边的纵坐标。</summary>
     public const double FilmCardSmallNameY = 59.0;
-    /// <summary>film.card.small.shakeDot.inset（pt） FILM-05：抖动点相对照片区右上角的内缩。</summary>
-    public const double FilmCardSmallShakeDotInset = 3.0;
-    /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档圆形抖动点直径。</summary>
+    /// <summary>film.card.small.shakeDot.inset（pt） FILM-05：小档圆形抖动标记相对缩略图区右上角的等距内缩（半径 4 + 内缩 4 = 缩略图圆角 8，严格同心）。</summary>
+    public const double FilmCardSmallShakeDotInset = 4.0;
+    /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档右上角圆形抖动标记直径（与星级图标字号同尺，半径 4）。</summary>
     public const double FilmCardSmallShakeDotSize = 8.0;
-    /// <summary>film.card.small.spacing（pt） FILM-05：小档相邻卡片可见底板之间的主轴间距。</summary>
+    /// <summary>film.card.small.spacing（pt） FILM-05：小档相邻卡片主轴间距。</summary>
     public const double FilmCardSmallSpacing = 4.0;
-    /// <summary>film.card.small.thumb.inset（pt） FILM-05：小档照片区相对占位面左上的内缩。</summary>
+    /// <summary>film.card.small.thumb.cornerRadius（pt） FILM-05：小档缩略图区圆角（与右下角星级胶囊及右上角抖动圆同心）。</summary>
+    public const double FilmCardSmallThumbCornerRadius = 8.0;
+    /// <summary>film.card.small.thumb.inset（pt） FILM-05：小档卡片上、左、右等宽边距（缩略图区相对卡片左上的偏移）。</summary>
     public const double FilmCardSmallThumbInset = 3.0;
-    /// <summary>film.card.small.thumb.size（pt） FILM-05：小档方形照片区边长。</summary>
+    /// <summary>film.card.small.thumb.size（pt） FILM-05：小档正方形缩略图区边长。</summary>
     public const double FilmCardSmallThumbSize = 54.0;
-    /// <summary>film.card.small.width（pt） FILM-05：小档卡片可见底板宽度。</summary>
+    /// <summary>film.card.small.width（pt） FILM-05：小档卡片宽。</summary>
     public const double FilmCardSmallWidth = 60.0;
-    /// <summary>film.card.spacing（pt） FILM-05：大档相邻卡片可见底板之间的主轴间距。</summary>
+    /// <summary>film.card.spacing（pt） FILM-05：大档相邻卡片主轴间距。</summary>
     public const double FilmCardSpacing = 6.0;
     /// <summary>film.card.star.fontSize（pt） FILM-05：卡片星级字形字号（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardStarFontSize = 10.0;
     /// <summary>film.card.star.size（pt） FILM-05：卡片星级按钮点击区域边长（触屏不放大，触控目标由上下文菜单补足）。</summary>
     public const double FilmCardStarSize = 14.0;
-    /// <summary>film.card.star.y（pt） FILM-05：星级行相对内层占位面的纵坐标；六个按钮按 film.card.star.size 步距在内层宽内居中。</summary>
+    /// <summary>film.card.star.y（pt） FILM-05：大档星级行相对卡片顶边的纵坐标；六个按钮在卡片内水平居中。</summary>
     public const double FilmCardStarY = 116.0;
-    /// <summary>film.card.surface.height（pt） FILM-05：卡片内层占位面（90×138）高。</summary>
-    public const double FilmCardSurfaceHeight = 138.0;
-    /// <summary>film.card.surface.width（pt） FILM-05：卡片内层占位面（90×138，自带 2 点描边）宽，四角圆角 7。</summary>
-    public const double FilmCardSurfaceWidth = 90.0;
-    /// <summary>film.card.thumb.inset（pt） FILM-05：照片区相对内层占位面左上的偏移（2 点描边 + 3 点内距）。</summary>
+    /// <summary>film.card.thumb.inset（pt） FILM-05：大档卡片上、左、右等宽边距（缩略图区相对卡片左上的偏移）。</summary>
     public const double FilmCardThumbInset = 5.0;
-    /// <summary>film.card.width（pt） FILM-05：大档卡片可见底板宽度。</summary>
+    /// <summary>film.card.width（pt） FILM-05：大档卡片宽。</summary>
     public const double FilmCardWidth = 90.0;
     /// <summary>film.list.padBottom（pt） FILM-04：列表下内边距（纵向列表底边，也是横向列表的交叉轴尾距）。</summary>
     public const double FilmListPadBottom = 10.0;
@@ -369,13 +373,9 @@ public static class DesignTokens
     public const double FilmListPadRight = 10.0;
     /// <summary>film.list.padTop（pt） FILM-04：宽形态横向胶片带顶部或纵向列表起点的留白。</summary>
     public const double FilmListPadTop = 10.0;
-    /// <summary>film.list.small.padCross（pt） FILM-02：小档胶片栏交叉轴两侧内边距。</summary>
-    public const double FilmListSmallPadCross = 8.0;
-    /// <summary>film.list.small.padMain（pt） FILM-02：小档胶片栏主轴两端内边距。</summary>
-    public const double FilmListSmallPadMain = 6.0;
-    /// <summary>film.thumb.cornerRadius（pt） FILM-05：缩略图槽圆角。</summary>
-    public const double FilmThumbCornerRadius = 4.0;
-    /// <summary>film.thumb.size（pt） FILM-05：缩略图正方形边长；照片等比适应留边，不拉伸。</summary>
+    /// <summary>film.thumb.cornerRadius（pt） FILM-05：大档缩略图区圆角（与右上角抖动标记同心）。</summary>
+    public const double FilmThumbCornerRadius = 8.0;
+    /// <summary>film.thumb.size（pt） FILM-05：大档正方形缩略图区边长；照片等比适应留边，不裁切、不拉伸。</summary>
     public const double FilmThumbSize = 80.0;
     /// <summary>film.topEdgeBlur.radius（pt） FILM-07：纵向胶片栏边缘渐糊（宽列布局顶部及手机横屏顶/底）的满半径模糊值；macOS 用于可变半径模糊，Windows、Android 与 Web 用于窗口内边缘渐糊（FILM-07@mac / @win / @android、FILM-04@web）。</summary>
     public const double FilmTopEdgeBlurRadius = 4.0;
@@ -978,7 +978,7 @@ public static class DesignTokens
     /// <summary>sim.error.maxWidth（pt） SIM-01：错误文本最大宽。</summary>
     public const double SimErrorMaxWidth = 120.0;
     /// <summary>sim.list.cross（pt） SIM-07：行布局相似列表交叉轴取胶片带高；1 点描边内收，卡片在列表内交叉轴居中。</summary>
-    public const double SimListCross = 158.0;
+    public const double SimListCross = 155.0;
     /// <summary>sim.list.padding（pt） SIM-01：行布局列表两侧内边距合计（左右各 4）。</summary>
     public const double SimListPadding = 8.0;
     /// <summary>sim.panel.border.width（pt） SIM-01：面板四周描边厚度。</summary>
