@@ -153,13 +153,14 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     public ImageFile? CurrentFile => _main.CurrentFile;
 
     /// <inheritdoc/>
-    public DecodedImage? DisplayImage => _session.Image;
+    public DecodedImage? DisplayImage => _session.ImageFor(_main.CurrentFile?.File);
 
     /// <inheritdoc/>
-    public bool EnhancedDisplay => _session.EnhancedDisplay;
+    public bool EnhancedDisplay => _session.IsDisplaying(_main.CurrentFile?.File) && _session.EnhancedDisplay;
 
     /// <inheritdoc/>
-    public bool DisplayIsSubstituteOrProxy => _session.IsProxy || _session.IsSubstitute;
+    public bool DisplayIsSubstituteOrProxy => _session.IsDisplaying(_main.CurrentFile?.File)
+        && (_session.IsProxy || _session.IsSubstitute);
 
     /// <inheritdoc/>
     public bool ThumbnailsBusy => _main.FileVM.ThumbnailList.IsThumbnailLoadingBusy();
@@ -474,7 +475,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     /// <summary>会话帧变化:细节预览与直方图跟随(换图、代理→Full、增强);诊断由 presenter 重路由。</summary>
     private void OnSessionChanged()
     {
-        if (_session.Image == null)
+        if (!_session.IsCurrentFileDisplayed)
         {
             ResetPreviewTracking();
         }
@@ -658,7 +659,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     /// <summary>刷新细节预览:显示朝向的中心/对焦点裁剪,按瓦片物理尺寸输出。</summary>
     private void UpdatePreviewTiles()
     {
-        var image = _main.IsAnalysisViewVisible ? _session.Image : null;
+        var image = _main.IsAnalysisViewVisible ? _session.ImageFor(_main.CurrentFile?.File) : null;
         int cropPixels = (int)Math.Round(_tiles.Side);
         if (image == null || cropPixels <= 0)
         {

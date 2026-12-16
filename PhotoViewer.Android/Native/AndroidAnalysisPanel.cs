@@ -42,12 +42,13 @@ internal sealed class AndroidAnalysisHost : IAnalysisHost
     public bool ImmediateCvCompute => _main.Settings.AnalysisImmediateCvCompute;
     /// <summary>当前照片。</summary>
     public ImageFile? CurrentFile => _main.CurrentFile;
-    /// <summary>当前展示图（原片或增强图）。</summary>
-    public DecodedImage? DisplayImage => _session.Image;
+    /// <summary>当前展示图（原片或增强图；当前文件尚未真正上屏时为空）。</summary>
+    public DecodedImage? DisplayImage => _session.ImageFor(_main.CurrentFile?.File);
     /// <summary>当前展示图是否增强图。</summary>
-    public bool EnhancedDisplay => _session.EnhancedDisplay;
+    public bool EnhancedDisplay => _session.IsDisplaying(_main.CurrentFile?.File) && _session.EnhancedDisplay;
     /// <summary>当前展示图是否为代理或顶替预览（单图 CV 回写闸）。</summary>
-    public bool DisplayIsSubstituteOrProxy => _session.IsProxy || _session.IsSubstitute;
+    public bool DisplayIsSubstituteOrProxy => _session.IsDisplaying(_main.CurrentFile?.File)
+        && (_session.IsProxy || _session.IsSubstitute);
     /// <summary>缩略图通道是否忙（未提取回退让位）。</summary>
     public bool ThumbnailsBusy => _main.FileVM.ThumbnailList.IsThumbnailLoadingBusy();
 
@@ -312,10 +313,12 @@ internal sealed class AndroidAnalysisPanel : View
         return bitmap;
     }
 
-    /// <summary>细节预览裁剪：代理期留空，裁剪中心恒为该瓦片自身的归一化中心。</summary>
+    /// <summary>细节预览裁剪：代理期与当前文件未上屏时留空，裁剪中心恒为该瓦片自身的归一化中心。</summary>
     private Bitmap? DetailSource(AnalysisTile tile)
     {
-        var source = _session.IsProxy ? null : _session.Image;
+        var source = !_session.IsDisplaying(_main.CurrentFile?.File) || _session.IsProxy || _session.IsSubstitute
+            ? null
+            : _session.Image;
         int pixels = Math.Max(1, (int)Math.Round(_tileSize * AndroidUiTheme.Density(Context!)));
         // 裁剪中心恒为该瓦片自身的中心（对焦点/画面中心）；手指落点只决定活动目标，不移动裁剪中心。
         double u = tile.CenterU;

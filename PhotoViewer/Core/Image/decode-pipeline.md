@@ -64,19 +64,29 @@
 
 ## 3. 加载会话代际闸与顶替预览
 
+`PhotoLoadSession` 区分内部请求代际与对外展示代际：每次 `SetFile` 递增内部请求代际并更换 CTS，作废旧解码与旧增强；公开 `Generation` 只在提交新存储身份的展示结果或清空为黑屏时递增，同一存储身份的引用刷新、代理↔Full 热替换、代理增大与增强暂留都不变，宿主据此区分切图与热替换。
+
 `PhotoLoadSession.SetFile`：
 
 - 同一 `StorageId`、屏上有图且无错误时只更新文件引用，不换代、不重解；刷新重建的 `ImageFile` 因此不会重置视口。
-- 其余情况递增 `Generation`、取消并更换本代际 CTS、清空错误与 Full 失败态，再按当前 `needsFull` 与代理目标计算所需档位。
-- 同步 `TryAcquireCached` 命中：`Replace` 一次，`Image` 不经过 null，不显示加载提示，旧图留屏到新图上屏；`IDisplayLoadSignal.CurrentWasCacheHit` 置 true。
-- 未命中：`CurrentWasCacheHit` 置 false，立即 `Replace(null)` 进入黑屏加载，先发真解码，再在平台实现 `IQuickPreviewDecoder` 且格式可顶替时发顶替预览，最后按 `StatusLoadingDelay` 延迟暴露 `IsLoadingVisible`；`file == null` 同样置 false。
-- `Generation` 只在存储身份变化时递增；代理↔Full 热替换、同一身份的引用刷新都不变，宿主据此区分切图与热替换。
+- 其余情况递增内部请求代际、取消并更换本代际 CTS、作废在途增强、清空错误与 Full 失败态，再按当前 `needsFull` 与代理目标计算所需档位。
+- 同步 `TryAcquireCached` 命中：`Image` 不经过 null，不显示加载提示，`IDisplayLoadSignal.CurrentWasCacheHit` 置 true。增强关闭或“源产物→增强图”映射命中时 `Replace` 一次直接上屏；增强已开启且映射未命中时，屏上保留前一张展示图与旧 `Generation`，新源产物进入待提交槽，后台增强完成后一次原子提交新增强图、新代际与视口。
+- 未命中：`CurrentWasCacheHit` 置 false，立即 `Replace(null)` 进入黑屏加载（清空即完成新存储身份的展示代际提交），先发真解码，再在平台实现 `IQuickPreviewDecoder` 且格式可顶替时发顶替预览，最后按 `StatusLoadingDelay` 延迟暴露 `IsLoadingVisible`；`file == null` 同样置 false。增强开启时解码与增强在后台连续完成，就绪后一次原子交付增强图，不插入未增强原片帧。
+
+缓存命中但增强未就绪的待提交槽：
+
+- 持有新图原片租约直到增强完成、被下一次切图作废或回落提交；作废时立即归还租约，回落提交时把该原片连同档位、代理覆盖与 `Generation` 一次上屏。
+- 屏上保留前一张展示图与旧 `Generation`，后台增强完成前不把未增强原片交给展示层；屏上本为空或错误态时先清错并保持黑屏。
+- 待提交期间再次切图立即作废该槽与在途增强；中途关闭增强、压力到 Warning 或增强失败时取消在途增强并立即提交槽内原片，不滞留旧图，失败不自动重试。
+
+异步解码（切图未命中、代理↔Full 热替换、代理增大、顶替预览）在后台连续完成解码与增强后一次 UI 提交，不插入未增强原片帧：切图未命中期间保持黑屏，热替换期间保持当前增强代理。切图未命中在清空黑屏时已提交新存储身份的展示代际，热替换不改变 `Generation`；增强完成只提交图像、档位与视口，不重复推进代际。
 
 视口与升级：
 
 - `UpdateViewport(fitWidthPixels, fitHeightPixels, needsFull)` 收到适应区物理像素框（已扣除栏位 `FitInsets`），任一维 <1 时直接忽略，避免把代理目标钳成 1 像素；有效框写入 `BitmapLoader.ProxyFitTarget`。
 - 代理目标 = `ProxyFitTarget` × `DesignTokens.ImageProxyOverscan`（1.0×）按当前照片显示朝向等比适配、不放大源图；`ProxyFitTarget` 以单个 `long` 原子发布，首次从无到有时触发 `ProxyTargetReady`，预取据此补排一轮。
 - 首次真解码在途时不受理视口变化发起的升级/换代理；首次代理上屏后若 `needsFull` 仍成立，补一次 Full。
+- 待提交窗口内视口变化按槽内待提交档位判定，只决定增强完成后的提交或补发解码，不提前改变屏上档位与 `Generation`。
 - 同代际内代理覆盖单调增长：较小代理不得覆盖更大代理或 Full；顶替预览不参与该比较，真产物永远替换顶替图。
 - Full 失败且屏上已有代理时只写 `FullError` 并保留代理；仅当屏上无图时写 `Error`。重试只在 `needsFull` 上升沿或代理目标增长时发生。
 - 当前代际的请求被外部取消时复位 `_fullLoading`/`_initialLoading` 并给出可见错误；屏上只有顶替图时撤下顶替图，按无图口径报错。
@@ -85,14 +95,17 @@
 
 - `HasQuickPreview` 只判扩展名/格式，不做 I/O；产物必须与正式解码同编码，`SourceWidth/SourceHeight` 为全分辨率源尺寸，`Orientation` 为待应用方向。
 - 只在 `_image == null`、无错误、代际与取消令牌都仍当前时上屏；`IsSubstitute` 与 `IsProxy` 同时为真，细节预览等以代理为闸的消费方据此排除。
+- 增强开启时顶替预览同样先完成增强再交付，不先上屏未增强预览。
 - 顶替图不入缓存、不触发 `IDisplayLoadSignal.Subscribe`；真图到达或换文件时释放租约。真解码失败时先撤下再报错，不把预览当成功。
 
 增强预览生命周期：
 
 - 开关跨切图持续生效；`Image` 在增强图就绪后返回增强图，新展示产物到达自动重算。
 - 会话保留最近 2 份“源展示产物实例 → 增强图”，源只持 `WeakReference`，不延长源像素租约；增强图归会话。A/B 回切或同一实例回来时直接复用，不重算。
+- 增强已开启且映射未命中时，新产物的解码与增强在同一后台任务里连续完成，完成后一次 UI 提交：新增强图与当前展示代际、档位、视口同帧生效；切图未命中期间保持黑屏，同图热替换期间保持当前增强代理，均不插入未增强原片帧。
+- 缓存命中暂留前一张期间，新图原片只挂在待提交槽、不进入 `Image`；关闭增强、压力 Warning 或增强失败时取消在途增强并立即提交该原片，旧展示图租约随提交归还。
 - 增强图与对比缓存计入 `FootprintBytes`；压力到 Warning 时在 UI 线程关闭增强、释放全部增强图并发一次 `Notice`。
-- `IsEnhancing` 表示已开启但未就绪；持续超过 `ImageBusyDelay` 才置 `IsEnhancingVisible`，失败/取消/关闭立即归 false，不静默停留。
+- `IsEnhancing` 表示已开启但未就绪；持续超过 `ImageBusyDelay` 才置 `IsEnhancingVisible`，失败/取消/关闭立即归 false，不静默停留。再次切图、关闭增强、Warning 与失败都取消在途增强令牌，`EnhanceToDisplay`/`EnhanceInPlace` 收到取消即释放临时缓冲。
 
 存储不可用与释放：
 
@@ -156,6 +169,8 @@ F16 表面是线性光，带负值与 >1 的扩展色域；Skia 画布即使把�
 4. 保色度重建：`ch' = Y' + s·(ch − Y)`，`s` 默认 1.0；逐通道把 `s` 收紧到重建值恰好落在 [0,255]，物理最小去饱和，不做硬钳位。亮度严格等于 `LUT[Y]`，色相与亮暗顺序不变。
 
 `Enhance` 先租缓冲并按行拷贝再处理；`EnhanceInPlace` 只允许调用方独占的 8 位缓冲。展示入口 `EnhanceToDisplay` 先把源转 sRGB8，源本身即 sRGB8 时另取独占副本（`Crop` 整幅），增强后用 `ColorEngine.ToDisplayEncoding` 回到源的展示编码与色彩标签：8 位档保持 Display P3 / sRGB / ICC，F16 表面回 F16 线性 scRGB。
+
+`EnhanceToDisplay` / `EnhanceInPlace` 接受取消令牌并在逐行处理间检查：取消即停止后续行、释放临时缓冲并以取消结束，不交付半成品。会话在再次切图、关闭增强、压力到 Warning 或增强失败时取消在途增强，同时立即把待提交的新图原片提交上屏，避免旧图滞留。
 
 ### 5.4 HEIF 快速路径与容器解析
 

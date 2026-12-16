@@ -2388,7 +2388,7 @@ internal sealed partial class WindowsMainWindow : Window
     /// <summary>解码会话变化:同步展示帧、增强计算态与提示(回调内同步上传,不跨下一次 Changed 持引用)。</summary>
     private void OnImageChanged()
     {
-        if (_session.Image != null && !_session.IsSubstitute && _main.CurrentFile is { } ready)
+        if (_session.IsCurrentFileDisplayed && !_session.IsSubstitute && _main.CurrentFile is { } ready)
             PixelsReady?.Invoke(ready.File);
         // EXIF 可能晚于主图到达;每次会话变化都重读对焦点,ToggleFit 才能在 F 上按对焦点放大。
         UpdateFocusPoint();

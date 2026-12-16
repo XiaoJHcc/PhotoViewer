@@ -53,7 +53,7 @@ internal sealed partial class WindowsMainWindow : IDisplayLoadSignal
     {
         void Submitted(DecodedImage image, int generation)
         {
-            if (generation == _session.Generation && !_session.IsSubstitute
+            if (generation == _session.Generation && _session.IsCurrentFileDisplayed && !_session.IsSubstitute
                 && ReferenceEquals(image, _session.Image) && _main.CurrentFile is { } file)
                 handler(file.File);
         }

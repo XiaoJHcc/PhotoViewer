@@ -319,12 +319,14 @@ internal sealed class iOSAnalysisPanel : UIView
         return image;
     }
 
-    /// <summary>细节预览的裁剪内容：从展示会话的全分辨率图按显示朝向裁 1:1 方块；代理期留空。</summary>
+    /// <summary>细节预览的裁剪内容：从展示会话的全分辨率图按显示朝向裁 1:1 方块；代理期与当前文件未上屏时留空。</summary>
     /// <param name="tile">细节预览瓦片。</param>
     private void UpdateDetailCrop(AnalysisTile tile)
     {
         var preview = (iOSDetailPreview)_views[tile];
-        var source = _session.IsProxy ? null : _session.Image;
+        var source = !_session.IsDisplaying(_main.CurrentFile?.File) || _session.IsProxy || _session.IsSubstitute
+            ? null
+            : _session.Image;
         int pixels = Math.Max(1, (int)Math.Round(_tileSize));
         var key = (source, tile.CenterU, tile.CenterV, pixels);
         if (_cropKeys.TryGetValue(tile, out var previous) && previous == key) return;

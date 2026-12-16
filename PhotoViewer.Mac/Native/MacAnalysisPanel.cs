@@ -219,11 +219,13 @@ internal sealed class MacAnalysisPanel : NSView
         return image;
     }
 
-    /// <summary>细节预览的裁剪内容：从展示会话的全分辨率图按显示朝向裁物理 1:1 方块；代理期留空。</summary>
+    /// <summary>细节预览的裁剪内容：从展示会话的全分辨率图按显示朝向裁物理 1:1 方块；代理期与当前文件未上屏时留空。</summary>
     private void UpdateDetailCrop(AnalysisTile tile)
     {
         var preview = (MacDetailPreview)_views[tile];
-        var source = _session.IsProxy ? null : _session.Image;
+        var source = !_session.IsDisplaying(_main.CurrentFile?.File) || _session.IsProxy || _session.IsSubstitute
+            ? null
+            : _session.Image;
         int pixels = CropPixels;
         var key = (source, tile.CenterU, tile.CenterV, pixels);
         if (_cropKeys.TryGetValue(tile, out var previous) && previous == key) return;

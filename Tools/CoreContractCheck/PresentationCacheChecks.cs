@@ -32,6 +32,7 @@ internal static class PresentationCacheChecks
             await CheckSyncFullReuseAsync(c, root, decoder);
             await CheckRejectionsAsync(c, root, decoder, policy);
             await CheckLoadSessionAsync(c, root, decoder);
+            await CheckEnhancedSessionAsync(c, root, decoder);
             await CheckUninjectedCompatAsync(c, root, injection);
         }
         finally
@@ -298,6 +299,289 @@ internal static class PresentationCacheChecks
         return condition();
     }
 
+    // ---- 雾天增强加载会话契约 ----
+
+    /// <summary>
+    /// 雾天增强加载会话契约：增强开启时切图与代理→Full 热替换零原片闪帧、待提交增强可被关闭与内存压力取消、
+    /// 手动开关增强的可见态与最终产物、快速连翻后只剩最后一张且无租约泄漏。
+    /// 用例把"回到 UI 线程提交"挂在自己泵送的调度器上，等待增强的窗口因此完全确定。
+    /// </summary>
+    /// <param name="c">断言收集器。</param>
+    /// <param name="root">临时根目录。</param>
+    /// <param name="decoder">合成展示解码器。</param>
+    private static async Task CheckEnhancedSessionAsync(Checks c, string root, SyntheticPresentationDecoder decoder)
+    {
+        c.Section("雾天增强展示会话");
+        var pump = new PumpDispatcher();
+        UiDispatcher.Initialize(pump);
+        try
+        {
+            await CheckPendingSwitchNoFlashAsync(c, root, decoder, pump);
+            await CheckCacheMissNoFlashAsync(c, root, decoder, pump);
+            await CheckHotSwapKeepsEnhancedAsync(c, root, decoder, pump);
+            await CheckPendingToggleOffAsync(c, root, decoder, pump);
+            await CheckPendingTrimAsync(c, root, decoder, pump);
+            await CheckRapidFlipAsync(c, root, decoder, pump);
+            await CheckManualToggleAsync(c, root, decoder, pump);
+        }
+        finally
+        {
+            UiDispatcher.Initialize(new InlineDispatcher());
+        }
+    }
+
+    /// <summary>
+    /// 路径 A：切图命中缓存、增强已开但增强缓存未命中。等待增强期间屏上保留前一张且不推进展示代际，
+    /// 新代际只提交一帧且直接是增强图。
+    /// </summary>
+    private static async Task CheckPendingSwitchNoFlashAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        var (file1, _) = await WarmCachedAsync(root, decoder, "enhance-hit-a.jpg");
+        var (file2, _) = await WarmCachedAsync(root, decoder, "enhance-hit-b.jpg");
+        using var session = new PhotoLoadSession();
+        var frames = RecordFrames(session);
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.SetFile(file1);
+        c.True("缓存命中切图先上屏原片",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file1), TimeSpan.FromSeconds(5)),
+            "5s 内未上屏第一张");
+        session.ToggleEnhanced();
+        c.True("第一张增强就绪",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file1) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未完成第一张增强");
+
+        frames.Clear();
+        var previous = session.Image;
+        int generationBefore = session.Generation;
+        session.SetFile(file2);
+        c.True("等待增强期间屏上保留前一张且代际不变",
+            ReferenceEquals(previous, session.Image) && session.Generation == generationBefore,
+            "切图后画面或代际立即变化");
+        c.True("等待增强期间不把新图当作已上屏",
+            !session.IsDisplaying(file2) && !session.IsCurrentFileDisplayed && session.ImageFor(file2) == null,
+            "新文件尚未提交却已报告上屏");
+
+        c.True("缓存命中切图最终直接上屏增强图",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file2) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未提交新图增强帧");
+        c.Equal("最终提交携带新代际", generationBefore + 1, session.Generation);
+        var newGenerationFrames = frames.Where(frame => frame.Generation == generationBefore + 1).ToList();
+        c.Equal("新代际只提交一帧", 1, newGenerationFrames.Count);
+        c.True("新代际首帧即增强图", newGenerationFrames.All(frame => frame.Image != null && frame.Enhanced));
+        c.True("全程没有发出新图未增强原片帧",
+            frames.All(frame => frame.Generation <= generationBefore || frame.Enhanced),
+            "出现了新代际的非增强帧");
+    }
+
+    /// <summary>路径 B：切图未命中缓存、增强已开。清空后只提交一帧带图结果，且直接是增强图。</summary>
+    private static async Task CheckCacheMissNoFlashAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        const string name = "enhance-miss.jpg";
+        decoder.Sources[name] = (400, 300);
+        var file = new LocalFileRef(Path.Combine(root, name));
+        using var session = new PhotoLoadSession();
+        var frames = RecordFrames(session);
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.ToggleEnhanced();
+        session.SetFile(file);
+        c.True("未命中缓存切图先清空屏幕", session.Image == null && !session.IsCurrentFileDisplayed);
+        c.True("未命中缓存切图直接提交增强图",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未提交增强帧");
+        var imageFrames = frames.Where(frame => frame.Image != null).ToList();
+        c.Equal("清空后只提交一帧带图结果", 1, imageFrames.Count);
+        c.True("唯一带图帧即增强图", imageFrames.All(frame => frame.Enhanced));
+        c.True("带图帧即当前文件已上屏", session.IsCurrentFileDisplayed && session.IsDisplaying(file));
+    }
+
+    /// <summary>路径 C：代理 → Full 热替换。升级期间屏上始终是增强图，展示代际不推进，最终为非代理增强图。</summary>
+    private static async Task CheckHotSwapKeepsEnhancedAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        const string name = "enhance-hot-swap.jpg";
+        decoder.Sources[name] = (400, 300);
+        var file = new LocalFileRef(Path.Combine(root, name));
+        using var session = new PhotoLoadSession();
+        session.UpdateViewport(300, 200, needsFull: false);
+        session.ToggleEnhanced();
+        session.SetFile(file);
+        c.True("代理档增强图上屏",
+            await PumpUntilAsync(pump,
+                () => session.IsDisplaying(file) && session.EnhancedDisplay && session.IsProxy,
+                TimeSpan.FromSeconds(5)),
+            "5s 内未上屏代理增强图");
+        int generation = session.Generation;
+        var frames = RecordFrames(session);
+        session.UpdateViewport(300, 200, needsFull: true);
+        c.True("代理→Full 热替换最终为非代理增强图",
+            await PumpUntilAsync(pump,
+                () => session.IsDisplaying(file) && !session.IsProxy && session.EnhancedDisplay,
+                TimeSpan.FromSeconds(5)),
+            "5s 内未升级到 Full 增强图");
+        c.Equal("热替换不推进展示代际", generation, session.Generation);
+        c.True("热替换期间屏上始终是增强图",
+            frames.All(frame => frame.Image == null || frame.Enhanced),
+            "出现了退回原片的帧");
+        c.True("热替换产物为源尺寸增强图",
+            session.Image is { Width: 400, Height: 300 } && session.EnhancedDisplay);
+    }
+
+    /// <summary>路径 A 等待期间手动关闭增强：立即取消并把新图原片上屏，不滞留在旧图。</summary>
+    private static async Task CheckPendingToggleOffAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        var (file1, _) = await WarmCachedAsync(root, decoder, "enhance-toggle-a.jpg");
+        var (file2, cached2) = await WarmCachedAsync(root, decoder, "enhance-toggle-b.jpg");
+        using var session = new PhotoLoadSession();
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.SetFile(file1);
+        await PumpUntilAsync(pump, () => session.IsDisplaying(file1), TimeSpan.FromSeconds(5));
+        session.ToggleEnhanced();
+        c.True("关闭增强前置：第一张增强就绪",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file1) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未完成第一张增强");
+
+        session.SetFile(file2);
+        session.ToggleEnhanced();
+        c.True("等待增强期间关闭增强立即上屏新图原片",
+            session.IsDisplaying(file2) && !session.EnhancedDisplay,
+            "关闭后未立即提交新图原片");
+        c.True("关闭后屏上是新图原片实例", ReferenceEquals(cached2, session.Image));
+        await Task.Delay(100);
+        pump.Drain();
+        c.True("取消后不再回补迟到的增强帧",
+            session.IsDisplaying(file2) && !session.EnhancedDisplay && ReferenceEquals(cached2, session.Image),
+            "迟到的增强结果覆盖了新图原片");
+    }
+
+    /// <summary>路径 A 等待期间触发内存压力：关闭增强、发一次 Notice，并立即把新图原片上屏。</summary>
+    private static async Task CheckPendingTrimAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        var (file1, _) = await WarmCachedAsync(root, decoder, "enhance-trim-a.jpg");
+        var (file2, cached2) = await WarmCachedAsync(root, decoder, "enhance-trim-b.jpg");
+        using var session = new PhotoLoadSession();
+        int notices = 0;
+        session.Notice += _ => Interlocked.Increment(ref notices);
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.SetFile(file1);
+        await PumpUntilAsync(pump, () => session.IsDisplaying(file1), TimeSpan.FromSeconds(5));
+        session.ToggleEnhanced();
+        c.True("内存压力前置：第一张增强就绪",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file1) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未完成第一张增强");
+
+        session.SetFile(file2);
+        session.Trim(PressureLevel.Warning);
+        pump.Drain();
+        c.True("内存压力关闭增强并立即上屏新图原片",
+            session.IsDisplaying(file2) && !session.EnhancedDisplay && !session.IsEnhanced,
+            "内存压力后未立即提交新图原片");
+        c.True("内存压力后屏上是新图原片实例", ReferenceEquals(cached2, session.Image));
+        c.Equal("内存压力只发一次提示", 1, notices);
+    }
+
+    /// <summary>快速连翻：中间代际的待提交增强全部作废，最终只上屏最后一张的增强图且无租约泄漏。</summary>
+    private static async Task CheckRapidFlipAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        var files = new List<(IFileRef File, DecodedImage? Cached)>();
+        for (int i = 0; i < 4; i++)
+            files.Add(await WarmCachedAsync(root, decoder, $"enhance-rapid-{i}.jpg"));
+
+        PhotoLoadSession session = new();
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.ToggleEnhanced();
+        foreach (var (file, _) in files) session.SetFile(file);
+        var last = files[^1];
+        c.True("连翻后最终上屏最后一张的增强图",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(last.File) && session.EnhancedDisplay, TimeSpan.FromSeconds(5)),
+            "5s 内未上屏最后一张增强图");
+        c.Equal("连翻后展示代际只记录最后一次提交", files.Count, session.Generation);
+        c.True("连翻后不再显示更早的文件",
+            files.Take(files.Count - 1).All(entry => !session.IsDisplaying(entry.File)));
+        var displayed = session.Image;
+        c.True("最终展示图非空且为增强图", displayed != null && session.EnhancedDisplay && session.ImageFor(last.File) == displayed);
+        await Task.Delay(100);
+        pump.Drain();
+        c.True("迟到的中间增强结果不上屏",
+            session.IsDisplaying(last.File) && ReferenceEquals(displayed, session.Image) && session.EnhancedDisplay);
+
+        session.Dispose();
+        // 待提交槽与最终展示图都归还租约后，缓存条目淘汰应把像素真正交还池。
+        foreach (var (file, cached) in files)
+        {
+            BitmapLoader.RemoveCached(file.StorageId.Value, ImageSizeClass.Proxy);
+            c.True($"连翻无租约泄漏：{file.Name}", cached != null && cached.Pixels.Length == 0,
+                "缓存条目淘汰后像素仍在租约中");
+        }
+    }
+
+    /// <summary>当前图手动开关增强：开启瞬间保持原片并进入计算态，完成后原地替换，关闭立即还原原片。</summary>
+    private static async Task CheckManualToggleAsync(
+        Checks c, string root, SyntheticPresentationDecoder decoder, PumpDispatcher pump)
+    {
+        var (file, cached) = await WarmCachedAsync(root, decoder, "enhance-manual.jpg");
+        using var session = new PhotoLoadSession();
+        session.UpdateViewport(2000, 1500, needsFull: false);
+        session.SetFile(file);
+        c.True("手动开关前置：原片上屏",
+            await PumpUntilAsync(pump, () => session.IsDisplaying(file), TimeSpan.FromSeconds(5)),
+            "5s 内未上屏原片");
+        int generation = session.Generation;
+
+        session.ToggleEnhanced();
+        c.True("开启瞬间保持原片", ReferenceEquals(cached, session.Image) && !session.EnhancedDisplay);
+        c.True("开启瞬间进入计算态", session.IsEnhancing);
+        c.True("计算门槛内不显示药丸", !session.IsEnhancingVisible);
+        c.True("增强完成后原地替换",
+            await PumpUntilAsync(pump, () => session.EnhancedDisplay && !session.IsEnhancing, TimeSpan.FromSeconds(5)),
+            "5s 内未完成增强");
+        c.Equal("原地替换不推进展示代际", generation, session.Generation);
+        c.True("原地替换产物为新增强图", session.Image != null && !ReferenceEquals(cached, session.Image));
+
+        session.ToggleEnhanced();
+        c.True("关闭立即还原原片",
+            ReferenceEquals(cached, session.Image) && !session.EnhancedDisplay && !session.IsEnhancing);
+        c.Equal("关闭不推进展示代际", generation, session.Generation);
+    }
+
+    /// <summary>记录每次 Changed 时的对外快照（图、增强态、展示代际），用于断言零原片闪帧。</summary>
+    private static List<(DecodedImage? Image, bool Enhanced, int Generation)> RecordFrames(PhotoLoadSession session)
+    {
+        var frames = new List<(DecodedImage? Image, bool Enhanced, int Generation)>();
+        session.Changed += () => frames.Add((session.Image, session.EnhancedDisplay, session.Generation));
+        return frames;
+    }
+
+    /// <summary>小尺寸合成源并预热代理缓存：增强只在 8 位 sRGB 上算，小图让用例快速且稳定。</summary>
+    private static async Task<(IFileRef File, DecodedImage? Cached)> WarmCachedAsync(
+        string root, SyntheticPresentationDecoder decoder, string name)
+    {
+        decoder.Sources[name] = (400, 300);
+        var file = new LocalFileRef(Path.Combine(root, name));
+        var cached = await BitmapLoader.GetBitmapAsync(
+            file, DecodeSizeHint.ProxyTo(4000), DecodePriority.P0_Current, CancellationToken.None);
+        cached?.Release();
+        return (file, cached);
+    }
+
+    /// <summary>边泵送边等待条件成立：后台回 UI 线程的提交只在 <see cref="Drain"/> 时执行。</summary>
+    private static async Task<bool> PumpUntilAsync(PumpDispatcher dispatcher, Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            dispatcher.Drain();
+            if (condition()) return true;
+            await Task.Delay(10);
+        }
+        dispatcher.Drain();
+        return condition();
+    }
+
     /// <summary>确定性合成展示图：源尺寸与显示尺寸可不同，用于构造布局与几何边界。</summary>
     private static DecodedImage CreateImage(
         int width, int height, int sourceWidth, int sourceHeight, PixelEncoding encoding)
@@ -381,6 +665,85 @@ internal static class PresentationCacheChecks
 
         public PixelEncoding Select(ImageSizeClass sizeClass, PressureLevel pressure)
             => sizeClass == ImageSizeClass.Full ? Full : Proxy;
+    }
+
+    /// <summary>
+    /// 手动泵送的 UI 调度器：后台线程"回到 UI 线程提交"的回调进入队列，由用例显式执行，
+    /// 从而把"增强尚未提交"的窗口变成确定状态（同步内联调度器会让该窗口无法观察）。
+    /// </summary>
+    private sealed class PumpDispatcher : IUiDispatcher
+    {
+        private readonly object _gate = new();
+        private readonly Queue<Action> _queue = new();
+
+        public System.Reactive.Concurrency.IScheduler MainThreadScheduler { get; } =
+            System.Reactive.Concurrency.ImmediateScheduler.Instance;
+
+        public bool CheckAccess() => true;
+
+        public void Post(Action action, UiPriority priority = UiPriority.Normal) => Enqueue(action);
+
+        public Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Enqueue(() =>
+            {
+                try
+                {
+                    action();
+                    completion.TrySetResult();
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            });
+            return completion.Task;
+        }
+
+        public Task<T> InvokeAsync<T>(Func<T> func, UiPriority priority = UiPriority.Normal)
+        {
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Enqueue(() =>
+            {
+                try
+                {
+                    completion.TrySetResult(func());
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            });
+            return completion.Task;
+        }
+
+        /// <summary>在当前线程执行队列中的回调；执行期间新入队的下一轮继续执行。</summary>
+        public int Drain()
+        {
+            int executed = 0;
+            for (int round = 0; round < 256; round++)
+            {
+                Action[] batch;
+                lock (_gate)
+                {
+                    if (_queue.Count == 0) break;
+                    batch = _queue.ToArray();
+                    _queue.Clear();
+                }
+                foreach (var action in batch)
+                {
+                    action();
+                    executed++;
+                }
+            }
+            return executed;
+        }
+
+        private void Enqueue(Action action)
+        {
+            lock (_gate) _queue.Enqueue(action);
+        }
     }
 
     private sealed class InlineDispatcher : IUiDispatcher

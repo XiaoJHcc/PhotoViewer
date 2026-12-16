@@ -8,8 +8,10 @@
  * }
  *
  * 主图展示产物在会话内按照片 id 保留最近若干份（cacheLimit，取设置里的缓存数量上限）：
- * 切到的照片若已有满足当前档位的产物，即同步换上新 surface（STATE-01「保留前一张」）；
+ * 切到的照片若已有满足当前档位的产物，增强关闭时即同步换上新 surface（STATE-01「保留前一张」）；
  * 档位不足或没有产物则清图走黑屏加载（低分辨率顶替默认禁用）。
+ * 雾天增强已开启时，新产物的原片不单独上屏：缓存命中暂留前一张展示图、未命中保持黑屏、
+ * 同图热替换保留当前增强代理，待后台解码与增强完成后一次提交新增强图。
  *
  * new PhotoSession({ t, clock, decoder, onChange, cacheLimit })
  *     show(photo, { proxyLongEdge, wantFull }) -> boolean 切图；photo 为 null 进入空态
@@ -68,6 +70,8 @@ export class PhotoSession {
         this._surface = null;
         this._original = null;
         this._tier = "none";
+        // 已解码但尚未提交的展示产物：增强开启时由它携带新图原片、档位与覆盖，等增强完成再原子上屏。
+        this._pending = null;
         this._loadingHint = false;
         this._error = null;
         this._enhance = false;
@@ -128,18 +132,21 @@ export class PhotoSession {
             return true;
         }
 
-        this._cancelEnhance();
+        // 增强已开启时沿用仍在屏上的「计算中」药丸，避免切图重算期间提示闪烁；
+        // 待提交窗口里的旧产物随本轮请求一起作废。
+        const keepBusy = this._enhance && this._busy;
+        this._abortEnhance();
+        this._clearBusyTimer();
+        this._busy = keepBusy;
+        this._pending = null;
         this._generation++;
         this._abort(this._proxyReq);
         this._abort(this._fullReq);
         this._proxyReq = null;
         this._fullReq = null;
         this._clearLoadingHint();
-        this._stopBusy();
 
         this._photo = photo;
-        this._original = null;
-        this._tier = "none";
         this._error = null;
         this._loadingHint = false;
         this._wantFull = wantFull;
@@ -150,16 +157,26 @@ export class PhotoSession {
             // STATE-01：缓存档位已满足当前需求，只剩上屏——保留前一张直到这次 emit 换上新图，
             // 不插黑帧、不起加载提示计时；新 surface 与新几何在同一次调用里生效。
             this._cacheSurface(photo.id, cached);
-            this._surface = cached.surface;
-            this._original = cached.surface;
-            this._tier = cached.tier;
-            this._proxyLongEdgeUsed = cached.longEdge;
-            if (this._enhance) this._startEnhance();
+            const entry = {
+                surface: cached.surface,
+                tier: cached.tier,
+                longEdge: cached.longEdge,
+                sourceEdge: cached.sourceEdge,
+            };
+            if (this._enhance) {
+                // IMAGE-07：增强未命中时保留前一张展示图，后台算完再原子提交新增强图；
+                // 屏上本为空或错误态则保持黑屏，不先插入新图原片。
+                this._startEnhance({ pending: entry });
+            } else {
+                this._commitSurface(entry);
+            }
             this._emit();
             return true;
         }
 
         this._surface = null;
+        this._original = null;
+        this._tier = "none";
         // IMAGE-10 / STATE-01：缓存不满足需求即按未命中清旧图；低分辨率顶替默认禁用，
         // 需要 Full 而屏上只有代理时不得先拿代理顶替。
         this._emit();
@@ -187,12 +204,13 @@ export class PhotoSession {
             this._fullReq = null;
             this._clearLoadingHint();
         } else if (this._photo && !this._error) {
-            if (!this._surface) {
+            const used = this._pending ? this._pending.longEdge : this._proxyLongEdgeUsed ?? 0;
+            if (!this._surface && !this._pending) {
                 this._startLoadingHint();
                 this._requestProxy({ longEdge: this._proxyLongEdge, keepSurface: false });
-            } else if (this._wantFull && this._tier !== "full") {
+            } else if (this._wantFull && this._effectiveTier() !== "full") {
                 this._requestFull();
-            } else if (this._tier === "proxy" && this._proxyLongEdgeUsed < this._proxyLongEdge) {
+            } else if (this._effectiveTier() === "proxy" && used < this._proxyLongEdge) {
                 this._requestProxy({ longEdge: this._proxyLongEdge, keepSurface: true });
             }
         }
@@ -209,9 +227,13 @@ export class PhotoSession {
         const next = Number(px);
         if (!Number.isFinite(next) || next <= 0 || next === this._proxyLongEdge) return;
         this._proxyLongEdge = next;
-        if (!this._photo || this._error || this._tier === "full") return;
+        if (!this._photo || this._error) return;
 
-        if (!this._surface) {
+        const tier = this._effectiveTier();
+        if (tier === "full") return;
+        const used = this._pending ? this._pending.longEdge : this._proxyLongEdgeUsed ?? 0;
+
+        if (!this._surface && !this._pending) {
             if (this._proxyReq) {
                 // 首张代理尚未上屏：按新档位重发，加载提示照常计时
                 this._abort(this._proxyReq);
@@ -220,10 +242,9 @@ export class PhotoSession {
             }
             return;
         }
-        if (this._tier !== "proxy") return;
-        const used = this._proxyLongEdgeUsed ?? 0;
+        if (tier !== "proxy") return;
         if (next <= used) return;
-        // 代理覆盖不足：后台重出，新图到达前旧代理维持上屏
+        // 代理覆盖不足：后台重出，新图到达前旧代理或其增强图维持上屏
         this._requestProxy({ longEdge: next, keepSurface: true });
     }
 
@@ -239,18 +260,19 @@ export class PhotoSession {
         // MENU-07：无当前照片时增强不可开
         if (next && !this._photo) return false;
         if (next === this._enhance) {
-            if (next && this._original && !this._enhanceReq) this._startEnhance();
+            if (next && this._original && !this._enhanceReq) this._startEnhance({ revealOriginal: true });
             return this._enhance;
         }
         this._enhance = next;
         if (!next) {
             // IMAGE-07：关闭立即还原原片
             this._cancelEnhance();
-            this._surface = this._original;
+            if (this._pending) this._commitPendingOriginal();
+            else this._surface = this._original;
             this._emit();
             return false;
         }
-        if (this._original) this._startEnhance();
+        if (this._original) this._startEnhance({ revealOriginal: true });
         this._emit();
         return true;
     }
@@ -259,7 +281,8 @@ export class PhotoSession {
         if (!this._enhance) return false;
         this._enhance = false;
         this._cancelEnhance();
-        this._surface = this._original;
+        if (this._pending) this._commitPendingOriginal();
+        else this._surface = this._original;
         this._setToast(getString("status.enhanceClosedForMemory"));
         this._emit();
         return true;
@@ -298,24 +321,30 @@ export class PhotoSession {
     _onProxy(gen, req, result) {
         if (gen !== this._generation || this._proxyReq !== req) return;
         this._proxyReq = null;
-        if (req.keepSurface && this._tier !== "proxy") return;
+        if (req.keepSurface && this._effectiveTier() !== "proxy") return;
         if (!result || !result.surface) {
             if (!req.keepSurface) this._proxyFailed();
             return;
         }
+        const hintWasVisible = this._loadingHint;
         this._clearLoadingHint();
-        this._original = result.surface;
-        this._surface = result.surface;
-        this._tier = "proxy";
-        this._proxyLongEdgeUsed = this._coverage(result, req.longEdge);
-        // STATE-01：上屏产物进内存缓存，之后切回这张照片直接换图。
-        this._cacheSurface(this._photo?.id, {
+        const entry = {
             surface: result.surface,
             tier: "proxy",
-            longEdge: this._proxyLongEdgeUsed,
+            longEdge: this._coverage(result, req.longEdge),
             sourceEdge: this._sourceEdge(),
-        });
-        if (this._enhance) this._startEnhance();
+        };
+        // STATE-01：上屏产物进内存缓存，之后切回这张照片直接换图。
+        this._cacheSurface(this._photo?.id, entry);
+        if (this._enhance) {
+            // IMAGE-07：解码完成后不把未增强原片写进 _surface；切图未命中保持黑屏，
+            // 代理增大保留当前增强代理，等增强完成一次性提交。
+            this._startEnhance({ pending: entry });
+            if (this._wantFull) this._requestFull();
+            if (hintWasVisible) this._emit();
+            return;
+        }
+        this._commitSurface(entry);
         if (this._wantFull) this._requestFull();
         this._emit();
     }
@@ -332,6 +361,7 @@ export class PhotoSession {
         this._abort(this._fullReq);
         this._fullReq = null;
         this._cancelEnhance();
+        this._pending = null;
         this._stopBusy();
         this._surface = null;
         this._original = null;
@@ -346,7 +376,7 @@ export class PhotoSession {
 
     _requestFull() {
         if (this._suspended) return;
-        if (!this._photo || this._tier !== "proxy" || this._fullReq) return;
+        if (!this._photo || this._effectiveTier() !== "proxy" || this._fullReq) return;
         const gen = this._generation;
         const req = { gen, ctl: new AbortController() };
         this._fullReq = req;
@@ -372,17 +402,20 @@ export class PhotoSession {
         // 全分辨率已覆盖一切代理需求，在途的重出代理作废
         this._abort(this._proxyReq);
         this._proxyReq = null;
-        this._original = result.surface;
-        this._surface = result.surface;
-        this._tier = "full";
-        // STATE-01：Full 覆盖代理成为该照片的展示产物，胶片栏缓存细边也以此为口径。
-        this._cacheSurface(this._photo?.id, {
+        const entry = {
             surface: result.surface,
             tier: "full",
             longEdge: this._coverage(result, 0),
             sourceEdge: this._sourceEdge(),
-        });
-        if (this._enhance) this._startEnhance();
+        };
+        // STATE-01：Full 覆盖代理成为该照片的展示产物，胶片栏缓存细边也以此为口径。
+        this._cacheSurface(this._photo?.id, entry);
+        if (this._enhance) {
+            // IMAGE-07：代理→Full 热替换期间保留当前增强代理，新档位增强完成后一帧直接替换。
+            this._startEnhance({ pending: entry });
+            return;
+        }
+        this._commitSurface(entry);
         this._emit();
     }
 
@@ -399,15 +432,19 @@ export class PhotoSession {
         this._emit();
     }
 
-    _startEnhance() {
-        if (!this._enhance || !this._original || this._error) return;
+    _startEnhance({ pending = null, revealOriginal = false } = {}) {
+        if (!this._enhance || this._error) return;
+        const target = pending ? pending.surface : this._original;
+        if (!target) return;
+        if (pending) this._pending = pending;
+        else if (!revealOriginal) this._pending = null;
         this._abortEnhance();
         const token = ++this._enhanceToken;
         const ctl = new AbortController();
-        this._enhanceReq = { ctl, token };
-        const original = this._original;
-        // IMAGE-07：计算期间继续显示原片；新产物到达时先回到原片再重算
-        this._surface = original;
+        this._enhanceReq = { ctl, token, pending };
+        // IMAGE-07：手动在当前照片开启时计算期间继续显示原片；
+        // 切图/热替换的待提交窗口由 _surface 保留前一张展示图或黑屏，不回到未增强原片。
+        if (revealOriginal) this._surface = target;
         if (!this._busy) {
             this._clearBusyTimer();
             this._busyTimer = this._clock.setTimeout(() => {
@@ -419,7 +456,7 @@ export class PhotoSession {
         }
         let promise;
         try {
-            promise = this._decoder.enhance(original, { signal: ctl.signal });
+            promise = this._decoder.enhance(target, { signal: ctl.signal });
         } catch (error) {
             promise = Promise.reject(error);
         }
@@ -429,6 +466,12 @@ export class PhotoSession {
                 this._enhanceReq = null;
                 this._clearBusyTimer();
                 this._busy = false;
+                if (pending && this._pending === pending) {
+                    this._original = pending.surface;
+                    this._tier = pending.tier;
+                    this._proxyLongEdgeUsed = pending.longEdge;
+                    this._pending = null;
+                }
                 this._surface = result;
                 this._emit();
             },
@@ -437,10 +480,38 @@ export class PhotoSession {
                 this._enhanceReq = null;
                 this._clearBusyTimer();
                 this._busy = false;
-                this._surface = this._original;
+                // IMAGE-07：失败立即回落提交待提交的新图原片，不滞留旧图，也不自动重试。
+                if (pending && this._pending === pending) this._commitPendingOriginal();
+                else this._surface = this._original;
                 this._emit();
             },
         );
+    }
+
+    _commitSurface(entry) {
+        this._pending = null;
+        this._original = entry.surface;
+        this._surface = entry.surface;
+        this._tier = entry.tier;
+        this._proxyLongEdgeUsed = entry.longEdge;
+    }
+
+    _commitPendingOriginal() {
+        const pending = this._pending;
+        if (!pending) {
+            this._surface = this._original;
+            return;
+        }
+        this._pending = null;
+        this._original = pending.surface;
+        this._surface = pending.surface;
+        this._tier = pending.tier;
+        this._proxyLongEdgeUsed = pending.longEdge;
+    }
+
+    // 对外展示档位：待提交窗口里仍是屏上旧图档位，视口/升级判断按新图待提交档位进行。
+    _effectiveTier() {
+        return this._pending ? this._pending.tier : this._tier;
     }
 
     _cancelEnhance() {
@@ -469,6 +540,7 @@ export class PhotoSession {
         this._surface = null;
         this._original = null;
         this._tier = "none";
+        this._pending = null;
         this._error = null;
         this._wantFull = false;
         this._proxyLongEdgeUsed = null;

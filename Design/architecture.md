@@ -30,7 +30,7 @@
 ### 5.1 图片加载流水线
 
 1. **触发**：`MainViewModel.CurrentFile` 变化（用户切换图片）。
-2. **分发**：各原生壳在 `CurrentFile` 变化时调用 `PhotoLoadSession.SetFile`，会话递增单调的**代际计数器**并调用 `BitmapLoader.GetBitmapAsync`：所需档位已在内存缓存时同步换上新图，旧图留屏到新纹理上屏（不插黑帧）；不在缓存中才立即把屏上产物置空（旧图不会冒充当前照片）并异步解码（STATE-01）。平台展示解码器实现 `IQuickPreviewDecoder` 时（已登记范围：RAW 初次解码），同一空窗期先上屏同源低分辨率顶替预览，真产物到达后原地替换；顶替图不入缓存、不触发上屏信号，真解码失败时撤下并按无图报错（STATE-02）。宿主按会话 `Generation` 区分切图与代理↔Full 热替换。
+2. **分发**：各原生壳在 `CurrentFile` 变化时调用 `PhotoLoadSession.SetFile`，会话推进内部请求代际并调用 `BitmapLoader.GetBitmapAsync`：所需档位已在内存缓存时同步换上新图，旧图留屏到新纹理上屏（不插黑帧）；雾天增强已开启且需重算时保留前一张展示图，直到新增强图上屏；不在缓存中才立即把屏上产物置空（旧图不会冒充当前照片）并异步解码（STATE-01）。平台展示解码器实现 `IQuickPreviewDecoder` 时（已登记范围：RAW 初次解码），同一空窗期先上屏同源低分辨率顶替预览，真产物到达后原地替换；顶替图不入缓存、不触发上屏信号，真解码失败时撤下并按无图报错（STATE-02）。宿主按会话对外展示代际 `Generation` 区分切图与代理↔Full 热替换。
 3. **分级代理解码**：适应态/浏览先解码**代理图**（目标 = 主图适应区物理像素框 × `image.proxy.overscan` 1.0，按每张照片显示朝向等比适配且不放大源图，代理像素与 Fit 态绘制矩形一致——配合 Fit 态物理整像素吸附做到单次降采样直接上屏；Apple 走 `CGImageSourceCreateThumbnailAtIndex`、JPEG 走 Skia codec 子采样、Windows/Android HEIF 走 HEVC 瓦片并行解码 + YUV 域重采样、RAW 走平台原生/WIC/LibRaw 缩解码，Android 普通 JPEG 与 HEIF/RAW 统一 Mitchell 核）上屏；**缩放超出代理能力 / 分析栏可见（细节预览要 100% 源）**时按需后台解码 Full，就绪后**同变换热替换**（几何基准 = 全分辨率逻辑尺寸，EXIF/`ImageOrientationInfo` 推导，`ImageSize` 恒定故无跳变）；快速翻页代际闸作废在途 Full。100% 及以上放大永远以 Full 呈现（硬约束）。缓存层两级条目同驻统一 LRU（`(StorageItemId, 尺寸档)` 键，Proxy 档命中规则：按源尺寸与显示朝向计算适应区目标，已有代理长边达到目标长边（允许 ±1px 平台取整容差）且保真度足够即复用）。**跨档复用**：请求代理时若同一 `StorageItemId` 的 Full 已驻留、长边足够且保真度不低于本次需求，直接返回 Full 而不解代理（F16 覆盖 8 位请求；iPad 8 位 Full 不满足 F16 代理请求，不得降保真度）。反向在 Full 档未命中时，只有代理产物已达源分辨率（图像长短边分别不小于已知源长短边）且保真度足够才可直接满足 Full 请求；同步缓存查询与异步请求遵循同一规则，只借原实例与调用方租约、不复制像素也不增加 Full 缓存条目。当前图（P0）代理解码失败时解码器自动回退解码 Full；两档都失败才由加载会话报「无法打开该图片」，屏上已有代理而 Full 失败只给非阻塞提示（IMAGE-03、STATE-02）。
 4. **缓存 / 解码**（`BitmapLoader.GetBitmapAsync` 以 **P0** 运行，并由 `DecodeScheduler.TrackP0` 包裹，使后台工作线程在期间暂停）：
    - 先查 **LRU 内存缓存**，命中立即返回。
@@ -182,4 +182,3 @@
 - **输入行为**：命令表与手势映射在 `PhotoViewer.Shared/InputCommandMap.cs` + 各端输入适配（`MacInput` / `AppleInputMapping` / `WindowsInput` / `AndroidInputMapping`）；横向滚轮行为由各端原生滚动事件直接实现。
 
 ---
-

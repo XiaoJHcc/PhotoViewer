@@ -56,9 +56,10 @@ public static class ColorEngine
 
     /// <summary>转换为 BGRA8 sRGB，保留旧分析与模型输入所需的字节布局。</summary>
     /// <param name="source">已解码图像。</param>
+    /// <param name="cancellationToken">取消令牌；取消后抛 <see cref="OperationCanceledException"/>，源像素不变、已租目标缓冲归还池。</param>
     /// <returns>须由调用方释放的 sRGB 图像。</returns>
-    public static DecodedImage ToSrgb8(DecodedImage source)
-        => Convert(source, PixelEncoding.Bgra32, ImageColorSpace.Srgb, Srgb);
+    public static DecodedImage ToSrgb8(DecodedImage source, CancellationToken cancellationToken = default)
+        => ConvertCore(source, PixelEncoding.Bgra32, ImageColorSpace.Srgb, Srgb, cancellationToken: cancellationToken);
 
     /// <summary>转换为 8 位 Display P3（RGBA 字节序、sRGB 传递曲线），供 8 位展示档在保色处理后回到原展示编码。</summary>
     /// <param name="source">已解码图像（通常是刚处理过的 sRGB8 副本）。</param>

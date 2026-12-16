@@ -46,7 +46,7 @@ public static class ImageEnhancer
             // 按行拷贝（考虑源 stride 的对齐填充）：此后与源图像解耦，即便源被 LRU 淘汰释放也不影响后续运算。
             for (int y = 0; y < source.Height; y++)
                 Array.Copy(source.Pixels, (long)y * source.Stride, pixels, (long)y * stride, stride);
-            EqualizeLuminance(pixels, source.Width, source.Height, stride, source.Encoding);
+            EqualizeLuminance(pixels, source.Width, source.Height, stride, source.Encoding, CancellationToken.None);
             return ImageBufferPool.CreateImage(pixels, source.Width, source.Height, stride, source.Encoding,
                 source.ColorSpace, source.SourceWidth, source.SourceHeight, source.Orientation, source.IccProfile.ToArray());
         }
@@ -62,10 +62,11 @@ public static class ImageEnhancer
     /// 只在调用方已持有独立缓冲时使用（例如展示会话刚转换出来的 sRGB8 副本），共享缓存里的原图绝不可走这条路径。
     /// </summary>
     /// <param name="image">调用方独占且可写的 8 位图像（允许非紧凑 stride）。</param>
-    public static void EnhanceInPlace(DecodedImage image)
+    /// <param name="cancellationToken">取消令牌；取消后抛 <see cref="OperationCanceledException"/>，由调用方丢弃该图。</param>
+    public static void EnhanceInPlace(DecodedImage image, CancellationToken cancellationToken = default)
     {
         ValidateEncoding(image);
-        EqualizeLuminance(image.Pixels, image.Width, image.Height, image.Stride, image.Encoding);
+        EqualizeLuminance(image.Pixels, image.Width, image.Height, image.Stride, image.Encoding, cancellationToken);
     }
 
     /// <summary>
@@ -74,24 +75,27 @@ public static class ImageEnhancer
     /// F16 线性表面（Mac 全档、iPad 代理）仍回 F16 线性 scRGB。源的像素不被修改，返回图由调用方负责释放。
     /// </summary>
     /// <param name="source">当前展示档的解码产物（由缓存/会话持有，本方法只读）。</param>
+    /// <param name="cancellationToken">取消令牌；取消后抛 <see cref="OperationCanceledException"/>，已租缓冲全部归还。</param>
     /// <returns>增强后的展示图（调用方负责释放）。</returns>
-    public static DecodedImage EnhanceToDisplay(DecodedImage source)
+    public static DecodedImage EnhanceToDisplay(DecodedImage source, CancellationToken cancellationToken = default)
     {
-        var working = ColorEngine.ToSrgb8(source);
+        var working = ColorEngine.ToSrgb8(source, cancellationToken);
         DecodedImage? exclusive = null;
         try
         {
             if (ReferenceEquals(working, source))
             {
                 // 源本身就是 sRGB8 时转换会原样返回同一实例；增强必须写在独占副本上，不能改到缓存里的原图。
+                cancellationToken.ThrowIfCancellationRequested();
                 exclusive = SkiaImageCodec.Crop(source, 0, 0, source.Width, source.Height)
                     ?? throw new InvalidOperationException("增强预览的独占副本创建失败");
                 working.Release();
                 working = exclusive;
                 exclusive = null;
             }
-            EnhanceInPlace(working);
-            return ColorEngine.ToDisplayEncoding(working, source.Encoding, source.ColorSpace, source.IccProfile);
+            EnhanceInPlace(working, cancellationToken);
+            return ColorEngine.ToDisplayEncoding(working, source.Encoding, source.ColorSpace, source.IccProfile,
+                cancellationToken);
         }
         finally
         {
@@ -118,8 +122,11 @@ public static class ImageEnhancer
     /// <param name="height">像素高。</param>
     /// <param name="stride">每行字节数。</param>
     /// <param name="encoding">8 位像素编码（决定通道顺序与每像素字节数）。</param>
-    private static void EqualizeLuminance(byte[] pixels, int width, int height, int stride, PixelEncoding encoding)
+    /// <param name="cancellationToken">取消令牌：逐阶段检查，取消后像素不再被继续改写。</param>
+    private static void EqualizeLuminance(byte[] pixels, int width, int height, int stride, PixelEncoding encoding,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         int bpp = DecodedImage.BytesPerPixel(encoding);
         bool isBgr = encoding == PixelEncoding.Bgra32;
         int rIdx = isBgr ? 2 : 0;
@@ -128,7 +135,7 @@ public static class ImageEnhancer
         // 1) 亮度直方图（BT.601：0.299R + 0.587G + 0.114B，定点近似）；分区统计后合并。
         var hist = new int[256];
         int partitions = Math.Min(HistogramPartitions, Math.Max(1, height));
-        Parallel.For(0, partitions, () => new int[256],
+        Parallel.For(0, partitions, new ParallelOptions { CancellationToken = cancellationToken }, () => new int[256],
             (partition, _, local) =>
             {
                 int start = (int)((long)height * partition / partitions);
@@ -147,6 +154,8 @@ public static class ImageEnhancer
             },
             local => { lock (hist) for (int k = 0; k < 256; k++) hist[k] += local[k]; });
 
+        // 分区合并完成后、LUT 构建前再检查一次：取消时不再改写任何像素。
+        cancellationToken.ThrowIfCancellationRequested();
         long total = 0;
         for (int k = 0; k < 256; k++) total += hist[k];
         if (total == 0) return;
@@ -178,7 +187,8 @@ public static class ImageEnhancer
         }
 
         // 4) 保色度重建：ch' = Y' + s·(ch − Y)。逐行并行，逐像素逻辑见 <see cref="ReconstructRow"/>。
-        Parallel.For(0, height, y => ReconstructRow(pixels, width, stride, bpp, rIdx, bIdx, lut, y));
+        Parallel.For(0, height, new ParallelOptions { CancellationToken = cancellationToken },
+            y => ReconstructRow(pixels, width, stride, bpp, rIdx, bIdx, lut, y));
     }
 
     /// <summary>保色度重建单行（并行任务按行调用，逐行无共享写）。</summary>

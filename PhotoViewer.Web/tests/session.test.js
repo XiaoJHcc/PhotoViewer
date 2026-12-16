@@ -91,6 +91,21 @@ async function loadProxy(harnessRef, index, result) {
     await flush();
 }
 
+// A 已上屏增强图、B 已有代理缓存的稳定起点：随后切回 B 命中缓存，用于验证增强暂留窗口。
+async function primeEnhancedAWithCachedB(h) {
+    const a = fakePhoto("A.JPG");
+    const b = fakePhoto("B.JPG");
+    h.session.show(a);
+    await loadProxy(h, 0, proxySurface("A"));
+    h.session.show(b);
+    await loadProxy(h, 1, proxySurface("B"));
+    h.session.show(a);
+    h.session.setEnhance(true);
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A" });
+    await flush();
+    return { a, b, enhancedA: h.session.snapshot().surface };
+}
+
 test("STATE-01：未命中缓存的切图立即清旧图，300 ms 内完成不显示加载提示", async () => {
     const h = harness();
     const a = fakePhoto("A.JPG");
@@ -588,7 +603,7 @@ test("IMAGE-07：600 ms 完成显示药丸后收起，雾天增强图原地替�
     assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A" });
 });
 
-test("IMAGE-07：雾天增强跨切图持续生效，新产物先显示原片再重算", async () => {
+test("IMAGE-07：增强已开启时未命中切图保持黑屏，解码增强完成后直接上新增强图", async () => {
     const h = harness();
     h.session.show(fakePhoto("A.JPG"));
     await loadProxy(h, 0, proxySurface("A"));
@@ -597,43 +612,268 @@ test("IMAGE-07：雾天增强跨切图持续生效，新产物先显示原片再
     await flush();
     assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A" });
 
-    h.session.show(fakePhoto("B.JPG"));
+    const b = fakePhoto("B.JPG");
+    h.session.show(b);
     assert.equal(h.session.snapshot().enhance, true);
+    assert.equal(h.session.snapshot().surface, null, "未命中切图仍显示旧图");
+    h.clock.advance(300);
+    assert.equal(h.session.snapshot().loadingHint, true);
+
+    const mark = h.snapshots.length;
     await loadProxy(h, 1, proxySurface("B"));
     assert.equal(h.enhanceCalls.length, 2);
-    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" });
+    assert.equal(h.session.snapshot().surface, null, "解码完成后插入了未增强原片");
+    assert.ok(
+        h.snapshots.slice(mark).every((snapshot) => snapshot.surface === null || snapshot.surface.kind === "enhanced"),
+        "切图到增强就绪之间出现未增强原片帧",
+    );
 
     h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "B" });
     await flush();
     assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "B" });
     assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "B" });
+    assert.equal(h.session.snapshot().photoId, b.id);
+    assert.equal(h.session.snapshot().loadingHint, false);
 });
 
-test("IMAGE-07：代理→Full 后自动重算，重算期间药丸保持不闪", async () => {
+test("IMAGE-07：代理→Full 期间保留当前增强代理，新档位增强完成后一帧热替换", async () => {
     const h = harness();
     h.session.show(fakePhoto("A.JPG"));
     await loadProxy(h, 0, proxySurface("A"));
     h.session.setEnhance(true);
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A" });
+
     h.clock.advance(600);
-    assert.equal(h.session.snapshot().busy, true);
+    assert.equal(h.session.snapshot().busy, false);
 
     h.session.setWantFull(true);
     h.decodeCalls[1].pending.resolve(fullSurface("A"));
     await flush();
-    assert.equal(h.session.snapshot().tier, "full");
-    assert.equal(h.session.snapshot().busy, true);
-    assert.deepEqual(h.session.snapshot().surface, { kind: "full", tag: "A" });
+    assert.equal(h.session.snapshot().tier, "proxy", "Full 原片提前改变了展示档位");
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A" }, "Full 原片替换了增强代理");
     assert.equal(h.enhanceCalls.length, 2);
+    h.clock.advance(600);
+    assert.equal(h.session.snapshot().busy, true);
 
     h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "stale" });
     await flush();
-    assert.deepEqual(h.session.snapshot().surface, { kind: "full", tag: "A" });
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A" });
 
     h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "A-full" });
     await flush();
     assert.equal(h.session.snapshot().busy, false);
+    assert.equal(h.session.snapshot().tier, "full");
     assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A-full" });
     assert.deepEqual(h.session.snapshot().original, { kind: "full", tag: "A" });
+});
+
+test("IMAGE-07：增强已开启时缓存命中切图保留前一张增强图，算完一次性提交新增强图", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const { b, enhancedA } = await primeEnhancedAWithCachedB(h);
+
+    const mark = h.snapshots.length;
+    h.session.show(b);
+    assert.equal(h.session.snapshot().photoId, b.id);
+    assert.equal(h.session.snapshot().surface, enhancedA, "缓存命中先切到了新图原片");
+    assert.equal(h.session.snapshot().tier, "proxy", "待提交窗口提前改变了展示档位");
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "A" }, "待提交窗口提前提交了新图原片");
+    assert.equal(h.decodeCalls.length, 2, "命中缓存仍发起了重新解码");
+    assert.equal(h.enhanceCalls.length, 2);
+    assert.deepEqual(h.enhanceCalls[1].surface, { kind: "proxy", tag: "B" });
+    assert.ok(
+        h.snapshots.slice(mark).every((snapshot) => snapshot.surface === null || snapshot.surface.kind === "enhanced"),
+        "暂留窗口出现未增强原片帧",
+    );
+
+    h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "B" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "B" });
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "B" });
+    assert.equal(h.session.snapshot().tier, "proxy");
+    assert.equal(h.session.snapshot().busy, false);
+});
+
+test("IMAGE-07：增强已开启时缓存命中切图若屏上无图则清错保持黑屏，就绪后直接出新增强图", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const a = fakePhoto("A.JPG");
+    const b = fakePhoto("B.JPG");
+    const c = fakePhoto("C.JPG");
+    h.session.show(a);
+    await loadProxy(h, 0, proxySurface("A"));
+    h.session.show(b);
+    await loadProxy(h, 1, proxySurface("B"));
+    h.session.show(c);
+    h.decodeCalls[2].pending.reject(new Error("decode failed"));
+    await flush();
+    assert.notEqual(h.session.snapshot().error, null);
+
+    h.session.setEnhance(true);
+    h.session.show(b);
+    assert.equal(h.session.snapshot().error, null, "切到缓存命中照片后仍残留错误态");
+    assert.equal(h.session.snapshot().surface, null, "无前一张时未保持黑屏");
+    assert.equal(h.enhanceCalls.length, 1);
+
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "B" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "B" });
+});
+
+test("IMAGE-07：未命中切图的解码产物在增强待提交时已写入缓存，切回不再解码", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const a = fakePhoto("A.JPG");
+    const b = fakePhoto("B.JPG");
+    h.session.show(a);
+    await loadProxy(h, 0, proxySurface("A"));
+    h.session.setEnhance(true);
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A" });
+    await flush();
+
+    h.session.show(b);
+    await loadProxy(h, 1, proxySurface("B"));
+    assert.equal(h.session.snapshot().surface, null);
+
+    h.session.show(a);
+    assert.equal(h.decodeCalls.length, 2, "切回已有缓存的照片仍发起了解码");
+    h.session.show(b);
+    assert.equal(h.decodeCalls.length, 2, "增强待提交的新图未写入缓存");
+    assert.equal(h.enhanceCalls.length, 4);
+
+    h.enhanceCalls[3].pending.resolve({ kind: "enhanced", tag: "B" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "B" });
+});
+
+test("IMAGE-07：增强已开启时代理增大保留当前增强代理，直到新档位增强完成", async () => {
+    const h = harness();
+    h.session.show(fakePhoto("A.JPG"), { proxyLongEdge: 800 });
+    await loadProxy(h, 0, proxySurface("A", 800));
+    h.session.setEnhance(true);
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A" });
+    await flush();
+    const enhancedA = h.session.snapshot().surface;
+
+    h.session.setProxyLongEdge(1600);
+    assert.equal(h.decodeCalls.length, 2);
+    assert.equal(h.decodeCalls[1].options.longEdge, 1600);
+    await loadProxy(h, 1, proxySurface("A2", 1600));
+    assert.equal(h.session.snapshot().surface, enhancedA, "更大代理的原片提前替换了增强图");
+    assert.equal(h.session.snapshot().tier, "proxy");
+    assert.equal(h.enhanceCalls.length, 2);
+
+    h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "A2" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A2" });
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "A2" });
+});
+
+test("IMAGE-07：待提交窗口内补发 Full 请求，先提交代理增强再热替换到 Full 增强", async () => {
+    const h = harness();
+    h.session.show(fakePhoto("A.JPG"), { proxyLongEdge: 1600 });
+    await loadProxy(h, 0, proxySurface("A", 1600));
+    h.session.setEnhance(true);
+
+    h.session.setWantFull(true);
+    assert.equal(h.decodeCalls.length, 2);
+    assert.equal(h.decodeCalls[1].tier, "full");
+
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A-proxy" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A-proxy" });
+
+    h.decodeCalls[1].pending.resolve(fullSurface("A"));
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A-proxy" }, "Full 原片替换了增强代理");
+    assert.equal(h.session.snapshot().tier, "proxy");
+    assert.equal(h.enhanceCalls.length, 2);
+
+    h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "A-full" });
+    await flush();
+    assert.equal(h.session.snapshot().tier, "full");
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "A-full" });
+});
+
+test("IMAGE-07：缓存命中暂留窗口内补发 Full 请求，直接以新档位增强替换暂留画面", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const { b, enhancedA } = await primeEnhancedAWithCachedB(h);
+
+    h.session.show(b);
+    h.session.setWantFull(true);
+    assert.equal(h.decodeCalls.length, 3);
+    assert.equal(h.decodeCalls[2].tier, "full");
+    assert.equal(h.session.snapshot().surface, enhancedA, "补发 Full 前丢失暂留画面");
+
+    h.decodeCalls[2].pending.resolve(fullSurface("B"));
+    await flush();
+    assert.equal(h.session.snapshot().surface, enhancedA, "Full 原片替换了暂留的旧增强图");
+    assert.equal(h.session.snapshot().tier, "proxy");
+    assert.equal(h.enhanceCalls.length, 3);
+    assert.deepEqual(h.enhanceCalls[2].surface, { kind: "full", tag: "B" });
+
+    h.enhanceCalls[2].pending.resolve({ kind: "enhanced", tag: "B-full" });
+    await flush();
+    assert.equal(h.session.snapshot().tier, "full");
+    assert.deepEqual(h.session.snapshot().surface, { kind: "enhanced", tag: "B-full" });
+    assert.deepEqual(h.session.snapshot().original, { kind: "full", tag: "B" });
+});
+
+test("IMAGE-07：缓存命中暂留窗口内关闭增强立即提交新图原片", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const { b, enhancedA } = await primeEnhancedAWithCachedB(h);
+
+    h.session.show(b);
+    assert.equal(h.session.snapshot().surface, enhancedA);
+    assert.equal(h.session.setEnhance(false), false);
+    assert.equal(h.session.snapshot().enhance, false);
+    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" }, "关闭后仍滞留在旧增强图");
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "B" });
+    assert.equal(h.enhanceCalls[1].options.signal.aborted, true);
+
+    h.enhanceCalls[1].pending.resolve({ kind: "enhanced", tag: "late" });
+    await flush();
+    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" });
+});
+
+test("IMAGE-07：缓存命中暂留窗口内内存压力立即提交新图原片并提示", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const { b } = await primeEnhancedAWithCachedB(h);
+
+    h.session.show(b);
+    assert.equal(h.session.memoryWarning(), true);
+    assert.equal(h.session.snapshot().enhance, false);
+    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" }, "内存压力关闭后仍滞留旧增强图");
+    assert.equal(h.session.snapshot().toast.text, "内存不足，已关闭雾天增强");
+});
+
+test("IMAGE-07：缓存命中暂留窗口内增强失败立即提交新图原片且不自动重试", async () => {
+    const h = harness({ cacheLimit: 4 });
+    const { b } = await primeEnhancedAWithCachedB(h);
+
+    h.session.show(b);
+    h.enhanceCalls[1].pending.reject(new Error("enhance failed"));
+    await flush();
+    assert.equal(h.session.snapshot().enhance, true);
+    assert.equal(h.session.snapshot().busy, false);
+    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" }, "失败后仍滞留在旧增强图");
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "B" });
+    assert.equal(h.enhanceCalls.length, 2);
+});
+
+test("IMAGE-07：未命中切图增强途中关闭立即提交新图原片", async () => {
+    const h = harness();
+    h.session.show(fakePhoto("A.JPG"));
+    await loadProxy(h, 0, proxySurface("A"));
+    h.session.setEnhance(true);
+    h.enhanceCalls[0].pending.resolve({ kind: "enhanced", tag: "A" });
+    await flush();
+
+    h.session.show(fakePhoto("B.JPG"));
+    await loadProxy(h, 1, proxySurface("B"));
+    assert.equal(h.session.snapshot().surface, null);
+    assert.equal(h.session.setEnhance(false), false);
+    assert.deepEqual(h.session.snapshot().surface, { kind: "proxy", tag: "B" });
+    assert.deepEqual(h.session.snapshot().original, { kind: "proxy", tag: "B" });
 });
 
 test("IMAGE-07：关闭雾天增强立即还原原片并取消在途计算", async () => {

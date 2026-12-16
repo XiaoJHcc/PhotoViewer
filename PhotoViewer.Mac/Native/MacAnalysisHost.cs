@@ -37,14 +37,15 @@ internal sealed class MacAnalysisHost : IAnalysisHost
     /// <summary>当前照片。</summary>
     public ImageFile? CurrentFile => _main.CurrentFile;
 
-    /// <summary>当前展示图（原片或增强图，代理期也返回）。</summary>
-    public DecodedImage? DisplayImage => _session.Image;
+    /// <summary>当前展示图（原片或增强图，代理期也返回；当前文件尚未真正上屏时为空）。</summary>
+    public DecodedImage? DisplayImage => _session.ImageFor(_main.CurrentFile?.File);
 
     /// <summary>展示图是否已是增强图。</summary>
-    public bool EnhancedDisplay => _session.EnhancedDisplay;
+    public bool EnhancedDisplay => _session.IsDisplaying(_main.CurrentFile?.File) && _session.EnhancedDisplay;
 
     /// <summary>展示图是否为代理或顶替预览（单图 CV 回写闸）。</summary>
-    public bool DisplayIsSubstituteOrProxy => _session.IsProxy || _session.IsSubstitute;
+    public bool DisplayIsSubstituteOrProxy => _session.IsDisplaying(_main.CurrentFile?.File)
+        && (_session.IsProxy || _session.IsSubstitute);
 
     /// <summary>缩略图通道是否忙。</summary>
     public bool ThumbnailsBusy => _main.FileVM.ThumbnailList.IsThumbnailLoadingBusy();
