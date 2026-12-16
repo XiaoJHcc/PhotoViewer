@@ -1256,6 +1256,7 @@ internal static class iOSNativeGestureCheck
         (string Name, CoreAnimation.CALayer Layer)[] parts =
         [
             ("宿主", root.NavigationHost.Layer),
+            ("玻璃外缘", root.NavigationIndicator.GlassHostView.Layer),
             ("裁切面", root.NavigationIndicator.SurfaceView.Layer),
             ("小图", root.NavigationImageView.Layer),
             ("可见框", root.NavigationFrameView.Layer),

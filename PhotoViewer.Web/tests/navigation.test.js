@@ -19,7 +19,7 @@ function near(actual, expected, message = "") {
 test("IMAGE-06：宽/紧凑形态样式取对应令牌", () => {
     assert.deepEqual(navigationStyle(t, false), {
         longEdge: 150,
-        cornerRadius: 12,
+        cornerRadius: 15,
         frameThickness: 1.5,
         frameMinCornerRadius: 4,
         frameMinExtent: 12,
@@ -33,7 +33,7 @@ test("IMAGE-06：宽/紧凑形态样式取对应令牌", () => {
     });
     const compact = navigationStyle(t, true);
     assert.equal(compact.longEdge, 100);
-    assert.equal(compact.cornerRadius, 9);
+    assert.equal(compact.cornerRadius, 10);
     assert.equal(compact.frameThickness, 1.25);
     assert.equal(compact.frameMinCornerRadius, 3);
     assert.equal(compact.frameMinExtent, 10);

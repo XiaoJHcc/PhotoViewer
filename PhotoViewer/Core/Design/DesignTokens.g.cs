@@ -642,7 +642,7 @@ public static class DesignTokens
     /// <summary>motion.tooltip.delay（ms） TOOLBAR-04：悬停到提示出现的延迟；macOS 由系统管理，Web 取本值。</summary>
     public const int MotionTooltipDelay = 400;
     /// <summary>nav.compact.cornerRadius（pt） IMAGE-06：手机形态（紧凑版）导航图缩略图连续圆角。</summary>
-    public const double NavCompactCornerRadius = 9.0;
+    public const double NavCompactCornerRadius = 10.0;
     /// <summary>nav.compact.frame.minCornerRadius（pt） IMAGE-06：手机形态（紧凑版）可见框内侧最小圆角。</summary>
     public const double NavCompactFrameMinCornerRadius = 3.0;
     /// <summary>nav.compact.frame.minExtent（pt） IMAGE-06：手机形态（紧凑版）高倍率下可见框最小视觉边长。</summary>
@@ -666,7 +666,7 @@ public static class DesignTokens
     /// <summary>nav.compact.shadow.offsetY（pt） IMAGE-06：手机形态（紧凑版）导航图外投影纵向偏移。</summary>
     public const double NavCompactShadowOffsetY = 3.0;
     /// <summary>nav.cornerRadius（pt） IMAGE-06：宽形态导航图缩略图连续圆角。</summary>
-    public const double NavCornerRadius = 12.0;
+    public const double NavCornerRadius = 15.0;
     /// <summary>nav.frame.minCornerRadius（pt） IMAGE-06：宽形态可见框内侧最小圆角。</summary>
     public const double NavFrameMinCornerRadius = 4.0;
     /// <summary>nav.frame.minExtent（pt） IMAGE-06：宽形态高倍率下可见框最小视觉边长。</summary>

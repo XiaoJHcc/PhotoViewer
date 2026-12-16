@@ -451,7 +451,7 @@ test("IMAGE-06：可见框与视口比例一致并夹在缩略图内", () => {
     near(corner.frame.h, 30);
     assert.ok(corner.frame.x + corner.frame.w <= 150 + 1e-9);
     assert.ok(corner.frame.y + corner.frame.h <= 112.5 + 1e-9);
-    assert.deepEqual(corner.radii, { topLeft: 12, topRight: 4, bottomRight: 4, bottomLeft: 4 });
+    assert.deepEqual(corner.radii, { topLeft: 15, topRight: 4, bottomRight: 4, bottomLeft: 4 });
 });
 
 test("IMAGE-06：手机紧凑形态取紧凑长边、最小视觉框与四角同心圆角", () => {

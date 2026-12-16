@@ -2119,9 +2119,10 @@ public sealed class MacMainWindow : IDisposable
 #endif
         _main.FileVM.ThumbnailList.ScrollToCurrentRequested -= ScrollToCurrent;
         if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
-        // 先收起来源浮窗并释放它，再拆锚点所在的控制栏/胶片栏与窗口：
-        // NSPopover 关闭时仍会触碰定位视图，晚于 _controlPane/_similarityPane/Window 释放会访问已释放视图。
+        // 先收起来源浮窗与子浮窗导航图并释放它们，再拆锚点所在的控制栏/胶片栏与窗口：
+        // NSPopover / 子 NSPanel 关闭时仍会触碰宿主窗口或定位视图，晚于 Window 释放会访问已释放对象。
         _ratingSources.Dispose();
+        _navigation.Dispose();
         Session.Notice -= ShowToast;
         _main.FolderVM.OpenStateChanged -= OnOpenStateChanged;
         _main.FolderVM.FolderAvailabilityChanged -= OnFolderAvailabilityChanged;

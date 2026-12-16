@@ -8,14 +8,17 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 放大指示器（导航图，IMAGE-06）：
-/// 缩略图本身即为无边框连续圆角矩形，位于主图适应区右下角并带轻柔外投影；
+/// 外层由 iOS 26 原生 <see cref="UIVisualEffectView"/>（<see cref="UIGlassEffectStyle.Regular"/>）提供 <c>0.5pt</c> 液态玻璃边缘高光与柔和外投影；
+/// 内部缩略图按双级原生容器同心圆角（<see cref="UICornerRadius.CreateContainerConcentric()"/>）无边框裁切，
 /// 宽形态与手机紧凑形态的尺寸、圆角、线宽与字号取共享 <see cref="NavigationIndicatorGeometry"/>；
-/// 当前放大区域以带圆角的白色边框呈现，通过 iOS 26 原生容器同心圆角（<see cref="UICornerRadius.CreateContainerConcentric(nfloat)"/>）
+/// 当前放大区域以带圆角的白色边框呈现，通过 <see cref="UICornerRadius.CreateContainerConcentric(nfloat)"/>
 /// 自动贴合缩略图外圆角而不被裁切，并配轻微暗影确保在亮色画面上清晰可辨；
 /// 缩放百分比使用等宽数字直接叠在缩略图内部底部居中，配底部极轻渐暗保护与柔和文字投影，不拦截触摸。
 /// </summary>
 internal sealed class iOSNavigationIndicator : UIView
 {
+    private const double GlassRimInset = 0.5;
+    private readonly UIVisualEffectView _glassHost = new(UIGlassEffect.Create(UIGlassEffectStyle.Regular));
     private readonly UIView _surface = new();
     private readonly UIImageView _imageView = new();
     private readonly CAGradientLayer _bottomScrim = new();
@@ -26,7 +29,7 @@ internal sealed class iOSNavigationIndicator : UIView
     private CGSize _lastSurfaceSize;
     private bool? _appliedCompact;
 
-    /// <summary>建立无边框圆角缩略图宿主、底部极轻渐暗层、同心圆角白框与等宽倍率标签。</summary>
+    /// <summary>建立无边框圆角缩略图宿主、原生液态玻璃微高光外缘、底部极轻渐暗层、同心圆角白框与等宽倍率标签。</summary>
     internal iOSNavigationIndicator() : base(CGRect.Empty)
     {
         BackgroundColor = UIColor.Clear;
@@ -36,6 +39,9 @@ internal sealed class iOSNavigationIndicator : UIView
         float shadowAlpha = ((DesignTokens.ColorNavShadow >> 24) & 0xFF) / 255f;
         Layer.ShadowColor = UIColor.Black.CGColor;
         Layer.ShadowOpacity = shadowAlpha;
+
+        _glassHost.UserInteractionEnabled = false;
+        _glassHost.ContentView.UserInteractionEnabled = false;
 
         _surface.BackgroundColor = UIColor.Clear;
         _surface.ClipsToBounds = true;
@@ -76,12 +82,16 @@ internal sealed class iOSNavigationIndicator : UIView
         _surface.Layer.AddSublayer(_bottomScrim);
         _surface.AddSubview(_viewportFrame);
         _surface.AddSubview(_zoomLabel);
-        AddSubview(_surface);
+        _glassHost.ContentView.AddSubview(_surface);
+        AddSubview(_glassHost);
     }
 
     /// <summary>按主屏形态返回导航图长边（逻辑点）。</summary>
     /// <param name="compact">是否使用紧凑（手机）形态。</param>
     internal static double LongEdgeFor(bool compact) => NavigationIndicatorGeometry.LongEdgeFor(compact);
+
+    /// <summary>外层原生液态玻璃边缘宿主（供无隐式动画验收核对）。</summary>
+    internal UIVisualEffectView GlassHostView => _glassHost;
 
     /// <summary>内部圆角裁切容器（供无隐式动画验收核对）。</summary>
     internal UIView SurfaceView => _surface;
@@ -134,7 +144,9 @@ internal sealed class iOSNavigationIndicator : UIView
         {
             _lastSurfaceSize = currentSize;
             var localBounds = new CGRect(0, 0, width, height);
-            _surface.Frame = localBounds;
+            var glassBounds = new CGRect(-GlassRimInset, -GlassRimInset, width + GlassRimInset * 2, height + GlassRimInset * 2);
+            _glassHost.Frame = glassBounds;
+            _surface.Frame = new CGRect(GlassRimInset, GlassRimInset, width, height);
             _imageView.Frame = localBounds;
 
             double scrimHeight = Math.Min(style.ScrimHeight, height);
@@ -145,7 +157,7 @@ internal sealed class iOSNavigationIndicator : UIView
             double labelY = Math.Max(0, height - style.LabelHeight - style.PercentBottomInset);
             _zoomLabel.Frame = new CGRect(labelX, labelY, labelWidth, style.LabelHeight);
 
-            Layer.ShadowPath = UIBezierPath.FromRoundedRect(localBounds, (nfloat)style.CornerRadius).CGPath;
+            Layer.ShadowPath = UIBezierPath.FromRoundedRect(glassBounds, (nfloat)(style.CornerRadius + GlassRimInset)).CGPath;
         }
 
         var visualRect = ComputeVisualViewportRect(viewport, navSize, compact);
@@ -163,8 +175,10 @@ internal sealed class iOSNavigationIndicator : UIView
         Layer.ShadowRadius = (nfloat)style.ShadowBlur;
         Layer.ShadowOffset = new CGSize(0, style.ShadowOffsetY);
 
+        _glassHost.CornerConfiguration = UICornerConfiguration.CreateUniformCorners(
+            UICornerRadius.CreateFixed((nfloat)(style.CornerRadius + GlassRimInset)));
         _surface.CornerConfiguration = UICornerConfiguration.CreateUniformCorners(
-            UICornerRadius.CreateFixed((nfloat)style.CornerRadius));
+            UICornerRadius.CreateContainerConcentric());
         _viewportFrame.Layer.BorderWidth = (nfloat)style.FrameThickness;
         _viewportFrame.CornerConfiguration = UICornerConfiguration.CreateCorners(
             UICornerRadius.CreateContainerConcentric((nfloat)style.FrameMinCornerRadius));

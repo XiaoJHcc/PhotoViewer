@@ -7,22 +7,25 @@ using PhotoViewer.Shared;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>
-/// 放大指示器（导航图，IMAGE-06）：宿主即无边框、无内边距的圆角缩略图本体，承接轻柔外投影；
-/// 内层 <c>_surface</c> 按连续圆角裁切缩略图，底部渐暗保护层衬出等宽数字的缩放百分比，
-/// 白色可见框按共享 <see cref="NavigationIndicatorGeometry"/> 取视觉矩形与四角容器同心圆角，描边内缩半个线宽后完整落在视觉框内。
-/// 按下可见框内保留相对框心的抓取偏移，按在框外先把框心移到触点；滚轮与捏合透传给主图。
+/// 放大指示器（导航图，IMAGE-06）：由挂在主窗口上的非激活子 <see cref="NSPanel"/> 承载，
+/// 直接复用 macOS 原生 <c>NSThemeFrame</c> 叠加在内容之上的 <c>CUIWindowBorderLayer</c> 浮窗边缘高光与系统窗口投影；
+/// 缩略图 0pt 满铺无多余模糊外圈，底部渐暗保护层衬出等宽数字的缩放百分比，
+/// 白色可见框按共享 <see cref="NavigationIndicatorGeometry"/> 与圆角令牌（15pt，与系统 <c>Utility</c> 浮窗圆角一致）计算四角容器同心圆角，
+/// 描边内缩半个线宽后完整落在视觉框内。按下可见框内保留相对框心的抓取偏移，按在框外先把框心移到触点；滚轮与捏合透传给主图。
 /// </summary>
 internal sealed class MacNavigationIndicator : NSView
 {
     private readonly NavigationIndicatorStyle _style;
     private readonly float _shadowAlpha;
-    private readonly PassThroughView _surface = new();
+    private readonly FloatingNavigatorPanel _panel;
+    private readonly PanelContentView _contentView;
     private readonly NSImageView _imageView = new() { ImageScaling = NSImageScale.ProportionallyUpOrDown };
     private readonly GradientHostView _scrimHost = new();
     private readonly CAGradientLayer _bottomScrim;
     private readonly ShapeHostView _viewportHost = new();
     private readonly CAShapeLayer _viewportLayer;
     private readonly NSTextField _zoomLabel;
+    private NSWindow? _attachedParent;
     private CGRect _realViewport;
     private CGRect _viewportRect;
     private CGSize _contentSize;
@@ -36,24 +39,12 @@ internal sealed class MacNavigationIndicator : NSView
     /// <summary>滚轮与捏合的归属主图，导航图不消费这两类事件。</summary>
     internal MetalPhotoView? GestureTarget { get; set; }
 
-    /// <summary>建立圆角缩略图宿主、底部渐暗层、同心圆角白框与等宽倍率标签。</summary>
+    /// <summary>建立非激活子浮窗宿主、底部渐暗层、同心圆角白框与等宽倍率标签。</summary>
     internal MacNavigationIndicator()
     {
         _style = NavigationIndicatorGeometry.Wide;
         _shadowAlpha = ((DesignTokens.ColorNavShadow >> 24) & 0xFF) / 255f;
-        WantsLayer = true;
-        Hidden = true;
-        // 宿主即缩略图本体：不裁切自身，外投影才能完整落在连续圆角轮廓之外。
-        Layer!.MasksToBounds = false;
-        Layer.ShadowColor = NSColor.Black.CGColor;
-        Layer.ShadowOpacity = _shadowAlpha;
-        Layer.ShadowRadius = (nfloat)_style.ShadowBlur;
-        // 宿主为 flipped 视图，backing layer 的几何同为顶边原点；投影 +Y 朝下，与设计纵偏一致。
-        Layer.ShadowOffset = new CGSize(0, (nfloat)_style.ShadowOffsetY);
-
-        _surface.WantsLayer = true;
-        _surface.Layer!.MasksToBounds = true;
-        _surface.Layer.CornerCurve = CACornerCurve.Continuous;
+        base.Hidden = true;
 
         _bottomScrim = _scrimHost.Gradient;
         // 渐暗层宿主同为 flipped，渐变 y=0 在缩略图顶边：透明起于顶部，到贴底处为最深。
@@ -87,13 +78,25 @@ internal sealed class MacNavigationIndicator : NSView
         _zoomLabel.Layer.ShadowRadius = 2.5f;
         _zoomLabel.Layer.ShadowOffset = CGSize.Empty;
 
-        _surface.AddSubview(_imageView);
-        _surface.AddSubview(_scrimHost);
-        _surface.AddSubview(_viewportHost);
-        _surface.AddSubview(_zoomLabel);
-        AddSubview(_surface);
+        _contentView = new PanelContentView(this) { WantsLayer = true };
+        _contentView.AddSubview(_imageView);
+        _contentView.AddSubview(_scrimHost);
+        _contentView.AddSubview(_viewportHost);
+        _contentView.AddSubview(_zoomLabel);
 
+        _panel = new FloatingNavigatorPanel(_contentView);
         ApplyStyle();
+    }
+
+    /// <summary>同步锚点与子浮窗的可见性；隐藏时立即摘除子浮窗，不留空窗。</summary>
+    public override bool Hidden
+    {
+        get => base.Hidden;
+        set
+        {
+            base.Hidden = value;
+            if (value) DetachPanel();
+        }
     }
 
     /// <summary>更换缩略图；null 表示当前没有可信的缩略图。</summary>
@@ -101,7 +104,7 @@ internal sealed class MacNavigationIndicator : NSView
     internal void SetThumbnail(NSImage? image) => _imageView.Image = image;
 
     /// <summary>
-    /// 同步宿主在主图适应区右下角的位置、缩略图尺寸、可见框与倍率文本；几何写入期间关闭隐式动画。
+    /// 同步子浮窗在主图适应区右下角的屏幕位置、缩略图尺寸、可见框与倍率文本；几何写入期间关闭隐式动画。
     /// </summary>
     /// <param name="fitArea">主图适应区（主图坐标，顶边为原点）。</param>
     /// <param name="navSize">导航图逻辑尺寸。</param>
@@ -137,7 +140,7 @@ internal sealed class MacNavigationIndicator : NSView
             if (resized)
             {
                 var bounds = new CGRect(0, 0, width, height);
-                _surface.Frame = bounds;
+                _contentView.Frame = bounds;
                 _imageView.Frame = bounds;
                 double scrimHeight = Math.Min(_style.ScrimHeight, height);
                 _scrimHost.Frame = new CGRect(0, height - scrimHeight, width, scrimHeight);
@@ -145,9 +148,6 @@ internal sealed class MacNavigationIndicator : NSView
                 double labelWidth = Math.Max(0, width - labelX * 2);
                 double labelY = Math.Max(0, height - _style.LabelHeight - _style.PercentBottomInset);
                 _zoomLabel.Frame = new CGRect(labelX, labelY, labelWidth, _style.LabelHeight);
-                using var shadowPath = CreateRoundedPath(width, height,
-                    new CornerRadii(_style.CornerRadius, _style.CornerRadius, _style.CornerRadius, _style.CornerRadius), 0);
-                Layer!.ShadowPath = shadowPath;
             }
 
             if (_viewportRect != new CGRect(visual.X, visual.Y, visual.Width, visual.Height))
@@ -171,42 +171,65 @@ internal sealed class MacNavigationIndicator : NSView
         {
             CATransaction.Commit();
         }
+
+        SyncPanelAttachment(hostFrame);
     }
 
     /// <inheritdoc/>
     public override bool IsFlipped => true;
 
-    /// <summary>滚轮归主图，导航图不拦截。</summary>
-    public override void ScrollWheel(NSEvent theEvent)
-    {
-        if (GestureTarget is { } target) target.ScrollWheel(theEvent);
-        else base.ScrollWheel(theEvent);
-    }
+    /// <summary>锚点视图自身透明不拦截命中；实际交互由浮窗内容视图承接。</summary>
+    public override NSView? HitTest(CGPoint aPoint) => null;
 
-    /// <summary>捏合归主图，导航图不拦截。</summary>
-    public override void MagnifyWithEvent(NSEvent theEvent)
+    /// <inheritdoc/>
+    public override void ViewWillMoveToWindow(NSWindow? newWindow)
     {
-        if (GestureTarget is { } target) target.MagnifyWithEvent(theEvent);
-        else base.MagnifyWithEvent(theEvent);
+        if (newWindow == null || newWindow != _attachedParent) DetachPanel();
+        base.ViewWillMoveToWindow(newWindow);
     }
 
     /// <inheritdoc/>
-    public override void MouseDown(NSEvent theEvent)
+    protected override void Dispose(bool disposing)
     {
-        var point = ConvertPointFromView(theEvent.LocationInWindow, null);
-        Begin(point.X, point.Y);
+        if (disposing)
+        {
+            DetachPanel();
+            _panel.Close();
+            _panel.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
-    /// <inheritdoc/>
-    public override void MouseDragged(NSEvent theEvent)
+    private void SyncPanelAttachment(CGRect hostFrame)
     {
-        if (!_dragging) return;
-        var point = ConvertPointFromView(theEvent.LocationInWindow, null);
-        Emit(point.X, point.Y);
+        if (base.Hidden || Window is not { IsVisible: true } parent || Superview is not { } superview)
+        {
+            DetachPanel();
+            return;
+        }
+
+        var windowRect = superview.ConvertRectToView(hostFrame, null);
+        var screenRect = parent.ConvertRectToScreen(windowRect);
+        if (_panel.Frame != screenRect) _panel.SetFrame(screenRect, display: true);
+
+        if (_attachedParent != parent)
+        {
+            DetachPanel();
+            parent.AddChildWindow(_panel, NSWindowOrderingMode.Above);
+            _attachedParent = parent;
+        }
+        if (!_panel.IsVisible) _panel.OrderFront(null);
     }
 
-    /// <inheritdoc/>
-    public override void MouseUp(NSEvent theEvent) => _dragging = false;
+    private void DetachPanel()
+    {
+        if (_attachedParent is { } parent)
+        {
+            parent.RemoveChildWindow(_panel);
+            _attachedParent = null;
+        }
+        if (_panel.IsVisible) _panel.OrderOut(null);
+    }
 
     private void Begin(double x, double y)
     {
@@ -232,9 +255,10 @@ internal sealed class MacNavigationIndicator : NSView
         CenterRequested?.Invoke((left + realW / 2) / contentWidth, (top + realH / 2) / contentHeight);
     }
 
+    private void EndDrag() => _dragging = false;
+
     private void ApplyStyle()
     {
-        _surface.Layer!.CornerRadius = (nfloat)_style.CornerRadius;
         _viewportLayer.LineWidth = (nfloat)_style.FrameThickness;
         _zoomLabel.Font = NSFont.MonospacedDigitSystemFontOfSize((nfloat)_style.PercentFontSize, NSFontWeight.Semibold)
             ?? throw new InvalidOperationException("系统字体不可用");
@@ -274,7 +298,83 @@ internal sealed class MacNavigationIndicator : NSView
         return path.Copy();
     }
 
-    /// <summary>顶边为原点的透明容器，命中测试交给导航图宿主。</summary>
+    /// <summary>非激活工具浮窗：自带 macOS 原生浮窗边框与投影，点击与拖动不抢占主窗口焦点。</summary>
+    private sealed class FloatingNavigatorPanel : NSPanel
+    {
+        public FloatingNavigatorPanel(NSView content)
+            : base(
+                new CGRect(0, 0, 150, 100),
+                NSWindowStyle.Titled | NSWindowStyle.FullSizeContentView | NSWindowStyle.Utility | NSWindowStyle.NonactivatingPanel,
+                NSBackingStore.Buffered,
+                deferCreation: false)
+        {
+            Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua);
+            TitleVisibility = NSWindowTitleVisibility.Hidden;
+            TitlebarAppearsTransparent = true;
+            IsMovable = false;
+            MovableByWindowBackground = false;
+            HidesOnDeactivate = false;
+            ReleaseWhenClosed(false);
+            BecomesKeyOnlyIfNeeded = true;
+            HasShadow = true;
+            BackgroundColor = NSColor.Clear;
+            IsOpaque = false;
+            if (StandardWindowButton(NSWindowButton.CloseButton) is { } close) close.Hidden = true;
+            if (StandardWindowButton(NSWindowButton.MiniaturizeButton) is { } miniaturize) miniaturize.Hidden = true;
+            if (StandardWindowButton(NSWindowButton.ZoomButton) is { } zoom) zoom.Hidden = true;
+            ContentView = content;
+        }
+
+        /// <inheritdoc/>
+        public override bool CanBecomeKeyWindow => false;
+
+        /// <inheritdoc/>
+        public override bool CanBecomeMainWindow => false;
+    }
+
+    /// <summary>浮窗内容宿主：顶边为原点，直接承接拖动并把滚轮与捏合透传给主图。</summary>
+    private sealed class PanelContentView(MacNavigationIndicator owner) : NSView
+    {
+        /// <inheritdoc/>
+        public override bool IsFlipped => true;
+
+        /// <inheritdoc/>
+        public override bool AcceptsFirstMouse(NSEvent? theEvent) => true;
+
+        /// <inheritdoc/>
+        public override void ScrollWheel(NSEvent theEvent)
+        {
+            if (owner.GestureTarget is { } target) target.ScrollWheel(theEvent);
+            else base.ScrollWheel(theEvent);
+        }
+
+        /// <inheritdoc/>
+        public override void MagnifyWithEvent(NSEvent theEvent)
+        {
+            if (owner.GestureTarget is { } target) target.MagnifyWithEvent(theEvent);
+            else base.MagnifyWithEvent(theEvent);
+        }
+
+        /// <inheritdoc/>
+        public override void MouseDown(NSEvent theEvent)
+        {
+            var point = ConvertPointFromView(theEvent.LocationInWindow, null);
+            owner.Begin(point.X, point.Y);
+        }
+
+        /// <inheritdoc/>
+        public override void MouseDragged(NSEvent theEvent)
+        {
+            if (!owner._dragging) return;
+            var point = ConvertPointFromView(theEvent.LocationInWindow, null);
+            owner.Emit(point.X, point.Y);
+        }
+
+        /// <inheritdoc/>
+        public override void MouseUp(NSEvent theEvent) => owner.EndDrag();
+    }
+
+    /// <summary>顶边为原点的透明容器，命中测试交给浮窗内容宿主。</summary>
     private class PassThroughView : NSView
     {
         /// <inheritdoc/>

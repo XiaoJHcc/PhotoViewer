@@ -188,8 +188,8 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **IMAGE-04@ios / @android**：触屏最小缩放为适应态，小图/RAW 预览夹回适应。
 - **IMAGE-04**：缩放范围 `PhotoViewport.ZoomTo` / `ZoomBy` / `ClampPan`；预设与比例缩放入口为各端主屏的 `ZoomPreset`（`MacMainWindow`、`iOSNativeRootViewController`、`WindowsMainWindow`、`AndroidNativeRootView`）。
 - **IMAGE-06**：导航图。共享形态规格、最小视觉框与四角同心圆角算法见 `PhotoViewer.Shared/NavigationIndicatorGeometry.cs`。
-  - macOS：`PhotoViewer.Mac/Native/MacNavigationIndicator.cs`（`MacMainWindow` 承载）+ `MetalPhotoView.CenterOnNormalizedPoint`，外层 `CALayer` 柔和投影、内层圆角裁切缩略图 + 底部渐暗 + `CAShapeLayer` 四角同心圆角白框 + 等宽数字标签。
-  - iOS：`PhotoViewer.iOS/Native/iOSNavigationIndicator.cs`（`iOSNativeRootViewController.UpdateNavigationIndicator`/`OnNavigationPan` 承载），使用 iOS 26 原生 `UICornerConfiguration` 与 `UICornerRadius.CreateContainerConcentric` 实现同心圆角；手机形态（`ScreenForm != Wide`）切 100pt 紧凑版。
+  - macOS：`PhotoViewer.Mac/Native/MacNavigationIndicator.cs`（`MacMainWindow` 承载）+ `MetalPhotoView.CenterOnNormalizedPoint`，由挂在主窗口上的非激活工具子浮窗 `NSPanel`（`Titled | FullSizeContentView | Utility | NonactivatingPanel`，隐藏标题栏与交通灯，`CanBecomeKeyWindow = false`）承载，复用系统 `NSThemeFrame` 叠加在内容之上的原生浮窗边框与窗口投影（系统圆角 15pt，与 `nav.cornerRadius` 对齐）；缩略图 0pt 满铺 + 底部渐暗 + `CAShapeLayer` 四角同心圆角白框 + 等宽数字标签。
+  - iOS：`PhotoViewer.iOS/Native/iOSNavigationIndicator.cs`（`iOSNativeRootViewController.UpdateNavigationIndicator`/`OnNavigationPan` 承载），外层由 `UIVisualEffectView(UIGlassEffect.Regular)` 提供 `0.5pt` 原生液态玻璃边缘高光并配柔和外投影，内部使用 iOS 26 原生 `UICornerConfiguration` 与双级 `UICornerRadius.CreateContainerConcentric` 实现同心圆角；手机形态（`ScreenForm != Wide`）切 100pt 紧凑版。
   - Windows：`PhotoViewer.Windows/Native/WindowsNavigator.cs`（`PressAt`/`DragTo`）+ `WindowsPhotoView.CenterOnNormalizedPoint`，外层阴影 + 内层圆角裁切缩略图 + 底部线性渐暗 + `Border` 四角独立同心 `CornerRadius` 白框 + 内部底部居中百分比。
   - Android：`PhotoViewer.Android/Native/AndroidNavigationOverlay.cs`（`OnTouchEvent`）+ `AndroidPhotoView.CenterOnNormalizedPoint`，原生圆角 `ViewOutlineProvider` + `Elevation` 投影、`Canvas.ClipPath` 圆角裁切缩略图 + 底部渐暗 + `Path.AddRoundRect` 四角同心圆角白框；手机形态（`ScreenForm != Wide`）切 100dp 紧凑版。
   - 四端白框都可拖动定位（桌面鼠标 / 触屏手指）；拖框只改视口中心，滚轮与捏合仍归主图缩放松手。
