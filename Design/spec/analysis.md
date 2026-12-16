@@ -2,7 +2,7 @@
 
 **意图**：不离开观片就能看清这张照片对得准不准、细节够不够：用一列方形瓦片给出对焦点/中心细节、直方图与 DINO/CV 诊断，并明确区分"没有结果""正在计算"与"算不出来"。
 
-数值令牌：`analysis.*`、`color.analysis.*`、`shell.analysis.divider.thickness`、`motion.analysis.fallback.delay`（见 [tokens.json](../tokens.json)）。平台实现与差异见 [platforms.md](../platforms.md#analysis)，验收状态见 [status.md](../status.md#analysis)。
+数值令牌：`analysis.*`、`color.analysis.*`、`color.divider`、`shell.divider.thickness`、`motion.analysis.fallback.delay`（见 [tokens.json](../tokens.json)）。平台实现与差异见 [platforms.md](../platforms.md#analysis)，验收状态见 [status.md](../status.md#analysis)。
 
 ## ANALYSIS-01 入口、显隐与内容构成 · 必须
 
@@ -53,7 +53,7 @@
 
 ## ANALYSIS-05 面板位置与让位 · 必须
 
-- 宽形态：行布局在主图下方、列布局在主图右侧。与控制栏相邻时并入同一个工具区（SHELL-12）；未与控制栏相邻时分析栏自带背景，朝主图一侧有 `shell.analysis.divider.thickness`（1 点）分隔线（`color.analysis.divider`），面板底色与控件区一致。
+- 宽形态：行布局在主图下方、列布局在主图右侧。与控制栏相邻时并入同一个工具区（SHELL-12）；未与控制栏相邻时分析栏自带背景，朝主图一侧有 `shell.divider.thickness`（1 点）分隔线（`color.divider`），面板底色与控件区一致。
 - 手机形态：竖屏在顶部行之下、顶栏背景之内（SHELL-08），不画顶部分隔线，瓦片到 EXIF/顶部行只留一份 `shell.phone.rowInset`（8）；横屏在右侧一列，与控制栏同属右侧工具区（SHELL-09、SHELL-12），控制栏隐藏时分析栏贴窗口外缘。
 - 分析栏的交叉轴尺寸与相邻侧间距统一取 SHELL-12。隐藏分析栏时它占的空间全部并入主图的**适应区**，照片视图本身仍满窗口（SHELL-01、SHELL-11）。
 - 显隐、换向、全屏沿用当前显隐状态；视口尺寸变化的图像换算按 [image](image.md) 执行，不因分析栏出现而重置缩放。

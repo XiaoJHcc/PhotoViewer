@@ -26,7 +26,7 @@ namespace PhotoViewer.iOS.Native;
 /// 筛选与更多常驻（竖屏顶行耳区 vs 带 EXIF 的行位置；横屏恒为刘海侧列顶端合体组，胶片栏开关只收起列表、
 /// 上下张与栏背景，header/nav/卡片外框同落 `FilmSideGeometry` 的内容末端，入口带为 header 实际 x + 整高），
 /// 胶片条全高下穿与首末卡各停靠一次（横屏首卡 header 下缘 + 10、末卡 nav 上缘 − 10 或无 nav 时的圆角 + 10），
-/// EXIF 块（竖屏带衬底整块、横屏无衬底固有项宽容器且只显示放得下的前几项、文字不出容器）、
+/// EXIF 块（竖屏独立态复用栏底模糊、开启分析栏时仅叠浅白半透层，横屏无衬底固有项宽容器且只显示放得下的前几项、文字不出容器）、
 /// 横屏控制栏（外缘工具区内边距 10、次序 EXIF→星级→可选命令、整组在可用纵向区间居中、星级封顶展开态固有长度、
 /// EXIF 开关不改变列宽、几何与胶片栏/上下张/分析栏开关无关、显示评分关闭不留空槽并把长度释放给 EXIF）、
 /// 横屏镜像、手机竖屏分析栏贴顶行（瓦片再下移一份行内间距、无分隔线）与
@@ -594,7 +594,7 @@ internal static class iOSNativeFormCheck
     }
 
     /// <summary>
-    /// 手机形态：槽位与实际视图 frame 逐项一致、筛选/更多常驻与合体/单按钮切换、EXIF 块（项数、衬底与整项裁剪）、
+    /// 手机形态：槽位与实际视图 frame 逐项一致、筛选/更多常驻与合体/单按钮切换、EXIF 块（项数、材质与整项裁剪）、
     /// 空槽位视图隐藏、槽位输入可复算、主图满舞台。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
@@ -1067,7 +1067,8 @@ internal static class iOSNativeFormCheck
     }
 
     /// <summary>
-    /// EXIF 块：项数等于设置里的启用显示项；竖屏是带衬底的整块、横屏是无衬底列且只显示放得下的前几项
+    /// EXIF 块：项数等于设置里的启用显示项；竖屏横排块按分析栏决定复用栏底模糊还是只叠浅白半透层，
+    /// 横屏是无衬底列且只显示放得下的前几项
     /// （末尾项隐藏，增加一项就会压到星级）；显示与否按共享 <see cref="PhoneScreenLayout.PortraitExifShown"/> 与
     /// <see cref="PhoneScreenLayout.LandscapeExifShown"/>。
     /// </summary>
@@ -1117,17 +1118,35 @@ internal static class iOSNativeFormCheck
         }
         if (block.Bare == portrait)
             throw new InvalidOperationException($"{scope} EXIF 块衬底模式 {block.Bare} 与形态 {(portrait ? "竖屏" : "横屏")} 不符");
+        if (Math.Abs((double)block.Layer.BorderWidth) > Tolerance)
+            throw new InvalidOperationException($"{scope} EXIF 块不应带边框：{block.Layer.BorderWidth}");
         if (portrait)
         {
             var intrinsic = ExifBlockGeometry.Size(enabledExif.Count, horizontal: true);
             if (slots.Exif.Width > intrinsic.Width + Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 竖屏 EXIF 块宽 {slots.Exif.Width:0.#} 超过固有宽 {intrinsic.Width:0.#}");
-            if (block.Background.Hidden)
-                throw new InvalidOperationException($"{scope} 竖屏 EXIF 块缺少模糊衬底");
-            if (block.BackgroundStyleForChecks != UIBlurEffectStyle.SystemMaterialDark)
+            // 分析栏关闭时顶栏没有栏底，EXIF 独立浮在照片上并复用栏底模糊；分析栏开启时位于顶部栏底之上，只叠浅白半透层。
+            bool barMaterial = !main.IsAnalysisViewVisible;
+            if (block.UsesBarMaterialForChecks != barMaterial
+                || block.ShowsBlurBackdropForChecks != barMaterial)
                 throw new InvalidOperationException(
-                    $"{scope} 竖屏 EXIF 块模糊样式 {block.BackgroundStyleForChecks} 与栏位背景不一致");
+                    $"{scope} 竖屏 EXIF 块栏底材质 {block.UsesBarMaterialForChecks}/模糊可见 {block.ShowsBlurBackdropForChecks} " +
+                    $"与分析栏可见 {!barMaterial} 不符");
+            if (barMaterial)
+            {
+                if (block.BackgroundStyleForChecks != UIBlurEffectStyle.SystemMaterialDark)
+                    throw new InvalidOperationException(
+                        $"{scope} 竖屏独立态 EXIF 块模糊样式 {block.BackgroundStyleForChecks} 与栏位背景不一致");
+                if ((block.BackgroundColor?.CGColor.Alpha ?? 0) > Tolerance)
+                    throw new InvalidOperationException($"{scope} 竖屏独立态 EXIF 块不应再叠色层：{block.BackgroundColor}");
+            }
+            else
+            {
+                if (!block.ShowsBlockTintForChecks)
+                    throw new InvalidOperationException($"{scope} 竖屏顶栏内 EXIF 块未切到浅白半透层");
+                RequireExifBlockTint(block, $"{scope} 竖屏顶栏内 EXIF 块");
+            }
             if (Math.Abs((double)block.Layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Tolerance)
                 throw new InvalidOperationException($"{scope} 竖屏 EXIF 块圆角 {block.Layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
         }
@@ -1138,8 +1157,10 @@ internal static class iOSNativeFormCheck
             if (Math.Abs(slots.Exif.Width - input.ExifWidth) > Tolerance)
                 throw new InvalidOperationException(
                     $"{scope} 横屏无衬底 EXIF 列宽 {slots.Exif.Width:0.#} ≠ 固有项宽 {input.ExifWidth:0.#}");
-            if (!block.Background.Hidden || (double)block.Layer.CornerRadius > Tolerance)
+            if (block.ShowsBlurBackdropForChecks || (double)block.Layer.CornerRadius > Tolerance)
                 throw new InvalidOperationException($"{scope} 横屏 EXIF 列仍带衬底或圆角");
+            if ((block.BackgroundColor?.CGColor.Alpha ?? 0) > Tolerance)
+                throw new InvalidOperationException($"{scope} 横屏无衬底 EXIF 列应为透明：{block.BackgroundColor}");
             for (int index = 0; index < block.ShownItemCount; index++)
             {
                 var label = block.ItemLabels[index].Frame;
@@ -1559,6 +1580,7 @@ internal static class iOSNativeFormCheck
             || Math.Abs((double)actual.Right - (double)expected.Right) > Tolerance)
             throw new InvalidOperationException($"{scope} 宽形态适应区内边距 {Insets(actual)} ≠ 分区避让 {Insets(expected)}");
         VerifyWideToolRegion(root, row, scope);
+        VerifyWideExifMaterial(root, main, row, scope);
         if (row)
         {
             // 行布局：胶片栏直抵窗口顶边，筛选/更多合体原样叠在主列表右上角；顶端边缘交互不挂在筛选控件上。
@@ -1661,6 +1683,42 @@ internal static class iOSNativeFormCheck
                     $"{scope} 左右布局分析栏首枚瓦片 Y {tiles[0].Frame.Y:0.##} ≠ 分析栏内边距 {AnalysisPanelGeometry.Padding:0.##}（主轴起点让位应为 0，不再叠加顶部安全区）");
         }
         VerifyColumnSafeInjection((double)bounds.Width, (double)bounds.Height, scope);
+    }
+
+    /// <summary>
+    /// 宽形态 EXIF 块材质（SHELL-12、TOOLBAR-05）：上下布局落在工具区栏底之内，只叠浅白半透层；
+    /// 左右布局取透明无衬底变体。两态都无边框，上下布局保留圆角 12。
+    /// </summary>
+    /// <param name="root">原生根控制器。</param>
+    /// <param name="main">共享主 VM。</param>
+    /// <param name="row">是否上下布局。</param>
+    /// <param name="scope">报告范围名。</param>
+    private static void VerifyWideExifMaterial(iOSNativeRootViewController root, MainViewModel main, bool row, string scope)
+    {
+        if (!main.IsControlViewVisible || root.ControlBar.ExifGroup is not { } exif) return;
+        exif.LayoutIfNeeded();
+        if (Math.Abs((double)exif.Layer.BorderWidth) > Tolerance)
+            throw new InvalidOperationException($"{scope} 宽形态 EXIF 块不应带边框：{exif.Layer.BorderWidth}");
+        if (row)
+        {
+            if (!exif.ShowsBlockTintForChecks || exif.UsesBarMaterialForChecks || exif.ShowsBlurBackdropForChecks)
+                throw new InvalidOperationException(
+                    $"{scope} 上下布局 EXIF 块材质状态错误：栏底材质 {exif.UsesBarMaterialForChecks}、" +
+                    $"模糊可见 {exif.ShowsBlurBackdropForChecks}");
+            RequireExifBlockTint(exif, $"{scope} 上下布局 EXIF 块");
+            if (Math.Abs((double)exif.Layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Tolerance)
+                throw new InvalidOperationException(
+                    $"{scope} 上下布局 EXIF 块圆角 {exif.Layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
+        }
+        else
+        {
+            if (!exif.Bare || exif.ShowsBlurBackdropForChecks || (double)exif.Layer.CornerRadius > Tolerance)
+                throw new InvalidOperationException(
+                    $"{scope} 左右布局 EXIF 块应为透明无衬底、无圆角：裸排 {exif.Bare}、" +
+                    $"模糊可见 {exif.ShowsBlurBackdropForChecks}、圆角 {exif.Layer.CornerRadius}");
+            if ((exif.BackgroundColor?.CGColor.Alpha ?? 0) > Tolerance)
+                throw new InvalidOperationException($"{scope} 左右布局无衬底 EXIF 块应为透明：{exif.BackgroundColor}");
+        }
     }
 
     /// <summary>
@@ -2719,6 +2777,19 @@ internal static class iOSNativeFormCheck
     /// <param name="rect">槽位矩形。</param>
     /// <returns>宽度与高度都大于 0 时为 true。</returns>
     private static bool Has(LayoutRect rect) => rect.Width > 0 && rect.Height > 0;
+
+    /// <summary>EXIF 块是否铺了栏底之上的浅白半透层 <c>color.toolbar.exif.overlay</c>。</summary>
+    /// <param name="block">EXIF 块。</param>
+    /// <param name="context">失败信息。</param>
+    private static void RequireExifBlockTint(iOSExifBlock block, string context)
+    {
+        var expected = iOSColors.FromToken(DesignTokens.ColorToolbarExifOverlay).CGColor.Components ?? [];
+        var actual = block.BackgroundColor?.CGColor.Components ?? [];
+        if (actual.Length != expected.Length || actual.Length < 4
+            || actual.Zip(expected).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .01))
+            throw new InvalidOperationException(
+                $"{context}叠色 {block.BackgroundColor} 与 color.toolbar.exif.overlay 不符");
+    }
 
     /// <summary>两个共享矩形是否一致（±0.5）。</summary>
     /// <param name="left">矩形一。</param>

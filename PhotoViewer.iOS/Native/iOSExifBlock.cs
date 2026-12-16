@@ -6,18 +6,23 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// EXIF 信息块（TOOLBAR-05 / TOOLBAR-06）：系统深色材质衬底的圆角块，块内按设置顺序排 EXIF 项，
-/// 每项上标签（次要色）下数值（半粗主色），居中尾部截断。横排时块高取玻璃按钮边长、项目自左向右排；
-/// 竖排时块宽为项目宽加两侧内边距、项目自上而下排。整块只有一个点按目标并直达 EXIF 详情，
-/// 读屏也只暴露一个按钮元素，值为各项「名称 值」的串联。
-/// <para>无衬底（<see cref="Bare"/>，移动端左右布局控制栏：iPad 宽形态与手机横屏）去掉模糊衬底与块内边距，
-/// 直接放在栏背景上；透明容器宽固定为玻璃按钮边长（44）、与按钮同宽同轴，文字在容器内尾部截断；
+/// EXIF 信息块（TOOLBAR-05 / TOOLBAR-06）：圆角块内按设置顺序排 EXIF 项，每项上标签（次要色）下数值（半粗主色），
+/// 居中尾部截断。横排时块高取玻璃按钮边长、项目自左向右排；竖排时块宽为项目宽、项目自上而下排。
+/// 整块只有一个点按目标并直达 EXIF 详情，读屏也只暴露一个按钮元素，值为各项「名称 值」的串联。
+/// <para>横排按是否落在栏底之上分两态：独立浮在照片上（<see cref="UseBarMaterial"/>，手机竖屏且分析栏关闭、无顶部栏底）
+/// 复用栏底材质 <c>SystemMaterialDark</c>；位于栏底之内（边栏内横排）隐藏模糊视图、只叠
+/// <c>color.toolbar.exif.overlay</c> 浅白半透层。两态都保留圆角 12、无边框、块内边距与项目排布。</para>
+/// <para>无衬底（<see cref="Bare"/>，移动端左右布局控制栏：iPad 宽形态与手机横屏）去掉衬底与块内边距，
+/// 整块透明、无圆角，直接放在栏背景上；透明容器宽固定为玻璃按钮边长（44）、与按钮同宽同轴，文字在容器内尾部截断；
 /// <see cref="VisibleCount"/> 限定实际显示的前若干项（横屏放不下时裁掉末尾项，被裁的项仍可从详情查看）。</para>
 /// <para>项目尺寸、间距、内边距、整块尺寸与逐项矩形全部取共享 <see cref="ExifBlockGeometry"/>，
 /// 槽位挤压时各项等量收窄，本类只把结果落到原生标签上。</para>
 /// </summary>
 internal sealed class iOSExifBlock : UIView
 {
+    /// <summary>独立态复用的栏底材质，与手机形态各栏背景一致。</summary>
+    private const UIBlurEffectStyle BarMaterialStyle = UIBlurEffectStyle.SystemMaterialDark;
+
     private readonly UIVisualEffectView _background;
     private readonly List<UILabel> _labels = [];
     private readonly List<UILabel> _values = [];
@@ -26,27 +31,26 @@ internal sealed class iOSExifBlock : UIView
     private IReadOnlyList<ExifDisplayEntry> _entries = Array.Empty<ExifDisplayEntry>();
     private bool _horizontal = true;
     private bool _bare;
+    private bool _useBarMaterial;
     private int _visibleCount = int.MaxValue;
 
-    /// <summary>建立深色模糊衬底、圆角裁切与整块点按识别器。</summary>
+    /// <summary>建立深色模糊衬底、圆角裁切与整块点按识别器，并按初始衬底模式应用外观。</summary>
     /// <param name="useBarMaterial">是否使用与栏位背景相同的系统材质。</param>
     internal iOSExifBlock(bool useBarMaterial = false) : base(CGRect.Empty)
     {
+        _useBarMaterial = useBarMaterial;
         BackgroundColor = UIColor.Clear;
-        BackgroundStyleForChecks = useBarMaterial
-            ? UIBlurEffectStyle.SystemMaterialDark
-            : UIBlurEffectStyle.SystemThinMaterialDark;
         _labelFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifLabelFontSize)!;
         _valueFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifValueFontSize, UIFontWeight.Semibold)!;
-        _background = new UIVisualEffectView(UIBlurEffect.FromStyle(BackgroundStyleForChecks));
+        _background = new UIVisualEffectView(UIBlurEffect.FromStyle(BarMaterialStyle));
         AddSubview(_background);
-        Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
         ClipsToBounds = true;
         IsAccessibilityElement = true;
         AccessibilityTraits = UIAccessibilityTrait.Button;
         AccessibilityLabel = "EXIF 信息，点击查看详情";
         UserInteractionEnabled = true;
         AddGestureRecognizer(new UITapGestureRecognizer(_ => Tap()));
+        ApplyChrome();
     }
 
     /// <summary>项目是否横排（手机竖屏顶行与 iPad 上下布局控制栏为横排，左右布局的 EXIF 列为竖排）。</summary>
@@ -64,7 +68,7 @@ internal sealed class iOSExifBlock : UIView
     /// <summary>整块点按回调（宿主接到 EXIF 详情入口）。</summary>
     internal Action? Tapped { get; set; }
 
-    /// <summary>无衬底变体：去掉模糊衬底与圆角裁切、项目从块缘起排（移动端左右布局控制栏直接放在栏背景上）。</summary>
+    /// <summary>无衬底变体：去掉衬底与圆角、项目从块缘起排（移动端左右布局控制栏直接放在栏背景上）。</summary>
     internal bool Bare
     {
         get => _bare;
@@ -72,9 +76,23 @@ internal sealed class iOSExifBlock : UIView
         {
             if (_bare == value) return;
             _bare = value;
-            _background.Hidden = value;
-            Layer.CornerRadius = value ? 0 : (nfloat)ExifBlockGeometry.CornerRadius;
+            ApplyChrome();
             SetNeedsLayout();
+        }
+    }
+
+    /// <summary>
+    /// 是否复用栏底材质：仅当横排且独立浮在照片上（手机竖屏且分析栏关闭、无顶部栏底）时为 true；
+    /// 边栏内横排改为只叠浅白半透层，无衬底变体忽略此配置。
+    /// </summary>
+    internal bool UseBarMaterial
+    {
+        get => _useBarMaterial;
+        set
+        {
+            if (_useBarMaterial == value) return;
+            _useBarMaterial = value;
+            ApplyChrome();
         }
     }
 
@@ -103,11 +121,47 @@ internal sealed class iOSExifBlock : UIView
     /// <summary>深色模糊衬底视图（验收核对材质）。</summary>
     internal UIVisualEffectView Background => _background;
 
-    /// <summary>衬底的系统模糊样式（验收核对与栏位材质一致）。</summary>
-    internal UIBlurEffectStyle BackgroundStyleForChecks { get; }
+    /// <summary>模糊衬底的系统样式（验收核对与栏位材质一致）。</summary>
+    internal UIBlurEffectStyle BackgroundStyleForChecks => BarMaterialStyle;
+
+    /// <summary>是否处于独立态并复用栏底材质；无衬底时恒为 false。</summary>
+    internal bool UsesBarMaterialForChecks => !_bare && _useBarMaterial;
+
+    /// <summary>模糊衬底是否实际可见；隐藏时不得据此误报为启用了模糊。</summary>
+    internal bool ShowsBlurBackdropForChecks => !_background.Hidden;
+
+    /// <summary>是否处于边栏内横排态（只叠浅白半透层，不叠加第二层模糊）。</summary>
+    internal bool ShowsBlockTintForChecks => !_bare && !_useBarMaterial;
 
     /// <summary>点按路径：识别器与验收共用同一入口，直达 EXIF 详情。</summary>
     internal void Tap() => Tapped?.Invoke();
+
+    /// <summary>
+    /// 按当前衬底模式统一应用外观：无衬底透明无圆角；独立态复用栏底模糊；边栏内横排只叠浅白半透层。
+    /// 三种形态都不带边框。
+    /// </summary>
+    private void ApplyChrome()
+    {
+        if (_bare)
+        {
+            _background.Hidden = true;
+            BackgroundColor = UIColor.Clear;
+            Layer.CornerRadius = 0;
+        }
+        else if (_useBarMaterial)
+        {
+            _background.Hidden = false;
+            BackgroundColor = UIColor.Clear;
+            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
+        }
+        else
+        {
+            _background.Hidden = true;
+            BackgroundColor = iOSColors.FromToken(DesignTokens.ColorToolbarExifOverlay);
+            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
+        }
+        Layer.BorderWidth = 0;
+    }
 
     /// <summary>
     /// 更新块内 EXIF 项：项数不变时只改文本，项数变化时重建标签视图；读屏值与布局随之刷新。

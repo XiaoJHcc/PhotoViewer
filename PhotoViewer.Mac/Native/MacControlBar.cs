@@ -608,42 +608,55 @@ internal sealed class MacControlBar : NSView
         public override NSView? HitTest(CGPoint point) => null;
     }
 
-    /// <summary>EXIF 整块使用 AppKit 原生分组外观，项目内边距仍由共享几何单独计算。</summary>
-    internal sealed class ExifBlockView : NSBox
+    /// <summary>
+    /// EXIF 整块：横排时在工具区栏底之上叠 <c>color.toolbar.exif.overlay</c> 浅白半透层（圆角取
+    /// <c>toolbar.exif.cornerRadius</c>、无边框、不叠加模糊）；竖排取无衬底变体，整块透明、无圆角。
+    /// 项目内边距仍由共享几何单独计算。
+    /// </summary>
+    internal sealed class ExifBlockView : NSView
     {
         private readonly List<NSView> _tiles = [];
+        private bool _bare;
         /// <summary>整组点击回调；null 时不接收点击。</summary>
         public Action? Clicked { get; set; }
         /// <summary>按设置顺序排列的 EXIF 项目。</summary>
         internal IReadOnlyList<NSView> Tiles => _tiles;
-        /// <summary>竖排无衬底模式：系统分组视图不绘制背景。</summary>
+        /// <summary>竖排无衬底模式：整块透明、无圆角；横排时叠栏底之上的浅白半透层。</summary>
         internal bool Bare
         {
-            get => Transparent;
-            set => Transparent = value;
+            get => _bare;
+            set
+            {
+                if (_bare == value) return;
+                _bare = value;
+                ApplyChrome();
+            }
         }
         public override bool IsFlipped => true;
 
         internal ExifBlockView()
         {
-            BoxType = NSBoxType.NSBoxPrimary;
-            Title = string.Empty;
-            TitlePosition = NSTitlePosition.NoTitle;
-            ContentViewMargins = CGSize.Empty;
-            ContentView = new FlippedContentView();
+            WantsLayer = true;
+            Layer!.MasksToBounds = true;
             Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua);
+            ApplyChrome();
         }
 
-        private sealed class FlippedContentView : NSView
+        /// <summary>横排叠栏底之上的浅白半透层；竖排保持透明无衬底，两种形态都不带边框。</summary>
+        private void ApplyChrome()
         {
-            public override bool IsFlipped => true;
+            Layer!.BackgroundColor = _bare
+                ? NSColor.Clear.CGColor
+                : MacDesignColors.Argb(DesignTokens.ColorToolbarExifOverlay).CGColor;
+            Layer.CornerRadius = _bare ? 0 : (nfloat)ExifBlockGeometry.CornerRadius;
+            Layer.BorderWidth = 0;
         }
 
         internal void AddTile(NSView tile)
         {
             _tiles.Add(tile);
-            // NSBox 把子视图挂进内容区，项坐标因此与主窗口同为顶部原点（TOOLBAR-05）。
-            ((NSView)ContentView!).AddSubview(tile);
+            // 整块自身为顶部原点，项目矩形直接以块内坐标落位（TOOLBAR-05）。
+            AddSubview(tile);
         }
 
         /// <summary>摘除并释放消失的 EXIF 项，保留整组与其余项实例。</summary>
@@ -707,7 +720,7 @@ internal sealed class MacControlBar : NSView
         /// <summary>项内任意位置按下都等同点击 EXIF 整块，不因两行文字的子控件吞掉事件。</summary>
         public override void MouseDown(NSEvent theEvent)
         {
-            if (Superview?.Superview is ExifBlockView block) block.MouseDown(theEvent);
+            if (Superview is ExifBlockView block) block.MouseDown(theEvent);
             else base.MouseDown(theEvent);
         }
 

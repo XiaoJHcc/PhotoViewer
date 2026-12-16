@@ -22,7 +22,7 @@ namespace PhotoViewer.iOS.Native;
 /// 上下布局顶部胶片栏直抵窗口顶边（左右与底部内容仍收在安全区，横屏不为底部手势条保留安全区）、
 /// 左右布局栏位内容纵贯窗口且窗口控件只推筛选按钮）、
 /// 栏位显隐把对应一侧内边距退回安全区并释放适应区长度、宽形态固定大档的胶片卡片几何（带厚 / 可见容量 ≥5 /
-/// 90×138 实际卡片）、宽形态筛选控件（两段合体胶囊 2 × 45）与控制栏（EXIF 块按方向取衬底/无衬底变体 / 星级控件 / 44 点圆按钮），
+/// 90×138 实际卡片）、宽形态筛选控件（两段合体胶囊 2 × 45）与控制栏（EXIF 块按方向取浅白叠色/无衬底变体 / 星级控件 / 44 点圆按钮），
 /// 以及 [FILM-01–06] 的交互语义（点选不居中、显式定位的中间帧与终点、用户接管、减少动态效果直接到终点、
 /// 点星写回自有副本且不切主图、改星后筛选暂留）、卡片输入分流（指针点星写值 / 触摸只选中）、
 /// 卡片长按与辅助点按的星级弹窗（方向、落位、原地抬手保持、滑动提交一次、越界不写），
@@ -1224,23 +1224,32 @@ internal static class iOSNativeLayoutCheck
             }
             if (row)
             {
-                if (exif.Background.Hidden || exif.Background.Effect is not UIBlurEffect)
-                    throw new InvalidOperationException($"{scope} 上下布局 EXIF 块缺少模糊材质衬底");
+                // 上下布局的 EXIF 块落在工具区栏底之内：只叠浅白半透层，不叠加第二层模糊（SHELL-12、TOOLBAR-05）。
+                if (exif.UsesBarMaterialForChecks || exif.ShowsBlurBackdropForChecks || !exif.ShowsBlockTintForChecks)
+                    throw new InvalidOperationException(
+                        $"{scope} 上下布局 EXIF 块材质状态错误：栏底材质 {exif.UsesBarMaterialForChecks}、" +
+                        $"模糊可见 {exif.ShowsBlurBackdropForChecks}");
+                RequireColor(exif.BackgroundColor, DesignTokens.ColorToolbarExifOverlay,
+                    $"{scope} 上下布局 EXIF 块叠色");
                 if (Math.Abs((double)exif.Layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Exact)
                     throw new InvalidOperationException(
                         $"{scope} 上下布局 EXIF 块圆角 {exif.Layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.##}");
             }
             else
             {
-                if (!exif.Background.Hidden)
+                if (exif.ShowsBlurBackdropForChecks)
                     throw new InvalidOperationException($"{scope} 左右布局 EXIF 块仍显示模糊衬底");
                 if ((double)exif.Layer.CornerRadius > Exact)
                     throw new InvalidOperationException($"{scope} 左右布局 EXIF 块仍有圆角 {exif.Layer.CornerRadius}");
+                if ((exif.BackgroundColor?.CGColor.Alpha ?? 0) > Exact)
+                    throw new InvalidOperationException($"{scope} 左右布局无衬底 EXIF 块应为透明：{exif.BackgroundColor}");
                 if (Math.Abs((double)exif.Bounds.Width - specWidth) > Exact)
                     throw new InvalidOperationException(
                         $"{scope} 无衬底 EXIF 列宽 {exif.Bounds.Width:0.##} ≠ 固有项宽 {specWidth:0.##}（无额外内外边距）");
             }
-            exifSummary = $"{frameMain:0.##}×{frameCross:0.##}（{exifCount} 项{(row ? "横排带衬底" : "竖排无衬底")}）";
+            if ((double)exif.Layer.BorderWidth > Exact)
+                throw new InvalidOperationException($"{scope} EXIF 块不应带边框：{exif.Layer.BorderWidth}");
+            exifSummary = $"{frameMain:0.##}×{frameCross:0.##}（{exifCount} 项{(row ? "横排叠色" : "竖排无衬底")}）";
         }
         // 星级分组：共享尺寸占位，控件在组内铺满，胶囊按共享几何落在展开/紧凑形态。
         double innerMain = Math.Max(1, availableMain - mainLeading - mainTrailing);

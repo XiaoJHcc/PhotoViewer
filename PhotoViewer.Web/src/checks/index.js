@@ -4408,26 +4408,27 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-05b",
-        title: "横排 EXIF 安静磨砂面与 700 值字重；宽形态随控制文档滚动，手机竖屏留在全窗层",
+        title: "横排 EXIF 按栏底分态叠色、竖排无衬底与 700 值字重；宽形态随控制文档滚动，手机竖屏留在全窗层",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
-            // TOOLBAR-05/10：横排 EXIF 是安静磨砂面，只取中性发丝边，不套交互玻璃亮描边。
+            // TOOLBAR-05/10：横排 EXIF 落在栏底之上时只叠浅色层，不重复模糊，也不套交互玻璃亮描边。
             app.setLayoutModeOverride("row");
             shell.setWindowSize(1200, 850);
             await h.tick(120);
-            const frosted = h.dom(".pv-control-exif-block");
-            h.assert(frosted.classList.contains("pv-frosted"), "横排 EXIF 未使用安静磨砂面");
-            h.assert(!frosted.classList.contains("pv-glass"), "横排 EXIF 误挂交互玻璃材质");
-            const frostedStyle = getComputedStyle(frosted);
-            h.assert(frostedStyle.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`,
-                `横排 EXIF 模糊 ${frostedStyle.backdropFilter}`);
-            h.assert(frostedStyle.borderTopWidth === "1px"
-                && colorMatches(frostedStyle.borderTopColor, t("color.toolbar.block.border")),
-            `横排 EXIF 细边 ${frostedStyle.borderTopWidth}/${frostedStyle.borderTopColor}`);
-            const frostedRing = ringStyle(frosted);
-            h.assert(frostedRing.content === "none" || frostedRing.content === "normal",
-                `横排 EXIF 误画方向性亮描边：${frostedRing.content}`);
+            const embedded = h.dom(".pv-control-exif-block");
+            h.assert(embedded.classList.contains("is-embedded"), "横排 EXIF 未使用栏底叠色面");
+            h.assert(!embedded.classList.contains("pv-glass"), "横排 EXIF 误挂交互玻璃材质");
+            const embeddedStyle = getComputedStyle(embedded);
+            h.assert(colorMatches(embeddedStyle.backgroundColor, t("color.toolbar.exif.overlay")),
+                `横排 EXIF 背景色 ${embeddedStyle.backgroundColor}`);
+            h.assert(embeddedStyle.backdropFilter === "none",
+                `横排 EXIF 重复叠加模糊 ${embeddedStyle.backdropFilter}`);
+            h.assert(embeddedStyle.borderTopWidth === "0px",
+                `横排 EXIF 出现边框 ${embeddedStyle.borderTopWidth}`);
+            const embeddedRing = ringStyle(embedded);
+            h.assert(embeddedRing.content === "none" || embeddedRing.content === "normal",
+                `横排 EXIF 误画方向性亮描边：${embeddedRing.content}`);
             // TOOLBAR-05：无单位令牌修复后 Web 值取 700，而不是继承的 600。
             const exifValue = h.dom(".pv-control-exif-value");
             h.assert(getComputedStyle(exifValue).fontWeight === "700",
@@ -4442,6 +4443,7 @@ const CHECKS = [
             const block = h.dom(".pv-control-exif-block");
             h.assert(block && block.closest(".pv-control-document"), "宽形态 EXIF 不在控制文档内");
             h.assert(block.closest(".pv-exif-layer") === null, "宽形态 EXIF 仍在全窗层");
+            h.assert(block.classList.contains("is-bare"), "宽形态竖排 EXIF 不是无衬底变体");
             const before = block.getBoundingClientRect().top;
             const scroll = h.dom(".pv-control-scroll");
             h.assert(scroll.scrollHeight > scroll.clientHeight, "控制文档未溢出，无法验证滚动");
@@ -4475,15 +4477,36 @@ const CHECKS = [
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
             shell.setWindowSize(390, 844);
             await h.tick(120);
+            if (app.state.panes.analysis) {
+                app.toggleAnalysis();
+                await h.tick(80);
+            }
             const topBlock = h.dom(".pv-control-exif-block");
             h.assert(topBlock.closest(".pv-exif-layer"), "手机竖屏顶行 EXIF 未回到全窗层");
             h.assert(topBlock.closest(".pv-control-document") === null, "手机竖屏 EXIF 误入控制文档");
+            h.assert(topBlock.classList.contains("is-standalone"), "手机竖屏独立 EXIF 未使用栏底材质");
             const barStyle = getComputedStyle(h.dom(".pv-substrate"));
             const exifStyle = getComputedStyle(topBlock);
             h.assert(exifStyle.backgroundColor === barStyle.backgroundColor,
                 `手机竖屏 EXIF 背景色 ${exifStyle.backgroundColor} ≠ 栏底 ${barStyle.backgroundColor}`);
             h.assert(exifStyle.backdropFilter === barStyle.backdropFilter,
                 `手机竖屏 EXIF 模糊 ${exifStyle.backdropFilter} ≠ 栏底 ${barStyle.backdropFilter}`);
+            h.assert(exifStyle.borderTopWidth === "0px",
+                `手机竖屏独立 EXIF 出现边框 ${exifStyle.borderTopWidth}`);
+
+            app.toggleAnalysis();
+            await h.tick(100);
+            const raisedBlock = h.dom(".pv-control-exif-block");
+            h.assert(raisedBlock.classList.contains("is-embedded"), "手机竖屏开启分析栏后 EXIF 未切换到栏底叠色面");
+            const raisedStyle = getComputedStyle(raisedBlock);
+            h.assert(colorMatches(raisedStyle.backgroundColor, t("color.toolbar.exif.overlay")),
+                `手机竖屏分析栏开启后 EXIF 背景色 ${raisedStyle.backgroundColor}`);
+            h.assert(raisedStyle.backdropFilter === "none",
+                `手机竖屏分析栏开启后 EXIF 重复叠加模糊 ${raisedStyle.backdropFilter}`);
+            h.assert(raisedStyle.borderTopWidth === "0px",
+                `手机竖屏分析栏开启后 EXIF 出现边框 ${raisedStyle.borderTopWidth}`);
+            app.toggleAnalysis();
+            await h.tick(80);
             shell.setSafeArea(null);
         },
     },

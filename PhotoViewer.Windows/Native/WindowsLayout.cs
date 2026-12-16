@@ -389,8 +389,11 @@ internal static class WindowsLayout
     /// <summary>观片区底色。</summary>
     public static readonly Color ViewerBackground = Token(DesignTokens.ColorViewerBackground);
 
-    /// <summary>卡片与信息块底色。</summary>
+    /// <summary>胶片卡片底色(<c>color.film.card.background</c>)。</summary>
     public static readonly Color BlockBackground = Token(DesignTokens.ColorFilmCardBackground);
+
+    /// <summary>边栏内横排 EXIF 块的浅白半透叠色(<c>color.toolbar.exif.overlay</c>)。</summary>
+    public static readonly Color ExifBlockBackground = Token(DesignTokens.ColorToolbarExifOverlay);
 
     /// <summary>卡片缩略图槽底色。</summary>
     public static readonly Color ThumbnailWell = Token(DesignTokens.ColorFilmThumbnailWell);

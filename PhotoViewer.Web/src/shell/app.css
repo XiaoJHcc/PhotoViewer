@@ -9,7 +9,6 @@
     --pv-material-blur: blur(var(--pv-shell-bar-blur-radius));
     --pv-glass-radius: calc(var(--pv-shell-glass-button-size) / 2);
     --pv-button-material: color-mix(in srgb, var(--pv-color-toolbar-button-tint) calc(var(--pv-shell-glass-button-tint-opacity) * 100%), transparent);
-    --pv-frosted-fill: color-mix(in srgb, var(--pv-color-toolbar-block-background) calc(var(--pv-shell-bar-overlay-opacity) * 100%), transparent);
     --pv-popup-glass-surface: color-mix(in srgb, var(--pv-color-popup-background) calc(var(--pv-popup-glass-web-surface-opacity) * 100%), transparent);
     --pv-glass-ring-width: var(--pv-shell-glass-border-width);
     --pv-glass-ring-highlight: var(--pv-color-glass-border-highlight);
@@ -178,14 +177,6 @@ html, body {
     background: var(--pv-glass-background);
     backdrop-filter: var(--pv-material-blur);
     -webkit-backdrop-filter: var(--pv-material-blur);
-}
-
-/* TOOLBAR-10@web：横排 EXIF 块的安静磨砂面，只用中性发丝边，不画交互玻璃的亮方向性描边。 */
-.pv-frosted {
-    background: var(--pv-frosted-fill);
-    backdrop-filter: var(--pv-material-blur);
-    -webkit-backdrop-filter: var(--pv-material-blur);
-    border: 1px solid var(--pv-color-toolbar-block-border);
 }
 
 /* TOOLBAR-10@web / MENU-03@web：主屏控件与弹层共用的唯一玻璃表面。

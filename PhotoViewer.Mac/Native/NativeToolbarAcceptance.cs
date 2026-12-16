@@ -249,7 +249,7 @@ internal static class NativeToolbarAcceptance
             .SelectMany(group => group.Subviews.OfType<MacControlBar.RatingControlView>())
             .FirstOrDefault();
         var firstCommand = bar.Commands.Values.FirstOrDefault();
-        observations.Add($"{window.Main.Settings.LayoutMode}: EXIF 原生分组={exifMaterial?.BoxType}; 评分控件={ratingCapsule != null}; 命令按钮={firstCommand?.BezelStyle}/{firstCommand?.BorderShape}");
+        observations.Add($"{window.Main.Settings.LayoutMode}: EXIF 无衬底={exifMaterial?.Bare}; 评分控件={ratingCapsule != null}; 命令按钮={firstCommand?.BezelStyle}/{firstCommand?.BorderShape}");
     }
 
     private static void VerifyGroupContents(MacControlBar bar, bool horizontal)
@@ -269,11 +269,9 @@ internal static class NativeToolbarAcceptance
                         if (children[index].Subviews.OfType<NSTextField>().Count() != 2)
                             throw new InvalidOperationException($"组 {groupIndex} EXIF 项 {index} 缺少标签/值两行");
                     }
-                    if (group is not MacControlBar.ExifBlockView exifMaterial
-                        || exifMaterial.BoxType != NSBoxType.NSBoxPrimary || exifMaterial.TitlePosition != NSTitlePosition.NoTitle
-                        || exifMaterial.ContentViewMargins != CGSize.Empty || exifMaterial.Appearance?.Name != NSAppearance.NameDarkAqua
-                        || exifMaterial.Bare == horizontal)
-                        throw new InvalidOperationException("EXIF 原生分组外观或竖排无衬底规则错误，或叠加了第二份边距");
+                    if (group is not MacControlBar.ExifBlockView exifMaterial || exifMaterial.Bare == horizontal)
+                        throw new InvalidOperationException("EXIF 块形态与布局方向不符");
+                    RequireExifChrome(exifMaterial, !horizontal, $"组 {groupIndex} EXIF 块");
                     break;
                 case ControlBarGroupKind.Rating:
                     if (children.Length != 1) throw new InvalidOperationException("评分组不是单个星级控件");
@@ -534,6 +532,33 @@ internal static class NativeToolbarAcceptance
         for (int channel = 0; channel < 4; channel++)
             if (Math.Abs((double)lhs[channel] - (double)rhs[channel]) > .004)
                 throw new InvalidOperationException($"{context}颜色不符：{actual} 预期 {expected}");
+    }
+
+    /// <summary>
+    /// TOOLBAR-05：EXIF 块横排只叠栏底之上的浅白半透层（圆角 12、无边框、不叠加模糊），
+    /// 竖排取透明无衬底变体（圆角 0、无边框）。
+    /// </summary>
+    private static void RequireExifChrome(MacControlBar.ExifBlockView exif, bool bare, string context)
+    {
+        var layer = exif.Layer ?? throw new InvalidOperationException($"{context}缺少图层");
+        if (layer.BorderWidth != 0)
+            throw new InvalidOperationException($"{context}不应带边框：{layer.BorderWidth}");
+        if (exif.Subviews.OfType<NSVisualEffectView>().Any())
+            throw new InvalidOperationException($"{context}不应再叠加模糊视图");
+        if (bare)
+        {
+            if ((double)layer.CornerRadius != 0 || (double)(layer.BackgroundColor?.Alpha ?? 1) > .01)
+                throw new InvalidOperationException(
+                    $"{context}竖排无衬底应为透明直角：r={layer.CornerRadius}, bg={layer.BackgroundColor}");
+            return;
+        }
+        if (Math.Abs((double)layer.CornerRadius - ExifBlockGeometry.CornerRadius) > .01)
+            throw new InvalidOperationException(
+                $"{context}圆角 {layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
+        if (layer.BackgroundColor is not { } actual)
+            throw new InvalidOperationException($"{context}缺少叠色层");
+        RequireColor(NSColor.FromCGColor(actual), MacDesignColors.Argb(DesignTokens.ColorToolbarExifOverlay),
+            $"{context}叠色");
     }
 
     private static void RequireFrame(CGRect actual, CGRect expected, string context)

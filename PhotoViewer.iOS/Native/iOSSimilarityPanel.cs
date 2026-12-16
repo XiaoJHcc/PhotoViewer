@@ -24,27 +24,27 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal sealed class iOSSimilarityPanel : UIView
 {
-    /// <summary>外框 1 点描边。</summary>
-    private const double BorderWidth = 1;
-    /// <summary>外框圆角。</summary>
-    private const double CornerRadius = 6;
-    /// <summary>空态 StackPanel 间距。</summary>
-    private const double EmptySpacing = 8;
-    /// <summary>空态四周外边距。</summary>
-    private const double EmptyMargin = 4;
-    /// <summary>动作按钮/进度条尺寸，与卡片 90 点宽对齐，避免撑宽面板。</summary>
-    private const double ActionWidth = 90;
-    private const double ActionHeight = 28;
-    /// <summary>列表态动作区两行内容的间距。</summary>
-    private const double DockSpacing = 6;
-    /// <summary>柱状条下限分数，与 <c>SimilarityScoreToProgressFractionConverter</c> 的 LowerBound 一致。</summary>
-    private const double ScoreLowerBound = .75;
+    /// <summary>外框 1 点描边（sim.panel.border.width）。</summary>
+    private const double BorderWidth = DesignTokens.SimPanelBorderWidth;
+    /// <summary>外框圆角（sim.panel.cornerRadius）。</summary>
+    private const double CornerRadius = DesignTokens.SimPanelCornerRadius;
+    /// <summary>空态 StackPanel 间距（sim.empty.spacing）。</summary>
+    private const double EmptySpacing = DesignTokens.SimEmptySpacing;
+    /// <summary>空态四周外边距（sim.empty.margin）。</summary>
+    private const double EmptyMargin = DesignTokens.SimEmptyMargin;
+    /// <summary>动作按钮/进度条尺寸，与卡片 90 点宽对齐，避免撑宽面板（sim.action.width / sim.action.height）。</summary>
+    private const double ActionWidth = DesignTokens.SimActionWidth;
+    private const double ActionHeight = DesignTokens.SimActionHeight;
+    /// <summary>列表态动作区两行内容的间距（sim.dock.spacing）。</summary>
+    private const double DockSpacing = DesignTokens.SimDockSpacing;
+    /// <summary>柱状条下限分数，与 <c>SimilarityScoreToProgressFractionConverter</c> 的 LowerBound 一致（sim.score.lowerBound）。</summary>
+    private const double ScoreLowerBound = DesignTokens.SimScoreLowerBound;
     /// <summary>换行文字测量的高度上限。</summary>
     private const double MeasureLimit = 10000;
-    /// <summary>错误提示的最大宽度（120 点）。</summary>
-    private const double ErrorMaxWidth = 120;
-    /// <summary>行布局停靠区左右外边距。</summary>
-    private const double DockRowMargin = 3;
+    /// <summary>错误提示的最大宽度（sim.error.maxWidth）。</summary>
+    private const double ErrorMaxWidth = DesignTokens.SimErrorMaxWidth;
+    /// <summary>行布局停靠区左右外边距（sim.dock.margin）。</summary>
+    private const double DockRowMargin = DesignTokens.SimDockMargin;
     /// <summary>行布局停靠区下外边距（8 点）。</summary>
     private const double DockRowBottom = 8;
     /// <summary>列布局停靠区左右外边距（8 点）。</summary>
@@ -52,11 +52,11 @@ internal sealed class iOSSimilarityPanel : UIView
     /// <summary>列布局停靠区上下外边距。</summary>
     private const double DockColumnMarginVertical = 3;
 
-    private static readonly UIColor PanelColor = UIColor.FromRGB(0x1E, 0x1E, 0x1E);
-    private static readonly UIColor BorderColor = UIColor.FromRGB(0x40, 0x40, 0x40);
-    private static readonly UIColor PlaceholderColor = UIColor.FromRGB(0x55, 0x55, 0x55);
-    private static readonly UIColor IndexErrorColor = UIColor.FromRGB(0xCC, 0x44, 0x44);
-    private static readonly UIColor UnindexedColor = UIColor.FromRGB(0x77, 0x77, 0x77);
+    private static readonly UIColor PanelColor = iOSColors.FromToken(DesignTokens.ColorSimPanelBackground);
+    private static readonly UIColor BorderColor = iOSColors.FromToken(DesignTokens.ColorSimPanelBorder);
+    private static readonly UIColor PlaceholderColor = iOSColors.FromToken(DesignTokens.ColorSimPlaceholder);
+    private static readonly UIColor IndexErrorColor = iOSColors.FromToken(DesignTokens.ColorSimError);
+    private static readonly UIColor UnindexedColor = iOSColors.FromToken(DesignTokens.ColorSimCaption);
 
     private readonly MainViewModel _main;
     private readonly SimilarityPanelViewModel _panel;
@@ -125,11 +125,11 @@ internal sealed class iOSSimilarityPanel : UIView
         Layer.CornerRadius = (nfloat)CornerRadius;
         ClipsToBounds = true;
 
-        _notExtracted = WrappedLabel(Strings.Similarity.EmptyNotExtracted, 11, PlaceholderColor);
-        _noSimilar = WrappedLabel(Strings.Similarity.EmptyNone, 11, PlaceholderColor);
-        _indexError = WrappedLabel("", 10, IndexErrorColor);
-        _dockError = WrappedLabel("", 10, IndexErrorColor);
-        _unindexed = WrappedLabel("", 10, UnindexedColor);
+        _notExtracted = WrappedLabel(Strings.Similarity.EmptyNotExtracted, DesignTokens.SimEmptyFontSize, PlaceholderColor);
+        _noSimilar = WrappedLabel(Strings.Similarity.EmptyNone, DesignTokens.SimEmptyFontSize, PlaceholderColor);
+        _indexError = WrappedLabel("", DesignTokens.SimDockFontSize, IndexErrorColor);
+        _dockError = WrappedLabel("", DesignTokens.SimDockFontSize, IndexErrorColor);
+        _unindexed = WrappedLabel("", DesignTokens.SimDockFontSize, UnindexedColor);
         _emptyAction = new ActionArea(StartIndexing);
         _dockAction = new ActionArea(StartIndexing);
 
@@ -526,22 +526,22 @@ internal sealed class iOSSimilarityPanel : UIView
         internal ActionArea(Action start) : base(new CGRect(0, 0, ActionWidth, ActionHeight))
         {
             _button = new UIButton(UIButtonType.Custom) { Frame = Bounds };
-            _button.BackgroundColor = UIColor.FromRGB(0x2A, 0x2A, 0x2A);
-            _button.Layer.BorderColor = UIColor.FromRGB(0x55, 0x55, 0x55).CGColor;
+            _button.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorSimActionBackground);
+            _button.Layer.BorderColor = iOSColors.FromToken(DesignTokens.ColorSimActionBorder).CGColor;
             _button.Layer.BorderWidth = 1;
-            _button.Layer.CornerRadius = (nfloat)CornerRadius;
-            _button.SetTitleColor(UIColor.FromRGB(0xCC, 0xCC, 0xCC), UIControlState.Normal);
-            _button.TitleLabel!.Font = UIFont.SystemFontOfSize(11)!;
+            _button.Layer.CornerRadius = (nfloat)DesignTokens.SimActionCornerRadius;
+            _button.SetTitleColor(iOSColors.FromToken(DesignTokens.ColorSimActionForeground), UIControlState.Normal);
+            _button.TitleLabel!.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.SimActionFontSize)!;
             _button.TouchUpInside += (_, _) => start();
 
-            _progressHost = new UIView(Bounds) { BackgroundColor = UIColor.FromRGB(0x2A, 0x2A, 0x2A) };
-            _progressHost.Layer.CornerRadius = (nfloat)CornerRadius;
+            _progressHost = new UIView(Bounds) { BackgroundColor = iOSColors.FromToken(DesignTokens.ColorSimActionBackground) };
+            _progressHost.Layer.CornerRadius = (nfloat)DesignTokens.SimActionCornerRadius;
             _progressHost.ClipsToBounds = true;
             _progress = new UIProgressView(new CGRect(3, 10, ActionWidth - 6, 8));
             _progressText = new UILabel(new CGRect(0, (ActionHeight - 14) / 2, ActionWidth, 14))
             {
-                Font = UIFont.SystemFontOfSize(10)!,
-                TextColor = UIColor.FromRGB(0xCC, 0xCC, 0xCC),
+                Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.SimProgressFontSize)!,
+                TextColor = iOSColors.FromToken(DesignTokens.ColorSimActionForeground),
                 TextAlignment = UITextAlignment.Center,
                 BackgroundColor = UIColor.Clear,
             };

@@ -325,7 +325,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 
         _analysisHost = new AndroidAnalysisHost(main, session);
         _analysisPresenter = new AnalysisPresenter(_analysisHost);
-        _analysisPane = new AndroidAnalysisPanel(activity, _analysisPresenter, session);
+        _analysisPane = new AndroidAnalysisPanel(activity, _analysisPresenter, session, main);
         _analysisPane.TileCountChanged += RequestLayout;
         _analysisPane.DetailChanged += UpdateDetailHighlight;
         _analysisPane.DetailFocusRequested += (u, v) => _photo.FocusOnPoint(u, v, 1);
@@ -1099,6 +1099,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         }
 
         bool exifShown = Has(slots.Exif) && slots.ExifItems > 0;
+        // 独立态只在手机竖屏且没有顶部栏底时复用栏底材质；分析栏开启后落在栏底之内，只叠浅白半透色。
+        _phoneExif.UseBarMaterial = portrait && !analysisVisible;
         _phoneExif.Visibility = exifShown ? ViewStates.Visible : ViewStates.Gone;
         if (exifShown)
         {

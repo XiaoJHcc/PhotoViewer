@@ -47,8 +47,6 @@ public static class DesignTokens
     public const uint ColorAnalysisCaption = 0xFF888888u;
     /// <summary>color.analysis.crosshair（color） ANALYSIS-01：诊断瓦片准星线条色。</summary>
     public const uint ColorAnalysisCrosshair = 0xFFFFFFFFu;
-    /// <summary>color.analysis.divider（color） ANALYSIS-01：分析栏朝主图一侧的分隔线色。</summary>
-    public const uint ColorAnalysisDivider = 0xFF333333u;
     /// <summary>color.analysis.highlight（color） ANALYSIS-04：细节预览与主图联动绿框。</summary>
     public const uint ColorAnalysisHighlight = 0xFF00FF00u;
     /// <summary>color.analysis.placeholder（color） ANALYSIS-01：瓦片占位文字色（未提取/计算中）。</summary>
@@ -57,7 +55,7 @@ public static class DesignTokens
     public const uint ColorAnalysisTileBackground = 0xFF222222u;
     /// <summary>color.analysis.tile.border（color） ANALYSIS-02：诊断瓦片外框描边色。</summary>
     public const uint ColorAnalysisTileBorder = 0xFF444444u;
-    /// <summary>color.bar.background（color） SHELL-01：窗口 / 栏位底色。</summary>
+    /// <summary>color.bar.background（color） SHELL-01：窗口根底色。</summary>
     public const uint ColorBarBackground = 0xFF111111u;
     /// <summary>color.bar.overlay（color） SHELL-12：主屏栏底独立色层的中性深灰；基准值供 Web。</summary>
     public const uint ColorBarOverlay = 0xFF292929u;
@@ -79,7 +77,7 @@ public static class DesignTokens
     public const uint ColorDropdownBorderHover = 0xCCFFFFFFu;
     /// <summary>color.dropdown.chevron（color） FILTER-08：下拉箭头色（白 80%）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const uint ColorDropdownChevron = 0xCCFFFFFFu;
-    /// <summary>color.film.card.background（color） FILM-05：卡片内层占位区 / EXIF 与评分块底色。</summary>
+    /// <summary>color.film.card.background（color） FILM-05：卡片内层占位区底色。</summary>
     public const uint ColorFilmCardBackground = 0xFF222222u;
     /// <summary>color.film.card.badge.foreground（color） FILM-05：大档抖动徽标文字与小档星级数字的颜色。</summary>
     public const uint ColorFilmCardBadgeForeground = 0xFFFFFFFFu;
@@ -227,10 +225,6 @@ public static class DesignTokens
     public const uint ColorTitlebarCloseHover = 0xFFC42B1Cu;
     /// <summary>color.titlebar.close.pressed（color） SHELL-02：Windows 自绘关闭按钮按下底色（悬停色 90% 不透明）。</summary>
     public const uint ColorTitlebarClosePressed = 0xE6C42B1Cu;
-    /// <summary>color.toolbar.block.background（color） TOOLBAR-01：EXIF 信息块与评分分组底色。</summary>
-    public const uint ColorToolbarBlockBackground = 0xFF222222u;
-    /// <summary>color.toolbar.block.border（color） TOOLBAR-10：安静磨砂块（横排 EXIF 块）的中性微弱发丝描边（白 8%），区别于交互玻璃按钮的亮描边。</summary>
-    public const uint ColorToolbarBlockBorder = 0x14FFFFFFu;
     /// <summary>color.toolbar.button.tint（color） TOOLBAR-10：主屏按钮常态底材的白色染色；不是字形色。</summary>
     public const uint ColorToolbarButtonTint = 0xFFFFFFFFu;
     /// <summary>color.toolbar.command.active.foreground（color） TOOLBAR-12：启用态命令图标的系统蓝。</summary>
@@ -243,6 +237,8 @@ public static class DesignTokens
     public const uint ColorToolbarCommandHoverBorder = 0xFF666666u;
     /// <summary>color.toolbar.disabled.content.alpha（ratio） TOOLBAR-10：自绘控件禁用只把内容降到该不透明度，底色与描边保持常态；原生控件可用系统禁用外观，但须仍清楚可辨。</summary>
     public const double ColorToolbarDisabledContentAlpha = 0.42;
+    /// <summary>color.toolbar.exif.overlay（color） TOOLBAR-05：边栏内横排 EXIF 块的浅白半透叠色（约 7% 白），直接叠在栏底上，无额外模糊、无边框；独立 EXIF 块复用栏底材质。</summary>
+    public const uint ColorToolbarExifOverlay = 0x12FFFFFFu;
     /// <summary>color.toolbar.rating.hover.background（color） TOOLBAR-10：评分按钮悬停底色。</summary>
     public const uint ColorToolbarRatingHoverBackground = 0xFF333333u;
     /// <summary>color.toolbar.rating.pressed.background（color） TOOLBAR-10：评分按钮按下底色。</summary>
@@ -267,17 +263,17 @@ public static class DesignTokens
     public const double DropdownItemPaddingX = 12.0;
     /// <summary>dropdown.paddingLeft（pt） FILTER-08：自绘下拉文字左内边距；macOS 由系统绘制，Web 取本令牌。</summary>
     public const double DropdownPaddingLeft = 12.0;
-    /// <summary>exiftable.cell.paddingX（pt）：名称/中文名/值单元格左右内边距。</summary>
+    /// <summary>exiftable.cell.paddingX（pt） TOOLS-03：名称/中文名/值单元格左右内边距。</summary>
     public const double ExiftableCellPaddingX = 10.0;
-    /// <summary>exiftable.cell.paddingY（pt）：名称/中文名/值单元格上下内边距。</summary>
+    /// <summary>exiftable.cell.paddingY（pt） TOOLS-03：名称/中文名/值单元格上下内边距。</summary>
     public const double ExiftableCellPaddingY = 8.0;
-    /// <summary>exiftable.column.ratio（ratio）：扣除 ID 列与 3 条分隔线后的名称/中文名/值列宽比例。</summary>
+    /// <summary>exiftable.column.ratio（ratio） TOOLS-03：扣除 ID 列与 3 条分隔线后的名称/中文名/值列宽比例。</summary>
     public const string ExiftableColumnRatio = "2:2:3";
-    /// <summary>exiftable.divider.thickness（pt）：EXIF 表格列分隔线与行分隔线厚度。</summary>
+    /// <summary>exiftable.divider.thickness（pt） TOOLS-03：EXIF 表格列分隔线与行分隔线厚度。</summary>
     public const double ExiftableDividerThickness = 1.0;
-    /// <summary>exiftable.id.width（pt）：EXIF 详情 7 列表格的 Tag ID 列宽。</summary>
+    /// <summary>exiftable.id.width（pt） TOOLS-03：EXIF 详情 7 列表格的 Tag ID 列宽。</summary>
     public const double ExiftableIdWidth = 60.0;
-    /// <summary>exiftable.value.maxLines（count）：值列最多显示行数，超出尾部截断。</summary>
+    /// <summary>exiftable.value.maxLines（count） TOOLS-03：值列最多显示行数，超出尾部截断。</summary>
     public const int ExiftableValueMaxLines = 3;
     /// <summary>film.band.height（pt） FILM-04：宽形态胶片带高：138 点卡片与上下各 10 点的留白。</summary>
     public const double FilmBandHeight = 158.0;
@@ -845,8 +841,6 @@ public static class DesignTokens
     public const double SettingsMobileCommandIconSlotSize = 24.0;
     /// <summary>settings.phone.inactiveCheck.opacity（ratio） SETTINGS-08：手机形态未在控制栏生效的勾选标记不透明度。</summary>
     public const double SettingsPhoneInactiveCheckOpacity = 0.2;
-    /// <summary>shell.analysis.divider.thickness（pt） ANALYSIS-01：分析栏朝主图一侧的分隔线厚度。</summary>
-    public const double ShellAnalysisDividerThickness = 1.0;
     /// <summary>shell.bar.acrylic.luminosityOpacityMax（ratio） SHELL-12：Windows 主窗口交换链应用内亚克力的亮度层不透明度上限。使用主题原值和上限中较低者；不改变色调、噪点、回退或模糊。</summary>
     public const double ShellBarAcrylicLuminosityOpacityMax = 0.8;
     /// <summary>shell.bar.blur.radius（pt） SHELL-12：窗口内栏位背景模糊半径；Android 为栏底与带衬底 EXIF 取样的照片层模糊半径。</summary>
@@ -911,8 +905,6 @@ public static class DesignTokens
     public const double ShellGlassAndroidButtonSpringStiffness = 300.0;
     /// <summary>shell.glass.android.button.vibrancy.saturation（ratio） TOOLBAR-10：Android 主屏玻璃按钮取样前的提饱和倍数（vibrancy），圆按钮、合体、星级胶囊与相似聚类开关共用。</summary>
     public const double ShellGlassAndroidButtonVibrancySaturation = 1.5;
-    /// <summary>shell.glass.android.exif.tint.opacity（ratio） TOOLBAR-05：Android API 31+ 照片层模糊衬底上的 EXIF 深灰色层不透明度，叠在 color.toolbar.block.background 上；API 24–30 不取样，仍用不透明正式色层。0.80 为首版校准起点，后续只能凭纯黑 / 50% 灰 / 纯白三色实测调整。</summary>
-    public const double ShellGlassAndroidExifTintOpacity = 0.8;
     /// <summary>shell.glass.border.width（pt） TOOLBAR-10：Web 简化玻璃外框描边宽度，只绘制一层，不参与控件几何。</summary>
     public const double ShellGlassBorderWidth = 1.0;
     /// <summary>shell.glass.button.size（pt） SHELL-08：圆玻璃按钮与合体按钮每段的边长；同时保证 44×44 的最小命中区。</summary>

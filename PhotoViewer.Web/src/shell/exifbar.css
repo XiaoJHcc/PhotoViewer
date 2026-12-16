@@ -1,4 +1,4 @@
-/* EXIF 摘要（TOOLBAR-05）：横排磨砂块 / 左右布局与手机横屏无衬底纵排。 */
+/* EXIF 摘要（TOOLBAR-05）：独立栏底材质 / 栏底上浅色叠加 / 左右布局与手机横屏无衬底纵排。 */
 .pv-exif-layer {
     position: absolute;
     inset: 0;
@@ -8,17 +8,26 @@
 .pv-control-exif-block {
     position: absolute;
     box-sizing: border-box;
-    --pv-frosted-fill: color-mix(in srgb, var(--pv-color-toolbar-block-background) calc(var(--pv-shell-bar-overlay-opacity) * 100%), transparent);
+    border: 0;
     border-radius: var(--pv-toolbar-exif-cornerRadius);
     overflow: hidden;
 }
 
-/* 手机竖屏顶行与栏底共用背景色和模糊。 */
-.pv-control-exif-block.is-phone-portrait {
-    --pv-frosted-fill: var(--pv-glass-background);
+/* 独立浮在照片上：与栏底共用背景色与模糊。 */
+.pv-control-exif-block.is-standalone {
+    background: var(--pv-glass-background);
+    backdrop-filter: var(--pv-material-blur);
+    -webkit-backdrop-filter: var(--pv-material-blur);
 }
 
-/* 无衬底变体：没有模糊衬底、描边与块内边距，只剩项目与项距。 */
+/* 落在栏底之上：只叠浅色层，不重复取样。 */
+.pv-control-exif-block.is-embedded {
+    background: var(--pv-color-toolbar-exif-overlay);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* 无衬底变体：没有衬底、圆角与块内边距，只剩项目与项距。 */
 .pv-control-exif-block.is-bare {
     background: transparent;
     border: 0;

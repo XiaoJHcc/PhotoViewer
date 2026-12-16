@@ -334,7 +334,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
 
     const exif = computeExif({
         form: form.form, orientation: phoneOrientation, mode: form.mode,
-        panes, filter, control, exifCount, exifWanted,
+        panes, filter, control, materials, exifCount, exifWanted,
         wideAxis, t,
     });
     if (form.form === "phone" && phoneOrientation === "landscape" && (showAnalysis || exif.visible)) {
@@ -630,7 +630,10 @@ function computePhoneSlots(spec, t) {
 }
 
 function computeExif(spec, t) {
-    const { form, orientation, mode, panes, filter, control, exifCount, exifWanted, wideAxis, t: token } = spec;
+    const {
+        form, orientation, mode, panes, filter, control, materials,
+        exifCount, exifWanted, wideAxis, t: token,
+    } = spec;
     if (!exifWanted || exifCount <= 0) return { visible: false, variant: null, items: [] };
     const button = token("shell.glass.button.size");
     const padding = token("toolbar.exif.padding");
@@ -649,6 +652,8 @@ function computeExif(spec, t) {
             host: "window",
             origin: { x: 0, y: 0 },
             variant: "block",
+            // TOOLBAR-05：分析栏开启时顶行落在栏底之上，否则直接浮在照片上。
+            surface: materials?.some((entry) => entry.kind === "top") ? "embedded" : "standalone",
             frame: { x: left, y: filter.entry.y, w: width, h: button },
             items: Array.from({ length: exifCount }, (_, index) => ({
                 index,
@@ -668,6 +673,7 @@ function computeExif(spec, t) {
             host: "control",
             origin: { x: 0, y: 0 },
             variant: "bare",
+            surface: "bare",
             frame: { x: slot.x, y: slot.y, w: slot.w, h: slot.h },
             items: slot.items.map((item) => ({ ...item })),
         };
@@ -682,6 +688,7 @@ function computeExif(spec, t) {
             host: "control",
             origin: { x: origin.x, y: origin.y },
             variant: "bare",
+            surface: "bare",
             frame: { x: group.x, y: group.y, w: group.w, h: group.h },
             items: group.children.map((child) => ({ ...child })),
         };
@@ -691,6 +698,7 @@ function computeExif(spec, t) {
         host: "control",
         origin: { x: origin.x, y: origin.y },
         variant: "block",
+        surface: "embedded",
         frame: { x: group.x, y: group.y, w: group.w, h: group.h },
         items: group.children.map((child) => ({ ...child })),
     };

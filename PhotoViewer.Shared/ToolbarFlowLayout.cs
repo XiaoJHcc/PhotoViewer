@@ -16,8 +16,8 @@ public readonly record struct ToolbarFlowDocument(double Width, double Height, I
 
 /// <summary>
 /// 宽形态控制栏的流式排布（TOOLBAR-01）：分组尺寸由内容显式给出（命令圆按钮、星级控件、
-/// EXIF 块），<see cref="Arrange"/> 一次给出文档宽高与每个分组矩形；整组换行/换列、
-/// 行内居中与文档尺寸与 <see cref="ControlBarLayout"/> 同口径。
+/// EXIF 块），<see cref="Arrange"/> 一次给出文档宽高与每个分组矩形，负责整组换行/换列、
+/// 行内居中与文档尺寸计算。
 /// </summary>
 public static class ToolbarFlowLayout
 {

@@ -21,19 +21,15 @@ internal static class AndroidUiTheme
     internal static readonly Color BarOverlay = Layer(DesignTokens.ColorBarOverlayAndroid, DesignTokens.ShellBarOverlayOpacityAndroid);
     /// <summary>主屏按钮常态底材（TOOLBAR-10）：白色染色按 <c>shell.glass.button.tint.opacity@android</c> 叠色，不降低内容不透明度。</summary>
     internal static readonly Color GlassButtonFill = Layer(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityAndroid);
-    /// <summary>
-    /// 宽形态上下布局控制栏 EXIF 块叠在照片层模糊上的深灰色层（SHELL-12@android）：
-    /// <c>color.toolbar.block.background</c> 按 <c>shell.glass.android.exif.tint.opacity@android</c> 降低不透明度；
-    /// API 24–30 不取样，仍用不透明正式色层。
-    /// </summary>
-    internal static readonly Color ExifGlassTint = Layer(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
+    /// <summary>边栏内横排 EXIF 块的浅白半透叠色（TOOLBAR-05）：<c>color.toolbar.exif.overlay</c>，直接叠在已有栏底上。</summary>
+    internal static readonly Color ExifBlockBackground = FromToken(DesignTokens.ColorToolbarExifOverlay);
     /// <summary>分隔线。</summary>
     internal static readonly Color Divider = FromToken(DesignTokens.ColorDivider);
     /// <summary>控件底色（白 2/15，浮层与下拉等系统外观）。</summary>
     internal static readonly Color ControlFill = Color.ParseColor("#262626")!;
     /// <summary>控件描边。</summary>
     internal static readonly Color ControlBorder = Color.ParseColor("#444444")!;
-    /// <summary>卡片与 EXIF/评分块底色（FILM-05、TOOLBAR-10）。</summary>
+    /// <summary>胶片卡片底色（FILM-05）：<c>color.film.card.background</c>。</summary>
     internal static readonly Color CardBackground = FromToken(DesignTokens.ColorFilmCardBackground);
     /// <summary>主文字。</summary>
     internal static readonly Color TextPrimary = FromToken(DesignTokens.ColorTextPrimary);

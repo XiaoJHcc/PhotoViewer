@@ -77,6 +77,7 @@ internal sealed class AndroidAnalysisPanel : View
 {
     private readonly AnalysisPresenter _presenter;
     private readonly PhotoLoadSession _session;
+    private readonly MainViewModel _main;
     private readonly Paint _textPaint;
     private readonly Paint _placeholderPaint;
     private readonly Paint _crosshairPaint;
@@ -138,10 +139,13 @@ internal sealed class AndroidAnalysisPanel : View
     /// <param name="context">宿主上下文。</param>
     /// <param name="presenter">共享分析 presenter。</param>
     /// <param name="session">展示加载会话。</param>
-    public AndroidAnalysisPanel(Context context, AnalysisPresenter presenter, PhotoLoadSession session) : base(context)
+    /// <param name="main">共享主 VM（当前文件判定）。</param>
+    public AndroidAnalysisPanel(Context context, AnalysisPresenter presenter, PhotoLoadSession session,
+        MainViewModel main) : base(context)
     {
         _presenter = presenter;
         _session = session;
+        _main = main;
         _textPaint = AndroidUiTheme.TextPaint(context, 9,
             AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisBadgeForeground), bold: true);
         _placeholderPaint = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisCaptionFontSize,

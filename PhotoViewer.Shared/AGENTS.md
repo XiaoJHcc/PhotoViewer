@@ -22,7 +22,7 @@
 | [ShellPaneLayout.cs](ShellPaneLayout.cs) | SHELL-01/11 宽形态分区：栏位背景/内容、分隔线、主图、分析栏与工具区八矩形。 |
 | [FilmstripGeometry.cs](FilmstripGeometry.cs) | FILM-02 大档胶片栏几何与 `FilmstripAnimation`：可见范围、缓出曲线。 |
 | [FilmCardGeometry.cs](FilmCardGeometry.cs) | FILM-05 两档卡片的底板尺寸、间距、选档与可见范围。 |
-| [ControlBarLayout.cs](ControlBarLayout.cs) | `ControlBarGroupKind` 分组类型与尺寸/换行/子项偏移契约，供 `ToolbarFlowLayout` 复用。 |
+| [ControlBarLayout.cs](ControlBarLayout.cs) | `ControlBarGroupKind` 控制栏业务分组类型枚举，供 `ToolbarFlowLayout` 与四端控制栏复用。 |
 | [RatingSourcesLayout.cs](RatingSourcesLayout.cs) | RATING-04 来源浮窗几何：星排槽位、条目/浮窗尺寸、方向解析与落位夹取。 |
 | [RatingControlGeometry.cs](RatingControlGeometry.cs) | RATING-07 星级控件几何：形态、六格槽位、取值带、弹窗方向与夹取。 |
 | [RatingGesture.cs](RatingGesture.cs) | RATING-07 星级手势状态机：起手预览、移动、抬手提交、取消回滚。 |

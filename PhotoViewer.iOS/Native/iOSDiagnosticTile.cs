@@ -1,6 +1,7 @@
 using CoreAnimation;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using UIKit;
 
 namespace PhotoViewer.iOS.Native;
@@ -17,47 +18,47 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal sealed class iOSDiagnosticTile : UIView
 {
-    /// <summary>外框圆角半径。</summary>
-    private const double OuterCornerRadius = 6;
-    /// <summary>内层内容裁剪圆角半径。</summary>
-    private const double InnerCornerRadius = 5;
-    /// <summary>外框描边宽度。</summary>
-    private const double BorderWidth = 1;
-    /// <summary>十字准星单臂长度上限（点）；主线总长为 2 × 此值。</summary>
-    private const double CrosshairArmLength = 12;
-    /// <summary>瓦片内全部文字的字号。</summary>
-    private const double TextFontSize = 12;
+    /// <summary>外框圆角半径（analysis.tile.cornerRadius）。</summary>
+    private const double OuterCornerRadius = DesignTokens.AnalysisTileCornerRadius;
+    /// <summary>内层内容裁剪圆角半径（analysis.tile.innerCornerRadius）。</summary>
+    private const double InnerCornerRadius = DesignTokens.AnalysisTileInnerCornerRadius;
+    /// <summary>外框描边宽度（analysis.tile.border.width）。</summary>
+    private const double BorderWidth = DesignTokens.AnalysisTileBorderWidth;
+    /// <summary>十字准星单臂长度上限（点）；主线总长为 2 × 此值（analysis.crosshair.arm）。</summary>
+    private const double CrosshairArmLength = DesignTokens.AnalysisCrosshairArm;
+    /// <summary>瓦片内全部文字的字号（analysis.caption.fontSize）。</summary>
+    private const double TextFontSize = DesignTokens.AnalysisCaptionFontSize;
     private const double CaptionMarginLeft = 4;
     private const double CaptionMarginTop = 6;
     private const double CaptionMarginRight = 4;
     private const double CaptionMarginBottom = 4;
-    /// <summary>角标药丸左右内边距。</summary>
-    private const double CornerPillPaddingX = 8;
-    /// <summary>角标药丸上下内边距。</summary>
-    private const double CornerPillPaddingY = 4;
-    /// <summary>角标药丸圆角半径（只圆外侧两角）。</summary>
-    private const double CornerPillRadius = 5;
-    /// <summary>背景缩略图压暗后的不透明度。</summary>
-    private const double BackgroundAlpha = 0.30;
+    /// <summary>角标药丸左右内边距（analysis.badge.paddingX）。</summary>
+    private const double CornerPillPaddingX = DesignTokens.AnalysisBadgePaddingX;
+    /// <summary>角标药丸上下内边距（analysis.badge.paddingY）。</summary>
+    private const double CornerPillPaddingY = DesignTokens.AnalysisBadgePaddingY;
+    /// <summary>角标药丸圆角半径（只圆外侧两角，analysis.badge.cornerRadius）。</summary>
+    private const double CornerPillRadius = DesignTokens.AnalysisBadgeCornerRadius;
+    /// <summary>背景缩略图压暗后的不透明度（analysis.background.alpha）。</summary>
+    private const double BackgroundAlpha = DesignTokens.AnalysisBackgroundAlpha;
     /// <summary>占位文本左右各留的空白，避免长文本顶到边框。</summary>
     private const double PlaceholderInset = 8;
     /// <summary>换行文字测量的高度上限。</summary>
     private const double MeasureLimit = 10000;
 
-    /// <summary>外框填色 #222（同时是 letterbox 底色）。</summary>
-    private static readonly UIColor FrameFill = UIColor.FromRGB(0x22, 0x22, 0x22);
-    /// <summary>外框描边 #444。</summary>
-    private static readonly UIColor FrameStroke = UIColor.FromRGB(0x44, 0x44, 0x44);
-    /// <summary>占位文本颜色 #777。</summary>
-    private static readonly UIColor PlaceholderColor = UIColor.FromRGB(0x77, 0x77, 0x77);
-    /// <summary>说明文字颜色 #888。</summary>
-    private static readonly UIColor CaptionColor = UIColor.FromRGB(0x88, 0x88, 0x88);
-    /// <summary>角标药丸底色 #88000000。</summary>
-    private static readonly UIColor CornerPillFill = UIColor.FromRGBA(0x00, 0x00, 0x00, 0x88);
-    /// <summary>角标药丸文字颜色 #aaffffff。</summary>
-    private static readonly UIColor CornerPillTextColor = UIColor.FromRGBA(0xff, 0xff, 0xff, 0xaa);
-    /// <summary>十字准星颜色（纯白 1 点线）。</summary>
-    private static readonly UIColor CrosshairColor = UIColor.White;
+    /// <summary>外框填色（同时是 letterbox 底色，color.analysis.tile.background）。</summary>
+    private static readonly UIColor FrameFill = iOSColors.FromToken(DesignTokens.ColorAnalysisTileBackground);
+    /// <summary>外框描边（color.analysis.tile.border）。</summary>
+    private static readonly UIColor FrameStroke = iOSColors.FromToken(DesignTokens.ColorAnalysisTileBorder);
+    /// <summary>占位文本颜色（color.analysis.placeholder）。</summary>
+    private static readonly UIColor PlaceholderColor = iOSColors.FromToken(DesignTokens.ColorAnalysisPlaceholder);
+    /// <summary>说明文字颜色（color.analysis.caption）。</summary>
+    private static readonly UIColor CaptionColor = iOSColors.FromToken(DesignTokens.ColorAnalysisCaption);
+    /// <summary>角标药丸底色（color.analysis.badge.background）。</summary>
+    private static readonly UIColor CornerPillFill = iOSColors.FromToken(DesignTokens.ColorAnalysisBadgeBackground);
+    /// <summary>角标药丸文字颜色（color.analysis.badge.foreground）。</summary>
+    private static readonly UIColor CornerPillTextColor = iOSColors.FromToken(DesignTokens.ColorAnalysisBadgeForeground);
+    /// <summary>十字准星颜色（纯白 1 点线，color.analysis.crosshair）。</summary>
+    private static readonly UIColor CrosshairColor = iOSColors.FromToken(DesignTokens.ColorAnalysisCrosshair);
     /// <summary>瓦片内所有文字共用的系统字体。</summary>
     private static readonly UIFont TextFont = UIFont.SystemFontOfSize((nfloat)TextFontSize)!;
 

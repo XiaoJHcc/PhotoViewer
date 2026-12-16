@@ -667,12 +667,15 @@ internal static partial class AndroidNativeChecks
         }
         Check($"{phase} 命令按钮字形与参照一致（未裁切）", commandGlyphs, commandGlyphDetail.ToString());
 
-        // TOOLBAR-05 / TOOLBAR-10：EXIF 块底色取 color.toolbar.block.background，竖排无衬底、横排带衬底。
+        // TOOLBAR-05：宽形态横排 EXIF 落在栏底之内，只叠 color.toolbar.exif.overlay，不取样；竖排取无衬底变体。
         var exifBlock = root.ControlBar.ExifBlock;
-        Check($"{phase} EXIF 底色取 color.toolbar.block.background",
-            exifBlock.BackdropColorForChecks == AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground)
+        Check($"{phase} EXIF 横排只叠 color.toolbar.exif.overlay、竖排无衬底",
+            !exifBlock.UseBarMaterial && !exifBlock.UsesPhotoMaterialForChecks
+            && exifBlock.BackdropSourceForChecks == null
+            && exifBlock.BackdropColorForChecks == AndroidUiTheme.FromToken(DesignTokens.ColorToolbarExifOverlay)
             && exifBlock.HasBackdropForChecks == row,
-            $"row={row} backdrop={exifBlock.HasBackdropForChecks} color={exifBlock.BackdropColorForChecks}");
+            $"row={row} 栏材质={exifBlock.UseBarMaterial} 取样={exifBlock.UsesPhotoMaterialForChecks} "
+            + $"backdrop={exifBlock.HasBackdropForChecks} color={exifBlock.BackdropColorForChecks}");
 
         var controlDoc = root.ControlBar.DocumentSizeForChecks;
         var controlViewport = row ? panes.ControlContent.Width : panes.ControlContent.Height;
@@ -871,8 +874,22 @@ internal static partial class AndroidNativeChecks
                 + $"stateLayer={pressedLayer} circles={circleDetail}");
         }
         if (Has(slots.Exif) && slots.ExifItems > 0)
+        {
             Check($"{phase} EXIF 块落位", SameFrame(FrameOf(root.PhoneExif, root, density), slots.Exif),
                 $"actual={FrameOf(root.PhoneExif, root, density)} expected={slots.Exif} items={slots.ExifItems} bare={!portrait}");
+            // SHELL-12 / TOOLBAR-05：竖屏且分析栏关闭时独立复用栏底材质；分析栏开启后落在顶部栏底之内，只叠浅白半透色；
+            // 横屏取无衬底变体，透明且不取样。
+            bool independent = portrait && !main.IsAnalysisViewVisible;
+            var expectedExifLayer = independent ? AndroidUiTheme.BarOverlay : AndroidUiTheme.ExifBlockBackground;
+            Check($"{phase} EXIF 衬底按独立/栏内/无衬底分态",
+                root.PhoneExif.UseBarMaterial == independent
+                && root.PhoneExif.HasBackdropForChecks == portrait
+                && root.PhoneExif.UsesPhotoMaterialForChecks == (independent && root.PhotoMaterial.IsRealMaterial)
+                && root.PhoneExif.BackdropColorForChecks == expectedExifLayer,
+                $"independent={independent} 栏材质={root.PhoneExif.UseBarMaterial} real={root.PhotoMaterial.IsRealMaterial} "
+                + $"取样={root.PhoneExif.UsesPhotoMaterialForChecks} backdrop={root.PhoneExif.HasBackdropForChecks} "
+                + $"color={root.PhoneExif.BackdropColorForChecks} expected={expectedExifLayer}");
+        }
         Check($"{phase} 命中区 ≥44", HitTargetsAtLeast44(root, slots),
             $"filter={slots.Filter} more={slots.More} rating={slots.Rating} commands={slots.Commands} nav={slots.Navigation}");
     }

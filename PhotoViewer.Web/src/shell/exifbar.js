@@ -2,7 +2,7 @@ import { el, place, setText, touches } from "./dom.js";
 import { getString } from "../strings.g.js";
 
 /**
- * EXIF 摘要（TOOLBAR-05）：宽形态横排有衬底块、左右布局无衬底纵排，手机竖屏顶行块、手机横屏无衬底。
+ * EXIF 摘要（TOOLBAR-05）：按 surface 取独立栏底材质、栏底上浅色叠加或无衬底纵排。
  * 几何只取 state.layout.exif；宽形态与手机横屏挂在控制宿主内随控制文档滚动，
  * 手机竖屏挂在全窗 EXIF 层；项坐标相对宿主块。
  */
@@ -33,10 +33,9 @@ export function mountExifBar(initialHost) {
             return;
         }
         block.hidden = false;
-        block.classList.toggle("is-bare", exif.variant === "bare");
-        block.classList.toggle("pv-frosted", exif.variant !== "bare");
-        block.classList.toggle("is-phone-portrait",
-            state.layout.form === "phone" && state.layout.orientation === "portrait");
+        block.classList.toggle("is-standalone", exif.surface === "standalone");
+        block.classList.toggle("is-embedded", exif.surface === "embedded");
+        block.classList.toggle("is-bare", exif.surface === "bare");
         place(block, exif.frame);
         while (items.length < exif.items.length) {
             const item = createItem();

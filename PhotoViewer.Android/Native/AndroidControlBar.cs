@@ -165,7 +165,8 @@ internal sealed class AndroidControlBar : FrameLayout
         _main = main;
         _glassLayer = glassLayer;
         _commandState = commandState;
-        _exifView = new AndroidExifBlock(context, material);
+        // 宽形态 EXIF 块始终落在工具区栏底之内：横排只叠浅白半透色，竖排取无衬底变体。
+        _exifView = new AndroidExifBlock(context, material, useBarMaterial: false);
         _exifView.ExifActivated += () => _openTools?.Invoke();
         _exifView.Visibility = ViewStates.Gone;
         AddView(_exifView);

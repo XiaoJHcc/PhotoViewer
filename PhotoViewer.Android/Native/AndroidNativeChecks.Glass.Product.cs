@@ -9,6 +9,7 @@ using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Shared;
 using IOPath = System.IO.Path;
 
 namespace PhotoViewer.Android.Native;
@@ -71,9 +72,6 @@ internal static partial class AndroidNativeChecks
     private static double _glassBarDarkLuma = double.NaN;
     private static double _glassBarGrayLuma = double.NaN;
     private static double _glassBarBrightLuma = double.NaN;
-    private static double _glassExifDarkLuma = double.NaN;
-    private static double _glassExifGrayLuma = double.NaN;
-    private static double _glassExifBrightLuma = double.NaN;
     private static double _glassButtonDarkLuma = double.NaN;
     private static double _glassButtonGrayLuma = double.NaN;
     private static double _glassButtonBrightLuma = double.NaN;
@@ -122,10 +120,6 @@ internal static partial class AndroidNativeChecks
                 ? DesignTokens.ShellGlassAndroidBarToneGamma
                 : 1);
 
-    /// <summary>宽形态控制栏 EXIF 的色层（<c>color.toolbar.block.background</c> × <c>shell.glass.android.exif.tint.opacity@android</c>）。</summary>
-    private static GlassTint GlassExifTint()
-        => GlassTintOf(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
-
     /// <summary>合成图案种类（全部为整幅铺开，物理 100% 下像素与源 1:1）。</summary>
     private enum GlassProductPattern
     {
@@ -156,7 +150,6 @@ internal static partial class AndroidNativeChecks
         GlassHostNote($"各消费者效果层估算 footprint={material.FootprintBytes >> 10}KiB"
             + $"（逐视图 ceil(宽+2×padding)×ceil(高+2×padding)，RGBA8；与主图纹理同一次上报，不重复计费）");
         _glassBarDarkLuma = _glassBarGrayLuma = _glassBarBrightLuma = double.NaN;
-        _glassExifDarkLuma = _glassExifGrayLuma = _glassExifBrightLuma = double.NaN;
         _glassButtonDarkLuma = _glassButtonGrayLuma = _glassButtonBrightLuma = double.NaN;
 
         CheckGlassProductStructure(root);
@@ -217,11 +210,9 @@ internal static partial class AndroidNativeChecks
             GlassHostNote("三色衬底实测（sRGB 8 位亮度均值，供 platforms.md SHELL-12@android 校准；不改令牌）："
                 + $"栏底 黑={GlassProductLuma(_glassBarDarkLuma)} 灰={GlassProductLuma(_glassBarGrayLuma)}"
                 + $" 白={GlassProductLuma(_glassBarBrightLuma)}；"
-                + $"EXIF 黑={GlassProductLuma(_glassExifDarkLuma)} 灰={GlassProductLuma(_glassExifGrayLuma)}"
-                + $" 白={GlassProductLuma(_glassExifBrightLuma)}；"
                 + $"按钮 黑={GlassProductLuma(_glassButtonDarkLuma)} 灰={GlassProductLuma(_glassButtonGrayLuma)}"
                 + $" 白={GlassProductLuma(_glassButtonBrightLuma)}"
-                + "（令牌推导期望：栏底 30.1/64.0/83.0，EXIF 27.2/52.8/78.2）");
+                + "（令牌推导期望：栏底 30.1/64.0/83.0）");
 
             Check("glass 产品 未改写预算读数委托与表面色域（只用现有主图宿主）",
                 ReferenceEquals(AndroidMemoryBudgetProvider.ExternalFootprint, footprintBefore)
@@ -765,7 +756,7 @@ internal static partial class AndroidNativeChecks
             $"边缘 10%→90%（首次/重开）={widths[0]:F1}/{widths[1]:F1}px 下限={GlassProductMinEdgeGainPx:F1}px");
     }
 
-    /// <summary>两个 EXIF 块的变体、衬底色层与 tint 令牌断言（像素证明另在 <see cref="CheckGlassExifProductAsync"/>）。</summary>
+    /// <summary>两个 EXIF 块的独立/栏内/无衬底分态、衬底色层与取样接线断言（像素证明另在 <see cref="CheckGlassExifProductAsync"/>）。</summary>
     /// <param name="root">主屏根视图。</param>
     /// <param name="real">当前是否走真实照片层材质。</param>
     private static void CheckGlassExifStructure(AndroidNativeRootView root, bool real)
@@ -780,24 +771,36 @@ internal static partial class AndroidNativeChecks
         {
             if (block.Visibility != ViewStates.Visible || block.Width < 1 || block.Height < 1) continue;
             anyVisible = true;
-            bool useBarMaterial = ReferenceEquals(block, root.PhoneExif);
-            var expectedTint = useBarMaterial
-                ? ExpectedBarOverlay()
-                : TokenLayer(DesignTokens.ColorToolbarBlockBackground, DesignTokens.ShellGlassAndroidExifTintOpacity);
+            // 手机竖屏且分析栏关闭时独立浮在照片上；其余横排落在栏底之内；竖排取无衬底变体。
+            bool portrait = ReferenceEquals(block, root.PhoneExif) && root.Form == ScreenForm.PhonePortrait;
+            bool bare = ReferenceEquals(block, root.PhoneExif) ? !portrait : !(_main?.IsRowLayout ?? true);
+            bool useBarMaterial = portrait && !(_main?.IsAnalysisViewVisible ?? false);
             var expectedBackdrop = useBarMaterial
-                ? AndroidUiTheme.BarOverlay
-                : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarBlockBackground);
-            Check($"glass 产品 {name} 衬底颜色与 tint 取对应栏位令牌",
-                block.UsesBarMaterialForChecks == useBarMaterial
-                    && block.BackdropColorForChecks == expectedBackdrop && block.MaterialTintForChecks == expectedTint,
-                $"栏材质={block.UsesBarMaterialForChecks} 期望={useBarMaterial} "
-                    + $"底色={block.BackdropColorForChecks} 期望={expectedBackdrop} tint={block.MaterialTintForChecks} 期望={expectedTint}");
-            if (!block.HasBackdropForChecks)
+                ? ExpectedBarOverlay()
+                : AndroidUiTheme.FromToken(DesignTokens.ColorToolbarExifOverlay);
+            Check($"glass 产品 {name} 衬底色层按独立模糊/栏内叠色分态",
+                block.UseBarMaterial == useBarMaterial
+                    && block.HasBackdropForChecks == !bare
+                    && block.BackdropColorForChecks == expectedBackdrop,
+                $"栏材质={block.UseBarMaterial} 期望={useBarMaterial} bare={bare} "
+                    + $"底色={block.BackdropColorForChecks} 期望={expectedBackdrop}");
+            if (bare)
             {
-                bool bareOk = !block.UsesPhotoMaterialForChecks && block.BackdropSourceForChecks == null
-                    && block.Background == null;
+                bool bareOk = !block.UseBarMaterial && !block.UsesPhotoMaterialForChecks
+                    && block.BackdropSourceForChecks == null && block.Background == null;
                 Check($"glass 产品 {name} 无衬底变体不取样、保持透明", bareOk,
-                    $"bare=true 取样={block.UsesPhotoMaterialForChecks}"
+                    $"bare=true 栏材质={block.UseBarMaterial} 取样={block.UsesPhotoMaterialForChecks}"
+                        + $" source={block.BackdropSourceForChecks?.GetType().Name ?? "null"}"
+                        + $" Background={(block.Background == null ? "null" : "非空")}");
+                continue;
+            }
+
+            if (!useBarMaterial)
+            {
+                bool overlayOk = !block.UsesPhotoMaterialForChecks && block.BackdropSourceForChecks == null
+                    && block.Background != null;
+                Check($"glass 产品 {name} 栏内叠色不取样、不模糊", overlayOk,
+                    $"取样={block.UsesPhotoMaterialForChecks}"
                         + $" source={block.BackdropSourceForChecks?.GetType().Name ?? "null"}"
                         + $" Background={(block.Background == null ? "null" : "非空")}");
                 continue;
@@ -805,7 +808,7 @@ internal static partial class AndroidNativeChecks
 
             if (real)
             {
-                Check($"glass 产品 {name} 带衬底变体取同一照片层并去掉旧不透明底",
+                Check($"glass 产品 {name} 独立态取同一照片层并去掉不透明底",
                     block.UsesPhotoMaterialForChecks
                         && ReferenceEquals(block.BackdropSourceForChecks, root.PhotoLayer.Backdrop)
                         && block.Background == null,
@@ -814,7 +817,7 @@ internal static partial class AndroidNativeChecks
             }
             else
             {
-                Check($"glass 产品 {name} 低版本保留对应正式色层",
+                Check($"glass 产品 {name} 低版本独立态铺正式栏底色层",
                     !block.UsesPhotoMaterialForChecks && block.Background != null,
                     $"取样={block.UsesPhotoMaterialForChecks} Background={(block.Background == null ? "null" : "非空")}");
             }
@@ -1098,8 +1101,8 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
-    /// 带衬底 EXIF 块的像素证明：用块内**无文字且不受圆角影响**的上缘带做与栏底相同的黑白/条纹/边缘测量；
-    /// 几何上确实没有可信采样区时如实记 NOTE，绝不用结构断言冒充像素验收。
+    /// 独立态 EXIF 块（复用栏底材质）的像素证明：用块内**无文字且不受圆角影响**的上缘带做与栏底相同的黑白/条纹/边缘测量；
+    /// 栏内叠色与无衬底变体不取样，像素部分由结构断言承担；几何上没有可信采样区时同样如实记 NOTE。
     /// </summary>
     /// <param name="root">主屏根视图。</param>
     private static async Task CheckGlassExifProductAsync(AndroidNativeRootView root)
@@ -1115,15 +1118,15 @@ internal static partial class AndroidNativeChecks
         foreach (var candidate in candidates)
         {
             if (candidate.Block.Visibility != ViewStates.Visible) continue;
-            if (!candidate.Block.HasBackdropForChecks) continue;
+            if (!candidate.Block.UsesPhotoMaterialForChecks) continue;
             if (candidate.Block.Width < 1 || candidate.Block.Height < 1) continue;
             picked = candidate;
             break;
         }
         if (picked is not { } target)
         {
-            GlassHostNote("产品 EXIF 像素证明：当前形态没有可见的带衬底 EXIF 块"
-                + "（宽形态左右布局与手机横屏取无衬底变体，不取样），像素部分未执行；"
+            GlassHostNote("产品 EXIF 像素证明：当前形态没有独立取样照片层的 EXIF 块"
+                + "（栏内叠色与无衬底变体都不取样，或本机不支持照片层材质），像素部分未执行；"
                 + "结构断言已单独成立");
             return;
         }
@@ -1160,8 +1163,8 @@ internal static partial class AndroidNativeChecks
             int imageWidth = window.Width() + GlassProductPatternMargin;
             int imageHeight = window.Height() + GlassProductPatternMargin;
             int offsetX = (imageWidth - window.Width()) / 2;
-            // 亮度门槛由被测块实际使用的栏底色层或 EXIF 色层推导。
-            var tint = target.Block.UsesBarMaterialForChecks ? GlassBarOverlayTint() : GlassExifTint();
+            // 亮度门槛由独立态复用的栏底色层推导。
+            var tint = GlassBarOverlayTint();
             double whiteTarget = tint.Over(255);
             double blackTarget = tint.Over(0);
             double brightMin = whiteTarget - GlassProductLumaTolerance;
@@ -1185,8 +1188,7 @@ internal static partial class AndroidNativeChecks
                     && bright.Mean - dark.Mean >= deltaMin,
                 $"黑底={dark.Describe()} 白底={bright.Describe()}"
                     + $" 门槛 暗≤{darkMax:F1} 亮≥{brightMin:F1} Δ≥{deltaMin:F1}"
-                    + $"（{(target.Block.UsesBarMaterialForChecks ? "栏底色层" : "EXIF 色层")}，"
-                    + $"透射率 {tint.Transmission:F2}）");
+                    + $"（栏底色层，透射率 {tint.Transmission:F2}）");
 
             // 满窗 50% 灰（sRGB 128）：与栏底同一套令牌推导，供 SHELL-12 三色校准取实测读数。
             using var gray = CreateGlassProductPattern(GlassProductPattern.FlatGray, imageWidth, imageHeight, colorSpace)
@@ -1194,9 +1196,6 @@ internal static partial class AndroidNativeChecks
             await ShowGlassPatternAtPhysicalAsync(root, gray, photo);
             var grayBlock = await MeasureGlassRectAsync(strip, hidden, target.Block);
             double grayTarget = tint.Over(128);
-            _glassExifDarkLuma = dark.Mean;
-            _glassExifGrayLuma = grayBlock.Mean;
-            _glassExifBrightLuma = bright.Mean;
             Check("glass 产品 EXIF 衬底取到 50% 灰（按令牌推导）",
                 Math.Abs(grayBlock.Mean - grayTarget) <= GlassProductLumaTolerance,
                 $"灰底={grayBlock.Describe()} 期望={grayTarget:F1} 容差=±{GlassProductLumaTolerance}"
@@ -1700,8 +1699,8 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
-    /// 当前可见的材质视图矩形（6 个栏底 + 两个 EXIF 块）：栏外直通对照区不得与其中任何一个相交。
-    /// 被测材质自身也在这份清单里，因此「避开整块」与「不与其他材质重叠」由同一份数据保证。
+    /// 当前可见的栏底与 EXIF 块矩形（6 个栏底 + 两个 EXIF 块）：栏外直通对照区不得与其中任何一个相交。
+    /// 被测视图自身也在这份清单里，因此「避开整块」与「不与其他绘制面重叠」由同一份数据保证。
     /// </summary>
     /// <param name="root">主屏根视图。</param>
     private static List<Rect> GlassVisibleMaterialRects(AndroidNativeRootView root)

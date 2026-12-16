@@ -61,8 +61,8 @@ public static class RatingSourcesLayout
     /// <summary>槽位间距与配置表口径一致（评分组为 0）。</summary>
     public const double SlotSpacing = 0;
 
-    /// <summary>星槽边长取控制栏评分组指标（与评分按钮同尺寸）。</summary>
-    public static readonly double SlotSize = ControlBarLayout.GetMetrics(ControlBarGroupKind.Rating).Width;
+    /// <summary>星槽边长取评分按钮令牌（<c>toolbar.rating.button.size</c>，30 点）。</summary>
+    public static readonly double SlotSize = DesignTokens.ToolbarRatingButtonSize;
     /// <summary>条目宽 = 六格星排 + 两侧条目内边距（196 点）。</summary>
     public static readonly double EntryWidth = SlotCount * SlotSize + DesignTokens.PopupRatingSourcesEntryPadding * 2;
     /// <summary>条目内可用信息宽度（180 点）。</summary>

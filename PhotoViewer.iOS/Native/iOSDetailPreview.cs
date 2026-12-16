@@ -1,5 +1,6 @@
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using UIKit;
 
 namespace PhotoViewer.iOS.Native;
@@ -21,7 +22,7 @@ internal sealed class iOSDetailPreview : UIView
         _tile.AspectRatio = 1;
         AddSubview(_tile);
         _overlay = new UIView { UserInteractionEnabled = false, Hidden = true };
-        _overlay.Layer.BorderColor = UIColor.FromRGB(0, 255, 0).CGColor;
+        _overlay.Layer.BorderColor = iOSColors.FromToken(DesignTokens.ColorAnalysisHighlight).CGColor;
         _overlay.Layer.BorderWidth = 1;
         _overlay.Layer.CornerRadius = 6;
         AddSubview(_overlay);

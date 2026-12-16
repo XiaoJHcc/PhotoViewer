@@ -72,7 +72,7 @@ internal sealed class iOSAnalysisPanel : UIView
         _main = main;
         _session = session;
         BackgroundColor = UIColor.Clear;
-        _divider.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorAnalysisDivider);
+        _divider.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorDivider);
         AddSubview(_divider);
 
         _host = new iOSAnalysisHost(main, session);
@@ -158,10 +158,11 @@ internal sealed class iOSAnalysisPanel : UIView
         }
         _divider.Hidden = PhonePortrait;
         // 分隔线始终在朝主图一侧：相邻控制栏在右时面板左边朝主图，镜像时面板右边朝主图。
-        double dividerX = !horizontal && !ControlsOnRight ? Math.Max(0, (double)Bounds.Width - 1) : 0;
+        double dividerThickness = DesignTokens.ShellDividerThickness;
+        double dividerX = !horizontal && !ControlsOnRight ? Math.Max(0, (double)Bounds.Width - dividerThickness) : 0;
         _divider.Frame = horizontal
-            ? new CGRect(0, 0, Bounds.Width, 1)
-            : new CGRect(dividerX, 0, 1, Bounds.Height);
+            ? new CGRect(0, 0, Bounds.Width, dividerThickness)
+            : new CGRect(dividerX, 0, dividerThickness, Bounds.Height);
         foreach (var detail in _order)
             if (detail.Kind == AnalysisTileKind.Detail) UpdateDetailCrop(detail);
     }

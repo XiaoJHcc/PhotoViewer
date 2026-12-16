@@ -100,6 +100,7 @@ internal sealed class iOSToolbarView : UIView
         {
             if (_exifGroup == null)
             {
+                // 宽形态横排始终落在工具区栏底之内，只叠浅白半透层；竖排由 `Bare` 取透明无衬底（TOOLBAR-05）。
                 _exifGroup = new iOSExifBlock();
                 AddSubview(_exifGroup);
             }
@@ -358,7 +359,7 @@ internal sealed class iOSToolbarView : UIView
         {
             var exif = (iOSExifBlock)_groupViews[index];
             exif.Horizontal = horizontal;
-            // 左右布局取无衬底变体：去掉模糊衬底与块内边距，直接放在栏背景上（SHELL-12、TOOLBAR-05）。
+            // 上下布局叠浅白半透层（不复用栏底模糊），左右布局取无衬底变体（去掉衬底与块内边距）（SHELL-12、TOOLBAR-05）。
             exif.Bare = !horizontal;
             return;
         }

@@ -30,12 +30,6 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed class WindowsControlBar : Grid
 {
-    /// <summary>EXIF 块衬底底色(WinUI 卡片材质)。</summary>
-    private const string ExifBlockBackgroundKey = "CardBackgroundFillColorDefaultBrush";
-
-    /// <summary>EXIF 块衬底描边。</summary>
-    private const string ExifBlockStrokeKey = "CardStrokeColorDefaultBrush";
-
     /// <summary>EXIF 标签文字色。</summary>
     private const string ExifLabelBrushKey = "TextFillColorSecondaryBrush";
 
@@ -102,9 +96,9 @@ internal sealed class WindowsControlBar : Grid
         _exifChrome = new Border
         {
             IsHitTestVisible = false,
-            Background = WindowsControlStyles.ThemeBrush(ExifBlockBackgroundKey, WindowsLayout.BlockBackground),
-            BorderBrush = WindowsControlStyles.ThemeBrush(ExifBlockStrokeKey, WindowsLayout.Divider),
-            BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(WindowsLayout.ExifBlockBackground),
+            BorderBrush = null,
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(ExifBlockGeometry.CornerRadius),
         };
         _exifPanel = new PlacedPanel();

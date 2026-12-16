@@ -130,7 +130,7 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 提示条未按适应区落位：{toast} / {photoFit}");
         window.StatusToast.Hidden = true;
         observations.Add($"{scope}: 分区/主图适应区/筛选/胶片/控制栏均与共享几何一致；胶片大档固定；工具区材质按分析或实际 EXIF 出现");
-        observations.Add($"{scope}: EXIF 原生 NSBox 分组、横竖统一原生玻璃评分胶囊与 44 点原生玻璃圆钮均通过断言");
+        observations.Add($"{scope}: EXIF 圆角叠色/无衬底块、横竖统一原生玻璃评分胶囊与 44 点原生玻璃圆钮均通过断言");
     }
 
     /// <summary>按共享输入重算本帧分区：文件栏/控制栏/分析栏与主图适应区。</summary>
@@ -209,17 +209,16 @@ internal static class NativeMainLayoutAcceptance
             case ControlBarGroupKind.Exif:
                 double blockMain = row ? (double)group.Bounds.Width : (double)group.Bounds.Height;
                 var exif = group as MacControlBar.ExifBlockView
-                    ?? throw new InvalidOperationException($"{scope} EXIF 未使用原生 NSBox 分组");
+                    ?? throw new InvalidOperationException($"{scope} EXIF 未使用 EXIF 块视图");
                 for (int item = 0; item < exif.Tiles.Count; item++)
                 {
                     var expected = ExifBlockGeometry.ItemRect(item, exif.Tiles.Count, row, blockMain, bare: !row);
                     Record(geometry, scope, $"control.group{index}.item{item}", exif.Tiles[item].Frame);
                     RequireFrame(exif.Tiles[item].Frame, ToRect(expected), $"{scope} EXIF 项 {item}");
                 }
-                if (exif.BoxType != NSBoxType.NSBoxPrimary || exif.TitlePosition != NSTitlePosition.NoTitle
-                    || exif.ContentViewMargins != CGSize.Empty || exif.Appearance?.Name != NSAppearance.NameDarkAqua
-                    || exif.Bare == row)
-                    throw new InvalidOperationException($"{scope} EXIF 原生分组外观或竖排无衬底规则错误，或叠加了第二份边距");
+                if (exif.Bare == row)
+                    throw new InvalidOperationException($"{scope} EXIF 块形态与布局方向不符");
+                RequireExifChrome(exif, !row, $"{scope} EXIF 块");
                 break;
             case ControlBarGroupKind.Rating:
                 var control = group.Subviews[0];
@@ -655,6 +654,35 @@ internal static class NativeMainLayoutAcceptance
         for (int channel = 0; channel < 4; channel++)
             if (Math.Abs((double)actual[channel] - (double)expected[channel]) > .004)
                 throw new InvalidOperationException($"{context}玻璃染色不符：{glass.TintColor}");
+    }
+
+    /// <summary>
+    /// TOOLBAR-05：EXIF 块横排只叠栏底之上的浅白半透层（圆角 12、无边框、不叠加模糊），
+    /// 竖排取透明无衬底变体（圆角 0、无边框）。
+    /// </summary>
+    private static void RequireExifChrome(MacControlBar.ExifBlockView exif, bool bare, string context)
+    {
+        var layer = exif.Layer ?? throw new InvalidOperationException($"{context}缺少图层");
+        if (layer.BorderWidth != 0)
+            throw new InvalidOperationException($"{context}不应带边框：{layer.BorderWidth}");
+        if (exif.Subviews.OfType<NSVisualEffectView>().Any())
+            throw new InvalidOperationException($"{context}不应再叠加模糊视图");
+        if (bare)
+        {
+            if ((double)layer.CornerRadius != 0 || (double)(layer.BackgroundColor?.Alpha ?? 1) > .01)
+                throw new InvalidOperationException(
+                    $"{context}竖排无衬底应为透明直角：r={layer.CornerRadius}, bg={layer.BackgroundColor}");
+            return;
+        }
+        if (Math.Abs((double)layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Exact)
+            throw new InvalidOperationException(
+                $"{context}圆角 {layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
+        var expected = MacDesignColors.Argb(DesignTokens.ColorToolbarExifOverlay)
+            .UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
+        var actual = layer.BackgroundColor?.Components;
+        if (expected == null || actual == null || actual.Length != expected.Length
+            || actual.Zip(expected).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .004))
+            throw new InvalidOperationException($"{context}叠色不符：{layer.BackgroundColor}");
     }
 
     /// <summary>

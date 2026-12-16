@@ -482,8 +482,8 @@ internal sealed class iOSNativeRootViewController : UIViewController
         // 主图上下文菜单：手指长按与触控板/鼠标辅助点按同一入口；滚动/捏合/双击由各自的识别器负责，互不抢占。
         _photoPane.AddInteraction(new UIContextMenuInteraction(_photoMenu));
         SubscribeTextEditing();
-        _fileDivider.BackgroundColor = UIColor.FromWhiteAlpha(.2f, 1);
-        _controlDivider.BackgroundColor = UIColor.FromWhiteAlpha(.2f, 1);
+        _fileDivider.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorDivider);
+        _controlDivider.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorDivider);
         _controlScroll.BackgroundColor = UIColor.Clear;
         _controlScroll.ContentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentBehavior.Never;
         _controlScroll.Delegate = new ControlScrollObserver(this);
@@ -1231,9 +1231,11 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _phoneRating.Horizontal = portrait;
         _phoneRating.Hidden = !Has(slots.Rating) || !_main.Settings.ShowRating;
         iOSViewGeometry.SetRectIfNeeded(_phoneRating, ToFrame(slots.Rating));
-        // EXIF：竖屏是顶行中间的带衬底块；横屏是控制栏顶端的无衬底列，只显示放得下的前几项。
+        // EXIF：竖屏是顶行中间的横排块；横屏是控制栏顶端的无衬底列，只显示放得下的前几项。
+        // 竖屏顶栏底仅在分析栏可见时出现：无栏底时复用栏底材质，位于栏底之上时只叠浅白半透层（SHELL-12、TOOLBAR-05）。
         _phoneExif.Horizontal = portrait;
         _phoneExif.Bare = !portrait;
+        _phoneExif.UseBarMaterial = portrait && !analysisVisible;
         _phoneExif.VisibleCount = slots.ExifItems;
         _phoneExif.Hidden = !Has(slots.Exif);
         _phoneExif.Frame = ToFrame(slots.Exif);
