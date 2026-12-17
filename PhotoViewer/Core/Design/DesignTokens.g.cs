@@ -77,8 +77,8 @@ public static class DesignTokens
     public const uint ColorDropdownBorderHover = 0xCCFFFFFFu;
     /// <summary>color.dropdown.chevron（color） FILTER-08：下拉箭头色（白 80%）；macOS 由系统绘制，Web 取本令牌。</summary>
     public const uint ColorDropdownChevron = 0xCCFFFFFFu;
-    /// <summary>color.film.card.background（color） FILM-05：未选中卡片底色（深灰；无描边）。</summary>
-    public const uint ColorFilmCardBackground = 0xFF222222u;
+    /// <summary>color.film.card.background（color） FILM-05：大小两档未选中卡片底板（全透明，透出栏位材质）。</summary>
+    public const uint ColorFilmCardBackground = 0x00000000u;
     /// <summary>color.film.card.badge.foreground（color） FILM-05：大档抖动徽标文字与小档星级数字的颜色。</summary>
     public const uint ColorFilmCardBadgeForeground = 0xFFFFFFFFu;
     /// <summary>color.film.card.name（color） FILM-05：未选中卡片文件名与第二行文字色。</summary>
@@ -87,16 +87,20 @@ public static class DesignTokens
     public const uint ColorFilmCardSecondLineFill = 0x991E90FFu;
     /// <summary>color.film.card.secondLine.track（color） SIM-04：相似度柱状条槽底色（35% 黑，在未选中与选中底板上均形成清晰凹槽）。</summary>
     public const uint ColorFilmCardSecondLineTrack = 0x59000000u;
-    /// <summary>color.film.card.selected.background（color） FILM-05：选中卡片底色（较浅中灰，无描边，与未选中深灰拉开层次）。</summary>
-    public const uint ColorFilmCardSelectedBackground = 0xFF444444u;
-    /// <summary>color.film.card.selected.name（color） FILM-05：选中卡片文件名与第二行文字色。</summary>
-    public const uint ColorFilmCardSelectedName = 0xFFFFFFFFu;
+    /// <summary>color.film.card.selected.background（color） FILM-05：大小两档当前卡片底板（50% 纯白）。</summary>
+    public const uint ColorFilmCardSelectedBackground = 0x80FFFFFFu;
+    /// <summary>color.film.card.selected.name（color） FILM-05：大小两档当前卡片文件名与第二行文字色（纯黑）。</summary>
+    public const uint ColorFilmCardSelectedName = 0xFF000000u;
+    /// <summary>color.film.card.selected.starShadow（color） FILM-05：大档选中卡片点亮星与冲突三角的投影色（黑 50%）。</summary>
+    public const uint ColorFilmCardSelectedStarShadow = 0x80000000u;
     /// <summary>color.film.card.smallBadge.background（color） FILM-05：小档卡片星级角标的胶囊底衬（黑 60%，对齐 iOS 小档卡片）。</summary>
     public const uint ColorFilmCardSmallBadgeBackground = 0x99000000u;
     /// <summary>color.film.shakeBadge（color） FILM-05：抖动徽标橙色底；仅 IsShake == true 显示。</summary>
     public const uint ColorFilmShakeBadge = 0xFFFF5500u;
-    /// <summary>color.film.thumbnail.well（color） FILM-05：缩略图槽底色（照片留边处）。</summary>
-    public const uint ColorFilmThumbnailWell = 0xFF333333u;
+    /// <summary>color.film.thumbnail.selected.well（color） FILM-05：大小两档选中卡片的缩略图槽底色（50% 黑）。</summary>
+    public const uint ColorFilmThumbnailSelectedWell = 0x80000000u;
+    /// <summary>color.film.thumbnail.well（color） FILM-05：大小两档未选中卡片的缩略图槽底色（约 7% 白）。</summary>
+    public const uint ColorFilmThumbnailWell = 0x12FFFFFFu;
     /// <summary>color.filter.active.background（color） FILTER-08：手机形态存在激活星级筛选时，筛选入口的系统蓝强调玻璃底色（对齐 iOS ProminentGlassButtonConfiguration）。</summary>
     public const uint ColorFilterActiveBackground = 0x800A84FFu;
     /// <summary>color.filter.active.border（color）：手机形态筛选入口系统蓝强调玻璃态的描边亮侧（与相似聚类开关勾选态统一）。</summary>
@@ -326,9 +330,9 @@ public static class DesignTokens
     /// <summary>film.card.small.badge.inset（pt） FILM-05：小档星级胶囊相对缩略图区右下角的等距内缩。</summary>
     public const double FilmCardSmallBadgeInset = 2.0;
     /// <summary>film.card.small.cornerRadius（pt） FILM-05：小档卡片底板圆角（与缩略图区同心）。</summary>
-    public const double FilmCardSmallCornerRadius = 11.0;
+    public const double FilmCardSmallCornerRadius = 10.0;
     /// <summary>film.card.small.height（pt） FILM-05：小档卡片高。</summary>
-    public const double FilmCardSmallHeight = 72.0;
+    public const double FilmCardSmallHeight = 71.0;
     /// <summary>film.card.small.infoHeight（pt） FILM-05：小档底部信息区固定高度（2 + 文件名 11 + 底留白 2）。</summary>
     public const double FilmCardSmallInfoHeight = 15.0;
     /// <summary>film.card.small.name.fontSize（pt） FILM-05：小档文件名字号。</summary>
@@ -338,7 +342,7 @@ public static class DesignTokens
     /// <summary>film.card.small.name.width（pt） FILM-05：小档文件名宽（与缩略图同宽，水平居中）。</summary>
     public const double FilmCardSmallNameWidth = 54.0;
     /// <summary>film.card.small.name.y（pt） FILM-05：小档文件名相对卡片顶边的纵坐标。</summary>
-    public const double FilmCardSmallNameY = 59.0;
+    public const double FilmCardSmallNameY = 58.0;
     /// <summary>film.card.small.shakeDot.inset（pt） FILM-05：小档圆形抖动标记相对缩略图区右上角的等距内缩（半径 4 + 内缩 4 = 缩略图圆角 8，严格同心）。</summary>
     public const double FilmCardSmallShakeDotInset = 4.0;
     /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档右上角圆形抖动标记直径（与星级图标字号同尺，半径 4）。</summary>
@@ -348,15 +352,19 @@ public static class DesignTokens
     /// <summary>film.card.small.thumb.cornerRadius（pt） FILM-05：小档缩略图区圆角（与右下角星级胶囊及右上角抖动圆同心）。</summary>
     public const double FilmCardSmallThumbCornerRadius = 8.0;
     /// <summary>film.card.small.thumb.inset（pt） FILM-05：小档卡片上、左、右等宽边距（缩略图区相对卡片左上的偏移）。</summary>
-    public const double FilmCardSmallThumbInset = 3.0;
+    public const double FilmCardSmallThumbInset = 2.0;
     /// <summary>film.card.small.thumb.size（pt） FILM-05：小档正方形缩略图区边长。</summary>
     public const double FilmCardSmallThumbSize = 54.0;
     /// <summary>film.card.small.width（pt） FILM-05：小档卡片宽。</summary>
-    public const double FilmCardSmallWidth = 60.0;
+    public const double FilmCardSmallWidth = 58.0;
     /// <summary>film.card.spacing（pt） FILM-05：大档相邻卡片主轴间距。</summary>
     public const double FilmCardSpacing = 6.0;
     /// <summary>film.card.star.fontSize（pt） FILM-05：卡片星级字形字号（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardStarFontSize = 10.0;
+    /// <summary>film.card.star.shadow.blur（pt） FILM-05：大档选中卡片点亮星与冲突三角的投影模糊半径。</summary>
+    public const double FilmCardStarShadowBlur = 2.0;
+    /// <summary>film.card.star.shadow.offsetY（pt） FILM-05：大档选中卡片点亮星与冲突三角的投影纵向偏移。</summary>
+    public const double FilmCardStarShadowOffsetY = 0.5;
     /// <summary>film.card.star.size（pt） FILM-05：卡片星级按钮点击区域边长（触屏不放大，触控目标由上下文菜单补足）。</summary>
     public const double FilmCardStarSize = 14.0;
     /// <summary>film.card.star.y（pt） FILM-05：大档星级行相对卡片顶边的纵坐标；六个按钮在卡片内水平居中。</summary>

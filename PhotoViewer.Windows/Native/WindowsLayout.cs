@@ -419,8 +419,11 @@ internal static class WindowsLayout
     /// <summary>边栏内横排 EXIF 块的浅白半透叠色(<c>color.toolbar.exif.overlay</c>)。</summary>
     public static readonly Color ExifBlockBackground = Token(DesignTokens.ColorToolbarExifOverlay);
 
-    /// <summary>卡片缩略图槽底色。</summary>
+    /// <summary>未选中卡片缩略图槽底色。</summary>
     public static readonly Color ThumbnailWell = Token(DesignTokens.ColorFilmThumbnailWell);
+
+    /// <summary>选中卡片缩略图槽底色。</summary>
+    public static readonly Color ThumbnailSelectedWell = Token(DesignTokens.ColorFilmThumbnailSelectedWell);
 
     /// <summary>抖动徽标底色(橙)。</summary>
     public static readonly Color ShakeBadgeBackground = Token(DesignTokens.ColorFilmShakeBadge);
@@ -481,6 +484,9 @@ internal static class WindowsLayout
 
     /// <summary>当前项文件名与第二行文字色。</summary>
     public static readonly Color CardSelectedNameForeground = Token(DesignTokens.ColorFilmCardSelectedName);
+
+    /// <summary>大档选中卡片点亮星与冲突三角的投影色(<c>color.film.card.selected.starShadow</c>)。</summary>
+    public static readonly Color CardSelectedStarShadow = Token(DesignTokens.ColorFilmCardSelectedStarShadow);
 
     /// <summary>EXIF 标签文字色。</summary>
     public static readonly Color ExifLabelForeground = Token(DesignTokens.ColorTextSecondary);

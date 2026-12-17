@@ -557,7 +557,7 @@ internal static class iOSNativeFormCheck
                 }
             }
             if (!sawZero) lines.Add($"NOTE {scope} 夹具内没有 0 星且无冲突的照片，未能观察小档角标隐藏");
-            detail = sawZero ? "小档 60×72，0 星时角标隐藏、抖动点存在" : "小档 60×72，星级角标与抖动点可见";
+            detail = sawZero ? "小档 58×71，0 星时角标隐藏、抖动点存在" : "小档 58×71，星级角标与抖动点可见";
         }
         else
         {

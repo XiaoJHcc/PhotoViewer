@@ -343,19 +343,19 @@ internal static partial class AndroidNativeChecks
             var smallConflictBadge = smallCard.SmallBadgeFrameForChecks(conflict: true, rating: 0);
             Check("小档内部节点基准（底板/照片/文件名/抖动点）",
                 Near(small.Surface.X, 0) && Near(small.Surface.Y, 0)
-                && Near(small.Surface.Width, 60) && Near(small.Surface.Height, 72)
-                && Near(small.Image.X, 3) && Near(small.Image.Y, 3)
+                && Near(small.Surface.Width, 58) && Near(small.Surface.Height, 71)
+                && Near(small.Image.X, 2) && Near(small.Image.Y, 2)
                 && Near(small.Image.Width, 54) && Near(small.Image.Height, 54)
-                && Near(small.Name.X, 3) && Near(small.Name.Y, 59)
+                && Near(small.Name.X, 2) && Near(small.Name.Y, 58)
                 && Near(small.Name.Width, 54) && Near(small.Name.Height, 11)
-                && Near(small.ShakeDot.X, 45) && Near(small.ShakeDot.Y, 7)
+                && Near(small.ShakeDot.X, 44) && Near(small.ShakeDot.Y, 6)
                 && Near(small.ShakeDot.Width, 8) && Near(small.ShakeDot.Height, 8),
                 $"surface={small.Surface} image={small.Image} name={small.Name} dot={small.ShakeDot}");
             Check("小档星级胶囊贴右下角、高 12 且 0 星冲突为正圆",
-                Near(smallBadge.MaxX, 55) && Near(smallBadge.MaxY, 55)
+                Near(smallBadge.MaxX, 54) && Near(smallBadge.MaxY, 54)
                 && Near(smallBadge.Height, 12) && smallBadge.Width >= smallBadge.Height
                 && Near(smallConflictBadge.Width, smallConflictBadge.Height)
-                && Near(smallConflictBadge.MaxX, 55) && Near(smallConflictBadge.MaxY, 55),
+                && Near(smallConflictBadge.MaxX, 54) && Near(smallConflictBadge.MaxY, 54),
                 $"badge={smallBadge} conflictBadge={smallConflictBadge}");
         }
         finally

@@ -565,7 +565,7 @@ const CHECKS = [
                     `${card.displayName} 抖动徽标可见性 ${!badge.hidden} 与 shake=${card.photo.shake} 不符`);
             }
 
-            // FILM-05：无描边，选中态用更浅的中灰底色与亮色文字；大档圆角三级同心，抖动标位于缩略图右上角。
+            // FILM-05：无描边，选中态用白色半透明底板与黑色文字；大档圆角三级同心，抖动标位于缩略图右上角。
             const t = (name) => shell.t(name);
             const styleCard = currentCard;
             const currentSurface = styleCard.querySelector(".pv-card-surface");
@@ -573,6 +573,8 @@ const CHECKS = [
             h.assert(currentSurfaceStyle.boxShadow === "none", `选中卡片不应带描边：${currentSurfaceStyle.boxShadow}`);
             h.assert(colorMatches(currentSurfaceStyle.backgroundColor, t("color.film.card.selected.background")),
                 `选中卡片底色 ${currentSurfaceStyle.backgroundColor}`);
+            h.assert(colorMatches(getComputedStyle(styleCard.querySelector(".pv-card-well")).backgroundColor,
+                t("color.film.thumbnail.selected.well")), "选中卡片缩略图槽底色不符");
             h.assert(currentSurfaceStyle.borderTopLeftRadius === `${t("film.card.cornerRadius")}px`,
                 `大档卡片圆角 ${currentSurfaceStyle.borderTopLeftRadius}`);
             const wellStyle = getComputedStyle(styleCard.querySelector(".pv-card-well"));
@@ -584,8 +586,14 @@ const CHECKS = [
                 const unselectedStyle = getComputedStyle(unselectedCard.querySelector(".pv-card-surface"));
                 h.assert(colorMatches(unselectedStyle.backgroundColor, t("color.film.card.background")),
                     `未选中卡片底色 ${unselectedStyle.backgroundColor}`);
+                h.assert(colorMatches(getComputedStyle(unselectedCard.querySelector(".pv-card-well")).backgroundColor,
+                    t("color.film.thumbnail.well")), "未选中卡片缩略图槽底色不符");
                 h.assert(colorMatches(getComputedStyle(unselectedCard.querySelector(".pv-card-name")).color, t("color.film.card.name")),
                     "未选中文件名色不符");
+                for (const star of unselectedCard.querySelectorAll(".pv-card-star")) {
+                    h.assert(getComputedStyle(star).textShadow === "none",
+                        `未选中卡片星级不应有投影：${getComputedStyle(star).textShadow}`);
+                }
             }
             const shakeCard = h.domAll(".pv-card", h.filmScroller())
                 .find((node) => !node.querySelector(".pv-card-badge").hidden);
@@ -607,6 +615,16 @@ const CHECKS = [
             h.assert(dateStyle.fontWeight === "700", `第二行字重 ${dateStyle.fontWeight}`);
             h.assert(colorMatches(getComputedStyle(styleCard.querySelector(".pv-card-name")).color, t("color.film.card.selected.name")),
                 "选中卡片文件名颜色不符");
+            for (const star of styleCard.querySelectorAll(".pv-card-star:not(.is-on):not(.is-conflict)")) {
+                h.assert(colorMatches(getComputedStyle(star).color, t("color.film.card.selected.name")),
+                    "选中卡片空心星或清零叉颜色不符");
+                h.assert(getComputedStyle(star).textShadow === "none",
+                    `选中卡片空心星或清零叉不应有投影：${getComputedStyle(star).textShadow}`);
+            }
+            for (const star of styleCard.querySelectorAll(".pv-card-star.is-on, .pv-card-star.is-conflict")) {
+                h.assert(getComputedStyle(star).textShadow !== "none",
+                    "选中卡片点亮星或冲突三角缺少字形投影");
+            }
             h.assert(dateStyle.color === getComputedStyle(styleCard.querySelector(".pv-card-name")).color,
                 "第二行颜色与文件名不一致");
             const zero = styleCard.querySelector('.pv-card-star[data-rating="0"]');

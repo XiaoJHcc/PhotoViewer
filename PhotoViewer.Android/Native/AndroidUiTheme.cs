@@ -37,6 +37,8 @@ internal static class AndroidUiTheme
     internal static readonly Color CardName = FromToken(DesignTokens.ColorFilmCardName);
     /// <summary>胶片卡片选中文件名与第二行文字色（FILM-05）：<c>color.film.card.selected.name</c>。</summary>
     internal static readonly Color CardSelectedName = FromToken(DesignTokens.ColorFilmCardSelectedName);
+    /// <summary>大档选中卡片点亮星与冲突三角的投影色（FILM-05）：<c>color.film.card.selected.starShadow</c>。</summary>
+    internal static readonly Color CardSelectedStarShadow = FromToken(DesignTokens.ColorFilmCardSelectedStarShadow);
     /// <summary>主文字。</summary>
     internal static readonly Color TextPrimary = FromToken(DesignTokens.ColorTextPrimary);
     /// <summary>次要文字。</summary>

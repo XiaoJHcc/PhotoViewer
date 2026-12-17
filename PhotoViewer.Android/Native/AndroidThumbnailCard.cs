@@ -52,8 +52,8 @@ internal interface ICardRatingPopupHost
 }
 
 /// <summary>
-/// 胶片栏卡片（A3，[FILM-05]）：单层圆角底板、无描边，大档 90×135、小档 60×72；
-/// 90 档含 80 方形照片区、右上「抖」标、文件名、第二行与六格星级，小档含 54 方形照片区、
+/// 胶片栏卡片（A3，[FILM-05]）：单层圆角底板、无描边；
+/// 大档含方形照片区、右上「抖」标、文件名、第二行与六格星级，小档含方形照片区、
 /// 右下星级胶囊、右上抖动圆与一行文件名。整卡自绘，尺寸取共享 <see cref="FilmCardGeometry"/>。
 /// 星级命中优先于整卡选择（点星不切图）；组级冲突时 0 号换警示三角，点击只打开星级弹窗（RATING-04）。
 /// 长按同样打开星级弹窗（卡片没有独立评分菜单），不切图、不改变布局。
@@ -63,7 +63,7 @@ internal sealed class AndroidThumbnailCard : View
     private const double StarSize = DesignTokens.FilmCardStarSize;
     /// <summary>小档星级胶囊的左右内边距与字形间距：总宽随星标与数字收缩，不撑满照片区。</summary>
     private const double SmallBadgePadding = 2, SmallBadgeGap = 1;
-    /// <summary>星级行的绘制/命中左边缘（6 颗 14dp 星在 90dp 卡片内居中的起点）。</summary>
+    /// <summary>星级行的绘制/命中左边缘。</summary>
     private static readonly double StarRowLeft = (CardWidthDp - StarSize * 6) / 2;
     /// <summary>星级行的绘制/命中上边缘；绘制与触摸共用同一几何，锚点即真实三角位置。</summary>
     private static readonly double StarRowTop = DesignTokens.FilmCardStarY;
@@ -110,7 +110,7 @@ internal sealed class AndroidThumbnailCard : View
     internal FilmCardTier Tier => _tier;
 
     /// <summary>
-    /// 设置卡片档位（FILM-05）：大档 90×135、小档 60×72，尺寸由胶片栏的布局参数给出，
+    /// 设置卡片档位（FILM-05），尺寸由胶片栏的布局参数给出，
     /// 这里只切换绘制内容与命中口径（小档不设逐星命中）。
     /// </summary>
     /// <param name="tier">档位。</param>
@@ -279,7 +279,7 @@ internal sealed class AndroidThumbnailCard : View
         }
         float density = (float)AndroidUiTheme.Density(Context!);
         float width = Width, height = Height;
-        // 卡片内容按 90×135 参考缩放：列布局里卡片视图比内容宽时仍居中。
+        // 卡片内容按大档参考尺寸缩放：列布局里卡片视图比内容宽时仍居中。
         float scale = Math.Min(width / (float)(CardWidthDp * density), 1f);
         canvas.Save();
         canvas.Translate((width - (float)(CardWidthDp * density)) / 2, 0);
@@ -289,11 +289,13 @@ internal sealed class AndroidThumbnailCard : View
         bool selected = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
         // 单层底板无描边：选中与否只用底色深浅区分（FILM-05）。
         _surfacePaint.Color = selected ? AndroidUiTheme.CardSelectedBackground : AndroidUiTheme.CardBackground;
+        _thumbnailBackground.Color = AndroidUiTheme.FromToken(selected
+            ? DesignTokens.ColorFilmThumbnailSelectedWell
+            : DesignTokens.ColorFilmThumbnailWell);
         float cardRadius = (float)(DesignTokens.FilmCardCornerRadius * d);
         canvas.DrawRoundRect(surfaceRect, cardRadius, cardRadius, _surfacePaint);
 
-        // 照片区 80 方形；缩略图已由共享服务 letterbox 到 80 方形。
-        // 80dp 图片在 90dp 卡片内水平居中（左右各 5dp），与标题/星级同轴。
+        // 缩略图已由共享服务 letterbox 到方形照片区，与标题/星级同轴。
         double thumbInset = DesignTokens.FilmCardThumbInset;
         double thumbSize = DesignTokens.FilmThumbSize;
         float thumbOrigin = (float)(thumbInset * d);
@@ -308,7 +310,7 @@ internal sealed class AndroidThumbnailCard : View
         var thumbnail = EnsureThumbnail();
         if (thumbnail != null)
         {
-            // 位图可能不是 1:1（HIF/RAW 内嵌预览、非方形缩略图）：等比装入 80 方形，不拉伸。
+            // 位图可能不是方形（HIF/RAW 内嵌预览、非方形缩略图）：等比装入照片区，不拉伸。
             var src = new Rect(0, 0, thumbnail.Width, thumbnail.Height);
             float fit = Math.Min(imageRect.Width() / thumbnail.Width, imageRect.Height() / thumbnail.Height);
             float drawWidth = thumbnail.Width * fit, drawHeight = thumbnail.Height * fit;
@@ -372,7 +374,7 @@ internal sealed class AndroidThumbnailCard : View
                 (float)(DesignTokens.FilmCardSecondLineWidth * d));
         }
 
-        // 抖动徽标：照片区右上角内缩的圆角矩形，「抖」字按字体度量在横向与纵向严格居中。
+        // 抖动徽标：照片区右上角内缩的圆角矩形，「抖」字按实际字形墨迹边界水平与垂直严格居中。
         if (_file.IsShake == true)
         {
             float badgeSize = (float)(DesignTokens.FilmCardBadgeSize * d);
@@ -381,14 +383,27 @@ internal sealed class AndroidThumbnailCard : View
                 thumbRight - badgeInset, thumbOrigin + badgeInset + badgeSize);
             float badgeRadius = (float)(DesignTokens.FilmCardBadgeCornerRadius * d);
             canvas.DrawRoundRect(badge, badgeRadius, badgeRadius, _badgePaint);
-            if (_badgeTextPaint.GetFontMetrics() is { } metrics)
-                canvas.DrawText(Strings.Rating.CardShake, badge.CenterX(),
-                    badge.CenterY() - (metrics.Ascent + metrics.Descent) / 2f, _badgeTextPaint);
+            AndroidUiTheme.DrawTextInkCentered(canvas, Strings.Rating.CardShake, _badgeTextPaint,
+                badge.CenterX(), badge.CenterY());
         }
 
         // 星级：0 号为清除（组级冲突时为红色警示三角），1–5 号实心/空心星，按当前评分点亮。
         if (_showRating)
         {
+            _clearPaint.Color = selected ? AndroidUiTheme.CardSelectedName : AndroidUiTheme.StarClear;
+            _starOutline.Color = selected ? AndroidUiTheme.CardSelectedName : AndroidUiTheme.StarInactive;
+            if (selected)
+            {
+                float shadowBlur = (float)(DesignTokens.FilmCardStarShadowBlur * d);
+                float shadowOffsetY = (float)(DesignTokens.FilmCardStarShadowOffsetY * d);
+                _starFilled.SetShadowLayer(shadowBlur, 0f, shadowOffsetY, AndroidUiTheme.CardSelectedStarShadow);
+                _conflictPaint.SetShadowLayer(shadowBlur, 0f, shadowOffsetY, AndroidUiTheme.CardSelectedStarShadow);
+            }
+            else
+            {
+                _starFilled.ClearShadowLayer();
+                _conflictPaint.ClearShadowLayer();
+            }
             bool conflict = _file.HasRatingConflict;
             for (int rating = 0; rating < 6; rating++)
             {
@@ -462,7 +477,7 @@ internal sealed class AndroidThumbnailCard : View
             (float)AndroidUiTheme.Density(Context!));
 
     /// <summary>
-    /// 小档卡片（FILM-05）：单层圆角底板、54 方形照片区、一行文件名、贴照片区右下角的星级胶囊
+    /// 小档卡片（FILM-05）：单层圆角底板、方形照片区、一行文件名、贴照片区右下角的星级胶囊
     /// （0 不显示、冲突时前置警示三角）与右上角圆形抖动点；节点位置全部取 <c>film.card.small.*</c> 令牌。
     /// </summary>
     /// <param name="canvas">画布。</param>
@@ -481,6 +496,9 @@ internal sealed class AndroidThumbnailCard : View
         var surface = ToRectF(surfaceFrame, d);
         bool selected = _selectByDisplayedImage ? file.IsCurrentImage : file.IsCurrent;
         _surfacePaint.Color = selected ? AndroidUiTheme.CardSelectedBackground : AndroidUiTheme.CardBackground;
+        _thumbnailBackground.Color = AndroidUiTheme.FromToken(selected
+            ? DesignTokens.ColorFilmThumbnailSelectedWell
+            : DesignTokens.ColorFilmThumbnailWell);
         float cardRadius = (float)(DesignTokens.FilmCardSmallCornerRadius * d);
         canvas.DrawRoundRect(surface, cardRadius, cardRadius, _surfacePaint);
 

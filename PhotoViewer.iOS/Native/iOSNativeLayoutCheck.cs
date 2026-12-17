@@ -992,12 +992,10 @@ internal static class iOSNativeLayoutCheck
             throw new InvalidOperationException(
                 $"{scope} 上下布局工具区未合并：分析 {rowBoth.Analysis}、控制内容 {rowBoth.ControlContent}、背景 {rowBoth.ControlBackground}");
         // 左栏几何取共享 FilmSideGeometry：安全区前导 + 卡片带 + 尾侧内边距，入口带靠共同内容末端右对齐。
-        // 大档 safe 0 → 宽 110 / 末端 100 / header X 10 / 卡片 X 10，safe 62 → 162 / 152 / 62 / 62；
-        // 小档 safe 0 → 106 / 98 / 10 / 38，safe 62 → 130 / 122 / 34 / 62（带厚 76、两侧内边距 8、手机入口 88）。
         VerifyFilmSide("大档无刘海", 0, FilmCardTier.Large, 110, 100, 10, 10, scope);
         VerifyFilmSide("大档刘海 62", 62, FilmCardTier.Large, 162, 152, 62, 62, scope);
-        VerifyFilmSide("小档无刘海", 0, FilmCardTier.Small, 106, 98, 10, 38, scope);
-        VerifyFilmSide("小档刘海 62", 62, FilmCardTier.Small, 130, 122, 34, 62, scope);
+        VerifyFilmSide("小档无刘海", 0, FilmCardTier.Small, 106, 98, 10, 40, scope);
+        VerifyFilmSide("小档刘海 62", 62, FilmCardTier.Small, 128, 120, 32, 62, scope);
         // 合体胶囊只随共同末端移动：不传末端时按 header 宽 − 外边距；显式传末端时同落该线（AI 版开关已不占槽位）。
         const double contentWidth = 168;
         const double trailing = 158;
@@ -1319,8 +1317,7 @@ internal static class iOSNativeLayoutCheck
     /// <summary>
     /// 核对宽形态卡片几何（[FILM-05]）：固定大档、带厚等于共享
     /// <see cref="FilmCardGeometry.BandThickness"/>、可见容量不少于 5 张；卡片矩形取共享
-    /// <see cref="FilmCardGeometry.ItemFrame"/>，内部几何按档位（大档 90×135 / 80 方形 / 六格星级，
-    /// 小档 60×72 / 54 方形 / 一行文件名 / 星级角标与抖动点）与身份绑定逐项核对。
+    /// <see cref="FilmCardGeometry.ItemFrame"/>，内部几何按档位与身份绑定逐项核对。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="main">共享主 VM。</param>
@@ -1466,7 +1463,7 @@ internal static class iOSNativeLayoutCheck
                 DesignTokens.FilmCardSmallShakeDotSize, DesignTokens.FilmCardSmallShakeDotSize), $"{scope} 小档抖动点");
             var firstFile = main.FileVM.ThumbnailList.FilteredFiles[0];
             int rating = Math.Max(0, firstFile.Rating);
-            // 0 星且无冲突时角标隐藏（[FILM-05] 小档），有星级或冲突时贴在照片区右下角内缩 2 点。
+            // 0 星且无冲突时角标隐藏（[FILM-05] 小档），有星级或冲突时贴在照片区右下角。
             bool badgeVisible = rating > 0 || firstFile.HasRatingConflict;
             if (cell.SmallRatingBadge.Hidden == badgeVisible)
                 throw new InvalidOperationException(
@@ -1490,7 +1487,7 @@ internal static class iOSNativeLayoutCheck
             }
             if (cell.SmallRatingDigit.Text != rating.ToString())
                 throw new InvalidOperationException($"{scope} 小档角标数字与共享星级不一致：{cell.SmallRatingDigit.Text}");
-            detail = "卡片 60×72/(0,0,60,72)/照片 54 方形/一行文件名/星级角标与抖动点";
+            detail = "卡片 58×71/(0,0,58,71)/照片 54 方形/一行文件名/星级角标与抖动点";
         }
         if (!ReferenceEquals(cell.BoundFile, main.FileVM.ThumbnailList.FilteredFiles[0]))
             throw new InvalidOperationException($"{scope} 首卡绑定身份与业务顺序不同");
@@ -2411,8 +2408,7 @@ internal static class iOSNativeLayoutCheck
     }
 
     /// <summary>
-    /// 核对卡片单层底板的视觉规范（FILM-05）：无描边、同心圆角、底板与文件名随选中态切换深浅、
-    /// 缩略图槽保持深色。
+    /// 核对卡片单层底板的视觉规范（FILM-05）：无描边、同心圆角、底板、文件名与缩略图槽随选中态切换。
     /// </summary>
     /// <param name="cell">卡片视图。</param>
     /// <param name="cardRadius">该档卡片圆角。</param>
@@ -2431,18 +2427,51 @@ internal static class iOSNativeLayoutCheck
         if (Math.Abs((double)cell.ThumbnailView.Layer.CornerRadius - thumbRadius) > Exact)
             throw new InvalidOperationException(
                 $"{context} 缩略图区圆角 {cell.ThumbnailView.Layer.CornerRadius:0.##} ≠ {thumbRadius:0.##}");
-        RequireColor(cell.Surface.BackgroundColor, cell.IsHighlighted
+        uint backgroundToken = cell.IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedBackground
-            : DesignTokens.ColorFilmCardBackground, $"{context} 底板底色");
-        RequireColor(cell.ThumbnailView.BackgroundColor, DesignTokens.ColorFilmThumbnailWell,
-            $"{context} 缩略图槽底色");
+            : DesignTokens.ColorFilmCardBackground;
+        RequireColor(cell.Surface.BackgroundColor, backgroundToken, $"{context} 底板底色");
+        RequireColor(cell.ThumbnailView.BackgroundColor, cell.IsHighlighted
+            ? DesignTokens.ColorFilmThumbnailSelectedWell
+            : DesignTokens.ColorFilmThumbnailWell, $"{context} 缩略图槽底色");
         uint nameToken = cell.IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName;
         RequireColor(name.TextColor, nameToken, $"{context} 文件名颜色");
         if (secondLine != null) RequireColor(secondLine.TextColor, nameToken, $"{context} 第二行颜色");
+        if (cell.Tier == FilmCardTier.Large)
+        {
+            bool conflict = cell.BoundFile?.HasRatingConflict == true;
+            RequireColor(cell.StarViews[0].TintColor, conflict
+                ? DesignTokens.ColorStarConflict
+                : cell.IsHighlighted ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarClear,
+                $"{context} 清零槽颜色");
+            RequireStarShadow(cell.StarViews[0], cell.IsHighlighted && conflict, $"{context} 清零槽投影");
+            for (int index = 1; index < cell.StarViews.Count; index++)
+            {
+                bool on = index <= cell.BoundFile!.Rating;
+                RequireColor(cell.StarViews[index].TintColor, on
+                    ? DesignTokens.ColorStarOn
+                    : cell.IsHighlighted ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarOff,
+                    $"{context} 星级 {index} 颜色");
+                RequireStarShadow(cell.StarViews[index], cell.IsHighlighted && on, $"{context} 星级 {index} 投影");
+            }
+        }
         RequireColor(cell.SmallRatingBadge.BackgroundColor, DesignTokens.ColorFilmCardSmallBadgeBackground,
             $"{context} 小档星级胶囊底色");
+    }
+
+    /// <summary>核对大档星级槽位是否按选中态 + 点亮/冲突规则施加字形投影。</summary>
+    private static void RequireStarShadow(UIImageView glyph, bool expected, string context)
+    {
+        float expectedOpacity = expected ? 1f : 0f;
+        if (Math.Abs(glyph.Layer.ShadowOpacity - expectedOpacity) > .01f)
+            throw new InvalidOperationException($"{context}不透明度 {glyph.Layer.ShadowOpacity:0.##} ≠ {expectedOpacity:0.##}");
+        if (!expected) return;
+        if (Math.Abs((double)glyph.Layer.ShadowRadius - DesignTokens.FilmCardStarShadowBlur) > Exact
+            || Math.Abs((double)glyph.Layer.ShadowOffset.Height - DesignTokens.FilmCardStarShadowOffsetY) > Exact)
+            throw new InvalidOperationException(
+                $"{context}几何不符：radius={glyph.Layer.ShadowRadius:0.##}, offset={glyph.Layer.ShadowOffset}");
     }
 
     /// <summary>轮询条件并设有限超时，失败即抛出不输出虚假通过。</summary>

@@ -1,5 +1,6 @@
 using AppKit;
 using CoreGraphics;
+using CoreText;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
@@ -20,10 +21,10 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private NSTextField _date = null!;
     private NSView _secondLineBar = null!;
     private NSView _secondLineFill = null!;
-    private NSView _shake = null!;
-    private NSTextField _shakeText = null!;
+    private ShakeBadgeView _shake = null!;
     private static readonly HashSet<MacThumbnailItem> LiveItems = [];
     private NSButton[] _stars = null!;
+    private NSShadow _selectedStarShadow = null!;
     private CardView? _card;
     private ImageFile? _file;
     private DecodedImage? _lastThumbnail;
@@ -118,32 +119,25 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _secondLineFill.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSecondLineFill).CGColor;
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        // FILM-05：抖动徽标贴缩略图右上角，16 点方框内水平与垂直严格居中。
-        _shake = new FlippedView(new CGRect(
+        // FILM-05：抖动徽标贴缩略图右上角，16 点方框内按实际字形墨迹边界水平与垂直严格居中。
+        _shake = new ShakeBadgeView(new CGRect(
             thumbInset + thumbSize - badgeSize - DesignTokens.FilmCardBadgeInset,
             thumbInset + DesignTokens.FilmCardBadgeInset,
-            badgeSize, badgeSize)) { WantsLayer = true };
-        _shake.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmShakeBadge).CGColor;
-        _shake.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardBadgeCornerRadius;
-        _shake.Layer.MasksToBounds = true;
-        _shakeText = new NSTextField(CGRect.Empty)
-        {
-            Editable = false,
-            Selectable = false,
-            Bordered = false,
-            DrawsBackground = false,
-            Alignment = NSTextAlignment.Center,
-            Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardBadgeFontSize)
+            badgeSize, badgeSize),
+            Strings.Rating.CardShake,
+            NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardBadgeFontSize)
                 ?? throw new InvalidOperationException("系统字体不可用"),
-            TextColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBadgeForeground),
-            LineBreakMode = NSLineBreakMode.TruncatingTail,
-            StringValue = Strings.Rating.CardShake,
-        };
-        // 文本行盒高度与方框同宽测量后等高居中，避免 NSTextField 默认顶部对齐。
-        double badgeLineHeight = (double)_shakeText.Cell!.CellSizeForBounds(new CGRect(0, 0, badgeSize, badgeSize)).Height;
-        _shakeText.Frame = new CGRect(0, (badgeSize - badgeLineHeight) / 2, badgeSize, badgeLineHeight);
-        _shake.AddSubview(_shakeText);
+            MacDesignColors.Argb(DesignTokens.ColorFilmCardBadgeForeground),
+            MacDesignColors.Argb(DesignTokens.ColorFilmShakeBadge),
+            DesignTokens.FilmCardBadgeCornerRadius);
         _stars = new NSButton[6];
+        _selectedStarShadow = new NSShadow
+        {
+            ShadowColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSelectedStarShadow),
+            ShadowBlurRadius = (nfloat)DesignTokens.FilmCardStarShadowBlur,
+            // CardView 为 flipped 视图，父图层坐标 +Y 向下。
+            ShadowOffset = new CGSize(0, (nfloat)DesignTokens.FilmCardStarShadowOffsetY),
+        };
         double starSize = DesignTokens.FilmCardStarSize;
         double starX = (cardWidth - _stars.Length * starSize) / 2;
         for (int rating = 0; rating < 6; rating++)
@@ -160,6 +154,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
             }, DesignTokens.FilmCardStarSize,
                 rating == 0 ? DesignTokens.FilmCardClearGlyphSize : DesignTokens.FilmCardStarFontSize, false);
             button.Frame = new CGRect(starX + rating * starSize, DesignTokens.FilmCardStarY, starSize, starSize);
+            button.WantsLayer = true;
+            button.Layer!.MasksToBounds = false;
             // FILM-05：清零叉固定中性色 color.star.clear，不取系统次级色。
             button.ContentTintColor = rating == 0
                 ? MacDesignColors.Argb(DesignTokens.ColorStarClear)
@@ -222,6 +218,9 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _card!.Layer!.BackgroundColor = MacDesignColors.Argb(selected
             ? DesignTokens.ColorFilmCardSelectedBackground
             : DesignTokens.ColorFilmCardBackground).CGColor;
+        _thumbnail.Layer!.BackgroundColor = MacDesignColors.Argb(selected
+            ? DesignTokens.ColorFilmThumbnailSelectedWell
+            : DesignTokens.ColorFilmThumbnailWell).CGColor;
         var nameColor = MacDesignColors.Argb(selected
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName);
@@ -236,16 +235,22 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         bool conflict = _file.HasRatingConflict;
         var clearSlot = _stars[0];
         clearSlot.Image = MacSymbols.Get(conflict ? MacSymbols.RatingConflict : "xmark");
-        clearSlot.ContentTintColor = MacDesignColors.Argb(conflict ? DesignTokens.ColorStarConflict : DesignTokens.ColorStarClear);
+        clearSlot.ContentTintColor = MacDesignColors.Argb(conflict
+            ? DesignTokens.ColorStarConflict
+            : selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarClear);
+        clearSlot.Shadow = selected && conflict ? _selectedStarShadow : null;
         clearSlot.ToolTip = conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing;
         ((NSView)clearSlot).AccessibilityLabel = clearSlot.ToolTip;
         clearSlot.SymbolConfiguration = NSImageSymbolConfiguration.Create(
             (nfloat)(conflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize), (double)NSFontWeight.Regular);
         for (int index = 1; index < _stars.Length; index++)
         {
-            _stars[index].Image = MacSymbols.Get(index <= _file.Rating ? "star.fill" : "star");
-            _stars[index].ContentTintColor = MacDesignColors.Argb(index <= _file.Rating
-                ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff);
+            bool on = index <= _file.Rating;
+            _stars[index].Image = MacSymbols.Get(on ? "star.fill" : "star");
+            _stars[index].ContentTintColor = MacDesignColors.Argb(on
+                ? DesignTokens.ColorStarOn
+                : selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarOff);
+            _stars[index].Shadow = selected && on ? _selectedStarShadow : null;
         }
         var thumbnail = _file.Thumbnail;
         if (!ReferenceEquals(thumbnail, _lastThumbnail))
@@ -271,6 +276,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _file = null; _thumbnail.Image = null; _nativeThumbnail?.Dispose(); _nativeThumbnail = null; _lastThumbnail = null;
         IsHighlighted = false;
         _card!.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
+        _thumbnail.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmThumbnailWell).CGColor;
+        foreach (var star in _stars) star.Shadow = null;
         _showSources = null;
         _secondLineText = null; _secondLineProgress = null; _secondLineBar.Hidden = true;
         _progress.StopAnimation(null);
@@ -293,6 +300,51 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     }
 
     private sealed class FlippedView(CGRect frame) : NSView(frame) { public override bool IsFlipped => true; }
+
+    /// <summary>按 CoreText 字形墨迹边界在方框内水平与垂直居中的「抖」徽标，避免 NSTextField 单元格内边距与行盒偏移。</summary>
+    internal sealed class ShakeBadgeView : NSView
+    {
+        private readonly NSAttributedString _attributed;
+        private readonly CGRect _glyphBounds;
+
+        public ShakeBadgeView(CGRect frame, string text, NSFont font, NSColor textColor, NSColor background, double cornerRadius)
+            : base(frame)
+        {
+            WantsLayer = true;
+            Layer!.BackgroundColor = background.CGColor;
+            Layer.CornerRadius = (nfloat)cornerRadius;
+            Layer.MasksToBounds = true;
+            AccessibilityLabel = text;
+            _attributed = new NSAttributedString(text, new NSStringAttributes
+            {
+                Font = font,
+                ForegroundColor = textColor,
+            });
+            using var line = new CTLine(_attributed);
+            _glyphBounds = line.GetBounds(CTLineBoundsOptions.UseGlyphPathBounds);
+        }
+
+        /// <summary>字形墨迹在徽标局部坐标中的绘制外框（供验收核对严格居中）。</summary>
+        internal CGRect InkRect => new(
+            (Bounds.Width - _glyphBounds.Width) / 2,
+            (Bounds.Height - _glyphBounds.Height) / 2,
+            _glyphBounds.Width,
+            _glyphBounds.Height);
+
+        public override void DrawRect(CGRect dirtyRect)
+        {
+            var ctx = NSGraphicsContext.CurrentContext?.CGContext;
+            if (ctx == null) return;
+            using var line = new CTLine(_attributed);
+            ctx.SaveState();
+            ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+            ctx.TextPosition = new CGPoint(
+                (Bounds.Width - _glyphBounds.Width) / 2 - _glyphBounds.X,
+                (Bounds.Height - _glyphBounds.Height) / 2 - _glyphBounds.Y);
+            line.Draw(ctx);
+            ctx.RestoreState();
+        }
+    }
 
     /// <summary>卡片背景与选择命中；原生按钮自行消费点击，改星不会冒泡切图。</summary>
     private sealed class CardView : NSView

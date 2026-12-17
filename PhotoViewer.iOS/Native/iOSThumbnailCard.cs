@@ -1,4 +1,5 @@
 using CoreGraphics;
+using CoreText;
 using Foundation;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
@@ -11,9 +12,9 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// 胶片栏卡片（[FILM-05]）两档共用一套外观：单层圆角底板、无描边。
-/// 大档 90×135 卡片、80 方形照片区、文件名、第二行（拍摄时间）、六格星级、右上角「抖」标；
-/// 小档 60×72 卡片、54 方形照片区、一行文件名、照片区右下角星级胶囊与右上角抖动圆。
+/// 胶片栏卡片（[FILM-05]）两档共用单层圆角底板、无描边结构。
+/// 大档含方形照片区、文件名、第二行（拍摄时间）、六格星级、右上角「抖」标；
+/// 小档含方形照片区、一行文件名、照片区右下角星级胶囊与右上角抖动圆。
 /// 几何全部取共享 <see cref="FilmCardGeometry"/> 的固定内部 frame 与 <see cref="DesignTokens"/>，便于程序化对拍。
 /// <para>输入分流：大档星排只挂收间接指针、且只在星排矩形内接收的点按识别器——指针点星写值不选中卡片，
 /// 手指落在星排上落到整卡选择按钮只选中不写值；小档没有逐星目标。</para>
@@ -24,7 +25,7 @@ namespace PhotoViewer.iOS.Native;
 [Register("PViOSThumbnailCard")]
 internal sealed class iOSThumbnailCard : UICollectionViewCell
 {
-    /// <summary>大档内部尺寸（80 方形图、星级 14 点；六格星排与文件名同轴、在卡片内水平居中）。</summary>
+    /// <summary>大档内部尺寸令牌；六格星排与文件名同轴、在卡片内水平居中。</summary>
     private const double ImageSize = DesignTokens.FilmThumbSize, StarSize = DesignTokens.FilmCardStarSize;
     /// <summary>大档第二行柱状条宽度（与第二行文字同宽）。</summary>
     private const double SecondLineWidth = DesignTokens.FilmCardSecondLineWidth;
@@ -91,9 +92,9 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     internal UIButton SelectButton => _select;
     /// <summary>0–5 星级字形，索引即星级（大档纯显示，指针点按经识别器分流）。</summary>
     internal IReadOnlyList<UIImageView> StarViews => _stars;
-    /// <summary>卡片内容面即整张底板（大档 90×135，小档 60×72）。</summary>
+    /// <summary>卡片内容面即整张底板。</summary>
     internal UIView Surface => _surface;
-    /// <summary>照片区（大档 80 方形，小档 54 方形）。</summary>
+    /// <summary>方形照片区。</summary>
     internal UIView ThumbnailView => _thumbnail;
     /// <summary>小档照片区右下角的星级角标（大档隐藏）。</summary>
     internal UIView SmallRatingBadge => _smallBadge;
@@ -178,11 +179,14 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         };
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        _shake = Label(new CGRect(0, 0, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize),
-            DesignTokens.FilmCardBadgeFontSize, UIFontWeight.Bold);
-        _shake.Text = Strings.Rating.CardShake;
-        _shake.TextColor = iOSColors.FromToken(DesignTokens.ColorFilmCardBadgeForeground);
-        _shake.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmShakeBadge);
+        _shake = new InkCenteredBadgeLabel(new CGRect(0, 0, DesignTokens.FilmCardBadgeSize, DesignTokens.FilmCardBadgeSize))
+        {
+            Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardBadgeFontSize, UIFontWeight.Bold)!,
+            Text = Strings.Rating.CardShake,
+            TextAlignment = UITextAlignment.Center,
+            TextColor = iOSColors.FromToken(DesignTokens.ColorFilmCardBadgeForeground),
+            BackgroundColor = iOSColors.FromToken(DesignTokens.ColorFilmShakeBadge),
+        };
         _shake.Layer.CornerRadius = (nfloat)DesignTokens.FilmCardBadgeCornerRadius;
         _shake.Layer.MasksToBounds = true;
         _select = new UIButton(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
@@ -190,6 +194,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _select.BackgroundColor = UIColor.Clear;
         _select.AccessibilityLabel = Strings.Rating.CardSelect;
         _stars = new UIImageView[RatingControlGeometry.SlotCount];
+        var starShadowColor = iOSColors.FromToken(DesignTokens.ColorFilmCardSelectedStarShadow).CGColor;
         for (int rating = 0; rating < _stars.Length; rating++)
         {
             var glyph = new UIImageView(CGRect.Empty)
@@ -198,6 +203,11 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
                 UserInteractionEnabled = false,
                 BackgroundColor = UIColor.Clear,
             };
+            glyph.Layer.ShadowColor = starShadowColor;
+            glyph.Layer.ShadowRadius = (nfloat)DesignTokens.FilmCardStarShadowBlur;
+            glyph.Layer.ShadowOffset = new CGSize(0, (nfloat)DesignTokens.FilmCardStarShadowOffsetY);
+            glyph.Layer.ShadowOpacity = 0f;
+            glyph.Layer.MasksToBounds = false;
             _stars[rating] = glyph;
         }
         // 小档角标：黑色半透明胶囊，内容为冲突三角（可选）+ 金星 + 数字。
@@ -323,7 +333,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private void OnFileChanged(object? sender, PropertyChangedEventArgs args)
         => UiDispatcher.Post(() => { if (ReferenceEquals(sender, _file)) Refresh(); });
 
-    /// <summary>更新高亮描边、文字、星级与已有抖动结果，不触发任何推理。</summary>
+    /// <summary>更新高亮底色、文字、星级与已有抖动结果，不触发任何推理。</summary>
     private void Refresh()
     {
         if (_file == null) return;
@@ -335,10 +345,12 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         if (_secondLineProgress is { } fraction)
             _secondLineFill.Frame = new CGRect(0, 0, (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * SecondLineWidth), DesignTokens.FilmCardSecondLineHeight);
         IsHighlighted = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
-        // FILM-05：单层底板无描边，选中态只切换底板与文字深浅。
         _surface.BackgroundColor = iOSColors.FromToken(IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedBackground
             : DesignTokens.ColorFilmCardBackground);
+        _thumbnail.BackgroundColor = iOSColors.FromToken(IsHighlighted
+            ? DesignTokens.ColorFilmThumbnailSelectedWell
+            : DesignTokens.ColorFilmThumbnailWell);
         var textColor = iOSColors.FromToken(IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName);
@@ -359,13 +371,16 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             conflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize);
         _stars[0].TintColor = conflict
             ? iOSColors.FromToken(DesignTokens.ColorStarConflict)
-            : iOSColors.FromToken(DesignTokens.ColorStarClear);
+            : iOSColors.FromToken(IsHighlighted ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarClear);
+        _stars[0].Layer.ShadowOpacity = IsHighlighted && conflict ? 1f : 0f;
         for (int index = 1; index < _stars.Length; index++)
         {
-            _stars[index].Image = iOSSymbols.Symbol(index <= _file.Rating ? "star.fill" : "star", 10);
-            _stars[index].TintColor = index <= _file.Rating
+            bool on = index <= _file.Rating;
+            _stars[index].Image = iOSSymbols.Symbol(on ? "star.fill" : "star", 10);
+            _stars[index].TintColor = on
                 ? iOSColors.FromToken(DesignTokens.ColorStarOn)
-                : UIColor.Gray;
+                : iOSColors.FromToken(IsHighlighted ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarOff);
+            _stars[index].Layer.ShadowOpacity = IsHighlighted && on ? 1f : 0f;
         }
         // 小档角标：0 星且无冲突不显示；冲突在金星与数字前加红色警示三角。
         int rating = Math.Max(0, _file.Rating);
@@ -396,9 +411,9 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     }
 
     /// <summary>
-    /// 按档位落位内部几何：外框即卡片底板（大档 90×135、小档 60×72），圆角半径与缩略图区同心。
-    /// 大档缩略图 80 方形落在 (5, 5)，文件名与第二行同宽居中，六格星排水平居中；
-    /// 小档缩略图 54 方形落在 (3, 3)，文件名与缩略图同宽，星级胶囊贴缩略图右下角、抖动圆贴右上角。
+    /// 按档位落位内部几何：外框即卡片底板，圆角半径与缩略图区同心。
+    /// 大档文件名与第二行同宽居中，六格星排水平居中；
+    /// 小档文件名与缩略图同宽，星级胶囊贴缩略图右下角、抖动圆贴右上角。
     /// </summary>
     private void ApplyTierLayout()
     {
@@ -416,7 +431,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _thumbnail.Layer.CornerRadius = (nfloat)(small
             ? DesignTokens.FilmCardSmallThumbCornerRadius
             : DesignTokens.FilmThumbCornerRadius);
-        // 占位字形按自身实测尺寸居中落在照片区，不做任何缩放（照片区 80/54 方形不变）。
+        // 占位字形按自身实测尺寸居中落在照片区，不做任何缩放。
         var placeholder = _placeholder.Image?.Size
             ?? new CGSize(PlaceholderGlyphFallback, PlaceholderGlyphFallback);
         _placeholder.Frame = new CGRect(
@@ -442,7 +457,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             SecondLineWidth, DesignTokens.FilmCardSecondLineHeight);
         _secondLineBar.Frame = _date.Frame;
         _secondLineFill.Frame = new CGRect(0, 0, _secondLineFill.Frame.Width, DesignTokens.FilmCardSecondLineHeight);
-        // 「抖」标落在缩略图区右上角内缩 3 点处，尺寸 16 见方、圆角 5；UILabel 默认在行框内垂直居中。
+        // 「抖」标与缩略图区右上角同心；UILabel 默认在行框内垂直居中。
         _shake.Frame = new CGRect(
             thumbInset + thumbSize - DesignTokens.FilmCardBadgeSize - DesignTokens.FilmCardBadgeInset,
             thumbInset + DesignTokens.FilmCardBadgeInset,
@@ -453,7 +468,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     }
 
     /// <summary>
-    /// 小档星级胶囊：贴在照片区右下角内缩 2 点，高固定、圆角为高的一半，宽度按可见内容
+    /// 小档星级胶囊：贴在照片区右下角，高固定、圆角为高的一半，宽度按可见内容
     /// （可选警示三角 + 金星 + 数字）量出且不小于高——0 星冲突只余三角时即为与缩略图圆角同心的正圆。
     /// </summary>
     /// <param name="thumbRight">照片区右缘（卡片坐标）。</param>
@@ -488,7 +503,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     }
 
     /// <summary>
-    /// 角标字形按自身点数居中放进 8 点设计槽位：8 点方框小于字形自然外框时，
+    /// 角标字形按自身点数居中放进设计槽位：槽位小于字形自然外框时，
     /// AspectFit 会把字形静默缩小，这里改用原尺寸并居中，保住 SF 点数与实际字形比例。
     /// 溢出量受角标内留白容纳（两侧 <see cref="BadgePadding"/>、行间 <see cref="BadgeGap"/>），仍在角标内。
     /// </summary>
@@ -542,7 +557,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _ratingPopupRequested?.Invoke(_file, this);
     }
 
-    /// <summary>六格星排在卡片内水平居中的左缘（(90 − 6 × 14) / 2 = 3）。</summary>
+    /// <summary>六格星排在卡片内水平居中的左缘。</summary>
     private double StarLead => (DesignTokens.FilmCardWidth - _stars.Length * StarSize) / 2;
 
     /// <summary>星排的显示矩形（卡片坐标）：0 号在最左，六格等宽。</summary>
@@ -598,6 +613,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _secondLineText = null;
         _secondLineProgress = null;
         _selectByDisplayedImage = false;
+        foreach (var glyph in _stars) glyph.Layer.ShadowOpacity = 0f;
     }
 
     /// <summary>销毁时解除订阅并从常驻集合移除。</summary>
@@ -614,6 +630,37 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             _lastThumbnail = null;
         }
         base.Dispose(disposing);
+    }
+
+    /// <summary>按 CoreText 字形墨迹边界居中的圆角徽标标签，避免系统字体行盒上下留白不对称导致偏心。</summary>
+    private sealed class InkCenteredBadgeLabel(CGRect frame) : UILabel(frame)
+    {
+        public override void DrawText(CGRect rect)
+        {
+            if (string.IsNullOrEmpty(Text)) return;
+            var ctx = UIGraphics.GetCurrentContext();
+            if (ctx == null)
+            {
+                base.DrawText(rect);
+                return;
+            }
+            using var attributed = new NSAttributedString(Text, new UIStringAttributes
+            {
+                Font = Font,
+                ForegroundColor = TextColor,
+            });
+            using var line = new CTLine(attributed);
+            var glyphBounds = line.GetBounds(CTLineBoundsOptions.UseGlyphPathBounds);
+            ctx.SaveState();
+            ctx.TranslateCTM(0, Bounds.Height);
+            ctx.ScaleCTM(1, -1);
+            ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+            ctx.TextPosition = new CGPoint(
+                (Bounds.Width - glyphBounds.Width) / 2 - glyphBounds.X,
+                (Bounds.Height - glyphBounds.Height) / 2 - glyphBounds.Y);
+            line.Draw(ctx);
+            ctx.RestoreState();
+        }
     }
 
     /// <summary>星排点按识别器的接收判定委托（识别器对委托是弱引用，必须由本卡强持有）。</summary>

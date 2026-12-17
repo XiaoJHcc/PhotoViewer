@@ -18,7 +18,7 @@
     border-radius: var(--pv-film-card-cornerRadius);
 }
 
-/* FILM-05：舍弃描边，选中态用更浅的中灰底色与亮色文字表达。 */
+/* FILM-05：无描边，选中态使用白色半透明底板与黑色文字。 */
 .pv-card-surface.is-current {
     background: var(--pv-color-film-card-selected-background);
 }
@@ -33,6 +33,10 @@
     overflow: hidden;
     border-radius: var(--pv-film-thumb-cornerRadius);
     background: var(--pv-color-film-thumbnail-well);
+}
+
+.pv-card-surface.is-current .pv-card-well {
+    background: var(--pv-color-film-thumbnail-selected-well);
 }
 
 .pv-card-small .pv-card-surface {
@@ -196,12 +200,21 @@
     color: var(--pv-color-star-on);
 }
 
+.pv-card-surface.is-current .pv-card-star:not(.is-on):not(.is-conflict) {
+    color: var(--pv-color-film-card-selected-name);
+}
+
+.pv-card-surface.is-current .pv-card-star.is-on,
+.pv-card-surface.is-current .pv-card-star.is-conflict {
+    text-shadow: 0 var(--pv-film-card-star-shadow-offsetY) var(--pv-film-card-star-shadow-blur) var(--pv-color-film-card-selected-starShadow);
+}
+
 .pv-card-star-glyph {
     display: block;
     font-size: var(--pv-film-card-star-fontSize);
 }
 
-/* FILM-05：金色实心 / 灰色空心，同一码位按字形与颜色区分。 */
+/* FILM-05：金色实心 / 状态色空心，同一码位按字形与颜色区分。 */
 .pv-card-star-solid {
     display: none;
 }

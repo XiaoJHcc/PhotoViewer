@@ -1,8 +1,11 @@
 using System;
 using System.ComponentModel;
+using System.Numerics;
 using System.Threading.Tasks;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
@@ -32,6 +35,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly Border _secondLineFill;
     private readonly StackPanel _stars;
     private readonly TextBlock[] _starGlyphs = new TextBlock[6];
+    private readonly DropShadow[] _starShadows = new DropShadow[6];
     private readonly Button[] _starButtons = new Button[6];
     private readonly SolidColorBrush _starClearBrush;
     private readonly SolidColorBrush _starConflictBrush;
@@ -39,6 +43,8 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly SolidColorBrush _starOffBrush;
     private readonly SolidColorBrush _cardBackgroundBrush;
     private readonly SolidColorBrush _cardSelectedBackgroundBrush;
+    private readonly SolidColorBrush _thumbnailWellBrush;
+    private readonly SolidColorBrush _thumbnailSelectedWellBrush;
     private readonly SolidColorBrush _nameBrush;
     private readonly SolidColorBrush _selectedNameBrush;
     private readonly Action<ImageFile> _select;
@@ -74,6 +80,8 @@ internal sealed class WindowsThumbnailCard : Grid
         _starOffBrush = new SolidColorBrush(WindowsLayout.StarOff);
         _cardBackgroundBrush = new SolidColorBrush(WindowsLayout.BlockBackground);
         _cardSelectedBackgroundBrush = new SolidColorBrush(WindowsLayout.CardSelectedBackground);
+        _thumbnailWellBrush = new SolidColorBrush(WindowsLayout.ThumbnailWell);
+        _thumbnailSelectedWellBrush = new SolidColorBrush(WindowsLayout.ThumbnailSelectedWell);
         _nameBrush = new SolidColorBrush(WindowsLayout.CardNameForeground);
         _selectedNameBrush = new SolidColorBrush(WindowsLayout.CardSelectedNameForeground);
 
@@ -140,6 +148,8 @@ internal sealed class WindowsThumbnailCard : Grid
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
+                // FILM-05：收紧行盒上下留白，避免微软雅黑/Segoe 行距不对称把单字推离徽标中心。
+                TextLineBounds = TextLineBounds.Tight,
             },
         };
 
@@ -153,7 +163,7 @@ internal sealed class WindowsThumbnailCard : Grid
         };
         _photoWell = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.ThumbnailWell),
+            Background = _thumbnailWellBrush,
             CornerRadius = new CornerRadius(WindowsLayout.ThumbnailCornerRadius),
         };
         photoHost.Children.Add(_photoWell);
@@ -241,6 +251,31 @@ internal sealed class WindowsThumbnailCard : Grid
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            // FILM-05：大档选中卡片的点亮星与冲突三角使用字形 Alpha 投影，按状态切换 Opacity 不重分配。
+            var shadowHost = new Grid
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+            };
+            var compositor = ElementCompositionPreview.GetElementVisual(shadowHost).Compositor;
+            var dropShadow = compositor.CreateDropShadow();
+            dropShadow.Color = WindowsLayout.CardSelectedStarShadow;
+            dropShadow.BlurRadius = (float)DesignTokens.FilmCardStarShadowBlur;
+            dropShadow.Offset = new Vector3(0f, (float)DesignTokens.FilmCardStarShadowOffsetY, 0f);
+            dropShadow.Opacity = 0f;
+            dropShadow.Mask = glyph.GetAlphaMask();
+            var shadowVisual = compositor.CreateSpriteVisual();
+            shadowVisual.Shadow = dropShadow;
+            ElementCompositionPreview.SetElementChildVisual(shadowHost, shadowVisual);
+            glyph.SizeChanged += (_, e) => shadowVisual.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+            var glyphHost = new Grid
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            glyphHost.Children.Add(shadowHost);
+            glyphHost.Children.Add(glyph);
             var button = new Button
             {
                 Width = WindowsLayout.CardStarSize,
@@ -249,13 +284,14 @@ internal sealed class WindowsThumbnailCard : Grid
                 Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
                 BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(4),
-                Content = glyph,
+                Content = glyphHost,
             };
             WindowsControlStyles.ApplyTransparentSquareButton(button);
             // 星级点击只改评分,不冒泡成"切换主图"(FILM-05)
             button.PointerPressed += (_, e) => e.Handled = true;
             button.Click += (_, _) => OnRatingSlotClicked(value);
             _starGlyphs[star] = glyph;
+            _starShadows[star] = dropShadow;
             _starButtons[star] = button;
             _stars.Children.Add(button);
         }
@@ -324,6 +360,10 @@ internal sealed class WindowsThumbnailCard : Grid
         _photo.Source = null;
         _lastThumbnail = null;
         _thumbnailBound = false;
+        foreach (var shadow in _starShadows)
+        {
+            shadow.Opacity = 0f;
+        }
     }
 
     /// <summary>刷新卡片全部状态。</summary>
@@ -349,6 +389,7 @@ internal sealed class WindowsThumbnailCard : Grid
 
         var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
         _surface.Background = isCurrent ? _cardSelectedBackgroundBrush : _cardBackgroundBrush;
+        _photoWell.Background = isCurrent ? _thumbnailSelectedWellBrush : _thumbnailWellBrush;
         var nameBrush = isCurrent ? _selectedNameBrush : _nameBrush;
         _name.Foreground = nameBrush;
         _secondLine.Foreground = nameBrush;
@@ -386,8 +427,9 @@ internal sealed class WindowsThumbnailCard : Grid
                 ? hasConflict ? WindowsLayout.CardStarFontSize : DesignTokens.FilmCardClearGlyphSize
                 : WindowsLayout.CardStarFontSize;
             glyph.Foreground = star == 0
-                ? hasConflict ? _starConflictBrush : _starClearBrush
-                : on ? _starOnBrush : _starOffBrush;
+                ? hasConflict ? _starConflictBrush : isCurrent ? _selectedNameBrush : _starClearBrush
+                : on ? _starOnBrush : isCurrent ? _selectedNameBrush : _starOffBrush;
+            _starShadows[star].Opacity = isCurrent && (star == 0 ? hasConflict : on) ? 1f : 0f;
         }
     }
 

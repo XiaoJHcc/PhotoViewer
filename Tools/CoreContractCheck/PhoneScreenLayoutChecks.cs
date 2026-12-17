@@ -1575,12 +1575,12 @@ internal static class PhoneScreenLayoutChecks
             $"分析 {RectText(portraitLayout.Analysis)}，顶栏 {RectText(portraitLayout.TopBar)}，"
             + $"EXIF {RectText(portraitLayout.Exif)}");
 
-        c.True("iPhone 17 竖屏 402×874：胶片条 716..804 贴底行、两端留白 8、底栏自 716 铺到窗口下缘",
-            Near(portraitLayout.Filmstrip.Y, 716) && Near(portraitLayout.Filmstrip.MaxY, 804)
+        c.True("iPhone 17 竖屏 402×874：胶片条 717..804 贴底行、两端留白 8、底栏自 717 铺到窗口下缘",
+            Near(portraitLayout.Filmstrip.Y, 717) && Near(portraitLayout.Filmstrip.MaxY, 804)
                 && Near(portraitLayout.Filmstrip.MaxY, portraitLayout.Commands.Y)
                 && Near(portraitLayout.FilmstripPadding.Left, RowInset)
                 && Near(portraitLayout.FilmstripPadding.Right, RowInset)
-                && Near(portraitLayout.BottomBar.Y, 716)
+                && Near(portraitLayout.BottomBar.Y, 717)
                 && Near(portraitLayout.BottomBar.MaxY, 874),
             $"胶片条 {RectText(portraitLayout.Filmstrip)}，底栏 {RectText(portraitLayout.BottomBar)}，"
             + EdgeInsetsText(portraitLayout.FilmstripPadding));
@@ -1631,11 +1631,11 @@ internal static class PhoneScreenLayoutChecks
                 && Near(landscapeLayout.Filmstrip.X + SmallCardPad, 62),
             $"胶片条 {RectText(landscapeLayout.Filmstrip)}");
 
-        c.True("iPhone 17 横屏 874×402：合体按钮与上下张右对齐 ContentTrailing 122、入口上缘 26",
-            Near(landscapeLayout.FilterMoreGroup.MaxX, 122)
-                && Near(landscapeLayout.Navigation.MaxX, 122)
+        c.True("iPhone 17 横屏 874×402：合体按钮与上下张右对齐 ContentTrailing 120、入口上缘 26",
+            Near(landscapeLayout.FilterMoreGroup.MaxX, 120)
+                && Near(landscapeLayout.Navigation.MaxX, 120)
                 && Near(landscapeLayout.FilterMoreGroup.Y, 26)
-                && Near(landscapeLayout.FilterMoreGroup.X, 34),
+                && Near(landscapeLayout.FilterMoreGroup.X, 32),
             $"合体 {RectText(landscapeLayout.FilterMoreGroup)}，上下张 {RectText(landscapeLayout.Navigation)}");
 
         c.True("iPhone 17 横屏 874×402：胶片条上下停靠留白 78 / 80",
@@ -1644,11 +1644,11 @@ internal static class PhoneScreenLayoutChecks
             EdgeInsetsText(landscapeLayout.FilmstripPadding));
 
         var landscapeNoFilm = PhoneScreenLayout.Compute(landscapeInput with { FilmVisible = false });
-        c.True("iPhone 17 横屏 874×402：关闭胶片栏后入口与主图避让左 130 保持原位",
+        c.True("iPhone 17 横屏 874×402：关闭胶片栏后入口与主图避让左 128 保持原位",
             SameRectQuiet(landscapeNoFilm.FilterMoreGroup, landscapeLayout.FilterMoreGroup)
                 && !Has(landscapeNoFilm.Filmstrip) && !Has(landscapeNoFilm.LeadingBar)
                 && !Has(landscapeNoFilm.Navigation)
-                && Near(landscapeNoFilm.PhotoAvoidance.Left, 130),
+                && Near(landscapeNoFilm.PhotoAvoidance.Left, 128),
             $"合体 {RectText(landscapeNoFilm.FilterMoreGroup)}，"
             + $"避让 {EdgeInsetsText(landscapeNoFilm.PhotoAvoidance)}");
     }
@@ -1890,8 +1890,8 @@ internal static class PhoneScreenLayoutChecks
             showNavigation: true, hasExifItems: true);
         var open = PhoneScreenLayout.Compute(notchInput);
 
-        c.True("横屏小档刘海 62：入口组右对齐 122、左缘 34 进入刘海带（不居中、不整列让出）",
-            Near(open.FilterMoreGroup.MaxX, 122) && Near(open.FilterMoreGroup.X, 34)
+        c.True("横屏小档刘海 62：入口组右对齐 120、左缘 32 进入刘海带（不居中、不整列让出）",
+            Near(open.FilterMoreGroup.MaxX, 120) && Near(open.FilterMoreGroup.X, 32)
                 && open.FilterMoreGroup.X < notchSize.Safe.Left - Epsilon
                 && !Near(open.FilterMoreGroup.X, (844 - open.FilterMoreGroup.Width) / 2),
             RectText(open.FilterMoreGroup));
@@ -1928,10 +1928,10 @@ internal static class PhoneScreenLayoutChecks
 
         c.True("横屏刘海侧列：刘海在右时按右侧安全区镜像（入口列 104、入口距右缘 8）",
             Near(PhoneScreenLayout.LeadStripWidth(asymmetric with { NotchOnLeft = false }), 104)
-                && Near(PhoneScreenLayout.LeadStripWidth(asymmetric), 130)
+                && Near(PhoneScreenLayout.LeadStripWidth(asymmetric), 128)
                 && Near(844 - mirrored.FilterMoreGroup.MaxX, FilmSidePadding)
                 && Near(mirrored.FilterMoreGroup.X, 844 - FilmSidePadding - ButtonSize * 2)
-                && Near(mirrored.Filmstrip.MaxX, 844 - (104 - 76))
+                && Near(mirrored.Filmstrip.MaxX, 844 - (104 - 74))
                 && Near(mirrored.PhotoAvoidance.Right, 104)
                 && Near(mirrored.PhotoAvoidance.Left, leftward.PhotoAvoidance.Right),
             $"右向合体 {RectText(mirrored.FilterMoreGroup)}，胶片条 {RectText(mirrored.Filmstrip)}，"
