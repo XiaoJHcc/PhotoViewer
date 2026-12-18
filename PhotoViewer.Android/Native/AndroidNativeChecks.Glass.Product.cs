@@ -20,8 +20,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 全部断言直接跑在根视图现有的照片层与共享材质上：不另建 <see cref="AndroidPhotoView"/>、不挂
-/// <see cref="GlassBackdropStage"/>、不改写 <c>SurfaceIsP3</c> 与 <c>ExternalFootprint</c>。
+/// 全部断言直接跑在根视图现有的照片层与共享材质上：不另建 <see cref="AndroidPhotoView"/>、不挂临时舞台、
+/// 不改写 <c>SurfaceIsP3</c> 与 <c>ExternalFootprint</c>。
 /// 取样源就是根视图里包住主图的那个 <see cref="LayerBackdropLayout"/>。
 /// </para>
 /// <para>
@@ -663,7 +663,7 @@ internal static partial class AndroidNativeChecks
 
     /// <summary>
     /// 一次真实入口打开的弹层材质断言：打开状态、当前表面材质、效果链已生成、稳定期内不重建。
-    /// 面板矩形外扩一圈后用同一回读落 PNG，与 <c>GlassBackdropSaveScreenshotAsync</c> 的命名口径一致。
+    /// 面板矩形外扩一圈后用同一回读落 PNG，与 <see cref="GlassSaveScreenshotAsync"/> 的命名口径一致。
     /// </summary>
     /// <param name="root">主屏根视图。</param>
     /// <param name="name">菜单名称（写进报告）。</param>
@@ -695,7 +695,7 @@ internal static partial class AndroidNativeChecks
             GlassHostNote($"glass 弹层 {name} 截图跳过：面板矩形过小 {session.Frame}");
             return;
         }
-        await GlassBackdropSaveScreenshotAsync(region, shotName);
+        await GlassSaveScreenshotAsync(region, shotName);
     }
 
     /// <summary>面板矩形外扩一圈（24dp，含圆角与边缘高光）后的窗口截图区域，夹在窗口内。</summary>
@@ -1591,7 +1591,7 @@ internal static partial class AndroidNativeChecks
 
     /// <summary>
     /// 把**同一张**回读位图落成 PNG 供目检（与本次统计同源，避免两次回读各说各话）。
-    /// 命名与目录沿用 <c>GlassBackdropSaveScreenshotAsync</c>：<c>files/PhotoViewer/&lt;名字&gt;-&lt;edition&gt;.png</c>。
+    /// 命名与目录沿用 <see cref="GlassSaveScreenshotAsync"/>：<c>files/PhotoViewer/&lt;名字&gt;-&lt;edition&gt;.png</c>。
     /// </summary>
     /// <param name="bitmap">本次回读的位图（所有权仍归调用方）。</param>
     /// <param name="name">文件名前缀。</param>
@@ -1882,7 +1882,34 @@ internal static partial class AndroidNativeChecks
         List<GlassDetachedView> hidden, View keep)
     {
         await RehideGlassBarContentsAsync(hidden, keep);
-        await GlassBackdropSaveScreenshotAsync(region, name);
+        await GlassSaveScreenshotAsync(region, name);
+    }
+
+    /// <summary>把一块区域回读成 PNG 落盘，供作者目检；失败只写 NOTE。</summary>
+    /// <param name="region">窗口坐标下的区域。</param>
+    /// <param name="name">文件名前缀。</param>
+    private static async Task GlassSaveScreenshotAsync(Rect region, string name)
+    {
+        try
+        {
+            using var result = await CaptureGlassWindowAsync(_activity!, sourceRect: region);
+            if (!result.Ok || result.Bitmap is null)
+            {
+                GlassHostNote($"{name} 截图 — 回读失败：{result.Message}");
+                return;
+            }
+
+            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "PhotoViewer");
+            Directory.CreateDirectory(directory);
+            var path = IOPath.Combine(directory, $"{name}-{AndroidAppCapabilities.EditionName}.png");
+            using var stream = File.Create(path);
+            result.Bitmap.Compress(Bitmap.CompressFormat.Png!, 100, stream);
+            GlassHostNote($"{name} 截图 — {path}");
+        }
+        catch (Exception exception)
+        {
+            GlassHostNote($"{name} 截图 — {exception.GetType().Name}：{exception.Message}");
+        }
     }
 
     /// <summary>视图在窗口坐标系里的矩形（px）。</summary>

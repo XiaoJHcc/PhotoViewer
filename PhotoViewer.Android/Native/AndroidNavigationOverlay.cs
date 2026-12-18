@@ -56,9 +56,9 @@ internal sealed class AndroidNavigationOverlay : View
     /// <param name="context">宿主上下文。</param>
     public AndroidNavigationOverlay(Context context) : base(context)
     {
-        _framePaint = AndroidUiTheme.Paint(FromToken(DesignTokens.ColorNavFrame), 1);
+        _framePaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorNavFrame), 1);
         _labelPaint = AndroidUiTheme.TextPaint(context, DesignTokens.NavPercentFontSize,
-            FromToken(DesignTokens.ColorNavFrame), bold: true);
+            AndroidUiTheme.FromToken(DesignTokens.ColorNavFrame), bold: true);
         // 等宽数字：缩放百分比逐帧变化时不抖动字宽。
         _labelPaint.FontFeatureSettings = "tnum";
         _outlineProvider = new RoundedOutlineProvider(this);
@@ -67,7 +67,7 @@ internal sealed class AndroidNavigationOverlay : View
         ApplyStyle(compact: false);
         SetWillNotDraw(false);
         Clickable = true;
-        ContentDescription = "缩放指示器";
+        ContentDescription = Strings.Hint.ZoomIndicator;
     }
 
     /// <summary>绑定导航图定位回调。</summary>
@@ -97,7 +97,7 @@ internal sealed class AndroidNavigationOverlay : View
         {
             _spokenZoom = zoomText;
             _zoomText = zoomText;
-            ContentDescription = $"缩放指示器 {zoomText}";
+            ContentDescription = Strings.Hint.ZoomIndicatorValue(zoomText);
         }
         Invalidate();
     }
@@ -154,7 +154,7 @@ internal sealed class AndroidNavigationOverlay : View
             {
                 var previous = _scrimShader;
                 _scrimShader = new LinearGradient(0, Height - scrimHeight, 0, Height,
-                    Color.Transparent, FromToken(DesignTokens.ColorNavScrim), Shader.TileMode.Clamp!);
+                    Color.Transparent, AndroidUiTheme.FromToken(DesignTokens.ColorNavScrim), Shader.TileMode.Clamp!);
                 _scrimPaint.SetShader(_scrimShader);
                 previous?.Dispose();
                 _scrimHeightPx = scrimHeight;
@@ -275,7 +275,7 @@ internal sealed class AndroidNavigationOverlay : View
 
         _framePaint.StrokeWidth = Math.Max(1f, (float)(_style.FrameThickness * _density));
         // 轻暗影保证白框在亮色画面上依然清晰；半径与文字阴影同一量级，不做扩散。
-        _framePaint.SetShadowLayer(2f * _density, 0, 0, FromToken(DesignTokens.ColorNavShadow));
+        _framePaint.SetShadowLayer(2f * _density, 0, 0, AndroidUiTheme.FromToken(DesignTokens.ColorNavShadow));
         _labelPaint.TextSize = AndroidUiTheme.Sp(Context!, _style.PercentFontSize);
         _labelPaint.SetShadowLayer(2.5f * _density, 0, _density, Color.Argb(166, 0, 0, 0));
 
@@ -298,8 +298,6 @@ internal sealed class AndroidNavigationOverlay : View
     /// <returns>描边路径圆角（px）。</returns>
     private static float InsetRadius(double radiusDp, float density, float halfStroke)
         => Math.Max(0, (float)(radiusDp * density) - halfStroke);
-
-    private static Color FromToken(uint argb) => new(unchecked((int)argb));
 
     /// <summary>按当前圆角生成外轮廓：系统据此绘制投影并以同一轮廓裁切内容。</summary>
     private sealed class RoundedOutlineProvider : ViewOutlineProvider

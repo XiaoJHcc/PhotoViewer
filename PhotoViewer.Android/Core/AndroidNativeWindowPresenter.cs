@@ -8,8 +8,8 @@ using PhotoViewer.ViewModels.Tools;
 namespace PhotoViewer.Android.Core;
 
 /// <summary>
-/// 原生窗口门面（A1b 占位）：设置/工具页分别在 A4/A5 接入 BottomSheet 与原生工具页。
-/// 现在只给一条可见反馈并记录日志，避免共享 VM 的命令静默失败。
+/// 原生窗口门面：设置走原生 BottomSheet、工具走原生工具页；展示失败时给可见反馈并记录日志，
+/// 避免共享 VM 的命令静默失败。
 /// </summary>
 public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
 {
@@ -35,7 +35,7 @@ public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
         _toolsModel = toolsModel;
     }
 
-    /// <summary>展示设置窗口（A4 之前的占位）。</summary>
+    /// <summary>展示设置窗口。</summary>
     /// <param name="settings">共享设置 ViewModel。</param>
     public void ShowSettingsWindow(SettingsViewModel settings)
     {
@@ -44,7 +44,7 @@ public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
         Toast.MakeText(_activity, "无法打开设置", ToastLength.Short)?.Show();
     }
 
-    /// <summary>展示工具页（A5 之前的占位）。</summary>
+    /// <summary>展示工具页。</summary>
     public void ShowOrActivateToolsWindow() => _tools.ShowOrActivate(_toolsModel);
 
     /// <summary>展示工具页并进入 EXIF 详情（控制栏 EXIF 整组入口）。</summary>

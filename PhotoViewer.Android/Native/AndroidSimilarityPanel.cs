@@ -18,7 +18,8 @@ using PhotoViewer.ViewModels.Main.File;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 相似聚类面板（A5）：复用胶片栏卡片与单轴几何，第二行显示相似度百分比 + 75% 起柱状条；
+/// Android 相似聚类面板：复用胶片栏卡片与单轴几何，第二行显示相似度百分比 + 从
+/// <c>sim.score.lowerBound</c> 起的柱状条；
 /// 三态（列表 / 未提取 / 无相似）与动作区读共享 <see cref="SimilarityPanelViewModel"/>。
 /// 行布局从胶片栏右侧切出一列，列布局接在文件栏下方；点击卡片走共享 `SelectItemCommand`（保留锚点）。
 /// </summary>
@@ -40,7 +41,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
     private bool _horizontal = true;
     private bool _disposed;
 
-    /// <summary>行布局交叉轴高度（列表 154；空态/动作区同高）。</summary>
+    /// <summary>行布局交叉轴高度（列表与空态/动作区同高，取共享几何）。</summary>
     internal double CrossSize => _horizontal ? SimilarityPanelGeometry.ListCross : SimilarityPanelGeometry.PanelWidth;
     /// <summary>当前是否横向列表。</summary>
     internal bool Horizontal => _horizontal;
@@ -85,11 +86,11 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _footer = new LinearLayout(context) { Orientation = global::Android.Widget.Orientation.Vertical };
         _footer.SetGravity(GravityFlags.CenterHorizontal);
         // SIM-10：列表态动作区同样承载提取错误，不只在空态显示。
-        _footerError = Text("", 10, AndroidUiTheme.SimError);
+        _footerError = Text("", DesignTokens.SimDockFontSize, AndroidUiTheme.SimError);
         _footerError.Gravity = GravityFlags.Center;
         _footerError.SetMaxWidth(AndroidUiTheme.DpPx(this, DesignTokens.SimErrorMaxWidth));
         _footerError.Visibility = ViewStates.Gone;
-        _status = Text("", 10, AndroidUiTheme.SimCaption);
+        _status = Text("", DesignTokens.SimDockFontSize, AndroidUiTheme.SimCaption);
         _actionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
             Console.WriteLine("[Native] 相似聚类：开始提取全部");
@@ -98,16 +99,17 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _footerRow = new LinearLayout(context);
         ArrangeFooter(true);
         _footer.AddView(_footerError, new LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));
-        _footer.AddView(_footerRow, new LayoutParams(LayoutParams.MatchParent, AndroidUiTheme.DpPx(this, 44)));
+        _footer.AddView(_footerRow, new LayoutParams(LayoutParams.MatchParent,
+            AndroidUiTheme.DpPx(this, DesignTokens.SimActionHeightAndroid)));
         _footer.Visibility = ViewStates.Gone;
 
         _emptyHost = new LinearLayout(context) { Orientation = global::Android.Widget.Orientation.Vertical };
         _emptyHost.SetGravity(GravityFlags.Center);
         int emptyMargin = AndroidUiTheme.DpPx(this, DesignTokens.SimEmptyMargin);
         _emptyHost.SetPadding(emptyMargin, emptyMargin, emptyMargin, emptyMargin);
-        _empty = Text(Strings.Similarity.EmptyNone, 11, AndroidUiTheme.SimPlaceholder);
+        _empty = Text(Strings.Similarity.EmptyNone, DesignTokens.SimEmptyFontSize, AndroidUiTheme.SimPlaceholder);
         _empty.Gravity = GravityFlags.Center;
-        _error = Text("", 10, AndroidUiTheme.SimError);
+        _error = Text("", DesignTokens.SimDockFontSize, AndroidUiTheme.SimError);
         _error.Gravity = GravityFlags.Center;
         _emptyActionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
@@ -125,7 +127,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         });
         _emptyHost.AddView(_emptyActionSlot, new LayoutParams(
             AndroidUiTheme.DpPx(this, DesignTokens.SimActionWidth),
-            AndroidUiTheme.DpPx(this, 44))
+            AndroidUiTheme.DpPx(this, DesignTokens.SimActionHeightAndroid))
         {
             Gravity = GravityFlags.CenterHorizontal,
         });
@@ -144,7 +146,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _horizontal = horizontal;
         _list.SetLayoutManager(new LinearLayoutManager(Context,
             horizontal ? LinearLayoutManager.Horizontal : LinearLayoutManager.Vertical, false));
-        // 行布局面板较宽，计数与按钮同排；列布局面板仅 110 宽，计数放在按钮上方。
+        // 行布局面板较宽，计数与按钮同排；列布局面板较窄，计数放在按钮上方。
         ArrangeFooter(horizontal);
         _adapter.NotifyDataSetChanged();
     }
@@ -161,14 +163,14 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
             _footerRow.AddView(_status, new LayoutParams(0, LayoutParams.MatchParent) { Weight = 1 });
             _footerRow.AddView(_actionSlot, new LayoutParams(
                 AndroidUiTheme.DpPx(this, DesignTokens.SimActionWidth),
-                AndroidUiTheme.DpPx(this, 44)));
+                AndroidUiTheme.DpPx(this, DesignTokens.SimActionHeightAndroid)));
         }
         else
         {
             _footerRow.AddView(_status, new LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));
             _footerRow.AddView(_actionSlot, new LayoutParams(
                 AndroidUiTheme.DpPx(this, DesignTokens.SimActionWidth),
-                AndroidUiTheme.DpPx(this, 44))
+                AndroidUiTheme.DpPx(this, DesignTokens.SimActionHeightAndroid))
             {
                 Gravity = GravityFlags.CenterHorizontal,
                 TopMargin = AndroidUiTheme.DpPx(this, DesignTokens.SimDockSpacing),
@@ -228,11 +230,11 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
     /// <returns>停靠区宽度（dp）；面板未显示动作区时仍返回自然宽，由调用方按状态决定是否计入。</returns>
     internal double DockMeasureWidth()
     {
-        double text = Math.Max(DesignTokens.SimActionWidth, MeasureTextWidthDp(_status));
+        double text = MeasureTextWidthDp(_status);
         double error = _footerError.Visibility == ViewStates.Visible
             ? Math.Min(DesignTokens.SimErrorMaxWidth, MeasureTextWidthDp(_footerError))
             : 0;
-        return Math.Max(text, error) + DesignTokens.SimDockMargin * 2;
+        return SimilarityPanelGeometry.DockWidth(Math.Max(text, error));
     }
 
     /// <summary>文本控件的自然宽度（dp，不换行）。</summary>
@@ -262,7 +264,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
     protected override void OnLayout(bool changed, int l, int t, int r, int b)
     {
         base.OnLayout(changed, l, t, r, b);
-        int padding = AndroidUiTheme.DpPx(this, 4);
+        int padding = AndroidUiTheme.DpPx(this, SimilarityPanelGeometry.ListPadding / 2);
         _list.SetPadding(padding, padding, padding, padding);
     }
 
@@ -280,7 +282,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
 
     /// <summary>
     /// 相似面板动作按钮（SIM-03）：Material 文本动作，底色、描边、圆角与文字取 <c>color.sim.action.*</c> /
-    /// <c>sim.action.*</c> 令牌，点按区为 90×44（不小于 44dp）。
+    /// <c>sim.action.*</c> 令牌，点按区取 <c>sim.action.width</c> 与 <c>sim.action.height@android</c>。
     /// </summary>
     /// <param name="text">按钮文案。</param>
     /// <param name="action">点击动作。</param>
@@ -291,7 +293,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         {
             Text = text,
         };
-        button.SetTextSize(global::Android.Util.ComplexUnitType.Sp, (float)DesignTokens.SimDockFontSize);
+        button.SetTextSize(global::Android.Util.ComplexUnitType.Sp, (float)DesignTokens.SimActionFontSize);
         button.SetAllCaps(false);
         button.SetIncludeFontPadding(false);
         button.SetTextColor(AndroidUiTheme.SimActionForeground);
@@ -338,7 +340,8 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
             var items = _owner._panel.SimilarItems;
             if (position < 0 || position >= items.Count) return;
             var item = items[position];
-            double progress = Math.Clamp((item.Score - 0.75) / 0.25, 0, 1);
+            double lowerBound = DesignTokens.SimScoreLowerBound;
+            double progress = Math.Clamp((item.Score - lowerBound) / (1 - lowerBound), 0, 1);
             cardHolder.Card.Bind(item.File, _owner._main.Settings.ShowRating,
                 selected => _owner._panel.SelectItemCommand(item),
                 (selected, rating) => { if (_owner._main.CurrentFile != null) _ = _owner._main.SetRatingAsync(selected, rating); },

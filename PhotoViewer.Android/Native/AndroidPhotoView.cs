@@ -13,12 +13,13 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 主图宿主（A2）：<see cref="TextureView"/> + 自有 EGL 渲染核心，触摸手势直接驱动共享
+/// Android 主图宿主：<see cref="TextureView"/> + 自有 EGL 渲染核心，触摸手势直接驱动共享
 /// <see cref="PhotoViewport"/>（视图坐标 = dp，物理倍率 = density）。
 /// EGL 窗口表面建在 <see cref="TextureView"/> 的表面纹理上，因此主图与其余界面层同属一个窗口缓冲，
 /// 界面层可以取到主图像素；缓冲尺寸恒等于视图物理像素、视图不做缩放平移变换，物理 100% 不经二次重采样。
@@ -28,13 +29,11 @@ namespace PhotoViewer.Android.Native;
 internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfaceTextureListener, IMemoryClient
 {
     /// <summary>双击与命令缩放允许的物理倍率上限（与共享视口一致）。</summary>
-    private const double MaximumPhysicalScale = 16;
+    private const double MaximumPhysicalScale = DesignTokens.ImageZoomMaxScale;
     /// <summary>适应态横向轻扫的最小水平位移（dp）。</summary>
-    private const double SwipeThresholdDp = 24;
+    private const double SwipeThresholdDp = DesignTokens.ImageSwipeThreshold;
     /// <summary>横向分量需超过纵向分量的倍数。</summary>
     private const double SwipeDominance = 1.5;
-    /// <summary>视口动画时长（秒）。</summary>
-    private const double AnimationSeconds = .25;
 
     private readonly PhotoViewport _viewport = new();
     private readonly TextureView _textureView;
@@ -946,7 +945,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         }
         _viewport.ApplyGestureView(startScale, startX, startY, interactive: false);
         var animator = ValueAnimator.OfFloat(0f, 1f)!;
-        animator.SetDuration((long)(AnimationSeconds * 1000));
+        animator.SetDuration(DesignTokens.MotionImageZoomDuration);
         animator.Update += (_, args) =>
         {
             float linear = (float)(args.Animation?.AnimatedValue ?? 0f);

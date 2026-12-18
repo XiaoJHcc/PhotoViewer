@@ -26,7 +26,7 @@ using IOPath = System.IO.Path;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生壳程序化自检（A6，验收专用）：<c>--es pv-check &lt;mode&gt;</c> 在首图上屏后核对主屏分区、
+/// Android 原生壳程序化自检（验收专用）：<c>--es pv-check &lt;mode&gt;</c> 在首图上屏后核对主屏分区、
 /// 安全区、筛选条/卡片/控制栏几何、Fit↔100% 往返、分析栏/设置/工具页开合（相似面板仅 AI 版），并把报告写到
 /// App 内部 <c>files/PhotoViewer/android-checks-&lt;mode&gt;-&lt;edition&gt;.txt</c>，供 <c>adb exec-out run-as ... cat</c> 取回。
 /// 仅测试路径调用，不改变产品行为。

@@ -11,7 +11,7 @@
         <DefineConstants Condition="'$(PhotoViewerEnableDino)' == 'true'">$(DefineConstants);PHOTOVIEWER_DINO</DefineConstants>
         <!-- 只发 arm64-v8a：APK 不得出现 x86_64 / armeabi-v7a。-->
         <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
-        <!-- ONNX Runtime AAR 要求 minSdk >= 24（Android 7.0）；A2-M1 起必须满足此门槛 -->
+        <!-- ONNX Runtime AAR 要求 minSdk >= 24（Android 7.0） -->
         <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
         <Nullable>enable</Nullable>
         <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -107,7 +107,7 @@
         <!-- 共享工程按同一 edition 还原/编译：透传 edition，两版不会复用对方的 obj 资产。 -->
         <ProjectReference Include="..\PhotoViewer\PhotoViewer.csproj"
                           AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />
-        <!-- 液态玻璃取样库（阶段 0 起）：独立类库，只承载 AndroidLiquidGlass（Backdrop）移植。 -->
+        <!-- 液态玻璃取样库：独立类库，只承载 AndroidLiquidGlass（Backdrop）移植。 -->
         <ProjectReference Include="..\PhotoViewer.Android.Backdrop\PhotoViewer.Android.Backdrop.csproj" />
     </ItemGroup>
 

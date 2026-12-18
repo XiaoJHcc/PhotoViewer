@@ -16,7 +16,7 @@ using JavaByteBuffer = Java.Nio.ByteBuffer;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 阶段 0 技术验证的回读与逐像素度量（验收专用，<c>pv-check glass</c> 宿主组使用）：
+/// 回读与逐像素度量（验收专用，<c>pv-check glass</c> 宿主组使用）：
 /// 整窗与图层的 <see cref="PixelCopy"/> 异步回读（超时、真实结果码、位图回收），
 /// 物理 100% 的逐字节比较（另给 ±1、最大差与几何偏移诊断），以及 8 位/半精度位深证据的取样。
 /// 只做测量：不改变产品路径，不含任何材质、模糊或光学实现。

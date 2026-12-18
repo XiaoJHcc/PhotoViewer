@@ -16,7 +16,7 @@ namespace PhotoViewer.Android.Native;
 
 /// <summary>
 /// <c>--es pv-check glass</c> 的液态玻璃验收调度（独立模式，不并入 <c>all</c>）：
-/// <c>--es pv-glass-stage host|product|sample|layers|all</c>，缺省 <c>all</c> = <c>host</c> + <c>product</c>。
+/// <c>--es pv-glass-stage host|product|all</c>，缺省 <c>all</c> = <c>host</c> + <c>product</c>。
 /// <list type="bullet">
 /// <item><c>host</c>：用当前真实的 <see cref="TextureView"/> 主图核对能力与 EGL 缓冲尺寸、整窗 <see cref="PixelCopy"/>
 /// 色块与 <c>color</c> 期望、物理 100% 适应区逐字节比较（<see cref="GlassPixelComparison.ByteExact"/> 才判 PASS）、
@@ -26,8 +26,6 @@ namespace PhotoViewer.Android.Native;
 /// 缺省 <c>all</c> 仍只跑原来那四步。缺省行为不变。</item>
 /// <item><c>product</c>：真实产品材质验收（SHELL-12@android）——根视图现有照片层与共享材质、6 个真实栏底与
 /// 带衬底 EXIF 的结构/配方/分级断言，加上真实可见栏底的像素证明（照片取样、低通、边缘展开）与切图/缩放跟随。</item>
-/// <item><c>sample</c> / <c>layers</c>：阶段 0 的迁移层机制检查（legacy），只在显式点名时运行，
-/// 不再作为产品验收证据；它们挂临时舞台、另建原型主图，与产品材质无关。</item>
 /// </list>
 /// </summary>
 internal static partial class AndroidNativeChecks
@@ -43,30 +41,25 @@ internal static partial class AndroidNativeChecks
 
     /// <summary>
     /// 读取 <c>pv-glass-stage</c> 并按分组跑验收；非法参数如实记一条 FAIL 后不再继续。
-    /// 缺省 <c>all</c> 只覆盖宿主与产品组，legacy 机制检查必须显式点名。
+    /// 缺省 <c>all</c> 覆盖宿主与产品组。
     /// </summary>
     private static async Task RunGlassChecksAsync()
     {
         string stage = (_activity!.Intent?.GetStringExtra("pv-glass-stage") ?? "all").Trim().ToLowerInvariant();
         bool host = stage is "host" or "all";
         bool product = stage is "product" or "all";
-        bool sample = stage is "sample";
-        bool layers = stage is "layers";
-        if (!host && !product && !sample && !layers)
+        if (!host && !product)
         {
-            Check("glass 阶段参数有效", false, $"pv-glass-stage={stage}，只接受 host|product|sample|layers|all");
+            Check("glass 阶段参数有效", false, $"pv-glass-stage={stage}，只接受 host|product|all");
             return;
         }
 
         await WaitForScreenAsync();
         await EnsureGesturePhotoAsync();
         Phase($"glass 阶段={stage}");
-        GlassHostNote("阶段口径：all = host + product（产品验收证据）；sample/layers 是阶段 0 迁移层机制检查（legacy），"
-            + "只在显式点名时运行，不作为产品材质验收证据");
+        GlassHostNote("阶段口径：all = host + product（产品验收证据）");
         if (host) await RunGlassHostChecksAsync();
         if (product) await RunStepAsync("产品材质", RunGlassProductChecksAsync);
-        if (sample) await RunGlassSampleChecksAsync();
-        if (layers) await RunGlassLayersChecksAsync();
     }
 
     /// <summary>

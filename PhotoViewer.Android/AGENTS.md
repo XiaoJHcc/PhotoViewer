@@ -24,9 +24,9 @@ Android 原生壳属 **B4 层**原生宿主：`TextureView` + EGL14/GLES 主图�
 | [SystemBars](AndroidSystemBars.cs) | 横屏隐系统栏与手势条，竖屏恢复。 |
 | [NativeShell](Native/AndroidNativeShell.cs) | 应用数据根（沙盒 `files/PhotoViewer`，验收独立覆盖根）、向 B3 `AppBootstrap` 注册平台能力、日志输出端、外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与冻结及缓存预算收口。进程级装配（数据根/日志门面/平台门面/请求通道）只做一次；Activity 重建只重绑文件选择器并重建视图，端口一律复用已登记实例（等值注册幂等）；日志门面由 OS 随进程回收，不在 Activity 销毁时关闭。 |
 | [AndroidLogProvider.cs](Core/AndroidLogProvider.cs) | 平台日志输出端：按级别写 Logcat，与数据根私有滚动日志文件一起构成 `Core.Diagnostics` 的输出端。 |
-| [NativeRootView](Native/AndroidNativeRootView.cs) | 形态落位、三层取样接线与提示条。 |
+| [NativeRootView](Native/AndroidNativeRootView.cs) · [Layout](Native/AndroidNativeRootView.Layout.cs) · [Menus](Native/AndroidNativeRootView.Menus.cs) · [Input](Native/AndroidNativeRootView.Input.cs) | 主屏根视图：形态落位与覆盖层、菜单/弹层协调、按键与材质失效订阅。 |
 | [MainScreenLayout](Native/AndroidMainScreenLayout.cs) · [ScreenForm](Native/AndroidScreenForm.cs) | Insets/安全区派生与形态判定输入。 |
-| [PhoneChrome](Native/AndroidPhoneChrome.cs) | 手机栏底与玻璃按钮/星级/EXIF 锚点。 |
+| [GlassButton](Native/AndroidGlassButton.cs) · [RatingControl](Native/AndroidRatingControl.cs) · [ExifBlock](Native/AndroidExifBlock.cs) | 手机栏底（`AndroidBarScrim`）与玻璃按钮/合体、星级控件、EXIF 锚点。 |
 | [ShellPreferences](Native/AndroidShellPreferences.cs) · [AppCapabilities](Native/AndroidAppCapabilities.cs) | 栏位显隐偏好与 edition 能力常量。 |
 | [GammaToneMapping](Native/AndroidGammaToneMapping.cs) · [UploadStats](Native/AndroidUploadStats.cs) · [ProcessMemory](Native/AndroidProcessMemory.cs) | 栏底 API 33 gamma 与上传/内存读数。 |
 | [PhotoViewer.Android.csproj](PhotoViewer.Android.csproj) · [AndroidManifest.xml](Properties/AndroidManifest.xml) | edition 校验、资产映射与清单。 |
@@ -45,7 +45,7 @@ Android 原生壳属 **B4 层**原生宿主：`TextureView` + EGL14/GLES 主图�
 | [NavigationOverlay](Native/AndroidNavigationOverlay.cs) · [NavigationDecoder](Native/AndroidNavigationDecoder.cs) | 缩放指示器与展示产物抽样缩略图。 |
 | [NativeSettingsPresenter](Native/AndroidNativeSettingsPresenter.cs) · [SettingsReorderList](Native/AndroidSettingsReorderList.cs) | 设置 BottomSheet 与勾选排序表。 |
 | [SheetScrollView](Native/AndroidSheetScrollView.cs) · [ToolsPresenter](Native/AndroidToolsPresenter.cs) | 半屏可见高度同步与工具页导航。 |
-| [CommandIconView](Native/AndroidCommandIconView.cs) · [GlyphView](Native/AndroidGlyphView.cs) · [Icons](Native/AndroidIcons.cs) · [UiTheme](Native/AndroidUiTheme.cs) | 图标槽视图、图标分流与主题令牌。 |
+| [GlyphDrawable](Native/AndroidGlyphDrawable.cs) · [Icons](Native/AndroidIcons.cs) · [UiTheme](Native/AndroidUiTheme.cs) | 字形绘制（`AndroidGlyphDrawable` / `AndroidGlyphView` / `AndroidCommandIconView`）、图标分流与主题令牌。 |
 | [InputMapping](Native/AndroidInputMapping.cs) · [InputDevices](Native/AndroidInputDevices.cs) | 键码映射与外设录制能力。 |
 
 ### Core/ 解码、SAF、预算与门面

@@ -123,7 +123,7 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
         _statePaint.SetStyle(Paint.Style.Fill);
         _borderPaint.SetStyle(Paint.Style.Stroke);
         _focusPaint.SetStyle(Paint.Style.Stroke);
-        _focusPaint.StrokeWidth = Math.Max(1f, AndroidUiTheme.Dp(anchor.Context!, 2));
+        _focusPaint.StrokeWidth = AndroidUiTheme.FocusRingWidth(anchor.Context!);
         _focusPaint.Color = AndroidUiTheme.Accent;
         _shadowConfig = new BackdropShadow(
             radiusDp: (float)DesignTokens.ShellGlassAndroidButtonShadowRadius,
@@ -485,7 +485,7 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
     private void DrawFocus(Canvas canvas, float width, float height, float density)
     {
         if (_kind == GlassControlKind.Rating || _anchor.IsInTouchMode) return;
-        float inset = Math.Max(0f, density);
+        float inset = AndroidUiTheme.FocusRingInset(_anchor.Context!);
         if (_kind == GlassControlKind.Combo)
         {
             foreach (var segment in ((AndroidGlassCombo)_anchor).SegmentsForChecks)

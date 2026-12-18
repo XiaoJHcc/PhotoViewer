@@ -25,7 +25,7 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生设置展示器（A4）：Material 3 半屏 <see cref="BottomSheetDialog"/>，五个分类与 iOS/Windows
+/// Android 原生设置展示器：Material 3 半屏 <see cref="BottomSheetDialog"/>，五个分类与 iOS/Windows
 /// 同口径（文件 / 预览 / 控制 / EXIF / AI）。编辑走共享 <see cref="NativeSettingsSession"/> 工作副本，
 /// 关闭（关闭按钮、下滑、返回）统一回写一次。
 /// </summary>
@@ -232,7 +232,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _dismiss = dismiss;
         double density = AndroidUiTheme.Density(activity);
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#1A1A1A"));
+        background.SetColor(AndroidUiTheme.SheetBackground);
         background.SetCornerRadii([24 * (float)density, 24 * (float)density, 24 * (float)density, 24 * (float)density, 0, 0, 0, 0]);
         Background = background;
 
@@ -241,7 +241,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
 
         var handle = new View(activity);
         var handleBackground = new GradientDrawable();
-        handleBackground.SetColor(Color.ParseColor("#666666"));
+        handleBackground.SetColor(AndroidUiTheme.SheetHandle);
         handleBackground.SetCornerRadius(2 * (float)density);
         handle.Background = handleBackground;
         // 把手与标题栏是 sheet 的拖动关闭载体：消费按下，让 BottomSheetBehavior 走标准拦截路径；
@@ -504,7 +504,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _scaleRows.Clear();
         _scaleCard = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#262626"));
+        background.SetColor(AndroidUiTheme.ControlFill);
         background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 10));
         _scaleCard.Background = background;
         _scaleCard.ClipToOutline = true;
@@ -540,7 +540,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private View CreateScaleDivider()
     {
         var divider = new View(_activity);
-        divider.SetBackgroundColor(Color.ParseColor("#333333"));
+        divider.SetBackgroundColor(AndroidUiTheme.Divider);
         return divider;
     }
 
@@ -1334,7 +1334,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     {
         var card = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#262626"));
+        background.SetColor(AndroidUiTheme.ControlFill);
         background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 10));
         card.Background = background;
         card.ClipToOutline = true;
@@ -1343,7 +1343,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             if (index > 0)
             {
                 var divider = new View(_activity);
-                divider.SetBackgroundColor(Color.ParseColor("#333333"));
+                divider.SetBackgroundColor(AndroidUiTheme.Divider);
                 card.AddView(divider, new LinearLayout.LayoutParams(LayoutParams.MatchParent, 1));
             }
             card.AddView(rows[index], new LinearLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));

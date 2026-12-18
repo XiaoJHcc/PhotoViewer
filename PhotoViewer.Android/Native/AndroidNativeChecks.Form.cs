@@ -72,7 +72,7 @@ internal static partial class AndroidNativeChecks
                 main.ControlVM.EnabledControls.Select(item => item.Command), main.Settings.ShowNavigationButtons);
             bool commandSizes = commands.SegmentCount == expectedCommands.Length
                 && commands.SegmentsForChecks.All(segment => Near(segment.Width, command) && Near(segment.Height, command));
-            Check("form 手机合体段 44×44、可选命令段 44×44",
+            Check("form 手机合体段与可选命令段尺寸取令牌",
                 Near(nav.First.Width, button) && Near(nav.First.Height, button)
                 && Near(nav.Second.Width, button) && Near(nav.Second.Height, button) && commandSizes,
                 $"nav={nav.Width}x{nav.Height} first={nav.First.Width}x{nav.First.Height} second={nav.Second.Width}x{nav.Second.Height} "
@@ -233,7 +233,7 @@ internal static partial class AndroidNativeChecks
             $"faded={faded} opaque={fullyOpaque} backgroundIntact={backgroundIntact}");
     }
 
-    /// <summary>共享控件真实节点：紧凑/展开评分、槽宽 &gt;224 的绘制/命中原点、6 项 EXIF 裁到 2 项。</summary>
+    /// <summary>共享控件真实节点：紧凑/展开评分、槽宽大于展开固有长度的绘制/命中原点、6 项 EXIF 裁到 2 项。</summary>
     private static void CheckSharedWidgetGeometry()
     {
         var activity = _activity!;
@@ -279,7 +279,7 @@ internal static partial class AndroidNativeChecks
             foreach (var node in expandedNodes)
                 if (!Near(node.Width, RatingControlGeometry.Slot) || !Near(node.Height, RatingControlGeometry.Thickness))
                     expandedSlots = false;
-            Check("评分展开 224 六格", Near(expandedFrame.Width, RatingControlGeometry.ExpandedLength)
+            Check("评分展开六格", Near(expandedFrame.Width, RatingControlGeometry.ExpandedLength)
                     && expandedSlots && Near(bar.RatingGlyphSizeForChecks, DesignTokens.ToolbarRatingGlyphFontSize),
                 $"frame={expandedFrame} nodes={expandedNodes.Count} glyph={bar.RatingGlyphSizeForChecks:0.#} "
                 + $"sizes={string.Join("/", expandedNodes.Select(n => $"{n.Width:0.#}x{n.Height:0.#}"))}");
@@ -290,7 +290,7 @@ internal static partial class AndroidNativeChecks
             _main.Settings.ShowRating = showRating;
         }
 
-        // 槽宽 > 224：ControlFrame 居中偏移必须同时进入绘制与命中；横/纵两向都要对。
+        // 槽宽大于展开固有长度：ControlFrame 居中偏移必须同时进入绘制与命中；横/纵两向都要对。
         void CheckRatingOrientation(bool horizontal, double mainDp, double crossDp, string label)
         {
             var rating = new AndroidRatingControl(activity) { Horizontal = horizontal };
@@ -330,9 +330,9 @@ internal static partial class AndroidNativeChecks
             }
         }
 
-        CheckRatingOrientation(true, 300, 44, "300×44 横向");
-        CheckRatingOrientation(false, 300, 44, "44×300 竖向");
-        CheckRatingOrientation(false, 224, 44, "44×224 竖向");
+        CheckRatingOrientation(true, 300, RatingControlGeometry.Thickness, "横向");
+        CheckRatingOrientation(false, 300, RatingControlGeometry.Thickness, "竖向");
+        CheckRatingOrientation(false, RatingControlGeometry.ExpandedLength, RatingControlGeometry.Thickness, "展开竖向");
 
         var smallCard = new AndroidThumbnailCard(activity);
         try
@@ -341,21 +341,32 @@ internal static partial class AndroidNativeChecks
             var small = smallCard.SmallFramesForChecks();
             var smallBadge = smallCard.SmallBadgeFrameForChecks(conflict: false, rating: 5);
             var smallConflictBadge = smallCard.SmallBadgeFrameForChecks(conflict: true, rating: 0);
+            double smallThumbInset = DesignTokens.FilmCardSmallThumbInset;
+            double smallThumbSize = DesignTokens.FilmCardSmallThumbSize;
+            double smallDotInset = DesignTokens.FilmCardSmallShakeDotInset;
+            double smallDotSize = DesignTokens.FilmCardSmallShakeDotSize;
+            double smallBadgeInset = DesignTokens.FilmCardSmallBadgeInset;
+            double smallBadgeCornerX = smallThumbInset + smallThumbSize - smallBadgeInset;
             Check("小档内部节点基准（底板/照片/文件名/抖动点）",
                 Near(small.Surface.X, 0) && Near(small.Surface.Y, 0)
-                && Near(small.Surface.Width, 58) && Near(small.Surface.Height, 71)
-                && Near(small.Image.X, 2) && Near(small.Image.Y, 2)
-                && Near(small.Image.Width, 54) && Near(small.Image.Height, 54)
-                && Near(small.Name.X, 2) && Near(small.Name.Y, 58)
-                && Near(small.Name.Width, 54) && Near(small.Name.Height, 11)
-                && Near(small.ShakeDot.X, 44) && Near(small.ShakeDot.Y, 6)
-                && Near(small.ShakeDot.Width, 8) && Near(small.ShakeDot.Height, 8),
+                && Near(small.Surface.Width, DesignTokens.FilmCardSmallWidth)
+                && Near(small.Surface.Height, DesignTokens.FilmCardSmallHeight)
+                && Near(small.Image.X, smallThumbInset) && Near(small.Image.Y, smallThumbInset)
+                && Near(small.Image.Width, smallThumbSize) && Near(small.Image.Height, smallThumbSize)
+                && Near(small.Name.X, smallThumbInset) && Near(small.Name.Y, DesignTokens.FilmCardSmallNameY)
+                && Near(small.Name.Width, DesignTokens.FilmCardSmallNameWidth)
+                && Near(small.Name.Height, DesignTokens.FilmCardSmallNameHeight)
+                && Near(small.ShakeDot.X, small.Image.MaxX - smallDotInset - smallDotSize)
+                && Near(small.ShakeDot.Y, small.Image.Y + smallDotInset)
+                && Near(small.ShakeDot.Width, smallDotSize) && Near(small.ShakeDot.Height, smallDotSize),
                 $"surface={small.Surface} image={small.Image} name={small.Name} dot={small.ShakeDot}");
-            Check("小档星级胶囊贴右下角、高 12 且 0 星冲突为正圆",
-                Near(smallBadge.MaxX, 54) && Near(smallBadge.MaxY, 54)
-                && Near(smallBadge.Height, 12) && smallBadge.Width >= smallBadge.Height
+            Check("小档星级胶囊贴右下角、取徽标高度令牌且 0 星冲突为正圆",
+                Near(smallBadge.MaxX, smallBadgeCornerX) && Near(smallBadge.MaxY, smallBadgeCornerX)
+                && Near(smallBadge.Height, DesignTokens.FilmCardSmallBadgeHeight)
+                && smallBadge.Width >= smallBadge.Height
                 && Near(smallConflictBadge.Width, smallConflictBadge.Height)
-                && Near(smallConflictBadge.MaxX, 54) && Near(smallConflictBadge.MaxY, 54),
+                && Near(smallConflictBadge.MaxX, smallBadgeCornerX)
+                && Near(smallConflictBadge.MaxY, smallBadgeCornerX),
                 $"badge={smallBadge} conflictBadge={smallConflictBadge}");
         }
         finally
@@ -363,7 +374,7 @@ internal static partial class AndroidNativeChecks
             smallCard.Dispose();
         }
 
-        // 无衬底纵排：6 项只显示 2 项时，每项仍按 36dp 整项计算，不被可见高度压缩。
+        // 无衬底纵排：6 项只显示 2 项时，每项仍按整项高度计算，不被可见高度压缩。
         var items = new List<ExifDisplayEntry>(6);
         for (int index = 0; index < 6; index++)
             items.Add(new ExifDisplayEntry($"标签{index + 1}", $"Property{index + 1}", $"值{index + 1}"));
@@ -371,7 +382,8 @@ internal static partial class AndroidNativeChecks
         try
         {
             exif.SetContent(items, horizontal: false, bare: true, visibleCount: 2);
-            int width = (int)Math.Round(44 * density), height = (int)Math.Round(74 * density);
+            int width = (int)Math.Round(ExifBlockGeometry.ColumnWidth * density);
+            int height = (int)Math.Round(ExifBlockGeometry.Size(2, false, true).Height * density);
             exif.Measure(global::Android.Views.View.MeasureSpec.MakeMeasureSpec(width, global::Android.Views.MeasureSpecMode.Exactly),
                 global::Android.Views.View.MeasureSpec.MakeMeasureSpec(height, global::Android.Views.MeasureSpecMode.Exactly));
             exif.Layout(0, 0, width, height);
@@ -381,7 +393,7 @@ internal static partial class AndroidNativeChecks
                 && Near(frames[1].Height, ExifBlockGeometry.ItemHeight)
                 && Near(frames[0].Y, 0)
                 && Near(frames[1].Y, ExifBlockGeometry.ItemHeight + ExifBlockGeometry.ItemSpacing);
-            Check("EXIF 裸排 6 项裁到 2 项仍整项 36dp", fullItems,
+            Check("EXIF 裸排 6 项裁到 2 项仍按整项高度计算", fullItems,
                 $"count={frames.Count} frames={string.Join(" | ", frames)} intrinsic={ExifBlockGeometry.Size(6, false, true).Height:0.#}");
         }
         finally
@@ -496,7 +508,7 @@ internal static partial class AndroidNativeChecks
             $"fit={root.FitArea} photoPane={panes.Photo}");
 
         var filter = root.FilterBar;
-        Check($"{phase} 宽形态筛选高度 44", Near(filter.ControlFrame.Height, MobileFilterLayout.Segment),
+        Check($"{phase} 宽形态筛选高度取筛选段令牌", Near(filter.ControlFrame.Height, MobileFilterLayout.Segment),
             $"control={filter.ControlFrame} height={filter.ControlFrame.Height:0.#}");
         Check($"{phase} 宽形态筛选在内容区", root.Panes.FileContent.Width > 0
                 && filter.ControlFrame.X >= -0.6 && filter.ControlFrame.MaxX <= root.Panes.FileContent.Width + .6,
@@ -527,8 +539,9 @@ internal static partial class AndroidNativeChecks
             + $"more={filter.PhoneMoreFrame} main={filter.MainLengthForChecks:0.#}/{expectedFilter.MainLength:0.#} row={row}");
 
         var card = root.Filmstrip.CardAt(0);
-        Check($"{phase} 宽形态卡片大档 90×135", card != null && card.Tier == FilmCardTier.Large
-                && Near(card.Width / density, 90) && Near(card.Height / density, 135),
+        Check($"{phase} 宽形态卡片大档尺寸取令牌", card != null && card.Tier == FilmCardTier.Large
+                && Near(card.Width / density, FilmCardGeometry.Width(FilmCardTier.Large))
+                && Near(card.Height / density, FilmCardGeometry.Height(FilmCardTier.Large)),
             card == null ? "首卡未创建" : $"{card.Width / density:0.#}×{card.Height / density:0.#} tier={card.Tier}");
         double filterMain = MobileFilterLayout.MainLength(row, row ? 0 : filterLeading);
         var filmFrame = FrameOf(root.Filmstrip, root, density);
@@ -565,14 +578,16 @@ internal static partial class AndroidNativeChecks
         Check($"{phase} 控制栏 EXIF→评分→命令",
             groupKinds.SequenceEqual(expectedKinds) && groups.Count == expectedKinds.Count,
             $"kinds={string.Join(",", groupKinds)} expected={string.Join(",", expectedKinds)} frames={string.Join(" | ", groups)}");
-        bool commands44 = true;
+        bool commandSizesOk = true;
+        double commandSize = DesignTokens.ShellGlassButtonSize;
+        double commandSpacing = DesignTokens.ToolbarCommandSpacing;
         double lastEnd = double.NaN;
         double spacing = 0;
         foreach (var node in nodes)
         {
             if (node.Kind == ControlBarGroupKind.Command.ToString())
             {
-                if (!Near(node.Width, 44) || !Near(node.Height, 44)) commands44 = false;
+                if (!Near(node.Width, commandSize) || !Near(node.Height, commandSize)) commandSizesOk = false;
                 if (!double.IsNaN(lastEnd))
                 {
                     double gap = row ? node.X - lastEnd : node.Y - lastEnd;
@@ -581,15 +596,16 @@ internal static partial class AndroidNativeChecks
                 lastEnd = row ? node.X + node.Width : node.Y + node.Height;
             }
         }
-        Check($"{phase} 命令 44/间距 8", commands44 && (nodes.Count == 0 || Math.Abs(spacing - 8) < .6 || spacing == 0),
-            $"commands44={commands44} spacing={spacing:0.#} nodes={nodes.Count}");
+        Check($"{phase} 命令按钮尺寸与间距取令牌",
+            commandSizesOk && (nodes.Count == 0 || Math.Abs(spacing - commandSpacing) < .6 || spacing == 0),
+            $"commandSizeOk={commandSizesOk} spacing={spacing:0.#} nodes={nodes.Count}");
         bool exifItemOk = true;
         var exifDetail = new StringBuilder();
         foreach (var node in nodes)
         {
             if (node.Kind != ControlBarGroupKind.Exif.ToString()) continue;
             exifDetail.Append($"{node.Width:0.#}x{node.Height:0.#}/");
-            // 横排项 52×44；无衬底纵排是 44 宽容器 + 整项 36 高。
+            // 横排项取 ExifBlockGeometry 项目宽与块厚；无衬底纵排是等宽容器 + 整项高。
             if (root.ControlBar.ExifBare)
             {
                 if (!Near(node.Width, ExifBlockGeometry.ColumnWidth)
@@ -611,7 +627,9 @@ internal static partial class AndroidNativeChecks
             bool insideFrame = root.ControlBar.GroupFramesForChecks().Any(frame =>
                 node.X >= frame.X - .6 && node.X + node.Width <= frame.MaxX + .6
                 && node.Y >= frame.Y - .6 && node.Y + node.Height <= frame.MaxY + .6);
-            bool ok = view is AndroidGlassButton && Near(view.Width / density, 44) && Near(view.Height / density, 44)
+            bool ok = view is AndroidGlassButton
+                && Near(view.Width / density, DesignTokens.ShellGlassButtonSize)
+                && Near(view.Height / density, DesignTokens.ShellGlassButtonSize)
                 && node.Width > 0 && insideFrame
                 && !string.IsNullOrEmpty(view.ContentDescription);
             if (!ok) commandViewsOk = false;
@@ -628,13 +646,13 @@ internal static partial class AndroidNativeChecks
         Check($"{phase} 命令为真实 Material 按钮且在交叉轴居中", commandsCentered,
             $"views={root.ControlBar.CommandViewsForChecks.Count} nodes={nodes.Count} row={row} {commandDetail}");
 
-        // RATING-07：评分胶囊自身是分组内的真实控件，交叉轴恒为 44（不被行高拉宽）。
+        // RATING-07：评分胶囊自身是分组内的真实控件，交叉轴恒为控件厚度令牌（不被行高拉宽）。
         var ratingView = root.ControlBar.RatingControl;
         if (root.ControlBar.HasRatingGroup)
         {
             double ratingCross = row ? ratingView.Height / density : ratingView.Width / density;
             var fill = ExpectedGlassButtonFill();
-            Check($"{phase} 评分胶囊交叉轴 44", Near(ratingCross, RatingControlGeometry.Thickness),
+            Check($"{phase} 评分胶囊交叉轴取控件厚度令牌", Near(ratingCross, RatingControlGeometry.Thickness),
                 $"view={ratingView.Width / density:0.#}x{ratingView.Height / density:0.#} cross={ratingCross:0.#} row={row}");
             Check($"{phase} 评分胶囊、合体与命令按钮同底",
                 ratingView.FillColorForChecks == fill
@@ -758,7 +776,8 @@ internal static partial class AndroidNativeChecks
             var more = FrameOf(root.PhoneMoreButton, root, density);
             Check($"{phase} 更多按钮落位", SameFrame(more, slots.More), $"actual={more} expected={slots.More}");
             Check($"{phase} 顶行筛选/EXIF/更多同高", Near(slots.Filter.Y, slots.More.Y)
-                    && (!Has(slots.Exif) || Near(slots.Exif.Y + slots.Exif.Height / 2, slots.Filter.Y + 22)),
+                    && (!Has(slots.Exif) || Near(slots.Exif.Y + slots.Exif.Height / 2,
+                        slots.Filter.Y + DesignTokens.ShellGlassButtonSize / 2)),
                 $"filter={slots.Filter} exif={slots.Exif} more={slots.More}");
             var filterButton = FrameOf(root.FilterBar.FilterButtonForChecks, root, density);
             Check($"{phase} 筛选圆按钮为原生按钮且与槽位同形", SameFrame(filterButton, slots.Filter)
@@ -774,8 +793,10 @@ internal static partial class AndroidNativeChecks
             bool segments = SameFrame(first, slots.Filter) && SameFrame(second, slots.More);
             bool insideCombo = first.X >= comboFrame.X - .6 && first.MaxX <= comboFrame.MaxX + .6
                 && second.X >= comboFrame.X - .6 && second.MaxX <= comboFrame.MaxX + .6;
-            Check($"{phase} 筛选/更多 88 合体为原生分段", Near(slots.FilterMoreGroup.Width, 88)
-                    && Near(slots.FilterMoreGroup.Height, 44) && SameFrame(comboFrame, slots.FilterMoreGroup),
+            Check($"{phase} 筛选/更多合体尺寸取共享几何且为原生分段",
+                Near(slots.FilterMoreGroup.Width, MobileFilterLayout.GroupWidth)
+                && Near(slots.FilterMoreGroup.Height, MobileFilterLayout.Segment)
+                && SameFrame(comboFrame, slots.FilterMoreGroup),
                 $"group={slots.FilterMoreGroup} combo={comboFrame} filter={slots.Filter} more={slots.More}");
             // FILTER-07：刘海在右镜像后两段位置随真实槽位交换，既分隔线也没有越出胶囊的多余装饰。
             Check($"{phase} 镜像下合体分段随槽位且无越界装饰",
@@ -828,7 +849,7 @@ internal static partial class AndroidNativeChecks
                 && Near(card.Height / density, FilmCardGeometry.Height(tier)),
             $"tier={root.Filmstrip.Tier} expected={tier} card={(card == null ? "null" : $"{card.Width / density:0.#}×{card.Height / density:0.#}")} "
             + $"capacity={root.Filmstrip.VisibleCapacity}");
-        Check($"{phase} 可见容量 ≥5", root.Filmstrip.VisibleCapacity >= FilmCardGeometry.MinVisible,
+        Check($"{phase} 可见容量不小于共享下限", root.Filmstrip.VisibleCapacity >= FilmCardGeometry.MinVisible,
             $"capacity={root.Filmstrip.VisibleCapacity} main={(portrait ? widthDp : heightDp):0.#}");
 
         if (main.IsAnalysisViewVisible)
@@ -898,16 +919,17 @@ internal static partial class AndroidNativeChecks
                 + $"取样={root.PhoneExif.UsesPhotoMaterialForChecks} backdrop={root.PhoneExif.HasBackdropForChecks} "
                 + $"color={root.PhoneExif.BackdropColorForChecks} expected={expectedExifLayer}");
         }
-        Check($"{phase} 命中区 ≥44", HitTargetsAtLeast44(root, slots),
+        Check($"{phase} 命中区不小于按钮令牌", HitTargetsMeetMinimum(root, slots),
             $"filter={slots.Filter} more={slots.More} rating={slots.Rating} commands={slots.Commands} nav={slots.Navigation}");
     }
 
-    private static bool HitTargetsAtLeast44(AndroidNativeRootView root, PhoneLayout slots)
+    private static bool HitTargetsMeetMinimum(AndroidNativeRootView root, PhoneLayout slots)
     {
+        double minimum = DesignTokens.ShellGlassButtonSize - .6;
         foreach (var rect in new[] { slots.Filter, slots.More, slots.Rating, slots.Commands, slots.Navigation, slots.Exif })
         {
             if (!Has(rect)) continue;
-            if (rect.Width < 43.4 || rect.Height < 43.4) return false;
+            if (rect.Width < minimum || rect.Height < minimum) return false;
         }
         return true;
     }

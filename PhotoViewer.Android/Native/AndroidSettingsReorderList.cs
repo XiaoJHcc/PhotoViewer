@@ -51,7 +51,7 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         OverScrollMode = OverScrollMode.Never;
         ClipToOutline = true;
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#262626"));
+        background.SetColor(AndroidUiTheme.ControlFill);
         background.SetCornerRadius((float)AndroidUiTheme.Dp(context, 10));
         Background = background;
         _adapter = new RowAdapter(this);
@@ -398,9 +398,10 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
             };
             chip.SetTextColor(AndroidUiTheme.TextPrimary);
             var background = new GradientDrawable();
-            background.SetColor(Color.ParseColor("#333333"));
+            background.SetColor(AndroidUiTheme.Divider);
             background.SetCornerRadius(AndroidUiTheme.Dp(context, 6));
-            background.SetStroke(Math.Max(1, (int)AndroidUiTheme.Dp(context, 1)), Color.ParseColor("#555555"));
+            background.SetStroke(Math.Max(1, (int)AndroidUiTheme.Dp(context, 1)),
+                AndroidUiTheme.FromToken(DesignTokens.ColorToolbarCommandBorder));
             chip.Background = background;
             chip.SetPadding((int)AndroidUiTheme.Dp(context, 10), (int)AndroidUiTheme.Dp(context, 6),
                 (int)AndroidUiTheme.Dp(context, 10), (int)AndroidUiTheme.Dp(context, 6));

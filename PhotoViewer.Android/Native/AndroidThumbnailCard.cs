@@ -52,7 +52,7 @@ internal interface ICardRatingPopupHost
 }
 
 /// <summary>
-/// 胶片栏卡片（A3，[FILM-05]）：单层圆角底板、无描边；
+/// 胶片栏卡片（[FILM-05]）：单层圆角底板、无描边；
 /// 大档含方形照片区、右上「抖」标、文件名、第二行与六格星级，小档含方形照片区、
 /// 右下星级胶囊、右上抖动圆与一行文件名。整卡自绘，尺寸取共享 <see cref="FilmCardGeometry"/>。
 /// 星级命中优先于整卡选择（点星不切图）；组级冲突时 0 号换警示三角，点击只打开星级弹窗（RATING-04）。
@@ -188,8 +188,6 @@ internal sealed class AndroidThumbnailCard : View
         _gestures = new GestureDetector(context, listener);
         Focusable = true;
         Clickable = true;
-        LongClickable = true;
-        LongClick += (_, _) => { if (_file != null) _popupHost?.OpenCardRatingPopup(this); };
         _gestures.SetContextClickListener(listener);
         Click += (_, _) => { if (_file != null) _select?.Invoke(_file); };
         _accessibility = new CardExploreByTouchHelper(this);

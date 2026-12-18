@@ -267,7 +267,8 @@ internal static partial class AndroidNativeChecks
 
         // SHELL-10：圆角避让线让元素半圆端恰好内切屏幕圆弧。取大圆角真机量级的合成半径，
         // 逐个近缘距离核对：有让位时端头圆心到圆角圆心的距离等于 r − ρ；无让位时端头圆心已离开圆角方块。
-        const double screenRadius = 56.7, shapeRadius = 22;
+        const double screenRadius = 56.7;
+        double shapeRadius = DesignTokens.ShellGlassButtonSize / 2;
         var samples = new List<string>();
         bool tangent = true;
         foreach (double edge in new[] { 0d, 10, 16, 24, 34.7, 40 })

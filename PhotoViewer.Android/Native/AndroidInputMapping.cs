@@ -5,7 +5,7 @@ using PhotoViewer.Core.Input;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 输入映射（A4）：原生 <see cref="KeyEvent"/> / 修饰键掩码 → 共享 <see cref="GestureKey"/> /
+/// Android 输入映射：原生 <see cref="KeyEvent"/> / 修饰键掩码 → 共享 <see cref="GestureKey"/> /
 /// <see cref="GestureModifiers"/>。键名与命令表复用共享定义；Ctrl/Alt/Shift/Meta 按 Android 习惯解码。
 /// </summary>
 internal static class AndroidInputMapping

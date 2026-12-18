@@ -8,15 +8,15 @@ using PhotoViewer.Core.Design;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生壳视觉常量与绘制辅助（A3）：固定深色、显式圆角/字重，不引用 OEM 主题派生属性。
-/// 颜色取设计令牌（#111 背景、主屏栏底与按钮底材按 `@android` 覆盖合成、#444 描边），尺寸全部以 dp 表达。
+/// Android 原生壳视觉常量与绘制辅助：固定深色、显式圆角/字重，不引用 OEM 主题派生属性。
+/// 颜色取设计令牌（栏底背景、主屏栏底与按钮底材按 `@android` 覆盖合成、控件描边），尺寸全部以 dp 表达。
 /// </summary>
 internal static class AndroidUiTheme
 {
     /// <summary>窗口背景。</summary>
     internal static readonly Color Background = FromToken(DesignTokens.ColorBarBackground);
     /// <summary>主图区背景。</summary>
-    internal static readonly Color PhotoBackground = Color.Black!;
+    internal static readonly Color PhotoBackground = FromToken(DesignTokens.ColorViewerBackground);
     /// <summary>主屏栏底独立色层（SHELL-12）：<c>color.bar.overlay@android</c> 按 <c>shell.bar.overlay.opacity@android</c> 铺底。</summary>
     internal static readonly Color BarOverlay = Layer(DesignTokens.ColorBarOverlayAndroid, DesignTokens.ShellBarOverlayOpacityAndroid);
     /// <summary>主屏按钮常态底材（TOOLBAR-10）：白色染色按 <c>shell.glass.button.tint.opacity@android</c> 叠色，不降低内容不透明度。</summary>
@@ -25,10 +25,14 @@ internal static class AndroidUiTheme
     internal static readonly Color ExifBlockBackground = FromToken(DesignTokens.ColorToolbarExifOverlay);
     /// <summary>分隔线。</summary>
     internal static readonly Color Divider = FromToken(DesignTokens.ColorDivider);
-    /// <summary>控件底色（白 2/15，浮层与下拉等系统外观）。</summary>
-    internal static readonly Color ControlFill = Color.ParseColor("#262626")!;
-    /// <summary>控件描边。</summary>
+    /// <summary>控件底色：与主屏栏底同色层（<c>color.bar.overlay@android</c>）。</summary>
+    internal static readonly Color ControlFill = FromToken(DesignTokens.ColorBarOverlayAndroid);
+    /// <summary>控件描边（Android 自绘输入框边线，无对应设计令牌）。</summary>
     internal static readonly Color ControlBorder = Color.ParseColor("#444444")!;
+    /// <summary>设置与工具半屏浮层底色（Android 原生浮层外观，无对应设计令牌）。</summary>
+    internal static readonly Color SheetBackground = Color.ParseColor("#1A1A1A")!;
+    /// <summary>半屏浮层顶部拖动把手颜色：<c>color.text.tertiary</c>。</summary>
+    internal static readonly Color SheetHandle = FromToken(DesignTokens.ColorTextTertiary);
     /// <summary>胶片卡片未选中底色（FILM-05）：<c>color.film.card.background</c>。</summary>
     internal static readonly Color CardBackground = FromToken(DesignTokens.ColorFilmCardBackground);
     /// <summary>胶片卡片选中底色（FILM-05）：<c>color.film.card.selected.background</c>。</summary>
@@ -103,11 +107,29 @@ internal static class AndroidUiTheme
     /// <param name="argb">设计令牌颜色。</param>
     /// <param name="opacity">0–1 的不透明度。</param>
     /// <returns>带合成 alpha 的颜色。</returns>
-    internal static Color Layer(uint argb, double opacity) => Color.Argb(
-        Math.Clamp((int)Math.Round(255 * opacity), 0, 255),
+    internal static Color Layer(uint argb, double opacity) => WithAlpha(argb, opacity);
+
+    /// <summary>按设计令牌颜色与给定不透明度叠色（0–1，保留原 RGB）。</summary>
+    /// <param name="argb">设计令牌颜色。</param>
+    /// <param name="alpha">0–1 的不透明度。</param>
+    /// <returns>带合成 alpha 的颜色。</returns>
+    internal static Color WithAlpha(uint argb, double alpha) => Color.Argb(
+        (int)Math.Round(Math.Clamp(alpha, 0, 1) * 255),
         (int)((argb >> 16) & 0xFF),
         (int)((argb >> 8) & 0xFF),
         (int)(argb & 0xFF))!;
+
+    /// <summary>键盘焦点环描边宽度（px）：取 <c>input.focus.ring.width</c>。</summary>
+    /// <param name="context">上下文。</param>
+    internal static float FocusRingWidth(Context context)
+        => Math.Max(1f, Dp(context, DesignTokens.InputFocusRingWidth));
+
+    /// <summary>
+    /// 焦点环描边路径的内缩量（px）：<c>input.focus.ring.offset</c> 给外缘位置，描边居中所以再减去半个线宽。
+    /// </summary>
+    /// <param name="context">上下文。</param>
+    internal static float FocusRingInset(Context context)
+        => Math.Max(0f, Dp(context, -DesignTokens.InputFocusRingOffset) - FocusRingWidth(context) / 2);
 
     /// <summary>图标 dp → px 转换；图标是固定几何图形，不随系统文字缩放。</summary>
     /// <param name="context">上下文。</param>

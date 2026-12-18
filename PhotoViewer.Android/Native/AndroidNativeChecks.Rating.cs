@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -140,7 +139,7 @@ internal static partial class AndroidNativeChecks
                 + $"root={root.Width}x{root.Height} content={content.GetType().Name} focus={focusInPanel}");
 
             var labels = PopupTextLabels(content).ToArray();
-            var expectedTime = other.PhotoDate?.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+            var expectedTime = ShotTimeText.FormatShortShotTime(other.PhotoDate);
             Check("RATING-04 拍摄时间固定为月日时分",
                 expectedTime != null && labels.SequenceEqual(new[] { other.DisplayName, expectedTime }),
                 $"expected={expectedTime} labels=[{string.Join(" / ", labels)}]");
@@ -479,10 +478,10 @@ internal static partial class AndroidNativeChecks
         float cancelX = cx, cancelY = cy;
         switch (popup.DirectionForChecks)
         {
-            case "up": cancelY = panel.Top - 10 * density; break;
-            case "down": cancelY = panel.Bottom + 10 * density; break;
-            case "left": cancelX = panel.Left - 10 * density; break;
-            default: cancelX = panel.Right + 10 * density; break;
+            case "up": cancelY = panel.Top - (float)DesignTokens.RatingPopupGap * density; break;
+            case "down": cancelY = panel.Bottom + (float)DesignTokens.RatingPopupGap * density; break;
+            case "left": cancelX = panel.Left - (float)DesignTokens.RatingPopupGap * density; break;
+            default: cancelX = panel.Right + (float)DesignTokens.RatingPopupGap * density; break;
         }
         DispatchMove(control, now + 600, now + 620, cancelX, cancelY);
         if (popup.CompactPreviewForChecks != null || popup.DropHoveredSlotForChecks != null
@@ -495,8 +494,10 @@ internal static partial class AndroidNativeChecks
         if (file.Rating != 3)
             throw new InvalidOperationException($"{tag}取消区改写了星级（{file.Rating}）");
 
-        return $"{tag}方向={popup.DirectionForChecks} horizontal={control.Horizontal}：28/56/112 点预览 3/4/5、"
-            + $"5 星反向 {step:0.#} 点回 4；拖放 4 号格 hover+1.25×、两端夹 0/5；跨区以 5 为基值续滑到 4；"
+        return $"{tag}方向={popup.DirectionForChecks} horizontal={control.Horizontal}："
+            + $"{step:0.#}/{step * 2:0.#}/{step * 4:0.#} 点预览 3/4/5、"
+            + $"5 星反向 {step:0.#} 点回 4；拖放 4 号格 hover+{DesignTokens.MotionRatingPressScale:0.##}×、"
+            + "两端夹 0/5；跨区以 5 为基值续滑到 4；"
             + "取消区清空预览与 hover、0 次写回";
     }
 

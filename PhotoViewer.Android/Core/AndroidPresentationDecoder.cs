@@ -19,7 +19,7 @@ using AndroidUri = Android.Net.Uri;
 namespace PhotoViewer.Android.Core;
 
 /// <summary>
-/// Android 原生主图解码器（A2）：RAW 走 LibRaw（<see cref="AndroidRawDecoder"/>，全分辨率开发 + 内嵌预览顶替）；
+/// Android 原生主图解码器：RAW 走 LibRaw（<see cref="AndroidRawDecoder"/>，全分辨率开发 + 内嵌预览顶替）；
 /// HEIF 先走共享快速路径（容器自解析 + <c>pvhevc</c> 并行解 HEVC 瓦片），不可用时直接回落 B1
 /// <see cref="ILibHeifFallbackDecoder"/> 产出目标色域的 8 位 RGBA（ICC 优先、nclx、高位深不先量化），
 /// 不经系统 <c>BitmapFactory</c>（其 HEIF 输出即使读到 P3 ICC 也有灰阶偏差，不能当色彩出口）；

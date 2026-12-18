@@ -19,7 +19,7 @@ using PhotoViewer.ViewModels.Tools;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生工具页（A5）：半屏 BottomSheet，列表页只有 EXIF 详情与按版本提供的诊断页；
+/// Android 原生工具页：半屏 BottomSheet，列表页只有 EXIF 详情与按版本提供的诊断页；
 /// 子页在同一个 sheet 内切换，导航状态写共享 <see cref="ToolsViewModel"/>，关闭后对象保留可重开。
 /// </summary>
 public sealed class AndroidToolsPresenter
@@ -164,7 +164,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         _dismiss = dismiss;
         double density = AndroidUiTheme.Density(activity);
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#1A1A1A"));
+        background.SetColor(AndroidUiTheme.SheetBackground);
         background.SetCornerRadii([24 * (float)density, 24 * (float)density, 24 * (float)density, 24 * (float)density, 0, 0, 0, 0]);
         Background = background;
 
@@ -172,7 +172,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         AddView(root, new LayoutParams(LayoutParams.MatchParent, LayoutParams.MatchParent));
         var handle = new View(activity);
         var handleBackground = new GradientDrawable();
-        handleBackground.SetColor(Color.ParseColor("#666666"));
+        handleBackground.SetColor(AndroidUiTheme.SheetHandle);
         handleBackground.SetCornerRadius(2 * (float)density);
         handle.Background = handleBackground;
         // 把手与标题栏是 sheet 的拖动关闭载体：消费按下，让 BottomSheetBehavior 走标准拦截路径；
@@ -341,7 +341,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
             Add(SectionHeader(group.Name));
             var card = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
             var background = new GradientDrawable();
-            background.SetColor(Color.ParseColor("#262626"));
+            background.SetColor(AndroidUiTheme.ControlFill);
             background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 8));
             card.Background = background;
             for (int index = 0; index < group.Tags.Count; index++)
@@ -446,7 +446,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
     {
         var card = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
         var background = new GradientDrawable();
-        background.SetColor(Color.ParseColor("#262626"));
+        background.SetColor(AndroidUiTheme.ControlFill);
         background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 10));
         card.Background = background;
         card.ClipToOutline = true;
@@ -472,7 +472,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
     private View Divider()
     {
         var divider = new View(_activity);
-        divider.SetBackgroundColor(Color.ParseColor("#333333"));
+        divider.SetBackgroundColor(AndroidUiTheme.Divider);
         return divider;
     }
 

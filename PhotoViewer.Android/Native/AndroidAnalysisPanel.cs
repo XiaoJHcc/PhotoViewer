@@ -17,7 +17,7 @@ using PhotoViewer.ViewModels.Main;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 分析栏宿主（A5）：把主 VM 的可见性、即时计算开关、当前图与展示会话的图像上报共享
+/// Android 分析栏宿主：把主 VM 的可见性、即时计算开关、当前图与展示会话的图像上报共享
 /// <see cref="AnalysisPresenter"/>，与 macOS/iPad/Windows 共用同一份编排。
 /// </summary>
 internal sealed class AndroidAnalysisHost : IAnalysisHost
@@ -69,7 +69,7 @@ internal sealed class AndroidAnalysisHost : IAnalysisHost
 }
 
 /// <summary>
-/// Android 分析栏（A5）：按共享 <see cref="AnalysisPanelGeometry"/> 排布中心/对焦细节预览、直方图与
+/// Android 分析栏：按共享 <see cref="AnalysisPanelGeometry"/> 排布中心/对焦细节预览、直方图与
 /// 当前版本的诊断瓦片；瓦片自绘，细节裁剪走共享 <see cref="DisplayCrop"/>（代理期留空）。
 /// 诊断瓦片点按落准星并交给共享 presenter；细节预览在按下/真实悬停时点亮绿框，抬起或离开即清除，双击定位主图。
 /// </summary>

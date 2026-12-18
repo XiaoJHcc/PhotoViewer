@@ -23,7 +23,6 @@ internal sealed class AndroidFilmstripView : RecyclerView
 {
     private readonly MainViewModel _main;
     private readonly FilmstripAdapter _adapter;
-    private readonly int _touchSlop;
     private ValueAnimator? _animation;
     private int _scrollRequestVersion;
     private bool _centerPending;
@@ -87,7 +86,6 @@ internal sealed class AndroidFilmstripView : RecyclerView
     public AndroidFilmstripView(Context context, MainViewModel main) : base(context)
     {
         _main = main;
-        _touchSlop = ViewConfiguration.Get(context)?.ScaledTouchSlop ?? 8;
         // 栏背景由宿主 scrim 承载；列表自身透明，避免盖住圆角/半透明材质。
         SetBackgroundColor(Color.Transparent);
         SetLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.Horizontal, false));

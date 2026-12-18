@@ -7,7 +7,7 @@ using PhotoViewer.Core.Imaging;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 共享 <see cref="DecodedImage"/> → Android <see cref="Bitmap"/> 的缩略图缓存（A3）：
+/// 共享 <see cref="DecodedImage"/> → Android <see cref="Bitmap"/> 的缩略图缓存：
 /// 胶片栏卡片只拿 Thumb 档（Bgra32/Rgb24），按解码产物引用缓存，缓存被淘汰换新引用时自动重转。
 /// 位图出口统一是**显式 sRGB**：广色域（Display P3/Adobe RGB）、线性与 ICC 源先经
 /// <see cref="ColorEngine"/> 规范化，不让 P3 码值以「默认 sRGB」被 <see cref="Bitmap.SetPixels"/> 解读。

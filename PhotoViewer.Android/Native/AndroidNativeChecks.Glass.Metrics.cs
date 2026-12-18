@@ -8,7 +8,7 @@ using AndroidActivity = Android.App.Activity;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 阶段 0 技术验证的刷新率与帧间隔度量（验收专用，<c>pv-check glass</c> 宿主组使用）：
+/// 刷新率与帧间隔度量（验收专用，<c>pv-check glass</c> 宿主组使用）：
 /// 只给读数与统计口径，不含任何 PASS/FAIL 门槛——门槛由检查按裁决后的口径施加。
 /// 帧间隔既可喂心跳（Looper 循环）也可喂「输入 → 提交」的单次延迟样本，统计方式相同。
 /// </summary>
