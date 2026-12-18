@@ -69,6 +69,10 @@ public static partial class Strings
         public static string CanvasLabel => StringCatalog.Get("hint.canvasLabel");
         /// <summary>hint.photoCanvasLabel (SHELL-01)：主图有照片时的读屏标签</summary>
         public static string PhotoCanvasLabel(string name) => StringCatalog.Format("hint.photoCanvasLabel", ("name", name));
+        /// <summary>hint.zoomIndicator (IMAGE-06)：缩放指示器（导航图）无障碍名称</summary>
+        public static string ZoomIndicator => StringCatalog.Get("hint.zoomIndicator");
+        /// <summary>hint.zoomIndicatorValue (IMAGE-06)：带当前缩放百分比的缩放指示器无障碍名称</summary>
+        public static string ZoomIndicatorValue(string zoom) => StringCatalog.Format("hint.zoomIndicatorValue", ("zoom", zoom));
     }
 
     public static class Action
@@ -761,6 +765,8 @@ public static partial class Strings
         public static string ExifDetail => StringCatalog.Get("toolbar.exifDetail");
         /// <summary>toolbar.toolsTooltip (TOOLBAR-02)：EXIF 块打开工具的提示</summary>
         public static string ToolsTooltip => StringCatalog.Get("toolbar.toolsTooltip");
+        /// <summary>toolbar.exifBlockAccessibility (TOOLBAR-05)：移动端EXIF摘要块无障碍名称</summary>
+        public static string ExifBlockAccessibility => StringCatalog.Get("toolbar.exifBlockAccessibility");
     }
 
     public static class Analysis
@@ -1094,6 +1100,22 @@ public static partial class Strings
         /// <summary>tools.diag.verdict.unknown (TOOLS-05)：抖动判定：未知</summary>
         public static string DiagVerdictUnknown => StringCatalog.Get("tools.diag.verdict.unknown");
     }
+
+    public static class Window
+    {
+        /// <summary>window.fullScreen (SHELL-06)：桌面标题栏进入全屏按钮名称</summary>
+        public static string FullScreen => StringCatalog.Get("window.fullScreen");
+        /// <summary>window.exitFullScreen (SHELL-06)：桌面标题栏退出全屏按钮名称</summary>
+        public static string ExitFullScreen => StringCatalog.Get("window.exitFullScreen");
+        /// <summary>window.minimize (SHELL-06)：桌面标题栏最小化按钮名称</summary>
+        public static string Minimize => StringCatalog.Get("window.minimize");
+        /// <summary>window.maximize (SHELL-06)：桌面标题栏最大化按钮名称</summary>
+        public static string Maximize => StringCatalog.Get("window.maximize");
+        /// <summary>window.restore (SHELL-06)：桌面标题栏还原窗口按钮名称</summary>
+        public static string Restore => StringCatalog.Get("window.restore");
+        /// <summary>window.close (SHELL-06)：桌面标题栏关闭窗口按钮名称</summary>
+        public static string Close => StringCatalog.Get("window.close");
+    }
 }
 
 internal static class GeneratedStringTables
@@ -1230,6 +1252,8 @@ internal static class GeneratedStringTables
                 ["hint.loadErrorTitle"] = "无法打开该图片",
                 ["hint.loading"] = "正在载入…",
                 ["hint.photoCanvasLabel"] = "照片{name}",
+                ["hint.zoomIndicator"] = "缩放指示器",
+                ["hint.zoomIndicatorValue"] = "缩放指示器{zoom}",
                 ["menu.analysis"] = "分析栏",
                 ["menu.controlBar"] = "控制栏",
                 ["menu.convertJpg"] = "转换JPG",
@@ -1558,6 +1582,7 @@ internal static class GeneratedStringTables
                 ["sync.detail.targetNotWritable"] = "目标列不可写",
                 ["sync.detail.updateSidecar"] = "同名.xmp文件已存在，将原位更新",
                 ["toolbar.commands"] = "命令",
+                ["toolbar.exifBlockAccessibility"] = "EXIF信息，点击查看详情",
                 ["toolbar.exifDetail"] = "EXIF详情",
                 ["toolbar.exifSummary"] = "EXIF摘要",
                 ["toolbar.previousNext"] = "上一张/下一张",
@@ -1603,6 +1628,12 @@ internal static class GeneratedStringTables
                 ["tools.exif.subtitle"] = "完整元数据与多格式切换",
                 ["tools.exif.title"] = "EXIF详情",
                 ["tools.title"] = "工具",
+                ["window.close"] = "关闭",
+                ["window.exitFullScreen"] = "退出全屏",
+                ["window.fullScreen"] = "全屏",
+                ["window.maximize"] = "最大化",
+                ["window.minimize"] = "最小化",
+                ["window.restore"] = "还原",
             },
         };
 

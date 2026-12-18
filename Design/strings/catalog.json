@@ -1,7 +1,9 @@
 {
   "version": 1,
   "defaultLocale": "zh-CN",
-  "locales": ["zh-CN"],
+  "locales": [
+    "zh-CN"
+  ],
   "guardedFiles": [
     "PhotoViewer/Core/Platform/StatusMessages.cs",
     "PhotoViewer/Core/Design/PhotoHintText.cs",
@@ -63,769 +65,2824 @@
     "PhotoViewer.Windows/Native/WindowsProductInfo.cs"
   ],
   "entries": {
-    "app.name.standard": { "group": "app", "spec": "EDITION-01", "desc": "标准版产品名称" },
-    "app.name.ai": { "group": "app", "spec": "EDITION-01", "desc": "AI 版产品名称" },
-
+    "app.name.standard": {
+      "group": "app",
+      "spec": "EDITION-01",
+      "desc": "标准版产品名称"
+    },
+    "app.name.ai": {
+      "group": "app",
+      "spec": "EDITION-01",
+      "desc": "AI 版产品名称"
+    },
     "pattern.failure.target": {
-      "group": "pattern", "spec": "COPY-03", "desc": "单行失败提示（仅动作与对象）",
-      "params": { "action": "string", "target": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "单行失败提示（仅动作与对象）",
+      "params": {
+        "action": "string",
+        "target": "string"
+      }
     },
     "pattern.failure.targetReason": {
-      "group": "pattern", "spec": "COPY-03", "desc": "单行失败提示（动作、对象、原因）",
-      "params": { "action": "string", "target": "string", "reason": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "单行失败提示（动作、对象、原因）",
+      "params": {
+        "action": "string",
+        "target": "string",
+        "reason": "string"
+      }
     },
     "pattern.failure.targetAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "单行失败提示（动作、对象、补充）",
-      "params": { "action": "string", "target": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "单行失败提示（动作、对象、补充）",
+      "params": {
+        "action": "string",
+        "target": "string",
+        "advice": "string"
+      }
     },
     "pattern.failure.targetReasonAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "单行失败提示（三段完整）",
-      "params": { "action": "string", "target": "string", "reason": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "单行失败提示（三段完整）",
+      "params": {
+        "action": "string",
+        "target": "string",
+        "reason": "string",
+        "advice": "string"
+      }
     },
     "pattern.failure.plainReason": {
-      "group": "pattern", "spec": "COPY-03", "desc": "无对象失败提示（动作、原因）",
-      "params": { "action": "string", "reason": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "无对象失败提示（动作、原因）",
+      "params": {
+        "action": "string",
+        "reason": "string"
+      }
     },
     "pattern.failure.plainAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "无对象失败提示（动作、补充）",
-      "params": { "action": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "无对象失败提示（动作、补充）",
+      "params": {
+        "action": "string",
+        "advice": "string"
+      }
     },
     "pattern.failure.plainReasonAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "无对象失败提示（三段完整）",
-      "params": { "action": "string", "reason": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "无对象失败提示（三段完整）",
+      "params": {
+        "action": "string",
+        "reason": "string",
+        "advice": "string"
+      }
     },
     "pattern.detail.targetReason": {
-      "group": "pattern", "spec": "COPY-03", "desc": "双行主图失败详情（对象与原因）",
-      "params": { "target": "string", "reason": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "双行主图失败详情（对象与原因）",
+      "params": {
+        "target": "string",
+        "reason": "string"
+      }
     },
     "pattern.detail.targetAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "双行主图失败详情（对象与补充）",
-      "params": { "target": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "双行主图失败详情（对象与补充）",
+      "params": {
+        "target": "string",
+        "advice": "string"
+      }
     },
     "pattern.detail.targetReasonAdvice": {
-      "group": "pattern", "spec": "COPY-03", "desc": "双行主图失败详情（对象、原因与补充）",
-      "params": { "target": "string", "reason": "string", "advice": "string" }
+      "group": "pattern",
+      "spec": "COPY-03",
+      "desc": "双行主图失败详情（对象、原因与补充）",
+      "params": {
+        "target": "string",
+        "reason": "string",
+        "advice": "string"
+      }
     },
-    "pattern.listSeparator": { "group": "pattern", "spec": "COPY-06", "desc": "多条原因的列表分隔符" },
+    "pattern.listSeparator": {
+      "group": "pattern",
+      "spec": "COPY-06",
+      "desc": "多条原因的列表分隔符"
+    },
     "pattern.itemDetail": {
-      "group": "pattern", "spec": "COPY-06", "desc": "多文件校验列表项模板",
-      "params": { "name": "string", "detail": "string" }
+      "group": "pattern",
+      "spec": "COPY-06",
+      "desc": "多文件校验列表项模板",
+      "params": {
+        "name": "string",
+        "detail": "string"
+      }
     },
-
-    "hint.empty.desktopPrefix": { "group": "hint", "spec": "STATE-01", "desc": "桌面首屏空态副标题前半段" },
-    "hint.empty.desktopSuffix": { "group": "hint", "spec": "STATE-01", "desc": "桌面首屏空态副标题后半段" },
-    "hint.empty.touchPrefix": { "group": "hint", "spec": "STATE-01", "desc": "触屏首屏空态副标题前半段" },
-    "hint.empty.touchSuffix": { "group": "hint", "spec": "STATE-01", "desc": "触屏首屏空态副标题后半段" },
-    "hint.empty.separator": { "group": "hint", "spec": "STATE-01", "desc": "首屏空态副标题分隔符" },
-    "hint.loading": { "group": "hint", "spec": "STATE-01", "desc": "主图与工具通用加载态提示" },
-    "hint.loadErrorTitle": { "group": "hint", "spec": "STATE-02", "desc": "主图解码失败主标题" },
-    "hint.computing": { "group": "hint", "spec": "IMAGE-07", "desc": "正在计算药丸提示" },
-    "hint.canvasLabel": { "group": "hint", "spec": "SHELL-01", "desc": "主图无照片时的读屏标签" },
+    "hint.empty.desktopPrefix": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "桌面首屏空态副标题前半段"
+    },
+    "hint.empty.desktopSuffix": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "桌面首屏空态副标题后半段"
+    },
+    "hint.empty.touchPrefix": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "触屏首屏空态副标题前半段"
+    },
+    "hint.empty.touchSuffix": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "触屏首屏空态副标题后半段"
+    },
+    "hint.empty.separator": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "首屏空态副标题分隔符"
+    },
+    "hint.loading": {
+      "group": "hint",
+      "spec": "STATE-01",
+      "desc": "主图与工具通用加载态提示"
+    },
+    "hint.loadErrorTitle": {
+      "group": "hint",
+      "spec": "STATE-02",
+      "desc": "主图解码失败主标题"
+    },
+    "hint.computing": {
+      "group": "hint",
+      "spec": "IMAGE-07",
+      "desc": "正在计算药丸提示"
+    },
+    "hint.canvasLabel": {
+      "group": "hint",
+      "spec": "SHELL-01",
+      "desc": "主图无照片时的读屏标签"
+    },
     "hint.photoCanvasLabel": {
-      "group": "hint", "spec": "SHELL-01", "desc": "主图有照片时的读屏标签",
-      "params": { "name": "string" }
+      "group": "hint",
+      "spec": "SHELL-01",
+      "desc": "主图有照片时的读屏标签",
+      "params": {
+        "name": "string"
+      }
     },
-
-    "action.openFile": { "group": "action", "spec": "STATE-03", "desc": "打开文件失败动作" },
-    "action.openFolder": { "group": "action", "spec": "STATE-03", "desc": "读取文件夹失败动作" },
-    "action.writeRating": { "group": "action", "spec": "STATE-03", "desc": "写入星级失败动作" },
-    "action.partialRating": { "group": "action", "spec": "STATE-03", "desc": "星级部分写入未完成动作" },
-    "action.syncRatingDatabase": { "group": "action", "spec": "STATE-03", "desc": "同步星级数据库失败动作" },
-    "action.loadFull": { "group": "action", "spec": "STATE-03", "desc": "载入全分辨率失败动作" },
-    "action.present": { "group": "action", "spec": "STATE-03", "desc": "显示图片失败动作" },
-    "action.share": { "group": "action", "spec": "STATE-03", "desc": "分享照片失败动作" },
-    "action.readSettings": { "group": "action", "spec": "SETTINGS-14", "desc": "读取设置失败动作" },
-    "action.saveSettings": { "group": "action", "spec": "SETTINGS-14", "desc": "保存设置失败动作" },
-    "action.backupSettings": { "group": "action", "spec": "SETTINGS-14", "desc": "备份设置文件失败动作" },
-
-    "status.unnamedTarget": { "group": "status", "spec": "STATE-03", "desc": "缺失文件名或目录名时的对象占位" },
-    "status.folderFallbackName": { "group": "status", "spec": "STATE-03", "desc": "文件夹显示名兜底" },
-    "status.enhanceClosedForMemory": { "group": "status", "spec": "STATE-03", "desc": "内存压力关闭雾天增强提示" },
-    "status.singlePhotoRefreshed": { "group": "status", "spec": "STATE-03", "desc": "父目录不可读时仅刷新当前照片提示" },
-    "status.folderUnavailable": { "group": "status", "spec": "STATE-05", "desc": "当前文件夹不可用持续状态" },
-    "status.reopenFolder": { "group": "status", "spec": "STATE-05", "desc": "重新打开文件夹按钮" },
-    "status.ratingSavedToDatabaseOnly": { "group": "status", "spec": "RATING-03", "desc": "仅写入星级数据库成功提示" },
-    "status.ratingFallbackToDatabaseOnly": { "group": "status", "spec": "RATING-03", "desc": "原文件不支持内嵌 XMP，已仅写入星级数据库" },
-    "status.noPhoto": { "group": "status", "spec": "TOOLBAR-01", "desc": "当前无照片时的状态标签" },
-
-    "advice.reselect": { "group": "advice", "spec": "COPY-03", "desc": "建议重新选择" },
-    "advice.retry": { "group": "advice", "spec": "COPY-03", "desc": "建议重试" },
-    "advice.noFilesModified": { "group": "advice", "spec": "COPY-03", "desc": "现状补充：未修改任何文件" },
-    "advice.changesReverted": { "group": "advice", "spec": "COPY-03", "desc": "现状补充：已恢复本次修改" },
-    "advice.partialRatingInconsistent": { "group": "advice", "spec": "STATE-03", "desc": "现状补充：部分来源星级可能不一致" },
-    "advice.partialRatingInconsistentCheck": { "group": "advice", "spec": "STATE-03", "desc": "现状补充：部分文件未能恢复，相关文件星级可能不一致，请检查后再试" },
-    "advice.originalFileSaved": { "group": "advice", "spec": "STATE-03", "desc": "现状补充：原文件已保存" },
-    "advice.defaultsUsedReadOnly": { "group": "advice", "spec": "SETTINGS-14", "desc": "现状补充：已使用默认设置且当前无法保存更改" },
-    "advice.cannotSaveChanges": { "group": "advice", "spec": "SETTINGS-14", "desc": "现状补充：当前无法保存更改" },
+    "action.openFile": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "打开文件失败动作"
+    },
+    "action.openFolder": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "读取文件夹失败动作"
+    },
+    "action.writeRating": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "写入星级失败动作"
+    },
+    "action.partialRating": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "星级部分写入未完成动作"
+    },
+    "action.syncRatingDatabase": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "同步星级数据库失败动作"
+    },
+    "action.loadFull": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "载入全分辨率失败动作"
+    },
+    "action.present": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "显示图片失败动作"
+    },
+    "action.share": {
+      "group": "action",
+      "spec": "STATE-03",
+      "desc": "分享照片失败动作"
+    },
+    "action.readSettings": {
+      "group": "action",
+      "spec": "SETTINGS-14",
+      "desc": "读取设置失败动作"
+    },
+    "action.saveSettings": {
+      "group": "action",
+      "spec": "SETTINGS-14",
+      "desc": "保存设置失败动作"
+    },
+    "action.backupSettings": {
+      "group": "action",
+      "spec": "SETTINGS-14",
+      "desc": "备份设置文件失败动作"
+    },
+    "status.unnamedTarget": {
+      "group": "status",
+      "spec": "STATE-03",
+      "desc": "缺失文件名或目录名时的对象占位"
+    },
+    "status.folderFallbackName": {
+      "group": "status",
+      "spec": "STATE-03",
+      "desc": "文件夹显示名兜底"
+    },
+    "status.enhanceClosedForMemory": {
+      "group": "status",
+      "spec": "STATE-03",
+      "desc": "内存压力关闭雾天增强提示"
+    },
+    "status.singlePhotoRefreshed": {
+      "group": "status",
+      "spec": "STATE-03",
+      "desc": "父目录不可读时仅刷新当前照片提示"
+    },
+    "status.folderUnavailable": {
+      "group": "status",
+      "spec": "STATE-05",
+      "desc": "当前文件夹不可用持续状态"
+    },
+    "status.reopenFolder": {
+      "group": "status",
+      "spec": "STATE-05",
+      "desc": "重新打开文件夹按钮"
+    },
+    "status.ratingSavedToDatabaseOnly": {
+      "group": "status",
+      "spec": "RATING-03",
+      "desc": "仅写入星级数据库成功提示"
+    },
+    "status.ratingFallbackToDatabaseOnly": {
+      "group": "status",
+      "spec": "RATING-03",
+      "desc": "原文件不支持内嵌 XMP，已仅写入星级数据库"
+    },
+    "status.noPhoto": {
+      "group": "status",
+      "spec": "TOOLBAR-01",
+      "desc": "当前无照片时的状态标签"
+    },
+    "advice.reselect": {
+      "group": "advice",
+      "spec": "COPY-03",
+      "desc": "建议重新选择"
+    },
+    "advice.retry": {
+      "group": "advice",
+      "spec": "COPY-03",
+      "desc": "建议重试"
+    },
+    "advice.noFilesModified": {
+      "group": "advice",
+      "spec": "COPY-03",
+      "desc": "现状补充：未修改任何文件"
+    },
+    "advice.changesReverted": {
+      "group": "advice",
+      "spec": "COPY-03",
+      "desc": "现状补充：已恢复本次修改"
+    },
+    "advice.partialRatingInconsistent": {
+      "group": "advice",
+      "spec": "STATE-03",
+      "desc": "现状补充：部分来源星级可能不一致"
+    },
+    "advice.partialRatingInconsistentCheck": {
+      "group": "advice",
+      "spec": "STATE-03",
+      "desc": "现状补充：部分文件未能恢复，相关文件星级可能不一致，请检查后再试"
+    },
+    "advice.originalFileSaved": {
+      "group": "advice",
+      "spec": "STATE-03",
+      "desc": "现状补充：原文件已保存"
+    },
+    "advice.defaultsUsedReadOnly": {
+      "group": "advice",
+      "spec": "SETTINGS-14",
+      "desc": "现状补充：已使用默认设置且当前无法保存更改"
+    },
+    "advice.cannotSaveChanges": {
+      "group": "advice",
+      "spec": "SETTINGS-14",
+      "desc": "现状补充：当前无法保存更改"
+    },
     "advice.backedUpAndReset": {
-      "group": "advice", "spec": "SETTINGS-14", "desc": "现状补充：已备份并恢复默认设置",
-      "params": { "backupPath": "string" }
+      "group": "advice",
+      "spec": "SETTINGS-14",
+      "desc": "现状补充：已备份并恢复默认设置",
+      "params": {
+        "backupPath": "string"
+      }
     },
-    "advice.changesNotSaved": { "group": "advice", "spec": "SETTINGS-14", "desc": "现状补充：未保存更改" },
-
-    "reason.unknown": { "group": "reason", "spec": "COPY-02", "desc": "无法进一步归因时的兜底原因" },
-    "reason.canceled": { "group": "reason", "spec": "STATE-03", "desc": "操作已取消" },
-    "reason.accessDenied": { "group": "reason", "spec": "STATE-03", "desc": "没有访问权限" },
-    "reason.accessOrWriteDenied": { "group": "reason", "spec": "STATE-03", "desc": "没有访问或写入权限" },
-    "reason.accessRevoked": { "group": "reason", "spec": "STATE-03", "desc": "访问授权已失效" },
-    "reason.notFound": { "group": "reason", "spec": "STATE-03", "desc": "文件或文件夹不存在，或路径不可用" },
-    "reason.fileNotFound": { "group": "reason", "spec": "STATE-03", "desc": "文件不存在" },
-    "reason.folderNotFound": { "group": "reason", "spec": "STATE-03", "desc": "文件夹不存在" },
-    "reason.objectGone": { "group": "reason", "spec": "STATE-03", "desc": "目标不存在或无法访问" },
-    "reason.pathTooLong": { "group": "reason", "spec": "STATE-03", "desc": "文件路径过长" },
-    "reason.invalidName": { "group": "reason", "spec": "STATE-03", "desc": "文件名称无效" },
-    "reason.invalidNameOrCreateDenied": { "group": "reason", "spec": "STATE-03", "desc": "文件名称无效或目标目录不允许新建" },
-    "reason.readOnly": { "group": "reason", "spec": "STATE-03", "desc": "目标为只读，无法写入" },
-    "reason.fileReadOnly": { "group": "reason", "spec": "STATE-03", "desc": "文件为只读，无法写入" },
-    "reason.storageNoDirectModify": { "group": "reason", "spec": "STATE-03", "desc": "当前存储不支持直接修改文件内容" },
-    "reason.storageUnsupported": { "group": "reason", "spec": "STATE-03", "desc": "当前文件或存储不支持此操作" },
+    "advice.changesNotSaved": {
+      "group": "advice",
+      "spec": "SETTINGS-14",
+      "desc": "现状补充：未保存更改"
+    },
+    "reason.unknown": {
+      "group": "reason",
+      "spec": "COPY-02",
+      "desc": "无法进一步归因时的兜底原因"
+    },
+    "reason.canceled": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "操作已取消"
+    },
+    "reason.accessDenied": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "没有访问权限"
+    },
+    "reason.accessOrWriteDenied": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "没有访问或写入权限"
+    },
+    "reason.accessRevoked": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "访问授权已失效"
+    },
+    "reason.notFound": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件或文件夹不存在，或路径不可用"
+    },
+    "reason.fileNotFound": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件不存在"
+    },
+    "reason.folderNotFound": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件夹不存在"
+    },
+    "reason.objectGone": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "目标不存在或无法访问"
+    },
+    "reason.pathTooLong": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件路径过长"
+    },
+    "reason.invalidName": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件名称无效"
+    },
+    "reason.invalidNameOrCreateDenied": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件名称无效或目标目录不允许新建"
+    },
+    "reason.readOnly": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "目标为只读，无法写入"
+    },
+    "reason.fileReadOnly": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件为只读，无法写入"
+    },
+    "reason.storageNoDirectModify": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "当前存储不支持直接修改文件内容"
+    },
+    "reason.storageUnsupported": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "当前文件或存储不支持此操作"
+    },
     "reason.storageOperationUnsupported": {
-      "group": "reason", "spec": "STATE-03", "desc": "当前存储不支持指定操作",
-      "params": { "operation": "string" }
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "当前存储不支持指定操作",
+      "params": {
+        "operation": "string"
+      }
     },
-    "reason.storageNoBrowse": { "group": "reason", "spec": "STATE-03", "desc": "当前存储目录不支持浏览子文件" },
-    "reason.changedExternally": { "group": "reason", "spec": "STATE-03", "desc": "文件在操作期间被其他程序修改" },
+    "reason.storageNoBrowse": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "当前存储目录不支持浏览子文件"
+    },
+    "reason.changedExternally": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件在操作期间被其他程序修改"
+    },
     "reason.fileChangedExternally": {
-      "group": "reason", "spec": "STATE-03", "desc": "指定文件在操作期间被其他程序修改",
-      "params": { "name": "string" }
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "指定文件在操作期间被其他程序修改",
+      "params": {
+        "name": "string"
+      }
     },
-    "reason.ioError": { "group": "reason", "spec": "STATE-03", "desc": "文件读写失败" },
-    "reason.fileEmpty": { "group": "reason", "spec": "STATE-03", "desc": "文件为空，无法写入" },
-    "reason.fileOpenUnavailable": { "group": "reason", "spec": "STATE-03", "desc": "文件已移动、不存在或权限不足" },
-    "reason.outOfMemory": { "group": "reason", "spec": "STATE-03", "desc": "内存不足" },
-    "reason.componentUnavailable": { "group": "reason", "spec": "STATE-03", "desc": "所需组件不可用或与当前系统不兼容" },
-    "reason.fileCorrupted": { "group": "reason", "spec": "STATE-03", "desc": "文件内容无效或已损坏" },
-    "reason.unsupportedOrCorrupted": { "group": "reason", "spec": "STATE-02", "desc": "文件格式不受支持或内容已损坏" },
-    "reason.loadInterrupted": { "group": "reason", "spec": "STATE-02", "desc": "加载已中断" },
-    "reason.decodeFailed": { "group": "reason", "spec": "STATE-02", "desc": "无法解码该图片" },
-    "reason.thumbnailReadFailed": { "group": "reason", "spec": "STATE-02", "desc": "无法读取该图片的缩略图" },
-    "reason.systemOpenFailed": { "group": "reason", "spec": "STATE-02", "desc": "系统无法打开该图片" },
-    "reason.systemDecodeFailed": { "group": "reason", "spec": "STATE-02", "desc": "系统无法解码该图片" },
-    "reason.rawUnsupported": { "group": "reason", "spec": "STATE-02", "desc": "系统不支持该RAW文件的格式或相机机型" },
-    "reason.rawDecodeFailed": { "group": "reason", "spec": "STATE-02", "desc": "RAW文件解码失败，可能已损坏或系统不支持" },
-    "reason.systemImageFormatUnsupported": { "group": "reason", "spec": "STATE-02", "desc": "当前系统不支持处理该照片的图像格式" },
-    "reason.colorSpaceDisplayP3Unsupported": { "group": "reason", "spec": "STATE-02", "desc": "系统不支持Display P3色彩空间" },
-    "reason.colorSpaceLinearSrgbUnsupported": { "group": "reason", "spec": "STATE-02", "desc": "系统不支持扩展线性sRGB色彩空间" },
-    "reason.rawEnvironmentNotReady": { "group": "reason", "spec": "STATE-02", "desc": "RAW图像处理环境尚未就绪" },
-    "reason.jpegColorSpaceFailed": { "group": "reason", "spec": "STATE-02", "desc": "无法读取或应用JPEG照片的色彩空间" },
-    "reason.canvasUnsupported": { "group": "reason", "spec": "STATE-02", "desc": "当前浏览器环境不支持画布绘制" },
-
-    "reason.xmpInvalid": { "group": "reason", "spec": "RATING-03", "desc": "XMP 元数据格式损坏或无法解析" },
-    "reason.xmpEmpty": { "group": "reason", "spec": "RATING-03", "desc": "XMP元数据为空或无法解析" },
-    "reason.xmpUnreadable": { "group": "reason", "spec": "RATING-03", "desc": "XMP元数据无法读取" },
-    "reason.xmpMissingNoCreate": { "group": "reason", "spec": "RATING-03", "desc": "缺少XMP元数据，暂不支持新建" },
-    "reason.xmpMissingArea": { "group": "reason", "spec": "RATING-03", "desc": "目标文件缺少XMP元数据区域" },
-    "reason.xmpConflictInFile": { "group": "reason", "spec": "COPY-02", "desc": "同一文件内存在多份不一致的XMP星级" },
-    "reason.xmpMultiplePackets": { "group": "reason", "spec": "RATING-03", "desc": "文件包含多份XMP元数据，无法确定写入目标" },
-    "reason.xmpExtendedUnsupported": { "group": "reason", "spec": "RATING-03", "desc": "包含Extended XMP，暂不支持修改" },
-    "reason.xmpRatingNotInteger": { "group": "reason", "spec": "RATING-03", "desc": "XMP星级格式无效，不是整数" },
-    "reason.xmpRatingOutOfRange": { "group": "reason", "spec": "RATING-03", "desc": "XMP星级数值超出有效范围" },
-    "reason.xmpNoRating": { "group": "reason", "spec": "RATING-03", "desc": "XMP中没有星级数据" },
-    "reason.xmpRatingAlreadyExists": { "group": "reason", "spec": "RATING-03", "desc": "XMP中已存在星级，无法重复插入" },
-    "reason.xmpMalformed": { "group": "reason", "spec": "RATING-03", "desc": "XMP元数据格式有误，无法安全修改" },
-    "reason.xmpVerifyFailed": { "group": "reason", "spec": "RATING-03", "desc": "XMP写入后校验未通过" },
-    "reason.xmpEntityUnsupported": { "group": "reason", "spec": "RATING-03", "desc": "XMP包含不支持的声明或实体引用，出于安全考虑已跳过写入" },
-    "reason.xmpNoEditSpace": { "group": "reason", "spec": "RATING-03", "desc": "XMP可用空白空间不足，无法原位修改星级" },
-    "reason.xmpNoInsertSpace": { "group": "reason", "spec": "RATING-03", "desc": "XMP缺少可用空白空间，无法插入星级" },
-    "reason.xmpDataAreaInvalid": { "group": "reason", "spec": "RATING-03", "desc": "XMP中缺少可写入星级的数据区，或存在多个数据区" },
-    "reason.xmpUtf16Unsupported": { "group": "reason", "spec": "RATING-03", "desc": "XMP编码为UTF-16，暂不支持原位修改" },
-    "reason.xmpWritePositionInvalid": { "group": "reason", "spec": "RATING-03", "desc": "XMP星级写入位置校验失败" },
-    "reason.xmpEditLimited": { "group": "reason", "spec": "RATING-03", "desc": "XMP空间或格式受限，无法原位修改星级" },
-    "reason.xmpInsertLimited": { "group": "reason", "spec": "RATING-03", "desc": "XMP空间或格式受限，无法插入星级" },
-    "reason.xmpMissingBackup": { "group": "reason", "spec": "RATING-03", "desc": "缺少恢复所需的原始数据，未能自动撤销修改" },
-    "reason.xmpRestoreFailed": { "group": "reason", "spec": "RATING-03", "desc": "未能恢复修改前的XMP内容" },
-    "reason.xmpChangedExternally": { "group": "reason", "spec": "RATING-03", "desc": "文件中的XMP星级在操作期间被其他程序修改" },
-    "reason.jpegTooShort": { "group": "reason", "spec": "RATING-03", "desc": "JPEG文件过短或已损坏" },
-    "reason.jpegInvalid": { "group": "reason", "spec": "RATING-03", "desc": "不是有效的JPEG文件" },
-    "reason.jpegStructureDamaged": { "group": "reason", "spec": "RATING-03", "desc": "JPEG文件结构不完整或已损坏" },
-    "reason.jpegMultipleXmp": { "group": "reason", "spec": "RATING-03", "desc": "JPEG包含多份XMP元数据，无法确定写入目标" },
-    "reason.jpegEmptyXmp": { "group": "reason", "spec": "RATING-03", "desc": "JPEG中的XMP数据为空" },
-    "reason.heifMultipleMetadata": { "group": "reason", "spec": "RATING-03", "desc": "HEIF包含多份元数据区，无法确定XMP写入目标" },
-    "reason.heifStructureDamaged": { "group": "reason", "spec": "RATING-03", "desc": "HEIF文件结构不完整或已损坏，无法安全写入XMP" },
-    "reason.heifUnsupportedStructure": { "group": "reason", "spec": "RATING-03", "desc": "该HEIF文件的XMP存储结构暂不支持原位修改" },
-    "reason.heifXmpTooLarge": { "group": "reason", "spec": "RATING-03", "desc": "HEIF中的XMP数据过大，暂不支持修改" },
-    "reason.heifSharedStorage": { "group": "reason", "spec": "RATING-03", "desc": "XMP与图像数据共用存储区域，为防文件损坏已跳过写入" },
-    "reason.tiffInvalid": { "group": "reason", "spec": "RATING-03", "desc": "不是有效的TIFF/RAW文件或文件已损坏" },
-    "reason.tiffDirectoryDamaged": { "group": "reason", "spec": "RATING-03", "desc": "文件元数据目录结构异常或包含多份XMP，无法安全写入" },
-    "reason.tiffXmpInvalid": { "group": "reason", "spec": "RATING-03", "desc": "文件中的XMP元数据格式异常，无法安全写入" },
-    "reason.bigTiffUnsupported": { "group": "reason", "spec": "RATING-03", "desc": "BigTIFF格式暂不支持写入XMP" },
+    "reason.ioError": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件读写失败"
+    },
+    "reason.fileEmpty": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件为空，无法写入"
+    },
+    "reason.fileOpenUnavailable": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件已移动、不存在或权限不足"
+    },
+    "reason.outOfMemory": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "内存不足"
+    },
+    "reason.componentUnavailable": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "所需组件不可用或与当前系统不兼容"
+    },
+    "reason.fileCorrupted": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "文件内容无效或已损坏"
+    },
+    "reason.unsupportedOrCorrupted": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "文件格式不受支持或内容已损坏"
+    },
+    "reason.loadInterrupted": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "加载已中断"
+    },
+    "reason.decodeFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "无法解码该图片"
+    },
+    "reason.thumbnailReadFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "无法读取该图片的缩略图"
+    },
+    "reason.systemOpenFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "系统无法打开该图片"
+    },
+    "reason.systemDecodeFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "系统无法解码该图片"
+    },
+    "reason.rawUnsupported": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "系统不支持该RAW文件的格式或相机机型"
+    },
+    "reason.rawDecodeFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "RAW文件解码失败，可能已损坏或系统不支持"
+    },
+    "reason.systemImageFormatUnsupported": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "当前系统不支持处理该照片的图像格式"
+    },
+    "reason.colorSpaceDisplayP3Unsupported": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "系统不支持Display P3色彩空间"
+    },
+    "reason.colorSpaceLinearSrgbUnsupported": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "系统不支持扩展线性sRGB色彩空间"
+    },
+    "reason.rawEnvironmentNotReady": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "RAW图像处理环境尚未就绪"
+    },
+    "reason.jpegColorSpaceFailed": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "无法读取或应用JPEG照片的色彩空间"
+    },
+    "reason.canvasUnsupported": {
+      "group": "reason",
+      "spec": "STATE-02",
+      "desc": "当前浏览器环境不支持画布绘制"
+    },
+    "reason.xmpInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP 元数据格式损坏或无法解析"
+    },
+    "reason.xmpEmpty": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP元数据为空或无法解析"
+    },
+    "reason.xmpUnreadable": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP元数据无法读取"
+    },
+    "reason.xmpMissingNoCreate": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "缺少XMP元数据，暂不支持新建"
+    },
+    "reason.xmpMissingArea": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "目标文件缺少XMP元数据区域"
+    },
+    "reason.xmpConflictInFile": {
+      "group": "reason",
+      "spec": "COPY-02",
+      "desc": "同一文件内存在多份不一致的XMP星级"
+    },
+    "reason.xmpMultiplePackets": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "文件包含多份XMP元数据，无法确定写入目标"
+    },
+    "reason.xmpExtendedUnsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "包含Extended XMP，暂不支持修改"
+    },
+    "reason.xmpRatingNotInteger": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP星级格式无效，不是整数"
+    },
+    "reason.xmpRatingOutOfRange": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP星级数值超出有效范围"
+    },
+    "reason.xmpNoRating": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP中没有星级数据"
+    },
+    "reason.xmpRatingAlreadyExists": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP中已存在星级，无法重复插入"
+    },
+    "reason.xmpMalformed": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP元数据格式有误，无法安全修改"
+    },
+    "reason.xmpVerifyFailed": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP写入后校验未通过"
+    },
+    "reason.xmpEntityUnsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP包含不支持的声明或实体引用，出于安全考虑已跳过写入"
+    },
+    "reason.xmpNoEditSpace": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP可用空白空间不足，无法原位修改星级"
+    },
+    "reason.xmpNoInsertSpace": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP缺少可用空白空间，无法插入星级"
+    },
+    "reason.xmpDataAreaInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP中缺少可写入星级的数据区，或存在多个数据区"
+    },
+    "reason.xmpUtf16Unsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP编码为UTF-16，暂不支持原位修改"
+    },
+    "reason.xmpWritePositionInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP星级写入位置校验失败"
+    },
+    "reason.xmpEditLimited": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP空间或格式受限，无法原位修改星级"
+    },
+    "reason.xmpInsertLimited": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP空间或格式受限，无法插入星级"
+    },
+    "reason.xmpMissingBackup": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "缺少恢复所需的原始数据，未能自动撤销修改"
+    },
+    "reason.xmpRestoreFailed": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "未能恢复修改前的XMP内容"
+    },
+    "reason.xmpChangedExternally": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "文件中的XMP星级在操作期间被其他程序修改"
+    },
+    "reason.jpegTooShort": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "JPEG文件过短或已损坏"
+    },
+    "reason.jpegInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "不是有效的JPEG文件"
+    },
+    "reason.jpegStructureDamaged": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "JPEG文件结构不完整或已损坏"
+    },
+    "reason.jpegMultipleXmp": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "JPEG包含多份XMP元数据，无法确定写入目标"
+    },
+    "reason.jpegEmptyXmp": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "JPEG中的XMP数据为空"
+    },
+    "reason.heifMultipleMetadata": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "HEIF包含多份元数据区，无法确定XMP写入目标"
+    },
+    "reason.heifStructureDamaged": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "HEIF文件结构不完整或已损坏，无法安全写入XMP"
+    },
+    "reason.heifUnsupportedStructure": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "该HEIF文件的XMP存储结构暂不支持原位修改"
+    },
+    "reason.heifXmpTooLarge": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "HEIF中的XMP数据过大，暂不支持修改"
+    },
+    "reason.heifSharedStorage": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "XMP与图像数据共用存储区域，为防文件损坏已跳过写入"
+    },
+    "reason.tiffInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "不是有效的TIFF/RAW文件或文件已损坏"
+    },
+    "reason.tiffDirectoryDamaged": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "文件元数据目录结构异常或包含多份XMP，无法安全写入"
+    },
+    "reason.tiffXmpInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "文件中的XMP元数据格式异常，无法安全写入"
+    },
+    "reason.bigTiffUnsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "BigTIFF格式暂不支持写入XMP"
+    },
     "reason.tiffSharedStorage": {
-      "group": "reason", "spec": "RATING-03", "desc": "TIFF 中 XMP 与其他区域共用存储",
-      "params": { "region": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "TIFF 中 XMP 与其他区域共用存储",
+      "params": {
+        "region": "string"
+      }
     },
-    "reason.pngInvalid": { "group": "reason", "spec": "RATING-03", "desc": "不是有效的PNG文件或文件已损坏" },
-    "reason.pngEmbeddedUnsupported": { "group": "reason", "spec": "RATING-03", "desc": "PNG格式暂不支持直接写入内嵌XMP" },
-    "reason.pngXmpTooLarge": { "group": "reason", "spec": "RATING-03", "desc": "PNG中的XMP数据过大，暂不支持修改" },
-    "reason.pngCompressedXmpUnsupported": { "group": "reason", "spec": "RATING-03", "desc": "PNG中的压缩XMP暂不支持修改" },
-    "reason.pngMultipleXmp": { "group": "reason", "spec": "RATING-03", "desc": "PNG包含多份XMP元数据，无法确定写入目标" },
-    "reason.webpInvalid": { "group": "reason", "spec": "RATING-03", "desc": "不是有效的WebP文件或文件已损坏" },
-    "reason.webpMultipleXmp": { "group": "reason", "spec": "RATING-03", "desc": "WebP包含多份XMP元数据，无法确定写入目标" },
-    "reason.webpEmptyXmp": { "group": "reason", "spec": "RATING-03", "desc": "WebP中的XMP数据为空" },
-
-    "reason.ratingSuperseded": { "group": "reason", "spec": "RATING-03", "desc": "已被同组更新的星级请求取代" },
-    "reason.ratingCanceledBeforeWrite": { "group": "reason", "spec": "RATING-03", "desc": "写入开始前操作已取消" },
+    "reason.pngInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "不是有效的PNG文件或文件已损坏"
+    },
+    "reason.pngEmbeddedUnsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "PNG格式暂不支持直接写入内嵌XMP"
+    },
+    "reason.pngXmpTooLarge": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "PNG中的XMP数据过大，暂不支持修改"
+    },
+    "reason.pngCompressedXmpUnsupported": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "PNG中的压缩XMP暂不支持修改"
+    },
+    "reason.pngMultipleXmp": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "PNG包含多份XMP元数据，无法确定写入目标"
+    },
+    "reason.webpInvalid": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "不是有效的WebP文件或文件已损坏"
+    },
+    "reason.webpMultipleXmp": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "WebP包含多份XMP元数据，无法确定写入目标"
+    },
+    "reason.webpEmptyXmp": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "WebP中的XMP数据为空"
+    },
+    "reason.ratingSuperseded": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "已被同组更新的星级请求取代"
+    },
+    "reason.ratingCanceledBeforeWrite": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入开始前操作已取消"
+    },
     "reason.ratingSourceReadFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "读取星级来源失败",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "读取星级来源失败",
+      "params": {
+        "detail": "string"
+      }
     },
     "reason.ratingPrecheckFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "写入前检查未通过",
-      "params": { "details": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入前检查未通过",
+      "params": {
+        "details": "string"
+      }
     },
-    "reason.ratingWriteFailed": { "group": "reason", "spec": "RATING-03", "desc": "写入失败" },
-    "reason.ratingVerifyMismatch": { "group": "reason", "spec": "RATING-03", "desc": "写入后校验不一致" },
-    "reason.ratingSourceMissing": { "group": "reason", "spec": "RATING-03", "desc": "星级来源不存在" },
-    "reason.ratingSourceStateUnknown": { "group": "reason", "spec": "RATING-03", "desc": "星级来源状态未知" },
+    "reason.ratingWriteFailed": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入失败"
+    },
+    "reason.ratingVerifyMismatch": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入后校验不一致"
+    },
+    "reason.ratingSourceMissing": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "星级来源不存在"
+    },
+    "reason.ratingSourceStateUnknown": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "星级来源状态未知"
+    },
     "reason.ratingSourceVanished": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件在写入期间消失",
-      "params": { "name": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件在写入期间消失",
+      "params": {
+        "name": "string"
+      }
     },
     "reason.ratingSourceAdded": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件在写入期间新增，未参与本次写入",
-      "params": { "name": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件在写入期间新增，未参与本次写入",
+      "params": {
+        "name": "string"
+      }
     },
     "reason.ratingSourceChanged": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件在写入期间被其他程序修改",
-      "params": { "name": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件在写入期间被其他程序修改",
+      "params": {
+        "name": "string"
+      }
     },
     "reason.ratingSourceVerifyFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件状态复核失败",
-      "params": { "name": "string", "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件状态复核失败",
+      "params": {
+        "name": "string",
+        "detail": "string"
+      }
     },
     "reason.ratingSourceRereadFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件重新读取失败",
-      "params": { "name": "string", "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件重新读取失败",
+      "params": {
+        "name": "string",
+        "detail": "string"
+      }
     },
     "reason.ratingSourceValueMismatch": {
-      "group": "reason", "spec": "RATING-03", "desc": "来源文件当前星级与写入目标不一致",
-      "params": { "name": "string", "actual": "string", "expected": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "来源文件当前星级与写入目标不一致",
+      "params": {
+        "name": "string",
+        "actual": "string",
+        "expected": "string"
+      }
     },
     "reason.ratingRestoreMismatch": {
-      "group": "reason", "spec": "RATING-03", "desc": "恢复后磁盘星级与写入前不一致",
-      "params": { "actual": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "恢复后磁盘星级与写入前不一致",
+      "params": {
+        "actual": "string"
+      }
     },
     "reason.ratingEnumerateAfterWriteFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "写入后重新扫描星级来源失败",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入后重新扫描星级来源失败",
+      "params": {
+        "detail": "string"
+      }
     },
-
-    "reason.databaseAmbiguousMatch": { "group": "reason", "spec": "RATING-03", "desc": "存在多张拍摄信息相同的照片，无法唯一匹配星级数据库" },
-    "reason.databaseMissingPhotoInfo": { "group": "reason", "spec": "RATING-03", "desc": "缺少拍摄时间等可识别信息，无法匹配星级数据库" },
-    "reason.databaseMissingExifInfo": { "group": "reason", "spec": "RATING-03", "desc": "缺少EXIF拍摄时间或照片标识信息，无法匹配星级数据库" },
-    "reason.databaseNoResult": { "group": "reason", "spec": "RATING-03", "desc": "写入星级数据库未返回结果" },
-    "reason.databaseAssetNotFound": { "group": "reason", "spec": "RATING-03", "desc": "星级数据库中不存在对应照片记录" },
-    "reason.databaseMetadataReadFailed": { "group": "reason", "spec": "RATING-03", "desc": "无法读取照片EXIF识别信息" },
-
+    "reason.databaseAmbiguousMatch": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "存在多张拍摄信息相同的照片，无法唯一匹配星级数据库"
+    },
+    "reason.databaseMissingPhotoInfo": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "缺少拍摄时间等可识别信息，无法匹配星级数据库"
+    },
+    "reason.databaseMissingExifInfo": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "缺少EXIF拍摄时间或照片标识信息，无法匹配星级数据库"
+    },
+    "reason.databaseNoResult": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入星级数据库未返回结果"
+    },
+    "reason.databaseAssetNotFound": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "星级数据库中不存在对应照片记录"
+    },
+    "reason.databaseMetadataReadFailed": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "无法读取照片EXIF识别信息"
+    },
     "reason.settingsVersionTooNew": {
-      "group": "reason", "spec": "SETTINGS-14", "desc": "设置文件版本高于当前支持范围",
-      "params": { "version": "int" }
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "设置文件版本高于当前支持范围",
+      "params": {
+        "version": "int"
+      }
     },
-    "reason.settingsLegacyBackupFailed": { "group": "reason", "spec": "SETTINGS-14", "desc": "旧版设置文件无法备份" },
-    "reason.settingsLegacyReset": { "group": "reason", "spec": "SETTINGS-14", "desc": "设置文件为旧版本" },
-    "reason.settingsCorrupted": { "group": "reason", "spec": "SETTINGS-14", "desc": "设置文件已损坏" },
-    "reason.settingsCorruptedBackupFailed": { "group": "reason", "spec": "SETTINGS-14", "desc": "设置文件已损坏且无法备份" },
-    "reason.settingsReadOnlyProtected": { "group": "reason", "spec": "SETTINGS-14", "desc": "设置处于只读保护状态" },
-
-    "reason.aiModelMissing": { "group": "reason", "spec": "STATE-04", "desc": "未找到AI分析模型文件" },
-    "reason.aiModelIncompatible": { "group": "reason", "spec": "STATE-04", "desc": "AI模型文件不完整或版本不兼容" },
-    "reason.aiSessionOutOfMemory": { "group": "reason", "spec": "STATE-04", "desc": "AI分析所需内存不足" },
-    "reason.aiPreprocessFailed": { "group": "reason", "spec": "STATE-04", "desc": "图像预处理失败，无法用于AI分析" },
-
-    "rating.state.rated": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：已标星" },
-    "rating.state.missing": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：无星级" },
-    "rating.state.rejected": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：已拒绝" },
-    "rating.state.rejectedWithValue": { "group": "rating", "spec": "RATING-04", "desc": "星级描述：已拒绝（-1）" },
-    "rating.state.invalid": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：无效" },
-    "rating.state.invalidRating": { "group": "rating", "spec": "RATING-04", "desc": "星级描述：无效星级" },
-    "rating.state.conflict": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：冲突" },
-    "rating.state.unreadable": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：不可读" },
-    "rating.state.sourceUnreadable": { "group": "rating", "spec": "RATING-04", "desc": "星级描述：来源无法读取" },
-    "rating.state.unknown": { "group": "rating", "spec": "RATING-04", "desc": "星级描述：未知" },
-    "rating.source.embedded": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：内嵌" },
-    "rating.source.database": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：星级数据库" },
-    "rating.source.camera": { "group": "rating", "spec": "RATING-04", "desc": "星级来源标签：相机" },
-    "rating.state.unset": { "group": "rating", "spec": "RATING-04", "desc": "星级状态：未设置" },
-    "rating.popupTitle": { "group": "rating", "spec": "RATING-04", "desc": "星级选择弹窗与区域标题" },
-    "rating.clear": { "group": "rating", "spec": "RATING-04", "desc": "清除星级操作标签" },
-    "rating.sourcesTitle": { "group": "rating", "spec": "RATING-04", "desc": "星级来源浮窗标题" },
-    "rating.cardShake": { "group": "rating", "spec": "FILM-05", "desc": "胶片卡片抖动角标" },
-    "rating.cardSelect": { "group": "rating", "spec": "FILM-01", "desc": "胶片卡片多选框读屏标签" },
-    "rating.sidecarMissing": { "group": "rating", "spec": "RATING-04", "desc": "同名 .xmp 文件不存在" },
-    "rating.sidecarTargetMissing": { "group": "rating", "spec": "RATING-04", "desc": "目标.xmp文件不存在" },
+    "reason.settingsLegacyBackupFailed": {
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "旧版设置文件无法备份"
+    },
+    "reason.settingsLegacyReset": {
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "设置文件为旧版本"
+    },
+    "reason.settingsCorrupted": {
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "设置文件已损坏"
+    },
+    "reason.settingsCorruptedBackupFailed": {
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "设置文件已损坏且无法备份"
+    },
+    "reason.settingsReadOnlyProtected": {
+      "group": "reason",
+      "spec": "SETTINGS-14",
+      "desc": "设置处于只读保护状态"
+    },
+    "reason.aiModelMissing": {
+      "group": "reason",
+      "spec": "STATE-04",
+      "desc": "未找到AI分析模型文件"
+    },
+    "reason.aiModelIncompatible": {
+      "group": "reason",
+      "spec": "STATE-04",
+      "desc": "AI模型文件不完整或版本不兼容"
+    },
+    "reason.aiSessionOutOfMemory": {
+      "group": "reason",
+      "spec": "STATE-04",
+      "desc": "AI分析所需内存不足"
+    },
+    "reason.aiPreprocessFailed": {
+      "group": "reason",
+      "spec": "STATE-04",
+      "desc": "图像预处理失败，无法用于AI分析"
+    },
+    "rating.state.rated": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：已标星"
+    },
+    "rating.state.missing": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：无星级"
+    },
+    "rating.state.rejected": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：已拒绝"
+    },
+    "rating.state.rejectedWithValue": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级描述：已拒绝（-1）"
+    },
+    "rating.state.invalid": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：无效"
+    },
+    "rating.state.invalidRating": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级描述：无效星级"
+    },
+    "rating.state.conflict": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：冲突"
+    },
+    "rating.state.unreadable": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：不可读"
+    },
+    "rating.state.sourceUnreadable": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级描述：来源无法读取"
+    },
+    "rating.state.unknown": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级描述：未知"
+    },
+    "rating.source.embedded": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级来源标签：内嵌"
+    },
+    "rating.source.database": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级来源标签：星级数据库"
+    },
+    "rating.source.camera": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级来源标签：相机"
+    },
+    "rating.state.unset": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级状态：未设置"
+    },
+    "rating.popupTitle": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级选择弹窗与区域标题"
+    },
+    "rating.clear": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "清除星级操作标签"
+    },
+    "rating.sourcesTitle": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "星级来源浮窗标题"
+    },
+    "rating.cardShake": {
+      "group": "rating",
+      "spec": "FILM-05",
+      "desc": "胶片卡片抖动角标"
+    },
+    "rating.cardSelect": {
+      "group": "rating",
+      "spec": "FILM-01",
+      "desc": "胶片卡片多选框读屏标签"
+    },
+    "rating.sidecarMissing": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "同名 .xmp 文件不存在"
+    },
+    "rating.sidecarTargetMissing": {
+      "group": "rating",
+      "spec": "RATING-04",
+      "desc": "目标.xmp文件不存在"
+    },
     "rating.sidecarVerifyFailed": {
-      "group": "rating", "spec": "RATING-03", "desc": "写入同名 .xmp 文件后验证未通过",
-      "params": { "name": "string" }
+      "group": "rating",
+      "spec": "RATING-03",
+      "desc": "写入同名 .xmp 文件后验证未通过",
+      "params": {
+        "name": "string"
+      }
     },
     "reason.embeddedXmpParseFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "内嵌XMP无法解析",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "内嵌XMP无法解析",
+      "params": {
+        "detail": "string"
+      }
     },
     "reason.embeddedXmpReadFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "读取内嵌XMP失败",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "读取内嵌XMP失败",
+      "params": {
+        "detail": "string"
+      }
     },
-    "reason.sidecarEmpty": { "group": "reason", "spec": "RATING-03", "desc": "同名.xmp文件为空，没有星级" },
-    "reason.sidecarTooLarge": { "group": "reason", "spec": "RATING-03", "desc": "同名.xmp文件过大，超过解析上限" },
-    "reason.sidecarNoRating": { "group": "reason", "spec": "RATING-03", "desc": "同名.xmp文件存在，但没有星级" },
+    "reason.sidecarEmpty": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "同名.xmp文件为空，没有星级"
+    },
+    "reason.sidecarTooLarge": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "同名.xmp文件过大，超过解析上限"
+    },
+    "reason.sidecarNoRating": {
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "同名.xmp文件存在，但没有星级"
+    },
     "reason.sidecarParseFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "同名.xmp文件的XMP无法解析",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "同名.xmp文件的XMP无法解析",
+      "params": {
+        "detail": "string"
+      }
     },
     "reason.sidecarReadFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "读取同名.xmp文件失败",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "读取同名.xmp文件失败",
+      "params": {
+        "detail": "string"
+      }
     },
-    "reason.shareTempCacheFailed": { "group": "reason", "spec": "STATE-03", "desc": "无法写入临时缓存" },
+    "reason.shareTempCacheFailed": {
+      "group": "reason",
+      "spec": "STATE-03",
+      "desc": "无法写入临时缓存"
+    },
     "reason.xmpWriteFailed": {
-      "group": "reason", "spec": "RATING-03", "desc": "写入XMP星级失败",
-      "params": { "detail": "string" }
+      "group": "reason",
+      "spec": "RATING-03",
+      "desc": "写入XMP星级失败",
+      "params": {
+        "detail": "string"
+      }
     },
-
-    "sync.badge.noStandard": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：无标准" },
-    "sync.badge.ambiguous": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：无法唯一匹配" },
-    "sync.badge.noFile": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：无文件" },
-    "sync.badge.noXmp": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：无XMP" },
-    "sync.badge.synced": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：已同步" },
-    "sync.badge.conflict": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：冲突" },
-    "sync.badge.skip": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：跳过" },
-    "sync.badge.unsupported": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：不支持" },
-    "sync.badge.missing": { "group": "sync", "spec": "TOOLS-07", "desc": "同步状态徽标：无星级" },
-    "sync.detail.noStandard": { "group": "sync", "spec": "TOOLS-07", "desc": "标准列没有可用星级" },
-    "sync.detail.ambiguous": { "group": "sync", "spec": "TOOLS-07", "desc": "存在多张拍摄信息相同的照片，不参与自动写入" },
-    "sync.detail.noPhotoInScope": { "group": "sync", "spec": "TOOLS-07", "desc": "该目录没有此照片" },
-    "sync.detail.embeddedUnsupported": { "group": "sync", "spec": "TOOLS-07", "desc": "该格式不支持写入内嵌XMP" },
-    "sync.detail.readOnlyTarget": { "group": "sync", "spec": "TOOLS-07", "desc": "目标目录或格式为只读" },
-    "sync.detail.targetNotWritable": { "group": "sync", "spec": "TOOLS-07", "desc": "目标列不可写" },
-    "sync.detail.noCreateSidecarInDir": { "group": "sync", "spec": "TOOLS-07", "desc": "目标目录不支持新建.xmp文件" },
-    "sync.detail.createSidecar": { "group": "sync", "spec": "TOOLS-07", "desc": "将新建同名.xmp文件" },
-    "sync.detail.sidecarNotWritable": { "group": "sync", "spec": "TOOLS-07", "desc": "目标.xmp文件不可写" },
-    "sync.detail.sidecarUnreadable": { "group": "sync", "spec": "TOOLS-07", "desc": "同名.xmp文件无法安全读取" },
-    "sync.detail.updateSidecar": { "group": "sync", "spec": "TOOLS-07", "desc": "同名.xmp文件已存在，将原位更新" },
-    "sync.detail.embeddedUnreadable": { "group": "sync", "spec": "TOOLS-07", "desc": "目标文件的内嵌XMP无法安全读取" },
-    "sync.detail.sidecarCreationDisabled": { "group": "sync", "spec": "TOOLS-07", "desc": "未允许新建.xmp文件" },
-    "sync.detail.targetConflict": { "group": "sync", "spec": "TOOLS-07", "desc": "目标已有不同的非零星级" },
-    "sync.detail.targetHigherOrEqual": { "group": "sync", "spec": "TOOLS-07", "desc": "目标星级不低于标准" },
-
-    "dialog.clearDatabase.title": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库确认弹窗标题" },
-    "dialog.clearDatabase.body": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库确认弹窗正文" },
-    "dialog.clearDatabase.confirm": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库确认按钮" },
-    "dialog.clearDatabase.cardTitle": { "group": "dialog", "spec": "SETTINGS-10", "desc": "清除特征数据库设置行标题" },
-    "dialog.cancel": { "group": "dialog", "spec": "COPY-03", "desc": "通用取消按钮" },
-    "dialog.ok": { "group": "dialog", "spec": "COPY-03", "desc": "通用确认按钮" },
-    "dialog.startupErrorTitle": { "group": "dialog", "spec": "STATE-03", "desc": "应用启动失败弹窗标题" },
-
+    "sync.badge.noStandard": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：无标准"
+    },
+    "sync.badge.ambiguous": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：无法唯一匹配"
+    },
+    "sync.badge.noFile": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：无文件"
+    },
+    "sync.badge.noXmp": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：无XMP"
+    },
+    "sync.badge.synced": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：已同步"
+    },
+    "sync.badge.conflict": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：冲突"
+    },
+    "sync.badge.skip": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：跳过"
+    },
+    "sync.badge.unsupported": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：不支持"
+    },
+    "sync.badge.missing": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同步状态徽标：无星级"
+    },
+    "sync.detail.noStandard": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "标准列没有可用星级"
+    },
+    "sync.detail.ambiguous": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "存在多张拍摄信息相同的照片，不参与自动写入"
+    },
+    "sync.detail.noPhotoInScope": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "该目录没有此照片"
+    },
+    "sync.detail.embeddedUnsupported": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "该格式不支持写入内嵌XMP"
+    },
+    "sync.detail.readOnlyTarget": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标目录或格式为只读"
+    },
+    "sync.detail.targetNotWritable": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标列不可写"
+    },
+    "sync.detail.noCreateSidecarInDir": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标目录不支持新建.xmp文件"
+    },
+    "sync.detail.createSidecar": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "将新建同名.xmp文件"
+    },
+    "sync.detail.sidecarNotWritable": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标.xmp文件不可写"
+    },
+    "sync.detail.sidecarUnreadable": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同名.xmp文件无法安全读取"
+    },
+    "sync.detail.updateSidecar": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "同名.xmp文件已存在，将原位更新"
+    },
+    "sync.detail.embeddedUnreadable": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标文件的内嵌XMP无法安全读取"
+    },
+    "sync.detail.sidecarCreationDisabled": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "未允许新建.xmp文件"
+    },
+    "sync.detail.targetConflict": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标已有不同的非零星级"
+    },
+    "sync.detail.targetHigherOrEqual": {
+      "group": "sync",
+      "spec": "TOOLS-07",
+      "desc": "目标星级不低于标准"
+    },
+    "dialog.clearDatabase.title": {
+      "group": "dialog",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库确认弹窗标题"
+    },
+    "dialog.clearDatabase.body": {
+      "group": "dialog",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库确认弹窗正文"
+    },
+    "dialog.clearDatabase.confirm": {
+      "group": "dialog",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库确认按钮"
+    },
+    "dialog.clearDatabase.cardTitle": {
+      "group": "dialog",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库设置行标题"
+    },
+    "dialog.cancel": {
+      "group": "dialog",
+      "spec": "COPY-03",
+      "desc": "通用取消按钮"
+    },
+    "dialog.ok": {
+      "group": "dialog",
+      "spec": "COPY-03",
+      "desc": "通用确认按钮"
+    },
+    "dialog.startupErrorTitle": {
+      "group": "dialog",
+      "spec": "STATE-03",
+      "desc": "应用启动失败弹窗标题"
+    },
     "format.photoCount": {
-      "group": "format", "spec": "FILTER-02", "desc": "照片张数",
-      "params": { "count": "int" },
+      "group": "format",
+      "spec": "FILTER-02",
+      "desc": "照片张数",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
     "format.starCount": {
-      "group": "format", "spec": "RATING-04", "desc": "星级数值文本",
-      "params": { "count": "int" },
+      "group": "format",
+      "spec": "RATING-04",
+      "desc": "星级数值文本",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
     "format.threadCount": {
-      "group": "format", "spec": "SETTINGS-06", "desc": "后台解码线程数",
-      "params": { "count": "int" },
+      "group": "format",
+      "spec": "SETTINGS-06",
+      "desc": "后台解码线程数",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
     "format.megabytes": {
-      "group": "format", "spec": "SETTINGS-06", "desc": "兆字节数值文本",
-      "params": { "value": "int" }
+      "group": "format",
+      "spec": "SETTINGS-06",
+      "desc": "兆字节数值文本",
+      "params": {
+        "value": "int"
+      }
     },
     "format.milliseconds": {
-      "group": "format", "spec": "SETTINGS-06", "desc": "毫秒数值文本",
-      "params": { "value": "int" }
+      "group": "format",
+      "spec": "SETTINGS-06",
+      "desc": "毫秒数值文本",
+      "params": {
+        "value": "int"
+      }
     },
-    "format.unit.thread": { "group": "format", "spec": "SETTINGS-06", "desc": "独立数值框单位词：线程" },
-    "format.unit.photo": { "group": "format", "spec": "SETTINGS-06", "desc": "独立数值框单位词：张" },
-
-    "menu.openFile": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件…" },
-    "menu.openFolder": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：打开文件夹…" },
-    "menu.share": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：分享" },
-    "menu.convertJpg": { "group": "menu", "spec": "MENU-06", "desc": "分享二级菜单：转换JPG" },
-    "menu.filmstrip": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：胶片栏" },
-    "menu.similarity": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单与筛选开关：相似聚类" },
-    "menu.analysis": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：分析栏" },
-    "menu.controlBar": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：控制栏" },
-    "menu.exif": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：EXIF" },
-    "menu.enhance": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：雾天增强" },
-    "menu.tools": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：工具…" },
-    "menu.settings": { "group": "menu", "spec": "MENU-06", "desc": "主图菜单：设置…" },
-    "menu.panelLabel": { "group": "menu", "spec": "MENU-06", "desc": "弹出菜单读屏名称" },
-    "menu.mac.file": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：文件" },
-    "menu.mac.view": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：显示" },
-    "menu.mac.tools": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：工具" },
-    "menu.mac.actions": { "group": "menu", "spec": "SHELL-01", "desc": "macOS 顶栏：操作" },
-    "menu.mac.exifDetails": { "group": "menu", "spec": "TOOLS-01", "desc": "macOS 工具菜单：EXIF详情…" },
-
-    "command.open": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：打开文件" },
-    "command.previous": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：上一张" },
-    "command.next": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：下一张" },
-    "command.exchange": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：切换上一张" },
-    "command.fit": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩放适应" },
-    "command.zoomInPreset": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：放大（预设）" },
-    "command.zoomOutPreset": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩小（预设）" },
-    "command.zoomInScale": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：放大（比例）" },
-    "command.zoomOutScale": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：缩小（比例）" },
-    "command.zoomInTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "放大命令工具提示" },
-    "command.zoomOutTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "缩小命令工具提示" },
-    "command.toggleAnalysis": { "group": "command", "spec": "COPY-03", "desc": "命令名：显示/隐藏分析栏" },
-    "command.toggleAnalysisTooltip": { "group": "command", "spec": "TOOLBAR-04", "desc": "分析栏命令工具提示" },
-    "command.toggleEnhance": { "group": "command", "spec": "TOOLBAR-04", "desc": "命令名：雾天增强" },
+    "format.unit.thread": {
+      "group": "format",
+      "spec": "SETTINGS-06",
+      "desc": "独立数值框单位词：线程"
+    },
+    "format.unit.photo": {
+      "group": "format",
+      "spec": "SETTINGS-06",
+      "desc": "独立数值框单位词：张"
+    },
+    "menu.openFile": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：打开文件…"
+    },
+    "menu.openFolder": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：打开文件夹…"
+    },
+    "menu.share": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：分享"
+    },
+    "menu.convertJpg": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "分享二级菜单：转换JPG"
+    },
+    "menu.filmstrip": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：胶片栏"
+    },
+    "menu.similarity": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单与筛选开关：相似聚类"
+    },
+    "menu.analysis": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：分析栏"
+    },
+    "menu.controlBar": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：控制栏"
+    },
+    "menu.exif": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：EXIF"
+    },
+    "menu.enhance": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：雾天增强"
+    },
+    "menu.tools": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：工具…"
+    },
+    "menu.settings": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "主图菜单：设置…"
+    },
+    "menu.panelLabel": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "弹出菜单读屏名称"
+    },
+    "menu.mac.file": {
+      "group": "menu",
+      "spec": "SHELL-01",
+      "desc": "macOS 顶栏：文件"
+    },
+    "menu.mac.view": {
+      "group": "menu",
+      "spec": "SHELL-01",
+      "desc": "macOS 顶栏：显示"
+    },
+    "menu.mac.tools": {
+      "group": "menu",
+      "spec": "SHELL-01",
+      "desc": "macOS 顶栏：工具"
+    },
+    "menu.mac.actions": {
+      "group": "menu",
+      "spec": "SHELL-01",
+      "desc": "macOS 顶栏：操作"
+    },
+    "menu.mac.exifDetails": {
+      "group": "menu",
+      "spec": "TOOLS-01",
+      "desc": "macOS 工具菜单：EXIF详情…"
+    },
+    "command.open": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：打开文件"
+    },
+    "command.previous": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：上一张"
+    },
+    "command.next": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：下一张"
+    },
+    "command.exchange": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：切换上一张"
+    },
+    "command.fit": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：缩放适应"
+    },
+    "command.zoomInPreset": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：放大（预设）"
+    },
+    "command.zoomOutPreset": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：缩小（预设）"
+    },
+    "command.zoomInScale": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：放大（比例）"
+    },
+    "command.zoomOutScale": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：缩小（比例）"
+    },
+    "command.zoomInTooltip": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "放大命令工具提示"
+    },
+    "command.zoomOutTooltip": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "缩小命令工具提示"
+    },
+    "command.toggleAnalysis": {
+      "group": "command",
+      "spec": "COPY-03",
+      "desc": "命令名：显示/隐藏分析栏"
+    },
+    "command.toggleAnalysisTooltip": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "分析栏命令工具提示"
+    },
+    "command.toggleEnhance": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "命令名：雾天增强"
+    },
     "command.setRating": {
-      "group": "command", "spec": "COPY-02", "desc": "设置星级快捷键命令名",
-      "params": { "count": "int" },
+      "group": "command",
+      "spec": "COPY-02",
+      "desc": "设置星级快捷键命令名",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
     "command.tooltipWithBindings": {
-      "group": "command", "spec": "TOOLBAR-04", "desc": "带快捷键绑定的悬停提示模板",
-      "params": { "name": "string", "bindings": "string" }
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "带快捷键绑定的悬停提示模板",
+      "params": {
+        "name": "string",
+        "bindings": "string"
+      }
     },
-    "command.bindingSeparator": { "group": "command", "spec": "TOOLBAR-04", "desc": "主次快捷键绑定分隔符" },
-
-    "exif.aperture": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：光圈" },
-    "exif.shutter": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：快门" },
-    "exif.iso": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：ISO" },
-    "exif.equivFocalLength": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：等效焦距" },
-    "exif.focalLength": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：实际焦距" },
-    "exif.cameraModel": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：相机型号" },
-    "exif.lensModel": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：镜头型号" },
-    "exif.shotTime": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：拍摄时间" },
-    "exif.exposureBias": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：曝光补偿" },
-    "exif.whiteBalance": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：白平衡" },
-    "exif.flash": { "group": "exif", "spec": "SETTINGS-09", "desc": "EXIF 字段：闪光灯" },
-
-    "filter.sort.name": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：文件名" },
-    "filter.sort.date": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：拍摄时间" },
-    "filter.sort.size": { "group": "filter", "spec": "FILTER-01", "desc": "排序方式：文件大小" },
-    "filter.order.asc": { "group": "filter", "spec": "FILTER-01", "desc": "排序方向：升序" },
-    "filter.order.desc": { "group": "filter", "spec": "FILTER-01", "desc": "排序方向：降序" },
-    "filter.rating.all": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：全部" },
-    "filter.rating.none": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：无星级" },
-    "filter.rating.one": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：一星" },
-    "filter.rating.two": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：二星" },
-    "filter.rating.three": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：三星" },
-    "filter.rating.four": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：四星" },
-    "filter.rating.five": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：五星" },
-    "filter.rating.rejected": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选：已拒绝" },
-    "filter.rating.conflict": { "group": "filter", "spec": "FILTER-02", "desc": "星级筛选与紧凑标签：星级冲突" },
-    "filter.rating.gte1": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：一星以上" },
-    "filter.rating.gte2": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：二星以上" },
-    "filter.rating.gte3": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：三星以上" },
-    "filter.rating.gte4": { "group": "filter", "spec": "FILTER-02", "desc": "快捷筛选：四星以上" },
-    "filter.multiSelect": { "group": "filter", "spec": "FILTER-02", "desc": "多选摘要标签" },
-    "filter.multiSeparator": { "group": "filter", "spec": "FILTER-02", "desc": "多选条件连接符" },
-    "filter.title.sort": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：排序方式" },
-    "filter.title.order": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：排序方向" },
-    "filter.title.rating": { "group": "filter", "spec": "FILTER-01", "desc": "分组标题：星级筛选" },
-    "filter.title.filter": { "group": "filter", "spec": "FILTER-01", "desc": "筛选入口名称" },
-    "filter.title.more": { "group": "filter", "spec": "FILTER-01", "desc": "更多菜单入口名称" },
+    "command.bindingSeparator": {
+      "group": "command",
+      "spec": "TOOLBAR-04",
+      "desc": "主次快捷键绑定分隔符"
+    },
+    "exif.aperture": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：光圈"
+    },
+    "exif.shutter": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：快门"
+    },
+    "exif.iso": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：ISO"
+    },
+    "exif.equivFocalLength": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：等效焦距"
+    },
+    "exif.focalLength": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：实际焦距"
+    },
+    "exif.cameraModel": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：相机型号"
+    },
+    "exif.lensModel": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：镜头型号"
+    },
+    "exif.shotTime": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：拍摄时间"
+    },
+    "exif.exposureBias": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：曝光补偿"
+    },
+    "exif.whiteBalance": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：白平衡"
+    },
+    "exif.flash": {
+      "group": "exif",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 字段：闪光灯"
+    },
+    "filter.sort.name": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "排序方式：文件名"
+    },
+    "filter.sort.date": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "排序方式：拍摄时间"
+    },
+    "filter.sort.size": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "排序方式：文件大小"
+    },
+    "filter.order.asc": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "排序方向：升序"
+    },
+    "filter.order.desc": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "排序方向：降序"
+    },
+    "filter.rating.all": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：全部"
+    },
+    "filter.rating.none": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：无星级"
+    },
+    "filter.rating.one": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：一星"
+    },
+    "filter.rating.two": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：二星"
+    },
+    "filter.rating.three": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：三星"
+    },
+    "filter.rating.four": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：四星"
+    },
+    "filter.rating.five": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：五星"
+    },
+    "filter.rating.rejected": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选：已拒绝"
+    },
+    "filter.rating.conflict": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选与紧凑标签：星级冲突"
+    },
+    "filter.rating.gte1": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "快捷筛选：一星以上"
+    },
+    "filter.rating.gte2": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "快捷筛选：二星以上"
+    },
+    "filter.rating.gte3": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "快捷筛选：三星以上"
+    },
+    "filter.rating.gte4": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "快捷筛选：四星以上"
+    },
+    "filter.multiSelect": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "多选摘要标签"
+    },
+    "filter.multiSeparator": {
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "多选条件连接符"
+    },
+    "filter.title.sort": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "分组标题：排序方式"
+    },
+    "filter.title.order": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "分组标题：排序方向"
+    },
+    "filter.title.rating": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "分组标题：星级筛选"
+    },
+    "filter.title.filter": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "筛选入口名称"
+    },
+    "filter.title.more": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "更多菜单入口名称"
+    },
     "filter.itemWithCount": {
-      "group": "filter", "spec": "FILTER-02", "desc": "带张数的筛选项标签",
-      "params": { "label": "string", "count": "int" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "带张数的筛选项标签",
+      "params": {
+        "label": "string",
+        "count": "int"
+      }
     },
     "filter.entrySummary": {
-      "group": "filter", "spec": "FILTER-02", "desc": "筛选入口条件与张数摘要",
-      "params": { "condition": "string", "count": "string" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "筛选入口条件与张数摘要",
+      "params": {
+        "condition": "string",
+        "count": "string"
+      }
     },
     "filter.entryAria": {
-      "group": "filter", "spec": "FILTER-02", "desc": "筛选入口读屏标签",
-      "params": { "condition": "string", "count": "string" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "筛选入口读屏标签",
+      "params": {
+        "condition": "string",
+        "count": "string"
+      }
     },
     "filter.ratingAria": {
-      "group": "filter", "spec": "FILTER-02", "desc": "星级筛选入口读屏标签",
-      "params": { "condition": "string", "count": "string" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "星级筛选入口读屏标签",
+      "params": {
+        "condition": "string",
+        "count": "string"
+      }
     },
     "filter.sectionAria": {
-      "group": "filter", "spec": "FILTER-02", "desc": "筛选分组当前值读屏标签",
-      "params": { "title": "string", "value": "string" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "筛选分组当前值读屏标签",
+      "params": {
+        "title": "string",
+        "value": "string"
+      }
     },
     "filter.capsuleAria": {
-      "group": "filter", "spec": "FILTER-02", "desc": "桌面合并筛选胶囊读屏值",
-      "params": { "sort": "string", "order": "string", "rating": "string", "count": "string" }
+      "group": "filter",
+      "spec": "FILTER-02",
+      "desc": "桌面合并筛选胶囊读屏值",
+      "params": {
+        "sort": "string",
+        "order": "string",
+        "rating": "string",
+        "count": "string"
+      }
     },
-    "filter.iosHint": { "group": "filter", "spec": "FILTER-01", "desc": "iOS 筛选控件辅助提示" },
-
-    "similarity.panelLabel": { "group": "similarity", "spec": "SIM-01", "desc": "相似聚类面板区域读屏名" },
-    "similarity.toggleTooltip": { "group": "similarity", "spec": "SIM-01", "desc": "相似聚类开关工具提示" },
-    "similarity.empty.notExtracted": { "group": "similarity", "spec": "SIM-02", "desc": "相似聚类面板未提取空态" },
-    "similarity.empty.none": { "group": "similarity", "spec": "SIM-02", "desc": "相似聚类面板无结果空态" },
-    "similarity.action.extractAll": { "group": "similarity", "spec": "SIM-03", "desc": "相似聚类空态提取按钮" },
-    "similarity.action.fillAll": { "group": "similarity", "spec": "SIM-03", "desc": "相似聚类列表态补齐按钮" },
+    "filter.iosHint": {
+      "group": "filter",
+      "spec": "FILTER-01",
+      "desc": "iOS 筛选控件辅助提示"
+    },
+    "similarity.panelLabel": {
+      "group": "similarity",
+      "spec": "SIM-01",
+      "desc": "相似聚类面板区域读屏名"
+    },
+    "similarity.toggleTooltip": {
+      "group": "similarity",
+      "spec": "SIM-01",
+      "desc": "相似聚类开关工具提示"
+    },
+    "similarity.empty.notExtracted": {
+      "group": "similarity",
+      "spec": "SIM-02",
+      "desc": "相似聚类面板未提取空态"
+    },
+    "similarity.empty.none": {
+      "group": "similarity",
+      "spec": "SIM-02",
+      "desc": "相似聚类面板无结果空态"
+    },
+    "similarity.action.extractAll": {
+      "group": "similarity",
+      "spec": "SIM-03",
+      "desc": "相似聚类空态提取按钮"
+    },
+    "similarity.action.fillAll": {
+      "group": "similarity",
+      "spec": "SIM-03",
+      "desc": "相似聚类列表态补齐按钮"
+    },
     "similarity.caption.unextracted": {
-      "group": "similarity", "spec": "SIM-02", "desc": "未提取照片张数说明",
-      "params": { "count": "int" },
+      "group": "similarity",
+      "spec": "SIM-02",
+      "desc": "未提取照片张数说明",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
     "similarity.progress": {
-      "group": "similarity", "spec": "SIM-03", "desc": "特征提取进度文本",
-      "params": { "done": "int", "total": "int" }
+      "group": "similarity",
+      "spec": "SIM-03",
+      "desc": "特征提取进度文本",
+      "params": {
+        "done": "int",
+        "total": "int"
+      }
     },
-    "similarity.extracting": { "group": "similarity", "spec": "SIM-03", "desc": "总数未知时的提取中状态" },
+    "similarity.extracting": {
+      "group": "similarity",
+      "spec": "SIM-03",
+      "desc": "总数未知时的提取中状态"
+    },
     "similarity.extractingProgress": {
-      "group": "similarity", "spec": "SIM-03", "desc": "带进度的提取中状态",
-      "params": { "done": "int", "total": "int" }
+      "group": "similarity",
+      "spec": "SIM-03",
+      "desc": "带进度的提取中状态",
+      "params": {
+        "done": "int",
+        "total": "int"
+      }
     },
     "similarity.failedGroups": {
-      "group": "similarity", "spec": "SIM-10", "desc": "批量特征提取部分失败提示",
-      "params": { "count": "int" },
+      "group": "similarity",
+      "spec": "SIM-10",
+      "desc": "批量特征提取部分失败提示",
+      "params": {
+        "count": "int"
+      },
       "plural": "count"
     },
-    "similarity.error.interruptedExit": { "group": "similarity", "spec": "SIM-10", "desc": "应用退出导致特征提取中断" },
-    "similarity.error.interruptedBackground": { "group": "similarity", "spec": "SIM-10", "desc": "应用进入后台导致特征提取中断" },
+    "similarity.error.interruptedExit": {
+      "group": "similarity",
+      "spec": "SIM-10",
+      "desc": "应用退出导致特征提取中断"
+    },
+    "similarity.error.interruptedBackground": {
+      "group": "similarity",
+      "spec": "SIM-10",
+      "desc": "应用进入后台导致特征提取中断"
+    },
     "similarity.error.extractFailed": {
-      "group": "similarity", "spec": "SIM-10", "desc": "特征提取失败提示",
-      "params": { "reason": "string" }
+      "group": "similarity",
+      "spec": "SIM-10",
+      "desc": "特征提取失败提示",
+      "params": {
+        "reason": "string"
+      }
     },
-
-    "toolbar.region": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "控制栏区域读屏名" },
-    "toolbar.previousNext": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "手机上下张导航胶囊读屏名" },
-    "toolbar.commands": { "group": "toolbar", "spec": "TOOLBAR-01", "desc": "命令胶囊与分组读屏名" },
-    "toolbar.exifSummary": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 摘要块读屏名" },
-    "toolbar.exifDetail": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 详情入口标签" },
-    "toolbar.toolsTooltip": { "group": "toolbar", "spec": "TOOLBAR-02", "desc": "EXIF 块打开工具的提示" },
-
-    "analysis.region": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析栏区域读屏名" },
-    "analysis.tile.focus": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：对焦点" },
-    "analysis.tile.center": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：中心" },
-    "analysis.tile.histogram": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：直方图" },
-    "analysis.tile.dinoPca": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：DINO PCA" },
+    "toolbar.region": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-01",
+      "desc": "控制栏区域读屏名"
+    },
+    "toolbar.previousNext": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-01",
+      "desc": "手机上下张导航胶囊读屏名"
+    },
+    "toolbar.commands": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-01",
+      "desc": "命令胶囊与分组读屏名"
+    },
+    "toolbar.exifSummary": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-02",
+      "desc": "EXIF 摘要块读屏名"
+    },
+    "toolbar.exifDetail": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-02",
+      "desc": "EXIF 详情入口标签"
+    },
+    "toolbar.toolsTooltip": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-02",
+      "desc": "EXIF 块打开工具的提示"
+    },
+    "analysis.region": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析栏区域读屏名"
+    },
+    "analysis.tile.focus": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：对焦点"
+    },
+    "analysis.tile.center": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：中心"
+    },
+    "analysis.tile.histogram": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：直方图"
+    },
+    "analysis.tile.dinoPca": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：DINO PCA"
+    },
     "analysis.tile.cosine": {
-      "group": "analysis", "spec": "ANALYSIS-08", "desc": "分析瓦片：Cosine 坐标标题",
-      "params": { "x": "int", "y": "int" }
+      "group": "analysis",
+      "spec": "ANALYSIS-08",
+      "desc": "分析瓦片：Cosine 坐标标题",
+      "params": {
+        "x": "int",
+        "y": "int"
+      }
     },
-    "analysis.tile.sharpness": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：锐度" },
-    "analysis.tile.shake": { "group": "analysis", "spec": "ANALYSIS-01", "desc": "分析瓦片：抖动拖影" },
-    "analysis.state.notExtracted": { "group": "analysis", "spec": "ANALYSIS-07", "desc": "分析瓦片未提取占位" },
-    "analysis.state.failed": { "group": "analysis", "spec": "ANALYSIS-10", "desc": "分析瓦片失败占位" },
+    "analysis.tile.sharpness": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：锐度"
+    },
+    "analysis.tile.shake": {
+      "group": "analysis",
+      "spec": "ANALYSIS-01",
+      "desc": "分析瓦片：抖动拖影"
+    },
+    "analysis.state.notExtracted": {
+      "group": "analysis",
+      "spec": "ANALYSIS-07",
+      "desc": "分析瓦片未提取占位"
+    },
+    "analysis.state.failed": {
+      "group": "analysis",
+      "spec": "ANALYSIS-10",
+      "desc": "分析瓦片失败占位"
+    },
     "analysis.previewLabel": {
-      "group": "analysis", "spec": "ANALYSIS-06", "desc": "细节预览瓦片读屏名",
-      "params": { "label": "string" }
+      "group": "analysis",
+      "spec": "ANALYSIS-06",
+      "desc": "细节预览瓦片读屏名",
+      "params": {
+        "label": "string"
+      }
     },
-    "analysis.greenFrame.hidden": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "绿框未显示读屏状态" },
-    "analysis.greenFrame.shown": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "绿框已显示读屏状态" },
-    "analysis.greenFrame.helpToggle": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（初始）" },
-    "analysis.greenFrame.helpShow": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（显示）" },
-    "analysis.greenFrame.helpClear": { "group": "analysis", "spec": "ANALYSIS-04", "desc": "细节预览绿框操作提示（清除）" },
-
-    "picker.folder": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件夹栏标签" },
-    "picker.file": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件栏标签" },
-    "picker.colName": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：名称" },
-    "picker.colSize": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：大小" },
-    "picker.colModified": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器表头：修改日期" },
-    "picker.open": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器确认打开按钮" },
-    "picker.openFolderTitle": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器打开文件夹标题" },
-    "picker.openFileTitle": { "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器打开文件标题" },
+    "analysis.greenFrame.hidden": {
+      "group": "analysis",
+      "spec": "ANALYSIS-04",
+      "desc": "绿框未显示读屏状态"
+    },
+    "analysis.greenFrame.shown": {
+      "group": "analysis",
+      "spec": "ANALYSIS-04",
+      "desc": "绿框已显示读屏状态"
+    },
+    "analysis.greenFrame.helpToggle": {
+      "group": "analysis",
+      "spec": "ANALYSIS-04",
+      "desc": "细节预览绿框操作提示（初始）"
+    },
+    "analysis.greenFrame.helpShow": {
+      "group": "analysis",
+      "spec": "ANALYSIS-04",
+      "desc": "细节预览绿框操作提示（显示）"
+    },
+    "analysis.greenFrame.helpClear": {
+      "group": "analysis",
+      "spec": "ANALYSIS-04",
+      "desc": "细节预览绿框操作提示（清除）"
+    },
+    "picker.folder": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器文件夹栏标签"
+    },
+    "picker.file": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器文件栏标签"
+    },
+    "picker.colName": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器表头：名称"
+    },
+    "picker.colSize": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器表头：大小"
+    },
+    "picker.colModified": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器表头：修改日期"
+    },
+    "picker.open": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器确认打开按钮"
+    },
+    "picker.openFolderTitle": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器打开文件夹标题"
+    },
+    "picker.openFileTitle": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器打开文件标题"
+    },
     "picker.folderItemCount": {
-      "group": "picker", "spec": "OPEN-01", "desc": "Web 选择器文件夹项数读屏标签",
-      "params": { "folder": "string", "count": "int" },
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "Web 选择器文件夹项数读屏标签",
+      "params": {
+        "folder": "string",
+        "count": "int"
+      },
       "plural": "count"
     },
-
-    "settings.title": { "group": "settings", "spec": "SETTINGS-01", "desc": "设置窗口标题" },
-    "settings.windowTitle": {
-      "group": "settings", "spec": "SETTINGS-01", "desc": "带产品名的设置窗口标题",
-      "params": { "appName": "string" }
+    "settings.title": {
+      "group": "settings",
+      "spec": "SETTINGS-01",
+      "desc": "设置窗口标题"
     },
-    "settings.category.file": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：文件" },
-    "settings.category.preview": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：预览" },
-    "settings.category.control": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：控制" },
-    "settings.category.exif": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：EXIF" },
-    "settings.category.ai": { "group": "settings", "spec": "SETTINGS-02", "desc": "设置分类：AI" },
-    "settings.category.fileSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端文件分类副标题" },
-    "settings.category.previewSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端预览分类副标题" },
-    "settings.category.controlSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "iOS 移动端控制分类副标题" },
-    "settings.category.controlAndroidSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "Android 移动端控制分类副标题" },
-    "settings.category.exifSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端 EXIF 分类副标题" },
-    "settings.category.aiSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端 AI 版分类副标题" },
-    "settings.category.aiStandardSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "移动端标准版 AI 分类副标题" },
-
-    "settings.file.sameNameTitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "同名合并开关标题" },
-    "settings.file.sameNameSubtitle": { "group": "settings", "spec": "SETTINGS-02", "desc": "同名合并开关说明" },
-    "settings.file.formatsHeader": { "group": "settings", "spec": "SETTINGS-02", "desc": "支持的文件格式分组标题" },
-    "settings.file.cacheGroup": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存与预加载分组标题" },
-    "settings.file.decodeThreads": { "group": "settings", "spec": "SETTINGS-06", "desc": "后台解码线程项" },
-    "settings.file.cacheMemory": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存内存上限项" },
-    "settings.file.cacheCount": { "group": "settings", "spec": "SETTINGS-06", "desc": "缓存数量上限项" },
-    "settings.file.preloadForward": { "group": "settings", "spec": "SETTINGS-06", "desc": "下一张预载数量项" },
-    "settings.file.preloadBackward": { "group": "settings", "spec": "SETTINGS-06", "desc": "上一张预载数量项" },
-    "settings.file.preloadCenter": { "group": "settings", "spec": "SETTINGS-06", "desc": "列表滚动预载数量项" },
-    "settings.file.preloadDelay": { "group": "settings", "spec": "SETTINGS-06", "desc": "滚动预载延时项" },
+    "settings.windowTitle": {
+      "group": "settings",
+      "spec": "SETTINGS-01",
+      "desc": "带产品名的设置窗口标题",
+      "params": {
+        "appName": "string"
+      }
+    },
+    "settings.category.file": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "设置分类：文件"
+    },
+    "settings.category.preview": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "设置分类：预览"
+    },
+    "settings.category.control": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "设置分类：控制"
+    },
+    "settings.category.exif": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "设置分类：EXIF"
+    },
+    "settings.category.ai": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "设置分类：AI"
+    },
+    "settings.category.fileSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "移动端文件分类副标题"
+    },
+    "settings.category.previewSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "移动端预览分类副标题"
+    },
+    "settings.category.controlSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "iOS 移动端控制分类副标题"
+    },
+    "settings.category.controlAndroidSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "Android 移动端控制分类副标题"
+    },
+    "settings.category.exifSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "移动端 EXIF 分类副标题"
+    },
+    "settings.category.aiSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "移动端 AI 版分类副标题"
+    },
+    "settings.category.aiStandardSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "移动端标准版 AI 分类副标题"
+    },
+    "settings.file.sameNameTitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "同名合并开关标题"
+    },
+    "settings.file.sameNameSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "同名合并开关说明"
+    },
+    "settings.file.formatsHeader": {
+      "group": "settings",
+      "spec": "SETTINGS-02",
+      "desc": "支持的文件格式分组标题"
+    },
+    "settings.file.cacheGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "缓存与预加载分组标题"
+    },
+    "settings.file.decodeThreads": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "后台解码线程项"
+    },
+    "settings.file.cacheMemory": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "缓存内存上限项"
+    },
+    "settings.file.cacheCount": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "缓存数量上限项"
+    },
+    "settings.file.preloadForward": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "下一张预载数量项"
+    },
+    "settings.file.preloadBackward": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "上一张预载数量项"
+    },
+    "settings.file.preloadCenter": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "列表滚动预载数量项"
+    },
+    "settings.file.preloadDelay": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "滚动预载延时项"
+    },
     "settings.file.cache.systemMemory": {
-      "group": "settings", "spec": "SETTINGS-06", "desc": "系统物理内存提示行",
-      "params": { "total": "string", "available": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "系统物理内存提示行",
+      "params": {
+        "total": "string",
+        "available": "string"
+      }
     },
     "settings.file.cache.capacityBoth": {
-      "group": "settings", "spec": "SETTINGS-06", "desc": "双档可缓存张数估算",
-      "params": { "screen": "string", "full": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "双档可缓存张数估算",
+      "params": {
+        "screen": "string",
+        "full": "string"
+      }
     },
     "settings.file.cache.capacityScreenOnly": {
-      "group": "settings", "spec": "SETTINGS-06", "desc": "仅适屏档可估算时的提示",
-      "params": { "screen": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "仅适屏档可估算时的提示",
+      "params": {
+        "screen": "string"
+      }
     },
     "settings.file.cache.capacityFullOnly": {
-      "group": "settings", "spec": "SETTINGS-06", "desc": "仅完整档可估算时的提示",
-      "params": { "full": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "仅完整档可估算时的提示",
+      "params": {
+        "full": "string"
+      }
     },
-    "settings.file.cache.capacityUnknown": { "group": "settings", "spec": "SETTINGS-06", "desc": "两档缓存容量均未知时的提示" },
-    "settings.file.cache.unknown": { "group": "settings", "spec": "SETTINGS-06", "desc": "内存或容量未知占位" },
-    "settings.file.cache.overTotal": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过系统总内存上限警告" },
-    "settings.file.cache.overBudget": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过应用内存上限警告" },
-    "settings.file.cache.overAvailable": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过系统可用内存上限警告" },
-    "settings.file.cache.overDevice": { "group": "settings", "spec": "SETTINGS-06", "desc": "超过设备缓存上限警告" },
-
-    "settings.preview.zoomIndicator": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放时显示指示器开关" },
-    "settings.preview.presets": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放比例预设分组标题" },
-    "settings.preview.addPreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "添加缩放预设按钮" },
-    "settings.preview.removePreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "移除缩放预设按钮" },
-    "settings.preview.presetPercentLabel": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放预设输入框读屏标签" },
-    "settings.preview.presetInputHint": { "group": "settings", "spec": "SETTINGS-07", "desc": "缩放预设输入框辅助提示" },
-    "settings.preview.invalidPreset": { "group": "settings", "spec": "SETTINGS-07", "desc": "非法缩放预设输入校验提示" },
-
-    "settings.layout.groupTitle": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式分组标题" },
-    "settings.layout.sidebarTitle": { "group": "settings", "spec": "SETTINGS-08", "desc": "边栏布局位置标题" },
-    "settings.layout.rowName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：上下" },
-    "settings.layout.rowDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "上下布局说明" },
-    "settings.layout.colName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：左右" },
-    "settings.layout.colDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "左右布局说明" },
-    "settings.layout.autoName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：自动" },
-    "settings.layout.autoDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "自动布局说明" },
-    "settings.layout.phoneName": { "group": "settings", "spec": "SETTINGS-08", "desc": "布局模式：手机" },
-    "settings.layout.phoneDesc": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机布局说明" },
-
-    "settings.control.commandsGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏功能分组标题" },
-    "settings.control.appleKeyboardGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "macOS 苹果键盘映射分组标题" },
-    "settings.control.keyboardGroup": { "group": "settings", "spec": "SETTINGS-08", "desc": "iOS 键盘映射分组标题" },
-    "settings.control.useAppleKeyboard": { "group": "settings", "spec": "SETTINGS-08", "desc": "使用苹果键盘开关" },
-    "settings.control.mappingNone": { "group": "settings", "spec": "SETTINGS-08", "desc": "修饰键映射：不映射" },
-    "settings.control.checked": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏命令已勾选状态" },
-    "settings.control.checkedHiddenOnPhone": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机形态已勾选但不在控制栏显示状态" },
-    "settings.control.unchecked": { "group": "settings", "spec": "SETTINGS-08", "desc": "控制栏命令未勾选状态" },
-    "settings.control.enabled": { "group": "settings", "spec": "SETTINGS-08", "desc": "命令已启用读屏状态" },
-    "settings.control.disabled": { "group": "settings", "spec": "SETTINGS-08", "desc": "命令未启用读屏状态" },
-    "settings.control.hiddenOnPhoneSuffix": { "group": "settings", "spec": "SETTINGS-08", "desc": "手机形态未显示状态后缀" },
-
-    "settings.hotkey.unset": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键槽位未设置占位" },
-    "settings.hotkey.recording": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键录制中占位" },
-    "settings.hotkey.recordHint": { "group": "settings", "spec": "SETTINGS-11", "desc": "桌面快捷键录制提示" },
-    "settings.hotkey.recordHintMac": { "group": "settings", "spec": "SETTINGS-11", "desc": "macOS 快捷键录制提示" },
-    "settings.hotkey.recordingAriaSuffix": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键录制中读屏提示后缀" },
-    "settings.hotkey.clear": { "group": "settings", "spec": "SETTINGS-11", "desc": "清空快捷键绑定动作" },
+    "settings.file.cache.capacityUnknown": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "两档缓存容量均未知时的提示"
+    },
+    "settings.file.cache.unknown": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "内存或容量未知占位"
+    },
+    "settings.file.cache.overTotal": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "超过系统总内存上限警告"
+    },
+    "settings.file.cache.overBudget": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "超过应用内存上限警告"
+    },
+    "settings.file.cache.overAvailable": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "超过系统可用内存上限警告"
+    },
+    "settings.file.cache.overDevice": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "超过设备缓存上限警告"
+    },
+    "settings.preview.zoomIndicator": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "缩放时显示指示器开关"
+    },
+    "settings.preview.presets": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "缩放比例预设分组标题"
+    },
+    "settings.preview.addPreset": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "添加缩放预设按钮"
+    },
+    "settings.preview.removePreset": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "移除缩放预设按钮"
+    },
+    "settings.preview.presetPercentLabel": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "缩放预设输入框读屏标签"
+    },
+    "settings.preview.presetInputHint": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "缩放预设输入框辅助提示"
+    },
+    "settings.preview.invalidPreset": {
+      "group": "settings",
+      "spec": "SETTINGS-07",
+      "desc": "非法缩放预设输入校验提示"
+    },
+    "settings.layout.groupTitle": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "布局模式分组标题"
+    },
+    "settings.layout.sidebarTitle": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "边栏布局位置标题"
+    },
+    "settings.layout.rowName": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "布局模式：上下"
+    },
+    "settings.layout.rowDesc": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "上下布局说明"
+    },
+    "settings.layout.colName": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "布局模式：左右"
+    },
+    "settings.layout.colDesc": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "左右布局说明"
+    },
+    "settings.layout.autoName": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "布局模式：自动"
+    },
+    "settings.layout.autoDesc": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "自动布局说明"
+    },
+    "settings.layout.phoneName": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "布局模式：手机"
+    },
+    "settings.layout.phoneDesc": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "手机布局说明"
+    },
+    "settings.control.commandsGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "控制栏功能分组标题"
+    },
+    "settings.control.appleKeyboardGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "macOS 苹果键盘映射分组标题"
+    },
+    "settings.control.keyboardGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "iOS 键盘映射分组标题"
+    },
+    "settings.control.useAppleKeyboard": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "使用苹果键盘开关"
+    },
+    "settings.control.mappingNone": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "修饰键映射：不映射"
+    },
+    "settings.control.checked": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "控制栏命令已勾选状态"
+    },
+    "settings.control.checkedHiddenOnPhone": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "手机形态已勾选但不在控制栏显示状态"
+    },
+    "settings.control.unchecked": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "控制栏命令未勾选状态"
+    },
+    "settings.control.enabled": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "命令已启用读屏状态"
+    },
+    "settings.control.disabled": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "命令未启用读屏状态"
+    },
+    "settings.control.hiddenOnPhoneSuffix": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "手机形态未显示状态后缀"
+    },
+    "settings.hotkey.unset": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "快捷键槽位未设置占位"
+    },
+    "settings.hotkey.recording": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "快捷键录制中占位"
+    },
+    "settings.hotkey.recordHint": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "桌面快捷键录制提示"
+    },
+    "settings.hotkey.recordHintMac": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "macOS 快捷键录制提示"
+    },
+    "settings.hotkey.recordingAriaSuffix": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "快捷键录制中读屏提示后缀"
+    },
+    "settings.hotkey.clear": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "清空快捷键绑定动作"
+    },
     "settings.hotkey.clearPrimaryAria": {
-      "group": "settings", "spec": "SETTINGS-11", "desc": "清空主快捷键绑定读屏名",
-      "params": { "name": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "清空主快捷键绑定读屏名",
+      "params": {
+        "name": "string"
+      }
     },
     "settings.hotkey.clearSecondaryAria": {
-      "group": "settings", "spec": "SETTINGS-11", "desc": "清空次快捷键绑定读屏名",
-      "params": { "name": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "清空次快捷键绑定读屏名",
+      "params": {
+        "name": "string"
+      }
     },
     "settings.hotkey.primaryLabel": {
-      "group": "settings", "spec": "SETTINGS-11", "desc": "主快捷键槽位读屏前缀",
-      "params": { "binding": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "主快捷键槽位读屏前缀",
+      "params": {
+        "binding": "string"
+      }
     },
     "settings.hotkey.secondaryLabel": {
-      "group": "settings", "spec": "SETTINGS-11", "desc": "次快捷键槽位读屏前缀",
-      "params": { "binding": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "次快捷键槽位读屏前缀",
+      "params": {
+        "binding": "string"
+      }
     },
-    "settings.hotkey.conflictSuffix": { "group": "settings", "spec": "SETTINGS-11", "desc": "快捷键冲突读屏后缀" },
-    "settings.hotkey.moveUp": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序列表上移操作" },
-    "settings.hotkey.moveDown": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序列表下移操作" },
-    "settings.hotkey.reorderHandleAria": { "group": "settings", "spec": "SETTINGS-15", "desc": "排序把手辅助提示" },
-
-    "settings.exif.groupTitle": { "group": "settings", "spec": "SETTINGS-09", "desc": "EXIF 显示分组标题" },
-    "settings.exif.ratingGroup": { "group": "settings", "spec": "SETTINGS-09", "desc": "星级与写回分组标题" },
-    "settings.exif.showRating": { "group": "settings", "spec": "SETTINGS-09", "desc": "显示星级开关" },
-    "settings.exif.safeRating": { "group": "settings", "spec": "SETTINGS-09", "desc": "安全修改文件星级开关" },
-    "settings.exif.safeRatingSubtitle": { "group": "settings", "spec": "SETTINGS-09", "desc": "安全修改文件星级说明" },
-
-    "settings.ai.similarityGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "AI 页相似聚类分组标题" },
-    "settings.ai.threshold": { "group": "settings", "spec": "SETTINGS-10", "desc": "相似度阈值项" },
-    "settings.ai.maxResults": { "group": "settings", "spec": "SETTINGS-10", "desc": "相似聚类最多数量项" },
-    "settings.ai.diagnosisGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "分析诊断分组标题" },
-    "settings.ai.immediateDino": { "group": "settings", "spec": "SETTINGS-10", "desc": "即时计算 DINO 开关" },
-    "settings.ai.immediateCv": { "group": "settings", "spec": "SETTINGS-10", "desc": "即时计算 CV 开关" },
-    "settings.ai.databaseGroup": { "group": "settings", "spec": "SETTINGS-10", "desc": "特征数据库分组标题" },
-    "settings.ai.clearConfirmAgain": { "group": "settings", "spec": "SETTINGS-10", "desc": "二次点击确认清除按钮文案" },
-    "settings.ai.clearing": { "group": "settings", "spec": "SETTINGS-10", "desc": "清除特征数据库中状态" },
-    "settings.ai.cleared": { "group": "settings", "spec": "SETTINGS-10", "desc": "特征数据库已清除状态" },
+    "settings.hotkey.conflictSuffix": {
+      "group": "settings",
+      "spec": "SETTINGS-11",
+      "desc": "快捷键冲突读屏后缀"
+    },
+    "settings.hotkey.moveUp": {
+      "group": "settings",
+      "spec": "SETTINGS-15",
+      "desc": "排序列表上移操作"
+    },
+    "settings.hotkey.moveDown": {
+      "group": "settings",
+      "spec": "SETTINGS-15",
+      "desc": "排序列表下移操作"
+    },
+    "settings.hotkey.reorderHandleAria": {
+      "group": "settings",
+      "spec": "SETTINGS-15",
+      "desc": "排序把手辅助提示"
+    },
+    "settings.exif.groupTitle": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "EXIF 显示分组标题"
+    },
+    "settings.exif.ratingGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "星级与写回分组标题"
+    },
+    "settings.exif.showRating": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "显示星级开关"
+    },
+    "settings.exif.safeRating": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "安全修改文件星级开关"
+    },
+    "settings.exif.safeRatingSubtitle": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "安全修改文件星级说明"
+    },
+    "settings.ai.similarityGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "AI 页相似聚类分组标题"
+    },
+    "settings.ai.threshold": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "相似度阈值项"
+    },
+    "settings.ai.maxResults": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "相似聚类最多数量项"
+    },
+    "settings.ai.diagnosisGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "分析诊断分组标题"
+    },
+    "settings.ai.immediateDino": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "即时计算 DINO 开关"
+    },
+    "settings.ai.immediateCv": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "即时计算 CV 开关"
+    },
+    "settings.ai.databaseGroup": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "特征数据库分组标题"
+    },
+    "settings.ai.clearConfirmAgain": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "二次点击确认清除按钮文案"
+    },
+    "settings.ai.clearing": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库中状态"
+    },
+    "settings.ai.cleared": {
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "特征数据库已清除状态"
+    },
     "settings.ai.clearFailed": {
-      "group": "settings", "spec": "SETTINGS-10", "desc": "清除特征数据库失败状态",
-      "params": { "reason": "string" }
+      "group": "settings",
+      "spec": "SETTINGS-10",
+      "desc": "清除特征数据库失败状态",
+      "params": {
+        "reason": "string"
+      }
     },
-
-    "tools.title": { "group": "tools", "spec": "TOOLS-01", "desc": "工具窗口与导航标题" },
-    "tools.exif.title": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 详情工具名" },
-    "tools.exif.subtitle": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 详情工具副标题" },
-    "tools.exif.empty": { "group": "tools", "spec": "TOOLS-02", "desc": "当前照片无可用 EXIF 数据" },
-    "tools.exif.copyValue": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝值" },
-    "tools.exif.copyName": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝名称" },
-    "tools.exif.copyLine": { "group": "tools", "spec": "TOOLS-02", "desc": "EXIF 上下文菜单：拷贝整行" },
-    "tools.exif.copyHint": { "group": "tools", "spec": "TOOLS-02", "desc": "iOS EXIF 列表长按拷贝提示" },
-    "tools.diag.dinoTitle": { "group": "tools", "spec": "TOOLS-05", "desc": "AI 版 DINO 诊断工具名" },
-    "tools.diag.cvTitle": { "group": "tools", "spec": "TOOLS-06", "desc": "标准版 CV 诊断工具名" },
-    "tools.diag.dinoSubtitle": { "group": "tools", "spec": "TOOLS-05", "desc": "DINO 诊断工具副标题" },
-    "tools.diag.cvSubtitle": { "group": "tools", "spec": "TOOLS-06", "desc": "CV 诊断工具副标题" },
-    "tools.diag.dinoGridHeader": { "group": "tools", "spec": "TOOLS-05", "desc": "DINO 特征网格区标题" },
-    "tools.diag.cvGridHeader": { "group": "tools", "spec": "TOOLS-06", "desc": "CV 网格诊断区标题" },
-    "tools.diag.shakeHeader": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析区标题" },
-    "tools.diag.statusNotLoaded": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断页未加载状态" },
+    "tools.title": {
+      "group": "tools",
+      "spec": "TOOLS-01",
+      "desc": "工具窗口与导航标题"
+    },
+    "tools.exif.title": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "EXIF 详情工具名"
+    },
+    "tools.exif.subtitle": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "EXIF 详情工具副标题"
+    },
+    "tools.exif.empty": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "当前照片无可用 EXIF 数据"
+    },
+    "tools.exif.copyValue": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "EXIF 上下文菜单：拷贝值"
+    },
+    "tools.exif.copyName": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "EXIF 上下文菜单：拷贝名称"
+    },
+    "tools.exif.copyLine": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "EXIF 上下文菜单：拷贝整行"
+    },
+    "tools.exif.copyHint": {
+      "group": "tools",
+      "spec": "TOOLS-02",
+      "desc": "iOS EXIF 列表长按拷贝提示"
+    },
+    "tools.diag.dinoTitle": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "AI 版 DINO 诊断工具名"
+    },
+    "tools.diag.cvTitle": {
+      "group": "tools",
+      "spec": "TOOLS-06",
+      "desc": "标准版 CV 诊断工具名"
+    },
+    "tools.diag.dinoSubtitle": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "DINO 诊断工具副标题"
+    },
+    "tools.diag.cvSubtitle": {
+      "group": "tools",
+      "spec": "TOOLS-06",
+      "desc": "CV 诊断工具副标题"
+    },
+    "tools.diag.dinoGridHeader": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "DINO 特征网格区标题"
+    },
+    "tools.diag.cvGridHeader": {
+      "group": "tools",
+      "spec": "TOOLS-06",
+      "desc": "CV 网格诊断区标题"
+    },
+    "tools.diag.shakeHeader": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析区标题"
+    },
+    "tools.diag.statusNotLoaded": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断页未加载状态"
+    },
     "tools.diag.statusComputing": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "诊断页计算中状态",
-      "params": { "name": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断页计算中状态",
+      "params": {
+        "name": "string"
+      }
     },
-    "tools.diag.statusUndecodable": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断页无法解码图片状态" },
+    "tools.diag.statusUndecodable": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断页无法解码图片状态"
+    },
     "tools.diag.statusFailed": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "诊断页分析失败状态",
-      "params": { "reason": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断页分析失败状态",
+      "params": {
+        "reason": "string"
+      }
     },
-    "tools.diag.tileThumbnail": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：原图缩略图" },
-    "tools.diag.tilePca": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：DINO PCA" },
+    "tools.diag.tileThumbnail": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断瓦片：原图缩略图"
+    },
+    "tools.diag.tilePca": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断瓦片：DINO PCA"
+    },
     "tools.diag.tileCosine": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：Cosine 相似度说明",
-      "params": { "x": "int", "y": "int" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断瓦片：Cosine 相似度说明",
+      "params": {
+        "x": "int",
+        "y": "int"
+      }
     },
-    "tools.diag.tileSharpness": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：锐度" },
-    "tools.diag.tileShake": { "group": "tools", "spec": "TOOLS-05", "desc": "诊断瓦片：抖动拖影" },
+    "tools.diag.tileSharpness": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断瓦片：锐度"
+    },
+    "tools.diag.tileShake": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "诊断瓦片：抖动拖影"
+    },
     "tools.diag.rigid.samples": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：样本格数",
-      "params": { "count": "int", "percent": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：样本格数",
+      "params": {
+        "count": "int",
+        "percent": "string"
+      }
     },
     "tools.diag.rigid.weight": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：权重和",
-      "params": { "value": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：权重和",
+      "params": {
+        "value": "string"
+      }
     },
     "tools.diag.rigid.translation": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：平移量",
-      "params": { "px": "string", "percent": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：平移量",
+      "params": {
+        "px": "string",
+        "percent": "string"
+      }
     },
     "tools.diag.rigid.rotation": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：旋转量",
-      "params": { "rad": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：旋转量",
+      "params": {
+        "rad": "string"
+      }
     },
     "tools.diag.rigid.residual": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：残差",
-      "params": { "px": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：残差",
+      "params": {
+        "px": "string"
+      }
     },
     "tools.diag.rigid.consistencyGlobal": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：全局一致性",
-      "params": { "value": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：全局一致性",
+      "params": {
+        "value": "string"
+      }
     },
     "tools.diag.rigid.consistencyLocal": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：局部一致性",
-      "params": { "value": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：局部一致性",
+      "params": {
+        "value": "string"
+      }
     },
     "tools.diag.rigid.verdict": {
-      "group": "tools", "spec": "TOOLS-05", "desc": "抖动分析指标：判定结果",
-      "params": { "label": "string" }
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动分析指标：判定结果",
+      "params": {
+        "label": "string"
+      }
     },
-    "tools.diag.verdict.insufficient": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：信息不足" },
-    "tools.diag.verdict.stationary": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：静止纹理" },
-    "tools.diag.verdict.strongRotation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：强旋转抖动" },
-    "tools.diag.verdict.rotation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：旋转抖动" },
-    "tools.diag.verdict.translation": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：平移抖动" },
-    "tools.diag.verdict.chaotic": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：混乱场景" },
-    "tools.diag.verdict.weak": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：弱信号/难判" },
-    "tools.diag.verdict.unknown": { "group": "tools", "spec": "TOOLS-05", "desc": "抖动判定：未知" }
+    "tools.diag.verdict.insufficient": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：信息不足"
+    },
+    "tools.diag.verdict.stationary": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：静止纹理"
+    },
+    "tools.diag.verdict.strongRotation": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：强旋转抖动"
+    },
+    "tools.diag.verdict.rotation": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：旋转抖动"
+    },
+    "tools.diag.verdict.translation": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：平移抖动"
+    },
+    "tools.diag.verdict.chaotic": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：混乱场景"
+    },
+    "tools.diag.verdict.weak": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：弱信号/难判"
+    },
+    "tools.diag.verdict.unknown": {
+      "group": "tools",
+      "spec": "TOOLS-05",
+      "desc": "抖动判定：未知"
+    },
+    "hint.zoomIndicator": {
+      "group": "hint",
+      "spec": "IMAGE-06",
+      "desc": "缩放指示器（导航图）无障碍名称"
+    },
+    "hint.zoomIndicatorValue": {
+      "group": "hint",
+      "spec": "IMAGE-06",
+      "desc": "带当前缩放百分比的缩放指示器无障碍名称",
+      "params": {
+        "zoom": "string"
+      }
+    },
+    "toolbar.exifBlockAccessibility": {
+      "group": "toolbar",
+      "spec": "TOOLBAR-05",
+      "desc": "移动端EXIF摘要块无障碍名称"
+    },
+    "window.fullScreen": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏进入全屏按钮名称"
+    },
+    "window.exitFullScreen": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏退出全屏按钮名称"
+    },
+    "window.minimize": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏最小化按钮名称"
+    },
+    "window.maximize": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏最大化按钮名称"
+    },
+    "window.restore": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏还原窗口按钮名称"
+    },
+    "window.close": {
+      "group": "window",
+      "spec": "SHELL-06",
+      "desc": "桌面标题栏关闭窗口按钮名称"
+    }
   }
 }

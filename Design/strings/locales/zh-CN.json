@@ -3,7 +3,6 @@
   "strings": {
     "app.name.standard": "PhotoViewer",
     "app.name.ai": "PhotoViewer AI",
-
     "pattern.failure.target": "{action}：{target}",
     "pattern.failure.targetReason": "{action}：{target}（{reason}）",
     "pattern.failure.targetAdvice": "{action}：{target}，{advice}",
@@ -16,7 +15,6 @@
     "pattern.detail.targetReasonAdvice": "{target}（{reason}），{advice}",
     "pattern.listSeparator": "；",
     "pattern.itemDetail": "{name}：{detail}",
-
     "hint.empty.desktopPrefix": "点击打开文件",
     "hint.empty.desktopSuffix": "拖拽照片到此处",
     "hint.empty.touchPrefix": "点击打开文件夹",
@@ -27,7 +25,6 @@
     "hint.computing": "计算中…",
     "hint.canvasLabel": "主图",
     "hint.photoCanvasLabel": "照片{name}",
-
     "action.openFile": "无法打开",
     "action.openFolder": "无法读取文件夹",
     "action.writeRating": "无法写入星级",
@@ -39,7 +36,6 @@
     "action.readSettings": "无法读取设置",
     "action.saveSettings": "无法保存设置",
     "action.backupSettings": "无法备份设置文件",
-
     "status.unnamedTarget": "所选项目",
     "status.folderFallbackName": "文件夹",
     "status.enhanceClosedForMemory": "内存不足，已关闭雾天增强",
@@ -49,7 +45,6 @@
     "status.ratingSavedToDatabaseOnly": "已仅写入星级数据库",
     "status.ratingFallbackToDatabaseOnly": "原文件不支持写入内嵌XMP，已仅写入星级数据库",
     "status.noPhoto": "无照片",
-
     "advice.reselect": "请重新选择",
     "advice.retry": "请重试",
     "advice.noFilesModified": "未修改任何文件",
@@ -61,7 +56,6 @@
     "advice.cannotSaveChanges": "当前无法保存更改",
     "advice.backedUpAndReset": "已备份为{backupPath}，并已恢复默认设置",
     "advice.changesNotSaved": "未保存更改",
-
     "reason.unknown": "未知错误",
     "reason.canceled": "操作已取消",
     "reason.accessDenied": "没有访问权限",
@@ -102,7 +96,6 @@
     "reason.rawEnvironmentNotReady": "RAW图像处理环境尚未就绪",
     "reason.jpegColorSpaceFailed": "无法读取或应用JPEG照片的色彩空间",
     "reason.canvasUnsupported": "当前浏览器环境不支持画布绘制",
-
     "reason.xmpInvalid": "XMP元数据格式损坏或无法解析",
     "reason.xmpEmpty": "XMP元数据为空或无法解析",
     "reason.xmpUnreadable": "XMP元数据无法读取",
@@ -151,7 +144,6 @@
     "reason.webpInvalid": "不是有效的WebP文件或文件已损坏",
     "reason.webpMultipleXmp": "WebP包含多份XMP元数据，无法确定写入目标",
     "reason.webpEmptyXmp": "WebP中的XMP数据为空",
-
     "reason.ratingSuperseded": "已被同组更新的星级请求取代",
     "reason.ratingCanceledBeforeWrite": "写入开始前操作已取消",
     "reason.ratingSourceReadFailed": "读取星级来源失败（{detail}）",
@@ -168,26 +160,22 @@
     "reason.ratingSourceValueMismatch": "{name}当前为{actual}，期望{expected}",
     "reason.ratingRestoreMismatch": "恢复后的磁盘星级为{actual}，与写入前不一致",
     "reason.ratingEnumerateAfterWriteFailed": "写入后重新扫描星级来源失败（{detail}）",
-
     "reason.databaseAmbiguousMatch": "存在多张拍摄信息相同的照片，无法唯一匹配星级数据库",
     "reason.databaseMissingPhotoInfo": "缺少拍摄时间等可识别信息，无法匹配星级数据库",
     "reason.databaseMissingExifInfo": "缺少EXIF拍摄时间或照片标识信息，无法匹配星级数据库",
     "reason.databaseNoResult": "写入星级数据库未返回结果",
     "reason.databaseAssetNotFound": "星级数据库中不存在对应照片记录",
     "reason.databaseMetadataReadFailed": "无法读取照片EXIF识别信息",
-
     "reason.settingsVersionTooNew": "设置文件版本{version}高于当前支持范围",
     "reason.settingsLegacyBackupFailed": "旧版设置文件无法备份",
     "reason.settingsLegacyReset": "设置文件为旧版本",
     "reason.settingsCorrupted": "设置文件已损坏",
     "reason.settingsCorruptedBackupFailed": "设置文件已损坏且无法备份",
     "reason.settingsReadOnlyProtected": "设置处于只读保护状态",
-
     "reason.aiModelMissing": "未找到AI分析模型文件",
     "reason.aiModelIncompatible": "AI模型文件不完整或版本不兼容",
     "reason.aiSessionOutOfMemory": "AI分析所需内存不足",
     "reason.aiPreprocessFailed": "图像预处理失败，无法用于AI分析",
-
     "rating.state.rated": "已标星",
     "rating.state.missing": "无星级",
     "rating.state.rejected": "已拒绝",
@@ -219,7 +207,6 @@
     "reason.sidecarReadFailed": "读取同名.xmp文件失败（{detail}）",
     "reason.shareTempCacheFailed": "无法写入临时缓存",
     "reason.xmpWriteFailed": "写入XMP星级失败（{detail}）",
-
     "sync.badge.noStandard": "无标准",
     "sync.badge.ambiguous": "不唯一",
     "sync.badge.noFile": "无文件",
@@ -244,7 +231,6 @@
     "sync.detail.sidecarCreationDisabled": "未允许新建.xmp文件",
     "sync.detail.targetConflict": "目标已有不同的非零星级",
     "sync.detail.targetHigherOrEqual": "目标星级不低于标准",
-
     "dialog.clearDatabase.title": "清除特征数据库",
     "dialog.clearDatabase.body": "已提取的DINO / CV特征与缓存将被清除，此操作不可撤销。",
     "dialog.clearDatabase.confirm": "清除",
@@ -256,7 +242,6 @@
     "format.milliseconds": "{value}ms",
     "format.unit.thread": "线程",
     "format.unit.photo": "张",
-
     "menu.openFile": "打开文件…",
     "menu.openFolder": "打开文件夹…",
     "menu.share": "分享",
@@ -275,7 +260,6 @@
     "menu.mac.tools": "工具",
     "menu.mac.actions": "操作",
     "menu.mac.exifDetails": "EXIF详情…",
-
     "command.open": "打开文件",
     "command.previous": "上一张",
     "command.next": "下一张",
@@ -292,7 +276,6 @@
     "command.toggleEnhance": "雾天增强",
     "command.tooltipWithBindings": "{name}（{bindings}）",
     "command.bindingSeparator": " / ",
-
     "exif.aperture": "光圈",
     "exif.shutter": "快门",
     "exif.iso": "ISO",
@@ -304,7 +287,6 @@
     "exif.exposureBias": "曝光补偿",
     "exif.whiteBalance": "白平衡",
     "exif.flash": "闪光灯",
-
     "filter.sort.name": "文件名",
     "filter.sort.date": "拍摄时间",
     "filter.sort.size": "文件大小",
@@ -337,7 +319,6 @@
     "filter.sectionAria": "{title}：{value}",
     "filter.capsuleAria": "排序方式：{sort}，排序方向：{order}，星级筛选：{rating}，{count}",
     "filter.iosHint": "下拉选择排序、方向与星级筛选",
-
     "similarity.panelLabel": "相似聚类面板",
     "similarity.toggleTooltip": "展开/关闭相似聚类面板",
     "similarity.empty.notExtracted": "尚未提取特征",
@@ -350,14 +331,12 @@
     "similarity.error.interruptedExit": "提取已中断（应用退出）",
     "similarity.error.interruptedBackground": "提取已中断（应用进入后台）",
     "similarity.error.extractFailed": "特征提取失败（{reason}）",
-
     "toolbar.region": "控制栏",
     "toolbar.previousNext": "上一张/下一张",
     "toolbar.commands": "命令",
     "toolbar.exifSummary": "EXIF摘要",
     "toolbar.exifDetail": "EXIF详情",
     "toolbar.toolsTooltip": "工具",
-
     "analysis.region": "分析栏",
     "analysis.tile.focus": "对焦点",
     "analysis.tile.center": "中心",
@@ -374,7 +353,6 @@
     "analysis.greenFrame.helpToggle": "按Enter或空格显示绿框，再按一次或Esc清除",
     "analysis.greenFrame.helpShow": "按Enter或空格显示绿框",
     "analysis.greenFrame.helpClear": "按Enter或空格清除绿框，Esc也可清除",
-
     "picker.folder": "文件夹",
     "picker.file": "文件",
     "picker.colName": "名称",
@@ -383,7 +361,6 @@
     "picker.open": "打开",
     "picker.openFolderTitle": "打开文件夹",
     "picker.openFileTitle": "打开文件",
-
     "settings.title": "设置",
     "settings.windowTitle": "{appName}设置",
     "settings.category.file": "文件",
@@ -398,7 +375,6 @@
     "settings.category.exifSubtitle": "EXIF显示项与星级写回策略",
     "settings.category.aiSubtitle": "相似聚类阈值与即时计算",
     "settings.category.aiStandardSubtitle": "即时分析计算",
-
     "settings.file.sameNameTitle": "同名文件视为同一张图片",
     "settings.file.sameNameSubtitle": "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
     "settings.file.formatsHeader": "支持的文件格式",
@@ -420,7 +396,6 @@
     "settings.file.cache.overBudget": "（当前设置超过应用内存上限）",
     "settings.file.cache.overAvailable": "（当前设置超过系统可用内存上限）",
     "settings.file.cache.overDevice": "（当前设置超过设备缓存上限）",
-
     "settings.preview.zoomIndicator": "缩放时显示指示器",
     "settings.preview.presets": "缩放比例预设",
     "settings.preview.addPreset": "添加预设",
@@ -428,7 +403,6 @@
     "settings.preview.presetPercentLabel": "缩放比例百分比",
     "settings.preview.presetInputHint": "输入百分比，按Enter或失焦提交",
     "settings.preview.invalidPreset": "请输入大于0且不超过1600%的数字",
-
     "settings.layout.groupTitle": "布局模式",
     "settings.layout.sidebarTitle": "边栏布局位置",
     "settings.layout.rowName": "上下",
@@ -439,7 +413,6 @@
     "settings.layout.autoDesc": "随窗口纵横比自动切换上下或左右布局",
     "settings.layout.phoneName": "手机",
     "settings.layout.phoneDesc": "按手机屏幕排布，操作区靠近手指",
-
     "settings.control.commandsGroup": "控制栏功能",
     "settings.control.appleKeyboardGroup": "苹果键盘映射",
     "settings.control.keyboardGroup": "键盘映射",
@@ -451,7 +424,6 @@
     "settings.control.enabled": "已启用",
     "settings.control.disabled": "未启用",
     "settings.control.hiddenOnPhoneSuffix": "，未在手机控制栏显示",
-
     "settings.hotkey.unset": "未设置",
     "settings.hotkey.recording": "按下按键…",
     "settings.hotkey.recordHint": "点击录制；Delete清空，Esc取消",
@@ -466,13 +438,11 @@
     "settings.hotkey.moveUp": "上移",
     "settings.hotkey.moveDown": "下移",
     "settings.hotkey.reorderHandleAria": "排序把手：轻点打开上移/下移菜单，长按拖动",
-
     "settings.exif.groupTitle": "EXIF显示",
     "settings.exif.ratingGroup": "星级与写回",
     "settings.exif.showRating": "显示星级",
     "settings.exif.safeRating": "安全修改文件星级",
     "settings.exif.safeRatingSubtitle": "写回前校验文件状态，降低损坏原文件风险",
-
     "settings.ai.similarityGroup": "相似聚类",
     "settings.ai.threshold": "相似度阈值",
     "settings.ai.maxResults": "最多数量",
@@ -484,7 +454,6 @@
     "settings.ai.clearing": "清除中…",
     "settings.ai.cleared": "已清除",
     "settings.ai.clearFailed": "清除失败（{reason}）",
-
     "tools.title": "工具",
     "tools.exif.title": "EXIF详情",
     "tools.exif.subtitle": "完整元数据与多格式切换",
@@ -524,7 +493,16 @@
     "tools.diag.verdict.translation": "平移抖动",
     "tools.diag.verdict.chaotic": "混乱场景",
     "tools.diag.verdict.weak": "弱信号/难判",
-    "tools.diag.verdict.unknown": "未知"
+    "tools.diag.verdict.unknown": "未知",
+    "hint.zoomIndicator": "缩放指示器",
+    "hint.zoomIndicatorValue": "缩放指示器{zoom}",
+    "toolbar.exifBlockAccessibility": "EXIF信息，点击查看详情",
+    "window.fullScreen": "全屏",
+    "window.exitFullScreen": "退出全屏",
+    "window.minimize": "最小化",
+    "window.maximize": "最大化",
+    "window.restore": "还原",
+    "window.close": "关闭"
   },
   "plurals": {
     "format.photoCount": {
