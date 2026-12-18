@@ -136,15 +136,16 @@ export function mountRatingPopover(host, ctx) {
 
         const nameFontSize = t("popup.ratingSources.nameFontSize");
         const metaFontSize = t("popup.ratingSources.metaFontSize");
-        // RATING-04：与拍摄时间并排放不下时独占首行，文件名按实际字体中间省略。
+        // RATING-04 / RATING-07：非冲突单条目文件名与拍摄时间同行；放不下时间时隐藏时间并保持单行。
         const metaWidth = dateText ? measureText(dateText, metaFontSize, 400) : 0;
         const available = metrics.entryWidth - metrics.entryPadding * 2;
         const gap = dateText ? metrics.labelGap : 0;
-        const long = measureText(nameText, nameFontSize, 400) + gap + metaWidth > available;
+        const nameWidth = measureText(nameText, nameFontSize, 400);
+        const showTime = Boolean(dateText) && nameWidth + gap + metaWidth <= available + 0.5;
+        const nameAvailable = showTime ? available - gap - metaWidth : available;
         name.setAttribute("aria-label", nameText);
-        setText(name, long ? ellipsize(nameText, available) : nameText);
-        if (long) entry.classList.add("is-long");
-        if (dateText) {
+        setText(name, nameWidth > nameAvailable ? ellipsize(nameText, nameAvailable) : nameText);
+        if (showTime) {
             meta.append(el("span", { class: "pv-rating-source-date" }, dateText));
             info.append(name, meta);
         } else {

@@ -480,6 +480,25 @@ internal static class WindowsControlStyles
         Apply();
     }
 
+    /// <summary>
+    /// 胶片卡片与相似面板卡片内的星级槽位：四态底色与描边一律保持透明，不呈现悬停/按下底色（FILM-05）。
+    /// </summary>
+    /// <param name="button">卡片星级槽位按钮。</param>
+    public static void ApplyHoverlessTransparentButton(Button button)
+    {
+        SetBrush(button, "ButtonBackground", Transparent);
+        SetBrush(button, "ButtonBackgroundPointerOver", Transparent);
+        SetBrush(button, "ButtonBackgroundPressed", Transparent);
+        SetBrush(button, "ButtonBackgroundDisabled", Transparent);
+        SetBrush(button, "ButtonBorderBrush", Transparent);
+        SetBrush(button, "ButtonBorderBrushPointerOver", Transparent);
+        SetBrush(button, "ButtonBorderBrushPressed", Transparent);
+        SetBrush(button, "ButtonBorderBrushDisabled", Transparent);
+        button.Background = new SolidColorBrush(Transparent);
+        button.BorderThickness = new Thickness(0);
+        button.Padding = new Thickness(0);
+    }
+
     /// <summary>按可用状态调整控件内容：禁用只降内容不透明度，控件底色与几何不变。</summary>
     /// <param name="control">按钮。</param>
     /// <param name="enabled">是否可用。</param>

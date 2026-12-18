@@ -412,13 +412,13 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         _enhanceBusy = new TextView(activity)
         {
             Text = Strings.Hint.Computing,
-            TextSize = 13,
+            TextSize = (float)DesignTokens.ImageBusyFontSize,
             Gravity = GravityFlags.Center,
             Visibility = ViewStates.Gone,
         };
         _enhanceBusy.SetTextColor(FromToken(DesignTokens.ColorStatusToastForeground));
         var busyBackground = new GradientDrawable();
-        busyBackground.SetColor(Color.Argb(217, 34, 34, 34)!);
+        busyBackground.SetColor(WithAlpha(DesignTokens.ColorImageBusyBackground, DesignTokens.ImageBusySurfaceOpacity));
         busyBackground.SetCornerRadius(AndroidUiTheme.Dp(activity, DesignTokens.ImageBusyCornerRadius));
         _enhanceBusy.Background = busyBackground;
         _sceneLayer.AddView(_enhanceBusy);
@@ -1455,7 +1455,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
                 }, item.Enabled));
         }
         menu.AddGroup(rows);
-        _photoMenu = menu.Show(_popupLayer, anchor, Strings.Menu.PanelLabel, entry ?? _photo, () => _photoMenu = null,
+        _photoMenu = menu.Show(_popupLayer, anchor, Strings.Menu.PanelLabel, entry, () => _photoMenu = null,
             anchoredToButton: entry != null);
     }
 

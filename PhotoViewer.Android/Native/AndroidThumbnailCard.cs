@@ -118,6 +118,7 @@ internal sealed class AndroidThumbnailCard : View
     {
         if (_tier == tier) return;
         _tier = tier;
+        _accessibility.InvalidateRoot();
         Invalidate();
     }
     /// <summary>第二行文字（相似聚类为百分比；null 表示拍摄时间）。</summary>
@@ -321,20 +322,7 @@ internal sealed class AndroidThumbnailCard : View
         }
         else
         {
-            using var placeholderPaint = AndroidUiTheme.TextPaint(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize,
-                Color.ParseColor("#777777")!);
-            if (_file.IsThumbnailLoading)
-            {
-                AndroidUiTheme.DrawCentered(canvas, "…", placeholderPaint, imageRect.CenterX(),
-                    imageRect.CenterY() + placeholderPaint.TextSize * .36f, imageRect.Width() - 6 * d);
-            }
-            else
-            {
-                placeholderPaint.TextSize = AndroidUiTheme.Dp(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize);
-                placeholderPaint.SetTypeface(AndroidUiTheme.IconTypeface(Context!));
-                AndroidUiTheme.DrawGlyphCentered(canvas, AndroidIcons.Glyph(IconCatalog.CommonPhotoPlaceholder),
-                    placeholderPaint, imageRect.CenterX(), imageRect.CenterY());
-            }
+            DrawEmptyThumbnail(canvas, imageRect, d, _file.IsThumbnailLoading);
         }
         canvas.Restore();
 
@@ -522,20 +510,7 @@ internal sealed class AndroidThumbnailCard : View
         }
         else
         {
-            using var placeholderPaint = AndroidUiTheme.TextPaint(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize,
-                Color.ParseColor("#777777")!);
-            if (file.IsThumbnailLoading)
-            {
-                AndroidUiTheme.DrawCentered(canvas, "…", placeholderPaint,
-                    imageRect.CenterX(), imageRect.CenterY() + placeholderPaint.TextSize * .36f, imageRect.Width() - 4 * d);
-            }
-            else
-            {
-                placeholderPaint.TextSize = AndroidUiTheme.Dp(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize);
-                placeholderPaint.SetTypeface(AndroidUiTheme.IconTypeface(Context!));
-                AndroidUiTheme.DrawGlyphCentered(canvas, AndroidIcons.Glyph(IconCatalog.CommonPhotoPlaceholder),
-                    placeholderPaint, imageRect.CenterX(), imageRect.CenterY());
-            }
+            DrawEmptyThumbnail(canvas, imageRect, d, file.IsThumbnailLoading);
         }
         canvas.Restore();
 
@@ -708,6 +683,30 @@ internal sealed class AndroidThumbnailCard : View
         return Math.Clamp((int)((localX - starLeft) / (float)(StarSize * density)), 0, 5);
     }
 
+    /// <summary>无位图时绘制加载圆环或占位图标（FILM-05，颜色取 <c>color.text.secondary</c>）。</summary>
+    private void DrawEmptyThumbnail(Canvas canvas, RectF imageRect, double density, bool loading)
+    {
+        var secondary = AndroidUiTheme.FromToken(DesignTokens.ColorTextSecondary);
+        if (loading)
+        {
+            float stroke = (float)(DesignTokens.FilmCardLoadingThickness * density);
+            float radius = Math.Max(1f, (float)(DesignTokens.FilmCardLoadingSize * density) / 2f - stroke / 2f);
+            using var ringPaint = new Paint(PaintFlags.AntiAlias)
+            {
+                Color = secondary,
+                StrokeWidth = stroke,
+            };
+            ringPaint.SetStyle(Paint.Style.Stroke);
+            canvas.DrawCircle(imageRect.CenterX(), imageRect.CenterY(), radius, ringPaint);
+            return;
+        }
+        using var placeholderPaint = AndroidUiTheme.TextPaint(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize, secondary);
+        placeholderPaint.TextSize = AndroidUiTheme.Dp(Context!, DesignTokens.FilmCardPlaceholderGlyphFontSize);
+        placeholderPaint.SetTypeface(AndroidUiTheme.IconTypeface(Context!));
+        AndroidUiTheme.DrawGlyphCentered(canvas, AndroidIcons.Glyph(IconCatalog.CommonPhotoPlaceholder),
+            placeholderPaint, imageRect.CenterX(), imageRect.CenterY());
+    }
+
     /// <summary>
     /// 槽位动作：普通槽位写回评分；冲突时的 0 号只打开星级弹窗的来源条目，不写值、不切图（RATING-04）。
     /// 触摸与读屏虚拟动作共用本入口。
@@ -716,7 +715,7 @@ internal sealed class AndroidThumbnailCard : View
     /// <returns>是否执行了动作。</returns>
     internal bool ActivateSlot(int rating)
     {
-        if (_file == null || !_showRating || rating < 0 || rating > 5) return false;
+        if (_file == null || !_showRating || _tier != FilmCardTier.Large || rating < 0 || rating > 5) return false;
         if (rating == 0 && _file.HasRatingConflict)
         {
             _popupHost?.OpenCardRatingPopup(this);
@@ -765,10 +764,10 @@ internal sealed class AndroidThumbnailCard : View
         /// <summary>按本地像素坐标找槽位。</summary>
         protected override int GetVirtualViewAt(float x, float y) => _owner.SlotAtPx(x, y);
 
-        /// <summary>星级可见时列出 0–5 六个槽位。</summary>
+        /// <summary>大档卡片星级可见时列出 0–5 六个槽位；小档不暴露逐星节点（FILM-05）。</summary>
         protected override void GetVisibleVirtualViews(IList<Java.Lang.Integer>? virtualViewIds)
         {
-            if (virtualViewIds == null || _owner._file == null || !_owner._showRating) return;
+            if (virtualViewIds == null || _owner._file == null || !_owner._showRating || _owner._tier != FilmCardTier.Large) return;
             for (int rating = 0; rating < 6; rating++) virtualViewIds.Add(Java.Lang.Integer.ValueOf(rating));
         }
 
@@ -777,7 +776,7 @@ internal sealed class AndroidThumbnailCard : View
         {
             if (node == null) return;
             var file = _owner._file;
-            if (file == null || virtualViewId < 0 || virtualViewId > 5 || !_owner._showRating)
+            if (file == null || virtualViewId < 0 || virtualViewId > 5 || !_owner._showRating || _owner._tier != FilmCardTier.Large)
             {
                 node.ContentDescription = "";
                 node.SetBoundsInScreen(new Rect());

@@ -34,7 +34,7 @@ namespace PhotoViewer.Android.Native;
 internal sealed class AndroidRatingPopup : IDisposable
 {
     private const int StarCount = RatingControlGeometry.SlotCount;
-    private const double TouchTarget = 48; // Android 推荐的触摸目标；不改变已冻结的主屏胶囊。
+    private static double TouchTarget => DesignTokens.RatingPopupSlotAndroid;
     private readonly View _host;
     private readonly MainViewModel _main;
     private readonly AndroidGlassPopupLayer _popupLayer;
@@ -465,13 +465,13 @@ internal sealed class AndroidRatingPopup : IDisposable
             _entries = entries;
             _horizontal = horizontal;
             double available = horizontal ? maxWidth : maxHeight;
-            double pitch = Math.Floor((available - RatingPopupLayout.MainAxisInsets) / StarCount);
+            double pitch = RatingPopupLayout.Pitch(available, RatingPopupLayout.MainAxisInsets, TouchTarget);
             if (selector)
             {
                 double cross = (horizontal ? maxHeight : maxWidth) - RatingPopupLayout.MainAxisInsets;
-                pitch = Math.Min(pitch, cross);
+                if (cross < pitch) pitch = Math.Max(RatingPopupLayout.MinSlot, Math.Floor(cross));
             }
-            Pitch = Math.Clamp(pitch, 1, TouchTarget);
+            Pitch = pitch;
             double pad = RatingPopupLayout.Padding;
             if (selector)
             {

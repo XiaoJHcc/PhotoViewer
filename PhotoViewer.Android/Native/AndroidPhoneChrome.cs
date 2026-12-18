@@ -233,13 +233,15 @@ internal sealed class AndroidGlyphDrawable : Drawable
 /// </summary>
 internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
 {
-    private readonly string _glyph;
+    private string _glyph;
     private readonly string? _number;
     private readonly bool _iconFont;
+    private readonly bool _solid;
     private bool _glassAnchored;
     private bool _suppressScene;
     private bool _transparentFill;
     private bool _active;
+    private bool _filterActive;
     private ColorStateList? _glassBackgroundTint;
     private ColorStateList? _glassStrokeColor;
     private int _glassStrokeWidth;
@@ -263,6 +265,7 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
         _glyph = glyph;
         _number = number;
         _iconFont = iconFont;
+        _solid = solid;
         ContentDescription = description;
         CornerRadius = (int)Math.Round(Size / 2 * AndroidUiTheme.Density(context));
         BackgroundTintList = ColorStateList.ValueOf(AndroidUiTheme.GlassButtonFill);
@@ -292,9 +295,50 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
     {
         if (_active == active) return;
         _active = active;
+        if (_filterActive) return;
         var colors = ContentColors(active);
         if (_iconFont) IconTint = colors;
         else SetTextColor(colors);
+        Invalidate();
+    }
+
+    /// <summary>筛选入口是否处于激活星级筛选态（FILTER-08）。</summary>
+    internal bool IsFilterActive => _filterActive;
+
+    /// <summary>
+    /// FILTER-08：移动端筛选入口激活星级筛选时切为半透明系统蓝玻璃、蓝亮描边、纯白字形，
+    /// 单选具体星级条件时同步切换为对应筛选图标。
+    /// </summary>
+    /// <param name="active">是否激活了非「全部」的星级筛选。</param>
+    /// <param name="glyph">对应字形。</param>
+    internal void SetFilterActive(bool active, string glyph)
+    {
+        bool glyphChanged = _iconFont && !string.Equals(_glyph, glyph, StringComparison.Ordinal);
+        if (_filterActive == active && !glyphChanged) return;
+        _filterActive = active;
+        if (glyphChanged)
+        {
+            _glyph = glyph;
+            var icon = new AndroidGlyphDrawable(Context!, _glyph, _solid, _number == "0" ? null : _number,
+                DesignTokens.ToolbarCommandGlyphFontSize, clipTo: this);
+            Icon = icon;
+            IconSize = icon.IntrinsicWidth;
+        }
+        var colors = active
+            ? ColorStateList.ValueOf(AndroidUiTheme.FromToken(DesignTokens.ColorFilterToggleCheckedForeground))
+            : ContentColors(_active);
+        if (_iconFont) IconTint = colors;
+        else SetTextColor(colors);
+        if (!_glassAnchored && !_transparentFill)
+        {
+            BackgroundTintList = ColorStateList.ValueOf(active
+                ? AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBackground)
+                : AndroidUiTheme.GlassButtonFill);
+            StrokeColor = active
+                ? ColorStateList.ValueOf(AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBorder))
+                : ColorStateList.ValueOf(Color.Transparent!);
+            StrokeWidth = active ? AndroidUiTheme.DpPx(this, DesignTokens.ShellGlassBorderWidth) : 0;
+        }
         Invalidate();
     }
 
@@ -304,12 +348,13 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
     /// <summary>本按钮的材质与图标是否由玻璃控件层绘制（验收读取）。</summary>
     internal bool IsGlassAnchored => _glassAnchored;
 
-    /// <summary>玻璃层使用的表面色：常态取玻璃按钮色层，可勾选入口按 checked 态取值（验收读取）。</summary>
+    /// <summary>玻璃层使用的表面色：激活筛选态取系统蓝玻璃色，可勾选入口按 checked 态取值（验收读取）。</summary>
     internal Color GlassSurfaceColor
     {
         get
         {
             if (_transparentFill) return Color.Transparent!;
+            if (_filterActive) return AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBackground);
             if (!_glassAnchored || !Checkable) return AndroidUiTheme.GlassButtonFill;
             return _glassBackgroundTint is { } tint
                 ? AndroidUiTheme.FromToken(unchecked((uint)tint.GetColorForState(GetDrawableState(), Color.Transparent)))
@@ -317,11 +362,13 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
         }
     }
 
-    /// <summary>玻璃层使用的描边色（仅可勾选入口的 checked 态；验收读取）。</summary>
+    /// <summary>玻璃层使用的描边色（激活筛选态或可勾选入口的 checked 态；验收读取）。</summary>
     internal Color GlassBorderColor
     {
         get
         {
+            if (_filterActive && !_transparentFill)
+                return AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBorder);
             if (!_glassAnchored || _glassStrokeWidth <= 0 || _glassStrokeColor is not { } stroke)
                 return Color.Transparent!;
             return AndroidUiTheme.FromToken(unchecked((uint)stroke.GetColorForState(
@@ -330,7 +377,15 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
     }
 
     /// <summary>玻璃层使用的描边宽度（px，验收读取）。</summary>
-    internal int GlassBorderWidth => _glassAnchored ? _glassStrokeWidth : 0;
+    internal int GlassBorderWidth
+    {
+        get
+        {
+            if (_filterActive && !_transparentFill)
+                return AndroidUiTheme.DpPx(this, DesignTokens.ShellGlassBorderWidth);
+            return _glassAnchored ? _glassStrokeWidth : 0;
+        }
+    }
 
     /// <summary>
     /// 把材质与图标交给玻璃控件层绘制：本视图保持透明，保留背景色/状态层供绘制层取色；
@@ -580,6 +635,23 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
             try
             {
                 canvas.Translate(button.Left, button.Top);
+                if (button.IsFilterActive && button.Width > 0 && button.Height > 0)
+                {
+                    float w = button.Width;
+                    float h = button.Height;
+                    float radius = Math.Min(w, h) / 2f;
+                    float stroke = AndroidUiTheme.Dp(Context!, DesignTokens.ShellGlassBorderWidth);
+                    using var fillPaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBackground));
+                    canvas.DrawRoundRect(0, 0, w, h, radius, radius, fillPaint);
+                    using var borderPaint = new Paint(PaintFlags.AntiAlias)
+                    {
+                        Color = AndroidUiTheme.FromToken(DesignTokens.ColorFilterActiveBorder),
+                        StrokeWidth = stroke,
+                    };
+                    borderPaint.SetStyle(Paint.Style.Stroke);
+                    float half = stroke / 2f;
+                    canvas.DrawRoundRect(half, half, w - half, h - half, Math.Max(0, radius - half), Math.Max(0, radius - half), borderPaint);
+                }
                 button.DrawGlassContent(canvas);
             }
             finally

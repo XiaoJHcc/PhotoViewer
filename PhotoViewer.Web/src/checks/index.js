@@ -3915,9 +3915,7 @@ const CHECKS = [
                 if ("similarityThreshold" in before) {
                     h.assert(saved.similarityThreshold === before.similarityThreshold, "标准版改写了相似阈值");
                 }
-                if ("similarityPanelExpanded" in before) {
-                    h.assert(saved.similarityPanelExpanded === before.similarityPanelExpanded, "标准版改写了相似展开态");
-                }
+                h.assert(!("similarityPanelExpanded" in saved), "相似展开态不应写入设置文档");
             }
         },
     },
@@ -4455,15 +4453,15 @@ const CHECKS = [
 
             if (app.capabilities.similarity) {
                 h.click(h.dom(".pv-filter-toggle"));
-                await h.until(() => JSON.parse(localStorage.getItem("PhotoViewer.Settings")).similarityPanelExpanded === true, 2000);
+                await h.until(() => localStorage.getItem("PhotoViewer.Native.SimilarityPanelExpanded") === "true", 2000);
                 h.click(h.dom(".pv-filter-toggle"));
                 await h.tick(80);
-                h.assert(JSON.parse(localStorage.getItem("PhotoViewer.Settings")).similarityPanelExpanded === false, "相似开关未持久化");
+                h.assert(localStorage.getItem("PhotoViewer.Native.SimilarityPanelExpanded") === "false", "相似开关未持久化");
             } else {
                 // EDITION-02/06：标准版没有相似开关，隐藏值不因主屏操作被改写。
                 h.assert(document.querySelector(".pv-filter-toggle") === null, "标准版仍创建相似开关");
-                const stored = JSON.parse(localStorage.getItem("PhotoViewer.Settings") ?? "null");
-                h.assert(stored === null || typeof stored.similarityPanelExpanded !== "boolean" || stored.similarityPanelExpanded === app.settings.similarityPanelExpanded,
+                const stored = localStorage.getItem("PhotoViewer.Native.SimilarityPanelExpanded");
+                h.assert(stored === null || (stored === "true") === app.settings.similarityPanelExpanded,
                     "标准版改写了已存相似展开态");
             }
 
@@ -4471,9 +4469,10 @@ const CHECKS = [
             h.click(h.menuItem("size"));
             await h.tick(80);
             h.assert(h.menu() !== null, "选中后筛选菜单被关闭");
-            const settings = JSON.parse(localStorage.getItem("PhotoViewer.Settings"));
-            h.assert(!("sortKey" in settings) && !("ratingFilter" in settings) && !("ratingFilters" in settings),
-                "排序/筛选被写入设置");
+            const settings = JSON.parse(localStorage.getItem("PhotoViewer.Settings") ?? "{}");
+            h.assert(!("sortKey" in settings) && !("ratingFilter" in settings) && !("ratingFilters" in settings)
+                && !("similarityPanelExpanded" in settings),
+                "排序/筛选/视图状态被写入设置");
             h.assert(app.state.sortKey === "size", "排序未应用");
             h.key("Escape");
             await h.tick(40);

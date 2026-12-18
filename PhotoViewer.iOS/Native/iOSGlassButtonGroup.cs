@@ -132,24 +132,25 @@ internal static class iOSGlassButtons
             AccessibilityLabel = label,
         };
         if (action != null) button.TouchUpInside += (_, _) => action();
-        EnableHighlight(button);
+        EnableHighlight(button, inset: false);
         return button;
     }
 
     internal static iOSMenuButton RoundMenu(string symbolName, string label)
     {
         var button = new iOSMenuButton();
-        Configure(button, UIButtonConfiguration.GlassButtonConfiguration, symbolName, label);
+        Configure(button, UIButtonConfiguration.GlassButtonConfiguration, symbolName, label, inset: false);
         return button;
     }
 
-    internal static void Configure(UIButton button, UIButtonConfiguration configuration, string symbolName, string label)
+    internal static void Configure(UIButton button, UIButtonConfiguration configuration, string symbolName, string label,
+        bool inset = true)
     {
         configuration.Image = iOSSymbols.Symbol(symbolName, DesignTokens.ToolbarCommandGlyphFontSize);
         configuration.BaseForegroundColor = UIColor.Label;
         button.Configuration = configuration;
         button.AccessibilityLabel = label;
-        EnableHighlight(button);
+        EnableHighlight(button, inset);
     }
 
     /// <summary>合体按钮的一段：系统无底色按钮，连续胶囊背景由所在的单一玻璃容器承担。</summary>
@@ -169,26 +170,31 @@ internal static class iOSGlassButtons
             AccessibilityLabel = label,
         };
         if (action != null) button.TouchUpInside += (_, _) => action();
-        EnableHighlight(button);
+        EnableHighlight(button, inset: true);
         return button;
     }
 
-    /// <summary>使用系统提供的按钮高亮指针效果，形状继续由按钮与系统建议决定。</summary>
-    internal static void EnableHighlight(UIButton button)
+    /// <summary>使用系统提供的按钮高亮指针效果；仅合体分段内缩 <c>shell.glass.stateInset</c>，独立圆按钮保持完整圆形高亮。</summary>
+    internal static void EnableHighlight(UIButton button, bool inset = true)
     {
         button.PointerInteractionEnabled = true;
         button.PointerStyleProvider = (sender, _, _) =>
         {
             var preview = new UITargetedPreview(sender);
-            var rect = PointerRect(sender, preview);
+            var rect = PointerRect(sender, preview, inset);
             var shape = UIPointerShape.CreateRounded(rect, (nfloat)(Math.Min(rect.Width, rect.Height) / 2));
             return UIPointerStyle.Create(UIPointerHighlightEffect.Create(preview), shape);
         };
     }
 
-    /// <summary>指针形状使用预览容器的坐标系，并在按钮实际矩形内缩 4 点。</summary>
-    internal static CGRect PointerRect(UIButton button, UITargetedPreview preview)
-        => button.ConvertRectToView(button.Bounds, preview.Target.Container).Inset(4, 4);
+    /// <summary>指针形状使用预览容器的坐标系；合体分段按 <c>shell.glass.stateInset</c> 内缩，独立圆按钮不内缩。</summary>
+    internal static CGRect PointerRect(UIButton button, UITargetedPreview preview, bool inset = true)
+    {
+        var rect = button.ConvertRectToView(button.Bounds, preview.Target.Container);
+        if (!inset) return rect;
+        nfloat delta = (nfloat)DesignTokens.ShellGlassStateInset;
+        return rect.Inset(delta, delta);
+    }
 
     /// <summary>改写命令按钮的前景启用态（TOOLBAR-12），不改变几何与命中区。</summary>
     /// <param name="button">目标按钮。</param>

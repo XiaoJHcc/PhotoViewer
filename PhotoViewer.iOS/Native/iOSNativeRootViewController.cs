@@ -464,10 +464,11 @@ internal sealed class iOSNativeRootViewController : UIViewController
         _navigation.AddGestureRecognizer(navTap);
         // 增强计算提示：开关立即生效、增强图随后替换，这里把等待显式化。
         _enhanceBusy.Text = Strings.Hint.Computing;
-        _enhanceBusy.Font = UIFont.SystemFontOfSize(13, UIFontWeight.Medium)!;
-        _enhanceBusy.TextColor = UIColor.White;
+        _enhanceBusy.Font = UIFont.SystemFontOfSize((nfloat)DesignTokens.ImageBusyFontSize, UIFontWeight.Medium)!;
+        _enhanceBusy.TextColor = iOSColors.FromToken(DesignTokens.ColorStatusToastForeground);
         _enhanceBusy.TextAlignment = UITextAlignment.Center;
-        _enhanceBusy.BackgroundColor = UIColor.FromWhiteAlpha(.13f, .85f);
+        _enhanceBusy.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorImageBusyBackground)
+            .ColorWithAlpha((nfloat)DesignTokens.ImageBusySurfaceOpacity);
         _enhanceBusy.Layer.CornerRadius = (nfloat)DesignTokens.ImageBusyCornerRadius;
         _enhanceBusy.ClipsToBounds = true;
         _enhanceBusy.UserInteractionEnabled = false;

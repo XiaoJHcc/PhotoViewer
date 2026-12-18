@@ -107,14 +107,16 @@ internal sealed class WindowsThumbnailCard : Grid
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 加载态用静态细条而不是 ProgressBar:WinUI 的 ProgressBar 放进虚拟化卡片会让布局测量
-        // 抛 E_FAIL(0x80004005)整窗崩溃,且每张卡片一份动画对上百张缩略图也是纯开销。
+        // 加载态用静态轻量圆环（film.card.loading.*）而不是 ProgressBar：WinUI 的 ProgressBar 放进虚拟化卡片
+        // 会让布局测量抛 E_FAIL(0x80004005) 整窗崩溃，且每张卡片一份动画对上百张缩略图也是纯开销。
+        var secondaryColor = WindowsLayout.Token(DesignTokens.ColorTextSecondary);
         _loading = new Border
         {
-            Width = 60,
-            Height = 4,
-            Background = new SolidColorBrush(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF)),
-            CornerRadius = new CornerRadius(2),
+            Width = DesignTokens.FilmCardLoadingSize,
+            Height = DesignTokens.FilmCardLoadingSize,
+            BorderBrush = new SolidColorBrush(secondaryColor),
+            BorderThickness = new Thickness(DesignTokens.FilmCardLoadingThickness),
+            CornerRadius = new CornerRadius(DesignTokens.FilmCardLoadingSize / 2),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
@@ -124,7 +126,7 @@ internal sealed class WindowsThumbnailCard : Grid
             Text = WindowsIcons.PhotoPlaceholderGlyph,
             FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
             FontSize = DesignTokens.FilmCardPlaceholderGlyphFontSize,
-            Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x66, 0x66, 0x66)),
+            Foreground = new SolidColorBrush(secondaryColor),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -281,12 +283,10 @@ internal sealed class WindowsThumbnailCard : Grid
                 Width = WindowsLayout.CardStarSize,
                 Height = WindowsLayout.CardStarSize,
                 Padding = new Thickness(0),
-                Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
                 Content = glyphHost,
             };
-            WindowsControlStyles.ApplyTransparentSquareButton(button);
+            WindowsControlStyles.ApplyHoverlessTransparentButton(button);
             // 星级点击只改评分,不冒泡成"切换主图"(FILM-05)
             button.PointerPressed += (_, e) => e.Handled = true;
             button.Click += (_, _) => OnRatingSlotClicked(value);

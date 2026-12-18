@@ -176,9 +176,24 @@ internal sealed class AndroidFilterBar : FrameLayout
         Refresh();
     }
 
-    /// <summary>同步共享筛选状态到控件（程序化改动与文件源刷新都不留旧选中项）。</summary>
+    /// <summary>同步共享筛选状态到控件（含激活态蓝玻璃/图标与已展开菜单勾选状态）。</summary>
     internal void Refresh()
     {
+        var filter = _main.FileVM.FilterBar;
+        string? singleKey = null;
+        int activeCount = 0;
+        foreach (var option in filter.RatingFilters)
+        {
+            if (option.Key == PhotoListProjection.AllRatings || !filter.IsRatingFilterSelected(option.Key)) continue;
+            activeCount++;
+            singleKey = option.Key;
+        }
+        bool active = activeCount > 0;
+        string glyph = activeCount == 1 && singleKey != null
+            ? AndroidIcons.Glyph(AndroidIcons.RatingFilterId(singleKey))
+            : AndroidIcons.Filter;
+        _filterButton.SetFilterActive(active, glyph);
+        _combo.First.SetFilterActive(active, glyph);
         RefreshDropdownSelection();
         Invalidate();
     }

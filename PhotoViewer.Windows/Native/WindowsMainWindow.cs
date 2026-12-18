@@ -240,22 +240,24 @@ internal sealed partial class WindowsMainWindow : Window
             IsHitTestVisible = false,
             Child = _statusText,
         };
-        // IMAGE-07：增强计算超过 500ms 门槛才显示“计算中…”药丸，状态由共享会话给出。
+        // IMAGE-07：增强计算超过门槛才显示“计算中…”药丸，状态由共享会话给出。
+        var busyBgColor = WindowsLayout.Token(DesignTokens.ColorImageBusyBackground);
+        busyBgColor.A = (byte)Math.Round(255 * DesignTokens.ImageBusySurfaceOpacity);
         _busyPill = new Border
         {
-            Width = WindowsLayout.BusyPillWidth,
-            Height = WindowsLayout.BusyPillHeight,
-            Background = new SolidColorBrush(WindowsLayout.StatusToastBackground),
-            CornerRadius = new CornerRadius(WindowsLayout.BusyPillCornerRadius),
+            Width = DesignTokens.ImageBusyWidth,
+            Height = DesignTokens.ImageBusyHeight,
+            Background = new SolidColorBrush(busyBgColor),
+            CornerRadius = new CornerRadius(DesignTokens.ImageBusyCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, WindowsLayout.BusyPillBottomOffset),
+            Margin = new Thickness(0, 0, 0, DesignTokens.ImageBusyBottomOffset),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
             Child = new TextBlock
             {
                 Text = Strings.Hint.Computing,
-                FontSize = WindowsLayout.StatusToastFontSize,
+                FontSize = DesignTokens.ImageBusyFontSize,
                 Foreground = new SolidColorBrush(WindowsLayout.StatusToastForeground),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

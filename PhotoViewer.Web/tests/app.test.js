@@ -687,10 +687,8 @@ test("SHELL-04/FILTER-09：显隐与相似开关持久化，排序与星级筛�
     first.app.setRatingFilter("3");
     assert.equal(storage.get("PhotoViewer.Native.ShowFilm"), "false");
     assert.equal(storage.get("PhotoViewer.Native.ShowControls"), "false");
-    const saved = JSON.parse(storage.get("PhotoViewer.Settings"));
-    assert.equal(saved.similarityPanelExpanded, true);
-    assert.equal(saved.layoutMode, "auto");
-    assert.equal("sortKey" in saved, false);
+    assert.equal(storage.get("PhotoViewer.Native.SimilarityPanelExpanded"), "true");
+    assert.equal(storage.get("PhotoViewer.Settings"), null);
 
     const second = harness({ storage });
     assert.equal(second.app.state.panes.film, false);
@@ -1145,8 +1143,8 @@ test("EDITION-06：标准版保留已存相似展开态与 DINO 参数，但不�
 
 test("EDITION-06：标准版保存只提交 CV 开关，隐藏的 DINO/相似值原样保留", () => {
     const storage = createStorage();
+    storage.set("PhotoViewer.Native.SimilarityPanelExpanded", "true");
     storage.set("PhotoViewer.Settings", JSON.stringify({
-        similarityPanelExpanded: true,
         similarityThreshold: 0.9,
         similarityMaxResults: 4,
         analysisImmediateDinoCompute: true,
@@ -1165,7 +1163,8 @@ test("EDITION-06：标准版保存只提交 CV 开关，隐藏的 DINO/相似值
     assert.equal(saved.analysisImmediateDinoCompute, true, "标准版改写了不可见 DINO 值");
     assert.equal(saved.similarityThreshold, 0.9);
     assert.equal(saved.similarityMaxResults, 4);
-    assert.equal(saved.similarityPanelExpanded, true);
+    assert.equal("similarityPanelExpanded" in saved, false, "相似展开态不应写回设置文档");
+    assert.equal(storage.get("PhotoViewer.Native.SimilarityPanelExpanded"), "true", "标准版改写了已存相似展开态");
     assert.equal("analysisImmediateCompute" in saved, false, "仍写出旧组合字段");
 });
 

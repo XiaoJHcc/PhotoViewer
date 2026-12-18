@@ -41,6 +41,7 @@ const SETTINGS_KEY = "PhotoViewer.Settings";
 const SHOW_FILM_KEY = "PhotoViewer.Native.ShowFilm";
 const SHOW_CONTROLS_KEY = "PhotoViewer.Native.ShowControls";
 const SHOW_EXIF_KEY = "PhotoViewer.Native.ShowExif";
+const SIMILARITY_EXPANDED_KEY = "PhotoViewer.Native.SimilarityPanelExpanded";
 const CACHE_LIMIT_DEFAULT = 30;
 const HISTORY_LIMIT = 50;
 const LAYOUT_MODES = new Set(["auto", "row", "col", "phone"]);
@@ -1094,7 +1095,7 @@ class MainApp {
         if (!this._capabilities.similarity) return false;
         this._settings.similarityPanelExpanded = Boolean(value);
         this._similarity.setExpanded(Boolean(value));
-        if (persist) this._persistSettings();
+        if (persist) this._write(SIMILARITY_EXPANDED_KEY, String(Boolean(value)));
         this._recomputeLayout();
         // SIM-07：让位只夹取胶片栏偏移，不主动居中。
         this.filmResized();
@@ -1641,6 +1642,10 @@ class MainApp {
             || (overrides && typeof overrides === "object" && Array.isArray(overrides.hotkeys)),
         );
         let settings = normalizeSettings(raw);
+        const storedExpanded = this._read(SIMILARITY_EXPANDED_KEY);
+        if (storedExpanded === "true" || storedExpanded === "false") {
+            settings.similarityPanelExpanded = storedExpanded === "true";
+        }
         if (overrides && typeof overrides === "object") {
             settings = normalizeSettings({ ...settings, ...overrides }, settings);
         }
@@ -1650,6 +1655,8 @@ class MainApp {
     _persistSettings() {
         try {
             const settings = { ...this._settings };
+            // FILTER-09：相似面板展开态属于视图状态，写进独立视图状态键，不混入设置文档。
+            delete settings.similarityPanelExpanded;
             // SETTINGS-08：命令表未由用户改动时不写入文档，重新打开按实际形态取默认；显式配置照常保留。
             if (this._commandDefaultsConfigured) {
                 settings.hotkeys = this._settings.hotkeys.map(

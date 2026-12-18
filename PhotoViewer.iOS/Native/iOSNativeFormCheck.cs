@@ -1881,8 +1881,11 @@ internal static class iOSNativeFormCheck
             if (!button.PointerInteractionEnabled || button.PointerStyleProvider == null)
                 throw new InvalidOperationException($"{scope} {name} 未配置系统高亮指针交互");
             var preview = new UITargetedPreview(button);
-            var pointerRect = iOSGlassButtons.PointerRect(button, preview);
-            var expectedPointerRect = button.ConvertRectToView(button.Bounds, preview.Target.Container).Inset(4, 4);
+            bool segmented = name.Contains('[');
+            var pointerRect = iOSGlassButtons.PointerRect(button, preview, inset: segmented);
+            var rawRect = button.ConvertRectToView(button.Bounds, preview.Target.Container);
+            nfloat delta = (nfloat)DesignTokens.ShellGlassStateInset;
+            var expectedPointerRect = segmented ? rawRect.Inset(delta, delta) : rawRect;
             if (pointerRect != expectedPointerRect)
                 throw new InvalidOperationException($"{scope} {name} 指针形状未使用预览容器坐标：{pointerRect} vs {expectedPointerRect}");
             var frame = FrameInStage(root, button);

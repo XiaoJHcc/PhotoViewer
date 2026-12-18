@@ -288,12 +288,6 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             landscapeTop: filterY,
         }, t)
         : null;
-    // SHELL-08：极窄竖屏放不下两枚圆钮时收起「更多」，筛选圆钮不被覆盖。
-    if (filter && form.form === "phone" && phoneOrientation === "portrait" && filter.more
-        && filter.more.x < filter.entry.x + button) {
-        filter.more = null;
-        filter.segments = filter.segments.filter((segment) => segment.kind !== "more");
-    }
     const film = showFilmbar
         ? computeFilm({
             form: form.form, orientation: phoneOrientation, mode: form.mode, width, height,
@@ -639,12 +633,16 @@ function computeExif(spec, t) {
 
     if (form === "phone" && orientation === "portrait") {
         const gap = token("shell.glass.group.gap");
+        const maxItemWidth = token("toolbar.exif.item.width");
         const left = (filter?.entry?.x ?? 0) + button + gap;
         const right = (filter?.more?.x ?? 0) - gap;
-        const width = Math.max(0, right - left);
-        if (width <= padding * 2) return { visible: false, variant: null, items: [] };
-        const itemWidth = Math.max(0, (width - padding * 2 - spacing * (exifCount - 1)) / exifCount);
+        const slotWidth = Math.max(0, right - left);
+        if (slotWidth <= padding * 2) return { visible: false, variant: null, items: [] };
+        const availableItemWidth = (slotWidth - padding * 2 - spacing * (exifCount - 1)) / exifCount;
+        const itemWidth = Math.max(0, Math.min(maxItemWidth, availableItemWidth));
         if (itemWidth <= 0) return { visible: false, variant: null, items: [] };
+        const blockWidth = padding * 2 + exifCount * itemWidth + spacing * (exifCount - 1);
+        const blockX = left + (slotWidth - blockWidth) / 2;
         return {
             visible: true,
             host: "window",
@@ -652,7 +650,7 @@ function computeExif(spec, t) {
             variant: "block",
             // TOOLBAR-05：分析栏开启时顶行落在栏底之上，否则直接浮在照片上。
             surface: materials?.some((entry) => entry.kind === "top") ? "embedded" : "standalone",
-            frame: { x: left, y: filter.entry.y, w: width, h: button },
+            frame: { x: blockX, y: filter.entry.y, w: blockWidth, h: button },
             items: Array.from({ length: exifCount }, (_, index) => ({
                 index,
                 x: padding + index * (itemWidth + spacing),

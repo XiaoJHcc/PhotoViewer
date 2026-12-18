@@ -341,9 +341,10 @@ test("SHELL-08：手机竖屏顶行/分析/胶片/底行与 44 槽位", () => {
     assert.deepEqual(phone.filter.more, { x: 330, y: 59, w: 44, h: 44 });
     assert.equal(phone.filter.toggle, null);
     assert.equal(phone.exif.visible, true);
-    assert.deepEqual(phone.exif.frame, { x: 68, y: 59, w: 254, h: 44 });
+    const exifIntrinsicW = t("toolbar.exif.padding") * 2 + 4 * t("toolbar.exif.item.width") + 3 * t("toolbar.exif.item.spacing");
+    assert.deepEqual(phone.exif.frame, { x: 68 + (254 - exifIntrinsicW) / 2, y: 59, w: exifIntrinsicW, h: 44 });
     assert.equal(phone.exif.items.length, 4);
-    assert.equal(phone.exif.items[0].w, (254 - 12 - 6) / 4);
+    assert.equal(phone.exif.items[0].w, t("toolbar.exif.item.width"));
     assert.deepEqual(phone.panes.analysisPane, { x: 0, y: 103, w: 390, h: 71 });
     assert.equal(phone.film.tier, "small");
     assert.deepEqual(phone.film.scroll, { x: 0, y: 687, w: 390, h: 87 });

@@ -63,6 +63,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     private DecodedImage? _lastCosineSource;
 #endif
     private DecodedImage? _lastSharpnessSource;
+    private DecodedImage? _lastShakeBackground;
     private double _lastDiagnosticAspect = double.NaN;
 
     /// <summary>
@@ -552,10 +553,17 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         if (shakeField == null)
         {
             // 未提取/计算中/失败/换图:矢量场、压暗背景与旧主图一起清掉,只留占位文字。
+            _lastShakeBackground = null;
             _shakeTile.ClearContent(_presenter.ShakeTile.Placeholder);
         }
         else
         {
+            var background = _presenter.ShakeTile.Background;
+            if (!ReferenceEquals(background, _lastShakeBackground))
+            {
+                _lastShakeBackground = background;
+                _shakeTile.SetBackground(background == null ? null : WindowsImageAdapter.ToSource(background));
+            }
             _shakeTile.SetPlaceholder(_presenter.ShakeTile.Placeholder);
         }
 

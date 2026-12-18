@@ -354,7 +354,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             Margin = new Thickness(layout.BadgeX, layout.MetaY, 0, 0),
             Padding = new Thickness(DesignTokens.PopupRatingSourcesBadgePaddingX, 0,
                 DesignTokens.PopupRatingSourcesBadgePaddingX, 0),
-            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorMenuItemPressed)),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorPopupBadgeBackground)),
             CornerRadius = new CornerRadius(DesignTokens.PopupRatingSourcesBadgeCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,

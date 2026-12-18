@@ -292,12 +292,14 @@ public sealed class MacMainWindow : IDisposable
         _photoPane.AddSubview(_hintDetail);
         _navigation = new MacNavigationIndicator { GestureTarget = Photo, CenterRequested = OnNavigatorCenterRequested };
         _photoPane.AddSubview(_navigation);
-        _busyPill = Label(Strings.Hint.Computing, 13);
+        _busyPill = Label(Strings.Hint.Computing, (nfloat)DesignTokens.ImageBusyFontSize);
         _busyPill.Alignment = NSTextAlignment.Center;
-        _busyPill.Font = NSFont.SystemFontOfSize(13, NSFontWeight.Medium) ?? throw new InvalidOperationException("系统字体不可用");
-        _busyPill.TextColor = NSColor.White;
+        _busyPill.Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.ImageBusyFontSize, NSFontWeight.Medium)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        _busyPill.TextColor = MacDesignColors.Argb(DesignTokens.ColorStatusToastForeground);
         _busyPill.WantsLayer = true;
-        _busyPill.Layer!.BackgroundColor = NSColor.FromWhite(.13f, .85f).CGColor;
+        _busyPill.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorImageBusyBackground)
+            .ColorWithAlphaComponent((nfloat)DesignTokens.ImageBusySurfaceOpacity).CGColor;
         _busyPill.Layer.CornerRadius = (nfloat)DesignTokens.ImageBusyCornerRadius;
         _busyPill.Layer.MasksToBounds = true;
         _busyPill.Hidden = true;
@@ -1034,8 +1036,8 @@ public sealed class MacMainWindow : IDisposable
     private const double FilterPopupInsetX = 6;
     /// <summary>独立胶囊内弹出按钮相对玻璃右缘的内缩。</summary>
     private const double FilterPopupRightInset = 4;
-    /// <summary>筛选菜单与入口之间的垂直间隙。</summary>
-    private const double FilterMenuAnchorGap = 8;
+    /// <summary>筛选菜单与入口之间的垂直间隙（<c>dropdown.anchorGap</c>）。</summary>
+    private const double FilterMenuAnchorGap = DesignTokens.DropdownAnchorGap;
 
     /// <summary>FILTER-04/08：三枚独立胶囊标题、单胶囊条件与张数，以及各自无障碍名称和值。</summary>
     private void SyncFilterEntry()

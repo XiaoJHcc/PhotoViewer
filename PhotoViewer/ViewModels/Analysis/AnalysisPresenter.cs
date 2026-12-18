@@ -364,6 +364,7 @@ public sealed class AnalysisPresenter : IDisposable
         oldCustom?.Dispose();
 #endif
         _shakeTile.ShakeField = entry.ShakeField;
+        _shakeTile.Background = entry.ShakeField != null ? _host.CurrentFile?.Thumbnail : null;
         _shakeTile.ShortLabel = entry.ShakeLabel;
         _shakeTile.Placeholder = entry.ShakeField == null ? Strings.Analysis.StateNotExtracted : null;
         TilesChanged?.Invoke();
@@ -782,6 +783,7 @@ public sealed class AnalysisPresenter : IDisposable
         _sharpnessTile.Source = null;
         _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
         _shakeTile.ShakeField = null;
+        _shakeTile.Background = null;
         _shakeTile.ShortLabel = Strings.Analysis.TileShake;
         _shakeTile.Placeholder = Strings.Analysis.StateNotExtracted;
         AspectRatio = 1.0;
@@ -851,6 +853,7 @@ public sealed class AnalysisPresenter : IDisposable
         {
             _sharpnessTile.Source = null;
             _shakeTile.ShakeField = null;
+            _shakeTile.Background = null;
             _shakeTile.ShortLabel = Strings.Analysis.TileShake;
         }
         SetPlaceholder(text, dino, cv);
@@ -873,16 +876,30 @@ public sealed class AnalysisPresenter : IDisposable
         UpdateFocusTile(_observedFile?.ExifData);
     }
 
-    /// <summary>EXIF 到达或变化后更新对焦点瓦片;清空 EXIF 的瞬态不动瓦片,避免闪烁。</summary>
+    /// <summary>EXIF 与列表缩略图到达或变化后更新对焦点瓦片与抖动底图；清空 EXIF 的瞬态不动瓦片，避免闪烁。</summary>
     private void OnObservedFileChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(ImageFile.ExifData)) return;
-        UiDispatcher.Post(() =>
+        if (args.PropertyName == nameof(ImageFile.ExifData))
         {
-            if (_disposed || !ReferenceEquals(sender, _observedFile)) return;
-            var exif = _observedFile?.ExifData;
-            if (exif != null) UpdateFocusTile(exif);
-        });
+            UiDispatcher.Post(() =>
+            {
+                if (_disposed || !ReferenceEquals(sender, _observedFile)) return;
+                var exif = _observedFile?.ExifData;
+                if (exif != null) UpdateFocusTile(exif);
+            });
+            return;
+        }
+        if (args.PropertyName == nameof(ImageFile.Thumbnail))
+        {
+            UiDispatcher.Post(() =>
+            {
+                if (_disposed || !ReferenceEquals(sender, _observedFile) || _shakeTile.ShakeField == null) return;
+                var next = _observedFile?.Thumbnail;
+                if (ReferenceEquals(_shakeTile.Background, next)) return;
+                _shakeTile.Background = next;
+                TilesChanged?.Invoke();
+            });
+        }
     }
 
     /// <summary>有 Sony 对焦数据时把对焦点瓦片插到第一位,否则移除。</summary>
