@@ -13,6 +13,11 @@
     overflow: hidden;
 }
 
+/* 手机形态的独立态与栏底叠色态取紧凑圆角；手机横屏无衬底态仍保持直角。 */
+.pv-control-exif-block.is-compact:not(.is-bare) {
+    border-radius: var(--pv-toolbar-exif-compact-cornerRadius);
+}
+
 /* 独立浮在照片上：与栏底共用背景色与模糊。 */
 .pv-control-exif-block.is-standalone {
     background: var(--pv-glass-background);

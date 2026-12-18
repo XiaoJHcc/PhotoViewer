@@ -360,8 +360,8 @@ internal static class WindowsLayout
     /// <summary>瓦片药丸标签左右内边距。</summary>
     public const double AnalysisBadgePaddingX = DesignTokens.AnalysisBadgePaddingX;
 
-    /// <summary>瓦片药丸标签上下内边距。</summary>
-    public const double AnalysisBadgePaddingY = DesignTokens.AnalysisBadgePaddingY;
+    /// <summary>瓦片药丸标签固定高度（文字垂直居中）。</summary>
+    public const double AnalysisBadgeHeight = DesignTokens.AnalysisBadgeHeight;
 
     /// <summary>瓦片药丸标签字号。</summary>
     public const double AnalysisLabelFontSize = DesignTokens.AnalysisBadgeFontSize;
@@ -395,6 +395,9 @@ internal static class WindowsLayout
 
     /// <summary>分析栏瓦片底色(<c>color.analysis.tile.background</c>)。</summary>
     public static readonly Color AnalysisTileBackground = Token(DesignTokens.ColorAnalysisTileBackground);
+
+    /// <summary>分析栏瓦片外框描边(<c>color.analysis.tile.border</c>，全透明占位 1 点描边)。</summary>
+    public static readonly Color AnalysisTileBorder = Token(DesignTokens.ColorAnalysisTileBorder);
 
     /// <summary>瓦片药丸标签底色(<c>color.analysis.badge.background</c>)。</summary>
     public static readonly Color AnalysisLabelBackground = Token(DesignTokens.ColorAnalysisBadgeBackground);

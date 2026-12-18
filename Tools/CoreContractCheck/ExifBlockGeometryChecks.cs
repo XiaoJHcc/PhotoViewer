@@ -19,7 +19,11 @@ internal static class ExifBlockGeometryChecks
             $"{ExifBlockGeometry.ItemWidth}/{ExifBlockGeometry.ColumnWidth}×{ExifBlockGeometry.ItemHeight}，"
             + $"间距 {ExifBlockGeometry.ItemSpacing}，内边距 {ExifBlockGeometry.Padding}");
         c.Equal("EXIF 块交叉轴取玻璃按钮边长 44", 44d, ExifBlockGeometry.Thickness);
-        c.Equal("EXIF 块圆角 12", 12d, ExifBlockGeometry.CornerRadius);
+        c.Equal("宽形态 EXIF 块圆角 12", 12d, ExifBlockGeometry.CornerRadius);
+        c.Equal("手机形态 EXIF 块圆角 10", 10d, ExifBlockGeometry.CompactCornerRadius);
+        c.True("按主屏形态返回 EXIF 块圆角（宽 12 / 手机 10）",
+            Near(ExifBlockGeometry.CornerRadiusFor(false), 12)
+            && Near(ExifBlockGeometry.CornerRadiusFor(true), 10));
 
         var emptyRow = ExifBlockGeometry.Size(0, true);
         var emptyColumn = ExifBlockGeometry.Size(0, false);

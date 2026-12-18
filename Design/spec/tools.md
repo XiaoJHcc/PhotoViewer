@@ -64,7 +64,7 @@
 
 - AI 版「DINO 诊断」五张瓦片固定顺序：原图缩略图、PCA-RGB、Cosine、锐度、抖动拖影。每张带说明文字，Cosine 的说明含当前参考点坐标（x, y，网格 0–31）。
 - 标准版「CV 诊断」只保留原图缩略图、锐度、抖动拖影三张，按同一行三列排布；不出现 PCA/Cosine 空格、说明或参考点（EDITION-04）。
-- 瓦片为方形，内容按照片原比例居中留边、不拉伸；网格位图最近邻放大（不插值）；圆角与描边只由外框产生（内容圆角 `analysis.tile.innerCornerRadius`（8）、1 点外描边 `analysis.tile.border.width`（1）配 `color.divider`、外轮廓圆角 `analysis.tile.cornerRadius`（9）），内容不再叠第二层圆角。
+- 瓦片为方形，内容按照片原比例居中留边、不拉伸；网格位图最近邻放大（不插值）；圆角与描边只由外框产生（内容圆角 `analysis.tile.innerCornerRadius`（12）、1 点全透明外描边占位 `analysis.tile.border.width`（1）配 `color.analysis.tile.border`、外轮廓圆角 `analysis.tile.cornerRadius`（13）），内容不再叠第二层圆角。
 - 抖动拖影瓦片以压暗原图为底，叠加 32×32 矢量线，颜色取与抖动判定同一配色函数（见 [analysis](analysis.md)）。
 - AI 版点击任意瓦片：在该归一化位置落准星，并把该点作为 cosine 参考 patch 重算 Cosine 瓦片；准星在五张瓦片上同时显示（`analysis.crosshair.arm`（12））。标准版三张瓦片共享准星，点击只移动准星。
 - 点击瓦片之间的空白或页面背景清除准星；切换照片后准星清空，AI 版参考点回到网格中心。

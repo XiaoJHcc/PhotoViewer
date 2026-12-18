@@ -7,7 +7,7 @@
     overflow: hidden;
     background: var(--pv-color-analysis-tile-background);
     background-clip: padding-box;
-    border: var(--pv-analysis-tile-border-width) solid var(--pv-color-divider);
+    border: var(--pv-analysis-tile-border-width) solid var(--pv-color-analysis-tile-border);
     border-radius: var(--pv-analysis-tile-cornerRadius);
     color: inherit;
     font: inherit;
@@ -16,6 +16,11 @@
     -webkit-appearance: none;
     cursor: default;
     touch-action: manipulation;
+}
+
+/* 小布局（手机形态）瓦片外轮廓圆角取紧凑令牌。 */
+.pv-analysis-tile.is-compact {
+    border-radius: var(--pv-analysis-tile-compact-cornerRadius);
 }
 
 /* ANALYSIS-04：悬停/键盘激活的细节瓦片用 1 点高亮描边表达唯一活动目标，圆角与瓦片一致。 */
@@ -42,12 +47,13 @@
     top: var(--pv-analysis-badge-inset);
     max-width: calc(100% - var(--pv-analysis-badge-inset) * 2);
     box-sizing: border-box;
-    padding: var(--pv-analysis-badge-paddingY) var(--pv-analysis-badge-paddingX);
+    height: var(--pv-analysis-badge-height);
+    line-height: var(--pv-analysis-badge-height);
+    padding: 0 var(--pv-analysis-badge-paddingX);
     border-radius: var(--pv-analysis-badge-cornerRadius);
     background: var(--pv-color-analysis-badge-background);
     color: var(--pv-color-analysis-badge-foreground);
     font-size: var(--pv-analysis-badge-fontSize);
-    line-height: 1.25;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -55,7 +61,12 @@
 }
 
 .pv-analysis-tile.is-compact .pv-analysis-badge {
-    padding: var(--pv-analysis-badge-compact-paddingY) var(--pv-analysis-badge-compact-paddingX);
+    left: var(--pv-analysis-badge-compact-inset);
+    top: var(--pv-analysis-badge-compact-inset);
+    max-width: calc(100% - var(--pv-analysis-badge-compact-inset) * 2);
+    height: var(--pv-analysis-badge-compact-height);
+    line-height: var(--pv-analysis-badge-compact-height);
+    padding: 0 var(--pv-analysis-badge-compact-paddingX);
     font-size: var(--pv-analysis-badge-compact-fontSize);
 }
 

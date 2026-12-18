@@ -11,7 +11,7 @@ namespace PhotoViewer.iOS.Native;
 /// 整块只有一个点按目标并直达 EXIF 详情，读屏也只暴露一个按钮元素，值为各项「名称 值」的串联。
 /// <para>横排按是否落在栏底之上分两态：独立浮在照片上（<see cref="UseBarMaterial"/>，手机竖屏且分析栏关闭、无顶部栏底）
 /// 复用栏底材质 <c>SystemMaterialDark</c>；位于栏底之内（边栏内横排）隐藏模糊视图、只叠
-/// <c>color.toolbar.exif.overlay</c> 浅白半透层。两态都保留圆角 12、无边框、块内边距与项目排布。</para>
+/// <c>color.toolbar.exif.overlay</c> 浅白半透层。两态都保留圆角（宽形态 12、手机形态 10）、无边框、块内边距与项目排布。</para>
 /// <para>无衬底（<see cref="Bare"/>，移动端左右布局控制栏：iPad 宽形态与手机横屏）去掉衬底与块内边距，
 /// 整块透明、无圆角，直接放在栏背景上；透明容器宽固定为玻璃按钮边长（44）、与按钮同宽同轴，文字在容器内尾部截断；
 /// <see cref="VisibleCount"/> 限定实际显示的前若干项（横屏放不下时裁掉末尾项，被裁的项仍可从详情查看）。</para>
@@ -28,6 +28,7 @@ internal sealed class iOSExifBlock : UIView
     private readonly List<UILabel> _values = [];
     private readonly UIFont _labelFont;
     private readonly UIFont _valueFont;
+    private readonly bool _compact;
     private IReadOnlyList<ExifDisplayEntry> _entries = Array.Empty<ExifDisplayEntry>();
     private bool _horizontal = true;
     private bool _bare;
@@ -36,9 +37,11 @@ internal sealed class iOSExifBlock : UIView
 
     /// <summary>建立深色模糊衬底、圆角裁切与整块点按识别器，并按初始衬底模式应用外观。</summary>
     /// <param name="useBarMaterial">是否使用与栏位背景相同的系统材质。</param>
-    internal iOSExifBlock(bool useBarMaterial = false) : base(CGRect.Empty)
+    /// <param name="compact">是否使用手机形态圆角（10；false 为宽形态 12）。</param>
+    internal iOSExifBlock(bool useBarMaterial = false, bool compact = false) : base(CGRect.Empty)
     {
         _useBarMaterial = useBarMaterial;
+        _compact = compact;
         BackgroundColor = UIColor.Clear;
         _labelFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifLabelFontSize)!;
         _valueFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifValueFontSize, UIFontWeight.Semibold)!;
@@ -152,13 +155,13 @@ internal sealed class iOSExifBlock : UIView
         {
             _background.Hidden = false;
             BackgroundColor = UIColor.Clear;
-            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
+            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadiusFor(_compact);
         }
         else
         {
             _background.Hidden = true;
             BackgroundColor = iOSColors.FromToken(DesignTokens.ColorToolbarExifOverlay);
-            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadius;
+            Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadiusFor(_compact);
         }
         Layer.BorderWidth = 0;
     }

@@ -1353,7 +1353,7 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
 /// EXIF 摘要块（TOOLBAR-05）：项目、内边距与整项裁剪取共享 <see cref="ExifBlockGeometry"/>；
 /// 横排为带衬底的块，竖排无衬底变体直接放在栏背景上，容器宽度为项目固有宽、文字在容器内尾部截断。
 /// 横排衬底分两态：独立浮在照片上时完整复用栏底配方（API 31 及以上取样，API 24–30 只铺正式栏底色层）；
-/// 落在栏底之内时不再取样，只以圆角 12 裁出 <c>color.toolbar.exif.overlay</c> 浅白半透叠色。
+/// 落在栏底之内时不再取样，只以形态圆角（宽形态 12、手机形态 10）裁出 <c>color.toolbar.exif.overlay</c> 浅白半透叠色。
 /// 两态都无边框；无衬底变体始终完全透明、不取样。圆角由本视图画布裁出。
 /// 整块只有一个点按目标并直达 EXIF 详情（TOOLBAR-06）。
 /// </summary>
@@ -1372,6 +1372,7 @@ internal sealed class AndroidExifBlock : View
     private bool _horizontal = true;
     private bool _bare;
     private bool _useBarMaterial;
+    private readonly bool _compact;
 
     /// <summary>整块点击（进入 EXIF 详情）。</summary>
     internal event Action? ExifActivated;
@@ -1380,13 +1381,16 @@ internal sealed class AndroidExifBlock : View
     /// <param name="context">宿主上下文。</param>
     /// <param name="material">共享照片层材质；null 表示不取样，只用正式色层（检查路径）。</param>
     /// <param name="useBarMaterial">初始是否完整复用栏位背景材质；默认叠浅白半透块底色。</param>
-    public AndroidExifBlock(Context context, AndroidPhotoMaterial? material = null, bool useBarMaterial = false) : base(context)
+    /// <param name="compact">是否使用手机形态圆角（10；false 为宽形态 12）。</param>
+    public AndroidExifBlock(Context context, AndroidPhotoMaterial? material = null, bool useBarMaterial = false,
+        bool compact = false) : base(context)
     {
         _material = material;
+        _compact = compact;
         _labelPaint = AndroidUiTheme.TextPaint(context, DesignTokens.ToolbarExifLabelFontSize, AndroidUiTheme.TextSecondary);
         _valuePaint = AndroidUiTheme.TextPaint(context, DesignTokens.ToolbarExifValueFontSize, AndroidUiTheme.TextPrimary, bold: true);
         var shape = new ShapeAppearanceModel.Builder()
-            .SetAllCornerSizes((float)AndroidUiTheme.Dp(context, DesignTokens.ToolbarExifCornerRadius))
+            .SetAllCornerSizes((float)AndroidUiTheme.Dp(context, ExifBlockGeometry.CornerRadiusFor(_compact)))
             .Build();
         _backdrop = new MaterialShapeDrawable(shape);
         _useBarMaterial = useBarMaterial;
@@ -1400,6 +1404,9 @@ internal sealed class AndroidExifBlock : View
 
     /// <summary>当前显示的 EXIF 项（验收读取）。</summary>
     internal IReadOnlyList<ExifDisplayEntry> Items => _items;
+
+    /// <summary>整块圆角（dp，验收读取）：宽形态 12、手机形态 10。</summary>
+    internal double CornerRadiusDpForChecks => ExifBlockGeometry.CornerRadiusFor(_compact);
 
     /// <summary>
     /// 是否完整复用栏位背景材质：手机竖屏且分析栏关闭、独立浮在照片上时为 <see langword="true"/>；
@@ -1544,7 +1551,7 @@ internal sealed class AndroidExifBlock : View
     /// </summary>
     private void DrawPhotoMaterial(Canvas canvas)
     {
-        float radius = AndroidUiTheme.Dp(Context!, DesignTokens.ToolbarExifCornerRadius);
+        float radius = AndroidUiTheme.Dp(Context!, ExifBlockGeometry.CornerRadiusFor(_compact));
         _materialBounds.Set(0, 0, Width, Height);
         _materialClip.Reset();
         _materialClip.AddRoundRect(_materialBounds, radius, radius, Path.Direction.Cw!);

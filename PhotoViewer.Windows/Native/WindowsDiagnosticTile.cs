@@ -95,16 +95,14 @@ internal sealed class WindowsDiagnosticTile : Panel
             Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         _cornerHost = new Border
         {
             Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
             CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
-            Padding = new Thickness(
-                WindowsLayout.AnalysisBadgePaddingX,
-                WindowsLayout.AnalysisBadgePaddingY,
-                WindowsLayout.AnalysisBadgePaddingX,
-                WindowsLayout.AnalysisBadgePaddingY),
+            Height = WindowsLayout.AnalysisBadgeHeight,
+            Padding = new Thickness(WindowsLayout.AnalysisBadgePaddingX, 0, WindowsLayout.AnalysisBadgePaddingX, 0),
             Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -135,7 +133,7 @@ internal sealed class WindowsDiagnosticTile : Panel
         {
             Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
             BackgroundSizing = BackgroundSizing.InnerBorderEdge,
-            BorderBrush = new SolidColorBrush(WindowsLayout.Divider),
+            BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
             BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
             CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
             Child = _square,

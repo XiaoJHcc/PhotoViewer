@@ -1730,8 +1730,8 @@ internal static partial class AndroidNativeChecks
     }
 
     /// <summary>
-    /// 带衬底 EXIF 块内的可信采样带：横排块（44dp 厚度）里文字对垂直居中，其上缘带既无文字也不受 12dp 圆角影响，
-    /// 因此取「块内左右各让开一份圆角」的水平窄带。文字对高度按与视图相同的字体度量令牌计算，
+    /// 带衬底 EXIF 块内的可信采样带：横排块（44dp 厚度）里文字对垂直居中，其上缘带既无文字也不受形态圆角影响，
+    /// 因此取「块内左右各让开一份对应形态圆角」的水平窄带。文字对高度按与视图相同的字体度量令牌计算，
     /// 算不出至少 6px 高的带宽时返回 false（由调用方记 NOTE，不用结构断言冒充像素验收）。
     /// </summary>
     /// <param name="block">EXIF 块视图。</param>
@@ -1741,7 +1741,8 @@ internal static partial class AndroidNativeChecks
     {
         strip = new Rect();
         var rect = GlassViewWindowRect(block);
-        int radiusPx = (int)Math.Round(AndroidUiTheme.Dp(_activity!, DesignTokens.ToolbarExifCornerRadius));
+        int radiusPx = (int)Math.Round(AndroidUiTheme.Dp(_activity!,
+            block is AndroidExifBlock exif ? exif.CornerRadiusDpForChecks : ExifBlockGeometry.CornerRadius));
         using var labelPaint = AndroidUiTheme.TextPaint(_activity!, DesignTokens.ToolbarExifLabelFontSize,
             AndroidUiTheme.TextSecondary);
         using var valuePaint = AndroidUiTheme.TextPaint(_activity!, DesignTokens.ToolbarExifValueFontSize,

@@ -26,11 +26,14 @@
 
 ## ANALYSIS-02 瓦片外观与内容比例 · 必须
 
-- 每张瓦片是正方形外框：底色 `color.analysis.tile.background`（30% 纯黑，`#4D000000`，不得在子层重复铺底加浓）；内容区圆角 `analysis.tile.innerCornerRadius`（8，与胶片卡片缩略图区域圆角一致），外围套 `analysis.tile.border.width`（1 点）外描边，描边颜色取通用分隔描边令牌 `color.divider`（#333333），描边后的外轮廓圆角为 `analysis.tile.cornerRadius`（9 = 8 + 1），整体仍落入瓦片自身 `analysis.tile.size` 布局盒内、不越界侵占间距。
-- 内容不带自己的圆角；圆角只由外框**一层**裁切产生。不得出现“卡里套卡”的双层圆角，也不得以内容自己的内圆角伪造裁切。紧贴 1 点外描边内侧、半径为 `analysis.tile.innerCornerRadius`（8）的同心内容裁切属于同一层圆框，允许（Windows 由外框 `Border` 原生单层裁切）。
+- 每张瓦片是正方形外框：底色 `color.analysis.tile.background`（30% 纯黑，`#4D000000`，仅填充外描边内侧的内容区、不外溢进透明描边位，且不得在子层重复铺底加浓）；外围保留 `analysis.tile.border.width`（1 点）外描边占位，常态描边颜色取全透明 `color.analysis.tile.border`（`#00000000`），细节预览处于活动态（悬停/按下）时切为 `color.analysis.highlight`（`#00FF00`），整体仍落入瓦片自身 `analysis.tile.size` 布局盒内、不越界侵占间距。内容区圆角与对应主屏形态的 EXIF 区域圆角一致，按主屏形态（SHELL-07）分两档：大布局（宽形态，含桌面与平板宽形态及工具窗口诊断页）内容区圆角 `analysis.tile.innerCornerRadius`（12，同 `toolbar.exif.cornerRadius`）、外轮廓圆角 `analysis.tile.cornerRadius`（13 = 12 + 1）；小布局（手机形态）内容区圆角 `analysis.tile.compact.innerCornerRadius`（10，同 `toolbar.exif.compact.cornerRadius`）、外轮廓圆角 `analysis.tile.compact.cornerRadius`（11 = 10 + 1）。
+- 内容不带自己的圆角；圆角只由外框**一层**裁切产生。不得出现“卡里套卡”的双层圆角，也不得以内容自己的内圆角伪造裁切。紧贴 1 点外描边内侧、半径为当前档位内容区圆角（12 / 10）的同心内容裁切属于同一层圆框，允许（Windows 由外框 `Border` 原生单层裁切）。
 - 诊断瓦片（AI 版 DINO PCA / Cosine / 锐度 / 抖动拖影，标准版锐度 / 抖动拖影）按当前照片对应网格的宽高比居中置入（letterbox），不裁切、不拉伸；细节预览与直方图固定 1:1 铺满。
 - 诊断图（热力图 / PCA-RGB）不插值放大（最近邻），保留逐格可读；抖动拖影瓦片把原图缩略图以 `analysis.background.alpha`（0.3）压暗作底，矢量线画在其上。
-- 左上角圆角矩形标签：位于 1 点外描边内侧（内容区内），距内容区上、左边缘间距 `analysis.badge.inset`（2，即距瓦片外缘 3 点，右侧保留同宽边距防贴边），四角完整圆角 `analysis.badge.cornerRadius`（6），与内容区圆角（8）及外描边轮廓（9）三级严格同心（`6 + 2 = 8`，`8 + 1 = 9`；矩形短边不足两倍圆角时按短边一半收敛）；底色 `color.analysis.badge.background`（#88000000）、文字 `color.analysis.badge.foreground`（#AAFFFFFF）。字号与内边距按主屏形态（SHELL-07）分两档：大布局（宽形态，含桌面与平板宽形态及工具窗口诊断页）取正常档 `analysis.badge.fontSize`（12）、内边距 `analysis.badge.paddingX`/`paddingY`（6/2）；小布局（手机形态）取偏小档 `analysis.badge.compact.fontSize`（9）、内边距 `analysis.badge.compact.paddingX`/`paddingY`（4/2）。对焦点/中心写名称，Cosine 写坐标，抖动拖影写判定文字，过长尾部截断。占位文字（未提取 / 计算中… / 分析失败）沿用当前档位的标签字号。
+- 左上角标签：位于 1 点外描边内侧（内容区内），采用固定高度（文字垂直居中）与四角统一圆角 `analysis.badge.cornerRadius`（8），底色 `color.analysis.badge.background`（#88000000）、文字 `color.analysis.badge.foreground`（#AAFFFFFF），按主屏形态（SHELL-07）分两档并与瓦片外框三级严格同心：
+  - **大布局（宽形态及工具窗口诊断页）**：定高 `analysis.badge.height`（20，圆角 8 保留圆角矩形）、距内容区上/左边缘间距 `analysis.badge.inset`（4，距瓦片外缘 5 点，右侧保留同宽边距防贴边，`8 + 4 = 12`，`12 + 1 = 13`）、字号 `analysis.badge.fontSize`（12）、左右内边距 `analysis.badge.paddingX`（6）。
+  - **小布局（手机形态）**：定高 `analysis.badge.compact.height`（16，圆角 8 等于半高直接呈全圆角胶囊）、距内容区上/左边缘间距 `analysis.badge.compact.inset`（2，距瓦片外缘 3 点，右侧保留同宽边距防贴边，`8 + 2 = 10`，`10 + 1 = 11`）、字号 `analysis.badge.compact.fontSize`（9）、左右内边距 `analysis.badge.compact.paddingX`（4）。
+  - 对焦点/中心写名称，Cosine 写坐标，抖动拖影写判定文字，过长尾部截断。占位文字（未提取 / 计算中… / 分析失败）沿用当前档位的标签字号。
 - 说明文字（caption，字号 `analysis.caption.fontSize` 12）只在工具窗口的 DINO/CV 诊断页使用；分析栏瓦片不加额外说明行（见 [tools](tools.md)）。
 
 ## ANALYSIS-03 等边长与几何 · 必须

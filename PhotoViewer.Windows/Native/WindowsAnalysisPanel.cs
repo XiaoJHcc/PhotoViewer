@@ -1037,16 +1037,14 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
+                VerticalAlignment = VerticalAlignment.Center,
             };
             var labelHost = new Border
             {
                 Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
                 CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
-                Padding = new Thickness(
-                    WindowsLayout.AnalysisBadgePaddingX,
-                    WindowsLayout.AnalysisBadgePaddingY,
-                    WindowsLayout.AnalysisBadgePaddingX,
-                    WindowsLayout.AnalysisBadgePaddingY),
+                Height = WindowsLayout.AnalysisBadgeHeight,
+                Padding = new Thickness(WindowsLayout.AnalysisBadgePaddingX, 0, WindowsLayout.AnalysisBadgePaddingX, 0),
                 Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
@@ -1066,7 +1064,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             {
                 Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
                 BackgroundSizing = BackgroundSizing.InnerBorderEdge,
-                BorderBrush = new SolidColorBrush(WindowsLayout.Divider),
+                BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
                 BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
                 CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
                 Child = content,
@@ -1199,7 +1197,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         {
             _isHighlighted = highlighted;
             _outer.BorderBrush = new SolidColorBrush(
-                highlighted ? WindowsLayout.AnalysisHighlightStroke : WindowsLayout.Divider);
+                highlighted ? WindowsLayout.AnalysisHighlightStroke : WindowsLayout.AnalysisTileBorder);
             AutomationProperties.SetItemStatus(this,
                 highlighted ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden);
             AutomationProperties.SetHelpText(this, highlighted

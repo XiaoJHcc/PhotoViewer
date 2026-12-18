@@ -10,6 +10,7 @@ using Android.Widget;
 using Google.Android.Material.BottomSheet;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Main;
@@ -394,8 +395,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         Add(status);
         if (presenter.IsBusy) Add(Text(Strings.Hint.Computing, 12, AndroidUiTheme.TextSecondary));
         var grid = new AndroidDiagnosticGridView(_activity, presenter);
-        var height = (int)((_content.Width > 0 ? _content.Width : Resources?.DisplayMetrics?.WidthPixels ?? 1080) * .62);
-        Add(grid, height);
+        Add(grid);
         var rigid = Text(presenter.RigidMotionText, 12, AndroidUiTheme.TextPrimary);
         rigid.SetPadding(0, (int)AndroidUiTheme.Dp(_activity, 12), 0, 0);
         rigid.SetTextIsSelectable(true);
@@ -506,7 +506,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
     }
 }
 
-/// <summary>诊断瓦片网格（3 列），自绘位图、角标、说明与准星，点按回传归一化坐标。</summary>
+/// <summary>诊断瓦片网格（3 列），自绘位图、说明与准星，点按回传归一化坐标。</summary>
 internal sealed class AndroidDiagnosticGridView : View
 {
 #if PHOTOVIEWER_DINO
@@ -514,12 +514,22 @@ internal sealed class AndroidDiagnosticGridView : View
 #else
     private readonly CvDiagnosticPresenter _presenter;
 #endif
+    private const int Columns = 3;
+    private const double TileMargin = 4;
+    private const double TileGap = AnalysisPanelGeometry.Spacing;
+    private const double CaptionMarginLeft = 4;
+    private const double CaptionMarginTop = 6;
+    private const double CaptionMarginRight = 4;
+    private const double CaptionMarginBottom = 4;
+    private const double PlaceholderInset = 8;
+
     private readonly Paint _fill;
     private readonly Paint _border;
-    private readonly Paint _label;
+    private readonly Paint _placeholder;
     private readonly Paint _caption;
     private readonly Paint _crosshair;
     private readonly Dictionary<AnalysisTile, RectF> _frames = [];
+    private readonly Dictionary<DecodedImage, Bitmap> _images = new(ReferenceEqualityComparer.Instance);
 
 #if PHOTOVIEWER_DINO
     public AndroidDiagnosticGridView(Context context, DinoDiagnosticPresenter presenter) : base(context)
@@ -529,93 +539,221 @@ internal sealed class AndroidDiagnosticGridView : View
     {
         _presenter = presenter;
         _fill = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground));
-        _border = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorDivider),
+        _border = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBorder),
             Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisTileBorderWidth)));
-        _label = AndroidUiTheme.TextPaint(context, 10, Color.White, bold: true);
-        _caption = AndroidUiTheme.TextPaint(context, 9, Color.ParseColor("#AAAAAA")!);
-        _crosshair = AndroidUiTheme.Paint(Color.Argb(220, 255, 255, 255)!, Math.Max(1, AndroidUiTheme.Dp(context, 1)));
+        _placeholder = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisBadgeFontSize,
+            AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisPlaceholder));
+        _caption = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisCaptionFontSize,
+            AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisCaption));
+        _crosshair = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisCrosshair),
+            Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisTileBorderWidth)));
         SetWillNotDraw(false);
         Clickable = true;
     }
 
-    /// <summary>按 3 列排布当前版本的诊断瓦片。</summary>
-    protected override void OnDraw(Canvas canvas)
+    /// <summary>按实际宽度与行数算出网格高度（正方形瓦片 + 底部说明 + 间距与外边距）。</summary>
+    /// <param name="widthMeasureSpec">宽约束。</param>
+    /// <param name="heightMeasureSpec">高约束。</param>
+    protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
     {
-        base.OnDraw(canvas);
+        int width = MeasureSpec.GetSize(widthMeasureSpec);
+        if (MeasureSpec.GetMode(widthMeasureSpec) == MeasureSpecMode.Unspecified)
+            width = (int)(Resources?.DisplayMetrics?.WidthPixels ?? 1080);
         float density = (float)AndroidUiTheme.Density(Context!);
-        float margin = 4 * density;
-        float gap = 8 * density;
-        float width = (Width - margin * 2 - gap * 2) / 3;
-        float y = margin;
+        int height = (int)Math.Ceiling(RequiredHeight(width, density));
+        SetMeasuredDimension(width, height);
+    }
+
+    /// <summary>正方形瓦片边长：扣除左右外边距与两列间距后三等分。</summary>
+    private static float SideLength(float width, float density)
+        => (width - (float)(TileMargin * 2 * density) - (float)(TileGap * 2 * density)) / Columns;
+
+    /// <summary>说明文字（换行测量口径单行）连同上下外边距占用的高度。</summary>
+    private float CaptionHeight(float density)
+    {
+        var (ascent, descent) = CaptionMetrics();
+        return (float)((CaptionMarginTop + CaptionMarginBottom) * density) + descent - ascent;
+    }
+
+    /// <summary>说明画笔的字形上下伸度量。</summary>
+    private (float Ascent, float Descent) CaptionMetrics()
+    {
+        var metrics = _caption.GetFontMetrics();
+        return metrics != null ? (metrics.Ascent, metrics.Descent) : (-_caption.TextSize, 0f);
+    }
+
+    /// <summary>给定宽度下网格所需总高：每行取该行最高瓦片（正方形 + 可选说明行），行间留间距，上下留外边距。</summary>
+    private float RequiredHeight(float width, float density)
+    {
+        var tiles = _presenter.Tiles;
+        if (tiles.Count == 0) return 0f;
+        float side = SideLength(width, density);
+        if (side <= 0) return (float)(TileMargin * 2 * density);
+        float captionHeight = CaptionHeight(density);
+        int rows = (tiles.Count + Columns - 1) / Columns;
+        float height = (float)(TileMargin * 2 * density);
+        for (int row = 0; row < rows; row++)
+        {
+            height += side;
+            bool hasCaption = false;
+            for (int column = 0; column < Columns; column++)
+            {
+                int index = row * Columns + column;
+                if (index >= tiles.Count) break;
+                if (!string.IsNullOrWhiteSpace(tiles[index].Caption)) hasCaption = true;
+            }
+            if (hasCaption) height += captionHeight;
+            if (row < rows - 1) height += (float)(TileGap * density);
+        }
+        return height;
+    }
+
+    /// <summary>按当前宽度排布正方形瓦片，左上为各瓦片外框（不含底部说明区）。</summary>
+    private void LayoutFrames()
+    {
         _frames.Clear();
         var tiles = _presenter.Tiles;
-        for (int row = 0; row < 2; row++)
+        if (tiles.Count == 0) return;
+        float density = (float)AndroidUiTheme.Density(Context!);
+        float side = SideLength(Width, density);
+        if (side <= 0) return;
+        float margin = (float)(TileMargin * density);
+        float gap = (float)(TileGap * density);
+        float captionHeight = CaptionHeight(density);
+        int rows = (tiles.Count + Columns - 1) / Columns;
+        float y = margin;
+        for (int row = 0; row < rows; row++)
         {
-            float height = width * 0.82f;
-            for (int column = 0; column < 3; column++)
+            bool hasCaption = false;
+            for (int column = 0; column < Columns; column++)
             {
-                int index = row * 3 + column;
+                int index = row * Columns + column;
                 if (index >= tiles.Count) break;
-                var tile = tiles[index];
-                var rect = new RectF(margin + column * (width + gap), y, margin + column * (width + gap) + width, y + height);
-                _frames[tile] = rect;
-                float radius = (float)(DesignTokens.AnalysisTileCornerRadius * density);
-                canvas.DrawRoundRect(rect, radius, radius, _fill);
-                canvas.DrawRoundRect(rect, radius, radius, _border);
-                var content = new RectF(rect.Left + 2 * density, rect.Top + 20 * density,
-                    rect.Right - 2 * density, rect.Bottom - 18 * density);
-                var bitmap = BitmapFor(tile);
-                if (bitmap != null)
-                {
-                    float scale = Math.Min(content.Width() / bitmap.Width, content.Height() / bitmap.Height);
-                    float w = bitmap.Width * scale, h = bitmap.Height * scale;
-                    var dst = new RectF(content.CenterX() - w / 2, content.CenterY() - h / 2,
-                        content.CenterX() + w / 2, content.CenterY() + h / 2);
-                    using var paint = new Paint(PaintFlags.FilterBitmap) { FilterBitmap = true };
-                    canvas.DrawBitmap(bitmap, new Rect(0, 0, bitmap.Width, bitmap.Height), dst, paint);
-                }
-                if (_presenter.CrosshairU is { } u && _presenter.CrosshairV is { } v)
-                {
-                    float cx = content.Left + (float)u * content.Width();
-                    float cy = content.Top + (float)v * content.Height();
-                    canvas.DrawLine(content.Left, cy, content.Right, cy, _crosshair);
-                    canvas.DrawLine(cx, content.Top, cx, content.Bottom, _crosshair);
-                }
-                AndroidUiTheme.DrawCentered(canvas, tile.ShortLabel, _label, rect.CenterX(),
-                    rect.Top + 14 * density, rect.Width() - 4 * density);
-                AndroidUiTheme.DrawCentered(canvas, tile.Caption, _caption, rect.CenterX(),
-                    rect.Bottom - 5 * density, rect.Width() - 4 * density);
+                float x = margin + column * (side + gap);
+                _frames[tiles[index]] = new RectF(x, y, x + side, y + side);
+                if (!string.IsNullOrWhiteSpace(tiles[index].Caption)) hasCaption = true;
             }
-            y += height + gap;
+            y += side + (hasCaption ? captionHeight : 0f) + gap;
         }
     }
 
-    private Bitmap? BitmapFor(AnalysisTile tile)
+    /// <summary>按 3 列绘制当前版本的诊断瓦片。</summary>
+    protected override void OnDraw(Canvas canvas)
     {
-        var source = tile.Source;
-        if (source == null) return null;
-        return AndroidBitmapConverter.FromDecodedImage($"diagnostic-{source.GetHashCode()}-{source.Width}x{source.Height}", source);
+        base.OnDraw(canvas);
+        LayoutFrames();
+        float density = (float)AndroidUiTheme.Density(Context!);
+        float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth));
+        float halfBorder = borderWidth / 2f;
+        float innerRadius = (float)(DesignTokens.AnalysisTileInnerCornerRadius * density);
+        float frameRadius = (float)((DesignTokens.AnalysisTileCornerRadius - DesignTokens.AnalysisTileBorderWidth / 2.0) * density);
+        var tiles = _presenter.Tiles;
+        foreach (var tile in tiles)
+        {
+            if (!_frames.TryGetValue(tile, out var square)) continue;
+            var frameRect = new RectF(square.Left + halfBorder, square.Top + halfBorder,
+                square.Right - halfBorder, square.Bottom - halfBorder);
+            var content = new RectF(square.Left + borderWidth, square.Top + borderWidth,
+                square.Right - borderWidth, square.Bottom - borderWidth);
+            canvas.DrawRoundRect(content, innerRadius, innerRadius, _fill);
+            var diagRect = FitAspectRect(content, _presenter.AspectRatio);
+            canvas.Save();
+            using var clip = new Path();
+            clip.AddRoundRect(content, innerRadius, innerRadius, Path.Direction.Cw!);
+            canvas.ClipPath(clip);
+            var background = BitmapFor(tile.Background);
+            if (background != null)
+                DrawImage(canvas, background, diagRect, (float)DesignTokens.AnalysisBackgroundAlpha, true);
+            var source = BitmapFor(tile.Source);
+            if (source != null)
+            {
+                bool smooth = ReferenceEquals(tile, _presenter.ThumbnailTile);
+                DrawImage(canvas, source, diagRect, 1f, smooth);
+            }
+            else if (tile.ShakeField == null && !string.IsNullOrEmpty(tile.Placeholder))
+            {
+                float maxWidth = Math.Max(0f, content.Width() - (float)(PlaceholderInset * 2 * density));
+                AndroidUiTheme.DrawCentered(canvas, tile.Placeholder, _placeholder, content.CenterX(),
+                    AndroidUiTheme.GlyphBaseline(_placeholder, content.CenterY()), maxWidth);
+            }
+            AndroidAnalysisPanel.DrawShakeField(canvas, tile.ShakeField, diagRect, density);
+            if (_presenter.CrosshairU is { } u && _presenter.CrosshairV is { } v)
+                AndroidAnalysisPanel.DrawCrosshair(canvas, diagRect, u, v, density, _crosshair);
+            canvas.Restore();
+            if (_border.Color.A > 0)
+                canvas.DrawRoundRect(frameRect, frameRadius, frameRadius, _border);
+            if (!string.IsNullOrWhiteSpace(tile.Caption))
+                DrawCaption(canvas, tile.Caption, square, density);
+        }
     }
 
-    /// <summary>点按瓦片：落准星并交给当前诊断 presenter 处理。</summary>
+    /// <summary>按照片原宽高比在内缩外描边后的内容区居中 letterbox。</summary>
+    private static RectF FitAspectRect(RectF content, double aspectRatio)
+    {
+        var fitted = AnalysisPanelGeometry.FitAspect(content.Left, content.Top, content.Width(), content.Height(), aspectRatio);
+        return new RectF((float)fitted.X, (float)fitted.Y, (float)fitted.MaxX, (float)fitted.MaxY);
+    }
+
+    /// <summary>把位图铺满目标矩形，可切换平滑插值与透明度。</summary>
+    private static void DrawImage(Canvas canvas, Bitmap? bitmap, RectF dst, float alpha, bool filter)
+    {
+        if (bitmap == null || bitmap.IsRecycled) return;
+        using var paint = new Paint(filter ? PaintFlags.FilterBitmap : 0) { FilterBitmap = filter };
+        paint.Alpha = (int)Math.Clamp(alpha * 255, 0, 255);
+        canvas.DrawBitmap(bitmap, new Rect(0, 0, bitmap.Width, bitmap.Height), dst, paint);
+    }
+
+    /// <summary>在正方形下方居中绘制说明文字。</summary>
+    private void DrawCaption(Canvas canvas, string caption, RectF square, float density)
+    {
+        var (ascent, _) = CaptionMetrics();
+        float baseline = square.Bottom + (float)(CaptionMarginTop * density) - ascent;
+        float maxWidth = Math.Max(0f, square.Width() - (float)((CaptionMarginLeft + CaptionMarginRight) * density));
+        AndroidUiTheme.DrawCentered(canvas, caption, _caption, square.CenterX(), baseline, maxWidth);
+    }
+
+    /// <summary>按 DecodedImage 引用缓存位图（每帧绘制不重复转图）。</summary>
+    private Bitmap? BitmapFor(DecodedImage? source)
+    {
+        if (source == null) return null;
+        if (_images.TryGetValue(source, out var cached)) return cached;
+        var bitmap = AndroidBitmapConverter.FromDecodedImage($"diagnostic-{source.GetHashCode()}-{source.Width}x{source.Height}", source);
+        if (bitmap != null) _images[source] = bitmap;
+        return bitmap;
+    }
+
+    /// <summary>点按瓦片内容矩形：落准星并交给当前诊断 presenter；letterbox、间隙与说明区清准星。</summary>
     /// <param name="e">事件。</param>
     /// <returns>消费。</returns>
     public override bool OnTouchEvent(MotionEvent? e)
     {
         if (e == null) return false;
         if (e.ActionMasked != MotionEventActions.Up) return true;
+        LayoutFrames();
         float density = (float)AndroidUiTheme.Density(Context!);
+        float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth));
         float x = e.GetX(), y = e.GetY();
-        foreach (var entry in _frames)
+        foreach (var tile in _presenter.Tiles)
         {
-            if (!entry.Value.Contains(x, y)) continue;
-            var content = new RectF(entry.Value.Left + 2 * density, entry.Value.Top + 20 * density,
-                entry.Value.Right - 2 * density, entry.Value.Bottom - 18 * density);
-            double u = Math.Clamp((x - content.Left) / Math.Max(1, content.Width()), 0, 1);
-            double v = Math.Clamp((y - content.Top) / Math.Max(1, content.Height()), 0, 1);
+            if (!_frames.TryGetValue(tile, out var square)) continue;
+            var content = new RectF(square.Left + borderWidth, square.Top + borderWidth,
+                square.Right - borderWidth, square.Bottom - borderWidth);
+            var diagRect = FitAspectRect(content, _presenter.AspectRatio);
+            if (!diagRect.Contains(x, y)) continue;
+            double u = Math.Clamp((x - diagRect.Left) / Math.Max(1, diagRect.Width()), 0, 1);
+            double v = Math.Clamp((y - diagRect.Top) / Math.Max(1, diagRect.Height()), 0, 1);
             _presenter.OnTileClicked(u, v);
             return true;
         }
+        _presenter.ClearCrosshair();
         return true;
+    }
+
+    /// <summary>释放位图缓存。</summary>
+    /// <param name="disposing">是否释放托管资源。</param>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _images.Clear();
+        base.Dispose(disposing);
     }
 }

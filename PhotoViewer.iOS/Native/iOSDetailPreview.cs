@@ -52,7 +52,11 @@ internal sealed class iOSDetailPreview : UIView
     internal bool CompactBadge
     {
         get => _tile.CompactBadge;
-        set => _tile.CompactBadge = value;
+        set
+        {
+            _tile.CompactBadge = value;
+            _overlay.Layer.CornerRadius = (nfloat)AnalysisPanelGeometry.TileStyle(value).OuterCornerRadius;
+        }
     }
     internal void SetContent(UIImage? image) => _tile.Source = image;
     internal bool HasContent => _tile.HasContent;

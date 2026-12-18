@@ -234,20 +234,21 @@ async function runSelfTest() {
     const tileBg = /^rgba\(0, 0, 0, ([\d.]+)\)$/.exec(tileStyle.backgroundColor);
     check("ANALYSIS-02 瓦片外观取令牌",
         Boolean(tileBg) && Math.abs(Number(tileBg[1]) - 0.3) < 0.01
-        && tileStyle.borderTopColor === "rgb(51, 51, 51)" && tileStyle.borderTopWidth === "1px"
-        && tileStyle.borderTopLeftRadius === "9px" && tileStyle.borderTopRightRadius === "9px"
-        && tileStyle.borderBottomLeftRadius === "9px" && tileStyle.borderBottomRightRadius === "9px"
+        && tileStyle.borderTopColor === "rgba(0, 0, 0, 0)" && tileStyle.borderTopWidth === "1px"
+        && tileStyle.borderTopLeftRadius === "13px" && tileStyle.borderTopRightRadius === "13px"
+        && tileStyle.borderBottomLeftRadius === "13px" && tileStyle.borderBottomRightRadius === "13px"
         && tileStyle.backgroundClip === "padding-box" && tileStyle.overflow === "hidden",
         `${tileStyle.backgroundColor} / ${tileStyle.borderTopColor} / r=${tileStyle.borderTopLeftRadius} / b=${tileStyle.borderTopWidth} / clip=${tileStyle.backgroundClip}`);
     check("ANALYSIS-02 角标外观取令牌",
-        badgeStyle.backgroundColor.startsWith("rgba(0, 0, 0") && badgeStyle.left === "2px" && badgeStyle.top === "2px"
-        && badgeStyle.borderTopLeftRadius === "6px" && badgeStyle.borderTopRightRadius === "6px"
-        && badgeStyle.borderBottomLeftRadius === "6px" && badgeStyle.borderBottomRightRadius === "6px"
-        && badgeStyle.paddingTop === "2px" && badgeStyle.paddingBottom === "2px"
+        badgeStyle.backgroundColor.startsWith("rgba(0, 0, 0") && badgeStyle.left === "4px" && badgeStyle.top === "4px"
+        && badgeStyle.height === "20px"
+        && badgeStyle.borderTopLeftRadius === "8px" && badgeStyle.borderTopRightRadius === "8px"
+        && badgeStyle.borderBottomLeftRadius === "8px" && badgeStyle.borderBottomRightRadius === "8px"
+        && badgeStyle.paddingTop === "0px" && badgeStyle.paddingBottom === "0px"
         && badgeStyle.paddingLeft === "6px" && badgeStyle.paddingRight === "6px"
         && badgeStyle.fontSize === "12px" && badgeStyle.pointerEvents === "none"
         && placeholderStyle.fontSize === "12px",
-        `${badgeStyle.backgroundColor} / inset=${badgeStyle.left},${badgeStyle.top} / r=${badgeStyle.borderTopLeftRadius} / p=${badgeStyle.paddingTop},${badgeStyle.paddingLeft} / ${badgeStyle.fontSize} / placeholder=${placeholderStyle.fontSize}`);
+        `${badgeStyle.backgroundColor} / inset=${badgeStyle.left},${badgeStyle.top} / h=${badgeStyle.height} / r=${badgeStyle.borderTopLeftRadius} / p=${badgeStyle.paddingTop},${badgeStyle.paddingLeft} / ${badgeStyle.fontSize} / placeholder=${placeholderStyle.fontSize}`);
     const geo = app.state.layout.analysis;
     const vertical = geo.axis === "vertical";
     const offsets = tileNodes.map((node) => (vertical ? node.offsetTop : node.offsetLeft));

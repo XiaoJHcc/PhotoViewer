@@ -1146,8 +1146,8 @@ internal static class iOSNativeFormCheck
                     throw new InvalidOperationException($"{scope} 竖屏顶栏内 EXIF 块未切到浅白半透层");
                 RequireExifBlockTint(block, $"{scope} 竖屏顶栏内 EXIF 块");
             }
-            if (Math.Abs((double)block.Layer.CornerRadius - ExifBlockGeometry.CornerRadius) > Tolerance)
-                throw new InvalidOperationException($"{scope} 竖屏 EXIF 块圆角 {block.Layer.CornerRadius} ≠ {ExifBlockGeometry.CornerRadius:0.#}");
+            if (Math.Abs((double)block.Layer.CornerRadius - ExifBlockGeometry.CompactCornerRadius) > Tolerance)
+                throw new InvalidOperationException($"{scope} 竖屏 EXIF 块圆角 {block.Layer.CornerRadius} ≠ {ExifBlockGeometry.CompactCornerRadius:0.#}");
         }
         else
         {

@@ -81,8 +81,8 @@ internal sealed class AndroidAnalysisPanel : View
     private readonly Paint _textPaint;
     private readonly Paint _placeholderPaint;
     private readonly Paint _crosshairPaint;
-    private readonly Paint _focusPaint;
     private readonly Dictionary<DecodedImage, Bitmap> _images = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<AnalysisTile, ((DecodedImage? Source, double U, double V, int Pixels) Key, Bitmap? Bitmap)> _detailCrops = [];
     private readonly Dictionary<AnalysisTile, LayoutRect> _frames = [];
     private readonly Dictionary<AnalysisTile, int> _frameOrder = [];
     private readonly Dictionary<AnalysisTile, RectF> _badgeRects = [];
@@ -106,8 +106,6 @@ internal sealed class AndroidAnalysisPanel : View
     private float _downY;
     private bool _pointerMoved;
     private DecodedImage? _histogramLogged;
-    private Bitmap? _detailBitmap;
-    private (DecodedImage? Source, double U, double V, int Pixels) _detailKey;
 
     private AnalysisTile? ActiveDetail => _activePointerId >= 0 ? _pointerDetail : _hoverDetail;
 
@@ -154,8 +152,6 @@ internal sealed class AndroidAnalysisPanel : View
             AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisPlaceholder));
         _crosshairPaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisCrosshair),
             Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisTileBorderWidth)));
-        _focusPaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisHighlight),
-            Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisHighlightThickness)));
         SetWillNotDraw(false);
         Clickable = true;
         _presenter.TilesChanged += OnTilesChanged;
@@ -177,7 +173,7 @@ internal sealed class AndroidAnalysisPanel : View
         _diagnosticDownTile = null;
         _pointerDetail = null;
         _hoverDetail = null;
-        _detailKey = default;
+        _detailCrops.Clear();
         DetailChanged?.Invoke();
         Invalidate();
     }
@@ -240,56 +236,65 @@ internal sealed class AndroidAnalysisPanel : View
     {
         base.OnDraw(canvas);
         float density = (float)AndroidUiTheme.Density(Context!);
+        var tileStyle = AnalysisPanelGeometry.TileStyle(_compact);
         var badgeStyle = AnalysisPanelGeometry.BadgeStyle(_compact);
         var tiles = _presenter.Tiles;
         _badgeRects.Clear();
+        float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, tileStyle.BorderWidth));
+        float halfBorder = borderWidth / 2f;
+        float frameRadius = Math.Max(0f,
+            (float)((tileStyle.OuterCornerRadius - tileStyle.BorderWidth / 2.0) * density));
+        float innerRadius = (float)(tileStyle.InnerCornerRadius * density);
+        var tileBackground = AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground);
         foreach (var tile in tiles)
         {
             if (!_frames.TryGetValue(tile, out var frame)) continue;
             var outer = ToRectF(frame, density);
-            float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth));
-            float halfBorder = borderWidth / 2f;
             var frameRect = new RectF(outer.Left + halfBorder, outer.Top + halfBorder,
                 outer.Right - halfBorder, outer.Bottom - halfBorder);
-            float frameRadius = Math.Max(0f,
-                (float)((DesignTokens.AnalysisTileCornerRadius - DesignTokens.AnalysisTileBorderWidth / 2.0) * density));
-            AndroidUiTheme.DrawRounded(canvas, frameRect, frameRadius,
-                AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground));
             var content = new RectF(outer.Left + borderWidth, outer.Top + borderWidth,
                 outer.Right - borderWidth, outer.Bottom - borderWidth);
+            AndroidUiTheme.DrawRounded(canvas, content, innerRadius, tileBackground);
+            bool diagnostic = tile.Kind == AnalysisTileKind.Diagnostic;
+            var diagRect = diagnostic ? FitAspectRect(content, _presenter.AspectRatio) : content;
             Bitmap? source = tile.Kind == AnalysisTileKind.Detail ? DetailSource(tile) : ImageFor(tile);
-            var background = tile.Kind == AnalysisTileKind.Detail ? null : BitmapFor(tile.Background);
             canvas.Save();
             using var clip = new Path();
-            clip.AddRoundRect(content, (float)(DesignTokens.AnalysisTileInnerCornerRadius * density),
-                (float)(DesignTokens.AnalysisTileInnerCornerRadius * density), Path.Direction.Cw!);
+            clip.AddRoundRect(content, innerRadius, innerRadius, Path.Direction.Cw!);
             canvas.ClipPath(clip);
-            if (background != null) DrawFitted(canvas, background, content, .30f);
-            if (tile.Kind == AnalysisTileKind.Histogram && !ReferenceEquals(_histogramLogged, tile.Source))
+            if (diagnostic)
             {
-                _histogramLogged = tile.Source;
-                Console.WriteLine($"[Native] 直方图源={tile.Source?.Width}x{tile.Source?.Height} pixels={tile.Source?.Pixels.Length} bitmap={source != null}");
+                var background = BitmapFor(tile.Background);
+                if (background != null)
+                    DrawImage(canvas, background, diagRect, (float)DesignTokens.AnalysisBackgroundAlpha, true);
+                if (source != null) DrawImage(canvas, source, diagRect, 1f, false);
+                DrawShakeField(canvas, tile.ShakeField, diagRect, density);
+                if (_presenter.CrosshairU is { } u && _presenter.CrosshairV is { } v)
+                    DrawCrosshair(canvas, diagRect, u, v, density, _crosshairPaint);
             }
-            if (source != null) DrawFitted(canvas, source, content, 1f);
-            else if (string.IsNullOrEmpty(tile.Placeholder) == false)
+            else
+            {
+                if (tile.Kind == AnalysisTileKind.Histogram && !ReferenceEquals(_histogramLogged, tile.Source))
+                {
+                    _histogramLogged = tile.Source;
+                    Console.WriteLine($"[Native] 直方图源={tile.Source?.Width}x{tile.Source?.Height} pixels={tile.Source?.Pixels.Length} bitmap={source != null}");
+                }
+                if (source != null) DrawImage(canvas, source, content, 1f, true);
+            }
+            if (source == null && tile.ShakeField == null && string.IsNullOrEmpty(tile.Placeholder) == false)
             {
                 AndroidUiTheme.DrawCentered(canvas, tile.Placeholder, _placeholderPaint, content.CenterX(),
                     content.CenterY() + _placeholderPaint.TextSize * .36f, content.Width() - 8 * density);
             }
-            if (tile.Kind == AnalysisTileKind.Diagnostic)
-                DrawShake(canvas, tile, content, density);
-            if (tile.Kind == AnalysisTileKind.Diagnostic && _presenter.CrosshairU is { } u && _presenter.CrosshairV is { } v)
-                DrawCrosshair(canvas, content, u, v);
-            if (tile.Kind == AnalysisTileKind.Detail
-                && tile.FocusFrameWidth is { } frameWidth && tile.FocusFrameHeight is { } frameHeight)
-                DrawFocusFrame(canvas, content, frameWidth, frameHeight);
             canvas.Restore();
 
-            var borderColor = tile.Kind == AnalysisTileKind.Detail && ReferenceEquals(tile, ActiveDetail)
+            bool activeDetail = tile.Kind == AnalysisTileKind.Detail && ReferenceEquals(tile, ActiveDetail);
+            var borderColor = activeDetail
                 ? AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisHighlight)
-                : AndroidUiTheme.FromToken(DesignTokens.ColorDivider);
-            using (var borderPaint = AndroidUiTheme.Paint(borderColor, borderWidth))
+                : AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBorder);
+            if (borderColor.A > 0)
             {
+                using var borderPaint = AndroidUiTheme.Paint(borderColor, borderWidth);
                 canvas.DrawRoundRect(frameRect, frameRadius, frameRadius, borderPaint);
             }
 
@@ -297,14 +302,11 @@ internal sealed class AndroidAnalysisPanel : View
             string label = tile.ShortLabel;
             if (!string.IsNullOrEmpty(label))
             {
-                float outerOffset = (float)(AnalysisPanelGeometry.BadgeOuterOffset * density);
+                float outerOffset = (float)(badgeStyle.OuterOffset * density);
                 float padX = (float)(badgeStyle.PaddingX * density);
-                float padY = (float)(badgeStyle.PaddingY * density);
-                var fm = _textPaint.GetFontMetrics();
-                float textHeight = fm != null ? fm.Descent - fm.Ascent : _textPaint.TextSize;
+                float pillHeight = (float)(badgeStyle.Height * density);
                 float maxWidth = Math.Max(0f, outer.Width() - outerOffset * 2f);
                 float pillWidth = Math.Min(maxWidth, _textPaint.MeasureText(label) + padX * 2f);
-                float pillHeight = textHeight + padY * 2f;
                 var pill = new RectF(outer.Left + outerOffset, outer.Top + outerOffset,
                     outer.Left + outerOffset + pillWidth, outer.Top + outerOffset + pillHeight);
                 float badgeRadius = Math.Min((float)(badgeStyle.CornerRadius * density),
@@ -343,11 +345,10 @@ internal sealed class AndroidAnalysisPanel : View
         double u = tile.CenterU;
         double v = tile.CenterV;
         var key = (source, u, v, pixels);
-        if (_detailKey == key && _detailBitmap != null) return _detailBitmap;
-        _detailKey = key;
+        if (_detailCrops.TryGetValue(tile, out var cached) && cached.Key == key) return cached.Bitmap;
         if (source == null || !source.TryAcquire())
         {
-            _detailBitmap = null;
+            _detailCrops[tile] = (key, null);
             return null;
         }
         DecodedImage? crop = null;
@@ -355,73 +356,83 @@ internal sealed class AndroidAnalysisPanel : View
         finally { source.Release(); }
         if (crop == null)
         {
-            _detailBitmap = null;
+            _detailCrops[tile] = (key, null);
             return null;
         }
         try
         {
-            _detailBitmap = AndroidBitmapConverter.FromDecodedImage($"detail-{u:0.###}-{v:0.###}-{pixels}", crop);
-            return _detailBitmap;
+            var bitmap = AndroidBitmapConverter.FromDecodedImage($"detail-{u:0.###}-{v:0.###}-{pixels}", crop);
+            _detailCrops[tile] = (key, bitmap);
+            return bitmap;
         }
         finally { crop.Dispose(); }
     }
 
-    /// <summary>按原始比例装入矩形（letterbox，不拉伸）。</summary>
-    private static void DrawFitted(Canvas canvas, Bitmap? bitmap, RectF content, float alpha)
+    /// <summary>按照片原宽高比在矩形内居中 letterbox；非正宽高比按 1:1 处理。</summary>
+    private static RectF FitAspectRect(RectF content, double aspectRatio)
+    {
+        var fitted = AnalysisPanelGeometry.FitAspect(content.Left, content.Top, content.Width(), content.Height(), aspectRatio);
+        return new RectF((float)fitted.X, (float)fitted.Y, (float)fitted.MaxX, (float)fitted.MaxY);
+    }
+
+    /// <summary>把位图铺满目标矩形（不裁切、不拉伸），可切换平滑插值与透明度。</summary>
+    private static void DrawImage(Canvas canvas, Bitmap? bitmap, RectF dst, float alpha, bool filter)
     {
         if (bitmap == null || bitmap.IsRecycled) return;
-        float scale = Math.Min(content.Width() / bitmap.Width, content.Height() / bitmap.Height);
-        float width = bitmap.Width * scale, height = bitmap.Height * scale;
-        var dst = new RectF(content.CenterX() - width / 2, content.CenterY() - height / 2,
-            content.CenterX() + width / 2, content.CenterY() + height / 2);
-        using var paint = new Paint(PaintFlags.FilterBitmap) { FilterBitmap = true };
+        using var paint = new Paint(filter ? PaintFlags.FilterBitmap : 0) { FilterBitmap = filter };
         paint.Alpha = (int)Math.Clamp(alpha * 255, 0, 255);
         canvas.DrawBitmap(bitmap, new Rect(0, 0, bitmap.Width, bitmap.Height), dst, paint);
     }
 
-    /// <summary>绘制准星（归一化坐标，落在内容矩形内）。</summary>
-    private void DrawCrosshair(Canvas canvas, RectF content, double u, double v)
+    /// <summary>绘制共享准星：坐标映射到 letterbox 后的内容矩形，单臂 12dp 并夹在矩形内不越界。</summary>
+    internal static void DrawCrosshair(Canvas canvas, RectF rect, double u, double v, float density, Paint paint)
     {
-        float x = content.Left + (float)u * content.Width();
-        float y = content.Top + (float)v * content.Height();
-        canvas.DrawLine(content.Left, y, content.Right, y, _crosshairPaint);
-        canvas.DrawLine(x, content.Top, x, content.Bottom, _crosshairPaint);
+        float width = rect.Width();
+        float height = rect.Height();
+        if (width <= 0 || height <= 0) return;
+        float centerX = (float)Math.Round(Math.Clamp(u, 0, 1) * width);
+        float centerY = (float)Math.Round(Math.Clamp(v, 0, 1) * height);
+        float arm = (float)(DesignTokens.AnalysisCrosshairArm * density);
+        float armV = Math.Min(arm, height / 2f);
+        float armH = Math.Min(arm, width / 2f);
+        float top = Math.Max(0, centerY - armV);
+        float verticalLength = Math.Min(height - top, armV * 2f);
+        float left = Math.Max(0, centerX - armH);
+        float horizontalLength = Math.Min(width - left, armH * 2f);
+        float x = rect.Left + centerX;
+        float y = rect.Top + centerY;
+        canvas.DrawLine(x, rect.Top + top, x, rect.Top + top + verticalLength, paint);
+        canvas.DrawLine(rect.Left + left, y, rect.Left + left + horizontalLength, y, paint);
     }
 
-    /// <summary>绘制对焦框（绿色 1px 方框）。</summary>
-    private void DrawFocusFrame(Canvas canvas, RectF content, double width, double height)
+    /// <summary>叠加抖动矢量场：32×32 网格逐格画定长线段，配色与 Mac/iOS/Windows 同源。</summary>
+    internal static void DrawShakeField(Canvas canvas, ShakeField? field, RectF rect, float density)
     {
-        float cx = content.CenterX(), cy = content.CenterY();
-        float halfWidth = (float)(width * content.Width() / 2);
-        float halfHeight = (float)(height * content.Height() / 2);
-        canvas.DrawRect(cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight, _focusPaint);
-    }
-
-    /// <summary>叠加抖动矢量场（32×32，按有效格画线段）。</summary>
-    private void DrawShake(Canvas canvas, AnalysisTile tile, RectF content, float density)
-    {
-        var field = tile.ShakeField;
-        if (field == null || field.Direction.Length < 1024) return;
-        float cell = content.Width() / 32f;
-        float offsetX = content.Left + (content.Width() - cell * 32) / 2;
-        float offsetY = content.Top + (content.Height() - cell * 32) / 2;
-        using var paint = new Paint(PaintFlags.AntiAlias) { StrokeWidth = Math.Max(1, density) };
-        for (int y = 0; y < 32; y++)
+        if (field == null || field.Diagonal <= 0f) return;
+        if (rect.Width() <= 0 || rect.Height() <= 0) return;
+        const int Grid = CvGridResult.GridSize;
+        float cellWidth = rect.Width() / Grid;
+        float cellHeight = rect.Height() / Grid;
+        float half = Math.Min(cellWidth, cellHeight) * 0.5f * 0.85f;
+        if (half < 0.5f * density) return;
+        using var paint = AndroidUiTheme.Paint(Color.White, 1.4f * density);
+        for (int gy = 0; gy < Grid; gy++)
         {
-            for (int x = 0; x < 32; x++)
+            for (int gx = 0; gx < Grid; gx++)
             {
-                int index = y * 32 + x;
-                if (!field.Mask[index]) continue;
-                float direction = field.Direction[index];
-                if (float.IsNaN(direction)) continue;
+                int index = gy * Grid + gx;
+                if (index >= field.Mask.Length || !field.Mask[index]) continue;
                 float width = field.Width[index];
-                if (float.IsNaN(width)) continue;
-                double dragR = field.Diagonal > 0 ? width / field.Diagonal : 0;
-                var color = CvHeatmap.ColorForShake((float)dragR, field.LocalConsistency[index], 1f);
-                paint.Color = Color.Argb(220, color.R, color.G, color.B);
-                float cx = offsetX + x * cell + cell / 2;
-                float cy = offsetY + y * cell + cell / 2;
-                float half = Math.Max(1.2f, (float)dragR * cell * .6f);
+                float direction = field.Direction[index];
+                if (float.IsNaN(width) || float.IsNaN(direction)) continue;
+                float dragR = width / field.Diagonal;
+                if (dragR < CvHeatmap.DragRMinDisplay) continue;
+                float rLocal = field.LocalConsistency.Length > index ? field.LocalConsistency[index] : float.NaN;
+                float contrast = field.Contrast.Length > index ? CvHeatmap.ContrastFactor(field.Contrast[index]) : 1f;
+                var (red, green, blue) = CvHeatmap.ColorForShake(dragR, rLocal, contrast);
+                paint.Color = Color.Rgb(red, green, blue);
+                float cx = rect.Left + (gx + 0.5f) * cellWidth;
+                float cy = rect.Top + (gy + 0.5f) * cellHeight;
                 float dx = (float)Math.Cos(direction) * half;
                 float dy = (float)Math.Sin(direction) * half;
                 canvas.DrawLine(cx - dx, cy - dy, cx + dx, cy + dy, paint);
@@ -579,16 +590,20 @@ internal sealed class AndroidAnalysisPanel : View
 
         if (!_pointerMoved && diagnostic != null && ReferenceEquals(diagnostic, _diagnosticDownTile))
         {
-            var frame = _frames[diagnostic];
-            var content = DiagnosticContentRect(diagnostic, ToRectF(frame, (float)AndroidUiTheme.Density(Context!)));
+            float density = (float)AndroidUiTheme.Density(Context!);
+            float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth));
+            var outer = ToRectF(_frames[diagnostic], density);
+            var innerContent = new RectF(outer.Left + borderWidth, outer.Top + borderWidth,
+                outer.Right - borderWidth, outer.Bottom - borderWidth);
+            var diagRect = FitAspectRect(innerContent, _presenter.AspectRatio);
             if (_badgeRects.TryGetValue(diagnostic, out var badge) && badge.Contains(x, y))
             {
                 _presenter.ClearCrosshair();
             }
-            else if (content.Contains(x, y))
+            else if (diagRect.Contains(x, y))
             {
-                double u = (x - content.Left) / Math.Max(1, content.Width());
-                double v = (y - content.Top) / Math.Max(1, content.Height());
+                double u = (x - diagRect.Left) / Math.Max(1, diagRect.Width());
+                double v = (y - diagRect.Top) / Math.Max(1, diagRect.Height());
                 _presenter.OnTileClicked(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1));
             }
             else
@@ -612,7 +627,6 @@ internal sealed class AndroidAnalysisPanel : View
         var active = ActiveDetail;
         if (ReferenceEquals(active, _lastNotifiedDetail)) { Invalidate(); return; }
         _lastNotifiedDetail = active;
-        _detailKey = default;
         DetailChanged?.Invoke();
         Invalidate();
     }
@@ -658,18 +672,6 @@ internal sealed class AndroidAnalysisPanel : View
             || (source & InputSourceType.Trackball) == InputSourceType.Trackball;
     }
 
-    /// <summary>诊断瓦片按 letterbox 之后的内容矩形映射准星，空白不落点。</summary>
-    private static RectF DiagnosticContentRect(AnalysisTile tile, RectF content)
-    {
-        var source = tile.Source;
-        if (source == null || source.Width <= 0 || source.Height <= 0) return content;
-        float scale = Math.Min(content.Width() / source.Width, content.Height() / source.Height);
-        float width = source.Width * scale;
-        float height = source.Height * scale;
-        return new RectF(content.CenterX() - width / 2, content.CenterY() - height / 2,
-            content.CenterX() + width / 2, content.CenterY() + height / 2);
-    }
-
     /// <summary>窗口不可见或失活时立即清除活动目标（ANALYSIS-04）。</summary>
     protected override void OnWindowVisibilityChanged(ViewStates visibility)
     {
@@ -698,7 +700,7 @@ internal sealed class AndroidAnalysisPanel : View
             _disposed = true;
             _presenter.TilesChanged -= OnTilesChanged;
             _presenter.CrosshairChanged -= OnTilesChanged;
-            _detailBitmap = null;
+            _detailCrops.Clear();
             _images.Clear();
         }
         base.Dispose(disposing);

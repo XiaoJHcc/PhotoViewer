@@ -28,8 +28,14 @@ public static class ExifBlockGeometry
     /// <summary>横排块的交叉轴长度（与玻璃按钮边长一致）。</summary>
     public static double Thickness => DesignTokens.ShellGlassButtonSize;
 
-    /// <summary>整块圆角。</summary>
+    /// <summary>宽形态整块圆角（12，与大布局分析卡片内容区圆角一致）。</summary>
     public static double CornerRadius => DesignTokens.ToolbarExifCornerRadius;
+
+    /// <summary>手机形态（竖屏带衬底）整块圆角（10，与小布局分析卡片内容区圆角一致）。</summary>
+    public static double CompactCornerRadius => DesignTokens.ToolbarExifCompactCornerRadius;
+
+    /// <summary>按主屏形态返回 EXIF 块圆角（<paramref name="compact"/> 对应手机形态）。</summary>
+    public static double CornerRadiusFor(bool compact) => compact ? CompactCornerRadius : CornerRadius;
 
     /// <summary>
     /// 整块的固有尺寸：横排为「两侧内边距 + n 项宽 + (n−1) 项距」× 厚度；竖排为「列宽 + 两侧内边距」×

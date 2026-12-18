@@ -9,22 +9,24 @@ public static class DesignTokens
 {
     /// <summary>analysis.background.alpha（ratio） ANALYSIS-01：压暗的原图背景层不透明度（叠在主图下方）。</summary>
     public const double AnalysisBackgroundAlpha = 0.3;
-    /// <summary>analysis.badge.compact.fontSize（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签与占位文字字号。</summary>
+    /// <summary>analysis.badge.compact.fontSize（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角标签与占位文字字号。</summary>
     public const double AnalysisBadgeCompactFontSize = 9.0;
-    /// <summary>analysis.badge.compact.paddingX（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签左右内边距。</summary>
+    /// <summary>analysis.badge.compact.height（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角标签固定高度（文字垂直居中，配合圆角 8 呈胶囊）。</summary>
+    public const double AnalysisBadgeCompactHeight = 16.0;
+    /// <summary>analysis.badge.compact.inset（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角标签相对 1 点外描边内侧的间距（距瓦片外框边缘 = analysis.tile.border.width + analysis.badge.compact.inset）。</summary>
+    public const double AnalysisBadgeCompactInset = 2.0;
+    /// <summary>analysis.badge.compact.paddingX（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角标签左右内边距。</summary>
     public const double AnalysisBadgeCompactPaddingX = 4.0;
-    /// <summary>analysis.badge.compact.paddingY（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签上下内边距。</summary>
-    public const double AnalysisBadgeCompactPaddingY = 2.0;
-    /// <summary>analysis.badge.cornerRadius（pt） ANALYSIS-02：左上角圆角矩形标签四角圆角，与内容区圆角（8）及外描边轮廓（9）三级严格同心。</summary>
-    public const double AnalysisBadgeCornerRadius = 6.0;
-    /// <summary>analysis.badge.fontSize（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签与占位文字字号。</summary>
+    /// <summary>analysis.badge.cornerRadius（pt） ANALYSIS-02：左上角标签四角圆角（大小两档共用 8：大布局高 20 保留圆角矩形、+ 间距 4 = 内容圆角 12；小布局高 16 呈胶囊、+ 间距 2 = 内容圆角 10）。</summary>
+    public const double AnalysisBadgeCornerRadius = 8.0;
+    /// <summary>analysis.badge.fontSize（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角标签与占位文字字号。</summary>
     public const double AnalysisBadgeFontSize = 12.0;
-    /// <summary>analysis.badge.inset（pt） ANALYSIS-02：瓦片左上角圆角矩形标签相对 1 点外描边内侧的间距（距瓦片外框边缘 = analysis.tile.border.width + analysis.badge.inset）。</summary>
-    public const double AnalysisBadgeInset = 2.0;
-    /// <summary>analysis.badge.paddingX（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签左右内边距。</summary>
+    /// <summary>analysis.badge.height（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角标签固定高度（文字垂直居中，配合圆角 8 保留圆角矩形）。</summary>
+    public const double AnalysisBadgeHeight = 20.0;
+    /// <summary>analysis.badge.inset（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角标签相对 1 点外描边内侧的间距（距瓦片外框边缘 = analysis.tile.border.width + analysis.badge.inset）。</summary>
+    public const double AnalysisBadgeInset = 4.0;
+    /// <summary>analysis.badge.paddingX（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角标签左右内边距。</summary>
     public const double AnalysisBadgePaddingX = 6.0;
-    /// <summary>analysis.badge.paddingY（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签上下内边距。</summary>
-    public const double AnalysisBadgePaddingY = 2.0;
     /// <summary>analysis.caption.fontSize（pt） TOOLS-05：工具窗口诊断页瓦片底部说明文字字号。</summary>
     public const double AnalysisCaptionFontSize = 12.0;
     /// <summary>analysis.crosshair.arm（pt） ANALYSIS-01：诊断瓦片准星单臂长度（主线总长 2×）。</summary>
@@ -41,10 +43,14 @@ public static class DesignTokens
     public const double AnalysisPanelPadding = 10.0;
     /// <summary>analysis.tile.border.width（pt） ANALYSIS-02：瓦片外框描边厚度。</summary>
     public const double AnalysisTileBorderWidth = 1.0;
-    /// <summary>analysis.tile.cornerRadius（pt） ANALYSIS-02：瓦片外描边外轮廓圆角（= 内容区圆角 8 + 1 点外描边）；内容不带自己的圆角，圆角只由外框裁切产生。</summary>
-    public const double AnalysisTileCornerRadius = 9.0;
-    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：瓦片内容区圆角（与胶片卡片缩略图区域圆角 film.thumb.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径；Windows 由外框 Border 原生单层裁切得出（ANALYSIS-02@windows）。</summary>
-    public const double AnalysisTileInnerCornerRadius = 8.0;
+    /// <summary>analysis.tile.compact.cornerRadius（pt） ANALYSIS-02：小布局（手机形态）瓦片外描边外轮廓圆角（= 内容区圆角 10 + 1 点外描边）。</summary>
+    public const double AnalysisTileCompactCornerRadius = 11.0;
+    /// <summary>analysis.tile.compact.innerCornerRadius（pt） ANALYSIS-02：小布局（手机形态）瓦片内容区圆角（与手机形态 EXIF 区域圆角 toolbar.exif.compact.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径。</summary>
+    public const double AnalysisTileCompactInnerCornerRadius = 10.0;
+    /// <summary>analysis.tile.cornerRadius（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片外描边外轮廓圆角（= 内容区圆角 12 + 1 点外描边）；内容不带自己的圆角，圆角只由外框裁切产生。</summary>
+    public const double AnalysisTileCornerRadius = 13.0;
+    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片内容区圆角（与宽形态 EXIF 区域圆角 toolbar.exif.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径；Windows 由外框 Border 原生单层裁切得出（ANALYSIS-02@windows）。</summary>
+    public const double AnalysisTileInnerCornerRadius = 12.0;
     /// <summary>analysis.tile.innerCornerRadius@windows（pt）：windows 平台差异值（见 Design/platforms.md）。</summary>
     public const double AnalysisTileInnerCornerRadiusWindows = 0.0;
     /// <summary>analysis.tile.spacing（pt） ANALYSIS-01：方形瓦片之间的间距。</summary>
@@ -61,8 +67,10 @@ public static class DesignTokens
     public const uint ColorAnalysisHighlight = 0xFF00FF00u;
     /// <summary>color.analysis.placeholder（color） ANALYSIS-01：瓦片占位文字色（未提取/计算中）。</summary>
     public const uint ColorAnalysisPlaceholder = 0xFF777777u;
-    /// <summary>color.analysis.tile.background（color） ANALYSIS-02：分析瓦片外框/letterbox 底色（30% 纯黑）。</summary>
+    /// <summary>color.analysis.tile.background（color） ANALYSIS-02：分析瓦片内容区/letterbox 底色（30% 纯黑，不外溢进 1 点外描边位）。</summary>
     public const uint ColorAnalysisTileBackground = 0x4D000000u;
+    /// <summary>color.analysis.tile.border（color） ANALYSIS-02：分析瓦片外框常态描边（全透明，仍保留 1 点描边占位，悬停/按下细节预览时切为 color.analysis.highlight）。</summary>
+    public const uint ColorAnalysisTileBorder = 0x00000000u;
     /// <summary>color.bar.background（color） SHELL-01：窗口根底色。</summary>
     public const uint ColorBarBackground = 0xFF111111u;
     /// <summary>color.bar.overlay（color） SHELL-12：主屏栏底独立色层的中性深灰；基准值供 Web。</summary>
@@ -1037,7 +1045,9 @@ public static class DesignTokens
     public const double ToolbarCommandGlyphFontSize = 18.0;
     /// <summary>toolbar.command.spacing（pt） TOOLBAR-01：命令按钮之间的间距。</summary>
     public const double ToolbarCommandSpacing = 8.0;
-    /// <summary>toolbar.exif.cornerRadius（pt） TOOLBAR-10：EXIF 块圆角。</summary>
+    /// <summary>toolbar.exif.compact.cornerRadius（pt） TOOLBAR-10：手机形态（竖屏带衬底）EXIF 块圆角，与小布局分析卡片内容区圆角一致。</summary>
+    public const double ToolbarExifCompactCornerRadius = 10.0;
+    /// <summary>toolbar.exif.cornerRadius（pt） TOOLBAR-10：宽形态 EXIF 块圆角，与大布局分析卡片内容区圆角一致。</summary>
     public const double ToolbarExifCornerRadius = 12.0;
     /// <summary>toolbar.exif.item.height（pt） TOOLBAR-05：EXIF 块竖排时每项高。</summary>
     public const double ToolbarExifItemHeight = 36.0;

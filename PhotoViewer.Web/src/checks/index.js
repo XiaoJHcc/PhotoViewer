@@ -3334,7 +3334,7 @@ const CHECKS = [
     },
     {
         id: "ANALYSIS-02",
-        title: "瓦片 9px 外圆角（内容 8px）、1px 分隔描边、30% 纯黑底色，角标 2px 内缩四角 6px 圆角并分宽/手机两档字号",
+        title: "瓦片外轮廓宽 13px / 手机 11px、1px 透明占位描边、30% 纯黑底色，角标宽 4px 内缩定高 20px / 手机 2px 内缩定高 16px、四角 8px 圆角并分宽/手机两档字号",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -3356,27 +3356,30 @@ const CHECKS = [
                     `${label}瓦片 compact 标记 ${tile.classList.contains("is-compact")}`);
                 h.assert(colorMatches(style.backgroundColor, t("color.analysis.tile.background")),
                     `${label}瓦片底色 ${style.backgroundColor}`);
-                h.assert(colorMatches(style.borderTopColor, t("color.divider")),
+                h.assert(colorMatches(style.borderTopColor, t("color.analysis.tile.border")),
                     `${label}瓦片描边 ${style.borderTopColor}`);
                 h.assert(style.borderTopWidth === `${t("analysis.tile.border.width")}px`,
                     `${label}瓦片描边宽 ${style.borderTopWidth}`);
+                const tileRadius = t(phone ? "analysis.tile.compact.cornerRadius" : "analysis.tile.cornerRadius");
                 for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"]) {
-                    h.assert(style[corner] === `${t("analysis.tile.cornerRadius")}px`,
+                    h.assert(style[corner] === `${tileRadius}px`,
                         `${label}瓦片圆角 ${corner}=${style[corner]}`);
                 }
                 h.assert(style.backgroundClip === "padding-box", `${label}瓦片背景裁切 ${style.backgroundClip}`);
 
                 const badgeStyle = getComputedStyle(tile.querySelector(".pv-analysis-badge"));
-                const inset = t("analysis.badge.inset");
+                const inset = t(phone ? "analysis.badge.compact.inset" : "analysis.badge.inset");
                 h.assert(badgeStyle.left === `${inset}px` && badgeStyle.top === `${inset}px`,
                     `${label}角标位置 ${badgeStyle.left},${badgeStyle.top}`);
+                const badgeHeight = t(phone ? "analysis.badge.compact.height" : "analysis.badge.height");
+                h.assert(badgeStyle.height === `${badgeHeight}px`,
+                    `${label}角标高度 ${badgeStyle.height} ≠ ${badgeHeight}px`);
                 for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"]) {
                     h.assert(badgeStyle[corner] === `${t("analysis.badge.cornerRadius")}px`,
                         `${label}角标圆角 ${corner}=${badgeStyle[corner]}`);
                 }
                 const padX = t(phone ? "analysis.badge.compact.paddingX" : "analysis.badge.paddingX");
-                const padY = t(phone ? "analysis.badge.compact.paddingY" : "analysis.badge.paddingY");
-                h.assert(badgeStyle.paddingTop === `${padY}px` && badgeStyle.paddingBottom === `${padY}px`
+                h.assert(badgeStyle.paddingTop === "0px" && badgeStyle.paddingBottom === "0px"
                     && badgeStyle.paddingLeft === `${padX}px` && badgeStyle.paddingRight === `${padX}px`,
                     `${label}角标内边距 ${badgeStyle.paddingTop},${badgeStyle.paddingLeft}`);
                 const fontSize = t(phone ? "analysis.badge.compact.fontSize" : "analysis.badge.fontSize");
@@ -4575,6 +4578,8 @@ const CHECKS = [
                 `横排 EXIF 重复叠加模糊 ${embeddedStyle.backdropFilter}`);
             h.assert(embeddedStyle.borderTopWidth === "0px",
                 `横排 EXIF 出现边框 ${embeddedStyle.borderTopWidth}`);
+            h.assert(embeddedStyle.borderTopLeftRadius === `${t("toolbar.exif.cornerRadius")}px`,
+                `横排 EXIF 圆角 ${embeddedStyle.borderTopLeftRadius}`);
             const embeddedRing = ringStyle(embedded);
             h.assert(embeddedRing.content === "none" || embeddedRing.content === "normal",
                 `横排 EXIF 误画方向性亮描边：${embeddedRing.content}`);
@@ -4642,6 +4647,8 @@ const CHECKS = [
                 `手机竖屏 EXIF 模糊 ${exifStyle.backdropFilter} ≠ 栏底 ${barStyle.backdropFilter}`);
             h.assert(exifStyle.borderTopWidth === "0px",
                 `手机竖屏独立 EXIF 出现边框 ${exifStyle.borderTopWidth}`);
+            h.assert(exifStyle.borderTopLeftRadius === `${t("toolbar.exif.compact.cornerRadius")}px`,
+                `手机竖屏独立 EXIF 圆角 ${exifStyle.borderTopLeftRadius}`);
 
             app.toggleAnalysis();
             await h.tick(100);
@@ -4654,6 +4661,8 @@ const CHECKS = [
                 `手机竖屏分析栏开启后 EXIF 重复叠加模糊 ${raisedStyle.backdropFilter}`);
             h.assert(raisedStyle.borderTopWidth === "0px",
                 `手机竖屏分析栏开启后 EXIF 出现边框 ${raisedStyle.borderTopWidth}`);
+            h.assert(raisedStyle.borderTopLeftRadius === `${t("toolbar.exif.compact.cornerRadius")}px`,
+                `手机竖屏分析栏开启后 EXIF 圆角 ${raisedStyle.borderTopLeftRadius}`);
             app.toggleAnalysis();
             await h.tick(80);
             shell.setSafeArea(null);

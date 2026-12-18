@@ -36,6 +36,7 @@ export function mountExifBar(initialHost) {
         block.classList.toggle("is-standalone", exif.surface === "standalone");
         block.classList.toggle("is-embedded", exif.surface === "embedded");
         block.classList.toggle("is-bare", exif.surface === "bare");
+        block.classList.toggle("is-compact", state.layout?.form === "phone");
         place(block, exif.frame);
         while (items.length < exif.items.length) {
             const item = createItem();
