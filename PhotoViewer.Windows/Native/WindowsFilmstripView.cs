@@ -124,6 +124,12 @@ internal sealed class WindowsFilmstripView : Grid
         _list.PropertyChanged -= OnListChanged;
         _main.PropertyChanged -= OnMainChanged;
         _animationTimer?.Stop();
+        if (_repeater is { } repeater)
+        {
+            UnbindRealizedCards(repeater);
+        }
+
+        _pool.Clear();
     }
 
     /// <summary>

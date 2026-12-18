@@ -30,9 +30,13 @@ internal sealed class WindowsSimilarityPanel : Grid
     private readonly Border _frame;
     private readonly Grid _content;
     private readonly ScrollViewer _scroll;
-    private readonly ItemsRepeater _repeater;
-    private readonly StackLayout _stackLayout;
     private readonly Stack<WindowsThumbnailCard> _pool = new();
+
+    /// <summary>当前列表容器;换数据源时整体换新(见 <see cref="ReloadItems"/>)。</summary>
+    private ItemsRepeater? _repeater;
+
+    /// <summary>当前容器的排布;每个容器各配一份,虚拟化算法把已实现区间存在它自己身上。</summary>
+    private StackLayout _stackLayout = new() { Orientation = Orientation.Vertical, Spacing = FilmstripGeometry.Spacing };
 
     private readonly StackPanel _emptyPanel;
     private readonly TextBlock _unindexedPlaceholder;
@@ -101,14 +105,6 @@ internal sealed class WindowsSimilarityPanel : Grid
         _emptyPanel.Children.Add(_emptyActions);
         _emptyPanel.Children.Add(_errorText);
 
-        _stackLayout = new StackLayout { Orientation = Orientation.Vertical, Spacing = FilmstripGeometry.Spacing };
-        _repeater = new ItemsRepeater
-        {
-            Layout = _stackLayout,
-            ItemTemplate = new ItemFactory(this),
-            Margin = new Thickness(DesignTokens.SimEmptyMargin),
-            VerticalAlignment = VerticalAlignment.Top,
-        };
         _scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -116,7 +112,6 @@ internal sealed class WindowsSimilarityPanel : Grid
             HorizontalScrollMode = ScrollMode.Disabled,
             VerticalScrollMode = ScrollMode.Enabled,
             ZoomMode = ZoomMode.Disabled,
-            Content = _repeater,
             Visibility = Visibility.Collapsed,
         };
 
@@ -155,6 +150,12 @@ internal sealed class WindowsSimilarityPanel : Grid
     {
         _main.PropertyChanged -= OnMainChanged;
         _panel.PropertyChanged -= OnPanelChanged;
+        if (_repeater is { } repeater)
+        {
+            UnbindRealizedCards(repeater);
+        }
+
+        _pool.Clear();
     }
 
     /// <summary>验收专用:列表是否可见。</summary>
@@ -320,13 +321,60 @@ internal sealed class WindowsSimilarityPanel : Grid
         }
     }
 
-    /// <summary>重建相似项列表(引用变化时)。</summary>
+    /// <summary>
+    /// 新建列表容器。换数据源必须换新容器:ItemsRepeater 替换 ItemsSource 只重置自己的实现索引,
+    /// 已实现的卡片不会随之撤下,旧卡片会一直留在容器里(见 <see cref="ReloadItems"/>)。
+    /// </summary>
+    private ItemsRepeater CreateRepeater()
+    {
+        // 每个容器各配一份 StackLayout:虚拟化算法把已实现区间存在 Layout 自己身上,
+        // 新旧容器共用一份会把上一个容器的实现状态当成当前状态。
+        _stackLayout = new StackLayout { Orientation = Orientation.Vertical, Spacing = FilmstripGeometry.Spacing };
+        ApplyOrientation();
+        return new ItemsRepeater
+        {
+            Layout = _stackLayout,
+            ItemTemplate = new ItemFactory(this),
+            Margin = new Thickness(DesignTokens.SimEmptyMargin),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+    }
+
+    /// <summary>
+    /// 重建相似项列表(引用变化时)。数据源整体换一份时容器也整体换新:
+    /// ItemsRepeater 换 ItemsSource 不回收已实现的元素,旧卡片会积在视觉树里(还继续持有位图与文件属性订阅)。
+    /// 旧容器连同它的卡片一起脱离视觉树,卡片逐个解绑。
+    /// </summary>
     private void ReloadItems()
     {
         _items = _panel.SimilarItems;
-        _repeater.ItemsSource = null;
+        if (_repeater is { } previous)
+        {
+            _scroll.Content = null;
+            UnbindRealizedCards(previous);
+        }
+
         _pool.Clear();
-        _repeater.ItemsSource = _items;
+        var repeater = CreateRepeater();
+        repeater.ItemsSource = _items;
+        _scroll.Content = repeater;
+        _repeater = repeater;
+    }
+
+    /// <summary>解绑被丢弃容器上挂着的卡片,避免残留缩略图位图与文件属性订阅。</summary>
+    private static void UnbindRealizedCards(DependencyObject container)
+    {
+        if (container is WindowsThumbnailCard card)
+        {
+            card.Unbind();
+            return;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(container);
+        for (int index = 0; index < children; index++)
+        {
+            UnbindRealizedCards(VisualTreeHelper.GetChild(container, index));
+        }
     }
 
     /// <summary>取一张卡片:回收池优先,否则新建。</summary>
@@ -409,7 +457,7 @@ internal sealed class WindowsSimilarityPanel : Grid
             HorizontalAlignment = HorizontalAlignment.Center;
             _caption = new TextBlock
             {
-                FontSize = DesignTokens.SimEmptyFontSize,
+                FontSize = DesignTokens.SimDockFontSize,
                 Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimCaption)),
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
@@ -453,7 +501,7 @@ internal sealed class WindowsSimilarityPanel : Grid
             _progressText = new TextBlock
             {
                 FontSize = DesignTokens.SimProgressFontSize,
-                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardName)),
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionForeground)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };

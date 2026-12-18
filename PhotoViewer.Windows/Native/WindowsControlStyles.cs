@@ -91,7 +91,7 @@ internal static class WindowsControlStyles
         border.Background = glass;
         border.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
         border.BorderBrush = new SolidColorBrush(Transparent);
-        border.BorderThickness = new Thickness(1);
+        border.BorderThickness = new Thickness(DesignTokens.ShellGlassBorderWidth);
         AttachGeometry(state, Border.CornerRadiusProperty);
         state.Refresh(false);
     }
@@ -124,7 +124,7 @@ internal static class WindowsControlStyles
         SetBrush(button, "ButtonBorderBrushPressed", border);
         SetBrush(button, "ButtonBorderBrushDisabled", border);
         button.BorderBrush = border;
-        button.BorderThickness = new Thickness(1);
+        button.BorderThickness = new Thickness(DesignTokens.ShellGlassBorderWidth);
 
         var foreground = ThemeBrush(PrimaryForegroundBrushKey, WindowsLayout.Token(DesignTokens.ColorTextPrimary));
         SetBrush(button, "ButtonForeground", foreground);
@@ -235,7 +235,7 @@ internal static class WindowsControlStyles
         }
 
         toggle.BorderBrush = border;
-        toggle.BorderThickness = new Thickness(1);
+        toggle.BorderThickness = new Thickness(DesignTokens.ShellGlassBorderWidth);
 
         var foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilterToggleForeground));
         SetBrush(toggle, "ToggleButtonForeground", foreground);
@@ -347,14 +347,14 @@ internal static class WindowsControlStyles
         WindowsLayout.Token(DesignTokens.ColorTextPrimary),
         WindowsLayout.Token(DesignTokens.ColorTextPrimary));
 
-    /// <summary>文字动作按钮（相似聚类动作区）：常态 #2A2A2A/#555、悬停 #3A3A3A/#666、按下 #333/#555。</summary>
+    /// <summary>文字动作按钮（相似聚类动作区）：常态 #2A2A2A/#555、悬停 #3A3A3A/#555、按下 #333/#555。</summary>
     /// <param name="button">动作按钮。</param>
     public static void ApplyActionButton(Button button) => ApplyButtonStates(
         button,
         WindowsLayout.Token(DesignTokens.ColorSimActionBackground),
         WindowsLayout.Token(DesignTokens.ColorSimActionBorder),
         WindowsLayout.Token(DesignTokens.ColorSimActionHover),
-        WindowsLayout.Token(DesignTokens.ColorToolbarCommandHoverBorder),
+        WindowsLayout.Token(DesignTokens.ColorSimActionBorder),
         WindowsLayout.Token(DesignTokens.ColorSimActionPressed),
         WindowsLayout.Token(DesignTokens.ColorSimActionBorder),
         WindowsLayout.Token(DesignTokens.ColorSimActionForeground),

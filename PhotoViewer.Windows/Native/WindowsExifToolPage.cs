@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Tools;
 
 namespace PhotoViewer.Windows.Native;
@@ -371,14 +372,14 @@ internal sealed class WindowsExifToolPage : Grid
     {
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.IdColumnWidth) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
+        row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ExifTableGeometry.DividerThickness) });
 
         var idCell = new Border
         {
@@ -421,7 +422,7 @@ internal sealed class WindowsExifToolPage : Grid
     {
         var divider = new Border
         {
-            Width = 1,
+            Width = ExifTableGeometry.DividerThickness,
             Background = WindowsSettingsCard.ThemeBrush("DividerStrokeColorDefaultBrush"),
             VerticalAlignment = VerticalAlignment.Stretch,
         };

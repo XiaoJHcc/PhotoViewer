@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
+using Windows.UI;
 
 namespace PhotoViewer.Windows.Native;
 
@@ -65,21 +68,57 @@ internal sealed partial class WindowsMainWindow
                 "命令 " + IconCatalog.CommandNext, IconCatalog.FluentGlyph(IconCatalog.CommandNext),
                 DesignTokens.ToolbarCommandGlyphFontSize, ToolbarFlowLayout.CommandSize, false, "自绘命令圆按钮"),
             new WindowsIconMetrics.IconSample(
-                "评分槽 " + IconCatalog.RatingStarFilled, IconCatalog.FluentGlyph(IconCatalog.RatingStarFilled),
-                DesignTokens.ToolbarRatingGlyphFontSize, RatingSourcesLayout.SlotSize, true, "自绘评分槽"),
-            new WindowsIconMetrics.IconSample(
-                "评分槽 " + IconCatalog.RatingWarning, IconCatalog.FluentGlyph(IconCatalog.RatingWarning),
-                DesignTokens.ToolbarRatingGlyphFontSize, RatingSourcesLayout.SlotSize, true, "自绘评分槽"),
-            new WindowsIconMetrics.IconSample(
-                "评分槽 " + IconCatalog.RatingClear, IconCatalog.FluentGlyph(IconCatalog.RatingClear),
-                DesignTokens.ToolbarRatingClearGlyphFontSize, RatingSourcesLayout.SlotSize, true, "自绘评分槽"),
-            new WindowsIconMetrics.IconSample(
                 "胶片卡片 " + IconCatalog.RatingStar, IconCatalog.FluentGlyph(IconCatalog.RatingStar),
                 DesignTokens.FilmCardStarFontSize, DesignTokens.FilmCardStarSize, true, "自绘卡片星形"),
         };
         foreach (var sample in samples)
         {
             await WindowsIconMetrics.CheckAsync(_root, sample, RequireSmoke, checks);
+        }
+
+        await CheckSelfDrawnRatingSlotAsync(checks, "评分槽 " + IconCatalog.RatingStarFilled,
+            IconCatalog.FluentGlyph(IconCatalog.RatingStarFilled), DesignTokens.ToolbarRatingGlyphFontSize);
+        await CheckSelfDrawnRatingSlotAsync(checks, "评分槽 " + IconCatalog.RatingWarning,
+            IconCatalog.FluentGlyph(IconCatalog.RatingWarning), DesignTokens.ToolbarRatingGlyphFontSize);
+        await CheckSelfDrawnRatingSlotAsync(checks, "评分槽 " + IconCatalog.RatingClear,
+            IconCatalog.FluentGlyph(IconCatalog.RatingClear), DesignTokens.ToolbarRatingClearGlyphFontSize);
+    }
+
+    /// <summary>
+    /// ICON-05 自绘评分槽：控制栏评分槽是宽 <see cref="RatingControlGeometry.Slot"/>、高
+    /// <see cref="RatingControlGeometry.Thickness"/> 的非方形槽（与 WindowsControlBar 一致），字形居中。
+    /// 按该真实槽位回读像素，核对字形缩放、锚点与安全余量。
+    /// </summary>
+    /// <param name="checks">报告行收集器。</param>
+    /// <param name="label">报告名称。</param>
+    /// <param name="glyph">字形码位。</param>
+    /// <param name="fontSize">标称字号（DIP）。</param>
+    /// <returns>任务。</returns>
+    private async Task CheckSelfDrawnRatingSlotAsync(List<string> checks, string label, string glyph, double fontSize)
+    {
+        var slot = new Grid
+        {
+            Width = RatingControlGeometry.Slot,
+            Height = RatingControlGeometry.Thickness,
+            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        slot.Children.Add(WindowsIconMetrics.CreateIcon(glyph, fontSize, asText: true));
+        _root.Children.Add(slot);
+        try
+        {
+            _root.UpdateLayout();
+            await WindowsIconMetrics.CheckAsync(
+                _root,
+                new WindowsIconMetrics.IconSample(label, glyph, fontSize, 0, true, "自绘评分槽", slot),
+                RequireSmoke,
+                checks);
+        }
+        finally
+        {
+            _root.Children.Remove(slot);
         }
     }
 

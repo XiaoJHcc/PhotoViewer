@@ -146,7 +146,7 @@ internal sealed class WindowsThumbnailCard : Grid
                 Text = Strings.Rating.CardShake,
                 FontSize = DesignTokens.FilmCardBadgeFontSize,
                 FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardBadgeForeground)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
@@ -156,24 +156,25 @@ internal sealed class WindowsThumbnailCard : Grid
         };
 
         // 缩略图槽的尺寸就是照片的可见边界:Image 不设尺寸时会按位图自然大小铺开,
-        // 撑出槽位。给容器定死尺寸,Image 与槽、抖动徽标共用同一坐标系。
-        var photoHost = new Grid
+        // 撑出槽位。给槽位定死尺寸,Image 与槽、抖动徽标共用同一坐标系。
+        var photoContent = new Grid();
+        photoContent.Children.Add(_photo);
+        photoContent.Children.Add(_loading);
+        photoContent.Children.Add(_placeholder);
+        photoContent.Children.Add(_shakeBadge);
+        // 外层 Border 定死正方形槽位并作为圆角裁剪容器:非空背景配合 CornerRadius 将子内容
+        // 精确裁成 8pt 圆角,照片四角不越过圆角侵入卡片边距。
+        _photoWell = new Border
         {
             Width = DesignTokens.FilmThumbSize,
             Height = DesignTokens.FilmThumbSize,
             HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        _photoWell = new Border
-        {
             Background = _thumbnailWellBrush,
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(DesignTokens.FilmThumbCornerRadius),
+            Child = photoContent,
         };
-        photoHost.Children.Add(_photoWell);
-        photoHost.Children.Add(_photo);
-        photoHost.Children.Add(_loading);
-        photoHost.Children.Add(_placeholder);
-        photoHost.Children.Add(_shakeBadge);
-        content.Children.Add(photoHost);
+        content.Children.Add(_photoWell);
 
         _name = new TextBlock
         {
@@ -392,7 +393,8 @@ internal sealed class WindowsThumbnailCard : Grid
         _photoWell.Background = isCurrent ? _thumbnailSelectedWellBrush : _thumbnailWellBrush;
         var nameBrush = isCurrent ? _selectedNameBrush : _nameBrush;
         _name.Foreground = nameBrush;
-        _secondLine.Foreground = nameBrush;
+        // 相似面板带进度条时第二行文字压在深蓝柱条上,保持浅色;其余情况随选中态切换。
+        _secondLine.Foreground = hasProgress ? _nameBrush : nameBrush;
 
         _shakeBadge.Visibility = file.IsShake == true ? Visibility.Visible : Visibility.Collapsed;
         _loading.Visibility = file.IsThumbnailLoading && file.Thumbnail == null

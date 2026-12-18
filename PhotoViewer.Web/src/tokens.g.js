@@ -116,7 +116,6 @@ const tokens = Object.freeze({
     "color.toolbar.command.active.foreground": "#0A84FF",
     "color.toolbar.command.background": "#333333",
     "color.toolbar.command.border": "#555555",
-    "color.toolbar.command.hover.border": "#666666",
     "color.toolbar.disabled.content.alpha": 0.42,
     "color.toolbar.exif.overlay": "#12FFFFFF",
     "color.toolbar.rating.hover.background": "#333333",
@@ -537,7 +536,6 @@ export const platformTokens = Object.freeze({
         "toolbar.exif.value.fontWeight": 700,
     }),
     "windows": Object.freeze({
-        "analysis.tile.innerCornerRadius": 0,
         "shell.glass.button.tint.opacity": 0.122,
         "toolbar.exif.value.fontWeight": 700,
         "tools.window.default.width": 960,
@@ -660,7 +658,6 @@ export const tokenUnits = Object.freeze({
     "color.toolbar.command.active.foreground": "color",
     "color.toolbar.command.background": "color",
     "color.toolbar.command.border": "color",
-    "color.toolbar.command.hover.border": "color",
     "color.toolbar.disabled.content.alpha": "ratio",
     "color.toolbar.exif.overlay": "color",
     "color.toolbar.rating.hover.background": "color",

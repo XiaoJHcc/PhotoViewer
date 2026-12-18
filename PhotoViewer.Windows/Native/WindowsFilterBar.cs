@@ -539,9 +539,9 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>按 WinUI 布局取整规则折算单枚行按钮的非文字水平占用（含非整数 DPI 下的边框、边距与箭头槽进位）。</summary>
     private static double RowEntryChromeForScale(double scale) => Math.Max(
         RowEntryChrome,
-        RoundToPixel(1, scale) * 2
-            + RoundToPixel(DesignTokens.DropdownPaddingLeft - 1, scale)
-            + RoundToPixel(DesignTokens.DropdownChevronRightInset - 1, scale)
+        RoundToPixel(DesignTokens.ShellGlassBorderWidth, scale) * 2
+            + RoundToPixel(DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth, scale)
+            + RoundToPixel(DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth, scale)
             + RoundToPixel(DesignTokens.FilterCapsuleChevronGap, scale)
             + RoundToPixel(DesignTokens.DropdownChevronSize, scale));
 
@@ -750,9 +750,9 @@ internal sealed class WindowsFilterBar : Panel
         var content = new Grid
         {
             Margin = new Thickness(
-                DesignTokens.DropdownPaddingLeft - 1,
+                DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth,
                 0,
-                DesignTokens.DropdownChevronRightInset - 1,
+                DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth,
                 0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -838,9 +838,9 @@ internal sealed class WindowsFilterBar : Panel
         var content = new Grid
         {
             Margin = new Thickness(
-                DesignTokens.DropdownPaddingLeft - 1,
+                DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth,
                 0,
-                DesignTokens.DropdownChevronRightInset - 1,
+                DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth,
                 0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

@@ -49,10 +49,8 @@ public static class DesignTokens
     public const double AnalysisTileCompactInnerCornerRadius = 10.0;
     /// <summary>analysis.tile.cornerRadius（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片外描边外轮廓圆角（= 内容区圆角 12 + 1 点外描边）；内容不带自己的圆角，圆角只由外框裁切产生。</summary>
     public const double AnalysisTileCornerRadius = 13.0;
-    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片内容区圆角（与宽形态 EXIF 区域圆角 toolbar.exif.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径；Windows 由外框 Border 原生单层裁切得出（ANALYSIS-02@windows）。</summary>
+    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片内容区圆角（与宽形态 EXIF 区域圆角 toolbar.exif.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径。</summary>
     public const double AnalysisTileInnerCornerRadius = 12.0;
-    /// <summary>analysis.tile.innerCornerRadius@windows（pt）：windows 平台差异值（见 Design/platforms.md）。</summary>
-    public const double AnalysisTileInnerCornerRadiusWindows = 0.0;
     /// <summary>analysis.tile.spacing（pt） ANALYSIS-01：方形瓦片之间的间距。</summary>
     public const double AnalysisTileSpacing = 8.0;
     /// <summary>color.analysis.badge.background（color） ANALYSIS-02：瓦片左上角圆角矩形标签底色。</summary>
@@ -243,8 +241,6 @@ public static class DesignTokens
     public const uint ColorToolbarCommandBackground = 0xFF333333u;
     /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边（Windows 显式；Android 只填充不描边）。</summary>
     public const uint ColorToolbarCommandBorder = 0xFF555555u;
-    /// <summary>color.toolbar.command.hover.border（color） TOOLBAR-10：非玻璃平绘命令按钮悬停描边（仅 Windows 平绘过渡引用；玻璃按钮悬停保持方向性亮描边，不取本令牌）。</summary>
-    public const uint ColorToolbarCommandHoverBorder = 0xFF666666u;
     /// <summary>color.toolbar.disabled.content.alpha（ratio） TOOLBAR-10：自绘控件禁用只把内容降到该不透明度，底色与描边保持常态；原生控件可用系统禁用外观，但须仍清楚可辨。</summary>
     public const double ColorToolbarDisabledContentAlpha = 0.42;
     /// <summary>color.toolbar.exif.overlay（color） TOOLBAR-05：边栏内横排 EXIF 块的浅白半透叠色（约 7% 白），直接叠在栏底上，无额外模糊、无边框；独立 EXIF 块复用栏底材质。</summary>

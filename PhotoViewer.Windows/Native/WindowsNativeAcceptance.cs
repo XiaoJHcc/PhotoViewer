@@ -3221,19 +3221,21 @@ internal sealed partial class WindowsMainWindow
         double contentWidth = RatingSourcesLayout.ContentWidth;
         var longEntry = RatingSourcesLayout.MeasureEntry(1000, 30, 30);
         double contentHeight = RatingSourcesLayout.ContentHeight([longEntry, longEntry]);
-        double borderWidth = DesignTokens.ShellGlassBorderWidth;
+        var flyoutBorder = (Thickness)Application.Current.Resources["FlyoutBorderThemeThickness"];
+        RequireSmoke(flyoutBorder == new Thickness(1),
+            $"来源浮窗原生描边不是 1 DIP 均一描边: {flyoutBorder}");
         foreach (var (scale, width, height) in new[]
         {
             (1d, contentWidth + 2d, contentHeight + 2d),
             (1.25, contentWidth + 1.6d, contentHeight + 1.6d),
-            (1.5, contentWidth + 2d / 3, contentHeight + 2d / 3),
+            (1.5, contentWidth + 8d / 3, contentHeight + 8d / 3),
             (1.75, contentWidth + 16d / 7, contentHeight + 16d / 7),
             (2d, contentWidth + 2d, contentHeight + 2d),
             (2.5, contentWidth + 2.4d, contentHeight + 2.4d),
         })
         {
             var size = WindowsRatingSourcesFlyout.MeasurePresenterSize(
-                contentWidth, contentHeight, new Thickness(borderWidth), scale);
+                contentWidth, contentHeight, flyoutBorder, scale);
             RequireSmoke(Math.Abs(size.Width - width) < .0001 && Math.Abs(size.Height - height) < .0001,
                 $"DPI={scale} 原生浮窗逐边取整不符: {size}");
         }
@@ -3407,8 +3409,9 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(conflictFile.Rating == originalRating, "点击控制栏冲突三角写了 0 星");
         RequireSmoke(_ratingSources.LastPlacement == FlyoutPlacementMode.Top, "横排控制栏来源浮窗未向上展开");
         await RequireRatingSourcesGeometryAsync("横排控制栏");
-        RequireSmoke(WindowsRatingSourcesFlyout.ContentWidth == RatingSourcesLayout.ContentWidth,
-            "来源浮窗总宽不是共享 RatingSourcesLayout.ContentWidth");
+        RequireSmoke(Math.Abs(WindowsRatingSourcesFlyout.ContentWidth
+                - (RatingSourcesLayout.EntryWidth + DesignTokens.PopupPadding * 2)) < 0.001,
+            "来源浮窗总宽不是条目宽加两侧 popup.padding");
         RequireSmoke(_ratingSources.UsesDesktopAcrylic, "来源浮窗未使用原生 Desktop Acrylic 材质");
         RequireSmoke(_ratingSources.EntryViews.Count == 2, "来源浮窗没有列出内嵌与 sidecar 两个来源");
         foreach (var entry in _ratingSources.EntryViews)

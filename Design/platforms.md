@@ -8,7 +8,7 @@
 
 | 分区 / 功能 | macOS | iOS·iPadOS | Windows | Android |
 |---|---|---|---|---|
-| 窗口外壳与分区 | AppKit `NSWindow` + `ShellPaneLayout.Partition` 落 frame | `UIViewController` + 安全区 + `ShellPaneLayout` / `PhoneScreenLayout` | WinUI 3 满窗口 `SwapChainPanel` + `ShellPaneLayout.Partition` 落位浮层栏位，`WindowsLayout` 转接令牌 | `Activity` + insets + `ShellPaneLayout` / `PhoneScreenLayout` |
+| 窗口外壳与分区 | AppKit `NSWindow` + `ShellPaneLayout.Partition` 落 frame | `UIViewController` + 安全区 + `ShellPaneLayout` / `PhoneScreenLayout` | WinUI 3 满窗口 `SwapChainPanel` + `ShellPaneLayout.Partition` 落位浮层栏位，几何取 `PhotoViewer.Shared`、令牌取 `DesignTokens` | `Activity` + insets + `ShellPaneLayout` / `PhoneScreenLayout` |
 | 胶片栏 | `NSCollectionView` + `MacFilmstripLayout` | `UICollectionView` + `iOSFilmstripLayout` | `ItemsRepeater` + `StackLayout` + `ScrollViewer` | `RecyclerView` + `AndroidFilmstripView` |
 | 筛选条 | 顶栏三枚独立 `MacGlassEffectView` + `NSPopUpButton`（`NSGlassEffectContainerView` 分组）+ 窄宽单行回退胶囊 / 左栏双行胶囊 + 原生 `FilterToggleButton` | 单个玻璃胶囊内筛选 / 更多两段（行布局浮叠主胶片列表右上角）+ `UIMenu` | 顶栏三枚独立胶囊 `Button` + 窄宽单行回退 / 左栏双行胶囊 + `MenuFlyout` + 原生 `ToggleButton` | 单个玻璃胶囊内筛选 / 更多两段（行布局浮叠主胶片列表右上角）+ 窗口内玻璃面板 `AndroidGlassPopupLayer` |
 | 主图 | `MetalPhotoView`（`CAMetalLayer`）+ 共享 `MetalPhotoRenderer` | `UIScrollView` + 透明 `CAMetalLayer` 子层 | `SwapChainPanel` + D3D11 F16 | `TextureView` + `SurfaceTexture` + EGL14/GLES |
@@ -32,7 +32,6 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 | 令牌 | 平台值 | 说明 |
 |---|---|---|
-| `analysis.tile.innerCornerRadius` | `win` | 单层裁切（ANALYSIS-02@win） |
 | `color.bar.overlay` | `mac` / `android` | 栏底独立色层校准色（SHELL-12） |
 | `color.menu.sort.selected` | `android` | Android 玻璃菜单顶部排序网格选中态底色（FILTER-08@android） |
 | `color.text.secondary` | `mac` / `ios` | Apple 系统次级文字色 `system-secondary-label` |
@@ -64,7 +63,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **FILM-01、FILM-02、FILM-03**：定位请求与动画入口。
   - macOS：`PhotoViewer.Mac/Native/MacMainWindow.cs` 的 `Filmstrip`（`NSCollectionView`）、`PhotoViewer.Mac/Native/MacFilmstripView.cs` 的 `MacFilmstripLayout`；用户接管与减少动态效果在同一视图。
   - iOS：`PhotoViewer.iOS/Native/iOSFilmstripView.cs` 的 `iOSFilmstripView`（`UICollectionView` 宿主）、`iOSFilmstripLayout`、`ScrollToCurrent`/`AnimateTo`（350 ms 定位）。
-  - Windows：`PhotoViewer.Windows/Native/WindowsFilmstripView.cs` 的 `WindowsFilmstripView`（`Grid` 宿主）、`CreateRepeater`（`ItemsRepeater` + `StackLayout`）、`ScrollToCurrentAnimated`（`LocateAnimationMilliseconds` 与三次缓出）。
+  - Windows：`PhotoViewer.Windows/Native/WindowsFilmstripView.cs` 的 `WindowsFilmstripView`（`Grid` 宿主）、`CreateRepeater`（`ItemsRepeater` + `StackLayout`）、`ScrollToCurrentAnimated`（共享 `FilmstripAnimation` 三次缓出）。
   - Android：`PhotoViewer.Android/Native/AndroidFilmstripView.cs` 的 `AndroidFilmstripView`（`RecyclerView`）、`ScrollToCurrent`（定位与缓动）。
 - **FILM-04**：方向与滚轮。行/列方向由各宿主切换；普通纵向滚轮在横向列表上滚列表，见各平台滚轮入口（macOS `PhotoViewer.Mac/Native/MacMainWindow.cs` 的 `ScrollWheel`、iOS 的 `UIScrollView` 委托、Windows `PhotoViewer.Windows/Native/WindowsMainWindow.cs`、Android `PhotoViewer.Android/Native/AndroidNativeRootView.cs`）。
   - **FILM-04@mac / @ios**：重新显示胶片栏、切换列表方向时显式定位当前项。
@@ -77,7 +76,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **FILM-05**：卡片内容与命中。
   - macOS：`PhotoViewer.Mac/Native/MacThumbnailItem.cs` 的 `MacThumbnailItem`（`NSCollectionViewItem`；`InitializeView` 落几何、星级、徽标）。
   - iOS：`PhotoViewer.iOS/Native/iOSThumbnailCard.cs` 的 `iOSThumbnailCard`（两档几何取共享 `PhotoViewer.Shared/FilmCardGeometry.cs`；宽形态固定大档，手机形态由根控制器按胶片栏主轴长度选档）。
-  - Windows：`PhotoViewer.Windows/Native/WindowsThumbnailCard.cs`（`_name` 文件名、`_secondLine` 第二行与相似度条），`WindowsLayout` 转接共享 `FilmstripGeometry` 与 `film.*` / `color.*` 令牌。
+  - Windows：`PhotoViewer.Windows/Native/WindowsThumbnailCard.cs`（`_name` 文件名、`_secondLine` 第二行与相似度条），几何取 `PhotoViewer.Shared` 共享 `FilmstripGeometry`，`film.*` / `color.*` 令牌取 `DesignTokens`。
   - Android：`PhotoViewer.Android/Native/AndroidThumbnailCard.cs` 的 `OnDraw`（圆角缩略图、第二行）与 `ShowCardMenu`（卡片菜单）。
   - **FILM-05@ios**：大档星排是纯显示视图，另挂只收间接指针（`AllowedTouchTypes = IndirectPointer`）且只在星排矩形内接收的点按识别器，手指落在星排上由整卡选择按钮接管；长按（`motion.rating.longPress`）与辅助点按（`ButtonMaskRequired = Secondary`）打开星级弹窗，长按可不抬手滑到弹窗星排提交（与紧凑态共用 `iOSRatingPopup.BeginExternal` 转发路径）。卡片不再挂 `UIContextMenuInteraction`。
   - **FILM-05@win**：缩略图未就绪时以 `film.card.loading.size` / `film.card.loading.thickness` 绘制静态轻量圆环（避免 WinUI `ProgressBar` 在虚拟化卡片测量中触发 `E_FAIL` 与每卡动画开销），失败显示 `color.text.secondary` 占位字形；卡片与卡内星级无悬停/按下底色。
@@ -227,7 +226,6 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Android：`PhotoViewer.Android/Native/AndroidAnalysisPanel.cs`（自绘 `View`）。
   - **ANALYSIS-05@ios / @android**：分析栏参与真实安全区布局。iOS 手机竖屏的分析栏接在顶行之下：不画顶部分隔线，交叉轴只留一份 `shell.phone.rowInset`（瓦片边长 + 2 × 8），不叠加面板自身的 10 点内边距。iOS 手机横屏与 iPad 左右布局中，分析栏与控制栏同属一个工具区（SHELL-12）；控制栏隐藏时恢复窗口侧内边距。Android 的宽形态与手机竖横屏由同一共享几何映射到原生 View。
 - **ANALYSIS-02**：瓦片外观。外围保留 1 点全透明外描边占位（`color.analysis.tile.border`，细节预览活动态切 `color.analysis.highlight`），整体落于瓦片布局盒内，圆角只由外框一层裁切产生，底色 30% 纯黑且仅填内容区；圆角与左上角定高标签按主屏形态分两档并严格同心（几何见 `AnalysisPanelGeometry.TileStyle` / `BadgeStyle`）：大布局内容圆角 12（同宽形态 EXIF 圆角）、外轮廓 13、标签定高 20 / 圆角 8 / 间距 4（圆角矩形）；小布局内容圆角 10（同手机形态 EXIF 圆角）、外轮廓 11、标签定高 16 / 圆角 8 / 间距 2（胶囊）。
-  - **ANALYSIS-02@windows**：内层圆角 0，单层裁切。
 - **ANALYSIS-03**：等边长由 `AnalysisPanelGeometry` 或 Windows `WindowsAnalysisTilePanel` 的 Measure/Arrange 给出。
   - **ANALYSIS-03@android**：手机纵向按共享公式排 6–7 张，约 58dp；不为手机另设布局。
 - **ANALYSIS-04**：绿框联动。桌面用指针悬停，直接触控用按下；抬起/取消清除，滑入另一瓦片切换活动目标，四端与 Web 共用一个活动目标状态机，平台只提供事件来源。
@@ -266,7 +264,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **TOOLBAR-07**：重建。**TOOLBAR-07@ios**：先 `RemoveFromSuperview` 再 `Dispose`；**@win** 按影响范围合并 dispatcher turn，同名命令按钮、评分槽位与 EXIF 项保留实例，绑定变化只刷新提示与读屏名；**@android** `MarkDirty` 后在布局阶段补齐 `Arrange` 并落位子视图；**@mac** 按结构摘要（评分显隐、EXIF 项顺序、命令顺序与悬停绑定、方向）决定是否重建，摘要不变时只就地刷新 EXIF 文本、评分显示值与命令可用态，同名命令按钮与评分槽位保留实例（`MacMainWindow.BuildControls`、`MacControlBar`）。
 - **TOOLBAR-08**：溢出。四端都必须有滚动宿主，溢出时可滚、保存并夹取滚动偏移（macOS `NSScrollView`、iOS `UIScrollView`、Windows 控制栏自带 `ScrollViewer`、Android `AndroidControlBarScrollHost`）。滚动只在"单组本身超长"时出现，能换行时必须换行；手机形态始终单列、不换列也不滚动，宽形态保留用户完整命令配置。
   - **TOOLBAR-08@win**：文档面板的主轴可用长度取主窗口给控制栏落的显式尺寸（等于滚动视口），不取 `ScrollViewer` 的无限测量约束，因此列布局按组换列、行布局按组换行；`ScrollableMain` 在能容纳时为 0（smoke 断言 700 宽两向均 ≥2 行且不可滚）。
-- **TOOLBAR-09**：无照片/空控制栏。三组为空时不生成子控件，文档外边距按所在区域规则计算；各端由 `ControlBarLayout`、`ToolbarFlowLayout` 或 `WindowsLayout` 计算文档长度。
+- **TOOLBAR-09**：无照片/空控制栏。三组为空时不生成子控件，文档外边距按所在区域规则计算；各端由 `ControlBarLayout`、`ToolbarFlowLayout` 等共享几何计算文档长度。
 - **TOOLBAR-10**：视觉与反馈。底色/描边取 `color.toolbar.*`；圆按钮与合体胶囊取控件短边半圆角，EXIF 块按主屏形态取 `toolbar.exif.cornerRadius`/ `toolbar.exif.compact.cornerRadius`，弹层取 `popup.*` 对应圆角；星形与清零叉字号分别取 `toolbar.rating.glyph.fontSize` / `toolbar.rating.clearGlyph.fontSize`。
   - **TOOLBAR-10@mac / @win / @ios / @android**：原生按钮/开关可用系统悬停、按下、禁用、焦点色与轻量状态动效（L4）；占位、命中区与令牌几何一致，状态切换不引起布局抖动、残留或裁切。自绘控件按 `color.toolbar.*` 规则绘制，禁用只降内容，圆角不与系统 bezel 裁切叠加。
   - **TOOLBAR-10@android**：玻璃按钮按 SHELL-12 的屏幕层取样，配方为 vibrancy（`shell.glass.android.button.vibrancy.saturation`）→ blur（`shell.glass.android.button.blur.radius`）→ lens（`shell.glass.android.button.lens.height` / `shell.glass.android.button.lens.amount`）；形状为 G2 连续曲率胶囊；表面取 `color.toolbar.button.tint` × `shell.glass.button.tint.opacity@android`；边缘高光取 `shell.glass.android.button.highlight.color`（加色混合）、`shell.glass.android.button.highlight.width`、`shell.glass.android.button.highlight.angle`、`shell.glass.android.button.highlight.falloff`；投影取 `shell.glass.android.button.shadow.radius`、`shell.glass.android.button.shadow.offsetY`、`shell.glass.android.button.shadow.color`。圆按钮、筛选/更多合体与星级胶囊共用这套参数；合体整块胶囊一起形变。按下即起手、取消涟漪：按进度放大，交叉轴增加 `shell.glass.android.button.press.grow`；随手指位移取短边 × tanh(`shell.glass.android.button.drag.translationFactor` × 偏移 / 短边)，沿拖动方向追加 `shell.glass.android.button.drag.stretch`；整面高光取 `shell.glass.android.button.press.surface.color`，跟手径向高光取 `shell.glass.android.button.press.radial.color`、半径取短边 × `shell.glass.android.button.press.radial.radius`，中心落在手指；松手按阻尼 `shell.glass.android.button.spring.damping`、刚度 `shell.glass.android.button.spring.stiffness` 回弹。滚动宿主内手指越过系统触控容差后把拖动交给滚动宿主，按钮回弹收束。指针进入显示同一径向高光，强度取 `shell.glass.android.button.hover.intensity`，不放大、不位移。禁用玻璃照常绘制、只把内容降到 `color.toolbar.disabled.content.alpha`，不播放按压动画。减少动态效果时不放大、不位移、不拉伸，高光即显即隐。API 33+ 完整；API 31–32 保留饱和度、模糊、表面色与 G2 形状，无折射与着色器高光，跟手径向高光不出现，按压放大、位移、拉伸、回弹与整面高光保留；API 24–30 不取样，使用正式色层，保留既有状态反馈。

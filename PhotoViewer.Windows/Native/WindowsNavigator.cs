@@ -1,19 +1,26 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Composition;
+using Microsoft.Graphics.DirectX;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using XamlPath = Microsoft.UI.Xaml.Shapes.Path;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 using SkiaSharp;
 using Windows.Foundation;
+using Windows.Graphics;
 using Windows.UI;
 
 namespace PhotoViewer.Windows.Native;
@@ -35,8 +42,29 @@ internal sealed class WindowsNavigator : Grid
     private readonly Canvas _canvas;
     private readonly Image _image;
     private readonly Rectangle _scrim;
-    private readonly Border _frame;
+    private readonly Grid _shadowHost;
+    private readonly Grid _frameShadowHost;
+    private readonly XamlPath _framePath;
+    private readonly Grid _percentShadowHost;
     private readonly TextBlock _percent;
+    private CompositionSurfaceBrush? _shadowMaskBrush;
+    private CompositionDrawingSurface? _shadowMaskSurface;
+    private CompositionGraphicsDevice? _shadowGraphicsDevice;
+    private Compositor? _shadowCompositor;
+    private SpriteVisual? _shadowVisual;
+    private DropShadow? _shadowDropShadow;
+    private SpriteVisual? _frameShadowVisual;
+    private DropShadow? _frameShadowDropShadow;
+    private CompositionBrush? _frameShadowMask;
+    private SpriteVisual? _percentShadowVisual;
+    private DropShadow? _percentShadowDropShadow;
+    private CompositionBrush? _percentShadowMask;
+    private int _shadowPixelWidth;
+    private int _shadowPixelHeight;
+    private double _shadowRasterization;
+    private bool _shadowSurfaceFailed;
+    private Rect _frameBounds;
+    private CornerRadius _frameCornerRadius;
     private DecodedImage? _source;
     private WriteableBitmap? _bitmap;
     private int _pixelWidth;
@@ -60,9 +88,6 @@ internal sealed class WindowsNavigator : Grid
         VerticalAlignment = VerticalAlignment.Bottom;
         Margin = new Thickness(DesignTokens.NavMargin);
         Visibility = Visibility.Collapsed;
-        // 无边框缩略图本体投影:ThemeShadow 需要宿主自身有 Z 轴偏移才会投射到后方的照片上。
-        Shadow = new ThemeShadow();
-        Translation = new Vector3(0, 0, 16);
 
         var style = NavigationIndicatorGeometry.Wide;
 
@@ -97,19 +122,26 @@ internal sealed class WindowsNavigator : Grid
             IsHitTestVisible = false,
         };
 
-        _frame = new Border
+        // 白框配轻暗影,亮画面上仍能分辨出可见区域边界;暗影由同心圆角描边几何的 Alpha 遮罩投射。
+        _frameShadowHost = new Grid
         {
-            BorderBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorNavFrame)),
-            BorderThickness = new Thickness(style.FrameThickness),
-            Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
+            IsHitTestVisible = false,
+        };
+        _framePath = new XamlPath
+        {
+            Stroke = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorNavFrame)),
+            StrokeThickness = style.FrameThickness,
+            Fill = null,
+            Stretch = Stretch.None,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
-        // 白框配轻暗影,亮画面上仍能分辨出可见区域边界。
-        _frame.Shadow = new ThemeShadow();
-        _frame.Translation = new Vector3(0, 0, 8);
+        _percentShadowHost = new Grid
+        {
+            IsHitTestVisible = false,
+        };
 
         // 透明底让整块缩略图（含圆角外的透明角）都参与命中测试，按在框外也能定位。
         _canvas = new Canvas
@@ -118,7 +150,9 @@ internal sealed class WindowsNavigator : Grid
         };
         _canvas.Children.Add(_image);
         _canvas.Children.Add(_scrim);
-        _canvas.Children.Add(_frame);
+        _canvas.Children.Add(_frameShadowHost);
+        _canvas.Children.Add(_framePath);
+        _canvas.Children.Add(_percentShadowHost);
 
         _percent = new TextBlock
         {
@@ -131,6 +165,7 @@ internal sealed class WindowsNavigator : Grid
             IsHitTestVisible = false,
         };
         Typography.SetNumeralAlignment(_percent, FontNumeralAlignment.Tabular);
+        _percent.SizeChanged += OnPercentSizeChanged;
         _canvas.Children.Add(_percent);
 
         _canvas.PointerPressed += OnPointerPressed;
@@ -146,7 +181,20 @@ internal sealed class WindowsNavigator : Grid
             CornerRadius = new CornerRadius(style.CornerRadius),
             Child = _canvas,
         };
+
+        // 外层圆角投影垫在缩略图下方,按同尺寸圆角矩形 Alpha 遮罩投射。
+        _shadowHost = new Grid
+        {
+            IsHitTestVisible = false,
+        };
+        Children.Add(_shadowHost);
         Children.Add(_surface);
+
+        InitializeOuterShadow();
+        InitializeMaskedShadow(_frameShadowHost, _framePath.GetAlphaMask, Vector3.Zero, 3f,
+            out _frameShadowVisual, out _frameShadowDropShadow, out _frameShadowMask, "导航图白框投影初始化失败");
+        InitializeMaskedShadow(_percentShadowHost, _percent.GetAlphaMask, new Vector3(0f, 1f, 0f), 3f,
+            out _percentShadowVisual, out _percentShadowDropShadow, out _percentShadowMask, "导航图百分比投影初始化失败");
     }
 
     /// <summary>
@@ -158,10 +206,10 @@ internal sealed class WindowsNavigator : Grid
     public (int Width, int Height) PixelSize => (_pixelWidth, _pixelHeight);
 
     /// <summary>可见框在导航图逻辑坐标内的位置与尺寸(逻辑单位);隐藏时为空。</summary>
-    public Rect FrameBounds => new(Canvas.GetLeft(_frame), Canvas.GetTop(_frame), _frame.Width, _frame.Height);
+    public Rect FrameBounds => _frameBounds;
 
     /// <summary>可见框四角独立圆角(容器同心,供验收核对)。</summary>
-    internal CornerRadius FrameCornerRadius => _frame.CornerRadius;
+    internal CornerRadius FrameCornerRadius => _frameCornerRadius;
 
     /// <summary>百分比文本(含 % 号)。</summary>
     public string PercentageText => _percent.Text;
@@ -180,7 +228,7 @@ internal sealed class WindowsNavigator : Grid
     /// <returns>白框可见且尺寸有效时为 true。</returns>
     internal bool PressAt(double x, double y)
     {
-        if (_frame.Visibility != Visibility.Visible || _viewportWidth <= 0 || _viewportHeight <= 0)
+        if (_framePath.Visibility != Visibility.Visible || _viewportWidth <= 0 || _viewportHeight <= 0)
         {
             return false;
         }
@@ -328,13 +376,14 @@ internal sealed class WindowsNavigator : Grid
         Canvas.SetLeft(_scrim, 0);
         Canvas.SetTop(_scrim, height - scrimHeight);
 
-        double labelInset = Math.Min(style.PercentHorizontalInset, width / 2);
+        double labelInset = Math.Min(style.PercentHorizontalInset, width / 4);
         _percent.Width = Math.Max(0, width - labelInset * 2);
         _percent.Height = style.LabelHeight;
         _percent.FontSize = style.PercentFontSize;
         _percent.LineHeight = style.LabelHeight;
         Canvas.SetLeft(_percent, labelInset);
         Canvas.SetTop(_percent, Math.Max(0, height - style.LabelHeight - style.PercentBottomInset));
+        SyncPercentShadow();
 
         // 缩略图按物理像素创建:XamlRoot 的 RasterizationScale 在跨屏或系统缩放后会变,
         // 此时源帧引用常常完全没变,所以必须连同目标像素尺寸一起参与重建判定。
@@ -352,18 +401,24 @@ internal sealed class WindowsNavigator : Grid
             }
         }
 
+        UpdateOuterShadow(width, height, pixelWidth, pixelHeight, raster, style.CornerRadius);
+
         // 视觉框:常规倍率下与真实视口一致;高倍率下以真实视口中心扩到最小视觉边长并钳制在缩略图内。
         var visual = NavigationIndicatorGeometry.ComputeVisualViewportRect(
             viewport.X, viewport.Y, viewport.Width, viewport.Height,
             width, height, style.FrameMinExtent);
         var radii = NavigationIndicatorGeometry.ComputeConcentricCornerRadii(
             visual, width, height, style.CornerRadius, style.FrameMinCornerRadius);
-        _frame.Width = visual.Width;
-        _frame.Height = visual.Height;
-        Canvas.SetLeft(_frame, visual.X);
-        Canvas.SetTop(_frame, visual.Y);
-        _frame.CornerRadius = new CornerRadius(radii.TopLeft, radii.TopRight, radii.BottomRight, radii.BottomLeft);
-        _frame.Visibility = Visibility.Visible;
+        _framePath.Width = visual.Width;
+        _framePath.Height = visual.Height;
+        _framePath.StrokeThickness = style.FrameThickness;
+        _framePath.Data = BuildConcentricRoundedRectGeometry(visual.Width, visual.Height, radii, style.FrameThickness);
+        Canvas.SetLeft(_framePath, visual.X);
+        Canvas.SetTop(_framePath, visual.Y);
+        _framePath.Visibility = Visibility.Visible;
+        _frameBounds = new Rect(visual.X, visual.Y, visual.Width, visual.Height);
+        _frameCornerRadius = new CornerRadius(radii.TopLeft, radii.TopRight, radii.BottomRight, radii.BottomLeft);
+        SyncFrameShadow(visual.X, visual.Y, visual.Width, visual.Height, Visibility.Visible);
         _percent.Text = $"{ratio * 100:0.##}%";
         Visibility = Visibility.Visible;
     }
@@ -376,9 +431,24 @@ internal sealed class WindowsNavigator : Grid
         _bitmap = null;
         _image.Source = null;
         _percent.Text = string.Empty;
-        _frame.Width = 0;
-        _frame.Height = 0;
-        _frame.Visibility = Visibility.Collapsed;
+        _percentShadowHost.Width = 0;
+        _percentShadowHost.Height = 0;
+        if (_percentShadowVisual is not null)
+        {
+            _percentShadowVisual.Size = Vector2.Zero;
+        }
+
+        _framePath.Width = 0;
+        _framePath.Height = 0;
+        _framePath.Data = null;
+        _framePath.Visibility = Visibility.Collapsed;
+        _frameBounds = default;
+        SyncFrameShadow(0, 0, 0, 0, Visibility.Collapsed);
+        if (_shadowVisual is not null)
+        {
+            _shadowVisual.Size = Vector2.Zero;
+        }
+
         _pixelWidth = 0;
         _pixelHeight = 0;
         _rasterization = 0;
@@ -387,6 +457,302 @@ internal sealed class WindowsNavigator : Grid
         _viewportWidth = 0;
         _viewportHeight = 0;
         Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>窗口关闭时释放缩略图与合成投影资源。</summary>
+    internal void Detach()
+    {
+        _percent.SizeChanged -= OnPercentSizeChanged;
+        Reset();
+        ReleaseShadowResources();
+    }
+
+    private void OnPercentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _percentShadowHost.Width = e.NewSize.Width;
+        _percentShadowHost.Height = e.NewSize.Height;
+        if (_percentShadowVisual is not null)
+        {
+            _percentShadowVisual.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+        }
+    }
+
+    private void SyncPercentShadow()
+    {
+        double width = Math.Max(0, _percent.Width);
+        double height = Math.Max(0, _percent.Height);
+        _percentShadowHost.Width = width;
+        _percentShadowHost.Height = height;
+        Canvas.SetLeft(_percentShadowHost, Canvas.GetLeft(_percent));
+        Canvas.SetTop(_percentShadowHost, Canvas.GetTop(_percent));
+        _percentShadowHost.Visibility = _percent.Visibility;
+        if (_percentShadowVisual is not null)
+        {
+            _percentShadowVisual.Size = new Vector2((float)width, (float)height);
+        }
+    }
+
+    private void SyncFrameShadow(double x, double y, double width, double height, Visibility visibility)
+    {
+        Canvas.SetLeft(_frameShadowHost, x);
+        Canvas.SetTop(_frameShadowHost, y);
+        _frameShadowHost.Width = width;
+        _frameShadowHost.Height = height;
+        _frameShadowHost.Visibility = visibility;
+        if (_frameShadowVisual is not null)
+        {
+            _frameShadowVisual.Size = new Vector2((float)width, (float)height);
+        }
+    }
+
+    private void InitializeOuterShadow()
+    {
+        try
+        {
+            var style = NavigationIndicatorGeometry.Wide;
+            var compositor = ElementCompositionPreview.GetElementVisual(_shadowHost).Compositor;
+            var dropShadow = compositor.CreateDropShadow();
+            dropShadow.Color = WindowsLayout.Token(DesignTokens.ColorNavShadow);
+            dropShadow.BlurRadius = (float)style.ShadowBlur;
+            dropShadow.Offset = new Vector3(0f, (float)style.ShadowOffsetY, 0f);
+            var visual = compositor.CreateSpriteVisual();
+            visual.Shadow = dropShadow;
+            ElementCompositionPreview.SetElementChildVisual(_shadowHost, visual);
+            _shadowCompositor = compositor;
+            _shadowDropShadow = dropShadow;
+            _shadowVisual = visual;
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("导航图外投影初始化失败", ex);
+        }
+    }
+
+    private static void InitializeMaskedShadow(
+        Grid host,
+        Func<CompositionBrush> getMask,
+        Vector3 offset,
+        float blurRadius,
+        out SpriteVisual? visual,
+        out DropShadow? dropShadow,
+        out CompositionBrush? mask,
+        string stage)
+    {
+        visual = null;
+        dropShadow = null;
+        mask = null;
+        SpriteVisual? sprite = null;
+        DropShadow? shadow = null;
+        CompositionBrush? maskBrush = null;
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+            shadow = compositor.CreateDropShadow();
+            shadow.Color = WindowsLayout.Token(DesignTokens.ColorNavShadow);
+            shadow.BlurRadius = blurRadius;
+            shadow.Offset = offset;
+            maskBrush = getMask();
+            shadow.Mask = maskBrush;
+            sprite = compositor.CreateSpriteVisual();
+            sprite.Shadow = shadow;
+            ElementCompositionPreview.SetElementChildVisual(host, sprite);
+        }
+        catch (Exception ex)
+        {
+            sprite?.Dispose();
+            shadow?.Dispose();
+            maskBrush?.Dispose();
+            NativeStartupLog.Fail(stage, ex);
+            return;
+        }
+
+        visual = sprite;
+        dropShadow = shadow;
+        mask = maskBrush;
+    }
+
+    private void UpdateOuterShadow(double width, double height, int pixelWidth, int pixelHeight, double raster,
+        double cornerRadius)
+    {
+        if (_shadowVisual is not null)
+        {
+            _shadowVisual.Size = new Vector2((float)width, (float)height);
+        }
+
+        EnsureShadowMask(pixelWidth, pixelHeight, raster, cornerRadius);
+    }
+
+    private void EnsureShadowMask(int pixelWidth, int pixelHeight, double raster, double cornerRadius)
+    {
+        var compositor = _shadowCompositor;
+        var dropShadow = _shadowDropShadow;
+        if (_shadowSurfaceFailed || _shadowVisual is null || dropShadow is null
+            || compositor is null || pixelWidth <= 0 || pixelHeight <= 0)
+        {
+            return;
+        }
+
+        if (_shadowMaskSurface is not null
+            && _shadowPixelWidth == pixelWidth && _shadowPixelHeight == pixelHeight && _shadowRasterization == raster)
+        {
+            return;
+        }
+
+        CompositionDrawingSurface? surface = null;
+        try
+        {
+            var graphicsDevice = _shadowGraphicsDevice;
+            if (graphicsDevice is null)
+            {
+                graphicsDevice = CanvasComposition.CreateCompositionGraphicsDevice(
+                    compositor, CanvasDevice.GetSharedDevice());
+                _shadowGraphicsDevice = graphicsDevice;
+            }
+            surface = graphicsDevice.CreateDrawingSurface2(
+                new SizeInt32(pixelWidth, pixelHeight),
+                DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                DirectXAlphaMode.Premultiplied);
+            float radiusPx = MathF.Min((float)(cornerRadius * raster), MathF.Min(pixelWidth, pixelHeight) * 0.5f);
+            using (var session = CanvasComposition.CreateDrawingSession(surface))
+            {
+                session.Clear(Color.FromArgb(0, 0, 0, 0));
+                session.FillRoundedRectangle(0, 0, pixelWidth, pixelHeight, radiusPx, radiusPx,
+                    Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+            }
+
+            var brush = compositor.CreateSurfaceBrush();
+            brush.Surface = surface;
+            brush.Stretch = CompositionStretch.Fill;
+            dropShadow.Mask = brush;
+            var previousBrush = _shadowMaskBrush;
+            var previousSurface = _shadowMaskSurface;
+            _shadowMaskBrush = brush;
+            _shadowMaskSurface = surface;
+            previousBrush?.Dispose();
+            previousSurface?.Dispose();
+            _shadowPixelWidth = pixelWidth;
+            _shadowPixelHeight = pixelHeight;
+            _shadowRasterization = raster;
+            surface = null;
+        }
+        catch (Exception ex)
+        {
+            surface?.Dispose();
+            _shadowSurfaceFailed = true;
+            NativeStartupLog.Fail("导航图外投影遮罩生成失败", ex);
+        }
+    }
+
+    private void ReleaseShadowResources()
+    {
+        DetachChildVisual(_shadowHost);
+        DetachChildVisual(_frameShadowHost);
+        DetachChildVisual(_percentShadowHost);
+
+        _shadowVisual?.Dispose();
+        _shadowVisual = null;
+        _shadowDropShadow?.Dispose();
+        _shadowDropShadow = null;
+        _shadowMaskBrush?.Dispose();
+        _shadowMaskBrush = null;
+        _shadowMaskSurface?.Dispose();
+        _shadowMaskSurface = null;
+        _shadowGraphicsDevice?.Dispose();
+        _shadowGraphicsDevice = null;
+        _shadowCompositor = null;
+
+        _frameShadowMask?.Dispose();
+        _frameShadowMask = null;
+        _frameShadowVisual?.Dispose();
+        _frameShadowVisual = null;
+        _frameShadowDropShadow?.Dispose();
+        _frameShadowDropShadow = null;
+
+        _percentShadowMask?.Dispose();
+        _percentShadowMask = null;
+        _percentShadowVisual?.Dispose();
+        _percentShadowVisual = null;
+        _percentShadowDropShadow?.Dispose();
+        _percentShadowDropShadow = null;
+
+        _shadowPixelWidth = 0;
+        _shadowPixelHeight = 0;
+        _shadowRasterization = 0;
+        _shadowSurfaceFailed = false;
+    }
+
+    private static void DetachChildVisual(UIElement host)
+    {
+        try
+        {
+            ElementCompositionPreview.SetElementChildVisual(host, null);
+        }
+        catch (Exception)
+        {
+            // 窗口已关闭时宿主可能已脱离可视树，解除绑定失败不影响后续释放。
+        }
+    }
+
+    /// <summary>
+    /// 构造描边外缘严格对齐 <c>(0, 0, width, height)</c> 的四角独立圆角矩形路径:
+    /// 中心线向内缩半个线宽,每角中心线半径 <c>clamp(max(0, r - half), 0, min(innerW, innerH) / 2)</c>,
+    /// 半径归零的角直接以直线相接。
+    /// </summary>
+    /// <param name="width">路径外轮廓宽（逻辑点）。</param>
+    /// <param name="height">路径外轮廓高（逻辑点）。</param>
+    /// <param name="radii">四角外轮廓圆角半径。</param>
+    /// <param name="strokeThickness">描边线宽。</param>
+    /// <returns>闭合圆角矩形几何。</returns>
+    private static Geometry BuildConcentricRoundedRectGeometry(double width, double height, CornerRadii radii,
+        double strokeThickness)
+    {
+        double half = Math.Max(0, strokeThickness) / 2;
+        double left = half;
+        double top = half;
+        double right = Math.Max(left, width - half);
+        double bottom = Math.Max(top, height - half);
+        double innerWidth = Math.Max(0, right - left);
+        double innerHeight = Math.Max(0, bottom - top);
+        double maxRadius = Math.Min(innerWidth, innerHeight) / 2;
+        double topLeft = Math.Clamp(Math.Max(0, radii.TopLeft - half), 0, maxRadius);
+        double topRight = Math.Clamp(Math.Max(0, radii.TopRight - half), 0, maxRadius);
+        double bottomRight = Math.Clamp(Math.Max(0, radii.BottomRight - half), 0, maxRadius);
+        double bottomLeft = Math.Clamp(Math.Max(0, radii.BottomLeft - half), 0, maxRadius);
+
+        var figure = new PathFigure
+        {
+            StartPoint = new Point(left + topLeft, top),
+            IsClosed = true,
+            IsFilled = false,
+        };
+        figure.Segments.Add(new LineSegment { Point = new Point(right - topRight, top) });
+        AppendCornerArc(figure, topRight, new Point(right, top + topRight));
+        figure.Segments.Add(new LineSegment { Point = new Point(right, bottom - bottomRight) });
+        AppendCornerArc(figure, bottomRight, new Point(right - bottomRight, bottom));
+        figure.Segments.Add(new LineSegment { Point = new Point(left + bottomLeft, bottom) });
+        AppendCornerArc(figure, bottomLeft, new Point(left, bottom - bottomLeft));
+        figure.Segments.Add(new LineSegment { Point = new Point(left, top + topLeft) });
+        AppendCornerArc(figure, topLeft, new Point(left + topLeft, top));
+
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        return geometry;
+    }
+
+    private static void AppendCornerArc(PathFigure figure, double radius, Point endpoint)
+    {
+        if (radius <= 0.01)
+        {
+            return;
+        }
+
+        figure.Segments.Add(new ArcSegment
+        {
+            Point = endpoint,
+            Size = new Size(radius, radius),
+            SweepDirection = SweepDirection.Clockwise,
+            IsLargeArc = false,
+        });
     }
 
     /// <summary>
@@ -412,51 +778,60 @@ internal sealed class WindowsNavigator : Grid
         SKColorSpace? ownedColorSpace = null;
         try
         {
-            var colorType = image.Encoding switch
+            try
             {
-                PixelEncoding.RgbaF16 => SKColorType.RgbaF16,
-                PixelEncoding.Rgba8 => SKColorType.Rgba8888,
-                PixelEncoding.Bgra32 => SKColorType.Bgra8888,
-                _ => throw new NotSupportedException($"导航图不支持像素编码 {image.Encoding}"),
-            };
-            var sourceSpace = ResolveSourceColorSpace(image, out ownedColorSpace);
-            using var target = new SKBitmap(new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Opaque, SKColorSpace.CreateSrgb()));
-            var info = new SKImageInfo(image.Width, image.Height, colorType, SKAlphaType.Opaque, sourceSpace);
-            fixed (byte* pixels = image.Pixels)
-            {
-                // FromPixels 不接管内存、只包装指针:pin 覆盖整个绘制过程,
-                // 否则托管数组在 DrawImage 之前被 GC 移动,Skia 读到的就是失效地址;
-                // 像素存活由 DecodedImage 的租约保证(finally 里归还)。
-                using var source = SKImage.FromPixels(info, (IntPtr)pixels, image.Stride)
-                    ?? throw new InvalidOperationException("导航图源帧无法包装为 Skia 图像");
-                // 8 位帧的大倍率缩小先走共享级联预滤波；16F 帧不进预滤波，仍按原 Mitchell 口径绘制。
-                // 预滤波目标是源朝向尺寸：EXIF 5–8 的显示朝向与源像素宽高互换。
-                int prefilterWidth = image.Orientation >= 5 ? pixelHeight : pixelWidth;
-                int prefilterHeight = image.Orientation >= 5 ? pixelWidth : pixelHeight;
-                SkiaImageCodec.WithPrefilteredSource(source, prefilterWidth, prefilterHeight,
-                    target.ColorType, effective =>
+                var colorType = image.Encoding switch
                 {
-                    using var canvas = new SKCanvas(target);
-                    canvas.Clear(SKColors.Black);
-                    // 方向矩阵按原始源图尺寸：预滤波只改采样密度，绘制再把预滤波源映射回整幅源图坐标，
-                    // 宽高比与铺满度因此不受各级阶段尺寸取整影响。
-                    var matrix = BuildOrientationMatrix(
-                        image.Width, image.Height, image.Orientation, pixelWidth, pixelHeight);
-                    canvas.Concat(in matrix);
-                    var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
-                    canvas.DrawImage(effective,
-                        SKRect.Create(0, 0, effective.Width, effective.Height),
-                        SKRect.Create(0, 0, image.Width, image.Height),
-                        sampling, new SKPaint { IsAntialias = true });
-                });
-            }
+                    PixelEncoding.RgbaF16 => SKColorType.RgbaF16,
+                    PixelEncoding.Rgba8 => SKColorType.Rgba8888,
+                    PixelEncoding.Bgra32 => SKColorType.Bgra8888,
+                    _ => throw new NotSupportedException($"导航图不支持像素编码 {image.Encoding}"),
+                };
+                var sourceSpace = ResolveSourceColorSpace(image, out ownedColorSpace);
+                using var target = new SKBitmap(new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Opaque, SKColorSpace.CreateSrgb()));
+                using var paint = new SKPaint { IsAntialias = true };
+                var info = new SKImageInfo(image.Width, image.Height, colorType, SKAlphaType.Opaque, sourceSpace);
+                fixed (byte* pixels = image.Pixels)
+                {
+                    // FromPixels 不接管内存、只包装指针:pin 覆盖整个绘制过程,
+                    // 否则托管数组在 DrawImage 之前被 GC 移动,Skia 读到的就是失效地址;
+                    // 像素存活由 DecodedImage 的租约保证(finally 里归还)。
+                    using var source = SKImage.FromPixels(info, (IntPtr)pixels, image.Stride)
+                        ?? throw new InvalidOperationException("导航图源帧无法包装为 Skia 图像");
+                    // 8 位帧的大倍率缩小先走共享级联预滤波；16F 帧不进预滤波，仍按原 Mitchell 口径绘制。
+                    // 预滤波目标是源朝向尺寸：EXIF 5–8 的显示朝向与源像素宽高互换。
+                    int prefilterWidth = image.Orientation >= 5 ? pixelHeight : pixelWidth;
+                    int prefilterHeight = image.Orientation >= 5 ? pixelWidth : pixelHeight;
+                    SkiaImageCodec.WithPrefilteredSource(source, prefilterWidth, prefilterHeight,
+                        target.ColorType, effective =>
+                    {
+                        using var canvas = new SKCanvas(target);
+                        canvas.Clear(SKColors.Black);
+                        // 方向矩阵按原始源图尺寸：预滤波只改采样密度，绘制再把预滤波源映射回整幅源图坐标，
+                        // 宽高比与铺满度因此不受各级阶段尺寸取整影响。
+                        var matrix = BuildOrientationMatrix(
+                            image.Width, image.Height, image.Orientation, pixelWidth, pixelHeight);
+                        canvas.Concat(in matrix);
+                        var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
+                        canvas.DrawImage(effective,
+                            SKRect.Create(0, 0, effective.Width, effective.Height),
+                            SKRect.Create(0, 0, image.Width, image.Height),
+                            sampling, paint);
+                    });
+                }
 
-            _bitmap = WindowsImageAdapter.ToSource(pixelWidth, pixelHeight, target.GetPixelSpan());
-            _image.Source = _bitmap;
-            _pixelWidth = pixelWidth;
-            _pixelHeight = pixelHeight;
-            _rasterization = rasterization;
-            Visibility = Visibility.Visible;
+                _bitmap = WindowsImageAdapter.ToSource(pixelWidth, pixelHeight, target.GetPixelSpan());
+                _image.Source = _bitmap;
+                _pixelWidth = pixelWidth;
+                _pixelHeight = pixelHeight;
+                _rasterization = rasterization;
+                Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                NativeStartupLog.Fail("导航图缩略图生成失败", ex);
+                Reset();
+            }
         }
         finally
         {

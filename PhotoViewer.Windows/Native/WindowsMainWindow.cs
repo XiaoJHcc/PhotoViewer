@@ -523,6 +523,7 @@ internal sealed partial class WindowsMainWindow : Window
         _analysis.Detach();
         _filterBar.Detach();
         _controlBar.Detach();
+        _navigator.Detach();
         _session.Dispose();
         _titleBarMaterial?.Dispose();
         _filmstripTopEdgeBlur?.Dispose();

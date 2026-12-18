@@ -1,6 +1,10 @@
 using System;
+using System.Numerics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -60,6 +64,8 @@ internal sealed class WindowsDiagnosticTile : Panel
     private readonly TextBlock _cornerText;
     private readonly TextBlock _placeholder;
     private readonly TextBlock _caption;
+    private readonly CompositionGeometricClip _contentClip;
+    private readonly CompositionRoundedRectangleGeometry _contentClipGeometry;
 
     private FrameworkElement? _overlay;
     private double? _crosshairU;
@@ -142,6 +148,18 @@ internal sealed class WindowsDiagnosticTile : Panel
         _square.Children.Add(_contentHost);
         _square.Children.Add(_placeholder);
         _square.Children.Add(_cornerHost);
+
+        var squareVisual = ElementCompositionPreview.GetElementVisual(_square);
+        var compositor = squareVisual.Compositor;
+        _contentClipGeometry = compositor.CreateRoundedRectangleGeometry();
+        _contentClipGeometry.CornerRadius = new Vector2((float)AnalysisPanelGeometry.TileInnerCornerRadius);
+        _contentClipGeometry.Size = new Vector2((float)_square.ActualWidth, (float)_square.ActualHeight);
+        _contentClip = compositor.CreateGeometricClip(_contentClipGeometry);
+        squareVisual.Clip = _contentClip;
+        _square.SizeChanged += (_, e) =>
+        {
+            _contentClipGeometry.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+        };
 
         _frame = new Border
         {
@@ -303,6 +321,9 @@ internal sealed class WindowsDiagnosticTile : Panel
     /// <summary>释放位图引用(位图本身由 presenter 所有)。</summary>
     public void Dispose()
     {
+        ElementCompositionPreview.GetElementVisual(_square).Clip = null;
+        _contentClip.Dispose();
+        _contentClipGeometry.Dispose();
         _image.Source = null;
         _backgroundImage.Source = null;
         _crosshair.Children.Clear();
@@ -380,6 +401,12 @@ internal sealed class WindowsDiagnosticTile : Panel
     /// <param name="args">指针参数</param>
     private void OnPressed(object sender, PointerRoutedEventArgs args)
     {
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse
+            && !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
         args.Handled = true;
         if (_cornerHost.Visibility == Visibility.Visible
             && _cornerHost.ActualWidth > 0

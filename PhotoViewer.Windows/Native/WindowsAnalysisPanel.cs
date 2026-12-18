@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Media;
@@ -67,6 +70,8 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     private readonly WindowsShakeFieldView _shakeOverlay;
     private readonly PreviewHighlightTracker _previewTracker;
     private AnalysisPreviewTile? _capturedPreview;
+    private XamlRoot? _subscribedXamlRoot;
+    private double _lastRasterization = 1;
 
     private DecodedImage? _lastHistogramSource;
 #if PHOTOVIEWER_DINO
@@ -129,6 +134,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
 
         // 命中在面板层统一做;起点在细节预览的触控由该瓦片显式 CapturePointer,
         // 否则手指滑出瓦片/窗口后可能收不到 Up,绿框会残留。
+        PointerPressed += OnPanelBackgroundPressed;
         AddHandler(PointerPressedEvent, new PointerEventHandler(OnPreviewPointerPressed), true);
         AddHandler(PointerMovedEvent, new PointerEventHandler(OnPreviewPointerMoved), true);
         AddHandler(PointerReleasedEvent, new PointerEventHandler(OnPreviewPointerReleased), true);
@@ -144,6 +150,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         _main.PropertyChanged += OnMainChanged;
         _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
         _session.Changed += OnSessionChanged;
+        Loaded += OnLoaded;
 
         SetOrientation(_main.IsRowLayout);
         SyncTiles();
@@ -421,6 +428,13 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         _presenter.Dispose();
         _tiles.SideChanged = null;
 
+        Loaded -= OnLoaded;
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed -= OnXamlRootChanged;
+            _subscribedXamlRoot = null;
+        }
+
         _main.PropertyChanged -= OnMainChanged;
         _main.Settings.PresentationChanged -= OnSettingsPresentationChanged;
         _session.Changed -= OnSessionChanged;
@@ -677,8 +691,20 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     /// <summary>刷新细节预览:显示朝向的中心/对焦点裁剪,按瓦片物理尺寸输出。</summary>
     private void UpdatePreviewTiles()
     {
-        var image = _main.IsAnalysisViewVisible ? _session.ImageFor(_main.CurrentFile?.File) : null;
-        int cropPixels = (int)Math.Round(_tiles.Side);
+        if (!_main.IsAnalysisViewVisible
+            || !_session.IsDisplaying(_main.CurrentFile?.File)
+            || _session.IsProxy
+            || _session.IsSubstitute)
+        {
+            _centerTile.Clear();
+            _focusTile.Clear();
+            return;
+        }
+
+        var image = _session.ImageFor(_main.CurrentFile?.File);
+        double raster = XamlRoot?.RasterizationScale ?? 1;
+        _lastRasterization = raster;
+        int cropPixels = (int)Math.Round(_tiles.Side * raster);
         if (image == null || cropPixels <= 0)
         {
             _centerTile.Clear();
@@ -707,8 +733,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 return;
             }
 
-            double raster = XamlRoot?.RasterizationScale ?? 1;
-            int output = Math.Max(1, (int)Math.Round((view.ActualWidth > 0 ? view.ActualWidth : cropPixels) * raster));
+            int output = cropPixels;
             var display = crop;
             if (crop.Width != output || crop.Height != output)
             {
@@ -731,6 +756,58 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             scaled?.Release();
             crop?.Release();
         }
+    }
+
+    /// <summary>挂入可视化树后订阅 DPI 变化并按实际物理倍率重裁细节预览。</summary>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed -= OnXamlRootChanged;
+        }
+
+        _subscribedXamlRoot = XamlRoot;
+        if (_subscribedXamlRoot is not null)
+        {
+            _subscribedXamlRoot.Changed += OnXamlRootChanged;
+        }
+
+        double raster = XamlRoot?.RasterizationScale ?? 1;
+        if (Math.Abs(raster - _lastRasterization) > 0.001)
+        {
+            _lastRasterization = raster;
+            UpdatePreviewTiles();
+        }
+    }
+
+    /// <summary>窗口跨屏或 DPI 变化后按新物理倍率重裁细节预览。</summary>
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        double raster = sender.RasterizationScale;
+        if (raster <= 0 || double.IsNaN(raster) || Math.Abs(raster - _lastRasterization) <= 0.001)
+        {
+            return;
+        }
+
+        _lastRasterization = raster;
+        UpdatePreviewTiles();
+    }
+
+    /// <summary>面板空白或瓦片间距点击:清空准星;细节预览与诊断瓦片自行处理各自命中。</summary>
+    private void OnPanelBackgroundPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(this);
+        if (point.PointerDeviceType == PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (PreviewTileAt(point.Position) != null)
+        {
+            return;
+        }
+
+        ClearCrosshair();
     }
 
     /// <summary>诊断瓦片点击:落准星;AI 版同时以点击点为 cosine 参考点重算,标准版只移准星(EDITION-03)。</summary>
@@ -1031,6 +1108,9 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     private sealed class AnalysisPreviewTile : Grid
     {
         private readonly Image _image;
+        private readonly Grid _content;
+        private readonly CompositionGeometricClip _contentClip;
+        private readonly CompositionRoundedRectangleGeometry _contentClipGeometry;
         private readonly Border _outer;
         private readonly Action<double, double> _focus;
         private readonly Action<Rect?> _highlight;
@@ -1078,6 +1158,18 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             var content = new Grid();
             content.Children.Add(_image);
             content.Children.Add(labelHost);
+            _content = content;
+            var contentVisual = ElementCompositionPreview.GetElementVisual(_content);
+            var compositor = contentVisual.Compositor;
+            _contentClipGeometry = compositor.CreateRoundedRectangleGeometry();
+            _contentClipGeometry.CornerRadius = new Vector2((float)AnalysisPanelGeometry.TileInnerCornerRadius);
+            _contentClipGeometry.Size = new Vector2((float)_content.ActualWidth, (float)_content.ActualHeight);
+            _contentClip = compositor.CreateGeometricClip(_contentClipGeometry);
+            contentVisual.Clip = _contentClip;
+            _content.SizeChanged += (_, e) =>
+            {
+                _contentClipGeometry.Size = new Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+            };
             _outer = new Border
             {
                 Background = AnalysisTileBackgroundBrush,
@@ -1085,7 +1177,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 BorderBrush = AnalysisTileBorderBrush,
                 BorderThickness = new Thickness(AnalysisPanelGeometry.TileBorderWidth),
                 CornerRadius = new CornerRadius(AnalysisPanelGeometry.TileCornerRadius),
-                Child = content,
+                Child = _content,
             };
             Children.Add(_outer);
 
@@ -1203,9 +1295,12 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             PushHighlight();
         }
 
-        /// <summary>释放自持位图引用。</summary>
+        /// <summary>释放自持位图引用与合成裁切。</summary>
         public void Dispose()
         {
+            ElementCompositionPreview.GetElementVisual(_content).Clip = null;
+            _contentClip.Dispose();
+            _contentClipGeometry.Dispose();
             _image.Source = null;
             _isHighlighted = false;
         }
