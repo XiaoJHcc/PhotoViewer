@@ -110,6 +110,7 @@ internal static class Program
             RatingControlChecks.Run(checks);
             ToolbarFlowLayoutChecks.Run(checks);
             FilmCardGeometryChecks.Run(checks);
+            AnalysisPanelGeometryChecks.Run(checks);
             ExifBlockGeometryChecks.Run(checks);
             WideFilterLayoutChecks.Run(checks);
             MobileFilterLayoutChecks.Run(checks);

@@ -12,32 +12,24 @@ namespace PhotoViewer.iOS.Native;
 /// 说明文字排在正方形下方、仍属瓦片自身范围。
 /// 绘制层自下而上：外框与内层圆角裁剪 → 压暗背景图（<see cref="BackgroundSource"/>，alpha 0.30，平滑插值）
 /// → 主图（<see cref="Source"/>，图层放大/缩小过滤器均为最近邻，32×32 热力图保持像素级）
-/// → 叠加视图 <see cref="Overlay"/> → 装饰层（占位文本、十字准星、左上角药丸标签）。
-/// 与 Mac 原生 <c>MacDiagnosticTile</c> 同一视觉口径（#222/#444 1 点/r6、内层 r5、药丸 #88000000 圆角 5,0,5,0）。
+/// → 外框描边 → 叠加视图 <see cref="Overlay"/> → 装饰层（占位文本、十字准星、左上角圆角矩形标签）。
+/// 与 Mac 原生 <c>MacDiagnosticTile</c> 同一视觉口径（30% 纯黑底、1 点 color.divider 外描边、外轮廓 r9 / 内容 r8、四角 r6 标签）。
 /// 收到的 <see cref="UIImage"/> 由调用方持有，本类只引用、从不释放。
 /// </summary>
 internal sealed class iOSDiagnosticTile : UIView
 {
     /// <summary>外框圆角半径（analysis.tile.cornerRadius）。</summary>
-    private const double OuterCornerRadius = DesignTokens.AnalysisTileCornerRadius;
+    private const double OuterCornerRadius = AnalysisPanelGeometry.TileCornerRadius;
     /// <summary>内层内容裁剪圆角半径（analysis.tile.innerCornerRadius）。</summary>
-    private const double InnerCornerRadius = DesignTokens.AnalysisTileInnerCornerRadius;
+    private const double InnerCornerRadius = AnalysisPanelGeometry.TileInnerCornerRadius;
     /// <summary>外框描边宽度（analysis.tile.border.width）。</summary>
-    private const double BorderWidth = DesignTokens.AnalysisTileBorderWidth;
+    private const double BorderWidth = AnalysisPanelGeometry.TileBorderWidth;
     /// <summary>十字准星单臂长度上限（点）；主线总长为 2 × 此值（analysis.crosshair.arm）。</summary>
     private const double CrosshairArmLength = DesignTokens.AnalysisCrosshairArm;
-    /// <summary>瓦片内全部文字的字号（analysis.caption.fontSize）。</summary>
-    private const double TextFontSize = DesignTokens.AnalysisCaptionFontSize;
     private const double CaptionMarginLeft = 4;
     private const double CaptionMarginTop = 6;
     private const double CaptionMarginRight = 4;
     private const double CaptionMarginBottom = 4;
-    /// <summary>角标药丸左右内边距（analysis.badge.paddingX）。</summary>
-    private const double CornerPillPaddingX = DesignTokens.AnalysisBadgePaddingX;
-    /// <summary>角标药丸上下内边距（analysis.badge.paddingY）。</summary>
-    private const double CornerPillPaddingY = DesignTokens.AnalysisBadgePaddingY;
-    /// <summary>角标药丸圆角半径（只圆外侧两角，analysis.badge.cornerRadius）。</summary>
-    private const double CornerPillRadius = DesignTokens.AnalysisBadgeCornerRadius;
     /// <summary>背景缩略图压暗后的不透明度（analysis.background.alpha）。</summary>
     private const double BackgroundAlpha = DesignTokens.AnalysisBackgroundAlpha;
     /// <summary>占位文本左右各留的空白，避免长文本顶到边框。</summary>
@@ -47,8 +39,8 @@ internal sealed class iOSDiagnosticTile : UIView
 
     /// <summary>外框填色（同时是 letterbox 底色，color.analysis.tile.background）。</summary>
     private static readonly UIColor FrameFill = iOSColors.FromToken(DesignTokens.ColorAnalysisTileBackground);
-    /// <summary>外框描边（color.analysis.tile.border）。</summary>
-    private static readonly UIColor FrameStroke = iOSColors.FromToken(DesignTokens.ColorAnalysisTileBorder);
+    /// <summary>外框描边（color.divider）。</summary>
+    private static readonly UIColor FrameStroke = iOSColors.FromToken(DesignTokens.ColorDivider);
     /// <summary>占位文本颜色（color.analysis.placeholder）。</summary>
     private static readonly UIColor PlaceholderColor = iOSColors.FromToken(DesignTokens.ColorAnalysisPlaceholder);
     /// <summary>说明文字颜色（color.analysis.caption）。</summary>
@@ -59,8 +51,12 @@ internal sealed class iOSDiagnosticTile : UIView
     private static readonly UIColor CornerPillTextColor = iOSColors.FromToken(DesignTokens.ColorAnalysisBadgeForeground);
     /// <summary>十字准星颜色（纯白 1 点线，color.analysis.crosshair）。</summary>
     private static readonly UIColor CrosshairColor = iOSColors.FromToken(DesignTokens.ColorAnalysisCrosshair);
-    /// <summary>瓦片内所有文字共用的系统字体。</summary>
-    private static readonly UIFont TextFont = UIFont.SystemFontOfSize((nfloat)TextFontSize)!;
+    /// <summary>大布局角标与占位文字字体（analysis.badge.fontSize）。</summary>
+    private static readonly UIFont WideBadgeFont = UIFont.SystemFontOfSize((nfloat)AnalysisPanelGeometry.WideBadge.FontSize)!;
+    /// <summary>小布局角标与占位文字字体（analysis.badge.compact.fontSize）。</summary>
+    private static readonly UIFont CompactBadgeFont = UIFont.SystemFontOfSize((nfloat)AnalysisPanelGeometry.CompactBadge.FontSize)!;
+    /// <summary>底部说明文字字体（analysis.caption.fontSize）。</summary>
+    private static readonly UIFont CaptionFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.AnalysisCaptionFontSize)!;
 
     private readonly UIView _clip;
     private readonly UIImageView _background;
@@ -74,6 +70,7 @@ internal sealed class iOSDiagnosticTile : UIView
     private UIImage? _backgroundSource;
     private UIView? _overlay;
     private double _aspectRatio = 1.0;
+    private bool _compactBadge;
     private string? _cornerLabel;
     private string? _label;
     private string? _placeholderText;
@@ -93,7 +90,7 @@ internal sealed class iOSDiagnosticTile : UIView
         // 自绘瓦片：尺寸变化时必须重绘（默认 ScaleToFill 会把首次 1×1 的内容拉伸，边框/药丸/准星全部丢失）。
         ContentMode = UIViewContentMode.Redraw;
 
-        _clip = new UIView { ClipsToBounds = true, BackgroundColor = FrameFill };
+        _clip = new UIView { ClipsToBounds = true, BackgroundColor = UIColor.Clear };
         _clip.Layer.CornerRadius = (nfloat)InnerCornerRadius;
         _background = ImageView();
         _source = ImageView();
@@ -103,7 +100,7 @@ internal sealed class iOSDiagnosticTile : UIView
         _source.Layer.MinificationFilter = "nearest";
         _placeholder = new UILabel
         {
-            Font = TextFont,
+            Font = WideBadgeFont,
             TextColor = PlaceholderColor,
             TextAlignment = UITextAlignment.Center,
             Lines = 1,
@@ -123,7 +120,7 @@ internal sealed class iOSDiagnosticTile : UIView
         };
         _cornerText = new UILabel
         {
-            Font = TextFont,
+            Font = WideBadgeFont,
             TextColor = CornerPillTextColor,
             TextAlignment = UITextAlignment.Center,
             Lines = 1,
@@ -133,7 +130,7 @@ internal sealed class iOSDiagnosticTile : UIView
         _chrome.AddSubview(_cornerText);
         _caption = new UILabel
         {
-            Font = TextFont,
+            Font = CaptionFont,
             TextColor = CaptionColor,
             TextAlignment = UITextAlignment.Center,
             Lines = 0,
@@ -198,6 +195,21 @@ internal sealed class iOSDiagnosticTile : UIView
             if (string.Equals(_cornerLabel, value, StringComparison.Ordinal)) return;
             _cornerLabel = value;
             SyncCornerPill();
+        }
+    }
+
+    /// <summary>是否使用小布局（手机形态）角标与占位文字样式；切换时同步字体并重排。</summary>
+    internal bool CompactBadge
+    {
+        get => _compactBadge;
+        set
+        {
+            if (_compactBadge == value) return;
+            _compactBadge = value;
+            var font = value ? CompactBadgeFont : WideBadgeFont;
+            _cornerText.Font = font;
+            _placeholder.Font = font;
+            SyncLayout();
         }
     }
 
@@ -284,20 +296,21 @@ internal sealed class iOSDiagnosticTile : UIView
         SyncLayout();
     }
 
-    /// <summary>绘制外框填色与 1 点描边；描边内缩半个线宽，保证完整可见。</summary>
+    /// <summary>绘制外框单次铺底与 1 点描边；两者均内缩半个线宽，保证描边完整可见、底色不外溢。</summary>
     /// <param name="rect">脏矩形。</param>
     public override void Draw(CGRect rect)
     {
         double side = (double)Bounds.Width;
         if (side <= 0) return;
         var square = new CGRect(0, 0, side, side);
-        using (var frame = UIBezierPath.FromRoundedRect(square, (nfloat)OuterCornerRadius))
+        var frameRect = Inset(square, BorderWidth / 2);
+        var frameRadius = (nfloat)(OuterCornerRadius - BorderWidth / 2);
+        using (var frame = UIBezierPath.FromRoundedRect(frameRect, frameRadius))
         {
             FrameFill.SetFill();
             frame.Fill();
         }
-        var borderRect = Inset(square, BorderWidth / 2);
-        using var border = UIBezierPath.FromRoundedRect(borderRect, (nfloat)(OuterCornerRadius - BorderWidth / 2));
+        using var border = UIBezierPath.FromRoundedRect(frameRect, frameRadius);
         border.LineWidth = (nfloat)BorderWidth;
         FrameStroke.SetStroke();
         border.Stroke();
@@ -374,7 +387,7 @@ internal sealed class iOSDiagnosticTile : UIView
         _placeholder.Frame = new CGRect((side - width) / 2, (side - height) / 2, width, height);
     }
 
-    /// <summary>左上角药丸贴正方形左上角、无外边距，尺寸 = 文字尺寸 + 8/4 内边距，并按正方形宽度截断。</summary>
+    /// <summary>左上角圆角矩形标签距瓦片外缘 <see cref="AnalysisPanelGeometry.BadgeOuterOffset"/> 点，尺寸 = 文字尺寸 + 内边距，右侧同样留出外边距截断。</summary>
     private void SyncCornerPill()
     {
         string? text = _cornerLabel;
@@ -388,11 +401,17 @@ internal sealed class iOSDiagnosticTile : UIView
         _cornerText.Text = text;
         _cornerText.SizeToFit();
         double side = Math.Max(0, (double)Bounds.Width);
-        double width = Math.Min((double)_cornerText.Frame.Width + CornerPillPaddingX * 2, side);
-        double height = (double)_cornerText.Frame.Height + CornerPillPaddingY * 2;
-        _chrome.PillRect = new CGRect(0, 0, width, height);
-        _cornerText.Frame = new CGRect(CornerPillPaddingX, CornerPillPaddingY,
-            Math.Max(0, width - CornerPillPaddingX * 2), (double)_cornerText.Frame.Height);
+        double offset = AnalysisPanelGeometry.BadgeOuterOffset;
+        var style = AnalysisPanelGeometry.BadgeStyle(_compactBadge);
+        double measuredWidth = (double)_cornerText.Frame.Width;
+        double measuredHeight = (double)_cornerText.Frame.Height;
+        double maxWidth = Math.Max(0, side - offset * 2);
+        double width = Math.Min(measuredWidth + style.PaddingX * 2, maxWidth);
+        double height = measuredHeight + style.PaddingY * 2;
+        var pill = new CGRect(offset, offset, width, height);
+        _chrome.PillRect = pill;
+        _cornerText.Frame = new CGRect((double)pill.X + style.PaddingX, (double)pill.Y + style.PaddingY,
+            Math.Max(0, (double)pill.Width - style.PaddingX * 2), measuredHeight);
         _chrome.SetNeedsDisplay();
     }
 
@@ -471,12 +490,12 @@ internal sealed class iOSDiagnosticTile : UIView
     }
 
     /// <summary>
-    /// 正方形范围内的装饰层：绘制左上角药丸底与十字准星，并承载药丸文字标签。
+    /// 正方形范围内的装饰层：绘制左上角圆角矩形标签底与十字准星，并承载标签文字。
     /// 始终叠在叠加视图之上；命中判定在瓦片层完成，这里不接收触摸。
     /// </summary>
     private sealed class ChromeView(iOSDiagnosticTile owner) : UIView
     {
-        /// <summary>药丸矩形（以正方形左上角为原点，无外边距）；空矩形表示不显示。</summary>
+        /// <summary>标签矩形（瓦片坐标）；空矩形表示不显示。</summary>
         internal CGRect PillRect { get; set; } = CGRect.Empty;
 
         /// <summary>装饰层纯绘制，不参与交互。</summary>
@@ -519,45 +538,16 @@ internal sealed class iOSDiagnosticTile : UIView
             context.FillRect(new CGRect(content.X + left, content.Y + centerY, horizontalLength, 1));
         }
 
-        /// <summary>左上角药丸底：#88000000，只圆左上与右下两个角（半径 5），其余两角保持直角。</summary>
+        /// <summary>左上角圆角矩形标签底：color.analysis.badge.background，四角等半径圆角（半径按短边收敛）。</summary>
         private void DrawCornerPill()
         {
             var pill = PillRect;
             if (pill.Width <= 0 || pill.Height <= 0) return;
-            var context = UIGraphics.GetCurrentContext();
-            if (context == null) return;
-            using var path = PillPath(pill);
-            if (path.CGPath is not { } cgPath) return;
+            var style = AnalysisPanelGeometry.BadgeStyle(owner._compactBadge);
+            double radius = Math.Min(style.CornerRadius, Math.Min((double)pill.Width, (double)pill.Height) / 2);
+            using var path = UIBezierPath.FromRoundedRect(pill, (nfloat)radius);
             CornerPillFill.SetFill();
-            context.AddPath(cgPath);
-            context.FillPath();
-        }
-
-        /// <summary>构造 5,0,5,0 圆角路径：两处 90° 转角用三次贝塞尔圆弧逼近，半径按矩形短边收敛。</summary>
-        /// <param name="rect">药丸矩形。</param>
-        /// <returns>路径。</returns>
-        private static UIBezierPath PillPath(CGRect rect)
-        {
-            const double kappa = 0.5523;
-            double radius = Math.Min(CornerPillRadius, Math.Min((double)rect.Width, (double)rect.Height) / 2);
-            double control = radius * kappa;
-            double left = rect.X;
-            double top = rect.Y;
-            double right = rect.X + rect.Width;
-            double bottom = rect.Y + rect.Height;
-
-            var path = new UIBezierPath();
-            path.MoveTo(new CGPoint(left + radius, top));
-            path.AddLineTo(new CGPoint(right, top));
-            path.AddLineTo(new CGPoint(right, bottom - radius));
-            path.AddCurveToPoint(new CGPoint(right - radius, bottom),
-                new CGPoint(right, bottom - radius + control), new CGPoint(right - radius + control, bottom));
-            path.AddLineTo(new CGPoint(left, bottom));
-            path.AddLineTo(new CGPoint(left, top + radius));
-            path.AddCurveToPoint(new CGPoint(left + radius, top),
-                new CGPoint(left, top + radius - control), new CGPoint(left + radius - control, top));
-            path.ClosePath();
-            return path;
+            path.Fill();
         }
     }
 }

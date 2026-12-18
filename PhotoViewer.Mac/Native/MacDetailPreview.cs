@@ -144,11 +144,18 @@ internal sealed class MacDetailPreview : NSView
         {
             double side = Math.Min((double)Bounds.Width, (double)Bounds.Height);
             if (side <= 0) return;
-            var square = new CGRect(.5f, .5f, (nfloat)side - 1, (nfloat)side - 1);
-            using var path = NSBezierPath.FromRoundedRect(square, 6, 6);
-            path.LineWidth = 1;
+            double border = DesignTokens.AnalysisTileBorderWidth;
+            double radius = DesignTokens.AnalysisTileCornerRadius - border / 2;
+            var square = Inset(new CGRect(0, 0, side, side), border / 2);
+            using var path = NSBezierPath.FromRoundedRect(square, (nfloat)radius, (nfloat)radius);
+            path.LineWidth = (nfloat)border;
             MacDesignColors.Argb(DesignTokens.ColorAnalysisHighlight).SetStroke();
             path.Stroke();
         }
+
+        /// <summary>把矩形四周各内缩一段距离，避免出现负尺寸。</summary>
+        private static CGRect Inset(CGRect rect, double amount)
+            => new(rect.X + amount, rect.Y + amount,
+                Math.Max(0, (double)rect.Width - amount * 2), Math.Max(0, (double)rect.Height - amount * 2));
     }
 }

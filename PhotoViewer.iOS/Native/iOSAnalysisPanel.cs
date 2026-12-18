@@ -101,6 +101,8 @@ internal sealed class iOSAnalysisPanel : UIView
 
     internal bool PhoneLandscape { get; set; }
 
+    private bool IsCompactLayout => PhonePortrait || PhoneLandscape;
+
     private double MainPadding => PhonePortrait || PhoneLandscape
         ? ToolRegionGeometry.PhonePadding : AnalysisPanelGeometry.Padding;
 
@@ -140,6 +142,7 @@ internal sealed class iOSAnalysisPanel : UIView
     internal void Arrange(bool horizontal, double availableMain, double startInset)
     {
         _horizontal = horizontal;
+        SyncCompactBadge();
         double tile = AnalysisPanelGeometry.TileSize(availableMain, _order.Count, MainPadding);
         double availableCross = horizontal ? (double)Bounds.Height : (double)Bounds.Width;
         double insets = PhonePortrait
@@ -280,6 +283,7 @@ internal sealed class iOSAnalysisPanel : UIView
             if (tile.Kind == AnalysisTileKind.Detail)
             {
                 var preview = new iOSDetailPreview();
+                preview.CompactBadge = IsCompactLayout;
                 preview.HighlightChanged = (on, u, v, frameWidth, frameHeight) => DetailHighlight?.Invoke(on, u, v, frameWidth, frameHeight);
                 preview.ActivityChanged = SetDetailActivity;
                 preview.TouchChanged = RouteDetailTouch;
@@ -289,6 +293,7 @@ internal sealed class iOSAnalysisPanel : UIView
             else
             {
                 var diagnostic = new iOSDiagnosticTile();
+                diagnostic.CompactBadge = IsCompactLayout;
                 if (tile.Kind == AnalysisTileKind.Diagnostic)
                 {
                     diagnostic.TileClicked = (u, v) => _presenter.OnTileClicked(u, v);
@@ -304,6 +309,20 @@ internal sealed class iOSAnalysisPanel : UIView
         }
         // 尺寸可能还没分到；用当前面板尺寸先排一次，宿主布局会再次调用。
         Arrange(_horizontal, _horizontal ? (double)Bounds.Width : (double)Bounds.Height, 0);
+    }
+
+    /// <summary>把当前主屏形态的角标档位下发给全部瓦片（手机形态用紧凑档）。</summary>
+    private void SyncCompactBadge()
+    {
+        bool compact = IsCompactLayout;
+        foreach (var view in _views.Values)
+        {
+            switch (view)
+            {
+                case iOSDetailPreview preview: preview.CompactBadge = compact; break;
+                case iOSDiagnosticTile diagnostic: diagnostic.CompactBadge = compact; break;
+            }
+        }
     }
 
     /// <summary>按瓦片位图引用取（并按需创建）原生位图；同一 <see cref="DecodedImage"/> 实例只编码一次。</summary>

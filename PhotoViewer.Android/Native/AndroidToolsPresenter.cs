@@ -528,8 +528,9 @@ internal sealed class AndroidDiagnosticGridView : View
 #endif
     {
         _presenter = presenter;
-        _fill = AndroidUiTheme.Paint(Color.ParseColor("#1E1E1E")!);
-        _border = AndroidUiTheme.Paint(Color.ParseColor("#444444")!, Math.Max(1, AndroidUiTheme.Dp(context, 1)));
+        _fill = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground));
+        _border = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorDivider),
+            Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisTileBorderWidth)));
         _label = AndroidUiTheme.TextPaint(context, 10, Color.White, bold: true);
         _caption = AndroidUiTheme.TextPaint(context, 9, Color.ParseColor("#AAAAAA")!);
         _crosshair = AndroidUiTheme.Paint(Color.Argb(220, 255, 255, 255)!, Math.Max(1, AndroidUiTheme.Dp(context, 1)));
@@ -558,8 +559,9 @@ internal sealed class AndroidDiagnosticGridView : View
                 var tile = tiles[index];
                 var rect = new RectF(margin + column * (width + gap), y, margin + column * (width + gap) + width, y + height);
                 _frames[tile] = rect;
-                AndroidUiTheme.DrawRounded(canvas, rect, 6 * density, Color.ParseColor("#1E1E1E")!,
-                    Color.ParseColor("#444444")!, Math.Max(1, density));
+                float radius = (float)(DesignTokens.AnalysisTileCornerRadius * density);
+                canvas.DrawRoundRect(rect, radius, radius, _fill);
+                canvas.DrawRoundRect(rect, radius, radius, _border);
                 var content = new RectF(rect.Left + 2 * density, rect.Top + 20 * density,
                     rect.Right - 2 * density, rect.Bottom - 18 * density);
                 var bitmap = BitmapFor(tile);

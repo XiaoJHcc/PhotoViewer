@@ -510,8 +510,10 @@ export function mountAnalysis(host, ctx) {
             nodes.delete(kind);
         }
         const dpr = state.viewport && state.viewport.dpr > 0 ? state.viewport.dpr : 1;
+        const compact = state.layout?.form === "phone";
         tiles.forEach((tile, index) => {
             const node = ensureTile(tile.kind);
+            node.root.classList.toggle("is-compact", compact);
             const rect = layout.tiles[index];
             if (!rect) {
                 node.root.hidden = true;

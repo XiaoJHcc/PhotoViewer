@@ -209,7 +209,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Windows：`PhotoViewer.Windows/Native/WindowsAnalysisPanel.cs`（`Grid` + `IAnalysisHost`）、`WindowsAnalysisTilePanel`。
   - Android：`PhotoViewer.Android/Native/AndroidAnalysisPanel.cs`（自绘 `View`）。
   - **ANALYSIS-05@ios / @android**：分析栏参与真实安全区布局。iOS 手机竖屏的分析栏接在顶行之下：不画顶部分隔线，交叉轴只留一份 `shell.phone.rowInset`（瓦片边长 + 2 × 8），不叠加面板自身的 10 点内边距。iOS 手机横屏与 iPad 左右布局中，分析栏与控制栏同属一个工具区（SHELL-12）；控制栏隐藏时恢复窗口侧内边距。Android 的宽形态与手机竖横屏由同一共享几何映射到原生 View。
-- **ANALYSIS-02**：瓦片外观。圆角只由外框一层裁切产生。
+- **ANALYSIS-02**：瓦片外观。内容区圆角 8（同胶片卡片缩略图圆角）、外围 1 点外描边（`color.divider`）后外轮廓圆角 9，整体落于瓦片布局盒内，圆角只由外框一层裁切产生，底色 30% 纯黑；左上角圆角矩形标签位于内容区内缩 2 点处、四角同心圆角 6，字号与内边距按主屏形态走宽形态/手机形态两档（几何见 `AnalysisPanelGeometry.BadgeStyle`）。
   - **ANALYSIS-02@windows**：内层圆角 0，单层裁切。
   - **ANALYSIS-02@android**：抖动拖影矢量线为简化绘制。
 - **ANALYSIS-03**：等边长由 `AnalysisPanelGeometry` 或 Windows `WindowsAnalysisTilePanel` 的 Measure/Arrange 给出。

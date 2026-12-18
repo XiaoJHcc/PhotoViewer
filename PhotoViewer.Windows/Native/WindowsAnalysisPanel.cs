@@ -1013,6 +1013,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     private sealed class AnalysisPreviewTile : Grid
     {
         private readonly Image _image;
+        private readonly Border _outer;
         private readonly Action<double, double> _focus;
         private readonly Action<Rect?> _highlight;
         private readonly string _label;
@@ -1034,12 +1035,19 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 Text = label,
                 FontSize = WindowsLayout.AnalysisLabelFontSize,
                 Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
             };
             var labelHost = new Border
             {
                 Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
-                CornerRadius = new CornerRadius(5, 0, 5, 0),
-                Padding = new Thickness(8, 4, 8, 4),
+                CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
+                Padding = new Thickness(
+                    WindowsLayout.AnalysisBadgePaddingX,
+                    WindowsLayout.AnalysisBadgePaddingY,
+                    WindowsLayout.AnalysisBadgePaddingX,
+                    WindowsLayout.AnalysisBadgePaddingY),
+                Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = labelText,
@@ -1051,21 +1059,19 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
             };
-            var clip = new Border
+            var content = new Grid();
+            content.Children.Add(_image);
+            content.Children.Add(labelHost);
+            _outer = new Border
             {
                 Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
-                Child = _image,
-            };
-            var outer = new Border
-            {
-                Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
-                BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
+                BackgroundSizing = BackgroundSizing.InnerBorderEdge,
+                BorderBrush = new SolidColorBrush(WindowsLayout.Divider),
                 BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
                 CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
-                Child = clip,
+                Child = content,
             };
-            Children.Add(outer);
-            Children.Add(labelHost);
+            Children.Add(_outer);
 
             IsTabStop = true;
             UseSystemFocusVisuals = true;
@@ -1192,6 +1198,8 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         public void SetHighlighted(bool highlighted)
         {
             _isHighlighted = highlighted;
+            _outer.BorderBrush = new SolidColorBrush(
+                highlighted ? WindowsLayout.AnalysisHighlightStroke : WindowsLayout.Divider);
             AutomationProperties.SetItemStatus(this,
                 highlighted ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden);
             AutomationProperties.SetHelpText(this, highlighted

@@ -66,7 +66,8 @@ internal static class NativeAnalysisAcceptance
             // ANALYSIS-08：瓦片角标/letterbox 点击等同面板空白——清准星但保留 cosine 参考点。
             int referenceX = panel.Presenter.RefGridX, referenceY = panel.Presenter.RefGridY;
             var diagnosticTile = panel.TileViews.OfType<MacDiagnosticTile>().First(tile => tile.TileClicked != null);
-            var pillPoint = diagnosticTile.ConvertPointToView(new CGPoint(4, 4), null);
+            double badgeInset = AnalysisPanelGeometry.BadgeOuterOffset + 1;
+            var pillPoint = diagnosticTile.ConvertPointToView(new CGPoint(badgeInset, badgeInset), null);
             using (var blankClick = NSEvent.MouseEvent(NSEventType.LeftMouseDown, pillPoint, 0,
                 NSProcessInfo.ProcessInfo.SystemUptime, window.Window.WindowNumber, null!, 1, 1, 1))
             {

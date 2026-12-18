@@ -3333,6 +3333,71 @@ const CHECKS = [
         },
     },
     {
+        id: "ANALYSIS-02",
+        title: "瓦片 9px 外圆角（内容 8px）、1px 分隔描边、30% 纯黑底色，角标 2px 内缩四角 6px 圆角并分宽/手机两档字号",
+        async run(shell, h) {
+            const { app } = shell;
+            const t = (name) => shell.t(name);
+            const photo = h.harborPhoto((entry) => entry.focus && entry.extracted === true)
+                ?? h.harborPhoto((entry) => entry.extracted === true);
+            h.assert(photo, "harbor 中找不到已提取的照片");
+            app.selectCard(photo.id);
+            await h.tick(60);
+            await h.openMainMenu();
+            h.click(h.menuItem("analysis"));
+            await h.until(() => app.state.panes.analysis && h.domAll(".pv-analysis-tile").length > 0, 4000);
+            await h.tick(60);
+
+            const expectTileStyles = (label, phone) => {
+                const tile = h.dom(`.pv-analysis-tile[data-kind="${app.capabilities.dino ? "pca" : "sharpness"}"]`);
+                h.assert(tile, `${label}缺少诊断瓦片`);
+                const style = getComputedStyle(tile);
+                h.assert(tile.classList.contains("is-compact") === phone,
+                    `${label}瓦片 compact 标记 ${tile.classList.contains("is-compact")}`);
+                h.assert(colorMatches(style.backgroundColor, t("color.analysis.tile.background")),
+                    `${label}瓦片底色 ${style.backgroundColor}`);
+                h.assert(colorMatches(style.borderTopColor, t("color.divider")),
+                    `${label}瓦片描边 ${style.borderTopColor}`);
+                h.assert(style.borderTopWidth === `${t("analysis.tile.border.width")}px`,
+                    `${label}瓦片描边宽 ${style.borderTopWidth}`);
+                for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"]) {
+                    h.assert(style[corner] === `${t("analysis.tile.cornerRadius")}px`,
+                        `${label}瓦片圆角 ${corner}=${style[corner]}`);
+                }
+                h.assert(style.backgroundClip === "padding-box", `${label}瓦片背景裁切 ${style.backgroundClip}`);
+
+                const badgeStyle = getComputedStyle(tile.querySelector(".pv-analysis-badge"));
+                const inset = t("analysis.badge.inset");
+                h.assert(badgeStyle.left === `${inset}px` && badgeStyle.top === `${inset}px`,
+                    `${label}角标位置 ${badgeStyle.left},${badgeStyle.top}`);
+                for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"]) {
+                    h.assert(badgeStyle[corner] === `${t("analysis.badge.cornerRadius")}px`,
+                        `${label}角标圆角 ${corner}=${badgeStyle[corner]}`);
+                }
+                const padX = t(phone ? "analysis.badge.compact.paddingX" : "analysis.badge.paddingX");
+                const padY = t(phone ? "analysis.badge.compact.paddingY" : "analysis.badge.paddingY");
+                h.assert(badgeStyle.paddingTop === `${padY}px` && badgeStyle.paddingBottom === `${padY}px`
+                    && badgeStyle.paddingLeft === `${padX}px` && badgeStyle.paddingRight === `${padX}px`,
+                    `${label}角标内边距 ${badgeStyle.paddingTop},${badgeStyle.paddingLeft}`);
+                const fontSize = t(phone ? "analysis.badge.compact.fontSize" : "analysis.badge.fontSize");
+                h.assert(badgeStyle.fontSize === `${fontSize}px`,
+                    `${label}角标字号 ${badgeStyle.fontSize} ≠ ${fontSize}px`);
+                const placeholderStyle = getComputedStyle(tile.querySelector(".pv-analysis-placeholder"));
+                h.assert(placeholderStyle.fontSize === `${fontSize}px`,
+                    `${label}占位字号 ${placeholderStyle.fontSize} ≠ ${fontSize}px`);
+            };
+
+            expectTileStyles("宽形态", false);
+
+            app.updateSettings({ layoutMode: "phone" });
+            shell.setWindowSize(390, 844);
+            await h.tick(120);
+            h.assert(app.state.layout.form === "phone", "手机形态未生效");
+            await h.until(() => h.domAll(".pv-analysis-tile").length > 0, 4000);
+            expectTileStyles("手机形态", true);
+        },
+    },
+    {
         id: "ANALYSIS-04",
         title: "触控按下点亮、滑动切换、取消/失焦/隐藏清除，旧指针不清新目标",
         async run(shell, h) {

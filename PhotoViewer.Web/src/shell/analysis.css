@@ -6,7 +6,8 @@
     padding: 0;
     overflow: hidden;
     background: var(--pv-color-analysis-tile-background);
-    border: var(--pv-analysis-tile-border-width) solid var(--pv-color-analysis-tile-border);
+    background-clip: padding-box;
+    border: var(--pv-analysis-tile-border-width) solid var(--pv-color-divider);
     border-radius: var(--pv-analysis-tile-cornerRadius);
     color: inherit;
     font: inherit;
@@ -37,19 +38,25 @@
 
 .pv-analysis-badge {
     position: absolute;
-    left: 0;
-    top: 0;
-    max-width: calc(100% - var(--pv-analysis-badge-paddingX));
+    left: var(--pv-analysis-badge-inset);
+    top: var(--pv-analysis-badge-inset);
+    max-width: calc(100% - var(--pv-analysis-badge-inset) * 2);
+    box-sizing: border-box;
     padding: var(--pv-analysis-badge-paddingY) var(--pv-analysis-badge-paddingX);
-    border-radius: 0 0 var(--pv-analysis-badge-cornerRadius) 0;
+    border-radius: var(--pv-analysis-badge-cornerRadius);
     background: var(--pv-color-analysis-badge-background);
     color: var(--pv-color-analysis-badge-foreground);
-    font-size: var(--pv-analysis-caption-fontSize);
+    font-size: var(--pv-analysis-badge-fontSize);
     line-height: 1.25;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     pointer-events: none;
+}
+
+.pv-analysis-tile.is-compact .pv-analysis-badge {
+    padding: var(--pv-analysis-badge-compact-paddingY) var(--pv-analysis-badge-compact-paddingX);
+    font-size: var(--pv-analysis-badge-compact-fontSize);
 }
 
 .pv-analysis-placeholder {
@@ -60,7 +67,11 @@
     justify-content: center;
     padding: 0 var(--pv-analysis-badge-paddingX);
     color: var(--pv-color-analysis-placeholder);
-    font-size: var(--pv-analysis-caption-fontSize);
+    font-size: var(--pv-analysis-badge-fontSize);
     text-align: center;
     pointer-events: none;
+}
+
+.pv-analysis-tile.is-compact .pv-analysis-placeholder {
+    font-size: var(--pv-analysis-badge-compact-fontSize);
 }

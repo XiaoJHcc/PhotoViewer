@@ -7,33 +7,25 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// 原生诊断瓦片:正方形外框跟随父容器宽度定高,内容按 <see cref="AspectRatio"/> letterbox 居中铺开
 /// (横图取满宽、竖图取满高,不裁切不变形),说明文字排在正方形下方、仍属瓦片自身范围。
-/// 绘制层自下而上:外框与内层圆角裁剪 → 压暗背景图(<see cref="BackgroundSource"/>,alpha 0.30)→ 主图(<see cref="Source"/>,不做插值)
-/// → 叠加视图 <see cref="Overlay"/> → 装饰层(占位文本、十字准星、左上角药丸标签)。
+/// 绘制层自下而上:外框单次铺底与内层圆角裁剪 → 压暗背景图(<see cref="BackgroundSource"/>,alpha 0.30)→ 主图(<see cref="Source"/>,不做插值)
+/// → 外框描边 → 叠加视图 <see cref="Overlay"/> → 装饰层(占位文本、十字准星、左上角圆角矩形标签)。
 /// 瓦片吞掉自身范围内的所有左键按下,内容矩形内交给 <see cref="TileClicked"/>,其余位置（letterbox/说明区/角标）交给 <see cref="BlankClicked"/>。
 /// 收到的 <see cref="NSImage"/> 由调用方持有,本类只引用、从不释放。
 /// </summary>
 public sealed class MacDiagnosticTile : NSView
 {
     /// <summary>外框圆角半径（analysis.tile.cornerRadius）。</summary>
-    private const double OuterCornerRadius = DesignTokens.AnalysisTileCornerRadius;
+    private const double OuterCornerRadius = AnalysisPanelGeometry.TileCornerRadius;
     /// <summary>内层内容裁剪圆角半径（analysis.tile.innerCornerRadius）。</summary>
-    private const double InnerCornerRadius = DesignTokens.AnalysisTileInnerCornerRadius;
+    private const double InnerCornerRadius = AnalysisPanelGeometry.TileInnerCornerRadius;
     /// <summary>外框描边宽度（analysis.tile.border.width）。</summary>
-    private const double BorderWidth = DesignTokens.AnalysisTileBorderWidth;
+    private const double BorderWidth = AnalysisPanelGeometry.TileBorderWidth;
     /// <summary>十字准星单臂长度上限(点);主线总长为 2 × 此值（analysis.crosshair.arm）。</summary>
     private const double CrosshairArmLength = DesignTokens.AnalysisCrosshairArm;
-    /// <summary>瓦片内全部文字的字号（analysis.caption.fontSize）。</summary>
-    private const double TextFontSize = DesignTokens.AnalysisCaptionFontSize;
     private const double CaptionMarginLeft = 4;
     private const double CaptionMarginTop = 6;
     private const double CaptionMarginRight = 4;
     private const double CaptionMarginBottom = 4;
-    /// <summary>角标药丸左右内边距（analysis.badge.paddingX）。</summary>
-    private const double CornerPillPaddingX = DesignTokens.AnalysisBadgePaddingX;
-    /// <summary>角标药丸上下内边距（analysis.badge.paddingY）。</summary>
-    private const double CornerPillPaddingY = DesignTokens.AnalysisBadgePaddingY;
-    /// <summary>角标药丸圆角半径(只圆外侧两角，analysis.badge.cornerRadius)。</summary>
-    private const double CornerPillRadius = DesignTokens.AnalysisBadgeCornerRadius;
     /// <summary>背景缩略图压暗后的不透明度（analysis.background.alpha）。</summary>
     private const double BackgroundAlpha = DesignTokens.AnalysisBackgroundAlpha;
     /// <summary>占位文本左右各留的空白,避免长文本顶到边框。</summary>
@@ -41,10 +33,12 @@ public sealed class MacDiagnosticTile : NSView
     /// <summary>说明文字量高时给出的高度上限,仅用于取换行后的实际高度。</summary>
     private const double CaptionMeasureLimit = 10000;
 
+    /// <summary>大布局（宽形态与工具窗口诊断页）角标与占位文字样式。</summary>
+    private static readonly AnalysisBadgeStyle BadgeStyle = AnalysisPanelGeometry.WideBadge;
     /// <summary>外框填色(同时是 letterbox 底色，color.analysis.tile.background)。</summary>
     private static readonly NSColor FrameFill = MacDesignColors.Argb(DesignTokens.ColorAnalysisTileBackground);
-    /// <summary>外框描边（color.analysis.tile.border）。</summary>
-    private static readonly NSColor FrameStroke = MacDesignColors.Argb(DesignTokens.ColorAnalysisTileBorder);
+    /// <summary>外框描边（color.divider）。</summary>
+    private static readonly NSColor FrameStroke = MacDesignColors.Argb(DesignTokens.ColorDivider);
     /// <summary>占位文本颜色（color.analysis.placeholder）。</summary>
     private static readonly NSColor PlaceholderColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisPlaceholder);
     /// <summary>说明文字颜色（color.analysis.caption）。</summary>
@@ -55,8 +49,10 @@ public sealed class MacDiagnosticTile : NSView
     private static readonly NSColor CornerPillTextColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisBadgeForeground);
     /// <summary>十字准星颜色(纯白 1pt 线，color.analysis.crosshair)。</summary>
     private static readonly NSColor CrosshairColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisCrosshair);
-    /// <summary>瓦片内所有文字共用的系统字体。</summary>
-    private static readonly NSFont TextFont = NSFont.SystemFontOfSize((nfloat)TextFontSize) ?? throw new InvalidOperationException("系统字体不可用");
+    /// <summary>角标与占位文字字体（analysis.badge.fontSize）。</summary>
+    private static readonly NSFont BadgeFont = NSFont.SystemFontOfSize((nfloat)BadgeStyle.FontSize) ?? throw new InvalidOperationException("系统字体不可用");
+    /// <summary>底部说明文字字体（analysis.caption.fontSize）。</summary>
+    private static readonly NSFont CaptionFont = NSFont.SystemFontOfSize((nfloat)DesignTokens.AnalysisCaptionFontSize) ?? throw new InvalidOperationException("系统字体不可用");
 
     private readonly ChromeView _chrome;
     private readonly NSTextField _placeholder;
@@ -78,9 +74,9 @@ public sealed class MacDiagnosticTile : NSView
     public MacDiagnosticTile()
     {
         _chrome = new ChromeView(this);
-        _placeholder = TextLabel(PlaceholderColor, NSLineBreakMode.TruncatingTail);
-        _cornerText = TextLabel(CornerPillTextColor, NSLineBreakMode.TruncatingTail);
-        _caption = TextLabel(CaptionColor, NSLineBreakMode.ByWordWrapping);
+        _placeholder = TextLabel(PlaceholderColor, NSLineBreakMode.TruncatingTail, BadgeFont);
+        _cornerText = TextLabel(CornerPillTextColor, NSLineBreakMode.TruncatingTail, BadgeFont);
+        _caption = TextLabel(CaptionColor, NSLineBreakMode.ByWordWrapping, CaptionFont);
         EnableWrapping(_caption);
         _chrome.AddSubview(_placeholder);
         _chrome.AddSubview(_cornerText);
@@ -220,7 +216,7 @@ public sealed class MacDiagnosticTile : NSView
     }
 
     /// <summary>
-    /// 绘制外框、内层圆角裁剪与两层图像。描边内缩半个线宽,保证 1pt 边框完整可见;
+    /// 绘制外框单次铺底、内层圆角裁剪与两层图像，最后描外框。铺底与描边均内缩半个线宽，保证 1pt 边框完整可见、底色不外溢;
     /// 主图用不做插值的 CoreGraphics 绘制,让 32×32 热力图保持像素级清晰。
     /// </summary>
     public override void DrawRect(CGRect dirtyRect)
@@ -231,20 +227,15 @@ public sealed class MacDiagnosticTile : NSView
         if (context == null) return;
 
         var square = new CGRect(0, 0, side, side);
-        using (var frame = NSBezierPath.FromRoundedRect(square, (nfloat)OuterCornerRadius, (nfloat)OuterCornerRadius))
+        var frameRect = Inset(square, BorderWidth / 2);
+        var frameRadius = (nfloat)(OuterCornerRadius - BorderWidth / 2);
+        using (var frame = NSBezierPath.FromRoundedRect(frameRect, frameRadius, frameRadius))
         {
             FrameFill.SetFill();
             frame.Fill();
         }
-        using (var border = NSBezierPath.FromRoundedRect(Inset(square, BorderWidth / 2),
-            (nfloat)(OuterCornerRadius - BorderWidth / 2), (nfloat)(OuterCornerRadius - BorderWidth / 2)))
-        {
-            border.LineWidth = (nfloat)BorderWidth;
-            FrameStroke.SetStroke();
-            border.Stroke();
-        }
 
-        // 内层圆角 5 的裁剪:内容铺满整个内方形时四角仍保持圆角。
+        // 内层同心圆角裁剪:内容铺满整个内方形时四角仍保持圆角。
         using var clip = NSBezierPath.FromRoundedRect(Inset(square, BorderWidth), (nfloat)InnerCornerRadius, (nfloat)InnerCornerRadius);
         context.SaveGraphicsState();
         try
@@ -256,6 +247,13 @@ public sealed class MacDiagnosticTile : NSView
         finally
         {
             context.RestoreGraphicsState();
+        }
+
+        using (var border = NSBezierPath.FromRoundedRect(frameRect, frameRadius, frameRadius))
+        {
+            border.LineWidth = (nfloat)BorderWidth;
+            FrameStroke.SetStroke();
+            border.Stroke();
         }
     }
 
@@ -331,7 +329,7 @@ public sealed class MacDiagnosticTile : NSView
         _placeholder.Frame = new CGRect((side - width) / 2, (side - height) / 2, width, height);
     }
 
-    /// <summary>左上角药丸贴正方形左上角、无外边距,尺寸 = 文字尺寸 + 8/4 内边距,并按正方形宽度截断。</summary>
+    /// <summary>左上角圆角矩形标签距瓦片外缘 <see cref="AnalysisPanelGeometry.BadgeOuterOffset"/> 点,尺寸 = 文字尺寸 + 内边距,右侧同样留出外边距截断。</summary>
     private void SyncCornerPill()
     {
         string? text = _cornerLabel;
@@ -345,12 +343,15 @@ public sealed class MacDiagnosticTile : NSView
         _cornerText.Hidden = false;
         _cornerText.StringValue = text;
         double side = Math.Max(0, (double)Bounds.Width);
+        double offset = AnalysisPanelGeometry.BadgeOuterOffset;
         var measured = _cornerText.Cell?.CellSize ?? CGSize.Empty;
-        double width = Math.Min((double)measured.Width + CornerPillPaddingX * 2, side);
-        double height = (double)measured.Height + CornerPillPaddingY * 2;
-        _chrome.PillRect = new CGRect(0, 0, width, height);
-        _cornerText.Frame = new CGRect(CornerPillPaddingX, CornerPillPaddingY,
-            Math.Max(0, width - CornerPillPaddingX * 2), (double)measured.Height);
+        double maxWidth = Math.Max(0, side - offset * 2);
+        double width = Math.Min((double)measured.Width + BadgeStyle.PaddingX * 2, maxWidth);
+        double height = (double)measured.Height + BadgeStyle.PaddingY * 2;
+        var pill = new CGRect(offset, offset, width, height);
+        _chrome.PillRect = pill;
+        _cornerText.Frame = new CGRect((double)pill.X + BadgeStyle.PaddingX, (double)pill.Y + BadgeStyle.PaddingY,
+            Math.Max(0, (double)pill.Width - BadgeStyle.PaddingX * 2), (double)measured.Height);
     }
 
     /// <summary>说明文字排在正方形下方,外边距 4/6/4/4,按瓦片宽度换行居中。</summary>
@@ -380,12 +381,12 @@ public sealed class MacDiagnosticTile : NSView
         return (double)cell.CellSizeForBounds(new CGRect(0, 0, width, CaptionMeasureLimit)).Height;
     }
 
-    /// <summary>生成 12pt 只读标签:透明背景、居中、不接收鼠标。</summary>
-    private static NSTextField TextLabel(NSColor color, NSLineBreakMode lineBreakMode)
+    /// <summary>生成指定字体的只读标签:透明背景、居中、不接收鼠标。</summary>
+    private static NSTextField TextLabel(NSColor color, NSLineBreakMode lineBreakMode, NSFont font)
         => new(CGRect.Empty)
         {
             Editable = false, Selectable = false, Bordered = false, DrawsBackground = false,
-            Alignment = NSTextAlignment.Center, Font = TextFont, TextColor = color, LineBreakMode = lineBreakMode,
+            Alignment = NSTextAlignment.Center, Font = font, TextColor = color, LineBreakMode = lineBreakMode,
         };
 
     /// <summary>说明文字依赖单元格的换行标志才能量出多行高度。</summary>
@@ -430,12 +431,12 @@ public sealed class MacDiagnosticTile : NSView
     }
 
     /// <summary>
-    /// 正方形范围内的装饰层:绘制左上角药丸底与十字准星,并承载占位文本与药丸文字两个只读标签。
+    /// 正方形范围内的装饰层:绘制左上角圆角矩形标签底与十字准星,并承载占位文本与标签文字两个只读标签。
     /// 作为瓦片的子视图,它始终叠在叠加视图之上;命中的判定在瓦片层完成,这里不再单独处理鼠标。
     /// </summary>
     private sealed class ChromeView(MacDiagnosticTile owner) : NSView
     {
-        /// <summary>药丸矩形(以正方形左上角为原点,无外边距);空矩形表示不显示。</summary>
+        /// <summary>标签矩形（瓦片坐标）;空矩形表示不显示。</summary>
         internal CGRect PillRect { get; set; } = CGRect.Empty;
 
         /// <summary>装饰层与瓦片共用自上而下的坐标。</summary>
@@ -473,39 +474,16 @@ public sealed class MacDiagnosticTile : NSView
             horizontal.Fill();
         }
 
-        /// <summary>左上角药丸底:#88000000,只圆左上与右下两个角(半径 5),其余两角保持直角。</summary>
+        /// <summary>左上角圆角矩形标签底：color.analysis.badge.background，四角等半径圆角（半径按短边收敛）。</summary>
         private void DrawCornerPill()
         {
             var pill = PillRect;
             if (pill.Width <= 0 || pill.Height <= 0) return;
-            using var path = PillPath(pill);
+            double radius = Math.Min(AnalysisPanelGeometry.BadgeCornerRadius,
+                Math.Min((double)pill.Width, (double)pill.Height) / 2);
+            using var path = NSBezierPath.FromRoundedRect(pill, (nfloat)radius, (nfloat)radius);
             CornerPillFill.SetFill();
             path.Fill();
-        }
-
-        /// <summary>构造 5,0,5,0 圆角路径:两处 90° 转角用三次贝塞尔圆弧逼近,半径按矩形短边收敛。</summary>
-        private static NSBezierPath PillPath(CGRect rect)
-        {
-            const double kappa = 0.5523;
-            double radius = Math.Min(CornerPillRadius, Math.Min((double)rect.Width, (double)rect.Height) / 2);
-            double control = radius * kappa;
-            double left = rect.X;
-            double top = rect.Y;
-            double right = rect.X + rect.Width;
-            double bottom = rect.Y + rect.Height;
-
-            var path = new NSBezierPath();
-            path.MoveTo(new CGPoint(left + radius, top));
-            path.LineTo(new CGPoint(right, top));
-            path.LineTo(new CGPoint(right, bottom - radius));
-            path.CurveTo(new CGPoint(right, bottom - radius + control),
-                new CGPoint(right - radius + control, bottom), new CGPoint(right - radius, bottom));
-            path.LineTo(new CGPoint(left, bottom));
-            path.LineTo(new CGPoint(left, top + radius));
-            path.CurveTo(new CGPoint(left, top + radius - control),
-                new CGPoint(left + radius - control, top), new CGPoint(left + radius, top));
-            path.ClosePath();
-            return path;
         }
     }
 }

@@ -23,8 +23,8 @@ internal sealed class iOSDetailPreview : UIView
         AddSubview(_tile);
         _overlay = new UIView { UserInteractionEnabled = false, Hidden = true };
         _overlay.Layer.BorderColor = iOSColors.FromToken(DesignTokens.ColorAnalysisHighlight).CGColor;
-        _overlay.Layer.BorderWidth = 1;
-        _overlay.Layer.CornerRadius = 6;
+        _overlay.Layer.BorderWidth = (nfloat)DesignTokens.AnalysisTileBorderWidth;
+        _overlay.Layer.CornerRadius = (nfloat)DesignTokens.AnalysisTileCornerRadius;
         AddSubview(_overlay);
         var doubleTap = new UITapGestureRecognizer(() => FocusRequested?.Invoke(_centerU, _centerV))
         {
@@ -48,6 +48,11 @@ internal sealed class iOSDetailPreview : UIView
     {
         get => _tile.CornerLabel;
         set { _tile.CornerLabel = value; AccessibilityLabel = value; }
+    }
+    internal bool CompactBadge
+    {
+        get => _tile.CompactBadge;
+        set => _tile.CompactBadge = value;
     }
     internal void SetContent(UIImage? image) => _tile.Source = image;
     internal bool HasContent => _tile.HasContent;

@@ -85,7 +85,9 @@ internal sealed class AndroidAnalysisPanel : View
     private readonly Dictionary<DecodedImage, Bitmap> _images = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<AnalysisTile, LayoutRect> _frames = [];
     private readonly Dictionary<AnalysisTile, int> _frameOrder = [];
+    private readonly Dictionary<AnalysisTile, RectF> _badgeRects = [];
     private bool _horizontal = true;
+    private bool _compact;
     private double _tileSize;
     private double _availableMain;
     private double _startInset;
@@ -146,9 +148,9 @@ internal sealed class AndroidAnalysisPanel : View
         _presenter = presenter;
         _session = session;
         _main = main;
-        _textPaint = AndroidUiTheme.TextPaint(context, 9,
-            AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisBadgeForeground), bold: true);
-        _placeholderPaint = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisCaptionFontSize,
+        _textPaint = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisBadgeFontSize,
+            AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisBadgeForeground));
+        _placeholderPaint = AndroidUiTheme.TextPaint(context, DesignTokens.AnalysisBadgeFontSize,
             AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisPlaceholder));
         _crosshairPaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisCrosshair),
             Math.Max(1, AndroidUiTheme.Dp(context, DesignTokens.AnalysisTileBorderWidth)));
@@ -203,10 +205,16 @@ internal sealed class AndroidAnalysisPanel : View
     /// <param name="availableMain">主轴可用长度（dp）。</param>
     /// <param name="startInset">首瓦片前导让位（dp，安全区）。</param>
     /// <param name="crossPadding">交叉轴内侧留白（dp）；手机竖屏取一份行内间距，其余形态取面板内边距。</param>
+    /// <param name="compact">是否小布局（手机形态）标签样式。</param>
     internal void Arrange(bool horizontal, double availableMain, double startInset, double? crossPadding = null,
-        double maxTileSize = double.PositiveInfinity, double mainPadding = AnalysisPanelGeometry.Padding)
+        double maxTileSize = double.PositiveInfinity, double mainPadding = AnalysisPanelGeometry.Padding,
+        bool compact = false)
     {
         _horizontal = horizontal;
+        _compact = compact;
+        var badgeStyle = AnalysisPanelGeometry.BadgeStyle(_compact);
+        _textPaint.TextSize = AndroidUiTheme.Sp(Context!, badgeStyle.FontSize);
+        _placeholderPaint.TextSize = AndroidUiTheme.Sp(Context!, badgeStyle.FontSize);
         _availableMain = Math.Max(1, availableMain);
         _startInset = Math.Max(0, startInset);
         double padding = crossPadding ?? AnalysisPanelGeometry.Padding;
@@ -232,18 +240,23 @@ internal sealed class AndroidAnalysisPanel : View
     {
         base.OnDraw(canvas);
         float density = (float)AndroidUiTheme.Density(Context!);
+        var badgeStyle = AnalysisPanelGeometry.BadgeStyle(_compact);
         var tiles = _presenter.Tiles;
+        _badgeRects.Clear();
         foreach (var tile in tiles)
         {
             if (!_frames.TryGetValue(tile, out var frame)) continue;
             var outer = ToRectF(frame, density);
-            float radius = (float)(DesignTokens.AnalysisTileCornerRadius * density);
-            AndroidUiTheme.DrawRounded(canvas, outer, radius,
-                AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground),
-                AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBorder),
-                Math.Max(1, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth)));
-            float inset = (float)(DesignTokens.AnalysisTileBorderWidth * density);
-            var content = new RectF(outer.Left + inset, outer.Top + inset, outer.Right - inset, outer.Bottom - inset);
+            float borderWidth = Math.Max(1f, AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisTileBorderWidth));
+            float halfBorder = borderWidth / 2f;
+            var frameRect = new RectF(outer.Left + halfBorder, outer.Top + halfBorder,
+                outer.Right - halfBorder, outer.Bottom - halfBorder);
+            float frameRadius = Math.Max(0f,
+                (float)((DesignTokens.AnalysisTileCornerRadius - DesignTokens.AnalysisTileBorderWidth / 2.0) * density));
+            AndroidUiTheme.DrawRounded(canvas, frameRect, frameRadius,
+                AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisTileBackground));
+            var content = new RectF(outer.Left + borderWidth, outer.Top + borderWidth,
+                outer.Right - borderWidth, outer.Bottom - borderWidth);
             Bitmap? source = tile.Kind == AnalysisTileKind.Detail ? DetailSource(tile) : ImageFor(tile);
             var background = tile.Kind == AnalysisTileKind.Detail ? null : BitmapFor(tile.Background);
             canvas.Save();
@@ -251,7 +264,6 @@ internal sealed class AndroidAnalysisPanel : View
             clip.AddRoundRect(content, (float)(DesignTokens.AnalysisTileInnerCornerRadius * density),
                 (float)(DesignTokens.AnalysisTileInnerCornerRadius * density), Path.Direction.Cw!);
             canvas.ClipPath(clip);
-            canvas.DrawColor(Color.ParseColor("#1A1A1A")!);
             if (background != null) DrawFitted(canvas, background, content, .30f);
             if (tile.Kind == AnalysisTileKind.Histogram && !ReferenceEquals(_histogramLogged, tile.Source))
             {
@@ -268,38 +280,41 @@ internal sealed class AndroidAnalysisPanel : View
                 DrawShake(canvas, tile, content, density);
             if (tile.Kind == AnalysisTileKind.Diagnostic && _presenter.CrosshairU is { } u && _presenter.CrosshairV is { } v)
                 DrawCrosshair(canvas, content, u, v);
-            if (tile.Kind == AnalysisTileKind.Detail)
-            {
-                if (tile.FocusFrameWidth is { } frameWidth && tile.FocusFrameHeight is { } frameHeight)
-                    DrawFocusFrame(canvas, content, frameWidth, frameHeight);
-                if (ReferenceEquals(tile, ActiveDetail))
-                {
-                    using var highlight = new Paint(PaintFlags.AntiAlias)
-                    {
-                        StrokeWidth = AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisHighlightThickness),
-                    };
-                    highlight.SetStyle(global::Android.Graphics.Paint.Style.Stroke);
-                    highlight.Color = AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisHighlight);
-                    canvas.DrawRoundRect(content, (float)(DesignTokens.AnalysisTileInnerCornerRadius * density),
-                        (float)(DesignTokens.AnalysisTileInnerCornerRadius * density), highlight);
-                }
-            }
+            if (tile.Kind == AnalysisTileKind.Detail
+                && tile.FocusFrameWidth is { } frameWidth && tile.FocusFrameHeight is { } frameHeight)
+                DrawFocusFrame(canvas, content, frameWidth, frameHeight);
             canvas.Restore();
+
+            var borderColor = tile.Kind == AnalysisTileKind.Detail && ReferenceEquals(tile, ActiveDetail)
+                ? AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisHighlight)
+                : AndroidUiTheme.FromToken(DesignTokens.ColorDivider);
+            using (var borderPaint = AndroidUiTheme.Paint(borderColor, borderWidth))
+            {
+                canvas.DrawRoundRect(frameRect, frameRadius, frameRadius, borderPaint);
+            }
 
             // 左上角药丸角标。
             string label = tile.ShortLabel;
             if (!string.IsNullOrEmpty(label))
             {
-                var labelWidth = _textPaint.MeasureText(label)
-                    + 2 * AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisBadgePaddingX);
-                float pillHeight = _textPaint.TextSize
-                    + 2 * AndroidUiTheme.Dp(Context!, DesignTokens.AnalysisBadgePaddingY);
-                var pill = new RectF(outer.Left + 3 * density, outer.Top + 3 * density,
-                    Math.Min(outer.Right - 3 * density, outer.Left + 3 * density + labelWidth), outer.Top + 3 * density + pillHeight);
-                AndroidUiTheme.DrawRounded(canvas, pill, (float)(DesignTokens.AnalysisBadgeCornerRadius * density),
+                float outerOffset = (float)(AnalysisPanelGeometry.BadgeOuterOffset * density);
+                float padX = (float)(badgeStyle.PaddingX * density);
+                float padY = (float)(badgeStyle.PaddingY * density);
+                var fm = _textPaint.GetFontMetrics();
+                float textHeight = fm != null ? fm.Descent - fm.Ascent : _textPaint.TextSize;
+                float maxWidth = Math.Max(0f, outer.Width() - outerOffset * 2f);
+                float pillWidth = Math.Min(maxWidth, _textPaint.MeasureText(label) + padX * 2f);
+                float pillHeight = textHeight + padY * 2f;
+                var pill = new RectF(outer.Left + outerOffset, outer.Top + outerOffset,
+                    outer.Left + outerOffset + pillWidth, outer.Top + outerOffset + pillHeight);
+                float badgeRadius = Math.Min((float)(badgeStyle.CornerRadius * density),
+                    Math.Min(pill.Width(), pill.Height()) / 2f);
+                AndroidUiTheme.DrawRounded(canvas, pill, badgeRadius,
                     AndroidUiTheme.FromToken(DesignTokens.ColorAnalysisBadgeBackground));
                 AndroidUiTheme.DrawCentered(canvas, label, _textPaint, pill.CenterX(),
-                    pill.CenterY() + _textPaint.TextSize * .36f, pill.Width() - 2 * density);
+                    AndroidUiTheme.GlyphBaseline(_textPaint, pill.CenterY()),
+                    Math.Max(0f, pill.Width() - padX * 2f));
+                _badgeRects[tile] = pill;
             }
         }
     }
@@ -566,7 +581,11 @@ internal sealed class AndroidAnalysisPanel : View
         {
             var frame = _frames[diagnostic];
             var content = DiagnosticContentRect(diagnostic, ToRectF(frame, (float)AndroidUiTheme.Density(Context!)));
-            if (content.Contains(x, y))
+            if (_badgeRects.TryGetValue(diagnostic, out var badge) && badge.Contains(x, y))
+            {
+                _presenter.ClearCrosshair();
+            }
+            else if (content.Contains(x, y))
             {
                 double u = (x - content.Left) / Math.Max(1, content.Width());
                 double v = (y - content.Top) / Math.Max(1, content.Height());

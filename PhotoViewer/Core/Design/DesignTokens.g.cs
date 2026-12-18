@@ -9,13 +9,23 @@ public static class DesignTokens
 {
     /// <summary>analysis.background.alpha（ratio） ANALYSIS-01：压暗的原图背景层不透明度（叠在主图下方）。</summary>
     public const double AnalysisBackgroundAlpha = 0.3;
-    /// <summary>analysis.badge.cornerRadius（pt） ANALYSIS-01：药丸标签圆角（只圆外侧两角）。</summary>
-    public const double AnalysisBadgeCornerRadius = 5.0;
-    /// <summary>analysis.badge.paddingX（pt） ANALYSIS-01：瓦片左上角药丸标签左右内边距。</summary>
-    public const double AnalysisBadgePaddingX = 8.0;
-    /// <summary>analysis.badge.paddingY（pt） ANALYSIS-01：瓦片左上角药丸标签上下内边距。</summary>
-    public const double AnalysisBadgePaddingY = 4.0;
-    /// <summary>analysis.caption.fontSize（pt） ANALYSIS-01：瓦片底部说明文字字号。</summary>
+    /// <summary>analysis.badge.compact.fontSize（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签与占位文字字号。</summary>
+    public const double AnalysisBadgeCompactFontSize = 9.0;
+    /// <summary>analysis.badge.compact.paddingX（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签左右内边距。</summary>
+    public const double AnalysisBadgeCompactPaddingX = 4.0;
+    /// <summary>analysis.badge.compact.paddingY（pt） ANALYSIS-02：小布局（手机形态）瓦片左上角圆角矩形标签上下内边距。</summary>
+    public const double AnalysisBadgeCompactPaddingY = 2.0;
+    /// <summary>analysis.badge.cornerRadius（pt） ANALYSIS-02：左上角圆角矩形标签四角圆角，与内容区圆角（8）及外描边轮廓（9）三级严格同心。</summary>
+    public const double AnalysisBadgeCornerRadius = 6.0;
+    /// <summary>analysis.badge.fontSize（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签与占位文字字号。</summary>
+    public const double AnalysisBadgeFontSize = 12.0;
+    /// <summary>analysis.badge.inset（pt） ANALYSIS-02：瓦片左上角圆角矩形标签相对 1 点外描边内侧的间距（距瓦片外框边缘 = analysis.tile.border.width + analysis.badge.inset）。</summary>
+    public const double AnalysisBadgeInset = 2.0;
+    /// <summary>analysis.badge.paddingX（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签左右内边距。</summary>
+    public const double AnalysisBadgePaddingX = 6.0;
+    /// <summary>analysis.badge.paddingY（pt） ANALYSIS-02：大布局（宽形态与工具窗口诊断页）瓦片左上角圆角矩形标签上下内边距。</summary>
+    public const double AnalysisBadgePaddingY = 2.0;
+    /// <summary>analysis.caption.fontSize（pt） TOOLS-05：工具窗口诊断页瓦片底部说明文字字号。</summary>
     public const double AnalysisCaptionFontSize = 12.0;
     /// <summary>analysis.crosshair.arm（pt） ANALYSIS-01：诊断瓦片准星单臂长度（主线总长 2×）。</summary>
     public const double AnalysisCrosshairArm = 12.0;
@@ -31,17 +41,17 @@ public static class DesignTokens
     public const double AnalysisPanelPadding = 10.0;
     /// <summary>analysis.tile.border.width（pt） ANALYSIS-02：瓦片外框描边厚度。</summary>
     public const double AnalysisTileBorderWidth = 1.0;
-    /// <summary>analysis.tile.cornerRadius（pt） ANALYSIS-02：瓦片外框圆角；内容不带自己的圆角，圆角只由外框裁切产生。</summary>
-    public const double AnalysisTileCornerRadius = 6.0;
-    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：外框描边内侧的同心内容裁切半径（= analysis.tile.cornerRadius − analysis.tile.border.width），属同一层圆框；Windows 不设内层裁切（ANALYSIS-02@windows）。</summary>
-    public const double AnalysisTileInnerCornerRadius = 5.0;
+    /// <summary>analysis.tile.cornerRadius（pt） ANALYSIS-02：瓦片外描边外轮廓圆角（= 内容区圆角 8 + 1 点外描边）；内容不带自己的圆角，圆角只由外框裁切产生。</summary>
+    public const double AnalysisTileCornerRadius = 9.0;
+    /// <summary>analysis.tile.innerCornerRadius（pt） ANALYSIS-02：瓦片内容区圆角（与胶片卡片缩略图区域圆角 film.thumb.cornerRadius 一致），即 1 点外描边内侧的同心内容裁切半径；Windows 由外框 Border 原生单层裁切得出（ANALYSIS-02@windows）。</summary>
+    public const double AnalysisTileInnerCornerRadius = 8.0;
     /// <summary>analysis.tile.innerCornerRadius@windows（pt）：windows 平台差异值（见 Design/platforms.md）。</summary>
     public const double AnalysisTileInnerCornerRadiusWindows = 0.0;
     /// <summary>analysis.tile.spacing（pt） ANALYSIS-01：方形瓦片之间的间距。</summary>
     public const double AnalysisTileSpacing = 8.0;
-    /// <summary>color.analysis.badge.background（color） ANALYSIS-01：瓦片左上角药丸标签底色。</summary>
+    /// <summary>color.analysis.badge.background（color） ANALYSIS-02：瓦片左上角圆角矩形标签底色。</summary>
     public const uint ColorAnalysisBadgeBackground = 0x88000000u;
-    /// <summary>color.analysis.badge.foreground（color） ANALYSIS-01：药丸标签文字色。</summary>
+    /// <summary>color.analysis.badge.foreground（color） ANALYSIS-02：瓦片左上角圆角矩形标签文字色。</summary>
     public const uint ColorAnalysisBadgeForeground = 0xAAFFFFFFu;
     /// <summary>color.analysis.caption（color） ANALYSIS-01：瓦片底部说明文字色。</summary>
     public const uint ColorAnalysisCaption = 0xFF888888u;
@@ -51,10 +61,8 @@ public static class DesignTokens
     public const uint ColorAnalysisHighlight = 0xFF00FF00u;
     /// <summary>color.analysis.placeholder（color） ANALYSIS-01：瓦片占位文字色（未提取/计算中）。</summary>
     public const uint ColorAnalysisPlaceholder = 0xFF777777u;
-    /// <summary>color.analysis.tile.background（color） ANALYSIS-02：诊断瓦片外框/letterbox 底色。</summary>
-    public const uint ColorAnalysisTileBackground = 0xFF222222u;
-    /// <summary>color.analysis.tile.border（color） ANALYSIS-02：诊断瓦片外框描边色。</summary>
-    public const uint ColorAnalysisTileBorder = 0xFF444444u;
+    /// <summary>color.analysis.tile.background（color） ANALYSIS-02：分析瓦片外框/letterbox 底色（30% 纯黑）。</summary>
+    public const uint ColorAnalysisTileBackground = 0x4D000000u;
     /// <summary>color.bar.background（color） SHELL-01：窗口根底色。</summary>
     public const uint ColorBarBackground = 0xFF111111u;
     /// <summary>color.bar.overlay（color） SHELL-12：主屏栏底独立色层的中性深灰；基准值供 Web。</summary>

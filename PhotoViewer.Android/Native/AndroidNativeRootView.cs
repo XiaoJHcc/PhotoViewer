@@ -814,7 +814,7 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
         {
             LayoutChild(_analysisPane, _panes.Analysis, density);
             _analysisPane.Arrange(row, availableMain, row ? _insets.Left : _insets.Top,
-                maxTileSize: analysisSize - ToolRegionGeometry.AnalysisWidth(0, controlVisible));
+                maxTileSize: analysisSize - ToolRegionGeometry.AnalysisWidth(0, controlVisible), compact: false);
         }
         bool showsToolBackground = analysisVisible || controlVisible;
         LayoutChild(_controlBackground, showsToolBackground ? _panes.ControlBackground : default, density);
@@ -1058,7 +1058,8 @@ internal sealed class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
             LayoutChild(_analysisPane, slots.Analysis, density);
             double crossPadding = !portrait && !_notchOnLeft && _main.IsControlViewVisible
                 ? ToolRegionGeometry.Spacing : rowInset;
-            _analysisPane.Arrange(portrait, analysisMain, portrait ? plain.Left : plain.Top, crossPadding, mainPadding: rowInset);
+            _analysisPane.Arrange(portrait, analysisMain, portrait ? plain.Left : plain.Top, crossPadding,
+                mainPadding: rowInset, compact: true);
         }
 
         // 筛选：竖屏圆按钮由筛选控件自绘，更多为独立按钮；横屏 88 合体两段都由筛选控件绘制。

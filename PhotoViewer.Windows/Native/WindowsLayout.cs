@@ -351,11 +351,23 @@ internal static class WindowsLayout
     /// <summary>瓦片外框圆角(内容不带自己的圆角,圆角只来自外框裁切)。</summary>
     public const double AnalysisTileCornerRadius = DesignTokens.AnalysisTileCornerRadius;
 
+    /// <summary>瓦片药丸标签相对内描边边缘的间距。</summary>
+    public const double AnalysisBadgeInset = DesignTokens.AnalysisBadgeInset;
+
+    /// <summary>瓦片药丸标签四角圆角(与瓦片外框严格同心)。</summary>
+    public const double AnalysisBadgeCornerRadius = DesignTokens.AnalysisBadgeCornerRadius;
+
+    /// <summary>瓦片药丸标签左右内边距。</summary>
+    public const double AnalysisBadgePaddingX = DesignTokens.AnalysisBadgePaddingX;
+
+    /// <summary>瓦片药丸标签上下内边距。</summary>
+    public const double AnalysisBadgePaddingY = DesignTokens.AnalysisBadgePaddingY;
+
     /// <summary>瓦片药丸标签字号。</summary>
-    public const double AnalysisLabelFontSize = 12;
+    public const double AnalysisLabelFontSize = DesignTokens.AnalysisBadgeFontSize;
 
     /// <summary>瓦片占位文字字号。</summary>
-    public const double AnalysisPlaceholderFontSize = 12;
+    public const double AnalysisPlaceholderFontSize = DesignTokens.AnalysisBadgeFontSize;
 
     /// <summary>瓦片底部说明文字字号(工具页使用;分析栏不设说明)。</summary>
     public const double AnalysisCaptionFontSize = DesignTokens.AnalysisCaptionFontSize;
@@ -380,9 +392,6 @@ internal static class WindowsLayout
 
     /// <summary>诊断瓦片位图的长边像素(网格最近邻放大到可读尺寸,另一向按照片比例收)。</summary>
     public const int AnalysisDiagnosticLongEdge = (int)DesignTokens.AnalysisDiagnosticLongEdge;
-
-    /// <summary>分析栏瓦片外框描边色(<c>color.analysis.tile.border</c>)。</summary>
-    public static readonly Color AnalysisTileBorder = Token(DesignTokens.ColorAnalysisTileBorder);
 
     /// <summary>分析栏瓦片底色(<c>color.analysis.tile.background</c>)。</summary>
     public static readonly Color AnalysisTileBackground = Token(DesignTokens.ColorAnalysisTileBackground);

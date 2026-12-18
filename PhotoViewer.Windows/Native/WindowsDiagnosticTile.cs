@@ -21,9 +21,6 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed class WindowsDiagnosticTile : Panel
 {
-    /// <summary>内层内容裁剪圆角(与外框 1px 描边配合,避免内容压住圆角)。</summary>
-    private const double InnerCornerRadius = 5;
-
     /// <summary>说明文字上间距。</summary>
     private const double CaptionTopMargin = 6;
 
@@ -96,12 +93,19 @@ internal sealed class WindowsDiagnosticTile : Panel
         {
             FontSize = WindowsLayout.AnalysisLabelFontSize,
             Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
         };
         _cornerHost = new Border
         {
             Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
-            CornerRadius = new CornerRadius(5, 0, 5, 0),
-            Padding = new Thickness(8, 4, 8, 4),
+            CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
+            Padding = new Thickness(
+                WindowsLayout.AnalysisBadgePaddingX,
+                WindowsLayout.AnalysisBadgePaddingY,
+                WindowsLayout.AnalysisBadgePaddingX,
+                WindowsLayout.AnalysisBadgePaddingY),
+            Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             Child = _cornerText,
@@ -130,7 +134,8 @@ internal sealed class WindowsDiagnosticTile : Panel
         _frame = new Border
         {
             Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
-            BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
+            BackgroundSizing = BackgroundSizing.InnerBorderEdge,
+            BorderBrush = new SolidColorBrush(WindowsLayout.Divider),
             BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
             CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
             Child = _square,
@@ -364,6 +369,19 @@ internal sealed class WindowsDiagnosticTile : Panel
     private void OnPressed(object sender, PointerRoutedEventArgs args)
     {
         args.Handled = true;
+        if (_cornerHost.Visibility == Visibility.Visible
+            && _cornerHost.ActualWidth > 0
+            && _cornerHost.ActualHeight > 0)
+        {
+            var badgePoint = args.GetCurrentPoint(_cornerHost).Position;
+            if (badgePoint.X >= 0 && badgePoint.X <= _cornerHost.ActualWidth
+                && badgePoint.Y >= 0 && badgePoint.Y <= _cornerHost.ActualHeight)
+            {
+                BackgroundClicked?.Invoke();
+                return;
+            }
+        }
+
         var point = args.GetCurrentPoint(_contentHost).Position;
         var rect = _contentHost.ContentRect;
         bool inside = rect.Width > 0 && rect.Height > 0
