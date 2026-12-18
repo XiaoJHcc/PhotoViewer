@@ -13,6 +13,50 @@ import { easeOutCubic, FilmScroller, FilmPositioner } from "../src/core/filmscro
 
 const t = createTokens();
 
+const cardW = t("film.card.width");
+const cardH = t("film.card.height");
+const cardGap = t("film.card.spacing");
+const padLeft = t("film.list.padLeft");
+const padTop = t("film.list.padTop");
+const padRight = t("film.list.padRight");
+const padBottom = t("film.list.padBottom");
+const duration = t("motion.film.scroll.duration");
+const negligible = t("motion.film.scroll.negligibleThreshold");
+
+function expectedContentLength(count, axis) {
+    const card = axis === "x" ? cardW : cardH;
+    const lead = axis === "x" ? padLeft : padTop;
+    const trail = axis === "x" ? padRight : padBottom;
+    return lead + (count === 0 ? 0 : count * card + (count - 1) * cardGap) + trail;
+}
+
+function expectedItemStart(index, count, axis, viewportLength) {
+    const card = axis === "x" ? cardW : cardH;
+    const lead = axis === "x" ? padLeft : padTop;
+    const length = expectedContentLength(count, axis);
+    const slack = axis === "x" ? Math.max(0, viewportLength - length) : 0;
+    return lead + slack / 2 + index * (card + cardGap);
+}
+
+function expectedCenter(index, count, axis, viewportLength) {
+    const card = axis === "x" ? cardW : cardH;
+    const start = expectedItemStart(index, count, axis, viewportLength);
+    const length = expectedContentLength(count, axis);
+    const max = Math.max(0, length - viewportLength);
+    return Math.min(max, Math.max(0, start + (card - viewportLength) / 2));
+}
+
+function expectedVisibleRange(offset, viewportLength, count, axis) {
+    if (count <= 0) return [0, -1];
+    const card = axis === "x" ? cardW : cardH;
+    const step = card + cardGap;
+    const start = expectedItemStart(0, count, axis, viewportLength);
+    if (!(step > 0) || !(viewportLength > 0)) return [0, -1];
+    const first = Math.max(0, Math.floor((offset - start) / step));
+    const last = Math.min(count - 1, Math.ceil((offset + viewportLength - start) / step) - 1);
+    return [first, last];
+}
+
 function createScroller({ start = 0, reducedMotion = false } = {}) {
     const clock = manualClock();
     const state = { offset: start, reduced: reducedMotion, writes: [] };
@@ -58,53 +102,53 @@ function geometry(index = 3, count = 10, axis = "x", viewportLength = 500) {
 test("FILM-02：按令牌推导卡片宽高、步长与列表内边距", () => {
     const m = filmMetrics(t);
     assert.deepEqual(m, {
-        cardWidth: 90,
-        cardHeight: 135,
-        stepX: 96,
-        stepY: 141,
-        padLeft: 10,
-        padTop: 10,
-        padRight: 10,
-        padBottom: 10,
+        cardWidth: cardW,
+        cardHeight: cardH,
+        stepX: cardW + cardGap,
+        stepY: cardH + cardGap,
+        padLeft,
+        padTop,
+        padRight,
+        padBottom,
     });
     assert.throws(() => contentLength(1, "z", t), /未知胶片栏方向/);
 });
 
 test("FILM-02：横向与纵向内容长度分别取各自的前后内边距", () => {
-    assert.equal(contentLength(3, "x", t), 10 + 3 * 90 + 2 * 6 + 10);
-    assert.equal(contentLength(3, "y", t), 10 + 3 * 135 + 2 * 6 + 10);
-    assert.equal(contentLength(0, "x", t), 20);
-    assert.equal(contentLength(0, "y", t), 20);
+    assert.equal(contentLength(3, "x", t), expectedContentLength(3, "x"));
+    assert.equal(contentLength(3, "y", t), expectedContentLength(3, "y"));
+    assert.equal(contentLength(0, "x", t), padLeft + padRight);
+    assert.equal(contentLength(0, "y", t), padTop + padBottom);
 });
 
 test("FILM-02：横向短列表整段居中，首项起点不越过 padLeft；纵向列表从顶部起排", () => {
-    assert.equal(contentLength(1, "x", t), 110);
-    assert.equal(itemStart(0, 1, "x", 500, t), (500 - 90) / 2);
+    assert.equal(contentLength(1, "x", t), padLeft + cardW + padRight);
+    assert.equal(itemStart(0, 1, "x", 500, t), (500 - cardW) / 2);
     const start3 = itemStart(0, 3, "x", 500, t);
-    assert.equal(start3, 109);
-    assert.equal(500 - (start3 + 3 * 90 + 2 * 6), start3);
-    assert.equal(itemStart(2, 3, "x", 500, t), 109 + 2 * 96);
-    assert.equal(itemStart(2, 10, "x", 500, t), 10 + 2 * 96);
-    assert.equal(itemStart(0, 1, "y", 500, t), 10);
-    assert.equal(itemStart(1, 3, "y", 500, t), 10 + 141);
+    assert.equal(start3, expectedItemStart(0, 3, "x", 500));
+    assert.equal(500 - (start3 + 3 * cardW + 2 * cardGap), start3);
+    assert.equal(itemStart(2, 3, "x", 500, t), expectedItemStart(2, 3, "x", 500));
+    assert.equal(itemStart(2, 10, "x", 500, t), padLeft + 2 * (cardW + cardGap));
+    assert.equal(itemStart(0, 1, "y", 500, t), padTop);
+    assert.equal(itemStart(1, 3, "y", 500, t), padTop + cardH + cardGap);
 });
 
 test("FILM-02：可见区间按卡片实际覆盖范围给出，含部分可见卡片", () => {
-    assert.deepEqual(visibleRange(0, 500, 10, "x", t), [0, 5]);
-    assert.deepEqual(visibleRange(300, 500, 10, "x", t), [3, 8]);
-    assert.deepEqual(visibleRange(480, 500, 10, "x", t), [4, 9]);
-    assert.deepEqual(visibleRange(0, 500, 3, "x", t), [0, 2]);
-    assert.deepEqual(visibleRange(0, 500, 0, "x", t), [0, -1]);
-    assert.deepEqual(visibleRange(0, 0, 10, "x", t), [0, -1]);
-    assert.deepEqual(visibleRange(0, 500, 4, "y", t), [0, 3]);
+    for (const [offset, viewport, count, axis] of [
+        [0, 500, 10, "x"], [300, 500, 10, "x"], [480, 500, 10, "x"],
+        [0, 500, 3, "x"], [0, 500, 0, "x"], [0, 0, 10, "x"], [0, 500, 4, "y"],
+    ]) {
+        assert.deepEqual(visibleRange(offset, viewport, count, axis, t),
+            expectedVisibleRange(offset, viewport, count, axis));
+    }
 });
 
 test("FILM-02：定位目标 = 卡片起点 + (卡片长 − 视口长) / 2，并夹到合法范围", () => {
-    assert.equal(centerOffset(0, 10, "x", 500, t), 0);
-    assert.equal(centerOffset(5, 10, "x", 500, t), 285);
-    assert.equal(centerOffset(9, 10, "x", 500, t), 474);
-    assert.equal(centerOffset(5, 10, "y", 500, t), 532.5);
-    assert.equal(centerOffset(9, 10, "y", 500, t), 924);
+    assert.equal(centerOffset(0, 10, "x", 500, t), expectedCenter(0, 10, "x", 500));
+    assert.equal(centerOffset(5, 10, "x", 500, t), expectedCenter(5, 10, "x", 500));
+    assert.equal(centerOffset(9, 10, "x", 500, t), expectedCenter(9, 10, "x", 500));
+    assert.equal(centerOffset(5, 10, "y", 500, t), expectedCenter(5, 10, "y", 500));
+    assert.equal(centerOffset(9, 10, "y", 500, t), expectedCenter(9, 10, "y", 500));
 });
 
 test("FILM-02：短列表不制造滚动空白，目标恒为 0", () => {
@@ -129,12 +173,12 @@ test("FILM-02：三次缓出 1 − (1 − t)³，单调且两端精确", () => {
     }
 });
 
-test("FILM-02：350 ms 后到达终点，中间帧单调且符合 1−(1−t)³", () => {
+test("FILM-02：motion.film.scroll.duration 后到达终点，中间帧单调且符合缓出曲线", () => {
     const { clock, state, scroller } = createScroller();
     scroller.request(960);
     assert.equal(scroller.isAnimating, true);
 
-    clock.advance(349);
+    clock.advance(duration - 1);
     assert.equal(scroller.isAnimating, true);
     assert.ok(state.offset > 0 && state.offset < 960);
     assert.ok(state.writes.length > 10);
@@ -142,7 +186,7 @@ test("FILM-02：350 ms 后到达终点，中间帧单调且符合 1−(1−t)³"
     for (const write of state.writes) {
         assert.ok(write.value >= previous);
         previous = write.value;
-        const expected = 960 * easeOutCubic(write.time / 350);
+        const expected = 960 * easeOutCubic(write.time / duration);
         assert.ok(Math.abs(write.value - expected) < 1e-9);
     }
 
@@ -152,19 +196,20 @@ test("FILM-02：350 ms 后到达终点，中间帧单调且符合 1−(1−t)³"
     assert.equal(clock.pendingFrames(), 0);
 });
 
-test("FILM-02：位移小于 1 点直接到位，等于 1 点仍播放动画", () => {
+test("FILM-02：位移小于 motion.film.scroll.negligibleThreshold 直接到位，达到阈值仍播放动画", () => {
     const { clock, state, scroller } = createScroller();
-    scroller.request(0.5);
-    assert.equal(state.offset, 0.5);
+    const below = negligible * 0.5;
+    scroller.request(below);
+    assert.equal(state.offset, below);
     assert.equal(scroller.isAnimating, false);
     assert.equal(clock.pendingFrames(), 0);
-    assert.deepEqual(state.writes, [{ value: 0.5, time: 0 }]);
+    assert.deepEqual(state.writes, [{ value: below, time: 0 }]);
 
     const second = createScroller();
-    second.scroller.request(1);
+    second.scroller.request(negligible);
     assert.equal(second.scroller.isAnimating, true);
     second.clock.advance(16);
-    assert.ok(second.state.offset > 0 && second.state.offset < 1);
+    assert.ok(second.state.offset > 0 && second.state.offset < negligible);
 });
 
 test("FILM-03：减少动态效果时直接定位到终点", () => {
@@ -185,7 +230,7 @@ test("FILM-02：新请求从当前显示位置接续，最后一次请求生效"
     scroller.request(200);
     assert.equal(scroller.isAnimating, true);
     clock.advance(16);
-    const expectedFirstFrame = before + (200 - before) * easeOutCubic(16 / 350);
+    const expectedFirstFrame = before + (200 - before) * easeOutCubic(16 / duration);
     assert.ok(Math.abs(state.offset - expectedFirstFrame) < 1e-9);
     assert.ok(state.offset < before && state.offset > 200);
 
@@ -246,20 +291,20 @@ test("FILM-02：列表增长后的新定位不受旧夹取范围限制", () => {
     assert.equal(state.offset, 0);
 
     scroller.requestCentered(geometry(5, 10, "x", 500));
-    clock.advance(350);
-    assert.equal(state.offset, 285);
+    clock.advance(duration);
+    assert.equal(state.offset, expectedCenter(5, 10, "x", 500));
 });
 
 test("FILM-02：requestCentered 按几何算目标并夹取", () => {
     const { clock, state, scroller } = createScroller();
     scroller.requestCentered(geometry(5, 10, "x", 500));
-    clock.advance(350);
-    assert.equal(state.offset, 285);
+    clock.advance(duration);
+    assert.equal(state.offset, expectedCenter(5, 10, "x", 500));
 
     const vertical = createScroller();
     vertical.scroller.requestCentered(geometry(5, 10, "y", 500));
-    vertical.clock.advance(350);
-    assert.equal(vertical.state.offset, 532.5);
+    vertical.clock.advance(duration);
+    assert.equal(vertical.state.offset, expectedCenter(5, 10, "y", 500));
 });
 
 test("FILM-01：点选卡片只撤销定位，不发出请求", () => {
@@ -429,13 +474,13 @@ test("FILM-04：换向后 onReshow 等布局就绪再按新方向定位", () => 
     positioner.onAxisChanged();
     current = geometry(5, 10, "y", 500);
     positioner.onReshow();
-    clock.advance(350);
+    clock.advance(duration);
     assert.equal(state.offset, 0);
     assert.equal(positioner.isPending, true);
 
     positioner.layoutReady();
-    clock.advance(350);
-    assert.equal(state.offset, centerOffset(5, 10, "y", 500, t));
+    clock.advance(duration);
+    assert.equal(state.offset, expectedCenter(5, 10, "y", 500));
 });
 
 test("OPEN-05：外部打开非首张时排队，布局就绪后定位到目标项附近", () => {

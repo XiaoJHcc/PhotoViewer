@@ -144,7 +144,7 @@ export function normalizeSettings(raw, base = defaultSettings()) {
     if (!raw || typeof raw !== "object") return out;
     if (LAYOUT_MODES.has(raw.layoutMode)) out.layoutMode = raw.layoutMode;
     for (const key of [
-        "showZoomIndicator", "showRating", "showNavigationButtons", "safeSetRating", "sameNameAsOne",
+        "showZoomIndicator", "showRating", "showNavigationButtons", "sameNameAsOne",
         "similarityPanelExpanded", "appleKeyboard",
     ]) {
         if (typeof raw[key] === "boolean") out[key] = raw[key];
@@ -350,6 +350,7 @@ class MainApp {
         if (next.width === this._window.width && next.height === this._window.height) return false;
         const previousMode = this._layout ? this._layout.layoutMode : null;
         this._window = next;
+        this._invalidate(["window", "layout", "viewport"]);
         this._recomputeLayout();
         if (previousMode && previousMode !== this._layout.layoutMode) {
             // FILM-04：换向视同一次显式定位请求，旧目标按新几何作废。
@@ -357,7 +358,6 @@ class MainApp {
             this._requestLocate("reshow");
         }
         this._syncProxyAndWantFull();
-        this._invalidate(["window", "layout", "viewport"]);
         return true;
     }
 
@@ -365,6 +365,7 @@ class MainApp {
         if (!LAYOUT_MODES.has(mode) || this._settings.layoutMode === mode) return false;
         const previousMode = this._layout ? this._layout.layoutMode : null;
         this._settings = { ...this._settings, layoutMode: mode };
+        this._invalidate(["settings", "layout", "viewport", "panes", "toolbar"]);
         this._recomputeLayout();
         if (previousMode && previousMode !== this._layout.layoutMode) {
             this._positioner?.onAxisChanged();
@@ -373,7 +374,6 @@ class MainApp {
             this.filmResized();
         }
         this._syncProxyAndWantFull();
-        this._invalidate(["settings", "layout", "viewport", "panes", "toolbar"]);
         return true;
     }
 
@@ -394,8 +394,8 @@ class MainApp {
             && previous.bottom === next.bottom && previous.left === next.left
             && previous.source === next.source) return false;
         this._safeArea = next;
-        this._recomputeLayout();
         this._invalidate(["window", "layout", "viewport", "panes"]);
+        this._recomputeLayout();
         return true;
     }
 
@@ -607,6 +607,7 @@ class MainApp {
         this._panes.film = next;
         if (persist) this._write(SHOW_FILM_KEY, next ? "true" : "false");
         this._similarity.setFilebarVisible(next);
+        this._invalidate(["panes", "layout", "viewport", "similarity"]);
         this._recomputeLayout();
         this._syncProxyAndWantFull();
         if (next) {
@@ -616,7 +617,6 @@ class MainApp {
         } else {
             this._positioner?.onHidden();
         }
-        this._invalidate(["panes", "layout", "viewport", "similarity"]);
         return next;
     }
 
@@ -624,9 +624,9 @@ class MainApp {
         const next = !this._panes.control;
         this._panes.control = next;
         if (persist) this._write(SHOW_CONTROLS_KEY, next ? "true" : "false");
+        this._invalidate(["panes", "layout", "viewport"]);
         this._recomputeLayout();
         this._syncProxyAndWantFull();
-        this._invalidate(["panes", "layout", "viewport"]);
         return next;
     }
 
@@ -634,16 +634,16 @@ class MainApp {
         const next = !this._panes.exif;
         this._panes.exif = next;
         this._write(SHOW_EXIF_KEY, next ? "true" : "false");
-        this._recomputeLayout();
         this._invalidate(["panes", "layout", "viewport"]);
+        this._recomputeLayout();
         return next;
     }
 
     toggleNavigation() {
         this._settings = normalizeSettings({ ...this._settings, showNavigationButtons: !this._settings.showNavigationButtons }, this._settings);
         this._persistSettings();
-        this._recomputeLayout();
         this._invalidate(["settings", "layout", "viewport", "toolbar"]);
+        this._recomputeLayout();
         return this._settings.showNavigationButtons;
     }
 
@@ -651,9 +651,9 @@ class MainApp {
         const next = !this._panes.analysis;
         this._panes.analysis = next;
         this._analysis.setVisible(next);
+        this._invalidate(["panes", "layout", "viewport", "analysis"]);
         this._recomputeLayout();
         this._syncProxyAndWantFull();
-        this._invalidate(["panes", "layout", "viewport", "analysis"]);
         return next;
     }
 
@@ -839,7 +839,7 @@ class MainApp {
                     this._preciseWheel = { gesture: result.gesture, amount: 0 };
                 }
                 this._preciseWheel.amount += delta;
-                // INPUT-04：绑定到其他命令时每累积 120 px 触发一次。
+                // INPUT-04：绑定到其他命令时每累积 WHEEL_PIXEL_NOTCH 触发一次。
                 while (this._preciseWheel.amount >= WHEEL_PIXEL_NOTCH) {
                     this._preciseWheel.amount -= WHEEL_PIXEL_NOTCH;
                     this.runCommand(command);
@@ -970,6 +970,7 @@ class MainApp {
         this._analysis.setImmediateDino(this._settings.analysisImmediateDinoCompute);
         this._analysis.setImmediateCv(this._settings.analysisImmediateCvCompute);
         this._persistSettings();
+        this._invalidate(["settings", "list", "toolbar", "layout", "viewport", "analysis", "similarity"]);
         this._recomputeLayout();
         if (previousMode && this._layout.layoutMode !== previousMode) {
             this._positioner?.onAxisChanged();
@@ -981,7 +982,6 @@ class MainApp {
             if (fileProjectionChanged) this._requestLocate("navigate");
         }
         this._syncProxyAndWantFull();
-        this._invalidate(["settings", "list", "toolbar", "layout", "viewport", "analysis", "similarity"]);
         return true;
     }
 
@@ -1096,11 +1096,11 @@ class MainApp {
         this._settings.similarityPanelExpanded = Boolean(value);
         this._similarity.setExpanded(Boolean(value));
         if (persist) this._write(SIMILARITY_EXPANDED_KEY, String(Boolean(value)));
+        this._invalidate(["settings", "layout", "viewport", "similarity"]);
         this._recomputeLayout();
         // SIM-07：让位只夹取胶片栏偏移，不主动居中。
         this.filmResized();
         this._syncProxyAndWantFull();
-        this._invalidate(["settings", "layout", "viewport", "similarity"]);
         return true;
     }
 
@@ -1286,7 +1286,7 @@ class MainApp {
     }
 
     _filterSegmentWidths() {
-        // FILTER-07 / FILTER-04：排序与方向按候选文字中最宽者冻结宽度（不小于 filter.segment.minWidth 68pt），
+        // FILTER-07 / FILTER-04：排序与方向按候选文字中最宽者冻结宽度（不小于 filter.segment.minWidth），
         // 切换选项不改变按钮宽；星级按钮按当前条件与 `${count}张` 自然宽度自适应，不牵动排序与方向宽度。
         const fontSize = this._t("dropdown.fontSize");
         const minWidth = this._t("filter.segment.minWidth");
@@ -1556,10 +1556,13 @@ class MainApp {
         if (this._layout && count !== this._analysisTileCount) {
             // ANALYSIS-06：EXIF 异步到达后瓦片数变化，分析栏交叉轴与主图分区随之重算。
             this._analysisTileCount = count;
+            regions.push("layout", "viewport");
+            this._invalidate(regions);
             this._recomputeLayout();
             this._syncProxyAndWantFull();
-            regions.push("layout", "viewport");
-        } else if (count !== this._analysisTileCount) {
+            return;
+        }
+        if (count !== this._analysisTileCount) {
             this._analysisTileCount = count;
             this._layoutDirty = true;
         }
@@ -1580,16 +1583,15 @@ class MainApp {
             dockKey,
         };
         const regions = ["similarity"];
-        if (layoutChanged) {
-            if (this._layout) {
-                this._recomputeLayout();
-                this.filmResized();
-                this._syncProxyAndWantFull();
-                regions.push("layout", "viewport");
-            } else {
-                this._layoutDirty = true;
-            }
+        if (layoutChanged && this._layout) {
+            regions.push("layout", "viewport");
+            this._invalidate(regions);
+            this._recomputeLayout();
+            this.filmResized();
+            this._syncProxyAndWantFull();
+            return;
         }
+        if (layoutChanged) this._layoutDirty = true;
         this._invalidate(regions);
     }
 

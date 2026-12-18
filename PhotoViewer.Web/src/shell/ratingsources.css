@@ -14,7 +14,7 @@
     font-family: var(--pv-font);
 }
 
-/* RATING-04：手机条目浮窗取 iOSRatingPopup 的 24 点圆角。 */
+/* RATING-04：手机条目浮窗圆角取 rating.popup.cornerRadius。 */
 .pv-window[data-form="phone"] .pv-rating-sources {
     border-radius: var(--pv-rating-popup-cornerRadius);
 }
@@ -24,7 +24,7 @@
     flex-direction: column;
 }
 
-/* 信息行高 16 是 RATING-04 的排版布局值；条目四边内边距均取 entryPadding。 */
+/* RATING-04：信息行高由布局指标提供为 --pv-popup-ratingSources-infoHeight；条目四边内边距均取 entryPadding。 */
 .pv-rating-source {
     box-sizing: border-box;
     padding: var(--pv-popup-ratingSources-entryPadding);
@@ -34,7 +34,7 @@
     display: flex;
     align-items: center;
     gap: var(--pv-popup-ratingSources-labelGap);
-    height: 16px;
+    height: var(--pv-popup-ratingSources-infoHeight);
 }
 
 .pv-rating-source-name {
@@ -43,7 +43,7 @@
     overflow: hidden;
     color: var(--pv-color-text-primary);
     font-size: var(--pv-popup-ratingSources-nameFontSize);
-    line-height: 16px;
+    line-height: var(--pv-popup-ratingSources-infoHeight);
     white-space: nowrap;
     text-overflow: ellipsis;
 }
@@ -53,7 +53,7 @@
     flex: none;
     align-items: center;
     gap: var(--pv-popup-ratingSources-labelGap);
-    height: 16px;
+    height: var(--pv-popup-ratingSources-infoHeight);
     white-space: nowrap;
 }
 
@@ -64,20 +64,20 @@
     border-radius: var(--pv-popup-ratingSources-badgeCornerRadius);
     color: var(--pv-color-text-secondary);
     font-size: var(--pv-popup-ratingSources-metaFontSize);
-    line-height: 16px;
+    line-height: var(--pv-popup-ratingSources-infoHeight);
 }
 
 .pv-rating-source-status {
     color: var(--pv-color-text-secondary);
     font-size: var(--pv-popup-ratingSources-metaFontSize);
-    line-height: 16px;
+    line-height: var(--pv-popup-ratingSources-infoHeight);
 }
 
 /* RATING-04：非冲突条目只显示拍摄时间，不显示来源标签与状态。 */
 .pv-rating-source-date {
     color: var(--pv-color-text-secondary);
     font-size: var(--pv-popup-ratingSources-metaFontSize);
-    line-height: 16px;
+    line-height: var(--pv-popup-ratingSources-infoHeight);
 }
 
 /* 长名：文件名独占首行截断，来源标签与状态在第二行居右。 */

@@ -5,12 +5,6 @@
  * 所有矩形为窗口坐标；photoView 始终铺满窗口，fitRect 是照片适应区。
  */
 
-export function resolveLayoutMode(mode, width, height) {
-    if (mode === "row" || mode === "col") return mode;
-    if (mode === "phone") return "phone";
-    return width > height ? "col" : "row";
-}
-
 export function computePanes(spec, t) {
     const { form, orientation, mode, width, height, safe } = spec;
     if (form === "phone") {

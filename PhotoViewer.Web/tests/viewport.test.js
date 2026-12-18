@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTokens } from "../src/core/tokens.js";
 import { Viewport, displaySize } from "../src/core/viewport.js";
+import { defaultSettings } from "../src/core/settings.js";
 
 const t = createTokens();
-const PRESETS = [12.5, 25, 33.333, 50, 75, 100, 200, 400];
+const PRESETS = defaultSettings().zoomPresets;
+const DEFAULT_VIEW = { width: 1000, height: 800 };
 
 function make({ dpr = 1, allowBelowFit = true, view = { width: 1000, height: 800 } } = {}) {
     const viewport = new Viewport(t, { dpr, allowBelowFit });
@@ -157,12 +159,16 @@ test("IMAGE-02：EXIF 对焦点异步到达后下一次命令才使用", () => {
 
 test("IMAGE-02：拖动离开对焦点退出跟随，回到容差内重新跟随", () => {
     const viewport = open(make(), { focus: { x: 0.5, y: 0.5 } });
+    const tolerance = t("image.focus.followTolerance");
+    const photoWidth = 4000;
+    const insidePan = tolerance * photoWidth * 0.4;
+    const outsidePan = tolerance * photoWidth * 2;
     viewport.toggleFit();
-    viewport.panBy(80, 0);
+    viewport.panBy(insidePan, 0);
     assert.equal(viewport.followsFocus, true);
-    viewport.panBy(400, 0);
+    viewport.panBy(outsidePan, 0);
     assert.equal(viewport.followsFocus, false);
-    viewport.panBy(-480, 0);
+    viewport.panBy(-(insidePan + outsidePan), 0);
     assert.equal(viewport.followsFocus, true);
 });
 
@@ -225,23 +231,25 @@ test("IMAGE-04：预设档首尾之外不动作", () => {
     assert.equal(viewport.zoomPreset(-1, PRESETS), false);
 });
 
-test("IMAGE-04：缩放范围 1%–1600%，到界返回 false", () => {
+test("IMAGE-04：缩放范围由 image.zoom.minScale / image.zoom.maxScale 限定，到界返回 false", () => {
+    const maxScale = t("image.zoom.maxScale");
+    const minScale = t("image.zoom.minScale");
     const viewport = open(make());
     assert.equal(viewport.zoomBy(1000), true);
-    near(viewport.physicalScale, 16);
-    assert.equal(viewport.percentText(), "1600%");
+    near(viewport.physicalScale, maxScale);
+    assert.equal(viewport.percentText(), `${Math.round(maxScale * 100)}%`);
     assert.equal(viewport.zoomBy(2), false);
     assert.equal(viewport.zoomBy(0.000001), true);
-    near(viewport.physicalScale, 0.01);
-    assert.equal(viewport.percentText(), "1%");
+    near(viewport.physicalScale, minScale);
+    assert.equal(viewport.percentText(), `${Math.round(minScale * 100)}%`);
     assert.equal(viewport.zoomBy(0.5), false);
     assert.equal(viewport.zoomBy(1), false);
 });
 
-test("INPUT-09：比例缩放 ×1.25 以视口中心为锚点", () => {
+test("INPUT-09：比例缩放按 image.zoom.step.in 以视口中心为锚点", () => {
     const viewport = open(make());
     assert.equal(viewport.zoomBy(t("image.zoom.step.in")), true);
-    near(viewport.physicalScale, 0.25 * 1.25);
+    near(viewport.physicalScale, 0.25 * t("image.zoom.step.in"));
     assert.equal(viewport.percentText(), "31.25%");
     const center = viewport.viewToImage(500, 400);
     near(center.u, 0.5);
@@ -420,55 +428,77 @@ test("IMAGE-09：定位后拖动从新状态继续", () => {
 });
 
 test("IMAGE-06：导航图只在高倍率下可见，缩略图按长边等比", () => {
+    const navW = t("nav.longEdge");
+    const navH = navW * 3 / 4;
     const landscape = open(make());
     const fitNav = landscape.navigator();
     assert.equal(fitNav.visible, false);
-    near(fitNav.thumbWidth, 150);
-    near(fitNav.thumbHeight, 112.5);
+    near(fitNav.thumbWidth, navW);
+    near(fitNav.thumbHeight, navH);
     landscape.toggleFit();
     assert.equal(landscape.navigator().visible, true);
 
     const portrait = open(make(), { width: 3000, height: 4000 });
     const portraitNav = portrait.navigator();
-    near(portraitNav.thumbWidth, 112.5);
-    near(portraitNav.thumbHeight, 150);
+    near(portraitNav.thumbWidth, navH);
+    near(portraitNav.thumbHeight, navW);
 });
 
 test("IMAGE-06：可见框与视口比例一致并夹在缩略图内", () => {
+    const navW = t("nav.longEdge");
+    const navH = navW * 3 / 4;
+    const photoW = 4000;
+    const photoH = 3000;
+    const scaleToThumb = navW / photoW;
+    const expectedFrame = {
+        x: (photoW - DEFAULT_VIEW.width) / 2 * scaleToThumb,
+        y: (photoH - DEFAULT_VIEW.height) / 2 * scaleToThumb,
+        w: DEFAULT_VIEW.width * scaleToThumb,
+        h: DEFAULT_VIEW.height * scaleToThumb,
+    };
     const viewport = open(make());
     viewport.toggleFit();
     const nav = viewport.navigator();
-    near(nav.frame.x, 56.25);
-    near(nav.frame.y, 41.25);
-    near(nav.frame.w, 37.5);
-    near(nav.frame.h, 30);
+    near(nav.frame.x, expectedFrame.x);
+    near(nav.frame.y, expectedFrame.y);
+    near(nav.frame.w, expectedFrame.w);
+    near(nav.frame.h, expectedFrame.h);
 
     viewport.panBy(5000, 5000);
     const corner = viewport.navigator();
     near(corner.frame.x, 0);
     near(corner.frame.y, 0);
-    near(corner.frame.w, 37.5);
-    near(corner.frame.h, 30);
-    assert.ok(corner.frame.x + corner.frame.w <= 150 + 1e-9);
-    assert.ok(corner.frame.y + corner.frame.h <= 112.5 + 1e-9);
-    assert.deepEqual(corner.radii, { topLeft: 15, topRight: 4, bottomRight: 4, bottomLeft: 4 });
+    near(corner.frame.w, expectedFrame.w);
+    near(corner.frame.h, expectedFrame.h);
+    assert.ok(corner.frame.x + corner.frame.w <= navW + 1e-9);
+    assert.ok(corner.frame.y + corner.frame.h <= navH + 1e-9);
+    assert.deepEqual(corner.radii, {
+        topLeft: t("nav.cornerRadius"),
+        topRight: t("nav.frame.minCornerRadius"),
+        bottomRight: t("nav.frame.minCornerRadius"),
+        bottomLeft: t("nav.frame.minCornerRadius"),
+    });
 });
 
 test("IMAGE-06：手机紧凑形态取紧凑长边、最小视觉框与四角同心圆角", () => {
+    const compactW = t("nav.compact.longEdge");
+    const compactH = compactW * 3 / 4;
+    const minExtent = t("nav.compact.frame.minExtent");
+    const zoomFactor = 4;
     const viewport = open(make());
     viewport.setCompact(true);
     viewport.toggleFit();
     const nav = viewport.navigator();
     assert.equal(nav.compact, true);
-    near(nav.thumbWidth, 100);
-    near(nav.thumbHeight, 75);
+    near(nav.thumbWidth, compactW);
+    near(nav.thumbHeight, compactH);
 
-    viewport.zoomBy(4);
+    viewport.zoomBy(zoomFactor);
     const zoomed = viewport.navigator();
-    near(zoomed.frame.w, 10);
-    near(zoomed.frame.h, 10);
-    near(zoomed.frame.x, 45);
-    near(zoomed.frame.y, 32.5);
+    near(zoomed.frame.w, minExtent);
+    near(zoomed.frame.h, minExtent);
+    near(zoomed.frame.x, (compactW - minExtent) / 2);
+    near(zoomed.frame.y, (compactH - minExtent) / 2);
     near(zoomed.center.u, 0.5);
     near(zoomed.center.v, 0.5);
 
@@ -476,11 +506,16 @@ test("IMAGE-06：手机紧凑形态取紧凑长边、最小视觉框与四角同
     const corner = viewport.navigator();
     near(corner.frame.x, 0);
     near(corner.frame.y, 0);
-    near(corner.frame.w, 10);
-    near(corner.frame.h, 10);
-    near(corner.center.u, 500 / 16000);
-    near(corner.center.v, 400 / 12000);
-    assert.deepEqual(corner.radii, { topLeft: 5, topRight: 3, bottomRight: 3, bottomLeft: 3 });
+    near(corner.frame.w, minExtent);
+    near(corner.frame.h, minExtent);
+    near(corner.center.u, (DEFAULT_VIEW.width / 2) / (4000 * zoomFactor));
+    near(corner.center.v, (DEFAULT_VIEW.height / 2) / (3000 * zoomFactor));
+    assert.deepEqual(corner.radii, {
+        topLeft: minExtent / 2,
+        topRight: t("nav.compact.frame.minCornerRadius"),
+        bottomRight: t("nav.compact.frame.minCornerRadius"),
+        bottomLeft: t("nav.compact.frame.minCornerRadius"),
+    });
 });
 
 test("IMAGE-03：适应态不因倍率升级；非适应态按物理 100% 与代理覆盖", () => {
@@ -509,21 +544,25 @@ test("IMAGE-03：适应态不因倍率升级；非适应态按物理 100% 与代
 });
 
 test("IMAGE-03：代理目标 = 适应区物理像素框按单图显示朝向适配 × overscan", () => {
+    const overscan = t("image.proxy.overscan");
     const empty = make();
-    assert.equal(empty.proxyTargetLongEdge(), 1000, "未载入图时取适应区物理长边");
+    assert.equal(empty.proxyTargetLongEdge(), DEFAULT_VIEW.width * overscan, "未载入图时取适应区物理长边");
     const landscape = open(make());
-    assert.equal(landscape.proxyTargetLongEdge(), 1000);
+    assert.equal(landscape.proxyTargetLongEdge(), DEFAULT_VIEW.width * overscan);
     const portrait = open(make(), { width: 3000, height: 4000 });
-    assert.equal(portrait.proxyTargetLongEdge(), 800);
+    assert.equal(portrait.proxyTargetLongEdge(), DEFAULT_VIEW.height * overscan);
     const hidpi = open(make({ dpr: 2 }));
-    assert.equal(hidpi.proxyTargetLongEdge(), 2000);
-    const narrow = open(make({ view: { width: 500, height: 1200 } }));
-    assert.equal(narrow.proxyTargetLongEdge(), 500);
-    const small = open(make(), { width: 600, height: 400 });
-    assert.equal(small.proxyTargetLongEdge(), 600, "不放大源图");
+    assert.equal(hidpi.proxyTargetLongEdge(), DEFAULT_VIEW.width * 2 * overscan);
+    const narrowView = { width: 500, height: 1200 };
+    const narrow = open(make({ view: narrowView }));
+    assert.equal(narrow.proxyTargetLongEdge(), narrowView.width * overscan);
+    const smallSource = { width: 600, height: 400 };
+    const small = open(make(), smallSource);
+    assert.equal(small.proxyTargetLongEdge(),
+        Math.min(smallSource.width, DEFAULT_VIEW.width * overscan), "不放大源图");
     const inset = open(make());
     inset.setFitRect({ x: 100, y: 0, w: 800, h: 800 });
-    assert.equal(inset.proxyTargetLongEdge(), 800, "按扣除栏位后的适应区计算");
+    assert.equal(inset.proxyTargetLongEdge(), 800 * overscan, "按扣除栏位后的适应区计算");
 });
 
 test("状态：无图时查询安全，setImage(null) 清空", () => {

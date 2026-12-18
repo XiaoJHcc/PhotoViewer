@@ -1,7 +1,7 @@
 /**
  * 控制栏几何（TOOLBAR-01/02/03/05/08、RATING-07、SHELL-08/09/12）。
- * 宽形态：EXIF → 评分 → 命令，44 点按钮，整组换行/换列、居中、溢出滚动；mac 配置档评分恒为展开态。
- * 手机形态：槽位随生效命令（0–3）变化，不换行/不换列/不滚动；展开态评分 224、紧凑态按剩余宽度、厚 44。
+ * 宽形态：EXIF → 评分 → 命令，按钮边长取 shell.glass.button.size，整组换行/换列、居中、溢出滚动；mac 配置档评分恒为展开态。
+ * 手机形态：槽位随生效命令（0–3）变化，不换行/不换列/不滚动；展开态评分取 rating.control 槽位与端点内缩公式，紧凑态按剩余宽度、厚度取 shell.glass.button.size。
  * 矩形相对控制栏宿主；EXIF 块内项相对块。
  */
 
@@ -21,7 +21,7 @@ export function exifItemWidth(t) {
     return t("toolbar.exif.item.width");
 }
 
-// TOOLBAR-05：竖排无衬底变体与玻璃按钮同宽（44），横排仍取 52 点项目宽。
+// TOOLBAR-05：竖排无衬底变体与玻璃按钮同宽，横排取 toolbar.exif.item.width 项目宽。
 export function exifColumnWidth(t) {
     return t("shell.glass.button.size");
 }
@@ -266,10 +266,10 @@ export function computeControlBar(spec, t) {
     };
 }
 
-function verticalStack(entries, mainSize, t) {
+function verticalStack(entries, mainSize, t, offset = 0) {
     const spacing = t("toolbar.group.spacing");
     const total = entries.reduce((sum, entry) => sum + entry.h, 0) + spacing * Math.max(0, entries.length - 1);
-    let cursor = Math.max(0, (mainSize - total) / 2);
+    let cursor = offset + Math.max(0, (mainSize - total) / 2);
     for (const entry of entries) {
         entry.y = cursor;
         cursor += entry.h + spacing;
@@ -288,6 +288,9 @@ export function computePhoneControl(spec, t) {
         showRating = true,
         showNavigation = true,
         commandCount: requestedCommands = 0,
+        safeTop = 0,
+        safeBottom = 0,
+        safe = null,
     } = spec;
     const button = glass(t);
     const commandSize = t("shell.phone.command.size");
@@ -365,14 +368,19 @@ export function computePhoneControl(spec, t) {
     const slots = {};
     const commandCount = requestedCount;
     const commandLength = phoneCommandLength(commandCount, t);
-    // SHELL-09：手机形态外缘统一取 shell.phone.rowInset，同列组距仍取 toolbar.group.spacing。
+    // SHELL-09：手机形态外缘统一取 shell.phone.rowInset，同列组距仍取 toolbar.group.spacing；
+    // 控制列内容避开上下系统安全区，避免顶/底安全区非零时挤压内容。
     const exterior = t("shell.phone.rowInset");
-    const inner = Math.max(0, height - exterior * 2);
+    const resolvedSafeTop = Math.max(0, Number(safeTop) || Number(safe?.top) || 0);
+    const resolvedSafeBottom = Math.max(0, Number(safeBottom) || Number(safe?.bottom) || 0);
+    const topInset = resolvedSafeTop + exterior;
+    const bottomInset = resolvedSafeBottom + exterior;
+    const inner = Math.max(0, height - topInset - bottomInset);
     const groupSpacing = t("toolbar.group.spacing");
     const itemHeight = exifItemHeight(t);
     const itemSpacing = t("toolbar.exif.item.spacing");
     const itemStep = itemHeight + itemSpacing;
-    // TOOLBAR-05：无衬底透明容器与按钮同宽（44），项目内容在 44 点内截断。
+    // TOOLBAR-05：无衬底透明容器与玻璃按钮同宽，项目内容在按钮内截断。
     const exifCross = exifColumnWidth(t);
     const exifX = 0;
     // TOOLBAR-02：仅显示评分时为评分保留紧凑最短长度；关闭评分或没有命令时对应保留与组距一起释放。
@@ -406,7 +414,7 @@ export function computePhoneControl(spec, t) {
     if (showRating) entries.push({ kind: "rating", h: ratingHeight, compact: ratingHeight < expanded });
     // SHELL-09：可选命令竖排合体在控制列末端，顺序从上到下，零项时整组移除。
     if (commandCount > 0) entries.push({ kind: "command", h: commandLength });
-    verticalStack(entries, height, t);
+    verticalStack(entries, inner, t, topInset);
     for (const entry of entries) {
         if (entry.kind === "exif") {
             slots.exif = { x: exifX, y: entry.y, w: exifCross, h: entry.h, items: entry.items };

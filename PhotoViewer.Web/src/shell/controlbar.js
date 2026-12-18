@@ -293,7 +293,7 @@ export function mountControlBar(host, ctx) {
     }
 
     function ratingFrame(group, axis) {
-        // TOOLBAR-02：分组在交叉轴被拉到该列最大长度，评分胶囊自身仍是 44 见方并居中。
+        // TOOLBAR-02：分组在交叉轴被拉到该列最大长度，评分胶囊自身仍是 shell.glass.button.size 见方并居中。
         const size = t("shell.glass.button.size");
         const first = group.children[0];
         if (axis === "vertical" && group.w > size) {
@@ -430,8 +430,6 @@ export function mountControlBar(host, ctx) {
 
     function placeCapsule(capsule, slots, commands, axis, items) {
         const rect = capsuleRect(slots);
-        capsule.classList.toggle("is-horizontal", axis === "horizontal");
-        capsule.classList.toggle("is-vertical", axis === "vertical");
         if (!rect) {
             clearCapsuleSegments(capsule);
             capsule.hidden = true;
@@ -583,6 +581,7 @@ export function mountControlBar(host, ctx) {
         const maxX = Math.max(0, doc.w - width);
         const maxY = Math.max(0, doc.h - height);
         const pad = t("scrollbar.inset");
+        const margin = t("scrollbar.margin");
         const thickness = t("scrollbar.thickness");
         const minLength = t("scrollbar.thumb.minLength");
         if (layout.axis === "horizontal" && maxX > 0) {
@@ -593,7 +592,7 @@ export function mountControlBar(host, ctx) {
             indicator.hidden = false;
             Object.assign(indicator.style, {
                 left: `${pad + offset * (track - thumb)}px`,
-                top: `${height - pad - thickness}px`,
+                top: `${height - margin - thickness}px`,
                 width: `${thumb}px`,
                 height: `${thickness}px`,
             });
@@ -606,7 +605,7 @@ export function mountControlBar(host, ctx) {
             metrics = { axis: "vertical", max: maxY, track, thumb };
             indicator.hidden = false;
             Object.assign(indicator.style, {
-                left: `${width - pad - thickness}px`,
+                left: `${width - margin - thickness}px`,
                 top: `${pad + offset * (track - thumb)}px`,
                 width: `${thickness}px`,
                 height: `${thumb}px`,

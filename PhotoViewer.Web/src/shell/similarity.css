@@ -21,8 +21,8 @@
     min-height: 0;
     flex-direction: column;
     align-items: center;
-    gap: var(--pv-film-card-spacing);
-    padding: 5px 4px;
+    gap: var(--pv-sim-dock-spacing);
+    padding: calc(var(--pv-sim-list-padding) / 2);
     overflow-x: hidden;
     overflow-y: auto;
     outline: none;
@@ -31,7 +31,7 @@
 .pv-sim[data-axis="horizontal"] .pv-sim-list {
     flex-direction: row;
     align-items: center;
-    padding: 0 4px;
+    padding: 0 calc(var(--pv-sim-list-padding) / 2);
     overflow-x: auto;
     overflow-y: hidden;
 }
@@ -74,7 +74,7 @@
     max-width: 100%;
     color: var(--pv-color-sim-placeholder);
     font-size: var(--pv-sim-empty-fontSize);
-    line-height: 16px;
+    line-height: 1.45;
     overflow-wrap: anywhere;
 }
 
@@ -85,21 +85,21 @@
     flex-direction: column;
     align-items: center;
     gap: var(--pv-sim-dock-spacing);
-    padding: 6px 4px;
+    padding: var(--pv-sim-dock-spacing) calc(var(--pv-sim-list-padding) / 2);
 }
 
 .pv-sim[data-axis="horizontal"] .pv-sim-dock {
-    width: calc(var(--pv-sim-action-width) + 8px);
+    width: calc(var(--pv-sim-action-width) + var(--pv-sim-list-padding));
     justify-content: center;
     box-sizing: border-box;
-    padding: 4px var(--pv-sim-dock-margin);
+    padding: calc(var(--pv-sim-list-padding) / 2) var(--pv-sim-dock-margin);
 }
 
 .pv-sim-caption {
     max-width: 100%;
     color: var(--pv-color-sim-caption);
     font-size: var(--pv-sim-dock-fontSize);
-    line-height: 15px;
+    line-height: 1.5;
     white-space: nowrap;
 }
 
@@ -107,7 +107,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: calc(var(--pv-sim-list-padding) / 2);
 }
 
 .pv-sim-action {
@@ -192,7 +192,7 @@
     max-width: var(--pv-sim-error-maxWidth);
     color: var(--pv-color-sim-error);
     font-size: var(--pv-sim-dock-fontSize);
-    line-height: 15px;
+    line-height: 1.5;
     text-align: center;
     overflow-wrap: anywhere;
 }

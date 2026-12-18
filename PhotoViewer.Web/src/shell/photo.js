@@ -13,9 +13,6 @@ import { formatString, getString } from "../strings.g.js";
 
 const REGIONS = ["layout", "window", "viewport", "image", "current", "toast", "folder", "analysis", "settings"];
 const DRAW_REGIONS = ["layout", "window", "viewport", "image", "current", "settings"];
-const TOAST_LINE_HEIGHT = 16;
-const LOADING_LINE_HEIGHT = 16;
-const DETAIL_LINE_HEIGHT = 15;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_SLOP = 32;
 const TAP_SLOP = 6;
@@ -39,6 +36,7 @@ function sizeCanvas(node, width, height, dpr) {
 
 export function mountPhoto(host, ctx) {
     const { app, t, measureText } = ctx;
+    const lineHeight = t("image.hint.detail.lineHeight");
     // INPUT-07：触屏单指静压呼出主图菜单的时长与位移容差。
     const longPressDelay = t("input.longPress.delay");
     const longPressSlop = t("input.longPress.slop");
@@ -206,9 +204,9 @@ export function mountPhoto(host, ctx) {
         const width = Math.min(pane.w, Math.ceil(measureText(loadingText, t("image.hint.detail.fontSize"))) + 16);
         place(loading, {
             x: pane.x + (pane.w - width) / 2,
-            y: pane.y + (pane.h - LOADING_LINE_HEIGHT) / 2,
+            y: pane.y + (pane.h - lineHeight) / 2,
             w: width,
-            h: LOADING_LINE_HEIGHT,
+            h: lineHeight,
         });
     }
 
@@ -224,9 +222,9 @@ export function mountPhoto(host, ctx) {
         const detail = frames.detail;
         place(errorDetail, {
             x: detail.x - pane.x,
-            y: detail.y - pane.y - (DETAIL_LINE_HEIGHT - detail.h) / 2,
+            y: detail.y - pane.y - (lineHeight - detail.h) / 2,
             w: detail.w,
-            h: DETAIL_LINE_HEIGHT,
+            h: lineHeight,
         });
     }
 
@@ -323,7 +321,7 @@ export function mountPhoto(host, ctx) {
         const contentWidth = measureText(getString("status.folderUnavailable"), fontSize)
             + t("status.toast.stackGap")
             + measureText(getString("status.reopenFolder"), fontSize);
-        return state.layout.overlays.folderNoticeFrame(pane, contentWidth, TOAST_LINE_HEIGHT, state.session.busy);
+        return state.layout.overlays.folderNoticeFrame(pane, contentWidth, lineHeight, state.session.busy);
     }
 
     function syncFolderNotice(state, pane) {
@@ -343,7 +341,7 @@ export function mountPhoto(host, ctx) {
         const maxWidth = Math.max(40, t("status.toast.maxWidth") - t("status.toast.paddingX") * 2);
         const lines = wrapLines(notice.text, fontSize, maxWidth);
         const textWidth = lines.reduce((max, line) => Math.max(max, measureText(line, fontSize)), 0);
-        const textHeight = lines.length * TOAST_LINE_HEIGHT;
+        const textHeight = lines.length * lineHeight;
         setText(toast, lines.join("\n"));
         // STATE-05：短时提示叠放在持续状态条之上。
         const noticeFrame = state.folderAccess?.available === false ? folderNoticeFrame(state, pane) : null;

@@ -10,7 +10,7 @@
  * latency 可传数字（三档统一）或 { proxy: [min,max], full: [min,max], enhance: [min,max] }；
  * 代理默认 40–120ms，Full 默认 180–420ms，增强默认 300–800ms。延迟按 photo.id 确定性抽取。
  * 未给 longEdge 时代理长边取 2048，避免误把整幅源图当代理。Full 恒为源尺寸（存储朝向）。
- * setLatencyMultiplier(n) 运行时按倍数缩放三档延迟（演示面板观察 300 ms 加载提示与 500 ms 药丸门槛用）。
+ * setLatencyMultiplier(n) 运行时按倍数缩放三档延迟（演示面板观察 status.loading.delay 加载提示与 image.busy.delay 药丸门槛用）。
  * createSurface/enhanceSurface 用于单测注入，默认实现需要 OffscreenCanvas 或 HTMLCanvasElement。
  */
 import { systemClock } from "../core/clock.js";

@@ -147,8 +147,8 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
     let fileHeight = showFilmbar ? filterBandHeight + filmBandHeight : 0;
 
     if (form.form === "wide") {
-        // SHELL-12：窗口收紧时分析方块先吃剩余交叉轴预算；连内边距加 1 点都放不下就释放分析栏，
-        // 让控制栏回到独占工具区的接缝状态；仍不够时收窄文件栏，SHELL-11 始终给主图保留 1 点。
+        // SHELL-12：窗口收紧时分析方块先吃剩余交叉轴预算；连最小一份内边距都放不下就释放分析栏，
+        // 让控制栏回到独占工具区的接缝状态；仍不够时收窄文件栏，SHELL-11 始终给主图保留最小尺寸。
         const divider = t("shell.divider.thickness");
         if (form.mode === "col") {
             const baseFileWidth = showFilmbar ? fileContentWidth + similarityWidth : 0;
@@ -254,7 +254,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
         sideWidth,
         navVisible,
     }, t);
-    // SHELL-09/11：极窄或极矮窗口仍把主图适应区留在窗口内，且至少保留 1 点。
+    // SHELL-09/11：极窄或极矮窗口仍把主图适应区留在窗口内，且至少保留最小尺寸。
     panes.fitRect = clampWindowRect(panes.fitRect, width, height);
     if (form.form === "phone" && phoneOrientation === "landscape") {
         // SHELL-09：侧列与控制列在极端尺寸下不出现窗口外负坐标。
@@ -302,6 +302,8 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
             orientation: phoneOrientation,
             width,
             height,
+            safeTop: safe.top,
+            safeBottom: safe.bottom,
             panes,
             exifVisible: exifWanted,
             exifCount,
@@ -405,7 +407,7 @@ export function computeLayout(scene, { t, profile = "web", measureText = approxi
 
 function choosePhoneTier({ orientation, width, height, t }) {
     const main = orientation === "portrait" ? width : height;
-    // FILM-05：容器内边距按形态取两份 shell.phone.rowInset，扣除后放得下 5 张大档步长即取大档。
+    // FILM-05：容器内边距按形态取两份 shell.phone.rowInset，扣除后放得下 LARGE_TIER_MIN_CARDS 张大档步长即取大档。
     const mainPadding = t("shell.phone.rowInset") * 2;
     const large = orientation === "portrait" ? t("film.card.width") : t("film.card.height");
     return main - mainPadding >= LARGE_TIER_MIN_CARDS * (large + t("film.card.spacing"))
@@ -569,7 +571,7 @@ function computeFilm(spec, t) {
 
 function computePhoneSlots(spec, t) {
     const {
-        orientation, width, height, panes, exifVisible, exifCount,
+        orientation, width, height, safeTop, safeBottom, panes, exifVisible, exifCount,
         showRating, showNavigation, commandCount, crossNear, controlLeft, controlRight,
     } = spec;
     if (orientation === "portrait") {
@@ -591,6 +593,8 @@ function computePhoneSlots(spec, t) {
         orientation,
         width,
         height,
+        safeTop,
+        safeBottom,
         exifCount: exifVisible ? exifCount : 0,
         showRating,
         showNavigation: false,

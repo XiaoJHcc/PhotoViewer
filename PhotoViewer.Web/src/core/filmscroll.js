@@ -47,7 +47,7 @@ export class FilmScroller {
             this.reducedMotion?.()
             || Math.abs(target - current) < this.t("motion.film.scroll.negligibleThreshold")
         ) {
-            // FILM-03：减少动态效果时直接到终点；FILM-02：位移不足 1 点不播放
+            // FILM-03：减少动态效果时直接到终点；FILM-02：位移不足 motion.film.scroll.negligibleThreshold 不播放
             this.setOffset(target);
             return;
         }

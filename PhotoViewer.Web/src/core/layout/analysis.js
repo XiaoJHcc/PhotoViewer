@@ -35,7 +35,7 @@ export function analysisGeometry(spec, t) {
         maxCross = null,
     } = spec;
     const mainSize = axis === "vertical" ? pane.h : pane.w;
-    // SHELL-12：交叉轴预算不足时收小方块；连一份内边距加 1 点都放不下就交给调用方释放分析栏。
+    // SHELL-12：交叉轴预算不足时收小方块；连最小一份内边距都放不下就交给调用方释放分析栏。
     if (maxCross !== null && maxCross < depthStart + depthEnd + 1) {
         return {
             axis,

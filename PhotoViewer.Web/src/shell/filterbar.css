@@ -1,4 +1,4 @@
-/* 筛选入口（FILTER-07/08@web）：桌面行布局三枚 28 高独立玻璃胶囊（排序 / 方向 / 星级），
+/* 筛选入口（FILTER-07/08@web）：桌面行布局三枚 filter.row.height 高独立玻璃胶囊（排序 / 方向 / 星级），
    列布局与窄宽回退为单胶囊；手机竖屏两个圆按钮、横屏「筛选 / 更多」88 合体。 */
 .pv-filter-layer {
     position: absolute;
@@ -35,7 +35,7 @@
     border: 0;
     border-radius: var(--pv-glass-radius);
     color: var(--pv-color-text-primary);
-    font-size: 12px;
+    font-size: var(--pv-filter-toggle-fontSize);
     line-height: 1;
     cursor: default;
     appearance: none;
@@ -78,14 +78,14 @@
     pointer-events: none;
 }
 
-/* 手机横屏合体：两段各 44×44，状态层按 shell.glass.state.inset 同心内缩为正圆（36×36）。 */
+/* 手机横屏合体：两段边长取 shell.glass.button.size，状态层按 shell.glass.state.inset 同心内缩为正圆。 */
 .pv-filter-layer.is-composite .pv-filter-entry::after,
 .pv-filter-layer.is-composite .pv-filter-more::after {
     inset: var(--pv-shell-glass-state-inset);
     border-radius: 999px;
 }
 
-/* 键盘焦点环统一向内缩 2pt，避免被胶囊与合体段外形裁切。 */
+/* 键盘焦点环按 input.focus.ring.offset 内缩，避免被胶囊与合体段外形裁切。 */
 .pv-popup.is-segment:focus-visible,
 .pv-filter-entry:focus-visible,
 .pv-filter-more:focus-visible,
@@ -111,7 +111,7 @@
 
 /* FILTER-08：手机形态存在非「全部」星级条件时，筛选入口取半透系统蓝强调玻璃。
    竖屏圆钮换整枚玻璃底色与亮侧描边，悬停 / 按下改玻璃自身色阶，不叠白色状态层；
-   横屏合体段以 4pt 内缩正圆叠加同色阶，与外层胶囊描边分层共存。 */
+   横屏合体段以 shell.glass.state.inset 内缩正圆叠加同色阶，与外层胶囊描边分层共存。 */
 .pv-filter-layer.is-portrait .pv-filter-entry.is-filter-active {
     --pv-glass-fill: var(--pv-color-filter-active-background);
     --pv-glass-ring-highlight: var(--pv-color-filter-active-border);
@@ -196,7 +196,7 @@
     color: var(--pv-color-text-primary);
 }
 
-/* FILTER-04/07：行布局窄宽回退为 28 高单行胶囊——左条件、右张数与下拉箭头。 */
+/* FILTER-04/07：行布局窄宽回退为 filter.row.height 高单行胶囊——左条件、右张数与下拉箭头。 */
 .pv-filter-layer.is-row .pv-filter-capsule,
 .pv-filter-layer.is-row .pv-filter-entry.is-capsule {
     border-radius: calc(var(--pv-filter-row-height) / 2);
@@ -250,7 +250,7 @@
     display: block;
 }
 
-/* FILTER-07/08：桌面行布局三枚独立 28 高玻璃胶囊按钮，各自带右侧下拉箭头。 */
+/* FILTER-07/08：桌面行布局三枚独立 filter.row.height 高玻璃胶囊按钮，各自带右侧下拉箭头。 */
 .pv-popup.is-segment {
     display: flex;
     align-items: center;

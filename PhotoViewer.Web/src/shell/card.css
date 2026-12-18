@@ -267,15 +267,15 @@
     line-height: 1.1;
 }
 
-/* FILM-05：小档卡片星级角标带 60% 黑胶囊底衬，圆角为胶囊高的一半以与缩略图同心。 */
+/* FILM-05：小档卡片星级角标带半透明黑胶囊底衬，圆角为胶囊高的一半以与缩略图同心。 */
 .pv-card-small-badge {
     position: absolute;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 1px;
-    padding: 0 3px;
+    gap: var(--pv-card-small-badge-gap);
+    padding: 0 var(--pv-card-small-badge-paddingX);
     background: var(--pv-color-film-card-smallBadge-background);
     border-radius: calc(var(--pv-film-card-small-badge-height) * 0.5);
     color: var(--pv-color-text-primary);

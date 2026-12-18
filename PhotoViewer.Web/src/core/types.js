@@ -13,13 +13,13 @@
  * @property {string|null} wb           白平衡文字
  * @property {string|null} flash        闪光灯文字
  *
- * @typedef {Object} Features           特征库中的一条（DINO + CV），网格 32×32、按显示朝向；
+ * @typedef {Object} Features           特征库中的一条（DINO + CV），网格取 analysis.dino.patchGrid、按显示朝向；
  *                                      scope "dino"/"cv" 的读取结果只含对应侧字段
  * @property {Float32Array} cls         全局特征，单位向量
- * @property {Float32Array} patches     32×32 个 patch 特征，行优先，每个 PATCH_DIM 维单位向量
- * @property {Float32Array} pca         32×32×3 PCA-RGB，0–1
- * @property {Float32Array} sharpness   32×32 锐度，0–1
- * @property {{ dx: Float32Array, dy: Float32Array, mask: Uint8Array }} shake  32×32 抖动矢量场
+ * @property {Float32Array} patches     网格个 patch 特征，行优先，每个 PATCH_DIM 维单位向量
+ * @property {Float32Array} pca         网格 × 3 的 PCA-RGB，0–1
+ * @property {Float32Array} sharpness   网格大小的锐度，0–1
+ * @property {{ dx: Float32Array, dy: Float32Array, mask: Uint8Array }} shake  网格大小的抖动矢量场
  * @property {string} verdict           抖动判定文字
  *
  * @typedef {Object} Photo              文件夹里的一个文件

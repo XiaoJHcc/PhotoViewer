@@ -1,6 +1,6 @@
 import { el, place, setText } from "./dom.js";
 import { icon } from "./icons.js";
-import { cardFrames, smallBadgeFrame } from "../core/layout/card.js";
+import { cardFrames, smallBadgeFrame, SMALL_BADGE_GAP, SMALL_BADGE_PADDING_X } from "../core/layout/card.js";
 import { formatTakenFull, formatTakenShort } from "../core/exifformat.js";
 import { LongPressRecognizer } from "../core/input.js";
 import { displayStars, hasRatingConflict } from "../core/rating.js";
@@ -52,6 +52,9 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const smallStar = icon("rating.starFilled", "pv-card-small-star");
     const smallNumber = el("span", { class: "pv-card-small-number" });
     const smallBadge = el("div", { class: "pv-card-small-badge" }, smallWarning, smallStar, smallNumber);
+    // FILM-05：角标内衬与间距由布局常量单一提供，CSS 变量消费同一份值。
+    smallBadge.style.setProperty("--pv-card-small-badge-paddingX", `${SMALL_BADGE_PADDING_X}px`);
+    smallBadge.style.setProperty("--pv-card-small-badge-gap", `${SMALL_BADGE_GAP}px`);
     const shakeDot = el("div", { class: "pv-card-shake-dot" });
     const name = el("div", { class: "pv-card-name" });
     const second = el("div", { class: "pv-card-second" });

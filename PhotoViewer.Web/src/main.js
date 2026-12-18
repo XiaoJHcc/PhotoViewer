@@ -79,8 +79,7 @@ const panes = {
     material: el("div", { class: "pv-material-layer pv-layer" }),
     divider: el("div", { class: "pv-divider-layer pv-layer" }),
 };
-// INPUT-12：焦点顺序沿主图 → 文件栏 → 分析栏 → 控制栏 → 筛选 → EXIF；图层只做分区承载。
-// INPUT-12：焦点顺序沿文件栏 → 主图 → 分析栏 → 控制栏；图层叠放交给 z-index。
+// INPUT-12：DOM 焦点顺序沿筛选 → 文件栏 → 主图 → 分析栏 → 控制栏 → EXIF；图层只做分区承载，叠放交给 z-index。
 windowEl.append(panes.filter, panes.file, panes.photo, panes.analysis, panes.control, panes.exif, panes.material, panes.divider);
 const overlay = el("div", { class: "pv-overlay" });
 // STATE-03/05：提示条与文件夹不可用条独立成层，层序高于来源浮窗与菜单遮罩、低于悬停提示。

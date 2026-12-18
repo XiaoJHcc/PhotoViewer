@@ -366,7 +366,7 @@ function harness() {
         reducedMotion: () => true,
         measureText,
     });
-    app.setWindowSize(1200, 850);
+    app.setWindowSize(t("shell.window.default.width"), t("shell.window.default.height"));
     return { app, clock, library };
 }
 

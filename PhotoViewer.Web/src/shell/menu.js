@@ -8,8 +8,8 @@
  *     （下拉控件矩形：与入口左缘对齐，桌面留 dropdown.anchorGap、手机留 shell.glass.group.gap，下方不足翻到上方；带 element 时保持展开期间就地跟随入口并检测入口隐藏/移除）
  *   options: { mobile, sortGrid: [{ id, label, icon, checked, enabled }], onSelect(id), onClose(),
  *     returnFocus: HTMLElement, label, style: "menu"|"dropdown", focusFirst, keepOpen,
- *     items: () => items, getItems: () => items（兼容旧名）, getModel: () => ({ items, sortGrid, mobile }) }
- *     mobile 切换手机形态（大圆角、3 列排序网格、40pt 触控行）；sortGrid 渲染在列表顶部并参与方向键导航。
+ *     items: () => items, getModel: () => ({ items, sortGrid, mobile }) }
+ *     mobile 切换手机形态（大圆角、3 列排序网格、menu.mobile.row.height 触控行）；sortGrid 渲染在列表顶部并参与方向键导航。
  *     getModel 在 keepOpen 刷新与外部 refresh() 时按最新结构、数量与 mobile 就地重建菜单，保持展开状态。
  *     keepOpen 时选择后就地刷新勾选与 ARIA，保持菜单、焦点与滚动；主菜单不设此开关，仍选择即关闭。
  * 行为：夹在宿主内（MENU-03）；上下键移动、回车/空格选择、Esc/点外部关闭且不穿透（MENU-03、FILTER-08）；
@@ -94,8 +94,7 @@ export function createMenu({ host, t, onOpenChange = () => {} }) {
                 };
             }
             let readItems;
-            if (typeof options.getItems === "function") readItems = options.getItems;
-            else if (typeof options.items === "function") readItems = options.items;
+            if (typeof options.items === "function") readItems = options.items;
             else if (Array.isArray(options.items)) readItems = () => options.items;
             else readItems = () => items;
             const readGrid = typeof options.sortGrid === "function" ? options.sortGrid : () => options.sortGrid;

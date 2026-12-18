@@ -6,6 +6,10 @@
  */
 import { approximateTextWidth } from "./text.js";
 
+// FILM-05：小档星级角标的水平内边距与元素间距；DOM 通过同名 CSS 变量消费，避免几何与样式双源。
+export const SMALL_BADGE_PADDING_X = 3;
+export const SMALL_BADGE_GAP = 1;
+
 export function cardFrames(t, tier = "large", measureText = approximateTextWidth) {
     return tier === "small" ? smallFrames(t, measureText) : largeFrames(t);
 }
@@ -15,8 +19,8 @@ export function smallBadgeFrame(frames, t, { rating = 0, conflict = false } = {}
     const height = t("film.card.small.badge.height");
     const badgeInset = t("film.card.small.badge.inset");
     const value = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
-    const padX = 3;
-    const gap = 1;
+    const padX = SMALL_BADGE_PADDING_X;
+    const gap = SMALL_BADGE_GAP;
     const contentWidth = (conflict ? fontSize : 0)
         + (conflict && value > 0 ? gap : 0)
         + (value > 0 ? fontSize + gap + measureText(String(value), fontSize, 700) : 0);

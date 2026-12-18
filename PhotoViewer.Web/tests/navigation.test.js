@@ -17,68 +17,111 @@ function near(actual, expected, message = "") {
 }
 
 test("IMAGE-06：宽/紧凑形态样式取对应令牌", () => {
-    assert.deepEqual(navigationStyle(t, false), {
-        longEdge: 150,
-        cornerRadius: 15,
-        frameThickness: 1.5,
-        frameMinCornerRadius: 4,
-        frameMinExtent: 12,
-        scrimHeight: 24,
-        labelHeight: 15,
-        percentFontSize: 11.5,
-        percentBottomInset: 5,
-        percentHorizontalInset: 6,
-        shadowBlur: 12,
-        shadowOffsetY: 4,
+    const regular = {
+        longEdge: t("nav.longEdge"),
+        cornerRadius: t("nav.cornerRadius"),
+        frameThickness: t("nav.frame.thickness"),
+        frameMinCornerRadius: t("nav.frame.minCornerRadius"),
+        frameMinExtent: t("nav.frame.minExtent"),
+        scrimHeight: t("nav.scrim.height"),
+        labelHeight: t("nav.label.height"),
+        percentFontSize: t("nav.percent.fontSize"),
+        percentBottomInset: t("nav.percent.bottomInset"),
+        percentHorizontalInset: t("nav.percent.horizontalInset"),
+        shadowBlur: t("nav.shadow.blur"),
+        shadowOffsetY: t("nav.shadow.offsetY"),
+    };
+    assert.deepEqual(navigationStyle(t, false), regular);
+    assert.deepEqual(navigationStyle(t, true), {
+        longEdge: t("nav.compact.longEdge"),
+        cornerRadius: t("nav.compact.cornerRadius"),
+        frameThickness: t("nav.compact.frame.thickness"),
+        frameMinCornerRadius: t("nav.compact.frame.minCornerRadius"),
+        frameMinExtent: t("nav.compact.frame.minExtent"),
+        scrimHeight: t("nav.compact.scrim.height"),
+        labelHeight: t("nav.compact.label.height"),
+        percentFontSize: t("nav.compact.percent.fontSize"),
+        percentBottomInset: t("nav.compact.percent.bottomInset"),
+        percentHorizontalInset: t("nav.compact.percent.horizontalInset"),
+        shadowBlur: t("nav.compact.shadow.blur"),
+        shadowOffsetY: t("nav.compact.shadow.offsetY"),
     });
-    const compact = navigationStyle(t, true);
-    assert.equal(compact.longEdge, 100);
-    assert.equal(compact.cornerRadius, 10);
-    assert.equal(compact.frameThickness, 1.25);
-    assert.equal(compact.frameMinCornerRadius, 3);
-    assert.equal(compact.frameMinExtent, 10);
-    assert.equal(compact.scrimHeight, 18);
-    assert.equal(compact.labelHeight, 13);
-    assert.equal(compact.percentFontSize, 10);
-    assert.equal(compact.percentBottomInset, 3);
-    assert.equal(compact.percentHorizontalInset, 4);
-    assert.equal(compact.shadowBlur, 8);
-    assert.equal(compact.shadowOffsetY, 3);
 });
 
 test("IMAGE-06：可见框按真实视口取形，不足最小边长时以中心扩展并钳制", () => {
-    const regular = computeVisualViewportRect(56.25, 41.25, 37.5, 30, 150, 112.5, 12);
-    assert.deepEqual(regular, { x: 56.25, y: 41.25, w: 37.5, h: 30 });
+    const navW = t("nav.longEdge");
+    const navH = navW * 3 / 4;
+    const minExtent = t("nav.frame.minExtent");
+    const regularFrame = { x: navW / 4, y: navH / 4, w: navW / 4, h: navH / 4 };
+    const regular = computeVisualViewportRect(
+        regularFrame.x, regularFrame.y, regularFrame.w, regularFrame.h, navW, navH, minExtent,
+    );
+    assert.deepEqual(regular, regularFrame);
 
-    const expanded = computeVisualViewportRect(45, 37.5, 10, 10, 100, 75, 10);
-    assert.deepEqual(expanded, { x: 45, y: 37.5, w: 10, h: 10 });
+    const compactW = t("nav.compact.longEdge");
+    const compactH = compactW * 3 / 4;
+    const compactMin = t("nav.compact.frame.minExtent");
+    const smallSide = compactMin * 0.4;
+    const expandedFrame = { x: compactW * 0.45, y: compactH * 0.5, w: compactMin, h: compactMin };
+    const expanded = computeVisualViewportRect(
+        expandedFrame.x, expandedFrame.y, expandedFrame.w, expandedFrame.h, compactW, compactH, compactMin,
+    );
+    assert.deepEqual(expanded, expandedFrame);
 
-    const clamped = computeVisualViewportRect(0, 0, 4, 4, 100, 75, 10);
-    assert.deepEqual(clamped, { x: 0, y: 0, w: 10, h: 10 });
+    const clamped = computeVisualViewportRect(
+        0, 0, smallSide, smallSide, compactW, compactH, compactMin,
+    );
+    assert.deepEqual(clamped, { x: 0, y: 0, w: compactMin, h: compactMin });
 
-    const edge = computeVisualViewportRect(98, 73, 4, 4, 100, 75, 10);
-    assert.deepEqual(edge, { x: 90, y: 65, w: 10, h: 10 });
+    const edge = computeVisualViewportRect(
+        compactW - smallSide, compactH - smallSide, smallSide, smallSide, compactW, compactH, compactMin,
+    );
+    assert.deepEqual(edge, {
+        x: compactW - compactMin, y: compactH - compactMin, w: compactMin, h: compactMin,
+    });
 });
 
 test("IMAGE-06：四角圆角与外容器同心并在角上贴合外圆角", () => {
+    const navW = t("nav.longEdge");
+    const navH = navW * 3 / 4;
+    const outer = t("nav.cornerRadius");
+    const minCorner = t("nav.frame.minCornerRadius");
     const corner = { x: 0, y: 0, w: 20, h: 20 };
-    assert.deepEqual(computeConcentricCornerRadii(corner, 150, 112.5, 12, 4), {
-        topLeft: 10,
-        topRight: 4,
-        bottomRight: 4,
-        bottomLeft: 4,
+    const cornerExpected = Math.min(outer, corner.w / 2);
+    assert.deepEqual(computeConcentricCornerRadii(corner, navW, navH, outer, minCorner), {
+        topLeft: cornerExpected,
+        topRight: minCorner,
+        bottomRight: minCorner,
+        bottomLeft: minCorner,
     });
 
-    const centered = { x: 62.5, y: 48.75, w: 25, h: 15 };
-    assert.deepEqual(computeConcentricCornerRadii(centered, 150, 112.5, 12, 4), {
-        topLeft: 4,
-        topRight: 4,
-        bottomRight: 4,
-        bottomLeft: 4,
+    const centered = {
+        x: (navW - 25) / 2,
+        y: (navH - 15) / 2,
+        w: 25,
+        h: 15,
+    };
+    assert.deepEqual(computeConcentricCornerRadii(centered, navW, navH, outer, minCorner), {
+        topLeft: minCorner,
+        topRight: minCorner,
+        bottomRight: minCorner,
+        bottomLeft: minCorner,
     });
 
-    const minExtent = { x: 90, y: 65, w: 10, h: 10 };
-    const compact = computeConcentricCornerRadii(minExtent, 100, 75, 9, 3);
-    near(compact.topLeft, 3);
-    near(compact.bottomRight, 5);
+    const compactW = t("nav.compact.longEdge");
+    const compactH = compactW * 3 / 4;
+    const compactMin = t("nav.compact.frame.minExtent");
+    const compactOuter = t("nav.compact.cornerRadius");
+    const compactMinCorner = t("nav.compact.frame.minCornerRadius");
+    const minExtent = {
+        x: compactW - compactMin,
+        y: compactH - compactMin,
+        w: compactMin,
+        h: compactMin,
+    };
+    const compact = computeConcentricCornerRadii(
+        minExtent, compactW, compactH, compactOuter, compactMinCorner,
+    );
+    near(compact.topLeft, compactMinCorner);
+    near(compact.bottomRight, Math.min(Math.max(compactOuter, compactMinCorner), compactMin / 2));
 });

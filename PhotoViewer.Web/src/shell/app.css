@@ -287,7 +287,7 @@ html, body {
     outline: none;
 }
 
-/* MENU-03：桌面菜单取 macOS 26/27 NSMenu 的上下内边距、字重与约 85% 白常态前景。 */
+/* MENU-03：桌面菜单取 macOS 26/27 NSMenu 的上下内边距、字重与 color.menu.desktop.foreground 常态前景。 */
 .pv-menu:not(.is-mobile) {
     padding: var(--pv-menu-desktop-paddingY) 0;
     font-weight: var(--pv-menu-desktop-fontWeight);
@@ -508,7 +508,7 @@ html, body {
     margin: var(--pv-menu-separator-paddingY) var(--pv-menu-desktop-separator-inset);
 }
 
-/* FILTER-08：下拉项高 = 上 3 + 行高 18 + 下 3 = 24，与桌面菜单行高一致；当前项在勾选列画勾，悬停同菜单项 */
+/* FILTER-08：下拉项高由 dropdown.item 上下内边距与行高组成，与桌面菜单行高一致；当前项在勾选列画勾，悬停同菜单项 */
 .pv-menu.is-dropdown {
     min-width: 0;
     font-size: var(--pv-dropdown-fontSize);
@@ -577,7 +577,7 @@ html, body {
     z-index: 1;
 }
 
-/* 选中项常态 20% 白底；悬停 / 按下换成本体更高一档底色，状态层保持透明。 */
+/* 选中项常态取 color.menu.sort.selected；悬停 / 按下换成本体更高一档底色，状态层保持透明。 */
 .pv-menu-sort-tile.is-selected {
     background: var(--pv-color-menu-sort-selected);
 }

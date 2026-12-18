@@ -2,7 +2,7 @@
  * 相似聚类面板让位几何（SIM-07、FILM-05）。
  * 面板始终使用大档卡片；列布局接在文件栏内容右缘，行布局从胶片带右端切出。
  * rowSimilarityWidth 的内容宽 = 卡片数 × 卡片步长（film.card.width + film.card.spacing）
- *   + 列表内边距 + 两侧描边 + 停靠区宽，沿用大档卡片原有的 96 点视觉步长。
+ *   + 列表内边距 + 两侧描边 + 停靠区宽，沿用大档卡片的视觉步长。
  */
 import { approximateTextWidth } from "./text.js";
 

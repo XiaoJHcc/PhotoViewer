@@ -851,14 +851,16 @@ test("change 事件：同一 tick 内多次变化合并为一次派发", async (
 
 test("FILTER-06/SIM-07：相似开关写入设置并扩宽文件栏，关闭后几何还原", () => {
     const { app } = harness();
+    const baseWidth = t("shell.filebar.content.width");
+    const expandedWidth = baseWidth + t("sim.panel.width") + t("sim.panel.margin");
     app.openFolder("f1", { target: "f1/A001.JPG" });
-    assert.equal(app.state.layout.panes.filePane.w, 110);
+    assert.equal(app.state.layout.panes.filePane.w, baseWidth);
     app.setSimilarityExpanded(true);
-    // SIM-07：文件栏加宽 = 110 + 面板宽 110 + 外边距 4。
-    assert.equal(app.state.layout.panes.filePane.w, 224);
+    // SIM-07：文件栏加宽 = 基准宽 + 面板宽 + 外边距。
+    assert.equal(app.state.layout.panes.filePane.w, expandedWidth);
     assert.equal(app.settings.similarityPanelExpanded, true);
     app.setSimilarityExpanded(false);
-    assert.equal(app.state.layout.panes.filePane.w, 110);
+    assert.equal(app.state.layout.panes.filePane.w, baseWidth);
 });
 
 test("OPEN-01：只有首屏主图可请求选择器；取消恢复，空文件夹与加载不响应", async () => {

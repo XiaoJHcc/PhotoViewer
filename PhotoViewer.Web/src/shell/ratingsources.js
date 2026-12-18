@@ -410,6 +410,7 @@ export function mountRatingPopover(host, ctx) {
             role: "group",
             "aria-label": getString("rating.sourcesTitle"),
         });
+        root.style.setProperty("--pv-popup-ratingSources-infoHeight", `${metrics.infoHeight}px`);
         const body = el("div", { class: "pv-rating-sources-body" });
         root.append(body);
         host.append(root);

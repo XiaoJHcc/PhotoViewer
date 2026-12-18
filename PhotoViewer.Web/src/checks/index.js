@@ -1,6 +1,6 @@
 /**
  * 页内行为检查（?check=<模块|all>）：用真实 DOM 事件驱动壳层，按设计 ID 汇总到浮层、console 与
- * globalThis.pvCheckResult。每条检查前重置到已知场景（harbor、1200×850、auto、减少动态效果开），
+ * globalThis.pvCheckResult。每条检查前重置到已知默认场景（harbor、宽形态、auto、减少动态效果开），
  * 故障照片按字段查找而不是写死文件名。
  *
  * 覆盖：FILM / FILTER / RATING / MENU / INPUT / IMAGE / TOOLBAR / STATE / ANALYSIS / SIM / EDITION / OPEN / SHELL。
@@ -16,6 +16,7 @@ import {
     ratingFilterLabel,
 } from "../core/filter.js";
 import { computeLayout, approximateTextWidth } from "../core/layout/index.js";
+import { ratingSourcesMetrics, ratingSourcesHeight } from "../core/layout/ratingpopover.js";
 import { codepoint } from "../shell/icons.js";
 
 const MODULES = ["film", "filter", "rating", "menu", "input", "image", "toolbar", "state", "analysis", "similarity", "edition", "open", "shell", "mac"];
@@ -732,7 +733,7 @@ const CHECKS = [
     },
     {
         id: "FILM-05d",
-        title: "缩略图在途显示 16 点加载指示，失败退回占位字形，减少动态效果时静止",
+        title: "缩略图在途显示 film.card.loading.size 加载指示，失败退回占位字形，减少动态效果时静止",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -879,7 +880,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-01",
-        title: "宽形态三枚 28 高自然宽按钮 / 90 双行单胶囊、入口计数与 AI 开关独立",
+        title: "宽形态三枚 filter.row.height 高自然宽按钮 / filter.control.width 双行单胶囊、入口计数与 AI 开关独立",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -916,7 +917,7 @@ const CHECKS = [
                         `${names[index]} 与前一枚按钮间距不是 ${gap}`);
                 }
             });
-            // FILTER-07：三枚分段都按 26pt（7 + 9 + 10）预留右侧尖角，文字占满余量，尖角贴右缘。
+            // FILTER-07：三枚分段右侧尖角预留由 dropdown.chevron.rightInset、chevron.size 与 filter.capsule.chevronGap 决定，文字占满余量。
             const rightInset = t("dropdown.chevron.rightInset");
             const sortButton = h.dom('.pv-popup.is-segment[data-group="sort"]');
             for (const button of segments) {
@@ -960,7 +961,7 @@ const CHECKS = [
                 h.assert(toggle !== null, "AI 版缺少相似聚类开关");
                 h.assert(toggle.getAttribute("role") === "switch", "相似聚类开关缺少 switch 语义");
                 h.assert(row.toggle && row.toggle.w === t("filter.toggle.width") && row.toggle.h === rowHeight,
-                    "行布局相似聚类开关不是独立 90×28");
+                    "行布局相似聚类开关不是独立 filter.toggle.width×filter.row.height");
                 h.assert(getComputedStyle(toggle).borderTopLeftRadius === `${rowHeight / 2}px`,
                     `行布局相似聚类开关圆角 ${getComputedStyle(toggle).borderTopLeftRadius}`);
             } else {
@@ -968,7 +969,7 @@ const CHECKS = [
                 h.assert(row.toggle === null, "标准版仍留相似开关几何");
             }
 
-            // FILTER-07：极端窄宽回退 28 高单行胶囊，条件 + 张数 + 下拉箭头同排。
+            // FILTER-07：极端窄宽回退 filter.row.height 高单行胶囊，条件 + 张数 + 下拉箭头同排。
             shell.setWindowSize(280, 800);
             await h.tick(100);
             const fallback = app.state.layout.filter;
@@ -992,9 +993,9 @@ const CHECKS = [
             app.updateSettings({ layoutMode: "col" });
             await h.tick(120);
             const col = app.state.layout.filter;
-            h.assert(col.kind === "capsule", `90 宽列布局未回退单胶囊：${col.kind}`);
+            h.assert(col.kind === "capsule", `filter.control.width 宽列布局未回退单胶囊：${col.kind}`);
             h.assert(col.composite.w === t("filter.control.width"), `列胶囊宽 ${col.composite.w}`);
-            h.assert(col.entry !== null && col.entry.w === t("filter.control.width"), "单胶囊入口宽不是 90");
+            h.assert(col.entry !== null && col.entry.w === t("filter.control.width"), "单胶囊入口宽不是 filter.control.width");
             h.assert(h.domAll(".pv-popup.is-segment").every((node) => node.hidden), "单胶囊下三枚按钮仍可见");
             const entry = h.dom(".pv-filter-entry");
             h.assert(!entry.hidden, "单胶囊入口未显示");
@@ -1396,7 +1397,7 @@ const CHECKS = [
             const itemStyle = getComputedStyle(selected);
             h.assert(itemStyle.paddingLeft === `${t("menu.desktop.check.inset")}px`, "下拉项左内边距不符");
             h.assert(itemStyle.paddingRight === `${t("dropdown.item.paddingX")}px`, "下拉项右内边距不符");
-            // FILTER-08：下拉项与桌面菜单同为 24 高、13pt 正文。
+            // FILTER-08：下拉项与桌面菜单同为 menu.item.height 高、dropdown.fontSize 正文。
             h.assert(Math.round(selected.getBoundingClientRect().height) === t("menu.item.height"),
                 `下拉项高 ${selected.getBoundingClientRect().height} ≠ ${t("menu.item.height")}`);
             h.assert(menuStyle.fontSize === `${t("menu.item.fontSize")}px`,
@@ -1410,7 +1411,7 @@ const CHECKS = [
             const separator = menu.querySelector(".pv-menu-sep");
             h.assert(separator !== null, "下拉菜单缺少分组分隔线");
             const separatorStyle = getComputedStyle(separator);
-            h.assert(Math.round(separator.getBoundingClientRect().height) === 1,
+            h.assert(Math.round(separator.getBoundingClientRect().height) === t("menu.separator.thickness"),
                 `下拉分隔线厚 ${separator.getBoundingClientRect().height}`);
             h.assert(colorMatches(separatorStyle.backgroundColor, t("color.menu.separator")),
                 `下拉分隔线色 ${separatorStyle.backgroundColor}`);
@@ -1633,7 +1634,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-08d",
-        title: "手机合体筛选/更多状态层 4pt 同心内缩全圆角，竖屏圆钮状态层铺满整圆",
+        title: "手机合体筛选/更多状态层按 shell.glass.state.inset 同心内缩全圆角，竖屏圆钮状态层铺满整圆",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -1642,7 +1643,7 @@ const CHECKS = [
             shell.setWindowSize(390, 844);
             await h.tick(120);
             h.assert(app.state.layout.orientation === "portrait", "竖屏排布未生效");
-            // FILTER-07/08：竖屏筛选是独立 44×44 圆按钮，状态层 inset 0 且与按钮同圆。
+            // FILTER-07/08：竖屏筛选是独立 shell.glass.button.size 圆按钮，状态层 inset 0 且与按钮同圆。
             const portraitEntry = h.dom(".pv-filter-entry");
             const portraitState = assertFullShapeState(h, portraitEntry, "竖屏筛选圆钮");
             h.assert(Math.abs(portraitState.width - t("shell.glass.button.size")) <= 0.5
@@ -1654,11 +1655,11 @@ const CHECKS = [
             h.assert(portraitHover !== null && colorMatches(portraitHover.backgroundColor, t("color.menu.item.hover")),
                 `竖屏圆钮悬停 ${portraitHover?.backgroundColor}`);
 
-            // 横屏合体：两段各 44×44，状态层按 4pt 同心内缩后取全圆角，形成 36×36 正圆。
+            // 横屏合体：两段各取 shell.glass.button.size，状态层按 shell.glass.state.inset 同心内缩后取全圆角。
             shell.setWindowSize(844, 390);
             await h.tick(120);
             const filter = app.state.layout.filter;
-            h.assert(filter.kind === "composite" && filter.composite.w === 88, `手机横屏筛选不是合体：${filter.kind}`);
+            h.assert(filter.kind === "composite" && filter.composite.w === 2 * t("shell.glass.button.size"), `手机横屏筛选不是合体：${filter.kind}`);
             const entry = h.dom(".pv-filter-entry");
             const more = h.dom(".pv-filter-more");
             const inset = t("shell.glass.state.inset");
@@ -1666,10 +1667,10 @@ const CHECKS = [
                 const state = stateLayer(node);
                 h.assert(state.inset.every((value) => Math.abs(value - inset) <= 0.5),
                     `${label}状态层内缩 ${state.inset} ≠ ${inset}`);
-                h.assert(state.radius === 999, `${label}状态层圆角 ${state.radius} ≠ 999`);
+                h.assert(state.radius >= Math.min(state.width, state.height) / 2, `${label}状态层圆角 ${state.radius} 不足全圆`);
                 h.assert(Math.abs(state.width - (t("shell.glass.button.size") - inset * 2)) <= 0.5
                     && Math.abs(state.height - (t("shell.glass.button.size") - inset * 2)) <= 0.5,
-                `${label}状态层不是 36×36 正圆：${state.width}×${state.height}`);
+                `${label}状态层不是同心正圆：${state.width}×${state.height}`);
                 h.assert(getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)",
                     `${label}重复铺玻璃底`);
             }
@@ -1695,7 +1696,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-08e",
-        title: "手机筛选菜单 248 宽大圆角、3 列排序网格 + 9 星 + 2 方向，激活条件改蓝玻璃入口",
+        title: "手机筛选菜单 menu.mobile.width 宽大圆角、3 列排序网格 + 9 星 + 2 方向，激活条件改蓝玻璃入口",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -1778,7 +1779,7 @@ const CHECKS = [
                 `手机菜单行内边距 ${rowStyle.paddingLeft}/${rowStyle.paddingRight}`);
                 const state = getComputedStyle(row, "::after");
                 h.assert(parseFloat(state.top) === 0 && parseFloat(state.left) === 0
-                    && parseFloat(state.borderTopLeftRadius) === 999,
+                    && parseFloat(state.borderTopLeftRadius) >= row.getBoundingClientRect().height / 2,
                 `手机菜单行状态层不是整行胶囊：${state.top}/${state.borderTopLeftRadius}`);
             }
             h.assert(getComputedStyle(menu).fontSize === `${t("menu.mobile.row.fontSize")}px`,
@@ -1951,7 +1952,7 @@ const CHECKS = [
     },
     {
         id: "MENU-03",
-        title: "自绘菜单外观：玻璃弹层、项高 24、内缩圆角状态层、勾选列共享、系统强调蓝高亮",
+        title: "自绘菜单外观：玻璃弹层、项高 menu.item.height、内缩圆角状态层、勾选列共享、系统强调蓝高亮",
         async run(shell, h) {
             const t = (name) => shell.t(name);
             const windowEl = h.dom(".pv-window");
@@ -2686,9 +2687,9 @@ const CHECKS = [
             const nav = h.dom(".pv-photo-nav");
             h.assert(!nav.hidden, "放大态未显示导航图");
             const navRect = nav.getBoundingClientRect();
-            h.assert(Math.abs((windowRect.left + fitAfter.x + fitAfter.w) - navRect.right - 12) <= 1,
+            h.assert(Math.abs((windowRect.left + fitAfter.x + fitAfter.w) - navRect.right - shell.t("nav.margin")) <= 1,
                 `导航图未贴适应区右缘 ${fitAfter.w}：${windowRect.left + fitAfter.x + fitAfter.w - navRect.right}`);
-            h.assert(Math.abs((windowRect.top + fitAfter.y + fitAfter.h) - navRect.bottom - 12) <= 1,
+            h.assert(Math.abs((windowRect.top + fitAfter.y + fitAfter.h) - navRect.bottom - shell.t("nav.margin")) <= 1,
                 `导航图未贴适应区下缘：${windowRect.top + fitAfter.y + fitAfter.h - navRect.bottom}`);
             app.fit();
         },
@@ -2794,8 +2795,8 @@ const CHECKS = [
             h.assert(tooltip.textContent === button.dataset.tooltip, `提示内容 ${tooltip.textContent}`);
             const hostRect = h.dom(".pv-window").getBoundingClientRect();
             const tooltipRect = tooltip.getBoundingClientRect();
-            const expectedLeft = Math.min(x + 12, hostRect.right - tooltipRect.width);
-            const expectedTop = Math.min(y + 16, hostRect.bottom - tooltipRect.height);
+            const expectedLeft = Math.min(x + t("tooltip.offset.x"), hostRect.right - tooltipRect.width);
+            const expectedTop = Math.min(y + t("tooltip.offset.y"), hostRect.bottom - tooltipRect.height);
             h.assert(tooltipRect.left >= expectedLeft - 1.5,
                 `提示未出现在指针右下：left ${tooltipRect.left}, x ${x}, 宽 ${tooltipRect.width}, 左右界 ${hostRect.right}`);
             h.assert(tooltipRect.top >= expectedTop - 1.5,
@@ -2806,7 +2807,7 @@ const CHECKS = [
             h.assert(style.backdropFilter === `blur(${t("shell.bar.blur.radius")}px)`, `提示模糊 ${style.backdropFilter}`);
             h.assert(style.borderTopWidth === "0px", `提示描边占用边框 ${style.borderTopWidth}`);
             assertGlassRing(h, tooltip, "悬停提示");
-            // TOOLBAR-04：macOS 紧凑提示条 8 点圆角、5×9 对称内边距。
+            // TOOLBAR-04：紧凑提示条圆角取 tooltip.cornerRadius，内边距取 tooltip.padding.*。
             h.assert(style.borderTopLeftRadius === `${t("tooltip.cornerRadius")}px`,
                 `提示圆角 ${style.borderTopLeftRadius}`);
             h.assert(style.paddingTop === `${t("tooltip.paddingTop")}px`
@@ -2921,8 +2922,10 @@ const CHECKS = [
             const rating = h.dom(".pv-control-rating");
             const ratingRect = rating.getBoundingClientRect();
             h.assert(!rating.classList.contains("is-compact"), "宽形态评分出现紧凑态");
-            h.assert(Math.round(ratingRect.height) === 224 && Math.round(ratingRect.width) === 44,
-                `宽形态评分胶囊 ${ratingRect.width}×${ratingRect.height}`);
+            const ratingLength = 6 * t("rating.control.slot") + 2 * t("rating.control.endInset");
+            h.assert(Math.round(ratingRect.height) === ratingLength
+                && Math.round(ratingRect.width) === t("shell.glass.button.size"),
+            `宽形态评分胶囊 ${ratingRect.width}×${ratingRect.height}`);
             const star = h.dom('.pv-control-rating-button[data-rating="3"]');
             const starRect = star.getBoundingClientRect();
             const slot = Math.min(starRect.width, starRect.height);
@@ -3051,7 +3054,7 @@ const CHECKS = [
             try {
                 // 缓存数量上限压到 1：把缓存收敛到一张（上屏 second 再上屏 first），
                 // 之后切到 second 必然未命中，才能验证黑屏加载路径。解码放慢到 8 倍，
-                // 让代理稳定超过 300 ms，露出加载提示的时序。
+                // 让代理稳定超过 status.loading.delay，露出加载提示的时序。
                 app.updateSettings({ cacheCount: 1 });
                 if (slow) shell.decoder.setLatencyMultiplier(8);
                 app.selectCard(second.id);
@@ -3121,7 +3124,7 @@ const CHECKS = [
     },
     {
         id: "STATE-03",
-        title: "写回失败星级不变、提示条出现并在 4s 后消失",
+        title: "写回失败星级不变、提示条出现并在超时后消失",
         async run(shell, h) {
             const { app } = shell;
             const photo = h.harborPhoto((entry) => entry.fault?.write === true);
@@ -3334,7 +3337,7 @@ const CHECKS = [
     },
     {
         id: "ANALYSIS-02",
-        title: "瓦片外轮廓宽 13px / 手机 11px、1px 透明占位描边、30% 纯黑底色，角标宽 4px 内缩定高 20px / 手机 2px 内缩定高 16px、四角 8px 圆角并分宽/手机两档字号",
+        title: "瓦片外轮廓圆角分宽/手机两档、透明占位描边与纯黑底色，角标内缩、定高、圆角与字号取对应令牌",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -3697,7 +3700,7 @@ const CHECKS = [
     },
     {
         id: "SIM-07",
-        title: "列布局面板与胶片栏同顶到文件栏底，行布局高 158、宽含停靠区",
+        title: "列布局面板与胶片栏同顶到文件栏底，行布局高取 film.band.height、宽含停靠区",
         async run(shell, h) {
             const { app } = shell;
             if (!app.capabilities.similarity) {
@@ -4041,7 +4044,7 @@ const CHECKS = [
     },
     {
         id: "SHELL-07",
-        title: "自动按 CSS 视口宽 <600 映射紧凑横向，显式行/列恒为宽形态，手机模式可检验",
+        title: "自动按紧凑宽度阈值映射紧凑横向，显式行/列恒为宽形态，手机模式可检验",
         async run(shell, h) {
             const { app } = shell;
             shell.setWindowSize(590, 800);
@@ -4068,7 +4071,7 @@ const CHECKS = [
     },
     {
         id: "SHELL-08",
-        title: "手机竖屏：顶行/分析/主图/胶片/底行、可选命令随设置重算、44 命中",
+        title: "手机竖屏：顶行/分析/主图/胶片/底行、可选命令随设置重算、按钮命中",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -4086,13 +4089,14 @@ const CHECKS = [
             h.assert(layout.nav.visible === false, "竖屏不应有刘海侧上下张");
             const slots = layout.control.slots;
             h.assert(slots.previous && slots.next && slots.rating && slots.command, "竖屏底部行槽位不全");
-            h.assert(slots.rating.h === 44 && slots.rating.w >= t("rating.compact.minLength"), "竖屏评分槽不符合 44 厚/紧凑下限");
+            h.assert(slots.rating.h === t("shell.glass.button.size") && slots.rating.w >= t("rating.compact.minLength"), "竖屏评分槽不符合按钮厚/紧凑下限");
             h.assert(layout.filter.toggle === null, "手机形态出现 AI 相似开关");
             const navCapsule = h.dom(".pv-control-capsule.is-nav");
             const commandCapsule = h.dom(".pv-control-capsule.is-command");
             const capsuleStyle = getComputedStyle(navCapsule);
             const navRect = navCapsule.getBoundingClientRect();
-            h.assert(Math.round(navRect.width) === 88 && Math.round(navRect.height) === 44,
+            h.assert(Math.round(navRect.width) === 2 * t("shell.glass.button.size")
+                && Math.round(navRect.height) === t("shell.glass.button.size"),
                 `竖屏上下张合体 ${navRect.width}×${navRect.height}`);
             h.assert(capsuleStyle.backgroundColor !== "rgba(0, 0, 0, 0)", "胶囊宿主无背景");
             h.assert(capsuleStyle.overflow === "hidden", "胶囊宿主未裁切段");
@@ -4101,7 +4105,8 @@ const CHECKS = [
             const phoneCommands = app.state.toolbar.phoneCommands.map((item) => item.command);
             h.assert(phoneCommands.length === 3, `竖屏可选命令 ${phoneCommands.length} 项`);
             const commandRect = commandCapsule.getBoundingClientRect();
-            h.assert(Math.round(commandRect.width) === 3 * commandSize && Math.round(commandRect.height) === 44,
+            h.assert(Math.round(commandRect.width) === 3 * commandSize
+                && Math.round(commandRect.height) === t("shell.glass.button.size"),
                 `竖屏可选命令合体 ${commandRect.width}×${commandRect.height}`);
             const navSegments = [...navCapsule.querySelectorAll(".pv-control-command-button")];
             const commandSegments = [...commandCapsule.querySelectorAll(".pv-control-command-button")];
@@ -4110,19 +4115,19 @@ const CHECKS = [
                 `可选命令合体段数 ${commandSegments.length} ≠ 生效命令 ${phoneCommands.length}（${phoneCommands.join("/")}）`);
             for (const segment of [...navSegments, ...commandSegments]) {
                 const rect = segment.getBoundingClientRect();
-                h.assert(Math.round(rect.width) === commandSize && Math.round(rect.height) === 44,
+                h.assert(Math.round(rect.width) === commandSize && Math.round(rect.height) === t("shell.glass.button.size"),
                     `合体段 ${rect.width}×${rect.height}`);
                 h.assert(getComputedStyle(segment).backgroundColor === "rgba(0, 0, 0, 0)", "合体段自绘底色");
                 h.assert(getComputedStyle(segment).borderTopWidth === "0px", "合体段自绘描边");
                 h.assert(segment.tabIndex === 0 && segment.getAttribute("aria-label"), "合体段不是独立可聚焦动作按钮");
             }
-            // SHELL-08：合体分段状态层按 4pt 同心内缩并取全圆角（44×44 段形成 36×36 正圆）。
+            // SHELL-08：合体分段状态层按 shell.glass.state.inset 同心内缩并取全圆角。
             const stateInset = t("shell.glass.state.inset");
             for (const segment of [...navSegments, ...commandSegments]) {
                 const state = stateLayer(segment);
                 h.assert(state.inset.every((value) => Math.abs(value - stateInset) <= 0.5),
                     `竖屏合体段状态层内缩 ${state.inset} ≠ ${stateInset}`);
-                h.assert(state.radius === 999, `竖屏合体段状态层圆角 ${state.radius} ≠ 999`);
+                h.assert(state.radius >= Math.min(state.width, state.height) / 2, `竖屏合体段状态层圆角 ${state.radius} 不足全圆`);
                 h.assert(Math.abs(state.width - (commandSize - stateInset * 2)) <= 0.5
                     && Math.abs(state.height - (commandSize - stateInset * 2)) <= 0.5,
                 `竖屏合体段状态层不是正圆：${state.width}×${state.height}`);
@@ -4137,7 +4142,7 @@ const CHECKS = [
                 && commandCapsule.querySelector('[role="tab"], [role="radio"], [role="tablist"], [role="radiogroup"]') === null,
             "可选命令被表达为互斥分段控件");
 
-            // SHELL-08：窗口变窄时命令组保持 44 段宽与右侧边距，收缩只发生在评分槽。
+            // SHELL-08：窗口变窄时命令组保持 shell.phone.command.size 段宽与右侧边距，收缩只发生在评分槽。
             shell.setWindowSize(360, 844);
             await h.tick(120);
             const narrow = app.state.layout.control.slots;
@@ -4210,7 +4215,8 @@ const CHECKS = [
             await h.tick(80);
             h.assert(app.state.layout.filter.entry !== null, "关闭胶片栏把筛选入口一起隐藏了");
             const entryRect = h.dom(".pv-filter-entry").getBoundingClientRect();
-            h.assert(Math.round(entryRect.width) === 44 && Math.round(entryRect.height) === 44,
+            h.assert(Math.round(entryRect.width) === t("shell.glass.button.size")
+                && Math.round(entryRect.height) === t("shell.glass.button.size"),
                 `关闭胶片栏后筛选入口 DOM ${entryRect.width}×${entryRect.height}`);
             h.assert(app.state.layout.control.slots.previous, "关闭胶片栏后上下张被误隐藏");
             h.assert(!h.dom(".pv-control-capsule.is-nav").hidden, "关闭胶片栏后上下张合体被误隐藏");
@@ -4252,20 +4258,23 @@ const CHECKS = [
             await h.tick(120);
             const layout = app.state.layout;
             h.assert(layout.orientation === "landscape", "横屏排布未生效");
-            h.assert(layout.panes.sideColumn.w >= 59 + 8 + layout.film.cardCross, "刘海侧列宽未容纳安全区与卡片");
-            h.assert(layout.filter.composite.w === 88 && layout.filter.entry.w === 44, "横屏筛选不是 88 合体");
+            h.assert(layout.panes.sideColumn.w >= layout.safe.notchInset + t("shell.phone.rowInset") + layout.film.cardCross,
+                "刘海侧列宽未容纳安全区与卡片");
+            h.assert(layout.filter.composite.w === 2 * t("shell.glass.button.size")
+                && layout.filter.entry.w === t("shell.glass.button.size"), "横屏筛选不是两段合体");
             h.assert(layout.filter.toggle === null, "手机横屏出现 AI 相似开关");
             h.assert(layout.nav.visible === true, "横屏上下张缺失");
             h.assert(layout.panes.analysisPane.w > 0 && layout.panes.controlPane.w > 0, "分析/控制列缺失");
             const slots = layout.control.slots;
             h.assert(slots.exif && slots.rating && slots.command, "横屏控制列缺少 EXIF、评分或命令槽");
-            h.assert(slots.exif.w === t("shell.glass.button.size"), "无衬底 EXIF 容器宽不是 44");
+            h.assert(slots.exif.w === t("shell.glass.button.size"), "无衬底 EXIF 容器宽不是 shell.glass.button.size");
             h.assert(Math.abs(slots.exif.x + slots.exif.w / 2
                 - (slots.command.x + t("shell.phone.command.size") / 2)) <= 0.01,
             "无衬底 EXIF 容器未与命令列同轴");
             h.assert(layout.panes.controlPane.w === t("shell.glass.button.size") + t("shell.phone.rowInset"),
                 `横屏控制列宽 ${layout.panes.controlPane.w}`);
-            h.assert(slots.commandSegments.map((segment) => segment.w).every((width) => width === 44), "横屏命令段不是 44");
+            h.assert(slots.commandSegments.map((segment) => segment.w)
+                .every((width) => width === t("shell.glass.button.size")), "横屏命令段宽不是 shell.glass.button.size");
             const phoneCommands = app.state.toolbar.phoneCommands.map((item) => item.command);
             h.assert(phoneCommands.length === 3, `横屏可选命令 ${phoneCommands.length} 项`);
             h.assert(slots.command.h === 3 * t("shell.phone.command.size"), `横屏命令胶囊高 ${slots.command.h}`);
@@ -4279,28 +4288,30 @@ const CHECKS = [
             const landCommand = h.dom(".pv-control-capsule.is-command");
             const landNavRect = landNav.getBoundingClientRect();
             const landCommandRect = landCommand.getBoundingClientRect();
-            h.assert(Math.round(landNavRect.width) === 88 && Math.round(landNavRect.height) === 44,
+            h.assert(Math.round(landNavRect.width) === 2 * t("shell.glass.button.size")
+                && Math.round(landNavRect.height) === t("shell.glass.button.size"),
                 `横屏上下张合体 ${landNavRect.width}×${landNavRect.height}`);
-            h.assert(Math.round(landCommandRect.width) === 44
+            h.assert(Math.round(landCommandRect.width) === t("shell.glass.button.size")
                 && Math.round(landCommandRect.height) === 3 * t("shell.phone.command.size"),
             `横屏命令合体 ${landCommandRect.width}×${landCommandRect.height}`);
             const landSegments = [...landCommand.querySelectorAll(".pv-control-command-button")];
             h.assert(landSegments.length === phoneCommands.length, "横屏命令段数与生效命令不符");
             for (const segment of landSegments) {
                 const rect = segment.getBoundingClientRect();
-                h.assert(Math.round(rect.width) === 44 && Math.round(rect.height) === 44,
+                h.assert(Math.round(rect.width) === t("shell.glass.button.size")
+                    && Math.round(rect.height) === t("shell.glass.button.size"),
                     `横屏命令段 ${rect.width}×${rect.height}`);
                 h.assert(segment.tabIndex === 0 && segment.getAttribute("aria-label"), "横屏命令段不是独立可聚焦动作按钮");
             }
-            // SHELL-09：竖排合体段状态层同样 4pt 同心内缩 + 全圆角（44×44 段形成 36×36 正圆）。
+            // SHELL-09：竖排合体段状态层同样按 shell.glass.state.inset 同心内缩 + 全圆角。
             const verticalInset = t("shell.glass.state.inset");
             for (const segment of landSegments) {
                 const state = stateLayer(segment);
                 h.assert(state.inset.every((value) => Math.abs(value - verticalInset) <= 0.5),
                     `横屏命令段状态层内缩 ${state.inset} ≠ ${verticalInset}`);
-                h.assert(state.radius === 999, `横屏命令段状态层圆角 ${state.radius} ≠ 999`);
-                h.assert(Math.abs(state.width - (44 - verticalInset * 2)) <= 0.5
-                    && Math.abs(state.height - (44 - verticalInset * 2)) <= 0.5,
+                h.assert(state.radius >= Math.min(state.width, state.height) / 2, `横屏命令段状态层圆角 ${state.radius} 不足全圆`);
+                h.assert(Math.abs(state.width - (t("shell.glass.button.size") - verticalInset * 2)) <= 0.5
+                    && Math.abs(state.height - (t("shell.glass.button.size") - verticalInset * 2)) <= 0.5,
                 `横屏命令段状态层不是正圆：${state.width}×${state.height}`);
             }
             const landNavSegments = [...landNav.querySelectorAll(".pv-control-command-button")];
@@ -4308,14 +4319,15 @@ const CHECKS = [
             for (const segment of landNavSegments) {
                 const state = stateLayer(segment);
                 h.assert(state.inset.every((value) => Math.abs(value - verticalInset) <= 0.5)
-                    && state.radius === 999 && Math.abs(state.width - 36) <= 0.5,
+                    && state.radius >= Math.min(state.width, state.height) / 2
+                    && Math.abs(state.width - (t("shell.glass.button.size") - verticalInset * 2)) <= 0.5,
                 `横屏上下张段状态层 "${state.inset}"/${state.radius}/${state.width}`);
             }
             assertGlassRing(h, landCommand, "手机横屏命令合体");
             h.deepEqual(landSegments.map((segment) => segment.dataset.command), phoneCommands,
                 "横屏可选命令不是从上到下按设置顺序");
             h.assert(landSegments.every((segment, index) => Math.abs(
-                segment.getBoundingClientRect().top - (landCommandRect.top + index * 44)) <= 1),
+                segment.getBoundingClientRect().top - (landCommandRect.top + index * t("shell.glass.button.size"))) <= 1),
             "横屏命令段未在胶囊内自上下等分");
             h.assert(landCommand.getAttribute("role") === "group"
                 && landCommand.querySelector('[role="tab"], [role="radio"], [role="tablist"], [role="radiogroup"]') === null,
@@ -4363,7 +4375,7 @@ const CHECKS = [
             h.assert(offCommands.indexOf("Previous") < offCommands.indexOf("Next"),
                 "横屏独立上下张未保持目录顺序");
             h.assert(Math.round(h.dom(".pv-control-capsule.is-command").getBoundingClientRect().height)
-                === 3 * 44, "横屏命令组三项高度不符");
+                === 3 * t("shell.phone.command.size"), "横屏命令组三项高度不符");
             app.toggleNavigation();
             await h.tick(120);
 
@@ -4389,8 +4401,8 @@ const CHECKS = [
             const ratingRect = h.dom(".pv-control-rating").getBoundingClientRect();
             h.assert(Math.abs(filterRect.left - windowRect.left - mirrored.filter.entry.x) <= 1,
                 `镜像筛选 DOM x ${filterRect.left - windowRect.left} ≠ ${mirrored.filter.entry.x}`);
-            h.assert(Math.abs(ratingRect.left - windowRect.left - 10) <= 1,
-                `镜像控制内容未保留窗口侧 10：${ratingRect.left - windowRect.left}`);
+            h.assert(Math.abs(ratingRect.left - windowRect.left - mirrored.control.slots.rating.visual.x) <= 1,
+                `镜像控制内容未落在布局槽位 x：${ratingRect.left - windowRect.left} ≠ ${mirrored.control.slots.rating.visual.x}`);
             app.updateSettings({ hotkeys: originalHotkeys });
             shell.setSafeArea(null);
         },
@@ -4559,7 +4571,7 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-05b",
-        title: "横排 EXIF 按栏底分态叠色、竖排无衬底与 700 值字重；宽形态随控制文档滚动，手机竖屏留在全窗层",
+        title: "横排 EXIF 按栏底分态叠色、竖排无衬底与 toolbar.exif.value.fontWeight 值字重；宽形态随控制文档滚动，手机竖屏留在全窗层",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
@@ -4582,12 +4594,12 @@ const CHECKS = [
             const embeddedRing = ringStyle(embedded);
             h.assert(embeddedRing.content === "none" || embeddedRing.content === "normal",
                 `横排 EXIF 误画方向性亮描边：${embeddedRing.content}`);
-            // TOOLBAR-05：无单位令牌修复后 Web 值取 700，而不是继承的 600。
+            // TOOLBAR-05：Web 平台覆盖后的 toolbar.exif.value.fontWeight 注入 CSS 变量。
             const exifValue = h.dom(".pv-control-exif-value");
-            h.assert(getComputedStyle(exifValue).fontWeight === "700",
-                `EXIF 值字重 ${getComputedStyle(exifValue).fontWeight} ≠ 700`);
+            h.assert(getComputedStyle(exifValue).fontWeight === String(t("toolbar.exif.value.fontWeight")),
+                `EXIF 值字重 ${getComputedStyle(exifValue).fontWeight} ≠ ${t("toolbar.exif.value.fontWeight")}`);
             h.assert(getComputedStyle(document.documentElement)
-                .getPropertyValue("--pv-toolbar-exif-value-fontWeight").trim() === "700",
+                .getPropertyValue("--pv-toolbar-exif-value-fontWeight").trim() === String(t("toolbar.exif.value.fontWeight")),
             "平台覆盖令牌未注入 CSS 变量");
 
             app.setLayoutModeOverride("col");
@@ -4623,7 +4635,7 @@ const CHECKS = [
                 `滚动滑块拖动色 ${getComputedStyle(indicator).backgroundColor}`);
             indicator.classList.remove("is-dragging");
             h.assert(Math.abs(parseFloat(indicatorStyle.left)
-                - (scroll.clientWidth - t("scrollbar.inset") - t("scrollbar.thickness"))) <= 0.5,
+                - (scroll.clientWidth - t("scrollbar.margin") - t("scrollbar.thickness"))) <= 0.5,
             `滚动指示未贴右缘：${indicatorStyle.left}`);
 
             app.setLayoutModeOverride("phone");
@@ -4724,7 +4736,7 @@ const CHECKS = [
     },
     {
         id: "FILTER-07@mac",
-        title: "mac 配置档：列布局 42 让位、行三枚按钮 / 列单胶囊，其余与默认档一致",
+        title: "mac 配置档：列布局 shell.filter.leadingInset 让位、行三枚按钮 / 列单胶囊，其余与默认档一致",
         async run(shell, h) {
             const { app } = shell;
             if (shell.t.profile !== "mac") return;
@@ -4733,13 +4745,17 @@ const CHECKS = [
             shell.setWindowSize(1200, 850);
             await h.tick(100);
             const col = app.state.layout;
-            h.assert(col.filter.kind === "capsule", `mac 列布局未回退 90 胶囊：${col.filter.kind}`);
-            h.assert(col.filter.leadingInset === t("shell.filter.leadingInset"), "mac 列布局未使用 42 让位");
-            h.assert(col.filter.composite.w === 90 && col.filter.composite.h === 44,
+            h.assert(col.filter.kind === "capsule", `mac 列布局未回退 filter.control.width 胶囊：${col.filter.kind}`);
+            h.assert(col.filter.leadingInset === t("shell.filter.leadingInset"), "mac 列布局未使用 shell.filter.leadingInset 让位");
+            h.assert(col.filter.composite.w === t("filter.control.width")
+                && col.filter.composite.h === t("shell.glass.button.size"),
                 `mac 列胶囊 ${col.filter.composite.w}×${col.filter.composite.h}`);
-            h.assert(col.filter.toggle.w === 90 && col.filter.toggle.h === 44,
+            h.assert(col.filter.toggle.w === t("filter.toggle.width")
+                && col.filter.toggle.h === t("shell.glass.button.size"),
                 `mac 列 AI 开关 ${col.filter.toggle.w}×${col.filter.toggle.h}`);
-            h.assert(col.filter.bar.h === 148, `mac 列筛选带高 ${col.filter.bar.h}`);
+            const colBarHeight = t("shell.filter.leadingInset") + 2 * t("shell.glass.button.size")
+                + t("shell.glass.group.gap") + t("filter.margin");
+            h.assert(col.filter.bar.h === colBarHeight, `mac 列筛选带高 ${col.filter.bar.h} ≠ ${colBarHeight}`);
             h.assert(col.exif.variant === "bare", "mac 列布局 EXIF 仍有衬底");
             h.assert(col.exif.frame.w === t("shell.glass.button.size"), `mac 纵向 EXIF 容器宽 ${col.exif.frame.w}`);
             h.assert(col.control.paneCross === t("shell.glass.button.size") + 2 * t("toolbar.padding"),
@@ -4747,7 +4763,8 @@ const CHECKS = [
             const windowRect = h.dom(".pv-window").getBoundingClientRect();
             const capsule = h.dom(".pv-filter-entry");
             const capsuleRect = capsule.getBoundingClientRect();
-            h.assert(!capsule.hidden && Math.round(capsuleRect.width) === 90 && Math.round(capsuleRect.height) === 44,
+            h.assert(!capsule.hidden && Math.round(capsuleRect.width) === t("filter.control.width")
+                && Math.round(capsuleRect.height) === t("shell.glass.button.size"),
                 `mac 列胶囊 DOM ${capsuleRect.width}×${capsuleRect.height}`);
             const exifBlock = h.dom(".pv-control-exif-block");
             h.assert(exifBlock.classList.contains("is-bare") && !exifBlock.classList.contains("is-block"),
@@ -4762,7 +4779,7 @@ const CHECKS = [
                 `mac 行筛选带高 ${rowLayout.filter.bar.h}`);
             h.assert(rowLayout.film.scroll.y === rowLayout.filter.bar.h,
                 `mac 行胶片带 y ${rowLayout.film.scroll.y}`);
-            h.assert(rowLayout.filter.toggle.h === rowHeight, "mac 行 AI 开关不是 28 高");
+            h.assert(rowLayout.filter.toggle.h === rowHeight, "mac 行 AI 开关不是 filter.row.height 高");
             const sort = h.domAll(".pv-popup.is-segment")[0];
             const sortRect = sort.getBoundingClientRect();
             h.assert(Math.round(sortRect.width) === rowLayout.filter.controls.sort.w
@@ -4839,7 +4856,7 @@ const CHECKS = [
             h.deepEqual(macCol.control.groups, col.control.groups, "mac 档改变了控制栏分组几何");
             h.deepEqual(macCol.exif.frame, col.exif.frame, "mac 档改变了 EXIF 几何");
             h.assert(col.filter.leadingInset === t("filter.margin"), "默认档列布局未从外边距起排");
-            h.assert(macCol.filter.leadingInset === t("shell.filter.leadingInset"), "mac 列布局未取 42 让位");
+            h.assert(macCol.filter.leadingInset === t("shell.filter.leadingInset"), "mac 列布局未取 shell.filter.leadingInset 让位");
             h.assert(macCol.filter.leadingInset - col.filter.leadingInset
                 === t("shell.filter.leadingInset") - t("filter.margin"), "让位差值不是标题栏高");
             h.assert(col.overlays.dragzone === null && macCol.overlays.dragzone?.height === t("shell.titlebar.height"),
@@ -4937,10 +4954,13 @@ const CHECKS = [
             const entryNodes = entries();
             h.assert(entryNodes.length === ratingSources(card).length,
                 `浮窗条目 ${entryNodes.length} ≠ 来源 ${ratingSources(card).length}`);
+            const metrics = ratingSourcesMetrics(t);
+            h.assert(metrics.infoHeight > 0, "来源浮窗信息行高未由布局指标提供");
             for (const entry of entryNodes) {
                 const box = entry.getBoundingClientRect();
                 h.assert(Math.round(box.width) === entryWidth, `条目宽 ${box.width} ≠ ${entryWidth}`);
-                h.assert(Math.round(box.height) === 68, `短名条目高 ${box.height} ≠ 68`);
+                h.assert(Math.round(box.height) === metrics.shortEntryHeight,
+                    `短名条目高 ${box.height} ≠ ${metrics.shortEntryHeight}`);
                 h.assert(getComputedStyle(entry).paddingLeft === `${t("popup.ratingSources.entryPadding")}px`,
                     `条目左内边距 ${getComputedStyle(entry).paddingLeft}`);
                 h.assert(getComputedStyle(entry).paddingRight === `${t("popup.ratingSources.entryPadding")}px`,
@@ -4975,8 +4995,9 @@ const CHECKS = [
             h.assert(sourceHover !== null && sourceHover.borderRadius === "50%"
                 && colorMatches(sourceHover.backgroundColor, t("color.menu.item.hover")),
             `来源星槽悬停不是槽内正圆：${JSON.stringify(sourceHover)}`);
-            // 两个短名条目：4 + 68 + 8 + 68 + 4 = 152。
-            h.assert(Math.round(popup().clientHeight) === 152, `浮窗内容高 ${popup().clientHeight} ≠ 152`);
+            const shortPopupHeight = ratingSourcesHeight(t, [false, false]);
+            h.assert(Math.round(popup().clientHeight) === shortPopupHeight,
+                `浮窗内容高 ${popup().clientHeight} ≠ ${shortPopupHeight}`);
             const separator = popup().querySelector(".pv-rating-source-sep");
             h.assert(separator, "条目之间缺少分隔线");
             h.assert(Math.round(separator.getBoundingClientRect().height) === t("popup.ratingSources.dividerHeight"),
@@ -5225,7 +5246,7 @@ const CHECKS = [
                 h.assert(popup() === null, `第 ${round + 1} 次外部点击未关闭浮窗`);
             }
 
-            // 长文件名：独占首行、保留首尾中间省略，标签与状态第二行居右，条目高 88。
+            // 长文件名：独占首行、保留首尾中间省略，标签与状态第二行居右，条目高取 longEntryHeight。
             const longName = "DSC01200_LONG_FILENAME_FOR_RATING_SOURCES_LAYOUT_CHECK.JPG";
             const longSource = ratingSources(h.cardByPhotoId(target.photo.id))[0];
             const originalName = longSource.photo.name;
@@ -5237,8 +5258,8 @@ const CHECKS = [
             await h.tick(80);
             const longEntry = entries()[0];
             h.assert(longEntry.classList.contains("is-long"), "长文件名未切换双行");
-            h.assert(Math.round(longEntry.getBoundingClientRect().height) === 88,
-                `长名条目高 ${longEntry.getBoundingClientRect().height} ≠ 88`);
+            h.assert(Math.round(longEntry.getBoundingClientRect().height) === ratingSourcesMetrics(t).longEntryHeight,
+                `长名条目高 ${longEntry.getBoundingClientRect().height} ≠ ${ratingSourcesMetrics(t).longEntryHeight}`);
             const longNameNode = longEntry.querySelector(".pv-rating-source-name");
             const longMeta = longEntry.querySelector(".pv-rating-source-meta");
             h.assert(longNameNode.getAttribute("aria-label") === longName, "长名完整名称未保留在 aria-label");
@@ -5248,9 +5269,12 @@ const CHECKS = [
             h.assert(longNameNode.textContent.startsWith(longName.slice(0, 4))
                 && longNameNode.textContent.endsWith(".JPG"), "长名未保留首尾（中间省略）");
             h.assert(longNameNode.scrollWidth <= longNameNode.clientWidth + 1, "长名超出浮窗内容宽");
+            const longMetrics = ratingSourcesMetrics(t);
             h.assert(Math.round(longMeta.getBoundingClientRect().top - longNameNode.getBoundingClientRect().top)
-                === 16 + t("popup.ratingSources.metaLineGap"), "长名第二行行距不符");
-            h.assert(Math.round(popup().clientHeight) === 172, `长名浮窗内容高 ${popup().clientHeight} ≠ 172`);
+                === longMetrics.infoHeight + t("popup.ratingSources.metaLineGap"), "长名第二行行距不符");
+            const longPopupHeight = ratingSourcesHeight(t, [false, true]);
+            h.assert(Math.round(popup().clientHeight) === longPopupHeight,
+                `长名浮窗内容高 ${popup().clientHeight} ≠ ${longPopupHeight}`);
             h.key("Escape");
             await h.tick(60);
             longSource.photo.name = originalName;
@@ -5297,7 +5321,7 @@ const CHECKS = [
             await h.tick(160);
             h.assert(popup() === null, "检查结束时残留浮窗");
 
-            // RATING-04：手机条目浮窗取 iOS 的 24 点圆角，并保持 8 点贴边。
+            // RATING-04：手机条目浮窗圆角取 rating.popup.cornerRadius，贴边取 popup.ratingSources.edgeMargin。
             app.setLayoutModeOverride("phone");
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
             shell.setWindowSize(390, 844);
@@ -5425,7 +5449,7 @@ const CHECKS = [
             await h.tick(40);
             h.assert(roots().length === 0, "Esc 未关闭浮窗");
 
-            // 手机竖屏紧凑态：从 44 圆钮的紧凑入口触发冲突来源浮窗，向上展开。
+            // 手机竖屏紧凑态：从 shell.glass.button.size 圆钮的紧凑入口触发冲突来源浮窗，向上展开。
             shell.setSafeArea({ top: 59, right: 0, bottom: 34, left: 0 });
             shell.setWindowSize(390, 844);
             app.openFolder("harbor", { target: target.photo.id });
