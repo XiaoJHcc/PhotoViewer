@@ -112,6 +112,10 @@ internal static class WindowsToolsAcceptance
             // 五张瓦片按 3+2 同宽网格排列,两排正方形上沿必须齐平。
             window.Root.UpdateLayout();
             var dinoTiles = window.DiagnosticPage.Tiles;
+            Require(dinoTiles.All(tile => string.IsNullOrEmpty(tile.LabelText)),
+                "DINO 诊断瓦片不应显示左上角标签");
+            Require(dinoTiles.All(tile => !string.IsNullOrWhiteSpace(tile.CaptionText)),
+                "DINO 诊断瓦片缺少底部说明文字");
             double minSide = dinoTiles.Min(tile => tile.Side);
             double maxSide = dinoTiles.Max(tile => tile.Side);
             Require(minSide > 0 && maxSide - minSide <= 1,
@@ -129,12 +133,18 @@ internal static class WindowsToolsAcceptance
             main.Tools.DinoPresenter.OnTileClicked(0.25, 0.25);
             await WaitAsync(() => main.Tools.DinoPresenter.RefGridX == 8 && main.Tools.DinoPresenter.RefGridY == 8,
                 "DINO 瓦片点击重算 cosine 参考点");
-            checks.Add($"PASS DINO diagnostics: 5 tiles ({maxSide:0}px wide, 3+2 top-aligned), status = {window.DiagnosticPage.StatusText}, click sets reference patch 8,8");
+            await WaitAsync(() => dinoTiles[2].CaptionText == Strings.Tools.DiagTileCosine(8, 8),
+                "DINO cosine 瓦片底部说明未随参考点更新");
+            checks.Add($"PASS DINO diagnostics: 5 tiles ({maxSide:0}px wide, 3+2 top-aligned, captions only), status = {window.DiagnosticPage.StatusText}, click sets reference patch 8,8");
 #else
             Require(window.DiagnosticPage.TileCount == 3, "CV 瓦片数不是 3");
             Require(window.DiagnosticPage.HasThumbnail, "CV 缩略图瓦片没有位图");
             window.Root.UpdateLayout();
             var cvTiles = window.DiagnosticPage.Tiles;
+            Require(cvTiles.All(tile => string.IsNullOrEmpty(tile.LabelText)),
+                "CV 诊断瓦片不应显示左上角标签");
+            Require(cvTiles.All(tile => !string.IsNullOrWhiteSpace(tile.CaptionText)),
+                "CV 诊断瓦片缺少底部说明文字");
             double minSide = cvTiles.Min(tile => tile.Side);
             double maxSide = cvTiles.Max(tile => tile.Side);
             Require(minSide > 0 && maxSide - minSide <= 1,
@@ -152,7 +162,7 @@ internal static class WindowsToolsAcceptance
             var fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(main.CurrentFile!, CancellationToken.None);
             Require(fingerprint == null || await PhotoDatabase.ReadCvGridAsync(fingerprint) == null,
                 "CV 诊断页现算写入了 photos.cv_grid");
-            checks.Add($"PASS CV diagnostics: 3 tiles in one row ({maxSide:0}px wide, top-aligned), status = {window.DiagnosticPage.StatusText}, shared crosshair, current-photo compute stays in memory (no cv_grid write)");
+            checks.Add($"PASS CV diagnostics: 3 tiles in one row ({maxSide:0}px wide, top-aligned, captions only), status = {window.DiagnosticPage.StatusText}, shared crosshair, current-photo compute stays in memory (no cv_grid write)");
 #endif
 
             var previous = window;

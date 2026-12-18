@@ -239,7 +239,7 @@ public static class DesignTokens
     public const uint ColorToolbarCommandActiveForeground = 0xFF0A84FFu;
     /// <summary>color.toolbar.command.background（color） TOOLBAR-01：评分快捷命令星形内叠数字的深色文字（以及非玻璃平绘命令按钮底色）。</summary>
     public const uint ColorToolbarCommandBackground = 0xFF333333u;
-    /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边（Windows 显式；Android 只填充不描边）。</summary>
+    /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边色；Android 用于设置重排芯片描边。</summary>
     public const uint ColorToolbarCommandBorder = 0xFF555555u;
     /// <summary>color.toolbar.disabled.content.alpha（ratio） TOOLBAR-10：自绘控件禁用只把内容降到该不透明度，底色与描边保持常态；原生控件可用系统禁用外观，但须仍清楚可辨。</summary>
     public const double ColorToolbarDisabledContentAlpha = 0.42;
@@ -591,11 +591,11 @@ public static class DesignTokens
     public const double MenuWebItemCornerRadius = 7.0;
     /// <summary>menu.web.item.inset（pt） MENU-03：桌面玻璃菜单项状态层相对面板左右边缘的内缩。</summary>
     public const double MenuWebItemInset = 5.0;
-    /// <summary>motion.analysis.fallback.delay（ms） ANALYSIS-01：分析栏回退计算前的延迟（先保主图浏览性能）；WindowsLayout 与共享 AnalysisPresenter 各存一份。</summary>
+    /// <summary>motion.analysis.fallback.delay（ms） ANALYSIS-01：分析栏回退计算前的延迟（先保主图浏览性能），由共享 AnalysisPresenter 维护。</summary>
     public const int MotionAnalysisFallbackDelay = 500;
     /// <summary>motion.analysis.fallback.yieldTimeout（ms） ANALYSIS-09：未提取回退在让位等待主图上屏与缩略图通道空闲时的最长等待。</summary>
     public const int MotionAnalysisFallbackYieldTimeout = 5000;
-    /// <summary>motion.film.scroll.duration（ms） FILM-02：胶片栏显式定位动画时长（共享 FilmstripAnimation 0.35 s；Windows 字面量 350）。</summary>
+    /// <summary>motion.film.scroll.duration（ms） FILM-02：胶片栏显式定位动画时长，四端共用共享 FilmstripAnimation 实现。</summary>
     public const int MotionFilmScrollDuration = 350;
     /// <summary>motion.film.scroll.negligibleThreshold（pt） FILM-02：起止位移两轴都小于该值时直接定位，不播放动画。</summary>
     public const double MotionFilmScrollNegligibleThreshold = 1.0;
@@ -973,7 +973,7 @@ public static class DesignTokens
     public const double SimPanelMargin = 4.0;
     /// <summary>sim.panel.maxWidthRatio（ratio） SIM-07：行布局相似面板宽度上限占可用宽度的比例；小于最小宽时以可用宽度一半为准。</summary>
     public const double SimPanelMaxWidthRatio = 0.5;
-    /// <summary>sim.panel.minHeight（pt） SIM-01：相似聚类面板最小高（共享几何仍引用）；SIM-07 行布局面板高取 sim.list.cross，本值不再约束主屏几何。</summary>
+    /// <summary>sim.panel.minHeight（pt） SIM-01：相似聚类面板最小高；SIM-07 行布局面板高取 sim.list.cross。</summary>
     public const double SimPanelMinHeight = 154.0;
     /// <summary>sim.panel.minWidth（pt） SIM-01：相似聚类面板最小宽（空态占位与行布局封顶下限）。</summary>
     public const double SimPanelMinWidth = 106.0;

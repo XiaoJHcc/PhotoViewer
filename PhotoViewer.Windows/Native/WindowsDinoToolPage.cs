@@ -228,8 +228,8 @@ internal sealed class WindowsDinoToolPage : Grid
         SyncBitmap(_sharpnessTile, _presenter.SharpnessTile, ref _sharpnessSource, aspect, upscale: true);
 
         _shakeTile.SetAspect(aspect);
-        _shakeTile.SetLabel(_presenter.ShakeTile.ShortLabel);
-        _shakeTile.SetCaption(CaptionFor(_presenter.ShakeTile));
+        _shakeTile.SetLabel(null);
+        _shakeTile.SetCaption(_presenter.ShakeTile.Caption);
         var background = _presenter.ShakeTile.Background;
         var shakeField = _presenter.ShakeTile.ShakeField;
         if (background == null && shakeField == null)
@@ -271,7 +271,7 @@ internal sealed class WindowsDinoToolPage : Grid
     }
 
     /// <summary>
-    /// 同步单张瓦片:aspect/标签/说明/占位与位图引用。源为空时无条件清掉旧图与缓存引用,
+    /// 同步单张瓦片:aspect/说明/占位与位图引用。源为空时无条件清掉旧图与缓存引用,
     /// 只比较引用会漏掉"代际重置后源与缓存都为 null"的情形,旧图会留在瓦片上(与分析栏同一修正)。
     /// </summary>
     /// <param name="view">目标瓦片</param>
@@ -287,8 +287,8 @@ internal sealed class WindowsDinoToolPage : Grid
         bool upscale)
     {
         view.SetAspect(aspect);
-        view.SetLabel(tile.ShortLabel);
-        view.SetCaption(CaptionFor(tile));
+        view.SetLabel(null);
+        view.SetCaption(tile.Caption);
         if (tile.Source == null)
         {
             source = null;
@@ -307,12 +307,6 @@ internal sealed class WindowsDinoToolPage : Grid
 
         view.SetPlaceholder(tile.Placeholder);
     }
-
-    /// <summary>说明文字与角标重复时只占一行。</summary>
-    /// <param name="tile">瓦片状态</param>
-    /// <returns>说明文字;null 表示隐藏</returns>
-    private static string? CaptionFor(AnalysisTile tile)
-        => string.Equals(tile.Caption, tile.ShortLabel, StringComparison.Ordinal) ? null : tile.Caption;
 
     /// <summary>把 presenter 的准星同步到本页全部瓦片(标准版三张瓦片共享同一准星,EDITION-04)。</summary>
     private void SyncCrosshair()
@@ -341,16 +335,17 @@ internal sealed class WindowsDinoToolPage : Grid
     }
 
     /// <summary>创建统一点击语义的诊断瓦片。</summary>
-    /// <param name="label">初始药丸标签</param>
+    /// <param name="caption">底部说明文字</param>
     /// <returns>瓦片</returns>
-    private WindowsDiagnosticTile CreateTile(string label)
+    private WindowsDiagnosticTile CreateTile(string caption)
     {
         var tile = new WindowsDiagnosticTile
         {
             TileClicked = OnTileClicked,
             BackgroundClicked = ClearCrosshair,
         };
-        tile.SetLabel(label);
+        tile.SetLabel(null);
+        tile.SetCaption(caption);
         return tile;
     }
 

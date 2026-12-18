@@ -12,6 +12,7 @@ using PhotoViewer.Core.Platform;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
+using PhotoViewer.ViewModels.Settings;
 using Windows.Foundation;
 
 namespace PhotoViewer.Windows.Native;
@@ -138,6 +139,7 @@ internal sealed class WindowsSimilarityPanel : Grid
         Children.Add(_frame);
 
         _main.PropertyChanged += OnMainChanged;
+        _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
         _panel.PropertyChanged += OnPanelChanged;
         _isRowLayout = _main.IsRowLayout;
         ApplyOrientation();
@@ -145,10 +147,14 @@ internal sealed class WindowsSimilarityPanel : Grid
         Refresh();
     }
 
+    /// <summary>面板宽度因停靠区内容或列表项数变化时通知主窗口重排。</summary>
+    internal event Action? LayoutSizeChanged;
+
     /// <summary>释放订阅。</summary>
     public void Detach()
     {
         _main.PropertyChanged -= OnMainChanged;
+        _main.Settings.PresentationChanged -= OnSettingsPresentationChanged;
         _panel.PropertyChanged -= OnPanelChanged;
         if (_repeater is { } repeater)
         {
@@ -229,7 +235,10 @@ internal sealed class WindowsSimilarityPanel : Grid
         }
 
         _dockedActions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return SimilarityPanelGeometry.DockWidth(_dockedActions.DesiredSize.Width);
+        // DesiredSize 已含动作区自身左右外边距;DockWidth 会再补两侧 sim.dock.margin,先扣除避免重复。
+        double contentWidth = Math.Max(0,
+            _dockedActions.DesiredSize.Width - _dockedActions.Margin.Left - _dockedActions.Margin.Right);
+        return SimilarityPanelGeometry.DockWidth(contentWidth);
     }
 
     /// <summary>应用当前方向的列表轴与动作区停靠位置。</summary>
@@ -240,7 +249,8 @@ internal sealed class WindowsSimilarityPanel : Grid
         _scroll.VerticalScrollMode = _isRowLayout ? ScrollMode.Disabled : ScrollMode.Enabled;
         _scroll.HorizontalScrollBarVisibility = _isRowLayout ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         _scroll.VerticalScrollBarVisibility = _isRowLayout ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        _frame.VerticalAlignment = _isRowLayout ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+        // SIM-07:行布局填满主窗口分配的 155 高,列布局填满文件栏高。
+        _frame.VerticalAlignment = VerticalAlignment.Stretch;
 
         Grid.SetRow(_dockedActions, _isRowLayout ? 0 : 1);
         Grid.SetColumn(_dockedActions, _isRowLayout ? 1 : 0);
@@ -254,10 +264,69 @@ internal sealed class WindowsSimilarityPanel : Grid
                 DesignTokens.SimDockMargin,
                 DesignTokens.SimListPadding);
         _dockedActions.VerticalAlignment = _isRowLayout ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        if (_repeater is { } repeater)
+        {
+            ApplyRepeaterLayout(repeater);
+        }
+    }
+
+    /// <summary>SIM-07:行布局列表在 155 高描边内垂直居中,列布局列表贴顶居中。</summary>
+    /// <param name="repeater">列表容器。</param>
+    private void ApplyRepeaterLayout(ItemsRepeater repeater)
+    {
+        if (_isRowLayout)
+        {
+            repeater.VerticalAlignment = VerticalAlignment.Center;
+            repeater.HorizontalAlignment = HorizontalAlignment.Left;
+            repeater.Margin = new Thickness(DesignTokens.SimEmptyMargin, 0, DesignTokens.SimEmptyMargin, 0);
+        }
+        else
+        {
+            repeater.VerticalAlignment = VerticalAlignment.Top;
+            repeater.HorizontalAlignment = HorizontalAlignment.Center;
+            repeater.Margin = new Thickness(DesignTokens.SimEmptyMargin);
+        }
     }
 
     /// <summary>面板状态变化:合并到一轮刷新。</summary>
     private void OnPanelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ScheduleRefresh();
+
+    /// <summary>面板宽度是否发生变化(含 NaN 与有限值互变)。</summary>
+    private static bool WidthChanged(double previous, double current)
+    {
+        if (double.IsNaN(previous) || double.IsNaN(current))
+        {
+            return double.IsNaN(previous) != double.IsNaN(current);
+        }
+
+        return Math.Abs(previous - current) > 0.5;
+    }
+
+    /// <summary>设置展示影响:星级显隐切换时刷新已实现卡片。</summary>
+    /// <param name="impact">本次设置变化影响的主屏区域。</param>
+    private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
+    {
+        if ((impact & SettingsChangeImpact.Rating) != 0 && _repeater is { } repeater)
+        {
+            RefreshCardRatingVisibility(repeater);
+        }
+    }
+
+    /// <summary>递归刷新已实现卡片的星级显隐。</summary>
+    private void RefreshCardRatingVisibility(DependencyObject container)
+    {
+        if (container is WindowsThumbnailCard card)
+        {
+            card.SetShowRating(_main.Settings.ShowRating);
+            return;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(container);
+        for (int index = 0; index < children; index++)
+        {
+            RefreshCardRatingVisibility(VisualTreeHelper.GetChild(container, index));
+        }
+    }
 
     /// <summary>布局方向变化时重排。</summary>
     private void OnMainChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -312,7 +381,12 @@ internal sealed class WindowsSimilarityPanel : Grid
             // 文本在上一步才落定，这里重算才能量到新的自然宽。
             if (_isRowLayout && _availableWidth > 1)
             {
+                double previousWidth = Width;
                 SetAvailableWidth(_availableWidth, hasItems, _panel.SimilarItems.Count);
+                if (WidthChanged(previousWidth, Width))
+                {
+                    LayoutSizeChanged?.Invoke();
+                }
             }
         }
         catch (Exception ex)
@@ -331,13 +405,13 @@ internal sealed class WindowsSimilarityPanel : Grid
         // 新旧容器共用一份会把上一个容器的实现状态当成当前状态。
         _stackLayout = new StackLayout { Orientation = Orientation.Vertical, Spacing = FilmstripGeometry.Spacing };
         ApplyOrientation();
-        return new ItemsRepeater
+        var repeater = new ItemsRepeater
         {
             Layout = _stackLayout,
             ItemTemplate = new ItemFactory(this),
-            Margin = new Thickness(DesignTokens.SimEmptyMargin),
-            VerticalAlignment = VerticalAlignment.Top,
         };
+        ApplyRepeaterLayout(repeater);
+        return repeater;
     }
 
     /// <summary>

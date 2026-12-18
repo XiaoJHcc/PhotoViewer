@@ -42,6 +42,9 @@ namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsMainWindow
 {
+    /// <summary>窗口当前是否处于激活态。</summary>
+    private bool _windowActive = true;
+
     /// <summary>
     /// 列布局文件栏顶部的常态静态层(SHELL-02):筛选条上方标题栏高度带显示应用图标与当前文件夹名,
     /// 标题栏出现时隐藏并由标题栏在同一坐标绘制图标与完整标题;纯展示,不参与命中。
@@ -396,15 +399,20 @@ internal sealed partial class WindowsMainWindow
             return;
         }
 
+        _windowActive = true;
         RefreshTitleBarVisibility();
         ApplyWindowIcon();
     }
+
+    /// <summary>窗口当前是否处于激活态(验收用)。</summary>
+    internal bool IsWindowActiveForAcceptance => _windowActive;
 
     internal void SimulateWindowDeactivatedForAcceptance() => HandleWindowDeactivated();
 
     /// <summary>验收:恢复活动态(真实路径由 <c>Activated</c> 事件驱动)。</summary>
     internal void SimulateWindowActivatedForAcceptance()
     {
+        _windowActive = true;
         RefreshTitleBarVisibility();
     }
 
@@ -415,6 +423,7 @@ internal sealed partial class WindowsMainWindow
             return;
         }
 
+        _windowActive = false;
         _pointerInside = false;
         _pointerY = double.NaN;
         _nonClientHover = false;
@@ -669,11 +678,12 @@ internal sealed partial class WindowsMainWindow
     /// <param name="y">指针在内容坐标内的 Y</param>
     internal void SimulateTitleBarPointerWhileInactiveForAcceptance(bool inside, double y)
     {
-        _moveSizeActive = false;
-        _nonClientHover = false;
-        _pointerInside = inside;
-        _pointerY = y;
-        RefreshTitleBarVisibility();
+        if (_windowActive)
+        {
+            throw new InvalidOperationException("失焦验收路径没有保持失焦态");
+        }
+
+        SimulateTitleBarPointerForAcceptance(inside, y);
     }
 
     /// <summary>窗口尺寸、DPI 或呈现器变化后允许重新尝试标题栏合成材质。</summary>

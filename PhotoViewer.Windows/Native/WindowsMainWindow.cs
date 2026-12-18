@@ -429,6 +429,7 @@ internal sealed partial class WindowsMainWindow : Window
         _main.OpenFailed += OnOpenFailed;
 #if PHOTOVIEWER_DINO
         _main.FileVM.SimilarityPanel.PropertyChanged += OnSimilarityPanelChanged;
+        _similarity.LayoutSizeChanged += RequestShellLayout;
 #endif
         _session.Changed += OnImageChanged;
         _session.Notice += OnSessionNotice;
@@ -507,6 +508,7 @@ internal sealed partial class WindowsMainWindow : Window
         _main.OpenFailed -= OnOpenFailed;
 #if PHOTOVIEWER_DINO
         _main.FileVM.SimilarityPanel.PropertyChanged -= OnSimilarityPanelChanged;
+        _similarity.LayoutSizeChanged -= RequestShellLayout;
 #endif
         AppWindow.Changed -= OnAppWindowChanged;
         _session.Changed -= OnImageChanged;

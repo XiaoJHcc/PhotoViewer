@@ -3383,6 +3383,17 @@ internal sealed partial class WindowsMainWindow
         _main.Settings.LayoutMode = LayoutMode.Row;
         _root.UpdateLayout();
         await WaitForSmokeAsync(() => _main.FileVM.ThumbnailList.FilteredFiles.Count == 2, "评分冲突素材载入");
+        // 行布局短列表：首卡横向居中，起点与共享胶片卡片几何一致。
+        await WaitForSmokeAsync(() => _filmstrip.CardFor(_main.FileVM.ThumbnailList.FilteredFiles[0]) != null,
+            "短列表首卡未实现", 10);
+        _root.UpdateLayout();
+        var shortFiles = _main.FileVM.ThumbnailList.FilteredFiles;
+        var shortFirstCard = _filmstrip.CardFor(shortFiles[0])!;
+        var shortViewportWidth = _filmstrip.VisibleViewport.ActualWidth;
+        var expectedFirstX = FilmCardGeometry.ItemStart(FilmCardTier.Large, true, shortViewportWidth, shortFiles.Count);
+        var actualFirstX = shortFirstCard.TransformToVisual(_filmstrip).TransformPoint(new Point(0, 0)).X;
+        RequireSmoke(Math.Abs(actualFirstX - expectedFirstX) <= 1.5,
+            $"行布局短列表首卡未横向居中: x={actualFirstX:0.##} expected={expectedFirstX:0.##} viewport={shortViewportWidth:0.##} count={shortFiles.Count}");
         var conflictFile = _main.FileVM.ThumbnailList.FilteredFiles.First(file => file.Name == conflictName);
         var plainFile = _main.FileVM.ThumbnailList.FilteredFiles.First(file => file.Name == "plain.jpg");
         _main.FileVM.ThumbnailList.SelectImageCommand(conflictFile);
@@ -3555,11 +3566,15 @@ internal sealed partial class WindowsMainWindow
             _main.Settings.PresentationChanged -= OnImpact;
         }
 
-        // 真实评分显隐变化必须经 Rating 影响位刷新控制栏，并因锚点隐藏关闭来源浮窗。
+        // 真实评分显隐变化必须经 Rating 影响位刷新控制栏与已实现卡片，并因锚点隐藏关闭来源浮窗。
+        var ratingCard = _filmstrip.CardFor(_main.CurrentFile!)
+            ?? throw new InvalidOperationException("SETTINGS-05 缺少当前照片卡片");
+        RequireSmoke(ratingCard.StarsVisible, "ShowRating=true 时已实现卡片星级未显示");
         _main.Settings.ShowRating = false;
         try
         {
             await WaitForSmokeAsync(() => !_controlBar.RatingGroupVisible, "评分显隐变化未刷新控制栏", 10);
+            await WaitForSmokeAsync(() => !ratingCard.StarsVisible, "关闭 ShowRating 后已实现卡片星级未收起", 10);
             await WaitForSmokeAsync(() => !_ratingSources.IsOpen && !_main.RatingSources.IsOpen,
                 "评分组隐藏后来源浮窗未关闭", 10);
         }
@@ -3569,6 +3584,7 @@ internal sealed partial class WindowsMainWindow
         }
 
         await WaitForSmokeAsync(() => _controlBar.RatingGroupVisible, "恢复评分显隐后控制栏未刷新", 10);
+        await WaitForSmokeAsync(() => ratingCard.StarsVisible, "恢复 ShowRating 后已实现卡片星级未显示", 10);
 
         // 真实快捷键子项变化必须经 Commands/InputBindings 影响位刷新命令提示;同名命令按钮就地保留实例(TOOLBAR-07)。
         var next = _main.Settings.Hotkeys.First(item => item.Command == "Next" && item.IsDisplay);
@@ -4809,6 +4825,7 @@ internal sealed partial class WindowsMainWindow
         SimulateTitleBarPointerForAcceptance(true, 4);
         RequireSmoke(_titleBar.IsVisible, "失焦检查前标题栏未显示");
         SimulateWindowDeactivatedForAcceptance();
+        RequireSmoke(!IsWindowActiveForAcceptance, "窗口失焦后活动态标志未置为 false");
         RequireSmoke(!_titleBar.IsVisible, "窗口失焦后标题栏未收起");
         RequireNoCaptionRegions("窗口失焦");
         SimulateTitleBarPointerWhileInactiveForAcceptance(true, 4);
@@ -4825,6 +4842,7 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(!_titleBar.IsVisible, "失焦态指针离开热区后标题栏仍显示");
         RequireNoCaptionRegions("失焦态指针离开热区");
         SimulateWindowActivatedForAcceptance();
+        RequireSmoke(IsWindowActiveForAcceptance, "窗口恢复激活后活动态标志未置为 true");
 
         // 6) 列布局文件栏顶部常态静态层:标题栏收起时显示应用图标与文件夹名,
         //    标题栏出现时隐藏,且两处图标与文字的起始位置在显隐切换时保持不变。

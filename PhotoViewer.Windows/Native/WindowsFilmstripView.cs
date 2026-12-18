@@ -11,8 +11,10 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Library;
+using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
+using PhotoViewer.ViewModels.Settings;
 using Windows.UI.ViewManagement;
 
 namespace PhotoViewer.Windows.Native;
@@ -92,6 +94,11 @@ internal sealed class WindowsFilmstripView : Grid
             MinHeight = DesignTokens.FilmBandHeight,
         };
         _scroll.ViewChanged += (_, _) => ReportVisibleRange();
+        _scroll.SizeChanged += (_, _) =>
+        {
+            UpdateRepeaterMargin();
+            ReportVisibleRange();
+        };
 
         // FILM-03 用户接管:点选卡片、拖动滚动条、滚轮或触摸滚动都立刻撤销在途定位与排队请求。
         // 卡片与滚动条各自的 PointerPressed 都会冒泡到这里,因此用 handledEventsToo 抓全。
@@ -109,6 +116,7 @@ internal sealed class WindowsFilmstripView : Grid
         _list.ScrollToCurrentRequested += ScrollToCurrentAnimated;
         _list.PropertyChanged += OnListChanged;
         _main.PropertyChanged += OnMainChanged;
+        _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
 
         _isRowLayout = _main.IsRowLayout;
         ReloadItems(scrollToCurrent: false);
@@ -123,6 +131,7 @@ internal sealed class WindowsFilmstripView : Grid
         _list.ScrollToCurrentRequested -= ScrollToCurrentAnimated;
         _list.PropertyChanged -= OnListChanged;
         _main.PropertyChanged -= OnMainChanged;
+        _main.Settings.PresentationChanged -= OnSettingsPresentationChanged;
         _animationTimer?.Stop();
         if (_repeater is { } repeater)
         {
@@ -145,6 +154,7 @@ internal sealed class WindowsFilmstripView : Grid
 
         _isRowLayout = isRowLayout;
         ApplyOrientation();
+        UpdateRepeaterMargin();
         // 项距随方向变化，旧偏移已无意义;按当前项重新定位,而不是把列表甩回顶部
         ScrollToCurrentAnimated();
         ReportVisibleRange();
@@ -164,11 +174,7 @@ internal sealed class WindowsFilmstripView : Grid
         }
 
         _topLeadInset = inset;
-        if (_repeater is { } repeater)
-        {
-            repeater.Margin = RepeaterMargin();
-        }
-
+        UpdateRepeaterMargin();
         ApplyScrollBarTopInset();
         ReportVisibleRange();
     }
@@ -177,11 +183,47 @@ internal sealed class WindowsFilmstripView : Grid
     private double EffectiveTopPad
         => _isRowLayout ? FilmstripGeometry.TopPadding : Math.Max(FilmstripGeometry.TopPadding, _topLeadInset);
 
-    /// <summary>列表容器的外边距:交叉轴取固定内边距,主轴前导在列布局让出筛选区。</summary>
+    /// <summary>行布局列表左边距:短列表按可见项整组居中,长列表退回首项固定内边距。</summary>
+    private double EffectiveLeftPad()
+    {
+        if (!_isRowLayout || _list.FilteredFiles.Count == 0)
+        {
+            return FilmstripGeometry.HorizontalPadding;
+        }
+
+        double viewport = _scroll.ViewportWidth > 0 ? _scroll.ViewportWidth : ActualWidth;
+        if (viewport <= 0)
+        {
+            return FilmstripGeometry.HorizontalPadding;
+        }
+
+        return FilmCardGeometry.ItemStart(FilmCardTier.Large, true, viewport, _list.FilteredFiles.Count);
+    }
+
+    /// <summary>列表容器的外边距:行布局左边距随居中变化,列布局让出筛选区。</summary>
     /// <returns>容器外边距。</returns>
     private Thickness RepeaterMargin()
-        => new(FilmstripGeometry.HorizontalPadding, EffectiveTopPad,
+        => new(EffectiveLeftPad(), EffectiveTopPad,
             FilmstripGeometry.HorizontalPadding, FilmstripGeometry.BottomPadding);
+
+    /// <summary>同步列表容器外边距;居中边距随视口宽度变化,仅在确实变化时赋值。</summary>
+    private void UpdateRepeaterMargin()
+    {
+        if (_repeater is not { } repeater)
+        {
+            return;
+        }
+
+        var next = RepeaterMargin();
+        var current = repeater.Margin;
+        if (Math.Abs(current.Left - next.Left) > 0.5
+            || Math.Abs(current.Top - next.Top) > 0.5
+            || Math.Abs(current.Right - next.Right) > 0.5
+            || Math.Abs(current.Bottom - next.Bottom) > 0.5)
+        {
+            repeater.Margin = next;
+        }
+    }
 
     /// <summary>
     /// 按当前照片定位（共享 FilmstripAnimation 缓出；仅 FILM-01 的显式请求调用）。
@@ -259,7 +301,7 @@ internal sealed class WindowsFilmstripView : Grid
         var cardLength = _isRowLayout ? FilmstripGeometry.CardWidth : FilmstripGeometry.CardHeight;
         // ItemsRepeater 的 Margin 会把整块内容内缩:第一张卡片从 pad 而不是 0 开始,
         // 居中目标和"extent 是否盖住目标项"都必须带上这段前导内边距。
-        var pad = _isRowLayout ? FilmstripGeometry.HorizontalPadding : EffectiveTopPad;
+        var pad = _isRowLayout ? EffectiveLeftPad() : EffectiveTopPad;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
         var extent = _isRowLayout ? _scroll.ExtentWidth : _scroll.ExtentHeight;
         if (viewport <= 0 || extent <= 0)
@@ -423,6 +465,7 @@ internal sealed class WindowsFilmstripView : Grid
         repeater.ItemsSource = files;
         _scroll.Content = repeater;
         _repeater = repeater;
+        UpdateRepeaterMargin();
         // 换容器会把偏移夹回 0;列表刷新只更新内容,不抢用户位置(FILM-06)。
         // 显式定位请求优先,有定位在排队时不恢复旧偏移。
         _pendingOffsetRestore = !_locatePending && files.Count > 0 && previousOffset > 0 ? previousOffset : null;
@@ -539,7 +582,7 @@ internal sealed class WindowsFilmstripView : Grid
         var pitch = FilmstripGeometry.Step(_isRowLayout);
         var offset = _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
-        var pad = _isRowLayout ? FilmstripGeometry.HorizontalPadding : EffectiveTopPad;
+        var pad = _isRowLayout ? EffectiveLeftPad() : EffectiveTopPad;
 
         var first = Math.Clamp((int)Math.Floor((offset - pad) / pitch) - VisibleRangeOverscan, 0, files.Count - 1);
         var last = Math.Clamp((int)Math.Ceiling((offset + viewport - pad) / pitch) + VisibleRangeOverscan,
@@ -659,6 +702,32 @@ internal sealed class WindowsFilmstripView : Grid
         if (e.PropertyName == nameof(MainViewModel.IsRowLayout))
         {
             SetOrientation(_main.IsRowLayout);
+        }
+    }
+
+    /// <summary>设置展示影响:星级显隐切换时刷新已实现卡片。</summary>
+    /// <param name="impact">本次设置变化影响的主屏区域。</param>
+    private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
+    {
+        if ((impact & SettingsChangeImpact.Rating) != 0 && _repeater is { } repeater)
+        {
+            RefreshCardRatingVisibility(repeater);
+        }
+    }
+
+    /// <summary>递归刷新已实现卡片的星级显隐。</summary>
+    private void RefreshCardRatingVisibility(DependencyObject container)
+    {
+        if (container is WindowsThumbnailCard card)
+        {
+            card.SetShowRating(_main.Settings.ShowRating);
+            return;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(container);
+        for (int index = 0; index < children; index++)
+        {
+            RefreshCardRatingVisibility(VisualTreeHelper.GetChild(container, index));
         }
     }
 

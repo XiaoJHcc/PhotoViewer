@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
@@ -59,6 +60,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private DecodedImage? _lastThumbnail;
     private bool _thumbnailBound;
     private bool _refreshPending;
+    private bool _ignoreNextStarClick;
 
     /// <summary>
     /// 创建卡片。
@@ -288,9 +290,43 @@ internal sealed class WindowsThumbnailCard : Grid
                 Content = glyphHost,
             };
             WindowsControlStyles.ApplyHoverlessTransparentButton(button);
-            // 星级点击只改评分,不冒泡成"切换主图"(FILM-05)
-            button.PointerPressed += (_, e) => e.Handled = true;
-            button.Click += (_, _) => OnRatingSlotClicked(value);
+            // FILM-05:Button 自身会提前处理 PointerPressed,必须用 handledEventsToo 才能看到真实指针类型。
+            button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+            {
+                if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
+                {
+                    if (value == 0 && _file is { HasRatingConflict: true })
+                    {
+                        // 冲突三角是来源浮窗入口:照常打开浮窗,不切主图。
+                        _ignoreNextStarClick = false;
+                        e.Handled = true;
+                        return;
+                    }
+
+                    // 直接触摸普通星槽等同点卡片:只选中,不写值。Button 阻断冒泡,这里直接选中。
+                    _ignoreNextStarClick = true;
+                    if (_file != null)
+                    {
+                        _select(_file);
+                    }
+
+                    return;
+                }
+
+                // 间接指针点星写值,不冒泡成"切换主图"。
+                _ignoreNextStarClick = false;
+                e.Handled = true;
+            }), true);
+            button.Click += (_, _) =>
+            {
+                if (_ignoreNextStarClick)
+                {
+                    _ignoreNextStarClick = false;
+                    return;
+                }
+
+                OnRatingSlotClicked(value);
+            };
             _starGlyphs[star] = glyph;
             _starShadows[star] = dropShadow;
             _starButtons[star] = button;
@@ -361,6 +397,7 @@ internal sealed class WindowsThumbnailCard : Grid
         _photo.Source = null;
         _lastThumbnail = null;
         _thumbnailBound = false;
+        _ignoreNextStarClick = false;
         foreach (var shadow in _starShadows)
         {
             shadow.Opacity = 0f;
@@ -447,6 +484,31 @@ internal sealed class WindowsThumbnailCard : Grid
     /// <summary>验收专用:0 号槽位当前颜色。</summary>
     internal Color RatingZeroColor => (_starGlyphs[0].Foreground as SolidColorBrush)?.Color ?? default;
 
+    /// <summary>验收专用:星级区是否可见。</summary>
+    internal bool StarsVisible => _stars.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// 设置变化:切换星级显隐并立即刷新已绑定卡片。
+    /// </summary>
+    /// <param name="showRating">是否显示星级</param>
+    internal void SetShowRating(bool showRating)
+    {
+        if (_showRating == showRating)
+        {
+            return;
+        }
+
+        _showRating = showRating;
+        if (_file != null)
+        {
+            Refresh();
+        }
+        else
+        {
+            _stars.Visibility = showRating ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
     /// <summary>把缩略图转成 XAML 位图(读取期间持租约,避免与缓存淘汰竞态)。</summary>
     private static ImageSource? ConvertThumbnail(DecodedImage? thumbnail)
     {
@@ -470,9 +532,15 @@ internal sealed class WindowsThumbnailCard : Grid
         }
     }
 
-    /// <summary>点击卡片切换主图(星级点击已在按钮上标记 Handled)。</summary>
+    /// <summary>点击卡片切换主图(星级点击已在按钮上标记 Handled;鼠标右键等非左键按下不切图)。</summary>
     private void OnCardPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
+            && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
         if (_file != null)
         {
             _select(_file);
