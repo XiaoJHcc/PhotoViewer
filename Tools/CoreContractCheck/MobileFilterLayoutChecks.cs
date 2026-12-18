@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 
 namespace CoreContractCheck;
@@ -13,41 +14,64 @@ internal static class MobileFilterLayoutChecks
     public static void Run(Checks c)
     {
         c.Section("移动端宽形态筛选合体几何");
-        c.Equal("合体高取玻璃按钮边长 44", 44d, MobileFilterLayout.Segment);
-        c.Equal("合体宽与大档卡片外框同宽 90", 90d, MobileFilterLayout.GroupWidth);
-        c.Equal("两段各 45", 45d, MobileFilterLayout.SegmentWidth);
-        c.Equal("行布局尾端浮叠占用范围 110", 110d, MobileFilterLayout.RowOverlayTrailExtent);
-        c.Equal("大档行布局主列表尾端附加滚动留白 100", 100d, MobileFilterLayout.RowTrailingEdgePadding(FilmCardTier.Large));
+        double segment = DesignTokens.ShellGlassButtonSize;
+        double groupWidth = FilmCardGeometry.Width(FilmCardTier.Large);
+        double segmentWidth = groupWidth / 2;
+        double margin = DesignTokens.FilterMargin;
+        double overlayTrail = groupWidth + margin * 2;
+        double rowTrailingPadding = Math.Max(0, overlayTrail - FilmCardGeometry.MainTrail(FilmCardTier.Large, true));
+        c.Equal("合体高取玻璃按钮边长令牌", segment, MobileFilterLayout.Segment);
+        c.Equal("合体宽与大档卡片外框同宽", groupWidth, MobileFilterLayout.GroupWidth);
+        c.Equal("两段等分合体宽", segmentWidth, MobileFilterLayout.SegmentWidth);
+        c.Equal("行布局尾端浮叠占用范围等于合体宽加两侧外边距", overlayTrail,
+            MobileFilterLayout.RowOverlayTrailExtent);
+        c.Equal("大档行布局主列表尾端附加滚动留白等于浮叠范围减主列表尾内边距", rowTrailingPadding,
+            MobileFilterLayout.RowTrailingEdgePadding(FilmCardTier.Large));
 
-        var row = MobileFilterLayout.Compute(row: true, contentWidth: 1000, leadingInset: 0);
-        c.True("行布局合体叠放于主列表右上角（距顶、距右各 10）",
-            Near(row.Control.X, 900) && Near(row.Control.Y, 10)
-            && Near(row.Control.Width, 90) && Near(row.Control.Height, 44), Rect(row.Control));
+        const double rowContentWidth = 1000;
+        var row = MobileFilterLayout.Compute(row: true, contentWidth: rowContentWidth, leadingInset: 0);
+        c.True("行布局合体叠放于主列表右上角（距顶、距右各取外边距）",
+            Near(row.Control.X, rowContentWidth - margin - groupWidth) && Near(row.Control.Y, margin)
+            && Near(row.Control.Width, groupWidth) && Near(row.Control.Height, segment), Rect(row.Control));
         c.True("两段沿主轴首尾相接",
-            Near(row.Filter.X, 0) && Near(row.Filter.Width, 45)
-            && Near(row.More.X, 45) && Near(row.More.Width, 45), $"{Rect(row.Filter)} {Rect(row.More)}");
+            Near(row.Filter.X, 0) && Near(row.Filter.Width, segmentWidth)
+            && Near(row.More.X, segmentWidth) && Near(row.More.Width, segmentWidth),
+            $"{Rect(row.Filter)} {Rect(row.More)}");
         c.Equal("行布局不占胶片栏上方独立空间，主轴长度为 0", 0d, row.MainLength);
         c.Equal("MainLength 快捷函数与 Compute 一致（行布局为 0）", 0d, MobileFilterLayout.MainLength(true, 20));
 
-        // 相似面板展开切出 300 后，主列表宽 700，合体应贴在主列表右上角（700 - 10 - 90 = 600），不挡相似面板。
-        var rowWithSim = MobileFilterLayout.Compute(row: true, contentWidth: 700, leadingInset: 0);
+        // 相似面板展开后主列表变窄，合体应贴在主列表右上角，不挡相似面板。
+        const double rowWithSimContentWidth = 700;
+        var rowWithSim = MobileFilterLayout.Compute(row: true, contentWidth: rowWithSimContentWidth, leadingInset: 0);
         c.True("展开相似面板时合体贴主列表右上角、不越过主列表右缘",
-            Near(rowWithSim.Control.X, 600) && Near(rowWithSim.Control.MaxX, 690), Rect(rowWithSim.Control));
+            Near(rowWithSim.Control.X, rowWithSimContentWidth - margin - groupWidth)
+            && Near(rowWithSim.Control.MaxX, rowWithSimContentWidth - margin), Rect(rowWithSim.Control));
 
-        var narrow = MobileFilterLayout.Compute(row: true, contentWidth: 90, leadingInset: 0);
-        c.True("极窄主列表宽下合体左缘夹到外边距 10", Near(narrow.Control.X, 10), Rect(narrow.Control));
+        var narrow = MobileFilterLayout.Compute(row: true, contentWidth: groupWidth, leadingInset: 0);
+        c.True("极窄主列表宽下合体左缘夹到外边距", Near(narrow.Control.X, margin), Rect(narrow.Control));
 
-        var column = MobileFilterLayout.Compute(row: false, contentWidth: 110, leadingInset: 34, contentTrailing: 100);
+        double columnContentWidth = DesignTokens.ShellFilebarContentWidth;
+        const double columnLeadingInset = 34;
+        const double columnTrailing = 100;
+        var column = MobileFilterLayout.Compute(row: false, contentWidth: columnContentWidth,
+            leadingInset: columnLeadingInset, contentTrailing: columnTrailing);
         c.True("列布局合体右缘落在内容末端，顶边取前导让位",
-            Near(column.Control.MaxX, 100) && Near(column.Control.Y, 34) && Near(column.Control.Width, 90),
+            Near(column.Control.MaxX, columnTrailing) && Near(column.Control.Y, columnLeadingInset)
+            && Near(column.Control.Width, groupWidth),
             Rect(column.Control));
-        c.Equal("列布局主轴长度 = 让位 + 合体 + 外边距（无独立相似开关）", 34d + 44 + 10, column.MainLength);
-        c.Equal("MainLength 快捷函数与列布局 Compute 一致", 88d, MobileFilterLayout.MainLength(false, 34));
+        c.Equal("列布局主轴长度取让位、合体高与外边距之和",
+            columnLeadingInset + segment + margin, column.MainLength);
+        c.Equal("MainLength 快捷函数与列布局 Compute 一致",
+            columnLeadingInset + segment + margin, MobileFilterLayout.MainLength(false, columnLeadingInset));
 
-        var implicitTrailing = MobileFilterLayout.Compute(row: false, contentWidth: 110, leadingInset: 10);
-        c.True("列布局未给内容末端时取内容宽减外边距", Near(implicitTrailing.Control.MaxX, 100),
+        double implicitLeadingInset = margin;
+        var implicitTrailing = MobileFilterLayout.Compute(row: false, contentWidth: columnContentWidth,
+            leadingInset: implicitLeadingInset);
+        c.True("列布局未给内容末端时取内容宽减外边距",
+            Near(implicitTrailing.Control.MaxX, columnContentWidth - margin),
             Rect(implicitTrailing.Control));
-        c.Equal("列布局无遮挡主轴长度 = 10 + 44 + 10", 64d, implicitTrailing.MainLength);
+        c.Equal("列布局无遮挡主轴长度取让位、合体高与外边距之和",
+            implicitLeadingInset + segment + margin, implicitTrailing.MainLength);
     }
 
     private static bool Near(double first, double second) => Math.Abs(first - second) <= Epsilon;

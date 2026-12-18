@@ -89,7 +89,7 @@
 - 初次呈现（启动恢复、文件栏重新显示、布局重建）时开关勾选态与面板状态一致：开关打开且文件栏可见即显示面板并按当前照片计算一次；开关关闭即不显示、不计算。文件栏隐藏时只保留逻辑开关值，不显示、不计算、不排队。
 - 相似候选集合取自当前筛选结果；排序不改变候选集合，筛选变化会触发重算（[similarity](similarity.md)、[SCOPE-01](scope.md)）。
 - 开关只由筛选条控件触发，没有默认快捷键；不抢占主图手势或滚轮。
-- 开关必须清楚表达选中与未选中。占位取 `filter.toggle.*`（行布局高 `filter.toggle.height` 28、内边距 `filter.toggle.paddingX` 10）；Apple 平台由原生玻璃胶囊按钮承担选中与悬停外观（见 [apple-native.md](../apple-native.md)）。玻璃自绘平台（Web）常态与筛选胶囊共用白染玻璃底材与方向性描边，悬停/按下叠 `color.menu.item.hover/pressed`，开启态取**半透明系统蓝强调玻璃**并同时切换系统蓝亮描边：填充 `color.filter.toggle.checked.background` / `.hover.background` / `.pressed.background` 保留背景模糊透出，描边 `color.filter.toggle.checked.border` / `.hover.border`，文字纯白 `color.filter.toggle.checked.foreground`；悬停/按下取系统蓝自身加深与描边提亮，不叠白色状态层。无模糊平绘回退四态取 `color.filter.toggle.*`。Android 版开关是主屏玻璃控件之一，材质与版本分级见 TOOLBAR-10 与 [platforms.md](../platforms.md#filter)；选中与未选中不得因玻璃而减弱。
+- 开关必须清楚表达选中与未选中。占位取 `filter.toggle.*`（行布局高 `filter.row.height`、内边距 `filter.toggle.paddingX`）；Apple 平台由原生玻璃胶囊按钮承担选中与悬停外观（见 [apple-native.md](../apple-native.md)）。玻璃自绘平台（Web）常态与筛选胶囊共用白染玻璃底材与方向性描边，悬停/按下叠 `color.menu.item.hover/pressed`，开启态取**半透明系统蓝强调玻璃**并同时切换系统蓝亮描边：填充 `color.filter.toggle.checked.background` / `.hover.background` / `.pressed.background` 保留背景模糊透出，描边 `color.filter.toggle.checked.border` / `.hover.border`，文字纯白 `color.filter.toggle.checked.foreground`；悬停/按下取系统蓝自身加深与描边提亮，不叠白色状态层。无模糊平绘回退四态取 `color.filter.toggle.*`。Android 版开关是主屏玻璃控件之一，材质与版本分级见 TOOLBAR-10 与 [platforms.md](../platforms.md#filter)；选中与未选中不得因玻璃而减弱。
 
 ## FILTER-07 布局与显隐 · 必须
 

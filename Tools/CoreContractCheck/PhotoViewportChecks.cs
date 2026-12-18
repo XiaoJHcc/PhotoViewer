@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 
 namespace CoreContractCheck;
@@ -40,6 +41,9 @@ internal static class PhotoViewportChecks
         c.Equal("导航图可见范围一致", implicitZero.NavigationViewport, explicitZero.NavigationViewport);
         c.Equal("图像点视图坐标一致", implicitZero.ViewPoint(.5, .5), explicitZero.ViewPoint(.5, .5));
 
+        Near(c, "默认导航图长边取 nav.longEdge 令牌", DesignTokens.NavLongEdge,
+            PhotoViewport.DefaultNavigationLongEdge);
+
         // 手算：1000×800 视图、4000×3000 图像 → 适应倍率 0.25；缩放/平移与导航图白框的既有口径。
         Near(c, "适应倍率 0.25", .25, implicitZero.FitScale);
         Near(c, "最终缩放 0.5", .5, implicitZero.Scale);
@@ -49,10 +53,18 @@ internal static class PhotoViewportChecks
         Near(c, "视口中心横向 UV 0.25", .25, center.U);
         Near(c, "视口中心纵向 UV 0.733333（-375 被钳到 -350）", 1100d / 1500, center.V);
         var navigation = implicitZero.NavigationViewport;
-        Near(c, "导航图可见框 x 0", 0, navigation.X);
-        Near(c, "导航图可见框 y 52.5", 52.5, navigation.Y);
-        Near(c, "导航图可见框宽 75", 75, navigation.Width);
-        Near(c, "导航图可见框高 60", 60, navigation.Height);
+        double navWidth = PhotoViewport.DefaultNavigationLongEdge;
+        double navHeight = navWidth * implicitZero.ImageHeight / implicitZero.ImageWidth;
+        double displayedWidth = implicitZero.ImageWidth * implicitZero.Scale;
+        double displayedHeight = implicitZero.ImageHeight * implicitZero.Scale;
+        double expectedNavWidth = implicitZero.FitWidth / displayedWidth * navWidth;
+        double expectedNavHeight = implicitZero.FitHeight / displayedHeight * navHeight;
+        double expectedNavX = center.U * navWidth - expectedNavWidth / 2;
+        double expectedNavY = center.V * navHeight - expectedNavHeight / 2;
+        Near(c, "导航图可见框左缘按中心比例与可见宽度推导", expectedNavX, navigation.X);
+        Near(c, "导航图可见框顶边按中心比例与可见高度推导", expectedNavY, navigation.Y);
+        Near(c, "导航图可见框宽等于适应区占显示宽比例乘导航图宽", expectedNavWidth, navigation.Width);
+        Near(c, "导航图可见框高等于适应区占显示高比例乘导航图高", expectedNavHeight, navigation.Height);
         var photoCenter = implicitZero.ViewPoint(.5, .5);
         Near(c, "照片中心横向视图坐标 1000", 1000, photoCenter.X);
         Near(c, "照片中心纵向视图坐标 50", 50, photoCenter.Y);
@@ -63,6 +75,10 @@ internal static class PhotoViewportChecks
     private static void CheckFitArea(Checks c)
     {
         c.Section("视口适应区：非零内边距");
+        Near(c, "最小物理缩放倍率取 image.zoom.minScale 令牌", DesignTokens.ImageZoomMinScale,
+            PhotoViewport.MinPhysicalScale);
+        Near(c, "最大物理缩放倍率取 image.zoom.maxScale 令牌", DesignTokens.ImageZoomMaxScale,
+            PhotoViewport.MaxPhysicalScale);
         var viewport = FitAreaViewport();
         c.Equal("内边距原样记录", Insets, viewport.FitInsets);
         Near(c, "适应区宽 = 视图宽 − 左右内边距", 940, viewport.FitWidth);
@@ -105,10 +121,19 @@ internal static class PhotoViewportChecks
         viewport.FitToView();
         viewport.ZoomToPhysical(1);
         var zoomed = viewport.NavigationViewport;
-        Near(c, "放大后导航框横向偏移按适应区算", 39.75, zoomed.X);
-        Near(c, "放大后导航框纵向偏移按适应区算", 35.625, zoomed.Y);
-        Near(c, "放大后导航框宽 = 适应区宽/显示宽", 70.5, zoomed.Width);
-        Near(c, "放大后导航框高 = 适应区高/显示高", 41.25, zoomed.Height);
+        double zoomedNavWidth = PhotoViewport.DefaultNavigationLongEdge;
+        double zoomedNavHeight = zoomedNavWidth * viewport.ImageHeight / viewport.ImageWidth;
+        double zoomedDisplayedWidth = viewport.ImageWidth * viewport.Scale;
+        double zoomedDisplayedHeight = viewport.ImageHeight * viewport.Scale;
+        double expectedZoomedWidth = viewport.FitWidth / zoomedDisplayedWidth * zoomedNavWidth;
+        double expectedZoomedHeight = viewport.FitHeight / zoomedDisplayedHeight * zoomedNavHeight;
+        var zoomedCenter = viewport.CenterUV;
+        double expectedZoomedX = zoomedCenter.U * zoomedNavWidth - expectedZoomedWidth / 2;
+        double expectedZoomedY = zoomedCenter.V * zoomedNavHeight - expectedZoomedHeight / 2;
+        Near(c, "放大后导航框横向偏移按适应区与中心比例算", expectedZoomedX, zoomed.X);
+        Near(c, "放大后导航框纵向偏移按适应区与中心比例算", expectedZoomedY, zoomed.Y);
+        Near(c, "放大后导航框宽按适应区宽与显示宽比例算", expectedZoomedWidth, zoomed.Width);
+        Near(c, "放大后导航框高按适应区高与显示高比例算", expectedZoomedHeight, zoomed.Height);
 
         // 无锚点缩放（键盘比例缩放）锚定适应区中心：照片中心不动。
         viewport.FitToView();
@@ -138,6 +163,29 @@ internal static class PhotoViewportChecks
         Near(c, "短图垂直居中于适应区", 365, (shortRect.Top + shortRect.Bottom) / 2);
         shortImage.ToggleFit(null);
         Near(c, "短图放大后纵向仍在适应区内居中", -35, shortImage.PanY);
+
+        // 对焦容差取 image.focus.followTolerance 令牌。
+        var focusViewport = FitAreaViewport();
+        focusViewport.SetFocus(.5, .5);
+        c.True("适应态下即使有对焦点也不判定跟随", !focusViewport.IsViewCenteredOnFocusPoint);
+        focusViewport.ToggleFit(null);
+        focusViewport.SetFocus(.5, .5);
+        c.True("视口中心落在对焦点时判定跟随", focusViewport.IsViewCenteredOnFocusPoint);
+        double focusTolerance = DesignTokens.ImageFocusFollowTolerance;
+        focusViewport.SetFocus(.5 + focusTolerance * .5, .5);
+        c.True("对焦偏差在容差内视为居中", focusViewport.IsViewCenteredOnFocusPoint);
+        focusViewport.SetFocus(.5 + focusTolerance + .01, .5);
+        c.True("对焦偏差超过容差不再视为居中", !focusViewport.IsViewCenteredOnFocusPoint);
+
+        // 缩放上下限取 image.zoom.minScale / maxScale 令牌。
+        var boundsViewport = FitAreaViewport();
+        boundsViewport.ToggleFit(null);
+        boundsViewport.ZoomToPhysical(DesignTokens.ImageZoomMaxScale * 2);
+        Near(c, "缩放上限夹到 image.zoom.maxScale 令牌", DesignTokens.ImageZoomMaxScale,
+            boundsViewport.PhysicalScale);
+        boundsViewport.ZoomToPhysical(DesignTokens.ImageZoomMinScale / 2);
+        Near(c, "缩放下限夹到 image.zoom.minScale 令牌", DesignTokens.ImageZoomMinScale,
+            boundsViewport.PhysicalScale);
     }
 
     /// <summary>非零内边距下的切图相对平移：以适应区中心为基准保存与还原。</summary>

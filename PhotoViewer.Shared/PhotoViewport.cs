@@ -13,8 +13,12 @@ namespace PhotoViewer.Shared;
 /// </summary>
 public sealed class PhotoViewport
 {
-    /// <summary>默认导航图长边逻辑点（宽形态缩放指示器缩略图上限）。</summary>
+    /// <summary>默认导航图长边逻辑点（宽形态缩放指示器缩略图上限，<c>nav.longEdge</c>）。</summary>
     public const double DefaultNavigationLongEdge = DesignTokens.NavLongEdge;
+    /// <summary>最小物理缩放倍率（<c>image.zoom.minScale</c>）。</summary>
+    public const double MinPhysicalScale = DesignTokens.ImageZoomMinScale;
+    /// <summary>最大物理缩放倍率（<c>image.zoom.maxScale</c>）。</summary>
+    public const double MaxPhysicalScale = DesignTokens.ImageZoomMaxScale;
 
     private double _navigationLongEdge = DefaultNavigationLongEdge;
     private double _relativePanX;
@@ -89,7 +93,7 @@ public sealed class PhotoViewport
     }
 
     /// <summary>
-    /// 视口中心是否落在对焦点附近（两轴归一化偏差均小于 5%）。
+    /// 视口中心是否落在对焦点附近（两轴归一化偏差均小于 <c>image.focus.followTolerance</c>）。
     /// 每次移动/缩放后重算，供切图时决定"跟随新照片对焦点"还是"保持同一归一化位置"。
     /// </summary>
     public bool IsViewCenteredOnFocusPoint
@@ -98,12 +102,12 @@ public sealed class PhotoViewport
         {
             if (IsFit || FocusX is not { } focusX || FocusY is not { } focusY) return false;
             var (u, v) = CenterUV;
-            const double tolerance = .05;
+            double tolerance = DesignTokens.ImageFocusFollowTolerance;
             return Math.Abs(u - focusX) < tolerance && Math.Abs(v - focusY) < tolerance;
         }
     }
 
-    /// <summary>导航图长边逻辑点（默认 150；手机形态可设为更紧凑的长边）。</summary>
+    /// <summary>导航图长边逻辑点（默认取 <see cref="DefaultNavigationLongEdge"/>；手机形态可设为更紧凑的长边）。</summary>
     public double NavigationLongEdge
     {
         get => _navigationLongEdge;
@@ -289,7 +293,7 @@ public sealed class PhotoViewport
     public void ZoomToPhysical(double scale)
         => ZoomTo(scale / BackingScale, ViewWidth / 2 + FitCenterX, ViewHeight / 2 + FitCenterY);
 
-    /// <summary>按视图点位移平移照片（拖动/触控板），跟随对焦在移动后按 5% UV 容差重算并保持边缘钳制。</summary>
+    /// <summary>按视图点位移平移照片（拖动/触控板），跟随对焦在移动后按对焦容差重算并保持边缘钳制。</summary>
     /// <param name="deltaX">横向位移（逻辑点）。</param>
     /// <param name="deltaY">纵向位移（逻辑点）。</param>
     public void PanBy(double deltaX, double deltaY)
@@ -302,20 +306,20 @@ public sealed class PhotoViewport
 
     /// <summary>
     /// 宿主手势驱动（iOS 用 UIScrollView 提供回弹/惯性/捏合，把 zoomScale 与 contentOffset 换算后写入这里）：
-    /// 缩放与平移一律按视口范围钳制，缩放贴合适应值即视为适应态，缩放上限与锚点缩放共用同一常量。
-    /// 跟随对焦在每帧手势后按 5% UV 容差重算。
+    /// 缩放与平移一律按视口范围钳制，缩放贴合适应值即视为适应态，缩放上下限与锚点缩放共用同一令牌。
+    /// 跟随对焦在每帧手势后按对焦容差重算。
     /// </summary>
     /// <param name="scale">图像像素到逻辑点的缩放。</param>
     /// <param name="panX">照片中心相对视图中心的横向偏移（逻辑点）。</param>
     /// <param name="panY">照片中心相对视图中心的纵向偏移（逻辑点）。</param>
     /// <param name="interactive">
-    /// 是否来自用户手势（拖动/捏合）。只有用户移动/缩放才按 5% UV 重估跟随对焦；
+    /// 是否来自用户手势（拖动/捏合）。只有用户移动/缩放才按对焦容差重估跟随对焦；
     /// 程序化缩放/切图重建派生出的状态不得清掉 <see cref="ToggleFit"/> 或 <see cref="ApplyImage"/> 刚做出的跟随决定
     /// （只在 Move/ZoomTo 里重估，程序化动画不经过它们）。
     /// </param>
     public void ApplyGestureView(double scale, double panX, double panY, bool interactive = true)
     {
-        Scale = Math.Clamp(scale, .01 / BackingScale, 16 / BackingScale);
+        Scale = Math.Clamp(scale, MinPhysicalScale / BackingScale, MaxPhysicalScale / BackingScale);
         PanX = panX;
         PanY = panY;
         IsFit = Scale <= FitScale + 1e-6;
@@ -344,13 +348,13 @@ public sealed class PhotoViewport
         return (ViewWidth / 2 - width / 2 + PanX + u * width, ViewHeight / 2 - height / 2 + PanY + v * height);
     }
 
-    /// <summary>按锚点计算缩放后的平移，限制缩放范围；缩放后按 5% UV 容差重算跟随对焦。</summary>
+    /// <summary>按锚点计算缩放后的平移，限制缩放范围；缩放后按对焦容差重算跟随对焦。</summary>
     /// <param name="scale">目标点缩放。</param>
     /// <param name="anchorX">视图坐标锚点横坐标。</param>
     /// <param name="anchorY">视图坐标锚点纵坐标。</param>
     private void ZoomTo(double scale, double anchorX, double anchorY)
     {
-        scale = Math.Clamp(scale, .01 / BackingScale, 16 / BackingScale);
+        scale = Math.Clamp(scale, MinPhysicalScale / BackingScale, MaxPhysicalScale / BackingScale);
         double ratio = scale / Math.Max(.000001, Scale);
         PanX = anchorX - ViewWidth / 2 - (anchorX - ViewWidth / 2 - PanX) * ratio;
         PanY = anchorY - ViewHeight / 2 - (anchorY - ViewHeight / 2 - PanY) * ratio;

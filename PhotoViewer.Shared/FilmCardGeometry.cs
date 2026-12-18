@@ -30,6 +30,10 @@ public static class FilmCardGeometry
     public static double Height(FilmCardTier tier)
         => tier == FilmCardTier.Large ? DesignTokens.FilmCardHeight : DesignTokens.FilmCardSmallHeight;
 
+    /// <summary>卡片底部信息区高（<c>film.card.infoHeight</c> / <c>film.card.small.infoHeight</c>）。</summary>
+    public static double InfoHeight(FilmCardTier tier)
+        => tier == FilmCardTier.Large ? DesignTokens.FilmCardInfoHeight : DesignTokens.FilmCardSmallInfoHeight;
+
     /// <summary>核心缩略图正方形边长。</summary>
     public static double ThumbSize(FilmCardTier tier)
         => tier == FilmCardTier.Large ? DesignTokens.FilmThumbSize : DesignTokens.FilmCardSmallThumbSize;
@@ -58,25 +62,25 @@ public static class FilmCardGeometry
     public static double MainLead(FilmCardTier tier, bool horizontal, bool? phone = null)
         => (phone ?? (tier == FilmCardTier.Small))
             ? DesignTokens.ShellPhoneRowInset
-            : (horizontal ? FilmstripGeometry.HorizontalPadding : FilmstripGeometry.TopPadding);
+            : (horizontal ? DesignTokens.FilmListPadLeft : DesignTokens.FilmListPadTop);
 
     /// <summary>主轴尾随内边距，按屏幕形态取值。</summary>
     public static double MainTrail(FilmCardTier tier, bool horizontal, bool? phone = null)
         => (phone ?? (tier == FilmCardTier.Small))
             ? DesignTokens.ShellPhoneRowInset
-            : (horizontal ? FilmstripGeometry.HorizontalPadding : FilmstripGeometry.BottomPadding);
+            : (horizontal ? DesignTokens.FilmListPadRight : DesignTokens.FilmListPadBottom);
 
     /// <summary>交叉轴前导内边距，按屏幕形态取值。</summary>
     public static double CrossLead(FilmCardTier tier, bool horizontal, bool? phone = null)
         => (phone ?? (tier == FilmCardTier.Small))
             ? DesignTokens.ShellPhoneRowInset
-            : (horizontal ? FilmstripGeometry.TopPadding : CenteredInset);
+            : (horizontal ? DesignTokens.FilmListPadTop : CenteredInset);
 
     /// <summary>交叉轴尾随内边距，按屏幕形态取值。</summary>
     public static double CrossTrail(FilmCardTier tier, bool horizontal, bool? phone = null)
         => (phone ?? (tier == FilmCardTier.Small))
             ? DesignTokens.ShellPhoneRowInset
-            : (horizontal ? FilmstripGeometry.BottomPadding : CenteredInset);
+            : (horizontal ? DesignTokens.FilmListPadBottom : CenteredInset);
 
     /// <summary>胶片条带厚（交叉轴总长 = 卡片对应轴尺寸 + 容器交叉轴两侧内边距）。</summary>
     public static double BandThickness(FilmCardTier tier, bool horizontal, bool? phone = null)

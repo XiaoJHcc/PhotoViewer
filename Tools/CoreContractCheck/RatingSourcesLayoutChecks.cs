@@ -11,38 +11,59 @@ internal static class RatingSourcesLayoutChecks
     public static void Run(Checks c)
     {
         c.Section("评分来源浮窗几何");
+        double slotSize = DesignTokens.PopupRatingSourcesSlot;
+        double entryPadding = DesignTokens.PopupRatingSourcesEntryPadding;
+        double labelGap = DesignTokens.PopupRatingSourcesLabelGap;
+        double metaLineGap = DesignTokens.PopupRatingSourcesMetaLineGap;
+        double entrySpacing = DesignTokens.PopupRatingSourcesEntrySpacing;
+        double popupPadding = DesignTokens.PopupPadding;
+        double arrowGap = DesignTokens.PopupRatingSourcesArrowMargin;
+        double entryWidth = RatingControlGeometry.SlotCount * slotSize + entryPadding * 2;
+        double entryContentWidth = RatingControlGeometry.SlotCount * slotSize;
+        double contentWidth = entryWidth + popupPadding * 2;
+
         c.Equal("槽位数为六个", 6, RatingSourcesLayout.SlotCount);
-        c.Equal("星槽取控制栏评分组宽", DesignTokens.ToolbarRatingButtonSize, RatingSourcesLayout.SlotSize);
-        c.Equal("条目宽 196", 196d, RatingSourcesLayout.EntryWidth);
-        c.Equal("条目内容宽 180", 180d, RatingSourcesLayout.EntryContentWidth);
-        c.Equal("浮窗内容宽 204", 204d, RatingSourcesLayout.ContentWidth);
+        c.Equal("星槽取来源浮窗星槽令牌", slotSize, RatingSourcesLayout.SlotSize);
+        c.Equal("条目宽等于六格星排加两侧条目内边距", entryWidth, RatingSourcesLayout.EntryWidth);
+        c.Equal("条目内容宽等于六格星排", entryContentWidth, RatingSourcesLayout.EntryContentWidth);
+        c.Equal("浮窗内容宽等于条目宽加两侧浮窗内边距", contentWidth, RatingSourcesLayout.ContentWidth);
 
         // 短条目：文件名 + 来源标签(含两侧内边距) + 状态同行。
-        var shortEntry = RatingSourcesLayout.MeasureEntry(80, 12 + DesignTokens.PopupRatingSourcesBadgePaddingX * 2, 20);
+        double shortBadge = 12 + DesignTokens.PopupRatingSourcesBadgePaddingX * 2;
+        var shortEntry = RatingSourcesLayout.MeasureEntry(80, shortBadge, 20);
+        double singleLineHeight = entryPadding * 2 + RatingSourcesLayout.InfoHeight + labelGap + slotSize;
+        double metaWidth = shortBadge + labelGap + 20;
         c.True("短文件名保持单行", !shortEntry.TwoLines);
-        c.Equal("单行条目高", 68d, shortEntry.Height);
-        c.Equal("单行文件名让出右侧信息宽", 124d, shortEntry.NameWidth);
-        c.Equal("状态贴右内边距", 196 - DesignTokens.PopupRatingSourcesEntryPadding, shortEntry.StatusX + shortEntry.StatusWidth);
+        c.Equal("单行条目高等于两侧内边距加信息行、标签间距与星槽", singleLineHeight, shortEntry.Height);
+        c.Equal("单行文件名让出右侧信息宽", entryContentWidth - labelGap - metaWidth, shortEntry.NameWidth);
+        c.Equal("状态贴右内边距", entryWidth - entryPadding, shortEntry.StatusX + shortEntry.StatusWidth);
         c.Equal("来源标签在状态左侧留标签间距",
-            shortEntry.StatusX - DesignTokens.PopupRatingSourcesLabelGap, shortEntry.BadgeX + shortEntry.BadgeWidth);
-        c.Equal("星排顶边", 30d, shortEntry.StarsY);
+            shortEntry.StatusX - labelGap, shortEntry.BadgeX + shortEntry.BadgeWidth);
+        c.Equal("星排顶边等于条目内边距加信息行与标签间距", entryPadding + RatingSourcesLayout.InfoHeight + labelGap,
+            shortEntry.StarsY);
 
         var longEntry = RatingSourcesLayout.MeasureEntry(400, 30, 20);
+        double twoLineMetaY = entryPadding + RatingSourcesLayout.InfoHeight + metaLineGap;
+        double twoLineHeight = entryPadding * 2 + RatingSourcesLayout.InfoHeight * 2 + metaLineGap + labelGap + slotSize;
+        double twoLineStarsY = twoLineMetaY + RatingSourcesLayout.InfoHeight + labelGap;
         c.True("长文件名改为双行", longEntry.TwoLines);
         c.Equal("双行文件名占满内容宽", RatingSourcesLayout.EntryContentWidth, longEntry.NameWidth);
-        c.Equal("双行条目高", 88d, longEntry.Height);
-        c.Equal("双行信息行下移", 8 + RatingSourcesLayout.InfoHeight + DesignTokens.PopupRatingSourcesMetaLineGap, longEntry.MetaY);
-        c.Equal("双行星排顶边", 50d, longEntry.StarsY);
+        c.Equal("双行条目高等于两侧内边距加两行信息、元信息间距、标签间距与星槽", twoLineHeight, longEntry.Height);
+        c.Equal("双行信息行下移条目内边距加信息行与元信息间距", twoLineMetaY, longEntry.MetaY);
+        c.Equal("双行星排顶边等于信息行下移加信息行与标签间距", twoLineStarsY, longEntry.StarsY);
 
-        var clamped = RatingSourcesLayout.MeasureEntry(10, 150, 100);
-        c.Equal("状态宽超出时夹进可用宽度", 24d, clamped.StatusWidth);
+        double clampedBadge = 150;
+        var clamped = RatingSourcesLayout.MeasureEntry(10, clampedBadge, 100);
+        c.Equal("状态宽超出时夹进可用宽度", entryContentWidth - clampedBadge - labelGap, clamped.StatusWidth);
         c.True("标签与状态仍靠右且不越界",
-            clamped.StatusX + clamped.StatusWidth <= 196 - DesignTokens.PopupRatingSourcesEntryPadding + .001
-            && clamped.BadgeX >= DesignTokens.PopupRatingSourcesEntryPadding - .001);
+            clamped.StatusX + clamped.StatusWidth <= entryWidth - entryPadding + .001
+            && clamped.BadgeX >= entryPadding - .001);
 
-        c.Equal("两条目内容高", 172d,
+        c.Equal("两条目内容高等于上下浮窗内边距、两条目高与条目间距",
+            popupPadding * 2 + shortEntry.Height + longEntry.Height + entrySpacing,
             RatingSourcesLayout.ContentHeight([shortEntry, longEntry]));
-        c.Equal("空条目不撑高", 8d, RatingSourcesLayout.ContentHeight([]));
+        c.Equal("空条目不撑高，仅保留上下浮窗内边距", popupPadding * 2,
+            RatingSourcesLayout.ContentHeight([]));
 
         c.Section("评分来源浮窗展开方向与落位");
         c.True("横排控制栏向上", RatingSourcesLayout.ResolveDirection(
@@ -58,15 +79,30 @@ internal static class RatingSourcesLayoutChecks
 
         var anchor = new LayoutRect(100, 100, 20, 20);
         var bounds = new LayoutRect(0, 0, 500, 500);
-        var down = RatingSourcesLayout.Place(anchor, bounds, 200, 100, RatingSourcesDirection.Down);
-        c.True("向下居中并对齐箭头余量", Math.Abs(down.X - 10) < .001 && Math.Abs(down.Y - 132) < .001);
-        var up = RatingSourcesLayout.Place(anchor, bounds, 200, 100, RatingSourcesDirection.Up);
-        c.True("向上时越界夹到边界起点", Math.Abs(up.X - 10) < .001 && Math.Abs(up.Y) < .001);
-        var left = RatingSourcesLayout.Place(anchor, bounds, 200, 100, RatingSourcesDirection.Left);
-        c.True("向左时越界夹到边界起点", Math.Abs(left.X) < .001 && Math.Abs(left.Y - 60) < .001);
-        var clampedRight = RatingSourcesLayout.Place(new LayoutRect(490, 480, 10, 10), bounds, 200, 100,
+        double popupWidth = 200;
+        double popupHeight = 100;
+        double centeredX = anchor.X + anchor.Width / 2 - popupWidth / 2;
+        double centeredY = anchor.Y + anchor.Height / 2 - popupHeight / 2;
+        var down = RatingSourcesLayout.Place(anchor, bounds, popupWidth, popupHeight, RatingSourcesDirection.Down);
+        c.True("向下居中并对齐箭头余量",
+            Math.Abs(down.X - centeredX) < .001 && Math.Abs(down.Y - (anchor.MaxY + arrowGap)) < .001);
+        var up = RatingSourcesLayout.Place(anchor, bounds, popupWidth, popupHeight, RatingSourcesDirection.Up);
+        c.True("向上时越界夹到边界起点", Math.Abs(up.X - centeredX) < .001 && Math.Abs(up.Y - bounds.Y) < .001);
+        var left = RatingSourcesLayout.Place(anchor, bounds, popupWidth, popupHeight, RatingSourcesDirection.Left);
+        c.True("向左时越界夹到边界起点", Math.Abs(left.X - bounds.X) < .001 && Math.Abs(left.Y - centeredY) < .001);
+        var right = RatingSourcesLayout.Place(anchor, bounds, popupWidth, popupHeight, RatingSourcesDirection.Right);
+        c.True("向右时对齐箭头余量并纵向居中",
+            Math.Abs(right.X - (anchor.MaxX + arrowGap)) < .001 && Math.Abs(right.Y - centeredY) < .001);
+        var clampedRight = RatingSourcesLayout.Place(new LayoutRect(490, 480, 10, 10), bounds, popupWidth, popupHeight,
             RatingSourcesDirection.Down);
-        c.True("右下越界时贴住边界", Math.Abs(clampedRight.X - 300) < .001 && Math.Abs(clampedRight.Y - 400) < .001);
+        c.True("右下越界时贴住边界",
+            Math.Abs(clampedRight.X - (bounds.MaxX - popupWidth)) < .001
+            && Math.Abs(clampedRight.Y - (bounds.MaxY - popupHeight)) < .001);
+        var clampedRightDirection = RatingSourcesLayout.Place(new LayoutRect(490, 480, 10, 10), bounds, popupWidth,
+            popupHeight, RatingSourcesDirection.Right);
+        c.True("向右右下越界时贴住边界",
+            Math.Abs(clampedRightDirection.X - (bounds.MaxX - popupWidth)) < .001
+            && Math.Abs(clampedRightDirection.Y - (bounds.MaxY - popupHeight)) < .001);
 
         c.Section("评分来源浮窗中部省略");
         double Measure(string text) => text.Length * 10;

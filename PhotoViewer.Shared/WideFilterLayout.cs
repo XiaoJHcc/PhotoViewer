@@ -5,10 +5,10 @@ namespace PhotoViewer.Shared;
 /// <summary>宽形态筛选控件的形态（FILTER-07）：行布局三枚独立弹出按钮，或列布局/行布局放不下时的单胶囊。</summary>
 public enum FilterControlMode
 {
-    /// <summary>顶栏三枚独立弹出按钮：排序 / 方向 / 星级+张数，高度 28，自然紧凑宽，彼此以组间距分隔。</summary>
+    /// <summary>顶栏三枚独立弹出按钮：排序 / 方向 / 星级+张数，高度取 <c>filter.row.height</c>，自然紧凑宽，彼此以组间距分隔。</summary>
     Segmented,
 
-    /// <summary>左栏固定形态（90×44 双行）或顶栏极端空间不足的回退（28 高单行胶囊）。</summary>
+    /// <summary>左栏固定形态（同大档卡片宽 × 玻璃按钮高的双行胶囊）或顶栏极端空间不足的单行胶囊回退。</summary>
     Capsule,
 }
 
@@ -33,21 +33,21 @@ public readonly record struct WideFilterFrames(
     double MainLength);
 
 /// <summary>
-/// 桌面宽形态筛选控件的平台中立几何（FILTER-07）：行布局为三枚独立 28 高胶囊弹出按钮（按各自自然宽紧凑排布、
-/// 按钮间留组间距，整组居中；极端空间不足时改 28 高单行胶囊），列布局固定为胶片卡片列宽的 44 高双行单胶囊。
+/// 桌面宽形态筛选控件的平台中立几何（FILTER-07）：行布局为三枚独立胶囊弹出按钮（高度取 <c>filter.row.height</c>、
+/// 按各自自然宽紧凑排布、按钮间留组间距、整组居中；极端空间不足时改单行胶囊），列布局固定为胶片卡片列宽的玻璃按钮高双行单胶囊。
 /// </summary>
 public static class WideFilterLayout
 {
-    /// <summary>行布局控件高度（28）。</summary>
+    /// <summary>行布局控件高度（<c>filter.row.height</c>）。</summary>
     public static double RowHeight => DesignTokens.FilterRowHeight;
 
-    /// <summary>列布局控件高度（玻璃按钮边长 44）。</summary>
+    /// <summary>列布局控件高度（<c>shell.glass.button.size</c>）。</summary>
     public static double ColumnHeight => DesignTokens.ShellGlassButtonSize;
 
     /// <summary>按布局方向返回控件高度。</summary>
     public static double HeightFor(bool row) => row ? RowHeight : ColumnHeight;
 
-    /// <summary>按钮之间与相似聚类开关之间的间距（8）。</summary>
+    /// <summary>按钮之间与相似聚类开关之间的间距（<c>shell.glass.group.gap</c>）。</summary>
     public static double Gap => DesignTokens.ShellGlassGroupGap;
 
     /// <summary>行布局的顶部外边距（同时也是控件到内容区边缘的最小距离）。</summary>
@@ -58,7 +58,7 @@ public static class WideFilterLayout
     /// </summary>
     /// <param name="row">是否行布局（文件栏在上下）。</param>
     /// <param name="contentWidth">文件栏内容区宽度。</param>
-    /// <param name="cardWidth">列布局的胶片卡片列宽（大档 96 / 小档 64）。</param>
+    /// <param name="cardWidth">列布局的胶片卡片列宽（取当前档位卡片宽）。</param>
     /// <param name="leadingInset">列布局的前导让位（标题栏让位或安全区顶边）。</param>
     /// <param name="sortWidth">排序按钮自然宽度。</param>
     /// <param name="orderWidth">升降序按钮自然宽度。</param>

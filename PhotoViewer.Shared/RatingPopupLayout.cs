@@ -35,31 +35,31 @@ public readonly record struct RatingPopupEntryLayout(
 /// </summary>
 public static class RatingPopupLayout
 {
-    /// <summary>面板四周内边距（4 点）。</summary>
+    /// <summary>面板四周内边距（<c>popup.padding</c>）。</summary>
     public static double Padding => DesignTokens.PopupPadding;
 
-    /// <summary>条目两侧内边距（8 点）。</summary>
+    /// <summary>条目两侧内边距（<c>popup.ratingSources.entryPadding</c>）。</summary>
     public static double EntryPadding => DesignTokens.PopupRatingSourcesEntryPadding;
 
-    /// <summary>条目之间的间距（8 点，分隔线居中其间）。</summary>
+    /// <summary>条目之间的间距（<c>popup.ratingSources.entrySpacing</c>，分隔线居中其间）。</summary>
     public static double EntrySpacing => DesignTokens.PopupRatingSourcesEntrySpacing;
 
-    /// <summary>信息行与星排的间距（6 点）。</summary>
+    /// <summary>信息行与星排的间距（<c>popup.ratingSources.labelGap</c>）。</summary>
     public static double LabelGap => DesignTokens.PopupRatingSourcesLabelGap;
 
-    /// <summary>长文件名换行后的信息行间距（4 点）。</summary>
+    /// <summary>长文件名换行后的信息行间距（<c>popup.ratingSources.metaLineGap</c>）。</summary>
     public static double MetaLineGap => DesignTokens.PopupRatingSourcesMetaLineGap;
 
-    /// <summary>条目分隔线高度（1 点）。</summary>
+    /// <summary>条目分隔线高度（<c>popup.ratingSources.dividerHeight</c>）。</summary>
     public static double DividerHeight => DesignTokens.PopupRatingSourcesDividerHeight;
 
-    /// <summary>文件名/时间/来源信息共用的行带高（16 点）。</summary>
+    /// <summary>文件名/时间/来源信息共用的行带高。</summary>
     public static double InfoHeight => RatingSourcesLayout.InfoHeight;
 
-    /// <summary>弹窗星排每格边长上限（44 点）。</summary>
+    /// <summary>弹窗星排每格边长上限（<c>rating.popup.slot</c>）。</summary>
     public static double Slot => DesignTokens.RatingPopupSlot;
 
-    /// <summary>弹窗星排每格边长下限（28 点）。</summary>
+    /// <summary>弹窗星排每格边长下限（<c>rating.popup.minSlot</c>）。</summary>
     public static double MinSlot => DesignTokens.RatingPopupMinSlot;
 
     /// <summary>优先显示冲突来源，否则按入口决定是否显示文件信息。</summary>
@@ -71,9 +71,10 @@ public static class RatingPopupLayout
     /// <summary>按可用空间求星排步长：六格均分后向下取整并夹在最短与标准步长之间。</summary>
     /// <param name="availableMain">弹窗沿星排主轴的可用长度。</param>
     /// <param name="chrome">星排之外占用的长度（面板与条目内边距、信息行等）。</param>
+    /// <param name="maxSlot">平台覆写的单格上限（null 时取 <see cref="Slot"/>）。</param>
     /// <returns>星排步长。</returns>
-    public static double Pitch(double availableMain, double chrome)
-        => Math.Clamp(Math.Floor((availableMain - chrome) / RatingControlGeometry.SlotCount), MinSlot, Slot);
+    public static double Pitch(double availableMain, double chrome, double? maxSlot = null)
+        => Math.Clamp(Math.Floor((availableMain - chrome) / RatingControlGeometry.SlotCount), MinSlot, maxSlot ?? Slot);
 
     /// <summary>主轴上星排之外的长度（含面板与条目两端的内边距）。</summary>
     public static double MainAxisInsets => 2 * (Padding + EntryPadding);

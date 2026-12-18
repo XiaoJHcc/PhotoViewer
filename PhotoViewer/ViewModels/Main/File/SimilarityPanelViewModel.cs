@@ -228,7 +228,7 @@ public class SimilarityPanelViewModel : ReactiveObject, IDisposable
         // 设置变化（阈值 / 最多数量）即时重算当前列表。
         _host.Settings.WhenAnyValue(x => x.SimilarityThreshold, x => x.SimilarityMaxResults)
             .Skip(1)
-            .Throttle(TimeSpan.FromMilliseconds(150))
+            .Throttle(TimeSpan.FromMilliseconds(DesignTokens.MotionSimParamsThrottle))
             .ObserveOn(UiDispatcher.MainThreadScheduler)
             .Subscribe(tuple => { if (IsPanelVisible) _ = RecomputeAsync(_anchorFile); });
 

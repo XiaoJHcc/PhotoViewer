@@ -395,16 +395,12 @@ public static class DesignTokens
     public const double FilterCapsuleChevronGap = 7.0;
     /// <summary>filter.capsule.lineGap（pt） FILTER-04：桌面单一筛选胶囊内双行（条件与张数）之间的纵向间距。</summary>
     public const double FilterCapsuleLineGap = 1.0;
-    /// <summary>filter.control.height（pt） FILTER-01：三个下拉控件的占位高。</summary>
-    public const double FilterControlHeight = 32.0;
     /// <summary>filter.control.width（pt） FILTER-01：排序/升降序/星级筛选三个下拉控件的占位宽。</summary>
     public const double FilterControlWidth = 90.0;
     /// <summary>filter.count.fontSize（pt） FILTER-04：桌面筛选入口的结果张数字号，弱于条件文字。</summary>
     public const double FilterCountFontSize = 12.0;
     /// <summary>filter.count.spacing（pt） FILTER-04：桌面顶栏星级分段内当前条件与右侧结果张数的最小间距。</summary>
     public const double FilterCountSpacing = 8.0;
-    /// <summary>filter.gap（pt） FILTER-01：筛选条控件之间的间距。</summary>
-    public const double FilterGap = 5.0;
     /// <summary>filter.margin（pt） FILTER-01：筛选条四周外边距（列布局为尾部外边距；行布局整组居中的最小边距，Android 仅自然宽度溢出时作为滚动文档前导起点）。</summary>
     public const double FilterMargin = 10.0;
     /// <summary>filter.row.height（pt） FILTER-07：桌面端宽形态行布局筛选按钮（三枚独立弹出按钮、窄宽回退单行胶囊）及 AI 版相似聚类开关的高度。</summary>
@@ -415,8 +411,6 @@ public static class DesignTokens
     public const double FilterSegmentPreferredWidth = 120.0;
     /// <summary>filter.toggle.fontSize（pt） FILTER-06：相似聚类开关文字字号。</summary>
     public const double FilterToggleFontSize = 12.0;
-    /// <summary>filter.toggle.height（pt） FILTER-01：相似聚类 toggle 高；与桌面筛选按钮行高 filter.row.height（28）一致。</summary>
-    public const double FilterToggleHeight = 28.0;
     /// <summary>filter.toggle.paddingX（pt） FILTER-06：桌面 AI 版相似聚类开关胶囊的左右内边距。</summary>
     public const double FilterTogglePaddingX = 10.0;
     /// <summary>filter.toggle.width（pt） FILTER-01：相似聚类 toggle 宽（与下拉同宽）；&lt;600 宽手机用紧凑宽 76（FILTER-01@android）。</summary>

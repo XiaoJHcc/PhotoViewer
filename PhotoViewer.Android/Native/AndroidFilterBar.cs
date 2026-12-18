@@ -26,7 +26,6 @@ internal sealed class AndroidFilterBar : FrameLayout
     private readonly AndroidGlassButton _filterButton;
     private readonly AndroidGlassCombo _combo;
     private readonly Dictionary<View, LayoutRect> _viewRects = [];
-    private MainScreenLayout.FilterFrames _frames;
     private double _mainLength;
     private bool _phonePortrait;
     private bool _phoneGroup;
@@ -38,13 +37,13 @@ internal sealed class AndroidFilterBar : FrameLayout
     private readonly List<FilterSelection> _dropdownRows = [];
 
     /// <summary>排序控件矩形（dp，验收读取）；宽形态与手机入口都是筛选段。</summary>
-    internal LayoutRect SortFrame => _frames.Sort;
+    internal LayoutRect SortFrame => _filterSegment;
     /// <summary>更多段矩形（dp）。</summary>
-    internal LayoutRect OrderFrame => _frames.Order;
+    internal LayoutRect OrderFrame => _moreSegment;
     /// <summary>星级筛选控件矩形；合体入口不单独占用，返回空矩形。</summary>
-    internal LayoutRect RatingFrame => _frames.Rating;
+    internal LayoutRect RatingFrame => default;
     /// <summary>共享筛选几何里的计数槽；Android 入口不提供桌面式计数槽，恒为空矩形（FILTER-04 仅在菜单行显示条件张数）。</summary>
-    internal LayoutRect CountFrame => _frames.Count;
+    internal LayoutRect CountFrame => default;
     /// <summary>筛选整块矩形（合体胶囊或手机圆按钮）。</summary>
     internal LayoutRect ControlFrame => _control;
     /// <summary>筛选段矩形（手机竖屏圆按钮、横屏与宽形态合体的筛选段）。</summary>
@@ -218,7 +217,6 @@ internal sealed class AndroidFilterBar : FrameLayout
         _control = frames.Control;
         _filterSegment = Offset(frames.Control, frames.Filter);
         _moreSegment = Offset(frames.Control, frames.More);
-        _frames = new MainScreenLayout.FilterFrames(_filterSegment, _moreSegment, default, default, default);
         _combo.Visibility = ViewStates.Visible;
         _combo.SetVertical(false);
         _combo.SetMirrored(false);
@@ -252,7 +250,6 @@ internal sealed class AndroidFilterBar : FrameLayout
             ? new LayoutRect(Math.Min(filter.X, more.X), filter.Y,
                 Math.Max(filter.MaxX, more.MaxX) - Math.Min(filter.X, more.X), Math.Max(filter.Height, more.Height))
             : filter;
-        _frames = new MainScreenLayout.FilterFrames(filter, more, default, default, default);
         _mainLength = _control.Height;
         if (_phonePortrait)
         {

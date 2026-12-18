@@ -62,22 +62,22 @@ public static class RatingControlGeometry
     /// <summary>星排槽位数（0 号清零叉 + 1–5 星）。</summary>
     public const int SlotCount = 6;
 
-    /// <summary>控件交叉轴长度，与玻璃按钮边长一致（44 点）。</summary>
+    /// <summary>控件交叉轴长度（<c>shell.glass.button.size</c>）。</summary>
     public static double Thickness => DesignTokens.ShellGlassButtonSize;
 
-    /// <summary>展开态每格沿主轴的步长（36 点）。</summary>
+    /// <summary>展开态每格沿主轴的步长（<c>rating.control.slot</c>）。</summary>
     public static double Slot => DesignTokens.RatingControlSlot;
 
-    /// <summary>展开态星排两端到胶囊端的留白（4 点）。</summary>
+    /// <summary>展开态星排两端到胶囊端的留白（<c>rating.control.endInset</c>）。</summary>
     public static double EndInset => DesignTokens.RatingControlEndInset;
 
-    /// <summary>展开态固有主轴长度：六格步长加两端留白（224 点）。</summary>
+    /// <summary>展开态固有主轴长度：六格步长加两端留白。</summary>
     public static double ExpandedLength => SlotCount * Slot + 2 * EndInset;
 
-    /// <summary>紧凑态胶囊最短主轴长度（64 点）。</summary>
+    /// <summary>紧凑态胶囊最短主轴长度（<c>rating.compact.minLength</c>）。</summary>
     public static double CompactMinLength => DesignTokens.RatingCompactMinLength;
 
-    /// <summary>紧凑态叠压星字号（18 点）。</summary>
+    /// <summary>紧凑态叠压星字号（<c>rating.compact.glyph.fontSize</c>）。</summary>
     public static double CompactGlyph => DesignTokens.RatingCompactGlyphFontSize;
 
     private static readonly (double Grow, double Alpha)[] OcclusionPasses = [(1.36, 0.18), (1.24, 0.25), (1.12, 0.45)];
@@ -85,13 +85,13 @@ public static class RatingControlGeometry
     /// <summary>紧凑星簇按上层字形轮廓由外到内减淡下层，每圈指定放大倍数与擦除不透明度。</summary>
     public static ReadOnlySpan<(double Grow, double Alpha)> CompactOcclusionPasses => OcclusionPasses;
 
-    /// <summary>紧凑态/卡片长按起手后视为点按、不预览的位移阈值（8 点）。</summary>
+    /// <summary>紧凑态/卡片长按起手后视为点按、不预览的位移阈值（<c>rating.gesture.tapSlop</c>）。</summary>
     public static double TapSlop => DesignTokens.RatingGestureTapSlop;
 
-    /// <summary>紧凑态滑动区每增减 1 星的相对拖动距离（20 点）。</summary>
+    /// <summary>紧凑态滑动区每增减 1 星的相对拖动距离（<c>rating.gesture.slideStep</c>）。</summary>
     public static double SlideStep => DesignTokens.RatingGestureSlideStep;
 
-    /// <summary>交叉轴越出星排/弹窗该距离即进入取消区（44 点）。</summary>
+    /// <summary>交叉轴越出星排/弹窗该距离即进入取消区（<c>rating.gesture.cancelSlop</c>）。</summary>
     public static double CancelSlop => DesignTokens.RatingGestureCancelSlop;
 
     /// <summary>

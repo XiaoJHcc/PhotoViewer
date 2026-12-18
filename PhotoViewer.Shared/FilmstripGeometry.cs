@@ -3,61 +3,54 @@ using PhotoViewer.Core.Design;
 namespace PhotoViewer.Shared;
 
 /// <summary>
-/// 胶片栏大档的平台中立几何：卡片本身的尺寸、显式卡片间距、内外边距、跨轴居中、文档长度与可见项范围。
+/// 胶片栏大档的平台中立几何：大档卡片快捷常量（委托 <see cref="FilmCardGeometry"/>）、可见项范围与居中偏移。
 /// 索引顺序就是屏幕顺序；宿主视图负责把结果落到原生布局属性与滚动容器上。
-/// 卡片外框即单层底板（90×135），相邻卡片沿主轴显式留 6 点间距。
 /// </summary>
 public static class FilmstripGeometry
 {
-    /// <summary>卡片实际宽度（<c>film.card.width</c>）。</summary>
+    /// <summary>大档卡片宽度（<c>film.card.width</c>）。</summary>
     public const double CardWidth = DesignTokens.FilmCardWidth;
-    /// <summary>卡片实际高度（<c>film.card.height</c>）。</summary>
+    /// <summary>大档卡片高度（<c>film.card.height</c>）。</summary>
     public const double CardHeight = DesignTokens.FilmCardHeight;
-    /// <summary>相邻卡片沿主轴的显式间距（<c>film.card.spacing</c>）。</summary>
+    /// <summary>大档卡片沿主轴的显式间距（<c>film.card.spacing</c>）。</summary>
     public const double Spacing = DesignTokens.FilmCardSpacing;
-    /// <summary>横向列表左右内边距，也是纵向列表的跨轴内边距。</summary>
+    /// <summary>宽形态横向列表前导内边距（<c>film.list.padLeft</c>）。</summary>
     public const double HorizontalPadding = DesignTokens.FilmListPadLeft;
-    /// <summary>纵向列表顶部内边距，也是横向列表的跨轴前导内边距。</summary>
+    /// <summary>宽形态列表顶部内边距（<c>film.list.padTop</c>）。</summary>
     public const double TopPadding = DesignTokens.FilmListPadTop;
-    /// <summary>纵向列表底部内边距，也是横向列表的跨轴尾随内边距。</summary>
+    /// <summary>宽形态列表底部内边距（<c>film.list.padBottom</c>）。</summary>
     public const double BottomPadding = DesignTokens.FilmListPadBottom;
 
-    /// <summary>主轴步长：卡片长度 + 显式间距。</summary>
+    /// <summary>大档主轴步长：委托 <see cref="FilmCardGeometry.Step"/>。</summary>
     /// <param name="horizontal">是否横向列表。</param>
     /// <returns>相邻卡片的中心距。</returns>
-    public static double Step(bool horizontal) => (horizontal ? CardWidth : CardHeight) + Spacing;
+    public static double Step(bool horizontal) => FilmCardGeometry.Step(FilmCardTier.Large, horizontal);
 
-    /// <summary>首项沿主轴的起点：横向在内容宽度内居中（至少保留内边距），纵向固定顶边内边距。</summary>
+    /// <summary>大档首项沿主轴的起点：委托 <see cref="FilmCardGeometry.ItemStart"/>。</summary>
     /// <param name="horizontal">是否横向列表。</param>
     /// <param name="contentWidth">文档宽度。</param>
     /// <param name="count">项目数。</param>
     /// <returns>第一项的主轴起点。</returns>
     public static double ItemStart(bool horizontal, double contentWidth, int count)
-        => horizontal ? Math.Max(HorizontalPadding, (contentWidth - count * Step(true) + Spacing) / 2) : TopPadding;
+        => FilmCardGeometry.ItemStart(FilmCardTier.Large, horizontal, contentWidth, count);
 
-    /// <summary>文档尺寸：只在主轴延伸，空列表与短列表仍至少覆盖原生裁剪视口。</summary>
+    /// <summary>大档文档尺寸：委托 <see cref="FilmCardGeometry.ContentSize"/>。</summary>
     /// <param name="horizontal">是否横向列表。</param>
     /// <param name="viewportWidth">裁剪视口宽度。</param>
     /// <param name="viewportHeight">裁剪视口高度。</param>
     /// <param name="count">项目数。</param>
     /// <returns>文档尺寸。</returns>
     public static (double Width, double Height) ContentSize(bool horizontal, double viewportWidth, double viewportHeight, int count)
-    {
-        double length = count == 0 ? 0 : count * Step(horizontal) - Spacing
-            + (horizontal ? HorizontalPadding * 2 : TopPadding + BottomPadding);
-        return horizontal ? (Math.Max(viewportWidth, length), viewportHeight) : (viewportWidth, Math.Max(viewportHeight, length));
-    }
+        => FilmCardGeometry.ContentSize(FilmCardTier.Large, horizontal, viewportWidth, viewportHeight, count);
 
-    /// <summary>单个卡片在文档中的矩形。</summary>
+    /// <summary>大档单个卡片在文档中的矩形：委托 <see cref="FilmCardGeometry.ItemFrame"/>。</summary>
     /// <param name="horizontal">是否横向列表。</param>
     /// <param name="index">项目索引。</param>
     /// <param name="count">项目数。</param>
     /// <param name="contentWidth">文档宽度（横向项起点与纵向跨轴居中都要用）。</param>
     /// <returns>卡片矩形。</returns>
     public static (double X, double Y, double Width, double Height) ItemFrame(bool horizontal, int index, int count, double contentWidth)
-        => horizontal
-            ? (ItemStart(true, contentWidth, count) + index * Step(true), TopPadding, CardWidth, CardHeight)
-            : (Math.Max(0, (contentWidth - CardWidth) / 2), TopPadding + index * Step(false), CardWidth, CardHeight);
+        => FilmCardGeometry.ItemFrame(FilmCardTier.Large, horizontal, index, count, contentWidth);
 
     /// <summary>仅与可见矩形相交的项目范围，保留原生虚拟化。</summary>
     /// <param name="count">项目数。</param>
@@ -88,11 +81,14 @@ public static class FilmstripGeometry
         => Math.Clamp(itemStart + (itemLength - viewportLength) / 2, 0, Math.Max(0, documentLength - viewportLength));
 }
 
-/// <summary>胶片栏定位动画的平台中立曲线：350ms 三次缓出。</summary>
+/// <summary>胶片栏定位动画的平台中立曲线（<c>motion.film.scroll.duration</c> / <c>motion.film.scroll.easing</c>）。</summary>
 public static class FilmstripAnimation
 {
-    /// <summary>动画时长（秒）。</summary>
-    public const double DurationSeconds = .35;
+    /// <summary>动画时长（秒，来自 <c>motion.film.scroll.duration</c>）。</summary>
+    public const double DurationSeconds = DesignTokens.MotionFilmScrollDuration / 1000.0;
+
+    /// <summary>跳过动画的位移阈值（<c>motion.film.scroll.negligibleThreshold</c>）。</summary>
+    public const double NegligibleThreshold = DesignTokens.MotionFilmScrollNegligibleThreshold;
 
     /// <summary>由起止时刻求进度，超时钳制在 1。</summary>
     /// <param name="startedAt">动画起始的单调时钟秒数。</param>
@@ -112,12 +108,12 @@ public static class FilmstripAnimation
     /// <returns>当前坐标。</returns>
     public static double Interpolate(double start, double end, double progress) => start + (end - start) * EaseOutCubic(progress);
 
-    /// <summary>位移是否已小于 1 点（不需要播放动画，直接定位）。</summary>
+    /// <summary>位移是否已小于 <see cref="NegligibleThreshold"/>（不需要播放动画，直接定位）。</summary>
     /// <param name="startX">起点横坐标。</param>
     /// <param name="startY">起点纵坐标。</param>
     /// <param name="endX">终点横坐标。</param>
     /// <param name="endY">终点纵坐标。</param>
-    /// <returns>横纵位移都小于 1 点时为 true。</returns>
+    /// <returns>横纵位移都小于阈值时为 true。</returns>
     public static bool IsNegligible(double startX, double startY, double endX, double endY)
-        => Math.Abs(endX - startX) < 1 && Math.Abs(endY - startY) < 1;
+        => Math.Abs(endX - startX) < NegligibleThreshold && Math.Abs(endY - startY) < NegligibleThreshold;
 }

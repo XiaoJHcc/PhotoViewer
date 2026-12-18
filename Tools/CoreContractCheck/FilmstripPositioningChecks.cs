@@ -1,4 +1,6 @@
 using System.Reactive.Concurrency;
+using PhotoViewer.Core.Design;
+using PhotoViewer.Shared;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
@@ -69,12 +71,52 @@ internal static class FilmstripPositioningChecks
             c.Equal("同批格式与同名变化只定位一次", 7, requests);
             main.Settings.ApplySnapshot(main.Settings.CreateSnapshot());
             c.Equal("相同设置快照不定位", 7, requests);
+            RunGeometryChecks(c);
         }
         finally
         {
             UiDispatcher.Initialize(new InlineDispatcher());
         }
     }
+
+
+    private static void RunGeometryChecks(Checks c)
+    {
+        c.Section("FILM-01/02：胶片栏共享动画与几何单信源");
+        c.Equal("动画时长取 motion.film.scroll.duration 令牌并换算为秒",
+            DesignTokens.MotionFilmScrollDuration / 1000.0, FilmstripAnimation.DurationSeconds);
+        c.Equal("可忽略位移阈值取 motion.film.scroll.negligibleThreshold 令牌",
+            DesignTokens.MotionFilmScrollNegligibleThreshold, FilmstripAnimation.NegligibleThreshold);
+        c.Equal("大档卡片宽取 film.card.width 令牌", DesignTokens.FilmCardWidth, FilmstripGeometry.CardWidth);
+        c.Equal("大档卡片高取 film.card.height 令牌", DesignTokens.FilmCardHeight, FilmstripGeometry.CardHeight);
+        c.Equal("相邻卡片间距取 film.card.spacing 令牌", DesignTokens.FilmCardSpacing, FilmstripGeometry.Spacing);
+        c.Equal("横向列表前导内边距取 film.list.padLeft 令牌",
+            DesignTokens.FilmListPadLeft, FilmstripGeometry.HorizontalPadding);
+        c.Equal("列表顶部内边距取 film.list.padTop 令牌", DesignTokens.FilmListPadTop, FilmstripGeometry.TopPadding);
+        c.Equal("列表底部内边距取 film.list.padBottom 令牌", DesignTokens.FilmListPadBottom,
+            FilmstripGeometry.BottomPadding);
+        c.True("大档步长等于卡片对应轴加显式间距",
+            Near(FilmstripGeometry.Step(true), DesignTokens.FilmCardWidth + DesignTokens.FilmCardSpacing)
+            && Near(FilmstripGeometry.Step(false), DesignTokens.FilmCardHeight + DesignTokens.FilmCardSpacing));
+        double duration = FilmstripAnimation.DurationSeconds;
+        double threshold = FilmstripAnimation.NegligibleThreshold;
+        c.True("定位进度按时长归一并在区间内钳制",
+            Near(FilmstripAnimation.Progress(10, 10), 0)
+            && Near(FilmstripAnimation.Progress(10, 10 + duration / 2), 0.5)
+            && Near(FilmstripAnimation.Progress(10, 10 + duration * 2), 1));
+        c.True("位移小于阈值跳过动画，达到阈值仍需动画",
+            FilmstripAnimation.IsNegligible(0, 0, threshold * 0.99, 0)
+            && FilmstripAnimation.IsNegligible(0, 0, 0, threshold * 0.99)
+            && !FilmstripAnimation.IsNegligible(0, 0, threshold, 0)
+            && !FilmstripAnimation.IsNegligible(0, 0, 0, threshold));
+        c.True("缓出曲线端点与中点单调",
+            Near(FilmstripAnimation.EaseOutCubic(0), 0)
+            && Near(FilmstripAnimation.EaseOutCubic(1), 1)
+            && FilmstripAnimation.EaseOutCubic(0.5) > 0.5
+            && Near(FilmstripAnimation.Interpolate(0, 100, 0.5), FilmstripAnimation.EaseOutCubic(0.5) * 100));
+    }
+
+    private static bool Near(double first, double second) => Math.Abs(first - second) <= 1e-6;
 
     private sealed class InlineDispatcher : IUiDispatcher
     {

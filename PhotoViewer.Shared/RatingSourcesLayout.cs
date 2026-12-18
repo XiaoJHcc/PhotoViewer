@@ -20,6 +20,8 @@ public enum RatingSourcesDirection
     Up,
     /// <summary>入口左侧（竖排控制栏）。</summary>
     Left,
+    /// <summary>入口右侧（列布局卡片）。</summary>
+    Right,
 }
 
 /// <summary>
@@ -61,20 +63,21 @@ public static class RatingSourcesLayout
     /// <summary>槽位间距与配置表口径一致（评分组为 0）。</summary>
     public const double SlotSpacing = 0;
 
-    /// <summary>星槽边长取评分按钮令牌（<c>toolbar.rating.button.size</c>，30 点）。</summary>
-    public static readonly double SlotSize = DesignTokens.ToolbarRatingButtonSize;
-    /// <summary>条目宽 = 六格星排 + 两侧条目内边距（196 点）。</summary>
-    public static readonly double EntryWidth = SlotCount * SlotSize + DesignTokens.PopupRatingSourcesEntryPadding * 2;
-    /// <summary>条目内可用信息宽度（180 点）。</summary>
+    /// <summary>星槽边长取来源浮窗星槽令牌（<c>popup.ratingSources.slot</c>）。</summary>
+    public static readonly double SlotSize = DesignTokens.PopupRatingSourcesSlot;
+    /// <summary>条目宽 = 六格星排 + 两侧条目内边距。</summary>
+    public static readonly double EntryWidth = RatingPopupLayout.EntryWidth(SlotSize);
+    /// <summary>条目内可用信息宽度（六格星排总宽）。</summary>
     public static readonly double EntryContentWidth = EntryWidth - DesignTokens.PopupRatingSourcesEntryPadding * 2;
-    /// <summary>浮窗内容宽 = 条目宽 + 两侧浮窗内边距（204 点，描边另计）。</summary>
+    /// <summary>浮窗内容宽 = 条目宽 + 两侧浮窗内边距（描边另计）。</summary>
     public static readonly double ContentWidth = EntryWidth + DesignTokens.PopupPadding * 2;
 
     /// <summary>单个条目内星排总宽（六格星槽）。</summary>
     public static double StarsWidth => SlotCount * SlotSize + (SlotCount - 1) * SlotSpacing;
 
     /// <summary>
-    /// 按三块信息的实测宽度排出条目：状态先夹进可用宽度，文件名放不下时改为双行独占首行。
+    /// 按三块信息的实测宽度排出条目（委托 <see cref="RatingPopupLayout.Source"/>）：
+    /// 状态先夹进可用宽度，文件名放不下时改为双行独占首行。
     /// </summary>
     /// <param name="nameWidth">文件名单行实测宽度。</param>
     /// <param name="badgeWidth">来源标签总宽（已含两侧 <see cref="DesignTokens.PopupRatingSourcesBadgePaddingX"/>）。</param>
@@ -82,27 +85,9 @@ public static class RatingSourcesLayout
     /// <returns>条目布局结果。</returns>
     public static RatingSourcesEntryLayout MeasureEntry(double nameWidth, double badgeWidth, double statusWidth)
     {
-        double padding = DesignTokens.PopupRatingSourcesEntryPadding;
-        double labelGap = DesignTokens.PopupRatingSourcesLabelGap;
-        double available = EntryContentWidth;
-        statusWidth = Math.Max(0, statusWidth);
-        double metaWidth = badgeWidth + labelGap + statusWidth;
-        if (metaWidth > available)
-        {
-            statusWidth = Math.Max(0, available - badgeWidth - labelGap);
-            metaWidth = badgeWidth + labelGap + statusWidth;
-        }
-        bool twoLines = nameWidth + labelGap + metaWidth > available + .5;
-        double nameFit = twoLines ? available : Math.Max(0, available - labelGap - metaWidth);
-        double metaBandY = twoLines
-            ? padding + InfoHeight + DesignTokens.PopupRatingSourcesMetaLineGap
-            : padding;
-        double statusX = EntryWidth - padding - statusWidth;
-        double badgeX = statusX - labelGap - badgeWidth;
-        double starsY = metaBandY + InfoHeight + labelGap;
-        double height = starsY + SlotSize + padding;
-        return new RatingSourcesEntryLayout(twoLines, height, nameFit, metaBandY, badgeX, badgeWidth,
-            statusX, statusWidth, starsY);
+        var layout = RatingPopupLayout.Source(nameWidth, badgeWidth, statusWidth, SlotSize);
+        return new RatingSourcesEntryLayout(layout.TwoLines, layout.Height, layout.Name.Width, layout.Badge.Y,
+            layout.Badge.X, layout.Badge.Width, layout.Status.X, layout.Status.Width, layout.Stars.Y);
     }
 
     /// <summary>浮窗内容高度（不含描边）：上下内边距 + 各条目高 + 条目间距。</summary>
@@ -147,24 +132,16 @@ public static class RatingSourcesLayout
     public static (double X, double Y) Place(LayoutRect anchor, LayoutRect bounds, double width, double height,
         RatingSourcesDirection direction, double? gap = null)
     {
-        double margin = gap ?? DesignTokens.PopupRatingSourcesArrowMargin;
-        double x, y;
-        switch (direction)
+        var popupDirection = direction switch
         {
-            case RatingSourcesDirection.Up:
-                x = anchor.X + anchor.Width / 2 - width / 2;
-                y = anchor.Y - margin - height;
-                break;
-            case RatingSourcesDirection.Left:
-                x = anchor.X - margin - width;
-                y = anchor.Y + anchor.Height / 2 - height / 2;
-                break;
-            default:
-                x = anchor.X + anchor.Width / 2 - width / 2;
-                y = anchor.Y + anchor.Height + margin;
-                break;
-        }
-        return (Clamp(x, bounds.X, bounds.MaxX - width), Clamp(y, bounds.Y, bounds.MaxY - height));
+            RatingSourcesDirection.Up => RatingPopupDirection.Up,
+            RatingSourcesDirection.Left => RatingPopupDirection.Left,
+            RatingSourcesDirection.Right => RatingPopupDirection.Right,
+            _ => RatingPopupDirection.Down,
+        };
+        var rect = RatingControlGeometry.PlacePopup(anchor, bounds, width, height, popupDirection,
+            gap ?? DesignTokens.PopupRatingSourcesArrowMargin);
+        return (rect.X, rect.Y);
     }
 
     /// <summary>
@@ -195,6 +172,4 @@ public static class RatingSourcesLayout
         }
         return Candidate(low);
     }
-
-    private static double Clamp(double value, double min, double max) => max < min ? min : Math.Min(Math.Max(value, min), max);
 }
