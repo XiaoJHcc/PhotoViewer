@@ -6,7 +6,7 @@
 
 ## IMAGE-01 显示与画质不变量 · 必须
 
-主图区恒显示当前照片，底色 `color.viewer.background`（#000000）；照片按显示朝向完整适应、不拉伸、不裁切、不加内边距。
+主图区恒显示当前照片，底色 `color.viewer.background`；照片按显示朝向完整适应、不拉伸、不裁切、不加内边距。
 
 | 不变量 | 要求 |
 |---|---|
@@ -30,14 +30,14 @@
 
 - 本条的“100%”一律指物理 100%（1 源像素对 1 屏幕物理像素，口径见 IMAGE-01）；百分比显示见 IMAGE-04。
 - 对焦点取当前照片 EXIF（Sony MakerNote）；EXIF 异步到达后下一次命令即用新值；无对焦数据视为无对焦点，回退视口中心。
-- 跟随对焦判定：视口中心与对焦点两轴归一化偏差均小于 `image.focus.followTolerance`（0.05）；用户拖动或缩放离开后自动退出跟随。
+- 跟随对焦判定：视口中心与对焦点两轴归一化偏差均小于 `image.focus.followTolerance`；用户拖动或缩放离开后自动退出跟随。
 - 照片物理 100% 不高于适应倍率（小图、RAW 内嵌预览）时保持适应，不把照片缩到比适应更小。
 - 放大态切图不得重置为适应；适应态切图不得沿用上一张的倍率。
 - 四端共用同一适应/100% 与切图保持判定（共享视口）：平台只改控件与手势，不改对焦点优先、跟随退出与切图保持规则。
 
 ## IMAGE-03 代理先行与 Full 升级 · 必须
 
-- 先上屏代理：代理目标按主图适应区物理像素框（扣除栏位 `FitInsets`）× `image.proxy.overscan`（1.0）依每张照片显示朝向等比适配，不放大源图；切换照片不等 Full 解码。
+- 先上屏代理：代理目标按主图适应区物理像素框（扣除栏位 `FitInsets`）× `image.proxy.overscan`依每张照片显示朝向等比适配，不放大源图；切换照片不等 Full 解码。
 - Fit 态绘制对齐：适应态静止且代理显示尺寸与目标绘制尺寸误差 ≤ 2 物理像素时，绘制矩形吸附至物理整像素以消除亚像素双线性软化；离开适应态即恢复浮点连续变换。
 - Full 升级条件（满足其一）：非适应态且物理倍率达到 100%；非适应态且当前倍率超出代理可支撑的放大；分析栏可见（细节预览需要全分辨率源）。适应态且分析栏不可见时不主动升 Full（小图的适应倍率可能已高于 100%，同样不升）。
 - 升级幂等、绑定照片代际：切图后旧升级结果丢弃，不得覆盖新照片；放大态切图可直接请求 Full。
@@ -51,9 +51,9 @@
 - 百分比 = 物理倍率 × 100，最多两位小数、去掉尾零；四端同口径，不得用逻辑点比例（Retina 上会显示成一半）。
 - 预设缩放取设置中的百分比档：放大/缩小取当前值之上/之下最近的一档，不越档；没有更远档时不动作。锚点为视口中心。
 - 比例缩放每步 ×1.25 / ×0.8，同样以指针点或视口中心为锚点。
-- 缩放范围 `image.zoom.minScale`（0.01）到 `image.zoom.maxScale`（16，即 1600%）。
+- 缩放范围 `image.zoom.minScale`到 `image.zoom.maxScale`（16，即 1600%）。
 - **应当**：触屏以适应倍率为最小档（缩不下去就不缩）；桌面允许低于适应，此时照片居中、边界留黑。平台差异见 platforms.md（`IMAGE-04@ios`、`IMAGE-04@android`）。
-- 程序化缩放动画 `motion.image.zoom.duration`（250ms）只影响过程，不改变终值；系统减少动态效果时直接到终点（应当）。
+- 程序化缩放动画 `motion.image.zoom.duration`只影响过程，不改变终值；系统减少动态效果时直接到终点（应当）。
 - 缩放命令只作用于主图，不改变当前照片、评分或筛选。
 
 ## IMAGE-05 平移与边界 · 必须
@@ -71,11 +71,11 @@
 
 | 元素 | 规则 |
 |---|---|
-| 位置 | 主图适应区右下角，距右/底 `nav.margin`（12）；适应区已扣除栏位与安全区，不重复扣减 |
-| 宿主与形态 | 无边框、无内边距，外轮廓即为圆角缩略图本体，外层承接轻柔投影（色 `color.nav.shadow`，模糊 `nav.shadow.blur` 12 / 紧凑 `nav.compact.shadow.blur` 8，纵偏 `nav.shadow.offsetY` 4 / 紧凑 `nav.compact.shadow.offsetY` 3）。宽形态长边 `nav.longEdge`（150）、圆角 `nav.cornerRadius`（15）；手机形态（`ScreenForm != Wide`）取紧凑版长边 `nav.compact.longEdge`（100）、圆角 `nav.compact.cornerRadius`（10） |
+| 位置 | 主图适应区右下角，距右/底 `nav.margin`；适应区已扣除栏位与安全区，不重复扣减 |
+| 宿主与形态 | 无边框、无内边距，外轮廓即为圆角缩略图本体，外层承接轻柔投影（色 `color.nav.shadow`，模糊 `nav.shadow.blur` 12 / 紧凑 `nav.compact.shadow.blur` 8，纵偏 `nav.shadow.offsetY` 4 / 紧凑 `nav.compact.shadow.offsetY` 3）。宽形态长边 `nav.longEdge`、圆角 `nav.cornerRadius`；手机形态（`ScreenForm != Wide`）取紧凑版长边 `nav.compact.longEdge`、圆角 `nav.compact.cornerRadius` |
 | 缩略图 | 按显示朝向等比缩小并按宿主圆角裁切；取当前展示产物（含雾天增强图），不二次解码文件；只在产物、方向或导航图尺寸变化时重出，不重画全分辨率图 |
-| 可见框 | 白色 `color.nav.frame`、厚 `nav.frame.thickness`（1.5）/ 紧凑 `nav.compact.frame.thickness`（1.25），配轻暗影保亮底可读；比例与位置随每帧同步，高倍率下以真实视口为中心保持不小于 `nav.frame.minExtent`（12）/ 紧凑 `nav.compact.frame.minExtent`（10）的最小视觉边长并钳制于缩略图内。四角采用**容器同心圆角**：内部保持最小圆角 `nav.frame.minCornerRadius`（4）/ 紧凑 `nav.compact.frame.minCornerRadius`（3），靠近或贴紧缩略图边角时按 `r = clamp(max(R - max(dx, dy), rMin), 0, min(w, h) / 2)`（Apple 端用系统原生同心圆角）自动贴合外圆角、永不被裁切 |
-| 百分比 | 与 IMAGE-04 同口径，叠于缩略图内部底部居中（位于可见框之上、不拦截触摸）；等宽数字半粗，字号 `nav.percent.fontSize`（11.5）/ 紧凑 `nav.compact.percent.fontSize`（10），行高 `nav.label.height`（15）/ 紧凑 `nav.compact.label.height`（13），距底 `nav.percent.bottomInset`（5）/ 紧凑 `nav.compact.percent.bottomInset`（3），左右内边距 `nav.percent.horizontalInset`（6）/ 紧凑 `nav.compact.percent.horizontalInset`（4）；缩略图底部置渐暗保护层（高 `nav.scrim.height` 24 / 紧凑 `nav.compact.scrim.height` 18，透明渐变至 `color.nav.scrim`）位于缩略图之上、可见框之下，文字另配柔和投影 |
+| 可见框 | 白色 `color.nav.frame`、厚 `nav.frame.thickness`/ 紧凑 `nav.compact.frame.thickness`，配轻暗影保亮底可读；比例与位置随每帧同步，高倍率下以真实视口为中心保持不小于 `nav.frame.minExtent`/ 紧凑 `nav.compact.frame.minExtent`的最小视觉边长并钳制于缩略图内。四角采用**容器同心圆角**：内部保持最小圆角 `nav.frame.minCornerRadius`/ 紧凑 `nav.compact.frame.minCornerRadius`，靠近或贴紧缩略图边角时按 `r = clamp(max(R - max(dx, dy), rMin), 0, min(w, h) / 2)`（Apple 端用系统原生同心圆角）自动贴合外圆角、永不被裁切 |
+| 百分比 | 与 IMAGE-04 同口径，叠于缩略图内部底部居中（位于可见框之上、不拦截触摸）；等宽数字半粗，字号 `nav.percent.fontSize`/ 紧凑 `nav.compact.percent.fontSize`，行高 `nav.label.height`/ 紧凑 `nav.compact.label.height`，距底 `nav.percent.bottomInset`/ 紧凑 `nav.compact.percent.bottomInset`，左右内边距 `nav.percent.horizontalInset`/ 紧凑 `nav.compact.percent.horizontalInset`；缩略图底部置渐暗保护层（高 `nav.scrim.height` 24 / 紧凑 `nav.compact.scrim.height` 18，透明渐变至 `color.nav.scrim`）位于缩略图之上、可见框之下，文字另配柔和投影 |
 | 缩略图不可得 | 不得沿用上一张的缩略图；不得以整幅图或无意义的占位冒充当前位置 |
 
 - **必须**：白色可见框可手动拖动定位（四端一致）。按住视觉可见框内拖动时保留相对真实视口中心的抓取偏移；按在缩略图其他位置时先把框心移到该点，再继续拖动。拖动只改视口中心，不改变当前缩放倍率。
@@ -94,7 +94,7 @@
   - 同图热替换：屏上持续保持当前增强代理，后台完成新档位解码与增强后一帧直接热替换至新增强图，不退回未增强原片。
 - 期间如遇再次切图，立即取消旧增强；中途手动关闭增强、内存压力到 Warning 自动关闭或增强计算失败时，立即取消在途增强并还原原片；处于缓存命中暂留前一张的窗口时，立即提交新图原片上屏，不滞留旧图。失败不自动重试。
 - 只改显示：不写文件、不入库、不改 EXIF、源尺寸、方向与导航图几何；分析栏瓦片按雾天增强图重算（见 [analysis](analysis.md)）。
-- **必须**：计算持续超过 `image.busy.delay`（500ms）才在主图区底部显示 `计算中…` 药丸，结束即收起；不足 500ms 不显示，避免闪烁。药丸 `image.busy.width`（96）×`image.busy.height`（28）、圆角 `image.busy.cornerRadius`（11）、距底 `image.busy.bottomOffset`（24），主图分区已排除底部安全区，不重复扣减。四端同一门槛。
+- **必须**：计算持续超过 `image.busy.delay`才在主图区底部显示 `计算中…` 药丸，结束即收起；不足 500ms 不显示，避免闪烁。药丸 `image.busy.width`×`image.busy.height`、圆角 `image.busy.cornerRadius`、距底 `image.busy.bottomOffset`，主图分区已排除底部安全区，不重复扣减。四端同一门槛。
 - 内存压力到 Warning 时自动关闭并还原原片（不得静默保持开启却显示原片），同时按 STATE-03 给一次性提示「内存不足，已关闭雾天增强」。
 
 ## IMAGE-08 方向与显示朝向 · 必须
@@ -117,7 +117,7 @@
 |---|---|
 | 首屏空态 | 在主图适应区显示产品名与操作副标题；文案、样式与布局见 [STATE-01](state.md) |
 | 无当前照片但不是首屏空态 | 主图区留空，例如首次打开时仍在枚举、已打开空文件夹 |
-| 有照片未上屏 | 按 STATE-01 三种方案呈现：内存缓存命中保留前一张直到新图上屏；需要解码时切图即清旧图，不显示上一张冒充当前照片，加载提示延迟 `status.loading.delay`（300ms）出现，图一到即撤下；低分辨率顶替默认禁用（形式见 [state](state.md)） |
+| 有照片未上屏 | 按 STATE-01 三种方案呈现：内存缓存命中保留前一张直到新图上屏；需要解码时切图即清旧图，不显示上一张冒充当前照片，加载提示延迟 `status.loading.delay`出现，图一到即撤下；低分辨率顶替默认禁用（形式见 [state](state.md)） |
 | 解码失败 | 主图区可见的失败提示，不伪造图像；胶片栏仍可继续选别的照片，当前身份与评分不变 |
 | 雾天增强/分析计算中 | 主图区底部药丸（IMAGE-07），不遮挡主图主体，结束后不残留 |
 

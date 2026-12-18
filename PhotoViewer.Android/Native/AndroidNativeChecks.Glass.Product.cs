@@ -727,7 +727,7 @@ internal static partial class AndroidNativeChecks
         await ShowGlassPatternAtPhysicalAsync(root, edge, root.Photo);
 
         using var content = new View(root.Context!);
-        var request = new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuAndroidCornerRadius,
+        var request = new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuMobileCornerRadiusAndroid,
             Color.Transparent, Color.Transparent, 0, "玻璃验收", null, null, GlassPopupAppearance.Menu);
         var widths = new List<double>();
         for (int opening = 1; opening <= 2; opening++)

@@ -2217,7 +2217,7 @@ public sealed class MacMainWindow : IDisposable
             WantsLayer = true;
             Layer!.MasksToBounds = true;
             // AppKit 的公开 NSView.backgroundFilters；当前 .NET 绑定未公开此属性。
-            using var blur = new CIGaussianBlur { Radius = (float)DesignTokens.ShellBarBlurRadiusMac };
+            using var blur = new CIGaussianBlur { Radius = (float)DesignTokens.ShellBarBlurRadius };
             using var filters = NSArray.FromNSObjects(blur);
             using var key = new NSString("backgroundFilters");
             SetValueForKey(filters, key);
@@ -2225,7 +2225,7 @@ public sealed class MacMainWindow : IDisposable
         }
 
         internal static NSColor OverlayColor =>
-            MacDesignColors.Argb(DesignTokens.ColorBarOverlayMac, DesignTokens.ShellBarOverlayOpacityMac);
+            MacDesignColors.Argb(DesignTokens.ColorBarOverlayMac, DesignTokens.ShellBarOverlayOpacity);
 
         public override bool IsFlipped => true;
 

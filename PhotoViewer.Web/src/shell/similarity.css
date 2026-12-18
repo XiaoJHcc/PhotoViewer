@@ -38,7 +38,7 @@
 
 .pv-sim-list:focus-visible {
     outline: var(--pv-input-focus-ring-width) solid var(--pv-color-focus-ring);
-    outline-offset: calc(var(--pv-input-focus-ring-offset) * -1);
+    outline-offset: var(--pv-input-focus-ring-offset);
 }
 
 .pv-sim-item {

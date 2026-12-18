@@ -28,7 +28,7 @@
 | EXIF 块圆角 | `toolbar.exif.cornerRadius` / `toolbar.exif.compact.cornerRadius` | 宽形态 12 / 手机形态 10；无衬底变体不绘制块背景与圆角 |
 
 - 行布局（控制栏在底行）主轴为宽，三组沿宽排成一行；列布局（控制栏在右列）主轴为高，三组沿高排列。方向随布局切换，不按照片横竖改变。
-- 分组主轴长度：EXIF 块 = 2 × 内边距 + 项数 × 项宽（竖排为项高）+ （n−1）× 项距；评分按星级控件自身长度；命令组 = 按钮数 × 边长 + （n−1）× 按钮间距，不留组内边距。组与组之间 `toolbar.group.spacing`（10），文档主轴外边距 `toolbar.padding`（10）；共同工具区的交叉轴外边距与纵列居中取 SHELL-12，EXIF 块、星级控件与命令组保持同一中轴。
+- 分组主轴长度：EXIF 块 = 2 × 内边距 + 项数 × 项宽（竖排为项高）+ （n−1）× 项距；评分按星级控件自身长度；命令组 = 按钮数 × 边长 + （n−1）× 按钮间距，不留组内边距。组与组之间 `toolbar.group.spacing`，文档主轴外边距 `toolbar.padding`；共同工具区的交叉轴外边距与纵列居中取 SHELL-12，EXIF 块、星级控件与命令组保持同一中轴。
 - 放不下时**整组**换到下一行/列：可用主轴扣掉两侧外边距后，若本行已有组且再加本组会超长，则本组另起一行。单组超长时不拆组（TOOLBAR-08）。
 - 手机形态控制栏不换行/列也不滚动：槽位随有效选项占位（SHELL-08、SHELL-09），长度不足时由星级控件降到紧凑态（RATING-07），其余槽位不压缩、不重叠；容量与封顶见 SHELL-09。
 - 每行/列在主轴上居中：起点 = `max(toolbar.padding, (可用主轴 − 行长) / 2)`；行长超过可用主轴时从 `toolbar.padding` 起排，不裁切、不重叠。
@@ -40,7 +40,7 @@
 
 - 评分组就是星级控件（RATING-07），不再是一排独立按钮：宽形态控制栏、手机竖屏底部行、手机横屏控制栏（EXIF 块之下的剩余长度）三处用的是同一个控件。桌面端恒为展开态；移动端按可用主轴长度切换展开态 / 紧凑态。
 - 点击第 n 星把**当前照片所属组的全部实际来源**写成 n 星，点击 0 号清零叉写成 0 星；不做第二次点击取消（取消走清零叉）。0 号与 1–5 的顺序随方向：行布局自左向右 0→5，列布局自上而下 5→0（0 号在底端），同一行/列内不得出现两种方向。
-- 星色取代表文件内嵌 Rating：`rating ≥ n` 的星点亮 `color.star.on`（#FFD214），其余为空心 `color.star.off`（#808080）；清零叉用中性 `color.star.clear`（#666666），不随评分点亮。点亮的星取实心 `rating.starFilled`，未点亮取描边 `rating.star`，清零叉取 `rating.clear`。已拒绝（-1）不点亮任何星，也不提供 -1 的设置入口。
+- 星色取代表文件内嵌 Rating：`rating ≥ n` 的星点亮 `color.star.on`，其余为空心 `color.star.off`；清零叉用中性 `color.star.clear`，不随评分点亮。点亮的星取实心 `rating.starFilled`，未点亮取描边 `rating.star`，清零叉取 `rating.clear`。已拒绝（-1）不点亮任何星，也不提供 -1 的设置入口。
 - 组级星级冲突时（[RATING-01](rating.md)），0 号槽位换成红色警示三角 `rating.warning` + `color.star.conflict`，槽位几何与命中区不变；点击三角只打开星级弹窗（[RATING-04](rating.md)），由弹窗内的星写入全部来源，三角本身不写值。非冲突时 0 号仍是清零叉。
 - 点星只改评分：不切图、不改变当前照片身份、不抢胶片栏位置（PRIN-02、FILM-06）。评分对象是当前照片，不取鼠标悬停的卡片。
 - 写回失败时星级保持原值，并给出状态提示（停留 `motion.status.toast.duration`，4000；见 [state](state.md)）；冲突指示与星级弹窗按 [RATING-03](rating.md)、[RATING-04](rating.md) 刷新，不得先点亮再静默回滚，也不得显示虚假成功。
@@ -50,11 +50,11 @@
 ## TOOLBAR-04 命令组：显隐、顺序、图标与提示 · 必须
 
 - 宽形态：内容 = 设置中"在控制栏显示"的命令，按用户排序；壳不写死第二份命令列表，也不因按钮少而补占位按钮。手机形态按 SETTINGS-08 取生效命令，按顺序并列在同一个胶囊内（竖屏从左到右，横屏从上到下）。每段是独立可聚焦、可点按、带读屏名称的动作按钮；不使用表达互斥选择的分段控件。零项移除整组，一项为圆形，两至三项共用胶囊。
-- 宽形态命令圆按钮 `shell.glass.button.size`（44）见方，间距 `toolbar.command.spacing`（8）；手机形态胶囊内段间无额外间距，每段尺寸取 `shell.phone.command.size`。两者图标字号均取 `toolbar.command.glyph.fontSize`（18）；按钮尺寸不随名称或文字长度拉宽。
+- 宽形态命令圆按钮 `shell.glass.button.size`见方，间距 `toolbar.command.spacing`；手机形态胶囊内段间无额外间距，每段尺寸取 `shell.phone.command.size`。两者图标字号均取 `toolbar.command.glyph.fontSize`；按钮尺寸不随名称或文字长度拉宽。
 - 图标语义统一取 `Design/icons.json`：Apple 使用 SF Symbols，Windows / Android / Web 使用共享 Fluent 归一字体。图标居中绘制于命令按钮内，颜色取 `color.text.primary`（自绘禁用按 TOOLBAR-10 降内容强调；原生控件按 TOOLBAR-10 使用系统禁用外观），语义、填充状态与光学尺寸遵循 ICON-01–03。
 - 图标语义固定，不得用容易误读的抽象字形替代：打开文件用**文件夹**；上一张/下一张用单向箭头；交换用双向箭头；缩放适应用**向外双对角箭头**（“回到窗口大小”），不用带方框的适配图标；放大/缩小用**纯加号/减号**，不用放大镜；雾天增强用**星芒魔术棒**，不用闪电/加速类字形。
 - 桌面悬停提示包含**命令名 + 实际主/次绑定**，格式 `命令名（主 / 次）`，按键用可读键名（数字键 `2`、符号键 `;` `=` `` ` `` 等），不得出现 `D2`、`Oem3` 这类枚举名；未设置的槽省略，主次相同只显示一次，两个槽都未设置时只显示命令名，不能出现"未设置"字样，不使用点号分隔命令名与绑定。移动端的命令读屏名称使用同一文案。绑定改变后提示立即更新。提示相对指针偏移 `tooltip.offset.x` / `tooltip.offset.y`，超过宿主时向内夹取；等待 `motion.tooltip.delay`，从一个提示连续划到下一个控件时改为 `motion.tooltip.chainDelay`。直接触控没有悬停；连接键鼠外设后可在宽形态的设置页查看与编辑绑定（INPUT-13）。四端都不做长按浮层。
-- 评分快捷命令（`SetRating0`–`SetRating5`）显示在命令组时，1–5 为**星形内叠数字**：实心 `rating.starFilled` 星形按 `toolbar.command.glyph.fontSize` 画在按钮中心，数字 `toolbar.rating.digit.fontSize`（9）半粗、取按钮底色，叠在星形中心；0 为清零叉 `rating.clear`。0 星与 1–5 星必须可辨。图标字体无法叠字的平台可以只画数字（0=叉），须登记为平台差异。
+- 评分快捷命令（`SetRating0`–`SetRating5`）显示在命令组时，1–5 为**星形内叠数字**：实心 `rating.starFilled` 星形按 `toolbar.command.glyph.fontSize` 画在按钮中心，数字 `toolbar.rating.digit.fontSize`半粗、取按钮底色，叠在星形中心；0 为清零叉 `rating.clear`。0 星与 1–5 星必须可辨。图标字体无法叠字的平台可以只画数字（0=叉），须登记为平台差异。
 - 当前壳未实现、或按 SCOPE-01 未开放的命令不生成按钮，也不显示禁用死按钮。
 - 无照片时除"打开文件"外全部禁用。
 - 命令点击与键盘快捷键执行同一条命令（同一命令 ID、同一语义），按钮不复制业务逻辑。
@@ -63,7 +63,7 @@
 ## TOOLBAR-05 EXIF 摘要：内容、格式与更新 · 必须
 
 - 内容 = 设置启用的 EXIF 项，按设置顺序；默认光圈、快门、ISO、等效焦距。
-- EXIF 摘要是一个整块（几何见 TOOLBAR-02），块内按设置顺序排各项：横排（上下布局控制栏取圆角 `toolbar.exif.cornerRadius` 12；手机竖屏顶行取圆角 `toolbar.exif.compact.cornerRadius` 10）为圆角矩形、无边框，项沿宽排开；独立浮在照片上时（手机竖屏顶行且分析栏关闭、无顶部栏底），衬底颜色与模糊配方和栏位背景完全相同；位于边栏栏底之内时（宽形态上下布局控制栏，以及手机竖屏顶行开启分析栏时），仅在已有栏底之上叠 `color.toolbar.exif.overlay`（约 7% 白，比栏底稍浅），不重新叠加模糊、无边框；竖排（宽形态左右布局控制栏与手机横屏控制栏）一律取无衬底变体——没有块衬底、圆角与块内边距，只剩自上而下的项目与项距，保持透明、不取样也不叠色层，直接放在控制栏背景上。各端实现见 [platforms.md](../platforms.md#toolbar)（TOOLBAR-05@mac / @win / @ios / @android / @web）。无衬底纵排的项目内容框与同列按钮和星级控件共用 44 点宽度及左右边线。超宽文字在内容框内尾部截断。每项上为标签 `toolbar.exif.label.fontSize`（10）次要色，下为值 `toolbar.exif.value.fontSize`（12）与 `toolbar.exif.value.fontWeight` 主色，两者居中、尾部截断，标签不得与值同字号同色。有衬底的块被槽位压短时各项等分缩窄，不丢项；无衬底变体只按整项显示，放不下的末尾项裁掉，被裁的项仍可点整块进入 EXIF 详情查看（TOOLBAR-06）。小字号下半粗与常规难以区分的平台可以取加粗（TOOLBAR-05@win）。
+- EXIF 摘要是一个整块（几何见 TOOLBAR-02），块内按设置顺序排各项：横排（上下布局控制栏取圆角 `toolbar.exif.cornerRadius` 12；手机竖屏顶行取圆角 `toolbar.exif.compact.cornerRadius` 10）为圆角矩形、无边框，项沿宽排开；独立浮在照片上时（手机竖屏顶行且分析栏关闭、无顶部栏底），衬底颜色与模糊配方和栏位背景完全相同；位于边栏栏底之内时（宽形态上下布局控制栏，以及手机竖屏顶行开启分析栏时），仅在已有栏底之上叠 `color.toolbar.exif.overlay`（约 7% 白，比栏底稍浅），不重新叠加模糊、无边框；竖排（宽形态左右布局控制栏与手机横屏控制栏）一律取无衬底变体——没有块衬底、圆角与块内边距，只剩自上而下的项目与项距，保持透明、不取样也不叠色层，直接放在控制栏背景上。各端实现见 [platforms.md](../platforms.md#toolbar)（TOOLBAR-05@mac / @win / @ios / @android / @web）。无衬底纵排的项目内容框与同列按钮和星级控件共用 44 点宽度及左右边线。超宽文字在内容框内尾部截断。每项上为标签 `toolbar.exif.label.fontSize`次要色，下为值 `toolbar.exif.value.fontSize`与 `toolbar.exif.value.fontWeight` 主色，两者居中、尾部截断，标签不得与值同字号同色。有衬底的块被槽位压短时各项等分缩窄，不丢项；无衬底变体只按整项显示，放不下的末尾项裁掉，被裁的项仍可点整块进入 EXIF 详情查看（TOOLBAR-06）。小字号下半粗与常规难以区分的平台可以取加粗（TOOLBAR-05@win）。
 - 值按摄影习惯格式化：光圈 `f/2.8`（至多 1 位小数、去尾零）；快门 <1 s 且接近 1/n（偏差 ≤2%）写 `1/250`，否则写小数秒（至多 2 位，`0.3s`），≥1 s 写 `2s`、`1s`、`1.5s`；ISO 整数；焦距 `14mm`、`10.5mm`（至多 1 位小数、去尾零）；曝光补偿 `+0.7 EV`；拍摄时间摘要 `yyyy-MM-dd HH:mm`（完整值见悬停提示）；缺失值显示 `--`，不留空块、不猜测、不用别的字段顶替。
 - 完整值必须可查看：桌面悬停提示 `标签 · 值`；触屏没有悬停，完整值由整组点击进入的 EXIF 详情承担（TOOLBAR-06）。
 - 切图后不得残留上一张照片的 EXIF 值：先显示占位或新值，EXIF 异步就绪后再更新；更新只改文本，不改变分组数量与几何。
@@ -103,15 +103,15 @@
 
 - 主屏按钮的常态底材以 iOS 27 系列原生玻璃按钮在栏上的常态底色为颜色参照，按 SHELL-12 的采样与折中口径校准。颜色固定为 `color.toolbar.button.tint`（纯白），主屏圆按钮、合体胶囊、星级胶囊与相似聚类开关共用这一值；平台只调各自的 `shell.glass.button.tint.opacity` 与材质实现，具体控件、配方与版本分级见 platforms.md（TOOLBAR-10@mac / @win / @ios / @android / @web）。Windows 保留原生亚克力背衬与系统焦点视觉，主屏交互玻璃控件统一使用常态白染填充、135° 方向性描边与叠加状态层色阶（TOOLBAR-10@win）。
 - 圆按钮与合体按钮使用同一交互玻璃材质层：Apple 保留系统材质与系统状态外观（[apple-native.md](../apple-native.md)），自绘平台按本条的高斯模糊、半透色层与方向性描边绘制。横排 EXIF 块（圆角 `toolbar.exif.cornerRadius` 12）独立浮在照片上时复用栏底材质，位于边栏内部时仅在栏底上叠 `color.toolbar.exif.overlay`（浅白半透、无额外模糊），两种形态均**无边框**且**不套交互按钮的亮方向性玻璃描边**；星级控件的胶囊按 RATING-07 与同区域的圆按钮、合体取同一交互玻璃材质。圆角由控件自身一层裁切产生，不叠卡中卡双层圆角，也不把自绘圆角与系统按钮 bezel 或系统描边裁切叠加成二次裁角。
-- 评分星形字号 `toolbar.rating.glyph.fontSize`（16），0 号清零叉 `toolbar.rating.clearGlyph.fontSize`（12），冲突警示三角 `rating.warning` 取 `toolbar.rating.glyph.fontSize`（16）并占同一 0 号槽位（`color.star.conflict`）；星形不因槽位小而缩小到不可辨，换成三角不改变槽位几何与命中区。
+- 评分星形字号 `toolbar.rating.glyph.fontSize`，0 号清零叉 `toolbar.rating.clearGlyph.fontSize`，冲突警示三角 `rating.warning` 取 `toolbar.rating.glyph.fontSize`并占同一 0 号槽位（`color.star.conflict`）；星形不因槽位小而缩小到不可辨，换成三角不改变槽位几何与命中区。
 - 每个小控件有常态、悬停、按下、禁用、焦点五态。任何状态切换都不得引起布局抖动、残留旧态或裁切内容：不改布局尺寸与占位；除本条与 RATING-07 明确规定的原生/Android 玻璃按压形变外不缩放；玻璃投影与按压形变可以超出控件绘制边界，但不参与布局、命中区与相邻元素落位；焦点用可见焦点环或描边表达，本身不被裁切。自绘控件按令牌绘制状态色，只改底色、描边与前景色，不加过渡动画，避免连续划过按钮时闪烁。
 - 常态/悬停/按下（三类控件状态形状严格统一，对标 macOS 26/27 与 iOS 26/27）：
   - **独立玻璃按钮**（宽形态命令圆按钮、桌面筛选独立胶囊/单胶囊、手机竖屏筛选/更多圆按钮、桌面相似聚类开关未选中态、紧凑态星级胶囊）：自绘平台保留方向性玻璃描边，悬停与按下保持该描边不变（不替换暗灰描边、不另换描边色），只在**整个控件形状**（整圆或整胶囊）叠 `color.menu.item.hover/pressed`；状态层位于描边层之下，描边恒在最上层；弹出菜单展开期间入口保持按下色，关闭后清除。不套内缩方块，不改尺寸、不增加第二块底板。
-  - **多段合体玻璃胶囊**（手机/iPad 筛选+更多合体、上下张合体、手机可选命令合体）：外框一层承载玻璃与方向性描边；每段悬停、按下与展开状态层在段内按 `shell.glass.state.inset`（4）**同心内缩并取段短边半圆角**（44×44 段形成 36×36 正圆，45×44 段形成 37×36 胶囊，对齐 iOS `PointerRect.Inset(4,4)`），填 `color.menu.item.hover` / `.pressed`。
-  - **评分槽位**（展开态星级胶囊、来源浮窗、纯星级弹窗）：常态与禁用均为透明底；悬停与按下在槽位内画**内切正圆**（直径取槽位短边，不越出槽位），与 Apple 平台逐格圆形悬停同形。槽位在玻璃胶囊或浮窗内时正圆取 `color.menu.item.hover` / `.pressed`；直接排在无胶囊栏位上时取 `color.toolbar.rating.hover.background`（#333333）与 `color.toolbar.rating.pressed.background`（#3A3A3A）。
+  - **多段合体玻璃胶囊**（手机/iPad 筛选+更多合体、上下张合体、手机可选命令合体）：外框一层承载玻璃与方向性描边；每段悬停、按下与展开状态层在段内按 `shell.glass.state.inset`**同心内缩并取段短边半圆角**（44×44 段形成 36×36 正圆，45×44 段形成 37×36 胶囊，对齐 iOS `PointerRect.Inset(4,4)`），填 `color.menu.item.hover` / `.pressed`。
+  - **评分槽位**（展开态星级胶囊、来源浮窗、纯星级弹窗）：常态与禁用均为透明底；悬停与按下在槽位内画**内切正圆**（直径取槽位短边，不越出槽位），与 Apple 平台逐格圆形悬停同形。槽位在玻璃胶囊或浮窗内时正圆取 `color.menu.item.hover` / `.pressed`；直接排在无胶囊栏位上时取 `color.toolbar.rating.hover.background`与 `color.toolbar.rating.pressed.background`。
   - **相似聚类开关**：常态为白染玻璃胶囊 + 主文字色，未选中悬停/按下同独立玻璃按钮叠 `color.menu.item.hover/pressed` 且保持方向性描边；选中态同时切换半透系统蓝填充与系统蓝亮描边（fill + ring）：`color.filter.toggle.checked.background`（透出后方模糊）+ `color.filter.toggle.checked.border` + 纯白文字 `color.filter.toggle.checked.foreground`，选中悬停/按下取 `.hover.background` / `.hover.border` / `.pressed.background`，不叠白色状态层；任何状态不得让文字回落到黑色。
-- 自绘控件禁用**不换底色、不换描边、不改尺寸**，只把内容（字形/文字）降到 `color.toolbar.disabled.content.alpha`（0.42）；不得用 `Opacity≈0.1` 近似隐藏。原生控件可用系统禁用外观（系统色），但必须仍清楚可辨、尺寸与占位不变，不得近似隐藏。无照片时评分组与照片相关命令呈禁用态，"打开文件"仍可用。
-- 焦点态取系统焦点色或平台焦点描边：全主屏可聚焦控件统一使用 2pt `color.focus.ring`（#0A84FF）内缩焦点环（`input.focus.ring.width` 2、`outline-offset: -2px`），焦点环不改变几何、不被 `overflow: hidden` 容器（合体胶囊、滚动列表、菜单面板、浮窗）裁切，必要时由容器让出环宽；鼠标点击不强制留下常驻焦点环。
+- 自绘控件禁用**不换底色、不换描边、不改尺寸**，只把内容（字形/文字）降到 `color.toolbar.disabled.content.alpha`；不得用 `Opacity≈0.1` 近似隐藏。原生控件可用系统禁用外观（系统色），但必须仍清楚可辨、尺寸与占位不变，不得近似隐藏。无照片时评分组与照片相关命令呈禁用态，"打开文件"仍可用。
+- 焦点态取系统焦点色或平台焦点描边：全主屏可聚焦控件统一使用 2pt `color.focus.ring`内缩焦点环（`input.focus.ring.width` 2、`outline-offset: -2px`），焦点环不改变几何、不被 `overflow: hidden` 容器（合体胶囊、滚动列表、菜单面板、浮窗）裁切，必要时由容器让出环宽；鼠标点击不强制留下常驻焦点环。
 - 控件保持方形实际绘制区域（`shell.glass.button.size`，44），原生按钮边框不得只画出扁条。
 - 小型控件（下拉、菜单、tooltip）外观可以走平台原生，但占位尺寸必须与 TOOLBAR-02 / FILTER 的几何一致；有原生控件的平台不另画一套下拉。Web 没有对应原生弹层，按 MENU-03 的简化玻璃配方自绘；Android 的筛选下拉、主图菜单与星级弹窗另按 MENU-03、FILTER-08 与 RATING-07 在主窗口内的玻璃面板上呈现，几何与状态色仍取上述令牌。
 - 观片环境固定深色，语义色取平台（PRIN-08、PRIN-09）。

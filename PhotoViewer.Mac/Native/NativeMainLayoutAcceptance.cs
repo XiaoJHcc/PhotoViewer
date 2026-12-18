@@ -632,7 +632,7 @@ internal static class NativeMainLayoutAcceptance
         using var key = new Foundation.NSString("backgroundFilters");
         if (material.ValueForKey(key) is not Foundation.NSArray filters || filters.Count != 1
             || filters.GetItem<CoreImage.CIGaussianBlur>(0) is not { } blur
-            || Math.Abs((double)blur.Radius - DesignTokens.ShellBarBlurRadiusMac) > .01
+            || Math.Abs((double)blur.Radius - DesignTokens.ShellBarBlurRadius) > .01
             || material.Layer?.MasksToBounds != true)
             throw new InvalidOperationException($"{context}栏位缺少受边界约束的背景模糊");
         var expected = MacMainWindow.MacBarMaterial.OverlayColor

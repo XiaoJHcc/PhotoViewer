@@ -88,7 +88,7 @@ internal static partial class AndroidNativeChecks
         using var row = new AndroidGlassMenu.Row(activity, "三星", AndroidIcons.Star, false, () => { },
             count: null, countLoading: true);
         row.Build(compact: false);
-        int width = AndroidUiTheme.DpPx(row, DesignTokens.MenuAndroidWidth - 2 * DesignTokens.MenuAndroidPadding);
+        int width = AndroidUiTheme.DpPx(row, DesignTokens.MenuMobileWidth - 2 * DesignTokens.MenuMobilePaddingAndroid);
         row.Measure(global::Android.Views.View.MeasureSpec.MakeMeasureSpec(width,
                 global::Android.Views.MeasureSpecMode.Exactly),
             global::Android.Views.View.MeasureSpec.MakeMeasureSpec(0,
@@ -610,7 +610,7 @@ internal static partial class AndroidNativeChecks
         var menu = (session?.Content is ScrollView scroll ? scroll.GetChildAt(0) : session?.Content) as AndroidGlassMenu;
         var lines = menu == null ? [] : Enumerable.Range(0, menu.ChildCount).Select(menu.GetChildAt)
             .Where(view => view?.GetType() == typeof(View)).OfType<View>().ToArray();
-        int inset = menu == null ? 0 : AndroidUiTheme.DpPx(menu, DesignTokens.MenuAndroidSeparatorInset);
+        int inset = menu == null ? 0 : AndroidUiTheme.DpPx(menu, DesignTokens.MenuSeparatorInsetAndroid);
         Check($"{rule} 组间分割线为内缩发丝线", menu != null && lines.Length == count
             && lines.All(line => line.Height == 1 && line.Left >= inset && menu.Width - line.Right >= inset
                 && line.ImportantForAccessibility == ImportantForAccessibility.No),

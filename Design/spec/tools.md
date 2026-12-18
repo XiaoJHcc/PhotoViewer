@@ -11,7 +11,7 @@
 - 同一前端只有一个工具窗口/浮层：重复请求不创建第二个；主图菜单入口只前置并保留正在看的工具页，控制栏 EXIF 入口则明确导航到 EXIF 详情（TOOLBAR-06）。
 - 桌面为独立非模态窗口，打开后主窗口仍可切图、评分、筛选；窗口按普通窗口处理（进任务栏/Alt-Tab、可最大化），不因「工具」身份隐藏窗口能力。移动端为覆盖式浮层（sheet），覆盖期间主窗口不接收输入。
 - 导航与容器按平台与设置统一：macOS 原生侧栏 + 详情，iOS/iPadOS 分组列表导航 + 设置同款 `PageSheet`，Android 分组列表导航 + 设置同款 Material 3 底部浮层，Windows 常驻分类侧栏。导航形态可平台化，工具集合、页级写边界、生命周期与 EXIF 列数不变。
-- 工具窗口默认 `tools.window.default.width`（880）×`tools.window.default.height`（720），最小 `tools.window.min.width`（560）×`tools.window.min.height`（420）；Windows 因常驻侧栏与 7 列表格取 960×720 / 800×560（平台差异见 platforms.md：TOOLS-01@win）。
+- 工具窗口默认 `tools.window.default.width`×`tools.window.default.height`，最小 `tools.window.min.width`×`tools.window.min.height`；Windows 因常驻侧栏与 7 列表格取 960×720 / 800×560（平台差异见 platforms.md：TOOLS-01@win）。
 - 当前照片变化时只读取证页内容跟随刷新（TOOLS-04、TOOLS-06），但不重置滚动位置、不抢焦点；仅当当前页对新照片不可用时按 TOOLS-02 处置：分组列表导航退回列表，常驻侧栏落到默认可用工具。「星级同步」页不因主屏切图清空或重置用户已加载的工作区与勾选状态。
 - 关闭工具窗口不改变当前照片、筛选与设置；桌面主窗口关闭时一并关闭工具窗口。
 - 工具窗口获焦期间照片快捷键不派发，在工具页里按方向键或数字键不得翻图、改星（见 [input](input.md)）。
@@ -42,9 +42,9 @@
 ## TOOLS-03 EXIF 详情：表格与文本 · 必须
 
 - 头部：不含扩展名的文件名居中；多格式时紧随其后是格式选择器（TOOLS-04），单格式只显示扩展名标签，不做可点控件。
-- 按元数据分组：组标题 + 圆角卡片，卡片内一行一条标签，行间与卡片边缘用 `exiftable.divider.thickness`（1）分隔线；组与组之间留白。分组顺序沿用解析来源的顺序，同一照片每次打开一致。
-- 行固定 7 列：Tag ID（`exiftable.id.width`（60））、名称、中文名、值，加三条 `exiftable.divider.thickness`（1）分隔线；三个文本列按 `exiftable.column.ratio`（2:2:3）分配，单元格内边距 `exiftable.cell.paddingX`（10）/ `exiftable.cell.paddingY`（8）。
-- 值列最多 `exiftable.value.maxLines`（3）行，超出尾部截断（不裁掉开头）；行高取三列换行后的最大高度再加内边距。
+- 按元数据分组：组标题 + 圆角卡片，卡片内一行一条标签，行间与卡片边缘用 `exiftable.divider.thickness`分隔线；组与组之间留白。分组顺序沿用解析来源的顺序，同一照片每次打开一致。
+- 行固定 7 列：Tag ID（`exiftable.id.width`）、名称、中文名、值，加三条 `exiftable.divider.thickness`分隔线；三个文本列按 `exiftable.column.ratio`（2:2:3）分配，单元格内边距 `exiftable.cell.paddingX`/ `exiftable.cell.paddingY`。
+- 值列最多 `exiftable.value.maxLines`行，超出尾部截断（不裁掉开头）；行高取三列换行后的最大高度再加内边距。
 - 横向不滚动；窗口变窄时文本列收窄、换行增多，ID 列宽不变。Tag ID 用等宽字体。
 - 原生表格分隔线、分组底色与圆角材质可按平台样式（L4），但 7 列几何与 `exiftable.column.ratio` 业务比例不变（手机按 TOOLS-03@android 用 4 个内容列承载同一比例），不因原生材质增加列、分组或操作入口。
 - 文本可选中复制（触屏长按选择），便于把机型、序列号、拍摄参数粘到别处。
@@ -64,11 +64,11 @@
 
 - AI 版「DINO 诊断」五张瓦片固定顺序：原图缩略图、PCA-RGB、Cosine、锐度、抖动拖影。每张带说明文字，Cosine 的说明含当前参考点坐标（x, y，网格 0–31）。
 - 标准版「CV 诊断」只保留原图缩略图、锐度、抖动拖影三张，按同一行三列排布；不出现 PCA/Cosine 空格、说明或参考点（EDITION-04）。
-- 瓦片为方形，内容按照片原比例居中留边、不拉伸；网格位图最近邻放大（不插值）；圆角与描边只由外框产生（内容圆角 `analysis.tile.innerCornerRadius`（12）、1 点全透明外描边占位 `analysis.tile.border.width`（1）配 `color.analysis.tile.border`、外轮廓圆角 `analysis.tile.cornerRadius`（13）），内容不再叠第二层圆角。
+- 瓦片为方形，内容按照片原比例居中留边、不拉伸；网格位图最近邻放大（不插值）；圆角与描边只由外框产生（内容圆角 `analysis.tile.innerCornerRadius`、1 点全透明外描边占位 `analysis.tile.border.width`配 `color.analysis.tile.border`、外轮廓圆角 `analysis.tile.cornerRadius`），内容不再叠第二层圆角。
 - 抖动拖影瓦片以压暗原图为底，叠加 32×32 矢量线，颜色取与抖动判定同一配色函数（见 [analysis](analysis.md)）。
-- AI 版点击任意瓦片：在该归一化位置落准星，并把该点作为 cosine 参考 patch 重算 Cosine 瓦片；准星在五张瓦片上同时显示（`analysis.crosshair.arm`（12））。标准版三张瓦片共享准星，点击只移动准星。
+- AI 版点击任意瓦片：在该归一化位置落准星，并把该点作为 cosine 参考 patch 重算 Cosine 瓦片；准星在五张瓦片上同时显示（`analysis.crosshair.arm`）。标准版三张瓦片共享准星，点击只移动准星。
 - 点击瓦片之间的空白或页面背景清除准星；切换照片后准星清空，AI 版参考点回到网格中心。
-- AI 版五张瓦片等宽、两行三列，第六格留空；两版瓦片间距均为 `analysis.tile.spacing`（8），两排上沿齐平，说明文字长短只影响本瓦片底边。抖动分析文本以整宽块置于网格下方，不挤进瓦片格。
+- AI 版五张瓦片等宽、两行三列，第六格留空；两版瓦片间距均为 `analysis.tile.spacing`，两排上沿齐平，说明文字长短只影响本瓦片底边。抖动分析文本以整宽块置于网格下方，不挤进瓦片格。
 - 抖动分析文本以结构化「标签 + 数值」行呈现（遵循 COPY-03），包含样本格数与占比、权重和、平移（px 与占对角线百分比）、旋转、残差、全局一致性、局部一致性与判定标签；判定与缩略图“抖”徽标同源。
 
 ## TOOLS-06 诊断计算时机、状态与中断 · 必须

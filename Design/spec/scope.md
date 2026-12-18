@@ -4,7 +4,7 @@
 
 本文件的 DINO、相似聚类与批量提取规则描述 AI 版；标准版只保留 CV 的只读与当前照片现算，两个版本的完整边界见 [editions](editions.md)。
 
-数值令牌：`motion.analysis.fallback.delay`（500）（见 [tokens.json](../tokens.json)）。平台实现与差异见 [platforms.md](../platforms.md#scope)，验收状态见 [status.md](../status.md#scope)。
+数值令牌：`motion.analysis.fallback.delay`（见 [tokens.json](../tokens.json)）。平台实现与差异见 [platforms.md](../platforms.md#scope)，验收状态见 [status.md](../status.md#scope)。
 
 ## SCOPE-01 入口可见即可用，延期功能保留配置 · 必须
 
@@ -24,7 +24,7 @@
 |---|---|---|
 | 相似聚类重算（仅 AI 版） | 面板展开 且 文件栏可见 且（当前照片 / 筛选池 / 阈值变化） | 面板收起或文件栏隐藏：取消在途任务，之后切图不再触发 |
 | 分析栏诊断 | 分析栏可见 且 当前照片存在 | 分析栏隐藏：取消在途任务并清空诊断瓦片 |
-| DINO 未提取回退（仅 AI 版） | 分析栏可见 且「即时计算 DINO」开启 且 库与缓存均无 DINO 结果 | 同上；快速翻页在 `motion.analysis.fallback.delay`（500）内即取消，不产生推理 |
+| DINO 未提取回退（仅 AI 版） | 分析栏可见 且「即时计算 DINO」开启 且 库与缓存均无 DINO 结果 | 同上；快速翻页在 `motion.analysis.fallback.delay`内即取消，不产生推理 |
 | CV 未提取回退 | 分析栏可见 且「即时计算 CV」开启 且 库与缓存均无 CV 结果 | 同上；快速翻页在延迟内即取消，不产生 CV 计算 |
 | 雾天增强图诊断重算 | 分析栏可见 且 雾天增强开启 且 对应能力的即时计算开启 | 关闭雾天增强或关闭对应即时计算，该侧即回落只读库 |
 | 批量提取（仅 AI 版） | 用户点击"提取全部/补齐全部" | 不提供取消入口；关面板/换文件夹继续，移动端退后台或宿主释放结束本轮并保留成功部分；前台不自动恢复（SIM-03） |

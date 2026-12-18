@@ -155,7 +155,7 @@ def check_token_dead(raw_tokens: dict, cs_text: str, web_text: str) -> list[str]
     web_strings = set(re.findall(r"""['"]([a-z][a-z0-9]*(?:\.[a-zA-Z0-9]+)+)['"]""", web_text))
     web_css_vars = set(re.findall(r"--pv-[a-zA-Z0-9-]+", web_text))
     for name, body in sorted(tokens.items()):
-        if not isinstance(body, dict) or "value" not in body or body["value"] is None:
+        if not isinstance(body, dict) or "value" not in body or body["value"] is None or body.get("runtime") is False:
             continue
         cs_sym = pascal(name)
         used = cs_sym in cs_idents

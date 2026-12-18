@@ -26,20 +26,20 @@
 
 ## ANALYSIS-02 瓦片外观与内容比例 · 必须
 
-- 每张瓦片是正方形外框：底色 `color.analysis.tile.background`（30% 纯黑，`#4D000000`，仅填充外描边内侧的内容区、不外溢进透明描边位，且不得在子层重复铺底加浓）；外围保留 `analysis.tile.border.width`（1 点）外描边占位，常态描边颜色取全透明 `color.analysis.tile.border`（`#00000000`），细节预览处于活动态（悬停/按下）时切为 `color.analysis.highlight`（`#00FF00`），整体仍落入瓦片自身 `analysis.tile.size` 布局盒内、不越界侵占间距。内容区圆角与对应主屏形态的 EXIF 区域圆角一致，按主屏形态（SHELL-07）分两档：大布局（宽形态，含桌面与平板宽形态及工具窗口诊断页）内容区圆角 `analysis.tile.innerCornerRadius`（12，同 `toolbar.exif.cornerRadius`）、外轮廓圆角 `analysis.tile.cornerRadius`（13 = 12 + 1）；小布局（手机形态）内容区圆角 `analysis.tile.compact.innerCornerRadius`（10，同 `toolbar.exif.compact.cornerRadius`）、外轮廓圆角 `analysis.tile.compact.cornerRadius`（11 = 10 + 1）。
+- 每张瓦片是正方形外框：底色 `color.analysis.tile.background`（30% 纯黑，`#4D000000`，仅填充外描边内侧的内容区、不外溢进透明描边位，且不得在子层重复铺底加浓）；外围保留 `analysis.tile.border.width`外描边占位，常态描边颜色取全透明 `color.analysis.tile.border`（`#00000000`），细节预览处于活动态（悬停/按下）时切为 `color.analysis.highlight`（`#00FF00`），整体仍落入瓦片自身 `analysis.tile.size` 布局盒内、不越界侵占间距。内容区圆角与对应主屏形态的 EXIF 区域圆角一致，按主屏形态（SHELL-07）分两档：大布局（宽形态，含桌面与平板宽形态及工具窗口诊断页）内容区圆角 `analysis.tile.innerCornerRadius`（12，同 `toolbar.exif.cornerRadius`）、外轮廓圆角 `analysis.tile.cornerRadius`（13 = 12 + 1）；小布局（手机形态）内容区圆角 `analysis.tile.compact.innerCornerRadius`（10，同 `toolbar.exif.compact.cornerRadius`）、外轮廓圆角 `analysis.tile.compact.cornerRadius`（11 = 10 + 1）。
 - 内容不带自己的圆角；圆角只由外框**一层**裁切产生。不得出现“卡里套卡”的双层圆角，也不得以内容自己的内圆角伪造裁切。紧贴 1 点外描边内侧、半径为当前档位内容区圆角（12 / 10）的同心内容裁切属于同一层圆框，允许（Windows 由外框 `Border` 原生单层裁切）。
 - 诊断瓦片（AI 版 DINO PCA / Cosine / 锐度 / 抖动拖影，标准版锐度 / 抖动拖影）按当前照片对应网格的宽高比居中置入（letterbox），不裁切、不拉伸；细节预览与直方图固定 1:1 铺满。
-- 诊断图（热力图 / PCA-RGB）不插值放大（最近邻），保留逐格可读；抖动拖影瓦片把原图缩略图以 `analysis.background.alpha`（0.3）压暗作底，矢量线画在其上。
-- 左上角标签：位于 1 点外描边内侧（内容区内），采用固定高度（文字垂直居中）与四角统一圆角 `analysis.badge.cornerRadius`（8），底色 `color.analysis.badge.background`（#88000000）、文字 `color.analysis.badge.foreground`（#AAFFFFFF），按主屏形态（SHELL-07）分两档并与瓦片外框三级严格同心：
-  - **大布局（宽形态及工具窗口诊断页）**：定高 `analysis.badge.height`（20，圆角 8 保留圆角矩形）、距内容区上/左边缘间距 `analysis.badge.inset`（4，距瓦片外缘 5 点，右侧保留同宽边距防贴边，`8 + 4 = 12`，`12 + 1 = 13`）、字号 `analysis.badge.fontSize`（12）、左右内边距 `analysis.badge.paddingX`（6）。
-  - **小布局（手机形态）**：定高 `analysis.badge.compact.height`（16，圆角 8 等于半高直接呈全圆角胶囊）、距内容区上/左边缘间距 `analysis.badge.compact.inset`（2，距瓦片外缘 3 点，右侧保留同宽边距防贴边，`8 + 2 = 10`，`10 + 1 = 11`）、字号 `analysis.badge.compact.fontSize`（9）、左右内边距 `analysis.badge.compact.paddingX`（4）。
+- 诊断图（热力图 / PCA-RGB）不插值放大（最近邻），保留逐格可读；抖动拖影瓦片把原图缩略图以 `analysis.background.alpha`压暗作底，矢量线画在其上。
+- 左上角标签：位于 1 点外描边内侧（内容区内），采用固定高度（文字垂直居中）与四角统一圆角 `analysis.badge.cornerRadius`，底色 `color.analysis.badge.background`、文字 `color.analysis.badge.foreground`，按主屏形态（SHELL-07）分两档并与瓦片外框三级严格同心：
+  - **大布局（宽形态及工具窗口诊断页）**：定高 `analysis.badge.height`（20，圆角 8 保留圆角矩形）、距内容区上/左边缘间距 `analysis.badge.inset`（4，距瓦片外缘 5 点，右侧保留同宽边距防贴边，`8 + 4 = 12`，`12 + 1 = 13`）、字号 `analysis.badge.fontSize`、左右内边距 `analysis.badge.paddingX`。
+  - **小布局（手机形态）**：定高 `analysis.badge.compact.height`（16，圆角 8 等于半高直接呈全圆角胶囊）、距内容区上/左边缘间距 `analysis.badge.compact.inset`（2，距瓦片外缘 3 点，右侧保留同宽边距防贴边，`8 + 2 = 10`，`10 + 1 = 11`）、字号 `analysis.badge.compact.fontSize`、左右内边距 `analysis.badge.compact.paddingX`。
   - 对焦点/中心写名称，Cosine 写坐标，抖动拖影写判定文字，过长尾部截断。占位文字（未提取 / 计算中… / 分析失败）沿用当前档位的标签字号。
 - 说明文字（caption，字号 `analysis.caption.fontSize` 12）只在工具窗口的 DINO/CV 诊断页使用；分析栏瓦片不加额外说明行（见 [tools](tools.md)）。
 
 ## ANALYSIS-03 等边长与几何 · 必须
 
 - 所有瓦片等边长，边长 `analysis.tile.size` = `max(1, floor((analysis.availableMain − analysis.panel.padding × 2 − analysis.tile.spacing × (n − 1)) / n))`，n 为当前实际瓦片数（AI 版 6 或 7，标准版 4 或 5）。
-- 宽形态从 `analysis.panel.padding`（10）起排，手机形态从 `shell.phone.rowInset`（8）起排，瓦片间距取 `analysis.tile.spacing`（8）。瓦片边长同时受面板交叉轴预算约束，接缝与外边距按 SHELL-12。
+- 宽形态从 `analysis.panel.padding`起排，手机形态从 `shell.phone.rowInset`起排，瓦片间距取 `analysis.tile.spacing`。瓦片边长同时受面板交叉轴预算约束，接缝与外边距按 SHELL-12。
 - 边长在测量/排列阶段统一给出，一次布局内全部瓦片共用同一值；首次打开、换向、窗口形变、瓦片增减后重算，不得"挤成一坨"或大小错位。
 - 不得采用"先读实际占位宽度、再异步回写子项尺寸"的写法，避免一轮布局内瓦片尺寸不一致。
 - 面板内不滚动、不横向溢出：所有瓦片必须落在一行（行布局）或一列（列布局）内。
@@ -50,14 +50,14 @@
 - 主图绿框只在细节预览存在“活动目标”时显示：指针悬停该瓦片，或直接触控在该瓦片按下。指针离开瓦片、触控抬起或取消、隐藏面板、换图、窗口或应用失活都立即清除，不得残留到下一张。
 - 直接触控：按下即点亮落点所在瓦片；抬起或取消即消失；手指滑入另一细节瓦片时活动目标切换为新瓦片，滑到瓦片外或空白即消失。任意时刻最多一个活动目标；先前的抬起/取消事件不得清除后来建立的目标。
 - 视口变化（缩放、平移、窗口尺寸、分析栏显隐与换向）时按最新几何同步重算绿框矩形，不保留旧坐标。
-- 绿框标出源图像素矩形：对焦点瓦片用照片实际对焦框（与该瓦片的裁剪窗口是两个独立矩形），中心瓦片用其裁剪窗口；随主图缩放/平移实时换算到视口，颜色 `color.analysis.highlight`（#00FF00）、描边 `analysis.highlight.thickness`（3）。
+- 绿框标出源图像素矩形：对焦点瓦片用照片实际对焦框（与该瓦片的裁剪窗口是两个独立矩形），中心瓦片用其裁剪窗口；随主图缩放/平移实时换算到视口，颜色 `color.analysis.highlight`、描边 `analysis.highlight.thickness`。
 - 重建裁剪图的操作（换图、代理→Full、瓦片尺寸变化、雾天增强开关）不得自动点亮绿框；只有真实指针悬停或触控按下才点亮（见 ANALYSIS-06）。
 - 双击细节预览：把主图对准该瓦片裁剪中心并放大到 100%（物理口径见 [image](image.md) IMAGE-02）；不切换照片，不改变评分与筛选。双击定位与绿框跟随互相独立：定位不因绿框存在而改变，绿框也不因定位而点亮或清除；诊断准星仍由 ANALYSIS-08 独立管理。双击即结束跟随（显式定位优先），四端与 Web 一致。
 
 ## ANALYSIS-05 面板位置与让位 · 必须
 
-- 宽形态：行布局在主图下方、列布局在主图右侧。与控制栏相邻时并入同一个工具区（SHELL-12）；未与控制栏相邻时分析栏自带背景，朝主图一侧有 `shell.divider.thickness`（1 点）分隔线（`color.divider`），面板底色与控件区一致。
-- 手机形态：竖屏在顶部行之下、顶栏背景之内（SHELL-08），不画顶部分隔线，瓦片到 EXIF/顶部行只留一份 `shell.phone.rowInset`（8）；横屏在右侧一列，与控制栏同属右侧工具区（SHELL-09、SHELL-12），控制栏隐藏时分析栏贴窗口外缘。
+- 宽形态：行布局在主图下方、列布局在主图右侧。与控制栏相邻时并入同一个工具区（SHELL-12）；未与控制栏相邻时分析栏自带背景，朝主图一侧有 `shell.divider.thickness`分隔线（`color.divider`），面板底色与控件区一致。
+- 手机形态：竖屏在顶部行之下、顶栏背景之内（SHELL-08），不画顶部分隔线，瓦片到 EXIF/顶部行只留一份 `shell.phone.rowInset`；横屏在右侧一列，与控制栏同属右侧工具区（SHELL-09、SHELL-12），控制栏隐藏时分析栏贴窗口外缘。
 - 分析栏的交叉轴尺寸与相邻侧间距统一取 SHELL-12。隐藏分析栏时它占的空间全部并入主图的**适应区**，照片视图本身仍满窗口（SHELL-01、SHELL-11）。
 - 显隐、换向、全屏沿用当前显隐状态；视口尺寸变化的图像换算按 [image](image.md) 执行，不因分析栏出现而重置缩放。
 - 移动端按真实安全区排布，主图可满幅越过左右安全区；平台差异见 platforms.md（ANALYSIS-05@ios、ANALYSIS-05@android）。
@@ -81,17 +81,17 @@
 ## ANALYSIS-08 共享准星与 cosine 参考点 · 必须
 
 - AI 版四张诊断瓦片（PCA / Cosine / 锐度 / 抖动拖影）共享同一准星；标准版只在锐度与抖动拖影之间共享。直方图与细节预览不显示准星。
-- AI 版点按诊断瓦片内容区：准星落到该归一化位置，并把该点映射到 `analysis.dino.patchGrid`（32）× 32 的 patch 网格重算 cosine，Cosine 瓦片角标改为 `Cosine x,y`；重复点同一格不重算。没有 patch 数据时只移动准星，不改 cosine 参考点与角标。
+- AI 版点按诊断瓦片内容区：准星落到该归一化位置，并把该点映射到 `analysis.dino.patchGrid`× 32 的 patch 网格重算 cosine，Cosine 瓦片角标改为 `Cosine x,y`；重复点同一格不重算。没有 patch 数据时只移动准星，不改 cosine 参考点与角标。
 - 标准版点按诊断瓦片只移动准星，不建立 cosine 参考点、不重算热力图，也不显示参考点坐标（EDITION-03）。
 - 只有瓦片内容矩形内的点按落准星；点按内边距、角标或 letterbox 空白按面板空白处理：清除准星，AI 版 cosine 参考点保留当前值。
 - 切图保留准星的归一化位置；AI 版 cosine 参考点回到中心（`Cosine 16,16`）。面板隐藏或无当前照片时准星清空。
-- 准星为 1 点白线（`color.analysis.crosshair`），单臂 `analysis.crosshair.arm`（12）；坐标映射按 letterbox 之后的内容矩形，不按瓦片外框。
+- 准星为 1 点白线（`color.analysis.crosshair`），单臂 `analysis.crosshair.arm`；坐标映射按 letterbox 之后的内容矩形，不按瓦片外框。
 
 ## ANALYSIS-09 数据来源与即时计算门控 · 必须
 
 - DINO 与 CV 分别按「只读库 → 对应即时计算开启时的雾天增强联动或未提取回退」路由，不再用一个组合开关同时门控。只读库始终可用；标准版只读写 CV，不读取或派生 DINO patch（EDITION-03/05）。
 - 「即时计算 DINO」只门控 PCA-RGB / Cosine，「即时计算 CV」只门控锐度 / 抖动拖影，默认均关闭，设置项归属见 [settings](settings.md)。一侧关闭时该侧缺失结果保持「未提取」，不得随另一侧现算顺带生成。
-- 未提取回退：对应能力先延迟 `motion.analysis.fallback.delay`（500ms），再让位等待主图已上屏且缩略图通道空闲，最长 `motion.analysis.fallback.yieldTimeout`（5000ms）；只有实际现算的能力瓦片显示"计算中…"，不保留上一张，也不让另一侧显示虚假计算状态。快速翻页在延迟内即取消，零推理开销。
+- 未提取回退：对应能力先延迟 `motion.analysis.fallback.delay`，再让位等待主图已上屏且缩略图通道空闲，最长 `motion.analysis.fallback.yieldTimeout`；只有实际现算的能力瓦片显示"计算中…"，不保留上一张，也不让另一侧显示虚假计算状态。快速翻页在延迟内即取消，零推理开销。
 - 回退与雾天增强重算只对当前展示图计算。CV 未提取回退在全分辨率原图上完成时写入特征库（SCOPE-03），该照片的抖动徽标随之更新；DINO 未提取回退与两侧雾天增强重算的产物只进进程内即时缓存、不写库；原片与雾天增强图分别缓存。两侧同时开启可以共享展示图解码，但不得合并为无法独立启停的任务。关闭雾天增强或关闭对应即时计算，该侧即回到只读库路径。
 - 当前照片无法计算指纹时视为无结果，走同一回退或占位逻辑（回退结果不写库），不把"无法识别"报成计算失败。
 - 只读库路径的派生结果可按指纹缓存复用；切到已缓存照片时直接换图，不重算、不闪烁。切图、缩放、悬停在即时计算关闭时不得触发 DINO/CV 现算（[scope](scope.md) SCOPE-02）。

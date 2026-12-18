@@ -27,13 +27,13 @@ internal sealed class AndroidGlassMenu : LinearLayout
     {
         Orientation = Orientation.Vertical;
         ImportantForAccessibility = ImportantForAccessibility.No;
-        _padding = Px(DesignTokens.MenuAndroidPadding);
+        _padding = Px(DesignTokens.MenuMobilePaddingAndroid);
         SetPadding(_padding, _padding, _padding, _padding);
         var safe = layer.MenuSafeInsets;
-        int margin = Px(DesignTokens.MenuAndroidEdgeMargin);
+        int margin = Px(DesignTokens.MenuMobileEdgeMargin);
         _available = new Rect(Px(safe.Left) + margin, Px(safe.Top) + margin,
             layer.Width - Px(safe.Right) - margin, layer.Height - Px(safe.Bottom) - margin);
-        _menuWidth = Math.Min(Math.Max(Px(DesignTokens.MenuAndroidWidth), anchor.Width()), _available.Width());
+        _menuWidth = Math.Min(Math.Max(Px(DesignTokens.MenuMobileWidth), anchor.Width()), _available.Width());
     }
 
     internal void AddGroup(IReadOnlyList<Row> rows, bool preferCompact = false)
@@ -41,17 +41,17 @@ internal sealed class AndroidGlassMenu : LinearLayout
         if (rows.Count == 0) return;
         if (ChildCount > 0)
         {
-            int inset = Math.Max(0, Px(DesignTokens.MenuAndroidSeparatorInset) - _padding);
-            int gap = Px(DesignTokens.MenuAndroidSeparatorPaddingY);
+            int inset = Math.Max(0, Px(DesignTokens.MenuSeparatorInsetAndroid) - _padding);
+            int gap = Px(DesignTokens.MenuMobileSeparatorPaddingY);
             var line = new View(Context!) { ImportantForAccessibility = ImportantForAccessibility.No };
-            line.SetBackgroundColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuAndroidSeparator));
+            line.SetBackgroundColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuSeparator));
             AddView(line, new LayoutParams(MatchParent, 1)
             {
                 LeftMargin = inset, RightMargin = inset, TopMargin = gap, BottomMargin = gap,
             });
         }
 
-        int columnGap = Px(DesignTokens.MenuAndroidSortGap);
+        int columnGap = Px(DesignTokens.MenuMobileSortGap);
         int cellWidth = (_menuWidth - 2 * _padding - (rows.Count - 1) * columnGap) / rows.Count;
         bool compact = preferCompact;
         if (compact)
@@ -105,7 +105,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
             scroll.AddView(this, new FrameLayout.LayoutParams(MatchParent, WrapContent));
             content = scroll;
         }
-        return layer.Show(new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuAndroidCornerRadius,
+        return layer.Show(new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuMobileCornerRadiusAndroid,
             AndroidUiTheme.FromToken(DesignTokens.ColorPopupBackground),
             AndroidUiTheme.FromToken(DesignTokens.ColorPopupBorder), 1, title, entry, onClosed, GlassPopupAppearance.Menu));
     }
@@ -134,7 +134,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
             scroll.AddView(this, new FrameLayout.LayoutParams(MatchParent, WrapContent));
             content = scroll;
         }
-        return layer.ShowSubmenu(new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuAndroidCornerRadius,
+        return layer.ShowSubmenu(new AndroidGlassPopupRequest(content, frame, DesignTokens.MenuMobileCornerRadiusAndroid,
             AndroidUiTheme.FromToken(DesignTokens.ColorPopupBackground),
             AndroidUiTheme.FromToken(DesignTokens.ColorPopupBorder), 1, title, anchorRow, onClosed, GlassPopupAppearance.Menu));
     }
@@ -185,7 +185,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
                     Text = subtitle,
                     ImportantForAccessibility = ImportantForAccessibility.No,
                 };
-                _subtitle.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid - 1f);
+                _subtitle.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuMobileCountFontSize - 1f);
                 _subtitle.SetTextColor(AndroidUiTheme.FromToken(
                     enabled ? DesignTokens.ColorMenuShortcut : DesignTokens.ColorMenuForegroundDisabled));
                 _subtitle.FontFeatureSettings = "tnum";
@@ -208,43 +208,43 @@ internal sealed class AndroidGlassMenu : LinearLayout
 
         internal bool FitsCompact(int width)
         {
-            _label.TextSize = (float)DesignTokens.MenuAndroidSortFontSize;
-            return _label.Paint!.MeasureText(_label.Text) + 2 * Px(DesignTokens.MenuAndroidRowPaddingX) <= width;
+            _label.TextSize = (float)DesignTokens.MenuMobileSortFontSize;
+            return _label.Paint!.MeasureText(_label.Text) + 2 * Px(DesignTokens.MenuMobileRowPaddingXAndroid) <= width;
         }
 
         internal void Build(bool compact)
         {
             _compact = compact;
-            int padX = Px(DesignTokens.MenuAndroidRowPaddingX);
+            int padX = Px(DesignTokens.MenuMobileRowPaddingXAndroid);
             int padY = Px(DesignTokens.MenuAndroidRowPaddingY);
             int startPad = !compact && _omitCheckSlot ? Px(DesignTokens.MenuCountTrailingInset) : padX;
             SetPadding(startPad, padY, padX, padY);
-            SetMinimumHeight(Px(compact ? DesignTokens.MenuAndroidSortHeight : DesignTokens.MenuAndroidRowHeight));
-            int iconSize = Px(DesignTokens.MenuAndroidIconSize);
-            var icon = new AndroidGlyphView(Context!, _glyph, DesignTokens.MenuAndroidIconFontSize, _foreground,
-                DesignTokens.MenuAndroidIconSize);
+            SetMinimumHeight(Px(compact ? DesignTokens.MenuMobileSortHeight : DesignTokens.MenuMobileRowHeightAndroid));
+            int iconSize = Px(DesignTokens.MenuMobileIconSizeAndroid);
+            var icon = new AndroidGlyphView(Context!, _glyph, DesignTokens.MenuMobileIconFontSizeAndroid, _foreground,
+                DesignTokens.MenuMobileIconSizeAndroid);
             if (compact)
             {
                 Orientation = Orientation.Vertical;
                 SetGravity(GravityFlags.Center);
-                _label.TextSize = (float)DesignTokens.MenuAndroidSortFontSize;
+                _label.TextSize = (float)DesignTokens.MenuMobileSortFontSize;
                 _label.Gravity = GravityFlags.Center;
                 AddView(icon, new LayoutParams(iconSize, iconSize)
                 {
-                    BottomMargin = Px(DesignTokens.MenuAndroidSortIconGap),
+                    BottomMargin = Px(DesignTokens.MenuMobileSortIconGap),
                 });
                 AddView(_label, new LayoutParams(MatchParent, WrapContent));
             }
             else
             {
                 Orientation = Orientation.Horizontal;
-                _label.TextSize = (float)DesignTokens.MenuAndroidRowFontSize;
+                _label.TextSize = (float)DesignTokens.MenuMobileRowFontSizeAndroid;
                 if (!_omitCheckSlot)
                 {
                     _mark = new AndroidGlyphView(Context!, AndroidIcons.Check, DesignTokens.MenuCheckFontSize, _foreground,
                         DesignTokens.MenuCheckSize);
                     int markSize = Px(DesignTokens.MenuCheckSize);
-                    AddView(_mark, new LayoutParams(markSize, markSize) { MarginEnd = Px(DesignTokens.MenuAndroidCheckGap) });
+                    AddView(_mark, new LayoutParams(markSize, markSize) { MarginEnd = Px(DesignTokens.MenuCheckGap) });
                 }
                 AddView(icon, new LayoutParams(iconSize, iconSize) { MarginEnd = Px(DesignTokens.MenuIconGap) });
                 if (_subtitle != null)
@@ -266,13 +266,13 @@ internal sealed class AndroidGlassMenu : LinearLayout
                 {
                     var chevronColor = AndroidUiTheme.FromToken(
                         Enabled ? DesignTokens.ColorMenuShortcut : DesignTokens.ColorMenuForegroundDisabled);
-                    var trailing = new AndroidGlyphView(Context!, _trailingGlyph, DesignTokens.MenuCountFontSizeAndroid,
+                    var trailing = new AndroidGlyphView(Context!, _trailingGlyph, DesignTokens.MenuMobileCountFontSize,
                         chevronColor, DesignTokens.MenuCheckSize);
                     int trailingSize = Px(DesignTokens.MenuCheckSize);
                     AddView(trailing, new LayoutParams(trailingSize, trailingSize)
                     {
                         MarginStart = Px(DesignTokens.MenuIconGap),
-                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
+                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuMobileRowPaddingXAndroid),
                     });
                 }
                 else
@@ -281,7 +281,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
                     AddView(_count, new LayoutParams(WrapContent, WrapContent)
                     {
                         MarginStart = Px(DesignTokens.MenuCountGap),
-                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuAndroidRowPaddingX),
+                        MarginEnd = Px(DesignTokens.MenuCountTrailingInset - DesignTokens.MenuMobileRowPaddingXAndroid),
                     });
                 }
             }
@@ -315,7 +315,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
             base.OnSizeChanged(w, h, oldw, oldh);
             float maxRadius = Math.Min(w, h) * 0.5f;
             float radius = _compact
-                ? Math.Min(maxRadius, AndroidUiTheme.Dp(Context!, DesignTokens.MenuAndroidSortCornerRadius))
+                ? Math.Min(maxRadius, AndroidUiTheme.Dp(Context!, DesignTokens.MenuMobileSortCornerRadiusAndroid))
                 : maxRadius;
             if (_cornerRadius == radius) return;
             _cornerRadius = radius;
@@ -356,7 +356,7 @@ internal sealed class AndroidGlassMenu : LinearLayout
             Add([enabled, global::Android.Resource.Attribute.StatePressed], DesignTokens.ColorMenuItemPressed);
             Add([enabled, global::Android.Resource.Attribute.StateFocused], DesignTokens.ColorMenuItemHover);
             Add([enabled, global::Android.Resource.Attribute.StateHovered], DesignTokens.ColorMenuItemHover);
-            if (compact) Add([global::Android.Resource.Attribute.StateSelected], DesignTokens.ColorMenuAndroidSortSelected);
+            if (compact) Add([global::Android.Resource.Attribute.StateSelected], DesignTokens.ColorMenuSortSelectedAndroid);
             Add([], 0);
             return states;
         }
@@ -387,14 +387,14 @@ internal sealed class AndroidGlassMenu : LinearLayout
             {
                 ImportantForAccessibility = ImportantForAccessibility.No;
                 _text = new TextView(context) { ImportantForAccessibility = ImportantForAccessibility.No };
-                _text.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuCountFontSizeAndroid);
+                _text.SetTextSize(ComplexUnitType.Sp, (float)DesignTokens.MenuMobileCountFontSize);
                 _text.SetTextColor(AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
                 _text.FontFeatureSettings = "tnum";
                 _text.SetSingleLine(true);
                 _text.Gravity = GravityFlags.End | GravityFlags.CenterVertical;
                 _text.Visibility = ViewStates.Gone;
                 AddView(_text, new LayoutParams(WrapContent, WrapContent));
-                _icon = new AndroidGlyphView(context, AndroidIcons.More, DesignTokens.MenuCountFontSizeAndroid,
+                _icon = new AndroidGlyphView(context, AndroidIcons.More, DesignTokens.MenuMobileCountFontSize,
                     AndroidUiTheme.FromToken(DesignTokens.ColorMenuShortcut));
                 _icon.Visibility = ViewStates.Gone;
                 AddView(_icon, new LayoutParams(_icon.SlotPx, _icon.SlotPx));

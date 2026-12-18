@@ -83,6 +83,8 @@ def render(tokens: dict) -> str:
         lines.append(f"    public const {kind} {name} = {value};")
 
     for token, body in sorted(tokens.items()):
+        if body.get("runtime") is False:
+            continue
         unit = body.get("unit")
         result = literal(unit, body.get("value"))
         if result is None:
@@ -113,11 +115,13 @@ def render(tokens: dict) -> str:
 
 
 def render_web(tokens: dict) -> str:
-    """生成 Web 壳令牌 ES module：基准值、各平台数值覆盖与单位元数据（语义色占位等非数值覆盖不输出）。"""
-    entries = [(token, body["value"]) for token, body in sorted(tokens.items()) if "value" in body]
-    units = [(token, body["unit"]) for token, body in sorted(tokens.items()) if "value" in body and body.get("unit")]
+    """生成 Web 壳令牌 ES module：基准值、各平台数值覆盖与单位元数据（语义色占位与非运行时策略令牌不输出）。"""
+    entries = [(token, body["value"]) for token, body in sorted(tokens.items()) if "value" in body and body.get("runtime") is not False]
+    units = [(token, body["unit"]) for token, body in sorted(tokens.items()) if "value" in body and body.get("runtime") is not False and body.get("unit")]
     overrides: dict[str, dict[str, object]] = {}
     for token, body in sorted(tokens.items()):
+        if body.get("runtime") is False:
+            continue
         for platform, value in sorted((body.get("platforms") or {}).items()):
             if isinstance(value, str) and not value.startswith("#"):
                 continue

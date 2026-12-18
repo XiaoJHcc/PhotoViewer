@@ -65,8 +65,8 @@
 
 两档各自独立满足同心圆角约束（$R_{\text{外}} = R_{\text{内}} + \text{等距内缩}$），卡片底板、缩略图区与叠压角标三级同心：
 
-- **大档**：右上角抖动标记圆角 `film.card.badge.cornerRadius`（5）+ 相对缩略图内缩 `film.card.badge.inset`（3）= 缩略图圆角 `film.thumb.cornerRadius`（8）；缩略图圆角 + 上左右边距 `film.card.thumb.inset`（5）= 卡片圆角 `film.card.cornerRadius`（13）。
-- **小档**：右下角星级胶囊高 `film.card.small.badge.height`（12，半径 6）+ 相对缩略图内缩 `film.card.small.badge.inset`（2）= 缩略图圆角 `film.card.small.thumb.cornerRadius`（8）；右上角抖动圆直径 `film.card.small.shakeDot.size`（8，与星级图标视觉同尺，半径 4）+ 内缩 `film.card.small.shakeDot.inset`（4）= 8，与缩略图右上圆角同心；缩略图圆角 + 上左右边距 `film.card.small.thumb.inset`（2）= 卡片圆角 `film.card.small.cornerRadius`（10）。
+- **大档**：右上角抖动标记圆角 `film.card.badge.cornerRadius`+ 相对缩略图内缩 `film.card.badge.inset`= 缩略图圆角 `film.thumb.cornerRadius`；缩略图圆角 + 上左右边距 `film.card.thumb.inset`= 卡片圆角 `film.card.cornerRadius`。
+- **小档**：右下角星级胶囊高 `film.card.small.badge.height`（12，半径 6）+ 相对缩略图内缩 `film.card.small.badge.inset`= 缩略图圆角 `film.card.small.thumb.cornerRadius`；右上角抖动圆直径 `film.card.small.shakeDot.size`（8，与星级图标视觉同尺，半径 4）+ 内缩 `film.card.small.shakeDot.inset`= 8，与缩略图右上圆角同心；缩略图圆角 + 上左右边距 `film.card.small.thumb.inset`= 卡片圆角 `film.card.small.cornerRadius`。
 
 ### 内容构成与节点坐标
 
@@ -79,27 +79,27 @@
 
 | 节点 | 位置与尺寸 |
 |---|---|
-| 缩略图区 | 左上 `film.card.thumb.inset`（5），边长 `film.thumb.size`（80） |
-| 抖动标记 | 缩略图区右上角内缩 `film.card.badge.inset`（3），尺寸 `film.card.badge.size`（16）见方，圆角 `film.card.badge.cornerRadius`（5） |
-| 文件名 | 水平居中、宽 `film.card.name.width`（80，与缩略图同宽），y = `film.card.name.y`（89），行高 `film.card.name.height`（12） |
-| 第二行 | 水平居中、宽 `film.card.secondLine.width`（80），y = `film.card.secondLine.y`（103），行高 `film.card.secondLine.height`（11） |
-| 星级行 | y = `film.card.star.y`（116），六个 `film.card.star.size`（14）见方按钮无间距、在卡片内水平居中；底部留白 5 |
+| 缩略图区 | 左上 `film.card.thumb.inset`，边长 `film.thumb.size` |
+| 抖动标记 | 缩略图区右上角内缩 `film.card.badge.inset`，尺寸 `film.card.badge.size`见方，圆角 `film.card.badge.cornerRadius` |
+| 文件名 | 水平居中、宽 `film.card.name.width`（80，与缩略图同宽），y = `film.card.name.y`，行高 `film.card.name.height` |
+| 第二行 | 水平居中、宽 `film.card.secondLine.width`，y = `film.card.secondLine.y`，行高 `film.card.secondLine.height` |
+| 星级行 | y = `film.card.star.y`，六个 `film.card.star.size`见方按钮无间距、在卡片内水平居中；底部留白 5 |
 
 小档内部节点坐标相对卡片底板（58×71）：
 
 | 节点 | 位置与尺寸 |
 |---|---|
-| 缩略图区 | 左上 `film.card.small.thumb.inset`（2），边长 `film.card.small.thumb.size`（54） |
-| 星级胶囊 | 缩略图区右下角内缩 `film.card.small.badge.inset`（2），高 `film.card.small.badge.height`（12）、圆角为高的一半（6），宽度随内容收缩 |
-| 抖动圆点 | 缩略图区右上角内缩 `film.card.small.shakeDot.inset`（4），直径 `film.card.small.shakeDot.size`（8）正圆 |
-| 文件名 | 水平居中、宽 `film.card.small.name.width`（54，与缩略图同宽），y = `film.card.small.name.y`（58），行高 `film.card.small.name.height`（11） |
+| 缩略图区 | 左上 `film.card.small.thumb.inset`，边长 `film.card.small.thumb.size` |
+| 星级胶囊 | 缩略图区右下角内缩 `film.card.small.badge.inset`，高 `film.card.small.badge.height`、圆角为高的一半（6），宽度随内容收缩 |
+| 抖动圆点 | 缩略图区右上角内缩 `film.card.small.shakeDot.inset`，直径 `film.card.small.shakeDot.size`正圆 |
+| 文件名 | 水平居中、宽 `film.card.small.name.width`（54，与缩略图同宽），y = `film.card.small.name.y`，行高 `film.card.small.name.height` |
 
 ### 视觉状态与行为
 
 | 元素 | 规则 |
 |---|---|
 | 底板与选中态 | 大小两档均无描边：未选中为全透明 `color.film.card.background` + 浅色文字 `color.film.card.name`；当前项为 50% 白 `color.film.card.selected.background` + 黑色文字 `color.film.card.selected.name`。身份取"当前照片"（胶片栏取锚点，相似面板取主图显示项），不取"鼠标所在"；卡片与星级均不提供悬停外观 |
-| 缩略图槽 | 大小两档未选中底色均为 `color.film.thumbnail.well`（#12FFFFFF），选中底色均为 `color.film.thumbnail.selected.well`（50% 黑 #80000000），以标定方形区域并保证观片色感 |
+| 缩略图槽 | 大小两档未选中底色均为 `color.film.thumbnail.well`，选中底色均为 `color.film.thumbnail.selected.well`（50% 黑 #80000000），以标定方形区域并保证观片色感 |
 | 文件名 | 显示同名合并后的代表名（格式见 FILTER-02）；大档 `film.card.name.fontSize` 半粗、小档 `film.card.small.name.fontSize` 半粗；单行居中、尾部截断。完整名在桌面用悬停提示查看，触屏由卡片长按打开的星级弹窗条目给出（RATING-04） |
 | 第二行（仅大档） | 拍摄时间 `MM-dd HH:mm`（照片当地时间）：取共享照片日期，EXIF 缺失时回退文件时间；`film.card.secondLine.fontSize` 粗体、与文件名同色；完整时间 `yyyy-MM-dd HH:mm:ss zzz` 可查看；相似面板中改为相似度（见 SIM-04）；小档不显示 |
 | 评分（大档） | 0–5 星，字号 `film.card.star.fontSize`，点亮为金色实心 `rating.starFilled`、未点亮为灰色描边 `rating.star`（`color.star.*`），有独立清零叉（`rating.clear`，字形 `film.card.clearGlyph.size`，`color.star.clear`）；选中卡片的空心星与清零叉改用黑色 `color.film.card.selected.name`，点亮黄星与冲突三角保持原色并施加字形投影（`color.film.card.selected.starShadow`、`film.card.star.shadow.blur`、`film.card.star.shadow.offsetY`）。星级显示取代表文件内嵌 Rating，点星改该卡片所属组的全部实际来源（RATING-01/03）。组级星级冲突时 0 号位置改为红色警示三角（`rating.warning`、`color.star.conflict`），点三角只打开星级弹窗（RATING-04）、不写值。已拒绝（-1）不点亮任何星 |
@@ -129,4 +129,4 @@
 - 短列表不滚动，卡片按停靠线自起点排列。
 - 宽形态左右布局的胶片栏同样纵贯窗口上下缘，筛选控件浮在列表上方；移动端左列靠主图侧对齐，卡片外框与筛选组共用内容末端锚点。首张通过内容留白停在按钮之外，滚动时可从按钮下方经过，顶部按上述规则施加边缘模糊，不按按钮下缘裁切列表；关闭文件栏时筛选控件与列表一起隐藏。
 - 纵向胶片栏（宽形态左右布局与手机横屏）的竖向滚动指示器顶端退让至首卡停靠线以下；手机横屏上下张合体可见时，滚动指示器底端同步退让至上下张上缘（末卡停靠线）以上。
-- 手机竖屏胶片栏的卡片外框到上下相邻内容/背景内缘只取一份 `shell.phone.rowInset`（8），不将栏位与列表的交叉轴内边距相加；左右沿窗口贯通，不额外套入底部按钮的贴角边距。横向胶片栏的滚动指示器使用系统滚动视图默认位置，不另做顶部定位。
+- 手机竖屏胶片栏的卡片外框到上下相邻内容/背景内缘只取一份 `shell.phone.rowInset`，不将栏位与列表的交叉轴内边距相加；左右沿窗口贯通，不额外套入底部按钮的贴角边距。横向胶片栏的滚动指示器使用系统滚动视图默认位置，不另做顶部定位。

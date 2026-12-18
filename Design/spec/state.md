@@ -5,13 +5,13 @@
 数值令牌：`image.hint.*`、`status.*`、`motion.status.*`（见 [tokens.json](../tokens.json)）；文案令牌见 [copy.md](copy.md) 与 [Design/strings/](../strings/catalog.json)。平台实现与差异见 [platforms.md](../platforms.md)，验收状态见 [status.md](../status.md)。
 
 ## STATE-01 加载提示与延迟 · 必须
-- 首屏空态（OPEN-01）：在主图适应区居中显示两行提示；两行各自水平居中，整块垂直居中。最大宽 `image.hint.maxWidth`，左右各留至少 `image.hint.inset`。标题标准版为「PhotoViewer」、AI 版为「PhotoViewer AI」，使用 `image.hint.title.fontSize`（16）、`image.hint.title.lineHeight`（20）与 `color.text.primary` 的基准色；副标题桌面为「点击打开文件 / 拖拽照片到此处」，触屏为「点击打开文件夹 / 长按更多功能」，使用 `image.hint.detail.fontSize`（11）、`image.hint.detail.lineHeight`（16）与 `color.text.secondary` 的基准色。两行均为常规字重，字形使用平台字体；行盒间距取 `image.hint.rowGap`（8）。分隔符「/」取 `color.text.tertiary` 的基准色，两侧各留 `image.hint.separator.gap`（4），由布局留白，不在文案中插入空格。提示层不拦截主图区的点击或拖入。
+- 首屏空态（OPEN-01）：在主图适应区居中显示两行提示；两行各自水平居中，整块垂直居中。最大宽 `image.hint.maxWidth`，左右各留至少 `image.hint.inset`。标题标准版为「PhotoViewer」、AI 版为「PhotoViewer AI」，使用 `image.hint.title.fontSize`、`image.hint.title.lineHeight`与 `color.text.primary` 的基准色；副标题桌面为「点击打开文件 / 拖拽照片到此处」，触屏为「点击打开文件夹 / 长按更多功能」，使用 `image.hint.detail.fontSize`、`image.hint.detail.lineHeight`与 `color.text.secondary` 的基准色。两行均为常规字重，字形使用平台字体；行盒间距取 `image.hint.rowGap`。分隔符「/」取 `color.text.tertiary` 的基准色，两侧各留 `image.hint.separator.gap`，由布局留白，不在文案中插入空格。提示层不拦截主图区的点击或拖入。
 - 切图（照片身份变化）到新图上屏之间的延迟只允许下列三种呈现，按延迟能否预知选择，不得用运行时计时临时等待：
 
 | 方案 | 适用 | 表现 |
 |---|---|---|
-| 保留前一张 | 稳定短于 `status.loading.holdMax`（100ms）的延迟：所需档位已在内存缓存，只剩纹理上传 | 上一张留在屏上直到新图上屏，中间不插入黑帧、不显示加载提示；新图与新几何同一帧生效 |
-| 黑屏加载 | 超过 `status.loading.holdMax` 或随机型、素材而波动的延迟：需要解码；缓存里只有低于所需档位的产物（如需要 Full 时只有代理）同样按此处理 | 切图即清旧图（主图区只剩 `color.viewer.background`），不让上一张冒充当前照片；加载提示「正在载入…」延迟 `status.loading.delay`（300ms）后出现，图一到即撤下，快速翻页在延迟内完成时不显示提示 |
+| 保留前一张 | 稳定短于 `status.loading.holdMax`的延迟：所需档位已在内存缓存，只剩纹理上传 | 上一张留在屏上直到新图上屏，中间不插入黑帧、不显示加载提示；新图与新几何同一帧生效 |
+| 黑屏加载 | 超过 `status.loading.holdMax` 或随机型、素材而波动的延迟：需要解码；缓存里只有低于所需档位的产物（如需要 Full 时只有代理）同样按此处理 | 切图即清旧图（主图区只剩 `color.viewer.background`），不让上一张冒充当前照片；加载提示「正在载入…」延迟 `status.loading.delay`后出现，图一到即撤下，快速翻页在延迟内完成时不显示提示 |
 | 低分辨率顶替 | **默认禁用**，只在作者登记的范围内可用；已登记范围：RAW 初次解码（可以） | 先上屏低于所需分辨率的同一张照片（如 RAW 内嵌预览），全分辨率到达后原地替换；几何基准恒为全分辨率源尺寸（IMAGE-01），顶替图在屏期间不宣称已具备全分辨率细节，细节预览与绿框不以它为源 |
 
 - 同一张照片的代理→Full、雾天增强计算等后台工作不属于切图，不用阻塞式加载（IMAGE-03、IMAGE-07）；缩略图、EXIF、缓存状态异步补齐，不阻塞列表与主图。
@@ -24,8 +24,8 @@
 - 打开失败（文件夹无法读取、授权失效、选择器或外部打开出错）：共享打开会话保留失败前的照片与列表（首次打开则空态），或按 OPEN-03 回退为单图；存储访问租约随会话释放。同时用 STATE-03 提示条说明对象与原因要点（如「无法读取文件夹：<名称>」「无法打开：<名称>」），不得只写日志，也不得弹模态。失败文案由共享层统一给出，四端只负责显示。
 
 ## STATE-03 操作结果提示条 · 必须
-- 操作结果（评分写回失败等）用主图区底部提示条：单行或自动换行，最大宽 `status.toast.maxWidth`（500），距底 `status.toast.bottomMargin`（24），字号 `status.toast.fontSize`（12），内边距 12/6，圆角 6。
-- `motion.status.toast.duration`（4000）后自动消失，新提示替换旧提示并重置计时，不抢焦点、不阻断手势。
+- 操作结果（评分写回失败等）用主图区底部提示条：单行或自动换行，最大宽 `status.toast.maxWidth`，距底 `status.toast.bottomMargin`，字号 `status.toast.fontSize`，内边距 12/6，圆角 6。
+- `motion.status.toast.duration`后自动消失，新提示替换旧提示并重置计时，不抢焦点、不阻断手势。
 - 与「计算中」药丸（IMAGE-07）同时可见时不得重叠：药丸位置不变，提示条整体上移到药丸上方，底边距主图区底 = `image.busy.bottomOffset` + `image.busy.height` + `status.toast.stackGap`（24 + 28 + 8 = 60）；药丸收起后提示条回到 `status.toast.bottomMargin`。
 - 失败不显示虚假成功：星级保持原值（FILM-06），文案遵循 COPY-03 三段结构 `问题动作：对象（可求证原因）[，解决方法或现状补充]`，原因不可得时省略括号，无补充时省略尾部逗号与补充段。
 

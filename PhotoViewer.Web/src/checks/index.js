@@ -3680,7 +3680,7 @@ const CHECKS = [
                 `相似列表焦点环宽 ${focusRing.outlineWidth}`);
             h.assert(colorMatches(focusRing.outlineColor, shell.t("color.focus.ring")),
                 `相似列表焦点环颜色 ${focusRing.outlineColor}`);
-            h.assert(focusRing.outlineOffset === `${shell.t("input.focus.ring.offset") * -1}px`,
+            h.assert(focusRing.outlineOffset === `${shell.t("input.focus.ring.offset")}px`,
                 `相似列表焦点环内缩 ${focusRing.outlineOffset}`);
             await h.until(() => app.state.similarity.items.length > 0 && app.state.similarity.calculating === false, 4000);
             h.assert(h.domAll(".pv-sim-item").length === app.state.similarity.items.length, "相似列表与状态不一致");

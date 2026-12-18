@@ -24,7 +24,7 @@
 ## SIM-02 空态文案与未提取计数 · 必须
 
 - 两种空态互斥：存在未提取照片 → 「尚未提取特征」；全部已入库但仍无相似项 → 「无相似照片」。不得同时出现，也不得用同一句糊过去。
-- 空态把文案与动作区整体居中（间距 `sim.empty.spacing`（8），四周 `sim.empty.margin`（4）），文字颜色 `color.sim.placeholder`（#555555）。空态不重复显示「N 张未提取」数字，只有按钮；列表态才在动作区显示「N 张未提取」（`color.sim.caption`，#777777）。
+- 空态把文案与动作区整体居中（间距 `sim.empty.spacing`，四周 `sim.empty.margin`），文字颜色 `color.sim.placeholder`。空态不重复显示「N 张未提取」数字，只有按钮；列表态才在动作区显示「N 张未提取」（`color.sim.caption`，#777777）。
 - 未提取按当前文件夹全部照片统计（不受星级筛选影响，与提取范围一致），按指纹组计数：同一次曝光的 RAW/JPG/HEIF 同名文件只算一张；DINO CLS、patch、CV grid 任一缺失，或缺拍摄时间的孤立文件，都计入未提取。
 - 未提取数在打开面板、切换文件夹、筛选变化、提取完成后更新；统计不阻塞浏览，结果到达后才改变占位文案与按钮显隐，统计本身可重复调用而不叠加全量扫描。
 - 无当前照片或空文件夹按「无相似照片」空态显示，不报错、不显示动作区。
@@ -32,7 +32,7 @@
 ## SIM-03 提取入口与进度 · 必须
 
 - 同一动作、两种文案：没有相似项时「提取全部」，已有相似项时「补齐全部」。二者都批量处理整个当前文件夹，只写特征库，不改当前照片、不改评分。
-- 按钮 `sim.action.width`×`sim.action.height`（90×28），圆角 `sim.action.cornerRadius`（6），底色 `color.sim.action.background`（#2A2A2A）、悬停 `color.sim.action.hover`（#3A3A3A）、描边 `color.sim.action.border`（#555555）、文字 `color.sim.action.foreground`（#CCCCCC）；宽度固定为卡片宽，不随文案变化撑宽面板。
+- 按钮 `sim.action.width`×`sim.action.height`（90×28），圆角 `sim.action.cornerRadius`，底色 `color.sim.action.background`、悬停 `color.sim.action.hover`、描边 `color.sim.action.border`、文字 `color.sim.action.foreground`；宽度固定为卡片宽，不随文案变化撑宽面板。
 - 提取中按钮隐藏，同一位置换成进度条：已完成 / 总数；总数未知时用不定态；进度按指纹组推进，不按文件张数。提取中重复触发无效。
 - 提取不因关闭面板、切换文件夹或继续浏览而中断；完成后立即刷新未提取计数，并在面板仍可见时按当前锚点重算列表（不需要切图）。
 - 本期不提供取消或暂停入口（SCOPE-02）；触屏可用 Material 文本动作与文本进度替代 90×28 按钮外观，信息等价，点按区不小于 44dp（平台差异见 platforms.md：SIM-03@android）。
@@ -45,7 +45,7 @@
 ## SIM-04 卡片第二行：相似度与柱状条 · 必须
 
 - 面板卡片复用胶片栏卡片（FILM-05），只把第二行由拍摄时间换成相似度：百分比文本 + 柱状占比条。文件名、缩略图、当前项选中态、评分星仍按卡片规则。
-- 百分比为分数四舍五入到整数（如「93%」）。柱状条宽度取卡片照片宽 `film.thumb.size`（80），底槽 `color.film.card.secondLine.track`（#59000000），填充 `color.film.card.secondLine.fill`（#991E90FF）。
+- 百分比为分数四舍五入到整数（如「93%」）。柱状条宽度取卡片照片宽 `film.thumb.size`，底槽 `color.film.card.secondLine.track`，填充 `color.film.card.secondLine.fill`。
 - 占比 = `clamp((分数 − sim.score.lowerBound（0.75）) / (1 − sim.score.lowerBound), 0, 1)`：75% 以下为空、100% 满格。柱条刻度固定以 `sim.score.lowerBound` 为下限，不随相似度阈值变化；阈值高于下限时柱长整体变短，以百分比数字为准。它只拉开高分段的视觉差异，不改变显示百分比，也不是"已提取比例"。
 - 分数文本压在柱状条之上居中，在底槽与填充两种背景上都必须可读；分数只以数字 + 条双通道表达，不依赖条长推断。
 - 相似项的缩略图走与胶片栏同一加载队列（高优先级），卡片身份与几何不等缩略图与分数；分数到达即显示，不等待缩略图。
@@ -68,10 +68,10 @@
 
 ## SIM-07 让位几何与列表 · 必须
 
-- 列布局：面板接在 110 宽文件栏右侧、与胶片栏同顶（筛选条下方）到文件栏底，右侧留 `sim.panel.margin`（4）；文件栏整体加宽 = 面板宽 + 外边距，主图让出等宽空间；面板宽 `sim.panel.width`（110 = 卡片步长 96 + 4 + 列表内边距 8 + 两侧描边 2），不小于 `sim.panel.minWidth`（106）。
-- 行布局：从胶片栏右端切出一段，右侧留 `sim.panel.margin`。面板宽 = `clamp(内容宽, sim.panel.minWidth（106）, 可用宽度 × sim.panel.maxWidthRatio（0.5）)`，胶片栏让出的占位宽 = 面板宽 + `sim.panel.margin`（4）；内容宽 = 卡片数 × 卡片步长 96 + `sim.list.padding`（8）+ 2 × `sim.panel.border.width`（1）+ 停靠区宽（列表态动作区在列表右侧停靠，宽 = max(`sim.action.width`, 文本自然宽) + 2 × `sim.dock.margin`，文本按 `sim.dock.fontSize` 测量；空态无停靠区）。可用宽度一半小于最小宽时以可用宽度一半为准（宁可窄，也不挤占主图）。项目数与停靠区内容变化必须重算。
+- 列布局：面板接在 110 宽文件栏右侧、与胶片栏同顶（筛选条下方）到文件栏底，右侧留 `sim.panel.margin`；文件栏整体加宽 = 面板宽 + 外边距，主图让出等宽空间；面板宽 `sim.panel.width`（110 = 卡片步长 96 + 4 + 列表内边距 8 + 两侧描边 2），不小于 `sim.panel.minWidth`。
+- 行布局：从胶片栏右端切出一段，右侧留 `sim.panel.margin`。面板宽 = `clamp(内容宽, sim.panel.minWidth（106）, 可用宽度 × sim.panel.maxWidthRatio（0.5）)`，胶片栏让出的占位宽 = 面板宽 + `sim.panel.margin`；内容宽 = 卡片数 × 卡片步长 96 + `sim.list.padding`+ 2 × `sim.panel.border.width`+ 停靠区宽（列表态动作区在列表右侧停靠，宽 = max(`sim.action.width`, 文本自然宽) + 2 × `sim.dock.margin`，文本按 `sim.dock.fontSize` 测量；空态无停靠区）。可用宽度一半小于最小宽时以可用宽度一半为准（宁可窄，也不挤占主图）。项目数与停靠区内容变化必须重算。
 - 行布局面板宽由共享 `RowWidth` 按上式计算（含停靠区）：上限为可用宽一半、下限 `sim.panel.minWidth`；四端同一公式。
-- 面板交叉轴：列布局 = 面板宽；行布局 = 胶片带高 `sim.list.cross`（155 = `film.band.height`），卡片在描边内交叉轴居中，空态同高。外观：底色 `color.sim.panel.background`（#1E1E1E）、1 点描边 `color.sim.panel.border`（#404040）、圆角 `sim.panel.cornerRadius`（6）。
+- 面板交叉轴：列布局 = 面板宽；行布局 = 胶片带高 `sim.list.cross`（155 = `film.band.height`），卡片在描边内交叉轴居中，空态同高。外观：底色 `color.sim.panel.background`、1 点描边 `color.sim.panel.border`、圆角 `sim.panel.cornerRadius`。
 - 收起后分区几何逐项还原到展开前状态，不留空槽、不改变当前照片与主图缩放。让位只改分区宽度：胶片栏偏移只被夹到新宽度内的合法范围，不主动居中。
 - 列表单轴排列：行布局横排、横向滚动；列布局竖排、纵向滚动。顺序严格等于分数降序；普通鼠标滚轮在行布局里滚横向列表，与 FILM-04 同口径。
 - **应当**：列表整体替换后回到起点（最高分在首）；列表内容不变（改星、缩略图就绪）时不抢用户滚动位置。窄屏手机的入口与几何按平台差异处理，见 platforms.md（SIM-07@android）。
@@ -82,7 +82,7 @@
 - 排除自身与同指纹项（同次曝光的 RAW/JPG/HEIF 伴侣），列表里不得出现 100% 的"自己"。
 - 分数 = `clamp((cos + 1) / 2, 0, 1)`，cos 为锚点与候选的 DINO CLS 特征余弦；阈值与百分比都指该归一分数。
 - 只收分数 ≥ 默认 0.85（可调范围 0.75–0.95，`AppSettings`）的项；按分数降序，同分时拍摄时间更近的优先；最多 8 项（可调范围 1–32，`AppSettings`）。
-- 阈值与数量是用户设置（设置页 AI 分类），改动后立即按当前锚点重算，连续拖动按 `motion.sim.params.throttle`（150ms）合并，不要求重新打开面板；面板内不提供临时的阈值控件。
+- 阈值与数量是用户设置（设置页 AI 分类），改动后立即按当前锚点重算，连续拖动按 `motion.sim.params.throttle`合并，不要求重新打开面板；面板内不提供临时的阈值控件。
 - 候选只读库：已入库但缺特征的照片不会以任何估算分数出现，未提取计数负责告知还差多少。
 
 ## SIM-09 面板内评分与筛选连续性 · 必须

@@ -587,7 +587,7 @@ internal static class WindowsLayout
     public const double ToolsWindowWidth = DesignTokens.ToolsWindowDefaultWidthWindows;
 
     /// <summary>工具窗口默认高(与设置窗口同口径)。</summary>
-    public const double ToolsWindowHeight = DesignTokens.ToolsWindowDefaultHeightWindows;
+    public const double ToolsWindowHeight = DesignTokens.ToolsWindowDefaultHeight;
 
     /// <summary>工具窗口最小宽(EXIF 7 列表格在 720 下会折断英文单词,抬到 800)。</summary>
     public const double ToolsWindowMinWidth = DesignTokens.ToolsWindowMinWidthWindows;
