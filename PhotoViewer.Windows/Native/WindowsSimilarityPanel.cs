@@ -68,22 +68,22 @@ internal sealed class WindowsSimilarityPanel : Grid
         _fullPlaceholder = Placeholder(Strings.Similarity.EmptyNone);
         _errorText = new TextBlock
         {
-            FontSize = WindowsLayout.SimilarityErrorFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.SimilarityErrorForeground),
+            FontSize = DesignTokens.SimDockFontSize,
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimError)),
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
-            MaxWidth = WindowsLayout.SimilarityErrorMaxWidth,
+            MaxWidth = DesignTokens.SimErrorMaxWidth,
             HorizontalAlignment = HorizontalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        // SIM-10：列表态的动作区同样承载提取错误，错误不再只挂空态栈。
+        // SIM-10：列表态的动作区同样承载提取错误，与空态栈共享同一错误文本。
         _dockedError = new TextBlock
         {
-            FontSize = WindowsLayout.SimilarityErrorFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.SimilarityErrorForeground),
+            FontSize = DesignTokens.SimDockFontSize,
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimError)),
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
-            MaxWidth = WindowsLayout.SimilarityErrorMaxWidth,
+            MaxWidth = DesignTokens.SimErrorMaxWidth,
             HorizontalAlignment = HorizontalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
@@ -131,13 +131,13 @@ internal sealed class WindowsSimilarityPanel : Grid
 
         _frame = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.SimilarityPanelBackground),
-            BorderBrush = new SolidColorBrush(WindowsLayout.SimilarityPanelBorder),
-            BorderThickness = new Thickness(WindowsLayout.SimilarityPanelBorderWidth),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimPanelBackground)),
+            BorderBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimPanelBorder)),
+            BorderThickness = new Thickness(SimilarityPanelGeometry.BorderWidth),
             CornerRadius = new CornerRadius(DesignTokens.SimPanelCornerRadius),
-            Margin = new Thickness(0, 0, WindowsLayout.SimilarityPanelMargin, 0),
-            MinWidth = WindowsLayout.SimilarityMinWidth,
-            MinHeight = WindowsLayout.SimilarityMinHeight,
+            Margin = new Thickness(0, 0, SimilarityPanelGeometry.Margin, 0),
+            MinWidth = SimilarityPanelGeometry.MinWidth,
+            MinHeight = SimilarityPanelGeometry.MinHeight,
             Child = _content,
         };
         Children.Add(_frame);
@@ -180,7 +180,7 @@ internal sealed class WindowsSimilarityPanel : Grid
 
     /// <summary>
     /// 按可用宽度落面板宽度(SIM-01/SIM-07):行布局取共享 <see cref="SimilarityPanelGeometry.RowWidth"/>
-    /// （已含停靠区、可用宽一半上限与 4 点外边距）;列布局固定 <see cref="SimilarityPanelGeometry.PanelWidth"/> 加同一份外边距。
+    /// （已含停靠区、可用宽一半上限与外边距）;列布局固定 <see cref="SimilarityPanelGeometry.PanelWidth"/> 加同一份外边距。
     /// </summary>
     /// <param name="availableWidth">文件栏/窗口可用宽度。</param>
     /// <param name="hasItems">是否有相似项。</param>
@@ -204,18 +204,18 @@ internal sealed class WindowsSimilarityPanel : Grid
             Width = width;
             MaxWidth = width;
             // RowWidth 已含 4 点外边距；面板占满该宽度，外框再让出右边距，卡片才不会被裁掉 4 点。
-            _frame.Margin = new Thickness(0, 0, WindowsLayout.SimilarityPanelMargin, 0);
+            _frame.Margin = new Thickness(0, 0, SimilarityPanelGeometry.Margin, 0);
             return;
         }
 
         // SIM-07：列布局面板宽 sim.panel.width，文件栏再加一份 sim.panel.margin 作右侧留白。
-        Width = SimilarityPanelGeometry.PanelWidth + WindowsLayout.SimilarityPanelMargin;
+        Width = SimilarityPanelGeometry.PanelWidth + SimilarityPanelGeometry.Margin;
         MaxWidth = Width;
-        _frame.Margin = new Thickness(0, 0, WindowsLayout.SimilarityPanelMargin, 0);
+        _frame.Margin = new Thickness(0, 0, SimilarityPanelGeometry.Margin, 0);
     }
 
     /// <summary>
-    /// 行布局列表态右侧停靠区的自然宽度(SIM-07):max(sim.action.width, 动作区自然宽) + 2 × sim.dock.margin。
+    /// 行布局列表态右侧停靠区的自然宽度(SIM-07):取共享 <see cref="SimilarityPanelGeometry.DockWidth"/>。
     /// 用无限宽测一次动作区后读 <see cref="UIElement.DesiredSize"/>,面板自身宽度不参与这次测量,
     /// 因此不会形成"宽度→测量→宽度"的布局循环。空态或动作区未显示时不预留。
     /// </summary>
@@ -228,8 +228,7 @@ internal sealed class WindowsSimilarityPanel : Grid
         }
 
         _dockedActions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return Math.Max(DesignTokens.SimActionWidth, _dockedActions.DesiredSize.Width)
-            + DesignTokens.SimDockMargin * 2;
+        return SimilarityPanelGeometry.DockWidth(_dockedActions.DesiredSize.Width);
     }
 
     /// <summary>应用当前方向的列表轴与动作区停靠位置。</summary>
@@ -248,7 +247,11 @@ internal sealed class WindowsSimilarityPanel : Grid
         _dockedActions.Margin = _isRowLayout
             ? new Thickness(DesignTokens.SimDockMargin, DesignTokens.SimDockMargin,
                 DesignTokens.SimDockMargin, DesignTokens.SimDockMargin)
-            : new Thickness(3, 3, 3, 8);
+            : new Thickness(
+                DesignTokens.SimDockMargin,
+                DesignTokens.SimDockMargin,
+                DesignTokens.SimDockMargin,
+                DesignTokens.SimListPadding);
         _dockedActions.VerticalAlignment = _isRowLayout ? VerticalAlignment.Center : VerticalAlignment.Bottom;
     }
 
@@ -358,7 +361,7 @@ internal sealed class WindowsSimilarityPanel : Grid
         }
     }
 
-    /// <summary>分数 → 柱条占比(75% 以下为 0,100% 为 1)。</summary>
+    /// <summary>分数 → 柱条占比（低于 <c>sim.score.lowerBound</c> 为 0，满分为 1）。</summary>
     private static double SimilarityProgressFraction(double score)
     {
         double lowerBound = DesignTokens.SimScoreLowerBound;
@@ -369,8 +372,8 @@ internal sealed class WindowsSimilarityPanel : Grid
     private static TextBlock Placeholder(string text) => new()
     {
         Text = text,
-        FontSize = WindowsLayout.SimilarityCaptionFontSize,
-        Foreground = new SolidColorBrush(WindowsLayout.SimilarityPlaceholderForeground),
+        FontSize = DesignTokens.SimEmptyFontSize,
+        Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimPlaceholder)),
         HorizontalAlignment = HorizontalAlignment.Center,
         TextAlignment = TextAlignment.Center,
         TextWrapping = TextWrapping.Wrap,
@@ -402,12 +405,12 @@ internal sealed class WindowsSimilarityPanel : Grid
         public SimilarityActionView(Action start, bool showUnindexedCount)
         {
             _showUnindexedCount = showUnindexedCount;
-            Spacing = WindowsLayout.SimilarityActionSpacing;
+            Spacing = DesignTokens.SimDockSpacing;
             HorizontalAlignment = HorizontalAlignment.Center;
             _caption = new TextBlock
             {
-                FontSize = WindowsLayout.SimilarityCaptionFontSize,
-                Foreground = new SolidColorBrush(WindowsLayout.SimilarityCaptionForeground),
+                FontSize = DesignTokens.SimEmptyFontSize,
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimCaption)),
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -415,49 +418,49 @@ internal sealed class WindowsSimilarityPanel : Grid
             };
             _button = new Button
             {
-                Width = WindowsLayout.SimilarityActionWidth,
-                Height = WindowsLayout.SimilarityActionHeight,
-                FontSize = WindowsLayout.SimilarityActionFontSize,
-                CornerRadius = new CornerRadius(WindowsLayout.SimilarityActionCornerRadius),
-                BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(WindowsLayout.SimilarityActionBorder),
-                Background = new SolidColorBrush(WindowsLayout.SimilarityActionBackground),
-                Foreground = new SolidColorBrush(WindowsLayout.SimilarityActionForeground),
+                Width = DesignTokens.SimActionWidth,
+                Height = DesignTokens.SimActionHeight,
+                FontSize = DesignTokens.SimActionFontSize,
+                CornerRadius = new CornerRadius(DesignTokens.SimActionCornerRadius),
+                BorderThickness = new Thickness(DesignTokens.SimPanelBorderWidth),
+                BorderBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionBorder)),
+                Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionBackground)),
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionForeground)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
             };
             WindowsControlStyles.ApplyActionButton(_button);
             _button.Click += (_, _) => start();
-            // WinUI 的 ProgressBar 模板在本工程(非 XAML 工程)加载即抛 XamlParseException,
-            // 这里用两条 Border 自绘进度:底槽 + 按比例填充。
+            // 这里用两条 Border 自绘进度：底槽 + 按比例填充，避免依赖系统 ProgressBar 模板。
             _progressTrack = new Border
             {
-                Background = new SolidColorBrush(WindowsLayout.SimilarityActionBackground),
-                CornerRadius = new CornerRadius(WindowsLayout.SimilarityActionCornerRadius),
-                BorderBrush = new SolidColorBrush(WindowsLayout.SimilarityActionBorder),
-                BorderThickness = new Thickness(1),
+                Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionBackground)),
+                CornerRadius = new CornerRadius(DesignTokens.SimActionCornerRadius),
+                BorderBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimActionBorder)),
+                BorderThickness = new Thickness(DesignTokens.SimPanelBorderWidth),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
             };
             _progressFill = new Border
             {
-                Background = new SolidColorBrush(WindowsLayout.SimilarityProgressForeground),
-                CornerRadius = new CornerRadius(5),
+                Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorSimProgress)),
+                CornerRadius = new CornerRadius(
+                    DesignTokens.SimActionCornerRadius - DesignTokens.SimPanelBorderWidth),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 Width = 0,
             };
             _progressText = new TextBlock
             {
-                FontSize = WindowsLayout.SimilarityProgressFontSize,
-                Foreground = new SolidColorBrush(WindowsLayout.CardNameForeground),
+                FontSize = DesignTokens.SimProgressFontSize,
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardName)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             _progressHost = new Grid
             {
-                Width = WindowsLayout.SimilarityActionWidth,
-                Height = WindowsLayout.SimilarityActionHeight,
+                Width = DesignTokens.SimActionWidth,
+                Height = DesignTokens.SimActionHeight,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Visibility = Visibility.Collapsed,
             };
@@ -492,13 +495,15 @@ internal sealed class WindowsSimilarityPanel : Grid
             // 总数未知(本轮分组还没统计出来)走不定态:整条填满 + 短文本,不显示 0 / 0。
             if (panel.IsIndexTotalUnknown)
             {
-                _progressFill.Width = Math.Max(0, WindowsLayout.SimilarityActionWidth - 2);
+                _progressFill.Width = Math.Max(0,
+                    DesignTokens.SimActionWidth - (DesignTokens.SimPanelBorderWidth * 2));
                 _progressText.Text = Strings.Similarity.Extracting;
                 return;
             }
 
             double fraction = Math.Clamp(panel.IndexProgress / (double)Math.Max(1, panel.IndexTotal), 0, 1);
-            _progressFill.Width = Math.Max(0, (WindowsLayout.SimilarityActionWidth - 2) * fraction);
+            _progressFill.Width = Math.Max(0,
+                (DesignTokens.SimActionWidth - (DesignTokens.SimPanelBorderWidth * 2)) * fraction);
             _progressText.Text = Strings.Similarity.Progress(panel.IndexProgress, panel.IndexTotal);
         }
     }

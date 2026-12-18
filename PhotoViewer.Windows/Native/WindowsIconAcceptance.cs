@@ -102,9 +102,9 @@ internal sealed partial class WindowsMainWindow
             new WindowsIconMetrics.ChromeExpectations(
                 "设置窗口",
                 WindowsIcons.SettingsGlyph,
-                WindowsLayout.WindowTitleIconFontSize,
-                WindowsLayout.WindowNavIconFontSize,
-                WindowsLayout.WindowNavIconSlot),
+                DesignTokens.MenuIconFontSize,
+                DesignTokens.MenuIconFontSize,
+                DesignTokens.MenuIconSize),
             navItems,
             RequireSmoke,
             checks);
@@ -130,9 +130,9 @@ internal sealed partial class WindowsMainWindow
             new WindowsIconMetrics.ChromeExpectations(
                 "工具窗口",
                 WindowsIcons.ToolsGlyph,
-                WindowsLayout.WindowTitleIconFontSize,
-                WindowsLayout.WindowNavIconFontSize,
-                WindowsLayout.WindowNavIconSlot),
+                DesignTokens.MenuIconFontSize,
+                DesignTokens.MenuIconFontSize,
+                DesignTokens.MenuIconSize),
             navItems,
             RequireSmoke,
             checks);

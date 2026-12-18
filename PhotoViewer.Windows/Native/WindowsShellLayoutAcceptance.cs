@@ -31,8 +31,8 @@ internal sealed partial class WindowsMainWindow
         try
         {
             var scale = _root.XamlRoot!.RasterizationScale;
-            AppWindow.Resize(new SizeInt32((int)Math.Round(WindowsLayout.DefaultWindowWidth * scale),
-                (int)Math.Round(WindowsLayout.DefaultWindowHeight * scale)));
+            AppWindow.Resize(new SizeInt32((int)Math.Round(DesignTokens.ShellWindowDefaultWidth * scale),
+                (int)Math.Round(DesignTokens.ShellWindowDefaultHeight * scale)));
             foreach (var mode in new[] { LayoutMode.Row, LayoutMode.Col })
             {
                 foreach (var analysis in new[] { false, true })
@@ -47,7 +47,7 @@ internal sealed partial class WindowsMainWindow
                     _root.UpdateLayout();
                     await Task.Delay(150);
                     _photo.FitToView();
-                    SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+                    SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
                     _root.UpdateLayout();
                     await Task.Delay(150);
                     var name = $"shell-{(mode == LayoutMode.Row ? "row" : "col")}-{(analysis ? "analysis" : "plain")}.png";
@@ -159,7 +159,7 @@ internal sealed partial class WindowsMainWindow
                 $"工具区分隔线不在朝主图一侧外边界: {dividerPos} vs {toolRect}");
         }
 
-        // TOOLBAR-03/04/10：星级胶囊 224×44 半圆端、命令为 44 见方圆按钮。
+        // TOOLBAR-03/04/10：星级胶囊半圆端、命令为共享几何定义的圆按钮。
         var shapes = _controlBar.GetMaterialShapes(_root);
         double expandedMain = RatingControlGeometry.ExpandedLength;
         double thickness = RatingControlGeometry.Thickness;
@@ -173,7 +173,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(Math.Abs(button.ActualWidth - ToolbarFlowLayout.CommandSize) < 0.5
                 && Math.Abs(button.ActualHeight - ToolbarFlowLayout.CommandSize) < 0.5
                 && Math.Abs(button.CornerRadius.TopLeft - ToolbarFlowLayout.CommandSize / 2) < 0.01,
-                $"命令按钮不是 44 见方圆按钮: {button.Tag} {button.ActualWidth}x{button.ActualHeight} r={button.CornerRadius.TopLeft}");
+                $"命令按钮不是共享几何定义的圆按钮: {button.Tag} {button.ActualWidth}x{button.ActualHeight} r={button.CornerRadius.TopLeft}");
         }
 
         RequireSmoke(shapes.Count == _controlBar.CommandButtons.Count + (_controlBar.RatingGroupVisible ? 1 : 0),
@@ -181,7 +181,7 @@ internal sealed partial class WindowsMainWindow
                 + $" bar={_controlBar.Margin.Left:0},{_controlBar.Margin.Top:0} {_controlBar.Width:0}x{_controlBar.Height:0}"
                 + $" [{string.Join("; ", shapes.Select(shape => shape.Bounds))}]");
 
-        // FILTER-07：行布局三枚按钮与开关高 28；列布局单胶囊 90×44，AI 版开关在其下方隔 8。
+        // FILTER-07：行布局三枚按钮与开关同高；列布局单胶囊与卡片同宽，AI 版开关在其下方隔共享间距。
         var filter = _filterBar.GetInteractiveBounds(_root);
         double filterCross = row
             ? WideFilterLayout.RowHeight
@@ -235,7 +235,9 @@ internal sealed partial class WindowsMainWindow
             _main.Settings.LayoutMode = LayoutMode.Col;
             _main.IsThumbnailViewVisible = true;
             var scale = _root.XamlRoot!.RasterizationScale;
-            AppWindow.Resize(new SizeInt32((int)Math.Round(1200 * scale), (int)Math.Round(850 * scale)));
+            AppWindow.Resize(new SizeInt32(
+                (int)Math.Round(DesignTokens.ShellWindowDefaultWidth * scale),
+                (int)Math.Round(DesignTokens.ShellWindowDefaultHeight * scale)));
             await Task.Delay(200);
             _root.UpdateLayout();
 
@@ -255,14 +257,14 @@ internal sealed partial class WindowsMainWindow
                 _photo.ToggleFit();
                 await WaitForSmokeAsync(() => _session.Image != null && !_session.IsProxy, $"栏底灰度素材 {level} Full");
                 await WaitForUploadAsync($"栏底灰度素材 {level} 上传");
-                SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+                SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
                 _root.UpdateLayout();
                 RequireSmoke(_photo.TryGetImageRect(new Rect(0, 0, 1, 1), out var photo)
                     && photo.Left <= 0 && photo.Top <= 0 && photo.Right >= _root.ActualWidth && photo.Bottom >= _root.ActualHeight,
                     $"灰度素材 {level} 未覆盖整个窗口: {photo}");
                 var regions = _photo.BackdropRegions;
                 RequireSmoke(regions.Count > 0 && SameRect(regions[0].Bounds,
-                    new Rect(0, 0, _fileBarRight, _root.ActualHeight)), "交换链没有铺文件栏亚克力");
+                    new Rect(0, 0, FileBarRight, _root.ActualHeight)), "交换链没有铺文件栏亚克力");
                 var file = regions[0].Bounds;
                 RequireSmoke(_photo.TryReadViewportPixel(file.Width / 2, file.Height / 2, out var pixel), "文件栏 GPU 回读失败");
 
@@ -284,9 +286,9 @@ internal sealed partial class WindowsMainWindow
                 RequireSmoke(!HasTitleBarSwapChainRegion(),
                     $"灰度 {level}:标题栏背景仍画在主图交换链上: [{string.Join("; ", _photo.BackdropRegions)}]");
                 // 标题栏由合成材质绘制,交换链里没有区段可回读;取窗口内标题栏空白处(65% 宽、栏高中线,
-                // 避开贴左缘的标题文字与最右 4 × 46 的窗口按钮)的屏幕读数。
+                // 避开贴左缘的标题文字与最右窗口按钮组)的屏幕读数。
                 var titleSample = new Rect((_root.ActualWidth * 0.65) - (ScreenSampleSize / 2),
-                    (WindowsLayout.TitleBarHeight / 2) - (ScreenSampleSize / 2), ScreenSampleSize, ScreenSampleSize);
+                    (DesignTokens.ShellTitlebarHeight / 2) - (ScreenSampleSize / 2), ScreenSampleSize, ScreenSampleSize);
                 RequireSmoke(TrySampleScreenAverage(titleSample, out var titleColor),
                     $"灰度 {level}:标题栏屏幕取样失败: {titleSample}");
                 var red = (int)Math.Round(titleColor.R * 255);
@@ -307,7 +309,7 @@ internal sealed partial class WindowsMainWindow
         {
             _main.Settings.LayoutMode = layout;
             _main.IsThumbnailViewVisible = filmstrip;
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             AppWindow.Resize(windowSize);
             _root.UpdateLayout();
             _photo.FitToView();

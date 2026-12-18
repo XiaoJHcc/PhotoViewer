@@ -411,7 +411,7 @@ internal sealed partial class WindowsMainWindow
             }
             else if (expectedExpanded is null)
             {
-                // 适应区已能容纳整幅源图:会话升级到源分辨率,不再有更大的代理档。
+                // 适应区已能容纳整幅源图:会话升级到源分辨率,已是最大可用分辨率。
                 await WaitForSmokeAsync(() => _session.Image is { } image
                     && image.Width >= image.SourceWidth && image.Height >= image.SourceHeight, "适应区扩大后未升级到源分辨率");
             }

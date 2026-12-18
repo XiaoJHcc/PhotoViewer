@@ -10,6 +10,7 @@ using DirectN;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
@@ -152,7 +153,7 @@ internal readonly struct AcrylicBackdropRecipe
 internal readonly record struct BackdropRegion(Rect Bounds, double CornerRadius, bool IsTitleBar = false);
 
 /// <summary>
-/// GPU 照片表面(阶段 W-M1/W-M2):D3D11 + DXGI 合成翻转链(<c>R16G16B16A16_FLOAT</c>),
+/// GPU 照片表面:D3D11 + DXGI 合成翻转链(<c>R16G16B16A16_FLOAT</c>),
 /// EXIF 方向以 UV 置换在顶点着色器内完成(绝不旋转像素)、三线性 mipmap、适应/100% 缩放与拖动平移。
 ///
 /// 契约与 macOS 的 <c>MetalPhotoView</c> 对等:只接受 <c>RgbaF16</c> + <c>LinearSrgb</c> 像素(不降级),
@@ -1020,7 +1021,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// - 更大:上一帧保持不变继续上屏,系统内存暂存纹理由后台线程逐行填满;
     ///   回到 UI 线程后只做「建带 mip 纹理 → 拷 mip0 → GenerateMips → 交换」。
     ///   同时只允许一次在途拷贝:切走又切回同一实例就继续用那次在途拷贝,切到别的帧时
-    ///   把接力交给最新期望帧(连翻时不会堆积多份 262MB 拷贝);收尾时已不再期望的成果进最近纹理缓存而不上屏。
+    ///   把接力交给最新期望帧(连翻时不会堆积多份大拷贝);收尾时已过期的成果进最近纹理缓存而不上屏。
     ///
     /// STATE-01 / IMAGE-02:缓存命中切图不经过空图,同机型连拍的两张源尺寸与方向相同,只比几何无法区分
     /// 「切图」与「代理↔Full 热替换」,故按 <paramref name="generation"/> 判定:代际变化一律走切图语义,
@@ -1233,7 +1234,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         return spare;
     }
 
-    /// <summary>退掉一张不再需要的纹理:留作同尺寸复用的空纹理,已有空纹理或尺寸过大时直接释放。</summary>
+    /// <summary>退掉一张已不需要的纹理:留作同尺寸复用的空纹理,已有空纹理或尺寸过大时直接释放。</summary>
     /// <param name="entry">退掉的条目</param>
     private void Retire(TextureEntry entry)
     {
@@ -1344,7 +1345,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         var backgroundMs = WindowsUploadStats.Elapsed(started);
         if (!TryPostToUiThread(() => CompleteStagedUpload(upload, backgroundMs)))
         {
-            // 面板已释放:没人会消费这次结果,后台也不再写映射内存,这里可以直接释放暂存纹理。
+            // 面板已释放:没人会消费这次结果,后台停止写映射内存,这里可以直接释放暂存纹理。
             upload.ReleaseTexture();
             Volatile.Write(ref _uploadPending, 0);
         }
@@ -1704,7 +1705,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        // 不再有期望帧:在途拷贝收尾时不会交换上屏(暂存纹理按是否仍在写映射内存决定能否立即释放)。
+        // 没有期望帧:在途拷贝收尾时不会交换上屏(暂存纹理按是否仍在写映射内存决定能否立即释放)。
         _wanted = null;
         Volatile.Write(ref _uploadPending, 0);
         if (_memoryClient != null)
@@ -2095,7 +2096,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
                     ? WindowsTitleBar.LuminosityOpacity : recipe.LuminosityOpacity;
 
                 // 模糊会带进邻域:逻辑源区按 3σ 外扩;真实像素只取视口内那部分,视口外由钳位寻址取最近的边缘像素。
-                float sigma = (float)(WindowsLayout.TitleBarBackdropBlurAmount * scale);
+                float sigma = (float)(DesignTokens.ShellTitlebarBackdropBlurAmount * scale);
                 int margin = (int)Math.Ceiling(3 * (double)sigma);
                 int logicalLeft = left - margin;
                 int logicalTop = top - margin;

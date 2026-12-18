@@ -20,6 +20,8 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed class WindowsExifToolPage : Grid
 {
+    private static readonly FontFamily MonoFont = new("Consolas");
+
     private readonly ToolsViewModel _tools;
     private readonly TextBlock _fileName;
     private readonly SelectorBar _formatSelector;
@@ -368,7 +370,7 @@ internal sealed class WindowsExifToolPage : Grid
     private static Grid BuildRow(MetadataTag tag)
     {
         var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(WindowsLayout.ToolsTableIdWidth) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.IdColumnWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
@@ -384,7 +386,7 @@ internal sealed class WindowsExifToolPage : Grid
             Child = new TextBlock
             {
                 Text = tag.TagIdHex,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = MonoFont,
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorTertiaryBrush"),
@@ -400,7 +402,7 @@ internal sealed class WindowsExifToolPage : Grid
         AddDivider(row, 3);
         AddCell(row, 4, tag.ChineseName ?? string.Empty, "TextFillColorTertiaryBrush", 0);
         AddDivider(row, 5);
-        AddCell(row, 6, tag.Value, "TextFillColorPrimaryBrush", WindowsLayout.ToolsValueMaxLines);
+        AddCell(row, 6, tag.Value, "TextFillColorPrimaryBrush", ExifTableGeometry.ValueMaxLines);
 
         var rowDivider = new Border
         {
@@ -441,10 +443,10 @@ internal sealed class WindowsExifToolPage : Grid
             FontSize = 13,
             Foreground = WindowsSettingsCard.ThemeBrush(brushKey),
             Padding = new Thickness(
-                WindowsLayout.ToolsTableCellPaddingX,
-                WindowsLayout.ToolsTableCellPaddingY,
-                WindowsLayout.ToolsTableCellPaddingX,
-                WindowsLayout.ToolsTableCellPaddingY),
+                ExifTableGeometry.CellPaddingX,
+                ExifTableGeometry.CellPaddingY,
+                ExifTableGeometry.CellPaddingX,
+                ExifTableGeometry.CellPaddingY),
             TextWrapping = maxLines > 0 ? TextWrapping.Wrap : TextWrapping.WrapWholeWords,
             IsTextSelectionEnabled = true,
             VerticalAlignment = VerticalAlignment.Center,

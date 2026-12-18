@@ -68,8 +68,8 @@ internal static class WindowsToolsAcceptance
                 .Select(item => item.Content?.ToString()).ToArray();
             Require(categories.SequenceEqual(new[] { Strings.Tools.ExifTitle, WindowsProductInfo.DiagnosticName }),
                 $"工具窗口分类顺序不是 EXIF → {WindowsProductInfo.DiagnosticName}");
-            Require(Math.Abs(windowWidth - WindowsLayout.ToolsWindowWidth) < 4,
-                $"工具窗口宽度不是 960 DIP: {windowWidth:0.0}");
+            Require(Math.Abs(windowWidth - DesignTokens.ToolsWindowDefaultWidthWindows) < 4,
+                $"工具窗口宽度不是 {DesignTokens.ToolsWindowDefaultWidthWindows:0} DIP: {windowWidth:0.0}");
             Require(window.SelectedPage == ToolsPage.Exif, "默认页不是 EXIF 详情");
             checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar, 2 categories (EXIF/{WindowsProductInfo.DiagnosticName}), taskbar + maximizable, window={windowWidth:0} DIP");
 
@@ -81,9 +81,9 @@ internal static class WindowsToolsAcceptance
                 new WindowsIconMetrics.ChromeExpectations(
                     "工具窗口",
                     WindowsIcons.ToolsGlyph,
-                    WindowsLayout.WindowTitleIconFontSize,
-                    WindowsLayout.WindowNavIconFontSize,
-                    WindowsLayout.WindowNavIconSlot),
+                    DesignTokens.MenuIconFontSize,
+                    DesignTokens.MenuIconFontSize,
+                    DesignTokens.MenuIconSize),
                 WindowsToolsWindow.NavigationCategories
                     .Select(entry => (entry.Title, WindowsIcons.ForToolCategory(entry.Key)))
                     .ToArray(),

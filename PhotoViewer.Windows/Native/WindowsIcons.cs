@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.UI.Xaml.Media;
 using PhotoViewer.Shared;
 
 namespace PhotoViewer.Windows.Native;
@@ -18,6 +19,15 @@ internal static class WindowsIcons
 
     /// <summary>随包 Fluent Filled 字体。</summary>
     public const string FilledFontFamily = "ms-appx:///Assets/Icons/FluentSystemIcons-Filled.ttf#FluentSystemIcons-Filled";
+
+    /// <summary>随包 Regular 字体缓存（UI 线程首次使用时创建）。</summary>
+    internal static FontFamily RegularFont { get; } = new(RegularFontFamily);
+
+    /// <summary>随包 Filled 字体缓存（UI 线程首次使用时创建）。</summary>
+    internal static FontFamily FilledFont { get; } = new(FilledFontFamily);
+
+    /// <summary>窗口按钮的系统图标字体缓存。</summary>
+    internal static FontFamily FluentFont { get; } = new(FluentFontFamily);
 
     public static string StarGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingStarFilled);
     public static string StarOutlineGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingStar);
@@ -79,6 +89,10 @@ internal static class WindowsIcons
     /// <summary>按字形对应的语义状态选择随包 Regular / Filled 字体。</summary>
     public static string FontFamilyForGlyph(string glyph)
         => glyph == StarGlyph || glyph == WarningGlyph ? FilledFontFamily : RegularFontFamily;
+
+    /// <summary>按字形对应的语义状态取缓存的随包字体。</summary>
+    internal static FontFamily FontForGlyph(string glyph)
+        => glyph == StarGlyph || glyph == WarningGlyph ? FilledFont : RegularFont;
 
     /// <summary>筛选条件与桌面快捷项使用对应数字圆；快捷项「N星以上」复用 N 星数字圆。</summary>
     public static string ForRatingFilter(string key) => key switch

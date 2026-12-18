@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 using SkiaSharp;
@@ -57,13 +58,13 @@ internal sealed class WindowsNavigator : Grid
     {
         HorizontalAlignment = HorizontalAlignment.Right;
         VerticalAlignment = VerticalAlignment.Bottom;
-        Margin = new Thickness(WindowsLayout.NavigatorMargin);
+        Margin = new Thickness(DesignTokens.NavMargin);
         Visibility = Visibility.Collapsed;
         // 无边框缩略图本体投影:ThemeShadow 需要宿主自身有 Z 轴偏移才会投射到后方的照片上。
         Shadow = new ThemeShadow();
         Translation = new Vector3(0, 0, 16);
 
-        var style = WindowsLayout.NavigatorStyle;
+        var style = NavigationIndicatorGeometry.Wide;
 
         _image = new Image
         {
@@ -86,7 +87,7 @@ internal sealed class WindowsNavigator : Grid
         scrimBrush.GradientStops.Add(new GradientStop
         {
             Offset = 1,
-            Color = WindowsLayout.NavigatorScrim,
+            Color = WindowsLayout.Token(DesignTokens.ColorNavScrim),
         });
         _scrim = new Rectangle
         {
@@ -98,7 +99,7 @@ internal sealed class WindowsNavigator : Grid
 
         _frame = new Border
         {
-            BorderBrush = new SolidColorBrush(WindowsLayout.NavigatorFrameForeground),
+            BorderBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorNavFrame)),
             BorderThickness = new Thickness(style.FrameThickness),
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -123,7 +124,7 @@ internal sealed class WindowsNavigator : Grid
         {
             FontSize = style.PercentFontSize,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(WindowsLayout.NavigatorFrameForeground),
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorNavFrame)),
             TextAlignment = TextAlignment.Center,
             LineHeight = style.LabelHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
@@ -304,7 +305,7 @@ internal sealed class WindowsNavigator : Grid
             return;
         }
 
-        var style = WindowsLayout.NavigatorStyle;
+        var style = NavigationIndicatorGeometry.Wide;
         double width = navigationSize.Width;
         double height = navigationSize.Height;
         _viewportX = viewport.X;

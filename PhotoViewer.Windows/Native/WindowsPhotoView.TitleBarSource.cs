@@ -182,7 +182,7 @@ internal sealed partial class WindowsPhotoView
     /// <summary>取样表面的像素尺寸。</summary>
     private (uint Width, uint Height) _titleBarSurfaceSize;
 
-    /// <summary>取样源创建或拷贝失败(不再重试):外壳据此回退到交换链内标题栏区段。</summary>
+    /// <summary>取样源创建或拷贝失败:外壳据此回退到交换链内标题栏区段。</summary>
     private bool _titleBarSourceFailed;
 
     /// <summary>是否已记过一条取样源就位诊断(只记一次,避免每帧刷日志)。</summary>
@@ -223,6 +223,9 @@ internal sealed partial class WindowsPhotoView
 
     /// <summary>标题栏取样源是否已失败:失败后 <see cref="PrepareTitleBarSource"/> 一直返回 null,不回退重试。</summary>
     internal bool TitleBarSourceFailed => _titleBarSourceFailed;
+
+    /// <summary>窗口尺寸、DPI 或呈现器变化后允许重新尝试标题栏取样源。</summary>
+    internal void ResetTitleBarSourceFailure() => _titleBarSourceFailed = false;
 
     /// <summary>局部玻璃桥接是否已失败:失败后 <see cref="PrepareGlassBridgeSurfaces"/> 一直返回空列表,外壳据此回退到交换链内亚克力圆饼。</summary>
     internal bool GlassBridgeFailed => _glassBridgeFailed;
@@ -464,7 +467,7 @@ internal sealed partial class WindowsPhotoView
     /// 把交换链缓冲顶部条带复制进取样表面:照片、栏底与输出色彩转换都已画完、<c>Present</c> 之前调用,
     /// 因此拷走的就是这一帧真正上屏的像素(颜色口径与主图完全一致,不需要再做一次转换)。
     /// 先解绑渲染目标再拷;目标纹理由合成器给出,必须按它返回的落点写(表面通常落在图集的一角)。
-    /// 失败只记一次诊断并置 <see cref="TitleBarSourceFailed"/>,不再抛进渲染循环。
+    /// 失败只记一次诊断并置 <see cref="TitleBarSourceFailed"/>,不向渲染循环抛异常。
     /// </summary>
     private unsafe void CopyTitleBarSource()
     {
@@ -858,7 +861,7 @@ internal sealed partial class WindowsPhotoView
 
     /// <summary>
     /// 取样源不可用:释放已建资源、置失败标志并记一条诊断。之后 <see cref="PrepareTitleBarSource"/> 一直返回
-    /// null,外壳回退到交换链内标题栏区段;不再重试,避免每帧失败。
+    /// null,外壳回退到交换链内标题栏区段;失败后保持标志避免每帧重试,窗口尺寸/状态变化时重新允许尝试。
     /// </summary>
     /// <param name="error">失败原因。</param>
     private void FailTitleBarSource(Exception error)

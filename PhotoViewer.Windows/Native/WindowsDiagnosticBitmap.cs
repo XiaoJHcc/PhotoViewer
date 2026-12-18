@@ -1,5 +1,6 @@
 using System;
 using Microsoft.UI.Xaml.Media.Imaging;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 using SkiaSharp;
 
@@ -26,7 +27,7 @@ internal static class WindowsDiagnosticBitmap
 
         try
         {
-            ResolveSize(aspect, WindowsLayout.AnalysisDiagnosticLongEdge, out int width, out int height);
+            ResolveSize(aspect, (int)DesignTokens.AnalysisDiagnosticLongEdge, out int width, out int height);
             using var bitmap = new SKBitmap(new SKImageInfo(
                 width,
                 height,

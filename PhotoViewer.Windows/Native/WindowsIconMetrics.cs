@@ -12,10 +12,11 @@ using Windows.UI;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 图标槽的实际像素核对：把生成字形的锚点几何（<see cref="IconCatalog.FluentInk"/> 与
-/// <see cref="IconCatalog.FluentCellEm"/>）与原生宿主真正渲染出来的墨迹边界对起来。
-/// 墨迹中心按"槽中心 + 设计锚点偏移"核对，不再假设墨迹中心等于槽中心；墨迹尺寸按同字号超大槽的
-/// 对照渲染核对，模板缩放或槽裁切都会让尺寸对不上，因此对称裁切与静默缩图都能被看到。
+/// 原生验收专用（<c>--pv-native-smoke</c> / <c>--pv-native-icons</c>）的图标槽像素核对工具，
+/// 不参与产品渲染路径：把生成字形的锚点几何（<see cref="IconCatalog.FluentInk"/> 与
+/// <see cref="IconCatalog.FluentCellEm"/>）与原生宿主实际渲染出来的墨迹边界对起来。
+/// 墨迹中心按"槽中心 + 设计锚点偏移"核对；墨迹尺寸按同字号超大槽的对照渲染核对，
+/// 模板缩放或槽裁切都会让尺寸对不上。
 /// </summary>
 internal static class WindowsIconMetrics
 {
@@ -122,7 +123,7 @@ internal static class WindowsIconMetrics
     /// <returns>图标元素。</returns>
     internal static FrameworkElement CreateIcon(string glyph, double fontSize, bool asText)
     {
-        var family = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph));
+        var family = WindowsIcons.FontForGlyph(glyph);
         var brush = new SolidColorBrush(Microsoft.UI.Colors.White);
         if (asText)
         {
@@ -449,7 +450,7 @@ internal static class WindowsIconMetrics
             var icon = (FontIcon)((NavigationViewItem)nav.MenuItems[index]).Icon;
             require(Math.Abs(icon.FontSize - expectations.NavFontSize) < 0.01,
                 $"{expectations.WindowLabel}分类「{label}」字号不是显式的 {expectations.NavFontSize:0.#}: {icon.FontSize:0.##}");
-            // 模板把图标放进 Viewbox 等比缩放到槽高；显式宽高让 Viewbox 的缩放正好是 1，不再静默缩图。
+            // 模板把图标放进 Viewbox 等比缩放到槽高；显式宽高让 Viewbox 的缩放正好是 1，避免静默缩图。
             require(Math.Abs(icon.Width - expectations.NavSlot) < 0.01 && Math.Abs(icon.Height - expectations.NavSlot) < 0.01,
                 $"{expectations.WindowLabel}分类「{label}」没有显式图标尺寸: {icon.Width:0.#}×{icon.Height:0.#}, "
                 + $"预期 {expectations.NavSlot:0.#}×{expectations.NavSlot:0.#}");

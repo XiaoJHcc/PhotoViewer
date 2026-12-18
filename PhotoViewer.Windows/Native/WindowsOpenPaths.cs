@@ -11,7 +11,7 @@ namespace PhotoViewer.Windows.Native;
 /// <summary>
 /// 原生路径与系统激活参数到共享存储引用的转换。
 /// 命令行、拖放、文件关联与二次激活都先落到 <see cref="IStorageItemRef"/>，再投进同一个打开请求通道，
-/// 平台壳不再自己解析"打开文件还是打开文件夹"。
+/// 平台壳不解析"打开文件还是打开文件夹"。
 /// </summary>
 internal static class WindowsOpenPaths
 {

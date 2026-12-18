@@ -12,7 +12,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 设置窗口五页的构建与订阅。页面一次建好、切换 Visibility;每页自带滚动,
-/// 行原语与 token 统一走 <see cref="WindowsSettingsCard"/> / <see cref="WindowsLayout"/>。
+/// 行原语走 <see cref="WindowsSettingsCard"/>，颜色令牌直接引用 <see cref="DesignTokens"/>。
 /// </summary>
 internal sealed partial class WindowsSettingsPages
 {
@@ -66,7 +66,7 @@ internal sealed partial class WindowsSettingsPages
 
     /// <summary>一组卡片(卡间距 4)。</summary>
     /// <returns>容器</returns>
-    private static StackPanel CardGroup() => new() { Spacing = WindowsLayout.SettingsCardGap };
+    private static StackPanel CardGroup() => new() { Spacing = WindowsWindowMetrics.SettingsCardGap };
 
     /// <summary>开关;初始化值不触发回调。</summary>
     /// <param name="value">初始值</param>
@@ -142,7 +142,7 @@ internal sealed partial class WindowsSettingsPages
             SmallChange = step,
             LargeChange = step * 5,
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
-            Width = WindowsLayout.SettingsNumberBoxWidth,
+            Width = WindowsWindowMetrics.SettingsNumberBoxWidth,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };

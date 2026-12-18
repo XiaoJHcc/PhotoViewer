@@ -18,7 +18,7 @@ internal sealed partial class WindowsSettingsPages
     /// <returns>页面</returns>
     private UIElement BuildAiPage()
     {
-        var diagnosisGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        var diagnosisGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
 #if PHOTOVIEWER_DINO
         var dinoImmediate = NewToggle(_settings.AnalysisImmediateCompute,
             value => _settings.AnalysisImmediateCompute = value);
@@ -77,12 +77,12 @@ internal sealed partial class WindowsSettingsPages
             null,
             clearButton);
 
-        var similarityGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        var similarityGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         similarityGroup.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.AiThreshold, threshold, thresholdValue));
         similarityGroup.Children.Add(WindowsSettingsCard.Row(
             Strings.Settings.AiMaxResults, null, NumberBoxWithUnit(maxResults, PhotoUnit)));
 
-        var databaseGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        var databaseGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         databaseGroup.Children.Add(clearRow);
         databaseGroup.Children.Add(statusBar);
 

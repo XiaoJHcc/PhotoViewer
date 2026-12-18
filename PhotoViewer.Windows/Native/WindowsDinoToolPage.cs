@@ -18,6 +18,8 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed class WindowsDinoToolPage : Grid
 {
+    private static readonly FontFamily MonoFont = new("Consolas");
+
 #if PHOTOVIEWER_DINO
     /// <summary>DINO 诊断瓦片数量。</summary>
     private const int TileCountValue = 5;
@@ -76,7 +78,7 @@ internal sealed class WindowsDinoToolPage : Grid
 
         _rigidText = new TextBlock
         {
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = MonoFont,
             FontSize = 12,
             LineHeight = 20,
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorPrimaryBrush"),
@@ -91,7 +93,7 @@ internal sealed class WindowsDinoToolPage : Grid
             VerticalAlignment = VerticalAlignment.Top,
             Content = _rigidText,
         };
-        rigidCard.Margin = new Thickness(0, WindowsLayout.ToolsTileSpacing, 0, 0);
+        rigidCard.Margin = new Thickness(0, AnalysisPanelGeometry.Spacing, 0, 0);
 
         var body = new StackPanel();
         body.Children.Add(_status);
@@ -101,8 +103,8 @@ internal sealed class WindowsDinoToolPage : Grid
 
         var patchRow = new Grid
         {
-            ColumnSpacing = WindowsLayout.ToolsTileSpacing,
-            RowSpacing = WindowsLayout.ToolsTileSpacing,
+            ColumnSpacing = AnalysisPanelGeometry.Spacing,
+            RowSpacing = AnalysisPanelGeometry.Spacing,
         };
         AddColumns(patchRow, 3);
         AddTile(patchRow, _thumbnailTile, 0, 0);
@@ -112,8 +114,8 @@ internal sealed class WindowsDinoToolPage : Grid
         // 与 DINO patch 行同为三列:五张瓦片按 3+2 排列,第六格留空,保证两行瓦片同宽同高。
         var cvRow = new Grid
         {
-            ColumnSpacing = WindowsLayout.ToolsTileSpacing,
-            RowSpacing = WindowsLayout.ToolsTileSpacing,
+            ColumnSpacing = AnalysisPanelGeometry.Spacing,
+            RowSpacing = AnalysisPanelGeometry.Spacing,
         };
         AddColumns(cvRow, 3);
         AddTile(cvRow, _sharpnessTile, 0, 0);
@@ -126,8 +128,8 @@ internal sealed class WindowsDinoToolPage : Grid
 #else
         var cvRow = new Grid
         {
-            ColumnSpacing = WindowsLayout.ToolsTileSpacing,
-            RowSpacing = WindowsLayout.ToolsTileSpacing,
+            ColumnSpacing = AnalysisPanelGeometry.Spacing,
+            RowSpacing = AnalysisPanelGeometry.Spacing,
         };
         AddColumns(cvRow, 3);
         AddTile(cvRow, _thumbnailTile, 0, 0);
@@ -306,7 +308,7 @@ internal sealed class WindowsDinoToolPage : Grid
         view.SetPlaceholder(tile.Placeholder);
     }
 
-    /// <summary>说明文字与角标重复时不再重复占一行。</summary>
+    /// <summary>说明文字与角标重复时只占一行。</summary>
     /// <param name="tile">瓦片状态</param>
     /// <returns>说明文字;null 表示隐藏</returns>
     private static string? CaptionFor(AnalysisTile tile)

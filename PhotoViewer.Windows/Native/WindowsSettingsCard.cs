@@ -12,7 +12,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 设置页/工具页共用的 Win11 行原语:滚动页容器、页面/分组标题、设置卡片、开关/滑块/数值行与提示。
-/// 颜色、字号、圆角与卡片材质全部取 WinUI 3 主题资源,不再维护第二套灰度。
+/// 颜色、字号、圆角与卡片材质全部取 WinUI 3 主题资源，不维护第二套灰度。
 /// </summary>
 internal static class WindowsSettingsCard
 {
@@ -30,12 +30,12 @@ internal static class WindowsSettingsCard
     {
         var stack = new StackPanel
         {
-            MaxWidth = WindowsLayout.SettingsPageMaxWidth,
+            MaxWidth = WindowsWindowMetrics.SettingsPageMaxWidth,
             Padding = new Thickness(
-                WindowsLayout.SettingsPagePadding,
-                WindowsLayout.SettingsPageTopPadding,
-                WindowsLayout.SettingsPagePadding,
-                WindowsLayout.SettingsPagePadding),
+                WindowsWindowMetrics.SettingsPagePadding,
+                WindowsWindowMetrics.SettingsPageTopPadding,
+                WindowsWindowMetrics.SettingsPagePadding,
+                WindowsWindowMetrics.SettingsPagePadding),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         stack.Children.Add(PageTitle(title));
@@ -76,7 +76,7 @@ internal static class WindowsSettingsCard
         Text = text,
         Style = Style("BodyStrongTextBlockStyle"),
         Foreground = ThemeBrush("TextFillColorPrimaryBrush"),
-        Margin = new Thickness(0, WindowsLayout.SettingsSectionGap, 0, 8),
+        Margin = new Thickness(0, WindowsWindowMetrics.SettingsSectionGap, 0, 8),
     };
 
     /// <summary>Win11 设置卡片:左标题/描述 + 右控件。</summary>
@@ -137,8 +137,8 @@ internal static class WindowsSettingsCard
         valueText.VerticalAlignment = VerticalAlignment.Center;
         valueText.TextAlignment = TextAlignment.Right;
         valueText.HorizontalAlignment = HorizontalAlignment.Stretch;
-        valueText.Width = WindowsLayout.SettingsSliderValueWidth;
-        valueText.MinWidth = WindowsLayout.SettingsSliderValueWidth;
+        valueText.Width = WindowsWindowMetrics.SettingsSliderValueWidth;
+        valueText.MinWidth = WindowsWindowMetrics.SettingsSliderValueWidth;
         valueText.Margin = new Thickness(SliderValueGap, 0, 0, 0);
 
         var title = RowTitle(header);
@@ -217,7 +217,7 @@ internal static class WindowsSettingsCard
         Style = Style("CaptionTextBlockStyle"),
         Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
         TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(0, WindowsLayout.SettingsCardDescriptionGap, 0, 0),
+        Margin = new Thickness(0, WindowsWindowMetrics.SettingsCardDescriptionGap, 0, 0),
     };
 
     /// <summary>行内分隔线。</summary>
@@ -234,7 +234,7 @@ internal static class WindowsSettingsCard
     public static TextBlock DragHandle() => new()
     {
         Text = WindowsIcons.DragHandleGlyph,
-        FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+        FontFamily = WindowsIcons.RegularFont,
         FontSize = 12,
         Foreground = ThemeBrush("TextFillColorTertiaryBrush"),
         VerticalAlignment = VerticalAlignment.Center,
@@ -253,7 +253,7 @@ internal static class WindowsSettingsCard
         Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
         VerticalAlignment = VerticalAlignment.Center,
         TextAlignment = TextAlignment.Right,
-        MinWidth = WindowsLayout.SettingsSliderValueWidth,
+        MinWidth = WindowsWindowMetrics.SettingsSliderValueWidth,
     };
 
     /// <summary>透明底的图标按钮(行内删除/添加用)。</summary>
@@ -270,12 +270,12 @@ internal static class WindowsSettingsCard
             Height = 32,
             Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(WindowsLayout.SettingsCardCornerRadius),
+            CornerRadius = new CornerRadius(WindowsWindowMetrics.SettingsCardCornerRadius),
             Background = transparent,
             Content = new FontIcon
             {
                 Glyph = glyph,
-                FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+                FontFamily = WindowsIcons.RegularFont,
                 FontSize = 14,
                 Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,

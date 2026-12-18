@@ -17,7 +17,7 @@ internal sealed partial class WindowsSettingsPages
             _settings.ExifDisplayItems,
             row => BuildExifRow((SettingsViewModel.ExifDisplayItem)row),
             _settings.MoveExifDisplay,
-            WindowsLayout.SettingsListRowHeight);
+            WindowsWindowMetrics.SettingsListRowHeight);
         _detach.Add(items.Detach);
 
         var showRating = NewToggle(_settings.ShowRating, value => _settings.ShowRating = value);
@@ -25,7 +25,7 @@ internal sealed partial class WindowsSettingsPages
         var safeSetRating = NewToggle(_settings.SafeSetRating, value => _settings.SafeSetRating = value);
         OnSetting(nameof(SettingsViewModel.SafeSetRating), () => safeSetRating.IsOn = _settings.SafeSetRating);
 
-        var ratingGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        var ratingGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.ExifShowRating, null, showRating));
         ratingGroup.Children.Add(WindowsSettingsCard.ToggleRow(
             Strings.Settings.ExifSafeRating,

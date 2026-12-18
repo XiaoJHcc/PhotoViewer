@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
+using PhotoViewer.Shared;
 
 namespace PhotoViewer.Windows.Native;
 
@@ -21,6 +23,21 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed class WindowsDiagnosticTile : Panel
 {
+    private static readonly SolidColorBrush CrosshairStrokeBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisCrosshair));
+    private static readonly SolidColorBrush LabelForegroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisBadgeForeground));
+    private static readonly SolidColorBrush LabelBackgroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisBadgeBackground));
+    private static readonly SolidColorBrush PlaceholderForegroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisPlaceholder));
+    private static readonly SolidColorBrush TileBackgroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisTileBackground));
+    private static readonly SolidColorBrush TileBorderBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisTileBorder));
+    private static readonly SolidColorBrush CaptionForegroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisCaption));
+
     /// <summary>说明文字上间距。</summary>
     private const double CaptionTopMargin = 6;
 
@@ -29,9 +46,6 @@ internal sealed class WindowsDiagnosticTile : Panel
 
     /// <summary>说明文字下间距。</summary>
     private const double CaptionBottomMargin = 4;
-
-    /// <summary>背景缩略图压暗后的不透明度。</summary>
-    private const double BackgroundAlpha = 0.30;
 
     private readonly Border _frame;
     private readonly Grid _square;
@@ -57,7 +71,7 @@ internal sealed class WindowsDiagnosticTile : Panel
         _backgroundImage = new Image
         {
             Stretch = Stretch.Fill,
-            Opacity = BackgroundAlpha,
+            Opacity = DesignTokens.AnalysisBackgroundAlpha,
             IsHitTestVisible = false,
         };
         _image = new Image
@@ -67,13 +81,13 @@ internal sealed class WindowsDiagnosticTile : Panel
         };
         _crosshairHorizontal = new Line
         {
-            Stroke = new SolidColorBrush(WindowsLayout.AnalysisCrosshairStroke),
+            Stroke = CrosshairStrokeBrush,
             StrokeThickness = 1,
             Visibility = Visibility.Collapsed,
         };
         _crosshairVertical = new Line
         {
-            Stroke = new SolidColorBrush(WindowsLayout.AnalysisCrosshairStroke),
+            Stroke = CrosshairStrokeBrush,
             StrokeThickness = 1,
             Visibility = Visibility.Collapsed,
         };
@@ -91,19 +105,19 @@ internal sealed class WindowsDiagnosticTile : Panel
 
         _cornerText = new TextBlock
         {
-            FontSize = WindowsLayout.AnalysisLabelFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
+            FontSize = DesignTokens.AnalysisBadgeFontSize,
+            Foreground = LabelForegroundBrush,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
         };
         _cornerHost = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
-            CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
-            Height = WindowsLayout.AnalysisBadgeHeight,
-            Padding = new Thickness(WindowsLayout.AnalysisBadgePaddingX, 0, WindowsLayout.AnalysisBadgePaddingX, 0),
-            Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
+            Background = LabelBackgroundBrush,
+            CornerRadius = new CornerRadius(AnalysisPanelGeometry.BadgeCornerRadius),
+            Height = AnalysisPanelGeometry.BadgeHeight,
+            Padding = new Thickness(DesignTokens.AnalysisBadgePaddingX, 0, DesignTokens.AnalysisBadgePaddingX, 0),
+            Margin = new Thickness(AnalysisPanelGeometry.BadgeInset),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             Child = _cornerText,
@@ -113,8 +127,8 @@ internal sealed class WindowsDiagnosticTile : Panel
 
         _placeholder = new TextBlock
         {
-            FontSize = WindowsLayout.AnalysisPlaceholderFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.AnalysisPlaceholderForeground),
+            FontSize = DesignTokens.AnalysisBadgeFontSize,
+            Foreground = PlaceholderForegroundBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Center,
@@ -131,18 +145,18 @@ internal sealed class WindowsDiagnosticTile : Panel
 
         _frame = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
+            Background = TileBackgroundBrush,
             BackgroundSizing = BackgroundSizing.InnerBorderEdge,
-            BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
-            BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
-            CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
+            BorderBrush = TileBorderBrush,
+            BorderThickness = new Thickness(AnalysisPanelGeometry.TileBorderWidth),
+            CornerRadius = new CornerRadius(AnalysisPanelGeometry.TileCornerRadius),
             Child = _square,
         };
 
         _caption = new TextBlock
         {
-            FontSize = WindowsLayout.AnalysisCaptionFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.AnalysisCaptionForeground),
+            FontSize = DesignTokens.AnalysisCaptionFontSize,
+            Foreground = CaptionForegroundBrush,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(
@@ -348,7 +362,7 @@ internal sealed class WindowsDiagnosticTile : Panel
 
         double centerX = Math.Round(Math.Clamp(u, 0, 1) * width);
         double centerY = Math.Round(Math.Clamp(v, 0, 1) * height);
-        double arm = WindowsLayout.AnalysisCrosshairArm;
+        double arm = DesignTokens.AnalysisCrosshairArm;
         _crosshairHorizontal.X1 = Math.Max(0, centerX - arm);
         _crosshairHorizontal.X2 = Math.Min(width, centerX + arm);
         _crosshairHorizontal.Y1 = centerY;
@@ -476,21 +490,8 @@ internal sealed class WindowsDiagnosticTile : Panel
         /// <returns>内容矩形</returns>
         private Rect Compute(double width, double height)
         {
-            double ratio = AspectRatio > 0 ? AspectRatio : 1;
-            double contentWidth;
-            double contentHeight;
-            if (ratio >= 1)
-            {
-                contentWidth = width;
-                contentHeight = width / ratio;
-            }
-            else
-            {
-                contentHeight = height;
-                contentWidth = height * ratio;
-            }
-
-            return new Rect((width - contentWidth) / 2, (height - contentHeight) / 2, contentWidth, contentHeight);
+            var fitted = AnalysisPanelGeometry.FitAspect(0, 0, width, height, AspectRatio);
+            return new Rect(fitted.X, fitted.Y, fitted.Width, fitted.Height);
         }
     }
 }

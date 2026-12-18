@@ -8,7 +8,7 @@ namespace PhotoViewer.Windows.Native;
 /// <summary>
 /// 发行版本与产品身份事实（编译期能力 + 构建期身份元数据）。
 /// 显示名、规范包 ID、内部产品键与分发名来自根 <c>Directory.Build.props</c> 按
-/// <c>PhotoViewerEdition</c> 派生的 <see cref="AssemblyMetadataAttribute"/>，这里不再各写一套映射；
+/// <c>PhotoViewerEdition</c> 派生的 <see cref="AssemblyMetadataAttribute"/>，映射统一由此派生；
 /// DINO 能力与标准版/AI 版的界面差异仍由 <c>PHOTOVIEWER_DINO</c> 编译符号决定。
 /// 两个产品是并列安装身份：包 ID、单实例键与数据根各自独立，设置、视图状态、三库、日志与缓存互不共享。
 /// </summary>

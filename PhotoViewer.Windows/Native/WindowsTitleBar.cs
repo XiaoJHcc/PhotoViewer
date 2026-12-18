@@ -32,6 +32,27 @@ internal sealed class WindowsTitleBar
     internal const float LuminosityOpacity = (float)DesignTokens.ShellTitlebarAcrylicLuminosityOpacity;
     internal const float LuminosityTint = (DesignTokens.ShellTitlebarAcrylicLuminosityTint & 0xFF) / 255f;
 
+    /// <summary>标题栏应用图标边长（取菜单图标槽标称尺寸）。</summary>
+    internal static double IconSize => DesignTokens.MenuIconSize;
+
+    /// <summary>标题栏应用图标与标题文字之间的间距（DIP）。</summary>
+    internal const double IconTextGap = 8;
+
+    /// <summary>标题栏应用图标距左缘；与列布局筛选胶囊、胶片卡片左缘对齐。</summary>
+    internal static double IconLeftInset => DesignTokens.FilterMargin;
+
+    /// <summary>标题文字距标题栏左缘（图标前导 + 图标 + 间距）。</summary>
+    internal static double TitleLeftInset => IconLeftInset + IconSize + IconTextGap;
+
+    /// <summary>标题文字距窗口按钮组的尾部留白；与列布局筛选胶囊右缘对齐。</summary>
+    internal static double TrailingInset => IconLeftInset;
+
+    /// <summary>标题文字可用宽低于该值就整体隐藏（尾部截断已无可读内容）。</summary>
+    internal const double TitleMinWidth = 60;
+
+    /// <summary>主图区段与 XAML 亚克力段交界处两侧各自的渐变宽度（DIP，2σ）。</summary>
+    internal static double BackdropSeamWidth => DesignTokens.ShellTitlebarBackdropBlurAmount * 2;
+
     /// <summary>WinUI 悬停底色主题画刷。</summary>
     private const string HoverBackgroundBrushKey = "SubtleFillColorSecondaryBrush";
 
@@ -96,11 +117,11 @@ internal sealed class WindowsTitleBar
         // 左侧应用图标:纯展示,不参与命中;图标帧由主窗口按 DPI 从 icon.ico 取 PNG。
         _icon = new Image
         {
-            Width = WindowsLayout.TitleBarIconSize,
-            Height = WindowsLayout.TitleBarIconSize,
+            Width = WindowsTitleBar.IconSize,
+            Height = WindowsTitleBar.IconSize,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(WindowsLayout.TitleBarIconLeftInset, 0, 0, 0),
+            Margin = new Thickness(WindowsTitleBar.IconLeftInset, 0, 0, 0),
             Stretch = Stretch.Uniform,
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
@@ -114,7 +135,7 @@ internal sealed class WindowsTitleBar
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(WindowsLayout.TitleBarTitleLeftInset, 0, 0, 0),
+            Margin = new Thickness(WindowsTitleBar.TitleLeftInset, 0, 0, 0),
             IsHitTestVisible = false,
         };
         if (Resource<Style>(CaptionTextStyleKey) is { } style)
@@ -126,19 +147,19 @@ internal sealed class WindowsTitleBar
             NativeStartupLog.Write($"标题栏:缺少 WinUI 样式 {CaptionTextStyleKey},标题文字回落到默认字号");
         }
 
-        // 无右边距、无按钮间距:按钮组紧贴窗口顶边与右缘,组内每个 46×32。
+        // 无右边距、无按钮间距:按钮组紧贴窗口顶边与右缘，尺寸取标题栏令牌。
         _buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        _fullScreenButton = CreateButton(WindowsIcons.FullScreenGlyph, "全屏", null, null, null, toggleFullScreen,
+        _fullScreenButton = CreateButton(WindowsIcons.FullScreenGlyph, Strings.Window.FullScreen, null, null, null, toggleFullScreen,
             out _fullScreenGlyph);
-        _minimizeButton = CreateButton(WindowsIcons.MinimizeGlyph, "最小化", null, null, null, minimize, out _);
-        _maximizeButton = CreateButton(WindowsIcons.MaximizeGlyph, "最大化", null, null, null, toggleMaximize, out _maximizeGlyph);
-        _closeButton = CreateButton(WindowsIcons.CloseGlyph, "关闭", WindowsLayout.TitleBarCloseHover,
-            WindowsLayout.TitleBarClosePressed, new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)), close, out _);
+        _minimizeButton = CreateButton(WindowsIcons.MinimizeGlyph, Strings.Window.Minimize, null, null, null, minimize, out _);
+        _maximizeButton = CreateButton(WindowsIcons.MaximizeGlyph, Strings.Window.Maximize, null, null, null, toggleMaximize, out _maximizeGlyph);
+        _closeButton = CreateButton(WindowsIcons.CloseGlyph, Strings.Window.Close, WindowsLayout.Token(DesignTokens.ColorTitlebarCloseHover),
+            WindowsLayout.Token(DesignTokens.ColorTitlebarClosePressed), new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)), close, out _);
         Buttons = new[] { _fullScreenButton, _minimizeButton, _maximizeButton, _closeButton };
         foreach (var button in Buttons)
         {
@@ -148,7 +169,7 @@ internal sealed class WindowsTitleBar
         // 覆盖层本身没有背景:空处不命中任何元素,指针与点击直接落到下层(标题栏隐藏时留给主图)。
         _root = new Grid
         {
-            Height = WindowsLayout.TitleBarHeight,
+            Height = DesignTokens.ShellTitlebarHeight,
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Visibility = Visibility.Collapsed,
@@ -226,7 +247,7 @@ internal sealed class WindowsTitleBar
     /// <summary>
     /// 按钮组占位宽(外框宽 × 数量,无右边距与按钮间距),用于布局尚未完成时的兜底。
     /// </summary>
-    public double ButtonsWidth => WindowsLayout.TitleBarButtonWidth * Buttons.Count;
+    public double ButtonsWidth => DesignTokens.ShellTitlebarButtonWidth * Buttons.Count;
 
     /// <summary>
     /// 显示或隐藏标题栏。隐藏时按钮不参与命中测试。
@@ -269,7 +290,7 @@ internal sealed class WindowsTitleBar
         var segments = new List<Rect>(2);
         if (bandStart > 0.5)
         {
-            segments.Add(new Rect(0, 0, bandStart, WindowsLayout.TitleBarHeight));
+            segments.Add(new Rect(0, 0, bandStart, DesignTokens.ShellTitlebarHeight));
             ShowLeadingSegment(bandStart);
             SetSeam(_seamLeading, photoBand != null, bandStart);
         }
@@ -280,7 +301,7 @@ internal sealed class WindowsTitleBar
 
         if (width - bandEnd > 0.5)
         {
-            segments.Add(new Rect(bandEnd, 0, width - bandEnd, WindowsLayout.TitleBarHeight));
+            segments.Add(new Rect(bandEnd, 0, width - bandEnd, DesignTokens.ShellTitlebarHeight));
             ShowTrailingSegment(bandEnd);
             SetSeam(_seamTrailing, photoBand != null, width - bandEnd);
         }
@@ -330,9 +351,9 @@ internal sealed class WindowsTitleBar
     {
         _leadingAvailableWidth = availableWidth;
         var hasIcon = _icon.Source != null;
-        var minIconWidth = WindowsLayout.TitleBarIconLeftInset
-            + WindowsLayout.TitleBarIconSize
-            + WindowsLayout.TitleBarTrailingInset;
+        var minIconWidth = WindowsTitleBar.IconLeftInset
+            + WindowsTitleBar.IconSize
+            + WindowsTitleBar.TrailingInset;
         if (availableWidth < minIconWidth)
         {
             _icon.Visibility = Visibility.Collapsed;
@@ -341,8 +362,8 @@ internal sealed class WindowsTitleBar
         }
 
         _icon.Visibility = hasIcon ? Visibility.Visible : Visibility.Collapsed;
-        var titleMax = availableWidth - WindowsLayout.TitleBarTitleLeftInset - WindowsLayout.TitleBarTrailingInset;
-        if (titleMax < WindowsLayout.TitleBarTitleMinWidth)
+        var titleMax = availableWidth - WindowsTitleBar.TitleLeftInset - WindowsTitleBar.TrailingInset;
+        if (titleMax < WindowsTitleBar.TitleMinWidth)
         {
             _title.Visibility = Visibility.Collapsed;
             return;
@@ -361,21 +382,21 @@ internal sealed class WindowsTitleBar
     {
         if (isFullScreen)
         {
-            Apply(_fullScreenButton, _fullScreenGlyph, WindowsIcons.ExitFullScreenGlyph, "退出全屏");
+            Apply(_fullScreenButton, _fullScreenGlyph, WindowsIcons.ExitFullScreenGlyph, Strings.Window.ExitFullScreen);
         }
         else
         {
-            Apply(_fullScreenButton, _fullScreenGlyph, WindowsIcons.FullScreenGlyph, "全屏");
+            Apply(_fullScreenButton, _fullScreenGlyph, WindowsIcons.FullScreenGlyph, Strings.Window.FullScreen);
         }
 
         // 全屏不是最大化:全屏态下最大化按钮保持"最大化",与系统 caption 口径一致。
         if (!isFullScreen && isMaximized)
         {
-            Apply(_maximizeButton, _maximizeGlyph, WindowsIcons.RestoreGlyph, "还原");
+            Apply(_maximizeButton, _maximizeGlyph, WindowsIcons.RestoreGlyph, Strings.Window.Restore);
         }
         else
         {
-            Apply(_maximizeButton, _maximizeGlyph, WindowsIcons.MaximizeGlyph, "最大化");
+            Apply(_maximizeButton, _maximizeGlyph, WindowsIcons.MaximizeGlyph, Strings.Window.Maximize);
         }
     }
 
@@ -404,7 +425,7 @@ internal sealed class WindowsTitleBar
 
     /// <summary>
     /// 从 <c>icon.ico</c> 取按当前 DPI 匹配的 PNG 帧:选宽高都不小于
-    /// <see cref="WindowsLayout.TitleBarIconSize"/> × <paramref name="scale"/> 的最小帧,没有更大的就取最大帧。
+    /// <see cref="WindowsTitleBar.IconSize"/> × <paramref name="scale"/> 的最小帧,没有更大的就取最大帧。
     /// 文件缺失时返回 null;目录解析失败时回退到 <see cref="BitmapImage(Uri)"/>;仍不可用时记诊断并返回 null。
     /// </summary>
     /// <param name="icoPath">图标文件路径</param>
@@ -421,7 +442,7 @@ internal sealed class WindowsTitleBar
             }
 
             var bytes = File.ReadAllBytes(icoPath);
-            var target = (int)Math.Ceiling(WindowsLayout.TitleBarIconSize * scale);
+            var target = (int)Math.Ceiling(WindowsTitleBar.IconSize * scale);
             if (TrySelectPngFrame(bytes, target, out var png))
             {
                 return CreatePngImage(png);
@@ -562,8 +583,8 @@ internal sealed class WindowsTitleBar
         icon = new FontIcon
         {
             Glyph = glyph,
-            FontFamily = new FontFamily(WindowsIcons.FluentFontFamily),
-            FontSize = WindowsLayout.TitleBarButtonGlyphSize,
+            FontFamily = WindowsIcons.FluentFont,
+            FontSize = DesignTokens.ShellTitlebarButtonGlyphSize,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -575,8 +596,8 @@ internal sealed class WindowsTitleBar
 
         var button = new Button
         {
-            Width = WindowsLayout.TitleBarButtonWidth,
-            Height = WindowsLayout.TitleBarHeight,
+            Width = DesignTokens.ShellTitlebarButtonWidth,
+            Height = DesignTokens.ShellTitlebarHeight,
             Margin = new Thickness(0),
             Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
@@ -632,7 +653,7 @@ internal sealed class WindowsTitleBar
         var blocker = new Border
         {
             Background = new SolidColorBrush(Colors.Transparent),
-            Height = WindowsLayout.TitleBarHeight,
+            Height = DesignTokens.ShellTitlebarHeight,
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Left,
             Visibility = Visibility.Collapsed,
@@ -691,7 +712,7 @@ internal sealed class WindowsTitleBar
 
     /// <summary>
     /// 建接缝渐变:接缝值(配方在纯 FallbackColor 背板上的结果)按 smoothstep 从交界处的不透明渐变到透明,
-    /// 宽度 <see cref="WindowsLayout.TitleBarBackdropSeamWidth"/>,与主图区段一侧的渐变对称。
+    /// 宽度 <see cref="WindowsTitleBar.BackdropSeamWidth"/>,与主图区段一侧的渐变对称。
     /// </summary>
     /// <param name="towardRight">交界在右侧(左段)</param>
     /// <returns>渐变元素(常态隐藏)。</returns>
@@ -737,7 +758,7 @@ internal sealed class WindowsTitleBar
             seam.Visibility = target;
         }
 
-        var width = Math.Min(WindowsLayout.TitleBarBackdropSeamWidth, Math.Max(0, segmentWidth));
+        var width = Math.Min(WindowsTitleBar.BackdropSeamWidth, Math.Max(0, segmentWidth));
         if (Math.Abs(seam.Width - width) > 0.01 || double.IsNaN(seam.Width))
         {
             seam.Width = width;

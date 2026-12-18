@@ -1,6 +1,7 @@
 using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using PhotoViewer.Shared;
 using PhotoViewer.Core.Platform;
 using Windows.Foundation;
 
@@ -10,8 +11,6 @@ namespace PhotoViewer.Windows.Native;
 /// 分析栏瓦片容器:把全部子项排成等边长的正方形条带(均分可用主轴长度)。
 ///
 /// 边长完全由布局系统给出的可用尺寸决定(MeasureOverride/ArrangeOverride 里算),
-/// 不再走"读 ActualWidth → 推迟到下一轮 → 回写子项 Width/Height"的老路 ——
-/// 那条路只要偶发地赶在布局之前读到 0 尺寸,瓦片就会退回各自内容尺寸(观察到的"挤成一坨、大小错位")。
 /// 主轴取可用尺寸(上下布局取宽,左右布局取高),另一向若有限则也参与钳制,保证瓦片不超出栏位。
 /// </summary>
 internal sealed class WindowsAnalysisTilePanel : Panel
@@ -21,11 +20,6 @@ internal sealed class WindowsAnalysisTilePanel : Panel
         nameof(Orientation), typeof(Orientation), typeof(WindowsAnalysisTilePanel),
         new PropertyMetadata(Orientation.Horizontal, OnLayoutPropertyChanged));
 
-    /// <summary>相邻瓦片间距依赖属性。</summary>
-    public static readonly DependencyProperty ItemSpacingProperty = DependencyProperty.Register(
-        nameof(ItemSpacing), typeof(double), typeof(WindowsAnalysisTilePanel),
-        new PropertyMetadata(0d, OnLayoutPropertyChanged));
-
     private double _side;
 
     /// <summary>排布方向;Horizontal 表示瓦片横排(上下布局),Vertical 表示竖排(左右布局)。</summary>
@@ -33,13 +27,6 @@ internal sealed class WindowsAnalysisTilePanel : Panel
     {
         get => (Orientation)GetValue(OrientationProperty);
         set => SetValue(OrientationProperty, value);
-    }
-
-    /// <summary>相邻瓦片间距。</summary>
-    public double ItemSpacing
-    {
-        get => (double)GetValue(ItemSpacingProperty);
-        set => SetValue(ItemSpacingProperty, value);
     }
 
     /// <summary>最近一次布局算出的瓦片边长(逻辑单位)。</summary>
@@ -66,7 +53,7 @@ internal sealed class WindowsAnalysisTilePanel : Panel
         }
 
         NotifySide(side);
-        double span = (side * count) + (ItemSpacing * (count - 1));
+        double span = AnalysisPanelGeometry.TileOffset(count - 1, side, padding: 0) + side;
         return Orientation == Orientation.Horizontal ? new Size(span, side) : new Size(side, span);
     }
 
@@ -83,21 +70,14 @@ internal sealed class WindowsAnalysisTilePanel : Panel
         double side = ResolveSide(finalSize, count);
         NotifySide(side);
         bool horizontal = Orientation == Orientation.Horizontal;
-        // ANALYSIS-03：与共享 AnalysisPanelGeometry.TileOffset 同口径，从主轴前导起排，不足一枚的零头留在末端；交叉轴居中。
-        double x = horizontal ? 0 : (finalSize.Width - side) / 2;
-        double y = horizontal ? (finalSize.Height - side) / 2 : 0;
-
-        foreach (var child in Children)
+        // 主轴从共享 AnalysisPanelGeometry.TileOffset 起排，交叉轴居中。
+        double crossOffset = horizontal ? (finalSize.Height - side) / 2 : (finalSize.Width - side) / 2;
+        for (int index = 0; index < count; index++)
         {
-            child.Arrange(new Rect(x, y, side, side));
-            if (horizontal)
-            {
-                x += side + ItemSpacing;
-            }
-            else
-            {
-                y += side + ItemSpacing;
-            }
+            double mainOffset = AnalysisPanelGeometry.TileOffset(index, side, padding: 0);
+            double x = horizontal ? mainOffset : crossOffset;
+            double y = horizontal ? crossOffset : mainOffset;
+            Children[index].Arrange(new Rect(x, y, side, side));
         }
 
         return finalSize;
@@ -123,8 +103,13 @@ internal sealed class WindowsAnalysisTilePanel : Panel
             return 0;
         }
 
-        double usable = along - (ItemSpacing * (count - 1));
-        double side = Math.Floor(usable / count);
+        double usable = along - (AnalysisPanelGeometry.Spacing * (count - 1));
+        if (usable <= 0)
+        {
+            return 0;
+        }
+
+        double side = AnalysisPanelGeometry.TileSize(along, count, padding: 0);
         if (IsFinite(across))
         {
             // 另一向有限时(如左右布局的栏宽、或已排定高度)瓦片不得超出该向。
@@ -139,7 +124,7 @@ internal sealed class WindowsAnalysisTilePanel : Panel
     /// <returns>有限且非 NaN 时为 true</returns>
     private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
-    /// <summary>边长变化时推迟到布局之外通知(P0:布局回调里不碰位图与裁剪)。</summary>
+    /// <summary>边长变化时推迟到布局之外通知，布局回调里不碰位图与裁剪。</summary>
     /// <param name="side">新边长</param>
     private void NotifySide(double side)
     {

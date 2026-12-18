@@ -43,7 +43,7 @@ internal sealed partial class WindowsSettingsPages
         var showZoom = NewToggle(_settings.ShowZoomIndicator, value => _settings.ShowZoomIndicator = value);
         OnSetting(nameof(SettingsViewModel.ShowZoomIndicator), () => showZoom.IsOn = _settings.ShowZoomIndicator);
 
-        _presetHost = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        _presetHost = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         _presetError = new InfoBar
         {
             Severity = InfoBarSeverity.Error,
@@ -89,7 +89,7 @@ internal sealed partial class WindowsSettingsPages
     /// <summary>提交尚未失焦的预设编辑;切换分类与关闭设置前调用。</summary>
     public void CommitPendingEdits() => CommitPresetRows(updateUi: true);
 
-    /// <summary>关闭前只写工作副本,不再触发布局或焦点操作;排序在源设置提交时完成。</summary>
+    /// <summary>关闭前只写工作副本,不触发布局或焦点操作;排序在源设置提交时完成。</summary>
     public void CommitForClose()
     {
         _closing = true;
@@ -217,7 +217,7 @@ internal sealed partial class WindowsSettingsPages
         var editor = new TextBox
         {
             Text = preset.Text,
-            Width = WindowsLayout.SettingsNumberBoxWidth,
+            Width = WindowsWindowMetrics.SettingsNumberBoxWidth,
             TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             AcceptsReturn = false,
@@ -236,7 +236,7 @@ internal sealed partial class WindowsSettingsPages
 
         var grid = new Grid
         {
-            Height = WindowsLayout.SettingsListRowHeight,
+            Height = WindowsWindowMetrics.SettingsListRowHeight,
             Margin = new Thickness(8, 0, 8, 0),
         };
         // SETTINGS-07：输入框与 % 作为一组在整行居中；行尾删除按钮叠加在右侧，不参与居中计算。

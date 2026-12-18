@@ -4,6 +4,7 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using PhotoViewer.Core.Design;
 using Windows.Graphics.Effects;
 using Windows.UI;
 
@@ -125,7 +126,7 @@ internal sealed class WindowsTitleBarBackdrop : IDisposable
         => new GaussianBlurEffect
         {
             Source = new CompositionEffectSourceParameter("content"),
-            BlurAmount = (float)WindowsLayout.TitleBarBackdropBlurAmount,
+            BlurAmount = (float)DesignTokens.ShellTitlebarBackdropBlurAmount,
             BorderMode = EffectBorderMode.Hard,
             Optimization = EffectOptimization.Balanced,
         };

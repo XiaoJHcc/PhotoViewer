@@ -5,7 +5,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// Windows 平台日志输出端（ARCH-07）：统一走 <see cref="Trace"/>，由默认侦听器转发到调试器输出
-/// （Release 构建同样保留）；不再同时写 Debug 与 OutputDebugString，避免同一记录重复出现。
+/// （Release 构建同样保留）；只写 Trace 单一输出端，避免同一记录重复出现。
 /// 私有滚动文件与统一门面由 <see cref="PhotoViewer.Core.Diagnostics.AppLog"/> 组合。
 /// </summary>
 internal sealed class WindowsDebugLogProvider : ILoggerProvider

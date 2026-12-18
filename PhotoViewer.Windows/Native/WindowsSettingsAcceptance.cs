@@ -24,7 +24,7 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// W-M5 设置窗口定向验收:真实窗口、五分类切换、控件绑定、工作副本隔离与关闭回写。
+/// 设置窗口定向验收:真实窗口、五分类切换、控件绑定、工作副本隔离与关闭回写。
 /// 由 <c>--pv-native-settings</c> 触发,只读自建隔离设置,不写用户配置。
 /// </summary>
 internal static class WindowsSettingsAcceptance
@@ -76,8 +76,8 @@ internal static class WindowsSettingsAcceptance
             Require(window.Navigation.MenuItems.Count == 5, "分类数不是 5");
             Require(window.Pages.Count == 5, "页面数不是 5");
             Require(FindDescendant<NumberBox>(window.Pages[0]) != null, "文件页没有 NumberBox");
-            Require(Math.Abs(windowWidth - WindowsLayout.SettingsWindowWidth) < 4,
-                $"窗口宽度不是 960 DIP: {windowWidth:0.0}");
+            Require(Math.Abs(windowWidth - WindowsWindowMetrics.SettingsWindowWidth) < 4,
+                $"窗口宽度不是 {WindowsWindowMetrics.SettingsWindowWidth:0} DIP: {windowWidth:0.0}");
             checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar + NumberBox, 5 categories, window={windowWidth:0} DIP, content={window.Root.ActualWidth:0} DIP");
 
             // ICON-05：标题栏与分类图标的显式尺寸，以及真实像素里的墨迹边界、锚点与槽余量。
@@ -88,9 +88,9 @@ internal static class WindowsSettingsAcceptance
                 new WindowsIconMetrics.ChromeExpectations(
                     "设置窗口",
                     WindowsIcons.SettingsGlyph,
-                    WindowsLayout.WindowTitleIconFontSize,
-                    WindowsLayout.WindowNavIconFontSize,
-                    WindowsLayout.WindowNavIconSlot),
+                    DesignTokens.MenuIconFontSize,
+                    DesignTokens.MenuIconFontSize,
+                    DesignTokens.MenuIconSize),
                 WindowsSettingsWindow.NavigationCategories
                     .Select(entry => (entry.Title, WindowsIcons.ForCategory(entry.Key)))
                     .ToArray(),
@@ -203,7 +203,7 @@ internal static class WindowsSettingsAcceptance
                 $"拉条行没有排在同一行: title={titleBounds} slider={sliderBounds} value={valueBounds}");
             Require(sliderBounds.Left >= titleBounds.Right - .5 && valueBounds.Left >= sliderBounds.Right - .5,
                 $"拉条行顺序不是标题→拉条→数值: title={titleBounds} slider={sliderBounds} value={valueBounds}");
-            Require(sliderBounds.Right - sliderBounds.Left >= 120 && memoryValue.MinWidth >= WindowsLayout.SettingsSliderValueWidth - .5,
+            Require(sliderBounds.Right - sliderBounds.Left >= 120 && memoryValue.MinWidth >= WindowsWindowMetrics.SettingsSliderValueWidth - .5,
                 $"拉条未占满剩余宽度或数值列没有固定最小宽: slider={sliderBounds} minWidth={memoryValue.MinWidth}");
             // SettingsCard 模板的 ContentPresenter 在右侧留出内边距,数值贴的是卡片内容区右缘;
             // 因此按“行尾区域内 + 文本右对齐”判定,并把实测内缩值记进报告。
@@ -573,7 +573,7 @@ internal static class WindowsSettingsAcceptance
         var originalDelay = window.Settings.VisibleCenterDelayMs;
         try
         {
-            foreach (var width in new[] { WindowsLayout.SettingsWindowWidth, WindowsLayout.SettingsWindowMinWidth })
+            foreach (var width in new[] { WindowsWindowMetrics.SettingsWindowWidth, WindowsWindowMetrics.SettingsWindowMinWidth })
             {
                 var scale = window.Root.XamlRoot!.RasterizationScale;
                 window.Window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(
@@ -611,7 +611,7 @@ internal static class WindowsSettingsAcceptance
                         left = bounds.Left;
                         right = bounds.Right;
                         var value = FindDescendants<TextBlock>(controls).Single();
-                        Require(Math.Abs(value.Width - WindowsLayout.SettingsSliderValueWidth) < .5,
+                        Require(Math.Abs(value.Width - WindowsWindowMetrics.SettingsSliderValueWidth) < .5,
                             "SETTINGS-16 数值列宽度未固定");
                         if (page == 0)
                         {

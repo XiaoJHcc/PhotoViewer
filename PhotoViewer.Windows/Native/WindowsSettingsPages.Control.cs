@@ -74,7 +74,7 @@ internal sealed partial class WindowsSettingsPages
             _settings.Hotkeys,
             row => BuildHotkeyRow((SettingsViewModel.HotkeyItem)row),
             _settings.MoveHotkey,
-            WindowsLayout.SettingsListRowHeight);
+            WindowsWindowMetrics.SettingsListRowHeight);
         _detach.Add(hotkeys.Detach);
 
         return Page(
@@ -172,7 +172,7 @@ internal sealed partial class WindowsSettingsPages
         var icon = new FontIcon
         {
             Glyph = WindowsIcons.ForCommand(hotkey.Command) ?? string.Empty,
-            FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+            FontFamily = WindowsIcons.RegularFont,
             FontSize = 16,
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorSecondaryBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -270,14 +270,14 @@ internal sealed partial class WindowsSettingsPages
         var button = new Button
         {
             Content = text,
-            Width = WindowsLayout.SettingsHotkeyButtonWidth,
-            Height = WindowsLayout.SettingsHotkeyButtonHeight,
+            Width = WindowsWindowMetrics.SettingsHotkeyButtonWidth,
+            Height = WindowsWindowMetrics.SettingsHotkeyButtonHeight,
             Padding = new Thickness(4, 0, 4, 0),
             Margin = new Thickness(0, 0, 8, 0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(WindowsLayout.SettingsCardCornerRadius),
+            CornerRadius = new CornerRadius(WindowsWindowMetrics.SettingsCardCornerRadius),
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorPrimaryBrush"),
         };
         ToolTipService.SetToolTip(button, Strings.Settings.HotkeyRecordHint);

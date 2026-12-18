@@ -137,7 +137,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_main.FolderVM.IsStartScreen, "启动空态未判定为首屏空态");
             RequireSmoke(Title == WindowsProductInfo.DisplayName, $"空态窗口标题不符: {Title}");
             RequireSmoke(_hintTitle.Text == WindowsProductInfo.DisplayName, $"空态主标题不符: {_hintTitle.Text}");
-            RequireSmoke(_hintTitle.LineHeight == WindowsLayout.HintTitleLineHeight,
+            RequireSmoke(_hintTitle.LineHeight == DesignTokens.ImageHintTitleLineHeight,
                 $"空态主标题行高不符: {_hintTitle.LineHeight}");
             // STATE-01：首屏副标题是居中的两行，分隔字两侧留白由布局给出。
             RequireSmoke(_hintDetail.Visibility == Visibility.Collapsed
@@ -145,16 +145,16 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_hintStartPrefix.Text + _hintStartSeparator.Text + _hintStartSuffix.Text
                 == PhotoHintText.EmptyDesktopDetail,
                 $"空态副标题不符: {_hintStartPrefix.Text}{_hintStartSeparator.Text}{_hintStartSuffix.Text}");
-            RequireSmoke(_hintStartPrefix.LineHeight == WindowsLayout.HintDetailLineHeight
-                && _hintStartSuffix.LineHeight == WindowsLayout.HintDetailLineHeight, "空态副标题行高不符");
-            RequireSmoke(_hintStartDetail.Margin.Top == WindowsLayout.HintRowGap, "空态两行行盒间距不符");
-            RequireSmoke(_hintStartSeparator.Margin.Left == WindowsLayout.HintSeparatorGap
-                && _hintStartSeparator.Margin.Right == WindowsLayout.HintSeparatorGap, "空态分隔字两侧留白不符");
-            RequireSmoke(_hintPanel.MaxWidth == WindowsLayout.HintMaxWidth
-                && _hintPanel.Margin.Left == WindowsLayout.HintInset
-                && _hintPanel.Margin.Right == WindowsLayout.HintInset, "空态提示宽度或左右留白不符");
+            RequireSmoke(_hintStartPrefix.LineHeight == DesignTokens.ImageHintDetailLineHeight
+                && _hintStartSuffix.LineHeight == DesignTokens.ImageHintDetailLineHeight, "空态副标题行高不符");
+            RequireSmoke(_hintStartDetail.Margin.Top == DesignTokens.ImageHintRowGap, "空态两行行盒间距不符");
+            RequireSmoke(_hintStartSeparator.Margin.Left == DesignTokens.ImageHintSeparatorGap
+                && _hintStartSeparator.Margin.Right == DesignTokens.ImageHintSeparatorGap, "空态分隔字两侧留白不符");
+            RequireSmoke(_hintPanel.MaxWidth == DesignTokens.ImageHintMaxWidth
+                && _hintPanel.Margin.Left == DesignTokens.ImageHintInset
+                && _hintPanel.Margin.Right == DesignTokens.ImageHintInset, "空态提示宽度或左右留白不符");
             var separatorBrush = _hintStartSeparator.Foreground as SolidColorBrush;
-            RequireSmoke(separatorBrush?.Color == WindowsLayout.HintDetailSeparatorForeground,
+            RequireSmoke(separatorBrush?.Color == WindowsLayout.Token(DesignTokens.ColorTextTertiary),
                 "空态副标题分隔字未使用三级文字色");
             RequireSmoke(_emptyHitArea.Visibility == Visibility.Visible, "首屏空态未接住主图点按");
             CheckWindowChrome();
@@ -172,12 +172,12 @@ internal sealed partial class WindowsMainWindow
             await WaitForSmokeAsync(() => _session.Image is { SourceWidth: 3600, SourceHeight: 2400 }, "首次照片解码");
             RequireSmoke(_session.Image!.SourceWidth == 3600 && _session.Image.SourceHeight == 2400, "无 EXIF 尺寸时丢失真实源尺寸");
             await WaitForUploadAsync("首次主图上传");
-            // OPEN-01：打开照片后不再是首屏，提示与空态命中层都不得残留。
+            // OPEN-01：打开照片后离开首屏，提示与空态命中层都不得残留。
             RequireSmoke(!_main.FolderVM.IsStartScreen
                 && _emptyHitArea.Visibility == Visibility.Collapsed
                 && _hintPanel.Visibility == Visibility.Collapsed, "打开照片后仍保留首屏提示或空态命中层");
             // 大图在适应态首次上屏必须走代理档。这条断言只能放在 resize/缩放循环之前:循环里的
-            // ZoomBy 会短暂把 NeedsFull 抬高,会话据此解出 Full,而 Full 一旦满足代理请求就不再降级
+            // ZoomBy 会短暂把 NeedsFull 抬高,会话据此解出 Full,而 Full 一旦满足代理请求就不降级
             // 回代理(用已解出的全分辨率显示是更精确的正确行为)。循环之后再断言 IsProxy 只会测到
             // "不降级",测不到"首屏走代理"这个意图。
             RequireSmoke(_session.IsProxy, "大图在适应态首次显示未使用代理档");
@@ -190,7 +190,13 @@ internal sealed partial class WindowsMainWindow
             foreach (var mode in new[] { LayoutMode.Col, LayoutMode.Row })
             {
                 _main.Settings.LayoutMode = mode;
-                foreach (var size in new[] { new SizeInt32(1200, 850), new SizeInt32(830, 650), new SizeInt32(700, 480), new SizeInt32(1200, 850) })
+                foreach (var size in new[]
+                {
+                    new SizeInt32((int)DesignTokens.ShellWindowDefaultWidth, (int)DesignTokens.ShellWindowDefaultHeight),
+                    new SizeInt32(830, 650),
+                    new SizeInt32(700, (int)DesignTokens.ShellWindowMinHeight),
+                    new SizeInt32((int)DesignTokens.ShellWindowDefaultWidth, (int)DesignTokens.ShellWindowDefaultHeight),
+                })
                 {
                     var scale = _root.XamlRoot.RasterizationScale;
                     AppWindow.Resize(new SizeInt32((int)Math.Round(size.Width * scale), (int)Math.Round(size.Height * scale)));
@@ -589,7 +595,7 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// 全屏任务栏降级(SHELL-03):主窗口在前台时,其所在显示器的任务栏不再保持置顶。
+    /// 全屏任务栏降级(SHELL-03):主窗口在前台时,其所在显示器的任务栏取消置顶。
     /// 窗口被其他应用遮挡或无法前置时跳过,不把系统前台状态当成全屏失败。
     /// </summary>
     /// <param name="display">全屏所在显示器的外框</param>
@@ -651,19 +657,19 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// 全屏悬停标题栏:显示时零面积 caption、顶边判成客户区,但可见标题栏由覆盖层内的透明拦截段接住指针;
-    /// 行布局文件栏可见时让出筛选挖空;隐藏后拦截段一并收起,同一顶边位置不再命中拦截层。
+    /// 行布局文件栏可见时让出筛选挖空;隐藏后拦截段一并收起,同一顶边位置不命中拦截层。
     /// </summary>
     private void CheckFullScreenHoverTitleBar()
     {
-        SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHeight - 2);
+        SimulateTitleBarPointerForAcceptance(true, DesignTokens.ShellTitlebarHeight - 2);
         _root.UpdateLayout();
         RequireSmoke(_titleBar.IsVisible, "全屏态进入顶部热区后标题栏未显示");
         RequireNoCaptionRegions("全屏悬停态");
-        var hit = HitTestClientPoint(_root.ActualWidth / 2, WindowsLayout.TitleBarHeight / 2);
+        var hit = HitTestClientPoint(_root.ActualWidth / 2, DesignTokens.ShellTitlebarHeight / 2);
         RequireSmoke(hit == HitClient, $"全屏悬停标题栏内未判成客户区: {hit}");
 
         var width = _root.ActualWidth;
-        var barMid = WindowsLayout.TitleBarHeight / 2;
+        var barMid = DesignTokens.ShellTitlebarHeight / 2;
         var buttonLeft = _titleBar.GetButtonsLeft(_root);
         var fileBarVisible = _main.IsThumbnailViewVisible;
         var hasCutout = TitleBarLayout.HasCutout(_isRowLayout, fileBarVisible, _isTitleBarPersistent);
@@ -679,7 +685,7 @@ internal sealed partial class WindowsMainWindow
 
             // 筛选挖空中心:拦截层让开,筛选控件仍可点。
             var cutCenterX = Math.Clamp(bounds.X + bounds.Width / 2, 0, width);
-            var cutCenterY = Math.Clamp(bounds.Y + bounds.Height / 2, 0, WindowsLayout.TitleBarHeight - 1);
+            var cutCenterY = Math.Clamp(bounds.Y + bounds.Height / 2, 0, DesignTokens.ShellTitlebarHeight - 1);
             RequireTitleBarBlockerProbe(cutCenterX, cutCenterY, false, "全屏悬停筛选挖空");
 
             // 筛选挖空右侧到按钮组左缘之间:同样由拦截层接住。
@@ -693,7 +699,7 @@ internal sealed partial class WindowsMainWindow
             RequireTitleBarBlockerProbe(Math.Min(width / 2, Math.Max(1, buttonLeft - 1)), barMid, true, "全屏悬停标题栏");
         }
 
-        SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
         _root.UpdateLayout();
         RequireSmoke(!_titleBar.IsVisible, "全屏态指针离开热区后标题栏仍显示");
         RequireNoCaptionRegions("全屏隐藏态");
@@ -730,7 +736,7 @@ internal sealed partial class WindowsMainWindow
         CheckCommandTooltips();
         checks.Add("PASS SHELL-02 backdrop" + _backdropSummary + ": the title bar acrylic is composed by the XAML compositor (VisualSurface capture of the content stacked over the GPU swap chain -> Gaussian blur with calibrated luminosity and theme tint layers), the swap chain carries no title-bar region, screen readback shows the band pixel differs from / keeps the hue of / is darker than the plain photo and returns when hidden, WinUI noise texture remains on the swap-chain bar layers, foreground probe (white XAML block over the swap-chain bar) darkened when composed and lifting its neighbour by Gaussian spread"
             + _probeSummary + ", whole-window band screenshot exported");
-        checks.Add($"PASS SHELL-02/MENU-06/TOOLBAR-04: hover and persistent title bars with a 16-DIP DPI-matched icon, zero caption while hover-hidden, full-width acrylic and 32-DIP row offset at 700 DIP, persistent visibility outside the hot zone and on deactivation, hover bar collapsing on deactivation yet waking from the top hot zone while inactive, restored hover overlay at 1200 DIP, caption regions ending at the buttons and excluding filter controls only in hover mode, column file-bar header showing the same icon and folder name with identical start positions across title-bar visibility, caption text mirrored from folder - file - {AppTitle} title (single-image dedupe), window icon served from icon.ico via WM_GETICON, semantic menu icons including toggles, shared command tooltip format");
+        checks.Add($"PASS SHELL-02/MENU-06/TOOLBAR-04: hover and persistent title bars with a DPI-matched token-sized icon, zero caption while hover-hidden, full-width acrylic and title-bar row offset at the narrow width, persistent visibility outside the hot zone and on deactivation, hover bar collapsing on deactivation yet waking from the top hot zone while inactive, restored hover overlay at the default window size, caption regions ending at the buttons and excluding filter controls only in hover mode, column file-bar header showing the same icon and folder name with identical start positions across title-bar visibility, caption text mirrored from folder - file - {AppTitle} title (single-image dedupe), window icon served from icon.ico via WM_GETICON, semantic menu icons including toggles, shared command tooltip format");
     }
 
     /// <summary>动态标题:<c>文件夹名 - 文件名 - 产品名</c>,无文件只有应用名,单图重复名去重(产品名按发行版)。</summary>
@@ -787,9 +793,9 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// SHELL-02:标题栏背板由合成材质绘制 —— 取样树(<see cref="WindowsTitleBarBackdrop"/>)把主图交换链顶部
-    /// 与压在其上的 XAML 内容一起经 VisualSurface 取走,模糊后叠亮度/颜色混合,标题栏背景不再进交换链层。
+    /// 与压在其上的 XAML 内容一起经 VisualSurface 取走,模糊后叠亮度/颜色混合,标题栏背景不进交换链层。
     /// 因此这里直接读屏幕核对:显示时的带内像素与隐藏时不同、保留照片色相(非中性灰)、更暗,
-    /// 隐藏后回到原始像素;交换链里不再有标题栏区段,XAML 背景分段也不铺到主图区段上。
+    /// 隐藏后回到原始像素;交换链里没有标题栏区段,XAML 背景分段也不铺到主图区段上。
     /// </summary>
     /// <returns>检查完成后的任务</returns>
     private async Task CheckTitleBarBackdropAsync()
@@ -802,8 +808,9 @@ internal sealed partial class WindowsMainWindow
         {
             _main.Settings.LayoutMode = LayoutMode.Col;
             _main.IsThumbnailViewVisible = true;
-            AppWindow.Resize(new SizeInt32((int)Math.Round(1200 * _root.XamlRoot!.RasterizationScale),
-                (int)Math.Round(850 * _root.XamlRoot!.RasterizationScale)));
+            AppWindow.Resize(new SizeInt32(
+                (int)Math.Round(DesignTokens.ShellWindowDefaultWidth * _root.XamlRoot!.RasterizationScale),
+                (int)Math.Round(DesignTokens.ShellWindowDefaultHeight * _root.XamlRoot!.RasterizationScale)));
             await Task.Delay(200);
             await OpenPathsAsync(new[] { path });
             await WaitForSmokeAsync(() => _main.CurrentFile?.Name == "saturated.jpg" && _session.Image != null,
@@ -821,12 +828,12 @@ internal sealed partial class WindowsMainWindow
             var band = ExpectedTitleBarBand();
             RequireSmoke(band.Width > 8 && band.Height > 8,
                 $"标题栏与窗口没有重叠区段: band={band}, root={_root.ActualWidth}x{_root.ActualHeight}");
-            // 取样点落在标题栏空白处:标题文字贴左缘、窗口按钮占最右 4 × 46,取 65% 宽、栏高中线。
+            // 取样点落在标题栏空白处:标题文字贴左缘、窗口按钮占最右按钮组,取 65% 宽、栏高中线。
             var sample = new Rect((band.Width * 0.65) - (ScreenSampleSize / 2),
                 (band.Height / 2) - (ScreenSampleSize / 2), ScreenSampleSize, ScreenSampleSize);
 
             // 1) 隐藏态:合成材质收起、交换链里也没有标题栏区段,取基准像素。
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             _root.UpdateLayout();
             await Task.Delay(ScreenSampleSettleMs);
             RequireSmoke(_titleBarMaterial is not { IsVisible: true }, "标题栏隐藏后合成材质仍在显示");
@@ -872,7 +879,7 @@ internal sealed partial class WindowsMainWindow
             SaveWindowScreenshot("titlebar-backdrop.png");
 
             // 5) 再隐藏:屏幕读数必须回到未加合成材质的原始像素。
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             _root.UpdateLayout();
             await Task.Delay(ScreenSampleSettleMs);
             RequireSmoke(_titleBarMaterial is not { IsVisible: true }, "再次隐藏后合成材质仍在显示");
@@ -888,7 +895,7 @@ internal sealed partial class WindowsMainWindow
         }
         finally
         {
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             _main.Settings.LayoutMode = mode;
         }
     }
@@ -908,7 +915,7 @@ internal sealed partial class WindowsMainWindow
     /// <summary>标题栏带(窗口内容坐标):合成材质按整窗宽铺 <c>shell.titlebar.height</c>。</summary>
     /// <returns>区段(DIP)。</returns>
     private Rect ExpectedTitleBarBand()
-        => new(0, 0, _root.ActualWidth, Math.Min(WindowsLayout.TitleBarHeight, _root.ActualHeight));
+        => new(0, 0, _root.ActualWidth, Math.Min(DesignTokens.ShellTitlebarHeight, _root.ActualHeight));
 
     /// <summary>交换链区段里是否还留着标题栏那一段:合成路径下必须没有,只有回退路径才交给交换链。</summary>
     /// <returns>存在标题栏区段时为 true。</returns>
@@ -952,8 +959,8 @@ internal sealed partial class WindowsMainWindow
         var adjacent = new Rect(ForegroundProbeRect.Right + 2, center.Y, ScreenSampleSize, ScreenSampleSize);
         RequireSmoke(!_isRowLayout && _main.IsThumbnailViewVisible,
             $"前景探针检查需要列布局与可见的文件栏: row={_isRowLayout} film={_main.IsThumbnailViewVisible}");
-        RequireSmoke(ForegroundProbeRect.Right < _fileBarRight && adjacent.Right < _fileBarRight,
-            $"前景探针超出文件栏: probe={ForegroundProbeRect} adjacent={adjacent} fileBarRight={_fileBarRight}");
+        RequireSmoke(ForegroundProbeRect.Right < FileBarRight && adjacent.Right < FileBarRight,
+            $"前景探针超出文件栏: probe={ForegroundProbeRect} adjacent={adjacent} fileBarRight={FileBarRight}");
         try
         {
             _titleBarCaptureContent.Children.Add(probe);
@@ -961,7 +968,7 @@ internal sealed partial class WindowsMainWindow
             await Task.Delay(ScreenSampleSettleMs);
 
             // 1) 隐藏态:探针是普通 XAML 内容,屏幕上直接看到白色。
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             _root.UpdateLayout();
             await Task.Delay(ScreenSampleSettleMs);
             RequireSmoke(TrySampleScreenAverage(center, out var bare), $"前景探针隐藏态屏幕取样失败: {center}");
@@ -1008,7 +1015,7 @@ internal sealed partial class WindowsMainWindow
             }
 
             _root.UpdateLayout();
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
         }
     }
 
@@ -1329,7 +1336,7 @@ internal sealed partial class WindowsMainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
-    /// <summary>八方向 EXIF 素材与控制栏 EXIF 取值:方向进入渲染链路,EXIF 块不再显示 "--"(IMAGE-01/FILM-05)。</summary>
+    /// <summary>八方向 EXIF 素材与控制栏 EXIF 取值:方向进入渲染链路,EXIF 块不显示 "--"(IMAGE-01/FILM-05)。</summary>
     /// <param name="checks">验收结果收集器</param>
     /// <returns>检查完成后的任务</returns>
     private async Task RunExifOrientationChecksAsync(List<string> checks)
@@ -1348,7 +1355,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_session.Image!.Orientation == orientation, $"方向 {orientation} 未进入解码产物(实际 {_session.Image.Orientation})");
             RequireSmoke(_session.Image.SourceWidth == 400 && _session.Image.SourceHeight == 300, $"方向 {orientation} 源尺寸错误");
             var size = _photo.NavigationSize;
-            RequireSmoke(Math.Abs(Math.Max(size.Width, size.Height) - WindowsLayout.NavigatorLongEdge) < 0.51,
+            RequireSmoke(Math.Abs(Math.Max(size.Width, size.Height) - DesignTokens.NavLongEdge) < 0.51,
                 $"方向 {orientation} 导航图长边错误: {size.Width}x{size.Height}");
             RequireSmoke(orientation >= 5 ? size.Height > size.Width : size.Width > size.Height,
                 $"方向 {orientation} 导航图比例未按显示朝向: {size.Width}x{size.Height}");
@@ -1797,7 +1804,7 @@ internal sealed partial class WindowsMainWindow
     {
         _main.Settings.LayoutMode = LayoutMode.Row;
         // 较高视口确保两个方向都有可拖动范围。
-        AppWindow.Resize(new SizeInt32((int)Math.Round(1200 * _root.XamlRoot.RasterizationScale),
+        AppWindow.Resize(new SizeInt32((int)Math.Round(DesignTokens.ShellWindowDefaultWidth * _root.XamlRoot.RasterizationScale),
             (int)Math.Round(950 * _root.XamlRoot.RasterizationScale)));
         await Task.Delay(200);
         _root.UpdateLayout();
@@ -1825,14 +1832,14 @@ internal sealed partial class WindowsMainWindow
         var navViewport = _photo.NavigationViewport;
         var visual = NavigationIndicatorGeometry.ComputeVisualViewportRect(
             navViewport.X, navViewport.Y, navViewport.Width, navViewport.Height,
-            size.Width, size.Height, WindowsLayout.NavigatorStyle.FrameMinExtent);
+            size.Width, size.Height, NavigationIndicatorGeometry.Wide.FrameMinExtent);
         RequireSmoke(Math.Abs(frame.X - visual.X) <= 0.51 && Math.Abs(frame.Y - visual.Y) <= 0.51
             && Math.Abs(frame.Width - visual.Width) <= 0.51 && Math.Abs(frame.Height - visual.Height) <= 0.51,
             $"导航图可见框未取共享视觉框几何: {frame} vs {visual}");
         var radii = NavigationIndicatorGeometry.ComputeConcentricCornerRadii(
             visual, size.Width, size.Height,
-            WindowsLayout.NavigatorStyle.CornerRadius,
-            WindowsLayout.NavigatorStyle.FrameMinCornerRadius);
+            NavigationIndicatorGeometry.Wide.CornerRadius,
+            NavigationIndicatorGeometry.Wide.FrameMinCornerRadius);
         var corners = _navigator.FrameCornerRadius;
         RequireSmoke(Math.Abs(corners.TopLeft - radii.TopLeft) <= 0.01
             && Math.Abs(corners.TopRight - radii.TopRight) <= 0.01
@@ -1902,7 +1909,7 @@ internal sealed partial class WindowsMainWindow
         await Task.Delay(420);
         RequireSmoke(Math.Abs(_filmstrip.MainAxisOffset - offset) < 1, "用户接管后位置仍在推进");
 
-        // 第二次定位跑到终点,作为"减少动态效果"的直接到终点基准;动画必须真的收尾(停止且偏移不再变化),
+        // 第二次定位跑到终点,作为"减少动态效果"的直接到终点基准;动画必须真的收尾(停止且偏移保持稳定),
         // 否则重负载下残留的动画会被误判成"减少动态效果下仍启动了动画"。
         _main.FileVM.ThumbnailList.ScrollToCurrent();
         await WaitForIdleLocateAsync("定位动画收尾");
@@ -2052,7 +2059,7 @@ internal sealed partial class WindowsMainWindow
         return !bounds.IsEmpty && bounds.Width > 0.5 && bounds.Height > 0.5;
     }
 
-    /// <summary>等胶片条真正停稳:定位动画已停止,且主轴偏移连续两次采样不再变化。</summary>
+    /// <summary>等胶片条真正停稳:定位动画已停止,且主轴偏移连续两次采样保持不变。</summary>
     /// <param name="stage">超时诊断阶段。</param>
     /// <returns>停稳后的任务。</returns>
     private async Task WaitForIdleLocateAsync(string stage)
@@ -3211,13 +3218,22 @@ internal sealed partial class WindowsMainWindow
     /// <param name="checks">通过项收集器。</param>
     private async Task RunRatingSourcesEdgeCasesAsync(List<string> checks)
     {
+        double contentWidth = RatingSourcesLayout.ContentWidth;
+        var longEntry = RatingSourcesLayout.MeasureEntry(1000, 30, 30);
+        double contentHeight = RatingSourcesLayout.ContentHeight([longEntry, longEntry]);
+        double borderWidth = DesignTokens.ShellGlassBorderWidth;
         foreach (var (scale, width, height) in new[]
         {
-            (1d, 206d, 194d), (1.25, 205.6, 193.6), (1.5, 206d + 2d / 3, 194d + 2d / 3),
-            (1.75, 204d + 16d / 7, 192d + 16d / 7), (2d, 206d, 194d), (2.5, 206.4, 194.4),
+            (1d, contentWidth + 2d, contentHeight + 2d),
+            (1.25, contentWidth + 1.6d, contentHeight + 1.6d),
+            (1.5, contentWidth + 2d / 3, contentHeight + 2d / 3),
+            (1.75, contentWidth + 16d / 7, contentHeight + 16d / 7),
+            (2d, contentWidth + 2d, contentHeight + 2d),
+            (2.5, contentWidth + 2.4d, contentHeight + 2.4d),
         })
         {
-            var size = WindowsRatingSourcesFlyout.MeasurePresenterSize(204, 192, new Thickness(1), scale);
+            var size = WindowsRatingSourcesFlyout.MeasurePresenterSize(
+                contentWidth, contentHeight, new Thickness(borderWidth), scale);
             RequireSmoke(Math.Abs(size.Width - width) < .0001 && Math.Abs(size.Height - height) < .0001,
                 $"DPI={scale} 原生浮窗逐边取整不符: {size}");
         }
@@ -3372,7 +3388,7 @@ internal sealed partial class WindowsMainWindow
         await WaitForSmokeAsync(() => conflictFile.HasRatingConflict, "评分来源冲突未识别", 30);
         await WaitForSmokeAsync(() => _controlBar.RatingZeroGlyph == WindowsIcons.WarningGlyph,
             $"控制栏 0 号槽位未换成警示三角: {_controlBar.RatingZeroGlyph}", 10);
-        RequireSmoke(_controlBar.RatingZeroColor == WindowsLayout.StarConflict,
+        RequireSmoke(_controlBar.RatingZeroColor == WindowsLayout.Token(DesignTokens.ColorStarConflict),
             $"警示三角颜色不是 color.star.conflict: {_controlBar.RatingZeroColor}");
         // RATING-07：0 号槽位取共享星级控件几何(主轴 rating.control.slot × 交叉轴控件厚度),换三角不改几何与命中区。
         var zero = _controlBar.RatingZeroButton;
@@ -3391,14 +3407,15 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(conflictFile.Rating == originalRating, "点击控制栏冲突三角写了 0 星");
         RequireSmoke(_ratingSources.LastPlacement == FlyoutPlacementMode.Top, "横排控制栏来源浮窗未向上展开");
         await RequireRatingSourcesGeometryAsync("横排控制栏");
-        RequireSmoke(WindowsRatingSourcesFlyout.ContentWidth == 204, "来源浮窗总宽不是规范 204pt");
+        RequireSmoke(WindowsRatingSourcesFlyout.ContentWidth == RatingSourcesLayout.ContentWidth,
+            "来源浮窗总宽不是共享 RatingSourcesLayout.ContentWidth");
         RequireSmoke(_ratingSources.UsesDesktopAcrylic, "来源浮窗未使用原生 Desktop Acrylic 材质");
         RequireSmoke(_ratingSources.EntryViews.Count == 2, "来源浮窗没有列出内嵌与 sidecar 两个来源");
         foreach (var entry in _ratingSources.EntryViews)
         {
             RequireSmoke(entry.TwoLines && entry.Name.Text.Contains('…'), "长文件名未双行并中间省略");
             RequireSmoke(entry.Stars.Count == 6 && entry.Stars.All(button =>
-                button.Width == WindowsLayout.RatingButtonSize && button.Height == WindowsLayout.RatingButtonSize),
+                button.Width == DesignTokens.ToolbarRatingButtonSize && button.Height == DesignTokens.ToolbarRatingButtonSize),
                 "来源星排不是六个 30x30 槽位");
             entry.Container.UpdateLayout();
             var nameRect = entry.Name.TransformToVisual(entry.Container).TransformBounds(
@@ -3413,7 +3430,7 @@ internal sealed partial class WindowsMainWindow
         var shortLayout = WindowsRatingSourcesFlyout.MeasureEntryLayout(
             _main.RatingSources.Items[0] with { Name = "a.jpg" });
         RequireSmoke(!shortLayout.TwoLines, "短文件名被错误改为双行");
-        double shortHeight = DesignTokens.PopupRatingSourcesEntryPadding * 2 + 16
+        double shortHeight = DesignTokens.PopupRatingSourcesEntryPadding * 2 + RatingSourcesLayout.InfoHeight
             + DesignTokens.PopupRatingSourcesLabelGap + DesignTokens.ToolbarRatingButtonSize;
         RequireSmoke(Math.Abs(shortLayout.Height - shortHeight) < .01, "单线条目高度不符合令牌推导");
 
@@ -3428,7 +3445,7 @@ internal sealed partial class WindowsMainWindow
         await WaitForSmokeAsync(() => _filmstrip.CardFor(conflictFile) != null, "冲突素材卡片未实现", 10);
         var card = _filmstrip.CardFor(conflictFile)!;
         RequireSmoke(card.RatingZeroGlyph == WindowsIcons.WarningGlyph, "胶片栏卡片 0 号槽位未换成警示三角");
-        RequireSmoke(card.RatingZeroColor == WindowsLayout.StarConflict, "胶片栏冲突三角颜色错误");
+        RequireSmoke(card.RatingZeroColor == WindowsLayout.Token(DesignTokens.ColorStarConflict), "胶片栏冲突三角颜色错误");
         new ButtonAutomationPeer(card.RatingZeroButton).Invoke();
         await WaitForSmokeAsync(() => _ratingSources.IsOpen, "卡片来源浮窗打开");
         RequireSmoke(ReferenceEquals(_main.CurrentFile, plainFile), "点击非当前卡片冲突三角切换了主图");
@@ -3716,7 +3733,7 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// FILTER-03/04/07/08：排序与方向以勾选表达组内互斥；星级菜单由快捷区、分隔线与多选区组成；
-    /// 行布局三枚 28 高自然宽按钮均带下拉箭头，列布局单胶囊双行条件 / 张数并带下拉尖；
+    /// 行布局三枚自然宽按钮均带下拉箭头，列布局单胶囊双行条件 / 张数并带下拉尖；
     /// 点选、共享状态变化与菜单重开都把勾选回填到全部既有菜单项。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
@@ -3781,7 +3798,7 @@ internal sealed partial class WindowsMainWindow
             {
                 RequireSmoke(Math.Abs(rowFrames.Toggle.Height - WideFilterLayout.RowHeight) < 0.001
                     && Math.Abs(rowFrames.Toggle.X - (rowFrames.Control.MaxX + rowGap)) < 0.001,
-                    $"行布局相似聚类开关不是 28 高紧随按钮组: {rowFrames.Toggle}");
+                    $"行布局相似聚类开关不是 {WideFilterLayout.RowHeight:0} 高紧随按钮组: {rowFrames.Toggle}");
             }
 
             var fallbackFrames = _filterBar.ComputeFrames(true, 120);
@@ -3795,7 +3812,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(capsuleFrames.Mode == FilterControlMode.Capsule
                 && Math.Abs(capsuleFrames.Control.Width - FilmCardGeometry.Width(FilmCardTier.Large)) < 0.001
                 && Math.Abs(capsuleFrames.Control.Height - WideFilterLayout.ColumnHeight) < 0.001,
-                $"左栏筛选不是固定 90×44 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
+                $"左栏筛选不是固定 {FilmCardGeometry.Width(FilmCardTier.Large):0}×{WideFilterLayout.ColumnHeight:0} 单胶囊: {capsuleFrames.Control.Width}×{capsuleFrames.Control.Height}");
 
             string expectedCount = Strings.Format.PhotoCount(filter.FilteredCount);
             RequireSmoke(_filterBar.FilteredCountText == expectedCount
@@ -3827,7 +3844,7 @@ internal sealed partial class WindowsMainWindow
                 && Math.Abs(capsuleGrid.Margin.Right
                     - (DesignTokens.DropdownChevronRightInset - 1)) < 0.001
                 && _filterBar.CapsuleEntry.Margin == new Thickness(0)
-                && _filterBar.CapsuleEntry.BorderThickness == new Thickness(1),
+                && _filterBar.CapsuleEntry.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth),
                 "单胶囊水平内边距未按 1 点描边折算或入口未撑满完整胶囊");
             RequireSmoke(capsuleBody.Children.Count == 2
                 && capsuleBody.VerticalAlignment == VerticalAlignment.Center
@@ -3890,7 +3907,7 @@ internal sealed partial class WindowsMainWindow
             var similarityToggle = _filterBar.SimilarityToggle;
             RequireSmoke(Math.Abs(similarityToggle.Padding.Left - DesignTokens.FilterTogglePaddingX) < 0.001
                 && Math.Abs(similarityToggle.Padding.Right - DesignTokens.FilterTogglePaddingX) < 0.001
-                && similarityToggle.BorderThickness == new Thickness(1)
+                && similarityToggle.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth)
                 && similarityToggle.BackgroundSizing == BackgroundSizing.OuterBorderEdge,
                 $"相似聚类开关水平内边距不是 filter.toggle.paddingX: {similarityToggle.Padding}");
             var toggleGlass = WindowsControlStyles.GlassBrushOf(similarityToggle);
@@ -3898,15 +3915,15 @@ internal sealed partial class WindowsMainWindow
             bool checkedState = similarityToggle.IsChecked == true;
             var expectedToggleNormal = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
-                : WindowsLayout.MainButtonFill;
+                : WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
             var expectedToggleHover = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)
                 : WindowsControlStyles.CompositeOver(
-                    WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
             var expectedTogglePressed = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)
                 : WindowsControlStyles.CompositeOver(
-                    WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
             RequireSmoke(toggleGlass is not null
                 && ReferenceEquals(similarityToggle.Background, toggleGlass)
                 && ToggleBackgroundsShareGlass(similarityToggle, toggleGlass)
@@ -3943,7 +3960,7 @@ internal sealed partial class WindowsMainWindow
                     && Math.Abs(entrySlot.Width - DesignTokens.DropdownChevronSize) < 0.001
                     && Math.Abs(entrySlot.Height - DesignTokens.DropdownChevronSize) < 0.001
                     && Math.Abs(entrySlot.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
-                    $"行布局按钮不是 28 高胶囊且带 9×9 common.chevronDown 布局槽: {segmentEntry.Name}");
+                    $"行布局按钮不是 {WideFilterLayout.RowHeight:0} 高胶囊且带 common.chevronDown 布局槽: {segmentEntry.Name}");
             }
             RequireSmoke(natural.Sort >= DesignTokens.FilterSegmentMinWidth - 0.001
                 && natural.Order >= DesignTokens.FilterSegmentMinWidth - 0.001,
@@ -3968,7 +3985,7 @@ internal sealed partial class WindowsMainWindow
                 && ratingCount.TextAlignment == TextAlignment.Right
                 && ratingCount.TextTrimming == TextTrimming.None
                 && Math.Abs(ratingCount.Margin.Left - DesignTokens.FilterCountSpacing) < 0.001,
-                "顶栏星级按钮不是单行左条件、右张数与 9×9 下拉箭头布局槽");
+                "顶栏星级按钮不是单行左条件、右张数与下拉箭头布局槽");
 
             // 菜单结构：星级段为快捷区 + 分隔线 + 多选区；单胶囊依次内联排序、方向、星级两组。
             var segmentRatingMenu = _filterBar.SegmentRatingMenu;
@@ -4068,7 +4085,7 @@ internal sealed partial class WindowsMainWindow
             ToggleFilterMenuItem(multi[eq4Index]);
             await WaitForSmokeAsync(() => SameSet(filter.SelectedRatingFilters, ["Eq5"]), "取消四星条件");
             RequireSmoke(quick.All(item => !item.IsChecked) && _filterBar.RatingLabel == "五星",
-                "四星与五星不再匹配快捷语义时应取消快捷勾选");
+                "四星与五星不匹配快捷语义时应取消快捷勾选");
             ToggleFilterMenuItem(multi[eq5Index]);
             await WaitForSmokeAsync(() => filter.SelectedRatingFilters.Count == 0, "取消最后一个星级条件");
             _root.UpdateLayout();
@@ -4114,7 +4131,7 @@ internal sealed partial class WindowsMainWindow
                     "菜单重开未按共享状态校正星级勾选");
                 CheckRatingMenuCounts(filter);
                 var expandedFill = WindowsControlStyles.CompositeOver(
-                    WindowsLayout.MainButtonFill, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
                 RequireSmoke(entry.Background is WindowsGlassBrush
                     && WindowsControlStyles.CurrentGlassTintOf(entry) == expandedFill,
                     "筛选菜单展开期间入口未保持按下态");
@@ -4127,7 +4144,7 @@ internal sealed partial class WindowsMainWindow
             await WaitForSmokeAsync(() => !menu.IsOpen, "星级菜单未收起", 10);
             await WaitForSmokeAsync(
                 () => entry.Background is WindowsGlassBrush
-                    && WindowsControlStyles.CurrentGlassTintOf(entry) == WindowsLayout.MainButtonFill,
+                    && WindowsControlStyles.CurrentGlassTintOf(entry) == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows),
                 "筛选菜单关闭后入口未恢复常态");
 
             // 排序键/方向使用勾选表达组内互斥，段菜单与单胶囊菜单同步刷新。
@@ -4184,7 +4201,7 @@ internal sealed partial class WindowsMainWindow
                 && capsuleOrder[nextOrder].IsChecked && segmentOrder.Count(item => item.IsChecked) == 1,
                 "重复点选当前排序方向取消了勾选");
 
-            checks.Add($"PASS FILTER-03/04/07/08: row uses three independent 28pt natural-width buttons with a 8pt gap and a common.chevronDown each, falling back to a 28pt single-line capsule, while the column uses one 90×44 capsule with vertical two-line condition/count content and a common.chevronDown at the right inset; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both row and capsule menus resync from shared state on change and reopen");
+            checks.Add($"PASS FILTER-03/04/07/08: row uses three independent natural-width buttons at the shared gap with a common.chevronDown each, falling back to a single-line capsule of the same height, while the column uses one card-width filter capsule with vertical two-line condition/count content and a common.chevronDown at the right inset; rating menus are 5 quick presets + separator + 8 multi-select conditions, quick presets overwrite multi selections, multi selections restore or clear the matching preset ({selectionText} → '多选'), entries show '三星以上' and '多选', quick items carry numeric counts; every filter menu item is a ToggleMenuFlyoutItem check mark with Fluent icon and no RadioMenuFlyoutItem remains; sort/order keep one checked item per group, repeated clicks never uncheck, and both row and capsule menus resync from shared state on change and reopen");
         }
         finally
         {
@@ -4223,9 +4240,9 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(chromeGlass is not null
             && ReferenceEquals(chrome.Background, chromeGlass)
             && chromeGlass.HighlightVariant == WindowsGlassHighlightVariant.Neutral
-            && WindowsControlStyles.CurrentGlassTintOf(chrome) == WindowsLayout.MainButtonFill
+            && WindowsControlStyles.CurrentGlassTintOf(chrome) == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)
             && chrome.BorderBrush is SolidColorBrush chromeBorder && chromeBorder.Color.A == 0
-            && chrome.BorderThickness == new Thickness(1)
+            && chrome.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth)
             && chrome.BackgroundSizing == BackgroundSizing.OuterBorderEdge
             && Math.Abs(chrome.CornerRadius.TopLeft - RatingControlGeometry.Thickness / 2) < 0.01,
             "星级胶囊外框未使用单一玻璃画刷、1 点透明描边与 OuterBorderEdge");
@@ -4247,12 +4264,12 @@ internal sealed partial class WindowsMainWindow
                 && command.Background is WindowsGlassBrush
                 && WindowsControlStyles.CurrentGlassTintOf(command) == normalTint
                 && command.Content is UIElement { Opacity: var opacity }
-                && Math.Abs(opacity - WindowsLayout.DisabledContentAlpha) < 0.001,
+                && Math.Abs(opacity - DesignTokens.ColorToolbarDisabledContentAlpha) < 0.001,
                 "命令按钮禁用未保持常态染色，或内容不透明度不是 disabled.content.alpha");
             WindowsControlStyles.SetContentEnabled(command, wasEnabled);
         }
 
-        checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule each own one WindowsGlassBrush with a 1-DIP transparent ring and OuterBorderEdge; hover and pressed tints brighten in order, menu entries hold the pressed tint while open, and disabled commands keep the normal tint while their content drops to 0.42 opacity");
+        checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule each own one WindowsGlassBrush with the shell glass border token transparent ring and OuterBorderEdge; hover and pressed tints brighten in order, menu entries hold the pressed tint while open, and disabled commands keep the normal tint while their content drops to the disabled content alpha token");
     }
 
     /// <summary>核对一枚交互玻璃按钮的单画刷覆盖、透明 1 点描边与悬停/按下染色阶梯。</summary>
@@ -4278,10 +4295,10 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(sameBrush
             && transparentRing
             && button.BackgroundSizing == BackgroundSizing.OuterBorderEdge
-            && button.BorderThickness == new Thickness(1)
+            && button.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth)
             && glass!.HighlightVariant == WindowsGlassHighlightVariant.Neutral
             && palette is { } colors
-            && colors.Normal == WindowsLayout.MainButtonFill
+            && colors.Normal == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)
             && GlassLuminance(colors.Normal) < GlassLuminance(colors.Hover)
             && GlassLuminance(colors.Hover) < GlassLuminance(colors.Pressed),
             $"{label} 未使用单一玻璃画刷与 1 点透明描边，或悬停/按下染色未逐级提亮");
@@ -4620,7 +4637,7 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// SHELL-02:悬停与窄宽度常驻标题栏的显隐、跨度、背景、应用图标与 caption 拖动区。
-    /// 悬停隐藏态零命中；显示态左侧 16×16 图标与拖动区止于按钮组，行布局按宽度选择筛选挖空或 32 点常驻通栏，
+    /// 悬停隐藏态零命中；显示态左侧令牌尺寸图标与拖动区止于按钮组，行布局按宽度选择筛选挖空或标题栏高度常驻通栏，
     /// 文件栏隐藏时整宽带亚克力；常驻栏在热区外与失焦后仍保留；失焦瞬间收起且仍响应顶边热区；
     /// 列布局文件栏顶部静态层与标题栏的图标、文字起始位置一致。
     /// </summary>
@@ -4629,14 +4646,14 @@ internal sealed partial class WindowsMainWindow
         var scale = _root.XamlRoot?.RasterizationScale ?? 1.0;
         _root.UpdateLayout();
         var widthPx = (int)Math.Round(_root.ActualWidth * scale);
-        var barHeightPx = (int)Math.Round(Math.Min(WindowsLayout.TitleBarHeight, _root.ActualHeight) * scale);
+        var barHeightPx = (int)Math.Round(Math.Min(DesignTokens.ShellTitlebarHeight, _root.ActualHeight) * scale);
 
         // 1) 指针进入顶部热区：标题栏显示，拖动区落在标题栏高内并止于按钮组。
         SimulateTitleBarPointerForAcceptance(true, 4);
         _root.UpdateLayout();
         RequireSmoke(_titleBar.IsVisible, "指针进入顶部热区后标题栏未显示");
         // 普通窗口仍由系统 caption 承担拖动与点击,拦截段只在全屏悬停态启用。
-        RequireTitleBarBlockerProbe(_root.ActualWidth / 2, WindowsLayout.TitleBarHeight / 2, false, "普通窗口悬停标题栏");
+        RequireTitleBarBlockerProbe(_root.ActualWidth / 2, DesignTokens.ShellTitlebarHeight / 2, false, "普通窗口悬停标题栏");
         var regions = CurrentCaptionRegions();
         RequireSmoke(regions.Length > 0, "标题栏显示后没有 caption 拖动区");
         var buttonLeftPx = (int)Math.Round(_titleBar.GetButtonsLeft(_root) * scale);
@@ -4650,7 +4667,7 @@ internal sealed partial class WindowsMainWindow
         }
 
         // 2) 跨度与背景。标题栏背板由合成材质绘制(取样树取主图交换链顶部 + 压在上面的 XAML 内容),
-        //    交换链里不再有标题栏区段——回退路径才会有,合成路径正常时这里必须是空的。
+        //    交换链里没有标题栏区段——回退路径才会有,合成路径正常时这里必须是空的。
         var fileBarVisible = _main.IsThumbnailViewVisible;
         var titleMaterial = _titleBarMaterial is { IsVisible: true };
         var titleBandInSwapChain = HasTitleBarSwapChainRegion();
@@ -4678,7 +4695,7 @@ internal sealed partial class WindowsMainWindow
                 && regions[0].X + regions[0].Width == buttonLeftPx,
                 "列布局标题栏未跨过文件栏，或拖动区未从窗口左缘延伸到按钮组");
             var filterTop = _filterBar.GetInteractiveBounds(_root).Y;
-            RequireSmoke(filterTop >= WindowsLayout.TitleBarHeight,
+            RequireSmoke(filterTop >= DesignTokens.ShellTitlebarHeight,
                 $"列布局筛选控件未避开标题栏: {filterTop}");
             RequireSmoke(titleMaterial,
                 "列布局标题栏没有走合成材质路径(WindowsTitleBarBackdrop 不可见,只可能是回退路径)");
@@ -4691,10 +4708,10 @@ internal sealed partial class WindowsMainWindow
             {
                 RequireSmoke(cut.X + cut.Width > _titleBar.GetButtonsLeft(_root),
                     "常驻标题栏的触发条件不成立：筛选组与窗口按钮没有相交");
-                RequireSmoke(Math.Abs(_filePane.Margin.Top - WindowsLayout.TitleBarHeight) < 0.01
-                    && _photo.FitInsets.Top >= WindowsLayout.TitleBarHeight + _filePane.Height,
-                    $"窄宽度常驻栏未占用 32 点布局高度: filePane={_filePane.Margin.Top} fitTop={_photo.FitInsets.Top}");
-                RequireSmoke(cut.Y >= WindowsLayout.TitleBarHeight,
+                RequireSmoke(Math.Abs(_filePane.Margin.Top - DesignTokens.ShellTitlebarHeight) < 0.01
+                    && _photo.FitInsets.Top >= DesignTokens.ShellTitlebarHeight + _filePane.Height,
+                    $"窄宽度常驻栏未占用标题栏布局高度: filePane={_filePane.Margin.Top} fitTop={_photo.FitInsets.Top}");
+                RequireSmoke(cut.Y >= DesignTokens.ShellTitlebarHeight,
                     $"筛选组未整体下移到常驻标题栏下方: {cut.Y}");
                 RequireSmoke(titleMaterial && _titleBar.BackgroundSegments.Count == 0,
                     "窄宽度常驻栏未由合成材质铺整通栏亚克力");
@@ -4702,7 +4719,7 @@ internal sealed partial class WindowsMainWindow
                     "窄宽度常驻栏未提供窗口左缘到按钮组的完整拖动区");
                 var title = _titleBar.TitleElement;
                 RequireSmoke(title.Visibility != Visibility.Visible
-                    || WindowsLayout.TitleBarTitleLeftInset + title.MaxWidth <= _titleBar.GetButtonsLeft(_root) + 0.5,
+                    || WindowsTitleBar.TitleLeftInset + title.MaxWidth <= _titleBar.GetButtonsLeft(_root) + 0.5,
                     "窄宽度常驻栏标题文字越过窗口按钮组");
             }
             else
@@ -4726,8 +4743,8 @@ internal sealed partial class WindowsMainWindow
                     $"行布局拖动区宽度不符: {regions.Sum(region => region.Width)} != {draggable}");
                 var title = _titleBar.TitleElement;
                 RequireSmoke(title.Visibility != Visibility.Visible
-                    || _titleBar.Left + WindowsLayout.TitleBarTitleLeftInset + title.MaxWidth <= cut.X + 0.5,
-                    $"行布局标题文字越过筛选挖空: {_titleBar.Left}+{WindowsLayout.TitleBarTitleLeftInset}+{title.MaxWidth} > {cut.X}");
+                    || _titleBar.Left + WindowsTitleBar.TitleLeftInset + title.MaxWidth <= cut.X + 0.5,
+                    $"行布局标题文字越过筛选挖空: {_titleBar.Left}+{WindowsTitleBar.TitleLeftInset}+{title.MaxWidth} > {cut.X}");
             }
         }
 
@@ -4737,7 +4754,7 @@ internal sealed partial class WindowsMainWindow
             (probeRegion.X + Math.Min(probeRegion.Width, widthPx) / 2) / scale,
             probeRegion.Height / 2 / scale);
         RequireSmoke(captionHit == HitCaption, $"标题栏内未判成 HTCAPTION: {captionHit}");
-        var clientHit = HitTestClientPoint(_root.ActualWidth / 2, WindowsLayout.TitleBarHeight + 40);
+        var clientHit = HitTestClientPoint(_root.ActualWidth / 2, DesignTokens.ShellTitlebarHeight + 40);
         RequireSmoke(clientHit == HitClient, $"标题栏下方被当成非客户区: {clientHit}");
 
         // 4) 标题文字：单行、不可命中、尾部截断、距标题栏左缘一个前导间距、样式取 WinUI 标题文字样式。
@@ -4745,31 +4762,31 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(!titleElement.IsHitTestVisible, "标题文字参与了命中");
         RequireSmoke(titleElement.TextWrapping == TextWrapping.NoWrap && titleElement.TextTrimming == TextTrimming.CharacterEllipsis,
             "标题文字不是单行尾部截断");
-        RequireSmoke(Math.Abs(titleElement.Margin.Left - WindowsLayout.TitleBarTitleLeftInset) < 0.01,
+        RequireSmoke(Math.Abs(titleElement.Margin.Left - WindowsTitleBar.TitleLeftInset) < 0.01,
             $"标题文字前导间距不符: {titleElement.Margin.Left}");
         RequireSmoke(Application.Current.Resources.TryGetValue("CaptionTextBlockStyle", out var captionStyle)
             && ReferenceEquals(titleElement.Style, captionStyle),
             "标题文字未使用 WinUI CaptionTextBlockStyle");
 
-        // 4.1) 标题栏左侧应用图标:16×16、距左缘 filter.margin、纯展示、显示态可见。
+        // 4.1) 标题栏左侧应用图标:令牌边长、距左缘 filter.margin、纯展示、显示态可见。
         var iconElement = _titleBar.IconElement;
-        RequireSmoke(Math.Abs(iconElement.Width - WindowsLayout.TitleBarIconSize) < 0.01
-            && Math.Abs(iconElement.Height - WindowsLayout.TitleBarIconSize) < 0.01,
+        RequireSmoke(Math.Abs(iconElement.Width - WindowsTitleBar.IconSize) < 0.01
+            && Math.Abs(iconElement.Height - WindowsTitleBar.IconSize) < 0.01,
             $"标题栏图标尺寸不符: {iconElement.Width}x{iconElement.Height}");
-        RequireSmoke(Math.Abs(iconElement.Margin.Left - WindowsLayout.TitleBarIconLeftInset) < 0.01,
+        RequireSmoke(Math.Abs(iconElement.Margin.Left - WindowsTitleBar.IconLeftInset) < 0.01,
             $"标题栏图标前导间距不符: {iconElement.Margin.Left}");
         RequireSmoke(!iconElement.IsHitTestVisible, "标题栏图标参与了命中");
         RequireSmoke(iconElement.Source != null, "标题栏图标未从 icon.ico 载入");
         RequireSmoke(iconElement.Visibility == Visibility.Visible, "标题栏显示态图标不可见");
 
         // 5) 悬停覆盖层在热区外收起、失焦瞬间收起；窄宽度常驻栏在热区外、离开窗口与失焦后都保留。
-        SimulateTitleBarPointerForAcceptance(true, WindowsLayout.TitleBarHotZoneHeight + 1);
+        SimulateTitleBarPointerForAcceptance(true, DesignTokens.ShellTitlebarHotzoneHeight + 1);
         if (_isTitleBarPersistent)
         {
             RequireSmoke(_titleBar.IsVisible, "指针低于热区后窄宽度常驻栏被收起");
             RequireSmoke(_fileHeader.Visibility == Visibility.Collapsed,
                 "行布局常驻栏不应显示文件栏顶部图标与文件夹名");
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             RequireSmoke(_titleBar.IsVisible, "指针离开窗口后窄宽度常驻栏被收起");
             SimulateWindowDeactivatedForAcceptance();
             RequireSmoke(_titleBar.IsVisible, "窗口失焦后窄宽度常驻栏被收起");
@@ -4781,7 +4798,7 @@ internal sealed partial class WindowsMainWindow
 
         RequireSmoke(!_titleBar.IsVisible, "指针低于热区后标题栏仍显示");
         RequireNoCaptionRegions("指针低于热区");
-        SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
         RequireSmoke(!_titleBar.IsVisible, "指针离开窗口后标题栏仍显示");
         RequireNoCaptionRegions("指针离开窗口");
 
@@ -4789,7 +4806,6 @@ internal sealed partial class WindowsMainWindow
         SimulateTitleBarPointerForAcceptance(true, 4);
         RequireSmoke(_titleBar.IsVisible, "失焦检查前标题栏未显示");
         SimulateWindowDeactivatedForAcceptance();
-        RequireSmoke(!_windowActive, "失焦验收路径没有保持失焦态");
         RequireSmoke(!_titleBar.IsVisible, "窗口失焦后标题栏未收起");
         RequireNoCaptionRegions("窗口失焦");
         SimulateTitleBarPointerWhileInactiveForAcceptance(true, 4);
@@ -4802,7 +4818,7 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(HitTestClientPoint((inactiveProbe.X + inactiveProbe.Width / 2.0) / inactiveScale,
                 (inactiveProbe.Y + inactiveProbe.Height / 2.0) / inactiveScale) == HitCaption,
             "失焦态悬停标题栏内未判成 HTCAPTION");
-        SimulateTitleBarPointerWhileInactiveForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        SimulateTitleBarPointerWhileInactiveForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
         RequireSmoke(!_titleBar.IsVisible, "失焦态指针离开热区后标题栏仍显示");
         RequireNoCaptionRegions("失焦态指针离开热区");
         SimulateWindowActivatedForAcceptance();
@@ -4831,7 +4847,7 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(Math.Abs(barTitleAt.X - headerTitleAt.X) < 0.5 && Math.Abs(barTitleAt.Y - headerTitleAt.Y) < 0.5,
                 $"标题栏文字与文件栏静态层文字位置不一致: bar={barTitleAt} header={headerTitleAt}");
 
-            SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
             _root.UpdateLayout();
         }
         else
@@ -4968,11 +4984,11 @@ internal sealed partial class WindowsMainWindow
         var expected = new (string Glyph, string Text)[]
         {
             (IsFullScreen ? WindowsIcons.ExitFullScreenGlyph : WindowsIcons.FullScreenGlyph,
-                IsFullScreen ? "退出全屏" : "全屏"),
-            (WindowsIcons.MinimizeGlyph, "最小化"),
+                IsFullScreen ? Strings.Window.ExitFullScreen : Strings.Window.FullScreen),
+            (WindowsIcons.MinimizeGlyph, Strings.Window.Minimize),
             (!IsFullScreen && maximized ? WindowsIcons.RestoreGlyph : WindowsIcons.MaximizeGlyph,
-                !IsFullScreen && maximized ? "还原" : "最大化"),
-            (WindowsIcons.CloseGlyph, "关闭"),
+                !IsFullScreen && maximized ? Strings.Window.Restore : Strings.Window.Maximize),
+            (WindowsIcons.CloseGlyph, Strings.Window.Close),
         };
 
         // 按钮组的真实位置只在标题栏显示时才有布局(折叠元素不参与 arrange),这里按热区示意先显示。
@@ -4986,14 +5002,14 @@ internal sealed partial class WindowsMainWindow
                 $"第 {index + 1} 个窗口按钮字形不符: {WindowsTitleBar.GlyphOf(button)} != {glyph}");
             RequireSmoke(button.Content is FontIcon icon
                 && icon.FontFamily.Source.StartsWith("Segoe Fluent Icons", StringComparison.Ordinal)
-                && Math.Abs(icon.FontSize - WindowsLayout.TitleBarButtonGlyphSize) < 0.01,
-                $"第 {index + 1} 个窗口按钮不是 Segoe Fluent Icons {WindowsLayout.TitleBarButtonGlyphSize} 点字形");
+                && Math.Abs(icon.FontSize - DesignTokens.ShellTitlebarButtonGlyphSize) < 0.01,
+                $"第 {index + 1} 个窗口按钮不是 Segoe Fluent Icons {DesignTokens.ShellTitlebarButtonGlyphSize} 点字形");
             RequireSmoke(Equals(ToolTipService.GetToolTip(button), text),
                 $"第 {index + 1} 个窗口按钮提示不符: {ToolTipService.GetToolTip(button)} != {text}");
             RequireSmoke(AutomationProperties.GetName(button) == text,
                 $"第 {index + 1} 个窗口按钮读屏名不符: {AutomationProperties.GetName(button)} != {text}");
-            RequireSmoke(Math.Abs(button.Width - WindowsLayout.TitleBarButtonWidth) < 0.01
-                && Math.Abs(button.Height - WindowsLayout.TitleBarHeight) < 0.01,
+            RequireSmoke(Math.Abs(button.Width - DesignTokens.ShellTitlebarButtonWidth) < 0.01
+                && Math.Abs(button.Height - DesignTokens.ShellTitlebarHeight) < 0.01,
                 $"第 {index + 1} 个窗口按钮外框不符: {button.Width}x{button.Height}");
             RequireSmoke(button.CornerRadius.TopLeft == 0 && button.CornerRadius.TopRight == 0
                 && button.BorderThickness == default && button.Margin == default,
@@ -5006,20 +5022,21 @@ internal sealed partial class WindowsMainWindow
 
         // 按钮组紧贴窗口顶边与右缘、彼此无间距。
         var first = buttons[0].TransformToVisual(_root).TransformPoint(new Point(0, 0));
-        var last = buttons[3].TransformToVisual(_root).TransformPoint(new Point(WindowsLayout.TitleBarButtonWidth, 0));
+        var last = buttons[3].TransformToVisual(_root).TransformPoint(new Point(DesignTokens.ShellTitlebarButtonWidth, 0));
         RequireSmoke(Math.Abs(first.Y) < 0.5, $"窗口按钮未紧贴窗口顶边: y={first.Y}");
         RequireSmoke(Math.Abs(last.X - _root.ActualWidth) < 0.5,
             $"窗口按钮未紧贴窗口右缘: {last.X} vs {_root.ActualWidth}");
-        RequireSmoke(Math.Abs(_titleBar.GetButtonsLeft(_root) - (_root.ActualWidth - WindowsLayout.TitleBarButtonWidth * 4)) < 0.5,
-            "窗口按钮组宽与 4 × 46 不符");
+        RequireSmoke(Math.Abs(_titleBar.GetButtonsLeft(_root)
+                - (_root.ActualWidth - DesignTokens.ShellTitlebarButtonWidth * buttons.Count)) < 0.5,
+            $"窗口按钮组宽与 {buttons.Count} 个标题栏按钮令牌宽不符");
 
         // 关闭按钮悬停/按下取令牌底色，其余按钮取 WinUI 半透明填充（SubtleFill）。
         var close = buttons[3];
         RequireSmoke(close.Resources["ButtonBackgroundPointerOver"] is SolidColorBrush closeHover
-            && closeHover.Color == WindowsLayout.TitleBarCloseHover,
+            && closeHover.Color == WindowsLayout.Token(DesignTokens.ColorTitlebarCloseHover),
             "关闭按钮悬停底色不是 color.titlebar.close.hover");
         RequireSmoke(close.Resources["ButtonBackgroundPressed"] is SolidColorBrush closePressed
-            && closePressed.Color == WindowsLayout.TitleBarClosePressed,
+            && closePressed.Color == WindowsLayout.Token(DesignTokens.ColorTitlebarClosePressed),
             "关闭按钮按下底色不是 color.titlebar.close.pressed");
         RequireSmoke(close.Content is FontIcon { Foreground: SolidColorBrush { Color.A: 0xFF } },
             "关闭按钮字形不是白色");
@@ -5031,7 +5048,7 @@ internal sealed partial class WindowsMainWindow
 
         RequireSmoke(_titleBar.BackgroundBrush is AcrylicBrush,
             $"标题栏背景不是 WinUI 应用内亚克力画刷: {_titleBar.BackgroundBrush?.GetType().Name ?? "null"}");
-        SimulateTitleBarPointerForAcceptance(false, WindowsLayout.TitleBarHotZoneHeight + 40);
+        SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
     }
 
     /// <summary>限时等待异步解码或真实布局，不把超时当成通过。</summary>

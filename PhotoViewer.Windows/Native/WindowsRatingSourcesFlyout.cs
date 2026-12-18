@@ -330,7 +330,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             Height = InfoHeight,
             Margin = new Thickness(DesignTokens.PopupRatingSourcesEntryPadding, layout.NameY, 0, 0),
             FontSize = DesignTokens.PopupRatingSourcesNameFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.ExifValueForeground),
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorTextPrimary)),
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Left,
             IsHitTestVisible = false,
@@ -342,7 +342,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
         {
             Text = item.Kind,
             FontSize = DesignTokens.PopupRatingSourcesMetaFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.ExifLabelForeground),
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorTextSecondary)),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -368,7 +368,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             Height = InfoHeight,
             Margin = new Thickness(layout.StatusX, layout.MetaY, 0, 0),
             FontSize = DesignTokens.PopupRatingSourcesMetaFontSize,
-            Foreground = new SolidColorBrush(WindowsLayout.ExifLabelForeground),
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorTextSecondary)),
             TextAlignment = TextAlignment.Right,
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -397,7 +397,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             var text = new TextBlock
             {
                 Text = glyph,
-                FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph)),
+                FontFamily = WindowsIcons.FontForGlyph(glyph),
                 FontSize = fontSize,
                 Foreground = new SolidColorBrush(WindowsLayout.Token(rating == 0
                     ? DesignTokens.ColorStarClear

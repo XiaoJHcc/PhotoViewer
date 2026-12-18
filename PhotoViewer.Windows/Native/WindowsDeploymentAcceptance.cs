@@ -101,7 +101,7 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// portable 原生依赖核查(单文件解包目录)。分两类,不再把"进程里恰好加载过"当成唯一证据:
+    /// portable 原生依赖核查(单文件解包目录)。分两类,不把"进程里恰好加载过"当成唯一证据:
     /// <list type="bullet">
     /// <item>真实使用模块(libheif / pvhevc / AI 版 ONNX+DirectML):必须已在本进程加载,且来源必须是解包目录;</item>
     /// <item>分发 CRT(msvcp140 / msvcp140_1 / vcruntime140 / vcruntime140_1):去掉推理后端后不一定有使用者,

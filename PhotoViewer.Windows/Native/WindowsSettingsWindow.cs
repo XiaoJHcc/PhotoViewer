@@ -54,7 +54,7 @@ internal sealed class WindowsSettingsWindow
             RequestedTheme = ElementTheme.Dark,
             IsTabStop = true,
         };
-        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WindowsLayout.SettingsTitleBarHeight) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WindowsWindowMetrics.SettingsTitleBarHeight) });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         _window = new Window
@@ -73,8 +73,8 @@ internal sealed class WindowsSettingsWindow
             IconSource = new FontIconSource
             {
                 Glyph = WindowsIcons.SettingsGlyph,
-                FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
-                FontSize = WindowsLayout.WindowTitleIconFontSize,
+                FontFamily = WindowsIcons.RegularFont,
+                FontSize = DesignTokens.MenuIconFontSize,
             },
         };
         _root.Children.Add(_titleBar);
@@ -91,7 +91,7 @@ internal sealed class WindowsSettingsWindow
         {
             PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
             IsPaneOpen = true,
-            OpenPaneLength = WindowsLayout.SettingsNavWidth,
+            OpenPaneLength = WindowsWindowMetrics.SettingsNavWidth,
             IsSettingsVisible = false,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsPaneToggleButtonVisible = false,
@@ -107,8 +107,8 @@ internal sealed class WindowsSettingsWindow
         _nav.Resources["NavigationViewContentGridBorderThickness"] = new Thickness(0);
         _nav.Resources["NavigationViewContentGridCornerRadius"] = new CornerRadius(0);
         _nav.Resources["NavigationViewContentBackground"] = transparent;
-        // 模板的图标槽高与字形元素的显式尺寸取同一个值：Viewbox 的等比缩放正好是 1，不再按槽高静默缩放。
-        _nav.Resources["NavigationViewItemOnLeftIconBoxHeight"] = WindowsLayout.WindowNavIconSlot;
+        // 模板的图标槽高与字形元素的显式尺寸取同一个值：Viewbox 的等比缩放正好是 1，不按槽高静默缩放。
+        _nav.Resources["NavigationViewItemOnLeftIconBoxHeight"] = DesignTokens.MenuIconSize;
 
         for (var index = 0; index < NavigationCategories.Length; index++)
         {
@@ -120,10 +120,10 @@ internal sealed class WindowsSettingsWindow
                 Icon = new FontIcon
                 {
                     Glyph = WindowsIcons.ForCategory(NavigationCategories[index].Key),
-                    FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
-                    FontSize = WindowsLayout.WindowNavIconFontSize,
-                    Width = WindowsLayout.WindowNavIconSlot,
-                    Height = WindowsLayout.WindowNavIconSlot,
+                    FontFamily = WindowsIcons.RegularFont,
+                    FontSize = DesignTokens.MenuIconFontSize,
+                    Width = DesignTokens.MenuIconSize,
+                    Height = DesignTokens.MenuIconSize,
                 },
                 Tag = index,
             });
@@ -192,10 +192,10 @@ internal sealed class WindowsSettingsWindow
         WindowsWindowChrome.SizeBeforeShow(
             _window,
             _ownerHandle,
-            WindowsLayout.SettingsWindowWidth,
-            WindowsLayout.SettingsWindowHeight,
-            WindowsLayout.SettingsWindowMinWidth,
-            WindowsLayout.SettingsWindowMinHeight);
+            WindowsWindowMetrics.SettingsWindowWidth,
+            WindowsWindowMetrics.SettingsWindowHeight,
+            WindowsWindowMetrics.SettingsWindowMinWidth,
+            WindowsWindowMetrics.SettingsWindowMinHeight);
     }
 
     /// <summary>首次布局后挂录制捕获并把焦点给根元素。</summary>
@@ -235,7 +235,7 @@ internal sealed class WindowsSettingsWindow
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>关闭开始前提交未失焦的预设文本;之后不再触发布局或焦点。</summary>
+    /// <summary>关闭开始前提交未失焦的预设文本;之后不触发布局或焦点。</summary>
     /// <param name="sender">AppWindow</param>
     /// <param name="args">关闭参数</param>
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)

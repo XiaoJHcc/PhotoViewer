@@ -55,6 +55,12 @@ internal sealed class WindowsControlBar : Grid
     private readonly PlacedPanel _commandHost;
     private readonly Dictionary<string, Button> _commands = new(StringComparer.Ordinal);
     private readonly List<string> _commandOrder = new();
+    private readonly SolidColorBrush _ratingConflictBrush;
+    private readonly SolidColorBrush _ratingClearBrush;
+    private readonly SolidColorBrush _ratingOnBrush;
+    private readonly SolidColorBrush _ratingOffBrush;
+    private readonly SolidColorBrush _commandActiveBrush;
+    private readonly SolidColorBrush _commandBackgroundBrush;
     private ImageFile? _currentFile;
     private bool _refreshPending;
     private bool _fileRefreshPending;
@@ -90,13 +96,22 @@ internal sealed class WindowsControlBar : Grid
         _openTools = openTools;
         _commandState = commandState;
 
+        _ratingConflictBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarConflict));
+        _ratingClearBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarClear));
+        _ratingOnBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarOn));
+        _ratingOffBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarOff));
+        _commandActiveBrush = new SolidColorBrush(
+            WindowsLayout.Token(DesignTokens.ColorToolbarCommandActiveForeground));
+        _commandBackgroundBrush = new SolidColorBrush(
+            WindowsLayout.Token(DesignTokens.ColorToolbarCommandBackground));
+
         // TOOLBAR-06：整个 EXIF 组(含块间留白)是一个点击目标，透明底让留白也能命中。
         _exifHost = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         _exifHost.Tapped += (_, _) => _openTools?.Invoke();
         _exifChrome = new Border
         {
             IsHitTestVisible = false,
-            Background = new SolidColorBrush(WindowsLayout.ExifBlockBackground),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorToolbarExifOverlay)),
             BorderBrush = null,
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(ExifBlockGeometry.CornerRadius),
@@ -215,7 +230,7 @@ internal sealed class WindowsControlBar : Grid
     internal void TapExifGroup() => _openTools?.Invoke();
 
     /// <summary>
-    /// 需要玻璃材质的控件形状(SHELL-12)：评分胶囊与每个命令圆按钮，圆角 22。
+    /// 需要玻璃材质的控件形状(SHELL-12)：评分胶囊与每个命令圆按钮，圆角取共享几何半径。
     /// 只返回可见、且与滚动视口相交的形状；工具区自身没有材质时，主窗口按这些矩形铺亚克力背板。
     /// </summary>
     /// <param name="relativeTo">坐标参照元素。</param>
@@ -269,7 +284,7 @@ internal sealed class WindowsControlBar : Grid
     }
 
     /// <summary>
-    /// 释放订阅；窗口关闭后不再处理投递中的刷新与形状复核。
+    /// 释放订阅；窗口关闭后停止处理投递中的刷新与形状复核。
     /// </summary>
     public void Detach()
     {
@@ -638,7 +653,7 @@ internal sealed class WindowsControlBar : Grid
             if (active)
             {
                 if (localForeground is not SolidColorBrush)
-                    glyph.Foreground = new SolidColorBrush(WindowsLayout.CommandActiveForeground);
+                    glyph.Foreground = _commandActiveBrush;
             }
             else if (localForeground is SolidColorBrush)
             {
@@ -729,7 +744,7 @@ internal sealed class WindowsControlBar : Grid
         var label = new TextBlock
         {
             FontSize = DesignTokens.ToolbarExifLabelFontSize,
-            Foreground = WindowsControlStyles.ThemeBrush(ExifLabelBrushKey, WindowsLayout.ExifLabelForeground),
+            Foreground = WindowsControlStyles.ThemeBrush(ExifLabelBrushKey, WindowsLayout.Token(DesignTokens.ColorTextSecondary)),
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -740,7 +755,7 @@ internal sealed class WindowsControlBar : Grid
             FontSize = DesignTokens.ToolbarExifValueFontSize,
             // TOOLBAR-05@win：小字号下半粗与常规难以区分，值取加粗。
             FontWeight = FontWeights.Bold,
-            Foreground = WindowsControlStyles.ThemeBrush(ExifValueBrushKey, WindowsLayout.ExifValueForeground),
+            Foreground = WindowsControlStyles.ThemeBrush(ExifValueBrushKey, WindowsLayout.Token(DesignTokens.ColorTextPrimary)),
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -882,7 +897,7 @@ internal sealed class WindowsControlBar : Grid
     private static FontIcon CreateCommandGlyph(string glyph) => new()
     {
         Glyph = glyph,
-        FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph)),
+        FontFamily = WindowsIcons.FontForGlyph(glyph),
         FontSize = DesignTokens.ToolbarCommandGlyphFontSize,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
@@ -895,7 +910,7 @@ internal sealed class WindowsControlBar : Grid
     /// </summary>
     /// <param name="stars">星数(0–5)</param>
     /// <returns>按钮内容。</returns>
-    private static Grid CreateRatingCommandContent(int stars)
+    private Grid CreateRatingCommandContent(int stars)
     {
         var host = new Grid
         {
@@ -914,7 +929,7 @@ internal sealed class WindowsControlBar : Grid
             Text = stars.ToString(),
             FontSize = DesignTokens.ToolbarRatingDigitFontSize,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(WindowsLayout.CommandButtonBackground),
+            Foreground = _commandBackgroundBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -936,7 +951,7 @@ internal sealed class WindowsControlBar : Grid
         var glyph = new TextBlock
         {
             Text = WindowsIcons.ClearGlyph,
-            FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+            FontFamily = WindowsIcons.RegularFont,
             FontSize = DesignTokens.ToolbarRatingGlyphFontSize,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -987,13 +1002,13 @@ internal sealed class WindowsControlBar : Grid
                 ? DesignTokens.ToolbarRatingClearGlyphFontSize
                 : DesignTokens.ToolbarRatingGlyphFontSize;
             var tint = value == 0
-                ? hasConflict ? WindowsLayout.StarConflict : WindowsLayout.StarClear
-                : on ? WindowsLayout.StarOn : WindowsLayout.StarOff;
+                ? hasConflict ? _ratingConflictBrush : _ratingClearBrush
+                : on ? _ratingOnBrush : _ratingOffBrush;
             slot.Glyph.Text = glyph;
-            slot.Glyph.FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph));
+            slot.Glyph.FontFamily = WindowsIcons.FontForGlyph(glyph);
             slot.Glyph.FontSize = size;
-            slot.Glyph.Foreground = new SolidColorBrush(tint);
-            slot.Glyph.Opacity = hasFile ? 1 : WindowsLayout.DisabledContentAlpha;
+            slot.Glyph.Foreground = tint;
+            slot.Glyph.Opacity = hasFile ? 1 : DesignTokens.ColorToolbarDisabledContentAlpha;
 
             var label = value == 0
                 ? hasConflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing

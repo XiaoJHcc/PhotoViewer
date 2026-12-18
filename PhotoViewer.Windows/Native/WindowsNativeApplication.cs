@@ -317,7 +317,7 @@ internal static class WindowsNativeApplication
         AppBootstrap.RegisterPerformanceBudget(new WindowsPerformanceBudget());
         AppBootstrap.RegisterLayoutCapabilities(phoneLayout: false, automaticCacheLimit: false);
         InitializeMemoryBudget(budgetProvider);
-        // 评分回写由共享 RatingService + XmpRatingStoreFactory 走强类型路径,旧 IXmpPlatformWriter 门面不再注入。
+        // 评分回写由共享 RatingService + XmpRatingStoreFactory 走强类型路径。
         if (isolated)
         {
             // 设置仓库由 App 在创建视图模型前建立并初始化，这里只重置隔离目录里的设置与数据库。

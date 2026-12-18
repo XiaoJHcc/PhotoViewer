@@ -31,10 +31,21 @@ namespace PhotoViewer.Windows.Native;
 /// 数据编排全部交给平台中立的 <see cref="AnalysisPresenter"/>(Windows/macOS/iPad 原生分析栏同一份):
 /// 只读库快路径、增强联动实时重算、未提取回退、租约、直方图与 cosine 参考点都在 presenter;
 /// 本类只做 Windows 侧的瓦片渲染、布局、准星与指针联动。细节预览用共享 <see cref="DisplayCrop"/>
-/// 从容器朝向的展示帧裁出显示朝向的 1:1 方块,不再自己复制方向表。
+/// 从容器朝向的展示帧裁出显示朝向的 1:1 方块；方向表由共享代码提供。
 /// </summary>
 internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
 {
+    private static readonly SolidColorBrush AnalysisLabelForegroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisBadgeForeground));
+    private static readonly SolidColorBrush AnalysisLabelBackgroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisBadgeBackground));
+    private static readonly SolidColorBrush AnalysisTileBackgroundBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisTileBackground));
+    private static readonly SolidColorBrush AnalysisTileBorderBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisTileBorder));
+    private static readonly SolidColorBrush AnalysisHighlightBrush =
+        new(WindowsLayout.Token(DesignTokens.ColorAnalysisHighlight));
+
     private readonly MainViewModel _main;
     private readonly PhotoLoadSession _session;
     private readonly Action<Rect?> _setHighlight;
@@ -103,7 +114,6 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         _tiles = new WindowsAnalysisTilePanel
         {
             Orientation = Orientation.Horizontal,
-            ItemSpacing = WindowsLayout.AnalysisSpacing,
         };
         // 边长由布局系统给出;变化后只重建细节预览裁剪图,绝不在布局回调里碰位图。
         _tiles.SideChanged = _ => UpdatePreviewTiles();
@@ -112,7 +122,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         _frame = new Border
         {
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Padding = new Thickness(WindowsLayout.AnalysisPadding),
+            Padding = new Thickness(AnalysisPanelGeometry.Padding),
             Child = _tiles,
         };
         Children.Add(_frame);
@@ -242,7 +252,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     /// <summary>验收专用:current cosine 角标文本。</summary>
     internal string CosineLabel => _cosineTile.LabelText;
 
-    /// <summary>验收专用:当前 cosine 参考点(32×32 网格坐标)。</summary>
+    /// <summary>验收专用:当前 cosine 参考点(共享网格坐标)。</summary>
     internal (int X, int Y)? CosineReferenceForAcceptance => (_presenter.RefGridX, _presenter.RefGridY);
 
     /// <summary>验收专用:DINO 两张诊断瓦片是否都已出图(PCA-RGB + Cosine)。</summary>
@@ -376,7 +386,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
 
     /// <summary>
     /// SHELL-12：与控制栏相邻时并入同一工具区——朝主图一侧与主轴两端各留 <see cref="ToolRegionGeometry.Padding"/>,
-    /// 靠控制栏一侧只留一份接缝 <see cref="ToolRegionGeometry.Spacing"/>,不再叠加面板自身的内边距。
+    /// 靠控制栏一侧只留一份接缝 <see cref="ToolRegionGeometry.Spacing"/>，不叠加面板自身的内边距。
     /// </summary>
     /// <param name="joined">是否紧邻控制栏。</param>
     internal void SetJoinedToControls(bool joined)
@@ -1041,19 +1051,19 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             var labelText = new TextBlock
             {
                 Text = label,
-                FontSize = WindowsLayout.AnalysisLabelFontSize,
-                Foreground = new SolidColorBrush(WindowsLayout.AnalysisLabelForeground),
+                FontSize = DesignTokens.AnalysisBadgeFontSize,
+                Foreground = AnalysisLabelForegroundBrush,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             var labelHost = new Border
             {
-                Background = new SolidColorBrush(WindowsLayout.AnalysisLabelBackground),
-                CornerRadius = new CornerRadius(WindowsLayout.AnalysisBadgeCornerRadius),
-                Height = WindowsLayout.AnalysisBadgeHeight,
-                Padding = new Thickness(WindowsLayout.AnalysisBadgePaddingX, 0, WindowsLayout.AnalysisBadgePaddingX, 0),
-                Margin = new Thickness(WindowsLayout.AnalysisBadgeInset),
+                Background = AnalysisLabelBackgroundBrush,
+                CornerRadius = new CornerRadius(AnalysisPanelGeometry.BadgeCornerRadius),
+                Height = AnalysisPanelGeometry.BadgeHeight,
+                Padding = new Thickness(DesignTokens.AnalysisBadgePaddingX, 0, DesignTokens.AnalysisBadgePaddingX, 0),
+                Margin = new Thickness(AnalysisPanelGeometry.BadgeInset),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
                 Child = labelText,
@@ -1070,11 +1080,11 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
             content.Children.Add(labelHost);
             _outer = new Border
             {
-                Background = new SolidColorBrush(WindowsLayout.AnalysisTileBackground),
+                Background = AnalysisTileBackgroundBrush,
                 BackgroundSizing = BackgroundSizing.InnerBorderEdge,
-                BorderBrush = new SolidColorBrush(WindowsLayout.AnalysisTileBorder),
-                BorderThickness = new Thickness(WindowsLayout.AnalysisTileBorderThickness),
-                CornerRadius = new CornerRadius(WindowsLayout.AnalysisTileCornerRadius),
+                BorderBrush = AnalysisTileBorderBrush,
+                BorderThickness = new Thickness(AnalysisPanelGeometry.TileBorderWidth),
+                CornerRadius = new CornerRadius(AnalysisPanelGeometry.TileCornerRadius),
                 Child = content,
             };
             Children.Add(_outer);
@@ -1204,8 +1214,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         public void SetHighlighted(bool highlighted)
         {
             _isHighlighted = highlighted;
-            _outer.BorderBrush = new SolidColorBrush(
-                highlighted ? WindowsLayout.AnalysisHighlightStroke : WindowsLayout.AnalysisTileBorder);
+            _outer.BorderBrush = highlighted ? AnalysisHighlightBrush : AnalysisTileBorderBrush;
             AutomationProperties.SetItemStatus(this,
                 highlighted ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden);
             AutomationProperties.SetHelpText(this, highlighted

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -24,6 +25,10 @@ internal sealed class WindowsShakeFieldView : Grid
 
     /// <summary>承载线段的画布;不参与命中测试。</summary>
     private readonly Canvas _canvas = new();
+
+    /// <summary>可复用的线段与画刷池，避免每次尺寸或数据变化重建上千条线。</summary>
+    private readonly List<Line> _lines = new();
+    private readonly List<SolidColorBrush> _lineBrushes = new();
 
     private ShakeField? _field;
     private bool _renderPending;
@@ -77,7 +82,7 @@ internal sealed class WindowsShakeFieldView : Grid
     /// </summary>
     private void Render()
     {
-        _canvas.Children.Clear();
+        HideLines();
         double width = ActualWidth;
         double height = ActualHeight;
         var field = _field;
@@ -95,6 +100,7 @@ internal sealed class WindowsShakeFieldView : Grid
         }
 
         float diagonal = field.Diagonal;
+        int lineCount = 0;
         for (var gy = 0; gy < Grid; gy++)
         {
             for (var gx = 0; gx < Grid; gx++)
@@ -130,15 +136,45 @@ internal sealed class WindowsShakeFieldView : Grid
                 double centerY = (gy + 0.5) * cellHeight;
                 double offsetX = Math.Cos(direction) * half;
                 double offsetY = Math.Sin(direction) * half;
-                _canvas.Children.Add(new Line
-                {
-                    X1 = centerX - offsetX,
-                    Y1 = centerY - offsetY,
-                    X2 = centerX + offsetX,
-                    Y2 = centerY + offsetY,
-                    Stroke = new SolidColorBrush(Color.FromArgb(0xFF, red, green, blue)),
-                    StrokeThickness = StrokeWidth,
-                });
+                var (line, brush) = LineAt(lineCount++);
+                line.X1 = centerX - offsetX;
+                line.Y1 = centerY - offsetY;
+                line.X2 = centerX + offsetX;
+                line.Y2 = centerY + offsetY;
+                brush.Color = Color.FromArgb(0xFF, red, green, blue);
+                line.Visibility = Visibility.Visible;
+            }
+        }
+    }
+
+    /// <summary>取第 index 条可复用线段；不足时新建并挂到画布，之后只改几何与颜色。</summary>
+    private (Line Line, SolidColorBrush Brush) LineAt(int index)
+    {
+        while (_lines.Count <= index)
+        {
+            var brush = new SolidColorBrush();
+            var line = new Line
+            {
+                Stroke = brush,
+                StrokeThickness = StrokeWidth,
+                Visibility = Visibility.Collapsed,
+            };
+            _lines.Add(line);
+            _lineBrushes.Add(brush);
+            _canvas.Children.Add(line);
+        }
+
+        return (_lines[index], _lineBrushes[index]);
+    }
+
+    /// <summary>收起池中尚未被本次渲染占用的线段。</summary>
+    private void HideLines()
+    {
+        foreach (var line in _lines)
+        {
+            if (line.Visibility == Visibility.Visible)
+            {
+                line.Visibility = Visibility.Collapsed;
             }
         }
     }

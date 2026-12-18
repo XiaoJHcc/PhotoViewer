@@ -73,33 +73,33 @@ internal sealed class WindowsThumbnailCard : Grid
         _rate = rate;
         _showSources = showSources;
 
-        // 星级、卡片底色与文字色只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用,不再逐次分配。
-        _starClearBrush = new SolidColorBrush(WindowsLayout.StarClear);
-        _starConflictBrush = new SolidColorBrush(WindowsLayout.StarConflict);
-        _starOnBrush = new SolidColorBrush(WindowsLayout.StarOn);
-        _starOffBrush = new SolidColorBrush(WindowsLayout.StarOff);
-        _cardBackgroundBrush = new SolidColorBrush(WindowsLayout.BlockBackground);
-        _cardSelectedBackgroundBrush = new SolidColorBrush(WindowsLayout.CardSelectedBackground);
-        _thumbnailWellBrush = new SolidColorBrush(WindowsLayout.ThumbnailWell);
-        _thumbnailSelectedWellBrush = new SolidColorBrush(WindowsLayout.ThumbnailSelectedWell);
-        _nameBrush = new SolidColorBrush(WindowsLayout.CardNameForeground);
-        _selectedNameBrush = new SolidColorBrush(WindowsLayout.CardSelectedNameForeground);
+        // 星级、卡片底色与文字色只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用。
+        _starClearBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarClear));
+        _starConflictBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarConflict));
+        _starOnBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarOn));
+        _starOffBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarOff));
+        _cardBackgroundBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardBackground));
+        _cardSelectedBackgroundBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSelectedBackground));
+        _thumbnailWellBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmThumbnailWell));
+        _thumbnailSelectedWellBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmThumbnailSelectedWell));
+        _nameBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardName));
+        _selectedNameBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSelectedName));
 
-        // FILM-05:卡片即实际可见的 90×135 单层底板,相邻卡片的 6 点间距由列表的 StackLayout.Spacing 给出。
-        Width = WindowsLayout.CardWidth;
-        Height = WindowsLayout.CardHeight;
+        // FILM-05:卡片即实际可见的单层底板,相邻卡片的间距由列表的 StackLayout.Spacing 给出。
+        Width = DesignTokens.FilmCardWidth;
+        Height = DesignTokens.FilmCardHeight;
 
-        // 纵向节奏取卡片坐标:照片 5..85、文件名 89(高 12)、第二行 103(高 11)、星级 116(高 14),底部留 5。
+        // 纵向节奏取卡片坐标令牌:缩略图、文件名、第二行与星级自上而下贴合。
         var content = new StackPanel
         {
-            Margin = new Thickness(0, WindowsLayout.CardThumbInset, 0, 0),
+            Margin = new Thickness(0, DesignTokens.FilmCardThumbInset, 0, 0),
             Spacing = 0,
         };
-        double nameGap = WindowsLayout.CardNameY - WindowsLayout.CardThumbInset - WindowsLayout.ThumbnailSize;
+        double nameGap = DesignTokens.FilmCardNameY - DesignTokens.FilmCardThumbInset - DesignTokens.FilmThumbSize;
         double secondLineGap =
-            WindowsLayout.CardSecondLineY - WindowsLayout.CardNameY - WindowsLayout.CardNameHeight;
+            DesignTokens.FilmCardSecondLineY - DesignTokens.FilmCardNameY - DesignTokens.FilmCardNameHeight;
         double starGap =
-            WindowsLayout.CardStarY - WindowsLayout.CardSecondLineY - WindowsLayout.CardSecondLineHeight;
+            DesignTokens.FilmCardStarY - DesignTokens.FilmCardSecondLineY - DesignTokens.FilmCardSecondLineHeight;
 
         _photo = new Image
         {
@@ -124,7 +124,7 @@ internal sealed class WindowsThumbnailCard : Grid
         _placeholder = new TextBlock
         {
             Text = WindowsIcons.PhotoPlaceholderGlyph,
-            FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+            FontFamily = WindowsIcons.RegularFont,
             FontSize = DesignTokens.FilmCardPlaceholderGlyphFontSize,
             Foreground = new SolidColorBrush(secondaryColor),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -132,19 +132,19 @@ internal sealed class WindowsThumbnailCard : Grid
         };
         _shakeBadge = new Border
         {
-            Width = WindowsLayout.ShakeBadgeSize,
-            Height = WindowsLayout.ShakeBadgeSize,
-            Background = new SolidColorBrush(WindowsLayout.ShakeBadgeBackground),
-            CornerRadius = new CornerRadius(WindowsLayout.ShakeBadgeCornerRadius),
+            Width = DesignTokens.FilmCardBadgeSize,
+            Height = DesignTokens.FilmCardBadgeSize,
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmShakeBadge)),
+            CornerRadius = new CornerRadius(DesignTokens.FilmCardBadgeCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, WindowsLayout.ShakeBadgeInset,
-                WindowsLayout.ShakeBadgeInset, 0),
+            Margin = new Thickness(0, DesignTokens.FilmCardBadgeInset,
+                DesignTokens.FilmCardBadgeInset, 0),
             Visibility = Visibility.Collapsed,
             Child = new TextBlock
             {
                 Text = Strings.Rating.CardShake,
-                FontSize = WindowsLayout.ShakeBadgeFontSize,
+                FontSize = DesignTokens.FilmCardBadgeFontSize,
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -155,18 +155,18 @@ internal sealed class WindowsThumbnailCard : Grid
             },
         };
 
-        // 缩略图槽的尺寸就是照片的可见边界:Image 不设尺寸时会按位图自然大小铺开(实测 83×58 DIP),
-        // 撑出 80×80 的槽位。给容器定死尺寸,Image 与槽、抖动徽标共用同一坐标系。
+        // 缩略图槽的尺寸就是照片的可见边界:Image 不设尺寸时会按位图自然大小铺开,
+        // 撑出槽位。给容器定死尺寸,Image 与槽、抖动徽标共用同一坐标系。
         var photoHost = new Grid
         {
-            Width = WindowsLayout.ThumbnailSize,
-            Height = WindowsLayout.ThumbnailSize,
+            Width = DesignTokens.FilmThumbSize,
+            Height = DesignTokens.FilmThumbSize,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         _photoWell = new Border
         {
             Background = _thumbnailWellBrush,
-            CornerRadius = new CornerRadius(WindowsLayout.ThumbnailCornerRadius),
+            CornerRadius = new CornerRadius(DesignTokens.FilmThumbCornerRadius),
         };
         photoHost.Children.Add(_photoWell);
         photoHost.Children.Add(_photo);
@@ -177,36 +177,36 @@ internal sealed class WindowsThumbnailCard : Grid
 
         _name = new TextBlock
         {
-            Width = WindowsLayout.CardNameWidth,
-            FontSize = WindowsLayout.CardNameFontSize,
+            Width = DesignTokens.FilmCardNameWidth,
+            FontSize = DesignTokens.FilmCardNameFontSize,
             FontWeight = FontWeights.SemiBold,
             Foreground = _nameBrush,
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextAlignment = TextAlignment.Center,
-            LineHeight = WindowsLayout.CardNameHeight,
+            LineHeight = DesignTokens.FilmCardNameHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 照片底边 85 → 文件名顶 89。
+            // 照片底边之后落到文件名顶。
             Margin = new Thickness(0, nameGap, 0, 0),
         };
         content.Children.Add(_name);
 
         _secondLine = new TextBlock
         {
-            Width = WindowsLayout.CardSecondLineWidth,
-            FontSize = WindowsLayout.CardSecondLineFontSize,
+            Width = DesignTokens.FilmCardSecondLineWidth,
+            FontSize = DesignTokens.FilmCardSecondLineFontSize,
             FontWeight = FontWeights.Bold,
             Foreground = _nameBrush,
-            LineHeight = WindowsLayout.CardSecondLineHeight,
+            LineHeight = DesignTokens.FilmCardSecondLineHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        // 相似聚类用:第二行文本叠在 80 宽的柱状进度条上(Excel 风格);主缩略图列表不显示条。
+        // 相似聚类用:第二行文本叠在第二行宽度的柱状进度条上(Excel 风格);主缩略图列表不显示条。
         _secondLineTrack = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.SecondLineTrack),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSecondLineTrack)),
             CornerRadius = new CornerRadius(DesignTokens.FilmCardSecondLineBarCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -214,7 +214,7 @@ internal sealed class WindowsThumbnailCard : Grid
         };
         _secondLineFill = new Border
         {
-            Background = new SolidColorBrush(WindowsLayout.SecondLineFill),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSecondLineFill)),
             CornerRadius = new CornerRadius(DesignTokens.FilmCardSecondLineBarCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -223,10 +223,10 @@ internal sealed class WindowsThumbnailCard : Grid
         };
         var secondLineHost = new Grid
         {
-            Width = WindowsLayout.CardSecondLineWidth,
-            Height = WindowsLayout.CardSecondLineHeight,
+            Width = DesignTokens.FilmCardSecondLineWidth,
+            Height = DesignTokens.FilmCardSecondLineHeight,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 文件名行(高 12)之后落到 103。
+            // 文件名行之后落到第二行。
             Margin = new Thickness(0, secondLineGap, 0, 0),
         };
         secondLineHost.Children.Add(_secondLineTrack);
@@ -238,9 +238,9 @@ internal sealed class WindowsThumbnailCard : Grid
         {
             Orientation = Orientation.Horizontal,
             Spacing = 0,
-            Height = WindowsLayout.CardStarSize,
+            Height = DesignTokens.FilmCardStarSize,
             HorizontalAlignment = HorizontalAlignment.Center,
-            // 第二行(高 11)之后落到星级 116;底部余 5,不压 13 点圆角。
+            // 第二行之后落到星级;底部余量不压卡片圆角。
             Margin = new Thickness(0, starGap, 0, 0),
         };
         for (var star = 0; star <= 5; star++)
@@ -249,7 +249,7 @@ internal sealed class WindowsThumbnailCard : Grid
             // 字形每张卡片只建一次;Refresh 只改文本、字号与前景色。
             var glyph = new TextBlock
             {
-                FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
+                FontFamily = WindowsIcons.RegularFont,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -262,7 +262,7 @@ internal sealed class WindowsThumbnailCard : Grid
             };
             var compositor = ElementCompositionPreview.GetElementVisual(shadowHost).Compositor;
             var dropShadow = compositor.CreateDropShadow();
-            dropShadow.Color = WindowsLayout.CardSelectedStarShadow;
+            dropShadow.Color = WindowsLayout.Token(DesignTokens.ColorFilmCardSelectedStarShadow);
             dropShadow.BlurRadius = (float)DesignTokens.FilmCardStarShadowBlur;
             dropShadow.Offset = new Vector3(0f, (float)DesignTokens.FilmCardStarShadowOffsetY, 0f);
             dropShadow.Opacity = 0f;
@@ -280,8 +280,8 @@ internal sealed class WindowsThumbnailCard : Grid
             glyphHost.Children.Add(glyph);
             var button = new Button
             {
-                Width = WindowsLayout.CardStarSize,
-                Height = WindowsLayout.CardStarSize,
+                Width = DesignTokens.FilmCardStarSize,
+                Height = DesignTokens.FilmCardStarSize,
                 Padding = new Thickness(0),
                 BorderThickness = new Thickness(0),
                 Content = glyphHost,
@@ -300,11 +300,11 @@ internal sealed class WindowsThumbnailCard : Grid
 
         _surface = new Border
         {
-            Width = WindowsLayout.CardWidth,
-            Height = WindowsLayout.CardHeight,
+            Width = DesignTokens.FilmCardWidth,
+            Height = DesignTokens.FilmCardHeight,
             Background = _cardBackgroundBrush,
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(WindowsLayout.CardCornerRadius),
+            CornerRadius = new CornerRadius(DesignTokens.FilmCardCornerRadius),
             Child = content,
         };
 
@@ -377,14 +377,14 @@ internal sealed class WindowsThumbnailCard : Grid
         var file = _file;
         _name.Text = file.DisplayName;
         ToolTipService.SetToolTip(_name, file.DisplayName);
-        var secondLine = _secondLineText ?? file.PhotoDate?.ToString("MM-dd HH:mm") ?? string.Empty;
+        var secondLine = _secondLineText ?? ShotTimeText.FormatShortShotTime(file.PhotoDate) ?? string.Empty;
         _secondLine.Text = secondLine;
         ToolTipService.SetToolTip(_secondLine, _secondLineText == null ? ShotTimeText.FormatShotTime(file.PhotoDate) : null);
         bool hasProgress = _secondLineProgress.HasValue;
         _secondLineTrack.Visibility = hasProgress ? Visibility.Visible : Visibility.Collapsed;
         _secondLineFill.Visibility = hasProgress ? Visibility.Visible : Visibility.Collapsed;
         _secondLineFill.Width = hasProgress
-            ? Math.Clamp(_secondLineProgress!.Value, 0, 1) * WindowsLayout.CardSecondLineWidth
+            ? Math.Clamp(_secondLineProgress!.Value, 0, 1) * DesignTokens.FilmCardSecondLineWidth
             : 0;
 
         var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
@@ -422,10 +422,10 @@ internal sealed class WindowsThumbnailCard : Grid
             glyph.Text = star == 0
                 ? hasConflict ? WindowsIcons.WarningGlyph : WindowsIcons.ClearGlyph
                 : on ? WindowsIcons.StarGlyph : WindowsIcons.StarOutlineGlyph;
-            glyph.FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph.Text));
+            glyph.FontFamily = WindowsIcons.FontForGlyph(glyph.Text);
             glyph.FontSize = star == 0
-                ? hasConflict ? WindowsLayout.CardStarFontSize : DesignTokens.FilmCardClearGlyphSize
-                : WindowsLayout.CardStarFontSize;
+                ? hasConflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize
+                : DesignTokens.FilmCardStarFontSize;
             glyph.Foreground = star == 0
                 ? hasConflict ? _starConflictBrush : isCurrent ? _selectedNameBrush : _starClearBrush
                 : on ? _starOnBrush : isCurrent ? _selectedNameBrush : _starOffBrush;

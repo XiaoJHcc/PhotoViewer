@@ -18,8 +18,8 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 筛选控件（FILTER-01）：排序方式、排序方向与星级筛选各占一枚弹出按钮。
-/// 桌面行布局是三枚独立 28 高胶囊（FILTER-07）——各按自然宽紧凑排布、带右侧下拉箭头，
-/// 空间不足时回退为 28 高单行胶囊；列布局固定为 90×44 双行单胶囊，按 FILTER-04 排条件 / 张数，
+/// 桌面行布局是三枚独立胶囊（FILTER-07）——各按自然宽紧凑排布、带右侧下拉箭头，
+/// 空间不足时回退为同高单行胶囊；列布局固定为胶片卡片宽的双行单胶囊，按 FILTER-04 排条件 / 张数，
 /// 并按 FILTER-08 在右端留出下拉尖。
 /// 排序、方向、星级快捷区与星级多选区一律使用 <see cref="ToggleMenuFlyoutItem"/>，
 /// 以勾选标记表达选中态；排序、方向与星级快捷区由共享状态维持组内互斥（FILTER-08）。
@@ -52,7 +52,7 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>行布局三枚按钮的圆角（高度一半）。</summary>
     private static readonly double RowButtonCornerRadius = RowButtonHeight / 2;
 
-    /// <summary>行布局按钮除文字外占用的水平空间：左右内边距（含 1 点描边）、箭头间距与箭头。</summary>
+    /// <summary>行布局按钮除文字外占用的水平空间：左右内边距（含按钮描边）、箭头间距与箭头。</summary>
     private static readonly double RowEntryChrome = DesignTokens.DropdownPaddingLeft
         + DesignTokens.DropdownChevronRightInset + DesignTokens.FilterCapsuleChevronGap
         + DesignTokens.DropdownChevronSize;
@@ -278,7 +278,7 @@ internal sealed class WindowsFilterBar : Panel
     internal FontIcon CapsuleChevron => _capsuleChevron
         ?? throw new InvalidOperationException("单胶囊下拉尖尚未构造。");
 
-    /// <summary>验收专用：单胶囊右端承载下拉尖的固定 9×9 布局槽。</summary>
+    /// <summary>验收专用：单胶囊右端承载下拉尖的固定布局槽。</summary>
     internal Grid CapsuleChevronSlot => _capsuleChevronSlot
         ?? throw new InvalidOperationException("单胶囊下拉尖布局槽尚未构造。");
 
@@ -735,7 +735,7 @@ internal sealed class WindowsFilterBar : Panel
 
     /// <summary>
     /// FILTER-04/08：行布局按钮单行——条件在左并允许截断，可选张数在右以较小次级文字完整显示，
-    /// 最右是下拉箭头。内容水平内边距按 12−1 / 10−1 折算，加上按钮 1 点描边后落在 12 与 10 点位置。
+    /// 最右是下拉箭头。内容水平内边距按下拉令牌折算，加上按钮描边后落在胶囊左右内边距位置。
     /// </summary>
     /// <param name="label">当前选项或星级条件，单行尾部省略。</param>
     /// <param name="count">星级按钮的结果张数；排序与方向为 null。</param>
@@ -779,14 +779,14 @@ internal sealed class WindowsFilterBar : Panel
 
     /// <summary>
     /// 下拉箭头：Fluent common.chevronDown，字号与右缘内缩取 dropdown 令牌。
-    /// 外层 9×9 布局槽严格占位，字形盒以负外边距在槽内无裁切居中，槽左边距即箭头间距。
+    /// 外层固定布局槽严格占位，字形盒以负外边距在槽内无裁切居中，槽左边距即箭头间距。
     /// </summary>
     /// <returns>布局槽与其中的箭头图标。</returns>
     private static (Grid Slot, FontIcon Glyph) CreateFilterChevron()
     {
         var glyph = new FontIcon
         {
-            FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(WindowsIcons.ChevronDownGlyph)),
+            FontFamily = WindowsIcons.FontForGlyph(WindowsIcons.ChevronDownGlyph),
             Glyph = WindowsIcons.ChevronDownGlyph,
             FontSize = DesignTokens.DropdownChevronSize,
             Foreground = TokenBrush(DesignTokens.ColorDropdownChevron),
@@ -809,8 +809,8 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>
     /// FILTER-04/08：单胶囊左侧条件与张数、右侧留出垂直居中的下拉尖。
     /// 列布局为双行左对齐，行布局窄宽回退为单行（左条件、右张数 + 箭头）。
-    /// 按钮自身撑满完整胶囊，水平外边距按 12−1 / 10−1 折算后，
-    /// 文字左缘与箭头槽右缘分别落在胶囊的 12 与 10 点位置。
+    /// 按钮自身撑满完整胶囊，水平外边距按下拉令牌与描边折算后，
+    /// 文字左缘与箭头槽右缘分别落在胶囊的左右内边距位置。
     /// </summary>
     /// <param name="label">当前星级条件，单行尾部省略。</param>
     /// <param name="count">结果张数，不截断。</param>
@@ -948,7 +948,7 @@ internal sealed class WindowsFilterBar : Panel
     }
 
 #if PHOTOVIEWER_DINO
-    /// <summary>开关按本次落位取高与半圆端：行布局 28 / 列布局 44。</summary>
+    /// <summary>开关按本次落位取共享行/列高度与半圆端。</summary>
     /// <param name="frames">本次落位结果。</param>
     private void ApplyToggleMetrics(WideFilterFrames frames)
     {
@@ -1116,7 +1116,7 @@ internal sealed class WindowsFilterBar : Panel
     /// <returns>可直接作为 <c>MenuFlyoutItem.Icon</c> 的图标元素。</returns>
     private static FontIcon CreateMenuIcon(string glyph) => new()
     {
-        FontFamily = new FontFamily(WindowsIcons.FontFamilyForGlyph(glyph)),
+        FontFamily = WindowsIcons.FontForGlyph(glyph),
         Glyph = glyph,
         FontSize = DesignTokens.MenuIconFontSize,
     };

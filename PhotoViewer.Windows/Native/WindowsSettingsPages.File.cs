@@ -17,7 +17,7 @@ internal sealed partial class WindowsSettingsPages
             _settings.FileFormats,
             item => BuildFormatRow((SettingsViewModel.FileFormatItem)item),
             _settings.MoveFileFormat,
-            WindowsLayout.SettingsListRowHeightTall);
+            WindowsWindowMetrics.SettingsListRowHeightTall);
         _detach.Add(formats.Detach);
 
         var sameName = NewToggle(_settings.SameNameAsOnePhoto, value => _settings.SameNameAsOnePhoto = value);
@@ -112,7 +112,7 @@ internal sealed partial class WindowsSettingsPages
             Strings.Settings.FilePreloadCenter, null, NumberBoxWithUnit(center, PhotoUnit)));
         cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FilePreloadDelay, delaySlider, delayValue));
 
-        var formatGroup = new StackPanel { Spacing = WindowsLayout.SettingsCardGap };
+        var formatGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         formatGroup.Children.Add(WindowsSettingsCard.Card(formats, new Thickness(4)));
 
         var sameNameCard = WindowsSettingsCard.ToggleRow(

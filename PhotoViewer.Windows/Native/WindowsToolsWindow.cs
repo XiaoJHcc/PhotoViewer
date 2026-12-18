@@ -56,7 +56,7 @@ internal sealed class WindowsToolsWindow
             RequestedTheme = ElementTheme.Dark,
             IsTabStop = true,
         };
-        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WindowsLayout.SettingsTitleBarHeight) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WindowsWindowMetrics.SettingsTitleBarHeight) });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         _window = new Window
@@ -75,8 +75,8 @@ internal sealed class WindowsToolsWindow
             IconSource = new FontIconSource
             {
                 Glyph = WindowsIcons.ToolsGlyph,
-                FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
-                FontSize = WindowsLayout.WindowTitleIconFontSize,
+                FontFamily = WindowsIcons.RegularFont,
+                FontSize = DesignTokens.MenuIconFontSize,
             },
         };
         _root.Children.Add(_titleBar);
@@ -97,7 +97,7 @@ internal sealed class WindowsToolsWindow
         {
             PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
             IsPaneOpen = true,
-            OpenPaneLength = WindowsLayout.SettingsNavWidth,
+            OpenPaneLength = WindowsWindowMetrics.SettingsNavWidth,
             IsSettingsVisible = false,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsPaneToggleButtonVisible = false,
@@ -112,22 +112,22 @@ internal sealed class WindowsToolsWindow
         _nav.Resources["NavigationViewContentGridBorderThickness"] = new Thickness(0);
         _nav.Resources["NavigationViewContentGridCornerRadius"] = new CornerRadius(0);
         _nav.Resources["NavigationViewContentBackground"] = transparent;
-        // 模板的图标槽高与字形元素的显式尺寸取同一个值：Viewbox 的等比缩放正好是 1，不再按槽高静默缩放。
-        _nav.Resources["NavigationViewItemOnLeftIconBoxHeight"] = WindowsLayout.WindowNavIconSlot;
+        // 模板的图标槽高与字形元素的显式尺寸取同一个值：Viewbox 的等比缩放正好是 1，不按槽高静默缩放。
+        _nav.Resources["NavigationViewItemOnLeftIconBoxHeight"] = DesignTokens.MenuIconSize;
 
         for (var index = 0; index < NavigationCategories.Length; index++)
         {
-            // 分类图标显式尺寸：字号取菜单同一标称值，宽高取图标槽，模板 Viewbox 不再缩放字形。
+            // 分类图标显式尺寸：字号取菜单同一标称值，宽高取图标槽，模板 Viewbox 不缩放字形。
             var item = new NavigationViewItem
             {
                 Content = NavigationCategories[index].Title,
                 Icon = new FontIcon
                 {
                     Glyph = WindowsIcons.ForToolCategory(NavigationCategories[index].Key),
-                    FontFamily = new FontFamily(WindowsIcons.RegularFontFamily),
-                    FontSize = WindowsLayout.WindowNavIconFontSize,
-                    Width = WindowsLayout.WindowNavIconSlot,
-                    Height = WindowsLayout.WindowNavIconSlot,
+                    FontFamily = WindowsIcons.RegularFont,
+                    FontSize = DesignTokens.MenuIconFontSize,
+                    Width = DesignTokens.MenuIconSize,
+                    Height = DesignTokens.MenuIconSize,
                 },
                 Tag = NavigationCategories[index].Page,
             };
@@ -385,10 +385,10 @@ internal sealed class WindowsToolsWindow
         WindowsWindowChrome.SizeBeforeShow(
             _window,
             _ownerHandle,
-            WindowsLayout.ToolsWindowWidth,
-            WindowsLayout.ToolsWindowHeight,
-            WindowsLayout.ToolsWindowMinWidth,
-            WindowsLayout.ToolsWindowMinHeight);
+            DesignTokens.ToolsWindowDefaultWidthWindows,
+            DesignTokens.ToolsWindowDefaultHeight,
+            DesignTokens.ToolsWindowMinWidthWindows,
+            DesignTokens.ToolsWindowMinHeightWindows);
     }
 }
 

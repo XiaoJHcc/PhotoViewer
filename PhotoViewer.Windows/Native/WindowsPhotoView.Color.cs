@@ -31,7 +31,7 @@ internal sealed partial class WindowsPhotoView
                           v.g <= 0.04045 ? v.g / 12.92 : pow(max(0, (v.g + 0.055) / 1.055), 2.4),
                           v.b <= 0.04045 ? v.b / 12.92 : pow(max(0, (v.b + 0.055) / 1.055), 2.4));
         }
-        // 交换链内的亚克力区段已是与 XAML 亚克力同一份编码,不再走显示器转换;圆角按与合成阶段同一套 SDF 判定。
+        // 交换链内的亚克力区段已是与 XAML 亚克力同一份编码,不走显示器转换;圆角按与合成阶段同一套 SDF 判定。
         bool BackdropCovers(float2 pixel)
         {
             [loop] for (int i = 0; i < (int)backdropCount.x; i++)

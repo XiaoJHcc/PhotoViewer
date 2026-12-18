@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -17,14 +18,11 @@ using Windows.UI.ViewManagement;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 原生胶片条:单行/单列虚拟化列表 + 卡片池 + 可见区上报 + 350ms 三次缓出定位
-/// (契约 FILM-01/02/04/05)。业务索引即几何顺序,项距由 <see cref="WindowsLayout"/> 固定。
+/// 原生胶片条:单行/单列虚拟化列表 + 卡片池 + 可见区上报 + 共享缓出定位
+/// (契约 FILM-01/02/04/05)。业务索引即几何顺序,项距由共享 <see cref="FilmstripGeometry"/> 给出。
 /// </summary>
 internal sealed class WindowsFilmstripView : Grid
 {
-    /// <summary>定位动画时长(契约 FILM-02)。</summary>
-    private const double LocateAnimationMilliseconds = DesignTokens.MotionFilmScrollDuration;
-
     /// <summary>可见区外额外加载的卡片数。</summary>
     private const int VisibleRangeOverscan = 2;
 
@@ -50,7 +48,7 @@ internal sealed class WindowsFilmstripView : Grid
     private double? _pendingOffsetRestore;
 
     private DispatcherQueueTimer? _animationTimer;
-    private DateTime _animationStartedAt;
+    private double _animationStartedAt;
     private double _animationFrom;
     private double _animationTo;
     private bool _isRowLayout = true;
@@ -90,8 +88,8 @@ internal sealed class WindowsFilmstripView : Grid
             VerticalScrollMode = ScrollMode.Disabled,
             // ZoomMode 默认 Enabled,会让 ScrollViewer 用无限尺寸测量内容,虚拟化容器的测量因此失败
             ZoomMode = ZoomMode.Disabled,
-            // 上下布局时文件栏行高由胶片条决定,滚动区固定最小高 155 点
-            MinHeight = WindowsLayout.FilmstripMinHeight,
+            // 上下布局时文件栏行高由胶片条决定,滚动区最小高取 film.band.height 令牌
+            MinHeight = DesignTokens.FilmBandHeight,
         };
         _scroll.ViewChanged += (_, _) => ReportVisibleRange();
 
@@ -141,7 +139,7 @@ internal sealed class WindowsFilmstripView : Grid
 
         _isRowLayout = isRowLayout;
         ApplyOrientation();
-        // 项距随方向变化(96 ↔ 144),旧偏移已无意义;按当前项重新定位,而不是把列表甩回顶部
+        // 项距随方向变化，旧偏移已无意义;按当前项重新定位,而不是把列表甩回顶部
         ScrollToCurrentAnimated();
         ReportVisibleRange();
     }
@@ -171,16 +169,16 @@ internal sealed class WindowsFilmstripView : Grid
 
     /// <summary>列表主轴前导内边距:行布局取左内边距,列布局取筛选区高度(不小于常规上内边距)。</summary>
     private double EffectiveTopPad
-        => _isRowLayout ? WindowsLayout.FilmstripPadTop : Math.Max(WindowsLayout.FilmstripPadTop, _topLeadInset);
+        => _isRowLayout ? FilmstripGeometry.TopPadding : Math.Max(FilmstripGeometry.TopPadding, _topLeadInset);
 
     /// <summary>列表容器的外边距:交叉轴取固定内边距,主轴前导在列布局让出筛选区。</summary>
     /// <returns>容器外边距。</returns>
     private Thickness RepeaterMargin()
-        => new(WindowsLayout.FilmstripPadLeft, EffectiveTopPad,
-            WindowsLayout.FilmstripPadRight, WindowsLayout.FilmstripPadBottom);
+        => new(FilmstripGeometry.HorizontalPadding, EffectiveTopPad,
+            FilmstripGeometry.HorizontalPadding, FilmstripGeometry.BottomPadding);
 
     /// <summary>
-    /// 按当前照片定位(350ms 三次缓出;仅 FILM-01 的显式请求调用)。
+    /// 按当前照片定位（共享 FilmstripAnimation 缓出；仅 FILM-01 的显式请求调用）。
     /// 请求可能早于布局到达(启动期/换文件夹时 extent 与 viewport 还是 0),也可能被紧随其后的
     /// 列表重建把偏移清回 0(`ReloadItems` 会重置 ItemsSource)。因此请求记账后由布局回调收敛:
     /// 偏移真正落到目标才销账,否则下一次布局继续补做,最多 <see cref="LocateMaxAttempts"/> 次。
@@ -251,11 +249,11 @@ internal sealed class WindowsFilmstripView : Grid
             return;
         }
 
-        var pitch = _isRowLayout ? WindowsLayout.CardPitchHorizontal : WindowsLayout.CardPitchVertical;
-        var cardLength = _isRowLayout ? WindowsLayout.CardWidth : WindowsLayout.CardHeight;
+        var pitch = FilmstripGeometry.Step(_isRowLayout);
+        var cardLength = _isRowLayout ? FilmstripGeometry.CardWidth : FilmstripGeometry.CardHeight;
         // ItemsRepeater 的 Margin 会把整块内容内缩:第一张卡片从 pad 而不是 0 开始,
         // 居中目标和"extent 是否盖住目标项"都必须带上这段前导内边距。
-        var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : EffectiveTopPad;
+        var pad = _isRowLayout ? FilmstripGeometry.HorizontalPadding : EffectiveTopPad;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
         var extent = _isRowLayout ? _scroll.ExtentWidth : _scroll.ExtentHeight;
         if (viewport <= 0 || extent <= 0)
@@ -268,11 +266,8 @@ internal sealed class WindowsFilmstripView : Grid
         var covered = extent + 1 >= pad + index * pitch + cardLength;
         var current = _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;
         // 居中使用卡片自身长度,不是含显式间距的步长;否则卡片会比视口中心偏后半个间距。
-        var target = Math.Clamp(
-            pad + (index * pitch) + ((cardLength - viewport) / 2),
-            0,
-            Math.Max(0, extent - viewport));
-        if (Math.Abs(current - target) < 1)
+        var target = FilmstripGeometry.CenterOffset(pad + index * pitch, cardLength, viewport, extent);
+        if (FilmstripAnimation.IsNegligible(0, current, 0, target))
         {
             if (covered)
             {
@@ -380,8 +375,8 @@ internal sealed class WindowsFilmstripView : Grid
     {
         // 每个容器各配一份 StackLayout:虚拟化算法把已实现区间存在 Layout 自己身上,
         // 新旧容器共用一份会把上一个容器的实现状态当成当前状态。
-        // 卡片外框即实际卡片,显式间距由布局给出;步进保持 96/144(FILM-05)。
-        _stackLayout = new StackLayout { Spacing = WindowsLayout.CardSpacing };
+        // 卡片外框即实际卡片,步进与显式间距由共享 FilmstripGeometry 给出。
+        _stackLayout = new StackLayout { Spacing = FilmstripGeometry.Spacing };
         ApplyOrientation();
         ApplyScrollBarTopInset();
         return new ItemsRepeater
@@ -449,7 +444,7 @@ internal sealed class WindowsFilmstripView : Grid
         }
 
         var clamped = Math.Clamp(target, 0, Math.Max(0, extent - viewport));
-        if (Math.Abs(MainAxisOffset - clamped) < 1)
+        if (FilmstripAnimation.IsNegligible(0, MainAxisOffset, 0, clamped))
         {
             _pendingOffsetRestore = null;
             return;
@@ -535,10 +530,10 @@ internal sealed class WindowsFilmstripView : Grid
             return;
         }
 
-        var pitch = _isRowLayout ? WindowsLayout.CardPitchHorizontal : WindowsLayout.CardPitchVertical;
+        var pitch = FilmstripGeometry.Step(_isRowLayout);
         var offset = _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;
         var viewport = _isRowLayout ? _scroll.ViewportWidth : _scroll.ViewportHeight;
-        var pad = _isRowLayout ? WindowsLayout.FilmstripPadLeft : EffectiveTopPad;
+        var pad = _isRowLayout ? FilmstripGeometry.HorizontalPadding : EffectiveTopPad;
 
         var first = Math.Clamp((int)Math.Floor((offset - pad) / pitch) - VisibleRangeOverscan, 0, files.Count - 1);
         var last = Math.Clamp((int)Math.Ceiling((offset + viewport - pad) / pitch) + VisibleRangeOverscan,
@@ -582,7 +577,7 @@ internal sealed class WindowsFilmstripView : Grid
     /// <summary>启动定位动画(三次缓出,latest-wins)。</summary>
     private void StartAnimation(double from, double to)
     {
-        if (Math.Abs(to - from) < 1)
+        if (FilmstripAnimation.IsNegligible(0, from, 0, to))
         {
             return;
         }
@@ -590,7 +585,7 @@ internal sealed class WindowsFilmstripView : Grid
         StopAnimation();
         _animationFrom = from;
         _animationTo = to;
-        _animationStartedAt = DateTime.UtcNow;
+        _animationStartedAt = NowSeconds();
         _isAnimating = true;
 
         _animationTimer ??= DispatcherQueue.CreateTimer();
@@ -617,10 +612,8 @@ internal sealed class WindowsFilmstripView : Grid
     /// <summary>定位动画每帧推进。</summary>
     private void OnAnimationTick(DispatcherQueueTimer sender, object args)
     {
-        var elapsed = (DateTime.UtcNow - _animationStartedAt).TotalMilliseconds;
-        var progress = Math.Clamp(elapsed / LocateAnimationMilliseconds, 0, 1);
-        var eased = 1 - Math.Pow(1 - progress, 3);
-        var offset = _animationFrom + ((_animationTo - _animationFrom) * eased);
+        var progress = FilmstripAnimation.Progress(_animationStartedAt, NowSeconds());
+        var offset = FilmstripAnimation.Interpolate(_animationFrom, _animationTo, progress);
 
         if (_isRowLayout)
         {
@@ -641,6 +634,9 @@ internal sealed class WindowsFilmstripView : Grid
         // 动画期间列表可能被重建(ItemsSource 归零会把偏移清回 0),收尾时复核一次
         TryApplyLocate();
     }
+
+    /// <summary>单调时钟秒数，供共享 <see cref="FilmstripAnimation"/> 求进度。</summary>
+    private static double NowSeconds() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     /// <summary>列表属性变化:筛选结果变化时重建。</summary>
     private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

@@ -51,35 +51,6 @@ internal static class WindowsControlStyles
     }
 
     /// <summary>
-    /// 交互玻璃的 135° 方向性描边：左上与右下取高光色，中段取暗侧色，
-    /// 相对控件包围盒铺满，线宽由调用方的 1 点描边给出（TOOLBAR-10@win）。
-    /// 玻璃控件的边缘高光由画刷自绘，这个方向性描边画刷保留给非玻璃外壳。
-    /// </summary>
-    /// <param name="highlight">高光色（左上、右下）。</param>
-    /// <param name="shadow">暗侧色（上下两条对角中段）。</param>
-    /// <returns>方向性描边画刷。</returns>
-    internal static LinearGradientBrush CreateGlassBorderBrush(Color highlight, Color shadow)
-    {
-        var brush = new LinearGradientBrush
-        {
-            MappingMode = BrushMappingMode.RelativeToBoundingBox,
-            StartPoint = new Point(0, 0),
-            EndPoint = new Point(1, 1),
-        };
-        brush.GradientStops.Add(new GradientStop { Offset = 0.0, Color = highlight });
-        brush.GradientStops.Add(new GradientStop { Offset = 0.32, Color = shadow });
-        brush.GradientStops.Add(new GradientStop { Offset = 0.68, Color = shadow });
-        brush.GradientStops.Add(new GradientStop { Offset = 1.0, Color = highlight });
-        return brush;
-    }
-
-    /// <summary>中性交互玻璃描边：高光与暗侧取 <c>color.glass.border.*</c> 令牌。</summary>
-    /// <returns>方向性描边画刷。</returns>
-    internal static LinearGradientBrush CreateGlassBorderBrush() => CreateGlassBorderBrush(
-        WindowsLayout.Token(DesignTokens.ColorGlassBorderHighlight),
-        WindowsLayout.Token(DesignTokens.ColorGlassBorderShadow));
-
-    /// <summary>
     /// 标准 sRGB Porter-Duff Source-Over 合成，得到叠加状态层后的等效单层色。
     /// WinUI 的按钮模板以替换式背景表达状态，悬停与按下必须先与常态填充合成再交给模板，
     /// 才能与 Web 的「底色 + 状态层」叠出同一亮度阶梯。
@@ -108,7 +79,7 @@ internal static class WindowsControlStyles
     }
 
     /// <summary>
-    /// 星级胶囊等玻璃外框：常态白染玻璃底、1 点透明描边（边缘高光由玻璃画刷自绘）与
+    /// 星级胶囊等玻璃外框：常态白染玻璃底、透明描边（厚度取 <c>shell.glass.border.width</c>，边缘高光由玻璃画刷自绘）与
     /// <see cref="BackgroundSizing.OuterBorderEdge"/>，使高光环正好落在控件外缘（RATING-07、TOOLBAR-10）。
     /// </summary>
     /// <param name="border">玻璃外框。</param>
@@ -127,7 +98,7 @@ internal static class WindowsControlStyles
 
     /// <summary>
     /// 交互玻璃胶囊与圆按钮（TOOLBAR-10）：常态白染、悬停叠 10% 白、按下叠 20% 白，
-    /// 单个玻璃画刷同时写入模板四态背景键，状态切换只改它的染色；1 点透明描边保持布局内边距不变。
+    /// 单个玻璃画刷同时写入模板四态背景键，状态切换只改它的染色；透明描边保持布局内边距不变。
     /// 禁用保持常态底色，只由 <see cref="SetContentEnabled"/> 降内容不透明度。
     /// </summary>
     /// <param name="button">玻璃按钮。</param>
@@ -155,7 +126,7 @@ internal static class WindowsControlStyles
         button.BorderBrush = border;
         button.BorderThickness = new Thickness(1);
 
-        var foreground = ThemeBrush(PrimaryForegroundBrushKey, WindowsLayout.ExifValueForeground);
+        var foreground = ThemeBrush(PrimaryForegroundBrushKey, WindowsLayout.Token(DesignTokens.ColorTextPrimary));
         SetBrush(button, "ButtonForeground", foreground);
         SetBrush(button, "ButtonForegroundPointerOver", foreground);
         SetBrush(button, "ButtonForegroundPressed", foreground);
@@ -369,25 +340,25 @@ internal static class WindowsControlStyles
         button,
         Transparent,
         Transparent,
-        WindowsLayout.RatingHoverBackground,
+        WindowsLayout.Token(DesignTokens.ColorToolbarRatingHoverBackground),
         Transparent,
-        WindowsLayout.RatingPressedBackground,
+        WindowsLayout.Token(DesignTokens.ColorToolbarRatingPressedBackground),
         Transparent,
-        WindowsLayout.ExifValueForeground,
-        WindowsLayout.ExifValueForeground);
+        WindowsLayout.Token(DesignTokens.ColorTextPrimary),
+        WindowsLayout.Token(DesignTokens.ColorTextPrimary));
 
     /// <summary>文字动作按钮（相似聚类动作区）：常态 #2A2A2A/#555、悬停 #3A3A3A/#666、按下 #333/#555。</summary>
     /// <param name="button">动作按钮。</param>
     public static void ApplyActionButton(Button button) => ApplyButtonStates(
         button,
-        WindowsLayout.SimilarityActionBackground,
-        WindowsLayout.SimilarityActionBorder,
-        WindowsLayout.SimilarityActionHover,
-        WindowsLayout.CommandButtonHoverBorder,
-        WindowsLayout.SimilarityActionPressed,
-        WindowsLayout.SimilarityActionBorder,
-        WindowsLayout.SimilarityActionForeground,
-        WindowsLayout.ExifValueForeground);
+        WindowsLayout.Token(DesignTokens.ColorSimActionBackground),
+        WindowsLayout.Token(DesignTokens.ColorSimActionBorder),
+        WindowsLayout.Token(DesignTokens.ColorSimActionHover),
+        WindowsLayout.Token(DesignTokens.ColorToolbarCommandHoverBorder),
+        WindowsLayout.Token(DesignTokens.ColorSimActionPressed),
+        WindowsLayout.Token(DesignTokens.ColorSimActionBorder),
+        WindowsLayout.Token(DesignTokens.ColorSimActionForeground),
+        WindowsLayout.Token(DesignTokens.ColorTextPrimary));
 
     /// <summary>提示条内文字动作（STATE-05）：透明底、无描边，悬停/按下取评分槽位同一状态层色，文字保持提示条前景色。</summary>
     /// <param name="button">文字动作按钮。</param>
@@ -395,12 +366,12 @@ internal static class WindowsControlStyles
         button,
         Transparent,
         Transparent,
-        WindowsLayout.RatingHoverBackground,
+        WindowsLayout.Token(DesignTokens.ColorToolbarRatingHoverBackground),
         Transparent,
-        WindowsLayout.RatingPressedBackground,
+        WindowsLayout.Token(DesignTokens.ColorToolbarRatingPressedBackground),
         Transparent,
-        WindowsLayout.StatusToastForeground,
-        WindowsLayout.StatusToastForeground);
+        WindowsLayout.Token(DesignTokens.ColorStatusToastForeground),
+        WindowsLayout.Token(DesignTokens.ColorStatusToastForeground));
 
     /// <summary>
     /// 星级槽位（TOOLBAR-03、RATING-07）：按钮自身在常态、悬停、按下与禁用下都透明且无描边，
@@ -507,7 +478,7 @@ internal static class WindowsControlStyles
         control.IsEnabled = enabled;
         if (control.Content is UIElement content)
         {
-            content.Opacity = enabled ? 1 : WindowsLayout.DisabledContentAlpha;
+            content.Opacity = enabled ? 1 : DesignTokens.ColorToolbarDisabledContentAlpha;
         }
     }
 
@@ -653,7 +624,7 @@ internal static class WindowsControlStyles
         private TypedEventHandler<XamlRoot, XamlRootChangedEventArgs>? _rootChanged;
     }
 
-    /// <summary>玻璃外框状态：常态底色统一取设计令牌 <see cref="WindowsLayout.MainButtonFill"/>（TOOLBAR-10）。</summary>
+    /// <summary>玻璃外框状态：常态底色统一取设计令牌 <see cref="WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)"/>（TOOLBAR-10）。</summary>
     private sealed class ContainerGlassState : GlassState
     {
         public ContainerGlassState(FrameworkElement element, WindowsGlassBrush glass)
@@ -662,7 +633,7 @@ internal static class WindowsControlStyles
         }
 
         /// <summary>常态底色。</summary>
-        public Color NormalColor => WindowsLayout.MainButtonFill;
+        public Color NormalColor => WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
 
         /// <inheritdoc/>
         public override void Refresh(bool animate) => Glass.SetTintColor(NormalColor, animate);
@@ -689,7 +660,7 @@ internal static class WindowsControlStyles
         public bool Enabled { get; set; } = true;
 
         /// <summary>常态底色。</summary>
-        public Color NormalColor => WindowsLayout.MainButtonFill;
+        public Color NormalColor => WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
 
         /// <summary>悬停色。</summary>
         public Color HoverColor => CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
@@ -737,7 +708,7 @@ internal static class WindowsControlStyles
         /// <summary>常态底色。</summary>
         public Color NormalColor => Checked
             ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
-            : WindowsLayout.MainButtonFill;
+            : WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
 
         /// <summary>悬停色。</summary>
         public Color HoverColor => Checked
