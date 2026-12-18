@@ -32,6 +32,7 @@
 | [check-ios-package.py](check-ios-package.py) | .app/.ipa 双版本能力边界与 ONNX 符号扫描 |
 | [check-mac-package.py](check-mac-package.py) | macOS .app 双版本资产、原生库与身份契约扫描 |
 | [check-release.py](check-release.py) | 校验 release/ 布局并生成 SHA256SUMS |
+| [check-ui-ssot.py](check-ui-ssot.py) | 主屏 UI 单一信源与卫生静态门禁（令牌/平台表/文档引用/内联数值/历史标号），含 `--self-test` |
 | [check-windows-package.py](check-windows-package.py) | MSIX/单文件 EXE 身份、载荷与分版资产扫描 |
 | [clean-artifacts.sh](clean-artifacts.sh) | 预览/清理可再生产物与过期归档（--yes 执行） |
 | [compare-layout-geometry.py](compare-layout-geometry.py) | 比对 Web JSON 与 macOS 文本的窗口几何差异 |

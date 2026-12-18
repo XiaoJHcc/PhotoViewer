@@ -31,6 +31,10 @@ test("令牌：导出键集覆盖基准与平台覆盖，平台值真正写进 C
     assert.equal(root.style.values.get("--pv-dropdown-chevron-size"), "9px");
     assert.equal(root.style.values.get("--pv-popup-shadow-offsetY"), "8px");
     assert.equal(root.style.values.get("--pv-color-popup-shadow"), "rgba(0, 0, 0, 0.451)");
+    assert.equal(t.unit("film.card.width"), "pt");
+    assert.equal(t.unit("image.focus.followTolerance"), "ratio");
+    assert.equal(root.style.values.get("--pv-image-focus-followTolerance"), "0.05");
+    assert.equal(root.style.values.get("--pv-motion-sim-params-throttle"), "150");
 });
 
 test("令牌：#AARRGGBB 转 CSS rgba", () => {

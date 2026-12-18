@@ -1,4 +1,4 @@
-import baseTokens, { platformTokens } from "../tokens.g.js";
+import baseTokens, { platformTokens, tokenUnits } from "../tokens.g.js";
 
 // Web 参考壳的 mac 配置档只切换窗口装饰几何；材质仍取同一条 Web 配方（SHELL-12@web、TOOLBAR-10@web）。
 const PROFILE_PLATFORM = { web: "web", mac: "web" };
@@ -13,6 +13,7 @@ export function createTokens(profile = "web") {
     };
     t.profile = profile;
     t.has = (name) => name in values;
+    t.unit = (name) => tokenUnits[name] ?? null;
     // 平台覆盖可能引入基准表没有的键，注入 CSS 变量时以合并后的完整键集为准。
     t.names = Object.freeze(Object.keys(values));
     return t;

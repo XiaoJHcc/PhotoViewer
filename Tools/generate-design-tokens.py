@@ -113,8 +113,9 @@ def render(tokens: dict) -> str:
 
 
 def render_web(tokens: dict) -> str:
-    """生成 Web 壳令牌 ES module：基准值 + 各平台数值覆盖（语义色占位等非数值覆盖不输出）。"""
+    """生成 Web 壳令牌 ES module：基准值、各平台数值覆盖与单位元数据（语义色占位等非数值覆盖不输出）。"""
     entries = [(token, body["value"]) for token, body in sorted(tokens.items()) if "value" in body]
+    units = [(token, body["unit"]) for token, body in sorted(tokens.items()) if "value" in body and body.get("unit")]
     overrides: dict[str, dict[str, object]] = {}
     for token, body in sorted(tokens.items()):
         for platform, value in sorted((body.get("platforms") or {}).items()):
@@ -136,6 +137,10 @@ def render_web(tokens: dict) -> str:
         for token, value in values.items():
             lines.append(f"        {json.dumps(token)}: {json.dumps(value, ensure_ascii=False)},")
         lines.append("    }),")
+    lines.append("});")
+    lines.append("export const tokenUnits = Object.freeze({")
+    for token, unit in units:
+        lines.append(f"    {json.dumps(token)}: {json.dumps(unit, ensure_ascii=False)},")
     lines.append("});")
     lines.append("export default tokens;")
     lines.append("")
