@@ -31,12 +31,12 @@
 | [FilmSideGeometry.cs](FilmSideGeometry.cs) | SHELL-09/FILM-07/FILTER-07 左侧栏末端几何：栏宽、列表 X 与末端对齐。 |
 | [ToolRegionGeometry.cs](ToolRegionGeometry.cs) | SHELL-09/12 工具区几何：共同外边距、接缝间距、控制列宽与居中起点。 |
 | [ExifBlockGeometry.cs](ExifBlockGeometry.cs) | TOOLBAR-05 EXIF 块：横排与无衬底纵排的项目尺寸和矩形。 |
-| [WideFilterLayout.cs](WideFilterLayout.cs) | FILTER-07 桌面宽形态筛选：1:1:1 三段、建议宽 120、单胶囊回退。 |
+| [WideFilterLayout.cs](WideFilterLayout.cs) | FILTER-07 桌面宽形态筛选：三枚独立紧凑胶囊、单胶囊回退与列布局双行单胶囊。 |
 | [MobileFilterLayout.cs](MobileFilterLayout.cs) | FILTER-07 移动宽形态筛选/更多合体：两段与行/列布局。 |
 | [TitleBarLayout.cs](TitleBarLayout.cs) | SHELL-02 桌面标题栏判定：筛选挖空与窗口控制器相交时回退常驻。 |
 | [AnalysisPanelGeometry.cs](AnalysisPanelGeometry.cs) | ANALYSIS-03/05 分析栏瓦片：边长、主轴槽位与独立面板交叉轴。 |
 | [SimilarityPanelGeometry.cs](SimilarityPanelGeometry.cs) | SIM-07 相似面板几何：最小尺寸、内边距与从胶片栏右侧切出的宽度。 |
-| [ExifTableGeometry.cs](ExifTableGeometry.cs) | TOOLS-03 EXIF 详情 7 列：Tag ID 60、2:2:3 文本列、1 点分隔线。 |
+| [ExifTableGeometry.cs](ExifTableGeometry.cs) | TOOLS-03 EXIF 详情 7 列：Tag ID 列、2:2:3 文本列与分隔线几何（取 `exiftable.*` 令牌）。 |
 | [TextureCacheGeometry.cs](TextureCacheGeometry.cs) | CACHE-08 GPU 最近纹理窗口：当前 + 前后各 3 张，共 7 份，四端渲染宿主共用。 |
 | [InputCommandMap.cs](InputCommandMap.cs) | INPUT-05 手势→命令查询：`CommandForGesture`、`IsCommandKnown`、`IsRepeatable`。 |
 | [ToolbarCommandState.cs](ToolbarCommandState.cs) | TOOLBAR-12 三类有状态命令的共享启用态判定。 |

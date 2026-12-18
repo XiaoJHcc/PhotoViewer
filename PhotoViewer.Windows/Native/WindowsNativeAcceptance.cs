@@ -3414,9 +3414,9 @@ internal sealed partial class WindowsMainWindow
         foreach (var entry in _ratingSources.EntryViews)
         {
             RequireSmoke(entry.TwoLines && entry.Name.Text.Contains('…'), "长文件名未双行并中间省略");
-            RequireSmoke(entry.Stars.Count == 6 && entry.Stars.All(button =>
-                button.Width == DesignTokens.ToolbarRatingButtonSize && button.Height == DesignTokens.ToolbarRatingButtonSize),
-                "来源星排不是六个 30x30 槽位");
+            RequireSmoke(entry.Stars.Count == RatingSourcesLayout.SlotCount && entry.Stars.All(button =>
+                button.Width == DesignTokens.PopupRatingSourcesSlot && button.Height == DesignTokens.PopupRatingSourcesSlot),
+                "来源星排槽位与 popup.ratingSources.slot 不一致");
             entry.Container.UpdateLayout();
             var nameRect = entry.Name.TransformToVisual(entry.Container).TransformBounds(
                 new Rect(0, 0, entry.Name.ActualWidth, entry.Name.ActualHeight));
@@ -3431,7 +3431,7 @@ internal sealed partial class WindowsMainWindow
             _main.RatingSources.Items[0] with { Name = "a.jpg" });
         RequireSmoke(!shortLayout.TwoLines, "短文件名被错误改为双行");
         double shortHeight = DesignTokens.PopupRatingSourcesEntryPadding * 2 + RatingSourcesLayout.InfoHeight
-            + DesignTokens.PopupRatingSourcesLabelGap + DesignTokens.ToolbarRatingButtonSize;
+            + DesignTokens.PopupRatingSourcesLabelGap + DesignTokens.PopupRatingSourcesSlot;
         RequireSmoke(Math.Abs(shortLayout.Height - shortHeight) < .01, "单线条目高度不符合令牌推导");
 
         await CheckSettingsPresentationStabilityAsync(checks);

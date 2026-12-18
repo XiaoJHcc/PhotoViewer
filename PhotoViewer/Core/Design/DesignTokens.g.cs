@@ -257,6 +257,8 @@ public static class DesignTokens
     public const uint ColorViewerBackground = 0xFF000000u;
     /// <summary>dropdown.anchorGap（pt） FILTER-08：桌面筛选下拉弹层与入口之间的垂直间距，对齐 macOS 26/27 NSPopUpButton 实测 3pt。</summary>
     public const double DropdownAnchorGap = 3.0;
+    /// <summary>dropdown.anchorGap@macos（pt）：macos 平台差异值（见 Design/platforms.md）。</summary>
+    public const double DropdownAnchorGapMac = 8.0;
     /// <summary>dropdown.chevron.rightInset（pt） FILTER-08：下拉箭头槽右缘距胶囊右缘的内缩（墨迹右缘约 10.9pt，对齐 macOS 单胶囊 10.5pt / 独立胶囊 13pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
     public const double DropdownChevronRightInset = 10.0;
     /// <summary>dropdown.chevron.size（pt） FILTER-08：下拉箭头（向下 V 形）标称字号（Fluent 9pt 实测墨迹 7.2×3.9pt，对齐 macOS 26/27 NSPopUpButton 实测 7.0–7.5×4.0–4.5pt）；macOS 由系统绘制，Web 与非 Apple 平台取本令牌。</summary>
@@ -1031,8 +1033,6 @@ public static class DesignTokens
     public const double ToolbarGroupSpacing = 10.0;
     /// <summary>toolbar.padding（pt） TOOLBAR-01：控制栏文档四周外边距。</summary>
     public const double ToolbarPadding = 10.0;
-    /// <summary>toolbar.rating.button.size（pt） TOOLBAR-01：评分按钮方形点击区域边长。</summary>
-    public const double ToolbarRatingButtonSize = 30.0;
     /// <summary>toolbar.rating.clearGlyph.fontSize（pt） TOOLBAR-10：0 星清零叉的字形字号；星形仍用 toolbar.rating.glyph.fontSize。</summary>
     public const double ToolbarRatingClearGlyphFontSize = 12.0;
     /// <summary>toolbar.rating.digit.fontSize（pt） TOOLBAR-04：评分快捷命令星形内叠的数字字号（半粗，按钮背景色）。</summary>

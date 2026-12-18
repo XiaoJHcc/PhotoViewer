@@ -2,6 +2,7 @@ using AppKit;
 using Foundation;
 using CoreGraphics;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
@@ -625,7 +626,7 @@ internal static class NativeFilmstripAcceptance
         }
     }
 
-    /// <summary>FILM-05/RATING-04：无冲突时清零叉固定 color.star.clear（#666666），冲突时 0 号槽位为警示三角 color.star.conflict。</summary>
+    /// <summary>FILM-05/RATING-04：冲突时 0 号槽位为警示三角 color.star.conflict；无冲突时未选中取 color.star.clear、选中卡取 color.film.card.selected.name。</summary>
     private static void VerifyClearStarColor(MacThumbnailItem card)
     {
         var clear = Descendants(card.View).OfType<NSButton>()
@@ -636,9 +637,13 @@ internal static class NativeFilmstripAcceptance
         int green = (int)Math.Round((double)color.GreenComponent * 255);
         int blue = (int)Math.Round((double)color.BlueComponent * 255);
         bool conflict = card.BoundFile?.HasRatingConflict == true;
-        int expectedRed = conflict ? 0xFF : 0x66, expectedGreen = conflict ? 0x45 : 0x66, expectedBlue = conflict ? 0x3A : 0x66;
+        bool selected = card.BoundFile?.IsCurrent == true;
+        uint token = conflict
+            ? DesignTokens.ColorStarConflict
+            : selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarClear;
+        int expectedRed = (byte)(token >> 16), expectedGreen = (byte)(token >> 8), expectedBlue = (byte)token;
         if (red != expectedRed || green != expectedGreen || blue != expectedBlue)
-            throw new InvalidOperationException($"0 号评分槽位颜色不是预期令牌：({red},{green},{blue})，冲突={conflict}");
+            throw new InvalidOperationException($"0 号评分槽位颜色不是预期令牌：({red},{green},{blue})，冲突={conflict}，选中={selected}");
         if (conflict && !ReferenceEquals(clear.Image, MacSymbols.Get(MacSymbols.RatingConflict)))
             throw new InvalidOperationException("冲突卡片的 0 号槽位不是警示三角");
     }

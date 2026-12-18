@@ -491,7 +491,6 @@ const tokens = Object.freeze({
     "toolbar.exif.value.fontWeight": 600,
     "toolbar.group.spacing": 10,
     "toolbar.padding": 10,
-    "toolbar.rating.button.size": 30,
     "toolbar.rating.clearGlyph.fontSize": 12,
     "toolbar.rating.digit.fontSize": 9,
     "toolbar.rating.glyph.fontSize": 16,
@@ -531,6 +530,7 @@ export const platformTokens = Object.freeze({
     }),
     "macos": Object.freeze({
         "color.bar.overlay": "#2B2B2B",
+        "dropdown.anchorGap": 8,
         "shell.glass.button.tint.opacity": 0.195,
     }),
     "web": Object.freeze({
@@ -1035,7 +1035,6 @@ export const tokenUnits = Object.freeze({
     "toolbar.exif.value.fontWeight": "number",
     "toolbar.group.spacing": "pt",
     "toolbar.padding": "pt",
-    "toolbar.rating.button.size": "pt",
     "toolbar.rating.clearGlyph.fontSize": "pt",
     "toolbar.rating.digit.fontSize": "pt",
     "toolbar.rating.glyph.fontSize": "pt",

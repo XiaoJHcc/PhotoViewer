@@ -36,6 +36,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 | `color.bar.overlay` | `mac` / `android` | 栏底独立色层校准色（SHELL-12） |
 | `color.menu.sort.selected` | `android` | Android 玻璃菜单顶部排序网格选中态底色（FILTER-08@android） |
 | `color.text.secondary` | `mac` / `ios` | Apple 系统次级文字色 `system-secondary-label` |
+| `dropdown.anchorGap` | `mac` | AppKit `NSMenu.PopUpMenu` 含系统顶部视觉留边，需补偿为 8pt 使实机视觉间隙对齐基准（FILTER-08@mac） |
 | `filter.toggle.width` | `android` | 手机窄宽下相似开关最小自然宽；宽形态与手机入口取 `MobileFilterLayout` 与手机槽位 |
 | `menu.mobile.cornerRadius` | `android` | Android 玻璃菜单面板 G2 圆角（MENU-03@android） |
 | `menu.mobile.icon.fontSize` | `android` | Android 菜单语义图标标称字号（MENU-06@android） |

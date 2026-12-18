@@ -29,13 +29,13 @@ internal sealed class MacFilmstripLayout : NSCollectionViewFlowLayout
         get
         {
             var viewport = CollectionView?.EnclosingScrollView?.ContentView.Bounds.Size ?? CGSize.Empty;
-            var content = FilmCardGeometry.ContentSize(Tier, Horizontal,
-                (double)viewport.Width, (double)viewport.Height, Count);
+            var raw = FilmCardGeometry.ContentSize(Tier, Horizontal, 0, 0, Count);
+            double rawMain = Horizontal ? raw.Width : raw.Height;
             double viewportMain = Horizontal ? (double)viewport.Width : (double)viewport.Height;
-            double main = Math.Max(viewportMain, (Horizontal ? content.Width : content.Height) + (Count > 0 ? EdgePadding : 0));
+            double main = Math.Max(viewportMain, rawMain + (Count > 0 ? EdgePadding : 0));
             return Horizontal
-                ? new CGSize(main, content.Height)
-                : new CGSize(content.Width, main);
+                ? new CGSize(main, viewport.Height)
+                : new CGSize(viewport.Width, main);
         }
     }
 

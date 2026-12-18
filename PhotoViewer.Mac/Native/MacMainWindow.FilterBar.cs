@@ -243,8 +243,8 @@ public sealed partial class MacMainWindow
     internal const double FilterPopupInsetX = 6;
     /// <summary>独立胶囊内弹出按钮相对玻璃右缘的内缩。</summary>
     internal const double FilterPopupRightInset = 4;
-    /// <summary>筛选菜单与入口之间的垂直间隙（<c>dropdown.anchorGap</c>）。</summary>
-    private const double FilterMenuAnchorGap = DesignTokens.DropdownAnchorGap;
+    /// <summary>筛选菜单与入口之间的垂直间隙（<c>dropdown.anchorGap@macos</c>）。</summary>
+    private const double FilterMenuAnchorGap = DesignTokens.DropdownAnchorGapMac;
 
     /// <summary>按当前筛选文案和布局方向计算行布局、列布局两组共享筛选几何。</summary>
     private (WideFilterFrames Row, WideFilterFrames Column) ComputeWideFilterFrames(double width, double leadingInset, double cardWidth)

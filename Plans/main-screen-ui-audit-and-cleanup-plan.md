@@ -183,3 +183,21 @@
   - `PhotoViewer.Android` 双版构建（及模拟器，若已启动）；
   - `PhotoViewer.Web` Node 单元测试、`?check=all` 与几何导出比对。
 - **需在 Windows 环境补验**：`PhotoViewer.Windows` 实际运行态与 `--pv-native-smoke` / `--pv-native-color`（本机通过 `WindowsTypeCheck` 保证双版 C# 编译零错）。
+
+---
+
+## 6. 执行与验收记录（2026-12-18 全部 Phase 0–5 完成）
+
+| 阶段 | 提交 | 核心交付 | 验收结论 |
+|---|---|---|---|
+| **Phase 0** | `a7fb639e` | 升级 `generate-design-tokens.py` 输出 `tokenUnits`；`dom.js` 改读 `tokenUnits`；新增 `Tools/check-ui-ssot.py`（6 项门禁 + `--self-test`） | 生成器与 `--self-test` 全绿；Web 399/399 PASS；基线违规 402 项 |
+| **Phase 1** | `f192fc0c` | `tokens.json` 死令牌/冗余覆写/元数据收口、合并 `menu.android.*`→`menu.mobile.*`、收口 `input.focus.ring.offset=-2`、`Design/` 规范纠偏与 315 处内联数值清零 | `token-schema`/`platforms-table`/`doc-token-refs`/`doc-inline-values` 全 0 违规；四端双版 0 错误 |
+| **Phase 2** | `cbe4fc0f` | `PhotoViewer.Shared/` 全面令牌化并退役旧 `MainScreenLayout` 筛选方法与 3 个历史筛选令牌；`Tools/CoreContractCheck/` 13 个 UI 几何检查单信源化 | `CoreContractCheck` UI 几何 **834 PASS / 0 FAIL**；双版构建 0 警告 0 错误 |
+| **Phase 3** | `a228dd2d` | 全部已审批缺陷与跨端对齐（U-01–U-10、D-01–D-08）及 `Design/platforms.md` 差异登记 | 四端双版 0 警告 0 错误；Web 399/399 PASS |
+| **Phase 4 前置** | `456df9b2` | `Design/strings/` 补齐 `window.*`、`hint.zoomIndicator*`、`toolbar.exifBlockAccessibility` 并重生成 `Strings.g.cs` / `strings.g.js` | `generate-strings.py --check`（509 令牌 / 58 受护文件）全绿 |
+| **Phase 4 M4C (Windows)** | `d1fe9a8f` | 拆解 `WindowsMainWindow.cs` 为 5 文件；`WindowsLayout.cs` 由 626 行瘦身至 24 行；清热路径分配、死方法、`W-M*` 标号与验收单信源化 | `WindowsTypeCheck` 双版 0 警告 0 错误（实机 `--pv-native-smoke` 待 Windows 机补验） |
+| **Phase 5 M5.1 (Web)** | `b22e663a` | 消除 `app.js` 布局双算、死代码与 CSS/JS 硬编码；手机横屏补安全区；单测与 `checks/index.js` 单信源化 | `node --test PhotoViewer.Web/tests/*.test.js` **399/399 PASS** |
+| **Phase 4 M4A (macOS)** | `d1951ec9` | 拆解 `MacMainWindow.cs` 为 5 文件；补 `Dispose` 解绑、合并 `MacScroll.ClampOffset` 与 `PassThrough*`、热路径缓存、共享几何/令牌接入与验收单信源化 | `PhotoViewer.Mac` 双版 0 警告 0 错误 |
+| **Phase 4 M4D (Android)** | `cab1b1be` | 退役阶段 0 废弃原型；拆 `AndroidPhoneChrome.cs` 与 `AndroidNativeRootView.cs`；接入 `MotionImageZoomDuration` 与全套令牌；14 处阶段标号清零 | `PhotoViewer.Android` 双版 0 警告 0 错误；`hygiene-stage-labels` 全仓 0 违规 |
+| **Phase 4 M4B (iOS)** | `3725aa92` | 拆解 `iOSNativeRootViewController.cs` 为 4 文件；修复底行探针漏项、统一背景/胶囊底座/Toast/Dispose；清 `Console.Write*` 与 Avalonia 残留；检查套件单信源化 | `PhotoViewer.iOS` 双版 0 警告 0 错误 |
+| **Phase 5 M5.2 收尾** | 终版提交 | 退役最后一个零引用死令牌 `toolbar.rating.button.size`；按 macOS 26 实机验收登记 `dropdown.anchorGap@macos = 8`；修复 macOS 短列表 `MacFilmstripLayout.CollectionViewContentSize` 双加 `EdgePadding` 缺陷与 `VerifyClearStarColor` 选中态色值断言；同步各端 `AGENTS.md` | `check-ui-ssot.py` **6/6 PASS（0 违规，402 → 0）**；全量生成器 `--check` PASS；四端双版全依赖编译 0 警告 0 错误；`SettingsDefaultsCheck` ALL PASS；`CoreContractCheck` UI 几何 834/834 PASS；Web 399/399 PASS；macOS `--pv-native-input` PASS（截图类原生套件需交互桌面屏幕录制权限，layout/toolbar/filmstrip/analysis/similarity 的全部非截图逻辑与几何断言均已实机通过） |

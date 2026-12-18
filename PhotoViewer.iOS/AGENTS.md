@@ -17,7 +17,7 @@
 |---|---|
 | [Main.cs](Main.cs) / [iOSNativeShell.cs](Native/iOSNativeShell.cs) | 入口读 `NSProcessInfo` 参数并注入数据根；`BootTrace` 与向 B3 `AppBootstrap` 注册平台能力、日志输出端、`iOSExternalOpenBridge` 外部打开登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端与验收参数。 |
 | [iOSNativeAppDelegate.cs](Native/iOSNativeAppDelegate.cs) / [iOSSceneBridge.cs](Native/iOSSceneBridge.cs) | app delegate（openURL、scene 配置）；scene 恢复、URLContexts 投递与固定深色。 |
-| [iOSNativeRootViewController.cs](Native/iOSNativeRootViewController.cs) | 主屏宿主：形态分区、栏位浮层、会话启动、输入接线与设置影响位刷新。 |
+| [iOSNativeRootViewController.cs](Native/iOSNativeRootViewController.cs) / [Layout](Native/iOSNativeRootViewController.Layout.cs) / [Input](Native/iOSNativeRootViewController.Input.cs) / [Overlays](Native/iOSNativeRootViewController.Overlays.cs) | 主屏宿主（按职责 partial 拆分）：形态分区、探针布局、输入菜单与浮层协调。 |
 | [iOSPhotoView.cs](Native/iOSPhotoView.cs) / [iOSNavigationIndicator.cs](Native/iOSNavigationIndicator.cs) | Metal 主图 + `UIScrollView` 缩放真源；无边框圆角导航图、原生同心圆角白框与紧凑形态。 |
 | [iOSContextMenus.cs](Native/iOSContextMenus.cs) / [iOSAppCapabilities.cs](Native/iOSAppCapabilities.cs) / [iOSNativeEditionCheck.cs](Native/iOSNativeEditionCheck.cs) | 主图上下文菜单；edition 能力与版本入口验收。 |
 | [iOSUiServices.cs](Native/iOSUiServices.cs) / [iOSColors.cs](Native/iOSColors.cs) / [iOSSymbols.cs](Native/iOSSymbols.cs) | 主线程调度、文件选择器与窗口展示；令牌转色与 SF Symbols。 |
@@ -31,7 +31,7 @@
 | [iOSFilterControl.cs](Native/iOSFilterControl.cs) / [iOSFilterMenu.cs](Native/iOSFilterMenu.cs) / [iOSMenuButton.cs](Native/iOSMenuButton.cs) | 宽形态筛选/更多玻璃胶囊；三组系统菜单就地更新与散场互斥。 |
 | [iOSGlassButtonGroup.cs](Native/iOSGlassButtonGroup.cs) / [iOSPhoneCommandGroup.cs](Native/iOSPhoneCommandGroup.cs) | 系统玻璃按钮/容器与几何写入；手机可选命令组按命令复用。 |
 | [iOSToolbarView.cs](Native/iOSToolbarView.cs) / [iOSExifBlock.cs](Native/iOSExifBlock.cs) | 控制栏三分组就地复用；EXIF 块令牌圆角、`Bare` 模式与直达详情。 |
-| [iOSRatingControl.cs](Native/iOSRatingControl.cs) / [iOSRatingRow.cs](Native/iOSRatingRow.cs) | 星级胶囊自判展开/紧凑；六格星排手势、触感与冲突三角。 |
+| [iOSRatingControl.cs](Native/iOSRatingControl.cs) / [iOSRatingRow.cs](Native/iOSRatingRow.cs) / [iOSRatingCommands.cs](Native/iOSRatingCommands.cs) | 星级胶囊自判展开/紧凑；六格星排手势、触感、冲突三角与评分命令解析。 |
 | [iOSRatingCluster.cs](Native/iOSRatingCluster.cs) / [iOSRatingPopup.cs](Native/iOSRatingPopup.cs) | 紧凑星簇叠压绘制；弹窗来源条目、拦截层与写回。 |
 
 ### Native/：分析、相似与工具页
