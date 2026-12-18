@@ -14,7 +14,7 @@ namespace PhotoViewer.Mac.Native;
 
 /// <summary>macOS 26 原生设置：宿主为 SwiftUI（libMacSettingsUI.dylib），
 /// C# 侧持有工作副本、校验与持久化，只通过 JSON 状态快照与动作回传驱动界面。
-/// 淘汰此前用 AppKit 手搓的模拟设置界面，主窗口不受影响。</summary>
+/// 主窗口不受设置窗口生命周期影响。</summary>
 public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
 {
     private static readonly string[] CategoryNames =
@@ -559,7 +559,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
     }
 
 #if PHOTOVIEWER_DINO
-    /// <summary>系统确认后直接走共享"已确认"入口，不再调用不可见的 arm 命令（SETTINGS-10）。</summary>
+    /// <summary>系统确认后直接走共享"已确认"入口（SETTINGS-10）。</summary>
     private async Task ClearDatabaseAsync()
     {
         await Settings.ClearFeatureDatabaseConfirmedAsync();

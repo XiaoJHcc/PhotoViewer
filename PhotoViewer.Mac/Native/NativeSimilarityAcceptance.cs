@@ -176,7 +176,7 @@ internal static class NativeSimilarityAcceptance
 
     /// <summary>
     /// 相似聚类 toggle 的标题必须始终是业务文案（含 attributed/alternate 三条路径）：
-    /// 只设 AttributedTitle 时旧写法会露出系统占位串 "Button"。
+    /// 只设 AttributedTitle 时会使系统露出占位串 "Button"。
     /// </summary>
     /// <param name="toggle">筛选条 toggle。</param>
     /// <param name="stage">当前状态描述（用于报错）。</param>
@@ -254,8 +254,8 @@ internal static class NativeSimilarityAcceptance
     }
 
     /// <summary>
-    /// SIM-07：行布局面板宽度必须含列表态右侧停靠区。两个相似项时列表容得下两张卡（2 × 90 + 列表内边距 8），
-    /// 收窄到 1 项时仍不小于单卡宽 90——未预留停靠区时列表会被动作区挤成几点的窄条。
+    /// SIM-07：行布局面板宽度必须含列表态右侧停靠区。两个相似项时列表容得下两张卡片，
+    /// 收窄到 1 项时仍不小于单卡宽——未预留停靠区时列表会被动作区挤成几点的窄条。
     /// </summary>
     private static async Task VerifyRowListWidthsAsync(MainViewModel main, MacMainWindow window,
         SimilarityPanelViewModel similarity, List<string> checks)

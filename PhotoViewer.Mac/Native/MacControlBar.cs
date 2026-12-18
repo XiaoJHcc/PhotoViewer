@@ -182,7 +182,7 @@ internal sealed class MacControlBar : NSView
     {
         int value = rating;
         NSButton? button = null;
-        button = ToolbarButton.Create("star", RatingTooltip(value, false), () =>
+        button = ToolbarButton.Create(MacSymbols.RatingStar, RatingTooltip(value, false), () =>
         {
             // RATING-04：冲突时 0 号槽位是来源浮窗入口，不当作清零写入。
             if (value == 0 && _ratingConflict && _showSources != null) _showSources(button!);
@@ -213,13 +213,15 @@ internal sealed class MacControlBar : NSView
         {
             int rating = (int)button.Tag;
             bool active = rating > 0 && rating <= value;
-            string symbol = rating == 0 ? (conflict ? MacSymbols.RatingConflict : "xmark") : active ? "star.fill" : "star";
+            string symbol = rating == 0
+                ? (conflict ? MacSymbols.RatingConflict : MacSymbols.RatingClear)
+                : active ? MacSymbols.RatingStarFilled : MacSymbols.RatingStar;
             string tooltip = RatingTooltip(rating, conflict);
             // TOOLBAR-03：点亮星 color.star.on、空心星 color.star.off、清零叉中性 color.star.clear；
             // RATING-04 冲突时的警示三角取 color.star.conflict，几何与命中区不变。
             var color = MacDesignColors.Argb(rating == 0 ? (conflict ? DesignTokens.ColorStarConflict : DesignTokens.ColorStarClear)
                 : active ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff);
-            // 0 号槽位的清零叉取清零字形字号（12），冲突三角与 1–5 号星仍取星级字形字号（16）——
+            // 0 号槽位的清零叉取 ToolbarRatingClearGlyphFontSize，冲突三角与 1–5 号星取 ToolbarRatingGlyphFontSize——
             // 字形字号挂在 SymbolConfiguration 上，不随 ApplySymbol 换图自动跟随，必须显式给出。
             ((ToolbarButton)button).ApplySymbol(symbol, color, rating == 0
                 ? conflict ? DesignTokens.ToolbarRatingGlyphFontSize : DesignTokens.ToolbarRatingClearGlyphFontSize
@@ -287,7 +289,7 @@ internal sealed class MacControlBar : NSView
                     // TOOLBAR-04：评分快捷命令 = 星形内叠数字（0 为清零叉）。
                     bool clear = command == "SetRating0";
                     button.Title = "";
-                    button.Image = MacSymbols.Get(clear ? "xmark" : "star.fill");
+                    button.Image = MacSymbols.Get(clear ? MacSymbols.RatingClear : MacSymbols.RatingStarFilled);
                     button.ImagePosition = NSCellImagePosition.ImageOnly;
                     button.SymbolConfiguration = NSImageSymbolConfiguration.Create(
                         (nfloat)DesignTokens.ToolbarCommandGlyphFontSize, (double)NSFontWeight.Regular);
@@ -493,12 +495,12 @@ internal sealed class MacControlBar : NSView
         private string? _symbol;
         private double _glyphSize;
 
-        internal static ToolbarButton Create(string symbol, string tooltip, Action action, double size = 40,
+        internal static ToolbarButton Create(string symbol, string tooltip, Action action, double size,
             bool command = true, double? width = null, double? height = null)
         {
             double frameWidth = width ?? size, frameHeight = height ?? size;
             double glyphSize = command ? DesignTokens.ToolbarCommandGlyphFontSize
-                : symbol == "xmark" ? DesignTokens.ToolbarRatingClearGlyphFontSize : DesignTokens.ToolbarRatingGlyphFontSize;
+                : symbol == MacSymbols.RatingClear ? DesignTokens.ToolbarRatingClearGlyphFontSize : DesignTokens.ToolbarRatingGlyphFontSize;
             var button = new ToolbarButton
             {
                 Frame = new CGRect(0, 0, frameWidth, frameHeight),
@@ -575,7 +577,7 @@ internal sealed class MacControlBar : NSView
     }
 
     /// <summary>
-    /// 评分快捷命令星形内叠的数字：9 点半粗、颜色取命令按钮底色，居中叠在 44 见方按钮上（TOOLBAR-04）。
+    /// 评分快捷命令星形内叠的数字：半粗、颜色取命令按钮底色，居中叠在命令圆钮上（TOOLBAR-04）。
     /// 不参与命中测试，点击数字仍落到按钮本身。
     /// </summary>
     private sealed class RatingDigitLabel : NSTextField
@@ -638,7 +640,7 @@ internal sealed class MacControlBar : NSView
         {
             WantsLayer = true;
             Layer!.MasksToBounds = true;
-            Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua);
+            Appearance = MacDesignColors.DarkAqua;
             ApplyChrome();
         }
 
@@ -675,18 +677,10 @@ internal sealed class MacControlBar : NSView
         }
     }
 
-    /// <summary>三个业务分组均以左上角作为布局原点；EXIF 分组可点击打开工具窗口。</summary>
+    /// <summary>三个业务分组均以左上角作为布局原点。</summary>
     private sealed class GroupView : NSView
     {
-        /// <summary>整组点击回调；null 时不接收点击。</summary>
-        public Action? Clicked { get; set; }
         public override bool IsFlipped => true;
-        /// <summary>点击整组时触发回调；未接线时交给系统默认处理。</summary>
-        public override void MouseDown(NSEvent theEvent)
-        {
-            if (Clicked == null) { base.MouseDown(theEvent); return; }
-            Clicked();
-        }
     }
 
     /// <summary>EXIF 小块：标签在上、值在下的层级；块底色与圆角由整组承载。</summary>
@@ -698,8 +692,8 @@ internal sealed class MacControlBar : NSView
 
         internal ExifTile(ExifDisplayEntry entry) : base(CGRect.Empty)
         {
-            _label = Text("", 10, false);
-            _value = Text("", 12, true);
+            _label = Text("", DesignTokens.ToolbarExifLabelFontSize, false);
+            _value = Text("", DesignTokens.ToolbarExifValueFontSize, true);
             AddSubview(_label);
             AddSubview(_value);
             SetEntry(entry);
@@ -769,7 +763,7 @@ internal class MacGlassEffectView : NSGlassEffectView
 
 /// <summary>
 /// 控制栏的滚动宿主（TOOLBAR-08）：接入鼠标后系统会把滚动条切回常驻的 legacy 样式，
-/// 即使内容不溢出也常驻 17 点竖向槽并挤窄裁剪区。与胶片栏同一做法，每次重新排布前锁回悬浮样式，
+/// 即使内容不溢出也常驻竖向槽并挤窄裁剪区。与胶片栏同一做法，每次重新排布前锁回悬浮样式，
 /// 裁剪区始终铺满控制栏；是否显示滚动条由主窗口按"列布局且内容溢出"决定。
 /// </summary>
 internal sealed class MacControlScrollView : NSScrollView

@@ -5,7 +5,7 @@ namespace PhotoViewer.Mac.Native;
 
 /// <summary>
 /// 产品显示名取 .app 的 CFBundleDisplayName（构建期由根 Directory.Build.props 的
-/// PhotoViewerDisplayName 写入中间 Info.plist），源码里不再另存一份产品名；
+/// PhotoViewerDisplayName 写入中间 Info.plist），产品名唯一取自系统包信息；
 /// 诊断页文案按编译能力区分标准版与 AI 版。
 /// </summary>
 internal static class MacProductInfo

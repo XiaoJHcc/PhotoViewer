@@ -114,7 +114,7 @@ internal static class NativeToolbarAcceptance
             window.ControlBar.Commands["Previous"].PerformClick(window.ControlBar.Commands["Previous"]);
             await Task.Delay(150);
             if (window.Main.CurrentFile != before) throw new InvalidOperationException("键盘按钮动作改变了导航语义");
-            observations.Add("native NSButton keyboard focus and Space dispatch the same command; circular command surface covers its whole 44-point frame on hover / press");
+            observations.Add($"native NSButton keyboard focus and Space dispatch the same command; circular command surface covers its whole {ToolbarFlowLayout.CommandSize:0}-point frame on hover / press");
 
             settings.ShowRating = false;
             await Task.Delay(150);
@@ -128,7 +128,9 @@ internal static class NativeToolbarAcceptance
             foreach (bool horizontal in new[] { true, false })
             {
                 var empty = window.ControlBar.Measure(horizontal, 400);
-                if (empty.Width != 20 || empty.Height != 20) throw new InvalidOperationException("空工具栏除外边距之外仍保留组间占位");
+                double emptyExtent = ToolbarFlowLayout.Padding * 2;
+                if (empty.Width != emptyExtent || empty.Height != emptyExtent)
+                    throw new InvalidOperationException("空工具栏除外边距之外仍保留组间占位");
             }
             // 设置保存轮次可能以新项替换列表：按业务标识在当前集合上恢复启用，而不是写回已脱离列表的旧项。
             foreach (var entry in settings.ExifDisplayItems)
@@ -218,11 +220,13 @@ internal static class NativeToolbarAcceptance
         if (bar.Groups.Count != 3 || bar.Ratings.Count != 6 || bar.ExifItemCount <= 0)
             throw new InvalidOperationException($"EXIF/评分/命令未分为三个完整区域：groups={bar.Groups.Count}/{string.Join(",", bar.GroupKinds)}, ratings={bar.Ratings.Count}, exif={bar.ExifItemCount}");
         var bounds = bar.Bounds;
+        double padding = ToolbarFlowLayout.Padding;
         foreach (var group in bar.Groups)
         {
             var frame = group.Frame;
-            if (frame.X < 10 || frame.Y < 10 || frame.X + frame.Width > bounds.Width - 10 + .01 || frame.Y + frame.Height > bounds.Height - 10 + .01)
-                throw new InvalidOperationException($"工具栏分组未保留 10 点外边距：{frame}/{bounds}");
+            if (frame.X < padding || frame.Y < padding || frame.X + frame.Width > bounds.Width - padding + .01
+                || frame.Y + frame.Height > bounds.Height - padding + .01)
+                throw new InvalidOperationException($"工具栏分组未保留 {padding} 点外边距：{frame}/{bounds}");
             foreach (var other in bar.Groups.Where(other => other != group))
                 if (frame.IntersectsWith(other.Frame)) throw new InvalidOperationException("工具栏分组重叠");
         }
@@ -338,18 +342,103 @@ internal static class NativeToolbarAcceptance
             throw new InvalidOperationException("固定几何验收需要 4 个 EXIF、6 个评分和 6 个命令");
         try
         {
-            // 独立固定几何：EXIF 4 项、评分展开 224、命令 6 个，组距/外边距各 10。
-            // 行布局内容主轴 774，三段总宽 774；列布局无衬底 EXIF 高 150，三段总高 698。
+            double p = ToolbarFlowLayout.Padding;
+            double gap = ToolbarFlowLayout.GroupSpacing;
+            double thickness = ToolbarFlowLayout.CommandSize;
+            double exifWidth = ToolbarFlowLayout.Exif(4, true).Main;
+            double exifBareHeight = ToolbarFlowLayout.Exif(4, false, bare: true).Main;
+            double rating = RatingControlGeometry.ExpandedLength;
+            double commands = ToolbarFlowLayout.Commands(6).Main;
+            double rowLine = exifWidth + gap + rating;
+            double rowTotal = rowLine + gap + commands;
+            double colLine = exifBareHeight + gap + rating;
+            double colTotal = colLine + gap + commands;
+            double[] cross = [p * 2 + thickness, p * 2 + thickness * 2 + gap, p * 2 + thickness * 3 + gap * 2];
+            CGRect RowFrame(double x, double y, double width) => new(x, y, width, thickness);
+            CGRect ColFrame(double x, double y, double height) => new(x, y, thickness, height);
+            CGRect[] RowOneLine(double main)
+            {
+                double start = Math.Max(p, (main - rowTotal) / 2);
+                return
+                [
+                    RowFrame(start, p, exifWidth),
+                    RowFrame(start + exifWidth + gap, p, rating),
+                    RowFrame(start + exifWidth + gap + rating + gap, p, commands),
+                ];
+            }
+            CGRect[] RowTwoLine(double main)
+            {
+                double first = Math.Max(p, (main - rowLine) / 2);
+                double second = Math.Max(p, (main - commands) / 2);
+                double next = p + thickness + gap;
+                return
+                [
+                    RowFrame(first, p, exifWidth),
+                    RowFrame(first + exifWidth + gap, p, rating),
+                    RowFrame(second, next, commands),
+                ];
+            }
+            CGRect[] RowThreeLine(double main)
+            {
+                double next = p + thickness + gap;
+                return
+                [
+                    RowFrame(Math.Max(p, (main - exifWidth) / 2), p, exifWidth),
+                    RowFrame(Math.Max(p, (main - rating) / 2), next, rating),
+                    RowFrame(Math.Max(p, (main - commands) / 2), next + thickness + gap, commands),
+                ];
+            }
+            CGRect[] ColOneLine(double main)
+            {
+                double start = Math.Max(p, (main - colTotal) / 2);
+                return
+                [
+                    ColFrame(p, start, exifBareHeight),
+                    ColFrame(p, start + exifBareHeight + gap, rating),
+                    ColFrame(p, start + exifBareHeight + gap + rating + gap, commands),
+                ];
+            }
+            CGRect[] ColTwoLine(double main)
+            {
+                double first = Math.Max(p, (main - colLine) / 2);
+                double second = Math.Max(p, (main - commands) / 2);
+                double next = p + thickness + gap;
+                return
+                [
+                    ColFrame(p, first, exifBareHeight),
+                    ColFrame(p, first + exifBareHeight + gap, rating),
+                    ColFrame(next, second, commands),
+                ];
+            }
+            CGRect[] ColThreeLine(double main)
+            {
+                double next = p + thickness + gap;
+                return
+                [
+                    ColFrame(p, Math.Max(p, (main - exifBareHeight) / 2), exifBareHeight),
+                    ColFrame(next, Math.Max(p, (main - rating) / 2), rating),
+                    ColFrame(next + thickness + gap, Math.Max(p, (main - commands) / 2), commands),
+                ];
+            }
+            double rowFit = rowTotal + p * 2;
+            double rowWrap = rowFit - 1;
+            double rowLineFit = rowLine + p * 2;
+            double rowLineWrap = rowLineFit - 1;
+            double colFit = colTotal + p * 2;
+            double colWrap = colFit - 1;
+            double colLineFit = colLine + p * 2;
+            double colLineWrap = colLineFit - 1;
+            // 独立固定几何：EXIF 4 项、评分展开、命令 6 个，组距/外边距取共享流式布局。
             (bool Horizontal, double Main, double Cross, CGRect[] Frames)[] cases =
             [
-                (true, 794, 64, [new(10, 10, 226, 44), new(246, 10, 224, 44), new(480, 10, 304, 44)]),
-                (true, 793, 118, [new(166.5, 10, 226, 44), new(402.5, 10, 224, 44), new(244.5, 64, 304, 44)]),
-                (true, 480, 118, [new(10, 10, 226, 44), new(246, 10, 224, 44), new(88, 64, 304, 44)]),
-                (true, 479, 172, [new(126.5, 10, 226, 44), new(127.5, 64, 224, 44), new(87.5, 118, 304, 44)]),
-                (false, 718, 64, [new(10, 10, 44, 150), new(10, 170, 44, 224), new(10, 404, 44, 304)]),
-                (false, 717, 118, [new(10, 166.5, 44, 150), new(10, 326.5, 44, 224), new(64, 206.5, 44, 304)]),
-                (false, 404, 118, [new(10, 10, 44, 150), new(10, 170, 44, 224), new(64, 50, 44, 304)]),
-                (false, 403, 172, [new(10, 126.5, 44, 150), new(64, 89.5, 44, 224), new(118, 49.5, 44, 304)]),
+                (true, rowFit, cross[0], RowOneLine(rowFit)),
+                (true, rowWrap, cross[1], RowTwoLine(rowWrap)),
+                (true, rowLineFit, cross[1], RowTwoLine(rowLineFit)),
+                (true, rowLineWrap, cross[2], RowThreeLine(rowLineWrap)),
+                (false, colFit, cross[0], ColOneLine(colFit)),
+                (false, colWrap, cross[1], ColTwoLine(colWrap)),
+                (false, colLineFit, cross[1], ColTwoLine(colLineFit)),
+                (false, colLineWrap, cross[2], ColThreeLine(colLineWrap)),
             ];
             foreach (var test in cases)
             {
@@ -370,10 +459,10 @@ internal static class NativeToolbarAcceptance
             bar.Measure(window.Main.IsRowLayout, window.Main.IsRowLayout ? (double)viewport.Width : (double)viewport.Height);
             bar.Arrange(viewport, window.Main.IsRowLayout);
         }
-        observations.Add("shared flow geometry: row/column wrap thresholds derived from EXIF 226 / rating 224 / commands 304; exact fit and one point below; 10 point padding/spacing; EXIF item rects, six 36×44 expanded slots and 44 command buttons all from shared geometry");
+        observations.Add($"shared flow geometry: row/column wrap thresholds derived from EXIF {ToolbarFlowLayout.Exif(bar.ExifItemCount, true).Main:0} / rating {RatingControlGeometry.ExpandedLength:0} / commands {ToolbarFlowLayout.Commands(bar.Commands.Count).Main:0}; exact fit and one point below; {ToolbarFlowLayout.Padding:0} point padding/spacing; EXIF item rects, six {RatingControlGeometry.Slot:0}×{RatingControlGeometry.Thickness:0} expanded slots and {ToolbarFlowLayout.CommandSize:0} command buttons all from shared geometry");
     }
 
-    /// <summary>桌面窄窗口也保留完整 224×44 展开星排，由整组换列或滚动吸收空间不足。</summary>
+    /// <summary>桌面窄窗口也保留完整的展开星排，由整组换列或滚动吸收空间不足。</summary>
     private static void VerifyNarrowRatingStaysExpanded(MacMainWindow window, List<string> observations)
     {
         var bar = window.ControlBar;
@@ -400,7 +489,8 @@ internal static class NativeToolbarAcceptance
             double cross = horizontal ? (double)control.Bounds.Height : (double)control.Bounds.Width;
             if (Math.Abs(main - RatingControlGeometry.ExpandedLength) > .01
                 || Math.Abs(cross - RatingControlGeometry.Thickness) > .01)
-                throw new InvalidOperationException($"窄窗口评分胶囊 {main}×{cross} 未保持 224×44 展开态");
+                throw new InvalidOperationException(
+                    $"窄窗口评分胶囊 {main}×{cross} 未保持 {RatingControlGeometry.ExpandedLength:0}×{RatingControlGeometry.Thickness:0} 展开态");
             if (control is not MacControlBar.RatingControlView glass
                 || glass.Style != NSGlassEffectViewStyle.Regular
                 || Math.Abs((double)glass.CornerRadius - RatingControlGeometry.Thickness / 2) > .01
@@ -416,7 +506,7 @@ internal static class NativeToolbarAcceptance
                 RequireFrame(button.Frame, ToRect(slot), $"窄窗口评分槽位 {button.Tag}");
             }
         }
-        observations.Add("RATING-07 desktop narrow: rating stays expanded at 224 × 44 in both directions, all six native slots remain visible");
+        observations.Add($"RATING-07 desktop narrow: rating stays expanded at {RatingControlGeometry.ExpandedLength:0} × {RatingControlGeometry.Thickness:0} in both directions, all six native slots remain visible");
     }
 
     /// <summary>
@@ -492,7 +582,7 @@ internal static class NativeToolbarAcceptance
                 MacDesignColors.Argb(value <= rating ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff), $"评分组 {value} 星");
     }
 
-    /// <summary>TOOLBAR-04：评分快捷命令为星形内叠数字，数字 9 点半粗、取按钮底色并居中，且不拦截按钮点击。</summary>
+    /// <summary>TOOLBAR-04：评分快捷命令为星形内叠数字，数字取 ToolbarRatingDigitFontSize 半粗、按钮底色并居中，且不拦截按钮点击。</summary>
     private static void VerifyRatingCommand(NSButton button, string digit)
     {
         var label = button.Subviews.OfType<NSTextField>().SingleOrDefault(field => field.StringValue == digit)
@@ -636,7 +726,7 @@ internal static class NativeToolbarAcceptance
         await Task.Delay(80);
     }
 
-    /// <summary>TOOLBAR-10：系统玻璃染色后离屏缓存不再包含玻璃合成，改从 WindowServer 窗口截图按视图矩形裁切。</summary>
+    /// <summary>TOOLBAR-10：系统玻璃染色后离屏缓存无法包含玻璃合成，改从 WindowServer 窗口截图按视图矩形裁切。</summary>
     private static SKBitmap CaptureViewRegion(NSWindow window, NSView view, string path)
     {
         string full = Path.Combine(Path.GetTempPath(), $"pv-view-{Guid.NewGuid():N}.png");
@@ -1057,7 +1147,7 @@ internal static class NativeToolbarAcceptance
                             ? barStars[1].Frame.X - barStars[0].Frame.X
                             : barStars[1].Frame.Y - barStars[0].Frame.Y);
                         double entryStep = stars[1].Frame.X - stars[0].Frame.X;
-                        // 来源浮窗仍取共享 RatingSourcesLayout 的 30 点星槽；控制栏评分组已迁移到 RATING-07 的 36 点槽位。
+                        // 来源浮窗取 RatingSourcesLayout 的星槽尺寸；控制栏评分组取 RATING-07 的槽位步长。
                         if (Math.Abs(entryStep - (RatingSourcesLayout.SlotSize + RatingSourcesLayout.SlotSpacing)) > .01
                             || Math.Abs((double)stars[0].Frame.Width - RatingSourcesLayout.SlotSize) > .01)
                             throw new InvalidOperationException($"来源星排未按共享 RatingSourcesLayout 落槽：{entryStep}/{stars[0].Frame.Width}");
@@ -1161,7 +1251,7 @@ internal static class NativeToolbarAcceptance
                 throw new InvalidOperationException("无冲突时清零叉未使用原生层级着色");
             // 重新制造第二张卡片的冲突（写回成功后已收敛，这里用内存真值构造两份不同事实的展示态）。
             var conflictCard = await WaitForCardAsync(window, conflict);
-            if (!ReferenceEquals(conflictCard.ClearSlot.Image, MacSymbols.Get("xmark")))
+            if (!ReferenceEquals(conflictCard.ClearSlot.Image, MacSymbols.Get(MacSymbols.RatingClear)))
                 throw new InvalidOperationException("无冲突的胶片栏卡片仍显示警示三角");
             conflict.ApplyRatingSources([
                 new RatingSourceState(XmpRatingSource.Embedded, conflict.File, new XmpRatingSnapshot(XmpRatingState.Rated, 2, XmpRatingSource.Embedded)),
@@ -1272,7 +1362,7 @@ internal static class NativeToolbarAcceptance
             await window.Main.SetRatingAsync(live, 2);
             await window.Main.SetRatingAsync(fail, 3);
             await WaitAsync(() => live.Rating == 2 && fail.Rating == 3, "来源实时夹具初始内嵌评级");
-            // 真实 sidecar 与不可写的 PNG 成员：前者形成冲突，后者让整组在预检阶段失败。
+            // 真实 sidecar 与不可写的 PNG 成员：前者形成冲突，后者让整组在预检时失败。
             await File.WriteAllTextAsync(liveSidecar, SidecarPacket(1));
             await File.WriteAllTextAsync(failSidecar, SidecarPacket(1));
             using (var bitmap = new SKBitmap(16, 16))
@@ -1443,7 +1533,7 @@ internal static class NativeToolbarAcceptance
             observations.Add("RATING-04: Esc closes the source popover first and switching photos closes it as well");
 
             // 5) 首卡默认向下；窗口贴屏幕底部时底部卡片向上。
-            // 用单来源目标保持浮窗较低，任何支持 560×480 窗口的屏幕都能核对两侧空间。
+            // 用单来源目标保持浮窗较低，任何支持窗口最小尺寸的屏幕都能核对两侧空间。
             var screen = window.Window.Screen ?? NSScreen.MainScreen ?? throw new InvalidOperationException("没有可用屏幕");
             var visible = screen.VisibleFrame;
             double width = Math.Min(900, (double)visible.Width - 80);

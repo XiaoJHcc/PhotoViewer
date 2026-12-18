@@ -159,7 +159,7 @@ internal static class NativeFilmstripAcceptance
     /// <summary>
     /// STATE-01：缓存命中切图保留前一张——不插黑帧、不显示加载提示、新图与几何在 SetFile 返回时已生效，
     /// 且宿主按切图语义（代际）更新视口；移除缓存后同一路径必须回到黑屏加载。
-    /// 大图用两张尺寸方向完全相同的副本（旧实现只比身份会误判成热替换），
+    /// 大图用两张尺寸方向完全相同的副本以覆盖按内容比较切图的行为，
     /// 小图（源尺寸落在适应区物理像素内）验证"源分辨率产物即满足该代理目标"的复用规则也走保留前一张。
     /// </summary>
     private static async Task VerifyStateLoadingAsync(MacMainWindow window, List<string> observations)
@@ -211,7 +211,7 @@ internal static class NativeFilmstripAcceptance
             if (sawLoading) throw new InvalidOperationException("STATE-01 保留前一张期间出现了加载提示");
             observations.Add($"PASS STATE-01 keep-previous: {first.Name} cut in from cache at generation {window.Session.Generation} (same source size/orientation as {second.Name}) with no null frame, no loading hint, viewport still fit");
 
-            // 黑屏加载路径：移除两档展示缓存，切图必须清空旧图且 300ms 门槛前不显示加载提示。
+            // 黑屏加载路径：移除两档展示缓存，切图必须清空旧图且在 status.loading.delay 门槛前不显示加载提示。
             BitmapLoader.RemoveCached(second.File.StorageId.Value, ImageSizeClass.Full);
             BitmapLoader.RemoveCached(second.File.StorageId.Value, ImageSizeClass.Proxy);
             bool cleared = false;
@@ -227,7 +227,7 @@ internal static class NativeFilmstripAcceptance
             await WaitAsync(() => window.Session.Image != null, "缓存移除后重新解码出图");
             observations.Add($"PASS STATE-01 black-load: {second.Name} cleared the old photo after its display cache was removed and reloaded without early loading hint");
 
-            // 小图（1200×800）：适应区在物理像素上不小于源图时无需缩解码，源分辨率产物即满足该代理目标，
+            // 小图：适应区在物理像素上不小于源图时无需缩解码，源分辨率产物即满足该代理目标，
             // 切回必须命中缓存且不经过空帧。适应区目标按主图适应区算，这里先放大窗口让该前置条件成立。
             window.Window.SetContentSize(new CGSize(1100, 780));
             await Task.Delay(300);
@@ -462,7 +462,7 @@ internal static class NativeFilmstripAcceptance
             observations.Add($"good thumbnails and card name/date arrive asynchronously for {string.Join("/", goods.Select(file => file.Name))}");
 
             // 视口小于全部卡片时滚一下：立刻核对可见卡片身份，不需要等待任何解码。
-            // 视口必须短于“筛选带 + 两张卡”，滚动后可见集合才会真正换人；全高列表把 3 张卡都纳入可见区时无法证明重绑。
+            // 视口必须短于“筛选带 + 两张卡”，滚动后可见集合才会真正换人；全高列表把全部卡片纳入可见区时无法证明重绑。
             window.Window.SetContentSize(new CGSize(700, 300));
             await Task.Delay(150);
             var scroll = (MacFilmstripScrollView)window.FilmstripScroll;
@@ -588,7 +588,7 @@ internal static class NativeFilmstripAcceptance
         }
     }
 
-    /// <summary>等待胶片栏 350ms 缓出动画结束并稳定。</summary>
+    /// <summary>等待胶片栏缓出动画结束并稳定。</summary>
     private static async Task WaitScrollSettledAsync(MacFilmstripScrollView scroll)
     {
         await Task.Delay(420);

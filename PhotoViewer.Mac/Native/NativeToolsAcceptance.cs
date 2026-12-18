@@ -58,7 +58,8 @@ internal static class NativeToolsAcceptance
             var content = host.Window.ContentView!;
             if (host.Window.Appearance?.Name != NSAppearance.NameDarkAqua || host.Window.Title != Strings.Tools.Title)
                 throw new InvalidOperationException($"工具窗口标题或深色外观异常: title={host.Window.Title} appearance={host.Window.Appearance?.Name}");
-            if (Math.Abs((double)content.Bounds.Width - 880) > 2 || Math.Abs((double)content.Bounds.Height - 720) > 2)
+            if (Math.Abs((double)content.Bounds.Width - DesignTokens.ToolsWindowDefaultWidth) > 2
+                || Math.Abs((double)content.Bounds.Height - DesignTokens.ToolsWindowDefaultHeight) > 2)
                 throw new InvalidOperationException($"工具窗口内容尺寸异常：{content.Bounds}");
             var controller = host.Window.ContentViewController;
             string controllerType = controller?.GetType().Name ?? string.Empty;
@@ -69,7 +70,7 @@ internal static class NativeToolsAcceptance
             if (Descendants(content).OfType<NSButton>().Any(button => button.Title == "返回"))
                 throw new InvalidOperationException("Mac 工具窗口仍有首页返回");
             await WaitAsync(() => tools.CurrentTool is ExifDetailViewModel, "默认 EXIF 落点");
-            checks.Add("window: lazy singleton, dark 880×720, unified toolbar, SwiftUI NSHostingController sidebar with two categories (EXIF / diagnostic); default EXIF");
+            checks.Add($"window: lazy singleton, dark {DesignTokens.ToolsWindowDefaultWidth:0}×{DesignTokens.ToolsWindowDefaultHeight:0}, unified toolbar, SwiftUI NSHostingController sidebar with two categories (EXIF / diagnostic); default EXIF");
 
             await WaitAsync(() => tools.ExifDetail?.Groups is { Count: > 0 }, "EXIF 分组加载");
             int groups = tools.ExifDetail!.Groups!.Count;

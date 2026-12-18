@@ -1,6 +1,7 @@
 using AppKit;
 using Foundation;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Shared;
 using SkiaSharp;
 
 namespace PhotoViewer.Mac.Native;
@@ -8,9 +9,18 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>原生图标和小图工厂；命令语义映射在共享 <see cref="PhotoViewer.Apple.AppleSymbolNames"/>，不改变共享私用区字体字码。</summary>
 public static class MacSymbols
 {
-    /// <summary>RATING-04：组级星级冲突的警示三角（语义同 <c>rating.warning</c>）。</summary>
-    public const string RatingConflict = "exclamationmark.triangle.fill";
+    /// <summary>RATING-04：组级星级冲突的警示三角（语义同 rating.warning）。</summary>
+    public static readonly string RatingConflict = IconCatalog.Apple(IconCatalog.RatingWarning);
+    /// <summary>评分清零叉。</summary>
+    public static readonly string RatingClear = IconCatalog.Apple(IconCatalog.RatingClear);
+    /// <summary>评分空心星。</summary>
+    public static readonly string RatingStar = IconCatalog.Apple(IconCatalog.RatingStar);
+    /// <summary>评分实心星。</summary>
+    public static readonly string RatingStarFilled = IconCatalog.Apple(IconCatalog.RatingStarFilled);
+    /// <summary>照片占位图。</summary>
+    public static readonly string PhotoPlaceholder = IconCatalog.Apple(IconCatalog.CommonPhotoPlaceholder);
     private static readonly Dictionary<string, NSImage> Symbols = new(StringComparer.Ordinal);
+    private static readonly Dictionary<(string Name, IntPtr ColorHandle), (NSColor Color, NSImage Image)> TintedSymbols = [];
     /// <summary>取得稳定的系统符号，缺失时显式报告映射问题。</summary>
     public static NSImage Get(string name)
     {
@@ -20,14 +30,20 @@ public static class MacSymbols
         Symbols.Add(name, image);
         return image;
     }
-    /// <summary>取得带层级着色的系统符号，用于需要明确设计色的原生按钮或图像视图。</summary>
+    /// <summary>取得带层级着色的系统符号，同一符号与颜色复用一个原生图像。</summary>
     public static NSImage Get(string name, NSColor color)
-        => Get(name).GetImage(NSImageSymbolConfiguration.Create(color))
+    {
+        var key = (name, color.Handle);
+        if (TintedSymbols.TryGetValue(key, out var cached)) return cached.Image;
+        var image = Get(name).GetImage(NSImageSymbolConfiguration.Create(color))
             ?? throw new InvalidOperationException($"系统符号着色失败：{name}");
+        TintedSymbols[key] = (color, image);
+        return image;
+    }
 
     /// <summary>
-    /// 取得按设计点数配置的系统符号：字号由令牌给出，图像视图只按原尺寸承载，
-    /// 不再由等比缩放改写字形点数（例如照片占位字形 film.card.placeholderGlyph.fontSize）。
+    /// 取得按设计点数配置的系统符号：字号由令牌给出，图像视图只按原尺寸承载
+    /// （例如照片占位字形 film.card.placeholderGlyph.fontSize）。
     /// </summary>
     /// <param name="name">SF Symbol 名称。</param>
     /// <param name="pointSize">字形点数（设计令牌）。</param>

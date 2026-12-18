@@ -15,9 +15,9 @@ namespace PhotoViewer.Mac.Native;
 
 /// <summary>
 /// 原生分析栏：常驻侧栏，按共享 <see cref="AnalysisPresenter"/> 的瓦片顺序渲染
-/// 细节预览（中心 / 对焦点）、直方图与 4 张 DINO/CV 诊断图。
-/// 几何（ANALYSIS-01）：正方形瓦片边长 = <c>floor((可用主轴长度 - 20 - 8×(n-1)) / n)</c>，
-/// 行布局排在主图下方、列布局排在主图右侧，交叉轴尺寸 = 瓦片边长 + 20。
+/// 细节预览（中心 / 对焦点）、直方图与版本对应的 DINO/CV 诊断图。
+/// 几何（ANALYSIS-01）：正方形瓦片边长、间距、内边距与交叉轴尺寸全部由共享 <see cref="AnalysisPanelGeometry"/> 给出；
+/// 行布局排在主图下方、列布局排在主图右侧。
 /// 栏目背景与朝主图一侧的分隔线由主窗口的共同工具区材质宿主承担；空白处点击清空准星。
 /// </summary>
 internal sealed class MacAnalysisPanel : NSView

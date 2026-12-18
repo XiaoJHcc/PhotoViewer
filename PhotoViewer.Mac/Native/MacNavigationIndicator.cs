@@ -9,11 +9,11 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// 放大指示器（导航图，IMAGE-06）：由挂在主窗口上的非激活子 <see cref="NSPanel"/> 承载，
 /// 直接复用 macOS 原生 <c>NSThemeFrame</c> 叠加在内容之上的 <c>CUIWindowBorderLayer</c> 浮窗边缘高光与系统窗口投影；
-/// 缩略图 0pt 满铺无多余模糊外圈，底部渐暗保护层衬出等宽数字的缩放百分比，
-/// 白色可见框按共享 <see cref="NavigationIndicatorGeometry"/> 与圆角令牌（15pt，与系统 <c>Utility</c> 浮窗圆角一致）计算四角容器同心圆角，
+/// 缩略图满铺无多余模糊外圈，底部渐暗保护层衬出等宽数字的缩放百分比，
+/// 白色可见框按共享 <see cref="NavigationIndicatorGeometry"/> 与圆角令牌计算四角容器同心圆角，
 /// 描边内缩半个线宽后完整落在视觉框内。按下可见框内保留相对框心的抓取偏移，按在框外先把框心移到触点；滚轮与捏合透传给主图。
 /// </summary>
-internal sealed class MacNavigationIndicator : NSView
+internal sealed class MacNavigationIndicator : PassThroughView
 {
     private readonly NavigationIndicatorStyle _style;
     private readonly float _shadowAlpha;
@@ -176,12 +176,6 @@ internal sealed class MacNavigationIndicator : NSView
     }
 
     /// <inheritdoc/>
-    public override bool IsFlipped => true;
-
-    /// <summary>锚点视图自身透明不拦截命中；实际交互由浮窗内容视图承接。</summary>
-    public override NSView? HitTest(CGPoint aPoint) => null;
-
-    /// <inheritdoc/>
     public override void ViewWillMoveToWindow(NSWindow? newWindow)
     {
         if (newWindow == null || newWindow != _attachedParent) DetachPanel();
@@ -303,12 +297,12 @@ internal sealed class MacNavigationIndicator : NSView
     {
         public FloatingNavigatorPanel(NSView content)
             : base(
-                new CGRect(0, 0, 150, 100),
+                new CGRect(0, 0, DesignTokens.NavLongEdge, DesignTokens.NavCompactLongEdge),
                 NSWindowStyle.Titled | NSWindowStyle.FullSizeContentView | NSWindowStyle.Utility | NSWindowStyle.NonactivatingPanel,
                 NSBackingStore.Buffered,
                 deferCreation: false)
         {
-            Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua);
+            Appearance = MacDesignColors.DarkAqua;
             TitleVisibility = NSWindowTitleVisibility.Hidden;
             TitlebarAppearsTransparent = true;
             IsMovable = false;
@@ -374,16 +368,6 @@ internal sealed class MacNavigationIndicator : NSView
         public override void MouseUp(NSEvent theEvent) => owner.EndDrag();
     }
 
-    /// <summary>顶边为原点的透明容器，命中测试交给浮窗内容宿主。</summary>
-    private class PassThroughView : NSView
-    {
-        /// <inheritdoc/>
-        public override bool IsFlipped => true;
-
-        /// <inheritdoc/>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
-
     /// <summary>底部渐暗保护层宿主：backing layer 为渐变层，几何与缩略图同为顶边原点。</summary>
     private sealed class GradientHostView : PassThroughView
     {
@@ -410,10 +394,4 @@ internal sealed class MacNavigationIndicator : NSView
         public override CALayer MakeBackingLayer() => new CAShapeLayer();
     }
 
-    /// <summary>只读标签不拦截鼠标，拖动可穿过文本继续定位。</summary>
-    private sealed class PassThroughLabel : NSTextField
-    {
-        /// <inheritdoc/>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
 }

@@ -1,6 +1,5 @@
 using AppKit;
 using CoreGraphics;
-using CoreImage;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Exif;
@@ -21,14 +20,12 @@ using System.Globalization;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>AppKit 主窗口；复用共享业务 VM，加载与展示通过 PhotoLoadSession/MetalPhotoView 分离。</summary>
-public sealed class MacMainWindow : IDisposable
+public sealed partial class MacMainWindow : IDisposable
 {
-    /// <summary>标题文字的可用宽度低于该值即隐藏（SHELL-02）。</summary>
-    private const double TitlebarTitleMinWidth = 24;
-    /// <summary>系统“双击窗口标题栏”偏好键(NSUserDefaults 全局域，取值 Maximize / Minimize / None)。</summary>
-    internal const string TitlebarDoubleClickPreference = "AppleActionOnDoubleClick";
-    /// <summary>AppKit 全屏样式位 <c>NSWindowStyleMaskFullScreen</c>（.NET 绑定的 <see cref="NSWindowStyle"/> 未导出该成员，按位取值）。</summary>
-    private const NSWindowStyle FullScreenStyleBit = (NSWindowStyle)(1 << 14);
+    private const string PreferenceShowFilm = "PhotoViewer.Native.ShowFilm";
+    private const string PreferenceShowControls = "PhotoViewer.Native.ShowControls";
+    private const string PreferenceFullscreen = "PhotoViewer.Native.Fullscreen";
+    private const string FrameAutosaveName = "PhotoViewer.Native.MainWindow";
     private readonly MainViewModel _main;
     private readonly RootView _root;
     private readonly MacBarMaterial _filePane;
@@ -207,7 +204,7 @@ public sealed class MacMainWindow : IDisposable
     /// <summary>相似聚类 toggle 的勾选态（按钮自持，验收读取）。</summary>
     internal bool SimilarityToggleIsOn => _similarityToggle.IsOn;
 #endif
-    /// <summary>增强"计算中"药丸，供验收核对 500ms 门槛后的可见性。</summary>
+    /// <summary>增强"计算中"药丸，供验收核对延迟门槛后的可见性。</summary>
     internal NSTextField EnhanceBusyPill => _busyPill;
     /// <summary>主图区底部提示条，供验收核对非模态反馈。</summary>
     internal MacStatusToast StatusToast => _toast;
@@ -239,17 +236,18 @@ public sealed class MacMainWindow : IDisposable
         if (!automatedValidation)
         {
             var preferences = NSUserDefaults.StandardUserDefaults;
-            if (preferences["PhotoViewer.Native.ShowFilm"] != null) _main.IsThumbnailViewVisible = preferences.BoolForKey("PhotoViewer.Native.ShowFilm");
-            if (preferences["PhotoViewer.Native.ShowControls"] != null) _main.IsControlViewVisible = preferences.BoolForKey("PhotoViewer.Native.ShowControls");
+            if (preferences[PreferenceShowFilm] != null) _main.IsThumbnailViewVisible = preferences.BoolForKey(PreferenceShowFilm);
+            if (preferences[PreferenceShowControls] != null) _main.IsControlViewVisible = preferences.BoolForKey(PreferenceShowControls);
         }
-        Window = new NSWindow(new CGRect(100, 100, 1200, 850), NSWindowStyle.Titled | NSWindowStyle.Closable | NSWindowStyle.Miniaturizable | NSWindowStyle.Resizable | NSWindowStyle.FullSizeContentView, NSBackingStore.Buffered, false)
+        double defaultWidth = DesignTokens.ShellWindowDefaultWidth, defaultHeight = DesignTokens.ShellWindowDefaultHeight;
+        Window = new NSWindow(new CGRect(100, 100, defaultWidth, defaultHeight), NSWindowStyle.Titled | NSWindowStyle.Closable | NSWindowStyle.Miniaturizable | NSWindowStyle.Resizable | NSWindowStyle.FullSizeContentView, NSBackingStore.Buffered, false)
         {
             Title = MacProductInfo.DisplayName, TitleVisibility = NSWindowTitleVisibility.Hidden, TitlebarAppearsTransparent = true,
-            BackgroundColor = NSColor.Black, MinSize = new CGSize(560, 480), AcceptsMouseMovedEvents = true,
-            Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua),
+            BackgroundColor = NSColor.Black, MinSize = new CGSize(DesignTokens.ShellWindowMinWidth, DesignTokens.ShellWindowMinHeight), AcceptsMouseMovedEvents = true,
+            Appearance = MacDesignColors.DarkAqua,
         };
-        Window.FrameAutosaveName = "PhotoViewer.Native.MainWindow";
-        _root = new RootView(new CGRect(0, 0, 1200, 850));
+        Window.FrameAutosaveName = FrameAutosaveName;
+        _root = new RootView(new CGRect(0, 0, defaultWidth, defaultHeight));
         Window.ContentView = _root;
         _filePane = new MacBarMaterial(); _controlPane = new MacControlBar(RequestControlsRefresh); _photoPane = Pane(NSColor.Black);
         _toolBackground = new MacBarMaterial(transparentToHits: true) { Hidden = true };
@@ -304,7 +302,7 @@ public sealed class MacMainWindow : IDisposable
         _busyPill.Layer.MasksToBounds = true;
         _busyPill.Hidden = true;
         _photoPane.AddSubview(_busyPill);
-        _folderUnavailable.ReopenRequested += () => _ = ReopenCurrentFolderAsync();
+        _folderUnavailable.ReopenRequested += OnReopenFolderRequested;
         _photoPane.AddSubview(_folderUnavailable);
         _photoPane.AddSubview(_toast);
         var filterBar = _main.FileVM.FilterBar;
@@ -362,12 +360,6 @@ public sealed class MacMainWindow : IDisposable
             CornerRadius = (nfloat)(DesignTokens.ShellGlassButtonSize / 2),
             Style = NSGlassEffectViewStyle.Regular,
         };
-        _filePane.AddSubview(_filterGroup);
-        _filePane.AddSubview(_capsuleGlass);
-        _filePane.AddSubview(_similarityGlass);
-#else
-        _filePane.AddSubview(_filterGroup);
-        _filePane.AddSubview(_capsuleGlass);
 #endif
         _activeFilterTarget = _ratingPopup;
         _filterTarget = new FilterMenuTarget(this);
@@ -404,6 +396,12 @@ public sealed class MacMainWindow : IDisposable
         _similarityPane.ShowRatingSources = ShowRatingSources;
         _filePane.AddSubview(_similarityPane);
 #endif
+        // 文件栏层序固定为 胶片列表 < 顶部模糊层 < 相似面板 < 筛选分组 < 单胶囊 < 相似开关。
+        _filePane.AddSubview(_filterGroup);
+        _filePane.AddSubview(_capsuleGlass);
+#if PHOTOVIEWER_DINO
+        _filePane.AddSubview(_similarityGlass);
+#endif
         _scrollObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSView.BoundsChangedNotification, _ => OnFilmstripBoundsChanged(), _scroll.ContentView);
         _lastFilmstripOrigin = _scroll.ContentView.Bounds.Location;
         _controlScroll.ContentView.PostsBoundsChangedNotifications = true;
@@ -435,11 +433,11 @@ public sealed class MacMainWindow : IDisposable
         _dragLeft.DoubleClick = HandleTitlebarDoubleClick;
         _dragRight.DoubleClick = HandleTitlebarDoubleClick;
         Photo.ViewportChanged += UpdateViewport;
-        Window.DidChangeBackingProperties += (_, _) => { Photo.SetFrameSize(Photo.Frame.Size); _analysisPane.RefreshDetailCrops(); RefreshDetailHighlight(); };
-        Window.DidEnterFullScreen += (_, _) => { SaveFullscreen(true); SetTitlebarVisible(false); Layout(); };
-        Window.DidExitFullScreen += (_, _) => { SaveFullscreen(false); Layout(); };
+        Window.DidChangeBackingProperties += OnWindowBackingPropertiesChanged;
+        Window.DidEnterFullScreen += OnWindowEnteredFullScreen;
+        Window.DidExitFullScreen += OnWindowExitedFullScreen;
         // 悬停形态在失焦或应用切到后台时收起；窄宽度常驻栏继续显示（SHELL-02）。
-        Window.DidResignKey += (_, _) => { SetTitlebarVisible(false); HideDetailHighlight(); };
+        Window.DidResignKey += OnWindowResignKey;
         _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { SetTitlebarVisible(false); HideDetailHighlight(); });
         using (var accessibilityName = new NSString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"))
             _accessibilityObserver = NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(accessibilityName, _ => UiDispatcher.Post(Layout));
@@ -467,7 +465,7 @@ public sealed class MacMainWindow : IDisposable
         // 重复外部激活（再次打开当前目录/当前照片）：前置窗口，并由协调器按 OPEN-08 原地刷新，保留当前照片、筛选、滚动与视口（不重新 Fit）。
         _main.OpenCoordinator.RepeatActivation += BringToFront;
         Window.MakeKeyAndOrderFront(null);
-        if (!automatedValidation && NSUserDefaults.StandardUserDefaults.BoolForKey("PhotoViewer.Native.Fullscreen"))
+        if (!automatedValidation && NSUserDefaults.StandardUserDefaults.BoolForKey(PreferenceFullscreen))
             UiDispatcher.Post(() => Window.ToggleFullScreen(null));
     }
 
@@ -478,70 +476,41 @@ public sealed class MacMainWindow : IDisposable
     /// <summary>全屏进入/退出时保存系统状态，自动验收不改用户窗口偏好。</summary>
     private void SaveFullscreen(bool fullscreen)
     {
-        if (!_automatedValidation) NSUserDefaults.StandardUserDefaults.SetBool(fullscreen, "PhotoViewer.Native.Fullscreen");
+        if (!_automatedValidation) NSUserDefaults.StandardUserDefaults.SetBool(fullscreen, PreferenceFullscreen);
     }
-    /// <summary>按系统“双击窗口标题栏”偏好执行双击动作：隐藏式标题栏(FullSizeContentView)的窗口
-    /// 不会自带系统行为，须由顶边拖动区自己分派；取值缺省即系统默认“最大化”(缩放切换)。</summary>
-    private static void PerformTitlebarDoubleClickAction(NSWindow? window)
+    private void OnWindowBackingPropertiesChanged(object? sender, EventArgs e)
     {
-        if (window == null) return;
-        switch (NSUserDefaults.StandardUserDefaults.StringForKey(TitlebarDoubleClickPreference))
-        {
-            case "Minimize": window.Miniaturize(null); break;
-            case "None": break;
-            default: window.Zoom(null); break;
-        }
+        Photo.SetFrameSize(Photo.Frame.Size);
+        _analysisPane.RefreshDetailCrops();
+        RefreshDetailHighlight();
     }
-    private bool HandlePhotoWindowInput(NSEvent nativeEvent)
+    private void OnWindowEnteredFullScreen(object? sender, EventArgs e)
     {
-        if (nativeEvent.Type != NSEventType.LeftMouseDown || nativeEvent.Window != Window || Window.StyleMask.HasFlag(FullScreenStyleBit)) return false;
-        var point = _root.ConvertPointFromView(nativeEvent.LocationInWindow, null);
-        if (!_dragLeft.Frame.Contains(point) && !_dragRight.Frame.Contains(point)) return false;
-        if (HandleTitlebarDoubleClick(nativeEvent)) return true;
-        Window.PerformWindowDrag(nativeEvent);
-        return true;
+        SaveFullscreen(true);
+        SetTitlebarVisible(false);
+        Layout();
     }
-
-    /// <summary>原生拖动区或主图收到的标题栏双击，按系统偏好执行；系统装饰与 resize 优先由 NSWindow 派发。</summary>
-    /// <param name="nativeEvent">进入窗口派发链的原生事件。</param>
-    internal bool HandleTitlebarDoubleClick(NSEvent nativeEvent)
+    private void OnWindowExitedFullScreen(object? sender, EventArgs e)
     {
-        if (nativeEvent.Type != NSEventType.LeftMouseDown || nativeEvent.ClickCount < 2 || nativeEvent.Window != Window) return false;
-        // 全屏没有标题栏：不接管双击，把它留给主图自己的双击语义。
-        if (Window.StyleMask.HasFlag(FullScreenStyleBit)) return false;
-        var point = _root.ConvertPointFromView(nativeEvent.LocationInWindow, null);
-        if (!_dragLeft.Frame.Contains(point) && !_dragRight.Frame.Contains(point)) return false;
-        var frameView = _root.Superview;
-        var hit = frameView?.HitTest(frameView.ConvertPointFromView(nativeEvent.LocationInWindow, null));
-        if (hit is NSControl) return false;
-        PerformTitlebarDoubleClickAction(Window);
-        return true;
+        SaveFullscreen(false);
+        Layout();
+    }
+    private void OnWindowResignKey(object? sender, EventArgs e)
+    {
+        SetTitlebarVisible(false);
+        HideDetailHighlight();
     }
     /// <summary>创建深色观片分区，使用 layer 而不重绘大位图。</summary>
-    private static NSView Pane(NSColor? color = null)
+    private static NSView Pane(NSColor color)
     {
         var pane = new FlippedPane { WantsLayer = true };
-        pane.Layer!.BackgroundColor = (color ?? NSColor.FromWhite(.07f, 1)).CGColor;
+        pane.Layer!.BackgroundColor = color.CGColor;
         return pane;
     }
     /// <summary>创建只读且不拦截鼠标点击的原生标签。</summary>
     private static NSTextField Label(string text, double size)
         => new PassThroughLabel { StringValue = text, Editable = false, Selectable = false, Bordered = false, DrawsBackground = false, TextColor = NSColor.LightGray, Font = NSFont.SystemFontOfSize((nfloat)size) ?? throw new InvalidOperationException("系统字体不可用") };
 
-    /// <summary>FILTER-04：筛选入口文字不拦截命中，条件与张数分别使用主/次级系统文字色。</summary>
-    private static NSTextField FilterEntryLabel(double size, NSColor color, NSTextAlignment alignment)
-        => new PassThroughLabel
-        {
-            Editable = false,
-            Selectable = false,
-            Bordered = false,
-            DrawsBackground = false,
-            TextColor = color,
-            Font = NSFont.SystemFontOfSize((nfloat)size) ?? throw new InvalidOperationException("系统字体不可用"),
-            Alignment = alignment,
-            LineBreakMode = NSLineBreakMode.TruncatingTail,
-            MaximumNumberOfLines = 1,
-        };
 
     /// <summary>SHELL-02：标题栏文字——单行尾部截断，字体与颜色取平台标题栏文字样式，属于拖动区的一部分而不参与命中。</summary>
     private static NSTextField TitleLabel()
@@ -552,116 +521,6 @@ public sealed class MacMainWindow : IDisposable
             TextColor = NSColor.Label,
             Font = NSFont.TitleBarFontOfSize(0) ?? NSFont.SystemFontOfSize(13) ?? throw new InvalidOperationException("系统字体不可用"),
         };
-    /// <summary>创建筛选胶囊里的原生弹出按钮：标题取自单元格 MenuItem，菜单全部是真实选项。</summary>
-    private static FilterPopUpButton FilterPopup(NSControlSize size, bool bordered)
-    {
-        var popup = new FilterPopUpButton(CGRect.Empty)
-        {
-            Cell = new FilterPopUpCell(),
-            ControlSize = size,
-            Bordered = bordered,
-            BorderShape = NSControlBorderShape.Capsule,
-            Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.DropdownFontSize) ?? throw new InvalidOperationException("系统字体不可用"),
-            PullsDown = true,
-        };
-        var cell = (FilterPopUpCell)popup.Cell;
-        // FILTER-07：菜单不含占位首项；无边框胶囊的标题由 MenuItem 单独提供。
-        cell.UsesItemFromMenu = false;
-        cell.MenuItem = new NSMenuItem(string.Empty);
-        return popup;
-    }
-
-    /// <summary>三枚独立胶囊的翻转内容层：按钮左右内缩时，命中仍由玻璃层折算到内部弹出按钮。</summary>
-    private static FlippedPane FilterPopupHost(NSPopUpButton popup)
-    {
-        var host = new FlippedPane();
-        host.AddSubview(popup);
-        return host;
-    }
-
-    /// <summary>创建 28 高独立玻璃胶囊，并让整枚胶囊（含按钮左右内缩区）都能点到内层弹出按钮。</summary>
-    private static FilterGlassView FilterGlass(FlippedPane host)
-        => new()
-        {
-            ContentView = host,
-            CornerRadius = (nfloat)(DesignTokens.FilterRowHeight / 2),
-            Style = NSGlassEffectViewStyle.Regular,
-        };
-
-    /// <summary>鼠标入口与键盘点击共用原生单元格的菜单定位，避免按钮另启默认菜单跟踪。</summary>
-    private sealed class FilterPopUpButton(CGRect frame) : NSPopUpButton(frame, false)
-    {
-        /// <summary>将鼠标按下交给同一弹出菜单路径，菜单负责选择、释放与取消。</summary>
-        public override void MouseDown(NSEvent nativeEvent) => Cell.PerformClick(Bounds, this);
-    }
-
-    /// <summary>顶栏独立胶囊的玻璃外框：内层按钮左右内缩，空白区仍返回该按钮，保证整枚胶囊可点。</summary>
-    private sealed class FilterGlassView : MacGlassEffectView
-    {
-        /// <summary>先按系统玻璃的内容命中；落空时把胶囊内任意点交给唯一的弹出按钮。</summary>
-        public override NSView? HitTest(CGPoint point)
-        {
-            if (base.HitTest(point) is { } hit) return hit;
-            if (Hidden || !Frame.Contains(point) || ContentView is not { Hidden: false } content) return null;
-            return content.Subviews.Reverse().OfType<NSPopUpButton>().FirstOrDefault(view => !view.Hidden);
-        }
-    }
-
-    /// <summary>相似聚类开关使用系统标准按钮的按下保持状态，业务侧只读写开关值。</summary>
-    private sealed class FilterToggleButton : NSButton
-    {
-        /// <summary>点击切换回调，参数为切换后的勾选态；调用方据此回写共享状态。</summary>
-        public Action<bool>? Toggled { get; set; }
-
-        public FilterToggleButton(string title, string tooltip)
-        {
-            Title = title;
-            AlternateTitle = title;
-            ToolTip = tooltip;
-            Font = NSFont.SystemFontOfSize(12) ?? throw new InvalidOperationException("系统字体不可用");
-            SetButtonType(NSButtonType.PushOnPushOff);
-            Bordered = true;
-            BezelStyle = NSBezelStyle.Rounded;
-            BorderShape = NSControlBorderShape.Capsule;
-            Alignment = NSTextAlignment.Center;
-            Activated += (_, _) => Toggled?.Invoke(IsOn);
-        }
-
-        /// <summary>系统按下保持状态。</summary>
-        public bool IsOn
-        {
-            get => State == NSCellStateValue.On;
-            set => State = value ? NSCellStateValue.On : NSCellStateValue.Off;
-        }
-    }
-
-    /// <summary>筛选胶囊入口沿用原生弹出按钮：以按钮左下角定位菜单，避开选中标记造成的左移。</summary>
-    private sealed class FilterPopUpCell : NSPopUpButtonCell
-    {
-        /// <summary>初始化常规尺寸的原生弹出按钮单元格。</summary>
-        public FilterPopUpCell() : base(string.Empty, false) => BezelStyle = NSBezelStyle.Rounded;
-
-        /// <summary>键盘、辅助功能与程序化点击采用同一菜单定位路径。</summary>
-        public override void PerformClick(CGRect cellFrame, NSView controlView) => ShowMenu(cellFrame, controlView);
-
-        /// <summary>以胶囊自身宽度为菜单最小宽，在入口下沿外留出原生间隙后弹出。</summary>
-        private bool ShowMenu(CGRect cellFrame, NSView controlView)
-        {
-            var menu = Menu ?? throw new InvalidOperationException("筛选菜单未初始化");
-            menu.MinimumWidth = controlView.Superview?.Bounds.Width ?? cellFrame.Width;
-            Highlight(true, cellFrame, controlView);
-            try
-            {
-                double anchorY = controlView.IsFlipped ? (double)(cellFrame.Y + cellFrame.Height) + FilterMenuAnchorGap : (double)cellFrame.Y - FilterMenuAnchorGap;
-                return menu.PopUpMenu(null, new CGPoint(cellFrame.X, anchorY), controlView);
-            }
-            finally
-            {
-                Highlight(false, cellFrame, controlView);
-                controlView.NeedsDisplay = true;
-            }
-        }
-    }
 
     /// <summary>
     /// 依据共享上下/左右/自动布局排列：主图表面铺满窗口、适应区由 <see cref="ShellPaneLayout"/> 给出；
@@ -684,25 +543,13 @@ public sealed class MacMainWindow : IDisposable
             double titlebarHeight = DesignTokens.ShellTitlebarHeight;
             double leadingInset = DesignTokens.ShellFilterLeadingInset;
             double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
-            var filterBar = _main.FileVM.FilterBar;
-#if PHOTOVIEWER_DINO
-            const bool includeSimilarityToggle = true;
-            double toggleWidth = Math.Max(78, FilterTextWidth(_similarityToggle.Title, (double)_similarityToggle.Font.PointSize) + 24);
-#else
-            const bool includeSimilarityToggle = false;
-            const double toggleWidth = 0;
-#endif
-            double ratingWidth = RatingFilterWidth(filterBar.RatingFilterLabel, filterBar.FilteredCount);
-            var rowFilter = WideFilterLayout.Compute(true, width, cardWidth, leadingInset, _sortWidth, _orderWidth,
-                ratingWidth, ratingWidth, includeSimilarityToggle, toggleWidth);
-            var columnFilter = WideFilterLayout.Compute(false, MainScreenLayout.FileBarContentWidth, cardWidth,
-                leadingInset, _sortWidth, _orderWidth, ratingWidth, cardWidth, includeSimilarityToggle, toggleWidth);
+            var (rowFilter, columnFilter) = ComputeWideFilterFrames(width, leadingInset, cardWidth);
             double filterMain = row ? rowFilter.MainLength : columnFilter.MainLength;
             var zoom = TrafficLightInRoot(NSWindowButton.ZoomButton);
             double windowControlsRight = zoom.IsEmpty ? 0 : (double)zoom.X + (double)zoom.Width;
             // SHELL-02：交通灯与新筛选组实际联合范围相交时，标题栏改为文件栏上方的常驻通栏。
             _titlebarPersistent = TitleBarLayout.IsPersistent(row, fileVisible, IsFullScreen,
-                rowFilter.Control.X, includeSimilarityToggle ? rowFilter.Toggle.MaxX : rowFilter.Control.MaxX,
+                rowFilter.Control.X, FilterUnionRight(rowFilter),
                 0, windowControlsRight);
             double titlebarInset = _titlebarPersistent ? titlebarHeight : 0;
             double similarityColumn = 0;
@@ -761,78 +608,8 @@ public sealed class MacMainWindow : IDisposable
                 ? new CGRect(toolRegion.X, toolRegion.Y, toolRegion.Width, MainScreenLayout.Divider)
                 : new CGRect(toolRegion.X, 0, MainScreenLayout.Divider, height);
 
-            var filterFrames = row ? rowFilter : columnFilter;
-            _filterFrames = filterFrames;
-            _filterCapsule = filterFrames.Mode == FilterControlMode.Capsule;
-            _filterToggleVisible = includeSimilarityToggle && fileVisible;
             var content = panes.FileContent;
-            var controlFrame = Absolute(content, filterFrames.Control);
-            bool rowSegmented = row && !_filterCapsule;
-            _filterGroup.Hidden = !fileVisible || !rowSegmented;
-            _sortGlass.Hidden = _orderGlass.Hidden = _ratingGlass.Hidden = _filterGroup.Hidden;
-            _capsuleGlass.Hidden = !fileVisible || !_filterCapsule;
-            _capsule.Hidden = _capsuleGlass.Hidden;
-            _capsuleGlass.CornerRadius = (nfloat)(row ? DesignTokens.FilterRowHeight / 2 : DesignTokens.ShellGlassButtonSize / 2);
-            if (_filterCapsule)
-            {
-                _capsuleGlass.Frame = controlFrame;
-                _capsule.Frame = _capsuleGlass.Bounds;
-                _activeFilterTarget = _capsule;
-                _capsuleCountLabel.Alignment = row ? NSTextAlignment.Right : NSTextAlignment.Left;
-                if (row)
-                {
-                    LayoutFilterEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
-                        new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height),
-                        DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap);
-                }
-                else
-                {
-                    LayoutCapsuleEntryContent(_capsuleRatingLabel, _capsuleCountLabel,
-                        new LayoutRect(0, 0, filterFrames.Control.Width, filterFrames.Control.Height), _capsule.IsFlipped);
-                }
-            }
-            else
-            {
-                // 三枚独立胶囊共处一个玻璃容器：容器铺满筛选组与相似开关的联合范围，子胶囊按共享矩形相对排布。
-                bool withToggle = _filterToggleVisible && filterFrames.Toggle.Width > 0;
-                var group = withToggle
-                    ? new LayoutRect(filterFrames.Control.X, filterFrames.Control.Y,
-                        filterFrames.Toggle.MaxX - filterFrames.Control.X, filterFrames.Control.Height)
-                    : filterFrames.Control;
-                _filterGroup.Frame = Absolute(content, group);
-                _filterGroupHost.Frame = _filterGroup.Bounds;
-                ArrangeFilterGlass(_sortGlass, _sortPopup, filterFrames.Sort);
-                ArrangeFilterGlass(_orderGlass, _orderPopup, filterFrames.Order);
-                ArrangeFilterGlass(_ratingGlass, _ratingPopup, filterFrames.Rating);
-                LayoutFilterEntryContent(_ratingLabel, _ratingCountLabel,
-                    new LayoutRect(0, 0, filterFrames.Rating.Width, filterFrames.Rating.Height),
-                    DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap);
-                _activeFilterTarget = _ratingPopup;
-            }
-#if PHOTOVIEWER_DINO
-            _similarityToggle.Hidden = _similarityGlass.Hidden = !_filterToggleVisible;
-            if (_filterToggleVisible)
-            {
-                _similarityGlass.CornerRadius = (nfloat)(row ? DesignTokens.FilterRowHeight / 2 : DesignTokens.ShellGlassButtonSize / 2);
-                if (rowSegmented)
-                {
-                    if (!ReferenceEquals(_similarityGlass.Superview, _filterGroupHost)) _filterGroupHost.AddSubview(_similarityGlass);
-                    _similarityGlass.Frame = new CGRect(filterFrames.Toggle.X - filterFrames.Control.X, 0,
-                        filterFrames.Toggle.Width, filterFrames.Toggle.Height);
-                }
-                else
-                {
-                    if (!ReferenceEquals(_similarityGlass.Superview, _filePane)) _filePane.AddSubview(_similarityGlass);
-                    _similarityGlass.Frame = Absolute(content, filterFrames.Toggle);
-                }
-                _similarityToggle.Frame = _similarityGlass.Bounds;
-            }
-            double filterUnionRight = _filterToggleVisible ? filterFrames.Toggle.MaxX : filterFrames.Control.MaxX;
-#else
-            double filterUnionRight = filterFrames.Control.MaxX;
-#endif
-            _filterUnion = new LayoutRect(content.X + filterFrames.Control.X, 0,
-                filterUnionRight - filterFrames.Control.X, titlebarHeight);
+            ArrangeFilterBar(row, fileVisible, content, row ? rowFilter : columnFilter, titlebarHeight);
             // 列布局胶片列表纵贯全高并从筛选组下方滚过：可变模糊层盖在列表之上、筛选组之下。
             bool showTopEdgeBlur = !row && fileVisible && !NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldReduceTransparency;
             _filmstripTopEdgeBlur.Hidden = !showTopEdgeBlur;
@@ -843,13 +620,6 @@ public sealed class MacMainWindow : IDisposable
                 _filmstripTopEdgeBlur.Frame = new CGRect(content.X, 0, content.Width, blurHeight);
                 _filmstripTopEdgeBlur.Configure(content.Width, blurHeight, solidEnd);
             }
-            _filePane.AddSubview(_filmstripTopEdgeBlur, NSWindowOrderingMode.Above, _scroll);
-            _filePane.AddSubview(_filterGroup, NSWindowOrderingMode.Above, null);
-            _filePane.AddSubview(_capsuleGlass, NSWindowOrderingMode.Above, null);
-#if PHOTOVIEWER_DINO
-            if (!rowSegmented) _filePane.AddSubview(_similarityGlass, NSWindowOrderingMode.Above, null);
-#endif
-
             _busyPill.Frame = new CGRect(
                 Math.Max(0, (double)photoRect.X + ((double)photoRect.Width - DesignTokens.ImageBusyWidth) / 2),
                 Math.Max(0, (double)photoRect.MaxY - DesignTokens.ImageBusyBottomOffset - DesignTokens.ImageBusyHeight),
@@ -913,16 +683,7 @@ public sealed class MacMainWindow : IDisposable
             _controlScroll.HasVerticalScroller = !row && _controlPane.Frame.Height > (double)_controlScroll.ContentView.Bounds.Height;
             // TOOLBAR-08：重建/换向只夹取到合法范围，不把用户滚动位置重置回起点。
             var controlOffset = _controlScroll.ContentView.Bounds.Location;
-            var controlDocument = _controlPane.Frame.Size;
-            var controlViewport = _controlScroll.ContentView.Bounds.Size;
-            var clampedOffset = new CGPoint(
-                Math.Clamp((double)controlOffset.X, 0, Math.Max(0, (double)(controlDocument.Width - controlViewport.Width))),
-                Math.Clamp((double)controlOffset.Y, 0, Math.Max(0, (double)(controlDocument.Height - controlViewport.Height))));
-            if (clampedOffset != controlOffset)
-            {
-                _controlScroll.ContentView.ScrollToPoint(clampedOffset);
-                _controlScroll.ReflectScrolledClipView(_controlScroll.ContentView);
-            }
+            MacScroll.ClampOffset(_controlScroll, controlOffset, _controlPane.Frame.Size);
             // SHELL-02：悬停覆盖层在行布局挖空新筛选组（含相似开关）的实际联合范围。
             bool fileBarRow = row && fileSize > 0;
             bool titlebarCutout = TitleBarLayout.HasCutout(row, fileBarRow, _titlebarPersistent);
@@ -948,330 +709,7 @@ public sealed class MacMainWindow : IDisposable
     private static CGRect Absolute(LayoutRect content, LayoutRect rect)
         => new(content.X + rect.X, content.Y + rect.Y, rect.Width, rect.Height);
 
-    /// <summary>FILTER-04：顶栏星级弹出按钮单行左右布局——条件在左并使用剩余宽度尾部截断，张数在右、箭头之前完整保留。</summary>
-    private static void LayoutFilterEntryContent(NSTextField label, NSTextField count, LayoutRect frame, double trailing = DesignTokens.DropdownPaddingLeft)
-    {
-        double leading = DesignTokens.DropdownPaddingLeft;
-        count.SizeToFit();
-        // 文字按 NSString 实测宽排版，再补回原生文本框左右各 2 点内边距；胶囊总宽仍取实测文字公式。
-        double countWidth = FilterTextWidth(count.StringValue, (double)count.Font.PointSize) + FilterTextInset * 2;
-        double countHeight = (double)count.Frame.Height;
-        double countX = frame.MaxX - trailing + FilterTextInset - countWidth;
-        count.Frame = new CGRect(countX, frame.Y + (frame.Height - countHeight) / 2, countWidth, countHeight);
-        label.SizeToFit();
-        double labelHeight = (double)label.Frame.Height;
-        double labelX = frame.X + leading - FilterTextInset;
-        double labelWidth = FilterTextWidth(label.StringValue, (double)label.Font.PointSize) + FilterTextInset * 2;
-        labelWidth = Math.Max(0, Math.Min(labelWidth, countX - labelX));
-        label.Frame = new CGRect(labelX, frame.Y + (frame.Height - labelHeight) / 2, labelWidth, labelHeight);
-    }
 
-    /// <summary>
-    /// FILTER-04/08：单胶囊双行左对齐——条件在上、张数在下，两行间距取
-    /// <see cref="DesignTokens.FilterCapsuleLineGap"/> 并整体垂直居中；右侧为原生下拉箭头预留
-    /// <see cref="DesignTokens.DropdownChevronRightInset"/> + <see cref="DesignTokens.DropdownChevronSize"/> +
-    /// <see cref="DesignTokens.FilterCapsuleChevronGap"/>。条件尾部省略，张数保持完整。
-    /// </summary>
-    private static void LayoutCapsuleEntryContent(NSTextField label, NSTextField count, LayoutRect frame, bool isFlipped)
-    {
-        double leading = DesignTokens.DropdownPaddingLeft;
-        double trailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
-        double available = Math.Max(0, frame.Width - leading - trailing);
-        count.SizeToFit();
-        double countHeight = (double)count.Frame.Height;
-        label.SizeToFit();
-        double labelHeight = (double)label.Frame.Height;
-        // isFlipped 时 Y 向下增长，条件在较小 Y；非翻转时 Y 向上增长，条件在较大 Y。
-        double start = frame.Y + (frame.Height - labelHeight - DesignTokens.FilterCapsuleLineGap - countHeight) / 2;
-        double labelY = isFlipped ? start : start + countHeight + DesignTokens.FilterCapsuleLineGap;
-        double countY = isFlipped ? start + labelHeight + DesignTokens.FilterCapsuleLineGap : start;
-        double x = frame.X + leading;
-        label.Frame = new CGRect(x, labelY, available, labelHeight);
-        count.Frame = new CGRect(x, countY, available, countHeight);
-    }
-
-    /// <summary>把独立胶囊放进容器：内层按钮左右各留内缩，让原生标题与下拉箭头在 28 高胶囊里视觉居中。</summary>
-    private static void ArrangeFilterGlass(MacGlassEffectView glass, NSPopUpButton popup, LayoutRect frame)
-    {
-        glass.Frame = new CGRect(frame.X, frame.Y, frame.Width, frame.Height);
-        if (glass.ContentView is { } host)
-        {
-            host.Frame = new CGRect(0, 0, frame.Width, frame.Height);
-            popup.Frame = new CGRect((nfloat)FilterPopupInsetX, 0, (nfloat)Math.Max(0, frame.Width - FilterPopupInsetX - FilterPopupRightInset), (nfloat)frame.Height);
-        }
-    }
-
-    /// <summary>
-    /// FILTER-07：以当前 13 点系统字体实测文字宽度，得到自然紧凑的胶囊宽。
-    /// 左右分别预留 12 点文字内边距与 26 点原生下拉箭头区。
-    /// </summary>
-    private static double FilterButtonWidth(IEnumerable<string> titles)
-        => Math.Max(FilterButtonMinWidth, titles.Select(title => FilterTextWidth(title, DesignTokens.DropdownFontSize)).DefaultIfEmpty(0).Max()
-            + FilterButtonTextPadding + FilterButtonArrowSpace);
-
-    /// <summary>FILTER-04：星级胶囊按当前条件与当前张数自然增宽，条件与张数之间留共享计数间距。</summary>
-    private static double RatingFilterWidth(string label, int count)
-        => FilterTextWidth(label, DesignTokens.DropdownFontSize) + DesignTokens.FilterCountSpacing
-            + FilterTextWidth(Strings.Format.PhotoCount(count), DesignTokens.FilterCountFontSize)
-            + FilterButtonTextPadding + FilterButtonArrowSpace;
-
-    /// <summary>用系统字体实测单行文字宽并向上取整，不经过原生控件 SizeToFit 的外框膨胀。</summary>
-    private static double FilterTextWidth(string text, double fontSize)
-    {
-        var font = NSFont.SystemFontOfSize((nfloat)fontSize) ?? throw new InvalidOperationException("系统字体不可用");
-        using var value = new NSString(text);
-        var attributes = new NSStringAttributes { Font = font };
-        return Math.Ceiling((double)value.StringSize(attributes).Width);
-    }
-
-    /// <summary>筛选文字左内边距。</summary>
-    private const double FilterButtonTextPadding = 12;
-    /// <summary>原生文本框在实际文字宽左右各占的绘制内边距。</summary>
-    internal const double FilterTextInset = 2;
-    /// <summary>独立胶囊右侧为原生下拉箭头预留的宽度。</summary>
-    private const double FilterButtonArrowSpace = 26;
-    /// <summary>排序/方向胶囊的最小自然宽。</summary>
-    private const double FilterButtonMinWidth = 68;
-    /// <summary>独立胶囊内弹出按钮相对玻璃左缘的内缩。</summary>
-    private const double FilterPopupInsetX = 6;
-    /// <summary>独立胶囊内弹出按钮相对玻璃右缘的内缩。</summary>
-    private const double FilterPopupRightInset = 4;
-    /// <summary>筛选菜单与入口之间的垂直间隙（<c>dropdown.anchorGap</c>）。</summary>
-    private const double FilterMenuAnchorGap = DesignTokens.DropdownAnchorGap;
-
-    /// <summary>FILTER-04/08：三枚独立胶囊标题、单胶囊条件与张数，以及各自无障碍名称和值。</summary>
-    private void SyncFilterEntry()
-    {
-        var filter = _main.FileVM.FilterBar;
-        int sortIndex = filter.SortModes.FindIndex(item => (SortMode)item.Value == filter.SortMode);
-        int orderIndex = filter.SortOrders.FindIndex(item => (SortOrder)item.Value == filter.SortOrder);
-        string sortTitle = sortIndex >= 0 ? filter.SortModes[sortIndex].DisplayName : string.Empty;
-        string orderTitle = orderIndex >= 0 ? filter.SortOrders[orderIndex].DisplayName : string.Empty;
-        SetFilterPopupTitle(_sortPopup, sortTitle);
-        SetFilterPopupTitle(_orderPopup, orderTitle);
-        SetFilterPopupTitle(_ratingPopup, string.Empty);
-        _ratingLabel.StringValue = filter.RatingFilterLabel;
-        _capsuleRatingLabel.StringValue = filter.RatingFilterLabel;
-        string count = Strings.Format.PhotoCount(filter.FilteredCount);
-        _ratingCountLabel.StringValue = count;
-        _capsuleCountLabel.StringValue = count;
-        ((NSView)_sortPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleSort);
-        ((NSView)_sortPopup).AccessibilityValue = new NSString(sortTitle);
-        ((NSView)_orderPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleOrder);
-        ((NSView)_orderPopup).AccessibilityValue = new NSString(orderTitle);
-        ((NSView)_ratingPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleRating);
-        ((NSView)_ratingPopup).AccessibilityValue = new NSString($"{filter.RatingFilterSelectionText}，{count}");
-        ((NSView)_capsule).AccessibilityLabel = new NSString(Strings.Filter.TitleFilter);
-        ((NSView)_capsule).AccessibilityValue = new NSString(
-            Strings.Filter.CapsuleAria(sortTitle, orderTitle, filter.RatingFilterSelectionText, count));
-    }
-
-    /// <summary>弹出按钮的标题来自单元格 MenuItem，菜单本身只保留真实选项。</summary>
-    private static void SetFilterPopupTitle(NSPopUpButton popup, string title)
-    {
-        if (popup.Cell is not FilterPopUpCell { MenuItem: { } item }) return;
-        item.Title = title;
-        popup.NeedsDisplay = true;
-    }
-
-    /// <summary>三段与单胶囊共用的四份菜单：三段各一组，单胶囊把三组合成一个下拉。</summary>
-    private sealed record FilterMenus(NSMenu Sort, NSMenu Order, NSMenu Rating, NSMenu Capsule);
-
-    /// <summary>构建筛选菜单：固定顺序、单选或并集多选，图标取共享符号名，勾选只来自真实状态。</summary>
-    private FilterMenus BuildFilterMenus()
-    {
-        var filter = _main.FileVM.FilterBar;
-        _filterChecks.Clear();
-        _ratingMenuItems.Clear();
-        _filterActions.Clear();
-        var sort = FilterMenu(Strings.Filter.TitleSort);
-        var order = FilterMenu(Strings.Filter.TitleOrder);
-        var rating = FilterMenu(Strings.Filter.TitleRating);
-        AddSortOptions(sort);
-        AddOrderOptions(order);
-        AddRatingOptions(rating);
-
-        var capsule = FilterMenu(Strings.Filter.TitleFilter);
-        // 单胶囊用 MenuItem 提供空标题；菜单从第一项起就是真实分组，没有占位项和前导分隔线。
-        AddSortOptions(capsule);
-        capsule.AddItem(NSMenuItem.SeparatorItem);
-        AddOrderOptions(capsule);
-        capsule.AddItem(NSMenuItem.SeparatorItem);
-        AddRatingOptions(capsule);
-        return new FilterMenus(sort, order, rating, capsule);
-
-        NSMenu FilterMenu(string title)
-            => new(title) { AutoEnablesItems = false, Delegate = _filterDelegate };
-
-        void AddSortOptions(NSMenu menu)
-        {
-            foreach (var option in filter.SortModes)
-            {
-                var mode = (SortMode)option.Value;
-                AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForSortMode(mode),
-                    () => filter.SortMode == mode, () => filter.SortMode = mode);
-            }
-        }
-
-        void AddOrderOptions(NSMenu menu)
-        {
-            foreach (var option in filter.SortOrders)
-            {
-                var value = (SortOrder)option.Value;
-                AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForSortOrder(value),
-                    () => filter.SortOrder == value, () => filter.SortOrder = value);
-            }
-        }
-
-        // FILTER-03：桌面星级菜单由快捷区 + 分隔线 + 多选区组成。
-        void AddRatingOptions(NSMenu menu)
-        {
-            foreach (var option in filter.DesktopRatingQuickFilters)
-            {
-                var key = option.Key;
-                var item = AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
-                    () => filter.IsRatingFilterSelected(key), () => filter.ApplyRatingQuickFilter(key));
-                _ratingMenuItems.Add((item, key));
-            }
-            menu.AddItem(NSMenuItem.SeparatorItem);
-            foreach (var option in filter.DesktopRatingMultiFilters)
-            {
-                var key = option.Key;
-                var item = AddFilterOption(menu, option.DisplayName, AppleSymbolNames.Filter.ForRatingFilter(key),
-                    () => filter.IsRatingFilterSelected(key), () => filter.ToggleRatingFilter(key));
-                _ratingMenuItems.Add((item, key));
-            }
-        }
-    }
-
-    /// <summary>加入一个筛选选项：菜单项自身携带 target/action 与语义图标，勾选态由共享状态决定。</summary>
-    private NSMenuItem AddFilterOption(NSMenu menu, string title, string symbol, Func<bool> isChecked, Action apply)
-    {
-        var item = new NSMenuItem(title)
-        {
-            Target = _filterTarget,
-            Action = new ObjCRuntime.Selector("applyFilter:"),
-            Image = MacSymbols.Get(symbol),
-            Tag = _filterActions.Count,
-        };
-        menu.AddItem(item);
-        _filterChecks.Add((item, isChecked));
-        _filterActions[(int)item.Tag] = apply;
-        return item;
-    }
-
-    /// <summary>菜单展开前同步勾选与星级条件张数；不重建条目，避免菜单跟踪期间换掉正在派发的项。</summary>
-    private void UpdateFilterMenuStates()
-    {
-        // 系统可能把下拉按钮的首项标成隐藏；这里恢复全部真实选项，菜单不含占位项。
-        UnhideFilterMenuItems(_sortMenu);
-        UnhideFilterMenuItems(_orderMenu);
-        UnhideFilterMenuItems(_ratingMenu);
-        UnhideFilterMenuItems(_capsuleMenu);
-        foreach (var (item, isChecked) in _filterChecks)
-            item.State = isChecked() ? NSCellStateValue.On : NSCellStateValue.Off;
-        // FILTER-04：星级条件末尾只呈现数字张数；星级未就绪时原生菜单留空，就绪后 0 也照常显示。
-        var filter = _main.FileVM.FilterBar;
-        foreach (var (item, key) in _ratingMenuItems)
-        {
-            item.Badge = filter.GetDisplayRatingFilterCount(key) is { } count
-                ? new NSMenuItemBadge(count.ToString(CultureInfo.InvariantCulture))
-                : null;
-        }
-    }
-
-    /// <summary>恢复菜单全部真实选项的可见性。</summary>
-    private static void UnhideFilterMenuItems(NSMenu menu)
-    {
-        foreach (var item in menu.Items) item.Hidden = false;
-    }
-
-    /// <summary>筛选菜单共用的展开前同步委托。</summary>
-    private sealed class FilterMenuDelegate(MacMainWindow owner) : NSMenuDelegate
-    {
-        public override void MenuWillOpen(NSMenu menu) => owner.UpdateFilterMenuStates();
-    }
-
-    /// <summary>应用筛选菜单选项：菜单项动作与鼠标、键盘走同一条 target/action 路径，随后同步入口文案与菜单勾选。</summary>
-    private void ApplyFilterSelection(int tag)
-    {
-        if (_filterActions.TryGetValue(tag, out var action)) action();
-        SyncFilterEntry();
-        UpdateFilterMenuStates();
-        Layout();
-    }
-
-    /// <summary>筛选菜单的原生 target：菜单项动作按序号回到主窗口业务回调。</summary>
-    private sealed class FilterMenuTarget(MacMainWindow owner) : NSObject
-    {
-        [Foundation.Export("applyFilter:")]
-        public void Apply(NSMenuItem item) => owner.ApplyFilterSelection((int)item.Tag);
-    }
-
-    /// <summary>系统全屏态：全屏没有自绘标题栏，顶部交给系统（SHELL-02/03）。</summary>
-    private bool IsFullScreen => Window.StyleMask.HasFlag(FullScreenStyleBit);
-
-    /// <summary>SHELL-02：记录悬停意图；窄宽度常驻栏不依赖热区，系统全屏下自绘标题栏永不显示。</summary>
-    /// <param name="visible">调用方判定的显隐意图。</param>
-    private void SetTitlebarVisible(bool visible)
-    {
-        bool show = visible && !IsFullScreen;
-        if (_titlebarShown == show) return;
-        _titlebarShown = show;
-        ApplyTitlebarVisibility();
-    }
-
-    /// <summary>拖动区、毛玻璃背景与标题文字同步显隐：背景只给有背景的模式，文字只在放得下时出现。</summary>
-    private void ApplyTitlebarVisibility()
-    {
-        bool show = (_titlebarPersistent || _titlebarShown) && !IsFullScreen;
-        _dragLeft.Hidden = !show;
-        _dragRight.Hidden = !show;
-        _titlebarMaterial.Hidden = !show || !_titlebarBackdrop;
-        _titleLabel.Hidden = !show || !_titlebarTitleFits;
-    }
-
-    /// <summary>
-    /// SHELL-02：标题文字左缘距最右交通灯右缘 <see cref="DesignTokens.ShellTitlebarTitleLeftInset"/>，中线对齐交通灯中线；
-    /// 右缘止于筛选挖空（行布局）或窗口右缘前同样 12 点，可用宽度不足 24 点即隐藏。交通灯不移动、不重绘。
-    /// </summary>
-    /// <param name="bandEnd">行布局通栏带的右端（筛选挖空左缘）；其余模式传窗口宽。</param>
-    /// <param name="titlebarHeight">标题栏高。</param>
-    private void ArrangeTitlebarTitle(double bandEnd, double titlebarHeight)
-    {
-        var font = _titleLabel.Font;
-        double lineHeight = font == null ? titlebarHeight
-            : Math.Ceiling((double)font.Ascender - (double)font.Descender + (double)font.Leading);
-        double left = 0, centre = titlebarHeight / 2;
-        var zoom = TrafficLightInRoot(NSWindowButton.ZoomButton);
-        if (!zoom.IsEmpty)
-        {
-            left = (double)zoom.X + (double)zoom.Width;
-            centre = (double)zoom.Y + (double)zoom.Height / 2;
-        }
-        left += DesignTokens.ShellTitlebarTitleLeftInset;
-        double available = bandEnd - DesignTokens.ShellTitlebarTitleLeftInset - left;
-        _titlebarTitleFits = available >= TitlebarTitleMinWidth;
-        _titleLabel.Frame = new CGRect(left, centre - lineHeight / 2, Math.Max(0, available), lineHeight);
-    }
-
-    /// <summary>系统窗口按钮在根视图（顶部为原点）坐标系里的矩形；按钮缺失时返回空矩形，不改动其位置与样式。</summary>
-    /// <param name="button">系统窗口按钮种类。</param>
-    private CGRect TrafficLightInRoot(NSWindowButton button)
-    {
-        var view = Window.StandardWindowButton(button);
-        if (view == null) return CGRect.Empty;
-        // 交通灯 frame 在窗口 frame view 里：先换成窗口基坐标（目标视图为 null），再换成根视图坐标。
-        return _root.ConvertRectFromView(view.ConvertRectToView(view.Bounds, null), null);
-    }
-
-    /// <summary>SHELL-02：标题文字同时写入系统窗口标题（任务栏、窗口菜单、调度中心读取）与自绘标题栏。</summary>
-    /// <param name="title">窗口标题。</param>
-    private void SetWindowTitle(string title)
-    {
-        Window.Title = title;
-        _titleLabel.StringValue = title;
-    }
 
     /// <summary>
     /// RATING-04：布局变化后处理来源浮窗。控制栏入口在 0 号按钮移动后关闭（重建控制栏时由
@@ -1423,7 +861,7 @@ public sealed class MacMainWindow : IDisposable
         _toast.Show(message);
         _toast.Layout(FitArea);
     }
-    /// <summary>执行本阶段可用命令，缩放命令直接作用于原生视口。</summary>
+    /// <summary>执行当前可用命令，缩放命令直接作用于原生视口。</summary>
     public void Execute(string command)
     {
         if (command != "Open" && _main.CurrentFile == null) return;
@@ -1434,8 +872,8 @@ public sealed class MacMainWindow : IDisposable
             case "Next": Move(1); break;
             case "Exchange": if (_main.LastFile != null) _main.CurrentFile = _main.LastFile; break;
             case "Fit": Photo.ToggleFit(); break;
-            case "ZoomInScale": Photo.ZoomBy(1.25); break;
-            case "ZoomOutScale": Photo.ZoomBy(.8); break;
+            case "ZoomInScale": Photo.ZoomBy(DesignTokens.ImageZoomStepIn); break;
+            case "ZoomOutScale": Photo.ZoomBy(DesignTokens.ImageZoomStepOut); break;
             case "ZoomInPreset": ZoomPreset(1); break;
             case "ZoomOutPreset": ZoomPreset(-1); break;
             case "ToggleAnalysisView": _main.ToggleAnalysisView(); break;
@@ -1514,8 +952,8 @@ public sealed class MacMainWindow : IDisposable
             if (args.PropertyName == nameof(MainViewModel.IsThumbnailViewVisible) && _main.IsThumbnailViewVisible) ScrollToCurrent();
             if (!_automatedValidation)
             {
-                NSUserDefaults.StandardUserDefaults.SetBool(_main.IsThumbnailViewVisible, "PhotoViewer.Native.ShowFilm");
-                NSUserDefaults.StandardUserDefaults.SetBool(_main.IsControlViewVisible, "PhotoViewer.Native.ShowControls");
+                NSUserDefaults.StandardUserDefaults.SetBool(_main.IsThumbnailViewVisible, PreferenceShowFilm);
+                NSUserDefaults.StandardUserDefaults.SetBool(_main.IsControlViewVisible, PreferenceShowControls);
             }
         }
     }
@@ -1597,7 +1035,7 @@ public sealed class MacMainWindow : IDisposable
             _displayedFiles = files.ToArray();
             if (!sameSequence)
             {
-                // 列表重载会重新绑定卡片：卡片入口的静态锚点矩形不再指向同一张照片。
+                // 列表重载会重新绑定卡片：卡片入口的静态锚点矩形随之失效。
                 if (_ratingSources.IsOpen && !_ratingSources.IsAnchoredToControlBar) _ratingSources.Close();
                 _collection.ReloadData();
                 _lastReportedVisibleFirst = -1;
@@ -1608,29 +1046,6 @@ public sealed class MacMainWindow : IDisposable
             ReportVisible();
         });
     }
-    /// <summary>业务排序/筛选状态同步回段标题与菜单勾选，程序化或文件源刷新不会留下旧态；相似聚类开关同时驱动面板显隐与重排。</summary>
-    private void OnFilterChanged(object? sender, PropertyChangedEventArgs args) => UiDispatcher.Post(() =>
-    {
-        if (_disposed) return;
-        var filter = _main.FileVM.FilterBar;
-        SyncFilterEntry();
-        UpdateFilterMenuStates();
-#if PHOTOVIEWER_DINO
-        _similarityToggle.IsOn = filter.IsSimilarityPanelOpen;
-#endif
-        if (args.PropertyName is nameof(FilterBarViewModel.IsSimilarityPanelOpen) or nameof(FilterBarViewModel.FilteredCount)
-            or nameof(FilterBarViewModel.RatingFilterLabel)) Layout();
-    });
-#if PHOTOVIEWER_DINO
-    /// <summary>项目数与停靠区内容变化时重算行布局面板宽度。</summary>
-    private void OnSimilarityPanelChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName is nameof(SimilarityPanelViewModel.HasItems) or nameof(SimilarityPanelViewModel.SimilarItems)
-            or nameof(SimilarityPanelViewModel.UnindexedCount) or nameof(SimilarityPanelViewModel.ShowActionArea)
-            or nameof(SimilarityPanelViewModel.ShowActionAreaError))
-            UiDispatcher.Post(Layout);
-    }
-#endif
     /// <summary>项目数与视口共同决定文档尺寸，重排不把滚动主轴截短成窗口高度。</summary>
     internal void UpdateFilmstripLayout()
     {
@@ -1639,12 +1054,7 @@ public sealed class MacMainWindow : IDisposable
         var contentSize = _filmstripLayout.CollectionViewContentSize;
         if (_collection.Frame.Size != contentSize) _collection.Frame = new CGRect(CGPoint.Empty, contentSize);
         _collection.LayoutSubtreeIfNeeded();
-        var document = _filmstripLayout.CollectionViewContentSize;
-        var viewport = _scroll.ContentView.Bounds.Size;
-        _scroll.ContentView.ScrollToPoint(new CGPoint(
-            Math.Clamp((double)position.X, 0, Math.Max(0, (double)(document.Width - viewport.Width))),
-            Math.Clamp((double)position.Y, 0, Math.Max(0, (double)(document.Height - viewport.Height)))));
-        _scroll.ReflectScrolledClipView(_scroll.ContentView);
+        MacScroll.ClampOffset(_scroll, position, _filmstripLayout.CollectionViewContentSize);
     }
     /// <summary>将会话产物直接交 Metal 上传，避免 WriteableBitmap 的第二份主图缓冲。</summary>
     private void OnImageChanged()
@@ -1652,7 +1062,7 @@ public sealed class MacMainWindow : IDisposable
         UpdateFocusPoint();
         Photo.SetImage(Session.Image, Session.Generation);
         UpdateHint();
-        // IMAGE-07：只有共享会话越过 500ms 门槛才显示"计算中…"。
+        // IMAGE-07：只有共享会话越过延迟门槛才显示"计算中…"。
         _busyPill.Hidden = !Session.IsEnhancingVisible;
         // IMAGE-03：屏上已有代理时 Full 升级失败只报非阻塞提示，不覆盖主图错误标题。
         string? fullError = Session.FullError.Length > 0 ? Session.FullError : null;
@@ -1688,6 +1098,9 @@ public sealed class MacMainWindow : IDisposable
         _controlPane.UpdateRatingDisplay();
         Layout();
     }
+
+    /// <summary>文件夹不可用状态条的「重新打开…」入口。</summary>
+    private void OnReopenFolderRequested() => _ = ReopenCurrentFolderAsync();
 
     /// <summary>重新打开当前文件夹：共用文件夹选择器，取消或失败时保留当前快照与状态条。</summary>
     private async Task ReopenCurrentFolderAsync()
@@ -1783,7 +1196,7 @@ public sealed class MacMainWindow : IDisposable
     /// <param name="u">归一化横坐标。</param>
     /// <param name="v">归一化纵坐标。</param>
     private void OnNavigatorCenterRequested(double u, double v) => Photo.CenterOnNormalizedPoint(u, v);
-    /// <summary>细节预览高亮：在主图上叠加 3 点绿框（对焦框优先，否则为裁剪窗口）。</summary>
+    /// <summary>细节预览高亮：在主图上叠加绿框（对焦框优先，否则为裁剪窗口）。</summary>
     /// <param name="visible">是否显示绿框。</param>
     /// <param name="u">裁剪中心归一化横坐标。</param>
     /// <param name="v">裁剪中心归一化纵坐标。</param>
@@ -1928,172 +1341,6 @@ public sealed class MacMainWindow : IDisposable
         Window.MakeKeyAndOrderFront(null);
     }
 
-    /// <summary>系统应用菜单，所有查看操作共享与按钮相同的执行入口。</summary>
-    private void BuildMenus()
-    {
-        var menu = CreateMenu();
-        var app = CreateMenu(MacProductInfo.DisplayName);
-        app.AddItem(Item(Strings.Menu.Settings, AppleSymbolNames.Menu.Settings, ShowSettings, ","));
-        app.AddItem(NSMenuItem.SeparatorItem);
-        app.AddItem(Item($"退出 {MacProductInfo.DisplayName}", AppleSymbolNames.Menu.Quit, () => NSApplication.SharedApplication.Terminate(null), "q"));
-        menu.AddItem(new NSMenuItem(MacProductInfo.DisplayName) { Submenu = app });
-        var file = CreateMenu(Strings.Menu.MacFile);
-        file.AddItem(Item(Strings.Menu.OpenFile, AppleSymbolNames.Menu.OpenFile, () => _ = OpenPickerAsync(false)));
-        file.AddItem(Item(Strings.Menu.OpenFolder, AppleSymbolNames.Menu.OpenFolder, () => _ = OpenPickerAsync(true)));
-        menu.AddItem(new NSMenuItem(Strings.Menu.MacFile) { Submenu = file });
-        var view = CreateMenu(Strings.Menu.MacView);
-        int displayGroup = -1;
-        foreach (var entry in PhotoMenuCatalog.Build(MenuState, includeOpenFile: false))
-        {
-            if (entry.Group is not (PhotoMenuCatalog.PaneGroup or PhotoMenuCatalog.PreviewGroup)) continue;
-            if (entry.Group != displayGroup)
-            {
-                if (displayGroup >= 0) view.AddItem(NSMenuItem.SeparatorItem);
-                displayGroup = entry.Group;
-            }
-            AddCheck(view, entry.Text, () => IsMenuChecked(entry.Id), () => ExecuteMenu(entry.Id),
-                () => IsMenuEnabled(entry.Id), MenuSymbol(entry.Id));
-        }
-        menu.AddItem(new NSMenuItem(Strings.Menu.MacView) { Submenu = view });
-        var tools = CreateMenu(Strings.Menu.MacTools);
-        var exif = Item(Strings.Menu.MacExifDetails, AppleSymbolNames.Menu.Tools, () => ShowTools(0));
-        tools.AddItem(exif);
-        _menuAvailability.Add((exif, () => _main.Tools.IsExifDetailEnabled));
-        tools.AddItem(Item($"{MacProductInfo.DiagnosticName}…", AppleSymbolNames.Menu.Analysis, () => ShowTools(1)));
-        menu.AddItem(new NSMenuItem(Strings.Menu.MacTools) { Submenu = tools });
-        _actionsMenu = CreateMenu(Strings.Menu.MacActions);
-        menu.AddItem(new NSMenuItem(Strings.Menu.MacActions) { Submenu = _actionsMenu });
-        RebuildActionMenu();
-        NSApplication.SharedApplication.MainMenu = menu;
-        UpdateMenuChecks();
-    }
-    /// <summary>AppKit 自动启用会在打开菜单时覆盖业务禁用态；统一关闭，并在每次打开前同步。</summary>
-    private NSMenu CreateMenu(string title = "")
-    {
-        var menu = new NSMenu(title) { AutoEnablesItems = false };
-        _menuDelegate ??= new MenuDelegate(this);
-        menu.Delegate = _menuDelegate;
-        return menu;
-    }
-
-    private sealed class MenuDelegate(MacMainWindow owner) : NSMenuDelegate
-    {
-        public override void MenuWillOpen(NSMenu menu) => owner.UpdateMenuChecks();
-    }
-
-    /// <summary>操作菜单始终列出完整设置命令，控制栏显隐只影响按钮。</summary>
-    private void RebuildActionMenu()
-    {
-        if (_actionsMenu == null) return;
-        _menuAvailability.RemoveAll(entry => ReferenceEquals(entry.Item.Menu, _actionsMenu));
-        _actionsMenu.RemoveAllItems();
-        foreach (var hotkey in _main.Settings.Hotkeys)
-        {
-            string command = hotkey.Command;
-            var item = Item(hotkey.Name, AppleSymbolNames.ForCommand(command), () => Execute(command));
-            _actionsMenu.AddItem(item);
-            _menuAvailability.Add((item, () => command == "Open" || _main.CurrentFile != null));
-        }
-        UpdateMenuChecks();
-    }
-    /// <summary>原生菜单项勾选与可用性复用同一业务属性（MENU-07：无照片时雾天增强置灰）。</summary>
-    /// <param name="menu">目标菜单。</param>
-    /// <param name="title">菜单项文案。</param>
-    /// <param name="isChecked">勾选态来源。</param>
-    /// <param name="action">执行入口。</param>
-    /// <param name="isEnabled">可用性来源；null 表示始终可用。</param>
-    /// <param name="symbol">SF Symbols 名称；null 表示不显示图标。</param>
-    private void AddCheck(NSMenu menu, string title, Func<bool> isChecked, Action action, Func<bool>? isEnabled = null, string? symbol = null)
-    {
-        var item = Item(title, symbol, action); menu.AddItem(item); _menuChecks.Add((item, isChecked, isEnabled));
-    }
-    /// <summary>同步菜单当前勾选与可用性，避免按钮、菜单与布局状态分叉。</summary>
-    private void UpdateMenuChecks()
-    {
-        foreach (var check in _menuChecks)
-        {
-            check.Item.State = check.Checked() ? NSCellStateValue.On : NSCellStateValue.Off;
-            check.Item.Enabled = check.Enabled?.Invoke() ?? true;
-        }
-        foreach (var entry in _menuAvailability) entry.Item.Enabled = entry.Enabled();
-    }
-    private static NSMenuItem Item(string title, string? symbol, Action action, string? shortcut = null)
-    {
-        var item = shortcut == null
-            ? new NSMenuItem(title, (_, _) => action())
-            : new NSMenuItem(title, shortcut, (_, _) => action());
-        if (symbol != null) item.Image = MacSymbols.Get(symbol);
-        return item;
-    }
-    /// <summary>照片原生右键菜单，顺序与设计一致：打开、栏位显隐、雾天增强、工具、设置。</summary>
-    private NSMenu ContextMenu()
-    {
-        var menu = CreateMenu();
-        int group = -1;
-        foreach (var entry in PhotoMenuCatalog.Build(MenuState, includeOpenFile: true))
-        {
-            if (entry.Group != group)
-            {
-                if (group >= 0) menu.AddItem(NSMenuItem.SeparatorItem);
-                group = entry.Group;
-            }
-            if (entry.IsCheck)
-                AddCheck(menu, entry.Text, () => IsMenuChecked(entry.Id), () => ExecuteMenu(entry.Id),
-                    () => IsMenuEnabled(entry.Id), MenuSymbol(entry.Id));
-            else
-                menu.AddItem(Item(entry.Text, MenuSymbol(entry.Id), () => ExecuteMenu(entry.Id)));
-        }
-        UpdateMenuChecks();
-        return menu;
-    }
-
-    /// <summary>菜单构建时读取的共享状态快照（MENU-02：每次弹出按当前状态重建勾选）。</summary>
-    private PhotoMenuState MenuState => new(
-        _main.CurrentFile != null, _main.IsThumbnailViewVisible, _main.IsAnalysisViewVisible,
-        _main.IsControlViewVisible, Session.IsEnhanced);
-
-    /// <summary>主图菜单项的 SF Symbols（MENU-06：命令项与勾选项都带前置图标）。</summary>
-    private static string? MenuSymbol(PhotoMenuItemId id) => id switch
-    {
-        PhotoMenuItemId.OpenFile => AppleSymbolNames.Menu.OpenFile,
-        PhotoMenuItemId.OpenFolder => AppleSymbolNames.Menu.OpenFolder,
-        PhotoMenuItemId.Filmstrip => AppleSymbolNames.Menu.Filmstrip,
-        PhotoMenuItemId.Analysis => AppleSymbolNames.Menu.Analysis,
-        PhotoMenuItemId.ControlBar => AppleSymbolNames.Menu.Control,
-        PhotoMenuItemId.Enhance => AppleSymbolNames.Menu.Enhance,
-        PhotoMenuItemId.Tools => AppleSymbolNames.Menu.Tools,
-        _ => AppleSymbolNames.Menu.Settings,
-    };
-
-    /// <summary>菜单项勾选态取共享状态，与按钮和布局共用同一判据。</summary>
-    private bool IsMenuChecked(PhotoMenuItemId id) => id switch
-    {
-        PhotoMenuItemId.Filmstrip => _main.IsThumbnailViewVisible,
-        PhotoMenuItemId.Analysis => _main.IsAnalysisViewVisible,
-        PhotoMenuItemId.ControlBar => _main.IsControlViewVisible,
-        PhotoMenuItemId.Enhance => Session.IsEnhanced,
-        _ => false,
-    };
-
-    /// <summary>MENU-07：无当前照片时只置灰雾天增强，其余项照常可用。</summary>
-    private bool IsMenuEnabled(PhotoMenuItemId id)
-        => id != PhotoMenuItemId.Enhance || _main.CurrentFile != null;
-
-    /// <summary>菜单项执行入口与按钮、快捷键共用同一命令/方法。</summary>
-    private void ExecuteMenu(PhotoMenuItemId id)
-    {
-        switch (id)
-        {
-            case PhotoMenuItemId.OpenFile: _ = OpenPickerAsync(false); break;
-            case PhotoMenuItemId.OpenFolder: _ = OpenPickerAsync(true); break;
-            case PhotoMenuItemId.Filmstrip: _main.ToggleThumbnailView(); break;
-            case PhotoMenuItemId.Analysis: _main.ToggleAnalysisView(); break;
-            case PhotoMenuItemId.ControlBar: _main.ToggleControlView(); break;
-            case PhotoMenuItemId.Enhance: Execute("ToggleEnhance"); break;
-            case PhotoMenuItemId.Tools: ShowTools(); break;
-            case PhotoMenuItemId.Settings: ShowSettings(); break;
-        }
-    }
 
     /// <summary>OPEN-05：显式打开时主图回到适应态。</summary>
     private void OnFitToViewRequested() => Photo.FitToView();
@@ -2121,10 +1368,20 @@ public sealed class MacMainWindow : IDisposable
 #endif
         _main.FileVM.ThumbnailList.ScrollToCurrentRequested -= ScrollToCurrent;
         if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
+        Window.DidChangeBackingProperties -= OnWindowBackingPropertiesChanged;
+        Window.DidEnterFullScreen -= OnWindowEnteredFullScreen;
+        Window.DidExitFullScreen -= OnWindowExitedFullScreen;
+        Window.DidResignKey -= OnWindowResignKey;
+        _root.Resized = null;
+        _root.OpenDroppedPaths = null;
+        Photo.InputHandler = null;
+        Photo.WindowInputHandler = null;
         // 先收起来源浮窗与子浮窗导航图并释放它们，再拆锚点所在的控制栏/胶片栏与窗口：
         // NSPopover / 子 NSPanel 关闭时仍会触碰宿主窗口或定位视图，晚于 Window 释放会访问已释放对象。
         _ratingSources.Dispose();
         _navigation.Dispose();
+        _folderUnavailable.ReopenRequested -= OnReopenFolderRequested;
+        Session.Changed -= OnImageChanged;
         Session.Notice -= ShowToast;
         _main.FolderVM.OpenStateChanged -= OnOpenStateChanged;
         _main.FolderVM.FolderAvailabilityChanged -= OnFolderAvailabilityChanged;
@@ -2132,6 +1389,7 @@ public sealed class MacMainWindow : IDisposable
 #if PHOTOVIEWER_DINO
         _similarityPane.Dispose();
 #endif
+        Photo.ViewportChanged -= UpdateViewport;
         Photo.Dispose(); Window.Dispose();
         _toast.Dispose(); _folderUnavailable.Dispose(); _busyPill.Dispose();
     }
@@ -2186,189 +1444,6 @@ public sealed class MacMainWindow : IDisposable
     /// <summary>文件与控制分区采用顶部为原点的布局坐标。</summary>
     private sealed class FlippedPane : NSView { public override bool IsFlipped => true; }
 
-    /// <summary>透明叠加层（细节预览绿框）：顶边为原点且不拦截鼠标，事件透传给下层主图。</summary>
-    private sealed class PassThroughPane : NSView
-    {
-        /// <summary>构造透明图层容器。</summary>
-        public PassThroughPane()
-        {
-            WantsLayer = true;
-            Layer!.BackgroundColor = NSColor.Clear.CGColor;
-        }
-        /// <summary>顶边为原点的布局坐标。</summary>
-        public override bool IsFlipped => true;
-        /// <summary>不参与命中测试，鼠标事件交给主图。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
 
-    /// <summary>只读展示标签，鼠标命中透传给下层视图。</summary>
-    private sealed class PassThroughLabel : NSTextField
-    {
-        /// <summary>不拦截鼠标事件，使主图空状态提示可穿透点击。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
 
-    /// <summary>SHELL-12：AppKit 窗口内背景模糊与独立深灰色层。</summary>
-    internal sealed class MacBarMaterial : NSView
-    {
-        private readonly bool _transparentToHits;
-
-        internal MacBarMaterial(bool transparentToHits = false)
-        {
-            _transparentToHits = transparentToHits;
-            WantsLayer = true;
-            Layer!.MasksToBounds = true;
-            // AppKit 的公开 NSView.backgroundFilters；当前 .NET 绑定未公开此属性。
-            using var blur = new CIGaussianBlur { Radius = (float)DesignTokens.ShellBarBlurRadius };
-            using var filters = NSArray.FromNSObjects(blur);
-            using var key = new NSString("backgroundFilters");
-            SetValueForKey(filters, key);
-            Layer.BackgroundColor = OverlayColor.CGColor;
-        }
-
-        internal static NSColor OverlayColor =>
-            MacDesignColors.Argb(DesignTokens.ColorBarOverlayMac, DesignTokens.ShellBarOverlayOpacity);
-
-        public override bool IsFlipped => true;
-
-        public override NSView? HitTest(CGPoint aPoint) => _transparentToHits ? null : base.HitTest(aPoint);
-    }
-
-    /// <summary>
-    /// FILM-07@mac：列布局胶片栏顶部的窗口内可变半径模糊层。
-    /// 使用公开的 <c>NSView.backgroundFilters</c> 与 Core Image 内置滤镜 <c>CIMaskedVariableBlur</c>：
-    /// 交通灯与筛选组主体保持满半径纯模糊，底部过渡带经 smoothstep 平滑归零至首卡停靠线，避免清晰与模糊重影叠加。
-    /// </summary>
-    internal sealed class FilmstripTopEdgeBlur : NSView
-    {
-        /// <summary>顶部纯模糊区的目标半径（pt），取自 <c>film.topEdgeBlur.radius</c>。</summary>
-        internal const double BlurRadius = DesignTokens.FilmTopEdgeBlurRadius;
-        /// <summary>从模糊区底缘（滚动条顶端 / 首卡停靠线）向上平滑过渡到满半径模糊的过渡带高度（pt），取自 <c>film.topEdgeBlur.transitionHeight</c>。</summary>
-        internal const double TransitionHeight = DesignTokens.FilmTopEdgeBlurTransitionHeight;
-
-        private int _cachedWidth;
-        private int _cachedHeight;
-        private int _cachedSolidEnd;
-
-        internal FilmstripTopEdgeBlur()
-        {
-            WantsLayer = true;
-            Layer!.MasksToBounds = true;
-        }
-
-        public override bool IsFlipped => true;
-
-        /// <summary>命中完全透传，不拦截滚动、卡片点选或标题栏拖动。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-
-        /// <summary>按当前宽度、总高与纯模糊终点刷新可变模糊遮罩；几何未变时复用已有滤镜。</summary>
-        internal void Configure(double width, double height, double solidEnd)
-        {
-            int widthPt = Math.Max(1, (int)Math.Ceiling(width));
-            int heightPt = Math.Max(1, (int)Math.Ceiling(height));
-            int solidEndPt = Math.Clamp((int)Math.Round(solidEnd), 0, heightPt);
-            if (widthPt == _cachedWidth && heightPt == _cachedHeight && solidEndPt == _cachedSolidEnd)
-                return;
-
-            using var mask = CreateSmoothMask(widthPt, heightPt, solidEndPt);
-            using var crop = CIFilter.FromName("CICrop");
-            using var clamp = CIFilter.FromName("CIAffineClamp");
-            using var filter = CIFilter.FromName("CIMaskedVariableBlur");
-            if (crop == null || clamp == null || filter == null) return;
-
-            using var rectKey = new NSString("inputRectangle");
-            using var cropRect = CIVector.Create(0, 0, widthPt, heightPt);
-            crop.SetValueForKey(cropRect, rectKey);
-
-            using var transformKey = new NSString("inputTransform");
-            using var identity = new NSAffineTransform();
-            clamp.SetValueForKey(identity, transformKey);
-
-            using var radiusKey = new NSString("inputRadius");
-            using var maskKey = new NSString("inputMask");
-            filter.SetValueForKey(NSNumber.FromDouble(BlurRadius), radiusKey);
-            filter.SetValueForKey(mask, maskKey);
-
-            // AppKit 的公开 NSView.backgroundFilters；前置 CICrop + CIAffineClamp 将采样严格限制在胶片栏内部，防止边缘串色。
-            using var filters = NSArray.FromNSObjects(crop, clamp, filter);
-            using var bgKey = new NSString("backgroundFilters");
-            SetValueForKey(filters, bgKey);
-
-            _cachedWidth = widthPt;
-            _cachedHeight = heightPt;
-            _cachedSolidEnd = solidEndPt;
-        }
-
-        /// <summary>
-        /// 生成与翻转视图点坐标对齐的灰度遮罩 <see cref="CIImage"/>：
-        /// 顶部 <c>[0, solidEnd]</c> 恒为 1（满半径纯模糊），<c>[solidEnd, height]</c> 按 smoothstep 平滑降至 0（完全清晰）。
-        /// </summary>
-        private static CIImage CreateSmoothMask(int widthPt, int heightPt, int solidEndPt)
-        {
-            byte[] pixels = new byte[widthPt * heightPt * 4];
-            double span = Math.Max(1.0, heightPt - solidEndPt);
-            // CGImage 第 0 行位于 CIImage 顶部（即翻转视图底边），因此按 (heightPt - 1 - y) 写入对应行。
-            for (int y = 0; y < heightPt; y++)
-            {
-                double value;
-                if (y <= solidEndPt)
-                {
-                    value = 1.0;
-                }
-                else
-                {
-                    double t = Math.Clamp((y - solidEndPt) / span, 0.0, 1.0);
-                    value = 1.0 - t * t * (3.0 - 2.0 * t);
-                }
-                byte channel = (byte)Math.Clamp((int)Math.Round(value * 255.0), 0, 255);
-                int row = heightPt - 1 - y;
-                int rowOffset = row * widthPt * 4;
-                for (int x = 0; x < widthPt; x++)
-                {
-                    int index = rowOffset + x * 4;
-                    pixels[index] = channel;
-                    pixels[index + 1] = channel;
-                    pixels[index + 2] = channel;
-                    pixels[index + 3] = 255;
-                }
-            }
-
-            using var data = NSData.FromArray(pixels);
-            using var provider = new CGDataProvider(data);
-            using var colorSpace = CGColorSpace.CreateDeviceRGB();
-            using var cgImage = new CGImage(
-                widthPt, heightPt, 8, 32, widthPt * 4, colorSpace,
-                CGBitmapFlags.PremultipliedLast, provider, null, true, CGColorRenderingIntent.Default);
-            return CIImage.FromCGImage(cgImage);
-        }
-    }
-
-    /// <summary>SHELL-02：标题栏毛玻璃背景（系统 Titlebar 材质、窗口内混合、深色外观），只作背景、不参与命中。</summary>
-    private sealed class TitlebarBackdrop : NSVisualEffectView
-    {
-        /// <summary>固定深色外观，材质与混合方式取系统原生定义，不另调色值。</summary>
-        public TitlebarBackdrop()
-        {
-            Material = NSVisualEffectMaterial.Titlebar;
-            BlendingMode = NSVisualEffectBlendingMode.WithinWindow;
-            State = NSVisualEffectState.Active;
-            Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua);
-            Hidden = true;
-        }
-        /// <summary>背景永不接管鼠标，命中一律落到下层拖动区。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
-
-    /// <summary>标题栏透明拖动区：悬停形态在上下布局中间留空给筛选控件，窄宽度常驻栏使用完整通栏。</summary>
-    private sealed class DragZone : NSView
-    {
-        /// <summary>默认收起，不占用布局高度，也不自绘底色。</summary>
-        public DragZone() { Hidden = true; }
-        internal Func<NSEvent, bool>? DoubleClick { get; set; }
-        /// <summary>真实原生命中后处理拖动与标题栏双击，不在窗口事件监视器中抢占系统命中。</summary>
-        public override void MouseDown(NSEvent theEvent)
-        {
-            if (DoubleClick?.Invoke(theEvent) != true) Window?.PerformWindowDrag(theEvent);
-        }
-    }
 }

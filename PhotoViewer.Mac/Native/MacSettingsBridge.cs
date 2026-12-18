@@ -370,7 +370,7 @@ internal partial class MacSettingsJsonContext : JsonSerializerContext;
 
 /// <summary>libMacSettingsUI.dylib 的 C ABI 绑定：动态加载导出函数并提供强类型封装。
 /// 每个导出入口都先 <see cref="EnsureLoaded"/>：动态库未载入时函数指针仍为 null，
-/// 直接调用会跳到地址 0 崩溃（退出时关闭从未打开过的设置窗口曾命中）。</summary>
+/// 直接调用会跳到地址 0 崩溃（关闭从未打开过的设置窗口会触发）。</summary>
 internal static unsafe class MacSettingsNative
 {
     private const string LibraryName = "libMacSettingsUI.dylib";

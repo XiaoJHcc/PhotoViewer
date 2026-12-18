@@ -176,7 +176,7 @@ internal static class NativeAnalysisAcceptance
             checks.Add($"enhance orientation: EXIF {portraitEnhanced.Orientation} portrait keeps source size and corner layout ({string.Join("/", signatureAfter)})");
             NativeSnapshots.SaveMain(window, Path.Combine(output, "native-analysis-row.png"));
 
-            // 6) 列布局：瓦片纵向排列，交叉轴尺寸 = 边长 + 20。
+            // 6) 列布局：瓦片纵向排列，交叉轴尺寸由共享几何按边长与面板内边距得出。
             settings.LayoutMode = LayoutMode.Col;
             await SettleAsync(window);
             VerifyGeometry(window, panel, row: false, checks);
@@ -208,7 +208,7 @@ internal static class NativeAnalysisAcceptance
     }
 
     /// <summary>
-    /// ANALYSIS-06：细节裁剪窗口 = 瓦片逻辑边长 × 窗口物理倍率（Retina 上不再把细节放大 2×）；
+    /// ANALYSIS-06：细节裁剪窗口 = 瓦片逻辑边长 × 窗口物理倍率；
     /// 悬停细节预览时主图绿框框住的源像素范围必须等于该裁剪窗口，离开即清除。
     /// </summary>
     private static void VerifyDetailPhysics(MacMainWindow window, MacAnalysisPanel panel, List<string> checks)
@@ -289,14 +289,15 @@ internal static class NativeAnalysisAcceptance
             if (Math.Abs((double)frame.Width - expectedTile) > 1.5 || Math.Abs((double)frame.Height - expectedTile) > 1.5)
                 throw new InvalidOperationException($"瓦片 {i} 不是 {expectedTile} 的正方形：{frame}");
             double offset = row ? (double)frame.X : (double)frame.Y;
-            double expectedOffset = 10 + i * (expectedTile + 8);
+            double expectedOffset = AnalysisPanelGeometry.TileOffset(i, expectedTile);
             if (Math.Abs(offset - expectedOffset) > 1.5)
-                throw new InvalidOperationException($"瓦片 {i} 主轴起点 {offset} 与 10 + {i}×(边长+8) 不符");
+                throw new InvalidOperationException($"瓦片 {i} 主轴起点 {offset} 与共享瓦片偏移 {expectedOffset} 不符");
             double crossOffset = row ? (double)frame.Y : (double)frame.X;
-            if (Math.Abs(crossOffset - 10) > 1.5)
-                throw new InvalidOperationException($"瓦片 {i} 交叉轴内边距 {crossOffset} 应为 10");
+            if (Math.Abs(crossOffset - AnalysisPanelGeometry.Padding) > 1.5)
+                throw new InvalidOperationException($"瓦片 {i} 交叉轴内边距 {crossOffset} 应为 {AnalysisPanelGeometry.Padding}");
         }
-        checks.Add($"geometry {(row ? "row" : "col")}: {count} square tiles side={expectedTile} gap=8 padding=10 cross={cross}");
+        checks.Add($"geometry {(row ? "row" : "col")}: {count} square tiles side={expectedTile} " +
+            $"gap={AnalysisPanelGeometry.Spacing} padding={AnalysisPanelGeometry.Padding} cross={cross}");
     }
 
     /// <summary>核对瓦片顺序与角标与分析栏设计一致；抖动瓦片在库里有判定时角标改为判定文字。</summary>

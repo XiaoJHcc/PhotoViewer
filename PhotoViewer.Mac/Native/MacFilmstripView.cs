@@ -170,3 +170,25 @@ internal sealed class MacFilmstripScrollView : NSScrollView
         base.Dispose(disposing);
     }
 }
+
+/// <summary>滚动宿主共用的滚动偏移夹取：把滚动位置限制在文档减去视口的合法范围内。</summary>
+internal static class MacScroll
+{
+    /// <summary>把滚动偏移夹到文档可滚动范围内；位置变化时同步写入系统滚动条。</summary>
+    /// <param name="scroll">目标滚动宿主。</param>
+    /// <param name="origin">请求的滚动偏移。</param>
+    /// <param name="documentSize">自定义文档尺寸；null 取当前文档视图 frame。</param>
+    /// <returns>位置是否发生变化。</returns>
+    internal static bool ClampOffset(NSScrollView scroll, CGPoint origin, CGSize? documentSize = null)
+    {
+        var document = documentSize ?? scroll.DocumentView?.Frame.Size ?? CGSize.Empty;
+        var viewport = scroll.ContentView.Bounds.Size;
+        var clamped = new CGPoint(
+            Math.Clamp((double)origin.X, 0, Math.Max(0, (double)(document.Width - viewport.Width))),
+            Math.Clamp((double)origin.Y, 0, Math.Max(0, (double)(document.Height - viewport.Height))));
+        if (clamped == origin) return false;
+        scroll.ContentView.ScrollToPoint(clamped);
+        scroll.ReflectScrolledClipView(scroll.ContentView);
+        return true;
+    }
+}

@@ -80,7 +80,7 @@ internal sealed class MacStatusToast : NSView
         _ = HideAfterDelayAsync(version);
     }
 
-    /// <summary>提示条随主图分区尺寸重新落位：最大宽 500、水平居中；药丸可见时上移到药丸上方（STATE-03）。</summary>
+    /// <summary>提示条随主图分区尺寸重新落位：最大宽取 status.toast.maxWidth 令牌并水平居中；药丸可见时上移到药丸上方（STATE-03）。</summary>
     /// <param name="photoBounds">主图分区当前边界。</param>
     internal void Layout(CGRect photoBounds)
     {
@@ -132,10 +132,4 @@ internal sealed class MacStatusToast : NSView
         base.Dispose(disposing);
     }
 
-    /// <summary>提示文字不拦截鼠标。</summary>
-    private sealed class PassThroughLabel : NSTextField
-    {
-        /// <summary>点击穿透到提示条下方的视图。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
-    }
 }

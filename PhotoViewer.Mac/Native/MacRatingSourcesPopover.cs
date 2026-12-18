@@ -17,16 +17,6 @@ namespace PhotoViewer.Mac.Native;
 /// </summary>
 internal sealed class MacRatingSourcesPopover : IDisposable
 {
-    /// <summary>0 号清零叉 + 1–5 星，共六个槽位。</summary>
-    private const int StarCount = RatingSourcesLayout.SlotCount;
-    /// <summary>三块信息共用的行带高，用于同一行内垂直居中。</summary>
-    private const double LabelHeight = RatingSourcesLayout.InfoHeight;
-
-    /// <summary>控制栏横排评分组的槽位与间距，浮窗星排直接复用共享指标。</summary>
-    private static readonly double StarSize = RatingSourcesLayout.SlotSize;
-    private static readonly double StarSpacing = RatingSourcesLayout.SlotSpacing;
-    private static readonly double EntryWidth = RatingSourcesLayout.EntryWidth;
-    private static readonly double ContentWidth = RatingSourcesLayout.ContentWidth;
     private static readonly NSFont NameFont =
         NSFont.SystemFontOfSize((nfloat)DesignTokens.PopupRatingSourcesNameFontSize)
         ?? throw new InvalidOperationException("系统字体不可用");
@@ -39,7 +29,6 @@ internal sealed class MacRatingSourcesPopover : IDisposable
     private readonly MainViewModel _main;
     private Presentation? _presentation;
     private NSView? _positioningView;
-    private NSObject? _escapeMonitor;
     private bool _disposed;
 
     internal bool IsOpen => _presentation?.Popover.Shown == true;
@@ -97,7 +86,6 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         var edge = ResolveEdge(preferredEdge, positioningRect, presentation.Content.Frame.Size, controlBarAnchor);
         LastPreferredEdge = edge;
         presentation.Popover.Show(positioningRect, positioningView, edge);
-        InstallEscapeMonitor();
     }
 
     private Presentation GetOrCreatePresentation()
@@ -106,7 +94,7 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         var presentation = new Presentation();
         presentation.CloseObserver = NSPopover.Notifications.ObserveDidClose(presentation.Popover, (_, _) =>
         {
-            // 快速重开时，旧 DidClose 可以晚于新 Show 到达；此时它不属于当前展示。
+            // 快速重开时，迟到的 DidClose 可以晚于新 Show 到达；此时它不属于当前展示。
             if (presentation.Popover.Shown || _disposed) return;
             ClosePresentation();
             if (_main.RatingSources.IsOpen) _main.RatingSources.Close();
@@ -140,22 +128,31 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         if (_presentation is not { } presentation) return;
         ClearEntries(presentation);
         var items = _main.RatingSources.Items;
-        double y = DesignTokens.PopupPadding;
-        for (int index = 0; index < items.Count; index++)
+        var layouts = new List<RatingSourcesEntryLayout>(items.Count);
+        var entries = new List<EntryView>(items.Count);
+        foreach (var item in items)
         {
-            var entry = CreateEntry(items[index]);
-            entry.Container.Frame = new CGRect(DesignTokens.PopupPadding, y, EntryWidth, entry.Container.Frame.Height);
+            var layout = MeasureLayout(item.Name, item.Kind, item.Status, out var sharedLayout);
+            layouts.Add(sharedLayout);
+            entries.Add(CreateEntry(item, layout));
+        }
+        double y = DesignTokens.PopupPadding;
+        for (int index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+            var layout = layouts[index];
+            entry.Container.Frame = new CGRect(DesignTokens.PopupPadding, y, RatingSourcesLayout.EntryWidth, layout.Height);
             presentation.Content.AddSubview(entry.Container);
             presentation.Entries.Add(entry);
-            y += entry.Container.Frame.Height;
-            if (index < items.Count - 1)
+            y += layout.Height;
+            if (index < entries.Count - 1)
             {
                 var divider = new NSBox
                 {
                     Frame = new CGRect(
                         DesignTokens.PopupPadding,
                         y + (DesignTokens.PopupRatingSourcesEntrySpacing - DesignTokens.PopupRatingSourcesDividerHeight) / 2,
-                        EntryWidth,
+                        RatingSourcesLayout.EntryWidth,
                         DesignTokens.PopupRatingSourcesDividerHeight),
                     BoxType = NSBoxType.NSBoxSeparator,
                     Title = "",
@@ -166,10 +163,8 @@ internal sealed class MacRatingSourcesPopover : IDisposable
             }
             y += DesignTokens.PopupRatingSourcesEntrySpacing;
         }
-        double height = presentation.Entries.Count == 0
-            ? DesignTokens.PopupPadding * 2
-            : y - DesignTokens.PopupRatingSourcesEntrySpacing + DesignTokens.PopupPadding;
-        var size = new CGSize(ContentWidth, height);
+        double height = RatingSourcesLayout.ContentHeight(layouts);
+        var size = new CGSize(RatingSourcesLayout.ContentWidth, height);
         presentation.Popover.ContentSize = size;
         if (IsOpen) presentation.Content.LayoutSubtreeIfNeeded();
     }
@@ -179,32 +174,36 @@ internal sealed class MacRatingSourcesPopover : IDisposable
     /// <param name="kind">来源类型标签（内嵌格式或 XMP）。</param>
     /// <param name="status">该来源的当前值/状态。</param>
     internal static EntryLayout MeasureEntryLayout(string name, string kind, string status)
+        => MeasureLayout(name, kind, status, out _);
+
+    private static EntryLayout MeasureLayout(string name, string kind, string status,
+        out RatingSourcesEntryLayout sharedLayout)
     {
         double padding = DesignTokens.PopupRatingSourcesEntryPadding;
-        // NSTextField 自带约 4 点控件内边距，标签/状态的实际占宽要把它算进去。
+        // NSTextField 自带控件内边距，标签/状态的实际占宽要把它算进去。
         double badgeWidth = Math.Ceiling(Measure(kind, MetaFont))
             + DesignTokens.PopupRatingSourcesBadgePaddingX * 2 + 4;
         double statusWidth = Math.Ceiling(Measure(status, MetaFont)) + 4;
         var shared = RatingSourcesLayout.MeasureEntry(Measure(name, NameFont), badgeWidth, statusWidth);
-        double nameY = padding + (LabelHeight - NameFieldHeight) / 2;
-        double metaY = shared.MetaY + (LabelHeight - MetaFieldHeight) / 2;
+        sharedLayout = shared;
+        double nameY = padding + (RatingSourcesLayout.InfoHeight - NameFieldHeight) / 2;
+        double metaY = shared.MetaY + (RatingSourcesLayout.InfoHeight - MetaFieldHeight) / 2;
         return new EntryLayout(
             shared.TwoLines,
             shared.Height,
             new CGRect(padding, nameY, shared.NameWidth, NameFieldHeight),
-            new CGRect(shared.BadgeX, shared.MetaY, shared.BadgeWidth, LabelHeight),
+            new CGRect(shared.BadgeX, shared.MetaY, shared.BadgeWidth, RatingSourcesLayout.InfoHeight),
             new CGRect(shared.StatusX, metaY, shared.StatusWidth, MetaFieldHeight),
             shared.StarsY);
     }
 
-    private EntryView CreateEntry(RatingSourceItem item)
+    private EntryView CreateEntry(RatingSourceItem item, EntryLayout layout)
     {
-        var layout = MeasureEntryLayout(item.Name, item.Kind, item.Status);
         double padding = DesignTokens.PopupRatingSourcesEntryPadding;
         double badgePadding = DesignTokens.PopupRatingSourcesBadgePaddingX;
         var name = Label(item.Name, layout.NameFrame, NameFont, DesignTokens.ColorTextPrimary,
             NSLineBreakMode.TruncatingMiddle, NSTextAlignment.Left);
-        var kind = Label(item.Kind, new CGRect(badgePadding, (LabelHeight - MetaFieldHeight) / 2,
+        var kind = Label(item.Kind, new CGRect(badgePadding, (RatingSourcesLayout.InfoHeight - MetaFieldHeight) / 2,
             Math.Max(0, layout.BadgeFrame.Width - badgePadding * 2), MetaFieldHeight), MetaFont,
             DesignTokens.ColorTextSecondary, NSLineBreakMode.TruncatingTail, NSTextAlignment.Left);
         var badge = new NSBox
@@ -218,31 +217,35 @@ internal sealed class MacRatingSourcesPopover : IDisposable
             CornerRadius = (nfloat)DesignTokens.PopupRatingSourcesBadgeCornerRadius,
             Title = "",
             TitlePosition = NSTitlePosition.NoTitle,
-            ContentViewMargins = new CGSize(badgePadding, (LabelHeight - MetaFieldHeight) / 2),
+            ContentViewMargins = new CGSize(badgePadding, (RatingSourcesLayout.InfoHeight - MetaFieldHeight) / 2),
             ContentView = kind,
         };
         var status = Label(item.Status, layout.StatusFrame, MetaFont, DesignTokens.ColorTextSecondary,
             NSLineBreakMode.TruncatingTail, NSTextAlignment.Right);
         // 只有 Rated 才点亮星；Missing / Invalid / 不可读 / 冲突 / 已拒绝都不冒充 0 星。
         int? rated = item.State.State == XmpRatingState.Rated ? item.State.Value : null;
-        var stars = new List<NSButton>(StarCount);
-        for (int rating = 0; rating < StarCount; rating++)
+        var stars = new List<NSButton>(RatingSourcesLayout.SlotCount);
+        for (int rating = 0; rating < RatingSourcesLayout.SlotCount; rating++)
         {
             int target = rating;
-            string symbol = rating == 0 ? "xmark" : rating <= (rated ?? 0) ? "star.fill" : "star";
+            string symbol = rating == 0
+                ? MacSymbols.RatingClear
+                : rating <= (rated ?? 0) ? MacSymbols.RatingStarFilled : MacSymbols.RatingStar;
             var color = MacDesignColors.Argb(rating == 0 ? DesignTokens.ColorStarClear
                 : rating <= (rated ?? 0) ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff);
             var button = MacControlBar.ToolbarButton.Create(symbol,
                 rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating),
-                () => _ = _main.RatingSources.SetRatingAsync(target), StarSize, false);
-            button.Frame = new CGRect(padding + rating * (StarSize + StarSpacing), layout.StarsY, StarSize, StarSize);
+                () => _ = _main.RatingSources.SetRatingAsync(target), RatingSourcesLayout.SlotSize, false);
+            button.Frame = new CGRect(
+                padding + rating * (RatingSourcesLayout.SlotSize + RatingSourcesLayout.SlotSpacing),
+                layout.StarsY, RatingSourcesLayout.SlotSize, RatingSourcesLayout.SlotSize);
             button.RefusesFirstResponder = true;
             button.ContentTintColor = color;
             button.Image = MacSymbols.Get(symbol, color);
             stars.Add(button);
         }
 
-        var container = new PopupContentView { Frame = new CGRect(0, 0, EntryWidth, layout.Height) };
+        var container = new PopupContentView { Frame = new CGRect(0, 0, RatingSourcesLayout.EntryWidth, layout.Height) };
         container.AddSubview(name);
         container.AddSubview(badge);
         container.AddSubview(status);
@@ -290,25 +293,6 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         return (double)field.Cell!.CellSize.Height;
     }
 
-    private void InstallEscapeMonitor()
-    {
-        _escapeMonitor ??= NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.KeyDown, nativeEvent =>
-        {
-            if (!IsOpen || nativeEvent.KeyCode != 53) return nativeEvent;
-            if (nativeEvent.Window != _presentation?.Content.Window && nativeEvent.Window != _positioningView?.Window) return nativeEvent;
-            Close();
-            return null!;
-        });
-    }
-
-    private void RemoveEscapeMonitor()
-    {
-        if (_escapeMonitor == null) return;
-        NSEvent.RemoveMonitor(_escapeMonitor);
-        _escapeMonitor.Dispose();
-        _escapeMonitor = null;
-    }
-
     private static void ClearEntries(Presentation presentation)
     {
         foreach (var entry in presentation.Entries)
@@ -327,7 +311,6 @@ internal sealed class MacRatingSourcesPopover : IDisposable
 
     private void ClosePresentation()
     {
-        RemoveEscapeMonitor();
         _positioningView = null;
         IsAnchoredToControlBar = false;
         AnchorRect = null;
@@ -387,7 +370,7 @@ internal sealed class MacRatingSourcesPopover : IDisposable
             {
                 Behavior = NSPopoverBehavior.Transient,
                 Animates = false,
-                Appearance = NSAppearance.GetAppearance(NSAppearance.NameDarkAqua),
+                Appearance = MacDesignColors.DarkAqua,
                 ContentViewController = Controller,
             };
         }

@@ -7,7 +7,7 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// macOS 路径与系统文件事件到共享存储引用的转换。
 /// 命令行、Finder「打开方式」、Dock 文件拖放与窗口内拖入都先落成本地引用，
-/// 再投进同一个打开请求通道，壳层不再自己判断"打开文件还是打开文件夹"。
+/// 再投进同一个打开请求通道，由共享协调器判断打开文件还是打开文件夹。
 /// </summary>
 internal static class MacOpenPaths
 {

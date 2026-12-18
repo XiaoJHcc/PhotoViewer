@@ -11,40 +11,40 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>原生诊断页：AI 版为五瓦片 DINO 诊断，标准版为三瓦片 CV 诊断。</summary>
 internal sealed class MacDiagnosticView : NSView
 {
-    /// <summary>页面左右外边距（16 点）。</summary>
+    /// <summary>页面左右外边距。</summary>
     private const double PageMarginX = 16;
 
-    /// <summary>页面上外边距（16 点）。</summary>
+    /// <summary>页面上外边距。</summary>
     private const double PageMarginTop = 16;
 
-    /// <summary>页面下外边距（24 点）。</summary>
+    /// <summary>页面下外边距。</summary>
     private const double PageMarginBottom = 24;
 
-    /// <summary>标题下外边距（12 点）。</summary>
+    /// <summary>标题下外边距。</summary>
     private const double TitleBottomMargin = 12;
 
-    /// <summary>状态文本下外边距（16 点）。</summary>
+    /// <summary>状态文本下外边距。</summary>
     private const double StatusBottomMargin = 16;
 
-    /// <summary>栏目标题下外边距（6 点）。</summary>
+    /// <summary>栏目标题下外边距。</summary>
     private const double SectionHeaderBottomMargin = 6;
 
-    /// <summary>两行瓦片网格之间的间距（20 点）。</summary>
+    /// <summary>瓦片网格行间距。</summary>
     private const double GridGap = 20;
 
-    /// <summary>单个瓦片四周外边距（4 点）。</summary>
+    /// <summary>单个瓦片四周外边距。</summary>
     private const double TileMargin = 4;
 
-    /// <summary>瓦片列数（固定 3 列）。</summary>
+    /// <summary>瓦片列数。</summary>
     private const int TileColumns = 3;
 
-    /// <summary>刚体拟合面板的行间距（6 点）。</summary>
+    /// <summary>刚体拟合面板的行间距。</summary>
     private const double PanelSpacing = 6;
 
-    /// <summary>刚体拟合多行文本的上外边距（4 点）。</summary>
+    /// <summary>刚体拟合多行文本的上外边距。</summary>
     private const double RigidTextTopMargin = 4;
 
-    /// <summary>刚体拟合多行文本的行高（20 点）。</summary>
+    /// <summary>刚体拟合多行文本的行高。</summary>
     private const double RigidLineHeight = 20;
 
     /// <summary>测量换行高度的宽度上限。</summary>
@@ -57,22 +57,22 @@ internal sealed class MacDiagnosticView : NSView
     private static readonly NSColor PanelMetricsColor = NSColor.SecondaryLabel;
     private static readonly NSColor RigidTextColor = NSColor.Label;
 
-    /// <summary>标题 16 点半粗字体。</summary>
+    /// <summary>标题字体（半粗）。</summary>
     private static readonly NSFont TitleFont = NSFont.SystemFontOfSize(16, NSFontWeight.Semibold) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>状态文本 12 点字体。</summary>
+    /// <summary>状态文本字体。</summary>
     private static readonly NSFont StatusFont = NSFont.SystemFontOfSize(12) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>栏目标题 13 点中粗字体。</summary>
+    /// <summary>栏目标题字体（中粗）。</summary>
     private static readonly NSFont SectionFont = NSFont.SystemFontOfSize(13, NSFontWeight.Medium) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>面板标题 13 点中粗字体。</summary>
+    /// <summary>面板标题字体（中粗）。</summary>
     private static readonly NSFont PanelTitleFont = NSFont.SystemFontOfSize(13, NSFontWeight.Medium) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>面板量纲说明 11 点字体。</summary>
+    /// <summary>面板量纲说明字体。</summary>
     private static readonly NSFont PanelMetricsFont = NSFont.SystemFontOfSize(11) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>刚体拟合文本 12 点等宽字体。</summary>
+    /// <summary>刚体拟合文本等宽字体。</summary>
     private static readonly NSFont RigidTextFont = NSFont.UserFixedPitchFontOfSize(12) ?? throw new InvalidOperationException("系统字体不可用");
 
 #if PHOTOVIEWER_DINO
@@ -224,7 +224,7 @@ internal sealed class MacDiagnosticView : NSView
         return image;
     }
 
-    /// <summary>更新刚体拟合多行文本；文本未变时保留带 20 点行高的属性串。</summary>
+    /// <summary>更新刚体拟合多行文本；文本未变时保留带固定行高的属性串。</summary>
     /// <param name="text">presenter 给出的多行判定文本。</param>
     private void SyncRigidText(string text)
     {
@@ -318,7 +318,7 @@ internal sealed class MacDiagnosticView : NSView
         return y + textHeight;
     }
 
-    /// <summary>量出刚体拟合文本在给定宽度下的高度（按 20 点行高，至少覆盖全部显式换行）。</summary>
+    /// <summary>量出刚体拟合文本在给定宽度下的高度（按固定行高，至少覆盖全部显式换行）。</summary>
     /// <param name="width">可用宽度。</param>
     /// <returns>文本高度（点）。</returns>
     private double MeasureRigidText(double width)

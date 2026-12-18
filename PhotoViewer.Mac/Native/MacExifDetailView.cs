@@ -12,34 +12,34 @@ namespace PhotoViewer.Mac.Native;
 
 /// <summary>
 /// 原生 EXIF 详情页（TOOLS-03）：顶部居中显示不含后缀的文件名与格式切换，
-/// 下方按元数据分组渲染圆角卡片，每行 7 列（ID 60 点、1 点分隔线、名称/中文名/值按 2:2:3 分配）。
+/// 下方按元数据分组渲染圆角卡片，每行按共享 <see cref="ExifTableGeometry"/> 分列（ID、名称、中文名与值）。
 /// 内容由单列表格虚拟化承载，只有可见行实例化文本控件；行高按文本换行测量并随宽度缓存。
 /// 数据全部来自共享 <see cref="ExifDetailViewModel"/>（含惰性加载、异步补全与当前格式状态），本视图只读不写业务状态。
 /// </summary>
 internal sealed class MacExifDetailView : NSView
 {
-    /// <summary>页面左右外边距（12 点，卡片左右同值）。</summary>
+    /// <summary>页面左右外边距（卡片左右同值）。</summary>
     private const double SideMargin = 12;
 
-    /// <summary>滚动内容底部留白（24 点）。</summary>
+    /// <summary>滚动内容底部留白。</summary>
     private const double BottomMargin = 24;
 
-    /// <summary>文件名行的上外边距（12 点）。</summary>
+    /// <summary>文件名行的上外边距。</summary>
     private const double HeaderTopMargin = 12;
 
     /// <summary>文件名行的下外边距。</summary>
     private const double HeaderBottomMargin = 4;
 
-    /// <summary>加载提示的上下外边距（12 点）。</summary>
+    /// <summary>加载提示的上下外边距。</summary>
     private const double LoadingMargin = 12;
 
-    /// <summary>分组标题的上外边距（18 点）。</summary>
+    /// <summary>分组标题的上外边距。</summary>
     private const double GroupHeaderTopMargin = 18;
 
     /// <summary>分组标题的下外边距。</summary>
     private const double GroupHeaderBottomMargin = 6;
 
-    /// <summary>卡片的上外边距（4 点）。</summary>
+    /// <summary>卡片的上外边距。</summary>
     private const double CardTopMargin = 4;
 
     /// <summary>卡片圆角半径。</summary>
@@ -63,10 +63,10 @@ internal sealed class MacExifDetailView : NSView
     /// <summary>测量换行高度的宽度上限。</summary>
     private const double MeasureLimit = 10000;
 
-    /// <summary>格式切换控件的上下内边距（4 点）。</summary>
+    /// <summary>格式切换控件的上下内边距。</summary>
     private const double FormatPaddingY = 4;
 
-    /// <summary>文件名与格式切换之间的间距（8 点）。</summary>
+    /// <summary>文件名与格式切换之间的间距。</summary>
     private const double HeaderSpacing = 8;
 
     /// <summary>单行文本控件的宽度余量：避免按测量宽落位时尾部出现省略号。</summary>
@@ -89,19 +89,19 @@ internal sealed class MacExifDetailView : NSView
     /// <summary>分组卡片底色：与设置窗口 Form(.grouped) 分组底色同为低对比系统填充色。</summary>
     private static readonly NSColor CardFillColor = NSColor.QuaternarySystemFill;
 
-    /// <summary>文件名 14 点字体。</summary>
+    /// <summary>文件名字体。</summary>
     private static readonly NSFont FileNameFont = NSFont.SystemFontOfSize(14) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>分组标题 16 点粗体。</summary>
+    /// <summary>分组标题粗体。</summary>
     private static readonly NSFont GroupHeaderFont = NSFont.SystemFontOfSize(16, NSFontWeight.Bold) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>单元格 13 点字体。</summary>
+    /// <summary>单元格字体。</summary>
     private static readonly NSFont CellFont = NSFont.SystemFontOfSize(13) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>Tag ID 11 点等宽字体。</summary>
+    /// <summary>Tag ID 等宽字体。</summary>
     private static readonly NSFont IdFont = NSFont.UserFixedPitchFontOfSize(11) ?? throw new InvalidOperationException("系统字体不可用");
 
-    /// <summary>格式切换与加载提示 13 点字体。</summary>
+    /// <summary>格式切换与加载提示字体。</summary>
     private static readonly NSFont FormatFont = NSFont.SystemFontOfSize(13) ?? throw new InvalidOperationException("系统字体不可用");
 
     /// <summary>文件名行内容高度。</summary>
@@ -514,7 +514,7 @@ internal sealed class MacExifDetailView : NSView
             }
         }
 
-        /// <summary>绘制一条贯穿整行的 1 点列分隔线。</summary>
+        /// <summary>绘制一条贯穿整行的列分隔线。</summary>
         private static void FillColumnDivider(double x, double height)
         {
             NSColor.Separator.SetFill();
@@ -604,7 +604,7 @@ internal sealed class MacExifDetailView : NSView
         }
     }
 
-    /// <summary>分组标题行（16 点粗体，左侧与卡片对齐）。</summary>
+    /// <summary>分组标题行（粗体，左侧与卡片对齐）。</summary>
     private sealed class GroupTitleCellView : NSTableCellView
     {
         private readonly NSTextField _title;

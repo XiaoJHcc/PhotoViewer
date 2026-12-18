@@ -14,7 +14,7 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>主图区域输入回归，仅在隔离冒烟会话中以 --pv-native-smoke --pv-native-input 运行（不加载照片）。
-/// 覆盖：NSEvent 必须按类型取值（曾一次性读取全部字段，对鼠标/键盘事件抛 NSInternalInconsistencyException
+/// 覆盖：NSEvent 必须按类型取值（一次性读取全部字段时，对鼠标/键盘事件抛 NSInternalInconsistencyException
 /// 被 ObjC 桥吞掉，导致主图右键菜单、空首屏点击乃至全部快捷键失效）、空首屏左键打开文件、主图右键弹出原生上下文菜单、
 /// 顶边拖动区双击按系统偏好缩放/最小化、照片拖动会话隔离（标题栏消费按下后不得沿用旧拖动锚点；用独立视图与合成小纹理验证）。
 /// 点击直接投递到主图视图（与胶片栏回归一致），因为冒烟进程非最前台窗口时系统不会派发首击。</summary>
@@ -58,7 +58,7 @@ internal static class NativeInputAcceptance
             throw new InvalidOperationException("空首屏提示未透传点击");
         checks.Add("empty state: tokenized text, row geometry and separator, centered and passes clicks through");
 
-        // 3) 键盘路径：默认绑定的方向键必须被主窗口消费（同一根因也曾使全部快捷键失效）。
+        // 3) 键盘路径：默认绑定的方向键必须被主窗口消费。
         var location = photo.ConvertPointToView(center, null);
         using (var next = NSEvent.KeyEvent(NSEventType.KeyDown, location, 0, NSProcessInfo.ProcessInfo.SystemUptime,
                    window.Window.WindowNumber, null!, "\u001c", "\u001c", false, 124))
@@ -477,12 +477,12 @@ internal static class NativeInputAcceptance
                 throw new InvalidOperationException($"数字键盘 {label} 未命中主行键的绑定：{keypadResolved ?? "null"}");
             var defaultGesture = SettingsCatalog.DefaultHotkeys.Single(hotkey => hotkey.CommandId == command).PrimaryGesture;
             if (defaultGesture?.Key is not { } expected || expected.Key != (keypad == 69 ? GestureKey.OemPlus : GestureKey.OemMinus))
-                throw new InvalidOperationException($"{command} 的默认绑定不再是主行 =/−，小键盘别名已失去意义");
+                throw new InvalidOperationException($"{command} 的默认绑定不是主行 =/−，小键盘别名无法成立");
         }
         checks.Add("keypad: ± alias the main-row =/− binding (default preset zoom) and Enter/Return both map to Return");
 
-        // 兼容回归：旧设置可能已持久化数字键盘的 Add/Subtract，而运行时统一产出 OemPlus/OemMinus。
-        // 等价比较必须双向成立，否则老用户的预设缩放会静默失效；结束时恢复用户原绑定。
+        // 兼容回归：持久化的数字键盘 Add/Subtract 与运行时产出 OemPlus/OemMinus 必须双向等价，
+        // 否则用户预设缩放会静默失效；结束时恢复用户原绑定。
         var zoomInItem = settings.Hotkeys.Single(item => item.Command == "ZoomInPreset");
         var zoomOutItem = settings.Hotkeys.Single(item => item.Command == "ZoomOutPreset");
         var zoomInBinding = zoomInItem.PrimaryHotkey;
@@ -494,19 +494,19 @@ internal static class NativeInputAcceptance
             zoomOutItem.PrimaryHotkey = Pair(GestureKey.Subtract);
             if (InputCommandMap.CommandForGesture(WithControl(69), settings) != "ZoomInPreset" ||
                 InputCommandMap.CommandForGesture(WithControl(78), settings) != "ZoomOutPreset")
-                throw new InvalidOperationException("新数字键盘 ± 手势未命中旧 Add/Subtract 绑定");
+                throw new InvalidOperationException("新数字键盘 ± 手势未命中 Add/Subtract 绑定");
             zoomInItem.PrimaryHotkey = Pair(GestureKey.OemPlus);
             zoomOutItem.PrimaryHotkey = Pair(GestureKey.OemMinus);
             if (InputCommandMap.CommandForGesture(Pair(GestureKey.Add), settings) != "ZoomInPreset" ||
                 InputCommandMap.CommandForGesture(Pair(GestureKey.Subtract), settings) != "ZoomOutPreset")
-                throw new InvalidOperationException("旧 Add/Subtract 手势未命中新的 OemPlus/OemMinus 绑定");
+                throw new InvalidOperationException("Add/Subtract 手势未命中 OemPlus/OemMinus 绑定");
         }
         finally
         {
             zoomInItem.PrimaryHotkey = zoomInBinding;
             zoomOutItem.PrimaryHotkey = zoomOutBinding;
         }
-        checks.Add("legacy keypad bindings: persisted Add/Subtract and runtime OemPlus/OemMinus resolve to the same command in both directions (user binding restored)");
+        checks.Add("keypad bindings: persisted Add/Subtract and runtime OemPlus/OemMinus resolve to the same command in both directions (user binding restored)");
 
         // 输入派发使用的命令登记查询：单一来源为 SettingsCatalog.Commands，null/空串/未登记一律 false。
         if (InputCommandMap.IsCommandKnown(null) || InputCommandMap.IsCommandKnown("") || InputCommandMap.IsCommandKnown("NoSuchCommand"))

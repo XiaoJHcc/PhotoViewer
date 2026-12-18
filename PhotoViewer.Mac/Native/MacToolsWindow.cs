@@ -142,8 +142,8 @@ internal sealed class MacToolsWindow : IDisposable
         _window = ObjCRuntime.Runtime.GetNSObject<NSWindow>(pointer)
             ?? throw new InvalidOperationException("工具窗口创建失败");
         _window.Title = Strings.Tools.Title;
-        _window.ContentMinSize = new CGSize(560, 420);
-        _window.SetContentSize(new CGSize(880, 720));
+        _window.ContentMinSize = new CGSize(DesignTokens.ToolsWindowMinWidth, DesignTokens.ToolsWindowMinHeight);
+        _window.SetContentSize(new CGSize(DesignTokens.ToolsWindowDefaultWidth, DesignTokens.ToolsWindowDefaultHeight));
         _windowDelegate = new ToolsWindowDelegate(this);
         _window.Delegate = _windowDelegate;
         MacToolsNative.SelectSink = HandleSidebarSelection;

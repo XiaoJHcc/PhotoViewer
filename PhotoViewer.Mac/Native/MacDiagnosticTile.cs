@@ -7,7 +7,7 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// 原生诊断瓦片:正方形外框跟随父容器宽度定高,内容按 <see cref="AspectRatio"/> letterbox 居中铺开
 /// (横图取满宽、竖图取满高,不裁切不变形),说明文字排在正方形下方、仍属瓦片自身范围。
-/// 绘制层自下而上:内层圆角底色与内容裁剪 → 压暗背景图(<see cref="BackgroundSource"/>,alpha 0.30)→ 主图(<see cref="Source"/>,不做插值)
+/// 绘制层自下而上:内层圆角底色与内容裁剪 → 压暗背景图(<see cref="BackgroundSource"/>,透明度取 <see cref="DesignTokens.AnalysisBackgroundAlpha"/>)→ 主图(<see cref="Source"/>,不做插值)
 /// → 外框描边 → 叠加视图 <see cref="Overlay"/> → 装饰层(占位文本、十字准星、左上角圆角矩形标签)。
 /// 瓦片吞掉自身范围内的所有左键按下,内容矩形内交给 <see cref="TileClicked"/>,其余位置（letterbox/说明区/角标）交给 <see cref="BlankClicked"/>。
 /// 收到的 <see cref="NSImage"/> 由调用方持有,本类只引用、从不释放。
@@ -47,7 +47,7 @@ public sealed class MacDiagnosticTile : NSView
     private static readonly NSColor CornerPillFill = MacDesignColors.Argb(DesignTokens.ColorAnalysisBadgeBackground);
     /// <summary>角标药丸文字颜色（color.analysis.badge.foreground）。</summary>
     private static readonly NSColor CornerPillTextColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisBadgeForeground);
-    /// <summary>十字准星颜色(纯白 1pt 线，color.analysis.crosshair)。</summary>
+    /// <summary>十字准星颜色(color.analysis.crosshair)。</summary>
     private static readonly NSColor CrosshairColor = MacDesignColors.Argb(DesignTokens.ColorAnalysisCrosshair);
     /// <summary>角标与占位文字字体（analysis.badge.fontSize）。</summary>
     private static readonly NSFont BadgeFont = NSFont.SystemFontOfSize((nfloat)BadgeStyle.FontSize) ?? throw new InvalidOperationException("系统字体不可用");
@@ -67,7 +67,7 @@ public sealed class MacDiagnosticTile : NSView
     private string? _placeholderText;
     private double? _crosshairU;
     private double? _crosshairV;
-    /// <summary>letterbox 后的内容矩形(瓦片坐标,已扣除 1pt 边框)。</summary>
+    /// <summary>letterbox 后的内容矩形(瓦片坐标,已扣除外框描边宽度)。</summary>
     private CGRect _contentRect = CGRect.Empty;
 
     /// <summary>建立外框、装饰层与底部说明文字;具体几何在宽度变化时由 <see cref="SyncLayout"/> 推出。</summary>
@@ -100,7 +100,7 @@ public sealed class MacDiagnosticTile : NSView
         }
     }
 
-    /// <summary>压暗的原图缩略图,作为主图背景层(alpha 0.30,高质量插值)。</summary>
+    /// <summary>压暗的原图缩略图,作为主图背景层(透明度取 <see cref="DesignTokens.AnalysisBackgroundAlpha"/>,高质量插值)。</summary>
     public NSImage? BackgroundSource
     {
         get => _backgroundSource;
@@ -217,8 +217,8 @@ public sealed class MacDiagnosticTile : NSView
 
     /// <summary>
     /// 绘制内层圆角底色、内容圆角裁剪与两层图像，描边仅在令牌非全透明时绘制外框。
-    /// 底色与裁剪共享内缩 1pt 的同心矩形，保证底色不外溢进透明描边占位；
-    /// 主图用不做插值的 CoreGraphics 绘制,让 32×32 热力图保持像素级清晰。
+    /// 底色与裁剪共享按外框描边宽度内缩的同心矩形，保证底色不外溢进透明描边占位；
+    /// 主图用不做插值的 CoreGraphics 绘制,让热力图保持像素级清晰。
     /// </summary>
     public override void DrawRect(CGRect dirtyRect)
     {
@@ -295,23 +295,12 @@ public sealed class MacDiagnosticTile : NSView
         SyncCaption(side);
     }
 
-    /// <summary>按宽高比算出内缩外框后的居中内容矩形:横图取满宽、竖图取满高,不裁切不变形。</summary>
+    /// <summary>按宽高比算出内缩外框后的居中内容矩形，委托共享 <see cref="AnalysisPanelGeometry.FitAspect"/>。</summary>
     private CGRect ContentRect(double side)
     {
         double inner = Math.Max(0, side - BorderWidth * 2);
-        double ratio = _aspectRatio > 0 ? _aspectRatio : 1.0;
-        double contentWidth, contentHeight;
-        if (ratio >= 1.0)
-        {
-            contentWidth = inner;
-            contentHeight = inner / ratio;
-        }
-        else
-        {
-            contentHeight = inner;
-            contentWidth = inner * ratio;
-        }
-        return new CGRect((side - contentWidth) / 2, (side - contentHeight) / 2, contentWidth, contentHeight);
+        var fit = AnalysisPanelGeometry.FitAspect(BorderWidth, BorderWidth, inner, inner, _aspectRatio);
+        return new CGRect(fit.X, fit.Y, fit.Width, fit.Height);
     }
 
     /// <summary>占位文本在正方形内居中(不限于内容矩形);<see cref="Source"/> 一旦赋值即隐藏。</summary>
@@ -359,7 +348,7 @@ public sealed class MacDiagnosticTile : NSView
             Math.Max(0, (double)pill.Width - BadgeStyle.PaddingX * 2), textHeight);
     }
 
-    /// <summary>说明文字排在正方形下方,外边距 4/6/4/4,按瓦片宽度换行居中。</summary>
+    /// <summary>说明文字排在正方形下方,按瓦片宽度与说明外边距换行居中。</summary>
     private void SyncCaption(double side)
     {
         string? text = _label;
@@ -437,7 +426,7 @@ public sealed class MacDiagnosticTile : NSView
 
     /// <summary>
     /// 正方形范围内的装饰层:绘制左上角圆角矩形标签底与十字准星,并承载占位文本与标签文字两个只读标签。
-    /// 作为瓦片的子视图,它始终叠在叠加视图之上;命中的判定在瓦片层完成,这里不再单独处理鼠标。
+    /// 作为瓦片的子视图,它始终叠在叠加视图之上;命中的判定在瓦片层完成。
     /// </summary>
     private sealed class ChromeView(MacDiagnosticTile owner) : NSView
     {
@@ -454,7 +443,7 @@ public sealed class MacDiagnosticTile : NSView
             DrawCornerPill();
         }
 
-        /// <summary>十字准星:两条 1pt 白线,单臂不超过 12pt,并夹在内容矩形内不越界。</summary>
+        /// <summary>十字准星:两条白色细线,单臂长度取 <see cref="DesignTokens.AnalysisCrosshairArm"/>,并夹在内容矩形内不越界。</summary>
         private void DrawCrosshair()
         {
             if (owner._crosshairU is not { } u || owner._crosshairV is not { } v) return;

@@ -77,7 +77,7 @@ internal sealed class MacFolderUnavailableBar : NSView
     }
 
     /// <summary>
-    /// 在主图适应区底部落位：最大宽 500、水平居中、距底 24；「计算中」药丸可见时整体上移到药丸上方，
+    /// 在主图适应区底部落位：最大宽、底边距取 status.toast.* 令牌；「计算中」药丸可见时整体上移到药丸上方，
     /// 与提示条避让同一口径。高度取文本与按钮中较高者加内边距。
     /// </summary>
     /// <param name="photoBounds">主图适应区当前边界（窗口坐标）。</param>
@@ -136,13 +136,6 @@ internal sealed class MacFolderUnavailableBar : NSView
             NSStringAttributeKey.ForegroundColor, NSColor.SystemBlue,
             NSStringAttributeKey.ParagraphStyle, paragraph);
         return new NSAttributedString(StatusMessages.ReopenFolder, attributes);
-    }
-
-    /// <summary>状态文字不拦截鼠标。</summary>
-    private sealed class PassThroughLabel : NSTextField
-    {
-        /// <summary>点击穿透到按钮或下方的视图。</summary>
-        public override NSView? HitTest(CGPoint aPoint) => null;
     }
 
     /// <summary>释放文本与按钮。</summary>

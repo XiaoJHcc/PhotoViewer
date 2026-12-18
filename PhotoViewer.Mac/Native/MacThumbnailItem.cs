@@ -23,6 +23,10 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private NSView _secondLineFill = null!;
     private ShakeBadgeView _shake = null!;
     private static readonly HashSet<MacThumbnailItem> LiveItems = [];
+    private static readonly NSImageSymbolConfiguration ClearGlyphConfiguration =
+        NSImageSymbolConfiguration.Create((nfloat)DesignTokens.FilmCardClearGlyphSize, (double)NSFontWeight.Regular);
+    private static readonly NSImageSymbolConfiguration ConflictGlyphConfiguration =
+        NSImageSymbolConfiguration.Create((nfloat)DesignTokens.FilmCardStarFontSize, (double)NSFontWeight.Regular);
     private NSButton[] _stars = null!;
     private NSShadow _selectedStarShadow = null!;
     private CardView? _card;
@@ -64,7 +68,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     {
         LiveItems.Add(this);
         if (_card != null) return;
-        // FILM-05：单层底板 90×135，缩略图、文字与星级直接落在卡片根视图上。
+        // FILM-05：单层大档底板，缩略图、文字与星级直接落在卡片根视图上。
         double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
         double cardHeight = FilmCardGeometry.Height(FilmCardTier.Large);
         double thumbInset = DesignTokens.FilmCardThumbInset;
@@ -85,8 +89,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _thumbnail.Layer.MasksToBounds = true;
         _thumbnail.Layer.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmThumbnailWell).CGColor;
         // FILM-05：占位字形取 film.card.placeholderGlyph.fontSize（与 Windows/Android 同值），并按字形自身
-        // 尺寸居中落在 80 方形照片区——等比缩放不拉伸变形，照片区与卡片外框都不变。
-        var placeholder = MacSymbols.Get("photo", DesignTokens.FilmCardPlaceholderGlyphFontSize);
+        // 尺寸居中落在胶片缩略图区——等比缩放不拉伸变形，照片区与卡片外框都不变。
+        var placeholder = MacSymbols.Get(MacSymbols.PhotoPlaceholder, DesignTokens.FilmCardPlaceholderGlyphFontSize);
         _placeholder = new NSImageView(new CGRect(
             thumbInset + (thumbSize - (double)placeholder.Size.Width) / 2,
             thumbInset + (thumbSize - (double)placeholder.Size.Height) / 2,
@@ -119,7 +123,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _secondLineFill.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSecondLineFill).CGColor;
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        // FILM-05：抖动徽标贴缩略图右上角，16 点方框内按实际字形墨迹边界水平与垂直严格居中。
+        // FILM-05：抖动徽标贴缩略图右上角，按 film.card.badge.size 方框内实际字形墨迹边界水平与垂直严格居中。
         _shake = new ShakeBadgeView(new CGRect(
             thumbInset + thumbSize - badgeSize - DesignTokens.FilmCardBadgeInset,
             thumbInset + DesignTokens.FilmCardBadgeInset,
@@ -144,7 +148,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         {
             int value = rating;
             NSButton? button = null;
-            button = MacSymbols.Button(rating == 0 ? "xmark" : "star",
+            button = MacSymbols.Button(rating == 0 ? MacSymbols.RatingClear : MacSymbols.RatingStar,
                 rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating), () =>
             {
                 if (_file == null) return;
@@ -207,7 +211,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         if (_file == null) return;
         _name.StringValue = _file.DisplayName;
         _name.ToolTip = _file.Name;
-        _date.StringValue = _secondLineText ?? _file.PhotoDate?.ToString("MM-dd HH:mm") ?? "";
+        _date.StringValue = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
         _date.ToolTip = ShotTimeText.FormatShotTime(_file.PhotoDate);
         _secondLineBar.Hidden = _secondLineProgress == null;
         if (_secondLineProgress is { } fraction)
@@ -234,19 +238,18 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _shake.Hidden = _file.IsShake != true;
         bool conflict = _file.HasRatingConflict;
         var clearSlot = _stars[0];
-        clearSlot.Image = MacSymbols.Get(conflict ? MacSymbols.RatingConflict : "xmark");
+        clearSlot.Image = MacSymbols.Get(conflict ? MacSymbols.RatingConflict : MacSymbols.RatingClear);
         clearSlot.ContentTintColor = MacDesignColors.Argb(conflict
             ? DesignTokens.ColorStarConflict
             : selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarClear);
         clearSlot.Shadow = selected && conflict ? _selectedStarShadow : null;
         clearSlot.ToolTip = conflict ? Strings.Filter.RatingConflict : Strings.Rating.StateMissing;
         ((NSView)clearSlot).AccessibilityLabel = clearSlot.ToolTip;
-        clearSlot.SymbolConfiguration = NSImageSymbolConfiguration.Create(
-            (nfloat)(conflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize), (double)NSFontWeight.Regular);
+        clearSlot.SymbolConfiguration = conflict ? ConflictGlyphConfiguration : ClearGlyphConfiguration;
         for (int index = 1; index < _stars.Length; index++)
         {
             bool on = index <= _file.Rating;
-            _stars[index].Image = MacSymbols.Get(on ? "star.fill" : "star");
+            _stars[index].Image = MacSymbols.Get(on ? MacSymbols.RatingStarFilled : MacSymbols.RatingStar);
             _stars[index].ContentTintColor = MacDesignColors.Argb(on
                 ? DesignTokens.ColorStarOn
                 : selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarOff);

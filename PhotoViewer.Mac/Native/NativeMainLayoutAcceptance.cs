@@ -66,7 +66,7 @@ internal static class NativeMainLayoutAcceptance
             await VerifyStaticMatrixAsync(window, geometry, observations);
             await VerifyFilterCapsuleFallbackAsync(window, output, geometry, observations);
             await VerifyCommandButtonsAsync(window, observations);
-            observations.Add("空控制组状态未在本验收改写：无分组时 MacControlBar.Measure 的 legacy 20 点外边距保持原样，仍由 --pv-native-toolbar 覆盖");
+            observations.Add("空控制组状态由 --pv-native-toolbar 覆盖");
         }
         finally
         {
@@ -130,7 +130,7 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 提示条未按适应区落位：{toast} / {photoFit}");
         window.StatusToast.Hidden = true;
         observations.Add($"{scope}: 分区/主图适应区/筛选/胶片/控制栏均与共享几何一致；胶片大档固定；工具区材质按分析或实际 EXIF 出现");
-        observations.Add($"{scope}: EXIF 圆角叠色/无衬底块、横竖统一原生玻璃评分胶囊与 44 点原生玻璃圆钮均通过断言");
+        observations.Add($"{scope}: EXIF 圆角叠色/无衬底块、横竖统一原生玻璃评分胶囊与玻璃圆钮均通过断言");
     }
 
     /// <summary>按共享输入重算本帧分区：文件栏/控制栏/分析栏与主图适应区。</summary>
@@ -238,7 +238,8 @@ internal static class NativeMainLayoutAcceptance
                     throw new InvalidOperationException($"{scope} 评分胶囊圆角未等于控件厚度的一半：{ratingControl.CornerRadius}/{capsuleCross}");
                 if (form == RatingControlForm.Expanded)
                 {
-                    if (bar.Ratings.Count != 6) throw new InvalidOperationException($"{scope} 展开态评分槽位不是 6 个");
+                    if (bar.Ratings.Count != RatingControlGeometry.SlotCount)
+                        throw new InvalidOperationException($"{scope} 展开态评分槽位不是 {RatingControlGeometry.SlotCount} 个");
                     double main = row ? (double)control.Bounds.Width : (double)control.Bounds.Height;
                     double slotCross = row ? (double)control.Bounds.Height : (double)control.Bounds.Width;
                     foreach (var button in bar.Ratings)
@@ -277,7 +278,7 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>核对筛选控件按共享 WideFilterLayout 落位：顶栏三枚独立 28 高胶囊、窄宽单行回退、列布局 90×44 双行胶囊。</summary>
+    /// <summary>核对筛选控件按共享 WideFilterLayout 落位：顶栏三枚独立胶囊、窄宽单行回退、列布局双行胶囊。</summary>
     private static void VerifyFilterBar(MacMainWindow window, bool row, string scope, NSView filePane, LayoutRect content, List<string> geometry)
     {
         var frames = window.FilterLayout;
@@ -335,7 +336,7 @@ internal static class NativeMainLayoutAcceptance
                 if (!ReferenceEquals(glass.Superview, host))
                     throw new InvalidOperationException($"{scope} 独立胶囊 {name} 不在玻璃容器内容层");
                 if (glass.Style != NSGlassEffectViewStyle.Regular || Math.Abs((double)glass.CornerRadius - WideFilterLayout.RowHeight / 2) > Exact)
-                    throw new InvalidOperationException($"{scope} 独立胶囊 {name} 未使用 28 高系统玻璃胶囊");
+                    throw new InvalidOperationException($"{scope} 独立胶囊 {name} 未使用 {WideFilterLayout.RowHeight:0} 高系统玻璃胶囊");
                 RequireFrame(glass.Frame, ToRect(rect), $"{scope} 独立胶囊 {name}");
                 RequireGlassTint(glass, $"{scope} 独立胶囊 {name}");
                 RequireFilterPopup(popup, rect, scope, name);
@@ -343,8 +344,9 @@ internal static class NativeMainLayoutAcceptance
                 Record(geometry, scope, $"filter.{name}", new CGRect(content.X + frames.Control.X + rect.X,
                     content.Y + frames.Control.Y + rect.Y, rect.Width, rect.Height));
             }
-            if (!(frames.Sort.Width >= 68 - Exact && frames.Order.Width >= 68 - Exact))
-                throw new InvalidOperationException($"{scope} 排序/方向胶囊自然宽小于 68：{frames.Sort.Width}/{frames.Order.Width}");
+            double minSegmentWidth = DesignTokens.FilterSegmentMinWidth;
+            if (!(frames.Sort.Width >= minSegmentWidth - Exact && frames.Order.Width >= minSegmentWidth - Exact))
+                throw new InvalidOperationException($"{scope} 排序/方向胶囊自然宽小于 {minSegmentWidth}：{frames.Sort.Width}/{frames.Order.Width}");
             double expectedSort = FilterButtonWidth(window.Main.FileVM.FilterBar.SortModes.Select(item => item.DisplayName));
             if (Math.Abs(frames.Sort.Width - expectedSort) > Exact)
                 throw new InvalidOperationException($"{scope} 排序胶囊宽不是自然紧凑宽：{frames.Sort.Width}，预期 {expectedSort}");
@@ -408,12 +410,13 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 行布局 toggle 未与筛选控件同轴：{toggle.Frame}");
         if (!row)
         {
-            if (Math.Abs((double)filterView.Frame.Width - 90) > Exact || Math.Abs((double)filterView.Frame.X - 10) > Exact)
-                throw new InvalidOperationException($"{scope} 列布局筛选外框不是 90 宽居中");
+            if (Math.Abs((double)filterView.Frame.Width - frames.Control.Width) > Exact
+                || Math.Abs((double)filterView.Frame.X - (content.X + frames.Control.X)) > Exact)
+                throw new InvalidOperationException($"{scope} 列布局筛选外框不是共享胶囊宽居中");
             if (Math.Abs((double)filterView.Frame.Y - DesignTokens.ShellFilterLeadingInset) > Exact)
                 throw new InvalidOperationException($"{scope} 列布局筛选控件 y 不是 {DesignTokens.ShellFilterLeadingInset}");
-            if (Math.Abs((double)toggle.Frame.Y - (double)(filterView.Frame.Y + 44 + 8)) > Exact)
-                throw new InvalidOperationException($"{scope} 列布局开关未在筛选组下 8 点");
+            if (Math.Abs((double)toggle.Frame.Y - (content.Y + frames.Toggle.Y)) > Exact)
+                throw new InvalidOperationException($"{scope} 列布局开关未在筛选组下方按组间距落位");
         }
 #else
         if (filePane.Subviews.OfType<NSButton>().Any(button => !button.Hidden && button.Title == "相似聚类"))
@@ -479,8 +482,9 @@ internal static class NativeMainLayoutAcceptance
             ?? throw new InvalidOperationException($"{scope} {name} 入口缺少原生弹出单元格");
         if (cell.UsesItemFromMenu || cell.MenuItem == null)
             throw new InvalidOperationException($"{scope} {name} 入口仍从菜单首项取标题");
-        float expectedX = 6f;
-        RequireFrame(popup.Frame, new CGRect(expectedX, 0, (float)rect.Width - 10, (float)rect.Height), $"{scope} {name} 入口");
+        float expectedX = (float)MacMainWindow.FilterPopupInsetX;
+        float expectedWidth = (float)(rect.Width - MacMainWindow.FilterPopupInsetX - MacMainWindow.FilterPopupRightInset);
+        RequireFrame(popup.Frame, new CGRect(expectedX, 0, expectedWidth, (float)rect.Height), $"{scope} {name} 入口");
     }
 
     /// <summary>筛选菜单从第一项起都是真实选项：无空占位项、无前导分隔线、无隐藏首项。</summary>
@@ -497,39 +501,29 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>以当前 13 点系统字体实测标题宽，复算自然紧凑的排序/方向胶囊宽。</summary>
-    private static double FilterButtonWidth(IEnumerable<string> titles)
-        => Math.Max(68, titles.Select(title => FilterTextWidth(title, DesignTokens.DropdownFontSize)).DefaultIfEmpty(0).Max() + 12 + 26);
+    /// <summary>以当前筛选字号实测标题宽，复算自然紧凑的排序/方向胶囊宽。</summary>
+    private static double FilterButtonWidth(IEnumerable<string> titles) => MacMainWindow.FilterButtonWidth(titles);
 
     /// <summary>星级胶囊按当前条件与张数复算自然宽。</summary>
     private static double RatingFilterWidth(MacMainWindow window)
     {
         var filter = window.Main.FileVM.FilterBar;
-        return FilterTextWidth(filter.RatingFilterLabel, DesignTokens.DropdownFontSize) + DesignTokens.FilterCountSpacing
-            + FilterTextWidth($"{filter.FilteredCount}张", DesignTokens.FilterCountFontSize) + 12 + 26;
+        return MacMainWindow.RatingFilterWidth(filter.RatingFilterLabel, filter.FilteredCount);
     }
 
-    /// <summary>相似聚类按钮宽取文案宽加 24，且不小于 78。</summary>
+    /// <summary>相似聚类按钮宽取共享开关宽度公式。</summary>
     private static double SimilarityToggleWidth(MacMainWindow window)
     {
 #if PHOTOVIEWER_DINO
         var toggle = window.SimilarityToggle;
-        return Math.Max(78, FilterTextWidth(toggle.Title, (double)toggle.Font.PointSize) + 24);
+        return MacMainWindow.SimilarityToggleWidth(toggle.Title, (double)toggle.Font.PointSize);
 #else
         return 0;
 #endif
     }
 
-    /// <summary>用系统字体实测单行文字宽并向上取整。</summary>
-    private static double FilterTextWidth(string text, double size)
-    {
-        using var value = new NSString(text);
-        var attributes = new NSStringAttributes { Font = NSFont.SystemFontOfSize((nfloat)size) };
-        return Math.Ceiling((double)value.StringSize(attributes).Width);
-    }
-
     /// <summary>
-    /// FILTER-04：顶栏独立胶囊与窄宽回退单行胶囊为条件左、张数右、箭头预留；左栏 90×44 胶囊保持双行左对齐。
+    /// FILTER-04：顶栏独立胶囊与窄宽回退单行胶囊为条件左、张数右、箭头预留；左栏胶囊保持双行左对齐。
     /// </summary>
     private static void VerifyFilterEntryContent(MacMainWindow window, bool row, WideFilterFrames frames, string scope)
     {
@@ -657,7 +651,7 @@ internal static class NativeMainLayoutAcceptance
     }
 
     /// <summary>
-    /// TOOLBAR-05：EXIF 块横排只叠栏底之上的浅白半透层（圆角 12、无边框、不叠加模糊），
+    /// TOOLBAR-05：EXIF 块横排只叠栏底之上的浅白半透层（圆角取 toolbar.exif.cornerRadius、无边框、不叠加模糊），
     /// 竖排取透明无衬底变体（圆角 0、无边框）。
     /// </summary>
     private static void RequireExifChrome(MacControlBar.ExifBlockView exif, bool bare, string context)
@@ -739,7 +733,8 @@ internal static class NativeMainLayoutAcceptance
         double zoomRight = (double)zoomFrame.X + (double)zoomFrame.Width;
         double expectedLeft = zoomRight + DesignTokens.ShellTitlebarTitleLeftInset;
         if ((double)label.Frame.X < expectedLeft - Exact)
-            throw new InvalidOperationException($"{scope} 标题文字压住了交通灯或未留 12 点间距：{label.Frame} / 交通灯 {zoomFrame}");
+            throw new InvalidOperationException(
+                $"{scope} 标题文字压住了交通灯或未留 {DesignTokens.ShellTitlebarTitleLeftInset} 点间距：{label.Frame} / 交通灯 {zoomFrame}");
         double labelCentre = (double)label.Frame.Y + (double)label.Frame.Height / 2;
         double zoomCentre = (double)zoomFrame.Y + (double)zoomFrame.Height / 2;
         if (Math.Abs(labelCentre - zoomCentre) > .5)
@@ -752,7 +747,7 @@ internal static class NativeMainLayoutAcceptance
             if (Math.Abs((double)panes.FileContent.Y - height) > Exact)
                 throw new InvalidOperationException($"{scope} 文件栏内容未下移到常驻标题栏下方：{panes.FileContent}");
         }
-        else if (row && window.Main.IsThumbnailViewVisible && (double)label.Frame.Width >= 24
+        else if (row && window.Main.IsThumbnailViewVisible && (double)label.Frame.Width >= MacMainWindow.TitlebarTitleMinWidth
             && (double)label.Frame.X + (double)label.Frame.Width > groupLeft - DesignTokens.ShellTitlebarTitleLeftInset + Exact)
         {
             throw new InvalidOperationException($"{scope} 行布局标题文字压住了筛选控件：{label.Frame} / 筛选组左缘 {groupLeft}");
@@ -772,7 +767,7 @@ internal static class NativeMainLayoutAcceptance
                 throw new InvalidOperationException($"{scope} 标题文字拦截了命中，点击落不到拖动区");
             if (!label.Hidden && label.StringValue != window.Window.Title)
                 throw new InvalidOperationException($"{scope} 标题文字与系统窗口标题不一致：{label.StringValue} / {window.Window.Title}");
-            bool fits = (double)label.Frame.Width >= 24;
+            bool fits = (double)label.Frame.Width >= MacMainWindow.TitlebarTitleMinWidth;
             if (label.Hidden == fits)
                 throw new InvalidOperationException($"{scope} 标题文字显隐未按可用宽度 {label.Frame.Width:0.##} 判定：Hidden={label.Hidden}");
         }
@@ -792,13 +787,17 @@ internal static class NativeMainLayoutAcceptance
     private static async Task VerifyFilmstripAsync(MacMainWindow window, bool row, string scope, NSView filePane,
         ShellPaneFrames panes, List<string> geometry)
     {
-        if (FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 135
-            || FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != 155
-            || FilmCardGeometry.Spacing(FilmCardTier.Large) != 6
-            || FilmCardGeometry.ThumbInset(FilmCardTier.Large) != 5 || FilmCardGeometry.ThumbSize(FilmCardTier.Large) != 80
-            || FilmCardGeometry.MainLead(FilmCardTier.Large, true) != 10 || FilmCardGeometry.MainLead(FilmCardTier.Large, false) != 10
-            || FilmCardGeometry.MainTrail(FilmCardTier.Large, false) != 10)
-            throw new InvalidOperationException($"{scope} 胶片大档必须使用 90×135、155 点横带、5 点缩略图内缩、80 方形缩略图与两向 10 点内边距");
+        double cardWidth = DesignTokens.FilmCardWidth, cardHeight = DesignTokens.FilmCardHeight;
+        double thumbInset = DesignTokens.FilmCardThumbInset, thumbSize = DesignTokens.FilmThumbSize;
+        double filmBand = cardHeight + DesignTokens.FilmListPadTop + DesignTokens.FilmListPadBottom;
+        if (FilmCardGeometry.Width(FilmCardTier.Large) != cardWidth || FilmCardGeometry.Height(FilmCardTier.Large) != cardHeight
+            || FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != filmBand
+            || FilmCardGeometry.Spacing(FilmCardTier.Large) != DesignTokens.FilmCardSpacing
+            || FilmCardGeometry.ThumbInset(FilmCardTier.Large) != thumbInset || FilmCardGeometry.ThumbSize(FilmCardTier.Large) != thumbSize
+            || FilmCardGeometry.MainLead(FilmCardTier.Large, true) != DesignTokens.FilmListPadLeft
+            || FilmCardGeometry.MainLead(FilmCardTier.Large, false) != DesignTokens.FilmListPadTop
+            || FilmCardGeometry.MainTrail(FilmCardTier.Large, false) != DesignTokens.FilmListPadBottom)
+            throw new InvalidOperationException($"{scope} 胶片大档尺寸、缩略图内缩与两向内边距未取共享令牌");
         var scroll = window.FilmstripScroll;
         var layout = window.Filmstrip.CollectionViewLayout as MacFilmstripLayout ?? throw new InvalidOperationException($"{scope} 胶片栏布局类型改变");
         if (layout.Horizontal != row) throw new InvalidOperationException($"{scope} 胶片栏方向未跟随布局");
@@ -881,13 +880,15 @@ internal static class NativeMainLayoutAcceptance
         }
     }
 
-    /// <summary>核对单张卡片单层底板、选中底色、80 方形图片、文字、抖动徽标与星级几何，并写入几何报告。</summary>
+    /// <summary>核对单张卡片单层底板、选中底色、缩略图、文字、抖动徽标与星级几何，并写入几何报告。</summary>
     private static void VerifyCard(MacThumbnailItem card, int index, string scope, List<string> geometry)
     {
         var surface = card.View;
         Record(geometry, scope, $"card{index}.root", card.View.Frame);
-        if (Math.Abs((double)surface.Frame.Width - 90) > Exact || Math.Abs((double)surface.Frame.Height - 135) > Exact)
-            throw new InvalidOperationException($"{scope} 第 {index} 卡单层底板不是 90×135：{surface.Frame}");
+        double cardWidth = FilmCardGeometry.Width(FilmCardTier.Large);
+        double cardHeight = FilmCardGeometry.Height(FilmCardTier.Large);
+        if (Math.Abs((double)surface.Frame.Width - cardWidth) > Exact || Math.Abs((double)surface.Frame.Height - cardHeight) > Exact)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡单层底板不是 {cardWidth}×{cardHeight}：{surface.Frame}");
         var layer = surface.Layer ?? throw new InvalidOperationException($"{scope} 第 {index} 卡缺少图层");
         if (layer.BorderWidth != 0)
             throw new InvalidOperationException($"{scope} 第 {index} 卡不应带描边：{layer.BorderWidth}");
@@ -899,24 +900,33 @@ internal static class NativeMainLayoutAcceptance
         RequireLayerBackground(surface, selected
             ? DesignTokens.ColorFilmCardSelectedBackground
             : DesignTokens.ColorFilmCardBackground, $"{scope} 第 {index} 卡底色");
-        var image = surface.Subviews.OfType<NSImageView>().Single(view => Math.Abs((double)view.Frame.Width - 80) < Exact);
+        double thumbInset = DesignTokens.FilmCardThumbInset;
+        double thumbSize = DesignTokens.FilmThumbSize;
+        var image = surface.Subviews.OfType<NSImageView>().Single(view => Math.Abs((double)view.Frame.Width - thumbSize) < Exact);
         Record(geometry, scope, $"card{index}.image", image.Frame);
-        RequireFrame(image.Frame, new CGRect(5, 5, 80, 80), $"{scope} 第 {index} 卡图片非 80 正方形");
+        RequireFrame(image.Frame, new CGRect(thumbInset, thumbInset, thumbSize, thumbSize),
+            $"{scope} 第 {index} 卡图片不是共享缩略图尺寸");
         RequireLayerBackground(image, selected
             ? DesignTokens.ColorFilmThumbnailSelectedWell
             : DesignTokens.ColorFilmThumbnailWell, $"{scope} 第 {index} 卡缩略图槽底色");
         var texts = surface.Subviews.OfType<NSTextField>().ToArray();
-        var name = texts.Single(field => Math.Abs((double)field.Frame.Y - 89) < Exact);
-        var date = texts.Single(field => Math.Abs((double)field.Frame.Y - 103) < Exact);
+        var name = texts.Single(field => Math.Abs((double)field.Frame.Y - DesignTokens.FilmCardNameY) < Exact);
+        var date = texts.Single(field => Math.Abs((double)field.Frame.Y - DesignTokens.FilmCardSecondLineY) < Exact);
+        double badgeSize = DesignTokens.FilmCardBadgeSize;
+        double badgeInset = DesignTokens.FilmCardBadgeInset;
+        double shakeX = thumbInset + thumbSize - badgeSize - badgeInset;
+        double shakeY = thumbInset + badgeInset;
         var shake = surface.Subviews.OfType<NSView>().Single(view => view is not NSTextField
-            && Math.Abs((double)view.Frame.X - 66) < Exact && Math.Abs((double)view.Frame.Y - 8) < Exact
-            && Math.Abs((double)view.Frame.Width - 16) < Exact && Math.Abs((double)view.Frame.Height - 16) < Exact);
+            && Math.Abs((double)view.Frame.X - shakeX) < Exact && Math.Abs((double)view.Frame.Y - shakeY) < Exact
+            && Math.Abs((double)view.Frame.Width - badgeSize) < Exact && Math.Abs((double)view.Frame.Height - badgeSize) < Exact);
         Record(geometry, scope, $"card{index}.name", name.Frame);
         Record(geometry, scope, $"card{index}.date", date.Frame);
         Record(geometry, scope, $"card{index}.shake", shake.Frame);
-        RequireFrame(name.Frame, new CGRect(5, 89, 80, 12), $"{scope} 第 {index} 卡文件名");
-        RequireFrame(date.Frame, new CGRect(5, 103, 80, 11), $"{scope} 第 {index} 卡日期");
-        RequireFrame(shake.Frame, new CGRect(66, 8, 16, 16), $"{scope} 第 {index} 卡抖动徽标");
+        RequireFrame(name.Frame, new CGRect(thumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight), $"{scope} 第 {index} 卡文件名");
+        RequireFrame(date.Frame, new CGRect(thumbInset, DesignTokens.FilmCardSecondLineY,
+            DesignTokens.FilmCardSecondLineWidth, DesignTokens.FilmCardSecondLineHeight), $"{scope} 第 {index} 卡日期");
+        RequireFrame(shake.Frame, new CGRect(shakeX, shakeY, badgeSize, badgeSize), $"{scope} 第 {index} 卡抖动徽标");
         uint textColor = selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorFilmCardName;
         RequireTextColor(name, textColor, $"{scope} 第 {index} 卡文件名颜色");
         RequireTextColor(date, textColor, $"{scope} 第 {index} 卡第二行颜色");
@@ -930,13 +940,19 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标未按墨迹居中：{ink} / {shake.Bounds}");
         RequireLayerBackground(shake, DesignTokens.ColorFilmShakeBadge, $"{scope} 第 {index} 卡抖动徽标底色");
         var stars = surface.Subviews.OfType<NSButton>().ToArray();
-        if (stars.Length != 6) throw new InvalidOperationException($"{scope} 第 {index} 卡星级数量为 {stars.Length}，预期 6");
+        if (stars.Length != RatingControlGeometry.SlotCount)
+            throw new InvalidOperationException(
+                $"{scope} 第 {index} 卡星级数量为 {stars.Length}，预期 {RatingControlGeometry.SlotCount}");
         bool conflict = card.BoundFile?.HasRatingConflict == true;
         int fileRating = card.BoundFile?.Rating ?? 0;
+        double starSize = DesignTokens.FilmCardStarSize;
+        double starX = (cardWidth - stars.Length * starSize) / 2;
         for (int rating = 0; rating < stars.Length; rating++)
         {
             Record(geometry, scope, $"card{index}.star{rating}", stars[rating].Frame);
-            RequireFrame(stars[rating].Frame, new CGRect(3 + rating * 14, 116, 14, 14), $"{scope} 第 {index} 卡星级 {rating}");
+            RequireFrame(stars[rating].Frame,
+                new CGRect(starX + rating * starSize, DesignTokens.FilmCardStarY, starSize, starSize),
+                $"{scope} 第 {index} 卡星级 {rating}");
             if (stars[rating].Hidden) throw new InvalidOperationException($"{scope} 第 {index} 卡星级未随 ShowRating 展示");
             uint expectedTint = rating == 0
                 ? conflict
@@ -986,7 +1002,7 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"{context}不符：{color}");
     }
 
-    /// <summary>核对导航图长边 150 与照片比例、物理 100% 升级 Full 后的视口包含关系，并用真实 Fit 按钮恢复。</summary>
+    /// <summary>核对导航图长边、照片比例、物理 100% 升级 Full 后的视口包含关系，并用真实 Fit 按钮恢复。</summary>
     private static async Task VerifyNavigationAsync(MacMainWindow window, List<string> observations)
     {
         var photo = window.Photo;
@@ -996,8 +1012,8 @@ internal static class NativeMainLayoutAcceptance
         photo.FitToView();
         await Task.Delay(150);
         var navigation = photo.NavigationSize;
-        if (Math.Abs(Math.Max((double)navigation.Width, (double)navigation.Height) - 150) > .5)
-            throw new InvalidOperationException($"导航图长边不是 150 逻辑点：{navigation}");
+        if (Math.Abs(Math.Max((double)navigation.Width, (double)navigation.Height) - DesignTokens.NavLongEdge) > .5)
+            throw new InvalidOperationException($"导航图长边不是 {DesignTokens.NavLongEdge} 逻辑点：{navigation}");
         if (Math.Abs((double)navigation.Width / (double)navigation.Height - (double)imageWidth / imageHeight) > .01)
             throw new InvalidOperationException($"导航图比例与显示朝向照片不符：{navigation} 对 {imageWidth}x{imageHeight}");
         var fitViewport = photo.NavigationViewport;
@@ -1025,7 +1041,7 @@ internal static class NativeMainLayoutAcceptance
             throw new InvalidOperationException($"导航图拖动定位未生效：{center}");
         double backing = (double)window.Window.BackingScaleFactor;
         using var capture = photo.CaptureLinearFrame(navigation: true);
-        if (Math.Abs(Math.Max((double)capture.Width, (double)capture.Height) - 150 * backing) > 1.5)
+        if (Math.Abs(Math.Max((double)capture.Width, (double)capture.Height) - DesignTokens.NavLongEdge * backing) > 1.5)
             throw new InvalidOperationException($"导航图实际帧长边错误：{capture.Width}x{capture.Height} @{backing}x");
         if (Math.Abs((double)capture.Width / capture.Height - (double)navigation.Width / (double)navigation.Height) > .01)
             throw new InvalidOperationException($"导航图实际帧比例错误：{capture.Width}x{capture.Height} 对 {navigation}");
@@ -1114,7 +1130,7 @@ internal static class NativeMainLayoutAcceptance
         observations.Add("自动布局：横向窗口=左右分栏，纵向窗口=上下分栏，回到横向=左右分栏");
     }
 
-    /// <summary>FILTER-07：顶栏空间不足时回退 28 高单行单胶囊；临时收窄窗口验证原生回退与右侧箭头留白，随后恢复。</summary>
+    /// <summary>FILTER-07：顶栏空间不足时回退为筛选行高单行单胶囊；临时收窄窗口验证原生回退与右侧箭头留白，随后恢复。</summary>
     private static async Task VerifyFilterCapsuleFallbackAsync(MacMainWindow window, string output, List<string> geometry, List<string> observations)
     {
         var settings = window.Main.Settings;
@@ -1137,8 +1153,8 @@ internal static class NativeMainLayoutAcceptance
             VerifyFilterBar(window, true, "Row-280x520-capsule", filePane, panes.FileContent, geometry);
             NativeSnapshots.SaveMain(window, Path.Combine(output, "native-layout-row-capsule-fallback.png"));
             observations.Add(window.FilterToggleVisible
-                ? "窄宽回退：28 高单行单胶囊、条件与张数同行、右侧保留原生箭头，AI 开关同高紧随"
-                : "窄宽回退：28 高单行单胶囊、条件与张数同行、右侧保留原生箭头");
+                ? $"窄宽回退：{WideFilterLayout.RowHeight:0} 高单行单胶囊、条件与张数同行、右侧保留原生箭头，AI 开关同高紧随"
+                : $"窄宽回退：{WideFilterLayout.RowHeight:0} 高单行单胶囊、条件与张数同行、右侧保留原生箭头");
         }
         finally
         {

@@ -31,7 +31,7 @@ public static class MacNativeApplication
     /// <summary>诊断日志工厂（私有滚动文件 + NSLog 桥）；退出第 7 步随门面一起释放。</summary>
     private static AppLogFactory? s_logFactory;
 
-    /// <summary>初始化原生平台门面并运行 NSApplication；历史启动参数由本路径忽略。</summary>
+    /// <summary>初始化原生平台门面并运行 NSApplication；其余启动参数由本路径忽略。</summary>
     public static void Run(string[] args)
     {
         string workingDirectory = Environment.GetEnvironmentVariable("PWD") ?? Environment.CurrentDirectory;
@@ -318,7 +318,7 @@ public static class MacNativeApplication
             DecodeScheduler.Shutdown();
             ImageBufferPool.Shutdown();
             MemoryGovernor.Shutdown();
-            // APP-06 第 7 步：释放日志输出端，关闭后不再重开。
+            // APP-06 第 7 步：释放日志输出端。
             s_logFactory?.Dispose();
             s_logFactory = null;
             AppLog.Shutdown();

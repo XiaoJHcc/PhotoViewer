@@ -5,8 +5,8 @@ using PhotoViewer.Core.AI;
 namespace PhotoViewer.Mac.Native;
 
 /// <summary>
-/// v5 拖影矢量场原生控件:把 <see cref="ShakeField"/>(32×32)渲染成短线段。
-/// 线段长度固定为格短边的 0.85×,方向取 drag_direction(拖影线方向,已 +π/2);
+/// v5 拖影矢量场原生控件:把 <see cref="ShakeField"/> 网格渲染成短线段。
+/// 线段长度按格短边固定比例绘制,方向取 drag_direction;
 /// 颜色由 R_local(方向一致性,主导色相)、drag_r(边宽量级,亮度调整)与对比度因子共同决定,
 /// 配色实现统一在 <see cref="CvHeatmap.ColorForShake"/>。
 /// 本控件不做 letterbox,直接铺满 <see cref="NSView.Bounds"/>(由父级瓦片提供已 letterbox 的内容矩形);
@@ -51,7 +51,7 @@ public sealed class MacShakeFieldView : NSView
 
         double cellWidth = (double)size.Width / Grid;
         double cellHeight = (double)size.Height / Grid;
-        // 线段长度固定为格短边的 0.85×;颜色携带全部信息。
+        // 线段长度按格短边固定比例绘制;颜色携带全部信息。
         double half = Math.Min(cellWidth, cellHeight) * 0.5 * 0.85;
         if (half < 0.5) return;
 

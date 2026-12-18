@@ -919,7 +919,7 @@ internal sealed class MacRatingSyncView : NSView
                     break;
                 case RatingSyncRowMatchKind.Ambiguous:
                     _badge.Configure("歧义", ConflictColor.ColorWithAlphaComponent((nfloat)0.18), ConflictColor,
-                        "exclamationmark.triangle.fill");
+                        MacSymbols.RatingConflict);
                     break;
                 case RatingSyncRowMatchKind.Unidentifiable:
                     _badge.Configure("无时间", ChipFillColor, SecondaryTextColor);
@@ -1097,7 +1097,7 @@ internal sealed class MacRatingSyncView : NSView
         }
     }
 
-    /// <summary>1 点系统分隔线。</summary>
+    /// <summary>系统分隔线。</summary>
     private sealed class SeparatorView : NSView
     {
         public override void DrawRect(CGRect dirtyRect)
