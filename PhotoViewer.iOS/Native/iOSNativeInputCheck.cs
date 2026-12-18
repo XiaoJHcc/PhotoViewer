@@ -402,7 +402,7 @@ internal static class iOSNativeInputCheck
         {
             var defaultGesture = SettingsCatalog.DefaultHotkeys.Single(hotkey => hotkey.CommandId == command).PrimaryGesture;
             if (defaultGesture?.Key is not { } expected || expected.Key != key)
-                throw new InvalidOperationException($"{command} 的默认绑定不再是主行 =/−，小键盘别名已失去意义");
+                throw new InvalidOperationException($"{command} 的默认绑定不是主行 =/−，小键盘别名已失去意义");
         }
         if (AppleInputMapping.KeyFromHidUsage(88) != GestureKey.Return || AppleInputMapping.KeyFromHidUsage(40) != GestureKey.Return)
             throw new InvalidOperationException("回车或数字键盘 Enter 未映射到 Return");
@@ -445,13 +445,13 @@ internal static class iOSNativeInputCheck
         }
         lines.Add("PASS 旧绑定兼容：持久化的 Add/Subtract 与运行时 OemPlus/OemMinus 双向解析到同一命令（测试后恢复用户绑定）");
 
-        // 输入派发闸门：命令登记只认 SettingsCatalog.Commands，图标表不再参与。
+        // 输入派发闸门：命令登记只认 SettingsCatalog.Commands，图标表不参与。
         if (InputCommandMap.IsCommandKnown(null) || InputCommandMap.IsCommandKnown("") || InputCommandMap.IsCommandKnown("NoSuchCommand"))
             throw new InvalidOperationException("命令登记查询把 null/空串/未登记标识当成已登记");
         foreach (var definition in SettingsCatalog.Commands)
             if (!InputCommandMap.IsCommandKnown(definition.Id))
                 throw new InvalidOperationException($"共享命令目录中的 {definition.Id} 未被登记查询识别");
-        lines.Add($"PASS 命令登记：IsCommandKnown 以 SettingsCatalog.Commands 的 {SettingsCatalog.Commands.Length} 个标识为唯一来源，null/空串/未登记为 false，输入派发不再依赖 SF Symbols");
+        lines.Add($"PASS 命令登记：IsCommandKnown 以 SettingsCatalog.Commands 的 {SettingsCatalog.Commands.Length} 个标识为唯一来源，null/空串/未登记为 false，输入派发不依赖 SF Symbols");
 
         bool appleKeyboard = main.Settings.UseAppleKeyboard;
         try
@@ -470,7 +470,7 @@ internal static class iOSNativeInputCheck
         {
             await UiDispatcher.InvokeAsync(() => main.Settings.UseAppleKeyboard = appleKeyboard);
         }
-        lines.Add("PASS 苹果键盘映射：Cmd 按 MapCommandTarget 映射后不再误命中无修饰绑定，关闭映射后恢复原修饰键");
+        lines.Add("PASS 苹果键盘映射：Cmd 按 MapCommandTarget 映射后不会误命中无修饰绑定，关闭映射后恢复原修饰键");
 
         var list = main.FileVM.ThumbnailList;
         await UiDispatcher.InvokeAsync(() => main.CurrentFile = list.FilteredFiles[1]);
@@ -651,7 +651,7 @@ internal static class iOSNativeInputCheck
         if (blindScope.Starts.Count != 1 || blindScope.Stops.Count != 0)
             throw new InvalidOperationException(
                 $"Start 返回 false 时不应配对 Stop（start={blindScope.Starts.Count} stop={blindScope.Stops.Count}）");
-        lines.Add("PASS 作用域内探测：Start 之后才判断存在性，结束时成对 Stop，未获授权时不再误判");
+        lines.Add("PASS 作用域内探测：Start 之后才判断存在性，结束时成对 Stop，未获授权时不误判");
 
         // ③ 访问租约：Create/Dispose 对系统交回的原 URL 成对启动/结束，绝不出现按 path 重建的 URL。
         var leaseScope = new RecordingSecurityScope(started: true);
@@ -905,7 +905,7 @@ internal static class iOSNativeInputCheck
         if (root.TryExecuteKey(79, 0)) throw new InvalidOperationException("旧绑定（→）在重绑后仍然命中");
         if (!root.TryExecuteKey(62, 0)) throw new InvalidOperationException("重绑后的 F5 未执行下一张");
         await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index + 1, "重绑快捷键执行");
-        lines.Add("PASS 设置写回①：重绑立即生效——→ 不再命中，F5 执行下一张");
+        lines.Add("PASS 设置写回①：重绑立即生效——→ 不命中，F5 执行下一张");
     }
 
     /// <summary>
@@ -921,8 +921,7 @@ internal static class iOSNativeInputCheck
         var bar = root.ControlBar;
         int exifCount = main.ControlVM.EnabledExifItems.Count;
         var expectedCommands = main.ControlVM.EnabledControls
-            .Where(hotkey => iOSToolbarView.IsCommandAvailable(hotkey.Command)
-                && AppleSymbolNames.ForCommand(hotkey.Command) != null)
+            .Where(hotkey => AppleSymbolNames.ForCommand(hotkey.Command) != null)
             .Select(hotkey => hotkey.Command)
             .ToArray();
         int commandCount = expectedCommands.Length;
@@ -1085,7 +1084,8 @@ internal static class iOSNativeInputCheck
         if (bar.ExifGroup is { } exif)
         {
             exif.LayoutIfNeeded();
-            if (!ReferenceEquals(exif.Background.Superview, exif))
+            if (exif.UsesBarMaterialForChecks
+                && (exif.Background is not { } exifBackground || !ReferenceEquals(exifBackground.Superview, exif)))
                 throw new InvalidOperationException($"{label} EXIF 模糊衬底不属于块自身");
             if (exif.ItemLabels.Count != exifCount || exif.ItemValues.Count != exifCount)
                 throw new InvalidOperationException(

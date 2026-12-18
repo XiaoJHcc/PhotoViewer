@@ -1,6 +1,9 @@
 using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
@@ -16,7 +19,7 @@ namespace PhotoViewer.iOS.Native;
 /// UIKit 在捏合时只改它的变换；视口变换在每个 DidZoom/Scrolled 回调里由滚动状态反算（<see cref="PullViewportFromScroll"/>）。
 /// 程序化缩放（双击 / Fit 命令 / 键盘 / 细节预览定位）一律先由共享视口决定目标（<see cref="PhotoViewport.ToggleFit"/>、
 /// ZoomToPhysical、FocusOnPoint），再表达成滚动视图操作（ZoomToRect / SetZoomScale）——两边同时写会互相取消，
-/// 并且对带缩放变换的视图写 Frame 会让 contentSize 崩掉（旧实现"放大后被拽到左上角"的根因）。</para>
+/// 并且对带缩放变换的视图写 Frame 会让 contentSize 崩掉。</para>
 ///
 /// <para>代理 ↔ Full 热替换（同一张照片、ImageSize 恒定）只换纹理，完全不碰滚动状态；照片身份或逻辑尺寸变化（切图，
 /// 含方向码变化）沿用 <see cref="PhotoViewport.ApplyImage"/> 的切图语义：适应态重新适应、跟随对焦时
@@ -28,10 +31,12 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal sealed class iOSPhotoView : UIView, IMemoryClient
 {
-    /// <summary>双击与键盘缩放允许的物理倍率上限（与共享视口锚点缩放的 16 倍上限同口径）。</summary>
-    private const double MaximumPhysicalScale = 16;
+    /// <summary>双击与键盘缩放允许的物理倍率上限（取共享视口上限）。</summary>
+    private const double MaximumPhysicalScale = PhotoViewport.MaxPhysicalScale;
     /// <summary>横向轻扫翻页的最小水平位移（点）：低于该值视为点按抖动。</summary>
-    private const double SwipeThreshold = 24;
+    private const double SwipeThreshold = DesignTokens.ImageSwipeThreshold;
+    /// <summary>主图诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For<iOSPhotoView>();
     /// <summary>横向分量需超过纵向分量的倍数，避免斜向拖动误翻页。</summary>
     private const double SwipeDominance = 1.5;
     /// <summary>zoomScale 与 1 的判定阈值：低于它视为适应态（与共享视口的适应判定同一量级）。</summary>
@@ -107,6 +112,12 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal UIEdgeInsets FitInsets => _fitInsets;
     /// <summary>主图适应区（视图坐标）：适应态照片放进这个矩形，放大后的平移边界也取它的边缘。</summary>
     internal CGRect FitRect => new(_fitInsets.Left, _fitInsets.Top, (nfloat)_viewport.FitWidth, (nfloat)_viewport.FitHeight);
+    /// <summary>按当前视图尺寸与四边内边距直接给出的适应区（空态与首轮布局前同样可用）。</summary>
+    internal CGRect FitArea => new(
+        (double)_fitInsets.Left,
+        (double)_fitInsets.Top,
+        Math.Max(0, (double)Bounds.Width - (double)_fitInsets.Left - (double)_fitInsets.Right),
+        Math.Max(0, (double)Bounds.Height - (double)_fitInsets.Top - (double)_fitInsets.Bottom));
     /// <summary>导航图长边逻辑点（宽形态 150，手机形态 100）。</summary>
     internal double NavigationLongEdge
     {
@@ -159,7 +170,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         _renderer = new MetalPhotoRenderer(_viewport);
         Layer.AddSublayer(_renderer.Layer);
 
-        BackgroundColor = UIColor.FromRGB(18, 18, 18);
+        BackgroundColor = iOSColors.FromToken(DesignTokens.ColorViewerBackground);
         _scroll.BackgroundColor = UIColor.Clear;
         _scroll.ShowsHorizontalScrollIndicator = false;
         _scroll.ShowsVerticalScrollIndicator = false;
@@ -641,12 +652,11 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         }
         if ((double)Bounds.Width < 1 || (double)Bounds.Height < 1)
         {
-            // 首图早于视图布局上屏：此刻写不出 contentSize/缩放范围，推迟到下一次 LayoutSubviews 补建
-            // （旧实现直接返回，滚动视图停在默认 MaximumZoomScale=1，双击/捏合只能"几乎不动"）。
+            // 首图早于视图布局上屏：此刻写不出 contentSize/缩放范围，推迟到下一次 LayoutSubviews 补建。
             if (!_deferredGeometryLogged)
             {
                 _deferredGeometryLogged = true;
-                Console.WriteLine($"[Native] 照片上屏时视口尚未布局（{Bounds.Width:0}×{Bounds.Height:0}），滚动基准推迟到下一次布局");
+                Logger.LogDebug("照片上屏时视口尚未布局（{Width:0}×{Height:0}），滚动基准推迟到下一次布局", Bounds.Width, Bounds.Height);
             }
             _scrollGeometryValid = false;
             return;

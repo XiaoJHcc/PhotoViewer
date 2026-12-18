@@ -17,7 +17,7 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal sealed class iOSNavigationIndicator : UIView
 {
-    private const double GlassRimInset = 0.5;
+    private const double GlassRimInset = DesignTokens.ShellGlassBorderWidth / 2;
     private readonly UIVisualEffectView _glassHost = new(UIGlassEffect.Create(UIGlassEffectStyle.Regular));
     private readonly UIView _surface = new();
     private readonly UIImageView _imageView = new();

@@ -11,7 +11,7 @@ namespace PhotoViewer.iOS.Native;
 /// 原生上下文菜单构建（[INPUT-01] 的触屏入口）：
 /// 主图菜单与 Mac 原生右键菜单同序（打开文件夹、栏位显隐、增强、工具、设置），分析栏/增强/工具页都是真实可用项；
 /// 宽形态 AI 版的相似聚类开关也在这里（栏位组「胶片栏」下一行，与「更多」菜单共用同一份目录）。
-/// 胶片卡片不再挂上下文菜单——评分入口改为长按/指针辅助点按直接打开星级弹窗（[FILM-05]）。
+/// 评分入口由长按/指针辅助点按直接打开星级弹窗（[FILM-05]）；胶片卡片不挂上下文菜单。
 /// 菜单在每次弹出时现建，勾选态与星级直接读共享状态，不做缓存。
 /// </summary>
 internal static class iOSContextMenus
@@ -226,7 +226,7 @@ internal sealed class iOSContextMenuDelegate : UIContextMenuInteractionDelegate
 
     /// <summary>绑定菜单构建函数。</summary>
     /// <param name="build">按触点构建菜单；返回 null 表示本次不弹菜单。</param>
-    /// <param name="stablePreview">是否用"触点处 1 点透明预览"代替系统整视图预览（主图长按不再抬升/缩小照片）。</param>
+    /// <param name="stablePreview">是否用"触点处 1 点透明预览"代替系统整视图预览（主图长按只弹菜单，照片不抬升、不缩小）。</param>
     internal iOSContextMenuDelegate(Func<CGPoint, iOSContextMenus.MenuResult?> build, bool stablePreview = false)
     {
         _build = build;

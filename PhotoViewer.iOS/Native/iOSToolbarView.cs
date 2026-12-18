@@ -15,7 +15,7 @@ namespace PhotoViewer.iOS.Native;
 /// EXIF 信息块在上下布局是深色模糊衬底的圆角块，左右布局取无衬底变体（无衬底、无块内边距，SHELL-12）。
 /// <para>EXIF 信息块点按直达 EXIF 详情（无可用 EXIF 时由宿主回退工具列表，[TOOLS-01]）；
 /// 星级组是常驻的 <see cref="iOSRatingControl"/>（评分变化只刷新显示值，不重建控制栏）；
-/// 命令换 44 点圆形玻璃按钮，与星级控件同在一个系统玻璃容器内（静止分离、按压融合），评分快捷命令保留星心叠数字，读屏名称取共享
+/// 命令换共享边长圆形玻璃按钮，与星级控件同在一个系统玻璃容器内（静止分离、按压融合），评分快捷命令保留星心叠数字，读屏名称取共享
 /// <see cref="CommandTooltipText"/> 的「名称（主 / 次）」。</para>
 /// </summary>
 internal sealed class iOSToolbarView : UIView
@@ -75,11 +75,6 @@ internal sealed class iOSToolbarView : UIView
 
     /// <summary>EXIF 信息块点按入口（识别器与验收共用）：块自身的点按路径，直接进入 EXIF 详情。</summary>
     internal void TapExifGroup() => _exifGroup?.Tap();
-
-    /// <summary>是否提供该命令的入口：本壳全部共享命令都有原生实现。</summary>
-    /// <param name="command">共享命令标识。</param>
-    /// <returns>是否有可用实现。</returns>
-    internal static bool IsCommandAvailable(string command) => true;
 
     /// <summary>
     /// 按共享设置同步分组：EXIF 信息块、星级组（受「显示评分」控制）与命令圆按钮。
@@ -156,20 +151,17 @@ internal sealed class iOSToolbarView : UIView
         var desired = new List<(string Command, UIButton Button)>();
         foreach (var hotkey in main.ControlVM.EnabledControls)
         {
-            if (!IsCommandAvailable(hotkey.Command)) continue;
-            string? symbol = AppleSymbolNames.ForCommand(hotkey.Command);
-            if (symbol == null) continue;
-            bool ratingCommand = hotkey.Command.StartsWith("SetRating", StringComparison.Ordinal);
-            bool clearRating = hotkey.Command == "SetRating0";
+            bool filledStar = iOSRatingCommands.TryGetFilledStarDigit(hotkey.Command, out string digit);
+            string? resolved = filledStar ? iOSSymbols.RatingStarFilled : AppleSymbolNames.ForCommand(hotkey.Command);
+            if (resolved == null) continue;
             if (!_commands.TryGetValue(hotkey.Command, out var button))
             {
-                // TOOLBAR-04：评分快捷命令画实心星（清零为叉），星心再叠数字，不再与标题并排。
-                button = iOSGlassButtons.Round(ratingCommand && !clearRating ? "star.fill" : symbol,
-                    CommandAccessibilityLabel(hotkey), () => execute(hotkey.Command));
+                // TOOLBAR-04：评分快捷命令画实心星（清零为叉），星心再叠数字，不与标题并排。
+                button = iOSGlassButtons.Round(resolved, CommandAccessibilityLabel(hotkey), () => execute(hotkey.Command));
                 double size = ToolbarFlowLayout.CommandSize;
                 button.Frame = new CGRect(0, 0, size, size);
-                if (ratingCommand && !clearRating)
-                    button.AddSubview(new iOSRatingDigitLabel(hotkey.Command[9..], ToolbarFlowLayout.CommandSize));
+                if (filledStar)
+                    button.AddSubview(new iOSRatingDigitLabel(digit, ToolbarFlowLayout.CommandSize));
                 _glass.ContentView.AddSubview(button);
             }
             button.AccessibilityLabel = CommandAccessibilityLabel(hotkey);
@@ -324,7 +316,7 @@ internal sealed class iOSToolbarView : UIView
     /// <summary>
     /// EXIF 分组尺寸：上下布局沿用共享 <see cref="ToolbarFlowLayout.Exif"/> 的衬底块；
     /// 左右布局（列布局）取无衬底变体——没有块内边距，只剩项目与项距，与手机横屏控制栏同口径（SHELL-12、TOOLBAR-05）。
-    /// 无衬底纵排列宽 44，与同列的星级控件、命令圆按钮同轴，文字在列内尾部截断、不被内容撑大。
+    /// 无衬底纵排列宽与同列的星级控件、命令圆按钮同轴，文字在列内尾部截断、不被内容撑大。
     /// </summary>
     /// <param name="count">EXIF 项数。</param>
     /// <param name="horizontal">EXIF 块是否横排。</param>
@@ -351,7 +343,7 @@ internal sealed class iOSToolbarView : UIView
         var kind = _groupSpecs[index].Kind;
         if (kind == ControlBarGroupKind.Rating)
         {
-            // 星级控件自绘胶囊与星排：分组视图自己消费方向，不再有子控件偏移。
+            // 星级控件自绘胶囊与星排：分组视图自己消费方向，无子控件偏移。
             _ratingControl.Horizontal = horizontal;
             return;
         }

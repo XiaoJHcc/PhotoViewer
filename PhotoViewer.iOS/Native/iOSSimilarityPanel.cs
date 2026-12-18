@@ -14,17 +14,17 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 原生相似聚类面板（UIKit 版，SIM-01）：几何与视觉与 Mac 原生面板同口径 ——
-/// 外框 <c>#1E1E1E</c> 底、<c>#404040</c> 1 点描边 + 圆角 6、最小 106×154（右侧 4 点外边距由调用方摆放时留出）。
-/// 无相似项时占位文字与动作区整体居中（间距 8、四周 4 点）；有相似项时动作区按布局方向停靠
+/// 外框底色、描边、圆角与最小尺寸取共享令牌与 <see cref="SimilarityPanelGeometry"/>（右侧外边距由调用方摆放时留出）。
+/// 无相似项时占位文字与动作区整体居中；有相似项时动作区按布局方向停靠
 /// （行布局停靠在右、列布局停靠在底），其余区域为单轴列表。
 /// 列表复用 <see cref="iOSFilmstripLayout"/> 与 <see cref="iOSThumbnailCard"/> 卡片并恒用大档（第二行换成
-/// 相似度百分比与 75%~100% 映射的柱状条）；
+/// 相似度百分比与共享下限映射的柱状条）；
 /// 点击卡片走 <see cref="SimilarityPanelViewModel.SelectItemCommand"/>，不直接切当前图，保留聚类锚点。
 /// 卡片长按与冲突三角经 <see cref="CardLongPress"/> / <see cref="RatingPopupRequested"/> 交给宿主打开星级弹窗。
 /// </summary>
 internal sealed class iOSSimilarityPanel : UIView
 {
-    /// <summary>外框 1 点描边（sim.panel.border.width）。</summary>
+    /// <summary>外框描边厚度（sim.panel.border.width）。</summary>
     private const double BorderWidth = DesignTokens.SimPanelBorderWidth;
     /// <summary>外框圆角（sim.panel.cornerRadius）。</summary>
     private const double CornerRadius = DesignTokens.SimPanelCornerRadius;
@@ -32,12 +32,12 @@ internal sealed class iOSSimilarityPanel : UIView
     private const double EmptySpacing = DesignTokens.SimEmptySpacing;
     /// <summary>空态四周外边距（sim.empty.margin）。</summary>
     private const double EmptyMargin = DesignTokens.SimEmptyMargin;
-    /// <summary>动作按钮/进度条尺寸，与卡片 90 点宽对齐，避免撑宽面板（sim.action.width / sim.action.height）。</summary>
+    /// <summary>动作按钮/进度条尺寸取共享令牌（sim.action.width / sim.action.height），与卡片宽对齐避免撑宽面板。</summary>
     private const double ActionWidth = DesignTokens.SimActionWidth;
     private const double ActionHeight = DesignTokens.SimActionHeight;
     /// <summary>列表态动作区两行内容的间距（sim.dock.spacing）。</summary>
     private const double DockSpacing = DesignTokens.SimDockSpacing;
-    /// <summary>柱状条下限分数，与 <c>SimilarityScoreToProgressFractionConverter</c> 的 LowerBound 一致（sim.score.lowerBound）。</summary>
+    /// <summary>柱状条下限分数（sim.score.lowerBound）。</summary>
     private const double ScoreLowerBound = DesignTokens.SimScoreLowerBound;
     /// <summary>换行文字测量的高度上限。</summary>
     private const double MeasureLimit = 10000;
@@ -45,9 +45,9 @@ internal sealed class iOSSimilarityPanel : UIView
     private const double ErrorMaxWidth = DesignTokens.SimErrorMaxWidth;
     /// <summary>行布局停靠区左右外边距（sim.dock.margin）。</summary>
     private const double DockRowMargin = DesignTokens.SimDockMargin;
-    /// <summary>行布局停靠区下外边距（8 点）。</summary>
+    /// <summary>行布局停靠区下外边距（sim.dock.margin）。</summary>
     private const double DockRowBottom = 8;
-    /// <summary>列布局停靠区左右外边距（8 点）。</summary>
+    /// <summary>列布局停靠区左右外边距。</summary>
     private const double DockColumnMargin = 8;
     /// <summary>列布局停靠区上下外边距。</summary>
     private const double DockColumnMarginVertical = 3;
@@ -89,7 +89,7 @@ internal sealed class iOSSimilarityPanel : UIView
     /// <summary>相似项原生列表，供验收读取真实卡片与几何。</summary>
     internal UICollectionView List => _collection;
 
-    /// <summary>交叉轴需要的长度：行布局为内容高度（最小 154），列布局为面板宽度。</summary>
+    /// <summary>交叉轴需要的长度：行布局为内容高度（下限取共享最小高度），列布局为面板宽度。</summary>
     internal double CrossSize => _crossSize;
 
     /// <summary>当前列表项（与共享 VM 同源）。</summary>
@@ -245,7 +245,7 @@ internal sealed class iOSSimilarityPanel : UIView
         return Math.Max(SimilarityPanelGeometry.MinHeight, _panel.HasItems ? SimilarityPanelGeometry.ListCross : EmptyStackHeight());
     }
 
-    /// <summary>空态居中内容的自然高度：占位文字 + 动作区 + 错误提示，间距 8、四周 4 点外边距。</summary>
+    /// <summary>空态居中内容的自然高度：占位文字 + 动作区 + 错误提示，间距与四周外边距取共享令牌。</summary>
     /// <returns>自然高度。</returns>
     private double EmptyStackHeight()
     {
@@ -364,22 +364,24 @@ internal sealed class iOSSimilarityPanel : UIView
     private double DockWidth(double innerWidth)
     {
         double errorWidth = _dockError.Hidden ? 0 : Math.Min(ErrorMaxWidth, MeasureWidth(_dockError, innerWidth));
-        return Math.Min(innerWidth,
-            Math.Max(ActionWidth, Math.Max(MeasureWidth(_unindexed, innerWidth), errorWidth)) + DockRowMargin * 2);
+        double content = Math.Max(ActionWidth, Math.Max(MeasureWidth(_unindexed, innerWidth), errorWidth));
+        return Math.Min(innerWidth, SimilarityPanelGeometry.DockWidth(content));
     }
 
-    /// <summary>
-    /// 行布局列表态停靠区的自然宽度（SIM-07）：max(sim.action.width, 未提取计数/错误文本的自然宽) + 2 × sim.dock.margin。
-    /// 主屏用它给共享 <c>RowWidth</c> 预留停靠区，否则 1–2 项列表会被动作区挤成零宽。
-    /// </summary>
-    internal double DockMeasureWidth()
+    /// <summary>行布局列表态停靠区所需的内容自然宽（不含两侧停靠外边距）。</summary>
+    /// <returns>按钮、未提取文字与错误文案的自然宽较大者。</returns>
+    internal double DockMeasureContentWidth()
     {
         double text = _unindexed.Hidden ? 0 : MeasureWidth(_unindexed, MeasureLimit);
         double error = _dockError.Hidden ? 0 : Math.Min(ErrorMaxWidth, MeasureWidth(_dockError, MeasureLimit));
-        return Math.Max(ActionWidth, Math.Max(text, error)) + DockRowMargin * 2;
+        return Math.Max(ActionWidth, Math.Max(text, error));
     }
 
-    /// <summary>列布局停靠区高度：错误文案、未提取张数与动作区加左右外边距 8、上下外边距 3。</summary>
+    /// <summary>行布局列表态停靠区自然宽度（经共享 <see cref="SimilarityPanelGeometry.DockWidth"/> 推导）。</summary>
+    /// <returns>停靠区宽度。</returns>
+    internal double DockMeasureWidth() => SimilarityPanelGeometry.DockWidth(DockMeasureContentWidth());
+
+    /// <summary>列布局停靠区高度：错误文案、未提取张数与动作区加共享停靠外边距。</summary>
     /// <param name="innerWidth">列表内容宽。</param>
     /// <returns>停靠区高度。</returns>
     private double DockHeight(double innerWidth)
@@ -435,12 +437,12 @@ internal sealed class iOSSimilarityPanel : UIView
         _panel.StartIndexingCommand();
     }
 
-    /// <summary>相似度分数（0~1）格式化为 "NN%" 文本，与 <c>SimilarityScoreConverter</c> 同口径。</summary>
+    /// <summary>相似度分数（0~1）格式化为 "NN%" 文本。</summary>
     /// <param name="score">相似度分数。</param>
     /// <returns>百分比文本。</returns>
     private static string ScoreText(double score) => (int)Math.Round(Math.Clamp(score, 0.0, 1.0) * 100) + "%";
 
-    /// <summary>相似度分数映射到柱状条占比（75% 以下为 0），与 <c>SimilarityScoreToProgressFractionConverter</c> 同口径。</summary>
+    /// <summary>相似度分数映射到柱状条占比（下限取共享令牌 <c>sim.score.lowerBound</c>）。</summary>
     /// <param name="score">相似度分数。</param>
     /// <returns>柱状条占满宽度时的占比。</returns>
     private static double ScoreFraction(double score)
@@ -495,7 +497,7 @@ internal sealed class iOSSimilarityPanel : UIView
         base.Dispose(disposing);
     }
 
-    /// <summary>90×28 动作区："提取全部/补齐全部"按钮与提取进度条叠在同一位置，互斥显示。</summary>
+    /// <summary>动作区："提取全部/补齐全部"按钮与提取进度条叠在同一位置，互斥显示。</summary>
     private sealed class ActionArea : UIView
     {
         private readonly UIButton _button;

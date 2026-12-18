@@ -8,6 +8,7 @@ using PhotoViewer.Apple;
 using PhotoViewer.Bootstrap;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Memory;
@@ -34,6 +35,9 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 public static class iOSNativeShell
 {
+    /// <summary>原生壳启动与生命周期诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For(nameof(iOSNativeShell));
+
     private static bool _initialized;
     private static MainViewModel? _main;
     private static iOSNativeSettingsPresenter? _settingsPresenter;
@@ -101,7 +105,7 @@ public static class iOSNativeShell
 
         // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
         AppBootstrap.VerifyAssemblyComplete("iOS");
-        Console.WriteLine("[Native] UIKit 原生壳就绪");
+        Logger.LogInformation("[Native] UIKit 原生壳就绪");
         iOSNativePhotoCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeGestureCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeLayoutCheck.MaybeStart(args, _rootViewController, _session);
@@ -141,7 +145,7 @@ public static class iOSNativeShell
                 string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(Path.Combine(directory, "native-texture-cache-checks.txt"), report);
-                Console.WriteLine($"[NativeSmoke] {(report.Contains("FAIL", StringComparison.Ordinal) ? "FAIL" : "PASS")} texture-cache");
+                Logger.LogInformation("[NativeSmoke] {Result} texture-cache", report.Contains("FAIL", StringComparison.Ordinal) ? "FAIL" : "PASS");
             });
         }
         if (args.Contains("--pv-native-raw-scheduling-check", StringComparer.Ordinal))
@@ -166,7 +170,7 @@ public static class iOSNativeShell
             string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "PhotoViewer", "perf-probe.txt");
             var budget = new iOSMemoryBudgetProvider();
-            Console.WriteLine($"[PerfProbe] start {directory} -> {reportPath}");
+            Logger.LogInformation("[PerfProbe] start {Directory} -> {ReportPath}", directory, reportPath);
             _ = ApplePerfProbe.RunAsync(directory, reportPath,
                 () => (AppleMemoryFootprint.GetPhysFootprintBytes(), budget.GetAvailableBytes()));
         }
@@ -187,7 +191,7 @@ public static class iOSNativeShell
             bool fullResolution = args.Contains("--pv-decode-full", StringComparer.Ordinal);
             string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 "PhotoViewer", "decode-optimization.txt");
-            Console.WriteLine($"[DecodeOptimize] start {directory} -> {reportPath}{(fullResolution ? " full=1" : "")}");
+            Logger.LogInformation("[DecodeOptimize] start {Directory} -> {ReportPath} full={Full}", directory, reportPath, fullResolution);
             _ = RunDecodeOptimizeAsync(directory, reportPath, fullResolution);
             return;
         }
@@ -202,11 +206,11 @@ public static class iOSNativeShell
         try
         {
             bool passed = await AppleDecodeOptimizationProbe.RunAsync(directory, reportPath, fullResolution);
-            Console.WriteLine($"[DecodeOptimize] {(passed ? "PASS" : "FAIL")} {reportPath}");
+            Logger.LogInformation("[DecodeOptimize] {Result} {ReportPath}", passed ? "PASS" : "FAIL", reportPath);
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine("[DecodeOptimize] FAIL " + exception);
+            Logger.LogError(exception, "[DecodeOptimize] FAIL");
         }
     }
 
@@ -266,7 +270,7 @@ public static class iOSNativeShell
                 "phone" => LayoutMode.Phone,
                 _ => throw new InvalidOperationException($"--pv-layout-mode 只接受 row/col/auto/phone：{args[index + 1]}"),
             };
-            Console.WriteLine($"[Native] --pv-layout-mode {args[index + 1]}");
+            Logger.LogInformation("[Native] --pv-layout-mode {Mode}", args[index + 1]);
         }
     }
 
@@ -280,7 +284,7 @@ public static class iOSNativeShell
     {
         if (!args.Contains("--pv-analysis-open", StringComparer.Ordinal)) return;
         main.IsAnalysisViewVisible = true;
-        Console.WriteLine("[Native] --pv-analysis-open：分析栏启动即展开（验收会话）");
+        Logger.LogInformation("[Native] --pv-analysis-open：分析栏启动即展开（验收会话）");
     }
 
     /// <summary>
@@ -458,7 +462,7 @@ public static class iOSNativeShell
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Native] 内存压力源订阅失败: {ex.Message}");
+            Logger.LogWarning(ex, "[Native] 内存压力源订阅失败");
         }
     }
 
@@ -505,14 +509,13 @@ public static class iOSNativeShell
             try
             {
                 if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
-                    Console.Error.WriteLine(
-                        $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+                    Logger.LogWarning("[Native] 退出等待写盘超时，放行：active={Active}", DiskWriteTracker.ActiveCount);
                 DisposeMain();
                 repository?.FlushAsync().GetAwaiter().GetResult();
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine("[Native] 退出回收失败：" + exception);
+                Logger.LogError(exception, "[Native] 退出回收失败");
             }
 
             DecodeScheduler.Shutdown();
@@ -520,7 +523,7 @@ public static class iOSNativeShell
             MemoryGovernor.Shutdown();
             _memoryPressureSource?.Dispose();
             _memoryPressureSource = null;
-            // APP-06 第 7 步：释放日志输出端，关闭后不再重开。
+            // APP-06 第 7 步：释放日志输出端，关闭后不可重开。
             s_logFactory?.Dispose();
             s_logFactory = null;
             AppLog.Shutdown();
@@ -548,8 +551,7 @@ public static class iOSNativeShell
             bool completed = await DiskWriteTracker
                 .WaitForIdleAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
             if (!completed)
-                Console.Error.WriteLine(
-                    $"[Native] 退后台等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+                Logger.LogWarning("[Native] 退后台等待写盘超时，放行：active={Active}", DiskWriteTracker.ActiveCount);
             EndBackgroundWriteDrain(taskId);
         });
     }
@@ -604,7 +606,7 @@ public static class iOSNativeShell
             var path = ResolveDocumentsPath(args[index + 1]);
             if (!File.Exists(path) && !Directory.Exists(path))
             {
-                Console.WriteLine($"[Native] --pv-open 目标不存在：{path}");
+                Logger.LogWarning("[Native] --pv-open 目标不存在：{Path}", path);
                 continue;
             }
 

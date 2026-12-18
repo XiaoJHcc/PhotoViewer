@@ -613,15 +613,17 @@ internal static class iOSNativeRatingControlCheck
         /// <summary>RATING-07 形态阈值：槽位主轴达到固有长度即展开，否则紧凑；胶囊长度与居中取共享几何。</summary>
         private void VerifyThresholds()
         {
-            var control = CreateStandalone(new CGRect(0, 0, 260, 44), true, DefaultDirection);
+            var control = CreateStandalone(new CGRect(0, 0, 260, RatingControlGeometry.Thickness), true, DefaultDirection);
             try
             {
+                double expandedLength = RatingControlGeometry.ExpandedLength;
+                double thickness = RatingControlGeometry.Thickness;
                 var cases = new (double Main, double Cross, bool Horizontal, RatingControlForm Form)[]
                 {
-                    (223, 44, true, RatingControlForm.Compact),
-                    (224, 44, true, RatingControlForm.Expanded),
-                    (223, 44, false, RatingControlForm.Compact),
-                    (224, 44, false, RatingControlForm.Expanded),
+                    (expandedLength - 1, thickness, true, RatingControlForm.Compact),
+                    (expandedLength, thickness, true, RatingControlForm.Expanded),
+                    (expandedLength - 1, thickness, false, RatingControlForm.Compact),
+                    (expandedLength, thickness, false, RatingControlForm.Expanded),
                 };
                 foreach (var item in cases)
                 {
@@ -635,21 +637,22 @@ internal static class iOSNativeRatingControlCheck
                         throw new InvalidOperationException($"{context} 形态与 ResolveForm({item.Main:0.#}) 不一致");
                 }
 
-                ApplySlot(control, 260, 44, true);
+                ApplySlot(control, 260, thickness, true);
                 var expanded = control.CapsuleFrame;
-                if (Math.Abs(expanded.Width - RatingControlGeometry.ExpandedLength) > Tolerance
-                    || Math.Abs(expanded.X - (260 - RatingControlGeometry.ExpandedLength) / 2) > Tolerance
-                    || Math.Abs(expanded.Height - RatingControlGeometry.Thickness) > Tolerance)
-                    throw new InvalidOperationException($"260 槽位里的展开胶囊 {Rect(expanded)} 不是 224 长居中");
+                if (Math.Abs(expanded.Width - expandedLength) > Tolerance
+                    || Math.Abs(expanded.X - (260 - expandedLength) / 2) > Tolerance
+                    || Math.Abs(expanded.Height - thickness) > Tolerance)
+                    throw new InvalidOperationException($"260 槽位里的展开胶囊 {Rect(expanded)} 不是 {expandedLength:0.#} 长居中");
 
-                ApplySlot(control, 150, 44, true);
+                ApplySlot(control, 150, thickness, true);
                 var compact = control.CapsuleFrame;
                 if (Math.Abs(compact.X) > Tolerance || Math.Abs(compact.Width - 150) > Tolerance
-                    || Math.Abs(compact.Height - RatingControlGeometry.Thickness) > Tolerance)
+                    || Math.Abs(compact.Height - thickness) > Tolerance)
                     throw new InvalidOperationException($"150 槽位里的紧凑胶囊 {Rect(compact)} 未铺满槽位主轴");
 
-                _lines.Add("PASS RATING-07 形态阈值：223×44 紧凑、224×44 展开、44×223 紧凑、44×224 展开；" +
-                    "展开胶囊 224 居中于 260 槽位，紧凑胶囊铺满 150 槽位");
+                _lines.Add($"PASS RATING-07 形态阈值：{expandedLength - 1:0.#}×{thickness:0.#} 紧凑、{expandedLength:0.#}×{thickness:0.#} 展开、" +
+                    $"{thickness:0.#}×{expandedLength - 1:0.#} 紧凑、{thickness:0.#}×{expandedLength:0.#} 展开；" +
+                    $"展开胶囊 {expandedLength:0.#} 居中于 260 槽位，紧凑胶囊铺满 150 槽位");
             }
             finally
             {
@@ -664,7 +667,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -708,7 +711,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 0);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -756,7 +759,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -806,7 +809,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 4);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -861,7 +864,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 4);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -929,7 +932,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -998,7 +1001,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1047,7 +1050,7 @@ internal static class iOSNativeRatingControlCheck
 
         /// <summary>
         /// RATING-07 紧凑态取消区：手指越过浮窗远端边缘即清空预览、hover 与放大，
-        /// 抬手不写并收起弹窗；取消区不再沿用旧的交叉轴取消带。
+        /// 抬手不写并收起弹窗；取消区沿用共享交叉轴取消距离。
         /// </summary>
         /// <returns>任务。</returns>
         private async Task VerifyCompactCancelAsync()
@@ -1055,7 +1058,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 5);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1101,7 +1104,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1174,7 +1177,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 3);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1263,7 +1266,7 @@ internal static class iOSNativeRatingControlCheck
         /// <returns>任务。</returns>
         private async Task VerifyReduceMotionAsync()
         {
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1307,7 +1310,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 3);
-            var control = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var control = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1395,7 +1398,7 @@ internal static class iOSNativeRatingControlCheck
                     throw new InvalidOperationException(
                         $"退场结束后星排未释放：实例数 {iOSRatingRow.LiveCount} ≠ 基线 {baseline}");
                 if (!ReferenceEquals(popup.FocusTargetForEntry, control))
-                    throw new InvalidOperationException("关闭后焦点目标不再是有效入口（星级控件）");
+                    throw new InvalidOperationException("关闭后焦点目标不是有效入口（星级控件）");
 
                 // 立即关闭：同步摘除面板并释放星排。
                 control.TrackBegan(capsule);
@@ -1437,7 +1440,7 @@ internal static class iOSNativeRatingControlCheck
                 if (!ReferenceEquals(popup.FocusTargetForEntry, control))
                     throw new InvalidOperationException("重开后焦点目标不是新会话的入口");
 
-                // Esc 关闭，入口仍有效；入口隐藏后不再给焦点目标（不落到已消失的入口）。
+                // Esc 关闭，入口仍有效；入口隐藏后不设焦点目标（不落到已消失的入口）。
                 if (!_root.HandleEscapeKey())
                     throw new InvalidOperationException("Esc 未关闭重开的弹窗");
                 await WaitAsync(() => !popup.IsOpen, "Esc 收起重开后的弹窗");
@@ -1542,7 +1545,7 @@ internal static class iOSNativeRatingControlCheck
         {
             var fixture = await CreateConflictAsync();
             _conflict = fixture;
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1569,7 +1572,7 @@ internal static class iOSNativeRatingControlCheck
                 if (popup.DividerViews.Count != sourceCount - 1)
                     throw new InvalidOperationException($"来源弹窗分隔线 {popup.DividerViews.Count} ≠ 来源数 − 1（{sourceCount - 1}）");
 
-                // 来源徽标/状态框宽 = UILabel 实测宽（向上取整）+ 明确内边距，不再补虚构的控件内边距。
+                // 来源徽标/状态框宽 = UILabel 实测宽（向上取整）+ 明确内边距，不补虚构的控件内边距。
                 var metaFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.PopupRatingSourcesMetaFontSize)
                     ?? throw new InvalidOperationException("系统字体不可用");
                 double badgePadding = DesignTokens.PopupRatingSourcesBadgePaddingX;
@@ -1623,7 +1626,7 @@ internal static class iOSNativeRatingControlCheck
             }
 
             await RebuildConflictAsync(fixture);
-            var compact = CreateStandalone(Centered(150, 44, .55), true, DefaultDirection);
+            var compact = CreateStandalone(Centered(150, RatingControlGeometry.Thickness, .55), true, DefaultDirection);
             try
             {
                 RefreshControl(compact);
@@ -1726,7 +1729,8 @@ internal static class iOSNativeRatingControlCheck
             await OpenFileAsync(file);
             await SetRatingAsync(file, 3);
             var stage = _root.Stage.Bounds;
-            var frame = new CGRect((double)stage.Width - 44 - 16, ((double)stage.Height - 150) / 2, 44, 150);
+            var frame = new CGRect((double)stage.Width - DesignTokens.ShellGlassButtonSize - 16,
+                ((double)stage.Height - 150) / 2, DesignTokens.ShellGlassButtonSize, 150);
             var control = CreateStandalone(frame, false, () => RatingPopupDirection.Left);
             try
             {
@@ -1801,7 +1805,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 RefreshControl(control);
@@ -1835,7 +1839,7 @@ internal static class iOSNativeRatingControlCheck
             var file = _representative;
             await OpenFileAsync(file);
             await SetRatingAsync(file, 2);
-            var control = CreateStandalone(Centered(260, 44, .40), true, DefaultDirection);
+            var control = CreateStandalone(Centered(260, RatingControlGeometry.Thickness, .40), true, DefaultDirection);
             try
             {
                 control.SetState(2, false, enabled: false);
@@ -1942,7 +1946,7 @@ internal static class iOSNativeRatingControlCheck
             _lines.Add("PASS SHELL-09 显示评分关闭（竖屏）：评分槽为空、控件隐藏，导航组与可选命令组位置不变，恢复后槽位还原");
             var slot = _root.PhoneSlots.Rating;
             if (slot.Width >= RatingControlGeometry.ExpandedLength)
-                throw new InvalidOperationException($"竖屏开启上下张后星级槽位 {slot.Width:0.#} 仍放得下展开长度 224");
+                throw new InvalidOperationException($"竖屏开启上下张后星级槽位 {slot.Width:0.#} 仍放得下展开长度 {RatingControlGeometry.ExpandedLength:0.#}");
             if (phone.Form != RatingControlGeometry.ResolveForm(slot.Width))
                 throw new InvalidOperationException(
                     $"竖屏紧凑槽位 {slot.Width:0.#} 的形态 {phone.Form} 与 ResolveForm 不一致");
@@ -1987,10 +1991,11 @@ internal static class iOSNativeRatingControlCheck
             int slide = _commits.Count;
             phone.TrackBegan(capsule);
             if (popup.TrackingRow is not { } slideRow) throw new InvalidOperationException("手机竖屏滑动没有可续接的星排");
-            phone.TrackMoved(new CGPoint(capsule.X + 84, capsule.Y));
+            double slideDistance = RatingControlGeometry.CompactMinLength + RatingControlGeometry.SlideStep;
+            phone.TrackMoved(new CGPoint(capsule.X + slideDistance, capsule.Y));
             if (slideRow.Preview != 5)
                 throw new InvalidOperationException($"手机竖屏紧凑相对滑动预览 {slideRow.Preview} ≠ 5");
-            phone.TrackEnded(new CGPoint(capsule.X + 84, capsule.Y));
+            phone.TrackEnded(new CGPoint(capsule.X + slideDistance, capsule.Y));
             await WaitAsync(() => _commits.Count == slide + 1, "手机竖屏滑动写回一次");
             if (_commits[slide].Value != 5)
                 throw new InvalidOperationException($"手机竖屏滑动写回 {_commits[slide].Value} ≠ 5");
@@ -2013,7 +2018,7 @@ internal static class iOSNativeRatingControlCheck
             if (_commits.Count != cancel) throw new InvalidOperationException("手机竖屏取消区抬手写回了星级");
             await WaitAsync(() => !popup.IsOpen, "手机竖屏紧凑取消后弹窗收起");
             _lines.Add($"PASS RATING-07 手机竖屏紧凑：上下张开启时槽位 {slot.Width:0.#} → 紧凑态；起手打开星级胶囊（Up、" +
-                "面板在胶囊上方且安全区内），点弹窗 2 号星写回 2、相对滑动 84 点预览 5 并写回 5、越出浮窗远端 0 次写回并收起弹窗");
+                $"面板在胶囊上方且安全区内），点弹窗 2 号星写回 2、相对滑动 {slideDistance:0.#} 点预览 5 并写回 5、越出浮窗远端 0 次写回并收起弹窗");
 
             // 竖屏 · 上下张关闭：默认勾选命令多于三项时，独立上一张/下一张补位进入可选命令组，
             // 先扣除可选命令组的占宽，再按剩余槽位判定星级形态。
@@ -2038,7 +2043,7 @@ internal static class iOSNativeRatingControlCheck
             await SettleAsync();
             slot = _root.PhoneSlots.Rating;
             if (slot.Width < RatingControlGeometry.ExpandedLength)
-                throw new InvalidOperationException($"竖屏只保留一项命令后星级槽位 {slot.Width:0.#} 仍放不下展开长度 224");
+                throw new InvalidOperationException($"竖屏只保留一项命令后星级槽位 {slot.Width:0.#} 仍放不下展开长度 {RatingControlGeometry.ExpandedLength:0.#}");
             if (phone.Form != RatingControlGeometry.ResolveForm(slot.Width))
                 throw new InvalidOperationException(
                     $"竖屏展开槽位 {slot.Width:0.#} 的形态 {phone.Form} 与 ResolveForm 不一致");
@@ -2047,7 +2052,7 @@ internal static class iOSNativeRatingControlCheck
             var capsuleFrame = phone.CapsuleFrame;
             if (Math.Abs(capsuleFrame.Width - RatingControlGeometry.ExpandedLength) > Tolerance
                 || Math.Abs(capsuleFrame.X - (slot.Width - RatingControlGeometry.ExpandedLength) / 2) > Tolerance)
-                throw new InvalidOperationException($"展开胶囊 {Rect(capsuleFrame)} 未在槽位 224 长居中");
+                throw new InvalidOperationException($"展开胶囊 {Rect(capsuleFrame)} 未在槽位 {RatingControlGeometry.ExpandedLength:0.#} 长居中");
             await HoldAsync("rating-portrait-expanded");
 
             await SetRatingAsync(file, 2);
@@ -2093,7 +2098,7 @@ internal static class iOSNativeRatingControlCheck
             row.TrackEnded(outPoint);
             if (_commits.Count != expandedCancel)
                 throw new InvalidOperationException("手机竖屏展开越出取消带后仍写回星级");
-            _lines.Add($"PASS RATING-07 手机竖屏展开：只保留一项命令时槽位 {slot.Width:0.#} → 展开态、胶囊 224 居中；" +
+            _lines.Add($"PASS RATING-07 手机竖屏展开：只保留一项命令时槽位 {slot.Width:0.#} → 展开态、胶囊 {RatingControlGeometry.ExpandedLength:0.#} 居中；" +
                 $"点 4 号写回 4、滑 1→{string.Join("→", previews)} 后抬手写回 4、越出取消带 0 次写回");
             await UiDispatcher.InvokeAsync(() =>
             {
@@ -2188,7 +2193,7 @@ internal static class iOSNativeRatingControlCheck
             if (phone.Horizontal)
                 throw new InvalidOperationException($"{suite} 星级控件不是竖排");
             if (Math.Abs((double)phone.Bounds.Width - RatingControlGeometry.Thickness) > Tolerance)
-                throw new InvalidOperationException($"{suite} 竖排控件宽 {phone.Bounds.Width:0.#} ≠ 44");
+                throw new InvalidOperationException($"{suite} 竖排控件宽 {phone.Bounds.Width:0.#} ≠ {RatingControlGeometry.Thickness:0.#}");
             var stageFrame = FrameInStage(phone);
             if (!SameRect(stageFrame, new CGRect(slot.X, slot.Y, slot.Width, slot.Height)))
                 throw new InvalidOperationException($"{suite} 控件 frame {Rect(stageFrame)} 与槽位 {Rect(slot)} 不一致");
@@ -2250,7 +2255,7 @@ internal static class iOSNativeRatingControlCheck
             if (_commits.Count != conflict) throw new InvalidOperationException($"{suite} 冲突三角写回了星级");
             popup.Close();
             await WaitAsync(() => !popup.IsOpen, $"{suite} 冲突弹窗收起");
-            _lines.Add($"PASS RATING-07/04 {suite}：EXIF 列在控制栏顶端，星级槽位高 {slot.Height:0.#} → 紧凑竖排胶囊（宽 44、铺满槽位）；" +
+            _lines.Add($"PASS RATING-07/04 {suite}：EXIF 列在控制栏顶端，星级槽位高 {slot.Height:0.#} → 紧凑竖排胶囊（宽 {RatingControlGeometry.Thickness:0.#}、铺满槽位）；" +
                 $"起手打开星级胶囊（方向 {expected}、面板落在该侧），点弹窗 2 号星写回 2，冲突三角打开来源弹窗且 0 次写回");
 
             // SHELL-09「显示评分」关闭：评分槽与一道组间距移出测量，EXIF 列直接接命令组并重新居中。
@@ -2384,8 +2389,8 @@ internal static class iOSNativeRatingControlCheck
                 throw new InvalidOperationException("宽形态行布局缺少星级分组");
             if (control.Form != RatingControlForm.Expanded)
                 throw new InvalidOperationException($"行布局星级控件形态为 {control.Form} ≠ Expanded");
-            RequireCapsule(control, 224, 44, "行布局");
-            RequireCommandButtons(44, "行布局");
+            RequireCapsule(control, RatingControlGeometry.ExpandedLength, RatingControlGeometry.Thickness, "行布局");
+            RequireCommandButtons(DesignTokens.ShellGlassButtonSize, "行布局");
             RequireWideGlassHierarchy("行布局");
             await HoldAsync("rating-wide-row");
 
@@ -2411,7 +2416,8 @@ internal static class iOSNativeRatingControlCheck
             await HoldAsync("rating-wide-row-popup-sources");
             popup.Close();
             await WaitAsync(() => !popup.IsOpen, "行布局来源弹窗收起");
-            _lines.Add("PASS RATING-07 宽形态行布局：星级分组在场、控件展开、胶囊 224×44、命令按钮 44×44；" +
+            _lines.Add($"PASS RATING-07 宽形态行布局：星级分组在场、控件展开、胶囊 {RatingControlGeometry.ExpandedLength:0.#}×{RatingControlGeometry.Thickness:0.#}、" +
+                $"命令按钮 {DesignTokens.ShellGlassButtonSize:0.#}×{DesignTokens.ShellGlassButtonSize:0.#}；" +
                 "冲突三角打开 Sources 弹窗（方向 Up、面板在上方或贴住放置边界）且 0 次写回");
 
             await UiDispatcher.InvokeAsync(() => _main.Settings.LayoutMode = LayoutMode.Col);
@@ -2420,8 +2426,8 @@ internal static class iOSNativeRatingControlCheck
             control = _root.ControlBar.RatingControl;
             if (control.Form != RatingControlForm.Expanded)
                 throw new InvalidOperationException($"列布局星级控件形态为 {control.Form} ≠ Expanded");
-            RequireCapsule(control, 44, 224, "列布局");
-            RequireCommandButtons(44, "列布局");
+            RequireCapsule(control, RatingControlGeometry.Thickness, RatingControlGeometry.ExpandedLength, "列布局");
+            RequireCommandButtons(DesignTokens.ShellGlassButtonSize, "列布局");
             RequireWideGlassHierarchy("列布局");
             RequireWideColumnEqualWidth("列布局");
             await HoldAsync("rating-wide-col");
@@ -2444,7 +2450,8 @@ internal static class iOSNativeRatingControlCheck
             await HoldAsync("rating-wide-col-popup");
             popup.Close();
             await WaitAsync(() => !popup.IsOpen, "列布局来源弹窗收起");
-            _lines.Add("PASS RATING-07 宽形态列布局：控件展开、胶囊 44×224、命令按钮 44×44；" +
+            _lines.Add($"PASS RATING-07 宽形态列布局：控件展开、胶囊 {RatingControlGeometry.Thickness:0.#}×{RatingControlGeometry.ExpandedLength:0.#}、" +
+                $"命令按钮 {DesignTokens.ShellGlassButtonSize:0.#}×{DesignTokens.ShellGlassButtonSize:0.#}；" +
                 "冲突三角弹窗方向 Left 且面板落在控件左侧（放不下时贴住放置边界）");
 
             await UiDispatcher.InvokeAsync(() => _main.Settings.ShowRating = false);
@@ -2475,7 +2482,7 @@ internal static class iOSNativeRatingControlCheck
                 throw new InvalidOperationException($"{context} 胶囊 {Rect(frame)} ≠ {width:0.#}×{height:0.#}");
         }
 
-        /// <summary>核对控制栏命令按钮都是 44 点圆按钮。</summary>
+        /// <summary>核对控制栏命令按钮都是共享边长圆按钮。</summary>
         /// <param name="size">期望边长。</param>
         /// <param name="context">报告范围名。</param>
         private void RequireCommandButtons(double size, string context)
@@ -2525,7 +2532,7 @@ internal static class iOSNativeRatingControlCheck
         }
 
         /// <summary>
-        /// 宽形态列布局的同轴规则（TOOLBAR-05）：无衬底 EXIF 列宽 44，星级与命令同为 44；
+        /// 宽形态列布局的同轴规则（TOOLBAR-05）：无衬底 EXIF 列宽与星级、命令同为玻璃按钮边长；
         /// 单列文档时三者中轴一致（多列是整组换列后的合法结果，只核对各自宽度）。
         /// </summary>
         /// <param name="context">报告范围名。</param>
@@ -2555,7 +2562,7 @@ internal static class iOSNativeRatingControlCheck
                     throw new InvalidOperationException($"{context} 命令 {command} 按钮 {Rect(frame)} ≠ {size:0.#}×{size:0.#}");
                 centers.Add((double)frame.GetMidX());
             }
-            // 单列文档的交叉轴 = 两侧外边距 + 一列 44；出现整组换列时文档变宽，这是 TOOLBAR-08 的合法结果，
+            // 单列文档的交叉轴 = 两侧外边距 + 一列玻璃按钮；出现整组换列时文档变宽，这是 TOOLBAR-08 的合法结果，
             // 只保留「每列等宽」的裁定（同轴仅对单列断言）。
             double documentCross = bar.Groups.Select(FrameInBar).Max(frame => (double)frame.GetMaxX()) + ToolbarFlowLayout.Padding;
             bool singleColumn = Math.Abs(documentCross - (ToolbarFlowLayout.Padding * 2 + contentCross)) <= Tolerance;

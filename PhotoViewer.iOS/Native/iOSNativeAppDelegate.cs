@@ -1,4 +1,6 @@
 using Foundation;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using UIKit;
@@ -13,6 +15,9 @@ namespace PhotoViewer.iOS.Native;
 [Register("iOSNativeAppDelegate")]
 public sealed class iOSNativeAppDelegate : UIApplicationDelegate
 {
+    /// <summary>原生壳入口诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For<iOSNativeAppDelegate>();
+
     /// <summary>本进程唯一的打开请求通道：openURL、scene 多 context 与拖入都投到这里。</summary>
     private readonly OpenRequestChannel _openRequests = new();
     /// <summary>与 scene/主屏共用的外部打开桥接实例（同一通道、同一批处理语义）。</summary>
@@ -28,11 +33,11 @@ public sealed class iOSNativeAppDelegate : UIApplicationDelegate
     public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
     {
         BootTrace.Mark("native shell: FinishedLaunching begin");
-        ObjCRuntime.Runtime.MarshalManagedException += (_, args) => Console.Error.WriteLine("[NativeManagedException] " + args.Exception);
-        ObjCRuntime.Runtime.MarshalObjectiveCException += (_, args) => Console.Error.WriteLine("[NativeObjCException] " + args.Exception.Reason);
+        ObjCRuntime.Runtime.MarshalManagedException += (_, args) => Logger.LogError(args.Exception, "[NativeManagedException]");
+        ObjCRuntime.Runtime.MarshalObjectiveCException += (_, args) => Logger.LogError("[NativeObjCException] {Reason}", args.Exception?.Reason);
         iOSNativeShell.CreateRootViewController(NSProcessInfo.ProcessInfo.Arguments, _openRequests, _openBridge);
         BootTrace.Mark("native shell: waiting for scene connection");
-        Console.WriteLine($"[Native] UIKit 原生壳接线完成：{iOSNativeShell.Main?.CurrentFile?.Name ?? "未打开文件"}");
+        Logger.LogInformation("[Native] UIKit 原生壳接线完成：{File}", iOSNativeShell.Main?.CurrentFile?.Name ?? "未打开文件");
         return true;
     }
 

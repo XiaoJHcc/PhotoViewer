@@ -65,13 +65,13 @@ internal sealed class iOSRatingCluster : UIView
     public override void Draw(CGRect rect)
     {
         double size = RatingControlGeometry.CompactGlyph;
-        var silhouette = iOSSymbols.Symbol("star.fill", size);
+        var silhouette = iOSSymbols.Symbol(iOSSymbols.RatingStarFilled, size);
         bool bottom = true;
         for (int item = RatingControlGeometry.SlotCount - 1; item >= (_conflict ? 0 : 1); item--)
         {
             bool triangle = item == 0;
             bool lit = !triangle && item <= Math.Max(0, _value);
-            var glyph = triangle ? iOSSymbols.Symbol("exclamationmark.triangle.fill", size) : lit ? silhouette : iOSSymbols.Symbol("star", size);
+            var glyph = triangle ? iOSSymbols.Symbol(iOSSymbols.RatingWarning, size) : lit ? silhouette : iOSSymbols.Symbol(iOSSymbols.RatingStar, size);
             var color = triangle
                 ? iOSColors.FromToken(DesignTokens.ColorStarConflict)
                 : lit ? iOSColors.FromToken(DesignTokens.ColorStarOn) : UIColor.TertiaryLabel;

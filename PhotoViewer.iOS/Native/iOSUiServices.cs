@@ -1,5 +1,7 @@
 using System.Reactive.Concurrency;
 using Foundation;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
@@ -82,6 +84,9 @@ public sealed class iOSUiDispatcher : IUiDispatcher
 /// </summary>
 public sealed class iOSFilePicker : IFilePickerService
 {
+    /// <summary>文件选择器诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For<iOSFilePicker>();
+
     /// <summary>选择器的委托必须由本类持有：UIKit 的 delegate 是弱引用，只挂在选择器上会被回收。</summary>
     private PickerDelegate? _activeDelegate;
 
@@ -141,7 +146,7 @@ public sealed class iOSFilePicker : IFilePickerService
         var completion = new TaskCompletionSource<NSUrl?>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (iOSViewControllerLocator.GetTopMostViewController() is not { } host)
         {
-            Console.WriteLine("[Native] 文档选择器无可展示宿主，已取消");
+            Logger.LogDebug("文档选择器无可展示宿主，已取消");
             completion.SetResult(null);
             return completion.Task;
         }

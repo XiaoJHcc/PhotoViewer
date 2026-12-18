@@ -21,12 +21,12 @@ namespace PhotoViewer.iOS.Native;
 /// 浮层外壳的分区（主图满舞台、分区表达为适应区内边距、栏位背景铺满边缘、
 /// 上下布局顶部胶片栏直抵窗口顶边（左右与底部内容仍收在安全区，横屏不为底部手势条保留安全区）、
 /// 左右布局栏位内容纵贯窗口且窗口控件只推筛选按钮）、
-/// 栏位显隐把对应一侧内边距退回安全区并释放适应区长度、宽形态固定大档的胶片卡片几何（带厚 / 可见容量 ≥5 /
-/// 90×135 单层底板）、宽形态筛选控件（两段合体胶囊 2 × 45）与控制栏（EXIF 块按方向取浅白叠色/无衬底变体 / 星级控件 / 44 点圆按钮），
+/// 栏位显隐把对应一侧内边距退回安全区并释放适应区长度、宽形态固定大档的胶片卡片几何（带厚 / 共享可见容量下限 /
+/// 单层底板）、宽形态筛选控件（共享合体胶囊两段）与控制栏（EXIF 块按方向取浅白叠色/无衬底变体 / 星级控件 / 共享圆玻璃按钮），
 /// 以及 [FILM-01–06] 的交互语义（点选不居中、显式定位的中间帧与终点、用户接管、减少动态效果直接到终点、
 /// 点星写回自有副本且不切主图、改星后筛选暂留）、卡片输入分流（指针点星写值 / 触摸只选中）、
 /// 卡片长按与辅助点按的星级弹窗（方向、落位、原地抬手保持、滑动提交一次、越界不写），
-/// 工具区共用单个背景宿主与「分析 + 控制」连续并集（SHELL-12：接缝 8、外边距 10、显示评分关闭不留槽），
+/// 工具区共用单个背景宿主与「分析 + 控制」连续并集（SHELL-12：令牌化接缝与外边距、显示评分关闭不留槽），
 /// 还有胶片栏显示快照回归（live 筛选列表换短、UIKit 重载前的旧索引仍按同一快照回答，不越界）。
 /// 素材要求：目录内 ≥12 张自有夹具（Fixtures/jpeg/*.jpg 的容器内副本，含 XMP 可写评级），
 /// 且目录必须位于本 App 沙盒内 —— 任何情况下都不写用户照片或 TestCase。
@@ -432,7 +432,7 @@ internal static class iOSNativeLayoutCheck
         if (analysisBand > Exact)
             throw new InvalidOperationException($"{scope} 分析栏隐藏时仍占用了空间：{panes.Analysis}");
 
-        // 主图分区与主图视图都是整个舞台（栏位是浮层，不再切走主图空间）。
+        // 主图分区与主图视图都是整个舞台（栏位是浮层，不切走主图空间）。
         RequireFrame(root.PhotoPane.Frame, new CGRect(0, 0, stage.Width, stage.Height), $"{scope} 主图分区未铺满舞台");
         RequireFrame(root.Photo.Frame, new CGRect(0, 0, stage.Width, stage.Height), $"{scope} 主图视图未铺满舞台");
         // 分区矩形表达为适应区：四边内边距与分区矩形在舞台中的位置逐项相等，适应区本身也等于分区矩形。
@@ -592,7 +592,7 @@ internal static class iOSNativeLayoutCheck
         }
         else
         {
-            // 列布局 header 恒为 (0, 0, 左栏宽, filterMain)：它不再与列表同宽，也不再按内容区 x 落位。
+            // 列布局 header 恒为 (0, 0, 左栏宽, filterMain)：不与列表同宽，也不按内容区 x 落位。
             RequireFrame(root.FilterBar.Frame, ToFrame(new LayoutRect(0, 0, filmSide.Width, filterMain)),
                 $"{scope} 列布局筛选 header 未铺满左栏");
             if (Math.Abs((double)root.Filmstrip.Frame.Width - band) > .5)
@@ -609,7 +609,7 @@ internal static class iOSNativeLayoutCheck
             {
                 var firstCard = root.Filmstrip.FrameAt(0)
                     ?? throw new InvalidOperationException($"{scope} 列布局首卡几何缺失");
-                // SetEdgePadding 已扣掉一次该档主轴前导：首卡恰好停在 header 下缘（filterMain），不再 filterMain + 5。
+                // SetEdgePadding 已扣掉一次该档主轴前导：首卡恰好停在 header 下缘（filterMain）。
                 if (Math.Abs((double)firstCard.Y - filterMain) > .5)
                     throw new InvalidOperationException(
                         $"{scope} 列布局首卡未停在 header 下缘：Y {firstCard.Y:0.##} ≠ filterMain {filterMain:0.##}");
@@ -657,8 +657,8 @@ internal static class iOSNativeLayoutCheck
     }
 
     /// <summary>
-    /// 核对宽形态筛选控件（FILTER-07）：筛选 / 更多两段合体胶囊（2 × 48）逐项等于 <see cref="MobileFilterLayout"/> 的
-    /// 纯几何结果；行布局不占胶片栏上方空间，合体浮叠在主胶片列表右上角（距顶、距右各 10），
+    /// 核对宽形态筛选控件（FILTER-07）：筛选 / 更多两段合体胶囊（共享段宽）逐项等于 <see cref="MobileFilterLayout"/> 的
+    /// 纯几何结果；行布局不占胶片栏上方空间，合体浮叠在主胶片列表右上角（距顶、距右各共享外边距），
     /// 列布局 header 铺满整条左栏、合体胶囊靠内容末端（<see cref="FilmSideMeasure.ContentTrailing"/>）右对齐、
     /// 从前导让位（入口带 + 外边距）起排。AI 版相似聚类开关已收入「更多」菜单，两向都只留这段合体。
     /// </summary>
@@ -712,14 +712,14 @@ internal static class iOSNativeLayoutCheck
         if (Math.Abs((double)bar.CombinedGroup.Bounds.Height - MobileFilterLayout.Segment) > Exact)
             throw new InvalidOperationException(
                 $"{scope} 合体胶囊高 {bar.CombinedGroup.Bounds.Height:0.##} 不是控件高 {MobileFilterLayout.Segment:0.##}");
-        // 两段首尾相接：更多段紧贴筛选段右缘，两段 48×44，合体与大档卡片同宽。
+        // 两段首尾相接：更多段紧贴筛选段右缘，两段按共享段宽与控件高，合体与大档卡片同宽。
         if (Math.Abs((double)expected.More.X - (double)expected.Filter.MaxX) > Exact
             || Math.Abs((double)expected.Filter.Width - MobileFilterLayout.SegmentWidth) > Exact
             || Math.Abs((double)expected.More.Width - MobileFilterLayout.SegmentWidth) > Exact
             || Math.Abs((double)expected.Control.Width - MobileFilterLayout.GroupWidth) > Exact
             || Math.Abs((double)expected.Control.Width - cardWidth) > Exact)
             throw new InvalidOperationException(
-                $"{scope} 筛选 / 更多两段不是首尾相接的 48 点等宽段，或合体与卡片不同宽：{expected.Control} / {expected.Filter} / {expected.More}");
+                $"{scope} 筛选 / 更多两段不是首尾相接的 {MobileFilterLayout.SegmentWidth:0.##} 点等宽段，或合体与卡片不同宽：{expected.Control} / {expected.Filter} / {expected.More}");
         if (row)
         {
             // 行布局：合体叠在主胶片列表右上角，距顶、距右各一份外边距；主轴长度为 0（不占独立行）。
@@ -774,16 +774,16 @@ internal static class iOSNativeLayoutCheck
         }
         lines.Add($"PASS {scope} 筛选玻璃：重复重排保留 bounds/center 与按压变换");
         lines.Add(row
-            ? $"PASS {scope} 筛选控件：合体胶囊 90 × 44（筛选 45 + 更多 45，与大档卡片同宽）浮叠在主胶片列表右上角" +
+            ? $"PASS {scope} 筛选控件：合体胶囊 {MobileFilterLayout.GroupWidth:0.##} × {MobileFilterLayout.Segment:0.##}（筛选 {MobileFilterLayout.SegmentWidth:0.##} + 更多 {MobileFilterLayout.SegmentWidth:0.##}，与大档卡片同宽）浮叠在主胶片列表右上角" +
                 $"（距顶/右各 {MobileFilterLayout.Margin:0.##}），行布局不占独立主轴（主列表高 {expectedHeight:0.##} 即胶片带厚）；无计数、无空槽"
-            : $"PASS {scope} 筛选控件：header 铺满左栏 {contentWidth:0.##} 点，合体胶囊 90 点（与大档卡片同宽）落内容末端 {(contentTrailing ?? 0):0.##}" +
+            : $"PASS {scope} 筛选控件：header 铺满左栏 {contentWidth:0.##} 点，合体胶囊 {MobileFilterLayout.GroupWidth:0.##} 点（与大档卡片同宽）落内容末端 {(contentTrailing ?? 0):0.##}" +
                 $"（右对齐、不是带内居中；Y={expected.Control.Y:0.##} = 入口带 + 外边距）；列主轴 {expected.MainLength:0.##}（无相似聚类槽位）");
     }
 
     /// <summary>
     /// 筛选控件列布局的前导让位：实际入口带（header 的 x 范围 + 整高）在该带上的系统上缘适应 + 外边距；
     /// 行布局贴窗口顶边、不做顶部避让，前导让位为 0。与根控制器探针口径一致，按钮因此只按自身带被推下，不推列表与右栏；
-    /// 入口带右缘即内容末端，列表交叉轴宽度不再参与按钮的角适应。
+    /// 入口带右缘即内容末端，列表交叉轴宽度不参与按钮的角适应。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="row">是否行布局。</param>
@@ -823,8 +823,8 @@ internal static class iOSNativeLayoutCheck
                     + $"（安全区探针 T{safe.Top:0.##} B{safe.Bottom:0.##}，圆角探针 T{corner.Top:0.##} B{corner.Bottom:0.##}）");
         }
 
-        // 圆角/控件适应只按真实入口带（合体实际 x 范围 + 整高）探测：列表交叉轴宽度不再参与按钮的角适应。
-        // 手机横屏入口是筛选/更多两枚 44 点圆按钮（共 88），与宽形态 iPad 的 96 点筛选/更多合体不是同一宽度。
+        // 圆角/控件适应只按真实入口带（合体实际 x 范围 + 整高）探测：列表交叉轴宽度不参与按钮的角适应。
+        // 手机横屏入口是筛选/更多两枚共享边长圆按钮（两倍按钮边长），与宽形态 iPad 的共享合体组宽不是同一宽度。
         VerifyBand("刘海侧入口带", root.FilmEntryBandFrame, input.LeadBand);
         double phoneGroupWidth = DesignTokens.ShellGlassButtonSize * 2;
         if (Math.Abs((double)root.FilmEntryBandFrame.Width - phoneGroupWidth) > Exact
@@ -939,9 +939,13 @@ internal static class iOSNativeLayoutCheck
     private static void VerifyColumnSafeInjection(double width, double height, string scope)
     {
         var injected = new UIEdgeInsets(24, 12, 20, 8);
-        const double fileMain = MainScreenLayout.FileBarContentWidth + MainScreenLayout.Divider + 12;
-        const double controlMain = 84;
-        const double analysisCross = 64;
+        double filmBand = FilmCardGeometry.BandThickness(FilmCardTier.Large, false);
+        double fileMain = FilmSideGeometry.Measure((double)injected.Left, filmBand,
+            FilmCardGeometry.CrossLead(FilmCardTier.Large, false),
+            FilmCardGeometry.CrossTrail(FilmCardTier.Large, false), MobileFilterLayout.GroupWidth).Width
+            + MainScreenLayout.Divider;
+        double controlMain = ToolRegionGeometry.ControlWidth(DesignTokens.ShellGlassButtonSize, false) + MainScreenLayout.Divider;
+        double analysisCross = ToolRegionGeometry.AnalysisWidth(DesignTokens.ShellGlassButtonSize, true);
         var column = ShellPaneLayout.Partition(false, width, height, Edges(injected), fileMain, controlMain, analysisCross);
         if (Math.Abs((double)column.FileContent.Y) > Exact || Math.Abs((double)column.FileContent.Height - height) > Exact)
             throw new InvalidOperationException(
@@ -953,9 +957,9 @@ internal static class iOSNativeLayoutCheck
             || Math.Abs((double)column.Analysis.Width - analysisCross) > Exact)
             throw new InvalidOperationException(
                 $"{scope} 注入安全区后列布局分析栏未纵贯窗口：{column.Analysis}（高度应为 {height:0.##}）");
-        // 分析栏与控制栏同时有时消除内部 1 点分隔线：控制主轴从输入扣 1，控制内容补回原先分隔线区域，
+        // 分析栏与控制栏同时有时消除内部分隔线：控制主轴从输入扣共享分隔线厚度，控制内容补回原先分隔线区域，
         // 背景取分析 + 控制的连续并集；控制栏单独时仍保留朝主图的一条外分隔线。
-        double measuredControl = controlMain - 1;
+        double measuredControl = controlMain - MainScreenLayout.Divider;
         double photoWidth = width - fileMain - measuredControl - analysisCross;
         if (Math.Abs((double)column.Photo.Width - photoWidth) > .5)
             throw new InvalidOperationException(
@@ -964,7 +968,7 @@ internal static class iOSNativeLayoutCheck
             || Math.Abs((double)column.ControlContent.X - (width - measuredControl)) > Exact
             || Math.Abs((double)column.ControlContent.Width - measuredControl) > Exact)
             throw new InvalidOperationException(
-                $"{scope} 工具区接缝未消除内部 1 点：分析末端 {column.Analysis.MaxX:0.##}，控制内容 {column.ControlContent}");
+                $"{scope} 工具区接缝未消除内部 {MainScreenLayout.Divider:0.##} 点：分析末端 {column.Analysis.MaxX:0.##}，控制内容 {column.ControlContent}");
         if (column.ControlDivider.Width > Exact || column.ControlDivider.Height > Exact)
             throw new InvalidOperationException($"{scope} 分析栏与控制栏相邻时仍保留内部隔线：{column.ControlDivider}");
         var union = new LayoutRect(column.Analysis.X, 0, width - column.Analysis.X, height);
@@ -992,10 +996,10 @@ internal static class iOSNativeLayoutCheck
             throw new InvalidOperationException(
                 $"{scope} 上下布局工具区未合并：分析 {rowBoth.Analysis}、控制内容 {rowBoth.ControlContent}、背景 {rowBoth.ControlBackground}");
         // 左栏几何取共享 FilmSideGeometry：安全区前导 + 卡片带 + 尾侧内边距，入口带靠共同内容末端右对齐。
-        VerifyFilmSide("大档无刘海", 0, FilmCardTier.Large, 110, 100, 10, 10, scope);
-        VerifyFilmSide("大档刘海 62", 62, FilmCardTier.Large, 162, 152, 62, 62, scope);
-        VerifyFilmSide("小档无刘海", 0, FilmCardTier.Small, 106, 98, 10, 40, scope);
-        VerifyFilmSide("小档刘海 62", 62, FilmCardTier.Small, 128, 120, 32, 62, scope);
+        VerifyFilmSide("大档无刘海", 0, FilmCardTier.Large, scope);
+        VerifyFilmSide("大档刘海 62", 62, FilmCardTier.Large, scope);
+        VerifyFilmSide("小档无刘海", 0, FilmCardTier.Small, scope);
+        VerifyFilmSide("小档刘海 62", 62, FilmCardTier.Small, scope);
         // 合体胶囊只随共同末端移动：不传末端时按 header 宽 − 外边距；显式传末端时同落该线（AI 版开关已不占槽位）。
         const double contentWidth = 168;
         const double trailing = 158;
@@ -1011,24 +1015,24 @@ internal static class iOSNativeLayoutCheck
 
     /// <summary>
     /// 左栏测量表（<see cref="FilmSideGeometry.Measure"/>）：栏宽、内容末端、入口带 X（末端 − 入口宽）与卡片外框 X
-    /// （胶片条 X + 该档交叉轴内边距）。卡片外框右缘恒等于内容末端，header、上下张与卡片因此同线。
+    /// （胶片条 X + 该档交叉轴内边距）。期望值全部由共享几何与令牌推导；卡片外框右缘恒等于内容末端。
     /// </summary>
     /// <param name="name">档位/安全区名称。</param>
     /// <param name="leadingSafe">刘海侧安全区。</param>
     /// <param name="tier">卡片档位。</param>
-    /// <param name="width">期望栏宽。</param>
-    /// <param name="trailing">期望内容末端。</param>
-    /// <param name="headerX">期望入口带 X。</param>
-    /// <param name="cardX">期望卡片外框 X。</param>
     /// <param name="scope">报告范围标签。</param>
-    private static void VerifyFilmSide(string name, double leadingSafe, FilmCardTier tier, double width, double trailing,
-        double headerX, double cardX, string scope)
+    private static void VerifyFilmSide(string name, double leadingSafe, FilmCardTier tier, string scope)
     {
         double band = FilmCardGeometry.BandThickness(tier, false);
         double cross = FilmCardGeometry.CrossLead(tier, false);
         double entryWidth = tier == FilmCardTier.Large
             ? MobileFilterLayout.GroupWidth
             : DesignTokens.ShellGlassButtonSize * 2;
+        double filmTrailing = Math.Max(0, leadingSafe - cross) + band - cross;
+        double trailing = Math.Max(filmTrailing, FilmSideGeometry.Padding + entryWidth);
+        double width = trailing + cross;
+        double headerX = trailing - entryWidth;
+        double cardX = width - band + cross;
         var measure = FilmSideGeometry.Measure(leadingSafe, band, cross, cross, entryWidth);
         double actualHeaderX = measure.ContentTrailing - entryWidth;
         double actualCardX = measure.FilmstripX + cross;
@@ -1041,26 +1045,35 @@ internal static class iOSNativeLayoutCheck
                 + "（卡片外框右缘必须等于内容末端）");
     }
 
-    /// <summary>工具区共享纯数学（SHELL-12）：内边距 10、接缝 8、组间距 10，独立控制 64 / 相邻 54，分析框为瓦片 + 18 / + 20。</summary>
+    /// <summary>工具区共享纯数学（SHELL-12）：内边距/接缝/组间距、控制区宽与分析框全部由令牌与共享公式推导。</summary>
     /// <param name="scope">报告范围标签。</param>
     private static void VerifyToolRegionMath(string scope)
     {
-        if (Math.Abs(ToolRegionGeometry.Padding - 10) > Exact || Math.Abs(ToolRegionGeometry.Spacing - 8) > Exact
-            || Math.Abs(ToolRegionGeometry.GroupSpacing - 10) > Exact)
+        double padding = DesignTokens.ToolbarPadding;
+        double spacing = DesignTokens.ShellToolRegionSpacing;
+        double groupSpacing = DesignTokens.ToolbarGroupSpacing;
+        if (Math.Abs(ToolRegionGeometry.Padding - padding) > Exact || Math.Abs(ToolRegionGeometry.Spacing - spacing) > Exact
+            || Math.Abs(ToolRegionGeometry.GroupSpacing - groupSpacing) > Exact)
             throw new InvalidOperationException(
-                $"{scope} 工具区内边距/接缝/组间距 {ToolRegionGeometry.Padding}/{ToolRegionGeometry.Spacing}/{ToolRegionGeometry.GroupSpacing} 不是 10/8/10");
-        double independent = ToolRegionGeometry.ControlWidth(44, false), joined = ToolRegionGeometry.ControlWidth(44, true);
-        if (Math.Abs(independent - 64) > Exact || Math.Abs(joined - 54) > Exact)
-            throw new InvalidOperationException($"{scope} 控制区宽 {independent:0.##}/{joined:0.##} 不是 64/54");
-        if (Math.Abs(ToolRegionGeometry.AnalysisWidth(100, false) - 120) > Exact
-            || Math.Abs(ToolRegionGeometry.AnalysisWidth(100, true) - 118) > Exact
+                $"{scope} 工具区内边距/接缝/组间距 {ToolRegionGeometry.Padding}/{ToolRegionGeometry.Spacing}/{ToolRegionGeometry.GroupSpacing} 与令牌 {padding}/{spacing}/{groupSpacing} 不一致");
+        double button = DesignTokens.ShellGlassButtonSize;
+        double independent = ToolRegionGeometry.ControlWidth(button, false), joined = ToolRegionGeometry.ControlWidth(button, true);
+        double expectedIndependent = button + padding * 2;
+        double expectedJoined = button + padding;
+        if (Math.Abs(independent - expectedIndependent) > Exact || Math.Abs(joined - expectedJoined) > Exact)
+            throw new InvalidOperationException(
+                $"{scope} 控制区宽 {independent:0.##}/{joined:0.##} 与公式 {expectedIndependent:0.##}/{expectedJoined:0.##} 不一致");
+        const double tile = 100;
+        double analysisJoined = tile + padding + spacing;
+        double analysisIndependent = tile + padding * 2;
+        if (Math.Abs(ToolRegionGeometry.AnalysisWidth(tile, false) - analysisIndependent) > Exact
+            || Math.Abs(ToolRegionGeometry.AnalysisWidth(tile, true) - analysisJoined) > Exact
             || Math.Abs(ToolRegionGeometry.ControlLeadingInset(true)) > Exact
-            || Math.Abs(ToolRegionGeometry.ControlLeadingInset(false) - 10) > Exact
-            || Math.Abs(ToolRegionGeometry.CenteredStart(0, 100, 40) - 30) > Exact
+            || Math.Abs(ToolRegionGeometry.ControlLeadingInset(false) - padding) > Exact
+            || Math.Abs(ToolRegionGeometry.CenteredStart(0, 100, 40) - (100 - 40) / 2) > Exact
             || Math.Abs(ToolRegionGeometry.CenteredStart(0, 20, 40)) > Exact)
             throw new InvalidOperationException(
-                $"{scope} 分析框 {ToolRegionGeometry.AnalysisWidth(100, true)}/{ToolRegionGeometry.AnalysisWidth(100, false)} 或控制前导内边距不随相邻关系变化");
-
+                $"{scope} 分析框 {ToolRegionGeometry.AnalysisWidth(tile, true)}/{ToolRegionGeometry.AnalysisWidth(tile, false)} 或控制前导内边距不随相邻关系变化");
     }
 
     /// <summary>「显示评分」关闭：控制栏移除星级组、不保留空槽，其余分组仍按同一份流式几何排布（TOOLBAR-03）。</summary>
@@ -1090,7 +1103,7 @@ internal static class iOSNativeLayoutCheck
 
     /// <summary>
     /// 核对控制栏：分组顺序固定为 EXIF → 星级 → 命令、分组尺寸取共享 <see cref="ToolbarFlowLayout"/>、
-    /// 分组外边距与不重叠；星级控件在组内铺满并按共享几何落在展开/紧凑形态，命令圆按钮 44×44 按共享偏移排布。
+    /// 分组外边距与不重叠；星级控件在组内铺满并按共享几何落在展开/紧凑形态，命令圆按钮按共享边长与偏移排布。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="main">共享主 VM（分组组成以当前设置为准，硬编码数量会把设置回写误判为回归）。</param>
@@ -1122,7 +1135,7 @@ internal static class iOSNativeLayoutCheck
         }
         int exifCount = main.ControlVM.EnabledExifItems.Count;
         int commandCount = main.ControlVM.EnabledControls.Count(hotkey =>
-            iOSToolbarView.IsCommandAvailable(hotkey.Command) && AppleSymbolNames.ForCommand(hotkey.Command) != null);
+            AppleSymbolNames.ForCommand(hotkey.Command) != null);
         int expectedGroups = (exifCount > 0 ? 1 : 0) + (bar.HasRatingGroup ? 1 : 0) + (commandCount > 0 ? 1 : 0);
         if (bar.Groups.Count != expectedGroups || bar.HasRatingGroup != main.Settings.ShowRating)
             throw new InvalidOperationException(
@@ -1167,7 +1180,7 @@ internal static class iOSNativeLayoutCheck
                 || (double)frame.X + (double)frame.Width > (double)bounds.Width - ToolbarFlowLayout.Padding + Exact
                 || (double)frame.Y + (double)frame.Height > (double)bounds.Height - ToolbarFlowLayout.Padding + Exact)
                 throw new InvalidOperationException(
-                    $"{scope} 控制组未保留 10 点外边距/主轴安全区（T{mainLeading:0.##} B{mainTrailing:0.##}）：{frame}/{bounds}");
+                    $"{scope} 控制组未保留 {ToolbarFlowLayout.Padding:0.##} 点外边距/主轴安全区（T{mainLeading:0.##} B{mainTrailing:0.##}）：{frame}/{bounds}");
             foreach (var other in bar.Groups.Where(other => !ReferenceEquals(other, group)))
                 if (Overlaps(frame, other.Frame)) throw new InvalidOperationException($"{scope} 控制组重叠：{frame} / {other.Frame}");
         }
@@ -1268,7 +1281,7 @@ internal static class iOSNativeLayoutCheck
             var capsule = control.CapsuleFrame;
             double capsuleWidth = capsule.Width, capsuleHeight = capsule.Height;
             if (Math.Abs((row ? capsuleHeight : capsuleWidth) - RatingControlGeometry.Thickness) > Exact)
-                throw new InvalidOperationException($"{scope} 星级胶囊交叉轴 {capsuleWidth:0.##}×{capsuleHeight:0.##} 不是 44 点");
+                throw new InvalidOperationException($"{scope} 星级胶囊交叉轴 {capsuleWidth:0.##}×{capsuleHeight:0.##} 不是 {RatingControlGeometry.Thickness:0.##} 点");
             double expectedMain = form == RatingControlForm.Expanded ? RatingControlGeometry.ExpandedLength : capsuleMain;
             if (Math.Abs((row ? capsuleWidth : capsuleHeight) - expectedMain) > Exact)
                 throw new InvalidOperationException(
@@ -1278,11 +1291,11 @@ internal static class iOSNativeLayoutCheck
                 throw new InvalidOperationException($"{scope} 展开态星排未铺满玻璃胶囊内容区：{rowFrame}/{control.Capsule.Frame}");
             ratingSummary = $"{form} 胶囊 {(int)capsuleWidth}×{(int)capsuleHeight}";
         }
-        // 命令圆按钮：44×44，与星级控件平级挂在玻璃容器内容区，位置按共享偏移换算到命令组局部坐标。
+        // 命令圆按钮：共享边长，与星级控件平级挂在玻璃容器内容区，位置按共享偏移换算到命令组局部坐标。
         var commands = bar.Commands.Values.ToArray();
         foreach (var command in commands)
             RequireFrame(command.Frame, new CGRect(command.Frame.X, command.Frame.Y, ToolbarFlowLayout.CommandSize, ToolbarFlowLayout.CommandSize),
-                $"{scope} 命令按钮未保持 44×44");
+                $"{scope} 命令按钮未保持 {DesignTokens.ShellGlassButtonSize:0.##}×{DesignTokens.ShellGlassButtonSize:0.##}");
         if (commandCount > 0)
         {
             var group = bar.Groups[commandIndex];
@@ -1301,8 +1314,8 @@ internal static class iOSNativeLayoutCheck
             }
         }
         // 分析栏/增强预览命令实现可用；是否出现在控制栏仍由共享设置的显隐决定（默认分析栏不显示）。
-        if (!iOSToolbarView.IsCommandAvailable("ToggleAnalysisView") || !iOSToolbarView.IsCommandAvailable("ToggleEnhance"))
-            throw new InvalidOperationException($"{scope} I5 起分析栏/增强预览命令必须有原生实现（SCOPE-01 解禁）");
+        if (AppleSymbolNames.ForCommand("ToggleAnalysisView") == null || AppleSymbolNames.ForCommand("ToggleEnhance") == null)
+            throw new InvalidOperationException($"{scope} 分析栏/增强预览命令缺少原生命令图标映射");
         // TOOLBAR-08：滚动宿主的内容尺寸与控制栏文档一致，偏移落在合法范围（重排只夹取，不重置）。
         if (root.ControlScroll.ContentSize != bar.Frame.Size)
             throw new InvalidOperationException($"{scope} 控制栏滚动内容尺寸 {Size(root.ControlScroll.ContentSize)} 与文档 {Size(bar.Frame.Size)} 不一致");
@@ -1311,7 +1324,7 @@ internal static class iOSNativeLayoutCheck
             || (double)offset.X > Math.Max(0, (double)root.ControlScroll.ContentSize.Width - (double)root.ControlScroll.Bounds.Width)
             || (double)offset.Y > Math.Max(0, (double)root.ControlScroll.ContentSize.Height - (double)root.ControlScroll.Bounds.Height))
             throw new InvalidOperationException($"{scope} 控制栏滚动偏移越界：{offset}");
-        lines.Add($"PASS {scope} 控制栏：{bar.Groups.Count} 组（EXIF {exifSummary}/星级 {ratingSummary}/命令 {commandCount}）文档 {Size(bounds)} 裁剪区 {Size(root.ControlScroll.Bounds)}；10 点外边距、EXIF 块按共享尺寸逐项落位、命令 44×44 按共享偏移、I5 命令入口可用、滚动内容尺寸与偏移合规");
+        lines.Add($"PASS {scope} 控制栏：{bar.Groups.Count} 组（EXIF {exifSummary}/星级 {ratingSummary}/命令 {commandCount}）文档 {Size(bounds)} 裁剪区 {Size(root.ControlScroll.Bounds)}；{DesignTokens.ToolbarPadding:0.##} 点外边距、EXIF 块按共享尺寸逐项落位、命令 {DesignTokens.ShellGlassButtonSize:0.##}×{DesignTokens.ShellGlassButtonSize:0.##} 按共享偏移、命令入口可用、滚动内容尺寸与偏移合规");
     }
 
     /// <summary>
@@ -1327,16 +1340,23 @@ internal static class iOSNativeLayoutCheck
     private static async Task VerifyFilmstripGeometryAsync(iOSNativeRootViewController root, MainViewModel main, bool row, string scope, List<string> lines)
     {
         // 核对大档卡片、显式间距和带厚的共享几何。
-        if (FilmstripGeometry.CardWidth != DesignTokens.FilmCardWidth || FilmstripGeometry.CardHeight != DesignTokens.FilmCardHeight ||
-            FilmstripGeometry.Spacing != DesignTokens.FilmCardSpacing ||
+        double cardWidthSpec = DesignTokens.FilmCardWidth;
+        double cardHeightSpec = DesignTokens.FilmCardHeight;
+        double spacingSpec = DesignTokens.FilmCardSpacing;
+        double rowBandSpec = cardHeightSpec + DesignTokens.FilmListPadTop + DesignTokens.FilmListPadBottom;
+        double columnBandSpec = cardWidthSpec + FilmCardGeometry.CrossLead(FilmCardTier.Large, false)
+            + FilmCardGeometry.CrossTrail(FilmCardTier.Large, false);
+        if (FilmstripGeometry.CardWidth != cardWidthSpec || FilmstripGeometry.CardHeight != cardHeightSpec ||
+            FilmstripGeometry.Spacing != spacingSpec ||
             FilmstripGeometry.HorizontalPadding != DesignTokens.FilmListPadLeft ||
             FilmstripGeometry.TopPadding != DesignTokens.FilmListPadTop ||
             FilmstripGeometry.BottomPadding != DesignTokens.FilmListPadBottom ||
-            FilmCardGeometry.Width(FilmCardTier.Large) != 90 || FilmCardGeometry.Height(FilmCardTier.Large) != 135 ||
-            FilmCardGeometry.Spacing(FilmCardTier.Large) != 6 ||
-            FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != 155 ||
-            FilmCardGeometry.BandThickness(FilmCardTier.Large, false) != 110)
-            throw new InvalidOperationException($"{scope} 胶片栏应使用 90×135 卡片、6 点显式间距与两向 10 点内边距");
+            FilmCardGeometry.Width(FilmCardTier.Large) != cardWidthSpec || FilmCardGeometry.Height(FilmCardTier.Large) != cardHeightSpec ||
+            FilmCardGeometry.Spacing(FilmCardTier.Large) != spacingSpec ||
+            FilmCardGeometry.BandThickness(FilmCardTier.Large, true) != rowBandSpec ||
+            FilmCardGeometry.BandThickness(FilmCardTier.Large, false) != columnBandSpec)
+            throw new InvalidOperationException(
+                $"{scope} 胶片栏应使用 {cardWidthSpec:0.##}×{cardHeightSpec:0.##} 卡片、{spacingSpec:0.##} 点显式间距与令牌内边距");
         var filmstrip = root.Filmstrip;
         bool horizontal = filmstrip.Horizontal;
         if (horizontal != row) throw new InvalidOperationException($"{scope} 胶片栏方向未跟随布局（行布局横向单行、列布局纵向单列）");
@@ -1379,7 +1399,7 @@ internal static class iOSNativeLayoutCheck
             $"{scope} 首卡位置与卡片尺寸（{tier}）");
         if (!horizontal)
         {
-            // 首卡恰好停在 header 下缘（停靠线 = filterMain，不再叠加一份主轴前导），外框右缘与 header 同线。
+            // 首卡恰好停在 header 下缘（停靠线 = filterMain，只保留一次主轴前导），外框右缘与 header 同线。
             if (Math.Abs((double)first.Y - (double)root.FilterBar.Frame.Height) > .5)
                 throw new InvalidOperationException(
                     $"{scope} 列布局首卡未停在 header 下缘：Y {first.Y:0.##} ≠ {root.FilterBar.Frame.Height:0.##}");
@@ -1406,7 +1426,7 @@ internal static class iOSNativeLayoutCheck
             RequireFrame(cell.Surface.Frame, new CGRect(0, 0, DesignTokens.FilmCardWidth, DesignTokens.FilmCardHeight),
                 $"{scope} 卡片底板（整卡单层底板）");
             RequireFrame(cell.ThumbnailView.Frame, new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardThumbInset,
-                DesignTokens.FilmThumbSize, DesignTokens.FilmThumbSize), $"{scope} 卡片照片区非 80 方形");
+                DesignTokens.FilmThumbSize, DesignTokens.FilmThumbSize), $"{scope} 卡片照片区非 {DesignTokens.FilmThumbSize:0.##} 方形");
             var name = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardNameY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 卡片文件名缺失");
             var date = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSecondLineY) < Exact)
@@ -1435,20 +1455,20 @@ internal static class iOSNativeLayoutCheck
                 name, date, $"{scope} 大档卡片");
             if (!cell.SmallRatingBadge.Hidden) throw new InvalidOperationException($"{scope} 大档卡片显示了小档星级角标");
             if (!cell.ShakeDot.Hidden) throw new InvalidOperationException($"{scope} 大档卡片显示了小档抖动点");
-            detail = "卡片 90×135/(0,0,90,135)/照片 80 方形/星级 14 点";
+            detail = $"卡片 {DesignTokens.FilmCardWidth:0.##}×{DesignTokens.FilmCardHeight:0.##}/(0,0,{DesignTokens.FilmCardWidth:0.##},{DesignTokens.FilmCardHeight:0.##})/照片 {DesignTokens.FilmThumbSize:0.##} 方形/星级 {DesignTokens.FilmCardStarSize:0.##} 点";
         }
         else
         {
             RequireFrame(cell.Surface.Frame, new CGRect(0, 0, DesignTokens.FilmCardSmallWidth, DesignTokens.FilmCardSmallHeight),
                 $"{scope} 小档卡片底板（整卡单层底板）");
             RequireFrame(cell.ThumbnailView.Frame, new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallThumbInset,
-                DesignTokens.FilmCardSmallThumbSize, DesignTokens.FilmCardSmallThumbSize), $"{scope} 小档卡片照片区非 54 方形");
+                DesignTokens.FilmCardSmallThumbSize, DesignTokens.FilmCardSmallThumbSize), $"{scope} 小档卡片照片区非 {DesignTokens.FilmCardSmallThumbSize:0.##} 方形");
             var name = labels.SingleOrDefault(label => Math.Abs((double)label.Frame.Y - DesignTokens.FilmCardSmallNameY) < Exact)
                 ?? throw new InvalidOperationException($"{scope} 小档卡片文件名缺失");
             RequireFrame(name.Frame, new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallNameY,
                 DesignTokens.FilmCardSmallNameWidth, DesignTokens.FilmCardSmallNameHeight), $"{scope} 小档卡片文件名");
             if (Math.Abs((double)name.Font.PointSize - DesignTokens.FilmCardSmallNameFontSize) > .01)
-                throw new InvalidOperationException($"{scope} 小档文件名未使用 9 点字号");
+                throw new InvalidOperationException($"{scope} 小档文件名未使用 {DesignTokens.FilmCardSmallNameFontSize:0.##} 点字号");
             if (name.LineBreakMode != UILineBreakMode.TailTruncation) throw new InvalidOperationException($"{scope} 小档文件名未按尾部截断显示");
             RequireCardSurfaceStyle(cell, DesignTokens.FilmCardSmallCornerRadius,
                 DesignTokens.FilmCardSmallThumbCornerRadius, name, null, $"{scope} 小档卡片");
@@ -1476,7 +1496,7 @@ internal static class iOSNativeLayoutCheck
                     || Math.Abs((double)cell.SmallRatingBadge.Frame.GetMaxY() - bottom) > Exact)
                     throw new InvalidOperationException($"{scope} 小档星级角标未贴在照片区右下角内缩 2 点：{cell.SmallRatingBadge.Frame}");
                 if (Math.Abs((double)cell.SmallRatingBadge.Frame.Height - DesignTokens.FilmCardSmallBadgeHeight) > .01)
-                    throw new InvalidOperationException($"{scope} 小档星级角标高度不是 12 点：{cell.SmallRatingBadge.Frame.Height}");
+                    throw new InvalidOperationException($"{scope} 小档星级角标高度不是 {DesignTokens.FilmCardSmallBadgeHeight:0.##} 点：{cell.SmallRatingBadge.Frame.Height}");
                 if (Math.Abs((double)cell.SmallRatingBadge.Layer.CornerRadius
                     - DesignTokens.FilmCardSmallBadgeHeight / 2) > .01)
                     throw new InvalidOperationException(
@@ -1487,7 +1507,7 @@ internal static class iOSNativeLayoutCheck
             }
             if (cell.SmallRatingDigit.Text != rating.ToString())
                 throw new InvalidOperationException($"{scope} 小档角标数字与共享星级不一致：{cell.SmallRatingDigit.Text}");
-            detail = "卡片 58×71/(0,0,58,71)/照片 54 方形/一行文件名/星级角标与抖动点";
+            detail = $"卡片 {DesignTokens.FilmCardSmallWidth:0.##}×{DesignTokens.FilmCardSmallHeight:0.##}/(0,0,{DesignTokens.FilmCardSmallWidth:0.##},{DesignTokens.FilmCardSmallHeight:0.##})/照片 {DesignTokens.FilmCardSmallThumbSize:0.##} 方形/一行文件名/星级角标与抖动点";
         }
         if (!ReferenceEquals(cell.BoundFile, main.FileVM.ThumbnailList.FilteredFiles[0]))
             throw new InvalidOperationException($"{scope} 首卡绑定身份与业务顺序不同");
@@ -1497,7 +1517,7 @@ internal static class iOSNativeLayoutCheck
     }
 
     /// <summary>
-    /// 隐藏/恢复胶片栏与控制栏：浮层外壳里栏位不再切走主图空间，而是把对应一侧的适应区内边距释放给主图。
+    /// 隐藏/恢复胶片栏与控制栏：浮层外壳里栏位不切走主图空间，而是把对应一侧的适应区内边距释放给主图。
     /// 隐藏后该侧内边距退回 <see cref="ShellPaneLayout.SafeInsets"/> 编码的安全区值（行布局上下、列布局左右为 0，
     /// 横屏行布局的底部安全区已归零），
     /// 适应区主轴长度必须恰好增长同等长度；恢复后内边距与适应区完全还原。
@@ -1673,7 +1693,7 @@ internal static class iOSNativeLayoutCheck
         MainOffset(filmstrip, out double clamped, out _);
         if (clamped < -Exact || clamped > Math.Max(0, documentMain - viewportMain) + Exact)
             throw new InvalidOperationException($"首张定位越界：{clamped:0.##}，合法上界 {Math.Max(0, documentMain - viewportMain):0.##}");
-        lines.Add($"PASS FILM-02 端点：末张/首张不再翻页（不环绕），定位停留在合法范围 {clamped:0.##}");
+        lines.Add($"PASS FILM-02 端点：末张/首张不翻页（不环绕），定位停留在合法范围 {clamped:0.##}");
 
         // 用户接管：动画中点按列表（真实滚动委托钩子）后保留用户位置（[FILM-03]）
         await UiDispatcher.InvokeAsync(() =>
@@ -2065,8 +2085,7 @@ internal static class iOSNativeLayoutCheck
     /// <summary>
     /// 胶片栏显示快照回归：共享筛选列表已经换短、UIKit 还没重载的那一小段窗口里，
     /// 数据源条数、卡片绑定、布局几何与文档尺寸必须仍按同一份显示快照回答旧索引，不能落到 live 列表上。
-    /// 用文件格式筛选把 live 列表一次缩到空，复现"重载前的陈旧索引"窗口；旧实现会在
-    /// <c>Source.GetCell</c> 按旧索引读缩短后的 live 列表而越界。检查在自有夹具目录内进行，
+    /// 用文件格式筛选把 live 列表一次缩到空，复现"重载前的陈旧索引"窗口；数据源按显示快照回答旧索引而不是读缩短后的 live 列表。检查在自有夹具目录内进行，
     /// 收尾恢复全部格式与当前照片，不改变业务筛选身份、不写用户素材。
     /// </summary>
     /// <param name="root">原生根控制器。</param>

@@ -5,28 +5,23 @@ using UIKit;
 namespace PhotoViewer.iOS.Native;
 
 /// <summary>
-/// 合体玻璃按钮：一个交互式玻璃胶囊承载各段，段内指针高亮由系统效果提供。
+/// 交互式玻璃胶囊底座：单一系统交互式玻璃背景 + 胶囊圆角，供合体按钮组与手机可选命令组共用。
 /// 段主轴长度默认取 <see cref="DesignTokens.ShellGlassButtonSize"/>，宿主可按区域几何覆盖。
 /// </summary>
-internal sealed class iOSGlassButtonGroup : UIVisualEffectView
+internal abstract class iOSGlassCapsuleView : UIVisualEffectView
 {
-    private readonly List<UIButton> _buttons = [];
     private bool _vertical;
-    private bool _mirrored;
 
-    internal iOSGlassButtonGroup() : base(new UIGlassEffect { Interactive = true })
+    protected iOSGlassCapsuleView() : base(new UIGlassEffect { Interactive = true })
     {
         CornerConfiguration = UICornerConfiguration.CreateCapsule();
         BackgroundColor = UIColor.Clear;
     }
 
-    /// <summary>各段的按钮实例（顺序即排布顺序，隐藏段跳过排布）。</summary>
-    internal IReadOnlyList<UIButton> Buttons => _buttons;
-
     /// <summary>合体组使用单一系统玻璃背景。</summary>
     internal bool UsesSharedGlass => true;
 
-    /// <summary>单段沿排布轴的长度；默认 44，宽形态筛选段为 48。</summary>
+    /// <summary>单段沿排布轴的长度；默认取玻璃按钮边长。</summary>
     internal double SegmentLength { get; set; } = DesignTokens.ShellGlassButtonSize;
 
     /// <summary>是否纵向排布（横屏控制列用纵排，其余横排）。</summary>
@@ -40,6 +35,26 @@ internal sealed class iOSGlassButtonGroup : UIVisualEffectView
             SetNeedsLayout();
         }
     }
+
+    /// <summary>按段序号计算胶囊内该段的落位矩形。</summary>
+    /// <param name="slot">沿排布轴的段序号。</param>
+    /// <returns>段的目标矩形。</returns>
+    protected CGRect SegmentRect(int slot) => Vertical
+        ? new CGRect(0, slot * SegmentLength, Bounds.Width, SegmentLength)
+        : new CGRect(slot * SegmentLength, 0, SegmentLength, Bounds.Height);
+}
+
+/// <summary>
+/// 合体玻璃按钮：一个交互式玻璃胶囊承载各段，段内指针高亮由系统效果提供。
+/// 段主轴长度默认取 <see cref="DesignTokens.ShellGlassButtonSize"/>，宿主可按区域几何覆盖。
+/// </summary>
+internal sealed class iOSGlassButtonGroup : iOSGlassCapsuleView
+{
+    private readonly List<UIButton> _buttons = [];
+    private bool _mirrored;
+
+    /// <summary>各段的按钮实例（顺序即排布顺序，隐藏段跳过排布）。</summary>
+    internal IReadOnlyList<UIButton> Buttons => _buttons;
 
     /// <summary>段序是否从末端起排（横屏刘海在右时整栏镜像，筛选段落在合体右侧）。</summary>
     internal bool Mirrored
@@ -76,16 +91,13 @@ internal sealed class iOSGlassButtonGroup : UIVisualEffectView
     public override void LayoutSubviews()
     {
         base.LayoutSubviews();
-        double length = SegmentLength;
         int visible = _buttons.Count(button => !button.Hidden);
         int index = 0;
         foreach (var button in _buttons)
         {
             if (button.Hidden) continue;
             int slot = Mirrored ? visible - 1 - index : index;
-            iOSViewGeometry.SetRectIfNeeded(button, Vertical
-                ? new CGRect(0, slot * length, Bounds.Width, length)
-                : new CGRect(slot * length, 0, length, Bounds.Height));
+            iOSViewGeometry.SetRectIfNeeded(button, SegmentRect(slot));
             index++;
         }
     }

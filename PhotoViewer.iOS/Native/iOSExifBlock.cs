@@ -23,7 +23,7 @@ internal sealed class iOSExifBlock : UIView
     /// <summary>独立态复用的栏底材质，与手机形态各栏背景一致。</summary>
     private const UIBlurEffectStyle BarMaterialStyle = UIBlurEffectStyle.SystemMaterialDark;
 
-    private readonly UIVisualEffectView _background;
+    private UIVisualEffectView? _background;
     private readonly List<UILabel> _labels = [];
     private readonly List<UILabel> _values = [];
     private readonly UIFont _labelFont;
@@ -45,12 +45,10 @@ internal sealed class iOSExifBlock : UIView
         BackgroundColor = UIColor.Clear;
         _labelFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifLabelFontSize)!;
         _valueFont = UIFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarExifValueFontSize, UIFontWeight.Semibold)!;
-        _background = new UIVisualEffectView(UIBlurEffect.FromStyle(BarMaterialStyle));
-        AddSubview(_background);
         ClipsToBounds = true;
         IsAccessibilityElement = true;
         AccessibilityTraits = UIAccessibilityTrait.Button;
-        AccessibilityLabel = "EXIF 信息，点击查看详情";
+        AccessibilityLabel = Strings.Toolbar.ExifBlockAccessibility;
         UserInteractionEnabled = true;
         AddGestureRecognizer(new UITapGestureRecognizer(_ => Tap()));
         ApplyChrome();
@@ -121,8 +119,8 @@ internal sealed class iOSExifBlock : UIView
     /// <summary>当前各项的数值文本（验收核对内容）。</summary>
     internal IReadOnlyList<UILabel> ItemValues => _values;
 
-    /// <summary>深色模糊衬底视图（验收核对材质）。</summary>
-    internal UIVisualEffectView Background => _background;
+    /// <summary>深色模糊衬底视图（仅栏底材质态按需创建；验收核对材质）。</summary>
+    internal UIVisualEffectView? Background => _background;
 
     /// <summary>模糊衬底的系统样式（验收核对与栏位材质一致）。</summary>
     internal UIBlurEffectStyle BackgroundStyleForChecks => BarMaterialStyle;
@@ -130,8 +128,8 @@ internal sealed class iOSExifBlock : UIView
     /// <summary>是否处于独立态并复用栏底材质；无衬底时恒为 false。</summary>
     internal bool UsesBarMaterialForChecks => !_bare && _useBarMaterial;
 
-    /// <summary>模糊衬底是否实际可见；隐藏时不得据此误报为启用了模糊。</summary>
-    internal bool ShowsBlurBackdropForChecks => !_background.Hidden;
+    /// <summary>模糊衬底是否实际存在且可见；未处于栏底材质态时不存在该层。</summary>
+    internal bool ShowsBlurBackdropForChecks => _background is { Hidden: false };
 
     /// <summary>是否处于边栏内横排态（只叠浅白半透层，不叠加第二层模糊）。</summary>
     internal bool ShowsBlockTintForChecks => !_bare && !_useBarMaterial;
@@ -147,23 +145,43 @@ internal sealed class iOSExifBlock : UIView
     {
         if (_bare)
         {
-            _background.Hidden = true;
+            ReleaseBackground();
             BackgroundColor = UIColor.Clear;
             Layer.CornerRadius = 0;
         }
         else if (_useBarMaterial)
         {
-            _background.Hidden = false;
+            EnsureBackground();
             BackgroundColor = UIColor.Clear;
             Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadiusFor(_compact);
         }
         else
         {
-            _background.Hidden = true;
+            ReleaseBackground();
             BackgroundColor = iOSColors.FromToken(DesignTokens.ColorToolbarExifOverlay);
             Layer.CornerRadius = (nfloat)ExifBlockGeometry.CornerRadiusFor(_compact);
         }
         Layer.BorderWidth = 0;
+    }
+
+    /// <summary>按需创建栏底材质模糊层并压入最底层；离开该态即释放，不常驻冗余模糊视图。</summary>
+    private void EnsureBackground()
+    {
+        if (_background == null)
+        {
+            _background = new UIVisualEffectView(UIBlurEffect.FromStyle(BarMaterialStyle));
+            InsertSubview(_background, 0);
+        }
+        _background.Hidden = false;
+    }
+
+    /// <summary>移除并释放栏底材质模糊层。</summary>
+    private void ReleaseBackground()
+    {
+        if (_background == null) return;
+        _background.RemoveFromSuperview();
+        _background.Dispose();
+        _background = null;
     }
 
     /// <summary>
@@ -186,7 +204,7 @@ internal sealed class iOSExifBlock : UIView
     public override void LayoutSubviews()
     {
         base.LayoutSubviews();
-        _background.Frame = Bounds;
+        if (_background != null) _background.Frame = Bounds;
         int shown = ShownItemCount;
         double mainLength = Horizontal ? (double)Bounds.Width : (double)Bounds.Height;
         double labelHeight = _labelFont.LineHeight;
@@ -238,9 +256,10 @@ internal sealed class iOSExifBlock : UIView
         }
     }
 
-    /// <summary>读屏值：各项「名称 值」按「，」串联。</summary>
+    /// <summary>读屏值：各项「名称 值」按共享列表分隔符串联。</summary>
     private void UpdateAccessibilityValue()
-        => AccessibilityValue = string.Join("，", _entries.Select(entry => $"{entry.DisplayName} {entry.DisplayValue}"));
+        => AccessibilityValue = string.Join(Strings.Pattern.ListSeparator,
+            _entries.Select(entry => $"{entry.DisplayName} {entry.DisplayValue}"));
 
     /// <summary>生成居中的单行标签：尾部截断、不接收触摸。</summary>
     /// <param name="text">文本。</param>
@@ -257,4 +276,12 @@ internal sealed class iOSExifBlock : UIView
         BackgroundColor = UIColor.Clear,
         UserInteractionEnabled = false,
     };
+
+    /// <summary>释放按需创建的模糊层。</summary>
+    /// <param name="disposing">是否释放托管资源。</param>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ReleaseBackground();
+        base.Dispose(disposing);
+    }
 }

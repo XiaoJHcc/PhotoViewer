@@ -358,19 +358,8 @@ internal sealed class iOSDiagnosticTile : UIView
     private CGRect ContentRect(double side)
     {
         double inner = Math.Max(0, side - BorderWidth * 2);
-        double ratio = _aspectRatio > 0 ? _aspectRatio : 1.0;
-        double contentWidth, contentHeight;
-        if (ratio >= 1.0)
-        {
-            contentWidth = inner;
-            contentHeight = inner / ratio;
-        }
-        else
-        {
-            contentHeight = inner;
-            contentWidth = inner * ratio;
-        }
-        return new CGRect(BorderWidth + (inner - contentWidth) / 2, BorderWidth + (inner - contentHeight) / 2, contentWidth, contentHeight);
+        var rect = AnalysisPanelGeometry.FitAspect(BorderWidth, BorderWidth, inner, inner, _aspectRatio);
+        return new CGRect(rect.X, rect.Y, rect.Width, rect.Height);
     }
 
     /// <summary>占位文本在正方形内居中（不限于内容矩形）；<see cref="Source"/> 一旦赋值即隐藏。</summary>

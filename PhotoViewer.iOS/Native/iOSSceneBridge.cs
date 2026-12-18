@@ -1,4 +1,6 @@
 using Foundation;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.iOS.Core;
 using UIKit;
@@ -11,6 +13,9 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal static class iOSSceneBridge
 {
+    /// <summary>场景桥接诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For(nameof(iOSSceneBridge));
+
     /// <summary>
     /// 为 scene 建立窗口并挂上原生壳的根视图。
     /// </summary>
@@ -48,7 +53,7 @@ internal static class iOSSceneBridge
 
         if (iOSNativeShell.OpenBridge is not { } bridge)
         {
-            Console.Error.WriteLine($"[Native] 外部打开桥接未接线，忽略 {urlContexts.Count} 个 {origin} URL");
+            Logger.LogError("外部打开桥接未接线，忽略 {Count} 个 {Origin} URL", urlContexts.Count, origin);
             return;
         }
 
@@ -77,7 +82,7 @@ internal static class iOSSceneBridge
         var source = allInPlace ? OpenRequestSource.SystemOpen : OpenRequestSource.Share;
         if (!bridge.Publish(urls, source))
         {
-            Console.Error.WriteLine($"[Native] 场景 {origin} 的打开请求未被接收");
+            Logger.LogError("场景 {Origin} 的打开请求未被接收", origin);
         }
     }
 }

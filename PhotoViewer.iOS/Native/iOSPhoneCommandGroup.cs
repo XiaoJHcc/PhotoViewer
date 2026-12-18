@@ -12,18 +12,16 @@ namespace PhotoViewer.iOS.Native;
 /// <para>按钮按命令标识复用：排序、勾选或绑定改写只刷新读屏名称、图标与可用态，不换实例，
 /// 避免中断系统正在进行的按压/融合动画；命令启用态落在当前承载该命令的按钮上，不假设固定段。</para>
 /// </summary>
-internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
+internal sealed class iOSPhoneCommandGroup : iOSGlassCapsuleView
 {
     private readonly Dictionary<string, UIButton> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (UIButton Button, bool Emphasized)> _emphasis = new(StringComparer.Ordinal);
     private readonly List<UIButton> _order = [];
-    private bool _vertical;
 
-    /// <summary>建立共享交互式玻璃胶囊（与手机上下张、筛选入口同一种系统玻璃效果）。</summary>
-    internal iOSPhoneCommandGroup() : base(new UIGlassEffect { Interactive = true })
+    /// <summary>建立共享交互式玻璃胶囊（复用 <see cref="iOSGlassCapsuleView"/> 底座）。</summary>
+    internal iOSPhoneCommandGroup()
     {
-        CornerConfiguration = UICornerConfiguration.CreateCapsule();
-        BackgroundColor = UIColor.Clear;
+        SegmentLength = DesignTokens.ShellPhoneCommandSize;
     }
 
     /// <summary>各段按钮实例，顺序即生效命令顺序。</summary>
@@ -32,27 +30,9 @@ internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
     /// <summary>命令标识与按钮一一对应（验收读取）。</summary>
     internal IReadOnlyDictionary<string, UIButton> Commands => _commands;
 
-    /// <summary>合体组共用单一系统玻璃背景。</summary>
-    internal bool UsesSharedGlass => true;
-
-    /// <summary>每段沿排布轴的边长；手机形态取 <see cref="DesignTokens.ShellPhoneCommandSize"/>。</summary>
-    internal double SegmentLength { get; set; } = DesignTokens.ShellPhoneCommandSize;
-
-    /// <summary>是否纵向排布（手机横屏控制列）；否则横向（手机竖屏底行）。</summary>
-    internal bool Vertical
-    {
-        get => _vertical;
-        set
-        {
-            if (_vertical == value) return;
-            _vertical = value;
-            SetNeedsLayout();
-        }
-    }
-
     /// <summary>
     /// 按生效命令同步按钮：同名命令保留实例（只刷新读屏名称与可用态），新命令创建并追加，
-    /// 不再生效的命令摘除。命令标识由共享 <c>PhoneControlCommands</c> 给出，壳不另维护白名单。
+    /// 失效命令摘除。命令标识由共享 <c>PhoneControlCommands</c> 给出，壳不另维护白名单。
     /// </summary>
     /// <param name="commands">生效命令标识，顺序即排布顺序。</param>
     /// <param name="labelFor">命令的读屏名称（名称 + 实际主/次绑定）。</param>
@@ -66,15 +46,13 @@ internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
         {
             if (!_commands.TryGetValue(command, out var button))
             {
-                string symbol = AppleSymbolNames.ForCommand(command)
-                    ?? throw new InvalidOperationException($"未定义原生命令图标：{command}");
                 // TOOLBAR-04：评分快捷命令画实心星（清零为叉），星心再叠数字。
-                bool ratingCommand = command.StartsWith("SetRating", StringComparison.Ordinal);
-                bool clearRating = command == "SetRating0";
-                button = iOSGlassButtons.Segment(ratingCommand && !clearRating ? "star.fill" : symbol,
-                    labelFor(command), () => execute(command));
-                if (ratingCommand && !clearRating)
-                    button.AddSubview(new iOSRatingDigitLabel(command[9..], SegmentLength));
+                bool filledStar = iOSRatingCommands.TryGetFilledStarDigit(command, out string digit);
+                string? resolved = filledStar ? iOSSymbols.RatingStarFilled : AppleSymbolNames.ForCommand(command);
+                string symbol = resolved ?? throw new InvalidOperationException($"未定义原生命令图标：{command}");
+                button = iOSGlassButtons.Segment(symbol, labelFor(command), () => execute(command));
+                if (filledStar)
+                    button.AddSubview(new iOSRatingDigitLabel(digit, SegmentLength));
                 ContentView.AddSubview(button);
                 _commands.Add(command, button);
             }
@@ -118,7 +96,7 @@ internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
     internal void SetEmphasized(string command, bool emphasized, UIColor accent)
     {
         if (!_commands.TryGetValue(command, out var button)) return;
-        // 布局会在每次重排后补一次强调态：状态与按钮实例都未变时不再改写配置，避免打断系统按压缩放。
+        // 布局会在每次重排后补一次强调态：状态与按钮实例都未变时不改写配置，避免打断系统按压缩放。
         if (_emphasis.TryGetValue(command, out var state)
             && ReferenceEquals(state.Button, button) && state.Emphasized == emphasized) return;
         iOSGlassButtons.SetEmphasized(button, emphasized, accent);
@@ -129,12 +107,7 @@ internal sealed class iOSPhoneCommandGroup : UIVisualEffectView
     public override void LayoutSubviews()
     {
         base.LayoutSubviews();
-        double length = SegmentLength;
         for (int index = 0; index < _order.Count; index++)
-        {
-            iOSViewGeometry.SetRectIfNeeded(_order[index], Vertical
-                ? new CGRect(0, index * length, Bounds.Width, length)
-                : new CGRect(index * length, 0, length, Bounds.Height));
-        }
+            iOSViewGeometry.SetRectIfNeeded(_order[index], SegmentRect(index));
     }
 }

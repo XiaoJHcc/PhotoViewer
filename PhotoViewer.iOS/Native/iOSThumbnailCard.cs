@@ -18,7 +18,7 @@ namespace PhotoViewer.iOS.Native;
 /// 几何全部取共享 <see cref="FilmCardGeometry"/> 的固定内部 frame 与 <see cref="DesignTokens"/>，便于程序化对拍。
 /// <para>输入分流：大档星排只挂收间接指针、且只在星排矩形内接收的点按识别器——指针点星写值不选中卡片，
 /// 手指落在星排上落到整卡选择按钮只选中不写值；小档没有逐星目标。</para>
-/// <para>长按（两档）与指针辅助点按打开星级弹窗，同一次触摸可以继续滑到弹窗星排上取值；卡片不再有上下文菜单。</para>
+/// <para>长按（两档）与指针辅助点按打开星级弹窗，同一次触摸可以继续滑到弹窗星排上取值；卡片无上下文菜单。</para>
 /// 组级星级冲突（RATING-04）时大档 0 号槽位画 <c>exclamationmark.triangle.fill</c>（<c>color.star.conflict</c>），
 /// 指针点按打开星级弹窗（按来源逐条写回）、不写值；小档在角标前加同一枚红色三角。
 /// </summary>
@@ -31,7 +31,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private const double SecondLineWidth = DesignTokens.FilmCardSecondLineWidth;
     /// <summary>
     /// 小档角标与抖动点的内容留白与字形间距；<see cref="BadgeGlyph"/> 是角标字形的设计槽位，
-    /// 与角标字号同为 8 点——字形按自身点数居中放进槽位，不因方框小而缩图。
+    /// 与角标字号同值——字形按自身点数居中放进槽位，不因方框小而缩图。
     /// </summary>
     private const double BadgePadding = 2, BadgeGlyph = 8, BadgeGap = 1;
     /// <summary>占位字形取不到图像时的兜底边长（与占位方框原口径一致）。</summary>
@@ -80,7 +80,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private double? _secondLineProgress;
     private bool _showRating = true;
     /// <summary>0 号槽位当前字形：冲突为警示三角，非冲突为清零叉。</summary>
-    private string _clearSymbol = "xmark";
+    private string _clearSymbol = iOSSymbols.RatingClear;
     /// <summary>选中态取主图身份（相似聚类）还是列表锚点（胶片栏）。</summary>
     private bool _selectByDisplayedImage;
 
@@ -154,11 +154,11 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         // 取原尺寸后照片区与卡片外框都不变。
         _placeholder = new UIImageView(CGRect.Empty)
         {
-            Image = iOSSymbols.Symbol("photo", DesignTokens.FilmCardPlaceholderGlyphFontSize),
+            Image = iOSSymbols.Symbol(iOSSymbols.PhotoPlaceholder, DesignTokens.FilmCardPlaceholderGlyphFontSize),
             ContentMode = UIViewContentMode.Center,
             TintColor = UIColor.TertiaryLabel,
         };
-        _progress = new UIActivityIndicatorView(new CGRect(FilmCardGeometry.Width(FilmCardTier.Large) / 2 - 8, 37, 16, 16))
+        _progress = new UIActivityIndicatorView(new CGRect(0, 0, DesignTokens.FilmCardLoadingSize, DesignTokens.FilmCardLoadingSize))
         {
             HidesWhenStopped = true,
         };
@@ -228,7 +228,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             ContentMode = UIViewContentMode.Center,
             UserInteractionEnabled = false,
             BackgroundColor = UIColor.Clear,
-            Image = iOSSymbols.Symbol("star.fill", DesignTokens.FilmCardSmallBadgeFontSize),
+            Image = iOSSymbols.Symbol(iOSSymbols.RatingStarFilled, DesignTokens.FilmCardSmallBadgeFontSize),
             TintColor = iOSColors.FromToken(DesignTokens.ColorStarOn),
         };
         _smallBadgeDigit = new UILabel(CGRect.Empty)
@@ -291,7 +291,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         => new(frame)
         {
             Font = UIFont.SystemFontOfSize((nfloat)fontSize, weight)!,
-            TextColor = UIColor.FromRGB(0xEE, 0xEE, 0xEE),
+            TextColor = iOSColors.FromToken(DesignTokens.ColorFilmCardName),
             TextAlignment = UITextAlignment.Center,
             LineBreakMode = UILineBreakMode.TailTruncation,
             BackgroundColor = UIColor.Clear,
@@ -339,7 +339,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         if (_file == null) return;
         bool small = _tier == FilmCardTier.Small;
         _name.Text = _file.DisplayName;
-        _date.Text = _secondLineText ?? _file.PhotoDate?.ToString("MM-dd HH:mm") ?? "";
+        _date.Text = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
         _secondLineBar.Hidden = small || _secondLineProgress == null;
         _date.Hidden = small;
         if (_secondLineProgress is { } fraction)
@@ -366,7 +366,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         foreach (var glyph in _stars) glyph.Hidden = small || !_showRating;
         // RATING-04：组级来源冲突时 0 号槽位换成红色警示三角；来源刷新（HasRatingConflict 变化）后立即回到清零叉。
         bool conflict = _file.HasRatingConflict;
-        _clearSymbol = conflict ? "exclamationmark.triangle.fill" : "xmark";
+        _clearSymbol = conflict ? iOSSymbols.RatingWarning : iOSSymbols.RatingClear;
         _stars[0].Image = iOSSymbols.Symbol(_clearSymbol,
             conflict ? DesignTokens.FilmCardStarFontSize : DesignTokens.FilmCardClearGlyphSize);
         _stars[0].TintColor = conflict
@@ -376,7 +376,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         for (int index = 1; index < _stars.Length; index++)
         {
             bool on = index <= _file.Rating;
-            _stars[index].Image = iOSSymbols.Symbol(on ? "star.fill" : "star", 10);
+            _stars[index].Image = iOSSymbols.Symbol(on ? iOSSymbols.RatingStarFilled : iOSSymbols.RatingStar, DesignTokens.FilmCardStarFontSize);
             _stars[index].TintColor = on
                 ? iOSColors.FromToken(DesignTokens.ColorStarOn)
                 : iOSColors.FromToken(IsHighlighted ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorStarOff);
@@ -388,7 +388,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _smallBadge.Hidden = !badgeVisible;
         _smallBadgeTriangle.Hidden = !conflict;
         _smallBadgeTriangle.Image = conflict
-            ? iOSSymbols.Symbol("exclamationmark.triangle.fill", DesignTokens.FilmCardSmallBadgeFontSize)
+            ? iOSSymbols.Symbol(iOSSymbols.RatingWarning, DesignTokens.FilmCardSmallBadgeFontSize)
             : null;
         _smallBadgeTriangle.TintColor = iOSColors.FromToken(DesignTokens.ColorStarConflict);
         _smallBadgeDigit.Text = rating.ToString();
@@ -438,7 +438,9 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             thumbInset + (thumbSize - (double)placeholder.Width) / 2,
             thumbInset + (thumbSize - (double)placeholder.Height) / 2,
             placeholder.Width, placeholder.Height);
-        _progress.Frame = new CGRect(thumbInset + thumbSize / 2 - 8, thumbInset + thumbSize / 2 - 8, 16, 16);
+        double loadingSize = DesignTokens.FilmCardLoadingSize;
+        _progress.Frame = new CGRect(thumbInset + (thumbSize - loadingSize) / 2,
+            thumbInset + (thumbSize - loadingSize) / 2, loadingSize, loadingSize);
         if (small)
         {
             _name.Frame = new CGRect(DesignTokens.FilmCardSmallThumbInset, DesignTokens.FilmCardSmallNameY,

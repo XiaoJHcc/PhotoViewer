@@ -39,8 +39,8 @@ internal sealed class iOSDetailPreview : UIView
         IsAccessibilityElement = true;
         AccessibilityCustomActions =
         [
-            new UIAccessibilityCustomAction("显示绿框", new Func<UIAccessibilityCustomAction, bool>(_ => { ActivityChanged?.Invoke(this, true, -(long)Handle); return true; })),
-            new UIAccessibilityCustomAction("清除绿框", new Func<UIAccessibilityCustomAction, bool>(_ => { ActivityChanged?.Invoke(this, false, -(long)Handle); return true; })),
+            new UIAccessibilityCustomAction(Strings.Analysis.GreenFrameHelpShow, new Func<UIAccessibilityCustomAction, bool>(_ => { ActivityChanged?.Invoke(this, true, -(long)Handle); return true; })),
+            new UIAccessibilityCustomAction(Strings.Analysis.GreenFrameHelpClear, new Func<UIAccessibilityCustomAction, bool>(_ => { ActivityChanged?.Invoke(this, false, -(long)Handle); return true; })),
         ];
     }
 
@@ -68,7 +68,7 @@ internal sealed class iOSDetailPreview : UIView
     {
         if (IsHighlighted == visible) return;
         _overlay.Hidden = !visible;
-        AccessibilityValue = visible ? "绿框已显示" : "绿框已清除";
+        AccessibilityValue = visible ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden;
         HighlightChanged?.Invoke(visible, _centerU, _centerV, _frameWidth, _frameHeight);
     }
     internal void ClearHighlight() => SetHighlighted(false);

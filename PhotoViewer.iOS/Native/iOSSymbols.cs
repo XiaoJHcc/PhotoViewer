@@ -1,6 +1,8 @@
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Shared;
 using SkiaSharp;
 using UIKit;
 
@@ -13,6 +15,29 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal static class iOSSymbols
 {
+    /// <summary>筛选入口图标（共享 <see cref="AppleSymbolNames.Filter"/>）。</summary>
+    internal static string FilterEntry => AppleSymbolNames.Filter.Entry;
+
+    /// <summary>更多入口图标（共享 <see cref="IconCatalog.FilterMore"/>）。</summary>
+    internal static string FilterMore => IconCatalog.Apple(IconCatalog.FilterMore);
+
+    /// <summary>照片占位图标。</summary>
+    internal static string PhotoPlaceholder => AppleSymbolNames.Menu.SharePhoto;
+
+    /// <summary>评分清零叉。</summary>
+    internal static string RatingClear => AppleSymbolNames.ForCommand("SetRating0")
+        ?? throw new InvalidOperationException("未定义评分清零图标");
+
+    /// <summary>描边星。</summary>
+    internal static string RatingStar => AppleSymbolNames.ForCommand("SetRating1")
+        ?? throw new InvalidOperationException("未定义评分星形图标");
+
+    /// <summary>实心星。</summary>
+    internal static string RatingStarFilled => IconCatalog.Apple(IconCatalog.RatingStarFilled);
+
+    /// <summary>评分冲突警示三角。</summary>
+    internal static string RatingWarning => IconCatalog.Apple(IconCatalog.RatingWarning);
+
     /// <summary>取得系统符号；缺失即显式报告映射问题，不生成空白按钮。</summary>
     /// <param name="name">SF Symbols 名称。</param>
     /// <param name="pointSize">符号点尺寸；0 表示用系统默认配置。</param>

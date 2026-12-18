@@ -3,6 +3,9 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Library;
+using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
 using UIKit;
@@ -137,6 +140,9 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
 /// </summary>
 internal sealed class iOSFilmstripView : UIView
 {
+    /// <summary>胶片栏诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For<iOSFilmstripView>();
+
     private readonly MainViewModel _main;
     private readonly iOSFilmstripLayout _layout = new();
     private readonly UICollectionView _collection;
@@ -584,7 +590,7 @@ internal sealed class iOSFilmstripView : UIView
             {
                 // 数据源与布局同读显示快照后这里不可达；若 UIKit 仍持有重载前的索引，
                 // 留空并记录，而不是把别的照片错绑到这个位置。
-                Console.WriteLine($"[Filmstrip] 数据源索引越界：{index}/{files.Count}（重载前的旧索引？）");
+                Logger.LogWarning("胶片栏数据源索引越界：{Index}/{Count}（可能来自重载前的旧索引）", index, files.Count);
                 card.Hidden = true;
                 return card;
             }

@@ -4,6 +4,8 @@ using Foundation;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
@@ -21,6 +23,9 @@ namespace PhotoViewer.iOS.Native;
 /// </summary>
 internal sealed class iOSRatingPopup : IDisposable
 {
+    /// <summary>星级弹窗诊断日志通道。</summary>
+    private static readonly ILogger Logger = AppLog.For<iOSRatingPopup>();
+
     private readonly MainViewModel _main;
     private readonly UIView _host;
     private readonly Func<ImageFile, int, Task> _commit;
@@ -372,7 +377,7 @@ internal sealed class iOSRatingPopup : IDisposable
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine($"[Native] 星级弹窗写回失败：{exception.Message}");
+                Logger.LogError(exception, "星级弹窗写回失败");
             }
             return;
         }
@@ -383,7 +388,7 @@ internal sealed class iOSRatingPopup : IDisposable
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 星级弹窗写回失败：{exception.Message}");
+            Logger.LogError(exception, "星级弹窗写回失败");
         }
         finally
         {

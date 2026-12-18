@@ -40,10 +40,10 @@ internal sealed class iOSFilterControl : UIView
         _main = main;
         BackgroundColor = UIColor.Clear;
         _group = new iOSGlassButtonGroup { SegmentLength = MobileFilterLayout.SegmentWidth };
-        _filter = _group.AddMenu("line.3.horizontal.decrease", Strings.Filter.TitleFilter);
+        _filter = _group.AddMenu(iOSSymbols.FilterEntry, Strings.Filter.TitleFilter);
         iOSFilterMenu.Attach(_filter, _main.FileVM.FilterBar);
         _filter.AccessibilityHint = Strings.Filter.IosHint;
-        _more = _group.AddMenu("ellipsis", Strings.Filter.TitleMore);
+        _more = _group.AddMenu(iOSSymbols.FilterMore, Strings.Filter.TitleMore);
         iOSMenuButton.Pair(_filter, _more);
         AddSubview(_group);
         Refresh();

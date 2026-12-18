@@ -42,7 +42,7 @@ internal sealed class iOSRatingControl : UIView
 
         _row = new iOSRatingRow(DesignTokens.RatingControlSlot, DesignTokens.RatingControlGlyphFontSize,
             DesignTokens.RatingControlClearGlyphFontSize);
-        // 展开态星排只是控件的自绘内容：控件自身是读屏元素，星排不再单独暴露。
+        // 展开态星排只是控件的自绘内容：控件自身是读屏元素，星排不单独暴露。
         _row.IsAccessibilityElement = false;
         _row.AccessibilityElementsHidden = true;
         _row.Committed += value => CommitRequested?.Invoke(value);
@@ -95,7 +95,7 @@ internal sealed class iOSRatingControl : UIView
     /// <summary>最近一次布局判定的形态。</summary>
     internal RatingControlForm Form => _form;
 
-    /// <summary>控件在槽位内的视觉矩形（展开 224、紧凑铺满槽位主轴）。</summary>
+    /// <summary>控件在槽位内的视觉矩形（展开取共享固有长度、紧凑铺满槽位主轴）。</summary>
     internal LayoutRect CapsuleFrame => RatingControlGeometry.ControlFrame(
         new LayoutRect(Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height), _horizontal);
 

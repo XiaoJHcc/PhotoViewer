@@ -7,8 +7,8 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 星级触感：手指沿星排跨档时一次选择触感，抬手提交时一次轻冲击。
-/// 每个星排持有一份实例——两种生成器在构造时各挂成发起视图上的一项交互，手势期间只提前唤醒与触发，
-/// 不再每次提交新建生成器。计数器仍为静态，只服务验收（不参与业务判定）。
+/// 每个星排持有一份实例——两种生成器在构造时各挂成发起视图上的一项交互，手势期间只提前唤醒与触发。
+/// 计数器仍为静态，只服务验收（不参与业务判定）。
 /// </summary>
 internal sealed class iOSRatingHaptics : IDisposable
 {
@@ -221,7 +221,7 @@ internal sealed class iOSRatingRow : UIView
     }
 
     /// <summary>0 号槽位当前字形名称（验收核对 RATING-04：冲突为警示三角，否则清零叉）。</summary>
-    internal string ClearSymbol => _conflict ? "exclamationmark.triangle.fill" : "xmark";
+    internal string ClearSymbol => _conflict ? iOSSymbols.RatingWarning : iOSSymbols.RatingClear;
 
     /// <summary>预览值；非空时点亮 1..Preview 而不是 <see cref="Value"/>。</summary>
     internal int? Preview
@@ -483,7 +483,7 @@ internal sealed class iOSRatingRow : UIView
         _renderedEnabled = _enabled;
         _renderedPending = _pending;
         var clear = _slots[0];
-        clear.Image = iOSSymbols.Symbol(_conflict ? "exclamationmark.triangle.fill" : "xmark",
+        clear.Image = iOSSymbols.Symbol(_conflict ? iOSSymbols.RatingWarning : iOSSymbols.RatingClear,
             _conflict ? _glyphSize : _clearGlyphSize);
         clear.TintColor = _conflict ? iOSColors.FromToken(DesignTokens.ColorStarConflict) : UIColor.SecondaryLabel;
         double contentAlpha = _enabled ? 1 : DesignTokens.ColorToolbarDisabledContentAlpha;
@@ -492,7 +492,7 @@ internal sealed class iOSRatingRow : UIView
         {
             bool lit = value <= display;
             var slot = _slots[value];
-            slot.Image = iOSSymbols.Symbol(lit ? "star.fill" : "star", _glyphSize);
+            slot.Image = iOSSymbols.Symbol(lit ? iOSSymbols.RatingStarFilled : iOSSymbols.RatingStar, _glyphSize);
             slot.TintColor = lit ? iOSColors.FromToken(DesignTokens.ColorStarOn) : UIColor.SecondaryLabel;
             slot.Alpha = (nfloat)((lit && _pending ? .5 : 1) * contentAlpha);
         }
