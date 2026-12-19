@@ -185,13 +185,14 @@
     </ItemGroup>
 
     <!-- 固定使用项目版本的 ORT/DirectML，避免 WinAppSDK 同名依赖混用；标准版同样排除 SDK 推理库。 -->
-    <PropertyGroup>
-        <WinAppSdkMsixContentDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', '$(RuntimeIdentifier)', 'MsixContent'))</WinAppSdkMsixContentDir>
-    </PropertyGroup>
-    <ItemGroup>
-        <MicrosoftWindowsAppSDKFilesExcluded Include="$(WinAppSdkMsixContentDir)onnxruntime.dll" />
-        <MicrosoftWindowsAppSDKFilesExcluded Include="$(WinAppSdkMsixContentDir)onnxruntime_providers_shared.dll" />
-        <MicrosoftWindowsAppSDKFilesExcluded Include="$(WinAppSdkMsixContentDir)DirectML.dll" />
-    </ItemGroup>
+    <Target Name="ExcludeWindowsAppSdkInferencePayload"
+            BeforeTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromMsix"
+            DependsOnTargets="GetExtractMicrosoftWindowsAppSDKMsixFilesInputs">
+        <ItemGroup>
+            <MicrosoftWindowsAppSDKFilesExcluded Include="$(MicrosoftWindowsAppSDKMsixContent)\onnxruntime.dll" />
+            <MicrosoftWindowsAppSDKFilesExcluded Include="$(MicrosoftWindowsAppSDKMsixContent)\onnxruntime_providers_shared.dll" />
+            <MicrosoftWindowsAppSDKFilesExcluded Include="$(MicrosoftWindowsAppSDKMsixContent)\DirectML.dll" />
+        </ItemGroup>
+    </Target>
     <Import Project="PortableSingleFile.targets" />
 </Project>

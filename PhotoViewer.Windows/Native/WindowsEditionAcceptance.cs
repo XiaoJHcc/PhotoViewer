@@ -727,19 +727,20 @@ internal sealed partial class WindowsMainWindow
                 checks.Add($"PASS edition immediate switch: DINO={dino} CV={cv} computes only the enabled capability");
             }
 
-            // 成功图 -> 关闭两侧现算:视图必须清掉旧图并显示「未提取」,不能只看 presenter 状态。
+            // 全分辨率原图的 CV 回退写入基线；关闭现算后回到只读库路径，CV 继续出图，DINO 仍未提取。
             _main.Settings.AnalysisImmediateCompute = false;
             _main.Settings.AnalysisImmediateCvCompute = false;
             AnalysisResultCache.InvalidateAll();
-            await WaitForSmokeAsync(() => _analysis.SharpnessPlaceholder == Strings.Analysis.StateNotExtracted, "关闭现算后回到未提取", 90);
-            await Task.Delay(250);
-            RequireSmoke(_analysis.DiagnosticViewsCleared,
-                $"关闭现算后诊断瓦片仍显示旧内容: {_analysis.DiagnosticViewStaleContent}");
-            checks.Add($"PASS edition tile clear: after a successful frame, turning the immediate toggles off empties every diagnostic tile and shows 未提取"
-                + $"{(WindowsProductInfo.HasDino ? " (incl. PCA/Cosine)" : string.Empty)}");
-
-            RequireSmoke((await ComputeFeatureDigestAsync()).Equals(before), "即时计算改写了特征数据库");
-            checks.Add("PASS edition compute boundary: analysis-panel compute stays in memory and does not write photos.cv_grid / photo_features / photo_patches");
+            await WaitForSmokeAsync(() => _analysis.CvDiagnosticsReady, "关闭现算后读取单图 CV 基线", 90);
+#if PHOTOVIEWER_DINO
+            await WaitForSmokeAsync(() => !_analysis.DinoDiagnosticsReady && _analysis.DinoDiagnosticsPlaceholder,
+                "关闭现算后 DINO 回到未提取", 90);
+#endif
+            var after = await ComputeFeatureDigestAsync();
+            var added = after.Rows.Except(before.Rows).ToArray();
+            RequireSmoke(after.Rows.Count == before.Rows.Count + 1 && added.Length == 1 && added[0].Kind == "cv",
+                $"即时计算的库写入边界不正确: {after.Summary}");
+            checks.Add("PASS edition compute boundary: full-resolution CV fallback persists one cv_grid row for the read-only path; other immediate results stay in memory");
         }
         finally
         {
