@@ -2,17 +2,20 @@ using System;
 using Android.Content;
 using Android.Graphics;
 using Android.Views;
+using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Shared;
 
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 放大指示器（导航图，IMAGE-06）：缩略图本体即无边框、无内边距的连续圆角矩形，贴主图适应区右下角，
-/// 外层由原生 <see cref="ViewOutlineProvider"/> + <see cref="View.Elevation"/> 承接柔和投影，
-/// <see cref="View.ClipToOutline"/> 给出零锯齿圆角裁切。画布自底向上依次是缩略图、贴底的极轻渐暗保护层、
-/// 白色四角同心圆角可见框，以及叠在缩略图内部底部居中的等宽百分比；尺寸、圆角、线宽、字号与最小视觉边长
-/// 取共享 <see cref="NavigationIndicatorGeometry"/> 的宽/紧凑两套规格。
+/// 放大指示器（导航图，IMAGE-06）：缩略图本体即无内边距的 G2 连续圆角矩形，贴主图适应区右下角，
+/// 外层由 <see cref="BackdropShapeOutlineProvider"/> + <see cref="View.Elevation"/> 承接柔和投影，
+/// <see cref="View.ClipToOutline"/> 给出与高光逐像素对齐的圆角裁切。画布自底向上依次是缩略图、
+/// 贴底的极轻渐暗保护层、白色四角同心圆角可见框、叠在缩略图内部底部居中的等宽百分比，以及最外沿的
+/// <see cref="BackdropHighlightRenderer"/> 0.5dp 液态玻璃边缘高光（API 33+ 走 45° AGSL 着色器，
+/// API 24–32 自动回落均匀加色描边）；尺寸、圆角、线宽、字号与最小视觉边长取共享
+/// <see cref="NavigationIndicatorGeometry"/> 的宽/紧凑两套规格。
 /// 白框可单指拖动定位：按下视觉框内保留相对真实视口中心的抓取偏移，按在框外先把框心移到触点；
 /// 出现第二指立即让位给主图捏合。
 /// </summary>
@@ -24,8 +27,12 @@ internal sealed class AndroidNavigationOverlay : View
     private readonly Paint _scrimPaint = new(PaintFlags.AntiAlias);
     private readonly Path _framePath = new();
     private readonly float[] _frameRadii = new float[8];
-    private readonly RoundedOutlineProvider _outlineProvider;
+    private readonly BackdropShapeOutline _outline;
+    private readonly BackdropShapeOutlineProvider _outlineProvider;
+    private readonly BackdropHighlightRenderer _highlightRenderer = new();
+    private readonly BackdropHighlight _highlight;
     private NavigationIndicatorStyle _style = NavigationIndicatorGeometry.Wide;
+    private bool _disposed;
     private LinearGradient? _scrimShader;
     private float _scrimHeightPx;
     private int _scrimViewHeight;
@@ -61,7 +68,16 @@ internal sealed class AndroidNavigationOverlay : View
             AndroidUiTheme.FromToken(DesignTokens.ColorNavFrame), bold: true);
         // 等宽数字：缩放百分比逐帧变化时不抖动字宽。
         _labelPaint.FontFeatureSettings = "tnum";
-        _outlineProvider = new RoundedOutlineProvider(this);
+        var initialShape = new BackdropRoundedRectangle((float)_style.CornerRadius, BackdropCornerStyle.Continuous);
+        _outline = new BackdropShapeOutline(initialShape);
+        _outlineProvider = new BackdropShapeOutlineProvider(initialShape);
+        _highlight = new BackdropHighlight(
+            widthDp: (float)DesignTokens.ShellGlassAndroidButtonHighlightWidth,
+            alpha: 1f,
+            style: new BackdropDefaultHighlightStyle(
+                color: AndroidUiTheme.FromToken(DesignTokens.ShellGlassAndroidButtonHighlightColor),
+                angle: (float)DesignTokens.ShellGlassAndroidButtonHighlightAngle,
+                falloff: (float)DesignTokens.ShellGlassAndroidButtonHighlightFalloff));
         OutlineProvider = _outlineProvider;
         ClipToOutline = true;
         ApplyStyle(compact: false);
@@ -131,16 +147,16 @@ internal sealed class AndroidNavigationOverlay : View
         InvalidateOutline();
     }
 
-    /// <summary>绘制缩略图、底部渐暗、白色四角同心圆角可见框与百分比（从底到顶）。</summary>
+    /// <summary>绘制缩略图、底部渐暗、白色四角同心圆角可见框、百分比与最外沿玻璃高光（从底到顶）。</summary>
     /// <param name="canvas">画布。</param>
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
-        if (Width <= 0 || Height <= 0) return;
+        if (_disposed || Width <= 0 || Height <= 0) return;
         float density = _density;
 
-        // 1) 缩略图铺满宿主：圆角裁切由 ClipToOutline 完成，不画边框、不留内边距。
-        // 缩略图不可得时不画白框与百分比，避免用空框冒充当前位置（IMAGE-06）。
+        // 1) 缩略图铺满宿主：G2 连续圆角裁切由 ClipToOutline 完成，不留内边距。
+        // 缩略图不可得时不画白框、百分比与外沿高光，避免用空框冒充当前位置（IMAGE-06）。
         if (_bitmap is not { IsRecycled: false } bitmap) return;
         using (var source = new Rect(0, 0, bitmap.Width, bitmap.Height))
         using (var target = new RectF(0, 0, Width, Height))
@@ -196,6 +212,11 @@ internal sealed class AndroidNavigationOverlay : View
         float horizontalInset = (float)(_style.PercentHorizontalInset * density);
         AndroidUiTheme.DrawCentered(canvas, _zoomText, _labelPaint, Width / 2f, baseline,
             Math.Max(1, Width - horizontalInset * 2));
+
+        // 5) 液态玻璃边缘高光：沿 G2 连续圆角轮廓向内叠加 0.5dp 加色高光（同主屏玻璃按钮高光配方），
+        // 位于渐暗层之上以保持底边通透，且 Add 混合叠在纯白可见框上仍为纯白。
+        _outline.Update(Width, Height, density);
+        _highlightRenderer.Draw(canvas, _outline, _highlight);
     }
 
     /// <summary>
@@ -279,7 +300,10 @@ internal sealed class AndroidNavigationOverlay : View
         _labelPaint.TextSize = AndroidUiTheme.Sp(Context!, _style.PercentFontSize);
         _labelPaint.SetShadowLayer(2.5f * _density, 0, _density, Color.Argb(166, 0, 0, 0));
 
-        // 外层投影：Elevation 由原生轮廓生成，模糊半径随形态（12 / 8）缩放。
+        // 外层投影：Elevation 由 G2 轮廓生成，模糊半径随形态（12 / 8）缩放；裁切与高光共用同一形状。
+        var shape = new BackdropRoundedRectangle((float)_style.CornerRadius, BackdropCornerStyle.Continuous);
+        _outline.Shape = shape;
+        _outlineProvider.Shape = shape;
         _shadowElevation = (float)(_style.ShadowBlur * _density);
         Elevation = _bitmap == null ? 0 : _shadowElevation;
         _scrimPaint.SetShader(null);
@@ -291,6 +315,29 @@ internal sealed class AndroidNavigationOverlay : View
         Invalidate();
     }
 
+    /// <summary>释放高光着色器、轮廓路径与画笔资源。</summary>
+    /// <param name="disposing">是否释放托管包装资源。</param>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !_disposed)
+        {
+            _disposed = true;
+            if (Handle != IntPtr.Zero) OutlineProvider = null;
+            _highlightRenderer.Dispose();
+            _outline.Path.Dispose();
+            _outlineProvider.Dispose();
+            _scrimPaint.SetShader(null);
+            _scrimShader?.Dispose();
+            _scrimShader = null;
+            _framePaint.Dispose();
+            _labelPaint.Dispose();
+            _bitmapPaint.Dispose();
+            _scrimPaint.Dispose();
+            _framePath.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
     /// <summary>四角圆角向内缩半个线宽，保持描边整体落在视觉框内。</summary>
     /// <param name="radiusDp">共享几何给出的圆角（dp）。</param>
     /// <param name="density">屏幕密度。</param>
@@ -298,20 +345,4 @@ internal sealed class AndroidNavigationOverlay : View
     /// <returns>描边路径圆角（px）。</returns>
     private static float InsetRadius(double radiusDp, float density, float halfStroke)
         => Math.Max(0, (float)(radiusDp * density) - halfStroke);
-
-    /// <summary>按当前圆角生成外轮廓：系统据此绘制投影并以同一轮廓裁切内容。</summary>
-    private sealed class RoundedOutlineProvider : ViewOutlineProvider
-    {
-        private readonly AndroidNavigationOverlay _owner;
-
-        internal RoundedOutlineProvider(AndroidNavigationOverlay owner) => _owner = owner;
-
-        /// <inheritdoc />
-        public override void GetOutline(View? view, Outline? outline)
-        {
-            if (view == null || outline == null || view.Width <= 0 || view.Height <= 0) return;
-            outline.SetRoundRect(0, 0, view.Width, view.Height,
-                (float)(_owner._style.CornerRadius * _owner._density));
-        }
-    }
 }

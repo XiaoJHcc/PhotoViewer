@@ -1053,6 +1053,7 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
             _navigationBitmap?.Dispose();
             _navigationBitmap = null;
             _navigationSource = null;
+            _navigation.Dispose();
         }
         base.Dispose(disposing);
     }
