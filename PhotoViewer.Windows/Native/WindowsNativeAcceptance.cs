@@ -1821,6 +1821,9 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(Math.Abs(_navigator.PixelSize.Width - Math.Round(size.Width * scale)) <= 1
             && Math.Abs(_navigator.PixelSize.Height - Math.Round(size.Height * scale)) <= 1,
             $"导航图像素尺寸错误: {_navigator.PixelSize} vs {size.Width}x{size.Height}@{scale}");
+        RequireSmoke(_navigator.HasRimHighlight, "导航图未启用液态玻璃边缘高光");
+        RequireSmoke(_navigator.HighlightPixelSize == _navigator.PixelSize,
+            $"导航图边缘高光像素尺寸未与缩略图对齐: {_navigator.HighlightPixelSize} vs {_navigator.PixelSize}");
         var percentage = $"{_photo.PhysicalScale * 100:0.##}%";
         RequireSmoke(_navigator.PercentageText == percentage, $"导航图百分比错误: {_navigator.PercentageText} vs {percentage}");
 
@@ -1871,6 +1874,7 @@ internal sealed partial class WindowsMainWindow
         _photo.FitToView();
         await Task.Delay(120);
         RequireSmoke(_navigator.Visibility == Visibility.Collapsed, "回到适应态后导航图未收起");
+        RequireSmoke(!_navigator.HasRimHighlight, "回到适应态后导航图边缘高光未收起");
 
         _main.Settings.ShowZoomIndicator = false;
         _photo.ZoomBy(1.6);
@@ -1879,7 +1883,7 @@ internal sealed partial class WindowsMainWindow
         _main.Settings.ShowZoomIndicator = true;
         _photo.FitToView();
         await Task.Delay(120);
-        checks.Add("PASS navigator: fit hides; zoom shows 150-long-edge thumbnail, in-bounds frame, live percentage; white frame drags the viewport center; setting respected");
+        checks.Add("PASS navigator: fit hides; zoom shows 150-long-edge thumbnail with glass rim highlight, in-bounds frame, live percentage; white frame drags the viewport center; setting respected");
     }
 
     /// <summary>胶片条用户接管与减少动态效果(FILM-03):动画中接管即停,减少动态效果直接到终点。</summary>

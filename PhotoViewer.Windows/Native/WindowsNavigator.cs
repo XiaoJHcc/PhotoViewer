@@ -26,11 +26,12 @@ using Windows.UI;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 主图缩放指示器(导航图):右下角圆角缩略图 + 白色同心圆角可见框 + 内部底部缩放百分比
+/// 主图缩放指示器(导航图):右下角圆角缩略图 + 白色同心圆角可见框 + 内部底部缩放百分比 + 最顶层液态玻璃边缘高光
 /// (设计见 IMAGE-06,几何与形态规格见共享 <see cref="NavigationIndicatorGeometry"/>)。
 ///
-/// 缩略图本身即宿主外轮廓:无外框底色、无内边距,按连续圆角裁切并带轻柔投影;
-/// 底部叠极轻渐暗保护层,白色可见框四角按容器同心圆角贴合缩略图外圆角,百分比叠在缩略图内部底部居中。
+/// 缩略图本身即宿主外轮廓:无不透明外框、无内边距,按连续圆角裁切并带轻柔投影;
+/// 底部叠极轻渐暗保护层,白色可见框四角按容器同心圆角贴合缩略图外圆角,百分比叠在缩略图内部底部居中,
+/// 最外沿复用 <see cref="WindowsGlassHighlightCache"/> 的中性对角边缘高光保证暗画面下轮廓可辨。
 /// 缩略图由当前主图会话帧(线性 RGBA16F 或 8 位展示编码)经 Skia 缩到导航尺寸并转 sRGB8;
 /// 8 位帧的大倍率缩小先走共享级联预滤波,只对导航尺寸的像素做绘制与色彩转换,不做全分辨率 CPU 转换。
 /// 白框可拖动定位(IMAGE-06):按下视觉框内保留相对真实视口中心的抓取偏移,按在缩略图其他位置先把框心移到该点;
@@ -43,6 +44,7 @@ internal sealed class WindowsNavigator : Grid
     private readonly Image _image;
     private readonly Rectangle _scrim;
     private readonly Grid _shadowHost;
+    private readonly Grid _highlightHost;
     private readonly Grid _frameShadowHost;
     private readonly XamlPath _framePath;
     private readonly Grid _percentShadowHost;
@@ -53,6 +55,12 @@ internal sealed class WindowsNavigator : Grid
     private Compositor? _shadowCompositor;
     private SpriteVisual? _shadowVisual;
     private DropShadow? _shadowDropShadow;
+    private Compositor? _highlightCompositor;
+    private SpriteVisual? _highlightVisual;
+    private CompositionSurfaceBrush? _highlightBrush;
+    private int _highlightPixelWidth;
+    private int _highlightPixelHeight;
+    private double _highlightRasterization;
     private SpriteVisual? _frameShadowVisual;
     private DropShadow? _frameShadowDropShadow;
     private CompositionBrush? _frameShadowMask;
@@ -182,15 +190,21 @@ internal sealed class WindowsNavigator : Grid
             Child = _canvas,
         };
 
-        // 外层圆角投影垫在缩略图下方,按同尺寸圆角矩形 Alpha 遮罩投射。
+        // 外层圆角投影垫在缩略图下方,最顶层复用液态玻璃边缘高光勾出暗画面下的圆角轮廓。
         _shadowHost = new Grid
+        {
+            IsHitTestVisible = false,
+        };
+        _highlightHost = new Grid
         {
             IsHitTestVisible = false,
         };
         Children.Add(_shadowHost);
         Children.Add(_surface);
+        Children.Add(_highlightHost);
 
         InitializeOuterShadow();
+        InitializeRimHighlight();
         InitializeMaskedShadow(_frameShadowHost, _framePath.GetAlphaMask, Vector3.Zero, 3f,
             out _frameShadowVisual, out _frameShadowDropShadow, out _frameShadowMask, "导航图白框投影初始化失败");
         InitializeMaskedShadow(_percentShadowHost, _percent.GetAlphaMask, new Vector3(0f, 1f, 0f), 3f,
@@ -213,6 +227,13 @@ internal sealed class WindowsNavigator : Grid
 
     /// <summary>百分比文本(含 % 号)。</summary>
     public string PercentageText => _percent.Text;
+
+    /// <summary>最顶层液态玻璃边缘高光当前是否已激活（定向验收核对）。</summary>
+    internal bool HasRimHighlight => _highlightVisual is { Size: { X: > 0, Y: > 0 } }
+        && _highlightBrush?.Surface is not null;
+
+    /// <summary>边缘高光表面当前物理像素尺寸（定向验收核对）。</summary>
+    internal (int Width, int Height) HighlightPixelSize => (_highlightPixelWidth, _highlightPixelHeight);
 
     /// <summary>白框拖动请求：参数为显示朝向的归一化图像点，宿主据此把视口中心移过去。</summary>
     public Action<double, double>? CenterRequested { get; set; }
@@ -402,6 +423,7 @@ internal sealed class WindowsNavigator : Grid
         }
 
         UpdateOuterShadow(width, height, pixelWidth, pixelHeight, raster, style.CornerRadius);
+        UpdateRimHighlight(width, height, pixelWidth, pixelHeight, raster, style.CornerRadius);
 
         // 视觉框:常规倍率下与真实视口一致;高倍率下以真实视口中心扩到最小视觉边长并钳制在缩略图内。
         var visual = NavigationIndicatorGeometry.ComputeVisualViewportRect(
@@ -449,6 +471,11 @@ internal sealed class WindowsNavigator : Grid
             _shadowVisual.Size = Vector2.Zero;
         }
 
+        if (_highlightVisual is not null)
+        {
+            _highlightVisual.Size = Vector2.Zero;
+        }
+
         _pixelWidth = 0;
         _pixelHeight = 0;
         _rasterization = 0;
@@ -459,12 +486,12 @@ internal sealed class WindowsNavigator : Grid
         Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>窗口关闭时释放缩略图与合成投影资源。</summary>
+    /// <summary>窗口关闭时释放缩略图与合成视觉资源。</summary>
     internal void Detach()
     {
         _percent.SizeChanged -= OnPercentSizeChanged;
         Reset();
-        ReleaseShadowResources();
+        ReleaseCompositionResources();
     }
 
     private void OnPercentSizeChanged(object sender, SizeChangedEventArgs e)
@@ -528,6 +555,27 @@ internal sealed class WindowsNavigator : Grid
         }
     }
 
+    private void InitializeRimHighlight()
+    {
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(_highlightHost).Compositor;
+            var brush = compositor.CreateSurfaceBrush();
+            brush.Stretch = CompositionStretch.Fill;
+            brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
+            var visual = compositor.CreateSpriteVisual();
+            visual.Brush = brush;
+            ElementCompositionPreview.SetElementChildVisual(_highlightHost, visual);
+            _highlightCompositor = compositor;
+            _highlightBrush = brush;
+            _highlightVisual = visual;
+        }
+        catch (Exception ex)
+        {
+            NativeStartupLog.Fail("导航图边缘高光初始化失败", ex);
+        }
+    }
+
     private static void InitializeMaskedShadow(
         Grid host,
         Func<CompositionBrush> getMask,
@@ -580,6 +628,47 @@ internal sealed class WindowsNavigator : Grid
         }
 
         EnsureShadowMask(pixelWidth, pixelHeight, raster, cornerRadius);
+    }
+
+    private void UpdateRimHighlight(double width, double height, int pixelWidth, int pixelHeight, double raster,
+        double cornerRadius)
+    {
+        if (_highlightVisual is null || _highlightBrush is null || _highlightCompositor is null)
+        {
+            return;
+        }
+
+        if (pixelWidth <= 0 || pixelHeight <= 0)
+        {
+            _highlightVisual.Size = Vector2.Zero;
+            return;
+        }
+
+        if (_highlightBrush.Surface is null
+            || _highlightPixelWidth != pixelWidth
+            || _highlightPixelHeight != pixelHeight
+            || Math.Abs(_highlightRasterization - raster) >= 0.001)
+        {
+            var surface = WindowsGlassHighlightCache.TryGetHighlightSurface(
+                _highlightCompositor,
+                pixelWidth,
+                pixelHeight,
+                (float)(cornerRadius * raster),
+                (float)raster,
+                WindowsGlassHighlightVariant.Neutral);
+            if (surface is null)
+            {
+                _highlightVisual.Size = Vector2.Zero;
+                return;
+            }
+
+            _highlightBrush.Surface = surface;
+            _highlightPixelWidth = pixelWidth;
+            _highlightPixelHeight = pixelHeight;
+            _highlightRasterization = raster;
+        }
+
+        _highlightVisual.Size = new Vector2((float)width, (float)height);
     }
 
     private void EnsureShadowMask(int pixelWidth, int pixelHeight, double raster, double cornerRadius)
@@ -643,9 +732,10 @@ internal sealed class WindowsNavigator : Grid
         }
     }
 
-    private void ReleaseShadowResources()
+    private void ReleaseCompositionResources()
     {
         DetachChildVisual(_shadowHost);
+        DetachChildVisual(_highlightHost);
         DetachChildVisual(_frameShadowHost);
         DetachChildVisual(_percentShadowHost);
 
@@ -660,6 +750,16 @@ internal sealed class WindowsNavigator : Grid
         _shadowGraphicsDevice?.Dispose();
         _shadowGraphicsDevice = null;
         _shadowCompositor = null;
+
+        // 高光表面归 WindowsGlassHighlightCache 共享缓存所有,这里只释放本实例持有的画刷与视觉节点。
+        _highlightVisual?.Dispose();
+        _highlightVisual = null;
+        _highlightBrush?.Dispose();
+        _highlightBrush = null;
+        _highlightCompositor = null;
+        _highlightPixelWidth = 0;
+        _highlightPixelHeight = 0;
+        _highlightRasterization = 0;
 
         _frameShadowMask?.Dispose();
         _frameShadowMask = null;

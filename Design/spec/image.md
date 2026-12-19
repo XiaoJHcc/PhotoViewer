@@ -72,7 +72,7 @@
 | 元素 | 规则 |
 |---|---|
 | 位置 | 主图适应区右下角，距右/底 `nav.margin`；适应区已扣除栏位与安全区，不重复扣减 |
-| 宿主与形态 | 无边框、无内边距，外轮廓即为圆角缩略图本体，外层承接轻柔投影（色 `color.nav.shadow`，模糊 `nav.shadow.blur` 12 / 紧凑 `nav.compact.shadow.blur` 8，纵偏 `nav.shadow.offsetY` 4 / 紧凑 `nav.compact.shadow.offsetY` 3）。宽形态长边 `nav.longEdge`、圆角 `nav.cornerRadius`；手机形态（`ScreenForm != Wide`）取紧凑版长边 `nav.compact.longEdge`、圆角 `nav.compact.cornerRadius` |
+| 宿主与形态 | 无不透明外框、无内边距，外轮廓即为圆角缩略图本体；外缘沿圆角轮廓叠加细微边缘高光（复用对应平台的原生浮窗边框或与主屏玻璃按钮同源的液态玻璃边缘高光，确保暗底与暗图下轮廓可辨、不改变缩略图占位），外层承接轻柔投影（色 `color.nav.shadow`，模糊 `nav.shadow.blur` 12 / 紧凑 `nav.compact.shadow.blur` 8，纵偏 `nav.shadow.offsetY` 4 / 紧凑 `nav.compact.shadow.offsetY` 3）。宽形态长边 `nav.longEdge`、圆角 `nav.cornerRadius`；手机形态（`ScreenForm != Wide`）取紧凑版长边 `nav.compact.longEdge`、圆角 `nav.compact.cornerRadius` |
 | 缩略图 | 按显示朝向等比缩小并按宿主圆角裁切；取当前展示产物（含雾天增强图），不二次解码文件；只在产物、方向或导航图尺寸变化时重出，不重画全分辨率图 |
 | 可见框 | 白色 `color.nav.frame`、厚 `nav.frame.thickness`/ 紧凑 `nav.compact.frame.thickness`，配轻暗影保亮底可读；比例与位置随每帧同步，高倍率下以真实视口为中心保持不小于 `nav.frame.minExtent`/ 紧凑 `nav.compact.frame.minExtent`的最小视觉边长并钳制于缩略图内。四角采用**容器同心圆角**：内部保持最小圆角 `nav.frame.minCornerRadius`/ 紧凑 `nav.compact.frame.minCornerRadius`，靠近或贴紧缩略图边角时按 `r = clamp(max(R - max(dx, dy), rMin), 0, min(w, h) / 2)`（Apple 端用系统原生同心圆角）自动贴合外圆角、永不被裁切 |
 | 百分比 | 与 IMAGE-04 同口径，叠于缩略图内部底部居中（位于可见框之上、不拦截触摸）；等宽数字半粗，字号 `nav.percent.fontSize`/ 紧凑 `nav.compact.percent.fontSize`，行高 `nav.label.height`/ 紧凑 `nav.compact.label.height`，距底 `nav.percent.bottomInset`/ 紧凑 `nav.compact.percent.bottomInset`，左右内边距 `nav.percent.horizontalInset`/ 紧凑 `nav.compact.percent.horizontalInset`；缩略图底部置渐暗保护层（高 `nav.scrim.height` 24 / 紧凑 `nav.compact.scrim.height` 18，透明渐变至 `color.nav.scrim`）位于缩略图之上、可见框之下，文字另配柔和投影 |
@@ -82,7 +82,7 @@
 - 拖动只在非适应态有效（导航图本来就只在该状态显示）；视口中心按 IMAGE-05 的钳制规则停在合法范围，框始终留在缩略图内。
 - 滚轮/触控板捏合仍归主图缩放，不被导航图吞掉；导航图不参与窗口拖动与翻页手势。
 - **必须**：导航图只接收单指或鼠标拖动；拖动中出现第二指（无论落在主图还是导航图）时立即取消导航图拖动，把两指交给主图捏合缩放，捏合锚点取两指中点。
-- 平台差异见 platforms.md（`IMAGE-06@android`）。
+- 平台差异见 platforms.md（`IMAGE-06@android`、`IMAGE-06@web`）。
 
 ## IMAGE-07 雾天增强 · 必须
 
