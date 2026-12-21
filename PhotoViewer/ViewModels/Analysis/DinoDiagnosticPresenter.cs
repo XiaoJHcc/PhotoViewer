@@ -112,7 +112,9 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     /// <param name="file">目标照片;null 时清空。</param>
     public void SetSource(ImageFile? file)
     {
-        _cts?.Cancel();
+        var previous = _cts;
+        previous?.Cancel();
+        previous?.Dispose();
         var cts = new CancellationTokenSource();
         _cts = cts;
         _ = LoadAsync(file, cts.Token);
@@ -198,11 +200,19 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         try
         {
             var cached = await AnalysisDataReader.TryReadAsync(file, ct).ConfigureAwait(false);
+            bool hasCachedCv = cached.Cv != null && cached.CvImageWidth > 0 && cached.CvImageHeight > 0;
             var dinoTaskDecode = ThumbnailService.GetThumbnailAsync(file.File, DinoShortSide);
-            var cvTaskDecode = BitmapLoader.GetBitmapAsync(file.File);
-            await Task.WhenAll(dinoTaskDecode, cvTaskDecode).ConfigureAwait(false);
-            dinoBitmap = dinoTaskDecode.Result;
-            cvBitmap = cvTaskDecode.Result;
+            if (hasCachedCv)
+            {
+                dinoBitmap = await dinoTaskDecode.ConfigureAwait(false);
+            }
+            else
+            {
+                var cvTaskDecode = BitmapLoader.GetBitmapAsync(file.File);
+                await Task.WhenAll(dinoTaskDecode, cvTaskDecode).ConfigureAwait(false);
+                dinoBitmap = dinoTaskDecode.Result;
+                cvBitmap = cvTaskDecode.Result;
+            }
 
             if (dinoBitmap == null)
             {
@@ -216,10 +226,22 @@ public sealed class DinoDiagnosticPresenter : IDisposable
             int bh = dinoBitmap.Height;
             double ratio = bh > 0 ? (double)bw / bh : 1.0;
 
-            using var cvSource = ColorEngine.ToAnalysisSrgb8(cvBitmap ?? dinoBitmap);
-            int cvW = cached.Cv != null && cached.CvImageWidth > 0 ? cached.CvImageWidth : cvSource.Width;
-            int cvH = cached.Cv != null && cached.CvImageHeight > 0 ? cached.CvImageHeight : cvSource.Height;
-            var cv = cached.Cv ?? await CvGridExtractor.ExtractAsync(cvSource, ct).ConfigureAwait(false);
+            CvGridResult cv;
+            int cvW;
+            int cvH;
+            if (hasCachedCv)
+            {
+                cv = cached.Cv!;
+                cvW = cached.CvImageWidth;
+                cvH = cached.CvImageHeight;
+            }
+            else
+            {
+                using var cvSource = ColorEngine.ToAnalysisSrgb8(cvBitmap ?? dinoBitmap);
+                cv = cached.Cv ?? await CvGridExtractor.ExtractAsync(cvSource, ct).ConfigureAwait(false);
+                cvW = cached.Cv != null && cached.CvImageWidth > 0 ? cached.CvImageWidth : cvSource.Width;
+                cvH = cached.Cv != null && cached.CvImageHeight > 0 ? cached.CvImageHeight : cvSource.Height;
+            }
 
             float[]? patches = cached.Patches;
             if (patches == null)
@@ -244,7 +266,6 @@ public sealed class DinoDiagnosticPresenter : IDisposable
             }
 
             var thumbnail = dinoBitmap;
-            _patchTokens = patches;
             handedOff = true;
 
             Post(() =>
@@ -258,6 +279,7 @@ public sealed class DinoDiagnosticPresenter : IDisposable
                     cosine?.Dispose();
                     return;
                 }
+                _patchTokens = patches;
                 SwapThumbnail(thumbnail);
                 AspectRatio = ratio > 0 ? ratio : 1.0;
                 CrosshairU = null;
@@ -287,7 +309,13 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         }
         finally
         {
-            if (!handedOff) dinoBitmap?.Dispose();
+            if (!handedOff)
+            {
+                dinoBitmap?.Dispose();
+                sharpness?.Dispose();
+                pca?.Dispose();
+                cosine?.Dispose();
+            }
             // CV 大图经 GetBitmapAsync 取得调用方租约,用完归还(缓存仍持有自己那份)
             cvBitmap?.Release();
         }

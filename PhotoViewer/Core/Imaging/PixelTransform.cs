@@ -1,4 +1,7 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace PhotoViewer.Core.Imaging;
 
@@ -43,28 +46,118 @@ public static class PixelTransform
             throw new ArgumentException("目标缓冲不足", nameof(destination));
 
         int sw = source.Width, sh = source.Height;
-        for (int y = 0; y < height; y++)
+        if (sw <= 0 || sh <= 0) return;
+
+        // 先把方向折算成源行到目标缓冲的扫描参数,像素循环内不再分支。
+        long destinationStart, destinationRowStep, destinationPixelStep;
+        switch ((rotationCw, mirror))
         {
-            long row = (long)y * destinationStride;
-            for (int x = 0; x < width; x++)
+            case (0, false):
+                destinationStart = 0;
+                destinationRowStep = destinationStride;
+                destinationPixelStep = bpp;
+                break;
+            case (0, true):
+                destinationStart = (long)(sw - 1) * bpp;
+                destinationRowStep = destinationStride;
+                destinationPixelStep = -bpp;
+                break;
+            case (90, false):
+                destinationStart = (long)(sh - 1) * bpp;
+                destinationRowStep = -bpp;
+                destinationPixelStep = destinationStride;
+                break;
+            case (90, true):
+                destinationStart = (long)(sw - 1) * destinationStride + (long)(sh - 1) * bpp;
+                destinationRowStep = -bpp;
+                destinationPixelStep = -destinationStride;
+                break;
+            case (180, false):
+                destinationStart = (long)(sh - 1) * destinationStride + (long)(sw - 1) * bpp;
+                destinationRowStep = -destinationStride;
+                destinationPixelStep = -bpp;
+                break;
+            case (180, true):
+                destinationStart = (long)(sh - 1) * destinationStride;
+                destinationRowStep = -destinationStride;
+                destinationPixelStep = bpp;
+                break;
+            case (270, false):
+                destinationStart = (long)(sw - 1) * destinationStride;
+                destinationRowStep = bpp;
+                destinationPixelStep = -destinationStride;
+                break;
+            default:
+                destinationStart = 0;
+                destinationRowStep = bpp;
+                destinationPixelStep = destinationStride;
+                break;
+        }
+
+        bool parallel = sh >= 128 && (long)sw * sh >= 262_144;
+        if (bpp == 4)
+        {
+            RotatePixels<uint>(source.Pixels, source.Stride, destination, sw, sh,
+                destinationStart, destinationRowStep, destinationPixelStep, parallel);
+        }
+        else if (bpp == 8)
+        {
+            RotatePixels<ulong>(source.Pixels, source.Stride, destination, sw, sh,
+                destinationStart, destinationRowStep, destinationPixelStep, parallel);
+        }
+        else
+        {
+            RotateBytes(source.Pixels, source.Stride, destination, sw, sh, bpp,
+                destinationStart, destinationRowStep, destinationPixelStep, parallel);
+        }
+    }
+
+    private static void RotatePixels<TPixel>(
+        byte[] source, int sourceStride, byte[] destination,
+        int sw, int sh, long destinationStart, long destinationRowStep, long destinationPixelStep, bool parallel)
+        where TPixel : unmanaged
+    {
+        int bpp = Unsafe.SizeOf<TPixel>();
+
+        void ProcessRow(int y)
+        {
+            ref byte sourceRef = ref MemoryMarshal.GetArrayDataReference(source);
+            ref byte destinationRef = ref MemoryMarshal.GetArrayDataReference(destination);
+            long sourceOffset = (long)y * sourceStride;
+            long destinationOffset = destinationStart + (long)y * destinationRowStep;
+            for (var x = 0; x < sw; x++)
             {
-                // 与画布版同一变换（先水平镜像、再顺时针旋转）的整数逆映射。
-                var (sx, sy) = (rotationCw, mirror) switch
-                {
-                    (0, false) => (x, y),
-                    (0, true) => (sw - 1 - x, y),
-                    (90, false) => (y, sh - 1 - x),
-                    (90, true) => (sw - 1 - y, sh - 1 - x),
-                    (180, false) => (sw - 1 - x, sh - 1 - y),
-                    (180, true) => (x, sh - 1 - y),
-                    (270, false) => (sw - 1 - y, x),
-                    _ => (y, x),
-                };
-                long sourceOffset = (long)sy * source.Stride + (long)sx * bpp;
-                long targetOffset = row + (long)x * bpp;
-                for (int i = 0; i < bpp; i++) destination[targetOffset + i] = source.Pixels[sourceOffset + i];
+                Unsafe.WriteUnaligned(
+                    ref Unsafe.AddByteOffset(ref destinationRef, (nint)destinationOffset),
+                    Unsafe.ReadUnaligned<TPixel>(ref Unsafe.AddByteOffset(ref sourceRef, (nint)sourceOffset)));
+                sourceOffset += bpp;
+                destinationOffset += destinationPixelStep;
             }
         }
+
+        if (parallel) Parallel.For(0, sh, ProcessRow);
+        else for (var y = 0; y < sh; y++) ProcessRow(y);
+    }
+
+    private static void RotateBytes(
+        byte[] source, int sourceStride, byte[] destination,
+        int sw, int sh, int bpp, long destinationStart, long destinationRowStep, long destinationPixelStep, bool parallel)
+    {
+        void ProcessRow(int y)
+        {
+            long sourceOffset = (long)y * sourceStride;
+            long destinationOffset = destinationStart + (long)y * destinationRowStep;
+            for (var x = 0; x < sw; x++)
+            {
+                for (var i = 0; i < bpp; i++)
+                    destination[destinationOffset + i] = source[sourceOffset + i];
+                sourceOffset += bpp;
+                destinationOffset += destinationPixelStep;
+            }
+        }
+
+        if (parallel) Parallel.For(0, sh, ProcessRow);
+        else for (var y = 0; y < sh; y++) ProcessRow(y);
     }
 
     /// <summary>Rgb24 → Bgra32（alpha 置 255），无重采样，行的字节序改变、色彩语义不变。</summary>

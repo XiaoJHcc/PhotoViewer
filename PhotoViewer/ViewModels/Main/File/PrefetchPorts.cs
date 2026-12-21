@@ -84,12 +84,13 @@ internal sealed class PrefetchAnalysisPrewarmer : IPrefetchAnalysisPrewarmer
             if (string.IsNullOrEmpty(fingerprint)) return;
             if (AnalysisResultCache.TryGet(fingerprint) != null) return;
 
+            long epoch = AnalysisResultCache.CaptureEpoch();
             var data = await AnalysisDataReader.ReadByFingerprintAsync(fingerprint, cancellationToken)
                 .ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested) return;
 
             var entry = AnalysisComputer.Compute(data);
-            AnalysisResultCache.Put(fingerprint, entry);
+            AnalysisResultCache.Put(fingerprint, entry, epoch);
         }
         catch (OperationCanceledException) { /* 取消正常 */ }
         catch (Exception ex)

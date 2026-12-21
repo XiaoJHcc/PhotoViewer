@@ -54,7 +54,9 @@ public sealed class CvDiagnosticPresenter : IDisposable
 
     public void SetSource(ImageFile? file)
     {
-        _cts?.Cancel();
+        var previous = _cts;
+        previous?.Cancel();
+        previous?.Dispose();
         var cts = new CancellationTokenSource();
         _cts = cts;
         _ = LoadAsync(file, cts.Token);
@@ -108,11 +110,19 @@ public sealed class CvDiagnosticPresenter : IDisposable
         try
         {
             var cached = await AnalysisDataReader.TryReadAsync(file, ct).ConfigureAwait(false);
+            bool hasCachedCv = cached.Cv != null && cached.CvImageWidth > 0 && cached.CvImageHeight > 0;
             var thumbnailTask = ThumbnailService.GetThumbnailAsync(file.File, ThumbnailShortSide);
-            var cvTask = BitmapLoader.GetBitmapAsync(file.File);
-            await Task.WhenAll(thumbnailTask, cvTask).ConfigureAwait(false);
-            thumbnail = thumbnailTask.Result;
-            cvBitmap = cvTask.Result;
+            if (hasCachedCv)
+            {
+                thumbnail = await thumbnailTask.ConfigureAwait(false);
+            }
+            else
+            {
+                var cvTask = BitmapLoader.GetBitmapAsync(file.File);
+                await Task.WhenAll(thumbnailTask, cvTask).ConfigureAwait(false);
+                thumbnail = thumbnailTask.Result;
+                cvBitmap = cvTask.Result;
+            }
             if (thumbnail == null)
             {
                 Post(() => ClearAll(Strings.Tools.DiagStatusUndecodable), ct);
@@ -120,10 +130,22 @@ public sealed class CvDiagnosticPresenter : IDisposable
             }
 
             ct.ThrowIfCancellationRequested();
-            using var cvSource = ColorEngine.ToAnalysisSrgb8(cvBitmap ?? thumbnail);
-            var cv = cached.Cv ?? await CvGridExtractor.ExtractAsync(cvSource, ct).ConfigureAwait(false);
-            int cvW = cached.Cv != null && cached.CvImageWidth > 0 ? cached.CvImageWidth : cvSource.Width;
-            int cvH = cached.Cv != null && cached.CvImageHeight > 0 ? cached.CvImageHeight : cvSource.Height;
+            CvGridResult cv;
+            int cvW;
+            int cvH;
+            if (hasCachedCv)
+            {
+                cv = cached.Cv!;
+                cvW = cached.CvImageWidth;
+                cvH = cached.CvImageHeight;
+            }
+            else
+            {
+                using var cvSource = ColorEngine.ToAnalysisSrgb8(cvBitmap ?? thumbnail);
+                cv = cached.Cv ?? await CvGridExtractor.ExtractAsync(cvSource, ct).ConfigureAwait(false);
+                cvW = cached.Cv != null && cached.CvImageWidth > 0 ? cached.CvImageWidth : cvSource.Width;
+                cvH = cached.Cv != null && cached.CvImageHeight > 0 ? cached.CvImageHeight : cvSource.Height;
+            }
             float diagonal = MathF.Sqrt((float)cvW * cvW + (float)cvH * cvH);
             sharpness = HeatmapBitmapBuilder.BuildViridis(CvHeatmap.BuildSharpness(cv), CvGridPixels, CvGridPixels);
             var shakeField = CvHeatmap.BuildShakeField(cv, diagonal);
@@ -161,7 +183,11 @@ public sealed class CvDiagnosticPresenter : IDisposable
         }
         finally
         {
-            if (!handedOff) thumbnail?.Dispose();
+            if (!handedOff)
+            {
+                thumbnail?.Dispose();
+                sharpness?.Dispose();
+            }
             cvBitmap?.Release();
         }
     }

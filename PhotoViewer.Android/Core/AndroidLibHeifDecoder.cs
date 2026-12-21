@@ -129,9 +129,6 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
     {
         var reasons = new System.Text.StringBuilder();
         var bytes = await FastHeifDecoder.ReadAllBytesAsync(file).ConfigureAwait(false);
-        // 容器方向：null = 读不了（此时容器内嵌 JPEG item 的存储方向无法证明，不能当已摆正使用）。
-        int? containerOrientation = HeifContainer.TryParse(bytes, out _)?.ExifOrientation;
-        var identity = containerOrientation == 1;
 
         // 1) 胶片缩略图/导航图直接解相机写进容器的小图，不动主图。
         if (maxSize is int thumbnailLimit && thumbnailLimit <= ContainerThumbnailMaxLongEdge)
@@ -187,11 +184,17 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
             var fallback = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(() =>
             {
                 // 缩略图请求优先用容器内的 JPEG item（相机自己渲染的小图），避免全图软解；
-                // 该 item 的存储方向未知，只在容器方向恒等时才用。
-                if (identity && maxSize is <= ContainerThumbnailMaxLongEdge)
+                // 该 item 的存储方向未知，只在容器方向恒等时才用；容器方向只在真正需要判断时解析，
+                // 避免快速路径已自行解析容器时再重复解析整份容器并构造 Annex-B 码流。
+                if (maxSize is <= ContainerThumbnailMaxLongEdge)
                 {
-                    var thumb = LoadEmbeddedJpegThumbnail(bytes);
-                    if (thumb != null) return new HeifDecodeResult(thumb, null);
+                    // 容器方向：null = 读不了（此时容器内嵌 JPEG item 的存储方向无法证明，不能当已摆正使用）。
+                    int? containerOrientation = HeifContainer.TryParse(bytes, out _)?.ExifOrientation;
+                    if (containerOrientation == 1)
+                    {
+                        var thumb = LoadEmbeddedJpegThumbnail(bytes);
+                        if (thumb != null) return new HeifDecodeResult(thumb, null);
+                    }
                 }
                 return LibHeifFallback.Decode(
                     bytes,

@@ -231,7 +231,11 @@ public static class DinoFeatureCache
         public void Trim(PressureLevel level)
         {
             if (level < PressureLevel.Warning) return;
-            lock (_cacheLock) _memoryCache.Clear();
+            lock (_cacheLock)
+            {
+                Interlocked.Increment(ref _cacheEpoch);
+                _memoryCache.Clear();
+            }
         }
     }
 

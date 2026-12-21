@@ -62,6 +62,12 @@ internal sealed class BitmapCacheStore
 
     private readonly ConcurrentDictionary<BitmapCacheKey, BitmapCacheItem> _cache = new();
 
+    // 分区计数与字节账随字典变更在同一次 EvictionGate 临界区内更新，读侧 O(1)。
+    private int _fullCount;
+    private long _fullSize;
+    private int _thumbCount;
+    private long _thumbSize;
+
     private int _thumbMaxCount = 2000;
     private long _thumbMaxBytes = 256L * 1024 * 1024; // 256 MB
 
@@ -74,22 +80,22 @@ internal sealed class BitmapCacheStore
     internal bool IsEmpty => _cache.IsEmpty;
 
     /// <summary>全部分区合计张数。</summary>
-    internal int Count => _cache.Count;
+    internal int Count => FullCount + ThumbCount;
 
     /// <summary>全部分区合计字节数。</summary>
-    internal long SizeBytes => _cache.Values.Sum(item => item.Size);
+    internal long SizeBytes => FullSize + ThumbSize;
 
     /// <summary>主分区(Full/Proxy)当前张数。</summary>
-    internal int FullCount => _cache.Count(kv => kv.Value.SizeClass != ImageSizeClass.Thumb);
+    internal int FullCount => Volatile.Read(ref _fullCount);
 
     /// <summary>主分区(Full/Proxy)当前字节数。</summary>
-    internal long FullSize => _cache.Where(kv => kv.Value.SizeClass != ImageSizeClass.Thumb).Sum(kv => kv.Value.Size);
+    internal long FullSize => Interlocked.Read(ref _fullSize);
 
     /// <summary>缩略图分区当前张数。</summary>
-    internal int ThumbCount => _cache.Count(kv => kv.Value.SizeClass == ImageSizeClass.Thumb);
+    internal int ThumbCount => Volatile.Read(ref _thumbCount);
 
     /// <summary>缩略图分区当前字节数。</summary>
-    internal long ThumbSize => _cache.Where(kv => kv.Value.SizeClass == ImageSizeClass.Thumb).Sum(kv => kv.Value.Size);
+    internal long ThumbSize => Interlocked.Read(ref _thumbSize);
 
     /// <summary>缩略图分区张数上限。</summary>
     internal int ThumbMaxCount
@@ -213,26 +219,39 @@ internal sealed class BitmapCacheStore
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Proxy);
         var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Proxy);
-        while (true)
+        bool added = true;
+        DecodedImage result = image;
+        BitmapCacheItem? replaced = null;
+        lock (EvictionGate)
         {
-            if (_cache.TryGetValue(key, out var old))
+            while (true)
             {
-                // 同路径不同目标尺寸/编码可并发：小的或低保真度的代理不得降级已有产物，也不能覆盖时遗失缓存租约。
-                if (!Supersedes(image, old.Image))
+                if (_cache.TryGetValue(key, out var old))
                 {
-                    image.Release();
-                    inserted = false;
-                    return old.Image;
+                    // 同路径不同目标尺寸/编码可并发：小的或低保真度的代理不得降级已有产物，也不能覆盖时遗失缓存租约。
+                    if (!Supersedes(image, old.Image))
+                    {
+                        added = false;
+                        result = old.Image;
+                        break;
+                    }
+                    if (!_cache.TryUpdate(key, replacement, old)) continue;
+                    NoteReplaced(old.SizeClass, old.Size, replacement.Size);
+                    replaced = old;
+                    break;
                 }
-                if (!_cache.TryUpdate(key, replacement, old)) continue;
-                old.Image.Release();
-                break;
+                if (_cache.TryAdd(key, replacement))
+                {
+                    NoteAdded(replacement.SizeClass, replacement.Size);
+                    break;
+                }
             }
-            if (_cache.TryAdd(key, replacement)) break;
         }
-        inserted = true;
-        PublishAdded(filePath, ImageSizeClass.Proxy);
-        return image;
+        if (!added) image.Release();
+        replaced?.Image.Release();
+        inserted = added;
+        if (added) PublishAdded(filePath, ImageSizeClass.Proxy);
+        return result;
     }
 
     /// <summary>写入 Full 档：同键若有并发收尾的旧条目则原子替换并归还旧条目的缓存租约。</summary>
@@ -240,16 +259,26 @@ internal sealed class BitmapCacheStore
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Full);
         var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Full);
-        while (true)
+        BitmapCacheItem? replaced = null;
+        lock (EvictionGate)
         {
-            if (_cache.TryGetValue(key, out var old))
+            while (true)
             {
-                if (!_cache.TryUpdate(key, replacement, old)) continue;
-                old.Image.Release();
-                break;
+                if (_cache.TryGetValue(key, out var old))
+                {
+                    if (!_cache.TryUpdate(key, replacement, old)) continue;
+                    NoteReplaced(old.SizeClass, old.Size, replacement.Size);
+                    replaced = old;
+                    break;
+                }
+                if (_cache.TryAdd(key, replacement))
+                {
+                    NoteAdded(replacement.SizeClass, replacement.Size);
+                    break;
+                }
             }
-            if (_cache.TryAdd(key, replacement)) break;
         }
+        replaced?.Image.Release();
         PublishAdded(filePath, ImageSizeClass.Full);
     }
 
@@ -258,16 +287,26 @@ internal sealed class BitmapCacheStore
     {
         var key = new BitmapCacheKey(filePath, ImageSizeClass.Thumb);
         var replacement = new BitmapCacheItem(image, filePath, ImageSizeClass.Thumb);
-        while (true)
+        BitmapCacheItem? replaced = null;
+        lock (EvictionGate)
         {
-            if (_cache.TryGetValue(key, out var old))
+            while (true)
             {
-                if (!_cache.TryUpdate(key, replacement, old)) continue;
-                old.Image.Release();
-                break;
+                if (_cache.TryGetValue(key, out var old))
+                {
+                    if (!_cache.TryUpdate(key, replacement, old)) continue;
+                    NoteReplaced(old.SizeClass, old.Size, replacement.Size);
+                    replaced = old;
+                    break;
+                }
+                if (_cache.TryAdd(key, replacement))
+                {
+                    NoteAdded(replacement.SizeClass, replacement.Size);
+                    break;
+                }
             }
-            if (_cache.TryAdd(key, replacement)) break;
         }
+        replaced?.Image.Release();
         PublishAdded(filePath, ImageSizeClass.Thumb);
     }
 
@@ -275,7 +314,7 @@ internal sealed class BitmapCacheStore
     internal void Remove(string filePath, ImageSizeClass sizeClass)
     {
         var key = new BitmapCacheKey(filePath, sizeClass);
-        if (!_cache.TryRemove(key, out var item)) return;
+        if (!TryRemove(key, out var item)) return;
         PublishRemoved([(key, item)]);
     }
 
@@ -303,7 +342,15 @@ internal sealed class BitmapCacheStore
     }
 
     /// <summary>原子移除单个条目（批量淘汰路径先收集再统一发布）。</summary>
-    internal bool TryRemove(BitmapCacheKey key, out BitmapCacheItem item) => _cache.TryRemove(key, out item!);
+    internal bool TryRemove(BitmapCacheKey key, out BitmapCacheItem item)
+    {
+        lock (EvictionGate)
+        {
+            if (!_cache.TryRemove(key, out item!)) return false;
+            NoteRemoved(item.SizeClass, item.Size);
+            return true;
+        }
+    }
 
     /// <summary>按淘汰键移除:UI 线程发事件,租约直接归还。</summary>
     internal void Evict(IEnumerable<KeyValuePair<BitmapCacheKey, BitmapCacheItem>> range)
@@ -311,7 +358,7 @@ internal sealed class BitmapCacheStore
         var removed = new List<(BitmapCacheKey Key, BitmapCacheItem Item)>();
         foreach (var kv in range)
         {
-            if (_cache.TryRemove(kv.Key, out var item))
+            if (TryRemove(kv.Key, out var item))
                 removed.Add((kv.Key, item));
         }
         PublishRemoved(removed);
@@ -345,7 +392,61 @@ internal sealed class BitmapCacheStore
     /// 供 CoreContractCheck 构造默认策略无法产出的缓存状态（Bgra32 条目、压力修剪排名）。
     /// </summary>
     internal void InjectEntryForTest(string filePath, ImageSizeClass sizeClass, DecodedImage image)
-        => _cache[new BitmapCacheKey(filePath, sizeClass)] = new BitmapCacheItem(image, filePath, sizeClass);
+    {
+        var key = new BitmapCacheKey(filePath, sizeClass);
+        var replacement = new BitmapCacheItem(image, filePath, sizeClass);
+        lock (EvictionGate)
+        {
+            if (_cache.TryGetValue(key, out var old))
+            {
+                _cache[key] = replacement;
+                NoteReplaced(old.SizeClass, old.Size, replacement.Size);
+            }
+            else
+            {
+                _cache[key] = replacement;
+                NoteAdded(replacement.SizeClass, replacement.Size);
+            }
+        }
+    }
+
+    private void NoteAdded(ImageSizeClass sizeClass, long size)
+    {
+        if (sizeClass == ImageSizeClass.Thumb)
+        {
+            Interlocked.Increment(ref _thumbCount);
+            Interlocked.Add(ref _thumbSize, size);
+        }
+        else
+        {
+            Interlocked.Increment(ref _fullCount);
+            Interlocked.Add(ref _fullSize, size);
+        }
+    }
+
+    private void NoteRemoved(ImageSizeClass sizeClass, long size)
+    {
+        if (sizeClass == ImageSizeClass.Thumb)
+        {
+            Interlocked.Decrement(ref _thumbCount);
+            Interlocked.Add(ref _thumbSize, -size);
+        }
+        else
+        {
+            Interlocked.Decrement(ref _fullCount);
+            Interlocked.Add(ref _fullSize, -size);
+        }
+    }
+
+    private void NoteReplaced(ImageSizeClass sizeClass, long oldSize, long newSize)
+    {
+        long delta = newSize - oldSize;
+        if (delta == 0) return;
+        if (sizeClass == ImageSizeClass.Thumb)
+            Interlocked.Add(ref _thumbSize, delta);
+        else
+            Interlocked.Add(ref _fullSize, delta);
+    }
 
     /// <summary>
     /// 已有产物是否足以满足本次代理请求：按本次目标的显示朝向解析所需长边（允许 ±1px 平台取整容差），

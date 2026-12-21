@@ -31,7 +31,10 @@ public static class DinoFeatureExtractor
     private static readonly object _sessionLock = new();
     private static readonly PriorityRunGate _runGate = new();
     private static int _backgroundRuns;   // 在途或排队的批量后台推理数（全局，跨执行流）
-    private static int _unloadPending;    // 1 = 已请求卸载，由持闸方在退出临界区时处理
+    private static int _unloadPending;    // 0 = 无，1 = 待处理卸载，2 = Critical 待处理卸载，由持闸方在退出临界区时处理
+    private const int UnloadPendingNone = 0;
+    private const int UnloadPendingDeferred = 1;
+    private const int UnloadPendingCritical = 2;
     private static Action<SessionOptions>? _configureSession;
     private static bool _gpuFailed;
     private static byte[]? _modelBytesOverride;
@@ -191,7 +194,7 @@ public static class DinoFeatureExtractor
     public static void UnloadSession()
     {
         using var lease = _runGate.Acquire(CancellationToken.None);
-        Interlocked.Exchange(ref _unloadPending, 0);
+        Interlocked.Exchange(ref _unloadPending, UnloadPendingNone);
         UnloadSessionCore();
     }
 
@@ -223,8 +226,10 @@ public static class DinoFeatureExtractor
                 try
                 {
                     using var lease = await _runGate.AcquireAsync(background: true, ct).ConfigureAwait(false);
-                    if (_session != null) return;
-                    await Task.Run(() => GetSession(), ct).ConfigureAwait(false);
+                    if (_session == null)
+                        await Task.Run(() => GetSession(), ct).ConfigureAwait(false);
+                    // 显式批量准备已确保可用会话：清除先前压力遗留的卸载意图，避免首次推理后又立刻卸载重建。
+                    Interlocked.Exchange(ref _unloadPending, UnloadPendingNone);
                     return;
                 }
                 catch (MemoryAdmissionException ex)
@@ -247,23 +252,44 @@ public static class DinoFeatureExtractor
         }
         finally
         {
-            Interlocked.Decrement(ref _backgroundRuns);
+            ExitBackgroundRun();
         }
     }
 
     /// <summary>非阻塞请求卸载：闸空闲就立刻卸载，否则留给下一次推理退出临界区时处理（Trim 不等在途推理）。</summary>
     private static void RequestUnload(PressureLevel level)
     {
-        // 有批量后台推理在途或排队时不卸载（Critical 例外）：建销会话的抖动会把整批拖慢。
-        if (level < PressureLevel.Critical && Volatile.Read(ref _backgroundRuns) > 0) return;
+        bool critical = level >= PressureLevel.Critical;
+        if (critical)
+            Interlocked.Exchange(ref _unloadPending, UnloadPendingCritical);
+        else
+            Interlocked.CompareExchange(ref _unloadPending, UnloadPendingDeferred, UnloadPendingNone);
 
-        // 先置位再尝试空闲卸载：持闸者可能刚处理完 pending 并释放，晚置位就没人再处理。
-        Interlocked.Exchange(ref _unloadPending, 1);
+        // 有批量后台推理在途或排队时只保留卸载意图（Critical 例外），待批量彻底结束后再补卸载。
+        if (!critical && Volatile.Read(ref _backgroundRuns) > 0) return;
+        TryUnloadWhenIdle();
+    }
+
+    /// <summary>闸空闲且无后台批量在途（或请求为 Critical）时消费卸载意图并释放会话。</summary>
+    private static void TryUnloadWhenIdle()
+    {
+        if (Volatile.Read(ref _unloadPending) == UnloadPendingNone) return;
         if (_runGate.TryAcquireIdle() is not { } lease) return;
         using (lease)
         {
-            if (Interlocked.Exchange(ref _unloadPending, 0) != 0) UnloadSessionCore();
+            int pending = Volatile.Read(ref _unloadPending);
+            if (pending == UnloadPendingNone) return;
+            if (pending == UnloadPendingDeferred && Volatile.Read(ref _backgroundRuns) > 0) return;
+            Interlocked.Exchange(ref _unloadPending, UnloadPendingNone);
+            UnloadSessionCore();
         }
+    }
+
+    /// <summary>退出一次批量后台占用；归零时补处理批量期间挂起的卸载意图。</summary>
+    private static void ExitBackgroundRun()
+    {
+        if (Interlocked.Decrement(ref _backgroundRuns) != 0) return;
+        TryUnloadWhenIdle();
     }
 
     // ---- 统一内存管控 ----
@@ -351,12 +377,19 @@ public static class DinoFeatureExtractor
             finally
             {
                 // 持闸处理待卸载，然后才释放：排队项接力时也不会让 Critical 一直等不到空闲。
-                if (Interlocked.Exchange(ref _unloadPending, 0) != 0) UnloadSessionCore();
+                int pending = Volatile.Read(ref _unloadPending);
+                if (pending == UnloadPendingCritical
+                    || (pending == UnloadPendingDeferred && Volatile.Read(ref _backgroundRuns) == 0))
+                {
+                    if (Interlocked.Exchange(ref _unloadPending, UnloadPendingNone) != UnloadPendingNone)
+                        UnloadSessionCore();
+                }
             }
         }
         finally
         {
-            if (background) Interlocked.Decrement(ref _backgroundRuns);
+            if (background) ExitBackgroundRun();
+            else TryUnloadWhenIdle();
         }
     }
 

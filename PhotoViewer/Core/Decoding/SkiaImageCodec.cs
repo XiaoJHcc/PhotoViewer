@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
 using System;
+using System.Buffers;
 using System.IO;
 using System.Runtime.InteropServices;
 using PhotoViewer.Core.Color;
@@ -712,78 +713,99 @@ public static class SkiaImageCodec
         var vertical = BuildWeights(sh, height);
 
         // 水平一遍:sw×sh → width×sh(浮点中间,避免半精度在多次加权里累积误差)
-        var intermediate = new float[checked(width * sh * 4)];
-        fixed (byte* sourcePixels = source.Pixels)
-        {
-            var rowBase = (ushort*)sourcePixels;
-            for (var y = 0; y < sh; y++)
-            {
-                var row = rowBase + (long)y * (source.Stride / 2);
-                var targetRow = (long)y * width * 4;
-                for (var x = 0; x < width; x++)
-                {
-                    var start = horizontal.Start[x];
-                    var count = horizontal.Taps[x];
-                    float r = 0, g = 0, b = 0, a = 0;
-                    for (var t = 0; t < count; t++)
-                    {
-                        var weight = horizontal.Values[start + t];
-                        var at = horizontal.Index[start + t] * 4;
-                        r += (float)BitConverter.UInt16BitsToHalf(row[at]) * weight;
-                        g += (float)BitConverter.UInt16BitsToHalf(row[at + 1]) * weight;
-                        b += (float)BitConverter.UInt16BitsToHalf(row[at + 2]) * weight;
-                        a += (float)BitConverter.UInt16BitsToHalf(row[at + 3]) * weight;
-                    }
-                    var at2 = targetRow + (long)x * 4;
-                    intermediate[at2] = r;
-                    intermediate[at2 + 1] = g;
-                    intermediate[at2 + 2] = b;
-                    intermediate[at2 + 3] = a;
-                }
-            }
-        }
-
-        // 垂直一遍:width×sh → width×height,并直接写半精度
-        var stride = checked(width * 8);
-        var buffer = ImageBufferPool.Rent(checked(stride * height));
+        var intermediate = ArrayPool<float>.Shared.Rent(checked(width * sh * 4));
         try
         {
-            fixed (float* mid = intermediate)
-            fixed (byte* targetPixels = buffer)
+            fixed (byte* sourcePixels = source.Pixels)
+            fixed (float* intermediatePixels = intermediate)
             {
-                for (var y = 0; y < height; y++)
+                var sourceAddress = (nint)sourcePixels;
+                var intermediateAddress = (nint)intermediatePixels;
+
+                unsafe void HorizontalRow(int y)
                 {
-                    var start = vertical.Start[y];
-                    var count = vertical.Taps[y];
-                    var targetRow = (ushort*)(targetPixels + (long)y * stride);
+                    var row = (ushort*)sourceAddress + (long)y * (source.Stride / 2);
+                    var targetRow = (long)y * width * 4;
+                    var target = (float*)intermediateAddress;
                     for (var x = 0; x < width; x++)
                     {
+                        var start = horizontal.Start[x];
+                        var count = horizontal.Taps[x];
                         float r = 0, g = 0, b = 0, a = 0;
                         for (var t = 0; t < count; t++)
                         {
-                            var weight = vertical.Values[start + t];
-                            var at = ((long)vertical.Index[start + t] * width + x) * 4;
-                            r += mid[at] * weight;
-                            g += mid[at + 1] * weight;
-                            b += mid[at + 2] * weight;
-                            a += mid[at + 3] * weight;
+                            var weight = horizontal.Values[start + t];
+                            var at = horizontal.Index[start + t] * 4;
+                            r += (float)BitConverter.UInt16BitsToHalf(row[at]) * weight;
+                            g += (float)BitConverter.UInt16BitsToHalf(row[at + 1]) * weight;
+                            b += (float)BitConverter.UInt16BitsToHalf(row[at + 2]) * weight;
+                            a += (float)BitConverter.UInt16BitsToHalf(row[at + 3]) * weight;
                         }
-                        var at2 = x * 4;
-                        targetRow[at2] = BitConverter.HalfToUInt16Bits((Half)r);
-                        targetRow[at2 + 1] = BitConverter.HalfToUInt16Bits((Half)g);
-                        targetRow[at2 + 2] = BitConverter.HalfToUInt16Bits((Half)b);
-                        targetRow[at2 + 3] = BitConverter.HalfToUInt16Bits((Half)a);
+                        var at2 = targetRow + (long)x * 4;
+                        target[at2] = r;
+                        target[at2 + 1] = g;
+                        target[at2 + 2] = b;
+                        target[at2 + 3] = a;
                     }
                 }
+
+                if ((long)width * sh >= 262_144) System.Threading.Tasks.Parallel.For(0, sh, HorizontalRow);
+                else for (var y = 0; y < sh; y++) HorizontalRow(y);
             }
 
-            return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.RgbaF16,
-                source.ColorSpace, source.SourceWidth, source.SourceHeight, source.Orientation, IccOf(source));
+            // 垂直一遍:width×sh → width×height,并直接写半精度
+            var stride = checked(width * 8);
+            var buffer = ImageBufferPool.Rent(checked(stride * height));
+            try
+            {
+                fixed (float* midPixels = intermediate)
+                fixed (byte* targetPixels = buffer)
+                {
+                    var midAddress = (nint)midPixels;
+                    var targetAddress = (nint)targetPixels;
+
+                    unsafe void VerticalRow(int y)
+                    {
+                        var mid = (float*)midAddress;
+                        var start = vertical.Start[y];
+                        var count = vertical.Taps[y];
+                        var targetRow = (ushort*)(targetAddress + (long)y * stride);
+                        for (var x = 0; x < width; x++)
+                        {
+                            float r = 0, g = 0, b = 0, a = 0;
+                            for (var t = 0; t < count; t++)
+                            {
+                                var weight = vertical.Values[start + t];
+                                var at = ((long)vertical.Index[start + t] * width + x) * 4;
+                                r += mid[at] * weight;
+                                g += mid[at + 1] * weight;
+                                b += mid[at + 2] * weight;
+                                a += mid[at + 3] * weight;
+                            }
+                            var at2 = x * 4;
+                            targetRow[at2] = BitConverter.HalfToUInt16Bits((Half)r);
+                            targetRow[at2 + 1] = BitConverter.HalfToUInt16Bits((Half)g);
+                            targetRow[at2 + 2] = BitConverter.HalfToUInt16Bits((Half)b);
+                            targetRow[at2 + 3] = BitConverter.HalfToUInt16Bits((Half)a);
+                        }
+                    }
+
+                    if ((long)width * height >= 262_144) System.Threading.Tasks.Parallel.For(0, height, VerticalRow);
+                    else for (var y = 0; y < height; y++) VerticalRow(y);
+                }
+
+                return ImageBufferPool.CreateImage(buffer, width, height, stride, PixelEncoding.RgbaF16,
+                    source.ColorSpace, source.SourceWidth, source.SourceHeight, source.Orientation, IccOf(source));
+            }
+            catch
+            {
+                ImageBufferPool.Return(buffer);
+                throw;
+            }
         }
-        catch
+        finally
         {
-            ImageBufferPool.Return(buffer);
-            throw;
+            ArrayPool<float>.Shared.Return(intermediate);
         }
     }
 

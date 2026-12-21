@@ -185,8 +185,11 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
     /// </summary>
     /// <param name="thumbScope">true = 只在 Thumb 分区选;false = 只在主分区(Full/Proxy)选。</param>
     internal List<KeyValuePair<BitmapCacheKey, BitmapCacheItem>> OrderForEviction(bool thumbScope)
+        => OrderForEviction(_retention, thumbScope);
+
+    private List<KeyValuePair<BitmapCacheKey, BitmapCacheItem>> OrderForEviction(
+        RetentionSnapshot snapshot, bool thumbScope)
     {
-        var snapshot = _retention;
         var list = _cache.Snapshot(thumbScope);
         list.Sort(new EvictionOrderComparer(snapshot.Rank));
         return list;
@@ -269,12 +272,21 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
             // P0/P1 可淘汰任意非当前条目；预取/后台只淘汰比目标更差的条目，绝不挤掉更重要条目
             bool canEvictAny = priority <= DecodePriority.P1_HighValue;
 
-            while (_cache.FullSize + MemoryGovernor.ReservedBytes > stopAt)
+            // 只取一次快照并排序，再按淘汰序顺序扫描到水位；避免每淘汰一条就重排整表。
+            var retention = _retention;
+            var ordered = OrderForEviction(retention, thumbScope: false);
+            List<(BitmapCacheKey Key, BitmapCacheItem Item)>? removed = null;
+            foreach (var kv in ordered)
             {
-                var victim = FindEvictable(thumbScope: false, targetRank, canEvictAny);
-                if (victim == null) break;
-                _cache.Evict([victim.Value]);
+                if (_cache.FullSize + MemoryGovernor.ReservedBytes <= stopAt) break;
+                int rank = RetentionRankOf(retention, kv.Key.Path);
+                if (rank == 0) continue;                        // 当前图不因容量被淘汰
+                if (!canEvictAny && !(rank > targetRank || (targetRank == int.MaxValue && rank == int.MaxValue)))
+                    continue;                                   // P2/P3 不得挤掉排名更好或同级的条目
+                if (!_cache.TryRemove(kv.Key, out var item)) continue;
+                (removed ??= []).Add((kv.Key, item));
             }
+            if (removed != null) _cache.PublishRemoved(removed);
 
             // P0 与准入豁免同口径:尽力清理后即放行,不因在途预载预留把主图挡在容量闸外。
             if (priority == DecodePriority.P0_Current) return true;
@@ -284,21 +296,6 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
         {
             _capacitySemaphore.Release();
         }
-    }
-
-    /// <summary>按淘汰序找第一个允许淘汰的条目（null = 没有可淘汰项）。</summary>
-    private KeyValuePair<BitmapCacheKey, BitmapCacheItem>? FindEvictable(
-        bool thumbScope, int targetRank, bool canEvictAny)
-    {
-        var snapshot = _retention;
-        foreach (var kv in OrderForEviction(thumbScope))
-        {
-            int rank = RetentionRankOf(snapshot, kv.Key.Path);
-            if (rank == 0) continue;                        // 当前图不因容量被淘汰
-            if (canEvictAny || rank > targetRank || (targetRank == int.MaxValue && rank == int.MaxValue))
-                return kv;
-        }
-        return null;
     }
 
     /// <summary>后台触发一次主分区清理（不阻塞调用方）。</summary>

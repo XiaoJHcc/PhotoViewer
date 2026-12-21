@@ -51,17 +51,16 @@ public static class CvGridExtractor
     {
         ArgumentNullException.ThrowIfNull(luma);
         if (luma.Length != w * h) throw new ArgumentException("luma length mismatch", nameof(luma));
-        return ExtractCore(luma, w, h, cancellationToken);
+        return ExtractCore(luma, null, w, h, cancellationToken);
     }
 
     private static CvGridResult Extract(DecodedImage image, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var (luma, w, h) = ReadLuminance(image, ct);
-        return ExtractCore(luma, w, h, ct);
+        return ExtractCore(null, image, image.Width, image.Height, ct);
     }
 
-    private static CvGridResult ExtractCore(float[] luma, int w, int h, CancellationToken ct)
+    private static CvGridResult ExtractCore(float[]? fullLuma, DecodedImage? image, int w, int h, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var data = new float[CvGridResult.DataLength];
@@ -81,31 +80,52 @@ public static class CvGridExtractor
         float diagonal = MathF.Sqrt((float)w * w + (float)h * h);
         int maxHalfWidth = Math.Max(MaxHalfWidthMin, (int)MathF.Round(diagonal * MaxHalfWidthRatio));
 
-        RunParallel(0, Grid * Grid, idx =>
+        var options = AnalysisParallelOptions(ct, out var linked);
+        var activeCt = options.CancellationToken;
+        try
         {
-            int gy = idx / Grid;
-            int gx = idx % Grid;
-            // 格中心像素坐标(连续坐标取整)
-            int cx = (int)((gx + 0.5) * w / Grid);
-            int cy = (int)((gy + 0.5) * h / Grid);
-            int half = blockSize / 2;
-            int bx0 = cx - half;
-            int by0 = cy - half;
-            int bx1 = cx + half;
-            int by1 = cy + half;
-            // 越界时平移;平移后仍超短边就收缩。
-            if (bx0 < 0) { bx1 -= bx0; bx0 = 0; }
-            if (by0 < 0) { by1 -= by0; by0 = 0; }
-            if (bx1 > w) { bx0 -= (bx1 - w); bx1 = w; }
-            if (by1 > h) { by0 -= (by1 - h); by1 = h; }
-            bx0 = Math.Max(0, bx0);
-            by0 = Math.Max(0, by0);
-            int bw = bx1 - bx0;
-            int bh = by1 - by0;
-            if (bw < CvGridResult.MinBlockSize || bh < CvGridResult.MinBlockSize) return;
+            Parallel.For(0, Grid * Grid, options,
+                () => new CellScratch(),
+                (idx, _, scratch) =>
+                {
+                    activeCt.ThrowIfCancellationRequested();
+                    int gy = idx / Grid;
+                    int gx = idx % Grid;
+                    // 格中心像素坐标(连续坐标取整)
+                    int cx = (int)((gx + 0.5) * w / Grid);
+                    int cy = (int)((gy + 0.5) * h / Grid);
+                    int half = blockSize / 2;
+                    int bx0 = cx - half;
+                    int by0 = cy - half;
+                    int bx1 = cx + half;
+                    int by1 = cy + half;
+                    // 越界时平移;平移后仍超短边就收缩。
+                    if (bx0 < 0) { bx1 -= bx0; bx0 = 0; }
+                    if (by0 < 0) { by1 -= by0; by0 = 0; }
+                    if (bx1 > w) { bx0 -= (bx1 - w); bx1 = w; }
+                    if (by1 > h) { by0 -= (by1 - h); by1 = h; }
+                    bx0 = Math.Max(0, bx0);
+                    by0 = Math.Max(0, by0);
+                    int bw = bx1 - bx0;
+                    int bh = by1 - by0;
+                    if (bw < CvGridResult.MinBlockSize || bh < CvGridResult.MinBlockSize) return scratch;
 
-            ComputeCell(luma, w, h, bx0, by0, bw, bh, gy, gx, maxHalfWidth, data);
-        }, ct);
+                    if (image != null)
+                    {
+                        ComputeCellFromImage(image, w, h, bx0, by0, bw, bh, gy, gx, maxHalfWidth, data, scratch, activeCt);
+                    }
+                    else
+                    {
+                        ComputeCell(fullLuma!, w, 0, 0, w, h, bx0, by0, bw, bh, gy, gx, maxHalfWidth, data, scratch);
+                    }
+                    return scratch;
+                },
+                static _ => { });
+        }
+        finally
+        {
+            linked?.Dispose();
+        }
 
         return new CvGridResult { Version = CvGridResult.CurrentVersion, Data = data };
     }
@@ -115,9 +135,10 @@ public static class CvGridExtractor
     /// 7 标量直接写入输出数组(含 block_contrast = luma p98-p2)。
     /// </summary>
     private static void ComputeCell(
-        float[] luma, int w, int h,
+        float[] luma, int lumaStride, int lumaOriginX, int lumaOriginY,
+        int w, int h,
         int bx0, int by0, int bw, int bh,
-        int gy, int gx, int maxHalfWidth, float[] data)
+        int gy, int gx, int maxHalfWidth, float[] data, CellScratch scratch)
     {
         int px = bw * bh;
         var magArr = ArrayPool<float>.Shared.Rent(px);
@@ -125,6 +146,8 @@ public static class CvGridExtractor
         var syArr = ArrayPool<float>.Shared.Rent(px);
         try
         {
+            scratch.Clear();
+
             // 结构张量累加器：覆盖整个块（不限于强边像素），用每像素的 (sx,sy) 加权 mag²。
             // 张量的 (Sxx,Syy,Sxy) 给出"哪个方向能量更集中"，比单条边的方向更稳健。
             double sxx = 0, syy = 0, sxy = 0;
@@ -140,9 +163,9 @@ public static class CvGridExtractor
             {
                 int absY = by0 + y;
                 bool rowEdge = absY <= 0 || absY >= h - 1;
-                int row = absY * w;
-                int rowPrev = row - w;
-                int rowNext = row + w;
+                int row = (absY - lumaOriginY) * lumaStride - lumaOriginX;
+                int rowPrev = row - lumaStride;
+                int rowNext = row + lumaStride;
                 for (int x = 0; x < bw; x++)
                 {
                     int absX = bx0 + x;
@@ -256,9 +279,8 @@ public static class CvGridExtractor
             }
             float tauPlateau = tauEdge * PlateauRatio;
 
-            var widths = new List<float>(1024);
-            var buckets = new List<float>[BucketCount];
-            for (int b = 0; b < BucketCount; b++) buckets[b] = new List<float>(64);
+            var widths = scratch.Widths;
+            var buckets = scratch.Buckets;
 
             for (int y = 1; y < bh - 1; y++)
             {
@@ -314,7 +336,7 @@ public static class CvGridExtractor
             float median = widths[widths.Count / 2];
 
             // 候选 bucket：边数足够、有可用中位边宽。
-            var bucketMedian = new float[BucketCount];
+            var bucketMedian = scratch.BucketMedian;
             for (int b = 0; b < BucketCount; b++) bucketMedian[b] = float.NaN;
             for (int b = 0; b < BucketCount; b++)
             {
@@ -390,44 +412,67 @@ public static class CvGridExtractor
     }
 
     /// <summary>
-    /// 把图像按 Rec.709 转灰度(Bgra32 字节序:B,G,R,A)。
-    /// 短边不足 MinBlockSize 时，<see cref="Extract"/> 会直接返回全 NaN 结果，由热力图渲染层兜底。
+    /// 仅对当前格所需的局部矩形按 Rec.709 转灰度(Bgra32 字节序:B,G,R,A),再交给 <see cref="ComputeCell"/>。
+    /// 矩形包含块本体、Sobel 3×3 邻域与单边步进可达边界,并裁剪到图像范围。
     /// </summary>
-    private static (float[] luma, int w, int h) ReadLuminance(DecodedImage image, CancellationToken ct)
+    private static void ComputeCellFromImage(
+        DecodedImage image, int w, int h,
+        int bx0, int by0, int bw, int bh,
+        int gy, int gx, int maxHalfWidth, float[] data, CellScratch scratch, CancellationToken ct)
     {
-        int w = image.Width;
-        int h = image.Height;
+        int pad = maxHalfWidth + 1;
+        int rx0 = Math.Max(0, bx0 - pad);
+        int ry0 = Math.Max(0, by0 - pad);
+        int rx1 = Math.Min(w - 1, bx0 + bw - 1 + pad);
+        int ry1 = Math.Min(h - 1, by0 + bh - 1 + pad);
+        int rectW = rx1 - rx0 + 1;
+        int rectH = ry1 - ry0 + 1;
+
         int srcStride = image.Stride;
         var src = image.Pixels;
-
-        var luma = new float[w * h];
-        RunParallel(0, h, y =>
-        {
-            long row = (long)y * srcStride;
-            int dst = y * w;
-            for (int x = 0; x < w; x++)
-            {
-                long i = row + x * 4;
-                byte b = src[i + 0];
-                byte g = src[i + 1];
-                byte r = src[i + 2];
-                luma[dst + x] = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-            }
-        }, ct);
-        return (luma, w, h);
-    }
-
-    /// <summary>按区间并行；批量分析 scope 内改用全局 CPU 调度器，scope 令牌与调用方令牌一并生效。</summary>
-    private static void RunParallel(int from, int to, Action<int> body, CancellationToken ct)
-    {
-        var options = AnalysisParallelOptions(ct, out var linked);
+        var luma = ArrayPool<float>.Shared.Rent(rectW * rectH);
         try
         {
-            Parallel.For(from, to, options, body);
+            for (int y = ry0; y <= ry1; y++)
+            {
+                if (((y - ry0) & 31) == 0) ct.ThrowIfCancellationRequested();
+                long row = (long)y * srcStride;
+                int dst = (y - ry0) * rectW;
+                for (int x = rx0; x <= rx1; x++)
+                {
+                    long i = row + x * 4;
+                    byte b = src[i + 0];
+                    byte g = src[i + 1];
+                    byte r = src[i + 2];
+                    luma[dst + (x - rx0)] = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+                }
+            }
+            ComputeCell(luma, rectW, rx0, ry0, w, h, bx0, by0, bw, bh, gy, gx, maxHalfWidth, data, scratch);
         }
         finally
         {
-            linked?.Dispose();
+            ArrayPool<float>.Shared.Return(luma);
+        }
+    }
+
+    /// <summary>单线程工作区：跨格复用边宽与方向桶列表，避免每格反复分配。</summary>
+    private sealed class CellScratch
+    {
+        public readonly List<float> Widths = new(1024);
+        public readonly List<float>[] Buckets = CreateBuckets();
+        public readonly float[] BucketMedian = new float[BucketCount];
+
+        public void Clear()
+        {
+            Widths.Clear();
+            for (int i = 0; i < Buckets.Length; i++) Buckets[i].Clear();
+        }
+
+        private static List<float>[] CreateBuckets()
+        {
+            var buckets = new List<float>[BucketCount];
+            for (int i = 0; i < BucketCount; i++) buckets[i] = new List<float>(64);
+            return buckets;
         }
     }
 
