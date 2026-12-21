@@ -29,8 +29,6 @@ public sealed class MetalPhotoRenderer : IDisposable
         -0.0196376f, -0.0786361f, 1.0982735f,
     ];
 
-    /// <summary>最近纹理份数：覆盖当前 + ±3 浏览窗口，邻近回切免去重新上传。</summary>
-    private const int RecentCapacity = TextureCacheGeometry.RecentCapacity;
     /// <summary>空纹理复用池上限：只留同尺寸可复用纹理，避免为连翻常驻过多 GPU 内存。</summary>
     private const int SpareCapacity = 2;
 
@@ -38,15 +36,23 @@ public sealed class MetalPhotoRenderer : IDisposable
     private static long RecentByteCeiling => OperatingSystem.IsIOS() ? 384L << 20 : 768L << 20;
 
     private readonly object _gate = new();
-    private readonly List<CachedTexture> _recent = new(RecentCapacity);
-    private readonly List<IMTLTexture> _spares = new(SpareCapacity);
+    private readonly RecentTextureCache<CachedTexture, IMTLTexture> _cache = new(
+        entryBytes: e => e.Bytes,
+        spareBytes: SpareByteCount,
+        isEntryAlive: e => e.Source.TryGetTarget(out _),
+        tryExtractSpare: e => e.Texture,
+        releaseEntry: e => e.Texture.Dispose(),
+        releaseSpare: t => t.Dispose(),
+        recentCapacity: TextureCacheGeometry.RecentCapacity,
+        spareCapacity: SpareCapacity,
+        maxSpareEntryBytes: long.MaxValue,
+        includeSpareInRecentBudget: false);
     private readonly long _recentByteLimit;
     private readonly IMTLDevice _device;
     private readonly IMTLCommandQueue _queue;
     private readonly IMTLRenderPipelineState _linearPipeline;
     private readonly IMTLRenderPipelineState _displayP3Pipeline;
     private readonly PhotoViewport _viewport;
-    private CachedTexture? _current;
     private long _textureBytes;
     private long _uploads;
     private long _cacheHits;
@@ -67,12 +73,12 @@ public sealed class MetalPhotoRenderer : IDisposable
     /// <summary>最近缓存中的纹理份数（不含当前纹理）。</summary>
     internal int CachedTextureCount
     {
-        get { lock (_gate) return _recent.Count; }
+        get { lock (_gate) return _cache.RecentCount; }
     }
     /// <summary>空纹理复用池中的纹理份数（不含当前纹理与最近缓存）。</summary>
     internal int SpareTextureCount
     {
-        get { lock (_gate) return _spares.Count; }
+        get { lock (_gate) return _cache.SpareCount; }
     }
     /// <summary>累计从空纹理复用池取用的次数；新建纹理不计入。</summary>
     internal long SpareReuseCount => Interlocked.Read(ref _spareReuses);
@@ -137,25 +143,33 @@ public sealed class MetalPhotoRenderer : IDisposable
             DrainPendingTrimLocked();
             if (image == null)
             {
-                SwapCurrentLocked(null, retain, cap);
+                _cache.SwapCurrent(null, retain, cap);
+                TextureWidth = 0;
+                UpdateBytesLocked();
                 return;
             }
-            var found = FindLocked(image);
+            if (_cache.Current is { } current && Matches(current, image))
+            {
+                Interlocked.Increment(ref _cacheHits);
+                DrainPendingTrimLocked();
+                return;
+            }
+            var found = _cache.TryTakeRecent(e => Matches(e, image));
             if (found != null)
             {
                 Interlocked.Increment(ref _cacheHits);
-                if (!ReferenceEquals(found, _current))
-                {
-                    _recent.Remove(found);
-                    SwapCurrentLocked(found, retain, cap);
-                }
+                _cache.SwapCurrent(found, retain, cap);
+                TextureWidth = found.Width;
+                UpdateBytesLocked();
                 DrainPendingTrimLocked();
                 return;
             }
             var (format, displayP3) = TextureFormat(image);
             var created = Upload(image, format);
             Interlocked.Increment(ref _uploads);
-            SwapCurrentLocked(new CachedTexture(created, image, displayP3, TextureByteCount(image.Width, image.Height, image.Encoding)), retain, cap);
+            _cache.SwapCurrent(new CachedTexture(created, image, displayP3, TextureByteCount(image.Width, image.Height, image.Encoding)), retain, cap);
+            TextureWidth = image.Width;
+            UpdateBytesLocked();
             DrainPendingTrimLocked();
         }
     }
@@ -166,7 +180,8 @@ public sealed class MetalPhotoRenderer : IDisposable
         IMTLTexture? created = null;
         try
         {
-            created = TakeSpareLocked(image.Width, image.Height, format);
+            created = _cache.TryTakeSpare(texture =>
+                texture.Width == (nuint)image.Width && texture.Height == (nuint)image.Height && texture.PixelFormat == format);
             if (created != null)
             {
                 Interlocked.Increment(ref _spareReuses);
@@ -194,30 +209,6 @@ public sealed class MetalPhotoRenderer : IDisposable
         }
     }
 
-    /// <summary>按尺寸与像素格式取一份空闲纹理；没有匹配项时返回 null，由调用方新建。</summary>
-    private IMTLTexture? TakeSpareLocked(int width, int height, MTLPixelFormat format)
-    {
-        for (int i = 0; i < _spares.Count; i++)
-        {
-            var texture = _spares[i];
-            if (texture.Width != (nuint)width || texture.Height != (nuint)height || texture.PixelFormat != format) continue;
-            _spares.RemoveAt(i);
-            return texture;
-        }
-        return null;
-    }
-
-    /// <summary>不再使用但仍可复用的纹理进空纹理池（至多两份），否则立即释放；只在保留窗口内调用，压力修剪走 <see cref="DropRecentLocked"/>。</summary>
-    private void RetireTextureLocked(IMTLTexture texture)
-    {
-        if (_spares.Count < SpareCapacity)
-        {
-            _spares.Add(texture);
-            return;
-        }
-        texture.Dispose();
-    }
-
     private static long TextureByteCount(int width, int height, PixelEncoding encoding)
         => (long)width * height * DecodedImage.BytesPerPixel(encoding) * 4 / 3;
 
@@ -226,14 +217,6 @@ public sealed class MetalPhotoRenderer : IDisposable
     {
         long bytesPerPixel = texture.PixelFormat == MTLPixelFormat.RGBA16Float ? 8 : 4;
         return (long)texture.Width * (long)texture.Height * bytesPerPixel * 4 / 3;
-    }
-
-    private CachedTexture? FindLocked(DecodedImage image)
-    {
-        if (_current != null && Matches(_current, image)) return _current;
-        for (int i = 0; i < _recent.Count; i++)
-            if (Matches(_recent[i], image)) return _recent[i];
-        return null;
     }
 
     private static bool Matches(CachedTexture entry, DecodedImage image)
@@ -254,79 +237,17 @@ public sealed class MetalPhotoRenderer : IDisposable
         return (true, _recentByteLimit > 0 ? Math.Min(cap, _recentByteLimit) : cap);
     }
 
-    private void SwapCurrentLocked(CachedTexture? next, bool retain, long cap)
-    {
-        var previous = _current;
-        _current = next;
-        TextureWidth = next?.Width ?? 0;
-        if (previous != null) PushRecentLocked(previous, retain, cap);
-        UpdateBytesLocked();
-    }
-
-    private void PushRecentLocked(CachedTexture entry, bool retain, long cap)
-    {
-        if (!retain)
-        {
-            DropRecentLocked();
-            entry.Texture.Dispose();
-            return;
-        }
-        PruneDeadRecentLocked();
-        if (!entry.Source.TryGetTarget(out _))
-        {
-            entry.Texture.Dispose();
-            return;
-        }
-        long total = entry.Bytes;
-        foreach (var item in _recent) total += item.Bytes;
-        while (_recent.Count > 0 && (_recent.Count >= RecentCapacity || total > cap))
-        {
-            var oldest = _recent[^1];
-            _recent.RemoveAt(_recent.Count - 1);
-            total -= oldest.Bytes;
-            RetireTextureLocked(oldest.Texture);
-        }
-        if (_recent.Count >= RecentCapacity || total > cap)
-        {
-            RetireTextureLocked(entry.Texture);
-            return;
-        }
-        _recent.Insert(0, entry);
-    }
-
-    private void PruneDeadRecentLocked()
-    {
-        for (int i = _recent.Count - 1; i >= 0; i--)
-        {
-            if (_recent[i].Source.TryGetTarget(out _)) continue;
-            var expired = _recent[i].Texture;
-            _recent.RemoveAt(i);
-            RetireTextureLocked(expired);
-        }
-    }
-
-    private void DropRecentLocked()
-    {
-        foreach (var item in _recent) item.Texture.Dispose();
-        _recent.Clear();
-        foreach (var texture in _spares) texture.Dispose();
-        _spares.Clear();
-    }
-
     private void DrainPendingTrimLocked()
     {
         if (Volatile.Read(ref _pendingTrim) == 0) return;
         Interlocked.Exchange(ref _pendingTrim, 0);
-        DropRecentLocked();
+        _cache.TrimRecentAndSpares();
         UpdateBytesLocked();
     }
 
     private void UpdateBytesLocked()
     {
-        long bytes = _current?.Bytes ?? 0;
-        foreach (var item in _recent) bytes += item.Bytes;
-        foreach (var texture in _spares) bytes += SpareByteCount(texture);
-        Interlocked.Exchange(ref _textureBytes, bytes);
+        Interlocked.Exchange(ref _textureBytes, _cache.TotalBytes);
     }
 
     /// <summary>压力入口：Warning 起才置待处理标记，不取锁、不释放 GPU 资源（可能在 Governor 探测线程上调用）。</summary>
@@ -421,15 +342,15 @@ public sealed class MetalPhotoRenderer : IDisposable
         pass.ColorAttachments[0].StoreAction = MTLStoreAction.Store;
         pass.ColorAttachments[0].ClearColor = new MTLClearColor(0, 0, 0, 1);
         using var encoder = command.CreateRenderCommandEncoder(pass) ?? throw new InvalidOperationException("Metal 渲染编码器不可用");
-        if (_current != null)
+        if (_cache.Current is { } current)
         {
-            encoder.SetRenderPipelineState(_current.DisplayP3 ? _displayP3Pipeline : _linearPipeline);
+            encoder.SetRenderPipelineState(current.DisplayP3 ? _displayP3Pipeline : _linearPipeline);
             // 自定义变换（导航读回等）自带目标尺寸与缩放，原样使用，不参与适应态吸附。
             float[] transform = customTransform
-                ?? FitTransform(target, _current.Width, _current.Height);
+                ?? FitTransform(target, current.Width, current.Height);
             fixed (float* values = transform) encoder.SetVertexBytes((IntPtr)values, (nuint)(transform.Length * sizeof(float)), 0);
-            encoder.SetFragmentTexture(_current.Texture, 0);
-            if (_current.DisplayP3)
+            encoder.SetFragmentTexture(current.Texture, 0);
+            if (current.DisplayP3)
                 fixed (float* matrix = P3ToExtendedLinearSrgb)
                     encoder.SetFragmentBytes((IntPtr)matrix, (nuint)(P3ToExtendedLinearSrgb.Length * sizeof(float)), 0);
             encoder.DrawPrimitives(MTLPrimitiveType.TriangleStrip, 0, 4);
@@ -483,9 +404,7 @@ public sealed class MetalPhotoRenderer : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
-            _current?.Texture.Dispose();
-            DropRecentLocked();
-            _current = null;
+            _cache.ClearAll();
             TextureWidth = 0;
             Interlocked.Exchange(ref _textureBytes, 0);
             Interlocked.Exchange(ref _pendingTrim, 0);

@@ -120,6 +120,7 @@ internal static class Program
             ShellPaneLayoutChecks.Run(checks);
             PhotoViewportChecks.Run(checks);
             MemoryAdmissionChecks.Run(checks);
+            RecentTextureCacheChecks.Run(checks);
             HeifHardwareChecks.Run(checks);
             AnalysisEditionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             PhotoIdentityChecks.RunAsync(checks, root).GetAwaiter().GetResult();

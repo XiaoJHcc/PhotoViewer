@@ -134,8 +134,6 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     private static readonly float[] IdentityRows =
         [1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f, 0.0000000f, 0.0000000f, 0.0000000f, 1.0000000f];
 
-    /// <summary>最近纹理槽数：覆盖当前 + ±3 浏览窗口，窗口内回切直接复用已有纹理。</summary>
-    private const int RecentTextureCapacity = TextureCacheGeometry.RecentCapacity;
     private const long SpareTextureByteLimit = 32L * 1024 * 1024;
     private const int MipChainNumerator = 4;
     private const int MipChainDenominator = 3;
@@ -147,8 +145,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     private const int VertexTexCoordByteOffset = 8;
 
     private readonly object _sync = new();
-    private readonly List<TextureEntry> _recentTextures = new(RecentTextureCapacity);
     private readonly int[] _handleBuffer = new int[1];
+    private readonly RecentTextureCache<TextureEntry> _textureCache;
     private EGLDisplay? _display;
     private EGLSurface? _surface;
     private EGLContext? _context;
@@ -167,8 +165,6 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     private int _convertRow2Handle = -1;
     private int _convertFbo;
     private bool _bypassOutputTransfer;
-    private TextureEntry? _current;
-    private TextureEntry? _spareTexture;
     private long _textureBytes;
     private ByteBuffer? _uploadBuffer;
     private ByteBuffer? _vertexBuffer;
@@ -178,13 +174,26 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     private bool _disposed;
     private bool _surfaceP3;
 
-    internal bool HasTexture => _current is { Width: > 0, Height: > 0 };
-    internal int TextureWidth => _current?.Width ?? 0;
-    internal int TextureHeight => _current?.Height ?? 0;
+    internal bool HasTexture => _textureCache.Current is { Width: > 0, Height: > 0 };
+    internal int TextureWidth => _textureCache.Current?.Width ?? 0;
+    internal int TextureHeight => _textureCache.Current?.Height ?? 0;
     internal bool SurfaceIsP3 => _surfaceP3;
     internal int SurfaceColorspace { get; private set; }
     internal int FramebufferEncoding { get; private set; }
     internal long TextureBytes => Interlocked.Read(ref _textureBytes);
+
+    internal AndroidPhotoRenderer()
+    {
+        _textureCache = new RecentTextureCache<TextureEntry>(
+            entryBytes: entry => entry.Bytes,
+            isEntryAlive: entry => entry.IsAlive,
+            releaseEntry: DeleteTexture,
+            prepareSpare: entry => entry.Rebind(null),
+            recentCapacity: TextureCacheGeometry.RecentCapacity,
+            spareCapacity: 1,
+            maxSpareEntryBytes: SpareTextureByteLimit,
+            includeSpareInRecentBudget: true);
+    }
 
     /// <summary>
     /// 在给定窗口表面来源上建立 EGL 上下文与窗口表面（按设备与窗口能力协商 P3，失败回退 sRGB）。
@@ -342,7 +351,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     {
         lock (_sync)
         {
-            if (_current?.Matches(image) == true || _recentTextures.Exists(entry => entry.Matches(image))) return false;
+            if (_textureCache.Contains(entry => entry.Matches(image))) return false;
             var targetSpace = _surfaceP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
             return image.ColorSpace != targetSpace && !CanConvertOnGpu(image.ColorSpace, targetSpace);
         }
@@ -372,13 +381,13 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         if (image.Encoding != PixelEncoding.Rgba8)
             throw new NotSupportedException($"Android 主图纹理不支持 {image.Encoding}");
-        if (_current?.Matches(image) == true)
+        if (_textureCache.Current?.Matches(image) == true)
         {
             // 同一产物已在显存：切图零上传，GL 四段记 0 ms 缓存命中
             AndroidUploadStats.RecordCacheHit(image.Width, image.Height, ElapsedMs(submitStart));
             return;
         }
-        if (TakeCached(image) is { } cached)
+        if (_textureCache.TryTakeRecent(entry => entry.Matches(image)) is { } cached)
         {
             Bind(cached);
             AndroidUploadStats.RecordCacheHit(image.Width, image.Height, ElapsedMs(submitStart));
@@ -419,7 +428,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                 image = conversionLease;
             }
             var mark = Stopwatch.GetTimestamp();
-            var entry = TakeSpare(image.Width, image.Height);
+            var entry = _textureCache.TryTakeSpare(spare => spare.Width == image.Width && spare.Height == image.Height);
             bool reusedTexture = entry != null;
             double createMs;
             if (entry == null)
@@ -493,7 +502,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         finally
         {
-            if (uploading != null && !ReferenceEquals(uploading, _current)) DeleteTexture(uploading);
+            if (uploading != null && !ReferenceEquals(uploading, _textureCache.Current)) DeleteTexture(uploading);
             conversionLease?.Dispose();
         }
     }
@@ -816,80 +825,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     /// <param name="entry">新当前纹理；null 表示清空画面。</param>
     private void Bind(TextureEntry? entry)
     {
-        var previous = _current;
-        if (ReferenceEquals(previous, entry))
-        {
-            UpdateTextureBytes();
-            return;
-        }
-        _current = entry;
-        if (previous != null) Remember(previous);
+        _textureCache.SwapCurrent(entry, retain: true, recentByteCap: RecentTextureByteLimit);
         UpdateTextureBytes();
-    }
-
-    /// <summary>取走与目标尺寸一致的复用空纹理；没有或尺寸不符返回 null。</summary>
-    /// <param name="width">纹理宽（像素）。</param>
-    /// <param name="height">纹理高（像素）。</param>
-    /// <returns>可复用的纹理条目。</returns>
-    private TextureEntry? TakeSpare(int width, int height)
-    {
-        var spare = _spareTexture;
-        if (spare == null || spare.Width != width || spare.Height != height) return null;
-        _spareTexture = null;
-        return spare;
-    }
-
-    /// <summary>取走最近缓存里与给定实例同一对象的纹理（命中即从缓存摘下）。</summary>
-    /// <param name="image">目标展示图像。</param>
-    /// <returns>命中的纹理；未命中为 null。</returns>
-    private TextureEntry? TakeCached(DecodedImage image)
-    {
-        for (int index = _recentTextures.Count - 1; index >= 0; index--)
-        {
-            var candidate = _recentTextures[index];
-            if (!candidate.Matches(image)) continue;
-            _recentTextures.RemoveAt(index);
-            return candidate;
-        }
-        return null;
-    }
-
-    /// <summary>把退下的纹理收进最近缓存：源图已回收的条目不再有命中机会，超出容量淘汰最久的一张。</summary>
-    /// <param name="entry">退下的纹理。</param>
-    private void Remember(TextureEntry entry)
-    {
-        for (int index = _recentTextures.Count - 1; index >= 0; index--)
-        {
-            if (_recentTextures[index].IsAlive) continue;
-            var dead = _recentTextures[index];
-            _recentTextures.RemoveAt(index);
-            Retire(dead);
-        }
-        if (!entry.IsAlive)
-        {
-            Retire(entry);
-            return;
-        }
-        _recentTextures.Add(entry);
-        while (_recentTextures.Count > RecentTextureCapacity)
-        {
-            var oldest = _recentTextures[0];
-            _recentTextures.RemoveAt(0);
-            Retire(oldest);
-        }
-    }
-
-    /// <summary>退掉一张不再需要的纹理：小纹理留作同尺寸复用，已有空纹理或尺寸过大时直接释放。</summary>
-    /// <param name="entry">退掉的纹理。</param>
-    private void Retire(TextureEntry entry)
-    {
-        if (_spareTexture == null && entry.Bytes <= SpareTextureByteLimit)
-        {
-            entry.Rebind(null);
-            _spareTexture = entry;
-            return;
-        }
-        DeleteTexture(entry);
     }
 
     /// <summary>删除一张纹理（GL 调用，必须在持有 EGL 上下文的线程执行）。</summary>
@@ -915,11 +852,12 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             if (_display != null && _context != null)
             {
                 EGL14.EglMakeCurrent(_display, _surface ?? EGL14.EglNoSurface, _surface ?? EGL14.EglNoSurface, _context);
-                foreach (var entry in _recentTextures) DeleteTexture(entry);
-                if (_spareTexture != null) DeleteTexture(_spareTexture);
+                _textureCache.TrimRecentAndSpares(releaseResources: true);
             }
-            _recentTextures.Clear();
-            _spareTexture = null;
+            else
+            {
+                _textureCache.TrimRecentAndSpares(releaseResources: false);
+            }
             UpdateTextureBytes();
         }
     }
@@ -927,23 +865,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     /// <summary>刷新纹理占用快照（当前 + 最近缓存 + 空纹理，含 mip 链）。</summary>
     private void UpdateTextureBytes()
     {
-        long recentBytes = _spareTexture?.Bytes ?? 0;
-        foreach (var entry in _recentTextures) recentBytes += entry.Bytes;
-        long limit = Math.Max(0, RecentTextureByteLimit);
-        if (recentBytes > limit && _spareTexture != null)
-        {
-            recentBytes -= _spareTexture.Bytes;
-            DeleteTexture(_spareTexture);
-            _spareTexture = null;
-        }
-        while (recentBytes > limit && _recentTextures.Count > 0)
-        {
-            var oldest = _recentTextures[0];
-            _recentTextures.RemoveAt(0);
-            recentBytes -= oldest.Bytes;
-            DeleteTexture(oldest);
-        }
-        Interlocked.Exchange(ref _textureBytes, (_current?.Bytes ?? 0) + recentBytes);
+        _textureCache.EnforceByteLimit(RecentTextureByteLimit);
+        Interlocked.Exchange(ref _textureBytes, _textureCache.TotalBytes);
     }
 
     internal bool DrawFrame(PhotoViewport viewport, double density, bool present = true)
@@ -982,7 +905,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
                     // 适应态代理尺寸与绘制尺寸一致时吸附到物理整像素，采样点正好落在纹素中心；离开适应态保持浮点连续变换。
                     var (left, top, drawW, drawH, snapped) = PhotoViewer.Shared.PhotoRenderSnap.ComputeDrawRectPixels(
                         _width, _height, drawWidth, drawHeight, centerX, centerY, viewport.IsFit,
-                        _current?.Width ?? 0, _current?.Height ?? 0, viewport.Orientation);
+                        _textureCache.Current?.Width ?? 0, _textureCache.Current?.Height ?? 0, viewport.Orientation);
                     // 命中整像素吸附时切最近邻，确保代理原样上屏；其余情况仍走线性/三线性。
                     bool pixelExact = Math.Abs(viewport.PhysicalScale - 1) < 1e-9 || snapped;
                     GLES20.GlTexParameteri(GLES20.GlTexture2d, GLES20.GlTextureMagFilter,
@@ -1042,7 +965,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         floats.Put(vertices);
         GLES20.GlUseProgram(_program);
         GLES20.GlActiveTexture(GLES20.GlTexture0);
-        GLES20.GlBindTexture(GLES20.GlTexture2d, _current?.Handle ?? 0);
+        GLES20.GlBindTexture(GLES20.GlTexture2d, _textureCache.Current?.Handle ?? 0);
         GLES20.GlEnableVertexAttribArray(_positionHandle);
         GLES20.GlEnableVertexAttribArray(_texCoordHandle);
         buffer.Position(0);
@@ -1114,13 +1037,13 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     /// <summary>验收用：是否已有可复用的空纹理。</summary>
     internal bool HasSpareTextureForChecks
     {
-        get { lock (_sync) return _spareTexture != null; }
+        get { lock (_sync) return _textureCache.SpareCount > 0; }
     }
 
     /// <summary>验收用：最近缓存里的纹理张数。</summary>
     internal int RecentTextureCountForChecks
     {
-        get { lock (_sync) return _recentTextures.Count; }
+        get { lock (_sync) return _textureCache.RecentCount; }
     }
 
     /// <summary>显示朝向归一化坐标 → 源纹理坐标（与 <see cref="PhotoViewport"/> 的显示朝向一致）。</summary>
@@ -1151,7 +1074,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     {
         lock (_sync)
         {
-            if (_current?.Matches(image) != true || _display == null || _surface == null || _context == null)
+            var current = _textureCache.Current;
+            if (current?.Matches(image) != true || _display == null || _surface == null || _context == null)
                 return (false, "texture unavailable");
             var targetSpace = _surfaceP3 ? ImageColorSpace.DisplayP3 : ImageColorSpace.Srgb;
             using var expected = image.Encoding != PixelEncoding.Rgba8 || image.ColorSpace != targetSpace
@@ -1169,7 +1093,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             {
                 GLES20.GlBindFramebuffer(GLES20.GlFramebuffer, framebuffer[0]);
                 GLES20.GlFramebufferTexture2D(GLES20.GlFramebuffer, GLES20.GlColorAttachment0,
-                    GLES20.GlTexture2d, _current.Handle, 0);
+                    GLES20.GlTexture2d, current.Handle, 0);
                 if (GLES20.GlCheckFramebufferStatus(GLES20.GlFramebuffer) != GLES20.GlFramebufferComplete)
                     return (false, "incomplete framebuffer");
                 int chunkRows = Math.Max(1, 4 * 1024 * 1024 / checked(image.Width * 4));
@@ -1384,9 +1308,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         _surface = null;
         _context = null;
         _config = null;
-        _current = null;
-        _recentTextures.Clear();
-        _spareTexture = null;
+        _textureCache.ClearAll(releaseResources: false);
         UpdateTextureBytes();
         _program = 0;
         _positionHandle = _texCoordHandle = _linearizeHandle = -1;
@@ -1403,18 +1325,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
     /// <summary>删除全部纹理（GL 调用，上下文仍有效时执行）。</summary>
     private void DeleteAllTextures()
     {
-        if (_current != null)
-        {
-            DeleteTexture(_current);
-            _current = null;
-        }
-        foreach (var entry in _recentTextures) DeleteTexture(entry);
-        _recentTextures.Clear();
-        if (_spareTexture != null)
-        {
-            DeleteTexture(_spareTexture);
-            _spareTexture = null;
-        }
+        _textureCache.ClearAll(releaseResources: true);
         UpdateTextureBytes();
     }
 

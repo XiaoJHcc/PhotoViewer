@@ -38,6 +38,7 @@
 | [SimilarityPanelGeometry.cs](SimilarityPanelGeometry.cs) | SIM-07 相似面板几何：最小尺寸、内边距与从胶片栏右侧切出的宽度。 |
 | [ExifTableGeometry.cs](ExifTableGeometry.cs) | TOOLS-03 EXIF 详情 7 列：Tag ID 列、2:2:3 文本列与分隔线几何（取 `exiftable.*` 令牌）。 |
 | [TextureCacheGeometry.cs](TextureCacheGeometry.cs) | CACHE-08 GPU 最近纹理窗口：当前 + 前后各 3 张，共 7 份，四端渲染宿主共用。 |
+| [RecentTextureCache.cs](RecentTextureCache.cs) | CACHE-08 平台中立 GPU 最近纹理缓存状态机：当前纹理、弱引用最近 LRU、空纹理复用池、字节记账与压力修剪。 |
 | [InputCommandMap.cs](InputCommandMap.cs) | INPUT-05 手势→命令查询：`CommandForGesture`、`IsCommandKnown`、`IsRepeatable`。 |
 | [ToolbarCommandState.cs](ToolbarCommandState.cs) | TOOLBAR-12 三类有状态命令的共享启用态判定。 |
 | [IconCatalog.g.cs](IconCatalog.g.cs) | `Design/icons.json` 生成的语义 ID、SF Symbols、Fluent 码位与墨迹边界。 |

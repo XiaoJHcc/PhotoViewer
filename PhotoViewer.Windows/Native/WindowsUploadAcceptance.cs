@@ -18,7 +18,7 @@ namespace PhotoViewer.Windows.Native;
 internal sealed partial class WindowsPhotoView
 {
     internal (int Recent, long Spare, long Staging, long Total) TextureMemoryForChecks
-        => (_recentTextures.Count, _spareTexture?.Bytes ?? 0, _stagedUpload?.Bytes ?? 0,
+        => (_textureCache.RecentCount, _textureCache.SpareBytes, _stagedUpload?.Bytes ?? 0,
             System.Threading.Interlocked.Read(ref _gpuBytes));
 
     /// <summary>
@@ -28,7 +28,7 @@ internal sealed partial class WindowsPhotoView
     /// <returns>绘制矩形(左、上、宽、高)与是否发生整像素吸附。</returns>
     internal (double Left, double Top, double Width, double Height, bool Snapped) ComputeRenderSnapForChecks()
     {
-        if (_disposed || _current == null || !_laidOut)
+        if (_disposed || _textureCache.Current is not { } current || !_laidOut)
         {
             return (0, 0, 0, 0, false);
         }
@@ -39,7 +39,7 @@ internal sealed partial class WindowsPhotoView
         double centerX = _pixelWidth * 0.5 + _viewport.PanX * raster;
         double centerY = _pixelHeight * 0.5 + _viewport.PanY * raster;
         return PhotoRenderSnap.ComputeDrawRectPixels(_pixelWidth, _pixelHeight, drawWidth, drawHeight,
-            centerX, centerY, _viewport.IsFit, _current.Width, _current.Height, _viewport.Orientation);
+            centerX, centerY, _viewport.IsFit, current.Width, current.Height, _viewport.Orientation);
     }
 
     /// <summary>当前是否处于适应态;吸附只在适应态静止时生效,验收据此断言离开/回到适应态的吸附状态。</summary>

@@ -458,9 +458,6 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>交换链缓冲数(翻转模型要求 ≥ 2)。</summary>
     private const uint BufferCount = 2;
 
-    /// <summary>除当前纹理外保留的最近帧纹理张数:与当前帧一起覆盖 ±3 浏览窗口,窗口内回切不必重传。</summary>
-    private const int RecentTextureCapacity = TextureCacheGeometry.RecentCapacity;
-
     /// <summary>最近纹理字节上限:最多 768 MB,且不超过当期预算的 1/6;当前帧另计。</summary>
     private const long RecentTextureBytesCap = 768L * 1024 * 1024;
 
@@ -511,16 +508,19 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private bool _backdropFailed;
     private bool _backdropCostLogged;
     private IComObject<ID3D11RenderTargetView>? _renderTarget;
-    /// <summary>当前上屏的纹理条目;null 表示没有照片。</summary>
-    private TextureEntry? _current;
-    /// <summary>最近显示过的纹理(不含当前),按最近使用顺序排列,仅 UI 线程访问。</summary>
-    private readonly List<TextureEntry> _recentTextures = new(RecentTextureCapacity);
     /// <summary>
-    /// 退下来的同尺寸空纹理(最多一张),给下一次同步上传复用:每次切图新建一张 21 MB 的 mip 链纹理,
-    /// 实测约 10% 的 <c>CreateTexture2D</c> 会在驱动里停 300–500 ms,那一段直接落在 UI 线程与切图延迟上。
-    /// 只留一张、只收小图(大图全分辨率纹理几百 MB,不值得占着),Warning 起随缓存一起清掉。
+    /// 主图纹理缓存状态机:当前纹理、最近窗口、同尺寸空纹理复用池与显存字节记账。
+    /// 空纹理只留一张且只收小图(大图全分辨率纹理不值得占着),Warning 起随缓存一起清掉。
     /// </summary>
-    private TextureEntry? _spareTexture;
+    private readonly RecentTextureCache<TextureEntry> _textureCache = new(
+        entryBytes: e => e.Bytes,
+        isEntryAlive: e => e.IsAlive,
+        releaseEntry: e => e.Dispose(),
+        prepareSpare: e => e.Rebind(null),
+        recentCapacity: TextureCacheGeometry.RecentCapacity,
+        spareCapacity: 1,
+        maxSpareEntryBytes: BackgroundUploadBytes,
+        includeSpareInRecentBudget: false);
     /// <summary>在途的大图暂存上传(同时最多一次),仅 UI 线程访问;后台线程仍在写映射内存时不能释放。</summary>
     private StagedUpload? _stagedUpload;
     private readonly PhotoViewport _viewport = new();
@@ -556,7 +556,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public bool IsFit => _viewport.IsFit;
 
     /// <summary>当前是否已上传照片纹理。</summary>
-    public bool HasImage => _current != null;
+    public bool HasImage => _textureCache.Current != null;
 
     /// <summary>
     /// 是否有大图上传在后台进行:期间画面仍停在上一帧(不铺占位、不清黑),纹理与新几何在完成时一起交换。
@@ -565,7 +565,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public bool IsUploadPending => Volatile.Read(ref _uploadPending) != 0;
 
     /// <summary>当前上屏纹理的像素尺寸;无纹理时为 <c>(0, 0)</c>。供定向验收核对纹理是否真的换成了新的一帧。</summary>
-    internal (int Width, int Height) CurrentTextureSize => _current is { } current ? (current.Width, current.Height) : (0, 0);
+    internal (int Width, int Height) CurrentTextureSize
+        => _textureCache.Current is { } current ? (current.Width, current.Height) : (0, 0);
 
     /// <summary>设置当前照片的对焦点(归一化显示朝向);两个分量都为 null 表示没有对焦点。</summary>
     /// <param name="x">归一化横坐标。</param>
@@ -583,7 +584,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     internal unsafe bool TryReadDisplayPixel(double u, double v, out (float R, float G, float B) color)
     {
         color = default;
-        if (_disposed || _renderTarget == null || _current == null || _pixelWidth == 0 || _pixelHeight == 0)
+        if (_disposed || _renderTarget == null || _textureCache.Current == null || _pixelWidth == 0 || _pixelHeight == 0)
         {
             return false;
         }
@@ -775,7 +776,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public bool TryGetImageRect(Rect uv, out Rect rect)
     {
         rect = default;
-        if (_current == null || ActualWidth <= 0 || ActualHeight <= 0)
+        if (_textureCache.Current == null || ActualWidth <= 0 || ActualHeight <= 0)
         {
             return false;
         }
@@ -856,7 +857,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public double PhysicalScale => _viewport.PhysicalScale;
 
     /// <summary>是否需要全分辨率:非适应态且已达/超过 100%,或放大超出代理纹理能力。</summary>
-    public bool NeedsFull => _current != null && _viewport.NeedsFull;
+    public bool NeedsFull => _textureCache.Current != null && _viewport.NeedsFull;
 
     /// <summary>显示百分比(1.0 = 100%,与物理缩放同口径)。</summary>
     public double ZoomRatio => PhysicalScale;
@@ -1053,14 +1054,14 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         RefreshUploadPending();
 
         // 会话的加载态/增强态等属性变化会带着同一帧重复触发 Changed;同一实例、同一代际没有任何 GPU 工作可做。
-        if (image != null && _current?.Matches(image) == true)
+        if (image != null && _textureCache.Current is { } onScreen && onScreen.Matches(image))
         {
             if (!cut) return;
 
             // STATE-01:重新选中同一文件命中同一缓存实例 —— 纹理无需重传,但几何必须按切图重算
             // (适应态重新适应、跟随对焦居中到新照片的对焦点)。
             _viewport.BeginImageChange();
-            _viewport.ApplyImage(image.SourceWidth, image.SourceHeight, image.Orientation, _current.Width);
+            _viewport.ApplyImage(image.SourceWidth, image.SourceHeight, image.Orientation, onScreen.Width);
             WindowsUploadStats.RecordCacheHit();
             Draw();
             NotifyViewportChanged();
@@ -1086,12 +1087,12 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             return;
         }
 
-        if (TakeCached(image) is { } cached)
+        if (_textureCache.TryTakeRecent(e => e.Matches(image)) is { } cached)
         {
             BindTexture(cached);
             _viewport.ApplyImage(image.SourceWidth, image.SourceHeight, image.Orientation, image.Width);
             WindowsUploadStats.RecordCacheHit();
-            NativeStartupLog.Write($"photo view: 复用纹理 纹理={image.Width}x{image.Height} 缓存={_recentTextures.Count} " +
+            NativeStartupLog.Write($"photo view: 复用纹理 纹理={image.Width}x{image.Height} 缓存={_textureCache.RecentCount} " +
                 $"视口={PhysicalViewport.Width}x{PhysicalViewport.Height}");
             Draw();
             NotifyViewportChanged();
@@ -1185,7 +1186,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         long started = Stopwatch.GetTimestamp();
         var transform = DescribeColor(image);
         var (format, bytesPerPixel) = TextureFormatFor(image, transform);
-        var entry = TakeSpare(image.Width, image.Height, format);
+        var entry = _textureCache.TryTakeSpare(e =>
+            e.Width == image.Width && e.Height == image.Height && e.Format == format);
         double createMs = 0;
         if (entry is null)
         {
@@ -1219,33 +1221,6 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         WindowsUploadStats.Record(new(image.Width, image.Height, false, 0, 0, createMs, updateMs,
             WindowsUploadStats.Elapsed(mipsStarted), 0, WindowsUploadStats.Elapsed(started)));
         return entry;
-    }
-
-    /// <summary>取走与目标尺寸、格式一致的空纹理;没有或不符返回 null。</summary>
-    /// <param name="width">目标宽</param>
-    /// <param name="height">目标高</param>
-    /// <param name="format">目标纹理格式</param>
-    /// <returns>可复用的条目</returns>
-    private TextureEntry? TakeSpare(int width, int height, DXGI_FORMAT format)
-    {
-        var spare = _spareTexture;
-        if (spare is null || spare.Width != width || spare.Height != height || spare.Format != format) return null;
-        _spareTexture = null;
-        return spare;
-    }
-
-    /// <summary>退掉一张已不需要的纹理:留作同尺寸复用的空纹理,已有空纹理或尺寸过大时直接释放。</summary>
-    /// <param name="entry">退掉的条目</param>
-    private void Retire(TextureEntry entry)
-    {
-        if (CanRetainTextures && _spareTexture is null && entry.Bytes <= BackgroundUploadBytes)
-        {
-            entry.Rebind(null);
-            _spareTexture = entry;
-            return;
-        }
-
-        entry.Dispose();
     }
 
     /// <summary>暂存纹理描述:系统内存可写、只作 GPU 内拷贝来源(不绑定任何管线阶段)。</summary>
@@ -1408,7 +1383,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             view = null;
             if (!IsWanted(upload.Key))
             {
-                Remember(entry);
+                _textureCache.Remember(entry, CanRetainTextures, RecentTextureByteLimit);
                 return;
             }
             BindTexture(entry);
@@ -1455,9 +1430,9 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     {
         if (_disposed || _stagedUpload != null || _wanted == null) return;
         if (!_wanted.TryGetTarget(out var image)) return;
-        if (_current?.Matches(image) == true || image.Pixels.Length == 0) return;
+        if (_textureCache.Current?.Matches(image) == true || image.Pixels.Length == 0) return;
         if (image.ByteCount < BackgroundUploadBytes) return;
-        if (TakeCached(image) is { } cached)
+        if (_textureCache.TryTakeRecent(e => e.Matches(image)) is { } cached)
         {
             // 上一次拷贝其实就是这一帧(例如 A→B→A):命中最近纹理,直接上屏。
             BindTexture(cached);
@@ -1474,7 +1449,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <summary>按"当前期望帧是否有在途上传"刷新 <see cref="IsUploadPending"/>。</summary>
     private void RefreshUploadPending()
     {
-        bool pending = _wanted?.TryGetTarget(out var image) == true && _current?.Matches(image) != true;
+        bool pending = _wanted?.TryGetTarget(out var image) == true && _textureCache.Current?.Matches(image) != true;
         Volatile.Write(ref _uploadPending, pending ? 1 : 0);
     }
 
@@ -1499,37 +1474,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <param name="entry">新条目;null 表示清空</param>
     private void BindTexture(TextureEntry? entry)
     {
-        var previous = _current;
-        if (!ReferenceEquals(previous, entry))
-        {
-            _current = entry;
-            if (previous != null)
-            {
-                // 先解绑再释放:像素着色器仍持有视图引用时释放资源会留下悬空绑定。
-                _context.Object.PSSetShaderResources(0, 1, NoShaderResources);
-                Remember(previous);
-            }
-        }
-
+        // 先解绑再释放:像素着色器仍持有视图引用时释放资源会留下悬空绑定。
+        _textureCache.SwapCurrent(entry, CanRetainTextures, RecentTextureByteLimit,
+            beforeRetirePrevious: _ => _context.Object.PSSetShaderResources(0, 1, NoShaderResources));
         UpdateGpuBytes();
         RefreshUploadPending();
-    }
-
-    /// <summary>取走最近缓存里与给定实例同一对象的纹理条目(命中即从缓存摘下)。</summary>
-    /// <param name="image">目标实例</param>
-    /// <returns>命中的条目;未命中为 null</returns>
-    private TextureEntry? TakeCached(DecodedImage image)
-    {
-        for (var index = _recentTextures.Count - 1; index >= 0; index--)
-        {
-            var candidate = _recentTextures[index];
-            if (!candidate.Matches(image)) continue;
-            _recentTextures.RemoveAt(index);
-            UpdateGpuBytes();
-            return candidate;
-        }
-
-        return null;
     }
 
     /// <summary>Caution 仍保留最近窗口纹理;Warning/Critical 与恢复观察期一律不保留。</summary>
@@ -1546,64 +1495,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         }
     }
 
-    /// <summary>把退下来的纹理收进最近缓存,超出容量淘汰最久未用的一张。</summary>
-    /// <param name="entry">退下来的条目</param>
-    private void Remember(TextureEntry entry)
-    {
-        if (!CanRetainTextures)
-        {
-            entry.Dispose();
-            return;
-        }
-        // 实例已被回收的条目再也不会有命中机会,顺手清掉。
-        for (var index = _recentTextures.Count - 1; index >= 0; index--)
-        {
-            if (_recentTextures[index].IsAlive) continue;
-            var dead = _recentTextures[index];
-            _recentTextures.RemoveAt(index);
-            Retire(dead);
-        }
-
-        if (!entry.IsAlive)
-        {
-            Retire(entry);
-            return;
-        }
-
-        _recentTextures.Add(entry);
-        while (_recentTextures.Count > RecentTextureCapacity)
-        {
-            var oldest = _recentTextures[0];
-            _recentTextures.RemoveAt(0);
-            Retire(oldest);
-        }
-
-        EnforceRecentTextureByteLimit();
-    }
-
-    /// <summary>最近纹理超出字节上限时按最久未用淘汰,避免窗口内的全分辨率纹理把预算吃穿。</summary>
-    private void EnforceRecentTextureByteLimit()
-    {
-        long bytes = 0;
-        foreach (var entry in _recentTextures) bytes += entry.Bytes;
-        long limit = RecentTextureByteLimit;
-        while (bytes > limit && _recentTextures.Count > 0)
-        {
-            var oldest = _recentTextures[0];
-            _recentTextures.RemoveAt(0);
-            bytes -= oldest.Bytes;
-            Retire(oldest);
-        }
-    }
-
     /// <summary>刷新内存管家读取的 GPU 纹理占用(当前 + 最近缓存 + 复用空纹理的字节,含 mip 链;另含亚克力区段纹理与噪点)。</summary>
     private void UpdateGpuBytes()
     {
-        long total = _current?.Bytes ?? 0;
-        foreach (var entry in _recentTextures) total += entry.Bytes;
-        total += _spareTexture?.Bytes ?? 0;
-        total += _backdropBytes + TitleBarSourceBytes + GlassBridgeBytes;
-        total += _stagedUpload?.Bytes ?? 0;
+        long total = _textureCache.TotalBytes + _backdropBytes + TitleBarSourceBytes + GlassBridgeBytes
+            + (_stagedUpload?.Bytes ?? 0);
         Interlocked.Exchange(ref _gpuBytes, total);
     }
 
@@ -1618,10 +1514,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private void TrimCachedTextures()
     {
         if (Interlocked.Exchange(ref _trimRequested, 0) == 0 || _disposed) return;
-        foreach (var entry in _recentTextures) entry.Dispose();
-        _recentTextures.Clear();
-        _spareTexture?.Dispose();
-        _spareTexture = null;
+        _textureCache.TrimRecentAndSpares();
         UpdateGpuBytes();
     }
 
@@ -1691,7 +1584,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <param name="deltaY">纵向位移(逻辑单位)。</param>
     public void PanBy(double deltaX, double deltaY)
     {
-        if (_disposed || _viewport.IsFit || _current == null)
+        if (_disposed || _viewport.IsFit || _textureCache.Current == null)
         {
             return;
         }
@@ -1728,12 +1621,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             }
         }
 
-        _current?.Dispose();
-        _current = null;
-        foreach (var entry in _recentTextures) entry.Dispose();
-        _recentTextures.Clear();
-        _spareTexture?.Dispose();
-        _spareTexture = null;
+        _textureCache.ClearAll();
         _backdropRegions = [];
         ReleaseBackdropTextures();
         DisposeOutputColor();
@@ -1900,7 +1788,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         if (_disposed || _renderTarget == null) return;
         _context.Object.OMSetRenderTargets(1, [_renderTarget.Object], null);
         _context.Object.ClearRenderTargetView(_renderTarget.Object, ClearColor);
-        if (_current is { } current)
+        if (_textureCache.Current is { } current)
         {
             _parameterData[0] = _pixelWidth;
             _parameterData[1] = _pixelHeight;

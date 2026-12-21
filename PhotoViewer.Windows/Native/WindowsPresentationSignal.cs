@@ -23,7 +23,7 @@ internal sealed partial class WindowsPhotoView
 
     private void NotifyFrameSubmitted()
     {
-        if (_current is not { Key: { } key } current || !key.TryGetTarget(out var image)
+        if (_textureCache.Current is not { Key: { } key } current || !key.TryGetTarget(out var image)
             || _wanted == null || !current.Matches(image)
             || !_wanted.TryGetTarget(out var wanted) || !ReferenceEquals(image, wanted)) return;
         if (_submittedGeneration == _generation && _submitted?.TryGetTarget(out var submitted) == true
