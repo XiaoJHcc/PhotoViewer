@@ -18,7 +18,9 @@
 
 | 文件 | 职责 |
 |---|---|
-| [ImageFile.cs](ImageFile.cs) | 单文件领域实体：身份探针、EXIF、评分来源、缩略图视图与元数据世代；列表首读与排序/评分共用目录解析。 |
+| [ImageFile.cs](ImageFile.cs) | 单文件领域实体核心：身份与存储引用、组关联、基础属性、缩略图视图与加载状态。 |
+| [ImageFile.Metadata.cs](ImageFile.Metadata.cs) | EXIF 加载/刷新/缓存、拍摄时间、sort/rating 扫描与 sidecar 快照捕获。 |
+| [ImageFile.Rating.cs](ImageFile.Rating.cs) | 多来源评分状态与读写辅助：来源应用/通知、数据库来源与身份探针回填。 |
 | [PhotoGroupMap.cs](PhotoGroupMap.cs) | 同名 RAW/HEIF/JPG 合并分组：代表与伴侣、组级索引、评分冲突聚合与策略端口（`PhotoGroup`、`PhotoGroupMap`、`PhotoFormatRule`、`IRatingPolicySource`）。 |
 | [ListThumbnailAccess.cs](ListThumbnailAccess.cs) | 列表缩略图端口 `IListThumbnailAccess`：缓存查询、写入、移出与异步解码，实现由 B2 `Core.Image` 注入。 |
 

@@ -27,7 +27,9 @@
 | [BitmapListThumbnails.cs](BitmapListThumbnails.cs) | `IListThumbnailAccess` 的缓存实现：Thumb 档查询/写入/移出与 `ThumbnailService` 解码。 |
 | [BitmapPrefetcher.cs](BitmapPrefetcher.cs) | 邻居代理预取：窗口排序、队列剪枝、沿 P0 并行、滚动防抖；消费 `ApplicationActivityGate` 与 `StorageProfile`。 |
 | [IPrefetchPorts.cs](IPrefetchPorts.cs) | 预取只读端口：`IPrefetchBrowseSource` / `IPrefetchSettingsSource` / `IPrefetchAnalysisPrewarmer`（实现与注入在 B3）。 |
-| [PhotoLoadSession.cs](PhotoLoadSession.cs) | 主图展示会话：代际闸、代理↔Full 单调升级、顶替预览、增强与加载态出口。 |
+| [PhotoLoadSession.cs](PhotoLoadSession.cs) | 主图展示会话：状态与展示代际闸、`SetFile`/`UpdateViewport`、`IDisplayLoadSignal`、`IMemoryClient` 与释放。 |
+| [PhotoLoadSession.Loading.cs](PhotoLoadSession.Loading.cs) | 主图加载链路：真解码、低分辨率顶替预览与延迟加载态。 |
+| [PhotoLoadSession.Enhancement.cs](PhotoLoadSession.Enhancement.cs) | 增强预览：开关与状态机、双槽弱引用增强缓存、待提交切换与后台增强。 |
 | [IDisplayLoadSignal.cs](IDisplayLoadSignal.cs) | 上屏完成信号：代理/编码/同步缓存命中快照、订阅句柄与完成阶段。 |
 | [ThumbnailService.cs](ThumbnailService.cs) | 缩略图来源枚举与按短边选源：HEIF 回退按容器/EXIF 比例换算长边，方向对齐 + letterbox，出口统一 sRGB8。 |
 | [PhotoShareJpegExporter.cs](PhotoShareJpegExporter.cs) | 分享导出：全分辨率解码 → 归正方向 sRGB8 → 高质量临时 JPEG，或隔离目录流式复制。 |

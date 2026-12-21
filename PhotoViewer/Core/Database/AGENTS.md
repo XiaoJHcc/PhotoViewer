@@ -14,7 +14,9 @@
 
 | 文件 | 职责 |
 |---|---|
-| [PhotoLibraryDatabase.cs](PhotoLibraryDatabase.cs) | 永久资产库 `library.db`：资产/身份/别名/星级/同步日志五表；`PRAGMA user_version` 增量迁移（先同目录 `.v{源版本}.bak` 在线备份），高版本拒绝打开并抛 `UserFacingException`，无删库路径。 |
+| [PhotoLibraryDatabase.cs](PhotoLibraryDatabase.cs) | 永久资产库 `library.db` 门面（partial 分部）：初始化、连接与 WAL/PRAGMA 治理、schema 创建、`PRAGMA user_version` 增量迁移（先同目录 `.v{源版本}.bak` 在线备份，高版本拒绝打开并抛 `UserFacingException`，无删库路径）、共享 SQL/时间辅助与公共 DTO。 |
+| [PhotoLibraryDatabase.Identity.cs](PhotoLibraryDatabase.Identity.cs) | `PhotoLibraryDatabase` 身份分部：L1–L3 确定性身份查询与匹配、`ResolveAssetAsync`/`Enrich` 事务、候选加载、资产/身份/别名写入。 |
+| [PhotoLibraryDatabase.Rating.cs](PhotoLibraryDatabase.Rating.cs) | `PhotoLibraryDatabase` 评分分部：星级读取/写入/批量查询、清除、同步审计与批处理事务、来源状态编解码。 |
 | [PhotoDatabase.cs](PhotoDatabase.cs) | 可重建特征库 `features.db`：`photos`/`photo_features`/`photo_patches`；同根旧名 `photos.db` 初始化时在线备份迁移；写闸与代际门控（`PHOTOVIEWER_DINO` 控制 `DeleteDatabaseAsync`，标准版显式抛 `NotSupportedException`）。 |
 | [PhotoFeatureWriteNotice.cs](PhotoFeatureWriteNotice.cs) | 特征库写入通知载荷：`FeatureWriteSource`（`None`/`BatchIndex`/`SingleCv`）与 `PhotoFeatureWriteNotice` 指纹/来源结构体。 |
 | [IoMetadataCacheDatabase.cs](IoMetadataCacheDatabase.cs) | 可重建 I/O 加速缓存 `io_cache.db`：按 `(storage_id, size, mtime_ticks)` 存取序列化元数据；首次实际写入时惰性建库，无库读取/失效为空操作。 |

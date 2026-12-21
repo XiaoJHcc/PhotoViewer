@@ -28,11 +28,22 @@
 | [ThumbnailSource.cs](ThumbnailSource.cs) | 缩略图来源 POCO：字节尺寸、来源类别、预旋转标记与加载闭包。 |
 | [JpegDimensionReader.cs](JpegDimensionReader.cs) | 字节级 JPEG SOF 标记解析真实传感器宽高。 |
 | [DeviceCacheCapability.cs](DeviceCacheCapability.cs) | 设备缓存能力纯计算：张数估算、超限判定与告警文案。 |
-| [Heif/HeifContainer.cs](Heif/HeifContainer.cs) | 纯托管 ISOBMFF 子集解析：主图/grid/thmb、变换属性、方向、色彩与位深。 |
+| [Heif/HeifContainer.cs](Heif/HeifContainer.cs) | 纯托管 ISOBMFF 子集解析：公共模型、顶层解析入口，以及变换/属性汇总与方向折算。 |
+| [Heif/HeifContainer.Boxes.cs](Heif/HeifContainer.Boxes.cs) | ISOBMFF 盒遍历与 `meta`/`iinf`/`iloc`/`iref`/`iprp`/`ipma` 属性盒解析。 |
+| [Heif/HeifContainer.Extraction.cs](Heif/HeifContainer.Extraction.cs) | 主图/grid/thmb 解包、Annex-B 码流拼装与项数据/色彩/位深提取。 |
 | [Heif/HeifOrientationReader.cs](Heif/HeifOrientationReader.cs) | 直读 HEIF 主项 `irot`/`imir` 的方向兜底解析器。 |
-| [Heif/FastHeifDecoder.cs](Heif/FastHeifDecoder.cs) | 自解析容器 + `pvhevc` 并行解瓦片（支持注入硬件后端）：P0 优先双闸与内存准入。 |
+| [Heif/FastHeifDecoder.cs](Heif/FastHeifDecoder.cs) | 快速 HEIF 公共入口、配置/初始化、`pvhevc` P/Invoke 与原生平面内存估值。 |
+| [Heif/FastHeifDecoder.Admission.cs](Heif/FastHeifDecoder.Admission.cs) | 并发准入双闸、解码排队通道、上下文池与空闲上下文内存记账。 |
+| [Heif/FastHeifDecoder.Pipeline.cs](Heif/FastHeifDecoder.Pipeline.cs) | 容器解码编排：CPU 瓦片/缩略图项解码、硬件整图与瓦片路径及产物校验。 |
+| [Heif/FastHeifDecoder.Encode.cs](Heif/FastHeifDecoder.Encode.cs) | YUV 输入组装、目标尺寸折算与目标编码/ICC 色彩引擎出口。 |
 | [Heif/IHeifHardwareTileDecoder.cs](Heif/IHeifHardwareTileDecoder.cs) | 平台硬件瓦片与整图解码端口（Windows Media Foundation / Android MediaCodec 注入）。 |
-| [Heif/YuvImageConverter.cs](Heif/YuvImageConverter.cs) | YUV 融合转换：上采样/矩阵/缩放/量化一遍完成，超出支持面显式拒绝。 |
+| [Heif/YuvImageTypes.cs](Heif/YuvImageTypes.cs) | YUV 转换数据模型：`HeifChromaSampling`、`YuvTile`、`YuvImage`。 |
+| [Heif/YuvImageConverter.cs](Heif/YuvImageConverter.cs) | YUV 融合转换入口、支持面校验、调度、LUT/基色矩阵与最终色彩换算。 |
+| [Heif/YuvImageConverter.Plan.cs](Heif/YuvImageConverter.Plan.cs) | 转换计划：瓦片定位、采样几何与色彩系数预计算。 |
+| [Heif/YuvImageConverter.Rows.cs](Heif/YuvImageConverter.Rows.cs) | 逐像素直通行转换与 YCbCr 采样/反矩阵。 |
+| [Heif/YuvImageConverter.Resample.cs](Heif/YuvImageConverter.Resample.cs) | Mitchell–Netravali 可分离重采样、抽头表与临时缓冲工作区。 |
+| [Heif/YuvImageConverter.F16.cs](Heif/YuvImageConverter.F16.cs) | 半浮点 RGBA 打包与半浮点位转换。 |
+| [Heif/YuvImageConverter.Rgb8.cs](Heif/YuvImageConverter.Rgb8.cs) | 8 位 BGRA/RGBA 打包与量化。 |
 | [Heif/HeifDecodeStats.cs](Heif/HeifDecodeStats.cs) | 整幅 HEIF 解码四段耗时环形统计，按 P0/后台分列。 |
 
 ## 本模块硬约束

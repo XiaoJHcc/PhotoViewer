@@ -21,7 +21,9 @@
 | [MainViewModel.cs](MainViewModel.cs) | 主屏组合根：连接文件源、文件栏、控制栏、设置与工具 VM；维护当前/上一张、锚点高亮、评分协调与外部打开/工具/文件栏窄端口实现。 |
 | [FolderHostPorts.cs](FolderHostPorts.cs) | 文件源窄端口 `IFolderHost`：当前照片、设置、存储工厂、列表投影与失败上报。 |
 | [OpenCoordinator.cs](OpenCoordinator.cs) | 外部打开唯一消费者：按投递顺序串行消费 `OpenRequestChannel`，重复激活与失败上报各走固定入口。 |
-| [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与快照管理：首屏、空目录、不可用状态与事件投影；对组合根走 `IFolderHost`，对文件栏实现 `IFolderSource`。 |
+| [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与刷新入口、快照提交与文件选中编排；对组合根走 `IFolderHost`，对文件栏实现 `IFolderSource`。 |
+| [FolderViewModel.Availability.cs](FolderViewModel.Availability.cs) | 目录可用性状态与错误投影、探活监控、恢复入口及不可用时的单图回退。 |
+| [FolderViewModel.Session.cs](FolderViewModel.Session.cs) | `FolderLoadSession` 交接与生命周期、后台元数据/评分库补齐与刷新辅助。 |
 | [FolderAvailabilityMonitor.cs](FolderAvailabilityMonitor.cs) | 目录探活：`StorageProfile` 周期、单飞、网络卷容忍与前台闸；判定不可用即取消访问令牌并交文件源收口。 |
 | [FolderLoadStateProjection.cs](FolderLoadStateProjection.cs) | 目录加载状态投影：目录名、卡片星级就绪态与目录可用性的唯一状态与通知来源。 |
 | [FolderLoadSession.cs](FolderLoadSession.cs) | 单次打开会话：持有存储访问租约、取消源与工作列表；枚举后一次性提交快照、建 sidecar 索引并按当前图 → 可见区重排元数据扫描。 |

@@ -19,7 +19,8 @@
 | 文件 | 职责 |
 |---|---|
 | [RatingService.cs](RatingService.cs) | 评分写入事务入口 `SetRatingAsync`：按 `PhotoGroup.Id` 串行、预检、固定写序、逆序补偿与写后回读。 |
-| [PhotoRatingCoordinator.cs](PhotoRatingCoordinator.cs) | 主屏评分协调器：请求序号与 latest-wins、组级库写闸、`library.db` 写后刷新、错误聚合、`features.db` 快照同步与只读来源补齐。 |
+| [PhotoRatingCoordinator.cs](PhotoRatingCoordinator.cs) | 主屏评分协调器公开编排：请求序号与 latest-wins 取代闸、组解析、写后真值刷新与状态投影。 |
+| [PhotoRatingCoordinator.Execution.cs](PhotoRatingCoordinator.Execution.cs) | 协调器执行层：文件评分事务、`library.db` 写库与只读回退、`features.db` 评分快照同步、只读来源补齐与失败恢复。 |
 | [PhotoRatingCoordinatorPorts.cs](PhotoRatingCoordinatorPorts.cs) | 协调器端口：`IRatingGroupSource` / `IRatingSourceContext` / `IRatingSettings` / `IRatingProjectionSink`，由 B3 组合根实现。 |
 | [Sync/RatingSyncWorkspaceBuilder.cs](Sync/RatingSyncWorkspaceBuilder.cs) | 星级同步工作区（`Sync`）：扫描目标作用域、L1–L3 身份归并逻辑行与收集磁盘/库真值。 |
 | [Sync/RatingSyncPlanner.cs](Sync/RatingSyncPlanner.cs) | 纯内存同步规划器（`Sync`）：零 I/O 计算目标行、待写项、冲突计数与执行前规划。 |

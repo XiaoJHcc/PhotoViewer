@@ -13,8 +13,8 @@
 |---|---|---|---|
 | **Batch 1** | 门禁清零与契约卫生 | `CoreContractCheck` 双版 0 FAIL、`RawLoader` 诊断结果对象收敛、共享层 `EditionCapabilities` 收口 | 已完成 |
 | **Batch 2** | 跨端 GPU 最近纹理缓存抽公共核心 | `PhotoViewer.Shared/RecentTextureCache.cs` 泛型状态机（`_current` + 7 份弱引用 LRU + 空纹理池 + 字节记账 + 压力修剪），接入 Apple / Windows / Android | 已完成 |
-| **Batch 3** | 共享核心热点大文件拆解 | 拆解 HEIF 核心引擎（`YuvImageConverter` / `FastHeifDecoder` / `HeifContainer`）与数据库/核心状态机（`PhotoLibraryDatabase` / `FolderViewModel` / `PhotoRatingCoordinator` / `ImageFile` / `PhotoLoadSession`） | 进行中 |
-| **Batch 4** | 端内验收/探针代码与 Release 隔离 | 引入 `-p:PhotoViewerAcceptance=true`（`DEBUG \|\| PHOTOVIEWER_ACCEPTANCE`），将四端 + `PhotoViewer.Apple` 约 6 万行验收/探针剥离出纯净 Release 发行包，并同步 Windows 发布脚本 | 待开始 |
+| **Batch 3** | 共享核心热点大文件拆解 | 拆解 HEIF 核心引擎（`YuvImageConverter` / `FastHeifDecoder` / `HeifContainer`）与数据库/核心状态机（`PhotoLibraryDatabase` / `FolderViewModel` / `PhotoRatingCoordinator` / `ImageFile` / `PhotoLoadSession`） | 已完成 |
+| **Batch 4** | 端内验收/探针代码与 Release 隔离 | 引入 `-p:PhotoViewerAcceptance=true`（`DEBUG \|\| PHOTOVIEWER_ACCEPTANCE`），将四端 + `PhotoViewer.Apple` 约 6 万行验收/探针剥离出纯净 Release 发行包，并同步 Windows 发布脚本 | 进行中 |
 
 ---
 
