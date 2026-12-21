@@ -62,9 +62,7 @@ public sealed class AnalysisPresenter : IDisposable
     private CancellationTokenSource? _cts;
     private ImageFile? _loadingFile;
     private ImageFile? _observedFile;
-#if PHOTOVIEWER_DINO
     private float[]? _patchTokens;
-#endif
     private DecodedImage? _customCosine;   // 用户点击重算的 cosine 图(presenter 所有)
     private DecodedImage? _histogram;      // 当前显示的直方图(presenter 所有,通常也在缓存里)
     private DecodedImage? _histogramComputingSource; // 正在算直方图的源实例;仅用于去重
@@ -137,11 +135,9 @@ public sealed class AnalysisPresenter : IDisposable
         _cosineTile = new AnalysisTile(AnalysisTileKind.Diagnostic, FormatCosineLabel(RefGridX, RefGridY));
         _sharpnessTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileSharpness);
         _shakeTile = new AnalysisTile(AnalysisTileKind.Diagnostic, Strings.Analysis.TileShake);
-#if PHOTOVIEWER_DINO
-        _tiles = [_centerTile, _histogramTile, _pcaTile, _cosineTile, _sharpnessTile, _shakeTile];
-#else
-        _tiles = [_centerTile, _histogramTile, _sharpnessTile, _shakeTile];
-#endif
+        _tiles = EditionCapabilities.HasDino
+            ? [_centerTile, _histogramTile, _pcaTile, _cosineTile, _sharpnessTile, _shakeTile]
+            : [_centerTile, _histogramTile, _sharpnessTile, _shakeTile];
         PhotoDatabase.FeatureWritten += OnFeatureWritten;
         _host.HostChanged += Refresh;
         ShakeFlagService.RecheckRequested += Refresh;
@@ -264,11 +260,7 @@ public sealed class AnalysisPresenter : IDisposable
 
     private bool DinoImmediate
     {
-#if PHOTOVIEWER_DINO
-        get => _host.ImmediateCompute;
-#else
-        get => false;
-#endif
+        get => EditionCapabilities.HasDino && _host.ImmediateCompute;
     }
 
     private bool CvImmediate => _host.ImmediateCvCompute;
@@ -348,21 +340,23 @@ public sealed class AnalysisPresenter : IDisposable
         AspectRatio = entry.AspectRatio;
         _sharpnessTile.Source = entry.SharpnessBmp;
         _sharpnessTile.Placeholder = entry.SharpnessBmp == null ? Strings.Analysis.StateNotExtracted : null;
-#if PHOTOVIEWER_DINO
-        _patchTokens = entry.Patches;
-        _pcaTile.Source = entry.PcaBmp;
-        _pcaTile.Placeholder = entry.PcaBmp == null ? Strings.Analysis.StateNotExtracted : null;
-        var oldCustom = _customCosine;
-        _customCosine = null;
-        int rx = PatchGridPixels / 2;
-        int ry = PatchGridPixels / 2;
-        RefGridX = rx;
-        RefGridY = ry;
-        _cosineTile.Source = entry.CenterCosineBmp;
-        _cosineTile.Placeholder = entry.CenterCosineBmp == null ? Strings.Analysis.StateNotExtracted : null;
-        _cosineTile.ShortLabel = FormatCosineLabel(rx, ry);
-        oldCustom?.Dispose();
-#endif
+        bool hasDino = EditionCapabilities.HasDino;
+        if (hasDino)
+        {
+            _patchTokens = entry.Patches;
+            _pcaTile.Source = entry.PcaBmp;
+            _pcaTile.Placeholder = entry.PcaBmp == null ? Strings.Analysis.StateNotExtracted : null;
+            var oldCustom = _customCosine;
+            _customCosine = null;
+            int rx = PatchGridPixels / 2;
+            int ry = PatchGridPixels / 2;
+            RefGridX = rx;
+            RefGridY = ry;
+            _cosineTile.Source = entry.CenterCosineBmp;
+            _cosineTile.Placeholder = entry.CenterCosineBmp == null ? Strings.Analysis.StateNotExtracted : null;
+            _cosineTile.ShortLabel = FormatCosineLabel(rx, ry);
+            oldCustom?.Dispose();
+        }
         _shakeTile.ShakeField = entry.ShakeField;
         _shakeTile.Background = entry.ShakeField != null ? _host.CurrentFile?.Thumbnail : null;
         _shakeTile.ShortLabel = entry.ShakeLabel;
@@ -775,9 +769,8 @@ public sealed class AnalysisPresenter : IDisposable
     /// </summary>
     private void ClearDiagnostics()
     {
-#if PHOTOVIEWER_DINO
-        _patchTokens = null;
-#endif
+        bool hasDino = EditionCapabilities.HasDino;
+        if (hasDino) _patchTokens = null;
         CrosshairU = null;
         CrosshairV = null;
         _sharpnessTile.Source = null;
@@ -787,29 +780,28 @@ public sealed class AnalysisPresenter : IDisposable
         _shakeTile.ShortLabel = Strings.Analysis.TileShake;
         _shakeTile.Placeholder = Strings.Analysis.StateNotExtracted;
         AspectRatio = 1.0;
-#if PHOTOVIEWER_DINO
-        _pcaTile.Source = null;
-        _cosineTile.Source = null;
-        _pcaTile.Placeholder = Strings.Analysis.StateNotExtracted;
-        _cosineTile.Placeholder = Strings.Analysis.StateNotExtracted;
-        _cosineTile.ShortLabel = FormatCosineLabel(RefGridX, RefGridY);
-        var old = _customCosine;
-        _customCosine = null;
-        old?.Dispose();
-#endif
+        if (hasDino)
+        {
+            _pcaTile.Source = null;
+            _cosineTile.Source = null;
+            _pcaTile.Placeholder = Strings.Analysis.StateNotExtracted;
+            _cosineTile.Placeholder = Strings.Analysis.StateNotExtracted;
+            _cosineTile.ShortLabel = FormatCosineLabel(RefGridX, RefGridY);
+            var old = _customCosine;
+            _customCosine = null;
+            old?.Dispose();
+        }
         TilesChanged?.Invoke();
         CrosshairChanged?.Invoke();
     }
 
     private void SetPlaceholder(string text, bool dino, bool cv)
     {
-#if PHOTOVIEWER_DINO
-        if (dino)
+        if (dino && EditionCapabilities.HasDino)
         {
             _pcaTile.Placeholder = text;
             _cosineTile.Placeholder = text;
         }
-#endif
         if (cv)
         {
             _sharpnessTile.Placeholder = text;
@@ -830,17 +822,12 @@ public sealed class AnalysisPresenter : IDisposable
         {
             if (ct.IsCancellationRequested) return;
             ClearDiagnostics();
-#if PHOTOVIEWER_DINO
-            SetPlaceholder(text, true, true);
-#else
-            SetPlaceholder(text, false, true);
-#endif
+            SetPlaceholder(text, EditionCapabilities.HasDino, true);
         }, UiPriority.Background);
 
     private void SetFailure(string text, bool dino, bool cv)
     {
-#if PHOTOVIEWER_DINO
-        if (dino)
+        if (dino && EditionCapabilities.HasDino)
         {
             _patchTokens = null;
             _pcaTile.Source = null;
@@ -848,7 +835,6 @@ public sealed class AnalysisPresenter : IDisposable
             _customCosine?.Dispose();
             _customCosine = null;
         }
-#endif
         if (cv)
         {
             _sharpnessTile.Source = null;

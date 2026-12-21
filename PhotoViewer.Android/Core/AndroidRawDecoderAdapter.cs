@@ -21,34 +21,36 @@ internal sealed class AndroidRawDecoderAdapter : IRawDecoder
     public bool OutputPreRotated => false;
 
     /// <summary>
-    /// 解码 RAW；<paramref name="maxSize"/> 非空时按长边上限开发。非本地来源或失败时返回 null 并记录
-    /// <see cref="RawLoader.LastDecodeError"/>。
+    /// 解码 RAW；<paramref name="maxSize"/> 非空时按长边上限开发。非本地来源或失败时返回 null。
     /// </summary>
     /// <param name="file">文件引用。</param>
     /// <param name="maxSize">代理长边上限；null 表示全分辨率。</param>
     /// <returns>未旋转的解码产物；不可得返回 null。</returns>
-    public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+    public async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    /// <summary>带本次请求独立诊断结果的 RAW 解码。</summary>
+    public Task<RawDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
         => Task.Run(() => Decode(file, maxSize), CancellationToken.None);
 
-    private static DecodedImage? Decode(IFileRef file, int? maxSize)
+    private static RawDecodeResult Decode(IFileRef file, int? maxSize)
     {
         try
         {
             var image = AndroidRawDecoder.Decode(
                 file, maxSize, AndroidDisplayCapabilities.PresentationColorSpace, CancellationToken.None);
-            if (image == null) RawLoader.SetLastDecodeError("LibRaw 无法解码该 RAW 文件（不支持该机型或压缩格式，或工作内存准入被拒）");
-            return image;
+            return image != null
+                ? new RawDecodeResult(image, null)
+                : new RawDecodeResult(null, "LibRaw 无法解码该 RAW 文件（不支持该机型或压缩格式，或工作内存准入被拒）");
         }
         catch (Exception exception) when (exception is DllNotFoundException
             or EntryPointNotFoundException or BadImageFormatException)
         {
-            RawLoader.SetLastDecodeError($"libpvraw 不可用：{exception.GetType().Name}");
-            return null;
+            return new RawDecodeResult(null, $"libpvraw 不可用：{exception.GetType().Name}");
         }
         catch (Exception exception)
         {
-            RawLoader.SetLastDecodeError($"RAW 解码失败：{exception.GetType().Name}: {exception.Message}");
-            return null;
+            return new RawDecodeResult(null, $"RAW 解码失败：{exception.GetType().Name}: {exception.Message}");
         }
     }
 }

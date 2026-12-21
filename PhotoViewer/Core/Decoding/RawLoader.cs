@@ -7,6 +7,13 @@ using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Decoding;
 
+/// <summary>单次 RAW 解码的不可变结果：图像与本次请求的失败原因，绝不跨请求共享。</summary>
+public readonly record struct RawDecodeResult(DecodedImage? Image, string? FailureReason)
+{
+    /// <summary>本次解码是否产出图像。</summary>
+    public bool Success => Image != null;
+}
+
 public interface IRawDecoder
 {
     bool IsSupported { get; }
@@ -16,16 +23,25 @@ public interface IRawDecoder
 
     /// <summary>
     /// 解码 RAW 图像;<paramref name="maxSize"/> 非空时按长边上限缩渲染(ImageIO 支持),null 时全分辨率。
-    /// 失败返回 null,原因记录到 <see cref="RawLoader.LastDecodeError"/>。
+    /// 失败返回 null。
     /// </summary>
     Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize);
+
+    /// <summary>
+    /// 带诊断结果的解码。默认实现包装 <see cref="DecodeAsync"/>，无法细分原因时返回通用原因；
+    /// 有具体失败信息的平台解码器应覆盖本方法。
+    /// </summary>
+    async Task<RawDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
+    {
+        var image = await DecodeAsync(file, maxSize).ConfigureAwait(false);
+        return new RawDecodeResult(image, image == null ? "RAW 解码器返回空（未提供细分原因）" : null);
+    }
 }
 
 /// <summary>
 /// RAW 解码门面：扩展名识别 + 平台解码器分发。
-/// 目前仅 macOS/iOS 提供实现（ImageIO 系统 RAW 引擎）；其他平台为 Noop，解码返回 null。
-/// 可解码的机型/压缩格式取决于系统 ImageIO 支持列表（随 macOS/iOS 版本更新），
-/// 不支持的文件由平台解码器返回 null 并记录 <see cref="LastDecodeError"/>。
+/// 四端各自注入平台解码器；可解码的机型/压缩格式取决于平台后端支持列表，
+/// 不支持的文件由平台解码器以本次请求的诊断结果报告失败原因。
 /// </summary>
 public static class RawLoader
 {
@@ -33,15 +49,6 @@ public static class RawLoader
 
     /// <summary>当前注入的 RAW 解码器；未注入为 null（装配快照与自检查询口径）。</summary>
     internal static IRawDecoder? CurrentOrNull => _decoder;
-
-    /// <summary>
-    /// 最近一次 RAW 解码失败的原因。当 DecodeAsync 返回 null 时可读取此属性辅助诊断。
-    /// </summary>
-    private static volatile string? _lastDecodeError;
-
-    public static string? LastDecodeError => _lastDecodeError;
-
-    public static void SetLastDecodeError(string? error) => _lastDecodeError = error;
 
     // 由各平台启动时注入具体实现；未注入即视为当前平台不支持 RAW，不回退到空实现实例。
     public static void Initialize(IRawDecoder decoder)
@@ -86,16 +93,21 @@ public static class RawLoader
 
     /// <summary>
     /// 解码 RAW;<paramref name="maxSize"/> 为代理长边上限(null = 全分辨率)。
+    /// 只需图像时使用此便捷包装；需要本次失败原因时用 <see cref="DecodeWithDiagnosticsAsync"/>。
     /// </summary>
-    public static Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+    public static async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    /// <summary>带本次请求独立诊断结果的 RAW 解码。</summary>
+    public static Task<RawDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
     {
-        _lastDecodeError = null;
         var decoder = _decoder;
         if (decoder?.IsSupported != true)
         {
-            _lastDecodeError = "RAW 解码器不可用（未初始化或当前平台不支持）";
-            return Task.FromResult<DecodedImage?>(null);
+            return Task.FromResult(new RawDecodeResult(
+                null, "RAW 解码器不可用（未初始化或当前平台不支持）"));
         }
-        return decoder.DecodeAsync(file, maxSize);
+
+        return decoder.DecodeWithDiagnosticsAsync(file, maxSize);
     }
 }

@@ -417,7 +417,7 @@ internal static class AnalysisEditionChecks
                 {
                     // 封住库文件，令下一次写库在打开连接时失败，模拟 SQLite/IO 异常。
                     SqliteConnection.ClearAllPools();
-                    File.SetAttributes(databasePath, FileAttributes.ReadOnly);
+                    SetDatabaseFileAttributes(databasePath, FileAttributes.ReadOnly);
                     databaseSealed = true;
                     return Task.CompletedTask;
                 };
@@ -434,7 +434,7 @@ internal static class AnalysisEditionChecks
             }
             finally
             {
-                if (databaseSealed) File.SetAttributes(databasePath, FileAttributes.Normal);
+                if (databaseSealed) SetDatabaseFileAttributes(databasePath, FileAttributes.Normal);
                 SqliteConnection.ClearAllPools();
             }
         }
@@ -804,6 +804,15 @@ internal static class AnalysisEditionChecks
         string target = Path.Combine(directory, name);
         File.Copy(fixture, target, overwrite: true);
         return target;
+    }
+
+    /// <summary>统一设置库主文件与 WAL/SHM 侧文件的属性，使封库与恢复覆盖全部 SQLite 文件。</summary>
+    private static void SetDatabaseFileAttributes(string databasePath, FileAttributes attributes)
+    {
+        foreach (var path in new[] { databasePath, databasePath + "-wal", databasePath + "-shm" })
+        {
+            if (File.Exists(path)) File.SetAttributes(path, attributes);
+        }
     }
 
     private static void WriteStubPng(string path)

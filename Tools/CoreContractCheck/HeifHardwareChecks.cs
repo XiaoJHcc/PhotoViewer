@@ -1,8 +1,12 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -41,6 +45,7 @@ internal static class HeifHardwareChecks
         RunInterleaved10Checks(c);
         RunHardwareDecoderChecks(c);
         RunGeometryChecks(c);
+        RunRawDiagnosticsChecks(c);
     }
 
     /// <summary>NV12（8 位半平面 4:2:0）与平面 I420 的每个出口、每种尺寸都逐字节一致。</summary>
@@ -197,6 +202,80 @@ internal static class HeifHardwareChecks
         c.Equal("展示编码透传源高", 4000, result.SourceHeight);
         c.Equal("展示编码透传方向", 6, result.Orientation);
         c.Equal("展示编码目标尺寸不变", 16, result.Width);
+    }
+
+    /// <summary>RAW 失败原因随每次请求独立返回：门面无进程级错误成员，并发结果互不覆盖。</summary>
+    private static void RunRawDiagnosticsChecks(Checks c)
+    {
+        c.Section("RAW 每请求诊断结果契约");
+        const BindingFlags members = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.Instance;
+        var loaderType = typeof(RawLoader);
+        c.True("RawLoader 无 LastDecodeError 成员",
+            loaderType.GetMember("LastDecodeError", members).Length == 0);
+        c.True("RawLoader 无 SetLastDecodeError 成员",
+            loaderType.GetMember("SetLastDecodeError", members).Length == 0);
+
+        if (RawLoader.CurrentOrNull is null)
+        {
+            var unavailable = RawLoader
+                .DecodeWithDiagnosticsAsync(new LocalFileRef("unsupported.raw"), null)
+                .GetAwaiter().GetResult();
+            c.True("未注入解码器时按请求返回失败原因",
+                !unavailable.Success && unavailable.Image is null
+                    && !string.IsNullOrWhiteSpace(unavailable.FailureReason),
+                "Success=" + unavailable.Success + " Reason=" + (unavailable.FailureReason ?? "<null>"));
+        }
+
+        var previous = RawLoader.CurrentOrNull;
+        var decoder = new PerRequestDiagnosticRawDecoder();
+        try
+        {
+            RawLoader.Initialize(decoder);
+            var gateA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gateB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            decoder.RegisterGate("request-a.raw", gateA);
+            decoder.RegisterGate("request-b.raw", gateB);
+            var requestA = RawLoader.DecodeWithDiagnosticsAsync(new LocalFileRef("request-a.raw"), null);
+            var requestB = RawLoader.DecodeWithDiagnosticsAsync(new LocalFileRef("request-b.raw"), null);
+            gateB.SetResult();
+            var resultB = requestB.GetAwaiter().GetResult();
+            gateA.SetResult();
+            var resultA = requestA.GetAwaiter().GetResult();
+            c.True("并发请求的失败原因互不覆盖",
+                resultA.FailureReason == "失败:request-a.raw"
+                    && resultB.FailureReason == "失败:request-b.raw",
+                $"A={resultA.FailureReason ?? "<null>"} B={resultB.FailureReason ?? "<null>"}");
+            c.True("失败结果不携带图像", !resultA.Success && resultA.Image is null);
+        }
+        finally
+        {
+            if (previous is not null) RawLoader.Initialize(previous);
+        }
+    }
+
+    private sealed class PerRequestDiagnosticRawDecoder : IRawDecoder
+    {
+        private readonly Dictionary<string, TaskCompletionSource> _gates = new(StringComparer.Ordinal);
+
+        public bool IsSupported => true;
+
+        public bool OutputPreRotated => false;
+
+        public Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+            => Task.FromResult<DecodedImage?>(null);
+
+        public void RegisterGate(string name, TaskCompletionSource gate) => _gates[name] = gate;
+
+        public async Task<RawDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
+        {
+            if (_gates.TryGetValue(file.Name, out var gate))
+            {
+                await gate.Task.ConfigureAwait(false);
+            }
+
+            return new RawDecodeResult(null, "失败:" + file.Name);
+        }
     }
 
     private static (string Name, int Width, int Height)[] Sizes()

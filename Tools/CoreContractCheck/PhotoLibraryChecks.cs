@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Identity;
+using PhotoViewer.Core.Storage.IO;
 
 namespace CoreContractCheck;
 
@@ -382,7 +383,9 @@ internal static class PhotoLibraryChecks
         }
 
         string expectedPath = databasePath + ".v1.bak";
-        c.Equal("迁移前备份落在同目录带源版本号", expectedPath, backupPath);
+        c.SameId("迁移前备份落在同目录带源版本号",
+            LocalStorageIdentity.FromLocalPath(expectedPath),
+            LocalStorageIdentity.FromLocalPath(backupPath));
         c.True("迁移前备份文件存在", File.Exists(expectedPath));
         await using (var backup = new SqliteConnection($"Data Source={expectedPath};Pooling=false"))
         {

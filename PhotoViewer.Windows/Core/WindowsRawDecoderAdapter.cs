@@ -24,18 +24,21 @@ internal sealed class WindowsRawDecoderAdapter : IRawDecoder
 
     /// <summary>
     /// 解码 RAW；<paramref name="maxSize"/> 非空时把产物按长边上限精缩。
-    /// 非本地来源、WIC 解码器缺失且无内嵌预览、或解码失败时返回 null 并记录 <see cref="RawLoader.LastDecodeError"/>。
+    /// 非本地来源、WIC 解码器缺失且无内嵌预览、或解码失败时返回 null。
     /// </summary>
     /// <param name="file">文件引用。</param>
     /// <param name="maxSize">代理长边上限；null 表示全分辨率。</param>
     /// <returns>未旋转的解码产物；不可得返回 null。</returns>
     public async Task<DecodedImage?> DecodeAsync(IFileRef file, int? maxSize)
+        => (await DecodeWithDiagnosticsAsync(file, maxSize).ConfigureAwait(false)).Image;
+
+    /// <summary>带本次请求独立诊断结果的 RAW 解码。</summary>
+    public async Task<RawDecodeResult> DecodeWithDiagnosticsAsync(IFileRef file, int? maxSize)
     {
         var path = file.TryGetLocalPath();
         if (string.IsNullOrEmpty(path))
         {
-            RawLoader.SetLastDecodeError("RAW 解码需要本地文件路径（当前存储来源不支持）");
-            return null;
+            return new RawDecodeResult(null, "RAW 解码需要本地文件路径（当前存储来源不支持）");
         }
 
         // 方向必须在产物创建前确定：WIC 缺方向元数据时用 EXIF 回退，避免缓存里的源方向事后不可改。
@@ -45,9 +48,8 @@ internal sealed class WindowsRawDecoderAdapter : IRawDecoder
             var exif = await ExifLoader.LoadExifDataAsync(file).ConfigureAwait(false);
             fallbackOrientation = exif?.OrientationValue ?? 1;
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            RawLoader.SetLastDecodeError($"RAW 方向元数据读取失败：{exception.GetType().Name}");
             fallbackOrientation = 1;
         }
 
@@ -60,8 +62,8 @@ internal sealed class WindowsRawDecoderAdapter : IRawDecoder
         }
         catch (Exception exception)
         {
-            RawLoader.SetLastDecodeError($"RAW 解码失败：{exception.GetType().Name} 0x{exception.HResult:X8}");
-            return null;
+            return new RawDecodeResult(
+                null, $"RAW 解码失败：{exception.GetType().Name} 0x{exception.HResult:X8}");
         }
 
         if (image == null)
@@ -70,16 +72,16 @@ internal sealed class WindowsRawDecoderAdapter : IRawDecoder
             image = await Task.Run(() => WindowsRawDecoder.DecodeEmbeddedFullPreview(path)).ConfigureAwait(false);
             if (image == null)
             {
-                RawLoader.SetLastDecodeError("WIC RAW 解码器不可用且没有可用的整幅内嵌预览");
-                return null;
+                return new RawDecodeResult(null, "WIC RAW 解码器不可用且没有可用的整幅内嵌预览");
             }
         }
 
-        if (maxSize is not { } limit || Math.Max(image.Width, image.Height) <= limit) return image;
+        if (maxSize is not { } limit || Math.Max(image.Width, image.Height) <= limit)
+            return new RawDecodeResult(image, null);
 
         var scaled = SkiaImageCodec.ScaleToLongEdge(image, limit);
-        if (scaled == null) return image;
+        if (scaled == null) return new RawDecodeResult(image, null);
         image.Release();
-        return scaled;
+        return new RawDecodeResult(scaled, null);
     }
 }

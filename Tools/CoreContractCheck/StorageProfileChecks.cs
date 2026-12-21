@@ -226,8 +226,23 @@ internal static class StorageProfileChecks
             var nested = (await EnumerateAsync(linkedFolder))
                 .OfType<LocalFileRef>()
                 .Single(item => item.Name == "nested.jpg");
-            c.SameId("符号链接目录内的子项与直接引用同一身份",
-                new LocalFileRef(nestedPath).StorageId, nested.StorageId);
+            if (OperatingSystem.IsMacOS())
+            {
+                c.SameId("符号链接目录内的子项与真实目标路径引用同一身份",
+                    new LocalFileRef(nestedPath).StorageId, nested.StorageId);
+            }
+            else
+            {
+                string linkNestedPath = Path.Combine(directoryLink, "nested.jpg");
+                c.SameId("符号链接目录内的子项与链接路径显式引用同一身份",
+                    new LocalFileRef(linkNestedPath).StorageId, nested.StorageId);
+                if (OperatingSystem.IsWindows())
+                {
+                    c.Equal("Windows 符号链接目录内子项身份为词法大写路径",
+                        "file:" + Path.GetFullPath(linkNestedPath).ToUpperInvariant(),
+                        nested.StorageId.Value);
+                }
+            }
         }
     }
 
@@ -250,12 +265,22 @@ internal static class StorageProfileChecks
 
         var items = await EnumerateAsync(new LocalFolderRef(link));
         var child = items.OfType<LocalFileRef>().Single(item => item.Name == "photo.jpg");
+        var linkChildPath = Path.Combine(link, "photo.jpg");
         c.SameId("根目录链接内子项与显式引用同一身份",
-            new LocalFileRef(Path.Combine(link, "photo.jpg")).StorageId,
+            new LocalFileRef(linkChildPath).StorageId,
             child.StorageId);
-        c.SameId("根目录链接内子项与真实路径引用同一身份",
-            new LocalFileRef(filePath).StorageId,
-            child.StorageId);
+        if (OperatingSystem.IsMacOS())
+        {
+            c.SameId("根目录链接内子项与真实路径引用同一身份",
+                new LocalFileRef(filePath).StorageId,
+                child.StorageId);
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            c.Equal("Windows 根目录链接内子项身份为词法大写路径",
+                "file:" + Path.GetFullPath(linkChildPath).ToUpperInvariant(),
+                child.StorageId.Value);
+        }
     }
 
     private static async Task VerifyLargeEnumerationAsync(Checks c, string root)

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.ViewModels.Main.File;
@@ -182,19 +183,15 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>相似聚类面板是否展开；初值从 Settings 读取，变更时写回 Settings 并触发 <see cref="SimilarityPanelToggled"/>。</summary>
     public bool IsSimilarityPanelOpen
     {
-#if PHOTOVIEWER_DINO
-        get => _host.Settings.SimilarityPanelExpanded;
-#else
-        get => false;
-#endif
+        get => EditionCapabilities.HasDino && _host.Settings.SimilarityPanelExpanded;
         set
         {
-#if PHOTOVIEWER_DINO
-            if (_host.Settings.SimilarityPanelExpanded == value) return;
-            _host.Settings.SimilarityPanelExpanded = value;
-            this.RaisePropertyChanged();
-            SimilarityPanelToggled?.Invoke(value);
-#endif
+            if (EditionCapabilities.HasDino && _host.Settings.SimilarityPanelExpanded != value)
+            {
+                _host.Settings.SimilarityPanelExpanded = value;
+                this.RaisePropertyChanged();
+                SimilarityPanelToggled?.Invoke(value);
+            }
         }
     }
 
@@ -263,10 +260,8 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>仅排序变化时触发（可单独优化为不重算筛选）</summary>
     public event Action? SortChanged;
 
-#if PHOTOVIEWER_DINO
     /// <summary>相似聚类面板展开/关闭时触发，参数为新的展开状态。</summary>
     public event Action<bool>? SimilarityPanelToggled;
-#endif
 
     /// <summary>
     /// 构造筛选条视图模型。

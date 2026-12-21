@@ -44,13 +44,11 @@ public class FileViewModel : ReactiveObject
         host.IsRowLayoutChanged
             .Subscribe(value => IsRowLayout = value);
 
-#if PHOTOVIEWER_DINO
         // 面板展开/收起由 SimilarityPanelViewModel 按"展开且文件栏可见"自行驱动,
         // 这里只负责把布局可见性变化转告绑定。
         FilterBar.SimilarityPanelToggled += _ =>
         {
             this.RaisePropertyChanged(nameof(IsSimilarityPanelOpen));
         };
-#endif
     }
 }

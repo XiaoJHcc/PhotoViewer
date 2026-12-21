@@ -22,7 +22,7 @@
 | [IQuickPreviewDecoder.cs](IQuickPreviewDecoder.cs) | 可选顶替预览端口：只判格式不做 I/O；产物须报告全分辨率源尺寸与待应用方向。 |
 | [HeifLoader.cs](HeifLoader.cs) | HEIF 解码门面与 `IHeifDecoder` 端口：注入、代理口径、`OutputPreRotated`、CPU 预算与每请求独立诊断。 |
 | [ILibHeifFallbackDecoder.cs](ILibHeifFallbackDecoder.cs) | libheif 软件回落端口：文件字节 → 目标（编码, 色彩空间）同步返回 `HeifDecodeResult`；B4 `PhotoViewer.Heif` 实现。 |
-| [RawLoader.cs](RawLoader.cs) | RAW 解码门面：扩展名识别、平台 `IRawDecoder` 分发、代理缩渲染与预旋转标记。 |
+| [RawLoader.cs](RawLoader.cs) | RAW 解码门面：扩展名识别、平台 `IRawDecoder` 分发、代理缩渲染、预旋转标记与每请求独立诊断。 |
 | [ImageEnhancer.cs](ImageEnhancer.cs) | CLHE 雾天增强：限对比亮度直方图均衡 + 保色度线性重建，只接受 8 位编码。 |
 | [HistogramRenderer.cs](HistogramRenderer.cs) | 三通道叠加直方图：分区并行统计、F16 查表、支持取消。 |
 | [ThumbnailSource.cs](ThumbnailSource.cs) | 缩略图来源 POCO：字节尺寸、来源类别、预旋转标记与加载闭包。 |

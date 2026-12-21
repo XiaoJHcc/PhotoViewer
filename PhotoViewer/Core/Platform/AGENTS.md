@@ -26,6 +26,7 @@
 | [DiskWriteTracker.cs](DiskWriteTracker.cs) | `DiskWriteTracker` | 不可取消写盘区间计数与有界等待入口（评分写回、星级同步单文件写入、特征库事务登记）。 |
 | [StatusMessages.cs](StatusMessages.cs) | `StatusMessages` | 操作结果提示条与三段式失败文案组合（问题动作、对象、可求证原因及可选建议）与底层异常归类。 |
 | [UserFacingException.cs](UserFacingException.cs) | `UserFacingException` | 携带面向用户可读消息与可选补救建议的受控异常。 |
+| [EditionCapabilities.cs](EditionCapabilities.cs) | `EditionCapabilities` | 编译期确定的产品版别能力只读口径（`IsAiEdition` / `HasDino`，`ARCH-05`）。 |
 
 ## 本模块硬约束
 
