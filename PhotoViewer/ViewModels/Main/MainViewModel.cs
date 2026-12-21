@@ -43,10 +43,12 @@ public class MainViewModel : ViewModelBase, IDisposable,
     public IStorageAccessSessionFactory StorageAccess { get; }
 
     private bool _disposed;
+    private const int ShakeEvaluationCoalesceMs = 250;
     private readonly object _shakeEvaluateLock = new();
     private CancellationTokenSource? _shakeEvaluateCts;
-    private int _shakeEvaluationPending;
-    private int _shakeEvaluationRunning;
+    private bool _shakeEvaluationPending;
+    private bool _shakeEvaluationImmediate;
+    private bool _shakeEvaluationRunning;
     private IDisposable? _ratingDatabaseSubscription;
     private readonly SettingsRatingPolicySource _ratingPolicy;
 
@@ -191,26 +193,41 @@ public class MainViewModel : ViewModelBase, IDisposable,
         ShakeFlagService.FingerprintRecheckRequested += OnFingerprintRecheckRequested;
     }
 
-    private void OnFingerprintRecheckRequested(string fingerprint) => TriggerShakeEvaluation();
+    private void OnFingerprintRecheckRequested(string fingerprint) => TriggerShakeEvaluation(coalesce: true);
 
     /// <summary>文件列表替换后重排星级数据库来源补齐（后发请求取代在途请求）。</summary>
     private void OnAllFilesChangedForRating() => RatingCoordinator.OnFileListChanged();
 
     /// <summary>
-    /// 重新评估抖动徽标。写入事件可能密集到达：用 pending 标记合并为一次在途评估，
-    /// 评估期间再次到达的通知只保证结束后再跑一轮，不堆积任务。
+    /// 重新评估抖动徽标。目录切换与清库通知立即评估；批量特征写入通知先进入短合并窗口，
+    /// 把密集写入合并为每 250ms 最多一轮，评估期间到达的通知只保证结束后再跑一轮。
     /// </summary>
-    private void TriggerShakeEvaluation()
+    private void TriggerShakeEvaluation() => TriggerShakeEvaluation(coalesce: false);
+
+    private void TriggerShakeEvaluation(bool coalesce)
     {
         // 特征写入事件来自后台线程；文件列表与 UI 状态只在 UI 线程读取。
         if (!UiDispatcher.CheckAccess())
         {
-            UiDispatcher.Post(TriggerShakeEvaluation);
+            UiDispatcher.Post(() => TriggerShakeEvaluation(coalesce));
             return;
         }
 
-        Interlocked.Exchange(ref _shakeEvaluationPending, 1);
-        if (Interlocked.CompareExchange(ref _shakeEvaluationRunning, 1, 0) != 0) return;
+        if (_disposed) return;
+
+        lock (_shakeEvaluateLock)
+        {
+            if (_disposed) return;
+            _shakeEvaluationPending = true;
+            if (!coalesce) _shakeEvaluationImmediate = true;
+            if (_shakeEvaluationRunning)
+            {
+                // 立即触发（切目录 / 清库）打断合并等待或在途评估，下一轮立刻开始。
+                if (!coalesce) _shakeEvaluateCts?.Cancel();
+                return;
+            }
+            _shakeEvaluationRunning = true;
+        }
         _ = RunShakeEvaluationLoopAsync();
     }
 
@@ -218,11 +235,16 @@ public class MainViewModel : ViewModelBase, IDisposable,
     {
         try
         {
-            while (!_disposed && Interlocked.Exchange(ref _shakeEvaluationPending, 0) == 1)
+            while (!_disposed)
             {
                 CancellationToken token;
+                bool immediate;
                 lock (_shakeEvaluateLock)
                 {
+                    if (_disposed || !_shakeEvaluationPending) break;
+                    _shakeEvaluationPending = false;
+                    immediate = _shakeEvaluationImmediate;
+                    _shakeEvaluationImmediate = false;
                     _shakeEvaluateCts?.Cancel();
                     _shakeEvaluateCts?.Dispose();
                     _shakeEvaluateCts = new CancellationTokenSource();
@@ -231,8 +253,11 @@ public class MainViewModel : ViewModelBase, IDisposable,
 
                 try
                 {
+                    if (!immediate)
+                        await Task.Delay(ShakeEvaluationCoalesceMs, token).ConfigureAwait(false);
                     var files = await UiDispatcher
                         .InvokeAsync(() => FolderVM.AllFiles.ToArray()).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
                     await ShakeFlagService.EvaluateAsync(files, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -247,9 +272,14 @@ public class MainViewModel : ViewModelBase, IDisposable,
         }
         finally
         {
-            Interlocked.Exchange(ref _shakeEvaluationRunning, 0);
-            if (!_disposed && Interlocked.Exchange(ref _shakeEvaluationPending, 0) == 1)
-                TriggerShakeEvaluation();
+            bool restart;
+            lock (_shakeEvaluateLock)
+            {
+                _shakeEvaluationRunning = false;
+                restart = !_disposed && _shakeEvaluationPending;
+                if (restart) _shakeEvaluationRunning = true;
+            }
+            if (restart) _ = RunShakeEvaluationLoopAsync();
         }
     }
 

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Core.AI;
 
@@ -70,7 +71,7 @@ public static class ShakeFlagService
         }
         if (!hasAnyCvGrid)
         {
-            ApplyVerdict(files, null);
+            await ApplyVerdictAsync(files, null).ConfigureAwait(false);
             return;
         }
 
@@ -96,7 +97,7 @@ public static class ShakeFlagService
 
             if (string.IsNullOrEmpty(group.Fingerprint))
             {
-                ApplyVerdict(group.Files, null);
+                await ApplyVerdictAsync(group.Files, null).ConfigureAwait(false);
                 continue;
             }
 
@@ -129,12 +130,12 @@ public static class ShakeFlagService
                     }
                 }
 
-                ApplyVerdict(group.Files, verdict);
+                await ApplyVerdictAsync(group.Files, verdict).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Log.LogWarning(ex, "[ShakeFlagService] evaluate failed for {GroupRepresentativeName}", group.Representative.Name);
-                ApplyVerdict(group.Files, null);
+                await ApplyVerdictAsync(group.Files, null).ConfigureAwait(false);
             }
         }
     }
@@ -145,7 +146,7 @@ public static class ShakeFlagService
     {
         lock (_cacheLock)
         {
-            _cacheEpoch++;
+            Interlocked.Increment(ref _cacheEpoch);
             _cache.Clear();
         }
         RecheckRequested?.Invoke();
@@ -190,7 +191,12 @@ public static class ShakeFlagService
     private static void OnFeatureWritten(PhotoFeatureWriteNotice notice)
     {
         if (string.IsNullOrEmpty(notice.Fingerprint)) return;
-        lock (_cacheLock) _cache.TryRemove(notice.Fingerprint, out _);
+        lock (_cacheLock)
+        {
+            _cache.TryRemove(notice.Fingerprint, out _);
+            // 推进代际：在途评估持有的旧代际结果不得在作废后回填。
+            Interlocked.Increment(ref _cacheEpoch);
+        }
         try
         {
             FingerprintRecheckRequested?.Invoke(notice.Fingerprint);
@@ -209,14 +215,28 @@ public static class ShakeFlagService
         public void Trim(PressureLevel level)
         {
             if (level < PressureLevel.Warning) return;
-            lock (_cacheLock) _cache.Clear();
+            lock (_cacheLock)
+            {
+                _cache.Clear();
+                Interlocked.Increment(ref _cacheEpoch);
+            }
         }
     }
 
     /// <summary>把同一指纹组内所有文件的 IsShake 设为同一值。null 表示"未判定"(无 cv_grid 或解码失败)。</summary>
-    private static void ApplyVerdict(IReadOnlyList<ImageFile> files, ShakeVerdict? verdict)
+    private static async Task ApplyVerdictAsync(IReadOnlyList<ImageFile> files, ShakeVerdict? verdict)
     {
         bool? isShake = verdict.HasValue ? ShakeClassifier.IsShake(verdict.Value) : (bool?)null;
+        if (UiDispatcher.CurrentOrNull is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            await dispatcher.InvokeAsync(() => ApplyVerdictCore(files, isShake)).ConfigureAwait(false);
+            return;
+        }
+        ApplyVerdictCore(files, isShake);
+    }
+
+    private static void ApplyVerdictCore(IReadOnlyList<ImageFile> files, bool? isShake)
+    {
         foreach (var file in files)
         {
             file.IsShake = isShake;

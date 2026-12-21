@@ -46,6 +46,9 @@ public sealed class FolderFeatureIndexer
     /// <summary>待写库结果队列容量。</summary>
     private const int ResultQueueCapacity = 8;
 
+    /// <summary>单次批量写库合并的结果条数上限。</summary>
+    private const int WriteBatchLimit = 16;
+
     /// <summary>跨实例闸门:同一时刻只允许一条提取流水线占用整份资源。</summary>
     private static readonly SemaphoreSlim _pipelineGate = new(1, 1);
 
@@ -610,27 +613,133 @@ public sealed class FolderFeatureIndexer
         }
     }
 
-    /// <summary>单 writer:每条结果即写它自己的成功部分;不接受取消,取消前的成果照样落库。</summary>
+    /// <summary>单 writer:合并队列中已就绪的结果批量写库，逐条结算缓存、槽位、进度与失败统计;不接受取消。</summary>
     private async Task WriteResultsAsync(ChannelReader<PathResult> reader, SemaphoreSlim inflight)
     {
         var slots = new Dictionary<int, Slot>();
-        while (await reader.WaitToReadAsync().ConfigureAwait(false))
+        while (true)
         {
-            while (reader.TryRead(out var result))
+            PathResult first;
+            try
             {
-                try
-                {
-                    await ApplyResultAsync(result, slots, inflight).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Log.LogWarning(ex, "[FolderFeatureIndexer] writer {ResultTicketGroupRepresentativeName}", result.Ticket.Group.Representative.Name);
-                }
+                first = await reader.ReadAsync().ConfigureAwait(false);
+            }
+            catch (ChannelClosedException)
+            {
+                break;
+            }
+
+            var batch = new List<PathResult>(WriteBatchLimit) { first };
+            while (batch.Count < WriteBatchLimit && reader.TryRead(out var next))
+                batch.Add(next);
+
+            try
+            {
+                await ApplyBatchAsync(batch, slots, inflight).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "[FolderFeatureIndexer] writer batch");
             }
         }
     }
 
-    private async Task ApplyResultAsync(PathResult result, Dictionary<int, Slot> slots, SemaphoreSlim inflight)
+    private async Task ApplyBatchAsync(
+        IReadOnlyList<PathResult> batch, Dictionary<int, Slot> slots, SemaphoreSlim inflight)
+    {
+        var entries = new List<PreparedResult>(batch.Count);
+        var writeRequests = new List<IndexedWriteRequest>();
+        var writeEntries = new List<PreparedResult>();
+
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var result = batch[i];
+            Slot slot;
+            try
+            {
+                slot = GetOrCreateSlot(result, slots);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "[FolderFeatureIndexer] writer {ResultTicketGroupRepresentativeName}", result.Ticket.Group.Representative.Name);
+                continue;
+            }
+
+            var entry = new PreparedResult(result, slot);
+            entries.Add(entry);
+            if (!result.HasData) continue;
+
+            var ticket = result.Ticket;
+            writeRequests.Add(new IndexedWriteRequest(
+                ticket.Group.Input,
+                ticket.Group.Fingerprint,
+                DinoModelResources.ModelId,
+                result.ClsBlob,
+                result.PatchBlob,
+                result.CvBlob,
+                result.CvSpec,
+                result.CvWidth,
+                result.CvHeight,
+                BuildExifSnapshot(ticket.Group.Representative),
+                ticket.WriteGeneration));
+            writeEntries.Add(entry);
+        }
+
+        bool[]? writeResults = null;
+        string? batchError = null;
+        long batchWriteMs = 0;
+        if (writeRequests.Count > 0)
+        {
+            var clock = Stopwatch.StartNew();
+            try
+            {
+                writeResults = await PhotoDatabase.WriteIndexedBatchAsync(
+                    writeRequests, FeatureWriteSource.BatchIndex).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                batchError = "写库失败";
+                Log.LogWarning(ex, "[FolderFeatureIndexer] batch write count={Count}", writeRequests.Count);
+            }
+            finally
+            {
+                batchWriteMs = clock.ElapsedMilliseconds;
+                Interlocked.Add(ref _writeMs, batchWriteMs);
+            }
+
+            for (int i = 0; i < writeEntries.Count; i++)
+            {
+                var entry = writeEntries[i];
+                entry.Slot.WriteMs += batchWriteMs;
+                if (batchError != null)
+                {
+                    entry.WriteError = batchError;
+                }
+                else if (writeResults == null || !writeResults[i])
+                {
+                    entry.DroppedStale = true;
+                }
+                else
+                {
+                    entry.Written = true;
+                }
+            }
+        }
+
+        foreach (var entry in entries)
+        {
+            try
+            {
+                await FinishEntryAsync(entry, slots, inflight).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "[FolderFeatureIndexer] writer {ResultTicketGroupRepresentativeName}", entry.Result.Ticket.Group.Representative.Name);
+            }
+        }
+    }
+
+    private Slot GetOrCreateSlot(PathResult result, Dictionary<int, Slot> slots)
     {
         var ticket = result.Ticket;
         if (!slots.TryGetValue(ticket.Id, out var slot))
@@ -651,9 +760,39 @@ public sealed class FolderFeatureIndexer
             slot.DinoMs += result.ElapsedMs;
             Interlocked.Add(ref _dinoMs, (long)result.ElapsedMs);
         }
+        return slot;
+    }
 
-        var writeError = await WritePathAsync(result, slot).ConfigureAwait(false);
-        if (writeError != null) slot.Error ??= writeError;
+    private async Task FinishEntryAsync(PreparedResult entry, Dictionary<int, Slot> slots, SemaphoreSlim inflight)
+    {
+        var result = entry.Result;
+        var ticket = result.Ticket;
+        var slot = entry.Slot;
+
+        if (entry.DroppedStale)
+        {
+            Log.LogDebug(
+                $"[FolderFeatureIndexer] drop stale {ticket.Group.Representative.Name}: 特征库已在计算期间重置");
+        }
+        else if (entry.Written)
+        {
+            // 写库与后续缓存/事件之间可能发生清库：代际已变则不再回填内存缓存。
+            if (!PhotoDatabase.IsWriteGenerationCurrent(ticket.WriteGeneration))
+            {
+                Log.LogDebug(
+                    $"[FolderFeatureIndexer] skip cache {ticket.Group.Representative.Name}: 特征库已在写库后重置");
+            }
+            else
+            {
+                if (result.ClsVector != null)
+                    DinoFeatureCache.TryPutMemoryCache(
+                        ticket.Group.Fingerprint, result.ClsVector, ticket.WriteGeneration, ticket.CacheEpoch);
+
+                AnalysisResultCache.Invalidate(ticket.Group.Fingerprint);
+            }
+        }
+
+        if (entry.WriteError != null) slot.Error ??= entry.WriteError;
 
         if (--slot.Remaining > 0) return;
         if (slot.Finished) return;
@@ -669,58 +808,6 @@ public sealed class FolderFeatureIndexer
             $"[FolderFeatureIndexer] group {ticket.Group.Representative.Name} " +
             $"dino={slot.DinoMs:F0}ms cv={slot.CvMs:F0}ms write={slot.WriteMs:F0}ms => " +
             (failed ? $"failed: {slot.Error ?? "部分数据未能落库"}" : "ok"));
-    }
-
-    /// <summary>写一条结果自身的成功部分(可能只有 CLS/patch,也可能只有 CV)。</summary>
-    private async Task<string?> WritePathAsync(PathResult result, Slot slot)
-    {
-        if (!result.HasData) return null;
-
-        var ticket = result.Ticket;
-        var clock = Stopwatch.StartNew();
-        try
-        {
-            // 顺手带 EXIF + rating 快照(Plan-2-4):代表文件 ExifData 在 GroupByFingerprintAsync 已加载
-            bool written = await PhotoDatabase.WriteIndexedAsync(
-                ticket.Group.Input, ticket.Group.Fingerprint, DinoModelResources.ModelId,
-                result.ClsBlob, result.PatchBlob, result.CvBlob, result.CvSpec,
-                result.CvWidth, result.CvHeight,
-                BuildExifSnapshot(ticket.Group.Representative), ticket.WriteGeneration,
-                FeatureWriteSource.BatchIndex).ConfigureAwait(false);
-            if (!written)
-            {
-                Log.LogDebug(
-                    $"[FolderFeatureIndexer] drop stale {ticket.Group.Representative.Name}: 特征库已在计算期间重置");
-                return null;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.LogWarning(ex, "[FolderFeatureIndexer] write {TicketGroupRepresentativeName}", ticket.Group.Representative.Name);
-            return "写库失败";
-        }
-        finally
-        {
-            var ms = clock.ElapsedMilliseconds;
-            slot.WriteMs += ms;
-            Interlocked.Add(ref _writeMs, ms);
-        }
-
-        // 写库与后续缓存/事件之间可能发生清库：代际已变则不再回填内存缓存。
-        if (!PhotoDatabase.IsWriteGenerationCurrent(ticket.WriteGeneration))
-        {
-            Log.LogDebug(
-                $"[FolderFeatureIndexer] skip cache {ticket.Group.Representative.Name}: 特征库已在写库后重置");
-            return null;
-        }
-
-        if (result.ClsVector != null)
-            DinoFeatureCache.TryPutMemoryCache(
-                ticket.Group.Fingerprint, result.ClsVector, ticket.WriteGeneration, ticket.CacheEpoch);
-
-        AnalysisResultCache.Invalidate(ticket.Group.Fingerprint);
-
-        return null;
     }
 
     /// <summary>组成功与否按库里实际齐备情况判定。</summary>
@@ -945,6 +1032,21 @@ public sealed class FolderFeatureIndexer
         public double CvMs;
         public double WriteMs;
         public readonly bool HoldsInflight;
+    }
+
+    private sealed class PreparedResult
+    {
+        public PreparedResult(PathResult result, Slot slot)
+        {
+            Result = result;
+            Slot = slot;
+        }
+
+        public readonly PathResult Result;
+        public readonly Slot Slot;
+        public string? WriteError;
+        public bool Written;
+        public bool DroppedStale;
     }
 
     private readonly record struct DinoReady(GroupTicket Ticket, AnalysisImageLease Lease, double DecodeMs);

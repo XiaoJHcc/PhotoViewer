@@ -430,6 +430,71 @@ public static class PhotoDatabase
         return written;
     }
 
+    /// <summary>
+    /// 批量索引的主写入入口：在单次写盘登记、写闸、连接与事务内逐条写入全部有效请求，
+    /// 每条按自身代际复核，任一请求被拒绝或代际过期时对应结果为 false；
+    /// 事务提交后对实际写入成功的指纹逐条在写闸外发布 <see cref="FeatureWritten"/>。
+    /// </summary>
+    public static async Task<bool[]> WriteIndexedBatchAsync(
+        IReadOnlyList<IndexedWriteRequest> requests,
+        FeatureWriteSource source = FeatureWriteSource.BatchIndex)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        Initialize();
+
+        var results = new bool[requests.Count];
+        bool hasValid = false;
+        for (int i = 0; i < requests.Count; i++)
+        {
+            if (!RejectMissingCaptureTime(requests[i].Input))
+            {
+                hasValid = true;
+                break;
+            }
+        }
+        if (!hasValid) return results;
+
+        EnsureDefaultRootWritable();
+        using var writeScope = DiskWriteTracker.Begin();
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await using var conn = OpenConnectionInternal();
+            await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync().ConfigureAwait(false);
+
+            var nowIso = FormatTime(DateTime.UtcNow);
+            for (int i = 0; i < requests.Count; i++)
+            {
+                var request = requests[i];
+                if (RejectMissingCaptureTime(request.Input)) continue;
+                if (IsGenerationStale(request.WriteGeneration)) continue;
+
+                await WriteIndexedRowAsync(
+                    conn, tx,
+                    request.Input, request.Fingerprint, request.ModelId,
+                    request.ClsBlob, request.PatchBlob, request.CvGridBlob, request.CvSpec,
+                    request.CvImageWidth, request.CvImageHeight, request.Exif, nowIso).ConfigureAwait(false);
+                results[i] = true;
+            }
+
+            await tx.CommitAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
+        if (source != FeatureWriteSource.None)
+        {
+            for (int i = 0; i < requests.Count; i++)
+            {
+                if (results[i]) PublishFeatureWritten(requests[i].Fingerprint, source);
+            }
+        }
+
+        return results;
+    }
+
     private static async Task<bool> WriteIndexedCoreAsync(
         PhotoFingerprintInput input,
         string fingerprint,
@@ -449,6 +514,28 @@ public static class PhotoDatabase
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync();
 
         var nowIso = FormatTime(DateTime.UtcNow);
+        await WriteIndexedRowAsync(
+            conn, tx, input, fingerprint, modelId, clsBlob, patchBlob, cvGridBlob, cvSpec,
+            cvImageWidth, cvImageHeight, exif, nowIso).ConfigureAwait(false);
+        await tx.CommitAsync();
+        return true;
+    }
+
+    private static async Task WriteIndexedRowAsync(
+        SqliteConnection conn,
+        SqliteTransaction tx,
+        PhotoFingerprintInput input,
+        string fingerprint,
+        string modelId,
+        byte[]? clsBlob,
+        byte[]? patchBlob,
+        byte[]? cvGridBlob,
+        string? cvSpec,
+        int cvImageWidth,
+        int cvImageHeight,
+        ExifSnapshot? exif,
+        string nowIso)
+    {
         await EnsurePhotoRowAsync(conn, tx, fingerprint, input, nowIso);
 
         if (cvGridBlob != null && cvSpec != null)
@@ -531,9 +618,6 @@ public static class PhotoDatabase
             cmd.Parameters.AddWithValue("$t", nowIso);
             await cmd.ExecuteNonQueryAsync();
         }
-
-        await tx.CommitAsync();
-        return true;
     }
 
     /// <summary>捕获代际与当前代际不一致时视为库已重置；null 表示调用方未参与门控。</summary>
@@ -658,7 +742,10 @@ public static class PhotoDatabase
     private static void EnsureWalMode(SqliteConnection conn)
     {
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA journal_mode=WAL;";
+        pragma.CommandText = @"
+            PRAGMA journal_mode=WAL;
+            PRAGMA journal_size_limit=67108864;
+            PRAGMA wal_autocheckpoint=1000;";
         pragma.ExecuteNonQuery();
     }
 
@@ -670,10 +757,15 @@ public static class PhotoDatabase
         conn.Open();
         // journal_mode 是持久化到库文件的设置,只能在 Initialize 的单连接上设一次;
         // 每次开连接都设它会要求库级写锁 — 并发开几十上百个连接时互相 SQLITE_BUSY,
-        // 表现为面板/索引整窗卡死。这里只留连接级(不需要库锁)的三个 pragma。
+        // 表现为面板/索引整窗卡死。这里只留连接级(不需要库锁)的 pragma。
         using (var pragma = conn.CreateCommand())
         {
-            pragma.CommandText = "PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
+            pragma.CommandText = @"
+                PRAGMA synchronous=NORMAL;
+                PRAGMA foreign_keys=ON;
+                PRAGMA busy_timeout=5000;
+                PRAGMA journal_size_limit=67108864;
+                PRAGMA wal_autocheckpoint=1000;";
             pragma.ExecuteNonQuery();
         }
         return conn;
@@ -853,6 +945,7 @@ public static class PhotoDatabase
             );
             CREATE INDEX IF NOT EXISTS idx_photos_capture_time ON photos(capture_time);
             CREATE INDEX IF NOT EXISTS idx_photos_filename     ON photos(filename_noext);
+            CREATE INDEX IF NOT EXISTS idx_photos_has_cv       ON photos(fingerprint) WHERE cv_grid IS NOT NULL;
 
             CREATE TABLE IF NOT EXISTS photo_features (
                 fingerprint TEXT NOT NULL,
@@ -976,3 +1069,17 @@ public readonly struct ExifSnapshot
     /// <summary>评分快照(0~5);indexer 路径从 ImageFile.Rating 直接取。</summary>
     public int? Rating { get; init; }
 }
+
+/// <summary>批量特征写入的一条请求，字段语义与 <see cref="PhotoDatabase.WriteIndexedAsync"/> 一致。</summary>
+public sealed record IndexedWriteRequest(
+    PhotoFingerprintInput Input,
+    string Fingerprint,
+    string ModelId,
+    byte[]? ClsBlob,
+    byte[]? PatchBlob,
+    byte[]? CvGridBlob,
+    string? CvSpec,
+    int CvImageWidth = 0,
+    int CvImageHeight = 0,
+    ExifSnapshot? Exif = null,
+    long? WriteGeneration = null);

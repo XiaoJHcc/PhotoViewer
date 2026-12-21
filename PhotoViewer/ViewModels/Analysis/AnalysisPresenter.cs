@@ -62,6 +62,8 @@ public sealed class AnalysisPresenter : IDisposable
     private CancellationTokenSource? _cts;
     private ImageFile? _loadingFile;
     private ImageFile? _observedFile;
+    /// <summary>当前文件指纹；特征写入通知据此过滤与本图无关的批量入库。</summary>
+    private string? _currentFingerprint;
     private float[]? _patchTokens;
     private DecodedImage? _customCosine;   // 用户点击重算的 cosine 图(presenter 所有)
     private DecodedImage? _histogram;      // 当前显示的直方图(presenter 所有,通常也在缓存里)
@@ -164,6 +166,21 @@ public sealed class AnalysisPresenter : IDisposable
                     if (_selfCvWrites.ContainsKey((storageId, notice.Fingerprint))) return;
                 }
             }
+        }
+
+        // 不可见时不重路由：指纹缓存已失效，面板打开时再按最新库加载。
+        if (!_host.AnalysisVisible) return;
+        var current = _host.CurrentFile;
+        if (current == null) return;
+        if (current.IsExifLoaded)
+        {
+            var currentFp = TryComputeFingerprintSync(current);
+            if (!string.Equals(currentFp, notice.Fingerprint, StringComparison.Ordinal)) return;
+        }
+        else
+        {
+            var recorded = Volatile.Read(ref _currentFingerprint);
+            if (recorded != null && !string.Equals(recorded, notice.Fingerprint, StringComparison.Ordinal)) return;
         }
 
         Refresh();
@@ -271,6 +288,8 @@ public sealed class AnalysisPresenter : IDisposable
         if (file.IsExifLoaded)
         {
             var fingerprint = TryComputeFingerprintSync(file);
+            if (ReferenceEquals(file, _host.CurrentFile))
+                Volatile.Write(ref _currentFingerprint, fingerprint);
             var hit = AnalysisResultCache.TryGet(fingerprint);
             if (hit != null)
             {
@@ -306,6 +325,8 @@ public sealed class AnalysisPresenter : IDisposable
             long cacheEpoch = AnalysisResultCache.CaptureEpoch();
             var fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(file, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
+            if (ReferenceEquals(file, _host.CurrentFile))
+                Volatile.Write(ref _currentFingerprint, fingerprint);
             var entry = AnalysisResultCache.TryGet(fingerprint);
             if (entry == null)
             {
@@ -769,6 +790,7 @@ public sealed class AnalysisPresenter : IDisposable
     /// </summary>
     private void ClearDiagnostics()
     {
+        Volatile.Write(ref _currentFingerprint, null);
         bool hasDino = EditionCapabilities.HasDino;
         if (hasDino) _patchTokens = null;
         CrosshairU = null;

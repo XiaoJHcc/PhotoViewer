@@ -349,6 +349,7 @@ public static class RatingSyncWorkspaceBuilder
     private static IReadOnlyList<RowBucket> BuildBuckets(IReadOnlyList<FolderScan> scans)
     {
         var buckets = new Dictionary<string, RowBucket>(StringComparer.Ordinal);
+        var index = new BucketIndex();
         var deferred = new List<FileProbe>();
 
         foreach (var scan in scans)
@@ -361,15 +362,19 @@ public static class RatingSyncWorkspaceBuilder
                     var bucket = new RowBucket(LooseBucketKey(probe));
                     bucket.AddInitialProbe(probe);
                     buckets[bucket.Key] = bucket;
+                    index.IndexBucket(bucket, bucket.MergedIdentity ?? probe.Identity);
                     continue;
                 }
 
                 if (probe.DbMatch.Kind == PhotoIdentityMatchKind.Ambiguous)
                 {
-                    MarkMatchingBucketsAmbiguous(probe, buckets.Values);
+                    MarkMatchingBucketsAmbiguous(
+                        probe,
+                        index.CollectCandidates(probe.Identity, buckets));
                     var bucket = new RowBucket(LooseBucketKey(probe)) { IsAmbiguous = true };
                     bucket.AddInitialProbe(probe);
                     buckets[bucket.Key] = bucket;
+                    index.IndexBucket(bucket, bucket.MergedIdentity ?? probe.Identity);
                     continue;
                 }
 
@@ -386,9 +391,10 @@ public static class RatingSyncWorkspaceBuilder
                         foreach (var alias in probe.DbMatch.Candidate.NameAliases ?? Array.Empty<string>())
                             bucket.AddAlias(alias);
                         buckets[assetId] = bucket;
+                        index.IndexBucket(bucket, bucket.MergedIdentity ?? probe.Identity);
                     }
 
-                    AddProbe(bucket, probe, buckets, probe.DbMatch.Kind);
+                    AddProbe(bucket, probe, buckets, index, probe.DbMatch.Kind);
                     continue;
                 }
 
@@ -398,8 +404,9 @@ public static class RatingSyncWorkspaceBuilder
 
         foreach (var probe in deferred)
         {
-            var candidates = new List<PhotoIdentityCandidate>(buckets.Count);
-            foreach (var bucket in buckets.Values)
+            var candidateBuckets = index.CollectCandidates(probe.Identity, buckets);
+            var candidates = new List<PhotoIdentityCandidate>(candidateBuckets.Count);
+            foreach (var bucket in candidateBuckets)
             {
                 candidates.Add(new PhotoIdentityCandidate(
                     bucket.Key,
@@ -414,12 +421,12 @@ public static class RatingSyncWorkspaceBuilder
                 && match.Candidate != null
                 && buckets.TryGetValue(match.Candidate.AssetId, out var target))
             {
-                AddProbe(target, probe, buckets, match.Kind);
+                AddProbe(target, probe, buckets, index, match.Kind);
                 continue;
             }
 
             if (match.Kind == PhotoIdentityMatchKind.Ambiguous)
-                MarkMatchingBucketsAmbiguous(probe, buckets.Values);
+                MarkMatchingBucketsAmbiguous(probe, candidateBuckets);
 
             var fresh = new RowBucket(LooseBucketKey(probe))
             {
@@ -427,6 +434,7 @@ public static class RatingSyncWorkspaceBuilder
             };
             fresh.AddInitialProbe(probe);
             buckets[fresh.Key] = fresh;
+            index.IndexBucket(fresh, fresh.MergedIdentity ?? probe.Identity);
         }
 
         foreach (var bucket in buckets.Values)
@@ -447,6 +455,7 @@ public static class RatingSyncWorkspaceBuilder
         RowBucket bucket,
         FileProbe probe,
         IDictionary<string, RowBucket> buckets,
+        BucketIndex index,
         PhotoIdentityMatchKind matchKind)
     {
         if (matchKind == PhotoIdentityMatchKind.RenamedExact && StemDiffers(bucket, probe))
@@ -458,11 +467,13 @@ public static class RatingSyncWorkspaceBuilder
             var duplicate = new RowBucket(LooseBucketKey(probe)) { IsAmbiguous = true };
             duplicate.AddInitialProbe(probe);
             buckets[duplicate.Key] = duplicate;
+            index.IndexBucket(duplicate, duplicate.MergedIdentity ?? probe.Identity);
             return;
         }
 
         bucket.Files.Add(probe);
         bucket.MergeProbe(probe);
+        index.IndexBucket(bucket, bucket.MergedIdentity ?? probe.Identity);
         if (probe.DbMatch.Kind == PhotoIdentityMatchKind.Ambiguous) bucket.IsAmbiguous = true;
     }
 
@@ -760,6 +771,110 @@ public static class RatingSyncWorkspaceBuilder
         string? Diagnostic,
         PhotoIdentityMatch DbMatch);
 
+    /// <summary>
+    /// 身份候选倒排索引：按 <see cref="PhotoIdentityMatcher"/> 的 L1/L2/L3 必要条件登记，
+    /// 查询得到候选的超集后仍由匹配器做最终判定。
+    /// </summary>
+    private sealed class BucketIndex
+    {
+        private readonly Dictionary<string, List<RowBucket>> _byUmid = new(StringComparer.Ordinal);
+        private readonly Dictionary<(string Serial, string UniqueId), List<RowBucket>> _bySerialUniqueId = new();
+        private readonly Dictionary<(string Serial, long ShutterCount), List<RowBucket>> _bySerialShutter = new();
+        private readonly Dictionary<DateTime, List<RowBucket>> _byWallTime = new();
+
+        public void IndexBucket(RowBucket bucket, PhotoIdentityProbe probe)
+        {
+            string? umid = PhotoIdentityText.HasNonZeroIdentifier(probe.PtpUmid) ? probe.PtpUmid : null;
+            if (umid != null && !string.Equals(bucket.IndexedUmid, umid, StringComparison.Ordinal))
+            {
+                Add(_byUmid, umid, bucket);
+                bucket.IndexedUmid = umid;
+            }
+
+            bool hasSerial = PhotoIdentityText.HasNonZeroIdentifier(probe.CameraSerial);
+            (string Serial, string UniqueId)? serialUnique = hasSerial
+                && PhotoIdentityText.HasNonZeroIdentifier(probe.ImageUniqueId)
+                ? (probe.CameraSerial!, probe.ImageUniqueId!)
+                : null;
+            if (serialUnique is { } serialUniqueKey
+                && bucket.IndexedSerialUniqueId != serialUniqueKey)
+            {
+                Add(_bySerialUniqueId, serialUniqueKey, bucket);
+                bucket.IndexedSerialUniqueId = serialUniqueKey;
+            }
+
+            (string Serial, long ShutterCount)? serialShutter = hasSerial
+                && probe.ShutterCount is > 0
+                ? (probe.CameraSerial!, probe.ShutterCount.Value)
+                : null;
+            if (serialShutter is { } serialShutterKey
+                && bucket.IndexedSerialShutter != serialShutterKey)
+            {
+                Add(_bySerialShutter, serialShutterKey, bucket);
+                bucket.IndexedSerialShutter = serialShutterKey;
+            }
+
+            if (PhotoIdentityText.NormalizeWallTime(probe.CaptureWallTime) is { } wallTime
+                && bucket.IndexedWallTime != wallTime)
+            {
+                Add(_byWallTime, wallTime, bucket);
+                bucket.IndexedWallTime = wallTime;
+            }
+        }
+
+        public List<RowBucket> CollectCandidates(
+            PhotoIdentityProbe probe,
+            IDictionary<string, RowBucket> buckets)
+        {
+            var candidates = new List<RowBucket>();
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+
+            void Append<TKey>(Dictionary<TKey, List<RowBucket>> map, TKey key)
+                where TKey : notnull
+            {
+                if (!map.TryGetValue(key, out var indexed)) return;
+                foreach (var bucket in indexed)
+                {
+                    if (!buckets.TryGetValue(bucket.Key, out var current)
+                        || !ReferenceEquals(current, bucket))
+                    {
+                        continue;
+                    }
+
+                    if (seenKeys.Add(bucket.Key)) candidates.Add(bucket);
+                }
+            }
+
+            if (PhotoIdentityText.HasNonZeroIdentifier(probe.PtpUmid))
+                Append(_byUmid, probe.PtpUmid!);
+
+            bool hasSerial = PhotoIdentityText.HasNonZeroIdentifier(probe.CameraSerial);
+            if (hasSerial && PhotoIdentityText.HasNonZeroIdentifier(probe.ImageUniqueId))
+                Append(_bySerialUniqueId, (probe.CameraSerial!, probe.ImageUniqueId!));
+            if (hasSerial && probe.ShutterCount is > 0)
+                Append(_bySerialShutter, (probe.CameraSerial!, probe.ShutterCount.Value));
+
+            if (PhotoIdentityText.NormalizeWallTime(probe.CaptureWallTime) is { } wallTime)
+                Append(_byWallTime, wallTime);
+
+            return candidates;
+        }
+
+        private static void Add<TKey>(
+            Dictionary<TKey, List<RowBucket>> map,
+            TKey key,
+            RowBucket bucket) where TKey : notnull
+        {
+            if (!map.TryGetValue(key, out var list))
+            {
+                list = new List<RowBucket>();
+                map[key] = list;
+            }
+
+            list.Add(bucket);
+        }
+    }
+
     private sealed class RowBucket
     {
         private IReadOnlyList<string>? _aliases;
@@ -785,6 +900,14 @@ public static class RatingSyncWorkspaceBuilder
         public bool IsAmbiguous { get; set; }
 
         public bool IsRenamed { get; set; }
+
+        public string? IndexedUmid { get; set; }
+
+        public (string Serial, string UniqueId)? IndexedSerialUniqueId { get; set; }
+
+        public (string Serial, long ShutterCount)? IndexedSerialShutter { get; set; }
+
+        public DateTime? IndexedWallTime { get; set; }
 
         public void AddInitialProbe(FileProbe probe)
         {

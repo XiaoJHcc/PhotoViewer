@@ -40,6 +40,7 @@ public sealed class FixedRatingPolicySource(
 public sealed class PhotoGroup
 {
     private readonly IRatingPolicySource _ratingPolicy;
+    private readonly (bool EnableRatingDatabase, RatingDbWriteMode RatingDatabaseWriteMode) _ratingPolicyKey;
 
     internal PhotoGroup(
         string id,
@@ -49,14 +50,18 @@ public sealed class PhotoGroup
         IRatingPolicySource ratingPolicy)
     {
         Id = id;
+        MemberKey = id;
         Representative = representative;
         Files = files.ToImmutableArray();
         Companions = Files.Where(file => !ReferenceEquals(file, representative)).ToImmutableArray();
         CompanionFormatNames = companionFormatNames.ToImmutableArray();
         _ratingPolicy = ratingPolicy;
+        _ratingPolicyKey = (ratingPolicy.EnableRatingDatabase, ratingPolicy.RatingDatabaseWriteMode);
     }
 
     public string Id { get; }
+
+    internal string MemberKey { get; }
 
     public ImageFile Representative { get; }
 
@@ -76,6 +81,9 @@ public sealed class PhotoGroup
 
     /// <summary>当前生效的数据库写入方式；数据库关闭时保留但不生效。</summary>
     public RatingDbWriteMode RatingDatabaseWriteMode => _ratingPolicy.RatingDatabaseWriteMode;
+
+    internal bool MatchesRatingPolicy(IRatingPolicySource ratingPolicy) =>
+        _ratingPolicyKey == (ratingPolicy.EnableRatingDatabase, ratingPolicy.RatingDatabaseWriteMode);
 
     /// <summary>
     /// 组内全部文件来源只读：随机写入能力不可用，或文件本身是协议只读源。
@@ -218,8 +226,18 @@ public sealed class PhotoGroupMap
         ArgumentNullException.ThrowIfNull(formatRules);
         ArgumentNullException.ThrowIfNull(ratingPolicy);
         var formats = formatRules.Where(rule => rule.IsEnabled).ToArray();
+        var formatNames = formats.Select(rule => rule.DisplayName.ToUpperInvariant()).ToArray();
+        var extPriority = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < formats.Length; i++)
+        {
+            foreach (var extension in formats[i].Extensions)
+                extPriority.TryAdd(extension, i);
+        }
+
         var allFiles = source.ToArray();
-        var files = allFiles.Where(file => FindFormat(file.Name, formats) != null).ToArray();
+        var files = allFiles
+            .Where(file => extPriority.ContainsKey(Path.GetExtension(file.Name)))
+            .ToArray();
         if (files.Length == 0)
         {
             foreach (var file in allFiles) file.Group = null;
@@ -233,18 +251,18 @@ public sealed class PhotoGroupMap
                 file => Path.GetFileNameWithoutExtension(file.Name),
                 StringComparer.OrdinalIgnoreCase))
             {
-                var members = sameName.ToArray();
-                var representative = members
-                    .Select((file, index) => (file, index))
-                    .OrderBy(item => FormatPriority(item.file.Name, formats))
-                    .ThenBy(item => item.index)
-                    .First().file;
-                groups.Add(CreateGroup(members, representative, formats, ratingPolicy));
+                var members = sameName
+                    .Select(file => (File: file, Priority: PriorityOf(file.Name, extPriority)))
+                    .OrderBy(item => item.Priority)
+                    .Select(item => item.File)
+                    .ToArray();
+                groups.Add(CreateGroup(members, members[0], formatNames, extPriority, ratingPolicy));
             }
         }
         else
         {
-            groups.AddRange(files.Select(file => CreateGroup([file], file, formats, ratingPolicy)));
+            groups.AddRange(files.Select(file =>
+                CreateGroup([file], file, formatNames, extPriority, ratingPolicy)));
         }
 
         var byFile = groups
@@ -276,31 +294,57 @@ public sealed class PhotoGroupMap
     public ImageFile? RepresentativeFor(ImageFile? file) => GroupFor(file)?.Representative;
 
     private static PhotoGroup CreateGroup(
-        ImageFile[] members,
+        ImageFile[] orderedMembers,
         ImageFile representative,
-        PhotoFormatRule[] formats,
+        string[] formatNames,
+        IReadOnlyDictionary<string, int> extPriority,
         IRatingPolicySource ratingPolicy)
     {
-        members = members.OrderBy(file => FormatPriority(file.Name, formats)).ToArray();
-        var companionNames = members
+        var companionNames = orderedMembers
             .Where(file => !ReferenceEquals(file, representative))
-            .Select(file => FindFormat(file.Name, formats)?.DisplayName.ToUpperInvariant())
+            .Select(file => FormatDisplayName(file.Name, formatNames, extPriority))
             .Where(name => !string.IsNullOrEmpty(name))
             .Distinct(StringComparer.Ordinal)
             .Cast<string>()
             .ToArray();
-        var id = string.Join("\n", members
+        var memberKey = string.Join("\n", orderedMembers
             .Select(file => file.File.StorageId.Value)
             .OrderBy(value => value, StringComparer.Ordinal));
-        return new PhotoGroup(id, representative, members, companionNames, ratingPolicy);
+        var displayName = companionNames.Length == 0
+            ? representative.Name
+            : $"{representative.Name}({string.Join('/', companionNames)})";
+        var existing = representative.Group;
+        if (existing != null
+            && ReferenceEquals(existing.Representative, representative)
+            && existing.MemberKey == memberKey
+            && existing.Files.Count == orderedMembers.Length
+            && SameMembers(existing.Files, orderedMembers)
+            && existing.DisplayName == displayName
+            && existing.CompanionFormatNames.SequenceEqual(companionNames, StringComparer.Ordinal)
+            && existing.MatchesRatingPolicy(ratingPolicy))
+        {
+            return existing;
+        }
+
+        return new PhotoGroup(memberKey, representative, orderedMembers, companionNames, ratingPolicy);
     }
 
-    private static int FormatPriority(string name, PhotoFormatRule[] formats)
+    private static bool SameMembers(IReadOnlyList<ImageFile> existingFiles, ImageFile[] orderedMembers)
     {
-        var index = Array.FindIndex(formats, rule => rule.Contains(Path.GetExtension(name)));
-        return index < 0 ? int.MaxValue : index;
+        for (int i = 0; i < orderedMembers.Length; i++)
+        {
+            if (!ReferenceEquals(existingFiles[i], orderedMembers[i])) return false;
+        }
+
+        return true;
     }
 
-    private static PhotoFormatRule? FindFormat(string name, PhotoFormatRule[] formats) =>
-        formats.FirstOrDefault(rule => rule.Contains(Path.GetExtension(name)));
+    private static int PriorityOf(string name, IReadOnlyDictionary<string, int> extPriority)
+        => extPriority.TryGetValue(Path.GetExtension(name), out var priority) ? priority : int.MaxValue;
+
+    private static string? FormatDisplayName(
+        string name,
+        string[] formatNames,
+        IReadOnlyDictionary<string, int> extPriority)
+        => extPriority.TryGetValue(Path.GetExtension(name), out var priority) ? formatNames[priority] : null;
 }

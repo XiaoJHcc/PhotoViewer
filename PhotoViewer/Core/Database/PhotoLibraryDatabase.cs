@@ -65,6 +65,7 @@ public static partial class PhotoLibraryDatabase
             using var conn = OpenConnectionInternal();
             // 先做版本判定与迁移：高版本库在切换 WAL 之前就以用户可见错误停止，不改写原库。
             MigrateSchema(conn);
+            EnsureAuxiliaryIndexes(conn);
             EnsureWalMode(conn);
             _initialized = true;
         }
@@ -106,7 +107,10 @@ public static partial class PhotoLibraryDatabase
     private static void EnsureWalMode(SqliteConnection conn)
     {
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA journal_mode=WAL;";
+        pragma.CommandText = @"
+            PRAGMA journal_mode=WAL;
+            PRAGMA journal_size_limit=67108864;
+            PRAGMA wal_autocheckpoint=1000;";
         pragma.ExecuteNonQuery();
     }
 
@@ -117,7 +121,12 @@ public static partial class PhotoLibraryDatabase
         var conn = new SqliteConnection($"Data Source={_dbPath}");
         conn.Open();
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;";
+        pragma.CommandText = @"
+            PRAGMA synchronous=FULL;
+            PRAGMA foreign_keys=ON;
+            PRAGMA busy_timeout=5000;
+            PRAGMA journal_size_limit=67108864;
+            PRAGMA wal_autocheckpoint=1000;";
         pragma.ExecuteNonQuery();
         return conn;
     }
@@ -278,7 +287,21 @@ public static partial class PhotoLibraryDatabase
                 after_value     INTEGER,
                 outcome         TEXT NOT NULL,
                 executed_at_utc TEXT NOT NULL
-            );";
+            );
+
+            " + RatingSyncLogIndexSql;
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>幂等辅助索引 DDL：新库随建表创建，旧库在初始化时补齐，不改变 schema 版本。</summary>
+    private const string RatingSyncLogIndexSql = @"
+        CREATE INDEX IF NOT EXISTS idx_rating_sync_log_batch ON rating_sync_log(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_rating_sync_log_asset ON rating_sync_log(asset_id);";
+
+    private static void EnsureAuxiliaryIndexes(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = RatingSyncLogIndexSql;
         cmd.ExecuteNonQuery();
     }
 }

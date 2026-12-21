@@ -29,10 +29,11 @@ internal sealed class FolderLoadSession : IDisposable
     private readonly RatingSidecarIndex _sidecarIndex = new();
     private readonly IStorageAccessSession? _lease;
     private readonly object _queueGate = new();
-    private readonly List<ImageFile> _pending = new();
-    private Dictionary<StorageItemId, int> _snapshotOrder = new();
-    private HashSet<StorageItemId> _visibleIds = new();
-    private Dictionary<StorageItemId, int> _visibleOrder = new();
+    private IReadOnlyList<ImageFile> _snapshot = Array.Empty<ImageFile>();
+    private HashSet<StorageItemId> _snapshotIds = new();
+    private int _snapshotCursor;
+    private readonly HashSet<StorageItemId> _dispatched = new();
+    private readonly Queue<ImageFile> _visibleQueue = new();
     private ImageFile? _priorityCurrent;
     private bool _hasBackgroundQueue;
     private ImageFile? _targetImage;
@@ -159,13 +160,16 @@ internal sealed class FolderLoadSession : IDisposable
         lock (_queueGate)
         {
             _hasBackgroundQueue = true;
-            _snapshotOrder = new Dictionary<StorageItemId, int>(snapshot.Count);
-            for (int i = 0; i < snapshot.Count; i++) _snapshotOrder[snapshot[i].File.StorageId] = i;
-            _pending.Clear();
-            _pending.AddRange(snapshot);
-            _priorityCurrent = current;
-            SetVisibleWindowLocked(initialVisibleWindow);
-            ReorderPendingLocked();
+            _snapshot = snapshot;
+            _snapshotIds = new HashSet<StorageItemId>(snapshot.Count);
+            for (int i = 0; i < snapshot.Count; i++) _snapshotIds.Add(snapshot[i].File.StorageId);
+            _snapshotCursor = 0;
+            _dispatched.Clear();
+            _visibleQueue.Clear();
+            _priorityCurrent = current != null && _snapshotIds.Contains(current.File.StorageId)
+                ? current
+                : null;
+            RebuildVisibleQueueLocked(initialVisibleWindow);
         }
 
         var task = Task.Run(() => LoadBackgroundMetadataCoreAsync(snapshot, cache, onCompleted));
@@ -186,9 +190,14 @@ internal sealed class FolderLoadSession : IDisposable
         lock (_queueGate)
         {
             if (!_hasBackgroundQueue) return;
-            if (current != null) _priorityCurrent = current;
-            SetVisibleWindowLocked(visibleWindow);
-            ReorderPendingLocked();
+            if (current != null)
+            {
+                _priorityCurrent = _snapshotIds.Contains(current.File.StorageId)
+                    && !_dispatched.Contains(current.File.StorageId)
+                    ? current
+                    : null;
+            }
+            RebuildVisibleQueueLocked(visibleWindow);
         }
     }
 
@@ -279,9 +288,7 @@ internal sealed class FolderLoadSession : IDisposable
             ImageFile file;
             lock (_queueGate)
             {
-                if (_pending.Count == 0) return;
-                file = _pending[0];
-                _pending.RemoveAt(0);
+                if (!TryDequeueLocked(out file)) return;
             }
 
             if (token.IsCancellationRequested) return;
@@ -303,46 +310,59 @@ internal sealed class FolderLoadSession : IDisposable
     }
 
     /// <summary>
-    /// 重排队列：当前图 → 可见窗（保持窗内顺序）→ 其余（保持快照顺序）。
+    /// 取出下一项：当前图 → 可见窗（保持窗内顺序）→ 其余（保持快照顺序）。
+    /// 均摊 O(1)，每个快照内文件最多派发一次。调用方必须持有 <see cref="_queueGate"/>。
+    /// </summary>
+    private bool TryDequeueLocked(out ImageFile file)
+    {
+        if (_priorityCurrent is { } current)
+        {
+            _priorityCurrent = null;
+            if (_dispatched.Add(current.File.StorageId))
+            {
+                file = current;
+                return true;
+            }
+        }
+
+        while (_visibleQueue.Count > 0)
+        {
+            var candidate = _visibleQueue.Dequeue();
+            if (_dispatched.Add(candidate.File.StorageId))
+            {
+                file = candidate;
+                return true;
+            }
+        }
+
+        while (_snapshotCursor < _snapshot.Count)
+        {
+            var candidate = _snapshot[_snapshotCursor++];
+            if (_dispatched.Add(candidate.File.StorageId))
+            {
+                file = candidate;
+                return true;
+            }
+        }
+
+        file = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// 重建可见窗队列：只收录快照内且尚未派发的可见窗文件，保持窗内顺序。
     /// 调用方必须持有 <see cref="_queueGate"/>。
     /// </summary>
-    private void ReorderPendingLocked()
-    {
-        if (_pending.Count <= 1) return;
-        _pending.Sort((left, right) =>
-        {
-            int leftRank = RankOf(left);
-            int rightRank = RankOf(right);
-            if (leftRank != rightRank) return leftRank.CompareTo(rightRank);
-            if (leftRank == 1 &&
-                _visibleOrder.TryGetValue(left.File.StorageId, out var leftVisible) &&
-                _visibleOrder.TryGetValue(right.File.StorageId, out var rightVisible))
-            {
-                return leftVisible.CompareTo(rightVisible);
-            }
-            return SnapshotIndexOf(left).CompareTo(SnapshotIndexOf(right));
-        });
-    }
-
-    private int RankOf(ImageFile file)
-    {
-        if (_priorityCurrent is { } current && current.File.StorageId == file.File.StorageId) return 0;
-        return _visibleIds.Contains(file.File.StorageId) ? 1 : 2;
-    }
-
-    private int SnapshotIndexOf(ImageFile file)
-        => _snapshotOrder.TryGetValue(file.File.StorageId, out var index) ? index : int.MaxValue;
-
-    private void SetVisibleWindowLocked(IReadOnlyList<ImageFile>? visibleWindow)
+    private void RebuildVisibleQueueLocked(IReadOnlyList<ImageFile>? visibleWindow)
     {
         if (visibleWindow == null) return;
-        _visibleIds = new HashSet<StorageItemId>(visibleWindow.Count);
-        _visibleOrder = new Dictionary<StorageItemId, int>(visibleWindow.Count);
+        _visibleQueue.Clear();
         for (int i = 0; i < visibleWindow.Count; i++)
         {
-            var id = visibleWindow[i].File.StorageId;
-            _visibleIds.Add(id);
-            _visibleOrder.TryAdd(id, i);
+            var file = visibleWindow[i];
+            var id = file.File.StorageId;
+            if (!_snapshotIds.Contains(id) || _dispatched.Contains(id)) continue;
+            _visibleQueue.Enqueue(file);
         }
     }
 

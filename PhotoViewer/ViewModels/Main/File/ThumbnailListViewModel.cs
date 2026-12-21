@@ -24,6 +24,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     private readonly IFilePaneHost _host;
     private readonly IFolderSource _folder;
     private readonly FilterBarViewModel _filter;
+    private readonly Dictionary<string, ImageFile> _filesByStorageId = new(StringComparer.Ordinal);
 
     private List<ImageFile> _filteredFiles = new();
     /// <summary>
@@ -270,7 +271,11 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         if (sizeClass != ImageSizeClass.Thumb) return;
         UiDispatcher.Post(() =>
         {
-            var imageFile = _folder.AllFiles.FirstOrDefault(f => string.Equals(f.File.StorageId.Value, filePath, StringComparison.Ordinal));
+            if (!_filesByStorageId.TryGetValue(filePath, out var imageFile) && _filesByStorageId.Count == 0)
+            {
+                imageFile = _folder.AllFiles.FirstOrDefault(
+                    f => string.Equals(f.File.StorageId.Value, filePath, StringComparison.Ordinal));
+            }
             imageFile?.NotifyThumbnailChanged();
         });
     }
@@ -295,6 +300,8 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// </summary>
     public void ApplyFilter()
     {
+        SyncFilesByStorageId();
+
         // FILTER-05：记录重算前当前照片在旧列表中的索引；只有它仍在旧列表中时才更新锚点，
         // 这样连续改筛选时锚点始终指向当前照片被排除前的位置。
         if (_host.CurrentFile is { } anchorFile)
@@ -333,6 +340,18 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
         }
 
         _filter.RaiseFilteredCountChanged();
+    }
+
+    /// <summary>与文件源当前快照同步 StorageId 索引，供缓存状态回调 O(1) 定位文件。</summary>
+    private void SyncFilesByStorageId()
+    {
+        _filesByStorageId.Clear();
+        var allFiles = _folder.AllFiles;
+        for (int i = 0; i < allFiles.Count; i++)
+        {
+            var file = allFiles[i];
+            _filesByStorageId[file.File.StorageId.Value] = file;
+        }
     }
 
     /// <summary>
