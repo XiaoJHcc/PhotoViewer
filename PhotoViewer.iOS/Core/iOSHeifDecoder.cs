@@ -33,6 +33,8 @@ public sealed class iOSHeifDecoder : IHeifDecoder
     }
 
     private const int EmbeddedThumbnailMaxSize = 512;
+    private const int MaxDecodeDimension = 32768;
+    private const long MaxDecodePixels = 200_000_000L;
 
     // SONY .HIF 内嵌小图无收益且画质有损,保持既有缩略图策略
     private static bool PreferEmbedded(IFileRef file, int maxSize)
@@ -119,11 +121,11 @@ public sealed class iOSHeifDecoder : IHeifDecoder
 
             var w = (int)CGImageGetWidth(img);
             var h = (int)CGImageGetHeight(img);
-            if (w <= 0 || h <= 0) return null;
+            if (!TryGetBgraBufferSize(w, h, out var bytesPerRow, out var totalBytes)) return null;
 
             // 输出即显示朝向(WithTransform 已由 ImageIO 应用):1:1 画入 BGRA 缓冲
-            var bytesPerRow = w * 4;
-            buffer = ImageBufferPool.Rent(h * bytesPerRow);
+            buffer = ImageBufferPool.Rent(totalBytes);
+            if (buffer.Length < totalBytes) return null;
 
             unsafe
             {
@@ -230,15 +232,39 @@ public sealed class iOSHeifDecoder : IHeifDecoder
                 num = CFNumberCreate(IntPtr.Zero, /*kCFNumberSInt32Type*/ 3, (IntPtr)(&maxSize));
             }
             if (num == IntPtr.Zero) return IntPtr.Zero;
+            if (!TryGetCFTypeDictionaryCallBacks(out var keyCallBacks, out var valueCallBacks))
+                return IntPtr.Zero;
 
-            // 立即消费的字典:NULL 回调(不 retain)在本次调用内安全
+            // 使用 CoreFoundation 标准回调:字典自动 retain/release 键与值,局部 num 释放后字典仍持有有效引用
             var keys = new[] { kFromImage, kMaxPixelSize, kWithTransform };
             var values = new[] { cfTrue, num, cfTrue };
-            return CFDictionaryCreate(IntPtr.Zero, keys, values, 3, IntPtr.Zero, IntPtr.Zero);
+            return CFDictionaryCreate(IntPtr.Zero, keys, values, 3, keyCallBacks, valueCallBacks);
         }
         finally
         {
             if (num != IntPtr.Zero) CFRelease(num);
+        }
+    }
+
+    /// <summary>取 CoreFoundation 导出的 kCFTypeDictionaryKeyCallBacks / ValueCallBacks 结构体地址(直接导出符号,不做二次解引用)。</summary>
+    private static bool TryGetCFTypeDictionaryCallBacks(out IntPtr keyCallBacks, out IntPtr valueCallBacks)
+    {
+        keyCallBacks = IntPtr.Zero;
+        valueCallBacks = IntPtr.Zero;
+        try
+        {
+            var lib = NativeLibrary.Load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+            var keyAddr = NativeLibrary.GetExport(lib, "kCFTypeDictionaryKeyCallBacks");
+            var valueAddr = NativeLibrary.GetExport(lib, "kCFTypeDictionaryValueCallBacks");
+            if (keyAddr == IntPtr.Zero || valueAddr == IntPtr.Zero) return false;
+            keyCallBacks = keyAddr;
+            valueCallBacks = valueAddr;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"GetCFTypeDictionaryCallBacks failed: {ex.Message}");
+            return false;
         }
     }
 
@@ -350,8 +376,13 @@ public sealed class iOSHeifDecoder : IHeifDecoder
                 }
             }
 
-            var bytesPerRow = targetW * 4;
-            var buffer = ImageBufferPool.Rent(targetH * bytesPerRow);   // 缓冲池租用
+            if (!TryGetBgraBufferSize(targetW, targetH, out var bytesPerRow, out var totalBytes)) return null;
+            var buffer = ImageBufferPool.Rent(totalBytes);   // 缓冲池租用
+            if (buffer.Length < totalBytes)
+            {
+                ImageBufferPool.Return(buffer);
+                return null;
+            }
 
             IntPtr colorSpace = IntPtr.Zero;
             IntPtr ctx = IntPtr.Zero;
@@ -419,6 +450,25 @@ public sealed class iOSHeifDecoder : IHeifDecoder
     // 根据 EXIF Orientation 判断是否交换宽高（90/270 度）
     private static bool OrientationSwapsWH(int orientation)
         => orientation == 5 || orientation == 6 || orientation == 7 || orientation == 8;
+
+    /// <summary>校验 BGRA 缓冲尺寸并计算行跨度与总字节数,防止整数溢出与超大尺寸分配。</summary>
+    private static bool TryGetBgraBufferSize(int width, int height, out int bytesPerRow, out int totalBytes)
+    {
+        bytesPerRow = 0;
+        totalBytes = 0;
+        if (width < 1 || width > MaxDecodeDimension || height < 1 || height > MaxDecodeDimension) return false;
+        if ((long)width * height > MaxDecodePixels) return false;
+        try
+        {
+            bytesPerRow = checked(width * 4);
+            totalBytes = checked(height * bytesPerRow);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
 
     // 对 CGContext 应用 EXIF Orientation 变换（1..8）
     private static void ApplyOrientationTransform(IntPtr ctx, int orientation, int canvasW, int canvasH)

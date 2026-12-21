@@ -174,6 +174,7 @@ internal sealed class AndroidAnalysisPanel : View
         _pointerDetail = null;
         _hoverDetail = null;
         _detailCrops.Clear();
+        TrimImages();
         DetailChanged?.Invoke();
         Invalidate();
     }
@@ -183,6 +184,7 @@ internal sealed class AndroidAnalysisPanel : View
         => Post(() =>
         {
             if (_disposed) return;
+            TrimImages();
             Invalidate();
             if ((_pointerDetail != null && !_presenter.Tiles.Contains(_pointerDetail))
                 || (_hoverDetail != null && !_presenter.Tiles.Contains(_hoverDetail)))
@@ -227,6 +229,7 @@ internal sealed class AndroidAnalysisPanel : View
             _frameOrder[tiles[index]] = index;
         }
         _presenterTileCount = tiles.Count;
+        TrimImages();
         Invalidate();
     }
 
@@ -330,8 +333,30 @@ internal sealed class AndroidAnalysisPanel : View
         if (source == null) return null;
         if (_images.TryGetValue(source, out var cached)) return cached;
         var bitmap = AndroidBitmapConverter.FromDecodedImage($"analysis-{source.GetHashCode()}-{source.Width}x{source.Height}", source);
-        if (bitmap != null) _images[source] = bitmap;
+        if (bitmap != null)
+        {
+            if (_images.Count > 64) TrimImages();
+            _images[source] = bitmap;
+        }
         return bitmap;
+    }
+
+    /// <summary>移除当前活跃瓦片未引用的位图缓存项，交由 GC 回收（共享源由外部持有）。</summary>
+    private void TrimImages()
+    {
+        if (_images.Count == 0) return;
+        var active = new HashSet<DecodedImage>(ReferenceEqualityComparer.Instance);
+        foreach (var tile in _presenter.Tiles)
+        {
+            if (tile.Source != null) active.Add(tile.Source);
+            if (tile.Background != null) active.Add(tile.Background);
+        }
+        var stale = new List<DecodedImage>();
+        foreach (var key in _images.Keys)
+        {
+            if (!active.Contains(key)) stale.Add(key);
+        }
+        foreach (var key in stale) _images.Remove(key);
     }
 
     /// <summary>细节预览裁剪：代理期与当前文件未上屏时留空，裁剪中心恒为该瓦片自身的归一化中心。</summary>

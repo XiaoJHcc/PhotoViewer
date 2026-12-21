@@ -109,6 +109,7 @@ public sealed partial class HeifContainer
         int width, height, columns, rows, tileWidth, tileHeight;
         var tiles = new List<HeifTile>();
         var tileIds = new List<int>();
+        long totalAnnexBBytes = 0;
 
         if (kind == HeifItemKind.Grid)
         {
@@ -137,7 +138,7 @@ public sealed partial class HeifContainer
                 height = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(p + 2, 2));
             }
 
-            if (width <= 0 || height <= 0) throw new HeifParseException("网格项输出尺寸非法");
+            ValidateImageDimensions(width, height, "网格项输出");
             if ((long)rows * columns > MaxTilesPerGrid)
             {
                 reason = "网格规模 " + rows + "x" + columns.ToString(CultureInfo.InvariantCulture) + " 超出上限";
@@ -176,11 +177,12 @@ public sealed partial class HeifContainer
 
                 var props = CollectProperties(associations, tileId, properties);
                 var ispe = FindProperty(props, BoxTypes.Ispe);
-                if (ispe is null || ispe.IspeWidth <= 0 || ispe.IspeHeight <= 0)
+                if (ispe is null)
                 {
                     reason = "瓦片项 " + tileId.ToString(CultureInfo.InvariantCulture) + " 缺少 ispe 尺寸";
                     return null;
                 }
+                ValidateImageDimensions(ispe.IspeWidth, ispe.IspeHeight, "瓦片项 " + tileId.ToString(CultureInfo.InvariantCulture));
 
                 if (i == 0)
                 {
@@ -203,29 +205,38 @@ public sealed partial class HeifContainer
                 }
 
                 var tilePayload = GetItemData(file, idat, itemLocations[tileId], "瓦片项");
+                var tileAnnexB = BuildAnnexB(file, hvcc, tilePayload);
+                totalAnnexBBytes = AddTotalAnnexBBytes(totalAnnexBBytes, tileAnnexB.Length);
                 tiles.Add(new HeifTile(
                     i % columns,
                     i / columns,
                     ispe.IspeWidth,
                     ispe.IspeHeight,
-                    BuildAnnexB(file, hvcc, tilePayload)));
+                    tileAnnexB));
             }
 
-            if ((long)columns * tileWidth < width || (long)rows * tileHeight < height)
+            var mosaicWidth = (long)columns * tileWidth;
+            var mosaicHeight = (long)rows * tileHeight;
+            if (mosaicWidth > int.MaxValue || mosaicHeight > int.MaxValue)
+            {
+                throw new HeifParseException("网格拼合尺寸越界");
+            }
+            if (mosaicWidth < width || mosaicHeight < height)
             {
                 reason = "网格画布 " + width + "x" + height.ToString(CultureInfo.InvariantCulture)
-                    + " 超出瓦片拼合尺寸 " + (long)columns * tileWidth + "x" + ((long)rows * tileHeight).ToString(CultureInfo.InvariantCulture);
+                    + " 超出瓦片拼合尺寸 " + mosaicWidth + "x" + mosaicHeight.ToString(CultureInfo.InvariantCulture);
                 return null;
             }
         }
         else
         {
             var ispe = FindProperty(primaryProps, BoxTypes.Ispe);
-            if (ispe is null || ispe.IspeWidth <= 0 || ispe.IspeHeight <= 0)
+            if (ispe is null)
             {
                 reason = "主图项缺少 ispe 尺寸";
                 return null;
             }
+            ValidateImageDimensions(ispe.IspeWidth, ispe.IspeHeight, "主图项");
             var hvcc = FindProperty(primaryProps, BoxTypes.HvcC)?.HvcC;
             if (hvcc is null)
             {
@@ -239,7 +250,9 @@ public sealed partial class HeifContainer
             rows = 1;
             tileWidth = width;
             tileHeight = height;
-            tiles.Add(new HeifTile(0, 0, width, height, BuildAnnexB(file, hvcc, payload)));
+            var primaryAnnexB = BuildAnnexB(file, hvcc, payload);
+            totalAnnexBBytes = AddTotalAnnexBBytes(totalAnnexBBytes, primaryAnnexB.Length);
+            tiles.Add(new HeifTile(0, 0, width, height, primaryAnnexB));
         }
 
         // ---- 变换(同时校验 clap)----
@@ -307,11 +320,14 @@ public sealed partial class HeifContainer
                 var ispe = FindProperty(props, BoxTypes.Ispe);
                 var hvcc = FindProperty(props, BoxTypes.HvcC)?.HvcC;
                 if (ispe is null || hvcc is null) continue;
+                ValidateImageDimensions(ispe.IspeWidth, ispe.IspeHeight, "缩略图项 " + thumbId.ToString(CultureInfo.InvariantCulture));
 
                 var payload = GetItemData(file, idat, itemLocations[thumbId], "缩略图项");
                 var thumbTransforms = BuildTransforms(props);
                 var thumbPixi = FindProperty(props, BoxTypes.Pixi)?.BitsPerChannel;
-                thumbnails.Add(new HeifCodedImage(thumbId, ispe.IspeWidth, ispe.IspeHeight, BuildAnnexB(file, hvcc, payload))
+                var thumbAnnexB = BuildAnnexB(file, hvcc, payload);
+                totalAnnexBBytes = AddTotalAnnexBBytes(totalAnnexBBytes, thumbAnnexB.Length);
+                thumbnails.Add(new HeifCodedImage(thumbId, ispe.IspeWidth, ispe.IspeHeight, thumbAnnexB)
                 {
                     Transforms = thumbTransforms,
                     ExifOrientation = ToExifOrientation(thumbTransforms),
@@ -373,18 +389,18 @@ public sealed partial class HeifContainer
         for (var i = 0; i < hvcc.Arrays.Count; i++)
         {
             var array = hvcc.Arrays[i];
-            for (var j = 0; j < array.Lengths.Length; j++) total += 4 + array.Lengths[j];
+            for (var j = 0; j < array.Lengths.Length; j++) total = checked(total + 4 + array.Lengths[j]);
         }
 
         var lengthSize = hvcc.LengthSize;
         var spans = new List<(int Offset, int Length)>(16);
         var position = 0;
-        while (position + lengthSize <= payload.Length)
+        while (payload.Length - position >= lengthSize)
         {
             var nalLength = ReadBigEndian(payload.Slice(position, lengthSize));
             position += lengthSize;
-            if (nalLength <= 0 || position + nalLength > payload.Length) break;
-            total += 4 + nalLength;
+            if (nalLength <= 0 || nalLength > payload.Length - position) break;
+            total = checked(total + 4 + nalLength);
             spans.Add((position, nalLength));
             position += nalLength;
         }
@@ -412,6 +428,33 @@ public sealed partial class HeifContainer
         }
 
         return result;
+    }
+
+    /// <summary>累加单文件全部瓦片的 Annex-B 总量，超限立即按解析失败拒绝。</summary>
+    private static long AddTotalAnnexBBytes(long total, int bytes)
+    {
+        long next;
+        try
+        {
+            next = checked(total + bytes);
+        }
+        catch (OverflowException)
+        {
+            throw new HeifParseException("HEIF 瓦片码流总量超过 256 MB 上限");
+        }
+        if (next > MaxTotalAnnexBBytes) throw new HeifParseException("HEIF 瓦片码流总量超过 256 MB 上限");
+        return next;
+    }
+
+    /// <summary>校验图像/瓦片尺寸为正数且不超单维与总像素上限。</summary>
+    private static void ValidateImageDimensions(int width, int height, string what)
+    {
+        if (width <= 0 || height <= 0) throw new HeifParseException(what + "尺寸非法");
+        if (width > MaxImageDimension || height > MaxImageDimension)
+        {
+            throw new HeifParseException(what + "尺寸超过 " + MaxImageDimension.ToString(CultureInfo.InvariantCulture) + " 像素上限");
+        }
+        if ((long)width * height > MaxImagePixels) throw new HeifParseException(what + "像素总量超过 2 亿上限");
     }
 
     private static int WriteStartCode(byte[] destination, int offset)
@@ -450,9 +493,16 @@ public sealed partial class HeifContainer
 
         if (location.Extents.Length == 1)
         {
-            var start = location.BaseOffset + location.Extents[0].Offset;
-            var length = location.Extents[0].Length;
-            if (start < 0 || length < 0 || start + length > source.Length)
+            var extent = location.Extents[0];
+            if (location.BaseOffset < 0 || extent.Offset < 0 || extent.Length < 0
+                || location.BaseOffset > long.MaxValue - extent.Offset)
+            {
+                throw new HeifParseException(what + "数据范围越界");
+            }
+            var start = location.BaseOffset + extent.Offset;
+            var length = extent.Length;
+            if (length > MaxAnnexBBytes) throw new HeifParseException(what + "数据超过 256 MB 上限");
+            if (start > source.Length || length > source.Length - start)
             {
                 throw new HeifParseException(what + "数据范围越界");
             }
@@ -460,16 +510,45 @@ public sealed partial class HeifContainer
         }
 
         long totalLength = 0;
-        for (var i = 0; i < location.Extents.Length; i++) totalLength += location.Extents[i].Length;
-        if (totalLength > MaxAnnexBBytes) throw new HeifParseException(what + "数据超过 256 MB 上限");
+        for (var i = 0; i < location.Extents.Length; i++)
+        {
+            var extent = location.Extents[i];
+            var length = extent.Length;
+            if (length < 0) throw new HeifParseException(what + "数据长度非法");
+            if (location.BaseOffset < 0 || extent.Offset < 0
+                || location.BaseOffset > long.MaxValue - extent.Offset)
+            {
+                throw new HeifParseException(what + "数据范围越界");
+            }
+            var start = location.BaseOffset + extent.Offset;
+            if (start > source.Length || length > source.Length - start)
+            {
+                throw new HeifParseException(what + "数据范围越界");
+            }
+            try
+            {
+                totalLength = checked(totalLength + length);
+            }
+            catch (OverflowException)
+            {
+                throw new HeifParseException(what + "数据长度溢出");
+            }
+            if (totalLength > MaxAnnexBBytes) throw new HeifParseException(what + "数据超过 256 MB 上限");
+        }
 
-        var buffer = new byte[totalLength];
+        var buffer = new byte[(int)totalLength];
         var written = 0;
         for (var i = 0; i < location.Extents.Length; i++)
         {
-            var start = location.BaseOffset + location.Extents[i].Offset;
-            var length = location.Extents[i].Length;
-            if (start < 0 || length < 0 || start + length > source.Length)
+            var extent = location.Extents[i];
+            if (location.BaseOffset < 0 || extent.Offset < 0 || extent.Length < 0
+                || location.BaseOffset > long.MaxValue - extent.Offset)
+            {
+                throw new HeifParseException(what + "数据范围越界");
+            }
+            var start = location.BaseOffset + extent.Offset;
+            var length = extent.Length;
+            if (start > source.Length || length > source.Length - start)
             {
                 throw new HeifParseException(what + "数据范围越界");
             }

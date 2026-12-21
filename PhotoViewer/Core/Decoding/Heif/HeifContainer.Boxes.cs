@@ -22,11 +22,13 @@ public sealed partial class HeifContainer
 
     private static void ParseIinf(ReadOnlySpan<byte> file, Box box, Dictionary<int, uint> itemTypes)
     {
+        if (box.PayloadLength < 4) throw new HeifParseException("iinf 长度不足");
         var version = file[box.PayloadOffset];
         var payloadEnd = box.PayloadOffset + box.PayloadLength;
         var start = box.PayloadOffset + 4;
         if (version == 0) start += 2;
         else start += 4;
+        if (start > payloadEnd) throw new HeifParseException("iinf 长度不足");
 
         var entries = ReadBoxes(file, start, payloadEnd);
         for (var i = 0; i < entries.Count; i++)
@@ -53,7 +55,13 @@ public sealed partial class HeifContainer
         var lengthSize = (sizes >> 8) & 0xF;
         var baseOffsetSize = (sizes >> 4) & 0xF;
         var indexSize = (version == 1 || version == 2) ? sizes & 0xF : 0;
-        var itemCount = version < 2 ? reader.U16() : (int)reader.U32();
+        if (offsetSize > 8 || lengthSize > 8 || baseOffsetSize > 8 || indexSize > 8)
+        {
+            throw new HeifParseException("iloc 字段宽度非法");
+        }
+        var itemCountValue = version < 2 ? (uint)reader.U16() : reader.U32();
+        if (itemCountValue > int.MaxValue) throw new HeifParseException("iloc 条目数非法");
+        var itemCount = (int)itemCountValue;
 
         for (var i = 0; i < itemCount; i++)
         {
@@ -77,16 +85,19 @@ public sealed partial class HeifContainer
 
     private static void ParseIref(ReadOnlySpan<byte> file, Box box, Dictionary<uint, List<ItemReference>> references)
     {
+        if (box.PayloadLength < 4) throw new HeifParseException("iref 长度不足");
         var version = file[box.PayloadOffset];
         var idSize = version == 0 ? 2 : 4;
         var payloadEnd = box.PayloadOffset + box.PayloadLength;
         var offset = box.PayloadOffset + 4;
 
-        while (offset + 8 <= payloadEnd)
+        while (payloadEnd - offset >= 8)
         {
-            var size = (int)BinaryPrimitives.ReadUInt32BigEndian(file.Slice(offset, 4));
+            var sizeValue = BinaryPrimitives.ReadUInt32BigEndian(file.Slice(offset, 4));
+            if (sizeValue > int.MaxValue) break;
+            var size = (int)sizeValue;
             var type = BinaryPrimitives.ReadUInt32BigEndian(file.Slice(offset + 4, 4));
-            if (size < 8 || offset + size > payloadEnd) break;
+            if (size < 8 || size > payloadEnd - offset) break;
 
             var reader = new Reader(file, offset + 8, size - 8);
             var fromItemId = idSize == 2 ? reader.U16() : (int)reader.U32();
@@ -141,7 +152,9 @@ public sealed partial class HeifContainer
         var reader = new Reader(file, box.PayloadOffset, box.PayloadLength);
         var version = reader.U8();
         var flags = (int)reader.U24();
-        var entryCount = (int)reader.U32();
+        var entryCountValue = reader.U32();
+        if (entryCountValue > int.MaxValue) throw new HeifParseException("ipma 条目数非法");
+        var entryCount = (int)entryCountValue;
         var wide = (flags & 1) != 0;
 
         for (var i = 0; i < entryCount; i++)
@@ -292,7 +305,7 @@ public sealed partial class HeifContainer
         var offset = 23;
         for (var i = 0; i < arrayCount; i++)
         {
-            if (offset + 3 > payload.Length) throw new HeifParseException("hvcC NAL 数组被截断");
+            if (payload.Length - offset < 3) throw new HeifParseException("hvcC NAL 数组被截断");
             var header = payload[offset];
             var nalType = header & 0x3F;
             var nalCount = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(offset + 1, 2));
@@ -302,10 +315,10 @@ public sealed partial class HeifContainer
             var lengths = new int[nalCount];
             for (var j = 0; j < nalCount; j++)
             {
-                if (offset + 2 > payload.Length) throw new HeifParseException("hvcC NAL 长度被截断");
+                if (payload.Length - offset < 2) throw new HeifParseException("hvcC NAL 长度被截断");
                 var length = BinaryPrimitives.ReadUInt16BigEndian(payload.Slice(offset, 2));
                 offset += 2;
-                if (offset + length > payload.Length) throw new HeifParseException("hvcC NAL 数据被截断");
+                if (length > payload.Length - offset) throw new HeifParseException("hvcC NAL 数据被截断");
                 offsets[j] = payloadAbsoluteOffset + offset;
                 lengths[j] = length;
                 offset += length;
@@ -322,16 +335,17 @@ public sealed partial class HeifContainer
 
     private static List<Box> ReadBoxes(ReadOnlySpan<byte> data, int start, int end)
     {
+        if (start < 0 || end < start || end > data.Length) throw new HeifParseException("盒范围越界");
         var boxes = new List<Box>(8);
         var offset = start;
-        while (offset + 8 <= end)
+        while (end - offset >= 8)
         {
             long size = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(offset, 4));
             var type = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(offset + 4, 4));
             var header = 8;
             if (size == 1)
             {
-                if (offset + 16 > end) break;
+                if (end - offset < 16) break;
                 size = (long)BinaryPrimitives.ReadUInt64BigEndian(data.Slice(offset + 8, 8));
                 header = 16;
             }
@@ -340,7 +354,7 @@ public sealed partial class HeifContainer
                 size = end - offset;
             }
 
-            if (size < header || offset + size > end) break;
+            if (size < header || size > end - offset) break;
             boxes.Add(new Box(type, offset + header, (int)size - header));
             offset += (int)size;
         }
@@ -484,7 +498,7 @@ public sealed partial class HeifContainer
 
         public Reader(ReadOnlySpan<byte> data, int start, int length)
         {
-            if (start < 0 || length < 0 || start + length > data.Length)
+            if (start < 0 || length < 0 || length > data.Length || start > data.Length - length)
             {
                 throw new HeifParseException("盒载荷越界");
             }
@@ -527,6 +541,7 @@ public sealed partial class HeifContainer
 
         public long USize(int bytes)
         {
+            if (bytes < 0 || bytes > 8) throw new HeifParseException("读取宽度非法");
             Need(bytes);
             long value = 0;
             for (var i = 0; i < bytes; i++) value = (value << 8) | _data[_position + i];
@@ -542,7 +557,7 @@ public sealed partial class HeifContainer
 
         private void Need(int count)
         {
-            if (count < 0 || _position + count > _end) throw new HeifParseException("盒载荷不完整");
+            if (count < 0 || count > _end - _position) throw new HeifParseException("盒载荷不完整");
         }
     }
 

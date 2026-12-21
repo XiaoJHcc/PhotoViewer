@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 
 namespace PhotoViewer.Core.Decoding.Heif;
 
@@ -236,6 +238,11 @@ public sealed partial class HeifContainer
 {
     private const int MaxTilesPerGrid = 64;
     private const int MaxAnnexBBytes = 256 << 20;
+    private const int MaxTotalAnnexBBytes = 256 * 1024 * 1024;
+    internal const int MaxImageDimension = 32768;
+    internal const long MaxImagePixels = 200_000_000L;
+
+    private static readonly ILogger Log = AppLog.For(typeof(HeifContainer));
 
     private readonly HeifColorInfo _color = HeifColorInfo.Empty;
     private readonly HeifPixelInfo _pixelInfo = HeifPixelInfo.Empty;
@@ -354,6 +361,12 @@ public sealed partial class HeifContainer
         catch (HeifParseException ex)
         {
             unsupportedReason = "容器结构损坏:" + ex.Message;
+            return null;
+        }
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or OverflowException or IndexOutOfRangeException)
+        {
+            unsupportedReason = "容器结构损坏:" + ex.Message;
+            Log.LogDebug(ex, "[HeifContainer] 解析失败：" + ex.Message);
             return null;
         }
     }

@@ -5,7 +5,10 @@ using System.Linq;
 using System.Reactive;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Settings;
 using ReactiveUI;
 
@@ -45,6 +48,8 @@ public sealed class ExifDisplayEntry
 
 public class ControlViewModel : ReactiveObject
 {
+    private static readonly ILogger Log = AppLog.For<ControlViewModel>();
+
     private MainViewModel Main { get; }
     
     // 布局方向（从主视图模型获取实际布局状态）
@@ -108,17 +113,27 @@ public class ControlViewModel : ReactiveObject
         Main = mainViewModel;
         
         // 初始化命令
-        OnOpen = ReactiveCommand.Create(() => { var _ = Main.FolderVM.OpenFilePickerAsync(); });
+        OnOpen = ReactiveCommand.CreateFromTask(async () =>
+        {
+            try
+            {
+                await Main.FolderVM.OpenFilePickerAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning(ex, "打开文件选择器失败");
+            }
+        });
         OnPrevious = ReactiveCommand.Create(ExecutePrevious);
         OnNext = ReactiveCommand.Create(ExecuteNext);
         OnExchange = ReactiveCommand.Create(() => { Main.CurrentFile = Main.LastFile; });
         // 新增：评分命令
-        OnSetRating0 = ReactiveCommand.Create(() => SetRating(0));
-        OnSetRating1 = ReactiveCommand.Create(() => SetRating(1));
-        OnSetRating2 = ReactiveCommand.Create(() => SetRating(2));
-        OnSetRating3 = ReactiveCommand.Create(() => SetRating(3));
-        OnSetRating4 = ReactiveCommand.Create(() => SetRating(4));
-        OnSetRating5 = ReactiveCommand.Create(() => SetRating(5));
+        OnSetRating0 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(0));
+        OnSetRating1 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(1));
+        OnSetRating2 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(2));
+        OnSetRating3 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(3));
+        OnSetRating4 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(4));
+        OnSetRating5 = ReactiveCommand.CreateFromTask(() => SetRatingAsync(5));
         OnToggleAnalysisView = ReactiveCommand.Create(Main.ToggleAnalysisView);
 
         // 监听当前文件变化，通知 EXIF 数据更新
@@ -133,11 +148,22 @@ public class ControlViewModel : ReactiveObject
                 {
                     _ = Task.Run(async () => 
                     {
-                        await currentFile.LoadExifDataAsync();
-                        // EXIF 加载完成后补齐只读数据库来源（数据库关闭时立即返回，不触碰 library.db）。
-                        await Main.EnsureDatabaseRatingAsync(currentFile, System.Threading.CancellationToken.None, notify: true);
-                        // EXIF 加载完成后通知 UI 更新
-                        this.RaisePropertyChanged(nameof(CurrentExifData));
+                        try
+                        {
+                            await currentFile.LoadExifDataAsync();
+                            // EXIF 加载完成后补齐只读数据库来源（数据库关闭时立即返回，不触碰 library.db）。
+                            await Main.EnsureDatabaseRatingAsync(currentFile, System.Threading.CancellationToken.None, notify: true);
+                            // EXIF 加载完成后仅在当前文件仍为该文件时回到 UI 线程通知。
+                            UiDispatcher.Post(() =>
+                            {
+                                if (ReferenceEquals(Main.CurrentFile, currentFile))
+                                    this.RaisePropertyChanged(nameof(CurrentExifData));
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.LogWarning(ex, "加载 EXIF 数据失败 ({FileName})", currentFile.Name);
+                        }
                     });
                 }
             });
@@ -273,12 +299,23 @@ public class ControlViewModel : ReactiveObject
     /// <summary>
     /// 设置评分并写入 XMP
     /// </summary>
-    public async void SetRating(int rating)
+    public async Task SetRatingAsync(int rating)
     {
-        if (Main.CurrentFile == null) return;
-
-        await Main.SetRatingAsync(Main.CurrentFile, rating);
+        try
+        {
+            if (Main.CurrentFile == null) return;
+            await Main.SetRatingAsync(Main.CurrentFile, rating);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "设置评分失败 ({Rating})", rating);
+        }
     }
+
+    /// <summary>
+    /// 设置评分并写入 XMP（异步异常由 <see cref="SetRatingAsync"/> 统一记录）。
+    /// </summary>
+    public void SetRating(int rating) => _ = SetRatingAsync(rating);
     
     /// <summary>
     /// 打开工具窗口（桌面端）。

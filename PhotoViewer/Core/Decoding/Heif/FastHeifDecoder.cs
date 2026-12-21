@@ -324,6 +324,9 @@ public static partial class FastHeifDecoder
     /// <summary>每块瓦片计两份表面(解码帧 + 解码器表面池保留的一份);保守估值,不是使用量上界。</summary>
     private const int NativeSurfaceCopies = 2;
 
+    /// <summary>原生平面临时内存估算的合理上限;超过或中间值非法均按估算失败处理。</summary>
+    private const long MaxScratchEstimateBytes = 16L << 30;
+
     /// <summary>
     /// 估算快速 HEIF 主图解码的原生平面临时内存(纯计算):全部瓦片的 YUV 平面按 16 像素码流对齐、
     /// 64 字节行距对齐计,再乘 <see cref="NativeSurfaceCopies"/>;携带 ICC 的源另加转换中间图。
@@ -344,38 +347,49 @@ public static partial class FastHeifDecoder
         var bits = Math.Max(
             container.PixelInfo.BitsPerChannel.Count > 0 ? container.PixelInfo.BitsPerChannel[0] : 8,
             container.PixelInfo.LumaBits);
+        if (bits <= 0) throw new OverflowException("HEIF 原生内存估算非法:位深");
         var sampleBytes = bits > 8 ? 2 : 1;
 
         var tiles = container.Tiles;
+        if (tiles.Count == 0) throw new OverflowException("HEIF 原生内存估算非法:没有瓦片");
         long planeBytes = 0;
         for (var index = 0; index < tiles.Count; index++)
         {
             var tile = tiles[index];
-            if (tile.Width <= 0 || tile.Height <= 0) continue;
-            planeBytes += TilePlaneBytes(tile.Width, tile.Height, container.ChromaFormat, sampleBytes);
+            if (tile is null) throw new OverflowException("HEIF 原生内存估算非法:瓦片为空");
+            if (tile.Width <= 0 || tile.Height <= 0)
+                throw new OverflowException("HEIF 原生内存估算非法:瓦片尺寸");
+            var tileBytes = TilePlaneBytes(tile.Width, tile.Height, container.ChromaFormat, sampleBytes);
+            planeBytes = CheckedEstimateValue(checked(planeBytes + tileBytes), "planeBytes");
         }
 
-        planeBytes *= NativeSurfaceCopies;
+        planeBytes = CheckedEstimateValue(checked(planeBytes * NativeSurfaceCopies), "planeBytes");
 
         long iccBytes = 0;
         if (container.Color.HasIccProfile)
         {
             var (targetWidth, targetHeight) = TargetSize(container, maxLongEdge);
+            if (targetWidth <= 0 || targetHeight <= 0)
+                throw new OverflowException("HEIF 原生内存估算非法:目标尺寸");
             var wideCodes = bits > 8 && encoding is PixelEncoding.RgbaF16 or PixelEncoding.Rgba8;
-            var pixels = (long)targetWidth * targetHeight;
-            iccBytes = pixels * (wideCodes ? 8 : 4);
+            var pixels = CheckedEstimateValue(checked((long)targetWidth * targetHeight), "iccPixels");
+            iccBytes = CheckedEstimateValue(checked(pixels * (wideCodes ? 8 : 4)), "iccBytes");
             if (encoding == PixelEncoding.Rgba8 && rgba8ColorSpace != ImageColorSpace.DisplayP3)
-                iccBytes += pixels * 4;
+                iccBytes = CheckedEstimateValue(checked(iccBytes + checked(pixels * 4)), "iccBytes");
         }
 
+        _ = CheckedEstimateValue(checked(planeBytes + iccBytes), "totalBytes");
         return new HeifScratchEstimate(planeBytes, iccBytes);
     }
 
     private static long TilePlaneBytes(int width, int height, int chromaFormat, int sampleBytes)
     {
+        if (width <= 0 || height <= 0) throw new OverflowException("HEIF 原生内存估算非法:瓦片尺寸");
+        if (sampleBytes <= 0) throw new OverflowException("HEIF 原生内存估算非法:样本字节数");
+
         var codedWidth = Align(width, CodedAlignment);
         var codedHeight = Align(height, CodedAlignment);
-        var strideY = Align(codedWidth * sampleBytes, StrideAlignment);
+        var strideY = Align(checked(codedWidth * sampleBytes), StrideAlignment);
 
         long chromaWidth, chromaHeight;
         switch (chromaFormat)
@@ -389,12 +403,12 @@ public static partial class FastHeifDecoder
                 chromaHeight = codedHeight;
                 break;
             case 2:
-                chromaWidth = (codedWidth + 1) / 2;
+                chromaWidth = checked((codedWidth + 1) / 2);
                 chromaHeight = codedHeight;
                 break;
             case 1:
-                chromaWidth = (codedWidth + 1) / 2;
-                chromaHeight = (codedHeight + 1) / 2;
+                chromaWidth = checked((codedWidth + 1) / 2);
+                chromaHeight = checked((codedHeight + 1) / 2);
                 break;
             default:
                 // 未知色度格式按 4:4:4 估(最大平面),不按 4:2:0 低估
@@ -403,16 +417,31 @@ public static partial class FastHeifDecoder
                 break;
         }
 
-        var strideC = Align(chromaWidth * sampleBytes, StrideAlignment);
-        return (strideY * codedHeight) + (2 * strideC * chromaHeight);
+        var strideC = Align(checked(chromaWidth * sampleBytes), StrideAlignment);
+        var lumaBytes = checked(strideY * codedHeight);
+        var chromaPlaneBytes = checked(strideC * chromaHeight);
+        var chromaBytes = checked(2 * chromaPlaneBytes);
+        return CheckedEstimateValue(checked(lumaBytes + chromaBytes), "tilePlaneBytes");
     }
 
-    private static long Align(long value, int alignment) => (value + alignment - 1) / alignment * alignment;
+    private static long Align(long value, int alignment)
+    {
+        if (value < 0 || alignment <= 0) throw new OverflowException("HEIF 原生内存估算非法:对齐计算");
+        return checked(checked(checked(value + alignment - 1) / alignment) * alignment);
+    }
+
+    private static long CheckedEstimateValue(long value, string what)
+    {
+        if (value <= 0 || value > MaxScratchEstimateBytes)
+            throw new OverflowException("HEIF 原生内存估算非法:" + what);
+        return value;
+    }
 
     /// <summary>
     /// 为整幅主图的瓦片解码申请原生平面临时内存(入解码闸门前):P0 由 Governor 豁免放行,
-    /// 非 P0 预算不足抛 <see cref="PhotoViewer.Core.Memory.MemoryAdmissionException"/> 而不返回 null——返回 null 会让调用方回落 libheif,
-    /// 再分配一份同量级原生内存。未注入预算源时全放行。
+    /// 非 P0 预算不足抛 <see cref="PhotoViewer.Core.Memory.MemoryAdmissionException"/> 而不返回 null;
+    /// 估算溢出或越界时同样拒绝,绝不跳过准入放行。
+    /// 未注入预算源时由 <see cref="MemoryGovernor.TryAcquire"/> 全放行。
     /// </summary>
     private static MemoryGovernor.AdmissionPermit? AcquirePlaneBudget(
         HeifContainer container,
@@ -420,12 +449,27 @@ public static partial class FastHeifDecoder
         PixelEncoding encoding,
         ImageColorSpace rgba8ColorSpace)
     {
-        var estimate = EstimateScratch(container, maxLongEdge, encoding, rgba8ColorSpace);
-        if (estimate.TotalBytes <= 0) return null;
+        long totalBytes;
+        try
+        {
+            var estimate = EstimateScratch(container, maxLongEdge, encoding, rgba8ColorSpace);
+            totalBytes = estimate.TotalBytes;
+        }
+        catch (OverflowException exception)
+        {
+            Log.LogWarning(exception, "[FastHeifDecoder] HEIF 原生解码内存估算非法");
+            throw new MemoryAdmissionException("HEIF 原生解码内存估算非法", 0, exception);
+        }
 
-        if (MemoryGovernor.TryAcquire(estimate.TotalBytes, DecodeContext.Priority, out var permit)) return permit;
+        if (totalBytes <= 0 || totalBytes > MaxScratchEstimateBytes)
+        {
+            Log.LogWarning("[FastHeifDecoder] HEIF 原生解码内存估算非法:" + totalBytes);
+            throw new MemoryAdmissionException("HEIF 原生解码内存估算非法", 0);
+        }
 
-        throw AdmissionDenied(estimate.TotalBytes);
+        if (MemoryGovernor.TryAcquire(totalBytes, DecodeContext.Priority, out var permit)) return permit;
+
+        throw AdmissionDenied(totalBytes);
     }
 
     private static PhotoViewer.Core.Memory.MemoryAdmissionException AdmissionDenied(long totalBytes)
@@ -564,7 +608,7 @@ public static partial class FastHeifDecoder
 public readonly record struct HeifScratchEstimate(long PlaneBytes, long IccIntermediateBytes)
 {
     /// <summary>需要向 <see cref="MemoryGovernor"/> 预留的合计字节。</summary>
-    public long TotalBytes => PlaneBytes + IccIntermediateBytes;
+    public long TotalBytes => checked(PlaneBytes + IccIntermediateBytes);
 }
 
 /// <summary>

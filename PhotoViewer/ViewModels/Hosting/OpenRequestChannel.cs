@@ -40,12 +40,29 @@ public sealed class OpenRequestChannel
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Items.Count == 0) return false;
+        TaskCompletionSource? canceledCompletion = null;
+        bool accepted = false;
         lock (_syncRoot)
         {
-            if (_completed) return false;
-            if (request.Completion is null && _pending.Any(item => item.Completion is null && request.HasSameTargets(item)))
+            if (_completed)
+            {
+                canceledCompletion = request.Completion;
+            }
+            else if (request.Completion is null
+                && _pending.Any(item => item.Completion is null && request.HasSameTargets(item)))
+            {
                 return false;
-            _pending.Enqueue(request);
+            }
+            else
+            {
+                _pending.Enqueue(request);
+                accepted = true;
+            }
+        }
+        if (!accepted)
+        {
+            canceledCompletion?.TrySetCanceled();
+            return false;
         }
         _available.Release();
         return true;
@@ -99,13 +116,45 @@ public sealed class OpenRequestChannel
         }
         finally
         {
-            lock (_syncRoot) _running = false;
+            List<TaskCompletionSource>? canceled = null;
+            lock (_syncRoot)
+            {
+                _running = false;
+                if (_completed || cancellationToken.IsCancellationRequested)
+                {
+                    foreach (var pending in _pending)
+                    {
+                        if (pending.Completion is not null)
+                            (canceled ??= []).Add(pending.Completion);
+                    }
+                }
+            }
+            if (canceled is not null)
+            {
+                foreach (var completion in canceled) completion.TrySetCanceled();
+            }
         }
     }
 
     public void Complete()
     {
-        lock (_syncRoot) _completed = true;
+        List<TaskCompletionSource>? canceled = null;
+        lock (_syncRoot)
+        {
+            _completed = true;
+            if (!_running)
+            {
+                foreach (var pending in _pending)
+                {
+                    if (pending.Completion is not null)
+                        (canceled ??= []).Add(pending.Completion);
+                }
+            }
+        }
+        if (canceled is not null)
+        {
+            foreach (var completion in canceled) completion.TrySetCanceled();
+        }
         _available.Release();
     }
 }

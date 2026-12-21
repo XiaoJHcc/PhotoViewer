@@ -15,6 +15,8 @@ namespace PhotoViewer.Core.Exif;
 /// </summary>
 public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
 {
+    private const int MaxXmpChunkBytes = 64 * 1024 * 1024;
+
     private static readonly ILogger Log = AppLog.For<WebpXmpContainerAdapter>();
 
     private static readonly uint XmpFourCc = BinaryPrimitives.ReadUInt32LittleEndian("XMP "u8);
@@ -83,6 +85,8 @@ public sealed class WebpXmpContainerAdapter : IXmpContainerAdapter
                     throw Invalid("WebP 包含多个 XMP chunk", reason: Strings.Reason.WebpMultipleXmp);
                 if (payloadLength == 0)
                     throw Invalid("WebP XMP chunk 为空", reason: Strings.Reason.WebpEmptyXmp);
+                if (payloadLength > MaxXmpChunkBytes)
+                    throw Invalid("WebP XMP chunk 超过 64 MB 上限");
 
                 var payload = new byte[payloadLength];
                 await ReadFullyAsync(stream, payload, cancellationToken).ConfigureAwait(false);
