@@ -56,6 +56,24 @@
     <Compile Remove="$(WinSrc)Native\WindowsSimilarityPanel.cs" />
     <PackageReference Remove="Microsoft.ML.OnnxRuntime.DirectML" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(PhotoViewerAcceptance)' != 'true'">
+    <Compile Remove="$(WinSrc)Native\WindowsAcceptanceFixtures.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsColorAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsDeploymentAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsEditionAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsHeifThumbProbe.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsIconAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsIconMetrics.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsNativeAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsPerfProbe.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsRatingAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsRawProbe.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsRawReuseAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsSettingsAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsShellLayoutAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsToolsAcceptance.cs" />
+    <Compile Remove="$(WinSrc)Native\WindowsUploadAcceptance.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\PhotoViewer\PhotoViewer.csproj"
                       AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />

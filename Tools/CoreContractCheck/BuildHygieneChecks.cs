@@ -12,6 +12,33 @@ internal static class BuildHygieneChecks
     /// <summary>压测入口使用的条件编译符号组合。</summary>
     private const string StressGuard = "DEBUG || PHOTOVIEWER_BENCHMARK";
 
+    /// <summary>端内验收与探针入口使用的条件编译符号组合。</summary>
+    private const string AcceptanceGuard = "DEBUG || PHOTOVIEWER_ACCEPTANCE";
+
+    /// <summary>需校验纯净 Release 排除验收/探针源码的工程及生产用 StorageProfileProbe 保留项。</summary>
+    private static readonly (string Project, string RequiredProbe)[] AcceptanceIsolatedProjects =
+    [
+        ("PhotoViewer.Mac/PhotoViewer.Mac.csproj", "AppleStorageProfileProbe.cs"),
+        ("PhotoViewer.iOS/PhotoViewer.iOS.csproj", "AppleStorageProfileProbe.cs"),
+        ("PhotoViewer.Windows/PhotoViewer.Windows.csproj", "WindowsStorageProfileProbe.cs"),
+        ("PhotoViewer.Android/PhotoViewer.Android.csproj", "AndroidStorageProfileProbe.cs"),
+        ("Tools/WindowsTypeCheck/WindowsTypeCheck.csproj", "WindowsStorageProfileProbe.cs"),
+    ];
+
+    /// <summary>各端引用核心验收运行器的生产入口；每次引用都必须落在验收守卫内。</summary>
+    private static readonly (string File, string Token)[] AcceptanceReferenceFiles =
+    [
+        ("PhotoViewer.Mac/Native/MacNativeApplication.cs", "NativeAcceptanceRunner"),
+        ("PhotoViewer.Mac/Native/MacNativeApplication.cs", "ApplePerfProbe"),
+        ("PhotoViewer.iOS/Native/iOSNativeShell.cs", "iOSNativeLayoutCheck"),
+        ("PhotoViewer.iOS/Native/iOSNativeShell.cs", "ApplePerfProbe"),
+        ("PhotoViewer.Android/Native/AndroidNativeShell.cs", "AndroidNativeChecks"),
+        ("PhotoViewer.Android/Native/AndroidNativeShell.cs", "AndroidPerfProbe"),
+        ("PhotoViewer.Windows/App.xaml.cs", "WindowsPerfProbe"),
+        ("PhotoViewer.Windows/App.xaml.cs", "WindowsNativeAcceptance"),
+        ("PhotoViewer.Windows/Native/WindowsNativeApplication.cs", "WindowsAcceptanceFixtures"),
+    ];
+
     /// <summary>引用压测驱动的文件；其中每次出现都必须落在压测守卫内。</summary>
     private static readonly string[] StressReferenceFiles =
     [
@@ -74,6 +101,7 @@ internal static class BuildHygieneChecks
         }
 
         SectionStressIsolation(c, repoRoot);
+        SectionAcceptanceIsolation(c, repoRoot);
         SectionEditionBinding(c, repoRoot);
         SectionResourceUri(c, repoRoot);
     }
@@ -172,6 +200,101 @@ internal static class BuildHygieneChecks
         c.Equal("正式发布脚本不启用压测构建", 0, publishingOffenders.Length);
         if (publishingOffenders.Length > 0)
             c.Fail("发布脚本压测开关", string.Join("、", publishingOffenders));
+    }
+
+    private static void SectionAcceptanceIsolation(Checks c, string repoRoot)
+    {
+        c.Section("APP-07 端内验收与探针剥离");
+
+        var buildProps = File.ReadAllText(Path.Combine(repoRoot, "Directory.Build.props"));
+        c.True("验收构建开关映射 PHOTOVIEWER_ACCEPTANCE",
+            buildProps.Contains("'$(PhotoViewerAcceptance)' == 'true'", StringComparison.Ordinal)
+            && buildProps.Contains("PHOTOVIEWER_ACCEPTANCE", StringComparison.Ordinal),
+            "根 Directory.Build.props 未把 -p:PhotoViewerAcceptance=true 映射到 PHOTOVIEWER_ACCEPTANCE");
+
+        var missingIsolation = new List<string>();
+        var wronglyRemovedProbes = new List<string>();
+        foreach (var (relativeProject, requiredProbe) in AcceptanceIsolatedProjects)
+        {
+            var projectPath = Path.Combine(repoRoot, relativeProject);
+            if (!File.Exists(projectPath))
+            {
+                missingIsolation.Add(relativeProject + "（文件缺失）");
+                continue;
+            }
+
+            var doc = XDocument.Load(projectPath);
+            var acceptanceGroups = doc.Descendants()
+                .Where(element => element.Name.LocalName == "ItemGroup")
+                .Where(element => ((string?)element.Attribute("Condition")) is { } condition
+                    && condition.Contains("'$(Configuration)' != 'Debug'", StringComparison.Ordinal)
+                    && condition.Contains("'$(PhotoViewerAcceptance)' != 'true'", StringComparison.Ordinal))
+                .ToArray();
+
+            var removedItems = acceptanceGroups
+                .SelectMany(group => group.Elements().Where(e => e.Name.LocalName == "Compile"))
+                .Select(e => (string?)e.Attribute("Remove"))
+                .Where(remove => !string.IsNullOrWhiteSpace(remove))
+                .ToArray();
+
+            if (removedItems.Length == 0) missingIsolation.Add(relativeProject);
+            if (removedItems.Any(item => item!.Contains(requiredProbe, StringComparison.OrdinalIgnoreCase)))
+                wronglyRemovedProbes.Add($"{relativeProject}（误排除 {requiredProbe}）");
+        }
+
+        c.Equal("四端头工程与类型检查均具备纯净 Release 验收排除块", 0, missingIsolation.Count);
+        if (missingIsolation.Count > 0)
+            c.Fail("缺少验收剥离工程", string.Join("、", missingIsolation));
+
+        c.Equal("纯净 Release 保留各端生产存储画像探测器", 0, wronglyRemovedProbes.Count);
+        if (wronglyRemovedProbes.Count > 0)
+            c.Fail("误排除生产探测器", string.Join("、", wronglyRemovedProbes));
+
+        var unguarded = new List<string>();
+        foreach (var (relative, token) in AcceptanceReferenceFiles)
+        {
+            var path = Path.Combine(repoRoot, relative);
+            if (!File.Exists(path))
+            {
+                unguarded.Add(relative + "（文件缺失）");
+                continue;
+            }
+
+            var depth = 0;
+            var guardDepth = -1;
+            var lines = File.ReadAllLines(path);
+            for (var index = 0; index < lines.Length; index++)
+            {
+                var code = lines[index].TrimStart();
+                if (code.StartsWith("#if", StringComparison.Ordinal))
+                {
+                    if (guardDepth < 0 && code.Contains(AcceptanceGuard, StringComparison.Ordinal))
+                        guardDepth = depth;
+                    depth++;
+                    continue;
+                }
+
+                if (code.StartsWith("#endif", StringComparison.Ordinal))
+                {
+                    depth--;
+                    if (guardDepth == depth) guardDepth = -1;
+                    continue;
+                }
+
+                if (code.StartsWith("#else", StringComparison.Ordinal) || code.StartsWith("#elif", StringComparison.Ordinal))
+                {
+                    if (guardDepth == depth - 1) guardDepth = -1;
+                    continue;
+                }
+
+                if (guardDepth < 0 && lines[index].Contains(token, StringComparison.Ordinal))
+                    unguarded.Add($"{relative}:{index + 1} ({token})");
+            }
+        }
+
+        c.Equal("端内验收与探针入口全部位于 DEBUG/验收守卫内", 0, unguarded.Count);
+        if (unguarded.Count > 0)
+            c.Fail("未受守卫的验收入口", string.Join("、", unguarded.Take(8)));
     }
 
     private static void SectionEditionBinding(Checks c, string repoRoot)

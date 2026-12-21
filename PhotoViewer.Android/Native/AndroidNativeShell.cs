@@ -123,14 +123,27 @@ public static class AndroidNativeShell
     /// <returns>可直接交给 <c>SetContentView</c> 的根视图。</returns>
     public static View CreateRootView(Activity activity, Intent? intent)
     {
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         AndroidDisplayCapabilities.ForceSrgb = intent?.GetBooleanExtra("pv-srgb", false) == true
             || intent?.GetBooleanExtra("pv-p3", true) == false;
-        string? checkMode = intent?.GetStringExtra("pv-check");
-        string? stressFolder = intent?.GetStringExtra("pv-stress");
+#endif
+        string? rootOverride = null;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        string? checkMode = null;
+        string? stressFolder = null;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        checkMode = intent?.GetStringExtra("pv-check");
+#endif
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+        stressFolder = intent?.GetStringExtra("pv-stress");
+#endif
+        bool perfProbe = false;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        perfProbe = intent?.HasExtra("pv-perf-probe") == true;
+#endif
         bool automated = !string.IsNullOrWhiteSpace(checkMode)
             || !string.IsNullOrWhiteSpace(stressFolder)
-            || intent?.HasExtra("pv-perf-probe") == true;
-        string? rootOverride = null;
+            || perfProbe;
         if (automated)
         {
             string profile = !string.IsNullOrWhiteSpace(checkMode) ? checkMode!
@@ -142,6 +155,7 @@ public static class AndroidNativeShell
             profile = sanitized.Length == 0 ? "check" : sanitized.ToString();
             rootOverride = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer", "acceptance", profile);
         }
+#endif
 
         AppDataRoot.Initialize(
             AndroidAppCapabilities.HasDino ? AppDataRootProductKeys.Ai : AppDataRootProductKeys.Standard,
@@ -156,27 +170,38 @@ public static class AndroidNativeShell
             // 验收/压测是隔离运行：允许装配自检后按需替换端口（APP-07），产品路径不打开该窗口。
             if (!AppBootstrap.IsAcceptanceIsolationActive) _ = AppBootstrap.BeginAcceptanceIsolation("Android 隔离运行");
         }
-        if (string.Equals(intent?.GetStringExtra("pv-check"), "color", StringComparison.OrdinalIgnoreCase))
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+        string? isolatedCheck = null;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        isolatedCheck = intent?.GetStringExtra("pv-check");
+#endif
+        bool isolatedStress = false;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
+        isolatedStress = !string.IsNullOrWhiteSpace(intent?.GetStringExtra("pv-stress"));
+#endif
+        if (string.Equals(isolatedCheck, "color", StringComparison.OrdinalIgnoreCase))
             AndroidSettingsStorage.UseIsolatedProfile("color");
-        else if (!string.IsNullOrWhiteSpace(intent?.GetStringExtra("pv-stress")))
+        else if (isolatedStress)
             AndroidSettingsStorage.UseIsolatedProfile("stress");
-        else if (intent?.GetStringExtra("pv-check") is "zoom" or "input" or "perf" or "background" or "gesture-perf")
+        else if (isolatedCheck is "zoom" or "input" or "perf" or "background" or "gesture-perf")
         {
             AndroidSettingsStorage.UseIsolatedProfile("input-checks");
             // 手势性能的 normal 场景要固定为「栏位全部可见」的主屏，重复运行不受用户栏位显隐影响。
-            if (string.Equals(intent?.GetStringExtra("pv-check"), "gesture-perf", StringComparison.Ordinal))
+            if (string.Equals(isolatedCheck, "gesture-perf", StringComparison.Ordinal))
                 AndroidShellPreferences.UseIsolatedProfile("gesture-perf");
         }
-        else if (string.Equals(intent?.GetStringExtra("pv-check"), "rating-perf", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(isolatedCheck, "rating-perf", StringComparison.OrdinalIgnoreCase))
             AndroidSettingsStorage.UseIsolatedProfile("rating-perf");
         // 液态玻璃验收要核对真实存在的栏底与 EXIF 块：独立档从默认栏位显隐起跑，用户设置不参与。
-        else if (string.Equals(intent?.GetStringExtra("pv-check"), "glass", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(isolatedCheck, "glass", StringComparison.OrdinalIgnoreCase))
         {
             AndroidSettingsStorage.UseIsolatedProfile("glass");
             AndroidShellPreferences.UseIsolatedProfile("glass");
         }
+#endif
         InitializePlatform(activity);
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         // 内存上限探针（验收）：只读系统退出原因，或接管界面做逐步分配；都不建主界面。
         if (AndroidMemoryCeilingProbe.MaybeReportExitReasons(activity, intent))
         {
@@ -190,6 +215,7 @@ public static class AndroidNativeShell
         var perfProbeFolder = ResolveLaunchPath(intent?.GetStringExtra("pv-perf-probe"));
         if (!string.IsNullOrWhiteSpace(perfProbeFolder))
             return RunPerfProbe(activity, perfProbeFolder, intent?.GetIntExtra("pv-perf-probe-target", 0) ?? 0);
+#endif
 
         EnsureMainViewModel(activity);
         var main = _main ?? throw new InvalidOperationException("共享 MainViewModel 未就绪");
@@ -212,7 +238,9 @@ public static class AndroidNativeShell
         // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
         AppBootstrap.VerifyAssemblyComplete("Android");
         HandleIntent(intent);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         AndroidNativeChecks.MaybeStart(activity, main, session, _root, intent?.GetStringExtra("pv-check"));
+#endif
 #if DEBUG || PHOTOVIEWER_BENCHMARK
         if (intent != null) MaybeStartStress(activity, intent, main, session);
 #endif
@@ -268,6 +296,7 @@ public static class AndroidNativeShell
     }
 #endif
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 性能探针：目标长边取屏幕物理长边 × 2（无主图视口可比），跑完写 <c>files/PhotoViewer/perf-probe.txt</c>
     /// 并结束进程；返回一个占位视图交给 <c>SetContentView</c>，不构建用户界面。
@@ -296,6 +325,7 @@ public static class AndroidNativeShell
         }, TaskScheduler.Default);
         return new View(activity);
     }
+#endif
 
     /// <summary>自动化收尾：关闭 Activity 后结束进程，下一轮从干净进程开始（对齐 Windows 的 Environment.Exit）。</summary>
     /// <param name="activity">宿主 Activity。</param>
@@ -549,6 +579,7 @@ public static class AndroidNativeShell
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool automation = false;
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         string? openPath = ResolveLaunchPath(intent.GetStringExtra("pv-open"));
         if (!string.IsNullOrWhiteSpace(openPath))
         {
@@ -566,6 +597,7 @@ public static class AndroidNativeShell
                 Console.Error.WriteLine($"[Native] pv-open 失败：{exception.Message}");
             }
         }
+#endif
         if (intent.Action is Intent.ActionView or Intent.ActionSend or Intent.ActionSendMultiple)
         {
             foreach (var uri in CollectIntentUris(intent))
@@ -588,7 +620,9 @@ public static class AndroidNativeShell
             ? main.OpenCoordinator.PublishAndWaitAsync(
                 items, automation ? OpenRequestSource.Automation : SourceForAction(intent.Action))
             : null;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         HandleSettingsIntent(intent, main);
+#endif
         if (opening != null) await opening;
     }
 
@@ -621,6 +655,7 @@ public static class AndroidNativeShell
         return await AndroidFileRef.CreateForContentUriAsync(resolver, uri).ConfigureAwait(false);
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>验收参数 <c>pv-settings</c> / <c>pv-settings-page</c>：打开设置 sheet 并落到指定分类页。</summary>
     private static void HandleSettingsIntent(Intent intent, MainViewModel main)
     {
@@ -638,7 +673,9 @@ public static class AndroidNativeShell
                 () => AndroidNativeSettingsPresenter.CurrentSheet?.ShowPageForChecks(settingsPage), 700);
         }
     }
+#endif
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
     /// <summary>
     /// 验收路径占位符：<c>@external/…</c> 解析到 App 外部文件目录，<c>@files/…</c> 解析到内部文件目录；
     /// 其他情况按原路径处理。模拟器推送夹具只写入 App 自有目录，不触碰用户照片。
@@ -672,6 +709,7 @@ public static class AndroidNativeShell
         }
         return path;
     }
+#endif
 
     /// <summary>收集 ACTION_VIEW/SEND/SEND_MULTIPLE 中的文件 Uri。</summary>
     /// <param name="intent">系统 Intent。</param>

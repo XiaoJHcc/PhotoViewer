@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml;
+using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
@@ -456,6 +457,67 @@ internal sealed partial class WindowsMainWindow : Window
     /// <summary>原生控制栏(验收核对 EXIF 整组入口)。</summary>
     internal WindowsControlBar ControlBar => _controlBar;
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+    /// <summary>以启动工作目录为基准的隔离验收输出目录。</summary>
+    internal static string SmokeOutputDirectory => WindowsNativeApplication.OutputDirectory
+        ?? System.IO.Path.GetFullPath("artifacts/acceptance/native-win-acceptance");
+
+    /// <summary>在构造共享视图模型前重置隔离目录的设置、界面状态与数据库，每轮从默认值开始。</summary>
+    internal static void ConfigureSmokeStorage()
+    {
+        Directory.CreateDirectory(SmokeOutputDirectory);
+        // 设置仓库在 App 创建视图模型前建立；删除上一轮的文档即回到平台默认值，未修改时也不会重新创建。
+        File.Delete(WindowsNativeApplication.SettingsFilePath);
+        File.Delete(WindowsNativePreferences.FilePath);
+        // 每轮从空库开始:上一轮的 DINO/CV 特征会让"相似聚类空态"与"即时计算"分支走不到
+        DeleteSmokeDatabase();
+        PhotoDatabase.Initialize();
+    }
+
+    /// <summary>
+    /// 只建立隔离目录并接上数据库，不删除上一版留下的设置、界面状态与数据库。
+    /// 双版本往返逐阶段读取上一版落盘的内容，默认的每轮重置会把被验收的东西删掉(EDITION-07)。
+    /// </summary>
+    internal static void EnsureSmokeStorage()
+    {
+        Directory.CreateDirectory(SmokeOutputDirectory);
+        PhotoDatabase.Initialize();
+    }
+
+    /// <summary>删除隔离数据库文件(含 WAL/SHM)。</summary>
+    private static void DeleteSmokeDatabase()
+    {
+        var databasePath = AppDataRoot.FeatureDatabasePath;
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+        {
+            if (File.Exists(databasePath + suffix))
+            {
+                File.Delete(databasePath + suffix);
+            }
+        }
+    }
+
+    /// <summary>限时等待异步解码或真实布局，不把超时当成通过。</summary>
+    /// <param name="condition">就绪条件。</param>
+    /// <param name="stage">超时诊断阶段。</param>
+    /// <param name="timeoutSeconds">超时秒数(推理类检查适当放宽)。</param>
+    /// <returns>条件满足后的任务。</returns>
+    private static async Task WaitForSmokeAsync(Func<bool> condition, string stage, int timeoutSeconds = 20)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (timer.Elapsed > TimeSpan.FromSeconds(timeoutSeconds))
+            {
+                throw new TimeoutException(stage);
+            }
+
+            await Task.Delay(50);
+        }
+    }
+#endif
+
+#if DEBUG || PHOTOVIEWER_BENCHMARK
     /// <summary>
     /// 压测汇总附加指标(写进 stress-flip.jsonl 的 done 行):物理视口、代理适应区与纹理上传耗时统计。
     /// 视口 = 主图区的物理像素,代理目标 = 主图适应区物理像素框(见 <see cref="BitmapLoader.ProxyFitTarget"/>)。
@@ -472,6 +534,7 @@ internal sealed partial class WindowsMainWindow : Window
             + $"uiHeartbeatMaxMs={_stressHeartbeatMaxMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)} "
             + WindowsUploadStats.Summary();
     }
+#endif
 
     /// <summary>
     /// 释放订阅与 GPU 资源。
@@ -480,7 +543,9 @@ internal sealed partial class WindowsMainWindow : Window
     {
         // 关窗后仍可能收到一次 Activated(失活):此时任何 Window 属性都会抛 COMException,统一由该标志挡住。
         _closed = true;
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         _stressHeartbeat?.Stop();
+#endif
         DisposeDisplayColor();
         Activated -= OnWindowActivated;
         if (_xamlRoot != null)
@@ -709,7 +774,11 @@ internal sealed partial class WindowsMainWindow : Window
     {
         var viewport = _photo.PhysicalFitViewport;
         // 分析栏可见时细节预览要 100% 源 → 一并驱动 Full 解码(根 AGENTS 5.1 同口径)
+#if DEBUG || PHOTOVIEWER_BENCHMARK
         _session.UpdateViewport(viewport.Width, viewport.Height, _stressFull || _photo.NeedsFull || _main.IsAnalysisViewVisible);
+#else
+        _session.UpdateViewport(viewport.Width, viewport.Height, _photo.NeedsFull || _main.IsAnalysisViewVisible);
+#endif
     }
 
     /// <summary>选中胶片条卡片(FILM-01:不主动居中)。</summary>

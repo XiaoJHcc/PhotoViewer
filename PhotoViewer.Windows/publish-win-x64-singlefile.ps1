@@ -230,6 +230,7 @@ $editions = if ($Edition -eq 'both') { @('standard', 'ai') } else { @($Edition) 
 $runId = [guid]::NewGuid().ToString('N')
 $validationBase = Join-Path $artifactsDirectory "acceptance\windows-editions\$runId"
 $validatedPackages = @()
+$acceptanceStagingDirectories = [System.Collections.Generic.List[string]]::new()
 $runStarted = Get-Date
 
 function Get-WindowsEditionIdentity {
@@ -361,6 +362,7 @@ function Publish-WindowsMsix {
     }
     Write-Host "[发布] $($Identity.Edition) MSIX 输出目录: $PublishDirectory"
 
+    # MSIX 发布件保持纯 Release：不传 PhotoViewerAcceptance，工程不编译验收/探针源码。
     & $dotnetPath publish $windowsProject `
         -c $Configuration -r $RuntimeIdentifier --self-contained true -o $PublishDirectory `
         "-p:PhotoViewerEdition=$($Identity.Edition)" `
@@ -446,6 +448,7 @@ function Publish-WindowsPortable {
         Remove-Item -LiteralPath $PublishDirectory -Recurse -Force
     }
 
+    # 发布件按纯 Release 构建：不传 PhotoViewerAcceptance，工程不编译验收/探针源码。
     & $dotnetPath publish $windowsProject `
         -c $Configuration -r $RuntimeIdentifier --self-contained true -o $PublishDirectory `
         "-p:PhotoViewerEdition=$($Identity.Edition)" `
@@ -468,6 +471,36 @@ function Publish-WindowsPortable {
     $scanPath = Join-Path $ValidationRoot 'package.json'
     Invoke-PackageScan -PackagePath $exePath -Identity $Identity -ReportPath $scanPath
 
+    # 发布件是纯 Release（不含验收/探针代码），运行期原生验收改在同配置、同发行版的验收启用构建上执行。
+    # 验收构建只落在本轮验证目录的临时暂存区，所有检查通过后由外层 finally 清理，不进归档。
+    $acceptanceStaging = Join-Path $ValidationRoot 'acceptance-staging\singlefile'
+    $acceptancePublishDirectory = Join-Path $acceptanceStaging 'publish'
+    if (Test-Path -LiteralPath $acceptanceStaging) {
+        Remove-Item -LiteralPath $acceptanceStaging -Recurse -Force
+    }
+    $acceptanceStagingDirectories.Add($acceptanceStaging)
+    Write-Host "[发布] $($Identity.Edition) 验收启用构建暂存目录: $acceptancePublishDirectory"
+    & $dotnetPath publish $windowsProject `
+        -c $Configuration -r $RuntimeIdentifier --self-contained true -o $acceptancePublishDirectory `
+        "-p:PhotoViewerEdition=$($Identity.Edition)" `
+        "-p:WindowsReleaseAssemblyName=$($Identity.AssemblyName)" `
+        "-p:WindowsVCRedistDirectory=$VCRedistDirectory" `
+        -p:PhotoViewerAcceptance=true `
+        -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false -p:PublishReadyToRun=false `
+        -p:DebugType=None -p:DebugSymbols=false | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish（验收启用单文件，$($Identity.Edition)）失败，退出码：$LASTEXITCODE"
+    }
+    if (-not $KeepSymbols) {
+        Get-ChildItem $acceptancePublishDirectory -Filter '*.pdb' -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    }
+    $acceptanceExe = Join-Path $acceptancePublishDirectory $exeName
+    $acceptanceFiles = @(Get-ChildItem $acceptancePublishDirectory -Recurse -File | Where-Object { $_.Extension -ne '.pdb' })
+    if ($acceptanceFiles.Count -ne 1 -or $acceptanceFiles[0].FullName -ne $acceptanceExe) {
+        throw '验收启用单文件构建目录不是独立单 EXE，停止验收。'
+    }
+
     $validationResults = @()
     $previousExtractDirectory = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
     try {
@@ -478,9 +511,12 @@ function Publish-WindowsPortable {
             $validationDirectory = Join-Path $ValidationRoot $variant.Directory
             New-Item -ItemType Directory -Path $validationDirectory -Force | Out-Null
             $validationExe = Join-Path $validationDirectory $variant.FileName
+            # 改名副本仍先核对纯 Release 发布件本身；运行期检查再切换到验收启用构建。
             Copy-Item -LiteralPath $exePath -Destination $validationExe
             $renamedScan = Join-Path $validationDirectory 'package.json'
             Invoke-PackageScan -PackagePath $validationExe -Identity $Identity -ReportPath $renamedScan
+            Remove-Item -LiteralPath $validationExe -Force
+            Copy-Item -LiteralPath $acceptanceExe -Destination $validationExe
             foreach ($check in @(
                 @{ Mode = 'smoke'; Report = 'checks.json' },
                 @{ Mode = 'settings'; Report = 'settings-checks.json' },
@@ -553,92 +589,119 @@ function Publish-WindowsPortable {
         Signed = $false
         PackageId = $Identity.PackageId
         Aumid = $null
+        AcceptanceExe = $acceptanceExe
     }
 }
 
 $forms = if ($Form -eq 'both') { @('msix', 'portable') } else { @($Form) }
-foreach ($currentEdition in $editions) {
-    $identity = Get-WindowsEditionIdentity -CurrentEdition $currentEdition
-    Write-Host "[发布] $currentEdition 身份: package=$($identity.PackageId) product=$($identity.ProductId) display=$($identity.DisplayName) distribution=$($identity.DistributionName) assembly=$($identity.AssemblyName)"
-    Write-Host "[发布] 构建输入: edition=$currentEdition（DINO 与所有产品映射由 edition 派生）"
+try {
+    foreach ($currentEdition in $editions) {
+        $identity = Get-WindowsEditionIdentity -CurrentEdition $currentEdition
+        Write-Host "[发布] $currentEdition 身份: package=$($identity.PackageId) product=$($identity.ProductId) display=$($identity.DisplayName) distribution=$($identity.DistributionName) assembly=$($identity.AssemblyName)"
+        Write-Host "[发布] 构建输入: edition=$currentEdition（DINO 与所有产品映射由 edition 派生）"
 
-    foreach ($currentForm in $forms) {
-        $container = if ($currentForm -eq 'msix') { 'msix' } else { 'singlefile' }
-        if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) {
-            $editionOutput = Join-Path $OutputDirectory $currentEdition
-            $publishDirectory = if ($forms.Count -gt 1) {
-                Join-Path $editionOutput $container
+        foreach ($currentForm in $forms) {
+            $container = if ($currentForm -eq 'msix') { 'msix' } else { 'singlefile' }
+            if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) {
+                $editionOutput = Join-Path $OutputDirectory $currentEdition
+                $publishDirectory = if ($forms.Count -gt 1) {
+                    Join-Path $editionOutput $container
+                } else {
+                    $editionOutput
+                }
+            } elseif ($Local) {
+                $publishDirectory = Join-Path $artifactsDirectory "scratch\windows-local-publish\$currentEdition\$container"
             } else {
-                $editionOutput
+                $publishDirectory = Join-Path $PSScriptRoot "bin\$currentEdition\$Configuration\publish-$container\win-x64"
             }
-        } elseif ($Local) {
-            $publishDirectory = Join-Path $artifactsDirectory "scratch\windows-local-publish\$currentEdition\$container"
-        } else {
-            $publishDirectory = Join-Path $PSScriptRoot "bin\$currentEdition\$Configuration\publish-$container\win-x64"
-        }
-        $validationRoot = if ($forms.Count -gt 1) {
-            Join-Path (Join-Path $validationBase $currentEdition) $currentForm
-        } else {
-            Join-Path $validationBase $currentEdition
-        }
-        New-Item -ItemType Directory -Path $validationRoot -Force | Out-Null
+            $validationRoot = if ($forms.Count -gt 1) {
+                Join-Path (Join-Path $validationBase $currentEdition) $currentForm
+            } else {
+                Join-Path $validationBase $currentEdition
+            }
+            New-Item -ItemType Directory -Path $validationRoot -Force | Out-Null
 
-        $package = if ($currentForm -eq 'msix') {
-            Publish-WindowsMsix -Identity $identity -PublishDirectory $publishDirectory -ValidationRoot $validationRoot
-        } else {
-            Publish-WindowsPortable -Identity $identity -PublishDirectory $publishDirectory -ValidationRoot $validationRoot
+            $package = if ($currentForm -eq 'msix') {
+                Publish-WindowsMsix -Identity $identity -PublishDirectory $publishDirectory -ValidationRoot $validationRoot
+            } else {
+                Publish-WindowsPortable -Identity $identity -PublishDirectory $publishDirectory -ValidationRoot $validationRoot
+            }
+            $validatedPackages += $package
         }
-        $validatedPackages += $package
     }
-}
 
-if ($Edition -eq 'both' -and $Form -ne 'msix') {
-    $standardPackage = $validatedPackages | Where-Object { $_.Edition -eq 'standard' -and $_.Form -eq 'portable' }
-    $aiPackage = $validatedPackages | Where-Object { $_.Edition -eq 'ai' -and $_.Form -eq 'portable' }
-    $roundtripOutput = Join-Path $validationBase 'roundtrip'
-    $previousExtractDirectory = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
-    try {
-        $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $roundtripOutput 'bundle-cache'
-        $arguments = @(
-            '--pv-native-edition-roundtrip=all',
-            ('--pv-edition-standard-exe="{0}"' -f $standardPackage.Path),
-            ('--pv-edition-ai-exe="{0}"' -f $aiPackage.Path),
-            ('--pv-acceptance-fixtures="{0}"' -f $fixtureRoot),
-            ('--pv-acceptance-output="{0}"' -f $roundtripOutput)
-        )
-        $process = Start-Process -FilePath $aiPackage.Path -WorkingDirectory $repoRoot -ArgumentList $arguments -PassThru
+    if ($Edition -eq 'both' -and $Form -ne 'msix') {
+        $standardPackage = $validatedPackages | Where-Object { $_.Edition -eq 'standard' -and $_.Form -eq 'portable' }
+        $aiPackage = $validatedPackages | Where-Object { $_.Edition -eq 'ai' -and $_.Form -eq 'portable' }
+        # 双版本往返同样使用验收启用构建，不把验收入口带进发布件。
+        if ([string]::IsNullOrWhiteSpace($standardPackage.AcceptanceExe) -or
+            [string]::IsNullOrWhiteSpace($aiPackage.AcceptanceExe)) {
+            throw '双版本往返缺少验收启用构建产物。'
+        }
+        $roundtripOutput = Join-Path $validationBase 'roundtrip'
+        $previousExtractDirectory = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
         try {
-            if (-not $process.WaitForExit(300000)) {
-                $process.Kill()
-                $process.WaitForExit()
-                throw "双版本往返验收超时：$roundtripOutput"
+            $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $roundtripOutput 'bundle-cache'
+            $arguments = @(
+                '--pv-native-edition-roundtrip=all',
+                ('--pv-edition-standard-exe="{0}"' -f $standardPackage.AcceptanceExe),
+                ('--pv-edition-ai-exe="{0}"' -f $aiPackage.AcceptanceExe),
+                ('--pv-acceptance-fixtures="{0}"' -f $fixtureRoot),
+                ('--pv-acceptance-output="{0}"' -f $roundtripOutput)
+            )
+            $process = Start-Process -FilePath $aiPackage.AcceptanceExe -WorkingDirectory $repoRoot -ArgumentList $arguments -PassThru
+            try {
+                if (-not $process.WaitForExit(300000)) {
+                    $process.Kill()
+                    $process.WaitForExit()
+                    throw "双版本往返验收超时：$roundtripOutput"
+                }
+                if ($process.ExitCode -ne 0) { throw "双版本往返验收失败（$($process.ExitCode)）：$roundtripOutput" }
+            } finally {
+                $process.Dispose()
             }
-            if ($process.ExitCode -ne 0) { throw "双版本往返验收失败（$($process.ExitCode)）：$roundtripOutput" }
+            $roundtripReport = Join-Path $roundtripOutput 'edition-roundtrip-all.txt'
+            $results = @(Get-Content -LiteralPath $roundtripReport -Encoding UTF8)
+            if ($results -notcontains '== ORCHESTRATOR PASS' -or
+                @($results | Where-Object { $_ -match '^(FAIL |== ORCHESTRATOR FAIL)' }).Count -ne 0) {
+                throw "双版本往返报告未通过：$roundtripReport"
+            }
+            $stageReports = @()
+            foreach ($stage in @('prepare', 'standard', 'ai')) {
+                $stageReport = Join-Path $roundtripOutput "edition-roundtrip-$stage.txt"
+                $stageResults = @(Get-Content -LiteralPath $stageReport -Encoding UTF8)
+                if (@($stageResults | Where-Object { $_ -like "== STAGE PASS $stage passed=* failed=0" }).Count -ne 1 -or
+                    @($stageResults | Where-Object { $_ -match '^(FAIL |== STAGE FAIL)' }).Count -ne 0) {
+                    throw "双版本往返阶段未通过：$stageReport"
+                }
+                $stageReports += $stageReport
+            }
+            $reportPackages = @($validatedPackages | ForEach-Object {
+                [pscustomobject]@{
+                    Edition = $_.Edition
+                    Form = $_.Form
+                    Path = $_.Path
+                    Name = $_.Name
+                    SHA256 = $_.SHA256
+                    Signed = $_.Signed
+                    PackageId = $_.PackageId
+                    Aumid = $_.Aumid
+                }
+            })
+            [pscustomobject]@{ Packages = $reportPackages; Report = $roundtripReport; Stages = $stageReports } |
+                ConvertTo-Json -Depth 5 | Set-Content (Join-Path $roundtripOutput 'deployment.json') -Encoding UTF8
+            Remove-Item -LiteralPath $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -Recurse -Force
+            Write-Host '[发布] AI → 标准 → AI 跨进程往返验收通过'
         } finally {
-            $process.Dispose()
+            $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractDirectory
         }
-        $roundtripReport = Join-Path $roundtripOutput 'edition-roundtrip-all.txt'
-        $results = @(Get-Content -LiteralPath $roundtripReport -Encoding UTF8)
-        if ($results -notcontains '== ORCHESTRATOR PASS' -or
-            @($results | Where-Object { $_ -match '^(FAIL |== ORCHESTRATOR FAIL)' }).Count -ne 0) {
-            throw "双版本往返报告未通过：$roundtripReport"
+    }
+} finally {
+    # 验收启用构建只在验证期存在；检查结束后清掉临时暂存目录，只保留报告与纯 Release 发布件。
+    foreach ($stagingDirectory in $acceptanceStagingDirectories) {
+        if (Test-Path -LiteralPath $stagingDirectory) {
+            Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
-        $stageReports = @()
-        foreach ($stage in @('prepare', 'standard', 'ai')) {
-            $stageReport = Join-Path $roundtripOutput "edition-roundtrip-$stage.txt"
-            $stageResults = @(Get-Content -LiteralPath $stageReport -Encoding UTF8)
-            if (@($stageResults | Where-Object { $_ -like "== STAGE PASS $stage passed=* failed=0" }).Count -ne 1 -or
-                @($stageResults | Where-Object { $_ -match '^(FAIL |== STAGE FAIL)' }).Count -ne 0) {
-                throw "双版本往返阶段未通过：$stageReport"
-            }
-            $stageReports += $stageReport
-        }
-        [pscustomobject]@{ Packages = $validatedPackages; Report = $roundtripReport; Stages = $stageReports } |
-            ConvertTo-Json -Depth 5 | Set-Content (Join-Path $roundtripOutput 'deployment.json') -Encoding UTF8
-        Remove-Item -LiteralPath $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -Recurse -Force
-        Write-Host '[发布] AI → 标准 → AI 跨进程往返验收通过'
-    } finally {
-        $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractDirectory
     }
 }
 

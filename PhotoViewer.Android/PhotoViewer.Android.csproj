@@ -99,6 +99,20 @@
         <Compile Remove="Native\AndroidNativeChecks.Dino.cs" />
     </ItemGroup>
 
+    <!--
+      端内验收/检查/探针源码只在 Debug 或显式验收构建（-p:PhotoViewerAcceptance=true）中编译；
+      纯净 Release 发行包不携带这些文件。DebugTestDocumentsProvider 仅由验收套件引用，同条件移除；
+      Core\AndroidStorageProfileProbe.cs 是生产存储画像探针，始终保留。
+    -->
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(PhotoViewerAcceptance)' != 'true'">
+        <Compile Remove="Native\AndroidGlyphProbe.cs" />
+        <Compile Remove="Native\AndroidMemoryCeilingProbe.cs" />
+        <Compile Remove="Native\AndroidPerfProbe.cs" />
+        <Compile Remove="Native\AndroidNativeChecks.cs" />
+        <Compile Remove="Native\AndroidNativeChecks.*.cs" />
+        <Compile Remove="Core\DebugTestDocumentsProvider.cs" />
+    </ItemGroup>
+
     <!-- .NET for Android 自动导入 NativeLibs/<abi>/*.so；arm64 RID 负责筛掉其他 ABI。
          libde265 静态编入 libheif.so；RAW 与 HEVC 快速库由各自 NativeSrc 构建脚本生成。
          缺库时按解码器既有回退处理，HEIF 不回退系统 BitmapFactory。 -->

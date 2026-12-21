@@ -39,6 +39,7 @@ public static class MacNativeApplication
         NSApplication.Init();
         Directory.SetCurrentDirectory(workingDirectory);
         // 数据根必须早于设置、数据库、日志与验收文件：验收/探针/压测覆盖到固定 artifacts 目录。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         string? rootOverride = DecodeOptimizeDirectory(args) != null
             ? System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization")
             : args.Contains("--pv-native-smoke")
@@ -46,6 +47,11 @@ public static class MacNativeApplication
                 : IsAutomatedValidation(args)
                     ? System.IO.Path.GetFullPath("artifacts/acceptance/native-mac-acceptance")
                     : null;
+#else
+        string? rootOverride = IsAutomatedValidation(args)
+            ? System.IO.Path.GetFullPath("artifacts/acceptance/native-mac-acceptance")
+            : null;
+#endif
 #if PHOTOVIEWER_DINO
         const string productKey = AppDataRootProductKeys.Ai;
 #else
@@ -84,7 +90,11 @@ public static class MacNativeApplication
         AppBootstrap.RegisterPerformanceBudget(new DefaultPerformanceBudget());
         AppBootstrap.RegisterMemoryBudgetProvider(new MacMemoryBudgetProvider());
         AppBootstrap.RegisterLayoutCapabilities(phoneLayout: false, automaticCacheLimit: false);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         bool decodeOptimize = DecodeOptimizeDirectory(args) != null;
+#else
+        const bool decodeOptimize = false;
+#endif
         var settingsStore = CreateSettingsStore(args, decodeOptimize);
         AppBootstrap.RegisterSettingsStore(settingsStore);
         var settingsRepository = new SettingsRepository(
@@ -93,12 +103,18 @@ public static class MacNativeApplication
             appleKeyboard: true,
             BitmapLoader.AutomaticCacheLimit);
         // 验收会话不读写用户偏好；版本往返使用独立偏好前缀验证跨进程恢复。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         bool editionRoundtrip = args.Any(argument => argument.StartsWith("--pv-native-edition-", StringComparison.Ordinal));
         IViewStateStore viewState = editionRoundtrip
             ? new AppleViewStateStore(NativeEditionAcceptance.ViewStatePrefix)
             : IsAutomatedValidation(args)
                 ? new InMemorySettingsStore()
                 : new AppleViewStateStore();
+#else
+        IViewStateStore viewState = IsAutomatedValidation(args)
+            ? new InMemorySettingsStore()
+            : new AppleViewStateStore();
+#endif
         AppBootstrap.RegisterViewStateStore(viewState);
 #if PHOTOVIEWER_DINO
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_CoreML());
@@ -119,6 +135,7 @@ public static class MacNativeApplication
     private static bool IsAutomatedValidation(string[] args)
         => args.Any(argument => argument.StartsWith("--pv-", StringComparison.Ordinal));
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>验收专用性能探针目录（<c>--pv-perf-probe</c> 的值）；未指定时为 null。</summary>
     private static string? PerfProbeDirectory(string[] args)
     {
@@ -142,6 +159,7 @@ public static class MacNativeApplication
             if (string.Equals(args[index], "--pv-perf-raw-compare", StringComparison.Ordinal)) return args[index + 1];
         return null;
     }
+#endif
 
     /// <summary>非开关参数即打开目标；探针目录只作为探针输入，不交给打开链路。</summary>
     private static IEnumerable<string> OpenTargets(string[] args)
@@ -149,9 +167,11 @@ public static class MacNativeApplication
         for (int index = 0; index < args.Length; index++)
         {
             if (args[index].StartsWith("--", StringComparison.Ordinal)) continue;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             if (index > 0 && string.Equals(args[index - 1], "--pv-perf-probe", StringComparison.Ordinal)) continue;
             if (index > 0 && string.Equals(args[index - 1], "--pv-perf-raw-compare", StringComparison.Ordinal)) continue;
             if (index > 0 && string.Equals(args[index - 1], "--pv-decode-optimize", StringComparison.Ordinal)) continue;
+#endif
             yield return args[index];
         }
     }
@@ -174,6 +194,7 @@ public static class MacNativeApplication
         {
             try
             {
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 // 解码优化探针只读素材，不建主窗口、不碰用户设置/数据库，也不触发其它验收套件。
                 if (DecodeOptimizeDirectory(args) is { } optimizeDirectory)
                 {
@@ -203,6 +224,7 @@ public static class MacNativeApplication
                     Environment.Exit(passed ? 0 : 1);
                     return;
                 }
+#endif
 
                 await settingsRepository.InitializeAsync();
                 _main = new MainViewModel(
@@ -210,7 +232,11 @@ public static class MacNativeApplication
                     viewState,
                     _openRequests,
                     new LocalStorageAccessSessionFactory());
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 _mainWindow = new MacMainWindow(_main, args.Contains("--pv-native-smoke"));
+#else
+                _mainWindow = new MacMainWindow(_main, false);
+#endif
                 _settings = new MacNativeSettingsPresenter();
                 _mainWindow.SetSettingsPresenter(_settings);
                 _presenter = new WindowPresenter(_settings, _mainWindow);
@@ -231,7 +257,9 @@ public static class MacNativeApplication
                     await _main.OpenCoordinator.PublishAndWaitAsync(openItems, OpenRequestSource.CommandLine);
                 }
                 Console.WriteLine("[Native] AppKit + Metal 主窗口启动成功，打开路径：" + string.Join(" | ", openTargets));
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 if (args.Contains("--pv-native-smoke")) _ = NativeAcceptanceRunner.RunAsync(_mainWindow, _settings, args);
+#endif
 #if DEBUG || PHOTOVIEWER_BENCHMARK
                 if (StressFlipDriver.TryParseArgs(args, relative => System.IO.Path.GetFullPath(relative)))
                 {
@@ -241,6 +269,7 @@ public static class MacNativeApplication
                     StressFlipDriver.MaybeStart(_main, _mainWindow.Session);
                 }
 #endif
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 if (PerfProbeDirectory(args) is { } probeDirectory)
                 {
                     string reportPath = System.IO.Path.Combine(AppDataRoot.Root, "perf-probe.txt");
@@ -259,11 +288,14 @@ public static class MacNativeApplication
                     Console.WriteLine($"[RawAcceptance] {(passed ? "PASS" : "FAIL")} {reportPath}");
                     Environment.Exit(passed ? 0 : 1);
                 }
+#endif
             }
             catch (Exception exception)
             {
                 Console.Error.WriteLine(exception);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 if (args.Contains("--pv-native-smoke") || DecodeOptimizeDirectory(args) != null) { Environment.Exit(1); return; }
+#endif
                 using var alert = new NSAlert { MessageText = Strings.Dialog.StartupErrorTitle, InformativeText = StatusMessages.ReasonFor(exception) };
                 alert.RunModal(); NSApplication.SharedApplication.Terminate(null);
             }

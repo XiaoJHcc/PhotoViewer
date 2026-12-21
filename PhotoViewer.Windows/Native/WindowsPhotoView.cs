@@ -22,6 +22,15 @@ using WinRT;
 
 namespace PhotoViewer.Windows.Native;
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+internal sealed partial class WindowsPhotoView
+{
+    internal (int Recent, long Spare, long Staging, long Total) TextureMemoryForChecks
+        => (_textureCache.RecentCount, _textureCache.SpareBytes, _stagedUpload?.Bytes ?? 0,
+            System.Threading.Interlocked.Read(ref _gpuBytes));
+}
+#endif
+
 /// <summary>
 /// WinUI 3 的 <c>ISwapChainPanelNative</c>。DirectN 只带 UWP 版本的 IID(<c>f92f19d2-…</c>),
 /// WinUI 3 是另一个接口(IID 见 <c>microsoft.ui.xaml.media.dxinterop.h</c>),必须自行声明。

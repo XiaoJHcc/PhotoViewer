@@ -63,23 +63,26 @@ public partial class App : Application
     {
         try
         {
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             var smoke = LaunchArgs.Contains("--pv-native-smoke");
             var settingsCheck = LaunchArgs.Contains("--pv-native-settings");
             var settingsHold = LaunchArgs.Contains("--pv-native-settings-hold");
             var toolsCheck = LaunchArgs.Contains("--pv-native-tools");
             var toolsHold = LaunchArgs.Contains("--pv-native-tools-hold");
             var activationCheck = LaunchArgs.Contains("--pv-native-activation-check");
+            var perfProbeFolder = WindowsNativeApplication.PerfProbeFolder;
+            var thumbProbePaths = WindowsHeifThumbProbe.ParsePaths(LaunchArgs);
+#endif
 #if DEBUG || PHOTOVIEWER_BENCHMARK
             var stress = WindowsNativeApplication.StressRequested;
 #endif
-            var perfProbeFolder = WindowsNativeApplication.PerfProbeFolder;
-            var thumbProbePaths = WindowsHeifThumbProbe.ParsePaths(LaunchArgs);
             DebugSettings.XamlResourceReferenceFailed += (_, e) =>
                 NativeStartupLog.Write("xaml resource failed: " + e.Message);
             DebugSettings.BindingFailed += (_, e) =>
                 NativeStartupLog.Write("xaml binding failed: " + e.Message);
             WindowsNativeApplication.InitializeFacades(WindowsNativeApplication.IsolatedMode);
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             // HEIF 缩略图项对比探针:不需要窗口与视图模型,门面就绪后直接跑完退出。
             if (thumbProbePaths.Length > 0)
             {
@@ -94,6 +97,7 @@ public partial class App : Application
                 Environment.Exit(failure.Length == 0 ? 0 : 1);
                 return;
             }
+#endif
 
             var settingsRepository = await CreateSettingsRepositoryAsync();
             _settingsRepository = settingsRepository;
@@ -127,6 +131,7 @@ public partial class App : Application
             // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
             AppBootstrap.VerifyAssemblyComplete("Windows");
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             if (LaunchArgs.Contains("--pv-native-color"))
             {
                 await _window.RunColorChecksAsync();
@@ -219,12 +224,19 @@ public partial class App : Application
                 Environment.Exit(Environment.ExitCode);
                 return;
             }
+#endif
 
             // 探针目录只作为探针输入,不当成待打开路径;其余非 -- 参数仍按外部打开处理。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             var paths = LaunchArgs
                 .Where((arg, index) => !arg.StartsWith("--", StringComparison.Ordinal)
                     && (index == 0 || !string.Equals(LaunchArgs[index - 1], "--pv-perf-probe", StringComparison.Ordinal)))
                 .ToList();
+#else
+            var paths = LaunchArgs
+                .Where(arg => !arg.StartsWith("--", StringComparison.Ordinal))
+                .ToList();
+#endif
             var startupItems = WindowsOpenPaths.FromPaths(paths);
             if (startupItems.Count > 0)
             {

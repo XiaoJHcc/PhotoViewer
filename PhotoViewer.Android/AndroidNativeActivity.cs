@@ -49,10 +49,12 @@ public sealed class AndroidNativeActivity : AppCompatActivity
         SetContentView(root);
         ApplySystemBarVisibility();
         OnBackPressedDispatcher.AddCallback(this, new NativeBackCallback(this));
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (Intent?.GetBooleanExtra("pv-settings", false) == true)
         {
             Window?.DecorView?.Post(() => Native.AndroidNativeShell.Main?.OpenSettingWindow());
         }
+#endif
         Console.WriteLine("[Native] AndroidNativeActivity 就绪");
     }
 

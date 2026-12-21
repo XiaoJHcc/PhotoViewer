@@ -93,11 +93,18 @@ public static class iOSNativeShell
         InitializeAppDataRoot(args);
         InitializePlatform();
         var main = InitializeMainViewModel(args);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         ApplyLaunchLayoutMode(args, main);
         ApplyLaunchAnalysisOpen(args, main);
+#endif
         _session = new PhotoLoadSession();
-        _rootViewController = new iOSNativeRootViewController(main, _session, _openBridge, IsAutomatedValidation(args));
-        if (IsAutomatedValidation(args)) UIApplication.SharedApplication.IdleTimerDisabled = true;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        bool automatedValidation = IsAutomatedValidation(args);
+        _rootViewController = new iOSNativeRootViewController(main, _session, _openBridge, automatedValidation);
+        if (automatedValidation) UIApplication.SharedApplication.IdleTimerDisabled = true;
+#else
+        _rootViewController = new iOSNativeRootViewController(main, _session, _openBridge);
+#endif
 
         // APP-05 外部打开与单实例桥接：Scene/URL/拖放统一经应用委托的外部打开桥投递。
         AppBootstrap.RegisterExternalOpenBridge(
@@ -106,6 +113,7 @@ public static class iOSNativeShell
         // APP-04：五段装配结束，执行一次注入完整性自检并冻结全局平台策略注册槽。
         AppBootstrap.VerifyAssemblyComplete("iOS");
         Logger.LogInformation("[Native] UIKit 原生壳就绪");
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         iOSNativePhotoCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeGestureCheck.MaybeStart(args, _rootViewController, _session);
         iOSNativeLayoutCheck.MaybeStart(args, _rootViewController, _session);
@@ -153,9 +161,11 @@ public static class iOSNativeShell
             string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
             _ = AppleRawDecodeChecks.RunAsync(Path.Combine(directory, "native-raw-scheduling-checks.txt"));
         }
+#endif
         return _rootViewController;
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 验收专用（非产品行为）：<c>--pv-perf-probe &lt;目录&gt;</c> 对目录内图片做分段性能计时，
     /// 报告写 Documents/PhotoViewer/perf-probe.txt；相对路径按沙盒 Documents 解析。产品路径不调用。
@@ -213,12 +223,15 @@ public static class iOSNativeShell
             Logger.LogError(exception, "[DecodeOptimize] FAIL");
         }
     }
+#endif
 
     /// <summary>是否程序化验收会话：带 <c>--pv-*</c> 启动参数时不读写用户窗口偏好。</summary>
     /// <param name="args">进程启动参数。</param>
     /// <returns>是否为验收会话。</returns>
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     private static bool IsAutomatedValidation(string[] args)
         => args.Any(argument => argument.StartsWith("--pv-", StringComparison.Ordinal));
+#endif
 
     /// <summary>
     /// 生产走 Apple 偏好单键；验收会话走沙盒内的隔离文件，不读写用户真实设置。
@@ -228,6 +241,7 @@ public static class iOSNativeShell
     /// <returns>设置仓库（尚未读取）。</returns>
     private static SettingsRepository CreateSettingsRepository(string[] args)
     {
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         ISettingsStore store;
         if (iOSNativeEditionCheck.IsRoundtripStage(args))
         {
@@ -241,6 +255,9 @@ public static class iOSNativeShell
         {
             store = new AppleSettingsStore();
         }
+#else
+        ISettingsStore store = new AppleSettingsStore();
+#endif
 
         AppBootstrap.RegisterSettingsStore(store);
         return new SettingsRepository(
@@ -250,6 +267,7 @@ public static class iOSNativeShell
             BitmapLoader.AutomaticCacheLimit);
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 验收专用（非产品行为）：<c>--pv-layout-mode row|col|auto|phone</c> 在启动期固定布局模式，
     /// 供模拟器截图核对两向主屏与手机形态（iPadOS 不允许 <c>requestGeometryUpdate</c> 触发旋转，
@@ -286,6 +304,7 @@ public static class iOSNativeShell
         main.IsAnalysisViewVisible = true;
         Logger.LogInformation("[Native] --pv-analysis-open：分析栏启动即展开（验收会话）");
     }
+#endif
 
     /// <summary>
     /// 启动第 1 段注入应用数据根：产物数据落 <c>Documents/PhotoViewer</c>；验收/压测切到固定覆盖根，
@@ -295,6 +314,7 @@ public static class iOSNativeShell
     {
         string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string? rootOverride = null;
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (iOSNativeEditionCheck.IsRoundtripStage(args))
         {
             rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "edition");
@@ -305,14 +325,18 @@ public static class iOSNativeShell
             rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "batch-throughput");
         }
 #endif
-        else if (args.Any(argument => argument.StartsWith("--pv-stress=", StringComparison.Ordinal)))
+        else
+#endif
+        if (args.Any(argument => argument.StartsWith("--pv-stress=", StringComparison.Ordinal)))
         {
             rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "stress");
         }
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         else if (IsAutomatedValidation(args))
         {
             rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance");
         }
+#endif
 
 #if PHOTOVIEWER_DINO
         const string productKey = AppDataRootProductKeys.Ai;
@@ -394,9 +418,13 @@ public static class iOSNativeShell
         // 主 VM 构造前完成设置仓库读取：首帧即拿到持久化设置，避免默认值闪现后回填。
         var repository = CreateSettingsRepository(args);
         repository.InitializeAsync().GetAwaiter().GetResult();
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         IViewStateStore viewState = iOSNativeEditionCheck.IsRoundtripStage(args)
             ? new AppleViewStateStore(iOSNativeEditionCheck.ViewStatePrefix)
             : IsAutomatedValidation(args) ? new InMemorySettingsStore() : new AppleViewStateStore();
+#else
+        IViewStateStore viewState = new AppleViewStateStore();
+#endif
         AppBootstrap.RegisterViewStateStore(viewState);
         var main = new MainViewModel(
             repository,
@@ -430,7 +458,9 @@ public static class iOSNativeShell
 #endif
 
         // 验收专用入口（非产品行为）：--pv-open <路径> 直接投递进共享打开通道。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         PublishLaunchArgumentOpenPaths(args);
+#endif
         BootTrace.Mark("native shell: main view model ready");
         return main;
     }
@@ -589,6 +619,7 @@ public static class iOSNativeShell
         _openRequests = null;
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 验收专用（非产品行为）：解析 --pv-open 启动参数并把目标路径按原生引用投递进共享打开通道，
     /// 用于无 Files App 交互的自动化验证；路径可为绝对路径或相对沙盒 Documents。
@@ -615,6 +646,7 @@ public static class iOSNativeShell
             _openBridge?.Publish(url, OpenRequestSource.Automation);
         }
     }
+#endif
 
     /// <summary>相对路径按沙盒 Documents 解析（iOS 无启动工作目录语义）。</summary>
     /// <param name="path">绝对或相对路径。</param>

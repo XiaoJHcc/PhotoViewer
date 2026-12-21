@@ -47,6 +47,34 @@
         <Using Include="PhotoViewer.Shared"/>
     </ItemGroup>
 
+    <!--
+      端内验收/检查/探针源码只在 Debug 构型或显式 -p:PhotoViewerAcceptance=true 时参与编译；
+      纯 Release 构建不包含这些入口与辅助代码。AppleStorageProfileProbe 属生产存储画像探测，始终保留。
+      此组必须位于 Apple/Shared 的 Compile Include 之后，Remove 才能作用到链接进来的文件。
+    -->
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(PhotoViewerAcceptance)' != 'true'">
+        <Compile Remove="Native/NativeAcceptanceRunner.cs" />
+        <Compile Remove="Native/NativeAnalysisAcceptance.cs" />
+        <Compile Remove="Native/NativeEditionAcceptance.cs" />
+        <Compile Remove="Native/NativeEditionAnalysisChecks.cs" />
+        <Compile Remove="Native/NativeFaultAcceptance.cs" />
+        <Compile Remove="Native/NativeFilmstripAcceptance.cs" />
+        <Compile Remove="Native/NativeInputAcceptance.cs" />
+        <Compile Remove="Native/NativeMainLayoutAcceptance.cs" />
+        <Compile Remove="Native/NativeSettingsAcceptance.cs" />
+        <Compile Remove="Native/NativeSimilarityAcceptance.cs" />
+        <Compile Remove="Native/NativeToolbarAcceptance.cs" />
+        <Compile Remove="Native/NativeToolsAcceptance.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleAcceptanceChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleBatchThroughputChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleDecodeOptimizationProbe.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleHeifThumbnailChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\ApplePerfProbe.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleRawDecodeChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleTextureCacheChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\EnhancementAcceptance.cs" />
+    </ItemGroup>
+
     <PropertyGroup Condition="'$(Configuration)'=='Release'">
         <UseAppHost>true</UseAppHost>
         <SelfContained>true</SelfContained>

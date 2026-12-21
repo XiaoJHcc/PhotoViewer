@@ -17,10 +17,6 @@ namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsPhotoView
 {
-    internal (int Recent, long Spare, long Staging, long Total) TextureMemoryForChecks
-        => (_textureCache.RecentCount, _textureCache.SpareBytes, _stagedUpload?.Bytes ?? 0,
-            System.Threading.Interlocked.Read(ref _gpuBytes));
-
     /// <summary>
     /// 按 <c>RenderScene</c> 的同一套公式算出本帧照片的绘制矩形(物理像素)与是否吸附到物理整像素,供验收直接核对。
     /// 已释放、无纹理或尚未布局时返回全零且未吸附。

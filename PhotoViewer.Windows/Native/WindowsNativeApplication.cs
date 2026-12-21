@@ -42,15 +42,18 @@ internal static class WindowsNativeApplication
     /// <summary>本轮是否为隔离运行(验收 / 压测 / 性能探针):设置、数据库与日志都落到隔离目录。</summary>
     internal static bool IsolatedMode { get; private set; }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 本轮是否是二次激活验收(<c>--pv-native-activation-check</c>)：数据仍走隔离目录，
     /// 但必须注册单实例键并拉第二个进程，否则测不到 OPEN-06 的转发。
     /// </summary>
     internal static bool ActivationCheckRequested { get; private set; }
+#endif
 
     /// <summary>本轮是否要求压测翻页(<c>--pv-stress=...</c>;解析在 <see cref="Run"/> 里完成)。</summary>
     internal static bool StressRequested { get; private set; }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>性能探针素材目录(<c>--pv-perf-probe</c>);null 表示不跑探针。</summary>
     internal static string? PerfProbeFolder { get; private set; }
 
@@ -74,6 +77,7 @@ internal static class WindowsNativeApplication
     /// 往返验收逐阶段读取上一版落盘的状态,默认的每轮重置会把被验收的东西删掉。
     /// </summary>
     internal static bool PreserveIsolatedState => EditionRoundtripStage != null;
+#endif
 
     /// <summary>
     /// 压测用的后台预取并发覆盖(<c>--pv-stress-native-threads=N</c>);null = 用设置里的值。
@@ -83,8 +87,10 @@ internal static class WindowsNativeApplication
     internal static string? OutputDirectory { get; private set; }
     internal static long? StressBudgetBytes { get; private set; }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>隔离产物目录(设置、数据库、日志、报告都在这里)。</summary>
     internal static string IsolatedOutputDirectory => WindowsMainWindow.SmokeOutputDirectory;
+#endif
 
     /// <summary>
     /// 本进程的设置文档路径：由启动期注入的数据根派生，隔离运行落在本轮验收输出目录。
@@ -119,20 +125,25 @@ internal static class WindowsNativeApplication
     {
         // 本地存储引用的卷画像必须早于任何引用建立：UNC/映射盘与可移动盘按卷属性归类，子项继承。
         AppBootstrap.RegisterStorageProfileProbe(WindowsStorageProfileProbe.Detect);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         var smoke = args.Contains("--pv-native-smoke");
         var settingsCheck = args.Contains("--pv-native-settings");
         var settingsHold = args.Contains("--pv-native-settings-hold");
         var toolsCheck = args.Contains("--pv-native-tools");
         var toolsHold = args.Contains("--pv-native-tools-hold");
+#endif
 
         // 压测与性能探针同样是验收类入口:参数在创建任何窗口/VM 之前解析,
         // 让设置、数据库、启动日志与报告都落在隔离目录,不碰用户的真实设置与照片文件夹。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         PerfProbeFolder = WindowsPerfProbe.ParseFolder(args);
         if (PerfProbeFolder != null) PerfProbeFolder = Path.GetFullPath(PerfProbeFolder);
+#endif
 #if DEBUG || PHOTOVIEWER_BENCHMARK
         StressRequested = StressFlipDriver.TryParseArgs(args, relative => Path.GetFullPath(relative));
 #endif
         StressNativeThreads = ParseNativeThreads(args);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         var thumbProbe = WindowsHeifThumbProbe.ParsePaths(args).Length > 0;
         ActivationCheckRequested = args.Contains("--pv-native-activation-check");
         EditionCheckRequested = args.Contains("--pv-native-edition");
@@ -144,9 +155,13 @@ internal static class WindowsNativeApplication
             || EditionCheckRequested || EditionRoundtripStage != null
             || args.Contains("--pv-native-color") || args.Contains("--pv-native-upload")
             || args.Contains("--pv-native-rating") || args.Contains("--pv-native-icons");
+#else
+        IsolatedMode = StressRequested;
+#endif
 
         // 验收素材只认显式 --pv-acceptance-fixtures=<Fixtures 绝对路径>:参数与本轮必需素材都在创建
         // 任何窗口、视图模型或设置库之前定下来,缺件不跳过、也不从祖先目录或工作目录兜底。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         string? fixtureFailure;
         try
         {
@@ -158,9 +173,11 @@ internal static class WindowsNativeApplication
             // 素材参数错误一律在 WinUI 启动前转成退出码 1:不留未处理异常,也不弹框。
             fixtureFailure = exception.Message;
         }
+#endif
 
         if (IsolatedMode)
         {
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
             var output = args.FirstOrDefault(a => a.StartsWith("--pv-acceptance-output=", StringComparison.Ordinal));
             if (output != null) OutputDirectory = Path.GetFullPath(output["--pv-acceptance-output=".Length..]);
             // 发行版专项与往返各自落独立目录:默认 smoke 每轮会重置目录里的设置与数据库,
@@ -169,17 +186,34 @@ internal static class WindowsNativeApplication
                 OutputDirectory = Path.GetFullPath(Path.Combine("artifacts", "acceptance", "native-win-editions", "roundtrip"));
             else if (EditionCheckRequested)
                 OutputDirectory = Path.GetFullPath(Path.Combine("artifacts", "acceptance", "native-win-editions", WindowsProductInfo.EditionName));
+#endif
             var budget = args.FirstOrDefault(a => a.StartsWith("--pv-stress-budget-mb=", StringComparison.Ordinal));
             if (StressRequested && budget != null && int.TryParse(budget["--pv-stress-budget-mb=".Length..], out int mb)
                 && mb >= 1024) StressBudgetBytes = (long)mb << 20;
         }
 
-        var logName = StressRequested ? "native-startup-stress.log"
-            : PerfProbeFolder != null ? "native-startup-probe.log"
-            : thumbProbe ? "native-startup-thumb-probe.log"
-            : "native-startup.log";
+        string logName;
+        if (StressRequested)
+        {
+            logName = "native-startup-stress.log";
+        }
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        else if (PerfProbeFolder != null)
+        {
+            logName = "native-startup-probe.log";
+        }
+        else if (thumbProbe)
+        {
+            logName = "native-startup-thumb-probe.log";
+        }
+#endif
+        else
+        {
+            logName = "native-startup.log";
+        }
 
         // 覆盖根与素材根重叠时必须在创建数据根之前拒绝：否则 logs/、cache/ 会落进只读素材目录。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (IsolatedMode && WindowsAcceptanceFixtures.IsInsideRoot(WindowsMainWindow.SmokeOutputDirectory))
         {
             Environment.ExitCode = 1;
@@ -188,13 +222,21 @@ internal static class WindowsNativeApplication
                 + "请把 --pv-acceptance-output 指到素材根之外");
             return;
         }
+#endif
 
         // 数据根必须早于设置、数据库、日志与验收文件：隔离模式覆盖到本轮输出目录，普通运行按产品键派生。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        var isolatedRoot = WindowsMainWindow.SmokeOutputDirectory;
+#elif PHOTOVIEWER_BENCHMARK
+        var isolatedRoot = WindowsMainWindow.SmokeOutputDirectory;
+#else
+        string? isolatedRoot = null;
+#endif
         AppDataRoot.Initialize(
             WindowsProductInfo.ProductId,
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             AppDataRootProfile.Desktop,
-            IsolatedMode ? WindowsMainWindow.SmokeOutputDirectory : null);
+            IsolatedMode ? isolatedRoot : null);
 
         // ARCH-07：数据根就绪后立即装配日志输出端，后续装配与运行期诊断统一走结构化日志门面。
         LogFactory = AppLog.InitializePlatform(AppDataRoot.LogsDirectory, new WindowsDebugLogProvider());
@@ -204,6 +246,7 @@ internal static class WindowsNativeApplication
             AcceptanceIsolation = AppBootstrap.BeginAcceptanceIsolation("Windows 隔离运行");
         }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (fixtureFailure != null)
         {
             // 预检失败在 WinUI 启动之前结束进程:没有窗口、没有视图模型,也不会弹框或抛未处理异常。
@@ -220,21 +263,29 @@ internal static class WindowsNativeApplication
 
             return;
         }
+#endif
 
         NativeStartupLog.BeginSession(args, Path.Combine(AppDataRoot.LogsDirectory, logName));
         NativeStartupLog.InstallHooks();
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
+        var roundtripSuffix = EditionRoundtripStage != null ? $" roundtrip={EditionRoundtripStage}" : string.Empty;
+#else
+        var roundtripSuffix = string.Empty;
+#endif
         NativeStartupLog.Write(
             $"edition: {WindowsProductInfo.EditionName} hasDino={WindowsProductInfo.HasDino}"
             + $" product={WindowsProductInfo.DisplayName}"
             + $" packageId={WindowsProductInfo.PackageId} productId={WindowsProductInfo.ProductId}"
             + $" instanceKey={WindowsSingleInstance.InstanceKey}"
-            + (EditionRoundtripStage != null ? $" roundtrip={EditionRoundtripStage}" : string.Empty));
+            + roundtripSuffix);
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (IsolatedMode)
         {
             // 预检通过:隔离日志记素材根与必需素材数量,报告留下 PASS 供后续核对输入契约。
             NativeStartupLog.Write(WindowsAcceptanceFixtures.DescribePreflight());
             WindowsAcceptanceFixtures.WriteReport(WindowsMainWindow.SmokeOutputDirectory, null);
         }
+#endif
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
         NativeStartupLog.Write("com wrappers ready");
@@ -243,7 +294,11 @@ internal static class WindowsNativeApplication
         // 不创建窗口/视图模型,也不重复投递本进程的命令行参数。
         // 验收/压测/探针是隔离运行,可能和用户正在用的实例并行,不参与单实例键,
         // 免得把测试进程的启动参数转发进用户窗口、或让测试被静默转发掉。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (IsolatedMode && !ActivationCheckRequested)
+#else
+        if (IsolatedMode)
+#endif
         {
             NativeStartupLog.Write("single instance skipped: isolated run");
         }
@@ -318,6 +373,7 @@ internal static class WindowsNativeApplication
         AppBootstrap.RegisterLayoutCapabilities(phoneLayout: false, automaticCacheLimit: false);
         InitializeMemoryBudget(budgetProvider);
         // 评分回写由共享 RatingService + XmpRatingStoreFactory 走强类型路径。
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (isolated)
         {
             // 设置仓库由 App 在创建视图模型前建立并初始化，这里只重置隔离目录里的设置与数据库。
@@ -325,6 +381,12 @@ internal static class WindowsNativeApplication
             if (PreserveIsolatedState) WindowsMainWindow.EnsureSmokeStorage();
             else WindowsMainWindow.ConfigureSmokeStorage();
         }
+#elif PHOTOVIEWER_BENCHMARK
+        if (isolated)
+        {
+            WindowsMainWindow.ConfigureSmokeStorage();
+        }
+#endif
 #if PHOTOVIEWER_DINO
         // 标准版不注册推理后端：产物里没有 ONNX Runtime / DirectML，也不配置会话(EDITION-01)。
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_DML());
@@ -356,6 +418,7 @@ internal static class WindowsNativeApplication
         return null;
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 解析 <c>--pv-native-edition-roundtrip=prepare|standard|ai|all</c>。
     /// 未指定返回 null；取值非法(含缺参)时按 <c>unknown</c> 落盘，由验收阶段报错退出，不悄悄跑一轮默认检查。
@@ -382,7 +445,9 @@ internal static class WindowsNativeApplication
 
         return null;
     }
+#endif
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>解析 <c>--pv-edition-*-exe=&lt;路径&gt;</c> 形式的参数。</summary>
     /// <param name="args">进程启动参数。</param>
     /// <param name="prefix">完整参数前缀(含等号)。</param>
@@ -398,4 +463,5 @@ internal static class WindowsNativeApplication
 
         return null;
     }
+#endif
 }

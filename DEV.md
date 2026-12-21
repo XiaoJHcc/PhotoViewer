@@ -49,12 +49,12 @@ dotnet run --project PhotoViewer.Windows -c Debug -p:PhotoViewerEdition=ai -- --
 性能与压测入口同样使用隔离设置、数据库与日志（`artifacts/acceptance/native-win-acceptance/`），不触碰用户设置与照片：
 
 ```bash
-dotnet build PhotoViewer.Windows -c Release -p:PhotoViewerEdition=standard -p:PhotoViewerBenchmark=true
+dotnet build PhotoViewer.Windows -c Release -p:PhotoViewerEdition=standard -p:PhotoViewerAcceptance=true -p:PhotoViewerBenchmark=true
 "./PhotoViewer.Windows/bin/standard/Release/net10.0-windows10.0.19041.0/win-x64/PhotoViewer.Windows.exe" "--pv-perf-probe=D:/photos/A7C2"
 "./PhotoViewer.Windows/bin/standard/Release/net10.0-windows10.0.19041.0/win-x64/PhotoViewer.Windows.exe" "--pv-stress=D:/photos/A7C2" --pv-stress-count=100 --pv-stress-mode=browse --pv-stress-seed=42 --pv-stress-think-ms=800
 ```
 
-Release 正式构建不编译压测驱动；Release 下压测须显式传 `-p:PhotoViewerBenchmark=true`（定义 `PHOTOVIEWER_BENCHMARK`），发布脚本不传该参数，发行包因此不含压测驱动。
+Release 正式构建不编译端内验收、性能探针与压测驱动：Release 下运行端内验收/探针须显式传 `-p:PhotoViewerAcceptance=true`（定义 `PHOTOVIEWER_ACCEPTANCE`），运行压测须显式传 `-p:PhotoViewerBenchmark=true`（定义 `PHOTOVIEWER_BENCHMARK`）；发布脚本的正式发行包不传这两个参数，发行包因此不含验收、探针与压测代码。
 
 探针按 HIF / ARW / JPG 各取 6 张（首张预热）分段计时，写 `perf-probe.txt` 后自行退出；ARW 另测一次 WIC 开发下的代理/Full 派生时间、像素字节账，并与正常解码产物逐字节对照（会额外占用测试内存，不代表普通浏览的进程峰值）。压测按展示列表连翻，逐张写 `logs/stress-flip.jsonl`。`--pv-stress-mode=sequential|ab|browse` 决定翻页序列：`sequential` 按列表逐张推进（缺省）、`ab` 在最近两张之间来回切、`browse` 按真实选片在向前推进与锚点 ±3 窗口回跳之间切换，并可用 `--pv-stress-seed=<int>` 固定随机序列（同种子同序列）、`--pv-stress-think-ms=<int>` 在每翻前模拟看图停顿（0–10000 ms，不计入上屏延迟）；Windows 的完成阶段是 `present-return`（目标代际正式纹理绑定且 Present 返回，不等同屏幕扫描完成），另记 `pixelsReadyMs` 与就绪后提交时间。`done.extra` 区分同步/异步上传、真实上传与缓存命中、暂存创建/映射/目标创建/拷贝/mip/后台墙钟、Render/Present、UI 心跳及内存账。可加 `--pv-stress-window=3000x1800` 固定物理窗口、`--pv-stress-full` 强制 Full、`--pv-stress-budget-mb=2048` 模拟小应用预算；模拟不代表小内存真机。`--pv-stress-count` 大于列表长度时循环翻页，`ab` 模式持续切前两张。所有隔离入口支持 `--pv-acceptance-output=artifacts/acceptance/<本轮目录>` 分开保存报告。`--pv-native-upload` 可独立跑异步代际/真实GPU像素/持续压力回归，同时也属于完整 smoke。
 
@@ -108,7 +108,7 @@ adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es
 adb exec-out run-as "$PKG" cat files/PhotoViewer/acceptance/stress/logs/stress-flip.jsonl
 ```
 
-Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际ApplicationId>/files/PhotoViewer/` 取报告，真机需用可调试 Release。压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译，Release 包压测须显式加该参数。
+Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际ApplicationId>/files/PhotoViewer/` 取报告，真机需用可调试 Release。端内验收与性能探针只在 Debug 或带 `-p:PhotoViewerAcceptance=true` 的构建中编译，压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译，Release 包运行对应入口须显式加对应参数。
 
 ### macOS
 
@@ -143,7 +143,7 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 "$BIN" --pv-perf-probe <目录>                                          # perf-probe.txt，完成即退出
 ```
 
-压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；`$BIN` 指向 Release 包时按该参数重建后再跑压测。
+端内验收与性能探针只在 Debug 或带 `-p:PhotoViewerAcceptance=true` 的构建中编译，压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；`$BIN` 指向 Release 包时按对应参数重建后再跑验收、探针或压测。
 
 连跑多套前先删 `artifacts/acceptance/native-p2-acceptance/settings.json`（设置套件会改动倍率预设，影响 layout）。架构与代码入口见 [macOS 模块手册](PhotoViewer.Mac/AGENTS.md)。
 
@@ -307,7 +307,7 @@ python3 Tools/check-ios-package.py PhotoViewer.iOS/bin/standard/Release/net10.0-
 python3 Tools/check-ios-package.py --self-test    # 正反判定自检
 ```
 
-Windows 发布脚本 `PhotoViewer.Windows/publish-win-x64-singlefile.ps1 -Edition standard|ai|both [-Form msix|portable|both] [-Local]` 默认同时构建两种形态，MSIX 是主发布形态，便携 EXE 是附加形态。脚本自动定位 Visual Studio 官方 Release x64 CRT，自定义构建环境可传 `-VCRedistDirectory`；正式 MSIX 用 `-CertificatePath/-CertificatePassword` 或 `-CertificateThumbprint` 签名，缺签名参数直接失败，本地验证可用 `-Local` 或 `-AllowUnsigned`。`-OutputDirectory` 指定输出根目录，缺省本地验证输出到 `artifacts/scratch/windows-local-publish/`，正式归档写入 `release/packages/`。MSIX 扫描实际清单、BlockMap、签名、PFN/AUMID、主程序集元数据、资源与分版资产；便携 EXE 扫描 bundle 与嵌入资源，并在原名/中文空格路径改名副本的独立空缓存中执行原生验收。所有请求的形态通过后才归档，本地验证不写 `release/`。报告与绑定产物 SHA-256 的 `deployment.json` 位于 `artifacts/acceptance/windows-editions/<轮次>/<edition>/`；双 MSIX 安装、同时运行、更新和卸载另在 Windows 真实环境验收，脚本不安装包。CRT 来源须符合 [微软再分发许可](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files)。
+Windows 发布脚本 `PhotoViewer.Windows/publish-win-x64-singlefile.ps1 -Edition standard|ai|both [-Form msix|portable|both] [-Local]` 默认同时构建两种形态，MSIX 是主发布形态，便携 EXE 是附加形态。脚本自动定位 Visual Studio 官方 Release x64 CRT，自定义构建环境可传 `-VCRedistDirectory`；正式 MSIX 用 `-CertificatePath/-CertificatePassword` 或 `-CertificateThumbprint` 签名，缺签名参数直接失败，本地验证可用 `-Local` 或 `-AllowUnsigned`。`-OutputDirectory` 指定输出根目录，缺省本地验证输出到 `artifacts/scratch/windows-local-publish/`，正式归档写入 `release/packages/`。MSIX 与便携 EXE 的发布件都是不含端内验收/探针代码的纯 Release；MSIX 扫描实际清单、BlockMap、签名、PFN/AUMID、主程序集元数据、资源与分版资产，便携 EXE 扫描 bundle 与嵌入资源，并在同配置、同发行版且带 `-p:PhotoViewerAcceptance=true` 的临时验证构建上，于原名/中文空格路径改名副本的独立空缓存中执行原生验收，检查通过后清理临时构建。所有请求的形态通过后才归档，本地验证不写 `release/`。报告与绑定产物 SHA-256 的 `deployment.json` 位于 `artifacts/acceptance/windows-editions/<轮次>/<edition>/`；双 MSIX 安装、同时运行、更新和卸载另在 Windows 真实环境验收，脚本不安装包。CRT 来源须符合 [微软再分发许可](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files)。
 
 Android 首次发布前，在对应宿主执行：
 

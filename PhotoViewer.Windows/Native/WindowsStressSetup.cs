@@ -7,6 +7,7 @@ using Windows.Graphics;
 
 namespace PhotoViewer.Windows.Native;
 
+#if DEBUG || PHOTOVIEWER_BENCHMARK
 internal sealed partial class WindowsMainWindow
 {
     private bool _stressFull;
@@ -53,3 +54,4 @@ internal sealed partial class WindowsMainWindow
             + $"window={AppWindow.Size.Width}x{AppWindow.Size.Height} completion=present-return");
     }
 }
+#endif

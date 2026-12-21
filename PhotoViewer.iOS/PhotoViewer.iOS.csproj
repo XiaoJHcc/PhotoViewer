@@ -78,6 +78,35 @@
         <LinkDescription Include="Linker.xml" />
     </ItemGroup>
 
+    <!-- 纯 Release 剥离端内验收/检查/探针源码；AppleStorageProfileProbe 为生产存储画像探测，始终保留。 -->
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(PhotoViewerAcceptance)' != 'true'">
+        <Compile Remove="Native/iOSDinoCheck.cs" />
+        <Compile Remove="Native/iOSFilterMenuCheck.cs" />
+        <Compile Remove="Native/iOSNativeAnalysisCheck.cs" />
+        <Compile Remove="Native/iOSNativeBatchCheck.cs" />
+        <Compile Remove="Native/iOSNativeEditionCheck.cs" />
+        <Compile Remove="Native/iOSNativeFaultCheck.cs" />
+        <Compile Remove="Native/iOSNativeFormCheck.cs" />
+        <Compile Remove="Native/iOSNativeGestureCheck.cs" />
+        <Compile Remove="Native/iOSNativeInputCheck.cs" />
+        <Compile Remove="Native/iOSNativeLayoutCheck.cs" />
+        <Compile Remove="Native/iOSNativePhotoCheck.cs" />
+        <Compile Remove="Native/iOSNativeRatingControlCheck.cs" />
+        <Compile Remove="Native/iOSNativeSettingsCheck.cs" />
+        <Compile Remove="Native/iOSNativeSheetShotCheck.cs" />
+        <Compile Remove="Native/iOSNativeSimilarityCheck.cs" />
+        <Compile Remove="Native/iOSNativeTapProbe.cs" />
+        <Compile Remove="Native/iOSNativeToolsCheck.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleAcceptanceChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleBatchThroughputChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleDecodeOptimizationProbe.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleHeifThumbnailChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\ApplePerfProbe.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleRawDecodeChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\AppleTextureCacheChecks.cs" />
+        <Compile Remove="..\PhotoViewer.Apple\EnhancementAcceptance.cs" />
+    </ItemGroup>
+
     <!-- .NET 10 必须提前展开静态 xcframework，否则原生链接输入不含 ORT 切片。 -->
     <Target Name="_PvExpandOnnxRuntimeNativeReference"
             Condition="'$(PhotoViewerEdition)' == 'ai'"

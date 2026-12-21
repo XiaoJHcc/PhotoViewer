@@ -53,45 +53,6 @@ namespace PhotoViewer.Windows.Native;
 /// <summary>仅显式 --pv-native-smoke 启用的真实窗口定向回归，不写入用户设置、数据库或照片。</summary>
 internal sealed partial class WindowsMainWindow
 {
-    /// <summary>以启动工作目录为基准的隔离验收输出目录。</summary>
-    internal static string SmokeOutputDirectory => WindowsNativeApplication.OutputDirectory
-        ?? Path.GetFullPath("artifacts/acceptance/native-win-acceptance");
-
-    /// <summary>在构造共享视图模型前重置隔离目录的设置、界面状态与数据库，每轮从默认值开始。</summary>
-    internal static void ConfigureSmokeStorage()
-    {
-        Directory.CreateDirectory(SmokeOutputDirectory);
-        // 设置仓库在 App 创建视图模型前建立；删除上一轮的文档即回到平台默认值，未修改时也不会重新创建。
-        File.Delete(WindowsNativeApplication.SettingsFilePath);
-        File.Delete(WindowsNativePreferences.FilePath);
-        // 每轮从空库开始:上一轮的 DINO/CV 特征会让"相似聚类空态"与"即时计算"分支走不到
-        DeleteSmokeDatabase();
-        PhotoDatabase.Initialize();
-    }
-
-    /// <summary>
-    /// 只建立隔离目录并接上数据库，不删除上一版留下的设置、界面状态与数据库。
-    /// 双版本往返逐阶段读取上一版落盘的内容，默认的每轮重置会把被验收的东西删掉(EDITION-07)。
-    /// </summary>
-    internal static void EnsureSmokeStorage()
-    {
-        Directory.CreateDirectory(SmokeOutputDirectory);
-        PhotoDatabase.Initialize();
-    }
-
-    /// <summary>删除隔离数据库文件(含 WAL/SHM)。</summary>
-    private static void DeleteSmokeDatabase()
-    {
-        var databasePath = AppDataRoot.FeatureDatabasePath;
-        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
-        {
-            if (File.Exists(databasePath + suffix))
-            {
-                File.Delete(databasePath + suffix);
-            }
-        }
-    }
-
     /// <summary>验证真实队列、内嵌模型、D3D 窗口和代理升级，保存报告并关闭验收窗口。</summary>
     /// <returns>所有验证及窗口关闭完成后结束的任务；失败退出码为 1。</returns>
     internal async Task RunSmokeAsync()
@@ -5074,25 +5035,6 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(_titleBar.BackgroundBrush is AcrylicBrush,
             $"标题栏背景不是 WinUI 应用内亚克力画刷: {_titleBar.BackgroundBrush?.GetType().Name ?? "null"}");
         SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
-    }
-
-    /// <summary>限时等待异步解码或真实布局，不把超时当成通过。</summary>
-    /// <param name="condition">就绪条件。</param>
-    /// <param name="stage">超时诊断阶段。</param>
-    /// <param name="timeoutSeconds">超时秒数(推理类检查适当放宽)。</param>
-    /// <returns>条件满足后的任务。</returns>
-    private static async Task WaitForSmokeAsync(Func<bool> condition, string stage, int timeoutSeconds = 20)
-    {
-        var timer = Stopwatch.StartNew();
-        while (!condition())
-        {
-            if (timer.Elapsed > TimeSpan.FromSeconds(timeoutSeconds))
-            {
-                throw new TimeoutException(stage);
-            }
-
-            await Task.Delay(50);
-        }
     }
 
     /// <summary>等待大图的后台纹理上传完成(期间主图仍停在上一帧,纹理尺寸/物理缩放尚未更新)。</summary>

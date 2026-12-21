@@ -99,6 +99,27 @@
         <Compile Remove="Native/WindowsSimilarityPanel.cs" />
     </ItemGroup>
 
+    <!-- 端内验收/检查/探针源码只在 Debug 或显式带 PhotoViewerAcceptance=true 的构建中编译；
+         纯 Release 发布包不包含这些入口与探针。Core/WindowsStorageProfileProbe.cs 是产品存储探测，不在此列。 -->
+    <ItemGroup Condition="'$(Configuration)' != 'Debug' And '$(PhotoViewerAcceptance)' != 'true'">
+        <Compile Remove="Native/WindowsAcceptanceFixtures.cs" />
+        <Compile Remove="Native/WindowsColorAcceptance.cs" />
+        <Compile Remove="Native/WindowsDeploymentAcceptance.cs" />
+        <Compile Remove="Native/WindowsEditionAcceptance.cs" />
+        <Compile Remove="Native/WindowsHeifThumbProbe.cs" />
+        <Compile Remove="Native/WindowsIconAcceptance.cs" />
+        <Compile Remove="Native/WindowsIconMetrics.cs" />
+        <Compile Remove="Native/WindowsNativeAcceptance.cs" />
+        <Compile Remove="Native/WindowsPerfProbe.cs" />
+        <Compile Remove="Native/WindowsRatingAcceptance.cs" />
+        <Compile Remove="Native/WindowsRawProbe.cs" />
+        <Compile Remove="Native/WindowsRawReuseAcceptance.cs" />
+        <Compile Remove="Native/WindowsSettingsAcceptance.cs" />
+        <Compile Remove="Native/WindowsShellLayoutAcceptance.cs" />
+        <Compile Remove="Native/WindowsToolsAcceptance.cs" />
+        <Compile Remove="Native/WindowsUploadAcceptance.cs" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(PhotoViewerDinoEnabled)' == 'true'">
         <EmbeddedResource Include="..\PhotoViewer\Assets\Models\dinov3_vits16.onnx"
                           LogicalName="PhotoViewer.Windows.NativeAssets.Assets.Models.dinov3_vits16.onnx"
