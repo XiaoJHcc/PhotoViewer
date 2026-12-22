@@ -711,6 +711,6 @@ Windows 壳已并入共享基线 `c0567c6`。同步不改变产品范围,只把 
 
 ### 19.6 边界(不属本项)
 
-- RAW 开发/调色(`IWICDevelopRaw`、镜头校正、白平衡/高光恢复、相机矩阵)另案 [RAW 开发与调色方案](raw-develop-grading-plan-1.md),**不算色彩缺口**，不安排为近期任务。
+- RAW 开发/调色(`IWICDevelopRaw`、镜头校正、白平衡/高光恢复、相机矩阵)另案 [RawDevelop 总体计划](raw-develop-master-plan.md),**不算色彩缺口**，不安排为近期任务。
 - Android P3 已在小米 13 上修复并恢复能力协商，Debug/Release 色彩专项均 85/0；现行台账见 [Android §8](native-rebuild-phase-android.md#8-android-p3-色彩收尾现行状态)。
 - iPad 广色域对拍与外接显示属 Apple 侧覆盖边界，不转成本轮待办。
