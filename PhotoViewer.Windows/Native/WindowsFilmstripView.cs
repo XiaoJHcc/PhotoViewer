@@ -241,17 +241,23 @@ internal sealed class WindowsFilmstripView : Grid
         TryApplyLocate();
     }
 
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     /// <summary>
     /// 验收专用:"减少动态效果"判定覆盖(<c>true</c>/<c>false</c>);生产路径始终为 null,
     /// 由 <see cref="ReduceMotionEnabled"/> 读系统设置。仅定向验收使用。
     /// </summary>
     internal static bool? ReduceMotionOverrideForAcceptance;
+#endif
 
     /// <summary>当前是否有定位动画在播放(供定向验收断言接管效果)。</summary>
     internal bool IsLocateAnimating => _isAnimating;
 
     /// <summary>当前系统是否要求减少动态效果(Windows 的"动画效果"开关)。</summary>
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE
     internal bool ReduceMotionEnabled => ReduceMotionOverrideForAcceptance ?? !_uiSettings.AnimationsEnabled;
+#else
+    internal bool ReduceMotionEnabled => !_uiSettings.AnimationsEnabled;
+#endif
 
     /// <summary>列表主轴(横向布局取 X、纵向布局取 Y)的当前滚动偏移,供定向验收断言接管与终点。</summary>
     internal double MainAxisOffset => _isRowLayout ? _scroll.HorizontalOffset : _scroll.VerticalOffset;

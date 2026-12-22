@@ -701,7 +701,9 @@ internal sealed partial class WindowsMainWindow
             _main.IsAnalysisViewVisible = true;
             await WaitForSmokeAsync(() => _analysis.Visibility == Visibility.Visible, "开关检查:分析栏可见", 20);
 #if PHOTOVIEWER_DINO
-            (bool Dino, bool Cv)[] combinations = [(false, false), (false, true), (true, false), (true, true)];
+            // 先测 (true, false) 再测 (false, true)：全分辨率原图 CV 回退会写入 1 条 cv_grid 基线，
+            // 先跑纯 DINO 可验证 DINO 即时计算不触发 CV 且不写库，随后再跑纯 CV 验证关闭 DINO 归位并落库。
+            (bool Dino, bool Cv)[] combinations = [(false, false), (true, false), (false, true), (true, true)];
 #else
             (bool Dino, bool Cv)[] combinations = [(false, false), (false, true)];
 #endif

@@ -119,6 +119,7 @@ internal static class ProxyFitExactChecks
 
             var first = new ProxyFitBox(1000, 500);
             var second = new ProxyFitBox(2000, 900);
+            BitmapLoader.ProxyFitTarget = first;
             bool torn = false;
             var writer = Task.Run(() =>
             {

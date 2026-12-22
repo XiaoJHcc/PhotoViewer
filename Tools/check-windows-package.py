@@ -4119,7 +4119,15 @@ def self_test() -> int:
                         f"（{facts['fileCount']}/{facts['managedEntryCount']}）")
                 if not facts["appAssemblySha256"]:
                     failures.append(f"真实样本 {real_sample.name}：未记录主程序集哈希")
-                if not facts["embeddedResources"]:
+                sample_edition = facts["assemblyMetadata"].get("PhotoViewerEdition")
+                if sample_edition == "standard":
+                    if not facts["assembly"]:
+                        failures.append(f"真实样本 {real_sample.name}：未解析出主程序集标识")
+                    if facts["embeddedResources"]:
+                        failures.append(
+                            f"真实样本 {real_sample.name}：标准版主程序集不应包含嵌入资源"
+                            f"（{len(facts['embeddedResources'])}）")
+                elif not facts["embeddedResources"]:
                     failures.append(f"真实样本 {real_sample.name}：未解析出嵌入资源")
                 print(
                     f"  [OK] 真实样本低层解析（{real_sample.name}：{facts['locator']}，"
