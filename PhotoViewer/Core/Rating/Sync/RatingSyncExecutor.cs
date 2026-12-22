@@ -6,13 +6,14 @@ using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Rating.Sync;
 
 /// <summary>
 /// 矩阵同步执行器：只执行用户勾选的目标列，复用安全原位写底座，按目标目录介质画像限流。
 /// 取消只拦截尚未进入物理写入的下一项；已开始的单文件写入传入 <see cref="CancellationToken.None"/>，
-/// 完成提交/校验/恢复后再退出。
+/// 完成提交/校验/恢复后再退出。预检、提交与回读由 STOR-09 物理写事务锁覆盖。
 /// </summary>
 public static class RatingSyncExecutor
 {
@@ -288,6 +289,9 @@ public static class RatingSyncExecutor
                 {
                     var file = FindCell(item.Row, item.Column.Id)?.File
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FileNotFound);
+                    using var physicalLock = await StorageWriteLock
+                        .AcquireAsync([file.StorageId], cancellationToken)
+                        .ConfigureAwait(false);
                     var probe = await XmpRatingReader
                         .ProbeEmbeddedAsync(file, cancellationToken)
                         .ConfigureAwait(false);
@@ -325,24 +329,14 @@ public static class RatingSyncExecutor
                 {
                     var sidecar = FindSidecarCell(item.Row, item.Column.ScopeId)?.File
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Rating.SidecarTargetMissing);
-                    var store = XmpRatingStoreFactory.CreateSidecar(sidecar);
-                    var preparation = await store
-                        .PrepareAsync(target, safeMode, cancellationToken)
+                    using var physicalLock = await StorageWriteLock
+                        .AcquireAsync([sidecar.StorageId], cancellationToken)
                         .ConfigureAwait(false);
-                    if (cancellationToken.IsCancellationRequested)
-                        return FileItemResult.Canceled(item);
-
-                    using var writeScope = DiskWriteTracker.Begin();
-                    var receipt = await store
-                        .CommitAsync(preparation, CancellationToken.None)
+                    var writeResult = await WriteSidecarInPlaceAsync(sidecar, target, safeMode, cancellationToken)
                         .ConfigureAwait(false);
-                    if (receipt.Failure != null)
-                    {
-                        LogChannel.LogError($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
-                        throw new StorageException(StorageError.IoError, receipt.Failure);
-                    }
+                    if (writeResult.Canceled) return FileItemResult.Canceled(item);
 
-                    after = receipt.After;
+                    after = writeResult.After;
                     writtenFile = sidecar;
                     break;
                 }
@@ -355,6 +349,11 @@ public static class RatingSyncExecutor
                         ?? throw new StorageException(StorageError.ObjectGone, Strings.Reason.FolderNotFound);
                     string sidecarName = ResolveStem(item.Row, item.Column) + ".xmp";
 
+                    var expectedId = StorageWriteLock.GetChildStorageId(folder, sidecarName);
+                    using var physicalLock = await StorageWriteLock
+                        .AcquireAsync([expectedId], cancellationToken)
+                        .ConfigureAwait(false);
+
                     var existing = await folder
                         .FindFileAsync(sidecarName, cancellationToken)
                         .ConfigureAwait(false);
@@ -363,10 +362,23 @@ public static class RatingSyncExecutor
                         var existingState = await RatingSourceReader
                             .ReadSidecarAsync(existing, CancellationToken.None)
                             .ConfigureAwait(false);
-                        if (existingState.Snapshot.ValueOrNull != target)
+                        var current = existingState.Snapshot.ValueOrNull;
+                        if (current == target)
+                        {
+                            after = existingState.Snapshot;
+                            writtenFile = existing;
+                            break;
+                        }
+
+                        if (!ShouldUpdateExistingSidecar(target, current, plan.Options.ConflictPolicy))
                             throw StorageException.ChangedExternally(sidecarName);
 
-                        after = existingState.Snapshot;
+                        // 本地预期子文件身份与现有 sidecar.StorageId 相同，与 WriteSidecar 锁键一致。
+                        var update = await WriteSidecarInPlaceAsync(existing, target, safeMode, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (update.Canceled) return FileItemResult.Canceled(item);
+
+                        after = update.After;
                         writtenFile = existing;
                         break;
                     }
@@ -375,24 +387,42 @@ public static class RatingSyncExecutor
                         return FileItemResult.Canceled(item);
 
                     byte[] bytes = MinimalXmpSidecarBuilder.BuildBytes(target);
-                    var created = await folder
-                        .CreateFileWithContentAsync(
-                            sidecarName,
-                            (stream, token) => stream.WriteAsync(bytes, token).AsTask(),
-                            CancellationToken.None)
-                        .ConfigureAwait(false);
-                    var readBack = await RatingSourceReader
-                        .ReadSidecarAsync(created, CancellationToken.None)
-                        .ConfigureAwait(false);
-                    if (readBack.Snapshot.ValueOrNull != target)
+                    using (var writeScope = DiskWriteTracker.Begin())
                     {
-                        throw new StorageException(
-                            StorageError.IoError,
-                            Strings.Rating.SidecarVerifyFailed(sidecarName));
-                    }
+                        var created = await folder
+                            .CreateFileWithContentAsync(
+                                sidecarName,
+                                (stream, token) => stream.WriteAsync(bytes, token).AsTask(),
+                                CancellationToken.None)
+                            .ConfigureAwait(false);
 
-                    after = readBack.Snapshot;
-                    writtenFile = created;
+                        StorageRevision? createdRevision = null;
+                        try
+                        {
+                            createdRevision = (await created
+                                .GetBasicPropertiesAsync(CancellationToken.None)
+                                .ConfigureAwait(false)).Revision;
+                            var readBack = await RatingSourceReader
+                                .ReadSidecarAsync(created, CancellationToken.None)
+                                .ConfigureAwait(false);
+                            if (readBack.Snapshot.ValueOrNull != target)
+                            {
+                                throw new StorageException(
+                                    StorageError.IoError,
+                                    Strings.Rating.SidecarVerifyFailed(sidecarName));
+                            }
+
+                            after = readBack.Snapshot;
+                        }
+                        catch
+                        {
+                            await TryDeleteCreatedSidecarAsync(folder, sidecarName, createdRevision, bytes)
+                                .ConfigureAwait(false);
+                            throw;
+                        }
+
+                        writtenFile = created;
+                    }
                     createdSidecar = true;
                     break;
                 }
@@ -469,6 +499,81 @@ public static class RatingSyncExecutor
                 BuildLog(item, sourceLabel, before, before, RatingSyncOutcome.Failed),
                 Array.Empty<string>(),
                 null);
+        }
+    }
+
+    private static async Task<(XmpRatingSnapshot After, bool Canceled)> WriteSidecarInPlaceAsync(
+        IFileRef sidecar,
+        int target,
+        bool safeMode,
+        CancellationToken cancellationToken)
+    {
+        var store = XmpRatingStoreFactory.CreateSidecar(sidecar);
+        var preparation = await store
+            .PrepareAsync(target, safeMode, cancellationToken)
+            .ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested)
+            return (default, true);
+
+        using var writeScope = DiskWriteTracker.Begin();
+        var receipt = await store
+            .CommitAsync(preparation, CancellationToken.None)
+            .ConfigureAwait(false);
+        if (receipt.Failure != null)
+        {
+            LogChannel.LogError($"[RatingSync] {sidecar.Name} 写入失败：{receipt.Failure}");
+            throw new StorageException(StorageError.IoError, receipt.Failure);
+        }
+
+        return (receipt.After, false);
+    }
+
+    private static bool ShouldUpdateExistingSidecar(
+        int target,
+        int? current,
+        RatingSyncConflictPolicy policy) => policy switch
+    {
+        RatingSyncConflictPolicy.OverwriteTarget => true,
+        RatingSyncConflictPolicy.FillMissingOnly => (current is null or 0) && target != 0,
+        RatingSyncConflictPolicy.KeepHigherRating => current is { } value ? target > value : target > 0,
+        _ => false,
+    };
+
+    /// <summary>新建后回读/校验失败：经目录新句柄复核修订与完整字节均等于本次新建内容才删除，避免误删外部替代物。</summary>
+    private static async Task TryDeleteCreatedSidecarAsync(
+        IFolderRef folder,
+        string sidecarName,
+        StorageRevision? createdRevision,
+        byte[] expectedBytes)
+    {
+        try
+        {
+            var current = await folder.FindFileAsync(sidecarName, CancellationToken.None).ConfigureAwait(false);
+            if (current is null) return;
+
+            var properties = await current.GetBasicPropertiesAsync(CancellationToken.None).ConfigureAwait(false);
+            if (!properties.Exists) return;
+            if (createdRevision is { } revision
+                && (properties.Revision is not { } currentRevision || !revision.Matches(currentRevision)))
+            {
+                return;
+            }
+
+            byte[] actualBytes;
+            await using (var stream = await current.OpenReadAsync(CancellationToken.None).ConfigureAwait(false))
+            {
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, CancellationToken.None).ConfigureAwait(false);
+                actualBytes = buffer.ToArray();
+            }
+
+            if (!actualBytes.AsSpan().SequenceEqual(expectedBytes)) return;
+
+            await current.DeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 清理失败不遮蔽原始新建/回读失败原因。
         }
     }
 

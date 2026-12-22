@@ -2,11 +2,11 @@
 
 ## 定位与上游链接
 
-`namespace PhotoViewer.Core.Exif`（`Sony/` 子目录当前同属 `PhotoViewer.Core.Exif`）。承载 EXIF/XMP/MakerNote 元数据读取编排、多容器 canonical XMP 只读定位、最小区间原位改写原语与会话级元数据缓存；上游见 [docs/backend-architecture.md](../../../docs/backend-architecture.md)、[00-architecture.md](../../../Design/backend/00-architecture.md)、[03-exif-rating.md](../../../Design/backend/03-exif-rating.md)（EXIF-01–05）、[rating.md](../../../Design/spec/rating.md)、[architecture.md §5.3](../../../Design/architecture.md#53-评分与元数据同步) 与 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称)。
+`namespace PhotoViewer.Core.Exif`（`Sony/` 子目录当前同属 `PhotoViewer.Core.Exif`）。承载 EXIF/XMP/MakerNote 元数据读取编排、多容器 canonical XMP 只读定位、最小区间原位改写原语、本地调色 sidecar 写器与会话级元数据缓存；上游见 [docs/backend-architecture.md](../../../docs/backend-architecture.md)、[00-architecture.md](../../../Design/backend/00-architecture.md)、[03-exif-rating.md](../../../Design/backend/03-exif-rating.md)（EXIF-01–06）、[scope.md SCOPE-07](../../../Design/spec/scope.md)、[rating.md](../../../Design/spec/rating.md)、[architecture.md §5.3](../../../Design/architecture.md#53-评分与元数据同步) 与 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称)。
 
 ## 依赖与消费边界
 
-- **依赖**：B0 `Core.Design`、`Core.Diagnostics`、`Core.Identity`、`Core.Storage`；B1 `Core.Storage.IO`（元数据预读流与只读探测封装）。
+- **依赖**：B0 `Core.Design`、`Core.Diagnostics`、`Core.Identity`、`Core.Storage`、`Core.Platform`（`DiskWriteTracker` 不可取消写盘追踪）；B1 `Core.Storage.IO`（元数据预读流、只读探测封装与 `StorageWriteLock` 物理写事务锁）。
 - **主要消费方**：B2 `Core.Library`、`Core.Image`、`Core.Rating`（含 `.Sync`）、`Core.AI`；B3 `ViewModels.Analysis`、`ViewModels.Main`（含 `.File`）、`ViewModels.Tools`；B4 四端头工程。
 - **硬边界**：禁止向上依赖 B2/B3/B4，不依赖其他功能性 B1 模块（`Database`/`Settings`/`Memory`/`Color`/`Decoding`）；全来源评分事务与星级矩阵同步归 B2 `Core.Rating`。
 
@@ -26,7 +26,11 @@
 | | [ExifToolValues.cs](ExifToolValues.cs) / [ExifToolValues.Generated.cs](ExifToolValues.Generated.cs) | EXIF 取值翻译手工覆盖表与 `Tools/*.py` 生成基线。 |
 | 评分与容器 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 语义解析唯一口径（Missing/Rated/Rejected/Invalid/Conflict/Unreadable）。 |
 | | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 全来源，产出 `RatingSourceState` 与线程安全 `RatingSidecarIndex`。 |
-| | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | XML/RDF 结构定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小区间改写计划。 |
+| | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | XML/RDF 结构定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小区间改写计划，`TryNormalizeRatingWhitespace` 恢复 Rating 邻域空白余量。 |
+| 调色 sidecar | [XmpDevelopModel.cs](XmpDevelopModel.cs) | `XmpDevelopScalarEdit`（命名空间 URI + localName + value）、纯调色基线参数 `XmpDevelopBaseline`（不含文件名与 Rating 文件事实）、命名空间常量与结果记录。 |
+| | [XmpDevelopEditor.cs](XmpDevelopEditor.cs) | `XmpDevelopEditor`：受控 `XDocument`（禁 DTD）纯内存 `crs` 标量合并，保持属性/简单元素形态，执行非目标结构语义、`Table_*` SHA-256、Rating 语义与 `-1 ↔ 5` 原位预演硬自检。 |
+| | [XmpDevelopBaseline.cs](XmpDevelopBaseline.cs) | `XmpDevelopBaselineBuilder.BuildPacket` / `VerifyPacket(rawFileName, rating, baseline)`：完整确定性 PV 15.4 基线（含 xpacket、Look、白平衡与各组默认标量/空选区 `PointColors`/`ColorVariance`，不写 `crs:Version` 或 Adobe UUID/Copyright）与自检。 |
+| | [XmpDevelopSidecarWriter.cs](XmpDevelopSidecarWriter.cs) | `XmpDevelopSidecarWriter`：本地专有 RAW `<stem>.xmp` 事务写器（`CreateAsync(IFileRef rawFile, ...)` 同时锁 RAW 与预期 sidecar ID 并在锁内播种内嵌 Rating、不覆盖原子新建；`UpdateAsync` 限 `.xmp` 文件名、写前 revision + 全包复核、原子替换、写后新句柄回读与条件补偿）。 |
 | | [XmpRatingStore.cs](XmpRatingStore.cs) | `IXmpRatingStore`、`IXmpContainerAdapter` 契约与预检/提交/回执模型。 |
 | | [XmpRatingStoreFactory.cs](XmpRatingStoreFactory.cs) | 按格式选择内嵌容器适配器（JPEG/HEIF/WebP/TIFF/RAW），PNG 写入返回 `Unsupported`。 |
 | | [ContainerRatingStore.cs](ContainerRatingStore.cs) | canonical 包存储：读写预检、区间独占校验、revision 复核与失败回执。 |
@@ -46,5 +50,6 @@
 
 - **只读结构定位**：容器适配器只返回 canonical XMP 区间与记账上下文，不提供写入或重封装入口；禁止用正则、字符串搜索或全文扫描定位 XMP 与 `xap:Rating`，结构不唯一按 `Unsupported` 拒绝。
 - **来源独立与事务归属**：内嵌 XMP 与已存在 `<stem>.xmp` 互为独立来源，主屏路径不创建缺失的 sidecar；全来源评分事务、补偿与结果状态只在 B2 `Core.Rating`（`RatingService`）编排。
+- **调色写与评分原位写分离**：`XmpDevelop*` 只服务本地专有 RAW `<stem>.xmp`（SCOPE-07 / EXIF-06），限定本地路径与 `AtomicReplace`/`CreateChild` 能力，与评分共享 `StorageWriteLock` 和 `DiskWriteTracker`；只改显式 `crs` 标量并保留 `AlreadyApplied`/`HasSettings` 应用门禁、未知命名空间、`Table_*`、`FilterList`、`Look` 与 `CompatibleVersion`，不伪造 `crs:Version`、不改原始 RAW、不写 JPEG/DNG 内嵌或 Android SAF。评分写仍只走 `ContainerRatingStore` 最小区间原位写，禁止互用序列化路径。
 - **原位安全证明与 PNG 只读**：预检与写前 revision 复核保持大小/版本精确并按 `StorageProfile.RevisionTimeTolerance` 比较修改时间，安全模式逐字节比对原始 XMP 包；PNG 内嵌只读，写入返回 `Unsupported`。
 - **生成基线纪律**：4 份 `*.Generated.cs` 由 `Tools/*.py` 覆盖生成，手工修正只在非生成 companion 表中完成，字段名称遵循 [DEV.md#exif-字段名称](../../../DEV.md#exif-字段名称)。

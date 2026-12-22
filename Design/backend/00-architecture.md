@@ -29,13 +29,13 @@ flowchart TD
 | | `Core.Identity` | 确定性身份与兼容指纹 | `PhotoIdentityProbe`、`PhotoIdentityText`、`PhotoIdentityMatcher`、`PhotoFingerprint` |
 | | `Core.Imaging` | 像素载体与纯几何（零 I/O） | `DecodedImage`、`PixelEncoding`、`ImageColorSpace`、`PixelTransform`、`ImageSizeClass`、`ImageOrientationInfo`、`ProxyFitBox`、`ZoomPresets`、`DecodeSizeHint` |
 | | `Core.Input` | 平台中立手势模型与无状态键盘映射 | `GestureKey`、`GestureModifiers`、`AppGesture`、`AppleMappingConfig`、`AppleKeyboardMapping` |
-| **B1** | `Core.Storage.IO` | 存储实现与流 | `LocalFileRef`、`LocalFolderRef`、本地卷画像探测槽、`LocalStorageAccessSessionFactory`、`BufferedHeaderStream`、`MaterializedFileCache` |
+| **B1** | `Core.Storage.IO` | 存储实现、流与物理写事务锁 | `LocalFileRef`、`LocalFolderRef`、本地卷画像探测槽、`LocalStorageAccessSessionFactory`、`BufferedHeaderStream`、`MaterializedFileCache`、`StorageWriteLock` |
 | | `Core.Memory` | 内存治理、缓冲池与准入票面 | `MemoryGovernor`、`IMemoryClient`、`IMemoryBudgetProvider`、`PressureLevel`、`DecodePriority`、`DecodeContext`、分析作用域（`BatchAnalysisContext`）、`MemoryAdmissionException`、`ImageBufferPool`、`PerfTrace` |
 | | `Core.Database` | 三库门面 | `PhotoLibraryDatabase`、`PhotoDatabase`、`IoMetadataCacheDatabase` |
 | | `Core.Settings` | 设置模型、持久化与命令目录 | `AppSettings`、`SettingsDocumentCodec`、`SettingsRepository`、`SettingsSession`、`ISettingsStore`、`IViewStateStore`、`SettingsCatalog`、`LayoutCapabilities` |
 | | `Core.Color` | 色彩引擎 | `ColorEngine`、`JpegColorMetadata` |
 | | `Core.Decoding`（含 `.Heif`） | 调度器、编解码器、容器嗅探与解码端口 | `DecodeScheduler`、`SkiaImageCodec`、`JpegDimensionReader`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`FastHeifDecoder`、`HeifContainer`、`HeifOrientationReader`、`YuvImageConverter`、`ImageEnhancer`、`HistogramRenderer`、`DisplayCrop` |
-| | `Core.Exif`（含 `.Sony`） | 元数据读取与容器结构原语 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`ExifMetadataGrouper` |
+| | `Core.Exif`（含 `.Sony`） | 元数据读取、容器结构原语与调色 sidecar 事务写 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`XmpDevelopSidecarWriter`、`ExifMetadataGrouper` |
 | **B2** | `Core.Library` | 照片目录领域实体 | `ImageFile`、`PhotoGroup`、`PhotoGroupMap` |
 | | `Core.Image` | 展示缓存与加载流水线 | `BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal` |
 | | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`PhotoRatingCoordinator`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
@@ -78,7 +78,7 @@ flowchart TD
 
 - **意图**：区分进程级基础设施与工作区级实例的生命周期，防止交叉污染或越权终止共享设施。
 - **规则**：
-  - **进程级**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面与连接池、`SettingsRepository`、推理会话、进程级特征与分析缓存、日志端。
+  - **进程级**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面与连接池、`SettingsRepository`、`StorageWriteLock`、推理会话、进程级特征与分析缓存、日志端。
   - **工作区级**：`OpenRequestChannel`、`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`SessionMetadataCache`、全部 ViewModel 实例。
   - 架构以**单活动主窗口 / 单主列表**为前提，不支持同一进程内并发多个独立主浏览实例。
   - 进程级设施具备明确的初始化校验与退出回收入口，回收只由宿主关闭序列执行（`APP-06`）。

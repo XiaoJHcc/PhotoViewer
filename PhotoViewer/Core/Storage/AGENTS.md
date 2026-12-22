@@ -5,7 +5,7 @@
 `namespace PhotoViewer.Core.Storage`（B0 纯契约）与 `namespace PhotoViewer.Core.Storage.IO`（B1 本地实现与流）。统一跨介质存储引用、稳定身份、三态能力、介质画像、头部预读、随机读写、访问租约与本地物化缓存。
 
 - 架构导览：[docs/backend-architecture.md](../../../docs/backend-architecture.md) · [Design/backend/00-architecture.md](../../../Design/backend/00-architecture.md)（ARCH-01/02/07）
-- 上游规范：[Design/backend/01-storage.md](../../../Design/backend/01-storage.md)（STOR-01–08）· Android SAF 端实现：[AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)
+- 上游规范：[Design/backend/01-storage.md](../../../Design/backend/01-storage.md)（STOR-01–09）· Android SAF 端实现：[AndroidStorageRefs.cs](../../../PhotoViewer.Android/Core/AndroidStorageRefs.cs)
 
 ## 依赖与消费边界
 
@@ -31,7 +31,7 @@
 | [EmbeddedThumbnail.cs](EmbeddedThumbnail.cs) | `EmbeddedThumbnailTier`、`IEmbeddedThumbnailProvider` | 协议源列表图/顶替预览图直出缩略流可选能力。 |
 | [FilePickerService.cs](FilePickerService.cs) | `FilePickFilter`、`IFilePickerService`、`FilePicker` | 文件/目录选择器契约与启动期注入门面（`PreferFolderPicker`）。 |
 
-### B1：`PhotoViewer.Core.Storage.IO`（本地实现与 I/O 流，8 文件）
+### B1：`PhotoViewer.Core.Storage.IO`（本地实现与 I/O 流，9 文件）
 
 | 文件 | 核心类型 | 职责 |
 |---|---|---|
@@ -43,9 +43,11 @@
 | [IO/BufferedHeaderStream.cs](IO/BufferedHeaderStream.cs) | `BufferedHeaderStream` | 只读可 Seek 头部预读包装：首读 192 KB 窗口、后续 128 KB 块回退。 |
 | [IO/StorageMetadataStream.cs](IO/StorageMetadataStream.cs) | `StorageMetadataStream` | 元数据打开门面：按 `Profile.PreferBufferedHeaderRead` 自动包装预读流。 |
 | [IO/MaterializedFileCache.cs](IO/MaterializedFileCache.cs) | `MaterializedFileCache`、`MaterializedFile` | `IFileMaterializer` 本地缓存实现：内容键去重、断点续传、原子落地与 LRU 租约回收。 |
+| [IO/StorageWriteLock.cs](IO/StorageWriteLock.cs) | `StorageWriteLock` | 进程级物理写事务锁（`StorageItemId` 排序去重互斥）与本地缺失子文件写锁身份预计算。 |
 
 ## 本模块硬约束
 
 - **身份与地址分离**：比较一律用 `StorageItemId`（引用建立时缓存于 `StorageId`），`Path` 仅作地址与日志、`TryGetLocalPath()` 仅作本地优化；枚举只规范化父目录一次，子项前缀拼接不再逐文件 `realpath(3)` 探测。
 - **画像与能力正交**：`StorageProfile` 在引用构建时探测一次、枚举子项直接继承父目录画像；`StorageRevision.Matches` 对大小精确比对、版本串按序数、修改时间按调用方传入容差比对。
 - **共享读与原子写**：本地读取按读写与删除共享打开（不锁外置编辑器文件）；原子替换须写唯一临时文件后替换；物化缓存租约释放前严禁 LRU 回收对应本地文件。
+- **物理写事务锁（STOR-09）**：进程内物理元数据写方共用 `StorageWriteLock`；按 `StorageItemId.Value` Ordinal 去重排序依次获取、逆序释放，锁覆盖预检/复核/提交/回读与补偿；等锁取消释放本次已取锁，新建前按 `LocalStorageIdentity` 缺失叶规则预计算身份并在锁内 `FindFileAsync` 复查。

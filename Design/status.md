@@ -243,6 +243,7 @@
 | SCOPE-04 | 程序化通过；真 ARW 7008×4672，伪 RAW 回退后报容器实际尺寸 | 程序化通过（模拟器）；真 ARW 7008×4672，伪 RAW 回退后报容器实际尺寸；CoreML 回退 CPU、真机仍待验 | 程序化通过；RAW 走 WIC 系统 RAW 引擎全分辨率（真实 a7C II ARW 实测 7008×4672、代理 5120 长边），内嵌整幅 JPEG 只在等于裁切尺寸时兜底 | 程序化通过；RAW 7008×4672 全分辨率沿用既有验收；P3 按能力协商，色彩专项范围见 Android §8 |
 | SCOPE-05 | 程序化通过；全来源写入边界（CoreContractCheck + 真实副本） | 程序化通过；CoreContractCheck | 程序化通过；CoreContractCheck 全来源写入边界（Windows 实跑） | 程序化通过；storage 套件全来源写入边界 |
 | SCOPE-06 | 作者手验通过 | 作者手验通过 | 作者手验通过 | 待核验；平台专属能力取舍 |
+| SCOPE-07 | 程序化通过（共享 Core 双版契约）；独立窗口待实现 | 后置 | 程序化通过（共享 Core 双版契约与 Windows 类型检查）；独立窗口待实现 | 写回后置 |
 
 ## edition
 

@@ -88,7 +88,7 @@ flowchart TD
 ### 4.1 层间职责切分边界（一句话判据）
 
 - **B0（原语与纯契约）**：定义跨端数据形状、端口接口、数据根/活跃闸/冻结闸/日志门面，**不含任何 I/O 实现、缓存策略或 UI 编排**。
-- **B1（资源治理与底层引擎）**：管理物理资源与单点技术引擎（本地 I/O、SQLite 三库、设置持久化、缓冲池/准入、色彩、解码调度、XMP 原位读写），**不知道照片组、主列表或页面状态**。
+- **B1（资源治理与底层引擎）**：管理物理资源与单点技术引擎（本地 I/O、SQLite 三库、设置持久化、缓冲池/准入、色彩、解码调度、XMP 评分原位写与调色 sidecar 事务写），**不知道照片组、主列表或页面状态**。
 - **B2（领域模型与业务流水线）**：承载照片目录实体与异步业务状态机（同名分组、分级展示缓存/会话/预取、全来源评分事务、AI/CV 提取与分析缓存），**不持有平台窗口或 ViewModel**。
 - **B3（应用编排与启动装配）**：一侧通过 `AppBootstrap` 收口平台强类型注入与冻结，另一侧通过 `ViewModels.*` 投影可绑定状态、协调外部打开与目录会话，**不直接实现平台渲染或原生控件**。
 - **B4（平台适配与共享源）**：实现 B0/B1/B3 声明的平台端口、执行五段启动装配、消费 `PhotoViewer.Shared` 纯几何与命令表，**不绕过 B2/B3 自建领域状态机**。
@@ -96,7 +96,7 @@ flowchart TD
 ### 4.2 状态所有权边界（`ARCH-03`、`APP-06`）
 
 - **单活动主窗口 / 单主列表前提**：进程内不支持并发多个独立主浏览实例。
-- **进程级设施**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面（`PhotoLibraryDatabase` / `PhotoDatabase` / `IoMetadataCacheDatabase`）、`SettingsRepository`、推理会话、进程级特征/分析缓存（`DinoFeatureCache` / `AnalysisResultCache`）、`AppLog` 与 `ApplicationActivityGate`。
+- **进程级设施**：`MemoryGovernor`、`ImageBufferPool`、`BitmapLoader` 统一缓存、`DecodeScheduler`、三库门面（`PhotoLibraryDatabase` / `PhotoDatabase` / `IoMetadataCacheDatabase`）、`SettingsRepository`、`StorageWriteLock`、推理会话、进程级特征/分析缓存（`DinoFeatureCache` / `AnalysisResultCache`）、`AppLog` 与 `ApplicationActivityGate`。
 - **工作区级实例**：`OpenRequestChannel`、`OpenCoordinator`、`FolderLoadSession`、`PhotoLoadSession`、`SessionMetadataCache` 与全部 `ViewModel` 实例。
 - **前后台与关闭约束**：
   - 移动端退后台仅更新进程唯一 `ApplicationActivityGate`（推进活跃代际，取消在途预取与批量特征索引，已落盘分组保留；桌面窗口失焦不改变活跃状态）。
@@ -141,10 +141,10 @@ flowchart TD
 |---|---|---|---|---|
 | 文案、多语言占位符与设计令牌 | B0 | `Core.Design` · [手册](../PhotoViewer/Core/Design/AGENTS.md) | `DesignTokens.g.cs` · `StringCatalog.cs` · `Strings.g.cs` | 禁手改 `.g.cs`；平台光学间距仅在入口设 `CjkAutoSpacing` |
 | 数据根、活跃闸、UI 调度与冻结 | B0 | `Core.Platform` · [手册](../PhotoViewer/Core/Platform/AGENTS.md) | `AppDataRoot.cs` · `ApplicationActivityGate.cs` · `DiskWriteTracker.cs` · `PlatformFreezeGate.cs` | 禁保留 `AppPlatformRegistry` 或跨层反射字符串；禁在模块硬编码数据目录 |
-| 存储契约、介质画像与本地 I/O | B0 / B1 | `Core.Storage` / `.IO` · [手册](../PhotoViewer/Core/Storage/AGENTS.md) | `StorageRefs.cs` · `StorageProfile.cs` · `IO/LocalStorageRefs.cs` · `IO/MaterializedFileCache.cs` | B0 禁包含 I/O 实现；身份比较只用 `StorageItemId`，禁比路径字符串 |
+| 存储契约、介质画像与本地 I/O | B0 / B1 | `Core.Storage` / `.IO` · [手册](../PhotoViewer/Core/Storage/AGENTS.md) | `StorageRefs.cs` · `StorageProfile.cs` · `IO/LocalStorageRefs.cs` · `IO/MaterializedFileCache.cs` · `IO/StorageWriteLock.cs` | B0 禁包含 I/O 实现；身份比较只用 `StorageItemId`，禁比路径字符串；物理写事务共用 STOR-09 锁 |
 | 照片身份探针、L1–L3 与指纹 | B0 | `Core.Identity` · [手册](../PhotoViewer/Core/Identity/AGENTS.md) | `PhotoIdentityProbe.cs` · `PhotoIdentityMatcher.cs` · `PhotoFingerprint.cs` | 身份匹配严禁用 `ModifiedDate` 或视觉相似度；`Enrich` 只补空列 |
 | 三库持久化与隔离迁移 | B1 | `Core.Database` · [手册](../PhotoViewer/Core/Database/AGENTS.md) | `PhotoLibraryDatabase.cs` · `PhotoDatabase.cs` · `IoMetadataCacheDatabase.cs` | 禁跨库探测/删除；`library.db` 禁删库；`journal_mode=WAL` 仅初始化写一次 |
-| EXIF/XMP 读取与容器原位写 | B1 | `Core.Exif` · [手册](../PhotoViewer/Core/Exif/AGENTS.md) | `ExifLoader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `*XmpContainerAdapter.cs` | 禁正则/全文扫描定位 XMP；容器适配器只读不写；PNG 内嵌禁写 |
+| EXIF/XMP 读取、评分原位写与调色 sidecar | B1 | `Core.Exif` · [手册](../PhotoViewer/Core/Exif/AGENTS.md) | `ExifLoader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `XmpDevelopSidecarWriter.cs` · `*XmpContainerAdapter.cs` | 禁正则/全文扫描定位 XMP；容器适配器只读不写；评分与调色写路径分离；PNG 内嵌禁写 |
 | 色彩空间、解码调度与 HEIF/RAW | B1 | `Core.Color` / `Core.Decoding` · [Color](../PhotoViewer/Core/Color/AGENTS.md) · [Decoding](../PhotoViewer/Core/Decoding/AGENTS.md) | `ColorEngine.cs` · `DecodeScheduler.cs` · `SkiaImageCodec.cs` · `Heif/FastHeifDecoder.cs` · `HeifLoader.cs` · `RawLoader.cs` | `Core.Color` 禁引 `Core.Decoding`；F16 缩放禁走 Skia 画布；不引 B4 `PhotoViewer.Heif` |
 | 缓冲池、准入票面与四级压力 | B1 | `Core.Memory` · [手册](../PhotoViewer/Core/Memory/AGENTS.md) | `MemoryGovernor.cs` · `ImageBufferPool.cs` · `DecodeContext.cs` · `BatchAnalysisContext.cs` | 非 P0 准入不足直接拒批（禁排队等待）；P0 豁免但必须记账；`Trim` 禁阻塞 |
 | 展示缓存、加载会话、预取与缩略图 | B2 | `Core.Image` · [手册](../PhotoViewer/Core/Image/AGENTS.md) | `BitmapLoader.cs` · `PhotoLoadSession.cs` · `BitmapPrefetcher.cs` · `ThumbnailService.cs` | 预取只解代理且禁挤掉更高排名项；100% 与细节预览必走 Full；租约成对释放 |
@@ -182,13 +182,13 @@ flowchart TD
 
 | 命名空间 | 职责边界 | 模块手册 / 文档 | 关键代表文件 |
 |---|---|---|---|
-| `PhotoViewer.Core.Storage.IO` | 本地引用、身份规范化、卷探测槽、头部预读与物化缓存 | [Core/Storage/AGENTS.md](../PhotoViewer/Core/Storage/AGENTS.md) · [01-storage.md](../Design/backend/01-storage.md) | `LocalStorageRefs.cs` · `LocalStorageIdentity.cs` · `LocalStorageProfile.cs` · `BufferedHeaderStream.cs` · `MaterializedFileCache.cs` |
+| `PhotoViewer.Core.Storage.IO` | 本地引用、身份规范化、卷探测槽、头部预读、物化缓存与物理写事务锁 | [Core/Storage/AGENTS.md](../PhotoViewer/Core/Storage/AGENTS.md) · [01-storage.md](../Design/backend/01-storage.md) | `LocalStorageRefs.cs` · `LocalStorageIdentity.cs` · `LocalStorageProfile.cs` · `BufferedHeaderStream.cs` · `MaterializedFileCache.cs` · `StorageWriteLock.cs` |
 | `PhotoViewer.Core.Memory` | 迟滞压力状态机、在途 CAS 准入、像素缓冲池与票面 | [Core/Memory/AGENTS.md](../PhotoViewer/Core/Memory/AGENTS.md) · [05-memory.md](../Design/backend/05-memory.md) | `MemoryGovernor.cs` · `ImageBufferPool.cs` · `DecodeContext.cs` · `BatchAnalysisContext.cs` · `PerfTrace.cs` |
 | `PhotoViewer.Core.Database` | 三库门面、迁移备份、WAL 并发治理与特征写入闸 | [Core/Database/AGENTS.md](../PhotoViewer/Core/Database/AGENTS.md) · [02-identity-db.md](../Design/backend/02-identity-db.md) | `PhotoLibraryDatabase.cs` · `PhotoDatabase.cs` · `IoMetadataCacheDatabase.cs` · `PhotoFeatureWriteNotice.cs` |
 | `PhotoViewer.Core.Settings` | 不可变设置、源生成编解码、单写者仓库与草稿会话 | [Core/Settings/AGENTS.md](../PhotoViewer/Core/Settings/AGENTS.md) · [07-settings-app.md](../Design/backend/07-settings-app.md) | `AppSettings.cs` · `SettingsDocumentCodec.cs` · `SettingsRepository.cs` · `SettingsSession.cs` · `FeatureExposurePolicy.cs` |
 | `PhotoViewer.Core.Color` | `SKColorSpace` 映射、JPEG APP2/APP1 嗅探与并行转换 | [Core/Color/AGENTS.md](../PhotoViewer/Core/Color/AGENTS.md) · [04-decode-cache.md](../Design/backend/04-decode-cache.md)（`DEC-02`） | `ColorEngine.cs` · `JpegColorMetadata.cs` · `SkColorSpaces.cs` |
 | `PhotoViewer.Core.Decoding`（含 `.Heif`） | 四级调度器、Skia 像素原语、解码端口、HEVC 瓦片硬解框架与增强/直方图 | [Core/Decoding/AGENTS.md](../PhotoViewer/Core/Decoding/AGENTS.md) · [04-decode-cache.md](../Design/backend/04-decode-cache.md) | `DecodeScheduler.cs` · `SkiaImageCodec.cs` · `HeifLoader.cs` · `RawLoader.cs` · `Heif/FastHeifDecoder.cs` · `ILibHeifFallbackDecoder.cs` |
-| `PhotoViewer.Core.Exif`（含 `Sony/` 子目录） | EXIF/XMP 加载、容器只读定位、原位安全改写与 Sony 解密 | [Core/Exif/AGENTS.md](../PhotoViewer/Core/Exif/AGENTS.md) · [03-exif-rating.md](../Design/backend/03-exif-rating.md) | `ExifLoader.cs` · `RatingSourceReader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `Sony/SonyMakernoteParser.cs` |
+| `PhotoViewer.Core.Exif`（含 `Sony/` 子目录） | EXIF/XMP 加载、容器只读定位、评分原位安全改写、调色 sidecar 事务写与 Sony 解密 | [Core/Exif/AGENTS.md](../PhotoViewer/Core/Exif/AGENTS.md) · [03-exif-rating.md](../Design/backend/03-exif-rating.md) | `ExifLoader.cs` · `RatingSourceReader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `XmpDevelopSidecarWriter.cs` · `Sony/SonyMakernoteParser.cs` |
 
 ### 6.3 B2：领域模型与业务流水线
 

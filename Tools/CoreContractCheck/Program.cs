@@ -15,6 +15,7 @@ internal static class Program
         ("Fixtures/heif/color-srgb.heic", "同色卡 HEVC HEIF，容器内 canonical XMP，内嵌 Rating=3"),
         ("Fixtures/raw/A7C01489.ARW", "真实 ILCE-7CM2 RAW，IFD0 tag 700 canonical XMP 与固定 DocumentID"),
         ("Fixtures/raw/A7C01495.ARW", "第二张真实 RAW，用于 0..5/-1 往返"),
+        ("Fixtures/xmp/acr19-develop-sidecar.xmp", "脱敏 ACR 19 调色 sidecar，含 Table_/FilterList/Look 与初始 Rating=3"),
     ];
 
     private static int Main(string[] args)
@@ -127,6 +128,8 @@ internal static class Program
             PhotoLibraryChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingDatabaseIntegrationChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RatingSyncChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            StorageWriteLockChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            XmpDevelopSidecarChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             BootstrapAssemblyChecks.Run(checks, root);
             assemblyGateRan = true;
         }

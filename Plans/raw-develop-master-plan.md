@@ -47,8 +47,8 @@
 
 | 阶段 | 主题 | 核心交付 | 目标平台 | 状态 |
 |---|---|---|---|---|
-| **RD-M0** | 前置契约、合规与 UI 报审锁定 | 拍板 D1–D7 架构/规范/合规决策、单列窗口 UI 行为报审、修订 `SCOPE-05` 与 `Design/backend/`、补验 ACR 交互 Done 写回 | 共享规范 | 待启动 |
-| **RD-M1** | XMP 互通、指纹与并发底座 | 物理 `StorageId` 事务锁、纯 C# DCP/LCP 校验、`Core.Exif` 补丁式/安全序列化 XMP 读写器与完整新建基线、仓库内可复现测试集 | 共享纯 C# | 待启动 |
+| **RD-M0** | 前置契约、合规与 UI 报审锁定 | 拍板 D1–D7 架构/规范/合规决策、单列窗口 UI 行为报审、修订 `SCOPE-05` 与 `Design/backend/`、补验 ACR 交互 Done 写回 | 共享规范 | 进行中：规范已落地，合规与 ACR Done 待收口 |
+| **RD-M1** | XMP 互通、指纹与并发底座 | 物理 `StorageId` 事务锁、纯 C# DCP/LCP 校验、`Core.Exif` 补丁式/安全序列化 XMP 读写器与完整新建基线、仓库内可复现测试集 | 共享纯 C# | 进行中：锁与 XMP 先行，指纹待 D6 收口 |
 | **RD-M2** | Rust Fork、F16 输出与双端准入 | 解决 GPL-3.0 两表合规、Sony `0x7037` 修复、CPU+GPU F16/P3 输出、全 `catch_unwind` C ABI、Windows DX12 准入 PoC、多品牌量化像素回归 | macOS（Windows 过 PoC 准入） | 待启动 |
 | **RD-M3** | 共享会话、内存纳管与无头闭环 | `IMemoryClient` 纳管（Apple `phys_footprint` 口径）、`IFileMaterializer` 衔接、编辑会话与导出队列、独立 VM 与无头集成测试 | 共享 B1–B3 | 待启动 |
 | **RD-M4** | 桌面端独立调色窗口 | macOS 独立原生窗（Windows 若过 `RD-M2` 门禁则并行，否则单列跟进）+ F16 广色域画布 + 设置页 Profile 导入；按 `M4a` → `M4b` 分批开放 | macOS（Windows 条件并行） | 待启动 |
@@ -63,11 +63,11 @@
 | 决策项 | 需拍板问题 | 推荐方向 |
 |---|---|---|
 | **D1：产品边界与 `SCOPE-05` 修订** | [SCOPE-05](../Design/spec/scope.md) 现规定“只浏览与评分，不提供导出与越界改文件”。引入独立调色窗口与导出是对产品边界的整体扩展。 | 正式修订 `SCOPE-05` 并新立 `SCOPE` 条目：主屏维持只浏览与评分；仅在独立调色窗口中用户显式触发时，允许创建/更新 RAW sidecar 及导出新副本（绝不修改原 RAW）。 |
-| **D2：Rating 播种与缺失冲突** | 新建 `.xmp` 时是否自动播种当前内嵌 Rating？遇到缺 Rating 的外部 ACR sidecar（实测 5/5 无法原位插入）如何协作？ | 新建 `.xmp` 在物理锁内播种当前内嵌 Rating，避免一调色即亮红三角；已有缺 Rating 的 ACR sidecar 在规范中明确“是否允许调色保存时一并补齐空白布局或保持冲突显式提示”。 |
-| **D3：XMP 写入策略与归属** | 写入器归 `Core.Exif` 后，采用何种写入方式确保不破坏既有评分原位写？ | 优先评估**区间补丁式编辑**（仅定位替换目标 `crs:` 属性区，其余字节与 `xmp:Rating` 邻域原封不动）；若采用受控 XML 序列化，强制在 `xmp:Rating` 后保留固定空白余量（≥2 空格）并以 `XmpRatingSpanLocator.TrySetValue` 做 `-1 ↔ 5` 双向预演为写前硬门禁。 |
+| **D2：Rating 播种与缺失冲突** | 新建 `.xmp` 时是否自动播种当前内嵌 Rating？遇到缺 Rating 的外部 ACR sidecar（实测 5/5 无法原位插入）如何协作？ | **已定**：新建 `.xmp` 在物理锁内播种当前内嵌 Rating；已有缺 Rating 的 ACR sidecar 在调色保存时保持缺失与冲突状态，不借整包序列化隐式补齐。 |
+| **D3：XMP 写入策略与归属** | 写入器归 `Core.Exif` 后，采用何种写入方式确保不破坏既有评分原位写？ | **已定**：采用保留未知节点语义、空白与处理指令的受控 XML 序列化；强制在 `xmp:Rating` 后保留固定空白余量（≥2 空格）并以 `XmpRatingSpanLocator.TrySetValue` 做 `-1 ↔ 5` 双向预演为写前硬门禁。评分仍只走既有最小区间原位写。 |
 | **D4：不支持 ACR 字段的编辑保护** | 遇到含 AI 蒙版、AI 移除、镜头模糊、未闭合 `.acr` 等“未渲染且影响画面”的 sidecar 时，是否允许直接覆盖保存？ | **默认以只读预览态进入**，屏蔽滑块修改；用户显式确认“已知部分 ACR 效果当前未渲染，保存时将原样保留”后才解锁编辑，防止盲调回 ACR 叠蒙版后画面跑偏。 |
 | **D5：新建 sidecar 完整基线与 `crs:Version`** | 新建照片 sidecar 缺字段会导致不同电脑的 ACR 套用各自默认配置，引发观感漂移。 | 新建 sidecar 必须写出完整确定性基线（`ProcessVersion="15.4"`、`HasSettings="True"`、`AlreadyApplied="False"`、`RawFileName`、显式 `CameraProfile`/`Look`、白平衡、基础滑块显式零值、镜头开关等）；实测 ACR 对省略/基线 `crs:Version` 的接受度，绝不冒充虚假 ACR 版本号。 |
-| **D6：GPL-3.0 合规收口（两张 DNG SDK 表与配置条款）** | `rawmakase-model` 含 `Adobe-DNG-SDK.txt`（§5/§8 与 GPL-3.0 §7 冲突风险）的 `temperature.rs` 与 `dng_tone.rs`；另需明确用户配置文件迁移的合规声明边界。 | ① 在 `RD-M2` 前二选一解决两张表：**净室替换**（Robertson 1968 公开数据 + 开源/DCP 自带曲线）或 **独立进程隔离 `pvrawdevelop`**；② 核查 Adobe 通用许可条款原文，产品侧仅提供中立的本地路径导入与用户自行备份工具。 |
+| **D6：GPL-3.0 合规收口（DNG SDK 衍生实现与配置条款）** | `rawmakase-model` 含 `Adobe-DNG-SDK.txt`（§5/§8 与 GPL-3.0 §7 冲突风险）的 `temperature.rs` 与 `dng_tone.rs`；纯 C# DCP 指纹原型同样逐块参考 DNG SDK 实现，需纳入同一审计；另需明确用户配置文件迁移的合规声明边界。 | 两张 Rust 表在 `RD-M2` 前二选一解决：**净室替换**或**独立进程隔离 `pvrawdevelop`**；DCP 指纹在审计裁定前不搬入共享程序集，若进入产品须与整体分发许可兼容。核查 Adobe 通用许可条款原文，产品侧仅提供中立的本地路径导入与用户自行备份工具。 |
 | **D7：首期格式与平台写范围** | 首期是否限定专有 RAW 的本地 `.xmp` sidecar，主屏不加任何调色标识与渲染，Android SAF 首期只读？ | 是。主屏零侵入、不改 `EXIF-05` 主屏像素缓存热路径；JPEG/DNG 内嵌 `crs:` 写入与 Android SAF 写回后置单列。 |
 
 ### 4.2 UI 行为改动报审清单（`RD-M0` 单独确认）

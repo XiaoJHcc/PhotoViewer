@@ -201,6 +201,57 @@ public static class XmpRatingSpanLocator
         TryCreateEdit(packet, rating, out _, out updated, out reason);
 
     /// <summary>
+    /// 在按结构定位到唯一 Rating 的包中，保证 <c>xap:Rating</c> 标记末尾（属性收尾引号或元素结束标签）
+    /// 之后紧邻的 XML 空白不少于两个字符；不足时就地补足 ASCII 空格，Rating 值区间与全包其它字节原样保留。
+    /// 供调色整包受控序列化后恢复评分原位写余量使用；评分原位写仍只走 <see cref="TrySetValue"/>。
+    /// </summary>
+    public static bool TryNormalizeRatingWhitespace(
+        ReadOnlySpan<byte> packet,
+        out byte[]? normalized,
+        out string? reason)
+    {
+        normalized = null;
+        if (!Scan(packet, out var span, out reason)) return false;
+
+        var markupEnd = span.MarkupEnd;
+        if (markupEnd < span.ValueEnd || markupEnd > packet.Length)
+        {
+            reason = MalformedReason;
+            return false;
+        }
+
+        var whitespace = CountWhitespace(packet, markupEnd);
+        if (whitespace >= 2)
+        {
+            normalized = packet.ToArray();
+            reason = null;
+            return true;
+        }
+
+        var extra = 2 - whitespace;
+        var result = new byte[packet.Length + extra];
+        packet[..markupEnd].CopyTo(result);
+        result.AsSpan(markupEnd, extra).Fill((byte)' ');
+        packet[markupEnd..].CopyTo(result.AsSpan(markupEnd + extra));
+
+        if (!Scan(result, out var verifySpan, out reason) ||
+            verifySpan.ValueOffset != span.ValueOffset ||
+            verifySpan.ValueLength != span.ValueLength ||
+            !result.AsSpan(verifySpan.ValueOffset, verifySpan.ValueLength)
+                .SequenceEqual(packet.Slice(span.ValueOffset, span.ValueLength)) ||
+            CountWhitespace(result, verifySpan.MarkupEnd) < 2)
+        {
+            normalized = null;
+            reason ??= VerifyFailedReason;
+            return false;
+        }
+
+        normalized = result;
+        reason = null;
+        return true;
+    }
+
+    /// <summary>
     /// 已有 canonical XMP 包但没有 <c>xap:Rating</c> 时，按结构插入一个 Rating，并保持整包长度：
     /// 优先在唯一的 <c>rdf:Description</c> 开始标签里加属性（复用已声明的 xap 前缀），
     /// 否则在 <c>rdf:RDF</c> 结束前插入自包含的 <c>rdf:Description</c>；

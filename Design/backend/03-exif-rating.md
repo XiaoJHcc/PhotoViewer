@@ -46,7 +46,7 @@
 
 - **意图**：一次评分对逻辑照片组的全部实际来源要么全部写成，要么如实报告并按安全模式补偿。
 - **规则**：
-  - **串行与取代**：`RatingService` 按稳定组键串行，跨组并发；`latest-wins` 取代检查只在组锁入闸后、物理写盘前生效（返回 `Superseded`）。
+  - **串行与取代**：`RatingService` 按稳定组键串行，跨组并发；实际物理目标集合按 STOR-09 加锁并在锁内复核，集合变化时重新收集后再预检。`latest-wins` 取代检查只在组锁入闸后、物理写盘前生效（返回 `Superseded`）。
   - **全来源预检**：首次动盘前完成组内全部实际来源的读取、严格解析、区间定位、独占性、真实可写与安全模式比对；任一失败整组失败。`NoChange` 只依据本次实际读取的证据判定。
   - **固定写序**：代表文件内嵌 → 其余文件内嵌（按格式优先级）→ 每个实际存在的 `.xmp` sidecar。
   - **写后双验证**：脱离旧 `RatingSidecarIndex` 重新枚举组内实际来源，核对无意外增删或内嵌包位置替换；`NoChange` 源比对修订未变；全部来源重新读取并语义解析 `xap:Rating`，同时核对包外字节与容器记账。
@@ -60,12 +60,26 @@
 
 - **意图**：任何元数据写入或来源集合变化后，所有派生读取状态同步更新，后台扫描不得以过期结果覆盖新状态。
 - **规则**：
-  - **触发**：主屏评分写入成功、星级同步单文件写入成功（含新建 `.xmp`）、显式刷新/打开。
+  - **触发**：主屏评分写入成功、星级同步单文件写入成功（含新建 `.xmp`）、调色 sidecar 保存或补偿删除、显式刷新/打开。
   - **扇出**：按受影响 `StorageId` 失效 `io_cache.db` 条目（`DATA-05`）与 `SessionMetadataCache` 条目，并在 `RatingSidecarIndex` 中增删或失效对应条目（索引必须支持单条目更新）。
   - 本应用自身的元数据写入不改变像素，不失效展示像素缓存（外部修订变化的处理见 `CACHE-02`）。
   - `RatingSidecarIndex` 只是目录打开期的读取优化，不代表磁盘来源真值。
 - **禁止与故障**：
   - 后台元数据扫描写回组来源前必须校验索引或会话版本；已过期则丢弃结果并重新枚举，禁止以过期索引覆盖刷新后的来源集合。
+
+### EXIF-06 调色 sidecar 语义写与安全替换 · 必须
+
+- **意图**：调色保存只修改显式声明的 Camera Raw 设置，同时保留 sidecar 的未知数据与评分原位写能力。
+- **规则**：
+  - 写入范围按 SCOPE-07 限定为本地专有 RAW 的 `<stem>.xmp`；原始 RAW、JPEG/DNG 内嵌 XMP 与 Android SAF 不进入该写入路径。
+  - 编辑器按 XML namespace URI 与本地名识别目标 `crs` 标量，禁止按前缀字面量或全文关键字定位；可以使用保留空白与处理指令的受控 XML 序列化，但不得使用 `XmpCore` 重序列化整包。
+  - 写前与写后必须证明非目标 XML 结构语义相等，所有 `Table_*` 负载 SHA-256 不变，`FilterList`、`CompatibleVersion`、`OriginalInstanceDigest`、Look、镜头信息与未知命名空间保留；`crs:Version` 不伪造为 Adobe 应用版本。
+  - 已有 sidecar 的 Rating 状态与值保持不变；已有 Rating 时，候选包在 `xmp:Rating` 后保留至少两个 XML 空白，并通过 `-1 ↔ 5` 双向原位写预演。已有缺 Rating 的 sidecar 保持缺失，不因调色保存自行插入。
+  - 新建 sidecar 必须携带调用方提供的完整确定性 Camera Raw 基线、原始文件名与当前内嵌 Rating；Rating 缺失时保持缺失。新建内容必须显式包含 ProcessVersion、HasSettings、AlreadyApplied、配置/Look、白平衡与全部支持滑块的默认值。
+  - 整包写事务使用 STOR-09 物理锁，写前同时复核修订与原始完整包字节；已有文件走 `AtomicWriteAsync`，新文件走不覆盖的 `CreateFileWithContentAsync`，物理段由 `DiskWriteTracker` 追踪，写后通过新句柄回读并重复全部语义检查。
+- **禁止与故障**：
+  - 禁止把评分最小区间写接口扩展为通用 XML 编辑器，也禁止用调色整包序列化替代评分原位写。
+  - 外部变化、原子能力缺失、结构歧义或任一语义自检失败时不得落盘；新建后校验失败须删除本次新建文件，已有文件补偿只在磁盘仍等于本次写入内容时恢复，避免覆盖新的外部修改。
 
 ## 2. 星级矩阵同步（RSYNC）
 
@@ -93,7 +107,7 @@
 - **意图**：执行器只写用户显式选择的目标，且复用主屏同一套安全写入证明。
 - **规则**：
   - `RatingSyncExecutor` 只写入显式勾选的目标列；`Ambiguous` 行、只读列与标准列不写。
-  - 已有目标文件或已有 `.xmp` 的写入复用 `ContainerRatingStore` 的最小区间改写与写后双验证（`EXIF-03`、`EXIF-04`）。
+  - 已有目标文件或已有 `.xmp` 的写入复用 `ContainerRatingStore` 的最小区间改写与写后双验证（`EXIF-03`、`EXIF-04`），并由 STOR-09 物理事务锁覆盖预检、提交与回读。
   - 仅当「无 XMP 时新建 `.xmp`」开启且对应 `.xmp` 列被勾选时，对无 canonical XMP 的目标经 `MinimalXmpSidecarBuilder` 在同目录以原子写（`STOR-06`）创建最小 `<stem>.xmp`；执行时 `.xmp` 已存在则走原位更新。
   - `DB` 列写入在单次 `library.db` 事务内批量写 `asset_ratings` 并记入 `rating_sync_log`。
 - **禁止与故障**：

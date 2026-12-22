@@ -3,6 +3,7 @@ using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 
 namespace PhotoViewer.Core.Rating;
 
@@ -94,7 +95,8 @@ public sealed record RatingWriteFailure(
     bool IsPartial);
 
 /// <summary>
-/// 应用实例级的星级写入服务（无静态状态）。同一 <see cref="PhotoGroup.Id"/> 串行执行。
+/// 应用实例级的星级写入服务（无静态状态）。同一 <see cref="PhotoGroup.Id"/> 串行执行，
+/// 实际物理来源集合按 STOR-09 进程级物理写锁互斥并在锁内复核。
 /// </summary>
 /// <remarks>
 /// <para>写入目标是组内全部<strong>实际来源</strong>：每个文件的内嵌 XMP，加上已存在的
@@ -193,26 +195,68 @@ public sealed class RatingService
         long sequence,
         CancellationToken cancellationToken)
     {
-        List<RatingWriteSource> sources;
-        try
+        while (true)
         {
-            (sources, _) = await CollectSourcesAsync(group, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return new RatingWriteResult(
-                group.Id, rating, RatingWriteOutcome.Canceled, [], WithNoFilesModified(Strings.Reason.RatingCanceledBeforeWrite));
-        }
-        catch (Exception exception)
-        {
-            return new RatingWriteResult(
-                group.Id, rating, RatingWriteOutcome.RolledBack, PlannedOutcomes(group, []),
-                Combine(Strings.Reason.RatingSourceReadFailed(Describe(exception)), Strings.Advice.NoFilesModified))
+            List<RatingWriteSource> collected;
+            try
             {
-                UnsupportedOnlyFailure = IsUnsupportedFailure(exception),
-            };
-        }
+                (collected, _) = await CollectSourcesAsync(group, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return CanceledResult(group, rating);
+            }
+            catch (Exception exception)
+            {
+                return SourceReadFailedResult(group, rating, exception);
+            }
 
+            IDisposable physicalLock;
+            try
+            {
+                physicalLock = await StorageWriteLock
+                    .AcquireAsync(collected.Select(source => source.Target.StorageId), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return CanceledResult(group, rating);
+            }
+
+            using (physicalLock)
+            {
+                List<RatingWriteSource> sources;
+                try
+                {
+                    (sources, _) = await CollectSourcesAsync(group, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return CanceledResult(group, rating);
+                }
+                catch (Exception exception)
+                {
+                    return SourceReadFailedResult(group, rating, exception);
+                }
+
+                // 等锁期间来源被增删时释放已取得的物理锁，按新目标集合重新收集加锁。
+                if (!SameTargets(collected, sources)) continue;
+
+                return await ApplyLockedAsync(group, rating, safeMode, sources, gate, sequence, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<RatingWriteResult> ApplyLockedAsync(
+        PhotoGroup group,
+        int rating,
+        bool safeMode,
+        List<RatingWriteSource> sources,
+        GroupGate gate,
+        long sequence,
+        CancellationToken cancellationToken)
+    {
         // 预检：只读，任一来源不支持就整组失败。
         var preparations = new List<(RatingWriteSource Source, XmpRatingPreparation Preparation)>(sources.Count);
         var precheckErrors = new List<string>();
@@ -293,6 +337,7 @@ public sealed class RatingService
                 WithNoFilesModified(Strings.Reason.RatingSuperseded));
         }
 
+        using var writeScope = DiskWriteTracker.Begin();
         var receipts = new List<(RatingWriteSource Source, XmpRatingWriteReceipt Receipt)>();
         RatingWriteSource? failedSource = null;
         string? failedSourceError = null;
@@ -310,7 +355,6 @@ public sealed class RatingService
                     started = true;
                 }
 
-                using var writeScope = DiskWriteTracker.Begin();
                 var receipt = await source.Store.CommitAsync(preparation, CancellationToken.None)
                     .ConfigureAwait(false);
                 receipts.Add((source, receipt));
@@ -502,6 +546,30 @@ public sealed class RatingService
             item => item.Key,
             item => (IReadOnlyList<RatingSourceState>)item.Value.Select(source => confirmed[SourceKey(source)]).ToArray()) : null;
         return new RatingVerification(problems, failed, verifiedSources);
+    }
+
+    private static RatingWriteResult CanceledResult(PhotoGroup group, int rating) =>
+        new(group.Id, rating, RatingWriteOutcome.Canceled, [], WithNoFilesModified(Strings.Reason.RatingCanceledBeforeWrite));
+
+    private static RatingWriteResult SourceReadFailedResult(PhotoGroup group, int rating, Exception exception) =>
+        new(
+            group.Id,
+            rating,
+            RatingWriteOutcome.RolledBack,
+            PlannedOutcomes(group, []),
+            Combine(Strings.Reason.RatingSourceReadFailed(Describe(exception)), Strings.Advice.NoFilesModified))
+        {
+            UnsupportedOnlyFailure = IsUnsupportedFailure(exception),
+        };
+
+    private static bool SameTargets(List<RatingWriteSource> expected, List<RatingWriteSource> actual)
+    {
+        if (expected.Count != actual.Count) return false;
+        var left = expected.Select(source => source.Target.StorageId.Value)
+            .OrderBy(value => value, StringComparer.Ordinal).ToArray();
+        var right = actual.Select(source => source.Target.StorageId.Value)
+            .OrderBy(value => value, StringComparer.Ordinal).ToArray();
+        return left.SequenceEqual(right, StringComparer.Ordinal);
     }
 
     private static string SourceKey(RatingWriteSource source) =>
