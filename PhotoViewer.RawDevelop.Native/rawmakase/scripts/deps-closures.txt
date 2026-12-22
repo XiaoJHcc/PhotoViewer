@@ -1,0 +1,29 @@
+# Modules that must never be reached from a module, directly or through others,
+# checked by scripts/deps.py. One rule per line: `module never other...`.
+# The values a photo's edit is made of are crates/rawmakase-model, which Cargo
+# builds without the RAW decoders, the renderer, wgpu or the app.
+# File formats, presets and edit resolution are crates/rawmakase-interop, and the
+# catalog crates/rawmakase-catalog, both built without the RAW decoders, the
+# renderer or the app. Rendering is crates/rawmakase-engine, built without the file
+# formats, the RAW decoders, the catalog or the app, and decoding crates/rawmakase-decode. A rule may
+# name a module the app re-exports from those crates: the app crate depends on
+# all of them, so only this check keeps an app module from using one.
+# Catalog-free headless layer: `environment`, `render_command`, `thumbnail`,
+# `commands`, and `preferences` live in `crates/rawmakase-cli` (enforced by
+# Cargo, `scripts/deps-crates.txt`, and `scripts/crate-closures.sh`); `session`,
+# `platform`, `catalog_environment`, `catalog_session`, `merge_hdr`,
+# `merge_pano`, `diagnostics`, `updates`, and the headless desktop core live in
+# `crates/rawmakase-app`. `denoise_command` stays in the root crate and remains
+# catalog- and GUI-free.
+denoise_command never app window_platform platform catalog catalog_command catalog_environment catalog_session edit_session
+# Window-free catalog CLI commands (zero GUI, links `rawmakase-catalog`).
+catalog_command never app window_platform platform catalog_session edit_session library
+merge_command never app window_platform platform catalog_session edit_session library
+pano_command never app window_platform platform catalog_session edit_session library
+# The desktop shares the crates under the library, not the library: it
+# presents frames as textures and keeps its own scheduling
+# (docs/embedding-plan.md, "Its users in the tree"). Only the command line's
+# `render` and `render-batch`, which make their context from the values the
+# environment reads, are written over it.
+app never library render_command commands
+window_platform never app library

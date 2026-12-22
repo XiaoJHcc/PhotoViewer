@@ -33,6 +33,7 @@ PhotoViewer.iOS/              # B4 iOS / iPadOS 头工程：UIKit + Metal 原生
 PhotoViewer.Android/          # B4 Android 头工程：原生壳（Bootstrap/主题/门面）
 PhotoViewer.Android.Backdrop/ # Android 独立类库：Backdrop 多层录制、光学、G2 形状与交互移植
 PhotoViewer.Web/              # Web 参考壳：只依据 Design/ 实现的主屏（ES module，零依赖，合成照片）
+PhotoViewer.RawDevelop.Native/ # RAW 调色原生引擎：锁版 RAWmakase 受控 Fork 与 pvrawdevelop 窄 C ABI
 Tools/                        # 诊断、契约/架构门禁与维护工具
 Fixtures/                     # 验收素材（色卡/HEIF/RAW，四端验收与 Core 契约自检共用）
 Training/                     # AI 训练独立 git 仓库（主库忽略）
@@ -80,6 +81,7 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | | [PhotoViewer.Mac/](PhotoViewer.Mac/AGENTS.md) | macOS 原生壳（AppKit / Metal）与平台适配接线 |
 | | [PhotoViewer.iOS/](PhotoViewer.iOS/AGENTS.md) | iOS / iPadOS 原生壳（UIKit / Metal）与平台适配接线 |
 | | [PhotoViewer.Android/](PhotoViewer.Android/AGENTS.md) | Android 原生壳（EGL14/GLES / Material 3 / SAF）与平台适配接线 |
+| **原生引擎** | [PhotoViewer.RawDevelop.Native/pvrawdevelop/](PhotoViewer.RawDevelop.Native/pvrawdevelop/README.md) | RAW 调色原生引擎：锁版 RAWmakase 受控 Fork、F16/P3 输出与 panic 隔离的窄 C ABI |
 | **独立与工具** | [PhotoViewer.Android.Backdrop/](PhotoViewer.Android.Backdrop/AGENTS.md) | Android 独立类库：Backdrop 多层录制、光学、G2 形状与交互移植（零产品依赖） |
 | | [PhotoViewer.Web/](PhotoViewer.Web/AGENTS.md) | Web 参考壳：只依据设计文档实现的主屏，在线试用与规范检验 |
 | | [Tools/](Tools/AGENTS.md) | 诊断、契约与架构门禁自检、代码/令牌生成与打包扫描工具 |

@@ -1,0 +1,759 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag to build (for example v0.1.1)
+        type: string
+        required: true
+      publish:
+        description: Publish the selected stable tag after all package checks pass
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate stable tag and release commit
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Select a stable vX.Y.Z tag.' >&2; exit 1; }
+          sha=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          git show "$sha:Cargo.toml" > "$RUNNER_TEMP/release-Cargo.toml"
+          version=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' "$RUNNER_TEMP/release-Cargo.toml")
+          test "$RELEASE_TAG" = "v$version"
+          git merge-base --is-ancestor "$sha" origin/main
+          {
+            echo "version=$version"
+            echo "tag=$RELEASE_TAG"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Require reviewed release notes
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          notes="packaging/release-notes/$RELEASE_TAG.md"
+          if ! test -s "$notes" || ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::Write $notes before releasing; generated placeholder notes are not allowed."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/release-notes"
+          cp "$notes" "$RUNNER_TEMP/release-notes/notes.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reviewed-notes
+          path: ${{ runner.temp }}/release-notes/notes.md
+          if-no-files-found: error
+
+  # The platform builds run alongside CI rather than after it; publish waits
+  # for both, so nothing ships unless CI passed on the exact release commit.
+  ci:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+    with:
+      source-ref: ${{ needs.prepare.outputs.sha }}
+
+  linux:
+    name: Linux archive (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            target: linux-amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            target: linux-arm64
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config patchelf libvulkan1 libxkbcommon-dev libwayland-dev
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          toolchain_bin=$(dirname "$(rustup which --toolchain 1.98.1 rustc)")
+          echo "$toolchain_bin" >> "$GITHUB_PATH"
+      # Sources from 0.4.13 bundle the MCP, MIDI and AI masks extensions:
+      # their programs ship beside the app, and their .rmext packages are
+      # attached to the release.
+      - name: Build and stage portable payload
+        run: |
+          packages=(-p rawmakase)
+          programs=()
+          mcp=false
+          if [ -f release-source/extensions/mcp/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-mcp -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-mcp)
+            mcp=true
+          fi
+          midi=false
+          if [ -f release-source/extensions/midi/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-midi -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-midi)
+            midi=true
+          fi
+          ai_masks=false
+          if [ -f release-source/extensions/ai-masks/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-ai-masks -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-ai-masks)
+            ai_masks=true
+          fi
+          s3=false
+          if [ -f release-source/extensions/s3/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-s3-upload -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-s3-upload)
+            s3=true
+          fi
+          cargo build --release --locked --manifest-path release-source/Cargo.toml --target-dir "$GITHUB_WORKSPACE/target" "${packages[@]}"
+          python3 packaging/linux/bundle.py target/release/rawmakase dist/linux-root "${programs[@]}"
+          mkdir -p dist/upload
+          tar -C dist/linux-root -czf "dist/upload/rawmakase-$VERSION-$ARCH-linux.tar.gz" usr
+          if [ "$mcp" = true ]; then
+            (cd release-source/extensions/mcp && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-mcp")
+            cp release-source/extensions/mcp/target/rmext/*.rmext dist/upload/
+          fi
+          if [ "$midi" = true ]; then
+            (cd release-source/extensions/midi && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-midi")
+            cp release-source/extensions/midi/target/rmext/*.rmext dist/upload/
+          fi
+          if [ "$ai_masks" = true ]; then
+            (cd release-source/extensions/ai-masks && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-ai-masks")
+            cp release-source/extensions/ai-masks/target/rmext/*.rmext dist/upload/
+          fi
+          if [ "$s3" = true ]; then
+            (cd release-source/extensions/s3 && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-s3-upload")
+            cp release-source/extensions/s3/target/rmext/*.rmext dist/upload/
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/upload/*
+          if-no-files-found: error
+
+  # Standalone headless `rawmakase-cli` built in a glibc 2.34 container
+  # (Amazon Linux 2023) so it runs on Amazon Linux 2023, AWS Lambda, RHEL 9,
+  # Ubuntu 22.04+, Debian 12+ and newer servers without GUI or SQLite packages.
+  linux-cli:
+    name: Linux headless CLI (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            target: linux-cli-amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            target: linux-cli-arm64
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      # Tags from before standalone `rawmakase-cli` (v0.11.0 and earlier) skip
+      # this job so rehearsals of older releases continue to work.
+      - name: Headless CLI in the release source
+        id: source
+        run: echo "cli=$(test -f release-source/crates/rawmakase-cli/Cargo.toml && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.source.outputs.cli == 'true'
+        name: Build, bundle and verify rawmakase-cli (glibc 2.34)
+        run: |
+          bash packaging/linux/build-cli-in-container.sh release-source "$GITHUB_WORKSPACE/target" 1.98.1
+          dir="rawmakase-cli-$VERSION-$ARCH-linux"
+          python3 packaging/linux/bundle_cli.py target/release/rawmakase-cli "dist/cli-stage/$dir" --arch "$ARCH"
+          mkdir -p dist/upload
+          tar -C dist/cli-stage -czf "dist/upload/$dir.tar.gz" "$dir"
+          docker run --rm \
+            -v "$PWD/dist/upload:/archives:ro" \
+            -v "$PWD/packaging:/checks:ro" \
+            -v "$PWD/release-source/tests/corpus/charts/synthetic-d65.dng:/fixtures/synthetic-d65.dng:ro" \
+            amazonlinux:2023 \
+            bash /checks/linux/verify-cli.sh "/archives/$dir.tar.gz" "$VERSION"
+      - if: steps.source.outputs.cli == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/upload/*
+          if-no-files-found: error
+
+  arch:
+    name: Arch package and source recipe
+    needs: prepare
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Dependencies
+        run: >-
+          pacman -Syu --noconfirm --needed rust git pkgconf
+          hicolor-icon-theme libxkbcommon vulkan-icd-loader wayland namcap
+          libxkbcommon-x11 libx11 libxcb libxcursor libxi libxrandr libglvnd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build from the exact tagged source archive
+        run: |
+          mkdir -p dist/upload dist/arch
+          curl --fail --location --retry 3 "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$RELEASE_TAG.tar.gz" -o "dist/arch/rawmakase-$VERSION.tar.gz"
+          sum=$(sha256sum "dist/arch/rawmakase-$VERSION.tar.gz" | cut -d' ' -f1)
+          sed -e "s/^pkgver=.*/pkgver=$VERSION/" -e "s/^sha256sums=.*/sha256sums=('$sum')/" \
+            packaging/arch/rawmakase/PKGBUILD > dist/arch/PKGBUILD
+          useradd -m builder
+          chown -R builder dist
+          # CI runs the tests on this exact commit; check() stays in the recipe
+          # for anyone building it themselves.
+          su builder -c "cd '$GITHUB_WORKSPACE/dist/arch' && makepkg --noconfirm --nocheck && makepkg --printsrcinfo > .SRCINFO"
+          namcap dist/arch/PKGBUILD dist/arch/*.pkg.tar.zst
+          pacman -U --noconfirm dist/arch/*.pkg.tar.zst
+          rawmakase --version
+          # The selection runtime is opened lazily, so only loading it shows it works.
+          python -c "import ctypes; ctypes.CDLL('/usr/lib/rawmakase/libonnxruntime.so')"
+          # The bundled extensions' programs, in recipes that build them.
+          programs=()
+          for program in rawmakase-mcp rawmakase-midi rawmakase-ai-masks rawmakase-s3-upload; do
+            if grep -q "$program" dist/arch/PKGBUILD; then
+              programs+=("/usr/lib/rawmakase/$program")
+            fi
+          done
+          if [ ${#programs[@]} -gt 0 ]; then
+            python packaging/check_programs.py /usr/bin/rawmakase "${programs[@]}" --arch "$(uname -m)" --version "$VERSION"
+          fi
+          pacman -R --noconfirm rawmakase
+          test ! -e /usr/lib/rawmakase/libonnxruntime.so
+          for program in "${programs[@]}"; do test ! -e "$program"; done
+          cp dist/arch/*.pkg.tar.zst dist/upload/
+          cp "dist/arch/rawmakase-$VERSION.tar.gz" "dist/upload/rawmakase-$VERSION-source.tar.gz"
+          tar -C dist/arch -czf "dist/upload/rawmakase-$VERSION-arch-recipe.tar.gz" PKGBUILD .SRCINFO
+          # AUR pushes are intentionally disabled. GitHub is the distribution channel.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-arch
+          path: dist/upload/*
+          if-no-files-found: error
+
+  macos-icon:
+    name: Compile macOS icon
+    needs: prepare
+    # Icon Composer's asset runtime crashes on macOS 15. Compile only the
+    # architecture-independent icon here; keep binaries/libraries on macOS 15.
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test icon packaging
+        run: python3 -m unittest discover -s packaging/macos -p 'test_*.py'
+      - name: Compile the Liquid Glass icon
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          xcodebuild -version
+          mkdir -p compiled-icon
+          xcrun actool packaging/macos/RAWmakase.icon --compile compiled-icon \
+            --app-icon RAWmakase --platform macosx --minimum-deployment-target 15.0 \
+            --output-partial-info-plist compiled-icon/partial.plist
+          test -s compiled-icon/Assets.car
+      - name: Render the flat icns icon
+        run: |
+          # Build the flat icon once on macOS 26 beside Assets.car so the
+          # macOS 15 build job does not need Homebrew.
+          brew install librsvg
+          python3 -c 'from pathlib import Path; import sys; sys.path.insert(0, "packaging/macos"); import bundle; bundle.install_flat_icon(Path("."), Path("compiled-icon"))'
+          test -s compiled-icon/rawmakase.icns
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-icon
+          path: |
+            compiled-icon/Assets.car
+            compiled-icon/rawmakase.icns
+          if-no-files-found: error
+
+  macos:
+    name: macOS (arm64)
+    needs: [prepare, macos-icon]
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      - name: Download the compiled Liquid Glass icon
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-icon
+          path: compiled-icon
+      - name: Build dependencies and app
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          toolchain_bin=$(dirname "$(rustup which --toolchain 1.98.1 rustc)")
+          export PATH="$toolchain_bin:$PATH"
+          # Sources from 0.4.13 bundle the MCP, MIDI and AI masks extensions:
+          # their programs go in Contents/MacOS, and their .rmext packages are
+          # attached to the release.
+          packages=(-p rawmakase)
+          programs=()
+          mcp=false
+          if [ -f release-source/extensions/mcp/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-mcp -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-mcp)
+            mcp=true
+          fi
+          midi=false
+          if [ -f release-source/extensions/midi/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-midi -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-midi)
+            midi=true
+          fi
+          ai_masks=false
+          if [ -f release-source/extensions/ai-masks/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-ai-masks -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-ai-masks)
+            ai_masks=true
+          fi
+          s3=false
+          if [ -f release-source/extensions/s3/rawmakase-extension.toml ]; then
+            packages+=(-p rawmakase-s3-upload -p cargo-rawmakase)
+            programs+=(--program target/release/rawmakase-s3-upload)
+            s3=true
+          fi
+          cargo build --release --locked --manifest-path release-source/Cargo.toml --target-dir "$GITHUB_WORKSPACE/target" "${packages[@]}"
+          python3 packaging/macos/bundle.py target/release/rawmakase dist/RAWmakase.app "$VERSION" --minimum-macos "$MACOSX_DEPLOYMENT_TARGET" --icon-assets compiled-icon/Assets.car --icon-icns compiled-icon/rawmakase.icns "${programs[@]}"
+          # A tar keeps the bundle's symlinks and permissions through the artifact.
+          tar -C dist -cf "$RUNNER_TEMP/RAWmakase.app.tar" RAWmakase.app
+          mkdir -p dist/rmext
+          if [ "$mcp" = true ]; then
+            (cd release-source/extensions/mcp && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-mcp")
+            cp release-source/extensions/mcp/target/rmext/*.rmext dist/rmext/
+          fi
+          if [ "$midi" = true ]; then
+            (cd release-source/extensions/midi && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-midi")
+            cp release-source/extensions/midi/target/rmext/*.rmext dist/rmext/
+          fi
+          if [ "$ai_masks" = true ]; then
+            (cd release-source/extensions/ai-masks && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-ai-masks")
+            cp release-source/extensions/ai-masks/target/rmext/*.rmext dist/rmext/
+          fi
+          if [ "$s3" = true ]; then
+            (cd release-source/extensions/s3 && "$GITHUB_WORKSPACE/target/release/cargo-rawmakase" rawmakase package --program "$GITHUB_WORKSPACE/target/release/rawmakase-s3-upload")
+            cp release-source/extensions/s3/target/rmext/*.rmext dist/rmext/
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-app-macos-arm64
+          path: ${{ runner.temp }}/RAWmakase.app.tar
+          if-no-files-found: error
+          retention-days: 7
+      # Published with the other release-* artifacts; none for older sources.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-rmext-macos-arm64
+          path: dist/rmext/*
+          if-no-files-found: ignore
+
+  # Signing and notarization are their own job, so re-running a failed
+  # notarization does not rebuild the app.
+  macos-sign:
+    name: macOS sign and notarize (arm64)
+    needs: [prepare, macos]
+    # Verify the DMG on its target architecture, including running the CLI.
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TARGET: macos-arm64
+      ARCH: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-app-macos-arm64
+          path: ${{ runner.temp }}/app
+      - name: Unpack the app
+        run: |
+          mkdir -p dist
+          tar -C dist -xf "$RUNNER_TEMP/app/RAWmakase.app.tar"
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: '3.3'
+      - name: Sign and notarize DMG
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          for key in APPLE_CERTIFICATE_P12 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            test -n "${!key}" || { echo "Missing repository secret: $key" >&2; exit 1; }
+          done
+          gem install native-packages --version 0.10.0 --no-document
+          # The cask is rendered later, once the DMG is signed and notarized.
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
+          ruby packaging/macos/signing-diagnostics.rb build --version "$VERSION" --target "$TARGET" --defer-recipes --output "$RUNNER_TEMP/macos-packages"
+          mkdir -p dist/upload
+          cp "$RUNNER_TEMP/macos-packages/packages/$TARGET/dmg/"*.dmg dist/upload/
+      - name: Verify the finished download
+        run: bash packaging/macos/verify.sh "dist/upload/rawmakase-v$VERSION-macos-$ARCH.dmg" "$ARCH"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-arm64
+          path: dist/upload/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer and archive (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    # Each architecture builds natively. setup-ruby has no Ruby 3.3 for
+    # Windows on ARM64.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            arch: x86_64
+            target: windows-amd64
+            ruby: '3.3'
+          - runner: windows-11-arm
+            arch: aarch64
+            target: windows-arm64
+            ruby: '3.4'
+    # runs-on is a matrix expression, so name the shell Windows uses by default
+    # (and tell actionlint these steps are PowerShell).
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+      # Tags from before Windows support (v0.1.8 and earlier) cannot build
+      # for Windows; a rehearsal or rebuild of one skips this job's work.
+      - name: Windows support in the release source
+        id: source
+        shell: bash
+        run: echo "windows=$(test -f release-source/packaging/windows/rawmakase.ico && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.source.outputs.windows == 'true'
+        name: Build dependencies and app
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install 1.98.1 --profile minimal
+          rustup default 1.98.1
+          packaging/windows/toolchain.ps1
+          # Sources from 0.4.13 bundle the MCP, MIDI and AI masks extensions:
+          # their programs are staged beside the app, and their .rmext
+          # packages are attached to the release.
+          $mcp = Test-Path release-source\extensions\mcp\rawmakase-extension.toml
+          $midi = Test-Path release-source\extensions\midi\rawmakase-extension.toml
+          $aiMasks = Test-Path release-source\extensions\ai-masks\rawmakase-extension.toml
+          $s3 = Test-Path release-source\extensions\s3\rawmakase-extension.toml
+          "MCP=$mcp" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "MIDI=$midi" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "AI_MASKS=$aiMasks" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "S3=$s3" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $packages = @('-p', 'rawmakase')
+          $programs = @()
+          if ($mcp) { $packages += '-p', 'rawmakase-mcp', '-p', 'cargo-rawmakase'; $programs += 'target\release\rawmakase-mcp.exe' }
+          if ($midi) { $packages += '-p', 'rawmakase-midi', '-p', 'cargo-rawmakase'; $programs += 'target\release\rawmakase-midi.exe' }
+          if ($aiMasks) { $packages += '-p', 'rawmakase-ai-masks', '-p', 'cargo-rawmakase'; $programs += 'target\release\rawmakase-ai-masks.exe' }
+          if ($s3) { $packages += '-p', 'rawmakase-s3-upload', '-p', 'cargo-rawmakase'; $programs += 'target\release\rawmakase-s3-upload.exe' }
+          cargo build --release --locked --manifest-path release-source/Cargo.toml --target-dir "$env:GITHUB_WORKSPACE\target" @packages
+          packaging/windows/stage.ps1 target\release\rawmakase.exe dist\windows -Programs $programs
+      - if: steps.source.outputs.windows == 'true'
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+      - if: steps.source.outputs.windows == 'true'
+        name: Installer and portable archive
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+          gem install native-packages --version 0.10.0 --no-document
+          $env:SOURCE_DATE_EPOCH = git show -s --format=%ct HEAD
+          native-packages build --version $env:VERSION --target ${{ matrix.target }} --defer-recipes --output "$env:RUNNER_TEMP\windows-packages"
+          New-Item -ItemType Directory dist\upload | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\windows-packages\packages\${{ matrix.target }}\inno\*.exe" dist\upload\
+          # The portable archive has no updater marker: like the Linux archive,
+          # it is told about new releases rather than replacing itself.
+          $name = "rawmakase-v$env:VERSION-${{ matrix.arch }}-pc-windows-msvc"
+          Copy-Item dist\windows "dist\$name" -Recurse
+          Compress-Archive -Path "dist\$name" -DestinationPath "dist\upload\$name.zip"
+          if ($env:MCP -eq 'True') {
+            Push-Location release-source\extensions\mcp
+            & "$env:GITHUB_WORKSPACE\target\release\cargo-rawmakase.exe" rawmakase package --program "$env:GITHUB_WORKSPACE\target\release\rawmakase-mcp.exe"
+            Pop-Location
+            Copy-Item release-source\extensions\mcp\target\rmext\*.rmext dist\upload\
+          }
+          if ($env:MIDI -eq 'True') {
+            Push-Location release-source\extensions\midi
+            & "$env:GITHUB_WORKSPACE\target\release\cargo-rawmakase.exe" rawmakase package --program "$env:GITHUB_WORKSPACE\target\release\rawmakase-midi.exe"
+            Pop-Location
+            Copy-Item release-source\extensions\midi\target\rmext\*.rmext dist\upload\
+          }
+          if ($env:AI_MASKS -eq 'True') {
+            Push-Location release-source\extensions\ai-masks
+            & "$env:GITHUB_WORKSPACE\target\release\cargo-rawmakase.exe" rawmakase package --program "$env:GITHUB_WORKSPACE\target\release\rawmakase-ai-masks.exe"
+            Pop-Location
+            Copy-Item release-source\extensions\ai-masks\target\rmext\*.rmext dist\upload\
+          }
+          if ($env:S3 -eq 'True') {
+            Push-Location release-source\extensions\s3
+            & "$env:GITHUB_WORKSPACE\target\release\cargo-rawmakase.exe" rawmakase package --program "$env:GITHUB_WORKSPACE\target\release\rawmakase-s3-upload.exe"
+            Pop-Location
+            Copy-Item release-source\extensions\s3\target\rmext\*.rmext dist\upload\
+          }
+      - if: steps.source.outputs.windows == 'true'
+        name: Verify the finished download
+        run: packaging/windows/verify.ps1 "dist\upload\rawmakase-v$env:VERSION-${{ matrix.arch }}-pc-windows-msvc-setup.exe" $env:VERSION -Mcp:($env:MCP -eq 'True') -Midi:($env:MIDI -eq 'True') -AiMasks:($env:AI_MASKS -eq 'True') -S3:($env:S3 -eq 'True')
+      - if: steps.source.outputs.windows == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/upload/*
+          if-no-files-found: error
+
+  # native-packages' shared workflow turns the Linux archives into DEB, RPM and
+  # AppImage packages and renders the Homebrew cask from the notarized DMG,
+  # then checks the packages install and run, all before anything is published.
+  package-inputs:
+    name: Gather packaging inputs
+    needs: [linux, macos-sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-inputs
+          path: |
+            dist/rawmakase-[0-9]*-linux.tar.gz
+            dist/*.dmg
+          if-no-files-found: error
+
+  packages:
+    needs: [prepare, package-inputs]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/packaging.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      source-artifact: package-inputs
+
+  publish:
+    name: Publish verified packages
+    needs: [prepare, ci, linux, linux-cli, arch, macos-sign, windows, packages]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Holds RAWMAKASE_UPDATE_SIGNING_KEY; v* tags and manual main rebuilds need approval.
+    environment: release-signing
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reviewed-notes
+          path: release-notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-packages
+          path: native-packages
+      - name: Add the DEB, RPM and AppImage packages and the Homebrew cask
+        run: |
+          cp native-packages/packages/*/deb/*.deb native-packages/packages/*/rpm/*.rpm \
+            native-packages/packages/*/appimage/*.AppImage native-packages/packages/*/appimage/*.AppImage.zsync \
+            native-packages/recipes/homebrew/rawmakase.rb dist/
+      - name: Final checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: '3.3'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: release-source
+          sparse-checkout: assets
+          persist-credentials: false
+      # checksums.txt and its Ed25519 signature, which the app's updater
+      # verifies against assets/update-public-key.hex before installing.
+      - name: Sign update manifest
+        uses: crmne/native-packages/.github/actions/sign-release@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
+        with:
+          directory: dist
+          public-key: release-source/assets/update-public-key.hex
+          key-env: RAWMAKASE_UPDATE_SIGNING_KEY
+        env:
+          RAWMAKASE_UPDATE_SIGNING_KEY: ${{ secrets.RAWMAKASE_UPDATE_SIGNING_KEY }}
+      - name: Attest packages
+        uses: crmne/native-packages/.github/actions/attest@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
+        with:
+          subject-path: dist/*
+      # Preserve the exact bytes prepared for upload, including the signed
+      # manifests, independently of what the release page serves.
+      - name: Record uploaded checksums
+        run: (cd dist && sha256sum -- *) > "$RUNNER_TEMP/expected-checksums.txt"
+      - name: Attach packages to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes/notes.md
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "RAWmakase ${RELEASE_TAG#v}" --notes-file release-notes/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expected-checksums
+          path: ${{ runner.temp }}/expected-checksums.txt
+          if-no-files-found: error
+
+  verify:
+    name: Verify the published downloads
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: expected-checksums
+          path: expected
+      - name: Verify the published downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/verify"
+          mkdir -p "$assets"
+          expected="$GITHUB_WORKSPACE/expected/expected-checksums.txt"
+          while read -r _ name; do
+            echo "Downloading $name"
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --dir "$assets" --pattern "$name"
+          done < "$expected"
+          (cd "$assets" && sha256sum --check --strict "$expected")
+          echo "Verified: every expected release asset matches the uploaded bytes." >> "$GITHUB_STEP_SUMMARY"
+
+  website:
+    name: Update website downloads
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/website.yml
+    with:
+      after-release: true
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: [prepare, publish]
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets:
+      HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}

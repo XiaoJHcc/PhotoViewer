@@ -47,9 +47,9 @@
 
 | 阶段 | 主题 | 核心交付 | 目标平台 | 状态 |
 |---|---|---|---|---|
-| **RD-M0** | 前置契约、合规与 UI 报审锁定 | 拍板 D1–D7 架构/规范/合规决策、单列窗口 UI 行为报审、修订 `SCOPE-05` 与 `Design/backend/`、补验 ACR 交互 Done 写回 | 共享规范 | 进行中：规范与新建基线 ACR 读取已过，合规实施与 ACR Done 待收口 |
+| **RD-M0** | 前置契约、合规与 UI 报审锁定 | 拍板 D1–D7 架构/规范/合规决策、单列窗口 UI 行为报审、修订 `SCOPE-05` 与 `Design/backend/`、补验 ACR 交互 Done 写回 | 共享规范 | 进行中：规范、新建基线 ACR 读取与合规实施已过，ACR Done 待收口 |
 | **RD-M1** | XMP 互通、指纹与并发底座 | 物理 `StorageId` 事务锁、纯 C# DCP/LCP 校验、`Core.Exif` 补丁式/安全序列化 XMP 读写器与完整新建基线、仓库内可复现测试集 | 共享纯 C# | 完成 |
-| **RD-M2** | Rust Fork、F16 输出与双端准入 | 解决 GPL-3.0 两表合规、Sony `0x7037` 修复、CPU+GPU F16/P3 输出、全 `catch_unwind` C ABI、Windows DX12 准入 PoC、多品牌量化像素回归 | macOS（Windows 过 PoC 准入） | 待启动 |
+| **RD-M2** | Rust Fork、F16 输出与双端准入 | 解决 GPL-3.0 两表合规、Sony `0x7037` 修复、CPU+GPU F16/P3 输出、全 `catch_unwind` C ABI、Windows DX12 准入 PoC、多品牌量化像素回归 | macOS（Windows 过 PoC 准入） | 完成（macOS；Windows DX12 PoC 未实证） |
 | **RD-M3** | 共享会话、内存纳管与无头闭环 | `IMemoryClient` 纳管（Apple `phys_footprint` 口径）、`IFileMaterializer` 衔接、编辑会话与导出队列、独立 VM 与无头集成测试 | 共享 B1–B3 | 待启动 |
 | **RD-M4** | 桌面端独立调色窗口 | macOS 独立原生窗（Windows 若过 `RD-M2` 门禁则并行，否则单列跟进）+ F16 广色域画布 + 设置页 Profile 导入；按 `M4a` → `M4b` 分批开放 | macOS（Windows 条件并行） | 待启动 |
 | **RD-M5** | 移动端延伸与高阶演进 | iPadOS / Android 真机内存与 Vulkan/SAF 验收、移动端全屏模态 UI 设计；按需评估共享纹理、局部蒙版、HDR、`.acr` 基底 | iPadOS / Android / 全端 | 待规划 |
@@ -116,9 +116,10 @@
      - **强制 FFI 异常安全**：所有 `extern "C"` 导出函数入口一律使用 `std::panic::catch_unwind` 拦截并映射为稳定 C 错误码，严禁任何 panic 穿过 FFI 边界；
      - Rust crate 构建统一 `opt-level >= 1`，显式释放序列为 `取消在途 → drop Renderer → drop Image → 帧 → Photo → Context`。
   4. **多品牌回归语料与工具入库**：在开源 CC0 语料（如 `raw.pixls.us`）上补齐 Sony、Canon、Nikon、Fujifilm（X-Trans）及含蒙版/AI 表样本的基线指标 JSON 与复跑工具（私有照片与 Adobe 文件不入库）。
+  5. **近似曲线边界**：缺失 `ProfileToneCurve` 的公开 sRGB 回退显式归类 `Approximated`；普通增亮曲线的 HDR 扩展返回不支持，保留 DNG 1.7 Overrange 与非增亮曲线，HDR 编辑归 `RD-M5` 评估。
 - **量化验收门禁**：
-  - **原厂对照像素门禁**（同 DCP/Look/镜头对齐条件）：
-    - 几何对齐样本（中位位移 ≤ 0.5 px）：默认与常规调色 **mean ΔE00 ≤ 1.5、p95 ΔE00 ≤ 3.0**（此线同时作为 `VerifiedAgainstACR` 标记的量化准入标准）；
+  - **原厂对照像素门禁**（同 DCP/Look/镜头对齐条件，仅 `Native` 曲线可标 `VerifiedAgainstACR`）：
+    - 几何对齐样本（中位位移 ≤ 0.5 px）：默认与常规调色 **mean ΔE00 ≤ 1.5、p95 ΔE00 ≤ 3.0**（此线同时作为 `VerifiedAgainstACR` 标记的量化准入标准）；`Approximated` 配置不标该能力，另记 ACR 实测差，不以 CPU/GPU 一致性冒充原厂一致性；
     - 含镜头重映射样本（如 Sony `0x7037` 补丁样本）：相对 ACR 中位几何位移 **≤ 1.5 px**，滑块增量线性 **MAE ≤ 0.015**；
     - 近似算子（Clarity / Dehaze / Texture 极值）：显式归类 `Approximated`，回归误差不劣于基线 +10%。
   - **F16 广色域与一致性**：线性 F16 保留 >1.0 高光与负值；CPU vs GPU 像素误差 **mean |Δ| ≤ 1e-3**。
@@ -126,6 +127,8 @@
     - macOS Metal / Windows DX12 Fit(2048) 热滑块中位延迟 **≤ 50 ms**；
     - 完整释放链执行后，macOS `phys_footprint` / Windows 进程工作集回落至初始基线 + 50 MiB 以内；
     - 人为触发 Rust 内部 panic 测试时，C ABI 稳定返回错误码、.NET 进程 0 崩溃。
+- **macOS 验收结果**：`Tools/RawDevelopNativeCheck` 在 Sony / Canon / Nikon / Fujifilm 真实 RAW 上均通过，三种输出均确认真实 GPU 参与；Fit(2048) 热滑块中位 19.41–23.94 ms，CPU/GPU mean |Δ| ≤ 2.97e-7，释放后 `phys_footprint` 增量 −0.27–0.92 MiB；上游色彩套件 23 PASS / 0 FAIL，项目双版契约与 Windows 类型检查通过。量化来源与指标入库 `Fixtures/rawdevelop/macos-m2-baseline.json`。Windows DX12 仍需 Windows 本机执行同一门禁。
+- **ACR 对照边界**：Adobe Color 的基础 DCP 未携带 `ProfileToneCurve`，按 D6 走 sRGB `Approximated`；实测默认与调色 sidecar 未达到 `VerifiedAgainstACR` 阈值，结果同基线 JSON 如实登记，不宣称通过原厂等价验收。
 
 ### `RD-M3`：共享会话层、内存纳管与缓存协同（B1–B3）
 - **交付**：

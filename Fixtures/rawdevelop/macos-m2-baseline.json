@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "backend": "Metal",
+  "renderView": "Fit",
+  "cpuGpuMeanAbsLimit": 0.001,
+  "cpuGpuMaxAbsLimit": 0.001,
+  "hotSliderMedianMsLimit": 50,
+  "memoryDeltaMiBLimit": 50,
+  "samples": [
+    {
+      "brand": "Sony",
+      "source": {
+        "kind": "repository-fixture",
+        "path": "Fixtures/raw/A7C01489.ARW",
+        "license": "project-fixture"
+      },
+      "sha256": "59BCE2EC8A74C5A0D72EB5654DE07FF3ED526179B1E201C532BE2B2652D09363",
+      "passed": true,
+      "pixelParity": {
+        "linearScRgbRgba16Float": {
+          "meanAbsRgb": 2.9668313899930505e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgba16Float": {
+          "meanAbsRgb": 2.03226784923326e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgb16": {
+          "meanAbsRgb": 1.872068875018539e-07,
+          "maxAbs": 1.525902189680739e-05,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        }
+      },
+      "hotSlider": {
+        "fitLongEdge": 2048,
+        "medianMs": 21.3048,
+        "allFramesOnGpu": true
+      },
+      "memory": {
+        "metric": "phys_footprint",
+        "deltaMiB": -0.203125,
+        "thresholdMiB": 50
+      },
+      "exports": {
+        "jpeg": true,
+        "tiff16WithIccAndExif": true
+      }
+    },
+    {
+      "brand": "Canon",
+      "source": {
+        "kind": "raw.pixls.us",
+        "url": "https://raw.pixls.us/getfile.php/4659/nice/Canon - EOS R6 - 3:2.CR3",
+        "license": "CC0-1.0",
+        "make": "Canon",
+        "model": "EOS R6"
+      },
+      "sha256": "74ABB0A113D075AD9887A058082F40DD2A938C4813A08474D82356F11A027778",
+      "passed": true,
+      "pixelParity": {
+        "linearScRgbRgba16Float": {
+          "meanAbsRgb": 2.482798558642554e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgba16Float": {
+          "meanAbsRgb": 2.2478467208549076e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgb16": {
+          "meanAbsRgb": 1.9389284776977867e-07,
+          "maxAbs": 1.525902189680739e-05,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        }
+      },
+      "hotSlider": {
+        "fitLongEdge": 2048,
+        "medianMs": 21.037,
+        "allFramesOnGpu": true
+      },
+      "memory": {
+        "metric": "phys_footprint",
+        "deltaMiB": -0.265625,
+        "thresholdMiB": 50
+      },
+      "exports": {
+        "jpeg": true,
+        "tiff16WithIccAndExif": true
+      }
+    },
+    {
+      "brand": "Nikon",
+      "source": {
+        "kind": "raw.pixls.us",
+        "url": "https://raw.pixls.us/getfile.php/7737/nice/Nikon - Z5_2 - 8bit compressed (3:2).NEF",
+        "license": "CC0-1.0",
+        "make": "Nikon",
+        "model": "Z5_2"
+      },
+      "sha256": "196971EA960CFA6F5C0A19CEBE515AC118E079C57CEEEF850AB3A4995DC7D20F",
+      "passed": true,
+      "pixelParity": {
+        "linearScRgbRgba16Float": {
+          "meanAbsRgb": 2.436332572124105e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgba16Float": {
+          "meanAbsRgb": 1.936713971000962e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgb16": {
+          "meanAbsRgb": 1.9454833407055387e-07,
+          "maxAbs": 1.525902189675188e-05,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        }
+      },
+      "hotSlider": {
+        "fitLongEdge": 2048,
+        "medianMs": 23.9413,
+        "allFramesOnGpu": true
+      },
+      "memory": {
+        "metric": "phys_footprint",
+        "deltaMiB": 0.15625,
+        "thresholdMiB": 50
+      },
+      "exports": {
+        "jpeg": true,
+        "tiff16WithIccAndExif": true
+      }
+    },
+    {
+      "brand": "Fujifilm",
+      "source": {
+        "kind": "raw.pixls.us",
+        "url": "https://raw.pixls.us/getfile.php/4190/nice/Fujifilm - X-S10 - 14bit 14bit compressed (3:2).RAF",
+        "license": "CC0-1.0",
+        "make": "Fujifilm",
+        "model": "X-S10"
+      },
+      "sha256": "9419D1408EBF850395E5DD563BEB96309466546252CAF541466034C9CB7E9724",
+      "passed": true,
+      "pixelParity": {
+        "linearScRgbRgba16Float": {
+          "meanAbsRgb": 2.655175169483774e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgba16Float": {
+          "meanAbsRgb": 2.3307155395329056e-07,
+          "maxAbs": 0.00048828125,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        },
+        "displayP3Rgb16": {
+          "meanAbsRgb": 2.0341924867440046e-07,
+          "maxAbs": 1.525902189680739e-05,
+          "cpuFlags": 0,
+          "gpuFlags": 1
+        }
+      },
+      "hotSlider": {
+        "fitLongEdge": 2048,
+        "medianMs": 19.4135,
+        "allFramesOnGpu": true
+      },
+      "memory": {
+        "metric": "phys_footprint",
+        "deltaMiB": 0.921875,
+        "thresholdMiB": 50
+      },
+      "exports": {
+        "jpeg": true,
+        "tiff16WithIccAndExif": true
+      }
+    }
+  ],
+  "acrApproximated": {
+    "verifiedAgainstAcr": false,
+    "reason": "The base DCP has no ProfileToneCurve, so the public sRGB fallback is classified Approximated.",
+    "comparisons": [
+      {
+        "case": "A6703210_default_std_ac",
+        "mean": 14.931577430805943,
+        "p95": 25.08,
+        "max": 58.14
+      },
+      {
+        "case": "A6703210_actual_sidecar",
+        "mean": 13.700127591803877,
+        "p95": 27.55,
+        "max": 98.6
+      },
+      {
+        "case": "A6703217_default_std_ac",
+        "mean": 23.002927819388734,
+        "p95": 34.0,
+        "max": 89.02
+      },
+      {
+        "case": "A6703217_actual_noai",
+        "mean": 26.83146308557366,
+        "p95": 44.31,
+        "max": 99.96
+      }
+    ]
+  }
+}

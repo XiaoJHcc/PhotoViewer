@@ -1,0 +1,455 @@
+//! The per-pixel stages: tone, the color mixer and color grading, then the finish into sRGB.
+use super::*;
+use crate::develop::effects::EffectsRendering;
+
+/// A pixel's mask adjustments and the render's constants for them.
+#[derive(Clone, Copy)]
+pub(crate) struct Local<'a> {
+    pub(crate) delta: &'a LocalDelta,
+    pub(crate) math: &'a LocalMath,
+}
+pub(super) fn process_pixel(
+    p: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    camera: Camera,
+    pos: [f32; 2],
+    local: Option<Local>,
+) -> [f32; 3] {
+    let (scene, clarity_lum) = scene_input(p, r, lut, camera, local);
+    if lut.output == PixelOutput::SceneInput {
+        return scene;
+    }
+    let scene = if lut.output == PixelOutput::AutoBasis {
+        auto_basis(scene, r, lut)
+    } else {
+        scene_stage(scene, clarity_lum, r, lut, pos, local)
+    };
+    if lut.output == PixelOutput::SceneOutput {
+        return scene;
+    }
+    if let Some(hdr) = &lut.hdr {
+        return hdr.finish(scene, r, lut, local.map(|l| l.delta));
+    }
+    let rgb = profile_stage(scene, r, lut);
+    color_stage(rgb, r, lut, local.map(|l| l.delta))
+}
+/// Point-wise per-pixel development for 3D `.cube` LUT baking: runs S1–S4 and the
+/// full color, curve, look, and grading stages without spatial neighborhoods (no
+/// spatial Laplacian base, Clarity, Dehaze, or masks).
+pub(crate) fn process_pixel_pointwise(
+    p: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    camera: Camera,
+) -> [f32; 3] {
+    let (scene, lum) = scene_input(p, r, lut, camera, None);
+    let gain = lut.local.as_ref().map_or(1., |map| map.point_gain(lum));
+    let scene = lut.scene.global.apply(scene.map(|v| v * gain));
+    let rgb = profile_stage(scene, r, lut);
+    color_stage(rgb, r, lut, None)
+}
+/// Camera sample to linear display RGB after the camera profile's look and tone curve,
+/// through the scene stages S1–S4 (see `docs/scene-tone-stage.md`).
+pub(super) fn tone_stage(
+    p: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    camera: Camera,
+    pos: [f32; 2],
+    local: Option<Local>,
+) -> [f32; 3] {
+    let (scene, clarity_lum) = scene_input(p, r, lut, camera, local);
+    profile_stage(scene_stage(scene, clarity_lum, r, lut, pos, local), r, lut)
+}
+/// S1/S2 output and the fine luminance on the measurement map's pre-mask basis.
+/// Mask color and Exposure change the rendered pixel, but must not become detail
+/// relative to a map (Clarity blur or Shadows/Highlights local Laplacian base) that
+/// was measured before those mask adjustments.
+fn scene_input(
+    p: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    camera: Camera,
+    local: Option<Local>,
+) -> ([f32; 3], f32) {
+    let color = scene_color(p, r, lut, camera, local);
+    let scene = exposure_stage(color, lut, local);
+    let clarity_scene = if lut.local.is_some()
+        && local.is_some_and(|l| {
+            local::uses(
+                l.delta,
+                &[
+                    slot::TEMPERATURE,
+                    slot::TINT,
+                    slot::EXPOSURE,
+                    slot::COLOR,
+                    slot::COLOR + 1,
+                    slot::COLOR + 2,
+                ],
+            )
+        }) {
+        let color = if local.is_some_and(|l| local::uses(l.delta, &[slot::TEMPERATURE, slot::TINT]))
+        {
+            scene_color(p, r, lut, camera, None)
+        } else {
+            color
+        };
+        exposure_stage(color, lut, None)
+    } else {
+        scene
+    };
+    (scene, crate::develop::scene_tone::luminance(clarity_scene))
+}
+/// S1: a camera sample's scene color: a scanned negative's conversion to a positive
+/// (`develop::negative`), white balance (a mask's too), the profile's matrix and
+/// HueSatMap, and Camera Calibration. Linear, sRGB primaries.
+pub(super) fn scene_color(
+    p: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    camera: Camera,
+    local: Option<Local>,
+) -> [f32; 3] {
+    let p = camera.negative.as_ref().map_or(p, |n| n.apply(p));
+    let wb = local.map_or([1.; 3], |l| l.math.white_balance_gain(l.delta));
+    // Not `min`, which would turn a NaN sample into the clip.
+    let held = |c: usize| {
+        if p[c] > camera.clip[c] {
+            camera.clip[c]
+        } else {
+            p[c]
+        }
+    };
+    let p = std::array::from_fn(|c| held(c) * r.wb[c] * wb[c]);
+    let color = r.profile.as_ref().map_or_else(
+        || mul(camera.matrix, p),
+        |profile| {
+            profile.camera_color_with_clamp(
+                p,
+                camera.matrix,
+                r.temperature,
+                camera.open_gamut_clamp,
+            )
+        },
+    );
+    lut.calibration.apply(color)
+}
+/// S2: Exposure (a mask's and its color too), in linear Rec.2020. Returns linear
+/// ProPhoto RGB, unclamped: the scene tone stage's input. The black point is the scene
+/// tone stage's, as Camera Raw's does not follow the camera's baseline exposure.
+pub(super) fn exposure_stage(color: [f32; 3], lut: &CurveSet, local: Option<Local>) -> [f32; 3] {
+    let exposure = local.map_or(0., |l| l.delta[slot::EXPOSURE]);
+    let mut rgb = mul(TO_2020, color).map(|v| v * lut.exposure_gain * exposure.exp2());
+    if let Some(l) = local {
+        let strength = match lut.hdr {
+            Some(_) => local::color_hdr_strength(rgb),
+            None => 1.,
+        };
+        for (c, v) in rgb.iter_mut().enumerate() {
+            *v *= (l.delta[slot::COLOR + c] * strength).exp2();
+        }
+    }
+    mul(crate::camera_profiles::RGB_TO_PRO, mul(FROM_2020, rgb))
+}
+/// S3: the scene tone stage, on linear ProPhoto RGB, unclamped: Shadows, Highlights and
+/// Clarity as a gain from the photo's map at sample position `pos`, then Dehaze (with the
+/// photo's haze at `pos`) and the
+/// global curves.
+pub(super) fn scene_stage(
+    pro: [f32; 3],
+    clarity_lum: f32,
+    r: &Recipe,
+    lut: &CurveSet,
+    pos: [f32; 2],
+    local: Option<Local>,
+) -> [f32; 3] {
+    let gain = match &lut.local {
+        Some(map) => {
+            let sliders = local
+                .filter(|l| local::uses(l.delta, &[slot::SHADOWS, slot::HIGHLIGHTS, slot::CLARITY]))
+                .map(|l| {
+                    [
+                        r.shadows + l.delta[slot::SHADOWS],
+                        r.highlights + l.delta[slot::HIGHLIGHTS],
+                        r.effects.clarity + l.delta[slot::CLARITY],
+                    ]
+                });
+            match sliders {
+                Some(sliders) => map.gain_with(pos[0], pos[1], clarity_lum, sliders),
+                None => map.gain(pos[0], pos[1], clarity_lum),
+            }
+        }
+        None => 1.,
+    };
+    lut.scene
+        .apply(pro.map(|v| v * gain), pos, gain, local.map(|l| l.delta))
+}
+/// In place of S3 for Auto tone's measurement (`PixelOutput::AutoBasis`): the DNG SDK's
+/// exposure ramp at its default Shadows, with its black at 0.0015 × 2^exposure (none
+/// under a profile whose DefaultBlackRender is None, or for a print), as RAWmakase
+/// rendered the default before the scene tone stage.
+fn auto_basis(pro: [f32; 3], r: &Recipe, lut: &CurveSet) -> [f32; 3] {
+    let black = match r.profile.as_ref().map(|p| p.black_render()) {
+        _ if lut.print => 0.,
+        Some(crate::camera_profiles::BlackRender::None) => 0.,
+        _ => 0.0015 * (r.exposure + r.camera_exposure).exp2(),
+    };
+    let black = black.clamp(0., 0.5);
+    let slope = 1. / (1. - black);
+    let radius = (0.5 * black).min(1. / 16. / slope);
+    let q = if radius > 0. {
+        slope / (4. * radius)
+    } else {
+        0.
+    };
+    // The ramp ran on Rec.2020 channels.
+    let wide = mul(TO_2020, mul(crate::camera_profiles::PRO_TO_RGB, pro)).map(|x| {
+        if x <= black - radius {
+            0.
+        } else if x >= black + radius {
+            (x - black) * slope
+        } else {
+            q * (x - (black - radius)).powi(2)
+        }
+    });
+    mul(crate::camera_profiles::RGB_TO_PRO, mul(FROM_2020, wide))
+}
+/// S4: RAW SDR Saturation, the profile's look tables, RAW SDR Vibrance and the
+/// profile's tone curve, from linear ProPhoto RGB to linear sRGB-primaries display
+/// RGB. Without a profile, a scene-referred shoulder anchored at 18% middle gray,
+/// on luminance. A print ([`CurveSet::print`]) gets neither curve.
+pub(super) fn profile_stage(pro: [f32; 3], r: &Recipe, lut: &CurveSet) -> [f32; 3] {
+    let pro = crate::develop::color_mixer::apply_raw_saturation(pro, lut.raw_saturation);
+    let vibrance = |p: [f32; 3]| lut.raw_vibrance.as_ref().map_or(p, |v| v.apply(p));
+    match &r.profile {
+        Some(profile) if lut.print => profile.finish_without_tone(pro, vibrance),
+        Some(profile) if lut.rendered_tone => profile.finish_rendered(pro),
+        Some(profile) => profile.finish_with(pro, vibrance),
+        // Held to 0–1 as `finish_without_tone` holds it, so a print renders as through
+        // the camera matrix's profile.
+        None if lut.print => mul(
+            crate::camera_profiles::PRO_TO_RGB,
+            vibrance(pro).map(|v| v.clamp(0., 1.)),
+        ),
+        None => {
+            let rgb = mul(crate::camera_profiles::PRO_TO_RGB, vibrance(pro));
+            let y = crate::color::luminance(rgb).max(1e-8);
+            let x = y.max(0.);
+            rgb.map(|v| v * (x / (x + 0.82)) / y)
+        }
+    }
+}
+/// The tone curves, the color mixer and Point Color: linear display RGB as Point
+/// Color leaves it, and Visualize Range's selection.
+fn mixer_stage(
+    rgb: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    local: Option<&LocalDelta>,
+) -> crate::develop::point_color::Rendered {
+    let sampled = |color| crate::develop::point_color::Rendered {
+        color,
+        selection: None,
+    };
+    if lut.output == PixelOutput::CurveInput {
+        return sampled(curve_input(rgb, r, lut, local));
+    }
+    let rgb = apply_reference_curves(rgb, r, lut, local);
+    // Lightroom grades after the tone curves: a faded point curve changes which tones
+    // count as shadows. The measured color mixer, after the tone curves, matches
+    // Lightroom references with point curves.
+    if lut.output == PixelOutput::MixerInput {
+        return sampled(mul(crate::camera_profiles::RGB_TO_PRO, rgb));
+    }
+    let rgb = lut.mixer.as_ref().map_or(rgb, |m| m.apply(rgb));
+    // Point Color works where the mixer does, in HSV of linear ProPhoto RGB.
+    match &lut.point_colors {
+        Some(p) => {
+            let out = p.render_prophoto(mul(crate::camera_profiles::RGB_TO_PRO, rgb));
+            crate::develop::point_color::Rendered {
+                color: mul(crate::camera_profiles::PRO_TO_RGB, out.color),
+                selection: out.selection,
+            }
+        }
+        None => crate::develop::point_color::Rendered {
+            color: rgb,
+            selection: None,
+        },
+    }
+}
+/// Basic curves, point curves, color controls and output encoding.
+pub(super) fn color_stage(
+    rgb: [f32; 3],
+    r: &Recipe,
+    lut: &CurveSet,
+    local: Option<&LocalDelta>,
+) -> [f32; 3] {
+    let mixed = mixer_stage(rgb, r, lut, local);
+    let rgb = mixed.color;
+    match lut.output {
+        PixelOutput::PointColor => return mul(crate::camera_profiles::RGB_TO_PRO, rgb),
+        PixelOutput::CurveInput | PixelOutput::MixerInput => return rgb,
+        PixelOutput::Display
+        | PixelOutput::DisplayExtendedSrgb
+        | PixelOutput::DisplayLinearRec2020
+        | PixelOutput::ColorInput
+        | PixelOutput::AutoBasis => {}
+        PixelOutput::SceneInput | PixelOutput::SceneOutput => {
+            unreachable!("process_pixel returns the scene stage's taps")
+        }
+    }
+    if let Some(grid) = &lut.gray_grid {
+        return black_white_stage(rgb, grid, r, lut, local, mixed.selection);
+    }
+    let rgb = toning(rgb, lut);
+    let mut lab = srgb_to_lab(rgb);
+    if let Some(d) = local {
+        lab = local::hue_saturation(d, lab);
+    }
+    if lut.output == PixelOutput::ColorInput {
+        return lab;
+    }
+    let extended = lut.output == PixelOutput::DisplayExtendedSrgb;
+    if lut.color_adjustments {
+        lab = adjust_color(lab, r, !extended);
+    } else if !extended {
+        // Identity color controls need no hue angle or trigonometry.
+        lab[0] = lab[0].clamp(0., 1.);
+    }
+    if lut.output == PixelOutput::DisplayLinearRec2020 {
+        return crate::color::rec2020::srgb_to_rec2020(lab_to_srgb(lab));
+    }
+    if lut.output == PixelOutput::DisplayExtendedSrgb {
+        return lab_to_srgb(lab).map(srgb_encode);
+    }
+    let out = finish_color_in(lab, lut.space);
+    // Visualize Range grays what the swatch leaves out after every color control, so
+    // none of them tints it.
+    mixed
+        .selection
+        .map_or(out, |w| crate::develop::point_color::visualize(out, w))
+}
+/// What follows the color mixer on linear display RGB: a look's RGB table, color
+/// grading and an HDR edit's SDR rendition sliders.
+fn toning(rgb: [f32; 3], lut: &CurveSet) -> [f32; 3] {
+    // A look's RGB table: after the color mixer, before color grading, as Camera
+    // Raw 18.7 applies it (also after the user's tone curves and Saturation).
+    let rgb = lut.rgb_table.as_ref().map_or(rgb, |t| t.apply(rgb));
+    let rgb = lut.grade.as_ref().map_or(rgb, |g| g.apply(rgb));
+    // The SDR rendition's sliders change the finished rendition's luminance.
+    lut.sdr_rendition.as_ref().map_or(rgb, |t| t.apply(rgb))
+}
+/// The Oklab color controls after the measured mixer: the hue angle round trip and
+/// Defringe, with the lightness clipped to 0–1 unless `clamp_l` is false for an
+/// extended-range output.
+pub(super) fn adjust_color(mut lab: [f32; 3], r: &Recipe, clamp_l: bool) -> [f32; 3] {
+    // HSL, Saturation and Vibrance render in the measured color mixer; Defringe works
+    // here, on the color's Oklab hue, as the black & white mix does.
+    let chroma = lab[1].hypot(lab[2]);
+    let hue = lab[2].atan2(lab[1]).rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+    let angle = hue * std::f32::consts::TAU;
+    if clamp_l {
+        lab[0] = lab[0].clamp(0., 1.);
+    }
+    lab[1] = angle.cos() * chroma;
+    lab[2] = angle.sin() * chroma;
+    r.effects.defringe_color(lab, hue)
+}
+/// [`color_stage`]'s end for a black & white render. Camera Raw 18.7 converts the
+/// color to gray first and then applies a look's RGB table and color grading to the
+/// gray, so a color table or grading tones it (#1187;
+/// docs/color-mixer.md#black--white). The color the gray is mixed from has a
+/// mask's Hue and Saturation and Defringe, as before.
+pub(super) fn black_white_stage(
+    rgb: [f32; 3],
+    grid: &[[f32; 3]],
+    r: &Recipe,
+    lut: &CurveSet,
+    local: Option<&LocalDelta>,
+    selection: Option<f32>,
+) -> [f32; 3] {
+    let mut lab = srgb_to_lab(rgb);
+    if let Some(d) = local {
+        lab = local::hue_saturation(d, lab);
+    }
+    if lut.output == PixelOutput::ColorInput {
+        return lab;
+    }
+    let extended = lut.output == PixelOutput::DisplayExtendedSrgb;
+    let lab = adjust_color(lab, r, !extended);
+    // Linear sRGB, so the gray's Oklab lightness is the cube root of its luminance.
+    // Above-white gray keeps its luminance in an extended render.
+    let gray = crate::develop::black_white::gray(grid, lab_to_srgb(lab));
+    let gray = if extended { gray } else { gray.clamp(0., 1.) };
+    let lab = if lut.rgb_table.is_none() && lut.grade.is_none() && lut.sdr_rendition.is_none() {
+        [gray.cbrt(), 0., 0.]
+    } else {
+        let mut lab = srgb_to_lab(toning([gray; 3], lut));
+        if !extended {
+            lab[0] = lab[0].clamp(0., 1.);
+        }
+        lab
+    };
+    if lut.output == PixelOutput::DisplayLinearRec2020 {
+        return crate::color::rec2020::srgb_to_rec2020(lab_to_srgb(lab));
+    }
+    if lut.output == PixelOutput::DisplayExtendedSrgb {
+        return lab_to_srgb(lab).map(srgb_encode);
+    }
+    let out = finish_color_in(lab, lut.space);
+    selection.map_or(out, |w| crate::develop::point_color::visualize(out, w))
+}
+/// The color stage's end, after the color controls and Defringe: each channel
+/// clipped into sRGB on its own, as Camera Raw's conversion does
+/// (docs/color-pipeline.md#out-of-gamut-colors). Returns encoded sRGB.
+pub(super) fn finish_color(lab: [f32; 3]) -> [f32; 3] {
+    lab_to_srgb(lab).map(|v| srgb_encode(v.clamp(0., 1.)).clamp(0., 1.))
+}
+/// [`finish_color`] into `space`: the unclipped linear sRGB through `space`'s matrix,
+/// each channel clipped to 0–1 there and encoded with its curve
+/// (docs/color-pipeline.md#export-color-spaces).
+pub(super) fn finish_color_in(lab: [f32; 3], space: crate::color::OutputSpace) -> [f32; 3] {
+    match space {
+        crate::color::OutputSpace::Srgb => finish_color(lab),
+        space => space.from_srgb_linear(lab_to_srgb(lab)),
+    }
+}
+
+/// What the per-pixel stage hands back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PixelOutput {
+    /// The finished, encoded color.
+    #[default]
+    Display,
+    /// The finished color encoded with the sRGB curve without clipping to 0–1:
+    /// negative and above-white values stay in the output, for extended-range
+    /// output conversion after finishing.
+    DisplayExtendedSrgb,
+    /// Unclipped linear Rec. 2020 D65 right before output encoding: the common input
+    /// for `display`-stage extension filters across sRGB, Adobe RGB, and ProPhoto exports.
+    DisplayLinearRec2020,
+    /// Linear ProPhoto RGB after the swatches already there: what Point Color's
+    /// dropper samples.
+    PointColor,
+    /// The tone curves' input: each channel of encoded ProPhoto RGB after Contrast, a
+    /// mask's tone and Levels, before the parametric and point curves. The Tone
+    /// Curve's Targeted Adjustment Tool samples its luma, and its histogram counts it.
+    CurveInput,
+    /// Linear ProPhoto RGB where the color mixer works, after the tone curves: what
+    /// the Color Mixer's Targeted Adjustment Tool samples.
+    MixerInput,
+    /// Oklab where the color controls and the black & white mix take a color's hue
+    /// to weigh their bands.
+    ColorInput,
+    /// Linear ProPhoto RGB entering the scene tone stage (S3): after white balance,
+    /// the profile's matrix and HueSatMap, Calibration, Exposure and the black point.
+    SceneInput,
+    /// Linear ProPhoto RGB leaving the scene tone stage, before the profile's look and
+    /// tone curve: where Camera Raw's renders of a linear-profile DNG compare.
+    SceneOutput,
+    /// The finished color with the DNG exposure ramp in place of the scene tone stage:
+    /// the render Auto tone's fit measured (docs/tone-controls.md#auto), kept so Auto
+    /// gives the same results.
+    AutoBasis,
+}

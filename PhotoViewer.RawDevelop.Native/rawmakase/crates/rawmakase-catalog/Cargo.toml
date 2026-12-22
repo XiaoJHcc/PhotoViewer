@@ -1,0 +1,44 @@
+[package]
+name = "rawmakase-catalog"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "RAWmakase's catalog: photos, folders, collections and edits in SQLite, and Lightroom import, without the RAW decoders, the renderer or the GUI"
+license.workspace = true
+publish = false
+
+[features]
+# The file system's, model's and file formats' fixtures, for tests that share them.
+test-support = ["rawmakase-fs/test-support", "rawmakase-model/test-support", "rawmakase-interop/test-support"]
+# Commits that reach the operating system without waiting for the disk
+# (`synchronous=OFF`), as this crate's own unit tests make them, for the tests
+# of crates that build catalogs: only their dev-dependencies turn it on, so no
+# shipping build has it. A test that measures the shipping flush (the ignored
+# `file_ops_throughput`) must run in a `cargo test` that builds none of them.
+unsynced-commits = []
+
+[dependencies]
+rawmakase-cancel = { path = "../rawmakase-cancel", version = "0.1.0" }
+rawmakase-fs = { path = "../rawmakase-fs", version = "0.1.0" }
+rawmakase-interop = { path = "../rawmakase-interop", version = "0.1.0" }
+rawmakase-model = { path = "../rawmakase-model", version = "0.1.0" }
+anyhow.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+image.workspace = true
+rusqlite = { version = "0.43.0", features = ["bundled", "hooks"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json.workspace = true
+sha2.workspace = true
+unicode-normalization.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+# Counting commits, for the throughput tests.
+rusqlite = { version = "0.43.0", features = ["bundled", "hooks"] }
+rawmakase-fs = { path = "../rawmakase-fs", version = "0.1.0", features = ["test-support"] }
+rawmakase-interop = { path = "../rawmakase-interop", version = "0.1.0", features = ["test-support"] }
+rawmakase-model = { path = "../rawmakase-model", version = "0.1.0", features = ["test-support"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,290 @@
+# Masking
+
+Status: experimental and early. It works, but the local sliders are not measured
+against Lightroom yet, and details may change.
+
+The Masking tool (Shift+W) works like Lightroom Classic's Masking panel for the
+masks that need no AI model: Brush, Linear Gradient, Radial Gradient, Color Range and
+Luminance Range, plus **Select Subject**, **Select Sky**, **Select Background** and
+**Select Object**, which run models on this computer (below). People and Depth masks
+are not implemented yet.
+
+## Select Subject, Sky, Background and Objects
+
+Four tiles above the Create row (Subject, Sky, Background and Object; also in each
+mask's Add, Subtract and Intersect menus) make a mask from the photo, with models
+running on this computer. Subject, Sky and Background take one click. The result is one named mask and one History step with
+neutral sliders and its overlay shown.
+
+- **Subject** is the people and animals in the photo (as many as there are, up to
+  eight). A panoptic model (DETR, trained on COCO) finds each one; Segment Anything 2 is
+  then asked for each with its box, points inside it and points on the others, the
+  drawing that agrees best with what DETR found is kept, and the edge is moved onto the
+  photo's own (no halo under a local adjustment). It
+  knows nothing else: for a sign, a car or a rocket it says "No person or animal found"
+  and offers **Click the subject…**.
+- **Sky** is where a scene-parsing model (UperNet with ConvNeXt, trained on ADE20K) says
+  the sky is, pixel by pixel, with the edge moved onto the photo's own. Where the
+  same model sees a tree crown, leafy or bare, the photo's colors find the sky between
+  its branches and twigs, and the large sky behind them; where it is sure of a fence,
+  railing or bridge truss, they find the small gaps between the struts. Everywhere else
+  (buildings, land, open sky and its clouds, and whatever it cannot name) the model's
+  answer stands. Over and beside water neither applies, so a lake reflecting
+  the sky or the water between reeds is left out by the model and not by its colors.
+  Under a night sky neither applies either: the sky is as dark as the trees and water
+  below it, and the colors cannot tell them apart.
+  The colors ease in and out over tens of pixels where the kinds meet, so there is no
+  seam. "No sky found" when less than 1% of the frame is sky.
+- **Background** is the subject inverted as a component, so adding a brush to it still
+  adds coverage.
+- **Object** is whatever you point at, picked on the photo with Subject's models
+  (Segment Anything 2 alone, so it shares their download). Like a gradient, the tile
+  waits for the photo; while an Object component is selected, the photo picks it:
+  - a **click** or a **dragged box** selects a part, replacing what was selected;
+  - **Shift-click** or **Shift-drag** adds another part, so a row of windows is one
+    Object;
+  - **Alt-click** or **Alt-drag** deselects: what the model finds there is taken out,
+    so a sleeve comes off a shirt, or one cow out of a herd. The component's
+    **Select | Deselect** switch makes every click and box deselect, as the brush's
+    Paint | Erase does, and Alt switches for the moment, as it does on the brush.
+    What is left of an outline the model drew slightly differently the second time
+    (under a tenth of what it was) goes with it.
+  - A floating pill beneath the picked part lets you switch between the model's
+    scopes (tightest to broadest) and open **Refine Edge** for that pick:
+    **Soft** (the default; local color-line matting that preserves fractional
+    coverage for hair, fur, feathers and soft transitions) or **Crisp**
+    (color-guided edge snapping), plus **Expand / Contract** and **Feather Edge**.
+
+  There is no mode to enter or leave: selecting another mask or component, or another
+  tool, ends picking, and Escape stops a tile still waiting for its first part. The
+  parts make one component, as the people Subject finds do, and each is a History step
+  ("Select Object"). Undo and Redo take parts out and put them back. Selecting an
+  Object again splits it into its separate patches, each a part with its own box, so
+  three cows picked together are three parts again. From a mask's Add, Subtract or Intersect menu the parts make one
+  component combined that way, and Background's are inverted together.
+- **Subject**, **Sky** and **Background** are automatic. To fix one, add or subtract
+  an Object from its mask's menu: Subtract › Object, then a click on what should not
+  be there. When no person or animal is found, the card offers **Select Object**
+  instead, inverted for Background.
+- **Regenerate** on a selected automatic component finds it again, replacing only that
+  component's raster. Clean up further with ordinary Add or Subtract brush components.
+
+Setting up: the first use shows a card in place of the tiles with the steps that are
+left, in order, with the finished ones ticked: download the models.
+
+- **On this computer.** The models are downloaded on request, each feature's when it is
+  first used: Subject and Background share Segment Anything 2.1 Hiera small (four files,
+  184 MB) and DETR panoptic (87 MB); Sky has UperNet (one file, 243 MB). Each file is
+  checked against a pinned SHA-256; nothing downloads at startup, on opening a
+  catalog or the drawer, or at an update. They run on the CPU through ONNX Runtime, which
+  ships with every package, Arch included (beside the executable, or in
+  `/usr/lib/rawmakase` on Linux; `make install` from source does not install it, so put
+  `libonnxruntime` in the data folder's `runtime/` or name it in `RAWMAKASE_ORT_LIB`). No photo leaves the
+  computer. **Remove selection model** and **Remove sky model** delete them; saved masks keep
+  working without them or the runtime. The first selection on a photo takes a few seconds;
+  Subject, Background and clicks on the same photo after that are quick, and so is Sky
+  again. Sky is the slower one: on the 8-core AMD Ryzen 7 5800X3D it was measured on, the
+  model and the edge took 4.4 seconds a photo on average over 138 photos (median 4.6 s,
+  at most 6.0 s), the photo's render not included; where a tree crown or a lattice calls
+  for the colors' edge, that is about 0.6 s of it. On Apple Silicon Macs with macOS 15 or
+  later, Sky's network runs on the GPU instead, from a half-precision Core ML form of the
+  same model ([below](#select-sky-on-apples-gpu)): on an M4 Pro, 0.5 s a photo against
+  3.3 s on its CPU (median over 12 photos).
+- **Catalog only.** The result is a raster stored in the catalog, so it needs a catalog
+  photo. Every catalog keeps rasters: one of an earlier format is upgraded when it opens
+  (see [catalogs](catalogs.md)).
+- **What the models see:** the photo at the camera's default crop with the camera
+  rendering (no tone, color, profile or geometry edits; spots and red eye included),
+  about 1280 pixels on the long side—or, for a small dragged box or a click while
+  zoomed in, a crop around that region rendered from the full-resolution photo so
+  fine details (like buttons, earrings or lips) are not lost to downscaling. Sliders and crop edits during
+  or after selecting do not matter; changing spots or red eye meanwhile discards the
+  result, as does any change to the masks' structure (adding, removing, Undo).
+- **Not copied:** masks made from a selection belong to their photo. Copy, Paste and
+  Sync leave them out (and say so), and presets cannot hold them.
+- **Limits:** one 4096-pixel, 8-bit raster per selection. A raster nothing names
+  any more (not the edit, its History, a snapshot or a virtual copy) is deleted one
+  to two weeks later, as the catalog opens
+  ([catalogs](catalogs.md#unused-masks-and-patches)). Grow/shrink and feather are
+  not implemented. Fine hair is as sharp as the 256-pixel mask and the edge refinement
+  make it, not a matting model's. Subject is limited to what DETR was trained to name (people and animals); clicks
+  cover the rest. Sky is as sharp as the model's answer and the edge
+  refinement make it: thin wires are not separated from the sky; dark rock or ceilings
+  can be taken for a night sky, a sea lost in haze for sky, and a thin blown-out gap of
+  sky can be missed. Near a crown or a lattice, a pale fence, a wet rail in fog or the
+  lower part of a trunk can take some of the sky's coverage.
+
+
+### Select Sky on Apple's GPU
+
+ONNX Runtime's CoreML provider can't run Sky's network on the GPU (it fails to build it
+there, and splits it into pieces that run no faster than the CPU), so on Apple Silicon
+with macOS 15 or later the AI masks extension runs a Core ML form of it directly
+(`rawmakase_selection::core_ml`, through `rawmakase_inference::core_ml`). Nothing more is
+downloaded: the repository holds the program, which has no weights
+(`crates/rawmakase-selection/models/core-ml`, written by
+`scripts/models/convert_sky_coreml.py`), and the extension makes the weights from the
+installed `upernet-convnext-base-sky-fp16.onnx` the first time Sky runs. Every weight is one
+of that file's tensors in half precision, as it is or transposed; the result is checked by
+SHA-256. It is compiled for the Mac once and kept in a `core-ml` folder inside the sky
+model's; removing the sky model removes it.
+
+- **One function per input size.** Core ML can't take the network at a size known only
+  when it runs, so the program has one for each of the sizes Select Sky feeds 3:2, 4:3,
+  16:9 and square photos (the long edge at 1024 px, the short one with a pixel either side),
+  sharing one copy of the weights. A photo of another shape, a panorama for one, is selected
+  on the CPU as before.
+- **Fallbacks.** A model that can't be made or a Core ML error lets go of the converted
+  model until the sky model is loaded again: that photo and the later ones are selected on the
+  CPU. A load that outlasts a minute does the same until the extension's program restarts
+  (with the app), since the next would likely hang too. Older macOS and Intel Macs use the
+  CPU.
+- **Same result.** On the conversion's check (macOS's desktop pictures) the sky's
+  probabilities stay within 0.017 of the CPU's, 0.002 on average. On 42 photos with sky, the
+  masks agree with the CPU's at IoU 0.9998 (median), 0.991 at worst. A raster records the
+  same model as on the CPU, as it does when the remote worker answers with CUDA or CoreML.
+- **Measured** on an M4 Pro, 12 photos at the 1280 px the app renders for a selection: the
+  whole selection (network and edge) 0.50 s median (0.28–0.60 s) against 3.32 s
+  (3.00–3.69 s) on the CPU. The first selection after Sky is installed takes about 4 s,
+  making and compiling the model; the first after the app starts, about 0.7 s.
+
+## Using it
+
+- **The drawer**, top to bottom: **New Mask** tiles when the photo has no masks
+  yet; once masks exist, a pinned top section holding the list of masks
+  (scrolling on its own once it grows tall), the compact **New mask** menu and
+  **Overlay** switch beneath the list, and a collapsible tool settings card for
+  the selected part, above an independently scrolling pane of the selected
+  mask's adjustment sliders. When the drawer is too short to leave room for the
+  sliders, it unpins and scrolls as one column. **Done** closes Masking.
+- **Create:** the New Mask tiles, or **K** (Brush), **M** (Linear Gradient),
+  **Shift+M** (Radial Gradient), **Shift+J** (Color Range); what a waiting tool
+  wants is said, briefly, under the tiles when empty or beside Overlay once masks
+  exist (in full on hover). Gradients are drawn by
+  dragging on the photo. Color Range samples the color you click, or the colors in a
+  box you drag over an object; with a Color Range selected, a click or box picks
+  again, and with **Shift** adds a sample, up to five, as in Lightroom (a sixth is
+  refused, keeping the five). Luminance
+  Range starts at the brightest half and has Range and Falloff sliders; click a
+  tone to select tones like it, or drag a box to select the tones in it.
+- **Mask list:** opens with the first mask selected when the photo already has
+  masks. Click to select, click the selected mask again to select none (a clear
+  view of the photo without leaving Masking), double-click to rename, the eye
+  hides a mask's effect. The selected mask expands inline with its parts
+  (components) connected below its chevron by a tree rail, each showing how it combines (`+`,
+  `−`, `∩`) and its own **⋯** menu to invert or delete it, followed by the
+  **Add**, **Subtract** and **Intersect** menus; the mask's **⋯** menu renames,
+  duplicates, inverts, resets edits on, or deletes it. Closed mask rows show their primary part's
+  kind icon (and part count when a mask has more than one) in place of a
+  chevron, switching to a chevron once opened so the icon is not repeated above
+  its parts. A shape waiting to be added
+  to a mask is dropped when another mask, or none, is selected.
+- The **Float Masks** icon moves the list onto the photo once the photo has a
+  mask. Drag the dotted grip in the palette header to move it, or use the
+  **Dock Masks** icon to return the list to the drawer. RAWmakase remembers
+  your choice between launches. The list docks automatically when the photo
+  area is too small. On photos with no masks, the creation tools stay in the
+  drawer.
+- **Part settings and adjustments:** when the selected part has settings
+  of its own (a brush, radial gradient's feather, color or luminance range, or
+  an AI selection's Regenerate / Refine), they appear in a collapsible card
+  pinned in the right drawer; click its header to collapse or re-expand it. A
+  Linear Gradient has no settings of its own, so no card is shown. Below the
+  divider, **Amount** and the local adjustment sliders scroll independently and
+  keep their scroll position when switching masks.
+- **Brush:** **Paint** or **Erase**; drag to paint, and hold **Option/Alt** to
+  erase while painting. There are two painting brushes, **A** and **B**, each
+  keeping its own Size, Feather, Flow and Density (say a large soft one and a small
+  hard one; **/** switches), and Erase keeps its own; Paint goes back to the one
+  last painted with. **Auto Mask** keeps the brush to colors like the one under
+  its centre. **[ ]** or the mouse wheel over the photo sizes the brush (with
+  **Option/Alt**, the Erase brush); **Shift+[ ]** or Shift-scroll sets its feather.
+- **Gradients**, as in Lightroom: drag a linear gradient's pin, or anywhere
+  between its outer lines, to move it, either outer line across it to widen or
+  narrow that side, and its middle line to turn it. Drag a radial gradient's
+  centre, or anywhere inside it, to move it; each square handle on its edge
+  sizes that axis about the centre, the round handles on the inner ellipse set
+  where the feather starts (as the Feather slider does), and a drag just outside
+  the edge turns it. The pointer shows each: a two-way arrow along what a handle
+  sizes, a curved one where a drag turns. Hold **Shift** while drawing for a
+  linear gradient straight across or down the photo, or a radial one that is a
+  circle.
+- **O** toggles the selected mask's red overlay, which is on by default. Painting,
+  erasing, and resetting sliders keep the choice made with **O** or the Show
+  overlay switch. Holding or dragging one of the mask's adjustment sliders (or
+  holding Slider Keys to move one) hides the overlay for the duration of the
+  adjustment so the change shows, then restores your toggle choice when you let
+  go. Hovering a mask's row or pin still previews its overlay.
+- Adjustments sit under **Amount** in four collapsible subsections—**Tone**
+  (Exposure, Contrast, Highlights, Shadows, Whites, Blacks), **Color** (Temp,
+  Tint, Hue, Saturation, Color Hue, Color Sat), **Presence** (Texture, Clarity,
+  Dehaze), and **Detail** (Sharpness, Noise)—following Develop's Solo Mode,
+  with an active indicator and per-group Reset on modified headers. History
+  names them like "Mask 2: Exposure" or "Mask 2: Reset Tone".
+- Clicks that no mask shape needs still zoom and pan; hold **Space** to pan while
+  painting.
+
+## How it renders
+
+- Masks are stored as parameters beside the recipe, like spots (see
+  [retouching](retouching.md)), in image space, so they follow crop, straighten, Transform and lens
+  corrections. Components combine in order: Add takes the larger weight, Subtract
+  removes (not below zero), Intersect takes the smaller; each component and the
+  whole mask can be inverted. When a component is added to an inverted mask, the
+  inversion is folded into the existing parts first (directly onto a single part,
+  by De Morgan's law for Add/Intersect chains, or as a mid-stack inversion
+  boundary—saved as schema 17—when a Subtract or partial-opacity part precedes
+  it) so the new part acts on the visible inverted mask.
+- For every rendered pixel the weight of each mask is evaluated at its image
+  position: gradients analytically, brushes from an image-space raster (at least four
+  pixels per brush radius, up to 2048 on the long side, cached by the strokes), and
+  ranges from the pixel's developed color without local adjustments (Oklab
+  chromaticity for Color Range, Oklab lightness for Luminance Range).
+- A box's Color Range sample is one sample, as in Lightroom: the box's main
+  colors, up to four, each selecting as a click on it would with Refine. They
+  are found by k-means over the box's pixels in the space Color Range compares
+  colors in (from a rendering 768 pixels on its long edge of the photo reduced to
+  twice that, kept for the photo's next box; on a 6 MP decode about 0.15 s, close
+  to a click's sample). A color with less than 15% of the box is left out as
+  background the box took in beside its object. A box's Luminance Range runs
+  from the 5th to the 95th percentile of its
+  lightness. A recipe with a box sample is saved as schema 16, so releases
+  before it refuse the edit rather than drop the area; a catalog keeps catalog
+  version 7, whose earlier readers fail to read such a mask and leave its rows
+  as stored, as with AI Remove spots ([retouching](retouching.md)).
+- A pixel's adjustment is the sum over its masks of weight × Amount × sliders, run
+  through the normal pipeline at the point each global control acts:
+  - Exposure scales the scene values together with the global Exposure, Color tints
+    them.
+  - Highlights, Shadows, Dehaze and Clarity run in the scene tone stage with the
+    global sliders, at the pixel's summed slider values, and Contrast with the
+    global Contrast after the profile curve: a mask covering the whole photo renders
+    like the global slider, as in Camera Raw. A mask's Whites and Blacks are Camera
+    Raw's separate curves, applied after the global ones
+    ([scene-tone-stage.md](scene-tone-stage.md#masks)).
+  - Temp and Tint scale the camera channels by the white balance change of a
+    ±50 mired or ±50 tint shift at ±100.
+  - Texture and Clarity scale the samples by the local-contrast detail the global
+    sliders use.
+  - Hue rotates and Saturation scales Oklab chroma after the color mixer.
+  - Sharpness adds to the finishing sharpening per pixel (below zero it softens);
+    Noise blends in an edge-aware average (positive values only).
+- **GPU:** mask weights (one byte per mask and pixel, up to 16 masks) go to the
+  develop shader, which applies every slider except Texture, Clarity, Sharpness and
+  Noise; those run around it on the CPU. A hardware test checks the GPU against the
+  CPU (largest difference 2e-5). Masks with ranges, Texture, Clarity, Sharpness or
+  Noise sample the photo on the CPU instead of keeping it on the device.
+- Weights are cached per region by the masks' shapes, so dragging a slider reuses
+  them; range masks also depend on the rest of the recipe.
+
+## Not verified against Lightroom
+
+- None of the local sliders have been measured against Camera Raw. Contrast,
+  Highlights, Shadows, Whites, Blacks and Dehaze reuse the global measurements; Temp,
+  Tint, Hue, Saturation, Color, Texture, Clarity, Sharpness and Noise are our own
+  approximations of Lightroom's behaviour.
+- Lightroom's gradient and brush feather profiles, Flow build-up and Auto Mask edge
+  detection are approximations.
+- Color Range's Refine and Luminance Range's smoothness are not calibrated to
+  Lightroom's numbers.
+- Moiré and Defringe local sliders are not implemented.

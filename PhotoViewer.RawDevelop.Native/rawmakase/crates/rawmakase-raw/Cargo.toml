@@ -1,0 +1,33 @@
+[package]
+name = "rawmakase-raw"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "RAWmakase's own RAW decoders in pure Rust: containers, maker notes, sensor codecs, camera facts and embedded previews"
+license.workspace = true
+publish = false
+
+[features]
+# Synthetic codestreams, for other crates' tests.
+test-support = []
+
+[dependencies]
+rawmakase-cancel = { path = "../rawmakase-cancel", version = "0.1.0" }
+rawmakase-tiff = { path = "../rawmakase-tiff", version = "0.1.0" }
+# Deflate-compressed DNG tiles.
+miniz_oxide = "0.9"
+# JPEG XL-compressed DNG tiles (DNG 1.7).
+jxl-oxide = { version = "0.12.6", default-features = false }
+rayon.workspace = true
+# The camera fact tables (data/raw-cameras.toml, raw-matrices.toml), parsed
+# once.
+serde = { version = "1", features = ["derive"] }
+toml.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The buffer a header read in pieces is read into, mapped so that the parts
+# not read take no memory.
+memmap2 = "0.9"
+
+[lints]
+workspace = true

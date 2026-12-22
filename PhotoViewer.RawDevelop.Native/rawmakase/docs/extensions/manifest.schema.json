@@ -1,0 +1,1266 @@
+{
+  "$defs": {
+    "Access": {
+      "additionalProperties": false,
+      "description": "The `[access]` table: what the extension declares it reaches. Shown before\ninstalling and when an update asks for more; not enforced, since an\nextension runs with the user's permissions.",
+      "properties": {
+        "devices": {
+          "default": [],
+          "description": "Kinds of devices it talks to, for example `midi`, `usb`, `camera`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "$ref": "#/$defs/Files",
+          "default": "photos",
+          "description": "Which files it reads and writes."
+        },
+        "network": {
+          "default": false,
+          "description": "Whether it uses the network.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "AppliesTo": {
+      "description": "What a command acts on.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "Nothing in particular.",
+          "type": "string"
+        },
+        {
+          "const": "photo",
+          "description": "The photo open in Develop.",
+          "type": "string"
+        },
+        {
+          "const": "selection",
+          "description": "The Library's selection.",
+          "type": "string"
+        }
+      ]
+    },
+    "Command": {
+      "additionalProperties": false,
+      "description": "A `[[command]]`.",
+      "properties": {
+        "applies-to": {
+          "$ref": "#/$defs/AppliesTo",
+          "default": "none",
+          "description": "What it acts on; the app refuses it when that isn't there."
+        },
+        "id": {
+          "description": "Unique among the extension's commands; registered as\n`<extension>/<id>`.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/Input",
+          "default": "none",
+          "description": "Viewer input it collects before running."
+        },
+        "key": {
+          "description": "Its default key, in the key map's notation (`Ctrl+Alt+F`); the user's\nkey map overrides it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "places": {
+          "description": "The fixed slots it is shown in.",
+          "items": {
+            "$ref": "#/$defs/Place"
+          },
+          "type": "array"
+        },
+        "title": {
+          "description": "The title in menus, the command palette and Preferences > Shortcuts.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "ControlAdapter": {
+      "additionalProperties": false,
+      "description": "A `[[control-adapter]]`.",
+      "properties": {
+        "id": {
+          "description": "Unique among the extension's adapters; control requests name it as\n`<extension>/<id>`.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "launch": {
+          "$ref": "#/$defs/Launch",
+          "default": "app",
+          "description": "Who starts its program."
+        },
+        "name": {
+          "description": "The name shown in Preferences; the id without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ExportDestination": {
+      "additionalProperties": false,
+      "description": "An `[[export-destination]]`: as an export writes its files, the app\nsends them to the program (`export.begin`, `export.file`, `export.end`),\nwhich sends them on: an upload, a web gallery, a printer. The Export\ndialog offers it under Send To.",
+      "properties": {
+        "id": {
+          "description": "Unique among the extension's export destinations.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name Send To lists and the status line says, for example\n`Web Gallery`.",
+          "type": "string"
+        },
+        "name-setting": {
+          "description": "The `text` setting that holds the user's own name for it, from\n`api = 6`: Send To lists it by that name, and only while there is\none. For a destination the user sets up several times, such as the\naccounts of one service; `name` then says which one it is.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "option": {
+          "description": "What the user chooses for each export, drawn under Send To in the\nExport dialog and sent with the files: a `[[setting]]`'s shape, with\nthe controls `text`, `toggle`, `number`, `choice` and `segmented`.",
+          "items": {
+            "$ref": "#/$defs/Setting"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Extension": {
+      "additionalProperties": false,
+      "description": "The `[extension]` table.",
+      "properties": {
+        "api": {
+          "description": "The manifest format it was written for; this version reads [`API`].",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "authors": {
+          "description": "Who wrote it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "description": "One or two sentences for its page in Preferences.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "A PNG in the package, relative to its root.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Reverse-DNS (`dev.jane.analog`), permanent: edits and settings store it.\nOfficial extensions use `rawmakase.*`.",
+          "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+          "type": "string"
+        },
+        "license": {
+          "description": "Its license, an SPDX expression.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The name shown in Preferences.",
+          "type": "string"
+        },
+        "rawmakase": {
+          "description": "The RAWmakase versions it supports, as a semver range (`>=0.6, <0.7`);\nrefused outside them.",
+          "type": "string"
+        },
+        "repository": {
+          "description": "Its source repository, `https://github.com/<owner>/<repo>` for updates.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "The extension's version, semver.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "rawmakase",
+        "api"
+      ],
+      "type": "object"
+    },
+    "Files": {
+      "description": "Which files an extension declares it reaches.",
+      "oneOf": [
+        {
+          "const": "photos",
+          "description": "The photos the app hands it.",
+          "type": "string"
+        },
+        {
+          "const": "any",
+          "description": "Any file the user can read.",
+          "type": "string"
+        }
+      ]
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "description": "A `[[filter]]` contribution (`api = 5`).",
+      "properties": {
+        "buffers": {
+          "description": "Up to 4 named RGBA f32 intermediate buffers for explicit multi-pass graphs.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cpu": {
+          "description": "Required relative package path to the CPU WASM kernel (`.wasm`, max 16 MiB).",
+          "type": "string"
+        },
+        "description": {
+          "description": "Optional short description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry": {
+          "description": "Shorthand 1-pass entry function name (defaults to `\"apply\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gpu": {
+          "description": "Required relative package path to the GPU WGSL kernel (`.wgsl`, max 1 MiB).",
+          "type": "string"
+        },
+        "hdr": {
+          "default": false,
+          "description": "Whether this filter supports HDR edits (`> 1.0` linear Rec. 2020 values).",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Unique kebab-case id within the extension; persisted as `<extension>/<id>`.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterPassKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shorthand 1-pass kind (`\"point\"` or `\"neighbourhood\"`). Mutually exclusive with `[[filter.pass]]`."
+        },
+        "mask-blend": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MaskBlend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Mask compositing mode (`\"auto\"` or `\"kernel\"`). Rejected when `scope = \"global\"`."
+        },
+        "name": {
+          "description": "Display name shown in the filter picker and Develop cards.",
+          "type": "string"
+        },
+        "param": {
+          "description": "Ordered parameter declarations (0..=64).",
+          "items": {
+            "$ref": "#/$defs/FilterParam"
+          },
+          "type": "array"
+        },
+        "params-version": {
+          "default": 1,
+          "description": "Parameter schema version (`>= 1`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pass": {
+          "description": "Explicit multi-pass DAG (1..=8 passes). Mutually exclusive with shorthand `kind`/`reach`.",
+          "items": {
+            "$ref": "#/$defs/FilterPass"
+          },
+          "type": "array"
+        },
+        "reach": {
+          "description": "Shorthand 1-pass reach (required `1..=16` when `kind = \"neighbourhood\"`, `0` for `point`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/FilterScope",
+          "default": "global",
+          "description": "Whether this filter applies globally, to masks, or both."
+        },
+        "stage": {
+          "$ref": "#/$defs/FilterStage",
+          "description": "Pipeline stage (`\"display\"` or `\"finish\"`)."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "stage",
+        "gpu",
+        "cpu"
+      ],
+      "type": "object"
+    },
+    "FilterParam": {
+      "additionalProperties": false,
+      "description": "One parameter declaration inside a `[[filter]]`.",
+      "properties": {
+        "centred": {
+          "description": "Draw a centered bidirectional slider (meaningful for `slider` controls).",
+          "type": "boolean"
+        },
+        "control": {
+          "$ref": "#/$defs/FilterParamControl",
+          "description": "Control type."
+        },
+        "default": {
+          "description": "Default value matching `control`."
+        },
+        "help": {
+          "description": "Optional helper description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Unique kebab-case id within the filter (must start with an ASCII letter\nso its `snake_case` mapping is a valid WGSL/Rust struct field name).",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable label shown in the inspector.",
+          "type": "string"
+        },
+        "section": {
+          "description": "Optional inspector sub-header grouping consecutive parameters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step": {
+          "description": "Optional slider/number step (> 0).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "description": "Optional unit suffix (e.g., `\"%\"`, `\"px\"`, `\"°\"`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visible-when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterParamCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional visibility predicate referencing another parameter of the same filter."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "control",
+        "default"
+      ],
+      "type": "object"
+    },
+    "FilterParamCondition": {
+      "additionalProperties": false,
+      "description": "Visibility condition on a `[[filter.param]]`.",
+      "properties": {
+        "equals": {
+          "description": "The value that parameter must equal for this parameter to be shown."
+        },
+        "param": {
+          "description": "Another parameter's id within the same filter.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "param",
+        "equals"
+      ],
+      "type": "object"
+    },
+    "FilterParamControl": {
+      "description": "Allowed host-drawn control types for a `[[filter.param]]`.\n\nInteractive-only or host-resource controls (`text`, `file`, `folder`, `secret`)\nare intentionally excluded so filter parameters remain pure, packable numeric data.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Floating-point slider in `[min, max]`.",
+          "properties": {
+            "slider": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "slider"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Numeric input in `[min, max]`.",
+          "properties": {
+            "number": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "angle",
+          "description": "Angle in degrees (`f32`).",
+          "type": "string"
+        },
+        {
+          "const": "toggle",
+          "description": "Boolean switch (`u32` `0 | 1` in binary ABI).",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Drop-down option list (`u32` 0-based index in binary ABI).",
+          "properties": {
+            "choice": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "choice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Segmented button list (`u32` 0-based index in binary ABI).",
+          "properties": {
+            "segmented": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "segmented"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "color",
+          "description": "sRGB color `[r, g, b]` in `0..=1` (`vec4<f32>` `[r, g, b, 1.0]` in binary ABI).",
+          "type": "string"
+        },
+        {
+          "const": "curve",
+          "description": "Monotonic curve of 2..=16 `[x, y]` control points in `[0, 1]^2`, evaluated by the\nhost into a 256-sample `f32` LUT in the binary ABI.",
+          "type": "string"
+        }
+      ]
+    },
+    "FilterPass": {
+      "additionalProperties": false,
+      "description": "One pass inside a multi-pass `[[filter]]`.",
+      "properties": {
+        "entry": {
+          "description": "WGSL function name for this pass (called by host wrapper with `(xy: vec2<u32>) -> vec4<f32>`).",
+          "type": "string"
+        },
+        "inputs": {
+          "description": "Input buffer names (`\"src\"` or a buffer written by an earlier pass), 1..=3 entries.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/FilterPassKind",
+          "description": "Spatial access pattern of this pass."
+        },
+        "output": {
+          "description": "Output buffer name (a declared entry in `buffers`, or `\"dst\"` for the final pass only).",
+          "type": "string"
+        },
+        "reach": {
+          "default": 0,
+          "description": "Neighbourhood radius at this pass's own scale (0 for `point`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scale-div": {
+          "default": 1,
+          "description": "Resolution divisor (`1`, `2`, `4`, `8`, or `16`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entry",
+        "kind",
+        "inputs",
+        "output"
+      ],
+      "type": "object"
+    },
+    "FilterPassKind": {
+      "description": "Spatial access pattern of a filter pass.",
+      "oneOf": [
+        {
+          "const": "point",
+          "description": "Single pixel (`reach == 0`).",
+          "type": "string"
+        },
+        {
+          "const": "horizontal",
+          "description": "1D horizontal neighbourhood (`1..=32` at pass scale).",
+          "type": "string"
+        },
+        {
+          "const": "vertical",
+          "description": "1D vertical neighbourhood (`1..=32` at pass scale).",
+          "type": "string"
+        },
+        {
+          "const": "neighbourhood",
+          "description": "2D square neighbourhood (`1..=16` at pass scale).",
+          "type": "string"
+        }
+      ]
+    },
+    "FilterScope": {
+      "description": "Where a `[[filter]]` may be applied.",
+      "oneOf": [
+        {
+          "const": "global",
+          "description": "Global Develop Filters panel only.",
+          "type": "string"
+        },
+        {
+          "const": "mask",
+          "description": "Masking panel (attached to a `MaskGroup`) only.",
+          "type": "string"
+        },
+        {
+          "const": "both",
+          "description": "Both global Develop Filters and masked/local filters.",
+          "type": "string"
+        }
+      ]
+    },
+    "FilterStage": {
+      "description": "Pipeline stage at which a `[[filter]]` executes.",
+      "oneOf": [
+        {
+          "const": "display",
+          "description": "After per-pixel Develop and built-in local adjustments, before sharpening,\nvignette, and grain, in unclipped linear Rec. 2020 D65.",
+          "type": "string"
+        },
+        {
+          "const": "finish",
+          "description": "After built-in sharpening, vignette, and grain, before output encoding,\ncrop, resize, and HDR roll-off, in linear Rec. 2020 D65.",
+          "type": "string"
+        }
+      ]
+    },
+    "Input": {
+      "description": "Viewer input a command collects.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "None.",
+          "type": "string"
+        },
+        {
+          "const": "point",
+          "description": "One click.",
+          "type": "string"
+        },
+        {
+          "const": "points",
+          "description": "Positive and negative clicks.",
+          "type": "string"
+        },
+        {
+          "const": "box",
+          "description": "One dragged box.",
+          "type": "string"
+        },
+        {
+          "const": "prompt",
+          "description": "Clicks and an optional box, refined together.",
+          "type": "string"
+        },
+        {
+          "const": "brush",
+          "description": "A brushed coverage raster.",
+          "type": "string"
+        }
+      ]
+    },
+    "Launch": {
+      "description": "Who starts a control adapter's program.",
+      "oneOf": [
+        {
+          "const": "app",
+          "description": "The app, as the extension's program (MIDI).",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "Something else, such as an AI agent starting an MCP server: the\nprogram isn't supervised by the app and reaches it through the control\nsocket.",
+          "type": "string"
+        }
+      ]
+    },
+    "MaskBlend": {
+      "description": "How a masked filter combines its output with `\"src\"` using the mask coverage.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Host composites `mix(src, dst, clamp(mask * min(mask_amount, 1.0), 0.0, 1.0))`\nafter the filter's final pass.",
+          "type": "string"
+        },
+        {
+          "const": "kernel",
+          "description": "Kernel reads `sample_mask(dx, dy)` and `ctx.mask_amount` directly so spatial\nfilters normalize weights without cross-boundary bleeding.",
+          "type": "string"
+        }
+      ]
+    },
+    "MaskGenerator": {
+      "additionalProperties": false,
+      "description": "A `[[mask-generator]]`: the program turns the photo, and the user's viewer\ninput, into a raster mask's coverage.",
+      "properties": {
+        "id": {
+          "description": "Unique among the extension's mask generators.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "input": {
+          "description": "The viewer input it takes, each kind once: `none` (automatic) and\n`prompt` (picking in parts with clicks and a box). Other kinds are\nrefused until a version that collects them for mask generators.",
+          "items": {
+            "$ref": "#/$defs/Input"
+          },
+          "type": "array"
+        },
+        "prompt-hint": {
+          "description": "The line shown while the user aims with `prompt`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provenance": {
+          "description": "What saved masks record as their source, so a mask finds its generator\nagain to be refined or regenerated: `<extension>/<id>` unless stated.\nOnly `rawmakase.ai-masks` may state anything else, and only `subject`\nor `sky`, the values saved before extensions existed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tile": {
+          "description": "What the mask drawer offers to make a new mask with this generator.",
+          "items": {
+            "$ref": "#/$defs/Tile"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "input"
+      ],
+      "type": "object"
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "description": "A `[[panel]]`.",
+      "properties": {
+        "id": {
+          "description": "Unique among the extension's panels.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "place": {
+          "$ref": "#/$defs/PanelPlace",
+          "description": "Where it is shown."
+        },
+        "title": {
+          "description": "The panel's title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "place"
+      ],
+      "type": "object"
+    },
+    "PanelPlace": {
+      "description": "Where a panel is shown.",
+      "oneOf": [
+        {
+          "const": "develop",
+          "description": "Develop's right column.",
+          "type": "string"
+        },
+        {
+          "const": "library",
+          "description": "The Library's right column.",
+          "type": "string"
+        },
+        {
+          "const": "window",
+          "description": "A window of the extension's own.",
+          "type": "string"
+        },
+        {
+          "const": "preferences",
+          "description": "The extension's page in Preferences > Extensions.",
+          "type": "string"
+        },
+        {
+          "const": "generator",
+          "description": "The drawer of the tool of the `[[retouch-generator]]` that names it.",
+          "type": "string"
+        }
+      ]
+    },
+    "Place": {
+      "description": "A fixed slot of the app's interface a command may be placed in.",
+      "oneOf": [
+        {
+          "const": "library.photo-menu",
+          "description": "The Library's photo menu.",
+          "type": "string"
+        },
+        {
+          "const": "library.toolbar",
+          "description": "The Library's toolbar.",
+          "type": "string"
+        },
+        {
+          "const": "library.auto",
+          "description": "The Library's Auto menu.",
+          "type": "string"
+        },
+        {
+          "const": "develop.auto",
+          "description": "Develop's Auto menu.",
+          "type": "string"
+        },
+        {
+          "const": "develop.tool-strip",
+          "description": "Develop's tool strip.",
+          "type": "string"
+        },
+        {
+          "const": "file.import",
+          "description": "File > Import.",
+          "type": "string"
+        },
+        {
+          "const": "file.export",
+          "description": "File > Export.",
+          "type": "string"
+        },
+        {
+          "const": "extensions.menu",
+          "description": "The extension's own menu under Extensions.",
+          "type": "string"
+        }
+      ]
+    },
+    "Program": {
+      "additionalProperties": false,
+      "description": "The `[program]` table.",
+      "properties": {
+        "path": {
+          "description": "The executable, relative to the package's root, with `/` between\nfolders. On Windows `.exe` is added when the path has no extension.",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/Start",
+          "default": "on-demand",
+          "description": "When it starts."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "RetouchGenerator": {
+      "additionalProperties": false,
+      "description": "A `[[retouch-generator]]`: the program turns a region of the photo and\nthe area the user painted in it into new pixels for that area, such as\nthe area with an object removed. The app keeps the result as a retouch\npatch, which renders without the extension.",
+      "properties": {
+        "description": {
+          "description": "One line of what it is, which its tool's drawer shows below the tabs\nwhile its tab is chosen, when the extension has more than one\ngenerator: for example that it runs on this computer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "Its tool's icon on Develop's rail: an SVG in the package, relative to\nits root. Drawn as RAWmakase's own icons are: a 24-unit square outline\nin white (or `currentColor`), tinted by the app, which has none of its\nown for it.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Unique among the extension's retouch generators; saved patches record\n`<extension>/<id>`.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its mode's name in the AI Retouch tool, for example `AI Remove`.",
+          "type": "string"
+        },
+        "panel": {
+          "description": "The `[[panel]]` (`place = \"generator\"`) its tool's drawer shows, for\nwhat the program needs to know beyond the area: a mode, a prompt. The\nprogram keeps its values (`panel.changed`); the app commits any still\nbeing typed before it sends a request.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uploads": {
+          "description": "Whether it sends the pixels it is given off this computer (to a\nhosted model). The app asks the user once before the first request.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "icon"
+      ],
+      "type": "object"
+    },
+    "Setting": {
+      "additionalProperties": false,
+      "description": "A `[[setting]]`.",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/SettingControl",
+          "description": "How it is edited."
+        },
+        "default": {
+          "description": "Its value until the user changes it, of the control's type."
+        },
+        "help": {
+          "description": "A line of help under it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Unique among the extension's settings.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "name": {
+          "description": "The label shown beside it; the id without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step": {
+          "description": "A slider's step.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "description": "A slider's or a number's unit, for example `%`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visible-when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shown only while another setting has a value, for example a key only\nwhile the service it is for is chosen. Hidden, it keeps its value."
+        }
+      },
+      "required": [
+        "id",
+        "control",
+        "default"
+      ],
+      "type": "object"
+    },
+    "SettingCondition": {
+      "additionalProperties": false,
+      "description": "A `[[setting]]`'s `visible-when`: another of the extension's settings\n(not a secret, whose value the app never shows) and the value it must\nhave.",
+      "properties": {
+        "equals": {
+          "description": "The value it must have, of its control's type."
+        },
+        "setting": {
+          "description": "The other setting's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "setting",
+        "equals"
+      ],
+      "type": "object"
+    },
+    "SettingControl": {
+      "description": "How a setting is edited: a host-drawn control\n([`crate::controls::ControlKind`]) without its value, which is the\nsetting's. Written `control = \"toggle\"` or `control = { slider = [0, 100] }`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number in `[min, max]`.",
+          "properties": {
+            "slider": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "slider"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number typed in, in `[min, max]`.",
+          "properties": {
+            "number": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "angle",
+          "description": "An angle in degrees.",
+          "type": "string"
+        },
+        {
+          "const": "toggle",
+          "description": "On or off.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One of a list, as a drop-down.",
+          "properties": {
+            "choice": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "choice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One of a short list, as buttons.",
+          "properties": {
+            "segmented": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "segmented"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "text",
+          "description": "Text.",
+          "type": "string"
+        },
+        {
+          "const": "color",
+          "description": "An sRGB color, `[r, g, b]`, 0 to 1.",
+          "type": "string"
+        },
+        {
+          "const": "file",
+          "description": "A file chosen in the system's dialog.",
+          "type": "string"
+        },
+        {
+          "const": "folder",
+          "description": "A folder chosen in the system's dialog.",
+          "type": "string"
+        },
+        {
+          "const": "secret",
+          "description": "Text kept secret, such as an API key, from `api = 3`. The app keeps\nits value in the system's credential store, never in\n`extensions.json`, and never shows it again; the program receives it\nas a string, `\"\"` while none is set. Its default is `\"\"`.",
+          "type": "string"
+        }
+      ]
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "A `[[source]]`: the program reports files as they arrive (a watched\nfolder, a tethered camera), and the app adds them to the open catalog, for\neach catalog the user turned the source on for.",
+      "properties": {
+        "id": {
+          "description": "Unique among the extension's sources.",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name shown on the extension's page, for example `Tethered camera`;\nthe id without one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Start": {
+      "description": "When a program starts.",
+      "oneOf": [
+        {
+          "const": "on-demand",
+          "description": "At its first request, and stopped after a while with nothing to do.",
+          "type": "string"
+        },
+        {
+          "const": "with-app",
+          "description": "With the app, running until it quits.",
+          "type": "string"
+        }
+      ]
+    },
+    "Tile": {
+      "additionalProperties": false,
+      "description": "A `[[mask-generator.tile]]`: a shortcut in the mask drawer that asks its\ngenerator for a new mask component.",
+      "properties": {
+        "invert": {
+          "description": "Whether the new component is inverted: Background is an inverted\nSubject.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The tile's name, for example `Background`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A parsed manifest.",
+  "properties": {
+    "access": {
+      "$ref": "#/$defs/Access",
+      "default": {
+        "devices": [],
+        "files": "photos",
+        "network": false
+      },
+      "description": "What it reaches beyond the app, shown before installing."
+    },
+    "command": {
+      "description": "Commands, saved as `<extension>/<command>` in the command registry.",
+      "items": {
+        "$ref": "#/$defs/Command"
+      },
+      "type": "array"
+    },
+    "control-adapter": {
+      "description": "Adapters translating a device or a protocol into commands.",
+      "items": {
+        "$ref": "#/$defs/ControlAdapter"
+      },
+      "type": "array"
+    },
+    "export-destination": {
+      "description": "Destinations an export's files are sent to (a web gallery, an\nupload), from `api = 4`.",
+      "items": {
+        "$ref": "#/$defs/ExportDestination"
+      },
+      "type": "array"
+    },
+    "extension": {
+      "$ref": "#/$defs/Extension",
+      "description": "What the extension is."
+    },
+    "filter": {
+      "description": "Pixel-processing filters (GPU WGSL + CPU WASM), from `api = 5`.",
+      "items": {
+        "$ref": "#/$defs/Filter"
+      },
+      "type": "array"
+    },
+    "mask-generator": {
+      "description": "Generators of raster masks, from `api = 2`.",
+      "items": {
+        "$ref": "#/$defs/MaskGenerator"
+      },
+      "type": "array"
+    },
+    "panel": {
+      "description": "Panels of host-drawn controls the program fills.",
+      "items": {
+        "$ref": "#/$defs/Panel"
+      },
+      "type": "array"
+    },
+    "program": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Program"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The program behind its commands, panels and control adapters."
+    },
+    "retouch-generator": {
+      "description": "Generators of retouch patches (object removal), from `api = 3`.",
+      "items": {
+        "$ref": "#/$defs/RetouchGenerator"
+      },
+      "type": "array"
+    },
+    "setting": {
+      "description": "Settings, shown on the extension's page in Preferences.",
+      "items": {
+        "$ref": "#/$defs/Setting"
+      },
+      "type": "array"
+    },
+    "source": {
+      "description": "Sources of new photos (a watched folder, a tethered camera), from\n`api = 3`.",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "extension"
+  ],
+  "title": "rawmakase-extension.toml",
+  "type": "object"
+}

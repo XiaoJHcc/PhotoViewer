@@ -20,7 +20,7 @@
 
 ```mermaid
 flowchart TD
-    B4["B4 平台适配与共享源 (四端头工程 / PhotoViewer.Shared / PhotoViewer.Apple / PhotoViewer.Heif / Benchmark)"]
+    B4["B4 平台适配与共享源 (四端头工程 / PhotoViewer.Shared / PhotoViewer.Apple / PhotoViewer.Heif / PhotoViewer.RawDevelop.Native / Benchmark)"]
     B3["B3 应用编排与启动装配 (PhotoViewer.Bootstrap / PhotoViewer.ViewModels.*)"]
     B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI)"]
     B1["B1 资源治理与底层引擎 (Core.Storage.IO / Memory / Database / Settings / Color / Decoding / Exif / RawDevelop)"]
@@ -44,6 +44,7 @@ flowchart TD
 | **跨壳共享源** | [PhotoViewer.Shared/](../PhotoViewer.Shared/AGENTS.md) | B4 | 纯 C# 源文件目录（无独立程序集），由四端头工程及契约/类型检查工具以 `Compile Include` 共链，承载纯几何与输入命令表。 |
 | | [PhotoViewer.Apple/](../PhotoViewer.Apple/AGENTS.md) | B4 | 纯源文件目录，仅由 Mac / iOS 头工程共链，承载 Apple 展示解码、Metal 渲染、偏好存储与 Apple 验收。 |
 | | [PhotoViewer.Heif/](../PhotoViewer.Heif/AGENTS.md) | B4 | 纯源文件目录，由 Windows / Android 头工程及 `HeifFastDecodeTest` / `WindowsTypeCheck` 共链，实现 B1 `ILibHeifFallbackDecoder`。 |
+| | [PhotoViewer.RawDevelop.Native/pvrawdevelop/](../PhotoViewer.RawDevelop.Native/pvrawdevelop/README.md) | B4 | 锁版 RAWmakase 受控 Fork 与 `pvrawdevelop` 窄 C ABI，提供 RAW 解码、F16/P3 渲染、编辑历史与 JPEG/TIFF 导出。 |
 | **四端原生头工程** | [PhotoViewer.Windows/](../PhotoViewer.Windows/AGENTS.md) · [PhotoViewer.Mac/](../PhotoViewer.Mac/AGENTS.md) · [PhotoViewer.iOS/](../PhotoViewer.iOS/AGENTS.md) · [PhotoViewer.Android/](../PhotoViewer.Android/AGENTS.md) | B4 | 各自启动装配、`Core/` 平台能力适配与 `Native/` 原生 UI 宿主。 |
 | **层外独立体** | [PhotoViewer.Android.Backdrop/](../PhotoViewer.Android.Backdrop/AGENTS.md) · [PhotoViewer.Web/](../PhotoViewer.Web/AGENTS.md) · [Tools/](../Tools/AGENTS.md) | 层外 | `Backdrop` 零产品依赖；`Web` 为纯 JS 参考壳（不链 .NET）；`Tools/` 可引任意层、不被任何层引用。 |
 

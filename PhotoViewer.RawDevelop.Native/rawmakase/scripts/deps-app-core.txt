@@ -1,0 +1,9 @@
+# Bidirectional closure ratchet for window-free desktop-core files inside `src/app/`,
+# checked by `scripts/deps.py check` (production code AND all `#[cfg(test)]` items,
+# including out-of-line test files resolved through `#[path]`).
+#
+# All 142 desktop-core files ratified here in Phases 4–6 have graduated into the
+# standalone workspace crate `crates/rawmakase-app` (enforced by Cargo,
+# `scripts/deps-crates.txt`, `scripts/crate-closures.sh`, and `scripts/deps.py`'s
+# `check_app_crate`). Any future `src/app/` file being prepared to graduate into
+# `crates/rawmakase-app` can be added here first to ratify its closure.

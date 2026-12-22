@@ -1,0 +1,21 @@
+cask "rawmakase" do
+  version "@VERSION@"
+  sha256 "@MACOS_ARM64_SHA256@"
+
+  url "https://github.com/pch/rawmakase/releases/download/v#{version}/rawmakase-v#{version}-macos-arm64.dmg"
+  name "RAWmakase"
+  desc "Fast, non-destructive RAW photo developer"
+  homepage "https://github.com/pch/rawmakase"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on arch: :arm64
+  depends_on macos: :sequoia
+
+  app "RAWmakase.app"
+
+  zap trash: "~/Library/Application Support/RAWmakase"
+end

@@ -1,0 +1,15 @@
+/target/
+/dist/
+/.cache/packaging/
+*.ARW
+*.arw
+*.RAF
+*.raf
+*.rawmakase.json
+
+*.lrcat
+*.lrcat-*
+*.rawmakase
+*.rawmakase-*
+__pycache__/
+*.pyc

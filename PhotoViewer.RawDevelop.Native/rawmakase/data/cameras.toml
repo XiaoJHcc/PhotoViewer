@@ -1,0 +1,2573 @@
+# RAWmakase's camera table: per-model values that are not in the raw file itself.
+# See docs/cameras.md for what each field means and how to add a camera.
+#
+# make and model are the names RAWmakase's decoders report (`rawmakase inspect`
+# prints them; data/raw-cameras.toml gives the name of a body sold under
+# several); aliases are other model names for the same body.
+# baseline_exposure is the exposure, in EV, Camera Raw adds to an unedited photo
+# with Adobe Standard. source says where the value comes from:
+#   adobe-dng      read from a DNG Adobe software wrote: BaselineExposure, which holds
+#                  as RAWmakase reads Adobe's levels (see docs/cameras.md)
+#   adobe-profile  read from the camera's Adobe DCP (BaselineExposureOffset tag)
+#   fitted         fitted to Camera Raw renders (median midtone offset)
+#   measured       measured by hand; say how in `how`
+# checked is the date of the check and sample what it was checked on.
+# Values hold at standard settings (no Highlight Tone Priority, DR100, no extended
+# low ISO). RAWmakase moves Fujifilm rows with the raw's exposure midpoint shift
+# (DR200/DR400, extended ISO) unless the row says fujifilm_exposure_shift = "ignored";
+# fujifilm_dr100_shift gives the body's shift at DR100 when it is not the sensor's
+# usual one (-0.72 X-Trans, 0 Bayer). lowest_iso is the body's lowest native ISO
+# when extended settings lie below it, where Camera Raw takes 1 EV off (Sony 50-80).
+# sraw_baseline_exposure is Adobe's BaselineExposure for the body's sRAW and mRAW
+# (docs/cameras.md). levels (Canon) are the black, white and samples' maximum of the
+# sample the baseline was read from: Adobe moves a Canon's BaselineExposure with the
+# white it takes by ISO speed, so a photo of other levels takes the difference.
+
+[[camera]]
+make = "Canon"
+model = "EOS 100D"
+baseline_exposure = -0.1
+levels = [2047, 12277, 16383]
+unit_calibration = { preset = "daylight", reference = [2185, 1024, 1584] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.09"
+
+[[camera]]
+make = "Canon"
+model = "EOS 1100D"
+aliases = ["EOS REBEL T3"]
+baseline_exposure = -0.5
+levels = [2047, 11222, 16383]
+unit_calibration = { preset = "daylight", reference = [2335, 1024, 1496] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 160; BaselineExposure -0.50"
+
+[[camera]]
+make = "Canon"
+model = "EOS 1200D"
+aliases = ["EOS REBEL T5"]
+baseline_exposure = -0.35
+levels = [2045, 12279, 16383]
+unit_calibration = { preset = "daylight", reference = [2250, 1024, 1613] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.34"
+
+[[camera]]
+make = "Canon"
+model = "EOS 1300D"
+aliases = ["EOS Rebel T6", "EOS Kiss X80"]
+baseline_exposure = -0.2
+levels = [2045, 12279, 16383]
+unit_calibration = { preset = "daylight", reference = [2093, 1024, 1538] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.20"
+
+[[camera]]
+make = "Canon"
+model = "EOS 1500D"
+aliases = ["EOS 2000D", "EOS Rebel T7", "EOS Kiss X90"]
+baseline_exposure = -0.1
+levels = [2045, 12277, 16383]
+source = "adobe-dng"
+checked = "2026-10-15"
+sample = "1 Signature Edits photo at ISO 100; BaselineExposure -0.12"
+
+[[camera]]
+make = "Canon"
+model = "EOS 200D"
+baseline_exposure = 0.0
+levels = [511, 11892, 16383]
+unit_calibration = { preset = "shade", reference = [2158, 1024, 1502] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 250D"
+baseline_exposure = -0.1
+levels = [511, 11606, 16383]
+unit_calibration = { preset = "daylight", reference = [1869, 1024, 1662] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.12"
+
+[[camera]]
+make = "Canon"
+model = "EOS 3000D"
+aliases = ["EOS 4000D", "EOS Rebel T100"]
+baseline_exposure = -0.2
+levels = [2045, 12279, 16383]
+unit_calibration = { preset = "daylight", reference = [2093, 1024, 1538] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.20"
+
+[[camera]]
+make = "Canon"
+model = "EOS 30D"
+baseline_exposure = 0.0
+levels = [128, 3398, 4095]
+unit_calibration = { preset = "daylight", reference = [1986, 1024, 1601] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 450D"
+baseline_exposure = 0.0
+levels = [1023, 16000, 16383]
+unit_calibration = { preset = "daylight", reference = [2162, 1024, 1458] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 500D"
+baseline_exposure = 0.4
+levels = [1023, 15600, 16383]
+unit_calibration = { preset = "daylight", reference = [2089, 1024, 1483] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.40"
+
+[[camera]]
+make = "Canon"
+model = "EOS 550D"
+baseline_exposure = -0.35
+levels = [2047, 12279, 16383]
+unit_calibration = { preset = "daylight", reference = [2158, 1024, 1591] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.34"
+
+[[camera]]
+make = "Canon"
+model = "EOS 5D"
+baseline_exposure = 0.25
+levels = [128, 3698, 4095]
+unit_calibration = { preset = "daylight", reference = [2048, 1024, 1526] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS 5D Mark II"
+baseline_exposure = 0.4
+levels = [1023, 15600, 16383]
+sraw_baseline_exposure = 0.65
+unit_calibration = { preset = "daylight", reference = [2203, 1024, 1697] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.40"
+
+[[camera]]
+make = "Canon"
+model = "EOS 5D Mark III"
+baseline_exposure = 0.25
+levels = [2047, 15000, 16383]
+sraw_baseline_exposure = 0.25
+unit_calibration = { preset = "daylight", reference = [2052, 1024, 1628] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS 5D Mark IV"
+baseline_exposure = 0.15
+levels = [511, 14008, 16383]
+sraw_baseline_exposure = 0.35
+unit_calibration = { preset = "shade", reference = [2305, 1024, 1259] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.13"
+
+[[camera]]
+make = "Canon"
+model = "EOS 5DS R"
+baseline_exposure = 0.15
+levels = [2047, 14466, 16383]
+sraw_baseline_exposure = 0.25
+unit_calibration = { preset = "shade", reference = [2545, 1024, 1485] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.17"
+
+[[camera]]
+make = "Canon"
+model = "EOS 600D"
+baseline_exposure = 0.0
+levels = [2047, 15000, 16383]
+unit_calibration = { preset = "daylight", reference = [2250, 1024, 1613] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 60D"
+baseline_exposure = -0.35
+levels = [2047, 12279, 16383]
+sraw_baseline_exposure = -0.1
+unit_calibration = { preset = "daylight", reference = [2180, 1024, 1579] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.34"
+
+[[camera]]
+make = "Canon"
+model = "EOS 650D"
+baseline_exposure = -0.1
+levels = [2047, 12277, 16383]
+unit_calibration = { preset = "daylight", reference = [2185, 1024, 1584] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.09"
+
+[[camera]]
+make = "Canon"
+model = "EOS 6D"
+baseline_exposure = 0.25
+levels = [2047, 15000, 16383]
+sraw_baseline_exposure = 0.25
+unit_calibration = { preset = "daylight", reference = [2024, 1024, 1664] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS 6D Mark II"
+baseline_exposure = 0.25
+levels = [513, 14558, 16383]
+sraw_baseline_exposure = 0.0
+unit_calibration = { preset = "shade", reference = [2456, 1024, 1446] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS 700D"
+aliases = ["EOS REBEL T5i"]
+baseline_exposure = -0.1
+levels = [2047, 12277, 16383]
+unit_calibration = { preset = "daylight", reference = [2185, 1024, 1584] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "1 private photo at ISO 100; BaselineExposure -0.09"
+
+[[camera]]
+make = "Canon"
+model = "EOS 70D"
+baseline_exposure = -0.1
+levels = [2049, 12277, 16383]
+sraw_baseline_exposure = 0.25
+unit_calibration = { preset = "daylight", reference = [2024, 1024, 1664] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.09"
+
+[[camera]]
+make = "Canon"
+model = "EOS 750D"
+aliases = ["EOS Rebel T6i"]
+baseline_exposure = -0.15
+levels = [2047, 11765, 16383]
+unit_calibration = { preset = "daylight", reference = [2194, 1024, 1739] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.16"
+
+[[camera]]
+make = "Canon"
+model = "EOS 77D"
+baseline_exposure = 0.3
+levels = [2048, 14338, 16383]
+unit_calibration = { preset = "daylight", reference = [1853, 1024, 1702] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 3200; BaselineExposure +0.32"
+
+[[camera]]
+make = "Canon"
+model = "EOS 7D"
+baseline_exposure = -0.2
+levels = [2047, 13600, 16383]
+sraw_baseline_exposure = -0.45
+unit_calibration = { preset = "daylight", reference = [2140, 1024, 1547] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.21"
+
+[[camera]]
+make = "Canon"
+model = "EOS 7D Mark II"
+baseline_exposure = -0.05
+levels = [2047, 13400, 16383]
+sraw_baseline_exposure = 0.0
+unit_calibration = { preset = "daylight", reference = [2016, 1024, 1628] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.05"
+
+[[camera]]
+make = "Canon"
+model = "EOS 800D"
+aliases = ["EOS Rebel T7i"]
+baseline_exposure = 0.0
+levels = [511, 11892, 16383]
+unit_calibration = { preset = "daylight", reference = [1893, 1024, 1697] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 80D"
+baseline_exposure = 0.0
+levels = [511, 11892, 16383]
+sraw_baseline_exposure = 0.0
+unit_calibration = { preset = "daylight", reference = [1811, 1024, 1705] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Canon"
+model = "EOS 850D"
+baseline_exposure = -0.45
+levels = [511, 11606, 16383]
+unit_calibration = { preset = "daylight", reference = [1869, 1024, 1662] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.46"
+
+[[camera]]
+make = "Canon"
+model = "EOS 90D"
+baseline_exposure = 0.15
+levels = [512, 13036, 16383]
+unit_calibration = { preset = "daylight", reference = [1799, 1024, 1638] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.16"
+
+[[camera]]
+make = "Canon"
+model = "EOS M100"
+baseline_exposure = -0.05
+unit_calibration = { preset = "daylight", reference = [1540, 1024, 1314] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 640; BaselineExposure +0.93, less 1 EV for Highlight Tone Priority"
+
+[[camera]]
+make = "Canon"
+model = "EOS M200"
+baseline_exposure = -0.1
+levels = [510, 11606, 16383]
+unit_calibration = { preset = "daylight", reference = [1560, 1024, 1327] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.12"
+
+[[camera]]
+make = "Canon"
+model = "EOS M5"
+baseline_exposure = 0.25
+levels = [512, 16000, 16383]
+unit_calibration = { preset = "daylight", reference = [1561, 1024, 1359] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS M50"
+baseline_exposure = 0.0
+levels = [510, 11892, 16383]
+unit_calibration = { preset = "daylight", reference = [1540, 1024, 1314] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.02"
+
+[[camera]]
+make = "Canon"
+model = "EOS M50 Mark II"
+baseline_exposure = -0.35
+levels = [2049, 10439, 16383]
+unit_calibration = { preset = "daylight", reference = [1560, 1024, 1327] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 5000; BaselineExposure -0.35"
+
+[[camera]]
+make = "Canon"
+model = "EOS M6 Mark II"
+baseline_exposure = -0.2
+levels = [2048, 10852, 16383]
+unit_calibration = { preset = "daylight", reference = [1799, 1024, 1638] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640; BaselineExposure -0.20"
+
+[[camera]]
+make = "Canon"
+model = "EOS R"
+baseline_exposure = 0.4
+levels = [510, 14008, 16383]
+unit_calibration = { preset = "daylight", reference = [2032, 1024, 1498] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.38"
+
+[[camera]]
+make = "Canon"
+model = "EOS R10"
+baseline_exposure = 0.4
+levels = [512, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1739, 1024, 1774] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Canon"
+model = "EOS R100"
+baseline_exposure = -0.4
+levels = [2048, 10439, 16383]
+unit_calibration = { preset = "daylight", reference = [1859, 1024, 1786] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640; BaselineExposure -0.40"
+
+[[camera]]
+make = "Canon"
+model = "EOS R3"
+baseline_exposure = 0.1
+unit_calibration = { preset = "daylight", reference = [1990, 1024, 1824] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800; Adobe +1.08 with Highlight Tone Priority, which adds 1 EV; BaselineExposure +1.08"
+
+[[camera]]
+make = "Canon"
+model = "EOS R5"
+baseline_exposure = 0.5
+levels = [511, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1971, 1024, 1913] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Canon"
+model = "EOS R5 Mark II"
+baseline_exposure = 0.5
+levels = [512, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1920, 1024, 1577] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125"
+
+[[camera]]
+make = "Canon"
+model = "EOS R50"
+baseline_exposure = 0.3
+levels = [512, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1739, 1024, 1774] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Canon"
+model = "EOS R50 V"
+baseline_exposure = 0.4
+levels = [512, 16384, 16383]
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Canon"
+model = "EOS R6"
+baseline_exposure = 0.35
+levels = [512, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1910, 1024, 1608] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Canon"
+model = "EOS R6 Mark II"
+baseline_exposure = 0.25
+levels = [512, 14008, 16383]
+unit_calibration = { preset = "daylight", reference = [1938, 1024, 1533] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.27"
+
+[[camera]]
+make = "Canon"
+model = "EOS R6 Mark III"
+baseline_exposure = 0.25
+levels = [512, 13995, 16383]
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.26"
+
+[[camera]]
+make = "Canon"
+model = "EOS R7"
+baseline_exposure = 0.4
+levels = [511, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1824, 1024, 1542] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Canon"
+model = "EOS R8"
+baseline_exposure = 0.25
+unit_calibration = { preset = "daylight", reference = [1938, 1024, 1533] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; Adobe +1.27 with Highlight Tone Priority, which adds 1 EV"
+
+[[camera]]
+make = "Canon"
+model = "EOS R8 Mark II"
+baseline_exposure = 0.25
+levels = [512, 16384, 16383]
+unit_calibration = { preset = "daylight", reference = [1938, 1024, 1533] }
+source = "adobe-dng"
+checked = "2026-10-24"
+sample = "6 local photos, RAW and C-RAW, ISO 100 to 25600; BaselineExposure +0.27 at ISO 100, +0.34 where black is 2048 (ISO 400 and up)"
+
+[[camera]]
+make = "Canon"
+model = "EOS RP"
+baseline_exposure = 0.3
+levels = [513, 14558, 16383]
+unit_calibration = { preset = "daylight", reference = [2072, 1024, 1699] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.32"
+
+[[camera]]
+make = "Canon"
+model = "EOS-1D Mark II N"
+baseline_exposure = 0.25
+levels = [128, 3711, 4095]
+unit_calibration = { preset = "daylight", reference = [2072, 1024, 1431] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "EOS-1D X Mark II"
+baseline_exposure = 0.4
+levels = [2048, 14888, 16383]
+sraw_baseline_exposure = 0.45
+unit_calibration = { preset = "daylight", reference = [1893, 1024, 1603] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 500; BaselineExposure +0.42"
+
+[[camera]]
+make = "Canon"
+model = "EOS-1D X Mark III"
+baseline_exposure = 0.4
+levels = [512, 16050, 16383]
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.40"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot G1 X Mark III"
+baseline_exposure = 0.25
+levels = [512, 16000, 16383]
+unit_calibration = { preset = "daylight", reference = [1540, 1024, 1314] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot G5 X Mark II"
+baseline_exposure = 0.15
+levels = [2048, 14335, 16383]
+unit_calibration = { preset = "daylight", reference = [2250, 1024, 1814] }
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 8 photos at ISO 125 (RAW and C-RAW, four aspect ratios); BaselineExposure +0.13; Camera Raw 19.0 renders within 0.03 EV"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot G7 X Mark II"
+baseline_exposure = 0.35
+levels = [2048, 16000, 16383]
+unit_calibration = { preset = "daylight", reference = [2223, 1024, 1794] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure +0.33"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot G7 X Mark III"
+baseline_exposure = 0.15
+levels = [2048, 14335, 16383]
+unit_calibration = { preset = "daylight", reference = [2250, 1024, 1814] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure +0.13"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot G9 X Mark II"
+baseline_exposure = 0.25
+levels = [2048, 16000, 16383]
+unit_calibration = { preset = "daylight", reference = [2120, 1024, 1795] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure +0.25"
+
+[[camera]]
+make = "Canon"
+model = "PowerShot V1"
+baseline_exposure = 0.15
+levels = [512, 13036, 16383]
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.16"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX 100"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [605, 302, 478] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX 50R"
+baseline_exposure = 0.0
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX 50S"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [567, 302, 440] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX100 II"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [613, 302, 482] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250; Adobe +1.22 at DR200, which adds 1.23 EV on GFX bodies; BaselineExposure +1.22"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX100RF"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [613, 302, 482] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 80; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX100S"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [605, 302, 478] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX100S II"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [613, 302, 482] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 80; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "GFX50S II"
+baseline_exposure = 0.0
+unit_calibration = { preset = "d65", reference = [567, 302, 440] }
+fujifilm_dr100_shift = -0.49
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.01"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-A10"
+baseline_exposure = -0.1
+unit_calibration = { preset = "d65", reference = [453, 256, 502] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure -0.10"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-A3"
+baseline_exposure = -0.1
+unit_calibration = { preset = "d65", reference = [522, 256, 406] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.90, exposure shift -1.00 against +0.00 at DR100"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-A5"
+baseline_exposure = -0.25
+unit_calibration = { preset = "d65", reference = [547, 256, 384] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure -0.25"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-A7"
+baseline_exposure = -0.15
+unit_calibration = { preset = "d65", reference = [550, 256, 396] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-E3"
+baseline_exposure = 0.15
+unit_calibration = { preset = "d65", reference = [676, 302, 495] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-E4"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-E5"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250; Adobe +1.02 at DR200, which adds 1 EV"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-H1"
+baseline_exposure = 0.2
+unit_calibration = { preset = "d65", reference = [659, 302, 509] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-H2"
+baseline_exposure = -0.15
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "fitted"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 3 photos at ISO 125; Adobe's value 0 leaves Camera Raw 19.0 renders 0.20 to 0.32 EV darker, so fitted to them: within 0.01 EV on two, 0.13 on a frame with more bright sky"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-H2S"
+baseline_exposure = -0.05
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "fitted"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 320, DR200; Adobe's +1.07 (0.07 at DR100) left the Camera Raw 18.7 render -0.14 EV away, so fitted to it"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-M5"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-Pro2"
+baseline_exposure = 0.15
+unit_calibration = { preset = "d65", reference = [659, 302, 509] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 500"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-Pro3"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-S10"
+baseline_exposure = -0.1
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "fitted"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160; Adobe's value 0.05 left the Camera Raw 18.7 render -0.17 EV away, so fitted to it"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-S20"
+baseline_exposure = -0.05
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "fitted"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160; Adobe's value 0.05 left the Camera Raw 18.7 render -0.11 EV away, so fitted to it"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T100"
+baseline_exposure = -0.25
+unit_calibration = { preset = "d65", reference = [547, 256, 384] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure -0.25"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T2"
+baseline_exposure = 0.15
+unit_calibration = { preset = "d65", reference = [659, 302, 509] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T20"
+baseline_exposure = 0.15
+unit_calibration = { preset = "d65", reference = [690, 302, 501] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T200"
+baseline_exposure = -0.15
+unit_calibration = { preset = "d65", reference = [522, 256, 413] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T3"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T30"
+baseline_exposure = 0.1
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; Adobe -0.88 at extended ISO 100, which takes 1 EV off"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T30 II"
+baseline_exposure = -0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "fitted"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 3 photos at ISO 160; Adobe's value 0.1 leaves Camera Raw 19.0 renders 0.22 EV darker, so fitted to them: within 0.01 EV"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T30 III"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 320; Adobe +1.07 at DR200, which adds 1 EV"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T4"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T5"
+baseline_exposure = -0.1
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "fitted"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; Adobe's value 0 left the Camera Raw 18.7 render -0.14 EV away, so fitted to it"
+
+[[camera]]
+make = "Fujifilm"
+model = "X-T50"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250; Adobe +1.02 at DR200, which adds 1 EV"
+
+[[camera]]
+make = "Fujifilm"
+model = "X100F"
+baseline_exposure = 0.15
+unit_calibration = { preset = "d65", reference = [673, 302, 499] }
+fujifilm_exposure_shift = "ignored"
+source = "adobe-dng"
+checked = "2026-09-26"
+sample = "2 Lightroom DNGs (ISO 200 and 400), see docs/records/macos-lightroom-validation.md"
+
+[[camera]]
+make = "Fujifilm"
+model = "X100V"
+baseline_exposure = 0.05
+unit_calibration = { preset = "d65", reference = [627, 302, 475] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160"
+
+[[camera]]
+make = "Fujifilm"
+model = "X100VI"
+baseline_exposure = -0.1
+unit_calibration = { preset = "d65", reference = [615, 302, 499] }
+source = "fitted"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 3 photos at ISO 125; Adobe's value 0 leaves Camera Raw 19.0 renders 0.10 EV darker, so fitted to them: within 0.01 EV"
+
+[[camera]]
+make = "Fujifilm"
+model = "X70"
+baseline_exposure = -0.05
+unit_calibration = { preset = "d65", reference = [671, 302, 397] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 6400; BaselineExposure +1.61, exposure shift -2.39 against -0.72 at DR100"
+
+[[camera]]
+make = "Fujifilm"
+model = "XF10"
+baseline_exposure = -0.25
+unit_calibration = { preset = "d65", reference = [547, 256, 384] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure -0.25"
+
+[[camera]]
+make = "Hasselblad"
+model = "CFV-100c"
+aliases = ["CFV 100C"]
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800"
+
+[[camera]]
+make = "Hasselblad"
+model = "X2D 100C-100c"
+aliases = ["X2D 100C"]
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 64; BaselineExposure -0.25"
+
+[[camera]]
+make = "Leica"
+model = "C-Lux"
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure +0.10"
+
+[[camera]]
+make = "Leica"
+model = "D-Lux 7"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Leica"
+model = "V-Lux 5"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125"
+
+[[camera]]
+make = "Nikon"
+model = "COOLPIX A1000"
+baseline_exposure = -0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 280"
+
+[[camera]]
+make = "Nikon"
+model = "COOLPIX B700"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.25"
+
+[[camera]]
+make = "Nikon"
+model = "COOLPIX P1000"
+baseline_exposure = -0.3
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.30"
+
+[[camera]]
+make = "Nikon"
+model = "COOLPIX P1100"
+baseline_exposure = -0.3
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Nikon"
+model = "COOLPIX P950"
+baseline_exposure = -0.3
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Nikon"
+model = "D300"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 2 photos at ISO 200; BaselineExposure +0.50 (at ISO 160, Lo 0.3, Adobe takes log2(200/160) off)"
+
+[[camera]]
+make = "Nikon"
+model = "D3000"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 200; BaselineExposure +0.00"
+
+[[camera]]
+make = "Nikon"
+model = "D3100"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 200, 400, 800; BaselineExposure +0.00"
+
+[[camera]]
+make = "Nikon"
+model = "D3200"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 400; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D3300"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D3400"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D3500"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "D4"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "D5"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D500"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 8 photos at ISO 100 (12- and 14-bit); BaselineExposure +0.35; Camera Raw 19.0 renders within 0.02 EV"
+
+[[camera]]
+make = "Nikon"
+model = "D5100"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 400; BaselineExposure +0.00"
+
+[[camera]]
+make = "Nikon"
+model = "D5200"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 200, 800; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D5300"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 250; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D5500"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 800; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "D5600"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 4 photos at ISO 200 and 12800; BaselineExposure +0.20; Camera Raw 19.0 renders within 0.05 EV"
+
+[[camera]]
+make = "Nikon"
+model = "D6"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "D60"
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 100; BaselineExposure -0.50"
+
+[[camera]]
+make = "Nikon"
+model = "D600"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 200, 250; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D610"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D700"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 200, 250, 1600; BaselineExposure +0.50"
+
+[[camera]]
+make = "Nikon"
+model = "D7000"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Nikon"
+model = "D7100"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 160; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D7200"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 1600; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D750"
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.10"
+
+[[camera]]
+make = "Nikon"
+model = "D7500"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D780"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "D80"
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 200, 250; BaselineExposure -0.50"
+
+[[camera]]
+make = "Nikon"
+model = "D800"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100, 200; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D810"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 64, 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "D850"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 8 photos at ISO 64 (12- and 14-bit); BaselineExposure +0.35; Camera Raw 19.0 renders within 0.03 EV"
+
+[[camera]]
+make = "Nikon"
+model = "D90"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 200, 250, 640; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "Df"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "Z 30"
+baseline_exposure = 0.3
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 1800; BaselineExposure +0.30"
+
+[[camera]]
+make = "Nikon"
+model = "Z 5"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z 50"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250; BaselineExposure +0.35"
+
+[[camera]]
+make = "Nikon"
+model = "Z 6"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z 6_2"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z 7"
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 8 photos at ISO 64; BaselineExposure +0.15; Camera Raw 19.0 renders within 0.01 EV"
+
+[[camera]]
+make = "Nikon"
+model = "Z 7_2"
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.15"
+
+[[camera]]
+make = "Nikon"
+model = "Z 8"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 64; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z 9"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 64; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z f"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z fc"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "Z50_2"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.25"
+
+[[camera]]
+make = "Nikon"
+model = "Z5_2"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Nikon"
+model = "Z6_3"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.25"
+
+[[camera]]
+make = "Olympus"
+model = "E-M10 Mark III"
+baseline_exposure = 0.5
+unit_calibration = { preset = "fine-weather", reference = [508, 256, 474] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; Adobe -0.50 at ISO LOW (100), which takes 1 EV off; BaselineExposure -0.50"
+
+[[camera]]
+make = "Olympus"
+model = "E-M10MarkIIIS"
+aliases = ["E-M10 Mark IIIs"]
+baseline_exposure = 0.5
+unit_calibration = { preset = "fine-weather", reference = [508, 256, 474] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.50"
+
+[[camera]]
+make = "Olympus"
+model = "E-M10MarkIV"
+aliases = ["E-M10 Mark IV"]
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; Adobe -0.50 at ISO LOW (100), which takes 1 EV off; BaselineExposure -0.50"
+
+[[camera]]
+make = "Olympus"
+model = "E-M1MarkII"
+aliases = ["E-M1 Mark II"]
+baseline_exposure = 0.8
+unit_calibration = { preset = "fine-weather", reference = [490, 256, 446] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.81"
+
+[[camera]]
+make = "Olympus"
+model = "E-M1MarkIII"
+aliases = ["E-M1 Mark III"]
+baseline_exposure = 0.3
+unit_calibration = { preset = "fine-weather", reference = [482, 256, 472] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.32"
+
+[[camera]]
+make = "Olympus"
+model = "E-M1X"
+baseline_exposure = 0.3
+unit_calibration = { preset = "fine-weather", reference = [482, 256, 472] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 1600; BaselineExposure +0.32"
+
+[[camera]]
+make = "Olympus"
+model = "E-M5MarkIII"
+aliases = ["E-M5 Mark III"]
+baseline_exposure = 0.3
+unit_calibration = { preset = "fine-weather", reference = [482, 256, 472] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.32"
+
+[[camera]]
+make = "Olympus"
+model = "E-P7"
+baseline_exposure = 0.3
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.32"
+
+[[camera]]
+make = "Olympus"
+model = "E-PL10"
+baseline_exposure = 0.5
+unit_calibration = { preset = "fine-weather", reference = [508, 256, 474] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 1000; BaselineExposure +0.50"
+
+[[camera]]
+make = "Olympus"
+model = "E-PL8"
+baseline_exposure = 0.5
+unit_calibration = { preset = "fine-weather", reference = [478, 256, 434] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.50"
+
+[[camera]]
+make = "Olympus"
+model = "E-PL9"
+baseline_exposure = 0.5
+unit_calibration = { preset = "fine-weather", reference = [508, 256, 474] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.50"
+
+[[camera]]
+make = "Olympus"
+model = "PEN-F"
+baseline_exposure = 0.65
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 2 photos at ISO 200; BaselineExposure +0.64; Camera Raw 19.0 renders within 0.02 EV"
+
+[[camera]]
+make = "Olympus"
+model = "TG-5"
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.10"
+
+[[camera]]
+make = "Olympus"
+model = "TG-6"
+baseline_exposure = -0.2
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.20"
+
+[[camera]]
+make = "OM Digital"
+model = "OM-1"
+baseline_exposure = 0.35
+unit_calibration = { preset = "fine-weather", reference = [568, 256, 420] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.37"
+
+[[camera]]
+make = "OM Digital"
+model = "OM-1MarkII"
+aliases = ["OM-1 Mark II"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "OM Digital"
+model = "OM-3"
+baseline_exposure = 0.35
+unit_calibration = { preset = "fine-weather", reference = [562, 256, 426] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "OM Digital"
+model = "OM-5"
+baseline_exposure = 0.3
+unit_calibration = { preset = "fine-weather", reference = [482, 256, 472] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.32"
+
+[[camera]]
+make = "OM Digital"
+model = "OM-5MarkII"
+aliases = ["OM-5 Mark II"]
+baseline_exposure = 0.3
+unit_calibration = { preset = "fine-weather", reference = [480, 256, 484] }
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "OM Digital"
+model = "TG-7"
+baseline_exposure = -0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.22"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-FZ1000M2"
+aliases = ["DC-FZ10002"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 3 photos at ISO 250, 320; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-FZ80"
+aliases = ["DC-FZ82"]
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 6 photos at ISO 80; BaselineExposure -0.50"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-G100"
+aliases = ["DC-G100D", "DC-G110"]
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-G9"
+baseline_exposure = 0.65
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-G90"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-G95"
+aliases = ["DC-G91", "DC-G95D", "DC-G97"]
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-G9M2"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GF10"
+aliases = ["DC-GX880"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 6 photos at ISO 200, 1250; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GF9"
+aliases = ["DC-GX800", "DC-GX850"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 6 photos at ISO 200, 2000; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GH5"
+baseline_exposure = 0.3
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GH5M2"
+baseline_exposure = 0.75
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GH5S"
+baseline_exposure = -0.75
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800; BaselineExposure -0.75"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GH6"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GH7"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-GX9"
+aliases = ["DC-GX7MK3"]
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-LX100M2"
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1"
+baseline_exposure = -0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800; BaselineExposure -0.15"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1H"
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.10"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1M2"
+baseline_exposure = -0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.15"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1M2ES"
+baseline_exposure = 0.05
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.05"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1R"
+baseline_exposure = 0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.20"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S1RM2"
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 3200; BaselineExposure +0.15"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S5"
+aliases = ["DC-S5D"]
+baseline_exposure = 0.0
+source = "adobe-dng"
+checked = "2026-12-19"
+sample = "raw.pixls.us, 1 DC-S5 photo at ISO 640 (+0.00); 2 DC-S5D photos at ISO 100 (+0.00)"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S5M2"
+baseline_exposure = -0.05
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.05"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S5M2X"
+baseline_exposure = -0.05
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.05"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-S9"
+baseline_exposure = -0.05
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure -0.05"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-TZ202"
+aliases = ["DC-TZ200", "DC-ZS200", "DC-TZ200D", "DC-ZS200D"]
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-ZS70"
+aliases = ["DC-TZ90", "DC-TZ91"]
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 4 photos at ISO 80, 100, 125, 160; BaselineExposure -0.50"
+
+[[camera]]
+make = "Panasonic"
+model = "DC-ZS80"
+aliases = ["DC-TZ95", "DC-TZ95D", "DC-TZ96"]
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 5 photos at ISO 80; BaselineExposure -0.50"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-FZ2500"
+aliases = ["DMC-FZ2000"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 6 photos at ISO 80, 125; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-G7"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 100; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-G8"
+aliases = ["DMC-G80", "DMC-G81", "DMC-G85"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 9 photos at ISO 200, 250, 320, 400; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-GF8"
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 3 photos at ISO 200; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-GX85"
+aliases = ["DMC-GX7MK2", "DMC-GX80"]
+baseline_exposure = 0
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 9 photos at ISO 200, 2500, 3200; BaselineExposure +0.00"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-LX9"
+aliases = ["DMC-LX10", "DMC-LX15"]
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 6 photos at ISO 125, 160; BaselineExposure +0.10"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-ZS100"
+aliases = ["DMC-TX1", "DMC-TZ100", "DMC-TZ101", "DMC-TZ110"]
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 13 photos at ISO 125, 200, 400, 640, 800; BaselineExposure +0.10"
+
+[[camera]]
+make = "Panasonic"
+model = "DMC-ZS60"
+aliases = ["DMC-TZ80", "DMC-TZ81"]
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 7 photos at ISO 80, 400, 1600; BaselineExposure -0.50"
+
+[[camera]]
+make = "Pentax"
+model = "645Z"
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.50"
+
+[[camera]]
+make = "Pentax"
+model = "K-1"
+baseline_exposure = -0.5
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 2 photos at ISO 160; BaselineExposure -0.50"
+
+[[camera]]
+make = "Pentax"
+model = "K-1 Mark II"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.50"
+
+[[camera]]
+make = "Pentax"
+model = "K-3 Mark III"
+baseline_exposure = 0.7
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 800; BaselineExposure +0.70"
+
+[[camera]]
+make = "Pentax"
+model = "K-70"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.50; Camera Raw 19.0 renders within 0.01 EV"
+
+[[camera]]
+make = "Pentax"
+model = "KF"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.50"
+
+[[camera]]
+make = "Pentax"
+model = "KP"
+baseline_exposure = 0.5
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.50"
+
+[[camera]]
+make = "Sony"
+model = "DSC-HX95"
+baseline_exposure = -0.4
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.40"
+
+[[camera]]
+make = "Sony"
+model = "DSC-HX99"
+baseline_exposure = -0.4
+unit_calibration = { preset = "daylight", reference = [1876, 1024, 2156] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 80; BaselineExposure -0.40"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX0"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX0M2"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 125; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M2"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 3 photos at ISO 160; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M5"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M5A"
+unit_calibration = { preset = "daylight", reference = [2316, 1024, 1836] }
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M6"
+unit_calibration = { preset = "daylight", reference = [2344, 1024, 1916] }
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M7"
+unit_calibration = { preset = "daylight", reference = [2240, 1024, 1692] }
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.25; Camera Raw 19.0 renders within 0.01 EV"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX100M7A"
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.25"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX10M3"
+baseline_exposure = -0.15
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure -0.15"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX10M4"
+unit_calibration = { preset = "daylight", reference = [2292, 1024, 1936] }
+baseline_exposure = -0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX1RM2"
+unit_calibration = { preset = "daylight", reference = [2356, 1024, 1712] }
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "DSC-RX1RM3"
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2271, 1024, 1886] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "DSLR-A290"
+baseline_exposure = 0
+unit_calibration = { preset = "daylight", reference = [2560, 1024, 1728] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.00"
+
+[[camera]]
+make = "Sony"
+model = "ILCA-99M2"
+unit_calibration = { preset = "daylight", reference = [2500, 1024, 1612] }
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-1"
+unit_calibration = { preset = "daylight", reference = [2429, 1024, 1607] }
+aliases = ["A1"]
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 500"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-1M2"
+baseline_exposure = 0.15
+unit_calibration = { preset = "daylight", reference = [2127, 1024, 1653] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.15"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-3000"
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2608, 1024, 1632] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-5000"
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2608, 1024, 1632] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6000"
+unit_calibration = { preset = "daylight", reference = [2608, 1024, 1632] }
+aliases = ["A6000"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6100"
+unit_calibration = { preset = "daylight", reference = [2600, 1024, 1816] }
+aliases = ["A6100"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6300"
+unit_calibration = { preset = "daylight", reference = [2768, 1024, 1772] }
+aliases = ["A6300"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6400"
+unit_calibration = { preset = "daylight", reference = [2600, 1024, 1816] }
+aliases = ["A6400", "ILCE-6400A"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6500"
+unit_calibration = { preset = "daylight", reference = [2768, 1024, 1772] }
+aliases = ["A6500"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6600"
+unit_calibration = { preset = "daylight", reference = [2600, 1024, 1816] }
+aliases = ["A6600"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-6700"
+unit_calibration = { preset = "daylight", reference = [2705, 1024, 1746] }
+aliases = ["A6700"]
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7"
+baseline_exposure = 0.35
+lowest_iso = 100
+unit_calibration = { preset = "daylight", reference = [2436, 1024, 1456] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 200; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7C"
+unit_calibration = { preset = "daylight", reference = [2464, 1024, 1508] }
+aliases = ["A7C"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 2000"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7CM2"
+unit_calibration = { preset = "daylight", reference = [2411, 1024, 1638] }
+aliases = ["A7C II"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7CR"
+unit_calibration = { preset = "daylight", reference = [2423, 1024, 1799] }
+aliases = ["A7CR"]
+baseline_exposure = 0.3
+lowest_iso = 100
+source = "fitted"
+checked = "2026-09-26"
+sample = "4 private photos; 0.25 leaves them 0.03-0.07 EV dark, 0.35 0.04-0.08 EV bright"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7M2"
+unit_calibration = { preset = "daylight", reference = [2436, 1024, 1456] }
+aliases = ["A7 II"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-13"
+sample = "3 anonymous photos at ISO 100 and 6400; DNG BaselineExposure +0.35, verified against Camera Raw with Adobe Color"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7M3"
+unit_calibration = { preset = "daylight", reference = [2464, 1024, 1508] }
+aliases = ["A7 III"]
+baseline_exposure = 0.35
+lowest_iso = 100
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7M4"
+unit_calibration = { preset = "daylight", reference = [2411, 1024, 1638] }
+aliases = ["A7 IV"]
+baseline_exposure = 0.35
+lowest_iso = 100
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7M5"
+unit_calibration = { preset = "daylight", reference = [2324, 1024, 1808] }
+aliases = ["A7 V"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-12-04"
+sample = "raw.pixls.us, 6 photos at ISO 100 (lossless and compressed RAW 2) and 5 lossless photos at ISO 100-640; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7R"
+baseline_exposure = 0.35
+lowest_iso = 100
+unit_calibration = { preset = "daylight", reference = [2464, 1024, 1508] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "1 private photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7RM2"
+unit_calibration = { preset = "daylight", reference = [2356, 1024, 1712] }
+aliases = ["A7R II"]
+baseline_exposure = 0.35
+lowest_iso = 100
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7RM3"
+unit_calibration = { preset = "daylight", reference = [2464, 1024, 1648] }
+aliases = ["A7R III", "ILCE-7RM3A"]
+baseline_exposure = 0.15
+lowest_iso = 100
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7RM4"
+unit_calibration = { preset = "daylight", reference = [2572, 1024, 1668] }
+aliases = ["A7R IV", "ILCE-7RM4A"]
+baseline_exposure = 0.35
+lowest_iso = 100
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 50; Adobe -0.65 at extended ISO 50, which takes 1 EV off"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7RM5"
+unit_calibration = { preset = "daylight", reference = [2423, 1024, 1799] }
+aliases = ["A7R V"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7RM6"
+unit_calibration = { preset = "daylight", reference = [2252, 1024, 1838] }
+aliases = ["A7R VI"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-09"
+sample = "1 private photo at ISO 100, Adobe DNG Converter 18.7; LibRaw's white level matches Adobe's"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7S"
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2500, 1024, 1716] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 400; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7SM2"
+unit_calibration = { preset = "daylight", reference = [2500, 1024, 1716] }
+aliases = ["A7S II"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-7SM3"
+unit_calibration = { preset = "daylight", reference = [2568, 1024, 1549] }
+aliases = ["A7S III"]
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 80"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-9"
+unit_calibration = { preset = "daylight", reference = [2460, 1024, 1608] }
+aliases = ["A9"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-9M2"
+unit_calibration = { preset = "daylight", reference = [2460, 1024, 1608] }
+aliases = ["A9 II"]
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 640"
+
+[[camera]]
+make = "Sony"
+model = "ILCE-9M3"
+unit_calibration = { preset = "daylight", reference = [2128, 1024, 1729] }
+aliases = ["A9 III"]
+baseline_exposure = 0.25
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 1000"
+
+[[camera]]
+make = "Sony"
+model = "ILME-FX2"
+unit_calibration = { preset = "daylight", reference = [2411, 1024, 1638] }
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 100"
+
+[[camera]]
+make = "Sony"
+model = "ILME-FX3"
+unit_calibration = { preset = "daylight", reference = [2568, 1024, 1549] }
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 20000"
+
+[[camera]]
+make = "Sony"
+model = "ILME-FX30"
+unit_calibration = { preset = "daylight", reference = [2705, 1024, 1746] }
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125"
+
+[[camera]]
+make = "Sony"
+model = "SLT-A33"
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-19"
+sample = "Signature Edits free RAWs, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "SLT-A37"
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2608, 1024, 1632] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 800; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "SLT-A77"
+aliases = ["SLT-A77V"]
+baseline_exposure = 0.35
+unit_calibration = { preset = "daylight", reference = [2696, 1024, 1428] }
+source = "adobe-dng"
+checked = "2026-10-14"
+sample = "raw.pixls.us, 1 photo at ISO 100; BaselineExposure +0.35"
+
+[[camera]]
+make = "Sony"
+model = "ZV-1"
+unit_calibration = { preset = "daylight", reference = [2416, 1024, 1804] }
+baseline_exposure = -0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 125; BaselineExposure -0.20"
+
+[[camera]]
+make = "Sony"
+model = "ZV-1M2"
+unit_calibration = { preset = "daylight", reference = [2416, 1024, 1804] }
+baseline_exposure = -0.2
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 160; BaselineExposure -0.20"
+
+[[camera]]
+make = "Sony"
+model = "ZV-E1"
+unit_calibration = { preset = "daylight", reference = [2568, 1024, 1549] }
+baseline_exposure = 0.15
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 200"
+
+[[camera]]
+make = "Sony"
+model = "ZV-E10"
+unit_calibration = { preset = "daylight", reference = [2848, 1024, 1868] }
+baseline_exposure = 0.35
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 400"
+
+[[camera]]
+make = "Sony"
+model = "ZV-E10M2"
+unit_calibration = { preset = "daylight", reference = [2705, 1024, 1746] }
+baseline_exposure = 0.1
+source = "adobe-dng"
+checked = "2026-10-05"
+sample = "raw.pixls.us, 1 photo at ISO 250"

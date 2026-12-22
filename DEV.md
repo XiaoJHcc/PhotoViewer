@@ -332,6 +332,20 @@ dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=st
 dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=ai
 ```
 
+### RAW 调色原生引擎验收
+
+`PhotoViewer.RawDevelop.Native/rawmakase` 是锁定提交 `c98f08f` 的受控 Fork，`pvrawdevelop` 是其窄 C ABI。macOS 先构建含人为 panic 入口的验收库，再以仓库 ARW 或外部 CC0 RAW 运行 .NET 端到端检查；外部 RAW 与验收输出只放 `artifacts/`，不入库：
+
+```bash
+cargo build --manifest-path PhotoViewer.RawDevelop.Native/pvrawdevelop/Cargo.toml --features test-panic
+dotnet run --project Tools/RawDevelopNativeCheck -c Release -- \
+  PhotoViewer.RawDevelop.Native/pvrawdevelop/target/debug/libpvrawdevelop.dylib \
+  Fixtures/raw/A7C01489.ARW artifacts/acceptance/rawdevelop-m2
+cargo test --manifest-path PhotoViewer.RawDevelop.Native/rawmakase/Cargo.toml --locked --release --test color
+```
+
+工具覆盖 panic 隔离、F16 线性输出、CPU/GPU 像素差、热滑块时延、JPEG/16-bit TIFF、句柄释放与 Apple `phys_footprint`。Windows 需在本机以 `gpu-dx12` 重新构建并执行对应 DLL 验收，不能用 macOS 结果代替 DX12 准入。
+
 ### 设计令牌与几何
 
 `Design/tokens.json` 是设计数值的唯一来源；生成的 C# / Web 令牌文件不得手改：

@@ -1,0 +1,29 @@
+[package]
+name = "rawmakase-hdr-merge"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Merge to HDR: a bracket of RAWs merged into a scene-referred linear floating-point DNG, and the DNG writer"
+license.workspace = true
+publish = false
+
+[dependencies]
+rawmakase-cancel = { path = "../rawmakase-cancel", version = "0.1.0" }
+# The frames: RAWs opened and demosaiced as development does it.
+rawmakase-decode = { path = "../rawmakase-decode", version = "0.1.0" }
+# Camera facts (baseline exposure, unit calibration) and file staging.
+rawmakase-model = { path = "../rawmakase-model", version = "0.1.0" }
+# The camera's EXIF directories, copied into the merged DNG as read.
+rawmakase-interop = { path = "../rawmakase-interop", version = "0.1.0" }
+# Deflate-compressed DNG tiles.
+flate2.workspace = true
+# Half-precision samples, rounded to nearest.
+half = "2.7"
+anyhow.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

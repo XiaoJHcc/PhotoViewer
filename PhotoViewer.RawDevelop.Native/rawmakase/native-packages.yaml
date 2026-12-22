@@ -1,0 +1,243 @@
+schema: 1
+tool:
+  version: '0.10.0'
+  nfpm: '2.47.0'
+nfpm:
+  name: rawmakase
+  maintainer: pch <https://github.com/pch>
+  description: A fast, non-destructive RAW photo developer
+  homepage: https://github.com/pch/rawmakase
+  license: MIT
+release:
+  repository: pch/rawmakase
+  prereleases: true
+  checksums: SHA256SUMS
+version_file: Cargo.toml
+# Host libraries the Linux build links against; packaging/linux/bundle.py
+# leaves these to the distribution. The DEB, RPM and AppImage all use the
+# host's copies.
+libraries:
+  # Current builds link no OpenMP; the packaging rehearsal still packages the
+  # published v0.1.8 Linux archive (.github/workflows/packaging.yml), whose
+  # binary needs libgomp, and native-packages maps only libraries listed here.
+  # Remove with that fixture.
+  libgomp.so.1: {deb: libgomp1, rpm: libgomp}
+  libz.so.1: {deb: zlib1g, rpm: zlib}
+  libvulkan.so.1: {deb: libvulkan1, rpm: vulkan-loader}
+  libxkbcommon.so.0: {deb: libxkbcommon0, rpm: libxkbcommon}
+  libxkbcommon-x11.so.0: {deb: libxkbcommon-x11-0, rpm: libxkbcommon-x11}
+  libwayland-client.so.0: {deb: libwayland-client0, rpm: libwayland-client}
+  libwayland-cursor.so.0: {deb: libwayland-cursor0, rpm: libwayland-cursor}
+  libwayland-egl.so.1: {deb: libwayland-egl1, rpm: libwayland-egl}
+  libX11.so.6: {deb: libx11-6, rpm: libX11}
+  libX11-xcb.so.1: {deb: libx11-xcb1, rpm: libX11-xcb}
+  libxcb.so.1: {deb: libxcb1, rpm: libxcb}
+  libXcursor.so.1: {deb: libxcursor1, rpm: libXcursor}
+  libXi.so.6: {deb: libxi6, rpm: libXi}
+  libXrandr.so.2: {deb: libxrandr2, rpm: libXrandr}
+  libEGL.so.1: {deb: libegl1, rpm: libglvnd-egl}
+  libGL.so.1: {deb: libgl1, rpm: libglvnd-glx}
+# The Homebrew cask is rendered once the DMG is signed and notarized. The
+# release workflow gathers it beside the Linux archives in dist/.
+assets:
+  MACOS_ARM64:
+    file: rawmakase-@TAG@-macos-arm64.dmg
+    local: dist/rawmakase-@TAG@-macos-arm64.dmg
+templates:
+  homebrew/rawmakase.rb: packaging/homebrew/rawmakase.rb.in
+repositories:
+  homebrew:
+    url: https://github.com/pch/homebrew-tap.git
+    push_url: https://github.com/pch/homebrew-tap.git
+    branch: main
+    package_path: Casks
+    files:
+      homebrew/rawmakase.rb: Casks/rawmakase.rb
+    version_file: Casks/rawmakase.rb
+    version_pattern: 'version "([^"]+)"'
+    publish: push
+targets:
+  macos-arm64:
+    platform: macos
+    arch: arm64
+    formats: [dmg]
+    input:
+      kind: directory
+      local: dist/RAWmakase.app
+    native:
+      command: [ruby, packaging/macos/dmg.rb, '@PAYLOAD@', '@PACKAGE@']
+      output: 'rawmakase-v@VERSION@-macos-arm64.dmg'
+  # packaging/windows/stage.ps1 prepares dist/windows on the Windows runner.
+  windows-amd64:
+    platform: windows
+    arch: amd64
+    formats: [inno]
+    input:
+      kind: directory
+      local: dist/windows
+    native:
+      command: [pwsh, -NoProfile, -File, packaging/windows/setup.ps1, '@PAYLOAD@', '@PACKAGE@', '@VERSION@']
+      output: 'rawmakase-v@VERSION@-x86_64-pc-windows-msvc-setup.exe'
+  # The same on an ARM64 Windows runner.
+  windows-arm64:
+    platform: windows
+    arch: arm64
+    formats: [inno]
+    input:
+      kind: directory
+      local: dist/windows
+    native:
+      command: [pwsh, -NoProfile, -File, packaging/windows/setup.ps1, '@PAYLOAD@', '@PACKAGE@', '@VERSION@']
+      output: 'rawmakase-v@VERSION@-aarch64-pc-windows-msvc-setup.exe'
+  linux-amd64:
+    platform: linux
+    arch: amd64
+    libc: glibc
+    formats: [deb, rpm, appimage]
+    # AppImageUpdate and similar tools fetch the newest stable release's
+    # .zsync file, published beside the AppImage. The app itself only points
+    # AppImage users at the release page.
+    appimage:
+      update_information: gh-releases-zsync|pch|rawmakase|latest|rawmakase-*-x86_64.AppImage.zsync
+    input:
+      local: dist/rawmakase-@VERSION@-x86_64-linux.tar.gz
+      release_asset: rawmakase-@VERSION@-x86_64-linux.tar.gz
+    nfpm:
+      contents:
+        - src: '@PAYLOAD@/usr/bin/rawmakase'
+          dst: /usr/bin/rawmakase
+          file_info:
+            mode: 0755
+        - src: '@PAYLOAD@/usr/lib/rawmakase/'
+          dst: /usr/lib/rawmakase/
+          type: tree
+        - src: '@PAYLOAD@/usr/share/'
+          dst: /usr/share/
+          type: tree
+        # The AppImage runtime native-packages appends (type2-runtime
+        # 20251108 in 0.10.0) carries this licence; only the AppImage ships it.
+        - src: packaging/linux/AppImage-runtime-LICENSE
+          dst: /usr/share/licenses/rawmakase/AppImage-runtime-LICENSE
+          packager: appimage
+      # Loaded at runtime by the windowing and GPU stack, so not found by
+      # inspecting the binary.
+      overrides:
+        deb:
+          depends:
+            - libc6 (>= 2.39)
+            - libstdc++6 (>= 14)
+            - libgcc-s1
+            - zlib1g
+            - libvulkan1
+            - libxkbcommon0
+            - libxkbcommon-x11-0
+            - libwayland-client0
+            - libwayland-cursor0
+            - libwayland-egl1
+            - libx11-6
+            - libx11-xcb1
+            - libxcb1
+            - libxcursor1
+            - libxi6
+            - libxrandr2
+            - libegl1
+            - libgl1
+          recommends:
+            - xdg-desktop-portal
+        rpm:
+          depends:
+            - glibc >= 2.39
+            - libstdc++ >= 14
+            - libgcc
+            - zlib
+            - vulkan-loader
+            - libxkbcommon
+            - libxkbcommon-x11
+            - libwayland-client
+            - libwayland-cursor
+            - libwayland-egl
+            - libX11
+            - libxcb
+            - libXcursor
+            - libXi
+            - libXrandr
+            - libglvnd-egl
+            - libglvnd-glx
+          recommends:
+            - xdg-desktop-portal
+  linux-arm64:
+    platform: linux
+    arch: arm64
+    libc: glibc
+    formats: [deb, rpm, appimage]
+    # AppImageUpdate and similar tools fetch the newest stable release's
+    # .zsync file, published beside the AppImage. The app itself only points
+    # AppImage users at the release page.
+    appimage:
+      update_information: gh-releases-zsync|pch|rawmakase|latest|rawmakase-*-aarch64.AppImage.zsync
+    input:
+      local: dist/rawmakase-@VERSION@-aarch64-linux.tar.gz
+      release_asset: rawmakase-@VERSION@-aarch64-linux.tar.gz
+    nfpm:
+      contents:
+        - src: '@PAYLOAD@/usr/bin/rawmakase'
+          dst: /usr/bin/rawmakase
+          file_info:
+            mode: 0755
+        - src: '@PAYLOAD@/usr/lib/rawmakase/'
+          dst: /usr/lib/rawmakase/
+          type: tree
+        - src: '@PAYLOAD@/usr/share/'
+          dst: /usr/share/
+          type: tree
+        # The AppImage runtime native-packages appends (type2-runtime
+        # 20251108 in 0.10.0) carries this licence; only the AppImage ships it.
+        - src: packaging/linux/AppImage-runtime-LICENSE
+          dst: /usr/share/licenses/rawmakase/AppImage-runtime-LICENSE
+          packager: appimage
+      # Loaded at runtime by the windowing and GPU stack, so not found by
+      # inspecting the binary.
+      overrides:
+        deb:
+          depends:
+            - libc6 (>= 2.39)
+            - libstdc++6 (>= 14)
+            - libgcc-s1
+            - zlib1g
+            - libvulkan1
+            - libxkbcommon0
+            - libxkbcommon-x11-0
+            - libwayland-client0
+            - libwayland-cursor0
+            - libwayland-egl1
+            - libx11-6
+            - libx11-xcb1
+            - libxcb1
+            - libxcursor1
+            - libxi6
+            - libxrandr2
+            - libegl1
+            - libgl1
+          recommends:
+            - xdg-desktop-portal
+        rpm:
+          depends:
+            - glibc >= 2.39
+            - libstdc++ >= 14
+            - libgcc
+            - zlib
+            - vulkan-loader
+            - libxkbcommon
+            - libxkbcommon-x11
+            - libwayland-client
+            - libwayland-cursor
+            - libwayland-egl
+            - libX11
+            - libxcb
+            - libXcursor
+            - libXi
+            - libXrandr
+            - libglvnd-egl
+            - libglvnd-glx
+          recommends:
+            - xdg-desktop-portal

@@ -1,0 +1,1398 @@
+use super::*;
+use crate::app::Module;
+use crate::model::params::ParameterId;
+use serde_json::Value;
+fn json(value: impl serde::Serialize) -> Value {
+    serde_json::to_value(value).unwrap()
+}
+use std::sync::Arc;
+fn editor() -> (Editor, egui::Context) {
+    let ctx = egui::Context::default();
+    let mut e = Editor::with_context(
+        &ctx,
+        None,
+        crate::app::preferences::session::Session::default(),
+        None,
+    );
+    e.onboarding.visible = false;
+    e.core.module = Module::Develop;
+    let metadata = crate::camera_data::Metadata {
+        width: 12,
+        height: 8,
+        wb: [1.; 3],
+        ..Default::default()
+    };
+    e.core.document.metadata = Some(metadata.clone());
+    e.core
+        .document
+        .set_image(Arc::new(crate::camera_data::CameraImage {
+            recovered: Default::default(),
+            width: 12,
+            height: 8,
+            pixels: vec![[0.2, 0.1, 0.05]; 96].into(),
+            metadata,
+            fast: false,
+            scale_factor: 1.,
+            scale_clipped: 0,
+            hdr: Default::default(),
+            infrared: Default::default(),
+        }));
+    (e, ctx)
+}
+fn set(e: &mut Editor, ctx: &egui::Context, value: f32) -> Result<Outcome> {
+    e.execute_command(
+        Command::new(Operation::Set(Param::Setting(ParameterId::Exposure), value)),
+        ctx,
+    )
+}
+#[test]
+fn every_automation_action_is_a_command_in_its_order() {
+    let names = Action::names();
+    for name in &names {
+        assert!(
+            registry::command_by_id(name).is_some(),
+            "{name} is not a command"
+        );
+    }
+    // The registry starts with them, in their order: automation's
+    // `capabilities` lists them so.
+    let ids: Vec<&str> = registry::COMMANDS
+        .iter()
+        .take(names.len())
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ids, names);
+}
+
+#[test]
+fn the_automation_action_names_are_unchanged() {
+    assert_eq!(
+        Action::names(),
+        [
+            "undo",
+            "redo",
+            "rating:0",
+            "rating:1",
+            "rating:2",
+            "rating:3",
+            "rating:4",
+            "rating:5",
+            "pick",
+            "reject",
+            "unflag",
+            "label:red",
+            "label:yellow",
+            "label:green",
+            "label:blue",
+            "label:purple",
+            "label:none",
+            "toggle_label:red",
+            "toggle_label:yellow",
+            "toggle_label:green",
+            "toggle_label:blue",
+            "toggle_label:purple",
+            "copy",
+            "paste",
+            "paste_previous",
+            "sync",
+            "reset",
+            "auto_tone",
+            "auto_white_balance",
+            "curve:linear",
+            "curve:medium_contrast",
+            "curve:strong_contrast",
+            "export_dialog",
+            "export_previous",
+            "toggle:bw",
+            "treatment:bw",
+            "treatment:color",
+            "compare",
+            "camera_thumbnail",
+            "clipping",
+            "zoom",
+            "fit",
+            "crop",
+            "remove",
+            "white_balance",
+            "mask",
+            "mixer:hue",
+            "mixer:sat",
+            "mixer:lum",
+            "library",
+            "develop",
+            "loupe",
+            "next",
+            "previous",
+            "panels:sides",
+            "panels:all",
+            "panels:left",
+            "panels:right",
+            "panels:filmstrip",
+            "panels:presets",
+            "chrome",
+        ]
+    );
+}
+
+#[test]
+fn command_edit_records_history_and_undo_returns_post_action_state() {
+    let (mut e, ctx) = editor();
+    let initial = e.core.document.edit.recipe().exposure;
+    set(&mut e, &ctx, 1.25).unwrap();
+    assert_eq!(json(e.command_state())["values"]["exposure"], 1.25);
+    assert!(e.core.document.edit.save_state().needs_save());
+    assert!(e.core.automation.revision > 0);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, initial);
+    e.execute_command(Command::new(Operation::Action(Action::Redo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 1.25);
+}
+#[test]
+fn straighten_is_a_global_parameter_in_degrees() {
+    let (mut e, ctx) = editor();
+    e.execute_command(
+        Command::new(Operation::Set(Param::Setting(ParameterId::Straighten), 1.5)),
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(e.core.document.edit.recipe().straighten, 1.5);
+    assert_eq!(json(e.command_state())["values"]["straighten"], 1.5);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().straighten, 0.);
+}
+#[test]
+fn presets_are_listed_and_applied_by_name_as_one_history_step() {
+    let (mut e, ctx) = editor();
+    let xmp = |exposure: &str| {
+        format!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal" crs:HasSettings="True" crs:Exposure2012="{exposure}"/></rdf:RDF></x:xmpmeta>"#
+        )
+    };
+    let preset = |name: &str, exposure: &str| crate::xmp::Preset {
+        name: name.into(),
+        group: "Mine".into(),
+        ..crate::xmp::parse(std::path::Path::new(&format!("{name}.xmp")), &xmp(exposure)).unwrap()
+    };
+    assert_eq!(
+        e.execute_command(Command::new(Operation::Presets { group: None }), &ctx)
+            .unwrap_err()
+            .code,
+        "not_ready"
+    );
+    e.core.presets.library = Arc::new(crate::presets::Library {
+        presets: vec![preset("Bright", "+1.00"), preset("Brighter", "+2.00")],
+        errors: Vec::new(),
+    });
+    e.core.presets.scanned = true;
+    let listed = json(
+        e.execute_command(Command::new(Operation::Presets { group: None }), &ctx)
+            .unwrap(),
+    );
+    assert_eq!(listed["presets"][1]["name"], "Brighter");
+    assert_eq!(listed["presets"][1]["group"], "Mine");
+    let named = |name: &str| {
+        Command::new(Operation::Preset(PresetTarget::Name {
+            name: name.into(),
+            group: None,
+        }))
+    };
+    let applied = json(e.execute_command(named("bright"), &ctx).unwrap());
+    assert_eq!(applied["applied"]["name"], "Bright");
+    assert_eq!(e.core.document.edit.recipe().exposure, 1.);
+    assert_eq!(json(e.command_state())["preset"], "Bright");
+    let (steps, applied) = e.core.document.edit.history().steps();
+    assert_eq!(steps[applied - 1].name, "Preset");
+    // Applied again after another edit, it is still named for the preset.
+    set(&mut e, &ctx, 0.5).unwrap();
+    e.execute_command(named("bright"), &ctx).unwrap();
+    let (steps, applied) = e.core.document.edit.history().steps();
+    assert_eq!(steps[applied - 1].name, "Preset");
+    assert_eq!(steps[applied - 1].value, "Bright");
+    // Applied once more, it changes nothing and leaves no name for the next edit.
+    e.execute_command(named("bright"), &ctx).unwrap();
+    set(&mut e, &ctx, 0.25).unwrap();
+    let (steps, applied) = e.core.document.edit.history().steps();
+    assert_ne!(steps[applied - 1].name, "Preset");
+    // An edit no listed preset made names none.
+    e.core.document.edit.setup_mut().preset_name = "Imported Lightroom edit".into();
+    assert_eq!(json(e.command_state())["preset"], Value::Null);
+    assert_eq!(
+        e.execute_command(named("Bri"), &ctx).unwrap_err().code,
+        "ambiguous"
+    );
+    e.core.module = Module::Library;
+    assert_eq!(
+        e.execute_command(named("Brighter"), &ctx).unwrap_err().code,
+        "no_document"
+    );
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.25);
+}
+#[test]
+fn edits_reject_library_loading_modal_and_stale_targets() {
+    let (mut e, ctx) = editor();
+    let original = e.core.document.edit.recipe().clone();
+    e.core.module = Module::Library;
+    assert_eq!(set(&mut e, &ctx, 1.).unwrap_err().code, "no_document");
+    e.core.module = Module::Develop;
+    e.preferences.open = true;
+    assert_eq!(set(&mut e, &ctx, 1.).unwrap_err().code, "busy");
+    e.preferences.open = false;
+    let (generation, _) = e.core.document.start_load();
+    assert_eq!(set(&mut e, &ctx, 1.).unwrap_err().code, "not_ready");
+    e.core.document.finish_load(generation);
+    let mut command = Command::new(Operation::Set(Param::Setting(ParameterId::Exposure), 1.));
+    command.target.generation = Some(generation + 1);
+    assert_eq!(
+        e.execute_command(command, &ctx).unwrap_err().code,
+        "stale_target"
+    );
+    assert_eq!(*e.core.document.edit.recipe(), original);
+}
+#[test]
+fn explicit_mask_has_local_units_and_rejects_stale_index() {
+    let (mut e, ctx) = editor();
+    e.core
+        .document
+        .edit
+        .setup_mut()
+        .masks
+        .push(Default::default());
+    let target = Target {
+        mask: Some(0),
+        generation: Some(e.core.document.load_id()),
+        revision: Some(e.core.automation.revision),
+        ..Default::default()
+    };
+    let command = Command {
+        operation: Operation::Set(Param::Setting(ParameterId::Temperature), 35.),
+        target: target.clone(),
+    };
+    let global = e.core.document.edit.recipe().temperature;
+    e.execute_command(command.clone(), &ctx).unwrap();
+    assert_eq!(e.core.document.edit.recipe().temperature, global);
+    assert_eq!(
+        e.core.document.edit.recipe().masks[0].adjust.temperature,
+        0.35
+    );
+    assert_eq!(
+        e.execute_command(command, &ctx).unwrap_err().code,
+        "stale_target"
+    );
+    let target = Target {
+        revision: Some(e.core.automation.revision),
+        ..target
+    };
+    let before = e.core.document.edit.recipe().clone();
+    assert_eq!(
+        e.execute_command(
+            Command {
+                operation: Operation::Set(Param::Setting(ParameterId::Vibrance), 20.),
+                target
+            },
+            &ctx
+        )
+        .unwrap_err()
+        .code,
+        "unsupported_parameter"
+    );
+    assert_eq!(*e.core.document.edit.recipe(), before);
+}
+/// A command's History step names its mask as the mask list does: by the
+/// name it was given, or by its place.
+#[test]
+fn a_mask_commands_step_names_the_mask_as_the_list_does() {
+    let (mut e, ctx) = editor();
+    let masks = &mut e.core.document.edit.setup_mut().masks;
+    masks.push(crate::model::masks::MaskGroup {
+        name: "Sky".into(),
+        ..Default::default()
+    });
+    masks.push(Default::default());
+    for mask in [0, 1] {
+        e.command_state();
+        let mut command = Command::new(Operation::Set(Param::Setting(ParameterId::Exposure), 1.));
+        command.target = Target {
+            mask: Some(mask),
+            generation: Some(e.core.document.load_id()),
+            revision: Some(e.core.automation.revision),
+            ..Default::default()
+        };
+        e.execute_command(command, &ctx).unwrap();
+    }
+    let (steps, applied) = e.core.document.edit.history().steps();
+    let names: Vec<&str> = steps[..applied].iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Sky Exposure", "Mask Exposure"]);
+}
+#[test]
+fn black_white_action_matches_existing_treatment_workflow() {
+    let (mut e, ctx) = editor();
+    let (mut reference, reference_ctx) = editor();
+    crate::app::testing::in_edit_frame(&reference_ctx, &mut reference, |r| r.toggle_treatment());
+    e.execute_command(Command::new(Operation::Action(Action::ToggleMono)), &ctx)
+        .unwrap();
+    assert_eq!(
+        e.core.document.edit.recipe(),
+        reference.core.document.edit.recipe()
+    );
+}
+#[test]
+fn named_actions_are_discoverable_and_parameter_values_are_finite() {
+    for name in Action::names() {
+        assert_eq!(Action::parse(name).unwrap().name(), name);
+    }
+    let (mut e, ctx) = editor();
+    assert_eq!(
+        set(&mut e, &ctx, f32::NAN).unwrap_err().code,
+        "invalid_value"
+    );
+    let capabilities = e
+        .execute_command(Command::new(Operation::Capabilities), &ctx)
+        .unwrap();
+    let capabilities = json(capabilities);
+    assert_eq!(capabilities["protocol"], PROTOCOL);
+    assert!(
+        capabilities["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["name"] == "temperature"
+                && v["unit"] == "kelvin"
+                && v["mask_unit"] == "percent")
+    );
+    assert!(
+        capabilities["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["name"] == "straighten"
+                && v["unit"] == "degrees"
+                && v["min"] == -45.
+                && v["max"] == 45.
+                && v["mask"] == false)
+    );
+}
+#[test]
+fn refused_open_does_not_claim_another_photo_opened() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    let missing = photos.join("missing.DNG");
+    std::fs::write(&missing, b"fixture")?;
+    let db = dir.path().join("catalog.rawmakase");
+    let mut catalog = crate::catalog::Catalog::create(&db)?;
+    catalog.add_folder(&photos)?;
+    drop(catalog);
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    let id = e.core.library.as_ref().unwrap().session.photos()[0].id;
+    std::fs::remove_file(missing)?;
+    e.core.document.catalog_photo = Some(PhotoId(999));
+    let error = e
+        .execute_command(Command::new(Operation::Open(PhotoTarget::Id(id))), &ctx)
+        .unwrap_err();
+    assert_eq!(error.code, "not_editable");
+    assert_eq!(e.core.document.catalog_photo, Some(PhotoId(999)));
+    assert!(e.core.module == Module::Develop);
+    Ok(())
+}
+#[test]
+fn a_jpeg_opens_in_develop_by_command() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    image::RgbImage::new(8, 8).save(photos.join("a.jpg"))?;
+    let db = dir.path().join("catalog.rawmakase");
+    crate::catalog::Catalog::create(&db)?.add_folder(&photos)?;
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    e.core.module = Module::Library;
+    let id = e.core.library.as_ref().unwrap().session.photos()[0].id;
+    let outcome = e
+        .execute_command(Command::new(Operation::Open(PhotoTarget::Id(id))), &ctx)
+        .map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))?;
+    assert!(matches!(outcome, Outcome::Opened { .. }));
+    assert_eq!(e.core.document.catalog_photo, Some(id));
+    assert!(e.core.module == Module::Develop);
+    Ok(())
+}
+/// Next and Previous in Develop pass over a photo Develop can't edit, as the
+/// arrow keys do.
+#[test]
+fn navigating_develop_by_command_steps_past_a_photo_it_cannot_edit() -> anyhow::Result<()> {
+    use image::ImageEncoder;
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    image::RgbImage::new(8, 8).save(photos.join("a.jpg"))?;
+    let mut encoder =
+        image::codecs::jpeg::JpegEncoder::new(std::fs::File::create(photos.join("b.jpg"))?);
+    encoder.set_icc_profile(crate::app::worker::cmyk_profile())?;
+    encoder.write_image(&[10; 8 * 8 * 3], 8, 8, image::ExtendedColorType::Rgb8)?;
+    image::RgbImage::new(8, 8).save(photos.join("c.jpg"))?;
+    let db = dir.path().join("catalog.rawmakase");
+    crate::catalog::Catalog::create(&db)?.add_folder(&photos)?;
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    e.core.module = Module::Library;
+    let library = e.core.library.as_ref().unwrap();
+    let id = |name: &str| {
+        library
+            .session
+            .photos()
+            .iter()
+            .find(|p| p.filename == name)
+            .map(|p| p.id)
+            .unwrap()
+    };
+    let (a, b, c) = (id("a.jpg"), id("b.jpg"), id("c.jpg"));
+    assert_eq!(library.navigate(a, 1), Some(b));
+    let run = |e: &mut Editor, operation| {
+        e.execute_command(Command::new(operation), &ctx)
+            .map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))
+    };
+    run(&mut e, Operation::Open(PhotoTarget::Id(a)))?;
+    run(&mut e, Operation::Navigate(1))?;
+    assert_eq!(e.core.document.catalog_photo, Some(c));
+    run(&mut e, Operation::Navigate(-1))?;
+    assert_eq!(e.core.document.catalog_photo, Some(a));
+    Ok(())
+}
+#[test]
+fn output_job_publishes_the_captured_revision_and_never_clobbers() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("synthetic.dng");
+    // The decoded synthetic pixels are supplied directly; no private RAW fixture.
+    std::fs::write(&source, b"synthetic")?;
+    e.core.document.opened_at(source);
+    let path = dir.path().join("preview.jpg");
+    let result = e
+        .execute_command(
+            Command::new(Operation::Output {
+                path: path.clone(),
+                max_edge: 16,
+                space: crate::color::OutputSpace::Srgb,
+            }),
+            &ctx,
+        )
+        .unwrap();
+    let result = json(result);
+    let id = result["job_id"].as_u64().unwrap();
+    let revision = result["revision"].clone();
+    set(&mut e, &ctx, 1.).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let job = loop {
+        let job = e
+            .execute_command(Command::new(Operation::Job(id)), &ctx)
+            .unwrap();
+        let job = json(job);
+        if job["status"] != "running" {
+            break job;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "output never completed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert_eq!(job["status"], "completed", "{job}");
+    assert_eq!(job["revision"], revision);
+    assert!(path.is_file());
+    assert_eq!(
+        e.execute_command(
+            Command::new(Operation::Output {
+                path,
+                max_edge: 16,
+                space: crate::color::OutputSpace::Srgb,
+            }),
+            &ctx
+        )
+        .unwrap_err()
+        .code,
+        "already_exists"
+    );
+    Ok(())
+}
+
+/// Output exports the open photo only once its edit is final, as Export does:
+/// a Lightroom edit still being applied (or Auto, Upright, a protected edit)
+/// is refused, and nothing is written.
+#[test]
+fn output_waits_for_the_open_photo_as_export_does() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("synthetic.dng");
+    std::fs::write(&source, b"synthetic")?;
+    e.core.document.opened_at(source);
+    e.core.document.pending_lightroom = Some("<x:xmpmeta/>".into());
+    let path = dir.path().join("early.jpg");
+    let error = e
+        .execute_command(
+            Command::new(Operation::Output {
+                path: path.clone(),
+                max_edge: 16,
+                space: crate::color::OutputSpace::Srgb,
+            }),
+            &ctx,
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "not_ready", "{}", error.message);
+    assert!(error.message.contains("Lightroom"), "{}", error.message);
+    assert!(!path.exists());
+    // The state says why, so a client knows what it waits for.
+    let state = json(e.command_state());
+    let why = state["output_waits"].as_str().unwrap_or_default();
+    assert!(why.contains("Lightroom"), "{state}");
+    // A protected edit doesn't clear by waiting: `protected`, with its reason.
+    e.core.document.pending_lightroom = None;
+    e.core
+        .document
+        .edit
+        .save_state_mut()
+        .protect("its History is from a newer RAWmakase".into());
+    let error = e
+        .execute_command(
+            Command::new(Operation::Output {
+                path: path.clone(),
+                max_edge: 16,
+                space: crate::color::OutputSpace::Srgb,
+            }),
+            &ctx,
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "protected", "{}", error.message);
+    assert!(error.message.contains("newer"), "{}", error.message);
+    assert!(!path.exists());
+    Ok(())
+}
+
+/// An Upright analysis that failed isn't running: Export says so, rather
+/// than that it is still analysing.
+#[test]
+fn an_upright_analysis_that_isnt_running_is_not_said_to_be() -> anyhow::Result<()> {
+    let (mut e, _ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("synthetic.dng");
+    std::fs::write(&source, b"synthetic")?;
+    e.core.document.opened_at(source);
+    e.core.document.edit.setup_mut().upright.mode = crate::model::transform::UprightMode::Auto;
+    assert!(!e.core.document.upright.is_running());
+    let why = e.open_photo_unready().unwrap();
+    assert!(!why.contains("still"), "{why}");
+    assert!(why.contains("Upright"), "{why}");
+    // On the half-size draft the analysis hasn't started yet: it does once
+    // the full size is here, so it is still to come.
+    let mut draft = (**e.core.document.full().unwrap()).clone();
+    draft.fast = true;
+    e.core.document.set_image(Arc::new(draft));
+    e.core.document.edit.setup_mut().upright.mode = crate::model::transform::UprightMode::Auto;
+    let why = e.open_photo_unready().unwrap();
+    assert!(why.contains("still"), "{why}");
+    Ok(())
+}
+
+/// An export the path's format can't hold in its color space is refused before a job
+/// starts, and nothing is written; ProPhoto RGB as TIFF is exported with its profile.
+#[test]
+fn an_output_in_a_colour_space_its_format_cant_hold_is_refused() -> anyhow::Result<()> {
+    use crate::color::OutputSpace;
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let source = dir.path().join("synthetic.dng");
+    std::fs::write(&source, b"synthetic")?;
+    e.core.document.opened_at(source);
+    let output = |e: &mut Editor, path: &std::path::Path, space| {
+        e.execute_command(
+            Command::new(Operation::Output {
+                path: path.to_path_buf(),
+                max_edge: 16,
+                space,
+            }),
+            &ctx,
+        )
+    };
+    for name in ["wide.jpg", "wide.png"] {
+        let path = dir.path().join(name);
+        let error = output(&mut e, &path, OutputSpace::ProPhoto).unwrap_err();
+        assert_eq!(error.code, "invalid_request", "{name}");
+        assert!(error.message.contains("TIFF"), "{}", error.message);
+        assert!(!path.exists());
+    }
+    let path = dir.path().join("wide.tif");
+    let id = json(output(&mut e, &path, OutputSpace::ProPhoto).unwrap())["job_id"]
+        .as_u64()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let job = json(
+            e.execute_command(Command::new(Operation::Job(id)), &ctx)
+                .unwrap(),
+        );
+        if job["status"] != "running" {
+            assert_eq!(job["status"], "completed", "{job}");
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "output never completed"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let facts = crate::exif::colour_facts(&path).unwrap();
+    assert_eq!(facts.color_space, Some(0xffff));
+    Ok(())
+}
+
+#[test]
+fn save_rejects_protected_and_uncataloged_edits() {
+    let (mut e, ctx) = editor();
+    set(&mut e, &ctx, 1.).unwrap();
+    assert_eq!(
+        e.execute_command(Command::new(Operation::Save), &ctx)
+            .unwrap_err()
+            .code,
+        "no_catalog"
+    );
+    assert!(e.core.document.edit.save_state().needs_save());
+    e.core
+        .document
+        .edit
+        .save_state_mut()
+        .protect("Conflicting source identity".into());
+    assert_eq!(
+        e.execute_command(Command::new(Operation::Save), &ctx)
+            .unwrap_err()
+            .code,
+        "protected"
+    );
+    assert!(e.core.document.edit.save_state().is_protected());
+}
+
+#[test]
+fn save_success_means_the_catalog_contains_the_current_edit() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    let source = photos.join("synthetic.DNG");
+    std::fs::write(&source, b"fixture")?;
+    let db = dir.path().join("catalog.rawmakase");
+    let mut catalog = crate::catalog::Catalog::create(&db)?;
+    catalog.add_folder(&photos)?;
+    drop(catalog);
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    let id = e.core.library.as_ref().unwrap().session.photos()[0].id;
+    e.core.document.catalog_photo = Some(id);
+    e.core.document.opened_at(source.clone());
+    set(&mut e, &ctx, 1.25).unwrap();
+    let result = e
+        .execute_command(Command::new(Operation::Save), &ctx)
+        .unwrap();
+    assert_eq!(json(result)["saved"], true);
+    assert!(!e.core.document.edit.save_state().needs_save());
+    assert_eq!(
+        e.core
+            .library
+            .as_ref()
+            .unwrap()
+            .session
+            .catalog()
+            .load_edit(id, &source)?
+            .unwrap()
+            .recipe
+            .exposure,
+        1.25
+    );
+    Ok(())
+}
+
+#[test]
+fn curve_save_is_modal_for_commands_and_state() {
+    let (mut e, ctx) = editor();
+    crate::app::testing::in_edit_frame(&ctx, &mut e, |e| {
+        e.choose_point_curve(crate::app::develop::panels::curve_menu::CurveChoice::Save)
+    });
+    assert_eq!(json(e.command_state())["modal"], true);
+    assert_eq!(set(&mut e, &ctx, 1.).unwrap_err().code, "busy");
+    assert_eq!(
+        e.execute_command(Command::new(Operation::Action(Action::Reset)), &ctx)
+            .unwrap_err()
+            .code,
+        "busy"
+    );
+    assert!(
+        e.execute_command(Command::new(Operation::State), &ctx)
+            .is_ok()
+    );
+}
+
+#[test]
+fn asynchronous_edits_and_out_of_frame_undo_invalidate_guards() {
+    let (mut e, ctx) = editor();
+    let initial = json(e.command_state())["revision"].as_u64().unwrap();
+    let mut auto = e.core.document.edit.recipe().clone();
+    auto.exposure = 1.25;
+    e.auto_ready(
+        crate::app::worker::AutoKind::Settings,
+        Ok(Box::new(auto)),
+        false,
+    );
+    let mut command = Command::new(Operation::Set(Param::Setting(ParameterId::Contrast), 10.));
+    command.target.revision = Some(initial);
+    assert_eq!(
+        e.execute_command(command, &ctx).unwrap_err().code,
+        "stale_target"
+    );
+    let after_auto = json(e.command_state())["revision"].as_u64().unwrap();
+    assert!(after_auto > initial);
+    e.undo();
+    let after_undo = json(e.command_state())["revision"].as_u64().unwrap();
+    assert!(after_undo > after_auto);
+    // Direct worker-style recipe changes must also be caught when command state is read.
+    e.core.document.edit.setup_mut().straighten = 1.;
+    assert!(json(e.command_state())["revision"].as_u64().unwrap() > after_undo);
+}
+
+#[test]
+fn no_op_parameters_do_not_name_the_next_unrelated_edit() {
+    let (mut e, ctx) = editor();
+    let exposure = e.core.document.edit.recipe().exposure;
+    set(&mut e, &ctx, exposure).unwrap();
+    let old = e.core.document.edit.recipe().clone();
+    e.core.document.edit.setup_mut().preset_name = "Example".into();
+    e.commit_edit(old, None);
+    assert_eq!(
+        e.core
+            .document
+            .edit
+            .history()
+            .steps()
+            .0
+            .last()
+            .unwrap()
+            .name,
+        "Preset"
+    );
+    set(&mut e, &ctx, 100.).unwrap();
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+        &ctx,
+    )
+    .unwrap();
+    e.core.automation.end_turn();
+    e.finish_gesture();
+    let old = e.core.document.edit.recipe().clone();
+    e.core.document.edit.setup_mut().preset_name = "Another".into();
+    e.commit_edit(old, None);
+    assert_eq!(
+        e.core
+            .document
+            .edit
+            .history()
+            .steps()
+            .0
+            .last()
+            .unwrap()
+            .name,
+        "Preset"
+    );
+}
+
+#[test]
+fn turns_group_only_the_same_parameter_and_scope() {
+    let (mut e, ctx) = editor();
+    for _ in 0..2 {
+        e.execute_command(
+            Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+            &ctx,
+        )
+        .unwrap();
+    }
+    let exposure = e.core.document.edit.recipe().exposure;
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Contrast), 1)),
+        &ctx,
+    )
+    .unwrap();
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().contrast, 0.);
+    assert_eq!(e.core.document.edit.recipe().exposure, exposure);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+    e.core
+        .document
+        .edit
+        .setup_mut()
+        .masks
+        .push(Default::default());
+    e.command_state();
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+        &ctx,
+    )
+    .unwrap();
+    let global = e.core.document.edit.recipe().exposure;
+    let mut command = Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1));
+    command.target = Target {
+        mask: Some(0),
+        generation: Some(e.core.document.load_id()),
+        revision: Some(e.core.automation.revision),
+        ..Default::default()
+    };
+    e.execute_command(command, &ctx).unwrap();
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().masks[0].adjust.exposure, 0.);
+    assert_eq!(e.core.document.edit.recipe().exposure, global);
+}
+
+#[test]
+fn point_curve_edits_validate_preserve_channels_and_undo() {
+    let (mut e, ctx) = editor();
+    let original = e.core.document.edit.recipe().clone();
+    let points = vec![[0., 0.], [0.25, 0.2], [0.75, 0.8], [1., 1.]];
+    e.execute_command(
+        Command::new(Operation::Curve(CurveChannel::Red, points.clone())),
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        e.core.document.edit.recipe().effects.channels[0].points,
+        points
+    );
+    assert_eq!(e.core.document.edit.recipe().curve, original.curve);
+    assert_eq!(
+        json(e.command_state())["tone_curve"]["red"]["points"][1][0],
+        0.25
+    );
+    let before = e.core.document.edit.recipe().clone();
+    for points in [
+        vec![[0., 0.]],
+        vec![[0.5, 0.], [0.5, 1.]],
+        vec![[0., -1.], [1., 1.]],
+        vec![[0., f32::NAN], [1., 1.]],
+    ] {
+        assert_eq!(
+            e.execute_command(
+                Command::new(Operation::Curve(CurveChannel::Rgb, points)),
+                &ctx
+            )
+            .unwrap_err()
+            .code,
+            "invalid_curve"
+        );
+        assert_eq!(*e.core.document.edit.recipe(), before);
+    }
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(*e.core.document.edit.recipe(), original);
+    e.execute_command(Command::new(Operation::Action(Action::CurveMedium)), &ctx)
+        .unwrap();
+    assert_eq!(
+        e.core.document.edit.recipe().curve,
+        crate::presets::curves::BuiltinCurve::MediumContrast.curve()
+    );
+    assert_eq!(
+        e.core.document.edit.recipe().effects.channels,
+        original.effects.channels
+    );
+}
+
+#[test]
+fn auto_rejects_an_already_running_job() {
+    let (mut e, ctx) = editor();
+    let (id, _) = e.core.document.auto.start();
+    for action in [Action::AutoTone, Action::AutoWhiteBalance] {
+        assert_eq!(
+            e.execute_command(Command::new(Operation::Action(action)), &ctx)
+                .unwrap_err()
+                .code,
+            "busy"
+        );
+        assert_eq!(e.core.document.auto.id(), id);
+        assert!(e.core.document.auto.is_running());
+    }
+}
+
+#[test]
+fn ui_edit_during_dial_gesture_has_its_own_undo_step() {
+    let (mut e, ctx) = editor();
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 3)),
+        &ctx,
+    )
+    .unwrap();
+    let exposure = e.core.document.edit.recipe().exposure;
+    e.toggle_treatment();
+    assert!(e.core.document.edit.recipe().effects.monochrome);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert!(!e.core.document.edit.recipe().effects.monochrome);
+    assert_eq!(e.core.document.edit.recipe().exposure, exposure);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+}
+
+#[test]
+fn idle_frames_keep_turns_grouped_but_transport_changes_split_them() {
+    let (mut e, ctx) = editor();
+    for _ in 0..2 {
+        e.execute_command_from(
+            Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+            Source::Device {
+                session: 1,
+                device: 1,
+                epoch: 0,
+            },
+            &ctx,
+        )
+        .unwrap();
+        e.reconcile_view();
+    }
+    let midi_exposure = e.core.document.edit.recipe().exposure;
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+        &ctx,
+    )
+    .unwrap();
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, midi_exposure);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+}
+
+#[test]
+fn library_metadata_requires_stable_id_despite_selection_changes() -> anyhow::Result<()> {
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    for name in ["a.DNG", "b.DNG"] {
+        std::fs::write(photos.join(name), b"synthetic")?;
+    }
+    let db = dir.path().join("catalog.rawmakase");
+    let mut catalog = crate::catalog::Catalog::create(&db)?;
+    catalog.add_folder(&photos)?;
+    drop(catalog);
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    e.core.module = Module::Library;
+    let library = e.core.library.as_mut().unwrap();
+    let first = library.session.photos()[0].id;
+    let second = library.session.photos()[1].id;
+    library.make_active(first);
+    let state = e.command_state();
+    e.core.library.as_mut().unwrap().make_active(second);
+    let mut command = Command::new(Operation::Action(Action::Rating(4)));
+    command.target.generation = Some(state.generation);
+    command.target.revision = Some(state.revision);
+    assert_eq!(
+        e.execute_command(command.clone(), &ctx).unwrap_err().code,
+        "target_required"
+    );
+    // A previously open Develop photo must not override an explicit Library ID.
+    e.core.document.catalog_photo = Some(second);
+    command.target.photo_id = Some(first);
+    e.execute_command(command, &ctx).unwrap();
+    let library = e.core.library.as_ref().unwrap();
+    assert_eq!(library.photo(first).unwrap().rating, 4);
+    assert_eq!(library.photo(second).unwrap().rating, 0);
+    Ok(())
+}
+
+#[test]
+fn absolute_controls_use_parameter_ranges_and_devices_have_separate_undo() {
+    let (mut e, ctx) = editor();
+    e.execute_command_from(
+        Command::new(Operation::ControlValue(
+            Param::Setting(ParameterId::Exposure),
+            127,
+        )),
+        Source::Device {
+            session: 1,
+            device: 1,
+            epoch: 0,
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 5.);
+    e.execute_command_from(
+        Command::new(Operation::ControlValue(
+            Param::Setting(ParameterId::Exposure),
+            0,
+        )),
+        Source::Device {
+            session: 1,
+            device: 2,
+            epoch: 0,
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, -5.);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 5.);
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+    e.core
+        .document
+        .edit
+        .setup_mut()
+        .masks
+        .push(Default::default());
+    let state = e.command_state();
+    let mut command = Command::new(Operation::ControlValue(
+        Param::Setting(ParameterId::Exposure),
+        127,
+    ));
+    command.target = Target {
+        mask: Some(0),
+        generation: Some(state.generation),
+        revision: Some(state.revision),
+        ..Default::default()
+    };
+    e.execute_command_from(
+        command,
+        Source::Device {
+            session: 1,
+            device: 1,
+            epoch: 1,
+        },
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(e.core.document.edit.recipe().masks[0].adjust.exposure, 4.);
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+}
+
+#[test]
+fn absolute_controls_preserve_endpoints_neutral_and_monotonicity() {
+    for (_, param) in Param::all() {
+        for mask in [false, true] {
+            let (min, max) = param.range(mask);
+            assert_eq!(param.control_value(0, mask), min);
+            assert_eq!(param.control_value(127, mask), max);
+            if min < 0. && max > 0. {
+                assert_eq!(param.control_value(64, mask), 0.);
+            } else {
+                assert_eq!(
+                    param.control_value(64, mask),
+                    min + (max - min) * 64. / 127.
+                );
+            }
+            for value in 1..=127 {
+                assert!(param.control_value(value, mask) > param.control_value(value - 1, mask));
+            }
+        }
+    }
+}
+#[test]
+fn the_protocol_states_the_curve_limits_the_app_enforces() {
+    use crate::color::curve::{MAX_POINTS, MIN_INPUT_SPACING};
+    use rawmakase_protocol::curve::{MINIMUM_INPUT_SPACING, POINT_COUNT};
+    assert_eq!(POINT_COUNT, [2, MAX_POINTS]);
+    assert_eq!(MINIMUM_INPUT_SPACING, MIN_INPUT_SPACING);
+}
+#[test]
+fn panels_presets_opens_develops_tab_panel_in_a_narrow_window_as_the_rail_does() {
+    use crate::app::shell::panels::{DevelopTab, WorkspacePanel};
+    let (mut e, ctx) = editor();
+    e.core.module = Module::Develop;
+    e.onboarding.visible = false;
+    let frame = |e: &mut Editor| {
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::Vec2::new(1200., 800.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| e.draw(ui),
+            );
+            output.textures_delta.clear();
+        }
+        ctx.read_response(egui::Id::new("presets").with("__resize"))
+            .is_some()
+    };
+    let run = |e: &mut Editor| {
+        e.execute_command(
+            Command::new(Operation::Action(Action::parse("panels:presets").unwrap())),
+            &ctx,
+        )
+        .unwrap();
+    };
+    // 1200 points leave no room beside the sidebar and adjustments: folded.
+    assert!(!frame(&mut e));
+    assert_eq!(e.core.panels.develop_tab, DevelopTab::Presets);
+    run(&mut e);
+    assert!(frame(&mut e), "panels:presets opens it");
+    run(&mut e);
+    assert!(!frame(&mut e), "and folds it again");
+    assert!(e.panel_shown(WorkspacePanel::Presets));
+    // From the Library it folds Develop's, the only one there is.
+    e.core.module = Module::Library;
+    run(&mut e);
+    assert!(!e.core.panels.develop.shown(WorkspacePanel::Presets));
+    run(&mut e);
+    assert!(e.core.panels.develop.shown(WorkspacePanel::Presets));
+    e.core.module = Module::Develop;
+    // A tool's drawer is in the adjustments' place: it neither opens the
+    // panel nor ends when the tab opens.
+    e.view.set_tool(crate::app::develop::state::Tool::Crop);
+    assert!(!frame(&mut e), "Crop's drawer leaves the panel folded");
+    run(&mut e);
+    assert_eq!(e.view.tool(), crate::app::develop::state::Tool::Crop);
+    assert!(frame(&mut e), "the tab shows beside it");
+}
+#[test]
+fn panel_actions_hide_the_open_modules_panels_and_state_reports_them() {
+    let (mut e, ctx) = editor();
+    let run = |e: &mut Editor, name: &str| {
+        e.execute_command(
+            Command::new(Operation::Action(Action::parse(name).unwrap())),
+            &ctx,
+        )
+        .unwrap();
+    };
+    run(&mut e, "panels:sides");
+    let state = json(e.command_state());
+    assert_eq!(state["panels"]["left"], "hidden");
+    assert_eq!(state["panels"]["right"], "hidden");
+    assert_eq!(state["panels"]["filmstrip"], "shown");
+    run(&mut e, "panels:filmstrip");
+    run(&mut e, "panels:left");
+    assert_eq!(json(e.command_state())["panels"]["left"], "shown");
+    run(&mut e, "panels:all");
+    let state = json(e.command_state());
+    assert!(
+        ["left", "right", "filmstrip"]
+            .iter()
+            .all(|p| state["panels"][p] == "hidden")
+    );
+    // The Library's are its own.
+    e.core.module = Module::Library;
+    assert_eq!(json(e.command_state())["panels"]["right"], "shown");
+    assert!(Action::names().contains(&"panels:right"));
+}
+#[test]
+fn temp_and_tint_on_a_rendered_photo_move_its_relative_white_balance() {
+    let (mut e, ctx) = editor();
+    let m = crate::camera_data::Metadata {
+        source: crate::camera_data::Source::Rendered,
+        width: 12,
+        height: 8,
+        ..Default::default()
+    };
+    e.core.document.metadata = Some(m.clone());
+    *e.core.document.edit.setup_mut() = crate::model::recipe::Recipe::for_rendered(&m);
+    let run = |e: &mut Editor, operation| e.execute_command(Command::new(operation), &ctx).unwrap();
+    // The socket's value, a dial's turn and a fader's position.
+    run(
+        &mut e,
+        Operation::Set(Param::Setting(ParameterId::Temperature), 30.),
+    );
+    assert_eq!(e.core.document.edit.recipe().incremental_temperature, 30.);
+    run(
+        &mut e,
+        Operation::Adjust(Param::Setting(ParameterId::Temperature), 2),
+    );
+    assert!(e.core.document.edit.recipe().incremental_temperature > 30.);
+    run(
+        &mut e,
+        Operation::ControlValue(Param::Setting(ParameterId::Tint), 127),
+    );
+    let r = e.core.document.edit.recipe();
+    assert_eq!(r.incremental_tint, 100.);
+    assert_eq!((r.temperature, r.tint), (6500., 0.));
+    // Temp and Tint carry a rendered photo's white balance; its gains stay 1.
+    assert_eq!(r.wb, [1.; 3]);
+}
+#[test]
+fn a_cmyk_jpeg_is_not_editable_by_command() -> anyhow::Result<()> {
+    use image::ImageEncoder;
+    let (mut e, ctx) = editor();
+    let dir = tempfile::tempdir()?;
+    let photos = dir.path().join("photos");
+    std::fs::create_dir(&photos)?;
+    let mut encoder =
+        image::codecs::jpeg::JpegEncoder::new(std::fs::File::create(photos.join("print.jpg"))?);
+    encoder.set_icc_profile(crate::app::worker::cmyk_profile())?;
+    encoder.write_image(&[10; 8 * 8 * 3], 8, 8, image::ExtendedColorType::Rgb8)?;
+    let db = dir.path().join("catalog.rawmakase");
+    crate::catalog::Catalog::create(&db)?.add_folder(&photos)?;
+    e.set_library(crate::app::library::Library::load(&db, ctx.clone())?);
+    e.core.module = Module::Library;
+    let id = e.core.library.as_ref().unwrap().session.photos()[0].id;
+    let error = e
+        .execute_command(Command::new(Operation::Open(PhotoTarget::Id(id))), &ctx)
+        .unwrap_err();
+    assert_eq!(error.code, "not_editable");
+    assert!(error.message.contains("CMYK"), "{}", error.message);
+    assert!(e.core.module == Module::Library);
+    assert_eq!(e.core.document.catalog_photo, None);
+    Ok(())
+}
+
+/// A turn ends once it pauses even while the window is hidden and no frame is
+/// drawn, so its step is taken and autosave is no longer held off (#791).
+#[test]
+fn a_paused_turn_ends_without_drawing() {
+    let (mut e, ctx) = editor();
+    // The last drawn frame had the button down; the window then lost focus,
+    // and the release never reached egui.
+    let pressed = |pressed| egui::Event::PointerButton {
+        pos: egui::pos2(1., 1.),
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let input = egui::RawInput {
+        events: vec![egui::Event::PointerMoved(egui::pos2(1., 1.)), pressed(true)],
+        ..Default::default()
+    };
+    ctx.run_ui(input, |_| {}).textures_delta.clear();
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+        &ctx,
+    )
+    .unwrap();
+    let hidden = egui::RawInput {
+        focused: false,
+        events: vec![pressed(false)],
+        ..Default::default()
+    };
+    let logic = |e: &mut Editor| {
+        let _ = ctx.run_logic(&hidden, |ctx| {
+            eframe::App::logic(e, ctx, &mut eframe::Frame::_new_kittest());
+        });
+    };
+    logic(&mut e);
+    assert!(
+        e.core.document.edit.history().in_gesture(),
+        "ended while turning"
+    );
+    let paused = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    if let Some(id) = e.core.automation.turn_gesture() {
+        e.core.gestures.hold_until(id, paused);
+    }
+    e.core.automation.set_turn_at(paused);
+    logic(&mut e);
+    assert!(!e.core.automation.has_turn());
+    assert!(!e.core.document.edit.history().in_gesture());
+    e.execute_command(Command::new(Operation::Action(Action::Undo)), &ctx)
+        .unwrap();
+    assert_eq!(e.core.document.edit.recipe().exposure, 0.);
+}
+
+/// A control-surface turn still going ends as its own step before the next
+/// frame's edit takes the name its control gave it.
+#[test]
+fn an_edit_during_a_turn_is_named_after_the_turn_ends() {
+    let (mut e, ctx) = editor();
+    e.execute_command(
+        Command::new(Operation::Adjust(Param::Setting(ParameterId::Exposure), 1)),
+        &ctx,
+    )
+    .unwrap();
+    assert!(e.core.automation.has_turn());
+    e.change_edit(
+        Some(crate::app::history::Step::new("Contrast", "+20")),
+        |r| r.contrast = 0.2,
+    );
+    assert!(!e.core.automation.has_turn());
+    let (steps, applied) = e.core.document.edit.history().steps();
+    let names: Vec<&str> = steps[..applied].iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Exposure", "Contrast"]);
+}
+
+/// `photos` finds a day, a month or a year by the capture time the catalog
+/// holds, as an agent finds a trip's days (issue 1207).
+#[test]
+fn photos_are_found_by_capture_date() {
+    let photo = |filename: &str, captured: &str| Photo {
+        filename: filename.into(),
+        captured: captured.into(),
+        ..Default::default()
+    };
+    let nara = photo("DSCF0042.RAF", "2026-09-25T10:42:07");
+    let undated = photo("scan.tif", "");
+    assert!(lists_photo(&nara, "", Some("2026-09-25")));
+    assert!(lists_photo(&nara, "", Some("2026-09")));
+    assert!(lists_photo(&nara, "", Some("2026")));
+    assert!(lists_photo(&nara, "dscf", Some("2026-09-25")));
+    assert!(!lists_photo(&nara, "", Some("2026-09-24")));
+    assert!(!lists_photo(&nara, "img", Some("2026-09-25")));
+    assert!(!lists_photo(&undated, "", Some("2026")));
+    assert!(lists_photo(&undated, "", None));
+}
+
+/// Commands read live `host.pointer_down` rather than assuming released, so a
+/// command arriving while the user holds a pointer drag keeps the gesture open.
+#[test]
+fn command_preserves_live_host_pointer_hold_for_open_gesture() {
+    use crate::app::develop::gestures::HoldKind;
+    use crate::app::shell::host::HostState;
+    use std::time::Instant;
+
+    let (mut e, ctx) = editor();
+    let now = Instant::now();
+    // A pointer drag stays open while the host window is focused with pointer_down.
+    e.edit_gesture(
+        crate::app::develop::gestures::id::INSPECTOR,
+        HoldKind::Pointer,
+        None,
+        |r| {
+            r.exposure = 0.5;
+        },
+    );
+    e.tick(HostState {
+        pointer_down: true,
+        ..HostState::visible_at(now)
+    });
+    assert!(
+        e.core.document.edit.history().in_gesture(),
+        "held host pointer must keep the pointer drag gesture open"
+    );
+
+    // A discrete Set command finishes the prior gesture and commits immediately.
+    e.execute_command(
+        Command::new(Operation::Set(Param::Setting(ParameterId::Contrast), 20.)),
+        &ctx,
+    )
+    .unwrap();
+    assert!(
+        !e.core.document.edit.history().in_gesture(),
+        "discrete Set command commits immediately"
+    );
+
+    // A stale pointer_down while unfocused must not keep a pointer gesture open.
+    e.edit_gesture(
+        crate::app::develop::gestures::id::INSPECTOR,
+        HoldKind::Pointer,
+        None,
+        |r| {
+            r.exposure = 0.75;
+        },
+    );
+    e.tick(HostState {
+        focused: false,
+        pointer_down: true,
+        ..HostState::visible_at(now)
+    });
+    assert!(
+        !e.core.document.edit.history().in_gesture(),
+        "unfocused stale pointer_down must end the pointer gesture"
+    );
+}

@@ -1,0 +1,352 @@
+[package]
+name = "rawmakase"
+version = "0.14.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "A fast, non-destructive RAW photo developer"
+license.workspace = true
+repository = "https://github.com/pch/rawmakase"
+
+[features]
+default = ["egui"]
+# Desktop egui/eframe UI frontend and window-bound adapters. Building with
+# `--no-default-features` produces the desktop CLI without linking egui,
+# eframe, winit, rfd, or GUI fastframe crates.
+egui = [
+    "dep:eframe",
+    "dep:egui_extras",
+    "dep:winit",
+    "dep:rfd",
+    "dep:fastframe-text",
+    "dep:fastframe-fonts",
+    "dep:fastframe-icons",
+    "dep:fastframe-titlebar",
+    "dep:fastframe-theme",
+    "dep:block2",
+    "dep:dispatch2",
+    "dep:objc2-app-kit",
+    "dep:objc2-core-graphics",
+    "dep:objc2-metal",
+    "dep:objc2-quartz-core",
+    "dep:wayland-backend",
+    "dep:wayland-client",
+    "dep:wayland-protocols",
+]
+
+[[example]]
+name = "titlebar_probe"
+required-features = ["egui"]
+
+[[example]]
+name = "preview_benchmark"
+required-features = ["egui"]
+
+[[example]]
+name = "stand_in_benchmark"
+required-features = ["egui"]
+
+# The control protocol and its command-line client build on their own, without
+# the app's GUI, GPU or native libraries.
+[workspace]
+members = ["crates/rawmakase-app", "crates/rawmakase-cancel", "crates/rawmakase-catalog", "crates/rawmakase-cli", "crates/rawmakase-core", "crates/rawmakase-decode", "crates/rawmakase-denoise", "crates/rawmakase-dust", "crates/rawmakase-editing", "crates/rawmakase-engine", "crates/rawmakase-export", "crates/rawmakase-faces", "crates/rawmakase-filter-kernel", "crates/rawmakase-filter-runtime", "crates/rawmakase-extension", "crates/rawmakase-extension-protocol", "crates/rawmakase-extensions", "crates/rawmakase-fs", "crates/rawmakase-hdr-merge", "crates/rawmakase-inference", "crates/rawmakase-interop", "crates/rawmakase-model", "crates/rawmakase-install", "crates/rawmakase-pack", "crates/rawmakase-pano", "crates/rawmakase-protocol", "crates/rawmakase-raw", "crates/rawmakase-remote", "crates/rawmakase-s3", "crates/rawmakase-selection", "crates/rawmakase-tiff", "crates/rawmakase-wasm", "extensions/ai-masks", "extensions/example", "extensions/mcp", "extensions/midi", "extensions/s3", "tools/cargo-rawmakase", "tools/rawmakase-ctl"]
+
+# What every crate of the workspace shares. CI and `make check` read the minimum
+# Rust version from the `rust-version` line here.
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+
+# Lints beyond the defaults. CI denies warnings, so each one listed here holds
+# at zero in every crate that adopts them with `[lints] workspace = true`. More
+# join as the refactor in issue #216 clears them: struct_excessive_bools with
+# the state structs (10).
+[workspace.lints.rust]
+# An item marked `pub` is reachable from outside its crate; one that isn't says
+# `pub(crate)` or narrower.
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+fn_params_excessive_bools = "warn"
+large_enum_variant = "warn"
+redundant_clone = "warn"
+
+[workspace.dependencies]
+# The rendered formats the app reads and writes (`storage::RasterFormat`): one
+# list for every crate that decodes or encodes them.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
+# Dependencies more than one crate declares with the same version and features.
+# A crate that needs other features declares its own.
+anyhow = "1"
+base64 = "0.23"
+bytemuck = { version = "1.25", features = ["derive"] }
+clap = { version = "4", features = ["derive"] }
+fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1", default-features = false }
+flate2 = "1"
+getrandom = "0.4"
+libc = "0.2"
+md-5 = "0.11"
+objc2 = "0.6"
+rayon = "1.12"
+roxmltree = "0.21.1"
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tempfile = "3"
+tiff = "0.11.3"
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+unicode-normalization = "0.1"
+# `std` for thread-local error scopes and unwinding checks, which eframe turned
+# on for the app; the library builds wgpu without eframe.
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+
+[dependencies]
+rawmakase-app = { path = "crates/rawmakase-app", version = "0.1.0" }
+rawmakase-cancel = { path = "crates/rawmakase-cancel", version = "0.1.0" }
+rawmakase-catalog = { path = "crates/rawmakase-catalog", version = "0.1.0" }
+# Headless CLI library (`environment`, `render_command`, `thumbnail`, file-only
+# commands), shared with the standalone `rawmakase-cli` binary.
+rawmakase-cli = { path = "crates/rawmakase-cli", version = "0.1.0" }
+rawmakase-decode = { path = "crates/rawmakase-decode", version = "0.1.0" }
+# AI Denoise's service and model pack, shared by the app and the command line.
+rawmakase-denoise = { path = "crates/rawmakase-denoise", version = "0.1.0" }
+# AI Film Dust Removal's pinned model pack, inference session and contrast filter.
+rawmakase-dust = { path = "crates/rawmakase-dust", version = "0.1.0" }
+# The library, which `render` and `render-batch` are written over (each GPU
+# backend compiled on its own systems, as the engine's are).
+rawmakase-core = { path = "crates/rawmakase-core", version = "0.1.0", features = ["ai-denoise", "gpu-metal", "gpu-vulkan", "gpu-dx12"] }
+# The GPU backends the app ships, each compiled only on its own systems.
+rawmakase-engine = { path = "crates/rawmakase-engine", version = "0.1.0", features = ["metal", "vulkan", "dx12"] }
+rawmakase-export = { path = "crates/rawmakase-export", version = "0.1.0" }
+rawmakase-faces = { path = "crates/rawmakase-faces", version = "0.1.0" }
+rawmakase-filter-kernel = { path = "crates/rawmakase-filter-kernel", version = "0.1.0" }
+rawmakase-filter-runtime = { path = "crates/rawmakase-filter-runtime", version = "0.1.0" }
+# Extensions' secret settings (src/platform/credentials.rs): the system's
+# credential store, behind each platform's store below.
+keyring-core = "1"
+# Installed extensions, for `rawmakase extensions`, and the bundled MCP
+# program `rawmakase mcp` runs.
+rawmakase-extensions = { path = "crates/rawmakase-extensions", version = "0.1.0" }
+# The edit session: History, gestures and save state.
+rawmakase-editing = { path = "crates/rawmakase-editing", version = "0.1.0" }
+rawmakase-fs = { path = "crates/rawmakase-fs", version = "0.1.0" }
+rawmakase-hdr-merge = { path = "crates/rawmakase-hdr-merge", version = "0.1.0" }
+rawmakase-inference = { path = "crates/rawmakase-inference", version = "0.1.0" }
+rawmakase-interop = { path = "crates/rawmakase-interop", version = "0.1.0" }
+rawmakase-model = { path = "crates/rawmakase-model", version = "0.1.0" }
+rawmakase-install = { path = "crates/rawmakase-install", version = "0.1.0" }
+# Photo Merge › Panorama's geometry, for `rawmakase merge-pano`.
+rawmakase-pano = { path = "crates/rawmakase-pano", version = "0.1.0" }
+rawmakase-protocol = { path = "crates/rawmakase-protocol", version = "0.1.0" }
+rawmakase-ctl = { path = "tools/rawmakase-ctl", version = "0.1.0" }
+# Verifies a downloaded or imported selection model against its pinned digest.
+sha2.workspace = true
+getrandom.workspace = true
+anyhow.workspace = true
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json.workspace = true
+rayon.workspace = true
+wgpu.workspace = true
+image.workspace = true
+tempfile.workspace = true
+clap.workspace = true
+# The user's Desktop and Pictures folders, which exports go to, and Lightroom's
+# keyword sets folder (environment::user_folders and libraries): user-dirs.dirs on Linux,
+# the shell's known folders on Windows. Already in the build through
+# fastframe.
+directories = "6"
+eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"], optional = true }
+# eframe's windowing, to run its event loop (see app::run). Where a Wayland
+# compositor leaves decorations to the app (GNOME), winit draws an
+# Adwaita-style title bar instead of a bare grey frame (#754). Compositors
+# that draw their own, or none (KDE, Hyprland, Sway), are unaffected.
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"], optional = true }
+# eframe reports a failure to open the window through log (see app::run).
+log = "0.4"
+# The user's keymap.toml, edited in place so its comments, its order and the
+# entries this release doesn't know survive a change (app::shell::keymap::file).
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
+rfd = { version = "0.18", optional = true }
+# The folders of the files Edit In sent to an editor, watched for its saves
+# (app::edit_in::watch); already in the build through fastframe-theme.
+notify = "8.2"
+# The HTTP client behind fastframe-update; rustls with bundled roots needs no
+# system TLS library.
+ureq = { version = "3.4", default-features = false, features = ["rustls"] }
+# Export Group in Manage Presets writes a .zip, as Lightroom does.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# Shared egui app foundation (github.com/crmne/fastframe). Not on crates.io
+# yet: pin a tag and update it deliberately.
+fastframe-update = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1" }
+fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1", features = ["watch"], optional = true }
+fastframe-fonts = { workspace = true, optional = true }
+fastframe-icons = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1", optional = true }
+# The SVG loader behind the icons, at eframe's egui version.
+egui_extras = { version = "0.36", default-features = false, features = ["svg"], optional = true }
+fastframe-titlebar = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1", optional = true }
+fastframe-theme = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1", version = "0.17.1", optional = true }
+
+# Native quit handling and display color management (src/platform/).
+[target.'cfg(target_os = "macos")'.dependencies]
+# Extensions' secret settings (src/platform/credentials.rs): the login keychain.
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+# Its errors' status codes, to tell a refused keychain from a missing one.
+security-framework = "3.7"
+objc2.workspace = true
+# The title bar's event monitor (src/platform/titlebar.rs).
+block2 = { version = "0.6", optional = true }
+dispatch2 = { version = "0.3", optional = true }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSCell", "NSEvent", "NSGraphicsContext", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSView", "NSWindow", "objc2-quartz-core"], optional = true }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColorSpace"], optional = true }
+# Zero-copy Metal texture import from the dedicated preview compute device into egui's device (src/app/shell/presentation.rs).
+objc2-metal = { version = "0.3", default-features = false, features = ["MTLTexture", "MTLResource"], optional = true }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-graphics"], optional = true }
+# The Trash (src/platform/trash/macos.rs): NSFileManager's trashItemAtURL,
+# and URLForDirectory for whether a volume has one; a drive's name for the
+# Folders panel (src/platform/volume.rs): NSURLVolumeNameKey; the region's
+# decimal separator for file names (src/platform/locale.rs): NSLocale.
+# The week's first day for smart collections (src/platform/clock.rs):
+# NSCalendar.
+# The computer's memory (src/platform/memory.rs): NSProcessInfo.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "FoundationErrors", "NSError", "NSCalendar", "NSFileManager", "NSLocale", "NSPathUtilities", "NSProcessInfo", "NSRunLoop", "NSString", "NSURL", "NSUserDefaults"] }
+
+# The freedesktop Trash (src/platform/trash/freedesktop.rs, also built for
+# macOS's tests): the user's id, and whether a folder could be made where
+# its Trash would be. Its rename is rawmakase-fs's.
+# The computer's memory on Linux (src/platform/memory.rs): sysinfo.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["fs", "process", "system"] }
+# Smart collections' local dates (src/platform/clock.rs): localtime_r.
+libc.workspace = true
+
+# The Wayland display's HDR headroom (src/platform/display.rs), read through
+# the color-management protocol on winit's own connection. winit and
+# smithay-client-toolkit build these already; `staging` adds the protocol.
+[target.'cfg(target_os = "linux")'.dependencies]
+# Extensions' secret settings (src/platform/credentials.rs): the Secret
+# Service over D-Bus, in Rust, on the zbus and async-io the title bar builds.
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+wayland-backend = { version = "0.3", features = ["client_system"], optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "staging"], optional = true }
+
+# Linux draws its interface with the bundled Inter (src/app/mod.rs,
+# INTERFACE_FACE): fontconfig's system-ui is often a soft metric-compatible
+# fallback. macOS and Windows use their own interface face and leave it out.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+fastframe-fonts = { workspace = true, features = ["inter"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# Extensions' secret settings (src/platform/credentials.rs): the Credential
+# Manager.
+windows-native-keyring-store = "1"
+# Win32_Storage_FileSystem and Win32_System_WindowsProgramming: the drive
+# type of a volume, for whether it has a Recycle Bin (src/platform/trash/
+# windows.rs); rawmakase-fs builds both already.
+# Win32_System_SystemInformation: the computer's memory (src/platform/memory.rs).
+# Win32_System_Time: smart collections' local dates (src/platform/clock.rs).
+windows-sys = { version = "0.61", features = ["Win32_Devices_Display", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time", "Win32_System_WindowsProgramming", "Win32_UI_ColorSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# The Recycle Bin (src/platform/trash/windows.rs): IFileOperation and its
+# progress sink, COM interfaces windows-sys has no vtables for; the sink's
+# #[implement] names windows-core. DXGI (src/platform/display.rs): the HDR
+# state and peak luminance of the window's display.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_Shell"] }
+windows-core = "0.62"
+
+# The model's fixtures, for the app's tests.
+[dev-dependencies]
+rawmakase-app = { path = "crates/rawmakase-app", version = "0.1.0", features = ["test-support"] }
+rawmakase-catalog = { path = "crates/rawmakase-catalog", version = "0.1.0", features = ["test-support", "unsynced-commits"] }
+rawmakase-cli = { path = "crates/rawmakase-cli", version = "0.1.0", features = ["test-support"] }
+rawmakase-decode = { path = "crates/rawmakase-decode", version = "0.1.0", features = ["test-support"] }
+rawmakase-denoise = { path = "crates/rawmakase-denoise", version = "0.1.0", features = ["test-support"] }
+rawmakase-editing = { path = "crates/rawmakase-editing", version = "0.1.0", features = ["test-support"] }
+rawmakase-engine = { path = "crates/rawmakase-engine", version = "0.1.0", features = ["test-support"] }
+rawmakase-export = { path = "crates/rawmakase-export", version = "0.1.0", features = ["test-support"] }
+rawmakase-interop = { path = "crates/rawmakase-interop", version = "0.1.0", features = ["test-support"] }
+rawmakase-model = { path = "crates/rawmakase-model", version = "0.1.0", features = ["test-support"] }
+# Writes a pack's receipt for the installer's test.
+rawmakase-pack = { path = "crates/rawmakase-pack", version = "0.1.0" }
+rawmakase-pano = { path = "crates/rawmakase-pano", version = "0.1.0", features = ["test-support"] }
+# The extension tests run the example extension's program: their own test
+# binary, started again as it.
+rawmakase-example = { path = "extensions/example", version = "0.1.0" }
+# The MIDI tests run the bundled MIDI extension's program the same way, its
+# input fed by the test; a scripted adapter speaks the protocol through the
+# SDK's channel.
+rawmakase-midi = { path = "extensions/midi", version = "0.14.0" }
+# The AI masks tests run the bundled AI masks extension's program the same
+# way, its models a stand-in; the app itself never links the selection models
+# or the remote worker's client.
+rawmakase-ai-masks = { path = "extensions/ai-masks", version = "0.14.0" }
+rawmakase-extension = { path = "crates/rawmakase-extension", version = "0.1.0" }
+# Tests set up and inspect catalog files directly; the app itself reaches
+# the catalog's database only through rawmakase-catalog.
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+# The sync tests write a compressed catalog edit; the private RAW fixture
+# test reads the ICC profile tag of an exported TIFF.
+flate2.workspace = true
+# `RAWMAKASE_UI_SHOTS=<dir>` renders dialogs to PNGs, so their spacing and
+# alignment can be looked at (`src/app/ui/shots.rs`); wgpu draws them as the
+# app does.
+egui_kittest = { version = "0.36.2", default-features = false, features = ["wgpu"] }
+tiff.workspace = true
+
+# The extension tests' program that sends the app a descriptor, which the
+# session takes as a protocol fault (sendmsg with SCM_RIGHTS).
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true
+
+# The icon and version information Windows shows for the executable.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true
+
+# The egui and winit forks: fixes waiting for upstream releases, among them
+# file drops on Wayland. egui is the branch rawmakase/apps-0.36.2-06da5ee2 of
+# pch/egui: crmne's apps-0.36.2 patch stack, which fastframe's apps build
+# against (fastframe's getting started guide, "egui and winit forks"), with
+# RAWmakase's patches on top (the surface's format, the linear float surface,
+# the Windows clipboard chords and Paste as a key). winit is crmne/winit's
+# apps-0.30, the branch the egui stack is built against: here one commit past
+# the revision the egui branch pins in its own Cargo.toml, for the fix to the
+# macOS accent picker that revision turned on (crmne/zapfast#1046). Move the
+# two together.
+[patch.crates-io]
+ecolor = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+eframe = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui-wgpu = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui-winit = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui_extras = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui_glow = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+egui_kittest = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+emath = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+epaint = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+epaint_default_fonts = { git = "https://github.com/pch/egui", rev = "9271ddc91953e8973df929f3708d90efb85debee" }
+winit = { git = "https://github.com/crmne/winit", rev = "dc09323e032a405a8a165aeda9ceb48b3251cebd" }
+
+[profile.release]
+lto = "thin"
+
+# Fast WebAssembly release profile for `crates/rawmakase-wasm` (`scripts/build-wasm.sh`).
+# Uses opt-level = 3 (with +simd128 in build-wasm.sh) so single-threaded WASM
+# RAW decoding and CPU fallback rendering stay interactive; Brotli absorbs the size delta.
+[profile.wasm-release]
+inherits = "release"
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+# Development builds keep line tables, so backtraces name files and lines, but
+# not the full debug info a debugger needs to show variables. For dependencies
+# this shrank a workspace test build's target from 31 to 20 GB. For the app
+# crate it cut the test build's compile time by roughly a third or more, as CI
+# (which sets the same) already had. Set CARGO_PROFILE_DEV_DEBUG=full to step
+# through code with a debugger.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"

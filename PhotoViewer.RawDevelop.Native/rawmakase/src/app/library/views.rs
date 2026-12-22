@@ -1,0 +1,113 @@
+//! The Library's views, as Lightroom has them: Grid, Loupe, Compare and
+//! Survey. Their buttons sit in the toolbar under the photos, so each view
+//! is a click away with its key shown on hover; rating, flag and label keys
+//! go where the view shows them.
+pub(super) use super::core::View;
+use crate::app::shell::shortcuts::keys_text;
+use crate::app::ui::design::{Tone, radius, space};
+use crate::app::ui::icons::{self, Icon};
+use crate::app::ui::theme;
+use eframe::egui::{self, Vec2};
+
+fn view_icon(view: View) -> Icon {
+    match view {
+        View::Grid => Icon::GridView,
+        View::Loupe => Icon::LoupeView,
+        View::Compare => Icon::BeforeAfter,
+        View::Survey => Icon::SurveyView,
+        View::People => Icon::People,
+    }
+}
+fn view_hover(view: View) -> String {
+    if view == View::People {
+        return "People".into();
+    }
+    let (name, key) = match view {
+        View::Grid => ("Grid", "G"),
+        View::Loupe => ("Loupe", "E"),
+        View::Compare => ("Compare", "C"),
+        View::Survey => ("Survey", "N"),
+        View::People => unreachable!("said above"),
+    };
+    format!("{name} ({})", keys_text(key))
+}
+
+impl<
+    C: std::ops::DerefMut<Target = super::LibraryCore>,
+    U: std::ops::DerefMut<Target = super::LibraryUi>,
+> super::LibraryHost<C, U>
+{
+    pub(super) fn set_view(&mut self, view: View) {
+        match view {
+            View::Grid => self.show_grid(),
+            View::Loupe => self.open_loupe(),
+            View::Compare => self.open_compare(),
+            View::Survey => self.open_survey(),
+            View::People => self.open_people(),
+        }
+    }
+    /// G: the grid, from any other view.
+    pub(crate) fn show_grid(&mut self) {
+        self.close_people_view();
+        self.close_loupe();
+        self.close_compare();
+        self.close_survey();
+    }
+    /// The People view, from any other; a person's page open before opens again.
+    pub(crate) fn open_people(&mut self) {
+        self.close_loupe();
+        self.close_compare();
+        self.close_survey();
+        self.core.view = View::People;
+    }
+    /// Leaves the People view for the grid, when it shows.
+    pub(crate) fn close_people_view(&mut self) {
+        if self.people_open() {
+            self.core.view = View::Grid;
+        }
+    }
+    /// A rating, flag or label key, applied as the view shows photos: to
+    /// every one selected in the grid, else to the active one. With
+    /// `advance` (Shift), the view moves on to the next photo.
+    pub(crate) fn edit_shown(
+        &mut self,
+        edit: crate::app::library::photo_metadata::Edit,
+        advance: bool,
+    ) -> anyhow::Result<()> {
+        match (self.view(), self.selection.active) {
+            (View::Compare, _) => self.edit_compared(edit, advance),
+            (View::Survey, _) => self.edit_surveyed(edit, advance),
+            (View::Loupe, Some(id)) => self.edit_metadata(id, edit, advance).map(drop),
+            _ => self.edit_selection(edit, advance).map(drop),
+        }
+    }
+    /// The view buttons, the current one lit, at the Library bars' size.
+    pub(crate) fn view_buttons(&mut self, ui: &mut egui::Ui) {
+        self.view_buttons_sized(ui, Vec2::new(30., 22.));
+    }
+    /// The view buttons, each `size`: the Loupe's toolbar has Develop's.
+    pub(crate) fn view_buttons_sized(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let palette = theme::palette(ui.ctx());
+        let current = self.view();
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XXS;
+            for view in View::ALL {
+                let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+                let on = view == current;
+                if on || response.hovered() {
+                    let fill = palette.tone(if on {
+                        Tone::OUTLINE_STRONG
+                    } else {
+                        Tone::OUTLINE
+                    });
+                    ui.painter().rect_filled(rect, radius::CONTROL, fill);
+                }
+                let tint = palette.tone(if on { Tone::STRONG } else { Tone::LABEL });
+                icons::paint_at(ui.painter(), view_icon(view), rect.center(), 15., tint);
+                if response.on_hover_text(view_hover(view)).clicked() && !on {
+                    self.set_view(view);
+                }
+            }
+        });
+    }
+}

@@ -1,0 +1,346 @@
+{{- $repo := site.Params.repo -}}
+{{- /* Download links follow the latest GitHub release at build time; params.version is the fallback when the API can't be reached. */ -}}
+{{- $v := site.Params.version -}}
+{{- $api := replace $repo "https://github.com/" "https://api.github.com/repos/" -}}
+{{- $opts := dict "headers" (dict "Accept" "application/vnd.github+json") -}}
+{{- with try (resources.GetRemote (printf "%s/releases/latest" $api) $opts) -}}
+  {{- with .Err -}}
+    {{- warnf "Latest release lookup failed, using params.version %s: %s" site.Params.version . -}}
+  {{- else with .Value -}}
+    {{- with (. | transform.Unmarshal).tag_name -}}{{- $v = strings.TrimPrefix "v" . -}}{{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $dl := printf "%s/releases/download/v%s/" $repo $v -}}
+{{- $releases := printf "%s/releases/latest" $repo -}}
+{{- $css := resources.Get "css/main.css" | minify | fingerprint -}}
+{{- $shot := resources.Get "images/screenshot-2026-11-27-1441.png" -}}
+{{- $shotLarge := $shot.Resize "1600x webp q82" -}}
+{{- $shotSmall := $shot.Resize "800x webp q80" -}}
+<!doctype html>
+<html lang="{{ site.LanguageCode }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAWmakase · RAW photo editor for macOS, Linux and Windows</title>
+  <meta name="description" content="{{ site.Params.description }}">
+  <meta name="theme-color" content="#16191c">
+  <meta property="og:title" content="RAWmakase">
+  <meta property="og:description" content="{{ site.Params.description }}">
+  <meta property="og:image" content="{{ $shotLarge.Permalink }}">
+  <link rel="icon" href="{{ "rawmakase.svg" | relURL }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
+</head>
+<body>
+  <a class="skip" href="#top">Skip to content</a>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="nav wrap">
+    <a class="brand" href="#top"><img src="{{ "rawmakase.svg" | relURL }}" alt="" width="28" height="28"> RAWmakase</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#film">Film</a>
+      <a href="#headless">Headless</a>
+      <a href="#download">Download</a>
+      <a href="{{ $repo }}/releases">Changelog</a>
+      <a href="{{ $repo }}">GitHub</a>
+      <a class="social" href="{{ site.Params.x }}" aria-label="X" title="@p_ch on X" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.9 1.2h3.7l-8 9.2 9.4 12.4h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9 6.1-6.9Zm-1.3 19.4h2L6.5 3.2H4.3l13.3 17.4Z"/></svg></a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <h1 class="reveal" style="--d:0">RAWmakase</h1>
+        <p class="say reveal" style="--d:0"><button type="button" class="listen" data-audio="{{ "rawmakase.mp3" | relURL }}" aria-label="Play the pronunciation of RAWmakase" title="Listen">{{ partial "icon.html" "volume-2" }}<i>/raw·muh·KAH·say/</i></button>, RAW + omakase</p>
+        <p class="tagline reveal" style="--d:1">{{ .Params.tagline }}</p>
+        <p class="lede reveal" style="--d:2">{{ .Params.lede }}</p>
+        <div class="cta reveal" style="--d:3">
+          <a class="btn btn-primary" id="primary-download" href="#download">Download <span class="ver">v{{ $v }}</span></a>
+          <a class="btn btn-ghost" href="{{ $repo }}">View source</a>
+        </div>
+      </div>
+      <div class="hero-mark" aria-hidden="true">
+        <div class="rings"><span></span><span></span><span></span></div>
+        <img src="{{ "rawmakase.svg" | relURL }}" alt="" width="360" height="360">
+      </div>
+    </section>
+
+    <section class="video wrap" aria-label="Screenshot">
+      <figure class="frame">
+        <img src="{{ $shotLarge.RelPermalink }}" srcset="{{ $shotSmall.RelPermalink }} 800w, {{ $shotLarge.RelPermalink }} 1600w" sizes="(max-width: 1180px) 100vw, 1120px" width="{{ $shotLarge.Width }}" height="{{ $shotLarge.Height }}" alt="RAWmakase Develop view with presets, the photo, and the Basic and Tone Curve panels" loading="eager">
+      </figure>
+    </section>
+
+    <section class="feature wrap" id="features">
+      <header class="section-head">
+        <h2>A complete RAW workflow.</h2>
+      </header>
+      <ul class="more">
+        {{- range .Params.more }}
+        <li><h3>{{ .name }}</h3><p>{{ .text }}</p></li>
+        {{- end }}
+      </ul>
+    </section>
+
+    <section class="feature wrap" id="film">
+      <header class="section-head">
+        <p class="kicker">Film &amp; scans</p>
+        <h2>Built-in film negative conversion.</h2>
+        <p>Camera scans, scanner DNGs and SilverFast HDR/HDRi TIFFs — inverted on the GPU into a clean, print-like positive before every Develop control runs.</p>
+      </header>
+      <div class="bento">
+        {{- range .Params.film }}
+        <article class="card">
+          <h3>{{ .name }}</h3>
+          <p>{{ .text | markdownify }}</p>
+        </article>
+        {{- end }}
+      </div>
+      <div class="headless-foot">
+        <a class="text-link" href="{{ $repo }}/blob/main/docs/negative-conversion.md">Read the negative conversion guide →</a>
+        <a class="text-link muted" href="{{ $repo }}/blob/main/docs/retouching.md#infrared-dust-removal">Infrared &amp; AI dust removal →</a>
+      </div>
+    </section>
+
+    <section class="feature wrap">
+      <header class="section-head">
+        <p class="kicker">Switching over</p>
+        <h2>Bring your Lightroom work with you.</h2>
+        <p>Years of catalogs, presets and profiles don't have to stay behind. RAWmakase reads them, and the Library and Develop layout will feel familiar from the first minute.</p>
+      </header>
+      <div class="bento">
+        {{- range .Params.compat }}
+        <article class="card">
+          <h3>{{ .name }}</h3>
+          <p>{{ .text }}</p>
+        </article>
+        {{- end }}
+      </div>
+      <p class="aside">Rendering aims for close, not exact, parity with Lightroom.</p>
+    </section>
+
+    <section class="feature headless wrap" id="headless">
+      <header class="section-head">
+        <p class="kicker">Headless &amp; server</p>
+        <h2>Run the same engine on a server.</h2>
+        <p>Develop RAWs in containers, CI, AWS Lambda or your own render server with no display or GPU — using the same Lightroom presets, camera profiles and rendering engine as the desktop app.</p>
+      </header>
+      <div class="headless-grid">
+        <div class="terminal" data-tabs>
+          <div class="terminal-bar">
+            <div class="tabs" role="tablist" aria-label="Headless usage modes">
+              <button type="button" class="tab" role="tab" id="tab-serve" aria-selected="true" aria-controls="panel-serve" data-tab="serve">HTTP server</button>
+              <button type="button" class="tab" role="tab" id="tab-worker" aria-selected="false" aria-controls="panel-worker" data-tab="worker">Worker</button>
+              <button type="button" class="tab" role="tab" id="tab-cli" aria-selected="false" aria-controls="panel-cli" data-tab="cli">CLI</button>
+            </div>
+            <button type="button" class="term-copy" data-copy-panel aria-label="Copy command">{{ partial "icon.html" "copy-simple" }}<span class="label">Copy</span><span class="copied" aria-live="polite"></span></button>
+          </div>
+          <div class="terminal-body">
+            <pre class="code-panel" role="tabpanel" id="panel-serve" aria-labelledby="tab-serve" data-panel="serve"><code><span class="c"># Start the HTTP server with memory limits and S3 profiles</span>
+<span class="k">rawmakase-cli</span> serve \
+  --config /etc/rawmakase/server.toml \
+  --listen 127.0.0.1:8484
+
+<span class="c"># Render from S3 to S3 with a Lightroom XMP preset</span>
+<span class="k">curl</span> http://127.0.0.1:8484/v1/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "source": {
+      "kind": "s3", "profile": "originals",
+      "key": "2026/IMG_0412.CR3"
+    },
+    "destination": {
+      "kind": "s3", "profile": "exports",
+      "key": "renders/IMG_0412.jpg"
+    },
+    "xmp": {"path": "presets/portrait.xmp"},
+    "max_edge": 2400, "quality": 85
+  }'</code></pre>
+            <pre class="code-panel" role="tabpanel" id="panel-worker" aria-labelledby="tab-worker" data-panel="worker" hidden><code><span class="c"># Pipe JSON-lines jobs from a queue; reports stream to stdout</span>
+<span class="k">rawmakase-cli</span> worker \
+  --allow-root /srv/photos \
+  --allow-output-root /srv/exports \
+  &lt; jobs.jsonl
+
+<span class="c"># Each line in jobs.jsonl names a source, edit and output</span>
+{
+  "id": "order-1182",
+  "source": {
+    "kind": "local", "path": "2026/IMG_0412.CR3"
+  },
+  "destination": {
+    "kind": "s3", "profile": "exports",
+    "key": "renders/IMG_0412.jpg"
+  },
+  "xmp": {"path": "presets/portrait.xmp"},
+  "max_edge": 2400, "quality": 85
+}</code></pre>
+            <pre class="code-panel" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" data-panel="cli" hidden><code><span class="c"># Import profiles and AI Denoise once in your container</span>
+<span class="k">export</span> RAWMAKASE_DATA_DIR=/opt/rawmakase/data
+<span class="k">rawmakase-cli</span> import-profiles /path/to/profiles/
+<span class="k">rawmakase-cli</span> install-model
+
+<span class="c"># Develop a photo directly — no window, display or GPU</span>
+<span class="k">rawmakase-cli</span> render photo.ARW out.jpg \
+  --xmp preset.xmp \
+  --max-edge 2400 --quality 85</code></pre>
+          </div>
+        </div>
+
+        <dl class="headless-points">
+          {{- range .Params.server }}
+          <div><dt>{{ .name }}</dt><dd>{{ .text | markdownify }}</dd></div>
+          {{- end }}
+        </dl>
+      </div>
+      <ul class="use-cases">
+        {{- range .Params.use_cases }}
+        <li><h3>{{ .name }}</h3><p>{{ .text }}</p></li>
+        {{- end }}
+      </ul>
+      <div class="headless-foot">
+        <a class="text-link" href="{{ $repo }}/blob/main/docs/headless.md">Read the headless rendering guide →</a>
+        <a class="text-link muted" href="#download-headless">Download rawmakase-cli ↓</a>
+      </div>
+    </section>
+
+    <section class="feature free wrap">
+      <header class="section-head">
+        <h2>No subscription. No catch.</h2>
+        <p>RAWmakase is free and open source. There's nothing to renew, and your photos and edits stay with you.</p>
+      </header>
+      <dl class="points">
+        {{- range .Params.free }}
+        <div><dt>{{ .name }}</dt><dd>{{ .text }}</dd></div>
+        {{- end }}
+      </dl>
+    </section>
+
+    <section class="download wrap" id="download">
+      <header class="section-head">
+        <h2>Take a seat.</h2>
+        <p>Version {{ $v }}, free and open source. Pick the build for your system, or browse <a href="{{ $releases }}">every release on GitHub</a>.</p>
+      </header>
+
+      <div class="platform-grid">
+        <article class="platform" data-os="mac">
+          <h3>macOS <span>15 Sequoia or newer, Apple Silicon</span></h3>
+          <ul class="files">
+            <li><a href="{{ $dl }}rawmakase-v{{ $v }}-macos-arm64.dmg"><b>Apple Silicon</b><code>rawmakase-v{{ $v }}-macos-arm64.dmg</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><button type="button" class="copy" data-copy="brew install --cask pch/tap/rawmakase" aria-label="Copy Homebrew install command"><b>Homebrew</b><code>brew install --cask pch/tap/rawmakase</code>{{ partial "icon.html" "copy-simple" }}<span class="copied" aria-live="polite"></span></button></li>
+          </ul>
+          <p class="note">Signed and notarized. Open the DMG and drag RAWmakase into Applications.</p>
+        </article>
+
+        <article class="platform" data-os="linux">
+          <h3>Linux <span>x86_64</span></h3>
+          <ul class="files">
+            <li><button type="button" class="copy" data-copy="omarchy pkg add rawmakase-bin" aria-label="Copy Omarchy install command"><b>Omarchy</b><code>omarchy pkg add rawmakase-bin</code>{{ partial "icon.html" "copy-simple" }}<span class="copied" aria-live="polite"></span></button></li>
+            <li><a href="{{ $dl }}rawmakase_{{ $v }}_amd64.deb"><b>Ubuntu 24.04+ or Debian 13+</b><code>rawmakase_{{ $v }}_amd64.deb</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><a href="{{ $dl }}rawmakase-{{ $v }}-1.x86_64.rpm"><b>Fedora 43+</b><code>rawmakase-{{ $v }}-1.x86_64.rpm</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><a href="{{ $dl }}rawmakase-{{ $v }}-1-x86_64.pkg.tar.zst"><b>Arch Linux</b><code>rawmakase-{{ $v }}-1-x86_64.pkg.tar.zst</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><a href="{{ $dl }}rawmakase-{{ $v }}-arch-recipe.tar.gz"><b>Arch PKGBUILD</b><code>rawmakase-{{ $v }}-arch-recipe.tar.gz</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><a href="{{ $dl }}rawmakase-{{ $v }}-x86_64-linux.tar.gz"><b>Tarball</b><code>rawmakase-{{ $v }}-x86_64-linux.tar.gz</code>{{ partial "icon.html" "download-simple" }}</a></li>
+          </ul>
+          <p class="note">For aarch64, get the arm64 .deb, aarch64 .rpm or tarball from the <a href="{{ $releases }}">release page</a>. Needs a working graphics driver (Vulkan).</p>
+        </article>
+
+        <article class="platform" data-os="windows">
+          <h3>Windows <span>10 or newer, x86_64</span></h3>
+          <ul class="files">
+            <li><a href="{{ $dl }}rawmakase-v{{ $v }}-x86_64-pc-windows-msvc-setup.exe"><b>Installer</b><code>rawmakase-v{{ $v }}-x86_64-pc-windows-msvc-setup.exe</code>{{ partial "icon.html" "download-simple" }}</a></li>
+            <li><a href="{{ $dl }}rawmakase-v{{ $v }}-x86_64-pc-windows-msvc.zip"><b>Portable zip</b><code>rawmakase-v{{ $v }}-x86_64-pc-windows-msvc.zip</code>{{ partial "icon.html" "download-simple" }}</a></li>
+          </ul>
+          <p class="note">Installs for your user account, no administrator rights needed. The installer isn't code-signed yet, so if SmartScreen warns, choose More info, then Run anyway.</p>
+        </article>
+      </div>
+
+      <article class="platform headless-dl" id="download-headless">
+        <div class="headless-dl-copy">
+          <h3>Headless CLI <span>Linux · no display or GPU</span></h3>
+          <p class="note">Standalone <code>rawmakase-cli</code> for servers, containers and scripts — ready for Amazon Linux 2023, AWS Lambda, RHEL 9, Ubuntu 22.04+ and Debian 12+ (glibc 2.34+). See the <a href="{{ $repo }}/blob/main/docs/headless.md">headless guide</a> for server setup and S3 profiles.</p>
+        </div>
+        <ul class="files">
+          <li><a href="{{ $dl }}rawmakase-cli-{{ $v }}-x86_64-linux.tar.gz"><b>Linux x86_64</b><code>rawmakase-cli-{{ $v }}-x86_64-linux.tar.gz</code>{{ partial "icon.html" "download-simple" }}</a></li>
+          <li><a href="{{ $dl }}rawmakase-cli-{{ $v }}-aarch64-linux.tar.gz"><b>Linux aarch64 (ARM64)</b><code>rawmakase-cli-{{ $v }}-aarch64-linux.tar.gz</code>{{ partial "icon.html" "download-simple" }}</a></li>
+          <li><button type="button" class="copy" data-copy="cargo build --release -p rawmakase-cli" aria-label="Copy Cargo build command"><b>Build from source (macOS, Windows, Linux)</b><code>cargo build --release -p rawmakase-cli</code>{{ partial "icon.html" "copy-simple" }}<span class="copied" aria-live="polite"></span></button></li>
+        </ul>
+      </article>
+
+      <div class="agent">
+        <div class="agent-copy">
+          <h3>Let your agent install it</h3>
+          <p>Point your AI agent to <a href="{{ $repo }}/releases">github.com/pch/rawmakase/releases</a> and tell it to install the latest version for your operating system. Or copy this prompt:</p>
+        </div>
+        <div class="prompt">
+          <p id="agent-prompt">Install the latest release of RAWmakase for my operating system from https://github.com/pch/rawmakase/releases. Pick the right package for my OS and CPU architecture, verify it against the release's checksums, install it, and tell me how to launch it.</p>
+          <button type="button" class="prompt-copy" data-copy="Install the latest release of RAWmakase for my operating system from https://github.com/pch/rawmakase/releases. Pick the right package for my OS and CPU architecture, verify it against the release&#39;s checksums, install it, and tell me how to launch it." aria-label="Copy the prompt">{{ partial "icon.html" "copy-simple" }}<span class="label">Copy prompt</span><span class="copied" aria-live="polite"></span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot wrap">
+    <div class="foot-top"><div class="brand"><img src="{{ "rawmakase.svg" | relURL }}" alt="" width="24" height="24"> RAWmakase</div><a class="social" href="{{ site.Params.x }}" aria-label="X" title="@p_ch on X" rel="me noopener" target="_blank"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.9 1.2h3.7l-8 9.2 9.4 12.4h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9 6.1-6.9Zm-1.3 19.4h2L6.5 3.2H4.3l13.3 17.4Z"/></svg></a></div>
+    <ul class="foot-links"><li>MIT licensed</li><li><a href="{{ $repo }}">Source on GitHub</a></li></ul>
+    <p class="fine">RAWmakase is an independent project and is not affiliated with or endorsed by Adobe. Lightroom is a trademark of Adobe Inc.</p>
+  </footer>
+
+  <script>
+    document.querySelectorAll("[data-audio]").forEach(function (b) {
+      var a = new Audio(b.dataset.audio);
+      a.preload = "none";
+      b.addEventListener("click", function () { a.currentTime = 0; a.play().catch(function () {}); });
+    });
+    document.querySelectorAll("[data-copy]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        navigator.clipboard.writeText(b.dataset.copy).then(function () {
+          var l = b.querySelector(".copied"); l.textContent = "Copied";
+          clearTimeout(b._t); b._t = setTimeout(function () { l.textContent = ""; }, 1600);
+        });
+      });
+    });
+    document.querySelectorAll("[data-tabs]").forEach(function (box) {
+      var tabs = box.querySelectorAll("[data-tab]");
+      var panels = box.querySelectorAll("[data-panel]");
+      var copyBtn = box.querySelector("[data-copy-panel]");
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var name = tab.dataset.tab;
+          tabs.forEach(function (t) { t.setAttribute("aria-selected", String(t === tab)); });
+          panels.forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+        });
+      });
+      if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+          var active = box.querySelector("[data-panel]:not([hidden])");
+          if (!active) return;
+          navigator.clipboard.writeText(active.textContent.trim()).then(function () {
+            var l = copyBtn.querySelector(".copied"); l.textContent = "Copied";
+            clearTimeout(copyBtn._t); copyBtn._t = setTimeout(function () { l.textContent = ""; }, 1600);
+          });
+        });
+      }
+    });
+    (function () {
+      var ua = navigator.userAgent, os = /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "linux" : /Win/.test(ua) ? "windows" : null;
+      var card = os && document.querySelector('.platform[data-os="' + os + '"]');
+      if (!card) return;
+      card.classList.add("yours");
+      var btn = document.getElementById("primary-download");
+      if (os === "mac") {
+        btn.href = "{{ $dl }}rawmakase-v{{ $v }}-macos-arm64.dmg";
+        btn.firstChild.textContent = "Download for macOS ";
+      } else if (os === "linux") {
+        btn.firstChild.textContent = "Download for Linux ";
+      } else if (os === "windows") {
+        btn.href = "{{ $dl }}rawmakase-v{{ $v }}-x86_64-pc-windows-msvc-setup.exe";
+        btn.firstChild.textContent = "Download for Windows ";
+      }
+    })();
+  </script>
+</body>
+</html>

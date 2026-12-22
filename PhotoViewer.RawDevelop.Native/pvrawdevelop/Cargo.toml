@@ -1,0 +1,51 @@
+[package]
+name = "pvrawdevelop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "PhotoViewer narrow C ABI wrapper over rawmakase-core"
+license = "MIT"
+publish = false
+
+[lib]
+name = "pvrawdevelop"
+crate-type = ["cdylib", "staticlib"]
+
+[workspace]
+
+[features]
+default = []
+test-panic = []
+
+[dependencies]
+rawmakase-core = { path = "../rawmakase/crates/rawmakase-core", default-features = false, features = ["edit", "export"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rawmakase-core = { path = "../rawmakase/crates/rawmakase-core", default-features = false, features = ["edit", "export", "gpu-metal"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+rawmakase-core = { path = "../rawmakase/crates/rawmakase-core", default-features = false, features = ["edit", "export", "gpu-dx12"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
+tempfile = "3"
+
+[profile.dev]
+opt-level = 1
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+panic = "unwind"
+
+[profile.release.package."*"]
+opt-level = 1
+
+[profile.test]
+opt-level = 1
+
+[profile.test.package."*"]
+opt-level = 1

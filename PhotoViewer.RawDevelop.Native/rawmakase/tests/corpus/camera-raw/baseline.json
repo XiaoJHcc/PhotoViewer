@@ -1,0 +1,1715 @@
+{
+  "about": "RAWmakase's distance from Camera Raw when last accepted: [mean, p95] CIEDE2000 per case, sRGB patches outside the wide-gamut row. Tests fail when a case gets worse.",
+  "charts": {
+    "synthetic-a": {
+      "default": [
+        0.261,
+        0.707
+      ],
+      "temperature-12000": [
+        2.546,
+        5.243
+      ],
+      "temperature-2500": [
+        1.707,
+        2.756
+      ],
+      "temperature-3200": [
+        0.224,
+        0.719
+      ],
+      "temperature-5000": [
+        0.618,
+        1.936
+      ],
+      "temperature-8000": [
+        0.829,
+        2.559
+      ]
+    },
+    "synthetic-d50": {
+      "default": [
+        0.281,
+        0.787
+      ]
+    },
+    "synthetic-d65": {
+      "amount-contrast-200": [
+        0.347,
+        1.091
+      ],
+      "amount-contrast-50": [
+        0.264,
+        0.805
+      ],
+      "amount-curve-200": [
+        0.762,
+        2.673
+      ],
+      "amount-curve-50": [
+        0.359,
+        1.079
+      ],
+      "amount-look-0": [
+        0.275,
+        0.874
+      ],
+      "amount-look-100": [
+        0.555,
+        1.818
+      ],
+      "amount-look-150": [
+        0.746,
+        2.548
+      ],
+      "amount-look-200": [
+        0.853,
+        3.083
+      ],
+      "amount-look-50": [
+        0.395,
+        1.198
+      ],
+      "amount-mono-0": [
+        0.305,
+        1.321
+      ],
+      "amount-mono-100": [
+        1.194,
+        6.131
+      ],
+      "amount-mono-200": [
+        2.342,
+        10.574
+      ],
+      "amount-mono-50": [
+        0.694,
+        3.357
+      ],
+      "amount-table-200": [
+        0.169,
+        0.613
+      ],
+      "amount-table-50": [
+        0.237,
+        0.7
+      ],
+      "amount-table-v1-200": [
+        0.207,
+        0.681
+      ],
+      "amount-table-v1-50": [
+        0.207,
+        0.681
+      ],
+      "amount-tones-200": [
+        2.411,
+        6.301
+      ],
+      "amount-tones-50": [
+        0.835,
+        2.235
+      ],
+      "blacks+100": [
+        1.642,
+        3.279
+      ],
+      "blacks+50": [
+        0.699,
+        1.397
+      ],
+      "blacks-100": [
+        0.381,
+        1.144
+      ],
+      "blacks-50": [
+        0.343,
+        0.96
+      ],
+      "bw-blue-60": [
+        0.564,
+        2.351
+      ],
+      "bw-grading-global-h210-s100": [
+        0.419,
+        1.34
+      ],
+      "bw-grading-highlights-h30": [
+        0.365,
+        1.405
+      ],
+      "bw-grading-midtones-h30": [
+        0.382,
+        1.468
+      ],
+      "bw-grading-shadows-h210": [
+        0.381,
+        1.42
+      ],
+      "bw-green+60": [
+        0.322,
+        1.386
+      ],
+      "bw-mix-auto": [
+        1.737,
+        8.598
+      ],
+      "bw-mix-zero": [
+        0.306,
+        1.315
+      ],
+      "bw-orange+100": [
+        0.395,
+        1.776
+      ],
+      "bw-purple+60": [
+        0.414,
+        1.712
+      ],
+      "bw-red+60": [
+        0.315,
+        1.381
+      ],
+      "bw-yellow-60": [
+        0.635,
+        2.9
+      ],
+      "calibration-blue-hue-50": [
+        0.322,
+        0.828
+      ],
+      "calibration-blue-saturation+50": [
+        0.423,
+        1.132
+      ],
+      "calibration-green-hue-50": [
+        0.312,
+        0.829
+      ],
+      "calibration-green-saturation+50": [
+        0.372,
+        0.884
+      ],
+      "calibration-red-hue+50": [
+        0.315,
+        0.779
+      ],
+      "calibration-red-hue-100": [
+        0.314,
+        0.726
+      ],
+      "calibration-red-saturation+50": [
+        0.43,
+        1.131
+      ],
+      "calibration-shadow-tint+30": [
+        0.369,
+        0.951
+      ],
+      "calibration-shadow-tint-60": [
+        0.648,
+        1.326
+      ],
+      "clarity+100": [
+        3.979,
+        10.352
+      ],
+      "clarity+50": [
+        2.236,
+        5.898
+      ],
+      "clarity-100": [
+        0.902,
+        2.498
+      ],
+      "clarity-50": [
+        0.59,
+        1.593
+      ],
+      "contrast+100": [
+        0.52,
+        1.62
+      ],
+      "contrast+50": [
+        0.35,
+        1.114
+      ],
+      "contrast-100": [
+        0.433,
+        0.783
+      ],
+      "contrast-50": [
+        0.309,
+        0.656
+      ],
+      "cube-bw-33-100": [
+        0.211,
+        0.723
+      ],
+      "cube-creative-32-100": [
+        0.308,
+        0.91
+      ],
+      "cube-creative-33-0": [
+        0.275,
+        0.897
+      ],
+      "cube-creative-33-100": [
+        0.306,
+        0.889
+      ],
+      "cube-creative-33-200": [
+        0.329,
+        1.327
+      ],
+      "cube-creative-33-50": [
+        0.279,
+        0.847
+      ],
+      "cube-creative-33-adobe-rgb-100": [
+        0.366,
+        0.959
+      ],
+      "cube-creative-33-bw": [
+        0.291,
+        0.889
+      ],
+      "cube-creative-33-display-p3-100": [
+        0.308,
+        0.997
+      ],
+      "cube-creative-33-grading-midtones-h30": [
+        0.3,
+        0.922
+      ],
+      "cube-creative-33-grading-shadows-h210": [
+        0.332,
+        0.934
+      ],
+      "cube-creative-33-mono": [
+        0.361,
+        1.816
+      ],
+      "cube-creative-33-mono-grading-midtones-h30": [
+        0.433,
+        2.143
+      ],
+      "cube-creative-33-mono-grading-shadows-h210": [
+        0.42,
+        1.877
+      ],
+      "cube-creative-33-point-curve": [
+        0.474,
+        1.927
+      ],
+      "cube-creative-33-prophoto-rgb-100": [
+        0.408,
+        1.369
+      ],
+      "cube-creative-33-prophoto-rgb-200": [
+        0.502,
+        1.944
+      ],
+      "cube-creative-33-rec2020-100": [
+        0.344,
+        1.223
+      ],
+      "cube-creative-33-rec2020-200": [
+        0.4,
+        1.586
+      ],
+      "cube-creative-33-saturation+50": [
+        0.457,
+        1.53
+      ],
+      "cube-creative-65-100": [
+        0.308,
+        0.923
+      ],
+      "cube-creative-65-200": [
+        0.331,
+        1.322
+      ],
+      "cube-creative-65-50": [
+        0.28,
+        0.847
+      ],
+      "cube-curve-1d-1024-100": [
+        0.301,
+        0.915
+      ],
+      "cube-hue-rotation-33-100": [
+        0.274,
+        0.831
+      ],
+      "cube-hue-rotation-33-adobe-rgb-100": [
+        0.278,
+        0.748
+      ],
+      "cube-identity-17-100": [
+        0.275,
+        0.897
+      ],
+      "cube-identity-33-100": [
+        0.275,
+        0.897
+      ],
+      "cube-identity-33-display-p3-100": [
+        0.275,
+        0.897
+      ],
+      "cube-identity-33-prophoto-rgb-100": [
+        0.276,
+        0.897
+      ],
+      "cube-identity-33-rec2020-100": [
+        0.276,
+        0.897
+      ],
+      "cube-out-of-range-17-100": [
+        0.263,
+        0.871
+      ],
+      "cube-posterize-17-100": [
+        0.35,
+        1.824
+      ],
+      "cube-swap-17-100": [
+        0.237,
+        0.72
+      ],
+      "curve-green-blue": [
+        0.335,
+        0.997
+      ],
+      "curve-lift-refine-saturation-0": [
+        0.426,
+        1.913
+      ],
+      "curve-red": [
+        0.272,
+        0.813
+      ],
+      "curve-s": [
+        0.41,
+        1.272
+      ],
+      "curve-s-red": [
+        0.428,
+        1.379
+      ],
+      "curve-s-refine-saturation-0": [
+        0.459,
+        1.538
+      ],
+      "curve-s-refine-saturation-50": [
+        0.431,
+        1.409
+      ],
+      "default": [
+        0.274,
+        0.882
+      ],
+      "dehaze+100": [
+        5.873,
+        17.123
+      ],
+      "dehaze+50": [
+        2.567,
+        5.505
+      ],
+      "dehaze-100": [
+        7.419,
+        18.329
+      ],
+      "dehaze-50": [
+        3.613,
+        8.098
+      ],
+      "exposure+1.00": [
+        0.318,
+        1.19
+      ],
+      "exposure+2.00": [
+        0.31,
+        1.42
+      ],
+      "exposure+3.00": [
+        0.2,
+        0.855
+      ],
+      "exposure-1.00": [
+        0.294,
+        1.005
+      ],
+      "exposure-2.00": [
+        0.262,
+        0.981
+      ],
+      "grading-balance-50": [
+        0.846,
+        1.996
+      ],
+      "grading-blending-100": [
+        0.535,
+        1.285
+      ],
+      "grading-global-h210": [
+        0.297,
+        0.912
+      ],
+      "grading-global-h30": [
+        0.3,
+        0.848
+      ],
+      "grading-global-lum+50": [
+        0.273,
+        0.814
+      ],
+      "grading-global-lum-50": [
+        0.276,
+        0.857
+      ],
+      "grading-highlight-lum+50": [
+        0.316,
+        0.957
+      ],
+      "grading-highlight-lum-50": [
+        0.275,
+        0.831
+      ],
+      "grading-highlights-h210": [
+        0.327,
+        0.962
+      ],
+      "grading-highlights-h210-s100": [
+        0.705,
+        1.324
+      ],
+      "grading-highlights-h30": [
+        0.308,
+        0.916
+      ],
+      "grading-midtone-lum+50": [
+        0.278,
+        0.832
+      ],
+      "grading-midtone-lum-50": [
+        0.301,
+        0.923
+      ],
+      "grading-midtones-h210": [
+        0.309,
+        0.905
+      ],
+      "grading-midtones-h30": [
+        0.285,
+        0.824
+      ],
+      "grading-shadow-lum+50": [
+        0.31,
+        0.885
+      ],
+      "grading-shadow-lum-50": [
+        0.282,
+        0.873
+      ],
+      "grading-shadows-h210": [
+        0.298,
+        0.845
+      ],
+      "grading-shadows-h30": [
+        0.359,
+        0.855
+      ],
+      "grading-shadows-h30-s100": [
+        0.753,
+        1.424
+      ],
+      "grain-50": [
+        0.594,
+        1.375
+      ],
+      "highlights+100": [
+        6.987,
+        12.566
+      ],
+      "highlights+60": [
+        4.905,
+        8.128
+      ],
+      "highlights-100": [
+        8.363,
+        13.171
+      ],
+      "highlights-60": [
+        4.464,
+        6.789
+      ],
+      "hue-aqua+100": [
+        0.306,
+        0.886
+      ],
+      "hue-aqua+50": [
+        0.318,
+        0.919
+      ],
+      "hue-aqua-100": [
+        0.294,
+        0.883
+      ],
+      "hue-aqua-50": [
+        0.331,
+        1.05
+      ],
+      "hue-blue+100": [
+        0.315,
+        1.011
+      ],
+      "hue-blue+50": [
+        0.348,
+        1.204
+      ],
+      "hue-blue-100": [
+        0.432,
+        1.415
+      ],
+      "hue-blue-50": [
+        0.422,
+        1.384
+      ],
+      "hue-green+100": [
+        0.301,
+        0.858
+      ],
+      "hue-green+50": [
+        0.353,
+        1.308
+      ],
+      "hue-green-100": [
+        0.29,
+        0.883
+      ],
+      "hue-green-50": [
+        0.294,
+        0.896
+      ],
+      "hue-magenta+100": [
+        0.28,
+        0.888
+      ],
+      "hue-magenta+50": [
+        0.277,
+        0.885
+      ],
+      "hue-magenta-100": [
+        0.284,
+        0.902
+      ],
+      "hue-magenta-50": [
+        0.312,
+        1.112
+      ],
+      "hue-orange+100": [
+        0.331,
+        0.988
+      ],
+      "hue-orange+50": [
+        0.306,
+        0.896
+      ],
+      "hue-orange-100": [
+        0.363,
+        1.204
+      ],
+      "hue-orange-50": [
+        0.351,
+        1.246
+      ],
+      "hue-purple+100": [
+        0.322,
+        1.167
+      ],
+      "hue-purple+50": [
+        0.324,
+        1.064
+      ],
+      "hue-purple-100": [
+        0.353,
+        1.311
+      ],
+      "hue-purple-50": [
+        0.338,
+        1.247
+      ],
+      "hue-red+100": [
+        0.314,
+        0.987
+      ],
+      "hue-red+50": [
+        0.305,
+        0.987
+      ],
+      "hue-red-100": [
+        0.316,
+        0.914
+      ],
+      "hue-red-50": [
+        0.307,
+        0.928
+      ],
+      "hue-yellow+100": [
+        0.346,
+        1.06
+      ],
+      "hue-yellow+50": [
+        0.326,
+        0.914
+      ],
+      "hue-yellow-100": [
+        0.338,
+        1.089
+      ],
+      "hue-yellow-50": [
+        0.316,
+        0.905
+      ],
+      "lens-manual-distortion+50": [
+        0.876,
+        2.623
+      ],
+      "lens-manual-distortion+50-vertical+30": [
+        1.351,
+        4.451
+      ],
+      "lens-manual-distortion-50": [
+        0.998,
+        2.794
+      ],
+      "lens-vignetting+50": [
+        0.301,
+        0.79
+      ],
+      "lens-vignetting-50": [
+        0.307,
+        0.902
+      ],
+      "lens-vignetting-50-midpoint20": [
+        0.3,
+        0.883
+      ],
+      "look-channels-100": [
+        0.275,
+        1.019
+      ],
+      "look-channels-200": [
+        0.378,
+        1.259
+      ],
+      "look-channels-50": [
+        0.292,
+        0.733
+      ],
+      "look-channels-contrast+50": [
+        0.42,
+        1.693
+      ],
+      "look-channels-curve-100": [
+        0.509,
+        1.99
+      ],
+      "look-channels-curve-200": [
+        0.844,
+        3.584
+      ],
+      "look-channels-exposure+1": [
+        0.334,
+        1.234
+      ],
+      "look-channels-red-100": [
+        0.25,
+        0.766
+      ],
+      "look-channels-user-red": [
+        0.3,
+        0.9
+      ],
+      "look-channels-user-s": [
+        0.459,
+        1.801
+      ],
+      "look-color-100": [
+        0.512,
+        2.354
+      ],
+      "look-color-200": [
+        0.526,
+        2.36
+      ],
+      "look-color-50": [
+        0.418,
+        1.667
+      ],
+      "look-color-bw": [
+        0.512,
+        2.354
+      ],
+      "look-color-saturation+30": [
+        0.626,
+        2.565
+      ],
+      "look-curve-user-s": [
+        0.813,
+        2.416
+      ],
+      "look-exposure-100": [
+        0.299,
+        1.039
+      ],
+      "look-exposure-200": [
+        1.895,
+        3.414
+      ],
+      "look-exposure-50": [
+        0.288,
+        0.846
+      ],
+      "look-mono-color": [
+        1.185,
+        6.129
+      ],
+      "look-parametric-100": [
+        0.278,
+        0.799
+      ],
+      "look-parametric-200": [
+        0.738,
+        1.241
+      ],
+      "look-parametric-50": [
+        0.262,
+        0.84
+      ],
+      "look-parametric-darks+30": [
+        0.28,
+        0.837
+      ],
+      "look-split-100": [
+        0.411,
+        0.921
+      ],
+      "look-split-200": [
+        1.137,
+        3.228
+      ],
+      "look-split-50": [
+        0.359,
+        0.901
+      ],
+      "look-split-grading-shadows-h30": [
+        1.55,
+        3.475
+      ],
+      "look-vignette-100": [
+        0.553,
+        2.055
+      ],
+      "look-vignette-200": [
+        0.777,
+        3.217
+      ],
+      "look-vignette-50": [
+        0.381,
+        1.32
+      ],
+      "look-vignette-user-20": [
+        0.553,
+        2.055
+      ],
+      "look-warm-contrast": [
+        2.479,
+        6.025
+      ],
+      "luminance-aqua+100": [
+        0.332,
+        0.985
+      ],
+      "luminance-aqua+50": [
+        0.328,
+        0.939
+      ],
+      "luminance-aqua-100": [
+        0.36,
+        1.325
+      ],
+      "luminance-aqua-50": [
+        0.401,
+        1.308
+      ],
+      "luminance-blue+100": [
+        0.362,
+        1.184
+      ],
+      "luminance-blue+50": [
+        0.342,
+        1.013
+      ],
+      "luminance-blue-100": [
+        0.882,
+        4.491
+      ],
+      "luminance-blue-50": [
+        0.526,
+        1.8
+      ],
+      "luminance-green+100": [
+        0.341,
+        1.055
+      ],
+      "luminance-green+50": [
+        0.329,
+        1.036
+      ],
+      "luminance-green-100": [
+        0.437,
+        1.716
+      ],
+      "luminance-green-50": [
+        0.486,
+        1.735
+      ],
+      "luminance-magenta+100": [
+        0.283,
+        0.914
+      ],
+      "luminance-magenta+50": [
+        0.284,
+        0.914
+      ],
+      "luminance-magenta-100": [
+        0.31,
+        0.987
+      ],
+      "luminance-magenta-50": [
+        0.362,
+        1.321
+      ],
+      "luminance-orange+100": [
+        0.391,
+        1.577
+      ],
+      "luminance-orange+50": [
+        0.374,
+        1.246
+      ],
+      "luminance-orange-100": [
+        0.535,
+        2.439
+      ],
+      "luminance-orange-50": [
+        0.515,
+        2.221
+      ],
+      "luminance-purple+100": [
+        0.301,
+        0.897
+      ],
+      "luminance-purple+50": [
+        0.288,
+        0.939
+      ],
+      "luminance-purple-100": [
+        0.531,
+        1.811
+      ],
+      "luminance-purple-50": [
+        0.389,
+        1.442
+      ],
+      "luminance-red+100": [
+        0.326,
+        0.995
+      ],
+      "luminance-red+50": [
+        0.3,
+        0.914
+      ],
+      "luminance-red-100": [
+        0.373,
+        1.463
+      ],
+      "luminance-red-50": [
+        0.396,
+        1.824
+      ],
+      "luminance-yellow+100": [
+        0.367,
+        1.1
+      ],
+      "luminance-yellow+50": [
+        0.365,
+        1.227
+      ],
+      "luminance-yellow-100": [
+        0.511,
+        2.061
+      ],
+      "luminance-yellow-50": [
+        0.46,
+        1.735
+      ],
+      "mixer-all-hue+50": [
+        0.519,
+        1.686
+      ],
+      "mixer-all-luminance+50": [
+        0.775,
+        1.804
+      ],
+      "mixer-all-saturation-50": [
+        1.226,
+        4.016
+      ],
+      "mixer-alternate-luminance": [
+        1.259,
+        4.917
+      ],
+      "mixer-hue-sat-lum-blue": [
+        0.576,
+        2.053
+      ],
+      "mixer-neighbours-saturation+100": [
+        0.4,
+        1.533
+      ],
+      "mixer-skin": [
+        0.485,
+        1.969
+      ],
+      "noise-color+25": [
+        0.29,
+        0.855
+      ],
+      "noise-luminance+50": [
+        0.273,
+        0.831
+      ],
+      "pair-calibration-red-hue+50-hue-red-50": [
+        0.348,
+        0.928
+      ],
+      "pair-clarity+50-contrast+50": [
+        1.289,
+        3.584
+      ],
+      "pair-contrast+100-blacks+50": [
+        0.568,
+        1.624
+      ],
+      "pair-contrast+50-blacks-50": [
+        0.338,
+        1.048
+      ],
+      "pair-contrast+50-saturation+50": [
+        0.497,
+        1.582
+      ],
+      "pair-contrast+50-whites+50": [
+        0.795,
+        2.341
+      ],
+      "pair-contrast-50-blacks-50": [
+        0.369,
+        0.894
+      ],
+      "pair-contrast-50-whites-50": [
+        0.302,
+        0.581
+      ],
+      "pair-dehaze+50-saturation-30": [
+        0.865,
+        3.087
+      ],
+      "pair-exposure+0.75-whites+100": [
+        0.609,
+        2.796
+      ],
+      "pair-exposure+1-hue-red+50": [
+        0.333,
+        1.259
+      ],
+      "pair-exposure-1-contrast+50": [
+        0.321,
+        0.718
+      ],
+      "pair-exposure-1.5-whites+100": [
+        1.516,
+        3.399
+      ],
+      "pair-exposure-1.5-whites+50": [
+        0.387,
+        1.367
+      ],
+      "pair-grading-shadows-contrast+50": [
+        0.368,
+        1.068
+      ],
+      "pair-highlights-60-whites+50": [
+        1.49,
+        2.681
+      ],
+      "pair-hue-orange+50-hue-yellow-50": [
+        0.369,
+        1.209
+      ],
+      "pair-parametric-lights+50-vibrance+50": [
+        0.551,
+        1.874
+      ],
+      "pair-saturation-red-50-luminance-red+50": [
+        0.434,
+        1.823
+      ],
+      "pair-shadows+60-blacks-50": [
+        1.139,
+        2.415
+      ],
+      "pair-temperature-4000-saturation-blue+50": [
+        0.853,
+        2.282
+      ],
+      "pair-vibrance+50-saturation-50": [
+        0.154,
+        0.446
+      ],
+      "pair-whites+50-blacks-50": [
+        0.634,
+        1.715
+      ],
+      "pair-whites-50-blacks+50": [
+        1.449,
+        2.744
+      ],
+      "parametric-all+50": [
+        0.512,
+        1.942
+      ],
+      "parametric-darks+100": [
+        0.322,
+        1.012
+      ],
+      "parametric-darks+50": [
+        0.271,
+        0.818
+      ],
+      "parametric-darks-100": [
+        0.418,
+        1.212
+      ],
+      "parametric-darks-50": [
+        0.325,
+        0.926
+      ],
+      "parametric-darks-50-lights+100": [
+        0.708,
+        2.401
+      ],
+      "parametric-darks-50-splits-25-65-75": [
+        0.368,
+        1.078
+      ],
+      "parametric-fade": [
+        0.293,
+        0.888
+      ],
+      "parametric-highlights+100": [
+        0.443,
+        1.811
+      ],
+      "parametric-highlights+50": [
+        0.304,
+        1.208
+      ],
+      "parametric-highlights-100": [
+        0.367,
+        1.17
+      ],
+      "parametric-highlights-50": [
+        0.277,
+        0.874
+      ],
+      "parametric-highlights-50-splits-25-50-90": [
+        0.287,
+        0.886
+      ],
+      "parametric-lights+100": [
+        0.582,
+        2.238
+      ],
+      "parametric-lights+50": [
+        0.424,
+        1.52
+      ],
+      "parametric-lights+50-splits-25-35-75": [
+        0.516,
+        1.667
+      ],
+      "parametric-lights-100": [
+        0.303,
+        1.041
+      ],
+      "parametric-lights-50": [
+        0.196,
+        0.625
+      ],
+      "parametric-s-curve": [
+        0.592,
+        1.993
+      ],
+      "parametric-shadows+100": [
+        0.314,
+        0.915
+      ],
+      "parametric-shadows+50": [
+        0.287,
+        0.829
+      ],
+      "parametric-shadows+50-splits-10-50-75": [
+        0.278,
+        0.858
+      ],
+      "parametric-shadows-100": [
+        0.293,
+        0.912
+      ],
+      "parametric-shadows-50": [
+        0.294,
+        0.869
+      ],
+      "pc-blue-lum-60": [
+        0.303,
+        0.943
+      ],
+      "pc-bw-lum": [
+        0.306,
+        1.315
+      ],
+      "pc-combined": [
+        0.693,
+        2.174
+      ],
+      "pc-eight": [
+        0.766,
+        2.426
+      ],
+      "pc-green-variance+60": [
+        0.349,
+        1.052
+      ],
+      "pc-green-variance-80": [
+        0.38,
+        1.25
+      ],
+      "pc-narrow-ranges": [
+        0.363,
+        1.166
+      ],
+      "pc-neutral-swatch": [
+        0.399,
+        1.433
+      ],
+      "pc-orange-hue+50": [
+        0.371,
+        1.255
+      ],
+      "pc-orange-lum+50": [
+        0.461,
+        1.598
+      ],
+      "pc-orange-sat-80": [
+        0.371,
+        1.06
+      ],
+      "pc-overlap": [
+        0.358,
+        1.162
+      ],
+      "pc-red-wrap-hue+50": [
+        0.338,
+        1.003
+      ],
+      "pc-saturated-sat+100": [
+        0.365,
+        1.286
+      ],
+      "pc-skin-sat+60-range0": [
+        0.31,
+        0.928
+      ],
+      "pc-skin-sat+60-range100": [
+        0.406,
+        1.761
+      ],
+      "rgb-1d-100": [
+        0.37,
+        1.534
+      ],
+      "rgb-bounds-0": [
+        0.295,
+        0.876
+      ],
+      "rgb-bounds-200": [
+        0.315,
+        1.061
+      ],
+      "rgb-code4-half-100": [
+        0.205,
+        0.65
+      ],
+      "rgb-code4-half-50": [
+        0.248,
+        0.795
+      ],
+      "rgb-extend-100": [
+        0.27,
+        0.857
+      ],
+      "rgb-flag-100": [
+        0.311,
+        1.009
+      ],
+      "rgb-half-100": [
+        0.295,
+        0.876
+      ],
+      "rgb-half-200": [
+        0.311,
+        1.009
+      ],
+      "rgb-half-50": [
+        0.282,
+        0.873
+      ],
+      "rgb-linear-100": [
+        0.254,
+        0.84
+      ],
+      "rgb-look-100": [
+        0.396,
+        1.254
+      ],
+      "rgb-look-50": [
+        0.343,
+        0.928
+      ],
+      "rgb-p3-100": [
+        0.278,
+        0.855
+      ],
+      "rgb-rec2020-100": [
+        0.273,
+        0.85
+      ],
+      "rgb-rec2020-half-100": [
+        0.197,
+        0.605
+      ],
+      "rgb-srgb-100": [
+        0.272,
+        0.866
+      ],
+      "rgb-table-100": [
+        0.311,
+        1.009
+      ],
+      "rgb-table-200": [
+        0.334,
+        1.241
+      ],
+      "rgb-table-50": [
+        0.295,
+        0.876
+      ],
+      "rgb-table-contrast+50": [
+        0.377,
+        1.121
+      ],
+      "rgb-table-exposure+1": [
+        0.307,
+        1.061
+      ],
+      "rgb-table-grading-midtones-h30": [
+        0.338,
+        1.039
+      ],
+      "rgb-table-grading-shadows-h210": [
+        0.362,
+        1.311
+      ],
+      "rgb-table-hue-red+100": [
+        0.341,
+        1.146
+      ],
+      "rgb-table-point-curve": [
+        0.422,
+        1.243
+      ],
+      "rgb-table-saturation+50": [
+        0.408,
+        1.373
+      ],
+      "saturation+100": [
+        0.543,
+        2.081
+      ],
+      "saturation+50": [
+        0.399,
+        1.37
+      ],
+      "saturation-100": [
+        0.054,
+        0.107
+      ],
+      "saturation-50": [
+        0.109,
+        0.254
+      ],
+      "saturation-aqua+100": [
+        0.294,
+        0.898
+      ],
+      "saturation-aqua+50": [
+        0.311,
+        0.919
+      ],
+      "saturation-aqua-100": [
+        0.331,
+        1.05
+      ],
+      "saturation-aqua-50": [
+        0.298,
+        0.886
+      ],
+      "saturation-blue+100": [
+        0.354,
+        1.149
+      ],
+      "saturation-blue+50": [
+        0.357,
+        1.136
+      ],
+      "saturation-blue-100": [
+        0.386,
+        1.338
+      ],
+      "saturation-blue-50": [
+        0.324,
+        0.997
+      ],
+      "saturation-green+100": [
+        0.287,
+        0.883
+      ],
+      "saturation-green+50": [
+        0.31,
+        0.987
+      ],
+      "saturation-green-100": [
+        0.375,
+        1.315
+      ],
+      "saturation-green-50": [
+        0.346,
+        1.227
+      ],
+      "saturation-magenta+100": [
+        0.29,
+        0.914
+      ],
+      "saturation-magenta+50": [
+        0.294,
+        0.951
+      ],
+      "saturation-magenta-100": [
+        0.42,
+        1.315
+      ],
+      "saturation-magenta-50": [
+        0.342,
+        1.061
+      ],
+      "saturation-orange+100": [
+        0.358,
+        1.058
+      ],
+      "saturation-orange+50": [
+        0.353,
+        1.049
+      ],
+      "saturation-orange-100": [
+        0.679,
+        2.55
+      ],
+      "saturation-orange-50": [
+        0.569,
+        2.541
+      ],
+      "saturation-purple+100": [
+        0.334,
+        1.247
+      ],
+      "saturation-purple+50": [
+        0.329,
+        1.269
+      ],
+      "saturation-purple-100": [
+        0.366,
+        1.436
+      ],
+      "saturation-purple-50": [
+        0.298,
+        0.899
+      ],
+      "saturation-red+100": [
+        0.337,
+        1.049
+      ],
+      "saturation-red+50": [
+        0.315,
+        0.995
+      ],
+      "saturation-red-100": [
+        0.53,
+        2.35
+      ],
+      "saturation-red-50": [
+        0.383,
+        1.669
+      ],
+      "saturation-yellow+100": [
+        0.31,
+        0.914
+      ],
+      "saturation-yellow+50": [
+        0.305,
+        0.914
+      ],
+      "saturation-yellow-100": [
+        0.488,
+        1.587
+      ],
+      "saturation-yellow-50": [
+        0.418,
+        1.411
+      ],
+      "shadows+100": [
+        1.803,
+        3.896
+      ],
+      "shadows+60": [
+        1.125,
+        2.337
+      ],
+      "shadows-100": [
+        4.948,
+        8.863
+      ],
+      "shadows-60": [
+        2.994,
+        6.059
+      ],
+      "sharpening-150-radius2": [
+        0.274,
+        0.881
+      ],
+      "sharpening-40": [
+        0.274,
+        0.882
+      ],
+      "temperature-12000": [
+        1.785,
+        2.606
+      ],
+      "temperature-2500": [
+        2.861,
+        6.409
+      ],
+      "temperature-3200": [
+        0.787,
+        2.138
+      ],
+      "temperature-5000": [
+        0.331,
+        1.009
+      ],
+      "temperature-8000": [
+        0.266,
+        0.849
+      ],
+      "texture+100": [
+        1.271,
+        3.496
+      ],
+      "texture+50": [
+        0.873,
+        2.519
+      ],
+      "texture-100": [
+        1.408,
+        3.825
+      ],
+      "texture-50": [
+        0.879,
+        2.384
+      ],
+      "tint+30": [
+        0.363,
+        1.113
+      ],
+      "tint+80": [
+        0.648,
+        1.85
+      ],
+      "tint-30": [
+        0.281,
+        0.726
+      ],
+      "tint-80": [
+        1.245,
+        1.756
+      ],
+      "transform-aspect+50": [
+        0.738,
+        2.085
+      ],
+      "transform-horizontal+30": [
+        1.412,
+        4.279
+      ],
+      "transform-offset-x+10": [
+        0.491,
+        1.787
+      ],
+      "transform-rotate+5": [
+        0.737,
+        1.852
+      ],
+      "transform-scale80": [
+        0.607,
+        2.005
+      ],
+      "vibrance+100": [
+        0.468,
+        1.494
+      ],
+      "vibrance+50": [
+        0.332,
+        1.022
+      ],
+      "vibrance-100": [
+        0.165,
+        0.311
+      ],
+      "vibrance-50": [
+        0.154,
+        0.376
+      ],
+      "vignette-color+100": [
+        0.624,
+        1.854
+      ],
+      "vignette-color+60": [
+        0.488,
+        1.738
+      ],
+      "vignette-color-60": [
+        0.784,
+        2.938
+      ],
+      "vignette-color-60-highlights80": [
+        0.875,
+        3.39
+      ],
+      "vignette-highlight+60": [
+        0.542,
+        1.878
+      ],
+      "vignette-highlight-100": [
+        1.289,
+        5.476
+      ],
+      "vignette-highlight-60": [
+        0.923,
+        3.796
+      ],
+      "vignette-highlight-60-highlights80": [
+        0.87,
+        3.612
+      ],
+      "vignette-highlight-60-midpoint20": [
+        1.941,
+        8.336
+      ],
+      "vignette-highlight-60-midpoint80": [
+        0.492,
+        1.662
+      ],
+      "vignette-paint+60": [
+        0.357,
+        0.979
+      ],
+      "vignette-paint-60": [
+        0.437,
+        1.268
+      ],
+      "vignette-paint-60-midpoint20-feather80": [
+        0.318,
+        1.101
+      ],
+      "vignette-paint-60-roundness+100": [
+        0.419,
+        1.224
+      ],
+      "vignette-paint-60-roundness-50": [
+        0.592,
+        1.836
+      ],
+      "vignette-unset-60": [
+        0.923,
+        3.796
+      ],
+      "whites+100": [
+        1.548,
+        4.302
+      ],
+      "whites+25": [
+        0.382,
+        1.19
+      ],
+      "whites+50": [
+        0.7,
+        1.864
+      ],
+      "whites-100": [
+        1.995,
+        4.14
+      ],
+      "whites-50": [
+        0.807,
+        1.662
+      ]
+    },
+    "synthetic-d65-matrix-only": {
+      "default": [
+        0.274,
+        0.86
+      ]
+    },
+    "synthetic-f2": {
+      "default": [
+        0.328,
+        0.735
+      ]
+    }
+  }
+}

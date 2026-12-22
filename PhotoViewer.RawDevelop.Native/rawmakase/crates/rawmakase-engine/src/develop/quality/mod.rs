@@ -1,0 +1,696 @@
+//! Full-resolution detail processing shared by Fit, 100% regions and exports.
+use crate::develop::masks::{MaskWeights, local::slot};
+use crate::develop::sharpening::Sharpener;
+use crate::develop::{
+    pipeline::Toned,
+    preview_renderer::Stages,
+    stage_cache::{StageCache, TextureKey},
+};
+use crate::rendered::Rendered;
+use crate::{
+    camera_data::CameraImage,
+    develop::{self, Geometry},
+    model::{recipe::Recipe, valid::ValidRecipe},
+};
+use anyhow::{Result, ensure};
+use rawmakase_cancel::Cancel;
+use rayon::prelude::*;
+use std::sync::Arc;
+
+fn check_cancel(cancel: Cancel<'_>) -> Result<()> {
+    cancel.check("Render superseded")?;
+    Ok(())
+}
+
+pub fn fit_edge(width: u32, height: u32, viewport: [u32; 2]) -> u32 {
+    let scale = (viewport[0].max(1) as f64 / width as f64)
+        .min(viewport[1].max(1) as f64 / height as f64)
+        .min(1.);
+    ((width.max(height) as f64 * scale).round() as u32).max(1)
+}
+/// The size in pixels of a Fit render of a `width` × `height` photo in a view
+/// `viewport` pixels in size, rounded as the render rounds it, so a view can draw
+/// the render one texel to one screen pixel.
+pub fn fit_size(width: u32, height: u32, viewport: [u32; 2]) -> (u32, u32) {
+    output_size(width, height, fit_edge(width, height, viewport))
+}
+/// The size a preview render of `image` with `recipe` comes out at, its long
+/// edge at most `max_edge` (0 for full size): the recipe checked and resolved
+/// for the photo as the render resolves it (a panel switched off included),
+/// then scaled and rounded as its Fit is.
+pub fn rendered_size(image: &CameraImage, recipe: &Recipe, max_edge: u32) -> Result<(u32, u32)> {
+    let checked = recipe.checked()?;
+    let full = resolve(image, &checked).geometry;
+    Ok(output_size(full.width, full.height, max_edge))
+}
+
+pub(crate) fn output_size(width: u32, height: u32, max_edge: u32) -> (u32, u32) {
+    if max_edge == 0 || width.max(height) <= max_edge {
+        return (width, height);
+    }
+    let scale = max_edge as f64 / width.max(height) as f64;
+    (
+        (width as f64 * scale).round().max(1.) as u32,
+        (height as f64 * scale).round().max(1.) as u32,
+    )
+}
+/// `out` box-reduced to fit within `max_edge` (its size by [`output_size`]), each
+/// pixel the mean of the pixels it covers, clamped to 0–1 first: what the GPU's
+/// `reduce.wgsl` makes of a presented frame, which holds 8-bit display values, so
+/// the vectorscope's copy is the same whichever renders the frame.
+pub fn reduced(out: &Rendered, max_edge: u32) -> Rendered {
+    let (w, h) = output_size(out.width, out.height, max_edge);
+    let (fw, fh) = (out.width as usize, out.height as usize);
+    let pixels = (0..h as usize)
+        .flat_map(|y| (0..w as usize).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let span = |i: usize, from: usize, to: usize| {
+                let a = i * from / to;
+                (a, ((i + 1) * from / to).max(a + 1))
+            };
+            let ((x0, x1), (y0, y1)) = (span(x, fw, w as usize), span(y, fh, h as usize));
+            let mut sum = [0f32; 3];
+            for row in y0..y1 {
+                for p in &out.pixels[row * fw + x0..row * fw + x1] {
+                    for c in 0..3 {
+                        sum[c] += if p[c].is_nan() {
+                            0.
+                        } else {
+                            p[c].clamp(0., 1.)
+                        };
+                    }
+                }
+            }
+            let n = ((x1 - x0) * (y1 - y0)) as f32;
+            sum.map(|v| v / n)
+        })
+        .collect();
+    Rendered {
+        width: w,
+        height: h,
+        pixels,
+    }
+}
+/// An SDR preview render: pixels on the CPU, with the photo judged in Melissa RGB
+/// for its histogram and clipping warnings, or a frame presented into a texture on
+/// the GPU when a display was given.
+pub enum Output {
+    Pixels(Rendered, crate::rendered::Judged),
+    Frame(Box<develop::gpu::Frame>),
+}
+/// What a preview render made inside the engine: pixels in the stages' space (sRGB,
+/// or ProPhoto for a threshold view or the photo's judging), an SDR frame, or an HDR
+/// master's preview presented for the window, which only
+/// `PreviewRenderer::render_hdr_to` and its kind ask for and take apart.
+pub(crate) enum Rendering {
+    Pixels(Rendered),
+    Frame(Box<develop::gpu::Frame>),
+    Hdr(Box<develop::gpu::HdrFrame>),
+    /// An HDR master's pixels read back after its limit (linear ProPhoto, 1 =
+    /// graphics white), for `PreviewRenderer`'s threshold view to judge: never
+    /// shown as they are.
+    Master(Rendered),
+    /// Only the photo's Melissa RGB histogram counted on the GPU without reading back
+    /// pixels ([`develop::PreviewRenderer::judge_histogram`]).
+    Histogram(Box<crate::rendered::Histogram>),
+}
+impl Rendering {
+    pub(crate) fn pixels(pixels: Rendered) -> Self {
+        Self::Pixels(pixels)
+    }
+    /// The pixels of a render made without a display, which is never a frame.
+    pub(crate) fn into_pixels(self) -> Result<Rendered> {
+        match self {
+            Self::Pixels(pixels) => Ok(pixels),
+            Self::Frame(_) => Err(anyhow::anyhow!("A render without a display gave a frame")),
+            Self::Hdr(_) | Self::Master(_) => {
+                Err(anyhow::anyhow!("An SDR render gave an HDR master"))
+            }
+            Self::Histogram(_) => Err(anyhow::anyhow!("A pixel render gave a histogram")),
+        }
+    }
+}
+/// An HDR master's preview the GPU port doesn't render; the CPU's master
+/// (`render_hdr`) is the fallback, never an SDR stage.
+#[derive(Debug)]
+pub(crate) struct HdrNotOnGpu;
+impl std::fmt::Display for HdrNotOnGpu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The GPU doesn't render this HDR preview")
+    }
+}
+impl std::error::Error for HdrNotOnGpu {}
+pub fn resize(image: Rendered, max_edge: u32) -> Rendered {
+    let mut out = resize_unbounded(image, max_edge);
+    for p in &mut out.pixels {
+        *p = p.map(|v| v.clamp(0., 1.));
+    }
+    out
+}
+/// [`resize`] without clipping to 0–1: for an HDR master's encoded values and for
+/// signed extended sRGB, whose caller bounds. `image`'s resize clamps f32 channels
+/// to 0–1 (`image::Primitive` sets f32's range to 0–1 in its horizontal pass), so
+/// values above 1 are scaled into that range first with room for Lanczos's overshoot
+/// and back after. Negative values are shifted up by `lo` (the smallest channel,
+/// when negative) before the scale and shifted back afterwards, which is exact
+/// because both resize passes normalize their weights to sum to 1. Inputs with
+/// `lo >= 0` (every SDR render's) are resized exactly as before.
+pub(crate) fn resize_unbounded(image: Rendered, max_edge: u32) -> Rendered {
+    if max_edge == 0 || image.width.max(image.height) <= max_edge {
+        return image;
+    }
+    let (w, h) = output_size(image.width, image.height, max_edge);
+    let lo = image.pixels.iter().flatten().copied().fold(0f32, f32::min);
+    let top = image
+        .pixels
+        .iter()
+        .flatten()
+        .copied()
+        .fold(0f32, |t, v| t.max(v - lo));
+    let scale = if top > 1. { 2. * top } else { 1. };
+    let buffer = image::Rgb32FImage::from_raw(
+        image.width,
+        image.height,
+        image
+            .pixels
+            .into_iter()
+            .flatten()
+            .map(|v| {
+                let v = v - lo;
+                if scale == 1. { v } else { v / scale }
+            })
+            .collect(),
+    )
+    .unwrap();
+    let buffer = image::imageops::resize(&buffer, w, h, image::imageops::FilterType::Lanczos3);
+    Rendered {
+        width: w,
+        height: h,
+        pixels: buffer
+            .into_raw()
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|p| {
+                if lo < 0. {
+                    std::array::from_fn(|c| (p[c] * scale) + lo)
+                } else if scale == 1. {
+                    [p[0], p[1], p[2]]
+                } else {
+                    [p[0] * scale, p[1] * scale, p[2] * scale]
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Single authoritative pipeline halo calculation for SDR regions, zoomed-out regions,
+/// HDR regions, and GPU export bands.
+///
+/// Sums:
+/// - active `display`-stage extension filters (`stage_halo(Display, scale)`)
+/// - HDR defringe radius (pass `0` for SDR, or `hdr_defringe::radius(im)` when active in HDR)
+/// - Sharpening + active mask Sharpness (`gaussian(sigma).0`)
+/// - active mask Noise (`+2` for the 5×5 window in `local_noise`)
+/// - active `finish`-stage extension filters (`stage_halo(Finish, scale)`)
+///
+/// Returns `(halo_x, halo_y, align)` where `align` is the power-of-two coarse grid
+/// divisor (`1, 2, 4, or 8`) required for phase-locked tile/region/band snapping.
+pub(crate) fn pipeline_halo(
+    r: &Recipe,
+    filters: &crate::develop::filters::ResolvedFilters,
+    sigma: f32,
+    scale: f32,
+    hdr_defringe_radius: u32,
+) -> (u32, u32, u32) {
+    let (dx, dy, da) = filters.stage_halo(crate::model::filters::FilterStage::Display, scale);
+    let (fx, fy, fa) = filters.stage_halo(crate::model::filters::FilterStage::Finish, scale);
+    let active_masks = || crate::develop::masks::active_masks(&r.masks, filters);
+    let sharpens = r.sharpening > 0. || active_masks().any(|(_, m)| m.adjust.sharpness != 0.);
+    let sharp_r = if sharpens {
+        gaussian(sigma).0.max(0) as u32
+    } else {
+        0
+    };
+    let noise_r = if active_masks().any(|(_, m)| m.adjust.noise > 0.) {
+        2
+    } else {
+        0
+    };
+    let builtin = hdr_defringe_radius
+        .saturating_add(sharp_r)
+        .saturating_add(noise_r);
+    (
+        dx.saturating_add(builtin).saturating_add(fx),
+        dy.saturating_add(builtin).saturating_add(fy),
+        da.max(fa).max(1),
+    )
+}
+
+/// Phase-locked region expansion: expands `region = [x, y, w, h]` inside `full = [fw, fh]`
+/// by `(halo_x, halo_y)` and snaps `left`/`top` down and `right`/`bottom` up to multiples
+/// of power-of-two `align` (clamped to `[0, fw] × [0, fh]`).
+pub(crate) fn expand_region(
+    region: [u32; 4],
+    full: [u32; 2],
+    halo_x: u32,
+    halo_y: u32,
+    align: u32,
+) -> [u32; 4] {
+    let [x, y, w, h] = region;
+    let [fw, fh] = full;
+    let a = align.max(1);
+    debug_assert!(a.is_power_of_two());
+    let mask = !(a - 1);
+    let ceil_align = |v: u32| (v.saturating_add(a - 1)) & mask;
+    let left = x.saturating_sub(halo_x) & mask;
+    let top = y.saturating_sub(halo_y) & mask;
+    let right = ceil_align(x.saturating_add(w).saturating_add(halo_x)).min(fw);
+    let bottom = ceil_align(y.saturating_add(h).saturating_add(halo_y)).min(fh);
+    [
+        left,
+        top,
+        right.saturating_sub(left),
+        bottom.saturating_sub(top),
+    ]
+}
+
+/// Phase-locked horizontal-band vertical expansion for GPU export banding.
+pub(crate) fn expand_band(
+    sy_min: u32,
+    sy_max: u32,
+    full_h: u32,
+    halo_y: u32,
+    align: u32,
+) -> (u32, u32) {
+    let a = align.max(1);
+    debug_assert!(a.is_power_of_two());
+    let mask = !(a - 1);
+    let ceil_align = |v: u32| (v.saturating_add(a - 1)) & mask;
+    let y0 = sy_min.saturating_sub(halo_y) & mask;
+    let y1 = ceil_align(sy_max.saturating_add(halo_y)).min(full_h);
+    (y0, y1)
+}
+
+mod detail;
+mod hdr;
+mod hdr_defringe;
+mod highlights;
+mod local;
+mod prepare;
+mod render;
+mod samples;
+pub(crate) use detail::*;
+pub use hdr::{
+    check_hdr_master, render_hdr, render_hdr_preview, render_hdr_preview_with_filters,
+    render_hdr_region, render_hdr_region_with_filters, render_hdr_with_filters, threshold_master,
+    threshold_master_with_filters,
+};
+pub(crate) use hdr::{hdr_file_recipe, hdr_file_scene};
+pub use highlights::*;
+pub(crate) use local::*;
+pub(crate) use prepare::{Resolved, resolve, resolve_hdr};
+pub use render::*;
+pub use samples::*;
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    /// A reduction averages the pixels each one covers, clamped to 0–1 as a
+    /// presented frame's are, keeps the aspect within the edge, and leaves a frame
+    /// already within it as it is.
+    #[test]
+    fn a_reduced_frame_averages_what_each_pixel_covers() {
+        let out = Rendered {
+            width: 4,
+            height: 2,
+            pixels: vec![
+                [1., 0., 0.],
+                [0., 0., 1.],
+                [0.2; 3],
+                [0.4; 3],
+                [1., 0., 0.],
+                [0., 0., 1.],
+                [1.6, -0.2, f32::NAN],
+                [0.4; 3],
+            ],
+        };
+        let half = reduced(&out, 2);
+        assert_eq!((half.width, half.height), (2, 1));
+        assert_eq!(half.pixels[0], [0.5, 0., 0.5]);
+        assert_eq!(half.pixels[1], [0.5, 0.25, 0.25]);
+        let same = reduced(&out, 8);
+        assert_eq!((same.width, same.height), (4, 2));
+        assert_eq!(same.pixels[6], [1., 0., 0.]);
+    }
+    #[test]
+    fn cancelled_highlight_recovery_keeps_nothing() {
+        let cancel = AtomicBool::new(true);
+        let image = fixture();
+        let Err(e) = recover_highlights(&image, Cancel::new(&cancel)) else {
+            panic!("a cancelled recovery returned an image");
+        };
+        assert!(e.is::<rawmakase_cancel::Cancelled>(), "{e:#}");
+        assert!(image.recovered.get().is_none());
+    }
+    pub(super) fn fixture() -> CameraImage {
+        CameraImage {
+            width: 96,
+            height: 80,
+            pixels: (0..96 * 80)
+                .map(|i| {
+                    let y = (i % 96) as f32 / 192. + 0.05;
+                    [y * 0.8, y, y * 0.6]
+                })
+                .collect(),
+            metadata: crate::camera_data::Metadata {
+                width: 96,
+                height: 80,
+                matrix: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+                wb: [1.; 3],
+                ..Default::default()
+            },
+            fast: false,
+            scale_factor: 1.,
+            scale_clipped: 0,
+            hdr: Default::default(),
+            infrared: Default::default(),
+            recovered: Default::default(),
+        }
+    }
+    /// [`fixture`] with highlights at and above the sensor's white, bright areas
+    /// recovery pulls a little and dark ones it leaves alone.
+    fn clipped() -> CameraImage {
+        let mut im = fixture();
+        for y in 20..40 {
+            for x in 30..60 {
+                im.pixels[y * 96 + x] = [1., 0.6 + x as f32 * 0.01, 0.4];
+            }
+        }
+        for p in &mut im.pixels[..96 * 10] {
+            *p = [0.1, 0.12, 0.05];
+        }
+        // A color matrix, which Auto white balance needs.
+        im.metadata.cam_xyz = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+        im
+    }
+    /// Every bit of every pixel, read without copying the image out.
+    fn bits(image: &CameraImage) -> Vec<[u32; 3]> {
+        let pixels = image.pixels.range(0..image.pixels.len());
+        pixels.iter().map(|p| p.map(f32::to_bits)).collect()
+    }
+    /// Highlights recovered in a decode's own buffer are the pixels a second
+    /// buffer would hold, bit for bit; the decode still reads as it was decoded,
+    /// and the two images hold one buffer between them.
+    #[test]
+    fn recovering_in_place_gives_the_same_two_images_from_one_buffer() -> Result<()> {
+        // With a zero recovery gives another sign and a channel that is not a
+        // number, which only a comparison of bits tells apart.
+        let odd = || {
+            let mut im = clipped();
+            im.pixels[96 * 50 + 7] = [-0., 0.9, 0.5];
+            im.pixels[96 * 50 + 9] = [f32::NAN, 0.9, 0.5];
+            im
+        };
+        let decoded = odd();
+        let expected = recover_highlights(&decoded, Cancel::NEVER)?;
+        assert_eq!(expected.pixels[96 * 50 + 7][0].to_bits(), 0f32.to_bits());
+        let changed = (bits(&decoded).iter().zip(bits(&expected)))
+            .filter(|(a, b)| **a != *b)
+            .count();
+        assert!(changed > 600 && changed < decoded.pixels.len() - 900);
+        let image = with_recovered(odd(), Cancel::NEVER)?;
+        let made = recovered(&image, Cancel::NEVER)?;
+        assert!(Arc::ptr_eq(&made, image.recovered.get().unwrap()));
+        assert_eq!(bits(&made), bits(&expected));
+        assert_eq!(bits(&image), bits(&decoded));
+        assert!(image.pixels.shares_buffer(&made.pixels));
+        assert_eq!(image.pixels.differing().count(), changed);
+        // The recovered image is the decode's copy in all but its pixels, as
+        // `recover_highlights` makes it: the same Auto CA measurement, no
+        // recovered image of its own.
+        assert!(made.recovered.get().is_none());
+        assert!(Arc::ptr_eq(
+            &made.metadata.lateral_ca,
+            &image.metadata.lateral_ca
+        ));
+        // Once recovered, an image is left as it is.
+        let again = with_recovered(image, Cancel::NEVER)?;
+        assert!(Arc::ptr_eq(&made, again.recovered.get().unwrap()));
+        assert!(again.pixels.shares_buffer(&made.pixels));
+        Ok(())
+    }
+    /// Where recovery changes nothing the two images are one buffer outright: a
+    /// RAW without a bright pixel, and a rendered file, whose recovered image
+    /// is the file as it is.
+    #[test]
+    fn images_recovery_leaves_alone_are_one_buffer() -> Result<()> {
+        let mut dark = fixture();
+        dark.pixels.fill([0.2, 0.1, 0.05]);
+        let dark = with_recovered(dark, Cancel::NEVER)?;
+        let made = recovered(&dark, Cancel::NEVER)?;
+        assert_eq!(dark.pixels.differing().count(), 0);
+        assert_eq!(dark.pixels.as_ptr(), made.pixels.as_ptr());
+        assert!(dark.pixels.shares_buffer(&made.pixels));
+        // An image without a pixel is recovered too, to one without a pixel.
+        let mut none = fixture();
+        (none.width, none.height, none.pixels) = (0, 0, Default::default());
+        let none = with_recovered(none, Cancel::NEVER)?;
+        assert!(recovered(&none, Cancel::NEVER)?.pixels.is_empty());
+
+        let file = || {
+            let mut file = clipped();
+            file.metadata.source = crate::camera_data::Source::Rendered;
+            file
+        };
+        let expected = bits(&file());
+        // Owned: recovered in place.
+        let owned = with_recovered(file(), Cancel::NEVER)?;
+        // Borrowed: one buffer when the file's pixels are shared, as a file opens.
+        let mut opened = file();
+        opened.pixels.share();
+        // Borrowed with a buffer of its own: a copy, as it always was.
+        let apart = file();
+        for (image, one_buffer) in [(&owned, true), (&opened, true), (&apart, false)] {
+            let made = recovered(image, Cancel::NEVER)?;
+            assert_eq!(bits(&made), expected);
+            assert_eq!(bits(image), expected);
+            assert_eq!(image.pixels.shares_buffer(&made.pixels), one_buffer);
+            assert_eq!(image.pixels.as_ptr() == made.pixels.as_ptr(), one_buffer);
+        }
+        Ok(())
+    }
+    /// A cancelled recovery in place is an error, as a cancelled recovery is.
+    #[test]
+    fn a_cancelled_recovery_in_place_is_an_error() {
+        let cancel = AtomicBool::new(true);
+        assert!(with_recovered(clipped(), Cancel::new(&cancel)).is_err());
+    }
+    /// A decode that holds one buffer with its recovered image renders, measures
+    /// and samples as a decode with a buffer of its own does, whichever of its
+    /// two images the reader takes; and none of it copies the decode out, which
+    /// would spend the memory again.
+    #[test]
+    fn a_decode_holding_one_buffer_renders_and_measures_the_same() -> Result<()> {
+        use crate::develop::{auto, upright};
+        let one = with_recovered(clipped(), Cancel::NEVER)?;
+        let apart = clipped();
+        let made = recovered(&one, Cancel::NEVER)?;
+        assert_ne!(bits(&one), bits(&made));
+        let never = Cancel::NEVER;
+        let mut edited = Recipe {
+            highlights: -0.8,
+            shadows: 0.5,
+            lens_ca: true,
+            ..Default::default()
+        };
+        edited.effects.texture = 0.3;
+        for r in [Recipe::default(), edited] {
+            let valid = r.checked()?;
+            // Rendered from the recovered image, whole, reduced and a region.
+            for (edge, region) in [(0, None), (40, None), (0, Some([30, 15, 40, 30]))] {
+                assert_eq!(
+                    render(&one, &valid, edge, region, never)?.pixels,
+                    render(&apart, &valid, edge, region, never)?.pixels,
+                    "{edge} {region:?}"
+                );
+            }
+            // Reduced from the decode itself, then recovered: the Tone Curve's histogram.
+            assert_eq!(
+                curve_input_histogram(&one, &valid, None, 48, never)?,
+                curve_input_histogram(&apart, &valid, None, 48, never)?
+            );
+            // Auto white balance reads the decode, Auto tone its recovered image.
+            assert_eq!(
+                auto::auto_white_balance(&one, &r, never)?.wb,
+                auto::auto_white_balance(&apart, &r, never)?.wb
+            );
+            let (a, b) = (
+                auto::auto_tone(&one, &r, never)?,
+                auto::auto_tone(&apart, &r, never)?,
+            );
+            assert_eq!(
+                (a.exposure, a.highlights, a.shadows),
+                (b.exposure, b.highlights, b.shadows)
+            );
+            // The decode's own samples, before recovery, and a stage after it.
+            for stage in [Stage::CameraInput, Stage::SceneInput] {
+                assert_eq!(
+                    render_stage(&one, &r, stage, never)?.pixels,
+                    render_stage(&apart, &r, stage, never)?.pixels,
+                    "{stage:?}"
+                );
+            }
+            assert_eq!(
+                point_color_pick(&one, &r, 0.45, 0.4, never)?,
+                point_color_pick(&apart, &r, 0.45, 0.4, never)?
+            );
+            // Upright analyses the decode pixel by pixel.
+            assert_eq!(
+                upright::analysis_image(&one, &r),
+                upright::analysis_image(&apart, &r)
+            );
+        }
+        // Auto black & white measures the decode's colors row by row.
+        assert_eq!(
+            crate::develop::ColorSpread::measure(&one, None),
+            crate::develop::ColorSpread::measure(&apart, None)
+        );
+        assert!(
+            one.pixels.shares_buffer(&made.pixels),
+            "a reader copied the decode out"
+        );
+        Ok(())
+    }
+    #[test]
+    fn preset_effects_match_tiles_and_survive_serialization() -> Result<()> {
+        let im = fixture();
+        let mut r = Recipe::default();
+        r.effects.grain = 0.5;
+        r.effects.vignette = -0.3;
+        r.effects.clarity = 0.4;
+        r.effects.texture = -0.2;
+        r.effects.channels[0].insert([0.4, 0.5]);
+        r.effects.calibration[2] = [0.2, -0.1];
+        r.effects.parametric = [0.1, -0.2, 0.1, 0.];
+        let saved = serde_json::to_vec(&r)?;
+        let restored: Recipe = serde_json::from_slice(&saved)?;
+        assert_eq!(r, restored);
+        let full = render(&im, &r.checked()?, 0, None, Cancel::NEVER)?;
+        let tile = render(&im, &r.checked()?, 0, Some([30, 25, 40, 40]), Cancel::NEVER)?;
+        for y in 0..40 {
+            for x in 0..40 {
+                let a = tile.pixels[y * 40 + x];
+                let b = full.pixels[(y + 25) * 96 + x + 30];
+                for c in 0..3 {
+                    assert!((a[c] - b[c]).abs() < 2e-6);
+                }
+            }
+        }
+        assert_eq!(
+            full.pixels,
+            render(&im, &r.checked()?, 0, None, Cancel::NEVER)?.pixels
+        );
+        assert_ne!(
+            full.pixels,
+            render(&im, &Recipe::default().checked()?, 0, None, Cancel::NEVER)?.pixels
+        );
+        Ok(())
+    }
+    #[test]
+    fn region_matches_full_with_large_radius_and_local_tones() -> Result<()> {
+        let im = fixture();
+        // Every scene stage control: a region measures the whole photo.
+        let mut r = Recipe {
+            sharpening_radius: 3.,
+            sharpening: 0.8,
+            shadows: 0.5,
+            highlights: -0.4,
+            whites: 0.5,
+            blacks: -0.3,
+            ..Default::default()
+        };
+        r.effects.clarity = -0.4;
+        r.effects.texture = 0.3;
+        // Both positive and negative Dehaze read the photo's haze.
+        for dehaze in [-0.3, 0.6] {
+            r.effects.dehaze = dehaze;
+            let full = render(&im, &r.checked()?, 0, None, Cancel::NEVER)?;
+            for [x, y, w, h] in [[0, 0, 20, 30], [30, 25, 40, 40], [80, 60, 16, 20]] {
+                let tile = render(&im, &r.checked()?, 0, Some([x, y, w, h]), Cancel::NEVER)?;
+                for yy in 0..h {
+                    for xx in 0..w {
+                        let a = tile.pixels[(yy * w + xx) as usize];
+                        let b = full.pixels[((yy + y) * full.width + xx + x) as usize];
+                        for c in 0..3 {
+                            assert!((a[c] - b[c]).abs() < 2e-6, "{dehaze}");
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn final_fit_is_export_resized_after_detail() -> Result<()> {
+        let im = fixture();
+        let r = Recipe {
+            sharpening: 0.8,
+            ..Default::default()
+        };
+        let full = render(&im, &r.checked()?, 0, None, Cancel::NEVER)?;
+        let expected = resize(full, 48);
+        let fit = render(&im, &r.checked()?, 48, None, Cancel::NEVER)?;
+        assert_eq!(fit.pixels, expected.pixels);
+        Ok(())
+    }
+    #[test]
+    fn cancellation_does_not_publish_partial_frame() {
+        let im = fixture();
+        assert!(
+            render(
+                &im,
+                &Recipe::default().checked().unwrap(),
+                0,
+                None,
+                Cancel::new(&std::sync::atomic::AtomicBool::new(true))
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn sharpening_increases_edge_contrast_without_tint() {
+        let mut im = Rendered {
+            width: 32,
+            height: 32,
+            pixels: (0..1024)
+                .map(|i| [if i % 32 < 16 { 0.3 } else { 0.6 }; 3])
+                .collect(),
+        };
+        sharpen(&mut im, &Recipe::default(), None, Cancel::NEVER).unwrap();
+        assert!(im.pixels[15][0] < 0.3);
+        assert!(im.pixels[16][0] > 0.6);
+        assert!(im.pixels.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
+    }
+    #[test]
+    fn physical_fit_size_has_no_fixed_ceiling() {
+        assert_eq!(fit_edge(6000, 4000, [3000, 2000]), 3000);
+        assert_eq!(fit_edge(6000, 4000, [1000, 2000]), 1000);
+    }
+    #[test]
+    fn sharpening_preserves_flat_fields() {
+        let mut im = Rendered {
+            width: 20,
+            height: 20,
+            pixels: vec![[0.4, 0.3, 0.2]; 400],
+        };
+        let before = im.pixels.clone();
+        sharpen(&mut im, &Recipe::default(), None, Cancel::NEVER).unwrap();
+        for (a, b) in im.pixels.iter().zip(before) {
+            for c in 0..3 {
+                assert!((a[c] - b[c]).abs() < 1e-6);
+            }
+        }
+    }
+}

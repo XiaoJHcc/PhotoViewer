@@ -1,0 +1,15 @@
+[package]
+name = "rawmakase-ctl"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Command-line control of a running RAWmakase: the Loupedeck's dials and buttons, from a script"
+license.workspace = true
+
+[dependencies]
+rawmakase-protocol = { path = "../../crates/rawmakase-protocol", version = "0.1.0" }
+clap.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

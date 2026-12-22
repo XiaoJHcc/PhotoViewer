@@ -20,6 +20,7 @@
 | [HeifFastDecodeTest/](HeifFastDecodeTest/) | HEIF 容器、YUV 转换与快速解码数值/性能验收 |
 | [HeifTileBench/](HeifTileBench/) | HEIF 网格瓦片抽取与 pvhevc.dll 逐字节/耗时对照 |
 | [RawDecodeTool/](RawDecodeTool/) | macOS ImageIO 上 RAW 全尺寸/缩略图解码与方向校验 |
+| [RawDevelopNativeCheck/](RawDevelopNativeCheck/) | libpvrawdevelop C ABI 运行时验收（panic 隔离、GPU/CPU 渲染一致性、热滑块时延、JPEG/TIFF 导出、销毁顺序与 phys_footprint） |
 | [RefreshIosProfile/](RefreshIosProfile/) | 续期/导出 iOS 描述文件并核对 Bundle ID 与 entitlement |
 | [SettingsDefaultsCheck/](SettingsDefaultsCheck/) | 设置默认值、schema 往返与 draft 不落盘自检 |
 | [WindowsTypeCheck/](WindowsTypeCheck/) | 在 macOS 上编译检查 Windows 壳 C# 类型 |

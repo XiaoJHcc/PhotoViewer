@@ -1,0 +1,1805 @@
+{
+ "about": "CC0 sample RAWs from raw.pixls.us, downloaded by scripts/corpus/pixls.py into $RAWMAKASE_CORPUS/raws/pixls. Not committed.",
+ "files": [
+  {
+   "make": "Sony",
+   "model": "ILCE-7M5",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8849/nice/Sony - ILCE-7M5 - 14bit (3:2).ARW",
+   "sha256": "c16cae99d26a2f8ad183d31a23823310a994aa058d55cfe56e4f82ba56865f57",
+   "size_mb": 10.95,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7M4",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6936/nice/Sony - ILCE-7M4 - 14bit (3:2).ARW",
+   "sha256": "639a6d4db881f1359e3ea7e1137b314e59417d24e6d4d862b7202111a2c823b2",
+   "size_mb": 18.73,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-1M2",
+   "mode": "lossless (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7834/nice/Sony - ILCE-1M2 - lossless (3:2).ARW",
+   "sha256": "006b477808b3edaaa41e58ce082653a36e544c4ddc0bfe1bc8a6ef39d93d8369",
+   "size_mb": 23.93,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7CM2",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6869/nice/Sony - ILCE-7CM2 - 14bit (3:2).ARW",
+   "sha256": "002c86d38a16b08a2438780728b4fda8efcc745fa6c26231dad6af67b383b11e",
+   "size_mb": 18.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6700",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6735/nice/Sony - ILCE-6700 - 14bit (3:2).ARW",
+   "sha256": "501666fd94cbc28176e9c03a40c1d8121319df6542bfcbef0ffcfebeb04a32bf",
+   "size_mb": 32.57,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-9M3",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7367/nice/Sony - ILCE-9M3 - 14bit (3:2).ARW",
+   "sha256": "87a66c6be1fe91a4a5d1c626167ce58d0ed2953192005a9879f78b9af51fbfd5",
+   "size_mb": 12.84,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7RM5",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6239/nice/Sony - ILCE-7RM5 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "aacaf9ad3f63c3e3b9fe2d3dd9759894e4f374254b7c1a081c26463936892c14",
+   "size_mb": 30.48,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7M3",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2415/nice/Sony - ILCE-7M3 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "3ae2ff75cfa7240d0b4458f662afd28665c5fd1e83d230ac73f5ad69d3df8592",
+   "size_mb": 24.44,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7RM4",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3479/nice/Sony - ILCE-7RM4 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "3421b919ee81224d59f78872ee099a021bff0e2a47ae5fbbac385b182ac7241e",
+   "size_mb": 58.95,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7RM3",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2045/nice/Sony - ILCE-7RM3 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "a7b0279a11b36055fca1fd598be9f708b2f9d89b0d30178fd81d1d594547fc7a",
+   "size_mb": 41.01,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7C",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4144/nice/Sony - ILCE-7C - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "6bfac3286f0e931e949b23e1bb236b737bb9e4117b8b42fa09e36f40f0fa8408",
+   "size_mb": 23.64,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7SM3",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5418/nice/Sony - ILCE-7SM3 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "17e35d98d448b44164ecf414f980e9248b5829233e83a1adbee396b6c1a1a0c6",
+   "size_mb": 14.75,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-1",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4465/nice/Sony - ILCE-1 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "ddb72880da333b46a4c13286f78473dacc11377ea874bc3656e64e30a8122a88",
+   "size_mb": 60.29,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6400",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3406/nice/Sony - ILCE-6400 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "8a37c80fc47c6026efa2e55279220e79460e2f470b1aa48b440f8f2d47873aa6",
+   "size_mb": 23.62,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6600",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3590/nice/Sony - ILCE-6600 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "041d71d70148ca77164f19d061e3582adb34399ea5a4baba32960f2956fb0362",
+   "size_mb": 23.85,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6000",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1971/nice/Sony - ILCE-6000 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "ce8b4957281a817d52a07a691e2468567b6c78223bd0b514ffc1c65b002b8d89",
+   "size_mb": 24.44,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ZV-E10",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4855/nice/Sony - ZV-E10 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "a8633fae9749ca8d2cf2212bda4c352553c24e7140660c1cd324b982e57ab42e",
+   "size_mb": 23.73,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX100M7",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3463/nice/Sony - DSC-RX100M7 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "815532f017b94e31990e8111791131647c95f6953aa28c571783c5e17eb36523",
+   "size_mb": 20.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-9",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1541/nice/Sony - ILCE-9 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "598bbc828c279528f504c51a10418521b17a90a25b198368f65e19cfda9e3711",
+   "size_mb": 23.74,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-9M2",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3990/nice/Sony - ILCE-9M2 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "a4d81172dad07fb0973f28bb1f5c22a9aae045aea40100aadfad1f56eb8a3903",
+   "size_mb": 23.78,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6100",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3837/nice/Sony - ILCE-6100 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "0205f5086cc20a0e4aaf0f5468da26bdf0adba5c0b3a63d2c1930777d90b85fd",
+   "size_mb": 23.87,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6300",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/783/nice/Sony - ILCE-6300 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "cb4d97c2691762545e6c9f7cbe3f7ecd8fffb7cebe9e8a5add5dd58ab2c86f6a",
+   "size_mb": 23.84,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-6500",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1989/nice/Sony - ILCE-6500 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "d8cbfd1d14f4f4df20046cbed6ebbd92dff583fe0201f16ece21d95153d6b9e7",
+   "size_mb": 23.97,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7RM2",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1310/nice/Sony - ILCE-7RM2 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "a606ebf1dcc6704f03f2966326c60a87dd6bdb3704464b3897c10349a10d3a19",
+   "size_mb": 41.28,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCE-7SM2",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1080/nice/Sony - ILCE-7SM2 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "46044fb6a9c805f2b4915cd4970316b4d04b0566bcf5287afaad3ef648d7a3db",
+   "size_mb": 12.66,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILME-FX3",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6874/nice/Sony - ILME-FX3 - 14bit (3:2).ARW",
+   "sha256": "394ceb1a356be8b17f18dc013bfd22895ba6ec7195f578b9be1c2fd0d5ea4773",
+   "size_mb": 13.91,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILME-FX30",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6499/nice/Sony - ILME-FX30 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "87a187dd3f30d6704112bb1d5e8e4ef8ce2f30af3236acdabc85980aa8da3872",
+   "size_mb": 27.7,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILME-FX2",
+   "mode": "12bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8808/nice/Sony - ILME-FX2 - 12bit (3:2).ARW",
+   "sha256": "7ab90ff048ac383f39ad96be38f730883a80ebbbd0eca4a0f7e0a8c409d8aa70",
+   "size_mb": 33.83,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ZV-E1",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6813/nice/Sony - ZV-E1 - 14bit (3:2).ARW",
+   "sha256": "d1e37dcdd0a590c62dc1d5c693f0bd202e51929b5a32d6c00b0dd1bc738620b4",
+   "size_mb": 16.32,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ZV-E10M2",
+   "mode": "12bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8022/nice/Sony - ZV-E10M2 - 12bit (3:2).ARW",
+   "sha256": "3d61e7f685460e6e77a52355d88bc960d51332f3470468a06c4490a406e6b715",
+   "size_mb": 27.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ZV-1",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4000/nice/Sony - ZV-1 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "14c9d2912584a3ccc5cf10f554fbe495fc960c36758a14d7d858b36ac5ca88e2",
+   "size_mb": 20.49,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ZV-1M2",
+   "mode": "12bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8461/nice/Sony - ZV-1M2 - 12bit (3:2).ARW",
+   "sha256": "2a45845a93ab5e428868366d6575a264818b184541b1c114ab4de980872a7184",
+   "size_mb": 20.53,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX100M6",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3013/nice/Sony - DSC-RX100M6 - 12bit 12bit compressed (3:2).arw",
+   "sha256": "3015022b00ce219bf2713d9de21608e631566d111c4468402748b794e312d94c",
+   "size_mb": 19.75,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX100M5A",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2816/nice/Sony - DSC-RX100M5A - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "2d0e47c9003590f2d817f9054f3988b32457a93a645156e288127d5c5988f3d5",
+   "size_mb": 20.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX10M4",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2247/nice/Sony - DSC-RX10M4 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "1825b615a472962bbef13a6717e754e2aeb53d353de10d3503767932c420070c",
+   "size_mb": 20.52,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX1RM2",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2466/nice/Sony - DSC-RX1RM2 - 14bit 14bit compressed (3:2).ARW",
+   "sha256": "986419a28c9e1e4f4f8045d7b32aff87bc677f19a6c80ccc844d77a101d154f7",
+   "size_mb": 40.98,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "DSC-RX1RM3",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/8546/nice/Sony - DSC-RX1RM3 - 3:2.ARW",
+   "sha256": "c06c5cf9caeabc225881355520649a0d834644c4d5047c39b9a6f203a409c9d4",
+   "size_mb": 47.54,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sony",
+   "model": "ILCA-99M2",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1535/nice/Sony - ILCA-99M2 - 12bit 12bit compressed (3:2).ARW",
+   "sha256": "be898847ac6da485874d95469bf274df1f8f77f8b8542460464f0f393981b2d2",
+   "size_mb": 41.69,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R6 Mark III",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8964/nice/Canon - EOS R6 Mark III - CRAW (3:2).CR3",
+   "sha256": "7e1a5d84297a52853b0bbe5a5c03a5d4f5b93e00b7020271523240f9cabfe50e",
+   "size_mb": 6.74,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R5 Mark II",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7884/nice/Canon - EOS R5 Mark II - CRAW (3:2).CR3",
+   "sha256": "6a597497776a6abbfab8fcf12d0086ac7a3f8afea2879d61accf6bbf48d357d7",
+   "size_mb": 7.21,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R8",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/6587/nice/Canon - EOS R8 - 3:2.CR3",
+   "sha256": "df33cf394573645ce03dea1b2e9f0b5cc2b7734e9e3391ee7114151414cf2812",
+   "size_mb": 13.93,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R7",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/5634/nice/Canon - EOS R7 - 3:2.CR3",
+   "sha256": "10a18e3f01ca9cd93408496d3853388ef140830548bfeed4237e40f967eb9d5c",
+   "size_mb": 12.88,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R50",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6646/nice/Canon - EOS R50 - CRAW (3:2).CR3",
+   "sha256": "b79af9ffa184dd740e8af7a9f451f7150053d7e456b3435ca2e43bbbf5f65026",
+   "size_mb": 18.23,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R100",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7897/nice/Canon - EOS R100 - CRAW (3:2).CR3",
+   "sha256": "0b66842b2fe00329ebc05fe8ab9357ddbbe1a0a2d2e69a2893102de7fdf5c942",
+   "size_mb": 14.99,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R3",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/5051/nice/Canon - EOS R3 - 3:2.CR3",
+   "sha256": "295d46a4d5383895e63126f67000d4352a5bb425ee4d8b16eb6b6c284bdf7994",
+   "size_mb": 30.8,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R6 Mark II",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/6408/nice/Canon - EOS R6 Mark II - 3:2.cr3",
+   "sha256": "51ae1e673d2801d8a54f33dd8669c43034c506e2d355e75b26c0648e2f14a431",
+   "size_mb": 7.55,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R6",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4659/nice/Canon - EOS R6 - 3:2.CR3",
+   "sha256": "74abb0a113d075ad9887a058082f40dd2a938c4813a08474d82356f11a027778",
+   "size_mb": 5.03,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R5",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4696/nice/Canon - EOS R5 - 3:2.CR3",
+   "sha256": "a5f4935e0331cc16003c0b1ab6c657272739e82175557aaae576e78a8262511b",
+   "size_mb": 6.65,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4664/nice/Canon - EOS R - 3:2.CR3",
+   "sha256": "90bbf397b592f9ce9799477df4affbdf0025578c07eac26f928696b0d40d5121",
+   "size_mb": 7.63,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS RP",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4671/nice/Canon - EOS RP - 3:2.CR3",
+   "sha256": "4a859ab137f792aedaf3416b0aad1497ebaab02052a49453902e226699154aa7",
+   "size_mb": 7.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R10",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/5907/nice/Canon - EOS R10 - 3:2.CR3",
+   "sha256": "15d017f0770b3da17180077617ffe07b786a1ec2cb36297f81a82a27a54756db",
+   "size_mb": 28.76,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 5D Mark IV",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/981/nice/Canon - EOS 5D Mark IV - sRAW2 (sRAW) (3:2).CR2",
+   "sha256": "25d928f9e9a65525ac796bdff13e93b7b36b627568d7a17338e12dc44424078a",
+   "size_mb": 14.51,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 6D Mark II",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1623/nice/Canon - EOS 6D Mark II - sRAW2 (sRAW) (3:2).CR2",
+   "sha256": "a4bf9842c2222b2eeb95ec71065f9d981c9b5be619b96db7f121e395968a119b",
+   "size_mb": 19.6,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 90D",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4650/nice/Canon - EOS 90D - 3:2.CR3",
+   "sha256": "c8c918b2d1a53e64d7d5009ebac89a920dbba5f766c2f396bb4ec95312b21034",
+   "size_mb": 18.61,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS M50",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4656/nice/Canon - EOS M50 - 3:2.CR3",
+   "sha256": "27a88fdae82516ba136e12c2cc9b934f25dbaaac24d64ab4e5517f8524463594",
+   "size_mb": 14.16,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS R50 V",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8403/nice/Canon - EOS R50 V - RAW (3:2).CR3",
+   "sha256": "955ff98710505498ce7f98cbcc5875793ef2d6941b3b5692ed3baf2817ee7c9f",
+   "size_mb": 27.68,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS-1D X Mark III",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4654/nice/Canon - EOS-1D X Mark III - 3:2.CR3",
+   "sha256": "e5755d1414a2dd51fb0120b272058f00b0199861646070c00304d927eb119560",
+   "size_mb": 9.7,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS-1D X Mark II",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1060/nice/Canon - EOS-1D X Mark II - sRAW2 (sRAW) (3:2).CR2",
+   "sha256": "35b66b2fc26a015ee622af7269eaf3e694fa6f5b6126ade27d910957d417d81a",
+   "size_mb": 11.73,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 5DS R",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2976/nice/Canon - EOS 5DS R - sRAW2 (sRAW) (3:2).CR2",
+   "sha256": "26868d8b944395bf37d1ffc6fe88cc2039e913bba6b7724b5223d128a626b3b3",
+   "size_mb": 29.2,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 7D Mark II",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1066/nice/Canon - EOS 7D Mark II - sRAW2 (sRAW) (3:2).cr2",
+   "sha256": "2d86d7af6168af36ac666e462c0bac325884f88c1cb78eebfd4c9c11dcacc116",
+   "size_mb": 9.4,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 80D",
+   "mode": "sRAW2 (sRAW) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1296/nice/Canon - EOS 80D - sRAW2 (sRAW) (3:2).CR2",
+   "sha256": "f9c5404b57248c21e9b269721aa0d721c3b1281c94ebdee3c50bf32db42613a8",
+   "size_mb": 19.28,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 77D",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1332/nice/Canon - EOS 77D - RAW (3:2).CR2",
+   "sha256": "811df582d97918987312fa0fceae3ad19a20532a64ebda9782764ac7e629c265",
+   "size_mb": 34.57,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 800D",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1599/nice/Canon - EOS 800D - RAW (3:2).CR2",
+   "sha256": "b87a0d727fa61b7da012e3ea738be6c05a24561656cba9265f5e1e6463f6478e",
+   "size_mb": 25.56,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 850D",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4867/nice/Canon - EOS 850D - 3:2.CR3",
+   "sha256": "47f7747b74073515bdbd65015738bc31947504d68255c5377baa21f179df2486",
+   "size_mb": 26.32,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 250D",
+   "mode": "C-RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3383/nice/Canon - EOS 250D - C-RAW (3:2).CR3",
+   "sha256": "69bdd267defb3d676f41f62a5e5ea65651669a04191cf4e89740917c59cedbcc",
+   "size_mb": 14.1,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS 200D",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2428/nice/Canon - EOS 200D - RAW (3:2).CR2",
+   "sha256": "ffed1191fc4d832f847274a4ec1c5e34e50083a5aeedee3d5dd8a24f707e9ede",
+   "size_mb": 28.02,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS M6 Mark II",
+   "mode": "C-RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3714/nice/Canon - EOS M6 Mark II - C-RAW (3:2).CR3",
+   "sha256": "94635c6f91e7d743cee6881cc2519992ae9f9031fd86b49e5d0f16edf5961b55",
+   "size_mb": 30.12,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS M200",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8470/nice/Canon - EOS M200 - CRAW (3:2).CR3",
+   "sha256": "0585a468143c6606936d0ffbff1788c6c02e3610d8ecb50614e21492fbacd052",
+   "size_mb": 16.79,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS M50 Mark II",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4430/nice/Canon - EOS M50 Mark II - 3:2.CR3",
+   "sha256": "1a3c11d85f48b8c644664b505f69fbdd75eb51270bb8ab556dbc660f0487e957",
+   "size_mb": 32.76,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "EOS M5",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2935/nice/Canon - EOS M5 - RAW (3:2).CR2",
+   "sha256": "5af02dbad6cd90eeac2b0b1c0be0aeb9a5d2841c6dd984ee415ede9f2566667d",
+   "size_mb": 37.76,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "PowerShot G7 X Mark III",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/6054/nice/Canon - PowerShot G7 X Mark III - 3:2.CR3",
+   "sha256": "29fa26718f2791f8dc3a69d8517d0575f8cf165492253671e7b1a5151a512f02",
+   "size_mb": 20.38,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "PowerShot G5 X Mark II",
+   "mode": "C-RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3506/nice/Canon - PowerShot G5 X Mark II - C-RAW (3:2).CR3",
+   "sha256": "16d7b944344004c866bf2f84c5673969e76adfe16e5fb4388da48c72bdd58058",
+   "size_mb": 15.89,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "PowerShot G1 X Mark III",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2695/nice/Canon - PowerShot G1 X Mark III - RAW (3:2).CR2",
+   "sha256": "ca052ed025432fdacfba7347cb4374fa3b727155912a91c42ed9a275d13bedf5",
+   "size_mb": 34.72,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "PowerShot G9 X Mark II",
+   "mode": "RAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1575/nice/Canon - PowerShot G9 X Mark II - RAW (3:2).CR2",
+   "sha256": "f91f1a3b6fa66b2e15fd26c1bd78e1eb19dfa7e6a3886aff36e7ab96fd1c319c",
+   "size_mb": 30.29,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Canon",
+   "model": "PowerShot V1",
+   "mode": "CRAW (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8500/nice/Canon - PowerShot V1 - CRAW (3:2).CR3",
+   "sha256": "0a0abfd81b3a34fa513ac8ed24c809275160d65b07e892c2eb4353b77c535a31",
+   "size_mb": 10.89,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 8",
+   "mode": "8bit 8bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6616/nice/Nikon - Z 8 - 8bit 8bit compressed (3:2).NEF",
+   "sha256": "82df041542b8d328738443bb5ff3373b396e406ecc8cbe7dc3b35252790c53e7",
+   "size_mb": 23.25,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z f",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6885/nice/Nikon - Z f - 14bit 14bit compressed (3:2).NEF",
+   "sha256": "83c82be0be8865d796096dfbcc8ef2abf5af1bd37db44dfad6715070b0c99d15",
+   "size_mb": 29.67,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z6_3",
+   "mode": "8bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7810/nice/Nikon - Z6_3 - 8bit compressed (3:2).NEF",
+   "sha256": "a8fa2cacadcf9dc85475ebcf37fcc32614072bc155e39d01491cb9e293c1343d",
+   "size_mb": 6.22,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z5_2",
+   "mode": "8bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7737/nice/Nikon - Z5_2 - 8bit compressed (3:2).NEF",
+   "sha256": "196971ea960cfa6f5c0a19cebe515ac118e079c57ceeef850ab3a4995dc7d20f",
+   "size_mb": 5.89,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z50_2",
+   "mode": "8bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7764/nice/Nikon - Z50_2 - 8bit compressed (3:2).NEF",
+   "sha256": "71c12d398e6f5a01e0e32c2211c40cafdb29e85ba1e17c4f65e7a4e958754c54",
+   "size_mb": 11.86,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 30",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5812/nice/Nikon - Z 30 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "75249c11a3a845367c7a322a1c4e7076f33c785ec2518fc6594c34c185b41161",
+   "size_mb": 18.87,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 9",
+   "mode": "8bit 8bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5148/nice/Nikon - Z 9 - 8bit 8bit compressed (3:2).NEF",
+   "sha256": "be91bac25573adf7ec6320a542105d87b4fb9c956d7b620ec90d57ac2ae6c3f0",
+   "size_mb": 23.69,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 6_2",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4163/nice/Nikon - Z 6_2 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "04ad59c3b97609e72a54ad277ab433444b12392b032207ca7244571f60ab2514",
+   "size_mb": 29.29,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 7_2",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4214/nice/Nikon - Z 7_2 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "f407fbfee6baef21c843b0ecdbfa30219ef6a031c853d9d0ce07391b2e4bf619",
+   "size_mb": 41.2,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 6",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3587/nice/Nikon - Z 6 - 12bit 12bit compressed (3:2).NEF",
+   "sha256": "f0ab08da469ee205f2bc08efd9005778c64cdcb064893cee03768e32e5da1a36",
+   "size_mb": 12.88,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 7",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2795/nice/Nikon - Z 7 - 12bit 12bit compressed (3:2).NEF",
+   "sha256": "85e08750866f339f9e810b9004e542b0a623edf83df911459c7ae0057fe1a1dd",
+   "size_mb": 24.27,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 5",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4137/nice/Nikon - Z 5 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "ac11b88c978958222af79946c01071f270e0d660ae8fb5e1f15e4c965a25aa54",
+   "size_mb": 23.84,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z 50",
+   "mode": "12bit 12bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3648/nice/Nikon - Z 50 - 12bit 12bit compressed (3:2).NEF",
+   "sha256": "b25081cf9adcd51fec020b6d227ff094bc0327cbd26d76bad7e1dee3fb4c034a",
+   "size_mb": 25.25,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Z fc",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4813/nice/Nikon - Z fc - 12bit 12bit compressed (Lossless) (3:2).nef",
+   "sha256": "e4cabbeaf818eaa77719158ca2f480fbbf413e694f3714b44f01d588bc7a9863",
+   "size_mb": 18.91,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D850",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1835/nice/Nikon - D850 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "31b7fe298a5c91694c6ca8b3284a0a016e572a02c3964b502d4732e8e9283da8",
+   "size_mb": 22.0,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D780",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3825/nice/Nikon - D780 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "3178d0656e3b5fbe90176e38a1cd608d0b69292299445932dddc9a0b2d196b36",
+   "size_mb": 26.33,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D750",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/897/nice/Nikon - D750 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "baae8dfc05a81a4a4034831a49ed99d129e797858ad876d31173a46d33b7d3ea",
+   "size_mb": 19.16,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D7500",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1532/nice/Nikon - D7500 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "1f4e58a961d3d317fa39a7e1c8948b825651e968c8cd06e49e4239f612faccad",
+   "size_mb": 20.81,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D6",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4723/nice/Nikon - D6 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "979a712d59bb768913572db874bd3c605e83c3be23a91b89d7cf88111af951d4",
+   "size_mb": 8.98,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D5",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1636/nice/Nikon - D5 - 14bit 14bit uncompressed (3:2).NEF",
+   "sha256": "13191560a6a9d9ed4156ec5d20863277c9618916aaba934758c5ae2be6654f6a",
+   "size_mb": 42.25,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D500",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2518/nice/Nikon - D500 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "290ea97c0aa0f490cc1eca0bbfb68048f20219bd921682907d04a8bf8a6bcc70",
+   "size_mb": 10.27,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D7200",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/836/nice/Nikon - D7200 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "9360c9980a20d56a43727493e5d87113b28c3ef205deb5516d5c2508f8aa5db8",
+   "size_mb": 23.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D5600",
+   "mode": "12bit 12bit compressed (Lossy (type 2)) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1415/nice/Nikon - D5600 - 12bit 12bit compressed (Lossy (type 2)) (3:2).NEF",
+   "sha256": "82e15f02c4037820e80f14bacfacdc52ea29721b3c70d2cf08b237b50ce8db05",
+   "size_mb": 23.12,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D3500",
+   "mode": "12bit 12bit compressed (Lossy (type 2)) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2902/nice/Nikon - D3500 - 12bit 12bit compressed (Lossy (type 2)) (3:2).NEF",
+   "sha256": "b53395f74674588a63f6b667325c5a2b400f26cba72ff402a65ddd02c5f841d5",
+   "size_mb": 22.8,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D3400",
+   "mode": "12bit 12bit compressed (Lossy (type 2)) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1561/nice/Nikon - D3400 - 12bit 12bit compressed (Lossy (type 2)) (3:2).NEF",
+   "sha256": "eced190786231f0081261b6c6b425fe23e42a53ade21dec3def5ae8551be71a5",
+   "size_mb": 22.03,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D810",
+   "mode": "12bit 12bit compressed ((8)), small raw (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2036/nice/Nikon - D810 - 12bit 12bit compressed ((8)), small raw (3:2).NEF",
+   "sha256": "0cb5b8193ddc1de57fcc5f2091d0f7e8476f3b3af4beeb1ccc73d45f1c7a6bed",
+   "size_mb": 27.67,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Df",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1387/nice/Nikon - Df - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "c235099efa19a02f50174dfe473c5d4da1e190d44d9153604486a79cbcf120df",
+   "size_mb": 14.52,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "D610",
+   "mode": "12bit 12bit compressed (Lossless) (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/888/nice/Nikon - D610 - 12bit 12bit compressed (Lossless) (3:2).NEF",
+   "sha256": "11f0a71bb4141a8ed44c7e1c64f9a12571f5f67a11571f2bde8516aa95a7bea3",
+   "size_mb": 22.54,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "COOLPIX P950",
+   "mode": "12bit 12bit uncompressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3806/nice/Nikon - COOLPIX P950 - 12bit 12bit uncompressed (4:3).NRW",
+   "sha256": "fc6136b9e5a7e133d7dc30fe65baa04c09ff8c18ca3c7ad82b4ffdbb71ce5bef",
+   "size_mb": 25.25,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Coolpix P1100",
+   "mode": "12bit uncompressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7689/nice/Nikon - Coolpix P1100 - 12bit uncompressed (4:3).NRW",
+   "sha256": "706840f7a36c3852092d4aad0465e75920e04f1aa653adf31626c0c05ab41258",
+   "size_mb": 25.25,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Nikon",
+   "model": "Coolpix A1000",
+   "mode": "12bit 12bit uncompressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/4337/nice/Nikon - Coolpix A1000 - 12bit 12bit uncompressed (4:3).NRW",
+   "sha256": "9b4edd03bbb17d66eacc2a72b30f044969e67666446f3f1ed25e88bb947d4f8a",
+   "size_mb": 33.61,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X100VI",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7302/nice/Fujifilm - X100VI - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "7f19c7c5914542b91829ac2e41c8d4c10e414b28b0f7a793001e1a979c8c6056",
+   "size_mb": 28.47,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T5",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6123/nice/Fujifilm - X-T5 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "cddd7ae0c43f9280876e5fdcbdf8878718972ebd3d034d8affc8cfc6752d33dc",
+   "size_mb": 26.74,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-H2S",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6009/nice/Fujifilm - X-H2S - 14bit 14bit compressed (3:2).raf",
+   "sha256": "15f918a2d36cd77ee6318cd36dffa01ad112f7b17a2f96568322b51ff306c453",
+   "size_mb": 20.14,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-S20",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6668/nice/Fujifilm - X-S20 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "4ee64930d06376b793afac901cd5e808cbc666fed3ecc27fb9ac846c05c1edd6",
+   "size_mb": 20.46,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T50",
+   "mode": "14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7807/nice/Fujifilm - X-T50 - 14bit compressed (3:2).RAF",
+   "sha256": "3a8a9ac6d92274969aaa1f55ea669191b98bb8f588d00ec8ec17afd8b3963dea",
+   "size_mb": 28.28,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-E5",
+   "mode": "14bit lossless compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8508/nice/Fujifilm - X-E5 - 14bit lossless compressed (3:2).RAF",
+   "sha256": "ff94e2e0d90ba29cacfacceab150a666e329945bd9e281cfced9564d06fc4070",
+   "size_mb": 38.93,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-H2",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6001/nice/Fujifilm - X-H2 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "caeadb2666f6c5d9bbe32fbe692c2079b6a7e028f8514a13173f360656d08507",
+   "size_mb": 27.61,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T4",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3918/nice/Fujifilm - X-T4 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "871836938ffa695f4c41765ddb107c2703ce755f7f3ced7e10f9e04746f1734e",
+   "size_mb": 25.72,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T3",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2783/nice/Fujifilm - X-T3 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "95b33021160b239ceb1a09d46a1b29cb60cb7dd47581feb126b337c219091754",
+   "size_mb": 26.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X100V",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3812/nice/Fujifilm - X100V - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "48f2055ab497c687347eee84103d4f48deb016fff711d2810eaf1317e506f621",
+   "size_mb": 30.8,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T30 II",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5064/nice/Fujifilm - X-T30 II - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "5e2678038377cc7f146ceb7693c08535fa1af162cec705d06b0446c3d3017d47",
+   "size_mb": 18.51,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-S10",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4190/nice/Fujifilm - X-S10 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "9419d1408ebf850395e5dd563beb96309466546252caf541466034c9cb7e9724",
+   "size_mb": 17.81,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-Pro3",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3701/nice/Fujifilm - X-Pro3 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "151353de58fa3a1d29e9840e7db6415dff178c2d6faadf362a8130f793507531",
+   "size_mb": 29.12,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-E4",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/4448/nice/Fujifilm - X-E4 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "abf49096ad13a2a16a4e11ec25e1455ff800335cb6549215ceac2db8229cb8d7",
+   "size_mb": 19.0,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX100 II",
+   "mode": "14bit 14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7176/nice/Fujifilm - GFX100 II - 14bit 14bit compressed (4:3).RAF",
+   "sha256": "03cf2a46b6b6b058547bbbbb46f2cd6fd546a7839f082da614a1e295b36368fa",
+   "size_mb": 59.28,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX100S",
+   "mode": "14bit 14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/4497/nice/Fujifilm - GFX100S - 14bit 14bit compressed (4:3).RAF",
+   "sha256": "1be3e443b42a1ed2a5607eb25013bd06bc6da2bb86bac0a1220cbe82338dac50",
+   "size_mb": 61.29,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX100S II",
+   "mode": "14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7777/nice/Fujifilm - GFX100S II - 14bit compressed (4:3).RAF",
+   "sha256": "acfbba3f6682d4d7b557dc060fa8e57af9e8260215238cf5b9ec7b7d663fd976",
+   "size_mb": 60.2,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX50S II",
+   "mode": "14bit 14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/5004/nice/Fujifilm - GFX50S II - 14bit 14bit compressed (4:3).RAF",
+   "sha256": "59699d3063a9900eb5f226da664473c6081ed2cfe4d4529b7cd45afa2f1cac62",
+   "size_mb": 32.92,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX 100",
+   "mode": "14bit 14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3775/nice/Fujifilm - GFX 100 - 14bit 14bit compressed (4:3).RAF",
+   "sha256": "0e7dad9819a748bb3d3be26bbf5770d4968e2d80b9cb41d97036bf7c27f7bfe7",
+   "size_mb": 100.53,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX 50R",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2979/nice/Fujifilm - GFX 50R - 14bit 14bit compressed (3:2).raf",
+   "sha256": "35109fc20a849026c43c47674902431ef5a2d54b09b616995263dc75df17912f",
+   "size_mb": 49.73,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX 50S",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1435/nice/Fujifilm - GFX 50S - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "a7124d13910e0241a6b035154bc1fcdb7be4439371d043b1e1950a0251feb51e",
+   "size_mb": 47.79,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "GFX100RF",
+   "mode": "14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/8094/nice/Fujifilm - GFX100RF - 14bit compressed (4:3).RAF",
+   "sha256": "00eca3fd065af93935a1e6bb94baeb8fecde2372ec3d2aaea4f633112853fa79",
+   "size_mb": 61.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-M5",
+   "mode": "14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7749/nice/Fujifilm - X-M5 - 14bit compressed (3:2).RAF",
+   "sha256": "8445f45b1da0342a0ac7ed3e05f99be7a16bc9798d15a67ca4cb3f409e7e94fb",
+   "size_mb": 20.56,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T30 III",
+   "mode": "14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/8771/nice/Fujifilm - X-T30 III - 14bit compressed (3:2).RAF",
+   "sha256": "1910b95422240f97781fa3296d67a56cc8f62de63144ac11cbf4267a11278042",
+   "size_mb": 20.41,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T30",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3069/nice/Fujifilm - X-T30 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "929d4ab996145d06787a684154585d00b01c68240e3aead0a3193232259c1849",
+   "size_mb": 30.1,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T20",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1178/nice/Fujifilm - X-T20 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "a23045101b2912e64f154100d646c228c0d16585d21e95e0d1a006e537f7784c",
+   "size_mb": 23.86,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T2",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/865/nice/Fujifilm - X-T2 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "f756ad5be551a8b3e1b503a8a6f7e8e637fba519c0b0f8c79dd58e94b0287602",
+   "size_mb": 22.26,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-H1",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2537/nice/Fujifilm - X-H1 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "5210bf896d2757cecda88bab0a87ef0b534d4b36c31dc08d5db7cd8f5bbf9b4e",
+   "size_mb": 27.31,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-Pro2",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1681/nice/Fujifilm - X-Pro2 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "9502fddca2d32341999e52c9aa7f5f47b32a03468b26b8fe54880c72a496cf5a",
+   "size_mb": 25.56,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-E3",
+   "mode": "14bit 14bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1865/nice/Fujifilm - X-E3 - 14bit 14bit compressed (3:2).RAF",
+   "sha256": "03d6e79ae79107c51d0e1c1c9e488a0ab20268cd9fe43f47d8ea3ea310df35c6",
+   "size_mb": 26.51,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-A7",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3879/nice/Fujifilm - X-A7 - 14bit 14bit uncompressed (3:2).RAF",
+   "sha256": "97db251dd129663da00d33e8eb4d7932d222f58d99ff7311c09cc277de5b6f18",
+   "size_mb": 41.05,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "X-T200",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3899/nice/Fujifilm - X-T200 - 14bit 14bit uncompressed (3:2).RAF",
+   "sha256": "8fc8dfa5b4741246287c430010d9699fe6f1e512ac03e14abea72e63cb022051",
+   "size_mb": 41.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Fujifilm",
+   "model": "XF10",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3124/nice/Fujifilm - XF10 - 14bit 14bit uncompressed (3:2).RAF",
+   "sha256": "0486676fdbbdc7f3f4c63cd45aa76581cbc1316f4c9baef8781bced0fbc137db",
+   "size_mb": 40.99,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "M10-R",
+   "mode": "16bit compressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7853/nice/Leica - M10-R - 16bit compressed (3:2).DNG",
+   "sha256": "ba35d25d521c7ddbc4feca69c8cdbe071ac65dcd6cf2c93374391bf6f3662b8d",
+   "size_mb": 52.32,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "SL2",
+   "mode": "14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7872/nice/Leica - SL2 - 14bit uncompressed (3:2).DNG",
+   "sha256": "d00f05468793e4509b53230e90dcdc078e823b254eee95f1c68b29e217df99bf",
+   "size_mb": 84.84,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "Q2",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3204/nice/Leica - Q2 - 14bit 14bit uncompressed (3:2).DNG",
+   "sha256": "a71f98405e9e9c1e4ac0f2d2e6c52d65daae3234fc0a9f6eed2a84ee4ce794ad",
+   "size_mb": 83.16,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "Q (Typ 116)",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1797/nice/Leica - Q (Typ 116) - 14bit (3:2).DNG",
+   "sha256": "f7b2a6b6d7684536511cf2db2e2bfa46fae1ad7e52214093714f35e7ca60acbf",
+   "size_mb": 43.01,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "CL",
+   "mode": "14bit 14bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/2489/nice/Leica - CL - 14bit 14bit uncompressed (3:2).DNG",
+   "sha256": "1f4cfa565d176d85838d96bd3eb598bbeed719cac8acb9999d5823c527635950",
+   "size_mb": 42.48,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "M10",
+   "mode": "16bit 16bit uncompressed (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1603/nice/Leica - M10 - 16bit 16bit uncompressed (3:2).dng",
+   "sha256": "26be5e06dfb53a2938dab3ca8f06024533a9c0dd0c652938f39eb48bc325f95e",
+   "size_mb": 32.62,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "SL (Typ 601)",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1951/nice/Leica - SL (Typ 601) - 14bit (3:2).DNG",
+   "sha256": "aa9fd9ef937ed34467d6f91bfa2603be00cb47542b7fffd7258b79652d3b7bef",
+   "size_mb": 42.62,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "D-Lux 7",
+   "mode": "4:3",
+   "url": "https://raw.pixls.us/getfile.php/4204/nice/Leica - D-Lux 7 - 4:3.RWL",
+   "sha256": "4f6db6492da83f7f2a5012591e370557249d1ed44d4c948784016605b799327c",
+   "size_mb": 19.48,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Leica",
+   "model": "V-Lux 5",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/3344/nice/Leica - V-Lux 5 - 3:2.RWL",
+   "sha256": "6540d067665a842d903d2c44ec101e6f95f65759d4754a94f38817d7a2fd72f4",
+   "size_mb": 22.04,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S5M2",
+   "mode": "12bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7792/nice/Panasonic - DC-S5M2 - 12bit (3:2).RW2",
+   "sha256": "7480e44ed8557b71b1618e2d91c0f3eea58b60cb5a9196d2a1a552cfa509a1d2",
+   "size_mb": 35.48,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S5",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4096/nice/Panasonic - DC-S5 - 3:2.RW2",
+   "sha256": "350f4ad0839383b3e7bcb0feb2dda827fc81e97ab59917df2a1d824bb979234d",
+   "size_mb": 34.33,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S1",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/3038/nice/Panasonic - DC-S1 - 3:2.RW2",
+   "sha256": "45309a096d6010281e2fa310e6ec2fe1bcc02947fa37b1a2414cfc7377ce4ac6",
+   "size_mb": 34.32,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GH6",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/5877/nice/Panasonic - DC-GH6 - 3:2.RW2",
+   "sha256": "42b4a3d5f7aa8e8a9a747e56a41b867721703a539de20aa21ce615365a41f76e",
+   "size_mb": 42.9,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GH5",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/1516/nice/Panasonic - DC-GH5 - 3:2.RW2",
+   "sha256": "56d0e3ad08c662c59763502c18fe9519918baae3a25f4d4242d09df7fa2db6a2",
+   "size_mb": 23.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-G9M2",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/7001/nice/Panasonic - DC-G9M2 - 3:2.RW2",
+   "sha256": "58b249e5c02fa389b257259ffe15f25d86d746955fb63ff1744717f7fb056ad9",
+   "size_mb": 39.18,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-G9",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/3218/nice/Panasonic - DC-G9 - 3:2.RW2",
+   "sha256": "83a4f4d703e17a0d1e92fbd1dbd960c3d9313f09bd3e562c58ebb5808e35b5f3",
+   "size_mb": 23.09,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S1R",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/3652/nice/Panasonic - DC-S1R - 3:2.RW2",
+   "sha256": "8b8a969617705d9997ee0461354c99905b964ae08b820cd24c6d4e440461e24c",
+   "size_mb": 66.64,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S1H",
+   "mode": "4:3",
+   "url": "https://raw.pixls.us/getfile.php/3994/nice/Panasonic - DC-S1H - 4:3.RW2",
+   "sha256": "a366e2cde27977c527ad3c4b42b7ecc13740c8f53a032d802961b14f5bfe2e69",
+   "size_mb": 34.17,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S1M2",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/8790/nice/Panasonic - DC-S1M2 - 3:2.RW2",
+   "sha256": "e50ae28ab990a7997b1f2142e976619d072969186ed4f0095bef0724d2c70563",
+   "size_mb": 31.32,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S1RM2",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/7723/nice/Panasonic - DC-S1RM2 - 3:2.RW2",
+   "sha256": "0175ac937261744fe13b5d234eb4ede83695562d100d2c7b4bb2e7fc3bd69e67",
+   "size_mb": 52.75,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S9",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/7702/nice/Panasonic - DC-S9 - 3:2.RW2",
+   "sha256": "290ad5b4e396cb241a59459b2613d2b0659a03ff654e5d5368b3376d35812e50",
+   "size_mb": 26.4,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GH7",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/8063/nice/Panasonic - DC-GH7 - 3:2.RW2",
+   "sha256": "5d40ddd8bf6e1953117f76859979fb6168c1ad4d66fc7b1108e2f2a7ba25c911",
+   "size_mb": 38.85,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GH5M2",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/5084/nice/Panasonic - DC-GH5M2 - 3:2.RW2",
+   "sha256": "06730d4324f9dadfd702800c2fc0960c82cf30034b5c251847102f0f31216e39",
+   "size_mb": 23.1,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GH5S",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/2604/nice/Panasonic - DC-GH5S - 3:2.RW2",
+   "sha256": "4b40c2d6cb2afa9a982d2463a16fdcda1a97e0170c947f130373ca8134cf4d1c",
+   "size_mb": 17.56,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-G100",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/4413/nice/Panasonic - DC-G100 - 3:2.RW2",
+   "sha256": "160f60b547fa13b947d9515f144ec877adb86141ceba74fcda9f64996fff293a",
+   "size_mb": 23.06,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-G90",
+   "mode": "4:3",
+   "url": "https://raw.pixls.us/getfile.php/4151/nice/Panasonic - DC-G90 - 4:3.RW2",
+   "sha256": "41de770701618b7276871fd1566da08782bf1009977c5bea91c0cc300bb8ed65",
+   "size_mb": 22.96,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-G95",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/3225/nice/Panasonic - DC-G95 - 3:2.RW2",
+   "sha256": "f0be0c42aa401b2ff16ee3d338191d073d23e5513d32bd93573f3823cdd7b426",
+   "size_mb": 23.11,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-GX9",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/2445/nice/Panasonic - DC-GX9 - 3:2.RW2",
+   "sha256": "696303d9029099be41a451fce878e4de0a6a7b70a3b01e1c3f0f9848efe975c6",
+   "size_mb": 22.92,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-LX100M2",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/2906/nice/Panasonic - DC-LX100M2 - 3:2.RW2",
+   "sha256": "be21bf90fef3ecb9f38467f3cbaca45c852d1b07976dc307f03a97bf30eb73d3",
+   "size_mb": 18.76,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-TZ200",
+   "mode": "16:9",
+   "url": "https://raw.pixls.us/getfile.php/2487/nice/Panasonic - DC-TZ200 - 16:9.RW2",
+   "sha256": "bfd3c5f494b71d171e07c9e77b81af69a9da887357c591b45f18e525f410d068",
+   "size_mb": 22.53,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Panasonic",
+   "model": "DC-S5M2X",
+   "mode": "3:2",
+   "url": "https://raw.pixls.us/getfile.php/6811/nice/Panasonic - DC-S5M2X - 3:2.RW2",
+   "sha256": "9a29aa5a0092532aa70ee786cb9ed180d600529149f6e9c6428322f324ac55a5",
+   "size_mb": 36.79,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M1MarkIII",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3802/nice/Olympus - E-M1MarkIII - 16bit (4:3).ORI",
+   "sha256": "83932e61123a90a423a81f87d08c9ed66bca5feb0d900d7d1d0924845dfa9f46",
+   "size_mb": 17.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M1MarkII",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/1993/nice/Olympus - E-M1MarkII - 16bit (4:3).ORF",
+   "sha256": "0b433019e5fa61548d7eb0eb7bb90894251542c056da72355202382696d0ceb8",
+   "size_mb": 16.46,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M1X",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3041/nice/Olympus - E-M1X - 16bit (4:3).ORF",
+   "sha256": "ab171cedfe3a65438dd47c2df704a7d3001f45f5ab43e67b7f96cfe30b6ebbcf",
+   "size_mb": 19.03,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M5 Mark III",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3573/nice/Olympus - E-M5 Mark III - 16bit (4:3).ORF",
+   "sha256": "391f2f6ba712a517212cae53bfc9a313fc4d106d0b04d3b9af68a4ed2d5d944e",
+   "size_mb": 64.04,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M10 Mark IV",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/4132/nice/Olympus - E-M10 Mark IV - 16bit (4:3).ORF",
+   "sha256": "77b67d898f85d3d738cb16daf9740c0fcf078ce9662c381994604ac540ce36b4",
+   "size_mb": 17.12,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-M10 Mark III",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/1787/nice/Olympus - E-M10 Mark III - 16bit (4:3).ORF",
+   "sha256": "11d90cbb564ad2c660c7a8d5d81d99c2c018aa27fdec45ed6c461fa5d24f942b",
+   "size_mb": 17.44,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-PL10",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3970/nice/Olympus - E-PL10 - 16bit (4:3).ORF",
+   "sha256": "6911f11810545cc2c55882ef6fa6aa2f25d34674865f8ade15e47990865e37ed",
+   "size_mb": 15.97,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "PEN-F",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/2978/nice/Olympus - PEN-F - 16bit (4:3).orf",
+   "sha256": "156bf12075c4f69a3e475518f67db9d4010972d8123bdd27ae8c9177b443c374",
+   "size_mb": 17.79,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Olympus",
+   "model": "E-P7",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/5980/nice/Olympus - E-P7 - 16bit (4:3).ORF",
+   "sha256": "391b7a28d088f093a93d05c43b82bc8e9403579dea8cdc066d28af53a773d9c5",
+   "size_mb": 17.06,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Ricoh",
+   "model": "GR III",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/3115/nice/Ricoh - GR III - 14bit (3:2).DNG",
+   "sha256": "05513ee72f7cac4165534c9f64995412084f414a033c80c473c79fd94154292e",
+   "size_mb": 31.83,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Ricoh",
+   "model": "GR IIIx",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5818/nice/Ricoh - GR IIIx - 14bit (3:2).DNG",
+   "sha256": "1e318af31be4baa9949f0ed4af5cfe8ffb2c180e2c12926cd75ac1d029bb0fae",
+   "size_mb": 29.91,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Ricoh",
+   "model": "GR II",
+   "mode": "12bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1955/nice/Ricoh - GR II - 12bit (3:2).DNG",
+   "sha256": "bc8e00ccfd8e4753e8ee0735255bff4dcca5fb8d1a1352adfa59b86806d03f44",
+   "size_mb": 17.68,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "OM-1",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/5287/nice/OM System - OM-1 - 16bit (4:3).ORI",
+   "sha256": "dcbc06ba28c641197b65d931c203c5dd697fd34ae79b649a9a6d9cfc84e4bca2",
+   "size_mb": 20.08,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "OM-1 Mark II",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7262/nice/OM System - OM-1 Mark II - 16bit (4:3).orf",
+   "sha256": "d0fe58daf2f0bd749ecb18311e55408f0e7804de8e5e6580e815eae50d834cbd",
+   "size_mb": 21.4,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "OM-3",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7796/nice/OM System - OM-3 - 16bit (4:3).ORF",
+   "sha256": "1cee7deb661e45101ab3ca6c4240d24ed949b167ed423703fca15c09dd8ec176",
+   "size_mb": 20.63,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "OM-5",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/6343/nice/OM System - OM-5 - 16bit (4:3).ORF",
+   "sha256": "ee0213ee4899d677d9bd538d8cfa4d0f69bdbacd462c1cf3ca3901036cf2fce7",
+   "size_mb": 18.4,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "OM-5 Mark II",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/8554/nice/OM System - OM-5 Mark II - 16bit (4:3).ORI",
+   "sha256": "de530604f60a7e4f867ff8bf7889fc8b49fbe3e93f660ba72d13dccabe5bc583",
+   "size_mb": 18.03,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "OM System",
+   "model": "TG-7",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/6946/nice/OM System - TG-7 - 16bit (4:3).ORF",
+   "sha256": "4f7344c67bfcfcfec45f754195ba612fc2ad6312f5fab87812bf04b9e9e7d46a",
+   "size_mb": 13.18,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "K-1 Mark II",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7133/nice/Pentax - K-1 Mark II - 14bit (3:2).PEF",
+   "sha256": "fe2330254c5313d4dde97cbd01e2987f6f1137f1c9c687d30e951f4668979381",
+   "size_mb": 22.86,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "K-3 Mark III",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/5832/nice/Pentax - K-3 Mark III - 14bit (3:2).PEF",
+   "sha256": "29714bc4cc754a81d2ab154a4ecf1eb5fa125d3901b10f3bd88d731c674f69c4",
+   "size_mb": 30.77,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "KP",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1825/nice/Pentax - KP - 14bit (3:2).PEF",
+   "sha256": "19169ca872551dea1bbc6240343fe28e5b731975ccab64b260dd224a8cd3d17a",
+   "size_mb": 30.81,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "K-70",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/1141/nice/Pentax - K-70 - 14bit (3:2).PEF",
+   "sha256": "1d64c6aa71680642ba8f00b6f6105df3e66a4534e631f422fbf3316273c4408c",
+   "size_mb": 27.34,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "KF",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6664/nice/Pentax - KF - 14bit (3:2).PEF",
+   "sha256": "ddc9cdf399a7210b203dee1765ab9f4165a2e695da59bce6bcabf75b77174a4b",
+   "size_mb": 29.19,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Pentax",
+   "model": "645Z",
+   "mode": "14bit 14bit compressed (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/2404/nice/Pentax - 645Z - 14bit 14bit compressed (4:3).PEF",
+   "sha256": "7d4e7abd704e0f73452e9fcaaf6728739ac41a12133e0456f492b48edc5c9c2a",
+   "size_mb": 67.06,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Hasselblad",
+   "model": "X2D 100C",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/6568/nice/Hasselblad - X2D 100C - 16bit (4:3).fff",
+   "sha256": "44977fdaa3063eacbb2ac416dfb531bb4e3b96f3745d073dc49fb1ebcd78bedc",
+   "size_mb": 153.43,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Hasselblad",
+   "model": "X1D II 50C",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/3874/nice/Hasselblad - X1D II 50C - 16bit (4:3).fff",
+   "sha256": "8c2451b3478fb529b4e9bd51ed3267999ce26eb1fcb5c3b93c3ae7bc56267794",
+   "size_mb": 74.53,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Hasselblad",
+   "model": "CFV 100C",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/7782/nice/Hasselblad - CFV 100C - 16bit (4:3).3FR",
+   "sha256": "e3375d7d19a231dd590aaaf07976ffef6e654c4c27d419fa74528bd72271ff4b",
+   "size_mb": 202.04,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Hasselblad",
+   "model": "X1D",
+   "mode": "16bit (4:3)",
+   "url": "https://raw.pixls.us/getfile.php/2058/nice/Hasselblad - X1D - 16bit (4:3).3FR",
+   "sha256": "395acb2c706dc10270c58ec261e42a5e36f6ac8c39d2a767e86e83648aa318a3",
+   "size_mb": 105.27,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sigma",
+   "model": "fp",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/7273/nice/Sigma - fp - 14bit (3:2).DNG",
+   "sha256": "0844bcf23a49e21b5c2f8489de55ce38fb7b594e3ed337d6b9af2dd9341354e9",
+   "size_mb": 33.07,
+   "license": "CC0-1.0"
+  },
+  {
+   "make": "Sigma",
+   "model": "fp L",
+   "mode": "14bit (3:2)",
+   "url": "https://raw.pixls.us/getfile.php/6949/nice/Sigma - fp L - 14bit (3:2).DNG",
+   "sha256": "8e7229f28be30bfa45289940eac04194af2b3474f6db286e4fa4070c145a0a70",
+   "size_mb": 88.21,
+   "license": "CC0-1.0"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+[package]
+name = "rawmakase-tiff"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "A minimal bounded TIFF directory reader for RAW containers and embedded EXIF, with no RAW knowledge"
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true
