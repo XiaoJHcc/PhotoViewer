@@ -29,9 +29,9 @@
 | [ViewModels/ViewModelBase.cs](ViewModels/ViewModelBase.cs) | `PhotoViewer.ViewModels` | 共享视图模型基类（继承 `ReactiveObject`，零内部模块依赖）。 |
 | `Assets/` | — | 非代码共享资源：`Icons/` 与 `Models/`（ONNX 模型文件，由各端按各自打包机制随 AI 版分发）。 |
 
-## 4. B0–B3 模块目录索引（全部 23 个模块目录）
+## 4. B0–B3 模块目录索引（全部 24 个模块目录）
 
-> 说明：17 个 `Core/*` 目录 + 1 个 `Bootstrap/` + 5 个 `ViewModels/*` 目录共 23 个模块目录；`Core/Storage/AGENTS.md` 同时覆盖 B0 `Core.Storage` 与 B1 `Core.Storage.IO`，其余子目录（`Decoding/Heif/`、`Exif/Sony/`、`Rating/Sync/`、`Main/File/`）归属所属父模块手册。
+> 说明：18 个 `Core/*` 目录 + 1 个 `Bootstrap/` + 5 个 `ViewModels/*` 目录共 24 个模块目录；`Core/Storage/AGENTS.md` 同时覆盖 B0 `Core.Storage` 与 B1 `Core.Storage.IO`，其余子目录（`Decoding/Heif/`、`Exif/Sony/`、`Rating/Sync/`、`Main/File/`）归属所属父模块手册。
 
 | 层级 | 模块目录 | 命名空间（`PhotoViewer.` 前缀省略） | 职责摘要 | 模块手册 |
 |---|---|---|---|---|
@@ -49,6 +49,7 @@
 | | `Core/Color/` | `Core.Color` | skcms 色彩空间映射、JPEG APP2/APP1 色域嗅探与行带并行转换 | [Core/Color/AGENTS.md](Core/Color/AGENTS.md) |
 | | `Core/Decoding/` | `Core.Decoding`（含 `.Heif`） | 四级解码调度、Skia 像素原语、HEIF/RAW/展示解码与回落端口、直方图与雾天增强 | [Core/Decoding/AGENTS.md](Core/Decoding/AGENTS.md) |
 | | `Core/Exif/` | `Core.Exif`（含 `Sony/` 子目录） | 元数据加载、XMP 容器只读定位、原位安全写原语、`RatingSidecarIndex` 与 Sony 解密 | [Core/Exif/AGENTS.md](Core/Exif/AGENTS.md) |
+| | `Core/RawDevelop/` | `Core.RawDevelop` | DCP 语义指纹与摘要端口、LCP 全文件 MD5、本地 Profile 目录索引与备份迁移包 | [Core/RawDevelop/AGENTS.md](Core/RawDevelop/AGENTS.md) |
 | **B2** | `Core/Library/` | `Core.Library` | 照片实体 `ImageFile`、同名合并分组 `PhotoGroupMap` 与列表缩略图端口 `IListThumbnailAccess` | [Core/Library/AGENTS.md](Core/Library/AGENTS.md) |
 | | `Core/Image/` | `Core.Image` | 统一 LRU 缓存、分级解码、展示会话 `PhotoLoadSession`、纯代理预取、缩略图与分析租约 | [Core/Image/AGENTS.md](Core/Image/AGENTS.md) |
 | | `Core/Rating/` | `Core.Rating`（含 `.Sync`） | 全来源评分事务 `RatingService`、协调器 `PhotoRatingCoordinator` 与星级同步矩阵引擎 | [Core/Rating/AGENTS.md](Core/Rating/AGENTS.md) |

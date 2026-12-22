@@ -261,7 +261,7 @@ DCP 则不同：`CameraProfileDigest` 是 DNG SDK `dng_camera_profile::Calculate
 
 证据在 `/Users/xiaojh/Git/TEST/ACRResearch/evidence/dcp-fingerprints.txt`。因此应按“语义指纹 + 名称 + 相机”匹配 DCP，不能用整文件 MD5 代替。
 
-`phase2/dng-fingerprint` 已提供只依赖 .NET BCL 的独立实现，覆盖 TIFF 顺序解析、矩阵量化、HueSatMap 的 sat0 规则、LookTable、ToneCurve、Forward/ReductionMatrix、HDR 和 ProfileGainTableMap2 等指纹语义。复核运行结果为：官方 4439/4439 个 DCP 的 full/render/name 全部一致，28 个分层真实样本与 37 个合成边界样本全部一致，总计 4476/4476；原始和派生 sidecar 的 CameraProfileDigest 也全部匹配。工具、逐项对照和复跑入口见 `phase2/dng-fingerprint/verify.py`、`evidence/phase2/task3-comparison.json`。语料未出现的 RGBTables 和 PGTM2 float16 会显式报不支持，不能伪造指纹。
+`phase2/dng-fingerprint` 的一期原型只依赖 .NET BCL，覆盖 TIFF 顺序解析、矩阵量化、HueSatMap 的 sat0 规则、LookTable、ToneCurve、Forward/ReductionMatrix、HDR 和 ProfileGainTableMap2 等指纹语义；当时复核为官方 4439/4439、含合成边界总计 4476/4476 与 SDK 一致。产品未搬入该衍生原型，而是按 `raw-develop-dcp-fingerprint-clean-room.md` 从公开格式与黑盒行为重写 `Core.RawDevelop`：官方 4439/4439、系统安装目录 4304/4304 的 full/render/name 全部一致，20,000 个独立随机合成差分无未解释差异。RGBTables 和 PGTM2 float16 显式报不支持，不能伪造指纹。
 
 RAWmakase 当前没有 DNG SDK 二进制或构建依赖，只有保留 Adobe 许可通知的算法移植。常见非鱼眼 opcode 与 DCP 解析缺口预计需 23–41 人日，完整 opcode/profile 对齐约 50–95 人日；重点缺口包括 `WarpRectilinear2`、`WarpFisheye`、三光源、PGTM2 全类型、可选 opcode 严格错误语义和局部 GainMap 组合。指纹可替代不代表这些渲染语义已替代，详见 `evidence/phase2/task3-report.json`。
 
@@ -355,7 +355,7 @@ DenoiseLumaAmount=50 时，两份样本的 BlendParams 均为 `[0.70, 0.75, 1, 1
 | darktable | 线性 Rec2020、局部对比、暗通道去雾、Lensfun 生态 | ACR `crs` 渲染 | GPL-3.0 |
 | LibRaw | RAW 解码与基础输出 | 创意调色、LCP/ARW 几何校正 | LGPL-2.1 或 CDDL-1.0；适合已有 Android 解码层 |
 | Lensfun | 独立镜头数据库和回退模型 | 直接读 LCP/Sony 表、ACR 相同插值 | 库 LGPL-3.0；数据 CC BY-SA 3.0 |
-| Adobe DNG SDK | DNG、标准 opcode、XMP/JXL 与指纹参照 | LCP/ARW 解码、ACR 调色 UI 算法 | 只作对照工具；其许可 §5（商业分发赔偿）与 §8（加州管辖）与 GPL-3.0 §7 存在冲突风险，产品不链接 SDK，且需处理 `RAWmakase` 中两张移植表的合规替换/隔离 |
+| Adobe DNG SDK | DNG、标准 opcode、XMP/JXL 与指纹参照 | LCP/ARW 解码、ACR 调色 UI 算法 | 只作对照工具；其许可 §5（商业分发赔偿）与 §8（加州管辖）与 GPL-3.0 §7 存在冲突风险，产品不链接 SDK，外部衍生实现按 D6 净室替换 |
 | `.acr` 复用 | 未 WB、镜头关闭的 Denoise 线性中间图 | 无需模型即可得到最终成片 | 传递曲线、通道尺度和几何已验证；精确原色、黑电平与 BlendParams 仍待闭合 |
 
 RawNIND UtNet2 可作为无 `.acr` 时的开源 Denoise 降级。其权重为 GPL-3.0 / CC BY 4.0 双许可，采用 CC BY 4.0 时需署名。权重下载尚未成功（Hugging Face 镜像返回 `No route to host`），因此没有该模型的渲染结果，A6703217/A6703221 的跨引擎 AI Denoise 验收仍未覆盖。
@@ -441,8 +441,8 @@ Camera Look (fitted) 的目标是机内 JPEG，不是 Adobe Color。七次真实
 ## 9. 尚未完成与外部阻塞
 
 - Windows 侧尚未执行 `rawmakase-core`（`gpu-dx12`）编译、热滑块延迟与内存释放实测，已列为 `RD-M2` 准入门；跨品牌（Canon / Nikon / Fujifilm X-Trans）与含蒙版样本尚待补充。
-- `rawmakase-model` 中 `dng_tone.rs` 与 `temperature.rs` 附带的 `Adobe-DNG-SDK.txt` 与 GPL-3.0 §7 存在兼容风险，且用户配置文件迁移包尚未核对 Adobe 通用条款原文，均须在 `RD-M0` 收口。
-- macOS 辅助功能未授权，ACR 交互对话框的原生 sidecar Done 写回和 Denoise 强度交互重算未执行；现有双向验收覆盖 ACR 读取、.NET 微调保存和 ACR 复读，不覆盖 ACR 自己写 sidecar。
+- `rawmakase-model` 中 `dng_tone.rs` 与 `temperature.rs` 附带的 `Adobe-DNG-SDK.txt` 与 GPL-3.0 §7 存在兼容风险，须在 `RD-M2` 按 D6 净室路线替换；DCP 指纹已完成净室重写，用户配置文件迁移包尚未核对 Adobe 通用条款原文。
+- ACR 19 交互对话框已确认新建确定性基线的 Adobe Color、白平衡与零值滑块读取正确；欢迎页在当前后台输入通道下未能确认，原生 sidecar Done 写回和 Denoise 强度交互重算仍未执行。现有双向验收覆盖 ACR 读取、.NET 微调保存和 ACR 复读，不覆盖 ACR 自己写 sidecar。
 - RawNIND 的 Hugging Face 镜像不可达，模型未安装，A6703217/A6703221 没有 RAWmakase 对 ACR 的 AI Denoise 像素误差。
 - `.acr` 的精确相机原色、黑电平顺序和 BlendParams 混合定律未闭合；线性注入原型只编译成功，尚无渲染误差。
 - iPadOS NativeAOT/jetsam/allocator 和 Android 真机 Vulkan/SAF 仍需设备验证；F16 与共享纹理是源码审计及格式 PoC，不是已完成的产品渲染链。

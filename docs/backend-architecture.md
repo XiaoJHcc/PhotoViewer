@@ -23,7 +23,7 @@ flowchart TD
     B4["B4 平台适配与共享源 (四端头工程 / PhotoViewer.Shared / PhotoViewer.Apple / PhotoViewer.Heif / Benchmark)"]
     B3["B3 应用编排与启动装配 (PhotoViewer.Bootstrap / PhotoViewer.ViewModels.*)"]
     B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI)"]
-    B1["B1 资源治理与底层引擎 (Core.Storage.IO / Memory / Database / Settings / Color / Decoding / Exif)"]
+    B1["B1 资源治理与底层引擎 (Core.Storage.IO / Memory / Database / Settings / Color / Decoding / Exif / RawDevelop)"]
     B0["B0 基础原语与纯契约 (Core.Design / Platform / Diagnostics / Storage / Identity / Imaging / Input)"]
     Tools["层外工具工程 (Tools/*)"]
     Standalone["层外独立工程 (PhotoViewer.Android.Backdrop / PhotoViewer.Web)"]
@@ -61,6 +61,7 @@ flowchart TD
 | **B1** | `Core.Storage.IO` → `Core.Settings` / `Core.Exif`（含 `Sony/` 子目录） | B0 + 同链前驱 | 存储/配置/元数据子链；`Settings` 与 `Exif` 互不引用 |
 | | `Core.Database` / `Core.Memory` | B0（`Core.Design` / `Diagnostics` / `Identity` / `Imaging` / `Platform`） | 数据与内存两条平行基底，B1 内部零互引 |
 | | `Core.Color` → `Core.Decoding`（含 `.Heif`） | B0 + `Core.Memory`（`Decoding` 另引 `Core.Color`） | 色彩与解码单向子链；`Color` 零回引 `Decoding` |
+| | `Core.RawDevelop` | B0 `Core.Storage` + B1 `Core.Storage.IO` | DCP/LCP 摘要与本地 Profile 目录索引；DCP 指纹核心 `DcpProfileDigest` 纯 BCL 零内部引用 |
 | **B2** | `Core.Library` → `Core.Rating`（含 `.Sync`） | B0/B1 + `Core.Library` + `Core.Rating.Sync` | 评分业务子链；`Core.Rating.Sync` 只依赖 B0/B1 |
 | | `Core.Library` → `Core.Image` → `Core.AI` | B0/B1 + `Core.Library`（`Core.AI` 另引 `Core.Image`） | 影像与分析子链；`Core.Library` 零依赖其他 B2 |
 | **B3** | `Bootstrap` / `ViewModels` / `ViewModels.Settings` / `ViewModels.Analysis` | 仅 B0–B2（`ViewModels` 基类零内部依赖） | 互不引用、零 `ViewModels.Main` 依赖的独立叶节点 |
@@ -146,6 +147,7 @@ flowchart TD
 | 三库持久化与隔离迁移 | B1 | `Core.Database` · [手册](../PhotoViewer/Core/Database/AGENTS.md) | `PhotoLibraryDatabase.cs` · `PhotoDatabase.cs` · `IoMetadataCacheDatabase.cs` | 禁跨库探测/删除；`library.db` 禁删库；`journal_mode=WAL` 仅初始化写一次 |
 | EXIF/XMP 读取、评分原位写与调色 sidecar | B1 | `Core.Exif` · [手册](../PhotoViewer/Core/Exif/AGENTS.md) | `ExifLoader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `XmpDevelopSidecarWriter.cs` · `*XmpContainerAdapter.cs` | 禁正则/全文扫描定位 XMP；容器适配器只读不写；评分与调色写路径分离；PNG 内嵌禁写 |
 | 色彩空间、解码调度与 HEIF/RAW | B1 | `Core.Color` / `Core.Decoding` · [Color](../PhotoViewer/Core/Color/AGENTS.md) · [Decoding](../PhotoViewer/Core/Decoding/AGENTS.md) | `ColorEngine.cs` · `DecodeScheduler.cs` · `SkiaImageCodec.cs` · `Heif/FastHeifDecoder.cs` · `HeifLoader.cs` · `RawLoader.cs` | `Core.Color` 禁引 `Core.Decoding`；F16 缩放禁走 Skia 画布；不引 B4 `PhotoViewer.Heif` |
+| DCP/LCP 摘要、本地 Profile 目录与备份包 | B1 | `Core.RawDevelop` · [手册](../PhotoViewer/Core/RawDevelop/AGENTS.md) | `DcpProfileDigest.cs` · `LcpProfileDigest.cs` · `ProfileCatalog.cs` · `ProfileBackupPackage.cs` | DCP 语义摘要走 `IDcpProfileFingerprint`；LCP 用全文件 MD5；Unsupported/损坏输入显式失败，禁止伪造摘要 |
 | 缓冲池、准入票面与四级压力 | B1 | `Core.Memory` · [手册](../PhotoViewer/Core/Memory/AGENTS.md) | `MemoryGovernor.cs` · `ImageBufferPool.cs` · `DecodeContext.cs` · `BatchAnalysisContext.cs` | 非 P0 准入不足直接拒批（禁排队等待）；P0 豁免但必须记账；`Trim` 禁阻塞 |
 | 展示缓存、加载会话、预取与缩略图 | B2 | `Core.Image` · [手册](../PhotoViewer/Core/Image/AGENTS.md) | `BitmapLoader.cs` · `PhotoLoadSession.cs` · `BitmapPrefetcher.cs` · `ThumbnailService.cs` | 预取只解代理且禁挤掉更高排名项；100% 与细节预览必走 Full；租约成对释放 |
 | 照片实体与同名合并分组 | B2 | `Core.Library` · [手册](../PhotoViewer/Core/Library/AGENTS.md) | `ImageFile.cs` · `PhotoGroupMap.cs` · `ListThumbnailAccess.cs` | 禁反向引用 `Core.Image`；组级显示名与冲突不缓存在单文件实例内 |
@@ -189,6 +191,7 @@ flowchart TD
 | `PhotoViewer.Core.Color` | `SKColorSpace` 映射、JPEG APP2/APP1 嗅探与并行转换 | [Core/Color/AGENTS.md](../PhotoViewer/Core/Color/AGENTS.md) · [04-decode-cache.md](../Design/backend/04-decode-cache.md)（`DEC-02`） | `ColorEngine.cs` · `JpegColorMetadata.cs` · `SkColorSpaces.cs` |
 | `PhotoViewer.Core.Decoding`（含 `.Heif`） | 四级调度器、Skia 像素原语、解码端口、HEVC 瓦片硬解框架与增强/直方图 | [Core/Decoding/AGENTS.md](../PhotoViewer/Core/Decoding/AGENTS.md) · [04-decode-cache.md](../Design/backend/04-decode-cache.md) | `DecodeScheduler.cs` · `SkiaImageCodec.cs` · `HeifLoader.cs` · `RawLoader.cs` · `Heif/FastHeifDecoder.cs` · `ILibHeifFallbackDecoder.cs` |
 | `PhotoViewer.Core.Exif`（含 `Sony/` 子目录） | EXIF/XMP 加载、容器只读定位、评分原位安全改写、调色 sidecar 事务写与 Sony 解密 | [Core/Exif/AGENTS.md](../PhotoViewer/Core/Exif/AGENTS.md) · [03-exif-rating.md](../Design/backend/03-exif-rating.md) | `ExifLoader.cs` · `RatingSourceReader.cs` · `ContainerRatingStore.cs` · `XmpRatingSpanLocator.cs` · `XmpDevelopSidecarWriter.cs` · `Sony/SonyMakernoteParser.cs` |
+| `PhotoViewer.Core.RawDevelop` | DCP 语义指纹（full/render/name/UCM）、LCP 全文件 MD5、本地 Profile 目录与中立备份包 | [Core/RawDevelop/AGENTS.md](../PhotoViewer/Core/RawDevelop/AGENTS.md) | `DcpProfileDigest.cs` · `LcpProfileDigest.cs` · `ProfileCatalogModels.cs` · `ProfileCatalog.cs` · `ProfileBackupPackage.cs` |
 
 ### 6.3 B2：领域模型与业务流水线
 

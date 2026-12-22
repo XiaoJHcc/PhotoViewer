@@ -45,6 +45,7 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Core.Decoding", Layer.B1),
         new("PhotoViewer.Core.Decoding.Heif", Layer.B1),
         new("PhotoViewer.Core.Exif", Layer.B1),
+        new("PhotoViewer.Core.RawDevelop", Layer.B1),
 
         new("PhotoViewer.Core.Library", Layer.B2),
         new("PhotoViewer.Core.Image", Layer.B2),
