@@ -2,7 +2,7 @@
 
 ## 定位与上游链接
 
-`namespace PhotoViewer.Core.Platform`（B0 基础原语）。定义跨平台注入门面、进程唯一应用数据根、应用活跃闸、不可取消写盘追踪、提示文案组合与装配冻结闸。
+`namespace PhotoViewer.Core.Platform`（B0 基础原语）。定义跨平台注入门面、进程唯一应用数据根、应用活跃闸、不可取消写盘追踪、提示文案组合、装配冻结闸与共享程序集原生库导入解析器。
 
 - 架构导览：[docs/backend-architecture.md](../../../docs/backend-architecture.md) · [Design/backend/00-architecture.md](../../../Design/backend/00-architecture.md)（ARCH-02/06/07/08）· [Design/architecture.md](../../../Design/architecture.md)
 - 上游规范：[Design/backend/07-settings-app.md](../../../Design/backend/07-settings-app.md)（APP-04/05/06）· [Design/spec/state.md](../../../Design/spec/state.md)（STATE-03）· 启动装配：[Bootstrap/AGENTS.md](../../Bootstrap/AGENTS.md)
@@ -27,6 +27,7 @@
 | [StatusMessages.cs](StatusMessages.cs) | `StatusMessages` | 操作结果提示条与三段式失败文案组合（问题动作、对象、可求证原因及可选建议）与底层异常归类。 |
 | [UserFacingException.cs](UserFacingException.cs) | `UserFacingException` | 携带面向用户可读消息与可选补救建议的受控异常。 |
 | [EditionCapabilities.cs](EditionCapabilities.cs) | `EditionCapabilities` | 编译期确定的产品版别能力只读口径（`IsAiEdition` / `HasDino`，`ARCH-05`）。 |
+| [NativeLibraryResolver.cs](NativeLibraryResolver.cs) | `NativeLibraryResolver` | 所在程序集只安装一次的 `SetDllImportResolver` 共享回调：按库名 `OrdinalIgnoreCase` 分发 `RegisterPath(name, path)` / `RegisterLoader(name, loader)`；路径方式以 `NativeLibrary.Load` 返回句柄判同库（同句柄幂等，符号链接别名/大小写路径不冲突，不同句柄拒绝，多余引用计数成对 `Free`），加载器方式同委托幂等；未知名称返回 `IntPtr.Zero` 交回默认探测。 |
 
 ## 本模块硬约束
 
@@ -34,3 +35,4 @@
 - **禁止静默默认**：必需端口未注入前读取必须显式抛错，不得静默回退默认实现；工具与测试在 B3 `AppBootstrap` 或 `Tools/CoreContractCheck/TestPlatform.cs` 显式注入替身。
 - **冻结与隔离**：装配自检与冻结由 B3 `AppBootstrap` 执行（同步冻结本闸与 `AppLog.Freeze`）；`AppDataRoot` 初始化后不可热替换，写盘只读失败不得回退到用户公共目录或其它产品目录。
 - **跨模块委托**：`FilePicker` 替换守卫由 `AppBootstrap` 静态构造器安装，`Core.Storage` 只持委托、不反向依赖本模块；`Core.Diagnostics` 亦不反向依赖本模块。
+- **原生库导入解析收口**：共享程序集内自定义原生库位置（如 `pvhevc`、`pvrawdevelop`）统一经 `NativeLibraryResolver` 登记路径或加载器，不各自调用 `NativeLibrary.SetDllImportResolver`（每程序集仅允许一个解析器）。`NativeLibraryResolver` 自身仅用 BCL，零内部依赖。

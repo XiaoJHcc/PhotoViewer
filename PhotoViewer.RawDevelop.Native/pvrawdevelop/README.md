@@ -37,8 +37,10 @@ cargo fmt --check
 - `pv_context_create`、open、decode、render、export 全部是**同步阻塞**调用；open/decode/render/export 等耗时调用必须由 C# 放到后台 worker 线程执行，禁止在 UI 线程直接调用。
 - `Context`、`Photo`、`Image` 内部可跨线程共享，但每个 `pv_photo_*` 句柄只持有自己的一个 `EditSession`（`Mutex` 保护），参数 `set` 一律使用 `Gesture::Released`，每次成功修改对应一个 History 步骤。Recipe 快照在 render/export 开始时一次性复制并立即释放 session 锁，因此导出期间后续编辑不会改变正在导出的参数。
 - **`Renderer` 非线程并发**：一个 `pv_renderer` 必须由调用方在同一线程/同一串行队列上串行调用和销毁（内部 `Mutex` 仅作兜底）。不要让两个线程并发调用同一个 Renderer 的 render 与 destroy。
-- `Cancel` 内部是 `Arc<AtomicBool>`。`pv_cancel_request` 幂等、可重复调用、线程安全；传入长操作的 `pv_cancel` 指针也可传 `NULL` 表示不取消。调用方可在请求取消后于另一线程直接 `pv_cancel_destroy`：已在途操作持有自己的 `Arc<AtomicBool>` 引用，仍能读到取消标志，句柄销毁后再次用该指针调用会被注册表拒绝为 `PV_STATUS_INVALID_HANDLE`。
-- `Photo` 打开时即通过 `photo.adobe_default()` 建立初始 `EditSession`；`pv_photo_get_parameter` / `pv_photo_set_parameter` 使用 `Parameter::named`（如 `"exposure"`、`"temperature"`，传入 recipe 单位，如 RAW 色温为 kelvin）。
+- `Cancel` 内部是 `Arc<AtomicBool>`。`pv_cancel_request` 幂等、可重复调用、线程安全；传入长操作的 `pv_cancel` 指针也可传 `NULL` 表示不取消。调用方可在请求取消后于另一线程直接 `pv_cancel_destroy`：已在途操作持有自己的 `Arc<AtomicBool>` 引用，仍能读到取消标志，句柄销毁后再次用该指针调用会被注册表拒绝为 `PV_STATUS_INVALID_HANDLE`。`pv_cancel_reset(cancel)` 将标志清回 `false`，供下一项任务复用同一个 Cancel 句柄；应在上一任务已结束（或确实希望仍在运行的任务继续执行）后再 reset。
+- `pv_photo_uses_ai_denoise(photo, out_value)` 返回当前 session recipe 的 `Recipe::uses_ai_denoise()`（开关启用且 Amount > 0，即实际会执行 AI Denoise 的状态）的 `0`/`1` 值，用于区分默认 Amount 为 0.5 但开关 `enabled = false` 的情况（此时返回 `0`）。
+- `Photo` 打开时即通过 `photo.adobe_default()` 建立初始 `EditSession`；`pv_photo_get_parameter` / `pv_photo_set_parameter` 使用 `Parameter::named`（如 `"exposure"`、`"temperature"`，传入 recipe 单位，如 RAW 色温为 kelvin）。滑块拖动使用 `pv_photo_set_parameter_gesture(photo, name, value, gesture)`：`gesture = 0`（`PV_GESTURE_HELD`）的连续修改合并为一个 History 步骤，`gesture = 1`（`PV_GESTURE_RELEASED`）结束当前手势步骤；松手时可调用 `pv_photo_release_gesture(photo)` 结束仍保持的手势（不附带新值变更）。一旦手势释放（显式 `release_gesture` 或一次 `Released` 编辑），下一次编辑开始新的 History 步骤。原有 `pv_photo_set_parameter` 等价于 `gesture = 1`。
+- `pv_image_stats(image, out_width, out_height)` 返回 `Image::stats()` 的解码宽高（两个出参都必须非空）。注意 core `DecodeStats` 的宽高是**方向旋转与裁剪之前**的解码像素尺寸；渲染视图实际尺寸以 `pv_frame` 的 `width`/`height` 为准。
 
 ## 像素帧布局与释放
 
@@ -81,6 +83,21 @@ cargo fmt --check
 
 一个句柄销毁后其值永久失效，再传给任何 API 都返回 `PV_STATUS_INVALID_HANDLE`，重复销毁同一指针也只会得到该错误码而不会二次释放内存。`Context` 内部被 `Photo` 克隆引用，因此提前销毁 C# 侧 `Context` 句柄不会使存活的 `Photo` 悬垂，但仍应按上述顺序销毁以控制资源峰值。
 
+## XMP 互通与 UTF-8 文本释放
+
+跨 ABI 返回的 UTF-8 字符串统一使用拥有所有权的 `pv_text` 结构（不使用 Base64）：
+
+- 布局：`data`（`char*`）在偏移 0，`len`（`size_t`）在偏移 8，64 位平台 `sizeof(pv_text) == 16`。`data` 是以 NUL 结尾的 UTF-8 缓冲区，`len` 为不含末尾 NUL 的字节数，C# 可直接按 `len` 复制 UTF-8 字节或用 `Marshal.PtrToStringUTF8` 读取。
+- 返回 `pv_text` 的函数入口会先将 `out` 清零（`data = NULL, len = 0`）；只有返回 `PV_STATUS_OK` 才持有内存。调用方获得后必须且只能调用一次 `pv_text_free(&text)` 释放（内部 `CString::from_raw` 重建并 drop，再将结构体清零）。NULL 或已清零/已释放的结构体返回 `PV_STATUS_INVALID_ARGUMENT`。
+- **严禁按值复制 `pv_text` 后重复 `free`**。C# 中 `pv_text_free` 的参数必须声明为 `ref`（如 `static extern int TextFree(ref PvText text);`），`out_info` / `out_text` 参数用 `out`（或 `ref`）传入以接收结构体。
+
+接口：
+
+- `pv_photo_apply_xmp(photo, path, text, lenient, out_info)`：把 NUL 结尾 UTF-8 `text` 交给 `Context::photo_settings_from_str` 按 sidecar 规则解析。`path` 只是逻辑 sidecar 路径（`NULL` 时用打开照片自身的路径），**绝不从文件系统读取该路径**（路径不存在也能正常应用文本）。以 `photo.adobe_default()` 为基底应用：`lenient = 0` 走严格 `apply_settings`（无法完整应用则报错返回），`lenient = 1` 走 `apply_settings_lenient` 尽力应用并收集 warnings。成功后用结果 recipe **重置 `EditSession`**（历史清空，刚应用完 `can_undo == 0`）。`out_info` 返回 UTF-8 JSON：`{"skipped":[...],"warnings":[...],"substitute":null}` 或 `"substitute":"<profile>"`。应用时不传预解码 `Image`（core `image = None`），因此需要像素测量的 Auto/无校正 Upright 按 core 规则暂不测量。
+- `pv_photo_xmp_packet(photo, out_text)`：取当前 `EditSession` 的 recipe 快照，用 `Photo::xmp_packet` 编码为完整 Camera Raw XMP 包（`crs:*` 属性、曲线与配置；`crs:RawFileName` 为源文件名，源为 JPEG/TIFF 等渲染格式时 `dc:format` 写对应 MIME，RAW 时为空）。返回文本可直接再次传给 `pv_photo_apply_xmp` 做往返恢复。
+- `pv_photo_recipe_json(photo, out_text)`：取当前 `EditSession` 的 recipe 快照，返回 `Recipe::to_json()` 的完整编辑 JSON `pv_text`（用 `pv_text_free` 释放）。
+- `pv_renderer_render_output_recipe_json(renderer, photo, image, recipe_json, view_kind, a0..a3, output_spec, cancel, out_frame)`：Before/After 或快照预览用。用 `Recipe::from_json` 解析并校验 NUL 结尾 UTF-8 `recipe_json` 后渲染该不可变快照，**完全不读取或修改 `photo` 的 `EditSession` 与 Undo/Redo History**（`photo` 句柄仍须为存活 Photo）。`view_kind`/`a0..a3`、`output_spec`（0/1/2）、`cancel`、`flags`/`PV_FRAME_FLAG_ON_GPU` 与像素格式规则同 `pv_renderer_render_output`。成功返回的 `pv_frame` 用 `pv_frame_free` 释放；失败时 `out_frame` 保持清零。
+
 ## 导出设置
 
 `pv_export_create` 接收 `pv_export_options` 和目标路径。它先检查 `out_export` 非空并立即将其写为 `NULL`，再校验 `options`（因此即使 `options` 为 `NULL` 或其他参数校验失败，调用方 `*out_export` 也是干净的 `NULL`，不会残留旧句柄值）：
@@ -94,3 +111,5 @@ cargo fmt --check
 - `capture` / `develop`：`0` 或 `1`，设置 `Include::Custom` 下的拍摄元数据（EXIF）与调色元数据（Camera Raw XMP）开关；位置元数据不写入。
 
 `pv_export_run(export, photo, image_or_null, cancel, out_width, out_height)` 开始时捕获一次 recipe 快照；`image_or_null` 非空时走 `Photo::export_image` 复用该已解码 `Image`（其归属和是否满足全分辨率特性由 core 校验），为空时走 `Photo::export` 并自动复用 `Photo` 当前仍持有的全分辨率解码。`out_width`、`out_height` 可传 `NULL`。
+
+导出队列捕获执行配方使用 `pv_export_run_recipe_json(export, photo, image_or_null, recipe_json, cancel, out_width, out_height)`：入队时用 `pv_photo_recipe_json` 捕获一次配方字符串（或调用方持有的 `Recipe::to_json` 文本），执行时用 `Recipe::from_json` 解析出不可变快照并按 Export 句柄的 target/settings 导出，**完全不读取或修改 `EditSession` 与 Undo/Redo History**。`image_or_null` 非空走 `Photo::export_image`，为空则把解析出的 recipe 直接传给 `Photo::export`。与 `pv_export_run` 一样为同步阻塞函数，须放在 C# 后台 worker 执行；不同目标并发/排队导出建议各自使用独立的 Export 句柄（一个 Export 句柄绑定固定 target）。

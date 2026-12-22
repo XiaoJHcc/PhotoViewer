@@ -29,14 +29,14 @@
 | [ViewModels/ViewModelBase.cs](ViewModels/ViewModelBase.cs) | `PhotoViewer.ViewModels` | 共享视图模型基类（继承 `ReactiveObject`，零内部模块依赖）。 |
 | `Assets/` | — | 非代码共享资源：`Icons/` 与 `Models/`（ONNX 模型文件，由各端按各自打包机制随 AI 版分发）。 |
 
-## 4. B0–B3 模块目录索引（全部 24 个模块目录）
+## 4. B0–B3 模块目录索引（全部 26 个模块目录）
 
-> 说明：18 个 `Core/*` 目录 + 1 个 `Bootstrap/` + 5 个 `ViewModels/*` 目录共 24 个模块目录；`Core/Storage/AGENTS.md` 同时覆盖 B0 `Core.Storage` 与 B1 `Core.Storage.IO`，其余子目录（`Decoding/Heif/`、`Exif/Sony/`、`Rating/Sync/`、`Main/File/`）归属所属父模块手册。
+> 说明：19 个 `Core/*` 目录 + 1 个 `Bootstrap/` + 6 个 `ViewModels/*` 目录共 26 个模块目录；`Core/Storage/AGENTS.md` 同时覆盖 B0 `Core.Storage` 与 B1 `Core.Storage.IO`，其余子目录（`Decoding/Heif/`、`Exif/Sony/`、`Rating/Sync/`、`Main/File/`）归属所属父模块手册。
 
 | 层级 | 模块目录 | 命名空间（`PhotoViewer.` 前缀省略） | 职责摘要 | 模块手册 |
 |---|---|---|---|---|
 | **B0** | `Core/Design/` | `Core.Design` | 生成令牌、文案目录、`CjkAutoSpacing` 与提示/时间文本纯格式化 | [Core/Design/AGENTS.md](Core/Design/AGENTS.md) |
-| | `Core/Platform/` | `Core.Platform` | 应用数据根、UI 调度、性能预算、应用活跃闸、不可取消写盘追踪、装配冻结闸 | [Core/Platform/AGENTS.md](Core/Platform/AGENTS.md) |
+| | `Core/Platform/` | `Core.Platform` | 应用数据根、UI 调度、性能预算、应用活跃闸、不可取消写盘追踪、装配冻结闸、原生库导入解析器 | [Core/Platform/AGENTS.md](Core/Platform/AGENTS.md) |
 | | `Core/Diagnostics/` | `Core.Diagnostics` | 轻量 `ILoggerFactory` 日志门面与私有滚动日志文件输出端 | [Core/Diagnostics/AGENTS.md](Core/Diagnostics/AGENTS.md) |
 | | `Core/Storage/` | `Core.Storage` | 存储纯契约：`StorageItemId`、`IFileRef`/`IFolderRef`、能力/介质画像、访问会话与选择器端口 | [Core/Storage/AGENTS.md](Core/Storage/AGENTS.md) |
 | | `Core/Identity/` | `Core.Identity` | 确定性照片身份探针、规范化、L1–L3 匹配与 `features.db` 兼容指纹 | [Core/Identity/AGENTS.md](Core/Identity/AGENTS.md) |
@@ -49,17 +49,19 @@
 | | `Core/Color/` | `Core.Color` | skcms 色彩空间映射、JPEG APP2/APP1 色域嗅探与行带并行转换 | [Core/Color/AGENTS.md](Core/Color/AGENTS.md) |
 | | `Core/Decoding/` | `Core.Decoding`（含 `.Heif`） | 四级解码调度、Skia 像素原语、HEIF/RAW/展示解码与回落端口、直方图与雾天增强 | [Core/Decoding/AGENTS.md](Core/Decoding/AGENTS.md) |
 | | `Core/Exif/` | `Core.Exif`（含 `Sony/` 子目录） | 元数据加载、XMP 容器只读定位、原位安全写原语、`RatingSidecarIndex` 与 Sony 解密 | [Core/Exif/AGENTS.md](Core/Exif/AGENTS.md) |
-| | `Core/RawDevelop/` | `Core.RawDevelop` | DCP 语义指纹与摘要端口、LCP 全文件 MD5、本地 Profile 目录索引与备份迁移包 | [Core/RawDevelop/AGENTS.md](Core/RawDevelop/AGENTS.md) |
+| | `Core/RawDevelop/` | `Core.RawDevelop` | DCP 语义指纹与摘要端口、LCP 全文件 MD5、本地 Profile 目录索引与备份迁移包、原生引擎端口与 P/Invoke 实现、Renderer 内存客户端 | [Core/RawDevelop/AGENTS.md](Core/RawDevelop/AGENTS.md) |
 | **B2** | `Core/Library/` | `Core.Library` | 照片实体 `ImageFile`、同名合并分组 `PhotoGroupMap` 与列表缩略图端口 `IListThumbnailAccess` | [Core/Library/AGENTS.md](Core/Library/AGENTS.md) |
 | | `Core/Image/` | `Core.Image` | 统一 LRU 缓存、分级解码、展示会话 `PhotoLoadSession`、纯代理预取、缩略图与分析租约 | [Core/Image/AGENTS.md](Core/Image/AGENTS.md) |
 | | `Core/Rating/` | `Core.Rating`（含 `.Sync`） | 全来源评分事务 `RatingService`、协调器 `PhotoRatingCoordinator` 与星级同步矩阵引擎 | [Core/Rating/AGENTS.md](Core/Rating/AGENTS.md) |
 | | `Core/AI/` | `Core.AI` | CV 网格与抖动判定、分析派生现算与缓存；AI 版另含 DINO 提取、批量索引与相似聚类 | [Core/AI/AGENTS.md](Core/AI/AGENTS.md) |
+| | `Core/RawDevelopSession/` | `Core.RawDevelopSession` | RAW 调色单窗会话、D4 只读保护、sidecar 写回与缓存失效、独占导出队列与渲染防抖 | [Core/RawDevelopSession/AGENTS.md](Core/RawDevelopSession/AGENTS.md) |
 | **B3** | `Bootstrap/` | `PhotoViewer.Bootstrap` | 强类型 17 槽启动装配 `AppBootstrap`、`VerifyAssemblyComplete` 自检与冻结门控 | [Bootstrap/AGENTS.md](Bootstrap/AGENTS.md) |
 | | `ViewModels/Hosting/` | `ViewModels.Hosting` | B4 实现的宿主端口：`OpenRequestChannel`、原生设置/窗口展示器与草稿会话 | [ViewModels/Hosting/AGENTS.md](ViewModels/Hosting/AGENTS.md) |
 | | `ViewModels/Settings/` | `ViewModels.Settings` | 五分页 `SettingsViewModel`（10 partial）与展示失效正向白名单 `PresentationChanged` | [ViewModels/Settings/AGENTS.md](ViewModels/Settings/AGENTS.md) |
 | | `ViewModels/Analysis/` | `ViewModels.Analysis` | 跨端分析栏状态机 `AnalysisPresenter`、DINO/CV 诊断呈现器与 `IAnalysisHost` | [ViewModels/Analysis/AGENTS.md](ViewModels/Analysis/AGENTS.md) |
 | | `ViewModels/Tools/` | `ViewModels.Tools` | 工具窗口 VM 集合（EXIF 详情 / 诊断 / 星级同步）与对主屏窄端口 `IToolsHost` | [ViewModels/Tools/AGENTS.md](ViewModels/Tools/AGENTS.md) |
 | | `ViewModels/Main/` | `ViewModels.Main`（含 `.File`） | 主屏组合根 `MainViewModel`、`OpenCoordinator`、`FolderLoadSession`、文件栏/筛选/投影 | [ViewModels/Main/AGENTS.md](ViewModels/Main/AGENTS.md) |
+| | `ViewModels/RawDevelop/` | `ViewModels.RawDevelop` | 独立调色窗口视图模型 `RawDevelopWindowViewModel`（薄投影 `RawDevelopSession`，零回引 Main） | [ViewModels/RawDevelop/AGENTS.md](ViewModels/RawDevelop/AGENTS.md) |
 
 ## 5. 构建、生成与契约自检入口
 

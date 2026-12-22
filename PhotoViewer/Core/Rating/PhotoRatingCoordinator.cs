@@ -36,6 +36,7 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
 
     private readonly object _ratingRefreshLock = new();
     private readonly Dictionary<StorageItemId, long> _ratingRefreshVersions = new();
+    private readonly HashSet<long> _ratingWriteSequences = new();
     private long _ratingRefreshSequence;
     private readonly object _databaseRatingGate = new();
     private readonly HashSet<StorageItemId> _databaseRatingQueried = new();
@@ -123,6 +124,7 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
             {
                 if (_disposed) return null;
                 sequence = ++_ratingRefreshSequence;
+                _ratingWriteSequences.Add(sequence);
                 foreach (var member in group.Files) _ratingRefreshVersions[member.File.StorageId] = sequence;
             }
             var storageToken = file.FolderAccessToken;
@@ -242,6 +244,7 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
             {
                 lock (_ratingRefreshLock)
                 {
+                    _ratingWriteSequences.Remove(sequence);
                     foreach (var member in group.Files)
                         if (_ratingRefreshVersions.TryGetValue(member.File.StorageId, out var current) && current == sequence)
                             _ratingRefreshVersions.Remove(member.File.StorageId);
@@ -351,7 +354,7 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
         var index = file.RatingSidecarIndex ?? _sources.SidecarIndex;
         if (index == null) return;
         var sidecar = sources.FirstOrDefault(source => source.Source == XmpRatingSource.Sidecar)?.File;
-        if (sidecar != null) index.Register(sidecar);
+        if (sidecar != null) index.Replace(sidecar);
         else index.Invalidate(file.Name);
     }
 
@@ -522,6 +525,102 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
         }
     }
 
+    /// <summary>
+    /// RAW 调色 sidecar 物理写回后的主屏刷新：按受影响文件解析评分组，先在锁内等待组内评分写代际集合清空
+    /// 再分配刷新 sequence（不抢占 <c>SetRatingAsync</c> 的在途代际），脱离 sidecar 索引用链接取消令牌后台重读磁盘来源，
+    /// 再复用 <see cref="PublishRatingsAsync"/> 的代际守卫、整组投影与 <c>io_cache</c> 失效；finally 只清理本代际。
+    /// 同组旧刷新可被新刷新直接取代，而刷新期间到达的新用户评分也会覆盖刷新代际并使其发布失效。
+    /// </summary>
+    public async Task RefreshAfterSidecarWriteAsync(
+        IReadOnlyList<StorageItemId> storageIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(storageIds);
+        if (_disposed || storageIds.Count == 0) return;
+
+        var affectedIds = new HashSet<StorageItemId>(storageIds);
+        var groups = new List<PhotoGroup>();
+        var groupIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in _groups.Files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (file.FolderAccessToken.IsCancellationRequested) continue;
+            if (!affectedIds.Contains(file.File.StorageId)) continue;
+            var group = ResolveGroup(file);
+            if (groupIds.Add(group.Id)) groups.Add(group);
+        }
+
+        foreach (var group in groups)
+        {
+            if (_disposed) return;
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+                new[] { cancellationToken }.Concat(group.Files.Select(member => member.FolderAccessToken))
+                    .Distinct().ToArray());
+            CancellationToken token = linkedCts.Token;
+            long sequence = 0;
+
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    lock (_ratingRefreshLock)
+                    {
+                        if (_disposed) return;
+                        bool ratingWriteInFlight = group.Files.Any(member =>
+                            _ratingRefreshVersions.TryGetValue(member.File.StorageId, out var current) &&
+                            _ratingWriteSequences.Contains(current));
+                        if (!ratingWriteInFlight)
+                        {
+                            sequence = ++_ratingRefreshSequence;
+                            foreach (var member in group.Files) _ratingRefreshVersions[member.File.StorageId] = sequence;
+                            break;
+                        }
+                    }
+
+                    await Task.Delay(TimeSpan.FromMilliseconds(20), token).ConfigureAwait(false);
+                }
+
+                _sources.InvalidateMetadataCache(group.Files.Select(member => member.File.StorageId));
+                var readings = await Task.Run(async () =>
+                {
+                    var values = new Dictionary<StorageItemId, IReadOnlyList<RatingSourceState>>();
+                    foreach (var member in group.Files)
+                    {
+                        var (_, sources) = await RatingSourceReader.ReadAsync(
+                            member.File, sidecarIndex: null, throwOnStorageFailure: true, token)
+                            .ConfigureAwait(false);
+                        values.Add(member.File.StorageId, sources);
+                    }
+                    return values;
+                }, token).ConfigureAwait(false);
+
+                if (!token.IsCancellationRequested && !IsRatingRequestSuperseded(group, sequence))
+                    await PublishRatingsAsync(group, sequence, readings).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex) when (StorageException.IsAvailabilityFailure(ex))
+            {
+                Log.LogWarning(ex, "[Rating] sidecar 写后重读评分来源失败，保留最近一次快照：");
+            }
+            finally
+            {
+                if (sequence != 0)
+                {
+                    lock (_ratingRefreshLock)
+                    {
+                        foreach (var member in group.Files)
+                            if (_ratingRefreshVersions.TryGetValue(member.File.StorageId, out var current) && current == sequence)
+                                _ratingRefreshVersions.Remove(member.File.StorageId);
+                    }
+                }
+            }
+        }
+    }
+
     ////////////////
     /// 星级数据库来源
     ////////////////
@@ -592,7 +691,11 @@ public sealed partial class PhotoRatingCoordinator : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        lock (_ratingRefreshLock) _ratingRefreshVersions.Clear();
+        lock (_ratingRefreshLock)
+        {
+            _ratingRefreshVersions.Clear();
+            _ratingWriteSequences.Clear();
+        }
         StopDatabaseRatingBackfill();
     }
 }

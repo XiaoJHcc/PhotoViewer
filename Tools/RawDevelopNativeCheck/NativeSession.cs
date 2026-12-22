@@ -122,6 +122,38 @@ internal sealed class NativeSession : IDisposable
         NativeMethods.EnsureOk(status, "pv_frame_free");
     }
 
+    public string ApplyXmp(string sidecarPath, string xmpXml, int lenient)
+    {
+        EnsureAlive();
+        var info = new PvText();
+        try
+        {
+            NativeMethods.EnsureOk(
+                NativeMethods.pv_photo_apply_xmp(Photo, sidecarPath, xmpXml, lenient, ref info),
+                "pv_photo_apply_xmp");
+            return System.Text.Encoding.UTF8.GetString(NativeMethods.ReadTextBytes(info));
+        }
+        finally
+        {
+            NativeMethods.FreeText(ref info);
+        }
+    }
+
+    public byte[] GetXmpPacketBytes()
+    {
+        EnsureAlive();
+        var text = new PvText();
+        try
+        {
+            NativeMethods.EnsureOk(NativeMethods.pv_photo_xmp_packet(Photo, ref text), "pv_photo_xmp_packet");
+            return NativeMethods.ReadTextBytes(text);
+        }
+        finally
+        {
+            NativeMethods.FreeText(ref text);
+        }
+    }
+
     public TeardownReport Teardown()
     {
         if (_teardownReport is not null) return _teardownReport;

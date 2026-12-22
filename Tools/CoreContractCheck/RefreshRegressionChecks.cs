@@ -1,8 +1,12 @@
 using System.Reactive.Concurrency;
+using System.Reflection;
 using System.Text;
+using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Rating;
+using PhotoViewer.Core.RawDevelopSession;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
@@ -81,6 +85,231 @@ internal static class RefreshRegressionChecks
 
         await VerifyDisconnectedFolderAsync(c, root);
         await VerifyFilterSessionAsync(c, root);
+    }
+
+    public static async Task VerifyRawDevelopSidecarRefreshAsync(Checks c, string root)
+    {
+        c.Section("RAW 调色 sidecar 写后主屏来源/索引/缓存刷新与代际守卫");
+        var directory = Path.Combine(root, "rawdevelop-sidecar-refresh");
+        Directory.CreateDirectory(directory);
+        var photoPath = Path.Combine(directory, "shot.jpg");
+        var sidecarPath = Path.Combine(directory, "shot.xmp");
+        await File.WriteAllBytesAsync(photoPath, Jpeg(2));
+        await File.WriteAllBytesAsync(sidecarPath, Packet(3));
+
+        var previous = UiDispatcher.CurrentOrNull;
+        UiDispatcher.Initialize(new InlineDispatcher());
+        try
+        {
+            using var main = TestPlatform.CreateMainViewModel();
+            await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
+            var photo = main.FolderVM.AllFiles.Single();
+            c.True("sidecar 刷新基线元数据可读", await photo.RefreshMetadataAsync());
+            c.True("基线为内嵌 2 与 sidecar 3 两个来源",
+                photo.RatingSources.Count == 2 &&
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Embedded).Value == 2 &&
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Sidecar).Value == 3);
+
+            var refA = new LocalFileRef(sidecarPath);
+            var refB = new LocalFileRef(sidecarPath);
+            var directIndex = new RatingSidecarIndex();
+            directIndex.Register(refA);
+            long directVersion = directIndex.Version;
+            directIndex.Register(refB);
+            c.True("同 StorageId 的 Register 保持去重不推进版本",
+                directIndex.Version == directVersion && ReferenceEquals(directIndex.Find("shot.jpg"), refA));
+            directIndex.Replace(refB);
+            c.True("同 StorageId 的 Replace 替换引用并推进 Version",
+                directIndex.Version == directVersion + 1 && ReferenceEquals(directIndex.Find("shot.jpg"), refB));
+            long emptyVersion = RatingSidecarIndex.Empty.Version;
+            c.True("Empty 索引拒绝 Replace", !RatingSidecarIndex.Empty.Replace(refB) && RatingSidecarIndex.Empty.Version == emptyVersion);
+
+            var index = photo.RatingSidecarIndex;
+            c.True("目录会话 sidecar 索引就绪", index != null);
+            index!.Replace(refA);
+            long sessionIndexVersion = index.Version;
+
+            // 改写 sidecar 后先铺入当前磁盘指纹的会话缓存，验证刷新主动失效缓存而非等指纹自然过期。
+            await File.WriteAllBytesAsync(sidecarPath, Packet(4));
+            var photoProps = await photo.File.GetBasicPropertiesAsync();
+            var sidecarRef = new LocalFileRef(sidecarPath);
+            var sidecarProps = await sidecarRef.GetBasicPropertiesAsync();
+            var cache = main.FolderVM.MetadataCache;
+            var summary = new PhotoSummaryMetadata(null, photo.RatingSources[0].Snapshot, photo.RatingSources);
+            cache.Store(photo.File, photoProps.Size!.Value, photoProps.DateModified!.Value, summary,
+                new CachedSidecar(sidecarRef.StorageId, sidecarProps.Size!.Value, sidecarProps.DateModified));
+            c.True("刷新前会话元数据缓存可命中",
+                await cache.TryGetAsync(photo.File, photoProps.Size.Value, photoProps.DateModified.Value, index, default) != null);
+
+            await IoMetadataCacheDatabase.WriteAsync(photo.File.StorageId.Value, (long)photoProps.Size.Value,
+                photoProps.DateModified.Value.ToUnixTimeMilliseconds(), new byte[] { 1 });
+            await IoMetadataCacheDatabase.WriteAsync(sidecarRef.StorageId.Value, (long)sidecarProps.Size.Value,
+                sidecarProps.DateModified!.Value.ToUnixTimeMilliseconds(), new byte[] { 2 });
+
+            int projectionRefreshes = 0;
+            main.ControlVM.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(main.ControlVM.CurrentExifData)) projectionRefreshes++;
+            };
+
+            IRawDevelopMetadataRefreshSink sink = main;
+            var storageIds = new[] { photo.File.StorageId, sidecarRef.StorageId };
+            await sink.RefreshAfterSidecarWriteAsync(storageIds);
+
+            c.Equal("sidecar 写后不经旧索引重读到新值 4", 4,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Sidecar).Value);
+            c.Equal("sidecar 写后保留内嵌来源独立真值 2", 2,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Embedded).Value);
+            c.True("刷新经 Replace 用同 StorageId 新引用更新索引并推进 Version",
+                index.Version > sessionIndexVersion && index.Find(photo.Name)?.StorageId == refA.StorageId &&
+                !ReferenceEquals(index.Find(photo.Name), refA));
+            c.True("刷新触发整组投影刷新回调", projectionRefreshes > 0);
+            c.True("刷新后会话元数据缓存已失效",
+                await cache.TryGetAsync(photo.File, photoProps.Size.Value, photoProps.DateModified.Value, index, default) == null);
+            c.True("刷新后 RAW 与 sidecar 的 io_cache 均已失效",
+                await IoMetadataCacheDatabase.ReadAsync(photo.File.StorageId.Value, (long)photoProps.Size.Value,
+                    photoProps.DateModified.Value.ToUnixTimeMilliseconds()) == null &&
+                await IoMetadataCacheDatabase.ReadAsync(sidecarRef.StorageId.Value, (long)sidecarProps.Size.Value,
+                    sidecarProps.DateModified.Value.ToUnixTimeMilliseconds()) == null);
+
+            var gated = new FlowGatedUiDispatcher();
+            UiDispatcher.Initialize(gated);
+            await File.WriteAllBytesAsync(sidecarPath, Packet(4));
+            gated.EnterFlow();
+            var staleRefresh = sink.RefreshAfterSidecarWriteAsync(storageIds);
+            gated.ExitFlow();
+            await gated.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            await File.WriteAllBytesAsync(sidecarPath, Packet(5));
+            await sink.RefreshAfterSidecarWriteAsync(storageIds);
+            c.Equal("后发刷新在新代际立即落位 5", 5,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Sidecar).Value);
+
+            gated.Release.TrySetResult();
+            await staleRefresh.WaitAsync(TimeSpan.FromSeconds(5));
+            c.Equal("先发旧代际恢复后被代际守卫拦截不覆盖新值", 5,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Sidecar).Value);
+
+            c.Equal("各代际 finally 只清理自身且版本表无残留", 0, SnapshotRatingVersions(main.RatingCoordinator).Count);
+        }
+        finally
+        {
+            if (previous != null) UiDispatcher.Initialize(previous);
+        }
+
+        await VerifySidecarRefreshConcurrencyWithRatingWriteAsync(c, root);
+    }
+
+    private static async Task VerifySidecarRefreshConcurrencyWithRatingWriteAsync(Checks c, string root)
+    {
+        c.Section("sidecar 写后刷新不抢占评分写且新评分可取代刷新");
+        var directory = Path.Combine(root, "rawdevelop-rating-concurrency");
+        Directory.CreateDirectory(directory);
+        var rawPath = Path.Combine(directory, "concurrent.ARW");
+        File.Copy("Fixtures/raw/A7C01489.ARW", rawPath);
+
+        var previous = UiDispatcher.CurrentOrNull;
+        UiDispatcher.Initialize(new InlineDispatcher());
+        using var exposure = FeatureExposurePolicy.OverrideRatingDatabaseExposureForTest(true);
+        try
+        {
+            using var main = TestPlatform.CreateMainViewModel();
+            main.Settings.EnableRatingDatabase = true;
+            c.True("测试环境星级数据库能力已开启", main.RatingCoordinator.IsDatabaseRatingAvailable);
+            await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
+            var photo = main.FolderVM.AllFiles.Single();
+            await photo.RefreshMetadataAsync();
+            c.Equal("预置评分写建立基线 2 成功", RatingWriteOutcome.Applied, await main.SetRatingWithResultAsync(photo, 2));
+            c.Equal("基线数据库来源快照为 2", 2, photo.DatabaseRating?.Value);
+
+            IRawDevelopMetadataRefreshSink sink = main;
+            var ids = new[] { photo.File.StorageId };
+
+            // 场景 A：SetRatingAsync 在 PublishRatingsAsync 的 UI 投递处挂起，刷新必须等待而不覆盖其 sequence。
+            var gateA = new FlowGatedUiDispatcher();
+            UiDispatcher.Initialize(gateA);
+            gateA.EnterFlow();
+            var ratingTask = main.SetRatingWithResultAsync(photo, 5);
+            gateA.ExitFlow();
+            await gateA.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var versionsInFlight = SnapshotRatingVersions(main.RatingCoordinator);
+            c.True("评分写在途版本已登记", versionsInFlight.TryGetValue(photo.File.StorageId, out long ratingSequence));
+            var refreshTask = sink.RefreshAfterSidecarWriteAsync(ids);
+            await Task.Delay(150);
+            var versionsDuringWait = SnapshotRatingVersions(main.RatingCoordinator);
+            c.True("评分写在途时刷新退避等待且不抢占 _ratingRefreshVersions",
+                !refreshTask.IsCompleted &&
+                versionsDuringWait.TryGetValue(photo.File.StorageId, out long sequenceDuringWait) &&
+                sequenceDuringWait == ratingSequence);
+            c.Equal("刷新等待期间未改写评分投影数据库快照", 2, photo.DatabaseRating?.Value);
+
+            gateA.Release.TrySetResult();
+            c.Equal("在途评分写完成返回 Applied", RatingWriteOutcome.Applied,
+                await ratingTask.WaitAsync(TimeSpan.FromSeconds(15)));
+            c.Equal("在途评分写正常完成来源发布（内嵌 5）", 5,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Embedded).Value);
+            c.Equal("在途评分写正常落位数据库快照 5（未被刷新吞掉发布/DB 同步）", 5, photo.DatabaseRating?.Value);
+            await refreshTask.WaitAsync(TimeSpan.FromSeconds(15));
+            c.Equal("评分写后接续的刷新完成且来源仍为 5", 5,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Embedded).Value);
+            c.Equal("并发结束后评分版本表无残留", 0, SnapshotRatingVersions(main.RatingCoordinator).Count);
+
+            // 场景 B：刷新已分配代际并阻塞在 UI 发布前，新用户评分覆盖其代际并令刷新结果失效。
+            var gateB = new FlowGatedUiDispatcher();
+            UiDispatcher.Initialize(gateB);
+            gateB.EnterFlow();
+            var inflightRefresh = sink.RefreshAfterSidecarWriteAsync(ids);
+            gateB.ExitFlow();
+            await gateB.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            c.Equal("刷新在途时用户新评分仍可写入 4", RatingWriteOutcome.Applied,
+                await main.SetRatingWithResultAsync(photo, 4).WaitAsync(TimeSpan.FromSeconds(15)));
+            gateB.Release.TrySetResult();
+            await inflightRefresh.WaitAsync(TimeSpan.FromSeconds(10));
+            c.Equal("被新评分取代的刷新发布后不得把来源回退到旧值", 4,
+                photo.RatingSources.Single(source => source.Source == XmpRatingSource.Embedded).Value);
+            c.Equal("被新评分取代的刷新不覆盖用户评分的数据库快照", 4, photo.DatabaseRating?.Value);
+            c.Equal("取代流程结束后评分版本表无残留", 0, SnapshotRatingVersions(main.RatingCoordinator).Count);
+        }
+        finally
+        {
+            if (previous != null) UiDispatcher.Initialize(previous);
+        }
+    }
+
+    private static Dictionary<StorageItemId, long> SnapshotRatingVersions(PhotoRatingCoordinator coordinator)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var gate = typeof(PhotoRatingCoordinator).GetField("_ratingRefreshLock", flags)!.GetValue(coordinator)!;
+        var versions = (Dictionary<StorageItemId, long>)typeof(PhotoRatingCoordinator)
+            .GetField("_ratingRefreshVersions", flags)!.GetValue(coordinator)!;
+        lock (gate) return new Dictionary<StorageItemId, long>(versions);
+    }
+
+    private sealed class FlowGatedUiDispatcher : IUiDispatcher
+    {
+        private readonly AsyncLocal<bool> _gated = new();
+        private int _gatedInvokeSeen;
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool CheckAccess() => true;
+        public IScheduler MainThreadScheduler => ImmediateScheduler.Instance;
+        public void EnterFlow() => _gated.Value = true;
+        public void ExitFlow() => _gated.Value = false;
+        public void Post(Action action, UiPriority priority = UiPriority.Normal) => action();
+
+        public async Task InvokeAsync(Action action, UiPriority priority = UiPriority.Normal)
+        {
+            if (_gated.Value && Interlocked.Exchange(ref _gatedInvokeSeen, 1) == 0)
+            {
+                Started.TrySetResult();
+                await Release.Task.ConfigureAwait(false);
+            }
+            action();
+        }
+
+        public Task<T> InvokeAsync<T>(Func<T> action, UiPriority priority = UiPriority.Normal) => Task.FromResult(action());
     }
 
     private static async Task VerifyDisconnectedFolderAsync(Checks c, string root)

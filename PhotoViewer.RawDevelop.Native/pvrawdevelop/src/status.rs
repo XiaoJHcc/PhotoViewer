@@ -126,7 +126,7 @@ thread_local! {
     static LAST_ERROR: RefCell<LastError> = RefCell::new(LastError::default());
 }
 
-fn clean_cstring(message: &str) -> CString {
+pub(crate) fn clean_cstring(message: &str) -> CString {
     let bytes: Vec<u8> = message
         .as_bytes()
         .iter()

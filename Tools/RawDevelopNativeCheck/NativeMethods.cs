@@ -47,6 +47,13 @@ internal struct PvFrame
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct PvText
+{
+    public IntPtr Data;
+    public nuint Len;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct PvExportOptions
 {
     public int Format;
@@ -221,6 +228,38 @@ internal static unsafe class NativeMethods
         IntPtr cancel,
         out uint outWidth,
         out uint outHeight);
+
+    [DllImport(PvAbi.LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int pv_photo_apply_xmp(
+        IntPtr photo,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string text,
+        int lenient,
+        ref PvText outInfo);
+
+    [DllImport(PvAbi.LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int pv_photo_xmp_packet(IntPtr photo, ref PvText outText);
+
+    [DllImport(PvAbi.LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int pv_text_free(ref PvText text);
+
+    public static byte[] ReadTextBytes(in PvText text)
+    {
+        if (text.Data == IntPtr.Zero || text.Len == 0) return Array.Empty<byte>();
+        var bytes = new byte[(int)text.Len];
+        Marshal.Copy(text.Data, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    public static void FreeText(ref PvText text)
+    {
+        if (text.Data == IntPtr.Zero) return;
+        EnsureOk(pv_text_free(ref text), "pv_text_free");
+        if (text.Data != IntPtr.Zero || text.Len != 0)
+        {
+            throw new InvalidOperationException("pv_text_free did not zero the caller pv_text struct.");
+        }
+    }
 
     [DllImport(PvAbi.LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int pv_frame_free(ref PvFrame frame);

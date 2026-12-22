@@ -130,8 +130,12 @@ internal static class Program
             RatingSyncChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             StorageWriteLockChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             XmpDevelopSidecarChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            XmpDevelopScalarReaderChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RawDevelopProfileCatalogChecks.RunAsync(checks, root).GetAwaiter().GetResult();
             RawDevelopProfileDigestChecks.Run(checks);
+            RawDevelopSessionChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            RawDevelopViewModelChecks.RunAsync(checks, root).GetAwaiter().GetResult();
+            RefreshRegressionChecks.VerifyRawDevelopSidecarRefreshAsync(checks, root).GetAwaiter().GetResult();
             BootstrapAssemblyChecks.Run(checks, root);
             assemblyGateRan = true;
         }

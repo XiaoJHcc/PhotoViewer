@@ -18,7 +18,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| [MainViewModel.cs](MainViewModel.cs) | 主屏组合根：连接文件源、文件栏、控制栏、设置与工具 VM；维护当前/上一张、锚点高亮、评分协调与外部打开/工具/文件栏窄端口实现。 |
+| [MainViewModel.cs](MainViewModel.cs) | 主屏组合根：连接文件源、文件栏、控制栏、设置与工具 VM；维护当前/上一张、锚点高亮、评分协调与外部打开/工具/文件栏窄端口实现；显式实现 `IRawDevelopMetadataRefreshSink` 转发评分协调器。 |
 | [FolderHostPorts.cs](FolderHostPorts.cs) | 文件源窄端口 `IFolderHost`：当前照片、设置、存储工厂、列表投影与失败上报。 |
 | [OpenCoordinator.cs](OpenCoordinator.cs) | 外部打开唯一消费者：按投递顺序串行消费 `OpenRequestChannel`，重复激活与失败上报各走固定入口。 |
 | [FolderViewModel.cs](FolderViewModel.cs) | 文件/文件夹打开与刷新入口、快照提交与文件选中编排；对组合根走 `IFolderHost`，对文件栏实现 `IFolderSource`。 |

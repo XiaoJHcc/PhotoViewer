@@ -69,6 +69,9 @@ typedef int32_t pv_error_kind;
 #define PV_VIEW_FULL 1
 #define PV_VIEW_REGION 2
 
+#define PV_GESTURE_HELD 0
+#define PV_GESTURE_RELEASED 1
+
 #define PV_SAMPLE_U8 0
 #define PV_SAMPLE_U16 1
 #define PV_SAMPLE_F16_BITS 2
@@ -116,6 +119,20 @@ typedef struct pv_frame {
  * if out_export is non-NULL it is set to NULL before validating options (so a
  * NULL options or later error never leaves a stale handle in *out_export).
  */
+/*
+ * Owned UTF-8 string allocated by Rust (NUL-terminated; `len` is byte length
+ * excluding the NUL). On 64-bit targets sizeof(pv_text) == 16: data at 0,
+ * len at 8. A function returning pv_text initializes it to NULL/0 on entry.
+ * On PV_STATUS_OK the caller owns it and must free it once with
+ * pv_text_free(&text); pv_text_free drops the Rust CString and zeroes the
+ * struct. Never copy a pv_text by value and free both copies. In C# pass it by
+ * reference (`ref pv_text`) to pv_text_free.
+ */
+typedef struct pv_text {
+    char *data;
+    size_t len;
+} pv_text;
+
 typedef struct pv_export_options {
     int32_t format;
     uint32_t quality;
@@ -153,10 +170,14 @@ PV_API pv_status pv_context_destroy(pv_context *context);
  * and can be called repeatedly from any thread while work is running. Long
  * running functions accept a NULL cancel pointer for non-cancellable work.
  * Destroying the Cancel handle after requesting cancellation is safe: work
- * already holding the flag Arc keeps observing it.
+ * already holding the flag Arc keeps observing it. pv_cancel_reset clears the
+ * flag to false so the same Cancel handle can be reused for a next task (only
+ * reset once the previous cancellable task has finished or you also want that
+ * in-flight task to continue).
  */
 PV_API pv_status pv_cancel_create(pv_cancel **out_cancel);
 PV_API pv_status pv_cancel_request(pv_cancel *cancel);
+PV_API pv_status pv_cancel_reset(pv_cancel *cancel);
 PV_API pv_status pv_cancel_is_cancelled(pv_cancel *cancel, int32_t *out_value);
 PV_API pv_status pv_cancel_destroy(pv_cancel *cancel);
 
@@ -170,21 +191,43 @@ PV_API pv_status pv_photo_destroy(pv_photo *photo);
 
 /*
  * Parameter names use Parameter::named (e.g. "exposure", "temperature").
- * Set uses Gesture::Released, so each set call is one History step.
+ * pv_photo_set_parameter uses Gesture::Released, so each set call is one
+ * History step. pv_photo_set_parameter_gesture takes PV_GESTURE_HELD (0) or
+ * PV_GESTURE_RELEASED (1): consecutive Held edits merge into one gesture step;
+ * after ReleaseGesture (or a Released edit) the next edit starts a new step.
+ * pv_photo_release_gesture ends a held gesture without a last value change.
  * Undo/Redo write 1 when the history moved and 0 when there was nothing to do.
  */
 PV_API pv_status pv_photo_get_parameter(pv_photo *photo, const char *name,
                                         float *out_value);
 PV_API pv_status pv_photo_set_parameter(pv_photo *photo, const char *name,
                                         float value);
+PV_API pv_status pv_photo_set_parameter_gesture(pv_photo *photo,
+                                                const char *name, float value,
+                                                int32_t gesture);
+PV_API pv_status pv_photo_release_gesture(pv_photo *photo);
 PV_API pv_status pv_photo_undo(pv_photo *photo, int32_t *out_changed);
 PV_API pv_status pv_photo_redo(pv_photo *photo, int32_t *out_changed);
 PV_API pv_status pv_photo_can_undo(pv_photo *photo, int32_t *out_value);
 PV_API pv_status pv_photo_can_redo(pv_photo *photo, int32_t *out_value);
+/*
+ * Writes 1 when the current session recipe's Recipe::uses_ai_denoise() is true
+ * (AI Denoise switch enabled AND Amount > 0, i.e. a render-affecting/exporting
+ * AI Denoise state), else 0. Distinguishes a default Amount of 0.5 with the
+ * switch turned OFF (returns 0) from an active edit.
+ */
+PV_API pv_status pv_photo_uses_ai_denoise(pv_photo *photo, int32_t *out_value);
 
 PV_API pv_status pv_image_decode_full(pv_photo *photo, pv_cancel *cancel,
                                       pv_image **out_image);
 PV_API pv_status pv_image_destroy(pv_image *image);
+/*
+ * Image::stats() width and height in pixels BEFORE orientation and crop (both
+ * out pointers required). For the rendered oriented/cropped size use a
+ * rendered pv_frame's width/height instead.
+ */
+PV_API pv_status pv_image_stats(pv_image *image, uint32_t *out_width,
+                                uint32_t *out_height);
 
 /*
  * Renderer is NOT thread-concurrent: calls for one Renderer must be serialized
@@ -223,6 +266,20 @@ PV_API pv_status pv_renderer_render_output(pv_renderer *renderer,
                                            int32_t output_spec,
                                            pv_cancel *cancel,
                                            pv_frame *out_frame);
+/*
+ * Renders an immutable recipe snapshot serialized by pv_photo_recipe_json
+ * (Recipe::to_json format). recipe_json is validated with Recipe::from_json
+ * (returns an error and leaves *out_frame zeroed if invalid) and rendered
+ * WITHOUT reading or modifying photo's EditSession or Undo/Redo history.
+ * output_spec, view arguments, cancel, flags and PV_FRAME_FLAG_ON_GPU have
+ * the exact same rules as pv_renderer_render_output. The `photo` handle must
+ * still be a live Photo handle; release out_frame with pv_frame_free.
+ */
+PV_API pv_status pv_renderer_render_output_recipe_json(
+    pv_renderer *renderer, pv_photo *photo, pv_image *image,
+    const char *recipe_json, int32_t view_kind, uint32_t a0, uint32_t a1,
+    uint32_t a2, uint32_t a3, int32_t output_spec, pv_cancel *cancel,
+    pv_frame *out_frame);
 
 /*
  * Export settings and requests. pv_export_run is synchronous and must be called
@@ -238,6 +295,49 @@ PV_API pv_status pv_export_destroy(pv_export *export);
 PV_API pv_status pv_export_run(pv_export *export, pv_photo *photo,
                                pv_image *image_or_null, pv_cancel *cancel,
                                uint32_t *out_width, uint32_t *out_height);
+/*
+ * Queue export with a captured recipe snapshot: parses NUL-terminated UTF-8
+ * recipe_json via Recipe::from_json (immutable) and exports it with the Export
+ * handle's target/options WITHOUT reading or modifying photo's EditSession or
+ * History. image_or_null non-NULL uses Photo::export_image (with that image),
+ * NULL uses Photo::export with the parsed recipe. Also synchronous: call from
+ * a C# background worker. cancel and out_width/out_height rules match
+ * pv_export_run. Use one Export handle per target when running queued exports.
+ */
+PV_API pv_status pv_export_run_recipe_json(
+    pv_export *export, pv_photo *photo, pv_image *image_or_null,
+    const char *recipe_json, pv_cancel *cancel, uint32_t *out_width,
+    uint32_t *out_height);
+
+/*
+ * XMP develop-settings interchange. pv_photo_apply_xmp parses NUL-terminated
+ * UTF-8 `text` with photo-settings rules (logical sidecar `path`; NULL uses the
+ * opened photo's path; the path is NEVER read from the file system), applies it
+ * over Photo::adobe_default() and replaces the photo's EditSession with a fresh
+ * session holding the result (Undo/Redo history resets).
+ * lenient: 0 uses strict Photo::apply_settings (whole or error); 1 uses
+ * Photo::apply_settings_lenient (best effort, warnings reported).
+ * out_info receives an owned UTF-8 JSON pv_text (not Base64):
+ *   {"skipped":["..."],"warnings":["..."],"substitute":null}
+ * or "substitute":"<profile name>". Application runs without a pre-decoded
+ * Image (image = NULL in core), so Auto/upright measurement needing pixels is
+ * left unmeasured as in core. NULL lenient flag values other than 0 or 1 are
+ * rejected with PV_STATUS_INVALID_ARGUMENT.
+ * pv_photo_xmp_packet encodes the current EditSession recipe snapshot as a
+ * complete Camera Raw XMP packet (crs:* attributes). Free both out_info and
+ * out_text with pv_text_free.
+ */
+PV_API pv_status pv_photo_apply_xmp(pv_photo *photo, const char *path,
+                                    const char *text, int32_t lenient,
+                                    pv_text *out_info);
+PV_API pv_status pv_photo_xmp_packet(pv_photo *photo, pv_text *out_text);
+/*
+ * Returns the current EditSession recipe's full saved form via Recipe::to_json
+ * as an owned UTF-8 JSON pv_text (usable as recipe_json in
+ * pv_renderer_render_output_recipe_json). Free with pv_text_free.
+ */
+PV_API pv_status pv_photo_recipe_json(pv_photo *photo, pv_text *out_text);
+PV_API pv_status pv_text_free(pv_text *text);
 
 PV_API pv_status pv_frame_free(pv_frame *frame);
 

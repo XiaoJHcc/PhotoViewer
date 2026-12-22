@@ -63,11 +63,12 @@ artifacts/                    # 本机验收证据与可再生产物（报告/�
 | | [PhotoViewer/Core/Color/](PhotoViewer/Core/Color/AGENTS.md) | 色彩标签映射、JPEG 色域嗅探与线性/显示编码转换 |
 | | [PhotoViewer/Core/Decoding/](PhotoViewer/Core/Decoding/AGENTS.md) | 解码调度、Skia 编解码、HEIF/RAW/展示解码端口与增强/直方图 |
 | | [PhotoViewer/Core/Exif/](PhotoViewer/Core/Exif/AGENTS.md) | EXIF/XMP 读取、容器只读适配、原位安全改写与 Sony 解密 |
-| | [PhotoViewer/Core/RawDevelop/](PhotoViewer/Core/RawDevelop/AGENTS.md) | DCP 语义指纹、LCP MD5、本地 Profile 目录与备份包 |
+| | [PhotoViewer/Core/RawDevelop/](PhotoViewer/Core/RawDevelop/AGENTS.md) | DCP 语义指纹、LCP MD5、本地 Profile 目录与备份包、RAW 调色原生引擎端口与内存客户端 |
 | **B2** | [PhotoViewer/Core/Library/](PhotoViewer/Core/Library/AGENTS.md) | 照片目录领域实体：`ImageFile`、`PhotoGroupMap` 与列表缩略图端口 |
 | | [PhotoViewer/Core/Image/](PhotoViewer/Core/Image/AGENTS.md) | 展示缓存、加载会话、纯代理预取、缩略图服务与分析图租约 |
 | | [PhotoViewer/Core/Rating/](PhotoViewer/Core/Rating/AGENTS.md) | 全来源评分事务、主屏评分协调器与星级同步引擎 |
 | | [PhotoViewer/Core/AI/](PhotoViewer/Core/AI/AGENTS.md) | CV 网格、抖动判定与分析缓存；AI 版含 DINOv3 提取、索引与相似聚类 |
+| | [PhotoViewer/Core/RawDevelopSession/](PhotoViewer/Core/RawDevelopSession/AGENTS.md) | RAW 调色单窗会话、D4 只读保护、sidecar 写回扇出、导出队列与渲染防抖 |
 | **B3** | [PhotoViewer/Bootstrap/](PhotoViewer/Bootstrap/AGENTS.md) | 强类型 17 槽启动装配：平台端口注册、装配自检与冻结 |
 | | [PhotoViewer/ViewModels/Hosting/](PhotoViewer/ViewModels/Hosting/AGENTS.md) | 由四端实现的宿主端口：外部打开通道、原生窗口/设置展示器与草稿会话 |
 | | [PhotoViewer/ViewModels/Settings/](PhotoViewer/ViewModels/Settings/AGENTS.md) | 设置页视图模型（partial 分文件）与展示失效白名单 |

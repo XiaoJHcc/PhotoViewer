@@ -47,6 +47,9 @@ fn frame_c_layout_matches_header_offsets() {
         assert_eq!(offset_of!(pv_frame, capacity), 32);
         assert_eq!(offset_of!(pv_frame, flags), 40);
         assert_eq!(size_of::<pv_export_options>(), 24);
+        assert_eq!(size_of::<pv_text>(), 16);
+        assert_eq!(offset_of!(pv_text, data), 0);
+        assert_eq!(offset_of!(pv_text, len), 8);
     }
 }
 
@@ -627,5 +630,638 @@ fn photo_edit_render_and_export_work_end_to_end_and_free_cleanly() {
         assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
         assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
         assert_eq!(pv_cancel_destroy(cancel), PV_STATUS_OK);
+    }
+}
+
+fn text_to_string(t: &pv_text) -> String {
+    assert!(!t.data.is_null());
+    unsafe {
+        let bytes = std::slice::from_raw_parts(t.data.cast::<u8>(), t.len);
+        assert_eq!(t.data.cast::<u8>().add(t.len).read(), 0);
+        std::str::from_utf8(bytes).unwrap().to_owned()
+    }
+}
+
+#[test]
+fn xmp_apply_and_packet_round_trip_via_abi_and_free_text() {
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), ptr::null_mut(), &mut photo),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+
+        assert_eq!(
+            pv_photo_xmp_packet(photo, ptr::null_mut()),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(pv_text_free(ptr::null_mut()), PV_STATUS_INVALID_ARGUMENT);
+
+        let missing = c"/nonexistent-pv-sidecar-dir/photo.ARW.xmp";
+        let sidecar = csidecar(r#"crs:Exposure2012="0.65""#);
+        let mut info = pv_text::empty();
+        assert_eq!(
+            pv_photo_apply_xmp(photo, missing.as_ptr(), sidecar.as_ptr(), 0, &mut info,),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        let info_json = text_to_string(&info);
+        assert_eq!(
+            info_json,
+            "{\"skipped\":[],\"warnings\":[],\"substitute\":null}"
+        );
+        assert_eq!(pv_text_free(&mut info), PV_STATUS_OK);
+        assert!(info.data.is_null() && info.len == 0);
+        assert_eq!(pv_text_free(&mut info), PV_STATUS_INVALID_ARGUMENT);
+
+        let mut exposure = 0.0f32;
+        assert_eq!(
+            pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut exposure),
+            PV_STATUS_OK
+        );
+        assert!((exposure - 0.65).abs() < 1e-4, "exposure {exposure}");
+
+        let mut packet_text = pv_text::empty();
+        assert_eq!(pv_photo_xmp_packet(photo, &mut packet_text), PV_STATUS_OK);
+        let packet_str = text_to_string(&packet_text);
+        assert!(packet_text.len == packet_str.len());
+        assert!(packet_str.contains("Exposure"), "{packet_str}");
+        assert!(packet_str.contains("RawFileName"), "{packet_str}");
+        assert_eq!(pv_text_free(&mut packet_text), PV_STATUS_OK);
+        let packet_c = cstr(&packet_str);
+
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), exposure + 1.5),
+            PV_STATUS_OK
+        );
+        assert_eq!(
+            pv_photo_apply_xmp(photo, ptr::null(), packet_c.as_ptr(), 0, &mut info,),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        assert_eq!(pv_text_free(&mut info), PV_STATUS_OK);
+        let mut restored = 0.0f32;
+        assert_eq!(
+            pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut restored),
+            PV_STATUS_OK
+        );
+        assert!(
+            (restored - exposure).abs() < 1e-4,
+            "{restored} != {exposure}"
+        );
+        let mut can_undo = 1;
+        assert_eq!(pv_photo_can_undo(photo, &mut can_undo), PV_STATUS_OK);
+        assert_eq!(can_undo, 0, "EditSession must be reset on apply");
+
+        let lenient_sidecar = csidecar(r#"crs:Exposure2012="0.5" crs:PerspectiveUpright="3""#);
+        assert_eq!(
+            pv_photo_apply_xmp(
+                photo,
+                missing.as_ptr(),
+                lenient_sidecar.as_ptr(),
+                1,
+                &mut info,
+            ),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        let lenient_json = text_to_string(&info);
+        assert!(lenient_json.starts_with("{\"skipped\":"), "{lenient_json}");
+        assert!(!lenient_json.contains("\"warnings\":[]"), "{lenient_json}");
+        assert!(
+            lenient_json.contains("PerspectiveUpright"),
+            "{lenient_json}"
+        );
+        assert!(lenient_json.contains("\"substitute\":"), "{lenient_json}");
+        assert_eq!(pv_text_free(&mut info), PV_STATUS_OK);
+
+        assert_eq!(
+            pv_photo_apply_xmp(photo, ptr::null(), ptr::null(), 0, &mut info),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert!(info.data.is_null());
+        assert_eq!(
+            pv_photo_apply_xmp(photo, ptr::null(), sidecar.as_ptr(), 7, &mut info),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert!(info.data.is_null());
+
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
+    }
+}
+
+fn csidecar(attrs: &str) -> CString {
+    cstr(&format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" {attrs}/></rdf:RDF></x:xmpmeta>"#
+    ))
+}
+
+#[test]
+fn parameter_gesture_steps_undo_once_and_release_starts_new_step() {
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), ptr::null_mut(), &mut photo),
+            PV_STATUS_OK
+        );
+
+        let mut initial = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut initial);
+
+        assert_eq!(
+            pv_photo_set_parameter_gesture(
+                photo,
+                c"exposure".as_ptr(),
+                initial + 0.2,
+                PV_GESTURE_HELD,
+            ),
+            PV_STATUS_OK
+        );
+        assert_eq!(
+            pv_photo_set_parameter_gesture(
+                photo,
+                c"exposure".as_ptr(),
+                initial + 0.4,
+                PV_GESTURE_HELD,
+            ),
+            PV_STATUS_OK
+        );
+        assert_eq!(
+            pv_photo_set_parameter_gesture(photo, c"exposure".as_ptr(), initial, 99),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+
+        assert_eq!(pv_photo_release_gesture(photo), PV_STATUS_OK);
+        assert_eq!(pv_photo_release_gesture(photo), PV_STATUS_OK);
+
+        let mut changed = 0;
+        assert_eq!(pv_photo_undo(photo, &mut changed), PV_STATUS_OK);
+        assert_eq!(changed, 1);
+        let mut value = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut value);
+        assert!(
+            (value - initial).abs() < 1e-4,
+            "held sequence must undo in one step: {value}"
+        );
+        assert_eq!(pv_photo_redo(photo, &mut changed), PV_STATUS_OK);
+        assert_eq!(changed, 1);
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut value);
+        assert!((value - (initial + 0.4)).abs() < 1e-4);
+
+        assert_eq!(
+            pv_photo_set_parameter_gesture(
+                photo,
+                c"exposure".as_ptr(),
+                initial + 0.6,
+                PV_GESTURE_RELEASED,
+            ),
+            PV_STATUS_OK
+        );
+        assert_eq!(pv_photo_undo(photo, &mut changed), PV_STATUS_OK);
+        assert_eq!(changed, 1);
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut value);
+        assert!(
+            (value - (initial + 0.4)).abs() < 1e-4,
+            "edit after Released gesture must be a separate step: {value}"
+        );
+
+        assert_eq!(
+            pv_photo_release_gesture(ptr::null_mut()),
+            PV_STATUS_INVALID_HANDLE
+        );
+        assert_eq!(
+            pv_photo_set_parameter_gesture(
+                ptr::null_mut(),
+                c"exposure".as_ptr(),
+                0.1,
+                PV_GESTURE_HELD,
+            ),
+            PV_STATUS_INVALID_HANDLE
+        );
+
+        let mut image = ptr::null_mut();
+        assert_eq!(
+            pv_image_decode_full(photo, ptr::null_mut(), &mut image),
+            PV_STATUS_OK
+        );
+        let (mut w, mut h) = (0u32, 0u32);
+        assert_eq!(pv_image_stats(image, &mut w, &mut h), PV_STATUS_OK);
+        assert_eq!((w, h), (64, 48));
+        assert_eq!(
+            pv_image_stats(image, ptr::null_mut(), &mut h),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            pv_image_stats(image, &mut w, ptr::null_mut()),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            pv_image_stats(ptr::null_mut(), &mut w, &mut h),
+            PV_STATUS_INVALID_HANDLE
+        );
+
+        assert_eq!(pv_image_destroy(image), PV_STATUS_OK);
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
+    }
+}
+
+#[test]
+fn recipe_json_snapshot_render_preserves_session_and_history() {
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), ptr::null_mut(), &mut photo),
+            PV_STATUS_OK
+        );
+
+        let mut exposure0 = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut exposure0);
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), exposure0 + 0.3),
+            PV_STATUS_OK
+        );
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), exposure0 + 0.6),
+            PV_STATUS_OK
+        );
+
+        let mut json_text = pv_text::empty();
+        assert_eq!(
+            pv_photo_recipe_json(photo, ptr::null_mut()),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(pv_photo_recipe_json(photo, &mut json_text), PV_STATUS_OK);
+        let json_str = text_to_string(&json_text);
+        assert!(rawmakase_core::Recipe::from_json(&json_str).is_ok());
+        let snap_json_c = cstr(&json_str);
+        assert_eq!(pv_text_free(&mut json_text), PV_STATUS_OK);
+        assert_eq!(pv_text_free(&mut json_text), PV_STATUS_INVALID_ARGUMENT);
+
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), exposure0 + 1.0),
+            PV_STATUS_OK
+        );
+        let mut current_before = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut current_before);
+        assert!((current_before - (exposure0 + 1.0)).abs() < 1e-4);
+        let mut can_undo_before = 0;
+        assert_eq!(pv_photo_can_undo(photo, &mut can_undo_before), PV_STATUS_OK);
+        assert_eq!(can_undo_before, 1);
+
+        let mut image = ptr::null_mut();
+        assert_eq!(
+            pv_image_decode_full(photo, ptr::null_mut(), &mut image),
+            PV_STATUS_OK
+        );
+        let mut renderer = ptr::null_mut();
+        assert_eq!(pv_renderer_create(ctx, &mut renderer), PV_STATUS_OK);
+
+        let mut frame = pv_frame::empty();
+        assert_eq!(
+            pv_renderer_render_output_recipe_json(
+                renderer,
+                photo,
+                image,
+                snap_json_c.as_ptr(),
+                PV_VIEW_FIT,
+                32,
+                0,
+                0,
+                0,
+                PV_RENDER_OUTPUT_LINEAR_SCRGB_RGBA16_FLOAT,
+                ptr::null_mut(),
+                &mut frame,
+            ),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        assert!(frame.width > 0 && frame.height > 0);
+        assert_eq!(frame.channels, 4);
+        assert_eq!(frame.sample_format, PV_SAMPLE_F16_BITS);
+        assert_eq!(frame.len, u64::from(frame.width * frame.height * 4));
+        assert_eq!(pv_frame_free(&mut frame), PV_STATUS_OK);
+
+        let mut current_after = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut current_after);
+        assert!((current_after - current_before).abs() < 1e-6);
+        let mut can_undo_after = 0;
+        assert_eq!(pv_photo_can_undo(photo, &mut can_undo_after), PV_STATUS_OK);
+        assert_eq!(can_undo_after, can_undo_before);
+
+        let mut changed = 0;
+        assert_eq!(pv_photo_undo(photo, &mut changed), PV_STATUS_OK);
+        assert_eq!(changed, 1);
+        let mut after_undo = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut after_undo);
+        assert!(
+            (after_undo - (exposure0 + 0.6)).abs() < 1e-4,
+            "history step count changed by snapshot render: {after_undo}"
+        );
+
+        let bad_json = c"{not a recipe json";
+        assert_ne!(
+            pv_renderer_render_output_recipe_json(
+                renderer,
+                photo,
+                image,
+                bad_json.as_ptr(),
+                PV_VIEW_FIT,
+                32,
+                0,
+                0,
+                0,
+                PV_RENDER_OUTPUT_LINEAR_SCRGB_RGBA16_FLOAT,
+                ptr::null_mut(),
+                &mut frame,
+            ),
+            PV_STATUS_OK
+        );
+        assert!(frame.data.is_null());
+        assert_eq!(
+            pv_renderer_render_output_recipe_json(
+                renderer,
+                photo,
+                image,
+                ptr::null(),
+                PV_VIEW_FIT,
+                32,
+                0,
+                0,
+                0,
+                PV_RENDER_OUTPUT_LINEAR_SCRGB_RGBA16_FLOAT,
+                ptr::null_mut(),
+                &mut frame,
+            ),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert!(frame.data.is_null());
+
+        assert_eq!(pv_renderer_destroy(renderer), PV_STATUS_OK);
+        assert_eq!(pv_image_destroy(image), PV_STATUS_OK);
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
+    }
+}
+
+#[test]
+fn export_run_recipe_json_preserves_session_history_and_writes_files() {
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), ptr::null_mut(), &mut photo),
+            PV_STATUS_OK
+        );
+        let mut image = ptr::null_mut();
+        assert_eq!(
+            pv_image_decode_full(photo, ptr::null_mut(), &mut image),
+            PV_STATUS_OK
+        );
+
+        let mut base_exposure = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut base_exposure);
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), base_exposure + 0.3),
+            PV_STATUS_OK
+        );
+
+        let mut json_text = pv_text::empty();
+        assert_eq!(pv_photo_recipe_json(photo, &mut json_text), PV_STATUS_OK);
+        let snap_json = cstr(&text_to_string(&json_text));
+        assert_eq!(pv_text_free(&mut json_text), PV_STATUS_OK);
+
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"exposure".as_ptr(), base_exposure + 0.8),
+            PV_STATUS_OK
+        );
+        let mut session_exposure = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut session_exposure);
+
+        let jpg_path = dir.path().join("queued-snapshot.jpg");
+        let jpg_c = cstr(jpg_path.to_str().unwrap());
+        let opts = pv_export_options {
+            format: PV_EXPORT_JPEG,
+            quality: 88,
+            long_edge: 32,
+            replace: 0,
+            capture: 1,
+            develop: 1,
+        };
+        let mut export = ptr::null_mut();
+        assert_eq!(
+            pv_export_create(jpg_c.as_ptr(), &opts, &mut export),
+            PV_STATUS_OK
+        );
+        let (mut w, mut h) = (0u32, 0u32);
+        assert_eq!(
+            pv_export_run_recipe_json(
+                export,
+                photo,
+                image,
+                snap_json.as_ptr(),
+                ptr::null_mut(),
+                &mut w,
+                &mut h,
+            ),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        assert_eq!((w, h), (32, 24));
+        assert!(std::fs::metadata(&jpg_path).unwrap().len() > 0);
+        assert_eq!(pv_export_destroy(export), PV_STATUS_OK);
+
+        let tiff_path = dir.path().join("queued-export-no-image.tiff");
+        let tiff_c = cstr(tiff_path.to_str().unwrap());
+        let tiff_opts = pv_export_options {
+            format: PV_EXPORT_TIFF,
+            quality: 90,
+            long_edge: 0,
+            replace: 0,
+            capture: 1,
+            develop: 1,
+        };
+        assert_eq!(
+            pv_export_create(tiff_c.as_ptr(), &tiff_opts, &mut export),
+            PV_STATUS_OK
+        );
+        assert_eq!(
+            pv_export_run_recipe_json(
+                export,
+                photo,
+                ptr::null_mut(),
+                snap_json.as_ptr(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            ),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        assert!(std::fs::metadata(&tiff_path).unwrap().len() > 0);
+
+        let never_path = dir.path().join("never-written.jpg");
+        let never_c = cstr(never_path.to_str().unwrap());
+        assert_eq!(pv_export_destroy(export), PV_STATUS_OK);
+        assert_eq!(
+            pv_export_create(never_c.as_ptr(), &opts, &mut export),
+            PV_STATUS_OK
+        );
+        let bad_json = c"{broken json";
+        assert_ne!(
+            pv_export_run_recipe_json(
+                export,
+                photo,
+                image,
+                bad_json.as_ptr(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            ),
+            PV_STATUS_OK
+        );
+        assert!(!never_path.exists());
+        assert_eq!(pv_export_destroy(export), PV_STATUS_OK);
+
+        let mut after_exposure = 0.0f32;
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut after_exposure);
+        assert!(
+            (after_exposure - session_exposure).abs() < 1e-6,
+            "session parameter changed by snapshot export: {after_exposure}"
+        );
+        let mut changed = 0;
+        assert_eq!(pv_photo_undo(photo, &mut changed), PV_STATUS_OK);
+        assert_eq!(changed, 1);
+        pv_photo_get_parameter(photo, c"exposure".as_ptr(), &mut after_exposure);
+        assert!(
+            (after_exposure - (base_exposure + 0.3)).abs() < 1e-4,
+            "History changed by snapshot export: {after_exposure}"
+        );
+
+        assert_eq!(pv_image_destroy(image), PV_STATUS_OK);
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
+    }
+}
+
+#[test]
+fn cancel_reset_allows_reusing_handle_for_next_task() {
+    unsafe {
+        let mut cancel = ptr::null_mut();
+        assert_eq!(pv_cancel_create(&mut cancel), PV_STATUS_OK);
+        assert_eq!(pv_cancel_request(cancel), PV_STATUS_OK);
+        let mut state = 0;
+        assert_eq!(pv_cancel_is_cancelled(cancel, &mut state), PV_STATUS_OK);
+        assert_eq!(state, 1);
+
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), cancel, &mut photo),
+            PV_STATUS_CANCELLED
+        );
+        assert!(photo.is_null());
+
+        assert_eq!(pv_cancel_reset(cancel), PV_STATUS_OK);
+        assert_eq!(pv_cancel_is_cancelled(cancel, &mut state), PV_STATUS_OK);
+        assert_eq!(state, 0);
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), cancel, &mut photo),
+            PV_STATUS_OK,
+            "{}",
+            last_error_text()
+        );
+        assert!(!photo.is_null());
+
+        let mut image = ptr::null_mut();
+        assert_eq!(
+            pv_image_decode_full(photo, cancel, &mut image),
+            PV_STATUS_OK
+        );
+        assert_eq!(pv_cancel_reset(ptr::null_mut()), PV_STATUS_INVALID_HANDLE);
+
+        assert_eq!(pv_image_destroy(image), PV_STATUS_OK);
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_cancel_destroy(cancel), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
+    }
+}
+
+#[test]
+fn uses_ai_denoise_distinguishes_switch_from_default_amount() {
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let png_path = write_test_png(dir.path());
+        let path = cstr(png_path.to_str().unwrap());
+        let ctx = make_context(PV_GPU_OFF);
+        let mut photo = ptr::null_mut();
+        assert_eq!(
+            pv_photo_open(ctx, path.as_ptr(), ptr::null_mut(), &mut photo),
+            PV_STATUS_OK
+        );
+
+        let mut amount = 0.0f32;
+        assert_eq!(
+            pv_photo_get_parameter(photo, c"ai_denoise_amount".as_ptr(), &mut amount),
+            PV_STATUS_OK
+        );
+        assert!((amount - 0.5).abs() < 1e-5, "default amount {amount}");
+
+        let mut uses = -1;
+        assert_eq!(pv_photo_uses_ai_denoise(photo, &mut uses), PV_STATUS_OK);
+        assert_eq!(
+            uses, 0,
+            "disabled switch must not report uses_ai_denoise even at default Amount 0.5"
+        );
+
+        assert_eq!(
+            pv_photo_set_parameter(photo, c"ai_denoise_amount".as_ptr(), 0.75),
+            PV_STATUS_OK
+        );
+        assert_eq!(pv_photo_uses_ai_denoise(photo, &mut uses), PV_STATUS_OK);
+        assert_eq!(
+            uses, 0,
+            "raising Amount alone while disabled still does not use AI Denoise"
+        );
+
+        assert_eq!(
+            pv_photo_uses_ai_denoise(photo, ptr::null_mut()),
+            PV_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(
+            pv_photo_uses_ai_denoise(ptr::null_mut(), &mut uses),
+            PV_STATUS_INVALID_HANDLE
+        );
+
+        assert_eq!(pv_photo_destroy(photo), PV_STATUS_OK);
+        assert_eq!(pv_context_destroy(ctx), PV_STATUS_OK);
     }
 }

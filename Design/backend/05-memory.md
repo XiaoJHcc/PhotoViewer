@@ -67,6 +67,7 @@
 | 硬件 HEVC 会话池（Windows / Android） | 有上限的常驻池，空闲回收 | 释放空闲会话 | 释放全部可释放会话 | 释放全部非在解会话 |
 | `FastHeifDecoder` | 全并发 | 保持（P0 优先、后台让位） | 释放空闲上下文，收窄后台并行度 | 释放全部空闲上下文，拒绝非 P0 预留 |
 | RAW 开发源缓存（Windows） | 有上限的短时保留 | 清空并停止保留 | 同 `Caution` | 同 `Caution` |
+| RAW 调色 Renderer（`RawDevelopMemoryClient`） | 维持解码图像、Renderer 与当前帧 | 仅记账，保持 Renderer 常驻 | 非阻塞投递单飞 drop 请求，由会话 worker 串行销毁 Renderer（下次渲染惰性重建） | 同 `Warning` |
 | 预取与调度（`BitmapPrefetcher` / `DecodeScheduler`） | 全窗口代理预载，全配置并发 | 窗口收窄至 `±3` | 取消在途预载轮次并暂停，后台并发降为 `1` | 暂停全部预载，只推进 P0 |
 | 分析与推理（`AnalysisResultCache` / `DinoFeatureCache` / `ShakeFlagService` / 推理会话） | 正常缓存，会话常驻 | 保持 | 清空进程内分析、特征与抖动缓存，待在途推理退出临界区后卸载推理会话 | 同 `Warning` |
 | 展示编码策略（iOS） | 代理 `RgbaF16` | 代理 `RgbaF16` | 代理降为 8 位 Display P3 | 同 `Warning` |

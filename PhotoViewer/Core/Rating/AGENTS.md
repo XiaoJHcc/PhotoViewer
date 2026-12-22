@@ -19,7 +19,7 @@
 | 文件 | 职责 |
 |---|---|
 | [RatingService.cs](RatingService.cs) | 评分写入事务入口 `SetRatingAsync`：按 `PhotoGroup.Id` 串行、STOR-09 物理锁与锁内目标集合复核重试、预检、固定写序、逆序补偿与写后回读。 |
-| [PhotoRatingCoordinator.cs](PhotoRatingCoordinator.cs) | 主屏评分协调器公开编排：请求序号与 latest-wins 取代闸、组解析、写后真值刷新与状态投影。 |
+| [PhotoRatingCoordinator.cs](PhotoRatingCoordinator.cs) | 主屏评分协调器公开编排：请求序号与 latest-wins 取代闸、组解析、写后真值刷新与状态投影、`RefreshAfterSidecarWriteAsync`（调色 sidecar 写后先锁内等待在途评分写代际清空再分配刷新代际，链接调用方与目录令牌脱离索引后台重读与代际守卫发布，索引经 `RatingSidecarIndex.Replace` 原子替换）。 |
 | [PhotoRatingCoordinator.Execution.cs](PhotoRatingCoordinator.Execution.cs) | 协调器执行层：文件评分事务、`library.db` 写库与只读回退、`features.db` 评分快照同步、只读来源补齐与失败恢复。 |
 | [PhotoRatingCoordinatorPorts.cs](PhotoRatingCoordinatorPorts.cs) | 协调器端口：`IRatingGroupSource` / `IRatingSourceContext` / `IRatingSettings` / `IRatingProjectionSink`，由 B3 组合根实现。 |
 | [Sync/RatingSyncWorkspaceBuilder.cs](Sync/RatingSyncWorkspaceBuilder.cs) | 星级同步工作区（`Sync`）：扫描目标作用域、L1–L3 身份归并逻辑行与收集磁盘/库真值。 |

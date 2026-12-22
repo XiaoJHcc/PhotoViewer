@@ -93,6 +93,29 @@ public sealed class RatingSidecarIndex
         }
     }
 
+    /// <summary>
+    /// 原子替换同 stem 的 sidecar 引用：无论 <see cref="IFileRef.StorageId"/> 是否与旧条目相同，
+    /// 都写入新引用并推进 <see cref="Version"/>，供写后刷新让在途读取感知同身份句柄替换。
+    /// 共享的 <see cref="Empty"/> 上为安全空操作。
+    /// </summary>
+    /// <returns>传入的是可收录的 <c>.xmp</c> 时返回 true。</returns>
+    public bool Replace(Storage.IFileRef file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (_readOnly) return false;
+        if (!string.Equals(Path.GetExtension(file.Name), ".xmp", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var stem = Path.GetFileNameWithoutExtension(file.Name);
+        if (string.IsNullOrEmpty(stem)) return false;
+
+        lock (_gate)
+        {
+            _byStem[stem] = file;
+            Interlocked.Increment(ref _version);
+            return true;
+        }
+    }
+
     /// <summary>按 sidecar 文件移除索引条目；当前条目不是该文件时不做任何修改。</summary>
     /// <returns>确实移除了该 sidecar 时返回 true。</returns>
     public bool Remove(Storage.IFileRef file)

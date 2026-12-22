@@ -50,7 +50,7 @@
 | **RD-M0** | 前置契约、合规与 UI 报审锁定 | 拍板 D1–D7 架构/规范/合规决策、单列窗口 UI 行为报审、修订 `SCOPE-05` 与 `Design/backend/`、补验 ACR 交互 Done 写回 | 共享规范 | 进行中：规范、新建基线 ACR 读取与合规实施已过，ACR Done 待收口 |
 | **RD-M1** | XMP 互通、指纹与并发底座 | 物理 `StorageId` 事务锁、纯 C# DCP/LCP 校验、`Core.Exif` 补丁式/安全序列化 XMP 读写器与完整新建基线、仓库内可复现测试集 | 共享纯 C# | 完成 |
 | **RD-M2** | Rust Fork、F16 输出与双端准入 | 解决 GPL-3.0 两表合规、Sony `0x7037` 修复、CPU+GPU F16/P3 输出、全 `catch_unwind` C ABI、Windows DX12 准入 PoC、多品牌量化像素回归 | macOS（Windows 过 PoC 准入） | 完成（macOS；Windows DX12 PoC 未实证） |
-| **RD-M3** | 共享会话、内存纳管与无头闭环 | `IMemoryClient` 纳管（Apple `phys_footprint` 口径）、`IFileMaterializer` 衔接、编辑会话与导出队列、独立 VM 与无头集成测试 | 共享 B1–B3 | 待启动 |
+| **RD-M3** | 共享会话、内存纳管与无头闭环 | `IMemoryClient` 纳管（Apple `phys_footprint` 口径）、`IFileMaterializer` 衔接、编辑会话与导出队列、独立 VM 与无头集成测试 | 共享 B1–B3 | 完成 |
 | **RD-M4** | 桌面端独立调色窗口 | macOS 独立原生窗（Windows 若过 `RD-M2` 门禁则并行，否则单列跟进）+ F16 广色域画布 + 设置页 Profile 导入；按 `M4a` → `M4b` 分批开放 | macOS（Windows 条件并行） | 待启动 |
 | **RD-M5** | 移动端延伸与高阶演进 | iPadOS / Android 真机内存与 Vulkan/SAF 验收、移动端全屏模态 UI 设计；按需评估共享纹理、局部蒙版、HDR、`.acr` 基底 | iPadOS / Android / 全端 | 待规划 |
 
@@ -137,6 +137,7 @@
   3. **缓存失效扇出**：sidecar 落盘成功后失效 `SessionMetadataCache` / `IoMetadataCacheDatabase`，推进 `RatingSidecarIndex`，带代际守卫刷新主屏组来源状态。
   4. **独立视图模型与宿主端口（B3）**：`ViewModels.RawDevelop`（零反向依赖 `ViewModels.Main`）+ `IRawDevelopWindowPresenter`。
 - **验收门禁**：无头集成测试全通（开 ARW → 读 XMP → 只读检查 → 调参数 → F16 渲染 → 写回 XMP → 导出 → 关会话内存归零）；`CoreContractCheck` 双版 0 FAIL。
+- **验收结果**：双版契约 standard 4735 / AI 4771 PASS、0 FAIL，Windows 类型检查通过；生产原生会话双版 10 项全过。保存仅写打开后真实增量，原 `CameraProfile` 与全部非目标标量保留，无 XMP 标量映射的参数变更明确拒绝；无 sidecar 新建、取消关闭、FIFO 快照导出、真实物化只读与租约释放均通过。Full 与中心 64×48 Region mean |Δ| 2.384e-7；生产会话释放后 `phys_footprint` 增量 0.09–0.13 MiB。AI 开关关闭时默认 Amount 不阻断导出，启用时明确拒绝。
 
 ### `RD-M4`：桌面端独立调色窗口（UI 迭代落地）
 > 具体控件布局、令牌与交互规范在进入本阶段前补齐 `Design/spec/raw-develop.md` 后实施。

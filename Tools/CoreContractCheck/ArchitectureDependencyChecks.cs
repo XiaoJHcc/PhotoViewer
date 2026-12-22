@@ -52,11 +52,13 @@ internal static class ArchitectureDependencyChecks
         new("PhotoViewer.Core.Rating", Layer.B2),
         new("PhotoViewer.Core.Rating.Sync", Layer.B2),
         new("PhotoViewer.Core.AI", Layer.B2),
+        new("PhotoViewer.Core.RawDevelopSession", Layer.B2),
 
         new("PhotoViewer.Bootstrap", Layer.B3),
         new("PhotoViewer.ViewModels", Layer.B3),
         new("PhotoViewer.ViewModels.Analysis", Layer.B3),
         new("PhotoViewer.ViewModels.Hosting", Layer.B3),
+        new("PhotoViewer.ViewModels.RawDevelop", Layer.B3),
 
         new("PhotoViewer.Apple", Layer.B4),
         new("PhotoViewer.Shared", Layer.B4),
@@ -202,7 +204,7 @@ internal static class ArchitectureDependencyChecks
     private static void ViewModelNamespaceEdgeChecks(Checks c, ScanResult scan)
     {
         c.Section("APP-03 主屏命名空间反向边");
-        foreach (var source in new[] { "PhotoViewer.ViewModels.Main.File", "PhotoViewer.ViewModels.Tools" })
+        foreach (var source in new[] { "PhotoViewer.ViewModels.Main.File", "PhotoViewer.ViewModels.Tools", "PhotoViewer.ViewModels.RawDevelop" })
         {
             var edges = scan.Edges
                 .Where(edge => edge.SourceNamespace == source

@@ -10,6 +10,7 @@
 mod frame;
 mod handles;
 mod status;
+mod text;
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ pub use status::{
     PV_STATUS_INVALID_HANDLE, PV_STATUS_MISSING, PV_STATUS_NOT_OPEN, PV_STATUS_OK, PV_STATUS_PANIC,
     PV_STATUS_UNSUPPORTED,
 };
+pub use text::pv_text;
 
 use frame::{free_frame, view_from_raw};
 use handles::{
@@ -45,9 +47,13 @@ use std::path::PathBuf;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use text::{apply_info_json, free_text};
 
 pub const PV_GPU_DEFAULT: i32 = 0;
 pub const PV_GPU_OFF: i32 = 1;
+
+pub const PV_GESTURE_HELD: i32 = 0;
+pub const PV_GESTURE_RELEASED: i32 = 1;
 
 pub const PV_EXPORT_JPEG: i32 = 0;
 pub const PV_EXPORT_TIFF: i32 = 1;
@@ -200,6 +206,15 @@ pub unsafe extern "C" fn pv_cancel_request(cancel: *mut pv_cancel) -> i32 {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_cancel_reset(cancel: *mut pv_cancel) -> i32 {
+    ffi_status(|| {
+        let inner = lookup::<CancelInner>(opaque_ptr(cancel), HandleTag::Cancel)?;
+        inner.flag.store(false, Ordering::Relaxed);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pv_cancel_is_cancelled(
     cancel: *mut pv_cancel,
     out_value: *mut i32,
@@ -243,6 +258,7 @@ pub unsafe extern "C" fn pv_photo_open(
         let handle = insert_handle(
             HandleTag::Photo,
             PhotoInner {
+                context: ctx.context.clone(),
                 photo,
                 session: Mutex::new(EditSession::new(recipe)),
             },
@@ -279,24 +295,77 @@ pub unsafe extern "C" fn pv_photo_get_parameter(
     })
 }
 
+unsafe fn set_parameter_with_gesture(
+    photo: *mut pv_photo,
+    name: *const c_char,
+    value: f32,
+    gesture: Gesture,
+) -> PvResult<()> {
+    let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+    let name_str = unsafe { read_nonempty_string(name, "name")? };
+    let parameter = Parameter::named(&name_str).ok_or_else(|| {
+        PvFailure::invalid_argument(format!("unknown parameter name '{name_str}'"))
+    })?;
+    let mut session = lock_session(&inner.session);
+    session
+        .edit(gesture, |recipe| inner.photo.set(recipe, parameter, value))
+        .map_err(PvFailure::from)
+}
+
+fn gesture_from_raw(gesture: i32) -> PvResult<Gesture> {
+    match gesture {
+        PV_GESTURE_HELD => Ok(Gesture::Held),
+        PV_GESTURE_RELEASED => Ok(Gesture::Released),
+        other => Err(PvFailure::invalid_argument(format!(
+            "gesture must be 0 (Held) or 1 (Released), got {other}"
+        ))),
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pv_photo_set_parameter(
     photo: *mut pv_photo,
     name: *const c_char,
     value: f32,
 ) -> i32 {
+    ffi_status(|| unsafe { set_parameter_with_gesture(photo, name, value, Gesture::Released) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_set_parameter_gesture(
+    photo: *mut pv_photo,
+    name: *const c_char,
+    value: f32,
+    gesture: i32,
+) -> i32 {
+    ffi_status(|| {
+        let gesture = gesture_from_raw(gesture)?;
+        unsafe { set_parameter_with_gesture(photo, name, value, gesture) }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_release_gesture(photo: *mut pv_photo) -> i32 {
     ffi_status(|| {
         let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
-        let name_str = unsafe { read_nonempty_string(name, "name")? };
-        let parameter = Parameter::named(&name_str).ok_or_else(|| {
-            PvFailure::invalid_argument(format!("unknown parameter name '{name_str}'"))
-        })?;
-        let mut session = lock_session(&inner.session);
-        session
-            .edit(Gesture::Released, |recipe| {
-                inner.photo.set(recipe, parameter, value)
-            })
-            .map_err(PvFailure::from)
+        lock_session(&inner.session).release();
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_uses_ai_denoise(
+    photo: *mut pv_photo,
+    out_value: *mut i32,
+) -> i32 {
+    ffi_status(|| {
+        if out_value.is_null() {
+            return Err(PvFailure::invalid_argument("out_value is null"));
+        }
+        let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let uses = lock_session(&inner.session).recipe().uses_ai_denoise();
+        unsafe { out_value.write(i32::from(uses)) };
+        Ok(())
     })
 }
 
@@ -382,6 +451,28 @@ pub unsafe extern "C" fn pv_image_destroy(image: *mut pv_image) -> i32 {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_image_stats(
+    image: *mut pv_image,
+    out_width: *mut u32,
+    out_height: *mut u32,
+) -> i32 {
+    ffi_status(|| {
+        if out_width.is_null() || out_height.is_null() {
+            return Err(PvFailure::invalid_argument(
+                "out_width and out_height must be non-null",
+            ));
+        }
+        let inner = lookup::<ImageInner>(opaque_ptr(image), HandleTag::Image)?;
+        let stats = inner.image.stats();
+        unsafe {
+            out_width.write(stats.width);
+            out_height.write(stats.height);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn pv_renderer_create(
     context: *mut pv_context,
     out_renderer: *mut *mut pv_renderer,
@@ -454,6 +545,55 @@ pub unsafe extern "C" fn pv_renderer_render(
     })
 }
 
+fn output_spec_from_raw(output_spec: i32) -> PvResult<(RenderOutputSpec, u32)> {
+    match output_spec {
+        PV_RENDER_OUTPUT_LINEAR_SCRGB_RGBA16_FLOAT => {
+            Ok((RenderOutputSpec::LinearScRgbRgba16Float, PV_SAMPLE_F16_BITS))
+        }
+        PV_RENDER_OUTPUT_DISPLAY_P3_RGBA16_FLOAT => {
+            Ok((RenderOutputSpec::DisplayP3Rgba16Float, PV_SAMPLE_F16_BITS))
+        }
+        PV_RENDER_OUTPUT_DISPLAY_P3_RGB16 => Ok((RenderOutputSpec::DisplayP3Rgb16, PV_SAMPLE_U16)),
+        other => Err(PvFailure::invalid_argument(format!(
+            "unknown output_spec {other}; expected 0, 1 or 2"
+        ))),
+    }
+}
+
+fn render_output_frame(
+    r: &RendererInner,
+    img: &ImageInner,
+    recipe: &rawmakase_core::Recipe,
+    view: rawmakase_core::View,
+    spec: RenderOutputSpec,
+    sample_format: u32,
+    flag: &Option<Arc<AtomicBool>>,
+) -> PvResult<pv_frame> {
+    precheck_cancel(flag)?;
+    let output = {
+        let mut renderer = lock_session(&r.renderer);
+        renderer
+            .render_output(&img.image, recipe, view, spec, core_cancel(flag))
+            .map_err(PvFailure::from)?
+    };
+    let (width, height) = (output.width(), output.height());
+    let channels = u32::try_from(output.channels())
+        .map_err(|_| PvFailure::invalid_argument("render_output channels do not fit u32"))?;
+    let flags = if output.on_gpu() {
+        PV_FRAME_FLAG_ON_GPU
+    } else {
+        0
+    };
+    pv_frame::from_u16(
+        output.into_samples16(),
+        width,
+        height,
+        channels,
+        sample_format,
+        flags,
+    )
+}
+
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn pv_renderer_render_output(
@@ -478,45 +618,45 @@ pub unsafe extern "C" fn pv_renderer_render_output(
         let p = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
         let img = lookup::<ImageInner>(opaque_ptr(image), HandleTag::Image)?;
         let view = view_from_raw(view_kind, a0, a1, a2, a3)?;
-        let (spec, sample_format) = match output_spec {
-            PV_RENDER_OUTPUT_LINEAR_SCRGB_RGBA16_FLOAT => {
-                (RenderOutputSpec::LinearScRgbRgba16Float, PV_SAMPLE_F16_BITS)
-            }
-            PV_RENDER_OUTPUT_DISPLAY_P3_RGBA16_FLOAT => {
-                (RenderOutputSpec::DisplayP3Rgba16Float, PV_SAMPLE_F16_BITS)
-            }
-            PV_RENDER_OUTPUT_DISPLAY_P3_RGB16 => (RenderOutputSpec::DisplayP3Rgb16, PV_SAMPLE_U16),
-            other => {
-                return Err(PvFailure::invalid_argument(format!(
-                    "unknown output_spec {other}; expected 0, 1 or 2"
-                )));
-            }
-        };
+        let (spec, sample_format) = output_spec_from_raw(output_spec)?;
         let flag = cancel_flag(cancel)?;
-        precheck_cancel(&flag)?;
         let recipe = p.snapshot_recipe();
-        let output = {
-            let mut renderer = lock_session(&r.renderer);
-            renderer
-                .render_output(&img.image, &recipe, view, spec, core_cancel(&flag))
-                .map_err(PvFailure::from)?
-        };
-        let (width, height) = (output.width(), output.height());
-        let channels = u32::try_from(output.channels())
-            .map_err(|_| PvFailure::invalid_argument("render_output channels do not fit u32"))?;
-        let flags = if output.on_gpu() {
-            PV_FRAME_FLAG_ON_GPU
-        } else {
-            0
-        };
-        let owned = pv_frame::from_u16(
-            output.into_samples16(),
-            width,
-            height,
-            channels,
-            sample_format,
-            flags,
-        )?;
+        let owned = render_output_frame(&r, &img, &recipe, view, spec, sample_format, &flag)?;
+        unsafe { out_frame.write(owned) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn pv_renderer_render_output_recipe_json(
+    renderer: *mut pv_renderer,
+    photo: *mut pv_photo,
+    image: *mut pv_image,
+    recipe_json: *const c_char,
+    view_kind: i32,
+    a0: u32,
+    a1: u32,
+    a2: u32,
+    a3: u32,
+    output_spec: i32,
+    cancel: *mut pv_cancel,
+    out_frame: *mut pv_frame,
+) -> i32 {
+    ffi_status(|| {
+        if out_frame.is_null() {
+            return Err(PvFailure::invalid_argument("out_frame is null"));
+        }
+        unsafe { out_frame.write(pv_frame::empty()) };
+        let r = lookup::<RendererInner>(opaque_ptr(renderer), HandleTag::Renderer)?;
+        lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let img = lookup::<ImageInner>(opaque_ptr(image), HandleTag::Image)?;
+        let json = unsafe { read_nonempty_string(recipe_json, "recipe_json")? };
+        let recipe = rawmakase_core::Recipe::from_json(&json).map_err(PvFailure::from)?;
+        let view = view_from_raw(view_kind, a0, a1, a2, a3)?;
+        let (spec, sample_format) = output_spec_from_raw(output_spec)?;
+        let flag = cancel_flag(cancel)?;
+        let owned = render_output_frame(&r, &img, &recipe, view, spec, sample_format, &flag)?;
         unsafe { out_frame.write(owned) };
         Ok(())
     })
@@ -583,6 +723,38 @@ pub unsafe extern "C" fn pv_export_destroy(export: *mut pv_export) -> i32 {
     ffi_status(|| remove_handle(opaque_ptr(export), HandleTag::Export))
 }
 
+unsafe fn run_export_with_recipe(
+    exp: &ExportInner,
+    photo: &PhotoInner,
+    img: Option<&ImageInner>,
+    recipe: &rawmakase_core::Recipe,
+    flag: &Option<Arc<AtomicBool>>,
+    out_width: *mut u32,
+    out_height: *mut u32,
+) -> PvResult<()> {
+    precheck_cancel(flag)?;
+    let exported = match img {
+        Some(image) => photo.photo.export_image(
+            &image.image,
+            recipe,
+            &exp.request,
+            core_cancel(flag),
+            |_| {},
+        ),
+        None => photo
+            .photo
+            .export(recipe, &exp.request, core_cancel(flag), |_| {}),
+    }
+    .map_err(PvFailure::from)?;
+    if !out_width.is_null() {
+        unsafe { out_width.write(exported.width) };
+    }
+    if !out_height.is_null() {
+        unsafe { out_height.write(exported.height) };
+    }
+    Ok(())
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pv_export_run(
     export: *mut pv_export,
@@ -601,29 +773,127 @@ pub unsafe extern "C" fn pv_export_run(
             Some(lookup::<ImageInner>(opaque_ptr(image), HandleTag::Image)?)
         };
         let flag = cancel_flag(cancel)?;
-        precheck_cancel(&flag)?;
         let recipe = p.snapshot_recipe();
-        let exported = match &img {
-            Some(image) => p.photo.export_image(
-                &image.image,
+        unsafe {
+            run_export_with_recipe(
+                &exp,
+                &p,
+                img.as_deref(),
                 &recipe,
-                &exp.request,
-                core_cancel(&flag),
-                |_| {},
-            ),
-            None => p
-                .photo
-                .export(&recipe, &exp.request, core_cancel(&flag), |_| {}),
+                &flag,
+                out_width,
+                out_height,
+            )
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_export_run_recipe_json(
+    export: *mut pv_export,
+    photo: *mut pv_photo,
+    image: *mut pv_image,
+    recipe_json: *const c_char,
+    cancel: *mut pv_cancel,
+    out_width: *mut u32,
+    out_height: *mut u32,
+) -> i32 {
+    ffi_status(|| {
+        let exp = lookup::<ExportInner>(opaque_ptr(export), HandleTag::Export)?;
+        let p = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let img = if image.is_null() {
+            None
+        } else {
+            Some(lookup::<ImageInner>(opaque_ptr(image), HandleTag::Image)?)
+        };
+        let json = unsafe { read_nonempty_string(recipe_json, "recipe_json")? };
+        let recipe = rawmakase_core::Recipe::from_json(&json).map_err(PvFailure::from)?;
+        let flag = cancel_flag(cancel)?;
+        unsafe {
+            run_export_with_recipe(
+                &exp,
+                &p,
+                img.as_deref(),
+                &recipe,
+                &flag,
+                out_width,
+                out_height,
+            )
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_apply_xmp(
+    photo: *mut pv_photo,
+    path: *const c_char,
+    text: *const c_char,
+    lenient: i32,
+    out_info: *mut pv_text,
+) -> i32 {
+    ffi_status(|| {
+        if out_info.is_null() {
+            return Err(PvFailure::invalid_argument("out_info is null"));
+        }
+        unsafe { out_info.write(pv_text::empty()) };
+        let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let lenient = status::flag_set(lenient, "lenient")?;
+        let xml = unsafe { read_string(text, "text")? };
+        let path_buf = if path.is_null() {
+            inner.photo.path().to_path_buf()
+        } else {
+            PathBuf::from(unsafe { read_nonempty_string(path, "path")? })
+        };
+        let preset = inner
+            .context
+            .photo_settings_from_str(&path_buf, &xml)
+            .map_err(PvFailure::from)?;
+        let base = inner.photo.adobe_default().map_err(PvFailure::from)?;
+        let applied = if lenient {
+            inner.photo.apply_settings_lenient(&base, &preset, None)
+        } else {
+            inner.photo.apply_settings(&base, &preset, None)
         }
         .map_err(PvFailure::from)?;
-        if !out_width.is_null() {
-            unsafe { out_width.write(exported.width) };
-        }
-        if !out_height.is_null() {
-            unsafe { out_height.write(exported.height) };
-        }
+        let json = apply_info_json(&applied);
+        *lock_session(&inner.session) = EditSession::new(applied.recipe);
+        unsafe { out_info.write(pv_text::from_string(json)) };
         Ok(())
     })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_recipe_json(photo: *mut pv_photo, out_text: *mut pv_text) -> i32 {
+    ffi_status(|| {
+        if out_text.is_null() {
+            return Err(PvFailure::invalid_argument("out_text is null"));
+        }
+        unsafe { out_text.write(pv_text::empty()) };
+        let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let recipe = inner.snapshot_recipe();
+        unsafe { out_text.write(pv_text::from_string(recipe.to_json())) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_photo_xmp_packet(photo: *mut pv_photo, out_text: *mut pv_text) -> i32 {
+    ffi_status(|| {
+        if out_text.is_null() {
+            return Err(PvFailure::invalid_argument("out_text is null"));
+        }
+        unsafe { out_text.write(pv_text::empty()) };
+        let inner = lookup::<PhotoInner>(opaque_ptr(photo), HandleTag::Photo)?;
+        let recipe = inner.snapshot_recipe();
+        let packet = inner.photo.xmp_packet(&recipe);
+        unsafe { out_text.write(pv_text::from_string(packet)) };
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pv_text_free(text: *mut pv_text) -> i32 {
+    ffi_status(|| unsafe { free_text(text) })
 }
 
 #[unsafe(no_mangle)]

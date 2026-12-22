@@ -125,6 +125,10 @@ pub struct Applied {
     /// [`GuidedUpright::NotApplied`] leaves the Upright unmeasured, and is
     /// reported again each time it is measured.
     pub upright: Option<GuidedUpright>,
+    /// Non-fatal messages from a lenient apply describing what could not be
+    /// applied or was left at its base value. Always empty on the strict paths
+    /// ([`Photo::apply_settings`] and [`Photo::apply_preset`]).
+    pub warnings: Vec<String>,
 }
 
 /// What became of a Guided Upright whose guides could not be solved as
@@ -364,6 +368,7 @@ impl Photo {
             skipped: applied.skipped,
             substitute: applied.substitute,
             upright,
+            warnings: Vec::new(),
         })
     }
 
@@ -425,9 +430,79 @@ impl Photo {
                         .profile_substitute(self.facts(), self.camera_profiles())
                         .map(|(_, used)| used),
                     upright,
+                    warnings: Vec::new(),
                 }
             })
             .map_err(Error::of)
+    }
+
+    /// [`Photo::apply_settings`] with best-effort application: a stage that
+    /// cannot be applied (a profile this camera lacks, settings this build does
+    /// not render, unmeasured Upright corrections in a photo's own settings)
+    /// keeps `recipe`'s base value for that stage instead of failing the whole
+    /// import, and the reason is reported in [`Applied::warnings`]. The applied
+    /// recipe is returned in `Applied::recipe` and its upright measurement, when
+    /// measured, in [`Applied::upright`].
+    ///
+    /// [`ErrorKind::Invalid`](crate::ErrorKind::Invalid) for an image that is
+    /// not this photo's decode; an error is also returned when the combined
+    /// recipe itself fails validation.
+    pub fn apply_settings_lenient(
+        &self,
+        recipe: &Recipe,
+        settings: &Preset,
+        image: Option<&Image>,
+    ) -> Result<Applied> {
+        image.map(|i| self.decoded_here(i)).transpose()?;
+        let measures = image.map(|i| Measures(i.camera()));
+        let (mut done, warnings) = settings
+            .0
+            .apply_lenient(
+                &recipe.0,
+                self.facts(),
+                self.camera_profiles(),
+                measures
+                    .as_ref()
+                    .map(|m| m as &dyn rawmakase_interop::xmp::PhotoMeasures),
+                self.context().lensfun(),
+            )
+            .map_err(Error::of)?;
+        let upright = measured_on(&mut done, image);
+        Ok(Applied {
+            recipe: Recipe(done),
+            skipped: settings
+                .0
+                .ignored_white_balance(self.facts())
+                .into_iter()
+                .collect(),
+            substitute: settings
+                .0
+                .profile_substitute(self.facts(), self.camera_profiles())
+                .map(|(_, used)| used),
+            upright,
+            warnings,
+        })
+    }
+
+    /// Encodes the complete current `recipe` (including curves, profiles,
+    /// local edits and other Camera Raw settings) as an XMP packet using Camera
+    /// Raw's `crs:` schema, for a sidecar or another app's XMP reader. The
+    /// packet carries `crs:RawFileName` of this photo's file name and
+    /// `dc:format` from the source extension's rendered MIME type (empty for a
+    /// RAW).
+    pub fn xmp_packet(&self, recipe: &Recipe) -> String {
+        let format = rawmakase_model::storage::RasterFormat::of(self.path())
+            .map_or(String::new(), |f| f.mime_type().to_owned());
+        let photo = rawmakase_interop::xmp::write::Photo {
+            raw_name: self
+                .path()
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            settings: true,
+            format,
+            ..Default::default()
+        };
+        rawmakase_interop::xmp::write::packet(&recipe.0, self.facts(), &photo)
     }
 
     /// Saves `recipe`, this photo's edit, as a RAWmakase preset at `path`,
@@ -666,6 +741,21 @@ impl crate::Context {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path).map_err(|e| Error::of(e.into()))?;
         xmp::parse_photo_settings(path, &text)
+            .map(Preset)
+            .map_err(Error::of)
+    }
+
+    /// Parses `text` as an XMP photo sidecar under photo-settings rules, with
+    /// the same sidecar parsing as [`Context::load_photo_settings`] except
+    /// that `path` is only the logical name of the sidecar (for diagnostics and
+    /// relative naming): the file system is never read. Returns
+    /// Returns an error for XML that is not a valid Camera Raw sidecar.
+    pub fn photo_settings_from_str(
+        &self,
+        path: impl AsRef<std::path::Path>,
+        text: &str,
+    ) -> Result<Preset> {
+        xmp::parse_photo_settings(path.as_ref(), text)
             .map(Preset)
             .map_err(Error::of)
     }

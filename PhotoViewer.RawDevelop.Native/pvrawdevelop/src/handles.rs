@@ -143,6 +143,7 @@ pub struct ContextInner {
 }
 
 pub struct PhotoInner {
+    pub context: Context,
     pub photo: Photo,
     pub session: Mutex<EditSession>,
 }

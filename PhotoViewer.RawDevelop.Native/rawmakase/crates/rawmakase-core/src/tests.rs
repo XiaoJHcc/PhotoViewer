@@ -2398,3 +2398,48 @@ fn render_output_supports_full_fit_and_region_in_every_spec() {
         .unwrap_err();
     assert_eq!(cancelled.kind(), ErrorKind::Cancelled, "{cancelled:#}");
 }
+
+#[test]
+fn sidecar_text_lenient_warnings_and_xmp_packet_round_trip() {
+    let ctx = context();
+    let photo = ctx.open(chart(), Cancel::NEVER).unwrap();
+    let base = photo.adobe_default().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let missing_sidecar = dir.path().join("missing-folder").join("photo.ARW.xmp");
+    assert!(!missing_sidecar.exists());
+
+    let xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="0.75"/></rdf:RDF></x:xmpmeta>"#;
+    let preset = ctx
+        .photo_settings_from_str(&missing_sidecar, xml)
+        .expect("text parse must not read path from disk");
+    let applied = photo
+        .apply_settings(&base, &preset, None)
+        .expect("strict apply of Exposure sidecar");
+    assert!(applied.warnings.is_empty());
+    let exposure = photo.value(&applied.recipe, Parameter::Exposure);
+    assert!((exposure - 0.75).abs() < 1e-4, "exposure {exposure}");
+
+    let packet = photo.xmp_packet(&applied.recipe);
+    assert!(packet.contains("Exposure"), "{packet}");
+    assert!(packet.contains("RawFileName"), "{packet}");
+    let second_missing = dir.path().join("also-missing.xmp");
+    let round_preset = ctx
+        .photo_settings_from_str(&second_missing, &packet)
+        .unwrap();
+    let round = photo
+        .apply_settings(&base, &round_preset, None)
+        .expect("packet from xmp_packet parses and applies");
+    let round_exposure = photo.value(&round.recipe, Parameter::Exposure);
+    assert!((round_exposure - exposure).abs() < 1e-4, "{round_exposure}");
+
+    let lenient_xml = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="0.5" crs:PerspectiveUpright="3"/></rdf:RDF></x:xmpmeta>"#;
+    let lenient_preset = ctx
+        .photo_settings_from_str(&missing_sidecar, lenient_xml)
+        .unwrap();
+    let lenient = photo
+        .apply_settings_lenient(&base, &lenient_preset, None)
+        .expect("lenient apply keeps valid stages");
+    assert!(!lenient.warnings.is_empty(), "expected lenient warnings");
+    let lenient_exposure = photo.value(&lenient.recipe, Parameter::Exposure);
+    assert!((lenient_exposure - 0.5).abs() < 1e-4, "{lenient_exposure}");
+}

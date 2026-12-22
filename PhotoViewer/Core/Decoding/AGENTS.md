@@ -32,7 +32,7 @@
 | [Heif/HeifContainer.Boxes.cs](Heif/HeifContainer.Boxes.cs) | ISOBMFF 盒遍历与 `meta`/`iinf`/`iloc`/`iref`/`iprp`/`ipma` 属性盒解析。 |
 | [Heif/HeifContainer.Extraction.cs](Heif/HeifContainer.Extraction.cs) | 主图/grid/thmb 解包、Annex-B 码流拼装与项数据/色彩/位深提取。 |
 | [Heif/HeifOrientationReader.cs](Heif/HeifOrientationReader.cs) | 直读 HEIF 主项 `irot`/`imir` 的方向兜底解析器。 |
-| [Heif/FastHeifDecoder.cs](Heif/FastHeifDecoder.cs) | 快速 HEIF 公共入口、配置/初始化、`pvhevc` P/Invoke 与原生平面内存估值。 |
+| [Heif/FastHeifDecoder.cs](Heif/FastHeifDecoder.cs) | 快速 HEIF 公共入口、配置/初始化、`pvhevc` P/Invoke 与原生平面内存估值；`pvhevc` 自定义加载器经 B0 `NativeLibraryResolver.RegisterLoader` 登记（同加载器幂等，外部解析器或同名冲突时捕获 `InvalidOperationException` 记 Debug 并回退默认探测，不让 `Configure` 抛配置异常），不单独安装程序集解析器。 |
 | [Heif/FastHeifDecoder.Admission.cs](Heif/FastHeifDecoder.Admission.cs) | 并发准入双闸、解码排队通道、上下文池与空闲上下文内存记账。 |
 | [Heif/FastHeifDecoder.Pipeline.cs](Heif/FastHeifDecoder.Pipeline.cs) | 容器解码编排：CPU 瓦片/缩略图项解码、硬件整图与瓦片路径及产物校验。 |
 | [Heif/FastHeifDecoder.Encode.cs](Heif/FastHeifDecoder.Encode.cs) | YUV 输入组装、目标尺寸折算与目标编码/ICC 色彩引擎出口。 |

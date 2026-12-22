@@ -6,10 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <PhotoViewerEdition Condition="'$(PhotoViewerEdition)' == ''">ai</PhotoViewerEdition>
+    <DefineConstants Condition="'$(PhotoViewerEdition)' == 'ai'">$(DefineConstants);PHOTOVIEWER_DINO</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="..\..\PhotoViewer.Apple\AppleMemoryFootprint.cs" />
+    <ProjectReference Include="..\..\PhotoViewer\PhotoViewer.csproj"
+                      AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />
   </ItemGroup>
 
 </Project>

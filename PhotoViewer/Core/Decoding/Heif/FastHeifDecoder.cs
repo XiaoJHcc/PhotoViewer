@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
+using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Storage;
 
 namespace PhotoViewer.Core.Decoding.Heif;
@@ -513,7 +514,7 @@ public static partial class FastHeifDecoder
     /// 共享工程不假定任何平台的原生库位置:未调用本方法的平台按 <c>DllImport("pvhevc")</c> 的默认探测加载
     /// (Windows 即应用目录下的 <c>pvhevc.dll</c>,Android 即 APK 的 native 库目录),完全不受本类影响;
     /// 需要自定义路径(例如单文件发布解包目录)的平台在启动时传入 <see cref="FastHeifOptions.LoadLibrary"/>。
-    /// 解析器注册在共享程序集上且只认 <c>pvhevc</c> 这个名字,不影响同程序集的其它原生依赖。
+    /// 加载器登记在共享的 <see cref="NativeLibraryResolver"/> 中且只认 <c>pvhevc</c> 这个名字,不影响同程序集的其它原生库登记。
     /// 每个进程只允许调用一次。
     /// </remarks>
     /// <param name="options">加载方式与并发上限。</param>
@@ -580,22 +581,19 @@ public static partial class FastHeifDecoder
     }
 
     /// <summary>
-    /// 安装平台注入的 pvhevc 加载器:只接管名字为 <c>pvhevc</c> 的导入,其余交回默认探测;
-    /// 加载器返回 0 时同样交回默认探测。
+    /// 通过共享的 <see cref="NativeLibraryResolver"/> 安装平台注入的 pvhevc 加载器:只接管名字为 <c>pvhevc</c> 的导入,
+    /// 其余库交回共享解析器或默认探测;加载器返回 0 时同样交回默认探测。相同加载器重复登记幂等;
+    /// 若程序集外部解析器已占用或同名加载器冲突,记录 Debug 日志并回退默认探测,不让 Configure 抛出配置异常。
     /// </summary>
-    /// <remarks>同一程序集只允许一个 <c>DllImport</c> 解析器,已被占用时记录一条诊断并保留默认探测。</remarks>
     private static void InstallResolver(Func<IntPtr> loadLibrary)
     {
         try
         {
-            NativeLibrary.SetDllImportResolver(typeof(FastHeifDecoder).Assembly, (name, _, _) =>
-                string.Equals(name, LibraryName, StringComparison.OrdinalIgnoreCase)
-                    ? loadLibrary()
-                    : IntPtr.Zero);
+            NativeLibraryResolver.RegisterLoader(LibraryName, loadLibrary);
         }
         catch (InvalidOperationException exception)
         {
-            Log.LogDebug("[FastHeifDecoder] 程序集已有 DllImport 解析器,改用默认探测:" + exception.Message);
+            Log.LogDebug("[FastHeifDecoder] pvhevc 共享解析器登记冲突,回退默认探测:" + exception.Message);
         }
     }
 }

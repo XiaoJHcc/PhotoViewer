@@ -322,6 +322,7 @@ pub rawmakase_core::Applied::recipe: rawmakase_core::Recipe
 pub rawmakase_core::Applied::skipped: alloc::vec::Vec<alloc::string::String>
 pub rawmakase_core::Applied::substitute: core::option::Option<alloc::string::String>
 pub rawmakase_core::Applied::upright: core::option::Option<rawmakase_core::GuidedUpright>
+pub rawmakase_core::Applied::warnings: alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for rawmakase_core::Applied
 pub fn rawmakase_core::Applied::clone(&self) -> Self
 impl core::fmt::Debug for rawmakase_core::Applied
@@ -357,6 +358,7 @@ pub fn rawmakase_core::Context::gpu_adapter(&self) -> rawmakase_core::Result<wgp
 impl rawmakase_core::Context
 pub fn rawmakase_core::Context::load_photo_settings(&self, impl core::convert::AsRef<std::path::Path>) -> rawmakase_core::Result<rawmakase_core::Preset>
 pub fn rawmakase_core::Context::load_preset(&self, impl core::convert::AsRef<std::path::Path>) -> rawmakase_core::Result<rawmakase_core::Preset>
+pub fn rawmakase_core::Context::photo_settings_from_str(&self, impl core::convert::AsRef<std::path::Path>, &str) -> rawmakase_core::Result<rawmakase_core::Preset>
 pub fn rawmakase_core::Context::presets(&self) -> (alloc::vec::Vec<rawmakase_core::Preset>, alloc::vec::Vec<alloc::string::String>)
 pub fn rawmakase_core::Context::recipe_from_preset(&self, impl core::convert::AsRef<std::path::Path>) -> rawmakase_core::Result<rawmakase_core::Recipe>
 impl rawmakase_core::Context
@@ -602,6 +604,7 @@ pub fn rawmakase_core::Photo::starting_recipe(&self, &rawmakase_core::Defaults) 
 impl rawmakase_core::Photo
 pub fn rawmakase_core::Photo::apply_preset(&self, &rawmakase_core::Recipe, &rawmakase_core::Preset, core::option::Option<&rawmakase_core::Image>) -> rawmakase_core::Result<rawmakase_core::Applied>
 pub fn rawmakase_core::Photo::apply_settings(&self, &rawmakase_core::Recipe, &rawmakase_core::Preset, core::option::Option<&rawmakase_core::Image>) -> rawmakase_core::Result<rawmakase_core::Applied>
+pub fn rawmakase_core::Photo::apply_settings_lenient(&self, &rawmakase_core::Recipe, &rawmakase_core::Preset, core::option::Option<&rawmakase_core::Image>) -> rawmakase_core::Result<rawmakase_core::Applied>
 pub fn rawmakase_core::Photo::auto_negative_levels(&self, &rawmakase_core::Recipe, &rawmakase_core::Image, rawmakase_cancel::Cancel<'_>) -> rawmakase_core::Result<rawmakase_core::Recipe>
 pub fn rawmakase_core::Photo::auto_tone(&self, &rawmakase_core::Recipe, &rawmakase_core::Image, rawmakase_cancel::Cancel<'_>) -> rawmakase_core::Result<rawmakase_core::Recipe>
 pub fn rawmakase_core::Photo::auto_white_balance(&self, &rawmakase_core::Recipe, &rawmakase_core::Image, rawmakase_cancel::Cancel<'_>) -> rawmakase_core::Result<rawmakase_core::Recipe>
@@ -613,6 +616,7 @@ pub fn rawmakase_core::Photo::save_as_preset(&self, &rawmakase_core::Recipe, imp
 pub fn rawmakase_core::Photo::set(&self, &mut rawmakase_core::Recipe, rawmakase_core::Parameter, f32) -> rawmakase_core::Result<()>
 pub fn rawmakase_core::Photo::set_profile(&self, &mut rawmakase_core::Recipe, &rawmakase_core::Profile) -> rawmakase_core::Result<()>
 pub fn rawmakase_core::Photo::value(&self, &rawmakase_core::Recipe, rawmakase_core::Parameter) -> f32
+pub fn rawmakase_core::Photo::xmp_packet(&self, &rawmakase_core::Recipe) -> alloc::string::String
 impl rawmakase_core::Photo
 pub fn rawmakase_core::Photo::export(&self, &rawmakase_core::Recipe, &rawmakase_core::ExportRequest, rawmakase_cancel::Cancel<'_>, impl core::ops::function::Fn(f32)) -> rawmakase_core::Result<rawmakase_core::Exported>
 pub fn rawmakase_core::Photo::export_image(&self, &rawmakase_core::Image, &rawmakase_core::Recipe, &rawmakase_core::ExportRequest, rawmakase_cancel::Cancel<'_>, impl core::ops::function::Fn(f32)) -> rawmakase_core::Result<rawmakase_core::Exported>

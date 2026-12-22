@@ -35,8 +35,13 @@ internal static class Program
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == ManagedEngineCheck.ExternalResolverProbeArgument)
+        {
+            return ManagedEngineCheck.RunExternalResolverProbe(args[1]);
+        }
+
         if (args.Length != 3)
         {
             Console.Error.WriteLine(
@@ -110,7 +115,11 @@ internal static class Program
             results.Add(RunSafely("3_cpu_gpu_pixel_parity", () => CheckCpuGpuParity(arwPath)));
             results.Add(RunSafely("4_hot_slider_latency", () => CheckHotSlider(arwPath)));
             results.Add(RunSafely("5_export_jpeg_and_tiff", () => CheckExports(arwPath, jpegPath, tiffPath)));
-            results.Add(RunSafely("6_teardown_order_and_memory_footprint", () => CheckTeardownAndMemory(arwPath, workDir)));
+            results.Add(RunSafely("6_teardown_order_and_double_destroy", () => CheckTeardownOrder(arwPath, workDir)));
+            results.Add(RunSafely("7_memory_footprint", () => CheckMemoryFootprint(arwPath)));
+            results.Add(await RunSafelyAsync("8_xmp_sidecar_closed_loop", () => XmpClosedLoopCheck.RunAsync(arwPath, outputRoot)).ConfigureAwait(false));
+            results.Add(RunSafely("9_managed_engine_closed_loop", () => ManagedEngineCheck.Run(arwPath, libraryPath, outputRoot)));
+            results.Add(await RunSafelyAsync("10_managed_session_closed_loop", () => ManagedSessionCheck.RunAsync(arwPath, libraryPath, outputRoot)).ConfigureAwait(false));
 
             sourceHashAfter = Sha256Hex(arwPath);
         }
@@ -147,8 +156,11 @@ internal static class Program
             ["fatalError"] = fatalError,
             ["hotSliderLatency"] = FindMetric(results, "4_hot_slider_latency", "hotSlider"),
             ["pixelError"] = FindMetric(results, "3_cpu_gpu_pixel_parity", "pixelError"),
-            ["memory"] = FindMetric(results, "6_teardown_order_and_memory_footprint", "memory"),
+            ["memory"] = FindMetric(results, "7_memory_footprint", "memory"),
             ["exports"] = FindMetric(results, "5_export_jpeg_and_tiff", "exports"),
+            ["xmpClosedLoop"] = FindMetric(results, "8_xmp_sidecar_closed_loop", "closedLoop"),
+            ["managedEngine"] = FindMetric(results, "9_managed_engine_closed_loop", "managedEngine"),
+            ["managedSession"] = FindMetric(results, "10_managed_session_closed_loop", "managedSession"),
             ["checks"] = results.Select(r => new Dictionary<string, object?>
             {
                 ["name"] = r.Name,
@@ -206,6 +218,20 @@ internal static class Program
         }
     }
 
+    private static async Task<CheckAccumulator> RunSafelyAsync(string name, Func<Task<CheckAccumulator>> body)
+    {
+        try
+        {
+            return await body().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            var failed = new CheckAccumulator(name);
+            failed.Fail($"{ex.GetType().Name}: {ex.Message}");
+            return failed;
+        }
+    }
+
     private static CheckAccumulator CheckPanicAndHandles()
     {
         var r = new CheckAccumulator("1_panic_and_handles");
@@ -228,6 +254,15 @@ internal static class Program
                  frameOffsets.channels == 16 && frameOffsets.sampleFormat == 20 &&
                  frameOffsets.len == 24 && frameOffsets.capacity == 32 && frameOffsets.flags == 40,
                  "pv_frame field offsets do not match #[repr(C)] contract (flags at 40).");
+
+        var textSize = Marshal.SizeOf<PvText>();
+        var textDataOffset = (long)Marshal.OffsetOf<PvText>(nameof(PvText.Data));
+        var textLenOffset = (long)Marshal.OffsetOf<PvText>(nameof(PvText.Len));
+        r.Metrics["pvTextSize"] = textSize;
+        r.Metrics["pvTextDataOffset"] = textDataOffset;
+        r.Metrics["pvTextLenOffset"] = textLenOffset;
+        r.Assert(textSize == 16 && textDataOffset == 0 && textLenOffset == 8,
+                 $"pv_text layout mismatch: size={textSize}, data={textDataOffset}, len={textLenOffset}; expected 16/0/8.");
 
         var panicStatus = NativeMethods.pv_test_panic();
         var lastStatus = NativeMethods.pv_last_error_status();
@@ -625,9 +660,9 @@ internal static class Program
         return r;
     }
 
-    private static CheckAccumulator CheckTeardownAndMemory(string arwPath, string workDir)
+    private static CheckAccumulator CheckTeardownOrder(string arwPath, string workDir)
     {
-        var r = new CheckAccumulator("6_teardown_order_and_memory_footprint");
+        var r = new CheckAccumulator("6_teardown_order_and_double_destroy");
 
         try
         {
@@ -680,6 +715,12 @@ internal static class Program
             r.Fail(ex.Message);
         }
 
+        return r;
+    }
+
+    private static CheckAccumulator CheckMemoryFootprint(string arwPath)
+    {
+        var r = new CheckAccumulator("7_memory_footprint");
         try
         {
             if (!OperatingSystem.IsMacOS())
@@ -744,7 +785,7 @@ internal static class Program
         }
     }
 
-    private static void RelieveAllocatorAndCollect()
+    internal static void RelieveAllocatorAndCollect()
     {
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();

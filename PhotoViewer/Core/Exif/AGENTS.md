@@ -25,10 +25,11 @@
 | | [ExifToolTags.cs](ExifToolTags.cs) / [ExifToolTags.Generated.cs](ExifToolTags.Generated.cs) | 英文标签名/品牌覆盖表与 `Tools/*.py` 生成基线。 |
 | | [ExifToolValues.cs](ExifToolValues.cs) / [ExifToolValues.Generated.cs](ExifToolValues.Generated.cs) | EXIF 取值翻译手工覆盖表与 `Tools/*.py` 生成基线。 |
 | 评分与容器 | [XmpRatingReader.cs](XmpRatingReader.cs) | `xap:Rating` 语义解析唯一口径（Missing/Rated/Rejected/Invalid/Conflict/Unreadable）。 |
-| | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 全来源，产出 `RatingSourceState` 与线程安全 `RatingSidecarIndex`。 |
+| | [RatingSourceReader.cs](RatingSourceReader.cs) | 枚举内嵌与已存在 sidecar 全来源，产出 `RatingSourceState` 与线程安全 `RatingSidecarIndex`（`Register` 同身份去重，`Replace` 同身份也原子替换引用并推进 `Version`）。 |
 | | [XmpRatingSpanLocator.cs](XmpRatingSpanLocator.cs) | XML/RDF 结构定位 `xap:Rating`；`TryCreateEdit` / `TryCreateInsertion` 生成最小区间改写计划，`TryNormalizeRatingWhitespace` 恢复 Rating 邻域空白余量。 |
 | 调色 sidecar | [XmpDevelopModel.cs](XmpDevelopModel.cs) | `XmpDevelopScalarEdit`（命名空间 URI + localName + value）、纯调色基线参数 `XmpDevelopBaseline`（不含文件名与 Rating 文件事实）、命名空间常量与结果记录。 |
 | | [XmpDevelopEditor.cs](XmpDevelopEditor.cs) | `XmpDevelopEditor`：受控 `XDocument`（禁 DTD）纯内存 `crs` 标量合并，保持属性/简单元素形态，执行非目标结构语义、`Table_*` SHA-256、Rating 语义与 `-1 ↔ 5` 原位预演硬自检。 |
+| | [XmpDevelopScalarReader.cs](XmpDevelopScalarReader.cs) | `XmpDevelopScalarReader`：从完整 XMP 包只读提取可交给 `UpdateAsync` 的 `crs` 标量编辑（排除受保护字段/`Table_*`/嵌套结构）、`ScalarMap`/`DiffScalarEdits` 快照比较辅助，以及基线读取 `ReadBaseline`（严格）/`TryReadBaseline`（缺 Look/绝对温等返回 false）。 |
 | | [XmpDevelopBaseline.cs](XmpDevelopBaseline.cs) | `XmpDevelopBaselineBuilder.BuildPacket` / `VerifyPacket(rawFileName, rating, baseline)`：完整确定性 PV 15.4 基线（含 xpacket、Look、白平衡与各组默认标量/空选区 `PointColors`/`ColorVariance`，不写 `crs:Version` 或 Adobe UUID/Copyright）与自检。 |
 | | [XmpDevelopSidecarWriter.cs](XmpDevelopSidecarWriter.cs) | `XmpDevelopSidecarWriter`：本地专有 RAW `<stem>.xmp` 事务写器（`CreateAsync(IFileRef rawFile, ...)` 同时锁 RAW 与预期 sidecar ID 并在锁内播种内嵌 Rating、不覆盖原子新建；`UpdateAsync` 限 `.xmp` 文件名、写前 revision + 全包复核、原子替换、写后新句柄回读与条件补偿）。 |
 | | [XmpRatingStore.cs](XmpRatingStore.cs) | `IXmpRatingStore`、`IXmpContainerAdapter` 契约与预检/提交/回执模型。 |

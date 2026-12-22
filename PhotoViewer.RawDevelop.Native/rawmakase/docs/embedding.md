@@ -821,3 +821,13 @@ change to the listing comes with a line here.
   a view into linear scRGB half-precision RGBA, Display P3 half-precision RGBA
   (both keeping negative and above-1 values) or clamped 16-bit Display P3 RGB,
   without an 8-bit presentation or an HDR roll-off.
+- **In-memory sidecar XMP and lenient application**:
+  `Context::photo_settings_from_str` parses XMP sidecar text under photo-settings
+  rules (as `load_photo_settings`) without reading `path` from the file system;
+  `path` is only its logical name. `Photo::apply_settings_lenient` applies an
+  `apply_settings` preset over `recipe` best-effort, keeping the base recipe's
+  values for stages that cannot be applied and returning their reasons in
+  `Applied::warnings`; `Applied` gains `warnings: Vec<String>` (always empty on
+  `apply_preset` and `apply_settings`). `Photo::xmp_packet` writes a full
+  `Recipe` as a Camera Raw XMP packet (`crs:RawFileName` and source-extension
+  MIME `dc:format` when the source is a rendered format).

@@ -8,7 +8,7 @@
 flowchart TD
     B4["B4 平台适配与启动装配 (四端头工程 / PhotoViewer.Apple / PhotoViewer.Shared / PhotoViewer.Heif)"]
     B3["B3 应用编排与启动装配 (PhotoViewer.ViewModels.* / PhotoViewer.Bootstrap)"]
-    B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI)"]
+    B2["B2 领域模型与业务流水线 (Core.Library / Core.Image / Core.Rating / Core.AI / Core.RawDevelopSession)"]
     B1["B1 资源治理与底层引擎 (Core.Memory / Core.Database / Core.Settings / Core.Color / Core.Decoding / Core.Exif / Core.RawDevelop / Core.Storage.IO)"]
     B0["B0 基础原语与纯契约 (Core.Design / Core.Platform / Core.Diagnostics / Core.Storage / Core.Identity / Core.Imaging / Core.Input)"]
 
@@ -36,14 +36,16 @@ flowchart TD
 | | `Core.Color` | 色彩引擎 | `ColorEngine`、`JpegColorMetadata` |
 | | `Core.Decoding`（含 `.Heif`） | 调度器、编解码器、容器嗅探与解码端口 | `DecodeScheduler`、`SkiaImageCodec`、`JpegDimensionReader`、`IPresentationImageDecoder`、`IPresentationEncodingPolicy`、`IQuickPreviewDecoder`、`HeifLoader`、`RawLoader`、`FastHeifDecoder`、`HeifContainer`、`HeifOrientationReader`、`YuvImageConverter`、`ImageEnhancer`、`HistogramRenderer`、`DisplayCrop` |
 | | `Core.Exif`（含 `.Sony`） | 元数据读取、容器结构原语与调色 sidecar 事务写 | `ExifLoader`、`SessionMetadataCache`、`RatingSourceReader`、`RatingSidecarIndex`、各格式 `XmpContainerAdapter`、`XmpRatingSpanLocator`、`ContainerRatingStore`、`XmpDevelopSidecarWriter`、`ExifMetadataGrouper` |
-| | `Core.RawDevelop` | DCP/LCP 配置文件语义摘要、本地 Profile 目录索引与备份迁移包 | `DcpProfileFingerprint`、`IDcpProfileFingerprint`、`DcpProfileDigest`、`DcpProfileDigestComputer`、`DcpProfileDigestDetails`、`LcpProfileDigest`、`ProfileCatalog`、`ProfileBackupPackage` |
+| | `Core.RawDevelop` | DCP/LCP 配置文件语义摘要、本地 Profile 目录索引与备份迁移包、RAW 调色原生引擎端口与内存客户端 | `DcpProfileFingerprint`、`ProfileCatalog`、`ProfileBackupPackage`、`IRawDevelopEngine`、`IRawDevelopEnginePhoto`、`RawDevelopMemoryClient` |
 | **B2** | `Core.Library` | 照片目录领域实体 | `ImageFile`、`PhotoGroup`、`PhotoGroupMap` |
 | | `Core.Image` | 展示缓存与加载流水线 | `BitmapLoader`、`ThumbnailService`、`PhotoLoadSession`、`BitmapPrefetcher`、`AnalysisImageLease`、`IDisplayLoadSignal` |
 | | `Core.Rating`（含 `.Sync`） | 全来源评分事务与星级同步 | `RatingService`、`PhotoRatingCoordinator`、`RatingSyncWorkspaceBuilder`、`RatingSyncPlanner`、`RatingSyncExecutor` |
 | | `Core.AI` | 特征提取、相似与派生分析计算 | `FolderFeatureIndexer`、`FolderFeatureIndexSession`、`DinoFeatureCache`、`CvGridExtractor`、`ShakeFlagService`、`AnalysisResultCache`、`AnalysisComputer`、`AnalysisDataReader` |
+| | `Core.RawDevelopSession` | RAW 调色单窗会话编排、D4 只读保护、sidecar 事务写与刷新扇出、独占导出队列与渲染纳管 | `RawDevelopSession`、`IRawDevelopMetadataRefreshSink`、`RawDevelopSupport`、`RawDevelopSessionException` |
 | **B3** | `ViewModels.*` | 状态投影、命令绑定、打开与目录加载编排 | `MainViewModel`、`FolderViewModel`、`FolderLoadSession`、`OpenCoordinator`、`PhotoListProjection`、`SettingsViewModel`、`ToolsViewModel` |
+| | `ViewModels.RawDevelop` | 独立调色窗口状态投影与命令转发（独立命名空间，禁止回引 `ViewModels.Main`） | `RawDevelopWindowViewModel` |
 | | `ViewModels.Analysis` | 跨端分析栏与诊断页展示状态机及宿主端口 | `AnalysisPresenter`、`DinoDiagnosticPresenter`、`CvDiagnosticPresenter`、`IAnalysisHost`、`AnalysisTile` |
-| | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器接口与 `NativeSettingsSession`、原生窗口展示器端口 |
+| | `ViewModels.Hosting` | 由 B4 实现的宿主端口 | `OpenRequestChannel`、原生设置展示器接口与 `NativeSettingsSession`、原生窗口展示器端口、`IRawDevelopWindowPresenter` |
 | | `Bootstrap` | 强类型跨层启动装配与完整性校验 | `AppBootstrap`、`AppPlatformSlot`、`AppPlatformAssemblyReport`、`AppAssemblyIncompleteException`、`ExternalOpenBridge`、`PlatformLayoutCapabilities`、`InferenceAcceleration` |
 | **B4** | 四端头工程、`PhotoViewer.Apple` | 原生解码/渲染/卷探测/权限租约/外部打开实现与启动装配 | — |
 | | `PhotoViewer.Shared` | 跨壳共享源（只链接进头工程）：纯几何、布局与输入命令派发 | `InputCommandMap`、各布局几何 |
