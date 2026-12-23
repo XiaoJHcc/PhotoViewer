@@ -62,6 +62,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly Action<ImageFile> _select;
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
+    private readonly Action<ImageFile, FrameworkElement>? _showShake;
 
     private ImageFile? _file;
     private bool _showRating = true;
@@ -81,11 +82,12 @@ internal sealed class WindowsThumbnailCard : Grid
     /// <param name="rate">评分回调</param>
     /// <param name="showSources">冲突三角的来源浮窗入口，锚点为 0 号按钮</param>
     public WindowsThumbnailCard(Action<ImageFile> select, Func<ImageFile, int, Task> rate,
-        Action<ImageFile, Button> showSources)
+        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null)
     {
         _select = select;
         _rate = rate;
         _showSources = showSources;
+        _showShake = showShake;
 
         // 星级、卡片底色与文字色只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用。
         _starClearBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarClear));
@@ -146,11 +148,12 @@ internal sealed class WindowsThumbnailCard : Grid
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // FILM-05：大档右上角抖动图标徽标，半透黑同心圆角矩形内居中承载星级同尺橙黄 film.shake 图标（无投影）。
         _shakeBadge = new Border
         {
             Width = DesignTokens.FilmCardBadgeSize,
             Height = DesignTokens.FilmCardBadgeSize,
-            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmShakeBadge)),
+            Background = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSmallBadgeBackground)),
             CornerRadius = new CornerRadius(DesignTokens.FilmCardBadgeCornerRadius),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
@@ -159,16 +162,24 @@ internal sealed class WindowsThumbnailCard : Grid
             Visibility = Visibility.Collapsed,
             Child = new TextBlock
             {
-                Text = Strings.Rating.CardShake,
+                Text = WindowsIcons.ShakeGlyph,
+                FontFamily = WindowsIcons.RegularFont,
                 FontSize = DesignTokens.FilmCardBadgeFontSize,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardBadgeForeground)),
+                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmShakeBadge)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextAlignment = TextAlignment.Center,
-                // FILM-05：收紧行盒上下留白，避免微软雅黑/Segoe 行距不对称把单字推离徽标中心。
-                TextLineBounds = TextLineBounds.Tight,
             },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_shakeBadge, Strings.Rating.CardShake);
+        // FILM-05：点击抖动图标只弹抖动浮层，消费事件不冒泡切图。
+        _shakeBadge.PointerPressed += (_, e) =>
+        {
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
+                && !e.GetCurrentPoint(_shakeBadge).Properties.IsLeftButtonPressed)
+                return;
+            e.Handled = true;
+            if (_file is { IsShake: true }) _showShake?.Invoke(_file, _shakeBadge);
         };
 
         // 缩略图槽的尺寸就是照片的可见边界:Image 不设尺寸时会按位图自然大小铺开,

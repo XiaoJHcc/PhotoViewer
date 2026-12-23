@@ -883,6 +883,32 @@ internal static class NativeMainLayoutAcceptance
             if (card.View.IsHiddenOrHasHiddenAncestor)
                 throw new InvalidOperationException($"{scope} 第 {index} 卡视图被隐藏或其祖先被隐藏");
             VerifyCard(card, index, scope, geometry);
+            if (index == 1 && card.BoundFile is { } target
+                && card.View.Subviews.OfType<MacThumbnailItem.ShakeBadgeView>().FirstOrDefault() is { } shakeBadge)
+            {
+                bool? prevShake = target.IsShake;
+                string? prevLabel = target.ShakeLabel;
+                var prevCurrent = window.Main.CurrentFile;
+                try
+                {
+                    target.IsShake = true;
+                    target.ShakeLabel = Strings.Tools.DiagVerdictRotation;
+                    window.ShowShakeInfo(target, shakeBadge);
+                    if (!window.ShakePopover.IsOpen)
+                        throw new InvalidOperationException($"{scope} 抖动判定浮层未能展开");
+                    if (!ReferenceEquals(window.Main.CurrentFile, prevCurrent))
+                        throw new InvalidOperationException($"{scope} 点击抖动图标不应切换主图");
+                    window.ShowShakeInfo(target, shakeBadge);
+                    if (window.ShakePopover.IsOpen)
+                        throw new InvalidOperationException($"{scope} 再次点击抖动图标未能收起浮层");
+                }
+                finally
+                {
+                    window.ShakePopover.Close();
+                    target.IsShake = prevShake;
+                    target.ShakeLabel = prevLabel;
+                }
+            }
         }
     }
 
@@ -939,13 +965,13 @@ internal static class NativeMainLayoutAcceptance
         RequireTextColor(date, dateColor, $"{scope} 第 {index} 卡第二行颜色");
         if (shake is not MacThumbnailItem.ShakeBadgeView shakeBadge)
             throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标类型不符：{shake.GetType().Name}");
-        var ink = shakeBadge.InkRect;
-        double inkCenterX = (double)ink.X + (double)ink.Width / 2;
-        double inkCenterY = (double)ink.Y + (double)ink.Height / 2;
-        if (Math.Abs(inkCenterX - (double)shake.Bounds.Width / 2) > Exact
-            || Math.Abs(inkCenterY - (double)shake.Bounds.Height / 2) > Exact)
-            throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标未按墨迹居中：{ink} / {shake.Bounds}");
-        RequireLayerBackground(shake, DesignTokens.ColorFilmShakeBadge, $"{scope} 第 {index} 卡抖动徽标底色");
+        var iconFrame = shakeBadge.IconView.Frame;
+        double iconCenterX = (double)iconFrame.X + (double)iconFrame.Width / 2;
+        double iconCenterY = (double)iconFrame.Y + (double)iconFrame.Height / 2;
+        if (Math.Abs(iconCenterX - (double)shake.Bounds.Width / 2) > Exact
+            || Math.Abs(iconCenterY - (double)shake.Bounds.Height / 2) > Exact)
+            throw new InvalidOperationException($"{scope} 第 {index} 卡抖动图标未居中：{iconFrame} / {shake.Bounds}");
+        RequireLayerBackground(shake, DesignTokens.ColorFilmCardSmallBadgeBackground, $"{scope} 第 {index} 卡抖动徽标底色");
         var stars = surface.Subviews.OfType<NSButton>().ToArray();
         if (stars.Length != RatingControlGeometry.SlotCount)
             throw new InvalidOperationException(

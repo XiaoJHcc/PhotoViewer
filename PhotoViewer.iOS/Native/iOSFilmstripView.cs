@@ -174,6 +174,8 @@ internal sealed class iOSFilmstripView : UIView
     internal event Action<ImageFile, int>? RateRequested;
     /// <summary>卡片冲突三角/指针辅助点按入口：目标照片与整张卡片（弹窗锚点）。</summary>
     internal event Action<ImageFile, UIView>? RatingPopupRequested;
+    /// <summary>卡片抖动图标点击入口：目标照片与抖动徽标视图。</summary>
+    internal event Action<ImageFile, UIView>? ShakePopupRequested;
     /// <summary>卡片长按：卡片、手势状态与卡片坐标中的触点（宿主把同一次触摸延续到弹窗星排上）。</summary>
     internal event Action<iOSThumbnailCard, UIGestureRecognizerState, CGPoint>? CardLongPress;
     internal event Action? RatingAnchorMoved;
@@ -602,7 +604,8 @@ internal sealed class iOSFilmstripView : UIView
                 selected => _owner.OnCardSelected(selected),
                 (selected, rating) => _owner.RateRequested?.Invoke(selected, rating),
                 ratingPopup: (selected, _) => _owner.RatingPopupRequested?.Invoke(selected, card),
-                longPress: (target, state, point) => _owner.CardLongPress?.Invoke(target, state, point));
+                longPress: (target, state, point) => _owner.CardLongPress?.Invoke(target, state, point),
+                shakePopup: (selected, anchor) => _owner.ShakePopupRequested?.Invoke(selected, anchor));
             _owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(file, true);
             return card;
         }

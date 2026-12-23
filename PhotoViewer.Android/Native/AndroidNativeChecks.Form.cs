@@ -340,6 +340,7 @@ internal static partial class AndroidNativeChecks
             smallCard.SetTier(FilmCardTier.Small);
             var small = smallCard.SmallFramesForChecks();
             var smallBadge = smallCard.SmallBadgeFrameForChecks(conflict: false, rating: 5);
+            var smallConflictRatedBadge = smallCard.SmallBadgeFrameForChecks(conflict: true, rating: 5);
             var smallConflictBadge = smallCard.SmallBadgeFrameForChecks(conflict: true, rating: 0);
             double smallThumbInset = DesignTokens.FilmCardSmallThumbInset;
             double smallThumbSize = DesignTokens.FilmCardSmallThumbSize;
@@ -360,14 +361,18 @@ internal static partial class AndroidNativeChecks
                 && Near(small.ShakeDot.Y, small.Image.Y + smallDotInset)
                 && Near(small.ShakeDot.Width, smallDotSize) && Near(small.ShakeDot.Height, smallDotSize),
                 $"surface={small.Surface} image={small.Image} name={small.Name} dot={small.ShakeDot}");
-            Check("小档星级胶囊贴右下角、取徽标高度令牌且 0 星冲突为正圆",
+            Check("小档星级胶囊贴右下角、取徽标高度令牌、正星冲突替星同宽且 0 星冲突为正圆",
                 Near(smallBadge.MaxX, smallBadgeCornerX) && Near(smallBadge.MaxY, smallBadgeCornerX)
                 && Near(smallBadge.Height, DesignTokens.FilmCardSmallBadgeHeight)
                 && smallBadge.Width >= smallBadge.Height
+                && Near(smallConflictRatedBadge.Width, smallBadge.Width)
+                && Near(smallConflictRatedBadge.Height, smallBadge.Height)
+                && Near(smallConflictRatedBadge.MaxX, smallBadgeCornerX)
+                && Near(smallConflictRatedBadge.MaxY, smallBadgeCornerX)
                 && Near(smallConflictBadge.Width, smallConflictBadge.Height)
                 && Near(smallConflictBadge.MaxX, smallBadgeCornerX)
                 && Near(smallConflictBadge.MaxY, smallBadgeCornerX),
-                $"badge={smallBadge} conflictBadge={smallConflictBadge}");
+                $"badge={smallBadge} conflictRatedBadge={smallConflictRatedBadge} conflictBadge={smallConflictBadge}");
         }
         finally
         {

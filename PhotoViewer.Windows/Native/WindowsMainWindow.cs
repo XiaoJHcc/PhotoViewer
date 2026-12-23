@@ -70,6 +70,7 @@ internal sealed partial class WindowsMainWindow : Window
 #endif
     private readonly WindowsAnalysisPanel _analysis;
     private WindowsRatingSourcesFlyout _ratingSources = null!;
+    private WindowsShakeFlyout _shakeFlyout = null!;
 
     private readonly Grid _root;
     private readonly Grid _filePane;
@@ -164,7 +165,7 @@ internal sealed partial class WindowsMainWindow : Window
 
         _photo = new WindowsPhotoView();
         _main.FitToViewRequested += OnFitToViewRequested;
-        _filmstrip = new WindowsFilmstripView(main, SelectFile, RateFile, ShowRatingSources);
+        _filmstrip = new WindowsFilmstripView(main, SelectFile, RateFile, ShowRatingSources, ShowShakeInfo);
         _filterBar = new WindowsFilterBar(main.FileVM.FilterBar);
         _controlBar = new WindowsControlBar(main, Execute, anchor => ShowRatingSources(main.CurrentFile!, anchor),
             main.OpenExifToolsWindow, CommandState);
@@ -356,7 +357,7 @@ internal sealed partial class WindowsMainWindow : Window
         _photoHost.Children.Add(_fitOverlay);
 
 #if PHOTOVIEWER_DINO
-        _similarity = new WindowsSimilarityPanel(main, RateFile, ShowRatingSources);
+        _similarity = new WindowsSimilarityPanel(main, RateFile, ShowRatingSources, ShowShakeInfo);
 #endif
         _analysis = new WindowsAnalysisPanel(main, _session,
             (u, v) => _photo.FocusOnImagePoint(u, v),
@@ -391,7 +392,8 @@ internal sealed partial class WindowsMainWindow : Window
             AllowDrop = true,
         };
         _ratingSources = new WindowsRatingSourcesFlyout(main, _root, () => WindowsWorkArea.VisibleBoundsIn(_root, this));
-        _filterBar.PopupOpening += _ratingSources.Close;
+        _shakeFlyout = new WindowsShakeFlyout();
+        _filterBar.PopupOpening += CloseCardPopups;
         _titleBarCaptureContent.Children.Add(_photoHost);
         _titleBarCaptureContent.Children.Add(_filePane);
         _titleBarCaptureContent.Children.Add(_fileDivider);
@@ -560,8 +562,9 @@ internal sealed partial class WindowsMainWindow : Window
         _filterBar.SizeChanged -= OnFilterBarSizeChanged;
         _filterBar.InteractiveBoundsChanged -= UpdateTitleBarChrome;
         DetachNonClientPointerSource();
-        _filterBar.PopupOpening -= _ratingSources.Close;
+        _filterBar.PopupOpening -= CloseCardPopups;
         _ratingSources.Dispose();
+        _shakeFlyout.Dispose();
         _main.FitToViewRequested -= OnFitToViewRequested;
         _main.PropertyChanged -= OnMainChanged;
         _main.Settings.PresentationChanged -= OnSettingsPresentationChanged;

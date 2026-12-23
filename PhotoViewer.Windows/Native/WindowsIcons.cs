@@ -33,6 +33,7 @@ internal static class WindowsIcons
     public static string StarOutlineGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingStar);
     public static string ClearGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingClear);
     public static string WarningGlyph => IconCatalog.FluentGlyph(IconCatalog.RatingWarning);
+    public static string ShakeGlyph => IconCatalog.FluentGlyph(IconCatalog.FilmShake);
     public static string ChevronDownGlyph => IconCatalog.FluentGlyph(IconCatalog.CommonChevronDown);
 
     // SHELL-02：自绘窗口按钮保留系统字形。

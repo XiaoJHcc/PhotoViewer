@@ -19,6 +19,8 @@ public static class MacSymbols
     public static readonly string RatingStarFilled = IconCatalog.Apple(IconCatalog.RatingStarFilled);
     /// <summary>照片占位图。</summary>
     public static readonly string PhotoPlaceholder = IconCatalog.Apple(IconCatalog.CommonPhotoPlaceholder);
+    /// <summary>胶片卡片抖动图标（FILM-05）。</summary>
+    public static readonly string FilmShake = IconCatalog.Apple(IconCatalog.FilmShake);
     private static readonly Dictionary<string, NSImage> Symbols = new(StringComparer.Ordinal);
     private static readonly Dictionary<(string Name, IntPtr ColorHandle), (NSColor Color, NSImage Image)> TintedSymbols = [];
     /// <summary>取得稳定的系统符号，缺失时显式报告映射问题。</summary>

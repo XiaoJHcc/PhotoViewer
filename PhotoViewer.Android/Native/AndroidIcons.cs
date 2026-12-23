@@ -17,6 +17,7 @@ internal static class AndroidIcons
     internal static string StarFilled => IconCatalog.FluentGlyph(IconCatalog.RatingStarFilled);
     internal static string Clear => IconCatalog.FluentGlyph(IconCatalog.RatingClear);
     internal static string Warning => IconCatalog.FluentGlyph(IconCatalog.RatingWarning);
+    internal static string Shake => IconCatalog.FluentGlyph(IconCatalog.FilmShake);
     internal static string Check => IconCatalog.FluentGlyph(IconCatalog.CommonCheck);
     internal static string Back => IconCatalog.FluentGlyph(IconCatalog.NavigationBack);
     internal static string Forward => IconCatalog.FluentGlyph(IconCatalog.NavigationForward);

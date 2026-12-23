@@ -285,13 +285,27 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     private void OpenCardPopup(ImageFile file, UIView anchor)
     {
         if (_main.FolderVM.IsFolderUnavailable) return;
+        _shakePopup?.Close();
         var direction = RatingControlGeometry.PopupDirection(_form, _main.IsRowLayout, _notchOnLeft, RatingPopupAnchor.Card);
         _ratingPopup.Open(file, anchor, RatingPopupAnchor.Card, direction, horizontalRow: true,
             focusTarget: anchor is iOSThumbnailCard card ? card.SelectButton : anchor);
     }
 
+    /// <summary>FILM-05：卡片抖动图标点击入口——只弹抖动判定浮层，不切换主图。</summary>
+    private void OpenShakePopup(ImageFile file, UIView anchor)
+    {
+        if (_main.FolderVM.IsFolderUnavailable || file.IsShake != true) return;
+        _ratingPopup.Close();
+        var direction = RatingControlGeometry.PopupDirection(_form, _main.IsRowLayout, _notchOnLeft, RatingPopupAnchor.Card);
+        _shakePopup.Toggle(file, anchor, direction);
+    }
+
     /// <summary>卡片入口所在列表滚动：只关闭卡片锚定的弹窗。</summary>
-    private void CloseCardPopup() => _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+    private void CloseCardPopup()
+    {
+        _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+        _shakePopup?.Close();
+    }
 
     /// <summary>
     /// 卡片长按（两档共用）：起手打开该卡片的星级弹窗并把同一次触摸延续到弹窗星排上，

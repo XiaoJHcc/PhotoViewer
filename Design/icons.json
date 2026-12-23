@@ -63,6 +63,8 @@
     { "id": "rating.starFilled", "title": "实心星", "group": "评分", "apple": "star.fill", "fluent": "ic_fluent_star_20_filled" },
     { "id": "rating.warning", "title": "评分冲突", "group": "评分", "apple": "exclamationmark.triangle.fill", "fluent": "ic_fluent_warning_20_filled" },
 
+    { "id": "film.shake", "title": "抖动标记", "group": "胶片栏", "apple": "circle.dotted.and.circle", "fluent": "ic_fluent_circle_hint_half_vertical_20_regular" },
+
     { "id": "common.check", "title": "勾选", "group": "通用", "apple": "checkmark", "fluent": "ic_fluent_checkmark_20_regular" },
     { "id": "common.chevronDown", "title": "下拉箭头", "group": "通用", "apple": "chevron.down", "fluent": "ic_fluent_chevron_down_20_regular" },
     { "id": "common.photoPlaceholder", "title": "照片占位", "group": "通用", "apple": "photo", "fluent": "ic_fluent_image_20_regular" },

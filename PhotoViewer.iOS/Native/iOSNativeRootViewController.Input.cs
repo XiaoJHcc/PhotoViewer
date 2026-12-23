@@ -74,9 +74,19 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     /// <returns>是否关闭了弹窗。</returns>
     internal bool HandleEscapeKey()
     {
-        if (!_ratingPopup.IsOpen) return false;
+        bool handled = false;
+        if (_ratingPopup.IsOpen)
+        {
+            _ratingPopup.Close();
+            handled = true;
+        }
+        if (_shakePopup is { IsOpen: true })
+        {
+            _shakePopup.Close();
+            handled = true;
+        }
+        if (!handled) return false;
         ClearHeldKeys();
-        _ratingPopup.Close();
         return true;
     }
 

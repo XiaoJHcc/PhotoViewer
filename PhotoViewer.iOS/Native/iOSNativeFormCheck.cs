@@ -512,10 +512,16 @@ internal static class iOSNativeFormCheck
                 if (target.StarViews.Any(star => !star.Hidden))
                     throw new InvalidOperationException($"{scope} {where} 仍显示六格星排");
                 var bound = target.BoundFile ?? throw new InvalidOperationException($"{scope} {where} 未绑定照片");
-                bool visible = main.Settings.ShowRating && (Math.Max(0, bound.Rating) > 0 || bound.HasRatingConflict);
+                int rating = Math.Max(0, bound.Rating);
+                bool visible = main.Settings.ShowRating && (rating > 0 || bound.HasRatingConflict);
                 if (target.SmallRatingBadge.Hidden == visible)
                     throw new InvalidOperationException(
                         $"{scope} {where} 星级角标可见性不符：Hidden={target.SmallRatingBadge.Hidden}，星级 {bound.Rating}、冲突 {bound.HasRatingConflict}");
+                if (target.SmallRatingWarning.Hidden == bound.HasRatingConflict
+                    || target.SmallRatingStar.Hidden != (bound.HasRatingConflict || rating <= 0)
+                    || target.SmallRatingDigit.Hidden != (rating <= 0))
+                    throw new InvalidOperationException(
+                        $"{scope} {where} 小档角标子元素显隐不符：warningHidden={target.SmallRatingWarning.Hidden} starHidden={target.SmallRatingStar.Hidden} digitHidden={target.SmallRatingDigit.Hidden}（星级 {rating}、冲突 {bound.HasRatingConflict}）");
                 if (visible && Math.Abs((double)target.SmallRatingBadge.Frame.Height - DesignTokens.FilmCardSmallBadgeHeight) > Tolerance)
                     throw new InvalidOperationException($"{scope} {where} 星级角标高度 {target.SmallRatingBadge.Frame.Height} 不是 {DesignTokens.FilmCardSmallBadgeHeight:0.##} 点");
             }

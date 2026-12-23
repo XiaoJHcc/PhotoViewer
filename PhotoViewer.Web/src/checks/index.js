@@ -600,6 +600,7 @@ const CHECKS = [
                 .find((node) => !node.querySelector(".pv-card-badge").hidden);
             if (shakeCard) {
                 const badgeEl = shakeCard.querySelector(".pv-card-badge");
+                const badgeIcon = badgeEl.querySelector(".pv-card-badge-icon");
                 const badgeRect = badgeEl.getBoundingClientRect();
                 const imageRect = shakeCard.querySelector(".pv-card-image").getBoundingClientRect();
                 const inset = t("film.card.badge.inset");
@@ -609,6 +610,23 @@ const CHECKS = [
                     `大档抖动标上内缩不符：${badgeRect.top - imageRect.top}`);
                 h.assert(getComputedStyle(badgeEl).borderTopLeftRadius === `${t("film.card.badge.cornerRadius")}px`,
                     `大档抖动标圆角 ${getComputedStyle(badgeEl).borderTopLeftRadius}`);
+                h.assert(colorMatches(getComputedStyle(badgeEl).backgroundColor, t("color.film.card.smallBadge.background")),
+                    `大档抖动标底色 ${getComputedStyle(badgeEl).backgroundColor}`);
+                h.assert(badgeIcon && badgeIcon.textContent === codepoint("film.shake"),
+                    "大档抖动标图标不是 film.shake");
+                h.assert(colorMatches(getComputedStyle(badgeIcon).color, t("color.film.shakeBadge")),
+                    `大档抖动标图标色 ${getComputedStyle(badgeIcon).color}`);
+                // FILM-05：点击抖动按钮只弹判定浮层，不切换当前主图。
+                const beforeId = app.state.displayedId;
+                badgeEl.click();
+                const shakePop = h.dom(".pv-shake-popover");
+                h.assert(shakePop !== null, "点击大档抖动按钮未弹出浮层");
+                h.assert(app.state.displayedId === beforeId, "点击大档抖动按钮不应切换主图");
+                h.assert(["平移抖动", "旋转抖动", "强旋转抖动"].includes(
+                    shakePop.querySelector(".pv-shake-popover-label")?.textContent),
+                    `大档抖动浮层文案异常：${shakePop.textContent}`);
+                badgeEl.click();
+                h.assert(h.domAll(".pv-shake-popover").length === 0, "再次点击大档抖动按钮未关闭浮层");
             }
 
             // FILM-05：第二行与文件名同色粗体；0 号槽位按组级冲突显示清零叉或警示三角。
@@ -649,7 +667,7 @@ const CHECKS = [
     },
     {
         id: "FILM-05c",
-        title: "小档卡片角标与抖动圆同高且与缩略图、卡片三级同心，冲突前置 rating.warning",
+        title: "小档卡片角标与抖动圆同高且与缩略图、卡片三级同心，冲突以 rating.warning 替换金星",
         async run(shell, h) {
             const { app } = shell;
             app.updateSettings({ layoutMode: "phone" });
@@ -699,19 +717,30 @@ const CHECKS = [
                 await h.tick(160);
                 const shakeNode = h.filmCardByKey(shakeCard.key);
                 const dot = shakeNode?.querySelector(".pv-card-shake-dot");
-                h.assert(dot && !dot.hidden, "抖动小档卡片未显示抖动圆");
+                const dotIcon = dot?.querySelector(".pv-card-shake-dot-icon");
+                h.assert(dot && !dot.hidden, "抖动小档卡片未显示抖动图标");
+                h.assert(dotIcon && dotIcon.textContent === codepoint("film.shake"), "小档抖动图标不是 film.shake");
+                h.assert(colorMatches(getComputedStyle(dot).color, t("color.film.shakeBadge")),
+                    `小档抖动图标颜色 ${getComputedStyle(dot).color}`);
+                const beforeSmallId = app.state.displayedId;
+                dot.click();
+                const smallShakePop = h.dom(".pv-shake-popover");
+                h.assert(smallShakePop !== null, "点击小档抖动按钮未弹出浮层");
+                h.assert(app.state.displayedId === beforeSmallId, "点击小档抖动按钮不应切换主图");
+                dot.click();
+                h.assert(h.domAll(".pv-shake-popover").length === 0, "再次点击小档抖动按钮未关闭浮层");
                 const dotRect = dot.getBoundingClientRect();
                 const dotImg = shakeNode.querySelector(".pv-card-image").getBoundingClientRect();
                 const dotSize = t("film.card.small.shakeDot.size");
                 const dotInset = t("film.card.small.shakeDot.inset");
                 h.assert(Math.abs(dotRect.width - dotSize) <= 0.5
                     && Math.abs(dotRect.height - dotSize) <= 0.5,
-                    `小档抖动圆尺寸 ${dotRect.width}×${dotRect.height} 与令牌 ${dotSize} 不符`);
+                    `小档抖动图标槽尺寸 ${dotRect.width}×${dotRect.height} 与令牌 ${dotSize} 不符`);
                 h.assert(Math.abs((dotImg.right - dotRect.right) - dotInset) <= 1
                     && Math.abs((dotRect.top - dotImg.top) - dotInset) <= 1,
-                    "小档抖动圆右上内缩与同心边距不符");
+                    "小档抖动图标右上内缩与圆角圆心定位不符");
                 h.assert(Math.abs(dotSize / 2 + dotInset - t("film.card.small.thumb.cornerRadius")) <= 0.01,
-                    "小档抖动圆与缩略图圆角不同心");
+                    "小档抖动图标中心未与缩略图圆角圆心重合");
             }
 
             const conflict = app.state.cards.find((card) => hasRatingConflict(card));
@@ -722,7 +751,17 @@ const CHECKS = [
                 const conflictBadge = conflictNode?.querySelector(".pv-card-small-badge");
                 h.assert(conflictBadge && !conflictBadge.hidden, "冲突小档卡片未显示角标");
                 const conflictWarning = conflictBadge.querySelector(".pv-card-small-warning");
+                const conflictStar = conflictBadge.querySelector(".pv-card-small-star");
+                const conflictNumber = conflictBadge.querySelector(".pv-card-small-number");
                 h.assert(conflictWarning && !conflictWarning.hidden, "冲突角标未显示警示三角");
+                h.assert(conflictStar && conflictStar.hidden, "冲突角标未隐藏金星，仍同时显示警示与金星");
+                const conflictStars = displayStars(conflict.photo);
+                h.assert(conflictNumber.hidden === (conflictStars <= 0),
+                    `冲突角标数字显隐与星级 ${conflictStars} 不符`);
+                if (conflictStars > 0) {
+                    h.assert(conflictNumber.textContent === String(conflictStars),
+                        `冲突角标数字 ${conflictNumber.textContent} 与星级 ${conflictStars} 不符`);
+                }
                 h.assert(conflictWarning.textContent === codepoint("rating.warning"),
                     "冲突角标警示三角不是 rating.warning");
                 h.assert(getComputedStyle(conflictWarning).fontFamily === "fluent-pv-filled",

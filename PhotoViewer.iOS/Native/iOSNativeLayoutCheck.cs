@@ -1480,7 +1480,7 @@ internal static class iOSNativeLayoutCheck
                 DesignTokens.FilmCardSmallThumbInset + DesignTokens.FilmCardSmallThumbSize
                     - DesignTokens.FilmCardSmallShakeDotInset - DesignTokens.FilmCardSmallShakeDotSize,
                 DesignTokens.FilmCardSmallThumbInset + DesignTokens.FilmCardSmallShakeDotInset,
-                DesignTokens.FilmCardSmallShakeDotSize, DesignTokens.FilmCardSmallShakeDotSize), $"{scope} 小档抖动点");
+                DesignTokens.FilmCardSmallShakeDotSize, DesignTokens.FilmCardSmallShakeDotSize), $"{scope} 小档抖动正圆");
             var firstFile = main.FileVM.ThumbnailList.FilteredFiles[0];
             int rating = Math.Max(0, firstFile.Rating);
             // 0 星且无冲突时角标隐藏（[FILM-05] 小档），有星级或冲突时贴在照片区右下角。

@@ -66,14 +66,14 @@
 两档各自独立满足同心圆角约束（$R_{\text{外}} = R_{\text{内}} + \text{等距内缩}$），卡片底板、缩略图区与叠压角标三级同心：
 
 - **大档**：右上角抖动标记圆角 `film.card.badge.cornerRadius`+ 相对缩略图内缩 `film.card.badge.inset`= 缩略图圆角 `film.thumb.cornerRadius`；缩略图圆角 + 上左右边距 `film.card.thumb.inset`= 卡片圆角 `film.card.cornerRadius`。
-- **小档**：右下角星级胶囊高 `film.card.small.badge.height`（12，半径 6）+ 相对缩略图内缩 `film.card.small.badge.inset`= 缩略图圆角 `film.card.small.thumb.cornerRadius`；右上角抖动圆直径 `film.card.small.shakeDot.size`（8，与星级图标视觉同尺，半径 4）+ 内缩 `film.card.small.shakeDot.inset`= 8，与缩略图右上圆角同心；缩略图圆角 + 上左右边距 `film.card.small.thumb.inset`= 卡片圆角 `film.card.small.cornerRadius`。
+- **小档**：右下角星级胶囊高 `film.card.small.badge.height`（12，半径 6）+ 相对缩略图内缩 `film.card.small.badge.inset`= 缩略图圆角 `film.card.small.thumb.cornerRadius`；右上角抖动正圆直径 `film.card.small.shakeDot.size`（12，半径 6）+ 内缩 `film.card.small.shakeDot.inset`= 8，与缩略图右上圆角同心且与右下星级胶囊同高对称；缩略图圆角 + 上左右边距 `film.card.small.thumb.inset`= 卡片圆角 `film.card.small.cornerRadius`。
 
 ### 内容构成与节点坐标
 
 | 档 | 内容 |
 |---|---|
-| 大档 | 缩略图、右上角圆角矩形「抖」标、文件名、拍摄时间（或相似度条）、完整六格星级 |
-| 小档 | 缩略图、右下角星级胶囊、右上角圆形抖动标、文件名 |
+| 大档 | 缩略图、右上角圆角矩形抖动图标徽标、文件名、拍摄时间（或相似度条）、完整六格星级 |
+| 小档 | 缩略图、右下角星级胶囊、右上角抖动图标、文件名 |
 
 大档内部节点坐标相对卡片底板（90×135）：
 
@@ -91,7 +91,7 @@
 |---|---|
 | 缩略图区 | 左上 `film.card.small.thumb.inset`，边长 `film.card.small.thumb.size` |
 | 星级胶囊 | 缩略图区右下角内缩 `film.card.small.badge.inset`，高 `film.card.small.badge.height`、圆角为高的一半（6），宽度随内容收缩 |
-| 抖动圆点 | 缩略图区右上角内缩 `film.card.small.shakeDot.inset`，直径 `film.card.small.shakeDot.size`正圆 |
+| 抖动图标 | 缩略图区右上角内缩 `film.card.small.shakeDot.inset`，直径 `film.card.small.shakeDot.size` 正圆（圆角 6），与缩略图右上圆角同心 |
 | 文件名 | 水平居中、宽 `film.card.small.name.width`（54，与缩略图同宽），y = `film.card.small.name.y`，行高 `film.card.small.name.height` |
 
 ### 视觉状态与行为
@@ -103,8 +103,8 @@
 | 文件名与格式标签 | 卡片（含大档、小档与相似聚类面板）将文件名主体（去掉最后一个扩展名）与格式标签拆分展示，整体在文件名槽内水平居中；大档文件名 `film.card.name.fontSize` 半粗、小档 `film.card.small.name.fontSize` 半粗。格式集合取卡片对应文件或同名合并组内各已启用格式的规范标题（按当前格式优先级排列并去重，全大写：`JPG`、`HEIF`、`PNG`、`TIFF`、`WEBP`、`RAW`、`BMP`、`GIF`；首字母依次为 `J`、`H`、`P`、`T`、`W`、`R`、`B`、`G`）。按槽宽从宽到窄依次尝试以下档位，取首个整体不超宽的形态，绝不为容纳标签而截断文件名主体，也不将多格式合并组退化为单格式标签：<br>1. **完整并排**：主体 + 各格式完整标题标签并排（如 `JPG`，或 `JPG` `RAW`）；<br>2. **单字母并排**：主体 + 各格式首字母标签并排（如 `J`，或 `J` `R`）；<br>3. **常用紧凑单标签**：仅当组内恰好为 `{JPG, RAW}` 或 `{HEIF, RAW}` 两种格式时，主体 + 单枚 `+` 连接的首字母标签，顺序随格式优先级（`J+R` / `R+J` / `H+R` / `R+H`）；<br>4. **仅完整文件名主体**：隐藏全部标签，完整显示主体；<br>5. **尾部省略**：隐藏全部标签，仅当主体自身超宽时尾部省略截断。无扩展名或未匹配已支持格式时直接走第 4–5 档。<br>行内标签垂直居中于文件名行，高 `film.card.formatTag.height`（小档 `film.card.small.formatTag.height`）、字号 `film.card.formatTag.fontSize`（小档 `film.card.small.formatTag.fontSize`）粗体、左右内边距 `film.card.formatTag.paddingX`（小档 `film.card.small.formatTag.paddingX`）、最小宽 `film.card.formatTag.minWidth`（小档 `film.card.small.formatTag.minWidth`）、圆角 `film.card.formatTag.cornerRadius`（小档 `film.card.small.formatTag.cornerRadius`）；主体与首枚标签间距 `film.card.formatTag.nameGap`（小档 `film.card.small.formatTag.nameGap`），并排标签间距 `film.card.formatTag.gap`（小档 `film.card.small.formatTag.gap`）。标签底色随文字色半透弱化（未选中 `color.film.card.formatTag.background`、选中 `color.film.card.selected.formatTag.background`），标签文字做真 Alpha 镂空（DestinationOut），透出下层卡片底板与背景材质。完整合并显示名（格式见 FILTER-02）保留在桌面悬停提示、触屏星级弹窗条目（RATING-04）与无障碍读屏名称中 |
 | 第二行（仅大档） | 拍摄时间 `MM-dd HH:mm`（照片当地时间）：取共享照片日期，EXIF 缺失时回退文件时间；`film.card.secondLine.fontSize` 粗体、颜色随选中态取 `color.film.card.secondLine.text` / `color.film.card.selected.secondLine.text`（文件名色 60% 不透明）；完整时间 `yyyy-MM-dd HH:mm:ss zzz` 可查看；相似面板中改为相似度（见 SIM-04）；小档不显示 |
 | 评分（大档） | 0–5 星，字号 `film.card.star.fontSize`，点亮为金色实心 `rating.starFilled`、未点亮为灰色描边 `rating.star`（`color.star.*`），有独立清零叉（`rating.clear`，字形 `film.card.clearGlyph.size`，`color.star.clear`）；选中卡片的空心星与清零叉改用黑色 `color.film.card.selected.name`，点亮黄星与冲突三角保持原色并施加字形投影（`color.film.card.selected.starShadow`、`film.card.star.shadow.blur`、`film.card.star.shadow.offsetY`）。星级显示取代表文件内嵌 Rating，点星改该卡片所属组的全部实际来源（RATING-01/03）。组级星级冲突时 0 号位置改为红色警示三角（`rating.warning`、`color.star.conflict`），点三角只打开星级弹窗（RATING-04）、不写值。已拒绝（-1）不点亮任何星 |
-| 评分（小档） | 缩略图右下角胶囊底衬 `color.film.card.smallBadge.background`，字号 `film.card.small.badge.fontSize`，内容为金色实心星 + 白色粗体数字（`color.film.card.badge.foreground`）；0 星且无冲突时不显示，组级冲突时在星前加红色警示三角（0 星冲突时仅显示警示三角）。不设逐星点击目标，点按即选中卡片 |
-| 抖动 | 仅 `IsShake == true` 时显示，未分析不显示，不推断为正常。大档在缩略图右上角显示橙底（`color.film.shakeBadge`）白字「抖」，字号 `film.card.badge.fontSize`，文字在圆角矩形内水平与垂直严格居中；小档在缩略图右上角显示同色正圆 |
+| 评分（小档） | 缩略图右下角胶囊底衬 `color.film.card.smallBadge.background`，字号 `film.card.small.badge.fontSize`，内容为金色实心星 + 白色粗体数字（`color.film.card.badge.foreground`）；0 星且无冲突时不显示，组级冲突时由红色警示三角直接替换金色实心星位置（正星显示警示三角 + 数字，0 星冲突时仅显示警示三角）。不设逐星点击目标，点按即选中卡片 |
+| 抖动 | 仅 `IsShake == true` 时显示，未分析不显示，不推断为正常。大小两档均使用半透黑底衬（`color.film.card.smallBadge.background`）承载无投影橙黄（`color.film.shakeBadge`）的 `film.shake` 图标：大档在缩略图右上角显示边长 `film.card.badge.size`、圆角 `film.card.badge.cornerRadius`、内缩 `film.card.badge.inset` 的同心圆角矩形，图标字号 `film.card.badge.fontSize`（与大档星级同尺）；小档在缩略图右上角显示直径 `film.card.small.shakeDot.size`、内缩 `film.card.small.shakeDot.inset` 的同心正圆，图标字号取 `film.card.small.badge.fontSize`（横宽双圆符号在正圆内略收 1 点以避免贴边）。大小两档的抖动图标均为可点击入口（小档在右上角适度扩展透明触控命中区且不与星级角标重叠）：点击不切换主图、不选中父卡片，在图标旁朝主图内侧弹出轻量浮层（展开方向与卡片星级弹窗同表，整体夹在安全区内），显示 `film.shake` 图标与该照片的抖动判定标签（`强旋转抖动` / `旋转抖动` / `平移抖动`）；再次点击同一入口只关闭，点击外部、`Esc`、切图、列表滚动/重载、布局重排或隐藏胶片栏时关闭 |
 | 加载与失败 | 卡片身份与几何不等解码；缩略图与日期异步补齐；未就绪显示加载指示，解码失败显示 `common.photoPlaceholder`（字号 `film.card.placeholderGlyph.fontSize`、`color.text.secondary`）；重验证期间保留已绘制缩略图，失败后才退回占位。解码失败的卡片仍可选为主图，不显示伪造图像 |
 | 无筛选结果 | 列表区留空，不显示占位文字；保留筛选控件，不自动改用户条件 |
 

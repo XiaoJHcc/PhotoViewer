@@ -36,6 +36,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private Action<ImageFile>? _select;
     private Action<ImageFile, int>? _rate;
     private Action<ImageFile, NSView>? _showSources;
+    private Action<ImageFile, NSView>? _showShake;
     private string? _secondLineText;
     private double? _secondLineProgress;
     /// <summary>选中态取主图身份（相似聚类）还是列表锚点（胶片栏）。</summary>
@@ -125,17 +126,20 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _secondLineFill.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardSecondLineFill).CGColor;
         _secondLineBar.AddSubview(_secondLineFill);
         _secondLineBar.Hidden = true;
-        // FILM-05：抖动徽标贴缩略图右上角，按 film.card.badge.size 方框内实际字形墨迹边界水平与垂直严格居中。
+        // FILM-05：大档抖动图标徽标贴缩略图右上角，半透黑同心圆角矩形内居中承载星级同尺橙黄 film.shake 图标。
         _shake = new ShakeBadgeView(new CGRect(
             thumbInset + thumbSize - badgeSize - DesignTokens.FilmCardBadgeInset,
             thumbInset + DesignTokens.FilmCardBadgeInset,
             badgeSize, badgeSize),
             Strings.Rating.CardShake,
-            NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardBadgeFontSize)
-                ?? throw new InvalidOperationException("系统字体不可用"),
-            MacDesignColors.Argb(DesignTokens.ColorFilmCardBadgeForeground),
+            MacSymbols.Get(MacSymbols.FilmShake, DesignTokens.FilmCardBadgeFontSize),
             MacDesignColors.Argb(DesignTokens.ColorFilmShakeBadge),
+            MacDesignColors.Argb(DesignTokens.ColorFilmCardSmallBadgeBackground),
             DesignTokens.FilmCardBadgeCornerRadius);
+        _shake.Clicked = () =>
+        {
+            if (_file is { IsShake: true }) _showShake?.Invoke(_file, _shake);
+        };
         _stars = new NSButton[6];
         _selectedStarShadow = new NSShadow
         {
@@ -192,10 +196,11 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     /// <param name="showSources">冲突时 0 号槽位的来源浮窗入口，锚点即该槽位按钮。</param>
     public void Bind(ImageFile file, bool showRating, Action<ImageFile> select, Action<ImageFile, int> rate,
         string? secondLineText = null, double? secondLineProgress = null, bool selectByDisplayedImage = false,
-        Action<ImageFile, NSView>? showSources = null)
+        Action<ImageFile, NSView>? showSources = null,
+        Action<ImageFile, NSView>? showShake = null)
     {
         if (_file != null) _file.PropertyChanged -= OnFileChanged;
-        _file = file; _select = select; _rate = rate; _showSources = showSources;
+        _file = file; _select = select; _rate = rate; _showSources = showSources; _showShake = showShake;
         _secondLineText = secondLineText; _secondLineProgress = secondLineProgress;
         _selectByDisplayedImage = selectByDisplayedImage;
         _lastThumbnail = null;
@@ -290,6 +295,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _thumbnail.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmThumbnailWell).CGColor;
         foreach (var star in _stars) star.Shadow = null;
         _showSources = null;
+        _showShake = null;
         _secondLineText = null; _secondLineProgress = null; _secondLineBar.Hidden = true;
         _name.Clear();
         _progress.StopAnimation(null);
@@ -456,52 +462,41 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         }
     }
 
-    /// <summary>按 CoreText 字形墨迹边界在方框内水平与垂直居中的「抖」徽标，避免 NSTextField 单元格内边距与行盒偏移。</summary>
+    /// <summary>大档抖动图标徽标：半透黑同心圆角矩形内按原尺寸居中承载橙黄 SF Symbol（无投影）。</summary>
     internal sealed class ShakeBadgeView : NSView
     {
-        private readonly NSAttributedString _attributed;
-        private readonly CGRect _glyphBounds;
-
-        public ShakeBadgeView(CGRect frame, string text, NSFont font, NSColor textColor, NSColor background, double cornerRadius)
+        public ShakeBadgeView(CGRect frame, string accessibilityLabel, NSImage icon, NSColor tintColor,
+            NSColor background, double cornerRadius)
             : base(frame)
         {
             WantsLayer = true;
             Layer!.BackgroundColor = background.CGColor;
             Layer.CornerRadius = (nfloat)cornerRadius;
             Layer.MasksToBounds = true;
-            AccessibilityLabel = text;
-            _attributed = new NSAttributedString(text, new NSStringAttributes
+            AccessibilityLabel = accessibilityLabel;
+            IconView = new NSImageView(new CGRect(
+                (Bounds.Width - icon.Size.Width) / 2,
+                (Bounds.Height - icon.Size.Height) / 2,
+                icon.Size.Width,
+                icon.Size.Height))
             {
-                Font = font,
-                ForegroundColor = textColor,
-            });
-            using var line = new CTLine(_attributed);
-            _glyphBounds = line.GetBounds(CTLineBoundsOptions.UseGlyphPathBounds);
+                Image = icon,
+                ImageScaling = NSImageScale.None,
+                ContentTintColor = tintColor,
+            };
+            AddSubview(IconView);
         }
 
-        /// <summary>字形墨迹在徽标局部坐标中的绘制外框（供验收核对严格居中）。</summary>
-        internal CGRect InkRect => new(
-            (Bounds.Width - _glyphBounds.Width) / 2,
-            (Bounds.Height - _glyphBounds.Height) / 2,
-            _glyphBounds.Width,
-            _glyphBounds.Height);
+        /// <summary>徽标内居中承载的图标视图（供验收核对居中与尺寸）。</summary>
+        internal NSImageView IconView { get; }
 
-        public override void DrawRect(CGRect dirtyRect)
-        {
-            var ctx = NSGraphicsContext.CurrentContext?.CGContext;
-            if (ctx == null) return;
-            using var line = new CTLine(_attributed);
-            ctx.SaveState();
-            ctx.TextMatrix = CGAffineTransform.MakeIdentity();
-            ctx.TextPosition = new CGPoint(
-                (Bounds.Width - _glyphBounds.Width) / 2 - _glyphBounds.X,
-                (Bounds.Height - _glyphBounds.Height) / 2 - _glyphBounds.Y);
-            line.Draw(ctx);
-            ctx.RestoreState();
-        }
+        /// <summary>点击抖动图标回调（不切换主图，FILM-05）。</summary>
+        internal Action? Clicked { get; set; }
+
+        public override void MouseDown(NSEvent theEvent) => Clicked?.Invoke();
     }
 
-    /// <summary>卡片背景与选择命中；原生按钮自行消费点击，改星不会冒泡切图。</summary>
+    /// <summary>卡片背景与选择命中；原生按钮与抖动徽标自行消费点击，改星/查看抖动不会冒泡切图。</summary>
     private sealed class CardView : NSView
     {
         public Action? SelectedByUser { get; set; }
@@ -510,11 +505,16 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         public CardView(CGRect frame) : base(frame) { }
         /// <summary>照片/文字背景区域点击才改变当前照片。</summary>
         public override void MouseDown(NSEvent theEvent) => SelectedByUser?.Invoke();
-        /// <summary>图片/静态标签点击归卡片选择，星级按钮保持独立命中，避免误切照片。</summary>
+        /// <summary>图片/静态标签点击归卡片选择，星级按钮与抖动图标保持独立命中，避免误切照片。</summary>
         public override NSView? HitTest(CGPoint point)
         {
             var hit = base.HitTest(point);
-            return hit == null || hit is NSButton ? hit : this;
+            if (hit == null || hit is NSButton) return hit;
+            for (var current = hit; current != null && !ReferenceEquals(current, this); current = current.Superview)
+            {
+                if (current is ShakeBadgeView) return current;
+            }
+            return this;
         }
     }
 }

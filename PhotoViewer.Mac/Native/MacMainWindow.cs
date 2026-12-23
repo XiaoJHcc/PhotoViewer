@@ -84,6 +84,7 @@ public sealed partial class MacMainWindow : IDisposable
     private readonly MacStatusToast _toast = new();
     private readonly MacFolderUnavailableBar _folderUnavailable = new();
     private readonly MacRatingSourcesPopover _ratingSources;
+    private readonly MacShakePopover _shakePopover = new();
     private readonly MacNavigationIndicator _navigation;
     private NSImage? _navigationBitmap;
     private DecodedImage? _navigationSource;
@@ -212,6 +213,8 @@ public sealed partial class MacMainWindow : IDisposable
     internal MacFolderUnavailableBar FolderUnavailableBar => _folderUnavailable;
     /// <summary>来源浮窗（RATING-04），供验收核对冲突入口与横排列。</summary>
     internal MacRatingSourcesPopover RatingSourcesPopover => _ratingSources;
+    /// <summary>FILM-05：抖动判定轻量浮层，供验收核对开合与不切图。</summary>
+    internal MacShakePopover ShakePopover => _shakePopover;
     /// <summary>顶边悬停拖动区供验收核对它们是否绕开了筛选条控件。</summary>
     internal IReadOnlyList<NSView> DragZones => [_dragLeft, _dragRight];
     /// <summary>标题栏毛玻璃背景层，供验收核对它只在有背景的模式里与拖动区同时出现。</summary>
@@ -394,6 +397,7 @@ public sealed partial class MacMainWindow : IDisposable
 #if PHOTOVIEWER_DINO
         _similarityPane = new MacSimilarityPanel(_main) { Hidden = true };
         _similarityPane.ShowRatingSources = ShowRatingSources;
+        _similarityPane.ShowShakeInfo = ShowShakeInfo;
         _filePane.AddSubview(_similarityPane);
 #endif
         // 文件栏层序固定为 胶片列表 < 顶部模糊层 < 相似面板 < 筛选分组 < 单胶囊 < 相似开关。
@@ -417,13 +421,20 @@ public sealed partial class MacMainWindow : IDisposable
                     && Window.IsKeyWindow && point.Y >= 0 && point.Y <= DesignTokens.ShellTitlebarHotzoneHeight);
                 return nativeEvent;
             }
-            // RATING-04：来源浮窗不进入模态，浮窗窗口上的按键仍按照片快捷键派发；Esc 先关闭浮窗。
+            // RATING-04 / FILM-05：浮窗不进入模态，浮窗窗口上的按键仍按照片快捷键派发；Esc 先关闭浮窗。
             if (nativeEvent.Type != NSEventType.KeyDown
-                || (nativeEvent.Window != Window && !_ratingSources.OwnsWindow(nativeEvent.Window))
+                || (nativeEvent.Window != Window && !_ratingSources.OwnsWindow(nativeEvent.Window)
+                    && !_shakePopover.OwnsWindow(nativeEvent.Window))
                 || Window.FirstResponder is NSTextView or NSTextField) return nativeEvent;
+            if (_shakePopover.IsOpen && nativeEvent.KeyCode == 53 && _shakePopover.OwnsWindow(nativeEvent.Window))
+            {
+                _shakePopover.Close();
+                return null!;
+            }
             if (_ratingSources.IsOpen && nativeEvent.KeyCode == 53 && _ratingSources.OwnsWindow(nativeEvent.Window))
             {
                 _ratingSources.Close();
+                _shakePopover.Close();
                 return null!;
             }
             return HandleInput(nativeEvent) ? null! : nativeEvent;
@@ -438,7 +449,7 @@ public sealed partial class MacMainWindow : IDisposable
         Window.DidExitFullScreen += OnWindowExitedFullScreen;
         // 悬停形态在失焦或应用切到后台时收起；窄宽度常驻栏继续显示（SHELL-02）。
         Window.DidResignKey += OnWindowResignKey;
-        _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { SetTitlebarVisible(false); HideDetailHighlight(); });
+        _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { SetTitlebarVisible(false); HideDetailHighlight(); _shakePopover.Close(); });
         using (var accessibilityName = new NSString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"))
             _accessibilityObserver = NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(accessibilityName, _ => UiDispatcher.Post(Layout));
         Session.Changed += OnImageChanged;
@@ -499,6 +510,7 @@ public sealed partial class MacMainWindow : IDisposable
     {
         SetTitlebarVisible(false);
         HideDetailHighlight();
+        _shakePopover.Close();
     }
     /// <summary>创建深色观片分区，使用 layer 而不重绘大位图。</summary>
     private static NSView Pane(NSColor color)
@@ -718,12 +730,14 @@ public sealed partial class MacMainWindow : IDisposable
     /// </summary>
     private void UpdateRatingSourcesAnchor(bool anchorMayHaveMoved)
     {
+        if (_shakePopover.IsOpen && (!_main.IsThumbnailViewVisible || anchorMayHaveMoved)) _shakePopover.Close();
         if (!_ratingSources.IsOpen) return;
         if (_ratingSources.IsAnchoredToControlBar)
         {
             if (!_main.IsControlViewVisible || _controlPane.Ratings.Count == 0)
             {
                 _ratingSources.Close();
+            _shakePopover.Close();
                 return;
             }
             var anchor = _controlPane.Ratings[0];
@@ -741,6 +755,7 @@ public sealed partial class MacMainWindow : IDisposable
         {
             _lastFilmstripOrigin = origin;
             if (_ratingSources.IsOpen && !_ratingSources.IsAnchoredToControlBar) _ratingSources.Close();
+            if (_shakePopover.IsOpen) _shakePopover.Close();
         }
         ReportVisible();
     }
@@ -840,9 +855,19 @@ public sealed partial class MacMainWindow : IDisposable
     internal void ShowRatingSources(ImageFile file, NSView anchor)
     {
         if (_main.FolderVM.IsFolderUnavailable) return;
+        _shakePopover.Close();
         _ratingSources.Close();
         _main.ShowRatingSources(file);
         PresentRatingSources(anchor);
+    }
+
+    /// <summary>FILM-05：卡片抖动图标点击入口——只弹抖动判定浮层，不切换主图。</summary>
+    internal void ShowShakeInfo(ImageFile file, NSView anchor)
+    {
+        if (_main.FolderVM.IsFolderUnavailable || file.IsShake != true) return;
+        _ratingSources.Close();
+        var direction = _main.IsRowLayout ? RatingPopupDirection.Down : RatingPopupDirection.Right;
+        _shakePopover.Toggle(file, _root, anchor, direction);
     }
 
     /// <summary>共享写回失败事件转成 STATE-03 提示；Superseded/Canceled 不触发该事件，因此不提示。</summary>
@@ -934,6 +959,7 @@ public sealed partial class MacMainWindow : IDisposable
             CancelFilmstripScroll();
             // RATING-04：浮窗是当前照片的临时视图，切图即关闭。
             _ratingSources.Close();
+            _shakePopover.Close();
             if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
             _observedFile = _main.CurrentFile;
             if (_observedFile != null) _observedFile.PropertyChanged += OnCurrentFileChanged;
@@ -1036,6 +1062,7 @@ public sealed partial class MacMainWindow : IDisposable
             {
                 // 列表重载会重新绑定卡片：卡片入口的静态锚点矩形随之失效。
                 if (_ratingSources.IsOpen && !_ratingSources.IsAnchoredToControlBar) _ratingSources.Close();
+            if (_shakePopover.IsOpen) _shakePopover.Close();
                 _collection.ReloadData();
                 _lastReportedVisibleFirst = -1;
                 _lastReportedVisibleLast = -1;
@@ -1092,7 +1119,11 @@ public sealed partial class MacMainWindow : IDisposable
         bool unavailable = _main.FolderVM.IsFolderUnavailable;
         Session.SetStorageUnavailable(unavailable);
         _folderUnavailable.Hidden = !unavailable;
-        if (unavailable) _ratingSources.Close();
+        if (unavailable)
+        {
+            _ratingSources.Close();
+            _shakePopover.Close();
+        }
         _controlPane.RatingGated = unavailable;
         _controlPane.UpdateRatingDisplay();
         Layout();
@@ -1378,6 +1409,7 @@ public sealed partial class MacMainWindow : IDisposable
         // 先收起来源浮窗与子浮窗导航图并释放它们，再拆锚点所在的控制栏/胶片栏与窗口：
         // NSPopover / 子 NSPanel 关闭时仍会触碰宿主窗口或定位视图，晚于 Window 释放会访问已释放对象。
         _ratingSources.Dispose();
+        _shakePopover.Dispose();
         _navigation.Dispose();
         _folderUnavailable.ReopenRequested -= OnReopenFolderRequested;
         Session.Changed -= OnImageChanged;
@@ -1413,7 +1445,8 @@ public sealed partial class MacMainWindow : IDisposable
             {
                 owner.CancelFilmstripScroll();
                 owner._main.FileVM.ThumbnailList.SelectImageCommand(selected);
-            }, (selected, rating) => _ = owner.RateAsync(selected, rating), showSources: owner.ShowRatingSources);
+            }, (selected, rating) => _ = owner.RateAsync(selected, rating),
+                showSources: owner.ShowRatingSources, showShake: owner.ShowShakeInfo);
             owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(file, true);
             return item;
         }

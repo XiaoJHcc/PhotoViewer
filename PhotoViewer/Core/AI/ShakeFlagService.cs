@@ -223,22 +223,24 @@ public static class ShakeFlagService
         }
     }
 
-    /// <summary>把同一指纹组内所有文件的 IsShake 设为同一值。null 表示"未判定"(无 cv_grid 或解码失败)。</summary>
+    /// <summary>把同一指纹组内所有文件的 IsShake 与判定标签设为同一值。null 表示"未判定"(无 cv_grid 或解码失败)。</summary>
     private static async Task ApplyVerdictAsync(IReadOnlyList<ImageFile> files, ShakeVerdict? verdict)
     {
         bool? isShake = verdict.HasValue ? ShakeClassifier.IsShake(verdict.Value) : (bool?)null;
+        string? shakeLabel = isShake == true ? ShakeClassifier.FormatLabel(verdict!.Value) : null;
         if (UiDispatcher.CurrentOrNull is { } dispatcher && !dispatcher.CheckAccess())
         {
-            await dispatcher.InvokeAsync(() => ApplyVerdictCore(files, isShake)).ConfigureAwait(false);
+            await dispatcher.InvokeAsync(() => ApplyVerdictCore(files, isShake, shakeLabel)).ConfigureAwait(false);
             return;
         }
-        ApplyVerdictCore(files, isShake);
+        ApplyVerdictCore(files, isShake, shakeLabel);
     }
 
-    private static void ApplyVerdictCore(IReadOnlyList<ImageFile> files, bool? isShake)
+    private static void ApplyVerdictCore(IReadOnlyList<ImageFile> files, bool? isShake, string? shakeLabel)
     {
         foreach (var file in files)
         {
+            file.ShakeLabel = shakeLabel;
             file.IsShake = isShake;
         }
     }

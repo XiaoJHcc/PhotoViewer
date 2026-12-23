@@ -18,6 +18,7 @@ import { mountControlBar } from "./shell/controlbar.js";
 import { mountExifBar } from "./shell/exifbar.js";
 import { mountPicker } from "./shell/picker.js";
 import { mountRatingPopover } from "./shell/ratingsources.js";
+import { mountShakePopover } from "./shell/shakepopover.js";
 import { mountDemoPanel } from "./demo/panel.js";
 
 const params = new URLSearchParams(location.search);
@@ -106,7 +107,9 @@ const ctx = {
     openMainMenu: (x, y) => openMainMenu(x, y),
 };
 const ratingPopover = mountRatingPopover(windowEl, ctx);
+const shakePopover = mountShakePopover(windowEl, ctx);
 ctx.ratingPopover = ratingPopover;
+ctx.shakePopover = shakePopover;
 
 const components = [
     mountFilterBar(panes.filter, ctx),
@@ -131,7 +134,7 @@ components.push(
 const picker = mountPicker(windowEl, ctx, library);
 components.push(picker);
 // RATING-04：来源浮窗最后更新，确保读到的卡片/控制栏节点已就位。
-components.push(ratingPopover);
+components.push(ratingPopover, shakePopover);
 
 const materialPool = [];
 const dividerPool = [];

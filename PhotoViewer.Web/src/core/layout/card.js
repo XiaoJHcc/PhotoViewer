@@ -21,9 +21,10 @@ export function smallBadgeFrame(frames, t, { rating = 0, conflict = false } = {}
     const value = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
     const padX = SMALL_BADGE_PADDING_X;
     const gap = SMALL_BADGE_GAP;
-    const contentWidth = (conflict ? fontSize : 0)
-        + (conflict && value > 0 ? gap : 0)
-        + (value > 0 ? fontSize + gap + measureText(String(value), fontSize, 700) : 0);
+    // FILM-05：冲突时红色警示三角直接替换金色实心星位置，不同时显示三枚符号。
+    const hasIcon = conflict || value > 0;
+    const contentWidth = (hasIcon ? fontSize : 0)
+        + (value > 0 ? gap + measureText(String(value), fontSize, 700) : 0);
     // FILM-05：胶囊宽不小于高，仅警示三角时自然退化为与胶囊同高的同心圆。
     const width = contentWidth > 0 ? Math.max(height, Math.ceil(contentWidth + padX * 2)) : 0;
     return {

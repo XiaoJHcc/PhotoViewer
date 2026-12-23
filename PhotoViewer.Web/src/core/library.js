@@ -124,6 +124,8 @@ function createShotMaker(folderId, rand, start) {
     return { make };
 }
 
+const SHAKE_VERDICTS = ["平移抖动", "旋转抖动", "强旋转抖动"];
+
 function createShotFiles(rand, shot) {
     const taken = shot.taken ?? null;
     const fingerprint = taken === null ? null : `${shot.folderId}:${shot.stem}:${taken}`;
@@ -131,6 +133,7 @@ function createShotFiles(rand, shot) {
     const exif = shot.exif ?? makeExif(rand, shot.focal);
     // RATING-01：同名组的 sidecar 是同一个磁盘文件，伴侣共享同一份记录。
     const sidecar = shot.sidecar ? { ...shot.sidecar } : null;
+    const shakeLabel = shot.shake === true ? (shot.shakeLabel ?? pick(rand, SHAKE_VERDICTS)) : null;
     return shot.exts.map((typedExt, index) => {
         const ext = typedExt.toLowerCase();
         const orientation = shot.orientations[index] ?? shot.orientations[0] ?? 1;
@@ -160,6 +163,7 @@ function createShotFiles(rand, shot) {
             focus,
             exif: { ...exif },
             shake: shot.shake ?? null,
+            shakeLabel,
             fingerprint,
             fault: shot.faults?.[index] ?? shot.fault ?? {},
             scene: { base: shot.scene.base, variant: shot.scene.variant },

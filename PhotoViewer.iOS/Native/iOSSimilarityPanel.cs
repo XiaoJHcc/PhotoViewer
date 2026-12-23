@@ -82,6 +82,8 @@ internal sealed class iOSSimilarityPanel : UIView
 
     /// <summary>卡片冲突三角/指针辅助点按入口：目标照片与整张卡片（弹窗锚点）。</summary>
     internal event Action<ImageFile, UIView>? RatingPopupRequested;
+    /// <summary>卡片抖动图标点击入口：目标照片与抖动徽标视图。</summary>
+    internal event Action<ImageFile, UIView>? ShakePopupRequested;
     /// <summary>卡片长按：卡片、手势状态与卡片坐标中的触点（宿主把同一次触摸延续到弹窗星排上）。</summary>
     internal event Action<iOSThumbnailCard, UIGestureRecognizerState, CGPoint>? CardLongPress;
     internal event Action? RatingAnchorMoved;
@@ -602,7 +604,8 @@ internal sealed class iOSSimilarityPanel : UIView
                 (file, rating) => _ = owner._main.SetRatingAsync(file, rating), ScoreText(similar.Score), ScoreFraction(similar.Score),
                 selectByDisplayedImage: true,
                 ratingPopup: (file, _) => owner.RatingPopupRequested?.Invoke(file, card),
-                longPress: (target, state, point) => owner.CardLongPress?.Invoke(target, state, point));
+                longPress: (target, state, point) => owner.CardLongPress?.Invoke(target, state, point),
+                shakePopup: (file, anchor) => owner.ShakePopupRequested?.Invoke(file, anchor));
             owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(similar.File, true);
             return card;
         }

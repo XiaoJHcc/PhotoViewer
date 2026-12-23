@@ -109,7 +109,12 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     const placeholder = icon("common.photoPlaceholder", "pv-card-placeholder");
     const loading = el("div", { class: "pv-card-loading", "aria-hidden": "true" });
     loading.hidden = true;
-    const badge = el("div", { class: "pv-card-badge" }, getString("rating.cardShake"));
+    const badge = el("button", {
+        type: "button",
+        class: "pv-card-badge",
+        tabindex: "-1",
+        "aria-label": getString("rating.cardShake"),
+    }, icon("film.shake", "pv-card-badge-icon"));
     const smallWarning = icon("rating.warning", "pv-card-small-warning");
     const smallStar = icon("rating.starFilled", "pv-card-small-star");
     const smallNumber = el("span", { class: "pv-card-small-number" });
@@ -117,7 +122,25 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     // FILM-05：角标内衬与间距由布局常量单一提供，CSS 变量消费同一份值。
     smallBadge.style.setProperty("--pv-card-small-badge-paddingX", `${SMALL_BADGE_PADDING_X}px`);
     smallBadge.style.setProperty("--pv-card-small-badge-gap", `${SMALL_BADGE_GAP}px`);
-    const shakeDot = el("div", { class: "pv-card-shake-dot" });
+    const shakeDot = el("button", {
+        type: "button",
+        class: "pv-card-shake-dot",
+        tabindex: "-1",
+        "aria-label": getString("rating.cardShake"),
+    }, icon("film.shake", "pv-card-shake-dot-icon"));
+    const onShakeClick = (event) => {
+        event.stopPropagation();
+        if (consumeSuppressedClick()) {
+            event.preventDefault();
+            return;
+        }
+        if (!currentCard || currentCard.photo?.shake !== true) return;
+        ctx.shakePopover?.toggle(event.currentTarget, currentCard);
+    };
+    for (const target of [badge, shakeDot]) {
+        target.addEventListener("pointerdown", (event) => event.stopPropagation());
+        target.addEventListener("click", onShakeClick);
+    }
     const name = el("div", { class: "pv-card-name" });
     const nameStem = el("span", { class: "pv-card-name-stem" });
     const nameTags = el("span", { class: "pv-card-name-tags", "aria-hidden": "true" });
@@ -484,8 +507,10 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
             smallBadge.hidden = !visible;
             smallBadge.dataset.rating = String(value);
             smallBadge.dataset.conflict = String(conflict);
+            // FILM-05：冲突时警示三角直接替换金星位置，正星显示三角+数字，0 星冲突仅显示三角。
             smallWarning.hidden = !conflict;
-            smallStar.hidden = value <= 0;
+            smallStar.hidden = conflict || value <= 0;
+            smallNumber.hidden = value <= 0;
             setText(smallNumber, value > 0 ? String(value) : "");
             if (visible) {
                 place(smallBadge, smallBadgeFrame(frames, t, { rating: value, conflict }, measureText));

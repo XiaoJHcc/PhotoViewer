@@ -81,6 +81,8 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     private readonly iOSToolbarView _controlBar;
     /// <summary>星级弹窗：窗口内玻璃面板，挂在根视图上（视图树就绪后创建）。</summary>
     private iOSRatingPopup _ratingPopup = null!;
+    /// <summary>卡片抖动浮层：窗口内玻璃胶囊，展示抖动判定标签。</summary>
+    private iOSShakePopover _shakePopup = null!;
     private readonly iOSFilterControl _filterBar;
     private readonly iOSFilmstripView _filmstrip;
     private readonly iOSAnalysisPanel _analysisPane;
@@ -415,10 +417,12 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 #endif
         _filmstrip.RateRequested += OnRateRequested;
         _filmstrip.RatingPopupRequested += OpenCardPopup;
+        _filmstrip.ShakePopupRequested += OpenShakePopup;
         _filmstrip.CardLongPress += OnCardLongPress;
         _filmstrip.RatingAnchorMoved += CloseCardPopup;
 #if PHOTOVIEWER_DINO
         _similarityPane.RatingPopupRequested += OpenCardPopup;
+        _similarityPane.ShakePopupRequested += OpenShakePopup;
         _similarityPane.CardLongPress += OnCardLongPress;
         _similarityPane.RatingAnchorMoved += CloseCardPopup;
 #endif
@@ -532,8 +536,9 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 #endif
         _stage.AddSubview(_analysisPane);
         BuildPhoneControls(_stage);
-        // 星级弹窗挂在根视图上（不进入舞台）：玻璃面板与全窗拦截层浮在所有主屏内容之上。
+        // 星级弹窗与抖动浮层挂在根视图上（不进入舞台）：玻璃面板与全窗拦截层浮在所有主屏内容之上。
         _ratingPopup = new iOSRatingPopup(_main, root, CommitPopupAsync);
+        _shakePopup = new iOSShakePopover(root);
         WireRatingControls();
         // 尺寸类别变化（旋转、Split View、Stage Manager）走系统特性登记；普通窗口尺寸变化由 bounds 布局覆盖。
         var traitRegistration = root.RegisterForTraitChanges<UITraitHorizontalSizeClass, UITraitVerticalSizeClass>(
@@ -627,16 +632,19 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 #endif
             _filmstrip.RateRequested -= OnRateRequested;
             _filmstrip.RatingPopupRequested -= OpenCardPopup;
+            _filmstrip.ShakePopupRequested -= OpenShakePopup;
             _filmstrip.CardLongPress -= OnCardLongPress;
             _filmstrip.RatingAnchorMoved -= CloseCardPopup;
 #if PHOTOVIEWER_DINO
             _similarityPane.RatingPopupRequested -= OpenCardPopup;
+            _similarityPane.ShakePopupRequested -= OpenShakePopup;
             _similarityPane.CardLongPress -= OnCardLongPress;
             _similarityPane.RatingAnchorMoved -= CloseCardPopup;
 #endif
             _main.RatingWriteFailedDetailed -= OnRatingWriteFailed;
         _main.RatingNotice -= OnOpenFailed;
             _ratingPopup.Dispose();
+            _shakePopup?.Dispose();
             _traitRegistration = null;
             _photo.ViewportChanged -= ApplyDetailHighlight;
             if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
@@ -738,7 +746,11 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         _session.SetStorageUnavailable(unavailable);
         if (!IsViewLoaded) return;
         _folderUnavailable.Hidden = !unavailable;
-        if (unavailable) _ratingPopup?.Close();
+        if (unavailable)
+        {
+            _ratingPopup?.Close();
+            _shakePopup?.Close();
+        }
         UpdateRatingControls();
         LayoutOverlays();
     }
@@ -911,6 +923,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             if (!sameSequence)
             {
                 _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                _shakePopup?.Close();
                 _filmstrip.ReloadData();
             }
             RefreshScreen();
@@ -959,6 +972,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         UiDispatcher.Post(() =>
         {
             _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+            _shakePopup?.Close();
             Layout();
         });
     }

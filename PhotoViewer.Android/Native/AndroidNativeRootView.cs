@@ -69,6 +69,7 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
     private readonly AndroidSimilarityPanel _similarityPane;
 #endif
     private readonly AndroidRatingPopup _ratingPopup;
+    private readonly AndroidShakePopup _shakePopup;
     private readonly AndroidGlassPopupLayer _popupLayer;
     private readonly View _detailHighlight;
     private LayoutRect _detailRect;
@@ -321,6 +322,8 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
         _controlScrollHost = new AndroidControlBarScrollHost(activity, _controlBar);
         _sceneLayer.AddView(_controlScrollHost);
         _ratingPopup = new AndroidRatingPopup(this, main, _popupLayer,
+            () => _windowInsets.DeriveSafe(_main.IsScreenLandscape));
+        _shakePopup = new AndroidShakePopup(this, _popupLayer,
             () => _windowInsets.DeriveSafe(_main.IsScreenLandscape));
         _controlBar.RatingControl.Popup = _ratingPopup;
         _filterBar.DropdownOpening += CloseRatingPopup;
@@ -1034,6 +1037,7 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
 #endif
             CancelPendingShare();
             _ratingPopup.Dispose();
+            _shakePopup.Dispose();
             _sceneLayer.DescendantInvalidated -= OnSceneInvalidated;
             _screenLayer.DescendantInvalidated -= OnScreenInvalidated;
             _popupLayer.Backdrop = null;

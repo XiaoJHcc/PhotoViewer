@@ -198,13 +198,22 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
             case PhotoMenuItemId.Settings: _main.OpenSettingWindow(); break;
         }
     }
-    /// <summary>关闭星级弹窗（返回键优先消费，RATING-04）。</summary>
+    /// <summary>关闭星级弹窗或抖动浮层（返回键优先消费，RATING-04 / FILM-05）。</summary>
     /// <returns>关闭了弹窗返回 true。</returns>
     internal bool DismissRatingPopup()
     {
-        if (!_ratingPopup.IsOpen) return false;
-        _ratingPopup.Close();
-        return true;
+        bool closed = false;
+        if (_ratingPopup.IsOpen)
+        {
+            _ratingPopup.Close();
+            closed = true;
+        }
+        if (_shakePopup.IsOpen)
+        {
+            _shakePopup.Close();
+            closed = true;
+        }
+        return closed;
     }
 
     /// <summary>验收用：按当前形态经真实评分入口打开星级弹窗（产品路径不调用）。</summary>
@@ -236,6 +245,16 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
     /// <summary>卡片冲突三角：打开同一个弹窗，照片有冲突时自动为来源条目形态。</summary>
     /// <param name="card">被点的卡片。</param>
     void ICardRatingPopupHost.OpenCardRatingPopup(AndroidThumbnailCard card) => OpenRatingPopupForCard(card);
+
+    /// <summary>FILM-05：卡片抖动图标点击——只弹抖动判定浮层，不切换主图。</summary>
+    void ICardRatingPopupHost.OpenCardShakePopup(AndroidThumbnailCard card, Rect badgeScreenRect)
+    {
+        if (card.BoundFile is not { IsShake: true } file || _folderUnavailable) return;
+        if (_ratingPopup.IsOpen) _ratingPopup.Close();
+        var direction = RatingControlGeometry.PopupDirection(_form, _main.IsRowLayout, _notchOnLeft,
+            RatingPopupAnchor.Card);
+        _shakePopup.Toggle(file, badgeScreenRect, direction, card);
+    }
 
     /// <summary>卡片长按：起手打开弹窗并把同一次触摸交给它继续跟踪。</summary>
     /// <param name="card">发起长按的卡片。</param>
@@ -269,10 +288,11 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
         _ratingPopup.Show(file, RatingPopupAnchor.Card, direction, true, card, () => _main.Settings.ShowRating && ReferenceEquals(card.BoundFile, file));
     }
 
-    /// <summary>收起星级弹窗（切图、栏位隐藏、菜单/下拉/设置工具打开、列表替换等入口统一调用）。</summary>
+    /// <summary>收起星级弹窗与抖动浮层（切图、栏位隐藏、菜单/下拉/设置工具打开、列表替换等入口统一调用）。</summary>
     private void CloseRatingPopup()
     {
         if (_ratingPopup.IsOpen) _ratingPopup.Close();
+        if (_shakePopup.IsOpen) _shakePopup.Close();
     }
 
     /// <summary>返回键按层级收起：先收起二级叠加菜单，再关闭一级菜单。</summary>

@@ -60,14 +60,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--pv-color-film-shakeBadge);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--pv-color-film-card-smallBadge-background);
     border-radius: var(--pv-film-card-badge-cornerRadius);
-    color: var(--pv-color-film-card-badge-foreground);
+    color: var(--pv-color-film-shakeBadge);
+    font-family: inherit;
     font-size: var(--pv-film-card-badge-fontSize);
-    font-weight: 600;
     line-height: 1;
     text-align: center;
-    pointer-events: none;
+    cursor: default;
+    -webkit-appearance: none;
+    appearance: none;
 }
 
 .pv-card-name {
@@ -332,7 +337,52 @@
 
 .pv-card-shake-dot {
     position: absolute;
-    border-radius: 50%;
-    background: var(--pv-color-film-shakeBadge);
-    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--pv-film-card-small-shakeDot-size) * 0.5);
+    background: var(--pv-color-film-card-smallBadge-background);
+    color: var(--pv-color-film-shakeBadge);
+    font-family: inherit;
+    font-size: var(--pv-film-card-small-badge-fontSize);
+    line-height: 1;
+    cursor: default;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+/* FILM-05：小档抖动按钮在右上角扩展透明触控热区，不改变视觉圆尺寸。 */
+.pv-card-shake-dot::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+}
+
+.pv-shake-popover {
+    position: absolute;
+    z-index: 62;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--pv-color-popup-background);
+    backdrop-filter: blur(var(--pv-shell-bar-blur-radius));
+    -webkit-backdrop-filter: blur(var(--pv-shell-bar-blur-radius));
+    border: 1px solid var(--pv-color-border-subtle);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    color: var(--pv-color-text-primary);
+    font-size: var(--pv-popup-ratingSources-nameFontSize);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.pv-shake-popover-icon {
+    flex: none;
+    font-size: 13px;
+    color: var(--pv-color-film-shakeBadge);
 }

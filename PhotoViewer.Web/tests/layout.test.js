@@ -8,7 +8,7 @@ import { computeControlBar, groupMainLength, ratingMainLength, compactRatingGlyp
 import { analysisTileSize, analysisCrossSize, analysisGeometry } from "../src/core/layout/analysis.js";
 import { columnSimilarity, rowSimilarityWidth, rowSimilarityHeight } from "../src/core/layout/similarity.js";
 import { filmContentLength, filmItemFrame, filmCenterOffset, filmEdgeBlurFrames, filmScrollbarRect } from "../src/core/layout/film.js";
-import { cardFrames, resolveCardNameLayout } from "../src/core/layout/card.js";
+import { cardFrames, resolveCardNameLayout, smallBadgeFrame } from "../src/core/layout/card.js";
 import {
     controlRatingPopoverDirection,
     placeRatingSources,
@@ -1112,6 +1112,14 @@ test("FILM-02/05：大档内容长度、卡片节点与小档几何", () => {
         small.badge.y,
         smallThumbInset + smallThumbSize - smallBadgeHeight - smallBadgeInset,
     );
+    // FILM-05：小档冲突时警示三角直接替换金星，正星冲突与无冲突同宽，0 星无冲突宽为 0。
+    const badgeEmpty = smallBadgeFrame(small, t, { rating: 0, conflict: false });
+    const badgeZeroConflict = smallBadgeFrame(small, t, { rating: 0, conflict: true });
+    const badgeRated = smallBadgeFrame(small, t, { rating: 5, conflict: false });
+    const badgeRatedConflict = smallBadgeFrame(small, t, { rating: 5, conflict: true });
+    assert.equal(badgeEmpty.w, 0);
+    assert.ok(badgeZeroConflict.w >= smallBadgeHeight);
+    assert.deepEqual(badgeRatedConflict, badgeRated);
     assert.deepEqual(small.shake, {
         x: smallThumbInset + smallThumbSize - shakeDot - shakeDotInset,
         y: smallThumbInset + shakeDotInset,

@@ -29,6 +29,7 @@ public partial class ImageFile : ReactiveObject
     private ulong? _fileSize;
     private bool _basicPropsLoaded;
     private bool? _isShake;
+    private string? _shakeLabel;
 
     private readonly IListThumbnailAccess? _listThumbnails;
 
@@ -339,5 +340,12 @@ public partial class ImageFile : ReactiveObject
     {
         get => _isShake;
         set => this.RaiseAndSetIfChanged(ref _isShake, value);
+    }
+
+    /// <summary>抖动判定标签（如「强旋转抖动」「旋转抖动」「平移抖动」）；仅 IsShake == true 时有值。</summary>
+    public string? ShakeLabel
+    {
+        get => _shakeLabel;
+        set => this.RaiseAndSetIfChanged(ref _shakeLabel, value);
     }
 }

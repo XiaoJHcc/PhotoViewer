@@ -36,6 +36,9 @@ internal static class iOSSymbols
     /// <summary>评分冲突警示三角。</summary>
     internal static string RatingWarning => IconCatalog.Apple(IconCatalog.RatingWarning);
 
+    /// <summary>小档卡片抖动图标（FILM-05）。</summary>
+    internal static string FilmShake => IconCatalog.Apple(IconCatalog.FilmShake);
+
     /// <summary>取得系统符号；缺失即显式报告映射问题，不生成空白按钮。</summary>
     /// <param name="name">SF Symbols 名称。</param>
     /// <param name="pointSize">符号点尺寸；0 表示用系统默认配置。</param>

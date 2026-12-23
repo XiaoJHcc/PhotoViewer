@@ -42,10 +42,25 @@ namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsMainWindow
 {
+    private void CloseCardPopups()
+    {
+        _ratingSources.Close();
+        _shakeFlyout.Close();
+    }
+
     private void ShowRatingSources(ImageFile file, Button anchor)
     {
+        _shakeFlyout.Close();
         bool controlBarAnchor = ReferenceEquals(anchor, _controlBar.RatingZeroButton);
         _ratingSources.Show(file, anchor, controlBarAnchor, _isRowLayout);
+    }
+
+    /// <summary>FILM-05：卡片抖动图标点击入口——只弹抖动判定浮层，不切换主图。</summary>
+    private void ShowShakeInfo(ImageFile file, FrameworkElement anchor)
+    {
+        if (_main.FolderVM.IsFolderUnavailable || file.IsShake != true) return;
+        _ratingSources.Close();
+        _shakeFlyout.Toggle(file, anchor, _isRowLayout);
     }
 
     /// <summary>
@@ -115,6 +130,7 @@ internal sealed partial class WindowsMainWindow
         menu.Opening += (_, _) =>
         {
             _ratingSources.Close();
+            _shakeFlyout.Close();
             _thumbnailMenuToggle.IsChecked = _main.IsThumbnailViewVisible;
             _analysisMenuToggle.IsChecked = _main.IsAnalysisViewVisible;
             _controlMenuToggle.IsChecked = _main.IsControlViewVisible;

@@ -69,6 +69,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             LayoutOverlays();
             UpdateCommandStates();
             _ratingPopup?.RevalidateAnchor();
+            if (_shakePopup is { IsOpen: true } && !_main.IsThumbnailViewVisible) _shakePopup.Close();
         }
         finally { _layingOut = false; }
     }
@@ -231,7 +232,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
                 // 行布局：胶片栏贴窗口顶边，筛选/更多合体以共享尺寸与外边距浮叠在主胶片列表右上角，
                 // 不占独立行，也不遮挡右侧展开的相似面板；非按钮区域命中透传回胶片栏。
                 var overlay = new CGRect(content.X, 0, filmWidth, filmBandMain);
-                if (_filmstrip.Frame != overlay) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                if (_filmstrip.Frame != overlay) CloseCardPopup();
                 _filmstrip.Frame = overlay;
                 _filterBar.Frame = overlay;
                 _filterBar.Arrange(true, filmWidth, 0);
@@ -242,7 +243,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
                 _filterBar.Frame = new CGRect(0, 0, FilmSide.Width, filterMain);
                 _filterBar.Arrange(false, FilmSide.Width, leadingInset, FilmSide.ContentTrailing);
                 var columnStrip = new CGRect(content.X, 0, contentWidth, height);
-                if (_filmstrip.Frame != columnStrip) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                if (_filmstrip.Frame != columnStrip) CloseCardPopup();
                 _filmstrip.Frame = columnStrip;
             }
 #if PHOTOVIEWER_DINO
@@ -253,7 +254,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
                         Math.Max(1, similarityColumn - SimilarityPanelGeometry.Margin), (nfloat)_similarityPane.CrossSize)
                     : new CGRect(content.X + FilmCardGeometry.BandThickness(tier, false), filterMain,
                         (nfloat)_similarityPane.CrossSize, Math.Max(1, content.Height - filterMain));
-                if (_similarityPane.Frame != nextSimilarityFrame) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+                if (_similarityPane.Frame != nextSimilarityFrame) CloseCardPopup();
                 _similarityPane.Frame = nextSimilarityFrame;
                 _similarityPane.LayoutIfNeeded();
             }
@@ -272,7 +273,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         // 方向变化属于显式定位条件（[FILM-04] 登记的原生增强），普通尺寸变化只约束偏移。
         if (axisChanged)
         {
-            _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+            CloseCardPopup();
             _filmstrip.ScrollToCurrent();
         }
 
@@ -455,7 +456,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         }
 
         var filmFrame = ToFrame(slots.Filmstrip);
-        if (_filmstrip.Frame != filmFrame) _ratingPopup.CloseIfAnchoredTo(RatingPopupAnchor.Card);
+        if (_filmstrip.Frame != filmFrame) CloseCardPopup();
         _filmstrip.Frame = filmFrame;
         _filmstrip.Hidden = !filmVisible;
         if (filmVisible)

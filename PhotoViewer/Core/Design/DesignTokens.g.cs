@@ -105,10 +105,10 @@ public static class DesignTokens
     public const uint ColorFilmCardSelectedSecondLineText = 0x99000000u;
     /// <summary>color.film.card.selected.starShadow（color） FILM-05：大档选中卡片点亮星与冲突三角的投影色（黑 50%）。</summary>
     public const uint ColorFilmCardSelectedStarShadow = 0x80000000u;
-    /// <summary>color.film.card.smallBadge.background（color） FILM-05：小档卡片星级角标的胶囊底衬（黑 60%，对齐 iOS 小档卡片）。</summary>
+    /// <summary>color.film.card.smallBadge.background（color） FILM-05：胶片卡片缩略图叠压角标底衬（黑 60%，用于大档抖动徽标、小档抖动正圆与小档星级胶囊）。</summary>
     public const uint ColorFilmCardSmallBadgeBackground = 0x99000000u;
-    /// <summary>color.film.shakeBadge（color） FILM-05：抖动徽标橙色底；仅 IsShake == true 显示。</summary>
-    public const uint ColorFilmShakeBadge = 0xFFFF5500u;
+    /// <summary>color.film.shakeBadge（color） FILM-05：抖动标记橙黄色；仅 IsShake == true 显示。</summary>
+    public const uint ColorFilmShakeBadge = 0xFFF39C12u;
     /// <summary>color.film.thumbnail.selected.well（color） FILM-05：大小两档选中卡片的缩略图槽底色（50% 黑）。</summary>
     public const uint ColorFilmThumbnailSelectedWell = 0x80000000u;
     /// <summary>color.film.thumbnail.well（color） FILM-05：大小两档未选中卡片的缩略图槽底色（约 7% 白）。</summary>
@@ -309,14 +309,14 @@ public static class DesignTokens
     public const int ExiftableValueMaxLines = 3;
     /// <summary>film.band.height（pt） FILM-05：宽形态横向胶片带高：大档卡片高 135 加宽形态上下内边距各 10。</summary>
     public const double FilmBandHeight = 155.0;
-    /// <summary>film.card.badge.cornerRadius（pt） FILM-05：大档抖动标记圆角矩形圆角。</summary>
+    /// <summary>film.card.badge.cornerRadius（pt） FILM-05：大档抖动标记圆角矩形圆角（与内缩 3 之和等于缩略图圆角 8，严格同心）。</summary>
     public const double FilmCardBadgeCornerRadius = 5.0;
-    /// <summary>film.card.badge.fontSize（pt） FILM-05：大档抖动标记「抖」字号（水平与垂直严格居中）。</summary>
-    public const double FilmCardBadgeFontSize = 11.0;
+    /// <summary>film.card.badge.fontSize（pt） FILM-05：大档抖动图标字号（与大档星级字号 film.card.star.fontSize 一致）。</summary>
+    public const double FilmCardBadgeFontSize = 10.0;
     /// <summary>film.card.badge.inset（pt） FILM-05：大档抖动标记相对缩略图区右上角的等距内缩。</summary>
     public const double FilmCardBadgeInset = 3.0;
-    /// <summary>film.card.badge.size（pt） FILM-05：大档抖动标记边长，位于缩略图区右上角。</summary>
-    public const double FilmCardBadgeSize = 16.0;
+    /// <summary>film.card.badge.size（pt） FILM-05：大档抖动标记圆角矩形边长，位于缩略图区右上角。</summary>
+    public const double FilmCardBadgeSize = 18.0;
     /// <summary>film.card.clearGlyph.size（pt） FILM-05：卡片清零叉字形大小（按钮仍为 film.card.star.size 见方）。</summary>
     public const double FilmCardClearGlyphSize = 8.0;
     /// <summary>film.card.cornerRadius（pt） FILM-05：大档卡片底板圆角（与缩略图区同心）。</summary>
@@ -397,10 +397,10 @@ public static class DesignTokens
     public const double FilmCardSmallNameWidth = 54.0;
     /// <summary>film.card.small.name.y（pt） FILM-05：小档文件名相对卡片顶边的纵坐标。</summary>
     public const double FilmCardSmallNameY = 58.0;
-    /// <summary>film.card.small.shakeDot.inset（pt） FILM-05：小档圆形抖动标记相对缩略图区右上角的等距内缩（半径 4 + 内缩 4 = 缩略图圆角 8，严格同心）。</summary>
-    public const double FilmCardSmallShakeDotInset = 4.0;
-    /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档右上角圆形抖动标记直径（与星级图标字号同尺，半径 4）。</summary>
-    public const double FilmCardSmallShakeDotSize = 8.0;
+    /// <summary>film.card.small.shakeDot.inset（pt） FILM-05：小档右上角抖动正圆相对缩略图区右上角的等距内缩（半径 6 + 内缩 2 = 缩略图圆角 8，与右下星级胶囊同心对称）。</summary>
+    public const double FilmCardSmallShakeDotInset = 2.0;
+    /// <summary>film.card.small.shakeDot.size（pt） FILM-05：小档右上角抖动正圆直径（与右下星级胶囊同高 12，圆角半径 6；图标字号取 film.card.small.badge.fontSize）。</summary>
+    public const double FilmCardSmallShakeDotSize = 12.0;
     /// <summary>film.card.small.spacing（pt） FILM-05：小档相邻卡片主轴间距。</summary>
     public const double FilmCardSmallSpacing = 4.0;
     /// <summary>film.card.small.thumb.cornerRadius（pt） FILM-05：小档缩略图区圆角（与右下角星级胶囊及右上角抖动圆同心）。</summary>

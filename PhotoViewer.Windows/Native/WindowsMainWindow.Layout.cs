@@ -131,7 +131,7 @@ internal sealed partial class WindowsMainWindow
     /// <summary>窗口尺寸变化:同步方向判定后按新尺寸重排外壳(含相似面板宽度、标题栏跨度与拖动区)。</summary>
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        _ratingSources.Close();
+        CloseCardPopups();
         ResetTitleBarMaterialFailure();
         _main.UpdateScreenOrientation(e.NewSize.Width, e.NewSize.Height);
         LayoutShell();
@@ -140,7 +140,7 @@ internal sealed partial class WindowsMainWindow
     /// <summary>换向:各栏位切换主轴方向后按新几何重排(SHELL-01:只重排,不重建视图、不重载照片)。</summary>
     private void ApplyLayout()
     {
-        _ratingSources.Close();
+        CloseCardPopups();
         _isRowLayout = _main.IsRowLayout;
         _filmstrip.SetOrientation(_isRowLayout);
         _filterBar.SetOrientation(_isRowLayout);
@@ -164,7 +164,7 @@ internal sealed partial class WindowsMainWindow
         // 由 ToggleButton.Checked / 设置变化直接调用,异常一旦跨 COM 边界就是进程级崩溃,这里兜住。
         try
         {
-            _ratingSources.Close();
+            CloseCardPopups();
             _filePane.Visibility = _main.IsThumbnailViewVisible ? Visibility.Visible : Visibility.Collapsed;
             _controlBar.Visibility = _main.IsControlViewVisible ? Visibility.Visible : Visibility.Collapsed;
             _analysis.Visibility = _main.IsAnalysisViewVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -748,7 +748,7 @@ internal sealed partial class WindowsMainWindow
             unavailable ? DesignTokens.StatusToastStackGap : 0);
         if (unavailable)
         {
-            _ratingSources.Close();
+            CloseCardPopups();
         }
 
         _controlBar.RefreshRatingAvailability();
