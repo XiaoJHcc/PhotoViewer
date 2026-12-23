@@ -26,23 +26,37 @@ internal static class StorageSchedulingChecks
 
     private static void PrefetchPlanChecks(Checks c)
     {
-        var local = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.LocalFast, 4, 3);
-        c.Equal("本机高速卷沿用用户预取份数", (4, 3), (local.Forward, local.Backward));
-        c.Equal("本机高速卷沿 P0 深度为 2", 2, local.AlongsideDepth);
+        var local = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.LocalFast, 4, 3, 2);
+        c.Equal("本机高速卷沿用性能模式预取份数", (4, 3), (local.Forward, local.Backward));
+        c.Equal("本机高速卷沿 P0 深度跟随平衡档", 2, local.AlongsideDepth);
         c.True("本机高速卷仍允许邻居预取", local.CanPrefetch);
         c.True("本机高速卷允许长 RAW 前瞻", local.AllowLongRawLookahead);
 
-        var usb = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.RemovableUsb, 5, 2);
+        var localHigh = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.LocalFast, 20, 10, 3);
+        c.Equal("本机高速卷高性能沿 P0 深度为 3", 3, localHigh.AlongsideDepth);
+        c.Equal("本机高速卷高性能 RAW 沿 P0 仍限 1", 1, localHigh.RawAlongsideDepth);
+
+        var localPowerSaver = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.LocalFast, 4, 2, 1);
+        c.Equal("本机高速卷节能档沿 P0 深度为 1", 1, localPowerSaver.AlongsideDepth);
+        c.True("节能档沿 P0 深度为 1 时禁用长 RAW 前瞻", !localPowerSaver.AllowLongRawLookahead);
+
+        // 自动容量收口：前 + 后 <= max(3, 可缓存适屏张数 × 50%)
+        c.Equal("容量充足时保留档位窗口", (12, 6), BitmapPrefetcher.ClampWindowToCapacity(12, 6, 100));
+        c.Equal("容量未知时保留档位窗口", (12, 6), BitmapPrefetcher.ClampWindowToCapacity(12, 6, null));
+        c.Equal("容量偏小时按 50% 按比例收口", (7, 3), BitmapPrefetcher.ClampWindowToCapacity(20, 10, 20));
+        c.Equal("极小容量至少保底 3 张窗口", (2, 1), BitmapPrefetcher.ClampWindowToCapacity(12, 6, 2));
+
+        var usb = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.RemovableUsb, 5, 2, 3);
         c.Equal("USB 预取半径收口到 3", (3, 2), (usb.Forward, usb.Backward));
         c.Equal("USB 沿 P0 深度收口到 1", 1, usb.AlongsideDepth);
         c.Equal("USB RAW 沿 P0 不超介质上限", 1, usb.RawAlongsideDepth);
         c.True("USB 禁用长 RAW 前瞻以避免突破深度 1", !usb.AllowLongRawLookahead);
 
-        var network = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.NetworkFile, 2, 5);
+        var network = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.NetworkFile, 2, 5, 3);
         c.Equal("网络盘预取半径收口到 3", (2, 3), (network.Forward, network.Backward));
         c.Equal("网络盘沿 P0 深度为 1", 1, network.AlongsideDepth);
 
-        var remote = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.RemoteProtocol, 5, 5);
+        var remote = BitmapPrefetcher.ResolvePrefetchPlan(StorageProfile.RemoteProtocol, 5, 5, 3);
         c.Equal("协议源不允许邻居预取", (0, 0), (remote.Forward, remote.Backward));
         c.Equal("协议源沿 P0 深度为 0", 0, remote.AlongsideDepth);
         c.Equal("协议源 RAW 沿 P0 深度也为 0", 0, remote.RawAlongsideDepth);

@@ -6,6 +6,7 @@ using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
@@ -350,36 +351,31 @@ internal static class iOSNativeSettingsCheck
             var page = (iOSNativeFileSettingsViewController)root.NavigationController!.TopViewController!;
             VerifyNativeInsetGroupedPage(page, "文件设置页");
             if (settings.ShowsCacheLimits) throw new InvalidOperationException("iPad 缓存容量应由实测预算自动管理");
-            if (settings.PreloadMaximum != 10) throw new InvalidOperationException($"自动口径下预载上限应为 10，实际 {settings.PreloadMaximum}");
 
-            // 滚到底部让「缓存与预加载」分组及其原生 Section Footer 进入视图树。
+            // 滚到底部让「性能与缓存」分组进入视图树。
             ScrollToBottom(page.TableView);
             page.TableView.LayoutIfNeeded();
 
             var labels = Descendants(page.TableView).OfType<UILabel>().ToArray();
             var texts = labels.Select(label => label.Text ?? string.Empty).ToArray();
-            if (texts.Contains(Strings.Settings.FileCacheMemory) || texts.Contains(Strings.Settings.FileCacheCount))
-                throw new InvalidOperationException("自动口径下仍显示缓存上限两项");
+            if (!texts.Contains(Strings.Settings.FilePerformanceMode))
+                throw new InvalidOperationException("文件页缺少性能模式项");
+            if (texts.Contains(Strings.Settings.FileCacheMemory))
+                throw new InvalidOperationException("自动口径下仍显示缓存内存上限");
+            if (texts.Contains(settings.PerformanceBudgetInfo) || texts.Contains(settings.BitmapCacheCountInfo))
+                throw new InvalidOperationException("移动端文件页仍显示底部内存提示行");
 
-            // 能力提示按当前文本属性定位：第一行系统总内存/当前可用，第二行两档张数（均允许换行）
-            var budgetLabel = labels.FirstOrDefault(label => label.Text == settings.PerformanceBudgetInfo)
-                ?? throw new InvalidOperationException("文件页缺少系统内存提示");
-            var countLabel = labels.FirstOrDefault(label => label.Text == settings.BitmapCacheCountInfo)
-                ?? throw new InvalidOperationException("文件页缺少缓存张数提示");
-            string budget = budgetLabel.Text ?? string.Empty;
-            string count = countLabel.Text ?? string.Empty;
+            var segmented = Descendants(page.TableView).OfType<UISegmentedControl>().FirstOrDefault()
+                ?? throw new InvalidOperationException("文件页缺少性能模式分段控件");
+            if (segmented.NumberOfSegments != 3)
+                throw new InvalidOperationException($"性能模式分段数应为 3，实际 {segmented.NumberOfSegments}");
 
-            if (budget.Contains("设备性能", StringComparison.Ordinal) || budget.Contains("核 / 内存", StringComparison.Ordinal)
-                || budget.Contains("上次系统内存告警", StringComparison.Ordinal))
-                throw new InvalidOperationException("系统内存提示仍是旧的运行时预算口径：" + budget);
+            // 共享模型仍维护只读系统内存与容量估算（供诊断与契约检验），且移动端不告警。
+            string budget = settings.PerformanceBudgetInfo;
+            string count = settings.BitmapCacheCountInfo;
             AssertCountWording(count, "默认设置");
             if (budget.Contains("超过", StringComparison.Ordinal) || WarningPattern.IsMatch(budget))
                 throw new InvalidOperationException("自动管理缓存的平台不应追加用户上限警告：" + budget);
-
-            if (budgetLabel.Lines != 0 || countLabel.Lines != 0)
-                throw new InvalidOperationException($"能力提示未允许换行：{budgetLabel.Lines}/{countLabel.Lines}");
-            if (!SameColor(budgetLabel.TextColor, UIColor.SecondaryLabel) || !SameColor(countLabel.TextColor, UIColor.SecondaryLabel))
-                throw new InvalidOperationException("常规级别的能力提示未取次级色");
             if (settings.PerformanceBudgetInfoLevel != PerfInfoLevel.Normal
                 || settings.BitmapCacheCountInfoLevel != PerfInfoLevel.Normal)
                 throw new InvalidOperationException("自动管理缓存的平台不应出现内存告警级别");
@@ -407,22 +403,18 @@ internal static class iOSNativeSettingsCheck
         await UiDispatcher.InvokeAsync(() =>
         {
             countBefore = settings.BitmapCacheCountInfo;
-            int forward = settings.PreloadForwardCount;
+            var mode = settings.PerformanceMode;
             int memory = settings.BitmapCacheMaxMemory;
-            int count = settings.BitmapCacheMaxCount;
             try
             {
-                settings.PreloadForwardCount = forward == 0 ? 1 : 0;
-                settings.BitmapCacheMaxMemory = 512;
-                settings.BitmapCacheMaxCount = 1;
+                settings.PerformanceMode = PerformanceMode.HighPerformance;
+                settings.BitmapCacheMaxMemory = 1024;
                 settings.BitmapCacheMaxMemory = 32768;
-                settings.BitmapCacheMaxCount = 400;
             }
             finally
             {
-                settings.PreloadForwardCount = forward;
+                settings.PerformanceMode = mode;
                 settings.BitmapCacheMaxMemory = memory;
-                settings.BitmapCacheMaxCount = count;
             }
             countAfter = settings.BitmapCacheCountInfo;
         });
@@ -430,11 +422,7 @@ internal static class iOSNativeSettingsCheck
         await UiDispatcher.InvokeAsync(() =>
         {
             if (countAfter != countBefore)
-                throw new InvalidOperationException($"缓存张数随隐藏的用户上限/预载变化：{countBefore} → {countAfter}");
-            var page = (iOSNativeFileSettingsViewController)root.NavigationController!.TopViewController!;
-            var labels = Descendants(page.TableView).OfType<UILabel>().Select(label => label.Text ?? string.Empty).ToArray();
-            if (!labels.Contains(settings.BitmapCacheCountInfo))
-                throw new InvalidOperationException("缓存张数提示未随属性变化刷新");
+                throw new InvalidOperationException($"缓存张数随隐藏的用户上限/性能模式变化：{countBefore} → {countAfter}");
         });
 
         // SETTINGS-15 / 周期刷新回归：原生 InsetGrouped 格式分组可拖拽且限在本组内；周期通知不把长表单滚回顶部。

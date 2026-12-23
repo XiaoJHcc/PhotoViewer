@@ -457,42 +457,55 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             (from, to) => Settings.MoveFileFormat(from, to));
         _formatList = formats;
         Add(_content, SectionView(Strings.Settings.FileFormatsHeader, formats));
-        var info = new List<View>();
-        var performance = InfoLabel(() => Settings.PerformanceBudgetInfo, () => Settings.PerformanceBudgetInfoLevel);
-        var cache = InfoLabel(() => Settings.BitmapCacheCountInfo, () => Settings.BitmapCacheCountInfoLevel);
-        _fileInfoLabels.Add(performance);
-        _fileInfoLabels.Add(cache);
         var cacheRows = new List<View>
         {
-            StepperRow(Strings.Settings.FileDecodeThreads, null, () => Settings.NativePreloadParallelism,
-                value => Settings.NativePreloadParallelism = value, 1, () => Settings.NativePreloadParallelismMaximum,
-                1, value => Strings.Format.ThreadCount(value)),
+            NavigationRow(Strings.Settings.FilePerformanceMode, null, CurrentPerformanceModeName(), ShowPerformanceModePicker),
         };
-        // SETTINGS-06@android：缓存容量由实测预算自动推导，两项用户上限不显示（模型字段保留）。
+        // SETTINGS-06@android：缓存容量由实测预算自动推导，隐藏缓存内存上限与底部两行内存提示（模型字段保留）。
         if (Settings.ShowsCacheLimits)
         {
-            cacheRows.Add(StepperRow(Strings.Settings.FileCacheMemory, null, () => Settings.BitmapCacheMaxMemory,
-                value => Settings.BitmapCacheMaxMemory = value, 512, () => 32768, 512, value => Strings.Format.Megabytes(value)));
-            cacheRows.Add(StepperRow(Strings.Settings.FileCacheCount, null, () => Settings.BitmapCacheMaxCount,
-                value => Settings.BitmapCacheMaxCount = value, 1, () => 400, 10, value => Strings.Format.PhotoCount(value)));
+            cacheRows.Add(StepperRow(Strings.Settings.FileCacheMemory, null, () => Settings.BitmapCacheMaxMemoryGB,
+                value => Settings.BitmapCacheMaxMemoryGB = value,
+                SettingsDocumentCodec.MinimumCacheMemoryGB,
+                () => SettingsDocumentCodec.MaximumCacheMemoryGB,
+                1,
+                value => Strings.Format.Gigabytes(value)));
         }
-        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadForward, null, () => Settings.PreloadForwardCount,
-            value => Settings.PreloadForwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
-        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadBackward, null, () => Settings.PreloadBackwardCount,
-            value => Settings.PreloadBackwardCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
-        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadCenter, null, () => Settings.VisibleCenterPreloadCount,
-            value => Settings.VisibleCenterPreloadCount = value, 0, () => Settings.PreloadMaximum, 1, value => Strings.Format.PhotoCount(value)));
-        cacheRows.Add(StepperRow(Strings.Settings.FilePreloadDelay, null, () => Settings.VisibleCenterDelayMs,
-            value => Settings.VisibleCenterDelayMs = value,
-            SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
-            () => SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
-            SettingsDocumentCodec.VisibleCenterDelayStepMs,
-            value => Strings.Format.Milliseconds(value)));
         Add(_content, Section(Strings.Settings.FileCacheGroup, cacheRows.ToArray()));
-        Add(_content, performance);
-        Add(_content, cache);
+        if (Settings.ShowsCacheLimits)
+        {
+            var performance = InfoLabel(() => Settings.PerformanceBudgetInfo, () => Settings.PerformanceBudgetInfoLevel);
+            var cache = InfoLabel(() => Settings.BitmapCacheCountInfo, () => Settings.BitmapCacheCountInfoLevel);
+            _fileInfoLabels.Add(performance);
+            _fileInfoLabels.Add(cache);
+            Add(_content, performance);
+            Add(_content, cache);
+        }
         RefreshDynamicTexts();
     }
+
+    /// <summary>性能模式选择对话框。</summary>
+    private void ShowPerformanceModePicker()
+    {
+        var names = Settings.PerformanceModes.Select(item => item.DisplayName).ToArray();
+        var values = Settings.PerformanceModes.Select(item => item.Value).ToArray();
+        var builder = new AlertDialog.Builder(_activity);
+        builder.SetTitle(Strings.Settings.FilePerformanceMode);
+        builder.SetItems(names, (_, args) =>
+        {
+            int which = args.Which;
+            if (which >= 0 && which < values.Length)
+            {
+                Settings.PerformanceMode = values[which];
+                BuildPage("files");
+            }
+        });
+        builder.SetNegativeButton(Strings.Dialog.Cancel, (_, _) => { });
+        builder.Show();
+    }
+
+    private string CurrentPerformanceModeName()
+        => SettingsViewModel.GetPerformanceModeDisplayName(Settings.PerformanceMode);
 
     /// <summary>预览页：缩放指示器开关与缩放预设编辑。</summary>
     private void BuildPreviewPage()

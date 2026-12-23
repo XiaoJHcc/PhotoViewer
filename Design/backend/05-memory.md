@@ -50,7 +50,7 @@
 - **规则**：
   - 每轮探测后重算：`EffectiveCacheCapacityBytes = max(256 MB, min(UserMaxBytes, BudgetBytes × (1 − (CautionEnterThreshold + 5) / 100) − NonCacheFootprintBytes))`（默认进入阈值 `20%` 时系数为 `75%`）。
   - `NonCacheFootprintBytes = max(0, FootprintBytes − MainCacheBytes)`，涵盖缩略图分区、缓冲池空闲、原生/GPU 纹理与分析缓存；预算或驻留未知时退回用户上限。
-  - 移动端开启自动缓存上限时忽略用户内存与张数上限，主分区张数上限为 `400`；缩略图分区独立受控，不计入主分区容量账。
+  - 主分区条目上限四端统一为内部安全防线 `400`（不暴露用户张数设置）；移动端开启自动缓存上限时忽略用户内存上限，完全由实测预算推导；缩略图分区独立受控，不计入主分区容量账。
 
 ### MEM-05 四级客户端修剪矩阵 · 必须
 

@@ -51,19 +51,10 @@ public sealed record AppSettings
 
     public bool AnalysisImmediateCvCompute { get; init; }
 
-    public int BitmapCacheMaxCount { get; init; } = 30;
+    public PerformanceMode PerformanceMode { get; init; } = PerformanceMode.Balanced;
 
-    public int BitmapCacheMaxMemory { get; init; } = 2048;
-
-    public int PreloadForwardCount { get; init; } = 10;
-
-    public int PreloadBackwardCount { get; init; } = 5;
-
-    public int VisibleCenterPreloadCount { get; init; } = 5;
-
-    public int VisibleCenterDelayMs { get; init; } = 1000;
-
-    public int NativePreloadParallelism { get; init; } = 8;
+    /// <summary>桌面端用户设定的缓存内存上限（MB，按 1024 MB = 1 GB 对齐，范围 1024–32768 MB）。</summary>
+    public int BitmapCacheMaxMemory { get; init; } = 4096;
 
     /// <summary>按字段内容比较两份快照（ImmutableArray 的默认相等性只比较底层数组引用）。</summary>
     public bool ContentEquals(AppSettings? other)
@@ -91,13 +82,8 @@ public sealed record AppSettings
             && SimilarityMaxResults == other.SimilarityMaxResults
             && AnalysisImmediateCompute == other.AnalysisImmediateCompute
             && AnalysisImmediateCvCompute == other.AnalysisImmediateCvCompute
-            && BitmapCacheMaxCount == other.BitmapCacheMaxCount
-            && BitmapCacheMaxMemory == other.BitmapCacheMaxMemory
-            && PreloadForwardCount == other.PreloadForwardCount
-            && PreloadBackwardCount == other.PreloadBackwardCount
-            && VisibleCenterPreloadCount == other.VisibleCenterPreloadCount
-            && VisibleCenterDelayMs == other.VisibleCenterDelayMs
-            && NativePreloadParallelism == other.NativePreloadParallelism;
+            && PerformanceMode == other.PerformanceMode
+            && BitmapCacheMaxMemory == other.BitmapCacheMaxMemory;
     }
 
     private static bool SequenceEquals<T>(ImmutableArray<T> left, ImmutableArray<T> right)

@@ -255,10 +255,10 @@ public partial class App : Application
 #if PHOTOVIEWER_DINO
                 _main.Settings.SimilarityPanelExpanded = false;
 #endif
-                // 并行度扫描:隔离设置每轮被重置,用启动参数覆盖后台预取并发(BitmapPrefetcher 订阅该属性)。
+                // 并行度扫描:隔离设置每轮被重置,用启动参数直接覆盖后台调度器并发上限。
                 if (WindowsNativeApplication.StressNativeThreads is int stressThreads)
                 {
-                    _main.Settings.NativePreloadParallelism = stressThreads;
+                    DecodeScheduler.MaxBackgroundParallelism = Math.Max(1, stressThreads);
                     NativeStartupLog.Write($"stress: preload parallelism override={stressThreads}");
                 }
                 await _window.PrepareStressAsync(LaunchArgs);
@@ -267,7 +267,7 @@ public partial class App : Application
                 HeifDecodeStats.Reset();
                 StressFlipDriver.LogDirectory = AppDataRoot.LogsDirectory;
                 // 汇总行补三项进程级指标:后台预取并发、第二轮 GC 次数增量(长尾归因)、私有内存与峰值工作集。
-                var stressThreadsEffective = _main.Settings.NativePreloadParallelism;
+                var stressThreadsEffective = DecodeScheduler.MaxBackgroundParallelism;
                 var gc2AtStart = GC.CollectionCount(2);
                 StressFlipDriver.ExtraSummary = () =>
                 {

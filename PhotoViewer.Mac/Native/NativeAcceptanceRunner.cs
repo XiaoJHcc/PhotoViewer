@@ -194,6 +194,9 @@ public static class NativeAcceptanceRunner
                 settings.RenderTo(System.IO.Path.Combine(output, "settings-" + category + ".png"));
             }
             int memoryBefore = window.Main.Settings.BitmapCacheMaxMemory;
+            int memoryTarget = memoryBefore >= SettingsDocumentCodec.MaximumCacheMemoryMB
+                ? memoryBefore - SettingsDocumentCodec.CacheMemoryStepMB
+                : memoryBefore + SettingsDocumentCodec.CacheMemoryStepMB;
             bool keyboardBefore = window.Main.Settings.UseAppleKeyboard;
             var mappingBefore = window.Main.Settings.AppleMapping;
             var liveHotkey = window.Main.Settings.Hotkeys.FirstOrDefault(item => item.PrimaryHotkey != null)
@@ -202,7 +205,7 @@ public static class NativeAcceptanceRunner
             var workingHotkey = settings.WorkingSettings.Hotkeys.FirstOrDefault(
                 item => item.Command == liveHotkey.Command && item.PrimaryHotkey != null)
                 ?? throw new InvalidOperationException("工作副本缺少对应主快捷键绑定");
-            settings.WorkingSettings.BitmapCacheMaxMemory = memoryBefore + 1;
+            settings.WorkingSettings.BitmapCacheMaxMemory = memoryTarget;
             settings.WorkingSettings.MapCommandTarget = AppleMappingTarget.Ctrl;
             var workingMapping = new AppleMappingConfig(
                 !keyboardBefore,
@@ -236,8 +239,8 @@ public static class NativeAcceptanceRunner
                 throw new InvalidOperationException("设置工作副本提前影响运行时配置或派生显示");
             await settings.CloseWindowAsync();
             await WaitAsync(
-                () => window.Main.Settings.BitmapCacheMaxMemory == memoryBefore + 1
-                    && BitmapLoader.MaxCacheSize == (memoryBefore + 1) * 1024L * 1024L
+                () => window.Main.Settings.BitmapCacheMaxMemory == memoryTarget
+                    && BitmapLoader.MaxCacheSize == memoryTarget * 1024L * 1024L
                     && window.Main.Settings.UseAppleKeyboard != keyboardBefore
                     && window.Main.Settings.AppleMapping.UseAppleKeyboard != keyboardBefore
                     && window.Main.Settings.AppleMapping.MapCommandTarget == AppleMappingTarget.Ctrl,

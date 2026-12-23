@@ -37,34 +37,36 @@ internal sealed class PrefetchBrowseSource : IPrefetchBrowseSource
 }
 
 /// <summary>
-/// 预取设置端口：转发设置页的预取窗口、滚动预载与后台并发，并把并发上限变化通知预取器。
+/// 预取设置端口：转发性能模式推导的后台并发、沿 P0 深度与预取参数，并把档位变化通知预取器。
 /// 订阅由适配器自身持有，随 <see cref="Dispose"/> 与预取器一同释放。
 /// </summary>
 internal sealed class PrefetchSettingsSource : IPrefetchSettingsSource, IDisposable
 {
     private readonly SettingsViewModel _settings;
-    private readonly IDisposable _parallelismSubscription;
+    private readonly IDisposable _modeSubscription;
 
     public PrefetchSettingsSource(SettingsViewModel settings)
     {
         _settings = settings;
-        _parallelismSubscription = _settings.WhenAnyValue(s => s.NativePreloadParallelism)
-            .Subscribe(value => NativePreloadParallelismChanged?.Invoke(value));
+        _modeSubscription = _settings.WhenAnyValue(s => s.PerformanceMode)
+            .Subscribe(_ => PerformanceSettingsChanged?.Invoke());
     }
 
-    public int NativePreloadParallelism => _settings.NativePreloadParallelism;
+    public int BackgroundParallelism => _settings.ResolvedBackgroundParallelism;
 
-    public int PreloadForwardCount => _settings.PreloadForwardCount;
+    public int AlongsideP0Depth => _settings.ResolvedAlongsideP0Depth;
 
-    public int PreloadBackwardCount => _settings.PreloadBackwardCount;
+    public int PreloadForwardCount => _settings.ResolvedPreloadForwardCount;
 
-    public int VisibleCenterPreloadCount => _settings.VisibleCenterPreloadCount;
+    public int PreloadBackwardCount => _settings.ResolvedPreloadBackwardCount;
 
-    public int VisibleCenterDelayMs => _settings.VisibleCenterDelayMs;
+    public int VisibleCenterPreloadCount => _settings.ResolvedVisibleCenterPreloadCount;
 
-    public event Action<int>? NativePreloadParallelismChanged;
+    public int VisibleCenterDelayMs => _settings.ResolvedVisibleCenterDelayMs;
 
-    public void Dispose() => _parallelismSubscription.Dispose();
+    public event Action? PerformanceSettingsChanged;
+
+    public void Dispose() => _modeSubscription.Dispose();
 }
 
 /// <summary>

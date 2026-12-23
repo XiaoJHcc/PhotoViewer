@@ -66,6 +66,26 @@ public partial class SettingsViewModel
         set => SimilarityMaxResults = FromExp(value, SimilarityMaxResultsMin, SimilarityMaxResultsMax);
     }
 
+    private static double ToExp(double value, double min, double max)
+    {
+        if (max <= 0) return 0;
+        if (min <= 0) min = 1;
+        value = Math.Clamp(value, min, max);
+        var denom = Math.Log(max / min, 2);
+        if (denom == 0) return 0;
+        var t = Math.Log(value / min, 2) / denom;
+        if (double.IsNaN(t) || double.IsInfinity(t)) return 0;
+        return Math.Clamp(t, 0, 1);
+    }
+
+    private static int FromExp(double t, double min, double max)
+    {
+        t = Math.Clamp(t, 0, 1);
+        if (min <= 0) min = 1;
+        if (max < min) max = min;
+        return (int)Math.Round(min * Math.Pow(max / min, t));
+    }
+
     // ── 分析诊断 ─────────────────────────────────────────────────────────────
 
     private bool _analysisImmediateCompute = false;

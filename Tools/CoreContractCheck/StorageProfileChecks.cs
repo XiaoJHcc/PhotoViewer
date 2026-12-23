@@ -27,7 +27,7 @@ internal static class StorageProfileChecks
         c.Equal("LocalFast 档位", StorageAccessTier.LocalFast, local.Tier);
         c.Equal("LocalFast 元数据并发", 8, local.MetadataParallelism);
         c.Equal("LocalFast 解码并发不限", (int?)null, local.DecodeParallelism);
-        c.Equal("LocalFast 沿 P0 深度", 2, local.AlongsideP0Depth);
+        c.Equal("LocalFast 沿 P0 深度不限", (int?)null, local.AlongsideP0Depth);
         c.Equal("LocalFast 预取半径不限", (int?)null, local.MaxPrefetchRadius);
         c.True("LocalFast 不启用头部预读", !local.PreferBufferedHeaderRead);
         c.True("LocalFast 允许全目录扫元数据", local.AllowFullScanMetadata);
@@ -37,7 +37,7 @@ internal static class StorageProfileChecks
         var usb = StorageProfile.RemovableUsb;
         c.Equal("RemovableUsb 元数据并发", 2, usb.MetadataParallelism);
         c.Equal("RemovableUsb 解码并发", (int?)1, usb.DecodeParallelism);
-        c.Equal("RemovableUsb 沿 P0 深度", 1, usb.AlongsideP0Depth);
+        c.Equal("RemovableUsb 沿 P0 深度", (int?)1, usb.AlongsideP0Depth);
         c.Equal("RemovableUsb 预取半径", (int?)3, usb.MaxPrefetchRadius);
         c.True("RemovableUsb 头部预读", usb.PreferBufferedHeaderRead);
         c.Equal("RemovableUsb 探活间隔", TimeSpan.FromSeconds(5), usb.HealthCheckInterval);
@@ -54,7 +54,7 @@ internal static class StorageProfileChecks
         var remote = StorageProfile.RemoteProtocol;
         c.Equal("RemoteProtocol 元数据并发", 1, remote.MetadataParallelism);
         c.Equal("RemoteProtocol 解码并发", (int?)1, remote.DecodeParallelism);
-        c.Equal("RemoteProtocol 不沿 P0 并行", 0, remote.AlongsideP0Depth);
+        c.Equal("RemoteProtocol 不沿 P0 并行", (int?)0, remote.AlongsideP0Depth);
         c.Equal("RemoteProtocol 无预取半径", (int?)0, remote.MaxPrefetchRadius);
         c.True("RemoteProtocol 禁止全目录扫元数据", !remote.AllowFullScanMetadata);
 

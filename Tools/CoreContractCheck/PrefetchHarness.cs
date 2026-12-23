@@ -6,6 +6,7 @@ using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
@@ -168,11 +169,17 @@ internal sealed class PrefetchHarness : IDisposable
     /// <summary>记录型展示解码器：逐次记录文件名与请求长边（null = Full），不读磁盘。</summary>
     public RecordingDecoder Decoder => _decoder;
 
-    /// <summary>设置的向后预载份数（按真实设置读取，避免不同内存档位下写死期望）。</summary>
-    public int ForwardLimit => _main.Settings.PreloadForwardCount;
+    /// <summary>性能模式推导的向后预载基准份数（按真实设置读取，避免写死期望）。</summary>
+    public int ForwardLimit => _main.Settings.ResolvedPreloadForwardCount;
 
-    /// <summary>设置的向前预载份数。</summary>
-    public int BackwardLimit => _main.Settings.PreloadBackwardCount;
+    /// <summary>性能模式推导的向前预载基准份数。</summary>
+    public int BackwardLimit => _main.Settings.ResolvedPreloadBackwardCount;
+
+    /// <summary>性能模式推导的列表滚动中心预载份数。</summary>
+    public int VisibleCenterLimit => _main.Settings.ResolvedVisibleCenterPreloadCount;
+
+    /// <summary>性能模式推导的列表滚动防抖延时（ms）。</summary>
+    public int VisibleCenterDelayMs => _main.Settings.ResolvedVisibleCenterDelayMs;
 
     /// <summary>当前翻页方向（+1 向后翻 / −1 向前翻）。</summary>
     public int FlipDirection => _main.FileVM.ThumbnailList.FlipDirection;
@@ -186,12 +193,8 @@ internal sealed class PrefetchHarness : IDisposable
     /// <summary>显式补触发一次邻居预取。</summary>
     public void Prefetch() => _main.FileVM.ThumbnailList.TriggerPrefetchAroundCurrent();
 
-    /// <summary>设置列表滚动预载份数与防抖延时（模拟设置页改动）。</summary>
-    public void SetVisibleCenterPreload(int count, int delayMs)
-    {
-        _main.Settings.VisibleCenterPreloadCount = count;
-        _main.Settings.VisibleCenterDelayMs = delayMs;
-    }
+    /// <summary>切换性能模式（模拟设置页切换节能 / 平衡 / 高性能）。</summary>
+    public void SetPerformanceMode(PerformanceMode mode) => _main.Settings.PerformanceMode = mode;
 
     /// <summary>模拟缩略图滚动停止后上报可见范围。</summary>
     public void ReportVisibleRange(int firstIndex, int lastIndex)

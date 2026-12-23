@@ -104,9 +104,9 @@ internal static class WindowsSettingsAcceptance
                 && window.Settings.BitmapCacheCountInfo.Contains("万像素照片"), "缓存提示缺少两档照片张数");
             CheckDeviceCapability(window, checks);
             checks.Add(
-                $"PASS budget defaults: 缓存 {Strings.Format.Megabytes(window.Settings.BitmapCacheMaxMemory)}"
-                + $" / {Strings.Format.PhotoCount(window.Settings.BitmapCacheMaxCount)}"
-                + $"; 后台解码线程 {window.Settings.NativePreloadParallelism}/{window.Settings.NativePreloadParallelismMaximum}"
+                $"PASS budget defaults: 缓存 {Strings.Format.Gigabytes(window.Settings.BitmapCacheMaxMemoryGB)}"
+                + $"; 性能模式 {SettingsViewModel.GetPerformanceModeDisplayName(window.Settings.PerformanceMode)}"
+                + $"（后台并发 {window.Settings.ResolvedBackgroundParallelism} / 沿 P0 {window.Settings.ResolvedAlongsideP0Depth}）"
                 + $"; 提示 1: {window.Settings.PerformanceBudgetInfo}"
                 + $"; 提示 2: {window.Settings.BitmapCacheCountInfo}");
 
@@ -190,7 +190,7 @@ internal static class WindowsSettingsAcceptance
             var memorySlider = FindDescendant<Slider>(memoryRow)
                 ?? throw new InvalidOperationException("缓存内存行没有拉条");
             var memoryValue = FindDescendants<TextBlock>(memoryRow)
-                .FirstOrDefault(text => text.Text == Strings.Format.Megabytes(window.Settings.BitmapCacheMaxMemory))
+                .FirstOrDefault(text => text.Text == Strings.Format.Gigabytes(window.Settings.BitmapCacheMaxMemoryGB))
                 ?? throw new InvalidOperationException("缓存内存行没有当前值文本");
             var rowBounds = BoundsOf(memoryRow, window.Root);
             var titleBounds = BoundsOf(memoryTitle, window.Root);
@@ -237,19 +237,19 @@ internal static class WindowsSettingsAcceptance
             Require(window.Settings.SameNameAsOnePhoto == toggle.IsOn, "开关没有写回工作副本");
             Require(main.Settings.SameNameAsOnePhoto != toggle.IsOn, "工作副本泄漏到主设置");
 
-            var numberBox = FindDescendant<NumberBox>(window.Pages[0])
-                ?? throw new InvalidOperationException("文件页没有数值框");
-            numberBox.Value = 3;
+            var performanceCombo = FindDescendant<ComboBox>(window.Pages[0])
+                ?? throw new InvalidOperationException("文件页没有性能模式下拉框");
+            performanceCombo.SelectedIndex = 2;
             await Task.Delay(20);
-            Require(window.Settings.NativePreloadParallelism == 3, "数值框没有写回工作副本");
+            Require(window.Settings.PerformanceMode == PerformanceMode.HighPerformance, "性能模式下拉框没有写回工作副本");
 
             var slider = FindDescendant<Slider>(window.Pages[0])
                 ?? throw new InvalidOperationException("文件页没有数值滑条");
-            var memoryBefore = window.Settings.BitmapCacheMaxMemory;
-            slider.Value = slider.Value >= 0.5 ? 0.25 : 0.75;
+            var memoryBefore = window.Settings.BitmapCacheMaxMemoryGB;
+            slider.Value = memoryBefore >= SettingsDocumentCodec.MaximumCacheMemoryGB ? memoryBefore - 1 : memoryBefore + 1;
             await Task.Delay(20);
-            Require(window.Settings.BitmapCacheMaxMemory != memoryBefore, "数值滑条没有写回工作副本");
-            checks.Add("PASS controls: toggle + NumberBox + slider write through to work copy");
+            Require(window.Settings.BitmapCacheMaxMemoryGB != memoryBefore, "数值滑条没有写回工作副本");
+            checks.Add("PASS controls: toggle + performance ComboBox + GB slider write through to work copy");
 
             // 预览页缩放比例预设(SETTINGS-07):每项一个居中的单值文本输入,Enter/失焦/切换分类/关闭都提交;
             // 越界与非数字给出可见提示并恢复,提交后排序且不重建行。
@@ -519,7 +519,7 @@ internal static class WindowsSettingsAcceptance
             Require(WindowsSettingsCard.LevelBrush(PerfInfoLevel.Warning) is SolidColorBrush warningBrush
                 && warningBrush.Color.Equals(WindowsLayout.Token(PhotoViewer.Core.Design.DesignTokens.ColorSettingsWarning)),
                 "设置警告文字没有使用柔和警告色令牌");
-            foreach (var memory in new[] { 512, 32768 })
+            foreach (var memory in new[] { 1024, 32768 })
             {
                 settings.BitmapCacheMaxMemory = memory;
                 long bytes = memory * 1024L * 1024L;
@@ -531,11 +531,11 @@ internal static class WindowsSettingsAcceptance
                 capacityText = Strings.Settings.FileCacheCapacityBoth(
                     screenCount.ToString(CultureInfo.InvariantCulture),
                     fullCount.ToString(CultureInfo.InvariantCulture));
-                foreach (var count in new[] { 1, 400 })
+                foreach (var mode in new[] { PerformanceMode.PowerSaver, PerformanceMode.Balanced, PerformanceMode.HighPerformance })
                 {
-                    settings.BitmapCacheMaxCount = count;
+                    settings.PerformanceMode = mode;
                     Require(settings.BitmapCacheCountInfo == capacityText,
-                        "缓存张数没有按用户内存计算，或被数量上限截断");
+                        "缓存张数没有按用户内存计算，或随性能模式漂移");
                 }
             }
 
@@ -560,17 +560,14 @@ internal static class WindowsSettingsAcceptance
         finally
         {
             settings.BitmapCacheMaxMemory = original.BitmapCacheMaxMemory;
-            settings.BitmapCacheMaxCount = original.BitmapCacheMaxCount;
-            settings.PreloadForwardCount = original.PreloadForwardCount;
-            settings.PreloadBackwardCount = original.PreloadBackwardCount;
-            settings.VisibleCenterPreloadCount = original.VisibleCenterPreloadCount;
+            settings.PerformanceMode = original.PerformanceMode;
         }
     }
 
     private static async Task CheckSliderRowsAsync(WindowsSettingsWindow window, List<string> checks)
     {
         var originalSize = window.Window.AppWindow.Size;
-        var originalDelay = window.Settings.VisibleCenterDelayMs;
+        var originalMemoryGB = window.Settings.BitmapCacheMaxMemoryGB;
         try
         {
             foreach (var width in new[] { WindowsWindowMetrics.SettingsWindowWidth, WindowsWindowMetrics.SettingsWindowMinWidth })
@@ -616,39 +613,38 @@ internal static class WindowsSettingsAcceptance
                         if (page == 0)
                         {
                             Require(!slider.IsThumbToolTipEnabled, "SETTINGS-16 缓存拉条仍显示内部映射气泡");
-                            if (slider.Minimum == SettingsDocumentCodec.MinimumVisibleCenterDelayMs)
+                            Require(slider.Minimum == SettingsDocumentCodec.MinimumCacheMemoryGB
+                                && slider.Maximum == SettingsDocumentCodec.MaximumCacheMemoryGB
+                                && slider.StepFrequency == 1 && slider.SmallChange == 1
+                                && slider.SnapsTo == SliderSnapsTo.StepValues,
+                                "SETTINGS-06 内存 GB 拉条范围/步进错误");
+                            foreach (var gb in new[] { 1, 8, 16, 32 })
                             {
-                                Require(slider.Maximum == 2000 && slider.StepFrequency == 100 && slider.SmallChange == 100
-                                    && slider.SnapsTo == SliderSnapsTo.StepValues,
-                                    "SETTINGS-06 延时拉条范围/步进错误");
-                                for (var delay = 100; delay <= 2000; delay += 100)
-                                {
-                                    slider.Value = delay;
-                                    Require(window.Settings.VisibleCenterDelayMs == delay
-                                        && value.Text == Strings.Format.Milliseconds(delay),
-                                        $"SETTINGS-06 延时挡位未同步: {delay}, actual={window.Settings.VisibleCenterDelayMs}/{value.Text}");
-                                }
-                                Require(Math.Abs(BoundsOf(slider, window.Root).Right - bounds.Right) < .5,
-                                    "SETTINGS-16 数值变化导致拉条边缘移动");
+                                slider.Value = gb;
+                                Require(window.Settings.BitmapCacheMaxMemoryGB == gb
+                                    && value.Text == Strings.Format.Gigabytes(gb),
+                                    $"SETTINGS-06 内存 GB 挡位未同步: {gb}, actual={window.Settings.BitmapCacheMaxMemoryGB}/{value.Text}");
                             }
+                            Require(Math.Abs(BoundsOf(slider, window.Root).Right - bounds.Right) < .5,
+                                "SETTINGS-16 数值变化导致拉条边缘移动");
                         }
                         count++;
                     }
                 }
-                // 分析页在标准版没有相似度阈值拉条(EDITION-02),所以总计 3 条;AI 版仍是 4 条。
+                // 文件页只剩 1 条 GB 内存拉条；分析页标准版 0 条、AI 版 1 条（EDITION-02）。
 #if PHOTOVIEWER_DINO
-                const int expectedSliders = 4;
+                const int expectedSliders = 2;
 #else
-                const int expectedSliders = 3;
+                const int expectedSliders = 1;
                 Require(aiPageSliders == 0, $"标准版分析页仍显示相似度阈值拉条: {aiPageSliders}");
 #endif
                 Require(count == expectedSliders, $"SETTINGS-16 拉条数量不是{expectedSliders}: {count}");
-                checks.Add($"PASS SETTINGS-16 aligned right-half sliders: width={width:0}, all {count} sliders={left:0.0}..{right:0.0}; fixed value column; cache tooltips disabled; SETTINGS-06 20 delay stops 100..2000 ms");
+                checks.Add($"PASS SETTINGS-16 aligned right-half sliders: width={width:0}, all {count} sliders={left:0.0}..{right:0.0}; fixed value column; cache tooltips disabled; SETTINGS-06 1..32 GB stops");
             }
         }
         finally
         {
-            window.Settings.VisibleCenterDelayMs = originalDelay;
+            window.Settings.BitmapCacheMaxMemoryGB = originalMemoryGB;
             window.Window.AppWindow.Resize(originalSize);
             window.Navigation.SelectedItem = window.Navigation.MenuItems[0];
             await Task.Delay(100);

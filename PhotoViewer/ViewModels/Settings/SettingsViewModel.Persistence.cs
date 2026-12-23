@@ -36,13 +36,8 @@ public partial class SettingsViewModel
         nameof(SimilarityMaxResults),
         nameof(AnalysisImmediateCompute),
         nameof(AnalysisImmediateCvCompute),
-        nameof(BitmapCacheMaxCount),
+        nameof(PerformanceMode),
         nameof(BitmapCacheMaxMemory),
-        nameof(PreloadForwardCount),
-        nameof(PreloadBackwardCount),
-        nameof(VisibleCenterPreloadCount),
-        nameof(VisibleCenterDelayMs),
-        nameof(NativePreloadParallelism),
     };
 
     private string? _persistenceStatus;
@@ -205,13 +200,8 @@ public partial class SettingsViewModel
             SimilarityMaxResults = SimilarityMaxResults,
             AnalysisImmediateCompute = AnalysisImmediateCompute,
             AnalysisImmediateCvCompute = AnalysisImmediateCvCompute,
-            BitmapCacheMaxCount = BitmapCacheMaxCount,
+            PerformanceMode = PerformanceMode,
             BitmapCacheMaxMemory = BitmapCacheMaxMemory,
-            PreloadForwardCount = PreloadForwardCount,
-            PreloadBackwardCount = PreloadBackwardCount,
-            VisibleCenterPreloadCount = VisibleCenterPreloadCount,
-            VisibleCenterDelayMs = VisibleCenterDelayMs,
-            NativePreloadParallelism = NativePreloadParallelism,
         };
     }
 
@@ -249,13 +239,8 @@ public partial class SettingsViewModel
             MapCommandTarget = settings.MapCommandTarget;
             MapOptionTarget = settings.MapOptionTarget;
             MapControlTarget = settings.MapControlTarget;
-            BitmapCacheMaxCount = settings.BitmapCacheMaxCount;
+            PerformanceMode = settings.PerformanceMode;
             BitmapCacheMaxMemory = settings.BitmapCacheMaxMemory;
-            PreloadForwardCount = settings.PreloadForwardCount;
-            PreloadBackwardCount = settings.PreloadBackwardCount;
-            VisibleCenterPreloadCount = settings.VisibleCenterPreloadCount;
-            VisibleCenterDelayMs = settings.VisibleCenterDelayMs;
-            NativePreloadParallelism = settings.NativePreloadParallelism;
             SimilarityThreshold = settings.SimilarityThreshold;
             SimilarityMaxResults = settings.SimilarityMaxResults;
             AnalysisImmediateCompute = settings.AnalysisImmediateCompute;

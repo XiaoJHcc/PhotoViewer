@@ -1388,35 +1388,13 @@
       },
       "plural": "count"
     },
-    "format.threadCount": {
+    "format.gigabytes": {
       "group": "format",
       "spec": "SETTINGS-06",
-      "desc": "后台解码线程数",
-      "params": {
-        "count": "int"
-      },
-      "plural": "count"
-    },
-    "format.megabytes": {
-      "group": "format",
-      "spec": "SETTINGS-06",
-      "desc": "兆字节数值文本",
+      "desc": "吉字节数值文本",
       "params": {
         "value": "int"
       }
-    },
-    "format.milliseconds": {
-      "group": "format",
-      "spec": "SETTINGS-06",
-      "desc": "毫秒数值文本",
-      "params": {
-        "value": "int"
-      }
-    },
-    "format.unit.thread": {
-      "group": "format",
-      "spec": "SETTINGS-06",
-      "desc": "独立数值框单位词：线程"
     },
     "format.unit.photo": {
       "group": "format",
@@ -2194,42 +2172,32 @@
     "settings.file.cacheGroup": {
       "group": "settings",
       "spec": "SETTINGS-06",
-      "desc": "缓存与预加载分组标题"
+      "desc": "性能与缓存分组标题"
     },
-    "settings.file.decodeThreads": {
+    "settings.file.performanceMode": {
       "group": "settings",
       "spec": "SETTINGS-06",
-      "desc": "后台解码线程项"
+      "desc": "性能模式项"
+    },
+    "settings.file.performanceMode.powerSaver": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "性能模式：节能"
+    },
+    "settings.file.performanceMode.balanced": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "性能模式：平衡"
+    },
+    "settings.file.performanceMode.highPerformance": {
+      "group": "settings",
+      "spec": "SETTINGS-06",
+      "desc": "性能模式：高性能"
     },
     "settings.file.cacheMemory": {
       "group": "settings",
       "spec": "SETTINGS-06",
       "desc": "缓存内存上限项"
-    },
-    "settings.file.cacheCount": {
-      "group": "settings",
-      "spec": "SETTINGS-06",
-      "desc": "缓存数量上限项"
-    },
-    "settings.file.preloadForward": {
-      "group": "settings",
-      "spec": "SETTINGS-06",
-      "desc": "下一张预载数量项"
-    },
-    "settings.file.preloadBackward": {
-      "group": "settings",
-      "spec": "SETTINGS-06",
-      "desc": "上一张预载数量项"
-    },
-    "settings.file.preloadCenter": {
-      "group": "settings",
-      "spec": "SETTINGS-06",
-      "desc": "列表滚动预载数量项"
-    },
-    "settings.file.preloadDelay": {
-      "group": "settings",
-      "spec": "SETTINGS-06",
-      "desc": "滚动预载延时项"
     },
     "settings.file.cache.systemMemory": {
       "group": "settings",

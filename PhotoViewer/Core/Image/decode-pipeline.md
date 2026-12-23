@@ -48,7 +48,7 @@
 容量与淘汰（`BitmapEvictionPolicy`）：
 
 - `EffectiveCacheCapacityBytes = max(256 MB, min(用户上限, 预算 × (1 − (Caution 进入阈值 + 5)/100) − 非缓存占用))`；默认 Caution 进入阈值 20% 时系数为 75%。非缓存占用 = `max(0, footprint − 主分区缓存)`，含缩略图分区与池空闲字节。每轮 Governor 探测后重算。
-- `AutomaticCacheLimit` 为 true 时忽略用户内存/数量上限，主分区张数按 400；预算或 footprint 未知时退回用户上限。
+- 主分区张数上限四端统一为内部安全防线 400（不暴露用户张数设置）；`AutomaticCacheLimit` 为 true 时忽略用户内存上限，完全按预算推导；预算或 footprint 未知时退回用户上限。
 - `EnsureCapacityAsync` 在 `主分区缓存 + 在途预留 > 有效上限` 时先 `ReleaseIdle`，再按淘汰序修剪；超大需求收到 80% 安全水位，避免边界反复淘汰。P0 当前图在腾完可淘汰条目后直接放行——并发后台预载的在途预留可能仍顶过上限，但主图加载不得因此失败；非 P0 仍要求落在上限内。
 - P0/P1 可淘汰任意非当前条目；P2/P3 只淘汰排名比目标差或未入排名的条目，腾不出即跳过，不解码也不刷错误。
 - 淘汰序：未入排名的 LRU 在前 → 排名从最不重要到最重要（排名值降序）→ 同排名先 Full 后 Proxy；排名 0（当前图）与 1（上一张）在同排名内保持 LRU，排名 0 永不因容量淘汰。
@@ -132,11 +132,12 @@
 - **P0 优先**：`PrefetchAroundCurrent` 把规划与提交投递到 UI 队列，等同帧 `CurrentFile` 的同步订阅者（主窗口 `SetFile`）跑完并启动 P0 后才提交预取，沿 P0 并行项不会反超主图。
 - 邻居排序：方向 +1、+2 → 反方向 −1 → 方向 +3 → 反方向 −2、−3 → 其余按“方向距离 d 计 d、反方向 d 计 2d”加权铺满。新一轮开始时 `DecodeScheduler.PruneQueued` 清掉不在本轮目标集合中的旧预取排队项（`#thumb` 缩略图项归缩略图通道，不参与剪枝）；已开跑的项不在队列中，不受影响，若恰好翻到它则由 P0 经 `DecodeTicket.Promote` 提权合并。
 - 每张邻居作为 P2 工作项，入口用无副作用的 `BitmapLoader.HasReusableProxy` 判断已可复用即跳过（不刷 LRU、不取租约），未命中才按代理目标解码。
-- 方向上的 +1/+2 邻居以 `runAlongsideP0` 提交；RAW 的并行名额默认只保留 +1 一张，避免多路 RAW 渲染互相拖慢。`RawAlongsideLookahead` 默认 2；扩大窗口时（iOS 启动期设为 4）仍只让窗口内最近一张 RAW 获得并行资格，且受该方向预载份数限制。
+- 方向上的前 `AlongsideP0Depth` 张邻居（节能 1 / 平衡 2 / 高性能 3，受 `STOR-03` 介质收口）以 `runAlongsideP0` 提交；RAW 的并行名额默认只保留 +1 一张，避免多路 RAW 渲染互相拖慢。`RawAlongsideLookahead` 默认 2；扩大窗口时（iOS 启动期设为 4）仍只让窗口内最近一张 RAW 获得并行资格，且受该方向预载份数限制。
+- 前后预载基准窗口、后台并发与滚动中心预载均由 `PerformanceMode` 自动推导，并按当前有效缓存可容纳适屏张数自动收口（`前 + 后 ≤ max(3, 可缓存适屏张数 × 50%)`）。
 - 沿 P0 并行的项一旦开跑就链应用令牌与文件夹令牌，不链轮次令牌，因此切图不取消在途解码；应用停止仍取消。
 - 应用活跃闸统一由 `Core.Platform.ApplicationActivityGate` 维护：失活取消当前代际令牌并拒绝新投递；回前台换新代际，让弱引用登记的存活实例重排邻居。预取只订阅该闸并保留自身诊断计数；后台状态不写内存压力、不进入恢复观察期。
 - 压力响应：Caution 不收轮次、不停预载，只把窗口收窄到 ±3 核心窗口；Warning/Critical 取消在途轮次、工作项入口跳过，Warning 起后台并发降 1；从高压回 Normal 后等 `RecoveryHold + 50ms` 再重排，避开观察期右边界。
-- `PrefetchVisibleCenter` 入口先检查 `VisibleCenterPreloadCount <= 0`（为 0 时直接返回，不触发预载），随后按 `Task.Delay(clamp(VisibleCenterDelayMs, 0, 2000))` 防抖，下一次滚动触发的取消会中断等待；防抖结束后只排可见区中心附近的代理。
+- `PrefetchVisibleCenter` 入口先检查滚动预载份数 `≤ 0`（节能档为 0 时直接返回，不触发预载），随后按档位防抖延时等待，下一次滚动触发的取消会中断等待；防抖结束后只排可见区中心附近的代理。
 - 分析栏可见时，邻居解码完成后顺带算指纹与派生数据并写入 `AnalysisResultCache`，让前后切图成为纯 UI 交换。
 
 ## 5. 色彩/几何重采样与雾天增强

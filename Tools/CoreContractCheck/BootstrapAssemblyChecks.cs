@@ -695,8 +695,6 @@ internal static class BootstrapAssemblyChecks
         public int GetAppMemoryLimitMB() => _memoryMB;
 
         public int GetCpuCoreCount() => 4;
-
-        public int GetNativePreloadThreadLimit() => 2;
     }
 
     private sealed class FixedBudgetProvider : IMemoryBudgetProvider

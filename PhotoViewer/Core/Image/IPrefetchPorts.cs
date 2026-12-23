@@ -30,18 +30,21 @@ public interface IPrefetchBrowseSource
 }
 
 /// <summary>
-/// 预取设置只读端口：预取窗口份数、滚动预载份数与防抖延时、后台预载并发，
-/// 以及并发上限变化通知。由 B3 编排层适配 <c>SettingsViewModel</c>（<c>CACHE-06</c>）。
+/// 预取设置只读端口：由性能模式推导出的后台并发、沿 P0 并行深度、邻居基准窗口与滚动预载参数，
+/// 以及档位变化通知。由 B3 编排层适配 <c>SettingsViewModel</c>（<c>CACHE-06</c>）。
 /// </summary>
 public interface IPrefetchSettingsSource
 {
-    /// <summary>设置的原生预载线程上限，决定后台解码并发。</summary>
-    int NativePreloadParallelism { get; }
+    /// <summary>性能模式推导的后台解码并发上限。</summary>
+    int BackgroundParallelism { get; }
 
-    /// <summary>方向上的邻居预载份数。</summary>
+    /// <summary>性能模式推导的沿 P0 并行深度。</summary>
+    int AlongsideP0Depth { get; }
+
+    /// <summary>翻页方向上的邻居预载基准份数（运行时还会按可缓存适屏张数收口）。</summary>
     int PreloadForwardCount { get; }
 
-    /// <summary>反方向的邻居预载份数。</summary>
+    /// <summary>反方向的邻居预载基准份数（运行时还会按可缓存适屏张数收口）。</summary>
     int PreloadBackwardCount { get; }
 
     /// <summary>滚动停止后可见区中心预载的份数；0 表示关闭。</summary>
@@ -50,8 +53,8 @@ public interface IPrefetchSettingsSource
     /// <summary>滚动停止到开始预载的防抖延时（毫秒）。</summary>
     int VisibleCenterDelayMs { get; }
 
-    /// <summary><see cref="NativePreloadParallelism"/> 变化时在新值生效后通知。</summary>
-    event Action<int>? NativePreloadParallelismChanged;
+    /// <summary>性能模式或由其推导的后台调度参数变化时通知。</summary>
+    event Action? PerformanceSettingsChanged;
 }
 
 /// <summary>

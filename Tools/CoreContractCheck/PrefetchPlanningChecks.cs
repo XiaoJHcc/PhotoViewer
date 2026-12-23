@@ -114,8 +114,8 @@ internal static class PrefetchPlanningChecks
     }
 
     /// <summary>
-    /// 列表滚动预取：份数为正时按份数取可见区中心；份数为 0 时滚动停止后完全不调度任务（SETTINGS-06）。
-    /// 当前图保持为空，避免切换图触发的邻居预取污染观察。
+    /// 列表滚动预取：平衡/高性能档按档位份数预取可见区中心；节能档关闭列表滚动预载（0 份），
+    /// 滚动停止后完全不调度任务（SETTINGS-06）。当前图保持为空，避免切换图触发的邻居预取污染观察。
     /// </summary>
     private static async Task RunVisibleCenterChecksAsync(Checks c, string root)
     {
@@ -124,26 +124,29 @@ internal static class PrefetchPlanningChecks
 
         try
         {
-            harness.SetVisibleCenterPreload(2, SettingsDocumentCodec.MinimumVisibleCenterDelayMs);
+            harness.SetPerformanceMode(PerformanceMode.Balanced);
+            int expected = Math.Min(harness.VisibleCenterLimit, PrefetchHarness.FileCount);
+            c.True("平衡档列表滚动预载份数为正", expected > 0, $"actual={expected}");
             harness.SetProxyTarget(PrefetchHarness.ProxyLongEdge);
             c.Equal("滚动预取起跑前无解码请求", 0, harness.Decoder.Count);
 
             harness.ReportVisibleRange(0, PrefetchHarness.FileCount - 1);
-            c.True("列表滚动份数为正时按份数预取",
-                await harness.WaitRequestsAsync(2).ConfigureAwait(false),
-                $"等待 8s 只完成 {harness.Decoder.Count}/2 次解码请求");
-            c.Equal("列表滚动预取数量与份数一致", 2, harness.Decoder.Count);
+            c.True("平衡档按份数预取可见区中心",
+                await harness.WaitRequestsAsync(expected).ConfigureAwait(false),
+                $"等待 8s 只完成 {harness.Decoder.Count}/{expected} 次解码请求");
+            c.Equal("列表滚动预取数量与档位份数一致", expected, harness.Decoder.Count);
             c.True("列表滚动预取只解代理",
                 harness.Decoder.Requests.All(request => request.MaxLongEdge == PrefetchHarness.ProxyLongEdge),
                 "请求长边 " + string.Join(",",
                     harness.Decoder.Requests.Select(request => request.MaxLongEdge?.ToString() ?? "Full")));
 
             await harness.ResetAsync().ConfigureAwait(false);
-            harness.SetVisibleCenterPreload(0, SettingsDocumentCodec.MinimumVisibleCenterDelayMs);
+            harness.SetPerformanceMode(PerformanceMode.PowerSaver);
+            c.Equal("节能档关闭列表滚动预载", 0, harness.VisibleCenterLimit);
             harness.ReportVisibleRange(0, PrefetchHarness.FileCount - 1);
-            await Task.Delay(SettingsDocumentCodec.MinimumVisibleCenterDelayMs + 400).ConfigureAwait(false);
-            c.Equal("列表滚动份数为 0 时不调度任何预取", 0, harness.Decoder.Count);
-            c.Equal("列表滚动份数为 0 时无在队/在途工作", 0, harness.ActiveSchedulerKeys);
+            await Task.Delay(harness.VisibleCenterDelayMs + 300).ConfigureAwait(false);
+            c.Equal("节能档滚动停止后不调度任何预取", 0, harness.Decoder.Count);
+            c.Equal("节能档滚动停止后无在队/在途工作", 0, harness.ActiveSchedulerKeys);
         }
         finally
         {

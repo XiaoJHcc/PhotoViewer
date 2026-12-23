@@ -53,22 +53,12 @@ internal sealed class MacSettingsLabelsDto
     public string FileSameNameSubtitle { get; set; } = string.Empty;
     /// <summary>文件页：支持的文件格式分组标题。</summary>
     public string FileFormatsHeader { get; set; } = string.Empty;
-    /// <summary>文件页：缓存与预加载分组标题。</summary>
+    /// <summary>文件页：性能与缓存分组标题。</summary>
     public string FileCacheGroup { get; set; } = string.Empty;
-    /// <summary>文件页：后台解码线程。</summary>
-    public string FileDecodeThreads { get; set; } = string.Empty;
+    /// <summary>文件页：性能模式。</summary>
+    public string FilePerformanceMode { get; set; } = string.Empty;
     /// <summary>文件页：缓存内存上限。</summary>
     public string FileCacheMemory { get; set; } = string.Empty;
-    /// <summary>文件页：缓存数量上限。</summary>
-    public string FileCacheCount { get; set; } = string.Empty;
-    /// <summary>文件页：下一张预载数量。</summary>
-    public string FilePreloadForward { get; set; } = string.Empty;
-    /// <summary>文件页：上一张预载数量。</summary>
-    public string FilePreloadBackward { get; set; } = string.Empty;
-    /// <summary>文件页：列表滚动预载数量。</summary>
-    public string FilePreloadCenter { get; set; } = string.Empty;
-    /// <summary>文件页：滚动预载延时。</summary>
-    public string FilePreloadDelay { get; set; } = string.Empty;
     /// <summary>预览页：缩放时显示指示器。</summary>
     public string PreviewZoomIndicator { get; set; } = string.Empty;
     /// <summary>预览页：缩放比例预设分组标题。</summary>
@@ -155,38 +145,14 @@ internal sealed class MacFileStateDto
     public bool SameNameAsOnePhoto { get; set; }
     /// <summary>支持的文件格式列表（顺序即优先级）。</summary>
     public List<MacFormatDto> Formats { get; set; } = [];
-    /// <summary>后台解码线程。</summary>
-    public int NativeParallelism { get; set; }
-    /// <summary>后台解码线程上限。</summary>
-    public int NativeParallelismMax { get; set; }
-    /// <summary>缓存内存上限（MB）。</summary>
-    public int CacheMemory { get; set; }
-    /// <summary>缓存数量上限（张）。</summary>
-    public int CacheCount { get; set; }
-    /// <summary>下一张预载数量。</summary>
-    public int PreloadForward { get; set; }
-    /// <summary>上一张预载数量。</summary>
-    public int PreloadBackward { get; set; }
-    /// <summary>列表滚动预载数量。</summary>
-    public int PreloadCenter { get; set; }
-    /// <summary>滚动预载延时（ms）。</summary>
-    public int PreloadDelay { get; set; }
-    /// <summary>预载数量上限。</summary>
-    public int PreloadMax { get; set; }
-    /// <summary>后台解码线程的格式化文本（`format.threadCount`）。</summary>
-    public string NativeParallelismText { get; set; } = string.Empty;
-    /// <summary>缓存内存上限的格式化文本（`format.megabytes`）。</summary>
+    /// <summary>性能模式候选项显示名（节能 / 平衡 / 高性能）。</summary>
+    public List<string> PerformanceModes { get; set; } = [];
+    /// <summary>当前选中的性能模式索引。</summary>
+    public int PerformanceMode { get; set; }
+    /// <summary>缓存内存上限（GB，1–32）。</summary>
+    public int CacheMemoryGB { get; set; }
+    /// <summary>缓存内存上限的格式化文本（`format.gigabytes`）。</summary>
     public string CacheMemoryText { get; set; } = string.Empty;
-    /// <summary>缓存数量上限的格式化文本（`format.photoCount`）。</summary>
-    public string CacheCountText { get; set; } = string.Empty;
-    /// <summary>下一张预载数量的格式化文本（`format.photoCount`）。</summary>
-    public string PreloadForwardText { get; set; } = string.Empty;
-    /// <summary>上一张预载数量的格式化文本（`format.photoCount`）。</summary>
-    public string PreloadBackwardText { get; set; } = string.Empty;
-    /// <summary>列表滚动预载数量的格式化文本（`format.photoCount`）。</summary>
-    public string PreloadCenterText { get; set; } = string.Empty;
-    /// <summary>滚动预载延时的格式化文本（`format.milliseconds`）。</summary>
-    public string PreloadDelayText { get; set; } = string.Empty;
     /// <summary>系统内存说明（总内存/当前可用；用户上限超限时只在后面追加一句简短警告）。</summary>
     public string BudgetInfo { get; set; } = string.Empty;
     /// <summary>系统内存说明的语义级别。</summary>

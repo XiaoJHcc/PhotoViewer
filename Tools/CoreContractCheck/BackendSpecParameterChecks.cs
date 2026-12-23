@@ -91,7 +91,7 @@ internal static class BackendSpecParameterChecks
         {
             new ProfileRow(
                 "LocalFast", StorageProfile.LocalFast,
-                MetadataParallelism: 8, DecodeParallelism: null, AlongsideP0Depth: 2, MaxPrefetchRadius: null,
+                MetadataParallelism: 8, DecodeParallelism: null, AlongsideP0Depth: null, MaxPrefetchRadius: null,
                 PreferBufferedHeaderRead: false, AllowFullScanMetadata: true,
                 HealthCheckInterval: TimeSpan.FromSeconds(3), RevisionTimeTolerance: TimeSpan.Zero),
             new ProfileRow(
@@ -116,7 +116,7 @@ internal static class BackendSpecParameterChecks
             var profile = row.Profile;
             c.Equal($"STOR-03 {row.Name} 元数据并发 {row.MetadataParallelism}", row.MetadataParallelism, profile.MetadataParallelism);
             c.Equal($"STOR-03 {row.Name} 解码并发 {(row.DecodeParallelism?.ToString() ?? "不限")}", row.DecodeParallelism, profile.DecodeParallelism);
-            c.Equal($"STOR-03 {row.Name} 沿 P0 并行深度 {row.AlongsideP0Depth}", row.AlongsideP0Depth, profile.AlongsideP0Depth);
+            c.Equal($"STOR-03 {row.Name} 沿 P0 并行深度 {(row.AlongsideP0Depth?.ToString() ?? "不限")}", row.AlongsideP0Depth, profile.AlongsideP0Depth);
             c.Equal($"STOR-03 {row.Name} 预取半径上限 {(row.MaxPrefetchRadius?.ToString() ?? "沿用设置")}", row.MaxPrefetchRadius, profile.MaxPrefetchRadius);
             c.Equal($"STOR-03 {row.Name} 头部预读 {row.PreferBufferedHeaderRead}", row.PreferBufferedHeaderRead, profile.PreferBufferedHeaderRead);
             c.Equal($"STOR-03 {row.Name} 允许整扫 {row.AllowFullScanMetadata}", row.AllowFullScanMetadata, profile.AllowFullScanMetadata);
@@ -130,7 +130,7 @@ internal static class BackendSpecParameterChecks
         StorageProfile Profile,
         int MetadataParallelism,
         int? DecodeParallelism,
-        int AlongsideP0Depth,
+        int? AlongsideP0Depth,
         int? MaxPrefetchRadius,
         bool PreferBufferedHeaderRead,
         bool AllowFullScanMetadata,

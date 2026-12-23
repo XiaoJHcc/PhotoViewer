@@ -168,8 +168,8 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     private void UpdateRetentionRanking(ImageFile? currentFile)
     {
         var settings = _host.Settings;
-        int backward = Math.Max(0, settings.PreloadBackwardCount);
-        int forward = Math.Max(0, settings.PreloadForwardCount);
+        int backward = Math.Max(0, settings.ResolvedPreloadBackwardCount);
+        int forward = Math.Max(0, settings.ResolvedPreloadForwardCount);
         int window = backward + forward;
 
         var files = _filteredFiles;

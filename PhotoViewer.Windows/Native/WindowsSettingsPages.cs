@@ -16,8 +16,6 @@ namespace PhotoViewer.Windows.Native;
 /// </summary>
 internal sealed partial class WindowsSettingsPages
 {
-    private static string ThreadUnit => Strings.Format.UnitThread;
-
     private static string PhotoUnit => Strings.Format.UnitPhoto;
 
     private readonly SettingsViewModel _settings;

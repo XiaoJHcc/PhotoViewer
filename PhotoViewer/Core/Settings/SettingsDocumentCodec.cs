@@ -36,22 +36,11 @@ public static class SettingsDocumentCodec
     private const double SimilarityThresholdMax = 0.95;
     private const int SimilarityMaxResultsMin = 1;
     private const int SimilarityMaxResultsMax = 32;
-    private const int AutomaticPreloadMaximum = 10;
-    public const int MinimumCacheCount = 1;
-    public const int MaximumCacheCount = 400;
-    public const int MinimumCacheMemoryMB = 512;
-    public const int MaximumCacheMemoryMB = 32768;
-    /// <summary>滚动预载延时下限（ms）。</summary>
-    public const int MinimumVisibleCenterDelayMs = 100;
-
-    /// <summary>滚动预载延时上限（ms）。</summary>
-    public const int MaximumVisibleCenterDelayMs = 2000;
-
-    /// <summary>滚动预载延时步进（ms）；取值只能是它从下限起算的整数倍。</summary>
-    public const int VisibleCenterDelayStepMs = 100;
-
-    private const int MinimumParallelism = 1;
-    private const int MaximumParallelism = 32;
+    public const int MinimumCacheMemoryGB = 1;
+    public const int MaximumCacheMemoryGB = 32;
+    public const int CacheMemoryStepMB = 1024;
+    public const int MinimumCacheMemoryMB = MinimumCacheMemoryGB * CacheMemoryStepMB;
+    public const int MaximumCacheMemoryMB = MaximumCacheMemoryGB * CacheMemoryStepMB;
 
     /// <summary>解析完整文档；缺字段取 <paramref name="defaults"/>，未知字段与未知 Id 忽略。</summary>
     public static SettingsDocumentReadResult Read(
@@ -100,11 +89,7 @@ public static class SettingsDocumentCodec
     public static AppSettings Normalize(AppSettings settings, bool automaticCacheLimit = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
-
-        var cacheCount = Math.Clamp(settings.BitmapCacheMaxCount, MinimumCacheCount, MaximumCacheCount);
-        var preloadMaximum = automaticCacheLimit
-            ? AutomaticPreloadMaximum
-            : Math.Max(0, cacheCount / 3);
+        _ = automaticCacheLimit;
 
         var threshold = double.IsFinite(settings.SimilarityThreshold)
             ? Math.Clamp(settings.SimilarityThreshold, SimilarityThresholdMin, SimilarityThresholdMax)
@@ -128,28 +113,22 @@ public static class SettingsDocumentCodec
                 settings.SimilarityMaxResults,
                 SimilarityMaxResultsMin,
                 SimilarityMaxResultsMax),
-            BitmapCacheMaxCount = cacheCount,
-            BitmapCacheMaxMemory = Math.Clamp(settings.BitmapCacheMaxMemory, MinimumCacheMemoryMB, MaximumCacheMemoryMB),
-            PreloadForwardCount = Math.Clamp(settings.PreloadForwardCount, 0, preloadMaximum),
-            PreloadBackwardCount = Math.Clamp(settings.PreloadBackwardCount, 0, preloadMaximum),
-            VisibleCenterPreloadCount = Math.Clamp(settings.VisibleCenterPreloadCount, 0, preloadMaximum),
-            VisibleCenterDelayMs = NormalizeVisibleCenterDelayMs(settings.VisibleCenterDelayMs),
-            NativePreloadParallelism = Math.Clamp(
-                settings.NativePreloadParallelism,
-                MinimumParallelism,
-                MaximumParallelism),
+            PerformanceMode = Enum.IsDefined(settings.PerformanceMode)
+                ? settings.PerformanceMode
+                : PerformanceMode.Balanced,
+            BitmapCacheMaxMemory = NormalizeCacheMemoryMB(settings.BitmapCacheMaxMemory),
         };
     }
 
     /// <summary>
-    /// 把滚动预载延时归一：先夹取到 100–2000 ms，再取最近刻度（100 ms 的整数倍），正中间向上取整。
-    /// 输入与文档读写共用这一口径。
+    /// 把缓存内存上限（MB）归一到 1–32 GB（1024–32768 MB）的整 GB 刻度；
+    /// 非整 GB 值按最近刻度四舍五入，正中间（+512 MB）向上取整（SETTINGS-06）。
     /// </summary>
-    public static int NormalizeVisibleCenterDelayMs(int value)
+    public static int NormalizeCacheMemoryMB(int valueMB)
     {
-        var clamped = Math.Clamp(value, MinimumVisibleCenterDelayMs, MaximumVisibleCenterDelayMs);
-        var steps = (clamped - MinimumVisibleCenterDelayMs + (VisibleCenterDelayStepMs / 2)) / VisibleCenterDelayStepMs;
-        return MinimumVisibleCenterDelayMs + (steps * VisibleCenterDelayStepMs);
+        var clamped = Math.Clamp(valueMB, MinimumCacheMemoryMB, MaximumCacheMemoryMB);
+        var gb = (clamped - MinimumCacheMemoryMB + (CacheMemoryStepMB / 2)) / CacheMemoryStepMB + MinimumCacheMemoryGB;
+        return Math.Clamp(gb, MinimumCacheMemoryGB, MaximumCacheMemoryGB) * CacheMemoryStepMB;
     }
 
     private static AppSettings Map(SettingsDocumentDto document, AppSettings defaults)
@@ -186,13 +165,8 @@ public static class SettingsDocumentCodec
             AnalysisImmediateCvCompute = document.AnalysisImmediateCvCompute
                 ?? document.AnalysisImmediateCompute
                 ?? defaults.AnalysisImmediateCvCompute,
-            BitmapCacheMaxCount = document.BitmapCacheMaxCount ?? defaults.BitmapCacheMaxCount,
+            PerformanceMode = ParseEnum(document.PerformanceMode, defaults.PerformanceMode),
             BitmapCacheMaxMemory = document.BitmapCacheMaxMemory ?? defaults.BitmapCacheMaxMemory,
-            PreloadForwardCount = document.PreloadForwardCount ?? defaults.PreloadForwardCount,
-            PreloadBackwardCount = document.PreloadBackwardCount ?? defaults.PreloadBackwardCount,
-            VisibleCenterPreloadCount = document.VisibleCenterPreloadCount ?? defaults.VisibleCenterPreloadCount,
-            VisibleCenterDelayMs = document.VisibleCenterDelayMs ?? defaults.VisibleCenterDelayMs,
-            NativePreloadParallelism = document.NativePreloadParallelism ?? defaults.NativePreloadParallelism,
         };
     }
 
@@ -466,13 +440,8 @@ public static class SettingsDocumentCodec
             SimilarityMaxResults = settings.SimilarityMaxResults,
             AnalysisImmediateCompute = settings.AnalysisImmediateCompute,
             AnalysisImmediateCvCompute = settings.AnalysisImmediateCvCompute,
-            BitmapCacheMaxCount = settings.BitmapCacheMaxCount,
+            PerformanceMode = settings.PerformanceMode.ToString(),
             BitmapCacheMaxMemory = settings.BitmapCacheMaxMemory,
-            PreloadForwardCount = settings.PreloadForwardCount,
-            PreloadBackwardCount = settings.PreloadBackwardCount,
-            VisibleCenterPreloadCount = settings.VisibleCenterPreloadCount,
-            VisibleCenterDelayMs = settings.VisibleCenterDelayMs,
-            NativePreloadParallelism = settings.NativePreloadParallelism,
         };
     }
 

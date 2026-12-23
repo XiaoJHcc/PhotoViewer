@@ -337,33 +337,14 @@ internal static partial class AndroidNativeChecks
             && format.SubtitleVisible && !format.TitleEllipsized && !format.SubtitleEllipsized,
             LayoutText(formatRow, $">={standardRow}px subtitle visible"));
 
-        // SETTINGS-06：文件页两条能力提示按内容换行（不省略、不截断）；Android 隐藏用户缓存上限，
-        // 能力数值恒为常规级、不告警；文案不再含 CPU 核数、预载需求与勾号。
+        // SETTINGS-06：Android 自动管理缓存，文件页只显示「性能模式」，隐藏「缓存内存上限」与底部两行内存提示；
+        // 共享模型仍维护只读诊断文本，且恒为常规级、不告警。
         var infoLabels = sheet.FileInfoLabelsForChecks;
-        Check("文件页内存提示两行就位", infoLabels.Count == 2, $"count={infoLabels.Count}");
-        bool infoWraps = infoLabels.Count == 2;
-        string infoGeometry = string.Empty;
-        string longProbe = new string('适', 240);
-        for (int index = 0; index < infoLabels.Count; index++)
-        {
-            var label = infoLabels[index];
-            if (label.Width <= 0)
-            {
-                infoWraps = false;
-                infoGeometry += $" [{index}]未布局";
-                continue;
-            }
-            string original = label.Text ?? string.Empty;
-            var width = View.MeasureSpec.MakeMeasureSpec(label.Width, MeasureSpecMode.Exactly);
-            var height = View.MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified);
-            label.Text = longProbe;
-            label.Measure(width, height);
-            infoWraps &= label.MeasuredHeight > label.LineHeight;
-            infoGeometry += $" [{index}]w={label.Width} h={label.MeasuredHeight} line={label.LineHeight}";
-            label.Text = original;
-            label.Measure(width, height);
-        }
-        Check("内存提示行按内容换行", infoWraps, infoGeometry);
+        Check("移动端文件页隐藏底部内存提示行", infoLabels.Count == 0, $"count={infoLabels.Count}");
+        Check("文件页显示性能模式入口且隐藏缓存上限",
+            HasText(sheet, Strings.Settings.FilePerformanceMode)
+            && !HasText(sheet, Strings.Settings.FileCacheMemory),
+            $"hasPerfMode={HasText(sheet, Strings.Settings.FilePerformanceMode)} hasCacheMem={HasText(sheet, Strings.Settings.FileCacheMemory)}");
 
         var budgetLevel = sheet.Settings.PerformanceBudgetInfoLevel;
         var countLevel = sheet.Settings.BitmapCacheCountInfoLevel;
@@ -376,8 +357,8 @@ internal static partial class AndroidNativeChecks
             && AndroidSettingsSheetView.LevelColorForChecks(PerfInfoLevel.Warning).ToArgb() == AndroidUiTheme.WarningText.ToArgb()
             && AndroidSettingsSheetView.LevelColorForChecks(PerfInfoLevel.Error).ToArgb() == AndroidUiTheme.ErrorText.ToArgb(),
             "常规=次要文字 / 警示=琥珀 / 错误=红");
-        string budgetText = infoLabels.Count > 0 ? infoLabels[0].Text ?? string.Empty : string.Empty;
-        string countText = infoLabels.Count > 1 ? infoLabels[1].Text ?? string.Empty : string.Empty;
+        string budgetText = sheet.Settings.PerformanceBudgetInfo;
+        string countText = sheet.Settings.BitmapCacheCountInfo;
         Check("内存提示为系统读数与两档张数",
             budgetText.Contains("系统内存") && budgetText.Contains("当前可用")
             && countText.Contains("适屏照片") && countText.Contains("3300") && countText.Contains("万像素照片")

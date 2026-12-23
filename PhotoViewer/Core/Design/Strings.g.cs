@@ -535,14 +535,8 @@ public static partial class Strings
         public static string PhotoCount(int count) => StringCatalog.FormatPlural("format.photoCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
         /// <summary>format.starCount (RATING-04)：星级数值文本</summary>
         public static string StarCount(int count) => StringCatalog.FormatPlural("format.starCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
-        /// <summary>format.threadCount (SETTINGS-06)：后台解码线程数</summary>
-        public static string ThreadCount(int count) => StringCatalog.FormatPlural("format.threadCount", count, ("count", count.ToString(CultureInfo.InvariantCulture)));
-        /// <summary>format.megabytes (SETTINGS-06)：兆字节数值文本</summary>
-        public static string Megabytes(int value) => StringCatalog.Format("format.megabytes", ("value", value.ToString(CultureInfo.InvariantCulture)));
-        /// <summary>format.milliseconds (SETTINGS-06)：毫秒数值文本</summary>
-        public static string Milliseconds(int value) => StringCatalog.Format("format.milliseconds", ("value", value.ToString(CultureInfo.InvariantCulture)));
-        /// <summary>format.unit.thread (SETTINGS-06)：独立数值框单位词：线程</summary>
-        public static string UnitThread => StringCatalog.Get("format.unit.thread");
+        /// <summary>format.gigabytes (SETTINGS-06)：吉字节数值文本</summary>
+        public static string Gigabytes(int value) => StringCatalog.Format("format.gigabytes", ("value", value.ToString(CultureInfo.InvariantCulture)));
         /// <summary>format.unit.photo (SETTINGS-06)：独立数值框单位词：张</summary>
         public static string UnitPhoto => StringCatalog.Get("format.unit.photo");
     }
@@ -863,22 +857,18 @@ public static partial class Strings
         public static string FileSameNameSubtitle => StringCatalog.Get("settings.file.sameNameSubtitle");
         /// <summary>settings.file.formatsHeader (SETTINGS-02)：支持的文件格式分组标题</summary>
         public static string FileFormatsHeader => StringCatalog.Get("settings.file.formatsHeader");
-        /// <summary>settings.file.cacheGroup (SETTINGS-06)：缓存与预加载分组标题</summary>
+        /// <summary>settings.file.cacheGroup (SETTINGS-06)：性能与缓存分组标题</summary>
         public static string FileCacheGroup => StringCatalog.Get("settings.file.cacheGroup");
-        /// <summary>settings.file.decodeThreads (SETTINGS-06)：后台解码线程项</summary>
-        public static string FileDecodeThreads => StringCatalog.Get("settings.file.decodeThreads");
+        /// <summary>settings.file.performanceMode (SETTINGS-06)：性能模式项</summary>
+        public static string FilePerformanceMode => StringCatalog.Get("settings.file.performanceMode");
+        /// <summary>settings.file.performanceMode.powerSaver (SETTINGS-06)：性能模式：节能</summary>
+        public static string FilePerformanceModePowerSaver => StringCatalog.Get("settings.file.performanceMode.powerSaver");
+        /// <summary>settings.file.performanceMode.balanced (SETTINGS-06)：性能模式：平衡</summary>
+        public static string FilePerformanceModeBalanced => StringCatalog.Get("settings.file.performanceMode.balanced");
+        /// <summary>settings.file.performanceMode.highPerformance (SETTINGS-06)：性能模式：高性能</summary>
+        public static string FilePerformanceModeHighPerformance => StringCatalog.Get("settings.file.performanceMode.highPerformance");
         /// <summary>settings.file.cacheMemory (SETTINGS-06)：缓存内存上限项</summary>
         public static string FileCacheMemory => StringCatalog.Get("settings.file.cacheMemory");
-        /// <summary>settings.file.cacheCount (SETTINGS-06)：缓存数量上限项</summary>
-        public static string FileCacheCount => StringCatalog.Get("settings.file.cacheCount");
-        /// <summary>settings.file.preloadForward (SETTINGS-06)：下一张预载数量项</summary>
-        public static string FilePreloadForward => StringCatalog.Get("settings.file.preloadForward");
-        /// <summary>settings.file.preloadBackward (SETTINGS-06)：上一张预载数量项</summary>
-        public static string FilePreloadBackward => StringCatalog.Get("settings.file.preloadBackward");
-        /// <summary>settings.file.preloadCenter (SETTINGS-06)：列表滚动预载数量项</summary>
-        public static string FilePreloadCenter => StringCatalog.Get("settings.file.preloadCenter");
-        /// <summary>settings.file.preloadDelay (SETTINGS-06)：滚动预载延时项</summary>
-        public static string FilePreloadDelay => StringCatalog.Get("settings.file.preloadDelay");
         /// <summary>settings.file.cache.systemMemory (SETTINGS-06)：系统物理内存提示行</summary>
         public static string FileCacheSystemMemory(string total, string available) => StringCatalog.Format("settings.file.cache.systemMemory", ("total", total), ("available", available));
         /// <summary>settings.file.cache.capacityBoth (SETTINGS-06)：双档可缓存张数估算</summary>
@@ -1238,10 +1228,8 @@ internal static class GeneratedStringTables
                 ["filter.title.order"] = "排序方向",
                 ["filter.title.rating"] = "星级筛选",
                 ["filter.title.sort"] = "排序方式",
-                ["format.megabytes"] = "{value}MB",
-                ["format.milliseconds"] = "{value}ms",
+                ["format.gigabytes"] = "{value} GB",
                 ["format.unit.photo"] = "张",
-                ["format.unit.thread"] = "线程",
                 ["hint.canvasLabel"] = "主图",
                 ["hint.computing"] = "计算中…",
                 ["hint.empty.desktopPrefix"] = "点击打开文件",
@@ -1463,7 +1451,7 @@ internal static class GeneratedStringTables
                 ["settings.category.exif"] = "EXIF",
                 ["settings.category.exifSubtitle"] = "EXIF显示项与星级写回策略",
                 ["settings.category.file"] = "文件",
-                ["settings.category.fileSubtitle"] = "同名合并、文件格式与缓存预加载",
+                ["settings.category.fileSubtitle"] = "同名合并、文件格式与性能缓存",
                 ["settings.category.preview"] = "预览",
                 ["settings.category.previewSubtitle"] = "缩放指示器与缩放比例预设",
                 ["settings.control.appleKeyboardGroup"] = "苹果键盘映射",
@@ -1492,15 +1480,13 @@ internal static class GeneratedStringTables
                 ["settings.file.cache.overTotal"] = "（当前设置超过系统总内存上限）",
                 ["settings.file.cache.systemMemory"] = "系统内存：总{total} / 当前可用{available}",
                 ["settings.file.cache.unknown"] = "未知",
-                ["settings.file.cacheCount"] = "缓存数量上限",
-                ["settings.file.cacheGroup"] = "缓存与预加载",
+                ["settings.file.cacheGroup"] = "性能与缓存",
                 ["settings.file.cacheMemory"] = "缓存内存上限",
-                ["settings.file.decodeThreads"] = "后台解码线程",
                 ["settings.file.formatsHeader"] = "支持的文件格式",
-                ["settings.file.preloadBackward"] = "上一张预载数量",
-                ["settings.file.preloadCenter"] = "列表滚动预载数量",
-                ["settings.file.preloadDelay"] = "滚动预载延时",
-                ["settings.file.preloadForward"] = "下一张预载数量",
+                ["settings.file.performanceMode"] = "性能模式",
+                ["settings.file.performanceMode.balanced"] = "平衡",
+                ["settings.file.performanceMode.highPerformance"] = "高性能",
+                ["settings.file.performanceMode.powerSaver"] = "节能",
                 ["settings.file.sameNameSubtitle"] = "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
                 ["settings.file.sameNameTitle"] = "同名文件视为同一张图片",
                 ["settings.hotkey.clear"] = "清空",
@@ -1653,10 +1639,6 @@ internal static class GeneratedStringTables
                 ["format.starCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {
                     ["other"] = "{count}星",
-                },
-                ["format.threadCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
-                {
-                    ["other"] = "{count}线程",
                 },
                 ["picker.folderItemCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {

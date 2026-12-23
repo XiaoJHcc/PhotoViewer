@@ -48,20 +48,21 @@ internal static class Program
         BitmapLoader.ProxyFitTarget = new ProxyFitBox(3840, 3840);
 
         var failed = 0;
-        foreach (var physicalMB in new[] { 4096, 8192, 16384, 32768, 65536 })
+        foreach (var (physicalMB, expectedGB) in new[]
+                 {
+                     (4096, 1), (8192, 2), (16384, 4), (24576, 6), (32768, 8), (65536, 8),
+                 })
         {
-            failed += await CheckFreshAsync(physicalMB, null);
+            failed += await CheckFreshAsync(physicalMB, expectedGB);
         }
 
-        failed += await CheckFreshAsync(8192, 30);
-        failed += await CheckFreshAsync(8192, 45);
-        failed += await CheckAutomaticPreloadDefaultsAsync();
+        failed += await CheckPerformanceModeDefaultsAsync();
         failed += CheckMobileControls();
         failed += await CheckRatingDatabaseSettingsAsync();
         failed += await CheckSavedAsync();
-        failed += CheckLegacyCpuParallelismIgnored();
+        failed += CheckLegacyCacheFieldsIgnored();
         failed += await CheckZeroRoundtripAsync();
-        failed += await CheckVisibleCenterDelayAsync();
+        failed += await CheckCacheMemoryGBAsync();
         failed += await CheckDraftDoesNotWriteAsync();
         failed += await CheckSimilarityPanelViewStateAsync();
         failed += await CheckLiveCommitAsync();
@@ -102,7 +103,7 @@ internal static class Program
 
     private static async Task<int> CheckRatingDatabaseSettingsAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
@@ -172,62 +173,45 @@ internal static class Program
         return problems;
     }
 
-    private static async Task<int> CheckFreshAsync(int physicalMB, int? countOverride)
+    private static async Task<int> CheckFreshAsync(int physicalMB, int expectedGB)
     {
-        var budget = new WindowsLikeBudget(physicalMB, countOverride);
+        var budget = new WindowsLikeBudget(physicalMB);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         using var context = await DraftContext.CreateAsync(defaults);
         var settings = context.Settings;
 
-        var needed = settings.PreloadForwardCount + settings.PreloadBackwardCount + 2;
-        var counts = $"preload 前{settings.PreloadForwardCount}/后{settings.PreloadBackwardCount}"
-            + $"/中{settings.VisibleCenterPreloadCount} 上限{settings.PreloadMaximum}";
-        var line = $"物理 {physicalMB} MB{(countOverride is { } forced ? $"(张数 {forced})" : string.Empty)} -> 缓存 {settings.BitmapCacheMaxMemory} MB / {settings.BitmapCacheMaxCount} 张; "
-            + counts + $"; 需 {needed} 张; {settings.BitmapCacheCountInfo}";
+        var line = $"物理 {physicalMB} MB -> 缓存 {settings.BitmapCacheMaxMemoryGB} GB（{settings.BitmapCacheMaxMemory} MB）; "
+            + $"性能模式 {settings.PerformanceMode}（并发 {settings.ResolvedBackgroundParallelism} / 沿 P0 {settings.ResolvedAlongsideP0Depth} / "
+            + $"前{settings.ResolvedPreloadForwardCount} 后{settings.ResolvedPreloadBackwardCount} 滚{settings.ResolvedVisibleCenterPreloadCount}）; "
+            + $"{settings.BitmapCacheCountInfo}";
         Console.WriteLine(line);
 
         var problems = 0;
-        problems += Require(settings.PreloadForwardCount <= settings.PreloadMaximum, "前预载超过上限");
-        problems += Require(settings.PreloadBackwardCount <= settings.PreloadMaximum, "后预载超过上限");
-        problems += Require(settings.VisibleCenterPreloadCount <= settings.PreloadMaximum, "列表滚动预载超过上限");
-        problems += Require(needed <= settings.BitmapCacheMaxCount, "前后预载 + 当前 + 对比超过缓存张数");
+        problems += Require(settings.PerformanceMode == PerformanceMode.Balanced,
+            $"默认性能模式不是 Balanced：{settings.PerformanceMode}");
+        problems += Require(settings.BitmapCacheMaxMemoryGB == expectedGB,
+            $"物理 {physicalMB} MB 推荐缓存不是 {expectedGB} GB：{settings.BitmapCacheMaxMemoryGB}");
+        problems += Require(settings.BitmapCacheMaxMemory == expectedGB * 1024,
+            $"MB 值与 GB 值不一致：{settings.BitmapCacheMaxMemory}");
         problems += Require(settings.BitmapCacheCountInfoLevel == PerfInfoLevel.Normal,
             $"提示级别为 {settings.BitmapCacheCountInfoLevel}");
         problems += Require(settings.ShowNavigationButtons, "显示上下张按钮默认关闭");
-
-        if (settings.BitmapCacheMaxCount >= 30)
-        {
-            problems += Require(settings.PreloadForwardCount == 10, $"张数 ≥ 30 时前预载不是 10: {settings.PreloadForwardCount}");
-            problems += Require(settings.PreloadBackwardCount == 5, $"张数 ≥ 30 时后预载不是 5: {settings.PreloadBackwardCount}");
-            problems += Require(settings.VisibleCenterPreloadCount == 5,
-                $"张数 ≥ 30 时列表滚动预载不是 5: {settings.VisibleCenterPreloadCount}");
-        }
-
-        if (settings.BitmapCacheMaxCount < 30)
-        {
-            problems += Require(settings.PreloadBackwardCount <= settings.PreloadForwardCount,
-                "后预载多于前预载");
-            problems += Require(settings.PreloadForwardCount > 0, "前预载默认值为 0");
-        }
-
         return problems;
     }
 
     /// <summary>
-    /// 自动缓存口径（移动端）的预载默认窗口：上限固定 10，默认下一张 5 / 上一张 3 / 列表滚动 3（SETTINGS-06）。
+    /// 性能模式（节能 / 平衡 / 高性能）在桌面与移动端的默认策略校验（SETTINGS-06）。
     /// </summary>
-    private static async Task<int> CheckAutomaticPreloadDefaultsAsync()
+    private static async Task<int> CheckPerformanceModeDefaultsAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(16384);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false, automaticCacheLimit: true);
 
         var problems = 0;
-        problems += Require(defaults.PreloadForwardCount == 5, $"自动口径下一张预载不是 5：{defaults.PreloadForwardCount}");
-        problems += Require(defaults.PreloadBackwardCount == 3, $"自动口径上一张预载不是 3：{defaults.PreloadBackwardCount}");
-        problems += Require(defaults.VisibleCenterPreloadCount == 3,
-            $"自动口径列表滚动预载不是 3：{defaults.VisibleCenterPreloadCount}");
+        problems += Require(defaults.PerformanceMode == PerformanceMode.Balanced,
+            $"移动端默认性能模式不是 Balanced：{defaults.PerformanceMode}");
 
         bool previousAutomatic = BitmapLoader.AutomaticCacheLimit;
         BitmapLoader.AutomaticCacheLimit = true;
@@ -235,63 +219,105 @@ internal static class Program
         {
             using var context = await DraftContext.CreateAsync(defaults);
             var settings = context.Settings;
-            problems += Require(settings.PreloadMaximum == 10, $"自动口径预载上限不是 10：{settings.PreloadMaximum}");
-            problems += Require(settings.PreloadForwardCount == 5, $"自动口径界面下一张预载不是 5：{settings.PreloadForwardCount}");
-            problems += Require(settings.PreloadBackwardCount == 3, $"自动口径界面上一张预载不是 3：{settings.PreloadBackwardCount}");
-            problems += Require(settings.VisibleCenterPreloadCount == 3,
-                $"自动口径界面列表滚动预载不是 3：{settings.VisibleCenterPreloadCount}");
+            problems += Require(!settings.ShowsCacheLimits, "移动端自动口径不应显示缓存内存上限");
+            problems += Require(settings.PerformanceModes.Count == 3
+                && SettingsViewModel.GetPerformanceModeDisplayName(PerformanceMode.PowerSaver) == "节能"
+                && SettingsViewModel.GetPerformanceModeDisplayName(PerformanceMode.Balanced) == "平衡"
+                && SettingsViewModel.GetPerformanceModeDisplayName(PerformanceMode.HighPerformance) == "高性能",
+                "性能模式选项文案不符合规范");
+            problems += Require(settings.ResolvedBackgroundParallelism == 4
+                && settings.ResolvedAlongsideP0Depth == 2
+                && settings.ResolvedPreloadForwardCount == 8
+                && settings.ResolvedPreloadBackwardCount == 4
+                && settings.ResolvedVisibleCenterPreloadCount == 4,
+                $"8 核移动端平衡档参数异常：{settings.ResolvedPerformanceProfile}");
+
+            settings.PerformanceMode = PerformanceMode.PowerSaver;
+            problems += Require(settings.ResolvedBackgroundParallelism == 1
+                && settings.ResolvedAlongsideP0Depth == 1
+                && settings.ResolvedPreloadForwardCount == 3
+                && settings.ResolvedPreloadBackwardCount == 1
+                && settings.ResolvedVisibleCenterPreloadCount == 0,
+                $"移动端节能档参数异常：{settings.ResolvedPerformanceProfile}");
+
+            settings.PerformanceMode = PerformanceMode.HighPerformance;
+            problems += Require(settings.ResolvedBackgroundParallelism == 6
+                && settings.ResolvedAlongsideP0Depth == 3
+                && settings.ResolvedPreloadForwardCount == 14
+                && settings.ResolvedPreloadBackwardCount == 6
+                && settings.ResolvedVisibleCenterPreloadCount == 6,
+                $"8 核移动端高性能档参数异常：{settings.ResolvedPerformanceProfile}");
         }
         finally
         {
             BitmapLoader.AutomaticCacheLimit = previousAutomatic;
         }
 
-        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-06: 自动缓存口径预载默认 5 / 3 / 3、上限 10");
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-06: 性能模式三档文案与桌面/移动自动策略校验");
         return problems;
     }
 
     /// <summary>
-    /// 旧文档仍带 schemaVersion 2 与已合并的 CpuPreloadParallelism：读取时忽略且不报错，
-    /// 后台解码线程继续取统一的 NativePreloadParallelism，再序列化不再写出旧字段（SETTINGS-14）。
+    /// 旧 schemaVersion 2 文档仍含已退役的 6 个缓存/预载字段及非整 GB 内存值：
+    /// 读取时忽略旧字段且不报错，性能模式回落 Balanced，内存对齐到最近整 GB，再序列化不再写出旧字段（SETTINGS-14）。
     /// </summary>
-    private static int CheckLegacyCpuParallelismIgnored()
+    private static int CheckLegacyCacheFieldsIgnored()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
-        var saved = SettingsDocumentCodec.Serialize(defaults with { NativePreloadParallelism = 2 });
-        var legacy = saved.Insert(saved.IndexOf('{') + 1, "\"CpuPreloadParallelism\": 3,");
+        var legacy = """
+            {
+              "schemaVersion": 2,
+              "bitmapCacheMaxCount": 40,
+              "bitmapCacheMaxMemory": 3000,
+              "preloadForwardCount": 7,
+              "preloadBackwardCount": 3,
+              "visibleCenterPreloadCount": 4,
+              "visibleCenterDelayMs": 1200,
+              "nativePreloadParallelism": 2,
+              "CpuPreloadParallelism": 3
+            }
+            """;
 
         var read = SettingsDocumentCodec.Read(legacy, defaults);
         var problems = 0;
         problems += Require(read.Status == SettingsDocumentReadStatus.Loaded,
-            $"含旧 CpuPreloadParallelism 的 schemaVersion 2 文档读取状态为 {read.Status}");
-        problems += Require(read.Settings?.NativePreloadParallelism == 2,
-            $"旧字段影响了后台解码线程：{read.Settings?.NativePreloadParallelism}");
+            $"含旧缓存/预载字段的 schemaVersion 2 文档读取状态为 {read.Status}");
+        problems += Require(read.Settings?.PerformanceMode == PerformanceMode.Balanced,
+            $"旧文档缺失 PerformanceMode 未回落 Balanced：{read.Settings?.PerformanceMode}");
+        problems += Require(read.Settings?.BitmapCacheMaxMemory == 3072,
+            $"旧文档 3000 MB 未按最近整 GB 对齐到 3072 MB：{read.Settings?.BitmapCacheMaxMemory}");
 
         var serialized = read.Settings is null ? string.Empty : SettingsDocumentCodec.Serialize(read.Settings);
-        problems += Require(!serialized.Contains("CpuPreloadParallelism", StringComparison.Ordinal),
-            "再次序列化仍写出 CpuPreloadParallelism");
-        var roundtrip = SettingsDocumentCodec.Read(serialized, defaults);
-        problems += Require(roundtrip.Settings?.NativePreloadParallelism == 2,
-            $"统一字段再次往返后不是 2：{roundtrip.Settings?.NativePreloadParallelism}");
+        foreach (var retired in new[]
+                 {
+                     "bitmapCacheMaxCount", "preloadForwardCount", "preloadBackwardCount",
+                     "visibleCenterPreloadCount", "visibleCenterDelayMs",
+                     "nativePreloadParallelism", "CpuPreloadParallelism",
+                 })
+        {
+            problems += Require(!serialized.Contains(retired, StringComparison.OrdinalIgnoreCase),
+                $"再次序列化仍写出退役字段 {retired}");
+        }
 
-        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-14: 旧 CpuPreloadParallelism 忽略、统一字段无损往返");
+        var roundtrip = SettingsDocumentCodec.Read(serialized, defaults);
+        problems += Require(roundtrip.Settings is { PerformanceMode: PerformanceMode.Balanced, BitmapCacheMaxMemory: 3072 },
+            $"精简字段再次往返异常：{roundtrip.Settings?.PerformanceMode}/{roundtrip.Settings?.BitmapCacheMaxMemory}");
+
+        Console.WriteLine($"{(problems == 0 ? "PASS" : "FAIL")} SETTINGS-14: 退役 6 项旧缓存/预载字段平滑忽略、性能模式与整 GB 内存无损往返");
         return problems;
     }
 
     private static async Task<int> CheckSavedAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var saved = defaults with
         {
-            BitmapCacheMaxCount = 40,
-            PreloadForwardCount = 7,
-            PreloadBackwardCount = 3,
-            VisibleCenterPreloadCount = 4,
-            BitmapCacheMaxMemory = 3000,
+            PerformanceMode = PerformanceMode.HighPerformance,
+            BitmapCacheMaxMemory = 6144,
             ShowNavigationButtons = false,
             Hotkeys = [new HotkeySetting("ToggleEnhance", true)],
         };
@@ -300,16 +326,12 @@ internal static class Program
         var settings = context.Settings;
 
         Console.WriteLine(
-            $"已保存设置 -> 缓存 {settings.BitmapCacheMaxMemory} MB / {settings.BitmapCacheMaxCount} 张; "
-            + $"preload 前{settings.PreloadForwardCount}/后{settings.PreloadBackwardCount}"
-            + $"/中{settings.VisibleCenterPreloadCount} 上限{settings.PreloadMaximum}");
+            $"已保存设置 -> 缓存 {settings.BitmapCacheMaxMemoryGB} GB（{settings.BitmapCacheMaxMemory} MB）; "
+            + $"性能模式 {settings.PerformanceMode}");
 
         var problems = 0;
-        problems += Require(settings.BitmapCacheMaxMemory == 3000, "已保存缓存内存被改写");
-        problems += Require(settings.BitmapCacheMaxCount == 40, "已保存缓存张数被改写");
-        problems += Require(settings.PreloadForwardCount == 7, "已保存前预载被改写");
-        problems += Require(settings.PreloadBackwardCount == 3, "已保存后预载被改写");
-        problems += Require(settings.VisibleCenterPreloadCount == 4, "已保存列表滚动预载被改写");
+        problems += Require(settings.BitmapCacheMaxMemory == 6144 && settings.BitmapCacheMaxMemoryGB == 6, "已保存缓存内存被改写");
+        problems += Require(settings.PerformanceMode == PerformanceMode.HighPerformance, "已保存性能模式被改写");
         problems += Require(!settings.ShowNavigationButtons, "已保存的显示上下张按钮被改写");
         problems += Require(settings.Hotkeys[0].Name == "雾天增强", "快捷键名称未按 Command 取当前命令目录");
         problems += Require(settings.Hotkeys[0].Tooltip == "雾天增强", "快捷键提示未按 Command 取当前命令目录");
@@ -333,7 +355,7 @@ internal static class Program
 
     private static async Task<int> CheckZeroRoundtripAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var explicitZero = defaults with
@@ -342,139 +364,85 @@ internal static class Program
             SafeSetRating = false,
             AnalysisImmediateCompute = false,
             AnalysisImmediateCvCompute = false,
-            PreloadForwardCount = 0,
-            PreloadBackwardCount = 0,
-            VisibleCenterPreloadCount = 0,
+            PerformanceMode = PerformanceMode.PowerSaver,
         };
 
         var problems = 0;
         var json = SettingsDocumentCodec.Serialize(explicitZero);
         var read = SettingsDocumentCodec.Read(json, defaults);
-        problems += Require(read.Status == SettingsDocumentReadStatus.Loaded, "0 值文档读取失败");
+        problems += Require(read.Status == SettingsDocumentReadStatus.Loaded, "0/false 值文档读取失败");
         if (read.Settings is { } roundtrip)
         {
             problems += Require(!roundtrip.ShowRating, "显式 false 被当作缺失");
             problems += Require(!roundtrip.SafeSetRating, "显式 false 被当作缺失（安全写回）");
-            problems += Require(roundtrip.PreloadForwardCount == 0, "显式 0 前预载未保留");
-            problems += Require(roundtrip.PreloadBackwardCount == 0, "显式 0 后预载未保留");
-            problems += Require(roundtrip.VisibleCenterPreloadCount == 0, "显式 0 列表滚动预载未保留");
+            problems += Require(roundtrip.PerformanceMode == PerformanceMode.PowerSaver, "显式节能模式未保留");
         }
 
         using var context = await DraftContext.CreateAsync(defaults);
         context.Settings.ApplySnapshot(explicitZero);
         var snapshot = context.Settings.CreateSnapshot();
         problems += Require(!snapshot.ShowRating, "VM 回填把显式 false 当作缺失");
-        problems += Require(snapshot.PreloadForwardCount == 0, "VM 回填把显式 0 当作缺失（前预载）");
-        problems += Require(snapshot.PreloadBackwardCount == 0, "VM 回填把显式 0 当作缺失（后预载）");
-        problems += Require(snapshot.VisibleCenterPreloadCount == 0, "VM 回填把显式 0 当作缺失（列表滚动）");
+        problems += Require(snapshot.PerformanceMode == PerformanceMode.PowerSaver, "VM 回填丢失节能模式");
         return problems;
     }
 
     /// <summary>
-    /// 滚动预载延时：100–2000 ms、步进 100 ms，输入与文档读写都按最近刻度归一，正中间向上取整（SETTINGS-06）。
+    /// 桌面缓存内存上限：1–32 GB（1024–32768 MB），步进 1 GB（1024 MB），输入与文档读写均按最近整 GB 归一，
+    /// 正中间（+512 MB）向上取整（SETTINGS-06）。
     /// </summary>
-    private static async Task<int> CheckVisibleCenterDelayAsync()
+    private static async Task<int> CheckCacheMemoryGBAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
         var problems = 0;
         problems += Require(
-            SettingsDocumentCodec.MinimumVisibleCenterDelayMs == 100
-                && SettingsDocumentCodec.MaximumVisibleCenterDelayMs == 2000
-                && SettingsDocumentCodec.VisibleCenterDelayStepMs == 100,
-            $"范围常量不是 100–2000 / 100：{SettingsDocumentCodec.MinimumVisibleCenterDelayMs}–"
-                + $"{SettingsDocumentCodec.MaximumVisibleCenterDelayMs} / {SettingsDocumentCodec.VisibleCenterDelayStepMs}");
-        problems += Require(defaults.VisibleCenterDelayMs == 1000, $"默认延时不是 1000 ms：{defaults.VisibleCenterDelayMs}");
+            SettingsDocumentCodec.MinimumCacheMemoryGB == 1
+                && SettingsDocumentCodec.MaximumCacheMemoryGB == 32
+                && SettingsDocumentCodec.CacheMemoryStepMB == 1024,
+            $"范围常量不是 1–32 GB / 1024 MB：{SettingsDocumentCodec.MinimumCacheMemoryGB}–"
+                + $"{SettingsDocumentCodec.MaximumCacheMemoryGB} / {SettingsDocumentCodec.CacheMemoryStepMB}");
 
-        for (var ms = SettingsDocumentCodec.MinimumVisibleCenterDelayMs;
-             ms <= SettingsDocumentCodec.MaximumVisibleCenterDelayMs;
-             ms += SettingsDocumentCodec.VisibleCenterDelayStepMs)
+        for (var gb = SettingsDocumentCodec.MinimumCacheMemoryGB;
+             gb <= SettingsDocumentCodec.MaximumCacheMemoryGB;
+             gb++)
         {
-            var normalized = SettingsDocumentCodec.NormalizeVisibleCenterDelayMs(ms);
-            problems += Require(normalized == ms, $"刻度 {ms} ms 未原样保留：{normalized}");
+            var mb = gb * 1024;
+            problems += Require(SettingsDocumentCodec.NormalizeCacheMemoryMB(mb) == mb, $"整 GB 刻度 {gb} GB 未原样保留");
         }
 
         (int Input, int Expected)[] samples =
         [
-            (int.MinValue, 100), (-500, 100), (0, 100), (50, 100), (99, 100), (100, 100),
-            (149, 100), (150, 200), (151, 200), (249, 200), (250, 300),
-            (349, 300), (350, 400), (1049, 1000), (1050, 1100), (1150, 1200),
-            (1949, 1900), (1950, 2000), (1999, 2000), (2000, 2000),
-            (2001, 2000), (5000, 2000), (int.MaxValue, 2000),
+            (int.MinValue, 1024), (-500, 1024), (0, 1024), (512, 1024), (1024, 1024),
+            (1535, 1024), (1536, 2048), (2048, 2048), (3000, 3072),
+            (32255, 31744), (32256, 32768), (32768, 32768), (65536, 32768), (int.MaxValue, 32768),
         ];
         foreach (var (input, expected) in samples)
         {
-            var normalized = SettingsDocumentCodec.NormalizeVisibleCenterDelayMs(input);
-            problems += Require(normalized == expected, $"归一 {input} ms 应为 {expected}，实际 {normalized}");
+            var normalized = SettingsDocumentCodec.NormalizeCacheMemoryMB(input);
+            problems += Require(normalized == expected, $"归一 {input} MB 应为 {expected}，实际 {normalized}");
         }
 
-        // 文档：写入按刻度归一，读取也把越界/非刻度值收回刻度。
-        var serializedInRange = SettingsDocumentCodec.Serialize(defaults with { VisibleCenterDelayMs = 340 });
-        var readInRange = SettingsDocumentCodec.Read(serializedInRange, defaults);
-        problems += Require(
-            readInRange.Settings?.VisibleCenterDelayMs == 300,
-            $"写入 340 ms 后回读不是 300：{readInRange.Settings?.VisibleCenterDelayMs}");
-
-        var serializedHalf = SettingsDocumentCodec.Serialize(defaults with { VisibleCenterDelayMs = 150 });
-        var readHalf = SettingsDocumentCodec.Read(serializedHalf, defaults);
-        problems += Require(
-            readHalf.Settings?.VisibleCenterDelayMs == 200,
-            $"写入 150 ms 后回读不是 200（正中间向上取整）：{readHalf.Settings?.VisibleCenterDelayMs}");
-
-        var serializedOver = SettingsDocumentCodec.Serialize(defaults with { VisibleCenterDelayMs = 5000 });
-        var readOver = SettingsDocumentCodec.Read(serializedOver, defaults);
-        problems += Require(
-            readOver.Settings?.VisibleCenterDelayMs == 2000,
-            $"写入 5000 ms 后回读不是 2000：{readOver.Settings?.VisibleCenterDelayMs}");
-
-        // 旧文档里可能存着旧范围（上限 5000）或任意非刻度值，读取时同样收回新刻度。
-        (int Stored, int Expected)[] documents = [(5000, 2000), (4321, 2000), (340, 300), (150, 200), (60, 100)];
-        foreach (var (stored, expected) in documents)
-        {
-            var document = $"{{\"schemaVersion\":{SettingsDocumentCodec.SchemaVersion},\"visibleCenterDelayMs\":{stored}}}";
-            var read = SettingsDocumentCodec.Read(document, defaults);
-            problems += Require(read.Status == SettingsDocumentReadStatus.Loaded, $"文档 {stored} ms 读取失败：{read.Status}");
-            problems += Require(
-                read.Settings?.VisibleCenterDelayMs == expected,
-                $"文档 {stored} ms 读取后应为 {expected}，实际 {read.Settings?.VisibleCenterDelayMs}");
-        }
-
-        // 工作副本：输入按同一口径归一，草稿也拿到归一后的值。
         using var context = await DraftContext.CreateAsync(defaults);
         var settings = context.Settings;
-        problems += Require(settings.VisibleCenterDelayMs == 1000, $"界面初值不是 1000 ms：{settings.VisibleCenterDelayMs}");
+        settings.BitmapCacheMaxMemoryGB = 12;
+        problems += Require(settings.BitmapCacheMaxMemory == 12288 && settings.BitmapCacheMaxMemoryGB == 12,
+            $"设置 12 GB 未同步：{settings.BitmapCacheMaxMemory}/{settings.BitmapCacheMaxMemoryGB}");
+        settings.BitmapCacheMaxMemoryGB = 0;
+        problems += Require(settings.BitmapCacheMaxMemoryGB == 1 && settings.BitmapCacheMaxMemory == 1024,
+            $"设置 0 GB 未夹到 1 GB：{settings.BitmapCacheMaxMemoryGB}");
+        settings.BitmapCacheMaxMemoryGB = 99;
+        problems += Require(settings.BitmapCacheMaxMemoryGB == 32 && settings.BitmapCacheMaxMemory == 32768,
+            $"设置 99 GB 未夹到 32 GB：{settings.BitmapCacheMaxMemoryGB}");
 
-        settings.VisibleCenterDelayMs = 1234;
-        problems += Require(settings.VisibleCenterDelayMs == 1200, $"输入 1234 未归一到 1200：{settings.VisibleCenterDelayMs}");
-        settings.VisibleCenterDelayMs = 1250;
-        problems += Require(settings.VisibleCenterDelayMs == 1300, $"输入 1250 未向上归一到 1300：{settings.VisibleCenterDelayMs}");
-        settings.VisibleCenterDelayMs = 50;
-        problems += Require(settings.VisibleCenterDelayMs == 100, $"输入 50 未夹到 100：{settings.VisibleCenterDelayMs}");
-        settings.VisibleCenterDelayMs = 2001;
-        problems += Require(settings.VisibleCenterDelayMs == 2000, $"输入 2001 未夹到 2000：{settings.VisibleCenterDelayMs}");
-        settings.VisibleCenterDelayMs = -300;
-        problems += Require(settings.VisibleCenterDelayMs == 100, $"输入 -300 未夹到 100：{settings.VisibleCenterDelayMs}");
-
-        settings.VisibleCenterDelayMs = 1500;
-        problems += Require(
-            settings.Session is not null && settings.Session.Draft.VisibleCenterDelayMs == 1500,
-            $"草稿未同步归一后的延时：{settings.Session?.Draft.VisibleCenterDelayMs}");
-        problems += Require(
-            settings.CreateSnapshot().VisibleCenterDelayMs == 1500,
-            $"快照未带上归一后的延时：{settings.CreateSnapshot().VisibleCenterDelayMs}");
-
-        Console.WriteLine(
-            $"滚动预载延时 -> {SettingsDocumentCodec.MinimumVisibleCenterDelayMs}–"
-            + $"{SettingsDocumentCodec.MaximumVisibleCenterDelayMs} ms / 步进 {SettingsDocumentCodec.VisibleCenterDelayStepMs} ms; "
-            + $"20 档刻度原样保留、{samples.Length} 个越界与半值取样、5 份文档、工作副本输入与草稿/快照同口径");
+        Console.WriteLine("缓存内存 GB 刻度 -> 1–32 GB / 步进 1 GB，32 档与越界/半值取样及工作副本同步全通过");
         return problems;
     }
 
     private static async Task<int> CheckDraftDoesNotWriteAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var store = new MemorySettingsStore();
@@ -500,7 +468,7 @@ internal static class Program
     /// <summary>相似面板展开态走视图状态存储：展开与收起都必须写回，重启后沿用最后一次开关。</summary>
     private static async Task<int> CheckSimilarityPanelViewStateAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var store = new MemorySettingsStore();
@@ -527,7 +495,7 @@ internal static class Program
 
     private static async Task<int> CheckLiveCommitAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var store = new MemorySettingsStore();
@@ -547,7 +515,7 @@ internal static class Program
 
     private static async Task<int> CheckSaveFailureAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var store = new MemorySettingsStore(SettingsDocumentCodec.Serialize(defaults)) { FailSave = true };
@@ -573,7 +541,7 @@ internal static class Program
 
     private static async Task<int> CheckNativeSessionAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
         var store = new MemorySettingsStore();
@@ -599,7 +567,7 @@ internal static class Program
 
     private static async Task<int> CheckRecoveryStatusAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
@@ -835,7 +803,7 @@ internal static class Program
     /// </summary>
     private static async Task<int> CheckDeviceCacheInfoInSettingsAsync()
     {
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
@@ -873,44 +841,41 @@ internal static class Program
             $"内存翻倍后张数不对：{settings.BitmapCacheCountInfo}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "未超限却追加了警告");
 
-        // 数量、线程与预载都不影响张数。
-        settings.BitmapCacheMaxCount = 100;
-        settings.PreloadForwardCount = 20;
-        settings.PreloadBackwardCount = 20;
-        settings.VisibleCenterPreloadCount = 20;
-        settings.NativePreloadParallelism = 2;
+        // 性能模式不影响两档张数。
+        settings.PerformanceMode = PerformanceMode.PowerSaver;
         problems += Require(settings.BitmapCacheCountInfo == "可缓存109张适屏照片 / 32张3300万像素照片",
-            $"数量/线程/预载改变了张数：{settings.BitmapCacheCountInfo}");
-        problems += Require(settings.PerformanceBudgetInfo == systemLine, "数量/线程/预载改变了第一行");
+            $"性能模式改变了张数：{settings.BitmapCacheCountInfo}");
+        problems += Require(settings.PerformanceBudgetInfo == systemLine, "性能模式改变了第一行");
 
-        // 超过设备最大安全容量（8192 MB 预算 × 75% = 6144 MB）：仍按所选内存算张数，同时告警。
-        settings.BitmapCacheMaxMemory = 6500;
+        // 超过设备最大安全容量（8192 MB 预算 × 75% = 6144 MB），但未超过系统可用（7168 MB）：告警“设备缓存上限”。
+        settings.BitmapCacheMaxMemoryGB = 7;
         problems += Require(settings.PerformanceBudgetInfoLevel == PerfInfoLevel.Warning,
             $"超过设备安全容量未告警：{settings.PerformanceBudgetInfoLevel}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过设备缓存上限）",
             $"设备缓存警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存173张适屏照片 / 51张3300万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存191张适屏照片 / 56张3300万像素照片",
             $"超限后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
-        settings.BitmapCacheMaxMemory = 7500;
+        // 超过系统可用（7168 MB），等于应用预算（8192 MB）：告警“系统可用内存上限”。
+        settings.BitmapCacheMaxMemoryGB = 8;
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过系统可用内存上限）",
             $"系统可用警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存200张适屏照片 / 59张3300万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存218张适屏照片 / 65张3300万像素照片",
             $"超可用内存后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
-        settings.BitmapCacheMaxMemory = 9000;
+        settings.BitmapCacheMaxMemoryGB = 9;
         problems += Require(settings.PerformanceBudgetInfoLevel == PerfInfoLevel.Error,
             $"超过应用预算未判错误级：{settings.PerformanceBudgetInfoLevel}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过应用内存上限）",
             $"应用内存警告文案不对：{settings.PerformanceBudgetInfo}");
 
-        settings.BitmapCacheMaxMemory = 20000;
+        settings.BitmapCacheMaxMemoryGB = 20;
         problems += Require(settings.PerformanceBudgetInfo == systemLine + "（当前设置超过系统总内存上限）",
             $"系统总内存警告文案不对：{settings.PerformanceBudgetInfo}");
-        problems += Require(settings.BitmapCacheCountInfo == "可缓存533张适屏照片 / 158张3300万像素照片",
+        problems += Require(settings.BitmapCacheCountInfo == "可缓存546张适屏照片 / 162张3300万像素照片",
             $"超总内存后张数未按所选内存：{settings.BitmapCacheCountInfo}");
 
-        settings.BitmapCacheMaxMemory = 2048;
+        settings.BitmapCacheMaxMemoryGB = 2;
         problems += Require(settings.PerformanceBudgetInfoLevel == PerfInfoLevel.Normal,
             $"回到范围内未消退警告：{settings.PerformanceBudgetInfoLevel}");
         problems += Require(settings.PerformanceBudgetInfo == systemLine, "警告消退后文案未恢复");
@@ -972,7 +937,7 @@ internal static class Program
         problems += Require(BitmapLoader.ProxyBytesPerPixel == 8, $"代理档 Normal 每像素字节不是 F16（8）：{BitmapLoader.ProxyBytesPerPixel}");
         problems += Require(BitmapLoader.NormalFullBytesPerPixel == 8, $"完整档 Normal 每像素字节不是 F16（8）：{BitmapLoader.NormalFullBytesPerPixel}");
 
-        var budget = new WindowsLikeBudget(8192, null);
+        var budget = new WindowsLikeBudget(8192);
         PerformanceBudget.Initialize(budget);
         var defaults = SettingsDefaults.CreateDefault(budget, appleKeyboard: false);
 
@@ -1083,45 +1048,19 @@ internal static class Program
             => Task.FromResult<string?>("memory-backup");
     }
 
-    /// <summary>按 Windows 壳的口径给出推荐值（见 PhotoViewer.Windows/Core/WindowsPerformanceBudget.cs）。</summary>
+    /// <summary>按桌面端统一口径给出物理内存与 8 核预算（见 PerformanceBudget）。</summary>
     private sealed class WindowsLikeBudget : IPerformanceBudget
     {
-        private const int CacheMemoryDivisor = 4;
-        private const int MaxCacheCount = 30;
-        private const int MinCacheCount = 3;
-        private const int PhotoPixelCap = 24_000_000;
-        private const int BytesPerPixel = 8;
-
         private readonly int _physicalMB;
-        private readonly int? _countOverride;
 
-        public WindowsLikeBudget(int physicalMB, int? countOverride)
+        public WindowsLikeBudget(int physicalMB)
         {
             _physicalMB = physicalMB;
-            _countOverride = countOverride;
         }
 
         public int GetAppMemoryLimitMB() => _physicalMB;
 
         public int GetCpuCoreCount() => 8;
-
-        public int GetNativePreloadThreadLimit() => 8;
-
-        public int GetRecommendedCacheMemoryMB() => Math.Clamp(_physicalMB / CacheMemoryDivisor, 1024, 8192);
-
-        public int GetRecommendedCacheCount(int cacheMemoryMB)
-        {
-            if (_countOverride is { } forced)
-            {
-                return forced;
-            }
-
-            var perPhotoMB = (int)Math.Max(1, ((long)PhotoPixelCap * BytesPerPixel + (1024 * 1024) - 1) / (1024 * 1024));
-            return Math.Clamp(cacheMemoryMB / perPhotoMB, MinCacheCount, MaxCacheCount);
-        }
-
-        public int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
-            => Math.Min(Math.Clamp(GetCpuCoreCount() / 3, 2, 6), Math.Max(1, cacheMemoryMB / 1024));
     }
 
     /// <summary>固定读数的预算源替身：总内存/可用量/预算由用例给定，不走平台接口。</summary>

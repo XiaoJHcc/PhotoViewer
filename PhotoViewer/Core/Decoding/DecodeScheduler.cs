@@ -51,15 +51,15 @@ public static class DecodeScheduler
     private static TaskCompletionSource? _foregroundIdleTcs;
 
     /// <summary>
-    /// 后台 worker 并发度上限。由调用侧同步 <c>Settings.NativePreloadParallelism</c>(BitmapPrefetcher 构造时挂钩)。
+    /// 后台 worker 并发度上限。由预取器按当前性能模式与存储介质画像同步。
     /// </summary>
     public static volatile int MaxBackgroundParallelism = 2;
 
     /// <summary>
-    /// 「可沿 P0 并行」通道的并发上限(翻页方向上的前两张预取):与后台 worker 池互不占用,
-    /// 否则连翻时它们的解码被缩略图/远邻预取挡在队尾,翻到下一张时还没开始。
+    /// 「可沿 P0 并行」通道的并发上限（翻页方向上的前若干张预取）：与后台 worker 池互不占用，
+    /// 随性能模式与存储介质画像自动同步。
     /// </summary>
-    public static int MaxAlongsideParallelism = 2;
+    public static volatile int MaxAlongsideParallelism = 2;
 
     /// <summary>P0(当前照片解码)在途计数;> 0 时后台 worker 暂停取新工作</summary>
     public static int P0InFlightCount => Volatile.Read(ref _p0InFlight);

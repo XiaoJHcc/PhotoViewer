@@ -13,28 +13,41 @@ internal static class SettingsChecks
         c.Section("设置仓储与损坏备份");
         var oversized = SettingsDocumentCodec.Normalize(new AppSettings
         {
-            BitmapCacheMaxCount = int.MaxValue,
+            PerformanceMode = (PerformanceMode)999,
             BitmapCacheMaxMemory = int.MaxValue,
-            PreloadForwardCount = int.MaxValue,
-            VisibleCenterDelayMs = int.MaxValue,
         });
-        c.Equal("缓存张数上界归一", 400, oversized.BitmapCacheMaxCount);
+        c.Equal("非法性能模式回退平衡", PerformanceMode.Balanced, oversized.PerformanceMode);
         c.Equal("缓存内存上界归一", 32768, oversized.BitmapCacheMaxMemory);
-        c.Equal("预载按归一后缓存张数限制", 133, oversized.PreloadForwardCount);
-        c.Equal("滚动预载延时上界归一", SettingsDocumentCodec.MaximumVisibleCenterDelayMs, oversized.VisibleCenterDelayMs);
-        var offGridDelay = SettingsDocumentCodec.Normalize(new AppSettings { VisibleCenterDelayMs = 1549 });
-        c.Equal("滚动预载延时按最近刻度归一", 1500, offGridDelay.VisibleCenterDelayMs);
-        var halfDelay = SettingsDocumentCodec.Normalize(new AppSettings { VisibleCenterDelayMs = 1550 });
-        c.Equal("滚动预载延时正中间向上取整", 1600, halfDelay.VisibleCenterDelayMs);
+        var offGridMemory = SettingsDocumentCodec.Normalize(new AppSettings { BitmapCacheMaxMemory = 1535 });
+        c.Equal("缓存内存按最近 GB 归一", 1024, offGridMemory.BitmapCacheMaxMemory);
+        var halfMemory = SettingsDocumentCodec.Normalize(new AppSettings { BitmapCacheMaxMemory = 1536 });
+        c.Equal("缓存内存正中间向上取整到整 GB", 2048, halfMemory.BitmapCacheMaxMemory);
         var undersized = SettingsDocumentCodec.Normalize(new AppSettings
         {
-            BitmapCacheMaxCount = int.MinValue,
             BitmapCacheMaxMemory = int.MinValue,
-            VisibleCenterDelayMs = int.MinValue,
         });
-        c.Equal("缓存张数下界归一", 1, undersized.BitmapCacheMaxCount);
-        c.Equal("缓存内存下界归一", 512, undersized.BitmapCacheMaxMemory);
-        c.Equal("滚动预载延时下界归一", SettingsDocumentCodec.MinimumVisibleCenterDelayMs, undersized.VisibleCenterDelayMs);
+        c.Equal("缓存内存下界归一", 1024, undersized.BitmapCacheMaxMemory);
+
+        // 性能模式策略表校验（桌面 / 移动 × 三档）
+        var dSaver = PerformanceModePolicy.Resolve(PerformanceMode.PowerSaver, 12, isMobile: false);
+        var dBalanced = PerformanceModePolicy.Resolve(PerformanceMode.Balanced, 12, isMobile: false);
+        var dHigh = PerformanceModePolicy.Resolve(PerformanceMode.HighPerformance, 12, isMobile: false);
+        c.Equal("桌面节能档并发与窗口", (2, 1, 4, 2, 0),
+            (dSaver.BackgroundParallelism, dSaver.AlongsideP0Depth, dSaver.PreloadForwardCount, dSaver.PreloadBackwardCount, dSaver.VisibleCenterPreloadCount));
+        c.Equal("桌面平衡档并发与窗口", (6, 2, 12, 6, 5),
+            (dBalanced.BackgroundParallelism, dBalanced.AlongsideP0Depth, dBalanced.PreloadForwardCount, dBalanced.PreloadBackwardCount, dBalanced.VisibleCenterPreloadCount));
+        c.Equal("桌面高性能档并发与窗口", (12, 3, 20, 10, 8),
+            (dHigh.BackgroundParallelism, dHigh.AlongsideP0Depth, dHigh.PreloadForwardCount, dHigh.PreloadBackwardCount, dHigh.VisibleCenterPreloadCount));
+
+        var mSaver = PerformanceModePolicy.Resolve(PerformanceMode.PowerSaver, 8, isMobile: true);
+        var mBalanced = PerformanceModePolicy.Resolve(PerformanceMode.Balanced, 8, isMobile: true);
+        var mHigh = PerformanceModePolicy.Resolve(PerformanceMode.HighPerformance, 8, isMobile: true);
+        c.Equal("移动节能档并发与窗口", (1, 1, 3, 1, 0),
+            (mSaver.BackgroundParallelism, mSaver.AlongsideP0Depth, mSaver.PreloadForwardCount, mSaver.PreloadBackwardCount, mSaver.VisibleCenterPreloadCount));
+        c.Equal("移动平衡档并发与窗口", (4, 2, 8, 4, 4),
+            (mBalanced.BackgroundParallelism, mBalanced.AlongsideP0Depth, mBalanced.PreloadForwardCount, mBalanced.PreloadBackwardCount, mBalanced.VisibleCenterPreloadCount));
+        c.Equal("移动高性能档并发与窗口", (6, 3, 14, 6, 6),
+            (mHigh.BackgroundParallelism, mHigh.AlongsideP0Depth, mHigh.PreloadForwardCount, mHigh.PreloadBackwardCount, mHigh.VisibleCenterPreloadCount));
 
         var defaults = new AppSettings();
         var inherited = SettingsDocumentCodec.Read(

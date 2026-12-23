@@ -20,7 +20,7 @@
 | [AppDataRoot.cs](AppDataRoot.cs) | `AppDataRoot`、`AppDataRootLayout`、`AppDataRootProfile`、`AppDataRootProductKeys` | 进程唯一应用数据根与固定子目录/三库路径推导；启动期目录创建与写探针，不可写进入只读态并经 `EnsureWritable` 拒写。 |
 | [PlatformFreezeGate.cs](PlatformFreezeGate.cs) | `PlatformFreezeGate` | 装配冻结闸：`GuardReplace` / `GuardReplaceAll` 先判后写、等值幂等；冻结后常规替换抛错，仅覆盖数据根的验收隔离窗口内放行。 |
 | [UiDispatcher.cs](UiDispatcher.cs) | `UiDispatcher`、`IUiDispatcher`、`UiPriority` | UI 线程调度门面与 Rx `MainThreadScheduler`，Core 与 VM 统一经此回到 UI 线程。 |
-| [PerformanceBudget.cs](PerformanceBudget.cs) | `PerformanceBudget`、`IPerformanceBudget`、`DefaultPerformanceBudget` | 性能预算门面与设置推荐默认值推导（内存上限、CPU 核数、预载线程上限）。 |
+| [PerformanceBudget.cs](PerformanceBudget.cs) | `PerformanceBudget`、`IPerformanceBudget`、`DefaultPerformanceBudget` | 性能预算门面与桌面缓存内存默认值推导（应用内存上限、CPU 核数、整 GB 推荐缓存）。 |
 | [AppResources.cs](AppResources.cs) | `AppResources`、`IAppResourceProvider` | 按平台中立逻辑标识读取打包资源流；未注入抛装配缺项异常，资源不存在返回 null。 |
 | [ApplicationActivityGate.cs](ApplicationActivityGate.cs) | `ApplicationActivityGate` | 进程唯一应用活跃闸：维护活跃态、单调代际与失活取消/回前台重建令牌，供预取与批量分析消费。 |
 | [DiskWriteTracker.cs](DiskWriteTracker.cs) | `DiskWriteTracker` | 不可取消写盘区间计数与有界等待入口（评分写回、星级同步单文件写入、特征库事务登记）。 |

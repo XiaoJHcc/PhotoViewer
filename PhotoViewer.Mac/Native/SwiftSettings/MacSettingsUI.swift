@@ -59,23 +59,11 @@ struct SVLayoutMode: Codable {
 struct SVFileState: Codable {
     var sameNameAsOnePhoto: Bool
     var formats: [SVFormat]
-    var nativeParallelism: Int
-    var nativeParallelismMax: Int
-    var cacheMemory: Int
-    var cacheCount: Int
-    var preloadForward: Int
-    var preloadBackward: Int
-    var preloadCenter: Int
-    var preloadDelay: Int
-    var preloadMax: Int
+    var performanceModes: [String]
+    var performanceMode: Int
+    var cacheMemoryGB: Int
     /// 数值行的显示文本由 C# 按格式化令牌给出，Swift 不拼单位。
-    var nativeParallelismText: String = ""
     var cacheMemoryText: String = ""
-    var cacheCountText: String = ""
-    var preloadForwardText: String = ""
-    var preloadBackwardText: String = ""
-    var preloadCenterText: String = ""
-    var preloadDelayText: String = ""
     var budgetInfo: String
     var budgetLevel: String
     var cacheCountInfo: String
@@ -139,13 +127,8 @@ struct SVSettingsLabels: Codable {
     var fileSameNameSubtitle: String = ""
     var fileFormatsHeader: String = ""
     var fileCacheGroup: String = ""
-    var fileDecodeThreads: String = ""
+    var filePerformanceMode: String = ""
     var fileCacheMemory: String = ""
-    var fileCacheCount: String = ""
-    var filePreloadForward: String = ""
-    var filePreloadBackward: String = ""
-    var filePreloadCenter: String = ""
-    var filePreloadDelay: String = ""
     var previewZoomIndicator: String = ""
     var previewPresets: String = ""
     var previewAddPreset: String = ""
@@ -206,10 +189,8 @@ struct SVState: Codable {
             labels: SVSettingsLabels(),
             file: SVFileState(
                 sameNameAsOnePhoto: true, formats: [],
-                nativeParallelism: 8, nativeParallelismMax: 8,
-                cacheMemory: 2048, cacheCount: 30,
-                preloadForward: 10, preloadBackward: 5, preloadCenter: 5,
-                preloadDelay: 1000, preloadMax: 10,
+                performanceModes: [], performanceMode: 1,
+                cacheMemoryGB: 4,
                 budgetInfo: "", budgetLevel: "normal", cacheCountInfo: "", cacheCountLevel: "normal"),
             preview: SVPreviewState(showZoomIndicator: true, presets: []),
             control: SVControlState(
@@ -874,54 +855,19 @@ struct FileSettingsPage: View {
             }
 
             Section {
-                Stepper(value: vm.bindInt("file.nativeParallelism") { vm.state.file.nativeParallelism },
-                        in: 1...max(1, file.nativeParallelismMax)) {
-                    HStack {
-                        Text(labels.fileDecodeThreads)
-                        Spacer()
-                        ValueText(text: file.nativeParallelismText)
+                Picker(labels.filePerformanceMode,
+                       selection: vm.bindInt("file.performanceMode") { vm.state.file.performanceMode }) {
+                    ForEach(Array(file.performanceModes.enumerated()), id: \.offset) { index, title in
+                        Text(title).tag(index)
                     }
                 }
+                .pickerStyle(.segmented)
                 SliderRow(
                     title: labels.fileCacheMemory,
-                    value: vm.bindIntAsDouble("file.cacheMemory") { vm.state.file.cacheMemory },
-                    range: 512...32768,
-                    valueText: file.cacheMemoryText)
-                SliderRow(
-                    title: labels.fileCacheCount,
-                    value: vm.bindIntAsDouble("file.cacheCount") { vm.state.file.cacheCount },
-                    range: 1...400,
-                    valueText: file.cacheCountText)
-                Stepper(value: vm.bindInt("file.preloadForward") { vm.state.file.preloadForward },
-                        in: 0...max(0, file.preloadMax)) {
-                    HStack {
-                        Text(labels.filePreloadForward)
-                        Spacer()
-                        ValueText(text: file.preloadForwardText)
-                    }
-                }
-                Stepper(value: vm.bindInt("file.preloadBackward") { vm.state.file.preloadBackward },
-                        in: 0...max(0, file.preloadMax)) {
-                    HStack {
-                        Text(labels.filePreloadBackward)
-                        Spacer()
-                        ValueText(text: file.preloadBackwardText)
-                    }
-                }
-                Stepper(value: vm.bindInt("file.preloadCenter") { vm.state.file.preloadCenter },
-                        in: 0...max(0, file.preloadMax)) {
-                    HStack {
-                        Text(labels.filePreloadCenter)
-                        Spacer()
-                        ValueText(text: file.preloadCenterText)
-                    }
-                }
-                SliderRow(
-                    title: labels.filePreloadDelay,
-                    value: vm.bindIntAsDouble("file.preloadDelay") { vm.state.file.preloadDelay },
-                    range: 100...2000,
-                    valueText: file.preloadDelayText,
-                    step: 100)
+                    value: vm.bindIntAsDouble("file.cacheMemoryGB") { vm.state.file.cacheMemoryGB },
+                    range: 1...32,
+                    valueText: file.cacheMemoryText,
+                    step: 1)
             } header: {
                 Text(labels.fileCacheGroup)
             } footer: {

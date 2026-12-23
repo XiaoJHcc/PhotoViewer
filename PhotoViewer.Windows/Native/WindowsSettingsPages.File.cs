@@ -2,14 +2,16 @@ using System;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsSettingsPages
 {
-    /// <summary>文件页:同名合并(固定第一项,不带分组小标题)、支持格式、缓存与预加载。</summary>
+    /// <summary>文件页:同名合并(固定第一项,不带分组小标题)、支持格式、性能与缓存。</summary>
     /// <returns>页面</returns>
     private UIElement BuildFilePage()
     {
@@ -23,58 +25,44 @@ internal sealed partial class WindowsSettingsPages
         var sameName = NewToggle(_settings.SameNameAsOnePhoto, value => _settings.SameNameAsOnePhoto = value);
         OnSetting(nameof(SettingsViewModel.SameNameAsOnePhoto), () => sameName.IsOn = _settings.SameNameAsOnePhoto);
 
-        var nativeThreads = NewNumberBox(_settings.NativePreloadParallelism,
-            1, _settings.NativePreloadParallelismMaximum, 1,
-            value => _settings.NativePreloadParallelism = (int)Math.Round(value));
-        nativeThreads.Value = _settings.NativePreloadParallelism;
-        OnSetting(nameof(SettingsViewModel.NativePreloadParallelism),
-            () => nativeThreads.Value = _settings.NativePreloadParallelism);
-
-        var memoryValue = WindowsSettingsCard.ValueText(Strings.Format.Megabytes(_settings.BitmapCacheMaxMemory));
-        var memorySlider = NewSlider(0, 1, 0.01, _settings.BitmapCacheMaxMemoryExp,
-            value => _settings.BitmapCacheMaxMemoryExp = value);
-        OnSetting(nameof(SettingsViewModel.BitmapCacheMaxMemory),
-            () => memoryValue.Text = Strings.Format.Megabytes(_settings.BitmapCacheMaxMemory));
-
-        var countValue = WindowsSettingsCard.ValueText(Strings.Format.PhotoCount(_settings.BitmapCacheMaxCount));
-        var countSlider = NewSlider(0, 1, 0.01, _settings.BitmapCacheMaxCountExp,
-            value => _settings.BitmapCacheMaxCountExp = value);
-        OnSetting(nameof(SettingsViewModel.BitmapCacheMaxCount),
-            () => countValue.Text = Strings.Format.PhotoCount(_settings.BitmapCacheMaxCount));
-
-        var forward = NewNumberBox(_settings.PreloadForwardCount, 0, _settings.PreloadMaximum, 1,
-            value => _settings.PreloadForwardCount = (int)Math.Round(value));
-        var backward = NewNumberBox(_settings.PreloadBackwardCount, 0, _settings.PreloadMaximum, 1,
-            value => _settings.PreloadBackwardCount = (int)Math.Round(value));
-        var center = NewNumberBox(_settings.VisibleCenterPreloadCount, 0, _settings.PreloadMaximum, 1,
-            value => _settings.VisibleCenterPreloadCount = (int)Math.Round(value));
-        OnSetting(nameof(SettingsViewModel.PreloadForwardCount),
-            () => forward.Value = _settings.PreloadForwardCount);
-        OnSetting(nameof(SettingsViewModel.PreloadBackwardCount),
-            () => backward.Value = _settings.PreloadBackwardCount);
-        OnSetting(nameof(SettingsViewModel.VisibleCenterPreloadCount),
-            () => center.Value = _settings.VisibleCenterPreloadCount);
-        OnSetting(nameof(SettingsViewModel.PreloadMaximum), () =>
+        var performanceCombo = new ComboBox { MinWidth = 140 };
+        foreach (var mode in _settings.PerformanceModes)
         {
-            forward.Maximum = _settings.PreloadMaximum;
-            backward.Maximum = _settings.PreloadMaximum;
-            center.Maximum = _settings.PreloadMaximum;
+            performanceCombo.Items.Add(new ComboBoxItem { Content = mode.DisplayName, Tag = mode.Value });
+        }
+
+        var updatingPerformance = false;
+        performanceCombo.SelectedIndex = IndexOfPerformanceMode(_settings.PerformanceMode);
+        performanceCombo.SelectionChanged += (_, _) =>
+        {
+            if (updatingPerformance) return;
+            if (performanceCombo.SelectedItem is ComboBoxItem { Tag: PerformanceMode mode })
+            {
+                _settings.PerformanceMode = mode;
+            }
+        };
+        OnSetting(nameof(SettingsViewModel.PerformanceMode), () =>
+        {
+            var index = IndexOfPerformanceMode(_settings.PerformanceMode);
+            if (performanceCombo.SelectedIndex == index) return;
+            updatingPerformance = true;
+            performanceCombo.SelectedIndex = index;
+            updatingPerformance = false;
         });
 
-        var delayValue = WindowsSettingsCard.ValueText(Strings.Format.Milliseconds(_settings.VisibleCenterDelayMs));
-        var delaySlider = NewSlider(
-            PhotoViewer.Core.Settings.SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
-            PhotoViewer.Core.Settings.SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
-            PhotoViewer.Core.Settings.SettingsDocumentCodec.VisibleCenterDelayStepMs,
-            _settings.VisibleCenterDelayMs,
-            value => _settings.VisibleCenterDelayMs = (int)Math.Round(value));
+        var memoryValue = WindowsSettingsCard.ValueText(Strings.Format.Gigabytes(_settings.BitmapCacheMaxMemoryGB));
+        var memorySlider = NewSlider(
+            SettingsDocumentCodec.MinimumCacheMemoryGB,
+            SettingsDocumentCodec.MaximumCacheMemoryGB,
+            1,
+            _settings.BitmapCacheMaxMemoryGB,
+            value => _settings.BitmapCacheMaxMemoryGB = (int)Math.Round(value));
+        memorySlider.SnapsTo = SliderSnapsTo.StepValues;
         memorySlider.IsThumbToolTipEnabled = false;
-        countSlider.IsThumbToolTipEnabled = false;
-        delaySlider.IsThumbToolTipEnabled = false;
-        OnSetting(nameof(SettingsViewModel.VisibleCenterDelayMs), () =>
+        OnSetting(nameof(SettingsViewModel.BitmapCacheMaxMemory), () =>
         {
-            delaySlider.Value = _settings.VisibleCenterDelayMs;
-            delayValue.Text = Strings.Format.Milliseconds(_settings.VisibleCenterDelayMs);
+            memorySlider.Value = _settings.BitmapCacheMaxMemoryGB;
+            memoryValue.Text = Strings.Format.Gigabytes(_settings.BitmapCacheMaxMemoryGB);
         });
 
         var budgetHint = WindowsSettingsCard.Hint(
@@ -101,16 +89,9 @@ internal sealed partial class WindowsSettingsPages
 
         var cacheCards = CardGroup();
         cacheCards.Children.Add(WindowsSettingsCard.Row(
-            Strings.Settings.FileDecodeThreads, null, NumberBoxWithUnit(nativeThreads, ThreadUnit)));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FileCacheMemory, memorySlider, memoryValue));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FileCacheCount, countSlider, countValue));
-        cacheCards.Children.Add(WindowsSettingsCard.Row(
-            Strings.Settings.FilePreloadForward, null, NumberBoxWithUnit(forward, PhotoUnit)));
-        cacheCards.Children.Add(WindowsSettingsCard.Row(
-            Strings.Settings.FilePreloadBackward, null, NumberBoxWithUnit(backward, PhotoUnit)));
-        cacheCards.Children.Add(WindowsSettingsCard.Row(
-            Strings.Settings.FilePreloadCenter, null, NumberBoxWithUnit(center, PhotoUnit)));
-        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(Strings.Settings.FilePreloadDelay, delaySlider, delayValue));
+            Strings.Settings.FilePerformanceMode, null, performanceCombo));
+        cacheCards.Children.Add(WindowsSettingsCard.SliderRow(
+            Strings.Settings.FileCacheMemory, memorySlider, memoryValue));
 
         var formatGroup = new StackPanel { Spacing = WindowsWindowMetrics.SettingsCardGap };
         formatGroup.Children.Add(WindowsSettingsCard.Card(formats, new Thickness(4)));
@@ -129,6 +110,16 @@ internal sealed partial class WindowsSettingsPages
             cacheCards,
             budgetHint,
             countHint);
+    }
+
+    private int IndexOfPerformanceMode(PerformanceMode mode)
+    {
+        for (var index = 0; index < _settings.PerformanceModes.Count; index++)
+        {
+            if (_settings.PerformanceModes[index].Value == mode) return index;
+        }
+
+        return 1;
     }
 
     /// <summary>文件格式行:勾选 + 格式名 + 扩展名 + 把手。</summary>

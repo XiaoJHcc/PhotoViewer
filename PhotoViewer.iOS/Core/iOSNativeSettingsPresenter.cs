@@ -730,7 +730,7 @@ internal abstract class iOSNativeSettingsFormViewController : UITableViewControl
     internal UITableViewCell CreateSliderRowForChecks(string title, string valueText)
         => CreateSliderRow(title, null, () => 85, _ => { }, 75, 95, valueFormatter: _ => valueText);
 
-    private static UITableViewCell CreateAccessoryRow(string title, string? subtitle, UIView? accessoryView)
+    protected static UITableViewCell CreateAccessoryRow(string title, string? subtitle, UIView? accessoryView)
     {
         var cell = CreateRowCell();
         var textStack = CreateTextStack(title, subtitle);
@@ -1085,12 +1085,6 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
     {
         Title = Strings.Settings.CategoryFile;
 
-        var performanceInfo = CreateInfoLabel();
-        var cacheInfo = CreateInfoLabel();
-        _performanceInfo = performanceInfo;
-        _cacheInfo = cacheInfo;
-        HookInfoRefresh();
-
         sections.Add(CreateSection(
             null,
             null,
@@ -1113,78 +1107,63 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
             showsReorderControls: true);
         sections.Add(_fileFormatSection);
 
-        // 缓存容量由实测预算自动管理的平台不显示用户上限两项，其余行保持
+        var performanceControl = new UISegmentedControl(
+            Settings.PerformanceModes.Select(mode => mode.DisplayName).ToArray())
+        {
+            SelectedSegment = IndexOfPerformanceMode(Settings.PerformanceMode),
+        };
+        performanceControl.SizeToFit();
+        performanceControl.ValueChanged += (_, _) =>
+        {
+            var index = (int)performanceControl.SelectedSegment;
+            if (index >= 0 && index < Settings.PerformanceModes.Count)
+                Settings.PerformanceMode = Settings.PerformanceModes[index].Value;
+        };
+
         var cacheRows = new List<UITableViewCell>
         {
-            CreateStepperRow(
-                Strings.Settings.FileDecodeThreads,
-                null,
-                () => Settings.NativePreloadParallelism,
-                value => Settings.NativePreloadParallelism = value,
-                () => 1,
-                () => Settings.NativePreloadParallelismMaximum,
-                valueFormatter: Strings.Format.ThreadCount),
+            CreateAccessoryRow(Strings.Settings.FilePerformanceMode, null, performanceControl),
         };
+
+        UITableViewHeaderFooterView? footer = null;
         if (Settings.ShowsCacheLimits)
         {
+            var performanceInfo = CreateInfoLabel();
+            var cacheInfo = CreateInfoLabel();
+            _performanceInfo = performanceInfo;
+            _cacheInfo = cacheInfo;
+            HookInfoRefresh();
+
             cacheRows.Add(CreateSliderRow(
                 Strings.Settings.FileCacheMemory,
                 null,
-                () => Settings.BitmapCacheMaxMemory,
-                value => Settings.BitmapCacheMaxMemory = value,
-                512,
-                32768,
-                valueFormatter: Strings.Format.Megabytes,
-                onValueChanged: RefreshInfoLabels,
-                onEditingCompleted: RebuildContent));
-            cacheRows.Add(CreateSliderRow(
-                Strings.Settings.FileCacheCount,
-                null,
-                () => Settings.BitmapCacheMaxCount,
-                value => Settings.BitmapCacheMaxCount = value,
+                () => Settings.BitmapCacheMaxMemoryGB,
+                value => Settings.BitmapCacheMaxMemoryGB = value,
+                SettingsDocumentCodec.MinimumCacheMemoryGB,
+                SettingsDocumentCodec.MaximumCacheMemoryGB,
                 1,
-                400,
-                valueFormatter: Strings.Format.PhotoCount,
+                valueFormatter: Strings.Format.Gigabytes,
                 onValueChanged: RefreshInfoLabels,
                 onEditingCompleted: RebuildContent));
+            footer = CreateCacheFooterView(performanceInfo, cacheInfo);
+            RefreshInfoLabels();
         }
-        cacheRows.Add(CreateStepperRow(
-            Strings.Settings.FilePreloadForward,
-            null,
-            () => Settings.PreloadForwardCount,
-            value => Settings.PreloadForwardCount = value,
-            () => 0,
-            () => Settings.PreloadMaximum,
-            valueFormatter: Strings.Format.PhotoCount));
-        cacheRows.Add(CreateStepperRow(
-            Strings.Settings.FilePreloadBackward,
-            null,
-            () => Settings.PreloadBackwardCount,
-            value => Settings.PreloadBackwardCount = value,
-            () => 0,
-            () => Settings.PreloadMaximum,
-            valueFormatter: Strings.Format.PhotoCount));
-        cacheRows.Add(CreateStepperRow(
-            Strings.Settings.FilePreloadCenter,
-            null,
-            () => Settings.VisibleCenterPreloadCount,
-            value => Settings.VisibleCenterPreloadCount = value,
-            () => 0,
-            () => Settings.PreloadMaximum,
-            valueFormatter: Strings.Format.PhotoCount));
-        cacheRows.Add(CreateSliderRow(
-            Strings.Settings.FilePreloadDelay,
-            null,
-            () => Settings.VisibleCenterDelayMs,
-            value => Settings.VisibleCenterDelayMs = value,
-            SettingsDocumentCodec.MinimumVisibleCenterDelayMs,
-            SettingsDocumentCodec.MaximumVisibleCenterDelayMs,
-            SettingsDocumentCodec.VisibleCenterDelayStepMs,
-            valueFormatter: Strings.Format.Milliseconds));
+        else
+        {
+            _performanceInfo = null;
+            _cacheInfo = null;
+        }
 
-        var footer = CreateCacheFooterView(performanceInfo, cacheInfo);
         sections.Add(CreateSection(Strings.Settings.FileCacheGroup, footer, cacheRows.ToArray()));
-        RefreshInfoLabels();
+    }
+
+    private int IndexOfPerformanceMode(PerformanceMode mode)
+    {
+        for (int index = 0; index < Settings.PerformanceModes.Count; index++)
+        {
+            if (Settings.PerformanceModes[index].Value == mode) return index;
+        }
+        return 1;
     }
 
     /// <summary>分组脚注容器：用原生 <see cref="UITableViewHeaderFooterView"/> 承接系统分组左右边距。</summary>

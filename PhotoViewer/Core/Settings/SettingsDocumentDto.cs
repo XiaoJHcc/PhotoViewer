@@ -47,19 +47,9 @@ internal sealed class SettingsDocumentDto
 
     public bool? AnalysisImmediateCvCompute { get; set; }
 
-    public int? BitmapCacheMaxCount { get; set; }
+    public string? PerformanceMode { get; set; }
 
     public int? BitmapCacheMaxMemory { get; set; }
-
-    public int? PreloadForwardCount { get; set; }
-
-    public int? PreloadBackwardCount { get; set; }
-
-    public int? VisibleCenterPreloadCount { get; set; }
-
-    public int? VisibleCenterDelayMs { get; set; }
-
-    public int? NativePreloadParallelism { get; set; }
 }
 
 internal sealed class FileFormatDto

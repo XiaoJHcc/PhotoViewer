@@ -49,9 +49,9 @@ internal sealed class BitmapEvictionPolicy : IMemoryClient
         public Dictionary<string, int> Rank { get; } = rank;
     }
 
-    // 用户配置的主分区上限(自动口径下仅张数上限失效，见 EffectiveCacheCount)
-    private int _maxCacheCount = 30;
-    private long _maxCacheSize = 2048L * 1024 * 1024; // 2048 MB
+    // 主分区上限：条目上限四端统一为安全防线 400（MEM-04），字节上限桌面按用户设置、移动按实测预算自动推导。
+    private int _maxCacheCount = AutomaticCacheCount;
+    private long _maxCacheSize = 4096L * 1024 * 1024; // 4096 MB
 
     // 有效主分区上限(由实测预算推导,每轮 MemoryGovernor 探测后重算)
     private long _effectiveCapacityBytes;

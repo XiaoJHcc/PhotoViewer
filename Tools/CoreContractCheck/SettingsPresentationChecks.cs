@@ -113,8 +113,10 @@ internal static class SettingsPresentationChecks
         }
 
         c.Equal("未知属性不映射", SettingsChangeImpact.None, SettingsViewModel.GetPresentationImpact("NotARealProperty"));
-        c.Equal("缓存预算属性不映射", SettingsChangeImpact.None,
-            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.BitmapCacheMaxCount)));
+        c.Equal("性能模式属性不映射", SettingsChangeImpact.None,
+            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.PerformanceMode)));
+        c.Equal("缓存内存属性不映射", SettingsChangeImpact.None,
+            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.BitmapCacheMaxMemory)));
         c.Equal("缩放预设不映射", SettingsChangeImpact.None,
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.ScalePresets)));
     }
@@ -310,12 +312,12 @@ internal static class SettingsPresentationChecks
         recorder.Reset();
         settings.ApplySnapshot(cacheOnly with
         {
-            BitmapCacheMaxCount = cacheOnly.BitmapCacheMaxCount >= 400
-                ? 399
-                : cacheOnly.BitmapCacheMaxCount + 1,
-            BitmapCacheMaxMemory = cacheOnly.BitmapCacheMaxMemory >= 32768
-                ? 32767
-                : cacheOnly.BitmapCacheMaxMemory + 1,
+            PerformanceMode = cacheOnly.PerformanceMode == PerformanceMode.HighPerformance
+                ? PerformanceMode.PowerSaver
+                : PerformanceMode.HighPerformance,
+            BitmapCacheMaxMemory = cacheOnly.BitmapCacheMaxMemory >= SettingsDocumentCodec.MaximumCacheMemoryMB
+                ? SettingsDocumentCodec.MaximumCacheMemoryMB - SettingsDocumentCodec.CacheMemoryStepMB
+                : cacheOnly.BitmapCacheMaxMemory + SettingsDocumentCodec.CacheMemoryStepMB,
         });
         c.Equal("仅缓存预算变更零展示事件", 0, recorder.Count);
 
@@ -482,12 +484,12 @@ internal static class SettingsPresentationChecks
         ResetCounters();
         settings.ApplySnapshot(cacheOnly with
         {
-            BitmapCacheMaxCount = cacheOnly.BitmapCacheMaxCount >= 400
-                ? 399
-                : cacheOnly.BitmapCacheMaxCount + 1,
-            BitmapCacheMaxMemory = cacheOnly.BitmapCacheMaxMemory >= 32768
-                ? 32767
-                : cacheOnly.BitmapCacheMaxMemory + 1,
+            PerformanceMode = cacheOnly.PerformanceMode == PerformanceMode.HighPerformance
+                ? PerformanceMode.PowerSaver
+                : PerformanceMode.HighPerformance,
+            BitmapCacheMaxMemory = cacheOnly.BitmapCacheMaxMemory >= SettingsDocumentCodec.MaximumCacheMemoryMB
+                ? SettingsDocumentCodec.MaximumCacheMemoryMB - SettingsDocumentCodec.CacheMemoryStepMB
+                : cacheOnly.BitmapCacheMaxMemory + SettingsDocumentCodec.CacheMemoryStepMB,
         });
         c.True("主场景仅缓存预算三路零结构事件",
             Volatile.Read(ref exifRaises) == 0

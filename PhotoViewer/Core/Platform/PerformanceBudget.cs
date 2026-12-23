@@ -21,57 +21,15 @@ public interface IPerformanceBudget
     int GetCpuCoreCount();
 
     /// <summary>
-    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
+    /// 缓存内存上限的默认推荐值（MB）：物理内存 GB 的 1/4 四舍五入后夹在 1–8 GB，
+    /// 返回整 GB 对齐的 MB 值（1024–8192 MB）。
     /// </summary>
-    int GetNativePreloadThreadLimit();
-
-    // ---- 设置页默认值建议 ----
-    // 以下三项都有默认实现（跨平台旧口径），平台只在实测口径不同时覆盖；
-    // 设置页的默认值只从这里取，不再各自维护一份公式。
-
-    /// <summary>缓存内存上限的默认推荐值（MB）：设备内存上限的 50%，夹在 512–4096 之间。</summary>
-    /// <returns>推荐缓存内存上限（MB）。</returns>
+    /// <returns>推荐缓存内存上限（MB，1024 的整数倍）。</returns>
     int GetRecommendedCacheMemoryMB()
     {
-        return Math.Max(512, Math.Min(GetAppMemoryLimitMB() / 2, DefaultCacheMemoryCeilingMB));
-    }
-
-    /// <summary>缓存数量上限的默认推荐值（张）：内存不足 4 GB 时按每张 33 MP / 132 MB 折算，否则 30 张。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐缓存数量上限（张）。</returns>
-    int GetRecommendedCacheCount(int cacheMemoryMB)
-        => cacheMemoryMB < DefaultCacheMemoryCeilingMB
-            ? Math.Min(cacheMemoryMB / LegacyPhotoMegabytes, DefaultCacheCount)
-            : DefaultCacheCount;
-
-    /// <summary>后台解码线程的默认推荐值：内存不足 4 GB 时按比例缩放设备上限。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐后台解码线程数。</returns>
-    int GetRecommendedNativePreloadParallelism(int cacheMemoryMB)
-        => ScalePreloadThreadLimit(cacheMemoryMB, GetNativePreloadThreadLimit());
-
-    /// <summary>默认口径按 4 GB 缓存内存对齐设备线程上限。</summary>
-    private const int DefaultCacheMemoryCeilingMB = 4096;
-
-    /// <summary>默认口径按 33 MP 照片占 132 MB 估算张数。</summary>
-    private const int LegacyPhotoMegabytes = 132;
-
-    /// <summary>默认口径的缓存数量上限。</summary>
-    private const int DefaultCacheCount = 30;
-
-    /// <summary>按内存占 4 GB 的比例缩放设备线程上限，结果夹在 1 与设备上限之间。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <param name="threadLimit">设备给出的线程上限。</param>
-    /// <returns>推荐线程数。</returns>
-    private static int ScalePreloadThreadLimit(int cacheMemoryMB, int threadLimit)
-    {
-        if (threadLimit <= 1 || cacheMemoryMB >= DefaultCacheMemoryCeilingMB)
-        {
-            return Math.Max(1, threadLimit);
-        }
-
-        var scaled = (int)Math.Round(cacheMemoryMB / (double)DefaultCacheMemoryCeilingMB * threadLimit);
-        return Math.Clamp(scaled, 1, threadLimit);
+        var ramGB = GetAppMemoryLimitMB() / 1024.0;
+        var targetGB = Math.Clamp((int)Math.Round(ramGB / 4.0, MidpointRounding.AwayFromZero), 1, 8);
+        return targetGB * 1024;
     }
 }
 
@@ -112,24 +70,8 @@ public static class PerformanceBudget
     /// </summary>
     public static int CpuCoreCount => Current.GetCpuCoreCount();
 
-    /// <summary>
-    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
-    /// </summary>
-    public static int NativePreloadThreadLimit => Current.GetNativePreloadThreadLimit();
-
-    /// <summary>缓存内存上限的默认推荐值（MB）。</summary>
+    /// <summary>缓存内存上限的默认推荐值（MB，1024 的整数倍）。</summary>
     public static int RecommendedCacheMemoryMB => Current.GetRecommendedCacheMemoryMB();
-
-    /// <summary>缓存数量上限的默认推荐值（张）。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐缓存数量上限（张）。</returns>
-    public static int RecommendedCacheCount(int cacheMemoryMB) => Current.GetRecommendedCacheCount(cacheMemoryMB);
-
-    /// <summary>后台解码线程的默认推荐值。</summary>
-    /// <param name="cacheMemoryMB">缓存内存上限（MB）。</param>
-    /// <returns>推荐后台解码线程数。</returns>
-    public static int RecommendedNativePreloadParallelism(int cacheMemoryMB)
-        => Current.GetRecommendedNativePreloadParallelism(cacheMemoryMB);
 }
 
 /// <summary>
@@ -192,10 +134,4 @@ public sealed class DefaultPerformanceBudget : IPerformanceBudget
     /// </summary>
     public int GetCpuCoreCount()
         => Math.Max(1, Environment.ProcessorCount);
-
-    /// <summary>
-    /// 获取后台解码线程建议的最大并行数（全格式共享的预载调度器）。
-    /// </summary>
-    public int GetNativePreloadThreadLimit()
-        => Math.Min(GetCpuCoreCount(), 8);
 }

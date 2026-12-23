@@ -238,22 +238,10 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 {
                     Name = item.DisplayName, Extensions = item.ExtensionsText, Enabled = item.IsEnabled,
                 }).ToList(),
-                NativeParallelism = settings.NativePreloadParallelism,
-                NativeParallelismMax = settings.NativePreloadParallelismMaximum,
-                CacheMemory = settings.BitmapCacheMaxMemory,
-                CacheCount = settings.BitmapCacheMaxCount,
-                PreloadForward = settings.PreloadForwardCount,
-                PreloadBackward = settings.PreloadBackwardCount,
-                PreloadCenter = settings.VisibleCenterPreloadCount,
-                PreloadDelay = settings.VisibleCenterDelayMs,
-                PreloadMax = settings.PreloadMaximum,
-                NativeParallelismText = Strings.Format.ThreadCount(settings.NativePreloadParallelism),
-                CacheMemoryText = Strings.Format.Megabytes(settings.BitmapCacheMaxMemory),
-                CacheCountText = Strings.Format.PhotoCount(settings.BitmapCacheMaxCount),
-                PreloadForwardText = Strings.Format.PhotoCount(settings.PreloadForwardCount),
-                PreloadBackwardText = Strings.Format.PhotoCount(settings.PreloadBackwardCount),
-                PreloadCenterText = Strings.Format.PhotoCount(settings.VisibleCenterPreloadCount),
-                PreloadDelayText = Strings.Format.Milliseconds(settings.VisibleCenterDelayMs),
+                PerformanceModes = settings.PerformanceModes.Select(mode => mode.DisplayName).ToList(),
+                PerformanceMode = IndexOfPerformanceMode(settings, settings.PerformanceMode),
+                CacheMemoryGB = settings.BitmapCacheMaxMemoryGB,
+                CacheMemoryText = Strings.Format.Gigabytes(settings.BitmapCacheMaxMemoryGB),
                 BudgetInfo = settings.PerformanceBudgetInfo,
                 BudgetLevel = LevelName(settings.PerformanceBudgetInfoLevel),
                 CacheCountInfo = settings.BitmapCacheCountInfo,
@@ -339,13 +327,8 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         FileSameNameSubtitle = Strings.Settings.FileSameNameSubtitle,
         FileFormatsHeader = Strings.Settings.FileFormatsHeader,
         FileCacheGroup = Strings.Settings.FileCacheGroup,
-        FileDecodeThreads = Strings.Settings.FileDecodeThreads,
+        FilePerformanceMode = Strings.Settings.FilePerformanceMode,
         FileCacheMemory = Strings.Settings.FileCacheMemory,
-        FileCacheCount = Strings.Settings.FileCacheCount,
-        FilePreloadForward = Strings.Settings.FilePreloadForward,
-        FilePreloadBackward = Strings.Settings.FilePreloadBackward,
-        FilePreloadCenter = Strings.Settings.FilePreloadCenter,
-        FilePreloadDelay = Strings.Settings.FilePreloadDelay,
         PreviewZoomIndicator = Strings.Settings.PreviewZoomIndicator,
         PreviewPresets = Strings.Settings.PreviewPresets,
         PreviewAddPreset = Strings.Settings.PreviewAddPreset,
@@ -396,6 +379,16 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         }
 
         return -1;
+    }
+
+    /// <summary>性能模式在选项列表中的索引。</summary>
+    private static int IndexOfPerformanceMode(SettingsViewModel settings, PerformanceMode mode)
+    {
+        for (int index = 0; index < settings.PerformanceModes.Count; index++)
+        {
+            if (settings.PerformanceModes[index].Value == mode) return index;
+        }
+        return 1;
     }
 
     /// <summary>数据库写入方式在选项列表中的索引。</summary>
@@ -520,13 +513,11 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         var settings = Settings;
         switch (key)
         {
-            case "file.nativeParallelism": settings.NativePreloadParallelism = value; break;
-            case "file.cacheMemory": settings.BitmapCacheMaxMemory = value; break;
-            case "file.cacheCount": settings.BitmapCacheMaxCount = value; break;
-            case "file.preloadForward": settings.PreloadForwardCount = value; break;
-            case "file.preloadBackward": settings.PreloadBackwardCount = value; break;
-            case "file.preloadCenter": settings.VisibleCenterPreloadCount = value; break;
-            case "file.preloadDelay": settings.VisibleCenterDelayMs = value; break;
+            case "file.performanceMode":
+                settings.PerformanceMode = settings.PerformanceModes[
+                    Math.Clamp(value, 0, settings.PerformanceModes.Count - 1)].Value;
+                break;
+            case "file.cacheMemoryGB": settings.BitmapCacheMaxMemoryGB = value; break;
             case "control.layout": settings.LayoutMode = settings.LayoutModes[Math.Clamp(value, 0, settings.LayoutModes.Count - 1)].Value; break;
             case "control.mapCommand": settings.MapCommandTarget = (AppleMappingTarget)value; break;
             case "control.mapOption": settings.MapOptionTarget = (AppleMappingTarget)value; break;

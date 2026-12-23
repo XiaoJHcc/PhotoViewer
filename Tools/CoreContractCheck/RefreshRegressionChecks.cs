@@ -74,10 +74,12 @@ internal static class RefreshRegressionChecks
         c.Equal("单图刷新保留列表身份", 1, main.FolderVM.AllFiles.Count);
 
         using var settings = new SettingsViewModel();
-        settings.BitmapCacheMaxCount = int.MaxValue;
         settings.BitmapCacheMaxMemory = int.MaxValue;
-        c.Equal("工作副本缓存张数输入上界", 400, settings.BitmapCacheMaxCount);
         c.Equal("工作副本缓存内存输入上界", 32768, settings.BitmapCacheMaxMemory);
+        c.Equal("工作副本缓存内存 GB 上界", 32, settings.BitmapCacheMaxMemoryGB);
+        settings.BitmapCacheMaxMemoryGB = 0;
+        c.Equal("工作副本缓存内存 GB 下界", 1, settings.BitmapCacheMaxMemoryGB);
+        c.Equal("工作副本缓存内存 MB 下界", 1024, settings.BitmapCacheMaxMemory);
 
         await VerifyDisconnectedFolderAsync(c, root);
         await VerifyFilterSessionAsync(c, root);

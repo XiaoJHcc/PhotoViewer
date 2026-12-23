@@ -23,7 +23,7 @@
 | [SettingsViewModel.Persistence.cs](SettingsViewModel.Persistence.cs) | 共用 | 快照读写与单一保存循环；`SimilarityPanelExpanded` 走 `IViewStateStore`。 |
 | [SettingsViewModel.Presentation.cs](SettingsViewModel.Presentation.cs) | 共用 | `SettingsChangeImpact`、`PresentationChanged`、批次合并与正向白名单映射。 |
 | [SettingsViewModel.FileFormats.cs](SettingsViewModel.FileFormats.cs) | 文件 | 扩展名启停与后缀解析优先级排序。 |
-| [SettingsViewModel.BitmapCache.cs](SettingsViewModel.BitmapCache.cs) | 预览 | 缓存上限、解码并发与预载；默认值取 `IPerformanceBudget`，两行设备提示取 `DeviceCacheCapability`。 |
+| [SettingsViewModel.BitmapCache.cs](SettingsViewModel.BitmapCache.cs) | 文件 | 性能模式与 GB 缓存内存上限；默认值取 `IPerformanceBudget`，后台参数由 `PerformanceModePolicy` 推导，两行设备提示取 `DeviceCacheCapability`。 |
 | [SettingsViewModel.ImagePreview.cs](SettingsViewModel.ImagePreview.cs) | 预览 | 主图显示、letterbox 与缩放预设校验。 |
 | [SettingsViewModel.Layout.cs](SettingsViewModel.Layout.cs) | 控制 | 文件栏布局模式与上下张按钮开关。 |
 | [SettingsViewModel.Hotkeys.cs](SettingsViewModel.Hotkeys.cs) | 控制 | 快捷键主/次绑定、冲突检测与格式化；按键录制由原生控件完成。 |

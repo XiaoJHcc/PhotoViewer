@@ -38,9 +38,11 @@ public class BitmapPrefetcher : IDisposable
     private CancellationTokenSource? _currentAroundCts;
     private CancellationTokenSource? _currentVisibleCenterCts;
     private bool _disposed;
-    private int _normalParallelism = 2; // 设置值镜像;Warning 起被 Governor 指令覆盖为 1
-    // 当前文件介质画像给定的后台解码上限（null = 沿用设置值）；用于目录切换时恢复正确并发度。
+    private int _normalParallelism = 2; // 性能模式推导的后台并发;Warning 起被 Governor 指令覆盖为 1
+    private int _normalAlongsideDepth = DefaultAlongsideDepth; // 性能模式推导的沿 P0 并行深度
+    // 当前文件介质画像给定的并发/沿 P0 上限（null = 不额外限流，沿用性能模式）；用于目录切换时恢复。
     private int? _profileParallelismLimit;
+    private int? _profileAlongsideLimit;
 
     // ── 存活实例与诊断计数 ──────────────────────────────────────────────────────
     // 应用活跃状态由 Core.Platform.ApplicationActivityGate 统一维护；实例只以弱引用登记，
@@ -59,11 +61,8 @@ public class BitmapPrefetcher : IDisposable
         ApplicationActivityGate.Changed += OnApplicationActivityChanged;
     }
 
-    /// <summary>
-    /// 翻页方向上以「可沿 P0 并行」通道预取的邻图张数：比 P0 更早/同时开跑，
-    /// 连翻时下一张才能在翻到之前解完（一张只有零提前量）。
-    /// </summary>
-    private const int AlongsideDepth = 2;
+    /// <summary>默认沿 P0 并行深度（平衡档口径）。</summary>
+    private const int DefaultAlongsideDepth = 2;
 
     /// <summary>
     /// 单次预取轮次按介质画像收口后的范围与沿 P0 深度。
@@ -78,33 +77,70 @@ public class BitmapPrefetcher : IDisposable
         bool AllowLongRawLookahead);
 
     /// <summary>
-    /// 把用户预载份数与沿 P0 深度收口到当前文件的 <see cref="StorageProfile"/>：
-    /// 预取半径为 0 时整轮不排，沿 P0 深度 0 时整轮都不走并行通道。
+    /// 把性能模式推导的预载份数与沿 P0 深度收口到当前文件的 <see cref="StorageProfile"/>：
+    /// 预取半径为 0 时整轮不排，沿 P0 深度为 0 时整轮都不走并行通道。
     /// </summary>
     internal static PrefetchProfilePlan ResolvePrefetchPlan(
-        StorageProfile profile, int configuredForward, int configuredBackward)
+        StorageProfile profile,
+        int configuredForward,
+        int configuredBackward,
+        int configuredAlongsideDepth = DefaultAlongsideDepth)
     {
         int radius = profile.MaxPrefetchRadius is { } configuredRadius
             ? Math.Max(0, configuredRadius)
             : int.MaxValue;
-        int depth = Math.Max(0, profile.AlongsideP0Depth);
+        int alongsideLimit = profile.AlongsideP0Depth is { } profileAlongside
+            ? Math.Max(0, profileAlongside)
+            : int.MaxValue;
+        int alongsideDepth = Math.Min(Math.Max(0, configuredAlongsideDepth), alongsideLimit);
         return new PrefetchProfilePlan(
             Math.Min(Math.Max(0, configuredForward), radius),
             Math.Min(Math.Max(0, configuredBackward), radius),
-            Math.Min(AlongsideDepth, depth),
-            Math.Min(RawAlongsideDepth, depth),
+            alongsideDepth,
+            Math.Min(RawAlongsideDepth, alongsideDepth),
             radius > 0,
-            depth >= AlongsideDepth);
+            alongsideDepth >= DefaultAlongsideDepth);
     }
 
     /// <summary>
-    /// 后台解码并发：内存压力 Warning 起固定 1；否则取设置值与介质上限的较小者。
-    /// <paramref name="profileLimit"/> 为 null 表示介质不限（沿用设置）。
+    /// 按当前有效缓存可容纳适屏张数自动收口前后预载窗口：
+    /// <c>前 + 后 ≤ max(3, 可缓存适屏张数 × 50%)</c>（SETTINGS-06），避免小内存下预载互相淘汰。
+    /// 适屏张数未知（null）时原样返回。
+    /// </summary>
+    internal static (int Forward, int Backward) ClampWindowToCapacity(
+        int forward, int backward, long? screenPhotoCapacity)
+    {
+        forward = Math.Max(0, forward);
+        backward = Math.Max(0, backward);
+        if (screenPhotoCapacity is not { } capacity) return (forward, backward);
+
+        int total = forward + backward;
+        int budget = (int)Math.Min(int.MaxValue, Math.Max(3L, capacity / 2));
+        if (total <= budget) return (forward, backward);
+
+        int scaledForward = (int)Math.Ceiling(budget * (double)forward / total);
+        scaledForward = Math.Clamp(scaledForward, 0, Math.Min(forward, budget));
+        int scaledBackward = Math.Clamp(budget - scaledForward, 0, backward);
+        return (scaledForward, scaledBackward);
+    }
+
+    /// <summary>
+    /// 后台解码并发：内存压力 Warning 起固定 1；否则取性能模式值与介质上限的较小者。
+    /// <paramref name="profileLimit"/> 为 null 表示介质不限（沿用性能模式）。
     /// </summary>
     internal static int ResolveBackgroundParallelism(int configured, int? profileLimit, bool pressureWarning)
     {
         if (pressureWarning) return 1;
         return Math.Max(1, Math.Min(Math.Max(1, configured), profileLimit ?? int.MaxValue));
+    }
+
+    /// <summary>
+    /// 沿 P0 并行通道并发上限：内存压力 Warning 起收敛到至多 1；否则取性能模式深度与介质上限的较小者。
+    /// </summary>
+    internal static int ResolveAlongsideParallelism(int configuredDepth, int? profileLimit, bool pressureWarning)
+    {
+        int depth = Math.Max(0, Math.Min(Math.Max(0, configuredDepth), profileLimit ?? int.MaxValue));
+        return pressureWarning ? Math.Min(1, depth) : depth;
     }
 
     /// <summary>
@@ -172,10 +208,11 @@ public class BitmapPrefetcher : IDisposable
             }
         }
 
-        // 调度器静态化后拿不到设置实例,这里一次性挂钩同步并发度上限
-        _normalParallelism = Math.Max(1, _settings.NativePreloadParallelism);
-        DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
-        _settings.NativePreloadParallelismChanged += OnNativePreloadParallelismChanged;
+        // 调度器静态化后拿不到设置实例,这里一次性挂钩同步后台并发与沿 P0 通道上限
+        _normalParallelism = Math.Max(1, _settings.BackgroundParallelism);
+        _normalAlongsideDepth = Math.Max(0, _settings.AlongsideP0Depth);
+        SyncSchedulerConcurrency();
+        _settings.PerformanceSettingsChanged += OnPerformanceSettingsChanged;
 
         // 压力响应:Caution 收窄预取窗口;Warning/Critical 取消在途轮次;Normal 且过恢复观察期后恢复
         MemoryGovernor.LevelChanged += OnMemoryPressureChanged;
@@ -189,7 +226,7 @@ public class BitmapPrefetcher : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        _settings.NativePreloadParallelismChanged -= OnNativePreloadParallelismChanged;
+        _settings.PerformanceSettingsChanged -= OnPerformanceSettingsChanged;
         MemoryGovernor.LevelChanged -= OnMemoryPressureChanged;
 
         lock (InstanceGate)
@@ -220,15 +257,22 @@ public class BitmapPrefetcher : IDisposable
         source = null;
     }
 
-    /// <summary>设置端口的后台解码并发变化：压力下由内存治理接管，不覆盖调度器上限。</summary>
-    private void OnNativePreloadParallelismChanged(int value)
+    /// <summary>性能模式变化：同步后台并发与沿 P0 并行上限，压力下由内存治理收口。</summary>
+    private void OnPerformanceSettingsChanged()
     {
         if (_disposed) return;
-        _normalParallelism = Math.Max(1, value);
-        // 压力下(Warning+)由 Governor 指令(1)接管,不覆盖
-        if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
-            DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
-                _normalParallelism, _profileParallelismLimit, pressureWarning: false);
+        _normalParallelism = Math.Max(1, _settings.BackgroundParallelism);
+        _normalAlongsideDepth = Math.Max(0, _settings.AlongsideP0Depth);
+        SyncSchedulerConcurrency();
+    }
+
+    private void SyncSchedulerConcurrency()
+    {
+        bool pressureWarning = MemoryGovernor.CurrentLevel >= PressureLevel.Warning;
+        DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
+            _normalParallelism, _profileParallelismLimit, pressureWarning);
+        DecodeScheduler.MaxAlongsideParallelism = ResolveAlongsideParallelism(
+            _normalAlongsideDepth, _profileAlongsideLimit, pressureWarning);
     }
 
     /// <summary>
@@ -322,8 +366,7 @@ public class BitmapPrefetcher : IDisposable
             _currentVisibleCenterCts?.Cancel();
         }
 
-        DecodeScheduler.MaxBackgroundParallelism = ResolveBackgroundParallelism(
-            _normalParallelism, _profileParallelismLimit, pressureWarning: level >= PressureLevel.Warning);
+        SyncSchedulerConcurrency();
 
         // 只有从高压恢复才需要重排(短暂 Caution 退回 Normal 未取消过在途轮次)。
         if (level == PressureLevel.Normal && MemoryGovernor.InRecoveryHold)
@@ -340,18 +383,22 @@ public class BitmapPrefetcher : IDisposable
     }
 
     /// <summary>
-    /// 把当前文件的后台解码上限同步给调度器。介质不限（<see cref="StorageProfile.DecodeParallelism"/> 为 null）
+    /// 把当前文件的后台解码与沿 P0 上限同步给调度器。介质不限（均为 null）
     /// 且此前也没有被介质收口时不动全局值，保持设置/验收注入的现场；
-    /// 从受限介质切回本地时恢复设置值，避免 USB/SMB 的收口滞留到下一个目录。
+    /// 从受限介质切回本地时恢复性能模式推导值，避免 USB/SMB 的收口滞留到下一个目录。
     /// </summary>
     private void ApplyProfileParallelism(StorageProfile profile)
     {
-        int? limit = profile.DecodeParallelism;
-        if (limit is null && _profileParallelismLimit is null) return;
-        _profileParallelismLimit = limit;
-        if (MemoryGovernor.CurrentLevel >= PressureLevel.Warning) return;
-        DecodeScheduler.MaxBackgroundParallelism =
-            ResolveBackgroundParallelism(_normalParallelism, limit, pressureWarning: false);
+        int? bgLimit = profile.DecodeParallelism;
+        int? alongsideLimit = profile.AlongsideP0Depth;
+        if (bgLimit is null && _profileParallelismLimit is null
+            && alongsideLimit is null && _profileAlongsideLimit is null)
+        {
+            return;
+        }
+        _profileParallelismLimit = bgLimit;
+        _profileAlongsideLimit = alongsideLimit;
+        SyncSchedulerConcurrency();
     }
 
     /// <summary>
@@ -370,11 +417,11 @@ public class BitmapPrefetcher : IDisposable
         {
             ApplyProfileParallelism(active.File.Profile);
         }
-        else if (_profileParallelismLimit is not null)
+        else if (_profileParallelismLimit is not null || _profileAlongsideLimit is not null)
         {
             _profileParallelismLimit = null;
-            if (MemoryGovernor.CurrentLevel < PressureLevel.Warning)
-                DecodeScheduler.MaxBackgroundParallelism = _normalParallelism;
+            _profileAlongsideLimit = null;
+            SyncSchedulerConcurrency();
         }
         if (!CanScheduleBackgroundWork()) return;
         var appToken = ApplicationLifetimeToken;
@@ -398,9 +445,16 @@ public class BitmapPrefetcher : IDisposable
                 var profile = current.File.Profile;
                 ApplyProfileParallelism(profile);
                 var profilePlan = ResolvePrefetchPlan(
-                    profile, _settings.PreloadForwardCount, _settings.PreloadBackwardCount);
-                int forward = profilePlan.Forward;
-                int backward = profilePlan.Backward;
+                    profile,
+                    _settings.PreloadForwardCount,
+                    _settings.PreloadBackwardCount,
+                    _settings.AlongsideP0Depth);
+                long? screenCapacity = DeviceCacheCapability.PhotoCount(
+                    BitmapLoader.EffectiveCacheCapacityBytes,
+                    DeviceCacheCapability.ScreenPhotoPixels(fitBox),
+                    BitmapLoader.ProxyBytesPerPixel);
+                var (forward, backward) = ClampWindowToCapacity(
+                    profilePlan.Forward, profilePlan.Backward, screenCapacity);
                 // Caution 温和收窄到 ±3 核心窗口:不停止预载,只缩小本轮范围。
                 if (MemoryGovernor.CurrentLevel == PressureLevel.Caution)
                 {
@@ -459,7 +513,7 @@ public class BitmapPrefetcher : IDisposable
                 // 只保留一张(与 P0 并发两路)才划算。
                 int aheadIndex = idx + direction;
                 bool aheadExists = aheadIndex >= 0 && aheadIndex < files.Count;
-                bool longRawLookahead = profilePlan.AllowLongRawLookahead && RawAlongsideLookahead > AlongsideDepth;
+                bool longRawLookahead = profilePlan.AllowLongRawLookahead && RawAlongsideLookahead > profilePlan.AlongsideDepth;
                 int rawAhead = longRawLookahead
                     ? SelectRawAlongsideIndex(files, idx, direction, forward, backward, RawAlongsideLookahead)
                     : -1;

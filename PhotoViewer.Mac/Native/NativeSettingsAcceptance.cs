@@ -80,13 +80,14 @@ internal static class NativeSettingsAcceptance
                     if (!screenNumeric)
                         checks.Add("NOTE settings06: 当前无物理视口，适屏档按规范显示“未知”，只核对了完整档张数");
 
-                    // 张数只随内存上限变化：数量/预载/解码线程改了也不动
+                    // 张数只随内存上限变化：性能模式改了也不动
                     string atLimit = settings.BitmapCacheCountInfo;
-                    settings.BitmapCacheMaxCount = 1;
-                    settings.PreloadForwardCount = 0;
-                    settings.NativePreloadParallelism = 1;
+                    settings.PerformanceMode = PerformanceMode.PowerSaver;
                     if (settings.BitmapCacheCountInfo != atLimit)
-                        throw new InvalidOperationException("数量/预载/解码线程改了张数估算：" + settings.BitmapCacheCountInfo);
+                        throw new InvalidOperationException("性能模式改了张数估算：" + settings.BitmapCacheCountInfo);
+                    settings.PerformanceMode = PerformanceMode.HighPerformance;
+                    if (settings.BitmapCacheCountInfo != atLimit)
+                        throw new InvalidOperationException("性能模式改了张数估算：" + settings.BitmapCacheCountInfo);
 
                     var pageState = presenter.BuildState();
                     string expectedLevel = MacNativeSettingsPresenter.LevelName(settings.PerformanceBudgetInfoLevel);
@@ -95,7 +96,9 @@ internal static class NativeSettingsAcceptance
                     if (pageState.File.WarningColor != DesignTokens.ColorSettingsWarning)
                         throw new InvalidOperationException(
                             $"警告色未取 color.settings.warning 令牌：0x{pageState.File.WarningColor:X8}");
-                    checks.Add($"settings06: 上限 {SettingsDocumentCodec.MaximumCacheMemoryMB} MB 时张数与数量/预载/线程无关，级别 {expectedLevel} 与警告色令牌 0x{pageState.File.WarningColor:X8} 已推给 SwiftUI");
+                    if (pageState.File.PerformanceModes.Count != 3 || pageState.File.CacheMemoryGB != SettingsDocumentCodec.MaximumCacheMemoryGB)
+                        throw new InvalidOperationException($"文件页性能模式或 GB 内存状态异常：{pageState.File.PerformanceModes.Count}/{pageState.File.CacheMemoryGB}");
+                    checks.Add($"settings06: 上限 {SettingsDocumentCodec.MaximumCacheMemoryGB} GB 时张数与性能模式无关，级别 {expectedLevel} 与警告色令牌 0x{pageState.File.WarningColor:X8} 已推给 SwiftUI");
                 }
                 finally
                 {
