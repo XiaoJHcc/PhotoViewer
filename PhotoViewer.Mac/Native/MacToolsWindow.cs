@@ -2,6 +2,7 @@ using System.ComponentModel;
 using AppKit;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
@@ -127,7 +128,10 @@ internal sealed class MacToolsWindow : IDisposable
         _pushedExif = exifEnabled;
         MacToolsNative.UpdateState($"{{\"selected\":{_selected},\"exifEnabled\":{(exifEnabled ? "true" : "false")},"
             + $"\"title\":\"{Strings.Tools.Title}\",\"exifTitle\":\"{Strings.Tools.ExifTitle}\","
-            + $"\"diagnosticTitle\":\"{MacProductInfo.DiagnosticName}\",\"diagnosticSymbol\":\"{MacProductInfo.DiagnosticSymbol}\"}}");
+            + $"\"exifSymbol\":\"{AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Exif)}\","
+            + $"\"diagnosticTitle\":\"{MacProductInfo.DiagnosticName}\","
+            + $"\"diagnosticSymbol\":\"{MacProductInfo.DiagnosticSymbol}\","
+            + $"\"diagnosticColor\":\"{MacProductInfo.DiagnosticBadgeColor}\"}}");
     }
 
     private T AddPage<T>(T page) where T : NSView

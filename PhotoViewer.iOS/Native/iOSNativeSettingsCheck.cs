@@ -114,8 +114,26 @@ internal static class iOSNativeSettingsCheck
             }
             if (!presentationDelegate.ShouldDismiss(presentation))
                 throw new InvalidOperationException("设置页滚动手势结束后未恢复下拉关闭能力");
+
+            // SETTINGS-02：设置首屏四个分类入口仅显示分类标题，不显示副标题。
+            table.LayoutIfNeeded();
+            nint categoryCount = root.RowsInSection(table, 0);
+            if (categoryCount != 4)
+                throw new InvalidOperationException($"设置首屏分类数异常：{categoryCount}");
+            for (int row = 0; row < categoryCount; row++)
+            {
+                var cell = table.CellAt(NSIndexPath.FromRowSection(row, 0))
+                    ?? throw new InvalidOperationException($"设置首屏第 {row} 行未生成");
+                if (cell.ContentConfiguration is UIListContentConfiguration listConfig)
+                {
+                    if (!string.IsNullOrEmpty(listConfig.SecondaryText))
+                        throw new InvalidOperationException($"设置首屏第 {row} 行仍显示副标题：{listConfig.SecondaryText}");
+                    if (listConfig.Image == null)
+                        throw new InvalidOperationException($"设置首屏第 {row} 行缺少系统设置风格底板图标");
+                }
+            }
         });
-        lines.Add("PASS SETTINGS-03/04@ios 半屏 sheet：原生 PageSheet + 固定深色 + medium/large + 系统自动同心圆角（AutomaticDimension）+ 内容未到顶滚动不误关、到顶后再次下拉允许关闭");
+        lines.Add("PASS SETTINGS-03/04@ios 半屏 sheet：原生 PageSheet + 固定深色 + medium/large + 系统自动同心圆角（AutomaticDimension）+ 内容未到顶滚动不误关、到顶后再次下拉允许关闭；首屏四分类无副标题");
     }
 
     private static void VerifyNativeInsetGroupedPage(iOSNativeSettingsFormViewController page, string label)
@@ -418,14 +436,46 @@ internal static class iOSNativeSettingsCheck
     }
 
     /// <summary>
-    /// 控制页：布局模式分组不带小标题，紧接一个无标题的缩放指示器开关分组。
+    /// 控制页：布局模式分组为无标题单行弹出下拉（SETTINGS-08@ios），紧接一个无标题的缩放指示器开关分组。
     /// </summary>
-    private static void VerifyLayoutAndZoomSections(iOSNativeControlSettingsViewController page)
+    private static void VerifyLayoutAndZoomSections(iOSNativeControlSettingsViewController page, SettingsViewModel settings)
     {
         int layoutSection = page.LayoutModeSectionIndex;
         if (layoutSection < 0) throw new InvalidOperationException("控制页缺少布局模式分组");
         if (page.TitleForHeader(page.TableView, layoutSection) != null)
             throw new InvalidOperationException("控制页布局模式分组仍带分组小标题");
+        if ((int)page.TableView.NumberOfRowsInSection(layoutSection) != 1)
+            throw new InvalidOperationException($"布局模式分组应为单行下拉框：{page.TableView.NumberOfRowsInSection(layoutSection)}");
+        var layoutPath = NSIndexPath.FromRowSection(0, layoutSection);
+        page.TableView.ScrollToRow(layoutPath, UITableViewScrollPosition.Top, false);
+        page.TableView.LayoutIfNeeded();
+        var layoutCell = page.TableView.CellAt(layoutPath)
+            ?? throw new InvalidOperationException("未生成布局模式弹出下拉行");
+        if (layoutCell.Bounds.Height < 44)
+            throw new InvalidOperationException($"布局模式行高小于 44：{layoutCell.Bounds.Height}");
+        if (!Descendants(layoutCell).OfType<UILabel>().Any(label => label.Text == Strings.Settings.LayoutGroupTitle))
+            throw new InvalidOperationException("布局模式行缺少「布局模式」标题");
+        var picker = page.LayoutModeButton
+            ?? throw new InvalidOperationException("布局模式行缺少弹出按钮");
+        if (!picker.ShowsMenuAsPrimaryAction || !picker.ChangesSelectionAsPrimaryAction
+            || picker.Configuration?.Indicator != UIButtonConfigurationIndicator.Popup)
+            throw new InvalidOperationException("布局模式按钮不是标准单选弹出下拉控件");
+        var menu = picker.Menu ?? throw new InvalidOperationException("布局模式弹出按钮缺少菜单");
+        var actions = menu.Children.OfType<UIAction>().ToArray();
+        bool phoneDevice = iOSNativeControlSettingsViewController.IsPhoneDevice;
+        int expectedModes = phoneDevice ? 1 : settings.LayoutModes.Count;
+        if (actions.Length != expectedModes)
+            throw new InvalidOperationException($"布局模式下拉选项数错误：{actions.Length}，应为 {expectedModes}");
+        var checkedActions = actions.Where(action => action.State == UIMenuElementState.On).ToArray();
+        if (checkedActions.Length != 1)
+            throw new InvalidOperationException($"布局模式下拉菜单不是单选勾选：{checkedActions.Length}");
+        if (phoneDevice && checkedActions[0].Title != Strings.Settings.LayoutPhoneName)
+            throw new InvalidOperationException($"iPhone 布局模式下拉菜单未选中「手机」：{checkedActions[0].Title}");
+        var desc = page.LayoutModeDescriptionLabel
+            ?? throw new InvalidOperationException("布局模式行缺少当前模式说明标签");
+        if (string.IsNullOrWhiteSpace(desc.Text))
+            throw new InvalidOperationException("布局模式说明为空");
+
         int zoomSection = page.ZoomIndicatorSectionIndex;
         if (zoomSection != layoutSection + 1)
             throw new InvalidOperationException($"缩放指示器分组未紧接布局模式分组：{layoutSection}/{zoomSection}");
@@ -462,26 +512,9 @@ internal static class iOSNativeSettingsCheck
                 throw new InvalidOperationException("手机形态未创建可勾选排序的命令表");
             if (page.KeyboardMappingSectionIndex >= 0)
                 throw new InvalidOperationException("手机形态仍创建键盘映射分组");
-            VerifyLayoutAndZoomSections(page);
+            VerifyLayoutAndZoomSections(page, settings);
             if (page.TitleForHeader(page.TableView, page.NavigationSectionIndex) != Strings.Settings.ControlCommandsGroup)
                 throw new InvalidOperationException("手机形态缺少「控制栏功能」分组");
-
-            bool phoneDevice = iOSNativeControlSettingsViewController.IsPhoneDevice;
-            int layoutSection = page.LayoutModeSectionIndex;
-            nint expectedModes = phoneDevice ? 1 : settings.LayoutModes.Count;
-            if (page.TableView.NumberOfRowsInSection(layoutSection) != expectedModes)
-                throw new InvalidOperationException($"布局模式数量错误：{page.TableView.NumberOfRowsInSection(layoutSection)}，应为 {expectedModes}");
-            if (phoneDevice)
-            {
-                page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, layoutSection), UITableViewScrollPosition.Top, false);
-                page.TableView.LayoutIfNeeded();
-                var modeCell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, layoutSection))
-                    ?? throw new InvalidOperationException("iPhone 未生成唯一的「手机」布局行");
-                if (!Descendants(modeCell).OfType<UILabel>().Any(label => label.Text == Strings.Settings.LayoutPhoneName)
-                    || modeCell.Accessory != UITableViewCellAccessory.Checkmark)
-                    throw new InvalidOperationException(
-                        $"iPhone 布局位置不是单选并勾选的「手机」：accessory={modeCell.Accessory}");
-            }
 
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
@@ -631,7 +664,7 @@ internal static class iOSNativeSettingsCheck
                 throw new InvalidOperationException("选了「手机」布局后仍保留键盘映射");
             if (page.NavigationSectionIndex < 0)
                 throw new InvalidOperationException("选了「手机」布局后缺少上下张组合开关");
-            VerifyLayoutAndZoomSections(page);
+            VerifyLayoutAndZoomSections(page, settings);
             VerifySplitCards(page, settings);
             page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, page.HotkeySectionIndex), UITableViewScrollPosition.Top, false);
             page.TableView.LayoutIfNeeded();
@@ -645,7 +678,7 @@ internal static class iOSNativeSettingsCheck
         {
             if (page.HotkeySectionIndex < 0)
                 throw new InvalidOperationException("切回宽形态后控制页未恢复命令表分组");
-            VerifyLayoutAndZoomSections(page);
+            VerifyLayoutAndZoomSections(page, settings);
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
         });
@@ -659,22 +692,9 @@ internal static class iOSNativeSettingsCheck
         {
             VerifyNativeInsetGroupedPage(page, "宽形态控制页");
             page.TableView.LayoutIfNeeded();
-            VerifyLayoutAndZoomSections(page);
+            VerifyLayoutAndZoomSections(page, settings);
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
-            int layoutSection = page.LayoutModeSectionIndex;
-            page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, layoutSection), UITableViewScrollPosition.Top, false);
-            page.TableView.LayoutIfNeeded();
-            int checkedCount = 0;
-            for (int row = 0; row < settings.LayoutModes.Count; row++)
-            {
-                var cell = page.TableView.CellAt(NSIndexPath.FromRowSection(row, layoutSection))
-                    ?? throw new InvalidOperationException($"布局模式第 {row} 行未生成");
-                if (cell.Bounds.Height < 44) throw new InvalidOperationException("布局模式行高小于44");
-                if (cell.Accessory == UITableViewCellAccessory.Checkmark) checkedCount++;
-            }
-            if (checkedCount != 1)
-                throw new InvalidOperationException($"布局模式不是单选勾选：{checkedCount}");
         });
         var item = settings.Hotkeys[0];
         var draft = item.PrimaryHotkey;

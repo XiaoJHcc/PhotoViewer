@@ -193,6 +193,26 @@ public static class DesignTokens
     public const uint ColorScrollbarPressed = 0x99FFFFFFu;
     /// <summary>color.scrollbar.thumb（color） FILM-04：Web 滚动条滑块常态色（白 34%）；macOS 使用系统 overlay 滚动条，不取本值。</summary>
     public const uint ColorScrollbarThumb = 0x57FFFFFFu;
+    /// <summary>color.settings.badge.blue.background（color） SETTINGS-03：Android 设置/工具分类图标蓝色 Tonal 圆形底板背景（文件分类）。</summary>
+    public const uint ColorSettingsBadgeBlueBackground = 0xFF1B3554u;
+    /// <summary>color.settings.badge.blue.foreground（color） SETTINGS-03：Android 设置/工具分类图标蓝色 Tonal 圆形底板前景色（文件分类）。</summary>
+    public const uint ColorSettingsBadgeBlueForeground = 0xFF7BB8FFu;
+    /// <summary>color.settings.badge.gray.background（color） SETTINGS-03：Android 设置/工具分类图标中性灰 Tonal 圆形底板背景（布局/控制分类）。</summary>
+    public const uint ColorSettingsBadgeGrayBackground = 0xFF2F3136u;
+    /// <summary>color.settings.badge.gray.foreground（color） SETTINGS-03：Android 设置/工具分类图标中性灰 Tonal 圆形底板前景色（布局/控制分类）。</summary>
+    public const uint ColorSettingsBadgeGrayForeground = 0xFFC4C7CEu;
+    /// <summary>color.settings.badge.orange.background（color） SETTINGS-03：Android 设置/工具分类图标橙色 Tonal 圆形底板背景（EXIF/星级与 EXIF 详情）。</summary>
+    public const uint ColorSettingsBadgeOrangeBackground = 0xFF4A3316u;
+    /// <summary>color.settings.badge.orange.foreground（color） SETTINGS-03：Android 设置/工具分类图标橙色 Tonal 圆形底板前景色（EXIF/星级与 EXIF 详情）。</summary>
+    public const uint ColorSettingsBadgeOrangeForeground = 0xFFFFC46Bu;
+    /// <summary>color.settings.badge.pink.background（color） SETTINGS-03：Android 设置/工具分类图标粉色 Tonal 圆形底板背景（AI 与 DINO 诊断）。</summary>
+    public const uint ColorSettingsBadgePinkBackground = 0xFF4D1F2Du;
+    /// <summary>color.settings.badge.pink.foreground（color） SETTINGS-03：Android 设置/工具分类图标粉色 Tonal 圆形底板前景色（AI 与 DINO 诊断）。</summary>
+    public const uint ColorSettingsBadgePinkForeground = 0xFFFF8FA6u;
+    /// <summary>color.settings.badge.teal.background（color） TOOLS-02：Android 工具分类图标青色 Tonal 圆形底板背景（CV 诊断）。</summary>
+    public const uint ColorSettingsBadgeTealBackground = 0xFF183B42u;
+    /// <summary>color.settings.badge.teal.foreground（color） TOOLS-02：Android 工具分类图标青色 Tonal 圆形底板前景色（CV 诊断）。</summary>
+    public const uint ColorSettingsBadgeTealForeground = 0xFF7CE0F2u;
     /// <summary>color.settings.warning（color） SETTINGS-06：设置页内存警告文字色：低饱和暗金，降低深色背景上的亮度；四端统一，错误色保持原生语义色。</summary>
     public const uint ColorSettingsWarning = 0xFFC4AA70u;
     /// <summary>color.sim.action.background（color） SIM-01：提取全部/补齐全部按钮与进度条底色。</summary>
@@ -837,6 +857,14 @@ public static class DesignTokens
     public const double ScrollbarThumbMinLength = 24.0;
     /// <summary>settings.android.card.paddingX（pt） SETTINGS-15：Android 设置卡片内容视觉左右内边距；勾选字形左缘与普通标签对齐，透明命中区不额外内缩内容。</summary>
     public const double SettingsAndroidCardPaddingX = 16.0;
+    /// <summary>settings.android.categoryIcon.badgeSize（pt） SETTINGS-03：Android 设置首屏与工具列表分类图标 Tonal 圆形底板直径。</summary>
+    public const double SettingsAndroidCategoryIconBadgeSize = 36.0;
+    /// <summary>settings.android.categoryIcon.fontSize（pt） SETTINGS-03：Android 设置首屏与工具列表分类图标标称字号（dp），在 Tonal 圆形底板内居中绘制。</summary>
+    public const double SettingsAndroidCategoryIconFontSize = 18.0;
+    /// <summary>settings.android.categoryIcon.gap（pt） SETTINGS-03：Android 设置首屏与工具列表分类图标圆底板到分类标题的水平间距。</summary>
+    public const double SettingsAndroidCategoryIconGap = 14.0;
+    /// <summary>settings.android.dragHandle.fontSize（pt） SETTINGS-15：Android 设置可排序列表行尾拖拽把手三横线字号；配合 color.text.tertiary 弱化呈现，触控命中区保持 44dp 不缩小。</summary>
+    public const double SettingsAndroidDragHandleFontSize = 14.0;
     /// <summary>settings.android.icon.gap（pt） SETTINGS-01：Android 控制功能行勾选字形→命令图标、命令图标→命令名的视觉间距；图标左边距扣除勾选 44dp 命中区的透明内缩，命中区本身不缩小。</summary>
     public const double SettingsAndroidIconGap = 16.0;
     /// <summary>settings.android.list.row.minHeight（pt） SETTINGS-15：Android 单行紧凑内容（缩放预设、纯触控控制功能、EXIF 显示）的统一最小行高；多行格式、显示键鼠绑定的控制行与普通设置行取 settings.android.row.minHeight，系统大字体时可随内容增高。</summary>

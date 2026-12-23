@@ -833,18 +833,6 @@ public static partial class Strings
         public static string CategoryExif => StringCatalog.Get("settings.category.exif");
         /// <summary>settings.category.ai (SETTINGS-02)：设置分类：AI</summary>
         public static string CategoryAi => StringCatalog.Get("settings.category.ai");
-        /// <summary>settings.category.fileSubtitle (SETTINGS-02)：移动端文件分类副标题</summary>
-        public static string CategoryFileSubtitle => StringCatalog.Get("settings.category.fileSubtitle");
-        /// <summary>settings.category.controlSubtitle (SETTINGS-02)：iOS 移动端布局/控制分类副标题</summary>
-        public static string CategoryControlSubtitle => StringCatalog.Get("settings.category.controlSubtitle");
-        /// <summary>settings.category.controlAndroidSubtitle (SETTINGS-02)：Android 移动端布局/控制分类副标题</summary>
-        public static string CategoryControlAndroidSubtitle => StringCatalog.Get("settings.category.controlAndroidSubtitle");
-        /// <summary>settings.category.exifSubtitle (SETTINGS-02)：移动端 EXIF/星级分类副标题</summary>
-        public static string CategoryExifSubtitle => StringCatalog.Get("settings.category.exifSubtitle");
-        /// <summary>settings.category.aiSubtitle (SETTINGS-02)：移动端 AI 版分类副标题</summary>
-        public static string CategoryAiSubtitle => StringCatalog.Get("settings.category.aiSubtitle");
-        /// <summary>settings.category.aiStandardSubtitle (SETTINGS-02)：移动端标准版 AI 分类副标题</summary>
-        public static string CategoryAiStandardSubtitle => StringCatalog.Get("settings.category.aiStandardSubtitle");
         /// <summary>settings.file.sameNameTitle (SETTINGS-02)：同名合并开关标题</summary>
         public static string FileSameNameTitle => StringCatalog.Get("settings.file.sameNameTitle");
         /// <summary>settings.file.sameNameSubtitle (SETTINGS-02)：同名合并开关说明</summary>
@@ -989,8 +977,6 @@ public static partial class Strings
         public static string Title => StringCatalog.Get("tools.title");
         /// <summary>tools.exif.title (TOOLS-02)：EXIF 详情工具名</summary>
         public static string ExifTitle => StringCatalog.Get("tools.exif.title");
-        /// <summary>tools.exif.subtitle (TOOLS-02)：EXIF 详情工具副标题</summary>
-        public static string ExifSubtitle => StringCatalog.Get("tools.exif.subtitle");
         /// <summary>tools.exif.empty (TOOLS-02)：当前照片无可用 EXIF 数据</summary>
         public static string ExifEmpty => StringCatalog.Get("tools.exif.empty");
         /// <summary>tools.exif.copyValue (TOOLS-02)：EXIF 上下文菜单：拷贝值</summary>
@@ -1005,10 +991,6 @@ public static partial class Strings
         public static string DiagDinoTitle => StringCatalog.Get("tools.diag.dinoTitle");
         /// <summary>tools.diag.cvTitle (TOOLS-06)：标准版 CV 诊断工具名</summary>
         public static string DiagCvTitle => StringCatalog.Get("tools.diag.cvTitle");
-        /// <summary>tools.diag.dinoSubtitle (TOOLS-05)：DINO 诊断工具副标题</summary>
-        public static string DiagDinoSubtitle => StringCatalog.Get("tools.diag.dinoSubtitle");
-        /// <summary>tools.diag.cvSubtitle (TOOLS-06)：CV 诊断工具副标题</summary>
-        public static string DiagCvSubtitle => StringCatalog.Get("tools.diag.cvSubtitle");
         /// <summary>tools.diag.dinoGridHeader (TOOLS-05)：DINO 特征网格区标题</summary>
         public static string DiagDinoGridHeader => StringCatalog.Get("tools.diag.dinoGridHeader");
         /// <summary>tools.diag.cvGridHeader (TOOLS-06)：CV 网格诊断区标题</summary>
@@ -1418,15 +1400,9 @@ internal static class GeneratedStringTables
                 ["settings.ai.maxResults"] = "最多数量",
                 ["settings.ai.threshold"] = "相似度阈值",
                 ["settings.category.ai"] = "AI",
-                ["settings.category.aiStandardSubtitle"] = "即时分析计算",
-                ["settings.category.aiSubtitle"] = "相似聚类阈值与即时计算",
                 ["settings.category.control"] = "布局/控制",
-                ["settings.category.controlAndroidSubtitle"] = "布局、缩放指示器、控制栏功能与快捷键",
-                ["settings.category.controlSubtitle"] = "布局、缩放指示器、控制栏与键盘映射",
                 ["settings.category.exif"] = "EXIF/星级",
-                ["settings.category.exifSubtitle"] = "星级显示写回与EXIF显示项",
                 ["settings.category.file"] = "文件",
-                ["settings.category.fileSubtitle"] = "同名合并、文件格式与性能缓存",
                 ["settings.control.appleKeyboardGroup"] = "苹果键盘映射",
                 ["settings.control.checked"] = "已勾选",
                 ["settings.control.checkedHiddenOnPhone"] = "已勾选，未在手机控制栏显示",
@@ -1539,10 +1515,8 @@ internal static class GeneratedStringTables
                 ["toolbar.region"] = "控制栏",
                 ["toolbar.toolsTooltip"] = "工具",
                 ["tools.diag.cvGridHeader"] = "CV网格诊断",
-                ["tools.diag.cvSubtitle"] = "锐度与抖动网格诊断",
                 ["tools.diag.cvTitle"] = "CV诊断",
                 ["tools.diag.dinoGridHeader"] = "DINO特征网格（点击任意图设定参考点）",
-                ["tools.diag.dinoSubtitle"] = "DINO特征网格与CV诊断",
                 ["tools.diag.dinoTitle"] = "DINO诊断",
                 ["tools.diag.rigid.consistencyGlobal"] = "全局一致性：{value}",
                 ["tools.diag.rigid.consistencyLocal"] = "局部一致性p10：{value}",
@@ -1575,7 +1549,6 @@ internal static class GeneratedStringTables
                 ["tools.exif.copyName"] = "拷贝名称",
                 ["tools.exif.copyValue"] = "拷贝值",
                 ["tools.exif.empty"] = "当前照片没有可显示的EXIF数据",
-                ["tools.exif.subtitle"] = "完整元数据与多格式切换",
                 ["tools.exif.title"] = "EXIF详情",
                 ["tools.title"] = "工具",
                 ["window.close"] = "关闭",

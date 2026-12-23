@@ -2105,36 +2105,6 @@
       "spec": "SETTINGS-02",
       "desc": "设置分类：AI"
     },
-    "settings.category.fileSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "移动端文件分类副标题"
-    },
-    "settings.category.controlSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "iOS 移动端布局/控制分类副标题"
-    },
-    "settings.category.controlAndroidSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "Android 移动端布局/控制分类副标题"
-    },
-    "settings.category.exifSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "移动端 EXIF/星级分类副标题"
-    },
-    "settings.category.aiSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "移动端 AI 版分类副标题"
-    },
-    "settings.category.aiStandardSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "移动端标准版 AI 分类副标题"
-    },
     "settings.file.sameNameTitle": {
       "group": "settings",
       "spec": "SETTINGS-02",
@@ -2514,11 +2484,6 @@
       "spec": "TOOLS-02",
       "desc": "EXIF 详情工具名"
     },
-    "tools.exif.subtitle": {
-      "group": "tools",
-      "spec": "TOOLS-02",
-      "desc": "EXIF 详情工具副标题"
-    },
     "tools.exif.empty": {
       "group": "tools",
       "spec": "TOOLS-02",
@@ -2553,16 +2518,6 @@
       "group": "tools",
       "spec": "TOOLS-06",
       "desc": "标准版 CV 诊断工具名"
-    },
-    "tools.diag.dinoSubtitle": {
-      "group": "tools",
-      "spec": "TOOLS-05",
-      "desc": "DINO 诊断工具副标题"
-    },
-    "tools.diag.cvSubtitle": {
-      "group": "tools",
-      "spec": "TOOLS-06",
-      "desc": "CV 诊断工具副标题"
     },
     "tools.diag.dinoGridHeader": {
       "group": "tools",

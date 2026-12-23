@@ -1,4 +1,5 @@
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Mac.Native;
@@ -6,7 +7,7 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>
 /// 产品显示名取 .app 的 CFBundleDisplayName（构建期由根 Directory.Build.props 的
 /// PhotoViewerDisplayName 写入中间 Info.plist），产品名唯一取自系统包信息；
-/// 诊断页文案按编译能力区分标准版与 AI 版。
+/// 诊断页文案与图标按编译能力区分标准版与 AI 版，语义统一取自 Design/icons.json。
 /// </summary>
 internal static class MacProductInfo
 {
@@ -28,9 +29,11 @@ internal static class MacProductInfo
 
 #if PHOTOVIEWER_DINO
     public static string DiagnosticName => Strings.Tools.DiagDinoTitle;
-    public const string DiagnosticSymbol = "sparkles";
+    public static string DiagnosticSymbol => AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Dino);
+    public const string DiagnosticBadgeColor = "pink";
 #else
     public static string DiagnosticName => Strings.Tools.DiagCvTitle;
-    public const string DiagnosticSymbol = "waveform.path.ecg";
+    public static string DiagnosticSymbol => AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Cv);
+    public const string DiagnosticBadgeColor = "teal";
 #endif
 }

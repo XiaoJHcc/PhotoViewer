@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Hosting;
@@ -210,7 +211,7 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
     private readonly SettingsViewModel _settings;
     private readonly Action _closed;
 
-    private readonly (string Title, string? Subtitle, Func<UIViewController> Factory)[] _items;
+    private readonly (string Title, string Symbol, UIColor BadgeColor, Func<UIViewController> Factory)[] _items;
 
     /// <summary>当前编辑会话（测试缝：验收核对关闭回写后的设置传播）。</summary>
     internal NativeSettingsSession Session => _session;
@@ -233,10 +234,10 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
         _settings = session.WorkingSettings;
         _items =
         [
-            (Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, () => new iOSNativeFileSettingsViewController(_settings)),
-            (Strings.Settings.CategoryControl, Strings.Settings.CategoryControlSubtitle, () => new iOSNativeControlSettingsViewController(_settings)),
-            (Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, () => new iOSNativeExifSettingsViewController(_settings)),
-            (Strings.Settings.CategoryAi, null, () => new iOSNativeAiSettingsViewController(_settings)),
+            (Strings.Settings.CategoryFile, AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.File), UIColor.SystemBlue, () => new iOSNativeFileSettingsViewController(_settings)),
+            (Strings.Settings.CategoryControl, AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Control), UIColor.SystemGray, () => new iOSNativeControlSettingsViewController(_settings)),
+            (Strings.Settings.CategoryExif, AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Exif), UIColor.SystemOrange, () => new iOSNativeExifSettingsViewController(_settings)),
+            (Strings.Settings.CategoryAi, AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Ai), UIColor.SystemPink, () => new iOSNativeAiSettingsViewController(_settings)),
         ];
     }
 
@@ -312,13 +313,13 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
     {
         const string reuseIdentifier = "NativeSettingsRootCell";
         var cell = tableView.DequeueReusableCell(reuseIdentifier)
-            ?? new UITableViewCell(UITableViewCellStyle.Subtitle, reuseIdentifier);
+            ?? new UITableViewCell(UITableViewCellStyle.Default, reuseIdentifier);
 
         var item = _items[indexPath.Row];
-        var configuration = UIListContentConfiguration.SubtitleCellConfiguration;
+        var configuration = UIListContentConfiguration.CellConfiguration;
         configuration.Text = item.Title;
-        configuration.SecondaryText = item.Subtitle;
-        configuration.SecondaryTextProperties.Color = UIColor.SecondaryLabel;
+        configuration.Image = iOSCategoryIconBadge.Create(item.Symbol, item.BadgeColor);
+        configuration.ImageProperties.ReservedLayoutSize = new CGSize(iOSCategoryIconBadge.Size, iOSCategoryIconBadge.Size);
         cell.ContentConfiguration = configuration;
         cell.Accessory = UITableViewCellAccessory.DisclosureIndicator;
         return cell;
@@ -845,65 +846,13 @@ internal abstract class iOSNativeSettingsFormViewController : UITableViewControl
         internal virtual UISwipeActionsConfiguration? GetTrailingSwipeActions(UITableView tableView, NSIndexPath indexPath) => null;
     }
 
-    /// <summary>静态单元格分组（开关、步进器、拉条、弹出按钮、预设编辑器等）。</summary>
+    /// <summary>静态单元格分组（开关、步进器、拉条、弹出按钮等）。</summary>
     internal sealed class StaticRowsSection(string? headerTitle, IReadOnlyList<UITableViewCell> rows, UIView? footerView = null)
         : SettingsSection(headerTitle, footerView)
     {
         internal IReadOnlyList<UITableViewCell> Rows => rows;
         internal override int RowCount => rows.Count;
         internal override UITableViewCell GetCell(UITableView tableView, NSIndexPath indexPath) => rows[indexPath.Row];
-    }
-
-    /// <summary>布局模式单选分组：原生副标题单元格 + 系统勾选附件。</summary>
-    internal sealed class LayoutModeSection : SettingsSection
-    {
-        private readonly SettingsViewModel _settings;
-        private readonly bool _phoneOnly;
-        private readonly SettingsViewModel.LayoutModeItem[] _items;
-
-        internal LayoutModeSection(string? headerTitle, SettingsViewModel settings, bool phoneOnly)
-            : base(headerTitle)
-        {
-            _settings = settings;
-            _phoneOnly = phoneOnly;
-            _items = settings.LayoutModes.Where(item => !phoneOnly || item.Value == LayoutMode.Phone).ToArray();
-        }
-
-        internal override int RowCount => _items.Length;
-
-        internal override UITableViewCell GetCell(UITableView tableView, NSIndexPath indexPath)
-        {
-            const string reuseIdentifier = "SettingsLayoutModeCell";
-            var cell = tableView.DequeueReusableCell(reuseIdentifier)
-                ?? new UITableViewCell(UITableViewCellStyle.Subtitle, reuseIdentifier);
-            var item = _items[indexPath.Row];
-            var configuration = UIListContentConfiguration.SubtitleCellConfiguration;
-            configuration.Text = item.DisplayName;
-            configuration.SecondaryText = item.Description;
-            configuration.SecondaryTextProperties.NumberOfLines = 0;
-            configuration.SecondaryTextProperties.Color = UIColor.SecondaryLabel;
-            cell.ContentConfiguration = configuration;
-            cell.Accessory = _phoneOnly || item.Value == _settings.LayoutMode
-                ? UITableViewCellAccessory.Checkmark
-                : UITableViewCellAccessory.None;
-            return cell;
-        }
-
-        internal override void OnRowSelected(UITableView tableView, NSIndexPath indexPath)
-        {
-            tableView.DeselectRow(indexPath, true);
-            _settings.LayoutMode = _items[indexPath.Row].Value;
-            // 同步当前分组内勾选态（若触发 Wide ↔ Phone 切换，控制页的 OnLayoutModeChanged 会重建分组）。
-            for (int row = 0; row < _items.Length; row++)
-            {
-                if (tableView.CellAt(NSIndexPath.FromRowSection(row, indexPath.Section)) is { } cell)
-                {
-                    cell.Accessory = _phoneOnly || _items[row].Value == _settings.LayoutMode
-                        ? UITableViewCellAccessory.Checkmark
-                        : UITableViewCellAccessory.None;
-                }
-            }
-        }
     }
 
     /// <summary>可勾选、可选拖拽排序的原生分组（文件格式 / 控制栏功能 / 上一张下一张 / EXIF 显示）。</summary>
@@ -1337,7 +1286,9 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     private readonly Dictionary<SettingsViewModel.HotkeyItem, iOSHotkeyBindingButtons> _bindingButtons = [];
     internal const string NavigationIconSymbol = "chevron.left.chevron.right";
 
-    private LayoutModeSection? _layoutModeSection;
+    private StaticRowsSection? _layoutModeSection;
+    private UIButton? _layoutModeButton;
+    private UILabel? _layoutModeDescriptionLabel;
     private StaticRowsSection? _zoomIndicatorSection;
     private CheckableListSection<string>? _navigationSection;
     private CheckableListSection<SettingsViewModel.HotkeyItem>? _hotkeySection;
@@ -1360,6 +1311,12 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
 
     /// <summary>布局模式分组索引（验收定位真实分组）。</summary>
     internal int LayoutModeSectionIndex => SectionIndexOf(_layoutModeSection);
+
+    /// <summary>布局模式单选弹出按钮（验收核对下拉菜单与勾选态）。</summary>
+    internal UIButton? LayoutModeButton => _layoutModeButton;
+
+    /// <summary>布局模式当前说明标签（验收核对说明随切换同步）。</summary>
+    internal UILabel? LayoutModeDescriptionLabel => _layoutModeDescriptionLabel;
 
     /// <summary>缩放指示器开关分组索引（验收定位真实分组）。</summary>
     internal int ZoomIndicatorSectionIndex => SectionIndexOf(_zoomIndicatorSection);
@@ -1387,7 +1344,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     {
         Title = Strings.Settings.CategoryControl;
         _phoneForm = PhoneForm;
-        _layoutModeSection = new LayoutModeSection(null, Settings, IsPhoneDevice);
+        _layoutModeSection = new StaticRowsSection(null, [CreateLayoutModeRow()]);
         sections.Add(_layoutModeSection);
 
         _zoomIndicatorSection = new StaticRowsSection(
@@ -1481,12 +1438,132 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
             ? (IsPhoneCommandActive(item) ? Strings.Settings.ControlChecked : Strings.Settings.ControlCheckedHiddenOnPhone)
             : Strings.Settings.ControlUnchecked;
 
-    /// <summary>布局模式在页内改成「手机」或改回宽形态时，按新形态重建分组（工作副本，不影响主屏）。</summary>
+    /// <summary>布局模式在页内变化时同步单选弹出行；若触发宽形态 ↔ 手机形态切换则按新形态重建分组。</summary>
     private void OnLayoutModeChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(SettingsViewModel.LayoutMode) || PhoneForm == _phoneForm) return;
-        if (NSThread.IsMain) RebuildContent();
-        else BeginInvokeOnMainThread(RebuildContent);
+        if (args.PropertyName != nameof(SettingsViewModel.LayoutMode)) return;
+        void Sync()
+        {
+            if (PhoneForm != _phoneForm) RebuildContent();
+            else RefreshLayoutModeRow();
+        }
+        if (NSThread.IsMain) Sync();
+        else BeginInvokeOnMainThread(Sync);
+    }
+
+    /// <summary>获取当前设备可选的布局模式列表（iPhone 仅含「手机」，iPad 保留全部选项）。</summary>
+    private SettingsViewModel.LayoutModeItem[] AvailableLayoutModes()
+        => Settings.LayoutModes.Where(item => !IsPhoneDevice || item.Value == LayoutMode.Phone).ToArray();
+
+    /// <summary>解析当前用于显示的布局模式项（iPhone 恒为「手机」，其余优先匹配设置值并兜底「自动」）。</summary>
+    private SettingsViewModel.LayoutModeItem SelectedLayoutModeItem(SettingsViewModel.LayoutModeItem[] items)
+    {
+        if (IsPhoneDevice) return items[0];
+        return items.FirstOrDefault(item => item.Value == Settings.LayoutMode)
+            ?? items.FirstOrDefault(item => item.Value == LayoutMode.Auto)
+            ?? items[0];
+    }
+
+    /// <summary>构建布局模式单行弹出下拉单元格（SETTINGS-08@ios）：左侧标题+当前项说明，右侧原生 Popup 下拉按钮。</summary>
+    private UITableViewCell CreateLayoutModeRow()
+    {
+        var items = AvailableLayoutModes();
+        var selected = SelectedLayoutModeItem(items);
+
+        var configuration = UIButtonConfiguration.PlainButtonConfiguration;
+        configuration.Indicator = UIButtonConfigurationIndicator.Popup;
+        configuration.BaseForegroundColor = UIColor.SecondaryLabel;
+        configuration.ContentInsets = new NSDirectionalEdgeInsets(6, 0, 6, 0);
+        var button = new UIButton(UIButtonType.System)
+        {
+            Configuration = configuration,
+            ShowsMenuAsPrimaryAction = true,
+            ChangesSelectionAsPrimaryAction = true,
+            AccessibilityLabel = Strings.Settings.LayoutGroupTitle,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        if (button.TitleLabel != null)
+        {
+            button.TitleLabel.AdjustsFontForContentSizeCategory = true;
+        }
+        button.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+        button.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+        button.Menu = BuildLayoutModeMenu(items, selected);
+        _layoutModeButton = button;
+
+        var titleLabel = new UILabel
+        {
+            Text = Strings.Settings.LayoutGroupTitle,
+            Font = UIFont.PreferredBody!,
+            AdjustsFontForContentSizeCategory = true,
+            TextColor = UIColor.Label,
+            Lines = 0,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        var descriptionLabel = new UILabel
+        {
+            Text = selected.Description,
+            Font = UIFont.PreferredFootnote!,
+            AdjustsFontForContentSizeCategory = true,
+            TextColor = UIColor.SecondaryLabel,
+            Lines = 0,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        _layoutModeDescriptionLabel = descriptionLabel;
+
+        var textStack = new UIStackView([titleLabel, descriptionLabel])
+        {
+            Axis = UILayoutConstraintAxis.Vertical,
+            Spacing = 4,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        textStack.SetContentCompressionResistancePriority(
+            (float)UILayoutPriority.DefaultLow, UILayoutConstraintAxis.Horizontal);
+
+        var cell = CreateRowCell();
+        cell.ContentView.AddSubview(textStack);
+        cell.ContentView.AddSubview(button);
+        var minHeight = cell.ContentView.HeightAnchor.ConstraintGreaterThanOrEqualTo(44);
+        minHeight.Priority = 999;
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            minHeight,
+            textStack.LeadingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.LeadingAnchor),
+            textStack.TopAnchor.ConstraintGreaterThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.TopAnchor),
+            textStack.BottomAnchor.ConstraintLessThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.BottomAnchor),
+            textStack.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
+            textStack.TrailingAnchor.ConstraintLessThanOrEqualTo(button.LeadingAnchor, -12),
+            button.TrailingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.TrailingAnchor),
+            button.TopAnchor.ConstraintGreaterThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.TopAnchor),
+            button.BottomAnchor.ConstraintLessThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.BottomAnchor),
+            button.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
+        ]);
+        return cell;
+    }
+
+    private UIMenu BuildLayoutModeMenu(SettingsViewModel.LayoutModeItem[] items, SettingsViewModel.LayoutModeItem selected)
+        => UIMenu.Create(items.Select(item =>
+        {
+            var action = UIAction.Create(item.DisplayName, null, null, _ =>
+            {
+                if (Settings.LayoutMode != item.Value) Settings.LayoutMode = item.Value;
+                else RefreshLayoutModeRow();
+            });
+            action.State = item.Value == selected.Value ? UIMenuElementState.On : UIMenuElementState.Off;
+            return (UIMenuElement)action;
+        }).ToArray());
+
+    private void RefreshLayoutModeRow()
+    {
+        if (_layoutModeButton == null || _layoutModeDescriptionLabel == null) return;
+        var items = AvailableLayoutModes();
+        var selected = SelectedLayoutModeItem(items);
+        _layoutModeButton.Menu = BuildLayoutModeMenu(items, selected);
+        if (_layoutModeDescriptionLabel.Text != selected.Description)
+        {
+            _layoutModeDescriptionLabel.Text = selected.Description;
+            RefreshRowHeightsInPlace();
+        }
     }
 
     public override void ViewDidLoad()
@@ -1786,6 +1863,74 @@ internal static class iOSNativeSettingsMetrics
 {
     /// <summary>控制栏命令表与 EXIF 显示表共用的标准行高（SETTINGS-01@ios / SETTINGS-08）。</summary>
     internal const double ListRowHeight = 52;
+}
+
+/// <summary>
+/// iOS 系统「设置」风格分类图标底板（SETTINGS-03@ios）：29×29pt 连续圆角彩色底板（微渐变）+ 居中白色 SF Symbol；
+/// 设置首屏四分类与工具列表共用，语义唯一取自 <see cref="AppleSymbolNames"/> / Design/icons.json。
+/// </summary>
+internal static class iOSCategoryIconBadge
+{
+    internal const double Size = 29;
+    private const double CornerRadius = 7;
+    private const double SymbolPointSize = 15;
+
+    internal static UIImage Create(string symbolName, UIColor baseColor, bool enabled = true)
+    {
+        var rect = new CGRect(0, 0, Size, Size);
+        var format = new UIGraphicsImageRendererFormat { Opaque = false };
+        var renderer = new UIGraphicsImageRenderer(rect.Size, format);
+        var image = renderer.CreateImage(context =>
+        {
+            var cg = context.CGContext;
+            var path = UIBezierPath.FromRoundedRect(rect, (nfloat)CornerRadius);
+            path.AddClip();
+
+            if (enabled)
+            {
+                var resolved = baseColor.GetResolvedColor(UITraitCollection.FromUserInterfaceStyle(UIUserInterfaceStyle.Dark));
+                resolved.GetRGBA(out nfloat r, out nfloat g, out nfloat b, out nfloat a);
+                var topColor = UIColor.FromRGBA(
+                    (nfloat)Math.Min(1.0, r + 0.08),
+                    (nfloat)Math.Min(1.0, g + 0.08),
+                    (nfloat)Math.Min(1.0, b + 0.08),
+                    a).CGColor;
+                var bottomColor = UIColor.FromRGBA(
+                    (nfloat)Math.Max(0.0, r - 0.10),
+                    (nfloat)Math.Max(0.0, g - 0.10),
+                    (nfloat)Math.Max(0.0, b - 0.10),
+                    a).CGColor;
+                using var space = CGColorSpace.CreateDeviceRGB();
+                using var gradient = new CGGradient(space, [topColor, bottomColor], [0f, 1f]);
+                cg.DrawLinearGradient(gradient, new CGPoint(0, 0), new CGPoint(0, Size), 0);
+            }
+            else
+            {
+                var disabledBg = UIColor.TertiarySystemFill.GetResolvedColor(
+                    UITraitCollection.FromUserInterfaceStyle(UIUserInterfaceStyle.Dark));
+                disabledBg.SetFill();
+                path.Fill();
+            }
+
+            var symbolConfig = UIImageSymbolConfiguration.Create((nfloat)SymbolPointSize, UIImageSymbolWeight.Semibold);
+            var tint = enabled
+                ? UIColor.White
+                : UIColor.TertiaryLabel.GetResolvedColor(UITraitCollection.FromUserInterfaceStyle(UIUserInterfaceStyle.Dark));
+            var symbol = UIImage.GetSystemImage(symbolName, symbolConfig)
+                ?.ApplyTintColor(tint, UIImageRenderingMode.AlwaysOriginal);
+            if (symbol != null)
+            {
+                var symSize = symbol.Size;
+                var drawRect = new CGRect(
+                    (Size - symSize.Width) / 2,
+                    (Size - symSize.Height) / 2,
+                    symSize.Width,
+                    symSize.Height);
+                symbol.Draw(drawRect);
+            }
+        });
+        return image.ImageWithRenderingMode(UIImageRenderingMode.AlwaysOriginal);
+    }
 }
 
 /// <summary>

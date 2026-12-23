@@ -69,16 +69,16 @@
 
     { "id": "settings.file", "title": "文件设置", "group": "设置", "apple": "folder", "fluent": "ic_fluent_folder_20_regular" },
     { "id": "settings.preview", "title": "预览设置", "group": "设置", "apple": "photo", "fluent": "ic_fluent_image_20_regular" },
-    { "id": "settings.control", "title": "控制设置", "group": "设置", "apple": "keyboard", "fluent": "ic_fluent_keyboard_20_regular" },
+    { "id": "settings.control", "title": "控制设置", "group": "设置", "apple": "slider.horizontal.3", "fluent": "ic_fluent_options_20_regular" },
     { "id": "settings.exif", "title": "EXIF 设置", "group": "设置", "apple": "text.below.photo", "fluent": "ic_fluent_image_alt_text_20_regular" },
     { "id": "settings.ai", "title": "AI 设置", "group": "设置", "apple": "sparkles", "fluent": "ic_fluent_sparkle_20_regular" },
     { "id": "settings.add", "title": "添加", "group": "设置", "apple": "plus", "fluent": "ic_fluent_add_20_regular" },
     { "id": "settings.remove", "title": "删除", "group": "设置", "apple": "minus", "fluent": "ic_fluent_subtract_20_regular" },
     { "id": "settings.drag", "title": "排序把手", "group": "设置", "apple": "line.3.horizontal", "fluent": "ic_fluent_line_horizontal_3_20_regular" },
 
-    { "id": "tools.exif", "title": "EXIF 工具", "group": "工具", "apple": "text.below.photo", "fluent": "ic_fluent_image_alt_text_20_regular" },
+    { "id": "tools.exif", "title": "EXIF 工具", "group": "工具", "apple": "info.circle", "fluent": "ic_fluent_info_20_regular" },
     { "id": "tools.stats", "title": "统计工具", "group": "工具", "apple": "chart.bar", "fluent": "ic_fluent_data_bar_vertical_20_regular" },
-    { "id": "tools.dino", "title": "DINO 诊断", "group": "工具", "apple": "brain", "fluent": "ic_fluent_brain_20_regular" },
+    { "id": "tools.dino", "title": "DINO 诊断", "group": "工具", "apple": "sparkles", "fluent": "ic_fluent_sparkle_20_regular" },
     { "id": "tools.cv", "title": "CV 诊断", "group": "工具", "apple": "viewfinder", "fluent": "ic_fluent_scan_20_regular" },
 
     { "id": "navigation.back", "title": "返回", "group": "导航", "apple": "chevron.left", "fluent": "ic_fluent_chevron_left_20_regular" },

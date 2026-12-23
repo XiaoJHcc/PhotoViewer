@@ -229,6 +229,13 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             Title = _category >= 0 ? CategoryNames[_category] : string.Empty,
             CanGoBack = _historyBack.Count > 0,
             CanGoForward = _historyForward.Count > 0,
+            CategorySymbols =
+            [
+                AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.File),
+                AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Control),
+                AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Exif),
+                AppleSymbolNames.ForBadge(AppleSymbolNames.Settings.Ai),
+            ],
             Labels = BuildLabels(),
             File = new MacFileStateDto
             {

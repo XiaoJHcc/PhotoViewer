@@ -150,7 +150,23 @@ internal static class iOSNativeToolsCheck
             string unexpected = iOSAppCapabilities.HasDino ? Strings.Tools.DiagCvTitle : Strings.Tools.DiagDinoTitle;
             if (titles.Contains(unexpected, StringComparer.Ordinal))
                 throw new InvalidOperationException($"工具列表页出现另一发行版的诊断入口：{unexpected}");
-            lines.Add($"PASS 入口：控制栏 EXIF 信息块直达 EXIF 详情（列表页保留为返回目标），诊断未加载；工具 sheet 与设置页同配置；入口 = {string.Join(" / ", titles)}");
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                list.TableView.LayoutIfNeeded();
+                for (int row = 0; row < titles.Length; row++)
+                {
+                    var cell = list.TableView.CellAt(NSIndexPath.FromRowSection(row, 0))
+                        ?? throw new InvalidOperationException($"工具列表第 {row} 行未生成");
+                    if (cell.ContentConfiguration is UIListContentConfiguration listConfig)
+                    {
+                        if (!string.IsNullOrEmpty(listConfig.SecondaryText))
+                            throw new InvalidOperationException($"工具列表第 {row} 行仍显示副标题：{listConfig.SecondaryText}");
+                        if (listConfig.Image == null)
+                            throw new InvalidOperationException($"工具列表第 {row} 行缺少系统设置风格底板图标");
+                    }
+                }
+            });
+            lines.Add($"PASS 入口：控制栏 EXIF 信息块直达 EXIF 详情（列表页保留为返回目标），诊断未加载；工具 sheet 与设置页同配置；入口无副标题 = {string.Join(" / ", titles)}");
             await iOSNativeSettingsCheck.SnapshotStageAsync("tools-list");
 
             // 二、EXIF 详情页：真实按钮进入，分组/标签渲染 + 多格式切换。

@@ -18,6 +18,8 @@ internal sealed class MacSettingsStateDto
     public bool CanGoBack { get; set; }
     /// <summary>历史前进是否可用。</summary>
     public bool CanGoForward { get; set; }
+    /// <summary>四个设置分类的 SF Symbols 名（取自 <see cref="PhotoViewer.Apple.AppleSymbolNames.Settings"/>，顺序固定）。</summary>
+    public List<string> CategorySymbols { get; set; } = [];
     /// <summary>界面文案令牌（全部取自 <see cref="Strings"/>，Swift 侧不持有业务文案）。</summary>
     public MacSettingsLabelsDto Labels { get; set; } = new();
     /// <summary>文件分页状态。</summary>

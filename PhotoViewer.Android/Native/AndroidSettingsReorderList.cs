@@ -174,7 +174,10 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         bool PrimaryChipEllipsized,
         bool SecondaryChipEllipsized,
         bool CheckInactive,
-        double CheckAlpha);
+        double CheckAlpha,
+        double HandleTextSizePx,
+        int HandleColorArgb,
+        int HandleHitWidth);
 
     private static string HotkeyBinding(string text, bool conflict)
         => conflict ? $"{text}{Strings.Settings.HotkeyConflictSuffix}" : text;
@@ -354,9 +357,11 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
                 Text = AndroidIcons.DragHandle,
                 Gravity = GravityFlags.Center,
             };
-            _handle.SetTextSize(global::Android.Util.ComplexUnitType.Dip, 22);
+            // SETTINGS-15@android：行尾拖拽把手三横线按令牌缩小并用三级色弱化，触控命中区保持 44dp。
+            _handle.SetTextSize(global::Android.Util.ComplexUnitType.Dip,
+                (float)DesignTokens.SettingsAndroidDragHandleFontSize);
             _handle.SetTypeface(AndroidUiTheme.IconTypeface(context), TypefaceStyle.Normal);
-            _handle.SetTextColor(AndroidUiTheme.TextSecondary);
+            _handle.SetTextColor(AndroidUiTheme.TextTertiary);
             _handle.Clickable = true;
             _handle.Focusable = true;
             _handle.LongClickable = true;
@@ -596,7 +601,8 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
                 _subtitle.Visibility == ViewStates.Visible,
                 _title.Ellipsize != null, _subtitle.Ellipsize != null,
                 _primaryChip.Ellipsize != null, _secondaryChip.Ellipsize != null,
-                inactive, _check.Alpha);
+                inactive, _check.Alpha,
+                _handle.TextSize, _handle.CurrentTextColor, _handle.Width);
         }
     }
 

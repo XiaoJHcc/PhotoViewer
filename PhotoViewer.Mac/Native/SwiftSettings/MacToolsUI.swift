@@ -17,12 +17,14 @@ struct SVToolsState: Codable {
     var exifEnabled: Bool
     var title: String = ""
     var exifTitle: String = ""
+    var exifSymbol: String = ""
     var diagnosticTitle: String = ""
     var diagnosticSymbol: String = ""
+    var diagnosticColor: String = "pink"
 
     static let empty = SVToolsState(
         selected: 0, exifEnabled: true,
-        title: "", exifTitle: "", diagnosticTitle: "", diagnosticSymbol: "waveform.path.ecg")
+        title: "", exifTitle: "", exifSymbol: "", diagnosticTitle: "", diagnosticSymbol: "", diagnosticColor: "pink")
 }
 
 /// 全局单例宿主：窗口、桥接模型与选择回调。
@@ -41,8 +43,10 @@ final class ToolsBridge: ObservableObject {
     @Published var exifEnabled: Bool = true
     @Published var title: String = ""
     @Published var exifTitle: String = ""
+    @Published var exifSymbol: String = ""
     @Published var diagnosticTitle: String = ""
-    @Published var diagnosticSymbol: String = "waveform.path.ecg"
+    @Published var diagnosticSymbol: String = ""
+    @Published var diagnosticColor: String = "pink"
     let detailView: NSView
 
     init(detailView: NSView) {
@@ -58,8 +62,10 @@ final class ToolsBridge: ObservableObject {
             exifEnabled = decoded.exifEnabled
             title = decoded.title
             exifTitle = decoded.exifTitle
+            exifSymbol = decoded.exifSymbol
             diagnosticTitle = decoded.diagnosticTitle
             diagnosticSymbol = decoded.diagnosticSymbol
+            diagnosticColor = decoded.diagnosticColor
             applyWindowTitle(decoded.title, to: PVTools.window)
         } catch {
             FileHandle.standardError.write(Data("[MacToolsUI] state decode failed: \(error)\n".utf8))
@@ -85,14 +91,14 @@ struct ToolsRootView: View {
                 Label {
                     Text(vm.exifTitle)
                 } icon: {
-                    CategoryIcon(symbol: "info.circle.fill", color: .orange)
+                    CategoryIcon(symbol: vm.exifSymbol, color: .orange)
                 }
                 .tag(0)
                 .disabled(!vm.exifEnabled)
                 Label {
                     Text(vm.diagnosticTitle)
                 } icon: {
-                    CategoryIcon(symbol: vm.diagnosticSymbol, color: .pink)
+                    CategoryIcon(symbol: vm.diagnosticSymbol, color: vm.diagnosticColor == "teal" ? .teal : .pink)
                 }
                 .tag(1)
             }

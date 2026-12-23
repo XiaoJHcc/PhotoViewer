@@ -59,6 +59,29 @@ public static class AppleSymbolNames
         };
     }
 
+    public static class Settings
+    {
+        public static string File => IconCatalog.Apple(IconCatalog.SettingsFile);
+        public static string Control => IconCatalog.Apple(IconCatalog.SettingsControl);
+        public static string Exif => IconCatalog.Apple(IconCatalog.SettingsExif);
+        public static string Ai => IconCatalog.Apple(IconCatalog.SettingsAi);
+    }
+
+    public static class Tools
+    {
+        public static string Exif => IconCatalog.Apple(IconCatalog.ToolsExif);
+        public static string Dino => IconCatalog.Apple(IconCatalog.ToolsDino);
+        public static string Cv => IconCatalog.Apple(IconCatalog.ToolsCv);
+    }
+
+    /// <summary>系统设置彩色圆角底板内的 SF Symbols 造型：与 Apple 系统设置一致，对实心更清晰的符号使用 fill 变体。</summary>
+    public static string ForBadge(string symbol) => symbol switch
+    {
+        "folder" => "folder.fill",
+        "info.circle" => "info.circle.fill",
+        _ => symbol,
+    };
+
     /// <summary>按业务命令取得 SF Symbols 名称；未定义映射的命令显式抛出，避免生成无图标按钮。</summary>
     public static string? ForCommand(string command) => command switch
     {

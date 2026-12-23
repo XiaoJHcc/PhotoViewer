@@ -272,23 +272,17 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         }
     }
 
-    /// <summary>根页两个入口，与设置页同款分组卡片。</summary>
+    /// <summary>根页两个入口，与设置页同款分组卡片（TOOLS-02：Tonal 圆形底板图标 + 工具名，不显示副标题）。</summary>
     private void BuildRootPage()
     {
         var rows = new List<View>
         {
-            Category(Strings.Tools.ExifTitle, Strings.Tools.ExifSubtitle, () =>
+            Category(Strings.Tools.ExifTitle, AndroidIcons.ToolsExif, AndroidUiTheme.CategoryBadgeOrange, () =>
             {
                 _tools.OpenExifDetail();
                 BuildPage();
             }),
-            Category(AndroidAppCapabilities.DiagnosticName,
-#if PHOTOVIEWER_DINO
-                Strings.Tools.DiagDinoSubtitle,
-#else
-                Strings.Tools.DiagCvSubtitle,
-#endif
-                () =>
+            Category(AndroidAppCapabilities.DiagnosticName, AndroidAppCapabilities.DiagnosticIcon, AndroidAppCapabilities.DiagnosticBadge, () =>
             {
                 _tools.OpenDiagnostic();
                 BuildPage();
@@ -418,7 +412,7 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         _content.AddView(view, parameters);
     }
 
-    private View Category(string title, string subtitle, Action action)
+    private View Category(string title, string iconGlyph, (Color Background, Color Foreground) badgePalette, Action action)
     {
         var row = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -428,12 +422,12 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         row.SetPadding(paddingLeft, paddingY, paddingRight, paddingY);
         row.SetMinimumHeight((int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidRowMinHeight));
         row.Clickable = true;
-        var column = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
-        column.AddView(Text(title, 16, AndroidUiTheme.TextPrimary, bold: true));
-        column.AddView(Text(subtitle, 12, AndroidUiTheme.TextSecondary));
+        var badge = AndroidUiTheme.CreateCategoryBadge(_activity, iconGlyph, badgePalette);
+        var label = Text(title, 16, AndroidUiTheme.TextPrimary, bold: true);
         var chevron = IconText(IconCatalog.NavigationForward, 20, AndroidUiTheme.TextSecondary);
         chevron.Gravity = GravityFlags.Center;
-        row.AddView(column, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 1));
+        row.AddView(badge, AndroidUiTheme.CategoryBadgeLayoutParams(_activity));
+        row.AddView(label, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 1));
         row.AddView(chevron, new LinearLayout.LayoutParams(
             (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidNavigationChevronWidth),
             LayoutParams.WrapContent));

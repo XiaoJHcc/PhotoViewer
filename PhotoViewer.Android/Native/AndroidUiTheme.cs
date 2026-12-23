@@ -1,8 +1,10 @@
 using System;
 using Android.Content;
 using Android.Graphics;
+using Android.Graphics.Drawables;
 using Android.Util;
 using Android.Views;
+using Android.Widget;
 using PhotoViewer.Core.Design;
 
 namespace PhotoViewer.Android.Native;
@@ -88,6 +90,22 @@ internal static class AndroidUiTheme
     /// <summary>设置页持久化失败状态文字（SETTINGS-14）。</summary>
     internal static readonly Color ErrorText = FromToken(DesignTokens.ColorSimError);
     internal static readonly Color WarningText = FromToken(DesignTokens.ColorSettingsWarning);
+    /// <summary>Android 设置/工具分类入口 Material 3 低饱和彩色 Tonal 圆形底板配色（SETTINGS-03@android）。</summary>
+    internal static readonly (Color Background, Color Foreground) CategoryBadgeBlue = (
+        FromToken(DesignTokens.ColorSettingsBadgeBlueBackground),
+        FromToken(DesignTokens.ColorSettingsBadgeBlueForeground));
+    internal static readonly (Color Background, Color Foreground) CategoryBadgeGray = (
+        FromToken(DesignTokens.ColorSettingsBadgeGrayBackground),
+        FromToken(DesignTokens.ColorSettingsBadgeGrayForeground));
+    internal static readonly (Color Background, Color Foreground) CategoryBadgeOrange = (
+        FromToken(DesignTokens.ColorSettingsBadgeOrangeBackground),
+        FromToken(DesignTokens.ColorSettingsBadgeOrangeForeground));
+    internal static readonly (Color Background, Color Foreground) CategoryBadgePink = (
+        FromToken(DesignTokens.ColorSettingsBadgePinkBackground),
+        FromToken(DesignTokens.ColorSettingsBadgePinkForeground));
+    internal static readonly (Color Background, Color Foreground) CategoryBadgeTeal = (
+        FromToken(DesignTokens.ColorSettingsBadgeTealBackground),
+        FromToken(DesignTokens.ColorSettingsBadgeTealForeground));
 
     /// <summary>共享 Fluent Regular 在 Assets 中的路径。</summary>
     internal const string IconFontAsset = "Icons/FluentSystemIcons-Regular.ttf";
@@ -332,4 +350,37 @@ internal static class AndroidUiTheme
     /// <param name="dp">dp 值。</param>
     /// <returns>像素值。</returns>
     internal static int DpPx(View view, double dp) => (int)Math.Round(dp * (view.Resources?.DisplayMetrics?.Density ?? 1));
+
+    /// <summary>
+    /// 创建设置首屏与工具列表共用的 Material 3 Tonal 圆形底板图标（SETTINGS-03@android / TOOLS-02@android）。
+    /// 字形取随包 Fluent Regular 归一字体，不随系统文字缩放改变几何尺寸。
+    /// </summary>
+    internal static TextView CreateCategoryBadge(
+        Context context,
+        string glyph,
+        (Color Background, Color Foreground) palette)
+    {
+        var background = new GradientDrawable();
+        background.SetShape(ShapeType.Oval);
+        background.SetColor(palette.Background);
+        var badge = new TextView(context)
+        {
+            Text = glyph,
+            Gravity = GravityFlags.Center,
+            Background = background,
+            ImportantForAccessibility = ImportantForAccessibility.No,
+        };
+        badge.SetTextSize(ComplexUnitType.Dip, (float)DesignTokens.SettingsAndroidCategoryIconFontSize);
+        badge.SetTypeface(IconTypeface(context), TypefaceStyle.Normal);
+        badge.SetTextColor(palette.Foreground);
+        return badge;
+    }
+
+    /// <summary>分类圆形底板图标的水平布局参数（固定直径与右侧间距取设计令牌）。</summary>
+    internal static LinearLayout.LayoutParams CategoryBadgeLayoutParams(Context context)
+    {
+        int size = (int)Math.Round(Dp(context, DesignTokens.SettingsAndroidCategoryIconBadgeSize));
+        int gap = (int)Math.Round(Dp(context, DesignTokens.SettingsAndroidCategoryIconGap));
+        return new LinearLayout.LayoutParams(size, size) { RightMargin = gap };
+    }
 }

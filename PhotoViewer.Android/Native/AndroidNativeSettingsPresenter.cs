@@ -403,21 +403,15 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         }
     }
 
-    /// <summary>根页：四个分类入口（与工具页同一分组列表导航外观）。</summary>
+    /// <summary>根页：四个分类入口（与工具页同一分组列表导航外观，Tonal 圆形图标 + 分类标题，无副标题）。</summary>
     private void BuildRootPage()
     {
         Add(_content, Card(new List<View>
         {
-            CategoryRow(Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, "files"),
-            CategoryRow(Strings.Settings.CategoryControl, Strings.Settings.CategoryControlAndroidSubtitle, "control"),
-            CategoryRow(Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, "exif"),
-            CategoryRow(Strings.Settings.CategoryAi,
-#if PHOTOVIEWER_DINO
-                Strings.Settings.CategoryAiSubtitle,
-#else
-                Strings.Settings.CategoryAiStandardSubtitle,
-#endif
-                "ai"),
+            CategoryRow(Strings.Settings.CategoryFile, AndroidIcons.SettingsFile, AndroidUiTheme.CategoryBadgeBlue, "files"),
+            CategoryRow(Strings.Settings.CategoryControl, AndroidIcons.SettingsControl, AndroidUiTheme.CategoryBadgeGray, "control"),
+            CategoryRow(Strings.Settings.CategoryExif, AndroidIcons.SettingsExif, AndroidUiTheme.CategoryBadgeOrange, "exif"),
+            CategoryRow(Strings.Settings.CategoryAi, AndroidIcons.SettingsAi, AndroidUiTheme.CategoryBadgePink, "ai"),
         }));
     }
 
@@ -913,17 +907,17 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// <summary>验收：注入一次鼠标按键到录制态。</summary>
     internal bool FeedRecordingButtonForChecks(MotionEventButtonState button) => HandleRecordingButton(button, 0);
 
-    /// <summary>分类入口行。</summary>
-    private View CategoryRow(string title, string subtitle, string page)
+    /// <summary>分类入口行（SETTINGS-02 / SETTINGS-03@android：Tonal 圆形底板图标 + 分类标题，不显示副标题）。</summary>
+    private View CategoryRow(string title, string iconGlyph, (Color Background, Color Foreground) badgePalette, string page)
     {
         var row = Row();
         row.Clickable = true;
-        var column = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
-        column.AddView(Text(title, 16, AndroidUiTheme.TextPrimary, bold: true));
-        column.AddView(Text(subtitle, 12, AndroidUiTheme.TextSecondary));
+        var badge = AndroidUiTheme.CreateCategoryBadge(_activity, iconGlyph, badgePalette);
+        var label = Text(title, 16, AndroidUiTheme.TextPrimary, bold: true);
         var chevron = IconText(IconCatalog.NavigationForward, 20, AndroidUiTheme.TextSecondary);
         chevron.Gravity = GravityFlags.Center;
-        row.AddView(column, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 1));
+        row.AddView(badge, AndroidUiTheme.CategoryBadgeLayoutParams(_activity));
+        row.AddView(label, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 1));
         row.AddView(chevron, new LinearLayout.LayoutParams(ChevronWidth(), LayoutParams.WrapContent));
         row.Click += (_, _) => BuildPage(page);
         return row;

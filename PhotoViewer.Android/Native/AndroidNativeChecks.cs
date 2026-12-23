@@ -665,6 +665,16 @@ internal static partial class AndroidNativeChecks
 
         Check("菜单入口显示工具列表", main.Tools.CurrentTool == null && AndroidToolsPresenter.CurrentPageForChecks == "root",
             $"tool={main.Tools.CurrentTool?.GetType().Name ?? "null"} page={AndroidToolsPresenter.CurrentPageForChecks}");
+        if (toolsSheet != null)
+        {
+            var exifEntryTitle = FindDescendant<global::Android.Widget.TextView>(toolsSheet, view => view.Text == Strings.Tools.ExifTitle);
+            var diagEntryTitle = FindDescendant<global::Android.Widget.TextView>(toolsSheet, view => view.Text == AndroidAppCapabilities.DiagnosticName);
+            Check("工具列表入口带圆形底板图标且无副标题",
+                exifEntryTitle?.Parent is ViewGroup exifRow && exifRow.ChildCount == 3
+                && diagEntryTitle?.Parent is ViewGroup diagRow && diagRow.ChildCount == 3,
+                $"exifChildren={(exifEntryTitle?.Parent as ViewGroup)?.ChildCount ?? -1}"
+                    + $" diagChildren={(diagEntryTitle?.Parent as ViewGroup)?.ChildCount ?? -1}");
+        }
 
         // TOOLBAR-06：控制栏 EXIF 整组入口（已展示列表）直达详情，且不触发诊断计算。
         root.ControlBar.TapExifGroup();

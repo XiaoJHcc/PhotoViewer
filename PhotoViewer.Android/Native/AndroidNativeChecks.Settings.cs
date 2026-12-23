@@ -96,16 +96,24 @@ internal static partial class AndroidNativeChecks
         int chevronWidth = (int)AndroidUiTheme.Dp(activity, DesignTokens.SettingsAndroidNavigationChevronWidth);
         int checkHit = (int)AndroidUiTheme.Dp(activity, AndroidSettingsReorderList.CheckHitSizeDp);
 
-        // 分类导航：标准行高（两行文本随系统字体增高），20dp 居中箭头，右留白为卡片内边距。
+        // 分类导航：Tonal 圆形底板图标 + 分类标题 + 20dp 居中箭头（无副标题），标准最小行高。
         var categoryTitle = FindDescendant<TextView>(sheet, view => view.Text == Strings.Settings.CategoryFile);
-        var categoryRow = categoryTitle?.Parent?.Parent as ViewGroup;
+        var categoryRow = categoryTitle?.Parent as ViewGroup;
+        var categoryBadge = categoryRow != null && categoryRow.ChildCount > 0 ? categoryRow.GetChildAt(0) as TextView : null;
         var chevron = categoryRow == null ? null : FindDescendant<TextView>(categoryRow, view => view.Text == AndroidIcons.Forward);
-        int categoryContentHeight = Math.Max((categoryTitle?.Parent as View)?.Height ?? 0, chevron?.Height ?? 0);
+        int expectedBadgeSize = (int)Math.Round(AndroidUiTheme.Dp(activity, DesignTokens.SettingsAndroidCategoryIconBadgeSize));
+        int categoryContentHeight = Math.Max(categoryBadge?.Height ?? 0, Math.Max(categoryTitle?.Height ?? 0, chevron?.Height ?? 0));
         int categoryHeight = Math.Max(standardRow, categoryContentHeight
             + (categoryRow?.PaddingTop ?? 0) + (categoryRow?.PaddingBottom ?? 0));
-        Check("分类行按标准行高且随字体增高",
-            categoryRow != null && categoryRow.MinimumHeight == standardRow && Math.Abs(categoryRow.Height - categoryHeight) <= 1,
-            categoryRow == null ? "row=null" : $"{categoryRow.Height}px expected={categoryHeight}px min={standardRow}px");
+        Check("分类行带 Tonal 圆形底板图标且无副标题",
+            categoryRow != null && categoryRow.ChildCount == 3
+            && categoryBadge != null && categoryBadge.Text == AndroidIcons.SettingsFile
+            && Math.Abs(categoryBadge.Width - expectedBadgeSize) <= 1
+            && Math.Abs(categoryBadge.Height - expectedBadgeSize) <= 1
+            && categoryRow.MinimumHeight == standardRow && Math.Abs(categoryRow.Height - categoryHeight) <= 1,
+            categoryRow == null
+                ? "row=null"
+                : $"children={categoryRow.ChildCount} badge={categoryBadge?.Width}x{categoryBadge?.Height}/{expectedBadgeSize} {categoryRow.Height}px expected={categoryHeight}px min={standardRow}px");
         Check("分类箭头 20dp 容器居中且右留白为行内边距",
             categoryRow != null && chevron != null
             && Math.Abs(chevron.Width - chevronWidth) <= 1
@@ -174,6 +182,16 @@ internal static partial class AndroidNativeChecks
             && sheet.HotkeyRowSnapshotForChecks(0) is { HandleVisible: true },
             $"navRow={sheet.NavigationRowSnapshotForChecks()?.HandleVisible}"
                 + $" commandRow={sheet.HotkeyRowSnapshotForChecks(0)?.HandleVisible}");
+        var handleRow = sheet.HotkeyRowLayoutForChecks(0);
+        float expectedHandlePx = AndroidUiTheme.Dp(activity, DesignTokens.SettingsAndroidDragHandleFontSize);
+        Check("settings 拖拽把手三横线按令牌缩小弱化且保持 44dp 命中区",
+            handleRow is { } hRow
+            && Math.Abs(hRow.HandleTextSizePx - expectedHandlePx) <= 1
+            && hRow.HandleColorArgb == AndroidUiTheme.TextTertiary.ToArgb()
+            && Math.Abs(hRow.HandleHitWidth - checkHit) <= 1,
+            handleRow is { } hr
+                ? $"size={hr.HandleTextSizePx:0.#}px/{expectedHandlePx:0.#}px color={hr.HandleColorArgb:X8}/{AndroidUiTheme.TextTertiary.ToArgb():X8} hit={hr.HandleHitWidth}/{checkHit}"
+                : "row=null");
         if (phoneControl)
         {
             // SETTINGS-08/17：手机形态同样显示独立上下张开关与完整可排序命令表；

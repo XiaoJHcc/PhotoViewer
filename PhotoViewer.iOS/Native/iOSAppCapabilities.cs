@@ -1,4 +1,6 @@
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
+using UIKit;
 
 namespace PhotoViewer.iOS.Native;
 
@@ -15,10 +17,12 @@ internal static class iOSAppCapabilities
 
 #if PHOTOVIEWER_DINO
     internal static string DiagnosticName => Strings.Tools.DiagDinoTitle;
-    internal static string DiagnosticSubtitle => Strings.Tools.DiagDinoSubtitle;
+    internal static string DiagnosticSymbol => AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Dino);
+    internal static UIColor DiagnosticBadgeColor => UIColor.SystemPink;
 #else
     internal static string DiagnosticName => Strings.Tools.DiagCvTitle;
-    internal static string DiagnosticSubtitle => Strings.Tools.DiagCvSubtitle;
+    internal static string DiagnosticSymbol => AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Cv);
+    internal static UIColor DiagnosticBadgeColor => UIColor.SystemTeal;
 #endif
 
     internal const string EditionName = HasDino ? "AI" : "standard";

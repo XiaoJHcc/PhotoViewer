@@ -152,6 +152,7 @@ struct SVState: Codable {
     var title: String
     var canGoBack: Bool
     var canGoForward: Bool
+    var categorySymbols: [String] = []
     var labels: SVSettingsLabels = SVSettingsLabels()
     var file: SVFileState
     var control: SVControlState
@@ -184,16 +185,15 @@ struct SVState: Codable {
     }
 }
 
-/// 侧栏分类的静态外观（SF Symbol / 系统设置风格底板颜色）；标题取 `labels.categoryTitles`。
+/// 侧栏分类的静态底板配色（SF Symbol 由 C# 侧按 `Design/icons.json` 推送，标题取 `labels.categoryTitles`）。
 struct SVCategory {
-    let symbol: String
     let color: Color
 
     static let all: [SVCategory] = [
-        SVCategory(symbol: "folder.fill", color: .blue),
-        SVCategory(symbol: "keyboard.fill", color: .gray),
-        SVCategory(symbol: "info.circle.fill", color: .orange),
-        SVCategory(symbol: "sparkles", color: .pink),
+        SVCategory(color: .blue),
+        SVCategory(color: .gray),
+        SVCategory(color: .orange),
+        SVCategory(color: .pink),
     ]
 }
 
@@ -533,10 +533,11 @@ struct SettingsRootView: View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             List(selection: selection) {
                 ForEach(Array(SVCategory.all.enumerated()), id: \.offset) { index, category in
+                    let symbol = index < vm.state.categorySymbols.count ? vm.state.categorySymbols[index] : ""
                     Label {
                         Text(vm.state.labels.categoryTitles[index])
                     } icon: {
-                        CategoryIcon(symbol: category.symbol, color: category.color)
+                        CategoryIcon(symbol: symbol, color: category.color)
                     }
                     .tag(index)
                 }

@@ -29,6 +29,13 @@ internal static class AndroidIcons
     internal static string Add => IconCatalog.FluentGlyph(IconCatalog.SettingsAdd);
     internal static string Remove => IconCatalog.FluentGlyph(IconCatalog.SettingsRemove);
     internal static string DragHandle => IconCatalog.FluentGlyph(IconCatalog.SettingsDrag);
+    internal static string SettingsFile => IconCatalog.FluentGlyph(IconCatalog.SettingsFile);
+    internal static string SettingsControl => IconCatalog.FluentGlyph(IconCatalog.SettingsControl);
+    internal static string SettingsExif => IconCatalog.FluentGlyph(IconCatalog.SettingsExif);
+    internal static string SettingsAi => IconCatalog.FluentGlyph(IconCatalog.SettingsAi);
+    internal static string ToolsExif => IconCatalog.FluentGlyph(IconCatalog.ToolsExif);
+    internal static string ToolsDino => IconCatalog.FluentGlyph(IconCatalog.ToolsDino);
+    internal static string ToolsCv => IconCatalog.FluentGlyph(IconCatalog.ToolsCv);
 
     internal static string Glyph(string id) => IconCatalog.FluentGlyph(id);
     internal static bool Filled(string id) => IconCatalog.FluentFilled(id);

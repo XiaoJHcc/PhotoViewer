@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using CoreGraphics;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.iOS.Core;
@@ -288,20 +290,20 @@ internal sealed class iOSNativeToolsListViewController : UITableViewController
     public override UITableViewCell GetCell(UITableView tableView, NSIndexPath indexPath)
     {
         var cell = tableView.DequeueReusableCell(CellReuseId)
-            ?? new UITableViewCell(UITableViewCellStyle.Subtitle, CellReuseId);
+            ?? new UITableViewCell(UITableViewCellStyle.Default, CellReuseId);
 
         bool isExif = indexPath.Row == 0;
         bool enabled = !isExif || _tools.IsExifDetailEnabled;
 
-        var config = UIListContentConfiguration.SubtitleCellConfiguration;
+        var config = UIListContentConfiguration.CellConfiguration;
         config.Text = Entries[(int)indexPath.Row];
         config.TextProperties.Color = enabled ? UIColor.Label : UIColor.TertiaryLabel;
-        config.SecondaryText = isExif
-            ? (enabled ? Strings.Tools.ExifSubtitle : Strings.Tools.ExifEmpty)
-            : iOSAppCapabilities.DiagnosticSubtitle;
-        config.SecondaryTextProperties.Color = enabled ? UIColor.SecondaryLabel : UIColor.TertiaryLabel;
-        config.Image = UIImage.GetSystemImage(isExif ? "info.circle" : "square.grid.3x3");
-        config.ImageProperties.TintColor = enabled ? UIColor.SystemBlue : UIColor.TertiaryLabel;
+        string symbol = isExif
+            ? AppleSymbolNames.ForBadge(AppleSymbolNames.Tools.Exif)
+            : iOSAppCapabilities.DiagnosticSymbol;
+        var badgeColor = isExif ? UIColor.SystemOrange : iOSAppCapabilities.DiagnosticBadgeColor;
+        config.Image = iOSCategoryIconBadge.Create(symbol, badgeColor, enabled);
+        config.ImageProperties.ReservedLayoutSize = new CGSize(iOSCategoryIconBadge.Size, iOSCategoryIconBadge.Size);
         cell.ContentConfiguration = config;
 
         cell.Accessory = enabled ? UITableViewCellAccessory.DisclosureIndicator : UITableViewCellAccessory.None;
