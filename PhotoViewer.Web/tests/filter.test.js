@@ -649,3 +649,20 @@ test("FILTER-04：增删与格式变化后条件张数随列表提交", () => {
         conflict: 0,
     });
 });
+
+test("FILM-05：分组卡片按当前格式优先级输出去重后的全大写 formatNames 与 stem", () => {
+    const rawFirst = FORMATS.map((f) => ({ ...f }));
+    const rawIndex = rawFirst.findIndex((f) => f.id === "RAW");
+    const [raw] = rawFirst.splice(rawIndex, 1);
+    rawFirst.unshift(raw);
+
+    const list = new FileList({ formats: rawFirst, sameNameAsOne: true });
+    list.setPhotos([
+        photo("DSC01234.JPG"),
+        photo("DSC01234.ARW"),
+        photo("Solo.webp"),
+    ]);
+    assert.deepEqual(list.cardOf("f/DSC01234.ARW").formatNames, ["RAW", "JPG"]);
+    assert.equal(list.cardOf("f/DSC01234.ARW").stem, "DSC01234");
+    assert.deepEqual(list.cardOf("f/Solo.webp").formatNames, ["WEBP"]);
+});

@@ -1,10 +1,72 @@
 import { el, place, setText } from "./dom.js";
 import { icon } from "./icons.js";
-import { cardFrames, smallBadgeFrame, SMALL_BADGE_GAP, SMALL_BADGE_PADDING_X } from "../core/layout/card.js";
+import {
+    cardFrames,
+    cardNameMetrics,
+    resolveCardNameLayout,
+    smallBadgeFrame,
+    SMALL_BADGE_GAP,
+    SMALL_BADGE_PADDING_X,
+} from "../core/layout/card.js";
+import { colorToCss } from "../core/tokens.js";
 import { formatTakenFull, formatTakenShort } from "../core/exifformat.js";
 import { LongPressRecognizer } from "../core/input.js";
 import { displayStars, hasRatingConflict } from "../core/rating.js";
 import { formatPlural, getString } from "../strings.g.js";
+
+const SYSTEM_UI_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif';
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+}
+
+function drawKnockoutTag(canvas, item, fontSize, fillCss) {
+    const dpr = Math.max(1, globalThis.devicePixelRatio || 1);
+    const width = Math.max(1, Math.round(item.w * dpr));
+    const height = Math.max(1, Math.round(item.h * dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, item.w, item.h);
+    // FILM-05：标签底色随文字色半透，文字使用 destination-out 真 Alpha 镂空。
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = fillCss;
+    drawRoundedRect(ctx, 0, 0, item.w, item.h, item.r);
+    ctx.fill();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000000";
+    ctx.font = `700 ${fontSize}px ${SYSTEM_UI_FONT}`;
+    ctx.textAlign = "center";
+    const metrics = ctx.measureText(item.text);
+    const ascent = metrics.actualBoundingBoxAscent;
+    const descent = metrics.actualBoundingBoxDescent;
+    if (Number.isFinite(ascent) && Number.isFinite(descent) && ascent + descent > 0) {
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(item.text, item.w / 2, (item.h + ascent - descent) / 2);
+    } else {
+        ctx.textBaseline = "middle";
+        ctx.fillText(item.text, item.w / 2, item.h / 2);
+    }
+    ctx.globalCompositeOperation = "source-over";
+}
+
+function stemOfCard(card) {
+    if (card.stem) return card.stem;
+    const name = card.photo?.name ?? card.displayName ?? "";
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(0, dot) : name;
+}
 
 const PRIORITY_RANK = { visible: 0, near: 1, far: 2 };
 
@@ -57,6 +119,13 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     smallBadge.style.setProperty("--pv-card-small-badge-gap", `${SMALL_BADGE_GAP}px`);
     const shakeDot = el("div", { class: "pv-card-shake-dot" });
     const name = el("div", { class: "pv-card-name" });
+    const nameStem = el("span", { class: "pv-card-name-stem" });
+    const nameTags = el("span", { class: "pv-card-name-tags", "aria-hidden": "true" });
+    name.append(nameStem, nameTags);
+    const nameMetrics = cardNameMetrics(t, tier);
+    const tagBgNormal = colorToCss(t("color.film.card.formatTag.background"));
+    const tagBgSelected = colorToCss(t("color.film.card.selected.formatTag.background"));
+    const tagCanvases = [];
     const second = el("div", { class: "pv-card-second" });
     const dateText = el("div", { class: "pv-card-date" });
     const bar = el("div", { class: "pv-card-bar" });
@@ -146,6 +215,7 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
     let lastCurrent = null;
     let lastShowRating = null;
     let lastPhotoId = null;
+    let lastNameKey = null;
     let lastPriority = null;
     let lastThumbnailsPaused = false;
     let hasSurface = false;
@@ -343,7 +413,36 @@ export function createCard(ctx, { mode = "film", tier = "large" } = {}) {
         const shakeOn = photo.shake === true;
         const taken = takenOf(photo);
 
-        setText(name, card.displayName);
+        const stem = stemOfCard(card);
+        const formats = Array.isArray(card.formatNames) ? card.formatNames : [];
+        const nameKey = `${stem}\u0000${formats.join(",")}\u0000${isCurrent ? 1 : 0}`;
+        if (nameKey !== lastNameKey) {
+            lastNameKey = nameKey;
+            const resolved = resolveCardNameLayout(t, tier, { stem, formatNames: formats }, measureText);
+            setText(nameStem, resolved.stem);
+            nameStem.classList.toggle("is-truncated", resolved.truncateStem);
+            nameStem.style.left = `${resolved.stemX}px`;
+            nameStem.style.width = `${resolved.stemWidth}px`;
+            name.dataset.tagMode = resolved.tagMode;
+            const fillCss = isCurrent ? tagBgSelected : tagBgNormal;
+            for (let index = 0; index < resolved.tags.length; index += 1) {
+                let tagCanvas = tagCanvases[index];
+                if (!tagCanvas) {
+                    tagCanvas = el("canvas", { class: "pv-card-format-tag" });
+                    tagCanvases.push(tagCanvas);
+                    nameTags.append(tagCanvas);
+                }
+                const item = resolved.tags[index];
+                tagCanvas.hidden = false;
+                tagCanvas.dataset.tag = item.text;
+                place(tagCanvas, item);
+                drawKnockoutTag(tagCanvas, item, nameMetrics.tagFontSize, fillCss);
+            }
+            for (let index = resolved.tags.length; index < tagCanvases.length; index += 1) {
+                tagCanvases[index].hidden = true;
+                delete tagCanvases[index].dataset.tag;
+            }
+        }
         root.dataset.key = card.key;
         // FILM-05：完整文件名与时间走自绘悬停提示（data-tooltip），提示挂在文件名与时间两行。
         const tooltip = taken === undefined || taken === null

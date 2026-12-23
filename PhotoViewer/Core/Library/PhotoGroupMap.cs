@@ -46,6 +46,7 @@ public sealed class PhotoGroup
         string id,
         ImageFile representative,
         IEnumerable<ImageFile> files,
+        IEnumerable<string> formatNames,
         IEnumerable<string> companionFormatNames,
         IRatingPolicySource ratingPolicy)
     {
@@ -54,6 +55,7 @@ public sealed class PhotoGroup
         Representative = representative;
         Files = files.ToImmutableArray();
         Companions = Files.Where(file => !ReferenceEquals(file, representative)).ToImmutableArray();
+        FormatNames = formatNames.ToImmutableArray();
         CompanionFormatNames = companionFormatNames.ToImmutableArray();
         _ratingPolicy = ratingPolicy;
         _ratingPolicyKey = (ratingPolicy.EnableRatingDatabase, ratingPolicy.RatingDatabaseWriteMode);
@@ -68,6 +70,9 @@ public sealed class PhotoGroup
     public IReadOnlyList<ImageFile> Files { get; }
 
     public IReadOnlyList<ImageFile> Companions { get; }
+
+    /// <summary>组内全部已启用文件的格式规范标题（全大写，按当前格式优先级排序并去重，供 FILM-05 卡片格式标签使用）。</summary>
+    public IReadOnlyList<string> FormatNames { get; }
 
     public IReadOnlyList<string> CompanionFormatNames { get; }
 
@@ -300,6 +305,12 @@ public sealed class PhotoGroupMap
         IReadOnlyDictionary<string, int> extPriority,
         IRatingPolicySource ratingPolicy)
     {
+        var allFormatNames = orderedMembers
+            .Select(file => FormatDisplayName(file.Name, formatNames, extPriority))
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Distinct(StringComparer.Ordinal)
+            .Cast<string>()
+            .ToArray();
         var companionNames = orderedMembers
             .Where(file => !ReferenceEquals(file, representative))
             .Select(file => FormatDisplayName(file.Name, formatNames, extPriority))
@@ -320,13 +331,14 @@ public sealed class PhotoGroupMap
             && existing.Files.Count == orderedMembers.Length
             && SameMembers(existing.Files, orderedMembers)
             && existing.DisplayName == displayName
+            && existing.FormatNames.SequenceEqual(allFormatNames, StringComparer.Ordinal)
             && existing.CompanionFormatNames.SequenceEqual(companionNames, StringComparer.Ordinal)
             && existing.MatchesRatingPolicy(ratingPolicy))
         {
             return existing;
         }
 
-        return new PhotoGroup(memberKey, representative, orderedMembers, companionNames, ratingPolicy);
+        return new PhotoGroup(memberKey, representative, orderedMembers, allFormatNames, companionNames, ratingPolicy);
     }
 
     private static bool SameMembers(IReadOnlyList<ImageFile> existingFiles, ImageFile[] orderedMembers)

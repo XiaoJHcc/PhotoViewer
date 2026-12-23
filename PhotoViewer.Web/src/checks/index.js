@@ -626,8 +626,8 @@ const CHECKS = [
                 h.assert(getComputedStyle(star).textShadow !== "none",
                     "选中卡片点亮星或冲突三角缺少字形投影");
             }
-            h.assert(dateStyle.color === getComputedStyle(styleCard.querySelector(".pv-card-name")).color,
-                "第二行颜色与文件名不一致");
+            h.assert(colorMatches(dateStyle.color, t("color.film.card.selected.secondLine.text")),
+                "选中卡片第二行拍摄时间颜色不符");
             const zero = styleCard.querySelector('.pv-card-star[data-rating="0"]');
             if (app.state.toolbar.rating.conflict) {
                 const warning = zero.querySelector(".pv-card-warning");

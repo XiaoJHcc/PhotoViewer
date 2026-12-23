@@ -85,16 +85,24 @@ public static class DesignTokens
     public const uint ColorFilmCardBackground = 0x00000000u;
     /// <summary>color.film.card.badge.foreground（color） FILM-05：大档抖动徽标文字与小档星级数字的颜色。</summary>
     public const uint ColorFilmCardBadgeForeground = 0xFFFFFFFFu;
-    /// <summary>color.film.card.name（color） FILM-05：未选中卡片文件名与第二行文字色。</summary>
+    /// <summary>color.film.card.formatTag.background（color） FILM-05：大小两档未选中卡片行内格式标签半透底色（同文件名色 #EEEEEE 40% 不透明，标签文字做真镂空）。</summary>
+    public const uint ColorFilmCardFormatTagBackground = 0x66EEEEEEu;
+    /// <summary>color.film.card.name（color） FILM-05：未选中卡片文件名文字色。</summary>
     public const uint ColorFilmCardName = 0xFFEEEEEEu;
     /// <summary>color.film.card.secondLine.fill（color） SIM-01：相似度柱状条填充（60% 不透明的清晰蓝）。</summary>
     public const uint ColorFilmCardSecondLineFill = 0x991E90FFu;
+    /// <summary>color.film.card.secondLine.text（color） FILM-05：未选中卡片第二行拍摄时间文字色（同文件名色 #EEEEEE 60% 不透明）。</summary>
+    public const uint ColorFilmCardSecondLineText = 0x99EEEEEEu;
     /// <summary>color.film.card.secondLine.track（color） SIM-04：相似度柱状条槽底色（35% 黑，在未选中与选中底板上均形成清晰凹槽）。</summary>
     public const uint ColorFilmCardSecondLineTrack = 0x59000000u;
     /// <summary>color.film.card.selected.background（color） FILM-05：大小两档当前卡片底板（50% 纯白）。</summary>
     public const uint ColorFilmCardSelectedBackground = 0x80FFFFFFu;
-    /// <summary>color.film.card.selected.name（color） FILM-05：大小两档当前卡片文件名与第二行文字色（纯黑）。</summary>
+    /// <summary>color.film.card.selected.formatTag.background（color） FILM-05：大小两档选中卡片行内格式标签半透底色（同选中文件名色 #000000 40% 不透明，标签文字做真镂空）。</summary>
+    public const uint ColorFilmCardSelectedFormatTagBackground = 0x66000000u;
+    /// <summary>color.film.card.selected.name（color） FILM-05：大小两档当前卡片文件名文字色（纯黑）。</summary>
     public const uint ColorFilmCardSelectedName = 0xFF000000u;
+    /// <summary>color.film.card.selected.secondLine.text（color） FILM-05：大档当前卡片第二行拍摄时间文字色（同选中文件名色 #000000 60% 不透明）。</summary>
+    public const uint ColorFilmCardSelectedSecondLineText = 0x99000000u;
     /// <summary>color.film.card.selected.starShadow（color） FILM-05：大档选中卡片点亮星与冲突三角的投影色（黑 50%）。</summary>
     public const uint ColorFilmCardSelectedStarShadow = 0x80000000u;
     /// <summary>color.film.card.smallBadge.background（color） FILM-05：小档卡片星级角标的胶囊底衬（黑 60%，对齐 iOS 小档卡片）。</summary>
@@ -295,6 +303,20 @@ public static class DesignTokens
     public const double FilmCardClearGlyphSize = 8.0;
     /// <summary>film.card.cornerRadius（pt） FILM-05：大档卡片底板圆角（与缩略图区同心）。</summary>
     public const double FilmCardCornerRadius = 13.0;
+    /// <summary>film.card.formatTag.cornerRadius（pt） FILM-05：大档卡片行内格式标签圆角半径。</summary>
+    public const double FilmCardFormatTagCornerRadius = 2.0;
+    /// <summary>film.card.formatTag.fontSize（pt） FILM-05：大档卡片行内格式标签粗体字号（文字做真镂空）。</summary>
+    public const double FilmCardFormatTagFontSize = 6.0;
+    /// <summary>film.card.formatTag.gap（pt） FILM-05：大档卡片多枚并排行内格式标签之间的间距。</summary>
+    public const double FilmCardFormatTagGap = 1.5;
+    /// <summary>film.card.formatTag.height（pt） FILM-05：大档卡片行内格式标签高度，贴近文件名大写字面视觉高度并在行内垂直居中。</summary>
+    public const double FilmCardFormatTagHeight = 8.0;
+    /// <summary>film.card.formatTag.minWidth（pt） FILM-05：大档卡片行内格式标签最小宽度（等于高度，单字母时呈圆角方标）。</summary>
+    public const double FilmCardFormatTagMinWidth = 8.0;
+    /// <summary>film.card.formatTag.nameGap（pt） FILM-05：大档卡片文件名主体与首枚行内格式标签之间的间距。</summary>
+    public const double FilmCardFormatTagNameGap = 2.5;
+    /// <summary>film.card.formatTag.paddingX（pt） FILM-05：大档卡片行内格式标签左右内边距。</summary>
+    public const double FilmCardFormatTagPaddingX = 2.0;
     /// <summary>film.card.height（pt） FILM-05：大档卡片高。</summary>
     public const double FilmCardHeight = 135.0;
     /// <summary>film.card.infoHeight（pt） FILM-05：大档底部信息区固定高度（4 + 文件名 12 + 2 + 第二行 11 + 2 + 星级行 14 + 底留白 5）。</summary>
@@ -331,6 +353,20 @@ public static class DesignTokens
     public const double FilmCardSmallBadgeInset = 2.0;
     /// <summary>film.card.small.cornerRadius（pt） FILM-05：小档卡片底板圆角（与缩略图区同心）。</summary>
     public const double FilmCardSmallCornerRadius = 10.0;
+    /// <summary>film.card.small.formatTag.cornerRadius（pt） FILM-05：小档卡片行内格式标签圆角半径。</summary>
+    public const double FilmCardSmallFormatTagCornerRadius = 1.5;
+    /// <summary>film.card.small.formatTag.fontSize（pt） FILM-05：小档卡片行内格式标签粗体字号（文字做真镂空）。</summary>
+    public const double FilmCardSmallFormatTagFontSize = 5.5;
+    /// <summary>film.card.small.formatTag.gap（pt） FILM-05：小档卡片多枚并排行内格式标签之间的间距。</summary>
+    public const double FilmCardSmallFormatTagGap = 1.5;
+    /// <summary>film.card.small.formatTag.height（pt） FILM-05：小档卡片行内格式标签高度，贴近小档文件名大写字面视觉高度并在行内垂直居中。</summary>
+    public const double FilmCardSmallFormatTagHeight = 7.0;
+    /// <summary>film.card.small.formatTag.minWidth（pt） FILM-05：小档卡片行内格式标签最小宽度（等于高度，单字母时呈圆角方标）。</summary>
+    public const double FilmCardSmallFormatTagMinWidth = 7.0;
+    /// <summary>film.card.small.formatTag.nameGap（pt） FILM-05：小档卡片文件名主体与首枚行内格式标签之间的间距。</summary>
+    public const double FilmCardSmallFormatTagNameGap = 2.0;
+    /// <summary>film.card.small.formatTag.paddingX（pt） FILM-05：小档卡片行内格式标签左右内边距。</summary>
+    public const double FilmCardSmallFormatTagPaddingX = 1.5;
     /// <summary>film.card.small.height（pt） FILM-05：小档卡片高。</summary>
     public const double FilmCardSmallHeight = 71.0;
     /// <summary>film.card.small.infoHeight（pt） FILM-05：小档底部信息区固定高度（2 + 文件名 11 + 底留白 2）。</summary>

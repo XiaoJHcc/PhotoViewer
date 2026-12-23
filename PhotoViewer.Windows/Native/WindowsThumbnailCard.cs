@@ -1,7 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Effects;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
@@ -9,6 +15,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
@@ -30,7 +37,9 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly Border _loading;
     private readonly TextBlock _placeholder;
     private readonly Border _shakeBadge;
+    private readonly Grid _nameHost;
     private readonly TextBlock _name;
+    private readonly List<Image> _tagImages = [];
     private readonly TextBlock _secondLine;
     private readonly Border _secondLineTrack;
     private readonly Border _secondLineFill;
@@ -48,6 +57,8 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly SolidColorBrush _thumbnailSelectedWellBrush;
     private readonly SolidColorBrush _nameBrush;
     private readonly SolidColorBrush _selectedNameBrush;
+    private readonly SolidColorBrush _secondLineBrush;
+    private readonly SolidColorBrush _selectedSecondLineBrush;
     private readonly Action<ImageFile> _select;
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
@@ -61,6 +72,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private bool _thumbnailBound;
     private bool _refreshPending;
     private bool _ignoreNextStarClick;
+    private double _lastNameScale;
 
     /// <summary>
     /// 创建卡片。
@@ -86,6 +98,8 @@ internal sealed class WindowsThumbnailCard : Grid
         _thumbnailSelectedWellBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmThumbnailSelectedWell));
         _nameBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardName));
         _selectedNameBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSelectedName));
+        _secondLineBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSecondLineText));
+        _selectedSecondLineBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorFilmCardSelectedSecondLineText));
 
         // FILM-05:卡片即实际可见的单层底板,相邻卡片的间距由列表的 StackLayout.Spacing 给出。
         Width = DesignTokens.FilmCardWidth;
@@ -178,6 +192,14 @@ internal sealed class WindowsThumbnailCard : Grid
         };
         content.Children.Add(_photoWell);
 
+        _nameHost = new Grid
+        {
+            Width = DesignTokens.FilmCardNameWidth,
+            Height = DesignTokens.FilmCardNameHeight,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            // 照片底边之后落到文件名顶。
+            Margin = new Thickness(0, nameGap, 0, 0),
+        };
         _name = new TextBlock
         {
             Width = DesignTokens.FilmCardNameWidth,
@@ -188,11 +210,11 @@ internal sealed class WindowsThumbnailCard : Grid
             TextAlignment = TextAlignment.Center,
             LineHeight = DesignTokens.FilmCardNameHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            // 照片底边之后落到文件名顶。
-            Margin = new Thickness(0, nameGap, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        content.Children.Add(_name);
+        _nameHost.Children.Add(_name);
+        content.Children.Add(_nameHost);
 
         _secondLine = new TextBlock
         {
@@ -347,6 +369,18 @@ internal sealed class WindowsThumbnailCard : Grid
 
         Children.Add(_surface);
         PointerPressed += OnCardPressed;
+        Loaded += OnCardLoaded;
+    }
+
+    private void OnCardLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_file == null) return;
+        double scale = XamlRoot?.RasterizationScale > 0 ? XamlRoot.RasterizationScale : 1.0;
+        if (Math.Abs(scale - _lastNameScale) > 0.01)
+        {
+            var isCurrent = _highlightMainImage ? _file.IsCurrentImage : _file.IsCurrent;
+            UpdateNameRow(_file, isCurrent);
+        }
     }
 
     /// <summary>
@@ -398,6 +432,12 @@ internal sealed class WindowsThumbnailCard : Grid
         _lastThumbnail = null;
         _thumbnailBound = false;
         _ignoreNextStarClick = false;
+        _lastNameScale = 0;
+        foreach (var tagImage in _tagImages)
+        {
+            tagImage.Source = null;
+            tagImage.Visibility = Visibility.Collapsed;
+        }
         foreach (var shadow in _starShadows)
         {
             shadow.Opacity = 0f;
@@ -413,8 +453,9 @@ internal sealed class WindowsThumbnailCard : Grid
         }
 
         var file = _file;
-        _name.Text = file.DisplayName;
-        ToolTipService.SetToolTip(_name, file.DisplayName);
+        var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
+        ToolTipService.SetToolTip(_nameHost, file.DisplayName);
+        UpdateNameRow(file, isCurrent);
         var secondLine = _secondLineText ?? ShotTimeText.FormatShortShotTime(file.PhotoDate) ?? string.Empty;
         _secondLine.Text = secondLine;
         ToolTipService.SetToolTip(_secondLine, _secondLineText == null ? ShotTimeText.FormatShotTime(file.PhotoDate) : null);
@@ -425,13 +466,13 @@ internal sealed class WindowsThumbnailCard : Grid
             ? Math.Clamp(_secondLineProgress!.Value, 0, 1) * DesignTokens.FilmCardSecondLineWidth
             : 0;
 
-        var isCurrent = _highlightMainImage ? file.IsCurrentImage : file.IsCurrent;
         _surface.Background = isCurrent ? _cardSelectedBackgroundBrush : _cardBackgroundBrush;
         _photoWell.Background = isCurrent ? _thumbnailSelectedWellBrush : _thumbnailWellBrush;
         var nameBrush = isCurrent ? _selectedNameBrush : _nameBrush;
+        var dateBrush = isCurrent ? _selectedSecondLineBrush : _secondLineBrush;
         _name.Foreground = nameBrush;
-        // 相似面板带进度条时第二行文字压在深蓝柱条上,保持浅色;其余情况随选中态切换。
-        _secondLine.Foreground = hasProgress ? _nameBrush : nameBrush;
+        // 相似面板带进度条时第二行文字压在深蓝柱条上,保持浅色;其余情况随选中态取 60% 拍摄时间色。
+        _secondLine.Foreground = hasProgress ? _nameBrush : dateBrush;
 
         _shakeBadge.Visibility = file.IsShake == true ? Visibility.Visible : Visibility.Collapsed;
         _loading.Visibility = file.IsThumbnailLoading && file.Thumbnail == null
@@ -469,6 +510,200 @@ internal sealed class WindowsThumbnailCard : Grid
                 ? hasConflict ? _starConflictBrush : isCurrent ? _selectedNameBrush : _starClearBrush
                 : on ? _starOnBrush : isCurrent ? _selectedNameBrush : _starOffBrush;
             _starShadows[star].Opacity = isCurrent && (star == 0 ? hasConflict : on) ? 1f : 0f;
+        }
+    }
+
+    /// <summary>
+    /// FILM-05：按共享 <see cref="FilmCardNameLayout"/> 更新文件名主体与行内真镂空格式标签。
+    /// </summary>
+    private void UpdateNameRow(ImageFile file, bool isCurrent)
+    {
+        double scale = XamlRoot?.RasterizationScale > 0 ? XamlRoot.RasterizationScale : 1.0;
+        _lastNameScale = scale;
+        var resolved = FilmCardNameLayout.Resolve(
+            FilmCardTier.Large,
+            file.FileStem,
+            file.FormatNames,
+            text => WindowsFormatTagCache.MeasureText(text, (float)DesignTokens.FilmCardNameFontSize, FontWeights.SemiBold),
+            text => WindowsFormatTagCache.MeasureText(text, (float)DesignTokens.FilmCardFormatTagFontSize, FontWeights.Bold));
+
+        _name.Text = resolved.Stem;
+        if (resolved.TruncateStem)
+        {
+            _name.Width = DesignTokens.FilmCardNameWidth;
+            _name.Margin = new Thickness(0);
+            _name.TextAlignment = TextAlignment.Center;
+            _name.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+        else
+        {
+            // 非截断态采用自然宽避免 DirectWrite 与 XAML TextBlock 字体宽度微小差异触发意外截断。
+            _name.Width = double.NaN;
+            _name.Margin = new Thickness(resolved.StemX, 0, 0, 0);
+            _name.TextAlignment = TextAlignment.Left;
+            _name.TextTrimming = TextTrimming.None;
+        }
+
+        for (int i = 0; i < resolved.Tags.Count; i++)
+        {
+            if (i >= _tagImages.Count)
+            {
+                var image = new Image
+                {
+                    Stretch = Stretch.Fill,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                };
+                _tagImages.Add(image);
+                _nameHost.Children.Add(image);
+            }
+
+            var tag = resolved.Tags[i];
+            var tagImage = _tagImages[i];
+            tagImage.Width = tag.Width;
+            tagImage.Height = tag.Height;
+            tagImage.Margin = new Thickness(tag.X, tag.Y, 0, 0);
+            tagImage.Source = WindowsFormatTagCache.GetTagBitmap(
+                tag.Text, isCurrent, tag.Width, tag.Height,
+                (float)DesignTokens.FilmCardFormatTagFontSize, (float)tag.CornerRadius, scale);
+            tagImage.Visibility = Visibility.Visible;
+        }
+
+        for (int i = resolved.Tags.Count; i < _tagImages.Count; i++)
+        {
+            _tagImages[i].Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// Win2D DirectWrite 文本测量与真 Alpha 镂空格式标签位图缓存（FILM-05）：
+    /// 支持的格式与常用组合标签总量极小，按 (文本, 选中态, 尺寸, DPI) 缓存为紧凑 WriteableBitmap，
+    /// 虚拟化滚动期间零重复渲染开销。
+    /// </summary>
+    private static class WindowsFormatTagCache
+    {
+        private readonly record struct TagKey(
+            string Text,
+            bool Selected,
+            int WidthHalfDip,
+            int HeightHalfDip,
+            int DpiRounded);
+
+        private static readonly Dictionary<TagKey, WriteableBitmap> Cache = [];
+        private static readonly Dictionary<(string Text, int FontSizeDeci, ushort Weight), double> WidthCache = [];
+
+        public static double MeasureText(string text, float fontSize, global::Windows.UI.Text.FontWeight weight)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            var key = (text, (int)Math.Round(fontSize * 10f), weight.Weight);
+            if (WidthCache.TryGetValue(key, out double cached)) return cached;
+            if (WidthCache.Count > 2048) WidthCache.Clear();
+
+            double width;
+            try
+            {
+                var device = CanvasDevice.GetSharedDevice();
+                using var format = CreateTextFormat(fontSize, weight);
+                using var layout = new CanvasTextLayout(device, text, format, 4096f, 256f);
+                width = layout.LayoutBounds.Width;
+            }
+            catch
+            {
+                width = ApproximateWidth(text, fontSize);
+            }
+
+            WidthCache[key] = width;
+            return width;
+        }
+
+        public static WriteableBitmap? GetTagBitmap(
+            string text,
+            bool selected,
+            double widthDip,
+            double heightDip,
+            float fontSize,
+            float cornerRadius,
+            double rasterizationScale)
+        {
+            float dpi = (float)Math.Clamp(rasterizationScale * 96.0, 96.0, 480.0);
+            var key = new TagKey(
+                text,
+                selected,
+                (int)Math.Round(widthDip * 2.0),
+                (int)Math.Round(heightDip * 2.0),
+                (int)Math.Round(dpi));
+            if (Cache.TryGetValue(key, out var existing)) return existing;
+            if (Cache.Count > 256) Cache.Clear();
+
+            try
+            {
+                var device = CanvasDevice.GetSharedDevice();
+                var bgColor = WindowsLayout.Token(selected
+                    ? DesignTokens.ColorFilmCardSelectedFormatTagBackground
+                    : DesignTokens.ColorFilmCardFormatTagBackground);
+                using var bgList = new CanvasCommandList(device);
+                using (var bgDs = bgList.CreateDrawingSession())
+                {
+                    bgDs.FillRoundedRectangle(0f, 0f, (float)widthDip, (float)heightDip, cornerRadius, cornerRadius, bgColor);
+                }
+
+                using var textList = new CanvasCommandList(device);
+                using (var textDs = textList.CreateDrawingSession())
+                {
+                    using var format = CreateTextFormat(fontSize, FontWeights.Bold);
+                    using var layout = new CanvasTextLayout(device, text, format, (float)widthDip * 2f, (float)heightDip * 2f);
+                    var bounds = layout.DrawBounds;
+                    float drawX = (float)((widthDip - bounds.Width) / 2.0 - bounds.X);
+                    float drawY = (float)((heightDip - bounds.Height) / 2.0 - bounds.Y);
+                    textDs.DrawTextLayout(layout, drawX, drawY, Color.FromArgb(255, 0, 0, 0));
+                }
+
+                // FILM-05：使用 Win2D CompositeEffect(CanvasComposite.DestinationOut) 将粗体标签文字从半透底中真镂空。
+                using var knockout = new CompositeEffect
+                {
+                    Mode = CanvasComposite.DestinationOut,
+                    Sources = { bgList, textList },
+                };
+                using var target = new CanvasRenderTarget(device, (float)widthDip, (float)heightDip, dpi);
+                using (var ds = target.CreateDrawingSession())
+                {
+                    ds.Clear(Color.FromArgb(0, 0, 0, 0));
+                    ds.DrawImage(knockout);
+                }
+
+                int pxW = (int)target.SizeInPixels.Width;
+                int pxH = (int)target.SizeInPixels.Height;
+                if (pxW <= 0 || pxH <= 0) return null;
+                byte[] pixels = target.GetPixelBytes();
+                var bitmap = new WriteableBitmap(pxW, pxH);
+                using var stream = bitmap.PixelBuffer.AsStream();
+                stream.Write(pixels, 0, pixels.Length);
+                bitmap.Invalidate();
+                Cache[key] = bitmap;
+                return bitmap;
+            }
+            catch (Exception ex)
+            {
+                NativeStartupLog.Fail($"格式标签渲染失败({text})", ex);
+                return null;
+            }
+        }
+
+        private static CanvasTextFormat CreateTextFormat(float fontSize, global::Windows.UI.Text.FontWeight weight) => new()
+        {
+            FontFamily = "Segoe UI",
+            FontSize = fontSize,
+            FontWeight = weight,
+            WordWrapping = CanvasWordWrapping.NoWrap,
+        };
+
+        private static double ApproximateWidth(string text, float fontSize)
+        {
+            double total = 0;
+            foreach (char ch in text)
+                total += ch > 0xFF ? fontSize : fontSize * 0.58;
+            return total;
         }
     }
 

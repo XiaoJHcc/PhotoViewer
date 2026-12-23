@@ -23,9 +23,12 @@
     background: var(--pv-color-film-card-selected-background);
 }
 
-.pv-card-surface.is-current .pv-card-name,
-.pv-card-surface.is-current .pv-card-date {
+.pv-card-surface.is-current .pv-card-name {
     color: var(--pv-color-film-card-selected-name);
+}
+
+.pv-card-surface.is-current .pv-card-date {
+    color: var(--pv-color-film-card-selected-secondLine-text);
 }
 
 .pv-card-well {
@@ -72,11 +75,34 @@
     color: var(--pv-color-film-card-name);
     font-size: var(--pv-film-card-name-fontSize);
     font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
+    line-height: var(--pv-film-card-name-height);
+    overflow: hidden;
+}
+
+.pv-card-name-stem {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    text-align: left;
     white-space: nowrap;
+}
+
+.pv-card-name-stem.is-truncated {
+    text-align: center;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.pv-card-name-tags {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.pv-card-format-tag {
+    position: absolute;
+    display: block;
+    pointer-events: none;
 }
 
 .pv-card-second {
@@ -87,8 +113,8 @@
 .pv-card-date {
     position: absolute;
     inset: 0;
-    /* FILM-05：第二行与文件名同色、粗体。 */
-    color: var(--pv-color-film-card-name);
+    /* FILM-05：第二行拍摄时间粗体，随文字色 60% 不透明弱化。 */
+    color: var(--pv-color-film-card-secondLine-text);
     font-size: var(--pv-film-card-secondLine-fontSize);
     font-weight: 700;
     line-height: 1.2;
@@ -264,7 +290,7 @@
 /* FILM-05：小档卡片只有照片区、星级角标、文件名与圆形抖动点。 */
 .pv-card-small .pv-card-name {
     font-size: var(--pv-film-card-small-name-fontSize);
-    line-height: 1.1;
+    line-height: var(--pv-film-card-small-name-height);
 }
 
 /* FILM-05：小档卡片星级角标带半透明黑胶囊底衬，圆角为胶囊高的一半以与缩略图同心。 */

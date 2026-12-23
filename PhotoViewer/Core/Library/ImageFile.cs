@@ -7,6 +7,7 @@ using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
 using ReactiveUI;
 
@@ -186,6 +187,7 @@ public partial class ImageFile : ReactiveObject
             _group = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(DisplayName));
+            this.RaisePropertyChanged(nameof(FormatNames));
             this.RaisePropertyChanged(nameof(Rating));
             this.RaisePropertyChanged(nameof(RatingState));
             this.RaisePropertyChanged(nameof(HasRatingConflict));
@@ -193,6 +195,36 @@ public partial class ImageFile : ReactiveObject
     }
 
     public string DisplayName => Group?.DisplayName ?? Name;
+
+    /// <summary>去掉最后一个扩展名后的文件名主体（无扩展名或仅扩展名时回退原文件名，供 FILM-05 卡片展示）。</summary>
+    public string FileStem
+    {
+        get
+        {
+            var stem = Path.GetFileNameWithoutExtension(Name);
+            return string.IsNullOrEmpty(stem) ? Name : stem;
+        }
+    }
+
+    /// <summary>
+    /// 卡片格式标签所需的规范格式标题列表（全大写，按格式优先级排序并去重）。
+    /// 有同名合并组时取组级格式集合；未参与分组时按自身扩展名从 <see cref="SettingsCatalog.FileFormats"/> 解析。
+    /// </summary>
+    public IReadOnlyList<string> FormatNames
+    {
+        get
+        {
+            if (Group != null) return Group.FormatNames;
+            var ext = Path.GetExtension(Name);
+            if (string.IsNullOrEmpty(ext)) return Array.Empty<string>();
+            foreach (var format in SettingsCatalog.FileFormats)
+            {
+                if (format.Extensions.Any(item => string.Equals(item, ext, StringComparison.OrdinalIgnoreCase)))
+                    return [format.DisplayName.ToUpperInvariant()];
+            }
+            return Array.Empty<string>();
+        }
+    }
 
     /// <summary>
     /// 所属组的实际评分来源是否冲突，包含内嵌、已有 sidecar、协议源与已入库的数据库来源。

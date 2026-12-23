@@ -933,8 +933,9 @@ internal static class NativeMainLayoutAcceptance
             DesignTokens.FilmCardSecondLineWidth, DesignTokens.FilmCardSecondLineHeight), $"{scope} 第 {index} 卡日期");
         RequireFrame(shake.Frame, new CGRect(shakeX, shakeY, badgeSize, badgeSize), $"{scope} 第 {index} 卡抖动徽标");
         uint textColor = selected ? DesignTokens.ColorFilmCardSelectedName : DesignTokens.ColorFilmCardName;
+        uint dateColor = selected ? DesignTokens.ColorFilmCardSelectedSecondLineText : DesignTokens.ColorFilmCardSecondLineText;
         RequireTextColor(name, textColor, $"{scope} 第 {index} 卡文件名颜色");
-        RequireTextColor(date, textColor, $"{scope} 第 {index} 卡第二行颜色");
+        RequireTextColor(date, dateColor, $"{scope} 第 {index} 卡第二行颜色");
         if (shake is not MacThumbnailItem.ShakeBadgeView shakeBadge)
             throw new InvalidOperationException($"{scope} 第 {index} 卡抖动徽标类型不符：{shake.GetType().Name}");
         var ink = shakeBadge.InkRect;

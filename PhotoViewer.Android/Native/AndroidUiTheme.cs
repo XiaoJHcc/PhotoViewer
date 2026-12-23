@@ -37,10 +37,14 @@ internal static class AndroidUiTheme
     internal static readonly Color CardBackground = FromToken(DesignTokens.ColorFilmCardBackground);
     /// <summary>胶片卡片选中底色（FILM-05）：<c>color.film.card.selected.background</c>。</summary>
     internal static readonly Color CardSelectedBackground = FromToken(DesignTokens.ColorFilmCardSelectedBackground);
-    /// <summary>胶片卡片未选中文件名与第二行文字色（FILM-05）：<c>color.film.card.name</c>。</summary>
+    /// <summary>胶片卡片未选中文件名文字色（FILM-05）：<c>color.film.card.name</c>。</summary>
     internal static readonly Color CardName = FromToken(DesignTokens.ColorFilmCardName);
-    /// <summary>胶片卡片选中文件名与第二行文字色（FILM-05）：<c>color.film.card.selected.name</c>。</summary>
+    /// <summary>胶片卡片选中文件名文字色（FILM-05）：<c>color.film.card.selected.name</c>。</summary>
     internal static readonly Color CardSelectedName = FromToken(DesignTokens.ColorFilmCardSelectedName);
+    /// <summary>胶片卡片未选中第二行拍摄时间文字色（FILM-05）：<c>color.film.card.secondLine.text</c>。</summary>
+    internal static readonly Color CardSecondLineText = FromToken(DesignTokens.ColorFilmCardSecondLineText);
+    /// <summary>胶片卡片选中第二行拍摄时间文字色（FILM-05）：<c>color.film.card.selected.secondLine.text</c>。</summary>
+    internal static readonly Color CardSelectedSecondLineText = FromToken(DesignTokens.ColorFilmCardSelectedSecondLineText);
     /// <summary>大档选中卡片点亮星与冲突三角的投影色（FILM-05）：<c>color.film.card.selected.starShadow</c>。</summary>
     internal static readonly Color CardSelectedStarShadow = FromToken(DesignTokens.ColorFilmCardSelectedStarShadow);
     /// <summary>主文字。</summary>

@@ -2456,8 +2456,11 @@ internal static class iOSNativeLayoutCheck
         uint nameToken = cell.IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName;
+        uint dateToken = cell.IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedSecondLineText
+            : DesignTokens.ColorFilmCardSecondLineText;
         RequireColor(name.TextColor, nameToken, $"{context} 文件名颜色");
-        if (secondLine != null) RequireColor(secondLine.TextColor, nameToken, $"{context} 第二行颜色");
+        if (secondLine != null) RequireColor(secondLine.TextColor, dateToken, $"{context} 第二行颜色");
         if (cell.Tier == FilmCardTier.Large)
         {
             bool conflict = cell.BoundFile?.HasRatingConflict == true;

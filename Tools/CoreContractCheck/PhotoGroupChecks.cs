@@ -40,6 +40,15 @@ internal static class PhotoGroupChecks
         c.Equal("隐藏 RAW 回映射代表", jpg, map.RepresentativeFor(raw));
         c.True("显示名包含伴侣格式", group.DisplayName.Contains("HEIF", StringComparison.Ordinal)
             && group.DisplayName.Contains("RAW", StringComparison.Ordinal));
+        c.True("组格式列表按优先级去重全大写", group.FormatNames.SequenceEqual(new[] { "JPG", "HEIF", "RAW" }));
+        c.Equal("文件名主体去掉最后扩展名", "a", jpg.FileStem);
+        c.True("文件 FormatNames 继承所属组", jpg.FormatNames.SequenceEqual(new[] { "JPG", "HEIF", "RAW" }));
+        var standaloneWebp = new ImageFile(new LocalFileRef(Path.Combine(root, "solo.v2.webp")));
+        c.Equal("多点号文件名仅去掉最后扩展名", "solo.v2", standaloneWebp.FileStem);
+        c.True("未分组文件按目录格式解析全大写标题", standaloneWebp.FormatNames.SequenceEqual(new[] { "WEBP" }));
+        var noExt = new ImageFile(new LocalFileRef(Path.Combine(root, "README")));
+        c.Equal("无扩展名文件主体保持原名", "README", noExt.FileStem);
+        c.Equal("无扩展名文件格式列表为空", 0, noExt.FormatNames.Count);
 
         jpg.UpdateCachedRating(4);
         raw.UpdateCachedRating(2);

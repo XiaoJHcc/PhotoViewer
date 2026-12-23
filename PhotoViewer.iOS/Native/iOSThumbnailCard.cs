@@ -43,6 +43,12 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private static readonly UIFont SmallNameFont =
         UIFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardSmallNameFontSize, UIFontWeight.Semibold)
         ?? throw new InvalidOperationException("系统字体不可用");
+    private static readonly UIFont LargeTagFont =
+        UIFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardFormatTagFontSize, UIFontWeight.Bold)
+        ?? throw new InvalidOperationException("系统字体不可用");
+    private static readonly UIFont SmallTagFont =
+        UIFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardSmallFormatTagFontSize, UIFontWeight.Bold)
+        ?? throw new InvalidOperationException("系统字体不可用");
     private static readonly UIFont BadgeDigitFont =
         UIFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardSmallBadgeFontSize, UIFontWeight.Bold)
         ?? throw new InvalidOperationException("系统字体不可用");
@@ -52,7 +58,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     private UIImageView _thumbnail = null!;
     private UIImageView _placeholder = null!;
     private UIActivityIndicatorView _progress = null!;
-    private UILabel _name = null!;
+    private CardNameLabel _name = null!;
     private UILabel _date = null!;
     private UIView _secondLineBar = null!;
     private UIView _secondLineFill = null!;
@@ -162,9 +168,15 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         {
             HidesWhenStopped = true,
         };
-        _name = Label(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardNameY,
-            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight),
-            DesignTokens.FilmCardNameFontSize, UIFontWeight.Semibold);
+        _name = new CardNameLabel(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight))
+        {
+            Font = LargeNameFont,
+            TextColor = iOSColors.FromToken(DesignTokens.ColorFilmCardName),
+            TextAlignment = UITextAlignment.Center,
+            LineBreakMode = UILineBreakMode.TailTruncation,
+            BackgroundColor = UIColor.Clear,
+        };
         _date = Label(new CGRect(DesignTokens.FilmCardThumbInset, DesignTokens.FilmCardSecondLineY,
             SecondLineWidth, DesignTokens.FilmCardSecondLineHeight),
             DesignTokens.FilmCardSecondLineFontSize, UIFontWeight.Bold);
@@ -338,7 +350,6 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
     {
         if (_file == null) return;
         bool small = _tier == FilmCardTier.Small;
-        _name.Text = _file.DisplayName;
         _date.Text = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
         _secondLineBar.Hidden = small || _secondLineProgress == null;
         _date.Hidden = small;
@@ -354,8 +365,17 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         var textColor = iOSColors.FromToken(IsHighlighted
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName);
-        _name.TextColor = textColor;
-        _date.TextColor = textColor;
+        var tagColor = iOSColors.FromToken(IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedFormatTagBackground
+            : DesignTokens.ColorFilmCardFormatTagBackground);
+        _name.Update(_tier, _file.DisplayName, _file.FileStem, _file.FormatNames,
+            small ? SmallNameFont : LargeNameFont,
+            small ? SmallTagFont : LargeTagFont,
+            textColor, tagColor);
+        var dateColor = iOSColors.FromToken(IsHighlighted
+            ? DesignTokens.ColorFilmCardSelectedSecondLineText
+            : DesignTokens.ColorFilmCardSecondLineText);
+        _date.TextColor = _secondLineProgress == null ? dateColor : iOSColors.FromToken(DesignTokens.ColorFilmCardName);
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;
         if (loading) _progress.StartAnimating();
@@ -615,6 +635,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _secondLineText = null;
         _secondLineProgress = null;
         _selectByDisplayedImage = false;
+        _name.Clear();
         foreach (var glyph in _stars) glyph.Layer.ShadowOpacity = 0f;
     }
 
@@ -632,6 +653,135 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
             _lastThumbnail = null;
         }
         base.Dispose(disposing);
+    }
+
+    /// <summary>
+    /// FILM-05：胶片卡片文件名主体与行内格式标签自绘标签（保留 UILabel 身份与完整 DisplayName 供读屏与布局验收核对）。
+    /// 标签底色随文字色半透，文字使用 CoreGraphics TransparencyLayer + DestinationOut 实现真 Alpha 镂空。
+    /// </summary>
+    private sealed class CardNameLabel(CGRect frame) : UILabel(frame)
+    {
+        private UIFont _tagFont = LargeTagFont;
+        private UIColor _tagBackground = iOSColors.FromToken(DesignTokens.ColorFilmCardFormatTagBackground);
+        private FilmCardNameResult _layout;
+
+        public void Clear()
+        {
+            Text = "";
+            AccessibilityLabel = "";
+            _layout = default;
+            SetNeedsDisplay();
+        }
+
+        public void Update(FilmCardTier tier, string displayName, string stem, IReadOnlyList<string> formatNames,
+            UIFont nameFont, UIFont tagFont, UIColor textColor, UIColor tagBackground)
+        {
+            Text = displayName;
+            AccessibilityLabel = displayName;
+            Font = nameFont;
+            TextColor = textColor;
+            _tagFont = tagFont;
+            _tagBackground = tagBackground;
+            _layout = FilmCardNameLayout.Resolve(
+                tier,
+                stem,
+                formatNames,
+                text => MeasureWidth(text, nameFont),
+                text => MeasureWidth(text, tagFont));
+            SetNeedsDisplay();
+        }
+
+        public override void DrawText(CGRect rect)
+        {
+            var ctx = UIGraphics.GetCurrentContext();
+            if (ctx == null)
+            {
+                base.DrawText(rect);
+                return;
+            }
+            ctx.SaveState();
+            ctx.TranslateCTM(0, Bounds.Height);
+            ctx.ScaleCTM(1, -1);
+
+            var nameFont = Font ?? LargeNameFont;
+            var nameColor = TextColor ?? iOSColors.FromToken(DesignTokens.ColorFilmCardName);
+            var nameAttrs = new UIStringAttributes { Font = nameFont, ForegroundColor = nameColor };
+
+            if (!string.IsNullOrEmpty(_layout.Stem))
+            {
+                using var attr = new NSAttributedString(_layout.Stem, nameAttrs);
+                using var baseLine = new CTLine(attr);
+                CTLine? truncated = null;
+                try
+                {
+                    CTLine drawLine = baseLine;
+                    double drawX = _layout.StemX;
+                    if (_layout.TruncateStem)
+                    {
+                        using var ellipsisAttr = new NSAttributedString("…", nameAttrs);
+                        using var ellipsisLine = new CTLine(ellipsisAttr);
+                        truncated = baseLine.GetTruncatedLine((double)Bounds.Width, CTLineTruncation.End, ellipsisLine);
+                        if (truncated != null) drawLine = truncated;
+                        double w = drawLine.GetTypographicBounds(out _, out _, out _);
+                        drawX = Math.Max(0, ((double)Bounds.Width - w) / 2);
+                    }
+                    drawLine.GetTypographicBounds(out var ascent, out var descent, out _);
+                    double baselineY = ((double)Bounds.Height - (double)ascent + (double)descent) / 2;
+                    ctx.SaveState();
+                    ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+                    ctx.TextPosition = new CGPoint(drawX, baselineY);
+                    drawLine.Draw(ctx);
+                    ctx.RestoreState();
+                }
+                finally
+                {
+                    truncated?.Dispose();
+                }
+            }
+
+            if (_layout.Tags.Count > 0)
+            {
+                var tagAttrs = new UIStringAttributes { Font = _tagFont, ForegroundColor = UIColor.Black };
+                foreach (var tag in _layout.Tags)
+                {
+                    var tagRect = new CGRect(
+                        tag.X,
+                        (double)Bounds.Height - tag.Y - tag.Height,
+                        tag.Width,
+                        tag.Height);
+                    ctx.SaveState();
+                    ctx.ClipToRect(tagRect);
+                    ctx.BeginTransparencyLayer();
+                    using (var path = CGPath.FromRoundedRect(tagRect, (nfloat)tag.CornerRadius, (nfloat)tag.CornerRadius))
+                    {
+                        ctx.AddPath(path);
+                        ctx.SetFillColor(_tagBackground.CGColor);
+                        ctx.FillPath();
+                    }
+                    ctx.SetBlendMode(CGBlendMode.DestinationOut);
+                    using var tagAttr = new NSAttributedString(tag.Text, tagAttrs);
+                    using var tagLine = new CTLine(tagAttr);
+                    var glyphBounds = tagLine.GetBounds(CTLineBoundsOptions.UseGlyphPathBounds);
+                    ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+                    ctx.TextPosition = new CGPoint(
+                        tagRect.X + (tagRect.Width - glyphBounds.Width) / 2 - glyphBounds.X,
+                        tagRect.Y + (tagRect.Height - glyphBounds.Height) / 2 - glyphBounds.Y);
+                    tagLine.Draw(ctx);
+                    ctx.EndTransparencyLayer();
+                    ctx.RestoreState();
+                }
+            }
+
+            ctx.RestoreState();
+        }
+
+        private static double MeasureWidth(string text, UIFont font)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            using var attr = new NSAttributedString(text, new UIStringAttributes { Font = font });
+            using var line = new CTLine(attr);
+            return line.GetTypographicBounds(out _, out _, out _);
+        }
     }
 
     /// <summary>按 CoreText 字形墨迹边界居中的圆角徽标标签，避免系统字体行盒上下留白不对称导致偏心。</summary>

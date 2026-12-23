@@ -319,6 +319,75 @@ internal static class FilmCardGeometryChecks
             longCount, longStart, smallStepHorizontal, 0, 402);
         c.True("小档复用旧可见范围：402 宽内按首项起点与步长覆盖首末项",
             first == expectedFirst && last == expectedLast, $"{first}–{last}");
+
+        VerifyNameAndFormatTags(c);
+    }
+
+    private static void VerifyNameAndFormatTags(Checks c)
+    {
+        c.Section("FILM-05 卡片文件名主体与行内格式标签自适应排版");
+        Func<string, double> measureName = text => text.Length * 6.0;
+        Func<string, double> measureTag = text => text.Length * 3.5;
+
+        // 1. 单文件：完整 → 单字母 → 仅完整文件名 → 尾部省略
+        var fullSingle = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC01234", ["JPG"], measureName, measureTag);
+        c.Equal("单文件常规宽度使用完整标签", FilmCardTagMode.Full, fullSingle.TagMode);
+        c.True("单文件完整标签文案为 JPG", fullSingle.Tags.Select(t => t.Text).SequenceEqual(["JPG"]));
+        c.True("单文件整体在槽内水平居中",
+            Near(fullSingle.StemX, (DesignTokens.FilmCardNameWidth - fullSingle.TotalWidth) / 2));
+        c.True("行内标签垂直居中于文件名行",
+            Near(fullSingle.Tags[0].Y, (DesignTokens.FilmCardNameHeight - DesignTokens.FilmCardFormatTagHeight) / 2));
+
+        var abbrSingle = FilmCardNameLayout.Resolve(FilmCardTier.Large, "12345678901", ["JPG"], measureName, measureTag);
+        c.Equal("完整标签超宽降级为单字母标签", FilmCardTagMode.Abbreviated, abbrSingle.TagMode);
+        c.True("单字母标签文案为 J", abbrSingle.Tags.Select(t => t.Text).SequenceEqual(["J"]));
+        c.True("单字母标签宽度不小于最小宽", abbrSingle.Tags[0].Width >= DesignTokens.FilmCardFormatTagMinWidth - Epsilon);
+
+        var stemOnly = FilmCardNameLayout.Resolve(FilmCardTier.Large, "1234567890123", ["JPG"], measureName, measureTag);
+        c.Equal("单字母也超宽时隐藏标签", FilmCardTagMode.None, stemOnly.TagMode);
+        c.Equal("隐藏标签时无标签项", 0, stemOnly.Tags.Count);
+        c.True("主体自身不超宽时不省略", !stemOnly.TruncateStem);
+
+        var truncated = FilmCardNameLayout.Resolve(FilmCardTier.Large, "123456789012345", ["JPG"], measureName, measureTag);
+        c.Equal("主体超宽时隐藏标签", FilmCardTagMode.None, truncated.TagMode);
+        c.True("主体自身超宽才尾部省略", truncated.TruncateStem);
+        c.True("省略态占满文件名槽宽", Near(truncated.StemX, 0) && Near(truncated.StemWidth, DesignTokens.FilmCardNameWidth));
+
+        // 2. 同名合并组：完整并排 → 单字母并排 → 常用紧凑单标签（随格式优先级）→ 隐藏
+        var mergedFull = FilmCardNameLayout.Resolve(FilmCardTier.Large, "A001", ["JPG", "RAW"], measureName, measureTag);
+        c.Equal("短名合并组完整并排", FilmCardTagMode.Full, mergedFull.TagMode);
+        c.True("完整并排顺序随优先级", mergedFull.Tags.Select(t => t.Text).SequenceEqual(["JPG", "RAW"]));
+
+        var mergedAbbr = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC012345", ["JPG", "RAW"], measureName, measureTag);
+        c.Equal("中长合并组降级单字母并排", FilmCardTagMode.Abbreviated, mergedAbbr.TagMode);
+        c.True("单字母并排为 J、R", mergedAbbr.Tags.Select(t => t.Text).SequenceEqual(["J", "R"]));
+
+        Func<string, double> compactStemWidth = _ => 61.5;
+        var mergedCompactJr = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["JPG", "RAW"], compactStemWidth, measureTag);
+        c.Equal("单字母并排超宽降级常用紧凑单标签", FilmCardTagMode.Compact, mergedCompactJr.TagMode);
+        c.True("JPG 优先输出 J+R", mergedCompactJr.Tags.Select(t => t.Text).SequenceEqual(["J+R"]));
+
+        var mergedCompactRj = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["RAW", "JPG"], compactStemWidth, measureTag);
+        c.Equal("RAW 优先命中常用紧凑单标签", FilmCardTagMode.Compact, mergedCompactRj.TagMode);
+        c.True("RAW 优先输出 R+J", mergedCompactRj.Tags.Select(t => t.Text).SequenceEqual(["R+J"]));
+
+        var mergedCompactRh = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["RAW", "HEIF"], compactStemWidth, measureTag);
+        c.Equal("RAW+HEIF 命中常用紧凑单标签", FilmCardTagMode.Compact, mergedCompactRh.TagMode);
+        c.True("RAW 优先输出 R+H", mergedCompactRh.Tags.Select(t => t.Text).SequenceEqual(["R+H"]));
+
+        var nonCommon = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["JPG", "PNG"], compactStemWidth, measureTag);
+        c.Equal("非常用双格式无紧凑单标签且不退化为单字母", FilmCardTagMode.None, nonCommon.TagMode);
+        c.True("非常用双格式隐藏标签时仍完整显示主体", !nonCommon.TruncateStem);
+
+        // 3. 小档卡片与无格式文件
+        var smallFull = FilmCardNameLayout.Resolve(FilmCardTier.Small, "P001", ["PNG"], measureName, measureTag);
+        c.Equal("小档短名支持完整标签", FilmCardTagMode.Full, smallFull.TagMode);
+        c.True("小档标签垂直居中", Near(smallFull.Tags[0].Y,
+            (DesignTokens.FilmCardSmallNameHeight - DesignTokens.FilmCardSmallFormatTagHeight) / 2));
+
+        var noFormat = FilmCardNameLayout.Resolve(FilmCardTier.Large, "README", Array.Empty<string>(), measureName, measureTag);
+        c.Equal("无格式列表不显示标签", FilmCardTagMode.None, noFormat.TagMode);
+        c.True("无格式列表主体完整居中", !noFormat.TruncateStem);
     }
 
     private static bool Near(double first, double second) => Math.Abs(first - second) <= Epsilon;

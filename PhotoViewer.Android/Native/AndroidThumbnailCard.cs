@@ -89,6 +89,8 @@ internal sealed class AndroidThumbnailCard : View
     private bool _showRating = true;
     private FilmCardTier _tier = FilmCardTier.Large;
     private readonly Paint _smallNamePaint;
+    private readonly Paint _tagBgPaint;
+    private readonly Paint _tagTextPaint;
     private readonly Paint _smallBadgePaint;
     private readonly Paint _smallBadgeCapsulePaint;
     private readonly Paint _smallStarPaint;
@@ -175,6 +177,9 @@ internal sealed class AndroidThumbnailCard : View
         _conflictPaint.TextSize = AndroidUiTheme.Dp(context, DesignTokens.FilmCardStarFontSize);
         if (AndroidUiTheme.IconTypeface(context) is { } iconTypeface) _conflictPaint.SetTypeface(iconTypeface);
         _smallNamePaint = AndroidUiTheme.TextPaint(context, DesignTokens.FilmCardSmallNameFontSize, AndroidUiTheme.TextPrimary, bold: true);
+        _tagBgPaint = AndroidUiTheme.Paint(AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardFormatTagBackground));
+        _tagTextPaint = AndroidUiTheme.TextPaint(context, DesignTokens.FilmCardFormatTagFontSize, Color.Black, bold: true);
+        _tagTextPaint.SetXfermode(new PorterDuffXfermode(PorterDuff.Mode.DstOut));
         _smallBadgePaint = AndroidUiTheme.TextPaint(context, DesignTokens.FilmCardSmallBadgeFontSize, Color.White, bold: true);
         _smallBadgeCapsulePaint = AndroidUiTheme.Paint(
             AndroidUiTheme.FromToken(DesignTokens.ColorFilmCardSmallBadgeBackground));
@@ -324,15 +329,16 @@ internal sealed class AndroidThumbnailCard : View
         }
         canvas.Restore();
 
-        // 文件名 / 第二行：与照片区同宽并水平居中，文字色随选中态切换。
+        // 文件名 / 第二行：与照片区同宽并水平居中，文字色随选中态切换；扩展名拆为行内真镂空标签（FILM-05）。
         var nameColor = selected ? AndroidUiTheme.CardSelectedName : AndroidUiTheme.CardName;
+        var dateColor = selected ? AndroidUiTheme.CardSelectedSecondLineText : AndroidUiTheme.CardSecondLineText;
         _textPaint.Color = nameColor;
-        _datePaint.Color = nameColor;
+        _datePaint.Color = _secondLineProgress.HasValue ? AndroidUiTheme.CardName : dateColor;
         double contentLeft = DesignTokens.FilmCardThumbInset;
         double contentCenterX = contentLeft + DesignTokens.FilmCardNameWidth / 2;
-        AndroidUiTheme.DrawCentered(canvas, _file.DisplayName, _textPaint, (float)(contentCenterX * d),
-            BaselineInBox(_textPaint, DesignTokens.FilmCardNameY, DesignTokens.FilmCardNameHeight, d),
-            (float)(DesignTokens.FilmCardNameWidth * d));
+        var nameFrame = new LayoutRect(contentLeft, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight);
+        DrawNameWithFormatTags(canvas, FilmCardTier.Large, _file, selected, _textPaint, nameFrame, d);
         var secondLineRect = new RectF((float)(contentLeft * d), (float)(DesignTokens.FilmCardSecondLineY * d),
             (float)((contentLeft + DesignTokens.FilmCardSecondLineWidth) * d),
             (float)((DesignTokens.FilmCardSecondLineY + DesignTokens.FilmCardSecondLineHeight) * d));
@@ -551,14 +557,62 @@ internal sealed class AndroidThumbnailCard : View
             canvas.DrawOval(ToRectF(shakeFrame, d), dotPaint);
         }
 
-        // 文件名：单行、半粗、尾部截断，与照片区同宽并水平居中。
+        // 文件名：单行、半粗、尾部截断，与照片区同宽并水平居中；空间足够时附加行内真镂空格式标签（FILM-05）。
         _smallNamePaint.TextSize = AndroidUiTheme.Sp(Context!, DesignTokens.FilmCardSmallNameFontSize);
         _smallNamePaint.Color = selected ? AndroidUiTheme.CardSelectedName : AndroidUiTheme.CardName;
-        AndroidUiTheme.DrawCentered(canvas, file.DisplayName, _smallNamePaint,
-            (float)((nameFrame.X + nameFrame.Width / 2) * d),
-            BaselineInBox(_smallNamePaint, nameFrame.Y, nameFrame.Height, d),
-            (float)(nameFrame.Width * d));
+        DrawNameWithFormatTags(canvas, FilmCardTier.Small, file, selected, _smallNamePaint, nameFrame, d);
         canvas.Restore();
+    }
+
+    /// <summary>
+    /// FILM-05：按共享 <see cref="FilmCardNameLayout"/> 绘制文件名主体与行内真镂空格式标签（PorterDuff DstOut）。
+    /// </summary>
+    private void DrawNameWithFormatTags(Canvas canvas, FilmCardTier tier, ImageFile file, bool selected,
+        Paint namePaint, LayoutRect nameFrame, float density)
+    {
+        var metrics = FilmCardNameMetrics.ForTier(tier);
+        _tagBgPaint.Color = AndroidUiTheme.FromToken(selected
+            ? DesignTokens.ColorFilmCardSelectedFormatTagBackground
+            : DesignTokens.ColorFilmCardFormatTagBackground);
+        _tagTextPaint.TextSize = AndroidUiTheme.Sp(Context!, metrics.TagFontSize);
+        var resolved = FilmCardNameLayout.Resolve(
+            metrics,
+            file.FileStem,
+            file.FormatNames,
+            text => string.IsNullOrEmpty(text) ? 0 : namePaint.MeasureText(text) / density,
+            text => string.IsNullOrEmpty(text) ? 0 : _tagTextPaint.MeasureText(text) / density);
+
+        float baseline = BaselineInBox(namePaint, nameFrame.Y, nameFrame.Height, density);
+        if (resolved.TruncateStem)
+        {
+            AndroidUiTheme.DrawCentered(canvas, resolved.Stem, namePaint,
+                (float)((nameFrame.X + nameFrame.Width / 2) * density),
+                baseline,
+                (float)(nameFrame.Width * density));
+        }
+        else if (!string.IsNullOrEmpty(resolved.Stem))
+        {
+            var prevAlign = namePaint.TextAlign;
+            namePaint.TextAlign = Paint.Align.Left;
+            canvas.DrawText(resolved.Stem, (float)((nameFrame.X + resolved.StemX) * density), baseline, namePaint);
+            namePaint.TextAlign = prevAlign;
+        }
+
+        if (resolved.Tags.Count == 0) return;
+        foreach (var tag in resolved.Tags)
+        {
+            var rect = new RectF(
+                (float)((nameFrame.X + tag.X) * density),
+                (float)((nameFrame.Y + tag.Y) * density),
+                (float)((nameFrame.X + tag.X + tag.Width) * density),
+                (float)((nameFrame.Y + tag.Y + tag.Height) * density));
+            var layerBounds = new RectF(rect.Left - 1f, rect.Top - 1f, rect.Right + 1f, rect.Bottom + 1f);
+            float radius = (float)(tag.CornerRadius * density);
+            int save = canvas.SaveLayer(layerBounds, null);
+            canvas.DrawRoundRect(rect, radius, radius, _tagBgPaint);
+            AndroidUiTheme.DrawTextInkCentered(canvas, tag.Text, _tagTextPaint, rect.CenterX(), rect.CenterY());
+            canvas.RestoreToCount(save);
+        }
     }
 
     /// <summary>dp 矩形转像素矩形（小档绘制共用）。</summary>

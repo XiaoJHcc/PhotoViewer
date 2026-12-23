@@ -17,7 +17,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private NSImageView _thumbnail = null!;
     private NSImageView _placeholder = null!;
     private NSProgressIndicator _progress = null!;
-    private NSTextField _name = null!;
+    private CardNameField _name = null!;
     private NSTextField _date = null!;
     private NSView _secondLineBar = null!;
     private NSView _secondLineFill = null!;
@@ -106,12 +106,14 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
             thumbInset + (thumbSize - loadingSize) / 2,
             loadingSize, loadingSize))
         { Style = NSProgressIndicatorStyle.Spinning, Indeterminate = true };
-        _name = Label(new CGRect(thumbInset, DesignTokens.FilmCardNameY,
-            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight), DesignTokens.FilmCardNameFontSize);
+        var nameFont = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardNameFontSize, NSFontWeight.Semibold)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        var tagFont = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardFormatTagFontSize, NSFontWeight.Bold)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        _name = new CardNameField(new CGRect(thumbInset, DesignTokens.FilmCardNameY,
+            DesignTokens.FilmCardNameWidth, DesignTokens.FilmCardNameHeight), nameFont, tagFont);
         _date = Label(new CGRect(thumbInset, DesignTokens.FilmCardSecondLineY,
             DesignTokens.FilmCardSecondLineWidth, DesignTokens.FilmCardSecondLineHeight), DesignTokens.FilmCardSecondLineFontSize);
-        _name.Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardNameFontSize, NSFontWeight.Semibold)
-            ?? throw new InvalidOperationException("系统字体不可用");
         _date.Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.FilmCardSecondLineFontSize, NSFontWeight.Bold)
             ?? throw new InvalidOperationException("系统字体不可用");
         _secondLineBar = new FlippedView(new CGRect(thumbInset, DesignTokens.FilmCardSecondLineY,
@@ -210,14 +212,6 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private void Refresh()
     {
         if (_file == null) return;
-        _name.StringValue = _file.DisplayName;
-        _name.ToolTip = _file.Name;
-        _date.StringValue = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
-        _date.ToolTip = ShotTimeText.FormatShotTime(_file.PhotoDate);
-        _secondLineBar.Hidden = _secondLineProgress == null;
-        if (_secondLineProgress is { } fraction)
-            _secondLineFill.Frame = new CGRect(0, 0,
-                (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * DesignTokens.FilmCardSecondLineWidth), _secondLineBar.Bounds.Height);
         bool selected = _selectByDisplayedImage ? _file.IsCurrentImage : _file.IsCurrent;
         IsHighlighted = selected;
         _card!.Layer!.BackgroundColor = MacDesignColors.Argb(selected
@@ -229,8 +223,21 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         var nameColor = MacDesignColors.Argb(selected
             ? DesignTokens.ColorFilmCardSelectedName
             : DesignTokens.ColorFilmCardName);
-        _name.TextColor = nameColor;
-        _date.TextColor = _secondLineProgress == null ? nameColor : MacDesignColors.Argb(DesignTokens.ColorFilmCardName);
+        var tagColor = MacDesignColors.Argb(selected
+            ? DesignTokens.ColorFilmCardSelectedFormatTagBackground
+            : DesignTokens.ColorFilmCardFormatTagBackground);
+        _name.Update(_file.DisplayName, _file.FileStem, _file.FormatNames, nameColor, tagColor);
+        _name.ToolTip = _file.DisplayName;
+        _date.StringValue = _secondLineText ?? ShotTimeText.FormatShortShotTime(_file.PhotoDate) ?? "";
+        _date.ToolTip = ShotTimeText.FormatShotTime(_file.PhotoDate);
+        _secondLineBar.Hidden = _secondLineProgress == null;
+        if (_secondLineProgress is { } fraction)
+            _secondLineFill.Frame = new CGRect(0, 0,
+                (nfloat)(Math.Clamp(fraction, 0.0, 1.0) * DesignTokens.FilmCardSecondLineWidth), _secondLineBar.Bounds.Height);
+        var dateColor = MacDesignColors.Argb(selected
+            ? DesignTokens.ColorFilmCardSelectedSecondLineText
+            : DesignTokens.ColorFilmCardSecondLineText);
+        _date.TextColor = _secondLineProgress == null ? dateColor : MacDesignColors.Argb(DesignTokens.ColorFilmCardName);
         _placeholder.Hidden = !_file.ShowThumbnailPlaceholder;
         bool loading = _file.IsThumbnailLoading && _file.Thumbnail == null;
         _progress.Hidden = !loading;
@@ -284,6 +291,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         foreach (var star in _stars) star.Shadow = null;
         _showSources = null;
         _secondLineText = null; _secondLineProgress = null; _secondLineBar.Hidden = true;
+        _name.Clear();
         _progress.StopAnimation(null);
         _progress.Hidden = true;
     }
@@ -304,6 +312,149 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     }
 
     private sealed class FlippedView(CGRect frame) : NSView(frame) { public override bool IsFlipped => true; }
+
+    /// <summary>
+    /// FILM-05：胶片卡片文件名主体与行内格式标签自绘控件（保留 NSTextField 身份与完整 DisplayName 供读屏与验收核对）。
+    /// 标签底色随文字色半透，文字使用 CoreGraphics TransparencyLayer + DestinationOut 实现真 Alpha 镂空。
+    /// </summary>
+    internal sealed class CardNameField : NSTextField
+    {
+        private readonly NSFont _nameFont;
+        private readonly NSFont _tagFont;
+        private NSColor _tagBackground = MacDesignColors.Argb(DesignTokens.ColorFilmCardFormatTagBackground);
+        private FilmCardNameResult _layout;
+
+        public CardNameField(CGRect frame, NSFont nameFont, NSFont tagFont) : base(frame)
+        {
+            _nameFont = nameFont;
+            _tagFont = tagFont;
+            Editable = false;
+            Selectable = false;
+            Bordered = false;
+            DrawsBackground = false;
+            Alignment = NSTextAlignment.Center;
+            Font = nameFont;
+            TextColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardName);
+            LineBreakMode = NSLineBreakMode.TruncatingTail;
+            MaximumNumberOfLines = 1;
+        }
+
+        internal FilmCardNameResult LayoutResult => _layout;
+
+        public void Clear()
+        {
+            StringValue = "";
+            AccessibilityLabel = "";
+            _layout = default;
+            NeedsDisplay = true;
+        }
+
+        public void Update(string displayName, string stem, IReadOnlyList<string> formatNames,
+            NSColor textColor, NSColor tagBackground)
+        {
+            StringValue = displayName;
+            AccessibilityLabel = displayName;
+            TextColor = textColor;
+            _tagBackground = tagBackground;
+            _layout = FilmCardNameLayout.Resolve(
+                FilmCardTier.Large,
+                stem,
+                formatNames,
+                text => MeasureWidth(text, _nameFont),
+                text => MeasureWidth(text, _tagFont));
+            NeedsDisplay = true;
+        }
+
+        public override void DrawRect(CGRect dirtyRect)
+        {
+            var ctx = NSGraphicsContext.CurrentContext?.CGContext;
+            if (ctx == null) return;
+            ctx.SaveState();
+            // NSTextField 默认 IsFlipped == true（Y 向下），统一翻回 Y 向上再由 CoreText 正向绘制。
+            if (IsFlipped)
+            {
+                ctx.TranslateCTM(0, Bounds.Height);
+                ctx.ScaleCTM(1, -1);
+            }
+            var nameColor = TextColor ?? MacDesignColors.Argb(DesignTokens.ColorFilmCardName);
+            var nameAttrs = new NSStringAttributes { Font = _nameFont, ForegroundColor = nameColor };
+
+            if (!string.IsNullOrEmpty(_layout.Stem))
+            {
+                using var attr = new NSAttributedString(_layout.Stem, nameAttrs);
+                using var baseLine = new CTLine(attr);
+                CTLine? truncated = null;
+                try
+                {
+                    CTLine drawLine = baseLine;
+                    double drawX = _layout.StemX;
+                    if (_layout.TruncateStem)
+                    {
+                        using var ellipsisAttr = new NSAttributedString("…", nameAttrs);
+                        using var ellipsisLine = new CTLine(ellipsisAttr);
+                        truncated = baseLine.GetTruncatedLine((double)Bounds.Width, CTLineTruncation.End, ellipsisLine);
+                        if (truncated != null) drawLine = truncated;
+                        double w = drawLine.GetTypographicBounds(out _, out _, out _);
+                        drawX = Math.Max(0, ((double)Bounds.Width - w) / 2);
+                    }
+                    drawLine.GetTypographicBounds(out var ascent, out var descent, out _);
+                    double baselineY = ((double)Bounds.Height - (double)ascent + (double)descent) / 2;
+                    ctx.SaveState();
+                    ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+                    ctx.TextPosition = new CGPoint(drawX, baselineY);
+                    drawLine.Draw(ctx);
+                    ctx.RestoreState();
+                }
+                finally
+                {
+                    truncated?.Dispose();
+                }
+            }
+
+            if (_layout.Tags.Count > 0)
+            {
+                var tagAttrs = new NSStringAttributes { Font = _tagFont, ForegroundColor = NSColor.Black };
+                foreach (var tag in _layout.Tags)
+                {
+                    var tagRect = new CGRect(
+                        tag.X,
+                        (double)Bounds.Height - tag.Y - tag.Height,
+                        tag.Width,
+                        tag.Height);
+                    ctx.SaveState();
+                    ctx.ClipToRect(tagRect);
+                    ctx.BeginTransparencyLayer();
+                    using (var path = CGPath.FromRoundedRect(tagRect, (nfloat)tag.CornerRadius, (nfloat)tag.CornerRadius))
+                    {
+                        ctx.AddPath(path);
+                        ctx.SetFillColor(_tagBackground.CGColor);
+                        ctx.FillPath();
+                    }
+                    ctx.SetBlendMode(CGBlendMode.DestinationOut);
+                    using var tagAttr = new NSAttributedString(tag.Text, tagAttrs);
+                    using var tagLine = new CTLine(tagAttr);
+                    var glyphBounds = tagLine.GetBounds(CTLineBoundsOptions.UseGlyphPathBounds);
+                    ctx.TextMatrix = CGAffineTransform.MakeIdentity();
+                    ctx.TextPosition = new CGPoint(
+                        tagRect.X + (tagRect.Width - glyphBounds.Width) / 2 - glyphBounds.X,
+                        tagRect.Y + (tagRect.Height - glyphBounds.Height) / 2 - glyphBounds.Y);
+                    tagLine.Draw(ctx);
+                    ctx.EndTransparencyLayer();
+                    ctx.RestoreState();
+                }
+            }
+
+            ctx.RestoreState();
+        }
+
+        private static double MeasureWidth(string text, NSFont font)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            using var attr = new NSAttributedString(text, new NSStringAttributes { Font = font });
+            using var line = new CTLine(attr);
+            return line.GetTypographicBounds(out _, out _, out _);
+        }
+    }
 
     /// <summary>按 CoreText 字形墨迹边界在方框内水平与垂直居中的「抖」徽标，避免 NSTextField 单元格内边距与行盒偏移。</summary>
     internal sealed class ShakeBadgeView : NSView

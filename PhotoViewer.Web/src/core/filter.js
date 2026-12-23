@@ -389,13 +389,32 @@ export class FileList {
         return this._exts.get(ext)?.id ?? ext.replace(".", "").toUpperCase();
     }
 
+    _formatName(ext) {
+        const entry = this._exts.get(ext);
+        return entry ? entry.id.toUpperCase() : null;
+    }
+
+    _stemOf(photo) {
+        if (photo.stem) return photo.stem;
+        const dot = photo.name.lastIndexOf(".");
+        return dot > 0 ? photo.name.slice(0, dot) : photo.name;
+    }
+
     _buildGroups() {
         const cards = [];
         const byStem = new Map();
         for (const photo of this._photos) {
             if (!this._isAllowed(photo)) continue;
             if (!this._sameNameAsOne) {
-                cards.push({ key: photo.id, photo, companions: [], displayName: photo.name });
+                const formatName = this._formatName(photo.ext);
+                cards.push({
+                    key: photo.id,
+                    photo,
+                    companions: [],
+                    stem: this._stemOf(photo),
+                    formatNames: formatName ? [formatName] : [],
+                    displayName: photo.name,
+                });
                 continue;
             }
             const stemKey = photo.stem.toLowerCase();
@@ -412,18 +431,23 @@ export class FileList {
     }
 
     _finishGroup(group) {
-        let representative = group[0];
-        let best = this._formatPosition(representative.ext);
-        for (const photo of group) {
-            const position = this._formatPosition(photo.ext);
-            if (position < best) {
-                best = position;
-                representative = photo;
-            }
-        }
-        const companions = group.filter((photo) => photo !== representative);
+        const ordered = group
+            .map((photo, index) => ({ photo, index, position: this._formatPosition(photo.ext) }))
+            .sort((left, right) => left.position - right.position || left.index - right.index)
+            .map((entry) => entry.photo);
+        const representative = ordered[0];
+        const companions = ordered.slice(1);
+        const formatNames = [...new Set(ordered.map((photo) => this._formatName(photo.ext)).filter(Boolean))];
+        const stem = this._stemOf(representative);
         if (companions.length === 0) {
-            return { key: representative.id, photo: representative, companions, displayName: representative.name };
+            return {
+                key: representative.id,
+                photo: representative,
+                companions,
+                stem,
+                formatNames,
+                displayName: representative.name,
+            };
         }
         // FILTER-02：显示名带 (RAW) 后缀，仅用于展示，不参与排序
         const ids = [...new Set(companions.map((photo) => this._formatId(photo.ext)))];
@@ -431,6 +455,8 @@ export class FileList {
             key: representative.id,
             photo: representative,
             companions,
+            stem,
+            formatNames,
             displayName: `${representative.name}(${ids.join("/")})`,
         };
     }
