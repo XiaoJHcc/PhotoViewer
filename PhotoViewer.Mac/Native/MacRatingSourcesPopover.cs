@@ -180,10 +180,9 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         out RatingSourcesEntryLayout sharedLayout)
     {
         double padding = DesignTokens.PopupRatingSourcesEntryPadding;
-        // NSTextField 自带控件内边距，标签/状态的实际占宽要把它算进去。
         double badgeWidth = Math.Ceiling(Measure(kind, MetaFont))
-            + DesignTokens.PopupRatingSourcesBadgePaddingX * 2 + 4;
-        double statusWidth = Math.Ceiling(Measure(status, MetaFont)) + 4;
+            + DesignTokens.PopupRatingSourcesBadgePaddingX * 2;
+        double statusWidth = Math.Ceiling(Measure(status, MetaFont));
         var shared = RatingSourcesLayout.MeasureEntry(Measure(name, NameFont), badgeWidth, statusWidth);
         sharedLayout = shared;
         double nameY = padding + (RatingSourcesLayout.InfoHeight - NameFieldHeight) / 2;
@@ -257,6 +256,7 @@ internal sealed class MacRatingSourcesPopover : IDisposable
         NSLineBreakMode breakMode, NSTextAlignment alignment)
         => new(frame)
         {
+            Cell = new MacFlushTextFieldCell(),
             StringValue = text,
             Editable = false,
             Selectable = false,
@@ -282,6 +282,7 @@ internal sealed class MacRatingSourcesPopover : IDisposable
     {
         using var field = new NSTextField
         {
+            Cell = new MacFlushTextFieldCell(),
             StringValue = "Ag",
             Font = font,
             Editable = false,

@@ -246,6 +246,11 @@ internal static class NativeToolbarAcceptance
             var labels = tile.Subviews.OfType<NSTextField>().ToArray();
             if (labels.Length != 2 || tile.ToolTip == null || labels[1].Font.PointSize <= labels[0].Font.PointSize)
                 throw new InvalidOperationException("EXIF 标签/值层级丢失");
+            // TOOLBAR-05：4 字 EXIF 标签（如等效焦距）在横排 52pt 与竖排 44pt 下均不得触发不必要截断。
+            if (labels[0].Cell is { } labelCell
+                && (double)labelCell.CellSize.Width > (double)labels[0].Frame.Width + .01)
+                throw new InvalidOperationException(
+                    $"EXIF 标签「{labels[0].StringValue}」超出槽宽触发截断：cellWidth={labelCell.CellSize.Width} > frameWidth={labels[0].Frame.Width}");
         }
         observations.Add($"{window.Main.Settings.LayoutMode}/{window.Window.ContentView!.Bounds.Size}: groups={string.Join(";", bar.Groups.Select(group => group.Frame))}; clip={window.ControlScroll.ContentView.Bounds}; document={bar.Frame}; padding/child margins/stretch retained");
         var exifMaterial = bar.Groups.OfType<MacControlBar.ExifBlockView>().FirstOrDefault();

@@ -548,11 +548,11 @@ internal static class NativeMainLayoutAcceptance
             double trailing = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
             if (window.FilterRatingLabel.Alignment != NSTextAlignment.Left || window.FilterCountLabel.Alignment != NSTextAlignment.Right)
                 throw new InvalidOperationException($"{scope} 顶栏星级入口未左条件右张数");
-            if (Math.Abs((double)labelFrame.X - (DesignTokens.DropdownPaddingLeft - MacMainWindow.FilterTextInset)) > Exact)
+            if (Math.Abs((double)labelFrame.X - DesignTokens.DropdownPaddingLeft) > Exact)
                 throw new InvalidOperationException($"{scope} 顶栏条件未按可读左内边距落位：{labelFrame}");
-            if (Math.Abs((double)(countFrame.X + countFrame.Width) - (width - trailing + MacMainWindow.FilterTextInset)) > Exact)
+            if (Math.Abs((double)(countFrame.X + countFrame.Width) - (width - trailing)) > Exact)
                 throw new InvalidOperationException($"{scope} 顶栏张数未贴右且为箭头留白：{countFrame}, width={width}");
-            if ((double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing - MacMainWindow.FilterTextInset * 2 > (double)countFrame.X + Exact)
+            if ((double)(labelFrame.X + labelFrame.Width) + DesignTokens.FilterCountSpacing > (double)countFrame.X + Exact)
                 throw new InvalidOperationException($"{scope} 顶栏条件与张数间距不足：label={labelFrame}, count={countFrame}");
             if (Math.Abs(((double)labelFrame.Y + (double)labelFrame.Height / 2) - ((double)countFrame.Y + (double)countFrame.Height / 2)) > .5)
                 throw new InvalidOperationException($"{scope} 顶栏条件与张数未垂直居中：label={labelFrame}, count={countFrame}");
@@ -571,6 +571,11 @@ internal static class NativeMainLayoutAcceptance
         if ((double)(labelFrame.X + labelFrame.Width) > contentRight + Exact
             || (double)(countFrame.X + countFrame.Width) > contentRight + Exact)
             throw new InvalidOperationException($"{scope} 单胶囊双行越过右侧箭头预留区 {capsuleTrailing}：label={labelFrame}, count={countFrame}");
+        // FILTER-04：4 字星级快捷文案（如「一星以上」）在 90×44 单胶囊 52pt 槽宽内不得因单元格内边距触发截断。
+        if (window.FilterRatingLabel.Cell is { } ratingCell
+            && MacMainWindow.FilterTextWidth(Strings.Filter.RatingGte1, DesignTokens.DropdownFontSize) > (double)labelFrame.Width + Exact
+            || window.FilterRatingLabel.Cell is not MacFlushTextFieldCell)
+            throw new InvalidOperationException($"{scope} 单胶囊条件标签未使用零内边距单元格或 4 字宽度超槽：frame={labelFrame}");
         bool flipped = window.FilterCapsuleButton.IsFlipped;
         bool labelAbove = flipped ? labelFrame.Y < countFrame.Y : labelFrame.Y > countFrame.Y;
         if (!labelAbove)

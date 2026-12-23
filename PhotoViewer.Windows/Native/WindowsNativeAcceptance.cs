@@ -3814,22 +3814,22 @@ internal sealed partial class WindowsMainWindow
             var capsuleCount = capsuleBody.Children.OfType<TextBlock>().ElementAt(1);
             var chevron = _filterBar.CapsuleChevron;
             var chevronSlot = _filterBar.CapsuleChevronSlot;
+            double chevronColumnWidth = DesignTokens.FilterCapsuleChevronGap + DesignTokens.DropdownChevronSize;
             RequireSmoke(capsuleGrid.ColumnDefinitions.Count == 2
                 && capsuleGrid.ColumnDefinitions[0].Width.IsStar
                 && capsuleGrid.ColumnDefinitions[0].Width.Value == 1
-                && capsuleGrid.ColumnDefinitions[1].Width.IsAuto
+                && capsuleGrid.ColumnDefinitions[1].Width.IsAbsolute
+                && Math.Abs(capsuleGrid.ColumnDefinitions[1].Width.Value - chevronColumnWidth) < 0.001
                 && capsuleGrid.Children.Count == 2
                 && ReferenceEquals(capsuleGrid.Children[0], capsuleBody)
                 && ReferenceEquals(capsuleGrid.Children[1], chevronSlot)
                 && ReferenceEquals(chevronSlot.Children.OfType<FontIcon>().Single(), chevron),
-                "单胶囊内容不是左侧正文 + 右侧下拉尖两列布局");
-            RequireSmoke(Math.Abs(capsuleGrid.Margin.Left
-                    - (DesignTokens.DropdownPaddingLeft - 1)) < 0.001
-                && Math.Abs(capsuleGrid.Margin.Right
-                    - (DesignTokens.DropdownChevronRightInset - 1)) < 0.001
+                "单胶囊内容不是左侧正文 + 右侧合并下拉尖列两列布局");
+            RequireSmoke(Math.Abs(capsuleGrid.Margin.Left - DesignTokens.DropdownPaddingLeft) < 0.001
+                && Math.Abs(capsuleGrid.Margin.Right - DesignTokens.DropdownChevronRightInset) < 0.001
                 && _filterBar.CapsuleEntry.Margin == new Thickness(0)
-                && _filterBar.CapsuleEntry.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth),
-                "单胶囊水平内边距未按 1 点描边折算或入口未撑满完整胶囊");
+                && _filterBar.CapsuleEntry.BorderThickness == new Thickness(0),
+                "单胶囊水平内边距未直接对齐下拉令牌或入口未清零透明描边");
             RequireSmoke(capsuleBody.Children.Count == 2
                 && capsuleBody.VerticalAlignment == VerticalAlignment.Center
                 && capsuleLabel.Text == filter.RatingFilterLabel
@@ -3876,10 +3876,11 @@ internal sealed partial class WindowsMainWindow
                 && Math.Abs(chevron.Margin.Left + 2) < 0.001
                 && Math.Abs(chevronSlot.Width - DesignTokens.DropdownChevronSize) < 0.001
                 && Math.Abs(chevronSlot.Height - DesignTokens.DropdownChevronSize) < 0.001
+                && chevronSlot.HorizontalAlignment == HorizontalAlignment.Right
                 && chevronSlot.VerticalAlignment == VerticalAlignment.Center
                 && Grid.GetColumn(chevronSlot) == 1
-                && Math.Abs(chevronSlot.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
-                "单胶囊右侧不是 9×9 布局槽内的 common.chevronDown 下拉尖");
+                && chevronSlot.Margin == new Thickness(0),
+                "单胶囊右侧不是 9×9 布局槽右对齐于合并箭头列的 common.chevronDown 下拉尖");
             RequireSmoke(chevron.Foreground is SolidColorBrush chevronBrush
                 && chevronBrush.Color == WindowsLayout.Token(DesignTokens.ColorDropdownChevron),
                 "下拉尖未使用 dropdown.chevron 色彩");
@@ -3938,13 +3939,16 @@ internal sealed partial class WindowsMainWindow
                 var entrySlot = grid.Children.OfType<Grid>().Single();
                 var entryChevron = entrySlot.Children.OfType<FontIcon>().Single();
                 RequireSmoke(Math.Abs(segmentEntry.CornerRadius.TopLeft - WideFilterLayout.RowHeight / 2) < 0.001
-                    && segmentEntry.BorderThickness.Top > 0
+                    && segmentEntry.BorderThickness == new Thickness(0)
                     && entryChevron.Glyph == WindowsIcons.ChevronDownGlyph
                     && Grid.GetColumn(entrySlot) == grid.ColumnDefinitions.Count - 1
+                    && grid.ColumnDefinitions[^1].Width.IsAbsolute
+                    && Math.Abs(grid.ColumnDefinitions[^1].Width.Value - chevronColumnWidth) < 0.001
                     && Math.Abs(entrySlot.Width - DesignTokens.DropdownChevronSize) < 0.001
                     && Math.Abs(entrySlot.Height - DesignTokens.DropdownChevronSize) < 0.001
-                    && Math.Abs(entrySlot.Margin.Left - DesignTokens.FilterCapsuleChevronGap) < 0.001,
-                    $"行布局按钮不是 {WideFilterLayout.RowHeight:0} 高胶囊且带 common.chevronDown 布局槽: {segmentEntry.Name}");
+                    && entrySlot.HorizontalAlignment == HorizontalAlignment.Right
+                    && entrySlot.Margin == new Thickness(0),
+                    $"行布局按钮不是 {WideFilterLayout.RowHeight:0} 高胶囊且带 common.chevronDown 合并箭头列: {segmentEntry.Name}");
             }
             RequireSmoke(natural.Sort >= DesignTokens.FilterSegmentMinWidth - 0.001
                 && natural.Order >= DesignTokens.FilterSegmentMinWidth - 0.001,
@@ -4019,6 +4023,28 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(_filterBar.RatingLabel == "三星以上" && _filterBar.CapsuleRatingLabel == "三星以上"
                 && ratingLabel.Text == "三星以上" && capsuleLabel.Text == "三星以上",
                 $"快捷项入口文案不符: {_filterBar.RatingLabel}/{_filterBar.CapsuleRatingLabel}");
+            // FILTER-04：在列布局 90×44 单胶囊下核对 4 字快捷条件不被非整数 DPI 取整截断。
+            var savedFilterLayout = _main.Settings.LayoutMode;
+            if (_main.IsRowLayout)
+            {
+                _main.Settings.LayoutMode = LayoutMode.Col;
+                await Task.Delay(80);
+                _root.UpdateLayout();
+            }
+            try
+            {
+                RequireSmoke(!capsuleLabel.IsTextTrimmed && capsuleBody.ActualWidth >= 52 - 0.01,
+                    $"列布局 90×44 单胶囊 4 字条件被截断或槽宽不足: trimmed={capsuleLabel.IsTextTrimmed}, bodyWidth={capsuleBody.ActualWidth:0.###}");
+            }
+            finally
+            {
+                if (_main.Settings.LayoutMode != savedFilterLayout)
+                {
+                    _main.Settings.LayoutMode = savedFilterLayout;
+                    await Task.Delay(80);
+                    _root.UpdateLayout();
+                }
+            }
             RequireSmoke(_filterBar.SegmentRatingQuickItems.Zip(_filterBar.CapsuleRatingQuickItems)
                     .All(pair => pair.First.IsChecked == pair.Second.IsChecked)
                 && _filterBar.SegmentRatingMultiItems.Zip(_filterBar.CapsuleRatingMultiItems)
@@ -4211,7 +4237,8 @@ internal sealed partial class WindowsMainWindow
             _filterBar.CapsuleEntry,
         })
         {
-            RequireGlassButton(entry, "筛选入口");
+            // 筛选入口的高光环仍由 WindowsGlassBrush 按 OuterBorderEdge 绘制，清零透明占位描边以消除 150%/250% DPI 取整损失。
+            RequireGlassButton(entry, "筛选入口", expectedBorder: 0);
         }
 
         foreach (var button in _controlBar.CommandButtons)
@@ -4256,10 +4283,11 @@ internal sealed partial class WindowsMainWindow
         checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule each own one WindowsGlassBrush with the shell glass border token transparent ring and OuterBorderEdge; hover and pressed tints brighten in order, menu entries hold the pressed tint while open, and disabled commands keep the normal tint while their content drops to the disabled content alpha token");
     }
 
-    /// <summary>核对一枚交互玻璃按钮的单画刷覆盖、透明 1 点描边与悬停/按下染色阶梯。</summary>
+    /// <summary>核对一枚交互玻璃按钮的单画刷覆盖、透明描边与悬停/按下染色阶梯。</summary>
     /// <param name="button">玻璃按钮。</param>
     /// <param name="label">诊断标签。</param>
-    private static void RequireGlassButton(Button button, string label)
+    /// <param name="expectedBorder">期望的占位描边厚度（默认 1 DIP；筛选入口为 0 以免非整数 DPI 拆分取整吃像素）。</param>
+    private static void RequireGlassButton(Button button, string label, double expectedBorder = DesignTokens.ShellGlassBorderWidth)
     {
         var glass = WindowsControlStyles.GlassBrushOf(button);
         var palette = WindowsControlStyles.GlassButtonColors(button);
@@ -4279,13 +4307,13 @@ internal sealed partial class WindowsMainWindow
         RequireSmoke(sameBrush
             && transparentRing
             && button.BackgroundSizing == BackgroundSizing.OuterBorderEdge
-            && button.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth)
+            && button.BorderThickness == new Thickness(expectedBorder)
             && glass!.HighlightVariant == WindowsGlassHighlightVariant.Neutral
             && palette is { } colors
             && colors.Normal == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)
             && GlassLuminance(colors.Normal) < GlassLuminance(colors.Hover)
             && GlassLuminance(colors.Hover) < GlassLuminance(colors.Pressed),
-            $"{label} 未使用单一玻璃画刷与 1 点透明描边，或悬停/按下染色未逐级提亮");
+            $"{label} 未使用单一玻璃画刷与预期透明描边（{expectedBorder}），或悬停/按下染色未逐级提亮");
     }
 
     /// <summary>核对玻璃开关八个背景模板键是否全部指向同一个玻璃画刷实例。</summary>

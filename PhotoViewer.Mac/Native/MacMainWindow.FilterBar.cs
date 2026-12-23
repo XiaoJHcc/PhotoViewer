@@ -13,10 +13,11 @@ namespace PhotoViewer.Mac.Native;
 
 public sealed partial class MacMainWindow
 {
-    /// <summary>FILTER-04：筛选入口文字不拦截命中，条件与张数分别使用主/次级系统文字色。</summary>
+    /// <summary>FILTER-04：筛选入口文字不拦截命中，零内边距单元格确保文字起点与可用宽逐像素对齐令牌。</summary>
     private static NSTextField FilterEntryLabel(double size, NSColor color, NSTextAlignment alignment)
         => new PassThroughLabel
         {
+            Cell = new MacFlushTextFieldCell(),
             Editable = false,
             Selectable = false,
             Bordered = false,
@@ -142,15 +143,14 @@ public sealed partial class MacMainWindow
     {
         double leading = DesignTokens.DropdownPaddingLeft;
         count.SizeToFit();
-        // 文字按 NSString 实测宽排版，再补回原生文本框内边距；胶囊总宽仍取实测文字公式。
-        double countWidth = FilterTextWidth(count.StringValue, (double)count.Font.PointSize) + FilterTextInset * 2;
+        double countWidth = FilterTextWidth(count.StringValue, (double)count.Font.PointSize);
         double countHeight = (double)count.Frame.Height;
-        double countX = frame.MaxX - trailing + FilterTextInset - countWidth;
+        double countX = frame.MaxX - trailing - countWidth;
         count.Frame = new CGRect(countX, frame.Y + (frame.Height - countHeight) / 2, countWidth, countHeight);
         label.SizeToFit();
         double labelHeight = (double)label.Frame.Height;
-        double labelX = frame.X + leading - FilterTextInset;
-        double labelWidth = FilterTextWidth(label.StringValue, (double)label.Font.PointSize) + FilterTextInset * 2;
+        double labelX = frame.X + leading;
+        double labelWidth = FilterTextWidth(label.StringValue, (double)label.Font.PointSize);
         labelWidth = Math.Max(0, Math.Min(labelWidth, countX - labelX));
         label.Frame = new CGRect(labelX, frame.Y + (frame.Height - labelHeight) / 2, labelWidth, labelHeight);
     }
@@ -205,7 +205,7 @@ public sealed partial class MacMainWindow
             + FilterButtonTextPadding + FilterButtonArrowSpace;
 
     /// <summary>用系统字体实测单行文字宽并向上取整，不经过原生控件 SizeToFit 的外框膨胀。</summary>
-    private static double FilterTextWidth(string text, double fontSize)
+    internal static double FilterTextWidth(string text, double fontSize)
     {
         var font = FilterFont(fontSize);
         using var value = new NSString(text);
@@ -233,8 +233,6 @@ public sealed partial class MacMainWindow
     internal const double SimilarityToggleTextPadding = 24;
     /// <summary>筛选文字左内边距。</summary>
     internal const double FilterButtonTextPadding = DesignTokens.DropdownPaddingLeft;
-    /// <summary>原生文本框在实际文字宽左右各占的绘制内边距。</summary>
-    internal const double FilterTextInset = 2;
     /// <summary>独立胶囊右侧为原生下拉箭头预留的宽度。</summary>
     internal const double FilterButtonArrowSpace = DesignTokens.DropdownChevronRightInset + DesignTokens.DropdownChevronSize + DesignTokens.FilterCapsuleChevronGap;
     /// <summary>排序/方向胶囊的最小自然宽。</summary>

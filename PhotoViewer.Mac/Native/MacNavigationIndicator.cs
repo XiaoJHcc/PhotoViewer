@@ -62,6 +62,7 @@ internal sealed class MacNavigationIndicator : PassThroughView
 
         _zoomLabel = new PassThroughLabel
         {
+            Cell = new MacFlushTextFieldCell(),
             Editable = false,
             Selectable = false,
             Bordered = false,

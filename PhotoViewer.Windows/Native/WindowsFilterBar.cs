@@ -536,14 +536,12 @@ internal sealed class WindowsFilterBar : Panel
     private double CurrentRasterizationScale()
         => XamlRoot is { RasterizationScale: > 0 } root ? root.RasterizationScale : 1.0;
 
-    /// <summary>按 WinUI 布局取整规则折算单枚行按钮的非文字水平占用（含非整数 DPI 下的边框、边距与箭头槽进位）。</summary>
+    /// <summary>按 WinUI 布局取整规则折算单枚行按钮的非文字水平占用（含非整数 DPI 下的偶数边距与箭头列进位）。</summary>
     private static double RowEntryChromeForScale(double scale) => Math.Max(
         RowEntryChrome,
-        RoundToPixel(DesignTokens.ShellGlassBorderWidth, scale) * 2
-            + RoundToPixel(DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth, scale)
-            + RoundToPixel(DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth, scale)
-            + RoundToPixel(DesignTokens.FilterCapsuleChevronGap, scale)
-            + RoundToPixel(DesignTokens.DropdownChevronSize, scale));
+        RoundToPixel(DesignTokens.DropdownPaddingLeft, scale)
+            + RoundToPixel(DesignTokens.DropdownChevronRightInset, scale)
+            + RoundToPixel(DesignTokens.FilterCapsuleChevronGap + DesignTokens.DropdownChevronSize, scale));
 
     private static double RoundToPixel(double dip, double scale)
         => Math.Round(dip * scale, MidpointRounding.AwayFromZero) / scale;
@@ -690,6 +688,9 @@ internal sealed class WindowsFilterBar : Panel
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         WindowsControlStyles.ApplyGlassButton(button);
+        // 边缘高光由 WindowsGlassBrush 按 OuterBorderEdge 绘制，清零透明占位描边，避免 150%/250% DPI 下
+        // 1 DIP 描边 + 奇数折算边距各自向上取整导致标签槽缩水。
+        button.BorderThickness = new Thickness(0);
         return button;
     }
 
@@ -715,6 +716,7 @@ internal sealed class WindowsFilterBar : Panel
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         WindowsControlStyles.ApplyGlassButton(button);
+        button.BorderThickness = new Thickness(0);
         return button;
     }
 
@@ -735,7 +737,7 @@ internal sealed class WindowsFilterBar : Panel
 
     /// <summary>
     /// FILTER-04/08：行布局按钮单行——条件在左并允许截断，可选张数在右以较小次级文字完整显示，
-    /// 最右是下拉箭头。内容水平内边距按下拉令牌折算，加上按钮描边后落在胶囊左右内边距位置。
+    /// 最右是下拉箭头。水平外边距直接取下拉令牌，箭头间距与箭头槽合并为单一偶数宽列，避免非整数 DPI 下多次取整吃像素。
     /// </summary>
     /// <param name="label">当前选项或星级条件，单行尾部省略。</param>
     /// <param name="count">星级按钮的结果张数；排序与方向为 null。</param>
@@ -750,9 +752,9 @@ internal sealed class WindowsFilterBar : Panel
         var content = new Grid
         {
             Margin = new Thickness(
-                DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth,
+                DesignTokens.DropdownPaddingLeft,
                 0,
-                DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth,
+                DesignTokens.DropdownChevronRightInset,
                 0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -770,7 +772,10 @@ internal sealed class WindowsFilterBar : Panel
             content.Children.Add(count);
         }
 
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(DesignTokens.FilterCapsuleChevronGap + DesignTokens.DropdownChevronSize),
+        });
         var chevron = CreateFilterChevron();
         Grid.SetColumn(chevron.Slot, chevronColumn);
         content.Children.Add(chevron.Slot);
@@ -779,7 +784,7 @@ internal sealed class WindowsFilterBar : Panel
 
     /// <summary>
     /// 下拉箭头：Fluent common.chevronDown，字号与右缘内缩取 dropdown 令牌。
-    /// 外层固定布局槽严格占位，字形盒以负外边距在槽内无裁切居中，槽左边距即箭头间距。
+    /// 外层固定布局槽在合并箭头列内右对齐，字形盒以负外边距在槽内无裁切居中，左侧自然留出箭头间距。
     /// </summary>
     /// <returns>布局槽与其中的箭头图标。</returns>
     private static (Grid Slot, FontIcon Glyph) CreateFilterChevron()
@@ -799,8 +804,8 @@ internal sealed class WindowsFilterBar : Panel
         {
             Width = DesignTokens.DropdownChevronSize,
             Height = DesignTokens.DropdownChevronSize,
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(DesignTokens.FilterCapsuleChevronGap, 0, 0, 0),
         };
         slot.Children.Add(glyph);
         return (slot, glyph);
@@ -809,8 +814,8 @@ internal sealed class WindowsFilterBar : Panel
     /// <summary>
     /// FILTER-04/08：单胶囊左侧条件与张数、右侧留出垂直居中的下拉尖。
     /// 列布局为双行左对齐，行布局窄宽回退为单行（左条件、右张数 + 箭头）。
-    /// 按钮自身撑满完整胶囊，水平外边距按下拉令牌与描边折算后，
-    /// 文字左缘与箭头槽右缘分别落在胶囊的左右内边距位置。
+    /// 按钮清零透明描边、水平外边距直接取下拉令牌、箭头间距与箭头槽合并为单一偶数宽列（16 DIP），
+    /// 使 100%–250% 缩放下标签槽均精确保留 52 DIP，4 字星级条件不因 DPI 拆分取整而截断。
     /// </summary>
     /// <param name="label">当前星级条件，单行尾部省略。</param>
     /// <param name="count">结果张数，不截断。</param>
@@ -838,13 +843,16 @@ internal sealed class WindowsFilterBar : Panel
         var content = new Grid
         {
             Margin = new Thickness(
-                DesignTokens.DropdownPaddingLeft - DesignTokens.ShellGlassBorderWidth,
+                DesignTokens.DropdownPaddingLeft,
                 0,
-                DesignTokens.DropdownChevronRightInset - DesignTokens.ShellGlassBorderWidth,
+                DesignTokens.DropdownChevronRightInset,
                 0),
         };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition
+        {
+            Width = new GridLength(DesignTokens.FilterCapsuleChevronGap + DesignTokens.DropdownChevronSize),
+        });
         content.Children.Add(body);
         content.Children.Add(chevron.Slot);
         EnsureCapsuleBody(row: false);

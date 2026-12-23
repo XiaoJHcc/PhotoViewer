@@ -727,12 +727,14 @@ internal sealed class MacControlBar : NSView
             _value.Frame = new CGRect(0, top + labelHeight + gap, Bounds.Width, valueHeight);
         }
 
-        /// <summary>生成居中原生标签，值使用较高字重，超宽内容采用尾部截断。</summary>
+        /// <summary>生成居中原生标签，使用零内边距单元格避免 AppKit 居中默认吃掉 8pt，超宽内容采用尾部截断。</summary>
         private static NSTextField Text(string value, double size, bool emphasized)
             => new()
             {
+                Cell = new MacFlushTextFieldCell(),
                 StringValue = value, Editable = false, Selectable = false, Bordered = false, DrawsBackground = false,
                 Alignment = NSTextAlignment.Center, LineBreakMode = NSLineBreakMode.TruncatingTail,
+                MaximumNumberOfLines = 1,
                 Font = (emphasized ? NSFont.BoldSystemFontOfSize((nfloat)size) : NSFont.SystemFontOfSize((nfloat)size)) ?? throw new InvalidOperationException("系统字体不可用"),
                 TextColor = emphasized ? NSColor.Label : NSColor.SecondaryLabel,
             };

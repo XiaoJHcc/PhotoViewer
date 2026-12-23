@@ -172,11 +172,12 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         _card.SelectedByUser = () => { if (_file != null) _select?.Invoke(_file); };
     }
 
-    /// <summary>用原生标签显示卡片文字，超宽文件名通过 tooltip 查看。</summary>
+    /// <summary>用零内边距原生标签显示卡片文字，保留完整 80pt 槽宽，超宽文件名通过 tooltip 查看。</summary>
     private static NSTextField Label(CGRect frame, double fontSize)
-        => new(frame) { Editable = false, Selectable = false, Bordered = false, DrawsBackground = false,
+        => new(frame) { Cell = new MacFlushTextFieldCell(), Editable = false, Selectable = false, Bordered = false, DrawsBackground = false,
             Alignment = NSTextAlignment.Center, Font = NSFont.SystemFontOfSize((nfloat)fontSize) ?? throw new InvalidOperationException("系统字体不可用"),
-            TextColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardName), LineBreakMode = NSLineBreakMode.TruncatingTail };
+            TextColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardName), LineBreakMode = NSLineBreakMode.TruncatingTail,
+            MaximumNumberOfLines = 1 };
 
     /// <summary>绑定新文件，取消旧模型订阅，防止虚拟化复用时评分/缩略图串位；第二行文字与柱状条占比可覆盖拍摄时间。</summary>
     /// <param name="file">卡片对应的照片。</param>

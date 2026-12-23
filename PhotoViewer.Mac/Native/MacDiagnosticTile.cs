@@ -375,13 +375,25 @@ public sealed class MacDiagnosticTile : NSView
         return (double)cell.CellSizeForBounds(new CGRect(0, 0, width, CaptionMeasureLimit)).Height;
     }
 
-    /// <summary>生成指定字体的只读标签:透明背景、居中、不接收鼠标。</summary>
+    /// <summary>生成指定字体的只读标签:透明背景、居中、不接收鼠标；单行标签使用零内边距单元格对齐药丸内边距令牌。</summary>
     private static NSTextField TextLabel(NSColor color, NSLineBreakMode lineBreakMode, NSFont font)
-        => new(CGRect.Empty)
+    {
+        var field = new NSTextField(CGRect.Empty);
+        if (lineBreakMode != NSLineBreakMode.ByWordWrapping)
         {
-            Editable = false, Selectable = false, Bordered = false, DrawsBackground = false,
-            Alignment = NSTextAlignment.Center, Font = font, TextColor = color, LineBreakMode = lineBreakMode,
-        };
+            field.Cell = new MacFlushTextFieldCell();
+            field.MaximumNumberOfLines = 1;
+        }
+        field.Editable = false;
+        field.Selectable = false;
+        field.Bordered = false;
+        field.DrawsBackground = false;
+        field.Alignment = NSTextAlignment.Center;
+        field.Font = font;
+        field.TextColor = color;
+        field.LineBreakMode = lineBreakMode;
+        return field;
+    }
 
     /// <summary>说明文字依赖单元格的换行标志才能量出多行高度。</summary>
     private static void EnableWrapping(NSTextField field)

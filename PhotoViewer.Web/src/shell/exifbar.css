@@ -51,12 +51,8 @@
     align-items: center;
     justify-content: center;
     gap: 1px;
-    padding: 0 2px;
-    overflow: hidden;
-}
-
-.pv-control-exif-block.is-bare .pv-control-exif-item {
     padding: 0;
+    overflow: hidden;
 }
 
 .pv-control-exif-label,

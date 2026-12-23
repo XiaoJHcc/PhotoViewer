@@ -29,6 +29,64 @@ internal sealed class PassThroughLabel : NSTextField
     public override NSView? HitTest(CGPoint aPoint) => null;
 }
 
+/// <summary>
+/// 零水平内边距的只读单行文本单元格：消除 AppKit 默认 <see cref="NSTextFieldCell"/>
+/// 在左/右对齐时吃掉 4pt、居中对齐时吃掉 8pt 的隐形内边距，使 <see cref="NSTextField.Frame"/>
+/// 与实际字形可用区域逐像素对齐，并保留 CoreText 原生中英数自动光学间距与尾部/中间省略。
+/// </summary>
+internal sealed class MacFlushTextFieldCell : NSTextFieldCell
+{
+    internal MacFlushTextFieldCell(string text = "") : base(text) { }
+
+    public MacFlushTextFieldCell(ObjCRuntime.NativeHandle handle) : base(handle) { }
+
+    private const NSStringDrawingOptions DrawingOptions =
+        NSStringDrawingOptions.UsesLineFragmentOrigin | NSStringDrawingOptions.TruncatesLastVisibleLine;
+
+    public override CGSize CellSizeForBounds(CGRect bounds)
+    {
+        string text = StringValue;
+        var font = Font ?? NSFont.SystemFontOfSize(NSFont.SystemFontSize)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        if (string.IsNullOrEmpty(text))
+            return new CGSize(0, Math.Ceiling((double)(font.Ascender - font.Descender + font.Leading)));
+        using var style = CreateParagraphStyle();
+        using var attributes = CreateAttributes(font, style);
+        using var attributed = new NSAttributedString(text, attributes);
+        var measured = attributed.BoundingRectWithSize(bounds.Size, DrawingOptions);
+        return new CGSize(Math.Ceiling((double)measured.Width), Math.Ceiling((double)measured.Height));
+    }
+
+    public override void DrawInteriorWithFrame(CGRect cellFrame, NSView inView)
+    {
+        string text = StringValue;
+        if (string.IsNullOrEmpty(text) || cellFrame.Width <= 0 || cellFrame.Height <= 0) return;
+        var font = Font ?? NSFont.SystemFontOfSize(NSFont.SystemFontSize)
+            ?? throw new InvalidOperationException("系统字体不可用");
+        using var style = CreateParagraphStyle();
+        using var attributes = CreateAttributes(font, style);
+        using var attributed = new NSAttributedString(text, attributes);
+        var measured = attributed.BoundingRectWithSize(cellFrame.Size, DrawingOptions);
+        nfloat height = (nfloat)Math.Ceiling((double)measured.Height);
+        nfloat y = cellFrame.Y + (cellFrame.Height - height) / 2;
+        var drawRect = new CGRect(cellFrame.X, y, cellFrame.Width, height);
+        attributed.DrawWithRect(drawRect, DrawingOptions, null!);
+    }
+
+    public override CGRect ExpansionFrame(CGRect cellFrame, NSView inView) => CGRect.Empty;
+
+    private NSMutableParagraphStyle CreateParagraphStyle() => new()
+    {
+        Alignment = Alignment,
+        LineBreakMode = LineBreakMode,
+    };
+
+    private NSDictionary CreateAttributes(NSFont font, NSParagraphStyle style) => new(
+        NSStringAttributeKey.Font, font,
+        NSStringAttributeKey.ForegroundColor, TextColor ?? NSColor.Label,
+        NSStringAttributeKey.ParagraphStyle, style);
+}
+
 public sealed partial class MacMainWindow
 {
     /// <summary>SHELL-12：AppKit 窗口内背景模糊与独立深灰色层。</summary>
