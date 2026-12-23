@@ -573,13 +573,13 @@ internal static class NativeToolbarAcceptance
         if (window.Main.CurrentFile?.HasRatingConflict == true)
         {
             if (bar.Ratings[0].Image?.Template != false)
-                throw new InvalidOperationException("评分组冲突三角未使用原生层级着色");
+                throw new InvalidOperationException("评分组冲突三角未使用原生单色着色");
             RequireColor(bar.Ratings[0].ContentTintColor, MacDesignColors.Argb(DesignTokens.ColorStarConflict), "评分组冲突三角");
         }
         else
         {
             if (bar.Ratings[0].Image?.Template != false)
-                throw new InvalidOperationException("评分组清零叉未使用原生层级着色");
+                throw new InvalidOperationException("评分组清零叉未使用原生单色着色");
             RequireColor(bar.Ratings[0].ContentTintColor, MacDesignColors.Argb(DesignTokens.ColorStarClear), "评分组清零叉");
         }
         for (int value = 1; value < 6; value++)
@@ -999,7 +999,7 @@ internal static class NativeToolbarAcceptance
                 throw new InvalidOperationException($"评分组 0 号 Tag 不是 0：{clear.Tag}");
             RequireFrame(clear.Frame, ToRect(expectedSlot), "冲突三角改变了评分组 0 号槽位几何");
             if (clear.Image?.Template != false)
-                throw new InvalidOperationException("控制栏冲突三角未使用原生层级着色");
+                throw new InvalidOperationException("控制栏冲突三角未使用原生单色着色");
             RequireColor(clear.ContentTintColor, MacDesignColors.Argb(DesignTokens.ColorStarConflict), "控制栏冲突三角");
             if (clear.ToolTip != "星级冲突")
                 throw new InvalidOperationException($"控制栏冲突入口提示错误：{clear.ToolTip}");
@@ -1235,7 +1235,7 @@ internal static class NativeToolbarAcceptance
                 throw new InvalidOperationException($"成功写回弹出了失败提示：{window.StatusToast.Text}");
             if (conflict.HasRatingConflict)
                 throw new InvalidOperationException("统一下发成功后仍保持冲突状态");
-            await WaitAsync(() => window.ControlBar.Ratings[0].Image?.Template == false, "成功后恢复层级着色清零叉");
+            await WaitAsync(() => window.ControlBar.Ratings[0].Image?.Template == false, "成功后恢复单色着色清零叉");
             RequireColor(window.ControlBar.Ratings[0].ContentTintColor, MacDesignColors.Argb(DesignTokens.ColorStarClear), "成功后清零叉颜色");
             observations.Add("RATING-04: conflict slot is unchanged; source rows share one vertical centre line with separators between entries; vertical source entries survive repeated reopening and pointer movement; bottom control opens upward, right control opens left, and any entry writes the whole group");
 
@@ -1243,7 +1243,7 @@ internal static class NativeToolbarAcceptance
             window.Main.CurrentFile = clean;
             await Task.Delay(200);
             if (window.ControlBar.Ratings[0].Image?.Template != false)
-                throw new InvalidOperationException("无冲突时清零叉未使用原生层级着色");
+                throw new InvalidOperationException("无冲突时清零叉未使用原生单色着色");
             // 重新制造第二张卡片的冲突（写回成功后已收敛，这里用内存真值构造两份不同事实的展示态）。
             var conflictCard = await WaitForCardAsync(window, conflict);
             if (!ReferenceEquals(conflictCard.ClearSlot.Image, MacSymbols.Get(MacSymbols.RatingClear)))

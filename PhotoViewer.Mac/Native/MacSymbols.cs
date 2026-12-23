@@ -30,12 +30,15 @@ public static class MacSymbols
         Symbols.Add(name, image);
         return image;
     }
-    /// <summary>取得带层级着色的系统符号，同一符号与颜色复用一个原生图像。</summary>
+    /// <summary>取得带单色着色的系统符号，同一符号与颜色复用一个原生图像。</summary>
     public static NSImage Get(string name, NSColor color)
     {
         var key = (name, color.Handle);
         if (TintedSymbols.TryGetValue(key, out var cached)) return cached.Image;
-        var image = Get(name).GetImage(NSImageSymbolConfiguration.Create(color))
+        using var tinted = NSImageSymbolConfiguration.Create(color);
+        using var monochrome = NSImageSymbolConfiguration.CreateConfigurationPreferringMonochrome();
+        using var config = tinted.Create(monochrome);
+        var image = Get(name).GetImage(config)
             ?? throw new InvalidOperationException($"系统符号着色失败：{name}");
         TintedSymbols[key] = (color, image);
         return image;
