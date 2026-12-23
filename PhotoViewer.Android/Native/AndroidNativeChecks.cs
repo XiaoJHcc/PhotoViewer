@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -466,8 +465,6 @@ internal static partial class AndroidNativeChecks
             var savedSecondary = firstHotkey.SecondaryHotkey;
             var savedSecondPrimary = secondHotkey.PrimaryHotkey;
             bool savedZoomIndicator = settings.ShowZoomIndicator;
-            var savedPresets = new List<string>();
-            foreach (var preset in settings.ScalePresets) savedPresets.Add(preset.Text);
 
             sheet.ShowPageForChecks("control");
             await System.Threading.Tasks.Task.Delay(250);
@@ -475,10 +472,19 @@ internal static partial class AndroidNativeChecks
             Check("布局模式说明可见", !string.IsNullOrWhiteSpace(sheet.LayoutModeDescriptionForChecks()),
                 sheet.LayoutModeDescriptionForChecks());
 
-            // SETTINGS-08：布局分组标题固定为「边栏布局位置」，行标题仍是「布局模式」。
-            Check("控制页布局分组标题为边栏布局位置",
-                sheet.LayoutSectionTitleForChecks() == "边栏布局位置",
-                $"title=\"{sheet.LayoutSectionTitleForChecks()}\"");
+            // SETTINGS-08：顶部布局模式与缩放指示器各自独立成无小标题区块。
+            var layoutSection = sheet.LayoutSectionForChecks;
+            var zoomSection = sheet.ZoomIndicatorSectionForChecks;
+            Check("控制页布局模式与缩放指示器各自独立无小标题",
+                sheet.LayoutSectionTitleForChecks() == string.Empty
+                && sheet.ZoomIndicatorSectionTitleForChecks() == string.Empty
+                && layoutSection != null
+                && zoomSection != null
+                && !ReferenceEquals(layoutSection, zoomSection)
+                && !HasText(layoutSection, Strings.Settings.ControlZoomIndicator)
+                && HasText(zoomSection, Strings.Settings.ControlZoomIndicator)
+                && FindDescendant<global::Google.Android.Material.SwitchMaterial.SwitchMaterial>(zoomSection, _ => true) != null,
+                $"layoutTitle=\"{sheet.LayoutSectionTitleForChecks()}\" zoomTitle=\"{sheet.ZoomIndicatorSectionTitleForChecks()}\"");
 
             // SETTINGS-01：控制栏功能行 勾选 → 命令图标 → 命令名。
             // 断言规则：可见勾选字形右侧 settings.android.icon.gap 处开始图标；图标左边距只抵消 44dp 命中区
@@ -613,93 +619,11 @@ internal static partial class AndroidNativeChecks
             }
             Check("虚拟键与非字母键盘不计入外设", deviceFilterOk, $"{deviceCount} devices");
 
-            // SETTINGS-07：倍率行单一居中数值 + %，提交保持输入框实例并原地重排。
-            sheet.ShowPageForChecks("preview");
-            await System.Threading.Tasks.Task.Delay(200);
-
-            // SETTINGS-07：缩放指示器开关组不显示「缩放位置显示」类分组小标题。
-            Check("预览页指示器开关无分组标题", string.IsNullOrEmpty(sheet.PreviewSwitchSectionTitleForChecks()),
-                $"title=\"{sheet.PreviewSwitchSectionTitleForChecks()}\"");
-
-            var shape = sheet.ScalePresetRowShapeForChecks(0);
-            Check("倍率行单一居中值+%", shape == "inputs=1 centered=1 percent=1 delete=1", shape);
-
-            // SETTINGS-07：输入框 + % 作为一组居行中心（偏差 ≤1px），行尾删除按钮不挤入这一组。
-            await System.Threading.Tasks.Task.Delay(150);
-            string presetGeometry = sheet.ScalePresetGroupGeometryForChecks(0);
-            double presetOffset = GeometryValue(presetGeometry, "offset");
-            double presetRowWidth = GeometryValue(presetGeometry, "rowWidth");
-            double presetDeleteLeft = GeometryValue(presetGeometry, "deleteLeft");
-            double presetDeleteWidth = GeometryValue(presetGeometry, "deleteWidth");
-            int? presetGroupRight = PresetGroupRightEdgePx(sheet);
-            Check("倍率输入组居行中心(偏差≤1px)",
-                !double.IsNaN(presetOffset) && Math.Abs(presetOffset) <= 1,
-                presetGeometry);
-            Check("倍率删除按钮不挤入输入组",
-                !double.IsNaN(presetRowWidth) && !double.IsNaN(presetDeleteLeft) && !double.IsNaN(presetDeleteWidth)
-                && presetDeleteLeft + presetDeleteWidth <= presetRowWidth + .5
-                && presetGroupRight is { } groupRight && presetDeleteLeft >= groupRight,
-                $"{presetGeometry} groupRight={presetGroupRight?.ToString() ?? "null"}");
-            var targetPreset = settings.ScalePresets[0];
-            string originalPreset = targetPreset.Text;
-            var targetInput = sheet.ScalePresetInputIdentityForChecks(0);
-            string committed = sheet.CommitScalePresetForChecks(0, "33.333");
-            Check("倍率失焦写入工作副本", committed == "33.333" && sheet.ScalePresetsAscendingForChecks(),
-                $"{originalPreset} → {committed} [{sheet.ScalePresetsForChecks()}]");
-            int targetIndex = settings.ScalePresets.IndexOf(targetPreset);
-            Check("倍率提交保留输入框实例", ReferenceEquals(targetInput, sheet.ScalePresetInputIdentityForChecks(targetIndex)),
-                $"index={targetIndex}");
-            string after1601 = sheet.CommitScalePresetForChecks(targetIndex, "1601");
-            Check("倍率 1601 恢复原值", after1601 == "33.333", after1601);
-            string afterNaN = sheet.CommitScalePresetForChecks(targetIndex, "NaN");
-            Check("倍率 NaN 恢复原值", afterNaN == "33.333", afterNaN);
-            string afterZero = sheet.CommitScalePresetForChecks(targetIndex, "0");
-            Check("倍率 0 恢复原值", afterZero == "33.333", afterZero);
-
-            // 未失焦草稿在添加/删除前先提交；不重建页面、不换输入框。
-            var draftPreset = settings.ScalePresets[1];
-            var draftInput = sheet.ScalePresetInputIdentityForChecks(1);
-            sheet.SetScalePresetInputForChecks(1, "77.777");
-            int beforeAdd = settings.ScalePresets.Count;
-            int hundredsBefore = CountPresetText(settings, "100");
-            sheet.AddScalePresetForChecks();
-            int hundredsAfter = CountPresetText(settings, "100");
-            int draftIndex = settings.ScalePresets.IndexOf(draftPreset);
-            Check("＋新增默认 100% 项且不丢草稿", settings.ScalePresets.Count == beforeAdd + 1
-                && hundredsAfter == hundredsBefore + 1 && draftPreset.Text == "77.777"
-                && ReferenceEquals(draftInput, sheet.ScalePresetInputIdentityForChecks(draftIndex))
-                && sheet.Page == "preview",
-                $"{sheet.ScalePresetsForChecks()} page={sheet.Page}");
-            int addedIndex = -1;
-            for (int index = settings.ScalePresets.Count - 1; index >= 0; index--)
-            {
-                if (settings.ScalePresets[index].Text == "100")
-                {
-                    addedIndex = index;
-                    break;
-                }
-            }
-            sheet.RemoveScalePresetForChecks(addedIndex);
-            Check("−删除不重建编辑页", settings.ScalePresets.Count == beforeAdd
-                && ReferenceEquals(draftInput, sheet.ScalePresetInputIdentityForChecks(
-                    settings.ScalePresets.IndexOf(draftPreset))) && sheet.Page == "preview",
-                $"{sheet.ScalePresetsForChecks()} page={sheet.Page}");
-
-            // 至少保留一项：删到只剩一项后删除无效。
-            while (settings.ScalePresets.Count > 1) sheet.RemoveScalePresetForChecks(0);
-            bool canRemoveOne = settings.CanRemoveScalePreset;
-            sheet.RemoveScalePresetForChecks(0);
-            Check("只剩一项时删除无效", !canRemoveOne && settings.ScalePresets.Count == 1,
-                $"canRemove={canRemoveOne} count={settings.ScalePresets.Count}");
-            settings.ScalePresets.Clear();
-            foreach (string text in savedPresets) settings.ScalePresets.Add(new SettingsViewModel.ScalePreset(text));
-            settings.SortScalePreset();
-
             firstHotkey.PrimaryHotkey = savedPrimary;
             firstHotkey.SecondaryHotkey = savedSecondary;
             secondHotkey.PrimaryHotkey = savedSecondPrimary;
             settings.CheckHotkeyConflicts();
-            Check("倍率测试后快捷键行数保持", settings.Hotkeys.Count == hotkeyCount,
+            Check("设置页检查后快捷键行数保持", settings.Hotkeys.Count == hotkeyCount,
                 $"{settings.Hotkeys.Count}/{hotkeyCount}");
             AndroidInputDevices.SetChecksOverride(null, null);
             // EDITION-02/EDITION-06：AI 页按版本提供控件（标准版只有「即时计算 CV」）。
@@ -1084,15 +1008,6 @@ internal static partial class AndroidNativeChecks
         return ((float)((frame.X + frame.Width / 2) * density), (float)((frame.Y + frame.Height / 2) * density));
     }
 
-    /// <summary>统计缩放预设中指定文本的项数（重复值允许）。</summary>
-    private static int CountPresetText(SettingsViewModel settings, string text)
-    {
-        int count = 0;
-        foreach (var preset in settings.ScalePresets)
-            if (preset.Text == text) count++;
-        return count;
-    }
-
     /// <summary>构造直接触控事件。</summary>
     private static MotionEvent TouchEvent(MotionEventActions action, float x, float y, long time)
     {
@@ -1113,20 +1028,6 @@ internal static partial class AndroidNativeChecks
         => row is { } value
             ? $"bindings={value.BindingControlsVisible} subtitle={value.SubtitleVisible} ax={value.AccessibilityText} chips={value.PrimaryChipText}|{value.SecondaryChipText}"
             : "row=null";
-
-    /// <summary>从设置页几何快照（<c>key=value</c> 空格分隔）取一项数值；缺失或不可解析返回 NaN。</summary>
-    private static double GeometryValue(string snapshot, string key)
-    {
-        foreach (string part in snapshot.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            int split = part.IndexOf('=');
-            if (split <= 0 || !string.Equals(part[..split], key, StringComparison.Ordinal)) continue;
-            return double.TryParse(part[(split + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                ? value
-                : double.NaN;
-        }
-        return double.NaN;
-    }
 
     /// <summary>在设置页真实视图树里按谓词深度优先查找第一个匹配视图（只读查询）。</summary>
     private static T? FindDescendant<T>(View root, Func<T, bool> match) where T : View
@@ -1154,20 +1055,6 @@ internal static partial class AndroidNativeChecks
         {
             if (line.GetChildAt(index) is global::Android.Widget.CompoundButton check && check.Width > 0)
                 return check.Width;
-        }
-        return null;
-    }
-
-    /// <summary>第一行倍率预设“输入框 + %”组的右缘（像素，相对行左缘）；找不到返回 null。</summary>
-    private static int? PresetGroupRightEdgePx(AndroidSettingsSheetView sheet)
-    {
-        if (FindDescendant<global::Android.Widget.EditText>(sheet,
-                view => view.ContentDescription == "缩放比例百分比") is not { } input
-            || input.Parent is not ViewGroup row) return null;
-        for (int index = 0; index < row.ChildCount; index++)
-        {
-            if (row.GetChildAt(index) is global::Android.Widget.TextView text && text.Text == "%")
-                return text.Right;
         }
         return null;
     }

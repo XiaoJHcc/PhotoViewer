@@ -213,7 +213,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 - **IMAGE-07**：增强状态 `PhotoViewer/Core/Image/PhotoLoadSession.cs`；药丸 `image.busy.*`、门槛 `image.busy.delay`四端同一：macOS `MacMainWindow` 的 `_busyPill`、iOS `PhotoViewer.iOS/Native/iOSNativeRootViewController.cs` 的 `EnhanceBusyLabel`、Windows `PhotoViewer.Windows/Native/WindowsMainWindow.cs` 的 `_busyPill`、Android `PhotoViewer.Android/Native/AndroidNativeRootView.cs` 的药丸标签。
 - **IMAGE-09**：定位入口 macOS `MacMainWindow.FocusDetailPoint`、iOS `iOSNativeRootViewController.FocusDetailPoint`、Windows `WindowsPhotoView.FocusOnImagePoint`、Android `AndroidPhotoView.FocusOnPoint`。
 - **IMAGE-10**：空态/加载/失败提示块由各端主图区标签显示（macOS `MacMainWindow.OnImageChanged`、iOS `iOSNativeRootViewController.UpdateHint`、Windows `WindowsMainWindow.UpdateHint`、Android `AndroidNativeRootView` 的提示刷新）。首屏的字号、行盒、间距与三级基准色统一取 STATE-01；原生标签通过富文本或分段布局给「/」着色并留白，Web 使用 CSS。
-- **IMAGE-11**：缩放/平移/适应/跟随只存会话；导航图开关与缩放预设走设置（`SettingsViewModel.ImagePreview.cs` 的 `ShowZoomIndicator` 与缩放预设），增强开关不持久化（`PhotoViewer/Core/Image/PhotoLoadSession.cs`）。
+- **IMAGE-11**：缩放/平移/适应/跟随只存会话；导航图开关走设置（`SettingsViewModel.Layout.cs` 的 `ShowZoomIndicator`），增强开关不持久化（`PhotoViewer/Core/Image/PhotoLoadSession.cs`）。
 
 ## analysis
 
@@ -365,12 +365,11 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - 控制栏功能行的命令图标：Windows `WindowsIcons.ForCommand`，macOS/iOS `AppleSymbolNames.ForCommand`，Android `AndroidControlBar.CommandGlyph` 与 `AndroidIcons.ForCommand`，三者都按 `Design/icons.json` 取平台语义图标。键鼠相关控件的显隐按 INPUT-13（见 [input](#input)）。
   - **SETTINGS-01@ios**：控制栏功能沿用系统勾选排序列表，与 EXIF 显示表同为 52 点标准行高；绑定按钮只在有外设时出现，点按即在行内录制，长按或辅助点按出「清空」菜单；录制期间手指轻点任意处取消录制并保留原绑定。
   - **SETTINGS-01@android**：勾选字形→命令图标、命令图标→命令名的视觉间距取 `settings.android.icon.gap`；勾选 44dp 命中区的透明内缩由图标负左边距抵消，命中区不缩小。
-  - **SETTINGS-08@ios**：控制页使用原生 `UITableViewStyle.InsetGrouped`，始终显示「边栏布局位置」；iPhone 只列并勾选「手机」，其他设备保留全部选项以便切回。「控制栏功能」标题下的两个相邻原生分组分别承载组合开关与可勾选排序的命令表（第二组无标题）；手机形态仅淡化不生效项的勾号，不显示绑定编辑和键盘映射。页内切换形态时页面就地重建分组。
-  - **SETTINGS-08 / SETTINGS-17@android**：手机设备的模式选择只列「手机」，控制页在「控制栏功能」标题下用两张独立 Material 卡片分别显示组合开关和完整命令表，手机形态淡化不生效项的勾号；上一张/下一张复用 Material 勾选行、不显示排序把手，写共享 `ShowNavigationButtons`，配置与既有绑定保留。
+  - **SETTINGS-08@ios**：布局/控制页使用原生 `UITableViewStyle.InsetGrouped`，顶部无标题分组展示布局模式单选（iPhone 只列并勾选「手机」，其他设备保留全部选项以便切回），紧接无标题卡片放「缩放时显示指示器」开关。「控制栏功能」标题下的两个相邻原生分组分别承载组合开关与可勾选排序的命令表（第二组无标题）；手机形态仅淡化不生效项的勾号，不显示绑定编辑和键盘映射。页内切换形态时页面就地重建分组。
+  - **SETTINGS-08 / SETTINGS-17@android**：手机设备的模式选择只列「手机」，顶部两张独立无标题卡片依次承载布局模式行与「缩放时显示指示器」开关；「控制栏功能」标题下用两张独立 Material 卡片分别显示组合开关和完整命令表，手机形态淡化不生效项的勾号；上一张/下一张复用 Material 勾选行、不显示排序把手，写共享 `ShowNavigationButtons`，配置与既有绑定保留。
   - **SETTINGS-17@ios**：上一张/下一张复用 `iOSNativeCheckableSettingsCell` 的蓝色勾选、文字与 52 点行高，图标取 `chevron.left.chevron.right`，单项分组关闭排序把手，点行写共享 `ShowNavigationButtons`（`SettingsChangeImpact.Layout`）；关闭后收起组合式上下张，独立上下张按 SETTINGS-08 参与可选命令排序。
 - **SETTINGS-03**：平台外观。macOS `NavigationSplitView` + `Form(.grouped)`；Windows Mica + `TitleBar` + `NavigationView`；iOS 半屏 sheet；Android Material 3 `BottomSheetDialog`。
   - **SETTINGS-03@mac / @win / @ios / @android**：各自原生设置外观，明暗统一固定深色。iOS 整个应用固定深色（`Info.plist` `UIUserInterfaceStyle = Dark` + 窗口覆盖），sheet 不覆写 `PreferredCornerRadius`（采用系统 `AutomaticDimension` 自动同心圆角与 iOS 26 原生玻璃→实底材质），设置与工具子页均以原生 `InsetGrouped` / 铺满 `View.Bounds` + `ContentInsetAdjustmentBehavior = Automatic`（工具诊断页显式 `SetContentScrollView`）接入导航栏滚动边缘模糊与底部安全区，并在根页与全部子页导航栏右侧提供系统关闭按钮；内容区滚动不拉大容器（`PrefersScrollingExpandsWhenScrolledToEdge = false`），`iOSSheetScrollGuard` 区分“未到顶向下滚动页面”（本轮手势拦误关）与“内容已到顶再次下拉”（允许关闭半屏），顶部把手/导航栏与外部点击正常关闭。
-  - **SETTINGS-07@ios**：缩放比例预设直接作为预览页 `InsetGrouped` 表格内的独立原生分组（`iOSScalePresetSection`），每条预设为独立 `UITableViewCell`（无边框等宽数值输入 + `%` + 行尾 44×44 删除按钮 + 原生左滑删除），末行为系统样式「添加缩放预设」整行入口，校验错误在原生 section footer 展示；排序通过 `MoveRow` 就地移动单元格，不丢焦、不重弹键盘。
 - **SETTINGS-04**：入口与关闭。关闭统一走 `NativeSettingsSession.ApplyAsync()` 一次提交并 `Dispose`（幂等）。
   - **SETTINGS-04@android**：设置与工具共用 `PhotoViewer.Android/Native/AndroidSheetScrollView.cs`。`Show()` 之前把浮层配成收起态（可见高度 = 屏高 × `settings.android.sheet.peekRatio`），外层面板高度为屏高 × `settings.android.sheet.heightRatio`，顶部把手/标题上拖扩大、下滑关闭；内容区按下时禁止祖先拦截，内容滚动与到顶下拉都不收起 sheet。内层布局高度每帧同步为面板当前可见高度，收起、拖动、重新收起与窗口尺寸/insets 变化都跟随，外层拖动几何不变。
 - **SETTINGS-05**：编辑隔离。工作副本以 `applyRuntimeSettings: false` 创建，缓存/解码/键盘映射副作用都在提交后执行（`SettingsViewModel`）。四端主屏订阅共享 `PresentationChanged(SettingsChangeImpact)`，按影响范围更新；预算/缓存等诊断走精确属性绑定，不触发主屏结构重建。Android 自绘下拉以最终屏幕锚点核对生命周期，相同几何重复布局不关闭；iOS 另以菜单与控制栏内容摘要保护已展示的控件。
@@ -380,7 +379,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **SETTINGS-06@android**：内存预算取前台可见进程的匿名内存上限（`PhotoViewer.Android/Core/AndroidMemoryBudgetProvider.cs`，按 `MemTotal` 查 AOSP MemoryLimiter 可见档：3.2–4.8 GB → 2 GB、4.8–6.8 GB → 4 GB、6.8–9 GB → 5 GB、9–14 GB → 8 GB、14–18 GB → 10 GB，档外按 45% / 62.5% 外推；厂商另设前台红线时取较小者——小米 HyperOS/MIUI 读 `persist.sys.stability.pss_highest_line`，预算取其 90%），占用 = `RssAnon + VmSwap` + GL 纹理字节。缓存容量由该预算自动推导（`BitmapLoader.AutomaticCacheLimit`），文件页「性能与缓存」仅显示「性能模式」，不显示「缓存内存上限」与底部两行内存提示；适屏与完整图均按 8 位估算。
 - **SETTINGS-10@ios / @android**：AI 页无「清空特征数据库」；移动端长期不提供，配置保留、入口不显示。
 - **SETTINGS-12**：数值校验。范围与步进取共享 `SettingsDocumentCodec` 与各设置视图模型（如 `SettingsViewModel.BitmapCache.cs`、`SettingsViewModel.AI.cs`），非法输入不写入。
-  - **SETTINGS-12@android**：一般数值用 `+/-` 步进（与 iOS `UIStepper` 同类），步进控件不改变取值范围。缩放比例预设行例外：单一数值输入 + `%`，数字居中，`+`/`−` 只做新增 100% 项与删除项（SETTINGS-07）。
+  - **SETTINGS-12@android**：一般数值用 `+/-` 步进（与 iOS `UIStepper` 同类），步进控件不改变取值范围。
 - **SETTINGS-13**：键盘与显示缩放。桌面由系统控件提供 Tab/方向键语义；触屏由各端设置列表承担；动态字体与显示缩放随系统。
 - **SETTINGS-14**：四端共用 `SettingsRepository` + `SettingsDocumentCodec`。文件载体用唯一临时文件 + 原子替换，偏好/SharedPreferences 用平台同步提交。
   - **SETTINGS-14@mac / @ios**：生产环境 JSON 存 `NSUserDefaults` 单键（`PhotoViewer.Apple/AppleSettingsStore.cs`）；验收会话改用隔离 `FileSettingsStore`，不读写用户设置。
@@ -388,7 +387,7 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - **SETTINGS-14@android**：JSON 存 `SharedPreferences`（`PhotoViewer.Android/Core/AndroidSettingsStorage.cs`），后台 `Commit` 并检查返回值；损坏/旧版备份为带时间戳的偏好键。
   - **SETTINGS-14@web**：Web 参考壳只持久化影响主屏的设置项，列表项使用壳内 id，文档结构不与四端设置 JSON 互换。
 - **SETTINGS-15**：排序四端统一为拖拽；Android 用 `ItemTouchHelper` + 行尾把手，把手轻点给上移/下移菜单（`PhotoViewer.Android/Native/AndroidSettingsReorderList.cs`）。
-  - **SETTINGS-15@android**：48dp 紧凑行只用于单行内容——纯触控控制功能、EXIF 显示与缩放预设（`settings.android.list.row.minHeight` / `settings.android.list.row.paddingY`）；多行格式与显示键鼠绑定的控制功能行取 `settings.android.list.row.standardPaddingY` 与最小行高 `settings.android.row.minHeight`；普通设置行、分类行与工具分类行取 `settings.android.row.minHeight` / `settings.android.row.paddingY` / `settings.android.row.paddingRight`，均按内容增高。勾选字形左缘按 `settings.android.card.paddingX` 与普通标签对齐；设置与工具分类箭头共用 `settings.android.navigation.chevron.width` 视觉容器、居中显示，整行可点。
+  - **SETTINGS-15@android**：48dp 紧凑行只用于单行内容——纯触控控制功能与 EXIF 显示（`settings.android.list.row.minHeight` / `settings.android.list.row.paddingY`）；多行格式与显示键鼠绑定的控制功能行取 `settings.android.list.row.standardPaddingY` 与最小行高 `settings.android.row.minHeight`；普通设置行、分类行与工具分类行取 `settings.android.row.minHeight` / `settings.android.row.paddingY` / `settings.android.row.paddingRight`，均按内容增高。勾选字形左缘按 `settings.android.card.paddingX` 与普通标签对齐；设置与工具分类箭头共用 `settings.android.navigation.chevron.width` 视觉容器、居中显示，整行可点。
 - **SETTINGS-16**：拉条行。macOS SwiftUI `SliderRow`、iOS `CreateSliderRow` 标题自然宽、拉条占满剩余空间、当前值固定最小宽。
   - **SETTINGS-16@win**：`WindowsSettingsCard.SliderRow` 分成等宽左右两区，标题占左半区，拉条与固定宽当前值列占右半区，跨行、跨分类拉条左右边缘一致；缓存相关拉条不显示内部映射气泡。
   - Android 无拉条（SETTINGS-12@android）。

@@ -10,7 +10,7 @@ namespace PhotoViewer.Mac.Native;
 /// <summary>窗口状态快照 DTO，序列化为 camelCase JSON 交由 SwiftUI 侧解码渲染。</summary>
 internal sealed class MacSettingsStateDto
 {
-    /// <summary>当前分类索引（0~4）。</summary>
+    /// <summary>当前分类索引（0~3）。</summary>
     public int Category { get; set; }
     /// <summary>当前分类标题。</summary>
     public string Title { get; set; } = string.Empty;
@@ -22,8 +22,6 @@ internal sealed class MacSettingsStateDto
     public MacSettingsLabelsDto Labels { get; set; } = new();
     /// <summary>文件分页状态。</summary>
     public MacFileStateDto File { get; set; } = new();
-    /// <summary>预览分页状态。</summary>
-    public MacPreviewStateDto Preview { get; set; } = new();
     /// <summary>控制分页状态。</summary>
     public MacControlStateDto Control { get; set; } = new();
     /// <summary>EXIF 分页状态。</summary>
@@ -35,12 +33,8 @@ internal sealed class MacSettingsStateDto
 /// <summary>设置窗口文案令牌：由 C# 用共享 <see cref="Strings"/> 填充，SwiftUI 只做渲染。</summary>
 internal sealed class MacSettingsLabelsDto
 {
-    /// <summary>设置窗口标题。</summary>
-    public string WindowTitle { get; set; } = string.Empty;
     /// <summary>文件分类名。</summary>
     public string CategoryFile { get; set; } = string.Empty;
-    /// <summary>预览分类名。</summary>
-    public string CategoryPreview { get; set; } = string.Empty;
     /// <summary>控制分类名。</summary>
     public string CategoryControl { get; set; } = string.Empty;
     /// <summary>EXIF 分类名。</summary>
@@ -59,22 +53,10 @@ internal sealed class MacSettingsLabelsDto
     public string FilePerformanceMode { get; set; } = string.Empty;
     /// <summary>文件页：缓存内存上限。</summary>
     public string FileCacheMemory { get; set; } = string.Empty;
-    /// <summary>预览页：缩放时显示指示器。</summary>
-    public string PreviewZoomIndicator { get; set; } = string.Empty;
-    /// <summary>预览页：缩放比例预设分组标题。</summary>
-    public string PreviewPresets { get; set; } = string.Empty;
-    /// <summary>预览页：添加预设。</summary>
-    public string PreviewAddPreset { get; set; } = string.Empty;
-    /// <summary>预览页：移除预设。</summary>
-    public string PreviewRemovePreset { get; set; } = string.Empty;
-    /// <summary>预览页：缩放比例输入框读屏标签。</summary>
-    public string PreviewPresetPercentLabel { get; set; } = string.Empty;
-    /// <summary>预览页：非法缩放比例校验提示。</summary>
-    public string PreviewInvalidPreset { get; set; } = string.Empty;
     /// <summary>控制页：布局模式选择器标题。</summary>
     public string LayoutGroupTitle { get; set; } = string.Empty;
-    /// <summary>控制页：边栏布局位置分组标题。</summary>
-    public string LayoutSidebarTitle { get; set; } = string.Empty;
+    /// <summary>控制页：缩放时显示指示器开关。</summary>
+    public string ControlZoomIndicator { get; set; } = string.Empty;
     /// <summary>控制页：控制栏功能分组标题。</summary>
     public string ControlCommandsGroup { get; set; } = string.Empty;
     /// <summary>控制页：苹果键盘映射分组标题。</summary>
@@ -91,16 +73,12 @@ internal sealed class MacSettingsLabelsDto
     public string HotkeyRecordHint { get; set; } = string.Empty;
     /// <summary>EXIF 页：EXIF 显示分组标题。</summary>
     public string ExifGroupTitle { get; set; } = string.Empty;
-    /// <summary>EXIF 页：星级与写回分组标题。</summary>
-    public string ExifRatingGroup { get; set; } = string.Empty;
     /// <summary>EXIF 页：显示星级开关。</summary>
     public string ExifShowRating { get; set; } = string.Empty;
     /// <summary>EXIF 页：安全修改文件星级开关。</summary>
     public string ExifSafeRating { get; set; } = string.Empty;
     /// <summary>EXIF 页：安全修改文件星级说明。</summary>
     public string ExifSafeRatingSubtitle { get; set; } = string.Empty;
-    /// <summary>AI 页：相似聚类分组标题。</summary>
-    public string AiSimilarityGroup { get; set; } = string.Empty;
     /// <summary>AI 页：相似度阈值。</summary>
     public string AiThreshold { get; set; } = string.Empty;
     /// <summary>AI 页：最多数量。</summary>
@@ -165,27 +143,6 @@ internal sealed class MacFileStateDto
     public uint WarningColor { get; set; } = DesignTokens.ColorSettingsWarning;
 }
 
-/// <summary>缩放比例预设条目。</summary>
-internal sealed class MacPresetDto
-{
-    public string Id { get; set; } = string.Empty;
-    /// <summary>预设索引（重排后随之变化）。</summary>
-    public int Index { get; set; }
-    /// <summary>百分比文本。</summary>
-    public string Text { get; set; } = string.Empty;
-    /// <summary>比例换算展示文本。</summary>
-    public string Display { get; set; } = string.Empty;
-}
-
-/// <summary>预览分页状态。</summary>
-internal sealed class MacPreviewStateDto
-{
-    /// <summary>缩放时显示指示器。</summary>
-    public bool ShowZoomIndicator { get; set; }
-    /// <summary>缩放比例预设列表。</summary>
-    public List<MacPresetDto> Presets { get; set; } = [];
-}
-
 /// <summary>控制栏功能（快捷键）条目。</summary>
 internal sealed class MacHotkeyDto
 {
@@ -223,6 +180,8 @@ internal sealed class MacControlStateDto
     public List<MacLayoutModeDto> LayoutModes { get; set; } = [];
     /// <summary>当前布局模式索引。</summary>
     public int LayoutIndex { get; set; }
+    /// <summary>缩放时显示指示器。</summary>
+    public bool ShowZoomIndicator { get; set; }
     /// <summary>控制栏功能列表（顺序即显示顺序）。</summary>
     public List<MacHotkeyDto> Hotkeys { get; set; } = [];
     /// <summary>是否使用苹果键盘映射。</summary>
@@ -297,16 +256,13 @@ internal sealed class MacSettingsActionDto
     public string Type { get; set; } = string.Empty;
     /// <summary>标量设置键（setBool / setInt 使用）。</summary>
     public string? Key { get; set; }
-    /// <summary>文本载荷（applyPreset 使用）。</summary>
-    public string? Text { get; set; }
-    public string? PresetId { get; set; }
     /// <summary>录制事件字符载荷。</summary>
     public string? Characters { get; set; }
     /// <summary>布尔值。</summary>
     public bool BoolValue { get; set; }
     /// <summary>整数值。</summary>
     public int IntValue { get; set; }
-    /// <summary>列表/预设索引。</summary>
+    /// <summary>列表索引。</summary>
     public int Index { get; set; }
     /// <summary>移动源索引。</summary>
     public int From { get; set; }

@@ -234,7 +234,6 @@ internal sealed class iOSNativeSettingsRootViewController : UITableViewControlle
         _items =
         [
             (Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, () => new iOSNativeFileSettingsViewController(_settings)),
-            (Strings.Settings.CategoryPreview, Strings.Settings.CategoryPreviewSubtitle, () => new iOSNativePreviewSettingsViewController(_settings)),
             (Strings.Settings.CategoryControl, Strings.Settings.CategoryControlSubtitle, () => new iOSNativeControlSettingsViewController(_settings)),
             (Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, () => new iOSNativeExifSettingsViewController(_settings)),
             (Strings.Settings.CategoryAi, null, () => new iOSNativeAiSettingsViewController(_settings)),
@@ -862,7 +861,7 @@ internal abstract class iOSNativeSettingsFormViewController : UITableViewControl
         private readonly bool _phoneOnly;
         private readonly SettingsViewModel.LayoutModeItem[] _items;
 
-        internal LayoutModeSection(string headerTitle, SettingsViewModel settings, bool phoneOnly)
+        internal LayoutModeSection(string? headerTitle, SettingsViewModel settings, bool phoneOnly)
             : base(headerTitle)
         {
             _settings = settings;
@@ -1279,42 +1278,6 @@ internal sealed class iOSNativeFileSettingsViewController : iOSNativeSettingsFor
 }
 
 /// <summary>
-/// iOS 原生预览设置页。
-/// </summary>
-internal sealed class iOSNativePreviewSettingsViewController : iOSNativeSettingsFormViewController
-{
-    private iOSScalePresetSection? _presetSection;
-
-    /// <summary>缩放比例预设原生分组（验收访问字段与删增操作）。</summary>
-    internal iOSScalePresetSection? PresetSection => _presetSection;
-
-    /// <summary>缩放比例预设分组的当前 section 索引。</summary>
-    internal int PresetSectionIndex => SectionIndexOf(_presetSection);
-
-    public iOSNativePreviewSettingsViewController(SettingsViewModel settings)
-        : base(settings)
-    {
-    }
-
-    protected override void BuildSections(List<SettingsSection> sections)
-    {
-        Title = Strings.Settings.CategoryPreview;
-
-        sections.Add(CreateSection(
-            null,
-            null,
-            CreateSwitchRow(
-                Strings.Settings.PreviewZoomIndicator,
-                null,
-                () => Settings.ShowZoomIndicator,
-                value => Settings.ShowZoomIndicator = value)));
-
-        _presetSection = new iOSScalePresetSection(Strings.Settings.PreviewPresets, Settings, this);
-        sections.Add(_presetSection);
-    }
-}
-
-/// <summary>
 /// iOS 原生 EXIF 设置页。
 /// </summary>
 internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFormViewController
@@ -1333,6 +1296,20 @@ internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFor
     {
         Title = Strings.Settings.CategoryExif;
 
+        sections.Add(CreateSection(
+            null,
+            null,
+            CreateSwitchRow(
+                Strings.Settings.ExifShowRating,
+                null,
+                () => Settings.ShowRating,
+                value => Settings.ShowRating = value),
+            CreateSwitchRow(
+                Strings.Settings.ExifSafeRating,
+                Strings.Settings.ExifSafeRatingSubtitle,
+                () => Settings.SafeSetRating,
+                value => Settings.SafeSetRating = value)));
+
         _exifDisplaySection = new CheckableListSection<SettingsViewModel.ExifDisplayItem>(
             headerTitle: Strings.Settings.ExifGroupTitle,
             itemsProvider: () => Settings.ExifDisplayItems,
@@ -1345,25 +1322,11 @@ internal sealed class iOSNativeExifSettingsViewController : iOSNativeSettingsFor
             showsSubtitle: false,
             showsReorderControls: true);
         sections.Add(_exifDisplaySection);
-
-        sections.Add(CreateSection(
-            Strings.Settings.ExifRatingGroup,
-            null,
-            CreateSwitchRow(
-                Strings.Settings.ExifShowRating,
-                null,
-                () => Settings.ShowRating,
-                value => Settings.ShowRating = value),
-            CreateSwitchRow(
-                Strings.Settings.ExifSafeRating,
-                Strings.Settings.ExifSafeRatingSubtitle,
-                () => Settings.SafeSetRating,
-                value => Settings.SafeSetRating = value)));
     }
 }
 
 /// <summary>
-/// iOS 原生控制设置页：布局模式、控制栏功能（上下张开关与命令表两张独立原生 InsetGrouped 卡片）与键盘映射。
+/// iOS 原生控制设置页：布局模式、缩放指示器开关、控制栏功能（上下张开关与命令表两张独立原生 InsetGrouped 卡片）与键盘映射。
 /// 宽形态命令行与 Mac 单行布局一致；手机形态的命令表同样完整保留勾选与排序，
 /// 不提供绑定编辑或键盘映射。宽形态连接键盘或鼠标后就地出现主/次绑定按钮与键盘映射分组。
 /// </summary>
@@ -1375,6 +1338,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     internal const string NavigationIconSymbol = "chevron.left.chevron.right";
 
     private LayoutModeSection? _layoutModeSection;
+    private StaticRowsSection? _zoomIndicatorSection;
     private CheckableListSection<string>? _navigationSection;
     private CheckableListSection<SettingsViewModel.HotkeyItem>? _hotkeySection;
     private StaticRowsSection? _mappingSection;
@@ -1396,6 +1360,9 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
 
     /// <summary>布局模式分组索引（验收定位真实分组）。</summary>
     internal int LayoutModeSectionIndex => SectionIndexOf(_layoutModeSection);
+
+    /// <summary>缩放指示器开关分组索引（验收定位真实分组）。</summary>
+    internal int ZoomIndicatorSectionIndex => SectionIndexOf(_zoomIndicatorSection);
 
     /// <summary>上一张/下一张开关分组索引（验收定位真实分组）。</summary>
     internal int NavigationSectionIndex => SectionIndexOf(_navigationSection);
@@ -1420,8 +1387,17 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     {
         Title = Strings.Settings.CategoryControl;
         _phoneForm = PhoneForm;
-        _layoutModeSection = new LayoutModeSection(Strings.Settings.LayoutSidebarTitle, Settings, IsPhoneDevice);
+        _layoutModeSection = new LayoutModeSection(null, Settings, IsPhoneDevice);
         sections.Add(_layoutModeSection);
+
+        _zoomIndicatorSection = new StaticRowsSection(
+            null,
+            [CreateSwitchRow(
+                Strings.Settings.ControlZoomIndicator,
+                null,
+                () => Settings.ShowZoomIndicator,
+                value => Settings.ShowZoomIndicator = value)]);
+        sections.Add(_zoomIndicatorSection);
 
         _navigationSection = new CheckableListSection<string>(
             headerTitle: Strings.Settings.ControlCommandsGroup,
@@ -1760,7 +1736,7 @@ internal sealed class iOSNativeAiSettingsViewController : iOSNativeSettingsFormV
 
 #if PHOTOVIEWER_DINO
         sections.Add(CreateSection(
-            Strings.Settings.AiSimilarityGroup,
+            null,
             null,
             CreateSliderRow(
                 Strings.Settings.AiThreshold,
@@ -1778,23 +1754,30 @@ internal sealed class iOSNativeAiSettingsViewController : iOSNativeSettingsFormV
                 SettingsViewModel.SimilarityMaxResultsMin,
                 SettingsViewModel.SimilarityMaxResultsMax,
                 valueFormatter: Strings.Format.PhotoCount)));
-#endif
 
         sections.Add(CreateSection(
             Strings.Settings.AiDiagnosisGroup,
             null,
-#if PHOTOVIEWER_DINO
             CreateSwitchRow(
                 Strings.Settings.AiImmediateDino,
                 null,
                 () => Settings.AnalysisImmediateCompute,
                 value => Settings.AnalysisImmediateCompute = value),
-#endif
             CreateSwitchRow(
                 Strings.Settings.AiImmediateCv,
                 null,
                 () => Settings.AnalysisImmediateCvCompute,
                 value => Settings.AnalysisImmediateCvCompute = value)));
+#else
+        sections.Add(CreateSection(
+            null,
+            null,
+            CreateSwitchRow(
+                Strings.Settings.AiImmediateCv,
+                null,
+                () => Settings.AnalysisImmediateCvCompute,
+                value => Settings.AnalysisImmediateCvCompute = value)));
+#endif
     }
 }
 

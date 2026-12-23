@@ -19,7 +19,7 @@ namespace PhotoViewer.Mac.Native;
 /// 窗口由 SwiftUI（libMacSettingsUI.dylib）承载，验收通过 C# 侧展示器的公开接口驱动。</summary>
 internal static class NativeSettingsAcceptance
 {
-    /// <summary>验证五分类、深色外观、SwiftUI 宿主、分页历史前进后退、勾选、行内录制/清空/取消、排序与窗口缩放，
+    /// <summary>验证四分类、深色外观、SwiftUI 宿主、分页历史前进后退、勾选、行内录制/清空/取消、排序与窗口缩放，
     /// 导出分页截图并留出真实窗口截图机会，最后核对关闭回写与重开恢复。</summary>
     internal static async Task RunAsync(MacMainWindow main, MacNativeSettingsPresenter presenter, string output)
     {
@@ -32,7 +32,7 @@ internal static class NativeSettingsAcceptance
         checks.Add("DarkAqua / SwiftUI NSHostingController mounted");
         await File.WriteAllTextAsync(Path.Combine(output, "settings-window-id.txt"), presenter.WindowNumber.ToString());
 
-        for (int category = 0; category < 5; category++)
+        for (int category = 0; category < 4; category++)
         {
             presenter.ShowCategory(category);
             await Task.Delay(500);
@@ -129,14 +129,14 @@ internal static class NativeSettingsAcceptance
         }
         checks.Add($"SETTINGS-01 hotkey icons: {state.Control.Hotkeys.Count} 行的 SF Symbols 全部取自 AppleSymbolNames.ForCommand（勾选→图标→名称间距由 SwiftUI 渲染，见截图）");
 
-        // SETTINGS-07/16：预览页去掉指示器分组小标题；拉条行在最小窗口宽度下仍同行，导出截图供目视核对。
+        // SETTINGS-07/16：控制页布局选择器内联说明；拉条行在最小窗口宽度下仍同行，导出截图供目视核对。
         // 说明：SwiftUI 分组表单的分组标题与行内几何无法从 C# 侧读取，本轮只核对推送状态 + 真实窗口位图。
         presenter.ShowCategory(1);
         await Task.Delay(300);
         foreach (var (category, name, width) in new[]
         {
-            (1, "settings-preview", 860.0), (1, "settings-preview-narrow", 760.0),
-            (0, "settings-file-narrow", 760.0), (4, "settings-ai-narrow", 760.0),
+            (1, "settings-control-wide", 860.0), (1, "settings-control-narrow", 760.0),
+            (0, "settings-file-narrow", 760.0), (3, "settings-ai-narrow", 760.0),
         })
         {
             presenter.SetContentSize(width, 720);
@@ -147,7 +147,7 @@ internal static class NativeSettingsAcceptance
             AssertRendered(shot, $"分类 {category} 在 {width:0} 宽度下未渲染出控件");
         }
         presenter.SetContentSize(860, 720);
-        checks.Add("SETTINGS-07/16 narrow: 860 与 760 DIP 下文件/AI 拉条行、预览页与设置窗截图已导出待目视核对（拉条与数值同在标题行；预览页无“缩放位置显示”小标题；未做像素断言）");
+        checks.Add("SETTINGS-08/16 narrow: 860 与 760 DIP 下文件/AI 拉条行、布局/控制页与设置窗截图已导出待目视核对（拉条与数值同在标题行；布局选择说明内联在标签中；未做像素断言）");
 
         presenter.ShowCategory(0);
         await Task.Delay(100);
@@ -155,7 +155,11 @@ internal static class NativeSettingsAcceptance
         await Task.Delay(100);
         presenter.ShowCategory(2);
         await Task.Delay(100);
-        if (presenter.CurrentCategory != 2) throw new InvalidOperationException("分类切换未生效");
+        presenter.ShowCategory(3);
+        await Task.Delay(100);
+        if (presenter.CurrentCategory != 3) throw new InvalidOperationException("分类切换未生效");
+        presenter.NavigateBack();
+        if (presenter.CurrentCategory != 2) throw new InvalidOperationException("历史后退未回到上一分类");
         presenter.NavigateBack();
         if (presenter.CurrentCategory != 1) throw new InvalidOperationException("历史后退未回到上一分类");
         presenter.NavigateBack();
@@ -163,9 +167,13 @@ internal static class NativeSettingsAcceptance
         presenter.NavigateForward();
         if (presenter.CurrentCategory != 1) throw new InvalidOperationException("历史前进未返回下一分类");
         presenter.NavigateForward();
-        if (presenter.CurrentCategory != 2) throw new InvalidOperationException("历史前进未回到最新分类");
+        if (presenter.CurrentCategory != 2) throw new InvalidOperationException("历史前进未返回下一分类");
+        presenter.NavigateForward();
+        if (presenter.CurrentCategory != 3) throw new InvalidOperationException("历史前进未回到最新分类");
         checks.Add("category history back/forward");
 
+        presenter.ShowCategory(1);
+        await Task.Delay(250);
         bool displayed = presenter.WorkingSettings.Hotkeys[0].IsDisplay;
         string beforeToggle = Path.Combine(output, "settings-toggle-before.png");
         string afterToggle = Path.Combine(output, "settings-toggle-after.png");
@@ -220,79 +228,28 @@ internal static class NativeSettingsAcceptance
         checks.Add("reorder actions: file formats / hotkeys / exif display items");
 
         presenter.ShowCategory(1);
-        var preset = presenter.WorkingSettings.ScalePresets[0];
-        string presetId = presenter.PresetId(preset);
-        var neighbor = presenter.WorkingSettings.ScalePresets[1];
-        string neighborId = presenter.PresetId(neighbor);
-        var originalPresets = main.Main.Settings.ScalePresets.Select(item => item.Text).ToArray();
-        presenter.ApplyAction($"{{\"type\":\"applyPreset\",\"presetId\":\"{presetId}\",\"text\":\"800\"}}");
-        presenter.ApplyAction($"{{\"type\":\"applyPreset\",\"presetId\":\"{neighborId}\",\"text\":\"33.333\"}}");
-        if (preset.Text != "800" || neighbor.Text != "33.333" || presenter.PresetId(preset) != presetId)
-            throw new InvalidOperationException("预设重排后逻辑身份或相邻编辑丢失");
-        if (!main.Main.Settings.ScalePresets.Select(item => item.Text).SequenceEqual(originalPresets))
-            throw new InvalidOperationException("预设编辑提前影响源设置");
-        presenter.ApplyAction($"{{\"type\":\"applyPreset\",\"presetId\":\"{presetId}\",\"text\":\"1601\"}}");
-        if (preset.Text != "800") throw new InvalidOperationException("非法预设覆盖原值");
-        await Task.Delay(300);
-        // 后台启动的冒烟进程拿不到 macOS 激活（KeyWindow 可能为空），按窗口号直接取设置窗口并置前；
-        // 取到即继续，键盘事件按窗口号投递，不依赖应用激活。
-        NSWindow? settingsWindow = null;
-        for (int attempt = 0; attempt < 60 && settingsWindow == null; attempt++)
-        {
-            var key = NSApplication.SharedApplication.KeyWindow;
-            settingsWindow = key != null && key.WindowNumber == presenter.WindowNumber
-                ? key
-                : NSApplication.SharedApplication.WindowWithWindowNumber(presenter.WindowNumber);
-            if (settingsWindow != null)
-            {
-                NSApplication.SharedApplication.Activate();
-                settingsWindow.MakeKeyAndOrderFront(null);
-                break;
-            }
-            await Task.Delay(50);
-        }
-        if (settingsWindow == null) throw new InvalidOperationException("设置窗口未获焦");
-        if (settingsWindow.WindowNumber != presenter.WindowNumber) throw new InvalidOperationException("设置窗口不是当前键盘窗口");
-        var field = PresetField(settingsWindow.ContentView!, presetId);
-        settingsWindow.MakeFirstResponder(field);
-        field.SelectText(field);
-        using (var text = new NSString("812")) ((NSTextView)settingsWindow.FirstResponder!).InsertText(text, new NSRange(nint.MaxValue, 0));
-        if (preset.Text == "812") throw new InvalidOperationException("预设草稿在提交前已写入工作副本");
-        PostKey(presenter.WindowNumber, 36, "\r", 0);
-        await Task.Delay(300);
-        if (preset.Text != "812" || !ReferenceEquals(field, PresetField(settingsWindow.ContentView!, presetId)))
-            throw new InvalidOperationException("原生预设 Enter 未提交或重排重建了输入框");
-        field.SelectText(field);
-        using (var text = new NSString("813")) ((NSTextView)settingsWindow.FirstResponder!).InsertText(text, new NSRange(nint.MaxValue, 0));
-        var otherField = PresetField(settingsWindow.ContentView!, neighborId);
-        settingsWindow.MakeFirstResponder(otherField);
         await Task.Delay(250);
-        if (preset.Text != "813") throw new InvalidOperationException("预设失焦丢失草稿");
-        otherField.SelectText(otherField);
-        using (var text = new NSString("77")) ((NSTextView)settingsWindow.FirstResponder!).InsertText(text, new NSRange(nint.MaxValue, 0));
-        var blank = new CGPoint(settingsWindow.ContentView!.Bounds.Width * .65, 20);
-        foreach (var type in new[] { NSEventType.LeftMouseDown, NSEventType.LeftMouseUp })
-        {
-            var click = NSEvent.MouseEvent(type, blank, 0, NSProcessInfo.ProcessInfo.SystemUptime, settingsWindow.WindowNumber, null!, 1, 1, 1)!;
-            NSApplication.SharedApplication.PostEvent(click, false);
-        }
-        await Task.Delay(250);
-        if (neighbor.Text != "77") throw new InvalidOperationException("点击设置空白未提交草稿");
-        otherField.SelectText(otherField);
-        using (var text = new NSString("77")) ((NSTextView)settingsWindow.FirstResponder!).InsertText(text, new NSRange(nint.MaxValue, 0));
-        presenter.ShowCategory(2);
+        bool originalShowZoom = presenter.WorkingSettings.ShowZoomIndicator;
+        if (main.Main.Settings.ShowZoomIndicator != originalShowZoom)
+            throw new InvalidOperationException("初始工作副本与源设置不一致");
+        if (presenter.BuildState().Control.ShowZoomIndicator != originalShowZoom)
+            throw new InvalidOperationException("控制页未推送缩放指示器开关状态");
+        bool toggledShowZoom = !originalShowZoom;
+        string zoomBefore = Path.Combine(output, "settings-control-zoom-before.png");
+        string zoomAfter = Path.Combine(output, "settings-control-zoom-after.png");
+        presenter.RenderTo(zoomBefore);
+        presenter.ApplyAction("{\"type\":\"setBool\",\"key\":\"control.showZoom\",\"boolValue\":"
+            + toggledShowZoom.ToString().ToLowerInvariant() + "}");
+        if (presenter.WorkingSettings.ShowZoomIndicator != toggledShowZoom
+            || presenter.BuildState().Control.ShowZoomIndicator != toggledShowZoom)
+            throw new InvalidOperationException("缩放指示器开关动作未更新工作副本");
+        if (main.Main.Settings.ShowZoomIndicator != originalShowZoom)
+            throw new InvalidOperationException("缩放指示器开关提前影响源设置");
         await Task.Delay(300);
-        if (neighbor.Text != "77") throw new InvalidOperationException("分类导航丢失预设草稿");
-        presenter.ShowCategory(1);
-        await Task.Delay(200);
-        checks.Add("preset native editor: real text insertion + Enter / focus loss / category navigation commit drafts; sorting retains native input identity");
-        presenter.ApplyAction($"{{\"type\":\"removePreset\",\"presetId\":\"{neighborId}\"}}");
-        if (presenter.WorkingSettings.ScalePresets.Contains(neighbor) || !presenter.WorkingSettings.ScalePresets.Contains(preset))
-            throw new InvalidOperationException("预设重排后删除误写了索引");
-        foreach (var item in presenter.WorkingSettings.ScalePresets.ToArray())
-            presenter.ApplyAction($"{{\"type\":\"removePreset\",\"presetId\":\"{presenter.PresetId(item)}\"}}");
-        if (presenter.WorkingSettings.ScalePresets.Count != 1) throw new InvalidOperationException("最后一项预设未禁止删除");
-        checks.Add("presets: stable logical IDs survive sort/edit/delete; invalid input retains value; last item cannot be removed; working copy isolated");
+        presenter.RenderTo(zoomAfter);
+        if (File.ReadAllBytes(zoomBefore).SequenceEqual(File.ReadAllBytes(zoomAfter)))
+            throw new InvalidOperationException("缩放指示器开关后 SwiftUI 未重绘界面");
+        checks.Add("control.showZoom: toggle updates working copy and repaints SwiftUI; source settings stay isolated");
 
         foreach (var size in new[] { new CGSize(760, 540), new CGSize(1060, 800), new CGSize(860, 720) })
         {
@@ -312,25 +269,28 @@ internal static class NativeSettingsAcceptance
 
         presenter.ShowCategory(1);
         await Task.Delay(200);
-        var lastPreset = presenter.WorkingSettings.ScalePresets.Single();
-        var lastField = PresetField(settingsWindow.ContentView!, presenter.PresetId(lastPreset));
-        settingsWindow.MakeFirstResponder(lastField);
-        lastField.SelectText(lastField);
-        using (var text = new NSString("1333")) ((NSTextView)settingsWindow.FirstResponder!).InsertText(text, new NSRange(nint.MaxValue, 0));
+        if (presenter.WorkingSettings.ShowZoomIndicator != toggledShowZoom)
+            throw new InvalidOperationException("关闭前工作副本丢失缩放指示器开关");
         await presenter.CloseWindowAsync();
         await Task.Delay(300);
-        if (!main.Main.Settings.ScalePresets.Any(item => item.Text == "1333")) throw new InvalidOperationException("关闭窗口丢失未提交预设草稿");
-        checks.Add("preset close: uncommitted native editor draft is applied once and survives reopen");
+        if (main.Main.Settings.ShowZoomIndicator != toggledShowZoom)
+            throw new InvalidOperationException("关闭设置窗口未回写缩放指示器开关");
+        checks.Add("control.showZoom close: working copy toggle commits to source settings");
         if (presenter.IsPresenting) throw new InvalidOperationException("关闭后设置窗口仍在展示");
         presenter.TryPresent(main.Main.Settings);
         await Task.Delay(400);
         if (presenter.WorkingSettings.Hotkeys.Count != main.Main.Settings.Hotkeys.Count)
             throw new InvalidOperationException("关闭后重开设置丢失功能行");
-        presenter.ShowCategory(2);
+        if (presenter.WorkingSettings.ShowZoomIndicator != toggledShowZoom)
+            throw new InvalidOperationException("关闭后重开设置丢失缩放指示器开关");
+        presenter.ShowCategory(1);
         await Task.Delay(200);
         presenter.RenderTo(Path.Combine(output, "settings-reopen.png"));
-        presenter.WorkingSettings.ScalePresets = new(originalPresets.Select(text => new PhotoViewer.ViewModels.Settings.SettingsViewModel.ScalePreset(text)));
+        presenter.WorkingSettings.ShowZoomIndicator = originalShowZoom;
         await presenter.CloseWindowAsync();
+        await Task.Delay(300);
+        if (main.Main.Settings.ShowZoomIndicator != originalShowZoom)
+            throw new InvalidOperationException("恢复缩放指示器开关失败");
         checks.Add("close applies working copy / reopen restores all rows");
         await File.WriteAllLinesAsync(Path.Combine(output, "settings-ui-checks.txt"), checks);
     }
@@ -347,17 +307,15 @@ internal static class NativeSettingsAcceptance
         if (missing.Length > 0) throw new InvalidOperationException("设置文案有空白项：" + string.Join(", ", missing));
         string[] categories =
         [
-            labels.CategoryFile, labels.CategoryPreview, labels.CategoryControl, labels.CategoryExif, labels.CategoryAi,
+            labels.CategoryFile, labels.CategoryControl, labels.CategoryExif, labels.CategoryAi,
         ];
         if (state.Category < 0 || state.Category >= categories.Length || state.Title != categories[state.Category])
             throw new InvalidOperationException("分页标题未取共享令牌：" + state.Title);
-        if (labels.WindowTitle != Strings.Settings.WindowTitle(MacProductInfo.DisplayName)
-            || labels.FileSameNameTitle != Strings.Settings.FileSameNameTitle
+        if (labels.FileSameNameTitle != Strings.Settings.FileSameNameTitle
             || labels.FileFormatsHeader != Strings.Settings.FileFormatsHeader
-            || labels.PreviewPresets != Strings.Settings.PreviewPresets
+            || labels.ControlZoomIndicator != Strings.Settings.ControlZoomIndicator
             || labels.ControlCommandsGroup != Strings.Settings.ControlCommandsGroup
             || labels.ExifGroupTitle != Strings.Settings.ExifGroupTitle
-            || labels.ExifRatingGroup != Strings.Settings.ExifRatingGroup
             || labels.AiThreshold != Strings.Settings.AiThreshold
             || labels.DialogClearDatabaseBody != Strings.Dialog.ClearDatabaseBody)
             throw new InvalidOperationException("设置文案未取自共享令牌");
@@ -484,19 +442,6 @@ internal static class NativeSettingsAcceptance
 
     /// <summary>文本里的内存尺寸数量（用于接受周期探测周期内"当前可用"读数的正常滞后）。</summary>
     private static int CountSizes(string text) => SizePattern.Matches(text).Count;
-
-    private static NSTextField PresetField(NSView root, string id)
-    {
-        var field = Walk(root).OfType<NSTextField>().FirstOrDefault(field => field.Identifier == "preset-" + id);
-        return field ?? throw new InvalidOperationException("未找到原生预设输入框：" + id);
-    }
-
-    private static IEnumerable<NSView> Walk(NSView root)
-    {
-        yield return root;
-        foreach (var child in root.Subviews)
-            foreach (var view in Walk(child)) yield return view;
-    }
 
     /// <summary>断言截图已生成且有实际内容，避免空渲染冒充通过。</summary>
     private static void AssertRendered(string path, string message)

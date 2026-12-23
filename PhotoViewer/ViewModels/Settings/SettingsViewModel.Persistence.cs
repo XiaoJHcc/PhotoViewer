@@ -19,7 +19,6 @@ public partial class SettingsViewModel
         nameof(LayoutMode),
         nameof(ShowNavigationButtons),
         nameof(ShowZoomIndicator),
-        nameof(ScalePresets),
         nameof(ShowRating),
         nameof(SafeSetRating),
         nameof(EnableRatingDatabase),
@@ -173,7 +172,6 @@ public partial class SettingsViewModel
             LayoutMode = LayoutMode,
             ShowNavigationButtons = ShowNavigationButtons,
             ShowZoomIndicator = ShowZoomIndicator,
-            ScalePresets = ScalePresets.Select(preset => preset.Value).ToImmutableArray(),
             ShowRating = ShowRating,
             SafeSetRating = SafeSetRating,
             EnableRatingDatabase = EnableRatingDatabase,
@@ -217,10 +215,6 @@ public partial class SettingsViewModel
             LayoutMode = settings.LayoutMode;
             ShowNavigationButtons = settings.ShowNavigationButtons;
             ShowZoomIndicator = settings.ShowZoomIndicator;
-            ResetScalePresets(
-                settings.ScalePresets.IsDefaultOrEmpty
-                    ? SettingsCatalog.DefaultScalePresets
-                    : settings.ScalePresets);
             ShowRating = settings.ShowRating;
             SafeSetRating = settings.SafeSetRating;
             EnableRatingDatabase = settings.EnableRatingDatabase;
@@ -256,28 +250,6 @@ public partial class SettingsViewModel
             _isRestoring = false;
             EndPresentationBatch();
         }
-    }
-
-    private void ResetScalePresets(IEnumerable<double> presets)
-    {
-        ScalePresets.CollectionChanged -= OnScalePresetsChanged;
-        foreach (var preset in ScalePresets)
-        {
-            preset.PropertyChanged -= OnScalePresetPropertyChanged;
-        }
-
-        ScalePresets.Clear();
-        foreach (var value in presets)
-        {
-            var percent = value * 100;
-            if (!double.IsFinite(percent)) percent = 100;
-            percent = Math.Clamp(percent, ScalePresetPercentMin, ScalePresetPercentMax);
-            var text = percent.ToString("0.###", CultureInfo.InvariantCulture);
-            ScalePresets.Add(new ScalePreset(text));
-        }
-
-        SortScalePreset();
-        this.RaisePropertyChanged(nameof(CanRemoveScalePreset));
     }
 
     private void ResetFileFormats(IEnumerable<FileFormatSetting> formats)
@@ -442,35 +414,5 @@ public partial class SettingsViewModel
         }
 
         return items;
-    }
-
-    private void OnScalePresetsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    {
-        if (e.NewItems != null)
-        {
-            foreach (ScalePreset preset in e.NewItems)
-            {
-                preset.PropertyChanged += OnScalePresetPropertyChanged;
-            }
-        }
-
-        if (e.OldItems != null)
-        {
-            foreach (ScalePreset preset in e.OldItems)
-            {
-                preset.PropertyChanged -= OnScalePresetPropertyChanged;
-            }
-        }
-
-        this.RaisePropertyChanged(nameof(CanRemoveScalePreset));
-        RequestSave();
-    }
-
-    private void OnScalePresetPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(ScalePreset.Value) || e.PropertyName == nameof(ScalePreset.Text))
-        {
-            RequestSave();
-        }
     }
 }

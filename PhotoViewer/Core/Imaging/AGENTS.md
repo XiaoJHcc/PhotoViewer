@@ -25,7 +25,7 @@
 | [ProxyFitBox.cs](ProxyFitBox.cs) | `ProxyFitBox`、`ProxyDecodeTarget` | 按单图显示朝向解析长边与 3:2 适屏像素估算（封顶 3300 万像素）。 |
 | [ImageOrientationInfo.cs](ImageOrientationInfo.cs) | `ImageOrientationInfo` | 统一合并 HEIF 旋转变换与 EXIF 方向码，给出显示朝向几何与传感器原始尺寸。 |
 | [ImageOrientationMapping.cs](ImageOrientationMapping.cs) | `ImageOrientationMapping` | EXIF 方向码 1–8 到显示旋转/镜像及显示坐标→容器坐标反映射的唯一映射表。 |
-| [ZoomPresets.cs](ZoomPresets.cs) | `ZoomPresets` | 预设缩放档位查询（取上/下最近一档，越出端点返回 null）。 |
+| [ZoomPresets.cs](ZoomPresets.cs) | `ZoomPresets` | 内置固定预设缩放档位查询（取上/下最近一档，越出端点返回 null）。 |
 
 ## 本模块硬约束
 

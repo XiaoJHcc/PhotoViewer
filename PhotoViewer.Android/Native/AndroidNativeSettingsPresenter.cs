@@ -8,12 +8,8 @@ using Android.App;
 using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
-using Android.Text;
 using Android.Views;
-using Android.Views.InputMethods;
 using Android.Widget;
-using AndroidX.Core.Content;
-using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.BottomSheet;
 using Google.Android.Material.SwitchMaterial;
 using PhotoViewer.Core.Design;
@@ -25,8 +21,8 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// Android 原生设置展示器：Material 3 半屏 <see cref="BottomSheetDialog"/>，五个分类与 iOS/Windows
-/// 同口径（文件 / 预览 / 控制 / EXIF / AI）。编辑走共享 <see cref="NativeSettingsSession"/> 工作副本，
+/// Android 原生设置展示器：Material 3 半屏 <see cref="BottomSheetDialog"/>，四个分类与 iOS/Windows
+/// 同口径（文件 / 布局/控制 / EXIF/星级 / AI）。编辑走共享 <see cref="NativeSettingsSession"/> 工作副本，
 /// 关闭（关闭按钮、下滑、返回）统一回写一次。
 /// </summary>
 public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
@@ -86,7 +82,6 @@ public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
             {
                 if (ReferenceEquals(_current, content)) _current = null;
                 if (ReferenceEquals(_currentDialog, dialog)) _currentDialog = null;
-                content.CommitPendingEdits();
                 // 关闭按钮、下滑与返回可能重复触发 DismissEvent：只提交一次，并且等提交完成后再释放会话。
                 if (Interlocked.Exchange(ref applyStarted, 1) != 0) return;
                 try
@@ -178,7 +173,7 @@ internal sealed class SettingsBottomSheetDialog : BottomSheetDialog
 }
 
 /// <summary>
-/// 设置 BottomSheet 的视图树：顶部把手 + 标题栏 + 可滚动内容；根页为五分类入口，子页在同一 sheet 内切换。
+/// 设置 BottomSheet 的视图树：顶部把手 + 标题栏 + 可滚动内容；根页为四分类入口，子页在同一 sheet 内切换。
 /// 所有控件颜色/圆角显式写出，不依赖 OEM 主题派生属性。
 /// </summary>
 internal sealed class AndroidSettingsSheetView : FrameLayout
@@ -203,18 +198,16 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private AndroidSettingsReorderList? _exifList;
     private SettingsViewModel.HotkeyItem? _recordingItem;
     private bool _recordingPrimary;
-    private LinearLayout? _scaleCard;
-    private View? _scaleAddRow;
-    private View? _previewSwitchSection;
     private View? _layoutSection;
+    private View? _zoomIndicatorSection;
     private View? _navigationSection;
     private View? _commandSection;
-    private readonly Dictionary<SettingsViewModel.ScalePreset, ScaleRowView> _scaleRows = [];
-    private bool _committingScalePresets;
+    private View? _exifRatingSection;
+    private View? _exifDisplaySection;
 
     /// <summary>当前工作设置副本（验收读取关闭回写后的值）。</summary>
     internal SettingsViewModel Settings => _session.WorkingSettings;
-    /// <summary>当前页面标识（root/files/preview/control/exif/ai）。</summary>
+    /// <summary>当前页面标识（root/files/control/exif/ai）。</summary>
     internal string Page => _page;
     /// <summary>当前是否处于快捷键录制态。</summary>
     internal bool IsRecording => _recordingItem != null;
@@ -281,9 +274,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _content = new LinearLayout(activity) { Orientation = Orientation.Vertical };
         _content.SetPadding((int)(16 * density), (int)(4 * density), (int)(16 * density), (int)(24 * density));
         _content.Clickable = true;
-        _content.Click += (_, _) => CommitScalePresets();
         scroll.Clickable = true;
-        scroll.Click += (_, _) => CommitScalePresets();
         scroll.AddView(_content, new FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));
         root.AddView(scroll, new LinearLayout.LayoutParams(LayoutParams.MatchParent, 0, 1));
 
@@ -329,13 +320,9 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     {
         if (_closed) return;
         _closed = true;
-        CommitScalePresets();
         CancelRecording();
         _dismiss();
     }
-
-    /// <summary>关闭事件（含下滑）统一提交未失焦的预设输入。</summary>
-    internal void CommitPendingEdits() => CommitScalePresets();
 
     /// <summary>内存读数与能力提示随周期探测更新（SETTINGS-06）：只刷提示行，不重建页面结构、不动设置值。</summary>
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -382,20 +369,18 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// <param name="page">页面标识。</param>
     private void BuildPage(string page)
     {
-        CommitScalePresets();
         if (page != "control") CancelRecording();
         _page = page;
         _navigationList = null;
         _hotkeyList = null;
         _formatList = null;
         _exifList = null;
-        _scaleCard = null;
-        _scaleAddRow = null;
-        _previewSwitchSection = null;
         _layoutSection = null;
+        _zoomIndicatorSection = null;
         _navigationSection = null;
         _commandSection = null;
-        _scaleRows.Clear();
+        _exifRatingSection = null;
+        _exifDisplaySection = null;
         _content.RemoveAllViews();
         _dynamicTexts.Clear();
         _fileInfoLabels.Clear();
@@ -403,7 +388,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _title.Text = page switch
         {
             "files" => Strings.Settings.CategoryFile,
-            "preview" => Strings.Settings.CategoryPreview,
             "control" => Strings.Settings.CategoryControl,
             "exif" => Strings.Settings.CategoryExif,
             "ai" => Strings.Settings.CategoryAi,
@@ -412,7 +396,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         switch (page)
         {
             case "files": BuildFilePage(); break;
-            case "preview": BuildPreviewPage(); break;
             case "control": BuildControlPage(); break;
             case "exif": BuildExifPage(); break;
             case "ai": BuildAiPage(); break;
@@ -420,13 +403,12 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         }
     }
 
-    /// <summary>根页：五个分类入口（与工具页同一分组列表导航外观）。</summary>
+    /// <summary>根页：四个分类入口（与工具页同一分组列表导航外观）。</summary>
     private void BuildRootPage()
     {
         Add(_content, Card(new List<View>
         {
             CategoryRow(Strings.Settings.CategoryFile, Strings.Settings.CategoryFileSubtitle, "files"),
-            CategoryRow(Strings.Settings.CategoryPreview, Strings.Settings.CategoryPreviewSubtitle, "preview"),
             CategoryRow(Strings.Settings.CategoryControl, Strings.Settings.CategoryControlAndroidSubtitle, "control"),
             CategoryRow(Strings.Settings.CategoryExif, Strings.Settings.CategoryExifSubtitle, "exif"),
             CategoryRow(Strings.Settings.CategoryAi,
@@ -507,78 +489,21 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private string CurrentPerformanceModeName()
         => SettingsViewModel.GetPerformanceModeDisplayName(Settings.PerformanceMode);
 
-    /// <summary>预览页：缩放指示器开关与缩放预设编辑。</summary>
-    private void BuildPreviewPage()
-    {
-        _previewSwitchSection = Section(null,
-            SwitchRow(Strings.Settings.PreviewZoomIndicator, null, () => Settings.ShowZoomIndicator,
-                value => Settings.ShowZoomIndicator = value));
-        Add(_content, _previewSwitchSection);
-        _scaleRows.Clear();
-        _scaleCard = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
-        var background = new GradientDrawable();
-        background.SetColor(AndroidUiTheme.ControlFill);
-        background.SetCornerRadius((float)AndroidUiTheme.Dp(_activity, 10));
-        _scaleCard.Background = background;
-        _scaleCard.ClipToOutline = true;
-        _scaleAddRow = TextButtonRow(Strings.Settings.PreviewAddPreset, AddScalePreset);
-        RebuildScaleCard();
-        Add(_content, SectionView(Strings.Settings.PreviewPresets, _scaleCard));
-    }
-
-    /// <summary>按工作副本顺序原地重排预设行，保留已存在的输入框实例。</summary>
-    private void RebuildScaleCard()
-    {
-        var card = _scaleCard;
-        if (card == null) return;
-        card.RemoveAllViews();
-        bool first = true;
-        foreach (var preset in Settings.ScalePresets)
-        {
-            if (!_scaleRows.TryGetValue(preset, out var row))
-            {
-                row = CreateScalePresetRow(preset);
-                _scaleRows[preset] = row;
-            }
-            if (!first) card.AddView(CreateScaleDivider(), new LinearLayout.LayoutParams(LayoutParams.MatchParent, 1));
-            card.AddView(row.Root, new LinearLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));
-            first = false;
-        }
-        if (!first) card.AddView(CreateScaleDivider(), new LinearLayout.LayoutParams(LayoutParams.MatchParent, 1));
-        if (_scaleAddRow != null)
-            card.AddView(_scaleAddRow, new LinearLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent));
-        UpdateScaleDeleteButtons();
-    }
-
-    private View CreateScaleDivider()
-    {
-        var divider = new View(_activity);
-        divider.SetBackgroundColor(AndroidUiTheme.Divider);
-        return divider;
-    }
-
-    /// <summary>更新所有预设行的删除可用态（至少保留一项）。</summary>
-    private void UpdateScaleDeleteButtons()
-    {
-        bool canRemove = Settings.CanRemoveScalePreset;
-        foreach (var row in _scaleRows.Values)
-        {
-            row.Delete.Enabled = canRemove;
-            row.Delete.Alpha = canRemove ? 1f : .35f;
-        }
-    }
-
     /// <summary>
-    /// 控制页：布局模式（SETTINGS-08）后沿用唯一标题「控制栏功能」：标题下第一张卡片只放
+    /// 控制页：顶部两张独立无标题卡片依次放布局模式与缩放指示器（SETTINGS-08），后沿用唯一标题「控制栏功能」：标题下第一张卡片只放
     /// 「上一张/下一张」组合开关，紧接一张无标题卡片放完整可排序命令表（沿用标准分组间距）。
     /// 两者是各自独立的列表，组合开关不参与命令排序，也不显示拖拽把手。
     /// 手机形态不裁减命令表，只把已勾选但未进入可选命令组的勾号淡化并由读屏区分（SETTINGS-08）。
     /// </summary>
     private void BuildControlPage()
     {
-        _layoutSection = Section(Strings.Settings.LayoutSidebarTitle,
+        _layoutSection = Section(null,
             NavigationRow(Strings.Settings.LayoutGroupTitle, CurrentLayoutModeDescription(), CurrentLayoutModeName(), ShowLayoutModePicker));
         Add(_content, _layoutSection);
+        _zoomIndicatorSection = Section(null,
+            SwitchRow(Strings.Settings.ControlZoomIndicator, null, () => Settings.ShowZoomIndicator,
+                value => Settings.ShowZoomIndicator = value));
+        Add(_content, _zoomIndicatorSection);
         // SETTINGS-08 / INPUT-13：快捷键编辑只在宽形态按外设能力显示；手机形态保留已持久化绑定但不提供编辑。
         bool phoneForm = AndroidScreenForm.IsPhoneForm(_activity, Settings.LayoutMode);
         // SETTINGS-17：组合开关独自一张卡片，沿用同一 Material 勾选行，无排序把手、不可拖动。
@@ -767,7 +692,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         Console.WriteLine($"[Native] 快捷键录制：{item.Name} {(gesture == null ? "已清空" : gesture.ToDisplayString(Settings.AppleMapping))}");
     }
 
-    /// <summary>EXIF 页：显示项勾选/排序、评分显示与安全写回。</summary>
+    /// <summary>EXIF 页：星级与写回在前，EXIF 显示项勾选/排序在后。</summary>
     private void BuildExifPage()
     {
         var items = new AndroidSettingsReorderList(_activity,
@@ -781,18 +706,20 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
             },
             (from, to) => Settings.MoveExifDisplay(from, to));
         _exifList = items;
-        Add(_content, SectionView(Strings.Settings.ExifGroupTitle, items));
-        Add(_content, Section(Strings.Settings.ExifRatingGroup,
+        _exifRatingSection = Section(null,
             SwitchRow(Strings.Settings.ExifShowRating, null, () => Settings.ShowRating, value => Settings.ShowRating = value),
             SwitchRow(Strings.Settings.ExifSafeRating, Strings.Settings.ExifSafeRatingSubtitle,
-                () => Settings.SafeSetRating, value => Settings.SafeSetRating = value)));
+                () => Settings.SafeSetRating, value => Settings.SafeSetRating = value));
+        Add(_content, _exifRatingSection);
+        _exifDisplaySection = SectionView(Strings.Settings.ExifGroupTitle, items);
+        Add(_content, _exifDisplaySection);
     }
 
     /// <summary>AI 页：按版本提供相似聚类参数及相互独立的 DINO/CV 即时计算开关。</summary>
     private void BuildAiPage()
     {
 #if PHOTOVIEWER_DINO
-        Add(_content, Section(Strings.Settings.AiSimilarityGroup,
+        Add(_content, Section(null,
             StepperRow(Strings.Settings.AiThreshold, null, () => (int)Math.Round(Settings.SimilarityThreshold * 100),
                 value => Settings.SimilarityThreshold = value / 100.0,
                 (int)Math.Round(SettingsViewModel.SimilarityThresholdMin * 100),
@@ -801,17 +728,16 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
                 value => Settings.SimilarityMaxResults = value,
                 SettingsViewModel.SimilarityMaxResultsMin, () => SettingsViewModel.SimilarityMaxResultsMax,
                 1, value => Strings.Format.PhotoCount(value))));
-#endif
-        var analysisRows = new List<View>
-        {
-#if PHOTOVIEWER_DINO
+        Add(_content, Section(Strings.Settings.AiDiagnosisGroup,
             SwitchRow(Strings.Settings.AiImmediateDino, null, () => Settings.AnalysisImmediateCompute,
                 value => Settings.AnalysisImmediateCompute = value),
-#endif
             SwitchRow(Strings.Settings.AiImmediateCv, null, () => Settings.AnalysisImmediateCvCompute,
-                value => Settings.AnalysisImmediateCvCompute = value),
-        };
-        Add(_content, Section(Strings.Settings.AiDiagnosisGroup, analysisRows.ToArray()));
+                value => Settings.AnalysisImmediateCvCompute = value)));
+#else
+        Add(_content, Section(null,
+            SwitchRow(Strings.Settings.AiImmediateCv, null, () => Settings.AnalysisImmediateCvCompute,
+                value => Settings.AnalysisImmediateCvCompute = value)));
+#endif
     }
 
     /// <summary>布局模式选择对话框。</summary>
@@ -870,153 +796,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         return string.Empty;
     }
 
-    /// <summary>单个预设行：唯一居中数值输入框、固定 % 与删除按钮。</summary>
-    private sealed record ScaleRowView(LinearLayout Root, EditText Input, TextView Percent, TextView Delete);
-
-    private ScaleRowView CreateScalePresetRow(SettingsViewModel.ScalePreset preset)
-    {
-        // SETTINGS-15：缩放预设是单行紧凑行，不随通用设置行恢复的标准高度。
-        var row = CompactRow();
-        var density = (float)AndroidUiTheme.Density(_activity);
-        var input = new EditText(_activity)
-        {
-            Text = preset.Text,
-            InputType = InputTypes.ClassNumber | InputTypes.NumberFlagDecimal,
-            Gravity = GravityFlags.Center,
-            TextSize = 15,
-        };
-        input.SetSingleLine(true);
-        input.SetTextColor(AndroidUiTheme.TextPrimary);
-        input.SetHintTextColor(AndroidUiTheme.TextSecondary);
-        var inputBackground = new GradientDrawable();
-        inputBackground.SetColor(AndroidUiTheme.ControlFill);
-        inputBackground.SetCornerRadius(6 * density);
-        inputBackground.SetStroke(Math.Max(1, (int)density), AndroidUiTheme.ControlBorder);
-        input.Background = inputBackground;
-        input.SetPadding((int)(8 * density), (int)(6 * density), (int)(8 * density), (int)(6 * density));
-        input.SetMinimumHeight((int)(40 * density));
-        input.ContentDescription = Strings.Settings.PreviewPresetPercentLabel;
-        input.FocusChange += (_, args) =>
-        {
-            if (args.HasFocus || _committingScalePresets) return;
-            CommitScalePreset(preset, input, reorder: true);
-            HideKeyboard(input);
-        };
-        input.EditorAction += (_, args) =>
-        {
-            if (args.ActionId == ImeAction.Done) CommitScalePresets();
-            args.Handled = true;
-        };
-
-        var percent = Text("%", 15, AndroidUiTheme.TextSecondary);
-        percent.Gravity = GravityFlags.Center;
-        percent.SetPadding((int)(4 * density), 0, (int)(4 * density), 0);
-
-        var delete = IconButton(IconCatalog.SettingsRemove, 18, () => DeleteScalePreset(preset));
-        delete.ContentDescription = Strings.Settings.PreviewRemovePreset;
-
-        // SETTINGS-07：输入框与 % 作为一组在整行水平居中；行尾删除按钮不挤偏中心。
-        // 行首放一个与删除按钮等宽的透明平衡位，两侧权重相等，输入组中点正好落在行中点。
-        var leadingBalance = new View(_activity);
-        var leadingSpacer = new View(_activity);
-        var trailingSpacer = new View(_activity);
-        row.AddView(leadingBalance, new LinearLayout.LayoutParams(ButtonSize(), 1));
-        row.AddView(leadingSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        row.AddView(input, new LinearLayout.LayoutParams(ScalePresetInputWidth(), LayoutParams.WrapContent));
-        row.AddView(percent, new LinearLayout.LayoutParams(LayoutParams.WrapContent, LayoutParams.WrapContent));
-        row.AddView(trailingSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        row.AddView(delete, new LinearLayout.LayoutParams(ButtonSize(), ButtonSize()));
-        return new ScaleRowView(row, input, percent, delete);
-    }
-
-    /// <summary>预设输入框宽度（dp→px）：固定宽使输入组在整行内可计算地居中。</summary>
-    private int ScalePresetInputWidth() => (int)AndroidUiTheme.Dp(_activity, 96);
-
-    /// <summary>校验并写入单个输入框；非法值恢复原文本并提示。</summary>
-    private bool CommitScalePreset(SettingsViewModel.ScalePreset preset, EditText input, bool reorder)
-    {
-        string original = preset.Text;
-        string text = input.Text?.Trim() ?? string.Empty;
-        if (!TryParsePresetPercent(text, out double value) || !SettingsViewModel.IsValidScalePresetPercent(value))
-        {
-            Toast.MakeText(_activity, Strings.Settings.PreviewInvalidPreset, ToastLength.Short)?.Show();
-            input.Text = original;
-            input.SetSelection(input.Text?.Length ?? 0);
-            return false;
-        }
-        string normalized = value.ToString("0.###", CultureInfo.InvariantCulture);
-        if (preset.Text != normalized) preset.Text = normalized;
-        if (input.Text != preset.Text) input.Text = preset.Text;
-        if (reorder && !ScalePresetsAscending()) SortScalePresetsInPlace();
-        return true;
-    }
-
-    /// <summary>提交所有预设输入（失焦、空白点击、导航与关闭共用），再按数值原地重排。</summary>
-    private void CommitScalePresets()
-    {
-        if (_committingScalePresets) return;
-        _committingScalePresets = true;
-        bool valid = true;
-        foreach (var preset in Settings.ScalePresets)
-        {
-            if (!_scaleRows.TryGetValue(preset, out var row)) continue;
-            if (row.Input.HasFocus)
-            {
-                row.Input.ClearFocus();
-                HideKeyboard(row.Input);
-            }
-            valid &= CommitScalePreset(preset, row.Input, reorder: false);
-        }
-        _committingScalePresets = false;
-        if (valid && !ScalePresetsAscending()) SortScalePresetsInPlace();
-        if (!valid) UpdateScaleDeleteButtons();
-    }
-
-    /// <summary>排序工作副本并原地重排行视图，不重建页面、不重建输入框。</summary>
-    private void SortScalePresetsInPlace()
-    {
-        Settings.SortScalePreset();
-        RebuildScaleCard();
-    }
-
-    /// <summary>提交后新增默认 100% 项并原地插入排序位置。</summary>
-    private void AddScalePreset()
-    {
-        CommitScalePresets();
-        Settings.AddScalePreset();
-        Settings.SortScalePreset();
-        RebuildScaleCard();
-    }
-
-    /// <summary>提交后删除指定项并原地重排行；至少保留一项。</summary>
-    private void DeleteScalePreset(SettingsViewModel.ScalePreset preset)
-    {
-        CommitScalePresets();
-        if (!Settings.CanRemoveScalePreset) return;
-        Settings.RemoveScalePreset(preset);
-        _scaleRows.Remove(preset);
-        RebuildScaleCard();
-    }
-
-    private static bool TryParsePresetPercent(string text, out double value)
-        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            || double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
-
-    /// <summary>预设是否已按数值升序（重复值允许）。</summary>
-    private bool ScalePresetsAscending()
-    {
-        for (int index = 1; index < Settings.ScalePresets.Count; index++)
-            if (Settings.ScalePresets[index - 1].Value > Settings.ScalePresets[index].Value) return false;
-        return true;
-    }
-
-    /// <summary>收起数值输入框的软键盘。</summary>
-    private void HideKeyboard(View input)
-    {
-        var manager = _activity.GetSystemService(Context.InputMethodService) as InputMethodManager;
-        manager?.HideSoftInputFromWindow(input.WindowToken, 0);
-    }
-
     /// <summary>验收：切换设置子页。</summary>
     internal void ShowPageForChecks(string page) => BuildPage(page);
 
@@ -1047,26 +826,23 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// <summary>验收：控制页布局分组的可见标题（分组不带标题时为空串）。</summary>
     internal string LayoutSectionTitleForChecks() => SectionTitleText(_layoutSection);
 
-    /// <summary>验收：预览页缩放指示器开关分组的可见标题（应为空串，SETTINGS-07）。</summary>
-    internal string PreviewSwitchSectionTitleForChecks() => SectionTitleText(_previewSwitchSection);
+    /// <summary>验收：控制页顶部布局模式卡片（无小标题）。</summary>
+    internal View? LayoutSectionForChecks => _layoutSection;
 
-    /// <summary>验收：缩放预设行输入组居中与删除按钮位置（像素，相对行左缘）。</summary>
-    /// <param name="index">预设索引。</param>
-    /// <returns>快照文本；行未布局时返回 not-laid-out。</returns>
-    internal string ScalePresetGroupGeometryForChecks(int index)
-    {
-        if (index < 0 || index >= Settings.ScalePresets.Count
-            || !_scaleRows.TryGetValue(Settings.ScalePresets[index], out var row)) return "missing";
-        var root = row.Root;
-        if (root.Width <= 0) return "not-laid-out";
-        double groupLeft = row.Input.Left;
-        double groupRight = row.Percent.Right;
-        double groupMid = (groupLeft + groupRight) / 2;
-        double rowMid = root.Width / 2.0;
-        double offset = groupMid - rowMid;
-        return $"rowWidth={root.Width} groupMid={groupMid:0.0} rowMid={rowMid:0.0} offset={offset:0.0}"
-            + $" deleteLeft={row.Delete.Left} deleteWidth={row.Delete.Width}";
-    }
+    /// <summary>验收：控制页独立缩放指示器卡片（无小标题）。</summary>
+    internal View? ZoomIndicatorSectionForChecks => _zoomIndicatorSection;
+
+    /// <summary>验收：缩放指示器分组的可见标题（应为空串）。</summary>
+    internal string ZoomIndicatorSectionTitleForChecks() => SectionTitleText(_zoomIndicatorSection);
+
+    /// <summary>验收：EXIF/星级页顶部星级区块（无小标题）。</summary>
+    internal View? ExifRatingSectionForChecks => _exifRatingSection;
+
+    /// <summary>验收：EXIF/星级页顶部星级区块标题（应为空串）。</summary>
+    internal string ExifRatingSectionTitleForChecks() => SectionTitleText(_exifRatingSection);
+
+    /// <summary>验收：EXIF/星级页「EXIF显示」分组。</summary>
+    internal View? ExifDisplaySectionForChecks => _exifDisplaySection;
 
     /// <summary>分组标题文本：分组视图的第一个子视图是标题文本时取它，否则视为不带标题。</summary>
     /// <param name="section">分组视图。</param>
@@ -1107,11 +883,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     internal AndroidSettingsReorderList.RowLayoutSnapshot? ExifRowLayoutForChecks(int index)
         => _exifList?.LayoutForChecks(index);
 
-    /// <summary>验收：缩放预设行的真实高度（像素）。</summary>
-    internal int ScalePresetRowHeightForChecks(int index)
-        => index >= 0 && index < Settings.ScalePresets.Count
-            && _scaleRows.TryGetValue(Settings.ScalePresets[index], out var row) ? row.Root.Height : 0;
-
     /// <summary>验收：半屏内容滚动宿主（手势断言用）。</summary>
     internal AndroidSheetScrollView ScrollHostForChecks => _scroll;
 
@@ -1141,83 +912,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
 
     /// <summary>验收：注入一次鼠标按键到录制态。</summary>
     internal bool FeedRecordingButtonForChecks(MotionEventButtonState button) => HandleRecordingButton(button, 0);
-
-    /// <summary>验收：写入真实输入框并走完整提交路径；返回该逻辑项提交后的文本。</summary>
-    internal string CommitScalePresetForChecks(int index, string text)
-    {
-        if (index < 0 || index >= Settings.ScalePresets.Count) return string.Empty;
-        var preset = Settings.ScalePresets[index];
-        if (_scaleRows.TryGetValue(preset, out var row)) row.Input.Text = text;
-        CommitScalePresets();
-        return preset.Text;
-    }
-
-    /// <summary>验收：写入真实输入框但不提交（模拟未失焦草稿）。</summary>
-    internal void SetScalePresetInputForChecks(int index, string text)
-    {
-        if (index < 0 || index >= Settings.ScalePresets.Count) return;
-        if (_scaleRows.TryGetValue(Settings.ScalePresets[index], out var row)) row.Input.Text = text;
-    }
-
-    /// <summary>验收：真实输入框实例（用于断言原地提交未重建控件）。</summary>
-    internal object? ScalePresetInputIdentityForChecks(int index)
-        => index >= 0 && index < Settings.ScalePresets.Count
-            && _scaleRows.TryGetValue(Settings.ScalePresets[index], out var row) ? row.Input : null;
-
-    /// <summary>验收：真实输入框文本。</summary>
-    internal string ScalePresetInputTextForChecks(int index)
-        => index >= 0 && index < Settings.ScalePresets.Count
-            && _scaleRows.TryGetValue(Settings.ScalePresets[index], out var row) ? row.Input.Text ?? string.Empty : string.Empty;
-
-    /// <summary>验收：提交全部草稿（空白/导航/关闭共用路径）。</summary>
-    internal void CommitScalePresetsForChecks() => CommitScalePresets();
-
-    /// <summary>验收：当前缩放预设列表文本。</summary>
-    internal string ScalePresetsForChecks()
-    {
-        var parts = new List<string>();
-        foreach (var preset in Settings.ScalePresets) parts.Add(preset.Text);
-        return string.Join(",", parts);
-    }
-
-    /// <summary>验收：读取真实行视图的控件构成。</summary>
-    internal string ScalePresetRowShapeForChecks(int index)
-    {
-        if (index < 0 || index >= Settings.ScalePresets.Count
-            || !_scaleRows.TryGetValue(Settings.ScalePresets[index], out var row)) return "missing";
-        int inputs = 0, percent = 0, deletes = 0, centered = 0;
-        for (int child = 0; child < row.Root.ChildCount; child++)
-        {
-            switch (row.Root.GetChildAt(child))
-            {
-                case EditText input:
-                    inputs++;
-                    if ((input.Gravity & GravityFlags.HorizontalGravityMask) == GravityFlags.CenterHorizontal)
-                        centered++;
-                    break;
-                case TextView text when text.Text == "%":
-                    percent++;
-                    break;
-                case TextView text when text.Text == AndroidIcons.Remove:
-                    deletes++;
-                    break;
-            }
-        }
-        return $"inputs={inputs} centered={centered} percent={percent} delete={deletes}";
-    }
-
-    /// <summary>验收：缩放预设是否按数值升序。</summary>
-    internal bool ScalePresetsAscendingForChecks() => ScalePresetsAscending();
-
-    /// <summary>验收：按“＋”语义新增一项 100% 并原地重排。</summary>
-    internal void AddScalePresetForChecks() => AddScalePreset();
-
-    /// <summary>验收：按“−”语义删除一项并原地重排。</summary>
-    internal void RemoveScalePresetForChecks(int index)
-    {
-        if (index >= 0 && index < Settings.ScalePresets.Count)
-            DeleteScalePreset(Settings.ScalePresets[index]);
-    }
 
     /// <summary>分类入口行。</summary>
     private View CategoryRow(string title, string subtitle, string page)
@@ -1296,28 +990,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         row.AddView(column, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 1));
         row.AddView(current, new LinearLayout.LayoutParams(LayoutParams.WrapContent, ButtonSize()));
         row.AddView(chevron, new LinearLayout.LayoutParams(ChevronWidth(), ButtonSize()));
-        row.Click += (_, _) => action();
-        return row;
-    }
-
-    /// <summary>带添加图标的整行按钮。</summary>
-    private View TextButtonRow(string title, Action action)
-    {
-        var row = Row();
-        row.Clickable = true;
-        var content = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
-        content.SetGravity(GravityFlags.Center);
-        // 图标走字形绘制路径：槽位取 1.2em 排版框（含光栅余量），字号仍按令牌 dp，不按字体 advance 撑宽行盒，
-        // 也不会被固定宽度裁掉；与标题的间距仍为 8dp。
-        var icon = GlyphIcon(IconCatalog.SettingsAdd, 16, AndroidUiTheme.Accent);
-        int iconSlot = icon.SlotPx;
-        var iconParams = new LinearLayout.LayoutParams(iconSlot, iconSlot)
-        {
-            RightMargin = (int)AndroidUiTheme.Dp(_activity, 8),
-        };
-        content.AddView(icon, iconParams);
-        content.AddView(Text(title, 14, AndroidUiTheme.Accent));
-        row.AddView(content, new LinearLayout.LayoutParams(LayoutParams.MatchParent, ButtonSize()));
         row.Click += (_, _) => action();
         return row;
     }
@@ -1412,29 +1084,14 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     /// 通用行容器：水平、内容左右 16dp / 12dp、上下 12dp，最小行高取标准行令牌（52dp）；
     /// 大字体或多行内容时按内容增高。
     /// </summary>
-    private LinearLayout Row() => BuildRow(compact: false);
-
-    /// <summary>
-    /// 单行紧凑行容器（SETTINGS-15）：缩放预设等只有一行的可编辑内容取 48dp 最小行高与 2dp 上下内边距，
-    /// 不随通用行一起增高。
-    /// </summary>
-    private LinearLayout CompactRow() => BuildRow(compact: true);
-
-    private LinearLayout BuildRow(bool compact)
+    private LinearLayout Row()
     {
         var row = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
         int paddingLeft = (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidCardPaddingX);
-        // SETTINGS-07：紧凑行（缩放预设）左右对称，输入组才能落在整行中点；标准行行尾留白取行令牌。
-        int paddingRight = compact
-            ? paddingLeft
-            : (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidRowPaddingRight);
-        int paddingY = (int)AndroidUiTheme.Dp(_activity, compact
-            ? DesignTokens.SettingsAndroidListRowPaddingY
-            : DesignTokens.SettingsAndroidRowPaddingY);
-        int minimumHeight = (int)AndroidUiTheme.Dp(_activity, compact
-            ? DesignTokens.SettingsAndroidListRowMinHeight
-            : DesignTokens.SettingsAndroidRowMinHeight);
+        int paddingRight = (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidRowPaddingRight);
+        int paddingY = (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidRowPaddingY);
+        int minimumHeight = (int)AndroidUiTheme.Dp(_activity, DesignTokens.SettingsAndroidRowMinHeight);
         row.SetPadding(paddingLeft, paddingY, paddingRight, paddingY);
         row.SetMinimumHeight(minimumHeight);
         return row;
@@ -1470,13 +1127,6 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         text.SetTypeface(AndroidUiTheme.IconTypeface(_activity), TypefaceStyle.Normal);
         return text;
     }
-
-    /// <summary>
-    /// 纯绘制图标槽：字号按 dp 令牌、槽位取 1.2em 排版框；需要按图标独立占位（文字按钮行）时用它，
-    /// 避免 TextView 的字体 advance 撑宽行盒或裁掉字形。
-    /// </summary>
-    private AndroidGlyphView GlyphIcon(string id, double sizeDp, Color color)
-        => new(_activity, AndroidIcons.Glyph(id), sizeDp, color);
 
     private TextView IconButton(string id, double sizeDp, Action action)
     {

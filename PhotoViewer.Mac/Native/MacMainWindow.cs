@@ -886,11 +886,10 @@ public sealed partial class MacMainWindow : IDisposable
     }
     /// <summary>在已筛选列表中翻页，列表端点不环绕（FILTER-05：当前照片被筛掉时按重算前索引定位）。</summary>
     public void Move(int offset) => _main.FileVM.ThumbnailList.MoveCurrent(offset);
-    /// <summary>按用户预设选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
+    /// <summary>按内置固定档位选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
     private void ZoomPreset(int direction)
     {
-        double? target = ZoomPresets.Next(
-            _main.Settings.ScalePresets.Select(preset => preset.Value), Photo.PhysicalScale, direction);
+        double? target = ZoomPresets.Next(Photo.PhysicalScale, direction);
         if (target is double value) Photo.ZoomToPhysical(value);
     }
     /// <summary>匹配原生事件；系统设置入口及 Escape 保留，普通事件按用户手势表，无图时左键打开文件。</summary>

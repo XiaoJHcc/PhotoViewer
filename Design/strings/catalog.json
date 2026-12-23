@@ -55,7 +55,6 @@
     "PhotoViewer.Windows/Native/WindowsSettingsWindow.cs",
     "PhotoViewer.Windows/Native/WindowsSettingsPages.cs",
     "PhotoViewer.Windows/Native/WindowsSettingsPages.File.cs",
-    "PhotoViewer.Windows/Native/WindowsSettingsPages.Preview.cs",
     "PhotoViewer.Windows/Native/WindowsSettingsPages.Control.cs",
     "PhotoViewer.Windows/Native/WindowsSettingsPages.Exif.cs",
     "PhotoViewer.Windows/Native/WindowsSettingsPages.Ai.cs",
@@ -2086,33 +2085,20 @@
       "spec": "SETTINGS-01",
       "desc": "设置窗口标题"
     },
-    "settings.windowTitle": {
-      "group": "settings",
-      "spec": "SETTINGS-01",
-      "desc": "带产品名的设置窗口标题",
-      "params": {
-        "appName": "string"
-      }
-    },
     "settings.category.file": {
       "group": "settings",
       "spec": "SETTINGS-02",
       "desc": "设置分类：文件"
     },
-    "settings.category.preview": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "设置分类：预览"
-    },
     "settings.category.control": {
       "group": "settings",
       "spec": "SETTINGS-02",
-      "desc": "设置分类：控制"
+      "desc": "设置分类：布局/控制"
     },
     "settings.category.exif": {
       "group": "settings",
       "spec": "SETTINGS-02",
-      "desc": "设置分类：EXIF"
+      "desc": "设置分类：EXIF/星级"
     },
     "settings.category.ai": {
       "group": "settings",
@@ -2124,25 +2110,20 @@
       "spec": "SETTINGS-02",
       "desc": "移动端文件分类副标题"
     },
-    "settings.category.previewSubtitle": {
-      "group": "settings",
-      "spec": "SETTINGS-02",
-      "desc": "移动端预览分类副标题"
-    },
     "settings.category.controlSubtitle": {
       "group": "settings",
       "spec": "SETTINGS-02",
-      "desc": "iOS 移动端控制分类副标题"
+      "desc": "iOS 移动端布局/控制分类副标题"
     },
     "settings.category.controlAndroidSubtitle": {
       "group": "settings",
       "spec": "SETTINGS-02",
-      "desc": "Android 移动端控制分类副标题"
+      "desc": "Android 移动端布局/控制分类副标题"
     },
     "settings.category.exifSubtitle": {
       "group": "settings",
       "spec": "SETTINGS-02",
-      "desc": "移动端 EXIF 分类副标题"
+      "desc": "移动端 EXIF/星级分类副标题"
     },
     "settings.category.aiSubtitle": {
       "group": "settings",
@@ -2263,50 +2244,15 @@
       "spec": "SETTINGS-06",
       "desc": "超过设备缓存上限警告"
     },
-    "settings.preview.zoomIndicator": {
+    "settings.control.zoomIndicator": {
       "group": "settings",
-      "spec": "SETTINGS-07",
+      "spec": "SETTINGS-08",
       "desc": "缩放时显示指示器开关"
-    },
-    "settings.preview.presets": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "缩放比例预设分组标题"
-    },
-    "settings.preview.addPreset": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "添加缩放预设按钮"
-    },
-    "settings.preview.removePreset": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "移除缩放预设按钮"
-    },
-    "settings.preview.presetPercentLabel": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "缩放预设输入框读屏标签"
-    },
-    "settings.preview.presetInputHint": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "缩放预设输入框辅助提示"
-    },
-    "settings.preview.invalidPreset": {
-      "group": "settings",
-      "spec": "SETTINGS-07",
-      "desc": "非法缩放预设输入校验提示"
     },
     "settings.layout.groupTitle": {
       "group": "settings",
       "spec": "SETTINGS-08",
-      "desc": "布局模式分组标题"
-    },
-    "settings.layout.sidebarTitle": {
-      "group": "settings",
-      "spec": "SETTINGS-08",
-      "desc": "边栏布局位置标题"
+      "desc": "布局模式行标题"
     },
     "settings.layout.rowName": {
       "group": "settings",
@@ -2490,11 +2436,6 @@
       "spec": "SETTINGS-09",
       "desc": "EXIF 显示分组标题"
     },
-    "settings.exif.ratingGroup": {
-      "group": "settings",
-      "spec": "SETTINGS-09",
-      "desc": "星级与写回分组标题"
-    },
     "settings.exif.showRating": {
       "group": "settings",
       "spec": "SETTINGS-09",
@@ -2509,11 +2450,6 @@
       "group": "settings",
       "spec": "SETTINGS-09",
       "desc": "安全修改文件星级说明"
-    },
-    "settings.ai.similarityGroup": {
-      "group": "settings",
-      "spec": "SETTINGS-10",
-      "desc": "AI 页相似聚类分组标题"
     },
     "settings.ai.threshold": {
       "group": "settings",

@@ -4,7 +4,7 @@
 
 `namespace PhotoViewer.ViewModels.Settings`
 
-四端原生设置页共用的业务视图模型：按 5 个分页（文件 / 预览 / 控制 / EXIF / AI）拆分为主类与 10 个 `partial` 分文件及排序参数模型。
+四端原生设置页共用的业务视图模型：按 4 个分页（文件 / 布局/控制 / EXIF/星级 / AI）拆分为主类与 9 个 `partial` 分文件及排序参数模型。
 
 上游链接：[docs/backend-architecture.md](../../../docs/backend-architecture.md) · [Design/backend/07-settings-app.md](../../../Design/backend/07-settings-app.md)（CONF-01–05）· [Design/spec/settings.md](../../../Design/spec/settings.md) · [Design/spec/editions.md](../../../Design/spec/editions.md) · [Design/platforms.md](../../../Design/platforms.md) · [Design/architecture.md §5.5](../../../Design/architecture.md#55-内存压力响应)
 
@@ -24,11 +24,10 @@
 | [SettingsViewModel.Presentation.cs](SettingsViewModel.Presentation.cs) | 共用 | `SettingsChangeImpact`、`PresentationChanged`、批次合并与正向白名单映射。 |
 | [SettingsViewModel.FileFormats.cs](SettingsViewModel.FileFormats.cs) | 文件 | 扩展名启停与后缀解析优先级排序。 |
 | [SettingsViewModel.BitmapCache.cs](SettingsViewModel.BitmapCache.cs) | 文件 | 性能模式与 GB 缓存内存上限；默认值取 `IPerformanceBudget`，后台参数由 `PerformanceModePolicy` 推导，两行设备提示取 `DeviceCacheCapability`。 |
-| [SettingsViewModel.ImagePreview.cs](SettingsViewModel.ImagePreview.cs) | 预览 | 主图显示、letterbox 与缩放预设校验。 |
-| [SettingsViewModel.Layout.cs](SettingsViewModel.Layout.cs) | 控制 | 文件栏布局模式与上下张按钮开关。 |
-| [SettingsViewModel.Hotkeys.cs](SettingsViewModel.Hotkeys.cs) | 控制 | 快捷键主/次绑定、冲突检测与格式化；按键录制由原生控件完成。 |
-| [SettingsViewModel.Rating.cs](SettingsViewModel.Rating.cs) | 控制 | 星级显隐、安全写回与数据库写入模式选项。 |
-| [SettingsViewModel.ExifDisplay.cs](SettingsViewModel.ExifDisplay.cs) | EXIF | EXIF 详情字段显隐、排序与中文化偏好。 |
+| [SettingsViewModel.Layout.cs](SettingsViewModel.Layout.cs) | 布局/控制 | 布局模式、上下张按钮开关与缩放指示器开关。 |
+| [SettingsViewModel.Hotkeys.cs](SettingsViewModel.Hotkeys.cs) | 布局/控制 | 快捷键主/次绑定、冲突检测与格式化；按键录制由原生控件完成。 |
+| [SettingsViewModel.Rating.cs](SettingsViewModel.Rating.cs) | EXIF/星级 | 星级显隐、安全写回与数据库写入模式选项。 |
+| [SettingsViewModel.ExifDisplay.cs](SettingsViewModel.ExifDisplay.cs) | EXIF/星级 | EXIF 详情字段显隐、排序与中文化偏好。 |
 | [SettingsViewModel.AI.cs](SettingsViewModel.AI.cs) | AI | 相似阈值/数量与两类即时计算开关；清除特征数据库命令与入口由 `#if PHOTOVIEWER_DINO` 仅在 AI 版编译。 |
 
 ## 4. 本模块硬约束与延伸文档

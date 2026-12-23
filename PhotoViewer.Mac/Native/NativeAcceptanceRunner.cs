@@ -188,7 +188,7 @@ public static class NativeAcceptanceRunner
             }
             window.Main.Settings.LayoutMode = LayoutMode.Col;
             settings.TryPresent(window.Main.Settings);
-            for (int category = 0; category < 5; category++)
+            for (int category = 0; category < 4; category++)
             {
                 settings.ShowCategory(category); await Task.Delay(50);
                 settings.RenderTo(System.IO.Path.Combine(output, "settings-" + category + ".png"));
@@ -260,7 +260,7 @@ public static class NativeAcceptanceRunner
             var restored = SettingsDocumentCodec.Read(persisted, snapshot, BitmapLoader.AutomaticCacheLimit);
             if (restored.Status != SettingsDocumentReadStatus.Loaded || !restored.Settings!.ContentEquals(snapshot))
                 throw new InvalidOperationException("设置落盘与关闭回写不一致");
-            results.Add(new NativeCheck { Check = "settings", Categories = 5, JsonRoundTrip = true });
+            results.Add(new NativeCheck { Check = "settings", Categories = 4, JsonRoundTrip = true });
             string firstPath = first.File.RequireLocalPath();
             // 3 星色卡夹具可就地评分；RAW 只评分本地副本（目录名含 native-p2-raw），不改仓库素材。
             bool generatedFixture = FixturePaths.LocatedIn(firstPath, "jpeg");

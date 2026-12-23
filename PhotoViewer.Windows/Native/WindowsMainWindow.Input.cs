@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 using System.Reactive;
 using System.Runtime.InteropServices;
@@ -234,12 +233,11 @@ internal sealed partial class WindowsMainWindow
     [DllImport("user32.dll")]
     private static extern IntPtr GetMessageExtraInfo();
 
-    /// <summary>按预设档位缩放(相对当前物理缩放取上/下一档)。</summary>
+    /// <summary>按内置缩放档位缩放(相对当前物理缩放取上/下一档)。</summary>
     private void ZoomPreset(int direction)
     {
         var current = _photo.ZoomRatio;
-        var target = ZoomPresets.Next(
-            _main.Settings.ScalePresets.Select(preset => preset.Value), current, direction);
+        var target = ZoomPresets.Next(current, direction);
         if (target is not double preset)
         {
             return;

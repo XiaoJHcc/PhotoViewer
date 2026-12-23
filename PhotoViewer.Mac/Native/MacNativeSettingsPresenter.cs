@@ -19,7 +19,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
 {
     private static readonly string[] CategoryNames =
     [
-        Strings.Settings.CategoryFile, Strings.Settings.CategoryPreview, Strings.Settings.CategoryControl,
+        Strings.Settings.CategoryFile, Strings.Settings.CategoryControl,
         Strings.Settings.CategoryExif, Strings.Settings.CategoryAi,
     ];
 
@@ -32,15 +32,8 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
     private bool _recordingPrimary;
     private readonly List<int> _historyBack = [];
     private readonly List<int> _historyForward = [];
-    private readonly Dictionary<SettingsViewModel.ScalePreset, string> _presetIds = [];
     private IDisposable? _infoRefresh;
     private string _infoSnapshot = string.Empty;
-
-    internal string PresetId(SettingsViewModel.ScalePreset preset)
-    {
-        if (!_presetIds.TryGetValue(preset, out var id)) _presetIds[preset] = id = Guid.NewGuid().ToString("N");
-        return id;
-    }
 
     /// <summary>当前原生设置窗口是否展示中。</summary>
     internal bool IsPresenting => _presenting;
@@ -115,8 +108,15 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
     /// <summary>窗口关闭回调：关闭只发起一次回写，完成前重复关闭共享同一次提交。</summary>
     private void HandleClose() => _ = CloseSessionAsync();
 
-    /// <summary>完成一次性回写并释放工作副本；并发/重复关闭复用同一任务。</summary>
-    private Task CloseSessionAsync() => _closeTask ??= CloseSessionCoreAsync();
+    /// <summary>完成一次性回写并释放工作副本；并发/重复关闭复用同一在途任务。</summary>
+    private Task CloseSessionAsync()
+    {
+        if (_closeTask is { IsCompleted: false } inFlight) return inFlight;
+        if (_session is null && !_presenting) return Task.CompletedTask;
+        var task = CloseSessionCoreAsync();
+        if (!task.IsCompleted) _closeTask = task;
+        return task;
+    }
 
     private async Task CloseSessionCoreAsync()
     {
@@ -151,7 +151,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         _recordingPrimary = false;
         _historyBack.Clear();
         _historyForward.Clear();
-        _presetIds.Clear();
     }
 
     /// <summary>回到上一个浏览过的分类，并把当前分类压入前进栈。</summary>
@@ -247,14 +246,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 CacheCountInfo = settings.BitmapCacheCountInfo,
                 CacheCountLevel = LevelName(settings.BitmapCacheCountInfoLevel),
             },
-            Preview = new MacPreviewStateDto
-            {
-                ShowZoomIndicator = settings.ShowZoomIndicator,
-                Presets = settings.ScalePresets.Select((preset, index) => new MacPresetDto
-                {
-                    Id = PresetId(preset), Index = index, Text = preset.Text, Display = preset.Display,
-                }).ToList(),
-            },
             Control = new MacControlStateDto
             {
                 LayoutModes = settings.LayoutModes.Select(mode => new MacLayoutModeDto
@@ -262,6 +253,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                     Name = mode.DisplayName, Description = mode.Description,
                 }).ToList(),
                 LayoutIndex = layoutIndex,
+                ShowZoomIndicator = settings.ShowZoomIndicator,
                 Hotkeys = settings.Hotkeys.Select((item, index) => new MacHotkeyDto
                 {
                     Name = item.Name,
@@ -317,9 +309,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
     /// <summary>把设置界面的全部业务文案从共享令牌填进快照；SwiftUI 只渲染不持有文案。</summary>
     private static MacSettingsLabelsDto BuildLabels() => new()
     {
-        WindowTitle = Strings.Settings.WindowTitle(MacProductInfo.DisplayName),
         CategoryFile = Strings.Settings.CategoryFile,
-        CategoryPreview = Strings.Settings.CategoryPreview,
         CategoryControl = Strings.Settings.CategoryControl,
         CategoryExif = Strings.Settings.CategoryExif,
         CategoryAi = Strings.Settings.CategoryAi,
@@ -329,14 +319,8 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         FileCacheGroup = Strings.Settings.FileCacheGroup,
         FilePerformanceMode = Strings.Settings.FilePerformanceMode,
         FileCacheMemory = Strings.Settings.FileCacheMemory,
-        PreviewZoomIndicator = Strings.Settings.PreviewZoomIndicator,
-        PreviewPresets = Strings.Settings.PreviewPresets,
-        PreviewAddPreset = Strings.Settings.PreviewAddPreset,
-        PreviewRemovePreset = Strings.Settings.PreviewRemovePreset,
-        PreviewPresetPercentLabel = Strings.Settings.PreviewPresetPercentLabel,
-        PreviewInvalidPreset = Strings.Settings.PreviewInvalidPreset,
         LayoutGroupTitle = Strings.Settings.LayoutGroupTitle,
-        LayoutSidebarTitle = Strings.Settings.LayoutSidebarTitle,
+        ControlZoomIndicator = Strings.Settings.ControlZoomIndicator,
         ControlCommandsGroup = Strings.Settings.ControlCommandsGroup,
         ControlAppleKeyboardGroup = Strings.Settings.ControlAppleKeyboardGroup,
         ControlUseAppleKeyboard = Strings.Settings.ControlUseAppleKeyboard,
@@ -345,11 +329,9 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         HotkeyUnset = Strings.Settings.HotkeyUnset,
         HotkeyRecordHint = Strings.Settings.HotkeyRecordHintMac,
         ExifGroupTitle = Strings.Settings.ExifGroupTitle,
-        ExifRatingGroup = Strings.Settings.ExifRatingGroup,
         ExifShowRating = Strings.Settings.ExifShowRating,
         ExifSafeRating = Strings.Settings.ExifSafeRating,
         ExifSafeRatingSubtitle = Strings.Settings.ExifSafeRatingSubtitle,
-        AiSimilarityGroup = Strings.Settings.AiSimilarityGroup,
         AiThreshold = Strings.Settings.AiThreshold,
         AiMaxResults = Strings.Settings.AiMaxResults,
         AiDiagnosisGroup = Strings.Settings.AiDiagnosisGroup,
@@ -442,19 +424,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                 Settings.MoveExifDisplay(action.From, action.To);
                 PushState();
                 return 0;
-            case "addPreset":
-                Settings.AddScalePreset();
-                Settings.SortScalePreset();
-                PushState();
-                return 0;
-            case "removePreset":
-                if (FindPreset(action) is { } removed) Settings.RemoveScalePreset(removed);
-                PushState();
-                return 0;
-            case "applyPreset":
-                if (FindPreset(action) is { } edited) ApplyPreset(Settings.ScalePresets.IndexOf(edited), action.Text ?? string.Empty);
-                PushState();
-                return 0;
             case "beginRecord":
                 _recordingIndex = action.Index;
                 _recordingPrimary = action.IntValue != 0;
@@ -480,7 +449,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         switch (key)
         {
             case "file.sameName": settings.SameNameAsOnePhoto = value; break;
-            case "preview.showZoom": settings.ShowZoomIndicator = value; break;
+            case "control.showZoom": settings.ShowZoomIndicator = value; break;
             case "control.useAppleKeyboard": settings.UseAppleKeyboard = value; break;
             case "exif.showRating": settings.ShowRating = value; break;
             case "exif.safeSetRating": settings.SafeSetRating = value; break;
@@ -530,23 +499,6 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             case "ai.maxResults": settings.SimilarityMaxResults = value; break;
             default: throw new InvalidOperationException("未知的整数设置键：" + key);
         }
-    }
-
-    private SettingsViewModel.ScalePreset? FindPreset(MacSettingsActionDto action)
-        => action.PresetId != null
-            ? Settings.ScalePresets.FirstOrDefault(preset => PresetId(preset) == action.PresetId)
-            : action.Index >= 0 && action.Index < Settings.ScalePresets.Count ? Settings.ScalePresets[action.Index] : null;
-
-    /// <summary>校验缩放比例输入并应用；非法输入保持原值，由状态回推复位界面。</summary>
-    private void ApplyPreset(int index, string text)
-    {
-        if (index < 0 || index >= Settings.ScalePresets.Count) return;
-        var preset = Settings.ScalePresets[index];
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) && value > 0 && value <= 1600)
-        {
-            preset.Text = value.ToString("0.###", CultureInfo.InvariantCulture);
-        }
-        Settings.ApplyScalePreset();
     }
 
 #if PHOTOVIEWER_DINO

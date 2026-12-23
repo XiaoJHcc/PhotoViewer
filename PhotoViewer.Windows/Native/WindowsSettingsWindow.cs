@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -11,7 +10,7 @@ using Windows.UI;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 设置窗口壳:Win11 设置页结构(Mica + TitleBar + NavigationView),五页内容在 C# 中构建。
+/// 设置窗口壳:Win11 设置页结构(Mica + TitleBar + NavigationView),四页内容在 C# 中构建。
 /// 关闭即应用(工作副本由 presenter 回写),没有 Apply/Cancel。
 /// </summary>
 internal sealed class WindowsSettingsWindow
@@ -20,7 +19,6 @@ internal sealed class WindowsSettingsWindow
     internal static readonly (string Title, string Key)[] NavigationCategories =
     [
         (Strings.Settings.CategoryFile, "File"),
-        (Strings.Settings.CategoryPreview, "Preview"),
         (Strings.Settings.CategoryControl, "Control"),
         (Strings.Settings.CategoryExif, "Exif"),
         (Strings.Settings.CategoryAi, "Ai"),
@@ -137,7 +135,6 @@ internal sealed class WindowsSettingsWindow
         ShowPage(0);
 
         _window.Closed += OnClosed;
-        _window.AppWindow.Closing += OnClosing;
         _window.Activated += OnActivated;
         _root.Loaded += OnLoaded;
         WindowsWindowChrome.Configure(_window);
@@ -158,7 +155,7 @@ internal sealed class WindowsSettingsWindow
     /// <summary>窗口标题栏控件(验收确认 TitleBar 可用)。</summary>
     internal TitleBar TitleBarControl => _titleBar;
 
-    /// <summary>五页内容。</summary>
+    /// <summary>四页内容。</summary>
     internal IReadOnlyList<UIElement> Pages => _pages.Pages;
 
     /// <summary>设置工作副本。</summary>
@@ -229,18 +226,9 @@ internal sealed class WindowsSettingsWindow
     /// <param name="args">关闭参数</param>
     private void OnClosed(object sender, WindowEventArgs args)
     {
-        _pages.CommitForClose();
         _recorder.Detach();
         _pages.Detach();
         Closed?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>关闭开始前提交未失焦的预设文本;之后不触发布局或焦点。</summary>
-    /// <param name="sender">AppWindow</param>
-    /// <param name="args">关闭参数</param>
-    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
-    {
-        _pages.CommitForClose();
     }
 
     /// <summary>分类切换:选中项 Tag 即页索引。</summary>
@@ -250,7 +238,6 @@ internal sealed class WindowsSettingsWindow
     {
         if (args.SelectedItem is NavigationViewItem { Tag: int index })
         {
-            _pages.CommitPendingEdits();
             ShowPage(index);
         }
     }

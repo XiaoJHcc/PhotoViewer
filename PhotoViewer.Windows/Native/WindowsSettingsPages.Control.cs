@@ -19,7 +19,7 @@ internal sealed partial class WindowsSettingsPages
     /// <summary>勾选 → 图标 → 命令名的视觉间距(SETTINGS-01)。</summary>
     internal const double HotkeyIconGap = 8;
 
-    /// <summary>控制页:布局模式、控制栏功能/快捷键。</summary>
+    /// <summary>控制页:布局模式、缩放指示器、控制栏功能/快捷键。</summary>
     /// <returns>页面</returns>
     private UIElement BuildControlPage()
     {
@@ -70,6 +70,9 @@ internal sealed partial class WindowsSettingsPages
             Content = combo,
         };
 
+        var showZoom = NewToggle(_settings.ShowZoomIndicator, value => _settings.ShowZoomIndicator = value);
+        OnSetting(nameof(SettingsViewModel.ShowZoomIndicator), () => showZoom.IsOn = _settings.ShowZoomIndicator);
+
         var hotkeys = new WindowsSettingsList(
             _settings.Hotkeys,
             row => BuildHotkeyRow((SettingsViewModel.HotkeyItem)row),
@@ -77,10 +80,13 @@ internal sealed partial class WindowsSettingsPages
             WindowsWindowMetrics.SettingsListRowHeight);
         _detach.Add(hotkeys.Detach);
 
+        var zoomCard = WindowsSettingsCard.ToggleRow(Strings.Settings.ControlZoomIndicator, null, showZoom);
+        zoomCard.Margin = new Thickness(0, WindowsWindowMetrics.SettingsSectionGap, 0, 0);
+
         return Page(
             Strings.Settings.CategoryControl,
-            WindowsSettingsCard.SectionHeader(Strings.Settings.LayoutSidebarTitle),
             layoutCard,
+            zoomCard,
             WindowsSettingsCard.SectionHeader(Strings.Settings.ControlCommandsGroup),
             WindowsSettingsCard.Card(hotkeys, new Thickness(4)));
     }

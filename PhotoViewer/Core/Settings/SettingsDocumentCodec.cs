@@ -30,8 +30,6 @@ public static class SettingsDocumentCodec
 {
     public const int SchemaVersion = 2;
 
-    private const double ScalePresetMinimum = 0.00001;
-    private const double ScalePresetMaximum = 16;
     private const double SimilarityThresholdMin = 0.75;
     private const double SimilarityThresholdMax = 0.95;
     private const int SimilarityMaxResultsMin = 1;
@@ -98,7 +96,6 @@ public static class SettingsDocumentCodec
         return settings with
         {
             LayoutMode = Enum.IsDefined(settings.LayoutMode) ? settings.LayoutMode : LayoutMode.Auto,
-            ScalePresets = NormalizeScalePresets(settings.ScalePresets),
             FileFormats = NormalizeFileFormats(settings.FileFormats),
             ExifFields = NormalizeExifFields(settings.ExifFields),
             Hotkeys = NormalizeHotkeys(settings.Hotkeys),
@@ -138,9 +135,6 @@ public static class SettingsDocumentCodec
             LayoutMode = ParseEnum(document.LayoutMode, defaults.LayoutMode),
             ShowNavigationButtons = document.ShowNavigationButtons ?? defaults.ShowNavigationButtons,
             ShowZoomIndicator = document.ShowZoomIndicator ?? defaults.ShowZoomIndicator,
-            ScalePresets = document.ScalePresets is null
-                ? defaults.ScalePresets
-                : document.ScalePresets.ToImmutableArray(),
             ShowRating = document.ShowRating ?? defaults.ShowRating,
             SafeSetRating = document.SafeSetRating ?? defaults.SafeSetRating,
             EnableRatingDatabase = document.EnableRatingDatabase ?? defaults.EnableRatingDatabase,
@@ -272,24 +266,6 @@ public static class SettingsDocumentCodec
         return null;
     }
 
-    private static ImmutableArray<double> NormalizeScalePresets(ImmutableArray<double> presets)
-    {
-        if (presets.IsDefaultOrEmpty) return SettingsCatalog.DefaultScalePresets;
-
-        var values = new List<double>(presets.Length);
-        foreach (var value in presets)
-        {
-            var clamped = double.IsFinite(value)
-                ? Math.Clamp(value, ScalePresetMinimum, ScalePresetMaximum)
-                : 1;
-            values.Add(clamped);
-        }
-
-        if (values.Count == 0) return SettingsCatalog.DefaultScalePresets;
-        values.Sort();
-        return values.ToImmutableArray();
-    }
-
     private static ImmutableArray<FileFormatSetting> NormalizeFileFormats(
         ImmutableArray<FileFormatSetting> items)
     {
@@ -409,7 +385,6 @@ public static class SettingsDocumentCodec
             LayoutMode = settings.LayoutMode.ToString(),
             ShowNavigationButtons = settings.ShowNavigationButtons,
             ShowZoomIndicator = settings.ShowZoomIndicator,
-            ScalePresets = [.. settings.ScalePresets],
             ShowRating = settings.ShowRating,
             SafeSetRating = settings.SafeSetRating,
             EnableRatingDatabase = settings.EnableRatingDatabase,

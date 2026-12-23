@@ -201,11 +201,10 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
     /// <summary>在已筛选列表中翻页，列表端点不环绕（FILTER-05：当前照片被筛掉时按重算前索引定位）。</summary>
     private void Move(int offset) => _main.FileVM.ThumbnailList.MoveCurrent(offset);
 
-    /// <summary>按用户预设选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
+    /// <summary>按内置固定档位选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
     private void ZoomPreset(int direction)
     {
-        double? target = ZoomPresets.Next(
-            _main.Settings.ScalePresets.Select(preset => preset.Value), _photo.PhysicalScale, direction);
+        double? target = ZoomPresets.Next(_photo.PhysicalScale, direction);
         if (target is double value) _photo.ZoomToPhysical(value);
     }
 

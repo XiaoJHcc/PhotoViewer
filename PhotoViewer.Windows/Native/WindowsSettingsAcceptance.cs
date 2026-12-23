@@ -9,7 +9,6 @@ using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
 using PhotoViewer.Core.Decoding;
@@ -24,7 +23,7 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 设置窗口定向验收:真实窗口、五分类切换、控件绑定、工作副本隔离与关闭回写。
+/// 设置窗口定向验收:真实窗口、四分类切换、控件绑定、工作副本隔离与关闭回写。
 /// 由 <c>--pv-native-settings</c> 触发,只读自建隔离设置,不写用户配置。
 /// </summary>
 internal static class WindowsSettingsAcceptance
@@ -73,12 +72,12 @@ internal static class WindowsSettingsAcceptance
             Require(window.Navigation is NavigationView, "设置窗口分类不是 NavigationView");
             Require(window.TitleBarControl is TitleBar, "设置窗口没有 TitleBar 控件");
             Require(window.Window.SystemBackdrop is MicaBackdrop, "设置窗口没有 Mica 背景");
-            Require(window.Navigation.MenuItems.Count == 5, "分类数不是 5");
-            Require(window.Pages.Count == 5, "页面数不是 5");
+            Require(window.Navigation.MenuItems.Count == 4, "分类数不是 4");
+            Require(window.Pages.Count == 4, "页面数不是 4");
             Require(FindDescendant<NumberBox>(window.Pages[0]) != null, "文件页没有 NumberBox");
             Require(Math.Abs(windowWidth - WindowsWindowMetrics.SettingsWindowWidth) < 4,
                 $"窗口宽度不是 {WindowsWindowMetrics.SettingsWindowWidth:0} DIP: {windowWidth:0.0}");
-            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar + NumberBox, 5 categories, window={windowWidth:0} DIP, content={window.Root.ActualWidth:0} DIP");
+            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar + NumberBox, 4 categories, window={windowWidth:0} DIP, content={window.Root.ActualWidth:0} DIP");
 
             // ICON-05：标题栏与分类图标的显式尺寸，以及真实像素里的墨迹边界、锚点与槽余量。
             await WindowsIconMetrics.CheckWindowChromeAsync(
@@ -127,13 +126,13 @@ internal static class WindowsSettingsAcceptance
                 "未知命令被当成可执行命令");
             checks.Add($"PASS command gate: all {SettingsCatalog.Commands.Length} catalog commands are known; unknown/null rejected, icon table is display-only");
 
-            for (var index = 0; index < 5; index++)
+            for (var index = 0; index < 4; index++)
             {
                 window.Navigation.SelectedItem = window.Navigation.MenuItems[index];
                 await Task.Delay(40);
                 window.Root.UpdateLayout();
                 Require(window.Pages[index].Visibility == Visibility.Visible, $"分类 {index} 页面未显示");
-                for (var other = 0; other < 5; other++)
+                for (var other = 0; other < 4; other++)
                 {
                     if (other != index)
                     {
@@ -144,15 +143,15 @@ internal static class WindowsSettingsAcceptance
             }
 
             checks.Add("PASS navigation: every category shows exactly one page");
-            window.Pages[4].UpdateLayout();
+            window.Pages[3].UpdateLayout();
 #if PHOTOVIEWER_DINO
-            Require(FindDescendant<InfoBar>(window.Pages[4]) != null, "AI 页没有 InfoBar");
+            Require(FindDescendant<InfoBar>(window.Pages[3]) != null, "AI 页没有 InfoBar");
 #else
             // EDITION-02：标准版这一页只有「分析诊断」组的「即时计算 CV」一个开关,没有相似聚类参数与清库入口。
-            Require(FindDescendant<InfoBar>(window.Pages[4]) == null, "标准版仍显示特征数据库状态栏");
-            var aiToggles = FindDescendants<ToggleSwitch>(window.Pages[4]);
+            Require(FindDescendant<InfoBar>(window.Pages[3]) == null, "标准版仍显示特征数据库状态栏");
+            var aiToggles = FindDescendants<ToggleSwitch>(window.Pages[3]);
             Require(aiToggles.Count == 1, $"标准版设置 AI 页开关数不是 1: {aiToggles.Count}");
-            var aiTexts = FindDescendants<TextBlock>(window.Pages[4])
+            var aiTexts = FindDescendants<TextBlock>(window.Pages[3])
                 .Select(text => text.Text)
                 .ToList();
             Require(aiTexts.Any(text => text == Strings.Settings.AiImmediateCv), "标准版设置 AI 页缺少即时计算 CV 开关");
@@ -251,119 +250,31 @@ internal static class WindowsSettingsAcceptance
             Require(window.Settings.BitmapCacheMaxMemoryGB != memoryBefore, "数值滑条没有写回工作副本");
             checks.Add("PASS controls: toggle + performance ComboBox + GB slider write through to work copy");
 
-            // 预览页缩放比例预设(SETTINGS-07):每项一个居中的单值文本输入,Enter/失焦/切换分类/关闭都提交;
-            // 越界与非数字给出可见提示并恢复,提交后排序且不重建行。
+            // 布局/控制页(SETTINGS-08):布局卡片与缩放指示器同组且无小标题,后接控制栏功能分组。
             window.Navigation.SelectedItem = window.Navigation.MenuItems[1];
             await Task.Delay(80);
             window.Root.UpdateLayout();
-            var presetEditors = FindDescendants<TextBox>(window.Pages[1]);
-            Require(presetEditors.Count == window.Settings.ScalePresets.Count,
-                $"缩放预设输入框数量 {presetEditors.Count} 与预设数 {window.Settings.ScalePresets.Count} 不一致");
-            Require(presetEditors.Count > 1, "缩放预设没有可切换的多项");
-            Require(FindDescendant<NumberBox>(window.Pages[1]) == null, "缩放预设仍使用 NumberBox/步进器");
-            foreach (var presetEditor in presetEditors)
-            {
-                Require(presetEditor.TextAlignment == TextAlignment.Center,
-                    "缩放预设数字未在输入框内居中");
-            }
-
-            // SETTINGS-07：输入框与 % 作为一组在整行居中，行尾删除按钮不挤偏这个中心。
-            Require(!FindDescendants<TextBlock>(window.Pages[1]).Any(text => text.Text == "缩放位置显示"),
-                "预览页仍显示“缩放位置显示”分组小标题");
-            var presetRow = VisualTreeHelper.GetParent(presetEditors[0]) as FrameworkElement
-                ?? throw new InvalidOperationException("预设行缺少内容容器");
-            var presetPercent = FindDescendants<TextBlock>(presetRow).FirstOrDefault(text => text.Text == "%")
-                ?? throw new InvalidOperationException("预设行没有 % 单位");
-            var presetDelete = FindDescendants<Button>(presetRow)
-                .FirstOrDefault(button => (ToolTipService.GetToolTip(button) as string) == Strings.Settings.PreviewRemovePreset)
-                ?? throw new InvalidOperationException("预设行没有删除按钮");
-            var presetRowBounds = BoundsOf(presetRow, window.Root);
-            var presetGroupLeft = BoundsOf(presetEditors[0], window.Root).Left;
-            var presetGroupRight = BoundsOf(presetPercent, window.Root).Right;
-            var presetDeleteBounds = BoundsOf(presetDelete, window.Root);
-            var presetOffset = (presetGroupLeft + presetGroupRight) / 2
-                - (presetRowBounds.Left + presetRowBounds.Right) / 2;
-            Require(Math.Abs(presetOffset) < 1,
-                $"预设输入组未在整行居中: group={presetGroupLeft:0.0}..{presetGroupRight:0.0} row={presetRowBounds}");
-            Require(presetDeleteBounds.Left >= presetGroupRight,
-                $"删除按钮挤进预设输入组: delete={presetDeleteBounds} groupRight={presetGroupRight:0.0}");
+            var controlPage = window.Pages[1];
+            var controlTexts = FindDescendants<TextBlock>(controlPage).Select(text => text.Text).ToArray();
+            Require(!controlTexts.Contains("边栏布局位置"), "控制页仍显示“边栏布局位置”小标题");
+            Require(controlTexts.Contains(Strings.Settings.ControlZoomIndicator), "控制页缺少缩放指示器开关");
+            Require(controlTexts.Contains(Strings.Settings.ControlCommandsGroup), "控制页缺少控制栏功能分组标题");
+            var zoomCard = FindDescendants<SettingsCard>(controlPage)
+                .FirstOrDefault(card => card.Header?.ToString() == Strings.Settings.ControlZoomIndicator)
+                ?? throw new InvalidOperationException("控制页没有缩放指示器开关");
+            var zoomToggle = zoomCard.Content as ToggleSwitch
+                ?? throw new InvalidOperationException("缩放指示器行没有 ToggleSwitch");
+            var zoomBefore = window.Settings.ShowZoomIndicator;
+            zoomToggle.IsOn = !zoomToggle.IsOn;
+            await Task.Delay(20);
+            Require(window.Settings.ShowZoomIndicator == zoomToggle.IsOn
+                && window.Settings.ShowZoomIndicator != zoomBefore,
+                "缩放指示器开关没有写回工作副本");
+            Require(main.Settings.ShowZoomIndicator == zoomBefore, "缩放指示器编辑泄漏到主设置");
             checks.Add(
-                $"PASS SETTINGS-07 presets: 输入框+%整组居行中心(偏差 {presetOffset:0.00} 像素), 删除按钮在行尾 {presetDeleteBounds.Left:0} 不挤偏中心; 预览页无“缩放位置显示”小标题");
+                $"PASS SETTINGS-08 control page: 无“边栏布局位置”小标题, 缩放指示器开关“{Strings.Settings.ControlZoomIndicator}”可切换并写入工作副本, 控制栏功能分组为“{Strings.Settings.ControlCommandsGroup}”");
 
-            var presetError = FindDescendant<InfoBar>(window.Pages[1])
-                ?? throw new InvalidOperationException("预览页没有预设错误提示");
-            Require(!presetError.IsOpen, "未输入非法值时预设错误提示已显示");
-            var blurTarget = FindDescendant<ToggleSwitch>(window.Pages[1])
-                ?? throw new InvalidOperationException("预览页没有可转移焦点的开关");
-
-            var editor = presetEditors[0];
-            var editedPreset = window.Settings.ScalePresets[0];
-            var mainPresetsBefore = main.Settings.ScalePresets.Select(item => item.Value).ToList();
-            editor.Focus(FocusState.Programmatic);
-            Require(editor.FocusState != FocusState.Unfocused, "预设输入框无法获得焦点");
-            Require(WindowsKeyDispatch.IsTextEditingElement(FocusManager.GetFocusedElement(window.Root.XamlRoot!) as DependencyObject),
-                "文本编辑焦点未被识别,主窗快捷键会吞掉输入");
-            editor.Text = "42.5";
-            blurTarget.Focus(FocusState.Programmatic);
-            Require(blurTarget.FocusState != FocusState.Unfocused, "无法把焦点移出预设输入框");
-            Require(!WindowsKeyDispatch.IsTextEditingElement(FocusManager.GetFocusedElement(window.Root.XamlRoot!) as DependencyObject),
-                "非文本控件焦点被误判为文本编辑");
-            await Task.Delay(80);
-            Require(Math.Abs(editedPreset.Value - 0.425) < 1e-9,
-                $"失焦没有提交缩放预设文本: {editedPreset.Value}");
-            Require(main.Settings.ScalePresets.Select(item => item.Value).SequenceEqual(mainPresetsBefore),
-                "缩放预设编辑泄漏到主设置");
-            Require(!presetError.IsOpen, "合法预设输入仍显示错误提示");
-            Require(window.Settings.ScalePresets.Select(item => item.Value)
-                    .SequenceEqual(window.Settings.ScalePresets.Select(item => item.Value).OrderBy(value => value)),
-                "提交后缩放预设未按数值升序");
-            Require(window.Settings.ScalePresets.Contains(editedPreset), "排序后丢失同一预设项");
-            Require(FindDescendants<TextBox>(window.Pages[1]).Count == window.Settings.ScalePresets.Count,
-                "排序后预设行被重建或丢失");
-            Require(editor.Text == "42.5", $"提交后输入框文本未归一: {editor.Text}");
-
-            async Task RequireRejectedAsync(string text)
-            {
-                editor.Focus(FocusState.Programmatic);
-                Require(editor.FocusState != FocusState.Unfocused, "预设输入框无法获得焦点");
-                editor.Text = text;
-                blurTarget.Focus(FocusState.Programmatic);
-                Require(blurTarget.FocusState != FocusState.Unfocused, "无法把焦点移出预设输入框");
-                await Task.Delay(80);
-                Require(Math.Abs(editedPreset.Value - 0.425) < 1e-9,
-                    $"非法输入“{text}”写入了工作副本: {editedPreset.Value}");
-                Require(editor.Text == "42.5", $"非法输入“{text}”未恢复为已提交值: {editor.Text}");
-                Require(presetError.IsOpen, $"非法输入“{text}”没有可见提示");
-            }
-
-            await RequireRejectedAsync("1601");
-            await RequireRejectedAsync("NaN");
-            await RequireRejectedAsync("abc");
-            await RequireRejectedAsync("0");
-            await RequireRejectedAsync("");
-
-            editor.Focus(FocusState.Programmatic);
-            Require(editor.FocusState != FocusState.Unfocused, "预设输入框无法获得焦点");
-            editor.Text = "55";
-            blurTarget.Focus(FocusState.Programmatic);
-            Require(blurTarget.FocusState != FocusState.Unfocused, "无法把焦点移出预设输入框");
-            await Task.Delay(80);
-            Require(Math.Abs(editedPreset.Value - 0.55) < 1e-9, "合法输入在错误后未重新写入");
-            Require(!presetError.IsOpen, "合法输入后错误提示未关闭");
-
-            // 切换分类前提交尚未失焦的编辑。
-            editor.Focus(FocusState.Programmatic);
-            Require(editor.FocusState != FocusState.Unfocused, "预设输入框无法获得焦点");
-            editor.Text = "60";
-            window.Navigation.SelectedItem = window.Navigation.MenuItems[2];
-            await Task.Delay(120);
-            Require(Math.Abs(editedPreset.Value - 0.6) < 1e-9, "切换分类没有提交预设编辑");
-            window.Navigation.SelectedItem = window.Navigation.MenuItems[1];
-            await Task.Delay(80);
-            window.Root.UpdateLayout();
-            checks.Add("PASS zoom presets: one centered editor per item, text blur/valid commit + sort, 1601/NaN/abc/0/empty rejected with visible prompt and restored, work copy isolated");
-
-            var list = FindDescendant<ListView>(window.Pages[2]);
+            var list = FindDescendant<ListView>(controlPage);
             if (list == null)
             {
                 throw new InvalidOperationException("控制页没有快捷键列表");
@@ -375,13 +286,6 @@ internal static class WindowsSettingsAcceptance
             {
                 throw new InvalidOperationException("快捷键列表没有可重排的行集合");
             }
-
-            // SETTINGS-08：布局分组标题与控制栏功能分组标题取同一套分类文案。
-            var controlTexts = FindDescendants<TextBlock>(window.Pages[2]).Select(text => text.Text).ToArray();
-            Require(controlTexts.Contains(Strings.Settings.LayoutSidebarTitle), "控制页缺少布局分组标题");
-            Require(controlTexts.Contains(Strings.Settings.ControlCommandsGroup), "控制页缺少控制栏功能分组标题");
-            Require(!FindDescendants<TextBlock>(window.Pages[3]).Any(text => text.Text.Length == 0 && text.ActualWidth > 0),
-                "EXIF 页出现空标题");
 
             // SETTINGS-01：勾选 → 命令图标 → 命令名，视觉间距 8；EXIF 显示表不带图标。
             var hotkeyIndex = -1;
@@ -420,11 +324,24 @@ internal static class WindowsSettingsAcceptance
                 + $" nameWidth={rowName.ActualWidth} iconWidth={rowIcon.ActualWidth} index={hotkeyIndex}");
             Require(iconBounds.Left >= checkBounds.Right && nameBounds.Left >= iconBounds.Right,
                 $"命令图标与勾选/命令名重叠: check={checkBounds} icon={iconBounds} name={nameBounds}");
-            var exifIcons = FindDescendants<FontIcon>(window.Pages[3])
+            window.Navigation.SelectedItem = window.Navigation.MenuItems[2];
+            await Task.Delay(60);
+            window.Root.UpdateLayout();
+            var exifPage = window.Pages[2];
+            var exifPageTexts = FindDescendants<TextBlock>(exifPage);
+            Require(!exifPageTexts.Any(text => text.Text.Length == 0 && text.ActualWidth > 0),
+                "EXIF 页出现空标题");
+            var showRatingTitle = exifPageTexts.FirstOrDefault(text => text.Text == Strings.Settings.ExifShowRating)
+                ?? throw new InvalidOperationException("EXIF 页缺少显示星级开关");
+            var exifHeader = exifPageTexts.FirstOrDefault(text => text.Text == Strings.Settings.ExifGroupTitle)
+                ?? throw new InvalidOperationException("EXIF 页缺少 EXIF 显示分组标题");
+            Require(BoundsOf(showRatingTitle, window.Root).Top < BoundsOf(exifHeader, window.Root).Top,
+                "EXIF 页星级分组未位于 EXIF 显示分组之前");
+            var exifIcons = FindDescendants<FontIcon>(exifPage)
                 .Count(icon => icon.Width == WindowsSettingsPages.HotkeyIconSize);
             Require(exifIcons == 0, $"EXIF 显示表不应带命令图标槽: {exifIcons}");
             checks.Add(
-                $"PASS SETTINGS-01/08: 布局分组标题为“{Strings.Settings.LayoutSidebarTitle}”、控制栏功能分组为“{Strings.Settings.ControlCommandsGroup}”;"
+                $"PASS SETTINGS-01: 星级无小标题区块位于 EXIF 显示分组“{Strings.Settings.ExifGroupTitle}”之前;"
                 + $" 快捷键行 勾选→图标({iconBounds.Right - iconBounds.Left:0} 宽)→命令名 间距 8/8, EXIF 表无命令图标");
 
             var firstRow = rows[0];
@@ -446,15 +363,12 @@ internal static class WindowsSettingsAcceptance
             Require(recordText?.Text != Strings.Settings.HotkeyRecording, "取消录制后按钮文本未复位");
             checks.Add("PASS hotkey record: begin/cancel updates button state");
 
-            // 关闭时提交尚未失焦的预设编辑。
+            // 关闭时工作副本回写主设置,布局/控制页的缩放指示器开关随关闭提交。
             window.Root.UpdateLayout();
-            window.Navigation.SelectedItem = window.Navigation.MenuItems[1];
-            await Task.Delay(60);
-            editor.Focus(FocusState.Programmatic);
-            Require(editor.FocusState != FocusState.Unfocused, "关闭前预设输入框无法获得焦点");
-            editor.Text = "66.6";
+            var workingZoom = window.Settings.ShowZoomIndicator;
             var beforeClose = main.Settings.SameNameAsOnePhoto;
             var working = window.Settings.SameNameAsOnePhoto;
+            Require(main.Settings.ShowZoomIndicator != workingZoom, "回写断言前缩放指示器值未变化");
             window.Close();
             await WaitAsync(() => !presenter.IsOpen, "设置窗口关闭");
             // 关闭提交是异步写入，先等工作副本回写与释放结束再断言主设置与落盘。
@@ -463,10 +377,9 @@ internal static class WindowsSettingsAcceptance
                 () => main.Settings.SameNameAsOnePhoto == working,
                 "关闭后工作副本回写主设置");
             Require(beforeClose != working, "回写断言前值未变化");
-            Require(main.Settings.ScalePresets.Any(preset => Math.Abs(preset.Value - 0.666) < 1e-9),
-                "关闭设置没有提交尚未失焦的预设编辑");
+            Require(main.Settings.ShowZoomIndicator == workingZoom, "关闭设置没有回写缩放指示器开关");
 
-            // SETTINGS-05/07：关闭提交后缩放预设随设置文档落盘（隔离目录）。
+            // SETTINGS-05/08：关闭提交后缩放指示器随设置文档落盘（隔离目录）。
             var settingsPath = AppDataRoot.SettingsFilePath;
             var persisted = false;
             for (var attempt = 0; attempt < 40 && !persisted; attempt++)
@@ -475,8 +388,7 @@ internal static class WindowsSettingsAcceptance
                 try
                 {
                     using var document = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
-                    persisted = document.RootElement.GetProperty("scalePresets").EnumerateArray()
-                        .Any(value => Math.Abs(value.GetDouble() - 0.666) < 1e-9);
+                    persisted = document.RootElement.GetProperty("showZoomIndicator").GetBoolean() == workingZoom;
                 }
                 catch (IOException)
                 {
@@ -489,8 +401,8 @@ internal static class WindowsSettingsAcceptance
                 }
             }
 
-            Require(persisted, "关闭设置后缩放预设没有落盘");
-            checks.Add("PASS lifecycle: work copy applied exactly once on close; focused preset edit committed and persisted to settings.json");
+            Require(persisted, "关闭设置后缩放指示器开关没有落盘");
+            checks.Add("PASS lifecycle: work copy applied exactly once on close; zoom indicator toggle committed and persisted to settings.json");
 
             Environment.ExitCode = 0;
         }
@@ -580,12 +492,12 @@ internal static class WindowsSettingsAcceptance
                 double? right = null;
                 var count = 0;
                 var aiPageSliders = 0;
-                foreach (var page in new[] { 0, 4 })
+                foreach (var page in new[] { 0, 3 })
                 {
                     window.Navigation.SelectedItem = window.Navigation.MenuItems[page];
                     await Task.Delay(60);
                     window.Root.UpdateLayout();
-                    if (page == 4)
+                    if (page == 3)
                     {
                         aiPageSliders = FindDescendants<Slider>(window.Pages[page]).Count;
                     }
@@ -631,12 +543,12 @@ internal static class WindowsSettingsAcceptance
                         count++;
                     }
                 }
-                // 文件页只剩 1 条 GB 内存拉条；分析页标准版 0 条、AI 版 1 条（EDITION-02）。
+                // 文件页只剩 1 条 GB 内存拉条；AI 页标准版 0 条、AI 版 1 条（EDITION-02）。
 #if PHOTOVIEWER_DINO
                 const int expectedSliders = 2;
 #else
                 const int expectedSliders = 1;
-                Require(aiPageSliders == 0, $"标准版分析页仍显示相似度阈值拉条: {aiPageSliders}");
+                Require(aiPageSliders == 0, $"标准版 AI 页仍显示相似度阈值拉条: {aiPageSliders}");
 #endif
                 Require(count == expectedSliders, $"SETTINGS-16 拉条数量不是{expectedSliders}: {count}");
                 checks.Add($"PASS SETTINGS-16 aligned right-half sliders: width={width:0}, all {count} sliders={left:0.0}..{right:0.0}; fixed value column; cache tooltips disabled; SETTINGS-06 1..32 GB stops");

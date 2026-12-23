@@ -3,6 +3,7 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Main.File;
@@ -1369,7 +1370,7 @@ internal static class NativeMainLayoutAcceptance
         previous.PerformClick(previous);
         await Task.Delay(300);
 
-        var presets = window.Main.Settings.ScalePresets.Select(preset => preset.Value).ToArray();
+        var presets = ZoomPresets.Default;
         window.Photo.FitToView();
         await Task.Delay(150);
         double fit = window.Photo.PhysicalScale;

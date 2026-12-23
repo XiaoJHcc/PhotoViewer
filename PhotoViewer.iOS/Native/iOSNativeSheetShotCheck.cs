@@ -12,7 +12,7 @@ namespace PhotoViewer.iOS.Native;
 
 /// <summary>
 /// 验收专用（测试钩子）：<c>--pv-native-sheet-shots &lt;目录&gt;</c> 在同一张照片上依次打开设置根页、
-/// 设置子页（文件 / 预览 / 控制 / AI）与工具页（列表 / EXIF / 当前发行版诊断页），把每个页面停在 <c>--pv-native-ui-snapshots</c> 检查点，
+/// 设置子页（文件 / 控制 / AI）与工具页（列表 / EXIF / 当前发行版诊断页），把每个页面停在 <c>--pv-native-ui-snapshots</c> 检查点，
 /// 供外部截图比对 sheet 背景。只读素材，不写用户照片。
 /// </summary>
 internal static class iOSNativeSheetShotCheck
@@ -76,15 +76,6 @@ internal static class iOSNativeSheetShotCheck
             await UiDispatcher.InvokeAsync(() => settingsNavigation.PopViewController(false));
 
             await UiDispatcher.InvokeAsync(() => settingsRoot.RowSelected(settingsRoot.TableView, NSIndexPath.FromRowSection(1, 0)));
-            await WaitAsync(() => settingsNavigation.TopViewController is iOSNativePreviewSettingsViewController, "设置预览页");
-            await Task.Delay(400);
-            await HoldAsync("settings-preview", lines);
-            await UiDispatcher.InvokeAsync(() => ScrollToBottom(settingsNavigation.TopViewController!));
-            await Task.Delay(300);
-            await HoldAsync("settings-presets", lines);
-            await UiDispatcher.InvokeAsync(() => settingsNavigation.PopViewController(false));
-
-            await UiDispatcher.InvokeAsync(() => settingsRoot.RowSelected(settingsRoot.TableView, NSIndexPath.FromRowSection(2, 0)));
             await WaitAsync(() => settingsNavigation.TopViewController is iOSNativeControlSettingsViewController, "控制设置页");
             var control = (iOSNativeControlSettingsViewController)settingsNavigation.TopViewController!;
             foreach (var (keyboard, mouse, stage) in new (bool, bool, string)[]
@@ -116,7 +107,7 @@ internal static class iOSNativeSheetShotCheck
             await UiDispatcher.InvokeAsync(() => control.Recorder.CancelRecording());
             await Task.Delay(300);
             await UiDispatcher.InvokeAsync(() => settingsNavigation.PopToViewController(settingsRoot, false));
-            await UiDispatcher.InvokeAsync(() => settingsRoot.RowSelected(settingsRoot.TableView, NSIndexPath.FromRowSection(4, 0)));
+            await UiDispatcher.InvokeAsync(() => settingsRoot.RowSelected(settingsRoot.TableView, NSIndexPath.FromRowSection(3, 0)));
             await WaitAsync(() => settingsNavigation.TopViewController is iOSNativeAiSettingsViewController, "AI 设置页");
             await Task.Delay(400);
             await HoldAsync("settings-ai", lines);

@@ -104,7 +104,6 @@ public partial class SettingsViewModel : ReactiveObject, IDisposable
         _session = session;
         _similarityPanelExpanded = viewState.GetBool(SettingsViewStateKeys.SimilarityPanelExpanded) ?? false;
 
-        SortScalePreset();
         InitializeLayoutModes();
         InitializeFileFormats();
         InitializeHotkeys();

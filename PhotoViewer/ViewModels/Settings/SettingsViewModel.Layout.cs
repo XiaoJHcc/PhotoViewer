@@ -27,6 +27,14 @@ public partial class SettingsViewModel
         set => this.RaiseAndSetIfChanged(ref _showNavigationButtons, value);
     }
 
+    private bool _showZoomIndicator = true;
+    /// <summary>放大态是否显示导航图（SETTINGS-08 / IMAGE-06）。</summary>
+    public bool ShowZoomIndicator
+    {
+        get => _showZoomIndicator;
+        set => this.RaiseAndSetIfChanged(ref _showZoomIndicator, value);
+    }
+
     // 布局模式选项
     public ObservableCollection<LayoutModeItem> LayoutModes { get; } = new();
 

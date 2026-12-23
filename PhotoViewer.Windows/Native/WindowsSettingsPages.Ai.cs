@@ -88,7 +88,6 @@ internal sealed partial class WindowsSettingsPages
 
         return Page(
             Strings.Settings.CategoryAi,
-            WindowsSettingsCard.SectionHeader(Strings.Settings.AiSimilarityGroup),
             similarityGroup,
             WindowsSettingsCard.SectionHeader(Strings.Settings.AiDiagnosisGroup),
             diagnosisGroup,
@@ -97,7 +96,6 @@ internal sealed partial class WindowsSettingsPages
 #else
         return Page(
             Strings.Settings.CategoryAi,
-            WindowsSettingsCard.SectionHeader(Strings.Settings.AiDiagnosisGroup),
             diagnosisGroup);
 #endif
     }

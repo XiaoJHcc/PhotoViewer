@@ -48,13 +48,12 @@ internal static partial class AndroidNativeChecks
         await Task.Delay(350);
         bool hasCv = HasText(sheet, Strings.Settings.AiImmediateCv);
         bool hasDino = HasText(sheet, Strings.Settings.AiImmediateDino);
-        bool hasSimilarity = HasText(sheet, Strings.Settings.AiSimilarityGroup);
         bool hasThreshold = HasText(sheet, Strings.Settings.AiThreshold);
         bool hasMax = HasText(sheet, Strings.Settings.AiMaxResults);
 #if PHOTOVIEWER_DINO
         Check("AI 版设置页含相似聚类参数与 DINO/CV 两个开关",
-            hasCv && hasDino && hasSimilarity && hasThreshold && hasMax,
-            $"cv={hasCv} dino={hasDino} similarity={hasSimilarity} threshold={hasThreshold} max={hasMax}");
+            hasCv && hasDino && hasThreshold && hasMax,
+            $"cv={hasCv} dino={hasDino} threshold={hasThreshold} max={hasMax}");
         var settings = sheet.Settings;
         bool previousDino = settings.AnalysisImmediateCompute;
         bool previousCv = settings.AnalysisImmediateCvCompute;
@@ -76,8 +75,8 @@ internal static partial class AndroidNativeChecks
         }
 #else
         Check("标准版设置页只有即时计算 CV",
-            hasCv && !hasDino && !hasSimilarity && !hasThreshold && !hasMax,
-            $"cv={hasCv} dino={hasDino} similarity={hasSimilarity} threshold={hasThreshold} max={hasMax}");
+            hasCv && !hasDino && !hasThreshold && !hasMax && !HasText(sheet, Strings.Settings.AiDiagnosisGroup),
+            $"cv={hasCv} dino={hasDino} threshold={hasThreshold} max={hasMax}");
 #endif
         sheet.ShowPageForChecks("root");
         await Task.Delay(150);
@@ -124,6 +123,17 @@ internal static partial class AndroidNativeChecks
         AndroidInputDevices.SetChecksOverride(false, false);
         await Task.Delay(350);
         bool phoneControl = _root!.Form != ScreenForm.Wide;
+        var layoutSection = sheet.LayoutSectionForChecks;
+        var zoomSection = sheet.ZoomIndicatorSectionForChecks;
+        Check("settings 控制页布局模式与缩放指示器各自独立无小标题",
+            sheet.LayoutSectionTitleForChecks() == string.Empty
+            && sheet.ZoomIndicatorSectionTitleForChecks() == string.Empty
+            && layoutSection != null
+            && zoomSection != null
+            && !ReferenceEquals(layoutSection, zoomSection)
+            && HasText(zoomSection, Strings.Settings.ControlZoomIndicator)
+            && FindDescendant<global::Google.Android.Material.SwitchMaterial.SwitchMaterial>(zoomSection, _ => true) != null,
+            $"layoutTitle=\"{sheet.LayoutSectionTitleForChecks()}\" zoomTitle=\"{sheet.ZoomIndicatorSectionTitleForChecks()}\"");
         // SETTINGS-08/17：控制页只有一个标题「控制栏功能」，标题下是两张独立真实卡片：
         // 第一张只放组合开关，第二张紧接放完整命令表且不占标题行。
         var navSection = sheet.NavigationSectionForChecks;
@@ -373,6 +383,15 @@ internal static partial class AndroidNativeChecks
         // EXIF 显示表：单行 48dp、勾选对齐，且不再有说明脚注。
         sheet.ShowPageForChecks("exif");
         await Task.Delay(300);
+        var exifRatingSection = sheet.ExifRatingSectionForChecks;
+        var exifDisplaySection = sheet.ExifDisplaySectionForChecks;
+        Check("EXIF/星级页顶部无小标题星级区块在 EXIF 显示分组之前",
+            exifRatingSection != null && exifDisplaySection != null
+            && exifRatingSection.Top < exifDisplaySection.Top
+            && sheet.ExifRatingSectionTitleForChecks() == string.Empty
+            && HasText(exifRatingSection, Strings.Settings.ExifShowRating)
+            && HasText(exifDisplaySection, Strings.Settings.ExifGroupTitle),
+            $"ratingTop={exifRatingSection?.Top} displayTop={exifDisplaySection?.Top} ratingTitle=\"{sheet.ExifRatingSectionTitleForChecks()}\"");
         var exifRow = sheet.ExifRowLayoutForChecks(0);
         Check("EXIF 单行列表统一 48dp 最小行高",
             exifRow is { } exif && Math.Abs(exif.Height - compactRow) <= 1 && exif.MinHeight == compactRow,
@@ -381,15 +400,6 @@ internal static partial class AndroidNativeChecks
             exifRow is { } exifAlign && Math.Abs(exifAlign.CheckGlyphLeft - cardPadding) <= 1,
             LayoutText(exifRow, $"{cardPadding}px"));
         Check("EXIF 显示表无脚注", !HasText(sheet, "拖动手柄排序"), HasText(sheet, "拖动手柄排序") ? "仍有脚注" : "无脚注");
-
-        // 缩放预设行：48dp，不再有百分比说明脚注。
-        sheet.ShowPageForChecks("preview");
-        await Task.Delay(300);
-        int presetHeight = sheet.ScalePresetRowHeightForChecks(0);
-        Check("缩放预设行统一 48dp 最小行高", Math.Abs(presetHeight - compactRow) <= 1,
-            $"{presetHeight}px expected={compactRow}px");
-        bool percentNote = HasText(sheet, "物理 100") || HasText(sheet, "100 = 物理") || HasText(sheet, "单位为百分比");
-        Check("缩放预设无百分比说明脚注", !percentNote, percentNote ? "仍有脚注" : "无脚注");
 
         // 控制表与 EXIF 表同一行结构，脚注同样删除。
         sheet.ShowPageForChecks("control");
@@ -464,7 +474,7 @@ internal static partial class AndroidNativeChecks
             collapsedGesture.Detail + $" state={behavior.State} top={container.Top}/{collapsedTop}"
                 + $" open={AndroidNativeSettingsPresenter.IsOpen}");
 
-        // 收起态的控制页 / EXIF / 缩放预设页：长表到末尾时最后一项仍完整落在可见滚动范围内。
+        // 收起态的控制页 / EXIF 页：长表到末尾时最后一项仍完整落在可见滚动范围内。
         sheet.ShowPageForChecks("control");
         await Task.Delay(350);
         scroll.ScrollTo(0, 0);
@@ -478,14 +488,6 @@ internal static partial class AndroidNativeChecks
         scroll.ScrollTo(0, 0);
         var exifTail = await ScrollSheetToEndAsync(scroll);
         Check("收起态 EXIF 页底部完整可见", exifTail.Ok, exifTail.Detail);
-
-        sheet.ShowPageForChecks("preview");
-        await Task.Delay(350);
-        scroll.ScrollTo(0, 0);
-        bool previewScrollable = (scroll.GetChildAt(0)?.Height ?? 0) > scroll.Height;
-        var previewTail = await ScrollSheetToEndAsync(scroll);
-        Check("收起态缩放预设页底部可达", !previewScrollable || previewTail.Ok,
-            $"scrollable={previewScrollable} {previewTail.Detail}");
 
         sheet.ShowPageForChecks("files");
         await Task.Delay(350);

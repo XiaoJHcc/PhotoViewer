@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -11,7 +10,7 @@ using PhotoViewer.ViewModels.Settings;
 namespace PhotoViewer.Windows.Native;
 
 /// <summary>
-/// 设置窗口五页的构建与订阅。页面一次建好、切换 Visibility;每页自带滚动,
+/// 设置窗口四页的构建与订阅。页面一次建好、切换 Visibility;每页自带滚动,
 /// 行原语走 <see cref="WindowsSettingsCard"/>，颜色令牌直接引用 <see cref="DesignTokens"/>。
 /// </summary>
 internal sealed partial class WindowsSettingsPages
@@ -24,7 +23,7 @@ internal sealed partial class WindowsSettingsPages
     private readonly List<Action> _detach = [];
     private readonly List<UIElement> _pages = [];
 
-    /// <summary>构建五页。</summary>
+    /// <summary>构建四页。</summary>
     /// <param name="settings">设置工作副本</param>
     /// <param name="recorder">快捷键录制器</param>
     /// <param name="window">宿主窗口(取 XamlRoot 给 ContentDialog)</param>
@@ -35,13 +34,12 @@ internal sealed partial class WindowsSettingsPages
         _window = window;
 
         _pages.Add(BuildFilePage());
-        _pages.Add(BuildPreviewPage());
         _pages.Add(BuildControlPage());
         _pages.Add(BuildExifPage());
         _pages.Add(BuildAiPage());
     }
 
-    /// <summary>五页内容,顺序与导航项一致。</summary>
+    /// <summary>四页内容,顺序与导航项一致。</summary>
     public IReadOnlyList<UIElement> Pages => _pages;
 
     /// <summary>退订设置/集合订阅。</summary>
@@ -194,33 +192,6 @@ internal sealed partial class WindowsSettingsPages
 
     /// <summary>当前窗口内容的 XamlRoot(ContentDialog 必需)。</summary>
     private XamlRoot? Root => _window.Content?.XamlRoot;
-
-    /// <summary>数值转显示文本(与设置 JSON 同口径)。</summary>
-    /// <param name="value">数值</param>
-    /// <returns>文本</returns>
-    private static string FormatNumber(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
-
-    /// <summary>线性值 → 指数滑条位置(0~1)。</summary>
-    /// <param name="value">值</param>
-    /// <param name="minimum">下限</param>
-    /// <param name="maximum">上限</param>
-    /// <returns>滑条位置</returns>
-    private static double ToExp(double value, double minimum, double maximum)
-    {
-        value = Math.Clamp(value, minimum, maximum);
-        var denominator = Math.Log(maximum / minimum, 2);
-        return denominator <= 0
-            ? 0
-            : Math.Clamp(Math.Log(value / minimum, 2) / denominator, 0, 1);
-    }
-
-    /// <summary>指数滑条位置(0~1)→ 线性值。</summary>
-    /// <param name="position">滑条位置</param>
-    /// <param name="minimum">下限</param>
-    /// <param name="maximum">上限</param>
-    /// <returns>值</returns>
-    private static double FromExp(double position, double minimum, double maximum) =>
-        minimum * Math.Pow(maximum / minimum, Math.Clamp(position, 0, 1));
 }
 
 /// <summary>设置列表行容器:承载行内容,并在回收/关闭时退订行内事件。</summary>

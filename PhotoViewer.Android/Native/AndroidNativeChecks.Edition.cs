@@ -224,17 +224,16 @@ internal static partial class AndroidNativeChecks
             await Task.Delay(350);
             bool hasCv = HasText(sheet, Strings.Settings.AiImmediateCv);
             bool hasDino = HasText(sheet, Strings.Settings.AiImmediateDino);
-            bool hasSimilarity = HasText(sheet, Strings.Settings.AiSimilarityGroup);
             bool hasThreshold = HasText(sheet, Strings.Settings.AiThreshold);
             bool hasMax = HasText(sheet, Strings.Settings.AiMaxResults);
 #if PHOTOVIEWER_DINO
             Check("AI 版设置页含相似聚类参数与 DINO/CV 两个开关",
-                hasCv && hasDino && hasSimilarity && hasThreshold && hasMax,
-                $"cv={hasCv} dino={hasDino} similarity={hasSimilarity} threshold={hasThreshold} max={hasMax}");
+                hasCv && hasDino && hasThreshold && hasMax,
+                $"cv={hasCv} dino={hasDino} threshold={hasThreshold} max={hasMax}");
 #else
             Check("标准版设置页只有即时计算 CV",
-                hasCv && !hasDino && !hasSimilarity && !hasThreshold && !hasMax,
-                $"cv={hasCv} dino={hasDino} similarity={hasSimilarity} threshold={hasThreshold} max={hasMax}");
+                hasCv && !hasDino && !hasThreshold && !hasMax && !HasText(sheet, Strings.Settings.AiDiagnosisGroup),
+                $"cv={hasCv} dino={hasDino} threshold={hasThreshold} max={hasMax}");
 #endif
             var host = root.AnalysisHostForChecks;
 #if PHOTOVIEWER_DINO

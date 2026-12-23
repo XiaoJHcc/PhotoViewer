@@ -102,10 +102,6 @@ public static class SettingsCatalog
             Key(GestureKey.NumPad5)),
     ];
 
-    /// <summary>缩放预设默认倍率（12.5% / 25% / 33.333% / 50% / 75% / 100% / 200% / 400%）。</summary>
-    public static ImmutableArray<double> DefaultScalePresets { get; } =
-        [0.125, 0.25, 0.33333, 0.5, 0.75, 1, 2, 4];
-
     public static ImmutableArray<FileFormatSetting> DefaultFileFormats { get; } =
         FileFormats.Select(definition => new FileFormatSetting(definition.Id, definition.IsEnabledByDefault)).ToImmutableArray();
 

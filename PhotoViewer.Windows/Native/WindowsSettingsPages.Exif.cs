@@ -9,7 +9,7 @@ namespace PhotoViewer.Windows.Native;
 
 internal sealed partial class WindowsSettingsPages
 {
-    /// <summary>EXIF 页:显示项排序、星级显示与安全写回。</summary>
+    /// <summary>EXIF 页:星级显示与安全写回、显示项排序。</summary>
     /// <returns>页面</returns>
     private UIElement BuildExifPage()
     {
@@ -34,10 +34,9 @@ internal sealed partial class WindowsSettingsPages
 
         return Page(
             Strings.Settings.CategoryExif,
+            ratingGroup,
             WindowsSettingsCard.SectionHeader(Strings.Settings.ExifGroupTitle),
-            WindowsSettingsCard.Card(items, new Thickness(4)),
-            WindowsSettingsCard.SectionHeader(Strings.Settings.ExifRatingGroup),
-            ratingGroup);
+            WindowsSettingsCard.Card(items, new Thickness(4)));
     }
 
     /// <summary>EXIF 显示行:勾选 + 字段名 + 把手。</summary>

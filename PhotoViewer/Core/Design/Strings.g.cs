@@ -825,27 +825,21 @@ public static partial class Strings
     {
         /// <summary>settings.title (SETTINGS-01)：设置窗口标题</summary>
         public static string Title => StringCatalog.Get("settings.title");
-        /// <summary>settings.windowTitle (SETTINGS-01)：带产品名的设置窗口标题</summary>
-        public static string WindowTitle(string appName) => StringCatalog.Format("settings.windowTitle", ("appName", appName));
         /// <summary>settings.category.file (SETTINGS-02)：设置分类：文件</summary>
         public static string CategoryFile => StringCatalog.Get("settings.category.file");
-        /// <summary>settings.category.preview (SETTINGS-02)：设置分类：预览</summary>
-        public static string CategoryPreview => StringCatalog.Get("settings.category.preview");
-        /// <summary>settings.category.control (SETTINGS-02)：设置分类：控制</summary>
+        /// <summary>settings.category.control (SETTINGS-02)：设置分类：布局/控制</summary>
         public static string CategoryControl => StringCatalog.Get("settings.category.control");
-        /// <summary>settings.category.exif (SETTINGS-02)：设置分类：EXIF</summary>
+        /// <summary>settings.category.exif (SETTINGS-02)：设置分类：EXIF/星级</summary>
         public static string CategoryExif => StringCatalog.Get("settings.category.exif");
         /// <summary>settings.category.ai (SETTINGS-02)：设置分类：AI</summary>
         public static string CategoryAi => StringCatalog.Get("settings.category.ai");
         /// <summary>settings.category.fileSubtitle (SETTINGS-02)：移动端文件分类副标题</summary>
         public static string CategoryFileSubtitle => StringCatalog.Get("settings.category.fileSubtitle");
-        /// <summary>settings.category.previewSubtitle (SETTINGS-02)：移动端预览分类副标题</summary>
-        public static string CategoryPreviewSubtitle => StringCatalog.Get("settings.category.previewSubtitle");
-        /// <summary>settings.category.controlSubtitle (SETTINGS-02)：iOS 移动端控制分类副标题</summary>
+        /// <summary>settings.category.controlSubtitle (SETTINGS-02)：iOS 移动端布局/控制分类副标题</summary>
         public static string CategoryControlSubtitle => StringCatalog.Get("settings.category.controlSubtitle");
-        /// <summary>settings.category.controlAndroidSubtitle (SETTINGS-02)：Android 移动端控制分类副标题</summary>
+        /// <summary>settings.category.controlAndroidSubtitle (SETTINGS-02)：Android 移动端布局/控制分类副标题</summary>
         public static string CategoryControlAndroidSubtitle => StringCatalog.Get("settings.category.controlAndroidSubtitle");
-        /// <summary>settings.category.exifSubtitle (SETTINGS-02)：移动端 EXIF 分类副标题</summary>
+        /// <summary>settings.category.exifSubtitle (SETTINGS-02)：移动端 EXIF/星级分类副标题</summary>
         public static string CategoryExifSubtitle => StringCatalog.Get("settings.category.exifSubtitle");
         /// <summary>settings.category.aiSubtitle (SETTINGS-02)：移动端 AI 版分类副标题</summary>
         public static string CategoryAiSubtitle => StringCatalog.Get("settings.category.aiSubtitle");
@@ -889,24 +883,10 @@ public static partial class Strings
         public static string FileCacheOverAvailable => StringCatalog.Get("settings.file.cache.overAvailable");
         /// <summary>settings.file.cache.overDevice (SETTINGS-06)：超过设备缓存上限警告</summary>
         public static string FileCacheOverDevice => StringCatalog.Get("settings.file.cache.overDevice");
-        /// <summary>settings.preview.zoomIndicator (SETTINGS-07)：缩放时显示指示器开关</summary>
-        public static string PreviewZoomIndicator => StringCatalog.Get("settings.preview.zoomIndicator");
-        /// <summary>settings.preview.presets (SETTINGS-07)：缩放比例预设分组标题</summary>
-        public static string PreviewPresets => StringCatalog.Get("settings.preview.presets");
-        /// <summary>settings.preview.addPreset (SETTINGS-07)：添加缩放预设按钮</summary>
-        public static string PreviewAddPreset => StringCatalog.Get("settings.preview.addPreset");
-        /// <summary>settings.preview.removePreset (SETTINGS-07)：移除缩放预设按钮</summary>
-        public static string PreviewRemovePreset => StringCatalog.Get("settings.preview.removePreset");
-        /// <summary>settings.preview.presetPercentLabel (SETTINGS-07)：缩放预设输入框读屏标签</summary>
-        public static string PreviewPresetPercentLabel => StringCatalog.Get("settings.preview.presetPercentLabel");
-        /// <summary>settings.preview.presetInputHint (SETTINGS-07)：缩放预设输入框辅助提示</summary>
-        public static string PreviewPresetInputHint => StringCatalog.Get("settings.preview.presetInputHint");
-        /// <summary>settings.preview.invalidPreset (SETTINGS-07)：非法缩放预设输入校验提示</summary>
-        public static string PreviewInvalidPreset => StringCatalog.Get("settings.preview.invalidPreset");
-        /// <summary>settings.layout.groupTitle (SETTINGS-08)：布局模式分组标题</summary>
+        /// <summary>settings.control.zoomIndicator (SETTINGS-08)：缩放时显示指示器开关</summary>
+        public static string ControlZoomIndicator => StringCatalog.Get("settings.control.zoomIndicator");
+        /// <summary>settings.layout.groupTitle (SETTINGS-08)：布局模式行标题</summary>
         public static string LayoutGroupTitle => StringCatalog.Get("settings.layout.groupTitle");
-        /// <summary>settings.layout.sidebarTitle (SETTINGS-08)：边栏布局位置标题</summary>
-        public static string LayoutSidebarTitle => StringCatalog.Get("settings.layout.sidebarTitle");
         /// <summary>settings.layout.rowName (SETTINGS-08)：布局模式：上下</summary>
         public static string LayoutRowName => StringCatalog.Get("settings.layout.rowName");
         /// <summary>settings.layout.rowDesc (SETTINGS-08)：上下布局说明</summary>
@@ -975,16 +955,12 @@ public static partial class Strings
         public static string HotkeyReorderHandleAria => StringCatalog.Get("settings.hotkey.reorderHandleAria");
         /// <summary>settings.exif.groupTitle (SETTINGS-09)：EXIF 显示分组标题</summary>
         public static string ExifGroupTitle => StringCatalog.Get("settings.exif.groupTitle");
-        /// <summary>settings.exif.ratingGroup (SETTINGS-09)：星级与写回分组标题</summary>
-        public static string ExifRatingGroup => StringCatalog.Get("settings.exif.ratingGroup");
         /// <summary>settings.exif.showRating (SETTINGS-09)：显示星级开关</summary>
         public static string ExifShowRating => StringCatalog.Get("settings.exif.showRating");
         /// <summary>settings.exif.safeRating (SETTINGS-09)：安全修改文件星级开关</summary>
         public static string ExifSafeRating => StringCatalog.Get("settings.exif.safeRating");
         /// <summary>settings.exif.safeRatingSubtitle (SETTINGS-09)：安全修改文件星级说明</summary>
         public static string ExifSafeRatingSubtitle => StringCatalog.Get("settings.exif.safeRatingSubtitle");
-        /// <summary>settings.ai.similarityGroup (SETTINGS-10)：AI 页相似聚类分组标题</summary>
-        public static string AiSimilarityGroup => StringCatalog.Get("settings.ai.similarityGroup");
         /// <summary>settings.ai.threshold (SETTINGS-10)：相似度阈值项</summary>
         public static string AiThreshold => StringCatalog.Get("settings.ai.threshold");
         /// <summary>settings.ai.maxResults (SETTINGS-10)：相似聚类最多数量项</summary>
@@ -1440,20 +1416,17 @@ internal static class GeneratedStringTables
                 ["settings.ai.immediateCv"] = "即时计算CV",
                 ["settings.ai.immediateDino"] = "即时计算DINO",
                 ["settings.ai.maxResults"] = "最多数量",
-                ["settings.ai.similarityGroup"] = "相似聚类",
                 ["settings.ai.threshold"] = "相似度阈值",
                 ["settings.category.ai"] = "AI",
                 ["settings.category.aiStandardSubtitle"] = "即时分析计算",
                 ["settings.category.aiSubtitle"] = "相似聚类阈值与即时计算",
-                ["settings.category.control"] = "控制",
-                ["settings.category.controlAndroidSubtitle"] = "布局、控制栏功能与快捷键",
-                ["settings.category.controlSubtitle"] = "布局、控制栏功能、快捷键与键盘映射",
-                ["settings.category.exif"] = "EXIF",
-                ["settings.category.exifSubtitle"] = "EXIF显示项与星级写回策略",
+                ["settings.category.control"] = "布局/控制",
+                ["settings.category.controlAndroidSubtitle"] = "布局、缩放指示器、控制栏功能与快捷键",
+                ["settings.category.controlSubtitle"] = "布局、缩放指示器、控制栏与键盘映射",
+                ["settings.category.exif"] = "EXIF/星级",
+                ["settings.category.exifSubtitle"] = "星级显示写回与EXIF显示项",
                 ["settings.category.file"] = "文件",
                 ["settings.category.fileSubtitle"] = "同名合并、文件格式与性能缓存",
-                ["settings.category.preview"] = "预览",
-                ["settings.category.previewSubtitle"] = "缩放指示器与缩放比例预设",
                 ["settings.control.appleKeyboardGroup"] = "苹果键盘映射",
                 ["settings.control.checked"] = "已勾选",
                 ["settings.control.checkedHiddenOnPhone"] = "已勾选，未在手机控制栏显示",
@@ -1465,8 +1438,8 @@ internal static class GeneratedStringTables
                 ["settings.control.mappingNone"] = "不映射",
                 ["settings.control.unchecked"] = "未勾选",
                 ["settings.control.useAppleKeyboard"] = "使用苹果键盘",
+                ["settings.control.zoomIndicator"] = "缩放时显示指示器",
                 ["settings.exif.groupTitle"] = "EXIF显示",
-                ["settings.exif.ratingGroup"] = "星级与写回",
                 ["settings.exif.safeRating"] = "安全修改文件星级",
                 ["settings.exif.safeRatingSubtitle"] = "写回前校验文件状态，降低损坏原文件风险",
                 ["settings.exif.showRating"] = "显示星级",
@@ -1512,16 +1485,7 @@ internal static class GeneratedStringTables
                 ["settings.layout.phoneName"] = "手机",
                 ["settings.layout.rowDesc"] = "胶片栏在顶部，适合宽屏横向浏览",
                 ["settings.layout.rowName"] = "上下",
-                ["settings.layout.sidebarTitle"] = "边栏布局位置",
-                ["settings.preview.addPreset"] = "添加预设",
-                ["settings.preview.invalidPreset"] = "请输入大于0且不超过1600%的数字",
-                ["settings.preview.presetInputHint"] = "输入百分比，按Enter或失焦提交",
-                ["settings.preview.presetPercentLabel"] = "缩放比例百分比",
-                ["settings.preview.presets"] = "缩放比例预设",
-                ["settings.preview.removePreset"] = "移除预设",
-                ["settings.preview.zoomIndicator"] = "缩放时显示指示器",
                 ["settings.title"] = "设置",
-                ["settings.windowTitle"] = "{appName}设置",
                 ["similarity.action.extractAll"] = "提取全部",
                 ["similarity.action.fillAll"] = "补齐全部",
                 ["similarity.empty.none"] = "无相似照片",

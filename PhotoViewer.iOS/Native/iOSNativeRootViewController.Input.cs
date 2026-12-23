@@ -285,12 +285,11 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     /// <param name="offset">±1 的方向偏移。</param>
     private void Move(int offset) => _main.FileVM.ThumbnailList.MoveCurrent(offset);
 
-    /// <summary>按用户预设选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
+    /// <summary>按内置固定档位选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
     /// <param name="direction">正数放大、负数缩小。</param>
     private void ZoomPreset(int direction)
     {
-        double? target = ZoomPresets.Next(
-            _main.Settings.ScalePresets.Select(preset => preset.Value), _photo.PhysicalScale, direction);
+        double? target = ZoomPresets.Next(_photo.PhysicalScale, direction);
         if (target is double value) _photo.ZoomToPhysical(value);
     }
     /// <summary>

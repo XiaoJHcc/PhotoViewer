@@ -27,14 +27,6 @@ struct SVExifItem: Codable {
     var enabled: Bool
 }
 
-/// 缩放比例预设条目。
-struct SVPreset: Codable {
-    var id: String
-    var index: Int
-    var text: String
-    var display: String
-}
-
 /// 控制栏功能（快捷键）条目。
 struct SVHotkey: Codable {
     var name: String
@@ -72,16 +64,11 @@ struct SVFileState: Codable {
     var warningColor: UInt32 = 0
 }
 
-/// 预览分页状态。
-struct SVPreviewState: Codable {
-    var showZoomIndicator: Bool
-    var presets: [SVPreset]
-}
-
 /// 控制分页状态。
 struct SVControlState: Codable {
     var layoutModes: [SVLayoutMode]
     var layoutIndex: Int
+    var showZoomIndicator: Bool
     var hotkeys: [SVHotkey]
     var useAppleKeyboard: Bool
     var mappingTargets: [String]
@@ -117,9 +104,7 @@ struct SVAiState: Codable {
 
 /// 设置界面文案令牌：全部由 C# 用共享 `Strings` 填充，本文件不持有业务文案。
 struct SVSettingsLabels: Codable {
-    var windowTitle: String = ""
     var categoryFile: String = ""
-    var categoryPreview: String = ""
     var categoryControl: String = ""
     var categoryExif: String = ""
     var categoryAi: String = ""
@@ -129,14 +114,8 @@ struct SVSettingsLabels: Codable {
     var fileCacheGroup: String = ""
     var filePerformanceMode: String = ""
     var fileCacheMemory: String = ""
-    var previewZoomIndicator: String = ""
-    var previewPresets: String = ""
-    var previewAddPreset: String = ""
-    var previewRemovePreset: String = ""
-    var previewPresetPercentLabel: String = ""
-    var previewInvalidPreset: String = ""
     var layoutGroupTitle: String = ""
-    var layoutSidebarTitle: String = ""
+    var controlZoomIndicator: String = ""
     var controlCommandsGroup: String = ""
     var controlAppleKeyboardGroup: String = ""
     var controlUseAppleKeyboard: String = ""
@@ -145,11 +124,9 @@ struct SVSettingsLabels: Codable {
     var hotkeyUnset: String = ""
     var hotkeyRecordHint: String = ""
     var exifGroupTitle: String = ""
-    var exifRatingGroup: String = ""
     var exifShowRating: String = ""
     var exifSafeRating: String = ""
     var exifSafeRatingSubtitle: String = ""
-    var aiSimilarityGroup: String = ""
     var aiThreshold: String = ""
     var aiMaxResults: String = ""
     var aiDiagnosisGroup: String = ""
@@ -165,7 +142,7 @@ struct SVSettingsLabels: Codable {
 
     /// 侧栏分类顺序（SETTINGS-02）。
     var categoryTitles: [String] {
-        [categoryFile, categoryPreview, categoryControl, categoryExif, categoryAi]
+        [categoryFile, categoryControl, categoryExif, categoryAi]
     }
 }
 
@@ -177,7 +154,6 @@ struct SVState: Codable {
     var canGoForward: Bool
     var labels: SVSettingsLabels = SVSettingsLabels()
     var file: SVFileState
-    var preview: SVPreviewState
     var control: SVControlState
     var exif: SVExifState
     var ai: SVAiState
@@ -192,9 +168,8 @@ struct SVState: Codable {
                 performanceModes: [], performanceMode: 1,
                 cacheMemoryGB: 4,
                 budgetInfo: "", budgetLevel: "normal", cacheCountInfo: "", cacheCountLevel: "normal"),
-            preview: SVPreviewState(showZoomIndicator: true, presets: []),
             control: SVControlState(
-                layoutModes: [], layoutIndex: 2, hotkeys: [], useAppleKeyboard: true,
+                layoutModes: [], layoutIndex: 2, showZoomIndicator: true, hotkeys: [], useAppleKeyboard: true,
                 mappingTargets: [],
                 commandTarget: 1, optionTarget: 2, controlTarget: 1, recordingActive: false),
             exif: SVExifState(
@@ -216,7 +191,6 @@ struct SVCategory {
 
     static let all: [SVCategory] = [
         SVCategory(symbol: "folder.fill", color: .blue),
-        SVCategory(symbol: "photo.fill", color: .purple),
         SVCategory(symbol: "keyboard.fill", color: .gray),
         SVCategory(symbol: "info.circle.fill", color: .orange),
         SVCategory(symbol: "sparkles", color: .pink),
@@ -413,13 +387,6 @@ private func installMonitor() {
         guard let bridge = PV.bridge else { return event }
         if let eventWindow = event.window, eventWindow !== PV.window { return event }
         if bridge.state.control.recordingActive { return bridge.capture(event) ? nil : event }
-        if event.type == .leftMouseDown, !bridge.presetDrafts.isEmpty {
-            if let editor = PV.window?.firstResponder as? NSTextView,
-               let field = editor.delegate as? NSTextField {
-                let point = field.convert(event.locationInWindow, from: nil)
-                if !field.bounds.contains(point) { bridge.commitPresets() }
-            } else { bridge.commitPresets() }
-        }
         return event
     }
 }
@@ -427,13 +394,6 @@ private func installMonitor() {
 /// 窗口关闭代理：清理宿主并通知 C# 完成回写。
 final class WindowCloseDelegate: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
-        PV.bridge?.commitPresets()
-        if PV.bridge?.presetError == true {
-            let alert = NSAlert()
-            alert.messageText = PV.bridge?.state.labels.previewInvalidPreset ?? ""
-            alert.runModal()
-            PV.bridge?.presetError = false
-        }
         PV.window = nil
         PV.bridge = nil
         PV.closeHandler?()
@@ -446,33 +406,15 @@ final class WindowCloseDelegate: NSObject, NSWindowDelegate {
 final class SettingsBridge: ObservableObject {
     @Published var state: SVState = .empty
     @Published var selectedCategory: Int? = 0
-    @Published var presetDrafts: [String: String] = [:]
-    @Published var presetError = false
 
-    func commitPreset(_ id: String) {
-        guard let draft = presetDrafts.removeValue(forKey: id) else { return }
-        guard let value = Double(draft.trimmingCharacters(in: .whitespacesAndNewlines)),
-              value.isFinite, value > 0, value <= 1600 else {
-            presetError = true
-            return
-        }
-        send(["type": "applyPreset", "presetId": id, "text": draft])
-    }
-
-    func commitPresets() {
-        for id in Array(presetDrafts.keys) { commitPreset(id) }
-    }
-
-    /// 应用 C# 推送的完整状态；控件自带的草稿在此复位为权威值。
+    /// 应用 C# 推送的完整状态。
     func apply(_ json: String) {
         guard let data = json.data(using: .utf8) else { return }
         do {
             let decoded = try JSONDecoder().decode(SVState.self, from: data)
             state = decoded
             selectedCategory = decoded.category
-            let ids = Set(decoded.preview.presets.map(\.id))
-            presetDrafts = presetDrafts.filter { ids.contains($0.key) }
-            applyWindowTitle(decoded.labels.windowTitle, to: PV.window)
+            applyWindowTitle(decoded.title, to: PV.window)
         } catch {
             FileHandle.standardError.write(Data("[MacSettingsUI] state decode failed: \(error)\n".utf8))
         }
@@ -481,7 +423,6 @@ final class SettingsBridge: ObservableObject {
     /// 把动作序列化后交给 C# 处理；返回 C# 的消费标记（录制用）。
     @discardableResult
     func send(_ action: [String: Any]) -> Int32 {
-        if action["type"] as? String != "applyPreset" { commitPresets() }
         guard let data = try? JSONSerialization.data(withJSONObject: action),
               let json = String(data: data, encoding: .utf8) else { return 0 }
         return sendRaw(json)
@@ -608,9 +549,6 @@ struct SettingsRootView: View {
         }
         .preferredColorScheme(.dark)
         .frame(minWidth: 760, minHeight: 540)
-        .alert(vm.state.labels.previewInvalidPreset, isPresented: $vm.presetError) {
-            Button(vm.state.labels.dialogOk, role: .cancel) {}
-        }
     }
 
     /// 侧栏选中绑定：用户点选回传分类动作；C# 推送的分类变更经 getter 反映到侧栏。
@@ -645,17 +583,17 @@ struct SettingsDetailView: View {
     @ObservedObject var vm: SettingsBridge
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                switch vm.state.category {
-                case 0: FileSettingsPage(vm: vm)
-                case 1: PreviewSettingsPage(vm: vm)
-                case 2: ControlSettingsPage(vm: vm)
-                case 3: ExifSettingsPage(vm: vm)
-                default: AiSettingsPage(vm: vm)
-                }
+        Group {
+            switch vm.state.category {
+            case 0: FileSettingsPage(vm: vm)
+            case 1: ControlSettingsPage(vm: vm)
+            case 2: ExifSettingsPage(vm: vm)
+            default: AiSettingsPage(vm: vm)
             }
         }
+        // 临时抵消：macOS 26 GroupedFormStyle 内部写死 20pt 顶边距，叠在 52pt 统一工具栏下方会使首区块距导航胶囊 28.5pt；
+        // 仅作用于 scrollContent 不影响滚动条，待系统调整 GroupedFormStyle 顶边距或改用新版系统表单后移除。
+        .contentMargins(.top, -16, for: .scrollContent)
         .navigationTitle(vm.state.title)
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -924,92 +862,6 @@ struct SliderRow: View {
     }
 }
 
-// MARK: - 预览分页
-
-/// 预览分页：缩放指示器与缩放比例预设增删编辑。
-struct PreviewSettingsPage: View {
-    @ObservedObject var vm: SettingsBridge
-    private var preview: SVPreviewState { vm.state.preview }
-    private var labels: SVSettingsLabels { vm.state.labels }
-
-    var body: some View {
-        Form {
-            Section {
-                Toggle(labels.previewZoomIndicator, isOn: vm.bindBool("preview.showZoom") { vm.state.preview.showZoomIndicator })
-                    .toggleStyle(.switch)
-            }
-            Section(labels.previewPresets) {
-                ForEach(preview.presets, id: \.id) { preset in
-                    ZStack {
-                        HStack(spacing: 6) {
-                            PresetField(vm: vm, preset: preset).frame(width: 90, height: 24)
-                            Text("%").foregroundStyle(.secondary)
-                        }
-                        HStack {
-                            Spacer()
-                            Button { vm.send(["type": "removePreset", "presetId": preset.id]) } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, .red)
-                                    .font(.system(size: 17))
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(preview.presets.count <= 1)
-                            .help(labels.previewRemovePreset).accessibilityLabel(labels.previewRemovePreset)
-                        }
-                    }
-                }
-                HStack {
-                    Spacer()
-                    Button { vm.send(["type": "addPreset"]) } label: {
-                        Image(systemName: "plus.circle.fill").symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .green).font(.system(size: 17))
-                    }
-                    .buttonStyle(.borderless).help(labels.previewAddPreset).accessibilityLabel(labels.previewAddPreset)
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .onDisappear { vm.commitPresets() }
-    }
-}
-
-struct PresetField: NSViewRepresentable {
-    @ObservedObject var vm: SettingsBridge
-    let preset: SVPreset
-
-    func makeCoordinator() -> Coordinator { Coordinator(vm: vm, id: preset.id) }
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
-        field.identifier = NSUserInterfaceItemIdentifier("preset-" + preset.id)
-        field.alignment = .center
-        field.isBezeled = true
-        field.bezelStyle = .roundedBezel
-        field.font = .systemFont(ofSize: 13)
-        field.delegate = context.coordinator
-        field.target = context.coordinator
-        field.action = #selector(Coordinator.submit(_:))
-        field.setAccessibilityLabel(vm.state.labels.previewPresetPercentLabel)
-        return field
-    }
-    func updateNSView(_ field: NSTextField, context: Context) {
-        let text = vm.presetDrafts[preset.id] ?? preset.text
-        if field.stringValue != text { field.stringValue = text }
-        if let editor = field.currentEditor(), editor.string != text { editor.string = text }
-    }
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        let vm: SettingsBridge
-        let id: String
-        init(vm: SettingsBridge, id: String) { self.vm = vm; self.id = id }
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else { return }
-            vm.presetDrafts[id] = field.stringValue
-        }
-        func controlTextDidEndEditing(_ notification: Notification) { vm.commitPreset(id) }
-        @objc func submit(_ sender: NSTextField) { vm.commitPreset(id) }
-    }
-}
-
 // MARK: - 控制分页
 
 /// 控制分页：布局、控制栏功能/快捷键（含真实录制）、苹果键盘映射。
@@ -1021,17 +873,25 @@ struct ControlSettingsPage: View {
     var body: some View {
         Form {
             Section {
-                Picker(labels.layoutGroupTitle, selection: vm.bindInt("control.layout") { vm.state.control.layoutIndex }) {
+                Picker(selection: vm.bindInt("control.layout") { vm.state.control.layoutIndex }) {
                     ForEach(Array(control.layoutModes.enumerated()), id: \.offset) { index, mode in
                         Text(mode.name).tag(index)
                     }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(labels.layoutGroupTitle)
+                        if control.layoutIndex >= 0, control.layoutIndex < control.layoutModes.count {
+                            Text(control.layoutModes[control.layoutIndex].description)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-            } header: {
-                Text(labels.layoutSidebarTitle)
-            } footer: {
-                if control.layoutIndex >= 0, control.layoutIndex < control.layoutModes.count {
-                    Text(control.layoutModes[control.layoutIndex].description).font(.callout).foregroundStyle(.secondary)
-                }
+            }
+
+            Section {
+                Toggle(labels.controlZoomIndicator, isOn: vm.bindBool("control.showZoom") { vm.state.control.showZoomIndicator })
+                    .toggleStyle(.switch)
             }
 
             Section(labels.controlCommandsGroup) {
@@ -1176,6 +1036,19 @@ struct ExifSettingsPage: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle(labels.exifShowRating, isOn: vm.bindBool("exif.showRating") { vm.state.exif.showRating })
+                    .toggleStyle(.switch)
+                Toggle(isOn: vm.bindBool("exif.safeSetRating") { vm.state.exif.safeSetRating }) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(labels.exifSafeRating)
+                        Text(labels.exifSafeRatingSubtitle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+            }
             Section(labels.exifGroupTitle) {
                 List {
                     ForEach(Array(exif.items.enumerated()), id: \.element.name) { index, item in
@@ -1192,19 +1065,6 @@ struct ExifSettingsPage: View {
                     }
                 }
                 .settingsReorderList(rows: exif.items.count, rowHeight: SettingsMetrics.rowHeight)
-            }
-            Section(labels.exifRatingGroup) {
-                Toggle(labels.exifShowRating, isOn: vm.bindBool("exif.showRating") { vm.state.exif.showRating })
-                    .toggleStyle(.switch)
-                Toggle(isOn: vm.bindBool("exif.safeSetRating") { vm.state.exif.safeSetRating }) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(labels.exifSafeRating)
-                        Text(labels.exifSafeRatingSubtitle)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(.switch)
             }
         }
         .formStyle(.grouped)
@@ -1223,7 +1083,7 @@ struct AiSettingsPage: View {
     var body: some View {
         Form {
             if ai.dinoEnabled {
-                Section(labels.aiSimilarityGroup) {
+                Section {
                     SliderRow(
                         title: labels.aiThreshold,
                         value: vm.bindIntAsDouble("ai.threshold") { vm.state.ai.similarityThreshold },
@@ -1235,16 +1095,12 @@ struct AiSettingsPage: View {
                         range: 1...32,
                         valueText: ai.maxResultsText)
                 }
-            }
-            Section(labels.aiDiagnosisGroup) {
-                if ai.dinoEnabled {
+                Section(labels.aiDiagnosisGroup) {
                     Toggle(labels.aiImmediateDino, isOn: vm.bindBool("ai.immediateCompute") { vm.state.ai.immediateCompute })
                         .toggleStyle(.switch)
+                    Toggle(labels.aiImmediateCv, isOn: vm.bindBool("ai.immediateCvCompute") { vm.state.ai.immediateCvCompute })
+                        .toggleStyle(.switch)
                 }
-                Toggle(labels.aiImmediateCv, isOn: vm.bindBool("ai.immediateCvCompute") { vm.state.ai.immediateCvCompute })
-                    .toggleStyle(.switch)
-            }
-            if ai.dinoEnabled {
                 Section(labels.aiDatabaseGroup) {
                     HStack {
                         Text(labels.dialogClearDatabaseCardTitle)
@@ -1255,6 +1111,11 @@ struct AiSettingsPage: View {
                     if !ai.clearStatus.isEmpty {
                         Text(ai.clearStatus).font(.callout).foregroundStyle(.secondary)
                     }
+                }
+            } else {
+                Section {
+                    Toggle(labels.aiImmediateCv, isOn: vm.bindBool("ai.immediateCvCompute") { vm.state.ai.immediateCvCompute })
+                        .toggleStyle(.switch)
                 }
             }
         }

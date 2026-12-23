@@ -117,8 +117,6 @@ internal static class SettingsPresentationChecks
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.PerformanceMode)));
         c.Equal("缓存内存属性不映射", SettingsChangeImpact.None,
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.BitmapCacheMaxMemory)));
-        c.Equal("缩放预设不映射", SettingsChangeImpact.None,
-            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.ScalePresets)));
     }
 
     private static void RunLayoutModeOptionChecks(Checks c)

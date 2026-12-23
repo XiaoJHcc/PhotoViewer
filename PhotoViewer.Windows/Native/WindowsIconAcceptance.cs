@@ -122,7 +122,7 @@ internal sealed partial class WindowsMainWindow
         }
     }
 
-    /// <summary>打开设置窗口，核对标题栏与五个分类的图标像素。</summary>
+    /// <summary>打开设置窗口，核对标题栏与四个分类的图标像素。</summary>
     /// <param name="checks">报告行收集器。</param>
     /// <param name="presenter">设置窗口展示器。</param>
     /// <returns>任务。</returns>

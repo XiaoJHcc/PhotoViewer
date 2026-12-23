@@ -13,9 +13,6 @@ public sealed record AppSettings
 
     public bool ShowZoomIndicator { get; init; } = true;
 
-    /// <summary>缩放预设倍率（0.125 表示 12.5%）。</summary>
-    public ImmutableArray<double> ScalePresets { get; init; } = SettingsCatalog.DefaultScalePresets;
-
     public bool ShowRating { get; init; } = true;
 
     public bool SafeSetRating { get; init; } = true;
@@ -65,7 +62,6 @@ public sealed record AppSettings
         return LayoutMode == other.LayoutMode
             && ShowNavigationButtons == other.ShowNavigationButtons
             && ShowZoomIndicator == other.ShowZoomIndicator
-            && SequenceEquals(ScalePresets, other.ScalePresets)
             && ShowRating == other.ShowRating
             && SafeSetRating == other.SafeSetRating
             && EnableRatingDatabase == other.EnableRatingDatabase

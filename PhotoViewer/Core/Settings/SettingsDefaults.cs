@@ -38,7 +38,6 @@ public static class SettingsDefaults
             LayoutMode = LayoutMode.Auto,
             ShowNavigationButtons = true,
             ShowZoomIndicator = true,
-            ScalePresets = SettingsCatalog.DefaultScalePresets,
             ShowRating = true,
             SafeSetRating = true,
             EnableRatingDatabase = false,

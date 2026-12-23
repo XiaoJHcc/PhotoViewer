@@ -27,75 +27,6 @@ internal static class iOSNativeSettingsCheck
         await SnapshotStageAsync("settings-root");
         await VerifyFilePageCacheLimitsAsync(mainRoot, root, settings, lines);
         await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(1, 0)));
-        await WaitForPage<iOSNativePreviewSettingsViewController>(root);
-        await SnapshotStageAsync("settings-preview");
-        await UiDispatcher.InvokeAsync(() =>
-        {
-            var page = (iOSNativePreviewSettingsViewController)root.NavigationController!.TopViewController!;
-            VerifyNativeInsetGroupedPage(page, "预览页");
-            page.TableView.LayoutIfNeeded();
-            var labels = Descendants(page.TableView).OfType<UILabel>().Select(label => label.Text ?? string.Empty).ToArray();
-            if (labels.Contains("缩放位置显示"))
-                throw new InvalidOperationException("预览页仍显示“缩放位置显示”分组小标题");
-            if (!labels.Contains(Strings.Settings.PreviewZoomIndicator))
-                throw new InvalidOperationException("预览页缺少缩放指示器开关");
-            if (page.NumberOfSections(page.TableView) < 2)
-                throw new InvalidOperationException("预览页分组数量不足");
-            if (!string.IsNullOrEmpty(page.TitleForHeader(page.TableView, 0)))
-                throw new InvalidOperationException("缩放指示器开关仍带分组小标题");
-            if (page.TitleForHeader(page.TableView, 1) != Strings.Settings.PreviewPresets)
-                throw new InvalidOperationException("预览页缺少缩放比例预设分组标题");
-        });
-        lines.Add("PASS SETTINGS-07 预览页：原生 InsetGrouped，缩放指示器开关不带分组小标题，预设分组标题保留");
-        await UiDispatcher.InvokeAsync(() =>
-        {
-            var page = (iOSNativePreviewSettingsViewController)root.NavigationController!.TopViewController!;
-            if (page.NavigationItem.RightBarButtonItem == null)
-                throw new InvalidOperationException("预览设置子页缺少导航栏关闭按钮");
-            int presetSection = page.PresetSectionIndex;
-            var section = page.PresetSection ?? throw new InvalidOperationException("预览页缺少原生缩放预设分组");
-            if (presetSection < 0) throw new InvalidOperationException("预览页缩放预设分组索引无效");
-            if ((int)page.TableView.NumberOfRowsInSection(presetSection) != settings.ScalePresets.Count + 1)
-                throw new InvalidOperationException("缩放预设分组行数与预设数+新增行不符");
-
-            page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, presetSection), UITableViewScrollPosition.Top, false);
-            page.TableView.LayoutIfNeeded();
-            var deletes = section.DeleteButtons;
-            for (int index = 0; index < deletes.Count; index++)
-            {
-                if (deletes[index].Bounds.Width < 44 || deletes[index].Bounds.Height < 44)
-                    throw new InvalidOperationException("删除按钮命中区小于44点");
-            }
-            if (page.GetTrailingSwipeActionsConfiguration(page.TableView, NSIndexPath.FromRowSection(0, presetSection)) == null)
-                throw new InvalidOperationException("缩放预设行缺少原生左滑删除动作");
-
-            var preset = settings.ScalePresets[0];
-            var field = section.Fields[0];
-            field.Text = "66.667";
-            field.SendActionForControlEvents(UIControlEvent.EditingDidEnd);
-            if (Math.Abs(preset.Value - .66667) > .000001 || !section.Fields.Contains(field))
-                throw new InvalidOperationException("倍率提交重建了输入框或数值未写副本");
-            field.Text = "";
-            field.SendActionForControlEvents(UIControlEvent.EditingDidEnd);
-            if (!section.HasValidationError || page.GetViewForFooter(page.TableView, presetSection) == null || field.Text != preset.Text)
-                throw new InvalidOperationException("非法倍率未在系统分组脚注提示或未恢复原值");
-            int count = settings.ScalePresets.Count;
-            page.RowSelected(page.TableView, NSIndexPath.FromRowSection(section.AddRowIndex, presetSection));
-            if (settings.ScalePresets.Count != count + 1 || !settings.ScalePresets.Any(value => value.Value == 1))
-                throw new InvalidOperationException("点击「添加缩放预设」行未新增100%");
-            while (settings.ScalePresets.Count > 1) section.DeleteButtons[0].SendActionForControlEvents(UIControlEvent.TouchUpInside);
-            if (section.DeleteButtons.Single().Enabled) throw new InvalidOperationException("最后倍率项未禁删");
-            if (page.GetTrailingSwipeActionsConfiguration(page.TableView, NSIndexPath.FromRowSection(0, presetSection)) != null)
-                throw new InvalidOperationException("最后倍率项仍允许左滑删除");
-            page.RowSelected(page.TableView, NSIndexPath.FromRowSection(section.AddRowIndex, presetSection));
-            page.RowSelected(page.TableView, NSIndexPath.FromRowSection(section.AddRowIndex, presetSection));
-        });
-        await SnapshotStageAsync("settings-preview-presets");
-        await VerifyKeyboardDismissAsync(root, lines);
-        await UiDispatcher.InvokeAsync(() => root.NavigationController!.PopViewController(false));
-        await WaitForPage<iOSNativeSettingsRootViewController>(root);
-        lines.Add("PASS SETTINGS-07 原生缩放预设分组：独立 InsetGrouped 单元格 + 44点删除按钮/原生左滑删除 + 末行「添加缩放预设」+ 系统分组脚注校验错误、保留输入框身份、最后项禁删（非手指实测）");
-        await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(2, 0)));
         await WaitForPage<iOSNativeControlSettingsViewController>(root);
         var control = (iOSNativeControlSettingsViewController)root.NavigationController!.TopViewController!;
         bool phoneForm = control.PhoneForm;
@@ -201,7 +132,7 @@ internal static class iOSNativeSettingsCheck
     /// </summary>
     private static async Task VerifyAiSettingsPageAsync(iOSNativeSettingsRootViewController root, SettingsViewModel settings, List<string> lines)
     {
-        await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(4, 0)));
+        await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(3, 0)));
         await WaitForPage<iOSNativeAiSettingsViewController>(root);
         await UiDispatcher.InvokeAsync(() =>
         {
@@ -217,7 +148,9 @@ internal static class iOSNativeSettingsCheck
                 .OrderBy(toggle => (double)toggle.ConvertPointToView(CGPoint.Empty, page.TableView).Y)
                 .ToArray();
 #if PHOTOVIEWER_DINO
-            foreach (string expected in new[] { Strings.Settings.AiSimilarityGroup, Strings.Settings.AiThreshold, Strings.Settings.AiMaxResults, Strings.Settings.AiDiagnosisGroup, Strings.Settings.AiImmediateDino, Strings.Settings.AiImmediateCv })
+            if (page.TitleForHeader(page.TableView, 0) != null)
+                throw new InvalidOperationException("AI 设置页首区块不应显示分组小标题");
+            foreach (string expected in new[] { Strings.Settings.AiThreshold, Strings.Settings.AiMaxResults, Strings.Settings.AiDiagnosisGroup, Strings.Settings.AiImmediateDino, Strings.Settings.AiImmediateCv })
                 if (!labels.Contains(expected, StringComparer.Ordinal))
                     throw new InvalidOperationException($"AI 设置页缺少「{expected}」：{string.Join(" | ", labels)}");
             if (switches.Length != 2)
@@ -234,14 +167,17 @@ internal static class iOSNativeSettingsCheck
             if (settings.AnalysisImmediateCvCompute != !cv)
                 throw new InvalidOperationException("即时计算 CV 开关未写工作副本");
             settings.AnalysisImmediateCvCompute = cv;
-            lines.Add("PASS AI 设置页：原生 InsetGrouped，相似聚类参数 + 即时计算 DINO / CV 两个独立开关（真实 ValueChanged 写工作副本）");
+            lines.Add("PASS AI 设置页：原生 InsetGrouped，首区块无小标题相似聚类参数 + 即时计算 DINO / CV 两个独立开关（真实 ValueChanged 写工作副本）");
 #else
-            if (labels.Contains(Strings.Settings.AiSimilarityGroup, StringComparer.Ordinal) || labels.Contains(Strings.Settings.AiThreshold, StringComparer.Ordinal)
-                || labels.Contains(Strings.Settings.AiMaxResults, StringComparer.Ordinal) || labels.Contains(Strings.Settings.AiImmediateDino, StringComparer.Ordinal))
-                throw new InvalidOperationException($"标准版设置页残留 DINO/相似聚类控件：{string.Join(" | ", labels)}");
-            foreach (string expected in new[] { Strings.Settings.AiDiagnosisGroup, Strings.Settings.AiImmediateCv })
-                if (!labels.Contains(expected, StringComparer.Ordinal))
-                    throw new InvalidOperationException($"标准版设置页缺少「{expected}」：{string.Join(" | ", labels)}");
+            if (page.TitleForHeader(page.TableView, 0) != null)
+                throw new InvalidOperationException("标准版 AI 设置页首区块不应显示分组小标题");
+            if (labels.Contains(Strings.Settings.AiThreshold, StringComparer.Ordinal)
+                || labels.Contains(Strings.Settings.AiMaxResults, StringComparer.Ordinal)
+                || labels.Contains(Strings.Settings.AiImmediateDino, StringComparer.Ordinal)
+                || labels.Contains(Strings.Settings.AiDiagnosisGroup, StringComparer.Ordinal))
+                throw new InvalidOperationException($"标准版设置页残留 DINO/相似聚类或冗余小标题：{string.Join(" | ", labels)}");
+            if (!labels.Contains(Strings.Settings.AiImmediateCv, StringComparer.Ordinal))
+                throw new InvalidOperationException($"标准版设置页缺少「{Strings.Settings.AiImmediateCv}」：{string.Join(" | ", labels)}");
             if (switches.Length != 1)
                 throw new InvalidOperationException($"标准版设置页应只有 CV 一个开关，实际 {switches.Length}");
             bool cv = settings.AnalysisImmediateCvCompute;
@@ -250,7 +186,7 @@ internal static class iOSNativeSettingsCheck
             if (settings.AnalysisImmediateCvCompute != !cv)
                 throw new InvalidOperationException("标准版即时计算 CV 开关未写工作副本");
             settings.AnalysisImmediateCvCompute = cv;
-            lines.Add("PASS 标准版设置页：原生 InsetGrouped，仅「分析诊断 / 即时计算 CV」一个开关，无相似分组或 DINO 开关");
+            lines.Add("PASS 标准版设置页：原生 InsetGrouped，首区块无小标题仅「即时计算 CV」一个开关");
 #endif
         });
         await SnapshotStageAsync(iOSAppCapabilities.HasDino ? "settings-ai" : "settings-cv");
@@ -302,14 +238,19 @@ internal static class iOSNativeSettingsCheck
     private static async Task VerifyExifListMatchesControlRowHeightAsync(
         iOSNativeSettingsRootViewController root, List<string> lines, bool phoneForm)
     {
-        await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(3, 0)));
+        await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(2, 0)));
         await WaitForPage<iOSNativeExifSettingsViewController>(root);
         await UiDispatcher.InvokeAsync(() =>
         {
             var page = (iOSNativeExifSettingsViewController)root.NavigationController!.TopViewController!;
             VerifyNativeInsetGroupedPage(page, "EXIF 设置页");
+            if (page.TitleForHeader(page.TableView, 0) != null)
+                throw new InvalidOperationException("EXIF 页顶部星级区块不应显示分组小标题");
             int section = page.ExifDisplaySectionIndex;
-            if (section < 0) throw new InvalidOperationException("EXIF 设置页缺少 EXIF 显示分组");
+            if (section != 1)
+                throw new InvalidOperationException($"EXIF 显示分组应紧随星级分组：{section}");
+            if (page.TitleForHeader(page.TableView, section) != Strings.Settings.ExifGroupTitle)
+                throw new InvalidOperationException("EXIF 设置页缺少 EXIF 显示分组标题");
             page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, section), UITableViewScrollPosition.Top, false);
             page.TableView.LayoutIfNeeded();
             var cell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, section)) as iOSNativeCheckableSettingsCell
@@ -477,70 +418,34 @@ internal static class iOSNativeSettingsCheck
     }
 
     /// <summary>
-    /// 软键盘收起：输入框获焦后经 Done 按钮或空白点击收起，提交后 1.5 秒内不得再次弹出键盘或抢回焦点。
+    /// 控制页：布局模式分组不带小标题，紧接一个无标题的缩放指示器开关分组。
     /// </summary>
-    private static async Task VerifyKeyboardDismissAsync(iOSNativeSettingsRootViewController root, List<string> lines)
+    private static void VerifyLayoutAndZoomSections(iOSNativeControlSettingsViewController page)
     {
-        bool keyboardVisible = false;
-        double keyboardHeight = 0;
-        DateTime lastHide = DateTime.MinValue, lastShow = DateTime.MinValue;
-        using var showObserver = UIKeyboard.Notifications.ObserveWillShow((_, args) =>
-        {
-            keyboardVisible = true;
-            keyboardHeight = Math.Max(keyboardHeight, (double)args.FrameEnd.Height);
-            lastShow = DateTime.UtcNow;
-        });
-        using var hideObserver = UIKeyboard.Notifications.ObserveWillHide((_, _) =>
-        {
-            keyboardVisible = false;
-            lastHide = DateTime.UtcNow;
-        });
-        foreach (var path in new[] { "done", "blank" })
-        {
-            iOSScalePresetSection? section = null;
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                var page = (iOSNativePreviewSettingsViewController)root.NavigationController!.TopViewController!;
-                section = page.PresetSection ?? throw new InvalidOperationException("预览页缺少原生缩放预设分组");
-                if (!section.Fields[0].BecomeFirstResponder()) throw new InvalidOperationException("倍率输入框无法获焦");
-            });
-            await Task.Delay(700);
-            if (path == "done") await SnapshotStageAsync("settings-preview-keyboard");
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                var field = section!.Fields[0];
-                if (!field.IsFirstResponder) throw new InvalidOperationException("倍率输入框获焦后丢失焦点");
-                field.Text = path == "done" ? "150" : "250";
-                if (path == "done")
-                {
-                    var done = (field.InputAccessoryView as UIToolbar)?.Items?.LastOrDefault()
-                        ?? throw new InvalidOperationException("倍率输入框缺少 Done");
-                    if (done.Target is NSObject target && done.Action is { } action) target.PerformSelector(action, done, 0);
-                    else throw new InvalidOperationException("Done 按钮没有动作");
-                }
-                else
-                {
-                    var page = (iOSNativePreviewSettingsViewController)root.NavigationController!.TopViewController!;
-                    var tap = page.TableView.GestureRecognizers?.OfType<UITapGestureRecognizer>().SingleOrDefault(recognizer => recognizer.Delegate is iOSNonControlTapDelegate)
-                        ?? throw new InvalidOperationException("页面缺少空白点击收键盘识别器");
-                    if (tap.CancelsTouchesInView) throw new InvalidOperationException("空白点击识别器吞掉了控件点击");
-                    page.View!.EndEditing(true);
-                }
-            });
-            await Task.Delay(1500);
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                if (section!.Fields.Any(field => field.IsFirstResponder)) throw new InvalidOperationException($"{path} 收起后输入框重新获焦");
-                if (keyboardVisible || lastShow > lastHide) throw new InvalidOperationException($"{path} 收起后键盘再次弹出");
-                if (!root.Session.WorkingSettings.ScalePresets.Any(preset => Math.Abs(preset.Value - (path == "done" ? 1.5 : 2.5)) < 1e-9))
-                    throw new InvalidOperationException($"{path} 收起未提交倍率");
-            });
-        }
-        lines.Add($"PASS SETTINGS-07 键盘收起：Done 与空白点击收起后提交倍率，1.5s 后键盘保持收起、无焦点抢回（键盘区高度 {keyboardHeight:0}；空白点击为同一识别器动作注入，非手指实测）");
+        int layoutSection = page.LayoutModeSectionIndex;
+        if (layoutSection < 0) throw new InvalidOperationException("控制页缺少布局模式分组");
+        if (page.TitleForHeader(page.TableView, layoutSection) != null)
+            throw new InvalidOperationException("控制页布局模式分组仍带分组小标题");
+        int zoomSection = page.ZoomIndicatorSectionIndex;
+        if (zoomSection != layoutSection + 1)
+            throw new InvalidOperationException($"缩放指示器分组未紧接布局模式分组：{layoutSection}/{zoomSection}");
+        if (page.TitleForHeader(page.TableView, zoomSection) != null)
+            throw new InvalidOperationException("缩放指示器分组不应带分组小标题");
+        if ((int)page.TableView.NumberOfRowsInSection(zoomSection) != 1)
+            throw new InvalidOperationException($"缩放指示器分组应只有一行开关：{page.TableView.NumberOfRowsInSection(zoomSection)}");
+        var indexPath = NSIndexPath.FromRowSection(0, zoomSection);
+        page.TableView.ScrollToRow(indexPath, UITableViewScrollPosition.Middle, false);
+        page.TableView.LayoutIfNeeded();
+        var cell = page.TableView.CellAt(indexPath)
+            ?? throw new InvalidOperationException("未生成缩放指示器开关行");
+        if (!Descendants(cell).OfType<UILabel>().Any(label => label.Text == Strings.Settings.ControlZoomIndicator))
+            throw new InvalidOperationException("缩放指示器分组缺少缩放指示器开关");
+        if (!Descendants(cell).OfType<UISwitch>().Any())
+            throw new InvalidOperationException("缩放指示器分组缺少系统开关控件");
     }
 
     /// <summary>
-    /// 手机形态控制页保留布局位置与控制栏功能；iPhone 的布局只有「手机」一项。
+    /// 手机形态控制页保留布局模式与控制栏功能；iPhone 的布局只有「手机」一项。
     /// 「控制栏功能」标题下为上下张开关卡片，紧接一张不带标题的完整可勾选排序命令表卡片：
     /// 手机形态不显示绑定编辑与键盘映射，已勾选但未生效的命令只淡化勾号；组合开关与勾选/排序后立即重算。
     /// </summary>
@@ -557,12 +462,9 @@ internal static class iOSNativeSettingsCheck
                 throw new InvalidOperationException("手机形态未创建可勾选排序的命令表");
             if (page.KeyboardMappingSectionIndex >= 0)
                 throw new InvalidOperationException("手机形态仍创建键盘映射分组");
-            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != Strings.Settings.LayoutSidebarTitle)
-                throw new InvalidOperationException("手机形态缺少「边栏布局位置」分组");
+            VerifyLayoutAndZoomSections(page);
             if (page.TitleForHeader(page.TableView, page.NavigationSectionIndex) != Strings.Settings.ControlCommandsGroup)
                 throw new InvalidOperationException("手机形态缺少「控制栏功能」分组");
-            if (Descendants(page.TableView).OfType<UISwitch>().Any())
-                throw new InvalidOperationException("上下张应使用勾选行，而不是系统开关控件");
 
             bool phoneDevice = iOSNativeControlSettingsViewController.IsPhoneDevice;
             int layoutSection = page.LayoutModeSectionIndex;
@@ -658,7 +560,7 @@ internal static class iOSNativeSettingsCheck
             settings.ShowNavigationButtons = originalNavigation;
             page.RefreshHotkeyRows();
         });
-        lines.Add("PASS SETTINGS-08/17 手机形态控制页：原生 InsetGrouped，保留边栏布局位置（" +
+        lines.Add("PASS SETTINGS-08/17 手机形态控制页：原生 InsetGrouped，保留布局模式（" +
             (iOSNativeControlSettingsViewController.IsPhoneDevice ? "仅单选「手机」" : "保留全部选项以便切回") +
             "），唯一「控制栏功能」标题下上下张开关与命令表为两张独立分组卡片、无第二个标题；未生效勾号浅灰白低不透明度并说明读屏状态，" +
             "组合开关/勾选/排序即时重算，快捷键编辑与键盘映射不显示");
@@ -729,6 +631,7 @@ internal static class iOSNativeSettingsCheck
                 throw new InvalidOperationException("选了「手机」布局后仍保留键盘映射");
             if (page.NavigationSectionIndex < 0)
                 throw new InvalidOperationException("选了「手机」布局后缺少上下张组合开关");
+            VerifyLayoutAndZoomSections(page);
             VerifySplitCards(page, settings);
             page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, page.HotkeySectionIndex), UITableViewScrollPosition.Top, false);
             page.TableView.LayoutIfNeeded();
@@ -742,6 +645,7 @@ internal static class iOSNativeSettingsCheck
         {
             if (page.HotkeySectionIndex < 0)
                 throw new InvalidOperationException("切回宽形态后控制页未恢复命令表分组");
+            VerifyLayoutAndZoomSections(page);
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
         });
@@ -755,8 +659,7 @@ internal static class iOSNativeSettingsCheck
         {
             VerifyNativeInsetGroupedPage(page, "宽形态控制页");
             page.TableView.LayoutIfNeeded();
-            if (page.TitleForHeader(page.TableView, page.LayoutModeSectionIndex) != Strings.Settings.LayoutSidebarTitle)
-                throw new InvalidOperationException("控制页布局分组标题不是“边栏布局位置”");
+            VerifyLayoutAndZoomSections(page);
             VerifyNavigationRow(page, settings);
             VerifySplitCards(page, settings);
             int layoutSection = page.LayoutModeSectionIndex;

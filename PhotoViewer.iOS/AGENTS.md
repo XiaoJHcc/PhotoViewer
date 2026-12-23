@@ -54,7 +54,7 @@
 | [iOSViewControllerLocator.cs](Core/iOSViewControllerLocator.cs) / [iOSHeifDecoder.cs](Core/iOSHeifDecoder.cs) / [iOSRawDecoder.cs](Core/iOSRawDecoder.cs) | 顶部控制器定位；HEIF 内嵌小图优先解码；RAW 兜底。 |
 | [iOSPerformanceBudget.cs](Core/iOSPerformanceBudget.cs) / [iOSMemoryBudgetProvider.cs](Core/iOSMemoryBudgetProvider.cs) | jetsam 内存预算与缓存容量推导；系统内存口径。 |
 | [iOSPresentationEncodingPolicy.cs](Core/iOSPresentationEncodingPolicy.cs) / [iOSNativeSettingsPresenter.cs](Core/iOSNativeSettingsPresenter.cs) | 代理 F16 / Full 8 位 P3 协商；设置半屏浮窗与原生分组页。 |
-| [iOSSheetScrollGuard.cs](Core/iOSSheetScrollGuard.cs) / [iOSScalePresetEditor.cs](Core/iOSScalePresetEditor.cs) | 未到顶下拉不误关；缩放预设分组、就地校验与排序。 |
+| [iOSSheetScrollGuard.cs](Core/iOSSheetScrollGuard.cs) | 未到顶下拉不误关。 |
 | [iOSInputCapabilities.cs](Core/iOSInputCapabilities.cs) / [iOSHotkeyRecorder.cs](Core/iOSHotkeyRecorder.cs) / [iOSHotkeyBindingButtons.cs](Core/iOSHotkeyBindingButtons.cs) | 外设连接判定；快捷键录制状态机；行尾主/次绑定按钮。 |
 | [iOSHotkeyCaptureView.cs](Core/iOSHotkeyCaptureView.cs) | 录制捕获层：吞触摸、提交后留层到抬起、Esc 取消。 |
 | [iOSShareService.cs](Core/iOSShareService.cs) | 移动端分享执行服务（MENU-09@ios）：原文件直传/缓存复制或后台全分辨率导出 sRGB JPEG，唤起原生 `UIActivityViewController`。 |

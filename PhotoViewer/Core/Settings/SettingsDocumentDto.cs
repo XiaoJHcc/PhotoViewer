@@ -13,8 +13,6 @@ internal sealed class SettingsDocumentDto
 
     public bool? ShowZoomIndicator { get; set; }
 
-    public List<double>? ScalePresets { get; set; }
-
     public bool? ShowRating { get; set; }
 
     public bool? SafeSetRating { get; set; }
