@@ -163,8 +163,6 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
         int CheckGlyphLeft,
         bool IconVisible,
         string IconSymbol,
-        string? IconDigit,
-        bool IconSolid,
         double IconFontSizeDp,
         double IconTextSizePx,
         double IconSlotDp,
@@ -592,7 +590,7 @@ internal sealed class AndroidSettingsReorderList : RecyclerView
             bool inactive = (_item?.GetChecked() ?? false) && (_item?.InactiveCheck?.Invoke() ?? false);
             return new RowLayoutSnapshot(Height, MinimumHeight, _check.Width,
                 ((View)_check.Parent!).Left + _check.Left + Math.Max(0, (_check.Width - glyph) / 2),
-                _icon.Visibility == ViewStates.Visible, _icon.Symbol, _icon.RatingDigit, _icon.SolidGlyph,
+                _icon.Visibility == ViewStates.Visible, _icon.Symbol,
                 _icon.FontSizeDp, _icon.GlyphTextSizePx, AndroidCommandIconView.SlotSizeDp, _icon.SlotPx,
                 _icon.ImportantForAccessibility == ImportantForAccessibility.No,
                 _subtitle.Visibility == ViewStates.Visible,

@@ -70,8 +70,11 @@ public static class AppleSymbolNames
         "ZoomInPreset" or "ZoomInScale" => IconCatalog.Apple(IconCatalog.CommandZoomIn),
         "ZoomOutPreset" or "ZoomOutScale" => IconCatalog.Apple(IconCatalog.CommandZoomOut),
         "SetRating0" => IconCatalog.Apple(IconCatalog.RatingClear),
-        "SetRating1" or "SetRating2" or "SetRating3" or "SetRating4" or "SetRating5"
-            => IconCatalog.Apple(IconCatalog.RatingStar),
+        "SetRating1" => IconCatalog.Apple(IconCatalog.FilterRating1),
+        "SetRating2" => IconCatalog.Apple(IconCatalog.FilterRating2),
+        "SetRating3" => IconCatalog.Apple(IconCatalog.FilterRating3),
+        "SetRating4" => IconCatalog.Apple(IconCatalog.FilterRating4),
+        "SetRating5" => IconCatalog.Apple(IconCatalog.FilterRating5),
         "ToggleAnalysisView" => Menu.Analysis,
         "ToggleEnhance" => Menu.Enhance,
         _ => throw new InvalidOperationException($"未定义原生命令图标：{command}"),

@@ -300,29 +300,6 @@
     font-size: var(--pv-toolbar-command-glyph-fontSize);
 }
 
-/* TOOLBAR-04：评分快捷命令为实心星内叠数字，数字取按钮底色。 */
-.pv-command-rating {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--pv-toolbar-command-glyph-fontSize);
-    line-height: 1;
-}
-
-.pv-command-rating-digit {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--pv-font);
-    font-size: var(--pv-toolbar-rating-digit-fontSize);
-    font-weight: 600;
-    line-height: 1;
-    color: var(--pv-color-toolbar-command-background);
-}
-
 .pv-control-indicator {
     position: absolute;
     z-index: 1;

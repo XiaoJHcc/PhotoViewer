@@ -75,11 +75,11 @@ internal static class WindowsIcons
         ["ZoomInScale"] = IconCatalog.CommandZoomIn,
         ["ZoomOutScale"] = IconCatalog.CommandZoomOut,
         ["SetRating0"] = IconCatalog.RatingClear,
-        ["SetRating1"] = IconCatalog.RatingStarFilled,
-        ["SetRating2"] = IconCatalog.RatingStarFilled,
-        ["SetRating3"] = IconCatalog.RatingStarFilled,
-        ["SetRating4"] = IconCatalog.RatingStarFilled,
-        ["SetRating5"] = IconCatalog.RatingStarFilled,
+        ["SetRating1"] = IconCatalog.FilterRating1,
+        ["SetRating2"] = IconCatalog.FilterRating2,
+        ["SetRating3"] = IconCatalog.FilterRating3,
+        ["SetRating4"] = IconCatalog.FilterRating4,
+        ["SetRating5"] = IconCatalog.FilterRating5,
         ["ToggleAnalysisView"] = IconCatalog.CommandAnalysis,
         ["ToggleEnhance"] = IconCatalog.CommandEnhance,
     };
@@ -126,9 +126,6 @@ internal static class WindowsIcons
         }
         return null;
     }
-
-    public static string ForRatingGlyph(int stars)
-        => stars == 0 ? ClearGlyph : StarGlyph;
 
     public static string ForCategory(string category) => category switch
     {

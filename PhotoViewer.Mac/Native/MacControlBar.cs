@@ -284,17 +284,6 @@ internal sealed class MacControlBar : NSView
                 // TOOLBAR-04：读屏名称与悬停提示一致，包含当前主/次绑定。
                 ((NSView)button).AccessibilityLabel = tooltip;
                 button.ContentTintColor = NSColor.Label;
-                if (command.StartsWith("SetRating", StringComparison.Ordinal))
-                {
-                    // TOOLBAR-04：评分快捷命令 = 星形内叠数字（0 为清零叉）。
-                    bool clear = command == "SetRating0";
-                    button.Title = "";
-                    button.Image = MacSymbols.Get(clear ? MacSymbols.RatingClear : MacSymbols.RatingStarFilled);
-                    button.ImagePosition = NSCellImagePosition.ImageOnly;
-                    button.SymbolConfiguration = NSImageSymbolConfiguration.Create(
-                        (nfloat)DesignTokens.ToolbarCommandGlyphFontSize, (double)NSFontWeight.Regular);
-                    if (!clear) button.AddSubview(RatingDigitLabel.Create(command[9..]));
-                }
                 var glazed = GlassHost(button);
                 _commandHosts.Add(command, glazed);
                 _commandGroup.AddSubview(glazed);
@@ -574,40 +563,6 @@ internal sealed class MacControlBar : NSView
                 button.Frame = new CGRect(slot.X, slot.Y, slot.Width, slot.Height);
             }
         }
-    }
-
-    /// <summary>
-    /// 评分快捷命令星形内叠的数字：半粗、颜色取命令按钮底色，居中叠在命令圆钮上（TOOLBAR-04）。
-    /// 不参与命中测试，点击数字仍落到按钮本身。
-    /// </summary>
-    private sealed class RatingDigitLabel : NSTextField
-    {
-        /// <summary>按令牌字号与按钮底色创建居中的只读数字标签。</summary>
-        /// <param name="digit">星数（1–5）。</param>
-        /// <returns>已按命令按钮尺寸居中的标签。</returns>
-        internal static RatingDigitLabel Create(string digit)
-        {
-            var label = new RatingDigitLabel
-            {
-                StringValue = digit,
-                Editable = false,
-                Selectable = false,
-                Bordered = false,
-                DrawsBackground = false,
-                Alignment = NSTextAlignment.Center,
-                Font = NSFont.SystemFontOfSize((nfloat)DesignTokens.ToolbarRatingDigitFontSize, NSFontWeight.Semibold)
-                    ?? throw new InvalidOperationException("系统字体不可用"),
-                TextColor = MacDesignColors.Argb(DesignTokens.ColorToolbarCommandBackground),
-            };
-            label.SizeToFit();
-            double button = ToolbarFlowLayout.CommandSize;
-            label.Frame = new CGRect((button - (double)label.Frame.Width) / 2, (button - (double)label.Frame.Height) / 2,
-                label.Frame.Width, label.Frame.Height);
-            return label;
-        }
-
-        /// <summary>不拦截鼠标：数字盖在按钮中心，点击仍交给按钮。</summary>
-        public override NSView? HitTest(CGPoint point) => null;
     }
 
     /// <summary>

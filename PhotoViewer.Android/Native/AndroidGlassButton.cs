@@ -21,8 +21,6 @@ namespace PhotoViewer.Android.Native;
 internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
 {
     private string _glyph;
-    private readonly string? _number;
-    private readonly bool _solid;
     private bool _glassAnchored;
     private bool _suppressScene;
     private bool _transparentFill;
@@ -42,20 +40,16 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
     /// <param name="context">宿主上下文。</param>
     /// <param name="glyph">Fluent UI System Icons 字形。</param>
     /// <param name="description">读屏名称（与按钮语义一致）。</param>
-    /// <param name="solid">是否取实心图标字体（评分快捷命令的星底）。</param>
-    /// <param name="number">评分快捷命令的星级（1–5 叠在星形中心，"0" 为零清叉、不叠数字；null 表示非评分命令）。</param>
-    public AndroidGlassButton(Context context, string glyph, string description, bool solid = false,
-        string? number = null) : base(context, null, Resource.Attribute.pvGlassButtonStyle)
+    public AndroidGlassButton(Context context, string glyph, string description)
+        : base(context, null, Resource.Attribute.pvGlassButtonStyle)
     {
         _glyph = glyph;
-        _number = number;
-        _solid = solid;
         ContentDescription = description;
         CornerRadius = (int)Math.Round(Size / 2 * AndroidUiTheme.Density(context));
         BackgroundTintList = ColorStateList.ValueOf(AndroidUiTheme.GlassButtonFill);
         Focusable = true;
         Clickable = true;
-        var icon = new AndroidGlyphDrawable(context, _glyph, solid, number == "0" ? null : number,
+        var icon = new AndroidGlyphDrawable(context, _glyph, solid: false,
             DesignTokens.ToolbarCommandGlyphFontSize, clipTo: this);
         Icon = icon;
         IconSize = icon.IntrinsicWidth;
@@ -94,7 +88,7 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
         if (glyphChanged)
         {
             _glyph = glyph;
-            var icon = new AndroidGlyphDrawable(Context!, _glyph, _solid, _number == "0" ? null : _number,
+            var icon = new AndroidGlyphDrawable(Context!, _glyph, solid: false,
                 DesignTokens.ToolbarCommandGlyphFontSize, clipTo: this);
             Icon = icon;
             IconSize = icon.IntrinsicWidth;
@@ -217,9 +211,6 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
         base.DispatchDraw(canvas!);
     }
 
-    /// <summary>评分快捷命令的星级（null 表示非评分命令；"0" 为零清叉、不叠数字）。</summary>
-    internal string? Number => _number;
-
     /// <summary>按钮实际底色（验收读取）：玻璃锚点返回绘制层表面色。</summary>
     internal Color FillColorForChecks => _glassAnchored
         ? (_transparentFill ? Color.Transparent! : GlassSurfaceColor)
@@ -292,16 +283,12 @@ internal sealed class AndroidGlassButton : MaterialButton, IGlassAnchorContent
 /// <param name="Description">读屏名称（与宽形态命令同源）。</param>
 /// <param name="Command">共享命令标识；null 表示纯动作段（筛选/更多、上下张）。</param>
 /// <param name="Enabled">是否可用（无照片时除打开文件外禁用）。</param>
-/// <param name="Solid">评分快捷命令的实心星底。</param>
-/// <param name="Number">评分快捷命令叠在星形中心的数字。</param>
 /// <param name="Active">是否处于启用态（TOOLBAR-12）；禁用时由按钮可用性优先。</param>
 internal readonly record struct GlassComboSegment(
     string Glyph,
     string Description,
     string? Command = null,
     bool Enabled = true,
-    bool Solid = false,
-    string? Number = null,
     bool Active = false);
 
 /// <summary>
@@ -487,8 +474,7 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
             _segmentModels.Clear();
             foreach (var segment in segments)
             {
-                var button = new AndroidGlassButton(Context!, segment.Glyph, segment.Description,
-                    solid: segment.Solid, number: segment.Number);
+                var button = new AndroidGlassButton(Context!, segment.Glyph, segment.Description);
                 string? command = segment.Command;
                 button.UseTransparentFill();
                 button.Click += (_, _) =>
@@ -537,7 +523,7 @@ internal sealed class AndroidGlassCombo : MaterialCardView, IGlassAnchorContent
     }
 
     private static string SegmentKey(in GlassComboSegment segment)
-        => $"{segment.Command}|{segment.Glyph}|{segment.Solid}|{segment.Number}";
+        => $"{segment.Command}|{segment.Glyph}";
 
     private void OnSegmentInvalidated() => Invalidate();
 

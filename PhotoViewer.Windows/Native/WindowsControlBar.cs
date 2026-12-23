@@ -60,7 +60,6 @@ internal sealed class WindowsControlBar : Grid
     private readonly SolidColorBrush _ratingOnBrush;
     private readonly SolidColorBrush _ratingOffBrush;
     private readonly SolidColorBrush _commandActiveBrush;
-    private readonly SolidColorBrush _commandBackgroundBrush;
     private ImageFile? _currentFile;
     private bool _refreshPending;
     private bool _fileRefreshPending;
@@ -102,8 +101,6 @@ internal sealed class WindowsControlBar : Grid
         _ratingOffBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarOff));
         _commandActiveBrush = new SolidColorBrush(
             WindowsLayout.Token(DesignTokens.ColorToolbarCommandActiveForeground));
-        _commandBackgroundBrush = new SolidColorBrush(
-            WindowsLayout.Token(DesignTokens.ColorToolbarCommandBackground));
 
         // TOOLBAR-06：整个 EXIF 组(含块间留白)是一个点击目标，透明底让留白也能命中。
         _exifHost = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
@@ -863,14 +860,7 @@ internal sealed class WindowsControlBar : Grid
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (WindowsIcons.TryGetRatingStars(command, out var stars))
-        {
-            content.Children.Add(CreateRatingCommandContent(stars));
-        }
-        else
-        {
-            content.Children.Add(CreateCommandGlyph(glyph));
-        }
+        content.Children.Add(CreateCommandGlyph(glyph));
 
         var button = new Button
         {
@@ -902,40 +892,6 @@ internal sealed class WindowsControlBar : Grid
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
     };
-
-    /// <summary>
-    /// 评分快捷命令的图标(TOOLBAR-04)：实心星按命令字形字号画在按钮中心，
-    /// 1–5 的数字用评分数字字号半粗、取按钮底色叠在星心；0 只画清零叉，字号与其余命令一致。
-    /// 数字不参与命中测试，点击仍落到按钮。
-    /// </summary>
-    /// <param name="stars">星数(0–5)</param>
-    /// <returns>按钮内容。</returns>
-    private Grid CreateRatingCommandContent(int stars)
-    {
-        var host = new Grid
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        if (stars == 0)
-        {
-            host.Children.Add(CreateCommandGlyph(WindowsIcons.ForRatingGlyph(0)));
-            return host;
-        }
-
-        host.Children.Add(CreateCommandGlyph(WindowsIcons.ForRatingGlyph(stars)));
-        host.Children.Add(new TextBlock
-        {
-            Text = stars.ToString(),
-            FontSize = DesignTokens.ToolbarRatingDigitFontSize,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = _commandBackgroundBrush,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-        });
-        return host;
-    }
 
     /// <summary>建一个评分槽位：槽内状态层在下、字形在上(RATING-07)，槽位按钮全状态透明。</summary>
     /// <param name="value">星级值(0 为清零叉/冲突入口)。</param>

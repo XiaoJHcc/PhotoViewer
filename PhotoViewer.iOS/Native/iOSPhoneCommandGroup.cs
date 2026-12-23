@@ -46,13 +46,10 @@ internal sealed class iOSPhoneCommandGroup : iOSGlassCapsuleView
         {
             if (!_commands.TryGetValue(command, out var button))
             {
-                // TOOLBAR-04：评分快捷命令画实心星（清零为叉），星心再叠数字。
-                bool filledStar = iOSRatingCommands.TryGetFilledStarDigit(command, out string digit);
-                string? resolved = filledStar ? iOSSymbols.RatingStarFilled : AppleSymbolNames.ForCommand(command);
-                string symbol = resolved ?? throw new InvalidOperationException($"未定义原生命令图标：{command}");
+                // TOOLBAR-04：评分快捷命令 1–5 复用数字圆单图标，0 为清零叉。
+                string symbol = AppleSymbolNames.ForCommand(command)
+                    ?? throw new InvalidOperationException($"未定义原生命令图标：{command}");
                 button = iOSGlassButtons.Segment(symbol, labelFor(command), () => execute(command));
-                if (filledStar)
-                    button.AddSubview(new iOSRatingDigitLabel(digit, SegmentLength));
                 ContentView.AddSubview(button);
                 _commands.Add(command, button);
             }

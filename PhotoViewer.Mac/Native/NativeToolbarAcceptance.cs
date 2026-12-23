@@ -142,10 +142,10 @@ internal static class NativeToolbarAcceptance
             var clearRatingCommand = settings.Hotkeys.Single(hotkey => hotkey.Command == "SetRating0");
             clearRatingCommand.IsDisplay = true;
             await Task.Delay(150);
-            VerifyRatingCommand(window.ControlBar.Commands["SetRating3"], "3");
+            VerifyRatingCommand(window.ControlBar.Commands["SetRating3"], "SetRating3");
             VerifyClearRatingCommand(window.ControlBar.Commands["SetRating0"]);
             NativeSnapshots.SaveView(window.ControlBar, System.IO.Path.Combine(output, "toolbar-rating-commands.png"));
-            observations.Add("rating shortcut commands draw a star.fill / clear cross with the 9pt digit stacked in the centre (TOOLBAR-04)");
+            observations.Add("rating shortcut commands draw single circular number / clear cross symbols (TOOLBAR-04)");
             settings.Hotkeys.Single(hotkey => hotkey.Command == "Open").IsDisplay = true;
             window.Main.CurrentFile = null;
             var mainMenu = NSApplication.SharedApplication.MainMenu ?? throw new InvalidOperationException("缺少系统菜单栏");
@@ -587,25 +587,15 @@ internal static class NativeToolbarAcceptance
                 MacDesignColors.Argb(value <= rating ? DesignTokens.ColorStarOn : DesignTokens.ColorStarOff), $"评分组 {value} 星");
     }
 
-    /// <summary>TOOLBAR-04：评分快捷命令为星形内叠数字，数字取 ToolbarRatingDigitFontSize 半粗、按钮底色并居中，且不拦截按钮点击。</summary>
-    private static void VerifyRatingCommand(NSButton button, string digit)
+    /// <summary>TOOLBAR-04：评分快捷命令 1–5 统一使用数字圆单图标（无叠层子标签），取主文字色。</summary>
+    private static void VerifyRatingCommand(NSButton button, string command)
     {
-        var label = button.Subviews.OfType<NSTextField>().SingleOrDefault(field => field.StringValue == digit)
-            ?? throw new InvalidOperationException($"评分快捷命令 {digit} 缺少星形内叠数字");
-        if (Math.Abs((double)label.Font.PointSize - DesignTokens.ToolbarRatingDigitFontSize) > .01)
-            throw new InvalidOperationException($"评分快捷命令数字字号 {label.Font.PointSize} 不是 {DesignTokens.ToolbarRatingDigitFontSize}");
-        RequireColor(label.TextColor, MacDesignColors.Argb(DesignTokens.ColorToolbarCommandBackground), "评分快捷命令数字");
-        if (Math.Abs((double)(label.Frame.X + label.Frame.Width / 2) - (double)button.Bounds.Width / 2) > .75
-            || Math.Abs((double)(label.Frame.Y + label.Frame.Height / 2) - (double)button.Bounds.Height / 2) > .75)
-            throw new InvalidOperationException($"评分快捷命令数字未叠在星形中心：{label.Frame} / {button.Bounds}");
+        if (button.Subviews.OfType<NSTextField>().Any())
+            throw new InvalidOperationException($"评分快捷命令 {command} 不应包含叠层数字标签");
         if (button.Image == null || button.Title.Length != 0)
-            throw new InvalidOperationException("评分快捷命令仍把数字作为并排标题显示");
-        var center = button.ConvertPointToView(new CGPoint(button.Bounds.Width / 2, button.Bounds.Height / 2), null);
-        var hit = button.Window?.ContentView?.HitTest(center);
-        if (!ReferenceEquals(hit, button))
-            throw new InvalidOperationException($"评分快捷命令中心命中不到按钮本身（星内数字拦截了点击）：{hit?.GetType().Name ?? "null"}");
+            throw new InvalidOperationException($"评分快捷命令 {command} 不是纯图标按钮");
         if (!ReferenceEquals(button.ContentTintColor, NSColor.Label))
-            throw new InvalidOperationException("评分快捷命令星形未取主文字色 color.text.primary");
+            throw new InvalidOperationException($"评分快捷命令 {command} 未取主文字色 color.text.primary");
     }
 
     /// <summary>TOOLBAR-04：0 星是清零叉，不带叠层数字。</summary>

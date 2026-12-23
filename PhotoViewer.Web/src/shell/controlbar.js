@@ -19,23 +19,17 @@ const COMMAND_ICONS = {
     ZoomOutPreset: "command.zoomOut",
     ZoomInScale: "command.zoomIn",
     ZoomOutScale: "command.zoomOut",
+    SetRating0: "rating.clear",
+    SetRating1: "filter.rating1",
+    SetRating2: "filter.rating2",
+    SetRating3: "filter.rating3",
+    SetRating4: "filter.rating4",
+    SetRating5: "filter.rating5",
     ToggleAnalysisView: "command.analysis",
     ToggleEnhance: "command.enhance",
 };
 
-function ratingValueOf(command) {
-    const match = /^SetRating([0-5])$/.exec(command);
-    return match ? Number(match[1]) : null;
-}
-
 function commandGlyph(command) {
-    const value = ratingValueOf(command);
-    if (value !== null) {
-        if (value === 0) return icon("rating.clear", "pv-command-icon");
-        return el("span", { class: "pv-command-rating", "aria-hidden": "true" },
-            icon("rating.starFilled", "pv-command-rating-star"),
-            el("span", { class: "pv-command-rating-digit" }, String(value)));
-    }
     const id = COMMAND_ICONS[command];
     return id ? icon(id, "pv-command-icon") : null;
 }

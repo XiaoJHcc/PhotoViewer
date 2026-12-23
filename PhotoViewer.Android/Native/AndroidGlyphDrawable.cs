@@ -10,7 +10,7 @@ using PhotoViewer.Core.Design;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 三套 Fluent 字形控件共用的绘制辅助：统一画笔字号/字体、图标槽边长与字形/叠字居中入口，
+/// 三套 Fluent 字形控件共用的绘制辅助：统一画笔字号/字体、图标槽边长与字形居中入口，
 /// 各控件只保留自己的布局、状态与验收读取。
 /// </summary>
 internal static class AndroidGlyphPainter
@@ -25,11 +25,6 @@ internal static class AndroidGlyphPainter
         return paint;
     }
 
-    /// <summary>建一把评分快捷命令叠字画笔（数字取命令按钮底色）。</summary>
-    internal static Paint CreateDigitPaint(Context context)
-        => AndroidUiTheme.TextPaint(context, DesignTokens.ToolbarRatingDigitFontSize,
-            AndroidUiTheme.FromToken(DesignTokens.ColorToolbarCommandBackground), bold: true);
-
     /// <summary>按字号或专用槽位令牌求图标槽像素边长。</summary>
     internal static int ResolveSlotPx(Context context, double sizeDp, double? slotDp)
         => slotDp is { } slot
@@ -39,24 +34,18 @@ internal static class AndroidGlyphPainter
     /// <summary>按字体单元中心绘制字形（与 <see cref="AndroidUiTheme.DrawGlyphCentered"/> 同口径）。</summary>
     internal static void DrawGlyph(Canvas canvas, string glyph, Paint paint, float centerX, float centerY)
         => AndroidUiTheme.DrawGlyphCentered(canvas, glyph, paint, centerX, centerY);
-
-    /// <summary>按墨迹边界居中绘制叠在字形上的文字。</summary>
-    internal static void DrawText(Canvas canvas, string text, Paint paint, float centerX, float centerY)
-        => AndroidUiTheme.DrawTextInkCentered(canvas, text, paint, centerX, centerY);
 }
 
 /// <summary>
 /// Fluent UI System Icons 字形图标：按字体单元中心（原生 advance/基线）在自身布局边界内居中，可作为
-/// <see cref="MaterialButton"/> 的图标槽（评分快捷命令另叠 1–5 数字，数字仍按墨迹居中）。
+/// <see cref="MaterialButton"/> 的图标槽。
 /// 布局边界与字号解耦：字号永远取令牌的精确浮点像素，边界只决定占位与绘制中心，绝不反向缩放字形；
 /// 字形超出边界时由宿主按钮/分段的完整矩形裁切。着色取 Material 的 <c>iconTint</c>（含禁用态）。
 /// </summary>
 internal sealed class AndroidGlyphDrawable : Drawable
 {
     private readonly string _glyph;
-    private readonly string? _digit;
     private readonly Paint _glyphPaint;
-    private readonly Paint? _digitPaint;
     private readonly int _slot;
     private readonly bool _solid;
     private readonly View? _clipTo;
@@ -66,42 +55,31 @@ internal sealed class AndroidGlyphDrawable : Drawable
     /// <summary>建一个字形图标。</summary>
     /// <param name="context">宿主上下文。</param>
     /// <param name="glyph">Fluent UI System Icons 字形。</param>
-    /// <param name="solid">是否取实心图标字体（评分快捷命令的星底）。</param>
-    /// <param name="digit">叠在字形中心的数字（评分快捷命令 1–5；null 表示不叠）。</param>
+    /// <param name="solid">是否取实心图标字体。</param>
     /// <param name="sizeDp">字形字号（dp 令牌），画笔字号取它的精确浮点像素值，不随槽位变化。</param>
     /// <param name="slotDp">
     /// 布局槽边长（dp 令牌）：<see langword="null"/> 时取字号对应的 1.2em 排版框加光栅余量，
     /// 保证字形完整落在槽内；有专用槽位令牌（如菜单图标、设置命令图标）时传该令牌。
     /// </param>
     /// <param name="clipTo">绘制时的裁切上下文（宿主按钮或分段），字形溢出图标槽时仍被控件矩形裁切。</param>
-    public AndroidGlyphDrawable(Context context, string glyph, bool solid, string? digit,
+    public AndroidGlyphDrawable(Context context, string glyph, bool solid = false,
         double sizeDp = DesignTokens.ToolbarCommandGlyphFontSize, double? slotDp = null, View? clipTo = null)
     {
         _glyph = glyph;
-        _digit = string.IsNullOrEmpty(digit) ? null : digit;
         _solid = solid;
         _clipTo = clipTo;
         _slot = AndroidGlyphPainter.ResolveSlotPx(context, sizeDp, slotDp);
         _glyphPaint = AndroidGlyphPainter.CreatePaint(context, Color.White, sizeDp, solid);
-        if (_digit == null) return;
-        _digitPaint = AndroidGlyphPainter.CreateDigitPaint(context);
-        _digitPaint.TextSize = AndroidUiTheme.Dp(context, DesignTokens.ToolbarRatingDigitFontSize);
     }
 
     /// <summary>字形文本（验收读取）。</summary>
     internal string Glyph => _glyph;
-
-    /// <summary>叠在字形中心的数字（null 表示没有）。</summary>
-    internal string? Digit => _digit;
 
     /// <summary>是否使用实心图标字体（验收读取）。</summary>
     internal bool SolidGlyph => _solid;
 
     /// <summary>字形字号（px，验收读取）：恒为令牌 dp 的精确浮点像素，不因槽位变小而缩小。</summary>
     internal float FontSizePx => _glyphPaint.TextSize;
-
-    /// <summary>叠字字号（px，验收读取）；不叠数字时为 0。</summary>
-    internal float DigitFontSizePx => _digitPaint?.TextSize ?? 0;
 
     /// <summary>布局槽边长（px）：图标占位与绘制中心由它给出，与字号无关。</summary>
     internal int SlotPx => _slot;
@@ -150,7 +128,7 @@ internal sealed class AndroidGlyphDrawable : Drawable
     }
 
     /// <summary>
-    /// 在自身布局边界中心按字体单元中心绘制字形，再按墨迹中心叠数字。
+    /// 在自身布局边界中心按字体单元中心绘制字形。
     /// 裁切上下文取宿主按钮/分段的完整矩形：字形比图标槽宽时仍完整落在控件内，不会被槽位边界截断。
     /// </summary>
     /// <param name="canvas">画布。</param>
@@ -169,11 +147,6 @@ internal sealed class AndroidGlyphDrawable : Drawable
             canvas.ClipRect(0, 0, clip.Width, clip.Height);
         }
         AndroidGlyphPainter.DrawGlyph(canvas, _glyph, _glyphPaint, bounds.ExactCenterX(), bounds.ExactCenterY());
-        if (_digitPaint != null && _digit != null)
-        {
-            _digitPaint.Alpha = alpha;
-            AndroidGlyphPainter.DrawText(canvas, _digit, _digitPaint, bounds.ExactCenterX(), bounds.ExactCenterY());
-        }
         if (save >= 0) canvas.RestoreToCount(save);
     }
 
@@ -246,7 +219,7 @@ internal sealed class AndroidGlyphView : View
 
 /// <summary>
 /// 设置页控制栏功能行的命令图标（SETTINGS-01 / TOOLBAR-04）：与控制栏同一命令语义与字号。
-/// 评分快捷命令 1–5 画实心星并在星内叠数字（数字取按钮底色），0 画清零叉；其余命令画 Fluent 描边字形。
+/// 评分快捷命令 1–5 复用数字圆、0 为清零叉，所有命令统一画 Fluent Regular 单字形。
 /// 字形是 PUA 码位，只用于绘制，不进入读屏。
 /// </summary>
 internal sealed class AndroidCommandIconView : View
@@ -258,11 +231,7 @@ internal sealed class AndroidCommandIconView : View
     internal const double SlotSizeDp = DesignTokens.SettingsMobileCommandIconSlotSize;
 
     private readonly Paint _glyph;
-    private readonly Paint _solid;
-    private readonly Paint _digit;
     private string _text = string.Empty;
-    private string? _number;
-    private bool _solidGlyph;
 
     /// <summary>建立图标视图。</summary>
     /// <param name="context">宿主上下文。</param>
@@ -270,9 +239,6 @@ internal sealed class AndroidCommandIconView : View
     {
         _glyph = AndroidGlyphPainter.CreatePaint(context, AndroidUiTheme.TextPrimary, GlyphSizeDp);
         _glyph.TextAlign = Paint.Align.Center;
-        _solid = AndroidGlyphPainter.CreatePaint(context, AndroidUiTheme.TextPrimary, GlyphSizeDp, solid: true);
-        _solid.TextAlign = Paint.Align.Center;
-        _digit = AndroidGlyphPainter.CreateDigitPaint(context);
         // 图标只是命令名的附属符号：读屏只念整行名称，不朗读 PUA 字形。
         ImportantForAccessibility = ImportantForAccessibility.No;
         SetWillNotDraw(false);
@@ -280,50 +246,20 @@ internal sealed class AndroidCommandIconView : View
 
     /// <summary>当前绘制字形（验收：与控制栏语义比对）。</summary>
     internal string Symbol => _text;
-    /// <summary>评分命令叠在星内的数字；非评分命令为 null。</summary>
-    internal string? RatingDigit => _number;
-    /// <summary>是否使用实心星字形。</summary>
-    internal bool SolidGlyph => _solidGlyph;
     /// <summary>字形尺寸（dp）。</summary>
     internal double FontSizeDp => GlyphSizeDp;
     /// <summary>字形实际像素尺寸（验收：应等于 18dp 的像素值，不被二次缩放）。</summary>
-    internal float GlyphTextSizePx => (_solidGlyph ? _solid : _glyph).TextSize;
+    internal float GlyphTextSizePx => _glyph.TextSize;
     /// <summary>图标槽边长（px，验收读取）：取槽位令牌而非字形尺寸。</summary>
     internal int SlotPx => AndroidUiTheme.IconSlotPx(Context!, SlotSizeDp);
-    /// <summary>叠字字号（px，验收读取）；非评分命令为 0。</summary>
-    internal float DigitTextSizePx => _number == null ? 0 : _digit.TextSize;
 
     /// <summary>
-    /// 绑定命令图标：评分命令按控制栏语义绘制（0 为清零叉，1–5 为实心星叠数字），
-    /// 所有命令统一按命令 ID 查共享语义清单。
+    /// 绑定命令图标：所有命令（含评分快捷命令 0–5）统一按命令 ID 查共享语义清单。
     /// </summary>
     /// <param name="command">命令 id。</param>
     internal void Show(string? command)
     {
-        _number = null;
-        _solidGlyph = false;
-        if (!string.IsNullOrEmpty(command) && command.StartsWith("SetRating", StringComparison.Ordinal))
-        {
-            string digit = command["SetRating".Length..];
-            if (digit == "0")
-            {
-                _text = AndroidIcons.Clear;
-            }
-            else
-            {
-                _text = AndroidIcons.StarFilled;
-                _number = digit;
-                _solidGlyph = true;
-            }
-        }
-        else if (!string.IsNullOrEmpty(command))
-        {
-            _text = AndroidIcons.ForCommand(command);
-        }
-        else
-        {
-            _text = string.Empty;
-        }
+        _text = string.IsNullOrEmpty(command) ? string.Empty : AndroidIcons.ForCommand(command);
         Visibility = string.IsNullOrEmpty(_text) ? ViewStates.Gone : ViewStates.Visible;
         RequestLayout();
         Invalidate();
@@ -342,23 +278,12 @@ internal sealed class AndroidCommandIconView : View
         SetMeasuredDimension(ResolveSize(slot, widthMeasureSpec), ResolveSize(slot, heightMeasureSpec));
     }
 
-    /// <summary>按字体单元中心绘制字形；评分命令再按墨迹中心叠数字。</summary>
+    /// <summary>按字体单元中心绘制字形。</summary>
     /// <param name="canvas">画布。</param>
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
         if (string.IsNullOrEmpty(_text)) return;
-        DrawGlyph(canvas, _solidGlyph ? _solid : _glyph, _text);
-        if (_number != null) DrawDigit(canvas, _digit, _number);
-    }
-
-    private void DrawGlyph(Canvas canvas, Paint paint, string glyph)
-    {
-        AndroidGlyphPainter.DrawGlyph(canvas, glyph, paint, Width / 2f, Height / 2f);
-    }
-
-    private void DrawDigit(Canvas canvas, Paint paint, string digit)
-    {
-        AndroidGlyphPainter.DrawText(canvas, digit, paint, Width / 2f, Height / 2f);
+        AndroidGlyphPainter.DrawGlyph(canvas, _text, _glyph, Width / 2f, Height / 2f);
     }
 }

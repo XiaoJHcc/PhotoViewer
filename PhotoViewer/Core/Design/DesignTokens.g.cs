@@ -245,8 +245,6 @@ public static class DesignTokens
     public const uint ColorToolbarButtonTint = 0xFFFFFFFFu;
     /// <summary>color.toolbar.command.active.foreground（color） TOOLBAR-12：启用态命令图标的系统蓝。</summary>
     public const uint ColorToolbarCommandActiveForeground = 0xFF0A84FFu;
-    /// <summary>color.toolbar.command.background（color） TOOLBAR-01：评分快捷命令星形内叠数字的深色文字（以及非玻璃平绘命令按钮底色）。</summary>
-    public const uint ColorToolbarCommandBackground = 0xFF333333u;
     /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边色；Android 用于设置重排芯片描边。</summary>
     public const uint ColorToolbarCommandBorder = 0xFF555555u;
     /// <summary>color.toolbar.disabled.content.alpha（ratio） TOOLBAR-10：自绘控件禁用只把内容降到该不透明度，底色与描边保持常态；原生控件可用系统禁用外观，但须仍清楚可辨。</summary>
@@ -1067,8 +1065,6 @@ public static class DesignTokens
     public const double ToolbarPadding = 10.0;
     /// <summary>toolbar.rating.clearGlyph.fontSize（pt） TOOLBAR-10：0 星清零叉的字形字号；星形仍用 toolbar.rating.glyph.fontSize。</summary>
     public const double ToolbarRatingClearGlyphFontSize = 12.0;
-    /// <summary>toolbar.rating.digit.fontSize（pt） TOOLBAR-04：评分快捷命令星形内叠的数字字号（半粗，按钮背景色）。</summary>
-    public const double ToolbarRatingDigitFontSize = 9.0;
     /// <summary>toolbar.rating.glyph.fontSize（pt） TOOLBAR-01：评分星形字形字号；0 星清零叉为 12。</summary>
     public const double ToolbarRatingGlyphFontSize = 16.0;
     /// <summary>tools.window.default.height（pt） TOOLS-01：工具窗口默认高。</summary>

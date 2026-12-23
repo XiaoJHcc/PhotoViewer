@@ -30,8 +30,8 @@ internal static class WindowsWindowMetrics
     /// <summary>设置页内容左右留白。</summary>
     internal const double SettingsPagePadding = 36;
 
-    /// <summary>设置页内容顶部留白。</summary>
-    internal const double SettingsPageTopPadding = 28;
+    /// <summary>设置页内容顶部留白（与导航内容区顶缘对齐）。</summary>
+    internal const double SettingsPageTopPadding = 0;
 
     /// <summary>设置卡片圆角（Win11 control radius）。</summary>
     internal const double SettingsCardCornerRadius = 4;

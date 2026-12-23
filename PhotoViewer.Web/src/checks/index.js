@@ -2839,32 +2839,33 @@ const CHECKS = [
     },
     {
         id: "TOOLBAR-04b",
-        title: "评分快捷命令为星形内叠数字（SetRating3），0 为叉",
+        title: "评分快捷命令为圆形数字单图标（SetRating3），0 为叉",
         async run(shell, h) {
             const { app } = shell;
             const t = (name) => shell.t(name);
             const original = app.settings.hotkeys.map((row) => ({ ...row }));
             try {
                 app.updateSettings({
-                    hotkeys: original.map((row) => (row.command === "SetRating3" ? { ...row, display: true } : { ...row })),
+                    hotkeys: original.map((row) => (row.command === "SetRating3" || row.command === "SetRating0"
+                        ? { ...row, display: true }
+                        : { ...row })),
                 });
                 await h.tick(120);
                 const button = h.dom('.pv-control-command-button[data-command="SetRating3"]');
-                const star = button.querySelector(".pv-icon-solid");
-                const digit = button.querySelector(".pv-command-rating-digit");
-                h.assert(star !== null, "评分快捷命令缺少实心星字形");
-                h.assert(digit !== null && digit.textContent === "3", `星内数字 ${digit ? digit.textContent : "缺失"}`);
-                h.assert(getComputedStyle(star).fontSize === `${t("toolbar.command.glyph.fontSize")}px`,
-                    `星形字号 ${getComputedStyle(star).fontSize}`);
-                h.assert(getComputedStyle(star).fontFamily === "fluent-pv-filled",
-                    `星形字体 ${getComputedStyle(star).fontFamily}`);
-                h.assert(fluentFontLoaded("fluent-pv-filled"), "评分命令 Fluent Filled 字体未实际加载");
-                h.assert(getComputedStyle(digit).fontSize === `${t("toolbar.rating.digit.fontSize")}px`,
-                    `数字字号 ${getComputedStyle(digit).fontSize}`);
-                h.assert(getComputedStyle(digit).fontWeight === "600", `数字字重 ${getComputedStyle(digit).fontWeight}`);
-                h.assert(colorMatches(getComputedStyle(digit).color, t("color.toolbar.command.background")),
-                    `数字颜色 ${getComputedStyle(digit).color}`);
+                const glyph = button.querySelector(".pv-command-icon");
+                h.assert(glyph !== null, "评分快捷命令缺少圆形数字字形");
+                h.assert(glyph.dataset.icon === "filter.rating3", `评分快捷命令图标 ${glyph.dataset.icon}`);
+                h.assert(button.querySelector(".pv-command-rating-digit") === null, "评分快捷命令不应再叠加数字层");
+                h.assert(getComputedStyle(glyph).fontSize === `${t("toolbar.command.glyph.fontSize")}px`,
+                    `字形字号 ${getComputedStyle(glyph).fontSize}`);
+                h.assert(getComputedStyle(glyph).fontFamily === "fluent-pv-regular",
+                    `字形字体 ${getComputedStyle(glyph).fontFamily}`);
+                h.assert(fluentFontLoaded("fluent-pv-regular"), "评分命令 Fluent Regular 字体未实际加载");
                 h.assert(button.querySelector("svg") === null, "评分快捷命令仍用内联 SVG");
+                const clearButton = h.dom('.pv-control-command-button[data-command="SetRating0"]');
+                const clearGlyph = clearButton.querySelector(".pv-command-icon");
+                h.assert(clearGlyph !== null && clearGlyph.dataset.icon === "rating.clear",
+                    `0 星评分命令图标 ${clearGlyph ? clearGlyph.dataset.icon : "缺失"}`);
             } finally {
                 app.updateSettings({ hotkeys: original });
                 await h.tick(80);

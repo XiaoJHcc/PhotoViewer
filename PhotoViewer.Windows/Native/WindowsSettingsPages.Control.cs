@@ -80,13 +80,13 @@ internal sealed partial class WindowsSettingsPages
             WindowsWindowMetrics.SettingsListRowHeight);
         _detach.Add(hotkeys.Detach);
 
-        var zoomCard = WindowsSettingsCard.ToggleRow(Strings.Settings.ControlZoomIndicator, null, showZoom);
-        zoomCard.Margin = new Thickness(0, WindowsWindowMetrics.SettingsSectionGap, 0, 0);
+        var topGroup = CardGroup();
+        topGroup.Children.Add(layoutCard);
+        topGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.ControlZoomIndicator, null, showZoom));
 
         return Page(
             Strings.Settings.CategoryControl,
-            layoutCard,
-            zoomCard,
+            topGroup,
             WindowsSettingsCard.SectionHeader(Strings.Settings.ControlCommandsGroup),
             WindowsSettingsCard.Card(hotkeys, new Thickness(4)));
     }
@@ -175,10 +175,11 @@ internal sealed partial class WindowsSettingsPages
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.MaxWidth = 160;
 
+        var glyph = WindowsIcons.ForCommand(hotkey.Command) ?? string.Empty;
         var icon = new FontIcon
         {
-            Glyph = WindowsIcons.ForCommand(hotkey.Command) ?? string.Empty,
-            FontFamily = WindowsIcons.RegularFont,
+            Glyph = glyph,
+            FontFamily = WindowsIcons.FontForGlyph(glyph),
             FontSize = 16,
             Foreground = WindowsSettingsCard.ThemeBrush("TextFillColorSecondaryBrush"),
             VerticalAlignment = VerticalAlignment.Center,

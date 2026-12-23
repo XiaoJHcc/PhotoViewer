@@ -64,17 +64,15 @@ internal static class AndroidGlyphProbe
     }
 
     /// <summary>
-    /// 参照绘制：在超尺寸位图（≥ 两倍字号）上按排版框中心绘制同一字形与叠字，并返回墨迹读数；
+    /// 参照绘制：在超尺寸位图（≥ 两倍字号）上按排版框中心绘制同一字形，并返回墨迹读数；
     /// 锚点即位图中心，因此不可能被裁切。
     /// </summary>
     /// <param name="context">上下文（字体来源）。</param>
     /// <param name="glyph">字形。</param>
     /// <param name="solid">是否实心图标字体。</param>
-    /// <param name="digit">叠字（评分命令的 1–5；null 表示没有）。</param>
     /// <param name="fontPx">字形字号（px，与产品完全相同）。</param>
-    /// <param name="digitPx">叠字字号（px）。</param>
     /// <returns>墨迹读数。</returns>
-    internal static Ink Reference(Context context, string glyph, bool solid, string? digit, float fontPx, float digitPx)
+    internal static Ink Reference(Context context, string glyph, bool solid, float fontPx)
     {
         int size = Math.Max(8, (int)Math.Ceiling(fontPx * 2) + 8);
         using var bitmap = Bitmap.CreateBitmap(size, size, Bitmap.Config.Argb8888!)!;
@@ -86,13 +84,6 @@ internal static class AndroidGlyphProbe
                 glyphPaint.SetTypeface(typeface);
             float anchorX = size / 2f, anchorY = size / 2f;
             AndroidUiTheme.DrawGlyphCentered(canvas, glyph, glyphPaint, anchorX, anchorY);
-            if (!string.IsNullOrEmpty(digit) && digitPx > 0)
-            {
-                using var digitPaint = AndroidUiTheme.Paint(Color.White);
-                digitPaint.TextSize = digitPx;
-                digitPaint.SetTypeface(Typeface.Create(Typeface.Default, TypefaceStyle.Bold));
-                AndroidUiTheme.DrawTextInkCentered(canvas, digit!, digitPaint, anchorX, anchorY);
-            }
         }
         return FromBitmap(bitmap, size, size);
     }

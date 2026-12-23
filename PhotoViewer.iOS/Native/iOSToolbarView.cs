@@ -15,7 +15,7 @@ namespace PhotoViewer.iOS.Native;
 /// EXIF 信息块在上下布局是深色模糊衬底的圆角块，左右布局取无衬底变体（无衬底、无块内边距，SHELL-12）。
 /// <para>EXIF 信息块点按直达 EXIF 详情（无可用 EXIF 时由宿主回退工具列表，[TOOLS-01]）；
 /// 星级组是常驻的 <see cref="iOSRatingControl"/>（评分变化只刷新显示值，不重建控制栏）；
-/// 命令换共享边长圆形玻璃按钮，与星级控件同在一个系统玻璃容器内（静止分离、按压融合），评分快捷命令保留星心叠数字，读屏名称取共享
+/// 命令换共享边长圆形玻璃按钮，与星级控件同在一个系统玻璃容器内（静止分离、按压融合），评分快捷命令使用圆形数字单图标，读屏名称取共享
 /// <see cref="CommandTooltipText"/> 的「名称（主 / 次）」。</para>
 /// </summary>
 internal sealed class iOSToolbarView : UIView
@@ -151,17 +151,14 @@ internal sealed class iOSToolbarView : UIView
         var desired = new List<(string Command, UIButton Button)>();
         foreach (var hotkey in main.ControlVM.EnabledControls)
         {
-            bool filledStar = iOSRatingCommands.TryGetFilledStarDigit(hotkey.Command, out string digit);
-            string? resolved = filledStar ? iOSSymbols.RatingStarFilled : AppleSymbolNames.ForCommand(hotkey.Command);
+            string? resolved = AppleSymbolNames.ForCommand(hotkey.Command);
             if (resolved == null) continue;
             if (!_commands.TryGetValue(hotkey.Command, out var button))
             {
-                // TOOLBAR-04：评分快捷命令画实心星（清零为叉），星心再叠数字，不与标题并排。
+                // TOOLBAR-04：评分快捷命令 1–5 复用数字圆单图标，0 为清零叉。
                 button = iOSGlassButtons.Round(resolved, CommandAccessibilityLabel(hotkey), () => execute(hotkey.Command));
                 double size = ToolbarFlowLayout.CommandSize;
                 button.Frame = new CGRect(0, 0, size, size);
-                if (filledStar)
-                    button.AddSubview(new iOSRatingDigitLabel(digit, ToolbarFlowLayout.CommandSize));
                 _glass.ContentView.AddSubview(button);
             }
             button.AccessibilityLabel = CommandAccessibilityLabel(hotkey);

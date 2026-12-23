@@ -969,8 +969,7 @@ internal static partial class AndroidNativeChecks
         }
         var product = AndroidGlyphProbe.Capture(button.Width, button.Height, button.DrawContentForChecks);
         var slot = button.IconSlotForChecks;
-        var reference = AndroidGlyphProbe.Reference(button.Context!, icon.Glyph, icon.SolidGlyph, icon.Digit,
-            icon.FontSizePx, icon.DigitFontSizePx);
+        var reference = AndroidGlyphProbe.Reference(button.Context!, icon.Glyph, icon.SolidGlyph, icon.FontSizePx);
         var (ok, note) = AndroidGlyphProbe.Compare(product, reference,
             (slot.Left + slot.Right) / 2f, (slot.Top + slot.Bottom) / 2f, slot,
             button.Width, button.Height, density);

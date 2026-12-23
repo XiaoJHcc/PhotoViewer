@@ -278,13 +278,13 @@ internal static partial class AndroidNativeChecks
 
         var hotkeys = sheet.Settings.Hotkeys;
         var rating3 = sheet.HotkeyRowLayoutForChecks(HotkeyIndexOf(hotkeys, "SetRating3"));
-        Check("评分图标为实心星叠数字 3",
-            rating3 is { } r3 && r3.IconVisible && r3.IconSolid && r3.IconDigit == "3"
-            && r3.IconSymbol == AndroidIcons.StarFilled,
-            LayoutText(rating3, "solid star + 3"));
+        Check("评分图标为数字圆 3",
+            rating3 is { } r3 && r3.IconVisible
+            && r3.IconSymbol == AndroidIcons.ForCommand("SetRating3"),
+            LayoutText(rating3, IconCatalog.FilterRating3));
         var rating0 = sheet.HotkeyRowLayoutForChecks(HotkeyIndexOf(hotkeys, "SetRating0"));
         Check("0 星图标为清零叉",
-            rating0 is { } r0 && r0.IconVisible && !r0.IconSolid && r0.IconDigit == null
+            rating0 is { } r0 && r0.IconVisible
             && r0.IconSymbol == AndroidIcons.Clear,
             LayoutText(rating0, "clear glyph"));
         var enhance = sheet.HotkeyRowLayoutForChecks(HotkeyIndexOf(hotkeys, "ToggleEnhance"));
@@ -326,14 +326,14 @@ internal static partial class AndroidNativeChecks
         // SETTINGS-01：命令图标的墨迹证明（两种形态都跑）——把真实视图绘制结果与同一字号、无边界约束的参照字形
         // 按设计锚点（排版框中心）对齐比较；字形若被槽位裁切（含对称裁切）或按槽位缩小，四边余量、面积与
         // 逐像素覆盖都会与参照不一致。期望值全部按运行时 density 推导，因此同一口径可在不同密度档复核。
-        foreach (var (label, glyph, digit) in new[]
+        foreach (var (label, glyph) in new[]
                  {
-                     ("雾天增强", AndroidIcons.ForCommand("ToggleEnhance"), (string?)null),
-                     ("评分 3 星", AndroidIcons.StarFilled, (string?)"3"),
+                     ("雾天增强", AndroidIcons.ForCommand("ToggleEnhance")),
+                     ("评分 3 星", AndroidIcons.ForCommand("SetRating3")),
                  })
         {
             var (inkOk, inkDetail) = CommandIconInkForChecks(
-                FindDescendant<AndroidCommandIconView>(sheet, view => view.Symbol == glyph && view.RatingDigit == digit),
+                FindDescendant<AndroidCommandIconView>(sheet, view => view.Symbol == glyph),
                 activity);
             Check($"命令图标墨迹完整未被裁切（{label}）", inkOk, inkDetail);
         }
@@ -772,7 +772,7 @@ internal static partial class AndroidNativeChecks
         => layout is { } value
             ? $"h={value.Height} min={value.MinHeight} checkGlyphLeft={value.CheckGlyphLeft}"
                 + $" checkHit={value.CheckHitWidth} icon={DescribeGlyph(value.IconSymbol)}"
-                + $" digit={value.IconDigit ?? "-"} solid={value.IconSolid} font={value.IconTextSizePx:0.#}px"
+                + $" font={value.IconTextSizePx:0.#}px"
                 + $" slot={value.IconSlotPx:0}px/{value.IconSlotDp:0.#}dp"
                 + $" axIgnored={value.IconIgnoredForAccessibility} subtitle={value.SubtitleVisible}"
                 + $" ellipsize(t/s/c)={value.TitleEllipsized}/{value.SubtitleEllipsized}"
@@ -795,8 +795,7 @@ internal static partial class AndroidNativeChecks
         float fontPx = AndroidUiTheme.Dp(activity, AndroidCommandIconView.GlyphSizeDp);
         int slotPx = AndroidUiTheme.IconSlotPx(activity, AndroidCommandIconView.SlotSizeDp);
         var product = AndroidGlyphProbe.Capture(icon.Width, icon.Height, icon.Draw);
-        var reference = AndroidGlyphProbe.Reference(activity, icon.Symbol, icon.SolidGlyph, icon.RatingDigit,
-            icon.GlyphTextSizePx, icon.DigitTextSizePx);
+        var reference = AndroidGlyphProbe.Reference(activity, icon.Symbol, solid: false, icon.GlyphTextSizePx);
         var (ok, note) = AndroidGlyphProbe.Compare(product, reference, icon.Width / 2f, icon.Height / 2f,
             new Rect(0, 0, icon.Width, icon.Height), icon.Width, icon.Height, density);
         bool metrics = Math.Abs(icon.GlyphTextSizePx - fontPx) <= .01

@@ -18,16 +18,4 @@ internal static class iOSRatingCommands
         if (!command.StartsWith(Prefix, StringComparison.Ordinal)) return false;
         return int.TryParse(command.AsSpan(Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out rating);
     }
-
-    /// <summary>命令是否代表实心星评分快捷按钮（1–5 星，不含清零叉）。</summary>
-    /// <param name="command">共享命令标识。</param>
-    /// <param name="digit">星心数字文本。</param>
-    /// <returns>需要绘制实心星时为 true。</returns>
-    internal static bool TryGetFilledStarDigit(string command, out string digit)
-    {
-        digit = string.Empty;
-        if (!TryParse(command, out int rating) || rating <= 0) return false;
-        digit = rating.ToString(CultureInfo.InvariantCulture);
-        return true;
-    }
 }

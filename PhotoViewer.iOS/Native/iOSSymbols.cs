@@ -25,12 +25,10 @@ internal static class iOSSymbols
     internal static string PhotoPlaceholder => AppleSymbolNames.Menu.SharePhoto;
 
     /// <summary>评分清零叉。</summary>
-    internal static string RatingClear => AppleSymbolNames.ForCommand("SetRating0")
-        ?? throw new InvalidOperationException("未定义评分清零图标");
+    internal static string RatingClear => IconCatalog.Apple(IconCatalog.RatingClear);
 
     /// <summary>描边星。</summary>
-    internal static string RatingStar => AppleSymbolNames.ForCommand("SetRating1")
-        ?? throw new InvalidOperationException("未定义评分星形图标");
+    internal static string RatingStar => IconCatalog.Apple(IconCatalog.RatingStar);
 
     /// <summary>实心星。</summary>
     internal static string RatingStarFilled => IconCatalog.Apple(IconCatalog.RatingStarFilled);

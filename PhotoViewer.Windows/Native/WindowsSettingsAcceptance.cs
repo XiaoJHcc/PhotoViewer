@@ -74,10 +74,10 @@ internal static class WindowsSettingsAcceptance
             Require(window.Window.SystemBackdrop is MicaBackdrop, "设置窗口没有 Mica 背景");
             Require(window.Navigation.MenuItems.Count == 4, "分类数不是 4");
             Require(window.Pages.Count == 4, "页面数不是 4");
-            Require(FindDescendant<NumberBox>(window.Pages[0]) != null, "文件页没有 NumberBox");
+            Require(FindDescendant<ComboBox>(window.Pages[0]) != null, "文件页没有性能模式 ComboBox");
             Require(Math.Abs(windowWidth - WindowsWindowMetrics.SettingsWindowWidth) < 4,
                 $"窗口宽度不是 {WindowsWindowMetrics.SettingsWindowWidth:0} DIP: {windowWidth:0.0}");
-            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar + NumberBox, 4 categories, window={windowWidth:0} DIP, content={window.Root.ActualWidth:0} DIP");
+            checks.Add($"PASS window: dark, Mica, NavigationView + TitleBar + ComboBox, 4 categories, window={windowWidth:0} DIP, content={window.Root.ActualWidth:0} DIP");
 
             // ICON-05：标题栏与分类图标的显式尺寸，以及真实像素里的墨迹边界、锚点与槽余量。
             await WindowsIconMetrics.CheckWindowChromeAsync(
@@ -126,12 +126,18 @@ internal static class WindowsSettingsAcceptance
                 "未知命令被当成可执行命令");
             checks.Add($"PASS command gate: all {SettingsCatalog.Commands.Length} catalog commands are known; unknown/null rejected, icon table is display-only");
 
+            var navTop = BoundsOf(window.Navigation, window.Root).Top;
             for (var index = 0; index < 4; index++)
             {
                 window.Navigation.SelectedItem = window.Navigation.MenuItems[index];
                 await Task.Delay(40);
                 window.Root.UpdateLayout();
                 Require(window.Pages[index].Visibility == Visibility.Visible, $"分类 {index} 页面未显示");
+                var pageStack = (StackPanel)((ScrollViewer)window.Pages[index]).Content;
+                var pageTitle = (TextBlock)pageStack.Children[0];
+                var pageTitleTop = BoundsOf(pageTitle, window.Root).Top;
+                Require(Math.Abs(pageTitleTop - navTop) <= 1.0,
+                    $"分类 {index} 页面标题未与顶部对齐: titleTop={pageTitleTop:0.0} navTop={navTop:0.0}");
                 for (var other = 0; other < 4; other++)
                 {
                     if (other != index)
@@ -142,7 +148,7 @@ internal static class WindowsSettingsAcceptance
                 }
             }
 
-            checks.Add("PASS navigation: every category shows exactly one page");
+            checks.Add($"PASS navigation: every category shows exactly one page and page titles align to top ({navTop:0.0} DIP)");
             window.Pages[3].UpdateLayout();
 #if PHOTOVIEWER_DINO
             Require(FindDescendant<InfoBar>(window.Pages[3]) != null, "AI 页没有 InfoBar");
@@ -204,11 +210,13 @@ internal static class WindowsSettingsAcceptance
                 $"拉条行顺序不是标题→拉条→数值: title={titleBounds} slider={sliderBounds} value={valueBounds}");
             Require(sliderBounds.Right - sliderBounds.Left >= 120 && memoryValue.MinWidth >= WindowsWindowMetrics.SettingsSliderValueWidth - .5,
                 $"拉条未占满剩余宽度或数值列没有固定最小宽: slider={sliderBounds} minWidth={memoryValue.MinWidth}");
-            // SettingsCard 模板的 ContentPresenter 在右侧留出内边距,数值贴的是卡片内容区右缘;
-            // 因此按“行尾区域内 + 文本右对齐”判定,并把实测内缩值记进报告。
-            var valueInset = rowBounds.Right - valueBounds.Right;
-            Require(memoryValue.TextAlignment == TextAlignment.Right && valueInset >= 0 && valueInset < 24,
-                $"数值未在行尾右对齐: value={valueBounds} row={rowBounds}"
+            // WinUI TextBlock 在设固定 Width 后 ActualWidth 仍只返回文字宽度，容器盒右缘取 Width 与 ActualWidth 较大值。
+            var valueBoxWidth = double.IsFinite(memoryValue.Width)
+                ? Math.Max(memoryValue.ActualWidth, memoryValue.Width)
+                : memoryValue.ActualWidth;
+            var valueInset = rowBounds.Right - (valueBounds.Left + valueBoxWidth);
+            Require(memoryValue.TextAlignment == TextAlignment.Right && valueInset >= -0.5 && valueInset < 24,
+                $"数值未在行尾右对齐: value={valueBounds} boxWidth={valueBoxWidth:0.0} row={rowBounds}"
                 + $" align={memoryValue.HorizontalAlignment} min={memoryValue.MinWidth} actual={memoryValue.ActualWidth}"
                 + $" parent={VisualTreeHelper.GetParent(memoryValue)?.GetType().Name}"
                 + $" margin={memoryValue.Margin} textAlign={memoryValue.TextAlignment}");
@@ -259,9 +267,15 @@ internal static class WindowsSettingsAcceptance
             Require(!controlTexts.Contains("边栏布局位置"), "控制页仍显示“边栏布局位置”小标题");
             Require(controlTexts.Contains(Strings.Settings.ControlZoomIndicator), "控制页缺少缩放指示器开关");
             Require(controlTexts.Contains(Strings.Settings.ControlCommandsGroup), "控制页缺少控制栏功能分组标题");
+            var layoutCard = FindDescendants<SettingsCard>(controlPage)
+                .FirstOrDefault(card => card.Header?.ToString() == Strings.Settings.LayoutGroupTitle)
+                ?? throw new InvalidOperationException("控制页没有布局模式卡片");
             var zoomCard = FindDescendants<SettingsCard>(controlPage)
                 .FirstOrDefault(card => card.Header?.ToString() == Strings.Settings.ControlZoomIndicator)
                 ?? throw new InvalidOperationException("控制页没有缩放指示器开关");
+            var layoutZoomGap = BoundsOf(zoomCard, window.Root).Top - BoundsOf(layoutCard, window.Root).Bottom;
+            Require(Math.Abs(layoutZoomGap - WindowsWindowMetrics.SettingsCardGap) <= 1.0,
+                $"布局模式与缩放指示器卡片间距不是 {WindowsWindowMetrics.SettingsCardGap:0} DIP: {layoutZoomGap:0.0}");
             var zoomToggle = zoomCard.Content as ToggleSwitch
                 ?? throw new InvalidOperationException("缩放指示器行没有 ToggleSwitch");
             var zoomBefore = window.Settings.ShowZoomIndicator;
@@ -313,6 +327,19 @@ internal static class WindowsSettingsAcceptance
             var rowName = FindDescendants<TextBlock>(hotkeyRow!)
                 .FirstOrDefault(text => text.Text == hotkeyItem.Name)
                 ?? throw new InvalidOperationException("快捷键行没有命令名");
+            Require(WindowsIcons.ForCommand("SetRating0") == IconCatalog.FluentGlyph(IconCatalog.RatingClear)
+                && WindowsIcons.ForCommand("SetRating1") == IconCatalog.FluentGlyph(IconCatalog.FilterRating1)
+                && WindowsIcons.ForCommand("SetRating2") == IconCatalog.FluentGlyph(IconCatalog.FilterRating2)
+                && WindowsIcons.ForCommand("SetRating3") == IconCatalog.FluentGlyph(IconCatalog.FilterRating3)
+                && WindowsIcons.ForCommand("SetRating4") == IconCatalog.FluentGlyph(IconCatalog.FilterRating4)
+                && WindowsIcons.ForCommand("SetRating5") == IconCatalog.FluentGlyph(IconCatalog.FilterRating5),
+                "评分快捷命令未统一映射为清零叉与数字圆单图标");
+            for (var star = 0; star <= 5; star++)
+            {
+                var ratingGlyph = WindowsIcons.ForCommand($"SetRating{star}")!;
+                Require(WindowsIcons.FontFamilyForGlyph(ratingGlyph) == WindowsIcons.RegularFontFamily,
+                    $"SetRating{star} 未使用随包 Regular 字体");
+            }
             var checkBounds = BoundsOf(rowCheck, window.Root);
             var iconBounds = BoundsOf(rowIcon, window.Root);
             var nameBounds = BoundsOf(rowName, window.Root);

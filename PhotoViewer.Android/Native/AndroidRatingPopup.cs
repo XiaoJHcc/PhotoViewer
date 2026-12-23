@@ -582,7 +582,7 @@ internal sealed class AndroidRatingPopup : IDisposable
                 string id = value == 0 ? IconCatalog.RatingClear : active ? IconCatalog.RatingStarFilled : IconCatalog.RatingStar;
                 double size = value == 0 ? DesignTokens.RatingPopupClearGlyphFontSize : DesignTokens.RatingPopupGlyphFontSize;
                 var color = value == 0 ? AndroidUiTheme.StarClear : active ? AndroidUiTheme.StarActive : AndroidUiTheme.StarInactive;
-                var icon = new AndroidGlyphDrawable(Context!, AndroidIcons.Glyph(id), AndroidIcons.Filled(id), null,
+                var icon = new AndroidGlyphDrawable(Context!, AndroidIcons.Glyph(id), AndroidIcons.Filled(id),
                     size, clipTo: button);
                 // 图标槽只决定占位与绘制中心：字号的精确像素不因槽位收窄而缩小，字形超出槽位时由按钮矩形裁切。
                 button.IconSize = Math.Min(icon.IntrinsicWidth, Math.Max(1, Px(Pitch)));

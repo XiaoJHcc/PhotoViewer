@@ -250,8 +250,6 @@ internal sealed class AndroidControlBar : FrameLayout
         var commandState = ReadCommandState();
         foreach (var hotkey in _main.ControlVM.EnabledControls)
         {
-            bool ratingCommand = IsRatingCommand(hotkey.Command);
-            string? number = RatingNumber(hotkey.Command);
             string glyph = CommandGlyph(hotkey);
             string description = CommandDescription(hotkey, _main.Settings.AppleMapping);
             bool enabled = IsCommandEnabled(_main, hotkey.Command);
@@ -260,15 +258,13 @@ internal sealed class AndroidControlBar : FrameLayout
             {
                 Command = hotkey.Command,
                 Icon = glyph,
-                Number = number,
                 Label = hotkey.Name,
                 Binding = description,
                 Enabled = enabled,
             });
             if (!_commandViews.TryGetValue(hotkey.Command, out var button))
             {
-                button = new AndroidGlassButton(Context!, glyph, description,
-                    solid: ratingCommand && number != "0", number);
+                button = new AndroidGlassButton(Context!, glyph, description);
                 button.Click += (_, _) =>
                 {
                     if (button.Enabled) _execute?.Invoke(hotkey.Command);
@@ -323,23 +319,14 @@ internal sealed class AndroidControlBar : FrameLayout
     internal static bool IsRatingCommand(string command)
         => command.StartsWith("SetRating", StringComparison.Ordinal);
 
-    /// <summary>评分快捷命令的星级（1–5 叠数字，"0" 表示清零叉、不叠数字；非评分命令为 null）。</summary>
-    /// <param name="command">共享命令标识。</param>
-    /// <returns>星级数字或 null。</returns>
-    internal static string? RatingNumber(string command)
-        => IsRatingCommand(command) ? command[9..] : null;
-
     /// <summary>
-    /// 命令实际绘制的字形（TOOLBAR-04）：评分 1–5 为实心星、0 为零清叉，
+    /// 命令实际绘制的字形（TOOLBAR-04）：评分 1–5 复用数字圆、0 为清零叉，
     /// 其余取共享语义清单；控制栏与手机可选命令组共用同一映射。
     /// </summary>
     /// <param name="hotkey">共享快捷键项。</param>
     /// <returns>共享 Fluent 字形。</returns>
     internal static string CommandGlyph(SettingsViewModel.HotkeyItem hotkey)
-    {
-        if (!IsRatingCommand(hotkey.Command)) return AndroidIcons.ForCommand(hotkey.Command);
-        return RatingNumber(hotkey.Command) == "0" ? AndroidIcons.Clear : AndroidIcons.StarFilled;
-    }
+        => AndroidIcons.ForCommand(hotkey.Command);
 
     /// <summary>
     /// 命令可用性（TOOLBAR-04：无照片时除打开文件外全部禁用；STATE-05 不可用期间只冻结评分命令，
@@ -356,7 +343,7 @@ internal sealed class AndroidControlBar : FrameLayout
     }
 
     /// <summary>
-    /// 命令在控制栏与手机可选命令组中的呈现：字形、读屏名称、可用性、启用态与评分叠字同源。
+    /// 命令在控制栏与手机可选命令组中的呈现：字形、读屏名称、可用性与启用态同源。
     /// </summary>
     /// <param name="main">主 VM。</param>
     /// <param name="hotkey">共享快捷键项。</param>
@@ -365,11 +352,9 @@ internal sealed class AndroidControlBar : FrameLayout
     internal static GlassComboSegment CommandSegment(MainViewModel main, SettingsViewModel.HotkeyItem hotkey,
         ToolbarCommandState state)
     {
-        string? number = RatingNumber(hotkey.Command);
         bool enabled = IsCommandEnabled(main, hotkey.Command);
-        return new GlassComboSegment(CommandGlyph(hotkey), CommandDescription(hotkey, main.Settings.AppleMapping), hotkey.Command,
-            enabled, IsRatingCommand(hotkey.Command) && number != "0", number,
-            enabled && state.IsActive(hotkey.Command));
+        return new GlassComboSegment(CommandGlyph(hotkey), CommandDescription(hotkey, main.Settings.AppleMapping),
+            hotkey.Command, enabled, enabled && state.IsActive(hotkey.Command));
     }
 
     /// <summary>TOOLBAR-12：命令图标启用态跟随实际缩放、分析栏与增强状态；禁用优先，只改内容色。</summary>
@@ -633,7 +618,6 @@ internal sealed class AndroidControlBar : FrameLayout
         internal bool Conflict { get; init; }
         internal string? Command { get; init; }
         internal string? Icon { get; init; }
-        internal string? Number { get; init; }
         internal string? Label { get; init; }
         internal string? Binding { get; init; }
         internal bool Enabled { get; init; } = true;
