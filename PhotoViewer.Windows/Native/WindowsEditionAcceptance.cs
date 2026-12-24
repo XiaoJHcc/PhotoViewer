@@ -658,9 +658,11 @@ internal sealed partial class WindowsMainWindow
         var window = presenter.Window ?? throw new InvalidOperationException("设置窗口未创建");
         try
         {
-            window.Navigation.SelectedItem = window.Navigation.MenuItems[4];
+            RequireSmoke(window.Navigation.MenuItems.Count == 4 && window.Pages.Count == 4,
+                $"发行版设置窗口分类数异常: nav={window.Navigation.MenuItems.Count} pages={window.Pages.Count}");
+            window.Navigation.SelectedItem = window.Navigation.MenuItems[3];
             await Task.Delay(150);
-            var page = window.Pages[4];
+            var page = window.Pages[3];
             page.UpdateLayout();
             var texts = CollectTexts(page).ToList();
             var toggles = CollectOfType<ToggleSwitch>(page).ToList();
