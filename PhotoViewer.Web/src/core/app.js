@@ -43,7 +43,7 @@ import {
 import { defaultSettings, phoneCommandSelection, commandDefaultDisplay } from "./settings.js";
 import { computeLayout, approximateTextWidth, resolveScreenForm } from "./layout/index.js";
 import { formatExifDetail, formatExifValue } from "./exifformat.js";
-import { formatPlural, getString } from "../strings.g.js";
+import { formatPlural, getString, normalizeLocalePreference } from "../strings.g.js";
 
 const SETTINGS_KEY = "PhotoViewer.Settings";
 const SHOW_FILM_KEY = "PhotoViewer.Native.ShowFilm";
@@ -150,6 +150,7 @@ export function normalizeSettings(raw, base = defaultSettings()) {
         cacheCount: finite(base.cacheCount) ? base.cacheCount : CACHE_LIMIT_DEFAULT,
     };
     if (!raw || typeof raw !== "object") return out;
+    if ("language" in raw) out.language = normalizeLocalePreference(raw.language);
     if (LAYOUT_MODES.has(raw.layoutMode)) out.layoutMode = raw.layoutMode;
     for (const key of [
         "showZoomIndicator", "showRating", "showNavigationButtons", "sameNameAsOne",
@@ -987,6 +988,7 @@ class MainApp {
         this._analysis.setImmediateDino(this._settings.analysisImmediateDinoCompute);
         this._analysis.setImmediateCv(this._settings.analysisImmediateCvCompute);
         this._persistSettings();
+        if (previousSettings.language !== this._settings.language) this._emit("language-change", this._settings.language);
         this._invalidate(["settings", "list", "toolbar", "layout", "viewport", "analysis", "similarity"]);
         this._recomputeLayout();
         if (previousMode && this._layout.layoutMode !== previousMode) {

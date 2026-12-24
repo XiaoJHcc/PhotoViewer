@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Diagnostics;
+using PhotoViewer.Core.Design;
 using ReactiveUI;
 using System;
 using System.Collections.Generic;
@@ -139,11 +140,11 @@ public partial class FolderViewModel : ReactiveObject, IDisposable, IFolderSourc
         {
             if (pickFolder ?? FilePicker.PreferFolderPicker)
             {
-                folder = await FilePicker.PickFolderAsync("选择图片文件夹");
+                folder = await FilePicker.PickFolderAsync(Strings.Picker.SelectFolderTitle);
             }
             else
             {
-                file = await FilePicker.PickFileAsync("选择图片", GetFilePickFilters());
+                file = await FilePicker.PickFileAsync(Strings.Picker.SelectFileTitle, GetFilePickFilters());
             }
         }
         catch (Exception exception)
@@ -282,7 +283,7 @@ public partial class FolderViewModel : ReactiveObject, IDisposable, IFolderSourc
     {
         var filters = new List<FilePickFilter>
         {
-            new("所有图片", _host.Settings.SelectedFormats.Select(format => $"*{format}").ToArray())
+            new(Strings.Picker.AllImages, _host.Settings.SelectedFormats.Select(format => $"*{format}").ToArray())
             {
                 IsGenericImage = true
             }
@@ -290,7 +291,7 @@ public partial class FolderViewModel : ReactiveObject, IDisposable, IFolderSourc
 
         foreach (var formatItem in _host.Settings.FileFormats.Where(f => f.IsEnabled))
         {
-            filters.Add(new FilePickFilter($"{formatItem.DisplayName} 文件",
+            filters.Add(new FilePickFilter(Strings.Picker.FormatFile(formatItem.DisplayName),
                 formatItem.Extensions.Select(ext => $"*{ext}").ToArray()));
         }
 

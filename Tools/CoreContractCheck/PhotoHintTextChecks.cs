@@ -20,11 +20,11 @@ internal static class PhotoHintTextChecks
         var touchEmpty = PhotoHintText.Resolve(false, null, false, touch: true, showEmpty: true);
         c.Equal("桌面空态主标题是产品名", productTitle, desktopEmpty.Title);
         c.Equal("触屏空态主标题是产品名", productTitle, touchEmpty.Title);
-        c.Equal("桌面空态副标题", "点击打开文件/拖拽照片到此处", desktopEmpty.Detail);
+        c.Equal("桌面空态副标题", "拖拽到此处/点击打开文件", desktopEmpty.Detail);
         c.Equal("触屏空态副标题", "点击打开文件夹/长按更多功能", touchEmpty.Detail);
         var desktopParts = PhotoHintText.EmptyDetailParts(touch: false);
-        c.True("桌面副标题拆出分隔字", desktopParts.Prefix == "点击打开文件"
-            && desktopParts.Separator == "/" && desktopParts.Suffix == "拖拽照片到此处");
+        c.True("桌面副标题拆出分隔字", desktopParts.Prefix == "拖拽到此处"
+            && desktopParts.Separator == "/" && desktopParts.Suffix == "点击打开文件");
         var touchParts = PhotoHintText.EmptyDetailParts(touch: true);
         c.True("触屏副标题拆出分隔字", touchParts.Prefix == "点击打开文件夹"
             && touchParts.Separator == "/" && touchParts.Suffix == "长按更多功能");

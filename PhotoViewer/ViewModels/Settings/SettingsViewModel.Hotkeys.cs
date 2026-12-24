@@ -348,8 +348,8 @@ public partial class SettingsViewModel
 
         private readonly Func<AppleMappingConfig> _appleMapping;
 
-        public string PrimaryHotkeyText => PrimaryHotkey?.ToDisplayString(_appleMapping()) ?? Strings.Settings.HotkeyUnset;
-        public string SecondaryHotkeyText => SecondaryHotkey?.ToDisplayString(_appleMapping()) ?? Strings.Settings.HotkeyUnset;
+        public string PrimaryHotkeyText => GestureDisplayText.Format(PrimaryHotkey, _appleMapping());
+        public string SecondaryHotkeyText => GestureDisplayText.Format(SecondaryHotkey, _appleMapping());
 
         /// <summary>苹果键盘映射变化后重发主/次绑定显示文本通知。</summary>
         public void RefreshMappingDisplay()

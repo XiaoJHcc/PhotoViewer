@@ -292,6 +292,44 @@ internal static class NativeSettingsAcceptance
         if (main.Main.Settings.ShowZoomIndicator != originalShowZoom)
             throw new InvalidOperationException("恢复缩放指示器开关失败");
         checks.Add("close applies working copy / reopen restores all rows");
+
+        string originalLanguage = main.Main.Settings.Language;
+        presenter.TryPresent(main.Main.Settings);
+        presenter.ShowCategory(1);
+        await Task.Delay(200);
+        int englishIndex = presenter.WorkingSettings.LanguageOptions
+            .Select((option, index) => (option, index))
+            .First(item => item.option.Value == "en-US").index;
+        presenter.ApplyAction($"{{\"type\":\"setInt\",\"key\":\"control.language\",\"intValue\":{englishIndex}}}");
+        if (presenter.WorkingSettings.Language != "en-US" || main.Main.Settings.Language != originalLanguage)
+            throw new InvalidOperationException("语言选择未隔离在工作副本");
+        await presenter.CloseWindowAsync();
+        await Task.Delay(300);
+        if (main.Main.Settings.Language != "en-US" || StringCatalog.CurrentLocale != "en-US"
+            || Strings.Settings.Title != "Settings"
+            || main.Main.Settings.Hotkeys[0].Name != "Open File"
+            || main.Main.FileVM.FilterBar.SortModes[0].DisplayName != "Name"
+            || main.Photo.Menu?.Items.FirstOrDefault(item => !item.IsSeparatorItem)?.Title != "Open File…")
+            throw new InvalidOperationException("关闭设置后英文未完整应用到主屏");
+        presenter.TryPresent(main.Main.Settings);
+        presenter.ShowCategory(1);
+        await Task.Delay(250);
+        var englishState = presenter.BuildState();
+        if (englishState.Title != "Layout & Controls"
+            || englishState.Control.LanguageOptions.Count != 3
+            || englishState.Control.LanguageIndex != englishIndex)
+            throw new InvalidOperationException("重开设置未恢复英文界面与语言选择");
+        presenter.RenderTo(Path.Combine(output, "settings-control-en-US.png"));
+        checks.Add("COPY-06: English selection commits on close, refreshes main UI and persists across settings reopen");
+
+        int systemIndex = presenter.WorkingSettings.LanguageOptions
+            .Select((option, index) => (option, index))
+            .First(item => item.option.Value == originalLanguage).index;
+        presenter.ApplyAction($"{{\"type\":\"setInt\",\"key\":\"control.language\",\"intValue\":{systemIndex}}}");
+        await presenter.CloseWindowAsync();
+        await Task.Delay(300);
+        if (main.Main.Settings.Language != originalLanguage)
+            throw new InvalidOperationException("恢复原语言设置失败");
         await File.WriteAllLinesAsync(Path.Combine(output, "settings-ui-checks.txt"), checks);
     }
 

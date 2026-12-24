@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Settings;
 using Windows.System;
 
 namespace PhotoViewer.Windows.Native;
@@ -165,17 +166,7 @@ internal static class WindowsInput
         if (gesture?.Mouse is { } mouse)
         {
             var parts = ModifierParts(mouse.Modifiers);
-            parts.Add(mouse.Action switch
-            {
-                MouseAction.LeftClick => "左键",
-                MouseAction.RightClick => "右键",
-                MouseAction.MiddleClick => "中键",
-                MouseAction.XButton1Click => "侧键1",
-                MouseAction.XButton2Click => "侧键2",
-                MouseAction.WheelUp => "滚轮上",
-                MouseAction.WheelDown => "滚轮下",
-                _ => "鼠标",
-            });
+            parts.Add(GestureDisplayText.MouseActionLabel(mouse.Action));
             return string.Join("+", parts);
         }
 
@@ -208,18 +199,21 @@ internal static class WindowsInput
 
         if (name.StartsWith("NumPad", StringComparison.Ordinal))
         {
-            return "小键盘" + name["NumPad".Length..];
+            return Strings.Input.KeyNumPad(name["NumPad".Length..]);
         }
 
-        return KeyDisplayNames.TryGetValue(name, out var display) ? display : name;
+        return key switch
+        {
+            GestureKey.Space => Strings.Input.KeySpace,
+            GestureKey.Return => Strings.Input.KeyEnter,
+            GestureKey.Back => Strings.Input.KeyBackspace,
+            _ => KeyDisplayNames.TryGetValue(name, out var display) ? display : name,
+        };
     }
 
     /// <summary>特殊键显示名。</summary>
     private static readonly Dictionary<string, string> KeyDisplayNames = new(StringComparer.Ordinal)
     {
-        ["Space"] = "空格",
-        ["Return"] = "回车",
-        ["Back"] = "退格",
         ["Escape"] = "Esc",
         ["Tab"] = "Tab",
         ["Delete"] = "Delete",

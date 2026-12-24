@@ -39,11 +39,8 @@ const KEY_LABELS = Object.freeze({
     Equal: "+",
     Minus: "−",
     Backquote: "`",
-    Space: "空格",
     Escape: "Esc",
-    Enter: "回车",
     Tab: "Tab",
-    Backspace: "退格",
     Delete: "Delete",
     Insert: "Insert",
     Home: "Home",
@@ -58,15 +55,23 @@ const KEY_LABELS = Object.freeze({
     BracketLeft: "[",
     BracketRight: "]",
     Backslash: "\\",
-    NumpadAdd: "小键盘 +",
-    NumpadSubtract: "小键盘 −",
-    NumpadMultiply: "小键盘 *",
-    NumpadDivide: "小键盘 /",
-    NumpadDecimal: "小键盘 .",
-    NumpadEnter: "小键盘回车",
-    WheelUp: "滚轮上",
-    WheelDown: "滚轮下",
-    MiddleClick: "中键",
+});
+
+const LOCALIZED_KEY_TOKENS = Object.freeze({
+    Space: "input.key.space",
+    Enter: "input.key.enter",
+    Backspace: "input.key.backspace",
+    WheelUp: "input.mouse.wheelUp",
+    WheelDown: "input.mouse.wheelDown",
+    MiddleClick: "input.mouse.middle",
+});
+
+const NUMPAD_SYMBOLS = Object.freeze({
+    NumpadAdd: "+",
+    NumpadSubtract: "−",
+    NumpadMultiply: "*",
+    NumpadDivide: "/",
+    NumpadDecimal: ".",
 });
 
 const KEY_LETTER = /^Key([A-Z])$/;
@@ -138,13 +143,16 @@ export function gestureFromMouse(desc, opts = {}) {
 }
 
 function keyLabel(key) {
+    if (Object.hasOwn(LOCALIZED_KEY_TOKENS, key)) return getString(LOCALIZED_KEY_TOKENS[key]);
+    if (key === "NumpadEnter") return formatString("input.key.numPad", { key: getString("input.key.enter") });
+    if (Object.hasOwn(NUMPAD_SYMBOLS, key)) return formatString("input.key.numPad", { key: NUMPAD_SYMBOLS[key] });
     if (Object.hasOwn(KEY_LABELS, key)) return KEY_LABELS[key];
     let match = KEY_LETTER.exec(key);
     if (match) return match[1];
     match = KEY_DIGIT.exec(key);
     if (match) return match[1];
     match = KEY_NUMPAD.exec(key);
-    if (match) return `小键盘 ${match[1]}`;
+    if (match) return formatString("input.key.numPad", { key: match[1] });
     if (KEY_FUNCTION.test(key)) return key;
     return key;
 }

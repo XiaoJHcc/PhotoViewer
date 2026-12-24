@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MetadataExtractor;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Identity;
 
 namespace PhotoViewer.Core.Exif;
@@ -15,7 +16,14 @@ public class MetadataTag
     public string Name { get; set; } = "";
     /// <summary>中文译名；无翻译时为 null</summary>
     public string? ChineseName { get; set; }
+    /// <summary>原始/解码后的英文值。</summary>
     public string Value { get; set; } = "";
+    /// <summary>中文译值；无翻译时为 null。</summary>
+    public string? ChineseValue { get; set; }
+    /// <summary>按当前语言返回的标签译名；非中文语言返回 null。</summary>
+    public string? DisplayChineseName => StringCatalog.IsChineseLocale ? ChineseName : null;
+    /// <summary>按当前语言返回的显示值；中文语言优先译值，非中文语言保留原始英文值。</summary>
+    public string DisplayValue => StringCatalog.IsChineseLocale && !string.IsNullOrEmpty(ChineseValue) ? ChineseValue : Value;
     /// <summary>Tag ID 的十六进制表示，如 "0x0201"</summary>
     public string TagIdHex => $"0x{TagId:X4}";
 }

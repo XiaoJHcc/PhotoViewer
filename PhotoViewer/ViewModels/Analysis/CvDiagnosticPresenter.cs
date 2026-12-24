@@ -29,6 +29,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
     private CancellationTokenSource? _cts;
     private DecodedImage? _thumbnail;
     private DecodedImage? _sharpness;
+    private (RigidMotionResult Fit, float Diagonal)? _lastRigid;
+    private bool _hasLoadedFile;
     private bool _disposed;
 
     public CvDiagnosticPresenter()
@@ -149,7 +151,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
             float diagonal = MathF.Sqrt((float)cvW * cvW + (float)cvH * cvH);
             sharpness = HeatmapBitmapBuilder.BuildViridis(CvHeatmap.BuildSharpness(cv), CvGridPixels, CvGridPixels);
             var shakeField = CvHeatmap.BuildShakeField(cv, diagonal);
-            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
+            var rigidFit = CvHeatmap.FitRigidMotion(shakeField);
+            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(rigidFit, diagonal);
             double ratio = thumbnail.Height > 0 ? (double)thumbnail.Width / thumbnail.Height : 1.0;
 
             var ownedThumbnail = thumbnail;
@@ -168,6 +171,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
                 CrosshairV = null;
                 SwapSharpness(sharpness);
                 _shakeTile.ShakeField = shakeField;
+                _lastRigid = (rigidFit, diagonal);
+                _hasLoadedFile = true;
                 RigidMotionText = rigidText;
                 Status = file.Name;
                 IsBusy = false;
@@ -210,6 +215,21 @@ public sealed class CvDiagnosticPresenter : IDisposable
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
+    /// <summary>语言切换后刷新瓦片标题、占位与刚体分析文本。</summary>
+    public void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _thumbnailTile.ShortLabel = _thumbnailTile.Caption = Strings.Tools.DiagTileThumbnail;
+        _sharpnessTile.ShortLabel = _sharpnessTile.Caption = Strings.Tools.DiagTileSharpness;
+        _shakeTile.ShortLabel = _shakeTile.Caption = Strings.Tools.DiagTileShake;
+        if (_sharpnessTile.Source == null) _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        RigidMotionText = _lastRigid is { } rigid
+            ? DiagnosticTextFormatter.FormatRigidMotion(rigid.Fit, rigid.Diagonal)
+            : Strings.Tools.DiagStatusNotLoaded;
+        if (!_hasLoadedFile && !IsBusy) Status = Strings.Tools.DiagStatusNotLoaded;
+        Changed?.Invoke();
+    }
+
     private void ClearAll(string status)
     {
         var oldThumbnail = _thumbnail;
@@ -219,6 +239,8 @@ public sealed class CvDiagnosticPresenter : IDisposable
         oldThumbnail?.Dispose();
         SwapSharpness(null);
         _shakeTile.ShakeField = null;
+        _lastRigid = null;
+        _hasLoadedFile = false;
         RigidMotionText = Strings.Tools.DiagStatusNotLoaded;
         CrosshairU = null;
         CrosshairV = null;

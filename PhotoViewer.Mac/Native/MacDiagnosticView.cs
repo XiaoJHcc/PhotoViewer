@@ -158,6 +158,20 @@ internal sealed class MacDiagnosticView : NSView
         Sync();
     }
 
+    /// <summary>语言切换后刷新页面标题、分段标题与共享诊断 presenter 文本。</summary>
+    public void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _title.StringValue = MacProductInfo.DiagnosticName;
+#if PHOTOVIEWER_DINO
+        _patchHeader.StringValue = Strings.Tools.DiagDinoGridHeader;
+#endif
+        _cvHeader.StringValue = Strings.Tools.DiagCvGridHeader;
+        _rigidTitle.StringValue = Strings.Tools.DiagShakeHeader;
+        _presenter.RefreshLocalization();
+        Sync();
+    }
+
     /// <summary>把 presenter 的瓦片状态同步到原生控件并重排；位图按引用比较，未变化不重编码。</summary>
     public void Sync()
     {

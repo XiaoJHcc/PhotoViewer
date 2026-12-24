@@ -1,4 +1,5 @@
 using PhotoViewer.Core.AI;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.ViewModels.Analysis;
@@ -61,6 +62,6 @@ public sealed class AnalysisTile
     {
         Kind = kind;
         ShortLabel = shortLabel;
-        Placeholder = kind == AnalysisTileKind.Detail ? null : "未提取";
+        Placeholder = kind == AnalysisTileKind.Detail ? null : Strings.Analysis.StateNotExtracted;
     }
 }

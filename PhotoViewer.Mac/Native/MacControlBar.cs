@@ -67,6 +67,7 @@ internal sealed class MacControlBar : NSView
     internal static string Signature(MainViewModel main)
     {
         var builder = new System.Text.StringBuilder();
+        builder.Append(StringCatalog.CurrentLocale).Append('|');
         builder.Append(main.Settings.ShowRating ? '1' : '0');
         builder.Append(main.IsRowLayout ? 'r' : 'c');
         builder.Append('|');

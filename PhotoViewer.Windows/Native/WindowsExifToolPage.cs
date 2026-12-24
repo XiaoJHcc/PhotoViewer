@@ -365,18 +365,23 @@ internal sealed class WindowsExifToolPage : Grid
         return WindowsSettingsCard.Card(rows, new Thickness(0));
     }
 
-    /// <summary>构建单条元数据的 7 列行:ID / 名称 / 中文名 / 值 + 三条列分隔线与行底分隔线。</summary>
+    /// <summary>构建单条元数据行：中文语言为 7 列（ID / 名称 / 中文名 / 值），非中文语言省略中文名列为 5 列。</summary>
     /// <param name="tag">元数据标签</param>
     /// <returns>行容器</returns>
     private static Grid BuildRow(MetadataTag tag)
     {
+        bool showChinese = StringCatalog.IsChineseLocale;
+        int columnCount = showChinese ? 7 : 5;
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.IdColumnWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
+        if (showChinese)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ExifTableGeometry.DividerThickness) });
+        }
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
         row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ExifTableGeometry.DividerThickness) });
@@ -401,16 +406,23 @@ internal sealed class WindowsExifToolPage : Grid
         AddDivider(row, 1);
         AddCell(row, 2, tag.Name, "TextFillColorSecondaryBrush", 0);
         AddDivider(row, 3);
-        AddCell(row, 4, tag.ChineseName ?? string.Empty, "TextFillColorTertiaryBrush", 0);
-        AddDivider(row, 5);
-        AddCell(row, 6, tag.Value, "TextFillColorPrimaryBrush", ExifTableGeometry.ValueMaxLines);
+        if (showChinese)
+        {
+            AddCell(row, 4, tag.DisplayChineseName ?? string.Empty, "TextFillColorTertiaryBrush", 0);
+            AddDivider(row, 5);
+            AddCell(row, 6, tag.DisplayValue, "TextFillColorPrimaryBrush", ExifTableGeometry.ValueMaxLines);
+        }
+        else
+        {
+            AddCell(row, 4, tag.DisplayValue, "TextFillColorPrimaryBrush", ExifTableGeometry.ValueMaxLines);
+        }
 
         var rowDivider = new Border
         {
             Background = WindowsSettingsCard.ThemeBrush("DividerStrokeColorDefaultBrush"),
         };
         Grid.SetRow(rowDivider, 1);
-        Grid.SetColumnSpan(rowDivider, 7);
+        Grid.SetColumnSpan(rowDivider, columnCount);
         row.Children.Add(rowDivider);
         return row;
     }

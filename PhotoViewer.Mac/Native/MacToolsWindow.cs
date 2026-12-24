@@ -6,6 +6,7 @@ using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
+using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
 
 namespace PhotoViewer.Mac.Native;
@@ -36,6 +37,7 @@ internal sealed class MacToolsWindow : IDisposable
         _main = main;
         _automatedValidation = automatedValidation;
         _main.Tools.PropertyChanged += OnToolsChanged;
+        _main.Settings.PresentationChanged += OnSettingsPresentationChanged;
     }
 
     public void ShowOrActivate()
@@ -84,6 +86,20 @@ internal sealed class MacToolsWindow : IDisposable
     internal void SelectCategoryForTesting(int row) => MacToolsNative.Select(row);
     public void SyncCurrentFile() => Render();
     private void OnToolsChanged(object? sender, PropertyChangedEventArgs args) => UiDispatcher.Post(Render);
+
+    private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
+    {
+        if ((impact & SettingsChangeImpact.Localization) == 0 || _disposed) return;
+        UiDispatcher.Post(() =>
+        {
+            if (_disposed) return;
+            _pushedSelected = -1;
+            _pushedExif = null;
+            if (_window != null) _window.Title = Strings.Tools.Title;
+            _diagnosticPage?.RefreshLocalization();
+            Render();
+        });
+    }
 
     private void Render()
     {
@@ -165,6 +181,7 @@ internal sealed class MacToolsWindow : IDisposable
         CloseWindow();
         _disposed = true;
         _main.Tools.PropertyChanged -= OnToolsChanged;
+        _main.Settings.PresentationChanged -= OnSettingsPresentationChanged;
         MacToolsNative.SelectSink = null;
         _exifPage?.Dispose();
         _diagnosticPage?.Dispose();

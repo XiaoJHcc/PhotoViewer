@@ -11,18 +11,70 @@ public sealed record FileFormatDefinition(
     ImmutableArray<string> Extensions,
     bool IsEnabledByDefault);
 
-/// <summary>EXIF 展示字段定义：稳定 Id（等于属性名）、显示名与默认启用状态。</summary>
-public sealed record ExifFieldDefinition(string Id, string DisplayName, bool IsEnabledByDefault);
+/// <summary>EXIF 展示字段定义：稳定 Id（等于属性名）与默认启用状态；显示名按当前语言解析。</summary>
+public sealed record ExifFieldDefinition(string Id, bool IsEnabledByDefault)
+{
+    public string DisplayName => Id switch
+    {
+        "Aperture" => Strings.Exif.Aperture,
+        "ExposureTime" => Strings.Exif.Shutter,
+        "Iso" => Strings.Exif.Iso,
+        "EquivFocalLength" => Strings.Exif.EquivFocalLength,
+        "FocalLength" => Strings.Exif.FocalLength,
+        "CameraModel" => Strings.Exif.CameraModel,
+        "LensModel" => Strings.Exif.LensModel,
+        "DateTimeOriginal" => Strings.Exif.ShotTime,
+        "ExposureBias" => Strings.Exif.ExposureBias,
+        "WhiteBalance" => Strings.Exif.WhiteBalance,
+        "Flash" => Strings.Exif.Flash,
+        _ => Id,
+    };
+}
 
-/// <summary>控制栏命令定义：稳定 Id、展示文案与默认绑定。</summary>
+/// <summary>控制栏命令定义：稳定 Id 与默认绑定；名称和提示按当前语言解析。</summary>
 public sealed record CommandDefinition(
     string Id,
-    string Name,
     string Icon,
-    string Tooltip,
     bool IsVisibleByDefault,
     AppGesture? PrimaryGesture = null,
-    AppGesture? SecondaryGesture = null);
+    AppGesture? SecondaryGesture = null)
+{
+    public string Name => Id switch
+    {
+        "Open" => Strings.Command.Open,
+        "Previous" => Strings.Command.Previous,
+        "Next" => Strings.Command.Next,
+        "Exchange" => Strings.Command.Exchange,
+        "Fit" => Strings.Command.Fit,
+        "ZoomInPreset" => Strings.Command.ZoomInPreset,
+        "ZoomOutPreset" => Strings.Command.ZoomOutPreset,
+        "ZoomInScale" => Strings.Command.ZoomInScale,
+        "ZoomOutScale" => Strings.Command.ZoomOutScale,
+        "ToggleAnalysisView" => Strings.Command.ToggleAnalysis,
+        "ToggleEnhance" => Strings.Command.ToggleEnhance,
+        "SetRating0" => Strings.Command.SetRating(0),
+        "SetRating1" => Strings.Command.SetRating(1),
+        "SetRating2" => Strings.Command.SetRating(2),
+        "SetRating3" => Strings.Command.SetRating(3),
+        "SetRating4" => Strings.Command.SetRating(4),
+        "SetRating5" => Strings.Command.SetRating(5),
+        _ => Id,
+    };
+
+    public string Tooltip => Id switch
+    {
+        "ZoomInPreset" or "ZoomInScale" => Strings.Command.ZoomInTooltip,
+        "ZoomOutPreset" or "ZoomOutScale" => Strings.Command.ZoomOutTooltip,
+        "ToggleAnalysisView" => Strings.Command.ToggleAnalysisTooltip,
+        "SetRating0" => Strings.Format.StarCount(0),
+        "SetRating1" => Strings.Format.StarCount(1),
+        "SetRating2" => Strings.Format.StarCount(2),
+        "SetRating3" => Strings.Format.StarCount(3),
+        "SetRating4" => Strings.Format.StarCount(4),
+        "SetRating5" => Strings.Format.StarCount(5),
+        _ => Name,
+    };
+}
 
 /// <summary>三张可排序表与命令绑定的稳定目录；图标与扩展名只在这里维护，显示名与提示取 <see cref="Strings"/> 文案令牌。</summary>
 public static class SettingsCatalog
@@ -41,63 +93,63 @@ public static class SettingsCatalog
 
     public static ImmutableArray<ExifFieldDefinition> ExifFields { get; } =
     [
-        new("Aperture", Strings.Exif.Aperture, true),
-        new("ExposureTime", Strings.Exif.Shutter, true),
-        new("Iso", Strings.Exif.Iso, true),
-        new("EquivFocalLength", Strings.Exif.EquivFocalLength, true),
-        new("FocalLength", Strings.Exif.FocalLength, false),
-        new("CameraModel", Strings.Exif.CameraModel, false),
-        new("LensModel", Strings.Exif.LensModel, false),
-        new("DateTimeOriginal", Strings.Exif.ShotTime, false),
-        new("ExposureBias", Strings.Exif.ExposureBias, false),
-        new("WhiteBalance", Strings.Exif.WhiteBalance, false),
-        new("Flash", Strings.Exif.Flash, false),
+        new("Aperture", true),
+        new("ExposureTime", true),
+        new("Iso", true),
+        new("EquivFocalLength", true),
+        new("FocalLength", false),
+        new("CameraModel", false),
+        new("LensModel", false),
+        new("DateTimeOriginal", false),
+        new("ExposureBias", false),
+        new("WhiteBalance", false),
+        new("Flash", false),
     ];
 
     public static ImmutableArray<CommandDefinition> Commands { get; } =
     [
-        new("Open", Strings.Command.Open, "\uf6b5", Strings.Command.Open, false,
+        new("Open", "\uf6b5", false,
             Key(GestureKey.N, GestureModifiers.Control),
             Key(GestureKey.O, GestureModifiers.Control)),
-        new("Previous", Strings.Command.Previous, "\uf151", Strings.Command.Previous, true,
+        new("Previous", "\uf151", true,
             Key(GestureKey.Left),
             Mouse(MouseAction.WheelUp)),
-        new("Next", Strings.Command.Next, "\uf152", Strings.Command.Next, true,
+        new("Next", "\uf152", true,
             Key(GestureKey.Right),
             Mouse(MouseAction.WheelDown)),
-        new("Exchange", Strings.Command.Exchange, "\uf5ea", Strings.Command.Exchange, true,
+        new("Exchange", "\uf5ea", true,
             Key(GestureKey.Z),
             Mouse(MouseAction.MiddleClick)),
-        new("Fit", Strings.Command.Fit, "\uf1b2", Strings.Command.Fit, true,
+        new("Fit", "\uf1b2", true,
             Key(GestureKey.D0, GestureModifiers.Control),
             Key(GestureKey.F)),
-        new("ZoomInPreset", Strings.Command.ZoomInPreset, "\ufaac", Strings.Command.ZoomInTooltip, true,
+        new("ZoomInPreset", "\ufaac", true,
             Key(GestureKey.OemPlus, GestureModifiers.Control)),
-        new("ZoomOutPreset", Strings.Command.ZoomOutPreset, "\uf94e", Strings.Command.ZoomOutTooltip, true,
+        new("ZoomOutPreset", "\uf94e", true,
             Key(GestureKey.OemMinus, GestureModifiers.Control)),
-        new("ZoomInScale", Strings.Command.ZoomInScale, "\ufaac", Strings.Command.ZoomInTooltip, false,
+        new("ZoomInScale", "\ufaac", false,
             Mouse(MouseAction.WheelUp, GestureModifiers.Control)),
-        new("ZoomOutScale", Strings.Command.ZoomOutScale, "\uf94e", Strings.Command.ZoomOutTooltip, false,
+        new("ZoomOutScale", "\uf94e", false,
             Mouse(MouseAction.WheelDown, GestureModifiers.Control)),
-        new("ToggleAnalysisView", Strings.Command.ToggleAnalysis, "\ufad2", Strings.Command.ToggleAnalysisTooltip, false),
-        new("ToggleEnhance", Strings.Command.ToggleEnhance, "\uf406", Strings.Command.ToggleEnhance, true,
+        new("ToggleAnalysisView", "\ufad2", false),
+        new("ToggleEnhance", "\uf406", true,
             Key(GestureKey.E)),
-        new("SetRating0", Strings.Command.SetRating(0), "\uf4f4", Strings.Format.StarCount(0), false,
+        new("SetRating0", "\uf4f4", false,
             Key(GestureKey.OemTilde),
             Key(GestureKey.NumPad0)),
-        new("SetRating1", Strings.Command.SetRating(1), "\uf3ea", Strings.Format.StarCount(1), false,
+        new("SetRating1", "\uf3ea", false,
             Key(GestureKey.D1),
             Key(GestureKey.NumPad1)),
-        new("SetRating2", Strings.Command.SetRating(2), "\uf3eb", Strings.Format.StarCount(2), false,
+        new("SetRating2", "\uf3eb", false,
             Key(GestureKey.D2),
             Key(GestureKey.NumPad2)),
-        new("SetRating3", Strings.Command.SetRating(3), "\uf3ec", Strings.Format.StarCount(3), false,
+        new("SetRating3", "\uf3ec", false,
             Key(GestureKey.D3),
             Key(GestureKey.NumPad3)),
-        new("SetRating4", Strings.Command.SetRating(4), "\uf3ed", Strings.Format.StarCount(4), false,
+        new("SetRating4", "\uf3ed", false,
             Key(GestureKey.D4),
             Key(GestureKey.NumPad4)),
-        new("SetRating5", Strings.Command.SetRating(5), "\uf3ee", Strings.Format.StarCount(5), false,
+        new("SetRating5", "\uf3ee", false,
             Key(GestureKey.D5),
             Key(GestureKey.NumPad5)),
     ];

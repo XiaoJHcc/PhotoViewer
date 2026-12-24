@@ -26,40 +26,40 @@ public class FilterBarViewModel : ReactiveObject
     /// <summary>排序方式下拉选项</summary>
     public List<SortOption> SortModes { get; } =
     [
-        new() { DisplayName = Strings.Filter.SortName, Value = SortMode.Name },
-        new() { DisplayName = Strings.Filter.SortDate, Value = SortMode.Date },
-        new() { DisplayName = Strings.Filter.SortSize, Value = SortMode.Size }
+        new() { Value = SortMode.Name },
+        new() { Value = SortMode.Date },
+        new() { Value = SortMode.Size }
     ];
 
     /// <summary>排序方向下拉选项</summary>
     public List<SortOption> SortOrders { get; } =
     [
-        new() { DisplayName = Strings.Filter.OrderAsc, Value = SortOrder.Ascending },
-        new() { DisplayName = Strings.Filter.OrderDesc, Value = SortOrder.Descending }
+        new() { Value = SortOrder.Ascending },
+        new() { Value = SortOrder.Descending }
     ];
 
     /// <summary>星级筛选基础选项（9 项）：首项「全部」表示不限条件，其余条件可多选并按并集命中。</summary>
     public List<RatingFilterOption> RatingFilters { get; } =
     [
-        new() { DisplayName = Strings.Filter.RatingAll, Key = PhotoListProjection.AllRatings },
-        new() { DisplayName = Strings.Filter.RatingNone, Key = "None" },
-        new() { DisplayName = Strings.Filter.RatingOne, Key = "Eq1" },
-        new() { DisplayName = Strings.Filter.RatingTwo, Key = "Eq2" },
-        new() { DisplayName = Strings.Filter.RatingThree, Key = "Eq3" },
-        new() { DisplayName = Strings.Filter.RatingFour, Key = "Eq4" },
-        new() { DisplayName = Strings.Filter.RatingFive, Key = "Eq5" },
-        new() { DisplayName = Strings.Filter.RatingRejected, Key = "Rejected" },
-        new() { DisplayName = Strings.Filter.RatingConflict, Key = "Conflict" },
+        new() { Key = PhotoListProjection.AllRatings },
+        new() { Key = "None" },
+        new() { Key = "Eq1" },
+        new() { Key = "Eq2" },
+        new() { Key = "Eq3" },
+        new() { Key = "Eq4" },
+        new() { Key = "Eq5" },
+        new() { Key = "Rejected" },
+        new() { Key = "Conflict" },
     ];
 
     /// <summary>FILTER-03：桌面端星级筛选快捷区（组内互斥，语义联动覆盖下方多选区）。</summary>
     public IReadOnlyList<RatingQuickFilterOption> DesktopRatingQuickFilters { get; } =
     [
-        new(PhotoListProjection.AllRatings, Strings.Filter.RatingAll, []),
-        new("Gte1", Strings.Filter.RatingGte1, ["Eq1", "Eq2", "Eq3", "Eq4", "Eq5"]),
-        new("Gte2", Strings.Filter.RatingGte2, ["Eq2", "Eq3", "Eq4", "Eq5"]),
-        new("Gte3", Strings.Filter.RatingGte3, ["Eq3", "Eq4", "Eq5"]),
-        new("Gte4", Strings.Filter.RatingGte4, ["Eq4", "Eq5"]),
+        new(PhotoListProjection.AllRatings, []),
+        new("Gte1", ["Eq1", "Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte2", ["Eq2", "Eq3", "Eq4", "Eq5"]),
+        new("Gte3", ["Eq3", "Eq4", "Eq5"]),
+        new("Gte4", ["Eq4", "Eq5"]),
     ];
 
     /// <summary>FILTER-03：桌面端星级筛选多选区（除「全部」外的 8 个独立条件）。</summary>
@@ -315,11 +315,41 @@ public class FilterBarViewModel : ReactiveObject
 /// </summary>
 public class RatingFilterOption
 {
-    public string DisplayName { get; set; } = "";
+    private string? _displayName;
+
+    public string DisplayName
+    {
+        get => _displayName ?? Key switch
+        {
+            PhotoListProjection.AllRatings => Strings.Filter.RatingAll,
+            "None" => Strings.Filter.RatingNone,
+            "Eq1" => Strings.Filter.RatingOne,
+            "Eq2" => Strings.Filter.RatingTwo,
+            "Eq3" => Strings.Filter.RatingThree,
+            "Eq4" => Strings.Filter.RatingFour,
+            "Eq5" => Strings.Filter.RatingFive,
+            "Rejected" => Strings.Filter.RatingRejected,
+            "Conflict" => Strings.Filter.RatingConflict,
+            _ => Key,
+        };
+        set => _displayName = value;
+    }
+
     public string Key { get; set; } = "";
 }
 
 /// <summary>
 /// FILTER-03：桌面端星级筛选快捷预设，对应唯一的基础多选条件集合。
 /// </summary>
-public sealed record RatingQuickFilterOption(string Key, string DisplayName, IReadOnlyList<string> TargetKeys);
+public sealed record RatingQuickFilterOption(string Key, IReadOnlyList<string> TargetKeys)
+{
+    public string DisplayName => Key switch
+    {
+        PhotoListProjection.AllRatings => Strings.Filter.RatingAll,
+        "Gte1" => Strings.Filter.RatingGte1,
+        "Gte2" => Strings.Filter.RatingGte2,
+        "Gte3" => Strings.Filter.RatingGte3,
+        "Gte4" => Strings.Filter.RatingGte4,
+        _ => Key,
+    };
+}

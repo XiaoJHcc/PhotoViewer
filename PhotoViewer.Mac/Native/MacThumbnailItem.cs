@@ -256,6 +256,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         if (loading) _progress.StartAnimation(null);
         else _progress.StopAnimation(null);
         _shake.Hidden = _file.IsShake != true;
+        _shake.AccessibilityLabel = Strings.Rating.CardShake;
         bool conflict = _file.HasRatingConflict;
         var clearSlot = _stars[0];
         clearSlot.Image = MacSymbols.Get(conflict ? MacSymbols.RatingConflict : MacSymbols.RatingClear);
@@ -269,6 +270,9 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         for (int index = 1; index < _stars.Length; index++)
         {
             bool on = index <= _file.Rating;
+            string tooltip = Strings.Format.StarCount(index);
+            _stars[index].ToolTip = tooltip;
+            ((NSView)_stars[index]).AccessibilityLabel = tooltip;
             _stars[index].Image = MacSymbols.Get(on ? MacSymbols.RatingStarFilled : MacSymbols.RatingStar);
             _stars[index].ContentTintColor = MacDesignColors.Argb(on
                 ? DesignTokens.ColorStarOn

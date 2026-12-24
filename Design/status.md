@@ -264,8 +264,8 @@
 | ID | macOS | iOS·iPadOS | Windows | Android |
 |---|---|---|---|---|
 | COPY-01 | 代码核对；主屏、设置（含 SwiftUI 快照）、工具、诊断与报错全收口，移除启动日志句与内部术语 | 代码核对；主屏、设置、工具、诊断与报错全收口 | 代码核对；主屏、设置、工具、诊断与报错全收口，移除 `features.db` 与冗余解释行，待 Windows 实跑 | 代码核对；主屏、设置、工具、诊断与报错全收口，待 Android 实跑 |
-| COPY-02 | 程序化通过；`generate-strings.py --check`（500 令牌 + 58 受护文件）零违规，全端清除「评分」「收纳」「刚体拟合」「canonical」「L1」等禁词 | 程序化通过；同 macOS，双版模拟器构建通过 | 程序化通过；同 macOS，待 Windows 实跑 | 程序化通过；同 macOS，待 Android 实跑 |
+| COPY-02 | 程序化通过；`generate-strings.py --check`（546 令牌 + 62 受护文件）零违规，全端清除「评分」「收纳」「刚体拟合」「canonical」「L1」等禁词 | 程序化通过；同 macOS，双版模拟器构建通过 | 程序化通过；同 macOS，待 Windows 实跑 | 程序化通过；同 macOS，待 Android 实跑 |
 | COPY-03 | 程序化通过；三段式报错、双行失败态、结构化 8 行抖动分析、加载态统一「正在载入…」通过 `CoreContractCheck` / `SettingsDefaultsCheck` | 程序化通过；同 macOS | 程序化通过；同 macOS，待 Windows 实跑 | 程序化通过；同 macOS，待 Android 实跑 |
 | COPY-04 | 程序化通过；源文案零手写中英数空格，`CjkAutoSpacingMode.None` 交由 CoreText 原生 `1/8 em` 留白 | 程序化通过；同 macOS 交由 CoreText 原生 `1/8 em` 留白 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），半角标点全修正，待 Windows 实测 | 代码核对；启动启用 `CjkAutoSpacingMode.ThinSpace`（U+2009），运行时契约通过，待 Android 实测 |
-| COPY-05 | 程序化通过；`Design/strings/`（500 令牌）生成 `Strings.g.cs` + `strings.g.js`，SwiftUI 经 JSON 快照消费，58 受护文件防回流门禁接入任务与 CI | 程序化通过；同 macOS，双版模拟器构建 0 警告 0 错误 | 程序化通过；共享层、主屏、设置与工具页全迁，58 受护文件含 Windows 全部设置与工具页 | 程序化通过；共享层、主屏、设置与工具页全迁 |
-| COPY-06 | 程序化通过；运行时语言解析、复数、整句模板与错误边界通过 `StringCatalogChecks` / `StatusMessageChecks` | 程序化通过；同 macOS | 程序化通过；同 macOS | 程序化通过；同 macOS |
+| COPY-05 | 程序化通过；`Design/strings/`（546 令牌，含 `zh-CN` 与 `en-US`）生成 `Strings.g.cs` + `strings.g.js`，SwiftUI 经 JSON 快照消费，62 受护文件防回流门禁接入任务与 CI | 程序化通过；同 macOS，双版模拟器构建 0 警告 0 错误 | 程序化通过；共享层、主屏、设置与工具页全迁，62 受护文件含 Windows 全部设置与工具页 | 程序化通过；共享层、主屏、设置与工具页全迁 |
+| COPY-06 | 通过；中英文运行时切换、英文单复数、设置持久化与主屏刷新通过 `StringCatalogChecks` 及 `--pv-native-localization` | 程序化通过；语言设置与共享刷新接线 | 程序化通过；语言设置与共享刷新接线 | 程序化通过；语言设置与共享刷新接线 |

@@ -28,5 +28,8 @@
 - 四端设置页、工具页与诊断页全面收口：macOS `MacSettingsUI.swift` / `MacToolsUI.swift` 经由 C# JSON 快照（50 项 `Labels`）消费统一令牌，移除启动弹窗日志提示句；iOS / Android / Windows 同步消除「评分」「收纳」「加载中…」「载入中…」「刚体拟合」「32×32 中心采样」、半角标点与冗余说明行。
 - `Tools/generate-strings.py --check` 新增 **58 个已收口文件的硬编码中文防回流扫描**，接入 `.vscode/tasks.json` 与 CI。
 
-### 阶段 5：多语言包接入（未来按需启动）
-- 新增 `Design/strings/locales/en-US.json`、语言设置项与少量 OS 启动前元数据（`InfoPlist.strings` / `strings.xml` / `Resources.resw`），并在四端与 Web 验证长文案布局测量。
+### 阶段 5：多语言包接入（已完成）
+- 新增完整 `en-US` 语言包与英文单复数；设置页「布局/控制」提供跟随系统、简体中文与 English，选择随统一设置文档持久化，关闭设置后立即刷新主屏。
+- 文案目录、命令、筛选与设置选项按当前语言动态解析；四端刷新原生菜单与文案宽度，Web 支持 `?lang=system|zh-CN|en-US` 及演示面板语言切换。
+- Apple 声明英文/简体中文区域，Android 使用语言资源目录；Windows 沿用安装包双语声明。文件选择器、分析占位与 macOS 星级同步页的遗留硬编码文案同步收口。
+- 双版 `CoreContractCheck`、`SettingsDefaultsCheck`、Windows 双版类型检查、macOS/iOS/Android 标准版构建与 Web 测试通过；macOS 原生 `--pv-native-localization` 专项验证语言草稿隔离、关闭提交、主屏英文刷新与重开恢复。

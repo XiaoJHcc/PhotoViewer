@@ -28,14 +28,17 @@ public enum PerfInfoLevel
 public partial class SettingsViewModel
 {
     /// <summary>性能模式候选项（供四端设置 UI 绑定展示）。</summary>
-    public sealed record PerformanceModeItem(PerformanceMode Value, string DisplayName);
+    public sealed record PerformanceModeItem(PerformanceMode Value)
+    {
+        public string DisplayName => GetPerformanceModeDisplayName(Value);
+    }
 
     /// <summary>性能模式三档列表（顺序固定：节能 / 平衡 / 高性能）。</summary>
     public IReadOnlyList<PerformanceModeItem> PerformanceModes { get; } =
     [
-        new(PerformanceMode.PowerSaver, Strings.Settings.FilePerformanceModePowerSaver),
-        new(PerformanceMode.Balanced, Strings.Settings.FilePerformanceModeBalanced),
-        new(PerformanceMode.HighPerformance, Strings.Settings.FilePerformanceModeHighPerformance),
+        new(PerformanceMode.PowerSaver),
+        new(PerformanceMode.Balanced),
+        new(PerformanceMode.HighPerformance),
     ];
 
     /// <summary>返回性能模式对应的本地化显示名。</summary>

@@ -5,7 +5,7 @@
 数值令牌：`image.hint.*`、`status.*`、`motion.status.*`（见 [tokens.json](../tokens.json)）；文案令牌见 [copy.md](copy.md) 与 [Design/strings/](../strings/catalog.json)。平台实现与差异见 [platforms.md](../platforms.md)，验收状态见 [status.md](../status.md)。
 
 ## STATE-01 加载提示与延迟 · 必须
-- 首屏空态（OPEN-01）：在主图适应区居中显示两行提示；两行各自水平居中，整块垂直居中。最大宽 `image.hint.maxWidth`，左右各留至少 `image.hint.inset`。标题标准版为「PhotoViewer」、AI 版为「PhotoViewer AI」，使用 `image.hint.title.fontSize`、`image.hint.title.lineHeight`与 `color.text.primary` 的基准色；副标题桌面为「点击打开文件 / 拖拽照片到此处」，触屏为「点击打开文件夹 / 长按更多功能」，使用 `image.hint.detail.fontSize`、`image.hint.detail.lineHeight`与 `color.text.secondary` 的基准色。两行均为常规字重，字形使用平台字体；行盒间距取 `image.hint.rowGap`。分隔符「/」取 `color.text.tertiary` 的基准色，两侧各留 `image.hint.separator.gap`，由布局留白，不在文案中插入空格。提示层不拦截主图区的点击或拖入。
+- 首屏空态（OPEN-01）：在主图适应区居中显示两行提示；两行各自水平居中，整块垂直居中。最大宽 `image.hint.maxWidth`，左右各留至少 `image.hint.inset`。标题标准版为「PhotoViewer」、AI 版为「PhotoViewer AI」，使用 `image.hint.title.fontSize`、`image.hint.title.lineHeight`与 `color.text.primary` 的基准色；副标题桌面为「拖拽到此处 / 点击打开文件」，触屏为「点击打开文件夹 / 长按更多功能」，使用 `image.hint.detail.fontSize`、`image.hint.detail.lineHeight`与 `color.text.secondary` 的基准色。两行均为常规字重，字形使用平台字体；行盒间距取 `image.hint.rowGap`。分隔符「/」取 `color.text.tertiary` 的基准色，两侧各留 `image.hint.separator.gap`，由布局留白，不在文案中插入空格。提示层不拦截主图区的点击或拖入。
 - 切图（照片身份变化）到新图上屏之间的延迟只允许下列三种呈现，按延迟能否预知选择，不得用运行时计时临时等待：
 
 | 方案 | 适用 | 表现 |

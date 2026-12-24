@@ -157,11 +157,11 @@ internal sealed class AndroidFilmstripView : RecyclerView
 
     private double? _crossInset;
 
-    /// <summary>可见卡片重绘：后台星级/来源补齐后重读 <see cref="ImageFile.Rating"/> 与冲突态。</summary>
+    /// <summary>可见卡片重绘：后台星级/来源补齐或语言切换后重读 <see cref="ImageFile.Rating"/>、冲突态与读屏文案。</summary>
     internal void RefreshCardStates()
     {
         for (int index = 0; index < ChildCount; index++)
-            if (GetChildAt(index) is AndroidThumbnailCard card) card.Invalidate();
+            if (GetChildAt(index) is AndroidThumbnailCard card) card.RefreshState();
     }
 
     /// <summary>业务筛选结果原子替换后重载列表（不主动居中，[FILM-01]）。</summary>

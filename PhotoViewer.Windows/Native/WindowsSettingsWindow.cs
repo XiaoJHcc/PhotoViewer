@@ -16,7 +16,7 @@ namespace PhotoViewer.Windows.Native;
 internal sealed class WindowsSettingsWindow
 {
     /// <summary>左侧分类：标题与图标键（按导航顺序）。</summary>
-    internal static readonly (string Title, string Key)[] NavigationCategories =
+    internal static (string Title, string Key)[] NavigationCategories =>
     [
         (Strings.Settings.CategoryFile, "File"),
         (Strings.Settings.CategoryControl, "Control"),

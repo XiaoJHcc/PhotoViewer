@@ -8,6 +8,17 @@ namespace PhotoViewer.Mac.Native;
 
 public sealed partial class MacMainWindow
 {
+    /// <summary>重建系统应用菜单与照片右键菜单（启动与语言切换共用，避免残留旧菜单项引用）。</summary>
+    private void RebuildMenus()
+    {
+        _menuChecks.Clear();
+        _menuAvailability.Clear();
+        BuildMenus();
+        _root.Menu = ContextMenu();
+        Photo.Menu = _root.Menu;
+        UpdateMenuChecks();
+    }
+
     /// <summary>系统应用菜单，所有查看操作共享与按钮相同的执行入口。</summary>
     private void BuildMenus()
     {
@@ -15,7 +26,7 @@ public sealed partial class MacMainWindow
         var app = CreateMenu(MacProductInfo.DisplayName);
         app.AddItem(Item(Strings.Menu.Settings, AppleSymbolNames.Menu.Settings, ShowSettings, ","));
         app.AddItem(NSMenuItem.SeparatorItem);
-        app.AddItem(Item($"退出 {MacProductInfo.DisplayName}", AppleSymbolNames.Menu.Quit, () => NSApplication.SharedApplication.Terminate(null), "q"));
+        app.AddItem(Item(Strings.Menu.MacQuit(MacProductInfo.DisplayName), AppleSymbolNames.Menu.Quit, () => NSApplication.SharedApplication.Terminate(null), "q"));
         menu.AddItem(new NSMenuItem(MacProductInfo.DisplayName) { Submenu = app });
         var file = CreateMenu(Strings.Menu.MacFile);
         file.AddItem(Item(Strings.Menu.OpenFile, AppleSymbolNames.Menu.OpenFile, () => _ = OpenPickerAsync(false)));

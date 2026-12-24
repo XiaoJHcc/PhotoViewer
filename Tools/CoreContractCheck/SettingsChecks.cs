@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reactive.Concurrency;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
@@ -50,6 +51,15 @@ internal static class SettingsChecks
             (mHigh.BackgroundParallelism, mHigh.AlongsideP0Depth, mHigh.PreloadForwardCount, mHigh.PreloadBackwardCount, mHigh.VisibleCenterPreloadCount));
 
         var defaults = new AppSettings();
+        var englishJson = SettingsDocumentCodec.Serialize(defaults with { Language = "en-US" });
+        var englishRoundtrip = SettingsDocumentCodec.Read(englishJson, defaults).Settings!;
+        c.Equal("语言偏好文档往返", "en-US", englishRoundtrip.Language);
+        c.True("语言偏好写入设置文档", englishJson.Contains("\"language\": \"en-US\"", StringComparison.Ordinal));
+        c.Equal("缺失语言字段默认跟随系统", StringCatalog.SystemLocalePreference,
+            SettingsDocumentCodec.Read("{\"schemaVersion\":2}", defaults).Settings!.Language);
+        c.Equal("未知语言字段归一为跟随系统", StringCatalog.SystemLocalePreference,
+            SettingsDocumentCodec.Read("{\"schemaVersion\":2,\"language\":\"fr-FR\"}", defaults).Settings!.Language);
+
         var inherited = SettingsDocumentCodec.Read(
             "{\"schemaVersion\":2,\"analysisImmediateCompute\":true}", defaults).Settings!;
         c.True("旧组合开关继承到 CV", inherited.AnalysisImmediateCompute && inherited.AnalysisImmediateCvCompute);

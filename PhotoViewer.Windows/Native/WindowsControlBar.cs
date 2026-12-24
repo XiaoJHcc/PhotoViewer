@@ -1341,6 +1341,18 @@ internal sealed class WindowsControlBar : Grid
             return;
         }
 
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            if (_openTools != null)
+            {
+                ToolTipService.SetToolTip(_exifHost, Strings.Toolbar.ToolsTooltip);
+            }
+
+            ScheduleFileRefresh();
+            ScheduleCommandsRefresh();
+            ScheduleRatingRefresh();
+        }
+
         if ((impact & SettingsChangeImpact.Exif) != 0)
         {
             ScheduleFileRefresh();

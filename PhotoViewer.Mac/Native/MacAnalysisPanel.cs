@@ -122,6 +122,14 @@ internal sealed class MacAnalysisPanel : NSView
         foreach (var preview in _views.Values.OfType<MacDetailPreview>()) preview.ClearHighlight();
     }
 
+    /// <summary>语言切换后刷新共享分析瓦片角标与占位，并立即同步原生视图。</summary>
+    internal void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _presenter.RefreshLocalization();
+        Sync();
+    }
+
     /// <summary>切换当前按压的细节预览瓦片：旧瓦片熄灭，新瓦片点亮；null 表示拖到空白并清除。</summary>
     private void SetPressedPreview(MacDetailPreview? preview)
     {

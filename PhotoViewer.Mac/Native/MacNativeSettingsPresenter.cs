@@ -17,7 +17,7 @@ namespace PhotoViewer.Mac.Native;
 /// 主窗口不受设置窗口生命周期影响。</summary>
 public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
 {
-    private static readonly string[] CategoryNames =
+    private static string[] CategoryNames =>
     [
         Strings.Settings.CategoryFile, Strings.Settings.CategoryControl,
         Strings.Settings.CategoryExif, Strings.Settings.CategoryAi,
@@ -255,6 +255,8 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
             },
             Control = new MacControlStateDto
             {
+                LanguageOptions = settings.LanguageOptions.Select(option => option.DisplayName).ToList(),
+                LanguageIndex = IndexOfLanguage(settings),
                 LayoutModes = settings.LayoutModes.Select(mode => new MacLayoutModeDto
                 {
                     Name = mode.DisplayName, Description = mode.Description,
@@ -326,6 +328,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         FileCacheGroup = Strings.Settings.FileCacheGroup,
         FilePerformanceMode = Strings.Settings.FilePerformanceMode,
         FileCacheMemory = Strings.Settings.FileCacheMemory,
+        LanguageTitle = Strings.Settings.LanguageTitle,
         LayoutGroupTitle = Strings.Settings.LayoutGroupTitle,
         ControlZoomIndicator = Strings.Settings.ControlZoomIndicator,
         ControlCommandsGroup = Strings.Settings.ControlCommandsGroup,
@@ -358,6 +361,15 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
     {
         PerfInfoLevel.Warning => "warning", PerfInfoLevel.Error => "error", _ => "normal",
     };
+
+    private static int IndexOfLanguage(SettingsViewModel settings)
+    {
+        for (int index = 0; index < settings.LanguageOptions.Count; index++)
+        {
+            if (settings.LanguageOptions[index].Value == settings.Language) return index;
+        }
+        return 0;
+    }
 
     /// <summary>布局模式在选项列表中的索引；当前值不在列表里（例如未实现手机形态的平台读到）返回 -1。</summary>
     private static int IndexOfLayoutMode(SettingsViewModel settings, LayoutMode mode)
@@ -494,6 +506,9 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
                     Math.Clamp(value, 0, settings.PerformanceModes.Count - 1)].Value;
                 break;
             case "file.cacheMemoryGB": settings.BitmapCacheMaxMemoryGB = value; break;
+            case "control.language":
+                settings.Language = settings.LanguageOptions[Math.Clamp(value, 0, settings.LanguageOptions.Count - 1)].Value;
+                break;
             case "control.layout": settings.LayoutMode = settings.LayoutModes[Math.Clamp(value, 0, settings.LayoutModes.Count - 1)].Value; break;
             case "control.mapCommand": settings.MapCommandTarget = (AppleMappingTarget)value; break;
             case "control.mapOption": settings.MapOptionTarget = (AppleMappingTarget)value; break;

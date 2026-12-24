@@ -16,6 +16,7 @@ public partial class SettingsViewModel
 {
     private static readonly HashSet<string> PersistedPropertyNames = new(StringComparer.Ordinal)
     {
+        nameof(Language),
         nameof(LayoutMode),
         nameof(ShowNavigationButtons),
         nameof(ShowZoomIndicator),
@@ -40,6 +41,7 @@ public partial class SettingsViewModel
     };
 
     private string? _persistenceStatus;
+    private string? _hotkeyLocale;
 
     /// <summary>
     /// 设置页顶部的一行持久化状态：读取/恢复失败或保存失败时非空（SETTINGS-14）。
@@ -169,6 +171,7 @@ public partial class SettingsViewModel
     {
         return new AppSettings
         {
+            Language = Language,
             LayoutMode = LayoutMode,
             ShowNavigationButtons = ShowNavigationButtons,
             ShowZoomIndicator = ShowZoomIndicator,
@@ -212,6 +215,9 @@ public partial class SettingsViewModel
         BeginPresentationBatch();
         try
         {
+            Language = settings.Language;
+            if (_applyRuntimeSettings)
+                StringCatalog.ApplyLocalePreference(Language);
             LayoutMode = settings.LayoutMode;
             ShowNavigationButtons = settings.ShowNavigationButtons;
             ShowZoomIndicator = settings.ShowZoomIndicator;
@@ -354,8 +360,9 @@ public partial class SettingsViewModel
                 item.SecondaryHotkey))
             .ToImmutableArray();
 
-        // 内容相同保持集合与子项 identity：不 Clear/Add，也不触发集合通知。
-        if (HotkeySettingsEqual(previous, next)) return;
+        // 内容相同且语言未变时保持集合与子项 identity；语言变化需要重建名称和提示。
+        bool localeChanged = !string.Equals(_hotkeyLocale, StringCatalog.CurrentLocale, StringComparison.Ordinal);
+        if (HotkeySettingsEqual(previous, next) && !localeChanged) return;
 
         DetachHotkeyItems(Hotkeys);
 
@@ -369,6 +376,7 @@ public partial class SettingsViewModel
         ReconcileHotkeyItemSubscriptions();
         AttachHotkeyItems(Hotkeys);
 
+        _hotkeyLocale = StringCatalog.CurrentLocale;
         PublishPresentationImpact(
             SettingsChangeImpact.Commands | SettingsChangeImpact.InputBindings);
     }

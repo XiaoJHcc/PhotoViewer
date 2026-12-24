@@ -29,10 +29,11 @@ try FileManager.default.createDirectory(at: output, withIntermediateDirectories:
 var metrics: [Metric] = []
 
 for symbol in symbols {
-    guard let base = NSImage(systemSymbolName: symbol.name, accessibilityDescription: nil) else {
+    guard let raw = NSImage(systemSymbolName: symbol.name, accessibilityDescription: nil) else {
         fputs("missing SF Symbol: \(symbol.id) = \(symbol.name)\n", stderr)
         exit(1)
     }
+    let base = raw.withLocale(Locale(identifier: "en"))
     for pointSize in [18.0, 24.0] {
         guard let configured = base.withSymbolConfiguration(
             NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)

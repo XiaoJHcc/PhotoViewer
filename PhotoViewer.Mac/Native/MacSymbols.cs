@@ -21,6 +21,7 @@ public static class MacSymbols
     public static readonly string PhotoPlaceholder = IconCatalog.Apple(IconCatalog.CommonPhotoPlaceholder);
     /// <summary>胶片卡片抖动图标（FILM-05）。</summary>
     public static readonly string FilmShake = IconCatalog.Apple(IconCatalog.FilmShake);
+    private static readonly NSLocale LatinSymbolLocale = new("en");
     private static readonly Dictionary<string, NSImage> Symbols = new(StringComparer.Ordinal);
     private static readonly Dictionary<(string Name, IntPtr ColorHandle), (NSColor Color, NSImage Image)> TintedSymbols = [];
     /// <summary>取得稳定的系统符号，缺失时显式报告映射问题。</summary>
@@ -28,6 +29,8 @@ public static class MacSymbols
     {
         if (Symbols.TryGetValue(name, out var cached)) return cached;
         var image = NSImage.GetSystemSymbol(name, name) ?? throw new InvalidOperationException($"系统符号不可用：{name}");
+        // 固定拉丁变体（如 textformat 恒为 Aa），避免中文系统自动替换为「格式」等汉字变体（ICON-03）。
+        image = image.GetImage(LatinSymbolLocale) ?? image;
         image.Template = true;
         Symbols.Add(name, image);
         return image;

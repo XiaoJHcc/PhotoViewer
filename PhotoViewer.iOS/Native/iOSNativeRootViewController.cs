@@ -716,6 +716,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     private string ControlSignature()
     {
         var builder = new System.Text.StringBuilder();
+        builder.Append(StringCatalog.CurrentLocale).Append('|');
         builder.Append(_main.Settings.ShowRating ? '1' : '0');
         // 有无当前照片决定命令按钮的可用态（TOOLBAR-09），必须参与比对。
         builder.Append(_main.CurrentFile == null ? '-' : '+');
@@ -875,8 +876,22 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         _pendingSettingsImpact = SettingsChangeImpact.None;
         if (impact == SettingsChangeImpact.None) return;
         if ((impact & (SettingsChangeImpact.Commands | SettingsChangeImpact.InputBindings
-            | SettingsChangeImpact.Exif | SettingsChangeImpact.Rating)) != 0) BuildControls();
-        if ((impact & (SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection)) != 0)
+            | SettingsChangeImpact.Exif | SettingsChangeImpact.Rating | SettingsChangeImpact.Localization)) != 0) BuildControls();
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            _enhanceBusy.Text = Strings.Hint.Computing;
+            _folderUnavailable.RefreshLocalization();
+            _analysisPane.RefreshLocalization();
+            if (_phoneFilter != null) _phoneFilter.AccessibilityLabel = Strings.Filter.TitleFilter;
+            if (_phoneMore != null) _phoneMore.AccessibilityLabel = Strings.Filter.TitleMore;
+            if (_phoneFilterSegment != null) _phoneFilterSegment.AccessibilityLabel = Strings.Filter.TitleFilter;
+            if (_phoneMoreSegment != null) _phoneMoreSegment.AccessibilityLabel = Strings.Filter.TitleMore;
+            UpdateHint();
+#if PHOTOVIEWER_DINO
+            _similarityPane.RefreshLocalization();
+#endif
+        }
+        if ((impact & (SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection | SettingsChangeImpact.Localization)) != 0)
         {
             // 星级显隐等卡片绑定依赖设置：重载一次，位置由胶片栏自身约束，不改变用户滚动偏移。
             _filmstrip.ReloadData();
@@ -884,7 +899,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             _ratingPopup.RevalidateAnchor();
         }
         // 筛选条与分区几何一并刷新；文件格式变化也在这里反映到胶片栏。
-        if ((impact & (SettingsChangeImpact.Layout | SettingsChangeImpact.FileProjection)) != 0) RefreshScreen();
+        if ((impact & (SettingsChangeImpact.Layout | SettingsChangeImpact.FileProjection | SettingsChangeImpact.Localization)) != 0) RefreshScreen();
         else
         {
             Layout();

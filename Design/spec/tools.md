@@ -43,7 +43,7 @@
 
 - 头部：不含扩展名的文件名居中；多格式时紧随其后是格式选择器（TOOLS-04），单格式只显示扩展名标签，不做可点控件。
 - 按元数据分组：组标题 + 圆角卡片，卡片内一行一条标签，行间与卡片边缘用 `exiftable.divider.thickness`分隔线；组与组之间留白。分组顺序沿用解析来源的顺序，同一照片每次打开一致。
-- 行固定 7 列：Tag ID（`exiftable.id.width`）、名称、中文名、值，加三条 `exiftable.divider.thickness`分隔线；三个文本列按 `exiftable.column.ratio`（2:2:3）分配，单元格内边距 `exiftable.cell.paddingX`/ `exiftable.cell.paddingY`。
+- 行固定 7 列：Tag ID（`exiftable.id.width`）、名称、中文名、值，加三条 `exiftable.divider.thickness`分隔线；三个文本列按 `exiftable.column.ratio`（2:2:3）分配，单元格内边距 `exiftable.cell.paddingX`/ `exiftable.cell.paddingY`。非中文语言省略中文名列与对应分隔线（5 列，名称与值按 2:3 分配），并显示原始英文值。
 - 值列最多 `exiftable.value.maxLines`行，超出尾部截断（不裁掉开头）；行高取三列换行后的最大高度再加内边距。
 - 横向不滚动；窗口变窄时文本列收窄、换行增多，ID 列宽不变。Tag ID 用等宽字体。
 - 原生表格分隔线、分组底色与圆角材质可按平台样式（L4），但 7 列几何与 `exiftable.column.ratio` 业务比例不变（手机按 TOOLS-03@android 用 4 个内容列承载同一比例），不因原生材质增加列、分组或操作入口。

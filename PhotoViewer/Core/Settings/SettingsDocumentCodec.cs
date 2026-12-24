@@ -95,6 +95,7 @@ public static class SettingsDocumentCodec
 
         return settings with
         {
+            Language = Design.StringCatalog.NormalizeLocalePreference(settings.Language),
             LayoutMode = Enum.IsDefined(settings.LayoutMode) ? settings.LayoutMode : LayoutMode.Auto,
             FileFormats = NormalizeFileFormats(settings.FileFormats),
             ExifFields = NormalizeExifFields(settings.ExifFields),
@@ -132,6 +133,7 @@ public static class SettingsDocumentCodec
     {
         return defaults with
         {
+            Language = Design.StringCatalog.NormalizeLocalePreference(document.Language ?? defaults.Language),
             LayoutMode = ParseEnum(document.LayoutMode, defaults.LayoutMode),
             ShowNavigationButtons = document.ShowNavigationButtons ?? defaults.ShowNavigationButtons,
             ShowZoomIndicator = document.ShowZoomIndicator ?? defaults.ShowZoomIndicator,
@@ -382,6 +384,7 @@ public static class SettingsDocumentCodec
         return new SettingsDocumentDto
         {
             SchemaVersion = SchemaVersion,
+            Language = settings.Language,
             LayoutMode = settings.LayoutMode.ToString(),
             ShowNavigationButtons = settings.ShowNavigationButtons,
             ShowZoomIndicator = settings.ShowZoomIndicator,

@@ -55,6 +55,8 @@ internal sealed class MacSettingsLabelsDto
     public string FilePerformanceMode { get; set; } = string.Empty;
     /// <summary>文件页：缓存内存上限。</summary>
     public string FileCacheMemory { get; set; } = string.Empty;
+    /// <summary>控制页：语言选择器标题。</summary>
+    public string LanguageTitle { get; set; } = string.Empty;
     /// <summary>控制页：布局模式选择器标题。</summary>
     public string LayoutGroupTitle { get; set; } = string.Empty;
     /// <summary>控制页：缩放时显示指示器开关。</summary>
@@ -178,6 +180,10 @@ internal sealed class MacLayoutModeDto
 /// <summary>控制分页状态。</summary>
 internal sealed class MacControlStateDto
 {
+    /// <summary>界面语言选项。</summary>
+    public List<string> LanguageOptions { get; set; } = [];
+    /// <summary>当前界面语言索引。</summary>
+    public int LanguageIndex { get; set; }
     /// <summary>布局模式列表。</summary>
     public List<MacLayoutModeDto> LayoutModes { get; set; } = [];
     /// <summary>当前布局模式索引。</summary>

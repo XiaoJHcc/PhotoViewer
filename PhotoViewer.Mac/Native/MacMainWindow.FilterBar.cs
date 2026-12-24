@@ -368,10 +368,34 @@ public sealed partial class MacMainWindow
         ((NSView)_orderPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleOrder);
         ((NSView)_orderPopup).AccessibilityValue = new NSString(orderTitle);
         ((NSView)_ratingPopup).AccessibilityLabel = new NSString(Strings.Filter.TitleRating);
-        ((NSView)_ratingPopup).AccessibilityValue = new NSString($"{filter.RatingFilterSelectionText}，{count}");
+        ((NSView)_ratingPopup).AccessibilityValue = new NSString(
+            Strings.Filter.RatingAria(filter.RatingFilterSelectionText, count));
         ((NSView)_capsule).AccessibilityLabel = new NSString(Strings.Filter.TitleFilter);
         ((NSView)_capsule).AccessibilityValue = new NSString(
             Strings.Filter.CapsuleAria(sortTitle, orderTitle, filter.RatingFilterSelectionText, count));
+    }
+
+    private void RefreshFilterLocalization()
+    {
+        var filter = _main.FileVM.FilterBar;
+        var menus = BuildFilterMenus();
+        _sortMenu = menus.Sort;
+        _orderMenu = menus.Order;
+        _ratingMenu = menus.Rating;
+        _capsuleMenu = menus.Capsule;
+        _sortPopup.Menu = _sortMenu;
+        _orderPopup.Menu = _orderMenu;
+        _ratingPopup.Menu = _ratingMenu;
+        _capsule.Menu = _capsuleMenu;
+        _sortWidth = FilterButtonWidth(filter.SortModes.Select(item => item.DisplayName));
+        _orderWidth = FilterButtonWidth(filter.SortOrders.Select(item => item.DisplayName));
+#if PHOTOVIEWER_DINO
+        _similarityToggle.Title = Strings.Menu.Similarity;
+        _similarityToggle.AlternateTitle = Strings.Menu.Similarity;
+        _similarityToggle.ToolTip = Strings.Similarity.ToggleTooltip;
+#endif
+        SyncFilterEntry();
+        UpdateFilterMenuStates();
     }
 
     /// <summary>弹出按钮的标题来自单元格 MenuItem，菜单本身只保留真实选项。</summary>

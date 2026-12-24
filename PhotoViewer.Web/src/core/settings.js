@@ -69,6 +69,7 @@ export function commandDefaultDisplay(form, command) {
 
 export function defaultSettings({ form = "wide" } = {}) {
     return {
+        language: "system",
         layoutMode: "auto",
         showZoomIndicator: true,
         zoomPresets: [12.5, 25, 33.333, 50, 75, 100, 200, 400],

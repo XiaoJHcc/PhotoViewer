@@ -1,4 +1,7 @@
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
+using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Settings;
 
 namespace CoreContractCheck;
 
@@ -20,6 +23,10 @@ internal static class StringCatalogChecks
 
             c.Equal("默认语言解析回退到 zh-CN", "zh-CN", StringCatalog.ResolveLocale("fr-FR"));
             c.Equal("基语言前缀命中 zh-CN", "zh-CN", StringCatalog.ResolveLocale("zh-Hans-CN"));
+            c.Equal("基语言前缀命中 en-US", "en-US", StringCatalog.ResolveLocale("en-GB"));
+            c.Equal("语言偏好归一化", "en-US", StringCatalog.NormalizeLocalePreference("en-GB"));
+            c.Equal("未知语言偏好回退跟随系统", StringCatalog.SystemLocalePreference,
+                StringCatalog.NormalizeLocalePreference("fr-FR"));
             c.Equal("复数格式器输出中文规范计数", "12张", Strings.Format.PhotoCount(12));
             c.Equal("星级格式器输出中文规范星级", "3星", Strings.Format.StarCount(3));
             c.Equal("None 模式不插入窄空格", "缺少XMP元数据，暂不支持新建", Strings.Reason.XmpMissingNoCreate);
@@ -37,6 +44,37 @@ internal static class StringCatalogChecks
             c.Equal("ThinSpace 不影响纯英文产品名", "PhotoViewer AI", Strings.App.NameAi);
             c.Equal("非中文语言不应用中文光学间距", "12张",
                 StringCatalog.ApplyAutoSpacing("12张", "en-US"));
+
+            StringCatalog.CurrentLocale = "en-US";
+            c.Equal("英文界面文案", "Settings", Strings.Settings.Title);
+            c.Equal("英文单数", "1 photo", Strings.Format.PhotoCount(1));
+            c.Equal("英文复数", "12 photos", Strings.Format.PhotoCount(12));
+            c.Equal("英文整句模板", "Unable to open: IMG_0001.HIF (file is invalid or damaged); try again",
+                Strings.Pattern.FailureTargetReasonAdvice(
+                    Strings.Action.OpenFile,
+                    "IMG_0001.HIF",
+                    Strings.Reason.FileCorrupted,
+                    Strings.Advice.Retry));
+            c.Equal("英文不使用中文光学间距", "1 photo", Strings.Format.PhotoCount(1));
+
+            var wheel = AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelUp, GestureModifiers.Control));
+            c.Equal("英文鼠标手势显示", "Ctrl Wheel Up", GestureDisplayText.Format(wheel, AppleMappingConfig.Default));
+            c.Equal("英文空手势显示", "Not Set", GestureDisplayText.Format(null, AppleMappingConfig.Default));
+            var tag = new MetadataTag
+            {
+                TagId = 0x8822,
+                Name = "ExposureProgram",
+                ChineseName = "曝光程序",
+                Value = "Aperture-priority AE",
+                ChineseValue = "A 光圈优先",
+            };
+            c.Equal("英文 EXIF 不返回中文名", null, tag.DisplayChineseName);
+            c.Equal("英文 EXIF 返回原始英文值", "Aperture-priority AE", tag.DisplayValue);
+
+            StringCatalog.CurrentLocale = "zh-CN";
+            c.Equal("中文鼠标手势显示", "Ctrl 滚轮上", GestureDisplayText.Format(wheel, AppleMappingConfig.Default));
+            c.Equal("中文 EXIF 返回中文名", "曝光程序", tag.DisplayChineseName);
+            c.Equal("中文 EXIF 返回中文值", "A 光圈优先", tag.DisplayValue);
         }
         finally
         {

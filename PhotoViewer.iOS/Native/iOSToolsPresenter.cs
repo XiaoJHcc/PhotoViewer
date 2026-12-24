@@ -278,6 +278,7 @@ internal sealed class iOSNativeToolsListViewController : UITableViewController
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
+        Title = Strings.Tools.Title;
         // 只有列表页真的成为可见页时才回到列表态：控制栏直达 EXIF 时列表仍在导航栈底部，不能把共享导航状态改回列表。
         if (ReferenceEquals(NavigationController?.TopViewController, this)) _owner.BackToList();
         TableView.ReloadData();

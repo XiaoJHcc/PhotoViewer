@@ -837,6 +837,24 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
             UiDispatcher.Post(() => ApplySettingsImpact(impact));
             return;
         }
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            _filterBar.Refresh();
+            _enhanceBusy.Text = Strings.Hint.Computing;
+            _folderStatusLabel.Text = StatusMessages.FolderUnavailable;
+            _folderReopenButton.Text = StatusMessages.ReopenFolder;
+            _phoneMoreButton.ContentDescription = Strings.Filter.TitleMore;
+            _phoneExif.ContentDescription = Strings.Toolbar.ExifDetail;
+            UpdateHint();
+            _analysisPresenter.RefreshLocalization();
+            RefreshControlBarContent(true);
+            UpdateRatingControls();
+            _filmstrip.RefreshCardStates();
+#if PHOTOVIEWER_DINO
+            _similarityPane.Refresh();
+#endif
+            RequestLayout();
+        }
         if ((impact & SettingsChangeImpact.Analysis) != 0) _analysisHost.Raise();
         if ((impact & SettingsChangeImpact.Navigator) != 0) UpdateNavigationIndicator();
 #if PHOTOVIEWER_DINO

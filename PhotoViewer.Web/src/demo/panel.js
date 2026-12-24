@@ -4,6 +4,7 @@
  */
 import { el, setText } from "../shell/dom.js";
 import { generateFolder } from "../core/library.js";
+import { getString } from "../strings.g.js";
 
 const WINDOW_PRESETS = [
     { label: "自适应", width: null, height: null },
@@ -84,6 +85,11 @@ export function mountDemoPanel(root, shell) {
         el("option", { value: "col" }, "列"),
         el("option", { value: "phone" }, "手机"));
     layoutSelect.value = settings().layoutMode;
+    const languageSelect = el("select", { class: "pv-demo-select", onchange: (event) => app.updateSettings({ language: event.target.value }) },
+        el("option", { value: "system" }, getString("settings.language.system")),
+        el("option", { value: "zh-CN" }, getString("settings.language.zhCN")),
+        el("option", { value: "en-US" }, getString("settings.language.enUS")));
+    languageSelect.value = settings().language;
 
     const folderList = el("div", { class: "pv-demo-row" });
     const generateCount = el("input", { class: "pv-demo-number", type: "number", min: "1", max: "20000", step: "100", value: 1000 });
@@ -283,6 +289,7 @@ export function mountDemoPanel(root, shell) {
             if (input) input.checked = row.enabled !== false;
         }
         layoutSelect.value = current.layoutMode;
+        languageSelect.value = current.language;
     }
 
     function exportGeometry() {
@@ -318,6 +325,7 @@ export function mountDemoPanel(root, shell) {
             sizeRow,
             customRow,
             field("布局模式", layoutSelect),
+            field(getString("settings.language.title"), languageSelect),
             field("安全区注入", safeSelect),
             safeReadout.node,
         ]),

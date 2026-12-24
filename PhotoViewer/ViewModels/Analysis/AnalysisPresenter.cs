@@ -65,6 +65,7 @@ public sealed class AnalysisPresenter : IDisposable
     /// <summary>当前文件指纹；特征写入通知据此过滤与本图无关的批量入库。</summary>
     private string? _currentFingerprint;
     private float[]? _patchTokens;
+    private ShakeVerdict? _lastShakeVerdict;
     private DecodedImage? _customCosine;   // 用户点击重算的 cosine 图(presenter 所有)
     private DecodedImage? _histogram;      // 当前显示的直方图(presenter 所有,通常也在缓存里)
     private DecodedImage? _histogramComputingSource; // 正在算直方图的源实例;仅用于去重
@@ -380,8 +381,38 @@ public sealed class AnalysisPresenter : IDisposable
         }
         _shakeTile.ShakeField = entry.ShakeField;
         _shakeTile.Background = entry.ShakeField != null ? _host.CurrentFile?.Thumbnail : null;
+        _lastShakeVerdict = entry.ShakeVerdict;
         _shakeTile.ShortLabel = entry.ShakeLabel;
         _shakeTile.Placeholder = entry.ShakeField == null ? Strings.Analysis.StateNotExtracted : null;
+        TilesChanged?.Invoke();
+    }
+
+    /// <summary>语言切换后刷新全部瓦片角标与默认占位，并在面板可见时同步当前状态。</summary>
+    public void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _focusTile.ShortLabel = Strings.Analysis.TileFocus;
+        _centerTile.ShortLabel = Strings.Analysis.TileCenter;
+        _histogramTile.ShortLabel = Strings.Analysis.TileHistogram;
+        _pcaTile.ShortLabel = Strings.Analysis.TileDinoPca;
+        _cosineTile.ShortLabel = FormatCosineLabel(RefGridX, RefGridY);
+        _sharpnessTile.ShortLabel = Strings.Analysis.TileSharpness;
+        _shakeTile.ShortLabel = _lastShakeVerdict is { } verdict
+            ? ShakeClassifier.FormatLabel(verdict)
+            : Strings.Analysis.TileShake;
+        if (_host.AnalysisVisible)
+        {
+            Refresh();
+            return;
+        }
+        if (_sharpnessTile.Source == null) _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        if (_shakeTile.ShakeField == null) _shakeTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        bool hasDino = EditionCapabilities.HasDino;
+        if (hasDino)
+        {
+            if (_pcaTile.Source == null) _pcaTile.Placeholder = Strings.Analysis.StateNotExtracted;
+            if (_cosineTile.Source == null) _cosineTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        }
         TilesChanged?.Invoke();
     }
 
@@ -393,7 +424,7 @@ public sealed class AnalysisPresenter : IDisposable
         CenterCosineBmp = computed.Patches != null ? computed.CenterCosineBmp : baseline.CenterCosineBmp,
         SharpnessBmp = computed.SharpnessBmp ?? baseline.SharpnessBmp,
         ShakeField = computed.ShakeField ?? baseline.ShakeField,
-        ShakeLabel = computed.ShakeField != null ? computed.ShakeLabel : baseline.ShakeLabel,
+        ShakeVerdict = computed.ShakeField != null ? computed.ShakeVerdict : baseline.ShakeVerdict,
         Patches = computed.Patches ?? baseline.Patches,
     };
 
@@ -799,6 +830,7 @@ public sealed class AnalysisPresenter : IDisposable
         _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
         _shakeTile.ShakeField = null;
         _shakeTile.Background = null;
+        _lastShakeVerdict = null;
         _shakeTile.ShortLabel = Strings.Analysis.TileShake;
         _shakeTile.Placeholder = Strings.Analysis.StateNotExtracted;
         AspectRatio = 1.0;

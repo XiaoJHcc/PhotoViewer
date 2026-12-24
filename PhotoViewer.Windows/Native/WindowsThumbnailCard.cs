@@ -768,6 +768,12 @@ internal sealed class WindowsThumbnailCard : Grid
         }
     }
 
+    /// <summary>语言切换后刷新卡片抖动角标等静态读屏文案。</summary>
+    internal void RefreshLocalization()
+    {
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_shakeBadge, Strings.Rating.CardShake);
+    }
+
     /// <summary>把缩略图转成 XAML 位图(读取期间持租约,避免与缓存淘汰竞态)。</summary>
     private static ImageSource? ConvertThumbnail(DecodedImage? thumbnail)
     {

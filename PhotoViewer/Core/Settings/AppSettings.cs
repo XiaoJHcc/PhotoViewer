@@ -7,6 +7,8 @@ namespace PhotoViewer.Core.Settings;
 /// <summary>不可变的运行时设置快照。所有集合均为只读，修改通过 <c>with</c> 生成新快照。</summary>
 public sealed record AppSettings
 {
+    public string Language { get; init; } = Design.StringCatalog.SystemLocalePreference;
+
     public LayoutMode LayoutMode { get; init; } = LayoutMode.Auto;
 
     public bool ShowNavigationButtons { get; init; } = true;
@@ -59,7 +61,8 @@ public sealed record AppSettings
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
 
-        return LayoutMode == other.LayoutMode
+        return string.Equals(Language, other.Language, StringComparison.Ordinal)
+            && LayoutMode == other.LayoutMode
             && ShowNavigationButtons == other.ShowNavigationButtons
             && ShowZoomIndicator == other.ShowZoomIndicator
             && ShowRating == other.ShowRating

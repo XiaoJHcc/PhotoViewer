@@ -104,7 +104,8 @@ internal sealed partial class WindowsMainWindow : Window
     private readonly TextBlock _folderStatusText;
     private readonly Button _folderReopenButton;
     private readonly Border _busyPill;
-    private readonly MenuFlyout _contextMenu;
+    private readonly TextBlock _busyPillText;
+    private MenuFlyout _contextMenu;
     private ToggleMenuFlyoutItem _thumbnailMenuToggle = null!;
     private ToggleMenuFlyoutItem _analysisMenuToggle = null!;
     private ToggleMenuFlyoutItem _controlMenuToggle = null!;
@@ -249,6 +250,14 @@ internal sealed partial class WindowsMainWindow : Window
         // IMAGE-07：增强计算超过门槛才显示“计算中…”药丸，状态由共享会话给出。
         var busyBgColor = WindowsLayout.Token(DesignTokens.ColorImageBusyBackground);
         busyBgColor.A = (byte)Math.Round(255 * DesignTokens.ImageBusySurfaceOpacity);
+        _busyPillText = new TextBlock
+        {
+            Text = Strings.Hint.Computing,
+            FontSize = DesignTokens.ImageBusyFontSize,
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStatusToastForeground)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         _busyPill = new Border
         {
             Width = DesignTokens.ImageBusyWidth,
@@ -260,14 +269,7 @@ internal sealed partial class WindowsMainWindow : Window
             Margin = new Thickness(0, 0, 0, DesignTokens.ImageBusyBottomOffset),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
-            Child = new TextBlock
-            {
-                Text = Strings.Hint.Computing,
-                FontSize = DesignTokens.ImageBusyFontSize,
-                Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStatusToastForeground)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
+            Child = _busyPillText,
         };
 
         // STATE-05：已打开目录持续不可用时的非模态状态，沿用状态提示条的颜色、字号与圆角。
@@ -771,6 +773,19 @@ internal sealed partial class WindowsMainWindow : Window
         if (impact == SettingsChangeImpact.None)
         {
             return;
+        }
+
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            _contextMenu = BuildContextMenu();
+            _root.ContextFlyout = _contextMenu;
+            _filterBar.RefreshLocalization();
+            _busyPillText.Text = Strings.Hint.Computing;
+            _folderStatusText.Text = StatusMessages.FolderUnavailable;
+            _folderReopenButton.Content = StatusMessages.ReopenFolder;
+            _titleBar.RefreshLocalization();
+            UpdateHint();
+            ApplyVisibility();
         }
 
         if ((impact & SettingsChangeImpact.Navigator) != 0)

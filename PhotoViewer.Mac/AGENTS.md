@@ -62,7 +62,7 @@ macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerE
 - 主套件与快照：[NativeAcceptanceRunner](Native/NativeAcceptanceRunner.cs) · [NativeSnapshots](Native/NativeSnapshots.cs) — 真实窗口回归、截屏与共享色卡/方向判定。
 - 主界面分项：[NativeMainLayoutAcceptance](Native/NativeMainLayoutAcceptance.cs) · [NativeToolbarAcceptance](Native/NativeToolbarAcceptance.cs) · [NativeFilmstripAcceptance](Native/NativeFilmstripAcceptance.cs) · [NativeAnalysisAcceptance](Native/NativeAnalysisAcceptance.cs) — 布局、控制栏、胶片栏与分析栏。
 - 面板与交互分项：[NativeToolsAcceptance](Native/NativeToolsAcceptance.cs) · [NativeSimilarityAcceptance](Native/NativeSimilarityAcceptance.cs) · [NativeSettingsAcceptance](Native/NativeSettingsAcceptance.cs) · [NativeInputAcceptance](Native/NativeInputAcceptance.cs) · [NativeFaultAcceptance](Native/NativeFaultAcceptance.cs) — 工具窗、相似面板、设置、输入与失败注入。
-- 双版本与辅助：[NativeEditionAcceptance](Native/NativeEditionAcceptance.cs) · [NativeEditionAnalysisChecks](Native/NativeEditionAnalysisChecks.cs) · [FixturePaths](Native/FixturePaths.cs) · [NativeStorageRefExtensions](Native/NativeStorageRefExtensions.cs) — 往返回归、分析口径增量与素材/存储辅助。
+- 双版本与辅助：[NativeEditionAcceptance](Native/NativeEditionAcceptance.cs) · [NativeEditionAnalysisChecks](Native/NativeEditionAnalysisChecks.cs) · [NativeLocalizationAcceptance](Native/NativeLocalizationAcceptance.cs) · [FixturePaths](Native/FixturePaths.cs) · [NativeStorageRefExtensions](Native/NativeStorageRefExtensions.cs) — 往返回归、分析口径增量、中英文切换与素材/存储辅助。
 
 ## 本模块硬约束
 

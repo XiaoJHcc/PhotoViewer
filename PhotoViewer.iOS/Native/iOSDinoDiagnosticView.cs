@@ -227,6 +227,13 @@ internal sealed class iOSDinoDiagnosticView : UIViewController
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
+        Title = iOSAppCapabilities.DiagnosticName;
+#if PHOTOVIEWER_DINO
+        _patchHeader.Text = Strings.Tools.DiagDinoGridHeader;
+#endif
+        _cvHeader.Text = Strings.Tools.DiagCvGridHeader;
+        _rigidTitle.Text = Strings.Tools.DiagShakeHeader;
+        _presenter.RefreshLocalization();
         Sync();
     }
 

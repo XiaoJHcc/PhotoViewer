@@ -132,6 +132,7 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 |---|---|
 | `--pv-native-layout` / `--pv-native-toolbar` / `--pv-native-filmstrip` | 主屏分区与标题栏、控制栏、胶片栏与筛选菜单 |
 | `--pv-native-analysis` / `--pv-native-similarity` / `--pv-native-tools` / `--pv-native-settings` | 分析栏、相似面板、工具窗口、设置窗口 |
+| `--pv-native-localization` | 语言工作副本隔离、关闭提交英文、主屏刷新与重开恢复（不依赖窗口截图权限） |
 | `--pv-native-input` / `--pv-native-faults` | 主图输入（不加载照片）、失败注入 |
 | `--pv-native-texture-cache` / `--pv-native-batch <JPEG>` / `--pv-native-edition-prepare\|-ai\|-standard` | 纹理缓存（无需素材）、AI 版批量吞吐、双版本往返 |
 
@@ -156,7 +157,7 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 
 运行页面与 Node 单测只需 Node 18+；令牌与图标生成/校验还需 Python 3、fontTools 和 brotli。推到 `main` 后由 `.github/workflows/web-pages.yml` 先跑产物校验与单测，再发布到 GitHub Pages（需在仓库设置中把 Pages 来源设为 GitHub Actions）。
 
-页面参数追加在 `http://localhost:8080/` 后：`?check=all|<模块>` 跑页内行为与静态几何检查并按设计 ID 出报告，`?check=mac` 只跑 mac 配置档；`?demo` 打开窗口外演示面板；`?edition=standard|ai` 选择构建变体（缺省 `ai`，只用于 EDITION 差分验收）；`?platform=mac` 切到 mac 配置档；`?empty` 空态启动，`?folder=<id>` 指定首个文件夹。
+页面参数追加在 `http://localhost:8080/` 后：`?check=all|<模块>` 跑页内行为与静态几何检查并按设计 ID 出报告，`?check=mac` 只跑 mac 配置档；`?demo` 打开窗口外演示面板；`?edition=standard|ai` 选择构建变体（缺省 `ai`，只用于 EDITION 差分验收）；`?platform=mac` 切到 mac 配置档；`?lang=system|zh-CN|en-US` 覆盖界面语言（缺省读取设置并跟随浏览器）；`?empty` 空态启动，`?folder=<id>` 指定首个文件夹。
 
 令牌产物 `PhotoViewer.Web/src/tokens.g.js` 由仓库根生成，不得手改：
 

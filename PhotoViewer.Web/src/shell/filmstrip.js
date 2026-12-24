@@ -1,6 +1,7 @@
 import { el, place, touches } from "./dom.js";
 import { createCard } from "./card.js";
 import { filmEdgeBlurFrames, filmScrollbarRect, visibleRange } from "../core/layout/film.js";
+import { getString } from "../strings.g.js";
 
 const OVERSCAN = 3;
 const POOL_LIMIT = 32;
@@ -16,7 +17,7 @@ export function mountFilmstrip(host, ctx) {
     const scroller = el("div", {
         class: "pv-film-scroll is-x",
         role: "list",
-        "aria-label": "胶片栏",
+        "aria-label": getString("menu.filmstrip"),
         tabindex: "-1",
     });
     const documentLayer = el("div", { class: "pv-film-document" });

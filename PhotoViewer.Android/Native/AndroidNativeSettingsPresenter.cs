@@ -492,6 +492,7 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
     private void BuildControlPage()
     {
         _layoutSection = Section(null,
+            NavigationRow(Strings.Settings.LanguageTitle, null, CurrentLanguageName(), ShowLanguagePicker),
             NavigationRow(Strings.Settings.LayoutGroupTitle, CurrentLayoutModeDescription(), CurrentLayoutModeName(), ShowLayoutModePicker));
         Add(_content, _layoutSection);
         _zoomIndicatorSection = Section(null,
@@ -733,6 +734,28 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
                 value => Settings.AnalysisImmediateCvCompute = value)));
 #endif
     }
+
+    private void ShowLanguagePicker()
+    {
+        var options = Settings.LanguageOptions;
+        var names = options.Select(option => option.DisplayName).ToArray();
+        var builder = new AlertDialog.Builder(_activity);
+        builder.SetTitle(Strings.Settings.LanguageTitle);
+        builder.SetItems(names, (_, args) =>
+        {
+            if (args.Which >= 0 && args.Which < options.Count)
+            {
+                Settings.Language = options[args.Which].Value;
+                BuildPage("control");
+            }
+        });
+        builder.SetNegativeButton(Strings.Dialog.Cancel, (_, _) => { });
+        builder.Show();
+    }
+
+    private string CurrentLanguageName()
+        => Settings.LanguageOptions.FirstOrDefault(option => option.Value == Settings.Language)?.DisplayName
+            ?? Strings.Settings.LanguageSystem;
 
     /// <summary>布局模式选择对话框。</summary>
     private void ShowLayoutModePicker()

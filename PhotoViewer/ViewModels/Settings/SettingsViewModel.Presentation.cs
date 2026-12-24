@@ -20,9 +20,10 @@ public enum SettingsChangeImpact
     FileProjection = 64,
     Analysis = 128,
     Similarity = 256,
+    Localization = 512,
 
     /// <summary>全部区域；供 null/空属性名的“全部属性已变”语义使用。</summary>
-    All = Layout | Navigator | Rating | Exif | Commands | InputBindings | FileProjection | Analysis | Similarity,
+    All = Layout | Navigator | Rating | Exif | Commands | InputBindings | FileProjection | Analysis | Similarity | Localization,
 }
 
 public partial class SettingsViewModel
@@ -45,6 +46,7 @@ public partial class SettingsViewModel
 
         return propertyName switch
         {
+            nameof(Language) => SettingsChangeImpact.Localization,
             nameof(LayoutMode) => SettingsChangeImpact.Layout,
             nameof(ShowNavigationButtons) => SettingsChangeImpact.Layout,
             nameof(ShowZoomIndicator) => SettingsChangeImpact.Navigator,

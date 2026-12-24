@@ -491,6 +491,14 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
     /// <param name="impact">本次设置变化影响的主屏区域。</param>
     private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
     {
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            _focusTile.SetLabel(Strings.Analysis.TileFocus);
+            _centerTile.SetLabel(Strings.Analysis.TileCenter);
+            _presenter.RefreshLocalization();
+            SyncTiles();
+        }
+
         if ((impact & SettingsChangeImpact.Analysis) != 0)
         {
             HostChanged?.Invoke();
@@ -1114,7 +1122,8 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         private readonly Border _outer;
         private readonly Action<double, double> _focus;
         private readonly Action<Rect?> _highlight;
-        private readonly string _label;
+        private readonly TextBlock _labelText;
+        private string _label;
         private double _centerU = 0.5;
         private double _centerV = 0.5;
         private Rect? _frameRect;
@@ -1137,6 +1146,7 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
                 MaxLines = 1,
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            _labelText = labelText;
             var labelHost = new Border
             {
                 Background = AnalysisLabelBackgroundBrush,
@@ -1210,6 +1220,17 @@ internal sealed class WindowsAnalysisPanel : Grid, IAnalysisHost
         public Action? PinToggleRequested { get; set; }
 
         public Action? PinClearRequested { get; set; }
+
+        public void SetLabel(string label)
+        {
+            _label = label;
+            _labelText.Text = label;
+            AutomationProperties.SetName(this, Strings.Analysis.PreviewLabel(label));
+            AutomationProperties.SetItemStatus(this,
+                _isHighlighted ? Strings.Analysis.GreenFrameShown : Strings.Analysis.GreenFrameHidden);
+            AutomationProperties.SetHelpText(this,
+                _isHighlighted ? Strings.Analysis.GreenFrameHelpClear : Strings.Analysis.GreenFrameHelpToggle);
+        }
 
         internal void TogglePinnedFromAutomation() => PinToggleRequested?.Invoke();
 

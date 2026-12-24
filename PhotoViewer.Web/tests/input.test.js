@@ -596,7 +596,7 @@ test("SETTINGS-11：手势文本按平台命名，鼠标手势用语义名", () 
     assert.equal(gestureText("ArrowLeft"), "←");
     assert.equal(gestureText("ArrowRight"), "→");
     assert.equal(gestureText("Ctrl+Digit0"), "Ctrl+0");
-    assert.equal(gestureText("Numpad0"), "小键盘 0");
+    assert.equal(gestureText("Numpad0"), "数字0");
     assert.equal(gestureText("Backquote"), "`");
     assert.equal(gestureText("Minus"), "−");
     assert.equal(gestureText("WheelUp"), "滚轮上");

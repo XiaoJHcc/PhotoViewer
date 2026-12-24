@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PhotoViewer.Core.Database;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
@@ -51,8 +52,13 @@ public static class AnalysisResultCache
         /// <summary>抖动矢量场结构,null 表示未提取 CV。</summary>
         public ShakeField? ShakeField { get; init; }
 
-        /// <summary>抖动判定文字("抖动拖影 / 平移抖动 / …"),始终非空。</summary>
-        public string ShakeLabel { get; init; } = "抖动拖影";
+        /// <summary>抖动判定结论，按当前语言实时格式化为 <see cref="ShakeLabel"/>。</summary>
+        public ShakeVerdict? ShakeVerdict { get; init; }
+
+        /// <summary>抖动判定文字("抖动拖影 / 平移抖动 / …")，按当前语言动态解析。</summary>
+        public string ShakeLabel => ShakeVerdict is { } verdict
+            ? ShakeClassifier.FormatLabel(verdict)
+            : Strings.Analysis.TileShake;
 
         /// <summary>patch token(1024×384),null 表示未提取;用于 cosine 切参考点时重算。</summary>
         public float[]? Patches { get; init; }

@@ -48,6 +48,8 @@ internal static class SettingsPresentationChecks
     {
         c.Equal("空属性名按全部刷新", SettingsChangeImpact.All, SettingsViewModel.GetPresentationImpact(null));
         c.Equal("空字符串按全部刷新", SettingsChangeImpact.All, SettingsViewModel.GetPresentationImpact(string.Empty));
+        c.Equal("语言映射", SettingsChangeImpact.Localization,
+            SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.Language)));
         c.Equal("布局映射", SettingsChangeImpact.Layout,
             SettingsViewModel.GetPresentationImpact(nameof(SettingsViewModel.LayoutMode)));
         c.Equal("上下张开关映射", SettingsChangeImpact.Layout,
@@ -98,7 +100,7 @@ internal static class SettingsPresentationChecks
         var allSingles = SettingsChangeImpact.Layout | SettingsChangeImpact.Navigator
             | SettingsChangeImpact.Rating | SettingsChangeImpact.Exif | SettingsChangeImpact.Commands
             | SettingsChangeImpact.InputBindings | SettingsChangeImpact.FileProjection
-            | SettingsChangeImpact.Analysis | SettingsChangeImpact.Similarity;
+            | SettingsChangeImpact.Analysis | SettingsChangeImpact.Similarity | SettingsChangeImpact.Localization;
         c.Equal("All 覆盖全部单项", allSingles, SettingsChangeImpact.All);
 
         foreach (var name in new[]

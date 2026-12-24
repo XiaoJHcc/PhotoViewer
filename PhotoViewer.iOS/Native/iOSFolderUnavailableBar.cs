@@ -53,6 +53,14 @@ internal sealed class iOSFolderUnavailableBar : UIView
         AddSubview(_button);
     }
 
+    /// <summary>语言切换后刷新状态文案与按钮标题。</summary>
+    internal void RefreshLocalization()
+    {
+        _label.Text = StatusMessages.FolderUnavailable;
+        _button.SetTitle(StatusMessages.ReopenFolder, UIControlState.Normal);
+        SetNeedsLayout();
+    }
+
     /// <summary>只有文字按钮参与命中测试，其余触摸穿透到主图。</summary>
     /// <param name="point">本视图坐标中的点。</param>
     /// <param name="uievent">触发触摸的事件。</param>

@@ -39,16 +39,22 @@ internal static class iOSSymbols
     /// <summary>小档卡片抖动图标（FILM-05）。</summary>
     internal static string FilmShake => IconCatalog.Apple(IconCatalog.FilmShake);
 
+    private static readonly NSLocale LatinSymbolLocale = new("en");
+    private static readonly UIImageConfiguration LatinSymbolConfiguration =
+        UIImageConfiguration.CreateConfiguration(LatinSymbolLocale);
+
     /// <summary>取得系统符号；缺失即显式报告映射问题，不生成空白按钮。</summary>
     /// <param name="name">SF Symbols 名称。</param>
     /// <param name="pointSize">符号点尺寸；0 表示用系统默认配置。</param>
     /// <returns>可用于按钮的模板符号图。</returns>
     public static UIImage Symbol(string name, double pointSize = 0)
     {
-        var image = UIImage.GetSystemImage(name) ?? throw new InvalidOperationException($"系统符号不可用：{name}");
-        if (pointSize <= 0) return image;
-        return image.ApplyConfiguration(UIImageSymbolConfiguration.Create((nfloat)pointSize))
-            ?? throw new InvalidOperationException($"系统符号配置失败：{name}");
+        // 固定拉丁变体（如 textformat 恒为 Aa），避免中文系统自动替换为「格式」等汉字变体（ICON-03）。
+        var config = pointSize <= 0
+            ? LatinSymbolConfiguration
+            : UIImageSymbolConfiguration.Create((nfloat)pointSize).GetConfiguration(LatinSymbolLocale);
+        return UIImage.GetSystemImage(name, config)
+            ?? throw new InvalidOperationException($"系统符号不可用：{name}");
     }
 
     /// <summary>把小图编码成带 sRGB 标签的 PNG，再交 UIImage 管理独立的像素生命周期。</summary>

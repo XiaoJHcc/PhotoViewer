@@ -37,9 +37,26 @@ public static class ExifTableGeometry
     /// <summary>按卡片宽度计算 2:2:3 的三列宽度与各自可用文本宽。</summary>
     /// <param name="cardWidth">卡片（行容器）宽度。</param>
     /// <returns>列宽与文本宽。</returns>
-    public static Columns Compute(double cardWidth)
+    public static Columns Compute(double cardWidth) => Compute(cardWidth, includeChineseColumn: true);
+
+    /// <summary>按卡片宽度计算列宽：含中文名列时为 7 列（2:2:3），不含时为 5 列（2:3）。</summary>
+    /// <param name="cardWidth">卡片（行容器）宽度。</param>
+    /// <param name="includeChineseColumn">是否显示中文名列。</param>
+    /// <returns>列宽与文本宽。</returns>
+    public static Columns Compute(double cardWidth, bool includeChineseColumn)
     {
-        double columns = Math.Max(0, cardWidth - IdColumnWidth - DividerThickness * 3);
+        int dividerCount = includeChineseColumn ? 3 : 2;
+        double columns = Math.Max(0, cardWidth - IdColumnWidth - DividerThickness * dividerCount);
+        if (!includeChineseColumn)
+        {
+            double nameCol = columns * 2 / 5;
+            double valueCol = Math.Max(0, columns - nameCol);
+            return new Columns(nameCol, 0, valueCol,
+                Math.Max(1, nameCol - CellPaddingX * 2),
+                0,
+                Math.Max(1, valueCol - CellPaddingX * 2));
+        }
+
         double unit = columns / 7;
         double nameColumn = unit * 2;
         double chineseColumn = unit * 2;

@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
 using PhotoViewer.Core.Storage;
@@ -211,7 +212,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         try
         {
-            var folder = await FilePicker.PickFolderAsync("选择同步目录");
+            var folder = await FilePicker.PickFolderAsync(Strings.Tools.SyncSelectFolder);
             if (folder is null) return;
             await AddFolderAsync(folder);
         }
@@ -220,7 +221,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
-                ErrorMessage = "选择目录失败：" + StatusMessages.ReasonFor(exception);
+                ErrorMessage = Strings.Tools.SyncSelectFolderFailed(StatusMessages.ReasonFor(exception));
                 PublishStateChanged();
             });
         }
@@ -316,7 +317,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (token.IsCancellationRequested || _disposed) return;
-                ErrorMessage = "扫描失败：" + StatusMessages.ReasonFor(exception);
+                ErrorMessage = Strings.Tools.SyncScanFailed(StatusMessages.ReasonFor(exception));
                 PublishStateChanged();
             });
         }
@@ -430,7 +431,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
-                LastResultText = "已取消（已完成 0 项）";
+                LastResultText = Strings.Tools.SyncCanceled(0);
                 PublishStateChanged();
             });
         }
@@ -440,7 +441,7 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
-                LastResultText = "同步失败：" + StatusMessages.ReasonFor(exception);
+                LastResultText = Strings.Tools.SyncFailed(StatusMessages.ReasonFor(exception));
                 PublishStateChanged();
             });
         }
@@ -648,23 +649,25 @@ public sealed class RatingSyncViewModel : ViewModelBase, IDisposable
     {
         string write = summary.TotalExecutableCount > 0
             ? summary.CreateSidecarCount > 0
-                ? $"待写 {summary.TotalExecutableCount}（含 +XMP {summary.CreateSidecarCount}）"
-                : $"待写 {summary.TotalExecutableCount}"
-            : "无待写项";
-        return $"{write} · 跳过 {summary.SkippedCount} · 冲突 {summary.ConflictSkippedCount}"
-            + $" · 不可写 {summary.UnsupportedOrAmbiguousCount}";
+                ? Strings.Tools.SyncSummaryWriteWithSidecars(summary.TotalExecutableCount, summary.CreateSidecarCount)
+                : Strings.Tools.SyncSummaryWrite(summary.TotalExecutableCount)
+            : Strings.Tools.SyncSummaryNone;
+        return write + Strings.Tools.SyncSummarySuffix(
+            summary.SkippedCount,
+            summary.ConflictSkippedCount,
+            summary.UnsupportedOrAmbiguousCount);
     }
 
     private static string FormatResult(RatingSyncExecutionResult result)
     {
         if (result.WasCanceled)
-            return $"已取消（已完成 {result.SucceededCount} 项）";
+            return Strings.Tools.SyncCanceled(result.SucceededCount);
 
         string completed = result.CreatedSidecarCount > 0
-            ? $"已完成 {result.SucceededCount} 项（新建 {result.CreatedSidecarCount} 个 .xmp）"
-            : $"已完成 {result.SucceededCount} 项";
+            ? Strings.Tools.SyncResultCompletedWithSidecars(result.SucceededCount, result.CreatedSidecarCount)
+            : Strings.Tools.SyncResultCompleted(result.SucceededCount);
         return result.FailedCount > 0
-            ? completed + $"，失败 {result.FailedCount} 项"
+            ? completed + Strings.Tools.SyncResultFailedSuffix(result.FailedCount)
             : completed;
     }
 

@@ -186,6 +186,16 @@ internal sealed class iOSSimilarityPanel : UIView
         Arrange();
     }
 
+    /// <summary>语言切换后刷新占位文案、动作区并重载卡片。</summary>
+    internal void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _notExtracted.Text = Strings.Similarity.EmptyNotExtracted;
+        _noSimilar.Text = Strings.Similarity.EmptyNone;
+        _items = Array.Empty<SimilarityItem>();
+        Refresh();
+    }
+
     /// <summary>从 VM 重新拉取状态并就地刷新：文字直接更新，列表仅在项目集引用变化时重载。</summary>
     internal void Refresh()
     {

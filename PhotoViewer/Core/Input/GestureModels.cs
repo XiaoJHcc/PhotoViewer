@@ -170,14 +170,14 @@ public sealed class MouseGestureEx
 
         string actionName = Action switch
         {
-            MouseAction.LeftClick => "左键",
-            MouseAction.RightClick => "右键",
-            MouseAction.MiddleClick => "中键",
-            MouseAction.XButton1Click => "侧键1",
-            MouseAction.XButton2Click => "侧键2",
-            MouseAction.WheelUp => "滚轮上",
-            MouseAction.WheelDown => "滚轮下",
-            _ => "鼠标"
+            MouseAction.LeftClick => "Left Click",
+            MouseAction.RightClick => "Right Click",
+            MouseAction.MiddleClick => "Middle Click",
+            MouseAction.XButton1Click => "Side 1",
+            MouseAction.XButton2Click => "Side 2",
+            MouseAction.WheelUp => "Wheel Up",
+            MouseAction.WheelDown => "Wheel Down",
+            _ => "Mouse"
         };
 
         parts.Add(actionName);
@@ -232,7 +232,7 @@ public sealed class AppGesture
             return Key.ToDisplayString();
         }
         if (Mouse != null) return Mouse.ToDisplayString(config);
-        return "未设置";
+        return "Not Set";
     }
 }
 

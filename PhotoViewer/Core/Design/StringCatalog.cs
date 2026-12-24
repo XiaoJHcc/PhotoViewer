@@ -28,8 +28,14 @@ public static class StringCatalog
     private const char ThinSpaceChar = '\u2009';
     private static string? _explicitLocale;
 
+    /// <summary>跟随系统语言的设置值。</summary>
+    public const string SystemLocalePreference = "system";
+
     /// <summary>默认回退语言标签。</summary>
     public static string DefaultLocale => GeneratedStringTables.DefaultLocale;
+
+    /// <summary>当前生效语言是否为中文（zh-*）。</summary>
+    public static bool IsChineseLocale => CurrentLocale.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>当前程序集内置支持的语言列表。</summary>
     public static IReadOnlyList<string> SupportedLocales => GeneratedStringTables.SupportedLocales;
@@ -69,6 +75,40 @@ public static class StringCatalog
         }
 
         return GeneratedStringTables.DefaultLocale;
+    }
+
+    /// <summary>归一化设置中的语言偏好；未知语言回退为跟随系统。</summary>
+    public static string NormalizeLocalePreference(string? preference)
+    {
+        if (string.IsNullOrWhiteSpace(preference)) return SystemLocalePreference;
+        string trimmed = preference.Trim();
+        if (trimmed.Equals(SystemLocalePreference, StringComparison.OrdinalIgnoreCase))
+            return SystemLocalePreference;
+
+        foreach (string candidate in GeneratedStringTables.SupportedLocales)
+        {
+            if (candidate.Equals(trimmed, StringComparison.OrdinalIgnoreCase)) return candidate;
+        }
+
+        int dash = trimmed.IndexOf('-');
+        string baseLang = dash > 0 ? trimmed[..dash] : trimmed;
+        foreach (string candidate in GeneratedStringTables.SupportedLocales)
+        {
+            if (candidate.Equals(baseLang, StringComparison.OrdinalIgnoreCase)
+                || candidate.StartsWith(baseLang + "-", StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+
+        return SystemLocalePreference;
+    }
+
+    /// <summary>应用设置中的语言偏好；跟随系统时清除显式语言。</summary>
+    public static void ApplyLocalePreference(string? preference)
+    {
+        string normalized = NormalizeLocalePreference(preference);
+        _explicitLocale = normalized == SystemLocalePreference ? null : normalized;
     }
 
     /// <summary>读取无参数文案令牌并应用平台光学间距。</summary>

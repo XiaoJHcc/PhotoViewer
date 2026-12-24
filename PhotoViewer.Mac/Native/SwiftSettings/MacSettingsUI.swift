@@ -66,6 +66,8 @@ struct SVFileState: Codable {
 
 /// 控制分页状态。
 struct SVControlState: Codable {
+    var languageOptions: [String]
+    var languageIndex: Int
     var layoutModes: [SVLayoutMode]
     var layoutIndex: Int
     var showZoomIndicator: Bool
@@ -114,6 +116,7 @@ struct SVSettingsLabels: Codable {
     var fileCacheGroup: String = ""
     var filePerformanceMode: String = ""
     var fileCacheMemory: String = ""
+    var languageTitle: String = ""
     var layoutGroupTitle: String = ""
     var controlZoomIndicator: String = ""
     var controlCommandsGroup: String = ""
@@ -170,6 +173,7 @@ struct SVState: Codable {
                 cacheMemoryGB: 4,
                 budgetInfo: "", budgetLevel: "normal", cacheCountInfo: "", cacheCountLevel: "normal"),
             control: SVControlState(
+                languageOptions: [], languageIndex: 0,
                 layoutModes: [], layoutIndex: 2, showZoomIndicator: true, hotkeys: [], useAppleKeyboard: true,
                 mappingTargets: [],
                 commandTarget: 1, optionTarget: 2, controlTarget: 1, recordingActive: false),
@@ -874,6 +878,15 @@ struct ControlSettingsPage: View {
     var body: some View {
         Form {
             Section {
+                Picker(selection: vm.bindInt("control.language") { vm.state.control.languageIndex }) {
+                    ForEach(Array(control.languageOptions.enumerated()), id: \.offset) { index, language in
+                        Text(language).tag(index)
+                    }
+                } label: {
+                    Text(labels.languageTitle)
+                }
+                .pickerStyle(.menu)
+
                 Picker(selection: vm.bindInt("control.layout") { vm.state.control.layoutIndex }) {
                     ForEach(Array(control.layoutModes.enumerated()), id: \.offset) { index, mode in
                         Text(mode.name).tag(index)

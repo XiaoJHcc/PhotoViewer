@@ -93,6 +93,8 @@ internal sealed class WindowsTitleBar
     private readonly FontIcon _fullScreenGlyph;
     private readonly FontIcon _maximizeGlyph;
     private bool _visible;
+    private bool _isFullScreen;
+    private bool _isMaximized;
     private double _leadingAvailableWidth = double.NaN;
 
     /// <summary>
@@ -380,6 +382,8 @@ internal sealed class WindowsTitleBar
     /// <param name="isMaximized">呈现器是否最大化</param>
     public void SetWindowState(bool isFullScreen, bool isMaximized)
     {
+        _isFullScreen = isFullScreen;
+        _isMaximized = isMaximized;
         if (isFullScreen)
         {
             Apply(_fullScreenButton, _fullScreenGlyph, WindowsIcons.ExitFullScreenGlyph, Strings.Window.ExitFullScreen);
@@ -398,6 +402,16 @@ internal sealed class WindowsTitleBar
         {
             Apply(_maximizeButton, _maximizeGlyph, WindowsIcons.MaximizeGlyph, Strings.Window.Maximize);
         }
+    }
+
+    /// <summary>语言切换后刷新全部窗口按钮的悬停提示与读屏名。</summary>
+    public void RefreshLocalization()
+    {
+        SetWindowState(_isFullScreen, _isMaximized);
+        ToolTipService.SetToolTip(_minimizeButton, Strings.Window.Minimize);
+        AutomationProperties.SetName(_minimizeButton, Strings.Window.Minimize);
+        ToolTipService.SetToolTip(_closeButton, Strings.Window.Close);
+        AutomationProperties.SetName(_closeButton, Strings.Window.Close);
     }
 
     /// <summary>

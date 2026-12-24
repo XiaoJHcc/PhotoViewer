@@ -2,7 +2,8 @@
   "version": 1,
   "defaultLocale": "zh-CN",
   "locales": [
-    "zh-CN"
+    "zh-CN",
+    "en-US"
   ],
   "guardedFiles": [
     "PhotoViewer/Core/Platform/StatusMessages.cs",
@@ -11,15 +12,19 @@
     "PhotoViewer/Core/Decoding/DeviceCacheCapability.cs",
     "PhotoViewer/ViewModels/Analysis/AnalysisPresenter.cs",
     "PhotoViewer/ViewModels/Analysis/DiagnosticTextFormatter.cs",
+    "PhotoViewer/ViewModels/Analysis/AnalysisTile.cs",
+    "PhotoViewer/ViewModels/Tools/RatingSyncViewModel.cs",
     "PhotoViewer/Core/AI/ShakeClassifier.cs",
     "PhotoViewer/ViewModels/Analysis/DinoDiagnosticPresenter.cs",
     "PhotoViewer/ViewModels/Analysis/CvDiagnosticPresenter.cs",
     "PhotoViewer/Core/Settings/SettingsCatalog.cs",
     "PhotoViewer/ViewModels/Main/PhotoMenuCatalog.cs",
     "PhotoViewer/ViewModels/Main/RatingSourcesViewModel.cs",
+    "PhotoViewer/ViewModels/Main/FolderViewModel.cs",
     "PhotoViewer/ViewModels/Main/File/FilterBarViewModel.cs",
     "PhotoViewer/ViewModels/Main/File/SimilarityPanelViewModel.cs",
     "PhotoViewer/ViewModels/Settings/SettingsViewModel.Layout.cs",
+    "PhotoViewer/ViewModels/Settings/SettingsViewModel.Rating.cs",
     "PhotoViewer/ViewModels/Settings/SettingsViewModel.AI.cs",
     "PhotoViewer/ViewModels/Settings/SettingsViewModel.Persistence.cs",
     "PhotoViewer.Web/src/core/app.js",
@@ -41,6 +46,7 @@
     "PhotoViewer.Web/src/render/decoder.js",
     "PhotoViewer.Mac/Native/MacExifDetailView.cs",
     "PhotoViewer.Mac/Native/MacDiagnosticView.cs",
+    "PhotoViewer.Mac/Native/MacRatingSyncView.cs",
     "PhotoViewer.Mac/Native/MacProductInfo.cs",
     "PhotoViewer.iOS/Native/iOSExifDetailView.cs",
     "PhotoViewer.iOS/Native/iOSDinoDiagnosticView.cs",
@@ -1490,6 +1496,14 @@
       "spec": "TOOLS-01",
       "desc": "macOS 工具菜单：EXIF详情…"
     },
+    "menu.mac.quit": {
+      "group": "menu",
+      "spec": "MENU-06",
+      "desc": "macOS 应用菜单：退出应用",
+      "params": {
+        "app": "string"
+      }
+    },
     "command.open": {
       "group": "command",
       "spec": "TOOLBAR-04",
@@ -2080,6 +2094,29 @@
       },
       "plural": "count"
     },
+    "picker.selectFolderTitle": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "系统图片文件夹选择器标题"
+    },
+    "picker.selectFileTitle": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "系统图片文件选择器标题"
+    },
+    "picker.allImages": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "文件选择器全部图片过滤项"
+    },
+    "picker.formatFile": {
+      "group": "picker",
+      "spec": "OPEN-01",
+      "desc": "文件选择器单格式过滤项",
+      "params": {
+        "format": "string"
+      }
+    },
     "settings.title": {
       "group": "settings",
       "spec": "SETTINGS-01",
@@ -2218,6 +2255,26 @@
       "group": "settings",
       "spec": "SETTINGS-08",
       "desc": "缩放时显示指示器开关"
+    },
+    "settings.language.title": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "界面语言行标题"
+    },
+    "settings.language.system": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "语言选项：跟随系统"
+    },
+    "settings.language.zhCN": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "语言选项：简体中文"
+    },
+    "settings.language.enUS": {
+      "group": "settings",
+      "spec": "SETTINGS-08",
+      "desc": "语言选项：英文"
     },
     "settings.layout.groupTitle": {
       "group": "settings",
@@ -2421,6 +2478,16 @@
       "spec": "SETTINGS-09",
       "desc": "安全修改文件星级说明"
     },
+    "settings.exif.ratingDatabaseWriteMode.fileAndDatabase": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "数据库写入方式：同时写入文件与数据库"
+    },
+    "settings.exif.ratingDatabaseWriteMode.databaseOnly": {
+      "group": "settings",
+      "spec": "SETTINGS-09",
+      "desc": "数据库写入方式：仅写入数据库"
+    },
     "settings.ai.threshold": {
       "group": "settings",
       "spec": "SETTINGS-10",
@@ -2473,6 +2540,96 @@
       "params": {
         "reason": "string"
       }
+    },
+    "tools.sync.addFolder": { "group": "tools", "spec": "TOOLS-07", "desc": "添加同步目录按钮" },
+    "tools.sync.refresh": { "group": "tools", "spec": "TOOLS-07", "desc": "刷新同步目录按钮" },
+    "tools.sync.filterDifferences": { "group": "tools", "spec": "TOOLS-07", "desc": "仅显示差异筛选项" },
+    "tools.sync.filterConflicts": { "group": "tools", "spec": "TOOLS-07", "desc": "仅显示冲突筛选项" },
+    "tools.sync.filterIssues": { "group": "tools", "spec": "TOOLS-07", "desc": "仅显示异常筛选项" },
+    "tools.sync.policyFillMissing": { "group": "tools", "spec": "TOOLS-07", "desc": "冲突策略仅填写缺失星级" },
+    "tools.sync.policyOverwrite": { "group": "tools", "spec": "TOOLS-07", "desc": "冲突策略以标准列覆盖目标" },
+    "tools.sync.policyKeepHigher": { "group": "tools", "spec": "TOOLS-07", "desc": "冲突策略保留较高星级" },
+    "tools.sync.createSidecar": { "group": "tools", "spec": "TOOLS-07", "desc": "无 XMP 时新建 sidecar 开关" },
+    "tools.sync.action": { "group": "tools", "spec": "TOOLS-07", "desc": "执行同步按钮" },
+    "tools.sync.emptyNoMatches": { "group": "tools", "spec": "TOOLS-07", "desc": "无匹配照片空态" },
+    "tools.sync.emptyNoFolder": { "group": "tools", "spec": "TOOLS-07", "desc": "未载入目录空态" },
+    "tools.sync.executing": { "group": "tools", "spec": "TOOLS-07", "desc": "执行中状态" },
+    "tools.sync.scanning": { "group": "tools", "spec": "TOOLS-07", "desc": "扫描中状态" },
+    "tools.sync.photo": { "group": "tools", "spec": "TOOLS-07", "desc": "照片列标题" },
+    "tools.sync.standard": { "group": "tools", "spec": "TOOLS-07", "desc": "标准列选择标题" },
+    "tools.sync.target": { "group": "tools", "spec": "TOOLS-07", "desc": "目标列选择标题" },
+    "tools.sync.remove": { "group": "tools", "spec": "TOOLS-07", "desc": "移除目录按钮" },
+    "tools.sync.removeScope": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "移除指定目录读屏名称",
+      "params": { "name": "string" }
+    },
+    "tools.sync.renamed": { "group": "tools", "spec": "TOOLS-07", "desc": "改名匹配徽标" },
+    "tools.sync.noCaptureTime": { "group": "tools", "spec": "TOOLS-07", "desc": "缺拍摄时间徽标" },
+    "tools.sync.missingRating": { "group": "tools", "spec": "TOOLS-07", "desc": "缺失星级状态" },
+    "tools.sync.issue": { "group": "tools", "spec": "TOOLS-07", "desc": "异常来源状态" },
+    "tools.sync.selectFolder": { "group": "tools", "spec": "TOOLS-07", "desc": "同步目录选择器标题" },
+    "tools.sync.selectFolderFailed": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "目录选择失败",
+      "params": { "reason": "string" }
+    },
+    "tools.sync.scanFailed": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "同步目录扫描失败",
+      "params": { "reason": "string" }
+    },
+    "tools.sync.failed": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "同步执行失败",
+      "params": { "reason": "string" }
+    },
+    "tools.sync.canceled": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "同步取消结果",
+      "params": { "count": "int" }
+    },
+    "tools.sync.summaryWrite": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "待写摘要",
+      "params": { "count": "int" }
+    },
+    "tools.sync.summaryWriteWithSidecars": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "含新建 sidecar 的待写摘要",
+      "params": { "count": "int", "sidecars": "int" }
+    },
+    "tools.sync.summaryNone": { "group": "tools", "spec": "TOOLS-07", "desc": "无待写项摘要" },
+    "tools.sync.summarySuffix": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "跳过冲突与不可写摘要",
+      "params": { "skipped": "int", "conflicts": "int", "unsupported": "int" }
+    },
+    "tools.sync.resultCompleted": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "同步完成结果",
+      "params": { "count": "int" }
+    },
+    "tools.sync.resultCompletedWithSidecars": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "含新建 sidecar 的同步完成结果",
+      "params": { "count": "int", "sidecars": "int" }
+    },
+    "tools.sync.resultFailedSuffix": {
+      "group": "tools",
+      "spec": "TOOLS-07",
+      "desc": "同步失败数量后缀",
+      "params": { "count": "int" }
     },
     "tools.title": {
       "group": "tools",
@@ -2742,6 +2899,94 @@
       "group": "window",
       "spec": "SHELL-06",
       "desc": "桌面标题栏关闭窗口按钮名称"
+    },
+    "input.mouse.left": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标左键显示名"
+    },
+    "input.mouse.right": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标右键显示名"
+    },
+    "input.mouse.middle": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标中键显示名"
+    },
+    "input.mouse.xButton1": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标侧键1显示名"
+    },
+    "input.mouse.xButton2": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标侧键2显示名"
+    },
+    "input.mouse.wheelUp": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标滚轮上显示名"
+    },
+    "input.mouse.wheelDown": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "鼠标滚轮下显示名"
+    },
+    "input.mouse.unknown": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "未知鼠标动作回退显示名"
+    },
+    "input.key.space": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "空格键显示名"
+    },
+    "input.key.enter": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "回车键显示名"
+    },
+    "input.key.backspace": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "退格键显示名"
+    },
+    "input.key.insert": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "插入键显示名"
+    },
+    "input.key.numLock": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "数字锁定键显示名"
+    },
+    "input.key.printScreen": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "截屏键显示名"
+    },
+    "input.key.scrollLock": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "滚动锁定键显示名"
+    },
+    "input.key.pause": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "暂停键显示名"
+    },
+    "input.key.numPad": {
+      "group": "input",
+      "spec": "INPUT-01",
+      "desc": "小键盘按键显示名",
+      "params": {
+        "key": "string"
+      }
     }
   }
 }

@@ -115,8 +115,8 @@ internal static class WindowsSettingsAcceptance
                 "数字键显示文本仍是枚举名");
             Require(WindowsInput.FormatGesture(AppGesture.FromKey(new AppKeyGesture(GestureKey.Oem3))) == "`",
                 "OEM 键显示文本仍是枚举名");
-            Require(WindowsInput.FormatGesture(AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelUp))) == "滚轮上",
-                "滚轮显示文本不是“滚轮上”");
+            Require(WindowsInput.FormatGesture(AppGesture.FromMouse(new MouseGestureEx(MouseAction.WheelUp))) == Strings.Input.MouseWheelUp,
+                "滚轮显示文本与当前语言令牌不一致");
             checks.Add("PASS gesture text: arrows and mouse wheel format");
 
             // 输入闸门改用共享命令表:图标表只负责显示,缺图标不得让已知命令变成不可执行。

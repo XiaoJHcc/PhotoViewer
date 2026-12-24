@@ -364,10 +364,13 @@ internal sealed class AndroidToolsSheetView : FrameLayout
         var name = Text(tag.Name, 11, AndroidUiTheme.TextPrimary);
         name.SetTextIsSelectable(true);
         row.AddView(name, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 2));
-        var chinese = Text(tag.ChineseName ?? "", 11, AndroidUiTheme.TextSecondary);
-        chinese.SetTextIsSelectable(true);
-        row.AddView(chinese, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 2));
-        var value = Text(tag.Value, 12, AndroidUiTheme.TextPrimary);
+        if (StringCatalog.IsChineseLocale)
+        {
+            var chinese = Text(tag.DisplayChineseName ?? "", 11, AndroidUiTheme.TextSecondary);
+            chinese.SetTextIsSelectable(true);
+            row.AddView(chinese, new LinearLayout.LayoutParams(0, LayoutParams.WrapContent, 2));
+        }
+        var value = Text(tag.DisplayValue, 12, AndroidUiTheme.TextPrimary);
         value.SetMaxLines(ExifTableGeometry.ValueMaxLines);
         value.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
         // TOOLS-03：值列可长按选择复制。

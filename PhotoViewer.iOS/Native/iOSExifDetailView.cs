@@ -50,6 +50,12 @@ internal sealed class iOSExifDetailView : UITableViewController
         _onClose = onClose;
     }
 
+    public override void ViewWillAppear(bool animated)
+    {
+        base.ViewWillAppear(animated);
+        Title = Strings.Tools.ExifTitle;
+    }
+
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
@@ -148,15 +154,16 @@ internal sealed class iOSExifDetailView : UITableViewController
     internal static UIMenu BuildCopyMenu(MetadataTag tag)
     {
         var copyValue = UIAction.Create(Strings.Tools.ExifCopyValue, UIImage.GetSystemImage("doc.on.doc"), null, _ =>
-            UIPasteboard.General.String = tag.Value);
+            UIPasteboard.General.String = tag.DisplayValue);
         var copyName = UIAction.Create(Strings.Tools.ExifCopyName, UIImage.GetSystemImage("tag"), null, _ =>
             UIPasteboard.General.String = tag.Name);
         var copyLine = UIAction.Create(Strings.Tools.ExifCopyLine, UIImage.GetSystemImage("list.bullet.rectangle"), null, _ =>
         {
-            string label = string.IsNullOrWhiteSpace(tag.ChineseName)
+            string? chinese = tag.DisplayChineseName;
+            string label = string.IsNullOrWhiteSpace(chinese)
                 ? $"{tag.TagIdHex} {tag.Name}"
-                : $"{tag.TagIdHex} {tag.Name} ({tag.ChineseName})";
-            UIPasteboard.General.String = $"{label}: {tag.Value}";
+                : $"{tag.TagIdHex} {tag.Name} ({chinese})";
+            UIPasteboard.General.String = $"{label}: {tag.DisplayValue}";
         });
         return UIMenu.Create(tag.Name, [copyValue, copyName, copyLine]);
     }
@@ -333,12 +340,13 @@ internal sealed class iOSExifDetailView : UITableViewController
 
         internal void Configure(MetadataTag tag)
         {
-            bool hasChinese = !string.IsNullOrWhiteSpace(tag.ChineseName);
-            _titleLabel.Text = hasChinese ? tag.ChineseName : tag.Name;
+            string? chinese = tag.DisplayChineseName;
+            bool hasChinese = !string.IsNullOrWhiteSpace(chinese);
+            _titleLabel.Text = hasChinese ? chinese : tag.Name;
             _metaLabel.Text = hasChinese ? $"{tag.Name} · {tag.TagIdHex}" : tag.TagIdHex;
-            _valueLabel.Text = tag.Value;
-            AccessibilityLabel = hasChinese ? $"{tag.ChineseName}，{tag.Name}" : tag.Name;
-            AccessibilityValue = tag.Value;
+            _valueLabel.Text = tag.DisplayValue;
+            AccessibilityLabel = hasChinese ? $"{chinese}，{tag.Name}" : tag.Name;
+            AccessibilityValue = tag.DisplayValue;
             AccessibilityHint = Strings.Tools.ExifCopyHint;
         }
     }

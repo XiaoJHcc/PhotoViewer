@@ -62,6 +62,14 @@ internal sealed class MacFolderUnavailableBar : NSView
         AddSubview(_button);
     }
 
+    /// <summary>语言切换后刷新状态文本、按钮文案与读屏名称。</summary>
+    internal void RefreshLocalization()
+    {
+        _label.StringValue = StatusMessages.FolderUnavailable;
+        _button.AttributedTitle = ActionTitle();
+        ((NSView)_button).AccessibilityLabel = StatusMessages.ReopenFolder;
+    }
+
     /// <summary>顶边为原点的布局坐标。</summary>
     public override bool IsFlipped => true;
 

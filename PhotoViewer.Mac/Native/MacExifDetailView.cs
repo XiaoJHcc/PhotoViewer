@@ -136,6 +136,7 @@ internal sealed class MacExifDetailView : NSView
     private List<FormatEntry>? _loadedFormats;
     private bool _loadedLoading;
     private string _loadedBaseName = string.Empty;
+    private string? _loadedLocale;
     private bool _reloaded;
     private bool _pending;
     private bool _disposed;
@@ -267,7 +268,8 @@ internal sealed class MacExifDetailView : NSView
             && ReferenceEquals(viewModel.SelectedFormat, _loadedFormat)
             && ReferenceEquals(viewModel.Formats, _loadedFormats)
             && viewModel.IsLoading == _loadedLoading
-            && string.Equals(viewModel.BaseFileName, _loadedBaseName, StringComparison.Ordinal))
+            && string.Equals(viewModel.BaseFileName, _loadedBaseName, StringComparison.Ordinal)
+            && string.Equals(StringCatalog.CurrentLocale, _loadedLocale, StringComparison.Ordinal))
             return;
         Rebuild(viewModel);
     }
@@ -288,6 +290,7 @@ internal sealed class MacExifDetailView : NSView
             Extension = viewModel.HasMultipleFormats ? null : viewModel.SelectedFormat.Label,
         });
         if (viewModel.IsLoading) _rows.Add(new ExifRow { Kind = ExifRowKind.Loading, Text = Strings.Hint.Loading });
+        bool showChinese = StringCatalog.IsChineseLocale;
         foreach (var group in viewModel.Groups ?? [])
         {
             _rows.Add(new ExifRow { Kind = ExifRowKind.GroupTitle, Text = group.Name });
@@ -299,11 +302,13 @@ internal sealed class MacExifDetailView : NSView
                     Tag = group.Tags[index],
                     FirstInGroup = index == 0,
                     LastInGroup = index == group.Tags.Count - 1,
+                    ShowChineseColumn = showChinese,
                 });
             }
         }
         _tagMetrics = new TagMetrics[_rows.Count];
         _metricsWidth = -1;
+        ((NSView)_table).AccessibilityLabel = Strings.Tools.ExifTitle;
         _table.ReloadData();
         RestoreScroll(origin);
         _loadedGroups = viewModel.Groups;
@@ -311,6 +316,7 @@ internal sealed class MacExifDetailView : NSView
         _loadedFormats = viewModel.Formats;
         _loadedLoading = viewModel.IsLoading;
         _loadedBaseName = viewModel.BaseFileName;
+        _loadedLocale = StringCatalog.CurrentLocale;
         _reloaded = true;
     }
 
@@ -321,8 +327,8 @@ internal sealed class MacExifDetailView : NSView
         texts = new TagText(
             ExifTagCellView.CreateText(tag.TagIdHex, IdFont, IdTextColor, NSLineBreakMode.TruncatingTail, NSTextAlignment.Center),
             ExifTagCellView.CreateText(tag.Name, CellFont, NameColor, NSLineBreakMode.ByWordWrapping, NSTextAlignment.Left),
-            ExifTagCellView.CreateText(tag.ChineseName ?? string.Empty, CellFont, ChineseColor, NSLineBreakMode.ByWordWrapping, NSTextAlignment.Left),
-            ExifTagCellView.CreateText(tag.Value, CellFont, ValueColor, NSLineBreakMode.ByWordWrapping, NSTextAlignment.Left));
+            ExifTagCellView.CreateText(tag.DisplayChineseName ?? string.Empty, CellFont, ChineseColor, NSLineBreakMode.ByWordWrapping, NSTextAlignment.Left),
+            ExifTagCellView.CreateText(tag.DisplayValue, CellFont, ValueColor, NSLineBreakMode.ByWordWrapping, NSTextAlignment.Left));
         _tagTexts[tag] = texts;
         return texts;
     }
@@ -425,11 +431,12 @@ internal sealed class MacExifDetailView : NSView
         if (row < 0 || row >= _tagMetrics.Length) return new TagMetrics(1, 1, 1);
         var metrics = _tagMetrics[row];
         if (metrics.RowHeight > 0) return metrics;
-        var columns = ExifTableGeometry.Compute(Math.Max(1, width - SideMargin * 2));
+        bool showChinese = _rows[row].ShowChineseColumn;
+        var columns = ExifTableGeometry.Compute(Math.Max(1, width - SideMargin * 2), showChinese);
         metrics = new TagMetrics(
             TextHeight(tag.Name, CellFont, columns.NameTextWidth, 0),
-            TextHeight(tag.ChineseName ?? string.Empty, CellFont, columns.ChineseTextWidth, 0),
-            TextHeight(tag.Value, CellFont, columns.ValueTextWidth, ValueMaxLines));
+            showChinese ? TextHeight(tag.DisplayChineseName ?? string.Empty, CellFont, columns.ChineseTextWidth, 0) : 0,
+            TextHeight(tag.DisplayValue, CellFont, columns.ValueTextWidth, ValueMaxLines));
         _tagMetrics[row] = metrics;
         return metrics;
     }
@@ -461,7 +468,7 @@ internal sealed class MacExifDetailView : NSView
                 {
                     cell = new ExifTagCellView(this) { Identifier = TagCellIdentifier };
                 }
-                cell.Configure(row, entry.Tag!);
+                cell.Configure(row, entry.Tag!, entry.ShowChineseColumn);
                 return cell;
         }
     }
@@ -472,12 +479,14 @@ internal sealed class MacExifDetailView : NSView
         private readonly bool _card;
         private readonly bool _first;
         private readonly bool _last;
+        private readonly bool _showChinese;
 
         public ExifRowView(ExifRow entry)
         {
             _card = entry.Kind == ExifRowKind.Tag;
             _first = entry.FirstInGroup;
             _last = entry.LastInGroup;
+            _showChinese = entry.ShowChineseColumn;
         }
 
         public override bool IsFlipped => true;
@@ -499,13 +508,16 @@ internal sealed class MacExifDetailView : NSView
             }
             context?.RestoreGraphicsState();
 
-            var columns = ExifTableGeometry.Compute(cardWidth);
+            var columns = ExifTableGeometry.Compute(cardWidth, _showChinese);
             double dividerX = SideMargin + IdColumnWidth;
             FillColumnDivider(dividerX, height);
             dividerX += DividerThickness + columns.NameColumn;
             FillColumnDivider(dividerX, height);
-            dividerX += DividerThickness + columns.ChineseColumn;
-            FillColumnDivider(dividerX, height);
+            if (_showChinese)
+            {
+                dividerX += DividerThickness + columns.ChineseColumn;
+                FillColumnDivider(dividerX, height);
+            }
             if (!_last)
             {
                 NSColor.Separator.SetFill();
@@ -672,6 +684,7 @@ internal sealed class MacExifDetailView : NSView
     {
         private readonly MacExifDetailView _owner;
         private int _row = -1;
+        private bool _showChinese = true;
         private MetadataTag? _tag;
         private NSAttributedString? _idText;
         private NSAttributedString? _nameText;
@@ -690,10 +703,11 @@ internal sealed class MacExifDetailView : NSView
         internal MetadataTag? Metadata => _tag;
         internal int RowIndex => _row;
 
-        /// <summary>更新所属行与四列文本，并重建绘制用的属性字符串。</summary>
-        public void Configure(int row, MetadataTag tag)
+        /// <summary>更新所属行与文本列，并重建绘制用的属性字符串。</summary>
+        public void Configure(int row, MetadataTag tag, bool showChinese)
         {
             _row = row;
+            _showChinese = showChinese;
             _tag = tag;
             var texts = _owner.TagTextFor(tag);
             _idText = texts.Id;
@@ -703,11 +717,15 @@ internal sealed class MacExifDetailView : NSView
             NeedsDisplay = true;
         }
 
-        /// <summary>标签行的无障碍静态文本值（ID / 名称 / 中文名 / 值）。</summary>
+        /// <summary>标签行的无障碍静态文本值（ID / 名称 / 可选中文名 / 值）。</summary>
         public override NSObject AccessibilityValue
-            => new NSString(_tag == null ? string.Empty : $"{_tag.TagIdHex} {_tag.Name} {_tag.ChineseName} {_tag.Value}");
+            => new NSString(_tag == null
+                ? string.Empty
+                : _showChinese && !string.IsNullOrWhiteSpace(_tag.DisplayChineseName)
+                    ? $"{_tag.TagIdHex} {_tag.Name} {_tag.DisplayChineseName} {_tag.DisplayValue}"
+                    : $"{_tag.TagIdHex} {_tag.Name} {_tag.DisplayValue}");
 
-        /// <summary>把四列文本绘制到与行高缓存相同的矩形中。</summary>
+        /// <summary>把文本列绘制到与行高缓存相同的矩形中。</summary>
         public override void DrawRect(CGRect dirtyRect)
         {
             base.DrawRect(dirtyRect);
@@ -716,7 +734,7 @@ internal sealed class MacExifDetailView : NSView
             const NSStringDrawingOptions options = NSStringDrawingOptions.UsesLineFragmentOrigin | NSStringDrawingOptions.UsesFontLeading;
             if (!_owner.IsSuppressingText(this, ExifTextColumn.Id)) DrawText(_idText, rects.Id, options);
             if (!_owner.IsSuppressingText(this, ExifTextColumn.Name)) DrawText(_nameText, rects.Name, options);
-            if (!_owner.IsSuppressingText(this, ExifTextColumn.Chinese)) DrawText(_chineseText, rects.Chinese, options);
+            if (_showChinese && !_owner.IsSuppressingText(this, ExifTextColumn.Chinese)) DrawText(_chineseText, rects.Chinese, options);
             if (!_owner.IsSuppressingText(this, ExifTextColumn.Value)) DrawText(_valueText, rects.Value, options | NSStringDrawingOptions.TruncatesLastVisibleLine);
         }
 
@@ -733,19 +751,23 @@ internal sealed class MacExifDetailView : NSView
             };
         }
 
-        /// <summary>四列文本矩形（单元格坐标），与高度缓存的测量口径一致。</summary>
+        /// <summary>文本列矩形（单元格坐标），与高度缓存的测量口径一致。</summary>
         internal (CGRect Id, CGRect Name, CGRect Chinese, CGRect Value) TextRects()
         {
             var metrics = _tag == null || _row < 0 ? default : _owner.MetricsForRow(_row, _tag);
-            var columns = ExifTableGeometry.Compute(Math.Max(1, (double)Bounds.Width - SideMargin * 2));
+            var columns = ExifTableGeometry.Compute(Math.Max(1, (double)Bounds.Width - SideMargin * 2), _showChinese);
             double contentHeight = Math.Max(0, (double)Bounds.Height - DividerThickness);
             double idHeight = Math.Ceiling(LineHeight(IdFont));
             var id = new CGRect(SideMargin, (contentHeight - idHeight) / 2, IdColumnWidth, idHeight);
             double x = SideMargin + IdColumnWidth + DividerThickness;
             var name = new CGRect(x + CellPaddingX, CellPaddingY, columns.NameTextWidth, metrics.NameHeight);
             x += columns.NameColumn + DividerThickness;
-            var chinese = new CGRect(x + CellPaddingX, CellPaddingY, columns.ChineseTextWidth, metrics.ChineseHeight);
-            x += columns.ChineseColumn + DividerThickness;
+            CGRect chinese = CGRect.Empty;
+            if (_showChinese)
+            {
+                chinese = new CGRect(x + CellPaddingX, CellPaddingY, columns.ChineseTextWidth, metrics.ChineseHeight);
+                x += columns.ChineseColumn + DividerThickness;
+            }
             var value = new CGRect(x + CellPaddingX, CellPaddingY, columns.ValueTextWidth, metrics.ValueHeight);
             return (id, name, chinese, value);
         }
@@ -758,7 +780,7 @@ internal sealed class MacExifDetailView : NSView
             var point = ConvertPointFromView(theEvent.LocationInWindow, null);
             if (Contains(TextRect(ExifTextColumn.Id), point)) { column = ExifTextColumn.Id; return true; }
             if (Contains(TextRect(ExifTextColumn.Name), point)) { column = ExifTextColumn.Name; return true; }
-            if (Contains(TextRect(ExifTextColumn.Chinese), point)) { column = ExifTextColumn.Chinese; return true; }
+            if (_showChinese && Contains(TextRect(ExifTextColumn.Chinese), point)) { column = ExifTextColumn.Chinese; return true; }
             if (Contains(TextRect(ExifTextColumn.Value), point)) { column = ExifTextColumn.Value; return true; }
             return false;
         }
@@ -772,8 +794,8 @@ internal sealed class MacExifDetailView : NSView
         {
             ExifTextColumn.Id => _tag?.TagIdHex ?? string.Empty,
             ExifTextColumn.Name => _tag?.Name ?? string.Empty,
-            ExifTextColumn.Chinese => _tag?.ChineseName ?? string.Empty,
-            _ => _tag?.Value ?? string.Empty,
+            ExifTextColumn.Chinese => _showChinese ? _tag?.DisplayChineseName ?? string.Empty : string.Empty,
+            _ => _tag?.DisplayValue ?? string.Empty,
         };
 
         /// <summary>指定列的字体。</summary>
@@ -985,6 +1007,7 @@ internal sealed class MacExifDetailView : NSView
         public MetadataTag? Tag { get; init; }
         public bool FirstInGroup { get; init; }
         public bool LastInGroup { get; init; }
+        public bool ShowChineseColumn { get; init; } = true;
         public List<FormatEntry>? Formats { get; init; }
         public int SelectedFormat { get; init; }
         public string? Extension { get; init; }

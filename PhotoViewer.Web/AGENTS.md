@@ -12,6 +12,7 @@ index.html                     # 唯一页面：加载 src/main.js
 package.json                   # type: module；test / serve 脚本，零依赖
 src/
   main.js                      # 启动入口：读查询参数、建 app、挂载各分区组件
+  locale.js                    # 语言引导：查询参数 / 设置 / 浏览器语言 → 共享文案运行时
   tokens.g.js                  # 生成产物（禁手改）：基准令牌与 platformTokens 平台覆盖
   icons.g.js                   # 生成产物（禁手改）：语义 ID → Fluent 码位与 Regular / Filled 状态
   assets/                      # Fluent WOFF2 子集与上游许可证
@@ -53,5 +54,5 @@ tools/subset-icons.py          # 由 Design/icons.json 与共享归一 Fluent TT
 ## 运行与检查
 
 开发命令、VS Code Tasks、令牌生成与无头 Chrome 检查见 [DEV.md#web-参考壳](../DEV.md#web-参考壳)；ES module 必须经本地静态服务打开，`file://` 会被浏览器拦截。
-常用参数：`?check=all` 跑页内检查，`?demo` 打开演示面板，`?edition=standard|ai` 选构建变体，`?platform=mac` 切 mac 配置档。
+常用参数：`?check=all` 跑页内检查，`?demo` 打开演示面板，`?edition=standard|ai` 选构建变体，`?platform=mac` 切 mac 配置档，`?lang=system|zh-CN|en-US` 覆盖界面语言。
 页内规则细节按需查 [Design/spec/](../Design/spec/00-principles.md)，不在本文件复述。

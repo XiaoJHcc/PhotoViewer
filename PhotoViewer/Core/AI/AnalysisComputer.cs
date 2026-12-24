@@ -36,7 +36,7 @@ public static class AnalysisComputer
         // CV 派生层(锐度图 / ShakeField / 刚体拟合 + 判定文字)
         DecodedImage? sharpnessBmp = null;
         ShakeField? shakeField = null;
-        string shakeLabel = "抖动拖影";
+        ShakeVerdict? shakeVerdict = null;
         int cvW = data.CvImageWidth;
         int cvH = data.CvImageHeight;
         double aspect = cvW > 0 && cvH > 0 ? (double)cvW / cvH : 1.0;
@@ -47,8 +47,7 @@ public static class AnalysisComputer
             sharpnessBmp = HeatmapBitmapBuilder.BuildViridis(sharpness, CvGridResult.GridSize, CvGridResult.GridSize);
             shakeField = CvHeatmap.BuildShakeField(data.Cv, diagonal);
             var rigid = CvHeatmap.FitRigidMotion(shakeField);
-            var verdict = ShakeClassifier.Classify(rigid, diagonal);
-            shakeLabel = ShakeClassifier.FormatLabel(verdict);
+            shakeVerdict = ShakeClassifier.Classify(rigid, diagonal);
         }
 
         DecodedImage? pcaBmp = null;
@@ -73,7 +72,7 @@ public static class AnalysisComputer
             CenterCosineBmp = cosineBmp,
             SharpnessBmp = sharpnessBmp,
             ShakeField = shakeField,
-            ShakeLabel = shakeLabel,
+            ShakeVerdict = shakeVerdict,
             Patches = data.Patches,
         };
     }

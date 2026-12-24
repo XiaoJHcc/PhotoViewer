@@ -68,6 +68,14 @@ public static class NativeAcceptanceRunner
                 Environment.ExitCode = 0;
                 return;
             }
+            if (args.Contains("--pv-native-localization"))
+            {
+                await NativeLocalizationAcceptance.RunAsync(window, settings, output);
+                File.Delete(System.IO.Path.Combine(output, "native-smoke-error.txt"));
+                Console.WriteLine("[NativeSmoke] PASS localization");
+                Environment.ExitCode = 0;
+                return;
+            }
             await WaitAsync(() => window.Main.CurrentFile != null && window.Session.Image != null, "首图加载");
             if (args.Contains("--pv-native-batch"))
             {
@@ -235,7 +243,7 @@ public static class NativeAcceptanceRunner
                 || liveHotkey.PrimaryHotkeyText != liveHotkeyTextBefore
                 || mappingNotifications == 0
                 || workingHotkey.PrimaryHotkey is not { } workingGesture
-                || workingHotkey.PrimaryHotkeyText != workingGesture.ToDisplayString(workingMapping))
+                || workingHotkey.PrimaryHotkeyText != GestureDisplayText.Format(workingGesture, workingMapping))
                 throw new InvalidOperationException("设置工作副本提前影响运行时配置或派生显示");
             await settings.CloseWindowAsync();
             await WaitAsync(
@@ -247,7 +255,7 @@ public static class NativeAcceptanceRunner
                 "设置关闭回写未应用运行时配置");
             var liveHotkeyAfter = window.Main.Settings.Hotkeys.FirstOrDefault(item => item.Command == liveHotkey.Command);
             if (liveHotkeyAfter?.PrimaryHotkey is not { } liveGestureAfter
-                || liveHotkeyAfter.PrimaryHotkeyText != liveGestureAfter.ToDisplayString(window.Main.Settings.AppleMapping))
+                || liveHotkeyAfter.PrimaryHotkeyText != GestureDisplayText.Format(liveGestureAfter, window.Main.Settings.AppleMapping))
                 throw new InvalidOperationException("关闭回写后快捷键显示未按设置快照刷新");
             results.Add(new NativeCheck { Check = "settings-working-copy-isolation", JsonRoundTrip = true });
             var snapshot = window.Main.Settings.CreateSnapshot();

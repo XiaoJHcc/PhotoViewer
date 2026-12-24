@@ -6,6 +6,7 @@ using Android.Views;
 using Android.Widget;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
@@ -310,8 +311,9 @@ internal sealed class AndroidControlBar : FrameLayout
     /// <param name="mapping">苹果键盘映射配置。</param>
     /// <returns>读屏文本。</returns>
     internal static string CommandDescription(SettingsViewModel.HotkeyItem hotkey, in AppleMappingConfig mapping)
-        => CommandTooltipText.Format(hotkey.Name, hotkey.PrimaryHotkey?.ToDisplayString(mapping),
-            hotkey.SecondaryHotkey?.ToDisplayString(mapping));
+        => CommandTooltipText.Format(hotkey.Name,
+            hotkey.PrimaryHotkey == null ? null : GestureDisplayText.Format(hotkey.PrimaryHotkey, mapping),
+            hotkey.SecondaryHotkey == null ? null : GestureDisplayText.Format(hotkey.SecondaryHotkey, mapping));
 
     /// <summary>是否评分快捷命令（<c>SetRating0</c>–<c>SetRating5</c>）。</summary>
     /// <param name="command">共享命令标识。</param>

@@ -1,3 +1,5 @@
+import "./locale.js";
+import { getString } from "./strings.g.js";
 import { createTokens } from "./core/tokens.js";
 import { normalizeEdition } from "./core/edition.js";
 import { systemClock } from "./core/clock.js";
@@ -199,6 +201,12 @@ app.on("change", (regions) => {
     render(regions);
 });
 app.on("request-open", ({ kind }) => picker.show(kind));
+app.on("language-change", () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("lang");
+    history.replaceState(null, "", url);
+    queueMicrotask(() => location.reload());
+});
 
 // MENU-01/MENU-03：主图菜单是窗口级入口；桌面右键与手机长按共用同一入口（文件栏/控制栏/分析栏继承同一菜单，菜单内自管键盘）。
 function openMainMenu(x, y) {
@@ -210,7 +218,7 @@ function openMainMenu(x, y) {
         items.push(item);
     }
     menu.open(items, { x, y }, {
-        label: "主图菜单",
+        label: getString("menu.panelLabel"),
         focusFirst: false,
         mobile: app.state.layout.form === "phone",
         onSelect: (id) => app.runMenu(id),

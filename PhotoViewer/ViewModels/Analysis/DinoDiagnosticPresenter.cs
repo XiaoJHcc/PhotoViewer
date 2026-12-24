@@ -47,6 +47,8 @@ public sealed class DinoDiagnosticPresenter : IDisposable
     private DecodedImage? _sharpness;
     private DecodedImage? _pca;
     private DecodedImage? _cosine;
+    private (RigidMotionResult Fit, float Diagonal)? _lastRigid;
+    private bool _hasLoadedFile;
     private bool _disposed;
 
     /// <summary>瓦片列表:原图缩略图 / PCA-RGB / Cosine 相似度 / 锐度 / 抖动拖影矢量。</summary>
@@ -255,7 +257,8 @@ public sealed class DinoDiagnosticPresenter : IDisposable
             float diagonal = MathF.Sqrt((float)cvW * cvW + (float)cvH * cvH);
             sharpness = HeatmapBitmapBuilder.BuildViridis(CvHeatmap.BuildSharpness(cv), CvGridPixels, CvGridPixels);
             var shakeField = CvHeatmap.BuildShakeField(cv, diagonal);
-            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(CvHeatmap.FitRigidMotion(shakeField), diagonal);
+            var rigidFit = CvHeatmap.FitRigidMotion(shakeField);
+            var rigidText = DiagnosticTextFormatter.FormatRigidMotion(rigidFit, diagonal);
 
             int rx = PatchGridPixels / 2;
             int ry = PatchGridPixels / 2;
@@ -291,6 +294,9 @@ public sealed class DinoDiagnosticPresenter : IDisposable
                 SwapCosine(cosine);
                 _shakeTile.ShakeField = shakeField;
                 _cosineTile.Caption = Strings.Tools.DiagTileCosine(rx, ry);
+                _cosineTile.ShortLabel = _cosineTile.Caption;
+                _lastRigid = (rigidFit, diagonal);
+                _hasLoadedFile = true;
                 RigidMotionText = rigidText;
                 Status = file.Name;
                 IsBusy = false;
@@ -361,6 +367,25 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         if (old != null) UiDispatcher.Post(old.Dispose);
     }
 
+    /// <summary>语言切换后刷新瓦片标题、占位与刚体分析文本。</summary>
+    public void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _thumbnailTile.ShortLabel = _thumbnailTile.Caption = Strings.Tools.DiagTileThumbnail;
+        _pcaTile.ShortLabel = _pcaTile.Caption = Strings.Tools.DiagTilePca;
+        _cosineTile.ShortLabel = _cosineTile.Caption = Strings.Tools.DiagTileCosine(RefGridX, RefGridY);
+        _sharpnessTile.ShortLabel = _sharpnessTile.Caption = Strings.Tools.DiagTileSharpness;
+        _shakeTile.ShortLabel = _shakeTile.Caption = Strings.Tools.DiagTileShake;
+        if (_sharpnessTile.Source == null) _sharpnessTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        if (_pcaTile.Source == null) _pcaTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        if (_cosineTile.Source == null) _cosineTile.Placeholder = Strings.Analysis.StateNotExtracted;
+        RigidMotionText = _lastRigid is { } rigid
+            ? DiagnosticTextFormatter.FormatRigidMotion(rigid.Fit, rigid.Diagonal)
+            : Strings.Tools.DiagStatusNotLoaded;
+        if (!_hasLoadedFile && !IsBusy) Status = Strings.Tools.DiagStatusNotLoaded;
+        Changed?.Invoke();
+    }
+
     /// <summary>UI 线程清空全部瓦片与文本;presenter 拥有的位图显式归还。</summary>
     private void ClearAll(string status)
     {
@@ -369,6 +394,8 @@ public sealed class DinoDiagnosticPresenter : IDisposable
         SwapPca(null);
         SwapCosine(null);
         _shakeTile.ShakeField = null;
+        _lastRigid = null;
+        _hasLoadedFile = false;
         RigidMotionText = Strings.Tools.DiagStatusNotLoaded;
         _patchTokens = null;
         CrosshairU = null;

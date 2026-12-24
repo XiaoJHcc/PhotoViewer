@@ -311,9 +311,36 @@ internal sealed class WindowsSimilarityPanel : Grid
     /// <param name="impact">本次设置变化影响的主屏区域。</param>
     private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
     {
+        if ((impact & SettingsChangeImpact.Localization) != 0)
+        {
+            _unindexedPlaceholder.Text = Strings.Similarity.EmptyNotExtracted;
+            _fullPlaceholder.Text = Strings.Similarity.EmptyNone;
+            Refresh();
+            if (_repeater is { } localizedRepeater)
+            {
+                RefreshCardLocalization(localizedRepeater);
+            }
+        }
+
         if ((impact & SettingsChangeImpact.Rating) != 0 && _repeater is { } repeater)
         {
             RefreshCardRatingVisibility(repeater);
+        }
+    }
+
+    /// <summary>递归刷新已实现卡片的本地化读屏文案。</summary>
+    private static void RefreshCardLocalization(DependencyObject container)
+    {
+        if (container is WindowsThumbnailCard card)
+        {
+            card.RefreshLocalization();
+            return;
+        }
+
+        int children = VisualTreeHelper.GetChildrenCount(container);
+        for (int index = 0; index < children; index++)
+        {
+            RefreshCardLocalization(VisualTreeHelper.GetChild(container, index));
         }
     }
 

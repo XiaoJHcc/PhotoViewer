@@ -176,9 +176,12 @@ internal sealed class AndroidFilterBar : FrameLayout
         Refresh();
     }
 
-    /// <summary>同步共享筛选状态到控件（含激活态蓝玻璃/图标与已展开菜单勾选状态）。</summary>
+    /// <summary>同步共享筛选状态到控件（含激活态蓝玻璃/图标、本地化读屏描述与已展开菜单勾选状态）。</summary>
     internal void Refresh()
     {
+        _filterButton.ContentDescription = Strings.Filter.TitleFilter;
+        _combo.First.ContentDescription = Strings.Filter.TitleFilter;
+        _combo.Second.ContentDescription = Strings.Filter.TitleMore;
         var filter = _main.FileVM.FilterBar;
         string? singleKey = null;
         int activeCount = 0;

@@ -133,7 +133,8 @@ internal static class ExifMetadataGrouper
                 TagId = tag.Type,
                 Name = tagName,
                 ChineseName = ExifChinese.GetChineseName(tagName),
-                Value = chineseValue ?? desc
+                Value = desc,
+                ChineseValue = chineseValue
             });
         }
         return group;

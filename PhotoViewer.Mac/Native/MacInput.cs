@@ -1,6 +1,8 @@
 using AppKit;
 using PhotoViewer.Apple;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Mac.Native;
@@ -57,7 +59,7 @@ public static class MacInput
     /// <returns>用户可读的快捷键文本。</returns>
     public static string FormatGesture(AppGesture? gesture, SettingsViewModel settings)
     {
-        if (gesture == null) return "未设置";
+        if (gesture == null) return Strings.Settings.HotkeyUnset;
         GestureModifiers modifiers = gesture.Key?.Modifiers ?? gesture.Mouse?.Modifiers ?? GestureModifiers.None;
         var parts = new List<string>();
         foreach (var modifier in new[] { GestureModifiers.Control, GestureModifiers.Alt, GestureModifiers.Shift, GestureModifiers.Meta })
@@ -76,12 +78,7 @@ public static class MacInput
                 : ModifierSymbol(modifier);
             if (!parts.Contains(symbol)) parts.Add(symbol);
         }
-        string key = gesture.Key is { } keyboard ? KeyLabel(keyboard.Key) : gesture.Mouse!.Action switch
-        {
-            MouseAction.LeftClick => "左键", MouseAction.RightClick => "右键", MouseAction.MiddleClick => "中键",
-            MouseAction.XButton1Click => "侧键 1", MouseAction.XButton2Click => "侧键 2",
-            MouseAction.WheelUp => "滚轮上", MouseAction.WheelDown => "滚轮下", _ => throw new InvalidOperationException("未知鼠标动作"),
-        };
+        string key = gesture.Key is { } keyboard ? KeyLabel(keyboard.Key) : GestureDisplayText.MouseActionLabel(gesture.Mouse!.Action);
         return string.Concat(parts) + (gesture.Mouse != null && parts.Count > 0 ? " " : "") + key;
     }
 
@@ -97,18 +94,18 @@ public static class MacInput
     {
         string name = key.ToString();
         if (name.Length == 2 && name[0] == 'D' && char.IsDigit(name[1])) return name[1..];
-        if (name.StartsWith("NumPad", StringComparison.Ordinal)) return "数字 " + name[6..];
+        if (name.StartsWith("NumPad", StringComparison.Ordinal)) return Strings.Input.KeyNumPad(name[6..]);
         return key switch
         {
             GestureKey.Left => "←", GestureKey.Right => "→", GestureKey.Up => "↑", GestureKey.Down => "↓",
             GestureKey.Return or GestureKey.Enter => "↩", GestureKey.Tab => "⇥", GestureKey.Back => "⌫",
-            GestureKey.Delete => "⌦", GestureKey.Escape => "⎋", GestureKey.Space => "空格",
+            GestureKey.Delete => "⌦", GestureKey.Escape => "⎋", GestureKey.Space => Strings.Input.KeySpace,
             GestureKey.OemPlus => "=", GestureKey.OemMinus => "−", GestureKey.OemTilde => "\u0060",
             GestureKey.OemComma => ",", GestureKey.OemPeriod => ".", GestureKey.OemQuestion => "/",
             GestureKey.OemSemicolon => ";", GestureKey.OemQuotes => "'", GestureKey.OemOpenBrackets => "[",
             GestureKey.OemCloseBrackets => "]", GestureKey.OemPipe => "\\",
-            GestureKey.Add => "数字 +", GestureKey.Subtract => "数字 −", GestureKey.Multiply => "数字 ×",
-            GestureKey.Divide => "数字 /", GestureKey.Decimal => "数字 .", _ => name,
+            GestureKey.Add => Strings.Input.KeyNumPad("+"), GestureKey.Subtract => Strings.Input.KeyNumPad("−"), GestureKey.Multiply => Strings.Input.KeyNumPad("×"),
+            GestureKey.Divide => Strings.Input.KeyNumPad("/"), GestureKey.Decimal => Strings.Input.KeyNumPad("."), _ => name,
         };
     }
 }

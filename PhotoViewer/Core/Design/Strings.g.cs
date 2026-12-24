@@ -579,6 +579,8 @@ public static partial class Strings
         public static string MacActions => StringCatalog.Get("menu.mac.actions");
         /// <summary>menu.mac.exifDetails (TOOLS-01)：macOS 工具菜单：EXIF详情…</summary>
         public static string MacExifDetails => StringCatalog.Get("menu.mac.exifDetails");
+        /// <summary>menu.mac.quit (MENU-06)：macOS 应用菜单：退出应用</summary>
+        public static string MacQuit(string app) => StringCatalog.Format("menu.mac.quit", ("app", app));
     }
 
     public static class Command
@@ -819,6 +821,14 @@ public static partial class Strings
         public static string OpenFileTitle => StringCatalog.Get("picker.openFileTitle");
         /// <summary>picker.folderItemCount (OPEN-01)：Web 选择器文件夹项数读屏标签</summary>
         public static string FolderItemCount(string folder, int count) => StringCatalog.FormatPlural("picker.folderItemCount", count, ("folder", folder), ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>picker.selectFolderTitle (OPEN-01)：系统图片文件夹选择器标题</summary>
+        public static string SelectFolderTitle => StringCatalog.Get("picker.selectFolderTitle");
+        /// <summary>picker.selectFileTitle (OPEN-01)：系统图片文件选择器标题</summary>
+        public static string SelectFileTitle => StringCatalog.Get("picker.selectFileTitle");
+        /// <summary>picker.allImages (OPEN-01)：文件选择器全部图片过滤项</summary>
+        public static string AllImages => StringCatalog.Get("picker.allImages");
+        /// <summary>picker.formatFile (OPEN-01)：文件选择器单格式过滤项</summary>
+        public static string FormatFile(string format) => StringCatalog.Format("picker.formatFile", ("format", format));
     }
 
     public static class Settings
@@ -873,6 +883,14 @@ public static partial class Strings
         public static string FileCacheOverDevice => StringCatalog.Get("settings.file.cache.overDevice");
         /// <summary>settings.control.zoomIndicator (SETTINGS-08)：缩放时显示指示器开关</summary>
         public static string ControlZoomIndicator => StringCatalog.Get("settings.control.zoomIndicator");
+        /// <summary>settings.language.title (SETTINGS-08)：界面语言行标题</summary>
+        public static string LanguageTitle => StringCatalog.Get("settings.language.title");
+        /// <summary>settings.language.system (SETTINGS-08)：语言选项：跟随系统</summary>
+        public static string LanguageSystem => StringCatalog.Get("settings.language.system");
+        /// <summary>settings.language.zhCN (SETTINGS-08)：语言选项：简体中文</summary>
+        public static string LanguageZhCN => StringCatalog.Get("settings.language.zhCN");
+        /// <summary>settings.language.enUS (SETTINGS-08)：语言选项：英文</summary>
+        public static string LanguageEnUS => StringCatalog.Get("settings.language.enUS");
         /// <summary>settings.layout.groupTitle (SETTINGS-08)：布局模式行标题</summary>
         public static string LayoutGroupTitle => StringCatalog.Get("settings.layout.groupTitle");
         /// <summary>settings.layout.rowName (SETTINGS-08)：布局模式：上下</summary>
@@ -949,6 +967,10 @@ public static partial class Strings
         public static string ExifSafeRating => StringCatalog.Get("settings.exif.safeRating");
         /// <summary>settings.exif.safeRatingSubtitle (SETTINGS-09)：安全修改文件星级说明</summary>
         public static string ExifSafeRatingSubtitle => StringCatalog.Get("settings.exif.safeRatingSubtitle");
+        /// <summary>settings.exif.ratingDatabaseWriteMode.fileAndDatabase (SETTINGS-09)：数据库写入方式：同时写入文件与数据库</summary>
+        public static string ExifRatingDatabaseWriteModeFileAndDatabase => StringCatalog.Get("settings.exif.ratingDatabaseWriteMode.fileAndDatabase");
+        /// <summary>settings.exif.ratingDatabaseWriteMode.databaseOnly (SETTINGS-09)：数据库写入方式：仅写入数据库</summary>
+        public static string ExifRatingDatabaseWriteModeDatabaseOnly => StringCatalog.Get("settings.exif.ratingDatabaseWriteMode.databaseOnly");
         /// <summary>settings.ai.threshold (SETTINGS-10)：相似度阈值项</summary>
         public static string AiThreshold => StringCatalog.Get("settings.ai.threshold");
         /// <summary>settings.ai.maxResults (SETTINGS-10)：相似聚类最多数量项</summary>
@@ -973,6 +995,76 @@ public static partial class Strings
 
     public static class Tools
     {
+        /// <summary>tools.sync.addFolder (TOOLS-07)：添加同步目录按钮</summary>
+        public static string SyncAddFolder => StringCatalog.Get("tools.sync.addFolder");
+        /// <summary>tools.sync.refresh (TOOLS-07)：刷新同步目录按钮</summary>
+        public static string SyncRefresh => StringCatalog.Get("tools.sync.refresh");
+        /// <summary>tools.sync.filterDifferences (TOOLS-07)：仅显示差异筛选项</summary>
+        public static string SyncFilterDifferences => StringCatalog.Get("tools.sync.filterDifferences");
+        /// <summary>tools.sync.filterConflicts (TOOLS-07)：仅显示冲突筛选项</summary>
+        public static string SyncFilterConflicts => StringCatalog.Get("tools.sync.filterConflicts");
+        /// <summary>tools.sync.filterIssues (TOOLS-07)：仅显示异常筛选项</summary>
+        public static string SyncFilterIssues => StringCatalog.Get("tools.sync.filterIssues");
+        /// <summary>tools.sync.policyFillMissing (TOOLS-07)：冲突策略仅填写缺失星级</summary>
+        public static string SyncPolicyFillMissing => StringCatalog.Get("tools.sync.policyFillMissing");
+        /// <summary>tools.sync.policyOverwrite (TOOLS-07)：冲突策略以标准列覆盖目标</summary>
+        public static string SyncPolicyOverwrite => StringCatalog.Get("tools.sync.policyOverwrite");
+        /// <summary>tools.sync.policyKeepHigher (TOOLS-07)：冲突策略保留较高星级</summary>
+        public static string SyncPolicyKeepHigher => StringCatalog.Get("tools.sync.policyKeepHigher");
+        /// <summary>tools.sync.createSidecar (TOOLS-07)：无 XMP 时新建 sidecar 开关</summary>
+        public static string SyncCreateSidecar => StringCatalog.Get("tools.sync.createSidecar");
+        /// <summary>tools.sync.action (TOOLS-07)：执行同步按钮</summary>
+        public static string SyncAction => StringCatalog.Get("tools.sync.action");
+        /// <summary>tools.sync.emptyNoMatches (TOOLS-07)：无匹配照片空态</summary>
+        public static string SyncEmptyNoMatches => StringCatalog.Get("tools.sync.emptyNoMatches");
+        /// <summary>tools.sync.emptyNoFolder (TOOLS-07)：未载入目录空态</summary>
+        public static string SyncEmptyNoFolder => StringCatalog.Get("tools.sync.emptyNoFolder");
+        /// <summary>tools.sync.executing (TOOLS-07)：执行中状态</summary>
+        public static string SyncExecuting => StringCatalog.Get("tools.sync.executing");
+        /// <summary>tools.sync.scanning (TOOLS-07)：扫描中状态</summary>
+        public static string SyncScanning => StringCatalog.Get("tools.sync.scanning");
+        /// <summary>tools.sync.photo (TOOLS-07)：照片列标题</summary>
+        public static string SyncPhoto => StringCatalog.Get("tools.sync.photo");
+        /// <summary>tools.sync.standard (TOOLS-07)：标准列选择标题</summary>
+        public static string SyncStandard => StringCatalog.Get("tools.sync.standard");
+        /// <summary>tools.sync.target (TOOLS-07)：目标列选择标题</summary>
+        public static string SyncTarget => StringCatalog.Get("tools.sync.target");
+        /// <summary>tools.sync.remove (TOOLS-07)：移除目录按钮</summary>
+        public static string SyncRemove => StringCatalog.Get("tools.sync.remove");
+        /// <summary>tools.sync.removeScope (TOOLS-07)：移除指定目录读屏名称</summary>
+        public static string SyncRemoveScope(string name) => StringCatalog.Format("tools.sync.removeScope", ("name", name));
+        /// <summary>tools.sync.renamed (TOOLS-07)：改名匹配徽标</summary>
+        public static string SyncRenamed => StringCatalog.Get("tools.sync.renamed");
+        /// <summary>tools.sync.noCaptureTime (TOOLS-07)：缺拍摄时间徽标</summary>
+        public static string SyncNoCaptureTime => StringCatalog.Get("tools.sync.noCaptureTime");
+        /// <summary>tools.sync.missingRating (TOOLS-07)：缺失星级状态</summary>
+        public static string SyncMissingRating => StringCatalog.Get("tools.sync.missingRating");
+        /// <summary>tools.sync.issue (TOOLS-07)：异常来源状态</summary>
+        public static string SyncIssue => StringCatalog.Get("tools.sync.issue");
+        /// <summary>tools.sync.selectFolder (TOOLS-07)：同步目录选择器标题</summary>
+        public static string SyncSelectFolder => StringCatalog.Get("tools.sync.selectFolder");
+        /// <summary>tools.sync.selectFolderFailed (TOOLS-07)：目录选择失败</summary>
+        public static string SyncSelectFolderFailed(string reason) => StringCatalog.Format("tools.sync.selectFolderFailed", ("reason", reason));
+        /// <summary>tools.sync.scanFailed (TOOLS-07)：同步目录扫描失败</summary>
+        public static string SyncScanFailed(string reason) => StringCatalog.Format("tools.sync.scanFailed", ("reason", reason));
+        /// <summary>tools.sync.failed (TOOLS-07)：同步执行失败</summary>
+        public static string SyncFailed(string reason) => StringCatalog.Format("tools.sync.failed", ("reason", reason));
+        /// <summary>tools.sync.canceled (TOOLS-07)：同步取消结果</summary>
+        public static string SyncCanceled(int count) => StringCatalog.Format("tools.sync.canceled", ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.summaryWrite (TOOLS-07)：待写摘要</summary>
+        public static string SyncSummaryWrite(int count) => StringCatalog.Format("tools.sync.summaryWrite", ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.summaryWriteWithSidecars (TOOLS-07)：含新建 sidecar 的待写摘要</summary>
+        public static string SyncSummaryWriteWithSidecars(int count, int sidecars) => StringCatalog.Format("tools.sync.summaryWriteWithSidecars", ("count", count.ToString(CultureInfo.InvariantCulture)), ("sidecars", sidecars.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.summaryNone (TOOLS-07)：无待写项摘要</summary>
+        public static string SyncSummaryNone => StringCatalog.Get("tools.sync.summaryNone");
+        /// <summary>tools.sync.summarySuffix (TOOLS-07)：跳过冲突与不可写摘要</summary>
+        public static string SyncSummarySuffix(int skipped, int conflicts, int unsupported) => StringCatalog.Format("tools.sync.summarySuffix", ("skipped", skipped.ToString(CultureInfo.InvariantCulture)), ("conflicts", conflicts.ToString(CultureInfo.InvariantCulture)), ("unsupported", unsupported.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.resultCompleted (TOOLS-07)：同步完成结果</summary>
+        public static string SyncResultCompleted(int count) => StringCatalog.Format("tools.sync.resultCompleted", ("count", count.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.resultCompletedWithSidecars (TOOLS-07)：含新建 sidecar 的同步完成结果</summary>
+        public static string SyncResultCompletedWithSidecars(int count, int sidecars) => StringCatalog.Format("tools.sync.resultCompletedWithSidecars", ("count", count.ToString(CultureInfo.InvariantCulture)), ("sidecars", sidecars.ToString(CultureInfo.InvariantCulture)));
+        /// <summary>tools.sync.resultFailedSuffix (TOOLS-07)：同步失败数量后缀</summary>
+        public static string SyncResultFailedSuffix(int count) => StringCatalog.Format("tools.sync.resultFailedSuffix", ("count", count.ToString(CultureInfo.InvariantCulture)));
         /// <summary>tools.title (TOOLS-01)：工具窗口与导航标题</summary>
         public static string Title => StringCatalog.Get("tools.title");
         /// <summary>tools.exif.title (TOOLS-02)：EXIF 详情工具名</summary>
@@ -1064,6 +1156,44 @@ public static partial class Strings
         /// <summary>window.close (SHELL-06)：桌面标题栏关闭窗口按钮名称</summary>
         public static string Close => StringCatalog.Get("window.close");
     }
+
+    public static class Input
+    {
+        /// <summary>input.mouse.left (INPUT-01)：鼠标左键显示名</summary>
+        public static string MouseLeft => StringCatalog.Get("input.mouse.left");
+        /// <summary>input.mouse.right (INPUT-01)：鼠标右键显示名</summary>
+        public static string MouseRight => StringCatalog.Get("input.mouse.right");
+        /// <summary>input.mouse.middle (INPUT-01)：鼠标中键显示名</summary>
+        public static string MouseMiddle => StringCatalog.Get("input.mouse.middle");
+        /// <summary>input.mouse.xButton1 (INPUT-01)：鼠标侧键1显示名</summary>
+        public static string MouseXButton1 => StringCatalog.Get("input.mouse.xButton1");
+        /// <summary>input.mouse.xButton2 (INPUT-01)：鼠标侧键2显示名</summary>
+        public static string MouseXButton2 => StringCatalog.Get("input.mouse.xButton2");
+        /// <summary>input.mouse.wheelUp (INPUT-01)：鼠标滚轮上显示名</summary>
+        public static string MouseWheelUp => StringCatalog.Get("input.mouse.wheelUp");
+        /// <summary>input.mouse.wheelDown (INPUT-01)：鼠标滚轮下显示名</summary>
+        public static string MouseWheelDown => StringCatalog.Get("input.mouse.wheelDown");
+        /// <summary>input.mouse.unknown (INPUT-01)：未知鼠标动作回退显示名</summary>
+        public static string MouseUnknown => StringCatalog.Get("input.mouse.unknown");
+        /// <summary>input.key.space (INPUT-01)：空格键显示名</summary>
+        public static string KeySpace => StringCatalog.Get("input.key.space");
+        /// <summary>input.key.enter (INPUT-01)：回车键显示名</summary>
+        public static string KeyEnter => StringCatalog.Get("input.key.enter");
+        /// <summary>input.key.backspace (INPUT-01)：退格键显示名</summary>
+        public static string KeyBackspace => StringCatalog.Get("input.key.backspace");
+        /// <summary>input.key.insert (INPUT-01)：插入键显示名</summary>
+        public static string KeyInsert => StringCatalog.Get("input.key.insert");
+        /// <summary>input.key.numLock (INPUT-01)：数字锁定键显示名</summary>
+        public static string KeyNumLock => StringCatalog.Get("input.key.numLock");
+        /// <summary>input.key.printScreen (INPUT-01)：截屏键显示名</summary>
+        public static string KeyPrintScreen => StringCatalog.Get("input.key.printScreen");
+        /// <summary>input.key.scrollLock (INPUT-01)：滚动锁定键显示名</summary>
+        public static string KeyScrollLock => StringCatalog.Get("input.key.scrollLock");
+        /// <summary>input.key.pause (INPUT-01)：暂停键显示名</summary>
+        public static string KeyPause => StringCatalog.Get("input.key.pause");
+        /// <summary>input.key.numPad (INPUT-01)：小键盘按键显示名</summary>
+        public static string KeyNumPad(string key) => StringCatalog.Format("input.key.numPad", ("key", key));
+    }
 }
 
 internal static class GeneratedStringTables
@@ -1073,6 +1203,7 @@ internal static class GeneratedStringTables
     internal static readonly IReadOnlyList<string> SupportedLocales = new[]
     {
         "zh-CN",
+        "en-US",
     };
 
     internal static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Locales =
@@ -1190,8 +1321,8 @@ internal static class GeneratedStringTables
                 ["format.unit.photo"] = "张",
                 ["hint.canvasLabel"] = "主图",
                 ["hint.computing"] = "计算中…",
-                ["hint.empty.desktopPrefix"] = "点击打开文件",
-                ["hint.empty.desktopSuffix"] = "拖拽照片到此处",
+                ["hint.empty.desktopPrefix"] = "拖拽到此处",
+                ["hint.empty.desktopSuffix"] = "点击打开文件",
                 ["hint.empty.separator"] = "/",
                 ["hint.empty.touchPrefix"] = "点击打开文件夹",
                 ["hint.empty.touchSuffix"] = "长按更多功能",
@@ -1200,6 +1331,23 @@ internal static class GeneratedStringTables
                 ["hint.photoCanvasLabel"] = "照片{name}",
                 ["hint.zoomIndicator"] = "缩放指示器",
                 ["hint.zoomIndicatorValue"] = "缩放指示器{zoom}",
+                ["input.key.backspace"] = "退格",
+                ["input.key.enter"] = "回车",
+                ["input.key.insert"] = "插入",
+                ["input.key.numLock"] = "数字锁定",
+                ["input.key.numPad"] = "数字{key}",
+                ["input.key.pause"] = "暂停",
+                ["input.key.printScreen"] = "截屏",
+                ["input.key.scrollLock"] = "滚动锁定",
+                ["input.key.space"] = "空格",
+                ["input.mouse.left"] = "左键",
+                ["input.mouse.middle"] = "中键",
+                ["input.mouse.right"] = "右键",
+                ["input.mouse.unknown"] = "鼠标",
+                ["input.mouse.wheelDown"] = "滚轮下",
+                ["input.mouse.wheelUp"] = "滚轮上",
+                ["input.mouse.xButton1"] = "侧键1",
+                ["input.mouse.xButton2"] = "侧键2",
                 ["menu.analysis"] = "分析栏",
                 ["menu.controlBar"] = "控制栏",
                 ["menu.convertJpg"] = "转换JPG",
@@ -1209,6 +1357,7 @@ internal static class GeneratedStringTables
                 ["menu.mac.actions"] = "操作",
                 ["menu.mac.exifDetails"] = "EXIF详情…",
                 ["menu.mac.file"] = "文件",
+                ["menu.mac.quit"] = "退出{app}",
                 ["menu.mac.tools"] = "工具",
                 ["menu.mac.view"] = "显示",
                 ["menu.openFile"] = "打开文件…",
@@ -1230,14 +1379,18 @@ internal static class GeneratedStringTables
                 ["pattern.failure.targetReasonAdvice"] = "{action}：{target}（{reason}），{advice}",
                 ["pattern.itemDetail"] = "{name}：{detail}",
                 ["pattern.listSeparator"] = "；",
+                ["picker.allImages"] = "所有图片",
                 ["picker.colModified"] = "修改日期",
                 ["picker.colName"] = "名称",
                 ["picker.colSize"] = "大小",
                 ["picker.file"] = "文件",
                 ["picker.folder"] = "文件夹",
+                ["picker.formatFile"] = "{format}文件",
                 ["picker.open"] = "打开",
                 ["picker.openFileTitle"] = "打开文件",
                 ["picker.openFolderTitle"] = "打开文件夹",
+                ["picker.selectFileTitle"] = "选择文件",
+                ["picker.selectFolderTitle"] = "选择文件夹",
                 ["rating.cardSelect"] = "选择照片",
                 ["rating.cardShake"] = "抖",
                 ["rating.clear"] = "清除星级",
@@ -1416,6 +1569,8 @@ internal static class GeneratedStringTables
                 ["settings.control.useAppleKeyboard"] = "使用苹果键盘",
                 ["settings.control.zoomIndicator"] = "缩放时显示指示器",
                 ["settings.exif.groupTitle"] = "EXIF显示",
+                ["settings.exif.ratingDatabaseWriteMode.databaseOnly"] = "仅写入星级数据库",
+                ["settings.exif.ratingDatabaseWriteMode.fileAndDatabase"] = "同时写入文件与数据库",
                 ["settings.exif.safeRating"] = "安全修改文件星级",
                 ["settings.exif.safeRatingSubtitle"] = "写回前校验文件状态，降低损坏原文件风险",
                 ["settings.exif.showRating"] = "显示星级",
@@ -1436,7 +1591,7 @@ internal static class GeneratedStringTables
                 ["settings.file.performanceMode.balanced"] = "平衡",
                 ["settings.file.performanceMode.highPerformance"] = "高性能",
                 ["settings.file.performanceMode.powerSaver"] = "节能",
-                ["settings.file.sameNameSubtitle"] = "按列表排序优先级高的作为代表显示图片，修改星级时同步至所有同名文件",
+                ["settings.file.sameNameSubtitle"] = "按排序优先显示靠前的格式，修改星级时同步至所有同名文件",
                 ["settings.file.sameNameTitle"] = "同名文件视为同一张图片",
                 ["settings.hotkey.clear"] = "清空",
                 ["settings.hotkey.clearPrimaryAria"] = "清空{name}主绑定",
@@ -1452,6 +1607,10 @@ internal static class GeneratedStringTables
                 ["settings.hotkey.reorderHandleAria"] = "排序把手：轻点打开上移/下移菜单，长按拖动",
                 ["settings.hotkey.secondaryLabel"] = "次{binding}",
                 ["settings.hotkey.unset"] = "未设置",
+                ["settings.language.enUS"] = "English",
+                ["settings.language.system"] = "跟随系统",
+                ["settings.language.title"] = "语言",
+                ["settings.language.zhCN"] = "简体中文",
                 ["settings.layout.autoDesc"] = "随窗口纵横比自动切换上下或左右布局",
                 ["settings.layout.autoName"] = "自动",
                 ["settings.layout.colDesc"] = "胶片栏在左侧，适合大屏或高窗口",
@@ -1548,8 +1707,43 @@ internal static class GeneratedStringTables
                 ["tools.exif.copyLine"] = "拷贝整行",
                 ["tools.exif.copyName"] = "拷贝名称",
                 ["tools.exif.copyValue"] = "拷贝值",
-                ["tools.exif.empty"] = "当前照片没有可显示的EXIF数据",
+                ["tools.exif.empty"] = "无EXIF数据",
                 ["tools.exif.title"] = "EXIF详情",
+                ["tools.sync.action"] = "同步",
+                ["tools.sync.addFolder"] = "添加目录…",
+                ["tools.sync.canceled"] = "已取消（已完成{count}项）",
+                ["tools.sync.createSidecar"] = "无XMP时新建.xmp",
+                ["tools.sync.emptyNoFolder"] = "未载入目录",
+                ["tools.sync.emptyNoMatches"] = "无匹配照片",
+                ["tools.sync.executing"] = "执行中…",
+                ["tools.sync.failed"] = "同步失败：{reason}",
+                ["tools.sync.filterConflicts"] = "仅冲突",
+                ["tools.sync.filterDifferences"] = "仅差异",
+                ["tools.sync.filterIssues"] = "异常",
+                ["tools.sync.issue"] = "异常",
+                ["tools.sync.missingRating"] = "缺失",
+                ["tools.sync.noCaptureTime"] = "无时间",
+                ["tools.sync.photo"] = "照片",
+                ["tools.sync.policyFillMissing"] = "仅填写缺失星级",
+                ["tools.sync.policyKeepHigher"] = "保留较高星级",
+                ["tools.sync.policyOverwrite"] = "以标准列覆盖目标",
+                ["tools.sync.refresh"] = "刷新",
+                ["tools.sync.remove"] = "移除",
+                ["tools.sync.removeScope"] = "移除{name}",
+                ["tools.sync.renamed"] = "改名",
+                ["tools.sync.resultCompleted"] = "已完成{count}项",
+                ["tools.sync.resultCompletedWithSidecars"] = "已完成{count}项（新建{sidecars}个.xmp）",
+                ["tools.sync.resultFailedSuffix"] = "，失败{count}项",
+                ["tools.sync.scanFailed"] = "扫描失败：{reason}",
+                ["tools.sync.scanning"] = "扫描中…",
+                ["tools.sync.selectFolder"] = "选择同步目录",
+                ["tools.sync.selectFolderFailed"] = "选择目录失败：{reason}",
+                ["tools.sync.standard"] = "标准",
+                ["tools.sync.summaryNone"] = "无待写项",
+                ["tools.sync.summarySuffix"] = " · 跳过{skipped} · 冲突{conflicts} · 不可写{unsupported}",
+                ["tools.sync.summaryWrite"] = "待写{count}",
+                ["tools.sync.summaryWriteWithSidecars"] = "待写{count}（含+XMP {sidecars}）",
+                ["tools.sync.target"] = "目标",
                 ["tools.title"] = "工具",
                 ["window.close"] = "关闭",
                 ["window.exitFullScreen"] = "退出全屏",
@@ -1557,6 +1751,549 @@ internal static class GeneratedStringTables
                 ["window.maximize"] = "最大化",
                 ["window.minimize"] = "最小化",
                 ["window.restore"] = "还原",
+            },
+            ["en-US"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+            {
+                ["action.backupSettings"] = "Unable to back up settings file",
+                ["action.loadFull"] = "Unable to load full resolution",
+                ["action.openFile"] = "Unable to open",
+                ["action.openFolder"] = "Unable to read folder",
+                ["action.partialRating"] = "Rating write incomplete",
+                ["action.present"] = "Unable to display",
+                ["action.readSettings"] = "Unable to read settings",
+                ["action.saveSettings"] = "Unable to save settings",
+                ["action.share"] = "Unable to share",
+                ["action.syncRatingDatabase"] = "Unable to sync rating database",
+                ["action.writeRating"] = "Unable to write rating",
+                ["advice.backedUpAndReset"] = "backed up to {backupPath} and restored default settings",
+                ["advice.cannotSaveChanges"] = "changes cannot be saved",
+                ["advice.changesNotSaved"] = "changes were not saved",
+                ["advice.changesReverted"] = "the changes have been reverted",
+                ["advice.defaultsUsedReadOnly"] = "default settings are in use and changes cannot be saved",
+                ["advice.noFilesModified"] = "no files were modified",
+                ["advice.originalFileSaved"] = "the original file was preserved",
+                ["advice.partialRatingInconsistent"] = "ratings may differ between sources",
+                ["advice.partialRatingInconsistentCheck"] = "some files could not be restored and their ratings may differ; check them and try again",
+                ["advice.reselect"] = "choose another",
+                ["advice.retry"] = "try again",
+                ["analysis.greenFrame.helpClear"] = "Press Enter, Space, or Esc to clear the green frame",
+                ["analysis.greenFrame.helpShow"] = "Press Enter or Space to show the green frame",
+                ["analysis.greenFrame.helpToggle"] = "Press Enter or Space to show the green frame; press again or Esc to clear",
+                ["analysis.greenFrame.hidden"] = "Green frame hidden",
+                ["analysis.greenFrame.shown"] = "Green frame shown",
+                ["analysis.previewLabel"] = "{label} Detail Preview",
+                ["analysis.region"] = "Analysis",
+                ["analysis.state.failed"] = "Failed",
+                ["analysis.state.notExtracted"] = "Not Extracted",
+                ["analysis.tile.center"] = "Center",
+                ["analysis.tile.cosine"] = "Cosine {x},{y}",
+                ["analysis.tile.dinoPca"] = "DINO PCA",
+                ["analysis.tile.focus"] = "Focus Point",
+                ["analysis.tile.histogram"] = "Histogram",
+                ["analysis.tile.shake"] = "Motion Blur",
+                ["analysis.tile.sharpness"] = "Sharpness",
+                ["app.name.ai"] = "PhotoViewer AI",
+                ["app.name.standard"] = "PhotoViewer",
+                ["command.bindingSeparator"] = " / ",
+                ["command.exchange"] = "Last Viewed",
+                ["command.fit"] = "Fit",
+                ["command.next"] = "Next",
+                ["command.open"] = "Open File",
+                ["command.previous"] = "Previous",
+                ["command.toggleAnalysis"] = "Show/Hide Analysis",
+                ["command.toggleAnalysisTooltip"] = "Analysis",
+                ["command.toggleEnhance"] = "Dehaze",
+                ["command.tooltipWithBindings"] = "{name} ({bindings})",
+                ["command.zoomInPreset"] = "Zoom In (Preset)",
+                ["command.zoomInScale"] = "Zoom In (Scale)",
+                ["command.zoomInTooltip"] = "Zoom In",
+                ["command.zoomOutPreset"] = "Zoom Out (Preset)",
+                ["command.zoomOutScale"] = "Zoom Out (Scale)",
+                ["command.zoomOutTooltip"] = "Zoom Out",
+                ["dialog.cancel"] = "Cancel",
+                ["dialog.clearDatabase.body"] = "Extracted DINO / CV features and cached data will be cleared. This cannot be undone.",
+                ["dialog.clearDatabase.cardTitle"] = "Clear extracted DINO / CV features (cannot be undone)",
+                ["dialog.clearDatabase.confirm"] = "Clear",
+                ["dialog.clearDatabase.title"] = "Clear Feature Database",
+                ["dialog.ok"] = "OK",
+                ["dialog.startupErrorTitle"] = "Unable to Start App",
+                ["exif.aperture"] = "Aperture",
+                ["exif.cameraModel"] = "Camera",
+                ["exif.equivFocalLength"] = "35mm Equiv.",
+                ["exif.exposureBias"] = "Exposure Bias",
+                ["exif.flash"] = "Flash",
+                ["exif.focalLength"] = "Focal Length",
+                ["exif.iso"] = "ISO",
+                ["exif.lensModel"] = "Lens",
+                ["exif.shotTime"] = "Capture Time",
+                ["exif.shutter"] = "Shutter",
+                ["exif.whiteBalance"] = "White Balance",
+                ["filter.capsuleAria"] = "Sort by: {sort}; sort order: {order}; rating: {rating}; {count}",
+                ["filter.entryAria"] = "Filter: {condition}, {count}",
+                ["filter.entrySummary"] = "{condition}, {count}",
+                ["filter.iosHint"] = "Sort and filter photos",
+                ["filter.itemWithCount"] = "{label} ({count})",
+                ["filter.multiSelect"] = "Multiple",
+                ["filter.multiSeparator"] = ", ",
+                ["filter.order.asc"] = "Ascending",
+                ["filter.order.desc"] = "Descending",
+                ["filter.rating.all"] = "All",
+                ["filter.rating.conflict"] = "Conflict",
+                ["filter.rating.five"] = "5 Stars",
+                ["filter.rating.four"] = "4 Stars",
+                ["filter.rating.gte1"] = "1+ Stars",
+                ["filter.rating.gte2"] = "2+ Stars",
+                ["filter.rating.gte3"] = "3+ Stars",
+                ["filter.rating.gte4"] = "4+ Stars",
+                ["filter.rating.none"] = "Unrated",
+                ["filter.rating.one"] = "1 Star",
+                ["filter.rating.rejected"] = "Rejected",
+                ["filter.rating.three"] = "3 Stars",
+                ["filter.rating.two"] = "2 Stars",
+                ["filter.ratingAria"] = "Rating filter: {condition}, {count}",
+                ["filter.sectionAria"] = "{title}: {value}",
+                ["filter.sort.date"] = "Capture Time",
+                ["filter.sort.name"] = "Name",
+                ["filter.sort.size"] = "Size",
+                ["filter.title.filter"] = "Filter",
+                ["filter.title.more"] = "More",
+                ["filter.title.order"] = "Sort Order",
+                ["filter.title.rating"] = "Rating",
+                ["filter.title.sort"] = "Sort By",
+                ["format.gigabytes"] = "{value} GB",
+                ["format.unit.photo"] = "photos",
+                ["hint.canvasLabel"] = "Main Image",
+                ["hint.computing"] = "Computing…",
+                ["hint.empty.desktopPrefix"] = "Drop here",
+                ["hint.empty.desktopSuffix"] = "Click to open a file",
+                ["hint.empty.separator"] = "/",
+                ["hint.empty.touchPrefix"] = "Tap to open a folder",
+                ["hint.empty.touchSuffix"] = "Hold for more",
+                ["hint.loadErrorTitle"] = "Unable to Open Image",
+                ["hint.loading"] = "Loading…",
+                ["hint.photoCanvasLabel"] = "Photo {name}",
+                ["hint.zoomIndicator"] = "Zoom Navigator",
+                ["hint.zoomIndicatorValue"] = "Zoom navigator {zoom}",
+                ["input.key.backspace"] = "Backspace",
+                ["input.key.enter"] = "Enter",
+                ["input.key.insert"] = "Insert",
+                ["input.key.numLock"] = "Num Lock",
+                ["input.key.numPad"] = "Num {key}",
+                ["input.key.pause"] = "Pause",
+                ["input.key.printScreen"] = "Print Screen",
+                ["input.key.scrollLock"] = "Scroll Lock",
+                ["input.key.space"] = "Space",
+                ["input.mouse.left"] = "Left Click",
+                ["input.mouse.middle"] = "Middle Click",
+                ["input.mouse.right"] = "Right Click",
+                ["input.mouse.unknown"] = "Mouse",
+                ["input.mouse.wheelDown"] = "Wheel Down",
+                ["input.mouse.wheelUp"] = "Wheel Up",
+                ["input.mouse.xButton1"] = "Side 1",
+                ["input.mouse.xButton2"] = "Side 2",
+                ["menu.analysis"] = "Analysis",
+                ["menu.controlBar"] = "Toolbar",
+                ["menu.convertJpg"] = "Convert to JPG",
+                ["menu.enhance"] = "Dehaze",
+                ["menu.exif"] = "EXIF",
+                ["menu.filmstrip"] = "Filmstrip",
+                ["menu.mac.actions"] = "Actions",
+                ["menu.mac.exifDetails"] = "EXIF Details…",
+                ["menu.mac.file"] = "File",
+                ["menu.mac.quit"] = "Quit {app}",
+                ["menu.mac.tools"] = "Tools",
+                ["menu.mac.view"] = "View",
+                ["menu.openFile"] = "Open File…",
+                ["menu.openFolder"] = "Open Folder…",
+                ["menu.panelLabel"] = "Menu",
+                ["menu.settings"] = "Settings…",
+                ["menu.share"] = "Share",
+                ["menu.similarity"] = "Similar Photos",
+                ["menu.tools"] = "Tools…",
+                ["pattern.detail.targetAdvice"] = "{target}; {advice}",
+                ["pattern.detail.targetReason"] = "{target} ({reason})",
+                ["pattern.detail.targetReasonAdvice"] = "{target} ({reason}); {advice}",
+                ["pattern.failure.plainAdvice"] = "{action}; {advice}",
+                ["pattern.failure.plainReason"] = "{action} ({reason})",
+                ["pattern.failure.plainReasonAdvice"] = "{action} ({reason}); {advice}",
+                ["pattern.failure.target"] = "{action}: {target}",
+                ["pattern.failure.targetAdvice"] = "{action}: {target}; {advice}",
+                ["pattern.failure.targetReason"] = "{action}: {target} ({reason})",
+                ["pattern.failure.targetReasonAdvice"] = "{action}: {target} ({reason}); {advice}",
+                ["pattern.itemDetail"] = "{name}: {detail}",
+                ["pattern.listSeparator"] = "; ",
+                ["picker.allImages"] = "All Images",
+                ["picker.colModified"] = "Date Modified",
+                ["picker.colName"] = "Name",
+                ["picker.colSize"] = "Size",
+                ["picker.file"] = "File",
+                ["picker.folder"] = "Folder",
+                ["picker.formatFile"] = "{format} File",
+                ["picker.open"] = "Open",
+                ["picker.openFileTitle"] = "Open File",
+                ["picker.openFolderTitle"] = "Open Folder",
+                ["picker.selectFileTitle"] = "Choose File",
+                ["picker.selectFolderTitle"] = "Choose Folder",
+                ["rating.cardSelect"] = "Select Photo",
+                ["rating.cardShake"] = "Shake",
+                ["rating.clear"] = "Clear Rating",
+                ["rating.popupTitle"] = "Rating",
+                ["rating.sidecarMissing"] = "The sidecar .xmp file does not exist",
+                ["rating.sidecarTargetMissing"] = "The target .xmp file does not exist",
+                ["rating.sidecarVerifyFailed"] = "Verification of {name} failed after writing",
+                ["rating.source.camera"] = "Camera",
+                ["rating.source.database"] = "Rating Database",
+                ["rating.source.embedded"] = "Embedded",
+                ["rating.sourcesTitle"] = "Rating Sources",
+                ["rating.state.conflict"] = "Conflict",
+                ["rating.state.invalid"] = "Invalid",
+                ["rating.state.invalidRating"] = "Invalid",
+                ["rating.state.missing"] = "Unrated",
+                ["rating.state.rated"] = "Rated",
+                ["rating.state.rejected"] = "Rejected",
+                ["rating.state.rejectedWithValue"] = "Rejected (-1)",
+                ["rating.state.sourceUnreadable"] = "Source Unreadable",
+                ["rating.state.unknown"] = "Unknown",
+                ["rating.state.unreadable"] = "Unreadable",
+                ["rating.state.unset"] = "Not Set",
+                ["reason.accessDenied"] = "access denied",
+                ["reason.accessOrWriteDenied"] = "access or write permission denied",
+                ["reason.accessRevoked"] = "access permission expired",
+                ["reason.aiModelIncompatible"] = "the AI model file is incomplete or incompatible",
+                ["reason.aiModelMissing"] = "AI analysis model file not found",
+                ["reason.aiPreprocessFailed"] = "image preprocessing failed, so AI analysis cannot run",
+                ["reason.aiSessionOutOfMemory"] = "not enough memory for AI analysis",
+                ["reason.bigTiffUnsupported"] = "writing XMP to BigTIFF is not supported",
+                ["reason.canceled"] = "operation canceled",
+                ["reason.canvasUnsupported"] = "this browser does not support canvas rendering",
+                ["reason.changedExternally"] = "file was modified by another app",
+                ["reason.colorSpaceDisplayP3Unsupported"] = "the system does not support the Display P3 color space",
+                ["reason.colorSpaceLinearSrgbUnsupported"] = "the system does not support the extended linear sRGB color space",
+                ["reason.componentUnavailable"] = "a required component is unavailable or incompatible with this system",
+                ["reason.databaseAmbiguousMatch"] = "multiple photos have the same capture information, so the rating database match is ambiguous",
+                ["reason.databaseAssetNotFound"] = "no matching photo record exists in the rating database",
+                ["reason.databaseMetadataReadFailed"] = "unable to read the photo's EXIF identification",
+                ["reason.databaseMissingExifInfo"] = "EXIF capture time or photo identification is missing, so the rating database cannot be matched",
+                ["reason.databaseMissingPhotoInfo"] = "capture time or other identifying information is missing, so the rating database cannot be matched",
+                ["reason.databaseNoResult"] = "the rating database write returned no result",
+                ["reason.decodeFailed"] = "unable to decode this image",
+                ["reason.embeddedXmpParseFailed"] = "unable to parse embedded XMP ({detail})",
+                ["reason.embeddedXmpReadFailed"] = "failed to read embedded XMP ({detail})",
+                ["reason.fileChangedExternally"] = "{name} was modified by another app",
+                ["reason.fileCorrupted"] = "file is invalid or damaged",
+                ["reason.fileEmpty"] = "the file is empty and cannot be written",
+                ["reason.fileNotFound"] = "file not found",
+                ["reason.fileOpenUnavailable"] = "the file was moved, does not exist, or cannot be accessed",
+                ["reason.fileReadOnly"] = "the file is read-only",
+                ["reason.folderNotFound"] = "folder not found",
+                ["reason.heifMultipleMetadata"] = "HEIF contains multiple metadata blocks; XMP target is ambiguous",
+                ["reason.heifSharedStorage"] = "XMP shares storage with image data; writing was skipped to prevent file damage",
+                ["reason.heifStructureDamaged"] = "the HEIF structure is incomplete or damaged, so XMP cannot be written safely",
+                ["reason.heifUnsupportedStructure"] = "this HEIF XMP storage layout cannot be modified in place",
+                ["reason.heifXmpTooLarge"] = "the HEIF XMP data is too large to modify",
+                ["reason.invalidName"] = "invalid file name",
+                ["reason.invalidNameOrCreateDenied"] = "invalid file name or the target folder does not allow new files",
+                ["reason.ioError"] = "file read or write failed",
+                ["reason.jpegColorSpaceFailed"] = "unable to read or apply the JPEG photo's color space",
+                ["reason.jpegEmptyXmp"] = "the JPEG contains empty XMP data",
+                ["reason.jpegInvalid"] = "not a valid JPEG file",
+                ["reason.jpegMultipleXmp"] = "the JPEG contains multiple XMP packets, so the write target is ambiguous",
+                ["reason.jpegStructureDamaged"] = "the JPEG structure is incomplete or damaged",
+                ["reason.jpegTooShort"] = "the JPEG file is too short or damaged",
+                ["reason.loadInterrupted"] = "loading was interrupted",
+                ["reason.notFound"] = "file or folder not found, or path unavailable",
+                ["reason.objectGone"] = "the target does not exist or is inaccessible",
+                ["reason.outOfMemory"] = "not enough memory",
+                ["reason.pathTooLong"] = "file path too long",
+                ["reason.pngCompressedXmpUnsupported"] = "compressed XMP in PNG cannot be modified",
+                ["reason.pngEmbeddedUnsupported"] = "writing embedded XMP directly to PNG is not supported",
+                ["reason.pngInvalid"] = "not a valid PNG file, or the file is damaged",
+                ["reason.pngMultipleXmp"] = "the PNG contains multiple XMP packets, so the write target is ambiguous",
+                ["reason.pngXmpTooLarge"] = "the PNG XMP data is too large to modify",
+                ["reason.ratingCanceledBeforeWrite"] = "the operation was canceled before writing",
+                ["reason.ratingEnumerateAfterWriteFailed"] = "failed to rescan rating sources after writing ({detail})",
+                ["reason.ratingPrecheckFailed"] = "pre-write checks failed ({details})",
+                ["reason.ratingRestoreMismatch"] = "the restored on-disk rating is {actual}, which differs from its pre-write value",
+                ["reason.ratingSourceAdded"] = "{name} was added during writing and was not included",
+                ["reason.ratingSourceChanged"] = "{name} was modified by another app during writing",
+                ["reason.ratingSourceMissing"] = "rating source not found",
+                ["reason.ratingSourceReadFailed"] = "failed to read rating source ({detail})",
+                ["reason.ratingSourceRereadFailed"] = "failed to reread {name} ({detail})",
+                ["reason.ratingSourceStateUnknown"] = "rating source state unknown",
+                ["reason.ratingSourceValueMismatch"] = "{name} is currently {actual}; expected {expected}",
+                ["reason.ratingSourceVanished"] = "{name} disappeared during writing",
+                ["reason.ratingSourceVerifyFailed"] = "unable to verify the file state of {name} ({detail})",
+                ["reason.ratingSuperseded"] = "superseded by a newer rating request for the same group",
+                ["reason.ratingVerifyMismatch"] = "verification mismatch after writing",
+                ["reason.ratingWriteFailed"] = "write failed",
+                ["reason.rawDecodeFailed"] = "RAW decoding failed; the file may be damaged or unsupported",
+                ["reason.rawEnvironmentNotReady"] = "the RAW image processing environment is not ready",
+                ["reason.rawUnsupported"] = "the system does not support this RAW format or camera model",
+                ["reason.readOnly"] = "the target is read-only",
+                ["reason.settingsCorrupted"] = "the settings file is damaged",
+                ["reason.settingsCorruptedBackupFailed"] = "the settings file is damaged and cannot be backed up",
+                ["reason.settingsLegacyBackupFailed"] = "unable to back up the legacy settings file",
+                ["reason.settingsLegacyReset"] = "the settings file uses an older version",
+                ["reason.settingsReadOnlyProtected"] = "settings are protected as read-only",
+                ["reason.settingsVersionTooNew"] = "settings file version {version} is newer than this app supports",
+                ["reason.shareTempCacheFailed"] = "unable to write the temporary cache",
+                ["reason.sidecarEmpty"] = "the sidecar .xmp file is empty and has no rating",
+                ["reason.sidecarNoRating"] = "the sidecar .xmp file exists but has no rating",
+                ["reason.sidecarParseFailed"] = "unable to parse XMP in the sidecar .xmp file ({detail})",
+                ["reason.sidecarReadFailed"] = "failed to read the sidecar .xmp file ({detail})",
+                ["reason.sidecarTooLarge"] = "the sidecar .xmp file exceeds the parsing size limit",
+                ["reason.storageNoBrowse"] = "this storage folder does not support browsing its contents",
+                ["reason.storageNoDirectModify"] = "this storage does not support direct file modification",
+                ["reason.storageOperationUnsupported"] = "this storage does not support {operation}",
+                ["reason.storageUnsupported"] = "this file or storage does not support the operation",
+                ["reason.systemDecodeFailed"] = "the system could not decode this image",
+                ["reason.systemImageFormatUnsupported"] = "this system cannot process the photo's image format",
+                ["reason.systemOpenFailed"] = "the system could not open this image",
+                ["reason.thumbnailReadFailed"] = "unable to read this image's thumbnail",
+                ["reason.tiffDirectoryDamaged"] = "invalid metadata directory or multiple XMP packets",
+                ["reason.tiffInvalid"] = "not a valid TIFF/RAW file, or the file is damaged",
+                ["reason.tiffSharedStorage"] = "XMP shares a data area with {region}; writing was skipped to prevent file damage",
+                ["reason.tiffXmpInvalid"] = "invalid XMP metadata; cannot write safely",
+                ["reason.unknown"] = "unknown error",
+                ["reason.unsupportedOrCorrupted"] = "unsupported format or damaged file",
+                ["reason.webpEmptyXmp"] = "the WebP contains empty XMP data",
+                ["reason.webpInvalid"] = "not a valid WebP file, or the file is damaged",
+                ["reason.webpMultipleXmp"] = "the WebP contains multiple XMP packets, so the write target is ambiguous",
+                ["reason.xmpChangedExternally"] = "XMP rating was modified by another app",
+                ["reason.xmpConflictInFile"] = "the file contains conflicting XMP ratings",
+                ["reason.xmpDataAreaInvalid"] = "XMP has no writable rating data area, or has multiple data areas",
+                ["reason.xmpEditLimited"] = "limited XMP space or format prevents updating the rating in place",
+                ["reason.xmpEmpty"] = "XMP metadata is empty or cannot be parsed",
+                ["reason.xmpEntityUnsupported"] = "XMP contains unsupported declarations or entity references; writing was skipped for safety",
+                ["reason.xmpExtendedUnsupported"] = "Extended XMP is present and cannot be modified",
+                ["reason.xmpInsertLimited"] = "limited XMP space or format prevents inserting a rating",
+                ["reason.xmpInvalid"] = "XMP metadata is damaged or cannot be parsed",
+                ["reason.xmpMalformed"] = "XMP metadata is malformed and cannot be modified safely",
+                ["reason.xmpMissingArea"] = "the target file has no XMP metadata area",
+                ["reason.xmpMissingBackup"] = "the original data needed for restoration is missing; changes could not be reverted automatically",
+                ["reason.xmpMissingNoCreate"] = "XMP metadata is missing and creating it is not supported",
+                ["reason.xmpMultiplePackets"] = "the file contains multiple XMP packets, so the write target is ambiguous",
+                ["reason.xmpNoEditSpace"] = "not enough unused XMP space to update the rating in place",
+                ["reason.xmpNoInsertSpace"] = "not enough unused XMP space to insert a rating",
+                ["reason.xmpNoRating"] = "no rating is present in XMP",
+                ["reason.xmpRatingAlreadyExists"] = "an XMP rating already exists and cannot be inserted again",
+                ["reason.xmpRatingNotInteger"] = "the XMP rating is not a valid integer",
+                ["reason.xmpRatingOutOfRange"] = "the XMP rating is outside the valid range",
+                ["reason.xmpRestoreFailed"] = "unable to restore the original XMP contents",
+                ["reason.xmpUnreadable"] = "XMP metadata cannot be read",
+                ["reason.xmpUtf16Unsupported"] = "UTF-16 XMP cannot be modified in place",
+                ["reason.xmpVerifyFailed"] = "XMP verification failed after writing",
+                ["reason.xmpWriteFailed"] = "failed to write XMP rating ({detail})",
+                ["reason.xmpWritePositionInvalid"] = "the XMP rating write position failed validation",
+                ["settings.ai.clearConfirmAgain"] = "Click Again to Confirm",
+                ["settings.ai.clearFailed"] = "Failed to clear ({reason})",
+                ["settings.ai.cleared"] = "Cleared",
+                ["settings.ai.clearing"] = "Clearing…",
+                ["settings.ai.databaseGroup"] = "Feature Database",
+                ["settings.ai.diagnosisGroup"] = "Diagnostics",
+                ["settings.ai.immediateCv"] = "Auto-Compute CV",
+                ["settings.ai.immediateDino"] = "Auto-Compute DINO",
+                ["settings.ai.maxResults"] = "Max Results",
+                ["settings.ai.threshold"] = "Similarity Threshold",
+                ["settings.category.ai"] = "AI",
+                ["settings.category.control"] = "Layout & Controls",
+                ["settings.category.exif"] = "EXIF & Ratings",
+                ["settings.category.file"] = "Files",
+                ["settings.control.appleKeyboardGroup"] = "Apple Keyboard",
+                ["settings.control.checked"] = "Checked",
+                ["settings.control.checkedHiddenOnPhone"] = "Checked, hidden on phone toolbar",
+                ["settings.control.commandsGroup"] = "Toolbar",
+                ["settings.control.disabled"] = "Disabled",
+                ["settings.control.enabled"] = "Enabled",
+                ["settings.control.hiddenOnPhoneSuffix"] = ", hidden on phone toolbar",
+                ["settings.control.keyboardGroup"] = "Keyboard Mapping",
+                ["settings.control.mappingNone"] = "None",
+                ["settings.control.unchecked"] = "Unchecked",
+                ["settings.control.useAppleKeyboard"] = "Use Apple Keyboard",
+                ["settings.control.zoomIndicator"] = "Zoom Navigator",
+                ["settings.exif.groupTitle"] = "EXIF Fields",
+                ["settings.exif.ratingDatabaseWriteMode.databaseOnly"] = "Database Only",
+                ["settings.exif.ratingDatabaseWriteMode.fileAndDatabase"] = "Files & Database",
+                ["settings.exif.safeRating"] = "Safe Rating Writes",
+                ["settings.exif.safeRatingSubtitle"] = "Verify file integrity before writing to protect original files",
+                ["settings.exif.showRating"] = "Show Ratings",
+                ["settings.file.cache.capacityBoth"] = "Caches {screen} screen-fit / {full} 33 MP photos",
+                ["settings.file.cache.capacityFullOnly"] = "Screen-fit: unknown / caches {full} 33 MP photos",
+                ["settings.file.cache.capacityScreenOnly"] = "Caches {screen} screen-fit photos / 33 MP: unknown",
+                ["settings.file.cache.capacityUnknown"] = "Screen-fit: unknown / 33 MP: unknown",
+                ["settings.file.cache.overAvailable"] = "(Exceeds available system memory)",
+                ["settings.file.cache.overBudget"] = "(Exceeds app memory limit)",
+                ["settings.file.cache.overDevice"] = "(Exceeds device cache limit)",
+                ["settings.file.cache.overTotal"] = "(Exceeds total system memory)",
+                ["settings.file.cache.systemMemory"] = "System memory: {total} total / {available} available",
+                ["settings.file.cache.unknown"] = "Unknown",
+                ["settings.file.cacheGroup"] = "Performance & Cache",
+                ["settings.file.cacheMemory"] = "Cache Limit",
+                ["settings.file.formatsHeader"] = "File Formats",
+                ["settings.file.performanceMode"] = "Performance Mode",
+                ["settings.file.performanceMode.balanced"] = "Balanced",
+                ["settings.file.performanceMode.highPerformance"] = "High Performance",
+                ["settings.file.performanceMode.powerSaver"] = "Power Saver",
+                ["settings.file.sameNameSubtitle"] = "Display the highest-priority format and sync ratings across matching files",
+                ["settings.file.sameNameTitle"] = "Group Same-Name Files",
+                ["settings.hotkey.clear"] = "Clear",
+                ["settings.hotkey.clearPrimaryAria"] = "Clear primary binding for {name}",
+                ["settings.hotkey.clearSecondaryAria"] = "Clear secondary binding for {name}",
+                ["settings.hotkey.conflictSuffix"] = " (Conflict)",
+                ["settings.hotkey.moveDown"] = "Move Down",
+                ["settings.hotkey.moveUp"] = "Move Up",
+                ["settings.hotkey.primaryLabel"] = "Primary {binding}",
+                ["settings.hotkey.recordHint"] = "Click to record; Delete to clear, Esc to cancel",
+                ["settings.hotkey.recordHintMac"] = "Click to record; Delete to clear, Escape to cancel",
+                ["settings.hotkey.recording"] = "Press key…",
+                ["settings.hotkey.recordingAriaSuffix"] = ", recording; press Esc to cancel or Delete to clear",
+                ["settings.hotkey.reorderHandleAria"] = "Reorder handle: tap for Move Up/Move Down menu, touch and hold to drag",
+                ["settings.hotkey.secondaryLabel"] = "Secondary {binding}",
+                ["settings.hotkey.unset"] = "Not Set",
+                ["settings.language.enUS"] = "English",
+                ["settings.language.system"] = "System",
+                ["settings.language.title"] = "Language",
+                ["settings.language.zhCN"] = "简体中文",
+                ["settings.layout.autoDesc"] = "Switch automatically based on window aspect ratio",
+                ["settings.layout.autoName"] = "Automatic",
+                ["settings.layout.colDesc"] = "Filmstrip on left, suited for large or tall windows",
+                ["settings.layout.colName"] = "Left & Right",
+                ["settings.layout.groupTitle"] = "Layout",
+                ["settings.layout.phoneDesc"] = "Compact layout optimized for phones",
+                ["settings.layout.phoneName"] = "Phone",
+                ["settings.layout.rowDesc"] = "Filmstrip at top, suited for wide windows",
+                ["settings.layout.rowName"] = "Top & Bottom",
+                ["settings.title"] = "Settings",
+                ["similarity.action.extractAll"] = "Extract All",
+                ["similarity.action.fillAll"] = "Extract Missing",
+                ["similarity.empty.none"] = "No Similar Photos",
+                ["similarity.empty.notExtracted"] = "Not Extracted",
+                ["similarity.error.extractFailed"] = "Feature extraction failed ({reason})",
+                ["similarity.error.interruptedBackground"] = "Extraction interrupted (app in background)",
+                ["similarity.error.interruptedExit"] = "Extraction interrupted (app closing)",
+                ["similarity.extracting"] = "Extracting…",
+                ["similarity.extractingProgress"] = "Extracting {done} / {total}",
+                ["similarity.panelLabel"] = "Similar Photos",
+                ["similarity.progress"] = "{done} / {total}",
+                ["similarity.toggleTooltip"] = "Show/Hide Similar Photos",
+                ["status.enhanceClosedForMemory"] = "Low memory; dehaze turned off",
+                ["status.folderFallbackName"] = "Folder",
+                ["status.folderUnavailable"] = "Folder Unavailable",
+                ["status.noPhoto"] = "No Photo",
+                ["status.ratingFallbackToDatabaseOnly"] = "Format does not support embedded XMP; saved to rating database only",
+                ["status.ratingSavedToDatabaseOnly"] = "Saved to rating database only",
+                ["status.reopenFolder"] = "Reopen…",
+                ["status.singlePhotoRefreshed"] = "Unable to read parent folder; refreshed current photo only",
+                ["status.unnamedTarget"] = "selected item",
+                ["sync.badge.ambiguous"] = "Ambiguous",
+                ["sync.badge.conflict"] = "Conflict",
+                ["sync.badge.missing"] = "Unrated",
+                ["sync.badge.noFile"] = "No File",
+                ["sync.badge.noStandard"] = "No Source",
+                ["sync.badge.noXmp"] = "No XMP",
+                ["sync.badge.skip"] = "Skip",
+                ["sync.badge.synced"] = "Synced",
+                ["sync.badge.unsupported"] = "Unsupported",
+                ["sync.detail.ambiguous"] = "Multiple photos have the same capture information; automatic writing is skipped",
+                ["sync.detail.createSidecar"] = "A sidecar .xmp file will be created",
+                ["sync.detail.embeddedUnreadable"] = "The target file's embedded XMP cannot be read safely",
+                ["sync.detail.embeddedUnsupported"] = "This format does not support embedded XMP writing",
+                ["sync.detail.noCreateSidecarInDir"] = "The target folder does not allow new .xmp files",
+                ["sync.detail.noPhotoInScope"] = "This photo is not in the folder",
+                ["sync.detail.noStandard"] = "No rating in the source column",
+                ["sync.detail.readOnlyTarget"] = "The target folder or format is read-only",
+                ["sync.detail.sidecarCreationDisabled"] = "Creating new .xmp files is not allowed",
+                ["sync.detail.sidecarNotWritable"] = "The target .xmp file is not writable",
+                ["sync.detail.sidecarUnreadable"] = "The sidecar .xmp file cannot be read safely",
+                ["sync.detail.targetConflict"] = "Target already has a different rating",
+                ["sync.detail.targetHigherOrEqual"] = "Target rating is already equal or higher",
+                ["sync.detail.targetNotWritable"] = "The target column is not writable",
+                ["sync.detail.updateSidecar"] = "The sidecar .xmp file already exists and will be updated in place",
+                ["toolbar.commands"] = "Commands",
+                ["toolbar.exifBlockAccessibility"] = "EXIF information; click to view details",
+                ["toolbar.exifDetail"] = "EXIF Details",
+                ["toolbar.exifSummary"] = "EXIF Summary",
+                ["toolbar.previousNext"] = "Previous / Next",
+                ["toolbar.region"] = "Toolbar",
+                ["toolbar.toolsTooltip"] = "Tools",
+                ["tools.diag.cvGridHeader"] = "CV Grid Diagnostics",
+                ["tools.diag.cvTitle"] = "CV Diagnostics",
+                ["tools.diag.dinoGridHeader"] = "DINO Feature Grid (click any tile to set reference)",
+                ["tools.diag.dinoTitle"] = "DINO Diagnostics",
+                ["tools.diag.rigid.consistencyGlobal"] = "Global consistency: {value}",
+                ["tools.diag.rigid.consistencyLocal"] = "Local consistency p10: {value}",
+                ["tools.diag.rigid.residual"] = "Residual: {px}px",
+                ["tools.diag.rigid.rotation"] = "Rotation: {rad}rad",
+                ["tools.diag.rigid.samples"] = "Sample cells: {count} ({percent}%)",
+                ["tools.diag.rigid.translation"] = "Translation: {px}px ({percent}% of diagonal)",
+                ["tools.diag.rigid.verdict"] = "Result: {label}",
+                ["tools.diag.rigid.weight"] = "Total weight: {value}",
+                ["tools.diag.shakeHeader"] = "Shake Analysis",
+                ["tools.diag.statusComputing"] = "Computing… ({name})",
+                ["tools.diag.statusFailed"] = "Analysis failed ({reason})",
+                ["tools.diag.statusNotLoaded"] = "Not Loaded",
+                ["tools.diag.statusUndecodable"] = "Unable to Decode Image",
+                ["tools.diag.tileCosine"] = "Cosine Similarity ({x}, {y})",
+                ["tools.diag.tilePca"] = "DINO PCA",
+                ["tools.diag.tileShake"] = "Motion Blur",
+                ["tools.diag.tileSharpness"] = "Sharpness",
+                ["tools.diag.tileThumbnail"] = "Thumbnail",
+                ["tools.diag.verdict.chaotic"] = "Complex Scene",
+                ["tools.diag.verdict.insufficient"] = "Insufficient Data",
+                ["tools.diag.verdict.rotation"] = "Rotational Shake",
+                ["tools.diag.verdict.stationary"] = "Stationary Texture",
+                ["tools.diag.verdict.strongRotation"] = "Strong Rotational Shake",
+                ["tools.diag.verdict.translation"] = "Translational Shake",
+                ["tools.diag.verdict.unknown"] = "Unknown",
+                ["tools.diag.verdict.weak"] = "Weak Signal",
+                ["tools.exif.copyHint"] = "Hold to copy a value or tag name",
+                ["tools.exif.copyLine"] = "Copy Row",
+                ["tools.exif.copyName"] = "Copy Name",
+                ["tools.exif.copyValue"] = "Copy Value",
+                ["tools.exif.empty"] = "No EXIF data available",
+                ["tools.exif.title"] = "EXIF Details",
+                ["tools.sync.action"] = "Sync",
+                ["tools.sync.addFolder"] = "Add Folder…",
+                ["tools.sync.canceled"] = "Canceled ({count} completed)",
+                ["tools.sync.createSidecar"] = "Create .xmp if missing",
+                ["tools.sync.emptyNoFolder"] = "No Folder Loaded",
+                ["tools.sync.emptyNoMatches"] = "No Matching Photos",
+                ["tools.sync.executing"] = "Syncing…",
+                ["tools.sync.failed"] = "Sync failed: {reason}",
+                ["tools.sync.filterConflicts"] = "Conflicts",
+                ["tools.sync.filterDifferences"] = "Differences",
+                ["tools.sync.filterIssues"] = "Issues",
+                ["tools.sync.issue"] = "Issue",
+                ["tools.sync.missingRating"] = "Missing",
+                ["tools.sync.noCaptureTime"] = "No Time",
+                ["tools.sync.photo"] = "Photo",
+                ["tools.sync.policyFillMissing"] = "Fill Missing Only",
+                ["tools.sync.policyKeepHigher"] = "Keep Higher",
+                ["tools.sync.policyOverwrite"] = "Overwrite Target",
+                ["tools.sync.refresh"] = "Refresh",
+                ["tools.sync.remove"] = "Remove",
+                ["tools.sync.removeScope"] = "Remove {name}",
+                ["tools.sync.renamed"] = "Renamed",
+                ["tools.sync.resultCompleted"] = "{count} completed",
+                ["tools.sync.resultCompletedWithSidecars"] = "{count} completed ({sidecars} new .xmp files)",
+                ["tools.sync.resultFailedSuffix"] = "; {count} failed",
+                ["tools.sync.scanFailed"] = "Scan failed: {reason}",
+                ["tools.sync.scanning"] = "Scanning…",
+                ["tools.sync.selectFolder"] = "Choose Folder",
+                ["tools.sync.selectFolderFailed"] = "Unable to choose folder: {reason}",
+                ["tools.sync.standard"] = "Source",
+                ["tools.sync.summaryNone"] = "Nothing to sync",
+                ["tools.sync.summarySuffix"] = " · {skipped} skipped · {conflicts} conflicts · {unsupported} read-only",
+                ["tools.sync.summaryWrite"] = "{count} to write",
+                ["tools.sync.summaryWriteWithSidecars"] = "{count} to write (+{sidecars} .xmp)",
+                ["tools.sync.target"] = "Target",
+                ["tools.title"] = "Tools",
+                ["window.close"] = "Close",
+                ["window.exitFullScreen"] = "Exit Full Screen",
+                ["window.fullScreen"] = "Full Screen",
+                ["window.maximize"] = "Maximize",
+                ["window.minimize"] = "Minimize",
+                ["window.restore"] = "Restore",
             },
         };
 
@@ -1588,6 +2325,39 @@ internal static class GeneratedStringTables
                 ["similarity.failedGroups"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
                 {
                     ["other"] = "{count}组提取失败，可再次尝试",
+                },
+            },
+            ["en-US"] = new Dictionary<string, IReadOnlyDictionary<string, string>>(System.StringComparer.Ordinal)
+            {
+                ["command.setRating"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "Rate {count} Star",
+                    ["other"] = "Rate {count} Stars",
+                },
+                ["format.photoCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "{count} photo",
+                    ["other"] = "{count} photos",
+                },
+                ["format.starCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "{count} star",
+                    ["other"] = "{count} stars",
+                },
+                ["picker.folderItemCount"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "{folder}, {count} item",
+                    ["other"] = "{folder}, {count} items",
+                },
+                ["similarity.caption.unextracted"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "{count} not extracted",
+                    ["other"] = "{count} not extracted",
+                },
+                ["similarity.failedGroups"] = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["one"] = "{count} group failed to extract; try again",
+                    ["other"] = "{count} groups failed to extract; try again",
                 },
             },
         };

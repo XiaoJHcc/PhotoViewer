@@ -7,6 +7,8 @@ internal sealed class SettingsDocumentDto
 {
     public int? SchemaVersion { get; set; }
 
+    public string? Language { get; set; }
+
     public string? LayoutMode { get; set; }
 
     public bool? ShowNavigationButtons { get; set; }

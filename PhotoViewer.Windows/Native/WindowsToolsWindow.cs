@@ -20,7 +20,7 @@ namespace PhotoViewer.Windows.Native;
 internal sealed class WindowsToolsWindow
 {
     /// <summary>左侧分类：标题、图标键与分类页（按导航顺序）。</summary>
-    internal static readonly (string Title, string Key, ToolsPage Page)[] NavigationCategories =
+    internal static (string Title, string Key, ToolsPage Page)[] NavigationCategories =>
     [
         (Strings.Tools.ExifTitle, "Exif", ToolsPage.Exif),
         (WindowsProductInfo.DiagnosticName, WindowsProductInfo.DiagnosticCategoryKey, ToolsPage.Diagnostic),

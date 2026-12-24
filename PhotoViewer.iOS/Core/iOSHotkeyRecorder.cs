@@ -3,6 +3,7 @@ using GameController;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Input;
+using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
 
@@ -246,11 +247,7 @@ internal static class iOSHotkeyFormatter
         }
         string modifiers = Modifier(GestureModifiers.Meta) + Modifier(GestureModifiers.Alt) + Modifier(GestureModifiers.Control)
             + (flags.HasFlag(GestureModifiers.Shift) ? "⇧" : "");
-        string name = gesture.Key is { } keyboard ? KeyLabel(keyboard.Key) : gesture.Mouse!.Action switch
-        {
-            MouseAction.WheelUp => "滚轮上", MouseAction.WheelDown => "滚轮下", MouseAction.MiddleClick => "中键",
-            MouseAction.LeftClick => "左键", MouseAction.RightClick => "右键", MouseAction.XButton1Click => "侧键 1", _ => "侧键 2",
-        };
+        string name = gesture.Key is { } keyboard ? KeyLabel(keyboard.Key) : GestureDisplayText.MouseActionLabel(gesture.Mouse!.Action);
         return modifiers + name;
     }
 
@@ -260,22 +257,22 @@ internal static class iOSHotkeyFormatter
     {
         string name = key.ToString();
         if (name.Length == 2 && name[0] == 'D' && char.IsDigit(name[1])) return name[1..];
-        if (name.StartsWith("NumPad", StringComparison.Ordinal)) return "数字 " + name[6..];
+        if (name.StartsWith("NumPad", StringComparison.Ordinal)) return Strings.Input.KeyNumPad(name[6..]);
         return key switch
         {
             GestureKey.Left => "←", GestureKey.Right => "→", GestureKey.Up => "↑", GestureKey.Down => "↓",
             GestureKey.Return or GestureKey.Enter => "↩", GestureKey.Tab => "⇥", GestureKey.Back => "⌫",
-            GestureKey.Delete => "⌦", GestureKey.Escape => "⎋", GestureKey.Space => "空格",
+            GestureKey.Delete => "⌦", GestureKey.Escape => "⎋", GestureKey.Space => Strings.Input.KeySpace,
             GestureKey.Home => "↖", GestureKey.End => "↘", GestureKey.PageUp or GestureKey.Prior => "⇞",
-            GestureKey.PageDown or GestureKey.Next => "⇟", GestureKey.Insert => "插入", GestureKey.CapsLock or GestureKey.Capital => "⇪",
-            GestureKey.NumLock => "数字锁定", GestureKey.PrintScreen or GestureKey.Snapshot => "截屏", GestureKey.Scroll => "滚动锁定", GestureKey.Pause => "暂停",
+            GestureKey.PageDown or GestureKey.Next => "⇟", GestureKey.Insert => Strings.Input.KeyInsert, GestureKey.CapsLock or GestureKey.Capital => "⇪",
+            GestureKey.NumLock => Strings.Input.KeyNumLock, GestureKey.PrintScreen or GestureKey.Snapshot => Strings.Input.KeyPrintScreen, GestureKey.Scroll => Strings.Input.KeyScrollLock, GestureKey.Pause => Strings.Input.KeyPause,
             GestureKey.OemPlus => "=", GestureKey.OemMinus => "−", GestureKey.OemTilde or GestureKey.Oem3 => "`",
             GestureKey.OemComma => ",", GestureKey.OemPeriod => ".", GestureKey.OemQuestion or GestureKey.Oem2 => "/",
             GestureKey.OemSemicolon or GestureKey.Oem1 => ";", GestureKey.OemQuotes or GestureKey.Oem7 => "'",
             GestureKey.OemOpenBrackets or GestureKey.Oem4 => "[", GestureKey.OemCloseBrackets or GestureKey.Oem6 => "]",
             GestureKey.OemPipe or GestureKey.Oem5 or GestureKey.OemBackslash or GestureKey.Oem102 => "\\",
-            GestureKey.Add => "数字 +", GestureKey.Subtract => "数字 −", GestureKey.Multiply => "数字 ×",
-            GestureKey.Divide => "数字 /", GestureKey.Decimal => "数字 .", _ => name,
+            GestureKey.Add => Strings.Input.KeyNumPad("+"), GestureKey.Subtract => Strings.Input.KeyNumPad("−"), GestureKey.Multiply => Strings.Input.KeyNumPad("×"),
+            GestureKey.Divide => Strings.Input.KeyNumPad("/"), GestureKey.Decimal => Strings.Input.KeyNumPad("."), _ => name,
         };
     }
 }

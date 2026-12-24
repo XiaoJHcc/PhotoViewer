@@ -2,6 +2,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Settings;
@@ -12,7 +13,16 @@ namespace PhotoViewer.ViewModels.Main.File;
 /// <summary>排序下拉选项(显示名 + 枚举值)</summary>
 public class SortOption
 {
-    public string DisplayName { get; set; } = null!;
+    public string DisplayName => Value switch
+    {
+        SortMode.Name => Strings.Filter.SortName,
+        SortMode.Date => Strings.Filter.SortDate,
+        SortMode.Size => Strings.Filter.SortSize,
+        SortOrder.Ascending => Strings.Filter.OrderAsc,
+        SortOrder.Descending => Strings.Filter.OrderDesc,
+        _ => string.Empty,
+    };
+
     public object Value { get; set; } = null!;
 }
 

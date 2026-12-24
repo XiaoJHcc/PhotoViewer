@@ -424,6 +424,14 @@ internal sealed class iOSAnalysisPanel : UIView
         _host.Raise();
     }
 
+    /// <summary>语言切换后刷新共享分析瓦片角标与占位，并立即同步原生视图。</summary>
+    internal void RefreshLocalization()
+    {
+        if (_disposed) return;
+        _presenter.RefreshLocalization();
+        Sync();
+    }
+
     /// <summary>注销订阅并释放 presenter 持有的位图。</summary>
     /// <param name="disposing">是否释放托管资源。</param>
     protected override void Dispose(bool disposing)

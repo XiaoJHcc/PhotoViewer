@@ -162,6 +162,16 @@ internal sealed class MacSimilarityPanel : NSView
         Arrange();
     }
 
+    /// <summary>语言切换后刷新静态占位文案、动作区并重载卡片。</summary>
+    public void RefreshLocalization()
+    {
+        if (_disposed || !_ready) return;
+        _notExtracted.StringValue = Strings.Similarity.EmptyNotExtracted;
+        _noSimilar.StringValue = Strings.Similarity.EmptyNone;
+        _items = Array.Empty<SimilarityItem>();
+        Refresh();
+    }
+
     /// <summary>从 VM 重新拉取状态并就地刷新:文字直接更新,列表仅在项目集引用变化时重载。</summary>
     public void Refresh()
     {

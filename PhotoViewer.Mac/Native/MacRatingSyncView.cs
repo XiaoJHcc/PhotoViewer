@@ -3,6 +3,7 @@ using System.Globalization;
 using AppKit;
 using CoreGraphics;
 using Foundation;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Rating.Sync;
@@ -96,7 +97,7 @@ internal sealed class MacRatingSyncView : NSView
 
         _addFolderButton = new NSButton(CGRect.Empty)
         {
-            Title = "添加目录…",
+            Title = Strings.Tools.SyncAddFolder,
             BezelStyle = NSBezelStyle.Rounded,
             Bordered = true,
             ControlSize = NSControlSize.Small,
@@ -125,14 +126,14 @@ internal sealed class MacRatingSyncView : NSView
             Bordered = false,
             BezelStyle = NSBezelStyle.Rounded,
             ControlSize = NSControlSize.Small,
-            ToolTip = "刷新",
+            ToolTip = Strings.Tools.SyncRefresh,
         };
         _refreshButton.SymbolConfiguration = NSImageSymbolConfiguration.Create(13, (double)NSFontWeight.Regular);
         _refreshButton.Activated += (_, _) => _ = _vm.RefreshAsync();
         _topBar.AddSubview(_refreshButton);
 
         _filterControl = NSSegmentedControl.FromLabels(
-            ["全部", "仅差异", "仅冲突", "异常"],
+            [Strings.Filter.RatingAll, Strings.Tools.SyncFilterDifferences, Strings.Tools.SyncFilterConflicts, Strings.Tools.SyncFilterIssues],
             NSSegmentSwitchTracking.SelectOne,
             OnFilterChanged);
         _filterControl.ControlSize = NSControlSize.Small;
@@ -145,7 +146,7 @@ internal sealed class MacRatingSyncView : NSView
             ControlSize = NSControlSize.Small,
             Font = BodyFont,
         };
-        _policyControl.AddItems(["仅补缺", "标准覆盖目标", "取较高星级"]);
+        _policyControl.AddItems([Strings.Tools.SyncPolicyFillMissing, Strings.Tools.SyncPolicyOverwrite, Strings.Tools.SyncPolicyKeepHigher]);
         _policyControl.Activated += (_, _) =>
         {
             if (_syncingControls) return;
@@ -155,11 +156,11 @@ internal sealed class MacRatingSyncView : NSView
 
         _createSidecarButton = new NSButton(CGRect.Empty)
         {
-            Title = "无 XMP 时新建 .xmp",
+            Title = Strings.Tools.SyncCreateSidecar,
             Bordered = false,
             ControlSize = NSControlSize.Small,
             Font = BodyFont,
-            ToolTip = "无 XMP 时新建 .xmp",
+            ToolTip = Strings.Tools.SyncCreateSidecar,
         };
         _createSidecarButton.SetButtonType(NSButtonType.Switch);
         _createSidecarButton.Activated += (_, _) =>
@@ -248,7 +249,7 @@ internal sealed class MacRatingSyncView : NSView
 
         _executeButton = new NSButton(CGRect.Empty)
         {
-            Title = "同步",
+            Title = Strings.Tools.SyncAction,
             BezelStyle = NSBezelStyle.Rounded,
             Bordered = true,
             ControlSize = NSControlSize.Regular,
@@ -502,7 +503,7 @@ internal sealed class MacRatingSyncView : NSView
         if (showEmpty)
         {
             bool hasFolder = _vm.Scopes.Any(scope => scope.Kind == RatingSyncScopeKind.Folder);
-            _emptyLabel.StringValue = hasFolder ? "无匹配照片" : "未载入目录";
+            _emptyLabel.StringValue = hasFolder ? Strings.Tools.SyncEmptyNoMatches : Strings.Tools.SyncEmptyNoFolder;
         }
         _emptyLabel.Hidden = !showEmpty;
 
@@ -522,7 +523,7 @@ internal sealed class MacRatingSyncView : NSView
         {
             _progress.DoubleValue = _vm.ProgressFraction;
             _progressLabel.StringValue = string.IsNullOrWhiteSpace(_vm.ProgressText)
-                ? _vm.IsExecuting ? "执行中…" : "扫描中…"
+                ? _vm.IsExecuting ? Strings.Tools.SyncExecuting : Strings.Tools.SyncScanning
                 : _vm.ProgressText;
         }
         else
@@ -533,7 +534,7 @@ internal sealed class MacRatingSyncView : NSView
             _resultLabel.TextColor = _vm.ErrorMessage != null ? UnsupportedColor : SecondaryTextColor;
         }
 
-        _executeButton.Title = _vm.IsExecuting ? "取消" : "同步";
+        _executeButton.Title = _vm.IsExecuting ? Strings.Dialog.Cancel : Strings.Tools.SyncAction;
         _executeButton.Enabled = _vm.IsExecuting || _vm.CanExecute;
         NeedsLayout = true;
     }
@@ -667,7 +668,7 @@ internal sealed class MacRatingSyncView : NSView
     /// <summary>矩阵表头：首列「照片」+ 动态来源列标题与标准/目标控件。</summary>
     internal sealed class MatrixHeaderView(RatingSyncViewModel vm) : NSView
     {
-        private readonly NSTextField _photoLabel = SingleLineLabel("照片", HeaderFont, SecondaryTextColor);
+        private readonly NSTextField _photoLabel = SingleLineLabel(Strings.Tools.SyncPhoto, HeaderFont, SecondaryTextColor);
         private readonly List<SourceHeaderCell> _cells = [];
         private CGRect[] _columnRects = [];
         private string _signature = string.Empty;
@@ -767,7 +768,7 @@ internal sealed class MacRatingSyncView : NSView
 
             _standard = new NSButton(CGRect.Empty)
             {
-                Title = "标准",
+                Title = Strings.Tools.SyncStandard,
                 Bordered = false,
                 ControlSize = NSControlSize.Small,
                 Font = SmallFont,
@@ -779,7 +780,7 @@ internal sealed class MacRatingSyncView : NSView
 
             _target = new NSButton(CGRect.Empty)
             {
-                Title = "目标",
+                Title = Strings.Tools.SyncTarget,
                 Bordered = false,
                 ControlSize = NSControlSize.Small,
                 Font = SmallFont,
@@ -842,9 +843,9 @@ internal sealed class MacRatingSyncView : NSView
                     ControlSize = NSControlSize.Mini,
                     Font = SmallFont,
                     ContentTintColor = SecondaryTextColor,
-                    ToolTip = "移除",
+                    ToolTip = Strings.Tools.SyncRemove,
                 };
-                ((NSView)button).AccessibilityLabel = "移除 " + scope.DisambiguatedName;
+                ((NSView)button).AccessibilityLabel = Strings.Tools.SyncRemoveScope(scope.DisambiguatedName);
                 button.Activated += (_, _) => remove();
                 AddSubview(button);
             }
@@ -915,14 +916,14 @@ internal sealed class MacRatingSyncView : NSView
             switch (row.MatchKind)
             {
                 case RatingSyncRowMatchKind.RenamedMatched:
-                    _badge.Configure("改名", ChipFillColor, SecondaryTextColor);
+                    _badge.Configure(Strings.Tools.SyncRenamed, ChipFillColor, SecondaryTextColor);
                     break;
                 case RatingSyncRowMatchKind.Ambiguous:
-                    _badge.Configure("歧义", ConflictColor.ColorWithAlphaComponent((nfloat)0.18), ConflictColor,
+                    _badge.Configure(Strings.Sync.BadgeAmbiguous, ConflictColor.ColorWithAlphaComponent((nfloat)0.18), ConflictColor,
                         MacSymbols.RatingConflict);
                     break;
                 case RatingSyncRowMatchKind.Unidentifiable:
-                    _badge.Configure("无时间", ChipFillColor, SecondaryTextColor);
+                    _badge.Configure(Strings.Tools.SyncNoCaptureTime, ChipFillColor, SecondaryTextColor);
                     break;
                 default:
                     _badge.Hidden = true;
@@ -994,7 +995,7 @@ internal sealed class MacRatingSyncView : NSView
                     break;
                 case RatingSyncCellActionKind.SkipConflict:
                     _badge.Hidden = false;
-                    _badge.Configure("冲突", ConflictColor.ColorWithAlphaComponent((nfloat)0.18), ConflictColor, symbol: null, tooltip: plan.Detail);
+                    _badge.Configure(Strings.Sync.BadgeConflict, ConflictColor.ColorWithAlphaComponent((nfloat)0.18), ConflictColor, symbol: null, tooltip: plan.Detail);
                     break;
                 case RatingSyncCellActionKind.UnsupportedNoXmpPacket:
                 case RatingSyncCellActionKind.UnsupportedFormat:
@@ -1002,7 +1003,7 @@ internal sealed class MacRatingSyncView : NSView
                 case RatingSyncCellActionKind.UnsupportedUnidentifiable:
                 case RatingSyncCellActionKind.UnsupportedCorrupt:
                     _badge.Hidden = false;
-                    _badge.Configure("不支持", UnsupportedColor.ColorWithAlphaComponent((nfloat)0.16), UnsupportedColor, symbol: null, tooltip: plan.Detail);
+                    _badge.Configure(Strings.Sync.BadgeUnsupported, UnsupportedColor.ColorWithAlphaComponent((nfloat)0.16), UnsupportedColor, symbol: null, tooltip: plan.Detail);
                     break;
             }
             NeedsLayout = true;
@@ -1036,8 +1037,8 @@ internal sealed class MacRatingSyncView : NSView
                     ? "★" + value.ToString(CultureInfo.InvariantCulture)
                     : "0",
                 XmpRatingState.Rejected => "-1",
-                XmpRatingState.Missing => cell.NoEmbeddedXmpPacket ? "无包" : "缺失",
-                _ => "异常",
+                XmpRatingState.Missing => cell.NoEmbeddedXmpPacket ? Strings.Sync.BadgeNoXmp : Strings.Tools.SyncMissingRating,
+                _ => Strings.Tools.SyncIssue,
             };
         }
     }
@@ -1118,10 +1119,10 @@ internal sealed class MacRatingSyncView : NSView
     /// <summary>单个冲突策略显示名。</summary>
     private static string PolicyTitle(RatingSyncConflictPolicy policy) => policy switch
     {
-        RatingSyncConflictPolicy.FillMissingOnly => "仅补缺",
-        RatingSyncConflictPolicy.OverwriteTarget => "标准覆盖目标",
-        RatingSyncConflictPolicy.KeepHigherRating => "取较高星级",
-        _ => "仅补缺",
+        RatingSyncConflictPolicy.FillMissingOnly => Strings.Tools.SyncPolicyFillMissing,
+        RatingSyncConflictPolicy.OverwriteTarget => Strings.Tools.SyncPolicyOverwrite,
+        RatingSyncConflictPolicy.KeepHigherRating => Strings.Tools.SyncPolicyKeepHigher,
+        _ => Strings.Tools.SyncPolicyFillMissing,
     };
 
     /// <summary>创建单行只读标签（尾部截断）。</summary>

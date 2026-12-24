@@ -59,8 +59,14 @@ internal sealed class iOSFilterControl : UIView
     /// <param name="menu">更多段菜单。</param>
     internal void SetMoreMenu(UIMenu menu) => _more.Menu = menu;
 
-    /// <summary>更新入口的读屏值。</summary>
-    internal void Refresh() => iOSFilterMenu.Refresh(_filter, _main.FileVM.FilterBar);
+    /// <summary>更新入口的读屏值与本地化标签。</summary>
+    internal void Refresh()
+    {
+        _filter.AccessibilityLabel = Strings.Filter.TitleFilter;
+        _filter.AccessibilityHint = Strings.Filter.IosHint;
+        _more.AccessibilityLabel = Strings.Filter.TitleMore;
+        iOSFilterMenu.Refresh(_filter, _main.FileVM.FilterBar);
+    }
 
     /// <summary>
     /// 筛选控件自身的主轴长度：行布局叠放于胶片栏内为 0；列布局为前导让位、合体与尾部外边距之和。

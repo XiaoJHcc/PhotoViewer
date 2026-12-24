@@ -32,7 +32,7 @@
 
 ## 4. 本模块硬约束与延伸文档
 
-- **双通道分离**：`PresentationChanged(SettingsChangeImpact)`（`Layout`/`Navigator`/`Rating`/`Exif`/`Commands`/`InputBindings`/`FileProjection`/`Analysis`/`Similarity`）只服务原生壳结构刷新，文本与业务绑定走 `INotifyPropertyChanged` / ReactiveUI `Changed`。
+- **双通道分离**：`PresentationChanged(SettingsChangeImpact)`（`Layout`/`Navigator`/`Rating`/`Exif`/`Commands`/`InputBindings`/`FileProjection`/`Analysis`/`Similarity`/`Localization`）只服务原生壳结构刷新，文本与业务绑定走 `INotifyPropertyChanged` / ReactiveUI `Changed`。
 - **正向白名单与批次合并**：`GetPresentationImpact` 对未登记属性返回 `None`；`ApplySnapshot`、三张排序表与快捷键子项修改在最外层结束时只发一次合并标志；周期内存探测与诊断文本零展示事件。
 - **草稿不落盘**：live 构造提交至 `SettingsRepository`，draft 只写 `SettingsSession.Draft`，隔离构造不读写文件。
 - **延伸文档**：[Tools/SettingsDefaultsCheck](../../../Tools/AGENTS.md) · [DEV.md](../../../DEV.md)

@@ -59,17 +59,17 @@ public sealed partial class MacMainWindow : IDisposable
     private readonly FilterPopUpButton _ratingPopup;
     private readonly NSPopUpButton _capsule;
     private readonly NSGlassEffectView _capsuleGlass;
-    private readonly NSMenu _sortMenu;
-    private readonly NSMenu _orderMenu;
-    private readonly NSMenu _ratingMenu;
-    private readonly NSMenu _capsuleMenu;
+    private NSMenu _sortMenu;
+    private NSMenu _orderMenu;
+    private NSMenu _ratingMenu;
+    private NSMenu _capsuleMenu;
     private readonly NSObject _filterTarget;
     private readonly NSMenuDelegate _filterDelegate;
     private readonly List<(NSMenuItem Item, Func<bool> Checked)> _filterChecks = [];
     private readonly List<(NSMenuItem Item, string Key)> _ratingMenuItems = [];
     private readonly Dictionary<int, Action> _filterActions = [];
-    private readonly double _sortWidth;
-    private readonly double _orderWidth;
+    private double _sortWidth;
+    private double _orderWidth;
     private readonly NSTextField _ratingLabel;
     private readonly NSTextField _ratingCountLabel;
     private readonly NSTextField _capsuleRatingLabel;
@@ -474,9 +474,7 @@ public sealed partial class MacMainWindow : IDisposable
         _main.ControlVM.PropertyChanged += OnControlChanged;
         _main.FileVM.ThumbnailList.ScrollToCurrentRequested += ScrollToCurrent;
         BuildControls();
-        BuildMenus();
-        _root.Menu = ContextMenu();
-        Photo.Menu = _root.Menu;
+        RebuildMenus();
         OnImageChanged();
         UpdateFolderAvailability();
         // 重复外部激活（再次打开当前目录/当前照片）：前置窗口，并由协调器按 OPEN-08 原地刷新，保留当前照片、筛选、滚动与视口（不重新 Fit）。
@@ -1069,9 +1067,23 @@ public sealed partial class MacMainWindow : IDisposable
     private void ApplySettingsImpact(SettingsChangeImpact impact)
     {
         if (impact == SettingsChangeImpact.None) return;
+        bool localization = (impact & SettingsChangeImpact.Localization) != 0;
+        if (localization)
+        {
+            RebuildMenus();
+            RefreshFilterLocalization();
+            _busyPill.StringValue = Strings.Hint.Computing;
+            _folderUnavailable.RefreshLocalization();
+            _analysisPane.RefreshLocalization();
+#if PHOTOVIEWER_DINO
+            _similarityPane.RefreshLocalization();
+#endif
+            UpdateHint();
+            _collection.ReloadData();
+        }
         bool commands = (impact & (SettingsChangeImpact.Commands | SettingsChangeImpact.InputBindings)) != 0;
-        if (commands) RebuildActionMenu();
-        if (commands || (impact & (SettingsChangeImpact.Exif | SettingsChangeImpact.Rating)) != 0) BuildControls();
+        if (commands && !localization) RebuildActionMenu();
+        if (commands || localization || (impact & (SettingsChangeImpact.Exif | SettingsChangeImpact.Rating)) != 0) BuildControls();
         if ((impact & (SettingsChangeImpact.Rating | SettingsChangeImpact.FileProjection)) != 0)
         {
             _collection.ReloadData();

@@ -307,6 +307,22 @@ internal sealed class WindowsFilterBar : Panel
     /// </summary>
     public void Detach() => _filter.PropertyChanged -= OnFilterChanged;
 
+    internal void RefreshLocalization()
+    {
+        _sortGroup.RefreshLocalization(Strings.Filter.TitleSort,
+            _filter.SortModes.Select(option => option.DisplayName).ToArray());
+        _orderGroup.RefreshLocalization(Strings.Filter.TitleOrder,
+            _filter.SortOrders.Select(option => option.DisplayName).ToArray());
+        _ratingGroup.RefreshLocalization();
+#if PHOTOVIEWER_DINO
+        _similarityToggle.Content = Strings.Menu.Similarity;
+        ToolTipService.SetToolTip(_similarityToggle, Strings.Similarity.ToggleTooltip);
+#endif
+        _naturalWidthsMeasured = false;
+        SyncFromViewModel();
+        InvalidateMeasure();
+    }
+
     /// <summary>
     /// 切换排布方向：上下布局整组横向居中，左右布局在文件栏单列内纵排。
     /// </summary>
@@ -1174,7 +1190,7 @@ internal sealed class WindowsFilterBar : Panel
         }
 
         /// <summary>读屏名称里的组名。</summary>
-        internal string AutomationLabel { get; }
+        internal string AutomationLabel { get; private set; }
 
         /// <summary>选项显示名。</summary>
         internal string[] Names { get; }
@@ -1196,6 +1212,18 @@ internal sealed class WindowsFilterBar : Panel
 
         /// <summary>单胶囊菜单的选项（三分组共用同一个菜单）。</summary>
         internal List<ToggleMenuFlyoutItem> CapsuleItems { get; } = new();
+
+        internal void RefreshLocalization(string automationLabel, string[] names)
+        {
+            AutomationLabel = automationLabel;
+            for (var index = 0; index < Names.Length; index++)
+            {
+                Names[index] = names[index];
+                SegmentItems[index].Text = names[index];
+                CapsuleItems[index].Text = names[index];
+            }
+            SyncChecks();
+        }
 
         /// <summary>把共享取值同步到两套菜单的勾选态，并更新段标签。</summary>
         internal void SyncChecks()
@@ -1303,6 +1331,23 @@ internal sealed class WindowsFilterBar : Panel
 
         /// <summary>单胶囊菜单条目：快捷区、分隔线、多选区。</summary>
         internal List<MenuFlyoutItemBase> CapsuleMenuItems { get; } = new();
+
+        internal void RefreshLocalization()
+        {
+            for (var index = 0; index < _filter.DesktopRatingQuickFilters.Count; index++)
+            {
+                string name = _filter.DesktopRatingQuickFilters[index].DisplayName;
+                SegmentQuickItems[index].Text = name;
+                CapsuleQuickItems[index].Text = name;
+            }
+            for (var index = 0; index < _filter.DesktopRatingMultiFilters.Count; index++)
+            {
+                string name = _filter.DesktopRatingMultiFilters[index].DisplayName;
+                SegmentMultiItems[index].Text = name;
+                CapsuleMultiItems[index].Text = name;
+            }
+            SyncChecks();
+        }
 
         /// <summary>按共享条件集回填两套菜单的快捷区与多选区勾选态、末尾张数、读屏名称与段摘要。</summary>
         internal void SyncChecks()

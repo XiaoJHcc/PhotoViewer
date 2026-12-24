@@ -1287,6 +1287,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     internal const string NavigationIconSymbol = "chevron.left.chevron.right";
 
     private StaticRowsSection? _layoutModeSection;
+    private UIButton? _languageButton;
     private UIButton? _layoutModeButton;
     private UILabel? _layoutModeDescriptionLabel;
     private StaticRowsSection? _zoomIndicatorSection;
@@ -1311,6 +1312,9 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
 
     /// <summary>布局模式分组索引（验收定位真实分组）。</summary>
     internal int LayoutModeSectionIndex => SectionIndexOf(_layoutModeSection);
+
+    /// <summary>语言单选弹出按钮。</summary>
+    internal UIButton? LanguageButton => _languageButton;
 
     /// <summary>布局模式单选弹出按钮（验收核对下拉菜单与勾选态）。</summary>
     internal UIButton? LayoutModeButton => _layoutModeButton;
@@ -1344,7 +1348,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     {
         Title = Strings.Settings.CategoryControl;
         _phoneForm = PhoneForm;
-        _layoutModeSection = new StaticRowsSection(null, [CreateLayoutModeRow()]);
+        _layoutModeSection = new StaticRowsSection(null, [CreateLanguageRow(), CreateLayoutModeRow()]);
         sections.Add(_layoutModeSection);
 
         _zoomIndicatorSection = new StaticRowsSection(
@@ -1462,6 +1466,69 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         return items.FirstOrDefault(item => item.Value == Settings.LayoutMode)
             ?? items.FirstOrDefault(item => item.Value == LayoutMode.Auto)
             ?? items[0];
+    }
+
+    private UITableViewCell CreateLanguageRow()
+    {
+        var configuration = UIButtonConfiguration.PlainButtonConfiguration;
+        configuration.Indicator = UIButtonConfigurationIndicator.Popup;
+        configuration.BaseForegroundColor = UIColor.SecondaryLabel;
+        configuration.ContentInsets = new NSDirectionalEdgeInsets(6, 0, 6, 0);
+        var button = new UIButton(UIButtonType.System)
+        {
+            Configuration = configuration,
+            ShowsMenuAsPrimaryAction = true,
+            ChangesSelectionAsPrimaryAction = true,
+            AccessibilityLabel = Strings.Settings.LanguageTitle,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        button.TitleLabel?.AdjustsFontForContentSizeCategory = true;
+        button.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+        button.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+        button.Menu = BuildLanguageMenu();
+        _languageButton = button;
+
+        var titleLabel = new UILabel
+        {
+            Text = Strings.Settings.LanguageTitle,
+            Font = UIFont.PreferredBody!,
+            AdjustsFontForContentSizeCategory = true,
+            TextColor = UIColor.Label,
+            Lines = 0,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        var cell = CreateRowCell();
+        cell.ContentView.AddSubview(titleLabel);
+        cell.ContentView.AddSubview(button);
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            cell.ContentView.HeightAnchor.ConstraintGreaterThanOrEqualTo(44),
+            titleLabel.LeadingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.LeadingAnchor),
+            titleLabel.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
+            titleLabel.TrailingAnchor.ConstraintLessThanOrEqualTo(button.LeadingAnchor, -12),
+            button.TrailingAnchor.ConstraintEqualTo(cell.ContentView.LayoutMarginsGuide.TrailingAnchor),
+            button.TopAnchor.ConstraintGreaterThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.TopAnchor),
+            button.BottomAnchor.ConstraintLessThanOrEqualTo(cell.ContentView.LayoutMarginsGuide.BottomAnchor),
+            button.CenterYAnchor.ConstraintEqualTo(cell.ContentView.CenterYAnchor),
+        ]);
+        return cell;
+    }
+
+    private UIMenu BuildLanguageMenu()
+        => UIMenu.Create(Settings.LanguageOptions.Select(option =>
+        {
+            var action = UIAction.Create(option.DisplayName, null, null, _ =>
+            {
+                Settings.Language = option.Value;
+                RefreshLanguageRow();
+            });
+            action.State = option.Value == Settings.Language ? UIMenuElementState.On : UIMenuElementState.Off;
+            return (UIMenuElement)action;
+        }).ToArray());
+
+    private void RefreshLanguageRow()
+    {
+        if (_languageButton != null) _languageButton.Menu = BuildLanguageMenu();
     }
 
     /// <summary>构建布局模式单行弹出下拉单元格（SETTINGS-08@ios）：左侧标题+当前项说明，右侧原生 Popup 下拉按钮。</summary>

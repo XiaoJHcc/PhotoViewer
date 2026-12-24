@@ -48,13 +48,13 @@
 - `Design/strings/` 是产品 UI 文案的唯一权威源，由三部分组成：
   - `catalog.json`：定义稳定点分令牌键（如 `error.openFile`、`reason.fileCorrupted`、`hint.loading`）、分类、对应设计 ID、具名参数及类型、可选原因变体与复数标记。
   - `glossary.json`：定义受控产品术语表与机械化禁用词、标点、间距校验规则。
-  - `locales/<lang>.json`：按 BCP-47 语言标签存放整句模板与列表分隔符；基准语言为 `zh-CN`。
+  - `locales/<lang>.json`：按 BCP-47 语言标签存放整句模板与列表分隔符；基准语言为 `zh-CN`，当前提供 `zh-CN` 与 `en-US` 两套完整资源。
 - `python3 Tools/generate-strings.py` 生成共享程序集的 `PhotoViewer/Core/Design/Strings.g.cs`（强类型具名参数 API 与运行时语言表，供共享层与四端原生壳共用；macOS SwiftUI 页面经状态快照消费）与 Web 参考壳的 `PhotoViewer.Web/src/strings.g.js`。生成产物禁止手改。
 - `python3 Tools/generate-strings.py --check` 校验生成产物逐字节一致、全部语言文件的键集与占位符签名一致，以及 `glossary.json` 术语/标点/间距规则零违规，并纳入本机测试任务与 CI。
 - EXIF 元数据标签与值翻译词典（源自 ExifTool 上游，位于 `PhotoViewer/Core/Exif/`）与产品 UI 文案分离维护；仅产品化的 EXIF 栏位显示名归入 `Design/strings/`。内部工程日志与开发者诊断异常不进入 `Design/strings/`，也不得透传上屏。
 
 ## COPY-06 结构化错误边界与多语言就绪 · 必须
-- 面向用户的文案令牌必须是运行时可切换的语言查询结果，不得以编译期常量锁死单一语言；语言解析遵循「显式设置 → 系统语言 → 基语言 → `zh-CN`」回退链。
+- 面向用户的文案令牌必须是运行时可切换的语言查询结果，不得以编译期常量或首次启动快照锁死单一语言；语言解析遵循「显式设置 → 系统语言 → 基语言 → `zh-CN`」回退链。设置页提供跟随系统、简体中文与 English，关闭设置提交后立即刷新主屏，并随设置文档持久化。
 - 带动态内容的文案必须采用整句模板与具名占位符（含可选原因段变体、复数表单与本地化列表连接符），禁止按中文语序拆分片段后在业务代码中拼接。
 - 底层存储、解码、元数据与设置模块向展示层传递失败原因时，必须使用受控的用户原因键或明确标定的用户异常，禁止直接把底层系统或第三方库的原始 `Exception.Message` 透传到界面；完整异常详情统一写入日志。
 - 依赖文案宽度的控件（如筛选条冻结宽度，FILTER-03）必须基于当前语言全部候选项动态测量，不依赖中文字符数估算或固定像素假设。

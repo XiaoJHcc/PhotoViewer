@@ -23,6 +23,28 @@ internal sealed partial class WindowsSettingsPages
     /// <returns>页面</returns>
     private UIElement BuildControlPage()
     {
+        var languageCombo = new ComboBox
+        {
+            Width = 240,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        foreach (var option in _settings.LanguageOptions)
+        {
+            languageCombo.Items.Add(new ComboBoxItem { Content = option.DisplayName, Tag = option.Value });
+        }
+        languageCombo.SelectedIndex = LanguageIndex();
+        languageCombo.SelectionChanged += (_, _) =>
+        {
+            if (languageCombo.SelectedItem is ComboBoxItem { Tag: string language })
+                _settings.Language = language;
+        };
+        var languageCard = new SettingsCard
+        {
+            Header = Strings.Settings.LanguageTitle,
+            Content = languageCombo,
+        };
+
         var combo = new ComboBox
         {
             Width = 240,
@@ -81,6 +103,7 @@ internal sealed partial class WindowsSettingsPages
         _detach.Add(hotkeys.Detach);
 
         var topGroup = CardGroup();
+        topGroup.Children.Add(languageCard);
         topGroup.Children.Add(layoutCard);
         topGroup.Children.Add(WindowsSettingsCard.ToggleRow(Strings.Settings.ControlZoomIndicator, null, showZoom));
 
@@ -89,6 +112,15 @@ internal sealed partial class WindowsSettingsPages
             topGroup,
             WindowsSettingsCard.SectionHeader(Strings.Settings.ControlCommandsGroup),
             WindowsSettingsCard.Card(hotkeys, new Thickness(4)));
+    }
+
+    private int LanguageIndex()
+    {
+        for (var index = 0; index < _settings.LanguageOptions.Count; index++)
+        {
+            if (_settings.LanguageOptions[index].Value == _settings.Language) return index;
+        }
+        return 0;
     }
 
     /// <summary>当前布局模式用于显示的索引；当前值不在选项里（例如未实现手机形态的平台读到）回落到「自动」项，不改写设置值。</summary>

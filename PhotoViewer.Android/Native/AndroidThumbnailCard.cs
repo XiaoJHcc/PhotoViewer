@@ -269,6 +269,13 @@ internal sealed class AndroidThumbnailCard : View
             Invalidate();
         });
 
+    /// <summary>刷新卡片读屏名称并重绘。</summary>
+    internal void RefreshState()
+    {
+        UpdateAccessibilityName();
+        Invalidate();
+    }
+
     /// <summary>整卡读屏名称：文件名 + 当前星级（组级冲突如实朗读）。</summary>
     private void UpdateAccessibilityName()
     {
@@ -280,7 +287,8 @@ internal sealed class AndroidThumbnailCard : View
         string rating = _file.HasRatingConflict
             ? Strings.Filter.RatingConflict
             : _file.Rating > 0 ? Strings.Format.StarCount(_file.Rating) : Strings.Rating.StateMissing;
-        ContentDescription = $"{_file.DisplayName}，{rating}";
+        string separator = StringCatalog.CurrentLocale.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "，" : ", ";
+        ContentDescription = $"{_file.DisplayName}{separator}{rating}";
     }
 
     /// <summary>绘制整卡。</summary>

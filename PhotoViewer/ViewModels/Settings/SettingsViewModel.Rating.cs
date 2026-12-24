@@ -1,3 +1,4 @@
+using PhotoViewer.Core.Design;
 using ReactiveUI;
 using RatingDbWriteMode = PhotoViewer.Core.Settings.RatingDatabaseWriteMode;
 
@@ -40,19 +41,22 @@ public partial class SettingsViewModel
     }
 
     /// <summary>数据库写入方式的统一展示项（四端设置页共用同一选项文案与顺序）。</summary>
-    public sealed record RatingDatabaseWriteModeOption(RatingDbWriteMode Value, string DisplayName);
+    public sealed record RatingDatabaseWriteModeOption(RatingDbWriteMode Value)
+    {
+        public string DisplayName => GetRatingDatabaseWriteModeDisplayName(Value);
+    }
 
     /// <summary>数据库写入方式可选列表。</summary>
     public IReadOnlyList<RatingDatabaseWriteModeOption> RatingDatabaseWriteModes { get; } =
     [
-        new(RatingDbWriteMode.FileAndDatabase, "同时写入文件与数据库"),
-        new(RatingDbWriteMode.DatabaseOnly, "仅写入星级数据库"),
+        new(RatingDbWriteMode.FileAndDatabase),
+        new(RatingDbWriteMode.DatabaseOnly),
     ];
 
     /// <summary>读取指定数据库写入方式的统一展示文案。</summary>
     public static string GetRatingDatabaseWriteModeDisplayName(RatingDbWriteMode mode) => mode switch
     {
-        RatingDbWriteMode.DatabaseOnly => "仅写入星级数据库",
-        _ => "同时写入文件与数据库",
+        RatingDbWriteMode.DatabaseOnly => Strings.Settings.ExifRatingDatabaseWriteModeDatabaseOnly,
+        _ => Strings.Settings.ExifRatingDatabaseWriteModeFileAndDatabase,
     };
 }
