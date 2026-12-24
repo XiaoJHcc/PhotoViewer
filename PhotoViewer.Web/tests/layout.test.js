@@ -1789,7 +1789,7 @@ test("SHELL-08/09：240×420 竖屏与 480×260 横屏无负宽，适应区不�
     }
 });
 
-test("FILM-05：卡片文件名与格式标签按 完整并排→单字母并排→常用紧凑→仅文件名→省略 逐级降级", () => {
+test("FILM-05：卡片文件名与格式标签按 完整并排→常用组合或首字母紧凑→仅文件名→省略 逐级降级", () => {
     // 确定性字符宽：文件名 6pt/字符，6pt 标签文字 3.5pt/字符（贴近真实字号比例并精确覆盖每一级宽度边界）
     const measure = (text, fontSize) => text.length * (fontSize >= 9 ? 6 : 3.5);
 
@@ -1817,18 +1817,23 @@ test("FILM-05：卡片文件名与格式标签按 完整并排→单字母并排
     assert.deepEqual(sTrunc.tags, []);
     assert.equal(sTrunc.truncateStem, true);
 
-    // 2. 常用合并组 JPG+RAW：完整并排 → 单字母并排 → 常用紧凑单标签（顺序随优先级）→ 隐藏
+    // 2. 合并组：完整并排 → 常用组合单标签 / 非常用组合首字母并排 → 隐藏
     // stem=4*6=24；JPG(14.5)+1.5+RAW(14.5)=30.5 → 24+2.5+30.5=57<=80
     const mFull = resolveCardNameLayout(t, "large", { stem: "A001", formatNames: ["JPG", "RAW"] }, measure);
     assert.equal(mFull.tagMode, "full");
     assert.deepEqual(mFull.tags.map((item) => item.text), ["JPG", "RAW"]);
 
-    // stem=9*6=54；完整 87>80；单字母并排 54+2.5+8+1.5+8=74<=80
-    const mAbbr = resolveCardNameLayout(t, "large", { stem: "DSC012345", formatNames: ["JPG", "RAW"] }, measure);
-    assert.equal(mAbbr.tagMode, "abbreviated");
-    assert.deepEqual(mAbbr.tags.map((item) => item.text), ["J", "R"]);
+    // stem=9*6=54；完整 87>80；常用组合直接显示 J+R
+    const mCompactDirect = resolveCardNameLayout(t, "large", { stem: "DSC012345", formatNames: ["JPG", "RAW"] }, measure);
+    assert.equal(mCompactDirect.tagMode, "compact");
+    assert.deepEqual(mCompactDirect.tags.map((item) => item.text), ["J+R"]);
 
-    // stem=61.5pt；单字母并排 61.5+2.5+17.5=81.5>80；紧凑 J+R = 10.5+4=14.5 → 61.5+2.5+14.5=78.5<=80
+    // 同宽的非常用组合 JPG+PNG 直接显示 [J][P]，不生成 J+P
+    const mAbbr = resolveCardNameLayout(t, "large", { stem: "DSC012345", formatNames: ["JPG", "PNG"] }, measure);
+    assert.equal(mAbbr.tagMode, "abbreviated");
+    assert.deepEqual(mAbbr.tags.map((item) => item.text), ["J", "P"]);
+
+    // stem=61.5pt；紧凑 J+R = 10.5+4=14.5 → 61.5+2.5+14.5=78.5<=80
     const measureCompact = (text, fontSize) => fontSize >= 9 ? 61.5 : text.length * 3.5;
     const mCompact = resolveCardNameLayout(t, "large", { stem: "DSC0123456", formatNames: ["JPG", "RAW"] }, measureCompact);
     assert.equal(mCompact.tagMode, "compact");
@@ -1843,7 +1848,7 @@ test("FILM-05：卡片文件名与格式标签按 完整并排→单字母并排
     assert.equal(mCompactHeifRaw.tagMode, "compact");
     assert.deepEqual(mCompactHeifRaw.tags.map((item) => item.text), ["R+H"]);
 
-    // 非常用双格式 JPG+PNG 在放不下 [J][P] 时不生成 J+P，也不退化为单字母 [J]，直接隐藏标签
+    // 非常用双格式 JPG+PNG 在放不下 [J][P] 时直接隐藏标签
     const mOther = resolveCardNameLayout(t, "large", { stem: "DSC0123456", formatNames: ["JPG", "PNG"] }, measureCompact);
     assert.equal(mOther.tagMode, "none");
     assert.deepEqual(mOther.tags, []);

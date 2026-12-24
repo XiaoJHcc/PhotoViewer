@@ -182,7 +182,7 @@ export function cardNameMetrics(t, tier = "large") {
 
 /**
  * FILM-05：卡片文件名主体与行内格式标签自适应排版。
- * 按槽宽依次尝试：完整并排 → 单字母并排 → 常用紧凑单标签（J+R/R+J/H+R/R+H）→ 仅完整主体 → 尾部省略。
+ * 按槽宽依次尝试：完整并排 → 紧凑格式（常用组合单标签 / 其他首字母并排）→ 仅完整主体 → 尾部省略。
  */
 export function resolveCardNameLayout(t, tier, { stem = "", formatNames = [] } = {}, measureText = approximateTextWidth) {
     const m = cardNameMetrics(t, tier);
@@ -236,14 +236,14 @@ export function resolveCardNameLayout(t, tier, { stem = "", formatNames = [] } =
             const full = tryTags(normalized, "full");
             if (full) return full;
 
-            const initials = normalized.map((item) => item[0]);
-            const abbreviated = tryTags(initials, "abbreviated");
-            if (abbreviated) return abbreviated;
-
             const compactLabel = compactFormatTag(normalized);
             if (compactLabel) {
                 const compact = tryTags([compactLabel], "compact");
                 if (compact) return compact;
+            } else {
+                const initials = normalized.map((item) => item[0]);
+                const abbreviated = tryTags(initials, "abbreviated");
+                if (abbreviated) return abbreviated;
             }
         }
         const clampedWidth = Math.min(stemWidth, slotWidth);

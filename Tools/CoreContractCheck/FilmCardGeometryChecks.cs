@@ -353,18 +353,22 @@ internal static class FilmCardGeometryChecks
         c.True("主体自身超宽才尾部省略", truncated.TruncateStem);
         c.True("省略态占满文件名槽宽", Near(truncated.StemX, 0) && Near(truncated.StemWidth, DesignTokens.FilmCardNameWidth));
 
-        // 2. 同名合并组：完整并排 → 单字母并排 → 常用紧凑单标签（随格式优先级）→ 隐藏
+        // 2. 同名合并组：完整并排 → 按常用组合选择紧凑单标签或首字母并排 → 隐藏
         var mergedFull = FilmCardNameLayout.Resolve(FilmCardTier.Large, "A001", ["JPG", "RAW"], measureName, measureTag);
         c.Equal("短名合并组完整并排", FilmCardTagMode.Full, mergedFull.TagMode);
         c.True("完整并排顺序随优先级", mergedFull.Tags.Select(t => t.Text).SequenceEqual(["JPG", "RAW"]));
 
-        var mergedAbbr = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC012345", ["JPG", "RAW"], measureName, measureTag);
-        c.Equal("中长合并组降级单字母并排", FilmCardTagMode.Abbreviated, mergedAbbr.TagMode);
-        c.True("单字母并排为 J、R", mergedAbbr.Tags.Select(t => t.Text).SequenceEqual(["J", "R"]));
+        var mergedCompactDirect = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC012345", ["JPG", "RAW"], measureName, measureTag);
+        c.Equal("常用组合完整标签超宽后直接紧凑单标签", FilmCardTagMode.Compact, mergedCompactDirect.TagMode);
+        c.True("常用组合紧凑档仅含 J+R", mergedCompactDirect.Tags.Select(t => t.Text).SequenceEqual(["J+R"]));
+
+        var nonCommonAbbr = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC012345", ["JPG", "PNG"], measureName, measureTag);
+        c.Equal("非常用组合完整标签超宽后直接首字母并排", FilmCardTagMode.Abbreviated, nonCommonAbbr.TagMode);
+        c.True("非常用组合首字母为 J、P", nonCommonAbbr.Tags.Select(t => t.Text).SequenceEqual(["J", "P"]));
 
         Func<string, double> compactStemWidth = _ => 61.5;
         var mergedCompactJr = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["JPG", "RAW"], compactStemWidth, measureTag);
-        c.Equal("单字母并排超宽降级常用紧凑单标签", FilmCardTagMode.Compact, mergedCompactJr.TagMode);
+        c.Equal("常用组合较窄槽仍使用紧凑单标签", FilmCardTagMode.Compact, mergedCompactJr.TagMode);
         c.True("JPG 优先输出 J+R", mergedCompactJr.Tags.Select(t => t.Text).SequenceEqual(["J+R"]));
 
         var mergedCompactRj = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["RAW", "JPG"], compactStemWidth, measureTag);
@@ -376,7 +380,7 @@ internal static class FilmCardGeometryChecks
         c.True("RAW 优先输出 R+H", mergedCompactRh.Tags.Select(t => t.Text).SequenceEqual(["R+H"]));
 
         var nonCommon = FilmCardNameLayout.Resolve(FilmCardTier.Large, "DSC0123456", ["JPG", "PNG"], compactStemWidth, measureTag);
-        c.Equal("非常用双格式无紧凑单标签且不退化为单字母", FilmCardTagMode.None, nonCommon.TagMode);
+        c.Equal("非常用双格式首字母并排超宽后隐藏", FilmCardTagMode.None, nonCommon.TagMode);
         c.True("非常用双格式隐藏标签时仍完整显示主体", !nonCommon.TruncateStem);
 
         // 3. 小档卡片与无格式文件

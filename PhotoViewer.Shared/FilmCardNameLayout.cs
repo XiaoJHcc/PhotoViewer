@@ -13,10 +13,10 @@ public enum FilmCardTagMode
     /// <summary>完整格式标题并排（如 JPG，或 JPG + RAW）。</summary>
     Full,
 
-    /// <summary>格式首字母并排（如 J，或 J + R）。</summary>
+    /// <summary>单格式或非常用组合的首字母并排（如 J，或 J + P）。</summary>
     Abbreviated,
 
-    /// <summary>相机常用双格式紧凑单标签（随格式优先级：J+R / R+J / H+R / R+H）。</summary>
+    /// <summary>相机常用双格式的首字母组合单标签（随格式优先级：J+R / R+J / H+R / R+H）。</summary>
     Compact,
 }
 
@@ -80,7 +80,7 @@ public readonly record struct FilmCardNameResult(
 
 /// <summary>
 /// 胶片卡片文件名主体与行内格式标签的平台中立自适应排版（FILM-05）：
-/// 按槽宽从宽到窄依次尝试「完整并排 → 单字母并排 → 常用紧凑单标签（J+R/R+J/H+R/R+H）→ 仅完整主体 → 尾部省略主体」，
+/// 按槽宽从宽到窄依次尝试「完整并排 → 紧凑格式（常用组合单标签 / 其他首字母并排）→ 仅完整主体 → 尾部省略主体」，
 /// 绝不为容纳标签而截断文件名主体，也不将多格式合并组退化为单格式标签。
 /// </summary>
 public static class FilmCardNameLayout
@@ -126,22 +126,23 @@ public static class FilmCardNameLayout
                 if (TryLayoutTags(metrics, safeStem, stemWidth, normalized, FilmCardTagMode.Full, measureTag, out var full))
                     return full;
 
-                // 档位 2：首字母缩略并排（如 J，或 J + R）
-                var initials = new string[normalized.Count];
-                for (int i = 0; i < normalized.Count; i++)
-                    initials[i] = normalized[i].Substring(0, 1);
-                if (TryLayoutTags(metrics, safeStem, stemWidth, initials, FilmCardTagMode.Abbreviated, measureTag, out var abbreviated))
-                    return abbreviated;
-
-                // 档位 3：相机常用双格式紧凑单标签（随格式优先级排序：J+R / R+J / H+R / R+H）
-                if (TryCompactLabel(normalized) is { } compactLabel
-                    && TryLayoutTags(metrics, safeStem, stemWidth, [compactLabel], FilmCardTagMode.Compact, measureTag, out var compact))
+                // 档位 2：常用组合直接用组合单标签，其他组合直接用首字母并排。
+                if (TryCompactLabel(normalized) is { } compactLabel)
                 {
-                    return compact;
+                    if (TryLayoutTags(metrics, safeStem, stemWidth, [compactLabel], FilmCardTagMode.Compact, measureTag, out var compact))
+                        return compact;
+                }
+                else
+                {
+                    var initials = new string[normalized.Count];
+                    for (int i = 0; i < normalized.Count; i++)
+                        initials[i] = normalized[i].Substring(0, 1);
+                    if (TryLayoutTags(metrics, safeStem, stemWidth, initials, FilmCardTagMode.Abbreviated, measureTag, out var abbreviated))
+                        return abbreviated;
                 }
             }
 
-            // 档位 4：隐藏标签，居中完整显示文件名主体
+            // 档位 3：隐藏标签，居中完整显示文件名主体
             double clampedStemWidth = Math.Min(stemWidth, slotWidth);
             double centeredX = Math.Max(0, (slotWidth - clampedStemWidth) / 2);
             return new FilmCardNameResult(
@@ -154,7 +155,7 @@ public static class FilmCardNameLayout
                 clampedStemWidth);
         }
 
-        // 档位 5：隐藏标签，仅当主体自身超宽时尾部省略截断
+        // 档位 4：隐藏标签，仅当主体自身超宽时尾部省略截断
         return new FilmCardNameResult(
             safeStem,
             0,
