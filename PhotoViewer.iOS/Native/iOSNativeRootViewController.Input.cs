@@ -374,6 +374,33 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         Execute(command!);
     }
 
+    /// <summary>
+    /// 修饰键 + 精确滚动（INPUT-03/04）：按用户绑定执行——缩放命令输出连续倍率并锚定指针实时缩放，
+    /// 其余命令按整格步长累积触发，避免触控板高频精确滚动逐帧连发。
+    /// </summary>
+    /// <param name="deltaY">纵向增量（点，向上为正）。</param>
+    /// <param name="anchor">指针在主图视图坐标中的锚点（逻辑点）。</param>
+    /// <param name="modifierFlags">原生修饰键掩码。</param>
+    /// <returns>是否被修饰键绑定处理。</returns>
+    private bool OnPreciseModifierWheel(double deltaY, CGPoint anchor, ulong modifierFlags)
+    {
+        if (KeyboardInputBlocked) return false;
+        bool up = deltaY > 0;
+        var gesture = AppleInputMapping.FromRaw(AppleInputMapping.ScrollWheel, 0, modifierFlags, 0, up ? 1 : -1, false, null, _main.Settings);
+        string? command = InputCommandMap.CommandForGesture(gesture, _main.Settings);
+        if (!InputCommandMap.IsCommandKnown(command)) return false;
+        if (command is "ZoomInScale" or "ZoomOutScale")
+        {
+            _photo.ZoomByImmediate(ModifierWheelAccumulator.ContinuousZoomRatio(
+                command == "ZoomInScale" ? Math.Abs(deltaY) : -Math.Abs(deltaY)), anchor);
+            return true;
+        }
+        double now = CAAnimation.CurrentMediaTime();
+        int steps = _modifierWheel.ConsumeSteps(command!, Math.Abs(deltaY), now, InputCommandMap.IsRepeatable(command));
+        for (int index = 0; index < steps; index++) Execute(command!);
+        return true;
+    }
+
     /// <summary>订阅输入控件编辑通知，作为 INPUT-01 的"文本输入获焦"判据。</summary>
     private void SubscribeTextEditing()
     {

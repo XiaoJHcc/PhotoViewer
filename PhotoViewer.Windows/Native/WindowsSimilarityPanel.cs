@@ -29,6 +29,7 @@ internal sealed class WindowsSimilarityPanel : Grid
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
     private readonly Action<ImageFile, FrameworkElement>? _showShake;
+    private readonly Action<ImageFile, FrameworkElement>? _showCardRatingPopup;
     private readonly Border _frame;
     private readonly Grid _content;
     private readonly ScrollViewer _scroll;
@@ -60,13 +61,15 @@ internal sealed class WindowsSimilarityPanel : Grid
     /// <param name="rate">评分回调</param>
     /// <param name="showSources">冲突卡片的来源浮窗入口</param>
     public WindowsSimilarityPanel(MainViewModel main, Func<ImageFile, int, Task> rate,
-        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null)
+        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null,
+        Action<ImageFile, FrameworkElement>? showCardRatingPopup = null)
     {
         _main = main;
         _panel = main.FileVM.SimilarityPanel;
         _rate = rate;
         _showSources = showSources;
         _showShake = showShake;
+        _showCardRatingPopup = showCardRatingPopup;
 
         _emptyActions = new SimilarityActionView(StartIndexing, showUnindexedCount: false);
         _dockedActions = new SimilarityActionView(StartIndexing, showUnindexedCount: true);
@@ -456,7 +459,9 @@ internal sealed class WindowsSimilarityPanel : Grid
     /// <summary>取一张卡片:回收池优先,否则新建。</summary>
     private WindowsThumbnailCard RentCard(SimilarityItem item)
     {
-        var card = _pool.Count > 0 ? _pool.Pop() : new WindowsThumbnailCard(SelectItem, _rate, _showSources, _showShake);
+        var card = _pool.Count > 0
+            ? _pool.Pop()
+            : new WindowsThumbnailCard(SelectItem, _rate, _showSources, _showShake, _showCardRatingPopup);
         card.Bind(item.File, _main.Settings.ShowRating,
             secondLineText: $"{Math.Clamp(item.Score, 0, 1) * 100:0}%",
             secondLineProgress: SimilarityProgressFraction(item.Score),

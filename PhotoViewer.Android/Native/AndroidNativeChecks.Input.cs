@@ -44,6 +44,7 @@ internal static partial class AndroidNativeChecks
         await RunStepAsync("IMAGE-06 导航图几何", CheckNavigationIndicatorAsync);
         await RunStepAsync("INPUT-04 离散滚轮", CheckDiscreteWheelAsync);
         await RunStepAsync("INPUT-03 修饰键滚轮优先", CheckModifierWheelAsync);
+        await RunStepAsync("INPUT-03/04/06 外接触控板精确滚动", CheckTrackpadPreciseScrollAsync);
         await RunStepAsync("INPUT-05 按键重复", CheckKeyRepeatAsync);
         await RunStepAsync("INPUT-05 键位别名", CheckKeyAliasesAsync);
         await RunStepAsync("TOOLBAR-11 焦点顺序", CheckFocusOrderAsync);
@@ -193,7 +194,8 @@ internal static partial class AndroidNativeChecks
             await SelectFirstFileAsync();
             var before = main.CurrentFile;
             int wheelBeforeClick = wheel;
-            bool consumed = root.Photo.OnGenericMotionEvent(ScrollEvent(1f, InputSourceType.Mouse));
+            // Android AXIS_VSCROLL 负值为向下滚一格：默认绑定向下滚为下一张。
+            bool consumed = root.Photo.OnGenericMotionEvent(ScrollEvent(-1f, InputSourceType.Mouse));
             await Task.Delay(300);
             Check("INPUT-04 离散滚轮一格一次",
                 consumed && wheel == wheelBeforeClick + 1 && !ReferenceEquals(main.CurrentFile, before),
@@ -213,12 +215,19 @@ internal static partial class AndroidNativeChecks
     {
         var root = _root!;
         await SelectFirstFileAsync();
-        if (!root.Photo.IsFit) root.Photo.ToggleFit();
+        root.Photo.FitToView();
         await WaitAsync(() => root.Photo.IsFit, "回到适应态", 10000);
         await Task.Delay(350);
 
         var viewport = root.Photo.Viewport;
         double scale = viewport.Scale, panX = viewport.PanX, panY = viewport.PanY;
+        int resolved = 0;
+        var previousResolve = root.Photo.ResolveWheelCommand;
+        root.Photo.ResolveWheelCommand = (up, metaState) =>
+        {
+            resolved++;
+            return previousResolve?.Invoke(up, metaState);
+        };
         int wheel = 0;
         var previousWheel = root.Photo.WheelCommand;
         root.Photo.WheelCommand = (up, metaState) =>
@@ -229,19 +238,133 @@ internal static partial class AndroidNativeChecks
         };
         try
         {
-            // 触控板精确事件 + Ctrl：修饰键绑定优先于平移。
+            // 触控板精确事件 + Ctrl（Android AXIS_VSCROLL 正值为向上滚）：绑定命令优先于平移，连续锚点缩放。
             bool consumed = root.Photo.OnGenericMotionEvent(
-                ScrollEvent(-.6f, InputSourceType.Touchpad, 0, MetaKeyStates.CtrlOn));
+                ScrollEvent(.6f, InputSourceType.Touchpad, 0, MetaKeyStates.CtrlOn));
             await Task.Delay(500);
             bool zoomed = viewport.Scale > scale + 1e-6;
-            bool panKept = Math.Abs(viewport.PanX - panX) < .5 && Math.Abs(viewport.PanY - panY) < .5;
-            Check("INPUT-03 Ctrl+精确滚动优先", consumed && wheel == 1 && zoomed && panKept,
-                $"consumed={consumed} wheel={wheel} scale={scale:0.###}->{viewport.Scale:0.###} "
+            bool anchored = Math.Abs(viewport.PanX - panX) > .05 || Math.Abs(viewport.PanY - panY) > .05;
+            Check("INPUT-03 Ctrl+精确滚动优先", consumed && resolved == 1 && wheel == 0 && zoomed && anchored,
+                $"consumed={consumed} resolved={resolved} wheel={wheel} scale={scale:0.###}->{viewport.Scale:0.###} "
                 + $"pan=({panX:0.#},{panY:0.#})->({viewport.PanX:0.#},{viewport.PanY:0.#})");
         }
         finally
         {
+            root.Photo.ResolveWheelCommand = previousResolve;
             root.Photo.WheelCommand = previousWheel;
+        }
+    }
+
+    /// <summary>
+    /// INPUT-03/04/06：外接触控板精确滚动——适应态四向单次轻扫与惯性尾巴锁存、放大态只平移不翻页、
+    /// Ctrl 精确滚动连续锚点缩放（含解绑 Ctrl+滚轮时的捏合兼容回退）。
+    /// </summary>
+    private static async Task CheckTrackpadPreciseScrollAsync()
+    {
+        var root = _root!;
+        var photo = root.Photo;
+        var directions = new List<int>();
+        void OnSwipe(int direction) => directions.Add(direction);
+        photo.SwipeRequested += OnSwipe;
+        var previousResolve = photo.ResolveWheelCommand;
+        try
+        {
+            await SelectFirstFileAsync();
+            if (!photo.IsFit) photo.FitToView();
+            await Task.Delay(320);
+
+            // 适应态四向单次轻扫：横向左/右、纵向上/下各翻一次，方向与内容位移同号约定一致。
+            var expected = new (string Label, float Vertical, float Horizontal, int Direction)[]
+            {
+                ("左滑", 0f, 4f, 1),
+                ("右滑", 0f, -4f, -1),
+                ("上滑", 4f, 0f, 1),
+                ("下滑", -4f, 0f, -1),
+            };
+            var problems = new List<string>();
+            foreach (var (label, vertical, horizontal, direction) in expected)
+            {
+                int before = directions.Count;
+                bool consumed = photo.OnGenericMotionEvent(
+                    ScrollEvent(vertical, InputSourceType.Touchpad, horizontal));
+                await Task.Delay(320);
+                bool firedOnce = directions.Count == before + 1 && directions[^1] == direction;
+                if (!consumed || !firedOnce)
+                    problems.Add($"{label}: consumed={consumed} count={directions.Count - before} last={(directions.Count > before ? directions[^1] : 0)}");
+            }
+            Check("INPUT-06 触控板适应态四向单次轻扫翻页", problems.Count == 0,
+                problems.Count == 0 ? string.Join(',', directions) : string.Join("；", problems));
+
+            // 惯性尾巴锁存：同一手势（首张右滑不换图，避免切图复位会话）后续同向事件不得再次翻页；
+            // 空闲超过会话窗口后新手势可再次触发。
+            await SelectFirstFileAsync();
+            if (!photo.IsFit) photo.FitToView();
+            await Task.Delay(320);
+            int beforeTail = directions.Count;
+            bool trigger = photo.OnGenericMotionEvent(
+                ScrollEvent(0f, InputSourceType.Touchpad, horizontal: -4f));
+            for (int index = 0; index < 3; index++)
+                photo.OnGenericMotionEvent(ScrollEvent(0f, InputSourceType.Touchpad, horizontal: -4f));
+            bool latched = directions.Count == beforeTail + 1 && directions[^1] == -1;
+            await Task.Delay(320);
+            bool nextGesture = photo.OnGenericMotionEvent(
+                ScrollEvent(0f, InputSourceType.Touchpad, horizontal: -4f));
+            bool reset = directions.Count == beforeTail + 2 && directions[^1] == -1;
+            Check("INPUT-06 触控板惯性尾巴锁存不重复翻页", trigger && latched && nextGesture && reset,
+                $"trigger={trigger} latched={latched} reset={reset} count={directions.Count - beforeTail}");
+
+            // 放大态精确滚动只平移照片，不触发翻页。
+            await SelectFirstFileAsync();
+            photo.ZoomToPhysical(2);
+            await WaitAsync(() => !photo.IsFit && Math.Abs(photo.PhysicalScale - 2) < .05, "放大到物理 200%", 10000);
+            await Task.Delay(350);
+            var viewport = photo.Viewport;
+            double scale = viewport.Scale, panX = viewport.PanX, panY = viewport.PanY;
+            int beforePan = directions.Count;
+            bool pannedConsumed = photo.OnGenericMotionEvent(
+                ScrollEvent(.4f, InputSourceType.Touchpad, horizontal: .4f));
+            bool scaleKept = Math.Abs(viewport.Scale - scale) < 1e-6;
+            bool moved = Math.Abs(viewport.PanX - panX) > .5 || Math.Abs(viewport.PanY - panY) > .5;
+            Check("INPUT-04 放大态精确滚动只平移不翻页",
+                pannedConsumed && scaleKept && moved && directions.Count == beforePan,
+                $"consumed={pannedConsumed} scale={scale:0.###}->{viewport.Scale:0.###} "
+                + $"pan=({panX:0.#},{panY:0.#})->({viewport.PanX:0.#},{viewport.PanY:0.#}) swipes={directions.Count - beforePan}");
+
+            // Ctrl + 精确滚动（绑定 ZoomInScale）：连续锚点缩放，单次倍率远小于离散 1.25 档，并保持锚点处平移变化。
+            photo.FitToView();
+            await Task.Delay(120);
+            double ctrlScale = viewport.Scale, ctrlPanX = viewport.PanX, ctrlPanY = viewport.PanY;
+            int beforeCtrl = directions.Count;
+            bool ctrlConsumed = photo.OnGenericMotionEvent(
+                ScrollEvent(.1f, InputSourceType.Touchpad, 0, MetaKeyStates.CtrlOn));
+            double ratio = viewport.Scale / Math.Max(1e-9, ctrlScale);
+            bool continuous = ratio > 1.0001 && ratio < DesignTokens.ImageZoomStepIn - .01;
+            bool anchorMoved = Math.Abs(viewport.PanX - ctrlPanX) > .01 || Math.Abs(viewport.PanY - ctrlPanY) > .01;
+            Check("INPUT-03 Ctrl+精确滚动连续锚点缩放",
+                ctrlConsumed && continuous && anchorMoved && directions.Count == beforeCtrl,
+                $"consumed={ctrlConsumed} scale={ctrlScale:0.###}->{viewport.Scale:0.###} ratio={ratio:0.###} "
+                + $"pan=({ctrlPanX:0.#},{ctrlPanY:0.#})->({viewport.PanX:0.#},{viewport.PanY:0.#}) swipes={directions.Count - beforeCtrl}");
+
+            // 解绑 Ctrl+滚轮后，触控板捏合投递的带 Ctrl 精确滚动仍连续锚点缩放。
+            photo.ResolveWheelCommand = static (_, _) => null;
+            photo.FitToView();
+            await Task.Delay(120);
+            double fallbackScale = viewport.Scale;
+            int beforeFallback = directions.Count;
+            bool fallbackConsumed = photo.OnGenericMotionEvent(
+                ScrollEvent(.1f, InputSourceType.Touchpad, 0, MetaKeyStates.CtrlOn));
+            double fallbackRatio = viewport.Scale / Math.Max(1e-9, fallbackScale);
+            Check("INPUT-03 Ctrl+精确滚动未绑定也连续缩放",
+                fallbackConsumed && fallbackRatio > 1.0001 && fallbackRatio < DesignTokens.ImageZoomStepIn - .01
+                && directions.Count == beforeFallback,
+                $"consumed={fallbackConsumed} scale={fallbackScale:0.###}->{viewport.Scale:0.###} "
+                + $"ratio={fallbackRatio:0.###} swipes={directions.Count - beforeFallback}");
+        }
+        finally
+        {
+            photo.ResolveWheelCommand = previousResolve;
+            photo.SwipeRequested -= OnSwipe;
+            photo.FitToView();
         }
     }
 

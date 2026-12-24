@@ -3,12 +3,16 @@ using CoreGraphics;
 using Foundation;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Imaging;
+using PhotoViewer.Core.Library;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Core.Storage;
+using PhotoViewer.Core.Storage.IO;
 using PhotoViewer.Mac.Core;
+using PhotoViewer.ViewModels.Analysis;
 using PhotoViewer.ViewModels.Settings;
 
 namespace PhotoViewer.Mac.Native;
@@ -121,6 +125,15 @@ internal static class NativeInputAcceptance
         // 6c) INPUT-03/04/06：触控板智能缩放、适应态双指轻扫翻页与捏合倍率保护。
         VerifyTrackpadGestures(window, checks);
 
+        // 6d) SHELL-02：直接触控顶部热区展开、其他位置关闭，并避开行布局筛选挖空。
+        await VerifyTitlebarDirectTouchAsync(window, checks);
+
+        // 6e) ANALYSIS-04：按住细节瓦片跨瓦片滑切并拖到空白清除绿框。
+        await VerifyDetailPreviewPressAsync(window, checks);
+
+        // 6f) FILM-05 / RATING-04 / RATING-07：仅直接触控长按打开卡片星级弹窗。
+        await VerifyCardRatingPopupTouchAsync(window, checks);
+
         // 7) 退出路径：从未展示过设置窗口时关闭设置必须是空操作，不得去调尚未载入的设置动态库
         //    （退出时 WillTerminate 会调用它；修复前函数指针为 null，直接跳到地址 0 SIGSEGV）。
         if (settings.IsPresented) throw new InvalidOperationException("输入回归不应先打开设置窗口");
@@ -129,6 +142,263 @@ internal static class NativeInputAcceptance
 
         await File.WriteAllLinesAsync(Path.Combine(output, "native-input-checks.txt"), checks);
         Console.WriteLine("[NativeSmoke] PASS input");
+    }
+
+    /// <summary>
+    /// SHELL-02：直接触控顶部热区展开标题栏，触摸窗口中部收起；行布局筛选挖空处留给筛选控件，
+    /// 触摸该挖空处不得展开标题栏。
+    /// </summary>
+    private static async Task VerifyTitlebarDirectTouchAsync(MacMainWindow window, List<string> checks)
+    {
+        var main = window.Main;
+        var settings = main.Settings;
+        var root = window.Window.ContentView ?? throw new InvalidOperationException("原生内容视图缺失");
+        var originalFrame = window.Window.Frame;
+        var originalMode = settings.LayoutMode;
+        bool originalFilm = main.IsThumbnailViewVisible;
+        try
+        {
+            window.Window.SetContentSize(new CGSize(1200, 850));
+            settings.LayoutMode = LayoutMode.Row;
+            main.IsThumbnailViewVisible = true;
+            await Task.Delay(150);
+            if (!main.IsRowLayout || window.IsTitlebarPersistent)
+                throw new InvalidOperationException("标题栏直触回归需要行布局非常驻标题栏");
+            window.ShowTitlebarForTesting(false);
+            var zones = window.DragZones;
+            bool Visible() => !zones[0].Hidden && !zones[1].Hidden;
+            double width = (double)root.Bounds.Width, height = (double)root.Bounds.Height;
+            window.HandleTitlebarDirectTouch(new CGPoint(width / 2, height / 2));
+            if (Visible()) throw new InvalidOperationException("标题栏直触回归初始未收起");
+            var union = window.FilterUnionFrame;
+            double hotY = Math.Min(5, DesignTokens.ShellTitlebarHotzoneHeight / 2);
+            double[] candidates = [5, width - 5, (double)union.X - 20, (double)union.X + (double)union.Width + 20];
+            double outsideX = candidates.First(x =>
+                x > 0 && x < width && !(x >= (double)union.X && x <= (double)union.X + (double)union.Width));
+            window.HandleTitlebarDirectTouch(new CGPoint(outsideX, hotY));
+            if (!Visible()) throw new InvalidOperationException($"触摸顶部热区（x={outsideX:0.##}）未展开标题栏");
+            window.HandleTitlebarDirectTouch(new CGPoint(width / 2, height / 2));
+            if (Visible()) throw new InvalidOperationException("触摸窗口中部未收起标题栏");
+            double cutoutX = (double)union.X + (double)union.Width / 2;
+            window.HandleTitlebarDirectTouch(new CGPoint(cutoutX, hotY));
+            if (Visible()) throw new InvalidOperationException("触摸行布局筛选挖空处错误展开了标题栏");
+            checks.Add("titlebar direct touch: top hotzone outside the row filter cutout expands, mid-window touch collapses, filter cutout touch does not expand");
+        }
+        finally
+        {
+            window.HandleTitlebarDirectTouch(new CGPoint((double)root.Bounds.Width / 2, (double)root.Bounds.Height / 2));
+            window.ShowTitlebarForTesting(false);
+            settings.LayoutMode = originalMode;
+            main.IsThumbnailViewVisible = originalFilm;
+            window.Window.SetFrame(originalFrame, true);
+            await Task.Delay(120);
+        }
+    }
+
+    /// <summary>
+    /// ANALYSIS-04：按住细节预览瓦片点亮主图绿框，拖入另一细节瓦片切换目标，拖到面板空白清除。
+    /// </summary>
+    private static async Task VerifyDetailPreviewPressAsync(MacMainWindow window, List<string> checks)
+    {
+        var main = window.Main;
+        var panel = window.Analysis;
+        var originalFrame = window.Window.Frame;
+        var originalMode = main.Settings.LayoutMode;
+        bool originalAnalysis = main.IsAnalysisViewVisible;
+        var originalFile = main.CurrentFile;
+        var file = new ImageFile(new LocalFileRef(FixturePaths.Resolve("jpeg", "color-srgb.jpg")));
+        try
+        {
+            window.Window.SetContentSize(new CGSize(1200, 850));
+            main.Settings.LayoutMode = LayoutMode.Row;
+            main.CurrentFile = file;
+            main.IsAnalysisViewVisible = true;
+            await file.LoadExifDataAsync();
+            typeof(ImageFile).GetProperty(nameof(ImageFile.ExifData))!.GetSetMethod(true)!.Invoke(file, new object[]
+            {
+                new ExifData
+                {
+                    ImageWidth = 1000,
+                    ImageHeight = 1000,
+                    SonyFocusPosition = (1000, 1000, 250, 250),
+                    SonyFocusFrameSize = (200, 200),
+                },
+            });
+            if (!await WaitForAsync(() =>
+                {
+                    var previews = panel.TileViews.OfType<MacDetailPreview>().ToArray();
+                    return previews.Length >= 2
+                        && previews.All(preview => preview.Frame.Width > 0 && preview.Frame.Height > 0)
+                        && window.Session.Image != null;
+                }, 80))
+            {
+                var previews = panel.TileViews.OfType<MacDetailPreview>().ToArray();
+                throw new InvalidOperationException(
+                    $"细节预览滑切回归未能准备两张细节瓦片：previews={previews.Length}, " +
+                    $"frames=[{string.Join(",", previews.Select(preview => preview.Frame))}], " +
+                    $"image={(window.Session.Image == null ? "null" : "ready")}, " +
+                    $"focus={panel.Presenter.FocusTile.CenterU:0.##}/{panel.Presenter.FocusTile.CenterV:0.##}, " +
+                    $"tiles={panel.Presenter.Tiles.Count}, visible={main.IsAnalysisViewVisible}, bounds={panel.Bounds}");
+            }
+
+            var views = panel.TileViews;
+            var tiles = panel.Presenter.Tiles;
+            var detailIndices = Enumerable.Range(0, Math.Min(views.Count, tiles.Count))
+                .Where(index => tiles[index].Kind == AnalysisTileKind.Detail)
+                .Take(2)
+                .ToArray();
+            if (detailIndices.Length < 2) throw new InvalidOperationException("分析栏缺少两张细节预览瓦片");
+            var first = (MacDetailPreview)views[detailIndices[0]];
+            var second = (MacDetailPreview)views[detailIndices[1]];
+            var firstTile = tiles[detailIndices[0]];
+            var secondTile = tiles[detailIndices[1]];
+
+            NSEvent Mouse(NSEventType type, CGPoint windowPoint)
+                => NSEvent.MouseEvent(type, windowPoint, 0, NSProcessInfo.ProcessInfo.SystemUptime,
+                    window.Window.WindowNumber, null!, 1, 1, 1) ?? throw new InvalidOperationException($"{type} 事件创建失败");
+            void RequireHighlightAt(AnalysisTile tile, string label)
+            {
+                if (!window.DetailHighlightVisible)
+                    throw new InvalidOperationException($"{label}：细节按压未点亮主图绿框");
+                var active = window.DetailHighlightFrame;
+                var image = window.Session.Image ?? throw new InvalidOperationException("细节按压回归缺少展示图");
+                bool swapped = image.Orientation is >= 5 and <= 8;
+                double imageWidth = swapped ? image.Height : image.Width;
+                double imageHeight = swapped ? image.Width : image.Height;
+                double cropSide = Math.Min(panel.CropPixels, Math.Min(imageWidth, imageHeight));
+                double width = tile.FocusFrameWidth ?? cropSide / imageWidth;
+                double height = tile.FocusFrameHeight ?? cropSide / imageHeight;
+                double u = tile.FocusFrameWidth.HasValue ? tile.CenterU
+                    : Math.Clamp(tile.CenterU, width / 2, 1 - width / 2);
+                double v = tile.FocusFrameHeight.HasValue ? tile.CenterV
+                    : Math.Clamp(tile.CenterV, height / 2, 1 - height / 2);
+                var expected = window.Photo.ViewPoint(u, v);
+                double cx = (double)active.X + (double)active.Width / 2;
+                double cy = (double)active.Y + (double)active.Height / 2;
+                if (Math.Abs(cx - (double)expected.X) > 2 || Math.Abs(cy - (double)expected.Y) > 2)
+                    throw new InvalidOperationException($"{label}：绿框中心 ({cx:0.##},{cy:0.##}) 与目标瓦片中心 ({expected.X:0.##},{expected.Y:0.##}) 不符");
+            }
+
+            using (var down = Mouse(NSEventType.LeftMouseDown, CenterInWindow(first)))
+                first.MouseDown(down);
+            RequireHighlightAt(firstTile, "按住细节瓦片");
+            using (var drag = Mouse(NSEventType.LeftMouseDragged, CenterInWindow(second)))
+                first.MouseDragged(drag);
+            RequireHighlightAt(secondTile, "拖入另一细节瓦片");
+            CGPoint? blankPanel = null;
+            foreach (var candidate in new[]
+                     {
+                         new CGPoint(1, 1),
+                         new CGPoint((double)panel.Bounds.Width - 1, (double)panel.Bounds.Height - 1),
+                         new CGPoint((double)panel.Bounds.Width - 1, 1),
+                         new CGPoint(1, (double)panel.Bounds.Height - 1),
+                     })
+                if (!panel.TileViews.Any(view => view.Frame.Contains(candidate)))
+                {
+                    blankPanel = candidate;
+                    break;
+                }
+            if (blankPanel is not { } blank)
+                throw new InvalidOperationException("分析栏没有可供拖出清除的空白区域");
+            var blankWindow = panel.ConvertPointToView(blank, null);
+            using (var drag = Mouse(NSEventType.LeftMouseDragged, blankWindow))
+                first.MouseDragged(drag);
+            if (window.DetailHighlightVisible) throw new InvalidOperationException("细节按压拖到空白后未清除绿框");
+            using (var up = Mouse(NSEventType.LeftMouseUp, blankWindow))
+                first.MouseUp(up);
+            if (window.DetailHighlightVisible) throw new InvalidOperationException("细节按压抬起后绿框未保持清除");
+            checks.Add("detail preview press: pressing a tile lights its green box, dragging to the other detail tile retargets it, dragging to blank clears it");
+        }
+        finally
+        {
+            panel.ClearDetailHighlight();
+            main.IsAnalysisViewVisible = originalAnalysis;
+            main.CurrentFile = originalFile;
+            main.Settings.LayoutMode = originalMode;
+            window.Window.SetFrame(originalFrame, true);
+            await Task.Delay(150);
+        }
+    }
+
+    /// <summary>
+    /// FILM-05 / RATING-04 / RATING-07：卡片星级弹窗只由直接触控长按回调打开，
+    /// 普通鼠标左键按下与右键按下都不会打开，也不触达卡片星级弹窗回调。
+    /// </summary>
+    private static async Task VerifyCardRatingPopupTouchAsync(MacMainWindow window, List<string> checks)
+    {
+        var root = window.Window.ContentView ?? throw new InvalidOperationException("原生内容视图缺失");
+        var file = new ImageFile(new LocalFileRef(FixturePaths.Resolve("jpeg", "color-srgb.jpg")));
+        var source = new SingleCardSource();
+        var filmstrip = window.Filmstrip;
+        var originalSource = filmstrip.DataSource;
+        MacThumbnailItem? item = null;
+        NSView? cardView = null;
+        var popover = window.RatingSourcesPopover;
+        try
+        {
+            filmstrip.DataSource = source;
+            filmstrip.ReloadData();
+            filmstrip.LayoutSubtreeIfNeeded();
+            if (source.Item == null && !await WaitForAsync(() => source.Item != null, 20))
+            {
+                await Task.Delay(60);
+                filmstrip.LayoutSubtreeIfNeeded();
+            }
+            item = source.Item ?? filmstrip.GetItem(NSIndexPath.FromItemSection(0, 0)) as MacThumbnailItem
+                ?? throw new InvalidOperationException("输入回归无法创建胶片卡片");
+            int popupRequests = 0;
+            item.Bind(file, true, _ => { }, (_, _) => { },
+                showCardRatingPopup: (target, anchor) =>
+                {
+                    popupRequests++;
+                    window.ShowCardTouchRatingPopup(target, anchor);
+                });
+            cardView = item.View;
+            cardView.RemoveFromSuperview();
+            cardView.Frame = new CGRect(60, 120, cardView.Frame.Width, cardView.Frame.Height);
+            root.AddSubview(cardView);
+            popover.Close();
+            using (var click = Click(window, CenterInWindow(cardView)))
+                cardView.MouseDown(click);
+            if (popupRequests != 0 || popover.IsOpen)
+                throw new InvalidOperationException("普通鼠标按下错误触发了卡片星级弹窗");
+            using (var right = NSEvent.MouseEvent(NSEventType.RightMouseDown, CenterInWindow(cardView), 0,
+                       NSProcessInfo.ProcessInfo.SystemUptime, window.Window.WindowNumber, null!, 1, 1, 1)
+                   ?? throw new InvalidOperationException("右键事件创建失败"))
+            {
+                var rootMenu = root.Menu;
+                using var cancel = NSTimer.CreateTimer(0.15, _ => rootMenu?.CancelTracking());
+                NSRunLoop.Main.AddTimer(cancel, NSRunLoopMode.Common);
+                try { cardView.RightMouseDown(right); }
+                finally { cancel.Invalidate(); }
+            }
+            if (popupRequests != 0 || popover.IsOpen)
+                throw new InvalidOperationException("鼠标右键错误触发了卡片星级弹窗");
+            item.TriggerDirectTouchLongPressForTesting();
+            if (popupRequests != 1)
+                throw new InvalidOperationException($"直接触控长按回调次数错误：{popupRequests}");
+            if (!await WaitForAsync(() => popover.IsOpen))
+                throw new InvalidOperationException("卡片直触长按未打开星级弹窗");
+            if (popover.EntryViews.Count != 1)
+                throw new InvalidOperationException($"卡片星级弹窗条目数错误：{popover.EntryViews.Count}");
+            var entry = popover.EntryViews[0];
+            if (entry.Name.StringValue != file.DisplayName
+                || entry.Status.StringValue != (ShotTimeText.FormatShortShotTime(file.PhotoDate) ?? string.Empty)
+                || entry.Stars.Count != 6
+                || !entry.Badge.Hidden)
+                throw new InvalidOperationException("卡片星级弹窗未按文件名/时间/星排渲染单条目");
+            popover.Close();
+            if (!await WaitForAsync(() => !popover.IsOpen))
+                throw new InvalidOperationException("卡片星级弹窗未关闭");
+            checks.Add("card rating popup: only the direct-touch long-press callback opens the single-card rating popover; left mouse down and right mouse down do not");
+        }
+        finally
+        {
+            popover.Close();
+            cardView?.RemoveFromSuperview();
+            filmstrip.DataSource = originalSource;
+            filmstrip.ReloadData();
+        }
     }
 
     /// <summary>
@@ -481,9 +751,9 @@ internal static class NativeInputAcceptance
     }
 
     /// <summary>轮询等待窗口状态生效，超时返回 false。</summary>
-    private static async Task<bool> WaitForAsync(Func<bool> condition)
+    private static async Task<bool> WaitForAsync(Func<bool> condition, int attempts = 40)
     {
-        for (int attempt = 0; attempt < 40; attempt++)
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             if (condition()) return true;
             await Task.Delay(25);
@@ -704,6 +974,20 @@ internal static class NativeInputAcceptance
     {
         public bool Opened;
         public void MenuWillOpen(NSMenu menu) => Opened = true;
+    }
+
+    /// <summary>为卡片输入回归在临时收集视图中创建一张真实卡片。</summary>
+    private sealed class SingleCardSource : NSCollectionViewDataSource
+    {
+        public MacThumbnailItem? Item;
+        public override nint GetNumberOfSections(NSCollectionView collectionView) => 1;
+        [Obsolete]
+        public override nint GetNumberofItems(NSCollectionView collectionView, nint section) => 1;
+        public override NSCollectionViewItem GetItem(NSCollectionView collectionView, NSIndexPath indexPath)
+        {
+            Item = (MacThumbnailItem)collectionView.MakeItem("PhotoCard", indexPath);
+            return Item;
+        }
     }
 
     /// <summary>记录选择器调用而不弹出模态面板。</summary>

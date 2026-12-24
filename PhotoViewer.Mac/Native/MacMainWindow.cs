@@ -114,6 +114,7 @@ public sealed partial class MacMainWindow : IDisposable
     private CGPoint _lastControlOrigin;
     private CGSize _lastRootSize;
     private bool _titlebarShown;
+    private bool _titlebarTouchRevealed;
     private bool _titlebarPersistent;
     private bool _titlebarBackdrop;
     private bool _titlebarTitleFits;
@@ -399,6 +400,7 @@ public sealed partial class MacMainWindow : IDisposable
         _similarityPane = new MacSimilarityPanel(_main) { Hidden = true };
         _similarityPane.ShowRatingSources = ShowRatingSources;
         _similarityPane.ShowShakeInfo = ShowShakeInfo;
+        _similarityPane.ShowCardRatingPopup = ShowCardTouchRatingPopup;
         _filePane.AddSubview(_similarityPane);
 #endif
         // 文件栏层序固定为 胶片列表 < 顶部模糊层 < 相似面板 < 筛选分组 < 单胶囊 < 相似开关。
@@ -452,7 +454,7 @@ public sealed partial class MacMainWindow : IDisposable
         Window.DidExitFullScreen += OnWindowExitedFullScreen;
         // 悬停形态在失焦或应用切到后台时收起；窄宽度常驻栏继续显示（SHELL-02）。
         Window.DidResignKey += OnWindowResignKey;
-        _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { SetTitlebarVisible(false); HideDetailHighlight(); _shakePopover.Close(); });
+        _deactivationObserver = NSNotificationCenter.DefaultCenter.AddObserver(NSApplication.DidResignActiveNotification, _ => { _titlebarTouchRevealed = false; SetTitlebarVisible(false); HideDetailHighlight(); _shakePopover.Close(); });
         using (var accessibilityName = new NSString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"))
             _accessibilityObserver = NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(accessibilityName, _ => UiDispatcher.Post(Layout));
         Session.Changed += OnImageChanged;
@@ -460,6 +462,7 @@ public sealed partial class MacMainWindow : IDisposable
         _main.FolderVM.FolderAvailabilityChanged += OnFolderAvailabilityChanged;
         Session.Notice += ShowToast;
         _root.Resized = Layout;
+        _root.DirectTouch = HandleTitlebarDirectTouch;
         _root.OpenDroppedPaths = paths => _ = OpenPathsAsync(paths, OpenRequestSource.DragDrop);
         _main.PropertyChanged += OnMainChanged;
         _main.Settings.PresentationChanged += OnSettingsChanged;
@@ -501,6 +504,7 @@ public sealed partial class MacMainWindow : IDisposable
     private void OnWindowEnteredFullScreen(object? sender, EventArgs e)
     {
         SaveFullscreen(true);
+        _titlebarTouchRevealed = false;
         SetTitlebarVisible(false);
         Layout();
     }
@@ -511,6 +515,7 @@ public sealed partial class MacMainWindow : IDisposable
     }
     private void OnWindowResignKey(object? sender, EventArgs e)
     {
+        _titlebarTouchRevealed = false;
         SetTitlebarVisible(false);
         HideDetailHighlight();
         _shakePopover.Close();
@@ -862,6 +867,25 @@ public sealed partial class MacMainWindow : IDisposable
         _ratingSources.Close();
         _main.ShowRatingSources(file);
         PresentRatingSources(anchor);
+    }
+
+    /// <summary>
+    /// RATING-04 / RATING-07：卡片直接触控长按打开星级弹窗——冲突时列出全部来源，
+    /// 非冲突时打开单条目星级弹窗并复用同一原生浮窗宿主。
+    /// </summary>
+    internal void ShowCardTouchRatingPopup(ImageFile file, NSView anchor)
+    {
+        if (_main.FolderVM.IsFolderUnavailable) return;
+        _shakePopover.Close();
+        _ratingSources.Close();
+        if (file.HasRatingConflict)
+        {
+            ShowRatingSources(file, anchor);
+            return;
+        }
+        var rect = anchor.ConvertRectToView(anchor.Bounds, _root);
+        _ratingSources.ShowSingleCard(file, _root, rect,
+            _main.IsRowLayout ? NSRectEdge.MaxYEdge : NSRectEdge.MaxXEdge);
     }
 
     /// <summary>FILM-05：卡片抖动图标点击入口——只弹抖动判定浮层，不切换主图。</summary>
@@ -1425,6 +1449,7 @@ public sealed partial class MacMainWindow : IDisposable
         Window.DidExitFullScreen -= OnWindowExitedFullScreen;
         Window.DidResignKey -= OnWindowResignKey;
         _root.Resized = null;
+        _root.DirectTouch = null;
         _root.OpenDroppedPaths = null;
         Photo.InputHandler = null;
         Photo.WindowInputHandler = null;
@@ -1468,7 +1493,8 @@ public sealed partial class MacMainWindow : IDisposable
                 owner.CancelFilmstripScroll();
                 owner._main.FileVM.ThumbnailList.SelectImageCommand(selected);
             }, (selected, rating) => _ = owner.RateAsync(selected, rating),
-                showSources: owner.ShowRatingSources, showShake: owner.ShowShakeInfo);
+                showSources: owner.ShowRatingSources, showShake: owner.ShowShakeInfo,
+                showCardRatingPopup: owner.ShowCardTouchRatingPopup);
             owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(file, true);
             return item;
         }
@@ -1478,10 +1504,23 @@ public sealed partial class MacMainWindow : IDisposable
     private sealed class RootView : NSView
     {
         public Action? Resized { get; set; }
+        public Action<CGPoint>? DirectTouch { get; set; }
         public Action<string[]>? OpenDroppedPaths { get; set; }
         public override bool IsFlipped => true;
         /// <summary>注册本地 URL 拖放。</summary>
-        public RootView(CGRect frame) : base(frame) { RegisterForDraggedTypes(["public.file-url"]); }
+        public RootView(CGRect frame) : base(frame)
+        {
+            RegisterForDraggedTypes(["public.file-url"]);
+            NSView_NSTouchBar.SetAllowedTouchTypes(this, NSTouchTypeMask.Direct);
+        }
+        /// <summary>只处理直接触控：顶部热区与中部触摸驱动标题栏显隐，不接收鼠标/触控板点击。</summary>
+        public override void TouchesBeganWithEvent(NSEvent theEvent)
+        {
+            var touches = theEvent.TouchesMatchingPhase(NSTouchPhase.Began, this);
+            if (touches.AnyObject is NSTouch touch)
+                DirectTouch?.Invoke(NSTouch_NSTouchBar.GetLocation(touch, this));
+            base.TouchesBeganWithEvent(theEvent);
+        }
         /// <summary>窗口尺寸变化驱动原生布局。</summary>
         public override void SetFrameSize(CGSize newSize) { base.SetFrameSize(newSize); Resized?.Invoke(); }
         /// <summary>声明可读取的文件 URL 拖放。</summary>

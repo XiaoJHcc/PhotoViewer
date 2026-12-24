@@ -37,6 +37,8 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
     private Rect _placementBounds;
     private bool _presenting;
     private bool _disposed;
+    private bool _requireConflict = true;
+    private bool _singleCardMode;
 
     internal WindowsRatingSourcesFlyout(MainViewModel main, FrameworkElement root, Func<Rect?> visibleWorkArea)
     {
@@ -103,6 +105,8 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
         Close();
         if (!TryGetAnchorRect(anchor, out var anchorRect)) return;
 
+        _requireConflict = true;
+        _singleCardMode = false;
         _main.ShowRatingSources(target);
         if (_main.RatingSources.Items.Count == 0)
         {
@@ -110,6 +114,38 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             return;
         }
 
+        Present(target, anchor, anchorRect, controlBarAnchor, controlHorizontal);
+    }
+
+    internal void ShowForCardTouch(ImageFile target, FrameworkElement anchor, bool controlHorizontal)
+    {
+        if (_disposed) return;
+        Close();
+        if (!TryGetAnchorRect(anchor, out var anchorRect)) return;
+
+        if (target.HasRatingConflict == true)
+        {
+            _requireConflict = true;
+            _singleCardMode = false;
+            _main.ShowRatingSources(target);
+            if (_main.RatingSources.Items.Count == 0)
+            {
+                _main.RatingSources.Close();
+                return;
+            }
+
+            Present(target, anchor, anchorRect, controlBarAnchor: false, controlHorizontal);
+            return;
+        }
+
+        _requireConflict = false;
+        _singleCardMode = true;
+        Present(target, anchor, anchorRect, controlBarAnchor: false, controlHorizontal);
+    }
+
+    private void Present(ImageFile target, FrameworkElement anchor, Rect anchorRect,
+        bool controlBarAnchor, bool controlHorizontal)
+    {
         _anchor = anchor;
         _target = target;
         _displayedWhenOpened = _main.CurrentFile;
@@ -189,6 +225,8 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
         _target = null;
         _displayedWhenOpened = null;
         LastPlacement = null;
+        _requireConflict = true;
+        _singleCardMode = false;
     }
 
     private void OnClosed(object? sender, object e)
@@ -221,7 +259,7 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
         }
 
         if (!ReferenceEquals(_main.CurrentFile, _displayedWhenOpened)
-            || target.HasRatingConflict != true
+            || (_requireConflict && target.HasRatingConflict != true)
             || !IsAnchorUsable(anchor, target)
             || !TryGetAnchorRect(anchor, out var current)
             || !NearlyEqual(current, _anchorRect))
@@ -296,6 +334,15 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
         _body.Children.Clear();
         _entries.Clear();
         var layouts = new List<RatingSourcesEntryLayout>();
+        if (_singleCardMode && _target is { } cardTarget)
+        {
+            var entry = CreateSingleCardEntry(cardTarget);
+            _entries.Add(entry);
+            layouts.Add(entry.Layout);
+            _body.Children.Add(entry.Container);
+            return layouts;
+        }
+
         var items = _main.RatingSources.Items;
         for (int index = 0; index < items.Count; index++)
         {
@@ -377,17 +424,102 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
         };
+        var (starsPanel, buttons) = CreateStars(
+            item.State.State == XmpRatingState.Rated ? item.State.Value : null, layout.StarsY, SetRating);
 
+        var container = new Grid
+        {
+            Width = EntryWidth,
+            Height = layout.Height,
+            Children = { name, badge, status, starsPanel },
+        };
+        AutomationProperties.SetName(container, item.Name);
+        return new EntryView(container, name, badge, status, buttons, layout.TwoLines, shared);
+    }
+
+    private EntryView CreateSingleCardEntry(ImageFile target)
+    {
+        string title = target.DisplayName;
+        string secondary = ShotTimeText.FormatShortShotTime(target.PhotoDate) ?? string.Empty;
+        double nameWidth = MeasureText(title, DesignTokens.PopupRatingSourcesNameFontSize);
+        double timeWidth = Math.Ceiling(MeasureText(secondary, DesignTokens.PopupRatingSourcesMetaFontSize));
+        var popupLayout = RatingPopupLayout.SingleRow(nameWidth, timeWidth, StarSize);
+        var shared = new RatingSourcesEntryLayout(
+            popupLayout.TwoLines,
+            popupLayout.Height,
+            popupLayout.Name.Width,
+            popupLayout.Name.Y,
+            popupLayout.Badge.X,
+            popupLayout.Badge.Width,
+            popupLayout.Time.X,
+            popupLayout.Time.Width,
+            popupLayout.Stars.Y);
+
+        var name = new TextBlock
+        {
+            Text = EllipsizeMiddle(title, shared.NameWidth),
+            Width = shared.NameWidth,
+            Height = InfoHeight,
+            Margin = new Thickness(DesignTokens.PopupRatingSourcesEntryPadding, shared.MetaY, 0, 0),
+            FontSize = DesignTokens.PopupRatingSourcesNameFontSize,
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorTextPrimary)),
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            IsHitTestVisible = false,
+        };
+        ToolTipService.SetToolTip(name, title);
+        AutomationProperties.SetName(name, title);
+
+        var badge = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+        var status = new TextBlock
+        {
+            Text = secondary,
+            Width = shared.StatusWidth,
+            Height = InfoHeight,
+            Margin = new Thickness(shared.StatusX, shared.MetaY, 0, 0),
+            FontSize = DesignTokens.PopupRatingSourcesMetaFontSize,
+            Foreground = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorTextSecondary)),
+            TextAlignment = TextAlignment.Right,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            Visibility = shared.StatusWidth > 0 ? Visibility.Visible : Visibility.Collapsed,
+        };
+        var (starsPanel, buttons) = CreateStars(
+            target.Rating >= 0 ? target.Rating : null,
+            shared.StarsY,
+            rating =>
+            {
+                Close();
+                _ = _main.SetRatingAsync(target, rating);
+            });
+
+        var container = new Grid
+        {
+            Width = EntryWidth,
+            Height = shared.Height,
+            Children = { name, badge, status, starsPanel },
+        };
+        AutomationProperties.SetName(container, title);
+        return new EntryView(container, name, badge, status, buttons, shared.TwoLines, shared);
+    }
+
+    private (StackPanel Panel, List<Button> Buttons) CreateStars(int? rated, double starsY, Action<int> choose)
+    {
         var stars = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Height = StarSize,
-            Margin = new Thickness(DesignTokens.PopupRatingSourcesEntryPadding, layout.StarsY, 0, 0),
+            Margin = new Thickness(DesignTokens.PopupRatingSourcesEntryPadding, starsY, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
         var buttons = new List<Button>(StarCount);
-        int? rated = item.State.State == XmpRatingState.Rated ? item.State.Value : null;
         for (int rating = 0; rating < StarCount; rating++)
         {
             int value = rating;
@@ -430,19 +562,11 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             string label = rating == 0 ? Strings.Rating.StateMissing : Strings.Format.StarCount(rating);
             ToolTipService.SetToolTip(button, label);
             AutomationProperties.SetName(button, label);
-            button.Click += (_, _) => SetRating(value);
+            button.Click += (_, _) => choose(value);
             stars.Children.Add(button);
             buttons.Add(button);
         }
-
-        var container = new Grid
-        {
-            Width = EntryWidth,
-            Height = layout.Height,
-            Children = { name, badge, status, stars },
-        };
-        AutomationProperties.SetName(container, item.Name);
-        return new EntryView(container, name, badge, status, buttons, layout.TwoLines, shared);
+        return (stars, buttons);
     }
 
     private async void SetRating(int rating)

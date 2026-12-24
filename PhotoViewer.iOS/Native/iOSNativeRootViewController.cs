@@ -123,6 +123,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     private readonly UIDropInteraction _drop;
     private readonly HashSet<NSObject> _editingTextInputs = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, ulong> _heldKeys = [];
+    private readonly ModifierWheelAccumulator _modifierWheel = new();
     private NSObject? _textEditBeginField;
     private NSObject? _textEditBeginView;
     private NSObject? _textEditEndField;
@@ -401,6 +402,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         _photo.ViewportChanged += ApplyDetailHighlight;
         _photo.SwipeRequested += OnSwipeRequested;
         _photo.WheelScrolled += OnWheelScrolled;
+        _photo.PreciseModifierWheelHandler = OnPreciseModifierWheel;
         _main.FitToViewRequested += OnFitToViewRequested;
         _main.OpenFailed += OnOpenFailed;
         _main.FolderVM.AllFilesChanged += OnAllFilesChanged;
@@ -616,6 +618,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             _photo.ViewportChanged -= ReportViewport;
             _photo.SwipeRequested -= OnSwipeRequested;
             _photo.WheelScrolled -= OnWheelScrolled;
+            _photo.PreciseModifierWheelHandler = null;
             _main.FitToViewRequested -= OnFitToViewRequested;
             _main.OpenFailed -= OnOpenFailed;
             _main.FolderVM.AllFilesChanged -= OnAllFilesChanged;
@@ -784,6 +787,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         {
             // 同步登记"取消此刻之前的定位"，让切图后立刻发起的显式定位（上一张/下一张）胜出（[FILM-01/02]）。
             _filmstrip.CancelScrollUpToNow();
+            _modifierWheel.Reset();
             UiDispatcher.Post(() =>
             {
                 if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;

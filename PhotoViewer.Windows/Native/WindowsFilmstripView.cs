@@ -37,6 +37,7 @@ internal sealed class WindowsFilmstripView : Grid
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
     private readonly Action<ImageFile, FrameworkElement>? _showShake;
+    private readonly Action<ImageFile, FrameworkElement>? _showCardRatingPopup;
     private readonly ScrollViewer _scroll;
     private readonly Stack<WindowsThumbnailCard> _pool = new();
     private readonly UISettings _uiSettings = new();
@@ -75,7 +76,8 @@ internal sealed class WindowsFilmstripView : Grid
     /// <param name="rate">评分回调</param>
     /// <param name="showSources">冲突卡片的来源浮窗入口</param>
     public WindowsFilmstripView(MainViewModel main, Action<ImageFile> select, Func<ImageFile, int, Task> rate,
-        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null)
+        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null,
+        Action<ImageFile, FrameworkElement>? showCardRatingPopup = null)
     {
         _main = main;
         _list = main.FileVM.ThumbnailList;
@@ -83,6 +85,7 @@ internal sealed class WindowsFilmstripView : Grid
         _rate = rate;
         _showSources = showSources;
         _showShake = showShake;
+        _showCardRatingPopup = showCardRatingPopup;
 
         _scroll = new ScrollViewer
         {
@@ -541,7 +544,7 @@ internal sealed class WindowsFilmstripView : Grid
             }
         }
 
-        card ??= new WindowsThumbnailCard(_select, _rate, _showSources, _showShake);
+        card ??= new WindowsThumbnailCard(_select, _rate, _showSources, _showShake, _showCardRatingPopup);
         card.Bind(file, _main.Settings.ShowRating);
         _list.QueueThumbnailLoad(file, true);
         return card;

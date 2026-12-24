@@ -116,6 +116,7 @@ internal static class iOSNativeInputCheck
                 await VerifyPhotoContextMenuAsync(root, main, session, lines);
                 await VerifyStatusToastAsync(root, lines);
                 await VerifySwipeAsync(root, main, lines);
+                await VerifyTrackpadAsync(root, main, lines);
                 await VerifyKeyboardAsync(root, main, lines);
                 await VerifyDropAsync(root, main, lines, workspace);
                 VerifyExternalAccess(lines, workspace);
@@ -355,6 +356,129 @@ internal static class iOSNativeInputCheck
         lines.Add("PASS 放大态：横/竖拖动均保持平移语义，不翻页");
         await UiDispatcher.InvokeAsync(() => photo.FitToView());
         await WaitAsync(() => photo.IsFit, "恢复适应态");
+    }
+
+    /// <summary>
+    /// 触控板连续滚动（INPUT-03/04/06）：连续滚动识别器只收连续滚动且零触点上限；
+    /// 适应态四向双指轻扫各翻一张且反向折返不翻页、放大态不翻页；
+    /// 修饰键精确滚动按连续倍率锚定指针缩放（缩到适应态下限）并把非缩放绑定按步长累积触发。
+    /// </summary>
+    /// <param name="root">原生根控制器。</param>
+    /// <param name="main">共享主 VM。</param>
+    /// <param name="lines">报告行。</param>
+    private static async Task VerifyTrackpadAsync(iOSNativeRootViewController root, MainViewModel main, List<string> lines)
+    {
+        var photo = root.Photo;
+        var list = main.FileVM.ThumbnailList;
+        if (photo.TrackpadScrollRecognizer.AllowedScrollTypesMask != UIScrollTypeMask.Continuous
+            || photo.TrackpadScrollRecognizer.MinimumNumberOfTouches != 0
+            || photo.TrackpadScrollRecognizer.MaximumNumberOfTouches != 0)
+            throw new InvalidOperationException("触控板连续滚动识别器未限定为连续滚动或零触点上限");
+        if (photo.TrackpadScrollRecognizer.Delegate?.ShouldRecognizeSimultaneously(
+                photo.TrackpadScrollRecognizer, photo.ScrollView.PanGestureRecognizer) != true)
+            throw new InvalidOperationException("触控板连续滚动识别器未允许与滚动平移等合法手势同时识别");
+        lines.Add("PASS 触控板识别器：只接收连续滚动（Continuous）、触点上下限为 0，允许与其它合法手势同时识别");
+
+        if (list.FilteredFiles.Count < 2)
+            throw new InvalidOperationException("触控板轻扫核对需要 ≥2 张夹具");
+        int index = (list.FilteredFiles.Count - 1) / 2;
+        await UiDispatcher.InvokeAsync(() => main.CurrentFile = list.FilteredFiles[index]);
+        await WaitAsync(() => HasDisplayedImage(main) && list.FilteredFiles.IndexOf(main.CurrentFile!) == index, "触控板轻扫目标就绪");
+        await UiDispatcher.InvokeAsync(() => { photo.FitToView(); list.ScrollToCurrent(); });
+        await WaitAsync(() => photo.IsFit, "触控板轻扫适应态");
+        await SettleAsync(root);
+        if (photo.TrackpadScrollRecognizer.Delegate?.ShouldBegin(photo.TrackpadScrollRecognizer) != true)
+            throw new InvalidOperationException("适应态下触控板连续滚动识别器不应拒绝启动");
+
+        if (photo.ApplyTrackpadSwipeForChecks(-160, 0, -900, 0) != 1)
+            throw new InvalidOperationException("适应态触控板左滑未触发下一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index + 1, "触控板左滑下一张");
+        if (photo.ApplyTrackpadSwipeForChecks(160, 0, 900, 0) != -1)
+            throw new InvalidOperationException("适应态触控板右滑未触发上一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index, "触控板右滑上一张");
+        if (photo.ApplyTrackpadSwipeForChecks(0, -160, 0, -900) != 1)
+            throw new InvalidOperationException("适应态触控板上滑未触发下一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index + 1, "触控板上滑下一张");
+        if (photo.ApplyTrackpadSwipeForChecks(0, 160, 0, 900) != -1)
+            throw new InvalidOperationException("适应态触控板下滑未触发上一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index, "触控板下滑上一张");
+        if (photo.ApplyTrackpadSwipeForChecks(-160, 0, 900, 0) != 0
+            || list.FilteredFiles.IndexOf(main.CurrentFile!) != index)
+            throw new InvalidOperationException("触控板轻扫末速度明显反向折返仍触发了翻页");
+        lines.Add("PASS 触控板轻扫：适应态左/右/上/下四向单次轻扫各翻一张并显式定位，反向折返取消");
+
+        await UiDispatcher.InvokeAsync(() => photo.FitToView());
+        await WaitAsync(() => photo.IsFit, "触控板放大前适应态");
+        await UiDispatcher.InvokeAsync(() => photo.ZoomBy(2));
+        await WaitAsync(() => !photo.IsFit && (double)photo.ScrollView.ZoomScale > 1.5, "触控板放大态");
+        await SettleAsync(root);
+        if (photo.TrackpadScrollRecognizer.Delegate?.ShouldBegin(photo.TrackpadScrollRecognizer) == true)
+            throw new InvalidOperationException("放大态无修饰键时触控板连续滚动识别器不应启动（应留给滚动平移与惯性）");
+        if (photo.ApplyTrackpadSwipeForChecks(-160, 0, -900, 0) != 0
+            || photo.ApplyTrackpadSwipeForChecks(0, -160, 0, -900) != 0
+            || list.FilteredFiles.IndexOf(main.CurrentFile!) != index)
+            throw new InvalidOperationException("放大态触控板轻扫仍触发了翻页");
+        lines.Add("PASS 触控板放大态：无修饰键识别器不启动，横/竖轻扫保持平移语义、不翻页");
+
+        await UiDispatcher.InvokeAsync(photo.FitToView);
+        await WaitAsync(() => photo.IsFit, "修饰键精确滚动适应态");
+        await SettleAsync(root);
+        double fitScale = photo.PointScale;
+        var anchor = new CGPoint((double)photo.Bounds.Width / 2, (double)photo.Bounds.Height / 2);
+        bool zoomInHandled = false;
+        await UiDispatcher.InvokeAsync(() =>
+            zoomInHandled = photo.PreciseModifierWheelHandler?.Invoke(60, anchor, AppleInputMapping.ControlMask) ?? false);
+        if (!zoomInHandled) throw new InvalidOperationException("Ctrl+精确滚动上未命中比例放大绑定");
+        await WaitAsync(() => !photo.IsFit && photo.PointScale > fitScale + 1e-6, "修饰键精确滚动连续放大");
+        double expectedScale = fitScale * ModifierWheelAccumulator.ContinuousZoomRatio(60);
+        if (Math.Abs(photo.PointScale - expectedScale) > fitScale * .05)
+            throw new InvalidOperationException(
+                $"修饰键精确滚动未按连续倍率放大：{photo.PointScale:0.####} ≠ {expectedScale:0.####}");
+        if (photo.IsZoomAnimating) throw new InvalidOperationException("修饰键精确滚动缩放不应启动动画");
+        double zoomedScale = photo.PointScale;
+        bool zoomOutHandled = false;
+        await UiDispatcher.InvokeAsync(() =>
+            zoomOutHandled = photo.PreciseModifierWheelHandler?.Invoke(-100, anchor, AppleInputMapping.ControlMask) ?? false);
+        if (!zoomOutHandled) throw new InvalidOperationException("Ctrl+精确滚动下未命中比例缩小绑定");
+        await WaitAsync(() => photo.IsFit && Math.Abs(photo.PointScale - fitScale) < fitScale * .02, "修饰键精确滚动缩回适应态");
+        lines.Add($"PASS 修饰键精确滚动连续缩放：无动画锚定指针 {fitScale:0.####} → {zoomedScale:0.####}（期望 {expectedScale:0.####}），"
+            + "继续缩小按 IMAGE-04@ios 夹回适应态");
+
+        var previousItem = main.Settings.Hotkeys.Single(item => item.Command == "Previous");
+        var previousSecondary = previousItem.SecondaryHotkey;
+        try
+        {
+            await UiDispatcher.InvokeAsync(() =>
+                previousItem.SecondaryHotkey = AppGesture.FromMouse(
+                    new MouseGestureEx(MouseAction.WheelUp, GestureModifiers.Control)));
+            var stepGesture = AppleInputMapping.FromRaw(AppleInputMapping.ScrollWheel, 0, AppleInputMapping.ControlMask,
+                0, 1, false, null, main.Settings);
+            if (InputCommandMap.CommandForGesture(stepGesture, main.Settings) != "Previous")
+                throw new InvalidOperationException("步长累积核对未能把 Ctrl+滚轮上绑定到上一张");
+            int stepIndex = list.FilteredFiles.Count > 1 ? 1 : 0;
+            await UiDispatcher.InvokeAsync(() => main.CurrentFile = list.FilteredFiles[stepIndex]);
+            await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == stepIndex && HasDisplayedImage(main), "步长累积目标就绪");
+            int afterTwo = -1, afterThree = -1;
+            bool handled = false;
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                handled = (photo.PreciseModifierWheelHandler?.Invoke(50, anchor, AppleInputMapping.ControlMask) ?? false)
+                    && (photo.PreciseModifierWheelHandler?.Invoke(50, anchor, AppleInputMapping.ControlMask) ?? false);
+                afterTwo = list.FilteredFiles.IndexOf(main.CurrentFile!);
+                handled &= photo.PreciseModifierWheelHandler?.Invoke(30, anchor, AppleInputMapping.ControlMask) ?? false;
+                afterThree = list.FilteredFiles.IndexOf(main.CurrentFile!);
+            });
+            if (!handled || afterTwo != stepIndex || afterThree != stepIndex - 1)
+                throw new InvalidOperationException(
+                    $"修饰键精确滚动步长累积未按 120 点步进：handled={handled} 索引 {stepIndex} → {afterTwo} → {afterThree}");
+            lines.Add("PASS 修饰键精确滚动步长累积：50+50 未触发、再 +30 跨过 120 点阈值只执行一次绑定命令（步长累积防爆）");
+        }
+        finally
+        {
+            await UiDispatcher.InvokeAsync(() => previousItem.SecondaryHotkey = previousSecondary);
+        }
+        await UiDispatcher.InvokeAsync(photo.FitToView);
+        await WaitAsync(() => photo.IsFit, "触控板核对收尾适应态");
     }
 
     /// <summary>

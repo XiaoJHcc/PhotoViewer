@@ -128,11 +128,20 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
 
     private void OnPhotoLongPressed(float x, float y) => ShowPhotoMenu(x, y);
 
-    private bool OnWheelCommand(bool up, int metaState)
+    /// <summary>解析滚轮/触控板精确滚动在修饰键状态下的共享命令名（未绑定返回 null）。</summary>
+    /// <param name="up">是否向上滚动。</param>
+    /// <param name="metaState">原生修饰键状态。</param>
+    /// <returns>共享命令标识或 null。</returns>
+    private string? OnResolveWheelCommand(bool up, int metaState)
     {
         var gesture = AppGesture.FromMouse(new MouseGestureEx(up ? MouseAction.WheelUp : MouseAction.WheelDown,
             AndroidInputMapping.ModifiersOf(metaState)));
-        string? command = InputCommandMap.CommandForGesture(gesture, _main.Settings);
+        return InputCommandMap.CommandForGesture(gesture, _main.Settings);
+    }
+
+    private bool OnWheelCommand(bool up, int metaState)
+    {
+        string? command = OnResolveWheelCommand(up, metaState);
         if (command == null || !InputCommandMap.IsCommandKnown(command)) return false;
         Execute(command);
         return true;

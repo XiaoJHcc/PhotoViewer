@@ -112,6 +112,7 @@ internal sealed partial class WindowsMainWindow : Window
     private readonly Rectangle _detailHighlight;
     private readonly Canvas _highlightLayer;
     private readonly KeyEventHandler _previewKeyHandler;
+    private readonly PointerEventHandler _rootPointerPressed;
     private readonly PointerEventHandler _rootPointerMoved;
     private readonly PointerEventHandler _rootPointerExited;
     private readonly WindowsTitleBar _titleBar;
@@ -161,13 +162,15 @@ internal sealed partial class WindowsMainWindow : Window
         _main = main;
         _viewState = viewState;
         _previewKeyHandler = OnPreviewKeyDown;
+        _rootPointerPressed = OnRootPointerPressed;
         _rootPointerMoved = OnRootPointerMoved;
         _rootPointerExited = OnRootPointerExited;
         Title = AppTitle;
 
         _photo = new WindowsPhotoView();
         _main.FitToViewRequested += OnFitToViewRequested;
-        _filmstrip = new WindowsFilmstripView(main, SelectFile, RateFile, ShowRatingSources, ShowShakeInfo);
+        _filmstrip = new WindowsFilmstripView(main, SelectFile, RateFile, ShowRatingSources, ShowShakeInfo,
+            ShowCardRatingPopup);
         _filterBar = new WindowsFilterBar(main.FileVM.FilterBar);
         _controlBar = new WindowsControlBar(main, Execute, anchor => ShowRatingSources(main.CurrentFile!, anchor),
             main.OpenExifToolsWindow, CommandState);
@@ -362,7 +365,8 @@ internal sealed partial class WindowsMainWindow : Window
         _photoHost.Children.Add(_fitOverlay);
 
 #if PHOTOVIEWER_DINO
-        _similarity = new WindowsSimilarityPanel(main, RateFile, ShowRatingSources, ShowShakeInfo);
+        _similarity = new WindowsSimilarityPanel(main, RateFile, ShowRatingSources, ShowShakeInfo,
+            ShowCardRatingPopup);
 #endif
         _analysis = new WindowsAnalysisPanel(main, _session,
             (u, v) => _photo.FocusOnImagePoint(u, v),
@@ -420,6 +424,7 @@ internal sealed partial class WindowsMainWindow : Window
         // 快捷键在根元素预处置，避免冒泡阶段的焦点路径(ScrollViewer/按钮先处理方向键等)决定快捷键是否生效。
         _root.AddHandler(UIElement.PreviewKeyDownEvent, _previewKeyHandler, handledEventsToo: true);
         // 标题栏显隐只靠指针位置;主图/控件会吃掉 PointerMoved,因此在根元素用 handledEventsToo 收。
+        _root.AddHandler(UIElement.PointerPressedEvent, _rootPointerPressed, handledEventsToo: true);
         _root.AddHandler(UIElement.PointerMovedEvent, _rootPointerMoved, handledEventsToo: true);
         _root.AddHandler(UIElement.PointerExitedEvent, _rootPointerExited, handledEventsToo: true);
         Activated += OnWindowActivated;
@@ -561,6 +566,7 @@ internal sealed partial class WindowsMainWindow : Window
         }
 
         _root.RemoveHandler(UIElement.PreviewKeyDownEvent, _previewKeyHandler);
+        _root.RemoveHandler(UIElement.PointerPressedEvent, _rootPointerPressed);
         _root.RemoveHandler(UIElement.PointerMovedEvent, _rootPointerMoved);
         _root.RemoveHandler(UIElement.PointerExitedEvent, _rootPointerExited);
         _photo.SizeChanged -= OnPhotoSizeChanged;

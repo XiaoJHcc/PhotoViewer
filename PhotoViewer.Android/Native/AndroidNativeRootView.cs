@@ -513,6 +513,8 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
         _photo.SwipeRequested += direction => Execute(direction < 0 ? "Previous" : "Next");
         _photo.TapRequested += OnPhotoTapped;
         _photo.LongPressRequested += OnPhotoLongPressed;
+        _photo.ResolveWheelCommand = OnResolveWheelCommand;
+        _photo.ExecuteWheelCommand = Execute;
         _photo.WheelCommand = OnWheelCommand;
 
         _session.Changed += OnSessionChanged;

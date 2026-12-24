@@ -201,7 +201,8 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Android：`PhotoViewer.Android/Native/AndroidPhotoView.cs`（所有 API 统一 `TextureView` + `SurfaceTexture` + EGL14/GLES；放大态拖动松手由 `VelocityTracker` + `OverScroller` 驱动边缘钳制惯性减速）。
   - **IMAGE-01@android**：空首屏副文偏移取 24（行高 24 + 内边距 6）。照片使用 8 位 Display P3（设备与窗口支持广色域时）或 sRGB；EGL 优先 P3 passthrough，标准 P3 与显式 sRGB 表面按实际帧缓冲编码决定是否由着色器线性化，避免重复传递编码。解码目标在会话内稳定，表面回退或重建时按图像真实标签转换上传，不把 P3 码值直接交给 sRGB 表面。缩略图、分析位图与导航图出口统一显式 sRGB；导航图先抽样再转换，不为小图转换整幅照片。
 - **IMAGE-02**：`PhotoViewport.ToggleFit` / `ApplyImage`。
-  - **IMAGE-04@ios / @android**：触屏最小缩放为适应态，小图/RAW 预览夹回适应。
+  - **IMAGE-04@ios / @android**：触屏最小缩放为适应态，小图/RAW 预览夹回适应；程序化缩放（双击 / `Fit` / 预设缩放 / 细节定位）按 `motion.image.zoom.duration` 播放三次缓出动画，系统减少动态效果时直接到终点。
+  - **IMAGE-04@mac / @win**：桌面端允许缩到低于适应倍率（居中留黑）；程序化缩放直接落到终值不插值，保持桌面观片干脆响应。
 - **IMAGE-04**：缩放范围 `PhotoViewport.ZoomTo` / `ZoomBy` / `ClampPan`；预设与比例缩放入口为各端主屏的 `ZoomPreset`（`MacMainWindow`、`iOSNativeRootViewController`、`WindowsMainWindow`、`AndroidNativeRootView`）。
 - **IMAGE-06**：导航图。共享形态规格、最小视觉框与四角同心圆角算法见 `PhotoViewer.Shared/NavigationIndicatorGeometry.cs`。
   - macOS：`PhotoViewer.Mac/Native/MacNavigationIndicator.cs`（`MacMainWindow` 承载）+ `MetalPhotoView.CenterOnNormalizedPoint`，由挂在主窗口上的非激活工具子浮窗 `NSPanel`（`Titled | FullSizeContentView | Utility | NonactivatingPanel`，隐藏标题栏与交通灯，`CanBecomeKeyWindow = false`）承载，复用系统 `NSThemeFrame` 浮窗边缘高光与窗口投影（系统圆角对齐 `nav.cornerRadius`），白框由 `CAShapeLayer` 绘制。
@@ -318,10 +319,10 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 
 - **INPUT-01、INPUT-02**：手势到命令。macOS `PhotoViewer.Mac/Native/MacInput.cs`；iOS `PhotoViewer.Apple/AppleInputMapping.cs`；Windows `PhotoViewer.Windows/Native/WindowsInput.cs`；Android `PhotoViewer.Android/Native/AndroidInputMapping.cs`；共享命令表 `PhotoViewer.Shared/InputCommandMap.cs`。
 - **INPUT-03、INPUT-04、INPUT-06**：主图手势。共享触控板轻扫与修饰键防爆在 `PhotoViewer.Shared/TrackpadGesture.cs`（`TrackpadSwipeSession`、`ModifierWheelAccumulator`），轻扫判定在 `PhotoViewer.Shared/PhotoSwipeGesture.cs`。
-  - macOS：`MetalPhotoView.ScrollWheel` / `MagnifyWithEvent` / `SmartMagnify`（双指轻点智能缩放、适应态双指单次轻扫按 `NSEventPhase` 判定并忽略惯性、修饰键精确滚动在 `MacMainWindow.HandlePreciseModifierScroll` 连续缩放或步长累积防爆）；`MacDetailPreview` 补充无悬停按压绿框联动。
-  - iOS：`UIScrollView` + 单指横/竖轻扫（`SwipePanGestureRecognizer` 从落指点计总位移，调用共享 `PhotoSwipeGesture`）。
-  - Android：`ScaleGestureDetector` + `GestureDetector` + `VelocityTracker` / `OverScroller`（轻扫共用 `PhotoSwipeGesture`）。
-  - Windows：`WindowsPhotoView` 触屏 `ManipulationMode`（双指捏合锚定两指中点、放大态拖动与 `TranslateInertia` 惯性减速及打断、适应态单指横/竖轻扫在惯性起手或结束时走 `PhotoSwipeGesture`）、`WindowsNavigator` 触摸第二指让位主图捏合、`WindowsMainWindow.OnPhotoWheel` 精准触控板连续捏合与适应态流式单次轻扫及修饰键防爆、`WindowsThumbnailCard` / 空首屏触屏 `Tapped` 防误触、`WindowsControlBar` 直接触控专属展开态 `RatingGesture` 滑动选星。
+  - macOS：`MetalPhotoView.ScrollWheel` / `MagnifyWithEvent` / `SmartMagnify`（双指轻点智能缩放、适应态双指单次轻扫按 `NSEventPhase` 判定并忽略惯性、修饰键精确滚动在 `MacMainWindow.HandlePreciseModifierScroll` 连续缩放或步长累积防爆）；`MacAnalysisPanel` / `MacDetailPreview` 支持无悬停按压绿框联动与按住跨瓦片滑切；`MacMainWindow` 顶部直接触控展开/其他位置关闭标题栏；`MacThumbnailItem` 仅直接触控长按打开 `MacRatingSourcesPopover` 星级弹窗（鼠标长按与右键不触发）。
+  - iOS：`UIScrollView` + 单指横/竖轻扫（`SwipePanGestureRecognizer` 从落指点计总位移，调用共享 `PhotoSwipeGesture`）+ 外接触控板连续滚动识别器（适应态双指单次轻扫走 `TrackpadSwipeSession`，修饰键精确滚动走 `ModifierWheelAccumulator` 连续锚点缩放或步长累积）。
+  - Android：`ScaleGestureDetector` + `GestureDetector` + `VelocityTracker` / `OverScroller`（轻扫共用 `PhotoSwipeGesture`）+ `OnGenericMotionEvent` 外接触控板精确滚动（适应态双指单次轻扫走 `TrackpadSwipeSession.FeedStream`，修饰键精确滚动与 `Ctrl` 捏合走 `ModifierWheelAccumulator` 连续锚点缩放或步长累积）。
+  - Windows：`WindowsPhotoView` 触屏 `ManipulationMode`（双指捏合锚定两指中点、放大态拖动与 `TranslateInertia` 惯性减速及打断、适应态单指横/竖轻扫在惯性起手或结束时走 `PhotoSwipeGesture`）、`WindowsNavigator` 触摸第二指让位主图捏合、`WindowsMainWindow.OnPhotoWheel` 精准触控板连续捏合与适应态流式单次轻扫及修饰键防爆、`WindowsMainWindow.TitleBar` 顶部触控展开/其他位置关闭标题栏、`WindowsThumbnailCard` / 空首屏触屏 `Tapped` 防误触与仅直接触控 `Holding` 打开 `WindowsRatingSourcesFlyout` 星级弹窗（鼠标长按与右键不触发）、`WindowsControlBar` 直接触控专属展开态 `RatingGesture` 滑动选星。
   - 滚轮精度分流四端统一：精确滚动在放大态平移、适应态单次轻扫翻页，带修饰键连续缩放或步长累积，离散一格一命令（Windows `WindowsInput.FromWheel`、Android `AndroidPhotoView.OnGenericMotionEvent`）。
 - **INPUT-05**：按键重复。只对可重复命令重复（`InputCommandMap` 的 Repeatable 标记，四端重复入口统一按此设闸）；macOS/Windows/Android 跟系统重复节奏，iOS 用固定节奏。
   - **INPUT-05@ios**：固定 350 ms / 60 ms 节奏（`iOSNativeRootViewController.KeyRepeatDelay` / `KeyRepeatInterval`），属平台差异。

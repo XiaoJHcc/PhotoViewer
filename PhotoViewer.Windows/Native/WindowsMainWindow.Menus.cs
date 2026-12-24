@@ -55,6 +55,14 @@ internal sealed partial class WindowsMainWindow
         _ratingSources.Show(file, anchor, controlBarAnchor, _isRowLayout);
     }
 
+    /// <summary>卡片触屏长按的星级弹窗入口：冲突卡片列出全部来源，非冲突卡片展示单条目星排。</summary>
+    private void ShowCardRatingPopup(ImageFile file, FrameworkElement anchor)
+    {
+        if (_main.FolderVM.IsFolderUnavailable) return;
+        _shakeFlyout.Close();
+        _ratingSources.ShowForCardTouch(file, anchor, _isRowLayout);
+    }
+
     /// <summary>FILM-05：卡片抖动图标点击入口——只弹抖动判定浮层，不切换主图。</summary>
     private void ShowShakeInfo(ImageFile file, FrameworkElement anchor)
     {

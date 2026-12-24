@@ -48,6 +48,8 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     private readonly UIView _zoomContent = new();
     private readonly SwipePanGestureRecognizer _swipe;
     private readonly UIPanGestureRecognizer _wheel;
+    private readonly TrackpadSwipeSession _trackpadSwipe = new();
+    private readonly UIPanGestureRecognizer _trackpadScroll;
     private readonly UITapGestureRecognizer _doubleTap;
     /// <summary>程序化缩放动画的显示链接目标（强引用保活，CADisplayLink 不 retain target）。</summary>
     private readonly DisplayLinkTarget _zoomTarget;
@@ -74,6 +76,8 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     private bool _programmaticZoom;
     private bool _swipeStartedFit;
     private double _wheelTranslation;
+    private CGPoint _trackpadLastTranslation;
+    private bool _trackpadModifierMode;
     private NSObject? _didBecomeActiveObserver;
 
     /// <summary>视口变化通知，加载会话据此决定代理尺寸与 Full 升级。</summary>
@@ -85,6 +89,9 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     /// <summary>离散滚轮事件：向上/向下与原生修饰键掩码（宿主查共享命令表）。</summary>
     internal event Action<bool, ulong>? WheelScrolled;
 
+    /// <summary>带用户修饰键的连续精确滚动：纵向增量、指针在视图坐标中的锚点与原生修饰键掩码；返回是否被处理。</summary>
+    internal Func<double, CGPoint, ulong, bool>? PreciseModifierWheelHandler { get; set; }
+
     /// <summary>共享视口（验收读取缩放/平移状态）。</summary>
     internal PhotoViewport Viewport => _viewport;
     /// <summary>手势滚动容器（交互真源：zoomScale/contentOffset/contentInset）。</summary>
@@ -95,6 +102,8 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal UIPanGestureRecognizer SwipeRecognizer => _swipe;
     /// <summary>触控板/鼠标滚轮识别器（验收核对只接收离散滚动）。</summary>
     internal UIPanGestureRecognizer WheelRecognizer => _wheel;
+    /// <summary>触控板连续滚动识别器（验收核对只接收连续滚动与零触点上限）。</summary>
+    internal UIPanGestureRecognizer TrackpadScrollRecognizer => _trackpadScroll;
     /// <summary>双击识别器（验收核对与轻扫/上下文菜单共存）。</summary>
     internal UITapGestureRecognizer DoubleTapRecognizer => _doubleTap;
     /// <summary>程序化缩放动画是否正在播放（验收核对动画过程与减少动态效果跳过）。</summary>
@@ -225,6 +234,19 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         // 离散滚轮只走命令表（与 Mac 一致）：滚动视图的触摸平移对该识别器 require-to-fail，
         // 手指拖动时本识别器因 0 触点上限定直接失败，滚动视图照常平移；捏合不受影响。
         _scroll.PanGestureRecognizer.RequireGestureRecognizerToFail(_wheel);
+        // 连续触控板滚动（INPUT-03/04/06）：修饰键精确滚动交宿主按绑定执行（连续缩放/步长累积），
+        // 无修饰键适应态走双指单次轻扫翻页；放大态无修饰键在 ShouldBegin 返回 false，平移与惯性留给滚动视图。
+        _trackpadScroll = new UIPanGestureRecognizer(OnTrackpadScroll)
+        {
+            MinimumNumberOfTouches = 0,
+            MaximumNumberOfTouches = 0,
+            AllowedScrollTypesMask = UIScrollTypeMask.Continuous,
+            CancelsTouchesInView = false,
+            DelaysTouchesBegan = false,
+        };
+        _trackpadScroll.Delegate = new TrackpadScrollDelegate(this);
+        AddGestureRecognizer(_trackpadScroll);
+        _scroll.PanGestureRecognizer.RequireGestureRecognizerToFail(_trackpadScroll);
         _didBecomeActiveObserver = UIApplication.Notifications.ObserveDidBecomeActive((_, _) =>
             BeginInvokeOnMainThread(() =>
             {
@@ -245,6 +267,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     /// </remarks>
     public void SetImage(DecodedImage? image, int generation)
     {
+        _trackpadSwipe.Cancel();
         bool newGeneration = generation != _generation;
         _generation = generation;
         if (image == null)
@@ -297,6 +320,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void FitToView()
     {
         if (_identity == default) return;
+        _trackpadSwipe.Cancel();
         CancelZoomAnimation();
         _viewport.FitToView();
         SyncScrollFromViewport(animated: false);
@@ -368,6 +392,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal void ToggleFit()
     {
         if (_identity == default) return;
+        _trackpadSwipe.Cancel();
         AnimateViewport(() => _viewport.ToggleFit(null));
     }
 
@@ -376,6 +401,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void ZoomToPhysical(double scale)
     {
         if (_identity == default) return;
+        _trackpadSwipe.Cancel();
         AnimateViewport(() => _viewport.ZoomToPhysical(scale));
     }
 
@@ -387,6 +413,28 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         AnimateViewport(() => _viewport.ZoomBy(factor, null));
     }
 
+    /// <summary>
+    /// 修饰键精确滚动连续缩放（INPUT-04）：无动画、锚定指针实时缩放，并按 IMAGE-04@ios 夹回适应态下限。
+    /// </summary>
+    /// <param name="factor">倍率因子（&gt;1 放大）。</param>
+    /// <param name="anchor">指针在视图坐标中的锚点（逻辑点）。</param>
+    internal void ZoomByImmediate(double factor, CGPoint anchor)
+    {
+        if (_identity == default) return;
+        CancelZoomAnimation();
+        if (_scroll.Decelerating)
+        {
+            _syncingScroll = true;
+            try { _scroll.SetContentOffset(_scroll.ContentOffset, false); }
+            finally { _syncingScroll = false; }
+            PullViewportFromScroll(interactive: false);
+        }
+        _viewport.ZoomBy(factor, ((double)anchor.X, (double)anchor.Y));
+        // IMAGE-04@ios：触屏最小缩放为适应态，小图/RAW 预览停回适应态，不缩到比适应更小。
+        if (!_viewport.IsFit && _viewport.Scale < _viewport.FitScale - 1e-9) _viewport.FitToView();
+        ApplyScrollState(_viewport.Scale, _viewport.PanX, _viewport.PanY, _viewport.IsFit);
+    }
+
     /// <summary>按物理倍率缩放并把显示朝向的归一化点移到视口中心（分析栏细节预览双击用）。</summary>
     /// <param name="u">归一化横坐标。</param>
     /// <param name="v">归一化纵坐标。</param>
@@ -394,6 +442,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void FocusOnPoint(double u, double v, double physicalScale)
     {
         if (_identity == default) return;
+        _trackpadSwipe.Cancel();
         AnimateViewport(() => _viewport.FocusOnPoint(u, v, physicalScale));
     }
 
@@ -557,6 +606,23 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         return true;
     }
 
+    /// <summary>
+    /// 触控板轻扫验收入口（复用完整 Begin → Feed → End 流程）：适应态按共享口径触发一次翻页，
+    /// 放大态与反向折返不触发。
+    /// </summary>
+    /// <param name="dx">水平总位移（点，右正）。</param>
+    /// <param name="dy">纵向总位移（点，下正）。</param>
+    /// <param name="vx">水平末速度（点/秒，右正）。</param>
+    /// <param name="vy">纵向末速度（点/秒，下正）。</param>
+    /// <returns>翻页方向：-1 上一张、+1 下一张、0 不触发。</returns>
+    internal int ApplyTrackpadSwipeForChecks(double dx, double dy, double vx, double vy)
+    {
+        _trackpadSwipe.Cancel();
+        _trackpadSwipe.Begin(_viewport.IsFit);
+        _trackpadSwipe.Feed(dx, dy);
+        return ApplyTrackpadSwipeEnd(dx, dy, vx, vy);
+    }
+
     /// <summary>轻扫识别器：起手记录是否处于适应态，抬手时按落指点总位移与共享口径判定。</summary>
     /// <param name="recognizer">轻扫识别器。</param>
     private void OnSwipePan(UIPanGestureRecognizer recognizer)
@@ -590,6 +656,81 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         }
         if (recognizer.State is UIGestureRecognizerState.Ended or UIGestureRecognizerState.Cancelled or UIGestureRecognizerState.Failed)
             _wheelTranslation = 0;
+    }
+
+    /// <summary>
+    /// 触控板连续滚动（INPUT-03/04/06）：带修饰键时把精确滚动增量交宿主（连续锚点缩放或步长累积），
+    /// 无修饰键且处于适应态时按双指单次轻扫翻页（一次手势至多一张，忽略惯性，反向折返取消）。
+    /// </summary>
+    /// <param name="recognizer">触控板连续滚动识别器。</param>
+    private void OnTrackpadScroll(UIPanGestureRecognizer recognizer)
+    {
+        const UIKeyModifierFlags UserModifiers = UIKeyModifierFlags.Command | UIKeyModifierFlags.Control
+            | UIKeyModifierFlags.Alternate | UIKeyModifierFlags.Shift;
+        if (recognizer.State == UIGestureRecognizerState.Began)
+        {
+            _trackpadLastTranslation = CGPoint.Empty;
+            _trackpadModifierMode = (recognizer.ModifierFlags & UserModifiers) != 0;
+            if (!_trackpadModifierMode) _trackpadSwipe.Begin(_viewport.IsFit);
+            else _trackpadSwipe.Cancel();
+            return;
+        }
+        if (recognizer.State == UIGestureRecognizerState.Changed)
+        {
+            var translation = recognizer.TranslationInView(this);
+            double dx = (double)translation.X - (double)_trackpadLastTranslation.X;
+            double dy = (double)translation.Y - (double)_trackpadLastTranslation.Y;
+            _trackpadLastTranslation = translation;
+            if (_trackpadModifierMode)
+            {
+                if (Math.Abs(dy) >= 0.01)
+                    PreciseModifierWheelHandler?.Invoke(dy, recognizer.LocationInView(this), (ulong)recognizer.ModifierFlags);
+            }
+            else
+            {
+                _trackpadSwipe.Feed(dx, dy);
+            }
+            return;
+        }
+        if (recognizer.State == UIGestureRecognizerState.Ended)
+        {
+            if (!_trackpadModifierMode)
+            {
+                var translation = recognizer.TranslationInView(this);
+                var velocity = recognizer.VelocityInView(this);
+                _ = ApplyTrackpadSwipeEnd((double)translation.X, (double)translation.Y,
+                    (double)velocity.X, (double)velocity.Y);
+            }
+            _trackpadLastTranslation = CGPoint.Empty;
+            _trackpadModifierMode = false;
+            return;
+        }
+        if (recognizer.State is UIGestureRecognizerState.Cancelled or UIGestureRecognizerState.Failed)
+        {
+            _trackpadSwipe.Cancel();
+            _trackpadLastTranslation = CGPoint.Empty;
+            _trackpadModifierMode = false;
+        }
+    }
+
+    /// <summary>结束一次触控板轻扫会话，按共享口径与末速度反向折返取消后派发一次翻页请求。</summary>
+    /// <param name="dx">水平总位移（点，右正）。</param>
+    /// <param name="dy">纵向总位移（点，下正）。</param>
+    /// <param name="vx">水平末速度（点/秒，右正）。</param>
+    /// <param name="vy">纵向末速度（点/秒，下正）。</param>
+    /// <returns>翻页方向：-1 上一张、+1 下一张、0 不触发。</returns>
+    private int ApplyTrackpadSwipeEnd(double dx, double dy, double vx, double vy)
+    {
+        int direction = _trackpadSwipe.End(isStillFit: _viewport.IsFit);
+        if (direction == 0) return 0;
+        bool horizontal = Math.Abs(dx) >= Math.Abs(dy);
+        double displacement = horizontal ? dx : dy;
+        double velocity = horizontal ? vx : vy;
+        if (Math.Abs(velocity) >= PhotoSwipeGesture.ReversalVelocityThreshold
+            && Math.Sign(velocity) != Math.Sign(displacement))
+            return 0;
+        SwipeRequested?.Invoke(direction);
+        return direction;
     }
 
     /// <summary>双击识别器入口。</summary>
@@ -1012,6 +1153,33 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     private sealed class SimultaneousRecognizerDelegate : UIGestureRecognizerDelegate
     {
         /// <summary>允许与滚动视图的平移识别器同时识别。</summary>
+        /// <param name="gestureRecognizer">本识别器。</param>
+        /// <param name="otherGestureRecognizer">其他识别器。</param>
+        /// <returns>始终允许。</returns>
+        public override bool ShouldRecognizeSimultaneously(UIGestureRecognizer gestureRecognizer, UIGestureRecognizer otherGestureRecognizer) => true;
+    }
+
+    /// <summary>
+    /// 触控板连续滚动识别器委托：带有效用户修饰键或主图处于适应态才启动，
+    /// 放大态无修饰键直接失败，把平移与系统惯性留给滚动视图。
+    /// </summary>
+    private sealed class TrackpadScrollDelegate : UIGestureRecognizerDelegate
+    {
+        private readonly iOSPhotoView _owner;
+
+        public TrackpadScrollDelegate(iOSPhotoView owner) => _owner = owner;
+
+        /// <summary>带修饰键（缩放/绑定命令）或适应态（双指轻扫翻页）才接管连续滚动。</summary>
+        /// <param name="recognizer">触控板连续滚动识别器。</param>
+        /// <returns>是否允许启动识别。</returns>
+        public override bool ShouldBegin(UIGestureRecognizer recognizer)
+        {
+            const UIKeyModifierFlags UserModifiers = UIKeyModifierFlags.Command | UIKeyModifierFlags.Control
+                | UIKeyModifierFlags.Alternate | UIKeyModifierFlags.Shift;
+            return (recognizer.ModifierFlags & UserModifiers) != 0 || _owner._viewport.IsFit;
+        }
+
+        /// <summary>不阻塞其它合法手势（双击、捏合、单指轻扫）。</summary>
         /// <param name="gestureRecognizer">本识别器。</param>
         /// <param name="otherGestureRecognizer">其他识别器。</param>
         /// <returns>始终允许。</returns>

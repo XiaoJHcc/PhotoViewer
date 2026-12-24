@@ -29,6 +29,15 @@ internal sealed class MacDetailPreview : NSView
     /// <summary>高亮状态变化：参数依次为是否高亮、归一化中心、对焦框归一化宽高（无对焦框时为 null）。</summary>
     public Action<bool, double, double, double?, double?>? HighlightChanged { get; set; }
 
+    /// <summary>直接触控或鼠标按下开始：由分析栏接管跨瓦片按住滑切。</summary>
+    internal Action<MacDetailPreview>? PressBegan;
+
+    /// <summary>按住后拖动：分析栏据事件位置切换目标瓦片或清除。</summary>
+    internal Action<NSEvent>? PressDragged;
+
+    /// <summary>按下结束：分析栏释放当前按压瓦片。</summary>
+    internal Action? PressEnded;
+
     /// <summary>顶边为原点的布局坐标。</summary>
     public override bool IsFlipped => true;
 
@@ -85,6 +94,13 @@ internal sealed class MacDetailPreview : NSView
         HighlightChanged?.Invoke(false, _centerU, _centerV, _frameWidth, _frameHeight);
     }
 
+    /// <summary>外部按压状态：跨瓦片滑切时由分析栏点亮或熄灭该瓦片的绿框。</summary>
+    internal void SetExternalPressed(bool pressed)
+    {
+        _pressed = pressed;
+        UpdateHighlight();
+    }
+
     /// <summary>尺寸变化时让内部瓦片铺满本视图。</summary>
     public override void SetFrameSize(CGSize newSize)
     {
@@ -122,16 +138,27 @@ internal sealed class MacDetailPreview : NSView
     /// <summary>按下：保持绿框亮起，不依赖悬停跟踪；双击请求主图按裁剪中心放大到 100%。</summary>
     public override void MouseDown(NSEvent theEvent)
     {
-        _pressed = true;
-        UpdateHighlight();
+        if (PressBegan != null) PressBegan(this);
+        else
+        {
+            _pressed = true;
+            UpdateHighlight();
+        }
         if (theEvent.ClickCount >= 2) FocusRequested?.Invoke(_centerU, _centerV);
     }
+
+    /// <summary>按住拖动：交给分析栏按窗口坐标命中目标瓦片。</summary>
+    public override void MouseDragged(NSEvent theEvent) => PressDragged?.Invoke(theEvent);
 
     /// <summary>抬起：鼠标仍在瓦片内则保持悬停高亮，无悬停直触时清除绿框。</summary>
     public override void MouseUp(NSEvent theEvent)
     {
-        _pressed = false;
-        UpdateHighlight();
+        if (PressEnded != null) PressEnded();
+        else
+        {
+            _pressed = false;
+            UpdateHighlight();
+        }
     }
 
     /// <summary>按悬停或按压状态刷新高亮描边与主图绿框。</summary>

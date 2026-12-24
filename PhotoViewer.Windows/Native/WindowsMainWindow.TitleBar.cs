@@ -44,6 +44,8 @@ internal sealed partial class WindowsMainWindow
 {
     /// <summary>窗口当前是否处于激活态。</summary>
     private bool _windowActive = true;
+    /// <summary>直接触控顶部热区展开的标题栏；触摸其他位置或失焦收起。</summary>
+    private bool _titleBarTouchRevealed;
 
     /// <summary>
     /// 列布局文件栏顶部的常态静态层(SHELL-02):筛选条上方标题栏高度带显示应用图标与当前文件夹名,
@@ -424,6 +426,7 @@ internal sealed partial class WindowsMainWindow
         }
 
         _windowActive = false;
+        _titleBarTouchRevealed = false;
         _pointerInside = false;
         _pointerY = double.NaN;
         _nonClientHover = false;
@@ -435,8 +438,39 @@ internal sealed partial class WindowsMainWindow
     /// <summary>指针在内容区移动:进入顶部热区显示标题栏,移出热区收起。</summary>
     /// <param name="sender">根元素</param>
     /// <param name="e">指针事件参数</param>
+    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch) return;
+        var position = e.GetCurrentPoint(_root).Position;
+        ApplyTitleBarTouch(position.X, position.Y);
+    }
+
+    private void ApplyTitleBarTouch(double x, double y)
+    {
+        if (y >= 0 && y <= DesignTokens.ShellTitlebarHotzoneHeight)
+        {
+            if (_isRowLayout && _main.IsThumbnailViewVisible && !_isTitleBarPersistent)
+            {
+                var cutout = _filterBar.GetInteractiveBounds(_root);
+                if (x >= cutout.X && x <= cutout.X + cutout.Width) return;
+            }
+
+            _titleBarTouchRevealed = true;
+            RefreshTitleBarVisibility();
+        }
+        else if (y > DesignTokens.ShellTitlebarHeight && _titleBarTouchRevealed)
+        {
+            _titleBarTouchRevealed = false;
+            RefreshTitleBarVisibility();
+        }
+    }
+
+    /// <summary>验收：直接触控顶部热区展开标题栏、触摸其他位置收起。</summary>
+    internal void SimulateTitleBarTouchForAcceptance(double x, double y) => ApplyTitleBarTouch(x, y);
+
     private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) return;
         var position = e.GetCurrentPoint(_root).Position;
         _pointerY = position.Y;
         _pointerInside = position.X >= 0 && position.Y >= 0
@@ -458,6 +492,7 @@ internal sealed partial class WindowsMainWindow
     /// <param name="e">指针事件参数</param>
     private void OnRootPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) return;
         var position = e.GetCurrentPoint(_root).Position;
         var inBounds = position.X >= 0 && position.Y >= 0
             && position.X <= _root.ActualWidth && position.Y <= _root.ActualHeight;
@@ -649,7 +684,8 @@ internal sealed partial class WindowsMainWindow
 
         var visible = (_isTitleBarPersistent && !IsFullScreen)
             || _moveSizeActive || (!IsFullScreen && _nonClientHover)
-            || (_pointerInside && _pointerY <= DesignTokens.ShellTitlebarHotzoneHeight);
+            || (_pointerInside && _pointerY <= DesignTokens.ShellTitlebarHotzoneHeight)
+            || (_titleBarTouchRevealed && _windowActive);
         if (_titleBar.IsVisible == visible)
         {
             return;

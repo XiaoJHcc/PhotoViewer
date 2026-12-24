@@ -69,6 +69,7 @@ internal sealed class MacSimilarityPanel : NSView
     /// <summary>RATING-04：相似卡片冲突时 0 号槽位的来源浮窗入口，由主窗口提供。</summary>
     internal Action<ImageFile, NSView>? ShowRatingSources { get; set; }
     internal Action<ImageFile, NSView>? ShowShakeInfo { get; set; }
+    internal Action<ImageFile, NSView>? ShowCardRatingPopup { get; set; }
 
     /// <summary>顶边为原点的布局坐标。</summary>
     public override bool IsFlipped => true;
@@ -627,7 +628,8 @@ internal sealed class MacSimilarityPanel : NSView
             var similar = owner._items[(int)indexPath.Item];
             item.Bind(similar.File, owner._main.Settings.ShowRating, _ => owner._panel.SelectItemCommand(similar),
                 (file, rating) => _ = owner._main.SetRatingAsync(file, rating), ScoreText(similar.Score), ScoreFraction(similar.Score),
-                selectByDisplayedImage: true, showSources: owner.ShowRatingSources, showShake: owner.ShowShakeInfo);
+                selectByDisplayedImage: true, showSources: owner.ShowRatingSources, showShake: owner.ShowShakeInfo,
+                showCardRatingPopup: owner.ShowCardRatingPopup);
             owner._main.FileVM.ThumbnailList.QueueThumbnailLoad(similar.File, true);
             return item;
         }

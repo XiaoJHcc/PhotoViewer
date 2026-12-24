@@ -36,6 +36,7 @@ internal sealed class MacAnalysisPanel : NSView
     private readonly Dictionary<AnalysisTile, (DecodedImage? Source, double U, double V, int Pixels)> _cropKeys = [];
     private bool _disposed;
     private double _tileSize;
+    private MacDetailPreview? _pressedPreview;
 
     /// <summary>细节预览高亮变化：是否高亮、归一化中心、对焦框归一化宽高（无对焦框为 null）。</summary>
     public Action<bool, double, double, double?, double?>? DetailHighlight { get; set; }
@@ -117,7 +118,30 @@ internal sealed class MacAnalysisPanel : NSView
 
     internal void ClearDetailHighlight()
     {
+        _pressedPreview = null;
         foreach (var preview in _views.Values.OfType<MacDetailPreview>()) preview.ClearHighlight();
+    }
+
+    /// <summary>切换当前按压的细节预览瓦片：旧瓦片熄灭，新瓦片点亮；null 表示拖到空白并清除。</summary>
+    private void SetPressedPreview(MacDetailPreview? preview)
+    {
+        if (_pressedPreview != null && !ReferenceEquals(_pressedPreview, preview))
+            _pressedPreview.SetExternalPressed(false);
+        _pressedPreview = preview;
+        preview?.SetExternalPressed(true);
+    }
+
+    /// <summary>按分析栏坐标命中目标细节预览瓦片；未命中任何瓦片时清除按压高亮。</summary>
+    private void UpdatePressedPreviewAt(CGPoint panelPoint)
+    {
+        MacDetailPreview? hit = null;
+        foreach (var preview in _views.Values.OfType<MacDetailPreview>())
+        {
+            if (!preview.Frame.Contains(panelPoint)) continue;
+            hit = preview;
+            break;
+        }
+        SetPressedPreview(hit);
     }
 
     /// <summary>空白处点击：清空诊断瓦片准星。</summary>
@@ -185,6 +209,9 @@ internal sealed class MacAnalysisPanel : NSView
                     DetailHighlight?.Invoke(on, u, v, frameWidth, frameHeight);
                 };
                 preview.FocusRequested = (u, v) => DetailFocusRequested?.Invoke(u, v);
+                preview.PressBegan = pressed => SetPressedPreview(pressed);
+                preview.PressDragged = evt => UpdatePressedPreviewAt(ConvertPointFromView(evt.LocationInWindow, null));
+                preview.PressEnded = () => SetPressedPreview(null);
                 view = preview;
             }
             else

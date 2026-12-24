@@ -37,6 +37,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     private Action<ImageFile, int>? _rate;
     private Action<ImageFile, NSView>? _showSources;
     private Action<ImageFile, NSView>? _showShake;
+    private Action<ImageFile, NSView>? _showCardRatingPopup;
     private string? _secondLineText;
     private double? _secondLineProgress;
     /// <summary>选中态取主图身份（相似聚类）还是列表锚点（胶片栏）。</summary>
@@ -76,6 +77,8 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         double thumbSize = DesignTokens.FilmThumbSize;
         double badgeSize = DesignTokens.FilmCardBadgeSize;
         _card = new CardView(new CGRect(0, 0, cardWidth, cardHeight)) { WantsLayer = true };
+        var card = _card!;
+        card.DirectTouchLongPress = () => { if (_file != null) _showCardRatingPopup?.Invoke(_file, card); };
         View = _card;
         _card.Layer!.BackgroundColor = MacDesignColors.Argb(DesignTokens.ColorFilmCardBackground).CGColor;
         _card.Layer.BorderWidth = 0;
@@ -194,13 +197,17 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     /// <param name="secondLineProgress">第二行柱状条占比(0~1)；null 只显示文字。</param>
     /// <param name="selectByDisplayedImage">选中态取 <see cref="ImageFile.IsCurrentImage"/>(相似聚类面板)而非列表锚点 <see cref="ImageFile.IsCurrent"/>(胶片栏)。</param>
     /// <param name="showSources">冲突时 0 号槽位的来源浮窗入口，锚点即该槽位按钮。</param>
+    /// <param name="showCardRatingPopup">直接触控长按打开的卡片星级弹窗入口。</param>
     public void Bind(ImageFile file, bool showRating, Action<ImageFile> select, Action<ImageFile, int> rate,
         string? secondLineText = null, double? secondLineProgress = null, bool selectByDisplayedImage = false,
         Action<ImageFile, NSView>? showSources = null,
-        Action<ImageFile, NSView>? showShake = null)
+        Action<ImageFile, NSView>? showShake = null,
+        Action<ImageFile, NSView>? showCardRatingPopup = null)
     {
+        _card?.CancelDirectTouchLongPress();
         if (_file != null) _file.PropertyChanged -= OnFileChanged;
         _file = file; _select = select; _rate = rate; _showSources = showSources; _showShake = showShake;
+        _showCardRatingPopup = showCardRatingPopup;
         _secondLineText = secondLineText; _secondLineProgress = secondLineProgress;
         _selectByDisplayedImage = selectByDisplayedImage;
         _lastThumbnail = null;
@@ -288,6 +295,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     [Export("prepareForReuse")]
     public void PrepareForReuse()
     {
+        _card?.CancelDirectTouchLongPress();
         if (_file != null) _file.PropertyChanged -= OnFileChanged;
         _file = null; _thumbnail.Image = null; _nativeThumbnail?.Dispose(); _nativeThumbnail = null; _lastThumbnail = null;
         IsHighlighted = false;
@@ -296,6 +304,7 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         foreach (var star in _stars) star.Shadow = null;
         _showSources = null;
         _showShake = null;
+        _showCardRatingPopup = null;
         _secondLineText = null; _secondLineProgress = null; _secondLineBar.Hidden = true;
         _name.Clear();
         _progress.StopAnimation(null);
@@ -308,13 +317,21 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
         if (disposing)
         {
             LiveItems.Remove(this);
+            _card?.CancelDirectTouchLongPress();
             if (_file != null) _file.PropertyChanged -= OnFileChanged;
             _file = null;
+            _showCardRatingPopup = null;
             _nativeThumbnail?.Dispose();
             _nativeThumbnail = null;
             _lastThumbnail = null;
         }
         base.Dispose(disposing);
+    }
+
+    /// <summary>验收辅助：直接触发当前卡片的直触长按回调，不依赖合成 NSTouch 事件。</summary>
+    internal void TriggerDirectTouchLongPressForTesting()
+    {
+        if (_file != null && _card != null) _showCardRatingPopup?.Invoke(_file, _card);
     }
 
     private sealed class FlippedView(CGRect frame) : NSView(frame) { public override bool IsFlipped => true; }
@@ -499,12 +516,108 @@ public sealed class MacThumbnailItem : NSCollectionViewItem
     /// <summary>卡片背景与选择命中；原生按钮与抖动徽标自行消费点击，改星/查看抖动不会冒泡切图。</summary>
     private sealed class CardView : NSView
     {
+        private NSTimer? _longPressTimer;
+        private CGPoint _touchDownPoint;
+        private bool _directTouchActive;
+        private bool _suppressNextMouseSelection;
         public Action? SelectedByUser { get; set; }
+        public Action? DirectTouchLongPress { get; set; }
         public override bool IsFlipped => true;
         /// <summary>建立卡片背景。</summary>
-        public CardView(CGRect frame) : base(frame) { }
-        /// <summary>照片/文字背景区域点击才改变当前照片。</summary>
-        public override void MouseDown(NSEvent theEvent) => SelectedByUser?.Invoke();
+        public CardView(CGRect frame) : base(frame)
+        {
+            NSView_NSTouchBar.SetAllowedTouchTypes(this, NSTouchTypeMask.Direct);
+        }
+        /// <summary>长按触发弹窗后的同一次触摸抬手可能补发鼠标点击，抑制一次避免误切图。</summary>
+        public override void MouseDown(NSEvent theEvent)
+        {
+            if (_suppressNextMouseSelection)
+            {
+                _suppressNextMouseSelection = false;
+                return;
+            }
+            SelectedByUser?.Invoke();
+        }
+        /// <summary>只响应直接触控：单指按住达到长按阈值触发星级弹窗，移动/第二指/抬手/取消即作废。</summary>
+        public override void TouchesBeganWithEvent(NSEvent theEvent)
+        {
+            CancelLongPressTimer();
+            var touches = DirectTouches(theEvent, this);
+            if (touches.Count == 1)
+            {
+                _touchDownPoint = NSTouch_NSTouchBar.GetLocation(touches[0], this);
+                _directTouchActive = true;
+                var timer = NSTimer.CreateTimer(DesignTokens.InputLongPressDelay / 1000.0, _ => OnLongPressTimeout());
+                _longPressTimer = timer;
+                NSRunLoop.Main.AddTimer(timer, NSRunLoopMode.Common);
+            }
+            base.TouchesBeganWithEvent(theEvent);
+        }
+        /// <summary>移动超过长按容差或出现第二根手指即作废计时器。</summary>
+        public override void TouchesMovedWithEvent(NSEvent theEvent)
+        {
+            if (_directTouchActive)
+            {
+                var touches = DirectTouches(theEvent, this);
+                if (touches.Count != 1)
+                {
+                    CancelLongPressTimer();
+                }
+                else
+                {
+                    var location = NSTouch_NSTouchBar.GetLocation(touches[0], this);
+                    double dx = (double)location.X - (double)_touchDownPoint.X;
+                    double dy = (double)location.Y - (double)_touchDownPoint.Y;
+                    if (dx * dx + dy * dy > DesignTokens.InputLongPressSlop * DesignTokens.InputLongPressSlop)
+                        CancelLongPressTimer();
+                }
+            }
+            base.TouchesMovedWithEvent(theEvent);
+        }
+        /// <summary>抬手或取消立即作废在途长按计时器。</summary>
+        public override void TouchesEndedWithEvent(NSEvent theEvent)
+        {
+            CancelLongPressTimer();
+            base.TouchesEndedWithEvent(theEvent);
+        }
+        public override void TouchesCancelledWithEvent(NSEvent theEvent)
+        {
+            CancelLongPressTimer();
+            base.TouchesCancelledWithEvent(theEvent);
+        }
+        internal void CancelDirectTouchLongPress()
+        {
+            CancelLongPressTimer();
+            _suppressNextMouseSelection = false;
+        }
+        private void CancelLongPressTimer()
+        {
+            _directTouchActive = false;
+            var timer = _longPressTimer;
+            _longPressTimer = null;
+            timer?.Invalidate();
+            timer?.Dispose();
+        }
+        private void OnLongPressTimeout()
+        {
+            if (!_directTouchActive) return;
+            _directTouchActive = false;
+            var timer = _longPressTimer;
+            _longPressTimer = null;
+            timer?.Invalidate();
+            timer?.Dispose();
+            _suppressNextMouseSelection = true;
+            DirectTouchLongPress?.Invoke();
+        }
+        private static List<NSTouch> DirectTouches(NSEvent theEvent, NSView view)
+        {
+            var result = new List<NSTouch>();
+            var set = theEvent.TouchesMatchingPhase(NSTouchPhase.Touching, view);
+            if (set == null) return result;
+            foreach (var item in set)
+                if (item is NSTouch touch) result.Add(touch);
+            return result;
+        }
         /// <summary>图片/静态标签点击归卡片选择，星级按钮与抖动图标保持独立命中，避免误切照片。</summary>
         public override NSView? HitTest(CGPoint point)
         {

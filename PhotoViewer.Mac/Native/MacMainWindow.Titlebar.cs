@@ -66,11 +66,32 @@ public sealed partial class MacMainWindow
     /// <summary>拖动区、毛玻璃背景与标题文字同步显隐：背景只给有背景的模式，文字只在放得下时出现。</summary>
     private void ApplyTitlebarVisibility()
     {
-        bool show = (_titlebarPersistent || _titlebarShown) && !IsFullScreen;
+        bool show = (_titlebarPersistent || _titlebarShown || _titlebarTouchRevealed) && !IsFullScreen;
         _dragLeft.Hidden = !show;
         _dragRight.Hidden = !show;
         _titlebarMaterial.Hidden = !show || !_titlebarBackdrop;
         _titleLabel.Hidden = !show || !_titlebarTitleFits;
+    }
+
+    /// <summary>SHELL-02：直接触控顶部热区（避开筛选挖空）展开并保持标题栏；触控其他位置收起。</summary>
+    /// <param name="rootPoint">根视图坐标（顶部为原点）中的触点。</param>
+    internal void HandleTitlebarDirectTouch(CGPoint rootPoint)
+    {
+        if (IsFullScreen) return;
+        double x = rootPoint.X, y = rootPoint.Y;
+        if (y >= 0 && y <= DesignTokens.ShellTitlebarHotzoneHeight)
+        {
+            bool fileBarRow = _main.IsRowLayout && _main.IsThumbnailViewVisible && !_titlebarPersistent;
+            bool inFilterCutout = x >= _filterUnion.X && x <= _filterUnion.X + _filterUnion.Width;
+            if (fileBarRow && inFilterCutout) return;
+            _titlebarTouchRevealed = true;
+            ApplyTitlebarVisibility();
+        }
+        else if (y > DesignTokens.ShellTitlebarHeight && _titlebarTouchRevealed)
+        {
+            _titlebarTouchRevealed = false;
+            ApplyTitlebarVisibility();
+        }
     }
 
     /// <summary>

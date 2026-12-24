@@ -85,6 +85,10 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     private bool _hasLastFocus;
     /// <summary>离散滚轮尚未累积到一格的增量（INPUT-04）。</summary>
     private double _wheelAccumulator;
+    /// <summary>外接触控板适应态双指单次轻扫会话（INPUT-03/04/06）。</summary>
+    private readonly TrackpadSwipeSession _trackpadSwipe = new();
+    /// <summary>修饰键精确滚动的连续缩放与步长累积（INPUT-03/04）。</summary>
+    private readonly ModifierWheelAccumulator _modifierWheel = new();
     /// <summary>纹理占用快照（含 mip 链），GPU 私有内存不在 RssAnon 里，供内存预算源与管家读取。</summary>
     private long _textureBytes;
     /// <summary>额外外部占用读数（照片效果层的离屏缓冲）；与纹理占用一起上报，不重复计费。</summary>
@@ -103,10 +107,16 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     /// <summary>适应态横向轻扫：-1 上一张、+1 下一张。</summary>
     internal event Action<int>? SwipeRequested;
     /// <summary>
-    /// 滚轮命令派发（宿主按共享绑定表查询并执行）：参数为向上/向下与原生修饰键掩码，返回是否已执行命令。
-    /// 带修饰键的滚轮先走这里，未命中绑定才回落到默认语义（精确平移 / 一格一命令）。
+    /// 离散滚轮命令派发（宿主按共享绑定表查询并执行）：参数为向上/向下与原生修饰键掩码，返回是否已执行命令。
+    /// 带修饰键的离散滚轮先走这里，未命中绑定才回落到一格一命令。
     /// </summary>
     internal Func<bool, int, bool>? WheelCommand { get; set; }
+    /// <summary>
+    /// 精确滚动修饰键命令解析：参数为向上/向下与原生修饰键掩码，返回共享命令名（未绑定返回 null）。
+    /// </summary>
+    internal Func<bool, int, string?>? ResolveWheelCommand { get; set; }
+    /// <summary>执行精确滚动命中的共享命令（非缩放命令按步长累积后逐次调用）。</summary>
+    internal Action<string>? ExecuteWheelCommand { get; set; }
     /// <summary>主图长按：弹上下文菜单；参数为触点在本视图内的像素坐标。</summary>
     internal event Action<float, float>? LongPressRequested;
     /// <summary>主图单击（首屏空态打开文件夹 / 点空白清除细节预览）；参数为触点在本视图内的像素坐标。</summary>
@@ -234,6 +244,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
             CancelFling();
             _identity = default;
             _wheelAccumulator = 0;
+            _trackpadSwipe.Cancel();
+            _modifierWheel.Reset();
             _viewport.ClearTexture();
         }
         else
@@ -247,6 +259,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
                 CancelFling();
                 _identity = identity;
                 _wheelAccumulator = 0;
+                _trackpadSwipe.Cancel();
+                _modifierWheel.Reset();
                 _viewport.BeginImageChange();
                 _viewport.ApplyImage(image.SourceWidth, image.SourceHeight, image.Orientation, _renderer.TextureWidth);
             }
@@ -292,6 +306,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         if (_image == null) return;
         CancelAnimation();
         CancelFling();
+        _trackpadSwipe.Cancel();
+        _modifierWheel.Reset();
         _viewport.FitToView();
         RequestDraw();
         ViewportChanged?.Invoke();
@@ -337,6 +353,24 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     {
         if (_image == null) return;
         AnimateViewport(() => _viewport.ZoomBy(factor, null));
+    }
+
+    /// <summary>
+    /// 立即按比例缩放（锚定指针坐标，供修饰键精确滚动与 Ctrl 捏合连续缩放使用）：
+    /// 取消进行中的动画与惯性后直接写入视口，并按 IMAGE-04 在低于适应倍率时回收适应态。
+    /// </summary>
+    /// <param name="factor">倍率因子。</param>
+    /// <param name="anchorX">锚点横坐标（视图坐标 dp）。</param>
+    /// <param name="anchorY">锚点纵坐标（视图坐标 dp）。</param>
+    internal void ZoomByImmediate(double factor, double anchorX, double anchorY)
+    {
+        if (_image == null) return;
+        CancelAnimation();
+        CancelFling();
+        _viewport.ZoomBy(factor, (anchorX, anchorY));
+        if (!_viewport.IsFit && _viewport.Scale < _viewport.FitScale - 1e-9) _viewport.FitToView();
+        RequestDraw();
+        ViewportChanged?.Invoke();
     }
 
     /// <summary>按物理倍率缩放并把显示朝向归一化点移到视口中心（细节预览双击用）。</summary>
@@ -937,8 +971,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     }
 
     /// <summary>
-    /// 滚轮分流（INPUT-04）：带修饰键的滚轮先按共享绑定表执行（如 Ctrl+滚轮缩放，INPUT-03），
-    /// 未命中绑定再回落到默认语义——精确/非整格滚动平移照片，整格离散滚轮按格派发命令。
+    /// 滚轮分流（INPUT-03/04/06）：精确滚动（外接触控板/高分辨率滚轮）带修饰键时按共享绑定表连续缩放或
+    /// 按步长累积执行，无修饰键时放大态平移、适应态走单次轻扫会话翻页；离散滚轮按修饰键优先与一格一命令派发。
     /// </summary>
     /// <param name="e">通用运动事件。</param>
     /// <returns>是否消费。</returns>
@@ -951,24 +985,61 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         float vertical = e.GetAxisValue(Axis.Vscroll), horizontal = e.GetAxisValue(Axis.Hscroll);
         if (Math.Abs(vertical) < .01f && Math.Abs(horizontal) < .01f) return base.OnGenericMotionEvent(e);
         int metaState = (int)e.MetaState;
-        if (Math.Abs(vertical) >= .01f && AndroidInputMapping.ModifiersOf(metaState) != GestureModifiers.None
-            && WheelCommand?.Invoke(vertical < 0, metaState) == true)
-            return true;
-        if (IsPreciseScroll(e, vertical))
+        double anchorX = e.GetX() / _density, anchorY = e.GetY() / _density;
+        double dx = -horizontal * _scrollFactorPx / _density, dy = -vertical * _scrollFactorPx / _density;
+        bool precise = IsPreciseScroll(e, vertical);
+        var mods = AndroidInputMapping.ModifiersOf(metaState);
+        double now = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        if (precise)
         {
+            if (mods != GestureModifiers.None)
+            {
+                _trackpadSwipe.Cancel();
+                if (Math.Abs(vertical) >= .01f)
+                {
+                    string? command = ResolveWheelCommand?.Invoke(vertical > 0, metaState);
+                    if (command is "ZoomInScale" or "ZoomOutScale")
+                    {
+                        ZoomByImmediate(ModifierWheelAccumulator.ContinuousZoomRatio(
+                            command == "ZoomInScale" ? Math.Abs(dy) : -Math.Abs(dy)), anchorX, anchorY);
+                        return true;
+                    }
+                    if (InputCommandMap.IsCommandKnown(command))
+                    {
+                        int steps = _modifierWheel.ConsumeSteps(command!, Math.Abs(dy), now,
+                            InputCommandMap.IsRepeatable(command));
+                        for (int index = 0; index < steps; index++) ExecuteWheelCommand?.Invoke(command!);
+                        return true;
+                    }
+                    // 外接触控板双指捏合常被投递为带 Ctrl 的精确滚动：即使解绑 Ctrl+滚轮也要连续锚点缩放。
+                    if (mods == GestureModifiers.Control)
+                    {
+                        ZoomByImmediate(ModifierWheelAccumulator.ContinuousZoomRatio(-dy), anchorX, anchorY);
+                        return true;
+                    }
+                }
+                return true;
+            }
             if (!_viewport.IsFit)
             {
-                _viewport.PanBy(-horizontal * _scrollFactorPx / _density, -vertical * _scrollFactorPx / _density);
+                _trackpadSwipe.FeedStream(dx, dy, now, isFit: false);
+                _viewport.PanBy(dx, dy);
                 RequestDraw();
                 ViewportChanged?.Invoke();
+                return true;
             }
+            int direction = _trackpadSwipe.FeedStream(dx, dy, now, isFit: true);
+            if (direction != 0) SwipeRequested?.Invoke(direction);
             return true;
         }
+        if (Math.Abs(vertical) >= .01f && mods != GestureModifiers.None
+            && WheelCommand?.Invoke(vertical > 0, metaState) == true)
+            return true;
         if (Math.Abs(vertical) < .01f) return true;
         _wheelAccumulator += vertical;
         if (Math.Abs(_wheelAccumulator) >= 1)
         {
-            bool up = _wheelAccumulator < 0;
+            bool up = _wheelAccumulator > 0;
             _wheelAccumulator = 0;
             WheelCommand?.Invoke(up, metaState);
         }

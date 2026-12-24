@@ -63,6 +63,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private readonly Func<ImageFile, int, Task> _rate;
     private readonly Action<ImageFile, Button> _showSources;
     private readonly Action<ImageFile, FrameworkElement>? _showShake;
+    private readonly Action<ImageFile, FrameworkElement>? _showCardRatingPopup;
 
     private ImageFile? _file;
     private bool _showRating = true;
@@ -83,12 +84,14 @@ internal sealed class WindowsThumbnailCard : Grid
     /// <param name="rate">评分回调</param>
     /// <param name="showSources">冲突三角的来源浮窗入口，锚点为 0 号按钮</param>
     public WindowsThumbnailCard(Action<ImageFile> select, Func<ImageFile, int, Task> rate,
-        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null)
+        Action<ImageFile, Button> showSources, Action<ImageFile, FrameworkElement>? showShake = null,
+        Action<ImageFile, FrameworkElement>? showCardRatingPopup = null)
     {
         _select = select;
         _rate = rate;
         _showSources = showSources;
         _showShake = showShake;
+        _showCardRatingPopup = showCardRatingPopup;
 
         // 星级、卡片底色与文字色只在这几种颜色间切换;画刷在 UI 线程建一次,Refresh 只换引用。
         _starClearBrush = new SolidColorBrush(WindowsLayout.Token(DesignTokens.ColorStarClear));
@@ -387,6 +390,8 @@ internal sealed class WindowsThumbnailCard : Grid
         Children.Add(_surface);
         PointerPressed += OnCardPressed;
         Tapped += OnCardTapped;
+        IsHoldingEnabled = true;
+        Holding += OnCardHolding;
         Loaded += OnCardLoaded;
     }
 
@@ -825,6 +830,25 @@ internal sealed class WindowsThumbnailCard : Grid
         {
             _select(_file);
         }
+    }
+
+    /// <summary>仅直接触控长按卡片打开星级弹窗；鼠标长按与右键不触发。</summary>
+    private void OnCardHolding(object sender, HoldingRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != PointerDeviceType.Touch || e.HoldingState != HoldingState.Started)
+        {
+            return;
+        }
+
+        if (_file == null || _showCardRatingPopup == null)
+        {
+            return;
+        }
+
+        _ignoreNextCardTap = true;
+        _ignoreNextStarClick = true;
+        _showCardRatingPopup(_file, this);
+        e.Handled = true;
     }
 
     /// <summary>RATING-04：冲突三角只打开来源浮窗，不切主图、不写值；其余槽位整组写回。</summary>
