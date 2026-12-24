@@ -191,9 +191,15 @@ public class MainViewModel : ViewModelBase, IDisposable,
         ShakeFlagService.RecheckRequested += TriggerShakeEvaluation;
         // 批量入库与单图 CV 回写共用的特征写入通知：只作废受影响指纹并合并重判。
         ShakeFlagService.FingerprintRecheckRequested += OnFingerprintRecheckRequested;
+        Settings.PresentationChanged += OnSettingsPresentationChanged;
     }
 
     private void OnFingerprintRecheckRequested(string fingerprint) => TriggerShakeEvaluation(coalesce: true);
+
+    private void OnSettingsPresentationChanged(SettingsChangeImpact impact)
+    {
+        if ((impact & SettingsChangeImpact.Localization) != 0) TriggerShakeEvaluation();
+    }
 
     /// <summary>文件列表替换后重排星级数据库来源补齐（后发请求取代在途请求）。</summary>
     private void OnAllFilesChangedForRating() => RatingCoordinator.OnFileListChanged();
@@ -300,6 +306,7 @@ public class MainViewModel : ViewModelBase, IDisposable,
         _ratingDatabaseSubscription = null;
         ShakeFlagService.RecheckRequested -= TriggerShakeEvaluation;
         ShakeFlagService.FingerprintRecheckRequested -= OnFingerprintRecheckRequested;
+        Settings.PresentationChanged -= OnSettingsPresentationChanged;
         FolderVM.AllFilesChanged -= TriggerShakeEvaluation;
         FolderVM.AllFilesChanged -= OnAllFilesChangedForRating;
         RatingCoordinator.Dispose();

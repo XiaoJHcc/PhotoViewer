@@ -42,6 +42,8 @@ public sealed class AndroidToolsPresenter
     /// <summary>当前工具页是否打开。</summary>
     public static bool IsOpen => _current != null;
 
+    internal static void RefreshLocalization() => _current?.RefreshCurrentPage();
+
     /// <summary>当前展示页标识（验收用）：root / exif / diagnostic；未打开为 null。</summary>
     internal static string? CurrentPageForChecks => _current?.Page;
 

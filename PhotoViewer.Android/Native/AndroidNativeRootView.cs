@@ -847,6 +847,12 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
             _phoneExif.ContentDescription = Strings.Toolbar.ExifDetail;
             UpdateHint();
             _analysisPresenter.RefreshLocalization();
+#if PHOTOVIEWER_DINO
+            _main.Tools.DinoPresenter.RefreshLocalization();
+#else
+            _main.Tools.CvPresenter.RefreshLocalization();
+#endif
+            AndroidToolsPresenter.RefreshLocalization();
             RefreshControlBarContent(true);
             UpdateRatingControls();
             _filmstrip.RefreshCardStates();

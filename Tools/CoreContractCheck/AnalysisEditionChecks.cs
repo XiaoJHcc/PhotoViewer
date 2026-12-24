@@ -6,6 +6,7 @@ using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Database;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Identity;
 using PhotoViewer.Core.Image;
@@ -61,6 +62,7 @@ internal static class AnalysisEditionChecks
             await RunColorChecksAsync(c);
             await RunCvDiagnosticChecksAsync(c, directory);
             await RunPresenterChecksAsync(c, directory, counting);
+            await RunShakeLocalizationChecksAsync(c, directory);
         }
         catch (Exception exception)
         {
@@ -702,6 +704,43 @@ internal static class AnalysisEditionChecks
             }
         }
 #endif
+    }
+
+    private static async Task RunShakeLocalizationChecksAsync(Checks c, string root)
+    {
+        string previousLocale = StringCatalog.CurrentLocale;
+        string directory = Path.Combine(root, "shake-localization");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string path = CopyFixture(directory, "Fixtures/jpeg/color-srgb.jpg", "shake.jpg");
+            var probe = new ImageFile(new LocalFileRef(path));
+            var emptyGrid = new CvGridResult { Data = new float[CvGridResult.DataLength] };
+            string fingerprint = await SeedAsync(probe, null, emptyGrid, 400, 300);
+            c.True("语言切换用例预置抖动判定缓存",
+                ShakeFlagService.TryPutCache(
+                    fingerprint, ShakeVerdict.StrongRotation, ShakeFlagService.CaptureCacheEpoch()));
+
+            using (var main = TestPlatform.CreateMainViewModel())
+            {
+                main.Settings.ApplySnapshot(main.Settings.CreateSnapshot() with { Language = "en-US" });
+                await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
+                var file = main.FolderVM.AllFiles.Single();
+                c.True("抖动标签首次按英文生成",
+                    await WaitAsync(() => file.ShakeLabel == "Strong Rotational Shake", 5000),
+                    $"实际为 {file.ShakeLabel ?? "null"}");
+
+                main.Settings.ApplySnapshot(main.Settings.CreateSnapshot() with { Language = "zh-CN" });
+                c.True("英文切中文后抖动标签即时重刷",
+                    await WaitAsync(() => file.ShakeLabel == "强旋转抖动", 5000),
+                    $"实际为 {file.ShakeLabel ?? "null"}");
+            }
+        }
+        finally
+        {
+            StringCatalog.ApplyLocalePreference(previousLocale);
+            ShakeFlagService.InvalidateAll();
+        }
     }
 
     // ---------------------------------------------------------------

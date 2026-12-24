@@ -185,21 +185,51 @@ internal static partial class AndroidNativeChecks
                 $"tool={main.Tools.CurrentTool?.GetType().Name ?? "null"}"
                     + $" page={AndroidToolsPresenter.CurrentPageForChecks}");
 #if PHOTOVIEWER_DINO
-            var dino = main.Tools.DinoPresenter;
+            var presenter = main.Tools.DinoPresenter;
             Check("AI 版诊断五瓦片",
-                dino.Tiles.Count == 5,
-                $"{dino.Tiles.Count} labels=[{string.Join("/", dino.Tiles.Select(tile => tile.ShortLabel))}]");
+                presenter.Tiles.Count == 5,
+                $"{presenter.Tiles.Count} labels=[{string.Join("/", presenter.Tiles.Select(tile => tile.ShortLabel))}]");
 #else
-            var cv = main.Tools.CvPresenter;
+            var presenter = main.Tools.CvPresenter;
             Check("标准版诊断三瓦片",
-                cv.Tiles.Count == 3,
-                $"{cv.Tiles.Count} labels=[{string.Join("/", cv.Tiles.Select(tile => tile.ShortLabel))}]");
-            await WaitAsync(() => cv.ThumbnailTile.Source != null && cv.SharpnessTile.Source != null
-                && cv.ShakeTile.ShakeField != null, "CV 诊断三瓦片现算", 90000);
+                presenter.Tiles.Count == 3,
+                $"{presenter.Tiles.Count} labels=[{string.Join("/", presenter.Tiles.Select(tile => tile.ShortLabel))}]");
+            await WaitAsync(() => presenter.ThumbnailTile.Source != null && presenter.SharpnessTile.Source != null
+                && presenter.ShakeTile.ShakeField != null, "CV 诊断三瓦片现算", 90000);
             Check("标准版 CV 诊断可现算",
-                cv.Status == main.CurrentFile?.Name && !cv.IsBusy,
-                $"status={cv.Status} busy={cv.IsBusy}");
+                presenter.Status == main.CurrentFile?.Name && !presenter.IsBusy,
+                $"status={presenter.Status} busy={presenter.IsBusy}");
 #endif
+            string originalLanguage = main.Settings.Language;
+            try
+            {
+                main.Settings.ApplySnapshot(main.Settings.CreateSnapshot() with { Language = "en-US" });
+                await WaitAsync(() => presenter.ThumbnailTile.ShortLabel == "Thumbnail"
+                    && presenter.SharpnessTile.ShortLabel == "Sharpness"
+                    && presenter.ShakeTile.ShortLabel == "Motion Blur", "诊断瓦片英文刷新", 5000);
+                Check("诊断瓦片随语言切到英文",
+                    presenter.ThumbnailTile.ShortLabel == "Thumbnail"
+                        && presenter.SharpnessTile.ShortLabel == "Sharpness"
+                        && presenter.ShakeTile.ShortLabel == "Motion Blur",
+                    DescribeDiagnosticLabels());
+
+                main.Settings.ApplySnapshot(main.Settings.CreateSnapshot() with { Language = "zh-CN" });
+                await WaitAsync(() => presenter.ThumbnailTile.ShortLabel == "原图缩略图"
+                    && presenter.SharpnessTile.ShortLabel == "锐度"
+                    && presenter.ShakeTile.ShortLabel == "抖动拖影", "诊断瓦片中文刷新", 5000);
+                Check("诊断瓦片随语言切到中文",
+                    presenter.ThumbnailTile.ShortLabel == "原图缩略图"
+                        && presenter.SharpnessTile.ShortLabel == "锐度"
+                        && presenter.ShakeTile.ShortLabel == "抖动拖影",
+                    DescribeDiagnosticLabels());
+            }
+            finally
+            {
+                main.Settings.ApplySnapshot(main.Settings.CreateSnapshot() with { Language = originalLanguage });
+            }
+
+            string DescribeDiagnosticLabels() => string.Join("/",
+                presenter.Tiles.Select(tile => tile.ShortLabel));
         }
         finally
         {
