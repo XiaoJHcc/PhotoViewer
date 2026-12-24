@@ -549,7 +549,7 @@ export function mountPhoto(host, ctx) {
         }
         if (result.touch) {
             const swipeResult = swipe.end(id);
-            // INPUT-06：适应态单指横滑翻页；放大态横滑是平移，不翻页。
+            // INPUT-06：适应态单指横/竖轻扫翻页；放大态拖动是平移，不翻页。
             if (!longPressed && result.mode === "swipe" && swipeResult) {
                 app.navigate(swipeResult === "next" ? 1 : -1);
                 result.tap = false;

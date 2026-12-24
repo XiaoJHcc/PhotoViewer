@@ -57,6 +57,8 @@ internal static partial class AndroidNativeChecks
         await RunStepAsync("INPUT-07 阻塞恢复积压移动", CheckBlockedQueueAsync);
         await RunStepAsync("INPUT-07 候选过期后长按", CheckExpiredCandidateAsync);
         await RunStepAsync("IMAGE-05 动画中断停当前帧", CheckAnimationTakeoverAsync);
+        await RunStepAsync("IMAGE-05 放大态拖动惯性", CheckPanFlingInertiaAsync);
+        await RunStepAsync("INPUT-06 横竖轻扫统一", CheckSwipeDirectionsAsync);
         await RunStepAsync("INPUT-03 真实双击", CheckRealDoubleTapAsync);
     }
 
@@ -1230,6 +1232,98 @@ internal static partial class AndroidNativeChecks
         {
             CancelActiveTouch(center.X, center.Y);
             root.DismissPhotoMenu();
+        }
+    }
+
+    /// <summary>
+    /// IMAGE-05：放大态单指快速拖动抬手后应保留惯性减速且受边界钳制，新一次 Down 立即中止并停在当前帧。
+    /// </summary>
+    private static async Task CheckPanFlingInertiaAsync()
+    {
+        var root = _root!;
+        var photo = root.Photo;
+        var center = PhotoCenter();
+        try
+        {
+            await EnsureGesturePhotoAsync();
+            await ZoomForGestureAsync("放大到物理 200%");
+            photo.CenterOnNormalizedPoint(.5, .5);
+            var viewport = photo.Viewport;
+            float step = Math.Max(DragStep() * 2, (float)(40 * photo.Density));
+            long downTime = SystemClock.UptimeMillis();
+            using (var down = PhotoTouch(downTime, downTime, MotionEventActions.Down, center.X, center.Y))
+                photo.OnTouchEvent(down);
+            using (var move1 = PhotoTouch(downTime, downTime + 12, MotionEventActions.Move, center.X - step, center.Y))
+                photo.OnTouchEvent(move1);
+            using (var move2 = PhotoTouch(downTime, downTime + 24, MotionEventActions.Move, center.X - step * 2, center.Y))
+                photo.OnTouchEvent(move2);
+            using (var up = PhotoTouch(downTime, downTime + 32, MotionEventActions.Up, center.X - step * 2.5f, center.Y))
+                photo.OnTouchEvent(up);
+
+            double atUp = viewport.PanX;
+            bool startedFling = photo.IsFlinging;
+            await Task.Delay(120);
+            double afterCoast = viewport.PanX;
+            bool coasted = startedFling && Math.Abs(afterCoast - atUp) > 5;
+            var (minX, maxX, minY, maxY) = viewport.PanBounds;
+            bool clamped = viewport.PanX >= minX - .5 && viewport.PanX <= maxX + .5
+                && viewport.PanY >= minY - .5 && viewport.PanY <= maxY + .5;
+
+            // 新触摸立即打断惯性并停在当前帧。
+            long stopTime = SystemClock.UptimeMillis();
+            using (var stopDown = PhotoTouch(stopTime, stopTime, MotionEventActions.Down, center.X, center.Y))
+                photo.OnTouchEvent(stopDown);
+            double atStop = viewport.PanX;
+            bool stopped = !photo.IsFlinging;
+            using (var stopUp = PhotoTouch(stopTime, stopTime + 10, MotionEventActions.Up, center.X, center.Y))
+                photo.OnTouchEvent(stopUp);
+            await Task.Delay(80);
+            bool stayed = Math.Abs(viewport.PanX - atStop) < .5;
+
+            Check("IMAGE-05 放大态拖动惯性与触摸打断",
+                coasted && clamped && stopped && stayed,
+                $"started={startedFling} atUp={atUp:0.#} afterCoast={afterCoast:0.#} clamped={clamped} stopped={stopped} stayed={stayed}");
+        }
+        finally
+        {
+            CancelActiveTouch(center.X, center.Y);
+            root.DismissPhotoMenu();
+        }
+    }
+
+    /// <summary>
+    /// INPUT-06：适应态单指轻扫同时支持横向与纵向，位移不足、斜向拖动与反向折返均不触发翻页。
+    /// </summary>
+    private static async Task CheckSwipeDirectionsAsync()
+    {
+        var root = _root!;
+        var photo = root.Photo;
+        var directions = new List<int>();
+        void OnSwipe(int dir) => directions.Add(dir);
+        photo.SwipeRequested += OnSwipe;
+        try
+        {
+            await EnsureGesturePhotoAsync();
+            if (!photo.IsFit)
+            {
+                photo.FitToView();
+                await Task.Delay(80);
+            }
+            bool left = photo.ApplySwipe(-40, 2, -600, 0);
+            bool right = photo.ApplySwipe(40, -2, 600, 0);
+            bool up = photo.ApplySwipe(2, -40, 0, -600);
+            bool down = photo.ApplySwipe(-2, 40, 0, 600);
+            bool shortSwipe = photo.ApplySwipe(-20, 0, -500, 0);
+            bool diagonal = photo.ApplySwipe(-30, 25, -400, 300);
+            bool reversed = photo.ApplySwipe(-60, 0, 200, 0);
+            Check("INPUT-06 横竖轻扫同时支持且过滤斜向与折返",
+                left && right && up && down && !shortSwipe && !diagonal && !reversed
+                && directions.SequenceEqual([1, -1, 1, -1]),
+                $"left={left} right={right} up={up} down={down} short={shortSwipe} diag={diagonal} rev={reversed} dirs=[{string.Join(',', directions)}]");
+        }
+        finally
+        {
+            photo.SwipeRequested -= OnSwipe;
         }
     }
 

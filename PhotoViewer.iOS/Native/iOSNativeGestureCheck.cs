@@ -282,23 +282,54 @@ internal static class iOSNativeGestureCheck
                 await AssertScrollInvariantsAsync(root, "恢复布局后");
                 lines.Add($"PASS 布局变化：zoom {layout.Zoom:0.###} 保持、中心图像点 ({afterLayout.Center.U:0.####},{afterLayout.Center.V:0.####}) 不动，恢复后 contentSize/offset 合规");
 
-                // 七、双击：适应 → 以触点物理 100%，触点下的图像点保持；再双击回适应并隐藏导航图。
+                // 七、双击：适应 → 以触点物理 100%（带 CADisplayLink 放大动画），触点下的图像点保持；再双击回适应并隐藏导航图。
                 await UiDispatcher.InvokeAsync(() => root.Photo.FitToView());
                 await SettleAsync(root);
                 var tapPoint = await AnchorPointAsync(root, .1, -.05);
                 var tapAnchor = await UiDispatcher.InvokeAsync(() => root.Photo.ImagePointAt(tapPoint));
-                await UiDispatcher.InvokeAsync(() => root.Photo.DoubleTapAt(tapPoint));
-                await WaitAsync(() => Math.Abs(root.Photo.PhysicalScale - 1) < .03, "双击放大到物理 100%");
-                await SettleAsync(root);
-                await RequireCenterableAnchorAsync(root, tapAnchor, "双击");
-                var tapAnchorAfter = await UiDispatcher.InvokeAsync(() => root.Photo.ImagePointAt(tapPoint));
-                AssertImagePoint(tapAnchor, tapAnchorAfter, 2.5, root.Photo, "双击后触点下的图像点");
-                await AssertScrollInvariantsAsync(root, "双击后");
-                await UiDispatcher.InvokeAsync(() => root.Photo.DoubleTapAt(tapPoint));
-                await WaitAsync(() => root.Photo.IsFit, "再次双击回到适应态");
-                await SettleAsync(root);
-                VerifyNavigationIndicator(root, visible: false, lines);
-                lines.Add($"PASS 双击：物理 100% 锚点保持 ({tapAnchor.U:0.####},{tapAnchor.V:0.####})，回适应后导航图隐藏");
+                var originalReduceMotion = root.Photo.ReduceMotionProvider;
+                try
+                {
+                    await UiDispatcher.InvokeAsync(() => root.Photo.ReduceMotionProvider = () => false);
+                    var startZoom = await UiDispatcher.InvokeAsync(() =>
+                    {
+                        double before = root.Photo.PhysicalScale;
+                        root.Photo.DoubleTapAt(tapPoint);
+                        return (Before: before, Immediate: root.Photo.PhysicalScale, Animating: root.Photo.IsZoomAnimating);
+                    });
+                    if (!startZoom.Animating || Math.Abs(startZoom.Immediate - startZoom.Before) > .02)
+                        throw new InvalidOperationException(
+                            $"双击放大未进入逐帧动画：animating={startZoom.Animating} before={startZoom.Before:0.###} immediate={startZoom.Immediate:0.###}");
+                    await WaitAsync(() => !root.Photo.IsZoomAnimating && Math.Abs(root.Photo.PhysicalScale - 1) < .03, "双击放大到物理 100%");
+                    await SettleAsync(root);
+                    await RequireCenterableAnchorAsync(root, tapAnchor, "双击");
+                    var tapAnchorAfter = await UiDispatcher.InvokeAsync(() => root.Photo.ImagePointAt(tapPoint));
+                    AssertImagePoint(tapAnchor, tapAnchorAfter, 2.5, root.Photo, "双击后触点下的图像点");
+                    await AssertScrollInvariantsAsync(root, "双击后");
+                    await UiDispatcher.InvokeAsync(() => root.Photo.DoubleTapAt(tapPoint));
+                    await WaitAsync(() => !root.Photo.IsZoomAnimating && root.Photo.IsFit, "再次双击回到适应态");
+                    await SettleAsync(root);
+                    VerifyNavigationIndicator(root, visible: false, lines);
+
+                    // 减少动态效果时直接到终点，不启动画。
+                    await UiDispatcher.InvokeAsync(() => root.Photo.ReduceMotionProvider = () => true);
+                    var reduced = await UiDispatcher.InvokeAsync(() =>
+                    {
+                        root.Photo.DoubleTapAt(tapPoint);
+                        return (Animating: root.Photo.IsZoomAnimating, Physical: root.Photo.PhysicalScale);
+                    });
+                    if (reduced.Animating || Math.Abs(reduced.Physical - 1) > .03)
+                        throw new InvalidOperationException(
+                            $"减少动态效果下双击应直接到位：animating={reduced.Animating} physical={reduced.Physical:0.###}");
+                    await UiDispatcher.InvokeAsync(() => root.Photo.DoubleTapAt(tapPoint));
+                    await SettleAsync(root);
+                    VerifyNavigationIndicator(root, visible: false, lines);
+                }
+                finally
+                {
+                    await UiDispatcher.InvokeAsync(() => root.Photo.ReduceMotionProvider = originalReduceMotion);
+                }
+                lines.Add($"PASS 双击：逐帧动画到物理 100% 且锚点保持 ({tapAnchor.U:0.####},{tapAnchor.V:0.####})，减少动态效果直接到位，回适应后导航图隐藏");
 
                 // 七之二、Fit 命令：语义是"适应 ⇄ 物理 100%"切换（不是无条件回适应）。
                 await UiDispatcher.InvokeAsync(() => root.Photo.FitToView());
@@ -529,19 +560,22 @@ internal static class iOSNativeGestureCheck
                 lines.Add($"PASS 增强关闭还原（F16 代理）：{proxyOffMs:0} ms");
 
                 // 十、导航指示器不做过渡（作者真机缺陷：首次打开从左上角飞入，缩放换位置时白框约 1 秒位移）。
-                //     指示器的 frame/hidden/文本是在 UIScrollView 的 ZoomToRect 动画与宿主外层动画块里同步的，
-                //     UIKit 默认会把它们当成隐式动画。这里把同一次更新放进显式动画块，断言几何当帧到位、
-                //     图层没有任何运行中的动画，同时确认缩放动画与全局动画开关没有被一起关掉。
+                //     把指示器同步放进显式动画块，断言几何当帧到位、图层没有任何运行中的隐式动画，
+                //     同时确认主图 CADisplayLink 缩放动画仍在播放。
                 await UiDispatcher.InvokeAsync(() => root.Photo.FitToView());
                 await SettleAsync(root);
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     var bounds = root.Photo.Bounds;
                     var tap = new CGPoint((double)bounds.Width * .45, (double)bounds.Height * .55);
+                    root.Photo.DoubleTapAt(tap);
+                });
+                await WaitAsync(() => !root.Photo.IsFit, "双击动画首帧离开适应态");
+                await UiDispatcher.InvokeAsync(() =>
+                {
                     UIView.Animate(0.9, () =>
                     {
                         // 首次出现：此前宿主一直隐藏、frame 仍是 (0,0)，旧实现会从这里飞向角落。
-                        root.Photo.DoubleTapAt(tap);
                         root.UpdateNavigationIndicator();
                     });
                     if (root.NavigationHost.Hidden) throw new InvalidOperationException("放大后导航图未显示");
@@ -549,13 +583,12 @@ internal static class iOSNativeGestureCheck
                     if (root.NavigationHost.Frame.Width <= 0 || root.NavigationHost.Frame.Height <= 0)
                         throw new InvalidOperationException($"首次显示时导航图宿主尺寸非法：{root.NavigationHost.Frame}");
                 });
-                // 缩放动画仍在播：只关闭了指示器子树的隐式动作，双击的滚动视图缩放不受影响。
-                await Task.Delay(60);
-                bool zoomAnimating = await UiDispatcher.InvokeAsync(() =>
-                    HasRunningAnimation(root.Photo) || HasRunningAnimation(root.Photo.ScrollView)
-                    || HasRunningAnimation(root.Photo.ZoomContent));
+                // 缩放动画仍在播：只关闭了指示器子树的隐式动作，双击的逐帧缩放动画不受影响。
+                await Task.Delay(40);
+                bool zoomAnimating = await UiDispatcher.InvokeAsync(() => root.Photo.IsZoomAnimating);
                 if (!zoomAnimating)
-                    throw new InvalidOperationException("双击缩放动画未在播放：隐式动作被全局关闭，误伤了主图缩放动画");
+                    throw new InvalidOperationException("双击缩放动画未在播放");
+                await SettleAsync(root);
                 var revealState = await UiDispatcher.InvokeAsync(() => (Fit: root.Photo.IsFit, Hidden: root.NavigationHost.Hidden,
                     Frame: root.NavigationFrameView.Frame, Viewport: root.Photo.NavigationViewport, Size: root.Photo.NavigationSize));
                 if (revealState.Fit || revealState.Hidden)
@@ -1412,6 +1445,7 @@ internal static class iOSNativeGestureCheck
     /// <param name="root">原生根控制器。</param>
     private static async Task SettleAsync(iOSNativeRootViewController root)
     {
+        await WaitAsync(() => !root.Photo.IsZoomAnimating, "缩放动画结束");
         await UiDispatcher.InvokeAsync(() => { root.View!.SetNeedsLayout(); root.View.LayoutIfNeeded(); });
         await Task.Delay(Settle);
     }

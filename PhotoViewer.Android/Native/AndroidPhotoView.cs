@@ -30,10 +30,6 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
 {
     /// <summary>双击与命令缩放允许的物理倍率上限（与共享视口一致）。</summary>
     private const double MaximumPhysicalScale = DesignTokens.ImageZoomMaxScale;
-    /// <summary>适应态横向轻扫的最小水平位移（dp）。</summary>
-    private const double SwipeThresholdDp = DesignTokens.ImageSwipeThreshold;
-    /// <summary>横向分量需超过纵向分量的倍数。</summary>
-    private const double SwipeDominance = 1.5;
 
     private readonly PhotoViewport _viewport = new();
     private readonly TextureView _textureView;
@@ -47,8 +43,12 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     private long _lastTextureUpdateTimestamp;
     private readonly GestureDetector _gestures;
     private readonly ScaleGestureDetector _scaleDetector;
+    private readonly OverScroller _flingScroller;
+    private readonly Java.Lang.Runnable _flingTick;
     private readonly double _density;
     private readonly int _touchSlop;
+    private readonly int _minimumFlingVelocity;
+    private readonly int _maximumFlingVelocity;
     private readonly float _scrollFactorPx;
     private AndroidPhotoRenderer _renderer = new();
     private DecodedImage? _image;
@@ -56,9 +56,14 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     /// <summary>当前展示照片的代际（来自 <see cref="PhotoLoadSession.Generation"/>）：代际变化即切图，不是热替换。</summary>
     private int _generation;
     private ValueAnimator? _animation;
+    private VelocityTracker? _velocityTracker;
+    private int _activePointerId = MotionEvent.InvalidPointerId;
+    private bool _flinging;
+    private int _lastFlingX, _lastFlingY;
     private bool _surfaceReady;
     private bool _disposed;
     private bool _dragging;
+    private bool _panned;
     private bool _pinching;
     private bool _multiTouch;
     private bool _swipeStartedFit;
@@ -115,6 +120,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     internal double PhysicalScale => _viewport.PhysicalScale;
     /// <summary>当前全分辨率细节需求。</summary>
     internal bool NeedsFull => _viewport.NeedsFull;
+    /// <summary>当前是否处于放大态拖动惯性减速中（验收核对 IMAGE-05）。</summary>
+    internal bool IsFlinging => _flinging;
     /// <summary>当前是否已有纹理。</summary>
     internal bool HasImage => _image != null && _renderer.HasTexture;
     /// <summary>验收用：平台长按候选被登记的次数（含随后被积压的移动/抬起作用作废的候选）。</summary>
@@ -158,10 +165,15 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     public AndroidPhotoView(Context context) : base(context)
     {
         _density = Resources?.DisplayMetrics?.Density ?? 1;
-        _touchSlop = ViewConfiguration.Get(context)?.ScaledTouchSlop ?? 8;
+        var config = ViewConfiguration.Get(context);
+        _touchSlop = config?.ScaledTouchSlop ?? 8;
+        _minimumFlingVelocity = config?.ScaledMinimumFlingVelocity ?? (int)Math.Round(50 * _density);
+        _maximumFlingVelocity = config?.ScaledMaximumFlingVelocity ?? (int)Math.Round(8000 * _density);
+        _flingScroller = new OverScroller(context);
+        _flingTick = new Java.Lang.Runnable(StepFling);
         // API 26 起提供滚动因子；更低版本回退到系统默认的 64px/格。
         float scrollFactor = OperatingSystem.IsAndroidVersionAtLeast(26)
-            ? ViewConfiguration.Get(context)?.ScaledVerticalScrollFactor ?? 0
+            ? config?.ScaledVerticalScrollFactor ?? 0
             : 0;
         // 部分模拟器/设备返回 0；精确滚动仍需一个有效像素步长，0 会让触控板平移变成空操作。
         _scrollFactorPx = scrollFactor > .01f ? scrollFactor : 64;
@@ -218,6 +230,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         RefreshTextureBytes();
         if (image == null)
         {
+            CancelAnimation();
+            CancelFling();
             _identity = default;
             _wheelAccumulator = 0;
             _viewport.ClearTexture();
@@ -229,6 +243,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
                 _viewport.ApplyTexture(_renderer.TextureWidth);
             else
             {
+                CancelAnimation();
+                CancelFling();
                 _identity = identity;
                 _wheelAccumulator = 0;
                 _viewport.BeginImageChange();
@@ -253,6 +269,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
             && Math.Abs(fit.Right - _viewport.FitInsets.Right) < .01
             && Math.Abs(fit.Bottom - _viewport.FitInsets.Bottom) < .01)
             return;
+        CancelFling();
         var center = _viewport.CenterUV;
         _viewport.SetFitInsets(fit);
         if (_viewport.IsFit)
@@ -273,6 +290,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     public void FitToView()
     {
         if (_image == null) return;
+        CancelAnimation();
+        CancelFling();
         _viewport.FitToView();
         RequestDraw();
         ViewportChanged?.Invoke();
@@ -342,6 +361,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     internal void CenterOnNormalizedPoint(double u, double v)
     {
         if (_image == null || _viewport.IsFit) return;
+        CancelAnimation();
+        CancelFling();
         double width = _viewport.ImageWidth * _viewport.Scale;
         double height = _viewport.ImageHeight * _viewport.Scale;
         if (width <= 0 || height <= 0) return;
@@ -441,15 +462,18 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         RequestDraw();
     }
 
-    /// <summary>单指轻扫判定入口（手势与验收共用）。</summary>
-    /// <param name="dx">水平位移（dp，右正）。</param>
-    /// <param name="dy">纵向位移（dp，下正）。</param>
+    /// <summary>单指轻扫判定入口（手势与验收共用，INPUT-06）：支持横/竖同时判定，与 iOS/Web 同阈值与占优比。</summary>
+    /// <param name="dx">水平位移（dp，右正，从落指点起算）。</param>
+    /// <param name="dy">纵向位移（dp，下正，从落指点起算）。</param>
+    /// <param name="velocityX">抬手水平末速度（dp/秒，右正）。</param>
+    /// <param name="velocityY">抬手纵向末速度（dp/秒，下正）。</param>
     /// <returns>是否发起翻页。</returns>
-    internal bool ApplySwipe(double dx, double dy)
+    internal bool ApplySwipe(double dx, double dy, double velocityX = 0, double velocityY = 0)
     {
         if (!_viewport.IsFit) return false;
-        if (Math.Abs(dx) < SwipeThresholdDp || Math.Abs(dx) < Math.Abs(dy) * SwipeDominance) return false;
-        SwipeRequested?.Invoke(dx < 0 ? 1 : -1);
+        int direction = PhotoSwipeGesture.Evaluate(dx, dy, velocityX, velocityY);
+        if (direction == 0) return false;
+        SwipeRequested?.Invoke(direction);
         return true;
     }
 
@@ -662,6 +686,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         double widthDp = w / _density, heightDp = h / _density;
         bool sizeChanged = Math.Abs(_viewport.ViewWidth - widthDp) > .01 || Math.Abs(_viewport.ViewHeight - heightDp) > .01;
         if (!sizeChanged) return;
+        CancelFling();
         var center = _viewport.CenterUV;
         _viewport.ResizeView(widthDp, heightDp, _density);
         if (_viewport.IsFit)
@@ -692,6 +717,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         {
             case MotionEventActions.Down:
                 CancelAnimation();
+                CancelFling();
                 // 新一轮按下：上一轮尚未确认的长按候选作废，按住时长从这次真正送达视图起算。
                 InvalidateLongPressCandidate();
                 _touchRound++;
@@ -699,33 +725,44 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
                 _downX = _lastX = e.GetX();
                 _downY = _lastY = e.GetY();
                 _downTime = e.DownTime;
+                _activePointerId = e.GetPointerId(0);
+                ResetVelocityTracker(e);
                 _touchActive = true;
                 _gestureCancelled = false;
                 _longPressed = false;
                 _swipeStartedFit = _viewport.IsFit;
                 _multiTouch = false;
                 _moved = false;
+                _panned = false;
                 _dragging = !_viewport.IsFit;
                 _hasLastFocus = false;
                 break;
 
             case MotionEventActions.PointerDown:
+                CancelFling();
                 _multiTouch = true;
                 _moved = true;
+                _panned = false;
                 _dragging = false;
                 _hasLastFocus = false;
+                _velocityTracker?.AddMovement(e);
                 InvalidateLongPressCandidate();
                 CancelTapGesture(e);
                 break;
 
             case MotionEventActions.Move:
             case MotionEventActions.Up:
+                _velocityTracker?.AddMovement(e);
                 if (_touchActive) UpdateTouchMovement(e);
                 break;
 
             case MotionEventActions.Cancel:
+                CancelFling();
+                RecycleVelocityTracker();
                 InvalidateLongPressCandidate();
                 _touchActive = false;
+                _panned = false;
+                _activePointerId = MotionEvent.InvalidPointerId;
                 CancelTapGesture(e);
                 break;
         }
@@ -736,10 +773,12 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         {
             case MotionEventActions.Move:
                 if (!_touchActive || _longPressed || e.PointerCount > 1 || _pinching) break;
+                if (_activePointerId == MotionEvent.InvalidPointerId) _activePointerId = e.GetPointerId(0);
                 float x = e.GetX(), y = e.GetY();
                 double dx = (x - _lastX) / _density, dy = (y - _lastY) / _density;
                 if (!_viewport.IsFit && _moved)
                 {
+                    _panned = true;
                     _viewport.PanBy(dx, dy);
                     _lastX = x;
                     _lastY = y;
@@ -755,25 +794,46 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
                 {
                     _lastX = e.GetX(remaining);
                     _lastY = e.GetY(remaining);
+                    _activePointerId = e.GetPointerId(remaining);
                 }
+                else
+                {
+                    _activePointerId = MotionEvent.InvalidPointerId;
+                }
+                _panned = false;
+                _velocityTracker?.Clear();
                 break;
 
             case MotionEventActions.Up:
                 InvalidateLongPressCandidate();
                 float upX = e.GetX(), upY = e.GetY();
+                float vxPx = 0, vyPx = 0;
+                if (_velocityTracker != null && _activePointerId != MotionEvent.InvalidPointerId)
+                {
+                    _velocityTracker.ComputeCurrentVelocity(1000, _maximumFlingVelocity);
+                    vxPx = _velocityTracker.GetXVelocity(_activePointerId);
+                    vyPx = _velocityTracker.GetYVelocity(_activePointerId);
+                }
+                RecycleVelocityTracker();
                 if (_touchActive && !_longPressed && !_multiTouch && _swipeStartedFit && _moved)
-                    ApplySwipe((upX - _downX) / _density, (upY - _downY) / _density);
+                    ApplySwipe((upX - _downX) / _density, (upY - _downY) / _density, vxPx / _density, vyPx / _density);
+                else if (_touchActive && !_longPressed && !_pinching && _panned && !_viewport.IsFit)
+                    StartFling(vxPx, vyPx);
                 _touchActive = false;
                 _dragging = false;
+                _panned = false;
                 _pinching = false;
                 _hasLastFocus = false;
+                _activePointerId = MotionEvent.InvalidPointerId;
                 if (!_moved && !_multiTouch && !_longPressed) PerformClick();
                 break;
 
             case MotionEventActions.Cancel:
                 _dragging = false;
+                _panned = false;
                 _pinching = false;
                 _hasLastFocus = false;
+                _activePointerId = MotionEvent.InvalidPointerId;
                 break;
         }
         return true;
@@ -933,6 +993,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     private void AnimateViewport(Action mutate)
     {
         CancelAnimation();
+        CancelFling();
         double startScale = _viewport.Scale, startX = _viewport.PanX, startY = _viewport.PanY;
         mutate();
         double endScale = _viewport.Scale, endX = _viewport.PanX, endY = _viewport.PanY;
@@ -981,6 +1042,88 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         animation?.Cancel();
     }
 
+    /// <summary>
+    /// 放大态拖动松手惯性减速（IMAGE-05）：使用平台标准 <see cref="OverScroller"/> 在共享视口平移边界内减速，
+    /// 任一轴触及照片边缘即钳停、不拖出空白；新触摸/缩放/切图立即中止并停在当前帧。
+    /// </summary>
+    private void StartFling(float velocityXPx, float velocityYPx)
+    {
+        if (_disposed || _image == null || _viewport.IsFit) return;
+        if (double.Hypot(velocityXPx, velocityYPx) < _minimumFlingVelocity) return;
+        var (minPanX, maxPanX, minPanY, maxPanY) = _viewport.PanBounds;
+        bool canPanX = maxPanX - minPanX >= .5;
+        bool canPanY = maxPanY - minPanY >= .5;
+        if (!canPanX && !canPanY) return;
+        int vx = canPanX ? (int)Math.Round(velocityXPx) : 0;
+        int vy = canPanY ? (int)Math.Round(velocityYPx) : 0;
+        if (vx == 0 && vy == 0) return;
+        int startX = (int)Math.Round(_viewport.PanX * _density);
+        int startY = (int)Math.Round(_viewport.PanY * _density);
+        int minX = (int)Math.Floor(minPanX * _density);
+        int maxX = (int)Math.Ceiling(maxPanX * _density);
+        int minY = (int)Math.Floor(minPanY * _density);
+        int maxY = (int)Math.Ceiling(maxPanY * _density);
+        CancelFling();
+        _flingScroller.Fling(startX, startY, vx, vy, minX, maxX, minY, maxY);
+        if (_flingScroller.IsFinished) return;
+        _lastFlingX = startX;
+        _lastFlingY = startY;
+        _flinging = true;
+        PostOnAnimation(_flingTick);
+    }
+
+    /// <summary>推进一帧拖动惯性。</summary>
+    private void StepFling()
+    {
+        if (!_flinging || _disposed || _image == null || _viewport.IsFit)
+        {
+            CancelFling();
+            return;
+        }
+        if (!_flingScroller.ComputeScrollOffset())
+        {
+            _flinging = false;
+            return;
+        }
+        int curX = _flingScroller.CurrX;
+        int curY = _flingScroller.CurrY;
+        double dx = (curX - _lastFlingX) / _density;
+        double dy = (curY - _lastFlingY) / _density;
+        _lastFlingX = curX;
+        _lastFlingY = curY;
+        if (Math.Abs(dx) > 1e-6 || Math.Abs(dy) > 1e-6)
+        {
+            _viewport.PanBy(dx, dy);
+            RequestDraw();
+            ViewportChanged?.Invoke();
+        }
+        if (!_flingScroller.IsFinished) PostOnAnimation(_flingTick);
+        else _flinging = false;
+    }
+
+    /// <summary>中止进行中的拖动惯性，停在当前帧。</summary>
+    private void CancelFling()
+    {
+        if (!_flinging && _flingScroller.IsFinished) return;
+        _flinging = false;
+        RemoveCallbacks(_flingTick);
+        _flingScroller.ForceFinished(true);
+    }
+
+    private void ResetVelocityTracker(MotionEvent e)
+    {
+        _velocityTracker ??= VelocityTracker.Obtain();
+        _velocityTracker?.Clear();
+        _velocityTracker?.AddMovement(e);
+    }
+
+    private void RecycleVelocityTracker()
+    {
+        var tracker = _velocityTracker;
+        _velocityTracker = null;
+        tracker?.Recycle();
+    }
+
     /// <summary>释放渲染器与内存客户端登记。</summary>
     /// <param name="disposing">是否释放托管资源。</param>
     protected override void Dispose(bool disposing)
@@ -995,6 +1138,9 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
             _image?.Release();
             _image = null;
             CancelAnimation();
+            CancelFling();
+            RecycleVelocityTracker();
+            _flingTick.Dispose();
             InvalidateLongPressCandidate();
             MemoryGovernor.Unregister(this);
             if (ReferenceEquals(AndroidMemoryBudgetProvider.ExternalFootprint, _textureFootprint))
@@ -1086,6 +1232,8 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         public override bool OnScaleBegin(ScaleGestureDetector detector)
         {
             _owner.CancelAnimation();
+            _owner.CancelFling();
+            _owner._panned = false;
             _owner._pinching = true;
             _owner._multiTouch = true;
             _owner._hasLastFocus = false;

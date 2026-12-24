@@ -81,7 +81,7 @@
 
 - `UIScrollView` 是缩放/平移唯一真源；视口只在 `DidZoom`/`Scrolled` 反算。
 - 缩放内容视图只在 `zoomScale=1` 时写尺寸；不对带缩放变换的视图写 `Frame`。
-- 不用 `SetZoomScale` + `SetContentOffset` 代替 `ZoomToRect`；代理↔Full 只 `ApplyTexture`，增强/换档不重排滚动。
+- 程序化缩放由 `CADisplayLink` 按 `motion.image.zoom.duration` 逐帧非动画写入 `SetZoomScale` + `ContentInset` + `ContentOffset` 并绘制 Metal（避免 `ZoomToRect(..., animated: true)` 只动画透明内容图层而不驱动 Metal）；代理↔Full 只 `ApplyTexture`，增强/换档不重排滚动。
 - 切图与布局/旋转走 `BeginImageChange`/`ApplyImage`：保持同一图像点与相对缩放；`SetFitInsets` 变化同路径。
 - `StartSession` 前先上报有效视口（零尺寸守卫）；布局前文件变化只更新当前文件。
 - `NSIndexPath` 只作局部变量与参数：不 `Dispose`、不手工 retain、不做全局缓存。

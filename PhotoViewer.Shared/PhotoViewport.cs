@@ -327,6 +327,17 @@ public sealed class PhotoViewport
         if (interactive) FollowsFocus = IsViewCenteredOnFocusPoint;
     }
 
+    /// <summary>当前缩放下两轴合法的平移区间（逻辑点，相对视图中心；小于适应区的轴上下界相等并居中于适应区）。</summary>
+    public (double MinX, double MaxX, double MinY, double MaxY) PanBounds
+    {
+        get
+        {
+            var (minX, maxX) = AxisPanBounds(ImageWidth * Scale, ViewWidth, FitInsets.Left, FitInsets.Right, FitWidth);
+            var (minY, maxY) = AxisPanBounds(ImageHeight * Scale, ViewHeight, FitInsets.Top, FitInsets.Bottom, FitHeight);
+            return (minX, maxX, minY, maxY);
+        }
+    }
+
     /// <summary>
     /// 使照片边缘最多落在适应区边缘；小于适应区的轴居中于适应区。
     /// 两端内边距分别为 a/b 时，显示尺寸大于适应区的轴允许范围是 <c>[V/2−b−D/2, a−V/2+D/2]</c>，
@@ -334,8 +345,9 @@ public sealed class PhotoViewport
     /// </summary>
     public void ClampPan()
     {
-        PanX = ClampAxis(PanX, ImageWidth * Scale, ViewWidth, FitInsets.Left, FitInsets.Right, FitWidth);
-        PanY = ClampAxis(PanY, ImageHeight * Scale, ViewHeight, FitInsets.Top, FitInsets.Bottom, FitHeight);
+        var (minX, maxX, minY, maxY) = PanBounds;
+        PanX = Math.Clamp(PanX, minX, maxX);
+        PanY = Math.Clamp(PanY, minY, maxY);
     }
 
     /// <summary>把显示朝向的归一化图像点换算成视图坐标（逻辑点，顶边为原点）。</summary>
@@ -373,18 +385,21 @@ public sealed class PhotoViewport
         ClampPan();
     }
 
-    /// <summary>单轴平移钳制：显示尺寸不大于适应区时居中于适应区，否则两端极限让照片边缘落在适应区边缘。</summary>
-    /// <param name="pan">当前平移（相对视图中心）。</param>
+    /// <summary>单轴平移合法区间：显示尺寸不大于适应区时退化为居中点，否则两端极限让照片边缘落在适应区边缘。</summary>
     /// <param name="displayed">该轴显示尺寸。</param>
     /// <param name="viewLength">该轴视图长度。</param>
     /// <param name="leading">前导内边距（左/上）。</param>
     /// <param name="trailing">尾随内边距（右/下）。</param>
     /// <param name="fitLength">该轴适应区长度。</param>
-    /// <returns>钳制后的平移。</returns>
-    private static double ClampAxis(double pan, double displayed, double viewLength, double leading, double trailing, double fitLength)
+    /// <returns>该轴平移的上下界。</returns>
+    private static (double Min, double Max) AxisPanBounds(double displayed, double viewLength, double leading, double trailing, double fitLength)
     {
-        if (displayed <= fitLength) return (leading - trailing) / 2;
-        return Math.Clamp(pan, viewLength / 2 - trailing - displayed / 2, leading - viewLength / 2 + displayed / 2);
+        if (displayed <= fitLength)
+        {
+            double center = (leading - trailing) / 2;
+            return (center, center);
+        }
+        return (viewLength / 2 - trailing - displayed / 2, leading - viewLength / 2 + displayed / 2);
     }
 
     /// <summary>把一条轴上的可见比例与中心比例换算成导航图内的偏移和长度，并钳制在导航图范围内。</summary>

@@ -282,7 +282,7 @@ test("INPUT-04：物理 Ctrl 的精确滚动交给绑定表，不再解释为捏
     assert.equal(new CommandMap(HOTKEYS).commandFor(down.gesture), "ZoomOutScale");
 });
 
-test("INPUT-06：向左滑=下一张，向右滑=上一张", () => {
+test("INPUT-06：横/竖轻扫同时支持（左/上=下一张，右/下=上一张）", () => {
     const swipe = new SwipeRecognizer(createTokens());
     swipe.start(1, 100, 100);
     swipe.move(1, 60, 100);
@@ -291,25 +291,37 @@ test("INPUT-06：向左滑=下一张，向右滑=上一张", () => {
     swipe.start(1, 100, 100);
     swipe.move(1, 130, 100);
     assert.equal(swipe.end(1), "previous");
+
+    swipe.start(1, 100, 100);
+    swipe.move(1, 100, 60);
+    assert.equal(swipe.end(1), "next");
+
+    swipe.start(1, 100, 100);
+    swipe.move(1, 100, 130);
+    assert.equal(swipe.end(1), "previous");
 });
 
-test("INPUT-06：水平位移需超过阈值且明显大于纵向（≥2 倍）", () => {
+test("INPUT-06：主轴位移需达到阈值且不低于另一轴的 dominance 倍（斜向不触发）", () => {
     const swipe = new SwipeRecognizer(createTokens());
     swipe.start(1, 0, 0);
+    swipe.move(1, -23.5, 0);
+    assert.equal(swipe.end(1), null);
+
+    swipe.start(1, 0, 0);
     swipe.move(1, -24, 0);
+    assert.equal(swipe.end(1), "next");
+
+    swipe.start(1, 0, 0);
+    swipe.move(1, -30, 25);
     assert.equal(swipe.end(1), null);
 
     swipe.start(1, 0, 0);
     swipe.move(1, -40, 25);
-    assert.equal(swipe.end(1), null);
-
-    swipe.start(1, 0, 0);
-    swipe.move(1, -40, 20);
     assert.equal(swipe.end(1), "next");
 
     swipe.start(1, 0, 0);
     swipe.move(1, -5, -40);
-    assert.equal(swipe.end(1), null);
+    assert.equal(swipe.end(1), "next");
 });
 
 test("INPUT-06：第二根手指加入即作废，抬起后可开始新手势", () => {

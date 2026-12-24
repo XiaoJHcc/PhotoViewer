@@ -79,7 +79,6 @@ export const WHEEL_DISCRETE_MIN_DELTA = 100;
 export const WHEEL_PINCH_SCALE = 0.01;
 export const WHEEL_ACCUMULATOR_IDLE_MS = 250;
 
-const SWIPE_AXIS_RATIO = 2;
 const REPEATABLE_COMMANDS = new Set(["Previous", "Next", "ZoomInPreset", "ZoomOutPreset"]);
 
 function parseGesture(gesture) {
@@ -360,6 +359,7 @@ export class WheelInterpreter {
 export class SwipeRecognizer {
     constructor(t) {
         this.threshold = t("image.swipe.threshold");
+        this.dominance = t("image.swipe.dominance");
         this.pointers = new Set();
         this.active = null;
         this.cancelled = false;
@@ -392,9 +392,14 @@ export class SwipeRecognizer {
         if (gesture && !this.cancelled) {
             const dx = gesture.x - gesture.startX;
             const dy = gesture.y - gesture.startY;
-            const horizontal = Math.abs(dx) > this.threshold;
-            const dominant = Math.abs(dx) >= SWIPE_AXIS_RATIO * Math.abs(dy);
-            if (horizontal && dominant) result = dx < 0 ? "next" : "previous";
+            const absX = Math.abs(dx);
+            const absY = Math.abs(dy);
+            // INPUT-06：同时支持横向（左/右）与纵向（上/下）轻扫，主轴需达到阈值且不低于另一轴的 dominance 倍。
+            if (absX >= this.threshold && absX >= this.dominance * absY) {
+                result = dx < 0 ? "next" : "previous";
+            } else if (absY >= this.threshold && absY >= this.dominance * absX) {
+                result = dy < 0 ? "next" : "previous";
+            }
         }
         if (this.pointers.size === 0) this.cancelled = false;
         return result;

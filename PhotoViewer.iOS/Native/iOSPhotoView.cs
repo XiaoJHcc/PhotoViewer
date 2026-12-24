@@ -1,5 +1,7 @@
+using CoreAnimation;
 using CoreGraphics;
 using Foundation;
+using ObjCRuntime;
 using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.Core.Diagnostics;
@@ -18,8 +20,9 @@ namespace PhotoViewer.iOS.Native;
 /// zoomScale / contentOffset / contentInset**：透明缩放内容视图的尺寸只在 zoomScale=1 时写成"适应态显示尺寸"，
 /// UIKit 在捏合时只改它的变换；视口变换在每个 DidZoom/Scrolled 回调里由滚动状态反算（<see cref="PullViewportFromScroll"/>）。
 /// 程序化缩放（双击 / Fit 命令 / 键盘 / 细节预览定位）一律先由共享视口决定目标（<see cref="PhotoViewport.ToggleFit"/>、
-/// ZoomToPhysical、FocusOnPoint），再表达成滚动视图操作（ZoomToRect / SetZoomScale）——两边同时写会互相取消，
-/// 并且对带缩放变换的视图写 Frame 会让 contentSize 崩掉。</para>
+/// ZoomToPhysical、FocusOnPoint），再由 <see cref="CADisplayLink"/> 按 <c>motion.image.zoom.duration</c>
+/// 逐帧同步滚动视图（非动画写入）与 Metal 绘制——系统 <c>ZoomToRect(..., animated: true)</c> 只动画透明内容图层而不驱动
+/// CAMetalLayer，会表现为无动画瞬切。</para>
 ///
 /// <para>代理 ↔ Full 热替换（同一张照片、ImageSize 恒定）只换纹理，完全不碰滚动状态；照片身份或逻辑尺寸变化（切图，
 /// 含方向码变化）沿用 <see cref="PhotoViewport.ApplyImage"/> 的切图语义：适应态重新适应、跟随对焦时
@@ -33,12 +36,8 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
 {
     /// <summary>双击与键盘缩放允许的物理倍率上限（取共享视口上限）。</summary>
     private const double MaximumPhysicalScale = PhotoViewport.MaxPhysicalScale;
-    /// <summary>横向轻扫翻页的最小水平位移（点）：低于该值视为点按抖动。</summary>
-    private const double SwipeThreshold = DesignTokens.ImageSwipeThreshold;
     /// <summary>主图诊断日志通道。</summary>
     private static readonly ILogger Logger = AppLog.For<iOSPhotoView>();
-    /// <summary>横向分量需超过纵向分量的倍数，避免斜向拖动误翻页。</summary>
-    private const double SwipeDominance = 1.5;
     /// <summary>zoomScale 与 1 的判定阈值：低于它视为适应态（与共享视口的适应判定同一量级）。</summary>
     private const double ZoomEpsilon = 1e-6;
 
@@ -47,9 +46,16 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     private readonly UIScrollView _scroll = new();
     /// <summary>缩放内容视图：尺寸 = 适应态显示尺寸（zoomScale=1 的基准），由 UIScrollView 缩放；没有它 UIKit 永远不会捏合缩放。</summary>
     private readonly UIView _zoomContent = new();
-    private readonly UIPanGestureRecognizer _swipe;
+    private readonly SwipePanGestureRecognizer _swipe;
     private readonly UIPanGestureRecognizer _wheel;
     private readonly UITapGestureRecognizer _doubleTap;
+    /// <summary>程序化缩放动画的显示链接目标（强引用保活，CADisplayLink 不 retain target）。</summary>
+    private readonly DisplayLinkTarget _zoomTarget;
+    private CADisplayLink? _zoomAnimation;
+    private double _zoomStartTime;
+    private double _zoomStartScale, _zoomStartPanX, _zoomStartPanY;
+    private double _zoomEndScale, _zoomEndPanX, _zoomEndPanY;
+    private bool _zoomEndFit;
     /// <summary>当前照片的未旋转源尺寸与 EXIF 方向；default 表示没有照片。</summary>
     private (int Width, int Height, int Orientation) _identity;
     /// <summary>已上屏照片的加载代际；缓存命中切图不经过空图，只能靠它与身份共同判定切图。</summary>
@@ -91,6 +97,10 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal UIPanGestureRecognizer WheelRecognizer => _wheel;
     /// <summary>双击识别器（验收核对与轻扫/上下文菜单共存）。</summary>
     internal UITapGestureRecognizer DoubleTapRecognizer => _doubleTap;
+    /// <summary>程序化缩放动画是否正在播放（验收核对动画过程与减少动态效果跳过）。</summary>
+    internal bool IsZoomAnimating => _zoomAnimation != null;
+    /// <summary>系统减少动态效果；验收测试缝可注入固定值（IMAGE-04）。</summary>
+    internal Func<bool> ReduceMotionProvider { get; set; } = () => UIAccessibility.IsReduceMotionEnabled;
     /// <summary>缩放是否处于适应状态。</summary>
     internal bool IsFit => _viewport.IsFit;
     internal DecodedImage? DisplayedImage => _textureSource;
@@ -186,13 +196,14 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         _scroll.AddSubview(_zoomContent);
         AddSubview(_scroll);
 
+        _zoomTarget = new DisplayLinkTarget(OnZoomAnimationTick);
         var doubleTap = new UITapGestureRecognizer(OnDoubleTap) { NumberOfTapsRequired = 2 };
         _doubleTap = doubleTap;
         AddGestureRecognizer(doubleTap);
 
-        // 适应态单指横向轻扫 = 上一张/下一张（放大态交给滚动视图平移）；最多一指，
-        // 双指捏合一开始就不会落到本识别器，杜绝捏合起手误翻页。
-        _swipe = new UIPanGestureRecognizer(OnSwipePan)
+        // INPUT-06：适应态单指横/竖轻扫 = 上一张/下一张（放大态交给滚动视图平移）；最多一指，
+        // 从落指点起算总位移（与 Android 同口径），双指捏合起手不误翻页。
+        _swipe = new SwipePanGestureRecognizer(OnSwipePan)
         {
             MinimumNumberOfTouches = 1,
             MaximumNumberOfTouches = 1,
@@ -238,6 +249,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         _generation = generation;
         if (image == null)
         {
+            CancelZoomAnimation();
             _identity = default;
             _textureSource = null;
             _renderer.SetTexture(null);
@@ -269,6 +281,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
             ViewportChanged?.Invoke();
             return;
         }
+        CancelZoomAnimation();
         _identity = identity;
         // 新照片沿用共享视口 ApplyImage 的切图语义：适应态重新适应；
         // 对焦跟随开启时保持缩放倍率并居中到新照片对焦点；否则保持缩放倍率与同一归一化中心点。
@@ -284,6 +297,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void FitToView()
     {
         if (_identity == default) return;
+        CancelZoomAnimation();
         _viewport.FitToView();
         SyncScrollFromViewport(animated: false);
     }
@@ -304,6 +318,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
             (nfloat)Math.Max(0, (double)insets.Bottom),
             (nfloat)Math.Max(0, (double)insets.Right));
         if (normalized.Equals(_fitInsets)) return;
+        CancelZoomAnimation();
         bool sizePending = Math.Abs(_viewport.ViewWidth - (double)Bounds.Width) > .5
             || Math.Abs(_viewport.ViewHeight - (double)Bounds.Height) > .5;
         // 相对缩放与中心图像点必须先按旧适应区读出，再写新内边距（写完后视口中心语义就换了基准）。
@@ -348,13 +363,12 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     /// <summary>
     /// 适应 ↔ 物理 100% 切换（控制栏 Fit 命令与热键）：
     /// 适应态且照片有对焦点时以对焦点为中心放大到 100% 并开启跟随对焦，无对焦点时从视口中心放大；
-    /// 已放大时回适应。视图状态一律经共享视口决定，再由滚动视图执行（动画与双击同一路径）。
+    /// 已放大时回适应。视图状态一律经共享视口决定，再逐帧同步到滚动视图与 Metal 层（与双击同一路径）。
     /// </summary>
     internal void ToggleFit()
     {
         if (_identity == default) return;
-        _viewport.ToggleFit(null);
-        SyncScrollFromViewport(animated: true);
+        AnimateViewport(() => _viewport.ToggleFit(null));
     }
 
     /// <summary>跳到预设物理倍率（验收与预设缩放命令共用；锚点为视口中心）。</summary>
@@ -362,8 +376,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void ZoomToPhysical(double scale)
     {
         if (_identity == default) return;
-        _viewport.ZoomToPhysical(scale);
-        SyncScrollFromViewport(animated: true);
+        AnimateViewport(() => _viewport.ZoomToPhysical(scale));
     }
 
     /// <summary>按比例放大或缩小，锚定视口中心（共享命令表的比例缩放命令）。</summary>
@@ -371,8 +384,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void ZoomBy(double factor)
     {
         if (_identity == default) return;
-        _viewport.ZoomBy(factor, null);
-        SyncScrollFromViewport(animated: true);
+        AnimateViewport(() => _viewport.ZoomBy(factor, null));
     }
 
     /// <summary>按物理倍率缩放并把显示朝向的归一化点移到视口中心（分析栏细节预览双击用）。</summary>
@@ -382,8 +394,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     public void FocusOnPoint(double u, double v, double physicalScale)
     {
         if (_identity == default) return;
-        _viewport.FocusOnPoint(u, v, physicalScale);
-        SyncScrollFromViewport(animated: true);
+        AnimateViewport(() => _viewport.FocusOnPoint(u, v, physicalScale));
     }
 
     /// <summary>把显示朝向的归一化图像点移到视口中心（适应区中心，导航图拖动/点按用），滚动视图仍执行实际位移。</summary>
@@ -392,6 +403,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal void CenterOnNormalizedPoint(double u, double v)
     {
         if (_identity == default) return;
+        CancelZoomAnimation();
         // 用户导航（点按/拖动导航图）：后续 Scrolled 属于交互口径，按 5% UV 重估跟随对焦。
         _programmaticZoom = false;
         double zoom = Math.Max(1, (double)_scroll.ZoomScale);
@@ -413,8 +425,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     internal void DoubleTapAt(CGPoint point)
     {
         if (_identity == default) return;
-        _viewport.ToggleFit(((double)point.X, (double)point.Y));
-        SyncScrollFromViewport(animated: true);
+        AnimateViewport(() => _viewport.ToggleFit(((double)point.X, (double)point.Y)));
     }
 
     /// <summary>显示朝向的归一化点 → 主图视图坐标（分析栏绿框定位用）。</summary>
@@ -437,6 +448,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         _renderer.ResizeDrawable(width, height, DisplayScale);
         if (_identity == default || width < 1 || height < 1)
         {
+            CancelZoomAnimation();
             // 尚未成形（被移出视图树、尺寸归零）时只同步尺寸，不重建滚动基准；下一次有效布局会重建。
             _viewport.ResizeView(width, height, DisplayScale);
             DrawFrame();
@@ -452,6 +464,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
             DrawFrame();
             return;
         }
+        CancelZoomAnimation();
         // 先按"旧几何"记录相对缩放与中心图像点：接下来改滚动视图 frame 会让 UIKit 立刻约束偏移，
         // 从滚动状态反算就会读到新旧尺寸混在一起的状态。
         double relativeZoom = _scrollGeometryValid
@@ -489,6 +502,7 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     {
         if (disposing)
         {
+            CancelZoomAnimation();
             if (_didBecomeActiveObserver != null) NSNotificationCenter.DefaultCenter.RemoveObserver(_didBecomeActiveObserver);
             _didBecomeActiveObserver = null;
             MemoryGovernor.Unregister(this);
@@ -526,35 +540,36 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         => Math.Max(1, MaximumPhysicalScale / Math.Max(1e-6, _viewport.BackingScale) / Math.Max(1e-6, _viewport.FitScale));
 
     /// <summary>
-    /// 单指轻扫判定入口（识别器与验收共用）：只有适应态、水平位移达到阈值且明显大于纵向位移时才翻页；
-    /// 放大态的滑动保持平移语义，不产生翻页。
+    /// 单指轻扫判定入口（识别器与验收共用，INPUT-06）：只有适应态、横/竖主轴位移达到统一阈值且占优，
+    /// 且末速度未明显反向折返时才翻页；放大态的滑动保持平移语义，不产生翻页。
     /// </summary>
-    /// <param name="dx">水平位移（点，右正）。</param>
-    /// <param name="dy">纵向位移（点，下正）。</param>
+    /// <param name="dx">水平总位移（点，右正，从落指点起算）。</param>
+    /// <param name="dy">纵向总位移（点，下正，从落指点起算）。</param>
     /// <param name="velocityX">水平速度（点/秒，右正）。</param>
+    /// <param name="velocityY">纵向速度（点/秒，下正）。</param>
     /// <returns>是否发起了翻页请求。</returns>
-    internal bool ApplySwipe(double dx, double dy, double velocityX)
+    internal bool ApplySwipe(double dx, double dy, double velocityX, double velocityY = 0)
     {
         if (!_viewport.IsFit) return false;
-        if (Math.Abs(dx) < SwipeThreshold || Math.Abs(dx) < Math.Abs(dy) * SwipeDominance) return false;
-        if (velocityX != 0 && Math.Sign(velocityX) != Math.Sign(dx)) return false;
-        SwipeRequested?.Invoke(dx < 0 ? 1 : -1);
+        int direction = PhotoSwipeGesture.Evaluate(dx, dy, velocityX, velocityY);
+        if (direction == 0) return false;
+        SwipeRequested?.Invoke(direction);
         return true;
     }
 
-    /// <summary>轻扫识别器：起手记录是否处于适应态，抬手时按同一位移口径判定。</summary>
+    /// <summary>轻扫识别器：起手记录是否处于适应态，抬手时按落指点总位移与共享口径判定。</summary>
     /// <param name="recognizer">轻扫识别器。</param>
     private void OnSwipePan(UIPanGestureRecognizer recognizer)
     {
         if (recognizer.State == UIGestureRecognizerState.Began)
         {
-            _swipeStartedFit = _viewport.IsFit;
+            _swipeStartedFit = _viewport.IsFit && !_swipe.SawMultiTouch;
             return;
         }
-        if (recognizer.State != UIGestureRecognizerState.Ended || !_swipeStartedFit) return;
-        var translation = recognizer.TranslationInView(this);
+        if (recognizer.State != UIGestureRecognizerState.Ended || !_swipeStartedFit || _swipe.SawMultiTouch) return;
+        var translation = _swipe.TotalTranslation(this);
         var velocity = recognizer.VelocityInView(this);
-        ApplySwipe((double)translation.X, (double)translation.Y, (double)velocity.X);
+        ApplySwipe((double)translation.X, (double)translation.Y, (double)velocity.X, (double)velocity.Y);
     }
 
     /// <summary>
@@ -580,6 +595,14 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     /// <summary>双击识别器入口。</summary>
     /// <param name="recognizer">双击识别器。</param>
     private void OnDoubleTap(UITapGestureRecognizer recognizer) => DoubleTapAt(recognizer.LocationInView(this));
+
+    /// <summary>用户开始拖动或捏合：立即中止程序化缩放动画，停在当前帧交由手势接管（IMAGE-05）。</summary>
+    private void OnUserGestureStarted()
+    {
+        if (_syncingScroll) return;
+        CancelZoomAnimation();
+        _programmaticZoom = false;
+    }
 
     /// <summary>缩放结束：清除程序化标记，动画最终帧之后按非交互口径再同步一次（不重估跟随对焦）。</summary>
     private void OnZoomingEnded()
@@ -635,14 +658,148 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
     }
 
     /// <summary>
-    /// 用共享视口当前状态重建/驱动滚动视图（视图仍是唯一交互真源，这里只是把它同步到视口意图）：
+    /// 播放程序化缩放动画（IMAGE-02/04/05）：先由共享视口算出终值，再以 <see cref="CADisplayLink"/>
+    /// 按 <c>motion.image.zoom.duration</c> 与三次缓出逐帧同步 <see cref="UIScrollView"/> 与 Metal 画面；
+    /// 系统开启减少动态效果时直接落到终点，用户触摸/捏合/切图立即停在当前帧。
+    /// </summary>
+    /// <param name="mutate">直接改写共享视口目标状态的动作。</param>
+    private void AnimateViewport(Action mutate)
+    {
+        if (_identity == default) return;
+        CancelZoomAnimation();
+        if ((double)Bounds.Width < 1 || (double)Bounds.Height < 1 || !_scrollGeometryValid)
+        {
+            mutate();
+            SyncScrollFromViewport(animated: false);
+            return;
+        }
+        if (_scroll.Decelerating)
+        {
+            _syncingScroll = true;
+            try { _scroll.SetContentOffset(_scroll.ContentOffset, false); }
+            finally { _syncingScroll = false; }
+            PullViewportFromScroll(interactive: false);
+        }
+        double startScale = _viewport.Scale, startPanX = _viewport.PanX, startPanY = _viewport.PanY;
+        mutate();
+        // IMAGE-04@ios：触屏最小缩放为适应态，小图/RAW 预览停回适应态，不缩到比适应更小。
+        if (!_viewport.IsFit && _viewport.Scale < _viewport.FitScale - 1e-9) _viewport.FitToView();
+        double endScale = _viewport.Scale, endPanX = _viewport.PanX, endPanY = _viewport.PanY;
+        bool endFit = _viewport.IsFit;
+        if (Math.Abs(endScale - startScale) < 1e-6
+            && Math.Abs(endPanX - startPanX) < 1e-4
+            && Math.Abs(endPanY - startPanY) < 1e-4)
+        {
+            ApplyScrollState(endScale, endPanX, endPanY, endFit);
+            return;
+        }
+        if (ReduceMotionProvider())
+        {
+            ApplyScrollState(endScale, endPanX, endPanY, endFit);
+            return;
+        }
+        // 退回起点准备逐帧插值；interactive: false 保留 mutate 刚决定的 FollowsFocus。
+        _viewport.ApplyGestureView(startScale, startPanX, startPanY, interactive: false);
+        _zoomStartScale = startScale;
+        _zoomStartPanX = startPanX;
+        _zoomStartPanY = startPanY;
+        _zoomEndScale = endScale;
+        _zoomEndPanX = endPanX;
+        _zoomEndPanY = endPanY;
+        _zoomEndFit = endFit;
+        _zoomStartTime = CAAnimation.CurrentMediaTime();
+        _programmaticZoom = true;
+        _zoomAnimation = CADisplayLink.Create(_zoomTarget, new Selector("handleZoomDisplayLink:"));
+        _zoomAnimation.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
+    }
+
+    /// <summary>程序化缩放动画每帧回调：插值缩放与平移，并保持 UIScrollView 与 Metal 同帧一致。</summary>
+    private void OnZoomAnimationTick()
+    {
+        if (_zoomAnimation == null || _identity == default)
+        {
+            CancelZoomAnimation();
+            return;
+        }
+        double elapsedMs = (CAAnimation.CurrentMediaTime() - _zoomStartTime) * 1000.0;
+        double progress = Math.Clamp(elapsedMs / DesignTokens.MotionImageZoomDuration, 0, 1);
+        if (progress >= 1)
+        {
+            CancelZoomAnimation();
+            ApplyScrollState(_zoomEndScale, _zoomEndPanX, _zoomEndPanY, _zoomEndFit);
+            return;
+        }
+        double eased = FilmstripAnimation.EaseOutCubic(progress);
+        double scale = _zoomStartScale + (_zoomEndScale - _zoomStartScale) * eased;
+        double panX = _zoomStartPanX + (_zoomEndPanX - _zoomStartPanX) * eased;
+        double panY = _zoomStartPanY + (_zoomEndPanY - _zoomStartPanY) * eased;
+        ApplyScrollState(scale, panX, panY, isFit: false);
+    }
+
+    /// <summary>中止进行中的程序化缩放动画，保持当前帧位置与倍率不变。</summary>
+    private void CancelZoomAnimation()
+    {
+        if (_zoomAnimation == null) return;
+        _zoomAnimation.Invalidate();
+        _zoomAnimation.Dispose();
+        _zoomAnimation = null;
+        _programmaticZoom = false;
+    }
+
+    /// <summary>
+    /// 将指定缩放与平移同步写入 <see cref="UIScrollView"/>（非动画，避免 CAAnimation 互相取消），
+    /// 再由滚动状态反算视口并提交 Metal 单帧绘制，保证滚动真源与屏幕画面同帧一致。
+    /// </summary>
+    private void ApplyScrollState(double scale, double panX, double panY, bool isFit)
+    {
+        if (_identity == default || (double)Bounds.Width < 1 || (double)Bounds.Height < 1) return;
+        double fitScale = Math.Max(1e-9, _viewport.FitScale);
+        double zoom = isFit ? 1 : Math.Clamp(scale / fitScale, 1, (double)_scroll.MaximumZoomScale);
+        var display = FitContentSize();
+        var insets = CenteringInsets(zoom, display);
+        double width = (double)Bounds.Width, height = (double)Bounds.Height;
+        double displayedWidth = (double)display.Width * zoom;
+        double displayedHeight = (double)display.Height * zoom;
+        double offsetX = Math.Clamp(displayedWidth / 2 - width / 2 - panX,
+            -(double)insets.Left, Math.Max(-(double)insets.Left, displayedWidth - width + (double)insets.Right));
+        double offsetY = Math.Clamp(displayedHeight / 2 - height / 2 - panY,
+            -(double)insets.Top, Math.Max(-(double)insets.Top, displayedHeight - height + (double)insets.Bottom));
+        _syncingScroll = true;
+        try
+        {
+            _scroll.SetZoomScale((nfloat)zoom, false);
+            if (_scroll.ContentInset != insets) _scroll.ContentInset = insets;
+            _scroll.ContentOffset = new CGPoint(offsetX, offsetY);
+        }
+        finally
+        {
+            _syncingScroll = false;
+        }
+        if (isFit)
+        {
+            _viewport.FitToView();
+        }
+        else
+        {
+            double actualScale = fitScale * Math.Max(ZoomEpsilon, (double)_scroll.ZoomScale);
+            double actualWidth = _viewport.ImageWidth * actualScale;
+            double actualHeight = _viewport.ImageHeight * actualScale;
+            double actualPanX = actualWidth / 2 - (double)_scroll.ContentOffset.X - width / 2;
+            double actualPanY = actualHeight / 2 - (double)_scroll.ContentOffset.Y - height / 2;
+            _viewport.ApplyGestureView(actualScale, actualPanX, actualPanY, interactive: false);
+        }
+        DrawFrame();
+        ViewportChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 用共享视口当前状态重建滚动视图基准（非动画路径，用于切图与布局建立基准）：
     /// 适应态 → zoomScale 1；放大态 → 相对适应缩放 = 视口缩放 / 适应缩放，锚点为视口中心的归一化图像点。
-    /// 动画路径用一条 ZoomToRect 同时完成缩放与偏移；非动画路径直接重建滚动基准（切图/布局，不允许跳变）。
     /// 尺寸尚未成形时标记基准无效，由下一次 <see cref="LayoutSubviews"/> 补建，绝不留下未初始化的滚动状态。
     /// 由视口意图驱动的变化必须显式通知：滚动视图随后派生出的视口可能与目标一致（Pull 判定"无变化"），
     /// 不通知就会漏掉导航指示器刷新与 Full 升级（例如 Fit 之后 NeedsFull 由 true 变 false）。
     /// </summary>
-    /// <param name="animated">是否用滚动视图动画过渡（双击/命令），false 表示立即到位（切图/布局）。</param>
+    /// <param name="animated">保留参数以区分调用语义；切图/布局统一传 false 立即到位。</param>
     private void SyncScrollFromViewport(bool animated)
     {
         if (_identity == default)
@@ -662,18 +819,10 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
             return;
         }
         _deferredGeometryLogged = false;
-        // 滚动视图的最小缩放是适应态（zoomScale 1）：物理 100% 不高于适应倍率的素材（小图、RAW 内嵌预览）
-        // 没有向上的缩放空间，双击/Fit 一律停回适应态，绝不把照片缩到比适应更小（Mac 允许缩到 100% 以下，
-        // 那是 Mac 视口直接绘制的行为；iOS 以滚动视图为准，这里显式夹取，避免视口与滚动状态分叉）。
+        // IMAGE-04@ios：滚动视图最小缩放是适应态（zoomScale 1），物理 100% 不高于适应倍率的素材停回适应态。
         if (!_viewport.IsFit && _viewport.Scale < _viewport.FitScale - 1e-9) _viewport.FitToView();
         double relativeZoom = _viewport.IsFit ? 1 : _viewport.Scale / Math.Max(1e-9, _viewport.FitScale);
-        if (!animated) RebuildScrollGeometry(relativeZoom, _viewport.CenterUV);
-        else
-        {
-            _programmaticZoom = true;
-            if (relativeZoom > 1 + ZoomEpsilon) ZoomAnchored(relativeZoom, _viewport.CenterUV, FitCenter);
-            else _scroll.SetZoomScale(1, true);
-        }
+        RebuildScrollGeometry(relativeZoom, _viewport.CenterUV);
         DrawFrame();
         ViewportChanged?.Invoke();
     }
@@ -751,32 +900,6 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         return (Math.Clamp(contentX / (double)display.Width, 0, 1), Math.Clamp(contentY / (double)display.Height, 0, 1));
     }
 
-    /// <summary>
-    /// 以"某个图像点保持在其视图落点"为锚点缩放：用一条 ZoomToRect 动画同时完成缩放与偏移
-    /// （先 SetZoomScale 再 SetContentOffset 会互相取消，实测缩放停在原值）。
-    /// <c>ZoomToRect</c> 的缩放按视图 bounds 取、目标矩形居中于视图中心，因此矩形尺寸取 bounds/zoom；
-    /// 内边距不为零时再把矩形中心平移"适应区中心 − 视图中心"的量，使适应区中心成为不动点
-    /// （内边距为零时两项都退化为 bounds 口径）。
-    /// </summary>
-    /// <param name="relativeZoom">目标 zoomScale（相对适应态）。</param>
-    /// <param name="anchor">锚点对应的归一化图像点。</param>
-    /// <param name="viewPoint">锚点的视图坐标（缩放前后保持不动，调用方传适应区中心）。</param>
-    private void ZoomAnchored(double relativeZoom, (double U, double V) anchor, (double X, double Y) viewPoint)
-    {
-        if (_identity == default) return;
-        double target = Math.Clamp(relativeZoom, 1, MaximumZoomScale());
-        if (target <= 1 + ZoomEpsilon)
-        {
-            _scroll.SetZoomScale(1, true);
-            return;
-        }
-        var display = FitContentSize();
-        double width = (double)Bounds.Width / target, height = (double)Bounds.Height / target;
-        double centerX = anchor.U * (double)display.Width + ((double)Bounds.Width / 2 - viewPoint.X) / target;
-        double centerY = anchor.V * (double)display.Height + ((double)Bounds.Height / 2 - viewPoint.Y) / target;
-        _scroll.ZoomToRect(new CGRect(centerX - width / 2, centerY - height / 2, width, height), true);
-    }
-
     /// <summary>滚动视图委托：缩放与位移都直接驱动视口，不做延迟合并。</summary>
     private sealed class ScrollDelegate : UIScrollViewDelegate
     {
@@ -790,6 +913,15 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         /// <param name="scrollView">滚动视图。</param>
         /// <returns>缩放内容视图。</returns>
         public override UIView ViewForZoomingInScrollView(UIScrollView scrollView) => _owner._zoomContent;
+
+        /// <summary>用户开始拖动：中止进行中的程序化缩放动画。</summary>
+        /// <param name="scrollView">滚动视图。</param>
+        public override void DraggingStarted(UIScrollView scrollView) => _owner.OnUserGestureStarted();
+
+        /// <summary>用户开始捏合缩放：中止进行中的程序化缩放动画。</summary>
+        /// <param name="scrollView">滚动视图。</param>
+        /// <param name="view">缩放内容视图。</param>
+        public override void ZoomingStarted(UIScrollView scrollView, UIView? view) => _owner.OnUserGestureStarted();
 
         /// <summary>捏合缩放中每帧回调。</summary>
         /// <param name="scrollView">滚动视图。</param>
@@ -805,6 +937,75 @@ internal sealed class iOSPhotoView : UIView, IMemoryClient
         /// <param name="scale">结束时的 zoomScale。</param>
         public override void ZoomingEnded(UIScrollView scrollView, UIView view, nfloat scale)
             => _owner.OnZoomingEnded();
+    }
+
+    /// <summary>显示链接回调目标（CADisplayLink 需要 ObjC 选择器入口，且由宿主强引用保活）。</summary>
+    private sealed class DisplayLinkTarget : NSObject
+    {
+        private readonly Action _tick;
+
+        public DisplayLinkTarget(Action tick) => _tick = tick;
+
+        [Export("handleZoomDisplayLink:")]
+        public void Tick(CADisplayLink link) => _tick();
+    }
+
+    /// <summary>
+    /// 记录真实落指点与抬指点的单指平移识别器（INPUT-06）：
+    /// <see cref="UIPanGestureRecognizer.TranslationInView"/> 从系统识别阈值后才开始计位移，会比实际手指滑动短约 10pt；
+    /// 从 <c>TouchesBegan</c> 起算总位移使 iOS 与 Android/Web 的 <c>image.swipe.threshold</c> 体验完全一致。
+    /// </summary>
+    private sealed class SwipePanGestureRecognizer : UIPanGestureRecognizer
+    {
+        private CGPoint _startPoint;
+        private CGPoint _endPoint;
+        private bool _hasPoints;
+
+        /// <summary>本次触摸轮次是否出现过第二根手指（出现即作废本次轻扫）。</summary>
+        internal bool SawMultiTouch { get; private set; }
+
+        public SwipePanGestureRecognizer(Action<UIPanGestureRecognizer> action) : base(action) { }
+
+        public override void TouchesBegan(NSSet touches, UIEvent evt)
+        {
+            int total = (int)(evt.AllTouches?.Count ?? touches.Count);
+            if (total > 1)
+            {
+                SawMultiTouch = true;
+            }
+            else if (!_hasPoints && touches.AnyObject is UITouch touch && View != null)
+            {
+                _startPoint = _endPoint = touch.LocationInView(View);
+                _hasPoints = true;
+            }
+            base.TouchesBegan(touches, evt);
+        }
+
+        public override void TouchesMoved(NSSet touches, UIEvent evt)
+        {
+            if (touches.AnyObject is UITouch touch && View != null)
+                _endPoint = touch.LocationInView(View);
+            base.TouchesMoved(touches, evt);
+        }
+
+        public override void TouchesEnded(NSSet touches, UIEvent evt)
+        {
+            if (touches.AnyObject is UITouch touch && View != null)
+                _endPoint = touch.LocationInView(View);
+            base.TouchesEnded(touches, evt);
+        }
+
+        public override void Reset()
+        {
+            _hasPoints = false;
+            SawMultiTouch = false;
+            base.Reset();
+        }
+
+        internal CGPoint TotalTranslation(UIView view)
+            => _hasPoints
+                ? new CGPoint(_endPoint.X - _startPoint.X, _endPoint.Y - _startPoint.Y)
+                : TranslationInView(view);
     }
 
     /// <summary>轻扫与滚动视图平移并存：适应态轻扫翻页时背景仍可做回弹，两者都拿到完整手势。</summary>

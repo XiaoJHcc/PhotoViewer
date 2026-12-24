@@ -19,6 +19,8 @@ internal static class PhotoViewportChecks
         CheckZeroInsets(c);
         CheckFitArea(c);
         CheckFitAreaImageChange(c);
+        CheckPanBounds(c);
+        CheckSwipeGesture(c);
     }
 
     /// <summary>零内边距：默认与显式清零的内边距完全一致，且关键数值与引入适应区之前的手算值相同。</summary>
@@ -202,6 +204,46 @@ internal static class PhotoViewportChecks
         viewport.ApplyImage(3000, 2250, 1, 3000);
         Near(c, "切到 3/4 尺寸照片后相对适应区中心的横向偏移按比例缩小", 85, viewport.PanX);
         Near(c, "切到 3/4 尺寸照片后相对适应区中心的纵向偏移按比例缩小", 40, viewport.PanY);
+    }
+
+    /// <summary>平移边界：与 ClampPan 逐位一致，小于适应区的轴上下界坍缩到适应区中心。</summary>
+    private static void CheckPanBounds(Checks c)
+    {
+        c.Section("视口平移边界（IMAGE-05）");
+        var viewport = FitAreaViewport();
+        var fitBounds = viewport.PanBounds;
+        Near(c, "适应态横轴下界等于适应区中心", viewport.FitCenterX, fitBounds.MinX);
+        Near(c, "适应态横轴上界等于适应区中心", viewport.FitCenterX, fitBounds.MaxX);
+        Near(c, "适应态纵轴下界等于适应区中心", viewport.FitCenterY, fitBounds.MinY);
+        Near(c, "适应态纵轴上界等于适应区中心", viewport.FitCenterY, fitBounds.MaxY);
+
+        viewport.ToggleFit(null);
+        var zoomedBounds = viewport.PanBounds;
+        c.True("放大态横轴具备平移余量", zoomedBounds.MaxX > zoomedBounds.MinX + 10);
+        c.True("放大态纵轴具备平移余量", zoomedBounds.MaxY > zoomedBounds.MinY + 10);
+        viewport.PanBy(10000, 10000);
+        Near(c, "正向越界钳制等于 PanBounds.MaxX", zoomedBounds.MaxX, viewport.PanX);
+        Near(c, "正向越界钳制等于 PanBounds.MaxY", zoomedBounds.MaxY, viewport.PanY);
+        viewport.PanBy(-20000, -20000);
+        Near(c, "负向越界钳制等于 PanBounds.MinX", zoomedBounds.MinX, viewport.PanX);
+        Near(c, "负向越界钳制等于 PanBounds.MinY", zoomedBounds.MinY, viewport.PanY);
+    }
+
+    /// <summary>适应态横/竖轻扫统一判定（INPUT-06）。</summary>
+    private static void CheckSwipeGesture(Checks c)
+    {
+        c.Section("适应态横/竖轻扫判定（INPUT-06）");
+        Near(c, "轻扫位移阈值取 image.swipe.threshold 令牌", DesignTokens.ImageSwipeThreshold, PhotoSwipeGesture.Threshold);
+        Near(c, "轻扫占优比取 image.swipe.dominance 令牌", DesignTokens.ImageSwipeDominance, PhotoSwipeGesture.Dominance);
+        c.Equal("左滑翻到下一张", 1, PhotoSwipeGesture.Evaluate(-24, 0, -300, 0));
+        c.Equal("右滑翻到上一张", -1, PhotoSwipeGesture.Evaluate(24, 0, 300, 0));
+        c.Equal("上滑翻到下一张", 1, PhotoSwipeGesture.Evaluate(0, -24, 0, -300));
+        c.Equal("下滑翻到上一张", -1, PhotoSwipeGesture.Evaluate(0, 24, 0, 300));
+        c.Equal("低于位移阈值不翻页", 0, PhotoSwipeGesture.Evaluate(-23.9, 0, -500, 0));
+        c.Equal("斜向拖动不翻页", 0, PhotoSwipeGesture.Evaluate(-30, 25, -400, 300));
+        c.Equal("明显反向折返取消翻页", 0, PhotoSwipeGesture.Evaluate(-60, 0, 120, 0));
+        c.Equal("纵向明显反向折返取消翻页", 0, PhotoSwipeGesture.Evaluate(0, -60, 0, 120));
+        c.Equal("停顿微抖动不误取消翻页", 1, PhotoSwipeGesture.Evaluate(-60, 0, 15, 0));
     }
 
     /// <summary>验收用的非对称内边距：左 40、上 90、右 20、下 160。</summary>

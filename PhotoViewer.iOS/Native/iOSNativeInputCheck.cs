@@ -322,29 +322,37 @@ internal static class iOSNativeInputCheck
         if (index < 0 || index + 1 >= list.FilteredFiles.Count) throw new InvalidOperationException("轻扫核对需要中间位置的照片");
         double before = MainOffset(root.Filmstrip);
 
-        if (!photo.ApplySwipe(-120, 2, -800)) throw new InvalidOperationException("适应态横向轻扫未触发翻页");
+        if (!photo.ApplySwipe(-120, 2, -800, 0)) throw new InvalidOperationException("适应态横向轻扫未触发翻页");
         await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index + 1, "轻扫下一张");
         await WaitAsync(() => MainOffsetMatchesCenter(root, main, index + 1), "轻扫后显式定位");
         lines.Add($"PASS 轻扫下一张：{index} → {index + 1}，胶片栏偏移 {before:0.##} → {MainOffset(root.Filmstrip):0.##}（共享 Previous/Next 显式定位）");
 
         await UiDispatcher.InvokeAsync(() => root.Filmstrip.Collection.SetContentOffset(CGPoint.Empty, false));
         await Task.Delay(80);
-        if (!photo.ApplySwipe(150, 0, 900)) throw new InvalidOperationException("反向轻扫未触发上一张");
+        if (!photo.ApplySwipe(150, 0, 900, 0)) throw new InvalidOperationException("反向轻扫未触发上一张");
         await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index, "轻扫上一张");
         await WaitAsync(() => MainOffsetMatchesCenter(root, main, index), "反向轻扫后显式定位");
         lines.Add("PASS 轻扫上一张：回到原索引并再次显式定位");
 
-        if (photo.ApplySwipe(8, 0, 200)) throw new InvalidOperationException("低于方向阈值的位移仍触发了翻页");
-        if (photo.ApplySwipe(30, 60, 200)) throw new InvalidOperationException("纵向占优的拖动仍触发了翻页");
+        if (!photo.ApplySwipe(2, -120, 0, -800)) throw new InvalidOperationException("适应态竖向上滑未触发下一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index + 1, "竖向轻扫下一张");
+        if (!photo.ApplySwipe(0, 120, 0, 800)) throw new InvalidOperationException("适应态竖向下滑未触发上一张");
+        await WaitAsync(() => list.FilteredFiles.IndexOf(main.CurrentFile!) == index, "竖向轻扫上一张");
+        lines.Add("PASS 竖向轻扫：上滑下一张、下滑上一张同时生效");
+
+        if (photo.ApplySwipe(8, 0, 200, 0)) throw new InvalidOperationException("低于位移阈值的轻扫仍触发了翻页");
+        if (photo.ApplySwipe(30, 25, 200, 150)) throw new InvalidOperationException("斜向拖动仍触发了翻页");
+        if (photo.ApplySwipe(-60, 0, 200, 0)) throw new InvalidOperationException("末速度明显反向折返的轻扫仍触发了翻页");
         if (list.FilteredFiles.IndexOf(main.CurrentFile!) != index) throw new InvalidOperationException("阈值判定后当前照片被意外切换");
-        lines.Add("PASS 轻扫阈值：水平位移不足或纵向占优时不翻页");
+        lines.Add("PASS 轻扫阈值：位移不足、斜向拖动与反向折返均不翻页");
 
         // 小夹具在适应态的物理倍率已大于 1，物理 100% 反而在适应态之下；这里用相对放大进入放大态。
         await UiDispatcher.InvokeAsync(() => photo.ZoomBy(2));
         await WaitAsync(() => !photo.IsFit && (double)photo.ScrollView.ZoomScale > 1.5, "放大态");
-        if (photo.ApplySwipe(-160, 0, -900)) throw new InvalidOperationException("放大态横向拖动仍触发了翻页");
+        if (photo.ApplySwipe(-160, 0, -900, 0)) throw new InvalidOperationException("放大态横向拖动仍触发了翻页");
+        if (photo.ApplySwipe(0, -160, 0, -900)) throw new InvalidOperationException("放大态纵向拖动仍触发了翻页");
         if (list.FilteredFiles.IndexOf(main.CurrentFile!) != index) throw new InvalidOperationException("放大态拖动切换了当前照片");
-        lines.Add("PASS 放大态：横向拖动保持平移语义，不翻页");
+        lines.Add("PASS 放大态：横/竖拖动均保持平移语义，不翻页");
         await UiDispatcher.InvokeAsync(() => photo.FitToView());
         await WaitAsync(() => photo.IsFit, "恢复适应态");
     }

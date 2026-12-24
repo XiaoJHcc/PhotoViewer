@@ -507,7 +507,9 @@ public static class DesignTokens
     public const int ImageKeyRepeatInterval = 60;
     /// <summary>image.proxy.overscan（ratio） IMAGE-03：代理目标相对主图适应区物理像素框的倍数；配合 Fit 态物理整像素吸附实现单次降采样上屏。</summary>
     public const double ImageProxyOverscan = 1.0;
-    /// <summary>image.swipe.threshold（pt） IMAGE-02：适应态横向轻扫翻页的水平位移阈值，且需明显大于纵向位移（iOS/Android）。</summary>
+    /// <summary>image.swipe.dominance（ratio） INPUT-06：适应态单指轻扫翻页的主轴位移相对另一轴的最小倍数，用于过滤斜向拖动（iOS/Android/Web 统一）。</summary>
+    public const double ImageSwipeDominance = 1.5;
+    /// <summary>image.swipe.threshold（pt） INPUT-06：适应态单指轻扫翻页（横/竖）的主轴位移阈值，从落指点起算（iOS/Android/Web 统一）。</summary>
     public const double ImageSwipeThreshold = 24.0;
     /// <summary>image.zoom.maxScale（ratio） IMAGE-02：iOS/Android 手势缩放上限（物理倍率）；Mac 的 Metal 宿主未声明同一上限。</summary>
     public const double ImageZoomMaxScale = 16.0;
@@ -655,7 +657,7 @@ public static class DesignTokens
     public const double MotionFilmScrollNegligibleThreshold = 1.0;
     /// <summary>motion.film.scroll.tick（ms） FILM-02：定位动画刷新节拍（60 Hz；macOS 用 NSTimer，Windows 用 DispatcherQueueTimer，iOS 用 CADisplayLink）。</summary>
     public const double MotionFilmScrollTick = 16.667;
-    /// <summary>motion.image.zoom.duration（ms） IMAGE-02：Android 主图程序化缩放的动画时长（iOS 用 ZoomToRect 系统动画，Mac 直接落位）。</summary>
+    /// <summary>motion.image.zoom.duration（ms） IMAGE-04：iOS 与 Android 主图程序化缩放（双击、Fit、预设/比例缩放与细节定位）的动画时长（Mac 直接落位）。</summary>
     public const int MotionImageZoomDuration = 250;
     /// <summary>motion.menu.countShimmer.duration（ms） FILTER-04：自绘筛选菜单未就绪省略号的流光加载动效周期。</summary>
     public const int MotionMenuCountShimmerDuration = 1200;
