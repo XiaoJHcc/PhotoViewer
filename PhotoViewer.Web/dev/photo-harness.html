@@ -42,7 +42,7 @@
     </style>
 </head>
 <body>
-    <main id="app" aria-label="PhotoViewer"></main>
+    <main id="app" aria-label="Pikro"></main>
     <div id="dev-controls"></div>
     <div id="dev-readout"></div>
     <script type="module">
@@ -86,7 +86,7 @@
 
         const body = document.getElementById("app");
         body.dataset.platform = t.profile;
-        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer" });
+        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "Pikro" });
         const stage = el("div", { class: "pv-stage" }, windowEl);
         body.append(stage);
         applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));

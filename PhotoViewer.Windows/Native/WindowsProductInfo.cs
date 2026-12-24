@@ -15,7 +15,7 @@ namespace PhotoViewer.Windows.Native;
 internal static class WindowsProductInfo
 {
     /// <summary>AI 版规范包 ID 的后缀；标准版使用无后缀 ID。</summary>
-    internal const string AiPackageIdSuffix = ".AI";
+    internal const string AiPackageIdSuffix = ".ai";
 
 #if PHOTOVIEWER_DINO
     /// <summary>诊断工具页名与直达菜单名。</summary>
@@ -51,7 +51,7 @@ internal static class WindowsProductInfo
     /// <summary>全平台规范包 ID（MSIX Identity.Name、AUMID 的包族前缀）。</summary>
     internal static string PackageId => Value("PhotoViewerPackageId");
 
-    /// <summary>内部产品键（<c>photoviewer.standard</c> / <c>photoviewer.ai</c>）。</summary>
+    /// <summary>内部产品键（<c>pikro.standard</c> / <c>pikro.ai</c>）。</summary>
     internal static string ProductId => Value("PhotoViewerProductId");
 
     /// <summary>分发文件名前缀（横线分隔）。</summary>

@@ -4,8 +4,8 @@
 用法：
   python3 Tools/check-ios-package.py <App.app|App.ipa> --edition standard|ai
         [--output <报告.json>] [--version 0.9.0] [--build-number 90]
-        [--product-name PhotoViewer|"PhotoViewer AI"]
-        [--bundle-id cc.xiaojh.PhotoViewer|cc.xiaojh.PhotoViewer.AI]
+        [--product-name Pikro|"Pikro AI"]
+        [--bundle-id cc.xiaojh.pikro|cc.xiaojh.pikro.ai]
         [--executable PhotoViewer.iOS]
   python3 Tools/check-ios-package.py --self-test
 
@@ -16,8 +16,8 @@
 身份：CFBundleName / CFBundleDisplayName / CFBundleShortVersionString / CFBundleVersion /
 CFBundleIdentifier / CFBundleExecutable，包目录名 PhotoViewer.iOS.app，以及主执行文件
 PhotoViewer.iOS 的 arm64 可执行 Mach-O 头。期望 Bundle ID、产品名、版本号与构建号缺省按
---edition 从根 Directory.Build.props 推导（standard → cc.xiaojh.PhotoViewer，
-ai → cc.xiaojh.PhotoViewer.AI）；--bundle-id / --product-name 只用于显式覆盖。
+--edition 从根 Directory.Build.props 推导（standard → cc.xiaojh.pikro，
+ai → cc.xiaojh.pikro.ai）；--bundle-id / --product-name 只用于显式覆盖。
 
 能力边界（用真实 nm / otool 检查主执行文件，不只看文件名）：
 standard：不得包含 .onnx 模型、任何文件名含 onnxruntime 的托管/原生文件、MathNet.Numerics、
@@ -809,7 +809,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版合规包通过",
-            _make_app(root / "standard-ok", "PhotoViewer", version, build,
+            _make_app(root / "standard-ok", "Pikro", version, build,
                       extra_files={"PhotoViewer.dll": b"MZ"}),
             expectations("standard"),
             True,
@@ -818,7 +818,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版残留模型失败",
-            _make_app(root / "standard-model", "PhotoViewer", version, build,
+            _make_app(root / "standard-model", "Pikro", version, build,
                       extra_files={"Assets/Models/" + MODEL_NAME: b"model"}),
             expectations("standard"),
             False,
@@ -827,7 +827,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版残留托管 ORT 失败",
-            _make_app(root / "standard-ort-ms", "PhotoViewer", version, build,
+            _make_app(root / "standard-ort-ms", "Pikro", version, build,
                       extra_files={"Microsoft.ML.OnnxRuntime.dll": b"MZ"}),
             expectations("standard"),
             False,
@@ -836,7 +836,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版残留 ORT AOT 数据失败",
-            _make_app(root / "standard-ort-aot", "PhotoViewer", version, build,
+            _make_app(root / "standard-ort-aot", "Pikro", version, build,
                       extra_files={"Microsoft.ML.OnnxRuntime.aotdata.arm64": b"aot"}),
             expectations("standard"),
             False,
@@ -845,7 +845,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版残留 MathNet 失败",
-            _make_app(root / "standard-mathnet", "PhotoViewer", version, build,
+            _make_app(root / "standard-mathnet", "Pikro", version, build,
                       extra_files={"MathNet.Numerics.dll": b"MZ"}),
             expectations("standard"),
             False,
@@ -854,7 +854,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版残留 DINO 许可证失败",
-            _make_app(root / "standard-license", "PhotoViewer", version, build,
+            _make_app(root / "standard-license", "Pikro", version, build,
                       extra_files={"Assets/Models/" + DINO_LICENSE_NAME: b"license"}),
             expectations("standard"),
             False,
@@ -863,7 +863,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版主执行文件带 ORT 符号失败（文件名干净）",
-            _make_app(root / "standard-symbol", "PhotoViewer", version, build,
+            _make_app(root / "standard-symbol", "Pikro", version, build,
                       ort_symbol="OrtGetApiBase"),
             expectations("standard"),
             False,
@@ -872,7 +872,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版合规包通过（含静态符号）",
-            _make_app(root / "ai-ok", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-ok", "Pikro AI", version, build,
                       extra_files=dict(ai_files), ort_symbol="OrtGetApiBase"),
             expectations("ai", model_contract),
             True,
@@ -881,7 +881,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版只有同名文件、主执行文件无 ORT 符号失败",
-            _make_app(root / "ai-filename-only", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-filename-only", "Pikro AI", version, build,
                       extra_files=dict(ai_files)),
             expectations("ai", model_contract),
             False,
@@ -890,7 +890,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版主执行文件只有未定义 ORT 导入失败",
-            _make_app(root / "ai-undefined-ort", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-undefined-ort", "Pikro AI", version, build,
                       extra_files=dict(ai_files), ort_symbol="OrtGetApiBase", undefined_ort=True),
             expectations("ai", model_contract),
             False,
@@ -899,7 +899,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版缺少许可证失败",
-            _make_app(root / "ai-no-license", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-no-license", "Pikro AI", version, build,
                       extra_files={key: value for key, value in ai_files.items() if "LICENSE" not in key},
                       ort_symbol="OrtGetApiBase"),
             expectations("ai", model_contract),
@@ -909,7 +909,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版模型字节数不符失败",
-            _make_app(root / "ai-bad-model", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-bad-model", "Pikro AI", version, build,
                       extra_files={**ai_files, "Assets/Models/" + MODEL_NAME: b"wrong"},
                       ort_symbol="OrtGetApiBase"),
             expectations("ai", model_contract),
@@ -919,7 +919,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版缺少托管 ORT 失败",
-            _make_app(root / "ai-no-managed", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-no-managed", "Pikro AI", version, build,
                       extra_files={key: value for key, value in ai_files.items()
                                    if key != "Microsoft.ML.OnnxRuntime.dll"},
                       ort_symbol="OrtGetApiBase"),
@@ -930,7 +930,7 @@ def self_test() -> int:
 
         cases.append((
             "版本号不符失败",
-            _make_app(root / "bad-version", "PhotoViewer", "0.0.1", build),
+            _make_app(root / "bad-version", "Pikro", "0.0.1", build),
             expectations("standard"),
             False,
             "Info.plist 版本号（CFBundleShortVersionString）不符",
@@ -938,7 +938,7 @@ def self_test() -> int:
 
         cases.append((
             "构建号不符失败",
-            _make_app(root / "bad-build", "PhotoViewer", version, "1"),
+            _make_app(root / "bad-build", "Pikro", version, "1"),
             expectations("standard"),
             False,
             "Info.plist 构建号（CFBundleVersion）不符",
@@ -946,8 +946,8 @@ def self_test() -> int:
 
         cases.append((
             "标准版误带 AI 产品名失败",
-            _make_app(root / "bad-product", "PhotoViewer", version, build,
-                      bundle_name="PhotoViewer AI"),
+            _make_app(root / "bad-product", "Pikro", version, build,
+                      bundle_name="Pikro AI"),
             expectations("standard"),
             False,
             "Info.plist 产品名（CFBundleName）不符",
@@ -955,7 +955,7 @@ def self_test() -> int:
 
         cases.append((
             "标准版误用 AI Bundle ID 失败",
-            _make_app(root / "standard-ai-id", "PhotoViewer", version, build,
+            _make_app(root / "standard-ai-id", "Pikro", version, build,
                       extra_files={"PhotoViewer.dll": b"MZ"},
                       bundle_id=identity_map()["ai"]["PhotoViewerPackageId"]),
             expectations("standard"),
@@ -965,7 +965,7 @@ def self_test() -> int:
 
         cases.append((
             "AI 版误用标准版 Bundle ID 失败",
-            _make_app(root / "ai-standard-id", "PhotoViewer AI", version, build,
+            _make_app(root / "ai-standard-id", "Pikro AI", version, build,
                       extra_files=dict(ai_files), ort_symbol="OrtGetApiBase",
                       bundle_id=identity_map()["standard"]["PhotoViewerPackageId"]),
             expectations("ai", model_contract),
@@ -975,13 +975,13 @@ def self_test() -> int:
 
         cases.append((
             "非 arm64 主执行文件失败",
-            _make_app(root / "bad-arch", "PhotoViewer", version, build, arch="x86_64"),
+            _make_app(root / "bad-arch", "Pikro", version, build, arch="x86_64"),
             expectations("standard"),
             False,
             "主程序不是 arm64 可执行 Mach-O",
         ))
 
-        ipa = _make_ipa(root, _make_app(root / "ipa-src", "PhotoViewer", version, build,
+        ipa = _make_ipa(root, _make_app(root / "ipa-src", "Pikro", version, build,
                                         extra_files={"PhotoViewer.dll": b"MZ"}))
         cases.append((
             "IPA 输入（标准版）通过并报告 Symbols",

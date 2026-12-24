@@ -38,11 +38,11 @@ internal static class iOSNativeEditionCheck
     private const string ProbeFolderName = "edition-probes";
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
 
-    internal const string SettingsKey = "cc.xiaojh.PhotoViewer.Acceptance.Edition.Settings.json";
-    internal const string ViewStatePrefix = "cc.xiaojh.PhotoViewer.Acceptance.Edition.ViewState.";
+    internal const string SettingsKey = "cc.xiaojh.pikro.Acceptance.Edition.Settings.json";
+    internal const string ViewStatePrefix = "cc.xiaojh.pikro.Acceptance.Edition.ViewState.";
 
     private static string DocumentsRoot => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-    private static string OutputRoot => Path.Combine(DocumentsRoot, "PhotoViewer");
+    private static string OutputRoot => Path.Combine(DocumentsRoot, "Pikro");
     private static string StatePath => Path.Combine(OutputRoot, StateFileName);
     private static string FixtureRoot => Path.Combine(OutputRoot, FixtureFolderName);
     private static string ProbeRoot => Path.Combine(OutputRoot, ProbeFolderName);
@@ -52,7 +52,7 @@ internal static class iOSNativeEditionCheck
         get
         {
             string container = Path.GetDirectoryName(DocumentsRoot)!;
-            string bundleId = NSBundle.MainBundle.BundleIdentifier ?? "cc.xiaojh.PhotoViewer";
+            string bundleId = NSBundle.MainBundle.BundleIdentifier ?? "cc.xiaojh.pikro";
             return Path.Combine(container, "Library", "Preferences", bundleId + ".plist");
         }
     }
@@ -501,7 +501,7 @@ internal static class iOSNativeEditionCheck
         Directory.CreateDirectory(FixtureRoot);
         string path = Path.Combine(FixtureRoot, $"fixture-{Guid.NewGuid():N}.jpg");
         EnhancementAcceptance.CreateLowContrastJpeg(path);
-        string relative = Path.Combine("PhotoViewer", FixtureFolderName, Path.GetFileName(path));
+        string relative = Path.Combine("Pikro", FixtureFolderName, Path.GetFileName(path));
 
         await OpenImageAsync(main, path);
         await WaitAsync(() => session.Image != null, "prepare 夹具解码");

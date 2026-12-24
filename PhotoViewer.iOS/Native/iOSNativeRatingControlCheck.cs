@@ -69,7 +69,7 @@ internal static class iOSNativeRatingControlCheck
         bool snapshots)
     {
         var lines = new List<string>();
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-rating-control-checks.txt");
         var probe = new RatingControlProbe(root, session, directory, snapshots, lines);
@@ -105,7 +105,7 @@ internal static class iOSNativeRatingControlCheck
     /// <returns>写入任务。</returns>
     private static Task WriteStageAsync(string stage)
     {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer",
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro",
             "native-ui-snapshot-stage.txt");
         return File.WriteAllTextAsync(path, stage);
     }

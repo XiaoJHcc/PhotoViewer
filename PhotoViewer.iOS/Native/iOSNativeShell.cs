@@ -138,7 +138,7 @@ public static class iOSNativeShell
         {
             if (!string.Equals(args[index], "--pv-heif-thumbnail-check", StringComparison.Ordinal)) continue;
             string directory = ResolveDocumentsPath(args[index + 1]);
-            string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "heif-thumbnail-checks.txt");
+            string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "heif-thumbnail-checks.txt");
             var decoder = new iOSHeifDecoder();
             _ = AppleHeifThumbnailChecks.RunAsync(directory, reportPath,
                 (file, size) => Task.Run(() => iOSHeifDecoder.DecodeSubsampledWithImageIO(file.TryGetLocalPath(), size ?? 0)),
@@ -150,7 +150,7 @@ public static class iOSNativeShell
             DispatchQueue.MainQueue.DispatchAsync(() =>
             {
                 string report = AppleTextureCacheChecks.Run();
-                string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+                string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
                 Directory.CreateDirectory(directory);
                 File.WriteAllText(Path.Combine(directory, "native-texture-cache-checks.txt"), report);
                 Logger.LogInformation("[NativeSmoke] {Result} texture-cache", report.Contains("FAIL", StringComparison.Ordinal) ? "FAIL" : "PASS");
@@ -158,7 +158,7 @@ public static class iOSNativeShell
         }
         if (args.Contains("--pv-native-raw-scheduling-check", StringComparer.Ordinal))
         {
-            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
             _ = AppleRawDecodeChecks.RunAsync(Path.Combine(directory, "native-raw-scheduling-checks.txt"));
         }
 #endif
@@ -178,7 +178,7 @@ public static class iOSNativeShell
             if (!string.Equals(args[index], "--pv-perf-probe", StringComparison.Ordinal)) continue;
             string directory = ResolveDocumentsPath(args[index + 1]);
             string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "PhotoViewer", "perf-probe.txt");
+                "Pikro", "perf-probe.txt");
             var budget = new iOSMemoryBudgetProvider();
             Logger.LogInformation("[PerfProbe] start {Directory} -> {ReportPath}", directory, reportPath);
             _ = ApplePerfProbe.RunAsync(directory, reportPath,
@@ -200,7 +200,7 @@ public static class iOSNativeShell
             string directory = ResolveDocumentsPath(args[index + 1]);
             bool fullResolution = args.Contains("--pv-decode-full", StringComparer.Ordinal);
             string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "PhotoViewer", "decode-optimization.txt");
+                "Pikro", "decode-optimization.txt");
             Logger.LogInformation("[DecodeOptimize] start {Directory} -> {ReportPath} full={Full}", directory, reportPath, fullResolution);
             _ = RunDecodeOptimizeAsync(directory, reportPath, fullResolution);
             return;
@@ -317,24 +317,24 @@ public static class iOSNativeShell
 #if DEBUG || PHOTOVIEWER_ACCEPTANCE
         if (iOSNativeEditionCheck.IsRoundtripStage(args))
         {
-            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "edition");
+            rootOverride = Path.Combine(documents, "Pikro", "acceptance", "edition");
         }
 #if PHOTOVIEWER_DINO
         else if (args.Contains("--pv-native-batch-check", StringComparer.Ordinal))
         {
-            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "batch-throughput");
+            rootOverride = Path.Combine(documents, "Pikro", "acceptance", "batch-throughput");
         }
 #endif
         else
 #endif
         if (args.Any(argument => argument.StartsWith("--pv-stress=", StringComparison.Ordinal)))
         {
-            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance", "stress");
+            rootOverride = Path.Combine(documents, "Pikro", "acceptance", "stress");
         }
 #if DEBUG || PHOTOVIEWER_ACCEPTANCE
         else if (IsAutomatedValidation(args))
         {
-            rootOverride = Path.Combine(documents, "PhotoViewer", "acceptance");
+            rootOverride = Path.Combine(documents, "Pikro", "acceptance");
         }
 #endif
 

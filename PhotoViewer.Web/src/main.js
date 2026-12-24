@@ -44,7 +44,7 @@ body.dataset.edition = edition;
 const demo = params.has("demo");
 body.classList.toggle("is-demo", demo);
 
-const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer", tabindex: "-1" });
+const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "Pikro", tabindex: "-1" });
 const stage = el("div", { class: "pv-stage" }, windowEl);
 body.append(stage);
 // FILTER-04：宿主级减弱动态效果同时关掉 CSS 自绘动效，不只影响 JS 动画。

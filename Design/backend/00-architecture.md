@@ -129,7 +129,7 @@ flowchart TD
 
 - **意图**：所有持久文件的位置由单一原语按产品键推导，路径不在各模块散落硬编码。
 - **规则**：
-  - `Core.Platform` 的数据根原语按产品键（[editions.md](../spec/editions.md) EDITION-08：`photoviewer.standard` / `photoviewer.ai`）与平台惯例解析数据根；宿主可在启动期注入覆盖根（验收与压测必须注入）。
+  - `Core.Platform` 的数据根原语按产品键（[editions.md](../spec/editions.md) EDITION-08：`pikro.standard` / `pikro.ai`）与平台惯例解析数据根；宿主可在启动期注入覆盖根（验收与压测必须注入）。
   - 数据根内的固定布局：设置文档（或平台偏好域）、视图状态、`library.db`、`features.db`、`io_cache.db`、日志目录、可重建缓存目录（物化缓存等）。
   - 偏好载体（macOS/iOS `NSUserDefaults`、Android `SharedPreferences`）以产品包身份为域，与文件型数据根同属该产品。
 - **禁止与故障**：

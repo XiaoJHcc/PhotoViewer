@@ -1,8 +1,8 @@
 {
   "version": 1,
   "canonicalTerms": [
-    { "term": "PhotoViewer", "category": "product", "notes": "标准版产品名称" },
-    { "term": "PhotoViewer AI", "category": "product", "notes": "AI 版产品名称" },
+    { "term": "Pikro", "category": "product", "notes": "标准版产品名称" },
+    { "term": "Pikro AI", "category": "product", "notes": "AI 版产品名称" },
     { "term": "星级", "category": "domain", "notes": "统一替代「评分」" },
     { "term": "星级冲突", "category": "domain", "notes": "用于筛选条、角标等紧凑标签；报错与详情中应展开说明具体哪几方星级不一致" },
     { "term": "星级数据库", "category": "feature", "notes": "星级持久化数据库，不暴露内部文件名" },
@@ -33,7 +33,9 @@
       { "kind": "literal", "pattern": "rating.db", "caseInsensitive": true, "reason": "内部数据库文件名（COPY-02）" },
       { "kind": "literal", "pattern": "library.db", "caseInsensitive": true, "reason": "内部数据库文件名（COPY-02）" },
       { "kind": "literal", "pattern": "DEV.md", "caseInsensitive": false, "reason": "内部开发文档指引（COPY-02）" },
+      { "kind": "literal", "pattern": "PhotoViewer", "caseInsensitive": false, "reason": "内部工程代号与旧产品名，用户文案统一使用 Pikro（COPY-02）" },
       { "kind": "literal", "pattern": "PhotoViewer-Training", "caseInsensitive": false, "reason": "内部训练仓库名（COPY-02）" },
+      { "kind": "literal", "pattern": "Pikro-Training", "caseInsensitive": false, "reason": "内部训练仓库名（COPY-02）" },
       { "kind": "literal", "pattern": "拍摄身份", "caseInsensitive": false, "reason": "内部身份模块术语（COPY-02）" },
       { "kind": "literal", "pattern": "照片身份", "caseInsensitive": false, "reason": "内部身份模块术语（COPY-02）" },
       { "kind": "literal", "pattern": "身份歧义", "caseInsensitive": false, "reason": "内部身份模块术语（COPY-02）" },

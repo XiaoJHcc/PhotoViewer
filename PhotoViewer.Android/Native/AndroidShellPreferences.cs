@@ -11,7 +11,7 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidShellPreferences
 {
-    private const string PreferenceName = "cc.xiaojh.PhotoViewer.Native";
+    private const string PreferenceName = "cc.xiaojh.pikro.Native";
     private const string ShowFilmKey = "PhotoViewer.Native.ShowFilm";
     private const string ShowControlsKey = "PhotoViewer.Native.ShowControls";
     private const string ShowExifKey = "PhotoViewer.Native.ShowExif";

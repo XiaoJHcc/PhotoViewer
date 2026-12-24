@@ -3,8 +3,8 @@
 
 用法：
   python3 Tools/check-mac-package.py <App.app> --edition standard|ai --output <报告.json>
-        [--version 0.9.0] [--build-number 90] [--product-name PhotoViewer|"PhotoViewer AI"]
-        [--bundle-id cc.xiaojh.PhotoViewer|cc.xiaojh.PhotoViewer.AI] [--executable PhotoViewer.Mac]
+        [--version 0.9.0] [--build-number 90] [--product-name Pikro|"Pikro AI"]
+        [--bundle-id cc.xiaojh.pikro|cc.xiaojh.pikro.ai] [--executable PhotoViewer.Mac]
   python3 Tools/check-mac-package.py --self-test
 
 只做本地文件检查：不挂载 DMG、不联网、不调用签名或公证工具。
@@ -46,10 +46,10 @@ MODEL_BYTES = 86_594_677
 MODEL_SHA256 = "bcba38490ec2eded4a240751bebac198903daba7263871e8fee3aa39b03352e8"
 
 # 产品显示名（AI 版含空格）；.app 目录名与 CFBundleName/DisplayName 同值。
-# 分发包文件名另用 PhotoViewer-AI，只出现在 publish.sh 的 PACKAGE_PRODUCT 与 release/packages。
-PRODUCT_NAMES = {"standard": "PhotoViewer", "ai": "PhotoViewer AI"}
+# 分发包文件名另用 Pikro-AI，只出现在 publish.sh 的 PACKAGE_PRODUCT 与 release/packages。
+PRODUCT_NAMES = {"standard": "Pikro", "ai": "Pikro AI"}
 # 规范应用 ID（与根 Directory.Build.props 的 PhotoViewerPackageId 映射一致）；macOS 一律不带 .Mac 后缀。
-BUNDLE_IDS = {"standard": "cc.xiaojh.PhotoViewer", "ai": "cc.xiaojh.PhotoViewer.AI"}
+BUNDLE_IDS = {"standard": "cc.xiaojh.pikro", "ai": "cc.xiaojh.pikro.ai"}
 DEFAULT_EXECUTABLE = "PhotoViewer.Mac"
 
 AI_MANAGED_REQUIRED = ("Microsoft.ML.OnnxRuntime.dll", "MathNet.Numerics.dll")
@@ -584,57 +584,57 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory(prefix="pv-mac-scan-selftest-") as tmp:
         root = Path(tmp)
 
-        app = _make_app(root / "standard-ok", "PhotoViewer", version, build,
+        app = _make_app(root / "standard-ok", "Pikro", version, build,
                         extra_files={"MonoBundle/PhotoViewer.dll": b"MZ"})
         standard_ok_app = app
         cases.append(("标准版合规包通过", {"app": app, "expectations": expectations("standard")}, True, None))
 
-        app = _make_app(root / "standard-leak", "PhotoViewer", version, build,
+        app = _make_app(root / "standard-leak", "Pikro", version, build,
                         extra_files={"MonoBundle/Microsoft.ML.OnnxRuntime.dll": b"MZ"})
         cases.append(("标准版残留托管 ORT 失败", {"app": app, "expectations": expectations("standard")}, False,
                       "托管推理组件"))
 
-        app = _make_app(root / "standard-mathnet", "PhotoViewer", version, build,
+        app = _make_app(root / "standard-mathnet", "Pikro", version, build,
                         extra_files={"MonoBundle/MathNet.Numerics.dll": b"MZ"})
         cases.append(("标准版残留 MathNet 失败", {"app": app, "expectations": expectations("standard")}, False,
                       "托管推理组件"))
 
-        app = _make_app(root / "standard-license", "PhotoViewer", version, build,
+        app = _make_app(root / "standard-license", "Pikro", version, build,
                         extra_files={"Resources/Assets/Models/DINOv3-LICENSE.md": b"license"})
         cases.append(("标准版残留 DINO 许可证失败", {"app": app, "expectations": expectations("standard")}, False,
                       "标准版不得包含 DINO 模型许可证"))
 
-        app = _make_app(root / "ai-no-managed", "PhotoViewer AI", version, build)
+        app = _make_app(root / "ai-no-managed", "Pikro AI", version, build)
         cases.append(("AI 版缺少托管 ORT 失败", {"app": app, "expectations": expectations("ai")}, False,
                       "AI 版应恰好包含一份托管推理组件 Microsoft.ML.OnnxRuntime.dll"))
 
-        app = _make_app(root / "bad-version", "PhotoViewer", "0.0.1", build)
+        app = _make_app(root / "bad-version", "Pikro", "0.0.1", build)
         cases.append(("版本号不符失败", {"app": app, "expectations": expectations("standard")}, False,
                       "Info.plist 版本号（CFBundleShortVersionString）不符"))
 
-        app = _make_app(root / "bad-build", "PhotoViewer", version, "1")
+        app = _make_app(root / "bad-build", "Pikro", version, "1")
         cases.append(("构建号不符失败", {"app": app, "expectations": expectations("standard")}, False,
                       "Info.plist 构建号（CFBundleVersion）不符"))
 
-        app = _make_app(root / "bad-product", "PhotoViewer", version, build, bundle_name="PhotoViewer AI")
+        app = _make_app(root / "bad-product", "Pikro", version, build, bundle_name="Pikro AI")
         cases.append(("标准版误带 AI 产品名失败", {"app": app, "expectations": expectations("standard")}, False,
                       "Info.plist 产品名（CFBundleName）不符"))
 
-        app = _make_app(root / "wrong-dir", "PhotoViewer AI", version, build)
+        app = _make_app(root / "wrong-dir", "Pikro AI", version, build)
         cases.append(("包目录名与版本不符失败", {"app": app, "expectations": expectations("standard")}, False,
-                      "应用包目录名应为 PhotoViewer.app"))
+                      "应用包目录名应为 Pikro.app"))
 
-        app = _make_app(root / "standard-ai-id", "PhotoViewer", version, build,
+        app = _make_app(root / "standard-ai-id", "Pikro", version, build,
                         bundle_id=BUNDLE_IDS["ai"])
         cases.append(("标准版误用 AI Bundle ID 失败", {"app": app, "expectations": expectations("standard")}, False,
                       "Info.plist Bundle ID（CFBundleIdentifier）不符"))
 
-        app = _make_app(root / "ai-standard-id", "PhotoViewer AI", version, build,
+        app = _make_app(root / "ai-standard-id", "Pikro AI", version, build,
                         bundle_id=BUNDLE_IDS["standard"])
         cases.append(("AI 版误用标准版 Bundle ID 失败", {"app": app, "expectations": expectations("ai")}, False,
                       "Info.plist Bundle ID（CFBundleIdentifier）不符"))
 
-        app = _make_app(root / "wrong-arch", "PhotoViewer", version, build)
+        app = _make_app(root / "wrong-arch", "Pikro", version, build)
         _write_executable(app / "Contents" / "MacOS" / DEFAULT_EXECUTABLE, cputype=CPU_TYPE_X86_64)
         cases.append(("主程序非 arm64 失败", {"app": app, "expectations": expectations("standard")}, False,
                       "主程序不是 arm64 可执行 Mach-O"))

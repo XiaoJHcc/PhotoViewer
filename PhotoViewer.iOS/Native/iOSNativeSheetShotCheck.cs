@@ -46,7 +46,7 @@ internal static class iOSNativeSheetShotCheck
     /// <param name="directory">自有夹具目录（绝对路径）。</param>
     private static async Task RunAsync(iOSNativeRootViewController root, PhotoLoadSession session, string directory)
     {
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-sheet-shots.txt");
         var lines = new List<string>();
@@ -187,7 +187,7 @@ internal static class iOSNativeSheetShotCheck
     private static async Task HoldAsync(string stage, List<string> lines)
     {
         lines.Add($"STAGE {stage}");
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "native-ui-snapshot-stage.txt");
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "native-ui-snapshot-stage.txt");
         await File.WriteAllTextAsync(path, stage);
         await Task.Delay(StageHold);
     }

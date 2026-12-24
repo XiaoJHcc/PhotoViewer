@@ -102,7 +102,7 @@ internal static class iOSNativeGestureCheck
         bool snapshots)
     {
         var lines = new List<string>();
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-gesture-checks.txt");
         try
@@ -662,7 +662,7 @@ internal static class iOSNativeGestureCheck
     private static async Task CaptureNavigationSnapshotsAsync(iOSNativeRootViewController root, PhotoLoadSession session, MainViewModel main)
     {
         string stagePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            "PhotoViewer", "native-ui-snapshot-stage.txt");
+            "Pikro", "native-ui-snapshot-stage.txt");
 
         async Task HoldStageAsync(string stage)
         {
@@ -1394,7 +1394,7 @@ internal static class iOSNativeGestureCheck
             await UiDispatcher.InvokeAsync(() => session.Changed -= OnChanged);
             string text = string.Join(Environment.NewLine, timeline) + Environment.NewLine;
             Console.WriteLine("[NativeRace] " + text);
-            File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "native-gesture-race-diagnostics.txt"), text);
+            File.AppendAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "native-gesture-race-diagnostics.txt"), text);
         }
     }
 

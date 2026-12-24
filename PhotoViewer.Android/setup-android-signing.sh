@@ -81,7 +81,7 @@ fi
 # ──────────────────────────────────────────────────────────────
 # 4. 生成 Keystore
 # ──────────────────────────────────────────────────────────────
-DNAME="CN=PhotoViewer, O=cc.xiaojh, C=CN"
+DNAME="CN=Pikro, O=cc.xiaojh, C=CN"
 echo ""
 echo "[签名配置] 正在生成 Keystore..."
 "$KEYTOOL" \

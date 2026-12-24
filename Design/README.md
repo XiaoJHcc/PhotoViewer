@@ -1,4 +1,4 @@
-# PhotoViewer 设计规范总则
+# Pikro 设计规范总则
 
 本目录是四端（Windows / macOS / iOS·iPadOS / Android）与 Web 参考壳 UI 与交互的唯一设计基准。现行标准体系：主屏以 iOS 26/27（移动端标杆）与 macOS 26/27（桌面端标杆）的实机效果为首要标准，以各平台原生效果作为次要备选或融合，不存在既不是 Apple 原生也不是目标平台原生的自创外观。Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与行为只依据本目录实现，是本规范的可执行版本：规则改动可以先在它上面验证，它与各端的差异用来发现规范缺口。先改设计，再分别在四端执行。
 

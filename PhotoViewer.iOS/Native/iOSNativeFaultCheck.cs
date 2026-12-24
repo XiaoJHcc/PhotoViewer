@@ -42,7 +42,7 @@ internal static class iOSNativeFaultCheck
     private static async Task RunAsync(iOSNativeRootViewController root, PhotoLoadSession session, string directory)
     {
         var lines = new List<string>();
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-fault-checks.txt");
         string work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "fault-fixtures");

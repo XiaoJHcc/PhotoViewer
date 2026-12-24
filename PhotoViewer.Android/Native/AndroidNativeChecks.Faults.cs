@@ -639,7 +639,7 @@ internal static partial class AndroidNativeChecks
     private static async Task CheckCorruptSettingsAsync()
     {
         const string settingsKey = "settings_json";
-        const string preferenceName = "cc.xiaojh.PhotoViewer.Settings.checks";
+        const string preferenceName = "cc.xiaojh.pikro.Settings.checks";
         var prefs = Application.Context.GetSharedPreferences(preferenceName, FileCreationMode.Private)!;
         string? original = prefs.GetString(settingsKey, null);
         var backupKeys = new List<string>();

@@ -1,7 +1,7 @@
 #!/bin/bash
 # 用法：bash publish-testflight.sh --edition standard|ai [--archive-only]
-# 一次只为一个产品归档：standard（cc.xiaojh.PhotoViewer，无 DINO）或 ai
-# （cc.xiaojh.PhotoViewer.AI，内置 DINO）。两个产品是两个独立 App Store Connect App，
+# 一次只为一个产品归档：standard（cc.xiaojh.pikro，无 DINO）或 ai
+# （cc.xiaojh.pikro.ai，内置 DINO）。两个产品是两个独立 App Store Connect App，
 # 各自持有 Bundle ID、签名资料与构建号序列，同一构建号可以用于另一产品；只拒绝
 # 本产品已归档过的相同构建号（重复上传）和回退的构建号。
 # --archive-only：只做本机分发签名归档与校验（archive + dSYM，不上传、不导出），
@@ -77,7 +77,7 @@ DINO="${PV_ENABLE_DINO}"
 VERSION="$(sed -n 's:.*<AppVersion>\(.*\)</AppVersion>.*:\1:p' "${BUILD_PROPS}" | head -n 1)"
 BUILD="$(sed -n 's:.*<AppBuildNumber>\(.*\)</AppBuildNumber>.*:\1:p' "${BUILD_PROPS}" | head -n 1)"
 OUTPUT_DIR="${REPO_ROOT}/release/testflight/${EDITION}"
-# .xcarchive 属于打包产物，文件名用分发前缀 PhotoViewer / PhotoViewer-AI。
+# .xcarchive 属于打包产物，文件名用分发前缀 Pikro / Pikro-AI。
 ARCHIVE_PATH="${OUTPUT_DIR}/${PACKAGE_PRODUCT}-${VERSION}-${BUILD}.xcarchive"
 EXPORT_OPTIONS="${SCRIPT_DIR}/ExportOptions.AppStore.Local.plist"
 EXPORT_OPTIONS_SAMPLE="${SCRIPT_DIR}/ExportOptions.AppStore.Local.sample.plist"
@@ -150,7 +150,7 @@ if [[ -z "${PROVISION_PROFILE}" && "${ARCHIVE_ONLY}" -eq 1 && -f "${EXPORT_OPTIO
 fi
 if [[ -z "${PROVISION_PROFILE}" ]]; then
     echo "FAIL: ${EXPORT_OPTIONS} 的 provisioningProfiles 必须同时映射两个产品：" >&2
-    echo "      cc.xiaojh.PhotoViewer → <standard 描述文件名>，cc.xiaojh.PhotoViewer.AI → <AI 描述文件名>（见同目录 .sample.plist）。" >&2
+    echo "      cc.xiaojh.pikro → <standard 描述文件名>，cc.xiaojh.pikro.ai → <AI 描述文件名>（见同目录 .sample.plist）。" >&2
     exit 1
 fi
 

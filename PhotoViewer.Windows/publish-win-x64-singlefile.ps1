@@ -270,8 +270,8 @@ function Get-WindowsEditionIdentity {
     if ($values.PhotoViewerEnableDino -ne $expectedDino) {
         throw "DINO 能力必须由 edition 派生（$CurrentEdition 期望 $expectedDino，实际 $($values.PhotoViewerEnableDino)）。"
     }
-    $suffix = if ($CurrentEdition -eq 'ai') { '.AI' } else { '' }
-    if ($values.PhotoViewerPackageId -ne ('cc.xiaojh.PhotoViewer' + $suffix)) {
+    $suffix = if ($CurrentEdition -eq 'ai') { '.ai' } else { '' }
+    if ($values.PhotoViewerPackageId -ne ('cc.xiaojh.pikro' + $suffix)) {
         throw "包 ID 与 edition 不符：$CurrentEdition -> $($values.PhotoViewerPackageId)"
     }
     [pscustomobject]@{

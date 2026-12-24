@@ -128,7 +128,7 @@ flowchart TD
 
 ### 4.5 版别与压测边界（`ARCH-05`、`ARCH-06`、`ARCH-08`、`DATA-07`、`APP-07`）
 
-- **唯一版别开关**：`PhotoViewerEdition=standard|ai`（无默认值，[Directory.Build.props](../Directory.Build.props) 据此派生产品键 `photoviewer.standard` / `photoviewer.ai`、包名、显示名与独立的 `AppDataRoot` 数据根，设置/三库/日志/缓存完全隔离）。
+- **唯一版别开关**：`PhotoViewerEdition=standard|ai`（无默认值，[Directory.Build.props](../Directory.Build.props) 据此派生产品键 `pikro.standard` / `pikro.ai`、包名、显示名与独立的 `AppDataRoot` 数据根，设置/三库/日志/缓存完全隔离）。
 - **编译期分版剥离**：`ai` 定义 `PHOTOVIEWER_DINO` 并引入 ONNX/MathNet；`standard` 在 [PhotoViewer.csproj](../PhotoViewer/PhotoViewer.csproj) 中直接排除 10 个 DINO/相似源文件，后台与前端均无 DINO 入口与清库入口。
 - **压测条件编译**：`PhotoViewer.Benchmark`（[StressFlipDriver.cs](../PhotoViewer/StressFlipDriver.cs)）仅在 `DEBUG || PHOTOVIEWER_BENCHMARK` 编译；Release 正式包零包含，运行时消费隔离数据根与 `IDisplayLoadSignal`。
 - **数据根与隔离规则**：`AppDataRoot` 按产品键解析桌面/移动私有目录；测试、契约检查与真机压测必须显式注入隔离覆盖根（`ARCH-06`、`ARCH-08`、`APP-07`），禁止读写常规产品数据根。

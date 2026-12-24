@@ -59,7 +59,7 @@
         body.classList.toggle("is-demo", params.has("demo"));
 
         const stage = el("div", { class: "pv-stage" });
-        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer" });
+        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "Pikro" });
         stage.append(windowEl);
         body.append(stage);
         applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));

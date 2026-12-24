@@ -681,7 +681,7 @@ internal static partial class AndroidNativeChecks
             int width = Math.Min(rating.Width, full.Width - left);
             int height = Math.Min(rating.Height, full.Height - top);
             using var crop = Bitmap.CreateBitmap(full, left, top, width, height)!;
-            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "PhotoViewer");
+            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "Pikro");
             Directory.CreateDirectory(directory);
             using var stream = File.Create(IOPath.Combine(directory,
                 $"android-rating-hover-{AndroidAppCapabilities.EditionName}.png"));

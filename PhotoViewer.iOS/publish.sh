@@ -1,10 +1,10 @@
 #!/bin/bash
 # 用法：bash publish.sh [--edition standard|ai|both] [--local] [版本号]
 # 按 edition 生成两个可直接安装的本地发布包（开发签名，真机直装）：
-#   release/packages/PhotoViewer-<版本>-ios.ipa        （standard，无 DINO/ONNX Runtime）
-#   release/packages/PhotoViewer-AI-<版本>-ios.ipa     （ai，内置模型与 ONNX Runtime）
+#   release/packages/Pikro-<版本>-ios.ipa        （standard，无 DINO/ONNX Runtime）
+#   release/packages/Pikro-AI-<版本>-ios.ipa     （ai，内置模型与 ONNX Runtime）
 # 产品名、Bundle ID、分发文件名前缀与 DINO 能力全部取自根 Directory.Build.props 的
-# edition 映射（cc.xiaojh.PhotoViewer / cc.xiaojh.PhotoViewer.AI），脚本不另立产品判断。
+# edition 映射（cc.xiaojh.pikro / cc.xiaojh.pikro.ai），脚本不另立产品判断。
 # 稳定安装源按版本分开：release/ios-stable/<standard|ai>/PhotoViewer.iOS.app。
 # 本地直装 IPA 不带 IPA 顶层 Symbols/（构建产物不 strip、不改 AOT、不重签应用），
 # Symbols/ 与 dSYM 作为符号材料留在 bin/<edition>/…/publish/ 下继续可用。

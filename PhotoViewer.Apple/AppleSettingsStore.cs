@@ -11,8 +11,8 @@ namespace PhotoViewer.Apple;
 /// </summary>
 public sealed class AppleSettingsStore : ISettingsStore
 {
-    /// <summary>生产设置文档键；与历史版本同名，旧文档按版本分类处理。</summary>
-    public const string DefaultKey = "cc.xiaojh.PhotoViewer.Settings.json";
+    /// <summary>生产设置文档键。</summary>
+    public const string DefaultKey = "cc.xiaojh.pikro.Settings.json";
 
     /// <summary>保留的损坏备份份数。</summary>
     public const int MaxBackups = 3;

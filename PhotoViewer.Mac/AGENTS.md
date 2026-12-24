@@ -18,7 +18,7 @@ macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerE
 | 文件 | 职责 |
 |---|---|
 | [Program.cs](Program.cs) | 原生 AppKit 启动入口，直接交给 `MacNativeApplication.Run`。 |
-| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、应用数据根（`~/Library/Application Support/PhotoViewer` / `PhotoViewer AI`，验收覆盖 `artifacts/`）、日志输出端、向 B3 `AppBootstrap` 注册平台能力、`MacOpenPaths` 外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端，以及 `--pv-stress` / `--pv-perf-probe` 入口。 |
+| [Native/MacNativeApplication.cs](Native/MacNativeApplication.cs) | AppKit 生命周期、ReactiveUI builder、应用数据根（`~/Library/Application Support/Pikro` / `Pikro AI`，验收覆盖 `artifacts/`）、日志输出端、向 B3 `AppBootstrap` 注册平台能力、`MacOpenPaths` 外部打开桥接登记、`VerifyAssemblyComplete` 装配自检与冻结、退出第 7 步释放日志输出端，以及 `--pv-stress` / `--pv-perf-probe` 入口。 |
 | [Native/MacUiServices.cs](Native/MacUiServices.cs) | AppKit/.NET/Rx 调度、`NSOpenPanel` 与 bundle 模型资源。 |
 | [Native/MacOpenPaths.cs](Native/MacOpenPaths.cs) | 命令行、Finder/Dock/打开方式与拖入路径 → 共享存储引用，投递 `OpenRequestChannel`。 |
 | [Native/MacProductInfo.cs](Native/MacProductInfo.cs) | 显示名取 `.app` 的 `CFBundleDisplayName`，缺省按编译能力回退。 |
@@ -71,7 +71,7 @@ macOS 头工程属 **B4 层** AppKit + Metal 原生壳，双版本 `PhotoViewerE
 - `NSIndexPath` 由 Foundation 规范化并按句柄复用：只作局部变量与调用参数，不 `Dispose`/`using`，不手工 retain 或跨回调保留。
 - `MacInput.FromEvent` 按 `NSEventType` 只读取该事件类型的合法字段，读取无关字段会抛 `NSInternalInconsistencyException`。
 - 相对路径按启动 PWD 解析；验收与临时输出绝不写入 `.app` 包内。
-- 双版在 `bin/<standard|ai>/` 与 `obj/<standard|ai>/` 隔离，Bundle ID 为 `cc.xiaojh.PhotoViewer` / `.AI`；构建只改写 `obj/<edition>/` 下的 `Info.plist` 副本（完整发包与公证见 [DEV.md#macos](../DEV.md#macos)）。
+- 双版在 `bin/<standard|ai>/` 与 `obj/<standard|ai>/` 隔离，Bundle ID 为 `cc.xiaojh.pikro` / `.ai`；构建只改写 `obj/<edition>/` 下的 `Info.plist` 副本（完整发包与公证见 [DEV.md#macos](../DEV.md#macos)）。
 - 设置窗口全进程复用同一 SwiftUI 实例，评分来源浮窗在每个主窗口复用唯一的 `NSPopover`/controller/content；关闭只收起，实例保留到窗口终结。
 
 ## 运行、验收与发布

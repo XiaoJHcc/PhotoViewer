@@ -18,7 +18,7 @@
     </style>
 </head>
 <body>
-    <main id="app" aria-label="PhotoViewer"></main>
+    <main id="app" aria-label="Pikro"></main>
     <pre id="harness-error" style="position:fixed;inset:auto 0 0 0;margin:0;padding:8px;color:#ff8080;background:#200;font:12px monospace;white-space:pre-wrap;z-index:9999"></pre>
     <script>
         const showError = (text) => { document.getElementById("harness-error").textContent = String(text); };
@@ -51,7 +51,7 @@ const storage = {
 
 const body = document.getElementById("app");
 body.dataset.platform = t.profile;
-const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer" });
+const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "Pikro" });
 const stage = el("div", { class: "pv-stage" }, windowEl);
 body.append(stage);
 applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));

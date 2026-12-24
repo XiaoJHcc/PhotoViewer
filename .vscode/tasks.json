@@ -92,7 +92,7 @@
     {
       "label": "Debug Mac",
       "type": "shell",
-      "command": "open -n PhotoViewer.Mac/bin/standard/Debug/net10.0-macos/osx-arm64/PhotoViewer.app",
+      "command": "open -n PhotoViewer.Mac/bin/standard/Debug/net10.0-macos/osx-arm64/Pikro.app",
       "dependsOn": "Build Mac (Debug)",
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -100,7 +100,7 @@
     {
       "label": "Run Mac",
       "type": "shell",
-      "command": "open -n PhotoViewer.Mac/bin/standard/Debug/net10.0-macos/osx-arm64/PhotoViewer.app",
+      "command": "open -n PhotoViewer.Mac/bin/standard/Debug/net10.0-macos/osx-arm64/Pikro.app",
       "group": "test",
       "problemMatcher": []
     },
@@ -114,7 +114,7 @@
     {
       "label": "Debug Mac AI",
       "type": "shell",
-      "command": "open -n \"PhotoViewer.Mac/bin/ai/Debug/net10.0-macos/osx-arm64/PhotoViewer AI.app\"",
+      "command": "open -n \"PhotoViewer.Mac/bin/ai/Debug/net10.0-macos/osx-arm64/Pikro AI.app\"",
       "dependsOn": "Build Mac AI (Debug)",
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -122,7 +122,7 @@
     {
       "label": "Run Mac AI",
       "type": "shell",
-      "command": "open -n \"PhotoViewer.Mac/bin/ai/Debug/net10.0-macos/osx-arm64/PhotoViewer AI.app\"",
+      "command": "open -n \"PhotoViewer.Mac/bin/ai/Debug/net10.0-macos/osx-arm64/Pikro AI.app\"",
       "group": "test",
       "problemMatcher": []
     },
@@ -142,7 +142,7 @@
         }
       },
       "osx": {
-        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" logcat -c && dotnet build PhotoViewer.Android/PhotoViewer.Android.csproj -c Debug -p:PhotoViewerEdition=standard && \"$ADB\" install -r PhotoViewer.Android/bin/standard/Debug/net10.0-android/cc.xiaojh.PhotoViewer-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.PhotoViewer -c android.intent.category.LAUNCHER 1 && \"$ADB\" logcat -s PhotoViewer:V AndroidRuntime:E mono:W monodroid:W"
+        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" logcat -c && dotnet build PhotoViewer.Android/PhotoViewer.Android.csproj -c Debug -p:PhotoViewerEdition=standard && \"$ADB\" install -r PhotoViewer.Android/bin/standard/Debug/net10.0-android/cc.xiaojh.pikro-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.pikro -c android.intent.category.LAUNCHER 1 && \"$ADB\" logcat -s PhotoViewer:V AndroidRuntime:E mono:W monodroid:W"
       },
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -163,7 +163,7 @@
         }
       },
       "osx": {
-        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" logcat -c && dotnet build PhotoViewer.Android/PhotoViewer.Android.csproj -c Debug -p:PhotoViewerEdition=ai && \"$ADB\" install -r PhotoViewer.Android/bin/ai/Debug/net10.0-android/cc.xiaojh.PhotoViewer.AI-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.PhotoViewer.AI -c android.intent.category.LAUNCHER 1 && \"$ADB\" logcat -s PhotoViewer:V AndroidRuntime:E mono:W monodroid:W"
+        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" logcat -c && dotnet build PhotoViewer.Android/PhotoViewer.Android.csproj -c Debug -p:PhotoViewerEdition=ai && \"$ADB\" install -r PhotoViewer.Android/bin/ai/Debug/net10.0-android/cc.xiaojh.pikro.ai-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.pikro.ai -c android.intent.category.LAUNCHER 1 && \"$ADB\" logcat -s PhotoViewer:V AndroidRuntime:E mono:W monodroid:W"
       },
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -172,7 +172,7 @@
       "label": "Install Android (Standard)",
       "type": "shell",
       "windows": {
-        "command": "adb install -r PhotoViewer.Android\\bin\\standard\\Debug\\net10.0-android\\cc.xiaojh.PhotoViewer-Signed.apk && adb shell monkey -p cc.xiaojh.PhotoViewer -c android.intent.category.LAUNCHER 1",
+        "command": "adb install -r PhotoViewer.Android\\bin\\standard\\Debug\\net10.0-android\\cc.xiaojh.pikro-Signed.apk && adb shell monkey -p cc.xiaojh.pikro -c android.intent.category.LAUNCHER 1",
         "options": {
           "shell": {
             "executable": "cmd.exe",
@@ -184,7 +184,7 @@
         }
       },
       "osx": {
-        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" install -r PhotoViewer.Android/bin/standard/Debug/net10.0-android/cc.xiaojh.PhotoViewer-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.PhotoViewer -c android.intent.category.LAUNCHER 1"
+        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" install -r PhotoViewer.Android/bin/standard/Debug/net10.0-android/cc.xiaojh.pikro-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.pikro -c android.intent.category.LAUNCHER 1"
       },
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -193,7 +193,7 @@
       "label": "Install Android (AI)",
       "type": "shell",
       "windows": {
-        "command": "adb install -r PhotoViewer.Android\\bin\\ai\\Debug\\net10.0-android\\cc.xiaojh.PhotoViewer.AI-Signed.apk && adb shell monkey -p cc.xiaojh.PhotoViewer.AI -c android.intent.category.LAUNCHER 1",
+        "command": "adb install -r PhotoViewer.Android\\bin\\ai\\Debug\\net10.0-android\\cc.xiaojh.pikro.ai-Signed.apk && adb shell monkey -p cc.xiaojh.pikro.ai -c android.intent.category.LAUNCHER 1",
         "options": {
           "shell": {
             "executable": "cmd.exe",
@@ -205,7 +205,7 @@
         }
       },
       "osx": {
-        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" install -r PhotoViewer.Android/bin/ai/Debug/net10.0-android/cc.xiaojh.PhotoViewer.AI-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.PhotoViewer.AI -c android.intent.category.LAUNCHER 1"
+        "command": "ADB=$HOME/Library/Android/sdk/platform-tools/adb; \"$ADB\" kill-server && \"$ADB\" start-server && \"$ADB\" install -r PhotoViewer.Android/bin/ai/Debug/net10.0-android/cc.xiaojh.pikro.ai-Signed.apk && \"$ADB\" shell monkey -p cc.xiaojh.pikro.ai -c android.intent.category.LAUNCHER 1"
       },
       "group": "test",
       "problemMatcher": "$msCompile"
@@ -213,7 +213,7 @@
     {
       "label": "Debug iOS Simulator (Standard)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Debug -r iossimulator-arm64 -p:PhotoViewerEdition=standard && xcrun simctl install booted PhotoViewer.iOS/bin/standard/Debug/net10.0-ios/iossimulator-arm64/PhotoViewer.iOS.app/ && xcrun simctl launch booted cc.xiaojh.PhotoViewer",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Debug -r iossimulator-arm64 -p:PhotoViewerEdition=standard && xcrun simctl install booted PhotoViewer.iOS/bin/standard/Debug/net10.0-ios/iossimulator-arm64/PhotoViewer.iOS.app/ && xcrun simctl launch booted cc.xiaojh.pikro",
       "group": "test",
       "problemMatcher": "$msCompile"
     },
@@ -227,28 +227,28 @@
     {
       "label": "Debug iOS (Standard)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=standard -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=standard -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro",
       "group": "test",
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Install iOS (Standard)",
       "type": "shell",
-      "command": "xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer",
+      "command": "xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/standard/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro",
       "group": "test",
       "problemMatcher": ""
     },
     {
       "label": "Install iOS Stable (Standard, Release)",
       "type": "shell",
-      "command": "test -d release/ios-stable/standard/PhotoViewer.iOS.app && xcrun devicectl device install app --device \"${input:iosDevice}\" release/ios-stable/standard/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer",
+      "command": "test -d release/ios-stable/standard/PhotoViewer.iOS.app && xcrun devicectl device install app --device \"${input:iosDevice}\" release/ios-stable/standard/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro",
       "group": "test",
       "problemMatcher": ""
     },
     {
       "label": "Debug iOS Simulator (AI)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Debug -r iossimulator-arm64 -p:PhotoViewerEdition=ai && xcrun simctl install booted PhotoViewer.iOS/bin/ai/Debug/net10.0-ios/iossimulator-arm64/PhotoViewer.iOS.app/ && xcrun simctl launch booted cc.xiaojh.PhotoViewer.AI",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Debug -r iossimulator-arm64 -p:PhotoViewerEdition=ai && xcrun simctl install booted PhotoViewer.iOS/bin/ai/Debug/net10.0-ios/iossimulator-arm64/PhotoViewer.iOS.app/ && xcrun simctl launch booted cc.xiaojh.pikro.ai",
       "group": "test",
       "problemMatcher": "$msCompile"
     },
@@ -262,21 +262,21 @@
     {
       "label": "Debug iOS (AI)",
       "type": "shell",
-      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=ai -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer.AI",
+      "command": "dotnet build PhotoViewer.iOS/PhotoViewer.iOS.csproj -c Release -r ios-arm64 -p:PhotoViewerEdition=ai -p:PhotoViewerBenchmark=true && xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro.ai",
       "group": "test",
       "problemMatcher": "$msCompile"
     },
     {
       "label": "Install iOS (AI)",
       "type": "shell",
-      "command": "xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer.AI",
+      "command": "xcrun devicectl device install app --device \"${input:iosDevice}\" PhotoViewer.iOS/bin/ai/Release/net10.0-ios/ios-arm64/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro.ai",
       "group": "test",
       "problemMatcher": ""
     },
     {
       "label": "Install iOS Stable (AI, Release)",
       "type": "shell",
-      "command": "test -d release/ios-stable/ai/PhotoViewer.iOS.app && xcrun devicectl device install app --device \"${input:iosDevice}\" release/ios-stable/ai/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.PhotoViewer.AI",
+      "command": "test -d release/ios-stable/ai/PhotoViewer.iOS.app && xcrun devicectl device install app --device \"${input:iosDevice}\" release/ios-stable/ai/PhotoViewer.iOS.app && xcrun devicectl device process launch --device \"${input:iosDevice}\" cc.xiaojh.pikro.ai",
       "group": "test",
       "problemMatcher": ""
     },

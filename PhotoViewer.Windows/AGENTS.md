@@ -15,7 +15,7 @@ Windows 头工程属 **B4 层**原生壳，用 WinUI 3、D3D11 与 DXGI 构建�
 ### Native/ — 启动与窗口
 | 文件 | 职责 |
 |---|---|
-| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器、应用数据根（`%LOCALAPPDATA%\PhotoViewer` / `PhotoViewer AI`）、向 B3 `AppBootstrap` 注册平台能力、外部打开与单实例桥接登记、`VerifyAssemblyComplete` 装配自检与冻结，以及退出第 7 步释放日志输出端。 |
+| [Program.cs](Program.cs)、[App.xaml](App.xaml)、[App.xaml.cs](App.xaml.cs)、[WindowsNativeApplication.cs](Native/WindowsNativeApplication.cs) | 入口、资源引导、调度器、应用数据根（`%LOCALAPPDATA%\Pikro` / `Pikro AI`）、向 B3 `AppBootstrap` 注册平台能力、外部打开与单实例桥接登记、`VerifyAssemblyComplete` 装配自检与冻结，以及退出第 7 步释放日志输出端。 |
 | [WindowsDebugLogProvider.cs](Native/WindowsDebugLogProvider.cs) | 平台日志输出端：单一路径写 `Trace`（默认侦听器转调试器输出，Release 同样有效），与数据根私有滚动日志文件一起构成 `Core.Diagnostics` 的输出端。 |
 | [WindowsMainWindow.cs](Native/WindowsMainWindow.cs)、[Layout](Native/WindowsMainWindow.Layout.cs)、[TitleBar](Native/WindowsMainWindow.TitleBar.cs)、[Menus](Native/WindowsMainWindow.Menus.cs)、[Input](Native/WindowsMainWindow.Input.cs)、[Color](Native/WindowsMainWindow.Color.cs) | 主窗口外壳（按职责 partial 拆分）：分区落位、标题栏、菜单、输入与显示器色彩接线。 |
 | [WindowsTitleBar.cs](Native/WindowsTitleBar.cs)、[WindowsTitleBarBackdrop.cs](Native/WindowsTitleBarBackdrop.cs) | 桌面标题栏、caption 拖动区与标题栏材质。 |

@@ -51,7 +51,7 @@
     </style>
 </head>
 <body>
-    <main id="app" aria-label="PhotoViewer"></main>
+    <main id="app" aria-label="Pikro"></main>
     <div class="harness-debug"></div>
     <div class="harness-bar">
         <button type="button" data-size="1200x850">列 1200×850</button>
@@ -87,7 +87,7 @@
 
         const body = document.getElementById("app");
         body.dataset.platform = t.profile;
-        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "PhotoViewer" });
+        const windowEl = el("div", { class: "pv-window", role: "application", "aria-label": "Pikro" });
         const stage = el("div", { class: "pv-stage" }, windowEl);
         body.append(stage);
         applyTokenVariables(document.documentElement, t, Object.keys(baseTokens));

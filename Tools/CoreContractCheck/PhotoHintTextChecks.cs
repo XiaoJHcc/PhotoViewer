@@ -12,9 +12,9 @@ internal static class PhotoHintTextChecks
     {
         c.Section("主图区提示文案");
 #if PHOTOVIEWER_DINO
-        const string productTitle = "PhotoViewer AI";
+        const string productTitle = "Pikro AI";
 #else
-        const string productTitle = "PhotoViewer";
+        const string productTitle = "Pikro";
 #endif
         var desktopEmpty = PhotoHintText.Resolve(false, null, false, touch: false, showEmpty: true);
         var touchEmpty = PhotoHintText.Resolve(false, null, false, touch: true, showEmpty: true);

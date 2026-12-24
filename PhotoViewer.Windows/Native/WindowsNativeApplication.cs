@@ -94,7 +94,7 @@ internal static class WindowsNativeApplication
 
     /// <summary>
     /// 本进程的设置文档路径：由启动期注入的数据根派生，隔离运行落在本轮验收输出目录。
-    /// Windows 桌面标准版为 <c>%LOCALAPPDATA%\PhotoViewer</c>，AI 版为 <c>%LOCALAPPDATA%\PhotoViewer AI</c>。
+    /// Windows 桌面标准版为 <c>%LOCALAPPDATA%\Pikro</c>，AI 版为 <c>%LOCALAPPDATA%\Pikro AI</c>。
     /// </summary>
     internal static string SettingsFilePath => AppDataRoot.SettingsFilePath;
 

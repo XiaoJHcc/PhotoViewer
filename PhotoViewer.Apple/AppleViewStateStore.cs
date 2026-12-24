@@ -10,7 +10,7 @@ namespace PhotoViewer.Apple;
 public sealed class AppleViewStateStore : IViewStateStore
 {
     /// <summary>界面状态键前缀；每个状态一个独立偏好键。</summary>
-    public const string DefaultKeyPrefix = "cc.xiaojh.PhotoViewer.ViewState.";
+    public const string DefaultKeyPrefix = "cc.xiaojh.pikro.ViewState.";
 
     private readonly string _keyPrefix;
 

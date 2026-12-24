@@ -17,20 +17,20 @@
     <ApplicationVersion>$(AppBuildNumber)</ApplicationVersion>
 
     <!-- 产品信息 -->
-    <Product>PhotoViewer</Product>
+    <Product>Pikro</Product>
     <Company>xiaojh.cc</Company>
     <Copyright>Copyright © 2024-2026 xiaojh.cc</Copyright>
   </PropertyGroup>
 
   <!-- 产品身份唯一来源；平台工程只消费以下映射。 -->
   <PropertyGroup Condition="'$(PhotoViewerEdition)' == 'standard' Or '$(PhotoViewerEdition)' == 'ai'">
-    <PhotoViewerProductId>photoviewer.$(PhotoViewerEdition)</PhotoViewerProductId>
-    <PhotoViewerPackageId Condition="'$(PhotoViewerEdition)' == 'standard'">cc.xiaojh.PhotoViewer</PhotoViewerPackageId>
-    <PhotoViewerPackageId Condition="'$(PhotoViewerEdition)' == 'ai'">cc.xiaojh.PhotoViewer.AI</PhotoViewerPackageId>
-    <PhotoViewerDisplayName Condition="'$(PhotoViewerEdition)' == 'standard'">PhotoViewer</PhotoViewerDisplayName>
-    <PhotoViewerDisplayName Condition="'$(PhotoViewerEdition)' == 'ai'">PhotoViewer AI</PhotoViewerDisplayName>
-    <PhotoViewerDistributionName Condition="'$(PhotoViewerEdition)' == 'standard'">PhotoViewer</PhotoViewerDistributionName>
-    <PhotoViewerDistributionName Condition="'$(PhotoViewerEdition)' == 'ai'">PhotoViewer-AI</PhotoViewerDistributionName>
+    <PhotoViewerProductId>pikro.$(PhotoViewerEdition)</PhotoViewerProductId>
+    <PhotoViewerPackageId Condition="'$(PhotoViewerEdition)' == 'standard'">cc.xiaojh.pikro</PhotoViewerPackageId>
+    <PhotoViewerPackageId Condition="'$(PhotoViewerEdition)' == 'ai'">cc.xiaojh.pikro.ai</PhotoViewerPackageId>
+    <PhotoViewerDisplayName Condition="'$(PhotoViewerEdition)' == 'standard'">Pikro</PhotoViewerDisplayName>
+    <PhotoViewerDisplayName Condition="'$(PhotoViewerEdition)' == 'ai'">Pikro AI</PhotoViewerDisplayName>
+    <PhotoViewerDistributionName Condition="'$(PhotoViewerEdition)' == 'standard'">Pikro</PhotoViewerDistributionName>
+    <PhotoViewerDistributionName Condition="'$(PhotoViewerEdition)' == 'ai'">Pikro-AI</PhotoViewerDistributionName>
     <PhotoViewerEnableDino Condition="'$(PhotoViewerEdition)' == 'standard'">false</PhotoViewerEnableDino>
     <PhotoViewerEnableDino Condition="'$(PhotoViewerEdition)' == 'ai'">true</PhotoViewerEnableDino>
   </PropertyGroup>

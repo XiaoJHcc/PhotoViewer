@@ -17,7 +17,7 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidSettingsStorage : ISettingsStore
 {
-    private const string PreferenceName = "cc.xiaojh.PhotoViewer.Settings";
+    private const string PreferenceName = "cc.xiaojh.pikro.Settings";
     private const string SettingsKey = "settings_json";
     private const string CorruptBackupPrefix = SettingsKey + ".corrupt-";
     private const int MaximumCorruptBackups = 3;

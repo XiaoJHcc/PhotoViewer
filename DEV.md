@@ -26,7 +26,7 @@
 | **Check Windows Native (Standard / AI)** | 构建并运行对应版本的隔离冒烟，结束后自动关闭；失败退出码为 1。 |
 | **Check Windows Color (Standard / AI)** | 构建并运行对应版本的隔离色彩专项（真实 JPEG/HEIF/RAW、显示器 ICC、GPU 输出切换），报告 `color-checks.json`；不改系统显示配置，真屏/跨屏结论另验。 |
 
-两个产品各自使用 `PhotoViewer.Windows/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离。命令行构建、restore、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或非法值直接报错；直接构建或还原 `PhotoViewer.sln` 同样须显式传入该参数。Tasks 已带参数。两版只支持 `win-x64`，应用 ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，单实例键、激活目标和私有状态各自独立；设置、视图状态、三库、日志与缓存各自落在 `%LOCALAPPDATA%\PhotoViewer` / `%LOCALAPPDATA%\PhotoViewer AI`。显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；分发包文件名仍用 `PhotoViewer-AI`）。
+两个产品各自使用 `PhotoViewer.Windows/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离。命令行构建、restore、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或非法值直接报错；直接构建或还原 `PhotoViewer.sln` 同样须显式传入该参数。Tasks 已带参数。两版只支持 `win-x64`，应用 ID 分别为 `cc.xiaojh.pikro` / `cc.xiaojh.pikro.ai`，单实例键、激活目标和私有状态各自独立；设置、视图状态、三库、日志与缓存各自落在 `%LOCALAPPDATA%\Pikro` / `%LOCALAPPDATA%\Pikro AI`。显示名分别为 `Pikro` / `Pikro AI`（空格；分发包文件名仍用 `Pikro-AI`）。
 
 从仓库根直接打开图片或文件夹：
 
@@ -67,19 +67,19 @@ Release 正式构建不编译端内验收、性能探针与压测驱动：Releas
 | **Debug Android (Standard / AI)** | 构建、安装、启动对应版本，并打开 Logcat。 |
 | **Install Android (Standard / AI)** | 仅安装已有对应版本构建。 |
 
-两个产品各自使用 `PhotoViewer.Android/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或传入非法值时报错。ApplicationId 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两版可并存安装且沙盒各自独立、数据根各自落在沙盒 `files/PhotoViewer`；显示名分别为 `PhotoViewer` / `PhotoViewer AI`（空格；APK 文件名仍用 `PhotoViewer-AI`），只构建 `android-arm64`。
+两个产品各自使用 `PhotoViewer.Android/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失或传入非法值时报错。ApplicationId 分别为 `cc.xiaojh.pikro` / `cc.xiaojh.pikro.ai`，两版可并存安装且沙盒各自独立、数据根各自落在沙盒 `files/Pikro`；显示名分别为 `Pikro` / `Pikro AI`（空格；APK 文件名仍用 `Pikro-AI`），只构建 `android-arm64`。
 
 原生库产物在 `PhotoViewer.Android/NativeLibs/arm64-v8a/`：`PhotoViewer.Android/build-native-android-raw.sh` 生成 `libpvraw.so`（LibRaw 静态编入，附 `pvraw.txt` 与 LibRaw 许可证），`PhotoViewer.Android/build-native-android-hevc.sh` 生成 `libpvhevc.so`（仅 HEVC 解码的静态 FFmpeg，附 `pvhevc.txt` 与 FFmpeg 许可证），`PhotoViewer.Android/build-native-android-libheif.ps1` 生成 `libheif.so`（静态 `libde265` + 共享 `libheif`）；均已随仓入库。缺 `.so` 时对应路径自动回退（RAW 停用、HEIF 回落共享 libheif），不阻塞构建。
 
 运行 `storage` / `rating-perf` 时，构建 Debug 包需额外传 `-p:PhotoViewerAndroidStorageChecks=true`，以注册验收专用 Provider。产物和中间文件分别位于 `bin/<edition>/checks/`、`obj/<edition>/checks/`；该参数仅支持 Debug。
 
-原生验收夹具先推到 `/data/local/tmp`，再用 `run-as <实际ApplicationId>` 复制到对应应用的 `files/pv-fixtures`。启动组件的前半段是实际 ApplicationId，后半段 Java 类名固定为 `cc.xiaojh.PhotoViewer.AndroidBootstrapActivity`：
+原生验收夹具先推到 `/data/local/tmp`，再用 `run-as <实际ApplicationId>` 复制到对应应用的 `files/pv-fixtures`。启动组件的前半段是实际 ApplicationId，后半段 Java 类名固定为 `cc.xiaojh.pikro.AndroidBootstrapActivity`：
 
 ```bash
 # 标准版
-adb shell am start -n cc.xiaojh.PhotoViewer/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity --es pv-open @files/pv-fixtures --es pv-check main
+adb shell am start -n cc.xiaojh.pikro/cc.xiaojh.pikro.AndroidBootstrapActivity --es pv-open @files/pv-fixtures --es pv-check main
 # AI 版
-adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity --es pv-open @files/pv-fixtures --es pv-check main
+adb shell am start -n cc.xiaojh.pikro.ai/cc.xiaojh.pikro.AndroidBootstrapActivity --es pv-open @files/pv-fixtures --es pv-check main
 ```
 
 `pv-check` 入口统一为 `--es pv-check <mode>`，报告写应用内部 `files/PhotoViewer/android-checks-<mode>-<standard|ai>.txt`（首行 `PASS n / FAIL m`）；每轮先 `am force-stop`，设备需解锁且屏幕可见。模式：
@@ -101,14 +101,14 @@ adb shell am start -n cc.xiaojh.PhotoViewer.AI/cc.xiaojh.PhotoViewer.AndroidBoot
 | `pv-perf-probe-target=N`（`--ei`） | 探针代理长边，缺省为屏幕物理长边 × 2 |
 
 ```bash
-PKG=cc.xiaojh.PhotoViewer   # AI 版改为 cc.xiaojh.PhotoViewer.AI
-adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-perf-probe @files/pv-perf
-adb exec-out run-as "$PKG" cat files/PhotoViewer/perf-probe.txt
-adb shell am start -n "$PKG/cc.xiaojh.PhotoViewer.AndroidBootstrapActivity" --es pv-stress @files/pv-stress-hif --ei pv-stress-count 60 --es pv-stress-mode browse --ei pv-stress-seed 42 --ei pv-stress-think-ms 800
-adb exec-out run-as "$PKG" cat files/PhotoViewer/acceptance/stress/logs/stress-flip.jsonl
+PKG=cc.xiaojh.pikro   # AI 版改为 cc.xiaojh.pikro.ai
+adb shell am start -n "$PKG/cc.xiaojh.pikro.AndroidBootstrapActivity" --es pv-perf-probe @files/pv-perf
+adb exec-out run-as "$PKG" cat files/Pikro/perf-probe.txt
+adb shell am start -n "$PKG/cc.xiaojh.pikro.AndroidBootstrapActivity" --es pv-stress @files/pv-stress-hif --ei pv-stress-count 60 --es pv-stress-mode browse --ei pv-stress-seed 42 --ei pv-stress-think-ms 800
+adb exec-out run-as "$PKG" cat files/Pikro/acceptance/stress/logs/stress-flip.jsonl
 ```
 
-Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际ApplicationId>/files/PhotoViewer/` 取报告，真机需用可调试 Release。端内验收与性能探针只在 Debug 或带 `-p:PhotoViewerAcceptance=true` 的构建中编译，压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译，Release 包运行对应入口须显式加对应参数。
+Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际ApplicationId>/files/Pikro/` 取报告，真机需用可调试 Release。端内验收与性能探针只在 Debug 或带 `-p:PhotoViewerAcceptance=true` 的构建中编译，压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译，Release 包运行对应入口须显式加对应参数。
 
 ### macOS
 
@@ -116,10 +116,10 @@ Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际Appli
 |---|---|
 | **Debug Mac** | 构建、签名并启动标准版 `PhotoViewer.app`（不含 DINO/ONNX）。 |
 | **Run Mac** | 启动已有标准版构建，不重新编译。 |
-| **Debug Mac AI** | 构建、签名并启动 `PhotoViewer AI.app`，内置 DINO 模型与 ONNX Runtime。 |
+| **Debug Mac AI** | 构建、签名并启动 `Pikro AI.app`，内置 DINO 模型与 ONNX Runtime。 |
 | **Run Mac AI** | 启动已有 AI 版构建，不重新编译。 |
 
-两个产品各自使用 `PhotoViewer.Mac/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离 `bin/obj`，两版不复用还原资产与中间文件。命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录；上面的 Tasks 已带该参数。Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，不使用 `.Mac` 后缀。两版三库、日志与缓存各自落在 `~/Library/Application Support/PhotoViewer` / `~/Library/Application Support/PhotoViewer AI`，设置与视图状态走各自 Bundle ID 的偏好域。构建只改写 `obj/<edition>/…/Info.plist` 副本，仓库内的 `PhotoViewer.Mac/Info.plist` 保持原样。
+两个产品各自使用 `PhotoViewer.Mac/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离 `bin/obj`，两版不复用还原资产与中间文件。命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录；上面的 Tasks 已带该参数。Bundle ID 分别为 `cc.xiaojh.pikro` / `cc.xiaojh.pikro.ai`，不使用 `.Mac` 后缀。两版三库、日志与缓存各自落在 `~/Library/Application Support/Pikro` / `~/Library/Application Support/Pikro AI`，设置与视图状态走各自 Bundle ID 的偏好域。构建只改写 `obj/<edition>/…/Info.plist` 副本，仓库内的 `PhotoViewer.Mac/Info.plist` 保持原样。
 
 原生验收统一用 `--pv-native-smoke` 加一个套件参数，多数套件需要当前照片，启动时一并给照片或目录路径；从仓库根直接启动包内可执行文件，报告固定落 `artifacts/acceptance/native-p2-acceptance/`：
 
@@ -188,14 +188,14 @@ python3 Tools/generate-design-tokens.py --check   # 只校验是否最新
 | **Install iOS Stable (Standard / AI, Release)** | 安装 `release/ios-stable/<standard\|ai>/` 中归档的稳定应用。 |
 | **Refresh iOS Profile (Standard / AI)** | 通过 Xcode 分别续期两个产品的开发预配文件。 |
 
-两个产品各自使用 `PhotoViewer.iOS/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录。上面的 Tasks 已带该参数。`.app` 目录名与主执行文件在两端固定为 `PhotoViewer.iOS.app` / `PhotoViewer.iOS`，`CFBundleName` / `CFBundleDisplayName` 随变体为 `PhotoViewer` 或 `PhotoViewer AI`（空格；IPA 文件名仍用 `PhotoViewer-AI`），Bundle ID 分别为 `cc.xiaojh.PhotoViewer` / `cc.xiaojh.PhotoViewer.AI`，两个 App Store Connect App、签名资料和 TestFlight 轨道各自独立；两版数据根各自落在沙盒 `Documents/PhotoViewer`，随包身份隔离。
+两个产品各自使用 `PhotoViewer.iOS/bin/<standard|ai>/` 与 `obj/<standard|ai>/`，共享工程 `PhotoViewer/` 同样按版本隔离；命令行构建、运行与发布都必须显式传 `-p:PhotoViewerEdition=standard|ai`，缺失时构建直接报错，不走默认目录。上面的 Tasks 已带该参数。`.app` 目录名与主执行文件在两端固定为 `PhotoViewer.iOS.app` / `PhotoViewer.iOS`，`CFBundleName` / `CFBundleDisplayName` 随变体为 `Pikro` 或 `Pikro AI`（空格；IPA 文件名仍用 `Pikro-AI`），Bundle ID 分别为 `cc.xiaojh.pikro` / `cc.xiaojh.pikro.ai`，两个 App Store Connect App、签名资料和 TestFlight 轨道各自独立；两版数据根各自落在沙盒 `Documents/Pikro`，随包身份隔离。
 
 设备选项在 `.vscode/tasks.json` 的 `inputs[iosDevice]` 中维护。首次真机运行须在系统设置中信任开发者证书。
 
 程序化验收用 `simctl` / `devicectl` 传参启动；带任一 `--pv-*` 参数即隔离验收会话，不读写用户窗口偏好。模拟器（素材先拷进沙盒 `Documents/<目录>`，参数传同名相对路径）：
 
 ```bash
-xcrun simctl launch --console <udid> cc.xiaojh.PhotoViewer \
+xcrun simctl launch --console <udid> cc.xiaojh.pikro \
   --pv-open photo-fixtures --pv-native-photo-check photo-fixtures
 ```
 
@@ -231,7 +231,7 @@ cp Tools/RefreshIosProfile/Local.xcconfig.sample Tools/RefreshIosProfile/Local.x
 
 | 路径 | 内容 | 生命周期 |
 |---|---|---|
-| `release/packages/` | 历史与当前分发包，命名 `<PhotoViewer|PhotoViewer-AI>-<版本>-<平台后缀>.<msix/dmg/aab/apk/ipa/exe>` | 每个产品的每种发行载体一份，长期保留；未签名 APK 等中间产物不归档 |
+| `release/packages/` | 历史与当前分发包，命名 `<Pikro|Pikro-AI>-<版本>-<平台后缀>.<msix/dmg/aab/apk/ipa/exe>`（历史包继续接受 `PhotoViewer` 前缀） | 每个产品的每种发行载体一份，长期保留；未签名 APK 等中间产物不归档 |
 | `release/ios-stable/` | 最新 iOS 稳定安装源，按版本分目录：`<standard|ai>/PhotoViewer.iOS.app` | 每次 **Publish iOS IPA** 覆盖对应版本的目录 |
 | `release/testflight/` | 最近一次 TestFlight `.xcarchive`，按版本分目录：`<standard|ai>/<产品名>-<版本>-<构建号>.xcarchive` | 每次对应变体上传覆盖，各保留最新一份 |
 | `release/SHA256SUMS` | 分发包校验清单 | 每次发包后由 `check-release.py --write` 重写 |
@@ -256,7 +256,7 @@ bash Tools/clean-artifacts.sh            # 预览可清理项；加 --yes 执行
 
 应用图标源图固定为 `Assets/icon-transparent.png`（透明前景，至少 1024×1024）与 `Assets/icon-background.png`（纯 2D 背景图层，至少 512×512 正方形 PNG），生成时统一规范化至标准 sRGB（IEC 61966-2.1）并为所有 PNG 产物写入标准 `sRGB` chunk。透明前景生成 Windows ICO / MSIX 与 Android API 24–25 Legacy 图标；透明前景与纯 2D 背景分层组合生成 Android API 26+ 自适应图标（`mipmap-anydpi-v26/ic_launcher.xml` 及五档密度前景/2D 边界延展背景）和 macOS/iOS 26+ 共享分层图标包（`PhotoViewer.Apple/AppIcon.icon`，构建时由两端工程分别经 `actool` 编译进 `Assets.car`）。各发布脚本在构建前自动运行 `python3 Tools/generate-app-icons.py`，需要 Pillow 10.2 或更新版本（含 LittleCMS）。手动更新后可用 `python3 Tools/generate-app-icons.py --check` 校验全部产物。
 
-**产品名与打包命名**：用户可见的产品名标准版是 `PhotoViewer`、AI 版是 `PhotoViewer AI`（空格），用于窗口标题与菜单、macOS `.app` 目录名与 DMG 卷名、`CFBundleName` / `CFBundleDisplayName`、Android `android:label`、Windows 版本资源 `ProductName`；横线只出现在打包命名上——`release/packages/<PhotoViewer|PhotoViewer-AI>-<版本>-<平台后缀>`、Windows 程序集/EXE 名、TestFlight `.xcarchive` 名。`PhotoViewer-AI` 不得作为显示名重新出现在界面或包身份里。
+**产品名与打包命名**：用户可见的产品名标准版是 `Pikro`、AI 版是 `Pikro AI`（空格），用于窗口标题与菜单、macOS `.app` 目录名与 DMG 卷名、`CFBundleName` / `CFBundleDisplayName`、Android `android:label`、Windows 版本资源 `ProductName`；横线只出现在打包命名上——`release/packages/<Pikro|Pikro-AI>-<版本>-<平台后缀>`、Windows 程序集/EXE 名、TestFlight `.xcarchive` 名。`Pikro-AI` 不得作为显示名重新出现在界面或包身份里。
 
 Mac 采用 Developer ID 公证直发，不进入 Mac App Store。首次发布前在 Xcode 的 **Settings → Accounts → Manage Certificates** 创建带本机私钥的 **Developer ID Application** 证书，再把 App 专用密码存入本机钥匙串：
 
@@ -282,11 +282,11 @@ python3 Tools/check-mac-package.py --self-test    # 正反判定自检
 | **Publish Windows Packages (Release, Standard + AI / Standard / AI)** | 默认 `-Form both`：以 MSIX 为主发布形态，同时保留便携单文件 EXE；分别归档 `PhotoViewer[-AI]-<版本>-win-x64.msix` 与 `.exe`。正式 MSIX 必须签名，脚本按实际包核对身份、版本、架构、资源、AUMID 与分版能力资产。 |
 | **Publish Windows Packages (Local Check)** | 构建并扫描 MSIX 与便携 EXE，便携形态执行原生验收；产物留在 `artifacts/scratch/windows-local-publish/<standard\|ai>/`，不改正式归档。可用 `-Form msix|portable|both` 限定形态。 |
 | **Scan Windows Package (Self-Test)** | `Tools/check-windows-package.py --self-test`，验证 MSIX 与单文件 EXE 的身份、资源、架构及分版资产正反判定。 |
-| **Publish Android APK (Release, Standard + AI / Standard / AI)** | 构建、签名并扫描仅 arm64 的 APK，归档 `release/packages/PhotoViewer-<版本>-android-arm64.apk` 与 `PhotoViewer-AI-<版本>-android-arm64.apk`。命令行可用 `bash PhotoViewer.Android/publish-android-apk.sh --edition standard|ai|both`。 |
+| **Publish Android APK (Release, Standard + AI / Standard / AI)** | 构建、签名并扫描仅 arm64 的 APK，归档 `release/packages/Pikro-<版本>-android-arm64.apk` 与 `Pikro-AI-<版本>-android-arm64.apk`。命令行可用 `bash PhotoViewer.Android/publish-android-apk.sh --edition standard|ai|both`。 |
 | **Publish Android APK (Local Check)** | 构建两版并扫描实际 APK，产物留在 `artifacts/scratch/android-local-publish/`，不写正式归档；机器可读报告在 `artifacts/acceptance/android-editions/`。 |
-| **Publish Mac DMG (Release, Standard + AI)** | 默认依次构建标准版和 AI 版，核对 `.app` 身份与内容后以 Developer ID + Hardened Runtime 签名、公证并验证；分别归档 `release/packages/PhotoViewer-<版本>-mac-arm64.dmg` 与 `PhotoViewer-AI-<版本>-mac-arm64.dmg`。仅需单变体时运行 `bash PhotoViewer.Mac/publish.sh --edition standard` 或 `--edition ai`。 |
+| **Publish Mac DMG (Release, Standard + AI)** | 默认依次构建标准版和 AI 版，核对 `.app` 身份与内容后以 Developer ID + Hardened Runtime 签名、公证并验证；分别归档 `release/packages/Pikro-<版本>-mac-arm64.dmg` 与 `Pikro-AI-<版本>-mac-arm64.dmg`。仅需单变体时运行 `bash PhotoViewer.Mac/publish.sh --edition standard` 或 `--edition ai`。 |
 | **Publish Mac DMG (Local Adhoc Check)** | 只在本机验证：adhoc 构建、包扫描与 DMG 装载核对，产物留在 `artifacts/scratch/mac-local-dmg/`，不签名 Developer ID、不公证、不归档。 |
-| **Publish iOS IPA (Release, Standard + AI)** | 默认依次构建标准版和 AI 版，扫描实际 `.app` 后归档 `release/packages/PhotoViewer-<版本>-ios.ipa` 与 `PhotoViewer-AI-<版本>-ios.ipa`，稳定安装源分版本覆盖 `release/ios-stable/<standard\|ai>/PhotoViewer.iOS.app`。仅需单变体时运行 `bash PhotoViewer.iOS/publish.sh --edition standard` 或 `--edition ai`。 |
+| **Publish iOS IPA (Release, Standard + AI)** | 默认依次构建标准版和 AI 版，扫描实际 `.app` 后归档 `release/packages/Pikro-<版本>-ios.ipa` 与 `Pikro-AI-<版本>-ios.ipa`，稳定安装源分版本覆盖 `release/ios-stable/<standard\|ai>/PhotoViewer.iOS.app`。仅需单变体时运行 `bash PhotoViewer.iOS/publish.sh --edition standard` 或 `--edition ai`。 |
 | **Publish iOS IPA (Local Check)** | 只在本机验证：构建、扫描、生成本地直装 IPA 并核对签名，产物留在 `artifacts/scratch/ios-local-publish/`，不写 `release/packages` 与 `release/ios-stable`。 |
 | **Upload iOS TestFlight (Standard) / (AI)** | 一次只为明确的一个变体归档；`release/testflight/<standard\|ai>/` 各自保留最新归档。归档后自动执行检查，再按 `ExportOptions` 的 `destination=upload` 上传 App Store Connect。 |
 | **Archive iOS TestFlight (Local Only, Standard / AI)** | 分发签名归档 + 本地校验（archive + dSYM），不导出、不上传，供核对签名、entitlements 与能力条件符号。 |

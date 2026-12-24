@@ -136,7 +136,7 @@ if ($keyPass.Length -lt 6) {
 # 4. 生成 Keystore
 # ──────────────────────────────────────────────────────────────
 
-$dname = 'CN=PhotoViewer, O=cc.xiaojh, C=CN'
+$dname = 'CN=Pikro, O=cc.xiaojh, C=CN'
 
 Write-Host ''
 Write-Host '[签名配置] 正在生成 Keystore...'

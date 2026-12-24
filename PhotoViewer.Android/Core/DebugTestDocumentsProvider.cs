@@ -23,7 +23,7 @@ namespace PhotoViewer.Android.Core;
 #if DEBUG && PHOTOVIEWER_ANDROID_STORAGE_CHECKS
 [ContentProvider(
     new[] { DebugTestDocumentsProvider.TestAuthorityPlaceholder },
-    Name = "cc.xiaojh.PhotoViewer.Core.DebugTestDocumentsProvider",
+    Name = "cc.xiaojh.pikro.Core.DebugTestDocumentsProvider",
     // DocumentsProvider.attachInfo 强制 exported=true + grantUriPermissions + MANAGE_DOCUMENTS 保护；
     // 同 UID 访问不受该权限限制，因此只有本应用与系统 DocumentsUI 能读写这棵测试树。
     Exported = true,
@@ -550,7 +550,7 @@ public sealed class DebugTestDocumentsProvider : DocumentsProvider
 #if DEBUG && PHOTOVIEWER_ANDROID_STORAGE_CHECKS
 [ContentProvider(
     new[] { DebugTestMediaProvider.TestAuthorityPlaceholder },
-    Name = "cc.xiaojh.PhotoViewer.Core.DebugTestMediaProvider",
+    Name = "cc.xiaojh.pikro.Core.DebugTestMediaProvider",
     Exported = false)]
 #endif
 public sealed class DebugTestMediaProvider : ContentProvider

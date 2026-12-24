@@ -11,7 +11,7 @@
 ## 2. 构建开关、分版隔离与友元程序集
 
 - **强制版别入参**：`PhotoViewerEdition` 必须显式传入 `standard` 或 `ai`（由头工程与工具工程 `ProjectReference` 的 `AdditionalProperties` 或 CLI `-p:` 透传），无隐式默认值（`_RequireExplicitEdition` 构建期校验）。
-- **版别产物派生**：[../Directory.Build.props](../Directory.Build.props) 按 `PhotoViewerEdition` 派生产品键（`photoviewer.standard` / `photoviewer.ai`）、包名、显示名、分版产物目录（`bin/<edition>/`、`obj/<edition>/`）与独立应用数据根（`ARCH-06`、`ARCH-08`）。
+- **版别产物派生**：[../Directory.Build.props](../Directory.Build.props) 按 `PhotoViewerEdition` 派生产品键（`pikro.standard` / `pikro.ai`）、包名、显示名、分版产物目录（`bin/<edition>/`、`obj/<edition>/`）与独立应用数据根（`ARCH-06`、`ARCH-08`）。
 - **AI 版（`ai`）**：定义编译符号 `PHOTOVIEWER_DINO`，额外引入 `Microsoft.ML.OnnxRuntime.Managed` 与 `MathNet.Numerics`；完整编译 DINO 提取、相似聚类与诊断类型。
 - **标准版（`standard`）**：保留 CV 分析、直方图、指纹分组与抖动徽标；不引入 ONNX/MathNet 包，并在编译期排除以下 10 个 DINO / 相似源文件（`ARCH-05`）：
   - `Core/AI/`: `DinoFeatureCache.cs`、`DinoFeatureExtractor.cs`、`DinoModelResources.cs`、`FolderFeatureIndexer.cs`、`FolderFeatureIndexSession.cs`、`PatchHeatmap.cs`、`SimilarityService.cs`

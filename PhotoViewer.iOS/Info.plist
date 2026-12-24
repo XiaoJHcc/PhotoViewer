@@ -10,7 +10,7 @@
 		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>PhotoViewer</string>
+	<string>Pikro</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -59,7 +59,7 @@
 		</dict>
 	</dict>
 	<key>CFBundleIdentifier</key>
-	<string>cc.xiaojh.PhotoViewer</string>
+	<string>cc.xiaojh.pikro</string>
 	<!-- 版本号与构建号由 Directory.Build.props 在构建时写入 obj/<edition>/Info.plist 副本。 -->
 	<key>CFBundleShortVersionString</key>
 	<string>0.0.0</string>

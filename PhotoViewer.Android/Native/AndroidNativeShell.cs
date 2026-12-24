@@ -153,7 +153,7 @@ public static class AndroidNativeShell
             foreach (char c in profile)
                 sanitized.Append(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_');
             profile = sanitized.Length == 0 ? "check" : sanitized.ToString();
-            rootOverride = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer", "acceptance", profile);
+            rootOverride = Path.Combine(activity.FilesDir!.AbsolutePath, "Pikro", "acceptance", profile);
         }
 #endif
 
@@ -306,7 +306,7 @@ public static class AndroidNativeShell
     /// <returns>占位视图。</returns>
     private static View RunPerfProbe(Activity activity, string folder, int targetOverride)
     {
-        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer");
+        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "Pikro");
         var reportPath = Path.Combine(reportDirectory, "perf-probe.txt");
         var metrics = activity.Resources?.DisplayMetrics;
         var displayLongEdge = metrics == null ? 1080 : Math.Max(metrics.WidthPixels, metrics.HeightPixels);

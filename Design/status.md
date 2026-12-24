@@ -255,9 +255,9 @@
 | EDITION-03 | 程序化通过；独立开关、当前照片只读基线、增强与缺失回退、部分失败重试/成功侧复用及切图隔离；DINO-only 比例不依赖 CV | 程序化通过；四组合真实出图、独立开关通知路由、DINO 失败不影响 CV；增强/取消与只读库回归通过 | 程序化通过；独立 DINO/CV 四组合、增强与未提取门控；成功出图后切图清除旧位图/矢量场，占位实际可见 | 程序化通过；独立设置接线与共享四组合契约、DINO 故障不影响 CV、标准版只算 CV |
 | EDITION-04 | 程序化通过；标准版三瓦片、无 EXIF 回退与取消生命周期；P3/F16/旋转输入与显示方向 sRGB8 参考逐像素一致 | 程序化通过；标准版三瓦片 CV 诊断、独立参考对拍、无 EXIF 回列表与关闭取消；AI 五瓦片保留 | 程序化通过；标准版三瓦片 CV 显式现算/共享准星/关闭取消，无 EXIF 回诊断；AI 五瓦片保留 | 程序化通过；标准版三瓦片 CV 诊断实际出图与取消，AI 五瓦片保留 |
 | EDITION-05 | 程序化通过（共享 Core）；分析栏原图 CV 回退写 `cv_grid` 并重判抖徽标，标准版保留既有 CLS/patch/CV 数据、不派生 DINO；原生分析栏与双版往返待验 | 程序化通过（共享 Core）；原图 CV 回退写库与标准版数据保留已覆盖；设备分析栏与双版往返待验 | 程序化通过（共享 Core）；原图 CV 回退写库与标准版数据保留已覆盖；Windows 原生分析栏与双版往返待验 | 程序化通过（共享 Core）；原图 CV 回退写库与标准版数据保留已覆盖，标准版无后台批量写库；设备分析栏与库故障呈现待验 |
-| EDITION-06 | 程序化通过（共享 Core）；桌面按产品键派生 `PhotoViewer` / `PhotoViewer AI` 数据根，偏好域按 Bundle ID 隔离；按产品键数据根的原生实跑待验 | 程序化通过（共享 Core）；两版各自沙盒 `Documents/PhotoViewer`，Bundle ID 与偏好域独立；模拟器双包并存已验证，逐类数据隔离真机复核待验 | 程序化通过（共享 Core）；数据根按产品键落在 `%LOCALAPPDATA%\PhotoViewer` 与 `PhotoViewer AI`，单实例键与日志/状态目录独立；双版同时安装运行待验 | 程序化通过（共享 Core）；两版各自沙盒 `files/PhotoViewer` 与按包派生 authority；真机双版共存待验 |
+| EDITION-06 | 程序化通过（共享 Core）；桌面按产品键派生 `Pikro` / `Pikro AI` 数据根，偏好域按 Bundle ID 隔离；按产品键数据根的原生实跑待验 | 程序化通过（共享 Core）；两版各自沙盒 `Documents/Pikro`，Bundle ID 与偏好域独立；模拟器双包并存已验证，逐类数据隔离真机复核待验 | 程序化通过（共享 Core）；数据根按产品键落在 `%LOCALAPPDATA%\Pikro` 与 `Pikro AI`，单实例键与日志/状态目录独立；双版同时安装运行待验 | 程序化通过（共享 Core）；两版各自沙盒 `files/Pikro` 与按包派生 authority；真机双版共存待验 |
 | EDITION-07 | 双版实包与本地 adhoc DMG 扫描通过，两版同时运行通过；Developer ID、公证、更新/卸载和数据隔离未验 | 双版模拟器实包扫描、一次性模拟器并存安装与同时运行通过；真机、分发签名、TestFlight、更新/卸载未验 | EXE 45 项 + MSIX 21 项扫描自检及两版类型检查通过；真实 MSIX 打包签名、安装、双开、更新/卸载未验 | 27 项扫描自检及双 Debug APK 实包身份/authority/ABI 通过；真机并存、更新/卸载与正式归档未验 |
-| EDITION-08 | `cc.xiaojh.PhotoViewer` / `.AI` 实包确认，无 `.Mac`；正式签名发布待验 | 双 Bundle ID 实包确认；外部 App ID、双描述文件与 App Store Connect 记录待执行 | 双 MSIX 清单、PFN/AUMID 与单实例键静态确认；真实 Package Family 安装注册待验 | 双 ApplicationId 与组件 authority 实包确认；Play/AAB 渠道未实施、未验 |
+| EDITION-08 | `cc.xiaojh.pikro` / `.ai` 实包确认，无 `.Mac`；正式签名发布待验 | 双 Bundle ID 实包确认；外部 App ID、双描述文件与 App Store Connect 记录待执行 | 双 MSIX 清单、PFN/AUMID 与单实例键静态确认；真实 Package Family 安装注册待验 | 双 ApplicationId 与组件 authority 实包确认；Play/AAB 渠道未实施、未验 |
 
 ## copy
 

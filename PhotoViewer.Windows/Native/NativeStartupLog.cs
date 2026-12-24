@@ -9,7 +9,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 原生壳启动期诊断：把启动/未处理异常落盘到数据根私有日志目录
-/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\logs\native-startup.log</c>。
+/// <c>%LOCALAPPDATA%\{Pikro|Pikro AI}\logs\native-startup.log</c>。
 /// WinUI 的原生启动失败会以 stowed exception(0xC000027B)结束进程且无控制台输出，
 /// 没有这份日志就无法区分"起不来"与"起来后崩"。
 /// </summary>

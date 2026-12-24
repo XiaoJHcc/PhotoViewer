@@ -41,7 +41,7 @@ internal static class StringCatalogChecks
                 StringCatalog.ApplyAutoSpacing("超过1600%的限制", "zh-CN"));
             c.Equal("ThinSpace 不在全角标点与英数间多插空格", "无法打开：IMG_0001.HIF（文件损坏）",
                 Strings.Pattern.FailureTargetReason(Strings.Action.OpenFile, "IMG_0001.HIF", "文件损坏"));
-            c.Equal("ThinSpace 不影响纯英文产品名", "PhotoViewer AI", Strings.App.NameAi);
+            c.Equal("ThinSpace 不影响纯英文产品名", "Pikro AI", Strings.App.NameAi);
             c.Equal("非中文语言不应用中文光学间距", "12张",
                 StringCatalog.ApplyAutoSpacing("12张", "en-US"));
 

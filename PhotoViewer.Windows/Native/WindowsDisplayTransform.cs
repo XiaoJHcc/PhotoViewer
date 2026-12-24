@@ -150,7 +150,7 @@ internal sealed partial class WindowsDisplayTransform
         (string Name, byte[] Data)[] tags =
         [
             ("desc", DescriptionTag("PhotoViewer wide gamut LUT input")),
-            ("cprt", TextTag("PhotoViewer")),
+            ("cprt", TextTag("Pikro")),
             ("wtpt", XyzTag(0.9642, 1, 0.8249)),
             ("rXYZ", XyzTag(WideToXyz[0], WideToXyz[3], WideToXyz[6])),
             ("gXYZ", XyzTag(WideToXyz[1], WideToXyz[4], WideToXyz[7])),

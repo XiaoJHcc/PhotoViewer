@@ -34,8 +34,8 @@
     <PropertyGroup>
         <PhotoViewerDinoEnabled Condition="'$(PhotoViewerEdition)' == 'ai'">true</PhotoViewerDinoEnabled>
         <PhotoViewerDinoEnabled Condition="'$(PhotoViewerEdition)' != 'ai'">false</PhotoViewerDinoEnabled>
-        <PhotoViewerApplicationId Condition="'$(PhotoViewerEdition)' == 'ai'">PhotoViewerAI</PhotoViewerApplicationId>
-        <PhotoViewerApplicationId Condition="'$(PhotoViewerEdition)' != 'ai'">PhotoViewer</PhotoViewerApplicationId>
+        <PhotoViewerApplicationId Condition="'$(PhotoViewerEdition)' == 'ai'">PikroAI</PhotoViewerApplicationId>
+        <PhotoViewerApplicationId Condition="'$(PhotoViewerEdition)' != 'ai'">Pikro</PhotoViewerApplicationId>
         <PhotoViewerPackageVersion Condition="'$(PhotoViewerPackageVersion)' == ''">$(AppVersion).0</PhotoViewerPackageVersion>
         <PhotoViewerPackagePublisher Condition="'$(PhotoViewerPackagePublisher)' == ''">CN=xiaojh.cc</PhotoViewerPackagePublisher>
         <PhotoViewerFileAssociationName Condition="'$(PhotoViewerFileAssociationName)' == ''">$(PhotoViewerProductId).image</PhotoViewerFileAssociationName>

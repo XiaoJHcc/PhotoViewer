@@ -1,8 +1,8 @@
 {
   "locale": "en-US",
   "strings": {
-    "app.name.standard": "PhotoViewer",
-    "app.name.ai": "PhotoViewer AI",
+    "app.name.standard": "Pikro",
+    "app.name.ai": "Pikro AI",
     "pattern.failure.target": "{action}: {target}",
     "pattern.failure.targetReason": "{action}: {target} ({reason})",
     "pattern.failure.targetAdvice": "{action}: {target}; {advice}",

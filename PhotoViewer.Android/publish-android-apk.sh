@@ -3,12 +3,12 @@
 # 用法：bash PhotoViewer.Android/publish-android-apk.sh [--edition standard|ai|both] [--local]
 #
 # 两个发行版是并列产品，同机并存、各自沙盒（包身份唯一来源：根 Directory.Build.props）：
-#   standard  PhotoViewer     cc.xiaojh.PhotoViewer      无 DINO 模型 / ONNX Runtime / 许可证
-#   ai        PhotoViewer AI  cc.xiaojh.PhotoViewer.AI   内置 DINOv3 模型、ONNX Runtime 与许可证
-# 显示名（android:label）用空格；分发包文件名用横线（PhotoViewer-AI）。
+#   standard  Pikro     cc.xiaojh.pikro      无 DINO 模型 / ONNX Runtime / 许可证
+#   ai        Pikro AI  cc.xiaojh.pikro.ai   内置 DINOv3 模型、ONNX Runtime 与许可证
+# 显示名（android:label）用空格；分发包文件名用横线（Pikro-AI）。
 # 只发 arm64-v8a，APK 不得含 x86_64 / armeabi-v7a。
 #
-# 正式发布写 release/packages/<PhotoViewer|PhotoViewer-AI>-<AppVersion>-android-arm64.apk；
+# 正式发布写 release/packages/<Pikro|Pikro-AI>-<AppVersion>-android-arm64.apk；
 # --local 只做本机验证，产物落 artifacts/scratch/android-local-publish/，不写 release/。
 # --edition 默认 both。版本号、构建号与产品身份唯一来源是根 Directory.Build.props。
 # 构建与还原都显式传 -p:PhotoViewerEdition=standard|ai，两版 bin/obj 按 edition 隔离。

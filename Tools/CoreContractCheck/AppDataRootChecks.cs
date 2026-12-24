@@ -27,8 +27,8 @@ internal static class AppDataRootChecks
         var aiDesktop = AppDataRootLayout.Resolve(
             AppDataRootProductKeys.Ai, baseDirectory, AppDataRootProfile.Desktop);
 
-        c.Equal("桌面标准版数据根", Path.Combine(baseDirectory, "PhotoViewer"), standardDesktop.Root);
-        c.Equal("桌面 AI 版数据根", Path.Combine(baseDirectory, "PhotoViewer AI"), aiDesktop.Root);
+        c.Equal("桌面标准版数据根", Path.Combine(baseDirectory, "Pikro"), standardDesktop.Root);
+        c.Equal("桌面 AI 版数据根", Path.Combine(baseDirectory, "Pikro AI"), aiDesktop.Root);
         c.True("桌面双版数据根互不重叠", !IsUnder(aiDesktop.Root, standardDesktop.Root)
             && !IsUnder(standardDesktop.Root, aiDesktop.Root));
         c.Equal("桌面标准版设置文件", Path.Combine(standardDesktop.Root, "settings.json"), standardDesktop.SettingsFilePath);
@@ -53,7 +53,7 @@ internal static class AppDataRootChecks
             AppDataRootProductKeys.Standard, baseDirectory, AppDataRootProfile.Mobile);
         var aiMobile = AppDataRootLayout.Resolve(
             AppDataRootProductKeys.Ai, baseDirectory, AppDataRootProfile.Mobile);
-        c.Equal("移动端沙盒内统一目录", Path.Combine(baseDirectory, "PhotoViewer"), standardMobile.Root);
+        c.Equal("移动端沙盒内统一目录", Path.Combine(baseDirectory, "Pikro"), standardMobile.Root);
         c.Equal("移动端 AI 版沙盒内目录", standardMobile.Root, aiMobile.Root);
 
         string overrideRoot = Path.Combine(root, "override-root");
@@ -79,8 +79,8 @@ internal static class AppDataRootChecks
         c.True("不可写数据根探针失败", !probe.Writable, probe.Reason ?? "探针未失败");
         c.Equal("不可写数据根保持原路径", blockedRoot, blockedLayout.Root);
         c.True("不可写数据根不回退到产品目录",
-            !Directory.Exists(Path.Combine(baseDirectory, "PhotoViewer AI"))
-            && !Directory.Exists(Path.Combine(baseDirectory, "PhotoViewer")));
+            !Directory.Exists(Path.Combine(baseDirectory, "Pikro AI"))
+            && !Directory.Exists(Path.Combine(baseDirectory, "Pikro")));
 
         VerifyReadOnlyWriteGuard(c, root);
         VerifyFingerprint(c);
@@ -207,8 +207,8 @@ internal static class AppDataRootChecks
             failures.Add("默认特征库写入异常类型不符：" + exception.GetType().Name);
         }
 
-        if (Directory.Exists(Path.Combine(baseDirectory, "PhotoViewer"))
-            || Directory.Exists(Path.Combine(baseDirectory, "PhotoViewer AI")))
+        if (Directory.Exists(Path.Combine(baseDirectory, "Pikro"))
+            || Directory.Exists(Path.Combine(baseDirectory, "Pikro AI")))
             failures.Add("只读根回退创建了产品目录");
 
         foreach (string failure in failures) Console.WriteLine("FAIL " + failure);

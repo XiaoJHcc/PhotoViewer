@@ -4,7 +4,7 @@
 用法：
   python3 Tools/check-android-package.py <app.apk> --edition standard|ai --output <报告.json>
         [--version 0.9.0] [--build-number 90]
-        [--package-id cc.xiaojh.PhotoViewer] [--display-name PhotoViewer] [--channel direct]
+        [--package-id cc.xiaojh.pikro] [--display-name Pikro] [--channel direct]
   python3 Tools/check-android-package.py --self-test
 
 只做本地文件检查：不联网、不解密签名凭据、不安装到设备。
@@ -60,17 +60,17 @@ EDITIONS = ("standard", "ai")
 # 方案 §2 固定的产品身份；根 Directory.Build.props 是唯一来源，这里是读取失败时的兜底。
 CANONICAL_IDENTITY = {
     "standard": {
-        "PhotoViewerProductId": "photoviewer.standard",
-        "PhotoViewerPackageId": "cc.xiaojh.PhotoViewer",
-        "PhotoViewerDisplayName": "PhotoViewer",
-        "PhotoViewerDistributionName": "PhotoViewer",
+        "PhotoViewerProductId": "pikro.standard",
+        "PhotoViewerPackageId": "cc.xiaojh.pikro",
+        "PhotoViewerDisplayName": "Pikro",
+        "PhotoViewerDistributionName": "Pikro",
         "PhotoViewerEnableDino": "false",
     },
     "ai": {
-        "PhotoViewerProductId": "photoviewer.ai",
-        "PhotoViewerPackageId": "cc.xiaojh.PhotoViewer.AI",
-        "PhotoViewerDisplayName": "PhotoViewer AI",
-        "PhotoViewerDistributionName": "PhotoViewer-AI",
+        "PhotoViewerProductId": "pikro.ai",
+        "PhotoViewerPackageId": "cc.xiaojh.pikro.ai",
+        "PhotoViewerDisplayName": "Pikro AI",
+        "PhotoViewerDistributionName": "Pikro-AI",
         "PhotoViewerEnableDino": "true",
     },
 }
@@ -1056,8 +1056,8 @@ def self_test() -> int:
                 )
     if PACKAGE_IDS["standard"] == PACKAGE_IDS["ai"]:
         failures.append("标准版与 AI 版的包名相同，无法同机并存")
-    if PRODUCT_NAMES["ai"] != "PhotoViewer AI":
-        failures.append(f"AI 版显示名应为 PhotoViewer AI，实际 {PRODUCT_NAMES['ai']}")
+    if PRODUCT_NAMES["ai"] != "Pikro AI":
+        failures.append(f"AI 版显示名应为 Pikro AI，实际 {PRODUCT_NAMES['ai']}")
     for edition in EDITIONS:
         if PACKAGE_IDS[edition] != CANONICAL_IDENTITY[edition]["PhotoViewerPackageId"]:
             failures.append(f"{edition} 包名与方案身份不符：{PACKAGE_IDS[edition]}")
@@ -1163,14 +1163,14 @@ def self_test() -> int:
             "普通 Debug 误带验收 DocumentsProvider 失败",
             apk("standard-acceptance-provider",
                 authorities=[PACKAGE_IDS["standard"] + ".debug.storage"],
-                provider_class="cc.xiaojh.PhotoViewer.Core.DebugTestDocumentsProvider"),
+                provider_class="cc.xiaojh.pikro.Core.DebugTestDocumentsProvider"),
             "standard", False, "验收专用 Provider",
         ))
         cases.append((
             "验收类名换 authority 也失败",
             apk("standard-acceptance-class",
                 authorities=[PACKAGE_IDS["standard"] + ".selfcheck"],
-                provider_class="cc.xiaojh.PhotoViewer.Core.DebugTestDocumentsProvider"),
+                provider_class="cc.xiaojh.pikro.Core.DebugTestDocumentsProvider"),
             "standard", False, "验收专用 Provider",
         ))
         cases.append((
@@ -1207,7 +1207,7 @@ def self_test() -> int:
             "AI 版误带验收媒体 Provider 失败",
             apk("ai-acceptance-media", edition="ai", extra=ai_extra,
                 authorities=[PACKAGE_IDS["ai"] + ".debug.media"],
-                provider_class="cc.xiaojh.PhotoViewer.Core.DebugTestMediaProvider"),
+                provider_class="cc.xiaojh.pikro.Core.DebugTestMediaProvider"),
             "ai", False, "验收专用 Provider",
         ))
 

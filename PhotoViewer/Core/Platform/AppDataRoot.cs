@@ -10,15 +10,15 @@ public enum AppDataRootProfile
     /// <summary>Windows / macOS：同一系统用户目录下按产品键派生独立目录。</summary>
     Desktop,
 
-    /// <summary>iOS / Android：应用沙盒已按包身份隔离，产品共用沙盒内 <c>PhotoViewer</c> 子目录。</summary>
+    /// <summary>iOS / Android：应用沙盒已按包身份隔离，产品共用沙盒内 <c>Pikro</c> 子目录。</summary>
     Mobile,
 }
 
 /// <summary>EDITION-08 内部产品键。</summary>
 public static class AppDataRootProductKeys
 {
-    public const string Standard = "photoviewer.standard";
-    public const string Ai = "photoviewer.ai";
+    public const string Standard = "pikro.standard";
+    public const string Ai = "pikro.ai";
 }
 
 /// <summary>
@@ -27,14 +27,14 @@ public static class AppDataRootProductKeys
 /// </summary>
 public sealed record AppDataRootLayout
 {
-    /// <summary>桌面端标准版目录名；与既有安装路径一致。</summary>
-    public const string DesktopStandardDirectoryName = "PhotoViewer";
+    /// <summary>桌面端标准版目录名；与产品显示名一致。</summary>
+    public const string DesktopStandardDirectoryName = "Pikro";
 
-    /// <summary>桌面端 AI 版目录名；与 Windows 显示名一致。</summary>
-    public const string DesktopAiDirectoryName = "PhotoViewer AI";
+    /// <summary>桌面端 AI 版目录名；与产品显示名一致。</summary>
+    public const string DesktopAiDirectoryName = "Pikro AI";
 
     /// <summary>移动端沙盒内目录名；两版各自沙盒内沿用同一用户路径。</summary>
-    public const string MobileDirectoryName = "PhotoViewer";
+    public const string MobileDirectoryName = "Pikro";
 
     private AppDataRootLayout(string productKey, AppDataRootProfile profile, string root)
     {

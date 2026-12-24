@@ -4,7 +4,7 @@
 # dSYM 符号材料、App Store 图标，并调用 Tools/check-ios-package.py 按发行版本扫描
 # 实际 .app（standard 不得有模型/ORT，ai 必须有固定模型、许可证与 ONNX Runtime 静态
 # 符号）。Bundle ID 是身份权威：由实际 ID 反查 edition（standard
-# cc.xiaojh.PhotoViewer / ai cc.xiaojh.PhotoViewer.AI），再与 --edition 和显示名交叉
+# cc.xiaojh.pikro / ai cc.xiaojh.pikro.ai），再与 --edition 和显示名交叉
 # 核对。只读检查，不上传、不签名、不修改任何产物。
 set -euo pipefail
 
@@ -100,7 +100,7 @@ DISPLAY_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "${APP_PATH}/In
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${APP_PATH}/Info.plist")" == "${BUILD}" ]] || fail "CFBundleVersion 不是 ${BUILD}"
 
 if [[ "${ARCHIVE_PATH}" == *"/release/testflight/"* ]]; then
-    # 归档目录属于打包产物，文件名继续用 PhotoViewer-AI。
+    # 归档目录属于打包产物，文件名继续用 Pikro-AI。
     EXPECTED_NAME="${PACKAGE_PRODUCT}-${VERSION}-${BUILD}.xcarchive"
     [[ "$(basename "${ARCHIVE_PATH}")" == "${EXPECTED_NAME}" ]] \
         || fail "归档目录名应为 ${EXPECTED_NAME}，实际 $(basename "${ARCHIVE_PATH}")"

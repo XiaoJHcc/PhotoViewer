@@ -6,7 +6,7 @@
      随实际 ApplicationId 变化，标准版与 AI 版可同机并存。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<application>
-		<provider android:name="cc.xiaojh.PhotoViewer.Core.DebugTestDocumentsProvider">
+		<provider android:name="cc.xiaojh.pikro.Core.DebugTestDocumentsProvider">
 			<intent-filter>
 				<action android:name="android.content.action.DOCUMENTS_PROVIDER" />
 			</intent-filter>

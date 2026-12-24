@@ -67,7 +67,7 @@ internal static class iOSNativeAnalysisCheck
     private static async Task RunAsync(iOSNativeRootViewController root, PhotoLoadSession session, string directory)
     {
         var lines = new List<string>();
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-analysis-checks.txt");
         try

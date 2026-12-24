@@ -775,7 +775,7 @@ internal static partial class AndroidNativeChecks
         report.AppendLine($"Android native checks edition={AndroidAppCapabilities.EditionName} mode={_mode} {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         report.AppendLine($"PASS {_passed} / FAIL {_failed}");
         foreach (var line in Lines) report.AppendLine(line);
-        var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "PhotoViewer");
+        var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "Pikro");
         Directory.CreateDirectory(directory);
         // EDITION-07：报告名带发行版，标准版与 AI 版在同一设备上互不覆盖。
         File.WriteAllText(IOPath.Combine(directory,

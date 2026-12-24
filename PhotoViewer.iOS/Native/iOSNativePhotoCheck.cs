@@ -60,7 +60,7 @@ internal static class iOSNativePhotoCheck
     {
         var lines = new List<string>();
         string output = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-photo-checks.txt");
         try

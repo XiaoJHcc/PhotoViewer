@@ -2,7 +2,7 @@
 """校验 release/ 只含分发包与打包过程产物，并生成 SHA256SUMS。
 
 release/ 允许的顶层内容：
-  packages/    分发包（历史与当前），文件名 <PhotoViewer|PhotoViewer-AI>-<版本>-<平台后缀>.<dmg|apk|aab|ipa|exe|msix>
+  packages/    分发包（历史与当前），文件名 <Pikro|Pikro-AI>-<版本>-<平台后缀>.<dmg|apk|aab|ipa|exe|msix>（历史包继续接受 PhotoViewer / PhotoViewer-AI）
   ios-stable/  最新 iOS 稳定安装源：<standard|ai>/PhotoViewer.iOS.app（旧布局为顶层 PhotoViewer.iOS.app）
   testflight/  最近一次 TestFlight 归档：<standard|ai>/*.xcarchive（旧布局为顶层单个 .xcarchive）
   SHA256SUMS   分发包校验清单
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASE = ROOT / "release"
 
 PACKAGE_EXTENSIONS = {".dmg", ".apk", ".aab", ".ipa", ".exe", ".msix"}
-PACKAGE_NAME = re.compile(r"^(PhotoViewer(?:-AI)?)-(\d+\.\d+\.\d+)-(.+)\.(dmg|apk|aab|ipa|exe|msix)$")
+PACKAGE_NAME = re.compile(r"^((?:Pikro|PhotoViewer)(?:-AI)?)-(\d+\.\d+\.\d+)-(.+)\.(dmg|apk|aab|ipa|exe|msix)$")
 ALLOWED_TOP_DIRS = {"packages", "ios-stable", "testflight"}
 ALLOWED_TOP_FILES = {"SHA256SUMS", "README.md"}
 IOS_STABLE_ALLOWED = {"PhotoViewer.iOS.app"}
@@ -198,7 +198,7 @@ def main() -> int:
                 continue
             match = PACKAGE_NAME.match(entry.name)
             if not match:
-                errors.append(f"release/packages/{entry.name} 命名不符合 <PhotoViewer|PhotoViewer-AI>-<版本>-<平台后缀>")
+                errors.append(f"release/packages/{entry.name} 命名不符合 <Pikro|Pikro-AI>-<版本>-<平台后缀>")
                 continue
             if entry.name.endswith("-android.apk"):
                 errors.append(f"release/packages/{entry.name} 是未签名 APK；只归档 -android-signed.apk")
@@ -259,7 +259,7 @@ def main() -> int:
             history.append(package)
 
     if current_version:
-        for product in ("PhotoViewer", "PhotoViewer-AI"):
+        for product in ("Pikro", "Pikro-AI"):
             if (product, current_version, "mac-arm64") not in seen:
                 warnings.append(
                     f"当前版本 {current_version} 尚无 {product}-{current_version}-mac-arm64.dmg"
@@ -299,7 +299,7 @@ def main() -> int:
 
     if current_version:
         print(f"\n当前版本 {current_version} 发布矩阵")
-        variants = ("PhotoViewer", "PhotoViewer-AI")
+        variants = ("Pikro", "Pikro-AI")
         for platform in ("win-x64", "mac-arm64", "android-arm64", "ios"):
             cells = []
             for product in variants:

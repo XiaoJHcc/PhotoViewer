@@ -3,7 +3,7 @@
         <OutputType>Exe</OutputType>
         <TargetFramework>net10.0-ios</TargetFramework>
         <!-- 身份只消费根 Directory.Build.props 的 edition 映射：显示名用空格，
-             分发包文件名用 PhotoViewer / PhotoViewer-AI，Bundle ID 用规范应用 ID。 -->
+             分发包文件名用 Pikro / Pikro-AI，Bundle ID 用规范应用 ID。 -->
         <ApplicationTitle>$(PhotoViewerDisplayName)</ApplicationTitle>
         <!-- DINO 编译能力由 edition 派生：标准版不编译，AI 版内置模型与推理依赖。 -->
         <DefineConstants Condition="'$(PhotoViewerEdition)' == 'ai'">$(DefineConstants);PHOTOVIEWER_DINO</DefineConstants>
@@ -157,6 +157,6 @@
             BeforeTargets="Restore;PrepareForBuild"
             Condition="'$(DesignTimeBuild)' != 'true'">
         <Error Condition="'$(PhotoViewerEditionExplicit)' != 'true' Or '$(PhotoViewerPackageId)' == ''"
-               Text="构建 PhotoViewer.iOS 必须显式指定发行版本：-p:PhotoViewerEdition=standard（PhotoViewer / cc.xiaojh.PhotoViewer）或 -p:PhotoViewerEdition=ai（PhotoViewer AI / cc.xiaojh.PhotoViewer.AI）。产品身份只在根 Directory.Build.props 派生；PhotoViewerEnableDino 不再是构建输入。运行命令见 DEV.md 的 Tasks 或 PhotoViewer.iOS/publish.sh。" />
+               Text="构建 PhotoViewer.iOS 必须显式指定发行版本：-p:PhotoViewerEdition=standard（Pikro / cc.xiaojh.pikro）或 -p:PhotoViewerEdition=ai（Pikro AI / cc.xiaojh.pikro.ai）。产品身份只在根 Directory.Build.props 派生；PhotoViewerEnableDino 不再是构建输入。运行命令见 DEV.md 的 Tasks 或 PhotoViewer.iOS/publish.sh。" />
     </Target>
 </Project>

@@ -1599,7 +1599,7 @@ internal static partial class AndroidNativeChecks
     {
         try
         {
-            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "PhotoViewer");
+            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "Pikro");
             Directory.CreateDirectory(directory);
             var path = IOPath.Combine(directory, $"{name}-{AndroidAppCapabilities.EditionName}.png");
             using var stream = File.Create(path);
@@ -1899,7 +1899,7 @@ internal static partial class AndroidNativeChecks
                 return;
             }
 
-            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "PhotoViewer");
+            var directory = IOPath.Combine(_activity!.FilesDir!.AbsolutePath, "Pikro");
             Directory.CreateDirectory(directory);
             var path = IOPath.Combine(directory, $"{name}-{AndroidAppCapabilities.EditionName}.png");
             using var stream = File.Create(path);

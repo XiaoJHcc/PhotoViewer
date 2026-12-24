@@ -1,4 +1,4 @@
-# PhotoViewer
+# Pikro
 
 一个基于 .NET 10 与四端原生界面（Windows / macOS / iPadOS / Android）的全平台照片查看器，专为摄影选片流程优化设计。
 
@@ -6,7 +6,7 @@
 
 ## 项目简介
 
-PhotoViewer 是一款专为摄影师打造的高效选片工具，支持 Windows、macOS、iOS 和 Android 平台。专注于优化摄影工作流，让选片过程更加快速、随时随地，帮助您在拍摄后第一时间筛选出最佳作品。
+Pikro 是一款专为摄影师打造的高效选片工具，支持 Windows、macOS、iOS 和 Android 平台。专注于优化摄影工作流，让选片过程更加快速、随时随地，帮助您在拍摄后第一时间筛选出最佳作品。
 
 目前主要适配 SONY 相机，支持全平台 HEIF 10bit 422 解码、ARW 评分星级写入，支持较为完善的 EXIF 解析（例如 SONY 对焦点）。
 
@@ -77,16 +77,16 @@ PhotoViewer 是一款专为摄影师打造的高效选片工具，支持 Windows
 | EXIF 解析 | ✅ 支持 | ✅ 支持 | ✅ 支持 | ✅ 支持 |
 | 快捷键 | ✅ 支持 | ✅ 支持 | ✅ 外接键盘 | ✅ 外接键盘 |
 | 触摸 | 触控板待优化 | 触控板待优化 | ✅ 触屏手势 | ✅ 触屏手势 |
-| 下载 | [Releases](https://github.com/XiaoJHcc/PhotoViewer/releases) | [Releases](https://github.com/XiaoJHcc/PhotoViewer/releases) | 暂未上架 | [Releases](https://github.com/XiaoJHcc/PhotoViewer/releases) |
+| 下载 | [Releases](https://github.com/XiaoJHcc/Pikro/releases) | [Releases](https://github.com/XiaoJHcc/Pikro/releases) | 暂未上架 | [Releases](https://github.com/XiaoJHcc/Pikro/releases) |
 
 ## 安装与使用
 
 ### 下载安装
-[Releases 页面](https://github.com/XiaoJHcc/PhotoViewer/releases) 
+[Releases 页面](https://github.com/XiaoJHcc/Pikro/releases) 
 
-- **Windows** : 下载 `PhotoViewer-<版本>-win-x64.exe`，双击运行。
-- **Android** : 下载 `PhotoViewer.Android.apk` 并安装
-- **macOS 26+**（Apple Silicon）: 下载 `PhotoViewer-<版本>-arm64.dmg`，打开映像，将 `PhotoViewer.app` 拖入右侧 `Applications` 文件夹后启动。发布包使用 Developer ID 签名并通过 Apple 公证，无需手动解除隔离。
+- **Windows** : 下载 `Pikro-<版本>-win-x64.msix` 或 `Pikro-<版本>-win-x64.exe` 运行安装。
+- **Android** : 下载 `Pikro-<版本>-android-arm64.apk` 并安装。
+- **macOS 26+**（Apple Silicon）: 下载 `Pikro-<版本>-mac-arm64.dmg`，打开映像，将 `Pikro.app` 拖入右侧 `Applications` 文件夹后启动。发布包使用 Developer ID 签名并通过 Apple 公证，无需手动解除隔离。
 
 > *iOS 版暂未上架 AppStore，如需使用可使用 Mac 电脑自行编译安装*
 

@@ -82,7 +82,7 @@ internal static class iOSDinoCheck
         Console.WriteLine($"[DinoCheck] {report}");
         try
         {
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "dino-check.txt"), report + Environment.NewLine);
         }

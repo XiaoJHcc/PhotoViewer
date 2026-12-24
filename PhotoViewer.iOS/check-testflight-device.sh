@@ -1,8 +1,8 @@
 #!/bin/bash
 # 用法：bash check-testflight-device.sh [设备名或UDID] [冷启动次数] [--edition standard|ai]
 # 按 edition 核对设备上已安装产品的 Bundle ID、显示名与版本号/构建号
-# （standard → cc.xiaojh.PhotoViewer / PhotoViewer，ai → cc.xiaojh.PhotoViewer.AI /
-# PhotoViewer AI），随后连续冷启动若干次并确认进程存活、没有新增崩溃报告。
+# （standard → cc.xiaojh.pikro / Pikro，ai → cc.xiaojh.pikro.ai /
+# Pikro AI），随后连续冷启动若干次并确认进程存活、没有新增崩溃报告。
 # 省略 --edition 时按 standard 核对并打印实际使用的身份。设备需先通过 TestFlight
 # 或本地直装安装当前构建。
 set -euo pipefail

@@ -57,7 +57,7 @@ internal static class AndroidMemoryCeilingProbe
     {
         if (intent?.HasExtra("pv-memory-probe") != true) return null;
 
-        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer");
+        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "Pikro");
         Directory.CreateDirectory(reportDirectory);
         var reportPath = Path.Combine(reportDirectory, CeilingFileName);
         // 屏幕常亮：分配循环要跑十几秒到几十秒，锁屏会让系统先降频/冻结再判后台。
@@ -83,7 +83,7 @@ internal static class AndroidMemoryCeilingProbe
     {
         if (intent?.HasExtra("pv-memory-probe-report") != true) return false;
 
-        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "PhotoViewer");
+        var reportDirectory = Path.Combine(activity.FilesDir!.AbsolutePath, "Pikro");
         Directory.CreateDirectory(reportDirectory);
         var reportPath = Path.Combine(reportDirectory, ExitReasonsFileName);
         var builder = new StringBuilder();

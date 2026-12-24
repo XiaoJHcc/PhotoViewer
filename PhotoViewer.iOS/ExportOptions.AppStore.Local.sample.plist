@@ -16,10 +16,10 @@
 	<string>YOUR_TEAM_ID</string>
 	<key>provisioningProfiles</key>
 	<dict>
-		<key>cc.xiaojh.PhotoViewer</key>
-		<string>PhotoViewer iOS App Store</string>
-		<key>cc.xiaojh.PhotoViewer.AI</key>
-		<string>PhotoViewer AI iOS App Store</string>
+		<key>cc.xiaojh.pikro</key>
+		<string>Pikro iOS App Store</string>
+		<key>cc.xiaojh.pikro.ai</key>
+		<string>Pikro AI iOS App Store</string>
 	</dict>
 	<key>uploadSymbols</key>
 	<true/>

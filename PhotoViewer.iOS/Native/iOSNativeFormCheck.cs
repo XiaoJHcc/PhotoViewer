@@ -131,7 +131,7 @@ internal static class iOSNativeFormCheck
     private static async Task RunAsync(iOSNativeRootViewController root, PhotoLoadSession session, string directory, bool snapshots)
     {
         var lines = new List<string>();
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         Directory.CreateDirectory(output);
         string report = Path.Combine(output, "native-form-checks.txt");
         AppSettings? settings = null;
@@ -2687,7 +2687,7 @@ internal static class iOSNativeFormCheck
     /// <param name="stage">阶段名；<c>done</c> 表示验收结束。</param>
     private static Task WriteStageAsync(string stage)
     {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer", "native-ui-snapshot-stage.txt");
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "native-ui-snapshot-stage.txt");
         return File.WriteAllTextAsync(path, stage);
     }
 

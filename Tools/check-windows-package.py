@@ -3,11 +3,11 @@
 
 用法：
   python Tools/check-windows-package.py <包.msix> --edition standard|ai --output <报告.json>
-        [--version 0.9.0] [--build-number 90] [--display-name "PhotoViewer AI"]
-        [--package-id cc.xiaojh.PhotoViewer.AI] [--product-id photoviewer.ai]
-        [--application-id PhotoViewerAI] [--publisher "CN=xiaojh.cc"] [--require-signature]
+        [--version 0.9.0] [--build-number 90] [--display-name "Pikro AI"]
+        [--package-id cc.xiaojh.pikro.ai] [--product-id pikro.ai]
+        [--application-id PikroAI] [--publisher "CN=xiaojh.cc"] [--require-signature]
   python Tools/check-windows-package.py <发布.exe> --edition standard|ai --output <报告.json>
-        [--app-assembly PhotoViewer-0.9.0-win-x64]
+        [--app-assembly Pikro-0.9.0-win-x64]
   python Tools/check-windows-package.py --self-test
 
 产品身份默认值与根 Directory.Build.props 的 edition 派生映射一致；发布脚本把 MSBuild 求值出的
@@ -48,7 +48,7 @@ Assembly 表（程序集名 + 版本）、ManifestResource 表（嵌入资源名
 AssemblyMetadata（PhotoViewerEdition、AppBuildNumber、PhotoViewerPackageId、
 PhotoViewerProductId、PhotoViewerDisplayName，缺任何一项都是硬错误）。
 EXE 文件名可任意改名（含中文与空格），不参与身份判定，只记录实际文件名。
-主程序集名只能是 PhotoViewer[-AI]-<version>-win-x64.dll。
+主程序集名只能是 Pikro[-AI]-<version>-win-x64.dll。
 版本号与构建号缺省取根 Directory.Build.props，也可显式传入。
 
 standard：不得包含 .onnx 文件或嵌入资源、ONNX Runtime（托管/原生）、DirectML、MathNet 数值库、
@@ -85,17 +85,17 @@ import zlib
 from pathlib import Path
 
 # 产品显示名（AI 版含空格）：EXE 版本资源 ProductName / FileDescription 与窗口标题同值。
-PRODUCT_NAMES = {"standard": "PhotoViewer", "ai": "PhotoViewer AI"}
+PRODUCT_NAMES = {"standard": "Pikro", "ai": "Pikro AI"}
 # 打包命名（程序集名、EXE 文件名）仍用横线。
-PACKAGE_NAMES = {"standard": "PhotoViewer", "ai": "PhotoViewer-AI"}
+PACKAGE_NAMES = {"standard": "Pikro", "ai": "Pikro-AI"}
 # 全平台规范包 ID（与根 Directory.Build.props 的派生映射一致；扫描默认值，可用参数覆盖）。
-PACKAGE_IDS = {"standard": "cc.xiaojh.PhotoViewer", "ai": "cc.xiaojh.PhotoViewer.AI"}
+PACKAGE_IDS = {"standard": "cc.xiaojh.pikro", "ai": "cc.xiaojh.pikro.ai"}
 # 内部产品键（文件关联名与数据归属的机器标识）。
-PRODUCT_IDS = {"standard": "photoviewer.standard", "ai": "photoviewer.ai"}
+PRODUCT_IDS = {"standard": "pikro.standard", "ai": "pikro.ai"}
 # Windows Application Id：AUMID = PackageFamilyName + "!" + ApplicationId。
-APPLICATION_IDS = {"standard": "PhotoViewer", "ai": "PhotoViewerAI"}
+APPLICATION_IDS = {"standard": "Pikro", "ai": "PikroAI"}
 DEFAULT_PUBLISHER = "CN=xiaojh.cc"
-AI_PACKAGE_ID_SUFFIX = ".AI"
+AI_PACKAGE_ID_SUFFIX = ".ai"
 
 # MSIX 结构常量。
 MSIX_MANIFEST = "AppxManifest.xml"
@@ -3570,8 +3570,8 @@ def self_test() -> int:
                             host_product=host_product,
                             host_original=host_original)
 
-        standard_name = f"PhotoViewer-{version}-win-x64"
-        ai_name = f"PhotoViewer-AI-{version}-win-x64"
+        standard_name = f"Pikro-{version}-win-x64"
+        ai_name = f"Pikro-AI-{version}-win-x64"
 
         standard_ok = package("standard-ok", "standard")
         cases.append(("标准版合规包通过", standard_ok[0], expect("standard"), True, None))
@@ -3813,14 +3813,14 @@ def self_test() -> int:
             "缺少 VC++ CRT 失败", package("no-crt", "standard", files=no_crt_files)[0],
             expect("standard"), False, "vcruntime140_1.dll"))
 
-        wrong_product = package("wrong-product", "standard", host_product="PhotoViewer AI")
+        wrong_product = package("wrong-product", "standard", host_product="Pikro AI")
         cases.append(("EXE 产品名不符失败", wrong_product[0], expect("standard"), False,
                       "产品名"))
 
         wrong_assembly = package("wrong-assembly", "standard",
-                                 app_assembly=f"PhotoViewer-{version}-win-x64")
+                                 app_assembly=f"Pikro-{version}-win-x64")
         cases.append(("主程序集名不符失败", wrong_assembly[0],
-                      expect("standard", app_assembly="PhotoViewer-0.1.0-win-x64"),
+                      expect("standard", app_assembly="Pikro-0.1.0-win-x64"),
                       False, "主程序集名"))
 
         wrong_build = package("wrong-build", "standard",
@@ -3991,7 +3991,7 @@ def self_test() -> int:
                                identity_name=PACKAGE_IDS["standard"]),
                   "ai", False, "Identity.Name")
         msix_case("MSIX 包显示名不符失败",
-                  msix_package("wrong-display", "standard", display_name="PhotoViewer AI"),
+                  msix_package("wrong-display", "standard", display_name="Pikro AI"),
                   "standard", False, "显示名")
         msix_case("MSIX 包版本不符失败",
                   msix_package("wrong-version", "standard", package_version="9.9.9.1"),
@@ -4008,7 +4008,7 @@ def self_test() -> int:
                   "standard", False, "Application Id")
         msix_case("MSIX 文件关联名不符失败",
                   msix_package("wrong-association", "standard",
-                               file_association_name="photoviewer.ai.image"),
+                               file_association_name="pikro.ai.image"),
                   "standard", False, "文件关联名")
         msix_case("MSIX 缺少包资源失败",
                   msix_package("no-logo", "standard", include_logo=False),

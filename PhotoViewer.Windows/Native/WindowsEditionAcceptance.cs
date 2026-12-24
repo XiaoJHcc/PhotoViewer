@@ -495,12 +495,12 @@ internal sealed partial class WindowsMainWindow
     private static string CheckEditionIdentity()
     {
         RequireSmoke(
-            WindowsProductInfo.PackageId.StartsWith("cc.xiaojh.PhotoViewer", StringComparison.Ordinal)
+            WindowsProductInfo.PackageId.StartsWith("cc.xiaojh.pikro", StringComparison.Ordinal)
                 && (WindowsProductInfo.HasDino
                     == WindowsProductInfo.PackageId.EndsWith(
                         WindowsProductInfo.AiPackageIdSuffix, StringComparison.Ordinal)),
             $"包 ID 与发行版本不一致: edition={WindowsProductInfo.EditionName} packageId={WindowsProductInfo.PackageId}");
-        RequireSmoke(WindowsProductInfo.ProductId == $"photoviewer.{WindowsProductInfo.EditionName}",
+        RequireSmoke(WindowsProductInfo.ProductId == $"pikro.{WindowsProductInfo.EditionName}",
             $"内部产品键与发行版本不一致: edition={WindowsProductInfo.EditionName} productId={WindowsProductInfo.ProductId}");
         RequireSmoke(WindowsProductInfo.SiblingPackageId != WindowsProductInfo.PackageId,
             $"标准版与 AI 版包 ID 相同: {WindowsProductInfo.PackageId}");

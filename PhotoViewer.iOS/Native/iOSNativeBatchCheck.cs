@@ -23,7 +23,7 @@ internal static class iOSNativeBatchCheck
 
     private static async Task RunAsync(string source)
     {
-        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PhotoViewer");
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
         try
         {
             await AppleBatchThroughputChecks.RunAsync(source, output, new iOSMemoryBudgetProvider());

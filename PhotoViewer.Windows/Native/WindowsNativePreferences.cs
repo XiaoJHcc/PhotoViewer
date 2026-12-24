@@ -9,7 +9,7 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 主窗口栏位显隐的键名(SHELL-04)：与设置文档分开，普通运行存于数据根
-/// <c>%LOCALAPPDATA%\{PhotoViewer|PhotoViewer AI}\native-ui.json</c>；隔离运行由覆盖根改存验收输出目录。
+/// <c>%LOCALAPPDATA%\{Pikro|Pikro AI}\native-ui.json</c>；隔离运行由覆盖根改存验收输出目录。
 /// 窗口状态属于各产品私有，两版同时运行时不会互相覆盖。
 /// </summary>
 internal static class WindowsNativePreferences

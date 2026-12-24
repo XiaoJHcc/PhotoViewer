@@ -11,7 +11,7 @@ namespace PhotoViewer.Mac.Native;
 
 internal static class NativeEditionAcceptance
 {
-    internal const string ViewStatePrefix = "cc.xiaojh.PhotoViewer.Acceptance.ViewState.";
+    internal const string ViewStatePrefix = "cc.xiaojh.pikro.Acceptance.ViewState.";
     private const string ReportPath = "artifacts/acceptance/mac-editions/edition-roundtrip.txt";
     private const string StatePath = "artifacts/acceptance/mac-editions/edition-roundtrip-state.json";
 

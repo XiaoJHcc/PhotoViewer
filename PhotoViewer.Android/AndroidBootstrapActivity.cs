@@ -11,7 +11,7 @@ namespace PhotoViewer.Android;
 /// 不写 Activity label 与 Icon：显示名与自适应图标只由 application 节点统一提供。
 /// </summary>
 [Activity(
-    Name = "cc.xiaojh.PhotoViewer.AndroidBootstrapActivity",
+    Name = "cc.xiaojh.pikro.AndroidBootstrapActivity",
     Theme = "@style/Theme.PhotoViewer.Native",
     MainLauncher = true,
     Exported = true,
