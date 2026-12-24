@@ -59,6 +59,8 @@ internal sealed class WindowsRatingSourcesFlyout : IDisposable
             FlyoutPresenterStyle = presenterStyle,
             SystemBackdrop = (SystemBackdrop)Application.Current.Resources["AcrylicBackgroundFillColorDefaultBackdrop"],
             ShouldConstrainToRootBounds = false,
+            // 窗口化 Flyout 的默认开场位移动画不带走 DesktopAcrylicBackdrop，关闭后投影、描边与亚克力从首帧即对齐。
+            AreOpenCloseAnimationsEnabled = false,
         };
         _flyout.Closed += OnClosed;
         _main.RatingSources.PropertyChanged += OnSourcesChanged;

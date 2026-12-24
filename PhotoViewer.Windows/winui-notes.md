@@ -48,7 +48,7 @@ Windows 壳长期有效的 WinUI 3 框架事实与工程陷阱。设计规则与
 
 - 菜单项使用 `MenuFlyoutItem.Icon` 加 `FontIcon`，字形来自 `Design/icons.json` 生成的 `IconCatalog`（随包 Fluent UI System Icons）。
 - `ToggleMenuFlyoutItem` 派生自 `MenuFlyoutItem`，沿用 `Icon` 与 `CheckedWithIcon`/`UncheckedWithIcon` 模板；它在 `Click` 之前翻转 `IsChecked`，点击处理按共享条件回填，菜单重开时整体同步。
-- 评分来源浮窗（RATING-04）用原生 `Flyout`，`ShouldConstrainToRootBounds = false` 加 `DesktopAcrylicBackdrop` 与透明背景；窗口化弹层才有系统背景材质，约束在根内容内只剩半透明。
+- 评分来源浮窗（RATING-04）与抖动浮层（FILM-05）用原生 `Flyout`，`ShouldConstrainToRootBounds = false` 加 `DesktopAcrylicBackdrop` 与透明背景；窗口化弹层才有系统背景材质，约束在根内容内只剩半透明。窗口化 `Flyout` 须关闭 `AreOpenCloseAnimationsEnabled`（默认开场位移动画只移动 `FlyoutPresenter` 及其投影/描边，不同步移动 `DesktopAcrylicBackdrop`），且 `FlyoutPresenter.CornerRadius` 按物理像素不得超过实际半高（超半高会让亚克力裁剪呈梭形并与 `ThemeShadow` 九宫格错位）。
 - 浮窗外形尺寸按 `XamlRoot.RasterizationScale` 分别取整内容与四侧边框再换回 DIP；位置先按共享 `RatingSourcesLayout.Place` 计算，再夹进窗口安全区与显示器工作区的可见交集，避免系统二次翻转。
 - 主窗口快捷键挂在根元素 `PreviewKeyDown`，用 `AddHandler(..., handledEventsToo: true)` 接收已处理事件；未映射按键与文本编辑控件内的按键放行，设置/工具窗口各自处理键盘。
 - 命令可用性由共享 `InputCommandMap.IsCommandKnown` 判定，`WindowsIcons` 只负责显示。
