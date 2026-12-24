@@ -31,7 +31,15 @@ import { PhotoSession, RatingWriter } from "./session.js";
 import { AnalysisPresenter } from "./analysis.js";
 import { DisabledSimilarityPanel, SimilarityPanel } from "./similarity.js";
 import { editionCapabilities, normalizeEdition } from "./edition.js";
-import { CommandMap, KeyDispatcher, WheelInterpreter, gestureFromMouse, tooltipText, WHEEL_PIXEL_NOTCH } from "./input.js";
+import {
+    CommandMap,
+    KeyDispatcher,
+    WheelInterpreter,
+    TrackpadSwipeRecognizer,
+    gestureFromMouse,
+    tooltipText,
+    WHEEL_PIXEL_NOTCH,
+} from "./input.js";
 import { defaultSettings, phoneCommandSelection, commandDefaultDisplay } from "./settings.js";
 import { computeLayout, approximateTextWidth, resolveScreenForm } from "./layout/index.js";
 import { formatExifDetail, formatExifValue } from "./exifformat.js";
@@ -301,6 +309,7 @@ class MainApp {
             isSuppressed: () => this._menuOpen || this._dropdownOpen || this._textFocus,
         });
         this._wheel = new WheelInterpreter(clock);
+        this._trackpadSwipe = new TrackpadSwipeRecognizer(this._t, this._clock);
         this._preciseWheel = { gesture: null, amount: 0 };
 
         this._recomputeLayout();
@@ -820,10 +829,12 @@ class MainApp {
         if (result.kind === "precise") {
             if (!this._displayedPhoto()) return { handled: false };
             if (result.pinch) {
+                this._trackpadSwipe.reset();
                 this.zoomBy(result.pinch, anchor);
                 return { handled: true };
             }
             if (result.gesture) {
+                this._trackpadSwipe.reset();
                 // INPUT-04：物理修饰键的精确滚动按绑定表执行。
                 const command = this._commandMap.commandFor(result.gesture);
                 if (!command) return { handled: true };
@@ -846,7 +857,13 @@ class MainApp {
                 }
                 return { handled: true };
             }
-            // INPUT-03：精确滚动平移照片，方向与内容滚动一致。
+            if (this._viewport.isFit) {
+                const swipe = this._trackpadSwipe.feed(-result.dx, -result.dy, true);
+                if (swipe) this.navigate(swipe === "next" ? 1 : -1);
+                return { handled: true };
+            }
+            // INPUT-03：放大态精确滚动平移照片，方向与内容滚动一致。
+            this._trackpadSwipe.feed(-result.dx, -result.dy, false);
             this.pan(-result.dx, -result.dy);
             return { handled: true };
         }

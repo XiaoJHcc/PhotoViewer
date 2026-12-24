@@ -16,7 +16,8 @@
 |---|---|
 | [GlobalUsings.cs](GlobalUsings.cs) | 为 Android 头补齐 `System` 与 `System.Collections.Generic` 全局 using。 |
 | [PhotoViewport.cs](PhotoViewport.cs) | `PhotoViewport` 视口数学；API 清单与语义见 [IMAGE-01/02/05](../Design/spec/image.md)。 |
-| [PhotoSwipeGesture.cs](PhotoSwipeGesture.cs) | `PhotoSwipeGesture` 适应态单指横/竖轻扫翻页判定（INPUT-06）。 |
+| [PhotoSwipeGesture.cs](PhotoSwipeGesture.cs) | `PhotoSwipeGesture` 适应态横/竖轻扫翻页判定（INPUT-06）。 |
+| [TrackpadGesture.cs](TrackpadGesture.cs) | `TrackpadSwipeSession`（触控板适应态双指单次轻扫阶段/流式状态机）与 `ModifierWheelAccumulator`（修饰键精确滚动连续缩放与步长累积，INPUT-03/04/06）。 |
 | [NavigationIndicatorGeometry.cs](NavigationIndicatorGeometry.cs) | IMAGE-06 导航图宽/紧凑形态样式、高倍率最小视觉框与四角同心圆角。 |
 | [PhotoRenderSnap.cs](PhotoRenderSnap.cs) | 适应态绘制矩形物理整像素吸附与边缘夹取（IMAGE-03）。 |
 | [MainScreenLayout.cs](MainScreenLayout.cs) | 主屏分区常量、主轴长度与两向分区矩形。 |

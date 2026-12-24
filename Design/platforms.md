@@ -317,7 +317,12 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
 ## input
 
 - **INPUT-01、INPUT-02**：手势到命令。macOS `PhotoViewer.Mac/Native/MacInput.cs`；iOS `PhotoViewer.Apple/AppleInputMapping.cs`；Windows `PhotoViewer.Windows/Native/WindowsInput.cs`；Android `PhotoViewer.Android/Native/AndroidInputMapping.cs`；共享命令表 `PhotoViewer.Shared/InputCommandMap.cs`。
-- **INPUT-03、INPUT-04、INPUT-06**：主图手势。macOS `MetalPhotoView.ScrollWheel`/`MagnifyWithEvent`；iOS `UIScrollView` + 单指横/竖轻扫（`SwipePanGestureRecognizer` 从落指点计总位移，调用共享 `PhotoViewer.Shared/PhotoSwipeGesture.cs`）；Android `ScaleGestureDetector` + `GestureDetector` + `VelocityTracker` / `OverScroller`（轻扫共用 `PhotoSwipeGesture`）；Windows `WindowsPhotoView` 指针手势。滚轮精度分流四端统一：精确滚动走平移、离散一格一命令（Windows `WindowsInput.FromWheel`、Android `AndroidPhotoView.OnGenericMotionEvent`）。
+- **INPUT-03、INPUT-04、INPUT-06**：主图手势。共享触控板轻扫与修饰键防爆在 `PhotoViewer.Shared/TrackpadGesture.cs`（`TrackpadSwipeSession`、`ModifierWheelAccumulator`），轻扫判定在 `PhotoViewer.Shared/PhotoSwipeGesture.cs`。
+  - macOS：`MetalPhotoView.ScrollWheel` / `MagnifyWithEvent` / `SmartMagnify`（双指轻点智能缩放、适应态双指单次轻扫按 `NSEventPhase` 判定并忽略惯性、修饰键精确滚动在 `MacMainWindow.HandlePreciseModifierScroll` 连续缩放或步长累积防爆）；`MacDetailPreview` 补充无悬停按压绿框联动。
+  - iOS：`UIScrollView` + 单指横/竖轻扫（`SwipePanGestureRecognizer` 从落指点计总位移，调用共享 `PhotoSwipeGesture`）。
+  - Android：`ScaleGestureDetector` + `GestureDetector` + `VelocityTracker` / `OverScroller`（轻扫共用 `PhotoSwipeGesture`）。
+  - Windows：`WindowsPhotoView` 触屏 `ManipulationMode`（双指捏合锚定两指中点、放大态拖动与 `TranslateInertia` 惯性减速及打断、适应态单指横/竖轻扫在惯性起手或结束时走 `PhotoSwipeGesture`）、`WindowsNavigator` 触摸第二指让位主图捏合、`WindowsMainWindow.OnPhotoWheel` 精准触控板连续捏合与适应态流式单次轻扫及修饰键防爆、`WindowsThumbnailCard` / 空首屏触屏 `Tapped` 防误触、`WindowsControlBar` 直接触控专属展开态 `RatingGesture` 滑动选星。
+  - 滚轮精度分流四端统一：精确滚动在放大态平移、适应态单次轻扫翻页，带修饰键连续缩放或步长累积，离散一格一命令（Windows `WindowsInput.FromWheel`、Android `AndroidPhotoView.OnGenericMotionEvent`）。
 - **INPUT-05**：按键重复。只对可重复命令重复（`InputCommandMap` 的 Repeatable 标记，四端重复入口统一按此设闸）；macOS/Windows/Android 跟系统重复节奏，iOS 用固定节奏。
   - **INPUT-05@ios**：固定 350 ms / 60 ms 节奏（`iOSNativeRootViewController.KeyRepeatDelay` / `KeyRepeatInterval`），属平台差异。
 - **INPUT-07@android**：长按候选由平台手势提前登记，按住时长从本轮 Down 真正送达视图起算；最终确认延到下一帧输入处理之后，并核对触摸轮次与活动状态（`AndroidPhotoView`）。正常静止按住的阈值不变。

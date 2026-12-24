@@ -118,6 +118,9 @@ internal static class NativeInputAcceptance
         // 6b) 照片拖动会话隔离：标题栏按下被窗口消费后，旧拖动锚点不得继续驱动主图平移。
         VerifyDragSessionIsolation(window, checks);
 
+        // 6c) INPUT-03/04/06：触控板智能缩放、适应态双指轻扫翻页与捏合倍率保护。
+        VerifyTrackpadGestures(window, checks);
+
         // 7) 退出路径：从未展示过设置窗口时关闭设置必须是空操作，不得去调尚未载入的设置动态库
         //    （退出时 WillTerminate 会调用它；修复前函数指针为 null，直接跳到地址 0 SIGSEGV）。
         if (settings.IsPresented) throw new InvalidOperationException("输入回归不应先打开设置窗口");
@@ -357,6 +360,104 @@ internal static class NativeInputAcceptance
                 throw new InvalidOperationException("独立拖动会话回归改动了主窗口照片视口");
             checks.Add("drag session: orphan drag, drag after mouse-up and title-bar consumed presses never pan the photo at unchanged zoom");
             checks.Add("drag session: a real press-drag pans by the exact view-point delta, and a consumed press clears the stale anchor at every title-bar coordinate");
+        }
+        finally
+        {
+            photo.RemoveFromSuperview();
+            if (originalResponder != null) frameWindow.MakeFirstResponder(originalResponder);
+            photo.Dispose();
+            frameWindow.Dispose();
+            content.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// INPUT-03/04/06：用独立 <see cref="MetalPhotoView"/> 与合成小纹理验证触控板链路，
+    /// 不触碰主窗口视口与加载会话：双指轻点智能缩放适应 ⇄ 100%；适应态四向轻扫翻页且忽略惯性阶段；
+    /// 反向折返与放大态不翻页；连续缩放因子钳制在安全区间且倍率保持有效。
+    /// </summary>
+    private static void VerifyTrackpadGestures(MacMainWindow window, List<string> checks)
+    {
+        var mainCentre = window.Photo.ViewCenter;
+        var mainScale = window.Photo.PointScale;
+        var frame = new CGRect(0, 0, 400, 300);
+        var content = new NSView(frame);
+        var frameWindow = new NSWindow(frame, NSWindowStyle.Borderless, NSBackingStore.Buffered, false);
+        var photo = new MetalPhotoView(frame);
+        var originalResponder = frameWindow.FirstResponder;
+        int swipes = 0, lastDirection = 0;
+        photo.SwipeRequested += direction => { swipes++; lastDirection = direction; };
+        try
+        {
+            frameWindow.ContentView = content;
+            content.AddSubview(photo);
+            using var image = new DecodedImage(new byte[32], 2, 2, 16, PixelEncoding.RgbaF16,
+                ImageColorSpace.LinearSrgb, sourceWidth: 6000, sourceHeight: 4000);
+            photo.SetImage(image, 1);
+            if (!photo.IsFit) throw new InvalidOperationException("独立触控板回归未从适应态开始");
+
+            var center = new CGPoint(200, 150);
+            photo.SmartMagnifyAt(center);
+            if (photo.IsFit) throw new InvalidOperationException("双指轻点智能缩放未从适应态切到 100%");
+            if (Math.Abs(photo.PhysicalScale - 1) > 1e-6)
+                throw new InvalidOperationException($"双指轻点智能缩放未到物理 100%：{photo.PhysicalScale}");
+            photo.SmartMagnifyAt(center);
+            if (!photo.IsFit) throw new InvalidOperationException("再次双指轻点未切回适应态");
+
+            void Phase(NSEventPhase phase, double dx, double dy, double timestamp, bool momentum = false)
+                => photo.ApplyTrackpadSwipePhase(phase, dx, dy, timestamp, momentum);
+            void ExpectSwipe(string label, double dx, double dy, int expected)
+            {
+                swipes = 0; lastDirection = 0;
+                Phase(NSEventPhase.Began, 0, 0, 10);
+                Phase(NSEventPhase.Changed, dx * .5, dy * .5, 10.05);
+                Phase(NSEventPhase.Ended, dx * .5, dy * .5, 10.1);
+                if (swipes != 1 || lastDirection != expected)
+                    throw new InvalidOperationException($"{label}：触发 {swipes} 次、方向 {lastDirection}，预期 1 次、方向 {expected}");
+            }
+            ExpectSwipe("适应态左滑", -200, 0, 1);
+            ExpectSwipe("适应态上滑", 0, -200, 1);
+            ExpectSwipe("适应态右滑", 200, 0, -1);
+            ExpectSwipe("适应态下滑", 0, 200, -1);
+
+            swipes = 0;
+            Phase(NSEventPhase.Began, 0, 0, 20, momentum: true);
+            Phase(NSEventPhase.Changed, -200, 0, 20.05, momentum: true);
+            Phase(NSEventPhase.Ended, -200, 0, 20.1, momentum: true);
+            if (swipes != 0) throw new InvalidOperationException("惯性阶段触发了翻页");
+
+            swipes = 0;
+            Phase(NSEventPhase.Began, 0, 0, 30);
+            Phase(NSEventPhase.Changed, -200, 0, 30.05);
+            Phase(NSEventPhase.Changed, 20, 0, 30.1);
+            Phase(NSEventPhase.Ended, 0, 0, 30.15);
+            if (swipes != 0) throw new InvalidOperationException("末速度反向折返未取消轻扫翻页");
+
+            photo.SmartMagnifyAt(center);
+            if (photo.IsFit) throw new InvalidOperationException("切到放大态失败");
+            swipes = 0;
+            Phase(NSEventPhase.Began, 0, 0, 40);
+            Phase(NSEventPhase.Changed, -100, 0, 40.05);
+            Phase(NSEventPhase.Ended, -100, 0, 40.1);
+            if (swipes != 0) throw new InvalidOperationException("放大态轻扫触发了翻页");
+            photo.SmartMagnifyAt(center);
+            if (!photo.IsFit) throw new InvalidOperationException("放大态未切回适应态");
+
+            // AppKit 无法合成捏合 NSEvent，改为验证同一钳制口径的连续缩放链路与倍率有效性。
+            double clampedHigh = ModifierWheelAccumulator.ContinuousZoomRatio(1e6);
+            double clampedLow = ModifierWheelAccumulator.ContinuousZoomRatio(-1e6);
+            if (clampedHigh != ModifierWheelAccumulator.MaxStepZoom || clampedLow != ModifierWheelAccumulator.MinStepZoom)
+                throw new InvalidOperationException($"连续缩放因子未钳制在 {ModifierWheelAccumulator.MinStepZoom}..{ModifierWheelAccumulator.MaxStepZoom}");
+            photo.SmartMagnifyAt(center);
+            photo.ZoomBy(clampedHigh, center);
+            photo.ZoomBy(clampedLow, center);
+            if (!double.IsFinite(photo.PointScale) || photo.PointScale <= 0)
+                throw new InvalidOperationException($"连续缩放后倍率无效：{photo.PointScale}");
+            photo.SmartMagnifyAt(center);
+            if (!photo.IsFit) throw new InvalidOperationException("连续缩放后未恢复适应态");
+            if (window.Photo.ViewCenter != mainCentre || window.Photo.PointScale != mainScale)
+                throw new InvalidOperationException("独立触控板回归改动了主窗口照片视口");
+            checks.Add("trackpad: smart magnify toggles fit ↔ 100%, four-way fit swipes map to ±1, momentum/reversal/zoomed swipes are ignored, continuous zoom factors are clamped");
         }
         finally
         {

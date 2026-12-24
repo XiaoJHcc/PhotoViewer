@@ -244,6 +244,42 @@ internal static class PhotoViewportChecks
         c.Equal("明显反向折返取消翻页", 0, PhotoSwipeGesture.Evaluate(-60, 0, 120, 0));
         c.Equal("纵向明显反向折返取消翻页", 0, PhotoSwipeGesture.Evaluate(0, -60, 0, 120));
         c.Equal("停顿微抖动不误取消翻页", 1, PhotoSwipeGesture.Evaluate(-60, 0, 15, 0));
+
+        c.Section("触控板适应态轻扫与修饰键防爆（INPUT-03/04/06）");
+        var swipe = new TrackpadSwipeSession();
+        swipe.Begin(isFit: true);
+        swipe.Feed(-15, 0, 0.01);
+        swipe.Feed(-15, 0, 0.01);
+        c.Equal("显式阶段左滑翻下一张", 1, swipe.End(isStillFit: true));
+        swipe.Begin(isFit: true);
+        swipe.Feed(0, 30, 0.01);
+        c.Equal("显式阶段下滑翻上一张", -1, swipe.End(isStillFit: true));
+        swipe.Begin(isFit: true);
+        swipe.Feed(-50, 0, 0.01);
+        swipe.Feed(10, 0, 0.01);
+        c.Equal("显式阶段反向折返取消翻页", 0, swipe.End(isStillFit: true));
+        swipe.Begin(isFit: false);
+        swipe.Feed(-60, 0, 0.01);
+        c.Equal("放大态起手整轮不翻页", 0, swipe.End(isStillFit: true));
+
+        var stream = new TrackpadSwipeSession();
+        c.Equal("流式模式未达阈值不触发", 0, stream.FeedStream(-12, 0, 1.00, isFit: true));
+        c.Equal("流式模式达阈值触发一次下一张", 1, stream.FeedStream(-14, 0, 1.02, isFit: true));
+        c.Equal("流式模式惯性尾巴锁存不重复翻页", 0, stream.FeedStream(-30, 0, 1.05, isFit: true));
+        c.Equal("流式模式惯性持续刷新不解锁", 0, stream.FeedStream(-30, 0, 1.20, isFit: true));
+        c.Equal("流式模式空闲后新轻扫翻上一张", -1, stream.FeedStream(30, 0, 1.50, isFit: true));
+        c.Equal("流式模式非适应态不触发并锁存", 0, stream.FeedStream(-40, 0, 2.00, isFit: false));
+        c.Equal("流式模式刚切回适应态同手势不误触发", 0, stream.FeedStream(-40, 0, 2.05, isFit: true));
+
+        var modWheel = new ModifierWheelAccumulator();
+        c.Equal("修饰键精确滚动不足一步不触发", 0, modWheel.ConsumeSteps("Next", 80, 1.00, repeatable: true));
+        c.Equal("修饰键精确滚动累计满一步触发一次", 1, modWheel.ConsumeSteps("Next", 60, 1.05, repeatable: true));
+        c.Equal("修饰键精确滚动余量不足再触发", 0, modWheel.ConsumeSteps("Next", 50, 1.10, repeatable: true));
+        c.Equal("不可重复命令单次最多触发一次", 1, modWheel.ConsumeSteps("ToggleEnhance", 360, 2.00, repeatable: false));
+        c.True("连续缩放正增量放大", ModifierWheelAccumulator.ContinuousZoomRatio(28) > 1.2);
+        c.True("连续缩放负增量缩小", ModifierWheelAccumulator.ContinuousZoomRatio(-28) < 0.85);
+        Near(c, "连续缩放安全上限钳制", ModifierWheelAccumulator.MaxStepZoom, ModifierWheelAccumulator.ContinuousZoomRatio(10000));
+        Near(c, "连续缩放安全下限钳制", ModifierWheelAccumulator.MinStepZoom, ModifierWheelAccumulator.ContinuousZoomRatio(-10000));
     }
 
     /// <summary>验收用的非对称内边距：左 40、上 90、右 20、下 160。</summary>

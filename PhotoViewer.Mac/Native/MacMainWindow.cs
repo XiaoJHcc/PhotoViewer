@@ -27,6 +27,7 @@ public sealed partial class MacMainWindow : IDisposable
     private const string PreferenceFullscreen = "PhotoViewer.Native.Fullscreen";
     private const string FrameAutosaveName = "PhotoViewer.Native.MainWindow";
     private readonly MainViewModel _main;
+    private readonly ModifierWheelAccumulator _modifierWheel = new();
     private readonly RootView _root;
     private readonly MacBarMaterial _filePane;
     private readonly MacBarMaterial _toolBackground;
@@ -441,6 +442,8 @@ public sealed partial class MacMainWindow : IDisposable
         });
         Photo.InputHandler = HandleInput;
         Photo.WindowInputHandler = HandlePhotoWindowInput;
+        Photo.SwipeRequested += Move;
+        Photo.PreciseModifierScrollHandler = HandlePreciseModifierScroll;
         _dragLeft.DoubleClick = HandleTitlebarDoubleClick;
         _dragRight.DoubleClick = HandleTitlebarDoubleClick;
         Photo.ViewportChanged += UpdateViewport;
@@ -911,6 +914,24 @@ public sealed partial class MacMainWindow : IDisposable
     }
     /// <summary>在已筛选列表中翻页，列表端点不环绕（FILTER-05：当前照片被筛掉时按重算前索引定位）。</summary>
     public void Move(int offset) => _main.FileVM.ThumbnailList.MoveCurrent(offset);
+    /// <summary>INPUT-04：修饰键精确滚动——缩放命令输出连续倍率，其余命令按步长累积触发。</summary>
+    private bool HandlePreciseModifierScroll(NSEvent nativeEvent, CGPoint anchor)
+    {
+        string? command = MacInput.ResolveCommand(nativeEvent, _main.Settings);
+        if (!InputCommandMap.IsCommandKnown(command)) return false;
+        if (command is "ZoomInScale" or "ZoomOutScale")
+        {
+            double dy = (double)nativeEvent.ScrollingDeltaY;
+            if (Math.Abs(dy) < 1e-6) return true;
+            Photo.ZoomBy(ModifierWheelAccumulator.ContinuousZoomRatio(
+                command == "ZoomInScale" ? Math.Abs(dy) : -Math.Abs(dy)), anchor);
+            return true;
+        }
+        int steps = _modifierWheel.ConsumeSteps(command!, Math.Abs((double)nativeEvent.ScrollingDeltaY),
+            nativeEvent.Timestamp, InputCommandMap.IsRepeatable(command));
+        for (int index = 0; index < steps; index++) Execute(command!);
+        return true;
+    }
     /// <summary>按内置固定档位选择邻近倍率（IMAGE-04：端点或未命中时不动作）。</summary>
     private void ZoomPreset(int direction)
     {
@@ -965,6 +986,7 @@ public sealed partial class MacMainWindow : IDisposable
             if (_observedFile != null) _observedFile.PropertyChanged += OnCurrentFileChanged;
             Session.SetFile(_main.CurrentFile?.File);
             SetWindowTitle(_main.CurrentFile?.Name ?? MacProductInfo.DisplayName);
+            _modifierWheel.Reset();
             HideDetailHighlight();
             BuildControls();
             UpdateMenuChecks();

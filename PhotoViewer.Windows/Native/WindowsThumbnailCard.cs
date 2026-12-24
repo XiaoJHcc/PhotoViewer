@@ -73,6 +73,7 @@ internal sealed class WindowsThumbnailCard : Grid
     private bool _thumbnailBound;
     private bool _refreshPending;
     private bool _ignoreNextStarClick;
+    private bool _ignoreNextCardTap;
     private double _lastNameScale;
 
     /// <summary>
@@ -178,6 +179,10 @@ internal sealed class WindowsThumbnailCard : Grid
             if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
                 && !e.GetCurrentPoint(_shakeBadge).Properties.IsLeftButtonPressed)
                 return;
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
+            {
+                _ignoreNextCardTap = true;
+            }
             e.Handled = true;
             if (_file is { IsShake: true }) _showShake?.Invoke(_file, _shakeBadge);
         };
@@ -332,17 +337,14 @@ internal sealed class WindowsThumbnailCard : Grid
                     {
                         // 冲突三角是来源浮窗入口:照常打开浮窗,不切主图。
                         _ignoreNextStarClick = false;
+                        _ignoreNextCardTap = true;
                         e.Handled = true;
                         return;
                     }
 
-                    // 直接触摸普通星槽等同点卡片:只选中,不写值。Button 阻断冒泡,这里直接选中。
+                    // 直接触摸普通星槽等同点卡片:由 Button.Click（滚动时会被取消）选中,不写值且不触发重复 Tapped。
                     _ignoreNextStarClick = true;
-                    if (_file != null)
-                    {
-                        _select(_file);
-                    }
-
+                    _ignoreNextCardTap = true;
                     return;
                 }
 
@@ -355,6 +357,10 @@ internal sealed class WindowsThumbnailCard : Grid
                 if (_ignoreNextStarClick)
                 {
                     _ignoreNextStarClick = false;
+                    if (_file != null)
+                    {
+                        _select(_file);
+                    }
                     return;
                 }
 
@@ -380,6 +386,7 @@ internal sealed class WindowsThumbnailCard : Grid
 
         Children.Add(_surface);
         PointerPressed += OnCardPressed;
+        Tapped += OnCardTapped;
         Loaded += OnCardLoaded;
     }
 
@@ -443,6 +450,7 @@ internal sealed class WindowsThumbnailCard : Grid
         _lastThumbnail = null;
         _thumbnailBound = false;
         _ignoreNextStarClick = false;
+        _ignoreNextCardTap = false;
         _lastNameScale = 0;
         foreach (var tagImage in _tagImages)
         {
@@ -781,9 +789,35 @@ internal sealed class WindowsThumbnailCard : Grid
     /// <summary>点击卡片切换主图(星级点击已在按钮上标记 Handled;鼠标右键等非左键按下不切图)。</summary>
     private void OnCardPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
+        {
+            _ignoreNextCardTap = false;
+            return;
+        }
+
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
             && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
+            return;
+        }
+
+        if (_file != null)
+        {
+            _select(_file);
+        }
+    }
+
+    /// <summary>触屏抬手点按卡片时选中；从星行起手滚动不会产生 Tapped，冲突三角不触发选卡。</summary>
+    private void OnCardTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        if (_ignoreNextCardTap)
+        {
+            _ignoreNextCardTap = false;
             return;
         }
 

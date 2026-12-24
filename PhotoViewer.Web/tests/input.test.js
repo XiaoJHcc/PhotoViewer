@@ -4,6 +4,8 @@ import { HOTKEYS } from "../src/core/settings.js";
 import { getString } from "../src/strings.g.js";
 import { createTokens } from "../src/core/tokens.js";
 import { manualClock } from "../src/core/clock.js";
+import { createApp } from "../src/core/app.js";
+import { featuresFor } from "../src/core/features.js";
 import {
     gestureFromKey,
     gestureFromMouse,
@@ -14,12 +16,85 @@ import {
     gestureText,
     tooltipText,
     SwipeRecognizer,
+    TrackpadSwipeRecognizer,
     LongPressRecognizer,
+    WHEEL_ACCUMULATOR_IDLE_MS,
     WHEEL_PINCH_SCALE,
 } from "../src/core/input.js";
 
 function dispatcherFor(hotkeys = HOTKEYS, isSuppressed = () => false) {
     return new KeyDispatcher({ commandMap: new CommandMap(hotkeys), isSuppressed });
+}
+
+function makeTrackpadPhoto(name, index) {
+    const stem = name.replace(/\.[^.]+$/, "");
+    return {
+        id: `f/${name}`,
+        folderId: "f",
+        name,
+        stem,
+        ext: name.slice(stem.length).toLowerCase(),
+        size: 1_000_000 + index * 4096,
+        modified: Date.UTC(2026, 9, 12, 0, 0) + index * 60000,
+        taken: Date.UTC(2026, 9, 12, 5, 0) + index * 1000,
+        tzOffset: 480,
+        rating: 0,
+        width: 6000,
+        height: 4000,
+        orientation: 1,
+        focus: null,
+        exif: {
+            aperture: 2.8,
+            exposure: 1 / 250,
+            iso: 400,
+            focal: 50,
+            equivFocal: 75,
+            camera: "ILCE-7M4",
+            lens: "FE 50mm F1.2 GM",
+            ev: 0,
+            wb: "自动",
+            flash: "未闪光",
+        },
+        shake: false,
+        fingerprint: `fp:f/${stem}`,
+        extracted: true,
+        fault: {},
+        scene: { base: index + 10, variant: 0 },
+    };
+}
+
+function trackpadHarness() {
+    const clock = manualClock();
+    const photos = [
+        makeTrackpadPhoto("A001.JPG", 0),
+        makeTrackpadPhoto("B002.JPG", 1),
+        makeTrackpadPhoto("C003.JPG", 2),
+    ];
+    const app = createApp({
+        t: createTokens(),
+        clock,
+        library: { folders: [{ id: "f", name: "测试", photos, enumerable: true }] },
+        decoder: {
+            decode: (photo, tier) => Promise.resolve({
+                tier,
+                width: 100,
+                height: 100,
+                surface: { kind: tier, photoId: photo.id },
+            }),
+            enhance: (surface) => Promise.resolve({ kind: "enhanced", source: surface }),
+        },
+        store: {
+            read: async () => null,
+            compute: async (photo) => featuresFor(photo),
+            extractGroup: async () => {},
+        },
+        settings: { appleKeyboard: false },
+        reducedMotion: () => true,
+        measureText: (text, size) => String(text).length * size * 0.5,
+    });
+    app.setWindowSize(1200, 850);
+    app.openFolder("f", { target: "f/B002.JPG" });
+    return { app, clock };
 }
 
 test("INPUT-01：默认命令表逐行主/次绑定都命中同一命令", () => {
@@ -344,6 +419,120 @@ test("INPUT-06：mid-gesture 端点以最后一次 move 为准，错误 id 不�
     assert.equal(swipe.end(8), null);
     swipe.move(7, 60, 5);
     assert.equal(swipe.end(7), "previous");
+});
+
+test("INPUT-03/06：TrackpadSwipeRecognizer 适应态横/竖轻扫翻页并按令牌阈值累积", () => {
+    const t = createTokens();
+    const clock = manualClock();
+    const make = () => new TrackpadSwipeRecognizer(t, clock);
+
+    const accumulated = make();
+    assert.equal(accumulated.feed(-10, 0, true), null);
+    assert.equal(accumulated.feed(-15, 0, true), "next");
+
+    assert.equal(make().feed(30, 0, true), "previous");
+    assert.equal(make().feed(0, -30, true), "next");
+    assert.equal(make().feed(0, 30, true), "previous");
+
+    const boundary = make();
+    assert.equal(boundary.feed(-23.5, 0, true), null);
+    assert.equal(boundary.feed(-0.5, 0, true), "next");
+});
+
+test("INPUT-03/06：TrackpadSwipeRecognizer 触发后惯性锁存，超过空闲后复位", () => {
+    const clock = manualClock();
+    const swipe = new TrackpadSwipeRecognizer(createTokens(), clock);
+    assert.equal(swipe.feed(-30, 0, true), "next");
+
+    clock.advance(16);
+    assert.equal(swipe.feed(-30, 0, true), null);
+    assert.equal(swipe.feed(-30, 0, true), null);
+    assert.equal(swipe.feed(30, 0, true), null);
+
+    clock.advance(WHEEL_ACCUMULATOR_IDLE_MS);
+    assert.equal(swipe.feed(-30, 0, true), null);
+    clock.advance(WHEEL_ACCUMULATOR_IDLE_MS + 1);
+    assert.equal(swipe.feed(-30, 0, true), "next");
+});
+
+test("INPUT-03/06：TrackpadSwipeRecognizer 非适应态清零并锁存，reset 清空状态", () => {
+    const swipe = new TrackpadSwipeRecognizer(createTokens(), manualClock());
+    assert.equal(swipe.feed(-30, 0, false), null);
+    assert.equal(swipe.feed(-30, 0, true), null);
+    assert.equal(swipe.feed(-30, 0, true), null);
+
+    swipe.reset();
+    assert.equal(swipe.feed(-30, 0, true), "next");
+});
+
+test("INPUT-03/06：TrackpadSwipeRecognizer 斜向拖动不翻页，主轴占优才触发", () => {
+    const t = createTokens();
+    const clock = manualClock();
+    assert.equal(new TrackpadSwipeRecognizer(t, clock).feed(-30, 25, true), null);
+    assert.equal(new TrackpadSwipeRecognizer(t, clock).feed(-40, 25, true), "next");
+    assert.equal(new TrackpadSwipeRecognizer(t, clock, { idleMs: 100 }).idleMs, 100);
+    assert.equal(new TrackpadSwipeRecognizer(t, clock).idleMs, WHEEL_ACCUMULATOR_IDLE_MS);
+});
+
+test("INPUT-03/06：适应态触控板横向/纵向单次轻扫翻页", () => {
+    const left = trackpadHarness();
+    assert.equal(left.app.state.displayedId, "f/B002.JPG");
+    assert.deepEqual(left.app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 0 }), { handled: true });
+    assert.equal(left.app.state.displayedId, "f/C003.JPG");
+
+    const right = trackpadHarness();
+    assert.deepEqual(right.app.wheelOnPhoto({ deltaMode: 0, deltaX: -30, deltaY: 0 }), { handled: true });
+    assert.equal(right.app.state.displayedId, "f/A001.JPG");
+
+    const up = trackpadHarness();
+    assert.deepEqual(up.app.wheelOnPhoto({ deltaMode: 0, deltaX: 0, deltaY: 30 }), { handled: true });
+    assert.equal(up.app.state.displayedId, "f/C003.JPG");
+
+    const down = trackpadHarness();
+    assert.deepEqual(down.app.wheelOnPhoto({ deltaMode: 0, deltaX: 0, deltaY: -30 }), { handled: true });
+    assert.equal(down.app.state.displayedId, "f/A001.JPG");
+});
+
+test("INPUT-03/06：触发翻页后持续到达的惯性事件不重复翻页", () => {
+    const { app, clock } = trackpadHarness();
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 0 }), { handled: true });
+    assert.equal(app.state.displayedId, "f/C003.JPG");
+
+    for (let index = 0; index < 4; index += 1) {
+        clock.advance(16);
+        assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 0 }), { handled: true });
+        assert.equal(app.state.displayedId, "f/C003.JPG");
+    }
+});
+
+test("INPUT-03/06：空闲超过 WHEEL_ACCUMULATOR_IDLE_MS 后下一次轻扫正常翻页", () => {
+    const { app, clock } = trackpadHarness();
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 0 }), { handled: true });
+    assert.equal(app.state.displayedId, "f/C003.JPG");
+
+    clock.advance(WHEEL_ACCUMULATOR_IDLE_MS + 1);
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: -30, deltaY: 0 }), { handled: true });
+    assert.equal(app.state.displayedId, "f/B002.JPG");
+});
+
+test("INPUT-03/06：适应态斜向精确滚动不翻页", () => {
+    const { app } = trackpadHarness();
+    const before = app.state.displayedId;
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 25 }), { handled: true });
+    assert.equal(app.state.displayedId, before);
+});
+
+test("INPUT-03/06：放大态精确滚动只平移不翻页", () => {
+    const { app } = trackpadHarness();
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaY: -100, ctrlKey: true }), { handled: true });
+    assert.equal(app.state.viewport.isFit, false);
+    const beforeId = app.state.displayedId;
+    const beforeOffset = app.state.viewport.offset;
+
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 30, deltaY: 0 }), { handled: true });
+    assert.deepEqual(app.wheelOnPhoto({ deltaMode: 0, deltaX: 0, deltaY: 30 }), { handled: true });
+    assert.equal(app.state.displayedId, beforeId);
+    assert.notDeepEqual(app.state.viewport.offset, beforeOffset);
 });
 
 test("INPUT-07/MENU-03：长按到时长触发一次，end 报告是否触发", () => {

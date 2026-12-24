@@ -549,6 +549,16 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private bool _panning;
     private bool _laidOut;
     private Point _lastPointer;
+    private bool _touchInertiaCancelled;
+    private bool _touchPinched;
+    private bool _touchMultiFinger;
+    private bool _touchSwipeStartedFit;
+    private bool _touchSwipeEvaluated;
+    private readonly HashSet<uint> _activeTouchPointers = [];
+    private double _touchSwipeDx;
+    private double _touchSwipeDy;
+    private double _touchSwipeVx;
+    private double _touchSwipeVy;
     private (uint Width, uint Height, int FitWidth, int FitHeight, bool NeedsFull)? _reported;
     private bool _disposed;
 
@@ -560,6 +570,12 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
 
     /// <summary>缩放/平移/照片几何变化时触发(每帧重绘前),供导航图刷新可见框与百分比。</summary>
     public event Action? RenderStateChanged;
+
+    /// <summary>适应态触屏单指轻扫翻页方向：-1 上一张、+1 下一张。</summary>
+    public event Action<int>? SwipeRequested;
+
+    /// <summary>主图接收到新的触屏按下，供导航图让出第二指、交还主图捏合。</summary>
+    internal event Action<uint>? TouchPointerPressed;
 
     /// <summary>当前是否处于适应态(导航图只在非适应态显示)。</summary>
     public bool IsFit => _viewport.IsFit;
@@ -753,6 +769,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public void FocusOnImagePoint(double u, double v, double physicalScale = 1.0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _touchInertiaCancelled = true;
         _viewport.FocusOnPoint(u, v, physicalScale);
         Draw();
         NotifyViewportChanged();
@@ -766,6 +783,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public void CenterOnNormalizedPoint(double u, double v)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _touchInertiaCancelled = true;
         if (_viewport.IsFit)
         {
             return;
@@ -1012,8 +1030,15 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         PointerPressed += OnPointerPressed;
         PointerMoved += OnPointerMoved;
         PointerReleased += OnPointerReleased;
+        PointerCanceled += OnPointerCanceled;
         PointerCaptureLost += OnPointerCaptureLost;
         DoubleTapped += OnDoubleTapped;
+        ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY
+            | ManipulationModes.Scale | ManipulationModes.TranslateInertia;
+        ManipulationStarted += OnManipulationStarted;
+        ManipulationDelta += OnManipulationDelta;
+        ManipulationInertiaStarting += OnManipulationInertiaStarting;
+        ManipulationCompleted += OnManipulationCompleted;
 
         // 主图纹理是常驻 GPU 占用(42MP 的 F16 一帧约 350MB 含 mip 链),纳入统一内存管控:
         // Caution 仍保留最近窗口,压力到 Warning 起才丢掉非当前帧的缓存纹理。
@@ -1059,6 +1084,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         _wanted = image == null ? null : new WeakReference<DecodedImage>(image);
         var key = _wanted;
         bool cut = generation != _generation;
+        if (cut) _touchInertiaCancelled = true;
         _generation = generation;
         RefreshUploadPending();
 
@@ -1558,6 +1584,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public void FitToView()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _touchInertiaCancelled = true;
         _viewport.FitToView();
         Draw();
         NotifyViewportChanged();
@@ -1571,6 +1598,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public void ToggleFit(double? anchorX = null, double? anchorY = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _touchInertiaCancelled = true;
         _viewport.ToggleFit(anchorX.HasValue && anchorY.HasValue ? (anchorX.Value, anchorY.Value) : null);
         Draw();
         NotifyViewportChanged();
@@ -1583,6 +1611,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     public void ZoomBy(double factor, double? anchorX = null, double? anchorY = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        _touchInertiaCancelled = true;
         _viewport.ZoomBy(factor, anchorX.HasValue && anchorY.HasValue ? (anchorX.Value, anchorY.Value) : null);
         Draw();
         NotifyViewportChanged();
@@ -2342,6 +2371,18 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         try
         {
             var point = e.GetCurrentPoint(this);
+            if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+            {
+                _touchInertiaCancelled = true;
+                _activeTouchPointers.Add(e.Pointer.PointerId);
+                if (_activeTouchPointers.Count > 1)
+                {
+                    _touchMultiFinger = true;
+                }
+                TouchPointerPressed?.Invoke(e.Pointer.PointerId);
+                return;
+            }
+
             if (!point.Properties.IsLeftButtonPressed) return;
             _lastPointer = point.Position;
             _panning = CapturePointer(e.Pointer);
@@ -2377,20 +2418,156 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         }
     }
 
-    /// <summary>松开左键结束拖动。</summary>
+    /// <summary>松开左键结束拖动；同步维护触屏活跃指集合。</summary>
     /// <param name="sender">事件源。</param>
     /// <param name="e">指针事件参数。</param>
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+        {
+            _activeTouchPointers.Remove(e.Pointer.PointerId);
+            return;
+        }
+
         if (!_panning) return;
         _panning = false;
         ReleasePointerCapture(e.Pointer);
     }
 
+    /// <summary>触屏指针取消时从活跃指集合移除。</summary>
+    private void OnPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+        {
+            _activeTouchPointers.Remove(e.Pointer.PointerId);
+            return;
+        }
+
+        _panning = false;
+    }
+
     /// <summary>指针捕获丢失(如窗口失活)时同样结束拖动。</summary>
     /// <param name="sender">事件源。</param>
     /// <param name="e">指针事件参数。</param>
-    private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e) => _panning = false;
+    private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+        {
+            _activeTouchPointers.Remove(e.Pointer.PointerId);
+        }
+
+        _panning = false;
+    }
+
+    /// <summary>触屏多指捏合与适应态单指轻扫起手：仅处理直接触摸，鼠标/笔保持原有指针拖动。</summary>
+    /// <param name="sender">事件源。</param>
+    /// <param name="e">操作开始参数。</param>
+    private void OnManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        _touchInertiaCancelled = false;
+        _touchPinched = false;
+        _touchMultiFinger = _activeTouchPointers.Count > 1;
+        _touchSwipeStartedFit = _viewport.IsFit;
+        _touchSwipeEvaluated = false;
+        _touchSwipeDx = 0;
+        _touchSwipeDy = 0;
+        _touchSwipeVx = 0;
+        _touchSwipeVy = 0;
+    }
+
+    /// <summary>触屏捏合缩放与放大态拖动（含惯性平移）；适应态只累积单指轻扫样本。</summary>
+    /// <param name="sender">事件源。</param>
+    /// <param name="e">操作增量参数。</param>
+    private void OnManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        if (_touchInertiaCancelled && e.IsInertial)
+        {
+            e.Complete();
+            e.Handled = true;
+            return;
+        }
+
+        if (!e.IsInertial && Math.Abs(e.Delta.Scale - 1f) > 1e-4f)
+        {
+            _touchPinched = true;
+            double factor = Math.Clamp(
+                e.Delta.Scale,
+                ModifierWheelAccumulator.MinStepZoom,
+                ModifierWheelAccumulator.MaxStepZoom);
+            _viewport.ZoomBy(factor, (e.Position.X, e.Position.Y));
+            Draw();
+            NotifyViewportChanged();
+        }
+
+        if (!_viewport.IsFit)
+        {
+            _viewport.PanBy(e.Delta.Translation.X, e.Delta.Translation.Y);
+            Draw();
+        }
+
+        if (_touchSwipeStartedFit && !_touchPinched && !_touchMultiFinger && !e.IsInertial)
+        {
+            _touchSwipeDx = e.Cumulative.Translation.X;
+            _touchSwipeDy = e.Cumulative.Translation.Y;
+            _touchSwipeVx = e.Velocities.Linear.X * 1000.0;
+            _touchSwipeVy = e.Velocities.Linear.Y * 1000.0;
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 触屏抬手进入惯性前立即评估适应态轻扫（INPUT-06），避免等虚拟惯性结束才翻页；
+    /// 适应态不需要平移惯性，直接归零惯性位移。
+    /// </summary>
+    private void OnManipulationInertiaStarting(object sender, ManipulationInertiaStartingRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        if (_touchSwipeStartedFit && !_touchPinched && !_touchMultiFinger && _viewport.IsFit && !_touchSwipeEvaluated)
+        {
+            _touchSwipeEvaluated = true;
+            double vx = e.Velocities.Linear.X * 1000.0;
+            double vy = e.Velocities.Linear.Y * 1000.0;
+            int direction = PhotoSwipeGesture.Evaluate(_touchSwipeDx, _touchSwipeDy, vx, vy);
+            if (direction != 0)
+            {
+                SwipeRequested?.Invoke(direction);
+            }
+
+            e.TranslationBehavior.DesiredDisplacement = 0;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>触屏操作结束：无惯性起手的慢速轻扫在这里补做一次判定并复位状态。</summary>
+    /// <param name="sender">事件源。</param>
+    /// <param name="e">操作完成参数。</param>
+    private void OnManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        if (!_touchSwipeEvaluated && _touchSwipeStartedFit && !_touchPinched && !_touchMultiFinger && _viewport.IsFit)
+        {
+            int direction = PhotoSwipeGesture.Evaluate(_touchSwipeDx, _touchSwipeDy, _touchSwipeVx, _touchSwipeVy);
+            if (direction != 0)
+            {
+                SwipeRequested?.Invoke(direction);
+            }
+        }
+
+        _activeTouchPointers.Clear();
+        _touchInertiaCancelled = false;
+        _touchPinched = false;
+        _touchMultiFinger = false;
+        _touchSwipeStartedFit = false;
+        _touchSwipeEvaluated = false;
+        _touchSwipeDx = 0;
+        _touchSwipeDy = 0;
+        _touchSwipeVx = 0;
+        _touchSwipeVy = 0;
+        e.Handled = true;
+    }
 
     /// <summary>双击在适应与 100% 之间切换,并以双击点作锚点。</summary>
     /// <param name="sender">事件源。</param>

@@ -19,6 +19,8 @@ internal sealed class MacDetailPreview : NSView
     private double _centerU = .5, _centerV = .5;
     private double? _frameWidth, _frameHeight;
     private bool _highlighted;
+    private bool _hovered;
+    private bool _pressed;
     private NSTrackingArea? _tracking;
 
     /// <summary>双击内容区：请求主图定位到裁剪中心并放大（参数为归一化中心）。</summary>
@@ -76,6 +78,8 @@ internal sealed class MacDetailPreview : NSView
     /// <summary>分析栏隐藏时清除高亮（同时清掉主图绿框）。</summary>
     public void ClearHighlight()
     {
+        _hovered = false;
+        _pressed = false;
         if (!_highlighted) return;
         ApplyHighlight(false);
         HighlightChanged?.Invoke(false, _centerU, _centerV, _frameWidth, _frameHeight);
@@ -104,22 +108,39 @@ internal sealed class MacDetailPreview : NSView
     /// <summary>鼠标进入：绿色高亮描边 + 主图绿框。</summary>
     public override void MouseEntered(NSEvent theEvent)
     {
-        ApplyHighlight(true);
-        HighlightChanged?.Invoke(true, _centerU, _centerV, _frameWidth, _frameHeight);
+        _hovered = true;
+        UpdateHighlight();
     }
 
-    /// <summary>鼠标离开：恢复默认描边并清除主图绿框。</summary>
+    /// <summary>鼠标离开：无按压时恢复默认描边并清除主图绿框。</summary>
     public override void MouseExited(NSEvent theEvent)
     {
-        if (!_highlighted) return;
-        ApplyHighlight(false);
-        HighlightChanged?.Invoke(false, _centerU, _centerV, _frameWidth, _frameHeight);
+        _hovered = false;
+        UpdateHighlight();
     }
 
-    /// <summary>双击：请求主图按裁剪中心放大到 100%。</summary>
+    /// <summary>按下：保持绿框亮起，不依赖悬停跟踪；双击请求主图按裁剪中心放大到 100%。</summary>
     public override void MouseDown(NSEvent theEvent)
     {
+        _pressed = true;
+        UpdateHighlight();
         if (theEvent.ClickCount >= 2) FocusRequested?.Invoke(_centerU, _centerV);
+    }
+
+    /// <summary>抬起：鼠标仍在瓦片内则保持悬停高亮，无悬停直触时清除绿框。</summary>
+    public override void MouseUp(NSEvent theEvent)
+    {
+        _pressed = false;
+        UpdateHighlight();
+    }
+
+    /// <summary>按悬停或按压状态刷新高亮描边与主图绿框。</summary>
+    private void UpdateHighlight()
+    {
+        bool highlighted = _hovered || _pressed;
+        if (_highlighted == highlighted) return;
+        ApplyHighlight(highlighted);
+        HighlightChanged?.Invoke(highlighted, _centerU, _centerV, _frameWidth, _frameHeight);
     }
 
     /// <summary>切换高亮描边并重绘。</summary>

@@ -13,6 +13,8 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
 {
     private readonly PhotoViewport _viewport = new();
     private readonly MetalPhotoRenderer _renderer;
+    private readonly TrackpadSwipeSession _trackpadSwipe = new();
+    private double _lastScrollTimestamp;
     private CGPoint _lastDrag;
     private bool _dragging;
     /// <summary>已上传的展示产物引用：同一对象再次上屏（会话状态通知）时只重绘，不重复上传整张纹理。</summary>
@@ -24,8 +26,12 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
 
     /// <summary>视口变化通知，加载会话据此决定代理尺寸与 Full 升级。</summary>
     public event Action? ViewportChanged;
+    /// <summary>适应态双指轻扫翻页请求：-1 上一张、+1 下一张。</summary>
+    public event Action<int>? SwipeRequested;
     /// <summary>离散滚轮或按键等交由窗口按用户快捷键表匹配。</summary>
     public Func<NSEvent, bool>? InputHandler { get; set; }
+    /// <summary>带用户修饰键的精确滚动（触控板）交由窗口按比例缩放或步长命令处理。</summary>
+    public Func<NSEvent, CGPoint, bool>? PreciseModifierScrollHandler { get; set; }
     internal Func<NSEvent, bool>? WindowInputHandler { get; set; }
     /// <summary>当前照片的归一化对焦点；键盘放大与对焦连续翻页复用。</summary>
     public CGPoint? FocusPoint
@@ -141,6 +147,7 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     /// </remarks>
     public void SetImage(DecodedImage? image, int generation)
     {
+        _trackpadSwipe.Cancel();
         bool newGeneration = generation != _generation;
         _generation = generation;
         if (image == null)
@@ -184,6 +191,7 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     /// <summary>适应视口，保持照片比例并在物理像素超采样代理上绘制。</summary>
     public void FitToView()
     {
+        _trackpadSwipe.Cancel();
         _viewport.FitToView();
         DrawFrame();
         ViewportChanged?.Invoke();
@@ -192,6 +200,7 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     /// <summary>在适应和物理 100% 间切换；点击锚点在缩放时保留位置。</summary>
     public void ToggleFit(CGPoint? point = null)
     {
+        _trackpadSwipe.Cancel();
         _viewport.ToggleFit(point.HasValue ? ((double)point.Value.X, (double)point.Value.Y) : null);
         DrawFrame();
         ViewportChanged?.Invoke();
@@ -203,6 +212,7 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     /// <param name="physicalScale">目标物理倍率（1 = 源像素对屏幕物理像素 1:1）。</param>
     public void FocusOnPoint(double u, double v, double physicalScale)
     {
+        _trackpadSwipe.Cancel();
         _viewport.FocusOnPoint(u, v, physicalScale);
         DrawFrame();
         ViewportChanged?.Invoke();
@@ -234,6 +244,7 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
     /// <summary>跳到预设物理倍率，避免 Retina 下将 100% 解释为 2×2 屏幕像素。</summary>
     public void ZoomToPhysical(double scale)
     {
+        _trackpadSwipe.Cancel();
         _viewport.ZoomToPhysical(scale);
         DrawFrame();
         ViewportChanged?.Invoke();
@@ -279,18 +290,83 @@ public sealed class MetalPhotoView : NSView, IMemoryClient
         return _renderer.CaptureLinearFrame(navigation);
     }
 
-    /// <summary>接收原生连续捏合事件，保持手势中心。</summary>
-    public override void MagnifyWithEvent(NSEvent theEvent) => ZoomBy(1 + (double)theEvent.Magnification, ConvertPointFromView(theEvent.LocationInWindow, null));
-    /// <summary>精细触控板滚动平移并接受惯性；离散滚轮交给用户绑定。</summary>
+    /// <summary>接收原生连续捏合事件，保持手势中心并钳制单步倍率。</summary>
+    public override void MagnifyWithEvent(NSEvent theEvent)
+    {
+        _trackpadSwipe.Cancel();
+        double factor = Math.Clamp(1 + (double)theEvent.Magnification,
+            ModifierWheelAccumulator.MinStepZoom, ModifierWheelAccumulator.MaxStepZoom);
+        ZoomBy(factor, ConvertPointFromView(theEvent.LocationInWindow, null));
+    }
+    /// <summary>触控板双指轻点智能缩放，按轻点位置切换适应/100%。</summary>
+    public override void SmartMagnify(NSEvent theEvent)
+    {
+        _trackpadSwipe.Cancel();
+        ToggleFit(ConvertPointFromView(theEvent.LocationInWindow, null));
+    }
+    /// <summary>验收用：在视图坐标直接触发智能缩放。</summary>
+    internal void SmartMagnifyAt(CGPoint viewPoint)
+    {
+        _trackpadSwipe.Cancel();
+        ToggleFit(viewPoint);
+    }
+    /// <summary>精细触控板滚动平移并接受惯性；离散滚轮交给用户绑定；适应态双指轻扫翻页。</summary>
     public override void ScrollWheel(NSEvent theEvent)
     {
-        if (theEvent.HasPreciseScrollingDeltas && theEvent.ModifierFlags != 0 && InputHandler?.Invoke(theEvent) == true) return;
-        if (!theEvent.HasPreciseScrollingDeltas) { if (InputHandler?.Invoke(theEvent) != true) base.ScrollWheel(theEvent); return; }
+        if (!theEvent.HasPreciseScrollingDeltas)
+        {
+            if (InputHandler?.Invoke(theEvent) != true) base.ScrollWheel(theEvent);
+            return;
+        }
+        const NSEventModifierMask UserModifiers = NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ControlKeyMask
+            | NSEventModifierMask.AlternateKeyMask | NSEventModifierMask.ShiftKeyMask;
+        if ((theEvent.ModifierFlags & UserModifiers) != 0)
+        {
+            if (theEvent.MomentumPhase != NSEventPhase.None) return;
+            _trackpadSwipe.Cancel();
+            var anchor = ConvertPointFromView(theEvent.LocationInWindow, null);
+            PreciseModifierScrollHandler?.Invoke(theEvent, anchor);
+            return;
+        }
         if (!_viewport.IsFit)
         {
+            _trackpadSwipe.Cancel();
             _viewport.PanBy((double)theEvent.ScrollingDeltaX, (double)theEvent.ScrollingDeltaY);
             DrawFrame();
             ViewportChanged?.Invoke();
+            return;
+        }
+        ApplyTrackpadSwipePhase(theEvent.Phase, (double)theEvent.ScrollingDeltaX, (double)theEvent.ScrollingDeltaY,
+            theEvent.Timestamp, theEvent.MomentumPhase != NSEventPhase.None);
+    }
+    /// <summary>适应态精确滚动的显式阶段轻扫状态机；惯性阶段完全忽略。</summary>
+    internal void ApplyTrackpadSwipePhase(NSEventPhase phase, double dx, double dy, double timestamp, bool isMomentum)
+    {
+        if (isMomentum) return;
+        if (phase.HasFlag(NSEventPhase.Began))
+        {
+            _trackpadSwipe.Begin(isFit: true);
+            _lastScrollTimestamp = timestamp;
+            _trackpadSwipe.Feed(dx, dy, 0);
+        }
+        else if (phase.HasFlag(NSEventPhase.Changed))
+        {
+            double dt = _lastScrollTimestamp > 0 ? Math.Max(0, timestamp - _lastScrollTimestamp) : 0;
+            _lastScrollTimestamp = timestamp;
+            _trackpadSwipe.Feed(dx, dy, dt);
+        }
+        else if (phase.HasFlag(NSEventPhase.Ended))
+        {
+            double dt = _lastScrollTimestamp > 0 ? Math.Max(0, timestamp - _lastScrollTimestamp) : 0;
+            _lastScrollTimestamp = 0;
+            _trackpadSwipe.Feed(dx, dy, dt);
+            int direction = _trackpadSwipe.End(isStillFit: _viewport.IsFit);
+            if (direction != 0) SwipeRequested?.Invoke(direction);
+        }
+        else if (phase.HasFlag(NSEventPhase.Cancelled))
+        {
+            _lastScrollTimestamp = 0;
+            _trackpadSwipe.Cancel();
         }
     }
     /// <summary>点击获焦，双击切换适应/100%，单击开始拖动。</summary>

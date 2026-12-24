@@ -152,8 +152,8 @@ internal sealed partial class WindowsMainWindow
             && WindowsKeyDispatch.IsTextEditingElement(FocusManager.GetFocusedElement(xamlRoot) as DependencyObject);
 
     /// <summary>
-    /// 主图区滚轮(INPUT-04):精确滚动(触控板/高精度滚轮)平移照片;离散滚轮按格查共享手势表。
-    /// 带用户绑定的修饰键手势优先，仍由同一张绑定表决定。
+    /// 主图区滚轮(INPUT-03/04/06):精确滚动带修饰键按绑定连续缩放或累积触发，无修饰键在放大态平移、
+    /// 适应态走共享单次轻扫会话翻页；离散滚轮按格查共享手势表并执行绑定命令。
     /// </summary>
     private void OnPhotoWheel(object sender, PointerRoutedEventArgs e)
     {
@@ -165,35 +165,83 @@ internal sealed partial class WindowsMainWindow
             return;
         }
 
+        var photoPoint = e.GetCurrentPoint(_photo).Position;
+        bool precise = IsPreciseWheel(delta);
         var gesture = WindowsInput.FromWheel(delta, _main.Settings.AppleMapping);
         var command = _main.Settings.GetCommandByGesture(gesture);
         bool commandAvailable = command != null && InputCommandMap.IsCommandKnown(command);
-        // INPUT-04：带修饰键的用户绑定优先于精确/离散分流（如 Ctrl+滚轮缩放）。
-        if (commandAvailable && gesture.Mouse is { Modifiers: not GestureModifiers.None })
+        var mouse = gesture.Mouse;
+        if (precise)
         {
-            e.Handled = true;
-            Execute(command!);
-            return;
-        }
-
-        if (IsPreciseWheel(delta))
-        {
-            e.Handled = true;
-            if (_photo.IsFit)
+            if (mouse is { Modifiers: not GestureModifiers.None })
             {
+                _trackpadSwipe.Cancel();
+                if (commandAvailable && command is "ZoomInScale" or "ZoomOutScale")
+                {
+                    double step = Math.Abs(delta) / 120.0 * 28.0;
+                    bool zoomIn = command == "ZoomInScale";
+                    _photo.ZoomBy(
+                        ModifierWheelAccumulator.ContinuousZoomRatio(zoomIn ? step : -step),
+                        photoPoint.X,
+                        photoPoint.Y);
+                    e.Handled = true;
+                    return;
+                }
+
+                if (commandAvailable)
+                {
+                    int steps = _modifierWheel.ConsumeSteps(
+                        command!,
+                        Math.Abs(delta),
+                        NowSeconds(),
+                        InputCommandMap.IsRepeatable(command));
+                    for (var index = 0; index < steps; index++)
+                    {
+                        Execute(command!);
+                    }
+
+                    e.Handled = true;
+                    return;
+                }
+
+                if (mouse.Modifiers == GestureModifiers.Control)
+                {
+                    _photo.ZoomBy(
+                        ModifierWheelAccumulator.ContinuousZoomRatio(delta / 120.0 * 28.0),
+                        photoPoint.X,
+                        photoPoint.Y);
+                    e.Handled = true;
+                    return;
+                }
+
                 return;
             }
 
-            double step = delta / 120.0 * 50;
-            if (properties.IsHorizontalMouseWheel)
+            e.Handled = true;
+            double streamStep = delta / 120.0 * 50.0;
+            double dx = properties.IsHorizontalMouseWheel ? streamStep : 0;
+            double dy = properties.IsHorizontalMouseWheel ? 0 : streamStep;
+            if (!_photo.IsFit)
             {
-                _photo.PanBy(step, 0);
-            }
-            else
-            {
-                _photo.PanBy(0, step);
+                _trackpadSwipe.FeedStream(dx, dy, NowSeconds(), isFit: false);
+                _photo.PanBy(dx, dy);
+                return;
             }
 
+            int direction = _trackpadSwipe.FeedStream(dx, dy, NowSeconds(), isFit: true);
+            if (direction != 0)
+            {
+                _main.FileVM.ThumbnailList.MoveCurrent(direction);
+            }
+
+            return;
+        }
+
+        // INPUT-04：带修饰键的用户绑定优先于默认离散语义（如 Ctrl+滚轮缩放）。
+        if (commandAvailable && mouse is { Modifiers: not GestureModifiers.None })
+        {
+            e.Handled = true;
+            Execute(command!);
             return;
         }
 
@@ -214,6 +262,10 @@ internal sealed partial class WindowsMainWindow
             Execute(command!);
         }
     }
+
+    /// <summary>单调时钟秒数(精确滚动会话与累积器共用)。</summary>
+    private static double NowSeconds()
+        => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     /// <summary>精确滚动判据:Win32 精度触控板签名,或小于一格的增量(高精度滚轮)。</summary>
     /// <param name="delta">滚轮增量。</param>

@@ -198,6 +198,13 @@ internal sealed partial class WindowsMainWindow
     /// </summary>
     private void OnEmptyAreaPressed(object sender, PointerRoutedEventArgs e)
     {
+        var point = e.GetCurrentPoint(_emptyHitArea);
+        // 直接触摸不在落指瞬间打开选择器，避免打断长按呼出上下文菜单。
+        if (point.PointerDeviceType == PointerDeviceType.Touch)
+        {
+            return;
+        }
+
         if (!_main.FolderVM.IsStartScreen
             || !string.IsNullOrWhiteSpace(_session.Error)
             || _main.CurrentFile != null)
@@ -205,8 +212,26 @@ internal sealed partial class WindowsMainWindow
             return;
         }
 
-        var point = e.GetCurrentPoint(_emptyHitArea);
         if (point.PointerDeviceType == PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        OpenFilePicker();
+    }
+
+    /// <summary>空首屏触屏点按抬手才打开选择器；长按已呼出上下文菜单时不触发。</summary>
+    private void OnEmptyAreaTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        if (!_main.FolderVM.IsStartScreen
+            || !string.IsNullOrWhiteSpace(_session.Error)
+            || _main.CurrentFile != null)
         {
             return;
         }

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml;
@@ -16,6 +18,7 @@ using PhotoViewer.ViewModels.Main;
 using PhotoViewer.ViewModels.Settings;
 using Windows.Foundation;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace PhotoViewer.Windows.Native;
 
@@ -60,7 +63,13 @@ internal sealed class WindowsControlBar : Grid
     private readonly SolidColorBrush _ratingOnBrush;
     private readonly SolidColorBrush _ratingOffBrush;
     private readonly SolidColorBrush _commandActiveBrush;
+    private readonly UISettings _uiSettings = new();
     private ImageFile? _currentFile;
+    private RatingGesture? _ratingGesture;
+    private uint? _ratingPointerId;
+    private bool _suppressRatingClick;
+    private int? _ratingPreview;
+    private int? _scaledRatingSlot;
     private bool _refreshPending;
     private bool _fileRefreshPending;
     private bool _ratingRefreshPending;
@@ -134,6 +143,12 @@ internal sealed class WindowsControlBar : Grid
             _ratingSlots.Add(slot);
             _ratingPanel.Children.Add(slot.Button);
         }
+        // RATING-07：直接触控专属滑动选星，鼠标与触控板等间接指针保持逐格点击与悬停。
+        _ratingHost.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnRatingPointerPressed), handledEventsToo: true);
+        _ratingHost.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnRatingPointerMoved), handledEventsToo: true);
+        _ratingHost.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnRatingPointerReleased), handledEventsToo: true);
+        _ratingHost.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnRatingPointerCanceled), handledEventsToo: true);
+        _ratingHost.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(OnRatingPointerCaptureLost), handledEventsToo: true);
 
         _commandHost = new PlacedPanel();
 
@@ -920,8 +935,212 @@ internal sealed class WindowsControlBar : Grid
             Content = new Grid { Children = { halo, glyph } },
         };
         WindowsControlStyles.ApplyRatingSlot(button, halo);
-        button.Click += (_, _) => OnRatingSlotClicked(value);
+        button.Click += (_, _) =>
+        {
+            if (_suppressRatingClick)
+            {
+                _suppressRatingClick = false;
+                return;
+            }
+
+            OnRatingSlotClicked(value);
+        };
         return new RatingSlot(button, halo, glyph);
+    }
+
+    /// <summary>直接触控在星级胶囊上起手：落在 1–5 或清零格开始一次滑动选星手势。</summary>
+    private void OnRatingPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            _suppressRatingClick = false;
+            return;
+        }
+
+        if (_currentFile == null || _main.FolderVM.IsFolderUnavailable || _ratingGesture != null)
+        {
+            return;
+        }
+
+        var position = e.GetCurrentPoint(_ratingHost).Position;
+        var (main, cross) = RatingMainCross(position);
+        int value = RatingValueAt(main);
+        if (value == 0 && _currentFile.HasRatingConflict)
+        {
+            // 冲突警示三角让给 0 号原按钮打开来源浮窗，不启动手势。
+            _suppressRatingClick = false;
+            return;
+        }
+
+        var gesture = new RatingGesture(
+            _currentFile.Rating,
+            deferPreview: false,
+            forceCommit: _currentFile.HasRatingConflict,
+            zeroOpensPopup: _currentFile.HasRatingConflict);
+        _ratingGesture = gesture;
+        _ratingPointerId = e.Pointer.PointerId;
+        _suppressRatingClick = true;
+        gesture.Begin(main, cross, value);
+        _ratingHost.CapturePointer(e.Pointer);
+        ApplyRatingDisplay(gesture.Preview);
+        e.Handled = true;
+    }
+
+    /// <summary>直接触控沿星排移动：按星排主轴与交叉轴坐标更新预览与取消带。</summary>
+    private void OnRatingPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        if (_ratingGesture is not { IsActive: true } gesture || _ratingPointerId != e.Pointer.PointerId)
+        {
+            return;
+        }
+
+        var position = e.GetCurrentPoint(_ratingHost).Position;
+        var (main, cross) = RatingMainCross(position);
+        gesture.Move(main, cross, RatingValueAt(main), RatingInBand(cross));
+        ApplyRatingDisplay(gesture.Preview);
+        e.Handled = true;
+    }
+
+    /// <summary>直接触控抬手：共享手势状态机给出唯一一次提交结果。</summary>
+    private void OnRatingPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        if (_ratingGesture is not { } gesture || _ratingPointerId != e.Pointer.PointerId)
+        {
+            return;
+        }
+
+        var position = e.GetCurrentPoint(_ratingHost).Position;
+        var (main, cross) = RatingMainCross(position);
+        _ratingGesture = null;
+        _ratingPointerId = null;
+        var result = gesture.End(main, cross, RatingValueAt(main), RatingInBand(cross));
+        ApplyRatingDisplay(null);
+        _ratingHost.ReleasePointerCapture(e.Pointer);
+        _suppressRatingClick = false;
+        e.Handled = true;
+        if (result.Outcome == RatingGestureOutcome.Commit)
+        {
+            _execute($"SetRating{result.Value}");
+        }
+        else if (result.Outcome == RatingGestureOutcome.OpenPopup)
+        {
+            _showSources(_ratingSlots[0].Button);
+        }
+    }
+
+    /// <summary>直接触控被系统取消：回滚预览与缩放，不写回星级。</summary>
+    private void OnRatingPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        CancelRatingGesture(releaseCapture: true);
+        e.Handled = true;
+    }
+
+    /// <summary>星级胶囊指针捕获丢失：回滚进行中的触摸手势。</summary>
+    private void OnRatingPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return;
+        }
+
+        CancelRatingGesture(releaseCapture: false);
+    }
+
+    /// <summary>取消进行中的星级手势并恢复原星级显示与缩放。</summary>
+    /// <param name="releaseCapture">是否同时释放星级宿主上的指针捕获。</param>
+    private void CancelRatingGesture(bool releaseCapture)
+    {
+        if (_ratingGesture is { } gesture)
+        {
+            gesture.Cancel();
+            _ratingGesture = null;
+        }
+
+        _ratingPointerId = null;
+        _suppressRatingClick = false;
+        ApplyRatingDisplay(null);
+        if (releaseCapture)
+        {
+            _ratingHost.ReleasePointerCaptures();
+        }
+    }
+
+    /// <summary>星级手势的主轴/交叉轴分量：行布局取 x/y，列布局取 y/x。</summary>
+    private (double Main, double Cross) RatingMainCross(Point position)
+        => _isRowLayout ? (position.X, position.Y) : (position.Y, position.X);
+
+    /// <summary>把星级宿主主轴坐标映射为 0–5 槽位值。</summary>
+    private int RatingValueAt(double main)
+    {
+        double length = _isRowLayout ? _ratingHost.Width : _ratingHost.Height;
+        return RatingControlGeometry.ValueAt(main, length, _isRowLayout, RatingControlGeometry.Slot);
+    }
+
+    /// <summary>交叉轴坐标是否仍落在星级排的取消带内。</summary>
+    private bool RatingInBand(double cross)
+    {
+        double length = _isRowLayout ? _ratingHost.Height : _ratingHost.Width;
+        return RatingControlGeometry.InBand(cross, 0, length);
+    }
+
+    /// <summary>系统是否允许动画；减少动态效果时不放大预览星格。</summary>
+    private bool AnimationsEnabled()
+    {
+        try
+        {
+            return _uiSettings.AnimationsEnabled;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>应用星级手势预览：点亮到预览值并放大对应槽字形；null 恢复原星级与缩放。</summary>
+    /// <param name="preview">预览星级；null 清空预览并恢复原显示。</param>
+    private void ApplyRatingDisplay(int? preview)
+    {
+        int? nextScaled = preview.HasValue && AnimationsEnabled() ? preview : null;
+        if (nextScaled != _scaledRatingSlot)
+        {
+            if (_scaledRatingSlot is { } previous)
+            {
+                _ratingSlots[previous].Glyph.RenderTransform = null;
+            }
+
+            _scaledRatingSlot = nextScaled;
+            if (nextScaled is { } value)
+            {
+                var glyph = _ratingSlots[value].Glyph;
+                glyph.RenderTransformOrigin = new Point(0.5, 0.5);
+                glyph.RenderTransform = new ScaleTransform
+                {
+                    ScaleX = DesignTokens.MotionRatingPressScale,
+                    ScaleY = DesignTokens.MotionRatingPressScale,
+                };
+            }
+        }
+
+        if (_ratingPreview != preview)
+        {
+            _ratingPreview = preview;
+            RefreshRating();
+        }
     }
 
     /// <summary>
@@ -943,7 +1162,7 @@ internal sealed class WindowsControlBar : Grid
     private void RefreshRating()
     {
         var file = _main.CurrentFile;
-        var rating = file?.Rating ?? 0;
+        var rating = _ratingPreview ?? file?.Rating ?? 0;
         // STATE-05：目录不可用时评分输入已冻结，槽位保留几何但走禁用外观。
         var hasFile = file != null && !_main.FolderVM.IsFolderUnavailable;
         var hasConflict = file?.HasRatingConflict == true;
@@ -1046,6 +1265,7 @@ internal sealed class WindowsControlBar : Grid
     {
         if (e.PropertyName == nameof(MainViewModel.CurrentFile))
         {
+            CancelRatingGesture(releaseCapture: false);
             AttachCurrentFile(_main.CurrentFile);
             ScheduleFileRefresh();
         }

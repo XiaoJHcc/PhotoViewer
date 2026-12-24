@@ -78,6 +78,8 @@ internal sealed class WindowsNavigator : Grid
     private int _pixelWidth;
     private int _pixelHeight;
     private bool _dragging;
+    private uint? _dragPointerId;
+    private bool _dragIsTouch;
     private double _grabX;
     private double _grabY;
     private double _viewportX;
@@ -300,23 +302,54 @@ internal sealed class WindowsNavigator : Grid
     }
 
     /// <summary>结束拖动。</summary>
-    internal void Release() => _dragging = false;
+    internal void Release()
+    {
+        _dragging = false;
+        _dragPointerId = null;
+        _dragIsTouch = false;
+    }
+
+    /// <summary>主图收到新的触屏按下：当前触摸拖动来自另一根手指时让出导航图，交还主图捏合。</summary>
+    /// <param name="pointerId">主图新按下的触屏指针标识。</param>
+    internal void OnExternalTouchPointerPressed(uint pointerId)
+    {
+        if (_dragging && _dragIsTouch && _dragPointerId != pointerId)
+        {
+            CancelTouchDrag();
+        }
+    }
+
+    /// <summary>取消触摸拖动并释放指针捕获，让两指手势交还主图。</summary>
+    private void CancelTouchDrag()
+    {
+        Release();
+        _canvas.ReleasePointerCaptures();
+    }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        bool isTouch = e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch;
+        if (_dragging && _dragIsTouch && _dragPointerId != e.Pointer.PointerId && isTouch)
+        {
+            CancelTouchDrag();
+            return;
+        }
+
         var point = e.GetCurrentPoint(_canvas).Position;
         if (!PressAt(point.X, point.Y))
         {
             return;
         }
 
+        _dragPointerId = e.Pointer.PointerId;
+        _dragIsTouch = isTouch;
         _canvas.CapturePointer(e.Pointer);
         e.Handled = true;
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragging)
+        if (!_dragging || _dragPointerId != e.Pointer.PointerId)
         {
             return;
         }
@@ -328,7 +361,7 @@ internal sealed class WindowsNavigator : Grid
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragging)
+        if (!_dragging || _dragPointerId != e.Pointer.PointerId)
         {
             return;
         }

@@ -58,6 +58,8 @@ internal sealed partial class WindowsMainWindow : Window
     private readonly WindowsPhotoView _photo;
     private readonly WindowsNavigator _navigator;
     private readonly WindowsFilmstripView _filmstrip;
+    private readonly TrackpadSwipeSession _trackpadSwipe = new();
+    private readonly ModifierWheelAccumulator _modifierWheel = new();
     private readonly WindowsFilterBar _filterBar;
     private readonly Grid _titleBarCaptureContent = new();
     private readonly Grid _titleBarPhotoSource = new() { IsHitTestVisible = false };
@@ -220,6 +222,8 @@ internal sealed partial class WindowsMainWindow : Window
             // 导航图拖动定位（IMAGE-06）：保持当前缩放，把框心移到指针下的归一化图像点。
             CenterRequested = (u, v) => _photo.CenterOnNormalizedPoint(u, v),
         };
+        _photo.SwipeRequested += direction => _main.FileVM.ThumbnailList.MoveCurrent(direction);
+        _photo.TouchPointerPressed += _navigator.OnExternalTouchPointerPressed;
         _statusText = new TextBlock
         {
             FontSize = DesignTokens.StatusToastFontSize,
@@ -321,6 +325,7 @@ internal sealed partial class WindowsMainWindow : Window
             Visibility = Visibility.Collapsed,
         };
         _emptyHitArea.PointerPressed += OnEmptyAreaPressed;
+        _emptyHitArea.Tapped += OnEmptyAreaTapped;
 
         _detailHighlight = new Rectangle
         {
@@ -650,6 +655,8 @@ internal sealed partial class WindowsMainWindow : Window
         {
             case nameof(MainViewModel.CurrentFile):
                 _lastFullError = string.Empty;
+                _modifierWheel.Reset();
+                _trackpadSwipe.Cancel();
                 UpdateFocusPoint();
                 _session.SetFile(_main.CurrentFile?.File);
                 UpdateHint();

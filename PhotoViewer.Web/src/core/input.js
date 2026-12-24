@@ -6,7 +6,8 @@
  * （"WheelUp"、"WheelDown"、"MiddleClick"），例："Ctrl+KeyN"、"Ctrl+WheelUp"。
  *
  * 公开 API：gestureFromKey / gestureFromMouse / WheelInterpreter / CommandMap / isRepeatable /
- * KeyDispatcher / gestureText / tooltipText / SwipeRecognizer / LongPressRecognizer / PhotoGesture。
+ * KeyDispatcher / gestureText / tooltipText / SwipeRecognizer / TrackpadSwipeRecognizer /
+ * LongPressRecognizer / PhotoGesture。
  */
 import { formatString, getString } from "../strings.g.js";
 
@@ -403,6 +404,66 @@ export class SwipeRecognizer {
         }
         if (this.pointers.size === 0) this.cancelled = false;
         return result;
+    }
+}
+
+/**
+ * 适应态触控板双指轻扫翻页（INPUT-03/06，流式锁存口径与共享 TrackpadSwipeSession 一致）：
+ * 累加精确滚动的内容位移，越过阈值触发一次并锁存，后续惯性事件不重复翻页；
+ * 空闲超过 idleMs 后复位；非适应态清零并锁存，直到空闲后重新接收轻扫。
+ */
+export class TrackpadSwipeRecognizer {
+    constructor(t, clock, opts = {}) {
+        this.clock = clock;
+        this.threshold = t("image.swipe.threshold");
+        this.dominance = t("image.swipe.dominance");
+        this.idleMs = opts.idleMs ?? WHEEL_ACCUMULATOR_IDLE_MS;
+        this.totalX = 0;
+        this.totalY = 0;
+        this.lastAt = null;
+        this.latched = false;
+    }
+
+    feed(dx, dy, isFit) {
+        const now = this.clock ? this.clock.now() : 0;
+        if (this.lastAt !== null && now - this.lastAt > this.idleMs) {
+            this.totalX = 0;
+            this.totalY = 0;
+            this.latched = false;
+        }
+        this.lastAt = now;
+
+        if (!isFit) {
+            this.totalX = 0;
+            this.totalY = 0;
+            this.latched = true;
+            return null;
+        }
+        if (this.latched) return null;
+
+        this.totalX += dx;
+        this.totalY += dy;
+        const absX = Math.abs(this.totalX);
+        const absY = Math.abs(this.totalY);
+        let result = null;
+        if (absX >= this.threshold && absX >= this.dominance * absY) {
+            result = this.totalX < 0 ? "next" : "previous";
+        } else if (absY >= this.threshold && absY >= this.dominance * absX) {
+            result = this.totalY < 0 ? "next" : "previous";
+        }
+        if (result) {
+            this.latched = true;
+            this.totalX = 0;
+            this.totalY = 0;
+        }
+        return result;
+    }
+
+    reset() {
+        this.totalX = 0;
+        this.totalY = 0;
+        this.lastAt = null;
+        this.latched = false;
     }
 }
 
