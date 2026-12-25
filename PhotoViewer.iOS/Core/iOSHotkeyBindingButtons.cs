@@ -1,4 +1,6 @@
+using CoreGraphics;
 using Foundation;
+using PhotoViewer.Apple;
 using PhotoViewer.Core.Design;
 using PhotoViewer.ViewModels.Settings;
 using UIKit;
@@ -13,13 +15,20 @@ namespace PhotoViewer.iOS.Core;
 internal sealed class iOSHotkeyBindingButtons : UIView
 {
     /// <summary>单个按钮宽度（与 Mac 的录制按钮一致）。</summary>
-    private static nfloat ButtonWidth => 108;
+    internal const double ButtonWidthValue = 108;
 
     /// <summary>按钮高度。</summary>
-    private static nfloat ButtonHeight => 28;
+    internal const double ButtonHeightValue = 28;
 
     /// <summary>两个按钮之间的间距。</summary>
-    private static nfloat ButtonSpacing => 8;
+    internal const double ButtonSpacingValue = 8;
+
+    /// <summary>并排两个绑定按钮的固定总宽度。</summary>
+    internal const double TotalWidth = ButtonWidthValue * 2 + ButtonSpacingValue;
+
+    private static nfloat ButtonWidth => (nfloat)ButtonWidthValue;
+    private static nfloat ButtonHeight => (nfloat)ButtonHeightValue;
+    private static nfloat ButtonSpacing => (nfloat)ButtonSpacingValue;
 
     private readonly SettingsViewModel.HotkeyItem _item;
     private readonly iOSHotkeyRecorder _recorder;
@@ -146,5 +155,270 @@ internal sealed class iOSHotkeyBindingButtons : UIView
 
         _tinted[secondary ? 1 : 0] = recording;
         button.AccessibilityValue = conflict ? title + Strings.Settings.HotkeyConflictSuffix : title;
+    }
+}
+
+/// <summary>
+/// 窄宽度下的控制栏命令行尾快捷键入口（SETTINGS-01@ios）：
+/// 遵循 Apple HIG 次要行操作规范，使用省略号按钮与行勾选区分离；
+/// 冲突时着橙色并在读屏值给出主/次绑定与冲突摘要，点击锚定弹出 <see cref="iOSHotkeyPopoverViewController"/>。
+/// </summary>
+internal sealed class iOSHotkeyCompactButton : UIButton
+{
+    internal const double ButtonSize = 36;
+
+    private readonly SettingsViewModel.HotkeyItem _item;
+    private readonly iOSHotkeyRecorder _recorder;
+
+    internal bool HasConflict { get; private set; }
+
+    internal iOSHotkeyCompactButton(
+        SettingsViewModel.HotkeyItem item,
+        iOSHotkeyRecorder recorder,
+        Action<SettingsViewModel.HotkeyItem, UIButton> openPopover)
+        : base(UIButtonType.System)
+    {
+        _item = item;
+        _recorder = recorder;
+        TranslatesAutoresizingMaskIntoConstraints = false;
+        PointerInteractionEnabled = true;
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            WidthAnchor.ConstraintEqualTo((nfloat)ButtonSize),
+            HeightAnchor.ConstraintEqualTo((nfloat)ButtonSize),
+        ]);
+        TouchUpInside += (_, _) => openPopover(_item, this);
+        Update();
+    }
+
+    internal void SetExternal(bool external)
+    {
+        Hidden = !external;
+        AccessibilityElementsHidden = !external;
+        IsAccessibilityElement = external;
+    }
+
+    internal void Update()
+    {
+        bool conflict = (_item.PrimaryHotkey != null && _item.HasPrimaryConflict)
+            || (_item.SecondaryHotkey != null && _item.HasSecondaryConflict);
+        HasConflict = conflict;
+
+        var configuration = UIButtonConfiguration.PlainButtonConfiguration;
+        configuration.ContentInsets = NSDirectionalEdgeInsets.Zero;
+        var tint = conflict ? UIColor.SystemOrange : UIColor.SecondaryLabel;
+        configuration.BaseForegroundColor = tint;
+        configuration.Image = UIImage.GetSystemImage(
+            PhotoViewer.iOS.Native.iOSSymbols.FilterMore,
+            UIImageSymbolConfiguration.Create((nfloat)16, UIImageSymbolWeight.Medium));
+        Configuration = configuration;
+
+        AccessibilityLabel = Strings.Settings.HotkeyEditAria(_item.Name);
+        string primary = Strings.Settings.HotkeyPrimaryLabel(_recorder.Display(_item.PrimaryHotkey));
+        string secondary = Strings.Settings.HotkeySecondaryLabel(_recorder.Display(_item.SecondaryHotkey));
+        string summary = primary + Strings.Pattern.ListSeparator + secondary;
+        AccessibilityValue = conflict ? summary + Strings.Settings.HotkeyConflictSuffix : summary;
+    }
+}
+
+/// <summary>
+/// 窄宽度控制栏命令的快捷键编辑浮窗（SETTINGS-01@ios / SETTINGS-11）：
+/// 以原生 <see cref="UIPopoverPresentationController"/> 锚定在行尾省略号按钮上，
+/// 复用 <see cref="iOSHotkeyBindingButtons"/> 与同一 <see cref="iOSHotkeyRecorder"/> 完成录制、清空与冲突标记。
+/// </summary>
+internal sealed class iOSHotkeyPopoverViewController : UIViewController
+{
+    private readonly SettingsViewModel.HotkeyItem _item;
+    private readonly iOSHotkeyRecorder _recorder;
+    private readonly UIImage? _icon;
+    private readonly PopoverDelegate _popoverDelegate;
+    private readonly UIView _emptyInputView = new(CGRect.Empty) { UserInteractionEnabled = false };
+    private UIStackView? _contentStack;
+    private iOSHotkeyBindingButtons _buttons = null!;
+    private bool _subscribed;
+
+    internal SettingsViewModel.HotkeyItem Item => _item;
+    internal iOSHotkeyBindingButtons Buttons => _buttons;
+
+    internal iOSHotkeyPopoverViewController(
+        SettingsViewModel.HotkeyItem item,
+        iOSHotkeyRecorder recorder,
+        UIImage? icon,
+        Action onDismissed)
+    {
+        _item = item;
+        _recorder = recorder;
+        _icon = icon;
+        _popoverDelegate = new PopoverDelegate(onDismissed);
+        ModalPresentationStyle = UIModalPresentationStyle.Popover;
+        OverrideUserInterfaceStyle = UIUserInterfaceStyle.Dark;
+    }
+
+    internal void ConfigureAnchor(UIView sourceView)
+    {
+        if (PopoverPresentationController is not { } popover) return;
+        popover.Delegate = _popoverDelegate;
+        popover.SourceView = sourceView;
+        popover.SourceRect = sourceView.Bounds;
+        popover.PermittedArrowDirections = UIPopoverArrowDirection.Up | UIPopoverArrowDirection.Down;
+    }
+
+    public override bool CanBecomeFirstResponder => _recorder.IsRecording;
+
+    public override UIView InputView => _emptyInputView;
+
+    public override void ViewDidLoad()
+    {
+        base.ViewDidLoad();
+        View!.BackgroundColor = UIColor.Clear;
+        InputAssistantItem.LeadingBarButtonGroups = [];
+        InputAssistantItem.TrailingBarButtonGroups = [];
+
+        var header = new UIStackView
+        {
+            Axis = UILayoutConstraintAxis.Horizontal,
+            Alignment = UIStackViewAlignment.Center,
+            Spacing = 6,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        if (_icon != null)
+        {
+            var iconView = new UIImageView(_icon)
+            {
+                TintColor = UIColor.SecondaryLabel,
+                ContentMode = UIViewContentMode.Center,
+                TranslatesAutoresizingMaskIntoConstraints = false,
+                IsAccessibilityElement = false,
+                AccessibilityElementsHidden = true,
+            };
+            iconView.WidthAnchor.ConstraintEqualTo(20).Active = true;
+            iconView.HeightAnchor.ConstraintEqualTo(20).Active = true;
+            header.AddArrangedSubview(iconView);
+        }
+
+        var titleLabel = new UILabel
+        {
+            Text = _item.Name,
+            Font = UIFontMetrics.DefaultMetrics.GetScaledFont(UIFont.SystemFontOfSize((nfloat)14, UIFontWeight.Semibold)!),
+            AdjustsFontForContentSizeCategory = true,
+            TextColor = UIColor.Label,
+            Lines = 1,
+            LineBreakMode = UILineBreakMode.TailTruncation,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        header.AddArrangedSubview(titleLabel);
+
+        _buttons = new iOSHotkeyBindingButtons(_item, _recorder, BeginRecording);
+        var stack = new UIStackView([header, _buttons])
+        {
+            Axis = UILayoutConstraintAxis.Vertical,
+            Alignment = UIStackViewAlignment.Leading,
+            Spacing = 10,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        _contentStack = stack;
+
+        View.AddSubview(stack);
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            stack.TopAnchor.ConstraintEqualTo(View.SafeAreaLayoutGuide.TopAnchor, 12),
+            stack.LeadingAnchor.ConstraintEqualTo(View.SafeAreaLayoutGuide.LeadingAnchor, 14),
+            stack.TrailingAnchor.ConstraintEqualTo(View.SafeAreaLayoutGuide.TrailingAnchor, -14),
+            stack.BottomAnchor.ConstraintEqualTo(View.SafeAreaLayoutGuide.BottomAnchor, -12),
+        ]);
+
+        UpdatePreferredSize();
+        _recorder.Changed += OnRecorderChanged;
+        _subscribed = true;
+    }
+
+    public override void ViewDidLayoutSubviews()
+    {
+        base.ViewDidLayoutSubviews();
+        UpdatePreferredSize();
+    }
+
+    public override void ViewWillDisappear(bool animated)
+    {
+        if (_recorder.IsRecordingSlot(_item, false) || _recorder.IsRecordingSlot(_item, true))
+            _recorder.CancelRecording();
+        base.ViewWillDisappear(animated);
+    }
+
+    public override void PressesBegan(NSSet<UIPress> presses, UIPressesEvent? evt)
+    {
+        if (_recorder.IsRecording)
+        {
+            foreach (var press in presses)
+            {
+                if (press.Key is { } key) _recorder.CaptureKey((int)key.KeyCode, (ulong)key.ModifierFlags);
+            }
+            return;
+        }
+        base.PressesBegan(presses, evt!);
+    }
+
+    public override void PressesEnded(NSSet<UIPress> presses, UIPressesEvent? evt)
+    {
+        foreach (var press in presses)
+        {
+            if (press.Key is { } key) _recorder.UpdateModifiers((ulong)key.ModifierFlags);
+        }
+        if (!_recorder.IsRecording) base.PressesEnded(presses, evt!);
+    }
+
+    internal void BeginRecording(SettingsViewModel.HotkeyItem item, bool secondary)
+    {
+        if (!_recorder.HasExternalInput) return;
+        View?.EndEditing(true);
+        _recorder.BeginRecording(item, secondary, View?.Window, () => BecomeFirstResponder());
+    }
+
+    internal void Refresh() => _buttons?.Update();
+
+    private void OnRecorderChanged() => _buttons?.Update();
+
+    private void UpdatePreferredSize()
+    {
+        if (!IsViewLoaded || _contentStack == null) return;
+        var fitted = _contentStack.SystemLayoutSizeFittingSize(UIView.UILayoutFittingCompressedSize);
+        var size = new CGSize(
+            Math.Max(iOSHotkeyBindingButtons.TotalWidth + 28, (double)fitted.Width + 28),
+            Math.Max(74, (double)fitted.Height + 24));
+        if (Math.Abs((double)(PreferredContentSize.Width - size.Width)) > .5
+            || Math.Abs((double)(PreferredContentSize.Height - size.Height)) > .5)
+        {
+            PreferredContentSize = size;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            if (_subscribed)
+            {
+                _subscribed = false;
+                _recorder.Changed -= OnRecorderChanged;
+            }
+            _emptyInputView.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private sealed class PopoverDelegate(Action onDismissed) : UIPopoverPresentationControllerDelegate
+    {
+        public override UIModalPresentationStyle GetAdaptivePresentationStyle(UIPresentationController forPresentationController)
+            => UIModalPresentationStyle.None;
+
+        public override UIModalPresentationStyle GetAdaptivePresentationStyle(
+            UIPresentationController controller, UITraitCollection traitCollection)
+            => UIModalPresentationStyle.None;
+
+        public override void DidDismissPopover(UIPopoverPresentationController popoverPresentationController)
+            => onDismissed();
+
+        public override void DidDismiss(UIPresentationController presentationController)
+            => onDismissed();
     }
 }

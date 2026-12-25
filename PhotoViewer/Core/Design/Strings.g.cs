@@ -953,6 +953,8 @@ public static partial class Strings
         public static string HotkeySecondaryLabel(string binding) => StringCatalog.Format("settings.hotkey.secondaryLabel", ("binding", binding));
         /// <summary>settings.hotkey.conflictSuffix (SETTINGS-11)：快捷键冲突读屏后缀</summary>
         public static string HotkeyConflictSuffix => StringCatalog.Get("settings.hotkey.conflictSuffix");
+        /// <summary>settings.hotkey.editAria (SETTINGS-01)：紧凑行尾快捷键编辑按钮读屏名</summary>
+        public static string HotkeyEditAria(string name) => StringCatalog.Format("settings.hotkey.editAria", ("name", name));
         /// <summary>settings.hotkey.moveUp (SETTINGS-15)：排序列表上移操作</summary>
         public static string HotkeyMoveUp => StringCatalog.Get("settings.hotkey.moveUp");
         /// <summary>settings.hotkey.moveDown (SETTINGS-15)：排序列表下移操作</summary>
@@ -1597,6 +1599,7 @@ internal static class GeneratedStringTables
                 ["settings.hotkey.clearPrimaryAria"] = "清空{name}主绑定",
                 ["settings.hotkey.clearSecondaryAria"] = "清空{name}次绑定",
                 ["settings.hotkey.conflictSuffix"] = "（冲突）",
+                ["settings.hotkey.editAria"] = "{name}快捷键",
                 ["settings.hotkey.moveDown"] = "下移",
                 ["settings.hotkey.moveUp"] = "上移",
                 ["settings.hotkey.primaryLabel"] = "主{binding}",
@@ -2140,6 +2143,7 @@ internal static class GeneratedStringTables
                 ["settings.hotkey.clearPrimaryAria"] = "Clear primary binding for {name}",
                 ["settings.hotkey.clearSecondaryAria"] = "Clear secondary binding for {name}",
                 ["settings.hotkey.conflictSuffix"] = " (Conflict)",
+                ["settings.hotkey.editAria"] = "{name} hotkeys",
                 ["settings.hotkey.moveDown"] = "Move Down",
                 ["settings.hotkey.moveUp"] = "Move Up",
                 ["settings.hotkey.primaryLabel"] = "Primary {binding}",

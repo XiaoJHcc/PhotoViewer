@@ -424,6 +424,7 @@
     "settings.hotkey.primaryLabel": "主{binding}",
     "settings.hotkey.secondaryLabel": "次{binding}",
     "settings.hotkey.conflictSuffix": "（冲突）",
+    "settings.hotkey.editAria": "{name}快捷键",
     "settings.hotkey.moveUp": "上移",
     "settings.hotkey.moveDown": "下移",
     "settings.hotkey.reorderHandleAria": "排序把手：轻点打开上移/下移菜单，长按拖动",

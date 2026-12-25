@@ -172,6 +172,8 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 
     /// <summary>主图宿主（验收读取视口、抓帧与手势状态）。</summary>
     internal iOSPhotoView Photo => _photo;
+    /// <summary>非文本硬件键盘响应者的空输入视图，防止菜单键入选择唤起系统软键盘（SETTINGS-01@ios）。</summary>
+    private readonly UIView _emptyInputView = new(CGRect.Empty) { UserInteractionEnabled = false };
     /// <summary>胶片栏（验收读取可见卡片、偏移与定位动画）。</summary>
     internal iOSFilmstripView Filmstrip => _filmstrip;
     /// <summary>控制栏（验收读取分组、命令与星级控件）。</summary>
@@ -462,6 +464,8 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         var root = View!;
         // 主图恒铺满根视图：窗口底与照片外露区域统一取 color.viewer.background。
         root.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorViewerBackground);
+        InputAssistantItem.LeadingBarButtonGroups = [];
+        InputAssistantItem.TrailingBarButtonGroups = [];
         _photoPane.BackgroundColor = iOSColors.FromToken(DesignTokens.ColorViewerBackground);
         _photo.AutoresizingMask = UIViewAutoresizing.FlexibleWidth | UIViewAutoresizing.FlexibleHeight;
         _photo.Frame = _photoPane.Bounds;
@@ -619,6 +623,12 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     public override bool CanBecomeFirstResponder => true;
 
     /// <summary>
+    /// 主屏仅接收硬件键盘事件，不提供文本编辑：返回零尺寸空输入视图，防止系统上下文菜单的键入选择
+    /// 在筛选/更多或主图菜单弹出时唤起屏幕软键盘（SETTINGS-01@ios）。
+    /// </summary>
+    public override UIView InputView => _emptyInputView;
+
+    /// <summary>
     /// 观片主屏隐藏状态栏（与 Info.plist 的 <c>UIStatusBarHidden</c> 同义）：
     /// <c>UIViewControllerBasedStatusBarAppearance</c> 为 true 时该键被忽略，必须由根控制器显式声明，
     /// 否则状态栏会漂在文件栏内容上（安全区顶边为 0，筛选条贴顶后与其重叠）。
@@ -732,6 +742,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             _phoneExif?.Dispose();
             _phoneGlass?.Dispose();
             _photoPane.Dispose();
+            _emptyInputView.Dispose();
             _session.Dispose();
         }
         base.Dispose(disposing);

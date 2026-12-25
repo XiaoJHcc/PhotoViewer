@@ -369,8 +369,8 @@ Web 参考壳（[PhotoViewer.Web](../PhotoViewer.Web/AGENTS.md)）的几何与�
   - Windows：`PhotoViewer.Windows/Native/WindowsSettingsWindow.cs`（`NavigationView` + `SettingsCard`）。
   - Android：`PhotoViewer.Android/Native/AndroidNativeSettingsPresenter.cs`（`BottomSheetDialog`）。
   - 控制栏功能行的命令图标：Windows `WindowsIcons.ForCommand`，macOS/iOS `AppleSymbolNames.ForCommand`，Android `AndroidControlBar.CommandGlyph` 与 `AndroidIcons.ForCommand`，三者都按 `Design/icons.json` 取平台语义图标。键鼠相关控件的显隐按 INPUT-13（见 [input](#input)）。
-  - **SETTINGS-01@ios**：控制栏功能沿用系统勾选排序列表，与 EXIF 显示表同为 52 点标准行高；绑定按钮只在有外设时出现，点按即在行内录制，长按或辅助点按出「清空」菜单；录制期间手指轻点任意处取消录制并保留原绑定。
-  - **SETTINGS-01@android**：勾选字形→命令图标、命令图标→命令名的视觉间距取 `settings.android.icon.gap`；勾选 44dp 命中区的透明内缩由图标负左边距抵消，命中区不缩小。
+  - **SETTINGS-01@ios**：控制栏功能沿用系统勾选排序列表，与 EXIF 显示表同为 52 点标准行高；绑定控件只在有外设时出现。表格内容宽足以完整容纳最长命令名与两个 108×28 按钮时行内并排显示（`iOSHotkeyBindingButtons`），点按即在行内录制，长按或辅助点按出「清空」菜单；空间不足时（如折叠屏外屏、分屏窄窗或大号动态字体）整表统一收纳为行尾 `ellipsis` 次要操作按钮（有冲突时着 `SystemOrange`），点击以系统 `UIPopoverPresentationController`（`UIModalPresentationStyle.None` 保持浮窗形态）弹出 `iOSHotkeyPopoverViewController` 承载同一主/次绑定、录制、清空与冲突标记，轻点行本身仍只切换显隐勾选；录制期间手指轻点任意处取消录制并保留原绑定。非文本硬件键盘响应者（`iOSNativeRootViewController`、`iOSNativeControlSettingsViewController`、`iOSHotkeyPopoverViewController`）提供零尺寸空 `InputView` 与空快捷栏，避免系统菜单键入选择在弹出筛选/更多或下拉菜单时唤起软键盘。
+  - **SETTINGS-01@android**：勾选字形→命令图标、命令图标→命令名的视觉间距取 `settings.android.icon.gap`；勾选 44dp 命中区的透明内缩由图标负左边距抵消，命中区不缩小。连接外设时主/次绑定按钮纵向排在命令名下方，不挤压命令名且不依赖行尾浮窗；窗口内玻璃菜单无文本输入响应者，不触发系统软键盘。
   - **SETTINGS-08@win**：WinUI 设置页每项本身为独立 `SettingsCard`（不含卡片内分隔线），布局模式与「缩放时显示指示器」两张卡片直接按相邻卡片间距排列，不再额外追加分组留白；分页标题贴齐导航内容区顶缘。
   - **SETTINGS-08@ios**：布局/控制页使用原生 `UITableViewStyle.InsetGrouped`，顶部无标题分组为单行布局模式弹出下拉行（行标题「布局模式」+ 当前项说明 + 原生 `UIButtonConfigurationIndicator.Popup` / `UIMenu` 下拉按钮；仅常规单屏 iPhone 菜单只列并勾选「手机」，折叠屏与 iPad 保留全部选项以便切回），紧接无标题卡片放「缩放时显示指示器」开关。「控制栏功能」标题下的两个相邻原生分组分别承载组合开关与可勾选排序的命令表（第二组无标题）；手机形态仅淡化不生效项的勾号，不显示绑定编辑和键盘映射。页内切换形态时页面就地重建分组。
   - **SETTINGS-08 / SETTINGS-17@android**：手机设备的模式选择只列「手机」，顶部两张独立无标题卡片依次承载布局模式行与「缩放时显示指示器」开关；「控制栏功能」标题下用两张独立 Material 卡片分别显示组合开关和完整命令表，手机形态淡化不生效项的勾号；上一张/下一张复用 Material 勾选行、不显示排序把手，写共享 `ShowNavigationButtons`，配置与既有绑定保留。

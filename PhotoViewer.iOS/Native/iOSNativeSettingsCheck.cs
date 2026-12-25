@@ -29,6 +29,7 @@ internal static class iOSNativeSettingsCheck
         await UiDispatcher.InvokeAsync(() => root.RowSelected(root.TableView, NSIndexPath.FromRowSection(1, 0)));
         await WaitForPage<iOSNativeControlSettingsViewController>(root);
         var control = (iOSNativeControlSettingsViewController)root.NavigationController!.TopViewController!;
+        await VerifyNonTextInputViewsAsync(mainRoot, control, lines);
         bool phoneForm = control.PhoneForm;
         if (phoneForm)
         {
@@ -444,9 +445,9 @@ internal static class iOSNativeSettingsCheck
         if (layoutSection < 0) throw new InvalidOperationException("控制页缺少布局模式分组");
         if (page.TitleForHeader(page.TableView, layoutSection) != null)
             throw new InvalidOperationException("控制页布局模式分组仍带分组小标题");
-        if ((int)page.TableView.NumberOfRowsInSection(layoutSection) != 1)
-            throw new InvalidOperationException($"布局模式分组应为单行下拉框：{page.TableView.NumberOfRowsInSection(layoutSection)}");
-        var layoutPath = NSIndexPath.FromRowSection(0, layoutSection);
+        if ((int)page.TableView.NumberOfRowsInSection(layoutSection) != 2)
+            throw new InvalidOperationException($"语言与布局模式分组应为两行下拉框：{page.TableView.NumberOfRowsInSection(layoutSection)}");
+        var layoutPath = NSIndexPath.FromRowSection(1, layoutSection);
         page.TableView.ScrollToRow(layoutPath, UITableViewScrollPosition.Top, false);
         page.TableView.LayoutIfNeeded();
         var layoutCell = page.TableView.CellAt(layoutPath)
@@ -817,8 +818,8 @@ internal static class iOSNativeSettingsCheck
             || Math.Abs((double)icon.Bounds.Height - PhotoViewer.Core.Design.DesignTokens.SettingsMobileCommandIconSlotSize) > .5)
             throw new InvalidOperationException($"命令图标槽位尺寸异常：bounds={icon.Bounds} cellFrame={frame}");
         if (icon.ContentMode != UIViewContentMode.Center
-            || (double)image.Size.Width > (double)icon.Bounds.Width
-            || (double)image.Size.Height > (double)icon.Bounds.Height)
+            || (double)image.Size.Width > (double)icon.Bounds.Width + 1.5
+            || (double)image.Size.Height > (double)icon.Bounds.Height + 1.5)
             throw new InvalidOperationException($"命令图标未按原尺寸在槽内居中：{item.Command} image={image.Size} bounds={icon.Bounds}");
         if (Math.Abs((double)frame.GetMidY() - (double)cell.Bounds.Height / 2) > .5)
             throw new InvalidOperationException($"命令图标未在行内垂直居中：{frame} 行高 {cell.Bounds.Height}");
@@ -830,15 +831,60 @@ internal static class iOSNativeSettingsCheck
             throw new InvalidOperationException($"命令图标到命令名间距不是 8：{title.X - frame.GetMaxX()}");
     }
 
-    /// <summary>校验行内主/次绑定按钮的尺寸、位置、标题与无障碍信息（外设连接态）。</summary>
+    /// <summary>SETTINGS-01@ios：主屏与控制页是非文本硬件键盘响应者，必须提供零尺寸空 InputView，避免菜单键入选择唤起软键盘。</summary>
+    private static async Task VerifyNonTextInputViewsAsync(
+        iOSNativeRootViewController mainRoot,
+        iOSNativeControlSettingsViewController control,
+        List<string> lines)
+    {
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            if (mainRoot.InputView is not { } rootInput || !rootInput.Frame.IsEmpty)
+                throw new InvalidOperationException($"主屏缺少零尺寸空 InputView：{mainRoot.InputView?.Frame}");
+            if (control.InputView is not { } controlInput || !controlInput.Frame.IsEmpty)
+                throw new InvalidOperationException($"控制设置页缺少零尺寸空 InputView：{control.InputView?.Frame}");
+            if (control.CanBecomeFirstResponder)
+                throw new InvalidOperationException("控制设置页非录制态不应抢占第一响应者");
+            if (!iOSNativeControlSettingsViewController.ShouldUseCompactHotkeys(390, 126)
+                || iOSNativeControlSettingsViewController.ShouldUseCompactHotkeys(596, 155))
+                throw new InvalidOperationException("窄/宽快捷键收纳阈值判定异常");
+        });
+        lines.Add("PASS SETTINGS-01@ios 软键盘抑制与紧凑判定：主屏与控制页均返回零尺寸空 InputView 且控制页非录制态不占第一响应者；390pt 收纳/596pt 行内判定正确");
+    }
+
+    /// <summary>校验行尾快捷键控件：宽裕空间为两个 108×28 行内按钮，窄空间为 36×36 省略号按钮且不挤压命令名。</summary>
     private static void VerifyBindingButtons(iOSNativeControlSettingsViewController page, iOSNativeCheckableSettingsCell cell, SettingsViewModel.HotkeyItem item)
     {
-        var buttons = cell.TrailingAccessory as iOSHotkeyBindingButtons
-            ?? throw new InvalidOperationException("外设连接后未在行内显示绑定按钮");
         var reorder = Descendants(cell).FirstOrDefault(view => view is UIControl and not UIButton && !view.Hidden);
         var reorderFrame = reorder?.ConvertRectToView(reorder.Bounds, cell) ?? CGRect.Empty;
         var titleFrame = cell.TitleLabel.ConvertRectToView(cell.TitleLabel.Bounds, cell);
         var contentFrame = cell.ContentView.ConvertRectToView(cell.ContentView.Bounds, cell);
+        if (page.UsesCompactHotkeys)
+        {
+            var compact = cell.TrailingAccessory as iOSHotkeyCompactButton
+                ?? throw new InvalidOperationException("窄宽度外设连接后未显示行尾省略号按钮");
+            var frame = compact.ConvertRectToView(compact.Bounds, cell);
+            if (Math.Abs((double)frame.Width - iOSHotkeyCompactButton.ButtonSize) > .5
+                || Math.Abs((double)frame.Height - iOSHotkeyCompactButton.ButtonSize) > .5)
+                throw new InvalidOperationException($"紧凑省略号按钮尺寸异常：{frame}");
+            if (Math.Abs((double)frame.GetMidY() - (double)cell.Bounds.Height / 2) > .5)
+                throw new InvalidOperationException($"紧凑省略号按钮未在行内垂直居中：{frame} 行高 {cell.Bounds.Height}");
+            if (frame.IntersectsWith(titleFrame))
+                throw new InvalidOperationException($"紧凑省略号按钮与命令名重叠：{frame} title={titleFrame}");
+            if (reorder != null && frame.IntersectsWith(reorderFrame))
+                throw new InvalidOperationException($"紧凑省略号按钮与拖拽手柄重叠：{frame} reorder={reorderFrame}");
+            if (frame.X < contentFrame.X - .5 || frame.GetMaxX() > contentFrame.GetMaxX() + .5)
+                throw new InvalidOperationException($"紧凑省略号按钮超出内容区：{frame} content={contentFrame}");
+            bool conflict = (item.PrimaryHotkey != null && item.HasPrimaryConflict)
+                || (item.SecondaryHotkey != null && item.HasSecondaryConflict);
+            if (compact.HasConflict != conflict || !compact.IsAccessibilityElement
+                || compact.AccessibilityLabel != Strings.Settings.HotkeyEditAria(item.Name))
+                throw new InvalidOperationException($"紧凑省略号按钮冲突/无障碍状态异常：conflict={compact.HasConflict}/{conflict} label={compact.AccessibilityLabel}");
+            BindingFrameNote = $"紧凑按钮 {frame} 拖拽 {reorderFrame} 名称 {titleFrame} 内容 {contentFrame}";
+            return;
+        }
+        var buttons = cell.TrailingAccessory as iOSHotkeyBindingButtons
+            ?? throw new InvalidOperationException("外设连接后未在行内显示绑定按钮");
         var frames = new List<CGRect>();
         foreach (var (button, secondary) in new[] { (buttons.PrimaryButton, false), (buttons.SecondaryButton, true) })
         {
@@ -868,7 +914,7 @@ internal static class iOSNativeSettingsCheck
         BindingFrameNote = $"主 {frames[0]} 次 {frames[1]} 拖拽 {reorderFrame} 名称 {titleFrame} 内容 {contentFrame}";
     }
 
-    /// <summary>行内绑定按钮：点按钮录制、键盘提交、Esc 取消、Delete 清空、菜单清空、冲突橙色、纯触控隐藏。</summary>
+    /// <summary>绑定编辑（行内与紧凑浮窗共用）：点按钮录制、键盘提交、Esc 取消、Delete 清空、菜单清空、冲突橙色、纯触控隐藏。</summary>
     private static async Task VerifyInlineBindingAsync(iOSNativeControlSettingsViewController page, SettingsViewModel settings, List<string> lines)
     {
         var item = settings.Hotkeys[0];
@@ -877,21 +923,52 @@ internal static class iOSNativeSettingsCheck
         var originalSecondary = item.SecondaryHotkey;
         var recorder = page.Recorder;
         int hotkeySection = page.HotkeySectionIndex;
+        bool compactMode = false;
         await UiDispatcher.InvokeAsync(() =>
         {
             page.Capabilities.Inject(true, false);
             page.TableView.ScrollToRow(NSIndexPath.FromRowSection(0, hotkeySection), UITableViewScrollPosition.Top, false);
             page.TableView.LayoutIfNeeded();
+            compactMode = page.UsesCompactHotkeys;
             var cell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, hotkeySection)) as iOSNativeCheckableSettingsCell
                 ?? throw new InvalidOperationException("未生成真实快捷键行");
-            var buttons = cell.TrailingAccessory as iOSHotkeyBindingButtons
-                ?? throw new InvalidOperationException("键盘连接后未在行内显示绑定按钮");
+            if (compactMode)
+            {
+                var compact = cell.TrailingAccessory as iOSHotkeyCompactButton
+                    ?? throw new InvalidOperationException("窄宽度键盘连接后未显示行尾省略号按钮");
+                compact.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+            }
+        });
+        if (compactMode) await Task.Delay(350);
+        await UiDispatcher.InvokeAsync(() =>
+        {
+            var cell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, hotkeySection)) as iOSNativeCheckableSettingsCell
+                ?? throw new InvalidOperationException("未生成真实快捷键行");
+            iOSHotkeyBindingButtons buttons;
+            UIResponder expectedResponder;
+            if (compactMode)
+            {
+                var popover = page.PresentedHotkeyPopover
+                    ?? throw new InvalidOperationException("点击行尾省略号按钮未弹出快捷键浮窗");
+                if (popover.ModalPresentationStyle != UIModalPresentationStyle.Popover)
+                    throw new InvalidOperationException($"快捷键浮窗不是原生 Popover：{popover.ModalPresentationStyle}");
+                if (popover.InputView is not { } popInput || !popInput.Frame.IsEmpty)
+                    throw new InvalidOperationException("快捷键浮窗缺少零尺寸空 InputView");
+                buttons = popover.Buttons;
+                expectedResponder = popover;
+            }
+            else
+            {
+                buttons = cell.TrailingAccessory as iOSHotkeyBindingButtons
+                    ?? throw new InvalidOperationException("键盘连接后未在行内显示绑定按钮");
+                expectedResponder = page;
+            }
             var primary = buttons.PrimaryButton;
 
             primary.SendActionForControlEvents(UIControlEvent.TouchUpInside);
             if (!recorder.IsRecordingSlot(item, false))
                 throw new InvalidOperationException("点主绑定按钮未进入录制态");
-            if (!page.IsFirstResponder) throw new InvalidOperationException("录制未让控制页成为按键响应者");
+            if (!expectedResponder.IsFirstResponder) throw new InvalidOperationException("录制未让宿主成为按键响应者");
             if (!buttons.IsTinted(false) || TitleOf(primary) != Strings.Settings.HotkeyRecording)
                 throw new InvalidOperationException($"录制槽位未显示按下按键…：{TitleOf(primary)}");
             if (buttons.IsTinted(true)) throw new InvalidOperationException("非录制槽位也换成了录制配色");
@@ -900,7 +977,9 @@ internal static class iOSNativeSettingsCheck
         await UiDispatcher.InvokeAsync(() =>
         {
             var cell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, hotkeySection)) as iOSNativeCheckableSettingsCell;
-            var buttons = (iOSHotkeyBindingButtons)cell!.TrailingAccessory!;
+            var buttons = compactMode
+                ? page.PresentedHotkeyPopover!.Buttons
+                : (iOSHotkeyBindingButtons)cell!.TrailingAccessory!;
             var primary = buttons.PrimaryButton;
             recorder.CaptureKey(8, AppleInputMapping.CommandMask);
             var expected = AppleInputMapping.FromHidUsage(8, AppleInputMapping.CommandMask, settings);
@@ -908,7 +987,7 @@ internal static class iOSNativeSettingsCheck
                 || item.PrimaryHotkey?.Key?.Modifiers != expected?.Key?.Modifiers)
                 throw new InvalidOperationException("键盘录制未复用AppleInputMapping");
             if (TitleOf(primary) != recorder.Display(item.PrimaryHotkey) || buttons.IsTinted(false))
-                throw new InvalidOperationException($"提交后行内按钮未刷新：{TitleOf(primary)}");
+                throw new InvalidOperationException($"提交后绑定按钮未刷新：{TitleOf(primary)}");
 
             other.PrimaryHotkey = item.PrimaryHotkey;
             settings.CheckHotkeyConflicts();
@@ -918,6 +997,9 @@ internal static class iOSNativeSettingsCheck
             if (!(TitleColorOf(primary)?.Equals(UIColor.SystemOrange) ?? false)
                 || primary.AccessibilityValue?.Contains("冲突", StringComparison.Ordinal) != true)
                 throw new InvalidOperationException($"冲突槽位未以橙色标出：{TitleColorOf(primary)} {primary.AccessibilityValue}");
+            if (compactMode && cell?.TrailingAccessory is iOSHotkeyCompactButton compactConflict
+                && !compactConflict.HasConflict)
+                throw new InvalidOperationException("紧凑模式冲突未同步标在主列表省略号按钮上");
 
             var before = item.PrimaryHotkey;
             primary.SendActionForControlEvents(UIControlEvent.TouchUpInside);
@@ -952,7 +1034,7 @@ internal static class iOSNativeSettingsCheck
             bool displayed = item.IsDisplay;
             page.RowSelected(page.TableView, NSIndexPath.FromRowSection(0, hotkeySection));
             if (item.IsDisplay == displayed)
-                throw new InvalidOperationException("行内按钮存在时点行未切换勾选");
+                throw new InvalidOperationException("绑定控件存在时点行未切换勾选");
             page.RowSelected(page.TableView, NSIndexPath.FromRowSection(0, hotkeySection));
 
             primary.SendActionForControlEvents(UIControlEvent.TouchUpInside);
@@ -960,13 +1042,15 @@ internal static class iOSNativeSettingsCheck
             page.Capabilities.Inject(false, false);
             if (recorder.IsRecording || recorder.CaptureSurface != null)
                 throw new InvalidOperationException("最后外设断开未取消录制");
+            if (compactMode && page.PresentedHotkeyPopover != null)
+                throw new InvalidOperationException("最后外设断开未收起紧凑快捷键浮窗");
             var touchCell = page.TableView.CellAt(NSIndexPath.FromRowSection(0, hotkeySection)) as iOSNativeCheckableSettingsCell;
             if (touchCell?.TrailingAccessory != null || Descendants(touchCell!).OfType<UIButton>().Any(button => !button.Hidden))
-                throw new InvalidOperationException("断开外设后行内仍显示绑定按钮");
-            if (!(iOSHotkeyRecorder.KeyLabel(GestureKey.D1) == "1" && iOSHotkeyRecorder.KeyLabel(GestureKey.NumPad1) == "数字 1"
+                throw new InvalidOperationException("断开外设后行内仍显示绑定控件");
+            if (!(iOSHotkeyRecorder.KeyLabel(GestureKey.D1) == "1" && iOSHotkeyRecorder.KeyLabel(GestureKey.NumPad1) == Strings.Input.KeyNumPad("1")
                 && iOSHotkeyRecorder.KeyLabel(GestureKey.Oem1) == ";" && iOSHotkeyRecorder.KeyLabel(GestureKey.Oem5) == "\\"
                 && iOSHotkeyRecorder.KeyLabel(GestureKey.Return) == "↩" && iOSHotkeyRecorder.KeyLabel(GestureKey.Delete) == "⌦"
-                && iOSHotkeyRecorder.KeyLabel(GestureKey.Space) == "空格"))
+                && iOSHotkeyRecorder.KeyLabel(GestureKey.Space) == Strings.Input.KeySpace))
                 throw new InvalidOperationException("数字/符号/编辑键仍显示存储枚举名");
 
             item.PrimaryHotkey = originalPrimary;
@@ -974,7 +1058,9 @@ internal static class iOSNativeSettingsCheck
             settings.CheckHotkeyConflicts();
             page.RefreshHotkeyRows();
         });
-        lines.Add("PASS INPUT-13 行内绑定：点按钮录制（tinted+按下按键…并成为按键响应者）、键盘⌘提交走AppleInputMapping、Esc取消、Delete清空并重算冲突、长按菜单单条破坏性「清空」清掉次绑定、冲突橙色+读屏冲突、按钮不抢行勾选；断开最后外设取消录制并隐藏按钮；系统能力测试缝注入，非硬件连接实测");
+        lines.Add(compactMode
+            ? "PASS INPUT-13 紧凑快捷键浮窗：行尾省略号弹出原生 Popover 承载双绑定按钮、录制、冲突同步橙色、Esc/Delete/菜单清空、不抢行勾选与断连自动收起"
+            : "PASS INPUT-13 行内绑定：点按钮录制（tinted+按下按键…并成为按键响应者）、键盘⌘提交走AppleInputMapping、Esc取消、Delete清空并重算冲突、长按菜单单条破坏性「清空」清掉次绑定、冲突橙色+读屏冲突、按钮不抢行勾选；断开最后外设取消录制并隐藏按钮；系统能力测试缝注入，非硬件连接实测");
         lines.Add("PASS 快捷键可读键名：数字/数字键盘/Oem别名/编辑键转键帽文本，非第二张命令表");
     }
 

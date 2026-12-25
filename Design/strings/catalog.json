@@ -2443,6 +2443,14 @@
       "spec": "SETTINGS-11",
       "desc": "快捷键冲突读屏后缀"
     },
+    "settings.hotkey.editAria": {
+      "group": "settings",
+      "spec": "SETTINGS-01",
+      "desc": "紧凑行尾快捷键编辑按钮读屏名",
+      "params": {
+        "name": "string"
+      }
+    },
     "settings.hotkey.moveUp": {
       "group": "settings",
       "spec": "SETTINGS-15",

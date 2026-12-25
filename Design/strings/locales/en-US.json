@@ -424,6 +424,7 @@
     "settings.hotkey.primaryLabel": "Primary {binding}",
     "settings.hotkey.secondaryLabel": "Secondary {binding}",
     "settings.hotkey.conflictSuffix": " (Conflict)",
+    "settings.hotkey.editAria": "{name} hotkeys",
     "settings.hotkey.moveUp": "Move Up",
     "settings.hotkey.moveDown": "Move Down",
     "settings.hotkey.reorderHandleAria": "Reorder handle: tap for Move Up/Move Down menu, touch and hold to drag",

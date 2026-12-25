@@ -1284,6 +1284,8 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     private readonly iOSInputCapabilities _capabilities = new();
     private readonly iOSHotkeyRecorder _recorder;
     private readonly Dictionary<SettingsViewModel.HotkeyItem, iOSHotkeyBindingButtons> _bindingButtons = [];
+    private readonly Dictionary<SettingsViewModel.HotkeyItem, iOSHotkeyCompactButton> _compactButtons = [];
+    private readonly UIView _emptyInputView = new(CGRect.Empty) { UserInteractionEnabled = false };
     internal const string NavigationIconSymbol = "chevron.left.chevron.right";
 
     private StaticRowsSection? _layoutModeSection;
@@ -1296,6 +1298,10 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     private StaticRowsSection? _mappingSection;
     private bool _phoneForm;
     private bool _layoutModeHooked;
+    private bool _compactHotkeys;
+    private double _lastCompactCheckWidth = -1;
+    private string? _lastContentSizeCategory;
+    private WeakReference<iOSHotkeyPopoverViewController>? _presentedPopover;
 
     public iOSNativeControlSettingsViewController(SettingsViewModel settings) : base(settings)
     {
@@ -1347,10 +1353,36 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     /// <summary>本页按手机形态排版：iPhone，或工作副本选了「手机」布局（SETTINGS-08）。</summary>
     internal bool PhoneForm => IsPhoneDevice || Settings.LayoutMode == LayoutMode.Phone;
 
+    /// <summary>当前是否处于窄宽度快捷键收纳模式（行尾省略号按钮 + 浮窗，SETTINGS-01@ios）。</summary>
+    internal bool UsesCompactHotkeys => _compactHotkeys;
+
+    /// <summary>当前正在展示的快捷键浮窗（验收读取）。</summary>
+    internal iOSHotkeyPopoverViewController? PresentedHotkeyPopover
+        => _presentedPopover != null && _presentedPopover.TryGetTarget(out var popover)
+            && popover.PresentingViewController != null
+            ? popover
+            : null;
+
     protected override void BuildSections(List<SettingsSection> sections)
     {
         Title = Strings.Settings.CategoryControl;
         _phoneForm = PhoneForm;
+        _lastCompactCheckWidth = -1;
+        if (!_phoneForm)
+        {
+            double contentWidth = EstimateHotkeyCellContentWidth();
+            if (contentWidth > 0)
+            {
+                _compactHotkeys = ShouldUseCompactHotkeys(contentWidth, MeasureMaxCommandTitleWidth());
+                _lastCompactCheckWidth = contentWidth;
+                _lastContentSizeCategory = TraitCollection.PreferredContentSizeCategory;
+            }
+        }
+        else
+        {
+            _compactHotkeys = false;
+            DismissHotkeyPopover(animated: false);
+        }
         _layoutModeSection = new StaticRowsSection(null, [CreateLanguageRow(), CreateLayoutModeRow()]);
         sections.Add(_layoutModeSection);
 
@@ -1397,7 +1429,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
             leadingIconSelector: CommandIcon,
             trailingAccessorySelector: _phoneForm
                 ? null
-                : (Func<SettingsViewModel.HotkeyItem, UIView?>?)BindingButtons,
+                : (Func<SettingsViewModel.HotkeyItem, UIView?>?)TrailingHotkeyAccessory,
             isCheckmarkActiveSelector: _phoneForm
                 ? (Func<SettingsViewModel.HotkeyItem, bool>?)IsPhoneCommandActive
                 : null,
@@ -1639,9 +1671,17 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
+        InputAssistantItem.LeadingBarButtonGroups = [];
+        InputAssistantItem.TrailingBarButtonGroups = [];
         if (_layoutModeHooked) return;
         _layoutModeHooked = true;
         Settings.PropertyChanged += OnLayoutModeChanged;
+    }
+
+    public override void ViewDidLayoutSubviews()
+    {
+        base.ViewDidLayoutSubviews();
+        UpdateCompactHotkeysMode();
     }
 
     private static UIImage? CommandIcon(SettingsViewModel.HotkeyItem item) => CommandIcon(item.Command);
@@ -1660,6 +1700,83 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
                 ?.ApplyConfiguration(UIImageSymbolConfiguration.Create((nfloat)DesignTokens.ToolbarCommandGlyphFontSize))
                 ?.ImageWithAlignmentRectInsets(UIEdgeInsets.Zero);
 
+    /// <summary>
+    /// 判断当前表格宽度是否足以在不挤压任何命令名的前提下行内并排容纳两个 108×28 快捷键按钮（SETTINGS-01@ios）。
+    /// 不足时整表统一收纳为行尾省略号按钮 + 弹出浮窗，避免混排与截断。
+    /// </summary>
+    internal static bool ShouldUseCompactHotkeys(double cellContentWidth, double maxCommandTitleWidth)
+    {
+        if (cellContentWidth <= 0) return false;
+        // 单元格前导区：左边距 16 + 勾选 22 + 间距 8 + 图标槽 24 + 间距 8 = 78；
+        // 行内按钮区：标题间距 8 + 双按钮总宽 224 + 右边距 8 = 240。
+        double leadingChrome = 16 + 22 + 8 + DesignTokens.SettingsMobileCommandIconSlotSize + 8;
+        double inlineButtonsReserve = 8 + iOSHotkeyBindingButtons.TotalWidth + 8;
+        double availableTitleWidth = cellContentWidth - leadingChrome - inlineButtonsReserve;
+        return availableTitleWidth < maxCommandTitleWidth + 4;
+    }
+
+    private double EstimateHotkeyCellContentWidth()
+    {
+        if (HotkeySectionIndex >= 0)
+        {
+            foreach (var cell in TableView.VisibleCells)
+            {
+                if (cell is iOSNativeCheckableSettingsCell
+                    && TableView.IndexPathForCell(cell) is { } indexPath
+                    && indexPath.Section == HotkeySectionIndex
+                    && cell.ContentView.Bounds.Width > 1)
+                {
+                    return (double)cell.ContentView.Bounds.Width;
+                }
+            }
+        }
+        double tableWidth = (double)TableView.Bounds.Width;
+        if (tableWidth <= 1) tableWidth = (double)(View?.Bounds.Width ?? 0);
+        if (tableWidth <= 1) return 0;
+        double horizontalMargins = (double)(TableView.LayoutMargins.Left + TableView.LayoutMargins.Right);
+        if (horizontalMargins < 32) horizontalMargins = 32;
+        // 系统 InsetGrouped 单元格在编辑排序态为右侧拖拽把手预留约 44pt。
+        return Math.Max(0, tableWidth - horizontalMargins - 44);
+    }
+
+    private double MeasureMaxCommandTitleWidth()
+    {
+        var font = UIFont.PreferredBody!;
+        var attributes = new UIStringAttributes { Font = font };
+        double max = 0;
+        foreach (var item in Settings.Hotkeys)
+        {
+            if (string.IsNullOrEmpty(item.Name)) continue;
+            using var text = new NSString(item.Name);
+            double width = (double)text.GetSizeUsingAttributes(attributes).Width;
+            if (width > max) max = width;
+        }
+        return max;
+    }
+
+    private void UpdateCompactHotkeysMode()
+    {
+        if (_phoneForm || !IsViewLoaded) return;
+        double contentWidth = EstimateHotkeyCellContentWidth();
+        var sizeCategory = TraitCollection.PreferredContentSizeCategory;
+        if (contentWidth <= 0) return;
+        if (Math.Abs(contentWidth - _lastCompactCheckWidth) < 0.5 && sizeCategory == _lastContentSizeCategory) return;
+        _lastCompactCheckWidth = contentWidth;
+        _lastContentSizeCategory = sizeCategory;
+        bool compact = ShouldUseCompactHotkeys(contentWidth, MeasureMaxCommandTitleWidth());
+        if (compact == _compactHotkeys) return;
+        _compactHotkeys = compact;
+        if (!compact) DismissHotkeyPopover(animated: false);
+        RefreshHotkeyRows();
+    }
+
+    /// <summary>行尾快捷键控件：宽裕空间返回并排主/次按钮，窄空间统一收纳为行尾省略号按钮。</summary>
+    internal UIView? TrailingHotkeyAccessory(SettingsViewModel.HotkeyItem item)
+    {
+        if (!_capabilities.HasExternalInput) return null;
+        return _compactHotkeys ? CompactButton(item) : BindingButtons(item);
+    }
+
     /// <summary>每行的主/次快捷键按钮组：外设连接时创建或复用，纯触控返回 null 表示不显示。</summary>
     internal iOSHotkeyBindingButtons? BindingButtons(SettingsViewModel.HotkeyItem item)
     {
@@ -1674,6 +1791,42 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         return buttons;
     }
 
+    /// <summary>窄宽度下每行的省略号入口按钮：外设连接时创建或复用。</summary>
+    internal iOSHotkeyCompactButton? CompactButton(SettingsViewModel.HotkeyItem item)
+    {
+        if (!_capabilities.HasExternalInput) return null;
+        if (!_compactButtons.TryGetValue(item, out var button))
+        {
+            button = new iOSHotkeyCompactButton(item, _recorder, OpenHotkeyPopover);
+            _compactButtons.Add(item, button);
+        }
+        button.SetExternal(true);
+        button.Update();
+        return button;
+    }
+
+    /// <summary>以系统浮窗展示指定命令的主/次快捷键编辑面板（SETTINGS-01@ios）。</summary>
+    internal void OpenHotkeyPopover(SettingsViewModel.HotkeyItem item, UIButton anchor)
+    {
+        if (!_capabilities.HasExternalInput || _phoneForm) return;
+        DismissHotkeyPopover(animated: false);
+        var popover = new iOSHotkeyPopoverViewController(item, _recorder, CommandIcon(item), () =>
+        {
+            _presentedPopover = null;
+            RefreshHotkeyRows();
+        });
+        popover.ConfigureAnchor(anchor);
+        _presentedPopover = new WeakReference<iOSHotkeyPopoverViewController>(popover);
+        PresentViewController(popover, true, null);
+    }
+
+    private void DismissHotkeyPopover(bool animated)
+    {
+        if (PresentedHotkeyPopover is not { } popover) return;
+        _presentedPopover = null;
+        popover.DismissViewController(animated, null);
+    }
+
     /// <summary>点击行内按钮开始录制（按钮与验收共用）。</summary>
     internal void BeginRecording(SettingsViewModel.HotkeyItem item, bool secondary)
     {
@@ -1682,7 +1835,11 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
         _recorder.BeginRecording(item, secondary, View?.Window, () => BecomeFirstResponder());
     }
 
-    public override bool CanBecomeFirstResponder => true;
+    /// <summary>仅在录制态成为硬件键盘第一响应者，避免普通下拉菜单弹出时被系统键入选择借作输入宿主。</summary>
+    public override bool CanBecomeFirstResponder => _recorder.IsRecording;
+
+    /// <summary>非文本硬件键盘响应者返回零尺寸空输入视图，防止录制或菜单交互唤起软键盘（SETTINGS-01@ios）。</summary>
+    public override UIView InputView => _emptyInputView;
 
     public override void PressesBegan(NSSet<UIPress> presses, UIPressesEvent? evt)
     {
@@ -1790,12 +1947,19 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
             buttons.SetExternal(external);
             buttons.Update();
         }
+        foreach (var compact in _compactButtons.Values)
+        {
+            compact.SetExternal(external);
+            compact.Update();
+        }
+        PresentedHotkeyPopover?.Refresh();
     }
 
     /// <summary>外设连接状态变化：就地刷新命令行，并按需增删键盘映射分组（不重建命令行、不改变滚动位置）。</summary>
     private void RefreshCapabilities()
     {
         bool external = _capabilities.HasExternalInput;
+        if (!external) DismissHotkeyPopover(animated: false);
         var offset = TableView.ContentOffset;
         RefreshHotkeyRows();
 
@@ -1829,12 +1993,14 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     public override void ViewWillAppear(bool animated)
     {
         base.ViewWillAppear(animated);
+        UpdateCompactHotkeysMode();
         RefreshHotkeyRows();
     }
 
     public override void ViewWillDisappear(bool animated)
     {
         _recorder.CancelRecording();
+        DismissHotkeyPopover(animated: false);
         base.ViewWillDisappear(animated);
     }
 
@@ -1861,6 +2027,7 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
             _recorder.Changed -= RefreshHotkeyRows;
             _recorder.Dispose();
             _capabilities.Dispose();
+            _emptyInputView.Dispose();
         }
         base.Dispose(disposing);
     }
