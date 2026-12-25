@@ -112,7 +112,8 @@
     outline-offset: calc(var(--pv-input-focus-ring-width) * -1);
 }
 
-.pv-rating-compact-trigger:disabled .pv-rating-compact-glyph {
+.pv-rating-compact-trigger:disabled .pv-rating-compact-glyph,
+.pv-rating-compact-trigger:disabled .pv-rating-compact-badge {
     opacity: var(--pv-color-toolbar-disabled-content-alpha);
 }
 
@@ -149,6 +150,75 @@
 
 .pv-rating-compact-glyph.is-off .pv-rating-compact-solid,
 .pv-rating-compact-glyph.is-on .pv-rating-compact-outline {
+    display: none;
+}
+
+/* RATING-07：紧凑态图标加数字模式（横排左图右数、竖排上图下数，0 星隐藏数字单图标居中）。 */
+.pv-rating-compact-badge {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--pv-rating-compact-badge-gap);
+    pointer-events: none;
+}
+
+.pv-rating-compact-badge[hidden] {
+    display: none;
+}
+
+.pv-rating-compact-trigger.is-vertical .pv-rating-compact-badge {
+    flex-direction: column;
+}
+
+.pv-rating-compact-badge-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--pv-rating-compact-glyph-fontSize);
+    line-height: 1;
+}
+
+.pv-rating-compact-badge .pv-rating-compact-warning,
+.pv-rating-compact-badge .pv-rating-compact-outline,
+.pv-rating-compact-badge .pv-rating-compact-solid {
+    display: none;
+}
+
+.pv-rating-compact-badge.is-conflict .pv-rating-compact-badge-icon {
+    color: var(--pv-color-star-conflict);
+}
+
+.pv-rating-compact-badge.is-conflict .pv-rating-compact-warning {
+    display: block;
+}
+
+.pv-rating-compact-badge.is-on .pv-rating-compact-badge-icon {
+    color: var(--pv-color-star-on);
+}
+
+.pv-rating-compact-badge.is-on .pv-rating-compact-solid {
+    display: block;
+}
+
+.pv-rating-compact-badge.is-off .pv-rating-compact-badge-icon {
+    color: var(--pv-color-star-off);
+}
+
+.pv-rating-compact-badge.is-off .pv-rating-compact-outline {
+    display: block;
+}
+
+.pv-rating-compact-badge-digit {
+    font-size: var(--pv-rating-compact-badge-fontSize);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--pv-color-text-primary);
+}
+
+.pv-rating-compact-badge-digit[hidden] {
     display: none;
 }
 

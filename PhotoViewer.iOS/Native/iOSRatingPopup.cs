@@ -164,13 +164,22 @@ internal sealed class iOSRatingPopup : IDisposable
         FocusOnOpen(panel);
     }
 
+    /// <summary>当前弹窗对应的紧凑态星级控件入口（仅无冲突选择器模式同步实时预览）。</summary>
+    private iOSRatingControl? ControlEntry
+        => AnchorKind == RatingPopupAnchor.Control && Mode == RatingPopupMode.Selector
+            ? _focusView as iOSRatingControl
+            : null;
+
     /// <summary>
     /// 关闭弹窗（幂等）：立即标记收起、退订、移走拦截层并清空条目列表，再让面板淡出。
     /// 面板与其中的星排在退场动画结束后才显式释放，避免在同手势 <c>TrackEnded</c> 回调栈内释放正在调用的星排。
     /// </summary>
-    internal void Close()
+    internal void Close() => Close(preservePreview: false);
+
+    private void Close(bool preservePreview)
     {
         if (!IsOpen && Panel == null) return;
+        if (!preservePreview) ControlEntry?.SetPreview(null);
         _compactGesture = null;
         IsOpen = false;
         Unsubscribe();
@@ -188,6 +197,7 @@ internal sealed class iOSRatingPopup : IDisposable
     /// <summary>立即关闭：移走面板并同步释放其中的子视图与星排（切图、重开前与销毁时使用）。</summary>
     internal void CloseImmediately()
     {
+        ControlEntry?.SetPreview(null);
         _compactGesture = null;
         IsOpen = false;
         Unsubscribe();
@@ -370,13 +380,16 @@ internal sealed class iOSRatingPopup : IDisposable
         if (closeNow)
         {
             // RATING-07：非冲突弹窗提交后立即收起，后台继续完成落盘，不阻挡用户继续切图或操作。
-            Close();
+            var control = ControlEntry;
+            control?.SetPreview(value);
+            Close(preservePreview: true);
             try
             {
                 await _commit(target, value);
             }
             catch (Exception exception)
             {
+                control?.SetPreview(null);
                 Logger.LogError(exception, "星级弹窗写回失败");
             }
             return;
@@ -615,6 +628,8 @@ internal sealed class iOSRatingPopup : IDisposable
                 entry.Stars.Width, entry.Stars.Height),
         };
         row.Committed += committed => CommitAsync(committed);
+        if (Mode == RatingPopupMode.Selector && AnchorKind == RatingPopupAnchor.Control)
+            row.PreviewChanged += preview => ControlEntry?.SetPreview(preview);
         _rows.Add(row);
         content.AddSubview(row);
     }

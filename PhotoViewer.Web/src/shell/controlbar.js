@@ -2,7 +2,7 @@ import { el, place, touches } from "./dom.js";
 import { icon } from "./icons.js";
 import { tooltipText } from "../core/input.js";
 import { controlRatingPopoverDirection } from "../core/layout/ratingpopover.js";
-import { compactRatingGlyphCenters } from "../core/layout/controlbar.js";
+import { compactRatingGlyphCenters, resolveCompactRatingStyle } from "../core/layout/controlbar.js";
 import { formatPlural, getString } from "../strings.g.js";
 
 const REGIONS = ["layout", "toolbar", "current", "settings", "panes", "window", "viewport"];
@@ -124,11 +124,25 @@ export function mountControlBar(host, ctx) {
         compactGlyphs.push(glyph);
         compactTrigger.append(glyph);
     }
+    // RATING-07：紧凑态图标加数字模式（星簇步长低于 rating.compact.clusterMinStep 时启用）。
+    const compactBadge = el("span", { class: "pv-rating-compact-badge", "aria-hidden": "true" });
+    compactBadge.hidden = true;
+    const compactBadgeIcon = el("span", { class: "pv-rating-compact-badge-icon" }, [
+        icon("rating.warning", "pv-rating-compact-icon pv-rating-compact-warning"),
+        icon("rating.star", "pv-rating-compact-icon pv-rating-compact-outline"),
+        icon("rating.starFilled", "pv-rating-compact-icon pv-rating-compact-solid"),
+    ]);
+    const compactBadgeDigit = el("span", { class: "pv-rating-compact-badge-digit" });
+    compactBadgeDigit.hidden = true;
+    compactBadge.append(compactBadgeIcon, compactBadgeDigit);
+    compactTrigger.append(compactBadge);
     let layoutRef = null;
     let metrics = null;
     let drag = null;
     let ratingConflict = false;
     let phoneMode = false;
+    let compactPreview = null;
+    let compactState = null;
 
     function ensureGroup(kind) {
         let node = groups.get(kind);
@@ -224,7 +238,13 @@ export function mountControlBar(host, ctx) {
                 keyboard,
             });
         } else {
-            ctx.ratingPopover?.openSelector?.(compactTrigger, { keyboard });
+            ctx.ratingPopover?.openSelector?.(compactTrigger, {
+                keyboard,
+                onPreview(value) {
+                    compactPreview = value == null ? null : value;
+                    if (compactState) renderCompactVisual(compactState);
+                },
+            });
         }
     });
 
@@ -240,6 +260,45 @@ export function mountControlBar(host, ctx) {
         zero.setAttribute("aria-label", label);
         zero.dataset.tooltip = label;
         compactTrigger.classList.toggle("is-conflict", ratingConflict);
+    }
+
+    function renderCompactVisual({ length, conflict, value, axis }) {
+        const effectiveValue = compactPreview ?? value;
+        const style = resolveCompactRatingStyle(length, conflict, t);
+        const isBadge = style === "badge";
+        compactTrigger.dataset.compactStyle = style;
+        compactTrigger.classList.toggle("is-badge", isBadge);
+        compactTrigger.classList.toggle("is-vertical", axis === "vertical");
+        if (isBadge) {
+            for (const glyph of compactGlyphs) glyph.hidden = true;
+            compactBadge.hidden = false;
+            const display = Math.max(0, Math.min(RATING_COUNT - 1, Math.trunc(effectiveValue || 0)));
+            const showDigit = display > 0;
+            compactBadge.classList.toggle("is-conflict", conflict);
+            compactBadge.classList.toggle("is-on", !conflict && showDigit);
+            compactBadge.classList.toggle("is-off", !conflict && !showDigit);
+            compactBadgeDigit.hidden = !showDigit;
+            if (showDigit) compactBadgeDigit.textContent = String(display);
+            return;
+        }
+        compactBadge.hidden = true;
+        const centers = new Map(
+            compactRatingGlyphCenters(length, conflict, axis, t).map((entry) => [entry.value, entry.main]),
+        );
+        for (const glyph of compactGlyphs) {
+            const itemValue = Number(glyph.dataset.rating);
+            if (itemValue === 0) {
+                glyph.hidden = !conflict;
+            } else {
+                glyph.hidden = false;
+                const on = !conflict && effectiveValue >= itemValue;
+                glyph.classList.toggle("is-on", on);
+                glyph.classList.toggle("is-off", !on);
+            }
+            const main = centers.get(itemValue) ?? length / 2;
+            glyph.style.left = axis === "vertical" ? "50%" : `${main}px`;
+            glyph.style.top = axis === "vertical" ? `${main}px` : "50%";
+        }
     }
 
     // RATING-07：紧凑态整颗胶囊是一个入口，内部五颗星按胶囊两端半圆圆心等距排布。
@@ -261,22 +320,9 @@ export function mountControlBar(host, ctx) {
         compactTrigger.setAttribute("aria-label", label);
         compactTrigger.dataset.tooltip = label;
         const length = Math.max(0, axis === "vertical" ? visual.h : visual.w);
-        const centers = new Map(
-            compactRatingGlyphCenters(length, conflict, axis, t).map((entry) => [entry.value, entry.main]),
-        );
-        for (const glyph of compactGlyphs) {
-            const value = Number(glyph.dataset.rating);
-            if (value === 0) {
-                glyph.hidden = !conflict;
-            } else {
-                const on = !conflict && rating.value >= value;
-                glyph.classList.toggle("is-on", on);
-                glyph.classList.toggle("is-off", !on);
-            }
-            const main = centers.get(value) ?? length / 2;
-            glyph.style.left = axis === "vertical" ? "50%" : `${main}px`;
-            glyph.style.top = axis === "vertical" ? `${main}px` : "50%";
-        }
+        if (!ctx.ratingPopover?.isOpenFor?.(compactTrigger)) compactPreview = null;
+        compactState = { length, conflict, value: rating.value, axis };
+        renderCompactVisual(compactState);
         syncRatingPressed(rating);
     }
 

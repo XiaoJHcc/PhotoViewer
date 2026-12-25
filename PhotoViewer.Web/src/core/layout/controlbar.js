@@ -35,16 +35,35 @@ export function compactRatingLength(t) {
 }
 
 /**
+ * 紧凑态星簇相邻条目的中心距（RATING-07）：五颗星，冲突时最前加警示三角。
+ * 首末条目中心落在胶囊两端半圆的圆心，其间等距且不超过展开态格宽。
+ */
+export function compactRatingStep(length, conflict, t) {
+    const thickness = t("shell.glass.button.size");
+    const count = conflict ? RATING_COUNT : RATING_COUNT - 1;
+    return count > 1
+        ? Math.min(t("rating.control.slot"), Math.max(0, length - thickness) / (count - 1))
+        : 0;
+}
+
+/**
+ * 紧凑态视觉呈现判定（RATING-07）：星簇相邻条目中心距达到 rating.compact.clusterMinStep 时保持星簇，
+ * 否则图标堆叠过密，切换为单图标加数字（"badge"）。
+ */
+export function resolveCompactRatingStyle(length, conflict, t) {
+    return compactRatingStep(length, conflict, t) >= t("rating.compact.clusterMinStep") - 1e-6
+        ? "cluster"
+        : "badge";
+}
+
+/**
  * 紧凑态星簇的字形中心（RATING-07）：五颗星，冲突时最前加警示三角。
  * 首末条目中心落在胶囊两端半圆的圆心，其间等距且不超过展开态格宽；胶囊过短时允许叠压。
  * 横排从左到右、竖排从下到上依次为三角（冲突时）与 1–5 号星。
  */
 export function compactRatingGlyphCenters(length, conflict, axis, t) {
-    const thickness = t("shell.glass.button.size");
     const count = conflict ? RATING_COUNT : RATING_COUNT - 1;
-    const step = count > 1
-        ? Math.min(t("rating.control.slot"), Math.max(0, length - thickness) / (count - 1))
-        : 0;
+    const step = compactRatingStep(length, conflict, t);
     const centers = [];
     for (let value = 0; value < RATING_COUNT; value += 1) {
         if (value === 0 && !conflict) continue;

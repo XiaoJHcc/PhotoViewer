@@ -5649,6 +5649,32 @@ const CHECKS = [
             h.assert(conflictTrigger.getAttribute("aria-label") === "星级冲突"
                 && conflictTrigger.dataset.tooltip === "星级冲突", "返回紧凑态后语义不准确");
 
+            // RATING-07：手机横屏（EXIF 挤压控制栏）自动切为图标加数字态，竖排上图下数；0 星仅单图标。
+            shell.setSafeArea({ top: 0, right: 0, bottom: 0, left: 59 });
+            shell.setWindowSize(844, 390);
+            await h.tick(160);
+            const landscapeTrigger = h.dom(".pv-rating-compact-trigger");
+            const landscapeBadge = h.dom(".pv-rating-compact-badge");
+            const landscapeBadgeIcon = h.dom(".pv-rating-compact-badge-icon");
+            const landscapeBadgeDigit = h.dom(".pv-rating-compact-badge-digit");
+            h.assert(landscapeTrigger.dataset.compactStyle === "badge" && !landscapeBadge.hidden,
+                `横屏紧凑态未切为 badge：${landscapeTrigger.dataset.compactStyle}`);
+            h.assert(landscapeBadge.classList.contains("is-conflict"), "横屏冲突态未标示警示图标");
+            if (app.state.toolbar.rating.value > 0) {
+                h.assert(!landscapeBadgeDigit.hidden
+                    && landscapeBadgeIcon.getBoundingClientRect().bottom <= landscapeBadgeDigit.getBoundingClientRect().top + 0.5,
+                "横屏正星 badge 未呈上图下数");
+            }
+            const zeroCard = app.state.cards.find((card) => !hasRatingConflict(card)
+                && representativeRating(card.photo).state === "rated"
+                && representativeRating(card.photo).value === 0);
+            if (zeroCard) {
+                app.openFolder("harbor", { target: zeroCard.photo.id });
+                await h.tick(120);
+                h.assert(landscapeBadge.classList.contains("is-off") && landscapeBadgeDigit.hidden,
+                    "横屏 0 星 badge 应仅显示单图标并隐藏数字");
+            }
+
             shell.setSafeArea(null);
             app.setLayoutModeOverride("auto");
             shell.setWindowSize(1200, 850);

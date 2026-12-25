@@ -813,7 +813,13 @@ public static class DesignTokens
     public const double PopupShadowBlur = 24.0;
     /// <summary>popup.shadow.offsetY（pt） MENU-03：玻璃弹层（菜单、筛选下拉、来源浮窗、纯星级弹窗、Tooltip、选择器）静态投影纵向偏移，对齐 macOS/iOS 弹层层次。</summary>
     public const double PopupShadowOffsetY = 8.0;
-    /// <summary>rating.compact.glyph.fontSize（pt） RATING-07：紧凑态叠压星字号。</summary>
+    /// <summary>rating.compact.badge.fontSize（pt） RATING-07：紧凑态图标加数字模式的数字字号（等宽数字、半粗）。</summary>
+    public const double RatingCompactBadgeFontSize = 18.0;
+    /// <summary>rating.compact.badge.gap（pt） RATING-07：紧凑态图标加数字模式中图标与数字之间的视觉间距。</summary>
+    public const double RatingCompactBadgeGap = 6.0;
+    /// <summary>rating.compact.clusterMinStep（pt） RATING-07：紧凑态星簇允许的最小相邻图标中心距；低于该阈值时切换为单图标加数字呈现。</summary>
+    public const double RatingCompactClusterMinStep = 12.0;
+    /// <summary>rating.compact.glyph.fontSize（pt） RATING-07：紧凑态星簇与图标加数字模式的图标字号。</summary>
     public const double RatingCompactGlyphFontSize = 18.0;
     /// <summary>rating.compact.minLength（pt） RATING-07：紧凑态胶囊最短主轴长度。</summary>
     public const double RatingCompactMinLength = 64.0;

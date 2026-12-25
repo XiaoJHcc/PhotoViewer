@@ -20,6 +20,7 @@ internal sealed class iOSRatingControl : UIView
     private RatingControlForm _form = RatingControlForm.Compact;
     private bool _horizontal = true;
     private int _value;
+    private int? _preview;
     private bool _conflict;
     private bool _enabled = true;
     private iOSRatingPopup? _forwardingPopup;
@@ -95,6 +96,9 @@ internal sealed class iOSRatingControl : UIView
     /// <summary>最近一次布局判定的形态。</summary>
     internal RatingControlForm Form => _form;
 
+    /// <summary>紧凑态当前的视觉呈现（星簇或图标加数字）。</summary>
+    internal RatingCompactStyle CompactStyle => _cluster.Style;
+
     /// <summary>控件在槽位内的视觉矩形（展开取共享固有长度、紧凑铺满槽位主轴）。</summary>
     internal LayoutRect CapsuleFrame => RatingControlGeometry.ControlFrame(
         new LayoutRect(Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height), _horizontal);
@@ -109,6 +113,22 @@ internal sealed class iOSRatingControl : UIView
             _value = value;
             Render();
         }
+    }
+
+    /// <summary>紧凑态滑动选星期间的实时预览值（null 表示显示真值）。</summary>
+    internal int? Preview => _preview;
+
+    /// <summary>
+    /// 紧凑态滑动选星期间同步预览星级到胶囊（星簇与图标加数字同步反映；null 回到真值）。
+    /// 只更新紧凑内容视图，不触碰胶囊几何，避免打断系统交互式玻璃按压动画。
+    /// </summary>
+    /// <param name="preview">预览星级（0–5），null 清除预览。</param>
+    internal void SetPreview(int? preview)
+    {
+        int? normalized = preview is { } value ? Math.Clamp(value, 0, RatingControlGeometry.SlotCount - 1) : null;
+        if (_preview == normalized) return;
+        _preview = normalized;
+        _cluster.Update(_preview ?? _value, _conflict, _horizontal);
     }
 
     /// <summary>组级来源冲突：0 号槽位改为警示三角、只开弹窗不写值。</summary>
@@ -147,6 +167,7 @@ internal sealed class iOSRatingControl : UIView
     internal void SetState(int value, bool conflict, bool enabled)
     {
         _value = value;
+        _preview = null;
         _conflict = conflict;
         _enabled = enabled;
         _row.ClearPending();
@@ -233,13 +254,13 @@ internal sealed class iOSRatingControl : UIView
     private void LayoutCluster(double width, double height)
     {
         iOSViewGeometry.SetRectIfNeeded(_cluster, new CGRect(0, 0, width, height));
-        _cluster.Update(_value, _conflict, _horizontal);
+        _cluster.Update(_preview ?? _value, _conflict, _horizontal);
     }
 
     /// <summary>刷新星簇与展开态星排的显示值、冲突与可用态。</summary>
     private void Render()
     {
-        _cluster.Update(_value, _conflict, _horizontal);
+        _cluster.Update(_preview ?? _value, _conflict, _horizontal);
         _cluster.Alpha = _enabled ? 1 : (nfloat)DesignTokens.ColorToolbarDisabledContentAlpha;
         _row.Value = _value;
         _row.Conflict = _conflict;

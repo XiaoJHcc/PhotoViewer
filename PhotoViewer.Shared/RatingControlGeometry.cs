@@ -8,9 +8,24 @@ public enum RatingControlForm
     /// <summary>展开态：六格星排，沿槽位主轴居中。</summary>
     Expanded,
 
-    /// <summary>紧凑态：五颗星沿铺满槽位主轴的胶囊均匀分布，短时互相叠压。</summary>
+    /// <summary>紧凑态：胶囊铺满槽位主轴，空间足够时排开星簇，堆叠过密时改为图标加数字。</summary>
     Compact,
 }
+
+/// <summary>紧凑态星级控件的视觉呈现（RATING-07）：按相邻图标中心距切换星簇或单图标加数字。</summary>
+public enum RatingCompactStyle
+{
+    /// <summary>星簇：五颗星（冲突时最前加警示三角）沿胶囊主轴均匀分布。</summary>
+    Cluster,
+
+    /// <summary>图标 + 数字：单个图标（冲突警示三角或星形），正星配当前星级数字（1–5），0 星仅单图标居中。</summary>
+    Badge,
+}
+
+/// <summary>紧凑态图标加数字模式的两块视觉矩形（胶囊局部坐标，横排左图右数、竖排上图下数）。</summary>
+/// <param name="Icon">图标矩形。</param>
+/// <param name="Digit">数字视觉矩形（高度按大写字高传入，调用方按字体度量映射到文本基线）。</param>
+public readonly record struct CompactBadgeRects(LayoutRect Icon, LayoutRect Digit);
 
 /// <summary>星级弹窗相对入口的展开方向。</summary>
 public enum RatingPopupDirection
@@ -77,8 +92,17 @@ public static class RatingControlGeometry
     /// <summary>紧凑态胶囊最短主轴长度（<c>rating.compact.minLength</c>）。</summary>
     public static double CompactMinLength => DesignTokens.RatingCompactMinLength;
 
-    /// <summary>紧凑态叠压星字号（<c>rating.compact.glyph.fontSize</c>）。</summary>
+    /// <summary>紧凑态图标字号（<c>rating.compact.glyph.fontSize</c>）。</summary>
     public static double CompactGlyph => DesignTokens.RatingCompactGlyphFontSize;
+
+    /// <summary>紧凑态星簇允许的最小相邻图标中心距（<c>rating.compact.clusterMinStep</c>）。</summary>
+    public static double CompactClusterMinStep => DesignTokens.RatingCompactClusterMinStep;
+
+    /// <summary>紧凑态图标加数字模式的数字字号（<c>rating.compact.badge.fontSize</c>）。</summary>
+    public static double CompactBadgeFontSize => DesignTokens.RatingCompactBadgeFontSize;
+
+    /// <summary>紧凑态图标加数字模式中图标与数字之间的视觉间距（<c>rating.compact.badge.gap</c>）。</summary>
+    public static double CompactBadgeGap => DesignTokens.RatingCompactBadgeGap;
 
     private static readonly (double Grow, double Alpha)[] OcclusionPasses = [(1.36, 0.18), (1.24, 0.25), (1.12, 0.45)];
 
@@ -301,6 +325,66 @@ public static class RatingControlGeometry
         int index = conflict ? Math.Clamp(item, 0, SlotCount - 1) : Math.Clamp(item, 1, SlotCount - 1) - 1;
         double offset = (index - (CompactItemCount(conflict) - 1) / 2.0) * CompactStep(capsuleMain, conflict);
         return horizontal ? offset : -offset;
+    }
+
+    /// <summary>
+    /// 判定紧凑态视觉呈现（RATING-07）：星簇相邻图标中心距不小于 <see cref="CompactClusterMinStep"/> 时保持星簇，
+    /// 低于该阈值（多图标堆叠过密，如手机横屏被 EXIF 挤压或 6 图标冲突态）时切换为图标加数字。
+    /// </summary>
+    /// <param name="capsuleMain">胶囊沿主轴的长度。</param>
+    /// <param name="conflict">是否为冲突态（影响条目数与实际步长）。</param>
+    /// <returns>星簇态或图标加数字态。</returns>
+    public static RatingCompactStyle ResolveCompactStyle(double capsuleMain, bool conflict)
+        => CompactStep(capsuleMain, conflict) >= CompactClusterMinStep - 1e-6
+            ? RatingCompactStyle.Cluster
+            : RatingCompactStyle.Badge;
+
+    /// <summary>
+    /// 紧凑态图标加数字模式的双轴视觉居中排版（胶囊局部坐标）：
+    /// <paramref name="showDigit"/> 为 true 时横排图标在左、数字在右，竖排图标在上、数字在下，
+    /// 两者间隔 <see cref="CompactBadgeGap"/>；为 false（0 星/未评）时仅将图标居中于胶囊，数字矩形为空。
+    /// </summary>
+    /// <param name="capsuleWidth">胶囊宽。</param>
+    /// <param name="capsuleHeight">胶囊高。</param>
+    /// <param name="horizontal">胶囊主轴是否为水平方向。</param>
+    /// <param name="iconWidth">图标视觉宽。</param>
+    /// <param name="iconHeight">图标视觉高。</param>
+    /// <param name="digitWidth">数字视觉宽。</param>
+    /// <param name="digitVisualHeight">数字视觉高（通常取字体大写字高）。</param>
+    /// <param name="showDigit">是否显示数字（正星为 true，0 星/未评为 false）。</param>
+    /// <returns>图标与数字的视觉矩形。</returns>
+    public static CompactBadgeRects CompactBadgeLayout(
+        double capsuleWidth, double capsuleHeight, bool horizontal,
+        double iconWidth, double iconHeight, double digitWidth, double digitVisualHeight,
+        bool showDigit = true)
+    {
+        if (!showDigit)
+        {
+            var centeredIcon = new LayoutRect(
+                (capsuleWidth - iconWidth) / 2,
+                (capsuleHeight - iconHeight) / 2,
+                iconWidth,
+                iconHeight);
+            return new CompactBadgeRects(centeredIcon, default);
+        }
+
+        double gap = CompactBadgeGap;
+        if (horizontal)
+        {
+            double totalWidth = iconWidth + gap + digitWidth;
+            double startX = (capsuleWidth - totalWidth) / 2;
+            var icon = new LayoutRect(startX, (capsuleHeight - iconHeight) / 2, iconWidth, iconHeight);
+            var digit = new LayoutRect(startX + iconWidth + gap, (capsuleHeight - digitVisualHeight) / 2,
+                digitWidth, digitVisualHeight);
+            return new CompactBadgeRects(icon, digit);
+        }
+
+        double totalHeight = iconHeight + gap + digitVisualHeight;
+        double startY = (capsuleHeight - totalHeight) / 2;
+        var vIcon = new LayoutRect((capsuleWidth - iconWidth) / 2, startY, iconWidth, iconHeight);
+        var vDigit = new LayoutRect((capsuleWidth - digitWidth) / 2, startY + iconHeight + gap,
+            digitWidth, digitVisualHeight);
+        return new CompactBadgeRects(vIcon, vDigit);
     }
 
     /// <summary>

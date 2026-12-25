@@ -358,8 +358,9 @@ export function mountRatingPopover(host, ctx) {
 
     function closeSelector() {
         if (!selector) return;
-        const { root, cleanup } = selector;
+        const { root, cleanup, onPreview } = selector;
         selector = null;
+        onPreview?.(null);
         for (const dispose of cleanup) dispose();
         root.remove();
     }
@@ -548,6 +549,7 @@ export function mountRatingPopover(host, ctx) {
                 slot.classList.toggle("is-off", display < rating);
             }
         }
+        selector.onPreview?.(value);
     }
 
     function commitSelector(value) {
@@ -618,6 +620,7 @@ export function mountRatingPopover(host, ctx) {
             displayedId: state.displayedId,
             keyboard: keyboardOpen(anchor, options),
             anchorBox: anchorBox(anchor),
+            onPreview: options.onPreview ?? null,
             drag: null,
             cleanup: [],
         };

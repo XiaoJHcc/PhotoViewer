@@ -4,7 +4,14 @@ import { createTokens } from "../src/core/tokens.js";
 import { computeLayout, approximateTextWidth } from "../src/core/layout/index.js";
 import { formatPlural } from "../src/strings.g.js";
 import { resolveScreenForm, normalizeSafeArea, COMPACT_WIDTH } from "../src/core/layout/form.js";
-import { computeControlBar, groupMainLength, ratingMainLength, compactRatingGlyphCenters } from "../src/core/layout/controlbar.js";
+import {
+    computeControlBar,
+    groupMainLength,
+    ratingMainLength,
+    compactRatingGlyphCenters,
+    compactRatingStep,
+    resolveCompactRatingStyle,
+} from "../src/core/layout/controlbar.js";
 import { analysisTileSize, analysisCrossSize, analysisGeometry } from "../src/core/layout/analysis.js";
 import { columnSimilarity, rowSimilarityWidth, rowSimilarityHeight } from "../src/core/layout/similarity.js";
 import { filmContentLength, filmItemFrame, filmCenterOffset, filmEdgeBlurFrames, filmScrollbarRect } from "../src/core/layout/film.js";
@@ -1699,6 +1706,18 @@ test("RATING-07：紧凑星簇首末落在胶囊半圆圆心，步长不超过�
         value,
         main: center(expandedLength, value - 1, 5, expandedStep, "vertical"),
     })));
+    // 星簇 / 图标加数字切换阈值：相邻步长达到 rating.compact.clusterMinStep 保持星簇，否则切为 badge。
+    const minStep = t("rating.compact.clusterMinStep");
+    const threshold5 = button + 4 * minStep;
+    const threshold6 = button + 5 * minStep;
+    assert.equal(compactRatingStep(threshold5, false, t), minStep);
+    assert.equal(resolveCompactRatingStyle(threshold5 - 1, false, t), "badge");
+    assert.equal(resolveCompactRatingStyle(threshold5, false, t), "cluster");
+    assert.equal(resolveCompactRatingStyle(threshold5, true, t), "badge");
+    assert.equal(resolveCompactRatingStyle(threshold6 - 1, true, t), "badge");
+    assert.equal(resolveCompactRatingStyle(threshold6, true, t), "cluster");
+    assert.equal(resolveCompactRatingStyle(compactMin, false, t), "badge");
+    assert.equal(resolveCompactRatingStyle(compactMin, true, t), "badge");
 });
 
 test("SHELL-11/12：宽形态受限时先压缩分析方块、再释放分析栏，文件栏/主图/控制栏不重叠", () => {

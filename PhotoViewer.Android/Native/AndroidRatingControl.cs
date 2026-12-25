@@ -34,12 +34,14 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
     private readonly Paint _starClear;
     private readonly Paint _conflictPaint;
     private readonly Paint _compactOcclusionPaint;
+    private readonly Paint _compactDigitPaint;
     private readonly RippleDrawable[] _slotRipples = new RippleDrawable[RatingControlGeometry.SlotCount];
     private readonly ColorStateList _stateLayer;
     private readonly Paint _focusPaint;
     private readonly RatingAccessibilityHelper _accessibility;
     private bool _conflict;
     private int _rating;
+    private int? _compactPreview;
     private bool _enabled = true;
     private int _hoverSlot = -1;
     private int _pressedSlot = -1;
@@ -69,6 +71,25 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
 
     /// <summary>当前形态（验收读取）。</summary>
     internal RatingControlForm Form => RatingControlGeometry.ResolveForm(SlotMain / AndroidUiTheme.Density(Context!));
+
+    /// <summary>紧凑态当前的视觉呈现（星簇或图标加数字；验收读取）。</summary>
+    internal RatingCompactStyle CompactStyle
+        => RatingControlGeometry.ResolveCompactStyle(SlotMain / AndroidUiTheme.Density(Context!), _conflict);
+
+    /// <summary>紧凑态滑动选星期间的实时预览值（验收读取；null 表示显示真值）。</summary>
+    internal int? CompactPreviewForChecks => _compactPreview;
+
+    /// <summary>
+    /// 紧凑态滑动选星期间同步预览星级到胶囊（星簇与图标加数字同步反映；null 回到真值）。
+    /// </summary>
+    /// <param name="preview">预览星级（0–5），null 清除预览。</param>
+    internal void SetPreview(int? preview)
+    {
+        int? normalized = preview is { } value ? Math.Clamp(value, 0, RatingControlGeometry.SlotCount - 1) : null;
+        if (_compactPreview == normalized) return;
+        _compactPreview = normalized;
+        Invalidate();
+    }
 
     /// <summary>悬停槽位（-1 表示没有；验收读取）。</summary>
     internal int HoverSlotForChecks => _hoverSlot;
@@ -150,6 +171,7 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
         _compactOcclusionPaint = StarPaint(context, Color.Black, solid: true);
         using (var mode = new PorterDuffXfermode(PorterDuff.Mode.DstOut!))
             _compactOcclusionPaint.SetXfermode(mode);
+        _compactDigitPaint = CompactDigitPaint(context);
         _stateLayer = AndroidX.Core.Content.ContextCompat.GetColorStateList(context, Resource.Color.pv_glass_state_layer)
             ?? ColorStateList.ValueOf(Color.Transparent);
         for (int slot = 0; slot < _slotRipples.Length; slot++)
@@ -178,7 +200,20 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
         return paint;
     }
 
-    /// <summary>同步当前照片的评分与组级冲突态（不改变几何）。</summary>
+    private static Paint CompactDigitPaint(Context context)
+    {
+        var paint = AndroidUiTheme.Paint(AndroidUiTheme.TextPrimary);
+        paint.TextSize = AndroidUiTheme.Dp(context, RatingControlGeometry.CompactBadgeFontSize);
+        paint.TextAlign = global::Android.Graphics.Paint.Align.Center;
+        paint.FontFeatureSettings = "tnum";
+        var typeface = OperatingSystem.IsAndroidVersionAtLeast(28)
+            ? Typeface.Create(Typeface.Default, 600, false)
+            : Typeface.Create(Typeface.Default, TypefaceStyle.Bold);
+        if (typeface != null) paint.SetTypeface(typeface);
+        return paint;
+    }
+
+    /// <summary>同步当前照片的评分与组级冲突态（不改变几何；真值未变时保留进行中的紧凑预览）。</summary>
     /// <param name="rating">代表文件评分。</param>
     /// <param name="conflict">组级冲突。</param>
     /// <param name="enabled">是否有当前照片。</param>
@@ -186,6 +221,7 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
     {
         if (_rating == rating && _conflict == conflict && _enabled == enabled) return;
         _rating = rating;
+        _compactPreview = null;
         _conflict = conflict;
         _enabled = enabled;
         UpdateAccessibilityName();
@@ -293,6 +329,10 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
                 DrawGlyph(canvas, value, x, y, density, alpha, DesignTokens.ToolbarRatingGlyphFontSize);
             }
         }
+        else if (RatingControlGeometry.ResolveCompactStyle(rowLength, _conflict) == RatingCompactStyle.Badge)
+        {
+            DrawCompactBadge(canvas, control, density, alpha);
+        }
         else
         {
             DrawCompactCluster(canvas, control, rowLength, density, alpha);
@@ -343,6 +383,53 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
     }
 
     /// <summary>
+    /// RATING-07 紧凑态图标加数字模式：星簇步长低于 <see cref="RatingControlGeometry.CompactClusterMinStep"/> 时，
+    /// 改为单枚图标（冲突警示三角或星形），正星配等宽半粗数字（横排左图右数、竖排上图下数），0 星仅单图标双轴居中。
+    /// </summary>
+    private void DrawCompactBadge(Canvas canvas, LayoutRect control, float density, int alpha)
+    {
+        int display = Math.Clamp(_compactPreview ?? _rating, 0, RatingControlGeometry.SlotCount - 1);
+        bool showDigit = display > 0;
+        double glyphSize = RatingControlGeometry.CompactGlyph;
+        string iconGlyph = _conflict
+            ? AndroidIcons.Warning
+            : showDigit ? AndroidIcons.StarFilled : AndroidIcons.Star;
+        var iconPaint = _conflict
+            ? _conflictPaint
+            : showDigit ? _starActive : _starInactive;
+
+        string digit = showDigit ? display.ToString() : string.Empty;
+        double digitWidth = 0;
+        double digitVisualHeight = 0;
+        if (showDigit)
+        {
+            _compactDigitPaint.TextSize = (float)(RatingControlGeometry.CompactBadgeFontSize * density);
+            _compactDigitPaint.Alpha = alpha;
+            using var bounds = new Rect();
+            _compactDigitPaint.GetTextBounds(digit, 0, digit.Length, bounds);
+            digitWidth = bounds.Width() / density;
+            digitVisualHeight = bounds.Height() / density;
+        }
+
+        var rects = RatingControlGeometry.CompactBadgeLayout(
+            control.Width, control.Height, Horizontal,
+            glyphSize, glyphSize, digitWidth, digitVisualHeight, showDigit);
+
+        iconPaint.TextSize = (float)(glyphSize * density);
+        iconPaint.Alpha = alpha;
+        float iconX = (float)((control.X + rects.Icon.X + rects.Icon.Width / 2) * density);
+        float iconY = (float)((control.Y + rects.Icon.Y + rects.Icon.Height / 2) * density);
+        AndroidUiTheme.DrawGlyphCentered(canvas, iconGlyph, iconPaint, iconX, iconY);
+
+        if (showDigit)
+        {
+            float digitX = (float)((control.X + rects.Digit.X + rects.Digit.Width / 2) * density);
+            float digitY = (float)((control.Y + rects.Digit.Y + rects.Digit.Height / 2) * density);
+            AndroidUiTheme.DrawTextInkCentered(canvas, digit, _compactDigitPaint, digitX, digitY);
+        }
+    }
+
+    /// <summary>
     /// 逐格状态层：原生 <see cref="RippleDrawable"/>（与按钮同一状态层色板、椭圆 mask），
     /// 边界为该槽位的内切正圆，按悬停/按下设置 state_hovered / state_pressed。
     /// </summary>
@@ -382,7 +469,7 @@ internal sealed class AndroidRatingControl : MaterialCardView, IGlassAnchorConte
             AndroidUiTheme.DrawGlyphCentered(canvas, AndroidIcons.Clear, _starClear, x, y);
             return;
         }
-        bool active = value <= (_ratingGesture?.Preview ?? _rating);
+        bool active = value <= (_ratingGesture?.Preview ?? _compactPreview ?? _rating);
         var paint = active ? _starActive : _starInactive;
         paint.TextSize = (float)(glyphSize * density);
         paint.Alpha = alpha;

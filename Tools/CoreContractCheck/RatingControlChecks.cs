@@ -250,6 +250,47 @@ internal static class RatingControlChecks
             Near(RatingControlGeometry.CompactOffset(1, false, false, capsule165), capsule165 / 2.0 - radius));
         c.True("竖排冲突时三角偏移取反",
             Near(RatingControlGeometry.CompactOffset(0, true, false, capsule165), capsule165 / 2.0 - radius));
+
+        double minStep = RatingControlGeometry.CompactClusterMinStep;
+        double cluster5Threshold = thickness + (noConflictCount - 1) * minStep;
+        double cluster6Threshold = thickness + (conflictCount - 1) * minStep;
+        c.Equal("无冲突低于星簇最小步长阈值切为图标加数字", RatingCompactStyle.Badge,
+            RatingControlGeometry.ResolveCompactStyle(cluster5Threshold - 1, false));
+        c.Equal("无冲突达到星簇最小步长阈值保持星簇", RatingCompactStyle.Cluster,
+            RatingControlGeometry.ResolveCompactStyle(cluster5Threshold, false));
+        c.Equal("冲突态在五图标阈值处仍为图标加数字（六图标更密）", RatingCompactStyle.Badge,
+            RatingControlGeometry.ResolveCompactStyle(cluster5Threshold, true));
+        c.Equal("冲突态低于六图标阈值切为图标加数字", RatingCompactStyle.Badge,
+            RatingControlGeometry.ResolveCompactStyle(cluster6Threshold - 1, true));
+        c.Equal("冲突态达到六图标阈值保持星簇", RatingCompactStyle.Cluster,
+            RatingControlGeometry.ResolveCompactStyle(cluster6Threshold, true));
+        c.Equal("最短胶囊无冲突与冲突均为图标加数字", RatingCompactStyle.Badge,
+            RatingControlGeometry.ResolveCompactStyle(minCapsule, false));
+        c.Equal("最短胶囊冲突态为图标加数字", RatingCompactStyle.Badge,
+            RatingControlGeometry.ResolveCompactStyle(minCapsule, true));
+
+        double badgeGap = RatingControlGeometry.CompactBadgeGap;
+        var hBadge = RatingControlGeometry.CompactBadgeLayout(88, thickness, true, 20, 18, 10, 11);
+        c.True("横排图标在数字左侧且间隔为 CompactBadgeGap",
+            Near(hBadge.Digit.X - hBadge.Icon.MaxX, badgeGap) && hBadge.Icon.X < hBadge.Digit.X);
+        c.True("横排图标与数字整体水平居中且各自垂直居中",
+            Near(hBadge.Icon.X, 88 - hBadge.Digit.MaxX)
+            && Near(hBadge.Icon.Y + hBadge.Icon.Height / 2, thickness / 2)
+            && Near(hBadge.Digit.Y + hBadge.Digit.Height / 2, thickness / 2));
+
+        var vBadge = RatingControlGeometry.CompactBadgeLayout(thickness, 86, false, 20, 18, 10, 11);
+        c.True("竖排图标在数字上方且间隔为 CompactBadgeGap",
+            Near(vBadge.Digit.Y - vBadge.Icon.MaxY, badgeGap) && vBadge.Icon.Y < vBadge.Digit.Y);
+        c.True("竖排图标与数字整体垂直居中且各自水平居中",
+            Near(vBadge.Icon.Y, 86 - vBadge.Digit.MaxY)
+            && Near(vBadge.Icon.X + vBadge.Icon.Width / 2, thickness / 2)
+            && Near(vBadge.Digit.X + vBadge.Digit.Width / 2, thickness / 2));
+
+        var zeroBadge = RatingControlGeometry.CompactBadgeLayout(thickness, 86, false, 20, 18, 10, 11, showDigit: false);
+        c.True("0 星不显示数字时仅单图标双轴居中且数字矩形为空",
+            Near(zeroBadge.Icon.X + zeroBadge.Icon.Width / 2, thickness / 2)
+            && Near(zeroBadge.Icon.Y + zeroBadge.Icon.Height / 2, 43)
+            && zeroBadge.Digit.Width == 0 && zeroBadge.Digit.Height == 0);
     }
 
     private static void RunPopupDirection(Checks c)

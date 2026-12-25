@@ -232,8 +232,12 @@ internal sealed class iOSRatingRow : UIView
             if (_preview == value) return;
             _preview = value;
             Render();
+            PreviewChanged?.Invoke(_preview);
         }
     }
+
+    /// <summary>预览值变化（供紧凑态入口同步更新胶囊图标与数字）。</summary>
+    internal event Action<int?>? PreviewChanged;
 
     /// <summary>写回期间把点亮的星降到半透明，等待模型真值接管。</summary>
     internal bool Pending

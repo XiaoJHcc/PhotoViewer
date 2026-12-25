@@ -650,9 +650,71 @@ internal static class iOSNativeRatingControlCheck
                     || Math.Abs(compact.Height - thickness) > Tolerance)
                     throw new InvalidOperationException($"150 槽位里的紧凑胶囊 {Rect(compact)} 未铺满槽位主轴");
 
-                _lines.Add($"PASS RATING-07 形态阈值：{expandedLength - 1:0.#}×{thickness:0.#} 紧凑、{expandedLength:0.#}×{thickness:0.#} 展开、" +
+                // 紧凑态星簇 / 图标加数字阈值与横竖排排版核对（RATING-07）。
+                double minStep = RatingControlGeometry.CompactClusterMinStep;
+                double threshold5 = thickness + (RatingControlGeometry.CompactItemCount(false) - 1) * minStep;
+                double threshold6 = thickness + (RatingControlGeometry.CompactItemCount(true) - 1) * minStep;
+
+                control.SetState(3, conflict: false, enabled: true);
+                ApplySlot(control, threshold5, thickness, true);
+                if (control.CompactStyle != RatingCompactStyle.Cluster || !control.Cluster.BadgeIconView.Hidden)
+                    throw new InvalidOperationException($"无冲突 {threshold5:0.#} 槽位应为星簇，实际 {control.CompactStyle}");
+
+                control.SetState(3, conflict: true, enabled: true);
+                if (control.CompactStyle != RatingCompactStyle.Badge
+                    || control.Cluster.BadgeIconView.Hidden || control.Cluster.BadgeDigitLabel.Hidden
+                    || control.Cluster.BadgeSymbolName != iOSSymbols.RatingWarning
+                    || control.Cluster.BadgeDigitLabel.Text != "3")
+                    throw new InvalidOperationException(
+                        $"冲突态在 {threshold5:0.#} 槽位应切为警示图标加数字 3，实际 {control.CompactStyle}/{control.Cluster.BadgeSymbolName}/{control.Cluster.BadgeDigitLabel.Text}");
+
+                ApplySlot(control, threshold6, thickness, true);
+                if (control.CompactStyle != RatingCompactStyle.Cluster || !control.Cluster.BadgeIconView.Hidden)
+                    throw new InvalidOperationException($"冲突态 {threshold6:0.#} 槽位应保持星簇，实际 {control.CompactStyle}");
+
+                // 横排图标在左、数字在右（0 星与正星）。
+                control.SetState(4, conflict: false, enabled: true);
+                ApplySlot(control, 86, thickness, true);
+                if (control.CompactStyle != RatingCompactStyle.Badge
+                    || control.Cluster.BadgeSymbolName != iOSSymbols.RatingStarFilled
+                    || control.Cluster.BadgeDigitLabel.Text != "4")
+                    throw new InvalidOperationException($"横排 86 槽位正星应为实心星加数字 4，实际 {control.CompactStyle}/{control.Cluster.BadgeSymbolName}/{control.Cluster.BadgeDigitLabel.Text}");
+                var hIcon = control.Cluster.BadgeIconView.Frame;
+                var hDigit = control.Cluster.BadgeDigitLabel.Frame;
+                if (hIcon.GetMaxX() >= hDigit.X)
+                    throw new InvalidOperationException($"横排图标加数字未呈左图右数：icon={Rect(hIcon)} digit={Rect(hDigit)}");
+
+                control.SetState(0, conflict: false, enabled: true);
+                if (control.Cluster.BadgeSymbolName != iOSSymbols.RatingStar
+                    || control.Cluster.BadgeIconView.Hidden
+                    || !control.Cluster.BadgeDigitLabel.Hidden
+                    || Math.Abs((double)control.Cluster.BadgeIconView.Center.X - 43) > Tolerance)
+                    throw new InvalidOperationException(
+                        $"横排 0 星应仅居中显示描边星并隐藏数字，实际 {control.Cluster.BadgeSymbolName}/digitHidden={control.Cluster.BadgeDigitLabel.Hidden}");
+
+                control.SetState(0, conflict: true, enabled: true);
+                if (control.Cluster.BadgeSymbolName != iOSSymbols.RatingWarning
+                    || control.Cluster.BadgeIconView.Hidden
+                    || !control.Cluster.BadgeDigitLabel.Hidden)
+                    throw new InvalidOperationException(
+                        $"横排 0 星冲突应仅居中显示警示三角并隐藏数字，实际 {control.Cluster.BadgeSymbolName}/digitHidden={control.Cluster.BadgeDigitLabel.Hidden}");
+
+                // 竖排图标在上、数字在下（横屏控制栏典型高度 86）。
+                control.SetState(3, conflict: true, enabled: true);
+                ApplySlot(control, thickness, 86, false);
+                if (control.CompactStyle != RatingCompactStyle.Badge
+                    || control.Cluster.BadgeSymbolName != iOSSymbols.RatingWarning
+                    || control.Cluster.BadgeDigitLabel.Text != "3")
+                    throw new InvalidOperationException($"竖排 86 槽位冲突应为警示图标加数字 3，实际 {control.CompactStyle}/{control.Cluster.BadgeSymbolName}/{control.Cluster.BadgeDigitLabel.Text}");
+                var vIcon = control.Cluster.BadgeIconView.Frame;
+                var vDigit = control.Cluster.BadgeDigitLabel.Frame;
+                double vCapTop = (double)(control.Cluster.BadgeDigitLabel.Font.Ascender - control.Cluster.BadgeDigitLabel.Font.CapHeight);
+                if (vIcon.GetMidY() >= vDigit.GetMidY() || vIcon.GetMaxY() >= vDigit.Y + vCapTop)
+                    throw new InvalidOperationException($"竖排图标加数字未呈上图下数：icon={Rect(vIcon)} digit={Rect(vDigit)}");
+
+                _lines.Add($"PASS RATING-07 形态与紧凑阈值：{expandedLength - 1:0.#}×{thickness:0.#} 紧凑、{expandedLength:0.#}×{thickness:0.#} 展开、" +
                     $"{thickness:0.#}×{expandedLength - 1:0.#} 紧凑、{thickness:0.#}×{expandedLength:0.#} 展开；" +
-                    $"展开胶囊 {expandedLength:0.#} 居中于 260 槽位，紧凑胶囊铺满 150 槽位");
+                    $"星簇最小步长 {minStep:0.#}（无冲突 {threshold5:0.#} / 冲突 {threshold6:0.#}），低于阈值切图标加数字（横排左图右数、竖排上图下数）");
             }
             finally
             {
@@ -957,11 +1019,13 @@ internal static class iOSNativeRatingControlCheck
                 if (_commits.Count != before)
                     throw new InvalidOperationException("滑动预览阶段写回了星级");
                 control.TrackMoved(new CGPoint(capsule.X + step, capsule.Y));
-                if (tracking.Preview != 3)
-                    throw new InvalidOperationException($"相对 1 步（{step:0.#} 点）后预览 {tracking.Preview} ≠ 3");
+                if (tracking.Preview != 3 || control.Preview != 3 || control.Cluster.Value != 3)
+                    throw new InvalidOperationException(
+                        $"相对 1 步（{step:0.#} 点）后预览 row={tracking.Preview} control={control.Preview} cluster={control.Cluster.Value} ≠ 3");
                 control.TrackMoved(new CGPoint(capsule.X + step * 2, capsule.Y));
-                if (tracking.Preview != 4)
-                    throw new InvalidOperationException($"相对 2 步后预览 {tracking.Preview} ≠ 4");
+                if (tracking.Preview != 4 || control.Preview != 4 || control.Cluster.Value != 4)
+                    throw new InvalidOperationException(
+                        $"相对 2 步后预览 row={tracking.Preview} control={control.Preview} cluster={control.Cluster.Value} ≠ 4");
                 control.TrackMoved(new CGPoint(capsule.X + step * 4, capsule.Y));
                 if (tracking.Preview != 5)
                     throw new InvalidOperationException($"相对 4 步后预览 {tracking.Preview} ≠ 5");
@@ -1811,8 +1875,10 @@ internal static class iOSNativeRatingControlCheck
                 RefreshControl(control);
                 if ((control.AccessibilityTraits & UIAccessibilityTrait.Adjustable) == 0)
                     throw new InvalidOperationException($"控件 traits 缺少 Adjustable：{control.AccessibilityTraits}");
-                if (control.AccessibilityValue != "2 星")
-                    throw new InvalidOperationException($"初始读屏值 {control.AccessibilityValue} ≠ 「2 星」");
+                string expected2 = Strings.Format.StarCount(2);
+                string expected3 = Strings.Format.StarCount(3);
+                if (control.AccessibilityValue != expected2)
+                    throw new InvalidOperationException($"初始读屏值 {control.AccessibilityValue} ≠ 「{expected2}」");
                 int before = _commits.Count;
                 control.AccessibilityIncrement();
                 await WaitAsync(() => _commits.Count == before + 1, "读屏增量写回一次");
@@ -1820,11 +1886,11 @@ internal static class iOSNativeRatingControlCheck
                     throw new InvalidOperationException($"读屏增量写回 {_commits[before].Value} ≠ 3");
                 await WaitForFileRatingAsync(file, 3, "读屏增量");
                 RefreshControl(control);
-                if (control.AccessibilityValue != "3 星")
-                    throw new InvalidOperationException($"写回后读屏值 {control.AccessibilityValue} ≠ 「3 星」");
-                if (control.Row.AccessibilityValue != "3星")
-                    throw new InvalidOperationException($"星排读屏值 {control.Row.AccessibilityValue} ≠ 「3星」");
-                _lines.Add("PASS RATING-07 读屏：控件 traits 含 Adjustable，从 2 星增量写回 1 次（值 3），控件读屏值为「3 星」、星排读屏值为「3星」");
+                if (control.AccessibilityValue != expected3)
+                    throw new InvalidOperationException($"写回后读屏值 {control.AccessibilityValue} ≠ 「{expected3}」");
+                if (control.Row.AccessibilityValue != expected3)
+                    throw new InvalidOperationException($"星排读屏值 {control.Row.AccessibilityValue} ≠ 「{expected3}」");
+                _lines.Add($"PASS RATING-07 读屏：控件 traits 含 Adjustable，从 2 星增量写回 1 次（值 3），控件与星排读屏值均为「{expected3}」");
             }
             finally
             {
@@ -2034,11 +2100,11 @@ internal static class iOSNativeRatingControlCheck
             _lines.Add($"PASS SHELL-08 竖屏关闭上下张：共享生效命令 {defaultCommands} 项占宽后星级槽位 {slot.Width:0.#} → {phone.Form}");
 
             // 覆盖展开态：临时只保留一项命令，让星级槽位放得下展开长度；本段结束后恢复原勾选。
-            var commandDisplay = _main.Settings.Hotkeys.Select(hotkey => (Hotkey: hotkey, hotkey.IsDisplay)).ToArray();
+            var commandDisplay = _main.Settings.Hotkeys
+                .ToDictionary(hotkey => hotkey.Command, hotkey => hotkey.IsDisplay, StringComparer.Ordinal);
             await UiDispatcher.InvokeAsync(() =>
             {
-                foreach (var hotkey in _main.Settings.Hotkeys) hotkey.IsDisplay = false;
-                _main.Settings.Hotkeys.First(hotkey => hotkey.Command == "Exchange").IsDisplay = true;
+                foreach (var hotkey in _main.Settings.Hotkeys.ToArray()) hotkey.IsDisplay = hotkey.Command == "Exchange";
             });
             await SettleAsync();
             slot = _root.PhoneSlots.Rating;
@@ -2100,13 +2166,7 @@ internal static class iOSNativeRatingControlCheck
                 throw new InvalidOperationException("手机竖屏展开越出取消带后仍写回星级");
             _lines.Add($"PASS RATING-07 手机竖屏展开：只保留一项命令时槽位 {slot.Width:0.#} → 展开态、胶囊 {RatingControlGeometry.ExpandedLength:0.#} 居中；" +
                 $"点 4 号写回 4、滑 1→{string.Join("→", previews)} 后抬手写回 4、越出取消带 0 次写回");
-            await UiDispatcher.InvokeAsync(() =>
-            {
-                foreach (var (hotkey, display) in commandDisplay) hotkey.IsDisplay = display;
-            });
-            await SettleAsync();
-
-            // 冲突来源弹窗（竖屏快照）
+            // 冲突来源弹窗（竖屏展开态快照）
             var fixture = _conflict ?? throw new InvalidOperationException("缺少冲突夹具");
             await RebuildConflictAsync(fixture);
             await EnsurePopupClosedAsync();
@@ -2124,9 +2184,14 @@ internal static class iOSNativeRatingControlCheck
             popup.Close();
             await WaitAsync(() => !popup.IsOpen, "竖屏来源弹窗收起");
 
-            // 横屏（刘海在左）
+            // 恢复真实默认手机命令配置（上下张 + 3 项默认命令）后再旋转到横屏（刘海在左），
+            // 覆盖横屏控制栏 EXIF 挤压星级到紧凑图标加数字态的真实默认场景。
             await UiDispatcher.InvokeAsync(() =>
             {
+                foreach (var hotkey in _main.Settings.Hotkeys.ToArray())
+                    if (commandDisplay.TryGetValue(hotkey.Command, out bool display)) hotkey.IsDisplay = display;
+                _main.Settings.ShowNavigationButtons = true;
+                _root.BuildControls();
                 _root.SupportedOrientationsOverride = UIInterfaceOrientationMask.LandscapeRight;
                 _root.SetNeedsUpdateOfSupportedInterfaceOrientations();
             });
@@ -2210,9 +2275,28 @@ internal static class iOSNativeRatingControlCheck
             var capsuleFrame = phone.CapsuleFrame;
             if (Math.Abs(capsuleFrame.Height - slot.Height) > Tolerance)
                 throw new InvalidOperationException($"{suite} 紧凑胶囊高 {capsuleFrame.Height:0.#} 未铺满槽位 {slot.Height:0.#}");
+            var expectedStyle = RatingControlGeometry.ResolveCompactStyle(slot.Height, phone.Conflict);
+            if (phone.CompactStyle != expectedStyle)
+                throw new InvalidOperationException(
+                    $"{suite} 横屏紧凑槽位高 {slot.Height:0.#}（conflict={phone.Conflict}）呈现 {phone.CompactStyle} ≠ 期望 {expectedStyle}");
+            if (expectedStyle == RatingCompactStyle.Badge)
+            {
+                var badgeIcon = phone.Cluster.BadgeIconView.Frame;
+                var badgeDigit = phone.Cluster.BadgeDigitLabel.Frame;
+                double badgeCapTop = (double)(phone.Cluster.BadgeDigitLabel.Font.Ascender - phone.Cluster.BadgeDigitLabel.Font.CapHeight);
+                if (phone.Cluster.BadgeIconView.Hidden || phone.Cluster.BadgeDigitLabel.Hidden
+                    || badgeIcon.GetMidY() >= badgeDigit.GetMidY()
+                    || badgeIcon.GetMaxY() >= badgeDigit.Y + badgeCapTop)
+                    throw new InvalidOperationException(
+                        $"{suite} 横屏紧凑图标加数字排版异常：icon={Rect(badgeIcon)} digit={Rect(badgeDigit)}");
+            }
             if (snapshot != null) await HoldAsync(snapshot);
 
             await ResolveConflictAsync(fixture, 3);
+            await SetRatingAsync(fixture.Photo, 3);
+            if (snapshot != null) await HoldAsync(snapshot + "-rated");
+            await SetRatingAsync(fixture.Photo, 0);
+            if (snapshot != null) await HoldAsync(snapshot + "-zero");
             await SetRatingAsync(fixture.Photo, 3);
             int before = _commits.Count;
             var capsule = CapsuleCenter(phone);

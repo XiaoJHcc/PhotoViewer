@@ -378,13 +378,15 @@ internal static partial class AndroidNativeChecks
         if (popup.CompactPreviewForChecks != 2)
             throw new InvalidOperationException($"{tag}不足一步预览 {popup.CompactPreviewForChecks} ≠ 2");
 
-        // 1/2/4 步：3/4/5；5 步外拉后反向 1 步回到 4。
+        // 1/2/4 步：3/4/5；5 步外拉后反向 1 步回到 4，同时紧凑胶囊自身预览同步更新。
         DispatchMove(control, now, now + 60, cx + stepX, cy + stepY);
-        if (popup.CompactPreviewForChecks != 3)
-            throw new InvalidOperationException($"{tag}{step:0.#} 点预览 {popup.CompactPreviewForChecks} ≠ 3");
+        if (popup.CompactPreviewForChecks != 3 || control.CompactPreviewForChecks != 3)
+            throw new InvalidOperationException(
+                $"{tag}{step:0.#} 点预览 popup={popup.CompactPreviewForChecks} control={control.CompactPreviewForChecks} ≠ 3");
         DispatchMove(control, now, now + 80, cx + stepX * 2, cy + stepY * 2);
-        if (popup.CompactPreviewForChecks != 4)
-            throw new InvalidOperationException($"{tag}{step * 2:0.#} 点预览 {popup.CompactPreviewForChecks} ≠ 4");
+        if (popup.CompactPreviewForChecks != 4 || control.CompactPreviewForChecks != 4)
+            throw new InvalidOperationException(
+                $"{tag}{step * 2:0.#} 点预览 popup={popup.CompactPreviewForChecks} control={control.CompactPreviewForChecks} ≠ 4");
         DispatchMove(control, now, now + 100, cx + stepX * 4, cy + stepY * 4);
         if (popup.CompactPreviewForChecks != 5)
             throw new InvalidOperationException($"{tag}{step * 4:0.#} 点预览 {popup.CompactPreviewForChecks} ≠ 5");

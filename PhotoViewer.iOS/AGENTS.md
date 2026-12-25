@@ -32,7 +32,7 @@
 | [iOSGlassButtonGroup.cs](Native/iOSGlassButtonGroup.cs) / [iOSPhoneCommandGroup.cs](Native/iOSPhoneCommandGroup.cs) | 系统玻璃按钮/容器与几何写入；手机可选命令组按命令复用。 |
 | [iOSToolbarView.cs](Native/iOSToolbarView.cs) / [iOSExifBlock.cs](Native/iOSExifBlock.cs) | 控制栏三分组就地复用；EXIF 块令牌圆角、`Bare` 模式与直达详情。 |
 | [iOSRatingControl.cs](Native/iOSRatingControl.cs) / [iOSRatingRow.cs](Native/iOSRatingRow.cs) / [iOSRatingCommands.cs](Native/iOSRatingCommands.cs) | 星级胶囊自判展开/紧凑；六格星排手势、触感、冲突三角与评分命令解析。 |
-| [iOSRatingCluster.cs](Native/iOSRatingCluster.cs) / [iOSRatingPopup.cs](Native/iOSRatingPopup.cs) | 紧凑星簇叠压绘制；弹窗来源条目、拦截层与写回。 |
+| [iOSRatingCluster.cs](Native/iOSRatingCluster.cs) / [iOSRatingPopup.cs](Native/iOSRatingPopup.cs) | 紧凑态星簇叠压与图标加数字呈现；弹窗来源条目、拦截层与写回。 |
 
 ### Native/：分析、相似与工具页
 

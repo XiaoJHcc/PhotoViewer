@@ -131,6 +131,12 @@ internal sealed class AndroidRatingPopup : IDisposable
         return true;
     }
 
+    private AndroidRatingControl? ControlEntry
+        => _kind == RatingPopupAnchor.Control && _mode == RatingPopupMode.Selector
+            ? _entry as AndroidRatingControl
+            : null;
+    private bool _preservePreviewOnClose;
+
     internal void Close()
     {
         var session = _session;
@@ -140,6 +146,8 @@ internal sealed class AndroidRatingPopup : IDisposable
     private void OnClosed(AndroidGlassPopupSession? closed)
     {
         if (closed == null || !ReferenceEquals(closed, _session)) return;
+        var control = _preservePreviewOnClose ? null : ControlEntry;
+        _preservePreviewOnClose = false;
         _host.RemoveCallbacks(_poll);
         _session = null;
         _panel = null;
@@ -150,6 +158,7 @@ internal sealed class AndroidRatingPopup : IDisposable
         _compactGesture = null;
         _entries = [];
         _busy = false;
+        control?.SetPreview(null);
         if (_main.RatingSources.IsOpen) _main.RatingSources.Close();
     }
 
@@ -227,8 +236,12 @@ internal sealed class AndroidRatingPopup : IDisposable
         {
             // RATING-07：非冲突弹窗（纯星级胶囊 / 卡片）提交后立即收起，不让用户等落盘；
             // 后台继续写盘，失败仍由 STATE-03 提示条报告。
+            var control = ControlEntry;
+            control?.SetPreview(rating);
+            _preservePreviewOnClose = true;
             Close();
-            await _main.SetRatingAsync(target, rating);
+            try { await _main.SetRatingAsync(target, rating); }
+            finally { control?.SetPreview(null); }
             return;
         }
         _busy = true;
@@ -296,6 +309,7 @@ internal sealed class AndroidRatingPopup : IDisposable
             else
             {
                 panel.ShowCompactState(null, null, null);
+                ControlEntry?.SetPreview(null);
                 if (compactResult.Outcome == RatingGestureOutcome.None) Close();
             }
             _gestureOwner = null;
@@ -319,6 +333,7 @@ internal sealed class AndroidRatingPopup : IDisposable
         _compactGesture?.Cancel();
         _compactGesture = null;
         _panel?.ShowCompactState(null, null, null);
+        ControlEntry?.SetPreview(null);
         ClearGesture();
         Close();
     }
@@ -333,11 +348,14 @@ internal sealed class AndroidRatingPopup : IDisposable
         _panel?.ShowPreview(null);
     }
 
-    /// <summary>把紧凑态三区手势的预览、放大槽与 hover 槽同步到弹窗星排。</summary>
+    /// <summary>把紧凑态三区手势的预览、放大槽与 hover 槽同步到弹窗星排与紧凑胶囊入口。</summary>
     /// <param name="panel">弹窗面板。</param>
     /// <param name="gesture">紧凑态手势。</param>
-    private static void ApplyCompactState(RatingPanel panel, CompactRatingDragGesture gesture)
-        => panel.ShowCompactState(gesture.Preview, gesture.ScaledSlot, gesture.DropHoverSlot);
+    private void ApplyCompactState(RatingPanel panel, CompactRatingDragGesture gesture)
+    {
+        panel.ShowCompactState(gesture.Preview, gesture.ScaledSlot, gesture.DropHoverSlot);
+        ControlEntry?.SetPreview(gesture.Preview);
+    }
 
     /// <summary>预览跨档的选择触感（Android 34+ 分段刻度，低版本时钟刻度）。</summary>
     /// <param name="source">发起入口。</param>

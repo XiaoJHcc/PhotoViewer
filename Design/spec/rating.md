@@ -138,8 +138,10 @@
 **几何与令牌**
 
 - 控件交叉轴取 `shell.glass.button.size`。展开态固有长度 = 6 × `rating.control.slot` + 2 × `rating.control.endInset`，沿槽位主轴居中。紧凑态铺满槽位主轴，移动端宽形态控制栏里放不下展开态时取 `rating.compact.minLength`。手机横屏控制栏预留同一最短长度，尽量显示完整的 EXIF 项，再将剩余长度交给评分胶囊（SHELL-09、TOOLBAR-05）。字形取 `rating.control.glyph.fontSize` / `rating.control.clearGlyph.fontSize`（展开态）与 `rating.compact.glyph.fontSize`（紧凑态）。
-- 紧凑态内容是沿胶囊均匀分布的五颗星，冲突时最前加警示三角（与展开态 0 号格同位）：首末字形中心落在胶囊两端半圆的圆心（距端点 `shell.glass.button.size` 的一半），其间等距，步长不超过 `rating.control.slot`；胶囊短时步长随之缩小、字形允许叠压，不另设最小间距。横排三角与 1 号星在左，竖排在下。
-- 叠压次序为警示三角在最上，其后 1 号星在 2 号星之上，依次到 5 号星在最下（点亮的星因此总在未点亮的之上）。叠压以每个上层字形的实心轮廓衰减下层星形：轮廓内下层保留约三分之一的不透明度，外缘渐变到完整不透明度；玻璃胶囊与状态层使用各自的材质。平台字形与实现差异见 [platforms.md](../platforms.md#rating)（RATING-07@ios、RATING-07@android）。
+- 紧凑态按实际相邻图标中心距在两种视觉呈现之间切换（交互、手势与弹窗行为完全一致）：
+  - **星簇态**：五颗星沿胶囊均匀分布，冲突时最前加警示三角（与展开态 0 号格同位）：首末字形中心落在胶囊两端半圆的圆心（距端点 `shell.glass.button.size` 的一半），其间等距，步长不超过 `rating.control.slot`。当相邻条目中心距不小于 `rating.compact.clusterMinStep` 时使用星簇态；横排三角与 1 号星在左，竖排在下。
+  - **图标 + 数字态**：当按上述步长算出的相邻条目中心距小于 `rating.compact.clusterMinStep` 时（多图标堆叠过密，如手机横屏被 EXIF 挤压或 6 图标冲突态），改为单枚图标呈现，在胶囊内双轴视觉居中：正星（`1`–`5`）配当前星级数字（横排图标在左、数字在右，竖排图标在上、数字在下，两者视觉间距取 `rating.compact.badge.gap`），0 星或未评不显示数字、仅居中显示单枚图标。冲突时图标取红色警示三角 `rating.warning`（`color.star.conflict`），非冲突正星取金色实心星 `rating.starFilled`（`color.star.on`），0 星或未评取次要色描边星 `rating.star`；数字取等宽半粗 `rating.compact.badge.fontSize` 与主文本色。
+- 星簇态叠压次序为警示三角在最上，其后 1 号星在 2 号星之上，依次到 5 号星在最下（点亮的星因此总在未点亮的之上）。叠压以每个上层字形的实心轮廓衰减下层星形：轮廓内下层保留约三分之一的不透明度，外缘渐变到完整不透明度；玻璃胶囊与状态层使用各自的材质。平台字形与实现差异见 [platforms.md](../platforms.md#rating)（RATING-07@ios、RATING-07@android）。
 - 控件胶囊在展开态与紧凑态都随平台玻璃的按下响应缩放与高亮，星排与星簇随玻璃一同缩放；支持相邻玻璃融合的平台按 SHELL-12 组织胶囊容器。玻璃形变不改变槽位几何、命中区与手势判定；胶囊的材质、平台差异与版本分级取 TOOLBAR-10 与 [platforms.md](../platforms.md#rating)。展开态被按住的格另按 `motion.rating.press.scale` 放大。玻璃按压状态不消费触摸，不改变滑动选星、紧凑态起手打开星级弹窗与卡片长按的触摸转交。
 - 弹窗星排每格 `rating.popup.slot`，可用空间不足时按六格均分收窄，不小于 `rating.popup.minSlot`；字形 `rating.popup.glyph.fontSize` / `rating.popup.clearGlyph.fontSize`；与入口相距 `rating.popup.gap`，整体夹在窗口安全区内缩 `popup.ratingSources.edgeMargin` 的范围里。星级胶囊在六个方格四周各留 `popup.padding` 与 `popup.ratingSources.entryPadding` 之和，胶囊端部半径取短边的一半。横排条目浮窗圆角取 `rating.popup.cornerRadius`。
 
@@ -158,7 +160,7 @@
   - 中区/拖放区 $u_{\text{split}} \le u \le u_{\text{panelFar}}$：覆盖浮窗与近侧半间距，按星排绝对位置经 `RatingControlGeometry.ValueAt` 选星，越出星排两端分别夹到 0/5；手指进入中区即视为已拖拽。
   - 上区/取消区 $u > u_{\text{panelFar}}$：清空预览、星级放大与 hover，浮窗恢复显示原星级，抬手不写并收起。
   - 跨区衔接：下区 → 中区立即改为绝对选星并显示 hover；中区 → 下区以当前预览为基值、当前触点主轴坐标为新锚点续滑；上区 → 中区恢复绝对选星；上区 → 下区以原星级为基值、当前触点主轴坐标为新锚点恢复相对滑动。
-  - 未越 `rating.gesture.tapSlop` 且未进入中区/上区就抬手视为点按，返回 `KeepPopup` 保持浮窗打开；一次手势最多写回一次：落在滑动区或拖放区，预览值与原值不同（或强制提交）才 `Commit` 并在成功后收起，同值不写并收起。
+  - 未越 `rating.gesture.tapSlop` 且未进入中区/上区就抬手视为点按，返回 `KeepPopup` 保持浮窗打开；一次手势最多写回一次：落在滑动区或拖放区，预览值与原值不同（或强制提交）才 `Commit` 并在成功后收起，同值不写并收起。滑动预览期间，紧凑态控件自身（星簇或图标加数字）同步显示当前预览星级；进入取消区或取消收起时回到原值。
 - 卡片长按：仅直接触控长按触发（桌面鼠标长按与鼠标右键不触发）；移动端起手打开横排条目，同一次触摸在弹窗星排上按绝对位置选星，越过 `rating.gesture.tapSlop` 前不预览，抬手提交，未越阈值视为点按并保持弹窗，不做三区滑动；桌面端复用来源浮窗宿主（冲突时列出全部来源，非冲突时展示该卡片单条目与星排，点选提交后立即关闭）。
 - 冲突时落在 1–5 的提交即使等于当前显示值也写入（同值写入消解冲突）；落在警示三角只打开来源条目。冲突入口仍只打开来源条目，不做滑动选择。
 - 提交后控件以"待确认"外观显示提交值，写回成功由真值接管；失败回到真值并按 STATE-03 提示，不静默回滚。

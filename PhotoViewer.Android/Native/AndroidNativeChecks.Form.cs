@@ -184,11 +184,13 @@ internal static partial class AndroidNativeChecks
         }
     }
 
-    /// <summary>用相同星形的普通叠画验证紧凑星簇确实减淡下层，且擦除不会穿透玻璃底色。</summary>
+    /// <summary>用相同星形的普通叠画验证紧凑星簇在星簇阈值处确实减淡下层，且擦除不会穿透玻璃底色。</summary>
     private static void CheckCompactRatingOcclusion(Activity activity, double density)
     {
+        double clusterLength = RatingControlGeometry.Thickness
+            + (RatingControlGeometry.CompactItemCount(false) - 1) * RatingControlGeometry.CompactClusterMinStep;
         int width = (int)Math.Round(RatingControlGeometry.Thickness * density);
-        int height = (int)Math.Round(RatingControlGeometry.CompactMinLength * density);
+        int height = (int)Math.Round(clusterLength * density);
         using var rating = new AndroidRatingControl(activity);
         rating.SetOrientation(false);
         rating.Layout(0, 0, width, height);
@@ -233,6 +235,60 @@ internal static partial class AndroidNativeChecks
             $"faded={faded} opaque={fullyOpaque} backgroundIntact={backgroundIntact}");
     }
 
+    /// <summary>验证紧凑态星簇/图标加数字阈值及正星/冲突/0 星绘制路径。</summary>
+    private static void CheckCompactRatingBadge(Activity activity, double density)
+    {
+        double minStep = RatingControlGeometry.CompactClusterMinStep;
+        double threshold5 = RatingControlGeometry.Thickness + (RatingControlGeometry.CompactItemCount(false) - 1) * minStep;
+        double threshold6 = RatingControlGeometry.Thickness + (RatingControlGeometry.CompactItemCount(true) - 1) * minStep;
+        int thicknessPx = (int)Math.Round(RatingControlGeometry.Thickness * density);
+        int minPx = (int)Math.Round(RatingControlGeometry.CompactMinLength * density);
+        int t5Px = (int)Math.Round(threshold5 * density);
+        int t6Px = (int)Math.Round(threshold6 * density);
+
+        using var rating = new AndroidRatingControl(activity);
+        rating.SetOrientation(false);
+        rating.SetState(3, false, true);
+        rating.Layout(0, 0, thicknessPx, minPx);
+        bool minBadge = rating.CompactStyle == RatingCompactStyle.Badge;
+
+        rating.Layout(0, 0, thicknessPx, t5Px);
+        bool t5Cluster = rating.CompactStyle == RatingCompactStyle.Cluster;
+        rating.SetState(3, true, true);
+        bool t5ConflictBadge = rating.CompactStyle == RatingCompactStyle.Badge;
+        rating.Layout(0, 0, thicknessPx, t6Px);
+        bool t6ConflictCluster = rating.CompactStyle == RatingCompactStyle.Cluster;
+
+        rating.Layout(0, 0, thicknessPx, minPx);
+        using var ratedBmp = Bitmap.CreateBitmap(thicknessPx, minPx, Bitmap.Config.Argb8888!);
+        using (var canvas = new Canvas(ratedBmp))
+        {
+            rating.SetState(3, false, true);
+            rating.DrawGlassContent(canvas);
+        }
+        using var zeroBmp = Bitmap.CreateBitmap(thicknessPx, minPx, Bitmap.Config.Argb8888!);
+        using (var canvas = new Canvas(zeroBmp))
+        {
+            rating.SetState(0, false, true);
+            rating.DrawGlassContent(canvas);
+        }
+        int ratedPixels = CountOpaquePixels(ratedBmp);
+        int zeroPixels = CountOpaquePixels(zeroBmp);
+        Check("RATING-07 紧凑态星簇/图标加数字阈值与绘制",
+            minBadge && t5Cluster && t5ConflictBadge && t6ConflictCluster
+                && ratedPixels > 0 && zeroPixels > 0 && ratedPixels > zeroPixels,
+            $"min={minBadge} t5={t5Cluster} t5Conflict={t5ConflictBadge} t6Conflict={t6ConflictCluster} ratedPx={ratedPixels} zeroPx={zeroPixels}");
+    }
+
+    private static int CountOpaquePixels(Bitmap bitmap)
+    {
+        int count = 0;
+        for (int y = 0; y < bitmap.Height; y++)
+            for (int x = 0; x < bitmap.Width; x++)
+                if (((uint)bitmap.GetPixel(x, y) >> 24) > 16) count++;
+        return count;
+    }
+
     /// <summary>共享控件真实节点：紧凑/展开评分、槽宽大于展开固有长度的绘制/命中原点、6 项 EXIF 裁到 2 项。</summary>
     private static void CheckSharedWidgetGeometry()
     {
@@ -267,6 +323,7 @@ internal static partial class AndroidNativeChecks
                 + $"sizes={string.Join("/", compactNodes.Select(n => $"{n.Width:0.#}x{n.Height:0.#}"))}");
 
             CheckCompactRatingOcclusion(activity, density);
+            CheckCompactRatingBadge(activity, density);
 
             bar.Arrange(true, RatingControlGeometry.ExpandedLength + ToolbarFlowLayout.Padding * 2);
             var expandedFrames = bar.GroupFramesForChecks();
