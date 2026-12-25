@@ -160,6 +160,10 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     private SettingsChangeImpact _pendingSettingsImpact;
     private bool _layingOut;
     private IUITraitChangeRegistration? _traitRegistration;
+    private IUITraitChangeRegistration? _verticalBarTraitRegistration;
+    private IUIInteraction? _hingeInteraction;
+    private bool _hasHinge;
+    private LayoutRect[] _activeOcclusions = [];
     private bool _phoneControlsBuilt;
     private CGPoint _lastControlScrollOffset;
     /// <summary>控制栏当前内容摘要：输入未变时跳过一次重建，保住按钮身份与控制栏滚动位置。</summary>
@@ -192,6 +196,18 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     internal ShellPaneFrames Panes => _panes;
     /// <summary>最近一次布局判定的主屏形态。</summary>
     internal ScreenForm Form => _form;
+    /// <summary>当前设备/窗口是否支持宽形态：非手机设备、具备折叠铰链的折叠屏，或当前已处于双轴常规尺寸类别（SHELL-07）。</summary>
+    internal bool SupportsWideLayout
+        => UIDevice.CurrentDevice.UserInterfaceIdiom != UIUserInterfaceIdiom.Phone
+            || _hasHinge
+            || (TraitCollection.HorizontalSizeClass == UIUserInterfaceSizeClass.Regular
+                && TraitCollection.VerticalSizeClass == UIUserInterfaceSizeClass.Regular);
+    /// <summary>系统当前是否启用了侧边垂直栏占位（iOS 27.1+ 折叠屏外屏等）。</summary>
+    internal bool HasVerticalBarEdge
+        => OperatingSystem.IsIOSVersionAtLeast(27, 1)
+            && TraitCollection.VerticalBarEdge != UIVerticalBarEdge.Unspecified;
+    /// <summary>最近一次布局读取到的活跃硬件遮挡矩形（舞台坐标，供验收与几何核对共用）。</summary>
+    internal LayoutRect[] ActiveOcclusions => _activeOcclusions;
     /// <summary>最近一次布局算出的手机形态槽位（宽形态下保留上一次手机形态的结果）。</summary>
     internal PhoneLayout PhoneSlots => _phoneSlots;
     /// <summary>最近一次手机形态槽位的输入（含系统安全区、两条贴角带、显隐与固有尺寸）。</summary>
@@ -546,6 +562,10 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         var traitRegistration = root.RegisterForTraitChanges<UITraitHorizontalSizeClass, UITraitVerticalSizeClass>(
             (_, _) => View?.SetNeedsLayout());
         _traitRegistration = traitRegistration;
+        if (OperatingSystem.IsIOSVersionAtLeast(27, 1))
+        {
+            AttachFoldableObservers(root);
+        }
         // 拖入：整个主屏都接收"文件"里的文件/文件夹（与 Mac 根视图同一语义）。
         root.AddInteraction(_drop);
         BuildControls();
@@ -555,6 +575,23 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         RefreshScreen();
         UpdateRatingControls();
         BootTrace.Mark("native shell: main screen ready");
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("ios27.1")]
+    private void AttachFoldableObservers(UIView root)
+    {
+        _verticalBarTraitRegistration = root.RegisterForTraitChanges(
+            UITraitCollection.SystemTraitsAffectingVerticalBarEdge,
+            (_, _) => View?.SetNeedsLayout());
+        var hingeInteraction = new UIHingeInteraction((_, update) =>
+        {
+            bool hasHinge = OperatingSystem.IsIOSVersionAtLeast(27, 1) && update.Hinge != null;
+            if (_hasHinge == hasHinge) return;
+            _hasHinge = hasHinge;
+            View?.SetNeedsLayout();
+        });
+        root.AddInteraction(hingeInteraction);
+        _hingeInteraction = hingeInteraction;
     }
 
     /// <summary>布局完成后（首次有效视口）启动展示会话；此前的切图只登记当前文件。</summary>
@@ -649,6 +686,12 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             _ratingPopup.Dispose();
             _shakePopup?.Dispose();
             _traitRegistration = null;
+            _verticalBarTraitRegistration = null;
+            if (_hingeInteraction != null)
+            {
+                ViewIfLoaded?.RemoveInteraction(_hingeInteraction);
+                _hingeInteraction = null;
+            }
             _photo.ViewportChanged -= ApplyDetailHighlight;
             if (_observedFile != null) _observedFile.PropertyChanged -= OnCurrentFileChanged;
             ClearHeldKeys();

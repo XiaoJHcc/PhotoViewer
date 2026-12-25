@@ -123,10 +123,10 @@ public static class FilmCardGeometry
     /// <param name="contentMain">文档沿主轴的长度。</param>
     /// <param name="count">项目数。</param>
     /// <returns>第一项的主轴起点。</returns>
-    public static double ItemStart(FilmCardTier tier, bool horizontal, double contentMain, int count)
+    public static double ItemStart(FilmCardTier tier, bool horizontal, double contentMain, int count, bool? phone = null)
         => horizontal
-            ? Math.Max(MainLead(tier, true), (contentMain - count * Step(tier, true) + Spacing(tier)) / 2)
-            : MainLead(tier, false);
+            ? Math.Max(MainLead(tier, true, phone), (contentMain - count * Step(tier, true) + Spacing(tier)) / 2)
+            : MainLead(tier, false, phone);
 
     /// <summary>文档尺寸：只在主轴延伸，空列表与短列表仍至少覆盖原生裁剪视口。</summary>
     /// <param name="tier">卡片档位。</param>
@@ -134,12 +134,13 @@ public static class FilmCardGeometry
     /// <param name="viewportWidth">裁剪视口宽度。</param>
     /// <param name="viewportHeight">裁剪视口高度。</param>
     /// <param name="count">项目数。</param>
+    /// <param name="phone">是否手机形态内边距（缺省按小档判定）。</param>
     /// <returns>文档尺寸。</returns>
     public static (double Width, double Height) ContentSize(FilmCardTier tier, bool horizontal,
-        double viewportWidth, double viewportHeight, int count)
+        double viewportWidth, double viewportHeight, int count, bool? phone = null)
     {
         double length = count == 0 ? 0 : count * Step(tier, horizontal) - Spacing(tier)
-            + MainLead(tier, horizontal) + MainTrail(tier, horizontal);
+            + MainLead(tier, horizontal, phone) + MainTrail(tier, horizontal, phone);
         return horizontal
             ? (Math.Max(viewportWidth, length), viewportHeight)
             : (viewportWidth, Math.Max(viewportHeight, length));
@@ -151,14 +152,15 @@ public static class FilmCardGeometry
     /// <param name="index">项目索引。</param>
     /// <param name="count">项目数。</param>
     /// <param name="contentWidth">文档宽度（横向项起点与纵向跨轴居中都要用）。</param>
+    /// <param name="phone">是否手机形态内边距（缺省按小档判定）。</param>
     /// <returns>卡片矩形。</returns>
     public static (double X, double Y, double Width, double Height) ItemFrame(FilmCardTier tier, bool horizontal,
-        int index, int count, double contentWidth)
+        int index, int count, double contentWidth, bool? phone = null)
         => horizontal
-            ? (ItemStart(tier, true, contentWidth, count) + index * Step(tier, true),
-                CrossLead(tier, true), Width(tier), Height(tier))
+            ? (ItemStart(tier, true, contentWidth, count, phone) + index * Step(tier, true),
+                CrossLead(tier, true, phone), Width(tier), Height(tier))
             : (Math.Max(0, (contentWidth - Width(tier)) / 2),
-                MainLead(tier, false) + index * Step(tier, false), Width(tier), Height(tier));
+                MainLead(tier, false, phone) + index * Step(tier, false), Width(tier), Height(tier));
 
     /// <summary>大档卡片在文件栏内纵向居中的两侧内边距。</summary>
     private static double CenteredInset => (MainScreenLayout.FileBarContentWidth - DesignTokens.FilmCardWidth) / 2;

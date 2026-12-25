@@ -160,8 +160,8 @@ internal static class iOSNativeRatingControlCheck
             _lines = lines;
         }
 
-        /// <summary>是否 iPhone（iPhone 走真实旋转与手机槽位，iPad 走宽形态行/列）。</summary>
-        private static bool PhoneDevice => UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone;
+        /// <summary>当前窗口是否走手机形态验收（常规单屏 iPhone，或折叠屏外屏等紧凑形态）。</summary>
+        private bool PhoneDevice => !_root.SupportsWideLayout || _root.Form != ScreenForm.Wide;
 
         /// <summary>执行全部断言；异常直接上抛给入口落 FAIL。</summary>
         /// <returns>任务。</returns>

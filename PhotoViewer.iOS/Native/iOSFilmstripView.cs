@@ -68,7 +68,8 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
                 Horizontal,
                 Horizontal ? InnerMain : (double)viewport.Width,
                 Horizontal ? (double)viewport.Height : InnerMain,
-                Count);
+                Count,
+                phone: CrossInset.HasValue);
             return Horizontal
                 ? new CGSize((double)inner.Width + MainLead + MainTrail, inner.Height)
                 : new CGSize(inner.Width, (double)inner.Height + MainLead + MainTrail);
@@ -98,7 +99,7 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
     /// <returns>卡片矩形。</returns>
     private CGRect ItemFrame(int index)
     {
-        var card = FilmCardGeometry.ItemFrame(Tier, Horizontal, index, Count, SharedContentWidth);
+        var card = FilmCardGeometry.ItemFrame(Tier, Horizontal, index, Count, SharedContentWidth, phone: CrossInset.HasValue);
         return Horizontal
             ? new CGRect(card.X + MainLead, CrossInset ?? card.Y, card.Width, card.Height)
             : new CGRect(card.X, card.Y + MainLead, card.Width, card.Height);
@@ -110,7 +111,7 @@ internal sealed class iOSFilmstripLayout : UICollectionViewLayout
     public override UICollectionViewLayoutAttributes[] LayoutAttributesForElementsInRect(CGRect rect)
     {
         if (Count <= 0) return [];
-        var range = FilmstripGeometry.VisibleRange(Count, FilmCardGeometry.ItemStart(Tier, Horizontal, SharedContentWidth, Count),
+        var range = FilmstripGeometry.VisibleRange(Count, FilmCardGeometry.ItemStart(Tier, Horizontal, SharedContentWidth, Count, phone: CrossInset.HasValue),
             FilmCardGeometry.Step(Tier, Horizontal),
             (Horizontal ? (double)rect.X : (double)rect.Y) - MainLead,
             Horizontal ? (double)rect.Width : (double)rect.Height);

@@ -47,8 +47,10 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             if (_stage.Frame != stageFrame) _stage.Frame = stageFrame;
             var bounds = _stage.Bounds;
             double width = (double)bounds.Width, height = (double)bounds.Height;
-            // 横屏主屏（含行布局）不为底部 Home 指示条保留安全区；刘海、屏幕圆角与窗口控件仍由贴角带探测避让。
-            var rawSafe = StageSafeInsets();
+            // 横屏主屏（含行布局）不为底部 Home 指示条保留安全区；侧边垂直栏的非物理虚拟占位在进入基础安全区前剥离，
+            // 真实角部硬件遮挡改由各栏按主轴方向就地避让（SHELL-10）。
+            var rawSafe = StripVerticalBarInset(StageSafeInsets());
+            _activeOcclusions = ActiveOcclusionRects();
             var layoutSafe = ShellPaneLayout.SafeInsets(RawEdges(rawSafe), width, height);
             var safe = new UIEdgeInsets((nfloat)layoutSafe.Top, (nfloat)layoutSafe.Left, (nfloat)layoutSafe.Bottom, (nfloat)layoutSafe.Right);
             _layoutSafe = safe;
@@ -57,7 +59,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
                 TraitCollection.HorizontalSizeClass == UIUserInterfaceSizeClass.Compact,
                 TraitCollection.VerticalSizeClass == UIUserInterfaceSizeClass.Compact,
                 width, height,
-                UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone,
+                !SupportsWideLayout,
                 _main.Settings.LayoutMode,
                 LayoutCapabilities.PhoneLayoutSupported);
             _photo.NavigationLongEdge = iOSNavigationIndicator.LongEdgeFor(_form != ScreenForm.Wide);
@@ -124,13 +126,25 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         FilmSide = FilmSideGeometry.Measure((double)safe.Left, band,
             FilmCardGeometry.CrossLead(tier, false), FilmCardGeometry.CrossTrail(tier, false), MobileFilterLayout.GroupWidth);
         // 行布局的顶部胶片栏直抵窗口顶边：入口带从窗口上缘起、不为安全区或窗口控件让位；
-        // 列布局仍按入口带真实顶部遮挡 + 外边距起排。
+        // 列布局仍按入口带真实顶部遮挡 + 外边距起排；角部硬件遮挡沿栏主轴退让（SHELL-10）。
+        double filmBandMain = FilmCardGeometry.BandThickness(tier, true);
+        var (rowOccLeft, rowOccRight) = row
+            ? OcclusionAvoidance.AlongHorizontalBand(0, filmBandMain, width, _activeOcclusions)
+            : (0, 0);
+        var (colOccTop, colOccBottom) = !row
+            ? OcclusionAvoidance.AlongVerticalBand(0, FilmSide.Width, height, _activeOcclusions)
+            : (0, 0);
         FilmEntryBandFrame = row
             ? new CGRect(0, 0, width, DesignTokens.ShellGlassButtonSize)
             : new CGRect(FilmSide.ContentTrailing - MobileFilterLayout.GroupWidth, 0, MobileFilterLayout.GroupWidth, height);
+        double probeLeadTop = row
+            ? 0
+            : (double)(HasVerticalBarEdge
+                ? ProbeCornerInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical).Top
+                : ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical).Top);
         double leadingInset = row
             ? 0
-            : (double)ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical).Top + MainScreenLayout.FilterMargin;
+            : Math.Max(probeLeadTop + MainScreenLayout.FilterMargin, colOccTop);
         double filterMain = _filterBar.MainLength(row, leadingInset);
         double availableMain = row
             ? Math.Max(1, width - (double)safe.Left - (double)safe.Right)
@@ -157,7 +171,6 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 #endif
         // 文件栏主轴长度按带厚给出：行布局只占胶片带 + 分隔线（筛选/更多叠在胶片栏内）；
         // 列布局 = 带 + 分隔线 + 安全区前导 + 相似聚类柱。
-        double filmBandMain = FilmCardGeometry.BandThickness(tier, true);
         double fileMain = filmVisible
             ? (row
                 ? filmBandMain + MainScreenLayout.Divider
@@ -169,10 +182,14 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             double leading = ToolRegionGeometry.ControlLeadingInset(analysisVisible);
             var frame = new CGRect(width - (double)measure.Width + leading, 0,
                 Math.Max(1, (double)measure.Width - leading - ToolRegionGeometry.Padding), height);
-            var safeProbe = ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
             var cornerProbe = ProbeCornerInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            double top = Math.Max((double)safeProbe.Top, (double)cornerProbe.Top);
-            double bottom = width > height ? (double)cornerProbe.Bottom : Math.Max((double)safeProbe.Bottom, (double)cornerProbe.Bottom);
+            var safeProbe = HasVerticalBarEdge ? cornerProbe : ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var (ctrlOccTop, ctrlOccBottom) = OcclusionAvoidance.AlongVerticalBand(
+                width - (double)measure.Width, (double)measure.Width, height, _activeOcclusions);
+            double top = Math.Max(Math.Max((double)safeProbe.Top, (double)cornerProbe.Top), ctrlOccTop);
+            double bottom = Math.Max(
+                width > height ? (double)cornerProbe.Bottom : Math.Max((double)safeProbe.Bottom, (double)cornerProbe.Bottom),
+                ctrlOccBottom);
             _controlBar.MainInsets = new UIEdgeInsets((nfloat)top, 0, (nfloat)bottom, 0);
             measure = _controlBar.Measure(row, availableMain);
         }
@@ -195,14 +212,30 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             row ? null : FilmSide.FilmstripX, row ? null : FilmSide.Width - FilmSide.FilmstripX);
 
         var photo = _panes.Photo;
-        ApplyPhotoFitInsets(new EdgeInsets(
+        ApplyPhotoFitInsets(OcclusionAvoidance.ApplyPhotoAvoidance(new EdgeInsets(
             Math.Max(0, photo.X),
             Math.Max(0, photo.Y),
             Math.Max(0, width - photo.MaxX),
-            Math.Max(0, height - photo.MaxY)));
+            Math.Max(0, height - photo.MaxY)), width, height, _activeOcclusions));
         _analysisPane.Frame = ToFrame(_panes.Analysis);
         _analysisPane.Hidden = !analysisVisible;
-        if (analysisVisible) _analysisPane.Arrange(row, availableMain, row ? (double)safe.Left : 0);
+        if (analysisVisible)
+        {
+            if (row)
+            {
+                var (anOccLeft, anOccRight) = OcclusionAvoidance.AlongHorizontalBand(
+                    _panes.Analysis.Y, _panes.Analysis.Height, width, _activeOcclusions);
+                double start = Math.Max((double)safe.Left, anOccLeft);
+                double end = Math.Max((double)safe.Right, anOccRight);
+                _analysisPane.Arrange(true, Math.Max(1, width - start - end), start);
+            }
+            else
+            {
+                var (anOccTop, anOccBottom) = OcclusionAvoidance.AlongVerticalBand(
+                    _panes.Analysis.X, _panes.Analysis.Width, height, _activeOcclusions);
+                _analysisPane.Arrange(false, Math.Max(1, height - anOccTop - anOccBottom), anOccTop);
+            }
+        }
         else
         {
             _analysisPane.ClearDetailHighlight();
@@ -230,12 +263,16 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
             if (row)
             {
                 // 行布局：胶片栏贴窗口顶边，筛选/更多合体以共享尺寸与外边距浮叠在主胶片列表右上角，
-                // 不占独立行，也不遮挡右侧展开的相似面板；非按钮区域命中透传回胶片栏。
+                // 不占独立行，也不遮挡右侧展开的相似面板；若右上角存在硬件遮挡则顺横栏方向向左缩进。
                 var overlay = new CGRect(content.X, 0, filmWidth, filmBandMain);
                 if (_filmstrip.Frame != overlay) CloseCardPopup();
                 _filmstrip.Frame = overlay;
                 _filterBar.Frame = overlay;
-                _filterBar.Arrange(true, filmWidth, 0);
+                double rowRightOcc = Math.Max(0, rowOccRight - (width - (content.X + filmWidth)));
+                double? rowTrailing = rowRightOcc > 0
+                    ? Math.Min(filmWidth - MainScreenLayout.FilterMargin, filmWidth - rowRightOcc)
+                    : null;
+                _filterBar.Arrange(true, filmWidth, 0, rowTrailing);
             }
             else
             {
@@ -263,11 +300,14 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         bool axisChanged = _filmstrip.Horizontal != row;
         _filmstrip.SetAxis(row);
         _filmstrip.SetTier(tier);
-        // 行布局在主列表尾端留出合体遮挡的滚动余量，末张卡片可完整滚出右上角按钮；列布局保留首卡停在 header 下缘的前导留白。
+        // 行布局在主列表尾端留出合体与角部遮挡的滚动余量，末张卡片可完整滚出右上角按钮；列布局保留首/末卡停靠留白。
+        double rowFilmLeftPad = row ? Math.Max(0, rowOccLeft - (double)safe.Left - FilmCardGeometry.MainLead(tier, true)) : 0;
+        double rowFilmRightOcc = row ? Math.Max(0, rowOccRight - (double)safe.Right - similarityColumn) : 0;
         _filmstrip.SetEdgePadding(
-            row ? 0 : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
-            row ? MobileFilterLayout.RowTrailingEdgePadding(tier) : 0);
-        _filmstrip.SetVerticalScrollIndicatorInsets(row ? 0 : filmVisible ? filterMain : 0, 0);
+            row ? rowFilmLeftPad : Math.Max(0, filterMain - FilmCardGeometry.MainLead(tier, false)),
+            row ? MobileFilterLayout.RowTrailingEdgePadding(tier) + rowFilmRightOcc
+                : Math.Max(0, colOccBottom - FilmCardGeometry.MainTrail(tier, false)));
+        _filmstrip.SetVerticalScrollIndicatorInsets(row ? 0 : filmVisible ? filterMain : 0, row ? 0 : filmVisible ? colOccBottom : 0);
         SetFilmstripEdgeEffects(false, !row && filmVisible, false);
         if (filmVisible) _stage.BringSubviewToFront(_filterBar);
         // 方向变化属于显式定位条件（[FILM-04] 登记的原生增强），普通尺寸变化只约束偏移。
@@ -370,21 +410,30 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         if (portrait)
         {
             // 顶行：贴角带只借左右两侧的适应值，上边仍是系统安全区。整条横带会跨过灵动岛，
-            // 左右两半分别探测，按钮各自贴自己那一侧的圆角与显示区。
+            // 左右两半分别探测，按钮各自贴自己那一侧的圆角与显示区；若顶行与角部硬件遮挡相交则顺水平主轴缩进。
             double rowTop = PhoneScreenLayout.TopRowY(in provisional);
             var leftProbe = ProbeBand(new CGRect(0, rowTop, width / 2, button),
                 UIViewLayoutRegionAdaptivityAxis.Horizontal);
             var rightProbe = ProbeBand(new CGRect(width / 2, rowTop, width / 2, button),
                 UIViewLayoutRegionAdaptivityAxis.Horizontal);
-            lead = new EdgeInsets(leftProbe.Left, plain.Top, rightProbe.Right, 0);
+            var (leadOccLeft, leadOccRight) = OcclusionAvoidance.AlongHorizontalBand(rowTop, button, width, _activeOcclusions);
+            double edgeMargin = DesignTokens.ShellPhoneEdgeMargin;
+            lead = new EdgeInsets(
+                OcclusionAvoidance.BandInsetForOcclusion(leftProbe.Left, leadOccLeft, edgeMargin),
+                plain.Top,
+                OcclusionAvoidance.BandInsetForOcclusion(rightProbe.Right, leadOccRight, edgeMargin),
+                0);
             // SHELL-08：按底行压入 Home 安全区的产品规则确定探测位置，并与共享槽位几何保持左右对称边界一致。
-            double edgeGuard = Math.Min(plain.Left, plain.Right) + DesignTokens.ShellPhoneEdgeMargin;
+            double edgeGuard = Math.Min(plain.Left, plain.Right) + edgeMargin;
             double bottomGap = Math.Max(Math.Max(plain.Bottom - rowInset, edgeGuard), rowInset);
             double bottomTop = height - bottomGap - button;
             var controlFrame = new CGRect(0, bottomTop, width, button);
             var controlProbe = ProbeBand(controlFrame, UIViewLayoutRegionAdaptivityAxis.Horizontal);
-            double controlLeft = Math.Max(plain.Left, controlProbe.Left) + DesignTokens.ShellPhoneEdgeMargin;
-            double controlRight = width - Math.Max(plain.Right, controlProbe.Right) - DesignTokens.ShellPhoneEdgeMargin;
+            var (ctrlOccLeft, ctrlOccRight) = OcclusionAvoidance.AlongHorizontalBand(bottomTop, button, width, _activeOcclusions);
+            double ctrlBandLeft = OcclusionAvoidance.BandInsetForOcclusion(controlProbe.Left, ctrlOccLeft, edgeMargin);
+            double ctrlBandRight = OcclusionAvoidance.BandInsetForOcclusion(controlProbe.Right, ctrlOccRight, edgeMargin);
+            double controlLeft = Math.Max(plain.Left, ctrlBandLeft) + edgeMargin;
+            double controlRight = width - Math.Max(plain.Right, ctrlBandRight) - edgeMargin;
             double symmetricGap = Math.Max(
                 Math.Max(plain.Bottom - rowInset, Math.Min(controlLeft, width - controlRight)), rowInset);
             double guardedTop = height - symmetricGap - button;
@@ -393,37 +442,68 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
                 bottomTop = guardedTop;
                 controlProbe = ProbeBand(new CGRect(0, bottomTop, width, button),
                     UIViewLayoutRegionAdaptivityAxis.Horizontal);
+                (ctrlOccLeft, ctrlOccRight) = OcclusionAvoidance.AlongHorizontalBand(bottomTop, button, width, _activeOcclusions);
+                ctrlBandLeft = OcclusionAvoidance.BandInsetForOcclusion(controlProbe.Left, ctrlOccLeft, edgeMargin);
+                ctrlBandRight = OcclusionAvoidance.BandInsetForOcclusion(controlProbe.Right, ctrlOccRight, edgeMargin);
             }
-            control = new EdgeInsets(controlProbe.Left, 0, controlProbe.Right, plain.Bottom);
+            control = new EdgeInsets(ctrlBandLeft, 0, ctrlBandRight, plain.Bottom);
             controlOrigin = "竖屏底行";
         }
         else
         {
-            // 入口合体带：取合体的实际横向范围与窗口全高，上下分别读取安全区与独立圆角适应值。
+            // 入口合体带：取合体的实际横向范围与窗口全高，上下分别读取安全区、独立圆角适应值与角部硬件遮挡。
             double leadingSafe = _notchOnLeft ? plain.Left : plain.Right;
             FilmSide = FilmSideGeometry.Measure(leadingSafe, filmBand, phoneFilmPad, phoneFilmPad, button * 2, rowInset);
+            double filmColumnX = _notchOnLeft ? 0 : width - FilmSide.Width;
             FilmEntryBandFrame = new CGRect(_notchOnLeft ? FilmSide.ContentTrailing - button * 2 : width - FilmSide.ContentTrailing,
                 0, button * 2, height);
-            var leadSafe = ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
             var leadCorner = ProbeCornerInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            var (leadTop, leadBottom) = LandscapeBandEdges(leadSafe, leadCorner);
+            var leadSafe = HasVerticalBarEdge ? leadCorner : ProbeInsets(FilmEntryBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var (leadBaseTop, leadBaseBottom) = LandscapeBandEdges(leadSafe, leadCorner);
+            var (leadOccTop, leadOccBottom) = OcclusionAvoidance.AlongVerticalBand(filmColumnX, FilmSide.Width, height, _activeOcclusions);
+            double leadTop = OcclusionAvoidance.BandInsetForOcclusion(leadBaseTop, leadOccTop, rowInset);
+            double leadBottom = OcclusionAvoidance.BandInsetForOcclusion(leadBaseBottom, leadOccBottom, rowInset);
             lead = new EdgeInsets(plain.Left, leadTop, plain.Right, leadBottom);
-            // 横屏控制栏：下巴侧对称的安全内缩不是实物遮挡，控制栏不避让；在自身的列宽上取上下带圆角适应值。
+            // 横屏控制栏：下巴侧对称的安全内缩不是实物遮挡，控制栏不避让；在自身的列宽上取上下圆角与硬件遮挡适应值。
             double controlWidth = PhoneScreenLayout.ControlContentWidth(in provisional);
             var controlFrame = new CGRect(
                 _notchOnLeft ? width - ToolRegionGeometry.PhonePadding - controlWidth : ToolRegionGeometry.PhonePadding,
                 0, controlWidth, height);
-            var controlSafe = ProbeInsets(controlFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
             var controlCorner = ProbeCornerInsets(controlFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            var (controlTop, controlBottom) = LandscapeBandEdges(controlSafe, controlCorner);
+            var controlSafe = HasVerticalBarEdge ? controlCorner : ProbeInsets(controlFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var (controlBaseTop, controlBaseBottom) = LandscapeBandEdges(controlSafe, controlCorner);
+            var (ctrlOccTop, ctrlOccBottom) = OcclusionAvoidance.AlongVerticalBand(
+                (double)controlFrame.X, (double)controlFrame.Width, height, _activeOcclusions);
+            double controlTop = OcclusionAvoidance.BandInsetForOcclusion(controlBaseTop, ctrlOccTop, rowInset);
+            double controlBottom = OcclusionAvoidance.BandInsetForOcclusion(controlBaseBottom, ctrlOccBottom, rowInset);
             control = new EdgeInsets(0, controlTop, 0, controlBottom);
             controlOrigin = "下巴侧控制栏列";
         }
         LogPhoneBands(plain, lead, control, controlOrigin);
-        // 分析栏瓦片从安全区前导边起排，主轴长度必须扣掉起点与末端安全区，否则末端瓦片会被屏幕边缘截掉。
+        // 分析栏瓦片从安全区/角部遮挡后的前导边起排，主轴长度扣掉两端安全区与顺栏遮挡，防止末端瓦片被摄像头或屏缘截切。
+        double analysisStart, analysisEnd;
+        if (portrait)
+        {
+            double rowBottom = PhoneScreenLayout.TopRowY(in provisional) + button;
+            double roughCross = _analysisPane.CrossSize(Math.Max(1, width - plain.Left - plain.Right));
+            var (anOccLeft, anOccRight) = OcclusionAvoidance.AlongHorizontalBand(rowBottom, roughCross, width, _activeOcclusions);
+            analysisStart = Math.Max(plain.Left, anOccLeft);
+            analysisEnd = Math.Max(plain.Right, anOccRight);
+        }
+        else
+        {
+            double roughCross = _analysisPane.CrossSize(Math.Max(1, height - plain.Top - plain.Bottom));
+            double controlEdge = _main.IsControlViewVisible
+                ? PhoneScreenLayout.ControlStripWidth(in provisional)
+                : 0;
+            double analysisX = _notchOnLeft ? width - controlEdge - roughCross : controlEdge;
+            var (anOccTop, anOccBottom) = OcclusionAvoidance.AlongVerticalBand(analysisX, roughCross, height, _activeOcclusions);
+            analysisStart = Math.Max(plain.Top, anOccTop);
+            analysisEnd = Math.Max(plain.Bottom, anOccBottom);
+        }
         double analysisMain = portrait
-            ? Math.Max(1, width - plain.Left - plain.Right)
-            : Math.Max(1, height - plain.Top - plain.Bottom);
+            ? Math.Max(1, width - analysisStart - analysisEnd)
+            : Math.Max(1, height - analysisStart - analysisEnd);
         bool filmVisible = _main.IsThumbnailViewVisible;
         bool analysisVisible = _main.IsAnalysisViewVisible;
         var input = Input(lead, control) with { AnalysisCross = _analysisPane.CrossSize(analysisMain) };
@@ -431,7 +511,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
         var slots = PhoneScreenLayout.Compute(in input);
         _phoneSlots = slots;
 
-        ApplyPhotoFitInsets(slots.PhotoAvoidance);
+        ApplyPhotoFitInsets(OcclusionAvoidance.ApplyPhotoAvoidance(slots.PhotoAvoidance, width, height, _activeOcclusions));
 
         // 宽形态专属浮层：筛选控件、控制栏与其背景、文件栏背景、两条分隔线与相似面板。
         _fileBar.Hidden = true;
@@ -486,7 +566,7 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
 
         _analysisPane.Frame = ToFrame(slots.Analysis);
         _analysisPane.Hidden = !analysisVisible;
-        if (analysisVisible) _analysisPane.Arrange(portrait, analysisMain, portrait ? plain.Left : plain.Top);
+        if (analysisVisible) _analysisPane.Arrange(portrait, analysisMain, analysisStart);
         else
         {
             _analysisPane.ClearDetailHighlight();
@@ -616,13 +696,48 @@ internal sealed partial class iOSNativeRootViewController : UIViewController
     /// <returns>四边到舞台缘的绝对距离。</returns>
     private EdgeInsets ProbeBand(CGRect frameInStage, UIViewLayoutRegionAdaptivityAxis axis)
     {
-        var insets = ProbeInsets(frameInStage, axis);
+        var insets = HasVerticalBarEdge
+            ? ProbeCornerInsets(frameInStage, axis)
+            : ProbeInsets(frameInStage, axis);
         var stage = _stage.Bounds;
         return new EdgeInsets(
             (double)frameInStage.X + (double)insets.Left,
             (double)frameInStage.Y + (double)insets.Top,
             (double)stage.Width - (double)frameInStage.GetMaxX() + (double)insets.Right,
             (double)stage.Height - (double)frameInStage.GetMaxY() + (double)insets.Bottom);
+    }
+
+    /// <summary>
+    /// 剥离系统为垂直侧栏预留的非物理虚拟安全区（iOS 27.1+，如折叠屏外屏默认侧栏）；
+    /// 真实硬件遮挡由 <see cref="ActiveOcclusionRects"/> 沿每条栏的主轴方向精确避让（SHELL-10）。
+    /// </summary>
+    private UIEdgeInsets StripVerticalBarInset(UIEdgeInsets safe)
+    {
+        if (!OperatingSystem.IsIOSVersionAtLeast(27, 1) || View == null) return safe;
+        var edge = TraitCollection.VerticalBarEdge;
+        if (edge == UIVerticalBarEdge.Unspecified) return safe;
+        bool rtl = View.EffectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirection.RightToLeft;
+        bool stripRight = (edge == UIVerticalBarEdge.Trailing && !rtl) || (edge == UIVerticalBarEdge.Leading && rtl);
+        return stripRight
+            ? new UIEdgeInsets(safe.Top, safe.Left, safe.Bottom, 0)
+            : new UIEdgeInsets(safe.Top, 0, safe.Bottom, safe.Right);
+    }
+
+    /// <summary>读取当前视图树中活跃的硬件遮挡区域（舞台坐标系），iOS 27.1 以下为空。</summary>
+    private LayoutRect[] ActiveOcclusionRects()
+    {
+        if (!OperatingSystem.IsIOSVersionAtLeast(27, 1) || View == null) return [];
+        var regions = View.GetReservedRegions(UIViewReservedRegionKind.CreateOcclusion());
+        if (regions.Length == 0) return [];
+        var list = new List<LayoutRect>(regions.Length);
+        foreach (var region in regions)
+        {
+            if (!region.Active) continue;
+            var rect = View.ConvertRectToView(region.Frame, _stage);
+            if (rect.Width > 0 && rect.Height > 0)
+                list.Add(new LayoutRect((double)rect.X, (double)rect.Y, (double)rect.Width, (double)rect.Height));
+        }
+        return [.. list];
     }
 
     /// <summary>

@@ -47,6 +47,7 @@
 | [IconCatalog.g.cs](IconCatalog.g.cs) | `Design/icons.json` 生成的语义 ID、SF Symbols、Fluent 码位与墨迹边界。 |
 | [ScreenForm.cs](ScreenForm.cs) | SHELL-07 主屏形态判定：宽 / 手机竖屏 / 手机横屏。 |
 | [PhoneScreenLayout.cs](PhoneScreenLayout.cs) | SHELL-08–12 手机槽位几何：竖横屏槽位、栏背景、胶片停靠与主图避让。 |
+| [OcclusionAvoidance.cs](OcclusionAvoidance.cs) | SHELL-10/11 角部硬件遮挡顺栏主轴避让与主图适应区兜底。 |
 
 ## 本模块硬约束
 

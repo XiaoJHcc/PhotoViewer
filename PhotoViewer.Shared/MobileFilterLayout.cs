@@ -67,7 +67,8 @@ public static class MobileFilterLayout
     {
         if (row)
         {
-            double x = Math.Max(Margin, contentWidth - Margin - GroupWidth);
+            double rowTrailing = contentTrailing ?? contentWidth - Margin;
+            double x = Math.Max(Margin, rowTrailing - GroupWidth);
             double y = Math.Max(Margin, leadingInset);
             var control = new LayoutRect(x, y, GroupWidth, Segment);
             return new MobileFilterFrames(control, SegmentRect(0), SegmentRect(1), 0);

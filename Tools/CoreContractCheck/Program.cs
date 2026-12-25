@@ -117,6 +117,7 @@ internal static class Program
             TitleBarLayoutChecks.Run(checks);
             ScreenFormChecks.Run(checks);
             PhoneScreenLayoutChecks.Run(checks);
+            OcclusionAvoidanceChecks.Run(checks);
             ShellPaneLayoutChecks.Run(checks);
             PhotoViewportChecks.Run(checks);
             MemoryAdmissionChecks.Run(checks);

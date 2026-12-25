@@ -1338,8 +1338,11 @@ internal sealed class iOSNativeControlSettingsViewController : iOSNativeSettings
     internal IReadOnlyList<UITableViewCell>? KeyboardMappingRows
         => KeyboardMappingSectionIndex >= 0 ? _mappingSection?.Rows : null;
 
-    /// <summary>设备本身是手机（iPhone）：形态固定为手机，布局选择只列「手机」。</summary>
-    internal static bool IsPhoneDevice => UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone;
+    /// <summary>设备本身仅支持手机形态（非折叠单屏 iPhone）：形态固定为手机，布局选择只列「手机」。</summary>
+    internal static bool IsPhoneDevice
+        => PhotoViewer.iOS.Native.iOSNativeShell.RootViewController is PhotoViewer.iOS.Native.iOSNativeRootViewController root
+            ? !root.SupportsWideLayout
+            : UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone;
 
     /// <summary>本页按手机形态排版：iPhone，或工作副本选了「手机」布局（SETTINGS-08）。</summary>
     internal bool PhoneForm => IsPhoneDevice || Settings.LayoutMode == LayoutMode.Phone;

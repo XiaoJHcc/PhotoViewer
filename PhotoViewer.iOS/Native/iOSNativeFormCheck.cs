@@ -89,8 +89,9 @@ internal static class iOSNativeFormCheck
 
     private static readonly Combo ShownCombo = new("all-shown", true, true, true, true, true, false);
 
-    /// <summary>iPhone 横屏刘海在左时的槽位（供另一方向做镜像比对）。</summary>
+    /// <summary>iPhone 横屏刘海在左时的槽位与输入（供另一方向做镜像比对）。</summary>
     private static PhoneLayout? notchLeftSlots;
+    private static PhoneLayoutInput? notchLeftInput;
     private static double notchLeftWidth;
     /// <summary>横屏控制栏的基准槽位（胶片栏、上下张与 EXIF 全开时），供各开关关闭态比对。</summary>
     private static PhoneLayout? controlColumnSlots;
@@ -174,11 +175,13 @@ internal static class iOSNativeFormCheck
             await main.FolderVM.OpenFolderAsync(new LocalFolderRef(directory));
             await WaitAsync(() => main.CurrentFile != null && session.Image != null, "首图解码");
             await SettleAsync(root);
-            bool phoneDevice = UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone;
-            lines.Add($"PASS 素材：{fixtures.Length} 张自有夹具（{directory}），设备={(phoneDevice ? "iPhone" : "iPad")}，" +
+            bool compactWindow = root.TraitCollection.HorizontalSizeClass == UIUserInterfaceSizeClass.Compact
+                || root.TraitCollection.VerticalSizeClass == UIUserInterfaceSizeClass.Compact;
+            bool phoneDevice = !root.SupportsWideLayout || compactWindow;
+            lines.Add($"PASS 素材：{fixtures.Length} 张自有夹具（{directory}），设备={(root.SupportsWideLayout ? (compactWindow ? "Foldable(外屏)" : "iPad/Foldable(展开)") : "iPhone")}，" +
                 $"窗口 {Size(root.View!.Bounds.Size)}，安全区 {Insets(root.View!.SafeAreaInsets)}，起始方向 {entryOrientation}");
 
-            var configs = BuildConfigs(phoneDevice);
+            var configs = BuildConfigs(phoneDevice, (double)root.View!.Bounds.Width, (double)root.View!.Bounds.Height);
             foreach (var config in configs)
             {
                 await ApplyConfigAsync(root, main, config);
@@ -215,11 +218,12 @@ internal static class iOSNativeFormCheck
                         await UiDispatcher.InvokeAsync(() => root.Photo.FitToView());
                     }
                 }
-                if (IsLandscapeForm(root))
+                if (config.Kind == SetupKind.PhoneOrientation && IsLandscapeForm(root))
                 {
                     if (root.NotchOnLeft)
                     {
                         notchLeftSlots = root.PhoneSlots;
+                        notchLeftInput = root.PhoneSlotsInput;
                         notchLeftWidth = root.Stage.Bounds.Width;
                         lines.Add($"PASS {config.Name}：记录刘海在左的槽位（宽 {notchLeftWidth:0.#}）供另一方向镜像比对");
                     }
@@ -266,26 +270,33 @@ internal static class iOSNativeFormCheck
         }
     }
 
-    /// <summary>按当前设备给出配置清单：iPhone 三种方向；iPad 四种布局模式加三档限宽分屏。</summary>
-    /// <param name="phoneDevice">是否 iPhone。</param>
+    /// <summary>按当前设备给出配置清单：iPhone 三种方向；iPad/折叠屏展开态四种布局模式加三档限宽分屏。</summary>
+    /// <param name="phoneDevice">是否仅手机形态或当前紧凑窗口。</param>
+    /// <param name="windowWidth">当前窗口宽（用于推导全屏手机模式与限宽分屏的横竖方向）。</param>
+    /// <param name="windowHeight">当前窗口高。</param>
     /// <returns>配置清单。</returns>
-    private static Config[] BuildConfigs(bool phoneDevice) => phoneDevice
-        ?
-        [
-            new("iphone-portrait", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.Portrait, LayoutMode.Auto, 0, ScreenForm.PhonePortrait),
-            new("iphone-landscape-notch-left", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.LandscapeRight, LayoutMode.Auto, 0, ScreenForm.PhoneLandscape),
-            new("iphone-landscape-notch-right", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.LandscapeLeft, LayoutMode.Auto, 0, ScreenForm.PhoneLandscape),
-        ]
-        :
-        [
-            new("ipad-row", SetupKind.LayoutMode, default, LayoutMode.Row, 0, ScreenForm.Wide),
-            new("ipad-col", SetupKind.LayoutMode, default, LayoutMode.Col, 0, ScreenForm.Wide),
-            new("ipad-auto", SetupKind.LayoutMode, default, LayoutMode.Auto, 0, ScreenForm.Wide),
-            new("ipad-phone", SetupKind.LayoutMode, default, LayoutMode.Phone, 0, ScreenForm.PhonePortrait),
-            new("ipad-split-1-3", SetupKind.Split, default, LayoutMode.Auto, 1.0 / 3, ScreenForm.PhonePortrait),
-            new("ipad-split-1-2", SetupKind.Split, default, LayoutMode.Auto, 0.5, ScreenForm.PhonePortrait),
-            new("ipad-split-2-3", SetupKind.Split, default, LayoutMode.Auto, 2.0 / 3, ScreenForm.PhonePortrait),
-        ];
+    private static Config[] BuildConfigs(bool phoneDevice, double windowWidth = 0, double windowHeight = 1)
+    {
+        ScreenForm PhoneFor(double fraction)
+            => windowWidth * fraction > windowHeight ? ScreenForm.PhoneLandscape : ScreenForm.PhonePortrait;
+        return phoneDevice
+            ?
+            [
+                new("iphone-portrait", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.Portrait, LayoutMode.Auto, 0, ScreenForm.PhonePortrait),
+                new("iphone-landscape-notch-left", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.LandscapeRight, LayoutMode.Auto, 0, ScreenForm.PhoneLandscape),
+                new("iphone-landscape-notch-right", SetupKind.PhoneOrientation, UIInterfaceOrientationMask.LandscapeLeft, LayoutMode.Auto, 0, ScreenForm.PhoneLandscape),
+            ]
+            :
+            [
+                new("ipad-row", SetupKind.LayoutMode, default, LayoutMode.Row, 0, ScreenForm.Wide),
+                new("ipad-col", SetupKind.LayoutMode, default, LayoutMode.Col, 0, ScreenForm.Wide),
+                new("ipad-auto", SetupKind.LayoutMode, default, LayoutMode.Auto, 0, ScreenForm.Wide),
+                new("ipad-phone", SetupKind.LayoutMode, default, LayoutMode.Phone, 0, PhoneFor(1)),
+                new("ipad-split-1-3", SetupKind.Split, default, LayoutMode.Auto, 1.0 / 3, PhoneFor(1.0 / 3)),
+                new("ipad-split-1-2", SetupKind.Split, default, LayoutMode.Auto, 0.5, PhoneFor(0.5)),
+                new("ipad-split-2-3", SetupKind.Split, default, LayoutMode.Auto, 2.0 / 3, PhoneFor(2.0 / 3)),
+            ];
+    }
 
     /// <summary>应用一个配置：真实旋转、布局模式或限宽分屏，并等待形态与窗口到位。</summary>
     /// <param name="root">原生根控制器。</param>
@@ -782,7 +793,12 @@ internal static class iOSNativeFormCheck
                 throw new InvalidOperationException($"{scope} 竖屏分析栏未切到手机竖屏构图（PhonePortrait=false）");
             if (root.AnalysisPane.DividerVisible)
                 throw new InvalidOperationException($"{scope} 竖屏分析栏仍绘制朝主图一侧的分隔线");
-            double analysisMain = Math.Max(1, input.Width - input.Safe.Left - input.Safe.Right);
+            double roughCross = AnalysisPanelGeometry.TileSize(
+                Math.Max(1, input.Width - input.Safe.Left - input.Safe.Right), root.AnalysisPane.TileCount, input.RowInset)
+                + DesignTokens.ShellPhoneRowInset * 2;
+            var (anOccLeft, anOccRight) = OcclusionAvoidance.AlongHorizontalBand(
+                rowBottom, roughCross, input.Width, root.ActiveOcclusions);
+            double analysisMain = Math.Max(1, input.Width - Math.Max(input.Safe.Left, anOccLeft) - Math.Max(input.Safe.Right, anOccRight));
             double expectedCross = AnalysisPanelGeometry.TileSize(analysisMain, root.AnalysisPane.TileCount, input.RowInset)
                 + DesignTokens.ShellPhoneRowInset * 2;
             if (Math.Abs(slots.Analysis.Height - expectedCross) > Tolerance
@@ -1264,17 +1280,24 @@ internal static class iOSNativeFormCheck
         {
             if (!IsVisible(root, view)) continue;
             var frame = FrameInStage(root, view);
-            var horizontal = root.ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Horizontal);
-            var vertical = root.ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            var corner = root.ProbeCornerInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var cornerH = root.ProbeCornerInsets(frame, UIViewLayoutRegionAdaptivityAxis.Horizontal);
+            var cornerV = root.ProbeCornerInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var horizontal = root.HasVerticalBarEdge ? cornerH : root.ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Horizontal);
+            var vertical = root.HasVerticalBarEdge ? cornerV : root.ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
             Verify(name, frame, allowed, "Left", (double)horizontal.Left, (double)frame.X);
             Verify(name, frame, allowed, "Right", (double)horizontal.Right, (double)stage.Width - (double)frame.GetMaxX());
             Verify(name, frame, allowed, "Top", (double)vertical.Top, (double)frame.Y);
             // 横屏不为底部手势条保留安全区：下缘只要求该控件位置上的原生圆角适应（读数不论大小都保留）；
             // 竖屏仍要求完整安全区（含 Home 指示条）。
             Verify(name, frame, allowed, "Bottom",
-                portrait ? (double)vertical.Bottom : (double)corner.Bottom,
+                portrait ? (double)vertical.Bottom : (double)cornerV.Bottom,
                 (double)stage.Height - (double)frame.GetMaxY());
+            foreach (var occ in root.ActiveOcclusions)
+            {
+                if (Intersects(frame, ToCGRect(occ)))
+                    throw new InvalidOperationException(
+                        $"{scope} 控件 {name} {CGRect(frame)} 与活跃硬件遮挡 {Rect(occ)} 相交");
+            }
         }
     }
 
@@ -1852,7 +1875,8 @@ internal static class iOSNativeFormCheck
     {
         if (root.Form == ScreenForm.Wide) return;
         var insets = root.Photo.FitInsets;
-        var avoid = root.PhoneSlots.PhotoAvoidance;
+        var avoid = OcclusionAvoidance.ApplyPhotoAvoidance(
+            root.PhoneSlots.PhotoAvoidance, (double)root.Stage.Bounds.Width, (double)root.Stage.Bounds.Height, root.ActiveOcclusions);
         if (Math.Abs((double)insets.Left - avoid.Left) > Tolerance || Math.Abs((double)insets.Top - avoid.Top) > Tolerance
             || Math.Abs((double)insets.Right - avoid.Right) > Tolerance || Math.Abs((double)insets.Bottom - avoid.Bottom) > Tolerance)
             throw new InvalidOperationException($"{scope} 主图内边距 {Insets(insets)} ≠ 手机避让 {avoid}");
@@ -1931,10 +1955,10 @@ internal static class iOSNativeFormCheck
                 ? (root.NotchOnLeft ? slots.FilterMoreGroup.X : root.Stage.Bounds.Width - slots.FilterMoreGroup.MaxX)
                 : (root.NotchOnLeft ? slots.Filter.X : root.Stage.Bounds.Width - slots.More.MaxX);
             double leadTop = Math.Max(input.Safe.Top, input.LeadBand.Top) + ToolRegionGeometry.PhonePadding;
-            if (notchGap > (root.NotchOnLeft ? input.Safe.Left : input.Safe.Right) + Tolerance)
+            double leadingSafe = root.NotchOnLeft ? input.Safe.Left : input.Safe.Right;
+            if (notchGap > Math.Max(leadingSafe, ToolRegionGeometry.PhonePadding) + Tolerance)
                 throw new InvalidOperationException(
-                    $"{scope} 筛选/更多未贴{notchSide}侧安全区：距窗口缘 {notchGap:0.#}（安全区 " +
-                    $"{(root.NotchOnLeft ? input.Safe.Left : input.Safe.Right):0.#}）");
+                    $"{scope} 筛选/更多未贴{notchSide}侧安全区：距窗口缘 {notchGap:0.#}（安全区 {leadingSafe:0.#}）");
             if (notchGap < Math.Min(root.NotchOnLeft ? input.Safe.Left : input.Safe.Right, input.EdgeMargin) - Tolerance)
                 throw new InvalidOperationException($"{scope} 筛选/更多过于贴近{notchSide}窗口缘：{notchGap:0.#}");
             if (!group)
@@ -2514,12 +2538,18 @@ internal static class iOSNativeFormCheck
     /// <param name="lines">报告行。</param>
     private static void VerifyMirror(iOSNativeRootViewController root, string scope, List<string> lines)
     {
-        if (notchLeftSlots is not { } left)
+        if (notchLeftSlots is not { } left || notchLeftInput is not { } leftInput)
             throw new InvalidOperationException($"{scope} 缺少刘海在左的槽位记录，无法核对镜像");
         var right = root.PhoneSlots;
+        var rightInput = root.PhoneSlotsInput;
         double width = root.Stage.Bounds.Width;
         if (Math.Abs(width - notchLeftWidth) > Tolerance)
             throw new InvalidOperationException($"{scope} 两个横屏配置窗口宽不同：{width:0.#} vs {notchLeftWidth:0.#}");
+        // 外屏上下非对称（如折叠屏单侧大圆角+角部摄像头）在旋转 180° 后顶/底带读数互换，此时纵向坐标按各向自身带值核对，水平仍互为镜像。
+        bool verticalSymmetric = Math.Abs(leftInput.LeadBand.Top - rightInput.LeadBand.Top) <= Tolerance
+            && Math.Abs(leftInput.LeadBand.Bottom - rightInput.LeadBand.Bottom) <= Tolerance
+            && Math.Abs(leftInput.ControlBand.Top - rightInput.ControlBand.Top) <= Tolerance
+            && Math.Abs(leftInput.ControlBand.Bottom - rightInput.ControlBand.Bottom) <= Tolerance;
         var pairs = new (string Name, LayoutRect Left, LayoutRect Right)[]
         {
             ("Filter", left.Filter, right.Filter), ("More", left.More, right.More),
@@ -2536,7 +2566,8 @@ internal static class iOSNativeFormCheck
                 throw new InvalidOperationException($"{scope} {name} 镜像后可见性变化：{Rect(a)} vs {Rect(b)}");
             if (!Has(a)) continue;
             double expectedX = width - a.X - a.Width;
-            if (Math.Abs(b.X - expectedX) > Tolerance || Math.Abs(b.Y - a.Y) > Tolerance
+            bool yMatch = !verticalSymmetric || Math.Abs(b.Y - a.Y) <= Tolerance;
+            if (Math.Abs(b.X - expectedX) > Tolerance || !yMatch
                 || Math.Abs(b.Width - a.Width) > Tolerance || Math.Abs(b.Height - a.Height) > Tolerance)
                 throw new InvalidOperationException($"{scope} {name} 未镜像：左向 {Rect(a)}，右向 {Rect(b)}（期望 X={expectedX:0.#}）");
         }
@@ -2545,7 +2576,7 @@ internal static class iOSNativeFormCheck
         if (Math.Abs(la.Left - ra.Right) > Tolerance || Math.Abs(la.Right - ra.Left) > Tolerance
             || Math.Abs(la.Top - ra.Top) > Tolerance || Math.Abs(la.Bottom - ra.Bottom) > Tolerance)
             throw new InvalidOperationException($"{scope} 主图避让未镜像：{la} vs {ra}");
-        lines.Add($"PASS {scope}：刘海左/右两组槽位与主图避让互为水平镜像（宽 {width:0.#}）");
+        lines.Add($"PASS {scope}：刘海左/右两组槽位与主图避让互为{(verticalSymmetric ? "水平镜像" : "水平镜像（上下按非对称硬件边各自避让）")}（宽 {width:0.#}）");
     }
 
     /// <summary>

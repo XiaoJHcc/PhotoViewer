@@ -811,32 +811,32 @@ internal static class iOSNativeLayoutCheck
         if ((double)input.Safe.Bottom > Exact)
             throw new InvalidOperationException($"{scope} 横屏仍为底部手势条保留安全区：B{input.Safe.Bottom:0.##}");
 
-        void VerifyBand(string name, CGRect frame, EdgeInsets band)
+        void VerifyBand(string name, CGRect probeFrame, double occlusionX, double occlusionWidth, EdgeInsets band)
         {
-            var safe = root.ProbeInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            var corner = root.ProbeCornerInsets(frame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-            var (top, bottom) = iOSNativeRootViewController.LandscapeBandEdges(safe, corner);
+            var corner = root.ProbeCornerInsets(probeFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var safe = root.HasVerticalBarEdge ? corner : root.ProbeInsets(probeFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
+            var (baseTop, baseBottom) = iOSNativeRootViewController.LandscapeBandEdges(safe, corner);
+            var (occTop, occBottom) = OcclusionAvoidance.AlongVerticalBand(occlusionX, occlusionWidth, (double)stage.Height, root.ActiveOcclusions);
+            double top = OcclusionAvoidance.BandInsetForOcclusion(baseTop, occTop, input.RowInset);
+            double bottom = OcclusionAvoidance.BandInsetForOcclusion(baseBottom, occBottom, input.RowInset);
             if (Math.Abs(band.Top - top) > Exact || Math.Abs(band.Bottom - bottom) > Exact)
                 throw new InvalidOperationException(
                     $"{scope} 横屏{name}贴角带未原样采用原生读数：带 T{band.Top:0.##} B{band.Bottom:0.##}，"
                     + $"规则 T{top:0.##} B{bottom:0.##}"
-                    + $"（安全区探针 T{safe.Top:0.##} B{safe.Bottom:0.##}，圆角探针 T{corner.Top:0.##} B{corner.Bottom:0.##}）");
+                    + $"（安全区探针 T{safe.Top:0.##} B{safe.Bottom:0.##}，圆角探针 T{corner.Top:0.##} B{corner.Bottom:0.##}，遮挡 T{occTop:0.##} B{occBottom:0.##}）");
         }
 
-        // 圆角/控件适应只按真实入口带（合体实际 x 范围 + 整高）探测：列表交叉轴宽度不参与按钮的角适应。
-        // 手机横屏入口是筛选/更多两枚共享边长圆按钮（两倍按钮边长），与宽形态 iPad 的共享合体组宽不是同一宽度。
-        VerifyBand("刘海侧入口带", root.FilmEntryBandFrame, input.LeadBand);
+        // 圆角/控件适应只按真实入口带（合体实际 x 范围 + 整高）探测：列表交叉轴宽度不参与按钮的角适应；
+        // 角部硬件遮挡按整列横向范围在纵向上退让（SHELL-10）。
+        double filmColumnX = root.NotchOnLeft ? 0 : (double)stage.Width - root.FilmSide.Width;
+        VerifyBand("刘海侧入口带", root.FilmEntryBandFrame, filmColumnX, root.FilmSide.Width, input.LeadBand);
         double phoneGroupWidth = DesignTokens.ShellGlassButtonSize * 2;
         if (Math.Abs((double)root.FilmEntryBandFrame.Width - phoneGroupWidth) > Exact
             || Math.Abs((double)root.FilmEntryBandFrame.Y) > Exact
             || Math.Abs((double)root.FilmEntryBandFrame.Height - (double)stage.Height) > Exact)
             throw new InvalidOperationException(
                 $"{scope} 横屏入口带不是合体实际 x 范围 + 整高：{root.FilmEntryBandFrame}（合体宽 {phoneGroupWidth:0.##}）");
-        var controlProbe = root.ProbeInsets(root.ControlBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-        var controlCorner = root.ProbeCornerInsets(root.ControlBandFrame, UIViewLayoutRegionAdaptivityAxis.Vertical);
-        var (controlTop, controlBottom) = iOSNativeRootViewController.LandscapeBandEdges(controlProbe, controlCorner);
-        if (Math.Abs(input.ControlBand.Top - controlTop) > Exact || Math.Abs(input.ControlBand.Bottom - controlBottom) > Exact)
-            throw new InvalidOperationException($"{scope} 控制内容列未采用自身位置的圆角读数");
+        VerifyBand("控制内容列", root.ControlBandFrame, (double)root.ControlBandFrame.X, (double)root.ControlBandFrame.Width, input.ControlBand);
 
         // 圆角探针只能带圆角/窗口控件适应：屏幕中段的整列探针不应有上下适应，否则边距区域混入了安全区。
         double middleStrip = Math.Min(60, (double)stage.Width);
