@@ -113,6 +113,7 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
     private bool _notchOnLeft = true;
     private EdgeInsets _fitInsets;
     private ImageFile? _observedFile;
+    private ImageFile[] _displayedFiles = [];
     private DecodedImage? _navigationSource;
     private Bitmap? _navigationBitmap;
     private (double Width, double Height) _navigationSize;
@@ -959,9 +960,16 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
     private void OnFilesChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(ThumbnailListViewModel.FilteredFiles)) return;
-        // RATING-04：列表替换会重新绑定卡片，静态锚点不再指向同一张照片。
-        CloseRatingPopup();
-        _filmstrip.ReloadData();
+        var files = _main.FileVM.ThumbnailList.FilteredFiles;
+        bool sameSequence = _displayedFiles.Length == files.Count && _displayedFiles.SequenceEqual(files);
+        _displayedFiles = files.ToArray();
+        if (!sameSequence)
+        {
+            // RATING-04：列表实际变更才会重新绑定卡片，静态锚点不再指向同一张照片。
+            CloseRatingPopup();
+            _filmstrip.CancelScroll();
+            _filmstrip.ReloadData();
+        }
         _filterBar.Refresh();
         RefreshControlBarHard();
         UpdateHint();

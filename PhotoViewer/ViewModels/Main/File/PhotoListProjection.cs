@@ -150,7 +150,7 @@ public static class PhotoListProjection
     /// 遍历代表文件一次，同时产出 9 个条件的命中数。数字档要求代表是 Missing 或 Rated 的数值；
     /// 冲突只看组级状态，与数字档独立统计（可重叠）。改星暂留项不参与统计。
     /// </summary>
-    private static IReadOnlyDictionary<string, int> CountRatings(IEnumerable<ImageFile> representatives)
+    internal static IReadOnlyDictionary<string, int> CountRatings(IEnumerable<ImageFile> representatives)
     {
         var counts = new Dictionary<string, int>(RatingCountKeys.Length, StringComparer.Ordinal);
         foreach (var key in RatingCountKeys) counts[key] = 0;
@@ -184,7 +184,7 @@ public static class PhotoListProjection
         return counts;
     }
 
-    private static bool MatchesAnyRating(ImageFile file, IReadOnlyCollection<string>? ratingKeys)
+    internal static bool MatchesAnyRating(ImageFile file, IReadOnlyCollection<string>? ratingKeys)
         => ratingKeys is not { Count: > 0 } || ratingKeys.Any(key => MatchesRating(file, key));
 
     private static bool MatchesRating(ImageFile file, string ratingKey)

@@ -149,7 +149,7 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
                 if (_retainedFile != null && !ReferenceEquals(file, _retainedFile))
                 {
                     _retainedFile = null;
-                    ApplyFilter();
+                    ApplyRatingFilterOnly();
                 }
             });
     }
@@ -373,11 +373,89 @@ public class ThumbnailListViewModel : ReactiveObject, IDisposable
     /// 对外刷新筛选(评分写入后调用)。
     /// <paramref name="retainFile"/> 非 null 时,即使该文件不再符合筛选条件也暂时保留,
     /// 待用户切走后再移除,避免丢失滚动进度。
+    /// 评分不改变排序键（FILTER-02）；只按当前组集合重算条件计数与星级筛选成员，
+    /// 避免在后台元数据尚未全部就绪时用半成品拍摄时间重排列表。
     /// </summary>
     public void RefreshFilters(ImageFile? retainFile = null)
     {
         _retainedFile = retainFile;
-        ApplyFilter();
+        ApplyRatingFilterOnly();
+    }
+
+    /// <summary>
+    /// 仅由评分变化或暂留项移除触发的增量投影：始终更新条件张数（FILTER-04），
+    /// 仅在星级筛选激活且成员集合确实变化时替换列表；不因评分触发全量重排。
+    /// </summary>
+    private void ApplyRatingFilterOnly()
+    {
+        int groupCount = _groups.Groups.Count;
+        if (groupCount == 0 && _folder.AllFiles.Count > 0)
+        {
+            ApplyFilter();
+            return;
+        }
+
+        var counts = PhotoListProjection.CountRatings(_groups.Representatives);
+        if (!_filter.IsRatingFilterActive && _filteredFiles.Count == groupCount)
+        {
+            _filter.UpdateRatingCounts(counts);
+            FilterProjectionChanged?.Invoke();
+            _filter.RaiseFilteredCountChanged();
+            return;
+        }
+
+        var ratingKeys = _filter.SelectedRatingFilters;
+        var matching = new HashSet<ImageFile>();
+        foreach (var file in _groups.Representatives)
+        {
+            if (ReferenceEquals(file, _retainedFile) || PhotoListProjection.MatchesAnyRating(file, ratingKeys))
+                matching.Add(file);
+        }
+
+        if (matching.Count == _filteredFiles.Count && _filteredFiles.All(matching.Contains))
+        {
+            _filter.UpdateRatingCounts(counts);
+            FilterProjectionChanged?.Invoke();
+            _filter.RaiseFilteredCountChanged();
+            return;
+        }
+
+        if (_host.CurrentFile is { } anchorFile)
+        {
+            var oldIndex = _filteredFiles.IndexOf(anchorFile);
+            if (oldIndex >= 0)
+            {
+                _anchorSnapshot = _filteredFiles;
+                _anchorIndex = oldIndex;
+            }
+        }
+
+        var kept = _filteredFiles.Where(matching.Contains).ToList();
+        if (kept.Count == matching.Count)
+        {
+            FilteredFiles = kept;
+        }
+        else if (_folder.AreRatingsLoaded)
+        {
+            FilteredFiles = PhotoListProjection.SortItems(
+                _groups.Representatives.Where(matching.Contains).ToList(),
+                _filter.SortMode,
+                _filter.SortOrder);
+        }
+        else
+        {
+            var keptSet = kept.ToHashSet();
+            foreach (var file in _groups.Representatives)
+            {
+                if (matching.Contains(file) && keptSet.Add(file))
+                    kept.Add(file);
+            }
+            FilteredFiles = kept;
+        }
+
+        _filter.UpdateRatingCounts(counts);
+        FilterProjectionChanged?.Invoke();
+        _filter.RaiseFilteredCountChanged();
     }
 
     /// <summary>

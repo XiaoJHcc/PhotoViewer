@@ -220,6 +220,27 @@ internal static class RefreshRegressionChecks
             filter.IsRatingFilterSelected("Gte4") && filter.RatingFilterLabel == "四星以上");
         filter.ApplyRatingQuickFilter("All");
         c.True("快捷项全部清空所有条件", filter.IsRatingFilterSelected("All") && filter.SelectedRatingFilters.Count == 0);
+
+        // FILM-01 / FILTER-02：后台拍摄时间尚未批量提交前，评分刷新只更新条件张数与筛选成员，不触发半成品重排。
+        var beforeRatingList = list.FilteredFiles;
+        var captureField = typeof(ImageFile).GetField("_captureDateBinary",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        c.True("可访问内部拍摄时间缓存字段", captureField != null);
+        if (captureField != null && anchor != null)
+        {
+            var earlier = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToBinary();
+            captureField.SetValue(anchor, earlier);
+            var ratingResult = await main.SetRatingWithResultAsync(anchor, 4);
+            c.Equal("评分写入成功", RatingWriteOutcome.Applied, ratingResult);
+            c.True("评分刷新不触发半成品拍摄时间重排",
+                ReferenceEquals(beforeRatingList, list.FilteredFiles)
+                && list.FilteredFiles.FirstOrDefault() == raw);
+            c.Equal("评分刷新仍即时更新条件张数", 1, filter.GetRatingFilterCount("Eq4"));
+
+            // 模拟后台整批元数据就绪后的批量重排：此时按最新拍摄时间重排。
+            list.ApplyFilter();
+            c.True("批量重排后按新拍摄时间前置", list.FilteredFiles.FirstOrDefault() == anchor);
+        }
     }
 
     private static byte[] Packet(int value) => Encoding.UTF8.GetBytes(

@@ -314,10 +314,12 @@ internal sealed class AndroidFilmstripView : RecyclerView
         catch { /* 系统设置不可读时按正常动画处理 */ }
         if (reduceMotion || Math.Abs(targetPx - startPx) < 1)
         {
+            StopScroll();
             ScrollBy(_horizontal ? targetPx - startPx : 0, _horizontal ? 0 : targetPx - startPx);
             return;
         }
         CancelAnimation();
+        StopScroll();
         var animator = ValueAnimator.OfFloat(0f, 1f)!;
         animator.SetDuration((long)(FilmstripAnimation.DurationSeconds * 1000));
         animator.Update += (_, args) =>
@@ -466,7 +468,7 @@ internal sealed class AndroidFilmstripView : RecyclerView
         public override void GetItemOffsets(Rect outRect, View view, RecyclerView parent, RecyclerView.State state)
         {
             outRect.Set(0, 0, 0, 0);
-            if (parent.GetChildAdapterPosition(view) <= 0) return;
+            if (parent.GetChildLayoutPosition(view) <= 0) return;
             int gap = (int)Math.Round(FilmCardGeometry.Spacing(_owner._tier) * AndroidUiTheme.Density(parent.Context!));
             if (_owner._horizontal) outRect.Left = gap;
             else outRect.Top = gap;
