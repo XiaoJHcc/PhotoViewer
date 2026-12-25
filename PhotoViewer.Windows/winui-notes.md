@@ -35,8 +35,8 @@ Windows 壳长期有效的 WinUI 3 框架事实与工程陷阱。设计规则与
 
 - 主图用 `CreateSwapChainForComposition` 建合成交换链挂到 `SwapChainPanel`。平台只给一张可渲染缓冲（其余缓冲建 RTV 返回 `E_INVALIDARG`，`GetCurrentBackBufferIndex` 恒为 0），渲染路径按单缓冲设计；`SetMaximumFrameLatency` 返回 `DXGI_ERROR_INVALID_CALL`。
 - 交换链空闲后，下一条触碰后台缓冲的命令会等待合成器归还缓冲；切图的解码等待与这段重叠。
-- `SwapChainPanel` 不参与 XAML 亚克力取样，`AcrylicBrush` 与 `CompositionBackdropBrush` 在交换链上只看到透明。压在主图上的亚克力由 `WindowsMainWindow.UpdateBackdropRegions` 汇成 `BackdropRegion` 列表，交 `WindowsPhotoView.SetBackdropRegions` 在照片之后、输出色彩转换之前逐段绘制（SHELL-12）。
-- 交换链内亚克力的配方与 WinUI `AcrylicBrush` 一致：区段复制外扩、降采样转 sRGB、可分离高斯、亮度混合、颜色混合、叠 `NoiseAsset_256x256_PNG`；圆角段按符号距离算覆盖度。配方在运行时从 `AcrylicInAppFillColorDefaultBrush` 读取。
+- `SwapChainPanel` 不参与 XAML 亚克力取样，`AcrylicBrush` 与 `CompositionBackdropBrush` 在交换链上只看到透明。压在主图上的栏底与标题栏回退区段由 `WindowsMainWindow.UpdateBackdropRegions` 汇成 `BackdropRegion` 列表，交 `WindowsPhotoView.SetBackdropRegions` 在照片之后、输出色彩转换之前逐段绘制（SHELL-02、SHELL-12）。
+- 交换链内栏底区段仅复制栏矩形自身（`margin = 0`，借 `D3D11_TEXTURE_ADDRESS_CLAMP` 严格钳制在栏边界）、4× 降采样转 sRGB、可分离高斯（`shell.bar.blur.radius` = 30 DIP）、单 pass 无中间钳制 Rec.709 色彩矩阵（`shell.bar.vibrancy.saturation`、`color.bar.overlay` × `shell.bar.overlay.opacity`，无噪点）；标题栏回退区段（`IsTitleBar = true`）保留从 `AcrylicInAppFillColorDefaultBrush` 读取的 WinUI 亚克力配方（亮度混合、颜色混合、叠 `NoiseAsset_256x256_PNG`）。圆角段按符号距离算覆盖度。
 - 亚克力区段按尺寸复用纹理，字节计入 `GpuTextures`；区段只随布局、显隐、DPI 与控制栏形状变化重算。
 - `D3D11CreateDevice(null, HARDWARE)` 落在接了窗口输出的适配器上；远程/虚拟会话里设备随输出落到核显，启动日志记录设备适配器与输出拓扑。
 - 主图纹理按 `DecodedImage` 实例弱引用缓存，同一实例直接复用；小图复用一张同尺寸空纹理，大图像素由后台线程写进系统内存 staging，D3D/COM 调用留在 UI 线程。

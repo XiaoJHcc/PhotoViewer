@@ -457,7 +457,7 @@ internal sealed partial class WindowsMainWindow
 #endif
 
     /// <summary>
-    /// 交换链内亚克力区段与栏底玻璃桥接（SHELL-02、SHELL-12）：文件栏（含分隔线）与工具区背景
+    /// 交换链内栏底区段与玻璃桥接（SHELL-02、SHELL-12）：文件栏（含分隔线）与工具区背景
     /// 严格贴齐栏缘，桥接到 <c>_glassPhotoBridgeHost</c> 供栏上控件取样。
     /// 标题栏合成路径不可用时，把其背景加为最后一个区段。
     /// </summary>

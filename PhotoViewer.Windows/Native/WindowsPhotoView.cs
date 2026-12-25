@@ -320,11 +320,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             return float4(ToLinearScRgb(photo.Sample(photoSampler, input.uv)), 1.0);
         }
 
-        // ===== 交换链内的亚克力区段 =====
-        // WinUI 3 的 SwapChainPanel 不支持 AcrylicBrush 背板取样,凡是压在照片上的亚克力面(栏位背景、
-        // 标题栏与浮动按钮衬底)都由这里在交换链内画同一份,逐步对应 WinUI AcrylicBrush 的效果图:
-        // 背板 → 高斯模糊 → 亮度混合 → 颜色混合 → 2% 噪点纹理(源覆盖合成)→ 按圆角覆盖度与原照片混合。
-        // 配方与参数全部来自运行时主题画刷、WinUI 自带噪点资源与设计令牌。
+        // ===== 交换链内的背板区段 =====
+        // WinUI 3 的 SwapChainPanel 不支持 XAML 背板取样,栏位背景与标题栏回退区段都在交换链内绘制:
+        // 栏位背景(SHELL-12):栏边界严格钳制 → 30 DIP 高斯模糊(sRGB) → 单 pass 无中间钳制 Rec.709 鲜活度 +
+        //   中性深灰叠加(对齐 iOS 27 / macOS / Android 栏底口径) → 解码回线性。
+        // 标题栏回退区段(SHELL-02):保持 WinUI AcrylicBrush 配方(亮度混合 → 颜色混合 → 2% 噪点)。
 
         cbuffer BandParams : register(b1)
         {
@@ -338,6 +338,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             float4 bandValid;       // 降采样阶段:逻辑源区 uv 里真实像素的范围(uMin, uMax, vMin, vMax)
             float4 bandCorner;      // x = 圆角半径(物理像素), 0 表示直角矩形
             float4 bandNoise;       // x = 每物理像素的噪点 uv(1 纹素 = 1 DIP 平铺), y = 噪点不透明度(0 = 无噪点)
+            float4 bandToneBias;    // rgb = overlay(sRGB) × opacity, a = 1 - opacity(栏底单 pass 矩阵)
+            float4 bandToneMode;    // x > 0.5 = 栏底单 pass 无钳制 Rec.709 矩阵, y = 饱和度倍数
         };
 
         struct BandOutput
@@ -431,6 +433,14 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             return lerp(step1, bandSetLuminance(bandTint.rgb, bandLuminance(step1)), bandTint.a);
         }
 
+        // SHELL-12：单 pass 无中间钳制 Rec.709 鲜活度 + 中性深灰叠色（对齐 iOS 27 / macOS / Android 栏底）。
+        float3 BandMatrixTone(float3 blur)
+        {
+            float l = dot(blur, float3(0.2126, 0.7152, 0.0722));
+            float3 saturated = l + bandToneMode.y * (blur - l);
+            return saturate(saturated * bandToneBias.a + bandToneBias.rgb);
+        }
+
         // 圆角覆盖度:用圆角矩形符号距离算,过渡带宽约 1 物理像素;半径 0 时整块就是直角矩形(覆盖度恒为 1)。
         // bandTarget 是整数像素边界,像素着色器拿到的坐标是像素中心(左缘像素中心 = 左边界 + 0.5)。
         float BandCornerCoverage(float2 position)
@@ -443,11 +453,17 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             return radius > 0.0 ? saturate(0.5 - outside) : 1.0;
         }
 
-        // 合成:模糊(sRGB)→ 亮度/颜色混合 → 噪点 → 解码回线性;圆角外按覆盖度与原照片混合。
+        // 合成:栏底走单 pass 无钳制 Rec.709 矩阵;标题栏回退区段走亮度/颜色混合 + 噪点;圆角外按覆盖度与原照片混合。
         // 混合状态为 SrcAlpha / InvSrcAlpha(alpha 保留目标),故颜色值按非预乘输出。
         float4 BandAcrylicPS(BandOutput input) : SV_Target
         {
             float coverage = BandCornerCoverage(input.position.xy);
+            if (bandToneMode.x > 0.5)
+            {
+                float3 color = BandMatrixTone(bandSource.Sample(bandSampler, input.uv).rgb);
+                return float4(BandSrgbToLinear(color), coverage);
+            }
+
             if (bandSolid.a > 0.5)
             {
                 return float4(bandSolid.rgb, coverage);
@@ -503,7 +519,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     private readonly IComObject<ID3D11Buffer> _bandParameters;
     private readonly IComObject<ID3D11BlendState> _backdropBlend;
     private readonly IComObject<ID3D11SamplerState> _noiseSampler;
-    private readonly float[] _bandParameterData = new float[40];
+    private readonly float[] _bandParameterData = new float[48];
     private IComObject<ID3D11Texture2D>? _noiseTexture;
     private IComObject<ID3D11ShaderResourceView>? _noiseView;
     private bool _noiseLoaded;
@@ -1994,6 +2010,17 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             _bandParameterData[37] = _noiseView != null ? AcrylicBackdropRecipe.NoiseOpacity : 0f;
             _bandParameterData[38] = 0f;
             _bandParameterData[39] = 0f;
+            // SHELL-12：栏底单 pass 无钳制 Rec.709 矩阵参数（对齐 iOS 27 / macOS / Android 栏底口径）。
+            float barOpacity = (float)DesignTokens.ShellBarOverlayOpacity;
+            uint barOverlay = DesignTokens.ColorBarOverlay;
+            _bandParameterData[40] = barOpacity * (((barOverlay >> 16) & 0xFFu) / 255f);
+            _bandParameterData[41] = barOpacity * (((barOverlay >> 8) & 0xFFu) / 255f);
+            _bandParameterData[42] = barOpacity * ((barOverlay & 0xFFu) / 255f);
+            _bandParameterData[43] = 1f - barOpacity;
+            _bandParameterData[44] = 0f;
+            _bandParameterData[45] = (float)DesignTokens.ShellBarVibrancySaturation;
+            _bandParameterData[46] = 0f;
+            _bandParameterData[47] = 0f;
 
             _context.Object.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
             _context.Object.VSSetShader(_bandVertexShader.Object, null, 0);
@@ -2020,6 +2047,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
                 _bandParameterData[22] = region.IsTitleBar ? luminosityGray : recipe.Tint.B;
                 _bandParameterData[23] = !recipe.HasLuminosityLayer ? 0f : region.IsTitleBar
                     ? WindowsTitleBar.LuminosityOpacity : recipe.LuminosityOpacity;
+                // 栏底使用单 pass 无钳制 Rec.709 矩阵对齐 iOS 27；标题栏回退区段维持独立校准的亚克力配方。
+                _bandParameterData[44] = region.IsTitleBar ? 0f : 1f;
 
                 // SHELL-12：栏底模糊标准差统一取 shell.bar.blur.radius（30 DIP，与标题栏同源）。
                 // 栏边界严格钳制：只复制栏矩形自身的后台缓冲区域，不再外扩栏外照片；

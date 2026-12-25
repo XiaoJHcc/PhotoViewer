@@ -829,8 +829,9 @@ internal sealed class WindowsTitleBar
     }
 
     /// <summary>
-    /// 从 WinUI 亚克力主题画刷读出配方(TintColor / TintOpacity / TintLuminosityOpacity / FallbackColor),
-    /// 仅限制亮度层不透明度(SHELL-12)。亮度层缺失时仍用 FallbackColor 纯色带。
+    /// 从 WinUI 亚克力主题画刷读出标题栏配方（TintColor / TintOpacity / TintLuminosityOpacity / FallbackColor），
+    /// 供 <see cref="WindowsTitleBarBackdrop"/>、接缝渐变与交换链标题栏回退区段使用（SHELL-02）。
+    /// 亮度层缺失时回退区段改用 FallbackColor 纯色带。
     /// </summary>
     /// <param name="brush">主题画刷;不是 <see cref="AcrylicBrush"/> 时返回默认配方。</param>
     /// <returns>配方。</returns>
@@ -847,13 +848,13 @@ internal sealed class WindowsTitleBar
         double? luminosity = brush.TintLuminosityOpacity;
         var hasLuminosity = luminosity is { } value && !double.IsNaN(value);
         var effectiveLuminosity = hasLuminosity
-            ? (float)Math.Clamp(luminosity!.Value, 0, DesignTokens.ShellBarAcrylicLuminosityOpacityMax)
+            ? (float)Math.Clamp(luminosity!.Value, 0, 1)
             : -1f;
         NativeStartupLog.Write($"title bar backdrop: 配方 tint=#{tint.R:X2}{tint.G:X2}{tint.B:X2}"
             + $" tintOpacity={brush.TintOpacity:0.###}"
-            + $" luminosityOpacity={(hasLuminosity ? $"{luminosity!.Value:0.###}->{effectiveLuminosity:0.###}" : "未设置")}"
+            + $" luminosityOpacity={(hasLuminosity ? $"{effectiveLuminosity:0.###}" : "未设置")}"
             + $" fallback=#{fallback.R:X2}{fallback.G:X2}{fallback.B:X2}"
-            + (hasLuminosity ? "" : ",缺亮度层,主图区段改用 FallbackColor 纯色带"));
+            + (hasLuminosity ? "" : ",缺亮度层,标题栏回退区段改用 FallbackColor 纯色带"));
         // 与 AcrylicBrush.GetEffectiveTintColor 同口径:设置了亮度层时色调层不透明度 = TintColor.A × TintOpacity。
         return new AcrylicBackdropRecipe(
             (tint.R / 255f, tint.G / 255f, tint.B / 255f),

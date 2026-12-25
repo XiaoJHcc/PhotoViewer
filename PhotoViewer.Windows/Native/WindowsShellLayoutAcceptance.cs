@@ -15,9 +15,9 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 宽形态外壳的静态几何验收(SHELL-01、SHELL-11、SHELL-12、TOOLBAR-02/03、FILTER-07):主图视图铺满窗口、
-/// 适应区让到文件栏与工具区栏缘、交换链内亚克力区段与工具区背景出现条件、控制栏按钮与星级胶囊外形、筛选控件形态;
+/// 适应区让到文件栏与工具区栏缘、交换链内栏底区段与工具区背景出现条件、控制栏按钮与星级胶囊外形、筛选控件形态;
 /// 每个组合另存一张真实窗口截图供目视复核(屏幕取样,包含交换链与 XAML 合成后的结果)。
-/// 另在真实照片上回读交换链内栏底的灰度响应,并按屏幕读数量标题栏合成材质的亮度,作为亚克力配方的数值回归。
+/// 另在真实照片上回读交换链内栏底的单 pass Rec.709 矩阵灰度/纯蓝响应,并按屏幕读数量标题栏合成材质的亮度。
 /// </summary>
 internal sealed partial class WindowsMainWindow
 {
@@ -214,17 +214,15 @@ internal sealed partial class WindowsMainWindow
     }
 
     /// <summary>
-    /// SHELL-12:让实际打开的黑、灰、白照片覆盖整个视口,回读文件栏的亚克力亮度(GPU 回读,区段在交换链里);
-    /// 标题栏亚克力改由合成材质绘制,交换链里没有区段,亮度取真实窗口空白处的屏幕读数。
+    /// SHELL-12/SHELL-02:让实际打开的黑、灰、白与纯蓝照片覆盖整个视口,回读文件栏的单 pass Rec.709 矩阵输出
+    /// (GPU 回读,区段在交换链里);标题栏亚克力由合成材质绘制,亮度取真实窗口空白处的屏幕读数。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
     /// <returns>检查完成后的任务。</returns>
     private async Task RunBarLuminanceChecksAsync(List<string> checks)
     {
         var recipe = _titleBar.BackdropRecipe;
-        RequireSmoke(recipe.HasLuminosityLayer
-            && recipe.LuminosityOpacity <= DesignTokens.ShellBarAcrylicLuminosityOpacityMax + 1e-4,
-            $"亚克力亮度层不符合上限: {recipe.LuminosityOpacity:0.###}");
+        RequireSmoke(recipe.HasLuminosityLayer, "标题栏亚克力主题画刷缺少亮度层");
         var layout = _main.Settings.LayoutMode;
         var filmstrip = _main.IsThumbnailViewVisible;
         var windowSize = AppWindow.Size;
@@ -268,13 +266,14 @@ internal sealed partial class WindowsMainWindow
                 var file = regions[0].Bounds;
                 RequireSmoke(_photo.TryReadViewportPixel(file.Width / 2, file.Height / 2, out var pixel), "文件栏 GPU 回读失败");
 
-                // 中性衬底的编码亮度只取决于亮度层;忽略 2% 噪点,由取样容差覆盖。
+                // SHELL-12：栏底采用单 pass 无钳制 Rec.709 色彩矩阵（中性灰下简化为线性叠加 color.bar.overlay × shell.bar.overlay.opacity）。
                 var white = WindowsDisplayColor.Current.SdrWhiteScale;
                 var actual = (SrgbEncode(pixel.R / white), SrgbEncode(pixel.G / white), SrgbEncode(pixel.B / white));
-                var tint = 0.3f * recipe.Tint.R + 0.59f * recipe.Tint.G + 0.11f * recipe.Tint.B;
-                var expected = level / 255f * (1 - recipe.LuminosityOpacity) + tint * recipe.LuminosityOpacity;
-                RequireSmoke(Math.Abs(actual.Item1 - expected) < 0.02 && Math.Abs(actual.Item2 - expected) < 0.02
-                    && Math.Abs(actual.Item3 - expected) < 0.02, $"文件栏在灰度 {level} 上的亮度偏离配方: {actual} vs {expected:0.###}");
+                var opacity = (float)DesignTokens.ShellBarOverlayOpacity;
+                var overlay = (DesignTokens.ColorBarOverlay & 0xFFu) / 255f;
+                var expected = (level / 255f) * (1f - opacity) + overlay * opacity;
+                RequireSmoke(Math.Abs(actual.Item1 - expected) < 0.015 && Math.Abs(actual.Item2 - expected) < 0.015
+                    && Math.Abs(actual.Item3 - expected) < 0.015, $"文件栏在灰度 {level} 上的亮度偏离配方: {actual} vs {expected:0.###}");
                 var gray = (int)Math.Round(actual.Item2 * 255);
                 samples.Add($"{level}=#{gray:X2}{gray:X2}{gray:X2}");
 
@@ -301,8 +300,40 @@ internal sealed partial class WindowsMainWindow
                 titleSamples.Add($"{level}={hex}");
             }
 
-            checks.Add($"PASS SHELL-12 file sidebar luminance (sRGB GPU readback): {string.Join(" ", samples)};"
-                + $" luminosityOpacity={recipe.LuminosityOpacity:0.###}");
+            // 验证高饱和色（纯蓝）的色度收敛与单 pass Rec.709 矩阵一致（消除 WinUI 亚克力在纯蓝上过度饱和问题）。
+            var blueName = "sidebar-blue.jpg";
+            var bluePath = Path.Combine(SmokeOutputDirectory, "fixtures", "bar-luminance", blueName);
+            await Task.Run(() => CreateSolidFixture(bluePath, width, height, new SKColor(0, 0, 255)));
+            await OpenPathsAsync([bluePath]);
+            await WaitForSmokeAsync(() => _main.CurrentFile?.Name == blueName
+                && _session.Image is { } img && img.SourceWidth == width && img.SourceHeight == height,
+                "栏底纯蓝素材载入");
+            _photo.FitToView();
+            _photo.ToggleFit();
+            await WaitForSmokeAsync(() => _session.Image != null && !_session.IsProxy, "栏底纯蓝素材 Full");
+            await WaitForUploadAsync("栏底纯蓝素材上传");
+            SimulateTitleBarPointerForAcceptance(false, DesignTokens.ShellTitlebarHotzoneHeight + 40);
+            _root.UpdateLayout();
+            var blueFile = _photo.BackdropRegions[0].Bounds;
+            RequireSmoke(_photo.TryReadViewportPixel(blueFile.Width / 2, blueFile.Height / 2, out var bluePixel), "文件栏纯蓝 GPU 回读失败");
+            var blueWhite = WindowsDisplayColor.Current.SdrWhiteScale;
+            var actualBlue = (SrgbEncode(bluePixel.R / blueWhite), SrgbEncode(bluePixel.G / blueWhite), SrgbEncode(bluePixel.B / blueWhite));
+            var barOpacity = (float)DesignTokens.ShellBarOverlayOpacity;
+            var barInvAlpha = 1f - barOpacity;
+            var barSat = (float)DesignTokens.ShellBarVibrancySaturation;
+            var barBias = barOpacity * ((DesignTokens.ColorBarOverlay & 0xFFu) / 255f);
+            const float blueLuma = 0.0722f;
+            var expectedBlueR = Math.Clamp(barInvAlpha * (blueLuma + barSat * (0f - blueLuma)) + barBias, 0f, 1f);
+            var expectedBlueB = Math.Clamp(barInvAlpha * (blueLuma + barSat * (1f - blueLuma)) + barBias, 0f, 1f);
+            RequireSmoke(Math.Abs(actualBlue.Item1 - expectedBlueR) < 0.02
+                && Math.Abs(actualBlue.Item2 - expectedBlueR) < 0.02
+                && Math.Abs(actualBlue.Item3 - expectedBlueB) < 0.02,
+                $"文件栏在纯蓝上的色度偏离单 pass Rec.709 矩阵: {actualBlue} vs ({expectedBlueR:0.###},{expectedBlueR:0.###},{expectedBlueB:0.###})");
+            samples.Add($"blue=#{Math.Clamp((int)Math.Round(actualBlue.Item1 * 255), 0, 255):X2}"
+                + $"{Math.Clamp((int)Math.Round(actualBlue.Item2 * 255), 0, 255):X2}"
+                + $"{Math.Clamp((int)Math.Round(actualBlue.Item3 * 255), 0, 255):X2}");
+
+            checks.Add($"PASS SHELL-12 file sidebar luminance & chroma (sRGB GPU readback, single-pass Rec.709 matrix): {string.Join(" ", samples)}");
             checks.Add($"PASS SHELL-02 title bar luminance (screen readback of the composed acrylic): {string.Join(" ", titleSamples)}");
         }
         finally
@@ -316,21 +347,29 @@ internal sealed partial class WindowsMainWindow
         }
     }
 
+    /// <summary>写出一张纯色 JPEG(自生成源,只写隔离输出目录)。</summary>
+    /// <param name="path">目标文件。</param>
+    /// <param name="width">宽(源像素)。</param>
+    /// <param name="height">高(源像素)。</param>
+    /// <param name="color">填充颜色。</param>
+    private static void CreateSolidFixture(string path, int width, int height, SKColor color)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var bitmap = new SKBitmap(Math.Max(16, width), Math.Max(16, height));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(color);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
+        using var stream = File.Create(path);
+        encoded.SaveTo(stream);
+    }
+
     /// <summary>写出一张纯色 JPEG(自生成灰度源,只写隔离输出目录)。</summary>
     /// <param name="path">目标文件。</param>
     /// <param name="width">宽(源像素)。</param>
     /// <param name="height">高(源像素)。</param>
     /// <param name="value">灰度(0-255)。</param>
     private static void CreateFlatFixture(string path, int width, int height, byte value)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var bitmap = new SKBitmap(Math.Max(16, width), Math.Max(16, height));
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(new SKColor(value, value, value));
-        using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
-        using var stream = File.Create(path);
-        encoded.SaveTo(stream);
-    }
+        => CreateSolidFixture(path, width, height, new SKColor(value, value, value));
 
     /// <summary>
     /// 把窗口客户区从屏幕取样保存为 PNG(含交换链与 XAML 合成后的实际画面);取样失败只记诊断,不判失败。

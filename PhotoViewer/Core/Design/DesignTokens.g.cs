@@ -893,8 +893,6 @@ public static class DesignTokens
     public const double SettingsMobileCommandIconSlotSize = 24.0;
     /// <summary>settings.phone.inactiveCheck.opacity（ratio） SETTINGS-08：手机形态未在控制栏生效的勾选标记不透明度。</summary>
     public const double SettingsPhoneInactiveCheckOpacity = 0.2;
-    /// <summary>shell.bar.acrylic.luminosityOpacityMax（ratio） SHELL-12：Windows 主窗口交换链应用内亚克力的亮度层不透明度上限。使用主题原值和上限中较低者；不改变色调、噪点、回退或模糊。</summary>
-    public const double ShellBarAcrylicLuminosityOpacityMax = 0.8;
     /// <summary>shell.bar.blur.radius（pt） SHELL-12：主屏栏位与独立 EXIF 背景高斯模糊标准差（各平台统一按 30pt 对齐 iOS 27 实测值，栏边界钳制）。</summary>
     public const double ShellBarBlurRadius = 30.0;
     /// <summary>shell.bar.overlay.opacity（ratio） SHELL-12：主屏栏底中性深灰基准不透明度（单 pass 无钳制色彩矩阵与 Web 栏底共用）。</summary>

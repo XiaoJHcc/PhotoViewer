@@ -695,7 +695,7 @@ internal sealed partial class WindowsMainWindow
         CheckWindowIcon();
         await CheckContextMenuIconsAsync();
         CheckCommandTooltips();
-        checks.Add("PASS SHELL-02 backdrop" + _backdropSummary + ": the title bar acrylic is composed by the XAML compositor (VisualSurface capture of the content stacked over the GPU swap chain -> Gaussian blur with calibrated luminosity and theme tint layers), the swap chain carries no title-bar region, screen readback shows the band pixel differs from / keeps the hue of / is darker than the plain photo and returns when hidden, WinUI noise texture remains on the swap-chain bar layers, foreground probe (white XAML block over the swap-chain bar) darkened when composed and lifting its neighbour by Gaussian spread"
+        checks.Add("PASS SHELL-02 backdrop" + _backdropSummary + ": the title bar acrylic is composed by the XAML compositor (VisualSurface capture of the content stacked over the GPU swap chain -> Gaussian blur with calibrated luminosity and theme tint layers), the swap chain carries no title-bar region, screen readback shows the band pixel differs from / keeps the hue of / is darker than the plain photo and returns when hidden, WinUI noise texture remains loaded for the title-bar swap-chain fallback, foreground probe (white XAML block over the swap-chain bar) darkened when composed and lifting its neighbour by Gaussian spread"
             + _probeSummary + ", whole-window band screenshot exported");
         checks.Add($"PASS SHELL-02/MENU-06/TOOLBAR-04: hover and persistent title bars with a DPI-matched token-sized icon, zero caption while hover-hidden, full-width acrylic and title-bar row offset at the narrow width, persistent visibility outside the hot zone and on deactivation, hover bar collapsing on deactivation yet waking from the top hot zone while inactive, restored hover overlay at the default window size, caption regions ending at the buttons and excluding filter controls only in hover mode, column file-bar header showing the same icon and folder name with identical start positions across title-bar visibility, caption text mirrored from folder - file - {AppTitle} title (single-image dedupe), window icon served from icon.ico via WM_GETICON, semantic menu icons including toggles, shared command tooltip format");
     }
@@ -827,14 +827,13 @@ internal sealed partial class WindowsMainWindow
             RequireSmoke(bandedLuma < plainLuma,
                 $"背板没有压暗照片: plain={plainLuma:0.000} banded={bandedLuma:0.000}");
 
-            // 3) 合成路径:整条标题栏都由取样树绘制,不铺 XAML 亚克力分段;交换链层的栏底仍带 WinUI 随包的噪点纹理,
-            //    与 XAML 前景一起进入取样树。
+            // 3) 合成路径:整条标题栏都由取样树绘制,不铺 XAML 亚克力分段;标题栏回退路径依赖的 WinUI 噪点纹理已随交换链载入。
             _backdropSummary = $" screen plain=({plain.R:0.000},{plain.G:0.000},{plain.B:0.000})"
                 + $" band=({banded.R:0.000},{banded.G:0.000},{banded.B:0.000}) chroma={chroma:0.000}"
                 + $" luma={plainLuma:0.000}->{bandedLuma:0.000} regions={_photo.BackdropRegions.Count}";
             RequireSmoke(_titleBar.BackgroundSegments.Count == 0,
                 $"主图铺满窗口时标题栏仍铺了 XAML 亚克力分段: [{string.Join("; ", _titleBar.BackgroundSegments)}]");
-            RequireSmoke(_photo.HasBackdropNoise, "交换链栏底没有载入 WinUI 亚克力噪点纹理");
+            RequireSmoke(_photo.HasBackdropNoise, "交换链未载入标题栏回退所需的 WinUI 亚克力噪点纹理");
 
             // 4) 导出整窗截图(屏幕取样,已含交换链与合成材质)供目视核对。
             SaveWindowScreenshot("titlebar-backdrop.png");
