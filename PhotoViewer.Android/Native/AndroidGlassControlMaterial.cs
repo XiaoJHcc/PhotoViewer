@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Versioning;
 using System.Threading;
 using Android.Animation;
 using Android.Content.Res;
@@ -84,7 +85,11 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
     private readonly ColorStateList? _stateLayer;
     private readonly BackdropShadow _shadowConfig;
     private readonly BackdropHighlight _highlightConfig;
-    private readonly float _vibrancy = (float)DesignTokens.ShellGlassAndroidButtonVibrancySaturation;
+    private static readonly ColorMatrixColorFilter FallbackToneFilter =
+        AndroidMaterialTone.CreateUnclampedToneColorFilter(
+            (float)DesignTokens.ShellGlassButtonVibrancySaturationAndroid,
+            DesignTokens.ColorToolbarButtonTintAndroid,
+            (float)DesignTokens.ShellGlassButtonTintOpacityAndroid);
     private readonly float _blurDp = (float)DesignTokens.ShellGlassAndroidButtonBlurRadius;
     private readonly float _lensHeightDp = (float)DesignTokens.ShellGlassAndroidButtonLensHeight;
     private readonly float _lensAmountDp = (float)DesignTokens.ShellGlassAndroidButtonLensAmount;
@@ -223,7 +228,7 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
         SurfaceColor,
         _effect,
         _effect.PaddingPx,
-        _vibrancy,
+        VibrancySaturation,
         _blurDp,
         _lensHeightDp,
         _lensAmountDp,
@@ -243,6 +248,13 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
         _interaction.AnimationsEnabled);
 
     private bool UsesMaterial => BackdropCapabilities.Tier != BackdropTier.ColorLayer;
+
+    private static bool UsesToneShader =>
+        BackdropCapabilities.Tier == BackdropTier.Full && OperatingSystem.IsAndroidVersionAtLeast(33);
+
+    private static float VibrancySaturation => UsesToneShader
+        ? (float)DesignTokens.ShellGlassToneSaturation
+        : (float)DesignTokens.ShellGlassButtonVibrancySaturationAndroid;
 
     private bool HasLens => BackdropCapabilities.Tier == BackdropTier.Full;
 
@@ -401,7 +413,9 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
             {
                 canvas.ClipPath(_outline.Path);
                 if (UsesMaterial) BackdropDrawer.Draw(canvas, _owner.Source, _effect, context);
-                canvas.DrawColor(SurfaceColor);
+                // SHELL-12：API 31+ 常态底材由色调矩阵 / AGSL 着色器产出；激活强调态或低版本色层仍铺表面色。
+                if (!UsesMaterial || SurfaceColor != AndroidUiTheme.GlassButtonFill)
+                    canvas.DrawColor(SurfaceColor);
                 if (BorderWidth > 0 && BorderColor.A > 0)
                 {
                     _borderPaint.StrokeWidth = BorderWidth;
@@ -445,11 +459,31 @@ internal sealed class AndroidGlassControlMaterial : IDisposable
         _scope.Shape = _shape;
         _scope.Apply(scope =>
         {
-            scope.ColorControls(saturation: _vibrancy);
             scope.Blur(scope.DpToPx(_blurDp));
+            if (BackdropCapabilities.Tier == BackdropTier.Full && OperatingSystem.IsAndroidVersionAtLeast(33))
+            {
+                scope.RuntimeShaderEffect(
+                    "GlassTone",
+                    AndroidMaterialTone.GlassToneShaderSource,
+                    "content",
+                    ConfigureGlassToneShader);
+            }
+            else
+            {
+                scope.ColorFilter(FallbackToneFilter);
+            }
             scope.Lens(scope.DpToPx(_lensHeightDp), scope.DpToPx(_lensAmountDp));
         }, density, width, height);
         _effect = _scope.Build();
+    }
+
+    /// <summary>TOOLBAR-10：写入交互玻璃统一色调方程的三个令牌 uniform。</summary>
+    [SupportedOSPlatform("android33.0")]
+    private static void ConfigureGlassToneShader(BackdropRuntimeShader shader)
+    {
+        shader.SetFloatUniform("lift", (float)DesignTokens.ShellGlassToneLift);
+        shader.SetFloatUniform("saturation", (float)DesignTokens.ShellGlassToneSaturation);
+        shader.SetFloatUniform("highlightDamping", (float)DesignTokens.ShellGlassToneHighlightDamping);
     }
 
     private void DrawContent(Canvas canvas)

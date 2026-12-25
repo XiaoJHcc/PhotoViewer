@@ -1205,11 +1205,11 @@ internal static partial class AndroidNativeChecks
 
     /// <summary>主屏按钮常态底材的期望色（验收按 Android 平台令牌独立计算，不读实现常量）。</summary>
     private static Color ExpectedGlassButtonFill()
-        => TokenLayer(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityAndroid);
+        => TokenLayer(DesignTokens.ColorToolbarButtonTintAndroid, DesignTokens.ShellGlassButtonTintOpacityAndroid);
 
     /// <summary>主屏栏底色层的期望色（验收按 Android 平台令牌独立计算）。</summary>
     private static Color ExpectedBarOverlay()
-        => TokenLayer(DesignTokens.ColorBarOverlayAndroid, DesignTokens.ShellBarOverlayOpacityAndroid);
+        => TokenLayer(DesignTokens.ColorBarOverlay, DesignTokens.ShellBarOverlayOpacity);
 
     /// <summary>令牌颜色按不透明度合成 alpha（验收期望值）。</summary>
     private static Color TokenLayer(uint argb, double opacity) => Color.Argb(

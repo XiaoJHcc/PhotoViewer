@@ -374,7 +374,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
             return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
         }
 
-        // 逻辑源区的一点:真实像素取后台缓冲拷贝,越过视口的部分由钳位寻址取到最近的边缘像素。
+        // 逻辑源区的一点:真实像素取后台缓冲拷贝,越过栏边界/逻辑源区的部分由钳位寻址取到最近的边缘像素。
         float3 BandSourceAt(float2 uv)
         {
             float2 local = (uv - bandValid.xz) / (bandValid.yw - bandValid.xz);
@@ -2021,9 +2021,11 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
                 _bandParameterData[23] = !recipe.HasLuminosityLayer ? 0f : region.IsTitleBar
                     ? WindowsTitleBar.LuminosityOpacity : recipe.LuminosityOpacity;
 
-                // 模糊会带进邻域:逻辑源区按 3σ 外扩;真实像素只取视口内那部分,视口外由钳位寻址取最近的边缘像素。
-                float sigma = (float)(DesignTokens.ShellTitlebarBackdropBlurAmount * scale);
-                int margin = (int)Math.Ceiling(3 * (double)sigma);
+                // SHELL-12：栏底模糊标准差统一取 shell.bar.blur.radius（30 DIP，与标题栏同源）。
+                // 栏边界严格钳制：只复制栏矩形自身的后台缓冲区域，不再外扩栏外照片；
+                // 水平/垂直高斯模糊由 D3D11_TEXTURE_ADDRESS_CLAMP 采样器在栏边界钳制，消除跨栏缘色染。
+                float sigma = (float)(DesignTokens.ShellBarBlurRadius * scale);
+                int margin = 0;
                 int logicalLeft = left - margin;
                 int logicalTop = top - margin;
                 int logicalRight = right + margin;
@@ -2070,7 +2072,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
                 };
                 _context.Object.CopySubresourceRegion(source.Object, 0, 0, 0, 0, backBuffer.Object, 0, (IntPtr)(&box));
 
-                // 本段的真实像素在逻辑源区里的范围(其余由钳位寻址取边缘像素)。
+                // 本段的真实像素在逻辑源区里的范围。
                 _bandParameterData[28] = (copyLeft - logicalLeft) / (float)logicalWidth;
                 _bandParameterData[29] = (copyRight - logicalLeft) / (float)logicalWidth;
                 _bandParameterData[30] = (copyTop - logicalTop) / (float)logicalHeight;
@@ -2254,8 +2256,8 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
     /// <param name="set">本段的纹理集。</param>
     /// <param name="sourceWidth">真实像素区宽(物理像素)。</param>
     /// <param name="sourceHeight">真实像素区高(物理像素)。</param>
-    /// <param name="logicalWidth">逻辑源区宽(含视口外按边缘像素钳位的外扩部分)。</param>
-    /// <param name="logicalHeight">逻辑源区高(含外扩部分)。</param>
+    /// <param name="logicalWidth">逻辑源区宽(栏边界钳制下与真实像素区等宽)。</param>
+    /// <param name="logicalHeight">逻辑源区高(栏边界钳制下与真实像素区等高)。</param>
     /// <returns>本次是否新建了纹理。</returns>
     private bool EnsureBackdropTextures(BackdropTextures set, uint sourceWidth, uint sourceHeight,
         uint logicalWidth, uint logicalHeight)
@@ -2605,7 +2607,7 @@ internal sealed partial class WindowsPhotoView : SwapChainPanel, IDisposable
         internal readonly IComObject<ID3D11RenderTargetView>?[] ScratchTarget = new IComObject<ID3D11RenderTargetView>?[2];
         /// <summary>源纹理当前尺寸(真实像素区)。</summary>
         internal (uint Width, uint Height) SourceSize;
-        /// <summary>源纹理覆盖的逻辑源区尺寸(含按边缘像素钳位的外扩)。</summary>
+        /// <summary>源纹理覆盖的逻辑源区尺寸(栏边界钳制下与真实像素区等尺寸)。</summary>
         internal (uint Width, uint Height) LogicalSize;
         /// <summary>降采样乒乓图尺寸。</summary>
         internal (uint Width, uint Height) ScratchSize;

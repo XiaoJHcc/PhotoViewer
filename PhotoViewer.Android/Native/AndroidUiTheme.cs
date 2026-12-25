@@ -11,7 +11,7 @@ namespace PhotoViewer.Android.Native;
 
 /// <summary>
 /// Android 原生壳视觉常量与绘制辅助：固定深色、显式圆角/字重，不引用 OEM 主题派生属性。
-/// 颜色取设计令牌（栏底背景、主屏栏底与按钮底材按 `@android` 覆盖合成、控件描边），尺寸全部以 dp 表达。
+/// 颜色取设计令牌（栏底背景、主屏栏底与按钮底材合成、控件描边），尺寸全部以 dp 表达。
 /// </summary>
 internal static class AndroidUiTheme
 {
@@ -19,16 +19,16 @@ internal static class AndroidUiTheme
     internal static readonly Color Background = FromToken(DesignTokens.ColorBarBackground);
     /// <summary>主图区背景。</summary>
     internal static readonly Color PhotoBackground = FromToken(DesignTokens.ColorViewerBackground);
-    /// <summary>主屏栏底独立色层（SHELL-12）：<c>color.bar.overlay@android</c> 按 <c>shell.bar.overlay.opacity@android</c> 铺底。</summary>
-    internal static readonly Color BarOverlay = Layer(DesignTokens.ColorBarOverlayAndroid, DesignTokens.ShellBarOverlayOpacityAndroid);
-    /// <summary>主屏按钮常态底材（TOOLBAR-10）：白色染色按 <c>shell.glass.button.tint.opacity@android</c> 叠色，不降低内容不透明度。</summary>
-    internal static readonly Color GlassButtonFill = Layer(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityAndroid);
+    /// <summary>主屏栏底回退色层（SHELL-12）：<c>color.bar.overlay</c> 按 <c>shell.bar.overlay.opacity</c> 铺底。</summary>
+    internal static readonly Color BarOverlay = Layer(DesignTokens.ColorBarOverlay, DesignTokens.ShellBarOverlayOpacity);
+    /// <summary>主屏按钮常态底材回退色（TOOLBAR-10）：<c>color.toolbar.button.tint@android</c> 按 <c>shell.glass.button.tint.opacity@android</c> 叠色，不降低内容不透明度。</summary>
+    internal static readonly Color GlassButtonFill = Layer(DesignTokens.ColorToolbarButtonTintAndroid, DesignTokens.ShellGlassButtonTintOpacityAndroid);
     /// <summary>边栏内横排 EXIF 块的浅白半透叠色（TOOLBAR-05）：<c>color.toolbar.exif.overlay</c>，直接叠在已有栏底上。</summary>
     internal static readonly Color ExifBlockBackground = FromToken(DesignTokens.ColorToolbarExifOverlay);
     /// <summary>分隔线。</summary>
     internal static readonly Color Divider = FromToken(DesignTokens.ColorDivider);
-    /// <summary>控件底色：与主屏栏底同色层（<c>color.bar.overlay@android</c>）。</summary>
-    internal static readonly Color ControlFill = FromToken(DesignTokens.ColorBarOverlayAndroid);
+    /// <summary>控件底色：<c>color.bar.overlay</c>。</summary>
+    internal static readonly Color ControlFill = FromToken(DesignTokens.ColorBarOverlay);
     /// <summary>控件描边（Android 自绘输入框边线，无对应设计令牌）。</summary>
     internal static readonly Color ControlBorder = Color.ParseColor("#444444")!;
     /// <summary>设置与工具半屏浮层底色（Android 原生浮层外观，无对应设计令牌）。</summary>

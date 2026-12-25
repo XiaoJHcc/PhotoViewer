@@ -700,10 +700,10 @@ internal sealed class MacControlBar : NSView
 /// <summary>系统玻璃视图只负责材质；命中按公开 Frame/Bounds/IsFlipped 换算后交给 ContentView 内的原生控件。</summary>
 internal class MacGlassEffectView : NSGlassEffectView
 {
-    /// <summary>TOOLBAR-10：主屏玻璃常态底材统一染 <c>color.toolbar.button.tint</c> 的白色色层。</summary>
+    /// <summary>TOOLBAR-10：macOS 原生玻璃常态底材统一染 <c>color.toolbar.button.tint@macos</c> 的白色色层。</summary>
     internal MacGlassEffectView()
     {
-        TintColor = MacDesignColors.Argb(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityMac);
+        TintColor = MacDesignColors.Argb(DesignTokens.ColorToolbarButtonTintMac, DesignTokens.ShellGlassButtonTintOpacityMac);
     }
 
     public override NSView? HitTest(CGPoint point)

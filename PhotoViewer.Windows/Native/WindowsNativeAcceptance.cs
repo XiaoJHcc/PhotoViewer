@@ -3898,17 +3898,19 @@ internal sealed partial class WindowsMainWindow
             var toggleGlass = WindowsControlStyles.GlassBrushOf(similarityToggle);
             var toggleState = WindowsControlStyles.GlassToggleState(similarityToggle);
             bool checkedState = similarityToggle.IsChecked == true;
+            var transparent = global::Windows.UI.Color.FromArgb(0, 0, 0, 0);
             var expectedToggleNormal = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
-                : WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
+                : transparent;
             var expectedToggleHover = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)
-                : WindowsControlStyles.CompositeOver(
-                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+                : WindowsLayout.Token(DesignTokens.ColorMenuItemHover);
             var expectedTogglePressed = checkedState
                 ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)
-                : WindowsControlStyles.CompositeOver(
-                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+                : WindowsLayout.Token(DesignTokens.ColorMenuItemPressed);
+            var expectedToggleFallback = checkedState
+                ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
+                : WindowsLayout.Token(DesignTokens.ColorToolbarButtonTintWindows, DesignTokens.ShellGlassButtonTintOpacityWindows);
             RequireSmoke(toggleGlass is not null
                 && ReferenceEquals(similarityToggle.Background, toggleGlass)
                 && ToggleBackgroundsShareGlass(similarityToggle, toggleGlass)
@@ -3918,13 +3920,15 @@ internal sealed partial class WindowsMainWindow
                 && toggleSnapshot.Variant == (checkedState
                     ? WindowsGlassHighlightVariant.AccentBlue
                     : WindowsGlassHighlightVariant.Neutral)
+                && Math.Abs(toggleGlass.Saturation - (float)DesignTokens.ShellGlassButtonVibrancySaturation) < 0.001f
+                && toggleGlass.FallbackColor == expectedToggleFallback
                 && toggleSnapshot.Normal == expectedToggleNormal
                 && toggleSnapshot.Hover == expectedToggleHover
                 && toggleSnapshot.Pressed == expectedTogglePressed
                 && GlassLuminance(toggleSnapshot.Normal) < GlassLuminance(toggleSnapshot.Hover)
                 && GlassLuminance(toggleSnapshot.Hover) < GlassLuminance(toggleSnapshot.Pressed),
-                "相似聚类开关未使用单一玻璃画刷、1 点透明描边与 color.filter.toggle.checked.* 染色，或高光变体与勾选态不符");
-            checks.Add("PASS FILTER-06/TOOLBAR-10: the AI similarity toggle keeps filter.toggle.paddingX on both sides, one WindowsGlassBrush across all eight background keys, a transparent 1-DIP ring, checked tint from color.filter.toggle.checked.* with brightening hover and pressed states, and switches between Neutral and AccentBlue highlights with the checked state");
+                "相似聚类开关未使用单一玻璃画刷、1 点透明描边与单 pass 矩阵底材，或未选中态透明叠加 color.menu.item.* / 选中态 color.filter.toggle.checked.* 状态色、高光变体与勾选态不符");
+            checks.Add("PASS FILTER-06/TOOLBAR-10: the AI similarity toggle keeps filter.toggle.paddingX on both sides, one WindowsGlassBrush across all eight background keys, a transparent 1-DIP ring, a single-pass color-matrix base with color.toolbar.button.tint@windows × shell.glass.button.tint.opacity@windows and shell.glass.button.vibrancy.saturation, an unchecked transparent state overlay with color.menu.item.hover/pressed and checked tint from color.filter.toggle.checked.* with brightening hover and pressed states, and switches between Neutral and AccentBlue highlights with the checked state");
 #endif
 
             // FILTER-04/08：行布局三枚按钮均为单行，右侧带下拉箭头；星级按钮左条件、右张数。
@@ -4140,8 +4144,7 @@ internal sealed partial class WindowsMainWindow
                 RequireSmoke(!quick[allQuickIndex].IsChecked && multi[eq2Index].IsChecked,
                     "菜单重开未按共享状态校正星级勾选");
                 CheckRatingMenuCounts(filter);
-                var expandedFill = WindowsControlStyles.CompositeOver(
-                    WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows), WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+                var expandedFill = WindowsLayout.Token(DesignTokens.ColorMenuItemPressed);
                 RequireSmoke(entry.Background is WindowsGlassBrush
                     && WindowsControlStyles.CurrentGlassTintOf(entry) == expandedFill,
                     "筛选菜单展开期间入口未保持按下态");
@@ -4154,7 +4157,7 @@ internal sealed partial class WindowsMainWindow
             await WaitForSmokeAsync(() => !menu.IsOpen, "星级菜单未收起", 10);
             await WaitForSmokeAsync(
                 () => entry.Background is WindowsGlassBrush
-                    && WindowsControlStyles.CurrentGlassTintOf(entry) == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows),
+                    && WindowsControlStyles.CurrentGlassTintOf(entry) == global::Windows.UI.Color.FromArgb(0, 0, 0, 0),
                 "筛选菜单关闭后入口未恢复常态");
 
             // 排序键/方向使用勾选表达组内互斥，段菜单与单胶囊菜单同步刷新。
@@ -4224,7 +4227,7 @@ internal sealed partial class WindowsMainWindow
 
     /// <summary>
     /// TOOLBAR-10 / FILTER-06：主屏交互玻璃控件共用单一 <see cref="WindowsGlassBrush"/> 与 1 点透明描边；
-    /// 悬停、按下染色逐级提亮；命令按钮禁用只降内容不透明度，不改底色与高光。
+    /// 常态透明状态叠色，悬停、按下逐级提亮；命令按钮禁用只降内容不透明度，不改底材与高光。
     /// </summary>
     /// <param name="checks">通过项收集器。</param>
     private void RunGlassSurfaceChecks(List<string> checks)
@@ -4248,15 +4251,18 @@ internal sealed partial class WindowsMainWindow
 
         var chrome = _controlBar.RatingChrome;
         var chromeGlass = WindowsControlStyles.GlassBrushOf(chrome);
+        var transparent = global::Windows.UI.Color.FromArgb(0, 0, 0, 0);
         RequireSmoke(chromeGlass is not null
             && ReferenceEquals(chrome.Background, chromeGlass)
             && chromeGlass.HighlightVariant == WindowsGlassHighlightVariant.Neutral
-            && WindowsControlStyles.CurrentGlassTintOf(chrome) == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)
+            && WindowsControlStyles.CurrentGlassTintOf(chrome) == transparent
+            && Math.Abs(chromeGlass.Saturation - (float)DesignTokens.ShellGlassButtonVibrancySaturation) < 0.001f
+            && chromeGlass.FallbackColor == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTintWindows, DesignTokens.ShellGlassButtonTintOpacityWindows)
             && chrome.BorderBrush is SolidColorBrush chromeBorder && chromeBorder.Color.A == 0
             && chrome.BorderThickness == new Thickness(DesignTokens.ShellGlassBorderWidth)
             && chrome.BackgroundSizing == BackgroundSizing.OuterBorderEdge
             && Math.Abs(chrome.CornerRadius.TopLeft - RatingControlGeometry.Thickness / 2) < 0.01,
-            "星级胶囊外框未使用单一玻璃画刷、1 点透明描边与 OuterBorderEdge");
+            "星级胶囊外框未使用单一玻璃画刷、单 pass 矩阵底材、1 点透明描边与 OuterBorderEdge");
 
         var zero = _controlBar.RatingZeroButton;
         RequireSmoke(_main.IsRowLayout
@@ -4276,14 +4282,14 @@ internal sealed partial class WindowsMainWindow
                 && WindowsControlStyles.CurrentGlassTintOf(command) == normalTint
                 && command.Content is UIElement { Opacity: var opacity }
                 && Math.Abs(opacity - DesignTokens.ColorToolbarDisabledContentAlpha) < 0.001,
-                "命令按钮禁用未保持常态染色，或内容不透明度不是 disabled.content.alpha");
+                "命令按钮禁用未保持常态状态叠色，或内容不透明度不是 disabled.content.alpha");
             WindowsControlStyles.SetContentEnabled(command, wasEnabled);
         }
 
-        checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule each own one WindowsGlassBrush with the shell glass border token transparent ring and OuterBorderEdge; hover and pressed tints brighten in order, menu entries hold the pressed tint while open, and disabled commands keep the normal tint while their content drops to the disabled content alpha token");
+        checks.Add("PASS TOOLBAR-10/FILTER-06: filter capsules, command circles and the rating capsule each own one WindowsGlassBrush with the shell glass border token transparent ring and OuterBorderEdge; the normal state overlay is transparent while the single-pass color matrix carries color.toolbar.button.tint@windows × shell.glass.button.tint.opacity@windows at shell.glass.button.vibrancy.saturation, hover and pressed overlays brighten in order, menu entries hold color.menu.item.pressed while open, and disabled commands keep the normal state while their content drops to the disabled content alpha token");
     }
 
-    /// <summary>核对一枚交互玻璃按钮的单画刷覆盖、透明描边与悬停/按下染色阶梯。</summary>
+    /// <summary>核对一枚交互玻璃按钮的单画刷覆盖、透明描边、单 pass 矩阵底材与悬停/按下状态叠色阶梯。</summary>
     /// <param name="button">玻璃按钮。</param>
     /// <param name="label">诊断标签。</param>
     /// <param name="expectedBorder">期望的占位描边厚度（默认 1 DIP；筛选入口为 0 以免非整数 DPI 拆分取整吃像素）。</param>
@@ -4304,16 +4310,22 @@ internal sealed partial class WindowsMainWindow
         bool transparentRing = button.BorderBrush is SolidColorBrush body && body.Color.A == 0
             && button.Resources.TryGetValue("ButtonBorderBrush", out var borderValue)
             && borderValue is SolidColorBrush ring && ring.Color.A == 0;
+        var transparent = global::Windows.UI.Color.FromArgb(0, 0, 0, 0);
         RequireSmoke(sameBrush
             && transparentRing
             && button.BackgroundSizing == BackgroundSizing.OuterBorderEdge
             && button.BorderThickness == new Thickness(expectedBorder)
-            && glass!.HighlightVariant == WindowsGlassHighlightVariant.Neutral
+            && glass is not null
+            && glass.HighlightVariant == WindowsGlassHighlightVariant.Neutral
+            && Math.Abs(glass.Saturation - (float)DesignTokens.ShellGlassButtonVibrancySaturation) < 0.001f
+            && glass.FallbackColor == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTintWindows, DesignTokens.ShellGlassButtonTintOpacityWindows)
             && palette is { } colors
-            && colors.Normal == WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)
+            && colors.Normal == transparent
+            && colors.Hover == WindowsLayout.Token(DesignTokens.ColorMenuItemHover)
+            && colors.Pressed == WindowsLayout.Token(DesignTokens.ColorMenuItemPressed)
             && GlassLuminance(colors.Normal) < GlassLuminance(colors.Hover)
             && GlassLuminance(colors.Hover) < GlassLuminance(colors.Pressed),
-            $"{label} 未使用单一玻璃画刷与预期透明描边（{expectedBorder}），或悬停/按下染色未逐级提亮");
+            $"{label} 未使用单一玻璃画刷与预期透明描边（{expectedBorder}），或单 pass 矩阵底材 / 透明常态 + 悬停/按下状态叠色未逐级提亮");
     }
 
     /// <summary>核对玻璃开关八个背景模板键是否全部指向同一个玻璃画刷实例。</summary>

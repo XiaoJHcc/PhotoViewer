@@ -14,11 +14,11 @@ namespace PhotoViewer.Windows.Native;
 
 /// <summary>
 /// 主屏交互玻璃控件的外观：筛选胶囊、相似聚类开关、控制栏命令圆按钮与星级胶囊共用
-/// 常态白染填充、边缘高光与叠加状态层色阶（TOOLBAR-10、SHELL-12）；另承载透明方块按钮、
+/// 单 pass 色彩矩阵承载的常态底材、边缘高光与叠加状态层色阶（TOOLBAR-10、SHELL-12）；另承载透明方块按钮、
 /// 动作按钮、内容禁用强调，以及星级槽位的槽内状态层（TOOLBAR-03：常态与禁用透明，悬停/按下只画内切正圆）。
 /// <para>
 /// 交互玻璃统一挂一个 <see cref="WindowsGlassBrush"/>：背板由主图桥接表面与 XAML 控件双源提供，
-/// 悬停/按下/菜单展开只改同一个画刷的染色，避免模板换画刷导致模糊闪烁。
+/// 悬停/按下/菜单展开只改同一个画刷的状态叠色，避免模板换画刷导致模糊闪烁。
 /// </para>
 /// </summary>
 internal static class WindowsControlStyles
@@ -51,35 +51,8 @@ internal static class WindowsControlStyles
     }
 
     /// <summary>
-    /// 标准 sRGB Porter-Duff Source-Over 合成，得到叠加状态层后的等效单层色。
-    /// WinUI 的按钮模板以替换式背景表达状态，悬停与按下必须先与常态填充合成再交给模板，
-    /// 才能与 Web 的「底色 + 状态层」叠出同一亮度阶梯。
-    /// </summary>
-    /// <param name="background">底层色（可半透明）。</param>
-    /// <param name="overlay">叠加色（可半透明）。</param>
-    /// <returns>合成后的单层色。</returns>
-    internal static Color CompositeOver(Color background, Color overlay)
-    {
-        double overlayAlpha = overlay.A / 255.0;
-        double backgroundAlpha = background.A / 255.0;
-        double outAlpha = overlayAlpha + backgroundAlpha * (1 - overlayAlpha);
-        if (outAlpha <= 0)
-        {
-            return Transparent;
-        }
-
-        byte Channel(byte overlayChannel, byte backgroundChannel) => (byte)Math.Round(
-            (overlayChannel * overlayAlpha + backgroundChannel * backgroundAlpha * (1 - overlayAlpha)) / outAlpha);
-
-        return Color.FromArgb(
-            (byte)Math.Round(outAlpha * 255),
-            Channel(overlay.R, background.R),
-            Channel(overlay.G, background.G),
-            Channel(overlay.B, background.B));
-    }
-
-    /// <summary>
-    /// 星级胶囊等玻璃外框：常态白染玻璃底、透明描边（厚度取 <c>shell.glass.border.width</c>，边缘高光由玻璃画刷自绘）与
+    /// 星级胶囊等玻璃外框：常态透明叠色（底材由玻璃画刷单 pass 矩阵承载）、透明描边
+    /// （厚度取 <c>shell.glass.border.width</c>，边缘高光由玻璃画刷自绘）与
     /// <see cref="BackgroundSizing.OuterBorderEdge"/>，使高光环正好落在控件外缘（RATING-07、TOOLBAR-10）。
     /// </summary>
     /// <param name="border">玻璃外框。</param>
@@ -97,8 +70,9 @@ internal static class WindowsControlStyles
     }
 
     /// <summary>
-    /// 交互玻璃胶囊与圆按钮（TOOLBAR-10）：常态白染、悬停叠 10% 白、按下叠 20% 白，
-    /// 单个玻璃画刷同时写入模板四态背景键，状态切换只改它的染色；透明描边保持布局内边距不变。
+    /// 交互玻璃胶囊与圆按钮（TOOLBAR-10）：常态透明叠色（底材由玻璃画刷单 pass 矩阵承载）、
+    /// 悬停叠 <c>color.menu.item.hover</c>、按下叠 <c>color.menu.item.pressed</c>；
+    /// 单个玻璃画刷同时写入模板四态背景键，状态切换只改它的状态叠色；透明描边保持布局内边距不变。
     /// 禁用保持常态底色，只由 <see cref="SetContentEnabled"/> 降内容不透明度。
     /// </summary>
     /// <param name="button">玻璃按钮。</param>
@@ -183,8 +157,8 @@ internal static class WindowsControlStyles
     }
 
     /// <summary>
-    /// 筛选菜单展开期间入口保持按下态（20% 白），关闭后恢复常态与悬停色；
-    /// 直接刷新同一个玻璃画刷的染色，保证按钮停留在 <c>PointerOver</c> 视觉态时也立即同步（TOOLBAR-10）。
+    /// 筛选菜单展开期间入口保持按下态（<c>color.menu.item.pressed</c> 状态叠色），关闭后恢复常态与悬停色；
+    /// 直接刷新同一个玻璃画刷的状态叠色，保证按钮停留在 <c>PointerOver</c> 视觉态时也立即同步（TOOLBAR-10）。
     /// </summary>
     /// <param name="button">菜单入口按钮。</param>
     /// <param name="expanded">菜单是否展开。</param>
@@ -207,7 +181,7 @@ internal static class WindowsControlStyles
     /// <summary>
     /// 相似聚类开关（FILTER-06、TOOLBAR-10）：未选中态与玻璃按钮一致；
     /// 选中态换成系统蓝染色与偏白蓝高光，悬停与按下逐级提亮，文字恒纯白（TOOLBAR-10@win）。
-    /// 单个画刷同时写入模板八个背景键，勾选切换只改染色与高光变体。
+    /// 单个画刷同时写入模板八个背景键，勾选切换只改状态叠色与高光变体。
     /// </summary>
     /// <param name="toggle">开关。</param>
     internal static void ApplyGlassToggleButton(ToggleButton toggle)
@@ -624,7 +598,10 @@ internal static class WindowsControlStyles
         private TypedEventHandler<XamlRoot, XamlRootChangedEventArgs>? _rootChanged;
     }
 
-    /// <summary>玻璃外框状态：常态底色统一取设计令牌 <see cref="WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows)"/>（TOOLBAR-10）。</summary>
+    /// <summary>
+    /// 玻璃外框状态：常态状态叠色为全透明，常态底材由 <see cref="WindowsGlassBrush"/> 的单 pass 色彩矩阵承载
+    /// （TOOLBAR-10）。
+    /// </summary>
     private sealed class ContainerGlassState : GlassState
     {
         public ContainerGlassState(FrameworkElement element, WindowsGlassBrush glass)
@@ -632,8 +609,8 @@ internal static class WindowsControlStyles
         {
         }
 
-        /// <summary>常态底色。</summary>
-        public Color NormalColor => WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
+        /// <summary>常态状态叠色（全透明，底材由色彩矩阵承担）。</summary>
+        public Color NormalColor => Transparent;
 
         /// <inheritdoc/>
         public override void Refresh(bool animate) => Glass.SetTintColor(NormalColor, animate);
@@ -659,14 +636,14 @@ internal static class WindowsControlStyles
         /// <summary>控件是否可用。</summary>
         public bool Enabled { get; set; } = true;
 
-        /// <summary>常态底色。</summary>
-        public Color NormalColor => WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
+        /// <summary>常态状态叠色（全透明，底材由色彩矩阵承担）。</summary>
+        public Color NormalColor => Transparent;
 
-        /// <summary>悬停色。</summary>
-        public Color HoverColor => CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+        /// <summary>悬停状态叠色。</summary>
+        public Color HoverColor => WindowsLayout.Token(DesignTokens.ColorMenuItemHover);
 
-        /// <summary>按下色。</summary>
-        public Color PressedColor => CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+        /// <summary>按下状态叠色。</summary>
+        public Color PressedColor => WindowsLayout.Token(DesignTokens.ColorMenuItemPressed);
 
         /// <summary>当前应显示的染色。</summary>
         public Color TargetColor => !Enabled
@@ -705,20 +682,20 @@ internal static class WindowsControlStyles
         public WindowsGlassHighlightVariant Variant
             => Checked ? WindowsGlassHighlightVariant.AccentBlue : WindowsGlassHighlightVariant.Neutral;
 
-        /// <summary>常态底色。</summary>
+        /// <summary>常态状态叠色。</summary>
         public Color NormalColor => Checked
             ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedBackground)
-            : WindowsLayout.Token(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityWindows);
+            : Transparent;
 
-        /// <summary>悬停色。</summary>
+        /// <summary>悬停状态叠色。</summary>
         public Color HoverColor => Checked
             ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedHoverBackground)
-            : CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemHover));
+            : WindowsLayout.Token(DesignTokens.ColorMenuItemHover);
 
-        /// <summary>按下色。</summary>
+        /// <summary>按下状态叠色。</summary>
         public Color PressedColor => Checked
             ? WindowsLayout.Token(DesignTokens.ColorFilterToggleCheckedPressedBackground)
-            : CompositeOver(NormalColor, WindowsLayout.Token(DesignTokens.ColorMenuItemPressed));
+            : WindowsLayout.Token(DesignTokens.ColorMenuItemPressed);
 
         /// <summary>当前应显示的染色。</summary>
         public Color TargetColor => !Enabled

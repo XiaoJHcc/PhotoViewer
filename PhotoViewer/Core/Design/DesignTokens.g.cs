@@ -71,12 +71,8 @@ public static class DesignTokens
     public const uint ColorAnalysisTileBorder = 0x00000000u;
     /// <summary>color.bar.background（color） SHELL-01：窗口根底色。</summary>
     public const uint ColorBarBackground = 0xFF111111u;
-    /// <summary>color.bar.overlay（color） SHELL-12：主屏栏底独立色层的中性深灰；基准值供 Web。</summary>
-    public const uint ColorBarOverlay = 0xFF292929u;
-    /// <summary>color.bar.overlay@android（color）：android 平台差异值（见 Design/platforms.md）。</summary>
-    public const uint ColorBarOverlayAndroid = 0xFF262626u;
-    /// <summary>color.bar.overlay@macos（color）：macos 平台差异值（见 Design/platforms.md）。</summary>
-    public const uint ColorBarOverlayMac = 0xFF2B2B2Bu;
+    /// <summary>color.bar.overlay（color） SHELL-12：主屏栏底中性深灰基准色（单 pass 无钳制色彩矩阵与 Web 栏底共用）。</summary>
+    public const uint ColorBarOverlay = 0xFF2F2F2Fu;
     /// <summary>color.divider（color） SHELL-01：分区/控件分隔线与描边色。</summary>
     public const uint ColorDivider = 0xFF333333u;
     /// <summary>color.dropdown.chevron（color） FILTER-08：下拉箭头色（白 80%）；macOS 由系统绘制，Web 取本令牌。</summary>
@@ -261,8 +257,14 @@ public static class DesignTokens
     public const uint ColorTitlebarCloseHover = 0xFFC42B1Cu;
     /// <summary>color.titlebar.close.pressed（color） SHELL-02：Windows 自绘关闭按钮按下底色（悬停色 90% 不透明）。</summary>
     public const uint ColorTitlebarClosePressed = 0xE6C42B1Cu;
-    /// <summary>color.toolbar.button.tint（color） TOOLBAR-10：主屏按钮常态底材的白色染色；不是字形色。</summary>
-    public const uint ColorToolbarButtonTint = 0xFFFFFFFFu;
+    /// <summary>color.toolbar.button.tint（color） TOOLBAR-10：主屏交互玻璃按钮常态底材的中性灰染色；macOS 原生玻璃取白染，Windows 取栏上中性灰，Android 低版本线性回退取中性暗灰。</summary>
+    public const uint ColorToolbarButtonTint = 0xFFA9A9A9u;
+    /// <summary>color.toolbar.button.tint@android（color）：android 平台差异值（见 Design/platforms.md）。</summary>
+    public const uint ColorToolbarButtonTintAndroid = 0xFF6E6E6Eu;
+    /// <summary>color.toolbar.button.tint@macos（color）：macos 平台差异值（见 Design/platforms.md）。</summary>
+    public const uint ColorToolbarButtonTintMac = 0xFFFFFFFFu;
+    /// <summary>color.toolbar.button.tint@windows（color）：windows 平台差异值（见 Design/platforms.md）。</summary>
+    public const uint ColorToolbarButtonTintWindows = 0xFFB4B4B4u;
     /// <summary>color.toolbar.command.active.foreground（color） TOOLBAR-12：启用态命令图标的系统蓝。</summary>
     public const uint ColorToolbarCommandActiveForeground = 0xFF0A84FFu;
     /// <summary>color.toolbar.command.border（color） TOOLBAR-01：命令按钮描边色；Android 用于设置重排芯片描边。</summary>
@@ -893,24 +895,18 @@ public static class DesignTokens
     public const double SettingsPhoneInactiveCheckOpacity = 0.2;
     /// <summary>shell.bar.acrylic.luminosityOpacityMax（ratio） SHELL-12：Windows 主窗口交换链应用内亚克力的亮度层不透明度上限。使用主题原值和上限中较低者；不改变色调、噪点、回退或模糊。</summary>
     public const double ShellBarAcrylicLuminosityOpacityMax = 0.8;
-    /// <summary>shell.bar.blur.radius（pt） SHELL-12：窗口内栏位背景模糊半径；Android 为栏底与带衬底 EXIF 取样的照片层模糊半径。</summary>
+    /// <summary>shell.bar.blur.radius（pt） SHELL-12：主屏栏位与独立 EXIF 背景高斯模糊标准差（各平台统一按 30pt 对齐 iOS 27 实测值，栏边界钳制）。</summary>
     public const double ShellBarBlurRadius = 30.0;
-    /// <summary>shell.bar.blur.radius@android（pt）：android 平台差异值（见 Design/platforms.md）。</summary>
-    public const double ShellBarBlurRadiusAndroid = 80.0;
-    /// <summary>shell.bar.overlay.opacity（ratio） SHELL-12：主屏栏底独立色层的不透明度；基准值供 Web。</summary>
-    public const double ShellBarOverlayOpacity = 0.8;
-    /// <summary>shell.bar.overlay.opacity@android（ratio）：android 平台差异值（见 Design/platforms.md）。</summary>
-    public const double ShellBarOverlayOpacityAndroid = 0.792;
+    /// <summary>shell.bar.overlay.opacity（ratio） SHELL-12：主屏栏底中性深灰基准不透明度（单 pass 无钳制色彩矩阵与 Web 栏底共用）。</summary>
+    public const double ShellBarOverlayOpacity = 0.8125;
+    /// <summary>shell.bar.vibrancy.saturation（ratio） SHELL-12：主屏栏底单 pass 无钳制 Rec.709 色彩矩阵的饱和度倍数（与 color.bar.overlay、shell.bar.overlay.opacity 合并计算，有效色度系数 0.375）。</summary>
+    public const double ShellBarVibrancySaturation = 2.0;
     /// <summary>shell.divider.thickness（pt） SHELL-01：文件栏/主图、主图/控制栏之间的分隔线厚度。</summary>
     public const double ShellDividerThickness = 1.0;
     /// <summary>shell.filebar.content.width（pt） SHELL-01：宽形态文件栏内容宽：90 点卡片与左右各 10 点。</summary>
     public const double ShellFilebarContentWidth = 110.0;
     /// <summary>shell.filter.leadingInset（pt） SHELL-02：Windows 与 macOS 列布局筛选条首控件顶边让位 = shell.titlebar.height + filter.margin（避开标题栏与窗口控件）；iOS/Android 使用真实安全区与普通 filter.margin。行布局整组居中，Android 仅在自然宽度溢出时前导起排并滚动。</summary>
     public const double ShellFilterLeadingInset = 42.0;
-    /// <summary>shell.glass.android.bar.tone.gamma（ratio） SHELL-12：Android 13+ 栏底照片层取样的统一 sRGB gamma，在提饱和之后、模糊之前应用；按 iOS 黑 / 50% 灰 / 白三色材质响应校准，EXIF 不使用该参数，API 31/32 保持线性回退。</summary>
-    public const double ShellGlassAndroidBarToneGamma = 0.642;
-    /// <summary>shell.glass.android.bar.vibrancy.saturation（ratio） SHELL-12：Android 栏底与带衬底 EXIF 的照片层取样提饱和倍数（vibrancy），在模糊之前应用。</summary>
-    public const double ShellGlassAndroidBarVibrancySaturation = 1.5;
     /// <summary>shell.glass.android.button.blur.radius（pt） TOOLBAR-10：Android 主屏玻璃按钮取样后的模糊半径。</summary>
     public const double ShellGlassAndroidButtonBlurRadius = 2.0;
     /// <summary>shell.glass.android.button.drag.stretch（pt） TOOLBAR-10：Android 玻璃按钮沿拖动方向在按压放大之上追加的拉伸量；按控件高度换算为倍率。</summary>
@@ -949,26 +945,34 @@ public static class DesignTokens
     public const double ShellGlassAndroidButtonSpringDamping = 0.5;
     /// <summary>shell.glass.android.button.spring.stiffness（number） TOOLBAR-10：Android 玻璃按钮按压进度、位移与回弹弹簧的刚度，与上游 spring 的 stiffness 同单位。</summary>
     public const double ShellGlassAndroidButtonSpringStiffness = 300.0;
-    /// <summary>shell.glass.android.button.vibrancy.saturation（ratio） TOOLBAR-10：Android 主屏玻璃按钮取样前的提饱和倍数（vibrancy），圆按钮、合体、星级胶囊与相似聚类开关共用。</summary>
-    public const double ShellGlassAndroidButtonVibrancySaturation = 1.5;
     /// <summary>shell.glass.border.width（pt） TOOLBAR-10：Web 简化玻璃外框描边宽度，只绘制一层，不参与控件几何。</summary>
     public const double ShellGlassBorderWidth = 1.0;
     /// <summary>shell.glass.button.size（pt） SHELL-08：圆玻璃按钮与合体按钮每段的边长；同时保证 44×44 的最小命中区。</summary>
     public const double ShellGlassButtonSize = 44.0;
-    /// <summary>shell.glass.button.tint.opacity（ratio） TOOLBAR-10：主屏按钮常态底材染色的不透明度，不降低按钮内容不透明度；基准值供 Web。</summary>
-    public const double ShellGlassButtonTintOpacity = 0.135;
+    /// <summary>shell.glass.button.tint.opacity（ratio） TOOLBAR-10：主屏交互玻璃按钮常态底材染色不透明度；Web 取栏上基准，macOS 取原生玻璃染白，Windows 取栏上单 pass 矩阵，Android 取低版本回退值。</summary>
+    public const double ShellGlassButtonTintOpacity = 0.22;
     /// <summary>shell.glass.button.tint.opacity@android（ratio）：android 平台差异值（见 Design/platforms.md）。</summary>
-    public const double ShellGlassButtonTintOpacityAndroid = 0.132;
+    public const double ShellGlassButtonTintOpacityAndroid = 0.455;
     /// <summary>shell.glass.button.tint.opacity@macos（ratio）：macos 平台差异值（见 Design/platforms.md）。</summary>
     public const double ShellGlassButtonTintOpacityMac = 0.195;
     /// <summary>shell.glass.button.tint.opacity@windows（ratio）：windows 平台差异值（见 Design/platforms.md）。</summary>
-    public const double ShellGlassButtonTintOpacityWindows = 0.122;
+    public const double ShellGlassButtonTintOpacityWindows = 0.21;
+    /// <summary>shell.glass.button.vibrancy.saturation（ratio） TOOLBAR-10：主屏交互玻璃按钮单 pass 无钳制色彩矩阵的 Rec.709 饱和度倍数；基准值供 Windows 栏上按钮，Android API 31–32 线性回退取平台值。</summary>
+    public const double ShellGlassButtonVibrancySaturation = 1.5;
+    /// <summary>shell.glass.button.vibrancy.saturation@android（ratio）：android 平台差异值（见 Design/platforms.md）。</summary>
+    public const double ShellGlassButtonVibrancySaturationAndroid = 1.73;
     /// <summary>shell.glass.container.spacing（pt） SHELL-12：相邻玻璃控件开始液态融合的距离（系统玻璃容器的融合距离）；取值与按钮组间距相同，静止时各自独立，按压放大时与相邻玻璃相连。</summary>
     public const double ShellGlassContainerSpacing = 8.0;
     /// <summary>shell.glass.group.gap（pt） SHELL-08：相邻按钮组（筛选、星级、缩放适应等）之间的间距。</summary>
     public const double ShellGlassGroupGap = 8.0;
     /// <summary>shell.glass.state.inset（pt） TOOLBAR-10：多段合体玻璃胶囊每段悬停、按下与展开状态层的同心内缩（对齐 iOS PointerRect.Inset(4,4)）。</summary>
     public const double ShellGlassStateInset = 4.0;
+    /// <summary>shell.glass.tone.highlightDamping（ratio） TOOLBAR-10：交互玻璃统一亮度自适应方程的高光衰减系数 k（−k·L·P，用于在亮照片上压暗玻璃底材以维持白色图标可读性）。</summary>
+    public const double ShellGlassToneHighlightDamping = 0.5;
+    /// <summary>shell.glass.tone.lift（ratio） TOOLBAR-10：交互玻璃统一亮度自适应方程的暗底保底抬升量 c0（sRGB 0–1）。</summary>
+    public const double ShellGlassToneLift = 0.125;
+    /// <summary>shell.glass.tone.saturation（ratio） TOOLBAR-10：交互玻璃统一亮度自适应方程的 Rec.709 鲜活度系数 s（无中间钳制）。</summary>
+    public const double ShellGlassToneSaturation = 1.3;
     /// <summary>shell.phone.command.size（pt） SHELL-08：手机形态可选命令胶囊的单段触控边长（Android 为 dp）。</summary>
     public const double ShellPhoneCommandSize = 44.0;
     /// <summary>shell.phone.edgeMargin（pt） SHELL-08：手机竖屏顶部行、底部行与耳区的边缘距离；横屏入口取 filter.margin，工具区取 toolbar.padding。</summary>

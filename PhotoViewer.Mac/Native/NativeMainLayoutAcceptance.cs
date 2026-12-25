@@ -623,30 +623,36 @@ internal static class NativeMainLayoutAcceptance
         }
         else if (!window.ToolDivider.Hidden)
             throw new InvalidOperationException($"{scope} 工具区收起后分隔线仍可见");
-        observations.Add($"{scope}: 文件栏材质=窗口内背景模糊+深灰色层, 工具区材质出现={showsTool}");
+        observations.Add($"{scope}: 文件栏材质=背景滤镜链(模糊+饱和度+深灰叠色,图层透明), 工具区材质出现={showsTool}");
     }
 
-    /// <summary>SHELL-12：仅以公开背景滤镜模糊栏位下面的窗口内容，深灰色填在其上。</summary>
+    /// <summary>SHELL-12：公开背景滤镜链模糊栏位下面的窗口内容并完成饱和度与深灰叠色，图层自身保持透明。</summary>
     private static void VerifyBarMaterial(MacMainWindow.MacBarMaterial material, string context)
     {
         using var key = new Foundation.NSString("backgroundFilters");
-        if (material.ValueForKey(key) is not Foundation.NSArray filters || filters.Count != 1
-            || filters.GetItem<CoreImage.CIGaussianBlur>(0) is not { } blur
-            || Math.Abs((double)blur.Radius - DesignTokens.ShellBarBlurRadius) > .01
+        using var radiusKey = new Foundation.NSString("inputRadius");
+        string[] names = ["CICrop", "CIAffineClamp", "CIGaussianBlur", "CILinearToSRGBToneCurve", "CIColorMatrix", "CISRGBToneCurveToLinear"];
+        if (material.ValueForKey(key) is not Foundation.NSArray filters)
+            throw new InvalidOperationException($"{context}栏位缺少背景滤镜链");
+        if (filters.Count != (nuint)names.Length)
+            throw new InvalidOperationException($"{context}栏位缺少完整的六滤镜背景链");
+        for (int index = 0; index < names.Length; index++)
+            if (filters.GetItem<CoreImage.CIFilter>((nuint)index) is not { } filter
+                || !string.Equals(filter.Name, names[index], StringComparison.Ordinal))
+                throw new InvalidOperationException($"{context}栏位背景滤镜 {index} 不是 {names[index]}");
+        if (filters.GetItem<CoreImage.CIFilter>(2) is not { } blur
+            || blur.ValueForKey(radiusKey) is not Foundation.NSNumber radius
+            || Math.Abs(radius.DoubleValue - DesignTokens.ShellBarBlurRadius) > .01
             || material.Layer?.MasksToBounds != true)
             throw new InvalidOperationException($"{context}栏位缺少受边界约束的背景模糊");
-        var expected = MacMainWindow.MacBarMaterial.OverlayColor
-            .UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
-        var actual = material.Layer.BackgroundColor?.Components;
-        if (expected == null || actual == null || actual.Length != expected.Length
-            || actual.Zip(expected).Any(pair => Math.Abs((double)(pair.First - pair.Second)) > .004))
-            throw new InvalidOperationException($"{context}色层颜色不符：{material.Layer.BackgroundColor}");
+        if ((double)(material.Layer?.BackgroundColor?.Alpha ?? 1) > .01)
+            throw new InvalidOperationException($"{context}图层自身应为透明：{material.Layer?.BackgroundColor}");
     }
 
-    /// <summary>TOOLBAR-10：主屏玻璃常态底材染白色，不透明度取共享令牌。</summary>
+    /// <summary>TOOLBAR-10：macOS 主屏玻璃常态底材染白色，不透明度取共享令牌。</summary>
     private static void RequireGlassTint(NSGlassEffectView glass, string context)
     {
-        var expected = MacDesignColors.Argb(DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityMac)
+        var expected = MacDesignColors.Argb(DesignTokens.ColorToolbarButtonTintMac, DesignTokens.ShellGlassButtonTintOpacityMac)
             .UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
         var actual = glass.TintColor?.UsingColorSpace(NSColorSpace.SRGBColorSpace)?.CGColor.Components;
         if (expected == null || actual == null || actual.Length < 4 || expected.Length < 4)

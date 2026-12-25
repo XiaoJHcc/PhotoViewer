@@ -26,9 +26,9 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 
 | 表面 | 用途 | 构成 | 描边 |
 |---|---|---|---|
-| **栏底** | 文件栏、胶片栏、控制栏、手机顶部/底部行、横屏刘海侧列、独立 EXIF 块（手机竖屏且分析栏关闭） | 高斯模糊（`shell.bar.blur.radius`，30pt）+ 深灰半透（`color.bar.overlay` × `shell.bar.overlay.opacity`） | **无外描边** |
+| **栏底** | 文件栏、胶片栏、控制栏、手机顶部/底部行、横屏刘海侧列、独立 EXIF 块（手机竖屏且分析栏关闭） | 高斯模糊（`shell.bar.blur.radius`，30pt，原生端在栏边界钳制）+ 无中间钳制 Rec.709 鲜活度与中性深灰（`color.bar.overlay` × `shell.bar.overlay.opacity`、`shell.bar.vibrancy.saturation`） | **无外描边** |
 | **边栏内叠色块** | 边栏内横排 EXIF 块（宽形态上下布局底栏；手机竖屏且分析栏开启） | 仅浅白半透叠色（`color.toolbar.exif.overlay`，约 7% 白），透出下方已有栏底，**不叠加第二层模糊** | **无边框** |
-| **交互玻璃** | 按钮、筛选胶囊、相似开关、菜单、下拉、来源浮窗、星级弹窗、Tooltip、选择器 | 高斯模糊（30pt）+ 按钮白染（`color.toolbar.button.tint` × `shell.glass.button.tint.opacity`）/ 弹层深灰（`color.popup.background` × `popup.glass.web.surface.opacity`）+ **单层 135° 方向性描边** | 左上与右下亮 `color.glass.border.highlight`，其余暗 `color.glass.border.shadow`，线宽 `shell.glass.border.width` |
+| **交互玻璃** | 按钮、筛选胶囊、相似开关、菜单、下拉、来源浮窗、星级弹窗、Tooltip、选择器 | 高斯模糊 + 按钮中性灰/亮度自适应玻璃底材（`color.toolbar.button.tint` × `shell.glass.button.tint.opacity` / `shell.glass.tone.*`）/ 弹层深灰（`color.popup.background` × `popup.glass.web.surface.opacity`）+ **单层 135° 方向性描边** | 左上与右下亮 `color.glass.border.highlight`，其余暗 `color.glass.border.shadow`，线宽 `shell.glass.border.width` |
 
 - **层序**：玻璃底材 → 状态层 → 方向性描边。描边层恒位于最上层，高于悬停、按下、展开等状态层；状态层不得覆盖、替换或弱化描边。
 - **三类不得互串**：栏底与边栏内叠色块均无描边；边栏内叠色块不叠加模糊，不套交互玻璃的亮方向性描边；交互玻璃按钮不套栏底的无描边口径。
@@ -118,7 +118,7 @@ Apple 平台直接交由系统控件承担；非 Apple 平台（含脱离原生�
 
 | 区域 / 控件 | 一级：产品设计标准 | 二级：Apple 原生基准（非 Apple / Web 须对齐） | 三级：其他平台差异与取舍 |
 |---|---|---|---|
-| **栏位底材与分隔线** | 分区几何、显隐规则、工具区合并条件与 1pt 唯一外边界线（SHELL-01/12）；栏底色 `color.bar.overlay` × `shell.bar.overlay.opacity`、模糊 `shell.bar.blur.radius` | macOS `NSView.backgroundFilters` 窗口内高斯模糊 + 深灰色层；iOS `SystemMaterialDark` 深色模糊（栏底不含外描边） | Web 用 CSS `backdrop-filter: blur(30px)` + 半透深灰色层（无描边）；不做系统 vibrancy 采样曲线 |
+| **栏位底材与分隔线** | 分区几何、显隐规则、工具区合并条件与 1pt 唯一外边界线（SHELL-01/12）；栏底色 `color.bar.overlay` × `shell.bar.overlay.opacity`、鲜活度 `shell.bar.vibrancy.saturation`、模糊 `shell.bar.blur.radius`（栏边界钳制） | macOS `NSView.backgroundFilters` 栏边界裁剪钳制高斯模糊 + sRGB 单 pass 色彩矩阵；iOS `SystemMaterialDark` 深色模糊（栏边界钳制、不含外描边） | Web 用 CSS `backdrop-filter: blur(30px)` + 半透深灰色层（无描边）；不做系统 vibrancy 采样曲线与元素盒边界钳制 |
 | **窗口标题栏与交通灯** | 悬停热区（50）、标题栏高（32）、行窄宽常驻回退、列布局顶部让位 `shell.filter.leadingInset`（SHELL-02） | macOS `NSWindow` 全尺寸内容视图、`NSVisualEffectView(Titlebar)` 材质、系统交通灯位置与双击偏好 | Web 无窗口装饰/标题栏/交通灯/双击；仅 `platform=mac` 复现交通灯让位几何 |
 | **桌面顶栏筛选与左栏双行胶囊** | 行布局三枚独立 28pt 胶囊（排序/方向/星级+张数）、窄宽 28pt 单行回退、列布局 90×44 双行胶囊；排序/方向按候选集最长文案冻结宽（最小 68pt）；下拉尖角 `dropdown.chevron.size`、`dropdown.chevron.rightInset`、`filter.capsule.chevronGap`，总右预留 26pt 且恒右对齐；菜单结构（快捷区 + 分隔线 + 多选区）与条件张数（FILTER-01/03/04/07/08） | macOS `MacGlassEffectView`（白染全胶囊，圆角 14 / 22）+ `NSPopUpButton` 下拉箭头与展开高亮；整枚独立胶囊响应悬停、按下与菜单展开态 | Web 用简化玻璃胶囊 + `common.chevronDown` 箭头 + DOM 玻璃菜单；不做玻璃高光/折射/按压形变/相邻融合 |
 | **手机 / 极小布局筛选与更多入口** | 竖屏顶行左右两枚 44×44 圆按钮（筛选/更多）；横屏刘海侧 88×44 合体胶囊；仅用图标表达（SHELL-08/09、FILTER-07） | iOS 26/27 `UIGlassEffect` 胶囊；有激活星级筛选时筛选入口呈系统强调色玻璃态（fill + ring）+ 对应筛选图标；合体分段高亮按 4pt 同心内缩为圆/胶囊（`PointerRect.Inset(4,4)`） | Web 极小布局（`<600` 或 `layout=phone`）完整切换为 iOS 形态与强调态；不做折射与触摸放大弹跳 |

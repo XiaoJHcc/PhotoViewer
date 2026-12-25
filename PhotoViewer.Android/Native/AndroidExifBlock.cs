@@ -16,9 +16,9 @@ using PhotoViewer.ViewModels.Main;
 namespace PhotoViewer.Android.Native;
 
 /// <summary>
-/// 栏位背景材质（SHELL-12@android）：API 31 及以上从共享照片层取样（提饱和 → 模糊）再叠
-/// <c>color.bar.overlay@android</c> × <c>shell.bar.overlay.opacity@android</c> 的同一栏底色层；
-/// API 24–30 不取样，只画这层正式色层。产品路径不截屏、不用 <c>PixelCopy</c>、不做离屏拷贝。
+/// 栏位背景材质（SHELL-12@android）：API 31 及以上从共享照片层取样，按 blur → 单 pass 色调矩阵
+/// （合并 <c>shell.bar.vibrancy.saturation</c> 与 <c>color.bar.overlay</c> × <c>shell.bar.overlay.opacity</c>）
+/// 绘制；API 24–30 不取样，只画这层正式色层。产品路径不截屏、不用 <c>PixelCopy</c>、不做离屏拷贝。
 /// </summary>
 internal sealed class AndroidBarScrim : View
 {
@@ -32,7 +32,7 @@ internal sealed class AndroidBarScrim : View
     public AndroidBarScrim(Context context, AndroidPhotoMaterial? material = null) : base(context)
     {
         _material = material;
-        _materialConsumer = material?.CreateConsumer(material.BarToneGamma);
+        _materialConsumer = material?.CreateConsumer();
         ImportantForAccessibility = ImportantForAccessibility.No;
     }
 
@@ -45,7 +45,7 @@ internal sealed class AndroidBarScrim : View
     /// <summary>本视图实际取样的源（验收读取：与根视图照片层同一份 <see cref="IBackdrop"/>；不取样时为 null）。</summary>
     internal IBackdrop? BackdropSourceForChecks => _material?.Source;
 
-    /// <summary>绘制栏底材质：先裁到自身边界，取样后叠色层，save/restore 成对。</summary>
+    /// <summary>绘制栏底材质：先裁到自身边界；API 31+ 单 pass 材质已含栏底色，API 24–30 或未取样时回退铺正式色层。</summary>
     /// <param name="canvas">画布。</param>
     protected override void OnDraw(Canvas canvas)
     {
@@ -55,8 +55,8 @@ internal sealed class AndroidBarScrim : View
         try
         {
             canvas.ClipRect(0, 0, Width, Height);
-            _materialConsumer?.Draw(canvas, BackdropDrawContext.ForView(this, _location));
-            canvas.DrawColor(AndroidUiTheme.BarOverlay);
+            if (!(_materialConsumer?.Draw(canvas, BackdropDrawContext.ForView(this, _location)) ?? false))
+                canvas.DrawColor(AndroidUiTheme.BarOverlay);
         }
         finally
         {
@@ -198,7 +198,7 @@ internal sealed class AndroidExifBlock : View
 
         if (_materialConsumer is null && _material is { } material)
         {
-            _materialConsumer = material.CreateConsumer(material.BarToneGamma);
+            _materialConsumer = material.CreateConsumer();
         }
     }
 
@@ -287,8 +287,8 @@ internal sealed class AndroidExifBlock : View
         try
         {
             canvas.ClipPath(_materialClip);
-            _materialConsumer?.Draw(canvas, BackdropDrawContext.ForView(this, _location));
-            canvas.DrawColor(AndroidUiTheme.BarOverlay);
+            if (!(_materialConsumer?.Draw(canvas, BackdropDrawContext.ForView(this, _location)) ?? false))
+                canvas.DrawColor(AndroidUiTheme.BarOverlay);
         }
         finally
         {

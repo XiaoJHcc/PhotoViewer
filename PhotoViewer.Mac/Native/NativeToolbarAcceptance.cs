@@ -299,7 +299,7 @@ internal static class NativeToolbarAcceptance
                         || ratingControl.ContentView is not { } content)
                         throw new InvalidOperationException("评分控件外框未使用系统玻璃胶囊");
                     RequireColor(ratingControl.TintColor, MacDesignColors.Argb(
-                        DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityMac), "评分胶囊玻璃染色");
+                        DesignTokens.ColorToolbarButtonTintMac, DesignTokens.ShellGlassButtonTintOpacityMac), "评分胶囊玻璃染色");
                     double cross = horizontal ? (double)control.Bounds.Height : (double)control.Bounds.Width;
                     foreach (var button in bar.Ratings)
                     {
@@ -329,7 +329,7 @@ internal static class NativeToolbarAcceptance
                             || !command.ShowsBorderOnlyWhileMouseInside)
                             throw new InvalidOperationException($"组 {groupIndex} 命令 {index} 未使用原生玻璃视图与圆钮");
                         RequireColor(glass.TintColor, MacDesignColors.Argb(
-                            DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityMac),
+                            DesignTokens.ColorToolbarButtonTintMac, DesignTokens.ShellGlassButtonTintOpacityMac),
                             $"组 {groupIndex} 命令 {index} 玻璃染色");
                     }
                     break;
@@ -502,7 +502,7 @@ internal static class NativeToolbarAcceptance
                 || glass.ContentView is not { } content)
                 throw new InvalidOperationException("展开评分外框未使用系统玻璃胶囊");
             RequireColor(glass.TintColor, MacDesignColors.Argb(
-                DesignTokens.ColorToolbarButtonTint, DesignTokens.ShellGlassButtonTintOpacityMac), "窄窗口评分胶囊玻璃染色");
+                DesignTokens.ColorToolbarButtonTintMac, DesignTokens.ShellGlassButtonTintOpacityMac), "窄窗口评分胶囊玻璃染色");
             if (bar.Ratings.Count != 6 || bar.Ratings.Any(button => button.Hidden) || content.Subviews.Length != 6)
                 throw new InvalidOperationException("窄窗口未完整显示六个评分槽位");
             foreach (var button in bar.Ratings)

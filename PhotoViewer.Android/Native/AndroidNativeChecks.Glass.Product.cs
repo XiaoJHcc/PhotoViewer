@@ -78,19 +78,15 @@ internal static partial class AndroidNativeChecks
 
     /// <summary>
     /// 栏底色层的合成参数：不透明度与透射率取 <see cref="ExpectedBarOverlay"/> 的实际 alpha
-    /// （即 <c>color.bar.overlay@android</c> × <c>shell.bar.overlay.opacity@android</c>），色层亮度取它的 RGB。
+    /// （即 <c>color.bar.overlay</c> × <c>shell.bar.overlay.opacity</c>），色层亮度取它的 RGB。
     /// 黑白衬底的期望亮度与最小变化量全部由这一份推导，不另编一套颜色。
     /// </summary>
     private readonly record struct GlassTint(
-        double Opacity, double Transmission, double Luma, double Gamma = 1)
+        double Opacity, double Transmission, double Luma)
     {
         /// <summary>该色层压在给定衬底亮度上的期望亮度（8 位口径）。</summary>
         /// <param name="sourceLuma">衬底亮度（0–255）。</param>
-        internal double Over(double sourceLuma)
-        {
-            double controlled = 255 * Math.Pow(Math.Clamp(sourceLuma, 0, 255) / 255, Gamma);
-            return Transmission * controlled + Opacity * Luma;
-        }
+        internal double Over(double sourceLuma) => Transmission * Math.Clamp(sourceLuma, 0, 255) + Opacity * Luma;
 
         /// <summary>该色层下纯黑→纯白衬底的亮度变化。</summary>
         internal double SwatchDelta => Over(255) - Over(0);
@@ -102,7 +98,7 @@ internal static partial class AndroidNativeChecks
     /// <summary>按令牌颜色与不透明度合成色层，并拆成可推导阈值的形式（与产品实现同源，但独立计算）。</summary>
     /// <param name="argb">令牌颜色。</param>
     /// <param name="opacity">令牌不透明度；null 表示直接用颜色自带 alpha。</param>
-    private static GlassTint GlassTintOf(uint argb, double? opacity = null, double gamma = 1)
+    private static GlassTint GlassTintOf(uint argb, double? opacity = null)
     {
         int alpha = opacity is { } value
             ? Math.Clamp((int)Math.Round(255 * value), 0, 255)
@@ -110,15 +106,12 @@ internal static partial class AndroidNativeChecks
         var color = Color.Argb(alpha, (int)((argb >> 16) & 0xFF), (int)((argb >> 8) & 0xFF),
             (int)(argb & 0xFF))!;
         double opacity01 = color.A / 255.0;
-        return new GlassTint(opacity01, 1 - opacity01, GlassLuma(color.R, color.G, color.B), gamma);
+        return new GlassTint(opacity01, 1 - opacity01, GlassLuma(color.R, color.G, color.B));
     }
 
-    /// <summary>栏底色层（<c>color.bar.overlay@android</c> × <c>shell.bar.overlay.opacity@android</c>）。</summary>
-    private static GlassTint GlassBarOverlayTint(bool applyToneMapping = false)
-        => GlassTintOf(DesignTokens.ColorBarOverlayAndroid, DesignTokens.ShellBarOverlayOpacityAndroid,
-            applyToneMapping || OperatingSystem.IsAndroidVersionAtLeast(33)
-                ? DesignTokens.ShellGlassAndroidBarToneGamma
-                : 1);
+    /// <summary>栏底色层（<c>color.bar.overlay</c> × <c>shell.bar.overlay.opacity</c>）。</summary>
+    private static GlassTint GlassBarOverlayTint()
+        => GlassTintOf(DesignTokens.ColorBarOverlay, DesignTokens.ShellBarOverlayOpacity);
 
     /// <summary>合成图案种类（全部为整幅铺开，物理 100% 下像素与源 1:1）。</summary>
     private enum GlassProductPattern
@@ -207,12 +200,13 @@ internal static partial class AndroidNativeChecks
             await CheckGlassButtonSwatchesAsync(root);
             await CheckGlassPopupReopenAsync(root);
 
+            var barTint = GlassBarOverlayTint();
             GlassHostNote("三色衬底实测（sRGB 8 位亮度均值，供 platforms.md SHELL-12@android 校准；不改令牌）："
                 + $"栏底 黑={GlassProductLuma(_glassBarDarkLuma)} 灰={GlassProductLuma(_glassBarGrayLuma)}"
                 + $" 白={GlassProductLuma(_glassBarBrightLuma)}；"
                 + $"按钮 黑={GlassProductLuma(_glassButtonDarkLuma)} 灰={GlassProductLuma(_glassButtonGrayLuma)}"
                 + $" 白={GlassProductLuma(_glassButtonBrightLuma)}"
-                + "（令牌推导期望：栏底 30.1/64.0/83.0）");
+                + $"（令牌推导期望：栏底 {barTint.Over(0):F1}/{barTint.Over(128):F1}/{barTint.Over(255):F1}）");
 
             Check("glass 产品 未改写预算读数委托与表面色域（只用现有主图宿主）",
                 ReferenceEquals(AndroidMemoryBudgetProvider.ExternalFootprint, footprintBefore)
@@ -318,15 +312,14 @@ internal static partial class AndroidNativeChecks
             badSource.Count == 0
                 ? $"栏底={root.BarScrimsForChecks.Count} tier={BackdropCapabilities.Tier}"
                 : "不一致：" + string.Join(",", badSource));
-        Check("glass 产品 6 个栏底色层取 color.bar.overlay/opacity@android", badColor.Count == 0,
+        Check("glass 产品 6 个栏底色层取 color.bar.overlay/opacity", badColor.Count == 0,
             badColor.Count == 0 ? $"期望={expectedOverlay}" : "不一致：" + string.Join(",", badColor));
 
-        Check("glass 产品 配方取令牌（colorControls / gamma / 模糊半径）",
-            Math.Abs(material.VibrancySaturation - DesignTokens.ShellGlassAndroidBarVibrancySaturation) < 1e-6
-                && Math.Abs(material.BarToneGamma - DesignTokens.ShellGlassAndroidBarToneGamma) < 1e-6
-                && Math.Abs(material.BlurRadiusDp - DesignTokens.ShellBarBlurRadiusAndroid) < 1e-6,
-            $"实测 饱和度={material.VibrancySaturation} gamma={material.BarToneGamma}"
-                + $" 半径={material.BlurRadiusDp}dp（顺序：ColorControls → gamma → Blur）");
+        Check("glass 产品 配方取令牌（饱和 / 模糊半径）",
+            Math.Abs(material.VibrancySaturation - DesignTokens.ShellBarVibrancySaturation) < 1e-6
+                && Math.Abs(material.BlurRadiusDp - DesignTokens.ShellBarBlurRadius) < 1e-6,
+            $"实测 饱和度={material.VibrancySaturation} 半径={material.BlurRadiusDp}dp"
+                + "（顺序：Blur → 单 pass 色调矩阵）");
 
         CheckGlassExifStructure(root, real);
     }
@@ -358,7 +351,9 @@ internal static partial class AndroidNativeChecks
         float blur = (float)DesignTokens.ShellGlassAndroidButtonBlurRadius;
         float lensHeight = (float)DesignTokens.ShellGlassAndroidButtonLensHeight;
         float lensAmount = (float)DesignTokens.ShellGlassAndroidButtonLensAmount;
-        float vibrancy = (float)DesignTokens.ShellGlassAndroidButtonVibrancySaturation;
+        float vibrancy = BackdropCapabilities.Tier == BackdropTier.Full && OperatingSystem.IsAndroidVersionAtLeast(33)
+            ? (float)DesignTokens.ShellGlassToneSaturation
+            : (float)DesignTokens.ShellGlassButtonVibrancySaturationAndroid;
         float density = (float)AndroidUiTheme.Density(root.Context!);
         foreach (var snapshot in visible)
         {
@@ -1317,7 +1312,7 @@ internal static partial class AndroidNativeChecks
                 : default;
             // 直通时栏底振幅 = 透射率 × 栏外振幅；被低通掉会掉到接近 0。
             // 上下界同时卡住：低于下限说明高频没了（伪造模糊），高于上限说明色层没铺（或没按令牌合成）。
-            var tint = GlassBarOverlayTint(applyToneMapping: false);
+            var tint = GlassBarOverlayTint();
             double expected = tint.Transmission * (controlProfile.HasSamples ? controlProfile.Amplitude : 255);
             double lower = expected * 0.6;
             double upper = expected * 1.5 + GlassProductLumaTolerance;

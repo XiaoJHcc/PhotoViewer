@@ -28,7 +28,7 @@ Android 原生壳属 **B4 层**原生宿主：`TextureView` + EGL14/GLES 主图�
 | [MainScreenLayout](Native/AndroidMainScreenLayout.cs) · [ScreenForm](Native/AndroidScreenForm.cs) | Insets/安全区派生与形态判定输入。 |
 | [GlassButton](Native/AndroidGlassButton.cs) · [RatingControl](Native/AndroidRatingControl.cs) · [ExifBlock](Native/AndroidExifBlock.cs) | 手机栏底（`AndroidBarScrim`）与玻璃按钮/合体、星级控件、EXIF 锚点。 |
 | [ShellPreferences](Native/AndroidShellPreferences.cs) · [AppCapabilities](Native/AndroidAppCapabilities.cs) | 栏位显隐偏好与 edition 能力常量。 |
-| [GammaToneMapping](Native/AndroidGammaToneMapping.cs) · [UploadStats](Native/AndroidUploadStats.cs) · [ProcessMemory](Native/AndroidProcessMemory.cs) | 栏底 API 33 gamma 与上传/内存读数。 |
+| [MaterialTone](Native/AndroidMaterialTone.cs) · [UploadStats](Native/AndroidUploadStats.cs) · [ProcessMemory](Native/AndroidProcessMemory.cs) | 栏底单 pass 色彩矩阵、交互玻璃 AGSL 色调辅助与上传/内存读数。 |
 | [PhotoViewer.Android.csproj](PhotoViewer.Android.csproj) · [AndroidManifest.xml](Properties/AndroidManifest.xml) | edition 校验、资产映射与清单。 |
 
 ### Native/ 控件、材质、设置与工具

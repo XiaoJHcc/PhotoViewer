@@ -388,9 +388,10 @@ internal static class WindowsGlassHighlightCache
 
 /// <summary>
 /// 交互玻璃画刷（TOOLBAR-10、SHELL-12 的液态玻璃材质）：官方 Win2D 合成效果链把背板
-/// 先提饱和、再高斯模糊、叠半透明染色，最后用 <c>ArithmeticCompositeEffect</c> 把预乘高光环
+/// 先高斯模糊，再经单 pass 无中间钳制 Rec.709 色彩矩阵合成常态底材，叠状态叠加色，
+/// 最后用 <c>ArithmeticCompositeEffect</c> 把预乘高光环
 /// 以 <c>Plus</c> 加色叠上去。背板通过 <c>CompositionBackdropBrush</c> 取样栏底合成内容。
-/// 染色色随悬停/按下/勾选平滑过渡，高光环按控件物理几何缓存复用。
+/// 状态叠加色随悬停/按下/勾选平滑过渡，高光环按控件物理几何缓存复用。
 /// </summary>
 internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
 {
@@ -403,10 +404,10 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     private static readonly List<FactoryEntry> Factories = new(4);
     private static readonly UISettings UiSettings = new();
 
-    private Color _tintColor = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
+    private Color _tintColor = Color.FromArgb(0, 0, 0, 0);
     private WindowsGlassHighlightVariant _highlightVariant = WindowsGlassHighlightVariant.Neutral;
     private float _blurAmount = 10f;
-    private float _saturation = 1.45f;
+    private float _saturation = (float)DesignTokens.ShellGlassButtonVibrancySaturation;
 
     private CompositionEffectBrush? _effectBrush;
     private CompositionBackdropBrush? _backdropBrush;
@@ -417,7 +418,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     private double _cornerRadiusDip;
     private double _rasterizationScale = 1;
 
-    /// <summary>染色色；已连接时同步效果画刷，未连接时只记录待连接值。</summary>
+    /// <summary>状态叠加色；已连接时同步效果画刷，未连接时只记录待连接值。</summary>
     internal Color TintColor
     {
         get => _tintColor;
@@ -452,7 +453,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
         }
     }
 
-    /// <summary>背板饱和度，默认 1.45。</summary>
+    /// <summary>背板饱和度，默认取 <see cref="DesignTokens.ShellGlassButtonVibrancySaturation"/>（TOOLBAR-10）。</summary>
     internal float Saturation
     {
         get => _saturation;
@@ -476,15 +477,15 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     internal bool IsConnected => _effectBrush is not null;
 
     /// <summary>
-    /// 设置染色色。已连接时按需播放 90ms 颜色过渡，否则直接写入效果属性；
-    /// 未连接（元素尚未进入可视树）时只记录，连接时使用。
+    /// 设置状态叠加色。已连接时按需播放 90ms 颜色过渡，否则直接写入效果属性；
+    /// 未连接（元素尚未进入可视树）时只记录，连接时使用。常态透明叠色时回退纯色取中性灰底材。
     /// </summary>
-    /// <param name="color">目标染色色（可半透明）。</param>
+    /// <param name="color">目标状态叠加色（可半透明；全透明表示不叠状态层）。</param>
     /// <param name="animate">是否播放过渡（系统关闭动画时自动改为直写）。</param>
     internal void SetTintColor(Color color, bool animate = false)
     {
         _tintColor = color;
-        FallbackColor = color;
+        FallbackColor = ResolveFallbackColor(color);
         if (_effectBrush is not { } effectBrush)
         {
             return;
@@ -557,6 +558,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     protected override void OnConnected()
     {
         Compositor? compositor = null;
+        FallbackColor = ResolveFallbackColor(_tintColor);
         try
         {
             compositor = CompositionTarget.GetCompositorForCurrentThread();
@@ -579,7 +581,6 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
             effectBrush.SetSourceParameter("Highlight", _highlightBrush);
             effectBrush.Properties.InsertColor("Tint.Color", _tintColor);
             _effectBrush = effectBrush;
-            FallbackColor = _tintColor;
             CompositionBrush = effectBrush;
         }
         catch (Exception ex)
@@ -594,7 +595,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
 
             try
             {
-                CompositionBrush = compositor.CreateColorBrush(_tintColor);
+                CompositionBrush = compositor.CreateColorBrush(FallbackColor);
             }
             catch (Exception fallbackError)
             {
@@ -664,7 +665,8 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     }
 
     /// <summary>
-    /// 官方 Win2D 合成效果链：背板 → 提饱和 → 高斯模糊 → 染色 SourceOver → 高光算术加色。
+    /// 官方 Win2D 合成效果链：背板 → 高斯模糊 → 单 pass 色彩矩阵（饱和度与中性灰底材合并，
+    /// TOOLBAR-10）→ 状态叠色 SourceOver → 高光算术加色。
     /// 只使用 <c>CompositionEffectSourceParameter</c> 暴露背板与高光两个源。
     /// </summary>
     /// <returns>可交给 <c>CompositionEffectFactory</c> 的效果图。</returns>
@@ -672,19 +674,21 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
     {
         var backdrop = new CompositionEffectSourceParameter("Backdrop");
         var highlight = new CompositionEffectSourceParameter("Highlight");
-        var vibrance = new SaturationEffect
-        {
-            Name = "Vibrancy",
-            Source = backdrop,
-            Saturation = _saturation,
-        };
         var blur = new GaussianBlurEffect
         {
             Name = "Blur",
-            Source = vibrance,
+            Source = backdrop,
             BlurAmount = _blurAmount,
             BorderMode = EffectBorderMode.Hard,
             Optimization = EffectOptimization.Balanced,
+        };
+        var toned = new ColorMatrixEffect
+        {
+            Name = "Tone",
+            Source = blur,
+            ClampOutput = true,
+            AlphaMode = CanvasAlphaMode.Premultiplied,
+            ColorMatrix = BuildToneMatrix(),
         };
         var tinted = new CompositeEffect
         {
@@ -692,7 +696,7 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
             Mode = CanvasComposite.SourceOver,
             Sources =
             {
-                blur,
+                toned,
                 new ColorSourceEffect { Name = "Tint", Color = _tintColor },
             },
         };
@@ -708,6 +712,62 @@ internal sealed partial class WindowsGlassBrush : XamlCompositionBrushBase
             Source2 = highlight,
         };
     }
+
+    /// <summary>
+    /// TOOLBAR-10：单 pass 无中间钳制 Rec.709 色彩矩阵，把鲜活度饱和度与
+    /// <c>color.toolbar.button.tint@windows</c> × <c>shell.glass.button.tint.opacity@windows</c>
+    /// 合并为常态玻璃底材。Win2D <c>Matrix5x4</c> 偏移量以 0–1 为单位，每列为对应输出通道。
+    /// </summary>
+    /// <returns>色彩矩阵。</returns>
+    private Matrix5x4 BuildToneMatrix()
+    {
+        const float rw = 0.2126f;
+        const float gw = 0.7152f;
+        const float bw = 0.0722f;
+        float sat = _saturation;
+        float opacity = (float)DesignTokens.ShellGlassButtonTintOpacityWindows;
+        float invAlpha = 1f - opacity;
+        float kDiag = invAlpha * sat;
+        float kLum = invAlpha * (1f - sat);
+        uint tint = DesignTokens.ColorToolbarButtonTintWindows;
+        float biasR = opacity * (((tint >> 16) & 0xFFu) / 255f);
+        float biasG = opacity * (((tint >> 8) & 0xFFu) / 255f);
+        float biasB = opacity * ((tint & 0xFFu) / 255f);
+        return new Matrix5x4
+        {
+            M11 = kDiag + (kLum * rw),
+            M12 = kLum * rw,
+            M13 = kLum * rw,
+            M14 = 0f,
+            M21 = kLum * gw,
+            M22 = kDiag + (kLum * gw),
+            M23 = kLum * gw,
+            M24 = 0f,
+            M31 = kLum * bw,
+            M32 = kLum * bw,
+            M33 = kDiag + (kLum * bw),
+            M34 = 0f,
+            M41 = 0f,
+            M42 = 0f,
+            M43 = 0f,
+            M44 = 1f,
+            M51 = biasR,
+            M52 = biasG,
+            M53 = biasB,
+            M54 = 0f,
+        };
+    }
+
+    /// <summary>
+    /// TOOLBAR-10：全透明状态叠色时回退纯色取单 pass 矩阵的中性灰底材，否则取当前状态叠加色。
+    /// </summary>
+    /// <param name="tintColor">状态叠加色。</param>
+    /// <returns>软件回退纯色。</returns>
+    private static Color ResolveFallbackColor(Color tintColor)
+        => tintColor.A == 0
+            ? WindowsLayout.Token(DesignTokens.ColorToolbarButtonTintWindows,
+                DesignTokens.ShellGlassButtonTintOpacityWindows)
+            : tintColor;
 
     /// <summary>
     /// 按当前几何向高光缓存要表面；几何尚未布局时返回 1×1 透明占位。
