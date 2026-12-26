@@ -8,6 +8,7 @@ using Android.App;
 using Android.Content;
 using Android.OS;
 using Android.Views;
+using Microsoft.Extensions.Logging;
 #if PHOTOVIEWER_DINO
 using Microsoft.ML.OnnxRuntime;
 #endif
@@ -39,6 +40,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 public static class AndroidNativeShell
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNativeShell));
+
     private static bool _initialized;
     private static MainViewModel? _main;
     private static OpenRequestChannel? _openRequests;
@@ -74,8 +77,8 @@ public static class AndroidNativeShell
     {
         bool changed = ApplicationActivityGate.SetActive(active);
         if (changed)
-            Console.WriteLine($"[Native] 应用活跃状态：active={active}"
-                + $" replan={BitmapPrefetcher.ForegroundReplanCount} suspended={BitmapPrefetcher.SuspendedScheduleCount}");
+            Logger.LogInformation("[Native] 应用活跃状态 (active={Active}, replan={Replan}, suspended={Suspended})",
+                active, BitmapPrefetcher.ForegroundReplanCount, BitmapPrefetcher.SuspendedScheduleCount);
         return changed;
     }
 
@@ -110,7 +113,9 @@ public static class AndroidNativeShell
         if (command == null || !InputCommandMap.IsCommandKnown(command)) return false;
         // INPUT-05：不可重复的命令按住只执行一次；已消费的重复事件不再交回系统。
         if (repeated && !InputCommandMap.IsRepeatable(command)) return true;
-        Console.WriteLine($"[Native] 键盘命令：{keyCode} → {command}{(repeated ? "（重复）" : "")}");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("[Native] 键盘命令 (key={KeyCode}, command={Command}, repeated={Repeated})",
+                keyCode, command, repeated);
         _root.Execute(command);
         return true;
     }
@@ -224,7 +229,7 @@ public static class AndroidNativeShell
         _toolsPresenter = new AndroidToolsPresenter(activity, main);
         NativeWindowPresenter.Initialize(new AndroidNativeWindowPresenter(activity, _settingsPresenter!, _toolsPresenter, main.Tools));
 
-        Console.WriteLine($"[Native] Android 原生壳就绪；intent action={intent?.Action}");
+        Logger.LogInformation("[Native] Android 原生壳就绪 (action={Action})", intent?.Action);
         _root?.Dispose();
         _root = new AndroidNativeRootView(activity, main, session);
 
@@ -289,9 +294,9 @@ public static class AndroidNativeShell
         StressFlipDriver.TextureHitCountProvider = static () => AndroidUploadStats.HitCount;
         // 自动化压测：一轮翻完就结束进程，否则 Activity/隔离库留在前台，下一轮无法从干净进程起跑。
         StressFlipDriver.Completed = () => ExitShell(activity, "压测完成");
-        Console.WriteLine($"[Native] 压测启动：{StressFlipDriver.PendingFolderPath} flips={StressFlipDriver.MaxFlips}"
-            + $" mode={StressFlipDriver.Mode.ToString().ToLowerInvariant()}"
-            + $" seed={StressFlipDriver.Seed} thinkMs={StressFlipDriver.ThinkMs}");
+        Logger.LogInformation("[Native] 压测启动 (folder={Folder}, flips={Flips}, mode={Mode}, seed={Seed}, thinkMs={ThinkMs})",
+            StressFlipDriver.PendingFolderPath, StressFlipDriver.MaxFlips, StressFlipDriver.Mode,
+            StressFlipDriver.Seed, StressFlipDriver.ThinkMs);
         StressFlipDriver.MaybeStart(main, session);
     }
 #endif
@@ -313,14 +318,22 @@ public static class AndroidNativeShell
         // 默认视口长边 ×2；验收可用 --ei pv-perf-probe-target 指定别的代理目标
         var proxyLongEdge = targetOverride > 0 ? targetOverride : Math.Max(displayLongEdge * 2, 1);
         var decoder = _presentationDecoder ?? new AndroidPresentationDecoder();
-        Console.WriteLine($"[PerfProbe] start {folder} -> {reportPath} T={proxyLongEdge}"
-            + $" display={metrics?.WidthPixels}x{metrics?.HeightPixels}");
+        Logger.LogInformation("[PerfProbe] start (folder={Folder}, report={ReportPath}, target={TargetLongEdge}, display={Width}x{Height})",
+            folder, reportPath, proxyLongEdge, metrics?.WidthPixels, metrics?.HeightPixels);
         AndroidPerfProbe.RunAsync(folder, reportPath, decoder, proxyLongEdge).ContinueWith(task =>
         {
             if (task.IsFaulted)
-                Console.Error.WriteLine($"[PerfProbe] 失败：{task.Exception?.GetBaseException()}");
+            {
+                var failure = task.Exception?.GetBaseException();
+                if (failure != null)
+                    Logger.LogError(failure, "[PerfProbe] 失败 (hr={HResult})", failure.HResult);
+                else
+                    Logger.LogError("[PerfProbe] 失败");
+            }
             else
-                Console.WriteLine($"[PerfProbe] done {reportPath}");
+            {
+                Logger.LogInformation("[PerfProbe] done (report={ReportPath})", reportPath);
+            }
             ExitShell(activity, "性能探针完成");
         }, TaskScheduler.Default);
         return new View(activity);
@@ -332,12 +345,12 @@ public static class AndroidNativeShell
     /// <param name="reason">日志用原因。</param>
     internal static void ExitShell(Activity activity, string reason)
     {
-        Console.WriteLine($"[Native] {reason}，结束进程");
+        Logger.LogInformation("[Native] 结束进程 (reason={Reason})", reason);
         var handler = new Handler(Looper.MainLooper!);
         handler.Post(() =>
         {
             try { activity.FinishAndRemoveTask(); }
-            catch (Exception exception) { Console.Error.WriteLine($"[Native] Activity 结束失败：{exception.Message}"); }
+            catch (Exception exception) { Logger.LogWarning(exception, "[Native] Activity 结束失败 (hr={HResult})", exception.HResult); }
             handler.PostDelayed(() => global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid()), 200);
         });
     }
@@ -359,8 +372,7 @@ public static class AndroidNativeShell
         ApplicationActivityGate.SetActive(false);
         DiskWriteTracker.StopAcceptingNew();
         if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
-            Console.Error.WriteLine(
-                $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+            Logger.LogWarning("[Native] 退出等待写盘超时，放行 (active={Active})", DiskWriteTracker.ActiveCount);
 
         // APP-06：先释放展示会话，再释放根视图与主视图模型。
         session?.Dispose();
@@ -373,7 +385,7 @@ public static class AndroidNativeShell
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine("[Native] 退出保存设置失败：" + exception);
+            Logger.LogError(exception, "[Native] 退出保存设置失败 (hr={HResult})", exception.HResult);
         }
 
         DecodeScheduler.Shutdown();
@@ -421,7 +433,7 @@ public static class AndroidNativeShell
         }
 
         _main = new MainViewModel(settingsRepository, viewState, _openRequests, storageAccess);
-        Console.WriteLine("[Native] 共享 MainViewModel 就绪");
+        Logger.LogInformation("[Native] 共享 MainViewModel 就绪");
     }
 
     /// <summary>
@@ -444,11 +456,11 @@ public static class AndroidNativeShell
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 设置仓库初始化失败：{exception}");
+            Logger.LogError(exception, "[Native] 设置仓库初始化失败 (hr={HResult})", exception.HResult);
         }
 
-        Console.WriteLine($"[Native] 设置仓库就绪：{repository.LoadOutcome} canCommit={repository.CanCommit}"
-            + (repository.LastLoadError is { } error ? $" error={error}" : string.Empty));
+        Logger.LogInformation("[Native] 设置仓库就绪 (outcome={LoadOutcome}, canCommit={CanCommit}, lastError={LastLoadError})",
+            repository.LoadOutcome, repository.CanCommit, repository.LastLoadError);
         return repository;
     }
 
@@ -486,7 +498,7 @@ public static class AndroidNativeShell
 #if PHOTOVIEWER_DINO
         using (var model = AppResources.OpenAsset(PhotoViewer.Core.AI.DinoModelResources.ModelAssetPath))
         {
-            Console.WriteLine($"[Native] DINO 模型资源={(model != null ? "ok" : "missing")}");
+            Logger.LogInformation("[Native] DINO 模型资源 (available={Available})", model != null);
         }
 #endif
         ConfigureHeifFastDecoder();
@@ -510,7 +522,8 @@ public static class AndroidNativeShell
         DinoFeatureExtractor.ConfigureSession(options => options.AppendExecutionProvider_Nnapi());
         AppBootstrap.RegisterInferenceAccelerator(new InferenceAcceleration("NNAPI"));
 #endif
-        Console.WriteLine($"[Native] 平台门面就绪（dispatcher/heif/decode/budget/governor/storage/settings，edition={AndroidAppCapabilities.EditionName}）");
+        Logger.LogInformation("[Native] 平台门面就绪 (edition={Edition}, dino={Dino})",
+            AndroidAppCapabilities.EditionName, AndroidAppCapabilities.HasDino);
     }
 
     /// <summary>
@@ -529,7 +542,7 @@ public static class AndroidNativeShell
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] pvhevc 加载失败（{exception.GetType().Name}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] pvhevc 加载失败 (hr={HResult})", exception.HResult);
         }
 
         long budget = new AndroidMemoryBudgetProvider().GetBudgetBytes();
@@ -549,9 +562,9 @@ public static class AndroidNativeShell
         });
         var hardwareHevc = new AndroidHardwareHevcDecoder();
         FastHeifDecoder.ConfigureHardwareDecoder(hardwareHevc);
-        Console.WriteLine($"[Native] HEIF 快速解码 pvhevc={(handle != IntPtr.Zero ? "ok" : "不可用")}"
-            + $" hw={hardwareHevc.DescribeSupport()}"
-            + $" contexts={contexts}+2 images={maxImages} yuvThreads={YuvImageConverter.MaxDegreeOfParallelism} budget={budget >> 20}MB");
+        Logger.LogInformation("[Native] HEIF 快速解码 (pvhevc={Pvhevc}, hw={Hardware}, contexts={Contexts}, images={Images}, yuvThreads={YuvThreads}, budgetMb={BudgetMb})",
+            handle != IntPtr.Zero, hardwareHevc.DescribeSupport(), contexts, maxImages,
+            YuvImageConverter.MaxDegreeOfParallelism, budget >> 20);
     }
 
     /// <summary>
@@ -562,7 +575,14 @@ public static class AndroidNativeShell
     public static void HandleIntent(Intent? intent)
     {
         _ = HandleIntentAsync(intent).ContinueWith(
-            completed => Console.Error.WriteLine($"[Native] 外部打开请求失败：{completed.Exception?.GetBaseException()}"),
+            completed =>
+            {
+                var failure = completed.Exception?.GetBaseException();
+                if (failure != null)
+                    Logger.LogError(failure, "[Native] 外部打开请求失败 (hr={HResult})", failure.HResult);
+                else
+                    Logger.LogError("[Native] 外部打开请求失败");
+            },
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
@@ -594,11 +614,11 @@ public static class AndroidNativeShell
                     : new AndroidFileRef(openPath);
                 if (seen.Add(root.StorageId.Value)) items.Add(root);
                 automation = true;
-                Console.WriteLine($"[Native] pv-open：{openPath}");
+                Logger.LogInformation("[Native] pv-open (path={Path})", openPath);
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine($"[Native] pv-open 失败：{exception.Message}");
+                Logger.LogWarning(exception, "[Native] pv-open 失败 (hr={HResult})", exception.HResult);
             }
         }
 #endif
@@ -614,7 +634,7 @@ public static class AndroidNativeShell
                 }
                 catch (Exception exception)
                 {
-                    Console.Error.WriteLine($"[Native] 外部打开 Uri 解析失败：{exception.Message}");
+                    Logger.LogWarning(exception, "[Native] 外部打开 Uri 解析失败 (hr={HResult})", exception.HResult);
                 }
             }
         }
@@ -650,7 +670,7 @@ public static class AndroidNativeShell
         {
             string? local = uri.Path;
             if (string.IsNullOrEmpty(local)) return null;
-            Console.WriteLine($"[Native] 外部打开本地路径：{local}");
+            Logger.LogInformation("[Native] 外部打开本地路径 (path={Path})", local);
             return new AndroidFileRef(local);
         }
 
@@ -665,14 +685,14 @@ public static class AndroidNativeShell
     {
         if (intent.GetBooleanExtra("pv-settings", false))
         {
-            Console.WriteLine("[Native] pv-settings：启动后打开设置 sheet（验收）");
+            Logger.LogInformation("[Native] pv-settings：启动后打开设置 sheet（验收）");
             UiDispatcher.Post(() => main.OpenSettingWindow());
         }
         // 验收：设置 sheet 直接落到指定分类页（真机禁用输入注入时用于核对提示行）。
         var settingsPage = intent.GetStringExtra("pv-settings-page");
         if (!string.IsNullOrWhiteSpace(settingsPage))
         {
-            Console.WriteLine($"[Native] pv-settings-page：{settingsPage}");
+            Logger.LogInformation("[Native] pv-settings-page (page={Page})", settingsPage);
             new Handler(Looper.MainLooper!).PostDelayed(
                 () => AndroidNativeSettingsPresenter.CurrentSheet?.ShowPageForChecks(settingsPage), 700);
         }
@@ -708,7 +728,7 @@ public static class AndroidNativeShell
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 启动路径解析失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 启动路径解析失败 (hr={HResult})", exception.HResult);
             return null;
         }
         return path;

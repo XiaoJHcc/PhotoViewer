@@ -7,8 +7,10 @@ using Android.Graphics;
 using Android.Opengl;
 using Android.Views;
 using Java.Nio;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 
@@ -16,6 +18,8 @@ namespace PhotoViewer.Android.Native;
 
 internal sealed class AndroidPhotoRenderer : IDisposable
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidPhotoRenderer));
+
     private const int EglGlColorspaceKhr = 0x309D;
     private const int EglGlColorspaceSrgbKhr = 0x3089;
     private const int EglGlColorspaceDisplayP3Ext = 0x3363;
@@ -243,7 +247,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             try { BindOutput(); }
             catch (InvalidOperationException exception) when (_surfaceP3)
             {
-                Console.WriteLine($"[Native] P3 输出无法确认，回退 sRGB：{exception.Message}");
+                Logger.LogWarning(exception, "[Native] P3 输出无法确认，回退 sRGB (hr={HResult})", exception.HResult);
                 EGL14.EglMakeCurrent(display, EGL14.EglNoSurface, EGL14.EglNoSurface, EGL14.EglNoContext);
                 if (_surface != null && _surface != EGL14.EglNoSurface) EGL14.EglDestroySurface(display, _surface);
                 _surface = CreateWindowSurface(surface, allowP3: false, allowPassthrough: false);
@@ -251,8 +255,9 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             }
             AndroidDisplayCapabilities.SurfaceIsP3 = _surfaceP3;
             BuildProgram();
-            Console.WriteLine($"[Native] EGL 就绪：GLES={GLES20.GlGetString(GLES20.GlVersion)}，P3表面={_surfaceP3}，"
-                + $"colorspace=0x{SurfaceColorspace:X} framebuffer=0x{FramebufferEncoding:X}，density={density:0.###}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] EGL 就绪 (glVersion={GlVersion}, p3={P3Surface}, colorspace=0x{Colorspace:X}, framebuffer=0x{Framebuffer:X}, density={Density})",
+                    GLES20.GlGetString(GLES20.GlVersion), _surfaceP3, SurfaceColorspace, FramebufferEncoding, density);
 
             void BindOutput()
             {
@@ -310,7 +315,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             var candidate = EGL14.EglCreateWindowSurface(_display, _config, surface,
                 [EglGlColorspaceKhr, colorspace, EglNone], 0);
             if (candidate != null && candidate != EGL14.EglNoSurface) return candidate;
-            Console.WriteLine($"[Native] EGL 色彩空间 0x{colorspace:X} 被拒绝，尝试下一输出（0x{EGL14.EglGetError():X}）");
+            Logger.LogWarning("[Native] EGL 色彩空间被拒绝，尝试下一输出 (colorspace=0x{Colorspace:X}, error=0x{Error:X})",
+                colorspace, EGL14.EglGetError());
             return null;
         }
     }
@@ -685,7 +691,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             attached = true;
             if (GLES20.GlCheckFramebufferStatus(GLES20.GlFramebuffer) != GLES20.GlFramebufferComplete)
             {
-                Console.WriteLine("[Native] GPU 色域转换 FBO 不完整，回退 CPU 转换");
+                Logger.LogWarning("[Native] GPU 色域转换 FBO 不完整，回退 CPU 转换 (width={Width}, height={Height})",
+                    image.Width, image.Height);
                 return false;
             }
             GLES20.GlViewport(0, 0, image.Width, image.Height);
@@ -703,7 +710,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             int error = GLES20.GlGetError();
             if (error != GLES20.GlNoError)
             {
-                Console.WriteLine($"[Native] GPU 色域转换绘制失败：0x{error:X}，回退 CPU 转换");
+                Logger.LogWarning("[Native] GPU 色域转换绘制失败，回退 CPU 转换 (error=0x{Error:X})", error);
                 return false;
             }
 
@@ -727,7 +734,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] GPU 色域转换失败（{exception.GetType().Name}: {exception.Message}），回退 CPU 转换");
+            Logger.LogWarning(exception, "[Native] GPU 色域转换失败，回退 CPU 转换 (hr={HResult})", exception.HResult);
             return false;
         }
         finally
@@ -778,7 +785,8 @@ internal sealed class AndroidPhotoRenderer : IDisposable
             GLES20.GlGetProgramiv(program, GLES20.GlLinkStatus, linked, 0);
             if (linked[0] == 0)
             {
-                Console.WriteLine($"[Native] 色域转换着色器链接失败：{GLES20.GlGetProgramInfoLog(program)}");
+                Logger.LogError("[Native] 色域转换着色器链接失败 (program={Program}, infoLog={InfoLog})",
+                    program, GLES20.GlGetProgramInfoLog(program));
                 return false;
             }
             _convertProgram = program;
@@ -794,7 +802,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 色域转换着色器不可用：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 色域转换着色器不可用 (hr={HResult})", exception.HResult);
             return false;
         }
         finally
@@ -814,7 +822,7 @@ internal sealed class AndroidPhotoRenderer : IDisposable
         GLES20.GlGenFramebuffers(1, framebuffer, 0);
         if (framebuffer[0] == 0)
         {
-            Console.WriteLine("[Native] 无法创建 GPU 色域转换 FBO，回退 CPU 转换");
+            Logger.LogWarning("[Native] 无法创建 GPU 色域转换 FBO，回退 CPU 转换 (fbo={Framebuffer})", framebuffer[0]);
             return false;
         }
         _convertFbo = framebuffer[0];

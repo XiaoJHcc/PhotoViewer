@@ -2,7 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Android.Graphics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 
@@ -14,6 +16,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidNavigationDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNavigationDecoder));
+
     /// <summary>与屏幕物理像素的倍率：导航图显示长边按形态取 150 / 100dp，位图按 2× 生成以保证清晰度。</summary>
     private const int BitmapOverscan = 2;
 
@@ -39,7 +43,7 @@ internal static class AndroidNavigationDecoder
             catch (OperationCanceledException) { throw; }
             catch (Exception exception)
             {
-                Console.WriteLine($"[Native] 导航图转换失败：{exception.Message}");
+                Logger.LogWarning(exception, "[Native] 导航图转换失败 (hr={HResult})", exception.HResult);
                 return null;
             }
             finally

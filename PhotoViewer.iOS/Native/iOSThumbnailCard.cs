@@ -220,6 +220,7 @@ internal sealed class iOSThumbnailCard : UICollectionViewCell
         _select = new UIButton(new CGRect(0, 0, FilmCardGeometry.Width(FilmCardTier.Large),
             FilmCardGeometry.Height(FilmCardTier.Large)));
         _select.BackgroundColor = UIColor.Clear;
+        _select.IsAccessibilityElement = true;
         _select.AccessibilityLabel = Strings.Rating.CardSelect;
         _stars = new UIImageView[RatingControlGeometry.SlotCount];
         var starShadowColor = iOSColors.FromToken(DesignTokens.ColorFilmCardSelectedStarShadow).CGColor;

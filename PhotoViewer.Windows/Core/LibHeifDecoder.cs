@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +30,8 @@ namespace PhotoViewer.Windows.Core;
 /// </remarks>
 public sealed class LibHeifDecoder : IHeifDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(LibHeifDecoder));
+
     /// <summary>B1 回落端口实例:色彩、位深与代理缩放都经它,产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
     private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
 
@@ -85,9 +89,9 @@ public sealed class LibHeifDecoder : IHeifDecoder
                     : new HeifDecodeResult(null, "容器缩略图方向变换失败");
             }
 
-            if (thumbnailReason is not null)
+            if (thumbnailReason is not null && Logger.IsEnabled(LogLevel.Debug))
             {
-                Console.WriteLine($"[LibHeifDecoder] 缩略图项不可用({file.Name}):{thumbnailReason}");
+                Logger.LogDebug("缩略图项不可用 {FileName} {Reason}", file.Name, thumbnailReason);
             }
         }
 
@@ -103,7 +107,8 @@ public sealed class LibHeifDecoder : IHeifDecoder
                 : new HeifDecodeResult(null, "快速解码方向变换失败");
         }
 
-        Console.WriteLine($"[LibHeifDecoder] 回落 libheif({file.Name}):{reason ?? "未知原因"}");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("回落 libheif {FileName} {Reason}", file.Name, reason);
         var fallback = await HeifLoader.RunCpuDecodeAsync(() => Task.Run(
             () => LibHeifFallback.Decode(
                 bytes,
@@ -212,7 +217,7 @@ public sealed class LibHeifDecoder : IHeifDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[LibHeifDecoder] 方向变换失败: {exception.Message}");
+            Logger.LogWarning(exception, "方向变换失败 (hr={HResult})", exception.HResult);
             source.Release();
             return null;
         }

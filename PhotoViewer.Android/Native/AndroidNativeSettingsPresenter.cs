@@ -12,7 +12,9 @@ using Android.Views;
 using Android.Widget;
 using Google.Android.Material.BottomSheet;
 using Google.Android.Material.SwitchMaterial;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Input;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.ViewModels.Hosting;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNativeSettingsPresenter));
+
     private Activity _activity;
     private BottomSheetDialog? _dialog;
     private static AndroidSettingsSheetView? _current;
@@ -87,11 +91,12 @@ public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
                 try
                 {
                     if (!await session.ApplyAsync())
-                        Console.Error.WriteLine("[Native] 设置提交未成功（仓库不可写或写入失败）");
+                        Logger.LogWarning("[Native] 设置提交未成功，仓库不可写或写入失败 (settings={Settings})",
+                            settings.GetType().Name);
                 }
                 catch (Exception exception)
                 {
-                    Console.Error.WriteLine($"[Native] 设置提交失败：{exception}");
+                    Logger.LogError(exception, "[Native] 设置提交失败 (hr={HResult})", exception.HResult);
                 }
                 finally
                 {
@@ -106,12 +111,12 @@ public sealed class AndroidNativeSettingsPresenter : INativeSettingsPresenter
             _dialog = dialog;
             _current = content;
             _currentDialog = dialog;
-            Console.WriteLine("[Native] 设置 BottomSheet 已打开（工作副本，关闭回写）");
+            Logger.LogInformation("[Native] 设置 BottomSheet 已打开 (screenHeight={ScreenHeight})", screenHeight);
             return true;
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 设置 BottomSheet 打开失败：{exception}");
+            Logger.LogError(exception, "[Native] 设置 BottomSheet 打开失败 (hr={HResult})", exception.HResult);
             return false;
         }
     }
@@ -178,6 +183,8 @@ internal sealed class SettingsBottomSheetDialog : BottomSheetDialog
 /// </summary>
 internal sealed class AndroidSettingsSheetView : FrameLayout
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidSettingsSheetView));
+
     private readonly Activity _activity;
     private readonly NativeSettingsSession _session;
     private readonly Action _dismiss;
@@ -684,7 +691,9 @@ internal sealed class AndroidSettingsSheetView : FrameLayout
         _recordingPrimary = false;
         Settings.CheckHotkeyConflicts();
         _hotkeyList?.NotifyAllRowsChanged();
-        Console.WriteLine($"[Native] 快捷键录制：{item.Name} {(gesture == null ? "已清空" : gesture.ToDisplayString(Settings.AppleMapping))}");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("[Native] 快捷键录制 (item={Item}, gesture={Gesture})",
+                item.Name, gesture == null ? "已清空" : gesture.ToDisplayString(Settings.AppleMapping));
     }
 
     /// <summary>EXIF 页：星级与写回在前，EXIF 显示项勾选/排序在后。</summary>

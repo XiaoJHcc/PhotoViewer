@@ -3,6 +3,8 @@ using Android.App;
 using Android.Content;
 using AndroidX.Window.Core.Layout;
 using AndroidX.Window.Layout;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Settings;
 using PhotoViewer.Shared;
 
@@ -16,6 +18,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidScreenForm
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidScreenForm));
+
     /// <summary>手机设备的常规判定阈值（dp）：最小宽度小于 600 即按手机处理（Android 官方尺寸类别口径）。</summary>
     internal const int PhoneSmallestWidthDp = 600;
 
@@ -49,7 +53,7 @@ internal static class AndroidScreenForm
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] WindowMetricsCalculator 不可用，回退窗口尺寸：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] WindowMetricsCalculator 不可用，回退窗口尺寸 (hr={HResult})", exception.HResult);
         }
         if (width < 1 || height < 1)
         {
@@ -155,7 +159,7 @@ internal static class AndroidScreenForm
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] WindowSizeClass 不可用：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] WindowSizeClass 不可用 (hr={HResult})", exception.HResult);
             return false;
         }
     }

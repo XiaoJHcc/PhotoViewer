@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Runtime.InteropServices;
 
@@ -71,7 +73,7 @@ public static class AppleMemoryFootprint
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AppleMemoryFootprint] task_info failed: {ex.Message}");
+            AppLog.For(typeof(AppleMemoryFootprint)).LogDebug(ex, "task_info failed (hr={HResult})", ex.HResult);
             return 0;
         }
         finally
@@ -90,7 +92,7 @@ public static class AppleMemoryFootprint
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AppleMemoryFootprint] os_proc_available_memory failed: {ex.Message}");
+            AppLog.For(typeof(AppleMemoryFootprint)).LogDebug(ex, "os_proc_available_memory failed (hr={HResult})", ex.HResult);
             return 0;
         }
     }
@@ -125,7 +127,7 @@ public static class AppleMemoryFootprint
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AppleMemoryFootprint] host_statistics64 failed: {ex.Message}");
+            AppLog.For(typeof(AppleMemoryFootprint)).LogDebug(ex, "host_statistics64 failed (hr={HResult})", ex.HResult);
             return -1;
         }
         finally

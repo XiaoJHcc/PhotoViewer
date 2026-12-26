@@ -11,6 +11,7 @@
 | 文件 | 职责 |
 |---|---|
 | [ApplePresentationDecoder.cs](ApplePresentationDecoder.cs) | 主图解码：RAW 走 `CIRawFilter`、其余 ImageIO；F16 线性代理与 8 位 P3 Full 双出口，失败回退 ImageIO；RAW 内嵌预览顶替与 macOS/iOS 单路准入。 |
+| [AppleImageIoDecoder.cs](AppleImageIoDecoder.cs) | 两端 HEIF / RAW 的 ImageIO 子采样、内嵌小图与整幅解码，预旋转并输出显式 sRGB BGRA8。 |
 | [AppleBitmapConversion.cs](AppleBitmapConversion.cs) | 8 位 P3 行带绘制：8 行邻域、整图单次 pin、每 worker 独立 CGContext 与自动释放池。 |
 | [MetalPhotoRenderer.cs](MetalPhotoRenderer.cs) | Metal 渲染核心：RGBA16F 绘制、八方向 UV、mipmap、导航读回、7 份最近纹理与空纹理复用、纹理字节记账。 |
 
@@ -34,7 +35,7 @@
 | [AppleAcceptanceChecks.cs](AppleAcceptanceChecks.cs) | Mac/iOS 共用验收：GPU 八方向角点、色卡中心像素与期望线性 scRGB 对照。 |
 | [AppleBatchThroughputChecks.cs](AppleBatchThroughputChecks.cs) | 批量特征提取吞吐验收：隔离目录、Caution/Warning 起跑、三路落库与内存峰值。 |
 | [AppleDecodeOptimizationProbe.cs](AppleDecodeOptimizationProbe.cs) | 解码优化探针：ImageIO/Core Image/RAW 路径对照与 iOS 行带候选。 |
-| [AppleHeifThumbnailChecks.cs](AppleHeifThumbnailChecks.cs) | HEIF 小图取源对照：120/400/560 档尺寸、朝向、色差与不足回退。 |
+| [AppleHeifThumbnailChecks.cs](AppleHeifThumbnailChecks.cs) | HEIF 小图取源与独立色卡对照，覆盖 120/400/560 档、整幅解码、朝向、色差与不足回退。 |
 | [ApplePerfProbe.cs](ApplePerfProbe.cs) | 性能探针：分段计时、RAW 管线分解、代理解码并发与 SetTexture 上传。 |
 | [AppleRawDecodeChecks.cs](AppleRawDecodeChecks.cs) | RAW 调度验收：单路准入、取消、前台优先、票面提升、幂等释放与顶替预览声明。 |
 | [AppleTextureCacheChecks.cs](AppleTextureCacheChecks.cs) | Metal 缓存验收：真实上传/读回、LRU 与空纹理复用、字节上限、失败保帧、并发修剪。 |

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using AppKit;
 using System.ComponentModel;
 using System.Globalization;
@@ -411,7 +413,7 @@ public sealed class MacNativeSettingsPresenter : INativeSettingsPresenter
         try { action = JsonSerializer.Deserialize(json, MacSettingsJsonContext.Default.MacSettingsActionDto); }
         catch (JsonException exception)
         {
-            Console.Error.WriteLine("[MacSettingsUI] action decode failed: " + exception.Message + " <- " + json);
+            AppLog.For(typeof(MacNativeSettingsPresenter)).LogWarning(exception, "设置操作解析失败 (hr={HResult})", exception.HResult);
             return 0;
         }
         if (action == null) return 0;

@@ -32,9 +32,10 @@ internal static class AppleBatchThroughputChecks
                 File.Copy(sourcePath, Path.Combine(fixtureDirectory, $"batch-{index:00}.jpg"));
 
             await PhotoDatabase.DeleteDatabaseAsync();
-            pressure.AvailablePermille = 300;
+            // 取实际进入阈值之间的中点，避免档位调整后套件仍停留在 Normal。
+            pressure.AvailablePercent = (MemoryGovernor.CautionEnterPercent + MemoryGovernor.WarningEnterPercent) / 2;
             MemoryGovernor.Initialize(pressure, Path.Combine(outputDirectory, "memory-events-batch.jsonl"));
-            if (MemoryGovernor.CurrentLevel is not (PressureLevel.Caution or PressureLevel.Warning))
+            if (MemoryGovernor.CurrentLevel != PressureLevel.Caution)
                 throw new InvalidOperationException($"Caution 起跑失败：{MemoryGovernor.CurrentLevel}");
 
             var files = Directory.GetFiles(fixtureDirectory, "*.jpg")
@@ -53,7 +54,7 @@ internal static class AppleBatchThroughputChecks
                 lock (completed) completed.Add(progress.Completed);
                 if (progress.Completed == 1 && Interlocked.Exchange(ref switched, 1) == 0)
                 {
-                    pressure.AvailablePermille = 200;
+                    pressure.AvailablePercent = (MemoryGovernor.WarningEnterPercent + MemoryGovernor.CriticalEnterPercent) / 2;
                     MemoryGovernor.EvaluateNow();
                 }
             };
@@ -121,12 +122,12 @@ internal static class AppleBatchThroughputChecks
 
     private sealed class SuiteBudgetProvider(IMemoryBudgetProvider inner) : IMemoryBudgetProvider
     {
-        private int _availablePermille = -1;
+        private double _availablePercent = -1;
 
-        internal int AvailablePermille
+        internal double AvailablePercent
         {
-            get => Volatile.Read(ref _availablePermille);
-            set => Volatile.Write(ref _availablePermille, value);
+            get => Volatile.Read(ref _availablePercent);
+            set => Volatile.Write(ref _availablePercent, value);
         }
 
         public long GetBudgetBytes() => inner.GetBudgetBytes();
@@ -137,9 +138,9 @@ internal static class AppleBatchThroughputChecks
         {
             long budget = inner.GetBudgetBytes();
             long real = inner.GetAvailableBytes();
-            int permille = Volatile.Read(ref _availablePermille);
-            if (permille < 0 || budget <= 0) return real;
-            long cap = (long)((double)budget * permille / 1000.0);
+            double percent = AvailablePercent;
+            if (percent < 0 || budget <= 0) return real;
+            long cap = (long)(budget * percent / 100.0);
             return real == long.MaxValue ? cap : Math.Min(real, cap);
         }
     }

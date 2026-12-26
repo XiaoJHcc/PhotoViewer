@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -31,6 +33,8 @@ namespace PhotoViewer.Windows.Core;
 /// </remarks>
 public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQuickPreviewDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(WindowsPresentationDecoder));
+
     /// <summary>顶替预览的目标长边(约 2 MP,与各平台内嵌预览口径一致);只补空窗,不冒充代理。</summary>
     private const int QuickPreviewLongEdge = 2048;
 
@@ -189,7 +193,8 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsPresentationDecoder] RAW 顶替预览失败({file.Name}):{exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 顶替预览失败 {FileName}", file.Name);
             return null;
         }
         finally
@@ -233,7 +238,7 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         var result = await LibHeifDecoder
             .DecodePresentationWithDiagnosticsAsync(bytes, target, cancellationToken).ConfigureAwait(false);
         if (result.Image == null && result.FailureReason != null)
-            Console.WriteLine($"[WindowsPresentationDecoder] libheif 回落失败({file.Name}):{result.FailureReason}");
+            Logger.LogWarning("libheif 回落失败 {FileName} {Reason}", file.Name, result.FailureReason);
         return result.Image;
     }
 
@@ -318,7 +323,8 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
         var path = file.TryGetLocalPath();
         if (string.IsNullOrEmpty(path))
         {
-            Console.WriteLine($"[WindowsPresentationDecoder] RAW 需要本地路径:{file.Name}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("RAW 需要本地路径 {FileName}", file.Name);
             return null;
         }
 
@@ -542,7 +548,8 @@ public sealed class WindowsPresentationDecoder : IPresentationImageDecoder, IQui
             FallbackLogged.Add(key);
         }
 
-        Console.WriteLine($"[WindowsPresentationDecoder] HEIF 回落 libheif({file.Name}):{reason ?? "未知原因"}");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("HEIF 回落 libheif {FileName} {Reason}", file.Name, reason);
     }
 
     /// <summary>

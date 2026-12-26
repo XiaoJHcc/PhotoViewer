@@ -22,6 +22,9 @@ internal static class Program
         if (args.Length == 2 && args[0] == "--app-data-root-readonly-probe")
             return AppDataRootChecks.RunReadOnlyProbe(args[1]);
 
+        if (args.Length > 0 && args[0] == "--check-native-logs")
+            return BootstrapAssemblyChecks.CheckNativeLogAssemblies(args[1..]);
+
         Console.WriteLine("Core 存储契约自检");
         if (!CheckRequiredFixtures()) return 1;
 
@@ -54,6 +57,8 @@ internal static class Program
             PhotoViewer.Core.Database.PhotoDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.FeatureDatabasePath);
             PhotoViewer.Core.Database.PhotoLibraryDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.LibraryDatabasePath);
             PhotoViewer.Core.Database.IoMetadataCacheDatabase.Initialize(PhotoViewer.Core.Platform.AppDataRoot.IoCacheDatabasePath);
+
+            BootstrapAssemblyChecks.CheckNativeStartupLogs(checks, root);
 
             // APP-05：自检进程的平台端口一律显式注入测试替身，不依赖共享层默认回退。
             TestPlatform.RegisterAssemblyDoubles(PhotoViewer.Core.Platform.AppDataRoot.LogsDirectory);

@@ -77,6 +77,16 @@ public static class NativeAcceptanceRunner
                 return;
             }
             await WaitAsync(() => window.Main.CurrentFile != null && window.Session.Image != null, "首图加载");
+            if (args.Contains("--pv-native-rating"))
+            {
+                await VerifyRatingCopyAsync(window, window.Main.CurrentFile!, output, results);
+                string json = JsonSerializer.Serialize(results, NativeSmokeJsonContext.Default.ListNativeCheck);
+                await File.WriteAllTextAsync(System.IO.Path.Combine(output, "native-rating.json"), json);
+                File.Delete(System.IO.Path.Combine(output, "native-smoke-error.txt"));
+                Console.WriteLine("[NativeSmoke] PASS rating");
+                Environment.ExitCode = 0;
+                return;
+            }
             if (args.Contains("--pv-native-batch"))
             {
 #if PHOTOVIEWER_DINO
@@ -270,27 +280,12 @@ public static class NativeAcceptanceRunner
                 throw new InvalidOperationException("设置落盘与关闭回写不一致");
             results.Add(new NativeCheck { Check = "settings", Categories = 4, JsonRoundTrip = true });
             string firstPath = first.File.RequireLocalPath();
-            // 3 星色卡夹具可就地评分；RAW 只评分本地副本（目录名含 native-p2-raw），不改仓库素材。
+            // 默认冒烟只对指定夹具额外执行评分与分析；评分始终使用独立副本。
             bool generatedFixture = FixturePaths.LocatedIn(firstPath, "jpeg");
             bool rawCopy = firstPath.Replace('\\', '/').Contains("/native-p2-raw/", StringComparison.Ordinal);
             if (generatedFixture || rawCopy)
             {
-                await window.RateAsync(first, 3);
-                var exif = await ExifLoader.LoadExifDataAsync(new LocalFileRef(firstPath));
-                if (exif?.Rating != 3) throw new InvalidOperationException("原生评分写回读环失败");
-                results.Add(new NativeCheck { Check = rawCopy ? "rating-raw-in-place" : "rating-in-place", File = first.Name, JsonRoundTrip = true });
-                string sidecarPath = System.IO.Path.Combine(output, "rating-service.xmp");
-                await File.WriteAllTextAsync(sidecarPath, "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"0\"/></rdf:RDF></x:xmpmeta>");
-                // 只断言语义：独立 .xmp 经评分存储读→写→再读得到新星级，不依赖写入器的字符串形式。
-                var sidecarStore = XmpRatingStoreFactory.Create(new LocalFileRef(sidecarPath));
-                var beforeSidecar = await sidecarStore.ReadAsync();
-                if (beforeSidecar.State != XmpRatingState.Rated || beforeSidecar.Value != 0 || beforeSidecar.Source != XmpRatingSource.Sidecar)
-                    throw new InvalidOperationException($"独立 XMP 文件初始评分读取异常：{beforeSidecar.State}/{beforeSidecar.Value}");
-                await sidecarStore.WriteAsync(4, safeMode: true);
-                var afterSidecar = await sidecarStore.ReadAsync();
-                if (afterSidecar.State != XmpRatingState.Rated || afterSidecar.Value != 4 || afterSidecar.Source != XmpRatingSource.Sidecar)
-                    throw new InvalidOperationException($"独立 XMP 文件评分写回后读取异常：{afterSidecar.State}/{afterSidecar.Value}");
-                results.Add(new NativeCheck { Check = "rating-existing-xmp-store", JsonRoundTrip = true });
+                await VerifyRatingCopyAsync(window, first, output, results);
                 using var analysis = ColorEngine.ToAnalysisSrgb8(window.Session.Image!);
                 var cv = await CvGridExtractor.ExtractAsync(analysis);
                 if (cv.Encode().Length == 0) throw new InvalidOperationException("CV 输出为空");
@@ -341,6 +336,49 @@ public static class NativeAcceptanceRunner
             Environment.Exit(Environment.ExitCode);
         }
     }
+    /// <summary>在私有副本上验证原生评分闭环；调用者给出的路径只用于读取。</summary>
+    private static async Task VerifyRatingCopyAsync(MacMainWindow window, ImageFile source, string output, List<NativeCheck> results)
+    {
+        var directory = Directory.CreateTempSubdirectory("PikroRating-");
+        try
+        {
+            string path = System.IO.Path.Combine(directory.FullName, source.Name);
+            File.Copy(source.File.RequireLocalPath(), path);
+            var copy = new LocalFileRef(path);
+            await window.Main.OpenCoordinator.PublishAndWaitAsync([copy], OpenRequestSource.Automation);
+            await WaitAsync(() => window.Main.CurrentFile?.File.StorageId == copy.StorageId &&
+                window.Session.IsDisplaying(copy), "评分副本上屏");
+            var original = await ExifLoader.LoadExifDataAsync(copy);
+            int rating = original?.Rating == 3 ? 4 : 3;
+            await window.RateAsync(window.Main.CurrentFile!, rating);
+            var exif = await ExifLoader.LoadExifDataAsync(new LocalFileRef(path));
+            if (exif?.Rating != rating) throw new InvalidOperationException("原生评分写回读环失败");
+            bool raw = PhotoViewer.Core.Decoding.RawLoader.IsRawFile(path);
+            results.Add(new NativeCheck { Check = raw ? "rating-raw-in-place" : "rating-in-place", File = source.Name, JsonRoundTrip = true });
+        }
+        finally
+        {
+            try
+            {
+                await window.Main.OpenCoordinator.PublishAndWaitAsync([source.File], OpenRequestSource.Automation);
+                await WaitAsync(() => window.Session.IsDisplaying(source.File), "回到原素材");
+            }
+            finally { directory.Delete(recursive: true); }
+        }
+        string sidecarPath = System.IO.Path.Combine(output, "rating-service.xmp");
+        await File.WriteAllTextAsync(sidecarPath, "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmp:Rating=\"0\"/></rdf:RDF></x:xmpmeta>");
+        // 只断言语义：独立 .xmp 经评分存储读→写→再读得到新星级，不依赖写入器的字符串形式。
+        var sidecarStore = XmpRatingStoreFactory.Create(new LocalFileRef(sidecarPath));
+        var beforeSidecar = await sidecarStore.ReadAsync();
+        if (beforeSidecar.State != XmpRatingState.Rated || beforeSidecar.Value != 0 || beforeSidecar.Source != XmpRatingSource.Sidecar)
+            throw new InvalidOperationException($"独立 XMP 文件初始评分读取异常：{beforeSidecar.State}/{beforeSidecar.Value}");
+        await sidecarStore.WriteAsync(4, safeMode: true);
+        var afterSidecar = await sidecarStore.ReadAsync();
+        if (afterSidecar.State != XmpRatingState.Rated || afterSidecar.Value != 4 || afterSidecar.Source != XmpRatingSource.Sidecar)
+            throw new InvalidOperationException($"独立 XMP 文件评分写回后读取异常：{afterSidecar.State}/{afterSidecar.Value}");
+        results.Add(new NativeCheck { Check = "rating-existing-xmp-store", JsonRoundTrip = true });
+    }
+
     /// <summary>
     /// OPEN-06：Finder/Dock 双击经 Launch Services 投递打开事件（odoc），必须与命令行、拖入
     /// 共享同一打开协调器，最终定位到目标照片而不是只前置窗口。

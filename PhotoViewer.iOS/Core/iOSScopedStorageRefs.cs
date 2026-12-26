@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Runtime.CompilerServices;
 using Foundation;
 using PhotoViewer.Apple;
@@ -84,7 +86,7 @@ internal static class iOSStorageRefs
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Open] 忽略无效路径：{ex.Message}");
+                AppLog.For(typeof(iOSStorageRefs)).LogWarning(ex, "忽略无效打开路径 (hr={HResult})", ex.HResult);
                 return false;
             }
 

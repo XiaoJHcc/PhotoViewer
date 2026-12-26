@@ -48,9 +48,38 @@
 
 沿用现有评分失败反馈位置，无新增控件或入口。多份同名 XMP 无法唯一归属时整组拒写，中文原因显示“存在多个同名.xmp文件，无法确定写入目标”，英文由同一文案键提供。目录不支持枚举、无法确认全部来源时沿用同名文件无法安全读取的原因。写前发现照片已被替换时沿用外部修改错误，刷新后可对新照片重新评分。
 
-## 本机实测验收证据
+## 四端原生日志与 Apple 实测
 
-### 最终工作区复测
+在 `5a184e80` 之上，Windows 与 XJH-M5 的 T3 隔离工作区使用相同的 Apple 源码和共享契约测试。两台机器的本轮报告根均为 `artifacts/acceptance/native-log-apple/`，原生套件使用各自的隔离数据根。AI 模型仅使用各机已有的本地文件。
+
+### 日志和构建
+
+- 正式版将平台适配层的解码、存储、评分与异常送到 `AppLog`。参数值与异常链在写私有滚动文件和平台桥之前脱敏。Android 尚未装配时的崩溃兜底只输出固定阶段、异常类型和错误码。WinUI 首次异常钩子与独立启动文件仅编入诊断构建，iOS 启动里程碑不再复制命令行。此次不清理历史版本产生的文件。
+- [Windows 与 Android 程序集](../artifacts/acceptance/native-log-apple/native-il.log)及 Mac 与 iOS 模拟器共 8 份正式版头工程 DLL 均通过 `--check-native-logs`。用 [Windows Debug 反例](../artifacts/acceptance/native-log-apple/native-il-debug-negative.log)确认门禁能检出控制台输出、首次异常钩子和直接追加文本。共享契约用合成客户名、路径、启动参数与嵌套异常验证文件与平台桥，另验正式版跳过诊断参数求值。门禁覆盖托管代码，不拦截系统或第三方原生库自行发出的诊断。Windows 验收时 FFmpeg 在硬解回落时输出了设备格式错误，未见夹具路径。
+- 标准版与 AI 版的 Debug 和 Release 均通过 Windows 构建、Android `Compile`、macOS 构建和 iOS 模拟器构建。Windows 与 Android 均为 0 警告。Apple Release 有 ILLink 裁剪警告，Mac 两版分别为 57、59 条，iOS 模拟器为 129、131 条。其中标准版 25 条、AI 版 26 条来自共享 ViewModel 调用 ReactiveUI 的 `WhenAnyValue`（IL2026）。其余为第三方和系统库 IL2026、IL2104。本轮方向修复前后警告集合相同。需用实际裁剪后的发布构建验证订阅和状态刷新。模拟器构建遇到签名时间戳偏差，重试使用 `-p:CodesignDisableTimestamp=true`，未更改发布配置。
+- Windows Release 共享契约为[标准版 4,877 项](../artifacts/acceptance/native-log-apple/final-core-standard.log)、[AI 版 4,962 项](../artifacts/acceptance/native-log-apple/final-core-ai.log)通过，各跳过 2 项。Mac 为标准版 4,884 项、AI 版 4,969 项通过，各跳过 5 项 Windows 路径检查。四轮均 0 失败。Mac 验证了 APFS 实际路径拼写、Unicode 等价身份和活动 WAL 在线迁移后回收旧库。
+- 方向修复前，Windows 原生冒烟[标准版 62 项](../artifacts/acceptance/native-log-apple/final-win-standard-smoke/checks.json)、[AI 版 65 项](../artifacts/acceptance/native-log-apple/final-win-ai-smoke/checks.json)通过。方向修复后，两版各通过 26 项色彩、3 项评分，物理显示器校色边界保留。桌面使用中复跑完整冒烟，[标准版](../artifacts/acceptance/native-log-apple/v5-win-standard-smoke/checks.json)在标题栏屏幕取色处失败（实测 `#511C00`，目标 `#323232`），[AI 版](../artifacts/acceptance/native-log-apple/v5-win-ai-smoke/checks.json)在小键盘 3 星映射处失败。两项分别依赖合成屏幕读数和实时修饰键。需在独占桌面复测，尚未判定失败原因。共享 HEIF 工具的 `selftest`、`e2e`、`smoke` 和 `read` 通过。
+
+### 图像方向、Apple 色彩与文件访问
+
+- [四象限裁剪回归](../artifacts/acceptance/native-log-apple/crop-before-standard.log)在旧实现中复现 EXIF 5 和 7 的 8 项失败。显示坐标回到原始像素时，两种对角镜像互换了，正中心无法暴露这一错误。元数据、细节裁剪和 Apple 整幅绘制统一使用共享方向映射。Windows 和 Mac 双版逐像素核对 8 种方向各 4 个位置，32 项均通过。Mac 修复前的 ImageIO 整幅输出也只在 5 和 7 出错。修复后 Mac 及 iPhone、iPad 模拟器用非正方形 JPEG 核对八方向的缩略图、整图和内存字节输入，四角、尺寸和转正标记均通过。
+- 两个头工程共用 `AppleImageIoDecoder`。HEIF 与 RAW 的 ImageIO 缩略和整幅回落使用命名 sRGB 绘制并标记 sRGB BGRA8。只在固定缓冲期间持有 CGContext，异常退出归还池化内存。主图的线性 F16 和 Display P3 输出保持原有契约。
+- Mac、iPhone 与 iPad 模拟器的 `--pv-heif-color-check` 均通过。对仓内 Display P3 和 sRGB 两张 HEIF 分别验证主图红色块，再将分析图与平台解码的六个色块和三个灰阶采样点逐通道对照。长边 120、400、560 和全尺寸的最大偏差依次为 2、1、0、1 个 8 位码值。两张色卡没有 `thmb` 项，内嵌缩略图准确性与提速另验。
+- 三端 Metal 纹理套件各通过 16 项。Mac 两张 Sony ARW 的全图、代理、ImageIO 回退和方向核对通过，输入 25 项、故障注入 8 项和本地化通过。iPhone 与 iPad 模拟器各通过 RAW 调度 8 项、存储 7 项。存储测试对真实沙盒执行写入、同名拒绝及取消清理，用替身检查系统授权 URL 的传递和成对释放。iPhone 模拟器 AI 版完成 384 维 CPU 推理。
+- Mac 标准版完整 JPEG 和 RAW 冒烟通过 38 和 16 项，设置和工具专项通过。评分验收先在临时目录复制照片，选不同于原值的星级写入并重读，另验已有 XMP 侧车。运行前后 14 份仓内素材及对应的 14 份输入副本 SHA-256 均未改变。
+- iPhone、iPad 模拟器标准版默认布局主图各通过 13 项，故障各 9 项，分析栏分别通过 18 和 19 项。小图按实际视口生成，代理与全图热替换检查锁定同一缩放目标。分析栏打开会请求原图，原图即时 CV 可入库，禁用后重开能读回。增强图即时 CV 只在内存，代理与顶替预览禁写由共享契约检查。
+- AI 批处理按内存阈值注入 Caution 和 Warning，Mac CoreML 和 iPhone 模拟器 CPU 在 8 组样本上均完成 CLS、patch 与 CV 写入，每组仅通知一次。Mac 进程占用从 528 MiB 升至峰值 2,981 MiB，结束采样为 2,619 MiB，峰值预留 243 MiB。模拟器相应进程采样为 86、518、264 MiB。两者执行后端不同，单次短测不能判断泄漏，需连续批次分离模型首次加载成本及稳态占用。
+
+Apple 证据放在 XJH-M5 隔离工作区的本轮报告根。评分、设置、故障与 AI 批处理见 `v3/`，冒烟、工具、输入完整性和读屏入口复测见 `v4/`，方向修复前后、色卡、RAW、分析、双版契约与最终构建日志见 `v5/`。
+
+### UI 行为报审
+
+- **照片细节**。有对角镜像标记的照片（EXIF 5 或 7）在非中心位置查看细节时，预览取样位置与主图对齐。Apple ImageIO 的整幅与缩略输出也按同一显示方向处理。其他标记的行为保持原样。
+- **iOS 与 iPadOS 读屏**。按 RATING-07@ios，胶片栏已有的选片按钮显式成为读屏元素。由卡片打开评分弹窗，关闭且原入口仍有效可见时，VoiceOver 可回到该按钮。无新增控件、文案、手势或视觉布局。模拟器评分套件 iPhone 36 项、iPad 31 项通过。真机 VoiceOver 朗读仍待实听。
+
+## 先前集成验收证据
+
+### 共享层整改复测
 
 证据保存于 `artifacts/acceptance/rc-review-099/`。共享检查使用独立的构建输出目录，Windows 原生专项各自使用隔离的数据根。
 
@@ -98,8 +127,9 @@ R2 新增的重点确定性回归（全部包含在上述双版 `CoreContractChe
 
 ## 未闭环、未验项与保留待验范围
 
+- **发布前复核**。独占 Windows 桌面重跑双版原生冒烟。Apple 裁剪发布构建核对 ReactiveUI 订阅，Mac AI 版以多批次采样确认内存稳态。HEIF 内嵌小图需使用带 `thmb` 的实拍样本。
 - **无本机运行/真机条件的未验项（明确未验）**：
-  - **macOS / iOS / iPadOS**：本机为 Windows，未执行 Apple 原生编译（含 `iOSScopedFolderRef`）、Metal 渲染、安全作用域、后台执行时间耗尽、POSIX 真实多进程/长读事务文件系统行为及 Apple HEIF 广色域缩略图实测。
+  - **macOS / iOS / iPadOS**。Mac 当前卷不区分大小写，大小写敏感卷、外置盘、跨屏和多进程长事务仍需专项验证。iOS 与 iPadOS 仍需真机验证 Files 和第三方文件提供器的实际授权、后台执行时间耗尽、内存压力终止及恢复。
   - **Android 真机/模拟器**：本机无连接设备，仅完成双版 `Compile` 与共享层行为镜像回归；同进程 Activity 销毁重进（同 PID）、真实 SAF Provider（含不透明 documentId 已知父目录、大小写敏感卷、访问撤权与非原子新建拒绝）、慢介质、息屏退后台与低内存真机仍待实体机签收。
   - **Windows 真多屏/HDR/ACM 切换与硬件设备恢复**：需物理显示器与系统配置实测。
 - **按口径保留的有证据待验项（未擅自改算法、UI 或阈值）**：

@@ -1,6 +1,8 @@
 using System;
 using Android.App;
 using Android.Content;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Settings;
 
 namespace PhotoViewer.Android.Native;
@@ -11,6 +13,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidShellPreferences
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidShellPreferences));
+
     private const string PreferenceName = "cc.xiaojh.pikro.Native";
     private const string ShowFilmKey = "PhotoViewer.Native.ShowFilm";
     private const string ShowControlsKey = "PhotoViewer.Native.ShowControls";
@@ -64,7 +68,7 @@ internal static class AndroidShellPreferences
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 读取平台偏好失败（{key}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 读取平台偏好失败 (key={Key}, hr={HResult})", key, exception.HResult);
             return null;
         }
     }
@@ -83,7 +87,7 @@ internal static class AndroidShellPreferences
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 写入平台偏好失败（{key}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 写入平台偏好失败 (key={Key}, hr={HResult})", key, exception.HResult);
         }
     }
 

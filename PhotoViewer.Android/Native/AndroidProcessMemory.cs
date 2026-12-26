@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 
 namespace PhotoViewer.Android.Native;
 
@@ -10,6 +12,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidProcessMemory
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidProcessMemory));
+
     /// <summary>一次读数（字节）。</summary>
     internal readonly struct Snapshot
     {
@@ -54,7 +58,7 @@ internal static class AndroidProcessMemory
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[ProcessMemory] 读取 /proc/self/status 失败：{exception.Message}");
+            Logger.LogWarning(exception, "[ProcessMemory] 读取 /proc/self/status 失败 (hr={HResult})", exception.HResult);
         }
 
         return new Snapshot(rssAnon, vmSwap, hwm, rssFile);

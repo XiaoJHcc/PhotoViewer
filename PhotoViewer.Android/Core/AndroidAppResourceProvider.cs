@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Platform;
 
 namespace PhotoViewer.Android.Core;
@@ -10,6 +12,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidAppResourceProvider : IAppResourceProvider
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidAppResourceProvider));
+
     /// <summary>模型资产在共享工程中的逻辑目录。</summary>
     private const string ModelLogicalDirectory = "models/";
 
@@ -28,7 +32,7 @@ public sealed class AndroidAppResourceProvider : IAppResourceProvider
         // csproj 以 Link="Assets\Models\..." 打包，APK 内实际落在 assets/Models/，保留原目录大小写。
         if (!relative.StartsWith(ModelLogicalDirectory, StringComparison.Ordinal))
         {
-            Console.WriteLine($"[Native] AndroidAppResourceProvider.OpenAsset 不支持的资源标识：{logicalPath}");
+            Logger.LogWarning("[Native] AndroidAppResourceProvider.OpenAsset 不支持的资源标识 (logicalPath={LogicalPath})", logicalPath);
             return null;
         }
 
@@ -39,7 +43,8 @@ public sealed class AndroidAppResourceProvider : IAppResourceProvider
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] AndroidAppResourceProvider.OpenAsset failed ({relative}): {exception.Message}");
+            Logger.LogWarning(exception, "[Native] AndroidAppResourceProvider.OpenAsset failed (path={Relative}, hr={HResult})",
+                relative, exception.HResult);
             return null;
         }
     }

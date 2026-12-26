@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.IO;
 using System.Linq;
@@ -73,7 +75,7 @@ internal static class iOSShareService
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[Share] 分享 {option.File.File.Name} 失败：{ex}");
+            AppLog.For(typeof(iOSShareService)).LogWarning(ex, "分享文件 {FileName} 失败", option.File.File.Name);
             await UiDispatcher.InvokeAsync(() =>
                 showToast(StatusMessages.ShareFailed(option.File.File.Name, StatusMessages.ReasonFor(ex)))).ConfigureAwait(false);
         }

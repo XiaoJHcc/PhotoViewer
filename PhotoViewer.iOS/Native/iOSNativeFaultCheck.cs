@@ -303,24 +303,37 @@ internal static class iOSNativeFaultCheck
         bool previousVisible = main.IsAnalysisViewVisible;
         try
         {
-            main.Settings.AnalysisImmediateCvCompute = true;
+            main.Settings.AnalysisImmediateCvCompute = false;
             main.IsAnalysisViewVisible = true;
             await main.FolderVM.OpenImageAsync(new LocalFileRef(path));
-            await WaitAsync(() => main.CurrentFile?.Name == Path.GetFileName(path) && session.Image != null, "CV 分析素材上屏");
+            await WaitAsync(() => main.CurrentFile?.Name == Path.GetFileName(path) &&
+                session.IsDisplaying(main.CurrentFile.File), "CV 分析素材上屏");
             var diagnostics = root.AnalysisPane.Presenter.Tiles
                 .Where(tile => tile.Kind == AnalysisTileKind.Diagnostic).ToArray();
             if (diagnostics.Length != 2)
                 throw new InvalidOperationException($"标准版诊断瓦片应为锐度/抖动两张，实际 {diagnostics.Length}");
-            await WaitAsync(() => diagnostics.All(tile => tile.Source != null || tile.ShakeField != null), "CV 诊断出图");
-            if (diagnostics.Any(tile => string.Equals(tile.Placeholder, "分析失败", StringComparison.Ordinal)))
-                throw new InvalidOperationException("标准版 CV 诊断显示失败占位");
-            // 设置变更路由：分析栏可见时关掉「即时计算 CV」，诊断图必须清回未提取；再开启重新现算。
-            await UiDispatcher.InvokeAsync(() => main.Settings.AnalysisImmediateCvCompute = false);
-            await WaitAsync(() => diagnostics.All(tile => tile.Source == null && string.Equals(tile.Placeholder, "未提取", StringComparison.Ordinal)),
-                "关闭即时计算 CV 后清回未提取");
+            await UiDispatcher.InvokeAsync(() => root.Photo.ZoomToPhysical(1));
+            await WaitAsync(() => !session.IsProxy && !session.IsSubstitute && session.Image != null, "CV 全分辨率原图");
+            string fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(main.CurrentFile!, CancellationToken.None)
+                ?? throw new InvalidOperationException("CV 探针缺少指纹");
+            if (await PhotoViewer.Core.Database.PhotoDatabase.ReadCvGridAsync(fingerprint) != null)
+                throw new InvalidOperationException("首次探测前已存在同指纹 CV");
+            await WaitAsync(() => diagnostics.All(tile => tile.Source == null && tile.ShakeField == null &&
+                tile.Placeholder == Strings.Analysis.StateNotExtracted), "只读库未命中时显示未提取");
+
             await UiDispatcher.InvokeAsync(() => main.Settings.AnalysisImmediateCvCompute = true);
-            await WaitAsync(() => diagnostics.All(tile => tile.Source != null || tile.ShakeField != null), "重新开启即时计算 CV 后出图");
-            lines.Add("PASS standard CV：开启「即时计算 CV」后锐度与抖动拖影真实出图，关闭即清回未提取、重开可再算，无 DINO 瓦片");
+            await WaitAsync(() => diagnostics.All(tile => tile.Source != null || tile.ShakeField != null), "CV 诊断出图");
+            if (await PhotoViewer.Core.Database.PhotoDatabase.ReadCvGridAsync(fingerprint) == null)
+                throw new InvalidOperationException("全分辨率原图即时 CV 未写入特征库");
+
+            // 关闭即时计算只切回读库。切走后重开，避免沿用切换前的当前瓦片造成假阳性。
+            await UiDispatcher.InvokeAsync(() => main.Settings.AnalysisImmediateCvCompute = false);
+            await main.FolderVM.OpenImageAsync(new LocalFileRef(Path.Combine(work, "fault-good.jpg")));
+            await WaitAsync(() => main.CurrentFile?.Name == "fault-good.jpg" && session.IsDisplaying(main.CurrentFile.File), "切走 CV 探针");
+            await main.FolderVM.OpenImageAsync(new LocalFileRef(path));
+            await WaitAsync(() => main.CurrentFile?.Name == Path.GetFileName(path) && session.IsDisplaying(main.CurrentFile.File) &&
+                diagnostics.All(tile => tile.Source != null || tile.ShakeField != null), "关闭即时计算后重开读取已入库 CV");
+            lines.Add("PASS standard CV：只读库缺失时未提取，全图即时 CV 写库，关闭后重开仍显示锐度与抖动，无 DINO 瓦片");
         }
         finally
         {

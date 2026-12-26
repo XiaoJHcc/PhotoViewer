@@ -2,6 +2,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Graphics;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
@@ -21,6 +23,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public static partial class AndroidRawDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidRawDecoder));
+
     private const string LibraryName = "pvraw";
 
     private const int LibRawSuccess = 0;
@@ -155,9 +159,10 @@ public static partial class AndroidRawDecoder
             if (fileBytes == null)
             {
                 // 文件字节准入被拒不是解码错误：代理返回 null 时 BitmapLoader 不会记错误（P0 才会回退 Full）。
-                if (readStatus == AndroidRawReadStatus.Refused)
+                if (readStatus == AndroidRawReadStatus.Refused && Logger.IsEnabled(LogLevel.Debug))
                 {
-                    Console.WriteLine($"[Native] RAW 文件读取跳过（{file.Name}）：{read.Detail}");
+                    Logger.LogDebug("[Native] RAW 文件读取跳过 (file={File}, detail={Detail})",
+                        file.Name, read.Detail);
                 }
                 return null;
             }
@@ -169,7 +174,7 @@ public static partial class AndroidRawDecoder
                     IntPtr handle = pv_raw_open(pinned, length);
                     if (handle == IntPtr.Zero)
                     {
-                        Console.WriteLine($"[Native] RAW 打开失败（{file.Name}）：不是可解码的 RAW 或文件损坏");
+                        Logger.LogWarning("[Native] RAW 打开失败，不是可解码的 RAW 或文件损坏 (file={File})", file.Name);
                         return null;
                     }
                     try
@@ -190,7 +195,8 @@ public static partial class AndroidRawDecoder
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] RAW 解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] RAW 解码失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -261,7 +267,8 @@ public static partial class AndroidRawDecoder
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] RAW 内嵌预览失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] RAW 内嵌预览失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -343,8 +350,9 @@ public static partial class AndroidRawDecoder
         if (!MemoryGovernor.TryAcquire(scratch, DecodeContext.Priority, out permit))
         {
             // 代理返回 null 时 BitmapLoader 不会记解码错误（P0 才会回退 Full），预取按"本轮没拿到"处理。
-            Console.WriteLine($"[Native] RAW 解码跳过（工作内存准入被拒 {scratch >> 20}MB，"
-                + $"level={MemoryGovernor.CurrentLevel}，后台={background}）");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] RAW 解码跳过，工作内存准入被拒 (scratchMb={ScratchMb}, level={Level}, background={Background})",
+                    scratch >> 20, MemoryGovernor.CurrentLevel, background);
             return null;
         }
 
@@ -356,7 +364,8 @@ public static partial class AndroidRawDecoder
             if (rc != LibRawSuccess)
             {
                 if (rc == LibRawCancelledByCallback) throw new OperationCanceledException(ct);
-                Console.WriteLine($"[Native] RAW 处理失败（rc={rc}）：{Marshal.PtrToStringUTF8(pv_raw_last_error(handle))}");
+                Logger.LogError("[Native] RAW 处理失败 (rc={Rc}, nativeError={NativeError})",
+                    rc, Marshal.PtrToStringUTF8(pv_raw_last_error(handle)));
                 return null;
             }
             ct.ThrowIfCancellationRequested();
@@ -373,7 +382,8 @@ public static partial class AndroidRawDecoder
             if (copyRc != LibRawSuccess)
             {
                 ImageBufferPool.Return(buffer);
-                Console.WriteLine($"[Native] RAW 像素拷贝失败（rc={copyRc}）：{Marshal.PtrToStringUTF8(pv_raw_last_error(handle))}");
+                Logger.LogError("[Native] RAW 像素拷贝失败 (rc={Rc}, nativeError={NativeError})",
+                    copyRc, Marshal.PtrToStringUTF8(pv_raw_last_error(handle)));
                 return null;
             }
 

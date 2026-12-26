@@ -8,8 +8,10 @@ using Android.Graphics;
 using Android.Views;
 using Android.Widget;
 using Google.Android.Material.BottomSheet;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Analysis;
@@ -24,6 +26,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 public sealed class AndroidToolsPresenter
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidToolsPresenter));
+
     private readonly Activity _activity;
     private readonly MainViewModel _main;
     private BottomSheetDialog? _dialog;
@@ -111,11 +115,12 @@ public sealed class AndroidToolsPresenter
             _current = content;
             _currentDialog = dialog;
             tools.IsPresented = true;
-            Console.WriteLine($"[Native] 工具页已打开：{tools.CurrentTool?.GetType().Name ?? "列表"}");
+            Logger.LogInformation("[Native] 工具页已打开 (tool={Tool})",
+                tools.CurrentTool?.GetType().Name ?? "列表");
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 工具页打开失败：{exception}");
+            Logger.LogError(exception, "[Native] 工具页打开失败 (hr={HResult})", exception.HResult);
         }
     }
 

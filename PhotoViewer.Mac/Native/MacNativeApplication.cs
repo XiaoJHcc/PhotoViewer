@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using AppKit;
 using Foundation;
 using PhotoViewer.Apple;
@@ -71,8 +72,10 @@ public static class MacNativeApplication
         }
         // 本地存储引用的卷画像必须早于任何引用建立：网络卷与外置盘按卷属性归类，子项继承。
         AppBootstrap.RegisterStorageProfileProbe(AppleStorageProfileProbe.Detect);
-        ObjCRuntime.Runtime.MarshalManagedException += (_, exception) => Console.Error.WriteLine("[NativeManagedException] " + exception.Exception);
-        ObjCRuntime.Runtime.MarshalObjectiveCException += (_, exception) => Console.Error.WriteLine("[NativeObjCException] " + exception.Exception.Reason);
+        ObjCRuntime.Runtime.MarshalManagedException += (_, args) =>
+            AppLog.For(typeof(MacNativeApplication)).LogError(args.Exception, "托管异常跨越原生边界 (hr={HResult})", args.Exception.HResult);
+        ObjCRuntime.Runtime.MarshalObjectiveCException += (_, args) =>
+            AppLog.For(typeof(MacNativeApplication)).LogError("Objective-C 异常跨越托管边界 {Reason}", args.Exception.Reason);
         var application = NSApplication.SharedApplication;
         application.ActivationPolicy = NSApplicationActivationPolicy.Regular;
         var dispatcher = new MacUiDispatcher();
@@ -202,7 +205,12 @@ public static class MacNativeApplication
                         "artifacts/acceptance/apple-decode-optimization/probe.txt");
                     Console.WriteLine($"[DecodeOptimize] start {optimizeDirectory} -> {reportPath}");
                     bool passed;
-                    if (args.Contains("--pv-heif-thumbnail-only", StringComparer.Ordinal))
+                    if (args.Contains("--pv-heif-color-check", StringComparer.Ordinal))
+                    {
+                        reportPath = System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization/heif-color-checks.txt");
+                        passed = await AppleHeifThumbnailChecks.CheckColorsAsync(optimizeDirectory, reportPath, new MacHeifDecoder());
+                    }
+                    else if (args.Contains("--pv-heif-thumbnail-only", StringComparer.Ordinal))
                     {
                         reportPath = System.IO.Path.GetFullPath("artifacts/acceptance/apple-decode-optimization/heif-thumbnail-checks.txt");
                         var decoder = new MacHeifDecoder();
@@ -256,7 +264,7 @@ public static class MacNativeApplication
                 {
                     await _main.OpenCoordinator.PublishAndWaitAsync(openItems, OpenRequestSource.CommandLine);
                 }
-                Console.WriteLine("[Native] AppKit + Metal 主窗口启动成功，打开路径：" + string.Join(" | ", openTargets));
+                AppLog.For(typeof(MacNativeApplication)).LogInformation("AppKit 与 Metal 主窗口启动完成 (targets={Count})", openTargets.Length);
 #if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 if (args.Contains("--pv-native-smoke")) _ = NativeAcceptanceRunner.RunAsync(_mainWindow, _settings, args);
 #endif
@@ -292,7 +300,7 @@ public static class MacNativeApplication
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine(exception);
+                AppLog.For(typeof(MacNativeApplication)).LogError(exception, "原生窗口启动失败 (hr={HResult})", exception.HResult);
 #if DEBUG || PHOTOVIEWER_ACCEPTANCE
                 if (args.Contains("--pv-native-smoke") || DecodeOptimizeDirectory(args) != null) { Environment.Exit(1); return; }
 #endif
@@ -315,7 +323,7 @@ public static class MacNativeApplication
         {
             if (items.Count == 0) return;
             if (!_openRequests.Publish(new OpenRequest(items, OpenRequestSource.SystemOpen)))
-                Console.Error.WriteLine("[Open] 请求通道已关闭，丢弃系统打开事件");
+                AppLog.For(typeof(MacNativeApplication)).LogWarning("通道关闭，系统打开请求未入队 (items={Count})", items.Count);
         }
         /// <summary>关闭最后窗口后退出 app。</summary>
         public override bool ApplicationShouldTerminateAfterLastWindowClosed(NSApplication sender) => true;
@@ -331,8 +339,8 @@ public static class MacNativeApplication
             try
             {
                 if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
-                    Console.Error.WriteLine(
-                        $"[Native] 退出等待写盘超时，放行：active={DiskWriteTracker.ActiveCount}");
+                    AppLog.For(typeof(MacNativeApplication)).LogWarning(
+                        "退出等待写盘超时 (active={Active})", DiskWriteTracker.ActiveCount);
 
                 // 原生窗口持有展示会话：先释放窗口/会话，再关闭设置/工具窗口与主 VM。
                 _mainWindow?.Dispose();
@@ -345,7 +353,7 @@ public static class MacNativeApplication
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine("[Native] 退出回收失败：" + exception);
+                AppLog.For(typeof(MacNativeApplication)).LogError(exception, "退出回收失败 (hr={HResult})", exception.HResult);
             }
 
             DecodeScheduler.Shutdown();

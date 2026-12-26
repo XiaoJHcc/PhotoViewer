@@ -41,9 +41,9 @@ public static class ImageOrientationMapping
         2 => (1 - u, v),
         3 => (1 - u, 1 - v),
         4 => (u, 1 - v),
-        5 => (1 - v, 1 - u),
+        5 => (v, u),
         6 => (v, 1 - u),
-        7 => (v, u),
+        7 => (1 - v, 1 - u),
         8 => (1 - v, u),
         _ => (u, v),
     };

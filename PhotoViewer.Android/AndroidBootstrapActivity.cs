@@ -2,6 +2,8 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 
 namespace PhotoViewer.Android;
 
@@ -27,6 +29,8 @@ namespace PhotoViewer.Android;
     DataMimeType = "image/*")]
 public sealed class AndroidBootstrapActivity : Activity
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidBootstrapActivity));
+
     /// <summary>
     /// 冷启动：分派到目标壳。
     /// </summary>
@@ -68,7 +72,7 @@ public sealed class AndroidBootstrapActivity : Activity
             }
         }
 
-        Console.WriteLine("[Bootstrap] → native 壳");
+        Logger.LogInformation("[Bootstrap] → native 壳");
         StartActivity(next);
         Finish();
     }

@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using AndroidX.Core.Content;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Platform;
 using PhotoViewer.ViewModels.Main;
@@ -18,6 +20,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 internal static class AndroidShareService
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidShareService));
+
     /// <summary>执行一次分享动作；原文件与转换 JPG 均在后台准备，不阻塞观片主线程。</summary>
     internal static async Task ShareAsync(
         Activity activity,
@@ -66,7 +70,7 @@ internal static class AndroidShareService
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[Share] 分享 {option.File.File.Name} 失败：{ex}");
+            Logger.LogError(ex, "[Share] 分享失败 (file={File}, hr={HResult})", option.File.File.Name, ex.HResult);
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (!activity.IsFinishing && !activity.IsDestroyed)

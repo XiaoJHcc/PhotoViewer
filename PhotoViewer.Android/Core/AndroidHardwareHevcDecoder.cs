@@ -5,7 +5,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Android.Media;
 using Java.Nio;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android.Core;
@@ -23,6 +25,8 @@ namespace PhotoViewer.Android.Core;
 /// </remarks>
 internal sealed class AndroidHardwareHevcDecoder : IHeifHardwareTileDecoder, IMemoryClient, IDisposable
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidHardwareHevcDecoder));
+
     private const string MimeType = "video/hevc";
 
     /// <summary>单张图像的解码总超时：个别厂商驱动会在坏码流上永久阻塞。</summary>
@@ -320,7 +324,8 @@ internal sealed class AndroidHardwareHevcDecoder : IHeifHardwareTileDecoder, IMe
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] HEVC 硬件会话创建失败（{key.CodecName}）：{exception.GetType().Name}：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] HEVC 硬件会话创建失败 (codec={Codec}, hr={HResult})",
+                key.CodecName, exception.HResult);
             if (codec != null) DisposeCodec(codec);
             return null;
         }
@@ -338,7 +343,7 @@ internal sealed class AndroidHardwareHevcDecoder : IHeifHardwareTileDecoder, IMe
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] HEVC 硬件会话 Flush 失败：{exception.GetType().Name}：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] HEVC 硬件会话 Flush 失败 (hr={HResult})", exception.HResult);
         }
         if (!flushed)
         {
@@ -850,13 +855,14 @@ internal sealed class AndroidHardwareHevcDecoder : IHeifHardwareTileDecoder, IMe
                 }
                 catch (Exception exception)
                 {
-                    Console.WriteLine($"[Native] HEVC 解码器 {info?.Name} 能力读取失败：{exception.GetType().Name}");
+                    Logger.LogWarning(exception, "[Native] HEVC 解码器能力读取失败 (codec={Codec}, hr={HResult})",
+                        info?.Name, exception.HResult);
                 }
             }
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] HEVC 硬件解码器枚举失败：{exception.GetType().Name}：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] HEVC 硬件解码器枚举失败 (hr={HResult})", exception.HResult);
         }
 
         // 同时支持 8/10 位者优先，其余保持枚举顺序。

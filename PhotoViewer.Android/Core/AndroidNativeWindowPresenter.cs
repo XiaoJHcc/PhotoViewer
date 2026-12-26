@@ -1,6 +1,8 @@
 using System;
 using Android.App;
 using Android.Widget;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.ViewModels.Hosting;
 using PhotoViewer.ViewModels.Settings;
 using PhotoViewer.ViewModels.Tools;
@@ -13,6 +15,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNativeWindowPresenter));
+
     private readonly Activity _activity;
     private readonly Native.AndroidNativeSettingsPresenter _settings;
     private readonly Native.AndroidToolsPresenter _tools;
@@ -40,7 +44,7 @@ public sealed class AndroidNativeWindowPresenter : INativeWindowPresenter
     public void ShowSettingsWindow(SettingsViewModel settings)
     {
         if (_settings.TryPresent(settings)) return;
-        Console.Error.WriteLine("[Native] 原生设置页未能展示");
+        Logger.LogWarning("[Native] 原生设置页未能展示 (activity={Activity})", _activity.GetType().Name);
         Toast.MakeText(_activity, "无法打开设置", ToastLength.Short)?.Show();
     }
 

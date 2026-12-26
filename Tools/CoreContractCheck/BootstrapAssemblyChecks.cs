@@ -502,6 +502,48 @@ internal static class BootstrapAssemblyChecks
         }));
     }
 
+    // 在全局装配冻结前调用真实启动入口，验证私有目录、平台桥及编译期诊断开关。
+    internal static void CheckNativeStartupLogs(Checks c, string root)
+    {
+        c.Section("ARCH-07 原生启动日志");
+        var directory = Path.Combine(root, "native-logs");
+        var platform = new CapturingLogProvider();
+        var nativePath = Path.Combine(directory, "native-startup.log");
+        const string marker = "Client-保密样片";
+        string file = Path.Combine(root, marker + ".ARW");
+        AppLog.InitializePlatform(directory, platform);
+        try
+        {
+            int evaluations = 0;
+            PhotoViewer.Windows.Native.NativeStartupLog.BeginSession([file], nativePath);
+            PhotoViewer.Windows.Native.NativeStartupLog.Write($"{file} {++evaluations}");
+            PhotoViewer.iOS.BootTrace.Mark($"{file} {++evaluations}");
+            PhotoViewer.Windows.Native.NativeStartupLog.Fail("打开 " + file,
+                new IOException("失败 " + file, new FileNotFoundException(marker, file)));
+#if DEBUG || PHOTOVIEWER_ACCEPTANCE || PHOTOVIEWER_BENCHMARK
+            c.Equal("诊断构建保留两端启动里程碑", 2, evaluations);
+            c.True("WinUI 诊断文件可用于跨 COM 取证", File.ReadAllText(nativePath).Contains(marker));
+            c.True("诊断平台桥保留明细", platform.Lines.Any(line => line.Contains(marker)));
+#else
+            c.Equal("正式版不求值启动诊断插值", 0, evaluations);
+            c.True("正式版无独立 WinUI 原文日志", !File.Exists(nativePath));
+            var fileText = string.Join('\n', ReadSharedLines(Path.Combine(directory, "app.log")));
+            var platformText = string.Join('\n', platform.Lines);
+            foreach (var (name, text) in new[] { ("私有文件", fileText), ("平台桥", platformText) })
+            {
+                c.True(name + "隐藏命令行、阶段与嵌套异常中的客户名", !text.Contains(marker) && !text.Contains(root));
+                c.True(name + "保留启动参数计数和错误类型", text.Contains("arguments=1") &&
+                    text.Contains("IOException") && text.Contains("FileNotFoundException"));
+            }
+#endif
+        }
+        finally
+        {
+            // 切回套件共用的日志目录并释放此用例的双输出端。
+            TestPlatform.InitializeTestLog(AppDataRoot.LogsDirectory);
+        }
+    }
+
     private enum LogStage { MetadataLoad }
 
     private static void SectionLogRedaction(Checks c, string root)
@@ -772,7 +814,21 @@ internal static class BootstrapAssemblyChecks
         return lines.ToArray();
     }
 
-    private static List<string> FindConsoleReferences(string assemblyPath)
+    /// <summary>检查传入的正式构建 DLL，直接读元数据，无需安装目标平台运行时。</summary>
+    internal static int CheckNativeLogAssemblies(string[] paths)
+    {
+        if (paths.Length == 0) return 1;
+        bool ok = true;
+        foreach (string path in paths)
+        {
+            var offenders = FindConsoleReferences(path, checkStartup: true);
+            Console.WriteLine($"{(offenders.Count == 0 ? "PASS" : "FAIL")} {path} {string.Join(", ", offenders)}");
+            ok &= offenders.Count == 0;
+        }
+        return ok ? 0 : 1;
+    }
+
+    private static List<string> FindConsoleReferences(string assemblyPath, bool checkStartup = false)
     {
         var found = new List<string>();
         using var stream = File.OpenRead(assemblyPath);
@@ -782,18 +838,15 @@ internal static class BootstrapAssemblyChecks
         {
             var reference = reader.GetMemberReference(handle);
             var name = reader.GetString(reference.Name);
-            if (!name.StartsWith("Write", StringComparison.Ordinal)
-                && !name.StartsWith("get_Out", StringComparison.Ordinal)
-                && !name.StartsWith("get_Error", StringComparison.Ordinal)
-                && !name.StartsWith("get_In", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             if (reference.Parent.Kind != HandleKind.TypeReference) continue;
             var type = reader.GetTypeReference((TypeReferenceHandle)reference.Parent);
-            if (reader.GetString(type.Namespace) != "System" || reader.GetString(type.Name) != "Console") continue;
-            found.Add(name);
+            string owner = reader.GetString(type.Namespace) + "." + reader.GetString(type.Name);
+            if (owner == "System.Console" && (name.StartsWith("Write", StringComparison.Ordinal) ||
+                name is "get_Out" or "get_Error" or "get_In" or "OpenStandardError" or "OpenStandardOutput"))
+                found.Add(owner + "." + name);
+            if (checkStartup && (owner == "System.AppDomain" && name == "add_FirstChanceException" ||
+                owner == "System.IO.File" && name.StartsWith("AppendAllText", StringComparison.Ordinal)))
+                found.Add(owner + "." + name);
         }
 
         return found;

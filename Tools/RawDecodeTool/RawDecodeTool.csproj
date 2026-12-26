@@ -18,6 +18,7 @@
 
   <!-- Mac 平台项目是 .app 可执行文件，无法直接引用；直接编译所需的解码器源码 -->
   <ItemGroup>
+    <Compile Include="..\..\PhotoViewer.Apple\AppleImageIoDecoder.cs" />
     <Compile Include="..\..\PhotoViewer.Mac\Core\MacHeifDecoder.cs" />
     <Compile Include="..\..\PhotoViewer.Mac\Core\MacRawDecoder.cs" />
   </ItemGroup>

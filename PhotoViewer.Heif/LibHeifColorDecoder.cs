@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -63,6 +65,8 @@ internal enum LibHeifColorVerdict
 /// </remarks>
 internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(LibHeifColorDecoder));
+
     /// <summary>
     /// 端口实现:把目标(编码, 色彩空间)映射到既有产物口径,失败原因随本次结果返回。
     /// </summary>
@@ -138,7 +142,8 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
             if (tag.Refusal is not null)
             {
                 reason = "色彩超出支持面:" + tag.Refusal;
-                Console.WriteLine("[LibHeifColorDecoder] " + reason);
+                if (Logger.IsEnabled(LogLevel.Debug))
+                    Logger.LogDebug("HEIF 色彩超出支持范围 {Reason}", reason);
                 return null;
             }
 
@@ -164,7 +169,8 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
             if (coded is null)
             {
                 reason = wide ? "高位深 libheif 解码失败:" + (wideReason ?? "未知原因") : "libheif 像素转换失败";
-                Console.WriteLine("[LibHeifColorDecoder] " + reason);
+                if (Logger.IsEnabled(LogLevel.Debug))
+                    Logger.LogDebug("HEIF 像素转换失败 {Reason}", reason);
                 return null;
             }
 
@@ -181,7 +187,8 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
             if (full is null)
             {
                 reason = "色彩转换失败";
-                Console.WriteLine("[LibHeifColorDecoder] " + reason);
+                if (Logger.IsEnabled(LogLevel.Debug))
+                    Logger.LogDebug("HEIF 色彩转换失败 {Reason}", reason);
                 return null;
             }
 
@@ -234,7 +241,7 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
         catch (Exception ex)
         {
             reason = "libheif 解码失败:" + ex.Message;
-            Console.WriteLine("[LibHeifColorDecoder] " + reason);
+            Logger.LogWarning(ex, "libheif 解码失败 (hr={HResult})", ex.HResult);
             return null;
         }
     }
@@ -614,8 +621,9 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
             // 读不到平面范围时退回句柄声明的位深(仍是元数据,不是按亮度猜);libheif 提升位深时可能偏亮,
             // 因此这里明确留痕,便于发现 binding/libheif 变化。
             codeBits = bitDepth is >= 1 and <= 16 ? bitDepth : 16;
-            Console.WriteLine(
-                $"[LibHeifColorDecoder] 读不到 16 位平面的码值范围,退回句柄声明位深 {codeBits} 归一化(容器声明 {bitDepth})");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(
+                    "无法读取平面码值范围，按 {CodeBits} 位归一化 (declared={BitDepth})", codeBits, bitDepth);
         }
 
         var scaleCode = (1 << codeBits) - 1;
@@ -682,7 +690,8 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[LibHeifColorDecoder] 读取平面码值范围失败: {ex.GetType().Name} {ex.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(ex, "读取平面码值范围失败 (hr={HResult})", ex.HResult);
         }
 
         return null;
@@ -775,7 +784,7 @@ internal sealed class LibHeifColorDecoder : ILibHeifFallbackDecoder
         }
         catch (Exception ex)
         {
-            Console.WriteLine("[LibHeifColorDecoder] RGB24 转换失败: " + ex.Message);
+            Logger.LogWarning(ex, "RGB24 转换失败 (hr={HResult})", ex.HResult);
             return null;
         }
     }

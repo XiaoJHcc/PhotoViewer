@@ -8,7 +8,9 @@ using Android.App;
 using Android.Content;
 using Android.Database;
 using Android.Provider;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 using PhotoViewer.Core.Storage.IO;
@@ -36,6 +38,8 @@ internal readonly record struct AndroidChildRow(string DocumentId, AndroidDocume
 /// </summary>
 internal static class AndroidStorageSupport
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidStorageSupport));
+
     private const string DocumentProvider = "android-document";
 
     internal static readonly string[] ProjectionColumns =
@@ -360,7 +364,8 @@ internal static class AndroidStorageSupport
             return new StorageException(StorageError.AccessDenied, Strings.Reason.AccessOrWriteDenied, exception);
         if (exception is NotSupportedException)
             return new StorageException(StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify, exception);
-        Console.Error.WriteLine($"[Storage] {operation}失败：{exception}");
+        Logger.LogError(exception, "[Storage] 操作失败 (operation={Operation}, hr={HResult})",
+            operation, exception.HResult);
         return new StorageException(StorageError.IoError, Strings.Reason.IoError, exception);
     }
 
@@ -894,6 +899,8 @@ public sealed class AndroidFileRef : IFileRef
 /// </summary>
 public sealed class AndroidFolderRef : IFolderRef
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidFolderRef));
+
     private readonly ContentResolver _resolver;
     private readonly AndroidUri _uri;
     private readonly AndroidUri? _treeUri;
@@ -1284,7 +1291,7 @@ public sealed class AndroidFolderRef : IFolderRef
         }
         catch (Exception exception) when (exception is Java.Lang.IllegalArgumentException)
         {
-            Console.Error.WriteLine($"[Storage] 新建 {name} 被拒绝：{exception}");
+            Logger.LogWarning(exception, "[Storage] 新建被拒绝 (name={Name}, hr={HResult})", name, exception.HResult);
             throw new StorageException(StorageError.InvalidName, Strings.Reason.InvalidNameOrCreateDenied, exception);
         }
         catch (Exception exception)

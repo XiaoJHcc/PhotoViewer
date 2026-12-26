@@ -3,8 +3,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.Graphics;
 using LibHeifSharp;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Decoding.Heif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
@@ -27,6 +29,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidLibHeifDecoder : IHeifDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidLibHeifDecoder));
+
     /// <summary>B1 回落端口实例:libheif 软件段的色彩、位深与代理缩放都经它,产物以 <see cref="HeifDecodeResult"/> 返回。</summary>
     private static readonly ILibHeifFallbackDecoder LibHeifFallback = new LibHeifColorDecoder();
 
@@ -74,12 +78,12 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
         catch (DllNotFoundException ex)
         {
             // libheif.so 未在 APK native libs 中找到
-            Console.WriteLine($"[AndroidLibHeifDecoder] libheif.so 未找到: {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidLibHeifDecoder] libheif.so 未找到 (hr={HResult})", ex.HResult);
             return false;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AndroidLibHeifDecoder] libheif 初始化异常 ({ex.GetType().Name}): {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidLibHeifDecoder] libheif 初始化异常 (hr={HResult})", ex.HResult);
             return false;
         }
     }
@@ -146,8 +150,9 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
             else
             {
                 reasons.AppendLine("① 容器缩略图项: " + (thumbnailReason ?? "没有够大的 thmb 项"));
-                if (thumbnailReason != null)
-                    Console.WriteLine($"[AndroidLibHeifDecoder] 缩略图项不可用（{file.Name}）：{thumbnailReason}");
+                if (thumbnailReason != null && Logger.IsEnabled(LogLevel.Debug))
+                    Logger.LogDebug("[AndroidLibHeifDecoder] 缩略图项不可用 (file={File}, reason={Reason})",
+                        file.Name, thumbnailReason);
             }
         }
 
@@ -164,7 +169,9 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
         else
         {
             reasons.AppendLine($"② 快速解码: {fastReason ?? "未知原因"}");
-            Console.WriteLine($"[AndroidLibHeifDecoder] 快速路径不可用（{file.Name}）：{fastReason ?? "未知原因"}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[AndroidLibHeifDecoder] 快速路径不可用 (file={File}, reason={Reason})",
+                    file.Name, fastReason ?? "未知原因");
         }
 
         // 3) 快速路径不可用时走共享 libheif 软解（产物已显示朝向）。
@@ -214,7 +221,7 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
         catch (Exception ex)
         {
             reasons.AppendLine($"④ libheif 软件解码器: 解码失败（{ex.GetType().Name}: {ex.Message}）");
-            Console.WriteLine($"[AndroidLibHeifDecoder] libheif 解码也失败: {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidLibHeifDecoder] libheif 解码也失败 (hr={HResult})", ex.HResult);
             return new HeifDecodeResult(null, reasons.ToString().TrimEnd());
         }
     }
@@ -229,7 +236,8 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[AndroidLibHeifDecoder] 方向变换失败（方向 {source.Orientation}）：{exception.Message}");
+            Logger.LogWarning(exception, "[AndroidLibHeifDecoder] 方向变换失败 (orientation={Orientation}, hr={HResult})",
+                source.Orientation, exception.HResult);
             return null;
         }
         finally
@@ -258,12 +266,14 @@ public sealed class AndroidLibHeifDecoder : IHeifDecoder
             using var normalized = AndroidBitmapPixels.ToRgba8(bitmap, ImageColorSpace.Srgb,
                 bitmap.Width, bitmap.Height, 1);
             if (normalized == null) return null;
-            Console.WriteLine($"[AndroidLibHeifDecoder] 缩略图 item: {bitmap.Width}x{bitmap.Height}，跳过全图解码");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[AndroidLibHeifDecoder] 缩略图 item ({Width}x{Height})，跳过全图解码",
+                    bitmap.Width, bitmap.Height);
             return AndroidBitmapPixels.ToBgra32(normalized);
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[AndroidLibHeifDecoder] 缩略图 item 解码失败: {exception.Message}");
+            Logger.LogWarning(exception, "[AndroidLibHeifDecoder] 缩略图 item 解码失败 (hr={HResult})", exception.HResult);
             return null;
         }
     }

@@ -1750,8 +1750,14 @@ internal static class iOSNativeRatingControlCheck
                 throw new InvalidOperationException("卡片三角弹窗没有锚定整张卡片");
             if (popup.Mode != RatingPopupMode.Sources)
                 throw new InvalidOperationException($"卡片冲突弹窗形态为 {popup.Mode} ≠ Sources");
-            var focus = popup.FocusTargetForEntry
-                ?? throw new InvalidOperationException("卡片入口没有可访问的焦点目标");
+            var focus = popup.FocusTargetForEntry;
+            if (focus == null)
+            {
+                var chain = new List<string>();
+                for (UIView? node = card.SelectButton; node != null; node = node.Superview)
+                    chain.Add($"{node.GetType().Name}(a11y={node.IsAccessibilityElement}, hidden={node.Hidden}, alpha={node.Alpha}, subtreeHidden={node.AccessibilityElementsHidden}, attached={node.Window != null})");
+                throw new InvalidOperationException("卡片入口没有可访问的焦点目标：" + string.Join(" → ", chain));
+            }
             if (!focus.IsAccessibilityElement || ReferenceEquals(focus, card) || !focus.IsDescendantOfView(card))
                 throw new InvalidOperationException(
                     $"卡片焦点目标应是卡片内的可访问控件（卡片自身不是读屏元素），实际 {focus.GetType().Name}");

@@ -2,6 +2,8 @@ using System;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 
@@ -13,6 +15,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidStorageAccessManager
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidStorageAccessManager));
+
     private readonly ContentResolver _resolver;
 
     /// <summary>使用应用级 ContentResolver。</summary>
@@ -99,14 +103,13 @@ public sealed class AndroidStorageAccessManager
                 && (string.Equals(provider.PackageName, context.PackageName, StringComparison.Ordinal)
                     || provider.ApplicationInfo?.Uid == ownUid);
             if (!sameApp)
-                Console.WriteLine($"[Native] SAF 授权校验拒绝：{uri} provider={provider?.PackageName ?? "null"} "
-                    + $"providerUid={provider?.ApplicationInfo?.Uid.ToString() ?? "null"} "
-                    + $"own={context.PackageName}/{ownUid}");
+                Logger.LogWarning("[Native] SAF 授权校验拒绝 (uri={Uri}, provider={Provider}, providerUid={ProviderUid}, own={OwnPackage}/{OwnUid})",
+                    uri, provider?.PackageName, provider?.ApplicationInfo?.Uid, context.PackageName, ownUid);
             return sameApp;
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] SAF 授权校验失败（{uri}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 授权校验失败 (uri={Uri}, hr={HResult})", uri, exception.HResult);
             return false;
         }
     }
@@ -127,7 +130,7 @@ public sealed class AndroidStorageAccessManager
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 读取 SAF 持久授权列表失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 读取 SAF 持久授权列表失败 (hr={HResult})", exception.HResult);
         }
         return false;
     }
@@ -149,8 +152,8 @@ public sealed class AndroidStorageAccessManager
             }
             catch (Exception readFailure)
             {
-                Console.WriteLine(
-                    $"[Native] SAF 持久授权失败（{uri}）：{readFailure.Message}（读写授权：{writeFailure.Message}）");
+                Logger.LogWarning(readFailure, "[Native] SAF 持久授权失败 (uri={Uri}, hr={HResult}, writeHr={WriteHResult})",
+                    uri, readFailure.HResult, writeFailure.HResult);
             }
         }
     }

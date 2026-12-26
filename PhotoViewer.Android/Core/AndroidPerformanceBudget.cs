@@ -1,6 +1,8 @@
 using System;
 using Android.App;
 using Android.Content;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
 
@@ -11,6 +13,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidPerformanceBudget : IPerformanceBudget
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidPerformanceBudget));
+
     /// <summary>
     /// 获取应用可用的内存上限（MB）。
     /// </summary>
@@ -46,7 +50,7 @@ public sealed class AndroidPerformanceBudget : IPerformanceBudget
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to get Android performance budget memory limit: {ex.Message}");
+            Logger.LogWarning(ex, "[Native] Failed to get Android performance budget memory limit (hr={HResult})", ex.HResult);
         }
 
         return 0;

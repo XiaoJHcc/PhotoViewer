@@ -8,7 +8,9 @@ using Android.Graphics;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Android.Core;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Input;
@@ -28,6 +30,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfaceTextureListener, IMemoryClient
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidPhotoView));
+
     /// <summary>双击与命令缩放允许的物理倍率上限（与共享视口一致）。</summary>
     private const double MaximumPhysicalScale = DesignTokens.ImageZoomMaxScale;
 
@@ -600,7 +604,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
             ReleaseWindowSurface();
             _surfaceTexture = null;
             RefreshTextureBytes();
-            Console.Error.WriteLine($"[Native] 主图表面创建失败：{exception.Message}");
+            Logger.LogError(exception, "[Native] 主图表面创建失败 (hr={HResult})", exception.HResult);
         }
     }
 
@@ -680,7 +684,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         catch (Exception exception)
         {
             // 已经释放或包装器已失效：仍要把托管引用收干净，下一次可用回调会重新建。
-            Console.Error.WriteLine($"[Native] 主图表面来源释放失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 主图表面来源释放失败 (hr={HResult})", exception.HResult);
         }
         finally
         {
@@ -704,7 +708,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
         catch (Exception exception)
         {
             // 表面已交还或托管包装器已失效：本次不设尺寸，等下一次可用回调重新建立。
-            Console.Error.WriteLine($"[Native] 主图缓冲尺寸设置失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 主图缓冲尺寸设置失败 (hr={HResult})", exception.HResult);
         }
     }
 
@@ -1235,7 +1239,7 @@ internal sealed partial class AndroidPhotoView : FrameLayout, TextureView.ISurfa
     {
         if (level < PressureLevel.Warning || _disposed) return;
         try { Post(TrimCachedTextures); }
-        catch (Exception exception) { Console.Error.WriteLine($"[Native] 纹理修剪投递失败：{exception.Message}"); }
+        catch (Exception exception) { Logger.LogWarning(exception, "[Native] 纹理修剪投递失败 (hr={HResult})", exception.HResult); }
     }
 
     /// <summary>丢掉非当前纹理与复用空纹理（主图线程）。</summary>

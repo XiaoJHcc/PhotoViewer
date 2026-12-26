@@ -4,6 +4,7 @@ using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using PhotoViewer.Core.Platform;
+using PhotoViewer.Core.Storage.IO;
 using PhotoViewer.iOS.Core;
 using PhotoViewer.ViewModels.Main;
 
@@ -12,7 +13,7 @@ namespace PhotoViewer.iOS.Native;
 /// <summary>
 /// 验收专用（非产品行为，测试钩子）：`--pv-native-photo-check &lt;目录&gt;` 在真机/模拟器上程序化核对主图链路——
 /// 代理先行与 Full 热替换、编码协商（代理 F16 / Full 8 位 Display P3）、热替换变换不变、八方向 GPU 角点、
-/// 四张色卡的线性值，以及 Proxy↔Full 同一文件的颜色一致性。结果写 Documents/PhotoViewer/native-photo-checks.txt。
+/// 四张色卡的线性值，以及 Proxy↔Full 同一文件的颜色一致性。结果写 Documents/Pikro/native-photo-checks.txt。
 /// 必需素材（缺一即失败，不做静默降级）：orientation-1..8.jpg、color-{srgb,p3,adobe,untagged-adobe}.jpg、
 /// color-p3-large.jpg（长边 ≥ 4000 的 Display P3 色卡，用于制造真实代理档）。
 /// </summary>
@@ -100,6 +101,7 @@ internal static class iOSNativePhotoCheck
                 if (session.Image == null) sawNull = true;
                 if (session.IsLoadingVisible) sawLoading = true;
             }
+            var workspace = Directory.CreateTempSubdirectory("PikroPhoto-");
             session.Changed += OnSwitchState;
             try
             {
@@ -130,23 +132,28 @@ internal static class iOSNativePhotoCheck
                 await WaitAsync(() => session.Image != null, "缓存移除后重新解码出图");
                 lines.Add($"PASS STATE-01 黑屏加载：移除 {srgbFile.Name} 的展示缓存后切图清空旧图并重新解码，加载提示不早于门槛");
 
-                // 小图（1200×800）：适应区在物理像素上不小于源图时无需缩解码，源分辨率产物即满足该代理目标，
-                // 切回必须命中缓存且不经过空帧；适应区小于源图时本机视口不足以证明该规则，按实际目标长边报告。
-                await SetCurrentAsync(main, awaiter, "color-p3.jpg");
-                var smallCached = BitmapLoader.TryGetCached(srgbFile.File.StorageId.Value, ImageSizeClass.Proxy)
-                    ?? BitmapLoader.TryGetCached(srgbFile.File.StorageId.Value, ImageSizeClass.Full)
-                    ?? throw new InvalidOperationException("小图的源分辨率产物未留在缓存中");
+                // 窄视口可能连色卡也要缩解码。按适应区生成独立小图，验证源尺寸产物的同步复用。
                 var smallFitBox = BitmapLoader.ProxyFitTarget;
-                if (smallFitBox.ResolveMaxLongEdge(smallCached.SourceWidth, smallCached.SourceHeight, smallCached.Orientation) is { } smallLimit)
-                    throw new InvalidOperationException(
-                        $"小图 {smallCached.SourceWidth}×{smallCached.SourceHeight}（方向 {smallCached.Orientation}）在适应区 {smallFitBox.Width}×{smallFitBox.Height} 下仍需缩到长边 {smallLimit}，"
-                        + "无法证明源分辨率复用规则：本机主图适应区物理像素小于该源图");
+                string smallPath = Path.Combine(workspace.FullName, "fit.jpg");
+                var small = new LocalFileRef(smallPath);
+                int width = Math.Min(1200, smallFitBox.Width);
+                int height = Math.Min(800, smallFitBox.Height);
+                EnhancementAcceptance.CreateOrientationJpeg(smallPath, 1, width, height);
+                await UiDispatcher.InvokeAsync(() => session.SetFile(small));
+                await WaitAsync(() => session.IsDisplaying(small), "小图首次上屏");
+                await SetCurrentAsync(main, awaiter, "color-p3.jpg");
+                var smallCached = BitmapLoader.TryGetCached(small.StorageId.Value, ImageSizeClass.Proxy)
+                    ?? BitmapLoader.TryGetCached(small.StorageId.Value, ImageSizeClass.Full)
+                    ?? throw new InvalidOperationException("小图的源分辨率产物未留在缓存中");
+                if (smallCached.Width != width || smallCached.Height != height ||
+                    smallFitBox.ResolveMaxLongEdge(smallCached.SourceWidth, smallCached.SourceHeight, smallCached.Orientation) != null)
+                    throw new InvalidOperationException($"小图未按源分辨率解码：{smallCached.Width}×{smallCached.Height}，期望 {width}×{height}");
                 sawNull = false;
                 sawLoading = false;
                 await UiDispatcher.InvokeAsync(() =>
                 {
                     int generation = session.Generation;
-                    session.SetFile(srgbFile.File);
+                    session.SetFile(small);
                     if (session.Generation != generation + 1) throw new InvalidOperationException("小图缓存命中切图未推进展示会话代际");
                     if (!ReferenceEquals(session.Image, smallCached))
                         throw new InvalidOperationException("小图缓存命中切图未在 SetFile 返回时换上缓存产物");
@@ -156,12 +163,14 @@ internal static class iOSNativePhotoCheck
                 });
                 if (sawNull) throw new InvalidOperationException("小图保留前一张期间主图出现空帧");
                 if (sawLoading) throw new InvalidOperationException("小图保留前一张期间出现了加载提示");
-                lines.Add($"PASS STATE-01 小图缓存命中切图：{srgbFile.Name}（{smallCached.Width}×{smallCached.Height}，源分辨率落在适应区 {smallFitBox.Width}×{smallFitBox.Height} 内）在 SetFile 返回时已是缓存产物，全程无空帧、无加载提示");
-                // 主 VM 与展示会话回到同一文件（posted 的 SetFile 再次命中，订阅仍在，期间同样不得出现空帧）。
-                await UiDispatcher.InvokeAsync(() => main.CurrentFile = srgbFile);
-                await WaitAsync(() => main.CurrentFile == srgbFile && session.Image != null, "STATE-01 小图对齐");
+                lines.Add($"PASS STATE-01 小图缓存命中切图：{small.Name}（{smallCached.Width}×{smallCached.Height}，源分辨率落在适应区 {smallFitBox.Width}×{smallFitBox.Height} 内）在 SetFile 返回时已是缓存产物，全程无空帧、无加载提示");
+                await SetCurrentAsync(main, awaiter, "color-srgb.jpg");
             }
-            finally { session.Changed -= OnSwitchState; }
+            finally
+            {
+                session.Changed -= OnSwitchState;
+                workspace.Delete(recursive: true);
+            }
 
             // 一、代理先行 + 编码协商：大色卡 → 代理 F16，物理 100% 后 Full 8 位 Display P3，且热替换不改变视口变换
             await SetCurrentAsync(main, awaiter, "color-p3-large.jpg");
@@ -177,9 +186,19 @@ internal static class iOSNativePhotoCheck
             // 故这里拿到的就是"Full 尚未热替换"时的视口变换。
             var before = await UiDispatcher.InvokeAsync(() =>
             {
-                root.Photo.ZoomToPhysical(1);
-                var viewport = root.Photo.Viewport;
-                return (viewport.Scale, viewport.PanX, viewport.PanY);
+                // 本项只比较纹理替换，使用系统减少动态效果路径同步落到缩放终点。
+                var reduceMotion = root.Photo.ReduceMotionProvider;
+                try
+                {
+                    root.Photo.ReduceMotionProvider = static () => true;
+                    root.Photo.ZoomToPhysical(1);
+                    var viewport = root.Photo.Viewport;
+                    return (viewport.Scale, viewport.PanX, viewport.PanY);
+                }
+                finally
+                {
+                    root.Photo.ReduceMotionProvider = reduceMotion;
+                }
             });
             await WaitAsync(() => !session.IsProxy && session.Image is { } image && image.Encoding == PixelEncoding.Rgba8, "Full 档 8 位 P3 热替换");
             var fullState = session.Image!;

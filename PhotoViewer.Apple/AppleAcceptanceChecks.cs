@@ -19,6 +19,19 @@ public static class AppleAcceptanceChecks
     /// </summary>
     private static readonly int[][] SourceCorners = [[0, 1, 2, 3], [1, 0, 3, 2], [3, 2, 1, 0], [2, 3, 0, 1], [0, 2, 1, 3], [2, 0, 3, 1], [3, 1, 2, 0], [1, 3, 0, 2]];
 
+    /// <summary>ImageIO 输出应已转正，四角顺序与 GPU 展示的 EXIF 约定一致。</summary>
+    internal static void VerifyImageIoOrientation(DecodedImage image, int orientation, int width, int height)
+    {
+        if (ImageOrientationMapping.SwapsAxes(orientation)) (width, height) = (height, width);
+        if (image.Width != width || image.Height != height || image.Orientation != 1)
+            throw new InvalidOperationException($"EXIF {orientation} 期望 {width}×{height} 已转正，实际 {image.Width}×{image.Height} 方向 {image.Orientation}");
+        string[] source = ["red", "blue", "white", "gray"];
+        var expected = SourceCorners[orientation - 1].Select(i => source[i]);
+        var actual = EnhancementAcceptance.CornerSignatures(image);
+        if (!expected.SequenceEqual(actual))
+            throw new InvalidOperationException($"EXIF {orientation} 四角应为 {string.Join(",", expected)}，实际 {string.Join(",", actual)}");
+    }
+
     /// <summary>
     /// 以 EXIF 标准角点映射验证 GPU 八种旋转/镜像，采样原色区内部以避开 mipmap 边缘。
     /// </summary>

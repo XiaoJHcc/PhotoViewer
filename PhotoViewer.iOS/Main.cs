@@ -27,7 +27,7 @@ public class Application
         // 本地存储引用的卷画像必须早于任何引用建立：网络外置盘按卷属性归类，子项继承。
         AppBootstrap.RegisterStorageProfileProbe(AppleStorageProfileProbe.Detect);
 
-        BootTrace.Mark("args: " + string.Join(" ", launchArguments));
+        BootTrace.Mark($"argument count: {launchArguments.Length}");
 
         // 启动 UIKit 原生壳；--native 等历史参数不再参与壳选择，传入时按普通启动参数忽略。
         BootTrace.Mark("shell: native (UIKit)");

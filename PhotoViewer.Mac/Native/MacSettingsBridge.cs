@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -398,7 +400,7 @@ internal static unsafe class MacSettingsNative
         try { return ActionSink?.Invoke(Marshal.PtrToStringUTF8(utf8Json) ?? string.Empty) ?? 0; }
         catch (Exception exception)
         {
-            Console.Error.WriteLine("[MacSettingsUI] action failed: " + exception);
+            AppLog.For(typeof(MacSettingsNative)).LogWarning(exception, "设置操作失败 (hr={HResult})", exception.HResult);
             return 0;
         }
     }
@@ -408,7 +410,7 @@ internal static unsafe class MacSettingsNative
     private static void HandleClose()
     {
         try { CloseSink?.Invoke(); }
-        catch (Exception exception) { Console.Error.WriteLine("[MacSettingsUI] close failed: " + exception); }
+        catch (Exception exception) { AppLog.For(typeof(MacSettingsNative)).LogWarning(exception, "关闭设置失败 (hr={HResult})", exception.HResult); }
     }
 }
 
@@ -466,6 +468,6 @@ internal static unsafe class MacToolsNative
     private static void HandleSelect(int index)
     {
         try { SelectSink?.Invoke(index); }
-        catch (Exception exception) { Console.Error.WriteLine("[MacToolsUI] select failed: " + exception); }
+        catch (Exception exception) { AppLog.For(typeof(MacToolsNative)).LogWarning(exception, "工具选择失败 (hr={HResult})", exception.HResult); }
     }
 }

@@ -6,6 +6,8 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.Provider;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 
@@ -19,6 +21,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidFilePicker : IFilePickerService
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidFilePicker));
+
     private const int FolderRequestCode = 0x5056;
     /// <summary>单文件请求码；验收可直接用 <see cref="HandleActivityResult"/> 投递结果，产品路径不引用。</summary>
     internal const int FileRequestCode = 0x5057;
@@ -65,11 +69,11 @@ public sealed class AndroidFilePicker : IFilePickerService
             intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission
                 | ActivityFlags.GrantPersistableUriPermission | ActivityFlags.GrantPrefixUriPermission);
             _activity.StartActivityForResult(intent, FolderRequestCode);
-            Console.WriteLine($"[Native] SAF 文件夹选择器已打开：{title}");
+            Logger.LogInformation("[Native] SAF 文件夹选择器已打开 (title={Title})", title);
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] SAF 文件夹选择器失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 文件夹选择器失败 (hr={HResult})", exception.HResult);
             if (ReferenceEquals(_folderPending, pending)) _folderPending = null;
             pending.TrySetResult(null);
         }
@@ -93,11 +97,11 @@ public sealed class AndroidFilePicker : IFilePickerService
             intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission
                 | ActivityFlags.GrantPersistableUriPermission);
             _activity.StartActivityForResult(intent, FileRequestCode);
-            Console.WriteLine($"[Native] SAF 单文件选择器已打开：{title}");
+            Logger.LogInformation("[Native] SAF 单文件选择器已打开 (title={Title})", title);
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] SAF 单文件选择器失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 单文件选择器失败 (hr={HResult})", exception.HResult);
             if (ReferenceEquals(_filePending, pending)) _filePending = null;
             pending.TrySetResult(null);
         }
@@ -132,7 +136,7 @@ public sealed class AndroidFilePicker : IFilePickerService
         _folderPending = null;
         if (pending == null)
         {
-            Console.WriteLine($"[Native] SAF 选择结果没有等待中的请求（request={FolderRequestCode}），已忽略");
+            Logger.LogDebug("[Native] SAF 选择结果没有等待中的请求，已忽略 (request={RequestCode})", FolderRequestCode);
             return;
         }
 
@@ -146,11 +150,11 @@ public sealed class AndroidFilePicker : IFilePickerService
         {
             var folder = new AndroidFolderRef(resolver!, uri!, null);
             pending.TrySetResult(folder);
-            Console.WriteLine($"[Native] SAF 文件夹选择结果：{folder.Name}");
+            Logger.LogInformation("[Native] SAF 文件夹选择结果 (name={Name})", folder.Name);
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] SAF 选择结果解析失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 选择结果解析失败 (hr={HResult})", exception.HResult);
             pending.TrySetResult(null);
         }
     }
@@ -160,7 +164,7 @@ public sealed class AndroidFilePicker : IFilePickerService
         var pending = _filePending;
         if (pending == null)
         {
-            Console.WriteLine($"[Native] SAF 选择结果没有等待中的请求（request={FileRequestCode}），已忽略");
+            Logger.LogDebug("[Native] SAF 选择结果没有等待中的请求，已忽略 (request={RequestCode})", FileRequestCode);
             return;
         }
 
@@ -192,11 +196,11 @@ public sealed class AndroidFilePicker : IFilePickerService
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] SAF 选择结果属性读取失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 选择结果属性读取失败 (hr={HResult})", exception.HResult);
         }
 
         if (!TryCompleteFileRequest(pending, file))
-            Console.WriteLine("[Native] SAF 文件选择结果已过期，丢弃");
+            Logger.LogDebug("[Native] SAF 文件选择结果已过期，丢弃");
     }
 
     /// <summary>
@@ -206,7 +210,7 @@ public sealed class AndroidFilePicker : IFilePickerService
     private bool TryCompleteFileRequest(TaskCompletionSource<IFileRef?> pending, IFileRef? file)
     {
         if (!ReferenceEquals(Interlocked.CompareExchange(ref _filePending, null, pending), pending)) return false;
-        if (file != null) Console.WriteLine($"[Native] SAF 文件选择结果：{file.Name}");
+        if (file != null) Logger.LogInformation("[Native] SAF 文件选择结果 (name={Name})", file.Name);
         return pending.TrySetResult(file);
     }
 
@@ -216,14 +220,14 @@ public sealed class AndroidFilePicker : IFilePickerService
         uri = data?.Data;
         if (resultCode != Result.Ok || uri == null)
         {
-            Console.WriteLine("[Native] SAF 选择结果：取消");
+            Logger.LogDebug("[Native] SAF 选择结果：取消");
             return false;
         }
 
         resolver = _activity.ContentResolver ?? Application.Context.ContentResolver;
         if (resolver == null)
         {
-            Console.Error.WriteLine("[Native] SAF 选择结果无法取得 ContentResolver");
+            Logger.LogWarning("[Native] SAF 选择结果无法取得 ContentResolver (result={Result})", resultCode);
             return false;
         }
 
@@ -266,7 +270,7 @@ public sealed class AndroidFilePicker : IFilePickerService
                 | ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantPersistableUriPermission));
             if ((flags & (int)ActivityFlags.GrantPersistableUriPermission) == 0)
             {
-                Console.WriteLine($"[Native] SAF 返回未带持久授权标志，保留临时授权：{uri}");
+                Logger.LogInformation("[Native] SAF 返回未带持久授权标志，保留临时授权 (uri={Uri}, flags={Flags})", uri, flags);
                 return;
             }
 
@@ -277,7 +281,7 @@ public sealed class AndroidFilePicker : IFilePickerService
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] SAF 持久授权失败（{uri}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] SAF 持久授权失败 (uri={Uri}, hr={HResult})", uri, exception.HResult);
         }
     }
 }

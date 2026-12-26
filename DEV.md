@@ -124,7 +124,7 @@ Release 包非 debuggable：模拟器 `adb root` 后从 `/data/data/<实际Appli
 原生验收统一用 `--pv-native-smoke` 加一个套件参数，多数套件需要当前照片，启动时一并给照片或目录路径；从仓库根直接启动包内可执行文件，报告固定落 `artifacts/acceptance/native-p2-acceptance/`：
 
 ```bash
-BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.app/Contents/MacOS/PhotoViewer.Mac"
+BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/Pikro.app/Contents/MacOS/PhotoViewer.Mac"
 "$BIN" <照片或目录> --pv-native-smoke --pv-native-layout
 ```
 
@@ -133,6 +133,7 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 | `--pv-native-layout` / `--pv-native-toolbar` / `--pv-native-filmstrip` | 主屏分区与标题栏、控制栏、胶片栏与筛选菜单 |
 | `--pv-native-analysis` / `--pv-native-similarity` / `--pv-native-tools` / `--pv-native-settings` | 分析栏、相似面板、工具窗口、设置窗口 |
 | `--pv-native-localization` | 语言工作副本隔离、关闭提交英文、主屏刷新与重开恢复（不依赖窗口截图权限） |
+| `--pv-native-rating` | 以当前文件的独立副本检查原生评分写回和 XMP 读环，报告 `native-rating.json`，无需窗口截图权限 |
 | `--pv-native-input` / `--pv-native-faults` | 主图输入（不加载照片）、失败注入 |
 | `--pv-native-texture-cache` / `--pv-native-batch <JPEG>` / `--pv-native-edition-prepare\|-ai\|-standard` | 纹理缓存（无需素材）、AI 版批量吞吐、双版本往返 |
 
@@ -142,6 +143,7 @@ BIN="PhotoViewer.Mac/bin/standard/Release/net10.0-macos/osx-arm64/PhotoViewer.ap
 "$BIN" --pv-stress=<文件夹> --pv-stress-count=60 --pv-stress-mode=browse \
   --pv-stress-seed=42 --pv-stress-think-ms=800                       # logs/stress-flip.jsonl，需手动退出
 "$BIN" --pv-perf-probe <目录>                                          # perf-probe.txt，完成即退出
+"$BIN" --pv-decode-optimize "$PWD/Fixtures/heif" --pv-heif-color-check # artifacts/acceptance/apple-decode-optimization/heif-color-checks.txt
 ```
 
 端内验收与性能探针只在 Debug 或带 `-p:PhotoViewerAcceptance=true` 的构建中编译，压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；`$BIN` 指向 Release 包时按对应参数重建后再跑验收、探针或压测。
@@ -203,11 +205,13 @@ xcrun simctl launch --console <udid> cc.xiaojh.pikro \
 |---|---|
 | `--pv-open <目录>`、`--pv-layout-mode row\|col\|auto\|phone`、`--pv-analysis-open` | 打开沙盒目录、固定布局模式、启动即展开分析栏 |
 | `--pv-native-{photo,gesture,layout,form,rating-control,input,analysis,similarity,tools,faults,edition}-check <目录>` | 各验收套件，各自要求目录内的素材 |
+| `--pv-native-storage-check` | 沙盒临时目录与安全作用域替身，核对原 URL 生命周期、原子新建、同名冲突与取消清理，无需素材 |
+| `--pv-heif-color-check <目录>` | 使用 `Fixtures/heif` 副本，对照主图、分析图、平台缩略图和整幅解码，同时用临时 JPEG 验证 ImageIO 八方向，报告 `heif-color-checks.txt` |
 | `--pv-native-texture-cache-check`、`--pv-native-raw-scheduling-check`、`--pv-dino-check <文件>`、`--pv-native-batch-check <JPEG>` | 纹理缓存、RAW 调度（无需素材）、DINO 单次推理、AI 版批量吞吐 |
 | `--pv-native-sheet-shots <目录>`、`--pv-native-ui-snapshots` | 设置/工具页截图检查点与阶段文件（`PhotoViewer.iOS/form-check-shots.sh` 据此截图） |
 | `--pv-perf-probe <目录>`、`--pv-stress=<目录> [--pv-stress-count=N] [--pv-stress-mode=sequential\|ab\|browse] [--pv-stress-seed=N] [--pv-stress-think-ms=N]` | 分段计时探针、连翻压测 |
 
-报告写沙盒 `Documents/PhotoViewer/`：`native-*-checks.txt`、`perf-probe.txt`、`dino-check.txt`；压测写 `acceptance/stress/logs/stress-flip.jsonl`，取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；真机任务 **Debug iOS (Standard / AI)** 构建的就是 arm64 Release，已带该参数。
+报告写沙盒 `Documents/Pikro/`：`native-*-checks.txt`、`perf-probe.txt`、`dino-check.txt`；压测写 `acceptance/stress/logs/stress-flip.jsonl`，取回后按轮次放 `artifacts/acceptance/native-ipad-acceptance/`。压测驱动只在 Debug 或带 `-p:PhotoViewerBenchmark=true` 的构建中编译；真机任务 **Debug iOS (Standard / AI)** 构建的就是 arm64 Release，已带该参数。
 
 真机用 `devicectl`：`xcrun devicectl device install app --device <设备> <app>` 安装后，以 `xcrun devicectl device process launch --device <设备> --console --terminate-existing <实际BundleID> <参数…>` 启动（`--console` 等进程退出，脚本里用后台进程轮询报告）；素材 `xcrun devicectl device copy to --device <设备> --domain-type appDataContainer --domain-identifier <实际BundleID> --source <本地> --destination Documents/<子目录>`，报告用同参数 `copy from` 取回。设备需解锁才能挂载 DDI。架构与代码入口见 [iOS 模块手册](PhotoViewer.iOS/AGENTS.md)。
 
@@ -332,6 +336,16 @@ bash PhotoViewer.Android/setup-android-signing.sh
 dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=standard
 dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=ai
 ```
+
+### 原生日志检查
+
+正式构建的诊断记录写入各版私有数据根的 `logs/app.log` 并转发给对应平台日志桥。用下列命令检查本轮构建生成的托管头工程 DLL，按需传入多个路径。选 `obj/<edition>/Release/` 下编译产生的实现程序集，排除 `ref/`、`refint/` 和裁剪后的副本。
+
+```bash
+dotnet run --project Tools/CoreContractCheck -c Release -p:PhotoViewerEdition=standard -- --check-native-logs <头工程DLL> ...
+```
+
+检查项包括标准输出与标准错误、首次异常监听、独立追加文本日志。Debug 或带验收、压测开关的构建含诊断代码，检查正式版时应使用不带这两个开关的 Release 产物。常规契约自检另用合成路径和嵌套异常验证私有文件与平台桥的实际内容。
 
 ### 设计令牌与几何
 

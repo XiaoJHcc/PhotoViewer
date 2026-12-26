@@ -64,7 +64,7 @@
 | 钩子族 | 覆盖 |
 |---|---|
 | [photo](Native/iOSNativePhotoCheck.cs) / [gesture](Native/iOSNativeGestureCheck.cs) / [layout](Native/iOSNativeLayoutCheck.cs) / [form](Native/iOSNativeFormCheck.cs) | 展示与滚动锚点、分区布局、手机槽位与安全区。 |
-| [rating](Native/iOSNativeRatingControlCheck.cs) / [input](Native/iOSNativeInputCheck.cs) / [filter](Native/iOSFilterMenuCheck.cs) | 星级控件与弹窗、键盘/滚轮/拖入、筛选菜单写回。 |
+| [rating](Native/iOSNativeRatingControlCheck.cs) / [input](Native/iOSNativeInputCheck.cs) / [filter](Native/iOSFilterMenuCheck.cs) | 星级控件与弹窗、键盘/滚轮/拖入、作用域存储与原子新建、筛选菜单写回。 |
 | [analysis](Native/iOSNativeAnalysisCheck.cs) / [similarity](Native/iOSNativeSimilarityCheck.cs) / [tools](Native/iOSNativeToolsCheck.cs) / [sheet](Native/iOSNativeSheetShotCheck.cs) | 分析栏、相似面板、工具页与 sheet 截图检查点。 |
 | [faults](Native/iOSNativeFaultCheck.cs) / [batch](Native/iOSNativeBatchCheck.cs) / [dino](Native/iOSDinoCheck.cs) | 失败路径、AI 批量吞吐与 DINO 推理。 |
 

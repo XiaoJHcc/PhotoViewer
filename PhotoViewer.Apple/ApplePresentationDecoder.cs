@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using CoreGraphics;
 using CoreImage;
 using Foundation;
@@ -204,7 +206,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             }
             catch (Exception exception)
             {
-                Console.WriteLine($"[PresentationDecoder] RAW 经 CIRawFilter 解码失败，回退 ImageIO：{exception.GetType().Name}: {exception.Message}");
+                AppLog.For(typeof(ApplePresentationDecoder)).LogWarning(exception, "RAW 经 CIRawFilter 解码失败，回退 ImageIO (hr={HResult})", exception.HResult);
             }
             finally
             {
@@ -261,7 +263,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
             catch (OperationCanceledException) { throw; }
             catch (Exception exception)
             {
-                Console.WriteLine($"[PresentationDecoder] HEIF Core Image 转换失败，回退位图绘制：{exception.Message}");
+                AppLog.For(typeof(ApplePresentationDecoder)).LogWarning(exception, "HEIF Core Image 转换失败，回退位图绘制 (hr={HResult})", exception.HResult);
             }
         }
         bool parallelP3 = _useCoreImage && heif && resolvedLimit is null && encoding == PixelEncoding.Rgba8
@@ -453,7 +455,7 @@ public sealed class ApplePresentationDecoder : IPresentationImageDecoder, IQuick
                 }
                 catch (Exception exception)
                 {
-                    Console.WriteLine($"[PresentationDecoder] 并行位图转换失败，回退串行绘制：{exception.GetType().Name}: {exception.Message}");
+                    AppLog.For(typeof(ApplePresentationDecoder)).LogWarning(exception, "并行位图转换失败，回退串行绘制 (hr={HResult})", exception.HResult);
                     DrawDisplayP3(image, buffer, width, height);
                 }
             }

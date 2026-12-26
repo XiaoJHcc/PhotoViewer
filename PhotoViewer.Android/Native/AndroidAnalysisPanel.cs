@@ -4,9 +4,11 @@ using System.Linq;
 using Android.Content;
 using Android.Graphics;
 using Android.Views;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Library;
@@ -75,6 +77,8 @@ internal sealed class AndroidAnalysisHost : IAnalysisHost
 /// </summary>
 internal sealed class AndroidAnalysisPanel : View
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidAnalysisPanel));
+
     private readonly AnalysisPresenter _presenter;
     private readonly PhotoLoadSession _session;
     private readonly MainViewModel _main;
@@ -280,7 +284,9 @@ internal sealed class AndroidAnalysisPanel : View
                 if (tile.Kind == AnalysisTileKind.Histogram && !ReferenceEquals(_histogramLogged, tile.Source))
                 {
                     _histogramLogged = tile.Source;
-                    Console.WriteLine($"[Native] 直方图源={tile.Source?.Width}x{tile.Source?.Height} pixels={tile.Source?.Pixels.Length} bitmap={source != null}");
+                    if (Logger.IsEnabled(LogLevel.Debug))
+                        Logger.LogDebug("[Native] 直方图源 (width={Width}, height={Height}, pixels={Pixels}, bitmap={HasBitmap})",
+                            tile.Source?.Width, tile.Source?.Height, tile.Source?.Pixels.Length, source != null);
                 }
                 if (source != null) DrawImage(canvas, source, content, 1f, true);
             }

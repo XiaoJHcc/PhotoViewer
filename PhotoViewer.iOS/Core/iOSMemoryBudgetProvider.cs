@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using Foundation;
 using PhotoViewer.Apple;
@@ -51,7 +53,7 @@ public sealed class iOSMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[iOSMemoryBudget] PhysicalMemory failed: {ex.Message}");
+            AppLog.For(typeof(iOSMemoryBudgetProvider)).LogDebug(ex, "PhysicalMemory failed (hr={HResult})", ex.HResult);
             return SystemMemoryInfo.Unknown;
         }
     }
@@ -66,7 +68,7 @@ public sealed class iOSMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[iOSMemoryBudget] PhysicalMemory failed: {ex.Message}");
+            AppLog.For(typeof(iOSMemoryBudgetProvider)).LogDebug(ex, "PhysicalMemory failed (hr={HResult})", ex.HResult);
             return 0;
         }
     }

@@ -8,8 +8,10 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.RecyclerView.Widget;
 using Google.Android.Material.Button;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.AI;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Library;
 using PhotoViewer.Shared;
 using PhotoViewer.ViewModels.Main;
@@ -25,6 +27,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal sealed class AndroidSimilarityPanel : LinearLayout
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidSimilarityPanel));
+
     private readonly MainViewModel _main;
     private readonly SimilarityPanelViewModel _panel;
     private readonly RecyclerView _list;
@@ -93,7 +97,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _status = Text("", DesignTokens.SimDockFontSize, AndroidUiTheme.SimCaption);
         _actionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
-            Console.WriteLine("[Native] 相似聚类：开始提取全部");
+            Logger.LogInformation("[Native] 相似聚类：开始提取全部 (emptyState={EmptyState})", false);
             _panel.StartIndexingCommand();
         });
         _footerRow = new LinearLayout(context);
@@ -113,7 +117,7 @@ internal sealed class AndroidSimilarityPanel : LinearLayout
         _error.Gravity = GravityFlags.Center;
         _emptyActionSlot = ActionButton(Strings.Similarity.ActionExtractAll, () =>
         {
-            Console.WriteLine("[Native] 相似聚类：开始提取全部（空态）");
+            Logger.LogInformation("[Native] 相似聚类：开始提取全部 (emptyState={EmptyState})", true);
             _panel.StartIndexingCommand();
         });
         int spacing = AndroidUiTheme.DpPx(this, DesignTokens.SimEmptySpacing);

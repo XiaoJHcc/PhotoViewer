@@ -4,9 +4,11 @@ using System.Runtime.Versioning;
 using System.Threading;
 using Android.Graphics;
 using Java.Interop;
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Decoding;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Memory;
 using AndroidColorSpace = Android.Graphics.ColorSpace;
@@ -23,6 +25,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 internal static class AndroidBitmapPixels
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidBitmapPixels));
+
     /// <summary>jnigraphics 的成功返回码（ANDROID_BITMAP_RESULT_SUCCESS）。</summary>
     private const int BitmapSuccess = 0;
 
@@ -74,7 +78,7 @@ internal static class AndroidBitmapPixels
                 converted = source.Copy(Bitmap.Config.Argb8888!, false);
                 if (converted == null)
                 {
-                    Console.WriteLine($"[Native] 位图 {source.GetConfig()?.ToString() ?? "未知配置"} 无法当 RGBA8 读取，已跳过");
+                    Logger.LogWarning("[Native] 位图配置无法当 RGBA8 读取，已跳过 (config={Config})", source.GetConfig());
                     return null;
                 }
                 source = converted;
@@ -96,13 +100,15 @@ internal static class AndroidBitmapPixels
             if (raw.ColorSpace == targetColorSpace) return raw;
             // 位图实际色域与展示目标不一致（如旧系统无色彩管理、平台按 sRGB 原样输出码值）：
             // 显式规范到捕获的目标，产物标签与字节一致。
-            Console.WriteLine($"[Native] 位图色域 {raw.ColorSpace} → 展示目标 {targetColorSpace}（{raw.Width}x{raw.Height}）");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] 位图色域 {Source} → 展示目标 {Target} ({Width}x{Height})",
+                    raw.ColorSpace, targetColorSpace, raw.Width, raw.Height);
             using (raw)
                 return ColorEngine.ToDisplayEncoding(raw, PixelEncoding.Rgba8, targetColorSpace);
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 位图转 RGBA8 失败：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] 位图转 RGBA8 失败 (hr={HResult})", exception.HResult);
             return null;
         }
         finally
@@ -260,7 +266,7 @@ internal static class AndroidBitmapPixels
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] RAW 代理缩放失败：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] RAW 代理缩放失败 (hr={HResult})", exception.HResult);
             return null;
         }
         finally
@@ -313,13 +319,15 @@ internal static class AndroidBitmapPixels
         {
             using var canvas = new Canvas(destination);
             canvas.DrawBitmap(bitmap, 0, 0, null);
-            Console.WriteLine($"[Native] 位图色域 {bitmap.ColorSpace?.Name ?? "未标记"} 由系统规范到 {targetColorSpace}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] 位图色域 {Source} 由系统规范到 {Target}",
+                    bitmap.ColorSpace?.Name, targetColorSpace);
             return destination;
         }
         catch (Exception exception)
         {
             destination.Dispose();
-            Console.WriteLine($"[Native] 位图色域规范失败：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] 位图色域规范失败 (hr={HResult})", exception.HResult);
             return null;
         }
     }
@@ -401,8 +409,8 @@ internal static class AndroidBitmapPixels
         catch (Exception exception)
         {
             if (Interlocked.Exchange(ref _lockPixelsState, 1) == 0)
-                Console.WriteLine($"[Native] JNI 锁像素不可用，位图读取改走 CopyPixelsToBuffer："
-                    + $"{exception.GetType().Name}: {exception.Message}");
+                Logger.LogWarning(exception, "[Native] JNI 锁像素不可用，位图读取改走 CopyPixelsToBuffer (hr={HResult})",
+                    exception.HResult);
             return false;
         }
     }
@@ -451,7 +459,7 @@ internal static class AndroidBitmapPixels
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] CopyPixelsToBuffer 回退失败：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogError(exception, "[Native] CopyPixelsToBuffer 回退失败 (hr={HResult})", exception.HResult);
             return false;
         }
     }

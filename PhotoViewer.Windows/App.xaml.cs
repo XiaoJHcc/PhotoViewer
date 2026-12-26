@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System;
 using System.IO;
 using System.Linq;
@@ -335,10 +336,8 @@ public partial class App : Application
             automaticCacheLimit: false);
         await repository.InitializeAsync();
         AppBootstrap.RegisterSettingsStore(store);
-        NativeStartupLog.Write(
-            $"settings: path={path} outcome={repository.LoadOutcome}"
-            + $" canCommit={repository.CanCommit}"
-            + (repository.LastLoadError is { } error ? $" error={error}" : string.Empty));
+        AppLog.For(typeof(App)).LogInformation("设置读取完成 (outcome={Outcome}, canCommit={CanCommit})",
+            repository.LoadOutcome, repository.CanCommit);
         return repository;
     }
 
@@ -355,8 +354,7 @@ public partial class App : Application
         try
         {
             if (!DiskWriteTracker.WaitForIdleAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult())
-                NativeStartupLog.Write(
-                    $"exit write drain timeout: active={DiskWriteTracker.ActiveCount}");
+                AppLog.For(typeof(App)).LogWarning("退出等待写盘超时 (active={Active})", DiskWriteTracker.ActiveCount);
         }
         catch (Exception ex)
         {

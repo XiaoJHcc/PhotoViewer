@@ -1,11 +1,15 @@
 using System;
 using Android.App;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Android.Core;
 
 public static class AndroidDisplayCapabilities
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidDisplayCapabilities));
+
     public static bool DisplaySupportsP3 { get; private set; }
     public static bool ForceSrgb { get; set; }
     public static bool SurfaceIsP3 { get; set; }
@@ -36,11 +40,13 @@ public static class AndroidDisplayCapabilities
             bool windowWide = activity.Window?.IsWideColorGamut == true;
             bool displayWide = display.IsWideColorGamut;
             DisplaySupportsP3 = displayWide && windowWide && !ForceSrgb;
-            Console.WriteLine($"[Native] 色域探测：displayWide={displayWide} windowWide={windowWide} windowColorMode={activity.Window?.ColorMode}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] 色域探测 (displayWide={DisplayWide}, windowWide={WindowWide}, windowColorMode={WindowColorMode})",
+                    displayWide, windowWide, activity.Window?.ColorMode);
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 显示色域探测失败，按 sRGB：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 显示色域探测失败，按 sRGB (hr={HResult})", exception.HResult);
             DisplaySupportsP3 = false;
         }
     }

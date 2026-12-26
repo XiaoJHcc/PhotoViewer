@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Foundation;
 using ImageIO;
+using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
@@ -21,6 +22,85 @@ public static class AppleHeifThumbnailChecks
     private const int EmbeddedMeanTolerance = 8;
     private const int TimingRuns = 3;
     private static readonly int[] Targets = [120, 400, 560];
+
+    /// <summary>仓内色卡无内嵌小图，独立检查主图、分析图、预览与整幅输出的色彩契约。</summary>
+    public static Task<bool> CheckColorsAsync(string directory, string reportPath, IHeifDecoder decoder)
+        => Task.Run(async () =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
+            using var report = new StreamWriter(reportPath, false, new UTF8Encoding(false)) { AutoFlush = true };
+            var presentation = new ApplePresentationDecoder();
+            bool passed = true;
+            foreach (string name in new[] { "color-p3.heic", "color-srgb.heic" })
+            {
+                try
+                {
+                    var file = new LocalFileRef(Path.Combine(directory, name));
+                    using var display = await presentation.DecodeAsync(file, ProxyDecodeTarget.LongEdge(560),
+                        PixelEncoding.RgbaF16, CancellationToken.None) ?? throw new InvalidOperationException("主图解码失败");
+                    AppleAcceptanceChecks.VerifyColor(display, name, 1.0 / 6, .175);
+                    using var analysis = ColorEngine.ToAnalysisSrgb8(display);
+                    foreach (int? target in new int?[] { 120, 400, 560, null })
+                    {
+                        using var image = await decoder.DecodeAsync(file, target) ?? throw new InvalidOperationException("ImageIO 解码失败");
+                        if (image.Encoding != PixelEncoding.Bgra32 || image.ColorSpace != ImageColorSpace.Srgb || image.Orientation != 1)
+                            throw new InvalidOperationException($"ImageIO {image.Encoding} {image.ColorSpace} orientation={image.Orientation}");
+                        int maxDelta = 0;
+                        // 两行六个原色块及三个灰阶位置。统一比较显示朝向的 sRGB8，避开缩放边缘。
+                        for (int row = 0; row < 3; row++)
+                        for (int col = 0; col < 3; col++)
+                        {
+                            double u = (2 * col + 1) / 6.0;
+                            double v = row switch { 0 => .175, 1 => .525, _ => .8 };
+                            int reference = (int)(v * analysis.Height) * analysis.Stride + (int)(u * analysis.Width) * 4;
+                            int sample = (int)(v * image.Height) * image.Stride + (int)(u * image.Width) * 4;
+                            for (int c = 0; c < 3; c++)
+                                maxDelta = Math.Max(maxDelta, Math.Abs(analysis.Pixels[reference + c] - image.Pixels[sample + c]));
+                        }
+                        bool ok = maxDelta <= EmbeddedMeanTolerance;
+                        report.WriteLine($"{name} T={target?.ToString() ?? "full"} {image.Width}x{image.Height} maxDelta={maxDelta} {(ok ? "PASS" : "FAIL")}");
+                        passed &= ok;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    report.WriteLine($"FAIL {name} {ex}");
+                    passed = false;
+                }
+            }
+            // 非正方形 JPEG 仅用来给同一 ImageIO 入口注入全部 EXIF 方向。
+            var fixtures = Directory.CreateTempSubdirectory("PikroImageIO-");
+            try
+            {
+                using var pool = new NSAutoreleasePool();
+                for (int orientation = 1; orientation <= 8; orientation++)
+                {
+                    try
+                    {
+                        string path = Path.Combine(fixtures.FullName, $"{orientation}.jpg");
+                        EnhancementAcceptance.CreateOrientationJpeg(path, orientation, 96, 64);
+                        using var thumb = AppleImageIoDecoder.DecodeSubsampled(path, 48)
+                            ?? throw new InvalidOperationException("ImageIO 子采样失败");
+                        AppleAcceptanceChecks.VerifyImageIoOrientation(thumb, orientation, 48, 32);
+                        using var full = AppleImageIoDecoder.DecodeFull(path, null)
+                            ?? throw new InvalidOperationException("ImageIO 整幅解码失败");
+                        AppleAcceptanceChecks.VerifyImageIoOrientation(full, orientation, 96, 64);
+                        using var memory = AppleImageIoDecoder.DecodeFull(null, null, File.ReadAllBytes(path))
+                            ?? throw new InvalidOperationException("ImageIO 内存解码失败");
+                        AppleAcceptanceChecks.VerifyImageIoOrientation(memory, orientation, 96, 64);
+                        report.WriteLine($"PASS ImageIO EXIF {orientation} thumbnail/full/data");
+                    }
+                    catch (Exception ex)
+                    {
+                        report.WriteLine($"FAIL ImageIO EXIF {orientation} {ex}");
+                        passed = false;
+                    }
+                }
+            }
+            finally { fixtures.Delete(recursive: true); }
+            report.WriteLine(passed ? "SUMMARY PASS" : "SUMMARY FAIL");
+            return passed;
+        });
 
     /// <summary>跑完整套对照；报告逐样本落盘，返回全部检查是否通过。</summary>
     /// <param name="directory">HEIF 素材目录（只读，递归不展开）。</param>
@@ -145,7 +225,8 @@ public static class AppleHeifThumbnailChecks
         bool sameSize = widthDelta == 0 && heightDelta == 0;
         bool geometry = (sameSize || (widthDelta <= 1 && heightDelta <= 1))
             && product.Orientation == reference.Orientation
-            && product.Encoding == reference.Encoding;
+            && product.Encoding == reference.Encoding
+            && product.ColorSpace == ImageColorSpace.Srgb && reference.ColorSpace == ImageColorSpace.Srgb;
         int sourceLongEdge = source.Width > 0 && source.Height > 0
             ? Math.Max(source.Width, source.Height)
             : Math.Max(reference.Width, reference.Height);

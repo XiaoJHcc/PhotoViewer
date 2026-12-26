@@ -122,28 +122,8 @@ public readonly struct ImageOrientationInfo
             }
         }
 
-        var (rotCw, mirror) = MapExifOrientationToCwRotationAndMirror(orientation);
+        var (rotCw, mirror) = ImageOrientationMapping.ToDisplay(orientation);
         return new ImageOrientationInfo(rotCw, mirror, sw, sh);
-    }
-
-    /// <summary>
-    /// EXIF Orientation (1..8) → (顺时针旋转角度, 是否水平镜像)。
-    /// 1=正常 / 2=镜像 / 3=180 / 4=180+镜像 / 5=镜像+270CW / 6=90CW / 7=镜像+90CW / 8=270CW。
-    /// </summary>
-    private static (int rotCw, bool mirror) MapExifOrientationToCwRotationAndMirror(int orientation)
-    {
-        return orientation switch
-        {
-            1 => (0, false),
-            2 => (0, true),
-            3 => (180, false),
-            4 => (180, true),
-            5 => (270, true),
-            6 => (90, false),
-            7 => (90, true),
-            8 => (270, false),
-            _ => (0, false),
-        };
     }
 
     /// <summary>

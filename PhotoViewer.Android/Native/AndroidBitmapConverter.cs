@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Android.Graphics;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Color;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 
 namespace PhotoViewer.Android.Native;
@@ -14,6 +16,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidBitmapConverter
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidBitmapConverter));
+
     private const int MaximumEntries = 400;
     private static readonly object Sync = new();
     private static readonly Dictionary<string, (DecodedImage Source, Bitmap Bitmap)> Cache = new(StringComparer.Ordinal);
@@ -64,7 +68,7 @@ internal static class AndroidBitmapConverter
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 位图转换失败：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] 位图转换失败 (hr={HResult})", exception.HResult);
             return null;
         }
     }

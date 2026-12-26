@@ -24,7 +24,8 @@ namespace PhotoViewer.iOS.Native;
 /// 合成派发（UIPress 不可合成，直接注入与 <see cref="iOSNativeRootViewController.PressesBegan"/> 共用的派发入口）、
 /// INPUT-01 守卫、拖入走共享外部打开路径，以及设置页关闭回写后各分类在主屏的即时传播。
 /// 素材要求：目录内 ≥2 张自有 jpg 夹具（含可写 XMP），且目录必须位于本 App 沙盒内 —— 不写用户照片或 TestCase。
-/// 报告写 Documents/PhotoViewer/native-input-checks.txt，打印 <c>[NativeSmoke] PASS input (n)</c> / FAIL。
+/// <c>--pv-native-storage-check</c> 仅用沙盒临时文件核对系统 URL 的传递、租约和原子新建。
+/// 报告写 Documents/Pikro 下的 native-input-checks.txt 或 native-storage-checks.txt。
 /// </summary>
 internal static class iOSNativeInputCheck
 {
@@ -43,6 +44,12 @@ internal static class iOSNativeInputCheck
     /// <param name="session">原生展示会话。</param>
     public static void MaybeStart(string[] args, iOSNativeRootViewController root, PhotoLoadSession session)
     {
+        if (args.Contains("--pv-native-storage-check", StringComparer.Ordinal))
+        {
+            _ = RunStorageChecksAsync();
+            return;
+        }
+
         string? directory = null;
         for (int index = 0; index + 1 < args.Length; index++)
         {
@@ -50,6 +57,35 @@ internal static class iOSNativeInputCheck
         }
         if (directory == null) return;
         _ = RunAsync(root, session, ResolveDocumentsPath(directory));
+    }
+
+    private static async Task RunStorageChecksAsync()
+    {
+        string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro");
+        Directory.CreateDirectory(output);
+        var report = Path.Combine(output, "native-storage-checks.txt");
+        var lines = new List<string>();
+        try
+        {
+            var workspace = Directory.CreateTempSubdirectory("PikroScope-");
+            try
+            {
+                // 这里只检查文件身份和可见性，不解码、不访问照片库。
+                File.WriteAllBytes(Path.Combine(workspace.FullName, "probe.jpg"), [0]);
+                await VerifyExternalAccessAsync(lines, workspace.FullName);
+            }
+            finally
+            {
+                workspace.Delete(recursive: true);
+            }
+            lines.Add("SUMMARY PASS");
+        }
+        catch (Exception ex)
+        {
+            lines.Add($"FAIL {ex}");
+            lines.Add("SUMMARY FAIL");
+        }
+        await File.WriteAllLinesAsync(report, lines);
     }
 
     /// <summary>
@@ -119,7 +155,7 @@ internal static class iOSNativeInputCheck
                 await VerifyTrackpadAsync(root, main, lines);
                 await VerifyKeyboardAsync(root, main, lines);
                 await VerifyDropAsync(root, main, lines, workspace);
-                VerifyExternalAccess(lines, workspace);
+                await VerifyExternalAccessAsync(lines, workspace);
                 await VerifySettingsPropagationAsync(root, main, lines);
             }
             finally
@@ -701,7 +737,7 @@ internal static class iOSNativeInputCheck
     /// </summary>
     /// <param name="lines">报告行。</param>
     /// <param name="workspace">App 沙盒内的可写夹具工作副本。</param>
-    private static void VerifyExternalAccess(List<string> lines, string workspace)
+    private static async Task VerifyExternalAccessAsync(List<string> lines, string workspace)
     {
         string filePath = Directory.GetFiles(workspace, "*.jpg").OrderBy(path => path, StringComparer.Ordinal).First();
 
@@ -853,7 +889,62 @@ internal static class iOSNativeInputCheck
             || pickedScope.Starts.Count != scopeStarts)
             throw new InvalidOperationException("已枚举的目录子项没有直接返回原父目录");
         lines.Add("PASS 选择器结果：外部目录/文件保留原 URL，目录子项继承稳定身份与父目录，沙盒目录仍返回共享 LocalFolderRef");
+        await VerifyScopedCreateAsync(lines, workspace, folderUrl, folderWithScope);
         lines.Add("NOTE 模拟器不能构造真实沙盒扩展：真机需复核 Files「打开方式」(就地打开) 与文档选择器目录的读取/评分写回");
+    }
+
+    private static async Task VerifyScopedCreateAsync(List<string> lines, string workspace, NSUrl folderUrl, IFolderRef folder)
+    {
+        var scope = new RecordingSecurityScope(started: true);
+        string name = $"scope-{Guid.NewGuid():N}.xmp";
+        string path = Path.Combine(workspace, name);
+        byte[] payload = "<xmp/>"u8.ToArray();
+        try
+        {
+            using var lease = new iOSStorageAccessSessionFactory(scope).Create(folder);
+            var created = await folder.CreateFileWithContentAsync(name, async (stream, token) =>
+            {
+                await stream.WriteAsync(payload, token);
+                if (File.Exists(path)) throw new InvalidOperationException("写入完成前目标已可见");
+            });
+            if (created is not IIOSScopedStorageItem { SecurityScopedUrls.Count: 1 } child ||
+                !ReferenceEquals(child.SecurityScopedUrls[0], folderUrl) ||
+                !ReferenceEquals(await created.GetParentAsync(), folder))
+                throw new InvalidOperationException("原子新建丢失目录授权或父引用");
+            lease.Attach(created);
+            if (scope.Starts.Count != 1 || !ReferenceEquals(scope.Starts[0], folderUrl))
+                throw new InvalidOperationException("附加新文件时重复申请目录作用域");
+            try
+            {
+                await folder.CreateFileWithContentAsync(name, (_, _) => Task.CompletedTask);
+                throw new InvalidOperationException("同名目标未被拒绝");
+            }
+            catch (StorageException ex) when (ex.Error == StorageError.ChangedExternally) { }
+            if (!File.ReadAllBytes(path).SequenceEqual(payload))
+                throw new InvalidOperationException("原子新建的文件内容不符");
+
+            using var cancel = new CancellationTokenSource();
+            try
+            {
+                await folder.CreateFileWithContentAsync(name + ".cancel", async (stream, token) =>
+                {
+                    await stream.WriteAsync(payload, token);
+                    cancel.Cancel();
+                }, cancel.Token);
+                throw new InvalidOperationException("写入完成后取消仍产生目标");
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+            if (File.Exists(path + ".cancel") || Directory.EnumerateFiles(workspace, $".{name}*.tmp").Any())
+                throw new InvalidOperationException("取消后仍有目标或临时文件");
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".cancel");
+        }
+        if (scope.Stops.Count != 1 || !ReferenceEquals(scope.Stops[0], folderUrl))
+            throw new InvalidOperationException("原子新建后未成对释放原 URL");
+        lines.Add("PASS 作用域目录原子新建：可见性、授权与父引用继承、同名拒绝、取消清理及租约释放");
     }
 
     /// <summary>

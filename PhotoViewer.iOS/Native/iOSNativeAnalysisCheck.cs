@@ -210,6 +210,8 @@ internal static class iOSNativeAnalysisCheck
                     session.SetFile(file.File);
                 });
                 await WaitAsync(() => session.Image is { Encoding: PixelEncoding.RgbaF16 } && session.IsProxy, "大色卡代理档（F16）");
+                if (!new iOSAnalysisHost(main, session).DisplayIsSubstituteOrProxy)
+                    throw new InvalidOperationException("代理上屏期间分析宿主未禁止写回");
                 VerifyProxyHistogram(session.Image!, lines);
                 VerifyCropPixel(root, session.Image!, "F16 代理", lines);
                 if (root.AnalysisPane.DetailPreviews.Any(preview => preview.HasContent))
@@ -438,7 +440,7 @@ internal static class iOSNativeAnalysisCheck
         return ColorEngine.ToSrgb8(linear);
     }
 
-    /// <summary>核对两向瓦片几何：交叉轴 = 边长 + 朝主图 10 + 相邻控制接缝 8（独立时外侧 10），瓦片正方形、间距 8、内边距 10、主轴起点含安全区让位。</summary>
+    /// <summary>按设备形态核对主轴留白、正方形瓦片、控制侧接缝和安全区让位。</summary>
     /// <param name="root">原生根控制器。</param>
     /// <param name="row">是否行布局。</param>
     /// <param name="lines">报告行。</param>
@@ -465,31 +467,27 @@ internal static class iOSNativeAnalysisCheck
             : row
                 ? (double)bounds.Width - (double)safe.Left - (double)safe.Right
                 : (double)bounds.Height;
-        double expected = AnalysisPanelGeometry.TileSize(available, tiles.Count);
+        double padding = phone ? ToolRegionGeometry.PhonePadding : AnalysisPanelGeometry.Padding;
+        double expected = AnalysisPanelGeometry.TileSize(available, tiles.Count, padding);
         var panes = root.Panes;
         var slots = root.PhoneSlots;
         double cross = phone
             ? portrait ? (double)slots.Analysis.Height : (double)slots.Analysis.Width
             : row ? (double)panes.Analysis.Height : (double)panes.Analysis.Width;
-        // 竖屏分析栏在顶行下方，两侧各留一份行内间距；其余形态与控制内容相邻时共用接缝 8，独立时两侧各 10。
+        // 手机竖屏独占一行，其余形态在靠近控制栏一侧共用接缝。
         bool joined = phone ? !portrait && input.ControlVisible : !root.ControlScroll.Hidden;
         double expectedCross = phone && portrait
             ? expected + DesignTokens.ShellPhoneRowInset * 2
-            : ToolRegionGeometry.AnalysisWidth(expected, joined);
+            : ToolRegionGeometry.AnalysisWidth(expected, joined, padding);
         if (Math.Abs(cross - expectedCross) > 1.5)
             throw new InvalidOperationException(
                 $"{(phone ? (portrait ? "手机竖屏" : "手机横屏") : row ? "行" : "列")}布局分析栏交叉轴 {cross} " +
-                $"与边长 {expected} + {(phone && portrait ? $"{DesignTokens.ShellPhoneRowInset:0.#}×2" : joined ? "18（10 + 接缝 8）" : "20")} = {expectedCross} 不符");
+                $"与边长 {expected} 的总宽期望 {expectedCross} 不符");
         double crossOffset = row ? (double)tiles[0].Frame.Y : (double)tiles[0].Frame.X;
         double endGap = cross - crossOffset - expected;
-        double expectedCrossOffset = phone && portrait
-            ? DesignTokens.ShellPhoneRowInset
-            : phone
-                ? (joined && !root.NotchOnLeft ? ToolRegionGeometry.Spacing : ToolRegionGeometry.Padding)
-                : AnalysisPanelGeometry.Padding;
-        double expectedEndGap = phone && portrait
-            ? DesignTokens.ShellPhoneRowInset
-            : joined ? ToolRegionGeometry.Spacing : AnalysisPanelGeometry.Padding;
+        bool controlsFirst = phone && !portrait && !root.NotchOnLeft;
+        double expectedCrossOffset = joined && controlsFirst ? ToolRegionGeometry.Spacing : padding;
+        double expectedEndGap = joined && !controlsFirst ? ToolRegionGeometry.Spacing : padding;
         if (Math.Abs(endGap - expectedEndGap) > 1.5)
             throw new InvalidOperationException(
                 $"{(phone ? (portrait ? "手机竖屏" : "手机横屏") : row ? "行" : "列")}布局分析瓦片朝控制侧留白 {endGap} 不是 {expectedEndGap:0.#}");
@@ -500,7 +498,7 @@ internal static class iOSNativeAnalysisCheck
             if (Math.Abs((double)frame.Width - expected) > 1.5 || Math.Abs((double)frame.Height - expected) > 1.5)
                 throw new InvalidOperationException($"瓦片 {index} 不是 {expected} 的正方形：{frame}");
             double offset = row ? (double)frame.X : (double)frame.Y;
-            double expectOffset = startInset + AnalysisPanelGeometry.TileOffset(index, expected);
+            double expectOffset = startInset + AnalysisPanelGeometry.TileOffset(index, expected, padding);
             if (Math.Abs(offset - expectOffset) > 1.5)
                 throw new InvalidOperationException($"瓦片 {index} 主轴起点 {offset} 与 {expectOffset} 不符");
             double frameCrossOffset = row ? (double)frame.Y : (double)frame.X;
@@ -639,7 +637,7 @@ internal static class iOSNativeAnalysisCheck
     }
 #else
     /// <summary>
-    /// 标准版未提取路径：对一张未入库的探针副本开启「即时计算 CV」，只允许当前照片的显式现算，
+    /// 标准版未提取路径：对未入库的大图增强预览开启「即时计算 CV」，只允许当前照片的显式现算，
     /// 瓦片出图但不得写入特征库（EDITION-03/EDITION-05）。
     /// </summary>
     /// <param name="root">原生根控制器。</param>
@@ -651,12 +649,10 @@ internal static class iOSNativeAnalysisCheck
     {
         string workspace = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "analysis-fixtures");
         Directory.CreateDirectory(workspace);
-        string smallest = Directory.GetFiles(directory, "*.jpg")
-            .Where(path => !string.Equals(Path.GetFileName(path), "color-p3-large.jpg", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(path => new FileInfo(path).Length)
-            .FirstOrDefault() ?? throw new InvalidOperationException("分析验收缺少用于 CV 探针的小图夹具");
+        var session = iOSNativeShell.Session ?? throw new InvalidOperationException("展示会话未就绪");
+        string large = Path.Combine(directory, "color-p3-large.jpg");
         string probe = Path.Combine(workspace, $"cv-probe-{DateTime.UtcNow.Ticks}.jpg");
-        File.Copy(smallest, probe, true);
+        File.Copy(large, probe, true);
         bool previousCv = main.Settings.AnalysisImmediateCvCompute;
         var stopwatch = Stopwatch.StartNew();
         try
@@ -664,28 +660,41 @@ internal static class iOSNativeAnalysisCheck
             await UiDispatcher.InvokeAsync(() =>
             {
                 main.Settings.AnalysisImmediateCompute = false;
-                main.Settings.AnalysisImmediateCvCompute = true;
+                main.Settings.AnalysisImmediateCvCompute = false;
                 main.IsAnalysisViewVisible = true;
             });
             await main.FolderVM.OpenImageAsync(new LocalFileRef(probe));
-            await WaitAsync(() => main.CurrentFile?.Name == Path.GetFileName(probe), "探针图成为当前照片");
+            // 分析栏打开时会主动请求 Full。用增强展示验证即时 CV 只留在内存，原图入库由故障套件检查。
+            await WaitAsync(() => main.CurrentFile?.Name == Path.GetFileName(probe)
+                && session.IsDisplaying(main.CurrentFile.File) && !session.IsProxy && !session.IsSubstitute, "探针图原图上屏");
+            string fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(main.CurrentFile!, CancellationToken.None)
+                ?? throw new InvalidOperationException("CV 探针缺少指纹");
+            if (await PhotoViewer.Core.Database.PhotoDatabase.ReadCvGridAsync(fingerprint) != null)
+                throw new InvalidOperationException("开启增强前已存在同指纹 CV");
+            await UiDispatcher.InvokeAsync(() => { if (!session.IsEnhanced) session.ToggleEnhanced(); });
+            await WaitAsync(() => session.EnhancedDisplay, "CV 探针增强图上屏");
+            await UiDispatcher.InvokeAsync(() => main.Settings.AnalysisImmediateCvCompute = true);
             var presenter = root.AnalysisPane.Presenter;
             if (presenter.Tiles.Any(tile => tile.ShortLabel is "DINO PCA" or "Cosine 16,16"))
                 throw new InvalidOperationException("标准版分析栏出现了 DINO 瓦片");
             await WaitAsync(() => presenter.SharpnessTile.Source != null && presenter.ShakeTile.ShakeField != null,
                 "即时 CV 出图");
             stopwatch.Stop();
-            string? fingerprint = await AnalysisDataReader.ComputeFingerprintAsync(main.CurrentFile!, CancellationToken.None);
-            if (fingerprint != null && await PhotoViewer.Core.Database.PhotoDatabase.ReadCvGridAsync(fingerprint) != null)
-                throw new InvalidOperationException("标准版即时 CV 写入了特征库");
+            if (!session.EnhancedDisplay) throw new InvalidOperationException("CV 探针应保持增强展示");
+            if (await PhotoViewer.Core.Database.PhotoDatabase.ReadCvGridAsync(fingerprint) != null)
+                throw new InvalidOperationException("增强图即时 CV 写入了特征库");
             if (main.CurrentFile?.Name != Path.GetFileName(probe))
                 throw new InvalidOperationException("回归期间当前照片被切换");
-            lines.Add("PASS 即时 CV：未入库探针只现算当前照片（锐度/抖动出图），未写特征库");
-            return $"{stopwatch.Elapsed.TotalSeconds:0.0}s（1 张，{Path.GetFileName(smallest)}，即时 CV）";
+            lines.Add("PASS 即时 CV：增强图只现算当前照片（锐度/抖动出图），未写特征库");
+            return $"{stopwatch.Elapsed.TotalSeconds:0.0}s（1 张，{Path.GetFileName(large)}，即时 CV）";
         }
         finally
         {
-            main.Settings.AnalysisImmediateCvCompute = previousCv;
+            await UiDispatcher.InvokeAsync(() =>
+            {
+                main.Settings.AnalysisImmediateCvCompute = previousCv;
+                if (session.IsEnhanced) session.ToggleEnhanced();
+            });
             File.Delete(probe);
         }
     }

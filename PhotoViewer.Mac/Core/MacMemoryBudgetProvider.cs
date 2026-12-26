@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using Foundation;
 using PhotoViewer.Apple;
@@ -25,7 +27,7 @@ public sealed class MacMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[MacMemoryBudget] PhysicalMemory failed: {ex.Message}");
+            AppLog.For(typeof(MacMemoryBudgetProvider)).LogDebug(ex, "PhysicalMemory failed (hr={HResult})", ex.HResult);
             return 0;
         }
     }
@@ -58,7 +60,7 @@ public sealed class MacMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[MacMemoryBudget] PhysicalMemory failed: {ex.Message}");
+            AppLog.For(typeof(MacMemoryBudgetProvider)).LogDebug(ex, "PhysicalMemory failed (hr={HResult})", ex.HResult);
             return SystemMemoryInfo.Unknown;
         }
     }

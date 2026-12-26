@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using AppKit;
 using CoreGraphics;
 using Foundation;
@@ -900,7 +902,7 @@ public sealed partial class MacMainWindow : IDisposable
     {
         string message = StatusMessages.RatingWriteFailed(
             failure.File.Name, failure.Reason, failure.IsPartial);
-        Console.Error.WriteLine($"[Native] {message}");
+        AppLog.For(typeof(MacMainWindow)).LogWarning("评分写回失败 (partial={Partial}, reason={Reason})", failure.IsPartial, failure.Reason);
         ShowToast(message);
     }
 
@@ -1199,7 +1201,7 @@ public sealed partial class MacMainWindow : IDisposable
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine(exception);
+            AppLog.For(typeof(MacMainWindow)).LogWarning(exception, "重新打开目录失败 (hr={HResult})", exception.HResult);
             if (_automatedValidation) throw new InvalidOperationException(exception.Message);
             ShowToast(StatusMessages.OpenFailed(null, StatusMessages.ReasonFor(exception)));
         }
@@ -1403,7 +1405,7 @@ public sealed partial class MacMainWindow : IDisposable
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine(exception);
+            AppLog.For(typeof(MacMainWindow)).LogWarning(exception, "文件选择器打开失败 (hr={HResult})", exception.HResult);
             if (_automatedValidation) throw new InvalidOperationException(exception.Message);
             ShowToast(StatusMessages.OpenFailed(null, StatusMessages.ReasonFor(exception)));
         }

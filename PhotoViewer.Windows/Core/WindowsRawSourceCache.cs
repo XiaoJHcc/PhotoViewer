@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.IO;
 using System.Threading;
@@ -13,6 +15,8 @@ namespace PhotoViewer.Windows.Core;
 /// </summary>
 internal static class WindowsRawSourceCache
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(WindowsRawSourceCache));
+
     /// <summary>保留容量的绝对封顶。</summary>
     internal const long RetainCeilingBytes = 256L * 1024 * 1024;
 
@@ -203,7 +207,7 @@ internal static class WindowsRawSourceCache
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawSourceCache] RAW 源开发失败:{key.Path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            Logger.LogWarning(exception, "RAW 源开发失败 {Path}", key.Path);
             return null;
         }
 
@@ -213,7 +217,7 @@ internal static class WindowsRawSourceCache
         if (RevisionOf(key.Path) is not { } revision || !revision.Equals(key.Revision))
         {
             image.Release();
-            Console.WriteLine($"[WindowsRawSourceCache] RAW 开发期间文件变化,丢弃本次源:{key.Path}");
+            Logger.LogWarning("RAW 开发期间文件变化，丢弃本次源 {Path}", key.Path);
             return null;
         }
 
@@ -231,7 +235,7 @@ internal static class WindowsRawSourceCache
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawSourceCache] 读取文件 revision 失败:{path} {exception.GetType().Name} {exception.Message}");
+            Logger.LogWarning(exception, "读取文件修订失败 {Path}", path);
             return null;
         }
     }

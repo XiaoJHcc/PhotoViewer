@@ -4,7 +4,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Android.Content;
 using Java.Nio.Channels;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Storage;
 using AndroidUri = Android.Net.Uri;
 using JavaFileDescriptor = Java.IO.FileDescriptor;
@@ -25,6 +27,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidRandomAccessSession));
+
     private const int ReadCacheSize = 32768;
     private readonly object _gate = new();
     private readonly FileChannel? _readChannel;
@@ -118,7 +122,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             var fileDescriptor = descriptor.FileDescriptor;
             if (fileDescriptor == null)
             {
-                Console.Error.WriteLine($"[Storage] {name} 缺少文件描述符");
+                Logger.LogError("[Storage] 缺少文件描述符 (name={Name})", name);
                 throw new StorageException(StorageError.IoError, Strings.Reason.FileOpenUnavailable);
             }
 
@@ -132,7 +136,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
                 readDescriptor = descriptor.Dup();
                 if (readDescriptor == null)
                 {
-                    Console.Error.WriteLine($"[Storage] {name} 无法复制文件描述符");
+                    Logger.LogError("[Storage] 无法复制文件描述符 (name={Name})", name);
                     throw new StorageException(StorageError.IoError, Strings.Reason.FileOpenUnavailable);
                 }
                 input = new ParcelFileDescriptor.AutoCloseInputStream(readDescriptor);
@@ -143,12 +147,12 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             var writeChannel = output?.Channel;
             if (readChannel == null && writeChannel == null)
             {
-                Console.Error.WriteLine($"[Storage] {name} 缺少文件通道");
+                Logger.LogError("[Storage] 缺少文件通道 (name={Name})", name);
                 throw new StorageException(StorageError.IoError, Strings.Reason.StorageNoDirectModify);
             }
             if (mode != StorageAccessMode.Read && (readChannel == null || writeChannel == null))
             {
-                Console.Error.WriteLine($"[Storage] {name} 缺少读写通道");
+                Logger.LogError("[Storage] 缺少读写通道 (name={Name})", name);
                 throw new StorageException(StorageError.IoError, Strings.Reason.StorageNoDirectModify);
             }
 
@@ -161,7 +165,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             }
             catch (Exception exception)
             {
-                Console.Error.WriteLine($"[Storage] {name} 描述符不可定位：{exception}");
+                Logger.LogError(exception, "[Storage] 描述符不可定位 (name={Name}, hr={HResult})", name, exception.HResult);
                 throw new StorageException(
                     StorageError.NotSeekable, Strings.Reason.StorageNoDirectModify, exception);
             }
@@ -455,7 +459,7 @@ internal sealed class AndroidRandomAccessSession : IStorageRandomAccessSession
             || message.Contains("Operation not supported", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageError.Unsupported, Strings.Reason.StorageUnsupported, exception);
 
-        Console.Error.WriteLine($"[Storage] 修改 {_name} 大小失败：{exception}");
+        Logger.LogError(exception, "[Storage] 修改大小失败 (name={Name}, hr={HResult})", _name, exception.HResult);
         return new StorageException(StorageError.IoError, Strings.Reason.IoError, exception);
     }
 

@@ -3,6 +3,8 @@ using Android.App;
 using Android.Content;
 using Android.OS;
 using Android.Views;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using AndroidInputManager = global::Android.Hardware.Input.InputManager;
 
 namespace PhotoViewer.Android.Native;
@@ -14,6 +16,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal static class AndroidInputDevices
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidInputDevices));
+
     private static AndroidInputManager? _manager;
     private static InputDeviceListener? _listener;
     private static bool _hasKeyboard;
@@ -63,7 +67,7 @@ internal static class AndroidInputDevices
         if (keyboard == _hasKeyboard && pointer == _hasPointer) return;
         _hasKeyboard = keyboard;
         _hasPointer = pointer;
-        Console.WriteLine($"[Native] 输入外设：键盘={keyboard} 鼠标/触控板={pointer}");
+        Logger.LogInformation("[Native] 输入外设 (keyboard={Keyboard}, pointer={Pointer})", keyboard, pointer);
         Changed?.Invoke();
     }
 

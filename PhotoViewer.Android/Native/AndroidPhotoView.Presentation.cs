@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Handler = Android.OS.Handler;
 using Looper = Android.OS.Looper;
 using PhotoViewer.Core.Color;
@@ -93,7 +94,7 @@ internal sealed partial class AndroidPhotoView
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"[Native] 主图后台准备失败：{exception}");
+            Logger.LogError(exception, "[Native] 主图后台准备失败 (hr={HResult})", exception.HResult);
             await UiDispatcher.InvokeAsync(() =>
             {
                 if (_disposed || request != _presentationVersion || surface != _surfaceVersion) return;

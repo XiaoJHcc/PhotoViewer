@@ -4,6 +4,8 @@ using System.IO;
 using System.Threading;
 using Android.App;
 using Android.Content;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android.Core;
@@ -28,6 +30,8 @@ namespace PhotoViewer.Android.Core;
 /// </remarks>
 public sealed class AndroidMemoryBudgetProvider : IMemoryBudgetProvider
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidMemoryBudgetProvider));
+
     private const long MiB = 1024L * 1024L;
 
     /// <summary>
@@ -99,9 +103,10 @@ public sealed class AndroidMemoryBudgetProvider : IMemoryBudgetProvider
         // 红线按 PSS 计，含文件页按比例分摊与驱动内存，本类 footprint 只近似它（真机两者差约 2%），留 10% 余量。
         long vendorBudget = (long)(vendorLine * VendorLineRatio);
         _budgetBytes = vendorBudget > 0 && tier > 0 ? Math.Min(tier, vendorBudget) : tier;
-        Console.WriteLine($"[AndroidMemoryBudget] MemTotal={total / MiB}MB tier={tier / MiB}MB " +
-                          $"vendorLine={(vendorLine > 0 ? vendorLine / MiB + "MB" : "无")} budget={_budgetBytes / MiB}MB " +
-                          $"availMem={(info?.AvailMem ?? 0) / MiB}MB threshold={(info?.Threshold ?? 0) / MiB}MB");
+        Logger.LogInformation(
+            "[AndroidMemoryBudget] MemTotalMb={MemTotalMb} TierMb={TierMb} VendorLineMb={VendorLineMb} BudgetMb={BudgetMb} AvailMemMb={AvailMemMb} ThresholdMb={ThresholdMb}",
+            total / MiB, tier / MiB, vendorLine > 0 ? vendorLine / MiB : 0, _budgetBytes / MiB,
+            (info?.AvailMem ?? 0) / MiB, (info?.Threshold ?? 0) / MiB);
     }
 
     /// <summary>读厂商 PSS 红线（字节）；属性不存在、为 0 或监控被关闭时返回 0。</summary>
@@ -130,7 +135,7 @@ public sealed class AndroidMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AndroidMemoryBudget] getprop {key} failed: {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidMemoryBudget] getprop failed (key={Key}, hr={HResult})", key, ex.HResult);
             return string.Empty;
         }
     }
@@ -238,7 +243,7 @@ public sealed class AndroidMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AndroidMemoryBudget] /proc/self/status failed: {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidMemoryBudget] /proc/self/status failed (hr={HResult})", ex.HResult);
             return 0;
         }
     }
@@ -265,7 +270,7 @@ public sealed class AndroidMemoryBudgetProvider : IMemoryBudgetProvider
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AndroidMemoryBudget] GetMemoryInfo failed: {ex.Message}");
+            Logger.LogWarning(ex, "[AndroidMemoryBudget] GetMemoryInfo failed (hr={HResult})", ex.HResult);
             return null;
         }
     }

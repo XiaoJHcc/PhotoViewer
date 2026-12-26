@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 using Android.App;
 using Android.Graphics;
 using Android.Media;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Decoding.Heif;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Color;
 using PhotoViewer.Core.Memory;
@@ -34,6 +36,8 @@ namespace PhotoViewer.Android.Core;
 /// </summary>
 public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQuickPreviewDecoder
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidPresentationDecoder));
+
     /// <summary>pvraw 是否可用：0 未知 / 1 可用 / 2 已确认不可用（只记一次日志）。</summary>
     private static int _rawAvailability;
 
@@ -98,12 +102,12 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     public Task<DecodedImage?> DecodeQuickPreviewAsync(IFileRef file, CancellationToken cancellationToken)
         => Task.Run(() =>
         {
-            var started = System.Diagnostics.Stopwatch.StartNew();
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             // 顶替图要与随后上屏的正式产物同一色域标签，故在此捕获一次。
             var preview = DecodeRawPreview(file, AndroidDisplayCapabilities.PresentationColorSpace, cancellationToken);
-            if (preview != null)
-                Console.WriteLine($"[Native] RAW 顶替预览上屏（{file.Name}）：{preview.Width}x{preview.Height}，"
-                    + $"{started.Elapsed.TotalMilliseconds:F0} ms");
+            if (preview != null && Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("[Native] RAW 顶替预览上屏 (file={File}, width={Width}, height={Height}, ms={Ms})",
+                    file.Name, preview.Width, preview.Height, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return preview;
         }, cancellationToken);
 
@@ -129,7 +133,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] RAW 内嵌预览失败（{file.Name}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] RAW 内嵌预览失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -143,15 +148,21 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     private static DecodedImage? DecodeRaw(IFileRef file, ProxyDecodeTarget target, ImageColorSpace colorTarget, CancellationToken cancellationToken)
     {
         if (!RawAvailable) return null;
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             var image = AndroidRawDecoder.Decode(file, target, colorTarget, cancellationToken);
             Volatile.Write(ref _rawAvailability, 1);
             // 与"顶替预览上屏"日志配对，可核对真图确实晚于顶替图到达。
-            Console.WriteLine(image == null
-                ? $"[Native] RAW 解码无产物（{file.Name}），{started.Elapsed.TotalMilliseconds:F0} ms"
-                : $"[Native] RAW 解码完成（{file.Name}）：{image.Width}x{image.Height}，{started.Elapsed.TotalMilliseconds:F0} ms");
+            if (Logger.IsEnabled(LogLevel.Debug))
+            {
+                if (image == null)
+                    Logger.LogDebug("[Native] RAW 解码无产物 (file={File}, ms={Ms})",
+                        file.Name, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                else
+                    Logger.LogDebug("[Native] RAW 解码完成 (file={File}, width={Width}, height={Height}, ms={Ms})",
+                        file.Name, image.Width, image.Height, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
             return image;
         }
         catch (OperationCanceledException) { throw; }
@@ -166,7 +177,7 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
     private static void MarkRawUnavailable(Exception exception)
     {
         if (Interlocked.Exchange(ref _rawAvailability, 2) == 2) return;
-        Console.WriteLine($"[Native] libpvraw 不可用，RAW 解码停用：{exception.GetType().Name}: {exception.Message}");
+        Logger.LogError(exception, "[Native] libpvraw 不可用，RAW 解码停用 (hr={HResult})", exception.HResult);
     }
 
 
@@ -334,7 +345,9 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             if (HeifFallbackLogged.Count > 256) HeifFallbackLogged.Clear();
         }
 
-        Console.WriteLine($"[Native] HEIF 快速路径回落（{file.Name}）：{reason ?? "未知原因"}");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("[Native] HEIF 快速路径回落 (file={File}, reason={Reason})",
+                file.Name, reason ?? "未知原因");
     }
 
     /// <summary>已记录过"JPEG 容器色域接管"的文件（每文件只记第一次）。</summary>
@@ -352,7 +365,9 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
             if (JpegContainerColorLogged.Count > 256) JpegContainerColorLogged.Clear();
         }
 
-        Console.WriteLine($"[Native] JPEG 无 ICC 但容器声明源色域 {declaredColorSpace}，按容器色域解码（{file.Name}）");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("[Native] JPEG 无 ICC 但容器声明源色域 {DeclaredColorSpace}，按容器色域解码 (file={File})",
+                declaredColorSpace, file.Name);
     }
 
     /// <summary>JPEG 等非 HEIF 格式的系统解码链（在线程池执行）。</summary>
@@ -381,7 +396,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 展示解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] 展示解码失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -441,7 +457,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] JPEG 容器色域解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] JPEG 容器色域解码失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -478,7 +495,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] JPEG 共享 Skia 解码失败（{file.Name}）：{exception.GetType().Name}: {exception.Message}");
+            Logger.LogWarning(exception, "[Native] JPEG 共享 Skia 解码失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return null;
         }
     }
@@ -653,7 +671,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 读取 EXIF 方向失败（{file.Name}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 读取 EXIF 方向失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return 1;
         }
     }
@@ -675,7 +694,8 @@ public sealed class AndroidPresentationDecoder : IPresentationImageDecoder, IQui
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[Native] 读取 EXIF 方向失败（{file.Name}）：{exception.Message}");
+            Logger.LogWarning(exception, "[Native] 读取 EXIF 方向失败 (file={File}, hr={HResult})",
+                file.Name, exception.HResult);
             return 1;
         }
         finally

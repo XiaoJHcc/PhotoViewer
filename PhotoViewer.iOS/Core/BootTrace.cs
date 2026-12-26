@@ -1,48 +1,24 @@
 using System;
-using System.IO;
+using System.Diagnostics;
 using System.Threading.Tasks;
-using PhotoViewer.Core.Platform;
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 
 namespace PhotoViewer.iOS;
 
-/// <summary>
-/// iOS 启动期崩溃取证(2026-10-13 真机间歇 SIGABRT/SIGSEGV 调查):Main 最早期挂载
-/// UnhandledException / UnobservedTaskException,异常全文与启动里程碑追加写入
-/// 数据根 logs/ios-crash.log(devicectl copy 可取回;写盘失败静默)。
-/// </summary>
+/// <summary>数据根与平台日志就绪后、启动 UIKit 前挂载。异常由共享派发边界处理。</summary>
 internal static class BootTrace
 {
-    private static string? _logPath;
+    private static readonly ILogger Logger = AppLog.For(typeof(BootTrace));
 
-    /// <summary>挂载异常捕获并确定日志路径(任何异常绝不外抛,取证代码不得影响主流程)。</summary>
     public static void Install()
     {
-        try
-        {
-            var dir = AppDataRoot.LogsDirectory;
-            Directory.CreateDirectory(dir);
-            _logPath = Path.Combine(dir, "ios-crash.log");
-
-            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-                Write($"UNHANDLED IsTerminating={e.IsTerminating}: {e.ExceptionObject}");
-            TaskScheduler.UnobservedTaskException += (_, e) =>
-                Write($"UNOBSERVED: {e.Exception}");
-        }
-        catch { /* 静默 */ }
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Logger.LogCritical(args.ExceptionObject as Exception, "iOS 未处理异常 (terminating={Terminating})", args.IsTerminating);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+            Logger.LogError(args.Exception, "iOS 未观察的任务异常 (hr={HResult})", args.Exception.HResult);
     }
 
-    /// <summary>写一个启动里程碑。</summary>
-    /// <param name="mark">里程碑名。</param>
-    public static void Mark(string mark) => Write($"mark: {mark}");
-
-    /// <summary>追加一行(带时间戳)。</summary>
-    private static void Write(string line)
-    {
-        try
-        {
-            if (_logPath == null) return;
-            File.AppendAllText(_logPath, $"{DateTimeOffset.Now:O} {line}\n");
-        }
-        catch { /* 静默 */ }
-    }
+    [Conditional("DEBUG"), Conditional("PHOTOVIEWER_ACCEPTANCE"), Conditional("PHOTOVIEWER_BENCHMARK")]
+    public static void Mark(string mark) => Logger.LogDebug("iOS 启动 {Milestone}", mark);
 }

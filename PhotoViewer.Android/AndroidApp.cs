@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
+using System.Globalization;
 using Android.App;
 using Android.Runtime;
 using PhotoViewer.Core.Design;
@@ -24,8 +27,34 @@ public sealed class AndroidApp : Application
         // COPY-04：Android Minikin 默认不插入中英数光学间隙，启用 U+2009 窄空格对齐 Apple 视觉密度。
         StringCatalog.CjkAutoSpacing = CjkAutoSpacingMode.ThinSpace;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            global::Android.Util.Log.Error("PhotoViewerCrash", $"Unhandled terminating={args.IsTerminating}: {args.ExceptionObject}");
+            LogUnhandledCrash(args.IsTerminating ? CrashStage.UnhandledTerminating : CrashStage.UnhandledNonTerminating, args.ExceptionObject);
         AndroidEnvironment.UnhandledExceptionRaiser += (_, args) =>
-            global::Android.Util.Log.Error("PhotoViewerCrash", $"Android unhandled: {args.Exception}");
+            LogUnhandledCrash(CrashStage.AndroidUnhandled, args.Exception);
+    }
+
+    private enum CrashStage { UnhandledTerminating, UnhandledNonTerminating, AndroidUnhandled }
+
+    /// <summary>
+    /// 启动早期日志门面尚未装配时的窄兜底：只写固定阶段、异常类型与 HResult，
+    /// 不输出原始异常对象、消息或路径。
+    /// </summary>
+    private static void LogUnhandledCrash(CrashStage stage, object? error)
+    {
+        if (AppLog.IsInitialized)
+        {
+            AppLog.For(typeof(AndroidApp)).LogCritical(error as Exception,
+                "Android 未处理异常 (stage={Stage})", stage);
+            return;
+        }
+
+        if (error is not Exception exception)
+        {
+            global::Android.Util.Log.Error("PhotoViewerCrash", stage + " type=NonException");
+            return;
+        }
+
+        global::Android.Util.Log.Error("PhotoViewerCrash",
+            stage + " type=" + exception.GetType().Name + " hr=0x"
+            + exception.HResult.ToString("X8", CultureInfo.InvariantCulture));
     }
 }

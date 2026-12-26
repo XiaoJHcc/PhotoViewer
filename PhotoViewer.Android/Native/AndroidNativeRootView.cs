@@ -13,9 +13,11 @@ using Android.Text;
 using Android.Views;
 using Android.Widget;
 using AndroidX.Core.View;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Android.Backdrop;
 using PhotoViewer.Android.Core;
 using PhotoViewer.Core.Design;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Exif;
 using PhotoViewer.Core.Image;
 using PhotoViewer.Core.Imaging;
@@ -43,6 +45,8 @@ namespace PhotoViewer.Android.Native;
 /// </summary>
 internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPopupHost
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNativeRootView));
+
     private readonly MainViewModel _main;
     private readonly PhotoLoadSession _session;
     private readonly AndroidPhotoView _photo;
@@ -670,7 +674,9 @@ internal sealed partial class AndroidNativeRootView : FrameLayout, ICardRatingPo
         }
         RefreshControlBarHard();
         OnPhotoViewportChanged();
-        Console.WriteLine($"[Native] 主图加载：{file.Name}（{file.File.StorageId.Value}）");
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Logger.LogDebug("[Native] 主图加载 (file={File}, storageId={StorageId})",
+                file.Name, file.File.StorageId.Value);
         _session.SetFile(file.File);
         _photo.PresentImage(_session.Image, _session.Generation);
         UpdateHint();

@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
+#if IOS
 using Foundation;
+#endif
 using PhotoViewer.Core.Decoding;
 using PhotoViewer.Core.Imaging;
 using PhotoViewer.Core.Storage;
@@ -12,7 +14,9 @@ namespace PhotoViewer.iOS.Core;
 /// ImageIO 对 RAW 文件透明地走系统 RAW 引擎渲染（含 EXIF 方向），
 /// 支持的机型/压缩格式以当前 iOS 版本为准；解码失败原因随本次请求的诊断结果返回。
 /// </summary>
+#if IOS
 [Preserve(AllMembers = true)]
+#endif
 public sealed class iOSRawDecoder : IRawDecoder
 {
     public bool IsSupported => OperatingSystem.IsIOS();

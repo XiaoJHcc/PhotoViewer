@@ -29,6 +29,31 @@ internal static class DecodeScaleChecks
         CheckBandConsistency(c);
         CheckSrcBlendBandConsistency(c);
         CheckNavigatorOrientationFill(c);
+        CheckOrientedCrop(c);
+    }
+
+    // 以整张图先转正、再裁剪为参照。中心点在两种对角镜像下不变，必须在四个象限内独立取样。
+    private static void CheckOrientedCrop(Checks c)
+    {
+        using var source = CreatePattern(32, 16);
+        for (int i = 3; i < source.Stride * source.Height; i += 4) source.Pixels[i] = 255;
+        for (int orientation = 1; orientation <= 8; orientation++)
+        {
+            using var display = ColorEngine.ToAnalysisSrgb8(source, orientation);
+            foreach (double u in new[] { .25, .75 })
+            foreach (double v in new[] { .25, .75 })
+            {
+                const int side = 4;
+                using var crop = DisplayCrop.CropSquare(source, orientation, u, v, side);
+                int left = (int)(u * display.Width) - side / 2;
+                int top = (int)(v * display.Height) - side / 2;
+                bool same = crop is { Width: side, Height: side };
+                for (int row = 0; row < side && same; row++)
+                    same = display.Pixels.AsSpan((top + row) * display.Stride + left * 4, side * 4)
+                        .SequenceEqual(crop!.Pixels.AsSpan(row * crop.Stride, side * 4));
+                c.True($"EXIF {orientation} 细节裁剪 ({u}, {v}) 与转正后逐像素一致", same);
+            }
+        }
     }
 
     /// <summary>8× 1px 黑白条纹：预滤波后每个目标像素都是多列（多行）平均，不再是非黑即白。</summary>

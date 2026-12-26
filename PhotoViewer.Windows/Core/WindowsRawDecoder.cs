@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -36,6 +38,8 @@ namespace PhotoViewer.Windows.Core;
 /// </summary>
 internal static class WindowsRawDecoder
 {
+    private static readonly Microsoft.Extensions.Logging.ILogger Logger = AppLog.For(typeof(WindowsRawDecoder));
+
     /// <summary>ICC profile 的最小长度（128 字节头），与共享 <c>JpegColorMetadata</c> 同一判据。</summary>
     private const int IccHeaderLength = 128;
 
@@ -105,7 +109,7 @@ internal static class WindowsRawDecoder
             int frameWidth = frame.Width, frameHeight = frame.Height;
             if (frameWidth <= 0 || frameHeight <= 0)
             {
-                Console.WriteLine($"[WindowsRawDecoder] 帧尺寸无效：{path} {frameWidth}×{frameHeight}");
+                Logger.LogWarning("RAW 帧尺寸无效 {Path} {Width}×{Height}", path, frameWidth, frameHeight);
                 return null;
             }
 
@@ -132,7 +136,7 @@ internal static class WindowsRawDecoder
                 }
                 else
                 {
-                    Console.WriteLine($"[WindowsRawDecoder] 像素格式转换失败：{path}");
+                    Logger.LogWarning("RAW 像素格式转换失败 {Path}", path);
                     return null;
                 }
             }
@@ -167,7 +171,7 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] RAW 解码失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            Logger.LogWarning(exception, "RAW 解码失败 {Path}", path);
             return null;
         }
     }
@@ -188,7 +192,8 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 尺寸探测失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 尺寸探测失败 {Path}", path);
             return null;
         }
     }
@@ -209,7 +214,8 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 色彩声明探测失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 色彩声明探测失败 {Path}", path);
             return null;
         }
     }
@@ -236,7 +242,8 @@ internal static class WindowsRawDecoder
             catch (Exception exception)
             {
                 // 帧级/容器级色彩上下文不是每种解码器都实现（WIC 可返回不支持），此处不是错误，换个来源继续。
-                Console.WriteLine($"[WindowsRawDecoder] 色彩上下文不可用：{exception.GetType().Name} 0x{exception.HResult:X8}");
+                if (Logger.IsEnabled(LogLevel.Debug))
+                    Logger.LogDebug(exception, "RAW 色彩上下文不可用 (hr={HResult})", exception.HResult);
                 continue;
             }
 
@@ -252,7 +259,8 @@ internal static class WindowsRawDecoder
                     }
                     catch (Exception exception)
                     {
-                        Console.WriteLine($"[WindowsRawDecoder] 色彩上下文读取失败：{exception.GetType().Name} 0x{exception.HResult:X8}");
+                        if (Logger.IsEnabled(LogLevel.Debug))
+                            Logger.LogDebug(exception, "RAW 色彩上下文读取失败 (hr={HResult})", exception.HResult);
                     }
                 }
             }
@@ -303,13 +311,15 @@ internal static class WindowsRawDecoder
                 return decoded;
             }
 
-            Console.WriteLine($"[WindowsRawDecoder] 内嵌预览尺寸 {decoded.Width}×{decoded.Height} 与有效成像区 {expected.Width}×{expected.Height} 不符，按不可用处理：{path}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug("RAW 内嵌预览尺寸 {Width}×{Height} 与成像区 {ExpectedWidth}×{ExpectedHeight} 不符 {Path}", decoded.Width, decoded.Height, expected.Width, expected.Height, path);
             decoded.Release();
             return null;
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 内嵌预览读取失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 内嵌预览读取失败 {Path}", path);
             return null;
         }
     }
@@ -342,7 +352,7 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] WIC 解码器枚举失败：{exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            Logger.LogWarning(exception, "WIC 解码器枚举失败 (hr={HResult})", exception.HResult);
             return null;
         }
     }
@@ -370,7 +380,8 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 裁剪元数据读取失败，改用整帧：{exception.GetType().Name} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 裁剪元数据读取失败，改用整帧 (hr={HResult})", exception.HResult);
             return full;
         }
     }
@@ -403,7 +414,8 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 方向元数据读取失败：{exception.GetType().Name} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 方向元数据读取失败 (hr={HResult})", exception.HResult);
         }
 
         return null;
@@ -473,7 +485,8 @@ internal static class WindowsRawDecoder
         }
         catch (Exception exception)
         {
-            Console.WriteLine($"[WindowsRawDecoder] 内嵌预览读取失败：{path} {exception.GetType().Name} 0x{exception.HResult:X8} {exception.Message}");
+            if (Logger.IsEnabled(LogLevel.Debug))
+                Logger.LogDebug(exception, "RAW 内嵌预览读取失败 {Path}", path);
             return null;
         }
     }

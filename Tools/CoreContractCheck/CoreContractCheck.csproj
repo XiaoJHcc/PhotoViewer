@@ -17,6 +17,8 @@
   <ItemGroup>
     <Compile Include="..\..\PhotoViewer.Shared\**\*.cs" />
     <Using Include="PhotoViewer.Shared" />
+    <Compile Include="..\..\PhotoViewer.Windows\Native\NativeStartupLog.cs" />
+    <Compile Include="..\..\PhotoViewer.iOS\Core\BootTrace.cs" />
     <ProjectReference Include="..\..\PhotoViewer\PhotoViewer.csproj"
                       AdditionalProperties="PhotoViewerEdition=$(PhotoViewerEdition)" />
   </ItemGroup>

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using Foundation;
 using PhotoViewer.Core.Storage;
 
@@ -76,13 +78,13 @@ public sealed class iOSStorageAccessSession : IDisposable
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"[StorageAccess] 无法启动 {path} 的访问授权：{ex}");
+                AppLog.For(typeof(iOSStorageAccessSession)).LogWarning(ex, "无法启动访问授权 {Path}", path);
                 throw new StorageException(StorageError.AccessDenied, $"无法获取 {pathName} 的访问权限", ex);
             }
 
             if (!started)
             {
-                Console.Error.WriteLine($"[StorageAccess] 系统拒绝了 {path} 的访问授权");
+                AppLog.For(typeof(iOSStorageAccessSession)).LogWarning("系统拒绝访问授权 {Path}", path);
                 throw new StorageException(StorageError.AccessDenied, $"无法获取 {pathName} 的访问权限");
             }
 
@@ -104,7 +106,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (StorageException ex)
         {
-            Console.Error.WriteLine($"[StorageAccess] {ex.Message}");
+            AppLog.For(typeof(iOSStorageAccessSession)).LogWarning(ex, "iOS 访问授权失败 (hr={HResult})", ex.HResult);
             return false;
         }
     }
@@ -194,7 +196,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[StorageAccess] iOS session release skipped: {ex.Message}");
+            AppLog.For(typeof(iOSStorageAccessSession)).LogWarning(ex, "iOS 访问会话释放失败 (hr={HResult})", ex.HResult);
         }
     }
 
@@ -205,7 +207,7 @@ public sealed class iOSStorageAccessSession : IDisposable
     {
         if (!TryGetPath(url, out var path))
         {
-            Console.Error.WriteLine($"[StorageAccess] 不是可访问的本地文件 URL：{url}");
+            AppLog.For(typeof(iOSStorageAccessSession)).LogWarning("不是可访问的本地文件 URL {Url}", url);
             throw new StorageException(StorageError.AccessDenied, "当前仅支持本地文件或文件夹");
         }
 
@@ -231,7 +233,7 @@ public sealed class iOSStorageAccessSession : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[StorageAccess] iOS session ignored invalid path: {ex.Message}");
+            AppLog.For(typeof(iOSStorageAccessSession)).LogWarning(ex, "iOS 访问会话忽略无效路径 (hr={HResult})", ex.HResult);
             return false;
         }
     }

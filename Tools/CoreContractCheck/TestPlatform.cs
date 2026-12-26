@@ -47,12 +47,14 @@ internal static class TestPlatform
         if (AppBootstrap.StorageProfileProbe is null) AppBootstrap.RegisterStorageProfileProbe(LocalFastProbe);
         if (AppBootstrap.FilePicker is null) AppBootstrap.RegisterFilePicker(new AssemblyDoublePicker());
 
-        if (!AppLog.IsInitialized)
-        {
-            var factory = new AppLogFactory(LogLevel.Debug);
-            factory.AddProvider(new AppLogFileProvider(logsDirectory));
-            AppLog.Initialize(factory);
-        }
+        if (!AppLog.IsInitialized) InitializeTestLog(logsDirectory);
+    }
+
+    internal static void InitializeTestLog(string logsDirectory)
+    {
+        var factory = new AppLogFactory(LogLevel.Debug);
+        factory.AddProvider(new AppLogFileProvider(logsDirectory));
+        AppLog.Initialize(factory);
     }
 
     /// <summary>

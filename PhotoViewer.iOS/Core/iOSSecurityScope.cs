@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using PhotoViewer.Core.Diagnostics;
 using Foundation;
 
 namespace PhotoViewer.iOS.Core;
@@ -61,7 +63,7 @@ internal static class iOSSecurityScope
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[StorageAccess] iOS 作用域启动失败：{ex.Message}");
+            AppLog.For(typeof(iOSSecurityScope)).LogWarning(ex, "iOS 作用域启动失败 (hr={HResult})", ex.HResult);
             return false;
         }
 
@@ -71,7 +73,7 @@ internal static class iOSSecurityScope
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[StorageAccess] iOS 作用域内探测失败：{ex.Message}");
+            AppLog.For(typeof(iOSSecurityScope)).LogWarning(ex, "iOS 作用域内探测失败 (hr={HResult})", ex.HResult);
             return false;
         }
         finally
@@ -84,7 +86,7 @@ internal static class iOSSecurityScope
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[StorageAccess] iOS 作用域结束失败：{ex.Message}");
+                    AppLog.For(typeof(iOSSecurityScope)).LogWarning(ex, "iOS 作用域结束失败 (hr={HResult})", ex.HResult);
                 }
             }
         }

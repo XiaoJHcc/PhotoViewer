@@ -6,7 +6,9 @@ using Android.OS;
 using Android.Views;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
+using Microsoft.Extensions.Logging;
 using PhotoViewer.Android.Core;
+using PhotoViewer.Core.Diagnostics;
 using PhotoViewer.Core.Memory;
 
 namespace PhotoViewer.Android;
@@ -25,6 +27,8 @@ namespace PhotoViewer.Android;
         | ConfigChanges.Touchscreen)]
 public sealed class AndroidNativeActivity : AppCompatActivity
 {
+    private static readonly ILogger Logger = AppLog.For(typeof(AndroidNativeActivity));
+
     /// <summary>本次 Activity 承载的原生根视图（按键派发前核对窗口内弹层是否打开）。</summary>
     private Native.AndroidNativeRootView? _root;
 
@@ -55,7 +59,7 @@ public sealed class AndroidNativeActivity : AppCompatActivity
             Window?.DecorView?.Post(() => Native.AndroidNativeShell.Main?.OpenSettingWindow());
         }
 #endif
-        Console.WriteLine("[Native] AndroidNativeActivity 就绪");
+        Logger.LogInformation("[Native] AndroidNativeActivity 就绪");
     }
 
     /// <summary>配置变化不重建 Activity，按新方向同步状态栏与手势条。</summary>
@@ -110,7 +114,7 @@ public sealed class AndroidNativeActivity : AppCompatActivity
     protected override void OnNewIntent(Intent? intent)
     {
         base.OnNewIntent(intent);
-        Console.WriteLine($"[Native] OnNewIntent action={intent?.Action} data={intent?.Data}");
+        Logger.LogInformation("[Native] OnNewIntent (action={Action}, data={Data})", intent?.Action, intent?.Data);
         Native.AndroidNativeShell.HandleIntent(intent);
     }
 

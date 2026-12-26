@@ -136,6 +136,12 @@ public static class iOSNativeShell
         StartDecodeOptimize(args);
         for (int index = 0; index + 1 < args.Length; index++)
         {
+            if (string.Equals(args[index], "--pv-heif-color-check", StringComparison.Ordinal))
+            {
+                string output = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "heif-color-checks.txt");
+                _ = AppleHeifThumbnailChecks.CheckColorsAsync(ResolveDocumentsPath(args[index + 1]), output, new iOSHeifDecoder());
+                break;
+            }
             if (!string.Equals(args[index], "--pv-heif-thumbnail-check", StringComparison.Ordinal)) continue;
             string directory = ResolveDocumentsPath(args[index + 1]);
             string reportPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pikro", "heif-thumbnail-checks.txt");
@@ -643,7 +649,7 @@ public static class iOSNativeShell
             }
 
             var url = NSUrl.CreateFileUrl(path, Directory.Exists(path), null);
-            BootTrace.Mark($"native shell: --pv-open {path}");
+            BootTrace.Mark("native shell: --pv-open");
             _openBridge?.Publish(url, OpenRequestSource.Automation);
         }
     }
